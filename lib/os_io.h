@@ -754,6 +754,14 @@ extern ___SCMOBJ ___os_device_stream_open_process
          ___SCMOBJ options),
         ());
 
+extern ___SCMOBJ ___os_device_process_fork
+   ___P((void (*child) (void *), void *context),
+        ());
+
+extern ___SCMOBJ ___os_device_process_signal
+   ___P((___SCMOBJ dev, int signo),
+        ());
+
 extern ___SCMOBJ ___os_device_process_pid
    ___P((___SCMOBJ dev),
         ());

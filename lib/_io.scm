@@ -7322,6 +7322,16 @@
       (with-output-to-process path-or-settings thunk)
       (##with-output-to-process path-or-settings thunk))))
 
+(macro-case-target
+ ((C)
+  (c-declare "#include \"os_io.h\"")
+  ;; Native launchers pass their child callback and stack context directly
+  ;; to this function. No Scheme code is entered in the forked child.
+  (define-prim ##os-device-process-fork-function
+    (c-lambda () (pointer void) "___result = (void*)___os_device_process_fork;"))
+  (define-prim ##os-device-process-signal
+    (c-lambda (scheme-object int) scheme-object "___os_device_process_signal"))))
+
 (define-prim (##process-pid port)
   (##os-device-process-pid (##port-device port)))
 

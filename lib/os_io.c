@@ -9514,6 +9514,78 @@ int options;)
 #endif
 
 
+/* The child callback must exec or _exit using only async-signal-safe calls.
+   The caller owns the returned foreign object's still reference. */
+___SCMOBJ ___os_device_process_fork
+   ___P((void (*child) (void *), void *context),
+        (child, context)
+void (*child) (void *);
+void *context;)
+{
+#ifdef USE_POSIX
+  ___device_process *d;
+  ___SCMOBJ dev, e;
+  sigset_t all, previous;
+  pid_t pid;
+  int error;
+
+  sigfillset (&all);
+  ___thread_sigmask (SIG_SETMASK, &all, &previous);
+
+  e = ___device_process_setup_from_pid (&d, ___global_device_group (),
+                                        -1, -1, -1, 0);
+  if (e != ___FIX(___NO_ERR)) goto allocation_failed;
+  e = ___NONNULLPOINTER_to_SCMOBJ (___PSTATE, d, ___FAL,
+                                   ___device_cleanup_from_ptr, &dev, ___RETURN_POS);
+  if (e != ___FIX(___NO_ERR))
+    {
+      ___device_cleanup ((___device*)d);
+      goto allocation_failed;
+    }
+
+  pid = fork ();
+  if (pid == 0)
+    {
+      child (context);
+      _exit (127);
+    }
+  error = errno;
+  if (pid > 0) d->pid = pid;
+  ___thread_sigmask (SIG_SETMASK, &previous, NULL);
+  if (pid > 0) return dev;
+
+  ___release_foreign (dev);
+  ___release_scmobj (dev);
+  return ___FIX(-error);
+
+ allocation_failed:
+  ___thread_sigmask (SIG_SETMASK, &previous, NULL);
+  return ___FIX(-ENOMEM);
+#else
+  return ___FIX(___UNIMPL_ERR);
+#endif
+}
+
+___SCMOBJ ___os_device_process_signal
+   ___P((___SCMOBJ dev, int signo),
+        (dev, signo)
+___SCMOBJ dev;
+int signo;)
+{
+#ifdef USE_POSIX
+  ___device_process *d = (___device_process*)___FOREIGN_PTR_FIELD(dev);
+  int error = 0;
+  sigset_t previous;
+  ___thread_sigmask1 (SIG_BLOCK, SIGCHLD, &previous);
+  if (!d->got_status && kill (d->pid, signo) < 0 && errno != ESRCH)
+    error = errno;
+  ___thread_sigmask (SIG_SETMASK, &previous, NULL);
+  return ___FIX(-error);
+#else
+  return ___FIX(___UNIMPL_ERR);
+#endif
+}
+
 ___SCMOBJ ___os_device_process_pid
    ___P((___SCMOBJ dev),
         (dev)
