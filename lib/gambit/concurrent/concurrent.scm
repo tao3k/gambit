@@ -580,19 +580,21 @@
           (if (##fx> d 0) d 0)))
       (%raise-bad-type (macro-type-ws-deque) ws-deque-size dq)))
 
-;; Owner-only push at bottom. Caches a private lower bound on top in bvec[1]
-;; so steady-state pushes avoid reading the thief-contended top cache line.
-;; Returns #t on success, #f if bounded ring is full.
+;; Owner-only push at bottom. Passes only 2 register args (dq, val) so the C
+;; fast path executes as a zero-frame leaf without GVM stack spills.
+;; Caches a private lower bound on top in bvec[1] to avoid reading the
+;; thief-contended top cache line. Returns #t on success, #f if full.
 (define (ws-deque-push! dq val)
   (if (macro-ws-deque? dq)
       (macro-if-c-compiled
        (##c-code
-        "___WORD *bvec = ___BODY_AS(___ARG1, ___tVECTOR);
-         ___WORD *tvec = ___BODY_AS(___ARG2, ___tVECTOR);
-         ___SCMOBJ slots = ___ARG3;
-         ___WORD mask = ___INT(___ARG4);
-         ___WORD cap = ___INT(___ARG5);
-         ___SCMOBJ val = ___ARG6;
+        "___WORD *dqb = ___BODY_AS(___ARG1, ___tSTRUCTURE);
+         ___WORD mask = ___INT(dqb[1]);
+         ___WORD cap = ___INT(dqb[2]);
+         ___SCMOBJ slots = dqb[3];
+         ___WORD *tvec = ___BODY_AS(dqb[4], ___tVECTOR);
+         ___WORD *bvec = ___BODY_AS(dqb[5], ___tVECTOR);
+         ___SCMOBJ val = ___ARG2;
          ___VOLATILE ___WORD *bp = ___CAST(___VOLATILE ___WORD*, &bvec[0]);
          ___VOLATILE ___WORD *tp = ___CAST(___VOLATILE ___WORD*, &tvec[0]);
          ___WORD b = ___INT(___atomic_word_load(bp, 0));
@@ -605,13 +607,13 @@
            ___RESULT = ___FAL;
          } else {
            ___WORD *sp = ___BODY_AS(slots, ___tVECTOR) + (b & mask);
-           ___GC_WRITE_BARRIER(___ps, slots, sp, val);
+           if (___MEM_ALLOCATED(val))
+             ___GC_WRITE_BARRIER(___ps, slots, sp, val);
            ___atomic_word_store(___CAST(___VOLATILE ___WORD*, sp), ___CAST(___WORD, val), 0);
            ___atomic_word_store(bp, ___FIX(b + 1), 2);
            ___RESULT = ___TRU;
          }"
-        (macro-ws-deque-bottom dq) (macro-ws-deque-top dq) (macro-ws-deque-slots dq)
-        (macro-ws-deque-mask dq) (macro-ws-deque-cap dq) val)
+        dq val)
        (let* ((bot-box (macro-ws-deque-bottom dq))
               (b (%ctr-load-acq bot-box))
               (t (%ctr-load-acq (macro-ws-deque-top dq)))
@@ -628,10 +630,11 @@
 (##define-macro (%ws-pop-raw! dq empty-sent)
   `(macro-if-c-compiled
     (##c-code
-     "___WORD *bvec = ___BODY_AS(___ARG1, ___tVECTOR);
-      ___WORD *tvec = ___BODY_AS(___ARG2, ___tVECTOR);
-      ___SCMOBJ slots = ___ARG3;
-      ___WORD mask = ___INT(___ARG4);
+     "___WORD *dqb = ___BODY_AS(___ARG1, ___tSTRUCTURE);
+      ___WORD mask = ___INT(dqb[1]);
+      ___SCMOBJ slots = dqb[3];
+      ___WORD *tvec = ___BODY_AS(dqb[4], ___tVECTOR);
+      ___WORD *bvec = ___BODY_AS(dqb[5], ___tVECTOR);
       ___VOLATILE ___WORD *bp = ___CAST(___VOLATILE ___WORD*, &bvec[0]);
       ___VOLATILE ___WORD *tp = ___CAST(___VOLATILE ___WORD*, &tvec[0]);
       ___WORD b = ___INT(___atomic_word_load(bp, 0)) - 1;
@@ -643,7 +646,8 @@
         ___SCMOBJ val = ___gc_atomic_slot_load(sp, 1);
         if (t < b) {
           /* Dekker exclusive ownership of slot b: clear reference for GC immediately. */
-          ___GC_WRITE_BARRIER(___ps, slots, sp, ___FAL);
+          if (___EXPECT_FALSE(___ps->mem.satb_active_ != 0) && ___MEM_ALLOCATED(val))
+            ___EXT(___gc_satb_barrier_val)(___ps, val);
           ___atomic_word_store(___CAST(___VOLATILE ___WORD*, sp), ___CAST(___WORD, ___FAL), 0);
         } else {
           if (___atomic_word_cas(tp, ___FIX(t), ___FIX(t + 1), 4) != ___FIX(t)) {
@@ -656,8 +660,7 @@
         ___atomic_word_store(bp, ___FIX(b + 1), 0);
         ___RESULT = ___UNB2;
       }"
-     (macro-ws-deque-bottom ,dq) (macro-ws-deque-top ,dq) (macro-ws-deque-slots ,dq)
-     (macro-ws-deque-mask ,dq))
+     ,dq)
     (let* ((bot-box (macro-ws-deque-bottom ,dq))
            (b (##fx- (%ctr-load-acq bot-box) 1))
            (top-box (macro-ws-deque-top ,dq))
@@ -685,47 +688,36 @@
                (if (##not (##eq? prev2 old)) (loop prev2))))
            ,empty-sent))))))
 
+;; Single-arg zero-frame Chase-Lev steal: avoids GVM stack spills, eliminates
+;; pipeline-flushing ISB stalls on empty victim probes, and performs one clean
+;; steal attempt so thieves immediately rotate to the next victim on contention.
 (##define-macro (%ws-steal-raw! dq empty-sent)
   `(macro-if-c-compiled
     (##c-code
-     "___WORD *tvec = ___BODY_AS(___ARG1, ___tVECTOR);
-      ___WORD *bvec = ___BODY_AS(___ARG2, ___tVECTOR);
-      ___SCMOBJ slots = ___ARG3;
-      ___WORD mask = ___INT(___ARG4);
+     "___WORD *dqb = ___BODY_AS(___ARG1, ___tSTRUCTURE);
+      ___WORD mask = ___INT(dqb[1]);
+      ___SCMOBJ slots = dqb[3];
+      ___WORD *tvec = ___BODY_AS(dqb[4], ___tVECTOR);
+      ___WORD *bvec = ___BODY_AS(dqb[5], ___tVECTOR);
       ___VOLATILE ___WORD *tp = ___CAST(___VOLATILE ___WORD*, &tvec[0]);
       ___VOLATILE ___WORD *bp = ___CAST(___VOLATILE ___WORD*, &bvec[0]);
       ___SCMOBJ res = ___UNB2;
       ___WORD t_peek = ___INT(___atomic_word_load(tp, 0));
       ___WORD b_peek = ___INT(___atomic_word_load(bp, 0));
       if (t_peek < b_peek) {
-        int attempt;
-        int jitter = ___PROCESSOR_ID(___ps, ___VMSTATE_FROM_PSTATE(___ps)) & 3;
-        for (attempt = 0; attempt < 2; attempt++) {
-          ___WORD t = ___INT(___atomic_word_load(tp, 1));
-          ___atomic_fence_order(4);
-          ___WORD b = ___INT(___atomic_word_load(bp, 1));
-          if (t >= b) {
-            break;
-          }
-          {
-            ___WORD *sp = ___BODY_AS(slots, ___tVECTOR) + (t & mask);
-            ___SCMOBJ val = ___gc_atomic_slot_load(sp, 0);
-            if (___atomic_word_cas(tp, ___FIX(t), ___FIX(t + 1), 4) == ___FIX(t)) {
-              res = val;
-              break;
-            }
-          }
-          {
-            int bk = (2 << attempt) + jitter;
-            while (bk-- > 0) ___CPU_RELAX();
+        ___WORD t = ___INT(___atomic_word_load(tp, 1));
+        ___atomic_fence_order(4);
+        ___WORD b = ___INT(___atomic_word_load(bp, 1));
+        if (t < b) {
+          ___WORD *sp = ___BODY_AS(slots, ___tVECTOR) + (t & mask);
+          ___SCMOBJ val = ___gc_atomic_slot_load(sp, 0);
+          if (___atomic_word_cas(tp, ___FIX(t), ___FIX(t + 1), 4) == ___FIX(t)) {
+            res = val;
           }
         }
-      } else {
-        ___CPU_RELAX();
       }
       ___RESULT = res;"
-     (macro-ws-deque-top ,dq) (macro-ws-deque-bottom ,dq) (macro-ws-deque-slots ,dq)
-     (macro-ws-deque-mask ,dq))
+     ,dq)
     (let* ((top-box (macro-ws-deque-top ,dq))
            (bot-box (macro-ws-deque-bottom ,dq))
            (t (%ctr-load-acq top-box))
@@ -812,13 +804,15 @@
      ,key ,mask)
     (##fxand (equal?-hash ,key) ,mask)))
 
-(##define-macro (%ct-fast-fixnum-ref buckets mask key default)
+;; 3-register-arg zero-frame fast fixnum lookup (ct, key, default -> zero GVM stack spills).
+(##define-macro (%ct-fast-fixnum-ref ct key default)
   `(macro-if-c-compiled
     (##c-code
-     "___SCMOBJ bvec = ___ARG1;
-      ___WORD mask = ___INT(___ARG2);
-      ___SCMOBJ key = ___ARG3;
-      ___SCMOBJ res = ___ARG4;
+     "___WORD *ctb = ___BODY_AS(___ARG1, ___tSTRUCTURE);
+      ___WORD mask = ___INT(ctb[1]);
+      ___SCMOBJ bvec = ctb[2];
+      ___SCMOBJ key = ___ARG2;
+      ___SCMOBJ res = ___ARG3;
       ___U64 h = ___CAST(___U64, ___CAST(___UWORD, key)) * ___CAST(___U64, 11400714819323198485ULL);
       ___WORD idx = (___WORD)((h >> 32) & ___CAST(___U64, mask));
       ___WORD *slot = ___BODY_AS(bvec, ___tVECTOR) + idx;
@@ -833,8 +827,9 @@
         }
       }
       ___RESULT = res;"
-     ,buckets ,mask ,key ,default)
-    (let* ((bv (%slot-load-acq ,buckets (##fxand (equal?-hash ,key) ,mask)))
+     ,ct ,key ,default)
+    (let* ((bv (%slot-load-acq (macro-concurrent-table-buckets ,ct)
+                               (##fxand (equal?-hash ,key) (macro-concurrent-table-mask ,ct))))
            (len (##vector-length bv)))
       (let loop ((i 0))
         (cond
@@ -879,7 +874,8 @@
       ___WORD i;
       for (i = 0; i < n; i++) {
         ___SCMOBJ v = ___CAST(___SCMOBJ, ___WORD_LOAD_RELAXED(&sp[i]));
-        ___GC_WRITE_BARRIER(___ps, dst, &dp[i], v);
+        if (___MEM_ALLOCATED(v))
+          ___GC_WRITE_BARRIER(___ps, dst, &dp[i], v);
         ___WORD_STORE_RELAXED(&dp[i], ___CAST(___WORD, v));
       }
       ___RESULT = dst;"
@@ -944,14 +940,18 @@
         (if (##fx> n 0) n 0))
       (%raise-bad-type (macro-type-concurrent-table) concurrent-table-size ct)))
 
+(define (%ct-ref-slow ct key default)
+  (let* ((bv (%slot-load-acq (macro-concurrent-table-buckets ct) (%ct-bucket-idx ct key)))
+         (pos (%ct-vec-find bv key (macro-concurrent-table-eq-fn ct))))
+    (if pos (##vector-ref bv (##fx+ pos 1)) default)))
+
 ;; Wait-free read: single acquire load + contiguous immutable flat bucket scan.
+;; Outlined slow path + 3-arg fast path keep fixnum lookup a zero-frame leaf.
 (define (concurrent-table-ref ct key #!optional (default #f))
   (if (macro-concurrent-table? ct)
       (if (and (macro-concurrent-table-fast-mode ct) (##fixnum? key))
-          (%ct-fast-fixnum-ref (macro-concurrent-table-buckets ct) (macro-concurrent-table-mask ct) key default)
-          (let* ((bv (%slot-load-acq (macro-concurrent-table-buckets ct) (%ct-bucket-idx ct key)))
-                 (pos (%ct-vec-find bv key (macro-concurrent-table-eq-fn ct))))
-            (if pos (##vector-ref bv (##fx+ pos 1)) default)))
+          (%ct-fast-fixnum-ref ct key default)
+          (%ct-ref-slow ct key default))
       (%raise-bad-type (macro-type-concurrent-table) concurrent-table-ref ct)))
 
 (define (concurrent-table-set! ct key val)

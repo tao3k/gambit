@@ -399,9 +399,9 @@ ___SIZE_TS requested_words_still;)
           }
     }
 
-  /* Every source view is complete before the coordinator captures the roster.
-   * This collective is also the publication edge for context/frame writes. */
-  BARRIER();
+  /* Every source view is already quiesced at entry; coordinator opens the root
+   * round before the single publication barrier so all members acquire CLOSING
+   * and frame/context writes together. */
   if (is_coord && !___root_round_begin(___ps))
     rc_contract_error("Frozen root union admission refused");
   BARRIER();
@@ -446,8 +446,16 @@ ___SIZE_TS requested_words_still;)
       ___GC_SLOT_TEST_FROZEN(___ps,rc_epoch);
 #endif
       ___COLLECTION(___vms).decision=plan_copy_round(___ps, requested_words_still);
+      if (___COLLECTION(___vms).decision == 1)
+        {
+          setup_stack_heap_vmstate(___vms);
+          if (___COLLECTION(___vms).major_action == ___GC_MAJOR_ACTION_ABORT)
+            major_abort_for_full_compacting_gc(___vms);
+          else if (___COLLECTION(___vms).major_action == ___GC_MAJOR_ACTION_START)
+            major_initial_mark_begin(___vms);
+        }
     }
-  BARRIER(); /* acquire the one decision & published RootTask/worker assignment */
+  BARRIER(); /* acquire decision, RootTask/worker assignment, and physical setup */
   ___COLLECTION(___vms).observed[proc_id]=1;
   if (is_coord)
     {
@@ -456,8 +464,8 @@ ___SIZE_TS requested_words_still;)
         if (!___COLLECTION(___vms).active[k])
           ___COLLECTION(___vms).observed[k] = 1;
     }
-  BARRIER(); /* all R observed acceptance/refusal/retention */
   if(___COLLECTION(___vms).decision!=1) {
+    BARRIER(); /* all R observed refusal before ___root_round_refuse */
     if(___COLLECTION(___vms).decision==3)
       rc_contract_error("Unknown planning result retains frozen roots and native buffers");
     if(is_coord && !___root_round_refuse(___ps))
@@ -528,15 +536,6 @@ ___SIZE_TS requested_words_still;)
       }
     }
   }
-  if(is_coord)
-    {
-      setup_stack_heap_vmstate(___vms);
-      if (___COLLECTION(___vms).major_action == ___GC_MAJOR_ACTION_ABORT)
-        major_abort_for_full_compacting_gc(___vms);
-      else if (___COLLECTION(___vms).major_action == ___GC_MAJOR_ACTION_START)
-        major_initial_mark_begin(___vms);
-    }
-  BARRIER();
   worker_idx=___COLLECTION(___vms).proc_worker[proc_id];
   active_worker=(worker_idx>=0);
   work=active_worker?&___COLLECTORS(___vms)[worker_idx]:0;
@@ -706,61 +705,90 @@ ___SIZE_TS requested_words_still;)
               rc_contract_error("Parked restored publication requires an admitted continuation copy");
           }
     }
-#ifdef ___GAMBIT_DEV_RESTORE_PROBE
-  if (!___dev_restore_before_barrier(___ps, rc_epoch))
-#endif
-  BARRIER();
-#ifdef ___GAMBIT_DEV_RESTORE_PROBE
-  ___dev_restore_after_barrier(___ps, rc_epoch);
-#endif
-  /* Process gc hash tables before any processor frees unreachable still objects
-   * (prevents cross-worker UAF when a weak table holds a dead still object).
-   * Skipped in O(1) when no worker reached any GC hash table in this round. */
-
-  if (___WORD_LOAD_ACQUIRE(&___COLLECTION(___vms).has_reached_gc_hash_tables) != 0)
+#ifndef ___GAMBIT_DEV_RESTORE_PROBE
+  /* Fast path when no GC hash tables or still-object sweeps need an intermediate
+   * barrier: retire collector state & source_drained before a single post-restore
+   * barrier so source retirement can proceed immediately. */
+  if (___COLLECTION(___vms).is_minor &&
+      !___COLLECTION(___vms).has_young_still &&
+      ___WORD_LOAD_ACQUIRE(&___COLLECTION(___vms).has_reached_gc_hash_tables) == 0)
     {
-      if(active_worker) garbage_collect_cleanup_phase(work);
+      ___ps->collector = 0;
+      ___ps->mem.local_young_escaped_ = 0;
+      ___RESUME(___vms, proc_id).source_drained = 1;
+      if (is_coord)
+        {
+          int k;
+          for (k = 0; k < ___vms->processor_count; k++)
+            if (!___COLLECTION(___vms).active[k])
+              {
+                ___processor_state pps = ___PSTATE_FROM_PROCESSOR_ID(k, ___vms);
+                pps->collector = 0;
+                pps->mem.local_young_escaped_ = 0;
+                ___RESUME(___vms, k).source_drained = 1;
+              }
+        }
       BARRIER();
     }
-  if (!___COLLECTION(___vms).is_minor)
+  else
+#endif
     {
-      free_unmarked_still_objs(___PSPNC);
-      if (is_coord)
-        {
-          int k;
-          for (k = 0; k < ___vms->processor_count; k++)
-            if (!___COLLECTION(___vms).active[k])
-              free_unmarked_still_objs(___PSANC(___PSTATE_FROM_PROCESSOR_ID(k, ___vms)));
-        }
-    }
-  else if (___COLLECTION(___vms).has_young_still)
-    {
-      sweep_young_still_objs(___PSPNC);
-      if (is_coord)
-        {
-          int k;
-          for (k = 0; k < ___vms->processor_count; k++)
-            if (!___COLLECTION(___vms).active[k])
-              sweep_young_still_objs(___PSANC(___PSTATE_FROM_PROCESSOR_ID(k, ___vms)));
-        }
-    }
-  ___ps->collector=0;
-  ___ps->mem.local_young_escaped_=0;
-  ___RESUME(___vms,proc_id).source_drained=1;
-  if (is_coord)
-    {
-      int k;
-      for (k = 0; k < ___vms->processor_count; k++)
-        if (!___COLLECTION(___vms).active[k])
-          {
-            ___processor_state pps = ___PSTATE_FROM_PROCESSOR_ID(k, ___vms);
-            pps->collector = 0;
-            pps->mem.local_young_escaped_ = 0;
-            ___RESUME(___vms, k).source_drained = 1;
-          }
-    }
+#ifdef ___GAMBIT_DEV_RESTORE_PROBE
+      if (!___dev_restore_before_barrier(___ps, rc_epoch))
+#endif
+      BARRIER();
+#ifdef ___GAMBIT_DEV_RESTORE_PROBE
+      ___dev_restore_after_barrier(___ps, rc_epoch);
+#endif
+      /* Process gc hash tables before any processor frees unreachable still objects
+       * (prevents cross-worker UAF when a weak table holds a dead still object).
+       * Skipped in O(1) when no worker reached any GC hash table in this round. */
 
-  BARRIER();
+      if (___WORD_LOAD_ACQUIRE(&___COLLECTION(___vms).has_reached_gc_hash_tables) != 0)
+        {
+          if(active_worker) garbage_collect_cleanup_phase(work);
+          BARRIER();
+        }
+      if (!___COLLECTION(___vms).is_minor)
+        {
+          free_unmarked_still_objs(___PSPNC);
+          if (is_coord)
+            {
+              int k;
+              for (k = 0; k < ___vms->processor_count; k++)
+                if (!___COLLECTION(___vms).active[k])
+                  free_unmarked_still_objs(___PSANC(___PSTATE_FROM_PROCESSOR_ID(k, ___vms)));
+            }
+        }
+      else if (___COLLECTION(___vms).has_young_still)
+        {
+          sweep_young_still_objs(___PSPNC);
+          if (is_coord)
+            {
+              int k;
+              for (k = 0; k < ___vms->processor_count; k++)
+                if (!___COLLECTION(___vms).active[k])
+                  sweep_young_still_objs(___PSANC(___PSTATE_FROM_PROCESSOR_ID(k, ___vms)));
+            }
+        }
+      ___ps->collector=0;
+      ___ps->mem.local_young_escaped_=0;
+      ___RESUME(___vms,proc_id).source_drained=1;
+      if (is_coord)
+        {
+          int k;
+          for (k = 0; k < ___vms->processor_count; k++)
+            if (!___COLLECTION(___vms).active[k])
+              {
+                ___processor_state pps = ___PSTATE_FROM_PROCESSOR_ID(k, ___vms);
+                pps->collector = 0;
+                pps->mem.local_young_escaped_ = 0;
+                ___RESUME(___vms, k).source_drained = 1;
+              }
+        }
+
+      BARRIER();
+    }
 
 
   /* Restoration and still/weak cleanup are past their old-space reads.

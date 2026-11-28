@@ -1273,7 +1273,10 @@ ___ORDERED_WORD_INLINE ___WORD ___gc_vector_cas_barrier
   ___WORD *slot = ___FXINDX_WORD(___BODY_AS(v, ___tVECTOR), i);
   ___WORD cur = ___WORD_LOAD_ACQUIRE(___CAST(___VOLATILE ___WORD*, slot));
   if (cur != ___CAST(___WORD, oldval))
-    return cur;
+    {
+      ___CPU_RELAX();
+      return cur;
+    }
 #ifndef ___DISABLE_GENERATIONAL_GC
   if (___EXPECT_FALSE(___ps->mem.satb_active_ != 0 && ___MEM_ALLOCATED(oldval)))
     satb_val(___ps, oldval);
@@ -1289,7 +1292,12 @@ ___ORDERED_WORD_INLINE ___WORD ___gc_vector_cas_barrier
 #else
   (void)___ps; (void)wb_slow; (void)satb_val;
 #endif
-  return ___COMPARE_AND_SWAP_WORD(___CAST(___VOLATILE ___WORD*, slot), oldval, val);
+  {
+    ___WORD res = ___COMPARE_AND_SWAP_WORD(___CAST(___VOLATILE ___WORD*, slot), oldval, val);
+    if (___EXPECT_FALSE(res != ___CAST(___WORD, oldval)))
+      ___CPU_RELAX();
+    return res;
+  }
 }
 
 ___ORDERED_WORD_INLINE ___WORD ___gc_structure_cas_barrier
@@ -1304,7 +1312,10 @@ ___ORDERED_WORD_INLINE ___WORD ___gc_structure_cas_barrier
   ___WORD *slot = ___FXINDX_WORD(___BODY_AS(x, ___tSTRUCTURE), i);
   ___WORD cur = ___WORD_LOAD_ACQUIRE(___CAST(___VOLATILE ___WORD*, slot));
   if (cur != ___CAST(___WORD, oldval))
-    return cur;
+    {
+      ___CPU_RELAX();
+      return cur;
+    }
 #ifndef ___DISABLE_GENERATIONAL_GC
   if (___EXPECT_FALSE(___ps->mem.satb_active_ != 0 && ___MEM_ALLOCATED(oldval)))
     satb_val(___ps, oldval);
@@ -1320,7 +1331,12 @@ ___ORDERED_WORD_INLINE ___WORD ___gc_structure_cas_barrier
 #else
   (void)___ps; (void)wb_slow; (void)satb_val;
 #endif
-  return ___COMPARE_AND_SWAP_WORD(___CAST(___VOLATILE ___WORD*, slot), oldval, val);
+  {
+    ___WORD res = ___COMPARE_AND_SWAP_WORD(___CAST(___VOLATILE ___WORD*, slot), oldval, val);
+    if (___EXPECT_FALSE(res != ___CAST(___WORD, oldval)))
+      ___CPU_RELAX();
+    return res;
+  }
 }
 
 /*

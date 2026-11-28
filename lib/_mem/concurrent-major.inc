@@ -47,9 +47,9 @@ typedef struct major_remote_inbox_struct
   {
     ___VOLATILE ___WORD lock;
     ___SCMOBJ *buf;
-    ___SIZE_TS count;
+    ___VOLATILE ___WORD count;
     ___SIZE_TS cap;
-    char pad[64 - (sizeof(___WORD) + sizeof(___SCMOBJ*) + 2 * sizeof(___SIZE_TS))];
+    char pad[64 - (2 * sizeof(___WORD) + sizeof(___SCMOBJ*) + sizeof(___SIZE_TS))];
   } major_remote_inbox;
 
 typedef struct major_local_queue_struct
@@ -109,30 +109,33 @@ ___HIDDEN void major_remote_flush_one
     return;
   ib = &q->inboxes[dst];
   major_inbox_lock(ib);
-  if (ib->count + ___CAST(___SIZE_TS, n) > ib->cap)
-    {
-      ___SIZE_TS need = ib->count + ___CAST(___SIZE_TS, n);
-      ___SIZE_TS ncap = ib->cap ? (ib->cap * 2) : 512;
-      ___SCMOBJ *nbuf;
-      while (ncap < need)
-        ncap *= 2;
-      nbuf = ___CAST(___SCMOBJ*, ___ALLOC_MEM(ncap * sizeof(___SCMOBJ)));
-      if (nbuf == 0)
-        {
-          ___WORD_STORE_RELEASE(&vm->mem.satb_overflow_, 1);
-          major_inbox_unlock(ib);
-          q->out_cnt[dst] = 0;
-          return;
-        }
-      if (ib->count > 0 && ib->buf != 0)
-        memcpy(nbuf, ib->buf, ib->count * sizeof(___SCMOBJ));
-      if (ib->buf != 0)
-        ___FREE_MEM(ib->buf);
-      ib->buf = nbuf;
-      ib->cap = ncap;
-    }
-  memcpy(&ib->buf[ib->count], q->out_buf[dst], n * sizeof(___SCMOBJ));
-  ib->count += ___CAST(___SIZE_TS, n);
+  {
+    ___SIZE_TS cur_cnt = ___CAST(___SIZE_TS, ___WORD_LOAD_RELAXED(&ib->count));
+    if (cur_cnt + ___CAST(___SIZE_TS, n) > ib->cap)
+      {
+        ___SIZE_TS need = cur_cnt + ___CAST(___SIZE_TS, n);
+        ___SIZE_TS ncap = ib->cap ? (ib->cap * 2) : 512;
+        ___SCMOBJ *nbuf;
+        while (ncap < need)
+          ncap *= 2;
+        nbuf = ___CAST(___SCMOBJ*, ___ALLOC_MEM(ncap * sizeof(___SCMOBJ)));
+        if (nbuf == 0)
+          {
+            ___WORD_STORE_RELEASE(&vm->mem.satb_overflow_, 1);
+            major_inbox_unlock(ib);
+            q->out_cnt[dst] = 0;
+            return;
+          }
+        if (cur_cnt > 0 && ib->buf != 0)
+          memcpy(nbuf, ib->buf, cur_cnt * sizeof(___SCMOBJ));
+        if (ib->buf != 0)
+          ___FREE_MEM(ib->buf);
+        ib->buf = nbuf;
+        ib->cap = ncap;
+      }
+    memcpy(&ib->buf[cur_cnt], q->out_buf[dst], n * sizeof(___SCMOBJ));
+    ___WORD_STORE_RELEASE(&ib->count, ___CAST(___WORD, cur_cnt + ___CAST(___SIZE_TS, n)));
+  }
   if (q->inflight_counter != 0)
     major_inflight_add(q->inflight_counter, ___CAST(___WORD, n));
   major_inbox_unlock(ib);
@@ -2049,15 +2052,20 @@ ___HIDDEN void major_remark_phase_a_parallel
               unsigned int take = 0;
               unsigned int ri;
               major_inbox_lock(my_ib);
-              if (my_ib->count > 0)
-                {
-                  take = (my_ib->count > ___GC_MAJOR_LOCAL_MARK_CAP)
-                           ? ___GC_MAJOR_LOCAL_MARK_CAP
-                           : ___CAST(unsigned int, my_ib->count);
-                  my_ib->count -= ___CAST(___SIZE_TS, take);
-                  memcpy(rbatch, &my_ib->buf[my_ib->count], take * sizeof(___SCMOBJ));
-                  major_inflight_add(inflight, -___CAST(___WORD, take));
-                }
+              {
+                ___SIZE_TS cur_cnt = ___CAST(___SIZE_TS, ___WORD_LOAD_RELAXED(&my_ib->count));
+                if (cur_cnt > 0)
+                  {
+                    ___SIZE_TS new_cnt;
+                    take = (cur_cnt > ___GC_MAJOR_LOCAL_MARK_CAP)
+                             ? ___GC_MAJOR_LOCAL_MARK_CAP
+                             : ___CAST(unsigned int, cur_cnt);
+                    new_cnt = cur_cnt - ___CAST(___SIZE_TS, take);
+                    memcpy(rbatch, &my_ib->buf[new_cnt], take * sizeof(___SCMOBJ));
+                    ___WORD_STORE_RELEASE(&my_ib->count, ___CAST(___WORD, new_cnt));
+                    major_inflight_add(inflight, -___CAST(___WORD, take));
+                  }
+              }
               major_inbox_unlock(my_ib);
               if (take > 0)
                 {
@@ -2100,17 +2108,22 @@ ___HIDDEN void major_remark_phase_a_parallel
                 unsigned int take = 0;
                 unsigned int ri;
                 major_inbox_lock(my_ib);
-                if (my_ib->count > 0)
-                  {
-                    take = (my_ib->count > ___GC_MAJOR_LOCAL_MARK_CAP)
-                             ? ___GC_MAJOR_LOCAL_MARK_CAP
-                             : ___CAST(unsigned int, my_ib->count);
-                    my_ib->count -= ___CAST(___SIZE_TS, take);
-                    memcpy(rbatch, &my_ib->buf[my_ib->count], take * sizeof(___SCMOBJ));
-                    /* Single atomic RMW exchanges `take` queued inbox units for 1
-                     * working credit so inflight never visits 0 while work exists. */
-                    major_inflight_add(inflight, 1 - ___CAST(___WORD, take));
-                  }
+                {
+                  ___SIZE_TS cur_cnt = ___CAST(___SIZE_TS, ___WORD_LOAD_RELAXED(&my_ib->count));
+                  if (cur_cnt > 0)
+                    {
+                      ___SIZE_TS new_cnt;
+                      take = (cur_cnt > ___GC_MAJOR_LOCAL_MARK_CAP)
+                               ? ___GC_MAJOR_LOCAL_MARK_CAP
+                               : ___CAST(unsigned int, cur_cnt);
+                      new_cnt = cur_cnt - ___CAST(___SIZE_TS, take);
+                      memcpy(rbatch, &my_ib->buf[new_cnt], take * sizeof(___SCMOBJ));
+                      ___WORD_STORE_RELEASE(&my_ib->count, ___CAST(___WORD, new_cnt));
+                      /* Single atomic RMW exchanges `take` queued inbox units for 1
+                       * working credit so inflight never visits 0 while work exists. */
+                      major_inflight_add(inflight, 1 - ___CAST(___WORD, take));
+                    }
+                }
                 major_inbox_unlock(my_ib);
                 if (take > 0)
                   {

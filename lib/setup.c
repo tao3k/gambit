@@ -720,6 +720,24 @@ int id;)
 }
 
 #ifndef ___SINGLE_THREADED_VMS
+#if defined(__ATOMIC_ACQ_REL) && defined(__ATOMIC_ACQUIRE) && defined(__ATOMIC_RELEASE)
+#define SYNC_PART_LOCK(life)      ___gc_futex_mutex_lock(&(life)->sync_part_lock_u32)
+#define SYNC_PART_UNLOCK(life)    ___gc_futex_mutex_unlock(&(life)->sync_part_lock_u32)
+#define SYNC_PART_WAIT(life)      ___gc_futex_cond_wait(&(life)->sync_part_cv_seq_u32, &(life)->sync_part_lock_u32)
+#define SYNC_PART_BUMP(life)      ___gc_futex_cond_bump_locked(&(life)->sync_part_cv_seq_u32)
+#define SYNC_PART_WAKE(life, pv)  ___gc_futex_cond_wake_all_unlocked(&(life)->sync_part_cv_seq_u32, (pv))
+#define SYNC_BAR_LOCK(life)       ___gc_futex_mutex_lock(&(life)->sync_bar_lock_u32)
+#define SYNC_BAR_UNLOCK(life)     ___gc_futex_mutex_unlock(&(life)->sync_bar_lock_u32)
+#else
+#define SYNC_PART_LOCK(life)      ___MUTEX_LOCK((life)->sync_part_mut)
+#define SYNC_PART_UNLOCK(life)    ___MUTEX_UNLOCK((life)->sync_part_mut)
+#define SYNC_PART_WAIT(life)      ___CONDVAR_WAIT((life)->sync_part_cv, (life)->sync_part_mut)
+#define SYNC_PART_BUMP(life)      (___CONDVAR_BROADCAST((life)->sync_part_cv), 0u)
+#define SYNC_PART_WAKE(life, pv)  ((void)(life), (void)(pv))
+#define SYNC_BAR_LOCK(life)       ___MUTEX_LOCK((life)->sync_part_mut)
+#define SYNC_BAR_UNLOCK(life)     ___MUTEX_UNLOCK((life)->sync_part_mut)
+#endif
+
 static int barrier_child_answers(___virtual_machine_state vms, int id)
 {
   ___vm_lifecycle *life;
@@ -731,8 +749,9 @@ static int barrier_child_answers(___virtual_machine_state vms, int id)
 static void sync_op_leave(___virtual_machine_state ___vms)
 {
   ___vm_lifecycle *life = ___vms ? ___vms->lifecycle : 0;
+  uint32_t wake_prev = 0u;
   if (!life) return;
-  ___MUTEX_LOCK(life->sync_part_mut);
+  SYNC_PART_LOCK(life);
   if (life->sync_op_state == SYNC_OP_RUNNING)
     {
       life->sync_op_state = SYNC_OP_DRAINING;
@@ -745,9 +764,10 @@ static void sync_op_leave(___virtual_machine_state ___vms)
       life->sync_op_state = SYNC_OP_IDLE;
       __atomic_store_n(&life->sync_op_state_u32, SYNC_OP_IDLE, __ATOMIC_RELEASE);
       ___WORD_STORE_RELEASE(&life->sync_use_active_barrier, 0);
-      ___CONDVAR_BROADCAST(life->sync_part_cv);
+      wake_prev = SYNC_PART_BUMP(life);
     }
-  ___MUTEX_UNLOCK(life->sync_part_mut);
+  SYNC_PART_UNLOCK(life);
+  SYNC_PART_WAKE(life, wake_prev);
 }
 
 static void raise_sync_op_interrupt_targets(___virtual_machine_state ___vms,
@@ -805,7 +825,7 @@ int allow_spin_mark;)
       uint32_t my_gen;
       unsigned int slot;
 
-      ___MUTEX_LOCK(life->sync_part_mut);
+      SYNC_BAR_LOCK(life);
       my_gen = __atomic_load_n(&life->sync_bar_gen, __ATOMIC_RELAXED) >> 1;
       slot = my_gen & 1u;
       if (life->sync_bar_arrived == 0)
@@ -857,7 +877,7 @@ int allow_spin_mark;)
           life->sync_bar_out_winner[slot] = life->sync_bar_winner;
           life->sync_bar_arrived = 0;
           old_word = __atomic_exchange_n(&life->sync_bar_gen, next_word, __ATOMIC_ACQ_REL);
-          ___MUTEX_UNLOCK(life->sync_part_mut);
+          SYNC_BAR_UNLOCK(life);
           if (old_word & 1u)
             ___gc_futex_wake_all_u32(&life->sync_bar_gen);
         }
@@ -866,7 +886,7 @@ int allow_spin_mark;)
           unsigned int spins = 0;
           uint32_t expected_base = my_gen << 1;
           uint32_t waiter_word = expected_base | 1u;
-          ___MUTEX_UNLOCK(life->sync_part_mut);
+          SYNC_BAR_UNLOCK(life);
           while ((__atomic_load_n(&life->sync_bar_gen, __ATOMIC_ACQUIRE) >> 1) == my_gen)
             {
               if (spins < 2048u)
@@ -999,7 +1019,7 @@ int allow_spin_mark;)
               int old_n = ___vms->processor_count;
               int new_n = sop.arg[0];
               int k;
-              ___MUTEX_LOCK(r->sync_part_mut);
+              SYNC_PART_LOCK(r);
               if (new_n > old_n) {
                 for (k = old_n; k < new_n; k++) {
                   r->sync_active[k] = 1;
@@ -1014,7 +1034,7 @@ int allow_spin_mark;)
                 r->sync_active_remaining -= (old_n - new_n);
               }
               r->sync_active_count = new_n;
-              ___MUTEX_UNLOCK(r->sync_part_mut);
+              SYNC_PART_UNLOCK(r);
               ___MUTEX_LOCK(r->gate);
               ___vms->processor_count = new_n;
               ++r->membership_epoch;
@@ -1701,10 +1721,10 @@ ___PSDKR)
     int id = ___PROCESSOR_ID(___ps, ___vms);
     if (life && id >= 0 && id < life->slot_capacity)
       {
-        ___MUTEX_LOCK(life->sync_part_mut);
+        SYNC_PART_LOCK(life);
         while (life->sync_op_state != SYNC_OP_RUNNING || !life->sync_active[id])
-          ___CONDVAR_WAIT(life->sync_part_cv, life->sync_part_mut);
-        ___MUTEX_UNLOCK(life->sync_part_mut);
+          SYNC_PART_WAIT(life);
+        SYNC_PART_UNLOCK(life);
       }
   }
 #endif
@@ -1740,24 +1760,24 @@ ___processor_state ___ps;)
 
   for (;;)
     {
-      ___MUTEX_LOCK(life->sync_part_mut);
+      SYNC_PART_LOCK(life);
       if (life->sync_op_state == SYNC_OP_RUNNING && life->sync_active[id])
         {
           /* An active sync_op already snapshotted this processor: service it first. */
-          ___MUTEX_UNLOCK(life->sync_part_mut);
+          SYNC_PART_UNLOCK(life);
           service_sync_op(___PSPNC);
           continue;
         }
       if (life->sync_op_state != SYNC_OP_IDLE || life->sync_block_new_parks > 0)
         {
-          ___CONDVAR_WAIT(life->sync_part_cv, life->sync_part_mut);
-          ___MUTEX_UNLOCK(life->sync_part_mut);
+          SYNC_PART_WAIT(life);
+          SYNC_PART_UNLOCK(life);
           continue;
         }
       life->sync_parked[id] = 1;
       life->sync_parked_count++;
       ___ps->ffi_park_depth = 1;
-      ___MUTEX_UNLOCK(life->sync_part_mut);
+      SYNC_PART_UNLOCK(life);
       return;
     }
 #else
@@ -1775,6 +1795,7 @@ ___processor_state ___ps;)
   ___virtual_machine_state ___vms;
   ___vm_lifecycle *life;
   int id;
+  uint32_t wake_prev = 0u;
   if (!___ps || ___ps != ___PSTATE) return;
   if (___ps->ffi_park_depth <= 0) return;
   if (___ps->ffi_park_depth > 1)
@@ -1793,15 +1814,15 @@ ___processor_state ___ps;)
   {
     unsigned int spins = 0;
     while (__atomic_load_n(&life->sync_op_state_u32, __ATOMIC_ACQUIRE) != SYNC_OP_IDLE &&
-           spins < 1024u)
+           spins < 256u)
       {
         ___CPU_RELAX();
         spins++;
       }
   }
-  ___MUTEX_LOCK(life->sync_part_mut);
+  SYNC_PART_LOCK(life);
   while (life->sync_op_state != SYNC_OP_IDLE)
-    ___CONDVAR_WAIT(life->sync_part_cv, life->sync_part_mut);
+    SYNC_PART_WAIT(life);
   if (life->sync_parked[id])
     {
       life->sync_parked[id] = 0;
@@ -1813,8 +1834,9 @@ ___processor_state ___ps;)
   ___ps->mem.satb_active_ =
     (___WORD_LOAD_ACQUIRE(&___vms->mem.major_phase_) == ___GC_MAJOR_MARKING) ? 1 : 0;
   if (life->sync_block_new_parks > 0)
-    ___CONDVAR_BROADCAST(life->sync_part_cv);
-  ___MUTEX_UNLOCK(life->sync_part_mut);
+    wake_prev = SYNC_PART_BUMP(life);
+  SYNC_PART_UNLOCK(life);
+  SYNC_PART_WAKE(life, wake_prev);
   /* Drain owner-affine foreign finalizers deferred during GCs while parked. */
   ___lifecycle_drain(___ps);
 #else
@@ -1893,7 +1915,8 @@ ___sync_op_struct *sop_ptr;)
 
     for (;;)
       {
-        ___MUTEX_LOCK(life->sync_part_mut);
+        uint32_t wake_prev = 0u;
+        SYNC_PART_LOCK(life);
         if (life->sync_op_state == SYNC_OP_RUNNING)
           {
             if (life->sync_active[requester])
@@ -1905,14 +1928,15 @@ ___sync_op_struct *sop_ptr;)
                       {
                         life->sync_block_new_parks--;
                         blocking_parks = 0;
-                        ___CONDVAR_BROADCAST(life->sync_part_cv);
+                        wake_prev = SYNC_PART_BUMP(life);
                       }
-                    ___MUTEX_UNLOCK(life->sync_part_mut);
+                    SYNC_PART_UNLOCK(life);
+                    SYNC_PART_WAKE(life, wake_prev);
                     break;
                   }
                 /* A partial-roster GC round is running while we need a full roster:
                  * service the partial round cleanly first so parked threads can unpark. */
-                ___MUTEX_UNLOCK(life->sync_part_mut);
+                SYNC_PART_UNLOCK(life);
                 {
                   ___sync_op_struct noop = {0,{0,0}};
                   noop.op = OP_NOOP;
@@ -1923,24 +1947,26 @@ ___sync_op_struct *sop_ptr;)
                     {
                       if (blocking_parks)
                         {
-                          ___MUTEX_LOCK(life->sync_part_mut);
+                          uint32_t err_wake;
+                          SYNC_PART_LOCK(life);
                           life->sync_block_new_parks--;
-                          ___CONDVAR_BROADCAST(life->sync_part_cv);
-                          ___MUTEX_UNLOCK(life->sync_part_mut);
+                          err_wake = SYNC_PART_BUMP(life);
+                          SYNC_PART_UNLOCK(life);
+                          SYNC_PART_WAKE(life, err_wake);
                         }
                       goto done_on_all;
                     }
                 }
                 continue;
               }
-            ___CONDVAR_WAIT(life->sync_part_cv, life->sync_part_mut);
-            ___MUTEX_UNLOCK(life->sync_part_mut);
+            SYNC_PART_WAIT(life);
+            SYNC_PART_UNLOCK(life);
             continue;
           }
         if (life->sync_op_state == SYNC_OP_DRAINING)
           {
-            ___CONDVAR_WAIT(life->sync_part_cv, life->sync_part_mut);
-            ___MUTEX_UNLOCK(life->sync_part_mut);
+            SYNC_PART_WAIT(life);
+            SYNC_PART_UNLOCK(life);
             continue;
           }
         /* SYNC_OP_IDLE */
@@ -1959,8 +1985,8 @@ ___sync_op_struct *sop_ptr;)
                 if (life->sync_parked[k])
                   ___device_select_abort (___PSTATE_FROM_PROCESSOR_ID(k, ___vms));
               }
-            ___CONDVAR_WAIT(life->sync_part_cv, life->sync_part_mut);
-            ___MUTEX_UNLOCK(life->sync_part_mut);
+            SYNC_PART_WAIT(life);
+            SYNC_PART_UNLOCK(life);
             continue;
           }
         if (blocking_parks)
@@ -2003,9 +2029,10 @@ ___sync_op_struct *sop_ptr;)
           ___WORD_STORE_RELEASE(&life->sync_use_active_barrier,
                                 (life->sync_parked_count > 0) ? 1 : 0);
           initiator = 1;
-          ___CONDVAR_BROADCAST(life->sync_part_cv);
+          wake_prev = SYNC_PART_BUMP(life);
         }
-        ___MUTEX_UNLOCK(life->sync_part_mut);
+        SYNC_PART_UNLOCK(life);
+        SYNC_PART_WAKE(life, wake_prev);
         break;
       }
 

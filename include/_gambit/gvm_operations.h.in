@@ -1598,9 +1598,21 @@ ___VECTUPDATESMALL(___BODY_AS(v,___tBOXVALUES),___INT(i),val,___VALUESSIZE(v),__
 #if defined(__GNUC__) || defined(__clang__)
 #define ___VECTORCAS(v,i,val,oldval) \
 ({ ___SCMOBJ ___cv_v=(v); ___SCMOBJ ___cv_i=(i); ___SCMOBJ ___cv_val=(val); ___SCMOBJ ___cv_old=(oldval); \
-   ___EXPECT_FALSE(___MEM_ALLOCATED(___cv_val)||___MEM_ALLOCATED(___cv_old)) \
-   ? ___gc_vector_cas_barrier(___ps,___cv_v,___cv_i,___cv_val,___cv_old,___EXT(___gc_write_barrier_slow),___EXT(___gc_satb_barrier_val)) \
-   : ___COMPARE_AND_SWAP_WORD(___CAST(___VOLATILE ___WORD*,___FXINDX_WORD(___BODY_AS(___cv_v,___tVECTOR),___cv_i)),___cv_old,___cv_val); })
+   ___SCMOBJ ___cv_res; \
+   if (___EXPECT_FALSE(___MEM_ALLOCATED(___cv_val)||___MEM_ALLOCATED(___cv_old))) \
+     ___cv_res = ___gc_vector_cas_barrier(___ps,___cv_v,___cv_i,___cv_val,___cv_old,___EXT(___gc_write_barrier_slow),___EXT(___gc_satb_barrier_val)); \
+   else { \
+     ___VOLATILE ___WORD *___cv_slot = ___CAST(___VOLATILE ___WORD*,___FXINDX_WORD(___BODY_AS(___cv_v,___tVECTOR),___cv_i)); \
+     ___WORD ___cv_cur = ___WORD_LOAD_ACQUIRE(___cv_slot); \
+     if (___EXPECT_FALSE(___cv_cur != ___CAST(___WORD,___cv_old))) { \
+       ___CPU_RELAX(); \
+       ___cv_res = ___CAST(___SCMOBJ,___cv_cur); \
+     } else { \
+       ___cv_res = ___COMPARE_AND_SWAP_WORD(___cv_slot,___cv_old,___cv_val); \
+       if (___EXPECT_FALSE(___cv_res != ___cv_old)) ___CPU_RELAX(); \
+     } \
+   } \
+   ___cv_res; })
 #else
 #define ___VECTORCAS(v,i,val,oldval)___gc_vector_cas_barrier(___ps,(v),(i),(val),(oldval),___EXT(___gc_write_barrier_slow),___EXT(___gc_satb_barrier_val))
 #endif
@@ -1956,14 +1968,26 @@ ___FIELD(STRUCTURE,obj,___STRUCTURE_TYPE)
 #define ___STRUCTURETYPE(obj)___STRUCTURE_TYPE_FIELD(obj)
 #define ___STRUCTURETYPESET(obj,descr) do { ___SCMOBJ ___wbo=(obj); ___SCMOBJ ___wbv=(descr); ___WORD *___wbs=&___STRUCTURE_TYPE_FIELD(___wbo); ___GC_WRITE_BARRIER(___ps,___wbo,___wbs,___wbv); ___WORD_STORE_RELAXED(___wbs,___wbv); } while (0);
 #define ___STRUCTUREDIOP(x,typeid)___IS_NOT_DOUBLE_AND(x,___IS_ND_STRUCTURE(x)&&___TYPEID(___STRUCTURETYPE(___temp))==(typeid))
-#define ___UNCHECKEDSTRUCTUREREF(x,i,type,proc)___FETCH_WORD_FX(___BODY_AS(x,___tSTRUCTURE),i)
+#define ___UNCHECKEDSTRUCTUREREF(x,i,type,proc)___WORD_LOAD_RELAXED(___FXINDX_WORD(___BODY_AS(x,___tSTRUCTURE),i))
 #define ___UNCHECKEDSTRUCTURESET(x,val,i,type,proc) do { ___SCMOBJ ___wbo=(x); ___SCMOBJ ___wbv=(val); ___WORD *___wbs=___FXINDX_WORD(___BODY_AS(___wbo,___tSTRUCTURE),(i)); ___GC_WRITE_BARRIER(___ps,___wbo,___wbs,___wbv); ___WORD_STORE_RELAXED(___wbs,___wbv); } while (0);
 #if defined(__GNUC__) || defined(__clang__)
 #define ___UNCHECKEDSTRUCTURECAS(x,val,oldval,i,type,proc) \
 ({ ___SCMOBJ ___cs_x=(x); ___SCMOBJ ___cs_val=(val); ___SCMOBJ ___cs_old=(oldval); ___SCMOBJ ___cs_i=(i); \
-   ___EXPECT_FALSE(___MEM_ALLOCATED(___cs_val)||___MEM_ALLOCATED(___cs_old)) \
-   ? ___gc_structure_cas_barrier(___ps,___cs_x,___cs_val,___cs_old,___cs_i,___EXT(___gc_write_barrier_slow),___EXT(___gc_satb_barrier_val)) \
-   : ___COMPARE_AND_SWAP_WORD(___CAST(___VOLATILE ___WORD*,___FXINDX_WORD(___BODY_AS(___cs_x,___tSTRUCTURE),___cs_i)),___cs_old,___cs_val); })
+   ___SCMOBJ ___cs_res; \
+   if (___EXPECT_FALSE(___MEM_ALLOCATED(___cs_val)||___MEM_ALLOCATED(___cs_old))) \
+     ___cs_res = ___gc_structure_cas_barrier(___ps,___cs_x,___cs_val,___cs_old,___cs_i,___EXT(___gc_write_barrier_slow),___EXT(___gc_satb_barrier_val)); \
+   else { \
+     ___VOLATILE ___WORD *___cs_slot = ___CAST(___VOLATILE ___WORD*,___FXINDX_WORD(___BODY_AS(___cs_x,___tSTRUCTURE),___cs_i)); \
+     ___WORD ___cs_cur = ___WORD_LOAD_ACQUIRE(___cs_slot); \
+     if (___EXPECT_FALSE(___cs_cur != ___CAST(___WORD,___cs_old))) { \
+       ___CPU_RELAX(); \
+       ___cs_res = ___CAST(___SCMOBJ,___cs_cur); \
+     } else { \
+       ___cs_res = ___COMPARE_AND_SWAP_WORD(___cs_slot,___cs_old,___cs_val); \
+       if (___EXPECT_FALSE(___cs_res != ___cs_old)) ___CPU_RELAX(); \
+     } \
+   } \
+   ___cs_res; })
 #else
 #define ___UNCHECKEDSTRUCTURECAS(x,val,oldval,i,type,proc)___gc_structure_cas_barrier(___ps,(x),(val),(oldval),(i),___EXT(___gc_write_barrier_slow),___EXT(___gc_satb_barrier_val))
 #endif

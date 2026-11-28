@@ -106,6 +106,46 @@ static inline void ___gc_futex_mutex_unlock(___VOLATILE uint32_t *state)
   if (__builtin_expect(__atomic_exchange_n(state, 0u, __ATOMIC_RELEASE) == 2u, 0))
     ___gc_futex_wake_one_u32(state);
 }
+
+/* Generation + waiter-bit OS-futex condition variable paired with ___gc_futex_mutex.
+ * Bit 0 records whether at least one waiter is parked on the current generation;
+ * bits 31..1 hold the monotonic generation counter. Broadcasters bump under the
+ * mutex and issue wake_all strictly after unlocking to avoid mutex-held herds. */
+static inline void ___gc_futex_cond_wait(___VOLATILE uint32_t *cv_seq,
+                                         ___VOLATILE uint32_t *mtx_state)
+{
+  uint32_t seq = __atomic_load_n(cv_seq, __ATOMIC_RELAXED);
+  uint32_t wait_val = seq | 1u;
+  if ((seq & 1u) == 0u)
+    __atomic_store_n(cv_seq, wait_val, __ATOMIC_RELEASE);
+  ___gc_futex_mutex_unlock(mtx_state);
+  {
+    unsigned int spins = 0u;
+    while (__atomic_load_n(cv_seq, __ATOMIC_ACQUIRE) == wait_val && spins < 64u)
+      {
+        ___CPU_RELAX();
+        spins++;
+      }
+    if (__atomic_load_n(cv_seq, __ATOMIC_ACQUIRE) == wait_val)
+      ___gc_futex_wait_u32(cv_seq, wait_val);
+  }
+  ___gc_futex_mutex_lock(mtx_state);
+}
+
+static inline uint32_t ___gc_futex_cond_bump_locked(___VOLATILE uint32_t *cv_seq)
+{
+  uint32_t cur = __atomic_load_n(cv_seq, __ATOMIC_RELAXED);
+  uint32_t next = (cur + 2u) & ~1u;
+  __atomic_store_n(cv_seq, next, __ATOMIC_RELEASE);
+  return cur;
+}
+
+static inline void ___gc_futex_cond_wake_all_unlocked(___VOLATILE uint32_t *cv_seq,
+                                                      uint32_t prev_seq)
+{
+  if (prev_seq & 1u)
+    ___gc_futex_wake_all_u32(cv_seq);
+}
 #endif
 static inline ___WORD ___lifecycle_cas(___VOLATILE ___WORD *p,___WORD old,___WORD value)
 {
@@ -671,6 +711,13 @@ typedef struct ___vm_lifecycle_struct {
    * STW GC sync barriers while guaranteeing zero race with resize/GC/unpark. */
   ___MUTEX_DECL(sync_part_mut)
   ___CONDVAR_DECL(sync_part_cv)
+  char sync_part_pad0[128];
+  ___VOLATILE uint32_t sync_part_lock_u32;
+  char sync_part_pad1[128];
+  ___VOLATILE uint32_t sync_part_cv_seq_u32;
+  char sync_part_pad2[128];
+  ___VOLATILE uint32_t sync_bar_lock_u32;
+  char sync_part_pad3[128];
   int sync_op_state; /* 0=IDLE, 1=RUNNING, 2=DRAINING */
   ___VOLATILE uint32_t sync_op_state_u32;
   int sync_parked_count;
