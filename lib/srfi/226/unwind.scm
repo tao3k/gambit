@@ -403,9 +403,9 @@
               (cons ms hs))))))
 
 ;; Run `thunk` under an inherited immutable `(marks . handlers)` snapshot `pctx`
-;; on a parallel worker or spawned fiber, restoring the worker's prior marks
-;; and handlers on normal return and exception unwind so pooled workers never
-;; leak context across unrelated tasks.
+;; on a parallel worker or spawned fiber, restoring the worker's prior marks,
+;; handlers, and scope-matched elision metadata on normal return and exception
+;; unwind so pooled workers never leak context across unrelated tasks.
 (define (%tc-with-parallel-ctx pctx thunk)
   (if (not pctx)
       (thunk)
@@ -416,30 +416,65 @@
              (new-hs (cdr pctx)))
         (if (and (eq? prev-ms new-ms) (eq? prev-hs new-hs))
             (thunk)
-            (let ((cur-eh (macro-current-exception-handler))
-                  (entry-dw (macro-denv-dynwind (macro-thread-denv (macro-current-thread)))))
+            (let* ((prev-pctx-eh (%st-pctx-eh st))
+                   (prev-pctx-dw (%st-pctx-dw st))
+                   (cur-eh (macro-current-exception-handler))
+                   (entry-dw (macro-denv-dynwind (macro-thread-denv (macro-current-thread))))
+                   (cleanup-eh
+                    (%mc-make-cleanup-eh
+                     cur-eh
+                     entry-dw
+                     (lambda ()
+                       (let* ((cst (%tc-current))
+                              (saved (##vector (%st-marks cst)
+                                               (%st-handlers cst)
+                                               (%st-pctx-eh cst)
+                                               (%st-pctx-dw cst))))
+                         (%st-marks-set! cst prev-ms)
+                         (%st-handlers-set! cst prev-hs)
+                         (%st-pctx-eh-set! cst prev-pctx-eh)
+                         (%st-pctx-dw-set! cst prev-pctx-dw)
+                         saved))
+                     (lambda (saved)
+                       (let ((cst (%tc-current)))
+                         (%st-marks-set! cst (##vector-ref saved 0))
+                         (%st-handlers-set! cst (##vector-ref saved 1))
+                         (%st-pctx-eh-set! cst (##vector-ref saved 2))
+                         (%st-pctx-dw-set! cst (##vector-ref saved 3)))))))
               (%st-marks-set! st new-ms)
               (%st-handlers-set! st new-hs)
+              (%st-pctx-eh-set! st cleanup-eh)
+              (%st-pctx-dw-set! st entry-dw)
               (let ((res
                      (macro-dynamic-bind
                       exception-handler
-                      (%mc-make-cleanup-eh
-                       cur-eh
-                       entry-dw
-                       (lambda ()
-                         (let* ((cst (%tc-current))
-                                (saved (cons (%st-marks cst) (%st-handlers cst))))
-                           (%st-marks-set! cst prev-ms)
-                           (%st-handlers-set! cst prev-hs)
-                           saved))
-                       (lambda (saved)
-                         (let ((cst (%tc-current)))
-                           (%st-marks-set! cst (car saved))
-                           (%st-handlers-set! cst (cdr saved)))))
+                      cleanup-eh
                       thunk)))
                 (let ((cst (%tc-current)))
                   (%st-marks-set! cst prev-ms)
-                  (%st-handlers-set! cst prev-hs))
+                  (%st-handlers-set! cst prev-hs)
+                  (%st-pctx-eh-set! cst prev-pctx-eh)
+                  (%st-pctx-dw-set! cst prev-pctx-dw))
                 res))))))
+
+;; Fiber-native parallel context entry: when a newly launched child fiber starts
+;; on a clean carrier (control-state == #f) already guarded by the scheduler's
+;; top-level escaping exception handler (which always clears control-state on
+;; normal completion and abort), install the inherited `(marks . handlers)` and
+;; carrier scope-matched elision metadata directly in tail position with zero
+;; `macro-dynamic-bind` and zero cleanup-handler closure allocations.
+(define (%tc-run-fiber-with-parallel-ctx pctx thunk)
+  (if (not pctx)
+      (thunk)
+      (let ((existing (macro-thread-control-state (##current-thread))))
+        (if existing
+            (%tc-with-parallel-ctx pctx thunk)
+            (let* ((cur-eh (macro-current-exception-handler))
+                   (cur-dw (macro-denv-dynwind (macro-thread-denv (macro-current-thread))))
+                   (fresh (%make-tc-state '() (car pctx) '() (cdr pctx)
+                                          #f #f #f #f #f #f
+                                          cur-eh cur-dw)))
+              (macro-thread-control-state-set! (macro-current-thread) fresh)
+              (thunk))))))
 
 ;;;============================================================================

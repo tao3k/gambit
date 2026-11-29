@@ -414,6 +414,56 @@
      workers: (max 2 (min 4 (##current-vm-processor-count))))
     (test-equal (* 16 112) (atomic-fxbox-ref sum))
     (test-equal 16 (atomic-fxbox-ref susp-rej))
+    (test-equal 0 (atomic-fxbox-ref leaks)))
+
+  ;; 10. Fiber-native parallel context abort coherency: a child fiber running
+  ;;     under inherited tail: handler + mark that raises an uncaught exception
+  ;;     MUST keep inherited context live during its inner dynamic-wind after-thunk,
+  ;;     propagate the error cleanly out of the nursery, and leave zero leaked
+  ;;     context on carrier workers for subsequent clean fibers.
+  (let* ((e-abort (make-effect 'fib-pctx-abort-cfg))
+         (after-obs (box #f))
+         (leaks (make-atomic-fxbox 0)))
+    (test-equal 'child-pctx-boom
+      (run-fibers
+       (lambda ()
+         (let ((caught
+                (with-exception-catcher
+                 (lambda (e) e)
+                 (lambda ()
+                   (with-handler ((tail: e-abort (x) (fx+ x 50)))
+                     (with-continuation-mark 'abort-mk 'mk-live
+                       (with-nursery
+                        (lambda (n)
+                          (fiber-spawn
+                           (lambda ()
+                             (fiber-yield)
+                             (dynamic-wind
+                               (lambda () #!void)
+                               (lambda () (raise 'child-pctx-boom))
+                               (lambda ()
+                                 (set-box! after-obs
+                                   (list (perform e-abort 7)
+                                         (continuation-mark-set-first
+                                          (current-continuation-marks) 'abort-mk #f))))))
+                           n)))))))))
+           (with-nursery
+            (lambda (n)
+              (let loop ((i 0))
+                (if (fx< i 16)
+                    (begin
+                      (fiber-spawn
+                       (lambda ()
+                         (if (continuation-mark-set-first (current-continuation-marks) 'abort-mk #f)
+                             (atomic-fxbox+/fetch! leaks 1))
+                         (with-exception-catcher
+                          (lambda (_) #!void)
+                          (lambda () (perform e-abort 1) (atomic-fxbox+/fetch! leaks 1))))
+                       n)
+                      (loop (fx+ i 1)))))))
+           caught))
+       workers: (max 2 (min 4 (##current-vm-processor-count)))))
+    (test-equal '(57 mk-live) (unbox after-obs))
     (test-equal 0 (atomic-fxbox-ref leaks))))
 
 ;;;============================================================================

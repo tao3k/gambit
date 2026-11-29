@@ -22,6 +22,8 @@
   %st-handlers-set!
   %st-rewind-frame
   %st-rewind-frame-set!
+  %st-pctx-eh
+  %st-pctx-dw
   %pf-kind
   %pf-tag
   %pf-handler
@@ -54,10 +56,15 @@
   %entry-kind
   %entry-proc
   %handler-frame
+  %make-handler-frame-4
   %make-handler-frame
   %handler-frame?
   %frame-tag
   %frame-entries
+  %frame-eh
+  %frame-eh-set!
+  %frame-dw
+  %frame-dw-set!
   %make-effect-continuation
   %ec-sub-k
   %ec-sub-k-set!

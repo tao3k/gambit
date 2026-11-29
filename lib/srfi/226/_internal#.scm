@@ -33,6 +33,10 @@
   %tc-eh-tramp-denv-set!
   %tc-eh-tramp-proc
   %tc-eh-tramp-proc-set!
+  %tc-pctx-eh
+  %tc-pctx-eh-set!
+  %tc-pctx-dw
+  %tc-pctx-dw-set!
   %st-mc
   %st-mc-set!
   %st-marks
@@ -49,6 +53,10 @@
   %st-eh-tramp-denv-set!
   %st-eh-tramp-proc
   %st-eh-tramp-proc-set!
+  %st-pctx-eh
+  %st-pctx-eh-set!
+  %st-pctx-dw
+  %st-pctx-dw-set!
   %pf-kind
   %pf-tag
   %pf-handler

@@ -68,6 +68,8 @@
 ;; Zero-closure multi-arg capture receivers for suspending with-handler (<= 4 args)
 (define (%install-handler-cont! escape-k frame return-fn thunk)
   (let* ((st (%tc-fast))
+         (cur-eh (macro-current-exception-handler))
+         (cur-dw (macro-denv-dynwind (macro-thread-denv (macro-current-thread))))
          (tag (%frame-tag frame))
          (saved-mc (%st-mc st))
          (saved-marks (%st-marks st))
@@ -82,6 +84,8 @@
                                    saved-handlers
                                    #f
                                    #f)))
+    (%frame-eh-set! frame cur-eh)
+    (%frame-dw-set! frame cur-dw)
     (%st-mc-set! st (cons pframe saved-mc))
     (%st-handlers-set! st (cons frame saved-handlers))
     (if return-fn
@@ -92,6 +96,7 @@
 (define (%install-handler-cont-scoped! escape-k frame return-fn thunk)
   (let* ((st (%tc-fast))
          (tramp (macro-current-exception-handler))
+         (cur-dw (macro-denv-dynwind (macro-thread-denv (macro-current-thread))))
          (tag (%frame-tag frame))
          (saved-mc (%st-mc st))
          (saved-marks (%st-marks st))
@@ -106,6 +111,8 @@
                                    saved-handlers
                                    tramp
                                    #f)))
+    (%frame-eh-set! frame tramp)
+    (%frame-dw-set! frame cur-dw)
     (%st-mc-set! st (cons pframe saved-mc))
     (%st-handlers-set! st (cons frame saved-handlers))
     (if return-fn
@@ -136,26 +143,33 @@
       ;; already enclosed by an active prompt/handler trampoline).
       (let* ((frame (%make-handler-frame #f entries))
              (st (%tc-fast))
-             (cur-eh (macro-current-exception-handler)))
+             (cur-eh (macro-current-exception-handler))
+             (entry-dw (macro-denv-dynwind (macro-thread-denv (macro-current-thread)))))
         (%st-handlers-set! st (cons frame (%st-handlers st)))
         (let ((res
                (if (%mc-eh-trampoline? cur-eh)
-                   (let ((r (thunk)))
-                     (%pop-handler-frame! (%tc-fast) frame)
-                     r)
-                   (let ((entry-dw (macro-denv-dynwind (macro-thread-denv (macro-current-thread)))))
+                   (begin
+                     (%frame-eh-set! frame cur-eh)
+                     (%frame-dw-set! frame entry-dw)
+                     (let ((r (thunk)))
+                       (%pop-handler-frame! (%tc-fast) frame)
+                       r))
+                   (let ((cleanup-eh
+                          (%mc-make-cleanup-eh
+                           cur-eh
+                           entry-dw
+                           (lambda ()
+                             (let* ((cst (%tc-fast))
+                                    (saved (%st-handlers cst)))
+                               (%pop-handler-frame! cst frame)
+                               saved))
+                           (lambda (saved)
+                             (%st-handlers-set! (%tc-fast) saved)))))
+                     (%frame-eh-set! frame cleanup-eh)
+                     (%frame-dw-set! frame entry-dw)
                      (macro-dynamic-bind
                       exception-handler
-                      (%mc-make-cleanup-eh
-                       cur-eh
-                       entry-dw
-                       (lambda ()
-                         (let* ((cst (%tc-fast))
-                                (saved (%st-handlers cst)))
-                           (%pop-handler-frame! cst frame)
-                           saved))
-                       (lambda (saved)
-                         (%st-handlers-set! (%tc-fast) saved)))
+                      cleanup-eh
                       (lambda ()
                         (let ((r (thunk)))
                           (%pop-handler-frame! (%tc-fast) frame)
@@ -427,39 +441,45 @@
                      ;; coherency across escaping and continuable exceptions.
                      (let ((proc (%entry-proc entry))
                            (outer-handlers (cdr fs))
-                           (cur-eh (macro-current-exception-handler)))
+                           (cur-eh (macro-current-exception-handler))
+                           (cur-dw (macro-denv-dynwind (macro-thread-denv (macro-current-thread)))))
                        (%st-handlers-set! st outer-handlers)
                        (let ((res
-                              (if (%mc-eh-trampoline? cur-eh)
+                              (if (or (and (eq? cur-eh (%frame-eh frame))
+                                           (eq? cur-dw (%frame-dw frame)))
+                                      (and (eq? cur-eh (%st-pctx-eh st))
+                                           (eq? cur-dw (%st-pctx-dw st))))
+                                  ;; Scope-matched zero-allocation fast path: no exception
+                                  ;; handler or dynamic-wind intervenes between the enclosing
+                                  ;; handler / parallel-ctx boundary and this perform.
                                   (cond
                                     ((eq? a1 %ABSENT) (proc))
                                     ((eq? a2 %ABSENT) (proc a1))
                                     ((null? more)     (proc a1 a2))
                                     (else             (apply proc a1 a2 more)))
-                                  (let ((entry-dw (macro-denv-dynwind (macro-thread-denv (macro-current-thread)))))
-                                    (macro-dynamic-bind
-                                     exception-handler
-                                     (%mc-make-cleanup-eh
-                                      cur-eh
-                                      entry-dw
-                                      (lambda ()
-                                        (let* ((cst (%tc-fast))
-                                               (saved-h (%st-handlers cst)))
-                                          (%st-handlers-set!
-                                           cst
-                                           (if (eq? saved-h outer-handlers)
-                                               handlers
-                                               (append (%list-prefix-until handlers outer-handlers)
-                                                       saved-h)))
-                                          saved-h))
-                                      (lambda (saved-h)
-                                        (%st-handlers-set! (%tc-fast) saved-h)))
-                                     (lambda ()
-                                       (cond
-                                         ((eq? a1 %ABSENT) (proc))
-                                         ((eq? a2 %ABSENT) (proc a1))
-                                         ((null? more)     (proc a1 a2))
-                                         (else             (apply proc a1 a2 more)))))))))
+                                  (macro-dynamic-bind
+                                   exception-handler
+                                   (%mc-make-cleanup-eh
+                                    cur-eh
+                                    cur-dw
+                                    (lambda ()
+                                      (let* ((cst (%tc-fast))
+                                             (saved-h (%st-handlers cst)))
+                                        (%st-handlers-set!
+                                         cst
+                                         (if (eq? saved-h outer-handlers)
+                                             handlers
+                                             (append (%list-prefix-until handlers outer-handlers)
+                                                     saved-h)))
+                                        saved-h))
+                                    (lambda (saved-h)
+                                      (%st-handlers-set! (%tc-fast) saved-h)))
+                                   (lambda ()
+                                     (cond
+                                       ((eq? a1 %ABSENT) (proc))
+                                       ((eq? a2 %ABSENT) (proc a1))
+                                       ((null? more)     (proc a1 a2))
+                                       (else             (apply proc a1 a2 more))))))))
                          (let* ((cst (%tc-fast))
                                 (cur-h (%st-handlers cst)))
                            (%st-handlers-set!

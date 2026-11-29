@@ -72,7 +72,9 @@
   (eh-outer-denv %tc-eh-outer-denv %tc-eh-outer-denv-set!)
   (eh-outer-proc %tc-eh-outer-proc %tc-eh-outer-proc-set!)
   (eh-tramp-denv %tc-eh-tramp-denv %tc-eh-tramp-denv-set!)
-  (eh-tramp-proc %tc-eh-tramp-proc %tc-eh-tramp-proc-set!))
+  (eh-tramp-proc %tc-eh-tramp-proc %tc-eh-tramp-proc-set!)
+  (pctx-eh       %tc-pctx-eh       %tc-pctx-eh-set!)
+  (pctx-dw       %tc-pctx-dw       %tc-pctx-dw-set!))
 
 (define (%st-mc st)                    (##unchecked-structure-ref st 1 #f #f))
 (define (%st-mc-set! st v)             (##unchecked-structure-set! st v 1 #f #f))
@@ -90,6 +92,10 @@
 (define (%st-eh-tramp-denv-set! st v)  (##unchecked-structure-set! st v 9 #f #f))
 (define (%st-eh-tramp-proc st)         (##unchecked-structure-ref st 10 #f #f))
 (define (%st-eh-tramp-proc-set! st v)  (##unchecked-structure-set! st v 10 #f #f))
+(define (%st-pctx-eh st)               (##unchecked-structure-ref st 11 #f #f))
+(define (%st-pctx-eh-set! st v)        (##unchecked-structure-set! st v 11 #f #f))
+(define (%st-pctx-dw st)               (##unchecked-structure-ref st 12 #f #f))
+(define (%st-pctx-dw-set! st v)        (##unchecked-structure-set! st v 12 #f #f))
 
 (define (%pf-kind pf)                  (##unchecked-structure-ref pf 1 #f #f))
 (define (%pf-tag pf)                   (##unchecked-structure-ref pf 2 #f #f))
@@ -109,7 +115,7 @@
   (let ((st (macro-thread-control-state (macro-current-thread))))
     (if st
         st
-        (let ((fresh (%make-tc-state '() '() '() '() #f #f #f #f #f #f)))
+        (let ((fresh (%make-tc-state '() '() '() '() #f #f #f #f #f #f #f #f)))
           (macro-thread-control-state-set! (macro-current-thread) fresh)
           fresh))))
 

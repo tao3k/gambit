@@ -29,6 +29,8 @@
 (define (%st-handlers-set! st v)      (##unchecked-structure-set! st v 4 #f #f))
 (define (%st-rewind-frame st)         (##unchecked-structure-ref st 6 #f #f))
 (define (%st-rewind-frame-set! st v)  (##unchecked-structure-set! st v 6 #f #f))
+(define (%st-pctx-eh st)              (##unchecked-structure-ref st 11 #f #f))
+(define (%st-pctx-dw st)              (##unchecked-structure-ref st 12 #f #f))
 
 (define (%pf-kind pf)                 (##unchecked-structure-ref pf 1 #f #f))
 (define (%pf-tag pf)                  (##unchecked-structure-ref pf 2 #f #f))
@@ -88,10 +90,15 @@
 
 (define-type %handler-frame
   id: 8B1F3A70-9C24-4D6B-A5E1-EFF000000003
-  constructor: %make-handler-frame
+  constructor: %make-handler-frame-4
   predicate: %handler-frame?
-  (tag     %frame-tag)     ;; SRFI 226 prompt tag (or #f for pure tail-resumptive)
-  (entries %frame-entries)) ;; list of %handler-entry
+  (tag     %frame-tag)                        ;; SRFI 226 prompt tag (or #f for pure tail-resumptive)
+  (entries %frame-entries)                    ;; list of %handler-entry
+  (eh      %frame-eh      %frame-eh-set!)     ;; scope-matched exception handler for zero-alloc tail perform
+  (dw      %frame-dw      %frame-dw-set!))    ;; scope-matched dynwind level for zero-alloc tail perform
+
+(define (%make-handler-frame tag entries)
+  (%make-handler-frame-4 tag entries #f #f))
 
 (define-type effect-continuation
   id: 8B1F3A70-9C24-4D6B-A5E1-EFF000000004
