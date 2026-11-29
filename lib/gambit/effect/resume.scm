@@ -339,4 +339,100 @@
     (%freeze-ec! ek)
     (%resume-checked ek v1 v2 more #f)))
 
+;; Evaluate `thunk` in tail position inside `ek`'s suspended dynamic extent
+;; (supporting both normal value delivery and direct exception injection via
+;; `resume-with-exception`). Preserves exact one-shot slot clearing and
+;; multi-shot COW freezing, as well as two-phase split winding guards.
+(define (%resume-checked-thunk ek thunk clear?)
+  (##continuation-capture
+   (lambda (caller-k)
+     (let* ((st (%tc-fast))
+            (cur-eh (macro-current-exception-handler))
+            (eh-scope (if (%mc-eh-trampoline? cur-eh) #f cur-eh))
+            (sub-k (%ec-sub-k ek))
+            (prefix (%ec-prefix ek))
+            (cap-marks (%ec-marks ek))
+            (cap-handlers (%ec-handlers ek))
+            (frame (%ec-frame ek))
+            (saved-mc (%st-mc st))
+            (saved-marks (%st-marks st))
+            (saved-barriers (%st-barriers st))
+            (saved-handlers (%st-handlers st))
+            (pframe (%make-mc-frame-9 'prompt
+                                      (%frame-tag frame)
+                                      #t
+                                      caller-k
+                                      saved-marks
+                                      saved-barriers
+                                      saved-handlers
+                                      eh-scope
+                                      'replay)))
+       (if clear? (%clear-consumed-ec! ek))
+       (let* ((new-marks (if (null? cap-marks) saved-marks (append cap-marks saved-marks)))
+              (base-handlers (cons frame saved-handlers))
+              (new-handlers (if (null? cap-handlers) base-handlers (append cap-handlers base-handlers)))
+              (rprefix (%mc-rebase-prefix prefix
+                                          cap-marks new-marks saved-marks
+                                          '() saved-barriers saved-barriers
+                                          cap-handlers new-handlers base-handlers)))
+         (if (eq? (macro-denv-dynwind (macro-thread-denv (macro-current-thread)))
+                  (macro-denv-dynwind (##continuation-denv sub-k)))
+             (begin
+               (%st-mc-set! st
+                            (if (null? rprefix)
+                                (cons pframe saved-mc)
+                                (append rprefix (cons pframe saved-mc))))
+               (%st-marks-set! st new-marks)
+               (%st-barriers-set! st saved-barriers)
+               (%st-handlers-set! st new-handlers)
+               (if (pair? rprefix) (%mc-run-unwind-hooks! rprefix 'restore))
+               (##continuation-graft sub-k thunk))
+             (let* ((cur-dw (macro-denv-dynwind (macro-thread-denv (macro-current-thread))))
+                    (sub-dw (macro-denv-dynwind (##continuation-denv sub-k)))
+                    (gframe (if (%mc-dw-has-before? cur-dw sub-dw)
+                                (%make-mc-frame-9 'unwind-guard
+                                                  #f
+                                                  #t
+                                                  #f
+                                                  saved-marks
+                                                  saved-barriers
+                                                  saved-handlers
+                                                  (or eh-scope 'replay)
+                                                  #f)
+                                #f)))
+               (%mc-graft-with-winding-guard!
+                sub-k
+                (lambda ()
+                  (let* ((st2 (%tc-fast))
+                         (base-mc (%st-mc st2)))
+                    (%st-mc-set! st2
+                                 (if (null? rprefix)
+                                     (cons pframe base-mc)
+                                     (append rprefix (cons pframe base-mc))))
+                    (%st-marks-set! st2 new-marks)
+                    (%st-barriers-set! st2 saved-barriers)
+                    (%st-handlers-set! st2 new-handlers)
+                    (if (pair? rprefix) (%mc-run-unwind-hooks! rprefix 'restore)))
+                  (thunk))
+                gframe
+                #f))))))))
+
+(define (resume-with-thunk ek thunk)
+  (if (not (effect-continuation? ek))
+      (error "resume-with-thunk: expected effect-continuation" ek))
+  (if (not (procedure? thunk))
+      (error "resume-with-thunk: expected procedure" thunk))
+  (let ((prev (%ec-cas-state! ek %EC-ONE-SHOT-LIVE %EC-ONE-SHOT-CONSUMED)))
+    (if (not (or (fx= prev %EC-ONE-SHOT-LIVE)
+                 (fx= prev %EC-MULTISHOT-COW)))
+        (error "one-shot continuation already consumed" ek))
+    (if (fx= prev %EC-MULTISHOT-COW)
+        (%freeze-ec! ek))
+    (%resume-checked-thunk ek thunk (fx= prev %EC-ONE-SHOT-LIVE))))
+
+(define (resume-with-exception ek exc)
+  (if (not (effect-continuation? ek))
+      (error "resume-with-exception: expected effect-continuation" ek))
+  (resume-with-thunk ek (lambda () (raise exc))))
+
 ;;;============================================================================

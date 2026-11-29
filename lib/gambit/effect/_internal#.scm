@@ -121,7 +121,8 @@
   %resume-nontail-oneshot!
   %tail-resume-dispatch!
   %resume-checked-1!
-  %resume-checked))
+  %resume-checked
+  %resume-checked-thunk))
 
 (##namespace ("gambit/effect/capability#"
   %cap-pop-guard!

@@ -25,6 +25,8 @@
     perform
     resume
     resume-multishot
+    resume-with-thunk
+    resume-with-exception
     effect-continuation?
 
     effect-capability?

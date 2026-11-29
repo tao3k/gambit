@@ -26,6 +26,8 @@ call-with-effect-handler
 perform
 resume
 resume-multishot
+resume-with-thunk
+resume-with-exception
 effect-continuation?
 
 ;; Lexa OOPSLA '24 / Effekt OOPSLA '23 O(1) Lexical Capability Handles

@@ -560,4 +560,56 @@
     (let ((g (make-generator (lambda () (perform yield 1) 'done))))
       (test-equal 1 (g))
       (test-equal #!eof (call-with-continuation-barrier (lambda () (g))))
-      (test-equal b-before (length (srfi/226#%tc-barriers (srfi/226#%tc-current)))))))
+      (test-equal b-before (length (srfi/226#%tc-barriers (srfi/226#%tc-current))))))
+
+  ;; 11. resume-with-exception and resume-with-thunk across one-shot and promoted
+  ;;     multi-shot effect continuations: executes inside suspended extent, runs
+  ;;     inner dynamic-wind cleanup, enforces single consumption, and leaks 0 frames.
+  (let* ((eff1 (make-effect 'rwe-caught))
+         (eff2 (make-effect 'rwe-uncaught))
+         (eff3 (make-effect 'rwe-multishot))
+         (log1 '())
+         (log2 '())
+         (k2 #f)
+         (k3 #f)
+         (mc-before (length (srfi/226#%tc-mc (srfi/226#%tc-current)))))
+    ;; 11a. Caught inside suspended extent with live continuation mark and dynamic-wind.
+    (test-equal '(recovered (err-for 5) live-rwe-mk)
+      (with-handler ((eff1 (k v) (resume-with-exception k (list 'err-for v))))
+        (with-continuation-mark 'rwe-mk 'live-rwe-mk
+          (with-exception-catcher
+           (lambda (e)
+             (list 'recovered e (continuation-mark-set-first (current-continuation-marks) 'rwe-mk)))
+           (lambda ()
+             (dynamic-wind
+               (lambda () #!void)
+               (lambda () (perform eff1 5))
+               (lambda () (set! log1 (cons 'dw log1)))))))))
+    (test-equal '(dw dw) log1)
+
+    ;; 11b. Uncaught inside suspended extent: unwinds inner dynamic-wind, propagates
+    ;;      exception to caller, and rejects double resume-with-exception.
+    (with-handler ((eff2 (k v) (set! k2 k) 'suspended))
+      (dynamic-wind
+        (lambda () #!void)
+        (lambda () (perform eff2 9))
+        (lambda () (set! log2 (cons 'dw log2)))))
+    (test-equal '(outer-caught fatal-rwe)
+      (with-exception-catcher
+       (lambda (e) (list 'outer-caught e))
+       (lambda () (resume-with-exception k2 'fatal-rwe))))
+    (test-equal '(dw dw) log2)
+    (test-equal #t
+      (with-exception-catcher
+       (lambda (e) (error-exception? e))
+       (lambda () (resume-with-exception k2 'again) #f)))
+
+    ;; 11c. Promoted multi-shot continuation supports repeated resume-with-exception & resume-with-thunk.
+    (with-handler ((eff3 (k v) (set! k3 k) 'suspended))
+      (with-exception-catcher
+       (lambda (e) (list 'caught-ms e))
+       (lambda () (fx+ 100 (perform eff3 0)))))
+    (test-equal 123 (resume-multishot k3 23))
+    (test-equal '(caught-ms ms-rwe-boom) (resume-with-exception k3 'ms-rwe-boom))
+    (test-equal 155 (resume-with-thunk k3 (lambda () 55)))
+    (test-equal mc-before (length (srfi/226#%tc-mc (srfi/226#%tc-current))))))

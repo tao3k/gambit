@@ -148,7 +148,11 @@
   %capture-1cc-noncomp!
   %capture-1cc-noncomp-fast!
   %capture-1shot-comp-fast!
-  %capture-1shot-comp!))
+  %capture-1shot-comp!
+  %invoke-composable-thunk
+  %invoke-noncomp-thunk
+  %invoke-raw-thunk
+  %call-in-one-shot-cell))
 
 (##namespace ("srfi/226/marks#"
   %mark-pop-ra

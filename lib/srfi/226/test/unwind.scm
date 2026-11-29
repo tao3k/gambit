@@ -943,4 +943,58 @@
     (test-equal (fx+ b-before 1) seen-b)
     (test-equal '() (call-with-values (lambda () (call-with-continuation-barrier (lambda () (values)))) list))
     (test-equal '(1 2 3) (call-with-values (lambda () (call-with-continuation-barrier (lambda () (values 1 2 3)))) list))
-    (test-equal b-before (length (srfi/226#%tc-barriers (srfi/226#%tc-current))))))
+    (test-equal b-before (length (srfi/226#%tc-barriers (srfi/226#%tc-current)))))
+
+  ;; 14. call-in-continuation across composable, non-composable, atomic one-shot,
+  ;;     and promoted multi-shot continuations: executes thunk in target extent,
+  ;;     preserves pre-CAS one-shot validation, multiple values, and winding guards.
+  (let ((pt (make-continuation-prompt-tag 'cic-comp-pt))
+        (saved #f)
+        (mc-before (length (srfi/226#%tc-mc (srfi/226#%tc-current)))))
+    (call-with-continuation-prompt
+     (lambda ()
+       (with-continuation-mark 'cic-mk 'in-k
+         (with-exception-catcher
+          (lambda (e) (list 'caught-in-k e (continuation-mark-set-first (current-continuation-marks) 'cic-mk)))
+          (lambda ()
+            (call-with-values
+             (lambda () (call-with-composable-continuation (lambda (k) (set! saved k) (values 0 0)) pt))
+             (lambda (a b) (fx+ a b)))))))
+     pt)
+    (test-equal 42
+      (call-in-continuation
+       saved
+       (lambda ()
+         (if (eq? (continuation-mark-set-first (current-continuation-marks) 'cic-mk) 'in-k)
+             (values 12 30)
+             (values -1 -1)))))
+    (test-equal '(caught-in-k cic-boom in-k)
+      (call-in-continuation saved (lambda () (raise 'cic-boom))))
+    (test-equal mc-before (length (srfi/226#%tc-mc (srfi/226#%tc-current)))))
+
+  (let ((pt (make-continuation-prompt-tag 'cic-1cc-pt))
+        (saved #f)
+        (mc-before (length (srfi/226#%tc-mc (srfi/226#%tc-current)))))
+    (call-with-continuation-prompt
+     (lambda ()
+       (let ((v (call/1cc (lambda (k) (set! saved k) 'cap) pt)))
+         (if (eq? v 'cap) 'init (list 'got v))))
+     pt)
+    ;; Rejected call-in-continuation (missing target prompt) MUST NOT burn live one-shot k.
+    (test-equal #t
+      (with-exception-catcher (lambda (e) #t)
+                              (lambda () (call-in-continuation saved (lambda () 1)) #f)))
+    (test-equal #f (one-shot-continuation-consumed? saved))
+    (test-equal '(got 77)
+      (call-with-continuation-prompt
+       (lambda () (call-in-continuation saved (lambda () 77)))
+       pt))
+    (test-equal #t (one-shot-continuation-consumed? saved))
+    (test-equal #t
+      (with-exception-catcher (lambda (e) #t)
+                              (lambda ()
+                                (call-with-continuation-prompt
+                                 (lambda () (call-in-continuation saved (lambda () 88)))
+                                 pt)
+                                #f)))
+    (test-equal mc-before (length (srfi/226#%tc-mc (srfi/226#%tc-current))))))
