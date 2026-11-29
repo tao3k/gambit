@@ -104,43 +104,33 @@
   (let* ((self (##current-thread))
          (prev (%future-state-cas-acqrel! f pending-sentinel self)))
     (if (##eq? prev pending-sentinel)
-        (let* ((th (macro-ws-future-thunk f))
-               (done-box (##cons #f #f))
-               (tc (macro-thread-control-state self))
-               (guard-frame
-                (if (and tc (##pair? (%tc-mc tc)))
-                    (let ((gf (%make-mc-frame-9
-                               'unwind-guard
-                               #f
-                               #t
-                               #f
-                               (%tc-marks tc)
-                               (%tc-barriers tc)
-                               (%tc-handlers tc)
-                               #f
-                               (lambda (phase)
-                                 (if (and (##eq? phase 'unwind)
-                                          (not (##car done-box)))
-                                     (begin
-                                       (##set-car! done-box #t)
-                                       (%future-state-store-rel!
-                                        f (##cons 'err %future-aborted-error))))))))
-                      (%tc-mc-set! tc (##cons gf (%tc-mc tc)))
-                      gf)
-                    #f)))
+        (let ((th (macro-ws-future-thunk f))
+              (done-box (##cons #f #f)))
           ;; Eagerly drop thunk reference with SATB shade so captured closure
           ;; data can be collected while or immediately after thunk executes.
           (%future-thunk-clear! f)
-          (let ((result
-                 (with-exception-catcher
-                  (lambda (exc) (##cons 'err exc))
-                  (lambda () (##cons 'ok (th))))))
-            (if guard-frame (%parallel-pop-guard! guard-frame))
-            (if (not (##car done-box))
-                (begin
-                  (##set-car! done-box #t)
-                  (%future-state-store-rel! f result)))
-            #t))
+          (dynamic-wind
+            (lambda ()
+              (if (##car done-box)
+                  (error "future: cannot re-enter completed future" f)))
+            (lambda ()
+              (let ((result
+                     (with-exception-catcher
+                      (lambda (exc) (##cons 'err exc))
+                      (lambda () (##cons 'ok (th))))))
+                (if (not (##car done-box))
+                    (begin
+                      (##set-car! done-box #t)
+                      (%future-state-store-rel! f result)))))
+            (lambda ()
+              (let ((cur-tc (macro-thread-control-state (##current-thread))))
+                (if (and (not (##car done-box))
+                         (not (and cur-tc (##eq? (%tc-rewind-escape cur-tc) 'suspending))))
+                    (begin
+                      (##set-car! done-box #t)
+                      (%future-state-store-rel!
+                       f (##cons 'err %future-aborted-error)))))))
+          #t)
         #f)))
 
 (define (make-future thunk #!optional (pool #f))

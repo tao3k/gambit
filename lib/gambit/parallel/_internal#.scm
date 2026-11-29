@@ -15,10 +15,12 @@
   %make-padded-fxatom
   %fxatom-load-rlx
   %fxatom-load-acq
+  %fxatom-load-seq
   %fxatom-store-rlx!
   %fxatom-store-rel!
   %fxatom-cas-seq!
   %fxatom-add-acqrel!
+  %fxatom-add-seq!
   %fxatom-sub-acqrel!
   %seq-cst-fence!
   %cpu-pause!

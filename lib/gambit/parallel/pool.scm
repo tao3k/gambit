@@ -75,7 +75,7 @@
                   (%fxatom-sub-acqrel! icnt 1)
                   ;; Cascade wakeup if more injected tasks remain and sleepers exist.
                   (if (and (##pair? next)
-                           (##fx> (%fxatom-load-rlx (macro-work-stealing-pool-sleepers pool)) 0))
+                           (##fx> (%fxatom-load-seq (macro-work-stealing-pool-sleepers pool)) 0))
                       (condition-variable-signal! (macro-work-stealing-pool-inject-cv pool)))
                   (mutex-unlock! mut)
                   task)
@@ -115,12 +115,12 @@
                            (if (or (##eq? x2 empty-sentinel) (##eq? x2 abort-sentinel))
                                (loop (##fx+ k 1))
                                (begin
-                                 (if (##fx> (%fxatom-load-rlx (macro-work-stealing-pool-sleepers pool)) 0)
+                                 (if (##fx> (%fxatom-load-seq (macro-work-stealing-pool-sleepers pool)) 0)
                                      (pool-wake-one! pool))
                                  x2))))
                         (else
                          ;; Unconditional steal-cascade wakeup if any peer is sleeping.
-                         (if (##fx> (%fxatom-load-rlx (macro-work-stealing-pool-sleepers pool)) 0)
+                         (if (##fx> (%fxatom-load-seq (macro-work-stealing-pool-sleepers pool)) 0)
                              (pool-wake-one! pool))
                          x)))))))))
 
@@ -168,16 +168,16 @@
            (thread-yield!)
            (loop (##fxremainder (##fx+ cursor 1) n) (##fx+ idle-spins 1)))
           (else
-           ;; Dekker-fenced park: publish sleepers += 1, seq_cst fence, then re-verify
-           ;; shutdown, inject queue, and all peer deques before waiting on condvar.
-           (%fxatom-add-acqrel! slp 1)
+           ;; Dekker-fenced park: publish sleepers += 1 (seq_cst), seq_cst fence, then
+           ;; re-verify shutdown, inject queue, and all peer deques before waiting on condvar.
+           (%fxatom-add-seq! slp 1)
            (%seq-cst-fence!)
-           (if (and (##fx= (%fxatom-load-acq shut) 0)
-                    (##fx<= (%fxatom-load-acq icnt) 0)
+           (if (and (##fx= (%fxatom-load-seq shut) 0)
+                    (##fx<= (%fxatom-load-seq icnt) 0)
                     (##not (pool-any-deque-work? pool)))
                (begin
                  (mutex-lock! mut)
-                 (if (and (##fx= (%fxatom-load-acq shut) 0)
+                 (if (and (##fx= (%fxatom-load-seq shut) 0)
                           (##null? (macro-work-stealing-pool-inject-head pool))
                           (##not (pool-any-deque-work? pool)))
                      (mutex-unlock! mut cv)
@@ -279,7 +279,7 @@
            (##vector-ref (macro-work-stealing-pool-deques pool) wid)
            task)
           (%seq-cst-fence!)
-          (if (##fx> (%fxatom-load-rlx (macro-work-stealing-pool-sleepers pool)) 0)
+          (if (##fx> (%fxatom-load-seq (macro-work-stealing-pool-sleepers pool)) 0)
               (pool-wake-one! pool)))
         ;; Skip pushing into inject-queue once pool shutdown has started;
         ;; futures forced post-shutdown execute locally via future-run-once!.

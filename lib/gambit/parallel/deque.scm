@@ -51,8 +51,8 @@
 (define (deque-size-approx q)
   (if (not (macro-work-stealing-deque? q))
       (error "deque-size-approx: expected work-stealing-deque" q))
-  (let* ((t (%fxatom-load-acq (macro-work-stealing-deque-top q)))
-         (b (%fxatom-load-acq (macro-work-stealing-deque-bottom q)))
+  (let* ((t (%fxatom-load-seq (macro-work-stealing-deque-top q)))
+         (b (%fxatom-load-seq (macro-work-stealing-deque-bottom q)))
          (d (##fx- b t)))
     (if (##fx> d 0) d 0)))
 

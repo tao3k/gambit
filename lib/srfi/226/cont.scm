@@ -57,19 +57,33 @@
             (if (eq? v1 %ABSENT)
                 (##continuation-return sub-k)
                 (##continuation-return sub-k v1)))
-          (##continuation-graft
-           sub-k
-           (lambda ()
-             (let ((st (%tc-current)))
-               (%st-mc-set! st
-                            (if (null? rprefix)
-                                (cons uframe caller-mc)
-                                (append rprefix (cons uframe caller-mc))))
-               (%st-marks-set! st new-marks)
-               (%st-barriers-set! st caller-barriers)
-               (%st-handlers-set! st new-handlers)
-               (if (pair? rprefix) (%mc-run-unwind-hooks! rprefix 'restore)))
-             (if (eq? v1 %ABSENT) (values) v1)))))))
+          (let ((gframe (%make-mc-frame-9 'unwind-guard
+                                          #f
+                                          #t
+                                          #f
+                                          caller-marks
+                                          caller-barriers
+                                          caller-handlers
+                                          (or eh-scope 'replay)
+                                          #f)))
+            (%st-mc-set! cst (cons gframe caller-mc))
+            (##continuation-graft
+             sub-k
+             (lambda ()
+               (let* ((st (%tc-current))
+                      (mc2 (%st-mc st))
+                      (base-mc (if (and (pair? mc2) (eq? (car mc2) gframe))
+                                   (cdr mc2)
+                                   caller-mc)))
+                 (%st-mc-set! st
+                              (if (null? rprefix)
+                                  (cons uframe base-mc)
+                                  (append rprefix (cons uframe base-mc))))
+                 (%st-marks-set! st new-marks)
+                 (%st-barriers-set! st caller-barriers)
+                 (%st-handlers-set! st new-handlers)
+                 (if (pair? rprefix) (%mc-run-unwind-hooks! rprefix 'restore)))
+               (if (eq? v1 %ABSENT) (values) v1))))))))
 
 ;; Zero-closure <=4-arg fast receiver for exclusively consumed one-shot
 ;; composable continuation with empty prefix/marks/handlers.
@@ -98,15 +112,29 @@
         (begin
           (%st-mc-set! cst (cons uframe caller-mc))
           (##continuation-return sub-k v1))
-        (##continuation-graft
-         sub-k
-         (lambda ()
-           (let ((st (%tc-current)))
-             (%st-mc-set! st (cons uframe caller-mc))
-             (%st-marks-set! st caller-marks)
-             (%st-barriers-set! st caller-barriers)
-             (%st-handlers-set! st caller-handlers))
-           v1)))))
+        (let ((gframe (%make-mc-frame-9 'unwind-guard
+                                        #f
+                                        #t
+                                        #f
+                                        caller-marks
+                                        caller-barriers
+                                        caller-handlers
+                                        (or eh-scope 'replay)
+                                        #f)))
+          (%st-mc-set! cst (cons gframe caller-mc))
+          (##continuation-graft
+           sub-k
+           (lambda ()
+             (let* ((st (%tc-current))
+                    (mc2 (%st-mc st))
+                    (base-mc (if (and (pair? mc2) (eq? (car mc2) gframe))
+                                 (cdr mc2)
+                                 caller-mc)))
+               (%st-mc-set! st (cons uframe base-mc))
+               (%st-marks-set! st caller-marks)
+               (%st-barriers-set! st caller-barriers)
+               (%st-handlers-set! st caller-handlers))
+             v1))))))
 
 (define (%invoke-composable-parts sub-k prefix cap-marks cap-handlers v1 v2 v3 more)
   (if (and (null? prefix) (null? cap-marks) (null? cap-handlers)
@@ -152,24 +180,38 @@
                      ((eq? v3 %ABSENT) (##continuation-return sub-k v1 v2))
                      ((null? more) (##continuation-return sub-k v1 v2 v3))
                      (else (##apply ##continuation-return sub-k v1 v2 v3 more))))
-                 (##continuation-graft
-                  sub-k
-                  (lambda ()
-                    (let ((st (%tc-current)))
-                      (%st-mc-set! st
-                                   (if (null? rprefix)
-                                       (cons uframe caller-mc)
-                                       (append rprefix (cons uframe caller-mc))))
-                      (%st-marks-set! st new-marks)
-                      (%st-barriers-set! st caller-barriers)
-                      (%st-handlers-set! st new-handlers)
-                      (if (pair? rprefix) (%mc-run-unwind-hooks! rprefix 'restore)))
-                    (cond
-                      ((eq? v1 %ABSENT) (values))
-                      ((eq? v2 %ABSENT) v1)
-                      ((eq? v3 %ABSENT) (values v1 v2))
-                      ((null? more) (values v1 v2 v3))
-                      (else (apply values v1 v2 v3 more))))))))))))
+                 (let ((gframe (%make-mc-frame-9 'unwind-guard
+                                                 #f
+                                                 #t
+                                                 #f
+                                                 caller-marks
+                                                 caller-barriers
+                                                 caller-handlers
+                                                 (or eh-scope 'replay)
+                                                 #f)))
+                   (%st-mc-set! cst (cons gframe caller-mc))
+                   (##continuation-graft
+                    sub-k
+                    (lambda ()
+                      (let* ((st (%tc-current))
+                             (mc2 (%st-mc st))
+                             (base-mc (if (and (pair? mc2) (eq? (car mc2) gframe))
+                                          (cdr mc2)
+                                          caller-mc)))
+                        (%st-mc-set! st
+                                     (if (null? rprefix)
+                                         (cons uframe base-mc)
+                                         (append rprefix (cons uframe base-mc))))
+                        (%st-marks-set! st new-marks)
+                        (%st-barriers-set! st caller-barriers)
+                        (%st-handlers-set! st new-handlers)
+                        (if (pair? rprefix) (%mc-run-unwind-hooks! rprefix 'restore)))
+                      (cond
+                        ((eq? v1 %ABSENT) (values))
+                        ((eq? v2 %ABSENT) v1)
+                        ((eq? v3 %ABSENT) (values v1 v2))
+                        ((null? more) (values v1 v2 v3))
+                        (else (apply values v1 v2 v3 more)))))))))))))
 
 (define (%invoke-composable-cell cell v1 v2 v3 more)
   (if (eq? v2 %ABSENT)
@@ -216,22 +258,36 @@
                      ((eq? v3 %ABSENT) (##continuation-return sub-k v1 v2))
                      ((null? more) (##continuation-return sub-k v1 v2 v3))
                      (else (##apply ##continuation-return sub-k v1 v2 v3 more))))
-                 (##continuation-graft
-                  sub-k
-                  (lambda ()
-                    (let ((st (%tc-current)))
-                      (%st-mc-set! st
-                                   (if (null? rprefix)
-                                       (cons uframe caller-mc)
-                                       (append rprefix (cons uframe caller-mc))))
-                      (%st-marks-set! st new-marks)
-                      (%st-barriers-set! st caller-barriers)
-                      (%st-handlers-set! st new-handlers)
-                      (if (pair? rprefix) (%mc-run-unwind-hooks! rprefix 'restore)))
-                    (cond
-                      ((eq? v3 %ABSENT) (values v1 v2))
-                      ((null? more) (values v1 v2 v3))
-                      (else (apply values v1 v2 v3 more))))))))))))
+                 (let ((gframe (%make-mc-frame-9 'unwind-guard
+                                                 #f
+                                                 #t
+                                                 #f
+                                                 caller-marks
+                                                 caller-barriers
+                                                 caller-handlers
+                                                 (or eh-scope 'replay)
+                                                 #f)))
+                   (%st-mc-set! cst (cons gframe caller-mc))
+                   (##continuation-graft
+                    sub-k
+                    (lambda ()
+                      (let* ((st (%tc-current))
+                             (mc2 (%st-mc st))
+                             (base-mc (if (and (pair? mc2) (eq? (car mc2) gframe))
+                                          (cdr mc2)
+                                          caller-mc)))
+                        (%st-mc-set! st
+                                     (if (null? rprefix)
+                                         (cons uframe base-mc)
+                                         (append rprefix (cons uframe base-mc))))
+                        (%st-marks-set! st new-marks)
+                        (%st-barriers-set! st caller-barriers)
+                        (%st-handlers-set! st new-handlers)
+                        (if (pair? rprefix) (%mc-run-unwind-hooks! rprefix 'restore)))
+                      (cond
+                        ((eq? v3 %ABSENT) (values v1 v2))
+                        ((null? more) (values v1 v2 v3))
+                        (else (apply values v1 v2 v3 more)))))))))))))
 
 (define (%rebind-noncomp-pframe cur-pframe)
   (let ((orig-scope (%pf-eh-scope cur-pframe)))

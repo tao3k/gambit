@@ -788,3 +788,123 @@
   (work-stealing-pool-shutdown! pool))
 
 ;;;============================================================================
+;;; Future Single-Execution Re-Entry Guard & Non-Local-Escape Isolation + Pool Dekker Stress
+
+(let ()
+  ;; Deterministic inline-force helper using a shut-down 1-worker pool
+  (let ((pool (make-work-stealing-pool 1)))
+    (work-stealing-pool-shutdown! pool)
+
+    ;; 1. Outer suspending effect resume-multishot second replay into completed future
+    ;;    is rejected by the before-thunk re-entry guard (strict single execution!).
+    (let* ((e (make-effect 'fut-iso-ms-e))
+           (runs 0)
+           (saved-k #f)
+           (f (make-future
+               (lambda ()
+                 (let ((v (perform e 10)))
+                   (set! runs (+ runs 1))
+                   (+ v 1)))
+               pool)))
+      (test-equal 21
+        (with-handler ((e (k v)
+                         (set! saved-k k)
+                         (resume-multishot k (+ v 10))))
+          (future-force f)))
+      (test-equal 1 runs)
+      (test-equal #t (future-ready? f))
+      (test-equal #t (raises-error? (lambda () (resume-multishot saved-k 99))))
+      (test-equal 1 runs)
+      (test-equal 21 (future-force f)))
+
+    ;; 2. Composable continuation captured inside inline future-force: first completion
+    ;;    succeeds once, second replay is rejected by the re-entry guard (runs == 1!).
+    (let* ((pt (make-continuation-prompt-tag 'fut-iso-comp))
+           (runs 0)
+           (saved-k #f)
+           (f (make-future
+               (lambda ()
+                 (let ((v (call-with-composable-continuation
+                           (lambda (k) (set! saved-k k) 10)
+                           pt)))
+                   (set! runs (+ runs 1))
+                   v))
+               pool)))
+      (test-equal 10 (call-with-continuation-prompt (lambda () (future-force f)) pt))
+      (test-equal 1 runs)
+      (test-equal #t (future-ready? f))
+      (test-equal #t (raises-error? (lambda () (saved-k 20))))
+      (test-equal 1 runs)
+      (test-equal 10 (future-force f)))
+
+    ;; 3. Raw call/cc escaping out of inline future-force (even with NO SRFI-226 prompt):
+    ;;    dynamic-wind after-thunk marks future aborted/ready so subsequent forcing
+    ;;    never livelocks or reports spurious reentrant cycle!
+    (let ((f #f))
+      (let ((esc-val
+             (call-with-current-continuation
+              (lambda (esc)
+                (set! f (make-future (lambda () (esc 'raw-escaped)) pool))
+                (future-force f)))))
+        (test-equal 'raw-escaped esc-val)
+        (test-equal #t (future-ready? f))
+        (test-equal #t (raises-error? (lambda () (future-force f))))))
+
+    ;; 4. Raw call/cc captured inside future and re-invoked after normal completion
+    ;;    is rejected by the before-thunk re-entry guard (strict single execution!).
+    (let* ((runs 0)
+           (saved-raw #f)
+           (reentry-err? #f)
+           (f (make-future
+               (lambda ()
+                 (let ((v (call-with-current-continuation
+                           (lambda (k) (set! saved-raw k) 42))))
+                   (set! runs (+ runs 1))
+                   v))
+               pool)))
+      (let ((r (with-exception-catcher
+                (lambda (_) (set! reentry-err? #t) 'reentry-rejected)
+                (lambda () (future-force f)))))
+        (if (not reentry-err?)
+            (begin
+              (test-equal 42 r)
+              (test-equal 1 runs)
+              (saved-raw 99))))
+      (test-equal #t reentry-err?)
+      (test-equal 1 runs)
+      (test-equal 42 (future-force f)))
+
+    ;; 5. Inner prompt and inner suspending effect completely INSIDE a future thunk
+    ;;    complete cleanly.
+    (let* ((e-in (make-effect 'fut-iso-inner-e))
+           (f (make-future
+               (lambda ()
+                 (with-handler ((e-in (k v) (resume k (* v 3))))
+                   (+ 1 (perform e-in 10))))
+               pool)))
+      (test-equal 31 (future-force f))
+      (test-equal #t (future-ready? f))))
+
+  ;; 6. Adaptive-P bursty pool Dekker sleep/wake torture: repeatedly lets workers
+  ;;    enter Dekker sleep and submits micro-batches across adaptive P cores.
+  (let* ((p (##current-vm-processor-count))
+         (w (max 2 (min 8 p)))
+         (pool (make-work-stealing-pool w))
+         (total 0))
+    (parameterize ((current-work-stealing-pool pool))
+      (let burst ((b 0))
+        (if (< b 30)
+            (let ((futs
+                   (let mk ((i 0) (acc '()))
+                     (if (= i w)
+                         acc
+                         (mk (+ i 1)
+                             (cons (make-future (lambda () (+ b i)) pool) acc))))))
+              (for-each (lambda (f) (set! total (+ total (future-force f)))) futs)
+              (thread-yield!)
+              (burst (+ b 1))))))
+    (work-stealing-pool-shutdown! pool)
+    (let ((expected (* 30 (quotient (* w (- w 1)) 2))))
+      (test-equal (+ expected (* w (quotient (* 30 29) 2))) total))))
+
+;;;============================================================================

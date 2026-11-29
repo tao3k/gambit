@@ -32,6 +32,14 @@
     box)
    (atomic-fxbox-ref box 'acquire)))
 
+(define (%fxatom-load-seq box)
+  (macro-if-c-compiled
+   (##c-code
+    "___RESULT = ___CAST(___SCMOBJ,
+       ___atomic_word_load(___CAST(___VOLATILE ___WORD*, ___BODY_AS(___ARG1, ___tVECTOR)), 4));"
+    box)
+   (atomic-fxbox-ref box 'sequentially-consistent)))
+
 (define (%fxatom-store-rlx! box val)
   (macro-if-c-compiled
    (##c-code
@@ -68,6 +76,15 @@
                                  ___CAST(___UWORD, ___ARG2), 3));"
     box delta)
    (atomic-fxbox-fetch-add! box delta 'acquire-release)))
+
+(define (%fxatom-add-seq! box delta)
+  (macro-if-c-compiled
+   (##c-code
+    "___RESULT = ___CAST(___SCMOBJ,
+       ___atomic_uword_fetch_add(___CAST(___VOLATILE ___UWORD*, ___BODY_AS(___ARG1, ___tVECTOR)),
+                                 ___CAST(___UWORD, ___ARG2), 4));"
+    box delta)
+   (atomic-fxbox-fetch-add! box delta 'sequentially-consistent)))
 
 (define (%fxatom-sub-acqrel! box delta)
   (macro-if-c-compiled
