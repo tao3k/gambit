@@ -365,18 +365,25 @@
   %once-park-cont!
   %make-fiber-latch
   %flatch-count
+  %flatch-lock
+  %flatch-waiter-fk
+  %flatch-waiter-fk-set!
   %flatch-done-ch
+  %flatch-done-ch-set!
+  %flatch-countdown-c!
+  %flatch-park-cont!
   %make-fiber-notify
-  %fnot-mtx
-  %fnot-cv
-  %fnot-stored
-  %fnot-stored-set!
-  %fnot-waiters
-  %fnot-waiters-set!
-  %fnot-tickets
-  %fnot-tickets-set!
-  %fnot-bcast-gen
-  %fnot-bcast-gen-set!
+  %fnot-state
+  %fnot-lock
+  %fnot-head
+  %fnot-head-set!
+  %fnot-tail
+  %fnot-tail-set!
+  %fnot-try-consume-c!
+  %fnot-notify-one-fast-c!
+  %fnot-claim-entry!
+  %fnot-unlink!
+  %fnot-park-cont!
   %make-fiber-rate-limiter
   %frl-mtx
   %frl-rate
@@ -471,6 +478,19 @@
   %fpool-closed
   %fpool-pending
   %fpool-done-latch
+  %make-fiber-join-set
+  %fjs-lock
+  %fjs-pending
+  %fjs-done-head
+  %fjs-done-head-set!
+  %fjs-done-tail
+  %fjs-done-tail-set!
+  %fjs-wait-q
+  %fjs-cancel-tok
+  %fjs-push-result!
+  %fjs-wake-all!
+  %fjs-pop-locked!
+  %fjs-park-cont!
 ))
 
 (##namespace ("gambit/fiber/scheduler#"

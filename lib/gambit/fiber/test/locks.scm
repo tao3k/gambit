@@ -941,7 +941,102 @@
        ;; Lock is cleanly free after stress
        (test-equal #t (fiber-rwlock-try-write-lock! rw))
        (test-equal #t (with-exception-catcher (lambda (e) #t) (lambda () (fiber-rwlock-read-unlock! rw) #f)))
-       (fiber-rwlock-write-unlock! rw)))
+       (fiber-rwlock-write-unlock! rw))
+
+     ;; 7. Lock-free 3-state fiber-notify: stored permit, broadcast, timeout-vs-notify zero-loss
+     (let ((n (make-fiber-notify)))
+       ;; notify-waiters! on empty stores NO permit
+       (fiber-notify-waiters! n)
+       (test-equal 'to (fiber-notify-wait! n 0 'to))
+       ;; notify-one! coalesces at most 1 permit; notify-waiters! preserves stored permit
+       (fiber-notify-one! n)
+       (fiber-notify-one! n)
+       (fiber-notify-waiters! n)
+       (test-equal #t (fiber-notify-wait! n 0 'to))
+       (test-equal 'to (fiber-notify-wait! n 0 'to))
+       ;; Broadcast wakes all 8 parked waiters without storing a lingering permit
+       (let ((woken (make-atomic-fxbox 0)))
+         (with-nursery
+          (lambda (nu)
+            (let lp ((i 0))
+              (if (fx< i 8)
+                  (begin
+                    (fiber-spawn
+                     (lambda ()
+                       (if (eq? (fiber-notify-wait! n 2.0 'to) #t)
+                           (atomic-fxbox+/fetch! woken 1)))
+                     nu)
+                    (lp (fx+ i 1)))))
+            (fiber-sleep! 0.005)
+            (fiber-notify-waiters! n)))
+         (test-equal 8 (atomic-fxbox-ref woken))
+         (test-equal 'to (fiber-notify-wait! n 0 'to))))
+
+     ;; Timeout-vs-notify-one! zero lost permit race stress (60 rounds)
+     (let ((ok-rounds 0))
+       (let rlp ((r 0))
+         (if (fx< r 60)
+             (let ((n (make-fiber-notify))
+                   (got #f))
+               (with-nursery
+                (lambda (nu)
+                  (fiber-spawn (lambda () (set! got (fiber-notify-wait! n 0.001 'to))) nu)
+                  (fiber-spawn (lambda () (fiber-yield) (fiber-notify-one! n)) nu)))
+               (if (or (eq? got #t)
+                       (eq? (fiber-notify-wait! n 0 'miss) #t))
+                   (set! ok-rounds (fx+ ok-rounds 1)))
+               (rlp (fx+ r 1)))))
+       (test-equal 60 ok-rounds))
+
+     ;; 8. Lazy done-ch + single-waiter fiber-latch stress & late channel close
+     (let ((l0 (make-fiber-latch 0)))
+       (test-equal 0 (fiber-latch-count l0))
+       (fiber-latch-wait! l0)
+       (let ((ch0 (fiber-latch-channel l0)))
+         (test-equal #t (fiber-channel-closed? ch0))
+         (test-equal 'done (fiber-select (recv: ch0 (_) 'done) (default: 'open)))))
+
+     (let ((l1 (make-fiber-latch 5))
+           (woken #f))
+       (with-nursery
+        (lambda (nu)
+          (fiber-spawn (lambda () (fiber-latch-wait! l1) (set! woken #t)) nu)
+          (fiber-yield)
+          (test-equal #f (fiber-latch-count-down! l1 2))
+          (test-equal 3 (fiber-latch-count l1))
+          (test-equal #t (fiber-latch-count-down! l1 10))
+          (test-equal #f (fiber-latch-count-down! l1 1))))
+       (test-equal #t woken)
+       (test-equal 0 (fiber-latch-count l1))
+       ;; Late materialization after single-waiter completion is immediately closed
+       (let ((ch1 (fiber-latch-channel l1)))
+         (test-equal #t (fiber-channel-closed? ch1))))
+
+     ;; Multi-waiter broadcast on lazy fiber-latch across SMP workers
+     (let ((lm (make-fiber-latch 12))
+           (done-w (make-atomic-fxbox 0)))
+       (with-nursery
+        (lambda (nu)
+          (let wlp ((i 0))
+            (if (fx< i 8)
+                (begin
+                  (fiber-spawn
+                   (lambda ()
+                     (fiber-latch-wait! lm)
+                     (atomic-fxbox+/fetch! done-w 1))
+                   nu)
+                  (wlp (fx+ i 1)))))
+          (let clp ((i 0))
+            (if (fx< i 12)
+                (begin
+                  (fiber-spawn
+                   (lambda ()
+                     (fiber-yield)
+                     (fiber-latch-count-down! lm 1))
+                   nu)
+                  (clp (fx+ i 1)))))))
+       (test-equal 8 (atomic-fxbox-ref done-w))
+       (test-equal 0 (fiber-latch-count lm))))
    workers: w))
 
 ;;;============================================================================

@@ -421,23 +421,24 @@
 ;;;----------------------------------------------------------------------------
 ;;; Lock-Free Countdown Latch (fiber-latch)
 ;;;
-;;; Monotonic atomic countdown clamped at 0; crossing >0 -> 0 closes the
-;;; broadcast unbuffered done-ch (composable with fiber-select & timeout:).
+;;; Monotonic atomic countdown clamped at 0 with zero eager channel allocation:
+;;; single-waiter `fiber-latch-wait!` parks directly in `waiter-fk`, while
+;;; multi-waiter waits and `fiber-latch-channel` lazily materialize a broadcast
+;;; `done-ch` on demand (and close it immediately if count already reached 0).
 
 (define-type fiber-latch
   id: 8B1F3A70-9C24-4D6B-A5E1-F1B000000010
   constructor: %make-fiber-latch
   predicate: fiber-latch?
-  (count   %flatch-count)
-  (done-ch %flatch-done-ch))
+  (count     %flatch-count)                             ;; 128B-padded fxatom >= 0
+  (lock      %flatch-lock)                              ;; fxatom spinlock for waiter-fk / done-ch
+  (waiter-fk %flatch-waiter-fk %flatch-waiter-fk-set!)  ;; single parked %fiber-k or #f
+  (done-ch   %flatch-done-ch   %flatch-done-ch-set!))   ;; lazily created broadcast channel or #f
 
 (define (make-fiber-latch initial-count)
   (if (or (not (fixnum? initial-count)) (fx< initial-count 0))
       (error "make-fiber-latch: expected non-negative fixnum count" initial-count))
-  (let ((ch (make-fiber-channel 0)))
-    (if (fx= initial-count 0)
-        (fiber-channel-close! ch))
-    (%make-fiber-latch (%make-padded-fxatom initial-count) ch)))
+  (%make-fiber-latch (%make-padded-fxatom initial-count) (%make-fxatom 0) #f #f))
 
 (define (fiber-latch-count latch)
   (if (not (fiber-latch? latch))
@@ -447,7 +448,57 @@
 (define (fiber-latch-channel latch)
   (if (not (fiber-latch? latch))
       (error "fiber-latch-channel: expected fiber-latch" latch))
-  (%flatch-done-ch latch))
+  (let ((lock (%flatch-lock latch))
+        (ch #f))
+    (%spin-lock! lock)
+    (set! ch (%flatch-done-ch latch))
+    (%spin-unlock! lock)
+    (if ch
+        ch
+        (let ((fresh (make-fiber-channel 0))
+              (done? #f))
+          (if (fx= (%fxatom-load-acq (%flatch-count latch)) 0)
+              (fiber-channel-close! fresh))
+          (%spin-lock! lock)
+          (let ((cur (%flatch-done-ch latch)))
+            (if cur
+                (set! ch cur)
+                (begin
+                  (set! ch fresh)
+                  (%flatch-done-ch-set! latch fresh))))
+          (set! done? (fx= (%fxatom-load-acq (%flatch-count latch)) 0))
+          (%spin-unlock! lock)
+          (if done?
+              (fiber-channel-close! ch))
+          ch))))
+
+;; Atomically decrements latch count by delta (clamped at 0).
+;; Returns 1 iff this call uniquely crossed >0 -> 0, else 0.
+(define (%flatch-countdown-c! latch delta)
+  (macro-if-c-compiled
+   (##c-code
+    "___WORD *___f = ___BODY_AS(___ARG1, ___tSTRUCTURE);
+     ___VOLATILE ___WORD *___p = ___CAST(___VOLATILE ___WORD*, ___BODY_AS(___f[1], ___tVECTOR));
+     ___WORD ___d = ___INT(___ARG2);
+     ___WORD ___cur = ___atomic_word_load(___p, 1);
+     for (;;) {
+       ___WORD ___c = ___INT(___cur);
+       if (___c <= 0) { ___RESULT = ___FIX(0); break; }
+       ___WORD ___nxt = (___c <= ___d) ? 0 : (___c - ___d);
+       ___WORD ___old = ___atomic_word_cas(___p, ___cur, ___FIX(___nxt), (___nxt == 0) ? 4 : 2);
+       if (___old == ___cur) { ___RESULT = (___nxt == 0) ? ___FIX(1) : ___FIX(0); break; }
+       ___cur = ___old;
+     }"
+    latch delta)
+   (let ((cnt (%flatch-count latch)))
+     (let loop ()
+       (let ((cur (%fxatom-load-acq cnt)))
+         (if (fx<= cur 0)
+             0
+             (let ((nxt (if (fx<= cur delta) 0 (fx- cur delta))))
+               (if (fx= (%fxatom-cas-seq! cnt cur nxt) cur)
+                   (if (fx= nxt 0) 1 0)
+                   (loop)))))))))
 
 (define (fiber-latch-count-down! latch #!optional (delta 1))
   (if (not (fiber-latch? latch))
@@ -456,139 +507,298 @@
       (error "fiber-latch-count-down!: expected non-negative fixnum delta" delta))
   (if (fx= delta 0)
       #f
-      (let ((cnt (%flatch-count latch)))
-        (let loop ()
-          (let ((cur (%fxatom-load-acq cnt)))
-            (if (fx= cur 0)
-                #f
-                (let ((nxt (if (fx<= cur delta) 0 (fx- cur delta))))
-                  (if (fx= (%fxatom-cas-seq! cnt cur nxt) cur)
-                      (if (fx= nxt 0)
-                          (begin
-                            (fiber-channel-close! (%flatch-done-ch latch))
-                            #t)
-                          #f)
-                      (loop)))))))))
+      (if (fx= (%flatch-countdown-c! latch delta) 1)
+          (let ((lock (%flatch-lock latch))
+                (wfk #f)
+                (ch #f))
+            (%spin-lock! lock)
+            (set! wfk (%flatch-waiter-fk latch))
+            (if wfk (%flatch-waiter-fk-set! latch #f))
+            (set! ch (%flatch-done-ch latch))
+            (%spin-unlock! lock)
+            (if wfk
+                (begin
+                  (%fk-val-set! wfk #t)
+                  (%wake-fk! wfk)))
+            (if ch
+                (fiber-channel-close! ch))
+            #t)
+          #f)))
+
+(define (%flatch-park-cont! raw-k latch)
+  (let* ((ctx (%current-wctx))
+         (tc (%get-tc))
+         (fk (%alloc-fk! ctx raw-k tc #f))
+         (lock (%flatch-lock latch))
+         (cnt (%flatch-count latch))
+         (parked? #f)
+         (done? #f))
+    (%nursery-flush! ctx)
+    (if tc (%set-tc! #f))
+    (%spin-lock! lock)
+    (cond
+      ((fx= (%fxatom-load-acq cnt) 0)
+       (set! done? #t))
+      ((and (not (%flatch-waiter-fk latch))
+            (not (%flatch-done-ch latch)))
+       (%flatch-waiter-fk-set! latch fk)
+       (set! parked? #t))
+      (else #!void))
+    (%spin-unlock! lock)
+    (if parked?
+        (%sched-switch-next! ctx)
+        (begin
+          (%free-fk! ctx fk)
+          (if tc (%set-tc! tc))
+          (%return-oneshot! raw-k done?)))))
 
 (define (fiber-latch-wait! latch)
   (if (not (fiber-latch? latch))
       (error "fiber-latch-wait!: expected fiber-latch" latch))
   (if (fx> (%fxatom-load-acq (%flatch-count latch)) 0)
-      (fiber-recv! (%flatch-done-ch latch)))
+      (if (%worker-ctx? (%carrier-wctx))
+          (let ((already-done? (##continuation-capture %flatch-park-cont! latch)))
+            (if (not already-done?)
+                (fiber-recv! (fiber-latch-channel latch))))
+          (fiber-recv! (fiber-latch-channel latch))))
   #!void)
 
 ;;;----------------------------------------------------------------------------
-;;; Permit-Storing Event Notify (fiber-notify)
+;;; Lock-Free Single-Word Permit-Storing Event Notify (fiber-notify)
 ;;;
-;;; Single-permit event notification supporting both `fiber-notify-one!` (stores
-;;; at most one permit when no waiters are parked, or wakes one parked waiter)
-;;; and `fiber-notify-waiters!` (wakes all currently parked waiters via monotonic
-;;; broadcast generation without storing a lingering permit).
+;;; Single-word 3-state machine in `state` (128B-padded atomic fixnum):
+;;;   0 = EMPTY    (no stored permit, no parked waiters)
+;;;   1 = NOTIFIED (at most 1 stored permit, no parked waiters)
+;;;   2 = WAITING  (no stored permit, >= 1 waiters queued in head/tail)
+;;; Uncontended `fiber-notify-one!` and `fiber-notify-wait!` execute a single
+;;; release/acquire CAS with zero spinlocks, zero seq_cst fences, and zero
+;;; heap allocations; contended waits reuse the 5-state timer-safe entry
+;;; protocol so timeout-vs-signal races never lose a permit or double-wake.
 
 (define-type fiber-notify
   id: 8B1F3A70-9C24-4D6B-A5E1-F1B000000016
   constructor: %make-fiber-notify
   predicate: fiber-notify?
-  (mtx       %fnot-mtx)
-  (cv        %fnot-cv)
-  (stored    %fnot-stored    %fnot-stored-set!)
-  (waiters   %fnot-waiters   %fnot-waiters-set!)
-  (tickets   %fnot-tickets   %fnot-tickets-set!)
-  (bcast-gen %fnot-bcast-gen %fnot-bcast-gen-set!))
+  (state %fnot-state)                   ;; 128B-padded fxatom: 0=EMPTY, 1=NOTIFIED, 2=WAITING
+  (lock  %fnot-lock)                    ;; fxatom spinlock for waiter list
+  (head  %fnot-head %fnot-head-set!)    ;; FIFO head of (entry . next)
+  (tail  %fnot-tail %fnot-tail-set!))   ;; FIFO tail
 
 (define (make-fiber-notify)
-  (%make-fiber-notify (make-fiber-mutex) (make-fiber-condvar) #f 0 0 0))
+  (%make-fiber-notify (%make-padded-fxatom 0) (%make-fxatom 0) #f #f))
+
+(define (%fnot-try-consume-c! n)
+  (macro-if-c-compiled
+   (##c-code
+    "___WORD *___f = ___BODY_AS(___ARG1, ___tSTRUCTURE);
+     ___VOLATILE ___WORD *___p = ___CAST(___VOLATILE ___WORD*, ___BODY_AS(___f[1], ___tVECTOR));
+     ___RESULT = (___atomic_word_cas(___p, ___FIX(1), ___FIX(0), 1) == ___FIX(1))
+                 ? ___TRU : ___FAL;"
+    n)
+   (fx= (%fxatom-cas-acq! (%fnot-state n) 1 0) 1)))
+
+(define (%fnot-notify-one-fast-c! n)
+  (macro-if-c-compiled
+   (##c-code
+    "___WORD *___f = ___BODY_AS(___ARG1, ___tSTRUCTURE);
+     ___VOLATILE ___WORD *___p = ___CAST(___VOLATILE ___WORD*, ___BODY_AS(___f[1], ___tVECTOR));
+     ___WORD ___cur = ___atomic_word_load(___p, 1);
+     for (;;) {
+       ___WORD ___s = ___INT(___cur);
+       if (___s == 1) { ___RESULT = ___TRU; break; }
+       if (___s == 2) { ___RESULT = ___FAL; break; }
+       ___WORD ___old = ___atomic_word_cas(___p, ___FIX(0), ___FIX(1), 2);
+       if (___old == ___FIX(0)) { ___RESULT = ___TRU; break; }
+       ___cur = ___old;
+     }"
+    n)
+   (let ((st (%fnot-state n)))
+     (let loop ()
+       (let ((s (%fxatom-load-acq st)))
+         (cond
+           ((fx= s 1) #t)
+           ((fx= s 2) #f)
+           ((fx= (%fxatom-cas-seq! st 0 1) 0) #t)
+           (else (loop))))))))
+
+;; Claims an entry without waking yet: returns %fiber-k if CAS 1->2 won,
+;; 'early if CAS 0->3 won, or #f if already claimed/timed out.
+(define (%fnot-claim-entry! entry)
+  (let ((st (car entry)))
+    (let loop ()
+      (let ((s (%fxatom-load-seq st)))
+        (cond
+          ((fx= s 1)
+           (if (fx= (%fxatom-cas-seq! st 1 2) 1)
+               (cdr entry)
+               (loop)))
+          ((fx= s 0)
+           (if (fx= (%fxatom-cas-seq! st 0 3) 0)
+               'early
+               (loop)))
+          (else #f))))))
+
+(define (%fnot-unlink! n entry)
+  (let ((lock (%fnot-lock n))
+        (st (%fnot-state n)))
+    (%spin-lock! lock)
+    (let lp ((cur (%fnot-head n)) (prev #f))
+      (cond
+        ((not cur) #!void)
+        ((eq? (car cur) entry)
+         (let ((nxt (cdr cur)))
+           (if prev
+               (set-cdr! prev nxt)
+               (%fnot-head-set! n nxt))
+           (if (not nxt)
+               (%fnot-tail-set! n prev))))
+        (else (lp (cdr cur) cur))))
+    (if (and (not (%fnot-head n))
+             (fx= (%fxatom-load-acq st) 2))
+        (%fxatom-set-seq! st 0))
+    (%spin-unlock! lock)))
 
 (define (fiber-notify-one! n)
   (if (not (fiber-notify? n))
       (error "fiber-notify-one!: expected fiber-notify" n))
-  (with-fiber-mutex
-   (%fnot-mtx n)
-   (lambda ()
-     (if (fx< (%fnot-tickets n) (%fnot-waiters n))
-         (begin
-           (%fnot-tickets-set! n (fx+ (%fnot-tickets n) 1))
-           (fiber-condvar-signal! (%fnot-cv n)))
-         (%fnot-stored-set! n #t))))
+  (if (not (%fnot-notify-one-fast-c! n))
+      (let ((st (%fnot-state n))
+            (lock (%fnot-lock n))
+            (wfk #f)
+            (claimed? #f))
+        (%spin-lock! lock)
+        (let pop-live ()
+          (let ((h (%fnot-head n)))
+            (if h
+                (let ((nxt (cdr h))
+                      (entry (car h)))
+                  (%fnot-head-set! n nxt)
+                  (if (not nxt) (%fnot-tail-set! n #f))
+                  (let ((c (%fnot-claim-entry! entry)))
+                    (if c
+                        (begin
+                          (set! claimed? #t)
+                          (if (not (eq? c 'early)) (set! wfk c)))
+                        (pop-live)))))))
+        (if claimed?
+            (%fxatom-set-seq! st (if (%fnot-head n) 2 0))
+            (%fxatom-set-seq! st 1))
+        (%spin-unlock! lock)
+        (if wfk
+            (begin
+              (%fk-val-set! wfk #t)
+              (%wake-fk! wfk)))))
   #!void)
 
 (define (fiber-notify-waiters! n)
   (if (not (fiber-notify? n))
       (error "fiber-notify-waiters!: expected fiber-notify" n))
-  (with-fiber-mutex
-   (%fnot-mtx n)
-   (lambda ()
-     (if (fx> (%fnot-waiters n) 0)
-         (begin
-           (%fnot-bcast-gen-set! n (fx+ (%fnot-bcast-gen n) 1))
-           (fiber-condvar-broadcast! (%fnot-cv n))))))
+  (if (fx= (%fxatom-load-acq (%fnot-state n)) 2)
+      (let ((st (%fnot-state n))
+            (lock (%fnot-lock n))
+            (q #f))
+        (%spin-lock! lock)
+        (set! q (%fnot-head n))
+        (%fnot-head-set! n #f)
+        (%fnot-tail-set! n #f)
+        (if (fx= (%fxatom-load-acq st) 2)
+            (%fxatom-set-seq! st 0))
+        (%spin-unlock! lock)
+        (let wake ((cur q))
+          (if cur
+              (begin
+                (%cv-signal-entry! (car cur))
+                (wake (cdr cur)))))))
   #!void)
+
+(define (%fnot-park-cont! raw-k n info)
+  (let* ((ctx (%current-wctx))
+         (tc (%get-tc))
+         (fk (%alloc-fk! ctx raw-k tc #f))
+         (entry (car info))
+         (timer-info (cdr info))
+         (est (car entry))
+         (deadline (and timer-info (car timer-info)))
+         (st (%fnot-state n))
+         (lock (%fnot-lock n))
+         (consumed? #f))
+    (%nursery-flush! ctx)
+    (if tc (%set-tc! #f))
+    (set-cdr! entry fk)
+    (%spin-lock! lock)
+    (let loop ()
+      (let ((s (%fxatom-load-acq st)))
+        (cond
+          ((fx= s 1)
+           (if (fx= (%fxatom-cas-seq! st 1 0) 1)
+               (set! consumed? #t)
+               (loop)))
+          ((fx= s 0)
+           (if (not (fx= (%fxatom-cas-seq! st 0 2) 0))
+               (loop)))
+          (else #!void))))
+    (if consumed?
+        (begin
+          (%spin-unlock! lock)
+          (%free-fk! ctx fk)
+          (if tc (%set-tc! tc))
+          (%return-oneshot! raw-k #t))
+        (let ((cell (cons entry #f)))
+          (let ((t (%fnot-tail n)))
+            (if t
+                (set-cdr! t cell)
+                (%fnot-head-set! n cell))
+            (%fnot-tail-set! n cell))
+          (%spin-unlock! lock)
+          (if deadline
+              (set-cdr! timer-info
+                        (%timer-schedule! (%wctx-sched ctx) deadline 'cv-timeout entry)))
+          (let ((prev (%fxatom-cas-seq! est 0 1)))
+            (if (fx= prev 0)
+                (%sched-switch-next! ctx)
+                (begin
+                  (if (and timer-info (cdr timer-info))
+                      (begin
+                        (%timer-cancel! (cdr timer-info))
+                        (set-cdr! timer-info #f)))
+                  (if (not (fx= prev 3))
+                      (%fnot-unlink! n entry))
+                  (%free-fk! ctx fk)
+                  (if tc (%set-tc! tc))
+                  (%return-oneshot! raw-k (fx= prev 3)))))))))
 
 (define (fiber-notify-wait! n #!optional (timeout-secs #f) (timeout-val #f))
   (if (not (fiber-notify? n))
       (error "fiber-notify-wait!: expected fiber-notify" n))
   (if (and timeout-secs (or (not (real? timeout-secs)) (< timeout-secs 0)))
       (error "fiber-notify-wait!: expected non-negative real timeout or #f" timeout-secs))
-  (let ((mtx (%fnot-mtx n))
-        (cv (%fnot-cv n))
-        (deadline (if timeout-secs (+ (real-time) timeout-secs) #f)))
-    (with-fiber-mutex
-     mtx
-     (lambda ()
-       (if (%fnot-stored n)
+  (cond
+    ((%fnot-try-consume-c! n) #t)
+    ((and timeout-secs (= timeout-secs 0)) timeout-val)
+    ((%worker-ctx? (%carrier-wctx))
+     (let* ((entry (cons (%make-fxatom 0) #f))
+            (timer-info (if timeout-secs (cons (+ (real-time) timeout-secs) #f) #f))
+            (info (cons entry timer-info))
+            (signaled? (##continuation-capture %fnot-park-cont! n info)))
+       (if (and timer-info (cdr timer-info))
            (begin
-             (%fnot-stored-set! n #f)
-             #t)
-           (let ((my-gen (%fnot-bcast-gen n))
-                 (done? #f))
-             (%fnot-waiters-set! n (fx+ (%fnot-waiters n) 1))
-             (with-finally
-              (lambda ()
-                (let loop ()
-                  (cond
-                    ((fx> (%fnot-bcast-gen n) my-gen)
-                     (set! done? #t)
-                     (let ((w (fx- (%fnot-waiters n) 1)))
-                       (%fnot-waiters-set! n w)
-                       (if (fx> (%fnot-tickets n) w)
-                           (%fnot-tickets-set! n w)))
-                     #t)
-                    ((fx> (%fnot-tickets n) 0)
-                     (set! done? #t)
-                     (%fnot-tickets-set! n (fx- (%fnot-tickets n) 1))
-                     (%fnot-waiters-set! n (fx- (%fnot-waiters n) 1))
-                     #t)
-                    ((%fnot-stored n)
-                     (set! done? #t)
-                     (%fnot-stored-set! n #f)
-                     (%fnot-waiters-set! n (fx- (%fnot-waiters n) 1))
-                     #t)
-                    (deadline
-                     (let ((rem (- deadline (real-time))))
-                       (if (<= rem 0.0)
-                           (begin
-                             (set! done? #t)
-                             (let ((w (fx- (%fnot-waiters n) 1)))
-                               (%fnot-waiters-set! n w)
-                               (if (fx> (%fnot-tickets n) w)
-                                   (begin
-                                     (%fnot-tickets-set! n w)
-                                     (%fnot-stored-set! n #t))))
-                             timeout-val)
-                           (begin
-                             (fiber-condvar-wait! cv mtx rem)
-                             (loop)))))
-                    (else
-                     (fiber-condvar-wait! cv mtx)
-                     (loop)))))
-              (lambda ()
-                (if (not done?)
-                    (let ((w (fx- (%fnot-waiters n) 1)))
-                      (%fnot-waiters-set! n w)
-                      (if (fx> (%fnot-tickets n) w)
-                          (begin
-                            (%fnot-tickets-set! n w)
-                            (%fnot-stored-set! n #t)))))))))))))
+             (%timer-cancel! (cdr timer-info))
+             (set-cdr! timer-info #f)))
+       (if signaled?
+           #t
+           (begin
+             (%fnot-unlink! n entry)
+             timeout-val))))
+    (else
+     (let ((deadline (if timeout-secs (+ (real-time) timeout-secs) #f)))
+       (let loop ()
+         (if (%fnot-try-consume-c! n)
+             #t
+             (if (and deadline (>= (real-time) deadline))
+                 timeout-val
+                 (begin
+                   (thread-yield!)
+                   (loop)))))))))
 
 ;;;----------------------------------------------------------------------------
 ;;; Lock-Free Single-Word One-Shot Channel (fiber-oneshot)

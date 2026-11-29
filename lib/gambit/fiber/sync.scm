@@ -650,3 +650,215 @@
     (with-finally
      (lambda () (proc pool))
      (lambda () (fiber-pool-close! pool)))))
+
+;;;----------------------------------------------------------------------------
+;;; Structured Dynamic Task Set (fiber-join-set)
+;;;
+;;; Dynamically spawns an unbounded set of tasks, streams completed results in
+;;; completion order via `fiber-join-set-join-next!` / `try-join-next!`, and
+;;; guarantees zero-orphan cancellation + complete drain on `abort-all!` and
+;;; `with-fiber-join-set` exit.
+
+(define-type fiber-join-set
+  id: 8B1F3A70-9C24-4D6B-A5E1-F1B00000001B
+  constructor: %make-fiber-join-set
+  predicate: fiber-join-set?
+  (lock       %fjs-lock)
+  (pending    %fjs-pending)                       ;; fxatom: active + buffered done results
+  (done-head  %fjs-done-head %fjs-done-head-set!) ;; FIFO head of ((tag . val) . next)
+  (done-tail  %fjs-done-tail %fjs-done-tail-set!) ;; FIFO tail
+  (wait-q     %fjs-wait-q)                        ;; intrusive %wait-q of parked joiners
+  (cancel-tok %fjs-cancel-tok))                   ;; fiber-cancel-token for abort-all!
+
+(define (make-fiber-join-set)
+  (%make-fiber-join-set
+   (%make-fxatom 0)
+   (%make-fxatom 0)
+   #f
+   #f
+   (%make-wait-q #f #f)
+   (make-fiber-cancel-token)))
+
+(define (fiber-join-set-cancel-token js)
+  (if (not (fiber-join-set? js))
+      (error "fiber-join-set-cancel-token: expected fiber-join-set" js))
+  (%fjs-cancel-tok js))
+
+(define (fiber-join-set-len js)
+  (if (not (fiber-join-set? js))
+      (error "fiber-join-set-len: expected fiber-join-set" js))
+  (%fxatom-load-acq (%fjs-pending js)))
+
+(define (fiber-join-set-empty? js)
+  (if (not (fiber-join-set? js))
+      (error "fiber-join-set-empty?: expected fiber-join-set" js))
+  (fx= (%fxatom-load-acq (%fjs-pending js)) 0))
+
+(define (%fjs-push-result! js tag val)
+  (let ((lock (%fjs-lock js))
+        (wq (%fjs-wait-q js))
+        (cell (cons (cons tag val) #f))
+        (wfk #f))
+    (%spin-lock! lock)
+    (let ((t (%fjs-done-tail js)))
+      (if t
+          (set-cdr! t cell)
+          (%fjs-done-head-set! js cell))
+      (%fjs-done-tail-set! js cell))
+    (if (not (%wq-empty? wq))
+        (set! wfk (%wq-pop! wq)))
+    (%spin-unlock! lock)
+    (if wfk
+        (begin
+          (%fk-val-set! wfk #t)
+          (%wake-fk! wfk)))))
+
+(define (%fjs-wake-all! ws)
+  (let lp ((xs ws))
+    (if (pair? xs)
+        (let ((fk (car xs)))
+          (%fk-val-set! fk #t)
+          (%wake-fk! fk)
+          (lp (cdr xs))))))
+
+(define (%fjs-pop-locked! js)
+  (let ((h (%fjs-done-head js)))
+    (if h
+        (let ((nxt (cdr h))
+              (res (car h)))
+          (%fjs-done-head-set! js nxt)
+          (if (not nxt) (%fjs-done-tail-set! js #f))
+          (let ((prev (%fxatom-sub-acqrel! (%fjs-pending js) 1)))
+            (if (fx= prev 1)
+                ;; Pending just hit 0: drain any concurrent join-next! waiters
+                (let ((wq (%fjs-wait-q js)))
+                  (let drain ((acc '()))
+                    (if (not (%wq-empty? wq))
+                        (drain (cons (%wq-pop! wq) acc))
+                        (cons res acc))))
+                (cons res '()))))
+        #f)))
+
+(define (fiber-join-set-spawn! js thunk)
+  (if (not (fiber-join-set? js))
+      (error "fiber-join-set-spawn!: expected fiber-join-set" js))
+  (if (not (procedure? thunk))
+      (error "fiber-join-set-spawn!: expected procedure" thunk))
+  (%current-wctx)
+  (%fxatom-add-acqrel! (%fjs-pending js) 1)
+  (fiber-spawn
+   (lambda ()
+     (let ((ok? #f)
+           (out #f))
+       (with-exception-catcher
+        (lambda (e)
+          (%fjs-push-result! js 'err e))
+        (lambda ()
+          (set! out (thunk))
+          (set! ok? #t)))
+       (if ok?
+           (%fjs-push-result! js 'ok out)))))
+  #!void)
+
+(define (fiber-join-set-try-join-next! js #!optional (empty-val #f))
+  (if (not (fiber-join-set? js))
+      (error "fiber-join-set-try-join-next!: expected fiber-join-set" js))
+  (let ((lock (%fjs-lock js))
+        (popped #f))
+    (%spin-lock! lock)
+    (set! popped (%fjs-pop-locked! js))
+    (%spin-unlock! lock)
+    (if popped
+        (let ((res (car popped))
+              (woken (cdr popped)))
+          (if (pair? woken) (%fjs-wake-all! woken))
+          (if (eq? (car res) 'ok)
+              (cdr res)
+              (raise (cdr res))))
+        empty-val)))
+
+(define (%fjs-park-cont! raw-k js)
+  (let* ((ctx (%current-wctx))
+         (tc (%get-tc))
+         (fk (%alloc-fk! ctx raw-k tc #f))
+         (lock (%fjs-lock js))
+         (wq (%fjs-wait-q js))
+         (popped #f)
+         (empty? #f)
+         (parked? #f))
+    (%nursery-flush! ctx)
+    (if tc (%set-tc! #f))
+    (%spin-lock! lock)
+    (set! popped (%fjs-pop-locked! js))
+    (cond
+      (popped #!void)
+      ((fx= (%fxatom-load-acq (%fjs-pending js)) 0)
+       (set! empty? #t))
+      (else
+       (%wq-push! wq fk)
+       (set! parked? #t)))
+    (%spin-unlock! lock)
+    (if parked?
+        (%sched-switch-next! ctx)
+        (begin
+          (if (and popped (pair? (cdr popped)))
+              (%fjs-wake-all! (cdr popped)))
+          (%free-fk! ctx fk)
+          (if tc (%set-tc! tc))
+          (%return-oneshot! raw-k (if empty? 'empty (cons 'res (car popped))))))))
+
+(define (fiber-join-set-join-next! js #!optional (done-val #!eof))
+  (if (not (fiber-join-set? js))
+      (error "fiber-join-set-join-next!: expected fiber-join-set" js))
+  (let ((lock (%fjs-lock js)))
+    (let loop ()
+      (let ((popped #f)
+            (empty? #f))
+        (%spin-lock! lock)
+        (set! popped (%fjs-pop-locked! js))
+        (if (and (not popped) (fx= (%fxatom-load-acq (%fjs-pending js)) 0))
+            (set! empty? #t))
+        (%spin-unlock! lock)
+        (cond
+          (popped
+           (let ((res (car popped))
+                 (woken (cdr popped)))
+             (if (pair? woken) (%fjs-wake-all! woken))
+             (if (eq? (car res) 'ok)
+                 (cdr res)
+                 (raise (cdr res)))))
+          (empty? done-val)
+          ((%worker-ctx? (%carrier-wctx))
+           (let ((r (##continuation-capture %fjs-park-cont! js)))
+             (cond
+               ((eq? r 'empty) done-val)
+               ((and (pair? r) (eq? (car r) 'res))
+                (let ((res (cdr r)))
+                  (if (eq? (car res) 'ok)
+                      (cdr res)
+                      (raise (cdr res)))))
+               (else (loop)))))
+          (else
+           (thread-yield!)
+           (loop)))))))
+
+(define (fiber-join-set-abort-all! js)
+  (if (not (fiber-join-set? js))
+      (error "fiber-join-set-abort-all!: expected fiber-join-set" js))
+  (fiber-cancel-token-cancel! (%fjs-cancel-tok js))
+  (let ((sentinel (list 'fjs-done)))
+    (let drain ()
+      (let ((r (with-exception-catcher
+                (lambda (_) 'ignored)
+                (lambda () (fiber-join-set-join-next! js sentinel)))))
+        (if (not (eq? r sentinel))
+            (drain)))))
+  #!void)
+
+(define (with-fiber-join-set proc)
+  (if (not (procedure? proc))
+      (error "with-fiber-join-set: expected procedure" proc))
+  (let ((js (make-fiber-join-set)))
+    (with-finally
+     (lambda () (proc js))
+     (lambda () (fiber-join-set-abort-all! js)))))

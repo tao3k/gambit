@@ -589,7 +589,103 @@
                        (atomic-fxbox+/fetch! t-sum (fiber-await t))))
                    nu)
                   (lp (fx+ i 1)))))))
-       (test-equal 44850 (atomic-fxbox-ref t-sum))))
+       (test-equal 44850 (atomic-fxbox-ref t-sum)))
+
+     ;; 5. Structured Dynamic Task Set (fiber-join-set)
+     (test-equal #f (fiber-join-set? 42))
+     (test-equal #t (with-exception-catcher (lambda (e) #t) (lambda () (fiber-join-set-spawn! 'bad (lambda () 1)) #f)))
+     (test-equal #t (with-exception-catcher (lambda (e) #t) (lambda () (fiber-join-set-join-next! 'bad) #f)))
+     (test-equal #t (with-exception-catcher (lambda (e) #t) (lambda () (fiber-join-set-try-join-next! 'bad) #f)))
+     (test-equal #t (with-exception-catcher (lambda (e) #t) (lambda () (fiber-join-set-abort-all! 'bad) #f)))
+     (test-equal #t (with-exception-catcher (lambda (e) #t) (lambda () (with-fiber-join-set 'bad) #f)))
+
+     ;; Empty set, completion-order streaming, #f payload, and error isolation
+     (let ((js (make-fiber-join-set)))
+       (test-equal #t (fiber-join-set? js))
+       (test-equal #t (fiber-join-set-empty? js))
+       (test-equal 0 (fiber-join-set-len js))
+       (test-equal #!eof (fiber-join-set-join-next! js))
+       (test-equal 'none (fiber-join-set-try-join-next! js 'none))
+       (test-equal #t (with-exception-catcher (lambda (e) #t) (lambda () (fiber-join-set-spawn! js 'bad) #f)))
+
+       ;; Completion order: fast finishes first, mid second, slow third
+       (fiber-join-set-spawn! js (lambda () (fiber-sleep! 0.030) 'slow))
+       (fiber-join-set-spawn! js (lambda () (fiber-sleep! 0.012) #f))
+       (fiber-join-set-spawn! js (lambda () 'fast))
+       (test-equal 3 (fiber-join-set-len js))
+       (test-equal #f (fiber-join-set-empty? js))
+       (let* ((r1 (fiber-join-set-join-next! js))
+              (r2 (fiber-join-set-join-next! js))
+              (r3 (fiber-join-set-join-next! js)))
+         (test-equal 'fast r1)
+         (test-equal #f r2)
+         (test-equal 'slow r3))
+       (test-equal #!eof (fiber-join-set-join-next! js))
+       (test-equal #t (fiber-join-set-empty? js))
+
+       ;; Exception propagation does not poison subsequent tasks
+       (fiber-join-set-spawn! js (lambda () (raise 'js-err)))
+       (fiber-join-set-spawn! js (lambda () (fiber-sleep! 0.005) 'survived))
+       (let ((e1 (with-exception-catcher (lambda (e) e) (lambda () (fiber-join-set-join-next! js))))
+             (v2 (fiber-join-set-join-next! js)))
+         (test-equal 'js-err e1)
+         (test-equal 'survived v2)))
+
+     ;; Unbounded spawn-before-join (200 tasks) + concurrent multi-consumer join-next! drain
+     (let ((js (make-fiber-join-set))
+           (total (make-atomic-fxbox 0))
+           (eof-seen (make-atomic-fxbox 0)))
+       (let lp ((i 0))
+         (if (fx< i 200)
+             (begin
+               (fiber-join-set-spawn! js (lambda () (if (fx= (fxand i 7) 0) (fiber-yield)) i))
+               (lp (fx+ i 1)))))
+       (with-nursery
+        (lambda (nu)
+          (let clp ((c 0))
+            (if (fx< c 4)
+                (begin
+                  (fiber-spawn
+                   (lambda ()
+                     (let jlp ()
+                       (let ((v (fiber-join-set-join-next! js)))
+                         (if (eof-object? v)
+                             (atomic-fxbox+/fetch! eof-seen 1)
+                             (begin
+                               (atomic-fxbox+/fetch! total v)
+                               (jlp))))))
+                   nu)
+                  (clp (fx+ c 1)))))))
+       (test-equal 19900 (atomic-fxbox-ref total))
+       (test-equal 4 (atomic-fxbox-ref eof-seen))
+       (test-equal #t (fiber-join-set-empty? js)))
+
+     ;; with-fiber-join-set cooperative cancellation & zero-orphan drain on scope exception
+     (let ((cleaned (make-atomic-fxbox 0))
+           (caught #f))
+       (set! caught
+             (with-exception-catcher
+              (lambda (e) e)
+              (lambda ()
+                (with-fiber-join-set
+                 (lambda (js)
+                   (let ((tok (fiber-join-set-cancel-token js)))
+                     (let lp ((i 0))
+                       (if (fx< i 8)
+                           (begin
+                             (fiber-join-set-spawn!
+                              js
+                              (lambda ()
+                                (with-finally
+                                 (lambda ()
+                                   (fiber-cancel-token-wait! tok))
+                                 (lambda ()
+                                   (atomic-fxbox+/fetch! cleaned 1)))))
+                             (lp (fx+ i 1)))))
+                     (fiber-sleep! 0.005)
+                     (raise 'joinset-scope-abort)))))))
+       (test-equal 'joinset-scope-abort caught)
+       (test-equal 8 (atomic-fxbox-ref cleaned))))
    workers: w))
 
 ;;;============================================================================

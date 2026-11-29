@@ -176,6 +176,17 @@
     fiber-pool-close!
     with-fiber-pool
 
+    make-fiber-join-set
+    fiber-join-set?
+    fiber-join-set-cancel-token
+    fiber-join-set-len
+    fiber-join-set-empty?
+    fiber-join-set-spawn!
+    fiber-join-set-try-join-next!
+    fiber-join-set-join-next!
+    fiber-join-set-abort-all!
+    with-fiber-join-set
+
     make-fiber-oneshot
     fiber-oneshot?
     fiber-oneshot-send!
