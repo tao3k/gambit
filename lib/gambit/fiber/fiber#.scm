@@ -44,6 +44,19 @@ fiber-select
 fiber-channel-close!
 fiber-channel-closed?
 
+fiber-async
+fiber-task?
+fiber-task-done?
+fiber-task-channel
+fiber-await
+
+make-fiber-semaphore
+fiber-semaphore?
+fiber-semaphore-try-acquire!
+fiber-semaphore-acquire!
+fiber-semaphore-release!
+with-fiber-semaphore
+
 ))
 
 ;; Ergonomic multi-channel select syntax:

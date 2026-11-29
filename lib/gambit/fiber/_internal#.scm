@@ -301,6 +301,20 @@
   %select-try-poll!
 ))
 
+(##namespace ("gambit/fiber/sync#"
+  %make-fiber-task
+  %ftask-state
+  %ftask-val
+  %ftask-val-set!
+  %ftask-done-ch
+  %make-fiber-semaphore
+  %fsem-permits
+  %fsem-waiters-cnt
+  %fsem-lock
+  %fsem-wait-q
+  %sem-park-cont!
+))
+
 (##namespace ("gambit/fiber/scheduler#"
   %detached-fiber-abort!
   %detached-err-handler
