@@ -1085,3 +1085,106 @@
                           (begin
                             (%fnot-tickets-set! n w)
                             (%fnot-stored-set! n #t)))))))))))))
+
+;;;----------------------------------------------------------------------------
+;;; Lazy Token-Bucket Rate Limiter (fiber-rate-limiter)
+;;;
+;;; Zero-background-fiber O(1) lazy timestamp token-bucket limiter protected by
+;;; a fiber-mutex. Supports non-blocking `fiber-rate-limiter-try-acquire!`,
+;;; blocking/timeout `fiber-rate-limiter-acquire!`, and `with-fiber-rate-limit`.
+
+(define-type fiber-rate-limiter
+  id: 8B1F3A70-9C24-4D6B-A5E1-F1B000000018
+  constructor: %make-fiber-rate-limiter
+  predicate: fiber-rate-limiter?
+  (mtx       %frl-mtx)
+  (rate      %frl-rate)                          ;; flonum > 0.0 (tokens / sec)
+  (burst     %frl-burst)                         ;; flonum > 0.0 (max tokens)
+  (tokens    %frl-tokens    %frl-tokens-set!)    ;; flonum in [0.0, burst]
+  (last-time %frl-last-time %frl-last-time-set!));; flonum seconds (real-time)
+
+(define (make-fiber-rate-limiter rate-per-sec #!optional (burst 1))
+  (if (or (not (real? rate-per-sec)) (<= rate-per-sec 0))
+      (error "make-fiber-rate-limiter: expected positive real rate" rate-per-sec))
+  (if (or (not (real? burst)) (<= burst 0))
+      (error "make-fiber-rate-limiter: expected positive real burst" burst))
+  (let ((fl-rate (exact->inexact rate-per-sec))
+        (fl-burst (exact->inexact burst))
+        (now (real-time)))
+    (%make-fiber-rate-limiter (make-fiber-mutex) fl-rate fl-burst fl-burst now)))
+
+(define (%frl-refill-locked! rl now)
+  (let* ((last (%frl-last-time rl))
+         (elapsed (- now last)))
+    (if (> elapsed 0.0)
+        (let* ((burst (%frl-burst rl))
+               (avail (+ (%frl-tokens rl) (* elapsed (%frl-rate rl))))
+               (clamped (if (> avail burst) burst avail)))
+          (%frl-tokens-set! rl clamped)
+          (%frl-last-time-set! rl now)
+          clamped)
+        (%frl-tokens rl))))
+
+(define (fiber-rate-limiter-try-acquire! rl #!optional (tokens 1))
+  (if (not (fiber-rate-limiter? rl))
+      (error "fiber-rate-limiter-try-acquire!: expected fiber-rate-limiter" rl))
+  (if (or (not (real? tokens)) (<= tokens 0))
+      (error "fiber-rate-limiter-try-acquire!: expected positive real tokens" tokens))
+  (let ((req (exact->inexact tokens)))
+    (if (> req (%frl-burst rl))
+        (error "fiber-rate-limiter-try-acquire!: requested tokens exceed burst" tokens))
+    (with-fiber-mutex
+     (%frl-mtx rl)
+     (lambda ()
+       (let ((avail (%frl-refill-locked! rl (real-time))))
+         (if (>= avail req)
+             (begin
+               (%frl-tokens-set! rl (- avail req))
+               #t)
+             #f))))))
+
+(define (fiber-rate-limiter-acquire! rl #!optional (tokens 1) (timeout-secs #f))
+  (if (not (fiber-rate-limiter? rl))
+      (error "fiber-rate-limiter-acquire!: expected fiber-rate-limiter" rl))
+  (if (or (not (real? tokens)) (<= tokens 0))
+      (error "fiber-rate-limiter-acquire!: expected positive real tokens" tokens))
+  (if (and timeout-secs (or (not (real? timeout-secs)) (< timeout-secs 0)))
+      (error "fiber-rate-limiter-acquire!: expected non-negative real timeout or #f" timeout-secs))
+  (let ((req (exact->inexact tokens)))
+    (if (> req (%frl-burst rl))
+        (error "fiber-rate-limiter-acquire!: requested tokens exceed burst" tokens))
+    (let ((mtx (%frl-mtx rl))
+          (rate (%frl-rate rl))
+          (deadline (if timeout-secs (+ (real-time) timeout-secs) #f)))
+      (let loop ()
+        (let ((wait-secs
+               (with-fiber-mutex
+                mtx
+                (lambda ()
+                  (let* ((now (real-time))
+                         (avail (%frl-refill-locked! rl now)))
+                    (if (>= avail req)
+                        (begin
+                          (%frl-tokens-set! rl (- avail req))
+                          #f)
+                        (let ((need (/ (- req avail) rate)))
+                          (if deadline
+                              (let ((rem (- deadline now)))
+                                (if (<= rem 0.0)
+                                    'timeout
+                                    (if (< need rem) need rem)))
+                              need))))))))
+          (cond
+            ((not wait-secs) #t)
+            ((eq? wait-secs 'timeout) #f)
+            (else
+             (fiber-sleep! wait-secs)
+             (loop))))))))
+
+(define (with-fiber-rate-limit rl thunk)
+  (if (not (fiber-rate-limiter? rl))
+      (error "with-fiber-rate-limit: expected fiber-rate-limiter" rl))
+  (if (not (procedure? thunk))
+      (error "with-fiber-rate-limit: expected procedure" thunk))
+  (fiber-rate-limiter-acquire! rl 1)
+  (thunk))

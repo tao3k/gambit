@@ -160,24 +160,32 @@
              ___GC_WRITE_BARRIER(___ps, ___ARG1, &___ctx_f[10], ___pool_nxt);
              ___WORD_STORE_RELAXED(&___ctx_f[10], ___pool_nxt);
              ___ctx_f[11] = ___FIX(___INT(___ctx_f[11]) - 1);
-             /* Single-word CAS publication/reuse of tx_wait bit (bit 0) in ch.head */
+             /* Single-word CAS publication/reuse of tx_wait bit (bit 0) in ch.head
+                with zero-cache-line reciprocal rx_wait check (Dekker seq_cst ordered) */
              int ___ok_park = 0;
              for (;;) {
                ___WORD ___rh = ___INT(___atomic_word_load(___head_p, 4));
                ___WORD ___rt = ___INT(___atomic_word_load(___tail_p, 4));
-               if ((___rt & 1) != 0 || ((___rt >> 2) - (___rh >> 1)) < ___cap ||
-                   ___gc_atomic_slot_load(___rxf_p, 4) != ___FAL ||
-                   ___INT(___atomic_word_load(___rxw_p, 4)) > 0) {
+               if ((___rt & 1) != 0 || ((___rt >> 2) - (___rh >> 1)) < ___cap) {
                  break;
                }
-               if (___rh & 1) {
-                 ___ok_park = 1;
+               if (!(___rh & 1)) {
+                 if (___atomic_word_cas(___head_p, ___FIX(___rh), ___FIX(___rh | 1), 4) != ___FIX(___rh)) {
+                   continue;
+                 }
+                 ___rt = ___INT(___atomic_word_load(___tail_p, 4));
+                 ___rh = ___INT(___atomic_word_load(___head_p, 4));
+                 if ((___rt & 1) != 0 || ((___rt >> 2) - (___rh >> 1)) < ___cap) {
+                   break;
+                 }
+               }
+               if ((___rt & 2) != 0 &&
+                   (___gc_atomic_slot_load(___rxf_p, 4) != ___FAL ||
+                    ___INT(___atomic_word_load(___rxw_p, 4)) > 0)) {
                  break;
                }
-               if (___atomic_word_cas(___head_p, ___FIX(___rh), ___FIX(___rh | 1), 4) == ___FIX(___rh)) {
-                 ___ok_park = 1;
-                 break;
-               }
+               ___ok_park = 1;
+               break;
              }
              if (___ok_park) {
                ___parked = 1;

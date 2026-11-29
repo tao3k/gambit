@@ -798,4 +798,166 @@
          nu)))
      (test-equal 125250 sum))))
 
+;;;----------------------------------------------------------------------------
+;;; Fused Direct Request-Reply Exchange (fiber-send-recv!) & SPSC Backpressure
+
+;; Validation
+(test-equal #t (with-exception-catcher (lambda (e) #t) (lambda () (fiber-send-recv! 'bad (make-fiber-channel 1) 1) #f)))
+(test-equal #t (with-exception-catcher (lambda (e) #t) (lambda () (fiber-send-recv! (make-fiber-channel 1) 1 'bad) #f)))
+
+(run-fibers
+ (lambda ()
+   ;; 1. Bounded MPMC, bounded SPSC (cap=1 & cap=8), and unbuffered (cap=0) ping-pong
+   (for-each
+    (lambda (spec)
+      (let ((c1 (car spec))
+            (c2 (cdr spec))
+            (rounds 2000)
+            (sum 0))
+        (with-nursery
+         (lambda (nu)
+           (fiber-spawn
+            (lambda ()
+              (let ((first (fiber-recv! c1)))
+                (let lp ((i 1) (v first))
+                  (if (fx< i rounds)
+                      (lp (fx+ i 1) (fiber-send-recv! c2 (fx+ v 1) c1))
+                      (fiber-send! c2 (fx+ v 1))))))
+            nu)
+           (fiber-spawn
+            (lambda ()
+              (let lp ((i 0) (acc 0))
+                (if (fx< i rounds)
+                    (let ((reply (fiber-send-recv! c1 i c2)))
+                      (lp (fx+ i 1) (fx+ acc reply)))
+                    (set! sum acc))))
+            nu)))
+        ;; sum_{i=0}^{1999} (i + 1) = 2000 * 2001 / 2 = 2001000
+        (test-equal 2001000 sum)))
+    (list
+     (cons (make-fiber-channel 1) (make-fiber-channel 1))
+     (cons (make-fiber-channel 8) (make-fiber-channel 8))
+     (cons (make-fiber-spsc-channel 1) (make-fiber-spsc-channel 1))
+     (cons (make-fiber-spsc-channel 8) (make-fiber-spsc-channel 8))
+     (cons (make-fiber-channel 0) (make-fiber-channel 0))))
+
+   ;; 2. Same-channel fallback, closed channels, and parameterize (tc != #f)
+   (let ((ch (make-fiber-channel 4)))
+     (test-equal 'self-msg (fiber-send-recv! ch 'self-msg ch)))
+   (let ((c1 (make-fiber-channel 2))
+         (c2 (make-fiber-channel 2)))
+     (fiber-channel-close! c2)
+     (test-equal #!eof (fiber-send-recv! c1 'ok c2))
+     (test-equal 'ok (fiber-recv! c1))
+     (fiber-channel-close! c1)
+     (test-equal #t (with-exception-catcher (lambda (e) #t) (lambda () (fiber-send-recv! c1 'fail c2) #f))))
+   (let ((p (make-parameter 'outer))
+         (c1 (make-fiber-channel 2))
+         (c2 (make-fiber-channel 2))
+         (got #f))
+     (with-nursery
+      (lambda (nu)
+        (fiber-spawn
+         (lambda ()
+           (let ((v (fiber-recv! c1)))
+             (fiber-send! c2 (list v (p)))))
+         nu)
+        (fiber-spawn
+         (lambda ()
+           (parameterize ((p 'inner))
+             (set! got (list (fiber-send-recv! c1 'hello c2) (p)))))
+         nu)))
+     (test-equal '((hello outer) inner) got))
+
+   ;; 2b. Mid-exchange explicit GC regression (promotes parked continuation to heap)
+   (let ((c1 (make-fiber-spsc-channel 8))
+         (c2 (make-fiber-spsc-channel 8))
+         (sum 0))
+     (with-nursery
+      (lambda (nu)
+        (fiber-spawn
+         (lambda ()
+           (let ((first (fiber-recv! c1)))
+             (let lp ((i 1) (v first))
+               (if (or (fx= i 2) (fx= i 7) (fx= i 15)) (##gc))
+               (if (fx< i 25)
+                   (lp (fx+ i 1) (fiber-send-recv! c2 (fx+ v 1) c1))
+                   (fiber-send! c2 (fx+ v 1))))))
+         nu)
+        (fiber-spawn
+         (lambda ()
+           (let lp ((i 0) (acc 0))
+             (if (fx< i 25)
+                 (lp (fx+ i 1) (fx+ acc (fiber-send-recv! c1 i c2)))
+                 (set! sum acc))))
+         nu)))
+     (test-equal 325 sum))
+
+   ;; 3. Multi-pair SMP stress + background fiber fairness check
+   (let ((done-bg (make-atomic-fxbox 0))
+         (pair-sum (make-atomic-fxbox 0)))
+     (with-nursery
+      (lambda (nu)
+        (fiber-spawn
+         (lambda ()
+           (let lp ((i 0))
+             (if (fx< i 200)
+                 (begin (fiber-yield) (lp (fx+ i 1)))))
+           (atomic-fxbox-set! done-bg 1))
+         nu)
+        (let plp ((k 0))
+          (if (fx< k 4)
+              (let ((c1 (make-fiber-spsc-channel 4))
+                    (c2 (make-fiber-spsc-channel 4)))
+                (fiber-spawn
+                 (lambda ()
+                   (let ((first (fiber-recv! c1)))
+                     (let lp ((i 1) (v first))
+                       (if (fx< i 1000)
+                           (lp (fx+ i 1) (fiber-send-recv! c2 (fx+ v 1) c1))
+                           (fiber-send! c2 (fx+ v 1))))))
+                 nu)
+                (fiber-spawn
+                 (lambda ()
+                   (let lp ((i 0) (acc 0))
+                     (if (fx< i 1000)
+                         (lp (fx+ i 1) (fx+ acc (fiber-send-recv! c1 i c2)))
+                         (atomic-fxbox+/fetch! pair-sum acc))))
+                 nu)
+                (plp (fx+ k 1)))))))
+     (test-equal 1 (atomic-fxbox-ref done-bg))
+     (test-equal (fx* 4 500500) (atomic-fxbox-ref pair-sum)))
+
+   ;; 4. SPSC frozen-producer inline refill backpressure stress across cap=1, 4, 16
+   (for-each
+    (lambda (cap)
+      (let ((ch (make-fiber-spsc-channel cap))
+            (total 8000)
+            (got 0)
+            (bad 0))
+        (with-nursery
+         (lambda (nu)
+           (fiber-spawn
+            (lambda ()
+              (let lp ((i 0))
+                (if (fx< i total)
+                    (begin
+                      (fiber-send! ch i)
+                      (lp (fx+ i 1)))))
+              (fiber-channel-close! ch))
+            nu)
+           (fiber-spawn
+            (lambda ()
+              (let lp ((exp 0))
+                (let ((v (fiber-recv! ch)))
+                  (if (not (eof-object? v))
+                      (begin
+                        (if (not (fx= v exp)) (set! bad (fx+ bad 1)))
+                        (set! got (fx+ got 1))
+                        (lp (fx+ exp 1)))))))
+            nu)))
+        (test-equal total got)
+        (test-equal 0 bad)))
+    '(1 4 16))))
+
 ;;;============================================================================

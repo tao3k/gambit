@@ -663,4 +663,61 @@
          nu)))
      (test-equal 200 (atomic-fxbox-ref count)))))
 
+;;;----------------------------------------------------------------------------
+;;; Lazy Token-Bucket Rate Limiter (fiber-rate-limiter)
+
+;; Validation
+(test-equal #f (fiber-rate-limiter? 42))
+(test-equal #t (with-exception-catcher (lambda (e) #t) (lambda () (make-fiber-rate-limiter 0) #f)))
+(test-equal #t (with-exception-catcher (lambda (e) #t) (lambda () (make-fiber-rate-limiter -5 2) #f)))
+(test-equal #t (with-exception-catcher (lambda (e) #t) (lambda () (make-fiber-rate-limiter 10 0) #f)))
+(let ((rl (make-fiber-rate-limiter 10 2)))
+  (test-equal #t (fiber-rate-limiter? rl))
+  (test-equal #t (with-exception-catcher (lambda (e) #t) (lambda () (fiber-rate-limiter-try-acquire! 'bad) #f)))
+  (test-equal #t (with-exception-catcher (lambda (e) #t) (lambda () (fiber-rate-limiter-try-acquire! rl 0) #f)))
+  (test-equal #t (with-exception-catcher (lambda (e) #t) (lambda () (fiber-rate-limiter-try-acquire! rl 3) #f)))
+  (test-equal #t (with-exception-catcher (lambda (e) #t) (lambda () (fiber-rate-limiter-acquire! rl 3) #f)))
+  (test-equal #t (with-exception-catcher (lambda (e) #t) (lambda () (fiber-rate-limiter-acquire! rl 1 -0.1) #f)))
+  (test-equal #t (with-exception-catcher (lambda (e) #t) (lambda () (with-fiber-rate-limit 'bad (lambda () 1)) #f)))
+  (test-equal #t (with-exception-catcher (lambda (e) #t) (lambda () (with-fiber-rate-limit rl 'bad) #f))))
+
+(run-fibers
+ (lambda ()
+   ;; Burst cap & non-blocking exhaustion + timeout failure
+   (let ((rl (make-fiber-rate-limiter 2 3)))
+     (test-equal #t (fiber-rate-limiter-try-acquire! rl 1))
+     (test-equal #t (fiber-rate-limiter-try-acquire! rl 2))
+     (test-equal #f (fiber-rate-limiter-try-acquire! rl 1))
+     (test-equal #f (fiber-rate-limiter-acquire! rl 1 0.005)))
+
+   ;; Lazy refill over time & burst clamp + with-fiber-rate-limit
+   (let ((rl (make-fiber-rate-limiter 200 2)))
+     (test-equal #t (fiber-rate-limiter-try-acquire! rl 2))
+     (test-equal #f (fiber-rate-limiter-try-acquire! rl 1))
+     (fiber-sleep! 0.025)
+     ;; Clamped to burst = 2 (cannot acquire 3, can acquire 2, 3rd fails)
+     (test-equal #t (fiber-rate-limiter-try-acquire! rl 2))
+     (test-equal #f (fiber-rate-limiter-try-acquire! rl 1))
+     (test-equal 'paced (with-fiber-rate-limit rl (lambda () 'paced))))
+
+   ;; Multi-fiber SMP pacing conservation (12 fibers x 1 token at 500 tokens/s, burst=2)
+   (let ((rl (make-fiber-rate-limiter 500 2))
+         (granted (make-atomic-fxbox 0))
+         (t0 (real-time)))
+     (with-nursery
+      (lambda (nu)
+        (let lp ((i 0))
+          (if (fx< i 12)
+              (begin
+                (fiber-spawn
+                 (lambda ()
+                   (if (fiber-rate-limiter-acquire! rl 1 2.0)
+                       (atomic-fxbox+/fetch! granted 1)))
+                 nu)
+                (lp (fx+ i 1)))))))
+     (let ((elapsed (- (real-time) t0)))
+       (test-equal 12 (atomic-fxbox-ref granted))
+       ;; 12 tokens with initial burst 2 => need 10 refilled tokens at 500/s => >= 15ms (slack for clock jitter)
+       (test-equal #t (>= elapsed 0.015))))))
+
 ;;;============================================================================

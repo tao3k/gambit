@@ -270,6 +270,10 @@
   %fiber-recv-wake-and-ret!
   %fiber-recv-park!
   %fiber-recv-slow!
+  %CH-EXCHANGE-FALLBACK
+  %ch-can-direct-exchange-c?
+  %ch-send-recv-direct-c!
+  %send-recv-direct-cont!
 ))
 
 (##namespace ("gambit/fiber/timer#"
@@ -370,6 +374,15 @@
   %fnot-tickets-set!
   %fnot-bcast-gen
   %fnot-bcast-gen-set!
+  %make-fiber-rate-limiter
+  %frl-mtx
+  %frl-rate
+  %frl-burst
+  %frl-tokens
+  %frl-tokens-set!
+  %frl-last-time
+  %frl-last-time-set!
+  %frl-refill-locked!
 ))
 
 (##namespace ("gambit/fiber/pubsub#"

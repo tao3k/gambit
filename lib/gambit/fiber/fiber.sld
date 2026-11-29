@@ -40,6 +40,7 @@
     fiber-channel-spsc?
     fiber-send!
     fiber-recv!
+    fiber-send-recv!
     fiber-try-send!
     fiber-try-recv!
     fiber-try-send-batch!
@@ -158,7 +159,13 @@
     make-fiber-ticker
     fiber-ticker?
     fiber-ticker-channel
-    fiber-ticker-stop!)
+    fiber-ticker-stop!
+
+    make-fiber-rate-limiter
+    fiber-rate-limiter?
+    fiber-rate-limiter-try-acquire!
+    fiber-rate-limiter-acquire!
+    with-fiber-rate-limit)
 
   (begin
     (##define-syntax fiber-select

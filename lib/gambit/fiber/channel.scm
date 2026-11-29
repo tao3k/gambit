@@ -369,8 +369,30 @@
                  ___WORD ___after_tail = ___pop_pos + 1;
                  int ___pt;
                  if (___seq == ___FAL) {
-                   /* Strict SPSC ownership: never push tail on consumer thread; wake producer with %CH-RETRY */
-                   ___after_tail = ___INT(___atomic_word_load(___tail_p, 0)) >> 2;
+                   /* Frozen-producer SPSC inline refill: producer is parked in txf until woken */
+                   for (___pt = 0; ___pt < 8; ___pt++) {
+                     ___WORD ___rt = ___INT(___atomic_word_load(___tail_p, 0));
+                     if (___rt & 1) { ___after_tail = ___rt >> 2; break; }
+                     ___WORD ___ppos = ___rt >> 2;
+                     if ((___ppos - (___pop_pos + 1)) >= ___cap) { ___after_tail = ___ppos; break; }
+                     ___WORD ___pidx = (___mask >= 0) ? (___ppos & ___mask) : (___ppos % ___cap);
+                     ___WORD *___pslot = ___buf_p + ___pidx;
+                     if (___pt == 0) {
+                       if (___EXPECT_FALSE(___ps->mem.satb_active_ != 0) || ___MEM_ALLOCATED(___sval)) {
+                         ___GC_WRITE_BARRIER(___ps, ___buf, ___pslot, ___sval);
+                       }
+                       ___WORD_STORE_RELAXED(___pslot, ___sval);
+                       ___tail_base[1] = ___FIX(___pop_pos + 1);
+                     }
+                     ___WORD ___new_rt = ((___ppos + 1) << 2) | (___rt & 2);
+                     if (___atomic_word_cas(___tail_p, ___FIX(___rt), ___FIX(___new_rt), 2) == ___FIX(___rt)) {
+                       ___after_tail = ___ppos + 1;
+                       ___head_base[1] = ___FIX(___after_tail);
+                       ___pushed = 1;
+                       if (___rt & 2) ___need_rx_wake = 1;
+                       break;
+                     }
+                   }
                  } else {
                    ___VOLATILE ___WORD *___seq_p = ___CAST(___VOLATILE ___WORD*, ___BODY_AS(___seq, ___tVECTOR));
                    for (___pt = 0; ___pt < 8; ___pt++) {
@@ -398,6 +420,22 @@
                      } else if (___pdif < 0) {
                        break;
                      }
+                   }
+                 }
+                 /* Inline Dekker-safe clear of tx_wait bit while sender is still frozen (0 spinlocks!) */
+                 for (;;) {
+                   ___WORD ___ch0 = ___INT(___atomic_word_load(___head_p, 4));
+                   if (!(___ch0 & 1)) break;
+                   if (___atomic_word_cas(___head_p, ___FIX(___ch0), ___FIX(___ch0 & ~((___WORD)1)), 4) == ___FIX(___ch0)) {
+                     if (___gc_atomic_slot_load(___txf_p, 4) != ___FAL ||
+                         ___INT(___atomic_word_load(___txw_p, 4)) > 0) {
+                       for (;;) {
+                         ___WORD ___ch1 = ___INT(___atomic_word_load(___head_p, 4));
+                         if (___ch1 & 1) break;
+                         if (___atomic_word_cas(___head_p, ___FIX(___ch1), ___FIX(___ch1 | 1), 4) == ___FIX(___ch1)) break;
+                       }
+                     }
+                     break;
                    }
                  }
                  ___SCMOBJ ___wake_val = ___pushed ? ___TRU : ___ARG3;
@@ -443,6 +481,29 @@
                  } else {
                    ___res = ___item;
                  }
+               }
+             } else if (___txf == ___FAL && ___txw == 0) {
+               /* Stale tx_wait bit with no parked senders: clear inline with Dekker re-check */
+               int ___new_tx = 0;
+               for (;;) {
+                 ___WORD ___ch0 = ___INT(___atomic_word_load(___head_p, 4));
+                 if (!(___ch0 & 1)) break;
+                 if (___atomic_word_cas(___head_p, ___FIX(___ch0), ___FIX(___ch0 & ~((___WORD)1)), 4) == ___FIX(___ch0)) {
+                   if (___gc_atomic_slot_load(___txf_p, 4) != ___FAL ||
+                       ___INT(___atomic_word_load(___txw_p, 4)) > 0) {
+                     ___new_tx = 1;
+                     for (;;) {
+                       ___WORD ___ch1 = ___INT(___atomic_word_load(___head_p, 4));
+                       if (___ch1 & 1) break;
+                       if (___atomic_word_cas(___head_p, ___FIX(___ch1), ___FIX(___ch1 | 1), 4) == ___FIX(___ch1)) break;
+                     }
+                   }
+                   break;
+                 }
+               }
+               if (!___new_tx) {
+                 ___refilled_inline = 1;
+                 ___res = ___item;
                }
              }
              if (!___refilled_inline) {
@@ -704,6 +765,240 @@
               ((and (not ctx) (%ch-tx-any-waiters-seq? ch))
                (%fiber-recv-wake-and-ret! ch item))
               (else item)))))))
+
+;;;----------------------------------------------------------------------------
+;;; Fused Direct Send-Recv Request-Reply Exchange (fiber-send-recv!)
+;;;
+;;; Semantically equivalent to `(begin (fiber-send! send-ch val) (fiber-recv! recv-ch))`.
+;;; When the peer is already parked in `send-ch.rxf` on the same scheduler and
+;;; `recv-ch` is empty and open, atomically claims `send-ch.rxf`, reuses its
+;;; `%fiber-k` container directly as the parked `recv-ch.rxf` waiter (zero
+;;; freelist traffic, zero `ctx.lifo` traffic, zero spinlocks), and jumps
+;;; straight into the peer's oneshot continuation with `R1 = val`.
+
+(define %CH-EXCHANGE-FALLBACK (list 'ch-exchange-fallback))
+
+(define (%ch-can-direct-exchange-c? send-ch recv-ch)
+  (macro-if-c-compiled
+   (##c-code
+    "if (___ARG1 == ___ARG2) {
+       ___RESULT = ___FAL;
+     } else {
+       ___WORD *___sf = ___BODY_AS(___ARG1, ___tSTRUCTURE);
+       ___WORD *___rf = ___BODY_AS(___ARG2, ___tSTRUCTURE);
+       if (___INT(___sf[1]) <= 0 || ___INT(___rf[1]) <= 0) {
+         ___RESULT = ___FAL;
+       } else {
+         ___VOLATILE ___WORD *___st_p = ___CAST(___VOLATILE ___WORD*, ___BODY_AS(___sf[5], ___tVECTOR));
+         ___VOLATILE ___WORD *___sh_p = ___CAST(___VOLATILE ___WORD*, ___BODY_AS(___sf[6], ___tVECTOR));
+         ___VOLATILE ___WORD *___rt_p = ___CAST(___VOLATILE ___WORD*, ___BODY_AS(___rf[5], ___tVECTOR));
+         ___VOLATILE ___WORD *___rh_p = ___CAST(___VOLATILE ___WORD*, ___BODY_AS(___rf[6], ___tVECTOR));
+         ___WORD ___st = ___INT(___atomic_word_load(___st_p, 0));
+         ___WORD ___sh = ___INT(___atomic_word_load(___sh_p, 0));
+         ___WORD ___rt = ___INT(___atomic_word_load(___rt_p, 0));
+         ___WORD ___rh = ___INT(___atomic_word_load(___rh_p, 0));
+         ___WORD *___srxf_p = ___BODY_AS(___sf[7], ___tVECTOR) + 1;
+         ___WORD *___rrxf_p = ___BODY_AS(___rf[7], ___tVECTOR) + 1;
+         if ((___st & 3) == 2 && (___st >> 2) == (___sh >> 1) &&
+             (___rt & 1) == 0 && (___rt >> 2) == (___rh >> 1) &&
+             ___gc_atomic_slot_load(___srxf_p, 0) != ___FAL &&
+             ___gc_atomic_slot_load(___rrxf_p, 0) == ___FAL) {
+           ___RESULT = ___TRU;
+         } else {
+           ___RESULT = ___FAL;
+         }
+       }
+     }"
+    send-ch recv-ch)
+   #f))
+
+;; Returns:
+;;   (never returns on normal fast path: jumps directly into peer oneshot cont with R1 = val)
+;;   0     : preconditions failed before claiming send-ch.rxf; nothing modified
+;;   1     : claimed send-ch.rxf (send committed) but recv-ch.rxf busy; peer fk in ctx.picked-n
+;;   cont  : claimed send-ch.rxf and handled recv-ch; caller wakes ctx.picked-n (if non-#f)
+;;           with %CH-RETRY and resumes returned cont with val
+(define (%ch-send-recv-direct-c! ctx send-ch val recv-ch raw-k)
+  (##declare (not interrupts-enabled))
+  (macro-if-c-compiled
+   (##c-code
+    "___WORD *___ctx_f = ___BODY_AS(___ARG1, ___tSTRUCTURE);
+     if (___INT(___ctx_f[14]) > 0 || ___ctx_f[6] != ___FAL || ___ARG2 == ___ARG4) {
+       ___RESULT = ___FIX(0);
+     } else {
+       ___WORD *___sf = ___BODY_AS(___ARG2, ___tSTRUCTURE);
+       ___WORD *___rf = ___BODY_AS(___ARG4, ___tSTRUCTURE);
+       if (___INT(___sf[1]) <= 0 || ___INT(___rf[1]) <= 0) {
+         ___RESULT = ___FIX(0);
+       } else {
+         ___VOLATILE ___WORD *___st_p = ___CAST(___VOLATILE ___WORD*, ___BODY_AS(___sf[5], ___tVECTOR));
+         ___VOLATILE ___WORD *___sh_p = ___CAST(___VOLATILE ___WORD*, ___BODY_AS(___sf[6], ___tVECTOR));
+         ___VOLATILE ___WORD *___rt_p = ___CAST(___VOLATILE ___WORD*, ___BODY_AS(___rf[5], ___tVECTOR));
+         ___VOLATILE ___WORD *___rh_p = ___CAST(___VOLATILE ___WORD*, ___BODY_AS(___rf[6], ___tVECTOR));
+         ___WORD ___st0 = ___INT(___atomic_word_load(___st_p, 0));
+         ___WORD ___sh0 = ___INT(___atomic_word_load(___sh_p, 0));
+         ___WORD ___rt0 = ___INT(___atomic_word_load(___rt_p, 0));
+         ___WORD ___rh0 = ___INT(___atomic_word_load(___rh_p, 0));
+         ___SCMOBJ ___srxw_vec = ___sf[7];
+         ___WORD *___srxf_p = ___BODY_AS(___srxw_vec, ___tVECTOR) + 1;
+         ___SCMOBJ ___rrxw_vec = ___rf[7];
+         ___WORD *___rrxf_p = ___BODY_AS(___rrxw_vec, ___tVECTOR) + 1;
+         ___SCMOBJ ___rk = ___gc_atomic_slot_load(___srxf_p, 0);
+         if ((___st0 & 3) == 2 && (___st0 >> 2) == (___sh0 >> 1) &&
+             (___rt0 & 1) == 0 && (___rt0 >> 2) == (___rh0 >> 1) &&
+             ___rk != ___FAL &&
+             ___gc_atomic_slot_load(___rrxf_p, 0) == ___FAL) {
+           ___WORD *___rk_f = ___BODY_AS(___rk, ___tSTRUCTURE);
+           if (___rk_f[5] == ___ctx_f[1] && ___rk_f[2] == ___FAL &&
+               ___gc_atomic_slot_cas(___ps, ___srxw_vec, ___srxf_p, ___rk, ___FAL, 4,
+                                     ___EXT(___gc_write_barrier_slow),
+                                     ___EXT(___gc_satb_barrier_val)) == ___rk) {
+             /* Send is committed: we own rk exclusively; extract peer continuation nk */
+             ___SCMOBJ ___nk = ___rk_f[1];
+             int ___satb = (___ps->mem.satb_active_ != 0);
+             /* Reuse rk directly as our parked waiter on recv-ch (0 freelist / 0 lifo!) */
+             ___GC_WRITE_BARRIER(___ps, ___rk, &___rk_f[1], ___ARG5);
+             ___WORD_STORE_RELAXED(&___rk_f[1], ___ARG5);
+             if (___EXPECT_FALSE(___satb)) {
+               ___GC_WRITE_BARRIER(___ps, ___rk, &___rk_f[3], ___FAL);
+               ___GC_WRITE_BARRIER(___ps, ___rk, &___rk_f[4], ___FAL);
+             }
+             ___WORD_STORE_RELAXED(&___rk_f[3], ___FAL);
+             ___WORD_STORE_RELAXED(&___rk_f[4], ___FAL);
+             if (___gc_atomic_slot_cas(___ps, ___rrxw_vec, ___rrxf_p, ___FAL, ___rk, 4,
+                                       ___EXT(___gc_write_barrier_slow),
+                                       ___EXT(___gc_satb_barrier_val)) == ___FAL) {
+               ___WORD *___rtxw_base = ___BODY_AS(___rf[8], ___tVECTOR);
+               ___VOLATILE ___WORD *___rtxw_p = ___CAST(___VOLATILE ___WORD*, ___rtxw_base);
+               ___WORD *___rtxf_p = ___rtxw_base + 1;
+               int ___ok_park = 0;
+               for (;;) {
+                 ___WORD ___rt = ___INT(___atomic_word_load(___rt_p, 4));
+                 ___WORD ___rh = ___INT(___atomic_word_load(___rh_p, 4));
+                 if ((___rt & 1) != 0 || (___rt >> 2) != (___rh >> 1)) {
+                   break;
+                 }
+                 if (!(___rt & 2)) {
+                   if (___atomic_word_cas(___rt_p, ___FIX(___rt), ___FIX(___rt | 2), 4) != ___FIX(___rt)) {
+                     continue;
+                   }
+                   ___rh = ___INT(___atomic_word_load(___rh_p, 4));
+                   ___rt = ___INT(___atomic_word_load(___rt_p, 4));
+                   if ((___rt & 1) != 0 || (___rt >> 2) != (___rh >> 1)) {
+                     break;
+                   }
+                 }
+                 if ((___rh & 1) != 0 &&
+                     (___gc_atomic_slot_load(___rtxf_p, 4) != ___FAL ||
+                      ___INT(___atomic_word_load(___rtxw_p, 4)) > 0)) {
+                   break;
+                 }
+                 ___ok_park = 1;
+                 break;
+               }
+               if (___ok_park) {
+                 ___SCMOBJ ___val = ___ARG3;
+                 ___WORD ___ra;
+                 ___WORD *___new_fp;
+                 if (___EXT(___try_return_oneshot_fiber_cont)(___ps, ___nk, &___ra, &___new_fp)) {
+                   ___SET_FP(___new_fp)
+                   ___SET_R1(___val)
+#if ___NB_GVM_REGS > 2
+                   ___SET_R2(___FIX(0L))
+#endif
+#if ___NB_GVM_REGS > 3
+                   ___SET_R3(___FIX(0L))
+#endif
+#if ___NB_GVM_REGS > 4
+                   ___SET_R4(___FIX(0L))
+#endif
+                   ___JUMPEXTPRM(___NOTHING, ___ra)
+                 }
+                 if (___EXPECT_FALSE(___satb)) {
+                   ___GC_WRITE_BARRIER(___ps, ___ARG1, &___ctx_f[16], ___FAL);
+                 }
+                 ___WORD_STORE_RELAXED(&___ctx_f[16], ___FAL);
+                 ___RESULT = ___nk;
+               } else {
+                 /* Race on recv-ch: ABA-free exchange cancel */
+                 ___SCMOBJ ___prev = ___gc_atomic_slot_exchange(
+                   ___ps, ___rrxw_vec, ___rrxf_p, ___FAL, 4,
+                   ___EXT(___gc_write_barrier_slow),
+                   ___EXT(___gc_satb_barrier_val));
+                 if (___prev != ___FAL) {
+                   ___GC_WRITE_BARRIER(___ps, ___ARG1, &___ctx_f[16], ___prev);
+                   ___WORD_STORE_RELAXED(&___ctx_f[16], ___prev);
+                 } else {
+                   if (___EXPECT_FALSE(___satb)) {
+                     ___GC_WRITE_BARRIER(___ps, ___ARG1, &___ctx_f[16], ___FAL);
+                   }
+                   ___WORD_STORE_RELAXED(&___ctx_f[16], ___FAL);
+                 }
+                 ___RESULT = ___nk;
+               }
+             } else {
+               /* recv-ch.rxf occupied: restore rk for peer wakeup, return 1 */
+               ___GC_WRITE_BARRIER(___ps, ___rk, &___rk_f[1], ___nk);
+               ___WORD_STORE_RELAXED(&___rk_f[1], ___nk);
+               if (___EXPECT_FALSE(___satb) || ___MEM_ALLOCATED(___ARG3)) {
+                 ___GC_WRITE_BARRIER(___ps, ___rk, &___rk_f[3], ___ARG3);
+               }
+               ___WORD_STORE_RELAXED(&___rk_f[3], ___ARG3);
+               ___GC_WRITE_BARRIER(___ps, ___ARG1, &___ctx_f[16], ___rk);
+               ___WORD_STORE_RELAXED(&___ctx_f[16], ___rk);
+               ___RESULT = ___FIX(1);
+             }
+           } else {
+             ___RESULT = ___FIX(0);
+           }
+         } else {
+           ___RESULT = ___FIX(0);
+         }
+       }
+     }"
+    ctx send-ch val recv-ch raw-k)
+   0))
+
+(define (%send-recv-direct-cont! raw-k send-ch val recv-ch)
+  (let* ((ctx (%carrier-wctx))
+         (res (%ch-send-recv-direct-c! ctx send-ch val recv-ch raw-k)))
+    (cond
+      ((eq? res 0)
+       (%return-oneshot! raw-k %CH-EXCHANGE-FALLBACK))
+      ((eq? res 1)
+       (let ((rk (%wctx-picked-n ctx)))
+         (%wctx-picked-n-set! ctx #f)
+         (%wake-fk! rk)
+         (%return-oneshot! raw-k %CH-RETRY)))
+      (else
+       (let ((w (%wctx-picked-n ctx)))
+         (if w
+             (begin
+               (%wctx-picked-n-set! ctx #f)
+               (%fk-val-set! w %CH-RETRY)
+               (%wake-fk! w)))
+         (%return-oneshot! res val))))))
+
+(define (fiber-send-recv! send-ch val recv-ch)
+  (if (not (fiber-channel? send-ch))
+      (error "fiber-send-recv!: expected fiber-channel" send-ch))
+  (if (not (fiber-channel? recv-ch))
+      (error "fiber-send-recv!: expected fiber-channel" recv-ch))
+  (let ((raw-ctx (%carrier-wctx)))
+    (if (and (%worker-ctx? raw-ctx)
+             (not (%get-tc))
+             (%ch-can-direct-exchange-c? send-ch recv-ch))
+        (let ((res (##continuation-capture %send-recv-direct-cont! send-ch val recv-ch)))
+          (cond
+            ((eq? res %CH-EXCHANGE-FALLBACK)
+             (fiber-send! send-ch val)
+             (fiber-recv! recv-ch))
+            ((eq? res %CH-RETRY)
+             (fiber-recv! recv-ch))
+            (else res)))
+        (begin
+          (fiber-send! send-ch val)
+          (fiber-recv! recv-ch)))))
 
 ;; Publish woken peer(s) from private LIFO onto the stealable local deque so
 ;; multi-item batch producer/consumer pipelines run in parallel across cores.
