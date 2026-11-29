@@ -317,4 +317,55 @@
   (test-equal #t post-cancel-closed?)
   (test-equal #t post-cancel-eof?))
 
+;; Non-accumulating periodic fiber-ticker: validation, monotonic ticks,
+;; cap=1 non-accumulating backpressure, immediate stop wakeup (< 0.5s on 10s
+;; interval), idempotent double-stop, and fiber-select composition.
+(test-assert (not (fiber-ticker? 123)))
+(test-error (fiber-ticker-channel 123))
+(test-error (fiber-ticker-stop! 123))
+(test-error (make-fiber-ticker 0))
+(test-error (make-fiber-ticker -0.1))
+(test-error (make-fiber-ticker 'bad))
+(test-error (make-fiber-ticker 0.05)) ;; outside run-fibers
+
+(run-fibers
+ (lambda ()
+   ;; 3 monotonic ticks + clean stop -> #!eof
+   (let* ((tk (make-fiber-ticker 0.005))
+          (ch (fiber-ticker-channel tk)))
+     (test-assert (fiber-ticker? tk))
+     (test-assert (fiber-channel-spsc? ch))
+     (let* ((t1 (fiber-recv! ch))
+            (t2 (fiber-recv! ch))
+            (t3 (fiber-recv! ch)))
+       (test-assert (and (fixnum? t1) (fx>= t1 1)))
+       (test-assert (fx> t2 t1))
+       (test-assert (fx> t3 t2)))
+     (fiber-ticker-stop! tk)
+     (fiber-ticker-stop! tk) ;; idempotent
+     ;; Drain any single buffered tick then observe #!eof
+     (let drain ()
+       (if (not (eof-object? (fiber-recv! ch)))
+           (drain)))
+     (test-assert (fiber-channel-closed? ch)))
+
+   ;; Non-accumulating cap=1 backpressure: sleeping 5x interval leaves <= 1 queued tick
+   (let* ((tk (make-fiber-ticker 0.004))
+          (ch (fiber-ticker-channel tk)))
+     (fiber-sleep! 0.025)
+     (fiber-ticker-stop! tk)
+     (let ((first (fiber-try-recv! ch 'empty))
+           (second (fiber-try-recv! ch 'empty)))
+       (test-assert (or (fixnum? first) (eof-object? first)))
+       (test-assert (eof-object? second))))
+
+   ;; Immediate stop wakeup on a 10.0s interval completes well under 0.5s
+   (let* ((t0 (real-time))
+          (tk (make-fiber-ticker 10.0))
+          (ch (fiber-ticker-channel tk)))
+     (fiber-sleep! 0.005)
+     (fiber-ticker-stop! tk)
+     (test-assert (eof-object? (fiber-recv! ch)))
+     (test-assert (< (- (real-time) t0) 0.5)))))
+
 ;;;============================================================================

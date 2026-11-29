@@ -125,7 +125,7 @@
             (%wctx-lifo-set! ctx #f)
             (%wctx-lifo-n-set! ctx #f)
             (%wctx-lifo-streak-set! ctx
-              (if (fx< streak %MAX-LIFO-STREAK) (fx+ streak 1) %MAX-LIFO-STREAK))
+              (if (fx< streak %MAX-LIFO-STREAK) (fx+ streak 1) 1))
             (if (%fiber-k? lifo)
                 (let ((raw-k (%fk-raw-k lifo))
                       (tc (%fk-tc lifo))

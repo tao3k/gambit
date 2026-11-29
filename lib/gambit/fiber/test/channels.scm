@@ -693,4 +693,109 @@
            (chk (fx+ i 1) (if (fx= (vector-ref got-vec i) i) bad (fx+ bad 1)))))))
  '(0 4 12))
 
+;; Zero-seq[] cached-index SPSC channel (make-fiber-spsc-channel): validation,
+;; non-power-of-2 capacity, single-item & batched wrap-around FIFO, close drain,
+;; fiber-select composition, and 2-fiber ping-pong across P cores.
+(test-error (make-fiber-spsc-channel 0))
+(test-error (make-fiber-spsc-channel -4))
+(test-error (make-fiber-spsc-channel 'bad))
+(test-assert (not (fiber-channel-spsc? 42)))
+(test-assert (not (fiber-channel-spsc? (make-fiber-channel 4))))
+(let ((sc (make-fiber-spsc-channel 4)))
+  (test-assert (fiber-channel? sc))
+  (test-assert (fiber-channel-spsc? sc)))
+
+(run-fibers
+ (lambda ()
+   ;; Non-power-of-2 capacity=5 single-item wrap-around + close drain
+   (let ((ch (make-fiber-spsc-channel 5))
+         (got '()))
+     (with-nursery
+      (lambda (nu)
+        (fiber-spawn
+         (lambda ()
+           (let lp ((i 0))
+             (if (fx< i 300)
+                 (begin (fiber-send! ch i) (lp (fx+ i 1)))))
+           (fiber-channel-close! ch))
+         nu)
+        (fiber-spawn
+         (lambda ()
+           (let lp ((acc 0) (cnt 0))
+             (let ((v (fiber-recv! ch)))
+               (if (eof-object? v)
+                   (set! got (cons cnt acc))
+                   (begin
+                     (if (not (fx= v cnt))
+                         (error "SPSC FIFO order mismatch" cnt v))
+                     (lp (fx+ acc v) (fx+ cnt 1)))))))
+         nu)))
+     (test-equal 300 (car got))
+     (test-equal 44850 (cdr got))
+     (test-assert (fiber-channel-closed? ch)))
+
+   ;; Batched SPSC wrap-around (cap=16, chunk=7, 5000 items)
+   (let* ((ch (make-fiber-spsc-channel 16))
+          (total 5000)
+          (got-cnt 0)
+          (bad 0))
+     (with-nursery
+      (lambda (nu)
+        (fiber-spawn
+         (lambda ()
+           (let ((sbuf (make-vector 7 0)))
+             (let lp ((i 0))
+               (if (fx< i total)
+                   (let ((k (min 7 (fx- total i))))
+                     (let fill ((j 0))
+                       (if (fx< j k)
+                           (begin (vector-set! sbuf j (fx+ i j)) (fill (fx+ j 1)))))
+                     (fiber-send-batch! ch sbuf 0 k)
+                     (lp (fx+ i k))))))
+           (fiber-channel-close! ch))
+         nu)
+        (fiber-spawn
+         (lambda ()
+           (let ((rbuf (make-vector 7 #f)))
+             (let lp ()
+               (let ((k (fiber-recv-batch! ch rbuf 0 7)))
+                 (if (not (eof-object? k))
+                     (begin
+                       (let chk ((j 0))
+                         (if (fx< j k)
+                             (begin
+                               (if (not (fx= (vector-ref rbuf j) (fx+ got-cnt j)))
+                                   (set! bad (fx+ bad 1)))
+                               (chk (fx+ j 1)))))
+                       (set! got-cnt (fx+ got-cnt k))
+                       (lp)))))))
+         nu)))
+     (test-equal total got-cnt)
+     (test-equal 0 bad))
+
+   ;; SPSC + fiber-select composition + 2-fiber ping-pong
+   (let ((c1 (make-fiber-spsc-channel 8))
+         (c2 (make-fiber-spsc-channel 8))
+         (sum 0))
+     (with-nursery
+      (lambda (nu)
+        (fiber-spawn
+         (lambda ()
+           (let lp ((i 0))
+             (if (fx< i 500)
+                 (let ((v (fiber-select (recv: c1 (x) x))))
+                   (fiber-send! c2 (fx+ v 1))
+                   (lp (fx+ i 1))))))
+         nu)
+        (fiber-spawn
+         (lambda ()
+           (let lp ((i 0) (a 0))
+             (if (fx< i 500)
+                 (begin
+                   (fiber-send! c1 i)
+                   (lp (fx+ i 1) (fx+ a (fiber-recv! c2))))
+                 (set! sum a))))
+         nu)))
+     (test-equal 125250 sum))))
+
 ;;;============================================================================

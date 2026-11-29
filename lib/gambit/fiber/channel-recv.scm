@@ -37,7 +37,7 @@
        ___atomic_word_store(___rxw_p, ___FIX(___cur_rxw + 1), 4);
        ___WORD ___cap  = ___INT(___f[1]);
        ___WORD ___mask = ___INT(___f[2]);
-       ___VOLATILE ___WORD *___seq_p  = ___CAST(___VOLATILE ___WORD*, ___BODY_AS(___f[4], ___tVECTOR));
+       ___SCMOBJ ___seq = ___f[4];
        ___VOLATILE ___WORD *___tail_p = ___CAST(___VOLATILE ___WORD*, ___BODY_AS(___f[5], ___tVECTOR));
        ___VOLATILE ___WORD *___head_p = ___CAST(___VOLATILE ___WORD*, ___BODY_AS(___f[6], ___tVECTOR));
        for (;;) {
@@ -48,13 +48,18 @@
        ___WORD ___raw_h = ___INT(___atomic_word_load(___head_p, 4));
        ___WORD ___raw_t = ___INT(___atomic_word_load(___tail_p, 4));
        ___WORD ___pos = ___raw_h >> 1;
-       ___WORD ___idx = (___mask >= 0) ? (___pos & ___mask) : (___pos % ___cap);
-       ___WORD ___s   = ___INT(___atomic_word_load(___seq_p + ___idx, 4));
+       int ___slot_empty = 1;
+       if (___seq != ___FAL) {
+         ___VOLATILE ___WORD *___seq_p = ___CAST(___VOLATILE ___WORD*, ___BODY_AS(___seq, ___tVECTOR));
+         ___WORD ___idx = (___mask >= 0) ? (___pos & ___mask) : (___pos % ___cap);
+         ___WORD ___s   = ___INT(___atomic_word_load(___seq_p + ___idx, 4));
+         ___slot_empty = (___s - ((___pos << 1) + 1) < 0);
+       }
        ___SCMOBJ ___swq = ___f[11];
        ___WORD *___swq_f = ___BODY_AS(___swq, ___tSTRUCTURE);
        ___WORD *___txf_p = ___BODY_AS(___f[8], ___tVECTOR) + 1;
        if ((___raw_t & 1) == 0 && (___raw_t >> 2) == ___pos &&
-           ___s - ((___pos << 1) + 1) < 0 && ___swq_f[1] == ___FAL &&
+           ___slot_empty && ___swq_f[1] == ___FAL &&
            ___gc_atomic_slot_load(___txf_p, 4) == ___FAL) {
          ___SCMOBJ ___rwq = ___f[10];
          ___WORD *___rwq_f = ___BODY_AS(___rwq, ___tSTRUCTURE);
@@ -120,7 +125,7 @@
          ___WORD *___txf_p = ___txw_base + 1;
          ___WORD ___cap  = ___INT(___f[1]);
          ___WORD ___mask = ___INT(___f[2]);
-         ___VOLATILE ___WORD *___seq_p  = ___CAST(___VOLATILE ___WORD*, ___BODY_AS(___f[4], ___tVECTOR));
+         ___SCMOBJ ___seq = ___f[4];
          ___VOLATILE ___WORD *___tail_p = ___CAST(___VOLATILE ___WORD*, ___BODY_AS(___f[5], ___tVECTOR));
          ___VOLATILE ___WORD *___head_p = ___CAST(___VOLATILE ___WORD*, ___BODY_AS(___f[6], ___tVECTOR));
          int ___parked = 0;
@@ -155,8 +160,10 @@
              int ___ok_park = 0;
              for (;;) {
                ___WORD ___rt = ___INT(___atomic_word_load(___tail_p, 4));
-               ___WORD ___rh = ___INT(___atomic_word_load(___head_p, 0));
-               if ((___rt & 1) != 0 || (___rt >> 2) != (___rh >> 1)) {
+               ___WORD ___rh = ___INT(___atomic_word_load(___head_p, 4));
+               if ((___rt & 1) != 0 || (___rt >> 2) != (___rh >> 1) ||
+                   ___gc_atomic_slot_load(___txf_p, 4) != ___FAL ||
+                   ___INT(___atomic_word_load(___txw_p, 4)) > 0) {
                  break;
                }
                if (___rt & 2) {
@@ -224,12 +231,17 @@
              ___WORD ___raw_h = ___INT(___atomic_word_load(___head_p, 4));
              ___WORD ___raw_t = ___INT(___atomic_word_load(___tail_p, 4));
              ___WORD ___pos = ___raw_h >> 1;
-             ___WORD ___idx = (___mask >= 0) ? (___pos & ___mask) : (___pos % ___cap);
-             ___WORD ___s   = ___INT(___atomic_word_load(___seq_p + ___idx, 4));
+             int ___slot_empty = 1;
+             if (___seq != ___FAL) {
+               ___VOLATILE ___WORD *___seq_p = ___CAST(___VOLATILE ___WORD*, ___BODY_AS(___seq, ___tVECTOR));
+               ___WORD ___idx = (___mask >= 0) ? (___pos & ___mask) : (___pos % ___cap);
+               ___WORD ___s   = ___INT(___atomic_word_load(___seq_p + ___idx, 4));
+               ___slot_empty = (___s - ((___pos << 1) + 1) < 0);
+             }
              ___SCMOBJ ___swq = ___f[11];
              ___WORD *___swq_f = ___BODY_AS(___swq, ___tSTRUCTURE);
              if ((___raw_t & 1) == 0 && (___raw_t >> 2) == ___pos &&
-                 ___s - ((___pos << 1) + 1) < 0 && ___swq_f[1] == ___FAL &&
+                 ___slot_empty && ___swq_f[1] == ___FAL &&
                  ___gc_atomic_slot_load(___txf_p, 4) == ___FAL) {
                ___WORD *___fk_f = ___fk_head_f;
                ___SCMOBJ ___pool_nxt = ___fk_f[4];
@@ -323,7 +335,10 @@
                    ___WORD *___dq_f = ___BODY_AS(___ctx_f[3], ___tSTRUCTURE);
                    ___VOLATILE ___WORD *___dh_p = ___CAST(___VOLATILE ___WORD*, ___BODY_AS(___dq_f[2], ___tVECTOR));
                    ___VOLATILE ___WORD *___dt_p = ___CAST(___VOLATILE ___WORD*, ___BODY_AS(___dq_f[3], ___tVECTOR));
-                   if (___atomic_word_load(___dh_p, 0) == ___atomic_word_load(___dt_p, 0)) ___ok_lifo = 1;
+                   if (___atomic_word_load(___dh_p, 0) == ___atomic_word_load(___dt_p, 0)) {
+                     ___ok_lifo = 1;
+                     ___streak = 0;
+                   }
                  }
                  if (___ok_lifo) {
                    int ___satb2 = (___ps->mem.satb_active_ != 0);
@@ -334,7 +349,7 @@
                    }
                    ___WORD_STORE_RELAXED(&___ctx_f[6], ___FAL);
                    ___WORD_STORE_RELAXED(&___ctx_f[15], ___FAL);
-                   ___ctx_f[7] = ___FIX((___streak < 8) ? (___streak + 1) : 8);
+                   ___ctx_f[7] = ___FIX(___streak + 1);
                    ___WORD *___lf = ___BODY_AS(___lifo, ___tSTRUCTURE);
                    if (___lf[0] == ___fk_type && ___lf[2] == ___FAL) {
                      ___SCMOBJ ___nk = ___lf[1];
@@ -343,10 +358,12 @@
                      if (___EXPECT_FALSE(___satb2)) {
                        ___GC_WRITE_BARRIER(___ps, ___lifo, &___lf[1], ___FAL);
                        ___GC_WRITE_BARRIER(___ps, ___lifo, &___lf[3], ___FAL);
+                       ___GC_WRITE_BARRIER(___ps, ___lifo, &___lf[4], ___phead);
+                     } else if (___phead != ___FAL) {
+                       ___GC_WRITE_BARRIER(___ps, ___lifo, &___lf[4], ___phead);
                      }
                      ___WORD_STORE_RELAXED(&___lf[1], ___FAL);
                      ___WORD_STORE_RELAXED(&___lf[3], ___FAL);
-                     ___GC_WRITE_BARRIER(___ps, ___lifo, &___lf[4], ___phead);
                      ___WORD_STORE_RELAXED(&___lf[4], ___phead);
                      ___GC_WRITE_BARRIER(___ps, ___ARG1, &___ctx_f[10], ___lifo);
                      ___WORD_STORE_RELAXED(&___ctx_f[10], ___lifo);

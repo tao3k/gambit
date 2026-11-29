@@ -311,3 +311,56 @@
                       nurs)
                      (lp (cdr xs)))))))))
     #!void))
+
+;;;----------------------------------------------------------------------------
+;;; Non-Accumulating Periodic Fiber Ticker (fiber-ticker)
+;;;
+;;; Delivers monotonic tick counts over a bounded cap=1 SPSC channel so slow
+;;; consumers never accumulate unbounded backlog; fiber-ticker-stop! wakes the
+;;; sleeping ticker immediately via fiber-select and closes the tick channel.
+
+(define-type fiber-ticker
+  id: 8B1F3A70-9C24-4D6B-A5E1-F1B000000017
+  constructor: %make-fiber-ticker
+  predicate: fiber-ticker?
+  (tick-ch %ftick-ch)
+  (stop-ch %ftick-stop-ch)
+  (stopped %ftick-stopped))
+
+(define (make-fiber-ticker interval-secs)
+  (if (or (not (real? interval-secs)) (<= interval-secs 0))
+      (error "make-fiber-ticker: expected positive real interval" interval-secs))
+  (%current-wctx)
+  (let* ((tick-ch (make-fiber-spsc-channel 1))
+         (stop-ch (make-fiber-channel 0))
+         (stopped (%make-fxatom 0))
+         (tk (%make-fiber-ticker tick-ch stop-ch stopped)))
+    (fiber-spawn
+     (lambda ()
+       (let loop ((n 1))
+         (if (fx= (%fxatom-load-acq stopped) 0)
+             (let ((ev (fiber-select
+                         (recv: stop-ch (_) 'stop)
+                         (timeout: interval-secs 'tick))))
+               (if (and (eq? ev 'tick) (fx= (%fxatom-load-acq stopped) 0))
+                   (begin
+                     (with-exception-catcher
+                      (lambda (_) #!void)
+                      (lambda () (fiber-try-send! tick-ch n)))
+                     (loop (fx+ n 1)))))))
+       (fiber-channel-close! tick-ch)))
+    tk))
+
+(define (fiber-ticker-channel tk)
+  (if (not (fiber-ticker? tk))
+      (error "fiber-ticker-channel: expected fiber-ticker" tk))
+  (%ftick-ch tk))
+
+(define (fiber-ticker-stop! tk)
+  (if (not (fiber-ticker? tk))
+      (error "fiber-ticker-stop!: expected fiber-ticker" tk))
+  (if (fx= (%fxatom-cas-seq! (%ftick-stopped tk) 0 1) 0)
+      (begin
+        (fiber-channel-close! (%ftick-stop-ch tk))
+        (fiber-channel-close! (%ftick-ch tk))))
+  #!void)

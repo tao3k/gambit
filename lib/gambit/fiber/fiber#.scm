@@ -31,7 +31,9 @@ fiber-carrier-tls
 fiber-carrier-tls-set!
 
 make-fiber-channel
+make-fiber-spsc-channel
 fiber-channel?
+fiber-channel-spsc?
 fiber-send!
 fiber-recv!
 fiber-try-send!
@@ -148,6 +150,11 @@ fiber-notify?
 fiber-notify-one!
 fiber-notify-waiters!
 fiber-notify-wait!
+
+make-fiber-ticker
+fiber-ticker?
+fiber-ticker-channel
+fiber-ticker-stop!
 
 ))
 

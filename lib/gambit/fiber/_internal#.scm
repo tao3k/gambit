@@ -422,6 +422,10 @@
   %fprom-val
   %fprom-val-set!
   %fprom-done-ch
+  %make-fiber-ticker
+  %ftick-ch
+  %ftick-stop-ch
+  %ftick-stopped
 ))
 
 (##namespace ("gambit/fiber/scheduler#"
