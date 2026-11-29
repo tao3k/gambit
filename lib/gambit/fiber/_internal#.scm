@@ -439,6 +439,13 @@
   %ftick-ch
   %ftick-stop-ch
   %ftick-stopped
+  %make-fiber-pool
+  %fpool-workers
+  %fpool-qch
+  %fpool-lock
+  %fpool-closed
+  %fpool-pending
+  %fpool-done-latch
 ))
 
 (##namespace ("gambit/fiber/scheduler#"

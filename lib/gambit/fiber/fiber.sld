@@ -47,6 +47,7 @@
     fiber-try-recv-batch!
     fiber-send-batch!
     fiber-recv-batch!
+    fiber-channel-drain!
     fiber-select-ops
     fiber-select
     fiber-channel-close!
@@ -165,7 +166,13 @@
     fiber-rate-limiter?
     fiber-rate-limiter-try-acquire!
     fiber-rate-limiter-acquire!
-    with-fiber-rate-limit)
+    with-fiber-rate-limit
+
+    make-fiber-pool
+    fiber-pool?
+    fiber-pool-submit!
+    fiber-pool-close!
+    with-fiber-pool)
 
   (begin
     (##define-syntax fiber-select

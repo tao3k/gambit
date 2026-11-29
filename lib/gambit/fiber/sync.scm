@@ -364,3 +364,124 @@
         (fiber-channel-close! (%ftick-stop-ch tk))
         (fiber-channel-close! (%ftick-ch tk))))
   #!void)
+
+;;;----------------------------------------------------------------------------
+;;; Structured Bounded Fiber Worker Pool (fiber-pool)
+;;;
+;;; Fixed-size worker pool with bounded queue backpressure, per-job fiber-task
+;;; handles (directly awaitable with fiber-await / fiber-select), exception
+;;; isolation (faulting jobs reject their task without killing the worker),
+;;; and complete drain on fiber-pool-close! / with-fiber-pool.
+
+(define-type fiber-pool
+  id: 8B1F3A70-9C24-4D6B-A5E1-F1B000000019
+  constructor: %make-fiber-pool
+  predicate: fiber-pool?
+  (workers    %fpool-workers)     ;; fixnum >= 1
+  (qch        %fpool-qch)         ;; bounded fiber-channel of (thunk . task)
+  (lock       %fpool-lock)        ;; fxatom spinlock guarding closed/pending
+  (closed     %fpool-closed)      ;; fxatom: 0=open, 1=closed
+  (pending    %fpool-pending)     ;; fxatom: in-flight submitters
+  (done-latch %fpool-done-latch)) ;; fiber-latch counting active workers
+
+(define (make-fiber-pool workers #!optional (queue-cap 64))
+  (if (or (not (fixnum? workers)) (fx< workers 1))
+      (error "make-fiber-pool: expected positive fixnum worker count" workers))
+  (if (or (not (fixnum? queue-cap)) (fx< queue-cap 1))
+      (error "make-fiber-pool: expected positive fixnum queue capacity" queue-cap))
+  (%current-wctx)
+  (let* ((qch (make-fiber-channel queue-cap))
+         (lock (%make-fxatom 0))
+         (closed (%make-fxatom 0))
+         (pending (%make-fxatom 0))
+         (latch (make-fiber-latch workers))
+         (pool (%make-fiber-pool workers qch lock closed pending latch)))
+    (let spawn-loop ((i 0))
+      (if (fx< i workers)
+          (begin
+            (fiber-spawn
+             (lambda ()
+               (with-finally
+                (lambda ()
+                  (let wloop ()
+                    (let ((job (fiber-recv! qch)))
+                      (if (not (eof-object? job))
+                          (let ((thunk (car job))
+                                (task (cdr job))
+                                (ok? #f)
+                                (out #f))
+                            (with-exception-catcher
+                             (lambda (e)
+                               (%ftask-val-set! task e)
+                               (%fxatom-set-seq! (%ftask-state task) 2)
+                               (fiber-channel-close! (%ftask-done-ch task)))
+                             (lambda ()
+                               (set! out (thunk))
+                               (set! ok? #t)))
+                            (if ok?
+                                (begin
+                                  (%ftask-val-set! task out)
+                                  (%fxatom-set-seq! (%ftask-state task) 1)
+                                  (fiber-channel-close! (%ftask-done-ch task))))
+                            (wloop))))))
+                (lambda ()
+                  (fiber-latch-count-down! latch 1)))))
+            (spawn-loop (fx+ i 1)))))
+    pool))
+
+(define (fiber-pool-submit! pool thunk)
+  (if (not (fiber-pool? pool))
+      (error "fiber-pool-submit!: expected fiber-pool" pool))
+  (if (not (procedure? thunk))
+      (error "fiber-pool-submit!: expected procedure" thunk))
+  (let ((lock (%fpool-lock pool))
+        (closed (%fpool-closed pool))
+        (pending (%fpool-pending pool))
+        (open? #f))
+    (%spin-lock! lock)
+    (if (fx= (%fxatom-load-rlx closed) 0)
+        (begin
+          (%fxatom-add-acqrel! pending 1)
+          (set! open? #t)))
+    (%spin-unlock! lock)
+    (if (not open?)
+        (error "fiber-pool-submit!: pool closed" pool))
+    (let ((task (%make-fiber-task (%make-fxatom 0) #f (make-fiber-channel 0))))
+      (with-finally
+       (lambda ()
+         (fiber-send! (%fpool-qch pool) (cons thunk task)))
+       (lambda ()
+         (%fxatom-sub-acqrel! pending 1)))
+      task)))
+
+(define (fiber-pool-close! pool)
+  (if (not (fiber-pool? pool))
+      (error "fiber-pool-close!: expected fiber-pool" pool))
+  (let ((lock (%fpool-lock pool))
+        (closed (%fpool-closed pool))
+        (pending (%fpool-pending pool))
+        (do-close? #f))
+    (%spin-lock! lock)
+    (if (fx= (%fxatom-load-rlx closed) 0)
+        (begin
+          (%fxatom-set-seq! closed 1)
+          (set! do-close? #t)))
+    (%spin-unlock! lock)
+    (if do-close?
+        (begin
+          (let wait-pending ()
+            (if (fx> (%fxatom-load-acq pending) 0)
+                (begin
+                  (fiber-yield)
+                  (wait-pending))))
+          (fiber-channel-close! (%fpool-qch pool))))
+    (fiber-latch-wait! (%fpool-done-latch pool))
+    #!void))
+
+(define (with-fiber-pool workers proc #!optional (queue-cap 64))
+  (if (not (procedure? proc))
+      (error "with-fiber-pool: expected procedure" proc))
+  (let ((pool (make-fiber-pool workers queue-cap)))
+    (with-finally
+     (lambda () (proc pool))
+     (lambda () (fiber-pool-close! pool)))))

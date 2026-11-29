@@ -958,6 +958,28 @@
             nu)))
         (test-equal total got)
         (test-equal 0 bad)))
-    '(1 4 16))))
+    '(1 4 16))
+
+   ;; 5. Non-blocking bulk drain (fiber-channel-drain!) on MPMC & SPSC channels
+   (test-equal #t (with-exception-catcher (lambda (e) #t) (lambda () (fiber-channel-drain! 'bad (make-vector 4)) #f)))
+   (test-equal #t (with-exception-catcher (lambda (e) #t) (lambda () (fiber-channel-drain! (make-fiber-channel 4) 'bad) #f)))
+   (test-equal #t (with-exception-catcher (lambda (e) #t) (lambda () (fiber-channel-drain! (make-fiber-channel 4) (make-vector 2) 1 5) #f)))
+   (for-each
+    (lambda (make-ch)
+      (let ((ch (make-ch 8))
+            (out (make-vector 10 #f)))
+        (test-equal 0 (fiber-channel-drain! ch out))
+        (test-equal 0 (fiber-channel-drain! ch out 0 0))
+        (let lp ((i 0))
+          (if (fx< i 6)
+              (begin (fiber-send! ch (fx* i 10)) (lp (fx+ i 1)))))
+        (test-equal 4 (fiber-channel-drain! ch out 1 4))
+        (test-equal '#(#f 0 10 20 30 #f #f #f #f #f) out)
+        (fiber-channel-close! ch)
+        (test-equal 2 (fiber-channel-drain! ch out 5 5))
+        (test-equal 40 (vector-ref out 5))
+        (test-equal 50 (vector-ref out 6))
+        (test-equal #!eof (fiber-channel-drain! ch out 0 4))))
+    (list make-fiber-channel make-fiber-spsc-channel))))
 
 ;;;============================================================================

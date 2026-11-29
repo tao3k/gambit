@@ -468,17 +468,21 @@
      ___WORD *___buf_p = ___BODY_AS(___buf, ___tVECTOR);
      ___SCMOBJ ___res = ___ARG3;
      if (___seq == ___FAL) {
-       /* Zero-seq[] cached-index SPSC pop */
-       int ___tries;
-       for (___tries = 0; ___tries < 64; ___tries++) {
-         ___WORD ___raw_h = ___INT(___atomic_word_load(___head_p, 0));
-         ___WORD ___pos = ___raw_h >> 1;
-         ___WORD ___ctl = ___INT(___head_base[1]);
-         if (___pos >= ___ctl) {
-           ___ctl = ___INT(___atomic_word_load(___tail_p, 1)) >> 2;
-           ___head_base[1] = ___FIX(___ctl);
-           if (___pos >= ___ctl) { ___res = ___ARG2; break; }
+       /* Wait-free zero-CAS SPSC pop via release fetch_add(head, +2) */
+       ___WORD ___raw_h0 = ___INT(___atomic_word_load(___head_p, 0));
+       ___WORD ___pos = ___raw_h0 >> 1;
+       ___WORD ___ctl = ___INT(___head_base[1]);
+       if (___pos >= ___ctl) {
+         ___WORD ___nt = ___INT(___atomic_word_load(___tail_p, 0)) >> 2;
+         if (___pos >= ___nt) {
+           ___res = ___ARG2;
+         } else {
+           __atomic_thread_fence(__ATOMIC_ACQUIRE);
+           ___head_base[1] = ___FIX(___nt);
+           ___ctl = ___nt;
          }
+       }
+       if (___pos < ___ctl) {
          ___WORD ___idx = (___mask >= 0) ? (___pos & ___mask) : (___pos % ___cap);
          ___WORD *___slot = ___buf_p + ___idx;
          ___SCMOBJ ___item = ___WORD_LOAD_RELAXED(___slot);
@@ -486,16 +490,8 @@
            ___GC_WRITE_BARRIER(___ps, ___buf, ___slot, ___FAL);
          }
          ___WORD_STORE_RELAXED(___slot, ___FAL);
-         ___WORD ___new_h = ((___pos + 1) << 1) | (___raw_h & 1);
-         if (___atomic_word_cas(___head_p, ___FIX(___raw_h), ___FIX(___new_h), 2) == ___FIX(___raw_h)) {
-           ___res = ___item;
-           break;
-         }
-         /* Restore slot only if CAS failed (concurrent tx_wait set) before retry */
-         if (___EXPECT_FALSE(___ps->mem.satb_active_ != 0) || ___MEM_ALLOCATED(___item)) {
-           ___GC_WRITE_BARRIER(___ps, ___buf, ___slot, ___item);
-         }
-         ___WORD_STORE_RELAXED(___slot, ___item);
+         (void)___atomic_uword_fetch_add(___head_p, ___CAST(___WORD, ___FIX(2)), 2);
+         ___res = ___item;
        }
      } else {
        ___VOLATILE ___WORD *___seq_p = ___CAST(___VOLATILE ___WORD*, ___BODY_AS(___seq, ___tVECTOR));

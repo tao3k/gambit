@@ -19,6 +19,7 @@
 ;;;   - channel-send.scm (gambit/fiber/channel/send#) fused & slow-path send parkers
 ;;;   - channel-recv.scm (gambit/fiber/channel/recv#) fused & slow-path recv parkers
 ;;;   - channel.scm      (gambit/fiber/channel#)      fast-path dispatch & channel API
+;;;   - channel-batch.scm (gambit/fiber/channel#)     batched channel I/O & bulk drain
 ;;;   - timer.scm        (gambit/fiber/timer#)        lazy min-heap timers & fiber-sleep!
 ;;;   - select.scm       (gambit/fiber/select#)       multi-channel fair select & timeout:
 ;;;   - locks.scm        (gambit/fiber/locks#)        semaphore, mutex, rwlock, barrier, condvar, once, latch
@@ -78,6 +79,7 @@
 (##include "channel-send.scm")
 (##include "channel-recv.scm")
 (##include "channel.scm")
+(##include "channel-batch.scm")
 (##include "timer.scm")
 (##include "select.scm")
 (##include "locks.scm")

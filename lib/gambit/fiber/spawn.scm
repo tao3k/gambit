@@ -438,7 +438,7 @@
            ___GC_WRITE_BARRIER(___ps, ___nbuf, ___ns, ___prev_n);
            ___atomic_word_store(___CAST(___VOLATILE ___WORD*, ___ns), ___CAST(___WORD, ___prev_n), 0);
            ___atomic_word_store(___tail_p, ___FIX(___t + 1), 2);
-           {
+           if ((___t - ___h < 16) || ((___t & 15) == 0)) {
              ___WORD *___sch_f = ___BODY_AS(___ctx_f[1], ___tSTRUCTURE);
              ___SCMOBJ ___pk = ___sch_f[11];
              if (___pk != ___FAL) {

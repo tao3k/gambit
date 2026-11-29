@@ -100,7 +100,9 @@
         (let ((n (%wctx-nursery-cur ctx)))
           (%wctx-nursery-batch-set! ctx 0)
           (%wctx-nursery-cur-set! ctx #f)
-          (%nursery-sub-active! n cnt)))))
+          (%nursery-sub-active! n cnt))))
+  (if (not (%dq-empty-rlx? (%wctx-dq ctx)))
+      (%parker-wake-one! (%wctx-sched ctx))))
 
 (define (%nursery-child-done-batched! ctx n)
   (let ((cur (%wctx-nursery-cur ctx)))

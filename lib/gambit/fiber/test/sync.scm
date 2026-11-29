@@ -380,4 +380,122 @@
   (test-equal 496 (atomic-fxbox-ref fe-sum))
   (test-equal 'map-boom map-err))
 
+;;;----------------------------------------------------------------------------
+;;; Structured Bounded Fiber Worker Pool (fiber-pool)
+
+(test-equal #f (fiber-pool? 'nope))
+(test-equal #t (with-exception-catcher (lambda (e) #t) (lambda () (make-fiber-pool 0) #f)))
+(test-equal #t (with-exception-catcher (lambda (e) #t) (lambda () (make-fiber-pool 2 0) #f)))
+(test-equal #t (with-exception-catcher (lambda (e) #t) (lambda () (make-fiber-pool 2 4) #f))) ;; outside run-fibers
+(test-equal #t (with-exception-catcher (lambda (e) #t) (lambda () (fiber-pool-submit! 'bad (lambda () 1)) #f)))
+(test-equal #t (with-exception-catcher (lambda (e) #t) (lambda () (fiber-pool-close! 'bad) #f)))
+(test-equal #t (with-exception-catcher (lambda (e) #t) (lambda () (with-fiber-pool 2 'bad) #f)))
+
+(let* ((p (##current-vm-processor-count))
+       (w (max 2 (min 12 p))))
+  (run-fibers
+   (lambda ()
+     ;; 1. Bounded concurrency cap, exception isolation (worker survives), fiber-select composition
+     (let ((cur-active (make-atomic-fxbox 0))
+           (max-active (make-atomic-fxbox 0))
+           (sum (make-atomic-fxbox 0))
+           (err-got #f)
+           (sel-got #f)
+           (closed-err? #f))
+       (let ((pool (make-fiber-pool 3 4)))
+         (test-equal #t (fiber-pool? pool))
+         (test-equal #t (with-exception-catcher (lambda (e) #t) (lambda () (fiber-pool-submit! pool 'not-proc) #f)))
+         (let ((bad-task (fiber-pool-submit! pool (lambda () (raise 'job-failed)))))
+           (test-equal #t (fiber-task? bad-task))
+           (set! err-got (with-exception-catcher (lambda (e) e) (lambda () (fiber-await bad-task)))))
+         (let ((sel-task (fiber-pool-submit! pool (lambda () (fiber-sleep! 0.005) 'via-select))))
+           (set! sel-got (fiber-select
+                           (recv: (fiber-task-channel sel-task) (_) (fiber-await sel-task)))))
+         ;; Submit 60 jobs across 3 workers (proves faulting worker survived & cap <= 3)
+         (let ((tasks
+                (let lp ((i 0) (acc '()))
+                  (if (fx< i 60)
+                      (lp (fx+ i 1)
+                          (cons (fiber-pool-submit!
+                                 pool
+                                 (lambda ()
+                                   (let ((now (fx+ (atomic-fxbox+/fetch! cur-active 1) 1)))
+                                     (let upd ()
+                                       (let ((m (atomic-fxbox-ref max-active)))
+                                         (if (and (fx> now m)
+                                                  (not (fx= (atomic-fxbox-compare-and-swap! max-active m now) m)))
+                                             (upd)))))
+                                   (fiber-yield)
+                                   (atomic-fxbox+/fetch! cur-active -1)
+                                   (atomic-fxbox+/fetch! sum i)
+                                   (fx* i 2)))
+                                acc))
+                      (reverse acc)))))
+           (let chk ((ts tasks) (i 0))
+             (if (pair? ts)
+                 (begin
+                   (test-equal (fx* i 2) (fiber-await (car ts)))
+                   (chk (cdr ts) (fx+ i 1))))))
+         ;; Close drains & is idempotent; post-close submit raises
+         (fiber-pool-close! pool)
+         (fiber-pool-close! pool)
+         (set! closed-err?
+               (with-exception-catcher
+                (lambda (e) #t)
+                (lambda () (fiber-pool-submit! pool (lambda () 1)) #f))))
+       (test-equal 'job-failed err-got)
+       (test-equal 'via-select sel-got)
+       (test-equal #t (fx<= (atomic-fxbox-ref max-active) 3))
+       (test-equal 0 (atomic-fxbox-ref cur-active))
+       (test-equal 1770 (atomic-fxbox-ref sum))
+       (test-equal #t closed-err?))
+
+     ;; 2. with-fiber-pool drains all jobs even when scope raises an exception
+     (let ((drained (make-atomic-fxbox 0))
+           (scope-err #f))
+       (set! scope-err
+             (with-exception-catcher
+              (lambda (e) e)
+              (lambda ()
+                (with-fiber-pool
+                 4
+                 (lambda (pool)
+                   (let lp ((i 0))
+                     (if (fx< i 24)
+                         (begin
+                           (fiber-pool-submit!
+                            pool
+                            (lambda ()
+                              (fiber-yield)
+                              (atomic-fxbox+/fetch! drained 1)))
+                           (lp (fx+ i 1)))))
+                   (raise 'scope-abort))
+                 8))))
+       (test-equal 'scope-abort scope-err)
+       (test-equal 24 (atomic-fxbox-ref drained)))
+
+     ;; 3. Multi-core SMP pool stress (8 submitter fibers x 50 jobs = 400 jobs)
+     (let ((total-sum (make-atomic-fxbox 0)))
+       (with-fiber-pool
+        6
+        (lambda (pool)
+          (with-nursery
+           (lambda (nu)
+             (let slp ((s 0))
+               (if (fx< s 8)
+                   (begin
+                     (fiber-spawn
+                      (lambda ()
+                        (let jlp ((j 0))
+                          (if (fx< j 50)
+                              (let ((t (fiber-pool-submit! pool (lambda () (fx+ (fx* s 100) j)))))
+                                (atomic-fxbox+/fetch! total-sum (fiber-await t))
+                                (jlp (fx+ j 1))))))
+                      nu)
+                     (slp (fx+ s 1))))))))
+        16)
+       ;; sum_{s=0..7, j=0..49} (100s + j) = 8*(49*50/2) + 50*100*(7*8/2) = 9800 + 140000 = 149800
+       (test-equal 149800 (atomic-fxbox-ref total-sum))))
+   workers: w))
+
 ;;;============================================================================
