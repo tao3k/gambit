@@ -57,6 +57,7 @@
 (define %CH-EMPTY (cons 'ch-empty '()))
 (define %CH-RETRY (cons 'ch-retry '()))
 (define %CH-WAKE-TX (cons 'ch-wake-tx '()))
+(define %CH-WAKE-RX (cons 'ch-wake-rx '()))
 
 (define-type %fiber-k
   id: 8B1F3A70-9C24-4D6B-A5E1-F1B000000006

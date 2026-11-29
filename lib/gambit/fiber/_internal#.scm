@@ -77,6 +77,7 @@
   %CH-EMPTY
   %CH-RETRY
   %CH-WAKE-TX
+  %CH-WAKE-RX
   %outside-run-fibers-error!
   %current-wctx
   %carrier-wctx

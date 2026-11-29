@@ -2,16 +2,17 @@
 
 ;;; File: "test.scm"
 
-;;; (srfi 226) -- Control Features Unit & 12-Core SMP Test Suite
+;;; (srfi 226) Control Features — Unit & 12-Core SMP Linearizability Tests
 
 (import (srfi 226))
 (import (srfi 230))
 (import (_test))
 
 (include "core.scm")
-(include "smp-stress.scm")
-(include "unwind.scm")
-(include "replay.scm")
-(include "rebase.scm")
+(include "smp-linearizability.scm")
+(include "unwind-and-marks.scm")
+(include "composable-replay.scm")
+(include "lca-and-prefix.scm")
+(include "winding-and-barriers.scm")
 
 ;;;============================================================================

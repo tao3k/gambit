@@ -2,7 +2,7 @@
 
 ;;; File: "core.scm"
 
-;;; (srfi 226) -- Prompts, Delimited Continuations, Barriers, call/1cc, Marks & Shift/Reset
+;;; Copyright (c) 2026 by Gambit Contributors, All Rights Reserved.
 
 ;;;============================================================================
 ;;; 1. Prompts & Abort Handlers
@@ -303,3 +303,6 @@
   (reset
    (* 10 (shift k (+ (k 5) (k 7))))))
 
+;;;============================================================================
+
+;;;============================================================================

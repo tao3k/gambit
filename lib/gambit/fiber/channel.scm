@@ -189,12 +189,14 @@
                    (if (fx= st 0) #t st))))))))
 
 ;; Single-C-block fused buffered receive (bounded-retry Vyukov pop + inline
-;; Dekker seq_cst tx-waiters check).
-;; Returns item directly when tx-waiters == 0 (single C-call fast path!),
-;; `wake-tag` (storing item in ctx.picked-n) when a parked sender must be woken
-;; on a fiber carrier, `empty-tag` if ring empty, or `retry-tag` if cap == 0
-;; or retry budget hit.
-(define (%ch-recv-fast-c! ch empty-tag retry-tag wake-tag ctx)
+;; Dekker seq_cst tx-waiters check + lock-free single-waiter tx-fast direct
+;; ring refill & empty-LIFO wakeup placement).
+;; Returns item directly when tx-waiters == 0 OR after inline tx-fast refill +
+;; LIFO wakeup (single C-call fast path!), `wake-tx-tag` when slow sender wake
+;; is needed, `wake-rx-tag` when an inline refill must wake a concurrently
+;; parked receiver, `empty-tag` if ring empty, or `retry-tag` if cap == 0 or
+;; retry budget hit.
+(define (%ch-recv-fast-c! ch empty-tag retry-tag wake-tx-tag wake-rx-tag ctx)
   (macro-if-c-compiled
    (##c-code
     "___WORD *___f = ___BODY_AS(___ARG1, ___tSTRUCTURE);
@@ -205,9 +207,14 @@
        ___WORD ___mask = ___INT(___f[2]);
        ___SCMOBJ ___buf = ___f[3];
        ___VOLATILE ___WORD *___seq_p  = ___CAST(___VOLATILE ___WORD*, ___BODY_AS(___f[4], ___tVECTOR));
+       ___VOLATILE ___WORD *___tail_p = ___CAST(___VOLATILE ___WORD*, ___BODY_AS(___f[5], ___tVECTOR));
        ___VOLATILE ___WORD *___head_p = ___CAST(___VOLATILE ___WORD*, ___BODY_AS(___f[6], ___tVECTOR));
-       ___WORD *___txw_base = ___BODY_AS(___f[8], ___tVECTOR);
+       ___WORD *___rxw_base = ___BODY_AS(___f[7], ___tVECTOR);
+       ___VOLATILE ___WORD *___rxw_p = ___CAST(___VOLATILE ___WORD*, ___rxw_base);
+       ___SCMOBJ ___txw_vec = ___f[8];
+       ___WORD *___txw_base = ___BODY_AS(___txw_vec, ___tVECTOR);
        ___VOLATILE ___WORD *___txw_p = ___CAST(___VOLATILE ___WORD*, ___txw_base);
+       ___WORD *___txf_p = ___txw_base + 1;
        ___WORD *___buf_p = ___BODY_AS(___buf, ___tVECTOR);
        ___SCMOBJ ___res = ___ARG3;
        int ___tries;
@@ -224,13 +231,105 @@
              ___GC_WRITE_BARRIER(___ps, ___buf, ___slot, ___FAL);
              ___WORD_STORE_RELAXED(___slot, ___FAL);
              ___atomic_word_store(___seq_p + ___idx, ___FIX((___pos + ___cap) << 1), 4);
-             if (___gc_atomic_slot_load(___txw_base + 1, 4) != ___FAL ||
-                 ___INT(___atomic_word_load(___txw_p, 4)) > 0) {
-               if (___ARG5 != ___FAL) {
-                 ___WORD *___ctx_f = ___BODY_AS(___ARG5, ___tSTRUCTURE);
-                 ___GC_WRITE_BARRIER(___ps, ___ARG5, &___ctx_f[16], ___item);
-                 ___WORD_STORE_RELAXED(&___ctx_f[16], ___item);
-                 ___res = ___ARG4;
+             ___SCMOBJ ___txf = ___gc_atomic_slot_load(___txf_p, 4);
+             ___WORD ___txw = ___INT(___atomic_word_load(___txw_p, 4));
+             if (___txf != ___FAL || ___txw > 0) {
+               if (___ARG6 != ___FAL) {
+                 ___WORD *___ctx_f = ___BODY_AS(___ARG6, ___tSTRUCTURE);
+                 int ___refilled_inline = 0;
+                 /* Fast path: lock-free tx-fast pop + inline Vyukov refill + adaptive wake:
+                  * - If ring still has >= 2 buffered items, publish woken producer onto
+                  *   the stealable local deque + wake a parked peer so producer & consumer
+                  *   pipeline in parallel across cores.
+                  * - If ring is empty / <= 1 item left, place producer in private LIFO
+                  *   for zero-hop same-core handoff when consumer parks next. */
+                 if (___txf != ___FAL && ___txw == 0) {
+                   ___WORD *___sk_f = ___BODY_AS(___txf, ___tSTRUCTURE);
+                   ___WORD *___dq_f = ___BODY_AS(___ctx_f[3], ___tSTRUCTURE);
+                   ___VOLATILE ___WORD *___dh_p = ___CAST(___VOLATILE ___WORD*, ___BODY_AS(___dq_f[2], ___tVECTOR));
+                   ___VOLATILE ___WORD *___dt_p = ___CAST(___VOLATILE ___WORD*, ___BODY_AS(___dq_f[3], ___tVECTOR));
+                   ___WORD ___dt = ___INT(___atomic_word_load(___dt_p, 0));
+                   ___WORD ___dh = ___INT(___atomic_word_load(___dh_p, 1));
+                   int ___can_dq = (___dt - ___dh < 4096);
+                   int ___can_lifo = (___ctx_f[6] == ___FAL);
+                   if (___ctx_f[1] == ___sk_f[5] && (___can_dq || ___can_lifo) &&
+                       ___gc_atomic_slot_cas(___ps, ___txw_vec, ___txf_p, ___txf, ___FAL, 3,
+                                             ___EXT(___gc_write_barrier_slow),
+                                             ___EXT(___gc_satb_barrier_val)) == ___txf) {
+                     ___SCMOBJ ___sval = ___sk_f[3];
+                     int ___pushed = 0;
+                     ___WORD ___after_tail = ___pos + 1;
+                     int ___pt;
+                     for (___pt = 0; ___pt < 8; ___pt++) {
+                       ___WORD ___rt = ___INT(___atomic_word_load(___tail_p, 0));
+                       if (___rt & 1) break;
+                       ___WORD ___ppos = ___rt >> 1;
+                       ___WORD ___pidx = (___mask >= 0) ? (___ppos & ___mask) : (___ppos % ___cap);
+                       ___WORD ___ps2  = ___INT(___atomic_word_load(___seq_p + ___pidx, 1));
+                       ___WORD ___pexp = ___ppos << 1;
+                       ___WORD ___pdif = ___ps2 - ___pexp;
+                       if (___pdif == 0) {
+                         if (___atomic_word_cas(___tail_p, ___FIX(___rt), ___FIX((___ppos + 1) << 1), 0) == ___FIX(___rt)) {
+                           ___WORD *___pslot = ___buf_p + ___pidx;
+                           ___GC_WRITE_BARRIER(___ps, ___buf, ___pslot, ___sval);
+                           ___WORD_STORE_RELAXED(___pslot, ___sval);
+                           ___atomic_word_store(___seq_p + ___pidx, ___FIX(___pexp + 1), 4);
+                           ___after_tail = ___ppos + 1;
+                           ___pushed = 1;
+                           break;
+                         }
+                       } else if (___pdif < 0) {
+                         break;
+                       }
+                     }
+                     ___SCMOBJ ___wake_val = ___pushed ? ___TRU : ___ARG3;
+                     ___GC_WRITE_BARRIER(___ps, ___txf, &___sk_f[3], ___wake_val);
+                     ___WORD_STORE_RELAXED(&___sk_f[3], ___wake_val);
+                     if (___can_dq && (!___can_lifo || (___after_tail - (___pos + 1)) > 1)) {
+                       ___SCMOBJ ___lbuf = ___dq_f[1];
+                       ___SCMOBJ ___lnbuf = ___dq_f[4];
+                       ___WORD ___didx = ___dt & 4095;
+                       ___WORD *___ds  = ___BODY_AS(___lbuf, ___tVECTOR) + ___didx;
+                       ___WORD *___dns = ___BODY_AS(___lnbuf, ___tVECTOR) + ___didx;
+                       ___GC_WRITE_BARRIER(___ps, ___lbuf, ___ds, ___txf);
+                       ___atomic_word_store(___CAST(___VOLATILE ___WORD*, ___ds), ___CAST(___WORD, ___txf), 0);
+                       ___GC_WRITE_BARRIER(___ps, ___lnbuf, ___dns, ___FAL);
+                       ___atomic_word_store(___CAST(___VOLATILE ___WORD*, ___dns), ___CAST(___WORD, ___FAL), 0);
+                       ___atomic_word_store(___dt_p, ___FIX(___dt + 1), 2);
+                       {
+                         ___WORD *___sch_f = ___BODY_AS(___ctx_f[1], ___tSTRUCTURE);
+                         ___SCMOBJ ___pk = ___sch_f[11];
+                         if (___pk != ___FAL) {
+                           fiber_os_parker_t *___pp = (fiber_os_parker_t *)(uintptr_t)(___CAST(___U64*, ___BODY_AS(___pk, ___tU64VECTOR)))[0];
+                           ___VOLATILE ___WORD *___srch_p = ___CAST(___VOLATILE ___WORD*, ___BODY_AS(___sch_f[9], ___tVECTOR));
+                           fiber_parker_wake_one_ptr(___pp, ___srch_p);
+                         }
+                       }
+                     } else {
+                       ___GC_WRITE_BARRIER(___ps, ___ARG6, &___ctx_f[6], ___txf);
+                       ___WORD_STORE_RELAXED(&___ctx_f[6], ___txf);
+                       if (___ctx_f[15] != ___FAL) {
+                         ___GC_WRITE_BARRIER(___ps, ___ARG6, &___ctx_f[15], ___FAL);
+                         ___WORD_STORE_RELAXED(&___ctx_f[15], ___FAL);
+                       }
+                     }
+                     ___refilled_inline = 1;
+                     if (___pushed &&
+                         (___gc_atomic_slot_load(___rxw_base + 1, 4) != ___FAL ||
+                          ___INT(___atomic_word_load(___rxw_p, 4)) > 0)) {
+                       ___GC_WRITE_BARRIER(___ps, ___ARG6, &___ctx_f[16], ___item);
+                       ___WORD_STORE_RELAXED(&___ctx_f[16], ___item);
+                       ___res = ___ARG5;
+                     } else {
+                       ___res = ___item;
+                     }
+                   }
+                 }
+                 if (!___refilled_inline) {
+                   ___GC_WRITE_BARRIER(___ps, ___ARG6, &___ctx_f[16], ___item);
+                   ___WORD_STORE_RELAXED(&___ctx_f[16], ___item);
+                   ___res = ___ARG4;
+                 }
                } else {
                  ___res = ___item;
                }
@@ -246,14 +345,14 @@
        }
        ___RESULT = ___res;
      }"
-    ch empty-tag retry-tag wake-tag ctx)
+    ch empty-tag retry-tag wake-tx-tag wake-rx-tag ctx)
    (if (fx<= (%ch-cap ch) 0)
        retry-tag
        (let ((item (%vyukov-try-pop-c! ch empty-tag retry-tag)))
          (if (or (eq? item empty-tag) (eq? item retry-tag))
              item
              (if (and ctx (%ch-tx-any-waiters-seq? ch))
-                 (begin (%wctx-picked-n-set! ctx item) wake-tag)
+                 (begin (%wctx-picked-n-set! ctx item) wake-tx-tag)
                  item))))))
 
 (define (%fiber-send-evict-and-true! ctx prev prev-n)
@@ -429,7 +528,7 @@
       (error "fiber-recv!: expected fiber-channel" ch)
       (let* ((raw-ctx (%carrier-wctx))
              (ctx (if (%worker-ctx? raw-ctx) raw-ctx #f))
-             (item (%ch-recv-fast-c! ch %CH-EMPTY %CH-RETRY %CH-WAKE-TX ctx)))
+             (item (%ch-recv-fast-c! ch %CH-EMPTY %CH-RETRY %CH-WAKE-TX %CH-WAKE-RX ctx)))
         (cond
           ((eq? item %CH-EMPTY) (%fiber-recv-park! ch))
           ((eq? item %CH-RETRY) (%fiber-recv-slow! ch))
@@ -437,6 +536,11 @@
            (let ((val (%wctx-picked-n ctx)))
              (%wctx-picked-n-set! ctx #f)
              (%fiber-recv-wake-and-ret! ch val)))
+          ((eq? item %CH-WAKE-RX)
+           (let ((val (%wctx-picked-n ctx)))
+             (%wctx-picked-n-set! ctx #f)
+             (%ch-wake-one-receiver! ch)
+             val))
           ((and (not ctx) (%ch-tx-any-waiters-seq? ch))
            (%fiber-recv-wake-and-ret! ch item))
           (else item)))))
@@ -447,7 +551,7 @@
       (let* ((raw-ctx (%carrier-wctx))
              (ctx (if (%worker-ctx? raw-ctx) raw-ctx #f)))
         (let loop ()
-          (let ((item (%ch-recv-fast-c! ch %CH-EMPTY %CH-RETRY %CH-WAKE-TX ctx)))
+          (let ((item (%ch-recv-fast-c! ch %CH-EMPTY %CH-RETRY %CH-WAKE-TX %CH-WAKE-RX ctx)))
             (cond
               ((eq? item %CH-EMPTY)
                (if (%ch-closed-seq? ch)
@@ -478,6 +582,11 @@
                (let ((val (%wctx-picked-n ctx)))
                  (%wctx-picked-n-set! ctx #f)
                  (%fiber-recv-wake-and-ret! ch val)))
+              ((eq? item %CH-WAKE-RX)
+               (let ((val (%wctx-picked-n ctx)))
+                 (%wctx-picked-n-set! ctx #f)
+                 (%ch-wake-one-receiver! ch)
+                 val))
               ((and (not ctx) (%ch-tx-any-waiters-seq? ch))
                (%fiber-recv-wake-and-ret! ch item))
               (else item)))))))
