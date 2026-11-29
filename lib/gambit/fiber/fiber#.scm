@@ -170,6 +170,15 @@ fiber-pool-submit!
 fiber-pool-close!
 with-fiber-pool
 
+make-fiber-oneshot
+fiber-oneshot?
+fiber-oneshot-send!
+fiber-oneshot-try-recv!
+fiber-oneshot-recv!
+fiber-oneshot-close!
+fiber-oneshot-closed?
+fiber-oneshot-ready?
+
 ))
 
 ;; Ergonomic multi-channel select syntax:

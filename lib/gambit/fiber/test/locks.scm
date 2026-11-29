@@ -720,4 +720,114 @@
        ;; 12 tokens with initial burst 2 => need 10 refilled tokens at 500/s => >= 15ms (slack for clock jitter)
        (test-equal #t (>= elapsed 0.015))))))
 
+;;;----------------------------------------------------------------------------
+;;; Lock-Free Single-Word One-Shot Channel (fiber-oneshot) & Wait-Bit Mutex Stress
+
+;; Validation
+(test-equal #f (fiber-oneshot? 123))
+(test-equal #t (with-exception-catcher (lambda (e) #t) (lambda () (fiber-oneshot-send! 'bad 1) #f)))
+(test-equal #t (with-exception-catcher (lambda (e) #t) (lambda () (fiber-oneshot-try-recv! 'bad) #f)))
+(test-equal #t (with-exception-catcher (lambda (e) #t) (lambda () (fiber-oneshot-recv! 'bad) #f)))
+(test-equal #t (with-exception-catcher (lambda (e) #t) (lambda () (fiber-oneshot-close! 'bad) #f)))
+(test-equal #t (with-exception-catcher (lambda (e) #t) (lambda () (fiber-oneshot-closed? 'bad) #f)))
+(test-equal #t (with-exception-catcher (lambda (e) #t) (lambda () (fiber-oneshot-ready? 'bad) #f)))
+
+;; Send-before-recv & close-before-recv (including #f payload edge case)
+(let ((os (make-fiber-oneshot)))
+  (test-equal #t (fiber-oneshot? os))
+  (test-equal #f (fiber-oneshot-closed? os))
+  (test-equal #f (fiber-oneshot-ready? os))
+  (test-equal 'empty (fiber-oneshot-try-recv! os 'empty))
+  (test-equal #t (fiber-oneshot-send! os #f))
+  (test-equal #f (fiber-oneshot-send! os 'second))
+  (test-equal #f (fiber-oneshot-close! os))
+  (test-equal #f (fiber-oneshot-closed? os))
+  (test-equal #t (fiber-oneshot-ready? os))
+  (test-equal #f (fiber-oneshot-try-recv! os 'empty))
+  (test-equal #f (fiber-oneshot-recv! os)))
+
+(let ((os (make-fiber-oneshot)))
+  (test-equal #t (fiber-oneshot-close! os))
+  (test-equal #f (fiber-oneshot-close! os))
+  (test-equal #f (fiber-oneshot-send! os 'too-late))
+  (test-equal #t (fiber-oneshot-closed? os))
+  (test-equal #t (fiber-oneshot-ready? os))
+  (test-equal #!eof (fiber-oneshot-try-recv! os 'empty))
+  (test-equal #!eof (fiber-oneshot-recv! os)))
+
+(let* ((p (##current-vm-processor-count))
+       (w (max 2 (min 12 p))))
+  (run-fibers
+   (lambda ()
+     ;; 1. Recv-park-then-send direct handoff (including #f payload)
+     (let ((os (make-fiber-oneshot))
+           (got 'unset))
+       (with-nursery
+        (lambda (nu)
+          (fiber-spawn (lambda () (set! got (fiber-oneshot-recv! os))) nu)
+          (fiber-yield)
+          (test-equal #t (fiber-oneshot-send! os #f))))
+       (test-equal #f got))
+
+     ;; 2. Recv-park-then-close wakes parked receiver with #!eof
+     (let ((os (make-fiber-oneshot))
+           (got 'unset))
+       (with-nursery
+        (lambda (nu)
+          (fiber-spawn (lambda () (set! got (fiber-oneshot-recv! os))) nu)
+          (fiber-yield)
+          (test-equal #t (fiber-oneshot-close! os))))
+       (test-equal #!eof got)
+       (test-equal #t (fiber-oneshot-closed? os)))
+
+     ;; 3. Multi-core SMP oneshot race stress (400 send-vs-recv + 200 send-vs-close-vs-recv)
+     (let ((sum (make-atomic-fxbox 0))
+           (race-ok (make-atomic-fxbox 0)))
+       (with-nursery
+        (lambda (nu)
+          (let lp ((i 0))
+            (if (fx< i 400)
+                (let ((os (make-fiber-oneshot)))
+                  (fiber-spawn (lambda () (fiber-oneshot-send! os i)) nu)
+                  (fiber-spawn (lambda () (atomic-fxbox+/fetch! sum (fiber-oneshot-recv! os))) nu)
+                  (lp (fx+ i 1)))))
+          (let lp2 ((i 0))
+            (if (fx< i 200)
+                (let ((os (make-fiber-oneshot))
+                      (s-won (make-atomic-fxbox 0))
+                      (c-won (make-atomic-fxbox 0)))
+                  (fiber-spawn (lambda () (if (fiber-oneshot-send! os 'val) (atomic-fxbox-set! s-won 1))) nu)
+                  (fiber-spawn (lambda () (if (fiber-oneshot-close! os) (atomic-fxbox-set! c-won 1))) nu)
+                  (fiber-spawn
+                   (lambda ()
+                     (let ((v (fiber-oneshot-recv! os)))
+                       (if (or (eq? v 'val) (eof-object? v))
+                           (atomic-fxbox+/fetch! race-ok 1))))
+                   nu)
+                  (lp2 (fx+ i 1)))))))
+       (test-equal 79800 (atomic-fxbox-ref sum))
+       (test-equal 200 (atomic-fxbox-ref race-ok)))
+
+     ;; 4. High-contention waiter-bit-in-state fiber-mutex SMP stress (12 fibers x 1000 ops)
+     (let ((mtx (make-fiber-mutex))
+           (ctr 0))
+       (with-nursery
+        (lambda (nu)
+          (let lp ((i 0))
+            (if (fx< i 12)
+                (begin
+                  (fiber-spawn
+                   (lambda ()
+                     (let jlp ((j 0))
+                       (if (fx< j 1000)
+                           (begin
+                             (fiber-mutex-lock! mtx)
+                             (set! ctr (fx+ ctr 1))
+                             (fiber-mutex-unlock! mtx)
+                             (jlp (fx+ j 1))))))
+                   nu)
+                  (lp (fx+ i 1)))))))
+       (test-equal 12000 ctr)))
+   workers: w))
+
 ;;;============================================================================

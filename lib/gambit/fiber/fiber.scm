@@ -22,7 +22,8 @@
 ;;;   - channel-batch.scm (gambit/fiber/channel#)     batched channel I/O & bulk drain
 ;;;   - timer.scm        (gambit/fiber/timer#)        lazy min-heap timers & fiber-sleep!
 ;;;   - select.scm       (gambit/fiber/select#)       multi-channel fair select & timeout:
-;;;   - locks.scm        (gambit/fiber/locks#)        semaphore, mutex, rwlock, barrier, condvar, once, latch
+;;;   - locks.scm        (gambit/fiber/locks#)        semaphore, mutex, rwlock, rate-limiter
+;;;   - barriers.scm     (gambit/fiber/locks#)        barrier, condvar, once, latch, notify, oneshot
 ;;;   - pubsub.scm       (gambit/fiber/pubsub#)       reactive watch & bounded multi-subscriber broadcast
 ;;;   - sync.scm         (gambit/fiber/sync#)         async/await, promise, timeout scope, join-all/race/map
 ;;;   - scheduler.scm    (gambit/fiber/scheduler#)    work-stealing trampoline & run-fibers
@@ -83,6 +84,7 @@
 (##include "timer.scm")
 (##include "select.scm")
 (##include "locks.scm")
+(##include "barriers.scm")
 (##include "pubsub.scm")
 (##include "sync.scm")
 (##include "scheduler.scm")

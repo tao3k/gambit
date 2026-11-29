@@ -318,9 +318,10 @@
   %sem-park-cont!
   %make-fiber-mutex
   %fmtx-locked
-  %fmtx-waiters-cnt
   %fmtx-lock
   %fmtx-wait-q
+  %fmtx-try-lock-c!
+  %fmtx-unlock-fast-c!
   %mtx-park-cont!
   %make-fiber-rwlock
   %frw-state
@@ -383,6 +384,15 @@
   %frl-last-time
   %frl-last-time-set!
   %frl-refill-locked!
+  %make-fiber-oneshot
+  %fos-slot
+  %fos-val
+  %fos-val-set!
+  %oneshot-send-c!
+  %oneshot-close-c!
+  %oneshot-recv-fast-c!
+  %oneshot-park-c!
+  %oneshot-park-cont!
 ))
 
 (##namespace ("gambit/fiber/pubsub#"
