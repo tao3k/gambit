@@ -52,7 +52,7 @@
          (cap (%make-capability 'tail handler-proc live-box))
          (cur-eh (macro-current-exception-handler))
          (guard-frame
-          (if (and st (pair? (%st-mc st)))
+          (if st
               (let ((gf (%make-mc-frame-9
                          'unwind-guard
                          #f

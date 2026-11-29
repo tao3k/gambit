@@ -275,6 +275,45 @@
                  (lambda () (raise 'nursery-lifo-boom))
                  (lambda () (set! log (cons 'inner-dw log)))))))))
        workers: (max 2 (min 4 (##current-vm-processor-count)))))
-    (test-equal '(inner-dw) (reverse log))))
+    (test-equal '(inner-dw) (reverse log)))
+
+  ;; 5. Bare with-finally escaped by an unprompted call/1cc (empty prompt stack)
+  ;;    MUST execute cleanup strictly once and leave no guard frames behind.
+  (let ((fin 0)
+        (saved #f)
+        (mc-before (length (srfi/226#%tc-mc (srfi/226#%tc-current)))))
+    (let ((r (call/1cc (lambda (k) (set! saved k) 'cap))))
+      (if (eq? r 'cap)
+          (with-finally
+           (lambda () (saved 'escaped-wf))
+           (lambda () (set! fin (fx+ fin 1))))
+          (begin
+            (test-equal 'escaped-wf r)
+            (test-equal 1 fin)
+            (test-equal mc-before (length (srfi/226#%tc-mc (srfi/226#%tc-current))))))))
+
+  ;; 6. Bare with-nursery escaped by an unprompted call/1cc (empty prompt stack)
+  ;;    MUST cancel the nursery and join all child fibers before escape returns.
+  (let ((child-done (make-atomic-fxbox 0))
+        (leaked-n #f)
+        (saved #f))
+    (test-equal '(escaped-nursery 1 #t)
+      (run-fibers
+       (lambda ()
+         (let ((res (call/1cc (lambda (k) (set! saved k) 'cap))))
+           (if (eq? res 'cap)
+               (with-nursery
+                (lambda (n)
+                  (set! leaked-n n)
+                  (fiber-spawn
+                   (lambda ()
+                     (let loop ((i 0))
+                       (if (fx< i 20)
+                           (begin (fiber-yield) (loop (fx+ i 1)))))
+                     (atomic-fxbox-set! child-done 1))
+                   n)
+                  (saved 'escaped-nursery)))
+               (list res (atomic-fxbox-ref child-done) (nursery-cancelled? leaked-n)))))
+       workers: (max 2 (min 4 (##current-vm-processor-count)))))))
 
 ;;;============================================================================

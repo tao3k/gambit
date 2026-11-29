@@ -34,7 +34,7 @@
                   (finally-thunk)))))
          (tc (%get-tc))
          (guard-frame
-          (if (and tc (pair? (%tc-mc tc)))
+          (if tc
               (let ((gf (%make-mc-frame-9
                          'unwind-guard
                          #f

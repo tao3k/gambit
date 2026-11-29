@@ -33,7 +33,7 @@
          (suspended? #f)
          (tc (macro-thread-control-state (##current-thread)))
          (guard-frame
-          (if (and tc (##pair? (%tc-mc tc)))
+          (if tc
               (let ((gf (%make-mc-frame-9
                          'unwind-guard
                          #f

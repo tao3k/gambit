@@ -72,21 +72,22 @@
         (let ((cur-eh (macro-current-exception-handler)))
           (if (%mc-eh-trampoline? cur-eh)
               (%mark-push-and-run! st ms kv kv thunk)
-              (macro-dynamic-bind
-               exception-handler
-               (lambda (exc)
-                 (let* ((cst (%tc-current))
-                        (saved (%st-marks cst))
-                        (rest (%pop-mark-frame-by-id saved kv)))
-                   (%st-marks-set! cst rest)
-                   (let ((res (macro-dynamic-bind
-                               exception-handler
-                               cur-eh
-                               (lambda () (cur-eh exc)))))
-                     (%st-marks-set! (%tc-current) saved)
-                     res)))
-               (lambda ()
-                 (%mark-push-and-run! st ms kv kv thunk))))))))
+              (let ((entry-dw (macro-denv-dynwind (macro-thread-denv (macro-current-thread)))))
+                (macro-dynamic-bind
+                 exception-handler
+                 (%mc-make-cleanup-eh
+                  cur-eh
+                  entry-dw
+                  (lambda ()
+                    (let* ((cst (%tc-current))
+                           (saved (%st-marks cst))
+                           (rest (%pop-mark-frame-by-id saved kv)))
+                      (%st-marks-set! cst rest)
+                      saved))
+                  (lambda (saved)
+                    (%st-marks-set! (%tc-current) saved)))
+                 (lambda ()
+                   (%mark-push-and-run! st ms kv kv thunk)))))))))
 
 (define (%call-with-continuation-mark key val thunk)
   (##tail-call-with-r0 %mark-dispatch (cons key val) thunk))

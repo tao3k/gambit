@@ -279,6 +279,34 @@
               (burst (+ b 1))))))
     (work-stealing-pool-shutdown! pool)
     (let ((expected (* 30 (quotient (* w (- w 1)) 2))))
-      (test-equal (+ expected (* w (quotient (* 30 29) 2))) total))))
+      (test-equal (+ expected (* w (quotient (* 30 29) 2))) total)))
+
+  ;; 7. Bare parallel-vector-map escaped by an unprompted call/1cc (empty prompt
+  ;;    stack) MUST join spawned right-half futures before the escape returns.
+  (let ((pool (make-work-stealing-pool 2))
+        (right-done (make-atomic-fxbox 0))
+        (saved #f)
+        (mc-before (length (srfi/226#%tc-mc (srfi/226#%tc-current)))))
+    (parameterize ((current-work-stealing-pool pool))
+      (let ((r (call/1cc (lambda (k) (set! saved k) 'cap))))
+        (if (eq? r 'cap)
+            (parallel-vector-map
+             (lambda (x)
+               (if (fx= x 0)
+                   (saved 'escaped-map)
+                   (begin
+                     (let loop ((i 0)) (if (fx< i 20000) (loop (fx+ i 1))))
+                     (atomic-fxbox+/fetch! right-done 1)
+                     x)))
+             (let ((v (make-vector 200 1)))
+               (vector-set! v 0 0)
+               v)
+             50)
+            (begin
+              (test-equal 'escaped-map r)
+              (test-equal #t (fx> (atomic-fxbox-ref right-done) 0))
+              (test-equal 150 (atomic-fxbox-ref right-done))
+              (test-equal mc-before (length (srfi/226#%tc-mc (srfi/226#%tc-current))))))))
+    (work-stealing-pool-shutdown! pool)))
 
 ;;;============================================================================

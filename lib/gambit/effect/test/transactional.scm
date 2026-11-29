@@ -517,4 +517,24 @@
               (lambda () #!void)
               (lambda () (raise 'bare-cap-boom))
               (lambda () (set! seen-cap (perform-cap cap 5)))))))))
-    (test-equal 105 seen-cap)))
+    (test-equal 105 seen-cap))
+
+  ;; 9. Bare call-with-tail-capability escaped by an unprompted call/1cc
+  ;;    (empty prompt stack) MUST deactivate the capability before escape returns.
+  (let ((leaked #f)
+        (saved #f)
+        (mc-before (length (srfi/226#%tc-mc (srfi/226#%tc-current)))))
+    (let ((r (call/1cc (lambda (k) (set! saved k) 'cap))))
+      (if (eq? r 'cap)
+          (call-with-tail-capability
+           (lambda (x) (list 'unexpected x))
+           (lambda (c)
+             (set! leaked c)
+             (saved 'escaped-cap)))
+          (begin
+            (test-equal 'escaped-cap r)
+            (test-equal #t
+              (with-exception-catcher
+               (lambda (e) (error-exception? e))
+               (lambda () (perform-cap leaked 99) #f)))
+            (test-equal mc-before (length (srfi/226#%tc-mc (srfi/226#%tc-current)))))))))

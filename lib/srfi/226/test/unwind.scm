@@ -768,4 +768,63 @@
               (lambda () (list 'body (raise 'sig) after-cnt))
               (lambda () (set! after-cnt (fx+ after-cnt 1)))))
           pt))))
-    (test-equal 1 after-cnt)))
+    (test-equal 1 after-cnt))
+
+  ;; 8. Bare with-continuation-mark transactional exception unwinding: inner
+  ;;    dynamic-wind after-thunks MUST see the enclosing mark (including when
+  ;;    the after-thunk itself raises), while outer catchers see it popped.
+  (let ((seen1 #f)
+        (seen2 #f)
+        (mc-before (length (srfi/226#%tc-mc (srfi/226#%tc-current)))))
+    (test-equal '(boom-mark gone)
+      (with-exception-catcher
+       (lambda (e)
+         (list e (continuation-mark-set-first (current-continuation-marks) 'bare-mk 'gone)))
+       (lambda ()
+         (with-continuation-mark 'bare-mk 'live-bare-mark
+           (dynamic-wind
+             (lambda () #!void)
+             (lambda () (raise 'boom-mark))
+             (lambda ()
+               (set! seen1 (continuation-mark-set-first (current-continuation-marks) 'bare-mk))))))))
+    (test-equal 'live-bare-mark seen1)
+    (test-equal '(boom-in-after gone)
+      (with-exception-catcher
+       (lambda (e)
+         (list e (continuation-mark-set-first (current-continuation-marks) 'bare-mk 'gone)))
+       (lambda ()
+         (with-continuation-mark 'bare-mk 'live-in-after
+           (dynamic-wind
+             (lambda () #!void)
+             (lambda () (raise 'boom-first))
+             (lambda ()
+               (set! seen2 (continuation-mark-set-first (current-continuation-marks) 'bare-mk 'missing))
+               (raise 'boom-in-after)))))))
+    (test-equal 'live-in-after seen2)
+    (test-equal mc-before (length (srfi/226#%tc-mc (srfi/226#%tc-current)))))
+
+  ;; 9. Bare with-continuation-mark wrapping a prompt under with-exception-catcher:
+  ;;    MUST preserve the escaping exception-handler chain so inner dynamic-wind
+  ;;    after-thunks observe both the outer mark and the inner prompt live.
+  (let ((pt (make-continuation-prompt-tag 'bare-mark-prompt-pt))
+        (seen-mark #f)
+        (seen-prompt #f)
+        (mc-before (length (srfi/226#%tc-mc (srfi/226#%tc-current)))))
+    (test-equal '(caught mark-prompt-boom gone)
+      (with-exception-catcher
+       (lambda (e)
+         (list 'caught e (continuation-mark-set-first (current-continuation-marks) 'outer-mk 'gone)))
+       (lambda ()
+         (with-continuation-mark 'outer-mk 'live-outer-mark
+           (call-with-continuation-prompt
+            (lambda ()
+              (dynamic-wind
+                (lambda () #!void)
+                (lambda () (raise 'mark-prompt-boom))
+                (lambda ()
+                  (set! seen-mark (continuation-mark-set-first (current-continuation-marks) 'outer-mk))
+                  (set! seen-prompt (continuation-prompt-available? pt)))))
+            pt)))))
+    (test-equal 'live-outer-mark seen-mark)
+    (test-equal #t seen-prompt)
+    (test-equal mc-before (length (srfi/226#%tc-mc (srfi/226#%tc-current))))))
