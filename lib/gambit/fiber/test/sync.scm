@@ -495,7 +495,101 @@
                      (slp (fx+ s 1))))))))
         16)
        ;; sum_{s=0..7, j=0..49} (100s + j) = 8*(49*50/2) + 50*100*(7*8/2) = 9800 + 140000 = 149800
-       (test-equal 149800 (atomic-fxbox-ref total-sum))))
+       (test-equal 149800 (atomic-fxbox-ref total-sum)))
+
+     ;; 4. Lazy done-ch, single-waiter/multi-waiter broadcast, fiber-try-await & fiber-await-timeout
+     (test-equal #t (with-exception-catcher (lambda (e) #t) (lambda () (fiber-try-await 'bad) #f)))
+     (test-equal #t (with-exception-catcher (lambda (e) #t) (lambda () (fiber-await-timeout 'bad 0.1) #f)))
+     (let ((t-ok (fiber-async (lambda () (fiber-sleep! 0.015) #f))))
+       (test-equal #t (with-exception-catcher (lambda (e) #t) (lambda () (fiber-await-timeout t-ok -1) #f)))
+       ;; Pending non-blocking poll & zero/short timeout
+       (test-equal 'still-running (fiber-try-await t-ok 'still-running))
+       (test-equal #f (fiber-try-await t-ok))
+       (test-equal 'timed-out (fiber-await-timeout t-ok 0 'timed-out))
+       (test-equal 'timed-out (fiber-await-timeout t-ok 0.002 'timed-out))
+       ;; Timely completion returns #f payload accurately
+       (test-equal #f (fiber-await-timeout t-ok 1.0 'timed-out))
+       (test-equal #f (fiber-try-await t-ok 'still-running))
+       (test-equal #f (fiber-await-timeout t-ok 0 'timed-out)))
+
+     ;; Exception propagation through fiber-try-await and fiber-await-timeout
+     (let ((t-err (fiber-async (lambda () (fiber-sleep! 0.005) (raise 'async-boom)))))
+       (test-equal 'async-boom
+                   (with-exception-catcher (lambda (e) e)
+                     (lambda () (fiber-await-timeout t-err 1.0 'timed-out))))
+       (test-equal 'async-boom
+                   (with-exception-catcher (lambda (e) e)
+                     (lambda () (fiber-try-await t-err 'pending)))))
+
+     ;; Late fiber-task-channel materialization after completion is immediately closed
+     (let ((t-fast (fiber-async (lambda () 'fast-val))))
+       (test-equal 'fast-val (fiber-await t-fast))
+       (let ((ch (fiber-task-channel t-fast)))
+         (test-equal #t (fiber-channel-closed? ch))
+         (test-equal 'closed-now
+                     (fiber-select
+                       (recv: ch (_) 'closed-now)
+                       (default: 'still-open)))))
+
+     ;; Multi-waiter broadcast on lazy fiber-task (1st parks directly, 2..6 materialize done-ch)
+     (let ((gate (make-fiber-oneshot))
+           (sum (make-atomic-fxbox 0)))
+       (let ((t-slow (fiber-async (lambda () (fiber-oneshot-recv! gate) 77))))
+         (with-nursery
+          (lambda (nu)
+            (let lp ((i 0))
+              (if (fx< i 6)
+                  (begin
+                    (fiber-spawn
+                     (lambda () (atomic-fxbox+/fetch! sum (fiber-await t-slow)))
+                     nu)
+                    (lp (fx+ i 1)))))
+            (fiber-sleep! 0.005)
+            (fiber-oneshot-send! gate 'go))))
+       (test-equal 462 (atomic-fxbox-ref sum)))
+
+     ;; Lazy fiber-promise: single-waiter fast path, multi-waiter broadcast, and late channel close
+     (let ((p1 (make-fiber-promise))
+           (got1 #f))
+       (with-nursery
+        (lambda (nu)
+          (fiber-spawn (lambda () (set! got1 (fiber-promise-await p1))) nu)
+          (fiber-yield)
+          (test-equal #t (fiber-promise-deliver! p1 999))))
+       (test-equal 999 got1)
+       (let ((pch (fiber-promise-channel p1)))
+         (test-equal #t (fiber-channel-closed? pch))
+         (test-equal 'ready (fiber-select (recv: pch (_) 'ready) (default: 'open)))))
+
+     (let ((p2 (make-fiber-promise))
+           (sum2 (make-atomic-fxbox 0)))
+       (with-nursery
+        (lambda (nu)
+          (let lp ((i 0))
+            (if (fx< i 6)
+                (begin
+                  (fiber-spawn
+                   (lambda () (atomic-fxbox+/fetch! sum2 (fiber-promise-await p2)))
+                   nu)
+                  (lp (fx+ i 1)))))
+          (fiber-sleep! 0.005)
+          (test-equal #t (fiber-promise-deliver! p2 50))))
+       (test-equal 300 (atomic-fxbox-ref sum2)))
+
+     ;; SMP single-waiter fiber-async + fiber-await race stress (300 tasks)
+     (let ((t-sum (make-atomic-fxbox 0)))
+       (with-nursery
+        (lambda (nu)
+          (let lp ((i 0))
+            (if (fx< i 300)
+                (begin
+                  (fiber-spawn
+                   (lambda ()
+                     (let ((t (fiber-async (lambda () i))))
+                       (atomic-fxbox+/fetch! t-sum (fiber-await t))))
+                   nu)
+                  (lp (fx+ i 1)))))))
+       (test-equal 44850 (atomic-fxbox-ref t-sum))))
    workers: w))
 
 ;;;============================================================================

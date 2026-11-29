@@ -6,67 +6,120 @@
 
 ;;;============================================================================
 
-;;; Fiber Synchronization Locks, Barriers, Condition Variables, Once & Latch:
-;;;   - Lock-Free Counting Semaphore (fiber-semaphore)
-;;;   - Lock-Free Binary Mutual Exclusion Lock (fiber-mutex)
-;;;   - Writer-Fair Lock-Free Read-Write Lock (fiber-rwlock)
-;;;   - Reusable Multi-Generation Barrier (fiber-barrier)
-;;;   - Condition Variable with Optional Timeout (fiber-condvar)
-;;;   - Poison-Free Single-Init Cell (fiber-once)
-;;;   - Lock-Free Countdown Latch (fiber-latch)
+;;; Fiber Synchronization Locks & Rate Limiter:
+;;;   - Waiter-Bit-in-State Counting Semaphore (fiber-semaphore)
+;;;   - Waiter-Bit-in-State Binary Mutual Exclusion Lock (fiber-mutex)
+;;;   - Waiter-Bit-in-State Writer-Fair Read-Write Lock (fiber-rwlock)
+;;;   - Lazy Token-Bucket Rate Limiter (fiber-rate-limiter)
 
 ;;;----------------------------------------------------------------------------
-;;; Lock-Free Counting Fiber Semaphore (Zero-Lock Fast Path + Dekker Parking)
+;;; Waiter-Bit-in-State Counting Fiber Semaphore
+;;;
+;;; Single-word state encoding in `permits` (128B-padded atomic fixnum):
+;;;   word = (count << 1) | has_waiters
+;;;     bit 0    : has_waiters (1 iff wait-q may contain parked fibers)
+;;;     bits 1.. : available permit count >= 0
+;;; Uncontended try-acquire is an acquire CAS(w -> w - 2) for w >= 2;
+;;; uncontended release is a release CAS(w -> w + (n << 1)) while (w & 1) == 0,
+;;; eliminating seq_cst fences and the separate waiter counter cache line.
 
 (define-type fiber-semaphore
   id: 8B1F3A70-9C24-4D6B-A5E1-F1B000000009
   constructor: %make-fiber-semaphore
   predicate: fiber-semaphore?
-  (permits     %fsem-permits)      ;; 128B-padded fxatom >= 0
-  (waiters-cnt %fsem-waiters-cnt)  ;; 128B-padded fxatom >= 0
-  (lock        %fsem-lock)         ;; fxatom spinlock for wait-q
-  (wait-q      %fsem-wait-q))      ;; intrusive %wait-q of parked %fiber-k
+  (permits %fsem-permits)          ;; 128B-padded fxatom: (count << 1) | has_waiters
+  (lock    %fsem-lock)             ;; fxatom spinlock for wait-q
+  (wait-q  %fsem-wait-q))          ;; intrusive %wait-q of parked %fiber-k
 
 (define (make-fiber-semaphore initial-permits)
   (if (or (not (fixnum? initial-permits)) (fx< initial-permits 0))
       (error "make-fiber-semaphore: expected non-negative fixnum" initial-permits))
   (%make-fiber-semaphore
-   (%make-padded-fxatom initial-permits)
-   (%make-padded-fxatom 0)
+   (%make-padded-fxatom (fxarithmetic-shift-left initial-permits 1))
    (%make-fxatom 0)
    (%make-wait-q #f #f)))
+
+(define (%fsem-try-acquire-c! sem)
+  (macro-if-c-compiled
+   (##c-code
+    "___WORD *___f = ___BODY_AS(___ARG1, ___tSTRUCTURE);
+     ___VOLATILE ___WORD *___p = ___CAST(___VOLATILE ___WORD*, ___BODY_AS(___f[1], ___tVECTOR));
+     ___WORD ___cur = ___atomic_word_load(___p, 1);
+     for (;;) {
+       ___WORD ___w = ___INT(___cur);
+       if (___w < 2) { ___RESULT = ___FAL; break; }
+       ___WORD ___old = ___atomic_word_cas(___p, ___cur, ___FIX(___w - 2), 1);
+       if (___old == ___cur) { ___RESULT = ___TRU; break; }
+       ___cur = ___old;
+     }"
+    sem)
+   (let ((perm (%fsem-permits sem)))
+     (let loop ()
+       (let ((w (%fxatom-load-acq perm)))
+         (if (fx< w 2)
+             #f
+             (if (fx= (%fxatom-cas-acq! perm w (fx- w 2)) w)
+                 #t
+                 (loop))))))))
+
+(define (%fsem-release-fast-c! sem count)
+  (macro-if-c-compiled
+   (##c-code
+    "___WORD *___f = ___BODY_AS(___ARG1, ___tSTRUCTURE);
+     ___VOLATILE ___WORD *___p = ___CAST(___VOLATILE ___WORD*, ___BODY_AS(___f[1], ___tVECTOR));
+     ___WORD ___add = ___INT(___ARG2) << 1;
+     ___WORD ___cur = ___atomic_word_load(___p, 0);
+     for (;;) {
+       ___WORD ___w = ___INT(___cur);
+       if (___w & 1) { ___RESULT = ___FAL; break; }
+       ___WORD ___old = ___atomic_word_cas(___p, ___cur, ___FIX(___w + ___add), 2);
+       if (___old == ___cur) { ___RESULT = ___TRU; break; }
+       ___cur = ___old;
+     }"
+    sem count)
+   (let ((perm (%fsem-permits sem))
+         (add (fxarithmetic-shift-left count 1)))
+     (let loop ()
+       (let ((w (%fxatom-load-rlx perm)))
+         (if (not (fx= (fxand w 1) 0))
+             #f
+             (if (fx= (%fxatom-cas-seq! perm w (fx+ w add)) w)
+                 #t
+                 (loop))))))))
 
 (define (fiber-semaphore-try-acquire! sem)
   (if (not (fiber-semaphore? sem))
       (error "fiber-semaphore-try-acquire!: expected fiber-semaphore" sem))
-  (let ((perm (%fsem-permits sem)))
-    (let loop ()
-      (let ((p (%fxatom-load-acq perm)))
-        (if (fx<= p 0)
-            #f
-            (if (fx= (%fxatom-cas-seq! perm p (fx- p 1)) p)
-                #t
-                (loop)))))))
+  (%fsem-try-acquire-c! sem))
 
 (define (%sem-park-cont! raw-k sem)
   (let* ((ctx (%current-wctx))
          (tc (%get-tc))
          (fk (%alloc-fk! ctx raw-k tc #f))
+         (perm (%fsem-permits sem))
          (lock (%fsem-lock sem))
-         (wc (%fsem-waiters-cnt sem))
-         (wq (%fsem-wait-q sem)))
+         (wq (%fsem-wait-q sem))
+         (acquired? #f))
     (%nursery-flush! ctx)
     (if tc (%set-tc! #f))
     (%spin-lock! lock)
-    (%fxatom-set-seq! wc (fx+ (##vector-ref wc 0) 1))
-    (%seq-cst-fence!)
-    (if (fiber-semaphore-try-acquire! sem)
+    (let loop ()
+      (let ((w (%fxatom-load-acq perm)))
+        (cond
+          ((fx>= w 2)
+           (if (fx= (%fxatom-cas-seq! perm w (fx- w 2)) w)
+               (set! acquired? #t)
+               (loop)))
+          ((fx= w 0)
+           (if (not (fx= (%fxatom-cas-seq! perm 0 1) 0))
+               (loop)))
+          (else #!void))))
+    (if acquired?
         (begin
-          (%fxatom-set-seq! wc (fx- (##vector-ref wc 0) 1))
           (%spin-unlock! lock)
           (%free-fk! ctx fk)
           (if tc (%set-tc! tc))
-          (##continuation-return raw-k #t))
+          (%return-oneshot! raw-k #t))
         (begin
           (%wq-push! wq fk)
           (%spin-unlock! lock)
@@ -75,7 +128,7 @@
 (define (fiber-semaphore-acquire! sem)
   (if (not (fiber-semaphore? sem))
       (error "fiber-semaphore-acquire!: expected fiber-semaphore" sem))
-  (if (fiber-semaphore-try-acquire! sem)
+  (if (%fsem-try-acquire-c! sem)
       #t
       (if (%worker-ctx? (%carrier-wctx))
           (begin
@@ -83,7 +136,7 @@
             #t)
           (let loop ()
             (thread-yield!)
-            (if (fiber-semaphore-try-acquire! sem)
+            (if (%fsem-try-acquire-c! sem)
                 #t
                 (loop))))))
 
@@ -93,52 +146,35 @@
   (if (or (not (fixnum? count)) (fx< count 0))
       (error "fiber-semaphore-release!: expected non-negative fixnum count" count))
   (if (fx> count 0)
-      (let ((perm (%fsem-permits sem))
-            (wc (%fsem-waiters-cnt sem))
-            (lock (%fsem-lock sem))
-            (wq (%fsem-wait-q sem)))
-        (if (fx= (%fxatom-load-seq wc) 0)
-            ;; Uncontended lock-free fast path + Dekker post-add waiter check
-            (begin
-              (%fxatom-add-acqrel! perm count)
-              (%seq-cst-fence!)
-              (if (fx> (%fxatom-load-seq wc) 0)
-                  (let ((woken '()))
-                    (%spin-lock! lock)
-                    (let drain ()
-                      (if (and (not (%wq-empty? wq))
-                               (fiber-semaphore-try-acquire! sem))
-                          (begin
-                            (set! woken (cons (%wq-pop! wq) woken))
-                            (%fxatom-set-seq! wc (fx- (##vector-ref wc 0) 1))
-                            (drain))))
-                    (%spin-unlock! lock)
-                    (let wake ((ws woken))
-                      (if (pair? ws)
-                          (let ((fk (car ws)))
-                            (%fk-val-set! fk #t)
-                            (%wake-fk! fk)
-                            (wake (cdr ws))))))))
-            ;; Contended path: direct permit handoff to parked waiters under lock
-            (let ((woken '())
-                  (rem count))
-              (%spin-lock! lock)
-              (let pop ((r count))
-                (if (and (fx> r 0) (not (%wq-empty? wq)))
-                    (begin
-                      (set! woken (cons (%wq-pop! wq) woken))
-                      (%fxatom-set-seq! wc (fx- (##vector-ref wc 0) 1))
-                      (pop (fx- r 1)))
-                    (set! rem r)))
-              (if (fx> rem 0)
-                  (%fxatom-add-acqrel! perm rem))
-              (%spin-unlock! lock)
-              (let wake ((ws woken))
-                (if (pair? ws)
-                    (let ((fk (car ws)))
-                      (%fk-val-set! fk #t)
-                      (%wake-fk! fk)
-                      (wake (cdr ws)))))))))
+      (if (not (%fsem-release-fast-c! sem count))
+          ;; Contended path: direct permit handoff under sem.lock + atomic waiter-bit update
+          (let ((perm (%fsem-permits sem))
+                (lock (%fsem-lock sem))
+                (wq (%fsem-wait-q sem))
+                (woken '())
+                (rem count))
+            (%spin-lock! lock)
+            (let pop ((r count))
+              (if (and (fx> r 0) (not (%wq-empty? wq)))
+                  (begin
+                    (set! woken (cons (%wq-pop! wq) woken))
+                    (pop (fx- r 1)))
+                  (set! rem r)))
+            (let ((still-waiters? (not (%wq-empty? wq)))
+                  (add (fxarithmetic-shift-left rem 1)))
+              (let upd ()
+                (let* ((w (%fxatom-load-acq perm))
+                       (base (if still-waiters? (fxior w 1) (fxand w -2)))
+                       (next (fx+ base add)))
+                  (if (not (fx= (%fxatom-cas-seq! perm w next) w))
+                      (upd)))))
+            (%spin-unlock! lock)
+            (let wake ((ws woken))
+              (if (pair? ws)
+                  (let ((fk (car ws)))
+                    (%fk-val-set! fk #t)
+                    (%wake-fk! fk)
+                    (wake (cdr ws))))))))
   #!void)
 
 (define (with-fiber-semaphore sem thunk)
@@ -299,129 +335,163 @@
   (with-finally thunk (lambda () (fiber-mutex-unlock! mtx))))
 
 ;;;----------------------------------------------------------------------------
-;;; Writer-Fair Lock-Free Fiber Read-Write Lock (fiber-rwlock)
+;;; Waiter-Bit-in-State Writer-Fair Fiber Read-Write Lock (fiber-rwlock)
 ;;;
-;;; State encoding (128B-padded atomic fixnum):
-;;;   0  : unlocked
-;;;   >0 : number of active concurrent readers
-;;;   -1 : exclusive writer holds lock
-;;; Writer-fairness: once waiting-writers > 0, newly arriving fast-path readers
-;;; park in read-q so writers never starve under continuous read traffic.
+;;; Single-word state encoding in `state` (128B-padded atomic fixnum):
+;;;   word = (readers << 2) | (has_waiters << 1) | writer_locked
+;;;     bit 0    : writer_locked (1 iff exclusive writer holds lock; readers==0)
+;;;     bit 1    : has_waiters   (1 iff read-q or write-q may contain waiters)
+;;;     bits 2.. : active reader count >= 0
+;;; Writer-fairness: fast-path read acquire checks `(word & 3) == 0` in a single
+;;; atomic load/CAS, blocking new readers whenever a writer is active OR waiting,
+;;; while eliminating seq_cst fences and both extra waiter cache lines.
 
 (define-type fiber-rwlock
   id: 8B1F3A70-9C24-4D6B-A5E1-F1B00000000C
   constructor: %make-fiber-rwlock
   predicate: fiber-rwlock?
-  (state           %frw-state)           ;; 128B-padded fxatom: 0=FREE, >0=readers, -1=writer
-  (waiters-cnt     %frw-waiters-cnt)     ;; 128B-padded fxatom: |read-q| + |write-q|
-  (waiting-writers %frw-waiting-writers) ;; 128B-padded fxatom: queued writers
-  (lock            %frw-lock)            ;; fxatom spinlock for wait queues
-  (read-q          %frw-read-q)          ;; intrusive %wait-q of parked readers
-  (write-q         %frw-write-q))        ;; intrusive %wait-q of parked writers
+  (state   %frw-state)             ;; 128B-padded fxatom: (readers<<2)|(has_waiters<<1)|writer
+  (lock    %frw-lock)              ;; fxatom spinlock for wait queues
+  (read-q  %frw-read-q)            ;; intrusive %wait-q of parked readers
+  (write-q %frw-write-q))          ;; intrusive %wait-q of parked writers
 
 (define (make-fiber-rwlock)
   (%make-fiber-rwlock
-   (%make-padded-fxatom 0)
-   (%make-padded-fxatom 0)
    (%make-padded-fxatom 0)
    (%make-fxatom 0)
    (%make-wait-q #f #f)
    (%make-wait-q #f #f)))
 
-(define (%rw-try-read-raw! rw)
-  (let ((state (%frw-state rw))
-        (ww (%frw-waiting-writers rw)))
-    (let loop ()
-      (if (not (fx= (%fxatom-load-acq ww) 0))
-          #f
-          (let ((s (%fxatom-load-acq state)))
-            (if (fx< s 0)
-                #f
-                (if (fx= (%fxatom-cas-seq! state s (fx+ s 1)) s)
-                    #t
-                    (loop))))))))
+(define (%frw-try-read-c! rw)
+  (macro-if-c-compiled
+   (##c-code
+    "___WORD *___f = ___BODY_AS(___ARG1, ___tSTRUCTURE);
+     ___VOLATILE ___WORD *___p = ___CAST(___VOLATILE ___WORD*, ___BODY_AS(___f[1], ___tVECTOR));
+     ___WORD ___cur = ___atomic_word_load(___p, 1);
+     for (;;) {
+       ___WORD ___s = ___INT(___cur);
+       if ((___s & 3) != 0) { ___RESULT = ___FAL; break; }
+       ___WORD ___old = ___atomic_word_cas(___p, ___cur, ___FIX(___s + 4), 1);
+       if (___old == ___cur) { ___RESULT = ___TRU; break; }
+       ___cur = ___old;
+     }"
+    rw)
+   (let ((state (%frw-state rw)))
+     (let loop ()
+       (let ((s (%fxatom-load-acq state)))
+         (if (not (fx= (fxand s 3) 0))
+             #f
+             (if (fx= (%fxatom-cas-acq! state s (fx+ s 4)) s)
+                 #t
+                 (loop))))))))
+
+(define (%frw-try-write-c! rw)
+  (macro-if-c-compiled
+   (##c-code
+    "___WORD *___f = ___BODY_AS(___ARG1, ___tSTRUCTURE);
+     ___VOLATILE ___WORD *___p = ___CAST(___VOLATILE ___WORD*, ___BODY_AS(___f[1], ___tVECTOR));
+     ___RESULT = (___atomic_word_cas(___p, ___FIX(0), ___FIX(1), 1) == ___FIX(0))
+                 ? ___TRU : ___FAL;"
+    rw)
+   (fx= (%fxatom-cas-acq! (%frw-state rw) 0 1) 0)))
+
+;; Fast release CAS for read unlock:
+;;   0 = unlocked cleanly (not last reader, or last reader with has_waiters == 0)
+;;   1 = rwlock was not read-locked (readers == 0, i.e., s < 4)
+;;   2 = last reader with has_waiters == 1 (s == 6); caller hands off under rw.lock
+(define (%frw-read-unlock-fast-c! rw)
+  (macro-if-c-compiled
+   (##c-code
+    "___WORD *___f = ___BODY_AS(___ARG1, ___tSTRUCTURE);
+     ___VOLATILE ___WORD *___p = ___CAST(___VOLATILE ___WORD*, ___BODY_AS(___f[1], ___tVECTOR));
+     ___WORD ___cur = ___atomic_word_load(___p, 0);
+     for (;;) {
+       ___WORD ___s = ___INT(___cur);
+       if (___s < 4) { ___RESULT = ___FIX(1); break; }
+       if (___s == 6) { ___RESULT = ___FIX(2); break; }
+       ___WORD ___old = ___atomic_word_cas(___p, ___cur, ___FIX(___s - 4), 2);
+       if (___old == ___cur) { ___RESULT = ___FIX(0); break; }
+       ___cur = ___old;
+     }"
+    rw)
+   (let ((state (%frw-state rw)))
+     (let loop ()
+       (let ((s (%fxatom-load-rlx state)))
+         (cond
+           ((fx< s 4) 1)
+           ((fx= s 6) 2)
+           ((fx= (%fxatom-cas-seq! state s (fx- s 4)) s) 0)
+           (else (loop))))))))
+
+;; Fast release CAS(1 -> 0) for write unlock:
+;;   0 = unlocked cleanly (no waiters)
+;;   1 = rwlock was not write-locked ((s & 1) == 0)
+;;   2 = has waiters (s == 3); caller hands off under rw.lock
+(define (%frw-write-unlock-fast-c! rw)
+  (macro-if-c-compiled
+   (##c-code
+    "___WORD *___f = ___BODY_AS(___ARG1, ___tSTRUCTURE);
+     ___VOLATILE ___WORD *___p = ___CAST(___VOLATILE ___WORD*, ___BODY_AS(___f[1], ___tVECTOR));
+     ___WORD ___old = ___INT(___atomic_word_cas(___p, ___FIX(1), ___FIX(0), 2));
+     ___RESULT = (___old == 1) ? ___FIX(0) : (((___old & 1) == 0) ? ___FIX(1) : ___FIX(2));"
+    rw)
+   (let ((old (%fxatom-cas-seq! (%frw-state rw) 1 0)))
+     (cond
+       ((fx= old 1) 0)
+       ((fx= (fxand old 1) 0) 1)
+       (else 2)))))
 
 (define (fiber-rwlock-try-read-lock! rw)
   (if (not (fiber-rwlock? rw))
       (error "fiber-rwlock-try-read-lock!: expected fiber-rwlock" rw))
-  (%rw-try-read-raw! rw))
+  (%frw-try-read-c! rw))
 
 (define (fiber-rwlock-try-write-lock! rw)
   (if (not (fiber-rwlock? rw))
       (error "fiber-rwlock-try-write-lock!: expected fiber-rwlock" rw))
-  (fx= (%fxatom-cas-seq! (%frw-state rw) 0 -1) 0))
+  (%frw-try-write-c! rw))
 
-(define (%rw-dispatch-waiters! rw)
-  (let ((state (%frw-state rw))
-        (wc (%frw-waiters-cnt rw))
-        (ww (%frw-waiting-writers rw))
-        (lock (%frw-lock rw))
-        (rq (%frw-read-q rw))
-        (wq (%frw-write-q rw))
-        (wake-writer #f)
-        (wake-readers '()))
-    (%spin-lock! lock)
-    (cond
-      ((not (%wq-empty? wq))
-       (if (fx= (%fxatom-cas-seq! state 0 -1) 0)
-           (begin
-             (set! wake-writer (%wq-pop! wq))
-             (%fxatom-set-seq! ww (fx- (##vector-ref ww 0) 1))
-             (%fxatom-set-seq! wc (fx- (##vector-ref wc 0) 1)))))
-      ((not (%wq-empty? rq))
-       (let ((popped '())
-             (cnt 0))
-         (let drain ()
-           (if (not (%wq-empty? rq))
-               (begin
-                 (set! popped (cons (%wq-pop! rq) popped))
-                 (set! cnt (fx+ cnt 1))
-                 (drain))))
-         (let try-grant ()
-           (let ((s (%fxatom-load-acq state)))
-             (cond
-               ((fx< s 0)
-                (let restore ((xs (reverse popped)))
-                  (if (pair? xs)
-                      (begin
-                        (%wq-push! rq (car xs))
-                        (restore (cdr xs))))))
-               ((fx= (%fxatom-cas-seq! state s (fx+ s cnt)) s)
-                (%fxatom-set-seq! wc (fx- (##vector-ref wc 0) cnt))
-                (set! wake-readers popped))
-               (else
-                (try-grant))))))))
-    (%spin-unlock! lock)
-    (if wake-writer
-        (begin
-          (%fk-val-set! wake-writer #t)
-          (%wake-fk! wake-writer)))
-    (let wake ((rs wake-readers))
-      (if (pair? rs)
-          (let ((rfk (car rs)))
-            (%fk-val-set! rfk #t)
-            (%wake-fk! rfk)
-            (wake (cdr rs)))))))
+(define (%rw-wake-list! wake-writer wake-readers)
+  (if wake-writer
+      (begin
+        (%fk-val-set! wake-writer #t)
+        (%wake-fk! wake-writer)))
+  (let wake ((rs wake-readers))
+    (if (pair? rs)
+        (let ((rfk (car rs)))
+          (%fk-val-set! rfk #t)
+          (%wake-fk! rfk)
+          (wake (cdr rs))))))
 
 (define (%rw-read-park-cont! raw-k rw)
   (let* ((ctx (%current-wctx))
          (tc (%get-tc))
          (fk (%alloc-fk! ctx raw-k tc #f))
+         (state (%frw-state rw))
          (lock (%frw-lock rw))
-         (wc (%frw-waiters-cnt rw))
-         (rq (%frw-read-q rw)))
+         (rq (%frw-read-q rw))
+         (wq (%frw-write-q rw))
+         (acquired? #f))
     (%nursery-flush! ctx)
     (if tc (%set-tc! #f))
     (%spin-lock! lock)
-    (%fxatom-set-seq! wc (fx+ (##vector-ref wc 0) 1))
-    (%seq-cst-fence!)
-    (if (%rw-try-read-raw! rw)
+    (let loop ()
+      (let ((s (%fxatom-load-acq state)))
+        (cond
+          ((and (fx= (fxand s 1) 0) (%wq-empty? wq))
+           (if (fx= (%fxatom-cas-seq! state s (fx+ s 4)) s)
+               (set! acquired? #t)
+               (loop)))
+          ((fx= (fxand s 2) 0)
+           (if (not (fx= (%fxatom-cas-seq! state s (fxior s 2)) s))
+               (loop)))
+          (else #!void))))
+    (if acquired?
         (begin
-          (%fxatom-set-seq! wc (fx- (##vector-ref wc 0) 1))
           (%spin-unlock! lock)
           (%free-fk! ctx fk)
           (if tc (%set-tc! tc))
-          (##continuation-return raw-k #t))
+          (%return-oneshot! raw-k #t))
         (begin
           (%wq-push! rq fk)
           (%spin-unlock! lock)
@@ -433,23 +503,34 @@
          (fk (%alloc-fk! ctx raw-k tc #f))
          (state (%frw-state rw))
          (lock (%frw-lock rw))
-         (wc (%frw-waiters-cnt rw))
-         (ww (%frw-waiting-writers rw))
-         (wq (%frw-write-q rw)))
+         (rq (%frw-read-q rw))
+         (wq (%frw-write-q rw))
+         (acquired? #f))
     (%nursery-flush! ctx)
     (if tc (%set-tc! #f))
     (%spin-lock! lock)
-    (%fxatom-set-seq! ww (fx+ (##vector-ref ww 0) 1))
-    (%fxatom-set-seq! wc (fx+ (##vector-ref wc 0) 1))
-    (%seq-cst-fence!)
-    (if (fx= (%fxatom-cas-seq! state 0 -1) 0)
+    (let loop ()
+      (let ((s (%fxatom-load-acq state)))
+        (cond
+          ((fx= s 0)
+           (if (fx= (%fxatom-cas-seq! state 0 1) 0)
+               (set! acquired? #t)
+               (loop)))
+          ((fx= s 2)
+           (let ((next (if (and (%wq-empty? wq) (%wq-empty? rq)) 1 3)))
+             (if (fx= (%fxatom-cas-seq! state 2 next) 2)
+                 (set! acquired? #t)
+                 (loop))))
+          ((fx= (fxand s 2) 0)
+           (if (not (fx= (%fxatom-cas-seq! state s (fxior s 2)) s))
+               (loop)))
+          (else #!void))))
+    (if acquired?
         (begin
-          (%fxatom-set-seq! ww (fx- (##vector-ref ww 0) 1))
-          (%fxatom-set-seq! wc (fx- (##vector-ref wc 0) 1))
           (%spin-unlock! lock)
           (%free-fk! ctx fk)
           (if tc (%set-tc! tc))
-          (##continuation-return raw-k #t))
+          (%return-oneshot! raw-k #t))
         (begin
           (%wq-push! wq fk)
           (%spin-unlock! lock)
@@ -458,7 +539,7 @@
 (define (fiber-rwlock-read-lock! rw)
   (if (not (fiber-rwlock? rw))
       (error "fiber-rwlock-read-lock!: expected fiber-rwlock" rw))
-  (if (%rw-try-read-raw! rw)
+  (if (%frw-try-read-c! rw)
       #t
       (if (%worker-ctx? (%carrier-wctx))
           (begin
@@ -466,53 +547,114 @@
             #t)
           (let loop ()
             (thread-yield!)
-            (if (%rw-try-read-raw! rw)
+            (if (%frw-try-read-c! rw)
                 #t
                 (loop))))))
 
 (define (fiber-rwlock-write-lock! rw)
   (if (not (fiber-rwlock? rw))
       (error "fiber-rwlock-write-lock!: expected fiber-rwlock" rw))
-  (if (fx= (%fxatom-cas-seq! (%frw-state rw) 0 -1) 0)
+  (if (%frw-try-write-c! rw)
       #t
       (if (%worker-ctx? (%carrier-wctx))
           (begin
             (##continuation-capture %rw-write-park-cont! rw)
             #t)
-          (let ((state (%frw-state rw)))
-            (let loop ()
-              (thread-yield!)
-              (if (fx= (%fxatom-cas-seq! state 0 -1) 0)
-                  #t
-                  (loop)))))))
+          (let loop ()
+            (thread-yield!)
+            (if (%frw-try-write-c! rw)
+                #t
+                (loop))))))
 
 (define (fiber-rwlock-read-unlock! rw)
   (if (not (fiber-rwlock? rw))
       (error "fiber-rwlock-read-unlock!: expected fiber-rwlock" rw))
-  (let ((state (%frw-state rw))
-        (wc (%frw-waiters-cnt rw)))
-    (let loop ()
-      (let ((s (%fxatom-load-acq state)))
-        (if (fx<= s 0)
-            (error "fiber-rwlock-read-unlock!: rwlock not read-locked" rw)
-            (if (fx= (%fxatom-cas-seq! state s (fx- s 1)) s)
-                (if (fx= s 1)
-                    (begin
-                      (%seq-cst-fence!)
-                      (if (fx> (%fxatom-load-seq wc) 0)
-                          (%rw-dispatch-waiters! rw))))
-                (loop))))))
-  #!void)
+  (let ((st (%frw-read-unlock-fast-c! rw)))
+    (cond
+      ((fx= st 0) #!void)
+      ((fx= st 1) (error "fiber-rwlock-read-unlock!: rwlock not read-locked" rw))
+      (else
+       ;; Last reader with has_waiters == 1: direct ownership handoff under rw.lock
+       (let ((state (%frw-state rw))
+             (lock (%frw-lock rw))
+             (rq (%frw-read-q rw))
+             (wq (%frw-write-q rw))
+             (wake-writer #f)
+             (wake-readers '())
+             (not-locked? #f))
+         (%spin-lock! lock)
+         (let loop ()
+           (let ((s (%fxatom-load-acq state)))
+             (cond
+               ((fx< s 4)
+                (set! not-locked? #t))
+               ((fx>= s 8)
+                (if (not (fx= (%fxatom-cas-seq! state s (fx- s 4)) s))
+                    (loop)))
+               ((fx= s 4)
+                (if (not (fx= (%fxatom-cas-seq! state 4 0) 4))
+                    (loop)))
+               (else
+                ;; s == 6: exclusive state transition under rw.lock
+                (cond
+                  ((not (%wq-empty? wq))
+                   (set! wake-writer (%wq-pop! wq))
+                   (%fxatom-set-seq! state
+                     (if (and (%wq-empty? wq) (%wq-empty? rq)) 1 3)))
+                  ((not (%wq-empty? rq))
+                   (let drain ((acc '()) (k 0))
+                     (if (not (%wq-empty? rq))
+                         (drain (cons (%wq-pop! rq) acc) (fx+ k 1))
+                         (begin
+                           (set! wake-readers acc)
+                           (%fxatom-set-seq! state (fxarithmetic-shift-left k 2))))))
+                  (else
+                   (%fxatom-set-seq! state 0)))))))
+         (%spin-unlock! lock)
+         (if not-locked?
+             (error "fiber-rwlock-read-unlock!: rwlock not read-locked" rw))
+         (%rw-wake-list! wake-writer wake-readers)
+         #!void)))))
 
 (define (fiber-rwlock-write-unlock! rw)
   (if (not (fiber-rwlock? rw))
       (error "fiber-rwlock-write-unlock!: expected fiber-rwlock" rw))
-  (if (not (fx= (%fxatom-cas-seq! (%frw-state rw) -1 0) -1))
-      (error "fiber-rwlock-write-unlock!: rwlock not write-locked" rw))
-  (%seq-cst-fence!)
-  (if (fx> (%fxatom-load-seq (%frw-waiters-cnt rw)) 0)
-      (%rw-dispatch-waiters! rw))
-  #!void)
+  (let ((st (%frw-write-unlock-fast-c! rw)))
+    (cond
+      ((fx= st 0) #!void)
+      ((fx= st 1) (error "fiber-rwlock-write-unlock!: rwlock not write-locked" rw))
+      (else
+       ;; Contended write unlock (state == 3): direct handoff under rw.lock
+       (let ((state (%frw-state rw))
+             (lock (%frw-lock rw))
+             (rq (%frw-read-q rw))
+             (wq (%frw-write-q rw))
+             (wake-writer #f)
+             (wake-readers '())
+             (not-locked? #f))
+         (%spin-lock! lock)
+         (let ((s (%fxatom-load-acq state)))
+           (if (fx= (fxand s 1) 0)
+               (set! not-locked? #t)
+               (cond
+                 ((not (%wq-empty? wq))
+                  (set! wake-writer (%wq-pop! wq))
+                  (%fxatom-set-seq! state
+                    (if (and (%wq-empty? wq) (%wq-empty? rq)) 1 3)))
+                 ((not (%wq-empty? rq))
+                  (let drain ((acc '()) (k 0))
+                    (if (not (%wq-empty? rq))
+                        (drain (cons (%wq-pop! rq) acc) (fx+ k 1))
+                        (begin
+                          (set! wake-readers acc)
+                          (%fxatom-set-seq! state (fxarithmetic-shift-left k 2))))))
+                 (else
+                  (%fxatom-set-seq! state 0)))))
+         (%spin-unlock! lock)
+         (if not-locked?
+             (error "fiber-rwlock-write-unlock!: rwlock not write-locked" rw))
+         (%rw-wake-list! wake-writer wake-readers)
+         #!void)))))
 
 (define (with-fiber-read-lock rw thunk)
   (if (not (fiber-rwlock? rw))

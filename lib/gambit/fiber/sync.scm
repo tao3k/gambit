@@ -11,42 +11,63 @@
 ;;; and Structured Parallel Combinators (fiber-join-all / fiber-race).
 
 ;;;----------------------------------------------------------------------------
-;;; Structured Async Tasks (Broadcast Result/Exception Handle + Select Channel)
+;;; Structured Async Tasks (Lazy Channel + Direct Single-Waiter Parking)
+;;;
+;;; Single-waiter `fiber-await` parks directly in `waiter-fk` without ever
+;;; allocating `done-ch`. Multi-waiter `fiber-await`, `fiber-task-channel`,
+;;; and `fiber-await-timeout` lazily materialize the broadcast `done-ch` on
+;;; demand and close it immediately if the task is already complete.
 
 (define-type fiber-task
   id: 8B1F3A70-9C24-4D6B-A5E1-F1B000000008
   constructor: %make-fiber-task
   predicate: fiber-task?
-  (state   %ftask-state)                  ;; fxatom: 0=RUNNING, 1=OK, 2=ERR
-  (val     %ftask-val %ftask-val-set!)    ;; result value or captured exception
-  (done-ch %ftask-done-ch))               ;; unbuffered broadcast channel closed on finish
+  (state     %ftask-state)                           ;; fxatom: 0=RUNNING, 1=OK, 2=ERR
+  (val       %ftask-val       %ftask-val-set!)       ;; result value or captured exception
+  (lock      %ftask-lock)                            ;; fxatom spinlock for waiter-fk / done-ch
+  (waiter-fk %ftask-waiter-fk %ftask-waiter-fk-set!) ;; single parked %fiber-k or #f
+  (done-ch   %ftask-done-ch   %ftask-done-ch-set!))  ;; lazily created broadcast channel or #f
+
+(define (%new-fiber-task)
+  (%make-fiber-task (%make-fxatom 0) #f (%make-fxatom 0) #f #f))
+
+(define (%ftask-complete! task new-state val)
+  (%ftask-val-set! task val)
+  (%fxatom-set-seq! (%ftask-state task) new-state)
+  (let ((lock (%ftask-lock task))
+        (wfk #f)
+        (ch #f))
+    (%spin-lock! lock)
+    (set! wfk (%ftask-waiter-fk task))
+    (if wfk (%ftask-waiter-fk-set! task #f))
+    (set! ch (%ftask-done-ch task))
+    (%spin-unlock! lock)
+    (if wfk
+        (begin
+          (%fk-val-set! wfk #t)
+          (%wake-fk! wfk)))
+    (if ch
+        (fiber-channel-close! ch))))
 
 (define (fiber-async thunk #!optional (nursery #f))
   (if (not (procedure? thunk))
       (error "fiber-async: expected procedure" thunk))
   (if (and nursery (not (nursery? nursery)))
       (error "fiber-async: expected nursery or #f" nursery))
-  (let* ((done-ch (make-fiber-channel 0))
-         (state (%make-fxatom 0))
-         (task (%make-fiber-task state #f done-ch)))
+  (let ((task (%new-fiber-task)))
     (fiber-spawn
      (lambda ()
        (let ((ok? #f)
              (out #f))
          (with-exception-catcher
           (lambda (e)
-            (%ftask-val-set! task e)
-            (%fxatom-set-seq! state 2)
-            (fiber-channel-close! done-ch)
+            (%ftask-complete! task 2 e)
             (if nursery (raise e)))
           (lambda ()
             (set! out (thunk))
             (set! ok? #t)))
          (if ok?
-             (begin
-               (%ftask-val-set! task out)
-               (%fxatom-set-seq! state 1)
-               (fiber-channel-close! done-ch)))))
+             (%ftask-complete! task 1 out))))
      nursery)
     task))
 
@@ -58,7 +79,56 @@
 (define (fiber-task-channel task)
   (if (not (fiber-task? task))
       (error "fiber-task-channel: expected fiber-task" task))
-  (%ftask-done-ch task))
+  (let ((lock (%ftask-lock task))
+        (ch #f))
+    (%spin-lock! lock)
+    (set! ch (%ftask-done-ch task))
+    (%spin-unlock! lock)
+    (if ch
+        ch
+        (let ((fresh (make-fiber-channel 0))
+              (done? #f))
+          (if (not (fx= (%fxatom-load-acq (%ftask-state task)) 0))
+              (fiber-channel-close! fresh))
+          (%spin-lock! lock)
+          (let ((cur (%ftask-done-ch task)))
+            (if cur
+                (set! ch cur)
+                (begin
+                  (set! ch fresh)
+                  (%ftask-done-ch-set! task fresh))))
+          (set! done? (not (fx= (%fxatom-load-acq (%ftask-state task)) 0)))
+          (%spin-unlock! lock)
+          (if done?
+              (fiber-channel-close! ch))
+          ch))))
+
+(define (%ftask-park-cont! raw-k task)
+  (let* ((ctx (%current-wctx))
+         (tc (%get-tc))
+         (fk (%alloc-fk! ctx raw-k tc #f))
+         (lock (%ftask-lock task))
+         (state (%ftask-state task))
+         (parked? #f)
+         (done? #f))
+    (%nursery-flush! ctx)
+    (if tc (%set-tc! #f))
+    (%spin-lock! lock)
+    (cond
+      ((not (fx= (%fxatom-load-acq state) 0))
+       (set! done? #t))
+      ((and (not (%ftask-waiter-fk task))
+            (not (%ftask-done-ch task)))
+       (%ftask-waiter-fk-set! task fk)
+       (set! parked? #t))
+      (else #!void))
+    (%spin-unlock! lock)
+    (if parked?
+        (%sched-switch-next! ctx)
+        (begin
+          (%free-fk! ctx fk)
+          (if tc (%set-tc! tc))
+          (%return-oneshot! raw-k done?)))))
 
 (define (fiber-await task)
   (if (not (fiber-task? task))
@@ -66,14 +136,47 @@
   (let ((st (%fxatom-load-acq (%ftask-state task))))
     (if (fx= st 0)
         (begin
-          (fiber-recv! (%ftask-done-ch task))
+          (if (%worker-ctx? (%carrier-wctx))
+              (let ((already-done? (##continuation-capture %ftask-park-cont! task)))
+                (if (not already-done?)
+                    (fiber-recv! (fiber-task-channel task))))
+              (fiber-recv! (fiber-task-channel task)))
           (set! st (%fxatom-load-acq (%ftask-state task)))))
     (if (fx= st 1)
         (%ftask-val task)
         (raise (%ftask-val task)))))
 
+(define (fiber-try-await task #!optional (default #f))
+  (if (not (fiber-task? task))
+      (error "fiber-try-await: expected fiber-task" task))
+  (let ((st (%fxatom-load-acq (%ftask-state task))))
+    (cond
+      ((fx= st 0) default)
+      ((fx= st 1) (%ftask-val task))
+      (else (raise (%ftask-val task))))))
+
+(define (fiber-await-timeout task timeout-secs #!optional (timeout-val #f))
+  (if (not (fiber-task? task))
+      (error "fiber-await-timeout: expected fiber-task" task))
+  (if (or (not (real? timeout-secs)) (< timeout-secs 0))
+      (error "fiber-await-timeout: expected non-negative real timeout" timeout-secs))
+  (let ((st (%fxatom-load-acq (%ftask-state task))))
+    (cond
+      ((fx= st 1) (%ftask-val task))
+      ((fx= st 2) (raise (%ftask-val task)))
+      ((= timeout-secs 0) timeout-val)
+      (else
+       (let ((ch (fiber-task-channel task)))
+         (fiber-select
+           (recv: ch (_)
+             (let ((st2 (%fxatom-load-acq (%ftask-state task))))
+               (if (fx= st2 1)
+                   (%ftask-val task)
+                   (raise (%ftask-val task)))))
+           (timeout: timeout-secs timeout-val)))))))
+
 ;;;----------------------------------------------------------------------------
-;;; Lock-Free One-Shot Fiber Promise (Multi-Producer CAS + Broadcast Await)
+;;; Lock-Free One-Shot Fiber Promise (Multi-Producer CAS + Lazy Channel)
 ;;;
 ;;; State encoding:
 ;;;   0 = PENDING, 1 = WRITING (unique CAS winner), 2 = FULFILLED_OK, 3 = FULFILLED_ERR
@@ -82,12 +185,14 @@
   id: 8B1F3A70-9C24-4D6B-A5E1-F1B00000000E
   constructor: %make-fiber-promise
   predicate: fiber-promise?
-  (state   %fprom-state)
-  (val     %fprom-val %fprom-val-set!)
-  (done-ch %fprom-done-ch))
+  (state     %fprom-state)
+  (val       %fprom-val       %fprom-val-set!)
+  (lock      %fprom-lock)
+  (waiter-fk %fprom-waiter-fk %fprom-waiter-fk-set!)
+  (done-ch   %fprom-done-ch   %fprom-done-ch-set!))
 
 (define (make-fiber-promise)
-  (%make-fiber-promise (%make-fxatom 0) #f (make-fiber-channel 0)))
+  (%make-fiber-promise (%make-fxatom 0) #f (%make-fxatom 0) #f #f))
 
 (define (fiber-promise-fulfilled? p)
   (if (not (fiber-promise? p))
@@ -97,31 +202,92 @@
 (define (fiber-promise-channel p)
   (if (not (fiber-promise? p))
       (error "fiber-promise-channel: expected fiber-promise" p))
-  (%fprom-done-ch p))
+  (let ((lock (%fprom-lock p))
+        (ch #f))
+    (%spin-lock! lock)
+    (set! ch (%fprom-done-ch p))
+    (%spin-unlock! lock)
+    (if ch
+        ch
+        (let ((fresh (make-fiber-channel 0))
+              (done? #f))
+          (if (fx>= (%fxatom-load-acq (%fprom-state p)) 2)
+              (fiber-channel-close! fresh))
+          (%spin-lock! lock)
+          (let ((cur (%fprom-done-ch p)))
+            (if cur
+                (set! ch cur)
+                (begin
+                  (set! ch fresh)
+                  (%fprom-done-ch-set! p fresh))))
+          (set! done? (fx>= (%fxatom-load-acq (%fprom-state p)) 2))
+          (%spin-unlock! lock)
+          (if done?
+              (fiber-channel-close! ch))
+          ch))))
+
+(define (%fprom-complete! p new-state val)
+  (%fprom-val-set! p val)
+  (%fxatom-set-seq! (%fprom-state p) new-state)
+  (let ((lock (%fprom-lock p))
+        (wfk #f)
+        (ch #f))
+    (%spin-lock! lock)
+    (set! wfk (%fprom-waiter-fk p))
+    (if wfk (%fprom-waiter-fk-set! p #f))
+    (set! ch (%fprom-done-ch p))
+    (%spin-unlock! lock)
+    (if wfk
+        (begin
+          (%fk-val-set! wfk #t)
+          (%wake-fk! wfk)))
+    (if ch
+        (fiber-channel-close! ch))))
 
 (define (fiber-promise-deliver! p val)
   (if (not (fiber-promise? p))
       (error "fiber-promise-deliver!: expected fiber-promise" p))
-  (let ((st (%fprom-state p)))
-    (if (fx= (%fxatom-cas-seq! st 0 1) 0)
-        (begin
-          (%fprom-val-set! p val)
-          (%fxatom-set-seq! st 2)
-          (fiber-channel-close! (%fprom-done-ch p))
-          #t)
-        #f)))
+  (if (fx= (%fxatom-cas-seq! (%fprom-state p) 0 1) 0)
+      (begin
+        (%fprom-complete! p 2 val)
+        #t)
+      #f))
 
 (define (fiber-promise-fail! p exc)
   (if (not (fiber-promise? p))
       (error "fiber-promise-fail!: expected fiber-promise" p))
-  (let ((st (%fprom-state p)))
-    (if (fx= (%fxatom-cas-seq! st 0 1) 0)
+  (if (fx= (%fxatom-cas-seq! (%fprom-state p) 0 1) 0)
+      (begin
+        (%fprom-complete! p 3 exc)
+        #t)
+      #f))
+
+(define (%fprom-park-cont! raw-k p)
+  (let* ((ctx (%current-wctx))
+         (tc (%get-tc))
+         (fk (%alloc-fk! ctx raw-k tc #f))
+         (lock (%fprom-lock p))
+         (state (%fprom-state p))
+         (parked? #f)
+         (done? #f))
+    (%nursery-flush! ctx)
+    (if tc (%set-tc! #f))
+    (%spin-lock! lock)
+    (cond
+      ((fx>= (%fxatom-load-acq state) 2)
+       (set! done? #t))
+      ((and (not (%fprom-waiter-fk p))
+            (not (%fprom-done-ch p)))
+       (%fprom-waiter-fk-set! p fk)
+       (set! parked? #t))
+      (else #!void))
+    (%spin-unlock! lock)
+    (if parked?
+        (%sched-switch-next! ctx)
         (begin
-          (%fprom-val-set! p exc)
-          (%fxatom-set-seq! st 3)
-          (fiber-channel-close! (%fprom-done-ch p))
-          #t)
-        #f)))
+          (%free-fk! ctx fk)
+          (if tc (%set-tc! tc))
+          (%return-oneshot! raw-k done?)))))
 
 (define (fiber-promise-await p)
   (if (not (fiber-promise? p))
@@ -129,7 +295,11 @@
   (let ((st (%fxatom-load-acq (%fprom-state p))))
     (if (fx< st 2)
         (begin
-          (fiber-recv! (%fprom-done-ch p))
+          (if (%worker-ctx? (%carrier-wctx))
+              (let ((already-done? (##continuation-capture %fprom-park-cont! p)))
+                (if (not already-done?)
+                    (fiber-recv! (fiber-promise-channel p))))
+              (fiber-recv! (fiber-promise-channel p)))
           (set! st (%fxatom-load-acq (%fprom-state p)))))
     (if (fx= st 2)
         (%fprom-val p)
@@ -412,17 +582,12 @@
                                 (out #f))
                             (with-exception-catcher
                              (lambda (e)
-                               (%ftask-val-set! task e)
-                               (%fxatom-set-seq! (%ftask-state task) 2)
-                               (fiber-channel-close! (%ftask-done-ch task)))
+                               (%ftask-complete! task 2 e))
                              (lambda ()
                                (set! out (thunk))
                                (set! ok? #t)))
                             (if ok?
-                                (begin
-                                  (%ftask-val-set! task out)
-                                  (%fxatom-set-seq! (%ftask-state task) 1)
-                                  (fiber-channel-close! (%ftask-done-ch task))))
+                                (%ftask-complete! task 1 out))
                             (wloop))))))
                 (lambda ()
                   (fiber-latch-count-down! latch 1)))))
@@ -446,7 +611,7 @@
     (%spin-unlock! lock)
     (if (not open?)
         (error "fiber-pool-submit!: pool closed" pool))
-    (let ((task (%make-fiber-task (%make-fxatom 0) #f (make-fiber-channel 0))))
+    (let ((task (%new-fiber-task)))
       (with-finally
        (lambda ()
          (fiber-send! (%fpool-qch pool) (cons thunk task)))

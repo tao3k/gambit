@@ -312,9 +312,10 @@
 (##namespace ("gambit/fiber/locks#"
   %make-fiber-semaphore
   %fsem-permits
-  %fsem-waiters-cnt
   %fsem-lock
   %fsem-wait-q
+  %fsem-try-acquire-c!
+  %fsem-release-fast-c!
   %sem-park-cont!
   %make-fiber-mutex
   %fmtx-locked
@@ -325,13 +326,14 @@
   %mtx-park-cont!
   %make-fiber-rwlock
   %frw-state
-  %frw-waiters-cnt
-  %frw-waiting-writers
   %frw-lock
   %frw-read-q
   %frw-write-q
-  %rw-try-read-raw!
-  %rw-dispatch-waiters!
+  %frw-try-read-c!
+  %frw-try-write-c!
+  %frw-read-unlock-fast-c!
+  %frw-write-unlock-fast-c!
+  %rw-wake-list!
   %rw-read-park-cont!
   %rw-write-park-cont!
   %make-fiber-barrier
@@ -436,15 +438,28 @@
 
 (##namespace ("gambit/fiber/sync#"
   %make-fiber-task
+  %new-fiber-task
   %ftask-state
   %ftask-val
   %ftask-val-set!
+  %ftask-lock
+  %ftask-waiter-fk
+  %ftask-waiter-fk-set!
   %ftask-done-ch
+  %ftask-done-ch-set!
+  %ftask-complete!
+  %ftask-park-cont!
   %make-fiber-promise
   %fprom-state
   %fprom-val
   %fprom-val-set!
+  %fprom-lock
+  %fprom-waiter-fk
+  %fprom-waiter-fk-set!
   %fprom-done-ch
+  %fprom-done-ch-set!
+  %fprom-complete!
+  %fprom-park-cont!
   %make-fiber-ticker
   %ftick-ch
   %ftick-stop-ch

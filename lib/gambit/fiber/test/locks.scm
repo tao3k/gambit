@@ -827,7 +827,121 @@
                              (jlp (fx+ j 1))))))
                    nu)
                   (lp (fx+ i 1)))))))
-       (test-equal 12000 ctr)))
+       (test-equal 12000 ctr))
+
+     ;; 5. Waiter-bit-in-state fiber-semaphore SMP contention & batch release stress
+     (let ((sem (make-fiber-semaphore 3))
+           (active (make-atomic-fxbox 0))
+           (max-active (make-atomic-fxbox 0))
+           (done (make-atomic-fxbox 0)))
+       (with-nursery
+        (lambda (nu)
+          (let lp ((i 0))
+            (if (fx< i 12)
+                (begin
+                  (fiber-spawn
+                   (lambda ()
+                     (let jlp ((j 0))
+                       (if (fx< j 250)
+                           (begin
+                             (fiber-semaphore-acquire! sem)
+                             (let ((now (fx+ (atomic-fxbox+/fetch! active 1) 1)))
+                               (let upd ()
+                                 (let ((m (atomic-fxbox-ref max-active)))
+                                   (if (and (fx> now m)
+                                            (not (fx= (atomic-fxbox-compare-and-swap! max-active m now) m)))
+                                       (upd)))))
+                             (if (fx= (fxand j 7) 0) (fiber-yield))
+                             (atomic-fxbox+/fetch! active -1)
+                             (fiber-semaphore-release! sem 1)
+                             (atomic-fxbox+/fetch! done 1)
+                             (jlp (fx+ j 1))))))
+                   nu)
+                  (lp (fx+ i 1)))))))
+       (test-equal 3000 (atomic-fxbox-ref done))
+       (test-equal 0 (atomic-fxbox-ref active))
+       (test-equal #t (fx<= (atomic-fxbox-ref max-active) 3)))
+
+     ;; Batch permit release with leftover conservation (0 -> 8 waiters -> release 3 + 7 => 2 leftover)
+     (let ((sem (make-fiber-semaphore 0))
+           (woken (make-atomic-fxbox 0)))
+       (with-nursery
+        (lambda (nu)
+          (let lp ((i 0))
+            (if (fx< i 8)
+                (begin
+                  (fiber-spawn
+                   (lambda ()
+                     (fiber-semaphore-acquire! sem)
+                     (atomic-fxbox+/fetch! woken 1))
+                   nu)
+                  (lp (fx+ i 1)))))
+          (fiber-sleep! 0.005)
+          (fiber-semaphore-release! sem 3)
+          (fiber-yield)
+          (fiber-semaphore-release! sem 7)))
+       (test-equal 8 (atomic-fxbox-ref woken))
+       (test-equal #t (fiber-semaphore-try-acquire! sem))
+       (test-equal #t (fiber-semaphore-try-acquire! sem))
+       (test-equal #f (fiber-semaphore-try-acquire! sem)))
+
+     ;; 6. Waiter-bit-in-state writer-fair fiber-rwlock SMP contention & exclusion stress
+     (let ((rw (make-fiber-rwlock))
+           (readers (make-atomic-fxbox 0))
+           (writers (make-atomic-fxbox 0))
+           (bad (make-atomic-fxbox 0))
+           (r-ops (make-atomic-fxbox 0))
+           (w-ops (make-atomic-fxbox 0)))
+       ;; Unlock-when-unlocked error checks
+       (test-equal #t (with-exception-catcher (lambda (e) #t) (lambda () (fiber-rwlock-read-unlock! rw) #f)))
+       (test-equal #t (with-exception-catcher (lambda (e) #t) (lambda () (fiber-rwlock-write-unlock! rw) #f)))
+       (with-nursery
+        (lambda (nu)
+          (let rlp ((i 0))
+            (if (fx< i 8)
+                (begin
+                  (fiber-spawn
+                   (lambda ()
+                     (let jlp ((j 0))
+                       (if (fx< j 200)
+                           (begin
+                             (fiber-rwlock-read-lock! rw)
+                             (atomic-fxbox+/fetch! readers 1)
+                             (if (fx> (atomic-fxbox-ref writers) 0)
+                                 (atomic-fxbox+/fetch! bad 1))
+                             (if (fx= (fxand j 7) 0) (fiber-yield))
+                             (atomic-fxbox+/fetch! readers -1)
+                             (fiber-rwlock-read-unlock! rw)
+                             (atomic-fxbox+/fetch! r-ops 1)
+                             (jlp (fx+ j 1))))))
+                   nu)
+                  (rlp (fx+ i 1)))))
+          (let wlp ((i 0))
+            (if (fx< i 4)
+                (begin
+                  (fiber-spawn
+                   (lambda ()
+                     (let jlp ((j 0))
+                       (if (fx< j 150)
+                           (begin
+                             (fiber-rwlock-write-lock! rw)
+                             (let ((w-now (fx+ (atomic-fxbox+/fetch! writers 1) 1)))
+                               (if (or (fx> w-now 1) (fx> (atomic-fxbox-ref readers) 0))
+                                   (atomic-fxbox+/fetch! bad 1)))
+                             (if (fx= (fxand j 3) 0) (fiber-yield))
+                             (atomic-fxbox+/fetch! writers -1)
+                             (fiber-rwlock-write-unlock! rw)
+                             (atomic-fxbox+/fetch! w-ops 1)
+                             (jlp (fx+ j 1))))))
+                   nu)
+                  (wlp (fx+ i 1)))))))
+       (test-equal 0 (atomic-fxbox-ref bad))
+       (test-equal 1600 (atomic-fxbox-ref r-ops))
+       (test-equal 600 (atomic-fxbox-ref w-ops))
+       ;; Lock is cleanly free after stress
+       (test-equal #t (fiber-rwlock-try-write-lock! rw))
+       (test-equal #t (with-exception-catcher (lambda (e) #t) (lambda () (fiber-rwlock-read-unlock! rw) #f)))
+       (fiber-rwlock-write-unlock! rw)))
    workers: w))
 
 ;;;============================================================================

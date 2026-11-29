@@ -54,6 +54,8 @@ fiber-task?
 fiber-task-done?
 fiber-task-channel
 fiber-await
+fiber-try-await
+fiber-await-timeout
 
 make-fiber-promise
 fiber-promise?
