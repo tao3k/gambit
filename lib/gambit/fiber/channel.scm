@@ -915,6 +915,107 @@
                           (vector-set! vec (fx+ start i) v)
                           (uloop (fx+ i 1))))))))))))))
 
+;; Blocking batched send: delivers all `count` items from vec[start .. start+count-1]
+;; using single-CAS ring chunks and blocking via fiber-send! only when the ring is
+;; temporarily full. Raises on closed channel; returns `count` on full delivery.
+(define (fiber-send-batch! ch vec #!optional (start 0) (count #f))
+  (if (not (fiber-channel? ch))
+      (error "fiber-send-batch!: expected fiber-channel" ch))
+  (if (not (vector? vec))
+      (error "fiber-send-batch!: expected vector" vec))
+  (let* ((vlen (vector-length vec))
+         (cnt (if count count (if (fixnum? start) (fx- vlen start) -1))))
+    (if (not (and (fixnum? start) (fixnum? cnt)
+                  (fx>= start 0) (fx>= cnt 0)
+                  (fx<= start vlen) (fx<= cnt (fx- vlen start))))
+        (error "fiber-send-batch!: invalid range" vec start cnt))
+    (if (fx= cnt 0)
+        (if (%ch-closed-seq? ch)
+            (error "fiber-send-batch!: channel closed" ch)
+            0)
+        (let loop ((off 0))
+          (if (fx= off cnt)
+              cnt
+              (let ((r (%ch-try-send-batch-c! ch vec (fx+ start off) (fx- cnt off))))
+                (cond
+                  ((fx> r 0) (loop (fx+ off r)))
+                  ((fx= r 0)
+                   (fiber-send! ch (vector-ref vec (fx+ start off)))
+                   (loop (fx+ off 1)))
+                  ((fx= r -1) (error "fiber-send-batch!: channel closed" ch))
+                  ((fx= r -2) (loop off))
+                  ((fx<= r -10)
+                   (let ((k (fx- (fx- 0 r) 10)))
+                     (%ch-wake-n-receivers! ch k)
+                     (loop (fx+ off k))))
+                  (else
+                   ;; Unbuffered channel (cap == 0): deliver every item via rendezvous
+                   (let uloop ((i off))
+                     (if (fx= i cnt)
+                         cnt
+                         (begin
+                           (fiber-send! ch (vector-ref vec (fx+ start i)))
+                           (uloop (fx+ i 1)))))))))))))
+
+;; Blocking batched receive: receives between 1 and `count` items into
+;; vec[start .. start+k-1] (0 when count == 0), blocking via fiber-recv! only
+;; when empty and opportunistically draining additional buffered items in one
+;; CAS once woken. Returns #!eof strictly when closed and completely drained.
+(define (fiber-recv-batch! ch vec #!optional (start 0) (count #f))
+  (if (not (fiber-channel? ch))
+      (error "fiber-recv-batch!: expected fiber-channel" ch))
+  (if (not (vector? vec))
+      (error "fiber-recv-batch!: expected vector" vec))
+  (let* ((vlen (vector-length vec))
+         (cnt (if count count (if (fixnum? start) (fx- vlen start) -1))))
+    (if (not (and (fixnum? start) (fixnum? cnt)
+                  (fx>= start 0) (fx>= cnt 0)
+                  (fx<= start vlen) (fx<= cnt (fx- vlen start))))
+        (error "fiber-recv-batch!: invalid range" vec start cnt))
+    (if (fx= cnt 0)
+        0
+        (let loop ()
+          (let ((r (%ch-try-recv-batch-c! ch vec start cnt)))
+            (cond
+              ((fx> r 0) r)
+              ((fx= r 0)
+               (let ((v0 (fiber-recv! ch)))
+                 (if (eof-object? v0)
+                     #!eof
+                     (begin
+                       (vector-set! vec start v0)
+                       (if (fx= cnt 1)
+                           1
+                           (let ((r2 (%ch-try-recv-batch-c! ch vec (fx+ start 1) (fx- cnt 1))))
+                             (cond
+                               ((fx> r2 0) (fx+ 1 r2))
+                               ((fx<= r2 -10)
+                                (let ((k2 (fx- (fx- 0 r2) 10)))
+                                  (%ch-wake-n-senders! ch k2)
+                                  (fx+ 1 k2)))
+                               (else 1))))))))
+              ((fx= r -2) (loop))
+              ((fx<= r -10)
+               (let ((k (fx- (fx- 0 r) 10)))
+                 (%ch-wake-n-senders! ch k)
+                 k))
+              (else
+               ;; Unbuffered channel (cap == 0): block for first item, then grab any ready senders
+               (let ((v0 (fiber-recv! ch)))
+                 (if (eof-object? v0)
+                     #!eof
+                     (begin
+                       (vector-set! vec start v0)
+                       (let uloop ((i 1))
+                         (if (fx= i cnt)
+                             i
+                             (let ((v (fiber-try-recv! ch %CH-EMPTY)))
+                               (if (or (eof-object? v) (eq? v %CH-EMPTY))
+                                   i
+                                   (begin
+                                     (vector-set! vec (fx+ start i) v)
+                                     (uloop (fx+ i 1)))))))))))))))))
+
 (define (fiber-channel-closed? ch)
   (if (not (fiber-channel? ch))
       (error "fiber-channel-closed?: expected fiber-channel" ch)

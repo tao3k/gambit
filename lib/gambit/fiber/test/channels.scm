@@ -622,3 +622,73 @@
      (test-equal total-items (atomic-fxbox-ref recv-cnt))
      (test-equal expected-sum (atomic-fxbox-ref recv-sum))))
  '(12 16))
+
+;; Blocking fiber-send-batch! / fiber-recv-batch!: full delivery exceeding ring
+;; capacity, non-empty batch receive on open channels, pre-close FIFO drain
+;; before #!eof, unbuffered (cap = 0) rendezvous, and bounds/type validation.
+(let ((ch (make-fiber-channel 4))
+      (v (make-vector 4 #f)))
+  (test-equal #t (with-exception-catcher (lambda (e) #t) (lambda () (fiber-send-batch! 'not-ch v) #f)))
+  (test-equal #t (with-exception-catcher (lambda (e) #t) (lambda () (fiber-recv-batch! 'not-ch v) #f)))
+  (test-equal #t (with-exception-catcher (lambda (e) #t) (lambda () (fiber-send-batch! ch 'not-vec) #f)))
+  (test-equal #t (with-exception-catcher (lambda (e) #t) (lambda () (fiber-recv-batch! ch 'not-vec) #f)))
+  (test-equal #t (with-exception-catcher (lambda (e) #t) (lambda () (fiber-send-batch! ch v 3 2) #f)))
+  (test-equal #t (with-exception-catcher (lambda (e) #t) (lambda () (fiber-recv-batch! ch v -1 1) #f)))
+  (test-equal 0 (fiber-send-batch! ch v 0 0))
+  (test-equal 0 (fiber-recv-batch! ch v 0 0)))
+
+(for-each
+ (lambda (cap)
+   (let* ((p (##current-vm-processor-count))
+          (w (max 2 (min 12 p)))
+          (ch (make-fiber-channel cap))
+          (n-items 2000)
+          (got-vec (make-vector n-items -1))
+          (got-len 0))
+     (run-fibers
+      (lambda ()
+        (with-nursery
+         (lambda (n)
+           ;; Producer sends batches larger than ring capacity (chunk = 16 > cap)
+           (fiber-spawn
+            (lambda ()
+              (let ((sbuf (make-vector 16 0)))
+                (let lp ((i 0))
+                  (if (fx< i n-items)
+                      (let ((c (min 16 (fx- n-items i))))
+                        (let fill ((j 0))
+                          (if (fx< j c)
+                              (begin
+                                (vector-set! sbuf j (fx+ i j))
+                                (fill (fx+ j 1)))))
+                        (let ((sent (fiber-send-batch! ch sbuf 0 c)))
+                          (if (not (fx= sent c))
+                              (error "blocking send-batch short write" sent c)))
+                        (lp (fx+ i c))))))
+                (fiber-channel-close! ch))
+            n)
+           ;; Consumer blocks via fiber-recv-batch! until #!eof; verifies exact FIFO order
+           (fiber-spawn
+            (lambda ()
+              (let ((rbuf (make-vector 11 #f)))
+                (let lp ((pos 0))
+                  (let ((k (fiber-recv-batch! ch rbuf 0 11)))
+                    (if (eof-object? k)
+                        (set! got-len pos)
+                        (begin
+                          (if (fx<= k 0)
+                              (error "blocking recv-batch returned non-positive" k))
+                          (let cp ((j 0))
+                            (if (fx< j k)
+                                (begin
+                                  (vector-set! got-vec (fx+ pos j) (vector-ref rbuf j))
+                                  (cp (fx+ j 1)))))
+                          (lp (fx+ pos k))))))))
+            n))))
+      workers: w)
+     (test-equal n-items got-len)
+     (let chk ((i 0) (bad 0))
+       (if (fx= i n-items)
+           (test-equal 0 bad)
+           (chk (fx+ i 1) (if (fx= (vector-ref got-vec i) i) bad (fx+ bad 1)))))))
+ '(0 4 12))
