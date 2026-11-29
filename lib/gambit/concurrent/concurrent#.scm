@@ -28,6 +28,7 @@ ws-deque-try-pop!
 ws-deque-try-pop-or!
 ws-deque-try-steal!
 ws-deque-try-steal-or!
+ws-deque-try-steal-batch!
 ws-deque-size
 
 make-concurrent-table

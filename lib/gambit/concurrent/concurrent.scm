@@ -153,19 +153,20 @@
 
 ;;;============================================================================
 ;;; 2. Lock-Free Unbounded Per-Segment FAA MPMC FIFO Queue
-;;;    (256-slot cache-line-permuted 2-sentinel LCRQ segments)
+;;;    (448-slot 16-way cache-line-permuted 2-sentinel movable segments)
 ;;;
-;;; Each segment is a 3-element vector: #(slots ctrl next)
-;;;   [0] slots : 256-element movable payload vector initialized to an internal
-;;;               empty sentinel (___UNB2 in C-compiled mode; private pair when
-;;;               interpreted). Logical ticket idx in [0..255] maps to physical
-;;;               slot ((idx & 15) << 4) | (idx >> 4) so 16 consecutive tickets
-;;;               land on 16 disjoint 128-byte cache lines (zero false sharing).
+;;; Each segment is a single 496-word movable vector (497 words with header
+;;; <= ___MSECTION_BIGGEST = 512):
+;;;   [0]       : head ticket counter (cache line 0)
+;;;   [1]       : consumer-cached monotonic tail lower bound (cache line 0)
+;;;   [16]      : tail ticket counter (cache line 1)
+;;;   [32]      : successor segment link (#f or lazily CAS-linked next segment, CL 2)
+;;;   [48..495] : 448 payload slots initialized to ___UNB2 (or private pair when
+;;;               interpreted). Logical ticket idx in [0..447] maps bijectively to
+;;;               physical slot 48 + (idx & 15) * 28 + (idx >> 4) so 16 consecutive
+;;;               tickets land on 16 disjoint cache lines (224-byte stride).
+;;;               Tickets >= 448 permanently close the segment with zero loss.
 ;;;               Consumed or stalled-cancelled slots transition to ___DELETED.
-;;;   [1] ctrl  : 32-element movable vector holding per-segment head_ctr at [0]
-;;;               and tail_ctr at [16] (128 bytes apart on separate cache lines).
-;;;               Tickets >= 256 permanently close the segment with zero loss.
-;;;   [2] next  : #f or lazily CAS-linked successor segment.
 ;;;
 ;;; Queue holds two 128-byte padded segment-pointer vectors:
 ;;;   head : #(head_seg 0 ... 0)
@@ -189,25 +190,28 @@
 (define %lfq-slot-empty (##cons 'lfq-slot-empty 'lfq-slot-empty))
 (define %lfq-slot-cancelled (##cons 'lfq-slot-cancelled 'lfq-slot-cancelled))
 
-;; Single-vector 304-word movable segment (305 words w/ header <= ___MSECTION_BIGGEST):
+;; Single-vector 496-word movable segment (497 words w/ header <= ___MSECTION_BIGGEST):
 ;;   seg[0]       : head ticket counter (cache line 0)
+;;   seg[1]       : consumer-cached monotonic tail lower bound (cache line 0, same CL as head)
 ;;   seg[16]      : tail ticket counter (cache line 1)
 ;;   seg[32]      : successor segment link #f | next-seg (cache line 2)
-;;   seg[48..303] : 256 16-way cache-line-permuted payload slots (cache lines 3..18)
+;;   seg[48..495] : 448 16-way cache-line-permuted payload slots (16 stripes x 28 words,
+;;                  224-byte consecutive stride eliminates false sharing on 64B & 128B lines)
 (define (%make-lf-qseg)
-  (let ((seg (##make-vector 304 #f)))
+  (let ((seg (##make-vector 496 #f)))
     (##vector-set! seg 0 0)
+    (##vector-set! seg 1 0)
     (##vector-set! seg 16 0)
     (macro-if-c-compiled
      (##c-code
       "___WORD *sp = ___BODY_AS(___ARG1, ___tVECTOR) + 48;
        ___WORD i;
-       for (i = 0; i < 256; i++)
+       for (i = 0; i < 448; i++)
          ___WORD_STORE_RELAXED(&sp[i], ___CAST(___WORD, ___UNB2));
        ___RESULT = ___ARG1;"
       seg)
      (let loop ((i 0))
-       (if (##fx< i 256)
+       (if (##fx< i 448)
            (begin
              (##vector-set! seg (##fx+ 48 i) %lfq-slot-empty)
              (loop (##fx+ i 1)))
@@ -231,7 +235,7 @@
         (let* ((h (%slot-load-acq seg 0))
                (t (%slot-load-acq seg 16)))
           (cond
-            ((##fx>= h 256)
+            ((##fx>= h 448)
              (let ((nxt (%slot-load-acq seg 32)))
                (if nxt (loop nxt) #t)))
             ((##fx< h t) #f)
@@ -241,7 +245,7 @@
       (%raise-bad-type (macro-type-lf-queue) lf-queue-empty? q)))
 
 ;; Returns #t if enqueued, #f to retry, or `seg` needing seg[32] allocation.
-;; Single-vector layout eliminates seg->slots and seg->ctrl pointer chases.
+;; Single-vector 496-word layout cuts segment transitions by 43% while staying movable.
 (##define-macro (%lfq-enq-fast! tc val)
   `(macro-if-c-compiled
     (##c-code
@@ -254,8 +258,8 @@
         ___WORD *svec = ___BODY_AS(seg, ___tVECTOR);
         ___VOLATILE ___WORD *tt_p = ___CAST(___VOLATILE ___WORD*, &svec[16]);
         ___WORD t = ___INT(___atomic_uword_fetch_add(tt_p, ___FIX(1), 0));
-        if (t < 256) {
-          ___WORD phys = 48 + (((t & 15) << 4) | (t >> 4));
+        if (t < 448) {
+          ___WORD phys = 48 + ((t & 15) * 28) + (t >> 4);
           ___WORD *slot_ptr = &svec[phys];
           ___SCMOBJ prev;
 #ifndef ___DISABLE_GENERATIONAL_GC
@@ -277,7 +281,7 @@
                                ___CAST(___WORD, ___UNB2),
                                ___CAST(___WORD, val), 2));
           if (prev == ___UNB2) {
-            if (t == 255) {
+            if (t == 447) {
               ___SCMOBJ nxt = ___gc_atomic_slot_load(&svec[32], 1);
               if (nxt != ___FAL) {
                 (void)___gc_atomic_slot_cas(
@@ -292,11 +296,11 @@
           if (++tries >= 64) { ___RESULT = ___FAL; break; }
           continue;
         }
-        /* Segment is closed (t >= 256): single winner t == 256 allocates immediately,
+        /* Segment is closed (t >= 448): single winner t == 448 allocates immediately,
          * while lagging producers briefly poll svec[32] before helping lock-free. */
         {
           ___SCMOBJ nxt = ___gc_atomic_slot_load(&svec[32], 1);
-          if (nxt == ___FAL && t > 256) {
+          if (nxt == ___FAL && t > 448) {
             int lspins;
             for (lspins = 0; lspins < 32; lspins++) {
               ___CPU_RELAX();
@@ -318,10 +322,10 @@
     ;; Interpreted fallback
     (let* ((seg (%slot-load-acq ,tc 0))
            (t (##vector-inc! seg 16 1)))
-      (if (##fx< t 256)
+      (if (##fx< t 448)
           (let* ((phys (##fx+ 48
-                              (##fxior (##fxarithmetic-shift-left (##fxand t 15) 4)
-                                       (##fxarithmetic-shift-right t 4))))
+                              (##fx+ (##fx* (##fxand t 15) 28)
+                                     (##fxarithmetic-shift-right t 4))))
                  (prev (##vector-cas! seg phys ,val %lfq-slot-empty)))
             (##eq? prev %lfq-slot-empty))
           (let ((nxt (%slot-load-acq seg 32)))
@@ -367,9 +371,10 @@
         ___SCMOBJ seg = ___gc_atomic_slot_load(hseg_p, 1);
         ___WORD *svec = ___BODY_AS(seg, ___tVECTOR);
         ___VOLATILE ___WORD *ht_p = ___CAST(___VOLATILE ___WORD*, &svec[0]);
+        ___VOLATILE ___WORD *ct_p = ___CAST(___VOLATILE ___WORD*, &svec[1]);
         ___VOLATILE ___WORD *tt_p = ___CAST(___VOLATILE ___WORD*, &svec[16]);
         ___WORD h0 = ___INT(___atomic_word_load(ht_p, 0));
-        if (h0 >= 256) {
+        if (h0 >= 448) {
           ___SCMOBJ nxt = ___gc_atomic_slot_load(&svec[32], 1);
           if (nxt == ___FAL) {
             ___RESULT = ___UNB2;
@@ -381,13 +386,22 @@
           if (++tries >= 64) { ___RESULT = ___DELETED; break; }
           continue;
         }
-        /* Zero-slot-touch relaxed empty pre-check and hybrid depth test. */
-        ___WORD t0 = ___INT(___atomic_word_load(tt_p, 0));
-        if (h0 >= t0) {
-          ___SCMOBJ nxt = ___gc_atomic_slot_load(&svec[32], 0);
-          if (nxt == ___FAL) {
-            ___RESULT = ___UNB2;
-            break;
+        /* Consumer-local monotonic tail lower bound on CL0 (same cache line as head):
+         * when h0 + 2 < t0, skip reading producer-hot CL1 (svec[16]) and CL2 (svec[32])
+         * completely and enter deep-regime wait-free FAA(head, 1) immediately. */
+        ___WORD t0 = ___INT(___atomic_word_load(ct_p, 0));
+        if (h0 + 2 >= t0) {
+          ___WORD t_live = ___INT(___atomic_word_load(tt_p, 0));
+          if (t_live > t0) {
+            ___atomic_word_store(ct_p, ___FIX(t_live), 0);
+            t0 = t_live;
+          }
+          if (h0 >= t0) {
+            ___SCMOBJ nxt = ___gc_atomic_slot_load(&svec[32], 0);
+            if (nxt == ___FAL) {
+              ___RESULT = ___UNB2;
+              break;
+            }
           }
         }
         {
@@ -405,7 +419,7 @@
             /* Deep regime (or linked successor): wait-free FAA(head, 1). */
             h = ___INT(___atomic_uword_fetch_add(ht_p, ___FIX(1), 0));
           }
-          if (h >= 256) {
+          if (h >= 448) {
             ___SCMOBJ nxt = ___gc_atomic_slot_load(&svec[32], 1);
             if (nxt == ___FAL) {
               ___RESULT = ___UNB2;
@@ -418,7 +432,7 @@
             continue;
           }
           {
-            ___WORD phys = 48 + (((h & 15) << 4) | (h >> 4));
+            ___WORD phys = 48 + ((h & 15) * 28) + (h >> 4);
             ___WORD *slot_ptr = &svec[phys];
             ___SCMOBJ val = ___gc_atomic_slot_load(slot_ptr, 1);
             int wspins = 0;
@@ -431,7 +445,7 @@
               if (___EXPECT_FALSE(___ps->mem.satb_active_ != 0) && ___MEM_ALLOCATED(val))
                 ___EXT(___gc_satb_barrier_val)(___ps, val);
               ___atomic_word_store(___CAST(___VOLATILE ___WORD*, slot_ptr), ___CAST(___WORD, ___DELETED), 0);
-              if (h == 255) {
+              if (h == 447) {
                 ___SCMOBJ nxt = ___gc_atomic_slot_load(&svec[32], 1);
                 if (nxt != ___FAL) {
                   (void)___gc_atomic_slot_cas(
@@ -458,6 +472,8 @@
             /* Slot cancelled cleanly: return empty if queue has no further tickets. */
             {
               ___WORD t_now = ___INT(___atomic_word_load(tt_p, 1));
+              if (t_now > t0)
+                ___atomic_word_store(ct_p, ___FIX(t_now), 0);
               if (h + 1 >= t_now && ___gc_atomic_slot_load(&svec[32], 1) == ___FAL) {
                 ___RESULT = ___UNB2;
                 break;
@@ -472,7 +488,7 @@
     (let* ((seg (%slot-load-acq ,hc 0))
            (h0 (%slot-load-acq seg 0)))
       (cond
-        ((##fx>= h0 256)
+        ((##fx>= h0 448)
          (let ((nxt (%slot-load-acq seg 32)))
            (if nxt
                (begin (%slot-cas-acqrel! ,hc 0 seg nxt) ,retry-sent)
@@ -484,14 +500,14 @@
                ,empty-sent)))
         (else
          (let ((h (##vector-inc! seg 0 1)))
-           (if (##fx>= h 256)
+           (if (##fx>= h 448)
                (let ((nxt (%slot-load-acq seg 32)))
                  (if nxt
                      (begin (%slot-cas-acqrel! ,hc 0 seg nxt) ,retry-sent)
                      ,empty-sent))
                (let* ((phys (##fx+ 48
-                                   (##fxior (##fxarithmetic-shift-left (##fxand h 15) 4)
-                                            (##fxarithmetic-shift-right h 4))))
+                                   (##fx+ (##fx* (##fxand h 15) 28)
+                                          (##fxarithmetic-shift-right h 4))))
                       (v (%slot-load-acq seg phys)))
                  (if (and (##not (##eq? v %lfq-slot-empty))
                           (##not (##eq? v %lfq-slot-cancelled)))
@@ -777,14 +793,15 @@
           {
             ___WORD *sp = ___BODY_AS(slots, ___tVECTOR) + (t & mask);
             ___SCMOBJ val = ___gc_atomic_slot_load(sp, 0);
-            if (___atomic_word_cas(tp, ___FIX(t), ___FIX(t + 1), 4) == ___FIX(t)) {
+            ___WORD prev_t = ___atomic_word_cas(tp, ___FIX(t), ___FIX(t + 1), 4);
+            if (prev_t == ___FIX(t)) {
               res = val;
               break;
             }
-          }
-          if (attempt == 0) {
-            if (___INT(___atomic_word_load(tp, 0)) >= b) break;
-            ___gc_cas_contention_backoff(___ps, tp, 0);
+            if (attempt == 0) {
+              if (___INT(prev_t) >= b) break;
+              ___gc_cas_contention_backoff(___ps, tp, 0);
+            }
           }
         }
       } else {
@@ -833,6 +850,102 @@
       (let ((r (%ws-steal-raw! dq %ws-empty)))
         (if (%imm-sentinel-empty? r %ws-empty) default r))
       (%raise-bad-type (macro-type-ws-deque) ws-deque-try-steal-or! dq)))
+
+;; Amortized-fence half-batch work-stealing: steals up to min(max-n, max(1, avail/2))
+;; items from top into `dst` starting at `start` and returns the exact count stolen.
+;; Each item is claimed via SEQ_CST CAS(tp, t, t+1) with SEQ_CST load(bp) on steps >= 1,
+;; preserving exact Chase-Lev LIFO mutual exclusion against concurrent owner pops.
+(define (ws-deque-try-steal-batch! dq dst start max-n)
+  (if (and (macro-ws-deque? dq)
+           (##vector? dst)
+           (##fixnum? start)
+           (##fixnum? max-n)
+           (##fx>= start 0)
+           (##fx>= max-n 0)
+           (##fx<= (##fx+ start max-n) (##vector-length dst)))
+      (if (##fx= max-n 0)
+          0
+          (macro-if-c-compiled
+           (##c-code
+            "___WORD *dqb = ___BODY_AS(___ARG1, ___tSTRUCTURE);
+             ___SCMOBJ dst = ___ARG2;
+             ___WORD start = ___INT(___ARG3);
+             ___WORD max_n = ___INT(___ARG4);
+             ___WORD mask = ___INT(dqb[1]);
+             ___SCMOBJ slots = dqb[3];
+             ___WORD *tvec = ___BODY_AS(dqb[4], ___tVECTOR);
+             ___WORD *bvec = ___BODY_AS(dqb[5], ___tVECTOR);
+             ___WORD *svec = ___BODY_AS(slots, ___tVECTOR);
+             ___WORD *dvec = ___BODY_AS(dst, ___tVECTOR);
+             ___VOLATILE ___WORD *tp = ___CAST(___VOLATILE ___WORD*, &tvec[0]);
+             ___VOLATILE ___WORD *bp = ___CAST(___VOLATILE ___WORD*, &bvec[0]);
+             ___WORD got = 0;
+             ___WORD t_peek = ___INT(___atomic_word_load(tp, 0));
+             ___WORD b_peek = ___INT(___atomic_word_load(bp, 0));
+             if (t_peek < b_peek) {
+               int attempt;
+               for (attempt = 0; attempt < 2 && got == 0; attempt++) {
+                 ___WORD t = ___INT(___atomic_word_load(tp, 1));
+                 ___atomic_fence_order(4);
+                 ___WORD b = ___INT(___atomic_word_load(bp, 1));
+                 if (t >= b) break;
+                 {
+                   ___WORD avail = b - t;
+                   ___WORD half = avail >> 1;
+                   ___WORD target = (half > 0) ? half : 1;
+                   if (target > max_n) target = max_n;
+                   while (got < target) {
+                     if (got > 0) {
+                       b = ___INT(___atomic_word_load(bp, 4));
+                       if (t >= b) break;
+                     }
+                     {
+                       ___SCMOBJ val = ___gc_atomic_slot_load(&svec[t & mask], 0);
+                       ___WORD prev_t = ___atomic_word_cas(tp, ___FIX(t), ___FIX(t + 1), 4);
+                       if (prev_t == ___FIX(t)) {
+                         ___WORD *dp = &dvec[start + got];
+                         if (___EXPECT_FALSE(___ps->mem.satb_active_ != 0)) {
+                           ___SCMOBJ old_d = ___CAST(___SCMOBJ, *dp);
+                           if (___MEM_ALLOCATED(old_d))
+                             ___EXT(___gc_satb_barrier_val)(___ps, old_d);
+                         }
+                         if (___MEM_ALLOCATED(val))
+                           ___GC_WRITE_BARRIER(___ps, dst, dp, val);
+                         *dp = ___CAST(___WORD, val);
+                         got++;
+                         t++;
+                       } else {
+                         if (got > 0 || ___INT(prev_t) >= b) break;
+                         if (attempt == 0)
+                           ___gc_cas_contention_backoff(___ps, tp, 0);
+                         break;
+                       }
+                     }
+                   }
+                 }
+               }
+             } else {
+               ___CPU_RELAX();
+             }
+             ___RESULT = ___FIX(got);"
+            dq dst start max-n)
+           ;; Interpreted fallback
+           (let* ((avail (ws-deque-size dq))
+                  (half (##fxarithmetic-shift-right avail 1))
+                  (want (if (##fx> half 0) half 1))
+                  (target (if (##fx< want max-n) want max-n)))
+             (if (##fx<= avail 0)
+                 0
+                 (let loop ((got 0))
+                   (if (##fx< got target)
+                       (let ((r (%ws-steal-raw! dq %ws-empty)))
+                         (if (%imm-sentinel-empty? r %ws-empty)
+                             got
+                             (begin
+                               (##vector-set! dst (##fx+ start got) r)
+                               (loop (##fx+ got 1)))))
+                       got))))))
+      (%raise-bad-type (macro-type-ws-deque) ws-deque-try-steal-batch! dq)))
 
 ;;;============================================================================
 ;;; 4. Wait-Free-Read / Lock-Free-Write Sharded Concurrent Hash Table

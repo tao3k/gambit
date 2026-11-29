@@ -406,6 +406,8 @@ end-of-code
        || pending_demand==1
        || ___ps->group_demand_active
        || (___ps->heap_limit && ___ps->context->hp>___ps->heap_limit)
+       || (___ps->primlock_depth == 0
+           && ___EXPECT_FALSE(___WORD_LOAD_RELAXED(&___ps->mem.primlock_gc_deferred_) != 0))
 #ifdef ___CALL_GC_FREQUENTLY
        || --___ps->mem.gc_calls_to_punt_ < 0
 #endif
@@ -427,6 +429,8 @@ end-of-code
        if (pending_demand!=1
            && !___ps->group_demand_active
            && !___FP_AFTER(___fp,___ps->context->stack_limit)
+           && !(___ps->primlock_depth == 0
+                && ___WORD_LOAD_RELAXED(&___ps->mem.primlock_gc_deferred_) != 0)
            && (!(___ps->heap_limit && ___ps->context->hp>___ps->heap_limit)
                || ___heap_continue_on_free_section(___ps)))
          overflow = 0;

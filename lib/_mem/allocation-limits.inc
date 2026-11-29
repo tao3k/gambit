@@ -189,6 +189,7 @@ ___PSDKR)
                   adjust_msections (&the_msections, before_n + 1);
                   if (the_msections->nb_sections > before_n)
                     {
+                      ___WORD_STORE_RELAXED(&___ps->mem.primlock_gc_deferred_, 1);
                       heap_size = compute_heap_size ();
                       next_stack_msection_without_locking (___ps);
                       ALLOC_MEM_UNLOCK();
@@ -486,6 +487,7 @@ ___PSDKR)
                 adjust_msections (&the_msections, before_n + 1);
                 if (the_msections->nb_sections > before_n)
                   {
+                    ___WORD_STORE_RELAXED(&___ps->mem.primlock_gc_deferred_, 1);
                     heap_size = compute_heap_size ();
                     next_heap_msection_without_locking (___ps);
                   }
@@ -502,6 +504,13 @@ ___PSDKR)
         return 2;
       }
   }
+
+  if (___EXPECT_FALSE(___WORD_LOAD_RELAXED(&___ps->mem.primlock_gc_deferred_) != 0) &&
+      ___ps->primlock_depth == 0)
+    {
+      ___WORD_STORE_RELAXED(&___ps->mem.primlock_gc_deferred_, 0);
+      return 1; /* flush deferred primlock msection growth at safe GC point */
+    }
 
   return 0;
 }
@@ -1458,6 +1467,12 @@ ___PSDKR)
 
   {
     ___virtual_machine_state vm = ___VMSTATE_FROM_PSTATE(___ps);
+    if (___EXPECT_FALSE(___WORD_LOAD_RELAXED(&___ps->mem.primlock_gc_deferred_) != 0) &&
+        ___ps->primlock_depth == 0)
+      {
+        ___WORD_STORE_RELAXED(&___ps->mem.primlock_gc_deferred_, 0);
+        return 1; /* flush deferred primlock msection growth at safe GC point */
+      }
 #ifndef ___DISABLE_GENERATIONAL_GC
     if (___EXPECT_FALSE(___WORD_LOAD_RELAXED(&vm->mem.phantom_gc_needed_) != 0) &&
         ___ps->primlock_depth == 0)
@@ -1554,6 +1569,7 @@ ___PSDKR)
             adjust_msections (&the_msections, before_n + 1);
             if (the_msections->nb_sections > before_n)
               {
+                ___WORD_STORE_RELAXED(&___ps->mem.primlock_gc_deferred_, 1);
                 heap_size = compute_heap_size ();
                 if (___gc_resume_heap_needs_refill(alloc_heap_ptr,alloc_heap_limit,___MSECTION_FUDGE))
                   next_heap_msection_without_locking (___ps);

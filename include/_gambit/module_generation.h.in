@@ -361,7 +361,9 @@ ___BEGIN_ALLOC_SUBTYPED(___MAKE_HD_WORDS(n,___sBOXVALUES));
 (___INTERRUPT_AFTER_MASKING(flags) != ___FIX(0))
 
 #define ___STACK_TRIP_ON_IF_INTERRUPT_REQ() \
-if (___INTERRUPT_REQ(___INTERRUPT_FLAGS())) \
+if (___INTERRUPT_REQ(___INTERRUPT_FLAGS()) || \
+    (___EXPECT_FALSE(___WORD_LOAD_RELAXED(&___ps->mem.primlock_gc_deferred_) != 0) && \
+     ___ps->primlock_depth == 0)) \
   ___STACK_TRIP_ON()
 
 #define ___INTERRUPT_MASK_SET(mask) \

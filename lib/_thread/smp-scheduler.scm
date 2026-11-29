@@ -572,6 +572,7 @@
                                         (local-contended? saw-contended?))
                                (cond ((or (##eq? cand victim-processor)
                                           (##fx>= hops 4))
+                                      (macro-processor-runq-clear-if-empty! victim-processor)
                                       (macro-unlock-processor! victim-processor)
                                       (loop (##fx+ k 1) local-contended?))
 
@@ -623,6 +624,10 @@
                     (##fx+ steal-retry 1)))
 
                  (begin
+
+                   ;; Self-clean this processor's runqueue summary bit under
+                   ;; lock(self-proc) before entering idle or device wait.
+                   (macro-processor-runq-clear-if-empty! self-proc)
 
                    ;; Check if there are threads waiting for a timeout
                    ;; or for a device to become ready.

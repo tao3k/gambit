@@ -35,6 +35,7 @@
     ws-deque-try-pop-or!
     ws-deque-try-steal!
     ws-deque-try-steal-or!
+    ws-deque-try-steal-batch!
     ws-deque-size
 
     ;; Wait-free-read / lock-free-write sharded concurrent hash table

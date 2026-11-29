@@ -386,6 +386,8 @@ ___processor_state ___ps;)
   ___ps->mem.cas_backoff_rng_ = 0u;
   ___ps->mem.empty_yield_streak_ = 0u;
   ___ps->mem.spawn_cursor_ = 0u;
+  ___ps->mem.primlock_gc_deferred_ = 0;
+  ___ps->mem.runq_bit_active_ = 0;
   memset(&___ps->mem.card_hints_, 0, sizeof(___ps->mem.card_hints_));
   memset(&___ps->mem.still_hints_, 0, sizeof(___ps->mem.still_hints_));
   ___ps->mem.satb_active_ = 0;

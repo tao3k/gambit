@@ -499,40 +499,50 @@
   `(let ((p ,proc))
      (##not (##eq? (macro-struct-slot-acquire p 7) p))))
 
-;; Wait-free runqueue non-empty summary updates (always called while holding
-;; the target processor's low-level lock, serializing transitions per id while
-;; keeping distinct processor bits interference-free; id >= word bits updates
-;; the unbounded runq_nonempty_hi_ counter).
+;; Lazy self-cleaning wait-free runqueue non-empty summary updates (always
+;; called while holding the target processor's low-level lock, serializing
+;; transitions per id while keeping distinct processor bits interference-free;
+;; id >= word bits updates the unbounded runq_nonempty_hi_ counter).
+;; Hot local dequeues perform zero global RMWs; stale bits are cleared lazily
+;; under lock(proc) upon idle entry or when a thief observes an empty victim.
 (##define-macro (macro-processor-runq-insert! proc thread)
-  `(let* ((p ,proc)
-          (was-empty (##eq? (macro-btq-leftmost p) p)))
+  `(let ((p ,proc))
      (##btq-insert! p ,thread)
-     (if was-empty
-         (##c-code
-          "___WORD id = ___INT(___ARG1);
-           ___virtual_machine_state vm = ___VMSTATE_FROM_PSTATE(___ps);
-           if (id >= 0 && id < ___WORD_WIDTH)
-             ___WORD_FETCH_OR_RELEASE(
-               &vm->mem.runq_nonempty_mask_,
-               ___CAST(___WORD, ___CAST(___UWORD, 1) << id));
-           else if (id >= ___WORD_WIDTH)
-             ___WORD_FETCH_ADD_RELEASE(&vm->mem.runq_nonempty_hi_, 1);
-           ___RESULT = ___VOID;"
-          (macro-processor-id p)))))
+     (##c-code
+      "___WORD id = ___INT(___ARG1);
+       ___virtual_machine_state vm = ___VMSTATE_FROM_PSTATE(___ps);
+       ___processor_state tps = ___PSTATE_FROM_PROCESSOR_ID(id, vm);
+       if (tps->mem.runq_bit_active_ == 0) {
+         tps->mem.runq_bit_active_ = 1;
+         if (id >= 0 && id < ___WORD_WIDTH)
+           ___WORD_FETCH_OR_RELEASE(
+             &vm->mem.runq_nonempty_mask_,
+             ___CAST(___WORD, ___CAST(___UWORD, 1) << id));
+         else if (id >= ___WORD_WIDTH)
+           ___WORD_FETCH_ADD_RELEASE(&vm->mem.runq_nonempty_hi_, 1);
+       }
+       ___RESULT = ___VOID;"
+      (macro-processor-id p))))
 
 (##define-macro (macro-processor-runq-remove! proc thread)
+  `(##btq-remove! ,thread))
+
+(##define-macro (macro-processor-runq-clear-if-empty! proc)
   `(let ((p ,proc))
-     (##btq-remove! ,thread)
      (if (##eq? (macro-btq-leftmost p) p)
          (##c-code
           "___WORD id = ___INT(___ARG1);
            ___virtual_machine_state vm = ___VMSTATE_FROM_PSTATE(___ps);
-           if (id >= 0 && id < ___WORD_WIDTH)
-             ___WORD_FETCH_AND_RELEASE(
-               &vm->mem.runq_nonempty_mask_,
-               ___CAST(___WORD, ~(___CAST(___UWORD, 1) << id)));
-           else if (id >= ___WORD_WIDTH)
-             ___WORD_FETCH_ADD_RELEASE(&vm->mem.runq_nonempty_hi_, -1);
+           ___processor_state tps = ___PSTATE_FROM_PROCESSOR_ID(id, vm);
+           if (tps->mem.runq_bit_active_ != 0) {
+             tps->mem.runq_bit_active_ = 0;
+             if (id >= 0 && id < ___WORD_WIDTH)
+               ___WORD_FETCH_AND_RELEASE(
+                 &vm->mem.runq_nonempty_mask_,
+                 ___CAST(___WORD, ~(___CAST(___UWORD, 1) << id)));
+             else if (id >= ___WORD_WIDTH)
+               ___WORD_FETCH_ADD_RELEASE(&vm->mem.runq_nonempty_hi_, -1);
+           }
            ___RESULT = ___VOID;"
           (macro-processor-id p)))))
 

@@ -2484,7 +2484,14 @@ ___TICKETLOCK_UNLOCK2(___FIELD(STRUCTURE,obj,___INT(next)),___FIELD(STRUCTURE,ob
 #define ___PRIMITIVETRYLOCK(obj,next,current) \
   (___PRIMTRYLOCK(obj,next,current) ? (++___ps->primlock_depth, 1) : 0)
 #define ___PRIMITIVEUNLOCK(obj,next,current) \
-  do { if (___ps->primlock_depth > 0) ___ps->primlock_depth--; ___PRIMUNLOCK(obj,next,current) } while (0);
+  do { \
+    ___PRIMUNLOCK(obj,next,current) \
+    if (___ps->primlock_depth > 0 && --___ps->primlock_depth == 0 && \
+        ___EXPECT_FALSE(___WORD_LOAD_RELAXED(&___ps->mem.primlock_gc_deferred_) != 0) && \
+        ___ps->context != 0) { \
+      ___STACK_TRIP_ON(); \
+    } \
+  } while (0);
 
 #endif
 

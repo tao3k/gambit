@@ -177,6 +177,7 @@
          (##void))
        (let scan ((cand (macro-btq-leftmost victim)) (hops 0))
          (cond ((or (##eq? cand victim) (##fx>= hops 4))
+                (macro-processor-runq-clear-if-empty! victim)
                 (macro-unlock-processor! victim)
                 (macro-unlock-current-processor!)
                 (macro-unlock-current-thread!)
@@ -363,6 +364,8 @@
 
              ;;TODO: reenable
              ;;(macro-thread-unboost-and-clear-quantum-used! (macro-current-thread))
+
+             (macro-processor-runq-clear-if-empty! (macro-current-processor))
 
              ;; release low-level lock of processor
              (macro-unlock-current-processor!)

@@ -538,6 +538,12 @@ unsigned int cas_backoff_streak_;
 unsigned int cas_backoff_rng_;
 unsigned int empty_yield_streak_;
 unsigned int spawn_cursor_;
+/* Deferred GC request recorded when emergency msection growth happens while
+ * primlock_depth > 0; armed on outer primlock release and flushed at poll. */
+___VOLATILE ___WORD primlock_gc_deferred_;
+/* Lock-serialized mirror of this processor's bit in vm->mem.runq_nonempty_mask_
+ * (or contribution to runq_nonempty_hi_); avoids redundant global RMWs. */
+___WORD runq_bit_active_;
 
 #ifdef ___DEBUG_GARBAGE_COLLECT
 
