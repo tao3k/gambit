@@ -64,6 +64,7 @@ typedef struct ___msect
 #define ___GC_MAJOR_MARKING        1
 #define ___GC_MAJOR_SWEEPING       2
 #define ___GC_SATB_BUF_CAP         256
+#define ___GC_SATB_SEEN_CAP        64
 #define ___GC_MAJOR_LOCAL_MARK_CAP 128
 
 /* Destination scan ownership is outside Scheme payload/header coordinates. */
@@ -499,6 +500,7 @@ ___UWORD wb_young_span_;
 unsigned int satb_count_;
 unsigned int satb_overflow_;
 ___SCMOBJ *satb_buf_;
+___UWORD satb_seen_epoch_;
 unsigned int major_mark_local_count_;
 ___SCMOBJ *major_mark_local_buf_;
 /* Per-processor overflow scratch for keyword procedures with > 32 keyword parameters */

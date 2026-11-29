@@ -2005,6 +2005,7 @@ ___IMP_FUNC(void,___gc_primlock_wait_slow)
 ___IMP_FUNC(void,___gc_primlock_wake_all)
    ___P((volatile ___WORD *current),
         ());
+___IMP_FUNC(void,___gc_yield_os_hint) ___PVOID;
 /* Generated write groups share one admission and mapped-retry protocol. */
 ___IMP_FUNC(int,___handler_spill_backed)
    ___P((___processor_state ps, ___WORD *fp), ());

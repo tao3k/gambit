@@ -747,7 +747,9 @@ ___HIDDEN void major_shade_obj_ex
   major_shade_obj_q(vm, 0, val, allow_alloc);
 }
 
-/* Non-allocating, non-collecting SATB pre-store and weak-read barriers. */
+/* Non-allocating, non-collecting SATB pre-store and weak-read barriers.
+ * Filters local young nursery, cached young objects, out-of-snapshot addresses
+ * (address-only, data-race free), and within-epoch duplicates before buffering. */
 ___EXP_FUNC(void,___gc_satb_barrier_val)
    ___P((___processor_state ___ps,
          ___SCMOBJ old_val),
@@ -757,24 +759,76 @@ ___processor_state ___ps;
 ___SCMOBJ old_val;)
 {
   ___virtual_machine_state vm;
+  ___WORD *body;
+  ___UWORD body_a;
+  ___UWORD hdr_a;
+  ___UWORD lo;
+  ___UWORD hi;
+  ___SCMOBJ *seen = 0;
+  unsigned int sidx = 0u;
   unsigned int i;
 
   if (___ps == 0 || !___MEM_ALLOCATED(old_val))
     return;
 
+  body = ___BODY0(old_val);
+  body_a = ___CAST(___UWORD, body);
+  hdr_a = ___CAST(___UWORD, body - 1);
+
+  /* Fast-skip objects allocated in this processor's active young nursery:
+   * young msections are never part of the immutable mature Initial Mark snapshot. */
+  lo = ___CAST(___UWORD, ___ps->mem.alloc_heap_start_);
+  hi = ___CAST(___UWORD, ___ps->mem.alloc_heap_limit_);
+  if (hdr_a - lo < hi - lo)
+    return;
+
+  /* Fast-skip cached young objects (cleared on every STW / local nursery GC). */
+  if (body_a - ___ps->mem.wb_young_lo_ < ___ps->mem.wb_young_span_)
+    return;
+
+  vm = ___VMSTATE_FROM_PSTATE(___ps);
+  if (vm != 0)
+    {
+      int in_mature = (vm->mem.nb_msections_mature_ > 0) &&
+                      (hdr_a - vm->mem.mature_addr_lo_ < vm->mem.mature_addr_span_);
+      int in_still = (vm->mem.major_still_bases_count_ > 0 && vm->mem.major_still_span_ != 0) &&
+                     (___CAST(___UWORD, body - ___STILL_BODY) - vm->mem.major_still_lo_ <
+                      vm->mem.major_still_span_);
+      if (!in_mature && !in_still)
+        return;
+
+      if (___ps->mem.satb_buf_ != 0)
+        {
+          ___UWORD ep = vm->mem.major_epoch_;
+          seen = ___ps->mem.satb_buf_ + ___GC_SATB_BUF_CAP;
+          sidx = ___CAST(unsigned int, ((body_a >> 4) ^ (body_a >> 13)) & (___GC_SATB_SEEN_CAP - 1u));
+          if (___ps->mem.satb_seen_epoch_ != ep)
+            {
+              memset(seen, 0, ___GC_SATB_SEEN_CAP * sizeof(___SCMOBJ));
+              ___ps->mem.satb_seen_epoch_ = ep;
+            }
+          else if (seen[sidx] == old_val)
+            {
+              return;
+            }
+        }
+    }
+
   if (___ps->mem.satb_buf_ != 0 && ___ps->mem.satb_count_ < ___GC_SATB_BUF_CAP)
     {
       ___ps->mem.satb_buf_[___ps->mem.satb_count_++] = old_val;
+      if (seen != 0)
+        seen[sidx] = old_val;
       return;
     }
 
   /* Local SATB buffer full: flush into lock-free local mark buffer (spilling
    * to global without allocating). Sticky satb_overflow_ triggers full Remark
    * recovery if global stack capacity is exceeded. */
-  vm = ___VMSTATE_FROM_PSTATE(___ps);
   if (vm == 0 || ___WORD_LOAD_ACQUIRE(&vm->mem.major_phase_) != ___GC_MAJOR_MARKING)
     {
       ___ps->mem.satb_count_ = 0;
+      ___ps->mem.satb_seen_epoch_ = 0;
       return;
     }
 
@@ -802,6 +856,8 @@ ___SCMOBJ old_val;)
       ___ps->mem.satb_count_ = 0;
       major_shade_obj_q(vm, 0, old_val, 0);
     }
+  if (seen != 0)
+    seen[sidx] = old_val;
 }
 
 ___EXP_FUNC(void,___gc_satb_barrier_slot)
@@ -1520,6 +1576,7 @@ ___HIDDEN void major_initial_mark_begin(___virtual_machine_state vm)
       ___processor_state ps = ___PSTATE_FROM_PROCESSOR_ID(p, vm);
       ps->mem.satb_count_ = 0;
       ps->mem.satb_overflow_ = 0;
+      ps->mem.satb_seen_epoch_ = 0;
       ps->mem.major_mark_local_count_ = 0;
       ps->mem.stack_watermark_epoch_ = vm->mem.major_epoch_;
       ___WORD_STORE_RELEASE(&ps->mem.satb_active_, 1);
@@ -2319,6 +2376,7 @@ ___HIDDEN void major_remark_phase_b_coord(___virtual_machine_state vm)
       ps->mem.stack_watermark_epoch_ = 0;
       ps->mem.satb_count_ = 0;
       ps->mem.satb_overflow_ = 0;
+      ps->mem.satb_seen_epoch_ = 0;
       ps->mem.major_mark_local_count_ = 0;
     }
 
@@ -3152,6 +3210,7 @@ ___HIDDEN void major_abort_for_full_compacting_gc(___virtual_machine_state vm)
       ps->mem.stack_watermark_epoch_ = 0;
       ps->mem.satb_count_ = 0;
       ps->mem.satb_overflow_ = 0;
+      ps->mem.satb_seen_epoch_ = 0;
       ps->mem.major_mark_local_count_ = 0;
     }
 }

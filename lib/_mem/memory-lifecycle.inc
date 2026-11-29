@@ -385,8 +385,9 @@ ___processor_state ___ps;)
   ___ps->mem.satb_active_ = 0;
   ___ps->mem.satb_count_ = 0;
   ___ps->mem.satb_overflow_ = 0;
+  ___ps->mem.satb_seen_epoch_ = 0;
   ___ps->mem.satb_buf_ =
-    ___CAST(___SCMOBJ*, ___ALLOC_MEM(___GC_SATB_BUF_CAP * sizeof(___SCMOBJ)));
+    ___CAST(___SCMOBJ*, ___ALLOC_MEM((___GC_SATB_BUF_CAP + ___GC_SATB_SEEN_CAP) * sizeof(___SCMOBJ)));
   ___ps->mem.major_mark_local_count_ = 0;
   ___ps->mem.major_mark_local_buf_ =
     ___CAST(___SCMOBJ*, ___ALLOC_MEM(___GC_MAJOR_LOCAL_MARK_CAP * sizeof(___SCMOBJ)));
@@ -539,6 +540,7 @@ ___virtual_machine_state ___vms;)
       {
         ___PSTATE_FROM_PROCESSOR_ID(source,___vms)->mem.rc_domain_ = 0;
         ___PSTATE_FROM_PROCESSOR_ID(source,___vms)->mem.satb_buf_ = 0;
+        ___PSTATE_FROM_PROCESSOR_ID(source,___vms)->mem.satb_seen_epoch_ = 0;
         ___PSTATE_FROM_PROCESSOR_ID(source,___vms)->mem.major_mark_local_buf_ = 0;
         ___PSTATE_FROM_PROCESSOR_ID(source,___vms)->mem.rest_key_scratch_ = 0;
         ___PSTATE_FROM_PROCESSOR_ID(source,___vms)->mem.rest_key_scratch_cap_ = 0;

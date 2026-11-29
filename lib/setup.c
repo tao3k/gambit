@@ -544,11 +544,17 @@ ___virtual_machine_state ___vms;)
 #define SYNC_ACK_MSG(var) ___WORD_STORE_RELEASE(&(var),SYNC_WAITING)
 
 #if defined(___GC_HAVE_DARWIN_FUTEX) || defined(___GC_HAVE_LINUX_FUTEX)
-#define SYNC_GET_MSG_SPIN_TIMEOUT 4096
+#define SYNC_GET_MSG_SPIN_TIMEOUT_SMALL 1024
+#define SYNC_GET_MSG_SPIN_TIMEOUT_WIDE  256
+#define SYNC_GET_MSG_SPIN_TIMEOUT_FOR(nproc) \
+  (((nproc) <= 4) \
+     ? SYNC_GET_MSG_SPIN_TIMEOUT_SMALL \
+     : SYNC_GET_MSG_SPIN_TIMEOUT_WIDE)
 
-#define SYNC_GET_MSG(expr) \
+#define SYNC_GET_MSG(expr, nproc) \
 do { \
-     int loops_left = SYNC_GET_MSG_SPIN_TIMEOUT; \
+     int spin_timeout = SYNC_GET_MSG_SPIN_TIMEOUT_FOR(nproc); \
+     int loops_left = spin_timeout; \
      while ((expr) == SYNC_WAITING) \
        { \
          ___DEV_RESTORE_INSIDE_BARRIER() \
@@ -558,7 +564,7 @@ do { \
              ___VOLATILE uint32_t *seq_p = ___CAST(___VOLATILE uint32_t*, &___ps->sync_futex_seq); \
              ___VOLATILE uint32_t *wt_p = ___CAST(___VOLATILE uint32_t*, &___ps->sync_futex_waiters); \
              uint32_t seq = __atomic_load_n(seq_p, __ATOMIC_ACQUIRE); \
-             loops_left = SYNC_GET_MSG_SPIN_TIMEOUT; \
+             loops_left = spin_timeout; \
              (void)__atomic_fetch_add(wt_p, 1u, __ATOMIC_SEQ_CST); \
              if ((expr) == SYNC_WAITING) \
                ___gc_futex_wait_u32(seq_p, seq); \
@@ -567,9 +573,10 @@ do { \
        } \
    } while (0)
 
-#define SYNC_GET_MSG_SPIN_MARK(expr, allow_spin_mark) \
+#define SYNC_GET_MSG_SPIN_MARK(expr, allow_spin_mark, nproc) \
 do { \
-     int loops_left = SYNC_GET_MSG_SPIN_TIMEOUT; \
+     int spin_timeout = SYNC_GET_MSG_SPIN_TIMEOUT_FOR(nproc); \
+     int loops_left = spin_timeout; \
      int spin_slices_left = 4; \
      while ((expr) == SYNC_WAITING) \
        { \
@@ -586,7 +593,7 @@ do { \
              ___VOLATILE uint32_t *seq_p = ___CAST(___VOLATILE uint32_t*, &___ps->sync_futex_seq); \
              ___VOLATILE uint32_t *wt_p = ___CAST(___VOLATILE uint32_t*, &___ps->sync_futex_waiters); \
              uint32_t seq = __atomic_load_n(seq_p, __ATOMIC_ACQUIRE); \
-             loops_left = SYNC_GET_MSG_SPIN_TIMEOUT; \
+             loops_left = spin_timeout; \
              (void)__atomic_fetch_add(wt_p, 1u, __ATOMIC_SEQ_CST); \
              if ((expr) == SYNC_WAITING) \
                ___gc_futex_wait_u32(seq_p, seq); \
@@ -607,9 +614,10 @@ do { \
 #else
 #define SYNC_GET_MSG_SPIN_TIMEOUT 8000
 
-#define SYNC_GET_MSG(expr) \
+#define SYNC_GET_MSG(expr, nproc) \
 do { \
      int loops_left = SYNC_GET_MSG_SPIN_TIMEOUT; \
+     (void)(nproc); \
      while ((expr) == SYNC_WAITING) \
        { \
          ___DEV_RESTORE_INSIDE_BARRIER() \
@@ -631,10 +639,11 @@ do { \
 /* Opportunistic STW entry spin-wait concurrent major marking.
  * Used exclusively during upward tree reduction on STW entry (first_iter != 0),
  * strictly BEFORE upward SYNC_SEND_MSG release publication. */
-#define SYNC_GET_MSG_SPIN_MARK(expr, allow_spin_mark) \
+#define SYNC_GET_MSG_SPIN_MARK(expr, allow_spin_mark, nproc) \
 do { \
      int loops_left = SYNC_GET_MSG_SPIN_TIMEOUT; \
      int spin_slices_left = 4; \
+     (void)(nproc); \
      while ((expr) == SYNC_WAITING) \
        { \
          ___DEV_RESTORE_INSIDE_BARRIER() \
@@ -999,7 +1008,7 @@ int allow_spin_mark;)
       int sid1;
       ___sync_op_struct sop1;
 
-      SYNC_GET_MSG_SPIN_MARK(sid1 = ___WORD_LOAD_ACQUIRE(&___ps->sync_id1), allow_spin_mark);
+      SYNC_GET_MSG_SPIN_MARK(sid1 = ___WORD_LOAD_ACQUIRE(&___ps->sync_id1), allow_spin_mark, n);
       sop1 = ___ps->sync_op1;
       SYNC_ACK_MSG(___ps->sync_id1);
 
@@ -1032,7 +1041,7 @@ int allow_spin_mark;)
           int sid2;
           ___sync_op_struct sop2;
 
-          SYNC_GET_MSG_SPIN_MARK(sid2 = ___WORD_LOAD_ACQUIRE(&___ps->sync_id2), allow_spin_mark);
+          SYNC_GET_MSG_SPIN_MARK(sid2 = ___WORD_LOAD_ACQUIRE(&___ps->sync_id2), allow_spin_mark, n);
           sop2 = ___ps->sync_op2;
           SYNC_ACK_MSG(___ps->sync_id2);
 
@@ -1130,7 +1139,7 @@ int allow_spin_mark;)
        * Wait for parent to reply with winning operation.
        */
 
-      SYNC_GET_MSG(sid = ___WORD_LOAD_ACQUIRE(&___ps->sync_id0));
+      SYNC_GET_MSG(sid = ___WORD_LOAD_ACQUIRE(&___ps->sync_id0), n);
       sop = ___ps->sync_op0;
       SYNC_ACK_MSG(___ps->sync_id0);
     }
@@ -1211,11 +1220,12 @@ ___PSDKR)
           else
             {
               int spins = 0;
+              int spin_limit = (target <= 4) ? 1024 : 256;
               uint32_t expected_base = my_gen << 1;
               uint32_t waiter_word = expected_base | 1u;
               while ((__atomic_load_n(&life->fast_bar_gen, __ATOMIC_ACQUIRE) >> 1) == my_gen)
                 {
-                  if (spins < 4096)
+                  if (spins < spin_limit)
                     {
                       ___CPU_RELAX();
                       spins++;
@@ -2062,6 +2072,16 @@ volatile ___WORD *current;)
     gc_futex_wake_all_word(current);
 #else
   (void)current;
+#endif
+}
+
+
+___EXP_FUNC(void,___gc_yield_os_hint) ___PVOID
+{
+#ifndef ___SINGLE_THREADED_VMS
+  ___THREAD_YIELD();
+#else
+  ___CPU_RELAX();
 #endif
 }
 
@@ -7625,6 +7645,9 @@ ___HIDDEN void setup_dynamic_linking ___PVOID
 
   ___GSTATE->___gc_primlock_wake_all
     = ___gc_primlock_wake_all;
+
+  ___GSTATE->___gc_yield_os_hint
+    = ___gc_yield_os_hint;
 
   ___GSTATE->___setup_vmstate
     = ___setup_vmstate;

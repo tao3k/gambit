@@ -391,6 +391,7 @@ ___HIDDEN ___BOOL try_local_young_still_gc
     ___ps->mem.wb_last_card_lo_ = 0;
     ___ps->mem.wb_young_lo_ = 0;
     ___ps->mem.wb_young_span_ = 0;
+    ___ps->mem.satb_seen_epoch_ = 0;
     return freed_words >= requested_words_still;
   }
 #endif
@@ -893,6 +894,7 @@ ___HIDDEN ___BOOL try_local_movable_nursery_gc_ext
       ___ps->mem.wb_last_card_lo_ = 0;
       ___ps->mem.wb_young_lo_ = 0;
       ___ps->mem.wb_young_span_ = 0;
+      ___ps->mem.satb_seen_epoch_ = 0;
       return 1;
     }
 
@@ -989,6 +991,7 @@ ___HIDDEN ___BOOL try_local_movable_nursery_gc_ext
     ___ps->mem.wb_last_card_lo_ = 0;
     ___ps->mem.wb_young_lo_ = 0;
     ___ps->mem.wb_young_span_ = 0;
+    ___ps->mem.satb_seen_epoch_ = 0;
     return 1;
   }
 #endif

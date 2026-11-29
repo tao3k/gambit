@@ -1232,6 +1232,22 @@
   (control-state    init: #f)
 )
 
+;; Publish-once atomic accessors for thread mailbox slot (structure index 29).
+(##define-macro (macro-thread-mailbox-atomic-ref thread)
+  `(##c-code
+    "___WORD *___s = ___BODY_AS(___ARG1, ___tSTRUCTURE) + 29;
+     ___RESULT = ___gc_atomic_slot_load(___s, 1);"
+    ,thread))
+
+(##define-macro (macro-thread-mailbox-atomic-set! thread mb)
+  `(##c-code
+    "___WORD *___s = ___BODY_AS(___ARG1, ___tSTRUCTURE) + 29;
+     ___gc_atomic_slot_store_release(
+       ___ps, ___ARG1, ___s, ___ARG2,
+       ___EXT(___gc_write_barrier_slow), ___EXT(___gc_satb_barrier_val));
+     ___RESULT = ___VOID;"
+    ,thread ,mb))
+
 ;;; Access to floating point fields.
 
 (##define-macro (macro-timeout f)                  `(##f64vector-ref ,f 0))

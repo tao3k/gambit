@@ -2576,6 +2576,7 @@ ___HIDDEN void finalize_gc_sections(___virtual_machine_state vm)
       ps->mem.wb_last_card_lo_ = 0;
       ps->mem.wb_young_lo_ = 0;
       ps->mem.wb_young_span_ = 0;
+      ps->mem.satb_seen_epoch_ = 0;
       ps->mem.still_hints_.count = 0;
       ps->mem.still_hints_.overflow = 0;
       ___gc_card_reset_epoch(&ps->mem.card_hints_, g->epoch + 1, 0, 0, 0);

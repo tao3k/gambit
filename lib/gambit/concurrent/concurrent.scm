@@ -723,8 +723,10 @@
               break;
             }
           }
-          if (attempt == 0) ___CPU_RELAX();
+          ___gc_cas_contention_backoff(tp, 1);
         }
+      } else {
+        ___CPU_RELAX();
       }
       ___RESULT = res;"
      ,dq)

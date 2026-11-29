@@ -2052,7 +2052,23 @@
   ;; not saturate the cache coherency fabric or starve peer cores.
   (let ((p (macro-current-processor)))
     (if (##eq? (macro-btq-leftmost-atomic-ref p) p)
-        (##c-code "___CPU_RELAX(); ___RESULT = ___VOID;")
+        (##c-code
+         "#if defined(__GNUC__) || defined(__clang__)
+          static _Thread_local unsigned int ___y_streak = 0u;
+          unsigned int ___s = ++___y_streak;
+          if (___s < 8u) {
+            ___CPU_RELAX();
+          } else if (___s < 64u) {
+            int ___k;
+            for (___k = 0; ___k < 8; ___k++) ___CPU_RELAX();
+          } else {
+            ___y_streak = 0u;
+            ___EXT(___gc_yield_os_hint)();
+          }
+          #else
+          ___CPU_RELAX();
+          #endif
+          ___RESULT = ___VOID;")
         (begin
           ;; acquire low-level lock of the thread
           (macro-lock-current-thread!)
@@ -3693,20 +3709,17 @@
 
 (define-prim (##thread-mailbox-get! thread)
   (##declare (not interrupts-enabled))
-  ;; One published identity, including when first senders race. Allocation and
-  ;; heap checking precede the low-level commit lock; no mailbox lock is nested.
-  (macro-lock-thread! thread)
-  (let ((mb (macro-thread-mailbox thread)))
-    (macro-unlock-thread! thread)
-    (or mb
-        (let ((candidate (macro-make-mailbox)))
-          (##check-heap-limit)
-          (macro-lock-thread! thread)
-          (let ((mb (macro-thread-mailbox thread)))
-            (if (##not mb)
-                (macro-thread-mailbox-set! thread candidate))
-            (macro-unlock-thread! thread)
-            (or mb candidate))))))
+  ;; Publish-once lock-free Acquire fast path: once created under thread lock,
+  ;; a thread's mailbox identity is immutable for the lifetime of the thread.
+  (or (macro-thread-mailbox-atomic-ref thread)
+      (let ((candidate (macro-make-mailbox)))
+        (##check-heap-limit)
+        (macro-lock-thread! thread)
+        (let ((mb (macro-thread-mailbox-atomic-ref thread)))
+          (if (##not mb)
+              (macro-thread-mailbox-atomic-set! thread candidate))
+          (macro-unlock-thread! thread)
+          (or mb candidate)))))
 
 (define-prim (##thread-mailbox-rewind)
   (##declare (not interrupts-enabled))
@@ -3750,8 +3763,14 @@
   (let* ((mb (##thread-mailbox-get! (macro-current-thread)))
          (mutex (macro-mailbox-mutex mb)))
     ;; Every FIFO/cursor access shares one mutation permit. Timeout conversion
-    ;; remains lazy, outside the permit and performed only once per call.
-    (let loop ((timeout-ready? #f) (timeout #f))
+    ;; remains lazy, outside the permit and performed only once per call;
+    ;; absent/#f timeouts pre-resolve to #t (wait indefinitely) to skip the
+    ;; redundant unlock/relock round-trip.
+    (let ((no-timeout?
+           (or (##eq? absrel-timeout (macro-absent-obj))
+               (##not absrel-timeout))))
+      (let loop ((timeout-ready? no-timeout?)
+                 (timeout no-timeout?))
       (##check-heap-limit)
       (macro-mutex-lock-anonymously! mutex #f)
       (let* ((cursor (macro-mailbox-cursor mb))
@@ -3788,7 +3807,7 @@
                       (if (##eq? timeout-val (macro-absent-obj))
                           (##raise-mailbox-receive-timeout-exception
                            prim absrel-timeout timeout-val)
-                          timeout-val)))))))))
+                          timeout-val))))))))))
 
 (define-prim (thread-mailbox-next
               #!optional
@@ -3858,12 +3877,15 @@
 (define-prim (thread-send thread obj)
   (macro-force-vars (thread)
     (macro-check-thread thread 1 (thread-send thread obj)
-      (begin
-        (macro-lock-thread! thread)
-        (macro-check-initialized-thread thread (thread-send thread obj)
-          (let ((mb (macro-thread-mailbox thread)))
-            (macro-unlock-thread! thread)
-            (##thread-send-with-mb thread mb obj)))))))
+      (let ((mb (macro-thread-mailbox-atomic-ref thread)))
+        (if mb
+            (##thread-send-with-mb thread mb obj)
+            (begin
+              (macro-lock-thread! thread)
+              (macro-check-initialized-thread thread (thread-send thread obj)
+                (let ((mb (macro-thread-mailbox-atomic-ref thread)))
+                  (macro-unlock-thread! thread)
+                  (##thread-send-with-mb thread mb obj)))))))))
 
 ;;;----------------------------------------------------------------------------
 
