@@ -136,20 +136,25 @@
                       (##vector-set! out i (fn (##vector-ref vec i)))
                       (seq (##fx+ i 1)))
                     out))
-              (letrec ((run-range
-                        (lambda (lo hi)
-                          (if (##fx<= (##fx- hi lo) g)
-                              (let loop ((i lo))
-                                (if (##fx< i hi)
-                                    (begin
-                                      (##vector-set! out i (fn (##vector-ref vec i)))
-                                      (loop (##fx+ i 1)))))
-                              (let* ((mid (##fx+ lo (##fxarithmetic-shift-right (##fx- hi lo) 1)))
-                                     (right (make-future (lambda () (run-range mid hi)) pool)))
-                                (%with-fork-join-guard right (lambda () (run-range lo mid)))
-                                (future-force right))))))
-                (run-range 0 n)
-                out))))))
+              (let ((pctx (%tc-capture-parallel-ctx)))
+                (letrec ((run-range
+                          (lambda (lo hi)
+                            (if (##fx<= (##fx- hi lo) g)
+                                (let loop ((i lo))
+                                  (if (##fx< i hi)
+                                      (begin
+                                        (##vector-set! out i (fn (##vector-ref vec i)))
+                                        (loop (##fx+ i 1)))))
+                                (let* ((mid (##fx+ lo (##fxarithmetic-shift-right (##fx- hi lo) 1)))
+                                       (right (make-future
+                                               (if pctx
+                                                   (lambda () (%tc-with-parallel-ctx pctx (lambda () (run-range mid hi))))
+                                                   (lambda () (run-range mid hi)))
+                                               pool)))
+                                  (%with-fork-join-guard right (lambda () (run-range lo mid)))
+                                  (future-force right))))))
+                  (run-range 0 n)
+                  out)))))))
 
 (define (parallel-map fn lst #!optional (grain #f))
   (if (not (##procedure? fn))
@@ -179,18 +184,23 @@
                   (if (##fx< i n)
                       (begin (fn (##vector-ref vec i)) (seq (##fx+ i 1)))
                       (##void)))
-                (letrec ((run-range
-                          (lambda (lo hi)
-                            (if (##fx<= (##fx- hi lo) g)
-                                (let loop ((i lo))
-                                  (if (##fx< i hi)
-                                      (begin (fn (##vector-ref vec i)) (loop (##fx+ i 1)))))
-                                (let* ((mid (##fx+ lo (##fxarithmetic-shift-right (##fx- hi lo) 1)))
-                                       (right (make-future (lambda () (run-range mid hi)) pool)))
-                                  (%with-fork-join-guard right (lambda () (run-range lo mid)))
-                                  (future-force right))))))
-                  (run-range 0 n)
-                  (##void)))))))
+                (let ((pctx (%tc-capture-parallel-ctx)))
+                  (letrec ((run-range
+                            (lambda (lo hi)
+                              (if (##fx<= (##fx- hi lo) g)
+                                  (let loop ((i lo))
+                                    (if (##fx< i hi)
+                                        (begin (fn (##vector-ref vec i)) (loop (##fx+ i 1)))))
+                                  (let* ((mid (##fx+ lo (##fxarithmetic-shift-right (##fx- hi lo) 1)))
+                                         (right (make-future
+                                                 (if pctx
+                                                     (lambda () (%tc-with-parallel-ctx pctx (lambda () (run-range mid hi))))
+                                                     (lambda () (run-range mid hi)))
+                                                 pool)))
+                                    (%with-fork-join-guard right (lambda () (run-range lo mid)))
+                                    (future-force right))))))
+                    (run-range 0 n)
+                    (##void))))))))
 
 (define (parallel-reduce combine identity seq-or-vec #!optional (grain #f))
   (if (not (##procedure? combine))
@@ -206,17 +216,22 @@
                (g (if (and (##fixnum? grain) (##fx> grain 0))
                       grain
                       (default-grain n w))))
-          (letrec ((reduce-range
-                    (lambda (lo hi)
-                      (if (or (##fx<= w 1) (##fx<= (##fx- hi lo) g))
-                          (let loop ((i lo) (acc identity))
-                            (if (##fx< i hi)
-                                (loop (##fx+ i 1) (combine acc (##vector-ref vec i)))
-                                acc))
-                          (let* ((mid (##fx+ lo (##fxarithmetic-shift-right (##fx- hi lo) 1)))
-                                 (right (make-future (lambda () (reduce-range mid hi)) pool))
-                                 (lv (%with-fork-join-guard right (lambda () (reduce-range lo mid)))))
-                            (combine lv (future-force right)))))))
-            (reduce-range 0 n))))))
+          (let ((pctx (%tc-capture-parallel-ctx)))
+            (letrec ((reduce-range
+                      (lambda (lo hi)
+                        (if (or (##fx<= w 1) (##fx<= (##fx- hi lo) g))
+                            (let loop ((i lo) (acc identity))
+                              (if (##fx< i hi)
+                                  (loop (##fx+ i 1) (combine acc (##vector-ref vec i)))
+                                  acc))
+                            (let* ((mid (##fx+ lo (##fxarithmetic-shift-right (##fx- hi lo) 1)))
+                                   (right (make-future
+                                           (if pctx
+                                               (lambda () (%tc-with-parallel-ctx pctx (lambda () (reduce-range mid hi))))
+                                               (lambda () (reduce-range mid hi)))
+                                           pool))
+                                   (lv (%with-fork-join-guard right (lambda () (reduce-range lo mid)))))
+                              (combine lv (future-force right)))))))
+              (reduce-range 0 n)))))))
 
 ;;;============================================================================

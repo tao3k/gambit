@@ -359,6 +359,61 @@
       (with-exception-catcher
        (lambda (e) e)
        (lambda () (resume-with-exception saved-k 'rwe-boom))))
-    (test-equal '(inner-dw inner-dw inner-wf) (reverse log))))
+    (test-equal '(inner-dw inner-dw inner-wf) (reverse log)))
+
+  ;; 9. Structured dynamic-thread context propagation: nursery child fibers inherit
+  ;;    enclosing tail: handlers and continuation marks across yields/migrations,
+  ;;    reject parent suspending perform cleanly, support child-local suspending
+  ;;    handlers, and leave zero leaked marks/handlers on sibling or later fibers.
+  (let* ((e-cfg (make-effect 'fib-ctx-cfg))
+         (e-susp (make-effect 'fib-ctx-susp))
+         (e-local (make-effect 'fib-ctx-local))
+         (sum (make-atomic-fxbox 0))
+         (susp-rej (make-atomic-fxbox 0))
+         (leaks (make-atomic-fxbox 0)))
+    (run-fibers
+     (lambda ()
+       (with-handler ((tail: e-cfg (x) (fx+ x 10)))
+         (with-handler ((e-susp (k v) (resume k v)))
+           (with-continuation-mark 'fib-trace 'tr-77
+             (with-nursery
+              (lambda (n)
+                (let loop ((i 0))
+                  (if (fx< i 16)
+                      (begin
+                        (fiber-spawn
+                         (lambda ()
+                           (fiber-yield)
+                           (let ((mk (continuation-mark-set-first (current-continuation-marks) 'fib-trace #f))
+                                 (lv (with-handler ((e-local (k v) (resume k (fx+ v 1))))
+                                       (perform e-local 1))))
+                             (atomic-fxbox+/fetch!
+                              sum
+                              (fx+ (perform e-cfg lv) (if (eq? mk 'tr-77) 100 0))))
+                           (with-exception-catcher
+                            (lambda (e) (if (error-exception? e) (atomic-fxbox+/fetch! susp-rej 1)))
+                            (lambda () (perform e-susp 1))))
+                         n)
+                        (loop (fx+ i 1))))))))))
+       ;; Outside the handler/mark scope, newly spawned fibers must observe 0 leaks!
+       (with-nursery
+        (lambda (n)
+          (let loop ((i 0))
+            (if (fx< i 16)
+                (begin
+                  (fiber-spawn
+                   (lambda ()
+                     (fiber-yield)
+                     (if (continuation-mark-set-first (current-continuation-marks) 'fib-trace #f)
+                         (atomic-fxbox+/fetch! leaks 1))
+                     (with-exception-catcher
+                      (lambda (_) #!void)
+                      (lambda () (perform e-cfg 1) (atomic-fxbox+/fetch! leaks 1))))
+                   n)
+                  (loop (fx+ i 1))))))))
+     workers: (max 2 (min 4 (##current-vm-processor-count))))
+    (test-equal (* 16 112) (atomic-fxbox-ref sum))
+    (test-equal 16 (atomic-fxbox-ref susp-rej))
+    (test-equal 0 (atomic-fxbox-ref leaks))))
 
 ;;;============================================================================

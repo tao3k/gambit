@@ -388,4 +388,58 @@
                               (%mc-escaping-eh? (%mc-eh-trampoline-prev self-tramp))))
                         (loop (cdr cur) (or next-crossed? (eq? scope 'replay)))))))))))
 
+;; Capture an immutable (marks . handlers) snapshot for structured parallel
+;; fork-join tasks and spawned dynamic fibers. Returns #f with zero allocation
+;; when no marks or effect handlers are active. Never copies parent prompts or
+;; continuation barriers across thread/fiber boundaries.
+(define (%tc-capture-parallel-ctx)
+  (let ((st (macro-thread-control-state (##current-thread))))
+    (if (not st)
+        #f
+        (let ((ms (%st-marks st))
+              (hs (%st-handlers st)))
+          (if (and (null? ms) (null? hs))
+              #f
+              (cons ms hs))))))
+
+;; Run `thunk` under an inherited immutable `(marks . handlers)` snapshot `pctx`
+;; on a parallel worker or spawned fiber, restoring the worker's prior marks
+;; and handlers on normal return and exception unwind so pooled workers never
+;; leak context across unrelated tasks.
+(define (%tc-with-parallel-ctx pctx thunk)
+  (if (not pctx)
+      (thunk)
+      (let* ((st (%tc-current))
+             (prev-ms (%st-marks st))
+             (prev-hs (%st-handlers st))
+             (new-ms (car pctx))
+             (new-hs (cdr pctx)))
+        (if (and (eq? prev-ms new-ms) (eq? prev-hs new-hs))
+            (thunk)
+            (let ((cur-eh (macro-current-exception-handler))
+                  (entry-dw (macro-denv-dynwind (macro-thread-denv (macro-current-thread)))))
+              (%st-marks-set! st new-ms)
+              (%st-handlers-set! st new-hs)
+              (let ((res
+                     (macro-dynamic-bind
+                      exception-handler
+                      (%mc-make-cleanup-eh
+                       cur-eh
+                       entry-dw
+                       (lambda ()
+                         (let* ((cst (%tc-current))
+                                (saved (cons (%st-marks cst) (%st-handlers cst))))
+                           (%st-marks-set! cst prev-ms)
+                           (%st-handlers-set! cst prev-hs)
+                           saved))
+                       (lambda (saved)
+                         (let ((cst (%tc-current)))
+                           (%st-marks-set! cst (car saved))
+                           (%st-handlers-set! cst (cdr saved)))))
+                      thunk)))
+                (let ((cst (%tc-current)))
+                  (%st-marks-set! cst prev-ms)
+                  (%st-handlers-set! cst prev-hs))
+                res))))))
+
 ;;;============================================================================

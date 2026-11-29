@@ -307,6 +307,79 @@
               (test-equal #t (fx> (atomic-fxbox-ref right-done) 0))
               (test-equal 150 (atomic-fxbox-ref right-done))
               (test-equal mc-before (length (srfi/226#%tc-mc (srfi/226#%tc-current))))))))
+    (work-stealing-pool-shutdown! pool))
+
+  ;; 8. Parallel algebraic effect handlers & continuation-mark propagation across
+  ;;    work-stealing workers: enclosing tail: handlers and marks propagate into
+  ;;    parallel-vector-map, parallel-for-each, and parallel-reduce; worker-local
+  ;;    suspending handlers run independently; parent suspending prompts cannot be
+  ;;    crossed by stolen workers; pooled workers restore clean state afterwards.
+  (let* ((pool (make-work-stealing-pool (max 2 (min 4 (##current-vm-processor-count)))))
+         (e-cfg (make-effect 'par-tail-cfg))
+         (e-local (make-effect 'par-local-susp))
+         (e-parent-susp (make-effect 'par-parent-susp))
+         (fe-sum (make-atomic-fxbox 0)))
+    (parameterize ((current-work-stealing-pool pool))
+      (with-handler ((tail: e-cfg (x) (fx+ x 10)))
+        (with-continuation-mark 'par-trace 'req-99
+          (begin
+            (let ((mapped
+                   (parallel-vector-map
+                    (lambda (x)
+                      (let ((mk (continuation-mark-set-first (current-continuation-marks) 'par-trace #f)))
+                        (with-handler ((e-local (k v) (resume k (fx+ v 1))))
+                          (fx+ (perform e-cfg (perform e-local x))
+                               (if (eq? mk 'req-99) 100 0)))))
+                    (make-vector 120 1)
+                    15)))
+              (test-equal 120 (vector-length mapped))
+              (test-equal 112 (vector-ref mapped 0))
+              (test-equal 112 (vector-ref mapped 119)))
+            (parallel-for-each
+             (lambda (x)
+               (atomic-fxbox+/fetch! fe-sum (perform e-cfg x)))
+             (let loop ((i 0) (acc '())) (if (fx< i 80) (loop (fx+ i 1) (cons 1 acc)) acc))
+             10)
+            (test-equal 880 (atomic-fxbox-ref fe-sum))
+            (test-equal 1100
+              (parallel-reduce
+               (lambda (a b) (fx+ a (if (fx= b 1) (perform e-cfg 1) b)))
+               0
+               (make-vector 100 1)
+               15)))))
+      ;; Parent suspending perform attempted inside a distinct worker thread MUST fail
+      ;; cleanly without corrupting parent or worker pool state.
+      (test-equal #t
+        (with-handler ((e-parent-susp (k v) (resume k v)))
+          (let ((pctx (srfi/226#%tc-capture-parallel-ctx)))
+            (with-exception-catcher
+             (lambda (e)
+               (or (error-exception? e)
+                   (and (uncaught-exception? e)
+                        (error-exception? (uncaught-exception-reason e)))))
+             (lambda ()
+               ;; Ensure a distinct worker thread observes empty st.mc
+               (let ((t (make-thread
+                         (lambda ()
+                           (srfi/226#%tc-with-parallel-ctx
+                            pctx
+                            (lambda () (perform e-parent-susp 1)))))))
+                 (thread-start! t)
+                 (thread-join! t)
+                 #f))))))
+      ;; Subsequent clean parallel task observes zero leaked marks or handlers on pool workers!
+      (let ((leaks (make-atomic-fxbox 0)))
+        (parallel-vector-map
+         (lambda (x)
+           (if (continuation-mark-set-first (current-continuation-marks) 'par-trace #f)
+               (atomic-fxbox+/fetch! leaks 1))
+           (with-exception-catcher
+            (lambda (_) #!void)
+            (lambda () (perform e-cfg 1) (atomic-fxbox+/fetch! leaks 1)))
+           x)
+         (make-vector 120 0)
+         15)
+        (test-equal 0 (atomic-fxbox-ref leaks))))
     (work-stealing-pool-shutdown! pool)))
 
 ;;;============================================================================

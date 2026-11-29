@@ -83,6 +83,8 @@ shift
 %mc-trampoline-escaping?
 %mc-unwind-dw-to!
 %mc-make-cleanup-eh
+%tc-capture-parallel-ctx
+%tc-with-parallel-ctx
 %mc-same-dynwind?
 %mc-dw-has-before?
 %mc-graft-with-winding-guard!
