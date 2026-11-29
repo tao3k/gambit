@@ -1036,7 +1036,21 @@
                    nu)
                   (clp (fx+ i 1)))))))
        (test-equal 8 (atomic-fxbox-ref done-w))
-       (test-equal 0 (fiber-latch-count lm))))
+       (test-equal 0 (fiber-latch-count lm)))
+
+     ;; 9. Wait-free fiber-once-try-get (uninit, rollback, #f payload, committed)
+     (test-equal #t (with-exception-catcher (lambda (e) #t) (lambda () (fiber-once-try-get 'bad) #f)))
+     (let ((o1 (make-fiber-once)))
+       (test-equal #f (fiber-once-try-get o1))
+       (test-equal 'unset (fiber-once-try-get o1 'unset))
+       ;; Faulting init rolls back cleanly; try-get still returns default
+       (test-equal 'err (with-exception-catcher (lambda (e) e)
+                          (lambda () (fiber-once-call! o1 (lambda () (raise 'err))))))
+       (test-equal 'unset (fiber-once-try-get o1 'unset))
+       ;; Commit #f payload (distinguishable from custom default)
+       (test-equal #f (fiber-once-call! o1 (lambda () #f)))
+       (test-equal #t (fiber-once-done? o1))
+       (test-equal #f (fiber-once-try-get o1 'unset))))
    workers: w))
 
 ;;;============================================================================

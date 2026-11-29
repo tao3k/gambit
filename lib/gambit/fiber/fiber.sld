@@ -96,6 +96,7 @@
     make-fiber-once
     fiber-once?
     fiber-once-done?
+    fiber-once-try-get
     fiber-once-call!
 
     make-fiber-latch
@@ -132,6 +133,7 @@
     fiber-watch-subscribe
     fiber-watch-receiver?
     fiber-watch-borrow
+    fiber-watch-has-changed?
     fiber-watch-changed!
 
     make-fiber-broadcast
@@ -140,6 +142,7 @@
     fiber-broadcast-subscribe
     fiber-broadcast-receiver?
     fiber-broadcast-lagged-count
+    fiber-broadcast-len
     fiber-broadcast-send!
     fiber-broadcast-close!
     fiber-broadcast-try-recv!

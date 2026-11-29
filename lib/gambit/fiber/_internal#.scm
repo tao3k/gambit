@@ -41,6 +41,8 @@
   %vec-fx-store-seq!
   %dq-slot-load-acq
   %dq-slot-store-rlx!
+  %objbox-load-acq
+  %objbox-store-rel!
   %seq-cst-fence!
   %idle-pause-c!
   %spin-trylock-bounded!
@@ -408,11 +410,10 @@
   %make-fiber-watch
   %fwatch-mtx
   %fwatch-cv
-  %fwatch-ver
-  %fwatch-val
-  %fwatch-val-set!
-  %fwatch-closed?
-  %fwatch-closed?-set!
+  %fwatch-state
+  %fwatch-snap
+  %fwatch-waiters
+  %fwatch-waiters-set!
   %make-fiber-watch-receiver
   %fwrx-watch
   %fwrx-seen
@@ -423,11 +424,11 @@
   %fbc-mtx
   %fbc-cv
   %fbc-cap
+  %fbc-mask
   %fbc-buf
-  %fbc-tail
-  %fbc-tail-set!
-  %fbc-closed?
-  %fbc-closed?-set!
+  %fbc-state
+  %fbc-waiters
+  %fbc-waiters-set!
   %make-fiber-broadcast-receiver
   %fbcrx-bc
   %fbcrx-next

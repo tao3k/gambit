@@ -378,6 +378,28 @@ static inline void fiber_parker_wake_all_ptr(fiber_os_parker_t *p) {
     vec idx val)
    (##vector-set! vec idx val)))
 
+;; GC/SATB-safe atomic object-box acquire load & release store (e.g. wait-free watch snapshot)
+(define (%objbox-load-acq box)
+  (macro-if-c-compiled
+   (##c-code
+    "___WORD *___s = ___BODY_AS(___ARG1, ___tVECTOR);
+     ___RESULT = ___gc_atomic_slot_load(___s, 1);"
+    box)
+   (##vector-cas! box 0 #!unbound #!unbound)))
+
+(define (%objbox-store-rel! box val)
+  (macro-if-c-compiled
+   (##c-code
+    "___WORD *___s = ___BODY_AS(___ARG1, ___tVECTOR);
+     ___gc_atomic_slot_exchange(
+       ___ps, ___ARG1, ___s, ___ARG2, 2,
+       ___EXT(___gc_write_barrier_slow), ___EXT(___gc_satb_barrier_val));
+     ___RESULT = ___VOID;"
+    box val)
+   (let loop ((old (##vector-cas! box 0 #!unbound #!unbound)))
+     (let ((prev (##vector-cas! box 0 val old)))
+       (if (##eq? prev old) (##void) (loop prev))))))
+
 (define (%seq-cst-fence!)
   (macro-if-c-compiled
    (##c-code "___atomic_fence_order(4); ___RESULT = ___VOID;")

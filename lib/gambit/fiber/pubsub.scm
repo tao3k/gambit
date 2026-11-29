@@ -7,10 +7,18 @@
 ;;;============================================================================
 
 ;;; Reactive State Watch (fiber-watch) & Bounded Multi-Subscriber Broadcast
-;;; Pub/Sub (fiber-broadcast) built atop fiber-mutex and fiber-condvar.
+;;; Pub/Sub (fiber-broadcast):
+;;;   - Wait-free atomic snapshot reads for fiber-watch (zero locks, zero torn reads)
+;;;   - Power-of-2 bitmask ring & wait-free state/len for fiber-broadcast
+;;;   - Waiter-count gated condvar broadcast eliminating condvar lock when idle
 
 ;;;----------------------------------------------------------------------------
-;;; Reactive State Watch Channel (Latest-Value Coalescing + Version Tracking)
+;;; Reactive State Watch Channel (Wait-Free Atomic Snapshot + Version Tracking)
+;;;
+;;; `snap` holds an immutable pair `(version . value)` published via GC-safe
+;;; release store (`%objbox-store-rel!`) and read wait-free via acquire load
+;;; (`%objbox-load-acq`). `state` encodes `(version << 1) | closed_bit` in a
+;;; 128B-padded atomic fixnum.
 
 (define-type fiber-watch
   id: 8B1F3A70-9C24-4D6B-A5E1-F1B000000011
@@ -18,9 +26,9 @@
   predicate: fiber-watch?
   (mtx     %fwatch-mtx)
   (cv      %fwatch-cv)
-  (ver     %fwatch-ver)                    ;; 128B-padded monotonic version fxatom
-  (val     %fwatch-val     %fwatch-val-set!)
-  (closed? %fwatch-closed? %fwatch-closed?-set!))
+  (state   %fwatch-state)                        ;; 128B-padded fxatom: (ver << 1) | closed
+  (snap    %fwatch-snap)                         ;; 1-elem vector: (ver . val) atomic box
+  (waiters %fwatch-waiters %fwatch-waiters-set!));; fixnum waiters parked under mtx
 
 (define-type fiber-watch-receiver
   id: 8B1F3A70-9C24-4D6B-A5E1-F1B000000012
@@ -35,36 +43,42 @@
    (make-fiber-mutex)
    (make-fiber-condvar)
    (%make-padded-fxatom 0)
-   initial-value
-   #f))
+   (vector (cons 0 initial-value))
+   0))
 
 (define (fiber-watch-version w)
   (if (not (fiber-watch? w))
       (error "fiber-watch-version: expected fiber-watch" w))
-  (%fxatom-load-acq (%fwatch-ver w)))
+  (fxarithmetic-shift-right (%fxatom-load-acq (%fwatch-state w)) 1))
 
 (define (fiber-watch-ref w)
   (if (not (fiber-watch? w))
       (error "fiber-watch-ref: expected fiber-watch" w))
-  (with-fiber-mutex (%fwatch-mtx w) (lambda () (%fwatch-val w))))
+  (cdr (%objbox-load-acq (%fwatch-snap w))))
 
 (define (fiber-watch-closed? w)
   (if (not (fiber-watch? w))
       (error "fiber-watch-closed?: expected fiber-watch" w))
-  (with-fiber-mutex (%fwatch-mtx w) (lambda () (%fwatch-closed? w))))
+  (fx= (fxand (%fxatom-load-acq (%fwatch-state w)) 1) 1))
 
 (define (fiber-watch-send! w new-val)
   (if (not (fiber-watch? w))
       (error "fiber-watch-send!: expected fiber-watch" w))
-  (with-fiber-mutex
-   (%fwatch-mtx w)
-   (lambda ()
-     (if (%fwatch-closed? w)
-         (error "fiber-watch-send!: watch is closed" w))
-     (%fwatch-val-set! w new-val)
-     (let ((ver (%fwatch-ver w)))
-       (%fxatom-set-seq! ver (fx+ (##vector-ref ver 0) 1)))
-     (fiber-condvar-broadcast! (%fwatch-cv w))))
+  (let ((mtx (%fwatch-mtx w))
+        (closed? #f))
+    (fiber-mutex-lock! mtx)
+    (let* ((st (%fwatch-state w))
+           (s (%fxatom-load-rlx st)))
+      (if (fx= (fxand s 1) 1)
+          (set! closed? #t)
+          (let ((next-ver (fx+ (fxarithmetic-shift-right s 1) 1)))
+            (%objbox-store-rel! (%fwatch-snap w) (cons next-ver new-val))
+            (%fxatom-set-rel! st (fxarithmetic-shift-left next-ver 1))
+            (if (fx> (%fwatch-waiters w) 0)
+                (fiber-condvar-broadcast! (%fwatch-cv w))))))
+    (fiber-mutex-unlock! mtx)
+    (if closed?
+        (error "fiber-watch-send!: watch is closed" w)))
   #!void)
 
 (define (fiber-watch-modify! w proc)
@@ -75,42 +89,50 @@
   (with-fiber-mutex
    (%fwatch-mtx w)
    (lambda ()
-     (if (%fwatch-closed? w)
-         (error "fiber-watch-modify!: watch is closed" w))
-     (let ((nv (proc (%fwatch-val w))))
-       (%fwatch-val-set! w nv)
-       (let ((ver (%fwatch-ver w)))
-         (%fxatom-set-seq! ver (fx+ (##vector-ref ver 0) 1)))
-       (fiber-condvar-broadcast! (%fwatch-cv w))
-       nv))))
+     (let* ((st (%fwatch-state w))
+            (s (%fxatom-load-rlx st)))
+       (if (fx= (fxand s 1) 1)
+           (error "fiber-watch-modify!: watch is closed" w))
+       (let* ((cur-snap (%objbox-load-acq (%fwatch-snap w)))
+              (nv (proc (cdr cur-snap)))
+              (next-ver (fx+ (fxarithmetic-shift-right s 1) 1)))
+         (%objbox-store-rel! (%fwatch-snap w) (cons next-ver nv))
+         (%fxatom-set-rel! st (fxarithmetic-shift-left next-ver 1))
+         (if (fx> (%fwatch-waiters w) 0)
+             (fiber-condvar-broadcast! (%fwatch-cv w)))
+         nv)))))
 
 (define (fiber-watch-close! w)
   (if (not (fiber-watch? w))
       (error "fiber-watch-close!: expected fiber-watch" w))
-  (with-fiber-mutex
-   (%fwatch-mtx w)
-   (lambda ()
-     (if (not (%fwatch-closed? w))
-         (begin
-           (%fwatch-closed?-set! w #t)
-           (fiber-condvar-broadcast! (%fwatch-cv w))))))
+  (let ((mtx (%fwatch-mtx w)))
+    (fiber-mutex-lock! mtx)
+    (let* ((st (%fwatch-state w))
+           (s (%fxatom-load-rlx st)))
+      (if (fx= (fxand s 1) 0)
+          (begin
+            (%fxatom-set-rel! st (fxior s 1))
+            (if (fx> (%fwatch-waiters w) 0)
+                (fiber-condvar-broadcast! (%fwatch-cv w))))))
+    (fiber-mutex-unlock! mtx))
   #!void)
 
 (define (fiber-watch-subscribe w)
   (if (not (fiber-watch? w))
       (error "fiber-watch-subscribe: expected fiber-watch" w))
-  (with-fiber-mutex
-   (%fwatch-mtx w)
-   (lambda ()
-     (%make-fiber-watch-receiver
-      w
-      (%fxatom-load-acq (%fwatch-ver w))
-      (%fwatch-val w)))))
+  (let ((snap (%objbox-load-acq (%fwatch-snap w))))
+    (%make-fiber-watch-receiver w (car snap) (cdr snap))))
 
 (define (fiber-watch-borrow rx)
   (if (not (fiber-watch-receiver? rx))
       (error "fiber-watch-borrow: expected fiber-watch-receiver" rx))
   (%fwrx-val rx))
+
+(define (fiber-watch-has-changed? rx)
+  (if (not (fiber-watch-receiver? rx))
+      (error "fiber-watch-has-changed?: expected fiber-watch-receiver" rx))
+  (fx> (car (%objbox-load-acq (%fwatch-snap (%fwrx-watch rx))))
+       (%fwrx-seen rx)))
 
 ;; Wait until watch publishes a newer version than `rx` last observed (returns #t
 ;; and refreshes `fiber-watch-borrow`), watch closes with no unseen updates
@@ -121,39 +143,65 @@
   (if (and timeout-secs (or (not (real? timeout-secs)) (< timeout-secs 0)))
       (error "fiber-watch-changed!: expected non-negative real timeout or #f" timeout-secs))
   (let* ((w (%fwrx-watch rx))
-         (mtx (%fwatch-mtx w))
-         (cv (%fwatch-cv w))
-         (ver (%fwatch-ver w))
-         (deadline (if timeout-secs (+ (real-time) timeout-secs) #f)))
-    (with-fiber-mutex
-     mtx
-     (lambda ()
-       (let loop ()
-         (let ((cur (%fxatom-load-acq ver)))
-           (cond
-             ((fx> cur (%fwrx-seen rx))
-              (%fwrx-seen-set! rx cur)
-              (%fwrx-val-set! rx (%fwatch-val w))
-              #t)
-             ((%fwatch-closed? w)
-              #!eof)
-             (deadline
-              (let ((rem (- deadline (real-time))))
-                (if (<= rem 0.0)
-                    #f
-                    (begin
-                      (fiber-condvar-wait! cv mtx rem)
-                      (loop)))))
-             (else
-              (fiber-condvar-wait! cv mtx)
-              (loop)))))))))
+         (snap-box (%fwatch-snap w))
+         (st (%fwatch-state w))
+         (snap (%objbox-load-acq snap-box)))
+    (cond
+      ;; Wait-free fast path: newer snapshot already published
+      ((fx> (car snap) (%fwrx-seen rx))
+       (%fwrx-seen-set! rx (car snap))
+       (%fwrx-val-set! rx (cdr snap))
+       #t)
+      ;; Wait-free closed check (re-read snap after observing closed to never miss final send)
+      ((fx= (fxand (%fxatom-load-acq st) 1) 1)
+       (let ((snap2 (%objbox-load-acq snap-box)))
+         (if (fx> (car snap2) (%fwrx-seen rx))
+             (begin
+               (%fwrx-seen-set! rx (car snap2))
+               (%fwrx-val-set! rx (cdr snap2))
+               #t)
+             #!eof)))
+      ((and timeout-secs (= timeout-secs 0))
+       #f)
+      (else
+       (let ((mtx (%fwatch-mtx w))
+             (cv (%fwatch-cv w))
+             (deadline (if timeout-secs (+ (real-time) timeout-secs) #f)))
+         (with-fiber-mutex
+          mtx
+          (lambda ()
+            (%fwatch-waiters-set! w (fx+ (%fwatch-waiters w) 1))
+            (with-finally
+             (lambda ()
+               (let loop ()
+                 (let ((cur (%objbox-load-acq snap-box)))
+                   (cond
+                     ((fx> (car cur) (%fwrx-seen rx))
+                      (%fwrx-seen-set! rx (car cur))
+                      (%fwrx-val-set! rx (cdr cur))
+                      #t)
+                     ((fx= (fxand (%fxatom-load-acq st) 1) 1)
+                      #!eof)
+                     (deadline
+                      (let ((rem (- deadline (real-time))))
+                        (if (<= rem 0.0)
+                            #f
+                            (begin
+                              (fiber-condvar-wait! cv mtx rem)
+                              (loop)))))
+                     (else
+                      (fiber-condvar-wait! cv mtx)
+                      (loop))))))
+             (lambda ()
+               (%fwatch-waiters-set! w (fx- (%fwatch-waiters w) 1)))))))))))
 
 ;;;----------------------------------------------------------------------------
 ;;; Bounded Multi-Subscriber Broadcast Channel (fiber-broadcast)
 ;;;
-;;; Fixed-size ring buffer: producers never block on slow subscribers; lagging
-;;; subscribers clamp safely to [tail - cap] with exact cumulative lag tracking,
-;;; and every subscriber drains retained pre-close items before #!eof.
+;;; Power-of-2 bitmask ring buffer (`ring-cap >= cap`, `mask = ring-cap - 1`):
+;;; producers never block on slow subscribers; lagging subscribers clamp safely
+;;; to `[tail - cap]` with exact cumulative lag tracking, wait-free `closed?`
+;;; and `len`, and zero condvar lock when no receivers are parked.
 
 (define-type fiber-broadcast
   id: 8B1F3A70-9C24-4D6B-A5E1-F1B000000013
@@ -161,10 +209,11 @@
   predicate: fiber-broadcast?
   (mtx     %fbc-mtx)
   (cv      %fbc-cv)
-  (cap     %fbc-cap)
-  (buf     %fbc-buf)
-  (tail    %fbc-tail    %fbc-tail-set!)
-  (closed? %fbc-closed? %fbc-closed?-set!))
+  (cap     %fbc-cap)                           ;; exact logical retention window >= 1
+  (mask    %fbc-mask)                          ;; ring-cap - 1 (power-of-2 bitmask)
+  (buf     %fbc-buf)                           ;; vector of size ring-cap
+  (state   %fbc-state)                         ;; 128B-padded fxatom: (tail << 1) | closed
+  (waiters %fbc-waiters %fbc-waiters-set!))    ;; fixnum waiters parked under mtx
 
 (define-type fiber-broadcast-receiver
   id: 8B1F3A70-9C24-4D6B-A5E1-F1B000000014
@@ -177,85 +226,115 @@
 (define (make-fiber-broadcast capacity)
   (if (or (not (fixnum? capacity)) (fx< capacity 1))
       (error "make-fiber-broadcast: expected positive fixnum capacity" capacity))
-  (%make-fiber-broadcast
-   (make-fiber-mutex)
-   (make-fiber-condvar)
-   capacity
-   (make-vector capacity #f)
-   0
-   #f))
+  (let ((ring-cap
+         (let lp ((n 1))
+           (if (fx< n capacity)
+               (lp (fxarithmetic-shift-left n 1))
+               n))))
+    (%make-fiber-broadcast
+     (make-fiber-mutex)
+     (make-fiber-condvar)
+     capacity
+     (fx- ring-cap 1)
+     (make-vector ring-cap #f)
+     (%make-padded-fxatom 0)
+     0)))
 
 (define (fiber-broadcast-closed? bc)
   (if (not (fiber-broadcast? bc))
       (error "fiber-broadcast-closed?: expected fiber-broadcast" bc))
-  (with-fiber-mutex (%fbc-mtx bc) (lambda () (%fbc-closed? bc))))
+  (fx= (fxand (%fxatom-load-acq (%fbc-state bc)) 1) 1))
 
 (define (fiber-broadcast-subscribe bc)
   (if (not (fiber-broadcast? bc))
       (error "fiber-broadcast-subscribe: expected fiber-broadcast" bc))
-  (with-fiber-mutex
-   (%fbc-mtx bc)
-   (lambda ()
-     (%make-fiber-broadcast-receiver bc (%fbc-tail bc) 0))))
+  (let ((t (fxarithmetic-shift-right (%fxatom-load-acq (%fbc-state bc)) 1)))
+    (%make-fiber-broadcast-receiver bc t 0)))
 
 (define (fiber-broadcast-lagged-count sub)
   (if (not (fiber-broadcast-receiver? sub))
       (error "fiber-broadcast-lagged-count: expected fiber-broadcast-receiver" sub))
   (%fbcrx-lagged sub))
 
+(define (fiber-broadcast-len sub)
+  (if (not (fiber-broadcast-receiver? sub))
+      (error "fiber-broadcast-len: expected fiber-broadcast-receiver" sub))
+  (let* ((bc (%fbcrx-bc sub))
+         (cap (%fbc-cap bc))
+         (t (fxarithmetic-shift-right (%fxatom-load-acq (%fbc-state bc)) 1))
+         (oldest (if (fx> t cap) (fx- t cap) 0))
+         (nxt (%fbcrx-next sub))
+         (clamped (if (fx< nxt oldest) oldest nxt)))
+    (if (fx< clamped t) (fx- t clamped) 0)))
+
 (define (fiber-broadcast-send! bc val)
   (if (not (fiber-broadcast? bc))
       (error "fiber-broadcast-send!: expected fiber-broadcast" bc))
-  (with-fiber-mutex
-   (%fbc-mtx bc)
-   (lambda ()
-     (if (%fbc-closed? bc)
-         (error "fiber-broadcast-send!: broadcast is closed" bc))
-     (let ((t (%fbc-tail bc))
-           (cap (%fbc-cap bc)))
-       (vector-set! (%fbc-buf bc) (fxmodulo t cap) val)
-       (%fbc-tail-set! bc (fx+ t 1))
-       (fiber-condvar-broadcast! (%fbc-cv bc)))))
+  (let ((mtx (%fbc-mtx bc))
+        (closed? #f))
+    (fiber-mutex-lock! mtx)
+    (let* ((st (%fbc-state bc))
+           (s (%fxatom-load-rlx st)))
+      (if (fx= (fxand s 1) 1)
+          (set! closed? #t)
+          (let ((t (fxarithmetic-shift-right s 1)))
+            (vector-set! (%fbc-buf bc) (fxand t (%fbc-mask bc)) val)
+            (%fxatom-set-rel! st (fxarithmetic-shift-left (fx+ t 1) 1))
+            (if (fx> (%fbc-waiters bc) 0)
+                (fiber-condvar-broadcast! (%fbc-cv bc))))))
+    (fiber-mutex-unlock! mtx)
+    (if closed?
+        (error "fiber-broadcast-send!: broadcast is closed" bc)))
   #!void)
 
 (define (fiber-broadcast-close! bc)
   (if (not (fiber-broadcast? bc))
       (error "fiber-broadcast-close!: expected fiber-broadcast" bc))
-  (with-fiber-mutex
-   (%fbc-mtx bc)
-   (lambda ()
-     (if (not (%fbc-closed? bc))
-         (begin
-           (%fbc-closed?-set! bc #t)
-           (fiber-condvar-broadcast! (%fbc-cv bc))))))
+  (let ((mtx (%fbc-mtx bc)))
+    (fiber-mutex-lock! mtx)
+    (let* ((st (%fbc-state bc))
+           (s (%fxatom-load-rlx st)))
+      (if (fx= (fxand s 1) 0)
+          (begin
+            (%fxatom-set-rel! st (fxior s 1))
+            (if (fx> (%fbc-waiters bc) 0)
+                (fiber-condvar-broadcast! (%fbc-cv bc))))))
+    (fiber-mutex-unlock! mtx))
   #!void)
 
 (define (fiber-broadcast-try-recv! sub #!optional (default #f))
   (if (not (fiber-broadcast-receiver? sub))
       (error "fiber-broadcast-try-recv!: expected fiber-broadcast-receiver" sub))
   (let* ((bc (%fbcrx-bc sub))
-         (cap (%fbc-cap bc))
-         (buf (%fbc-buf bc)))
-    (with-fiber-mutex
-     (%fbc-mtx bc)
-     (lambda ()
-       (let* ((t (%fbc-tail bc))
-              (oldest (if (fx> t cap) (fx- t cap) 0))
-              (nxt (%fbcrx-next sub)))
-         (if (fx< nxt oldest)
-             (begin
-               (%fbcrx-lagged-set! sub (fx+ (%fbcrx-lagged sub) (fx- oldest nxt)))
-               (set! nxt oldest)
-               (%fbcrx-next-set! sub nxt)))
-         (cond
-           ((fx< nxt t)
-            (let ((v (vector-ref buf (fxmodulo nxt cap))))
-              (%fbcrx-next-set! sub (fx+ nxt 1))
-              v))
-           ((%fbc-closed? bc)
-            #!eof)
-           (else
-            default)))))))
+         (st (%fbc-state bc))
+         (s0 (%fxatom-load-acq st))
+         (t0 (fxarithmetic-shift-right s0 1)))
+    ;; Wait-free fast empty check when caught up and open
+    (if (and (fx>= (%fbcrx-next sub) t0) (fx= (fxand s0 1) 0))
+        default
+        (let ((mtx (%fbc-mtx bc))
+              (cap (%fbc-cap bc))
+              (mask (%fbc-mask bc))
+              (buf (%fbc-buf bc))
+              (out default))
+          (fiber-mutex-lock! mtx)
+          (let* ((s (%fxatom-load-rlx st))
+                 (t (fxarithmetic-shift-right s 1))
+                 (oldest (if (fx> t cap) (fx- t cap) 0))
+                 (nxt (%fbcrx-next sub)))
+            (if (fx< nxt oldest)
+                (begin
+                  (%fbcrx-lagged-set! sub (fx+ (%fbcrx-lagged sub) (fx- oldest nxt)))
+                  (set! nxt oldest)
+                  (%fbcrx-next-set! sub nxt)))
+            (cond
+              ((fx< nxt t)
+               (set! out (vector-ref buf (fxand nxt mask)))
+               (%fbcrx-next-set! sub (fx+ nxt 1)))
+              ((fx= (fxand s 1) 1)
+               (set! out #!eof))))
+          (fiber-mutex-unlock! mtx)
+          out))))
 
 (define (fiber-broadcast-recv! sub #!optional (timeout-secs #f) (timeout-val #f))
   (if (not (fiber-broadcast-receiver? sub))
@@ -266,37 +345,71 @@
          (mtx (%fbc-mtx bc))
          (cv (%fbc-cv bc))
          (cap (%fbc-cap bc))
+         (mask (%fbc-mask bc))
          (buf (%fbc-buf bc))
-         (deadline (if timeout-secs (+ (real-time) timeout-secs) #f)))
-    (with-fiber-mutex
-     mtx
-     (lambda ()
-       (let loop ()
-         (let* ((t (%fbc-tail bc))
-                (oldest (if (fx> t cap) (fx- t cap) 0))
-                (nxt (%fbcrx-next sub)))
-           (if (fx< nxt oldest)
-               (begin
-                 (%fbcrx-lagged-set! sub (fx+ (%fbcrx-lagged sub) (fx- oldest nxt)))
-                 (set! nxt oldest)
-                 (%fbcrx-next-set! sub nxt)))
-           (cond
-             ((fx< nxt t)
-              (let ((v (vector-ref buf (fxmodulo nxt cap))))
-                (%fbcrx-next-set! sub (fx+ nxt 1))
-                v))
-             ((%fbc-closed? bc)
-              #!eof)
-             (deadline
-              (let ((rem (- deadline (real-time))))
-                (if (<= rem 0.0)
-                    timeout-val
-                    (begin
-                      (fiber-condvar-wait! cv mtx rem)
-                      (loop)))))
-             (else
-              (fiber-condvar-wait! cv mtx)
-              (loop)))))))))
+         (st (%fbc-state bc))
+         (got? #f)
+         (fast-val #f))
+    ;; Fast non-blocking try without closure or with-finally
+    (fiber-mutex-lock! mtx)
+    (let* ((s (%fxatom-load-rlx st))
+           (t (fxarithmetic-shift-right s 1))
+           (oldest (if (fx> t cap) (fx- t cap) 0))
+           (nxt (%fbcrx-next sub)))
+      (if (fx< nxt oldest)
+          (begin
+            (%fbcrx-lagged-set! sub (fx+ (%fbcrx-lagged sub) (fx- oldest nxt)))
+            (set! nxt oldest)
+            (%fbcrx-next-set! sub nxt)))
+      (cond
+        ((fx< nxt t)
+         (set! fast-val (vector-ref buf (fxand nxt mask)))
+         (%fbcrx-next-set! sub (fx+ nxt 1))
+         (set! got? #t))
+        ((fx= (fxand s 1) 1)
+         (set! fast-val #!eof)
+         (set! got? #t))))
+    (fiber-mutex-unlock! mtx)
+    (cond
+      (got? fast-val)
+      ((and timeout-secs (= timeout-secs 0)) timeout-val)
+      (else
+       (let ((deadline (if timeout-secs (+ (real-time) timeout-secs) #f)))
+         (with-fiber-mutex
+          mtx
+          (lambda ()
+            (%fbc-waiters-set! bc (fx+ (%fbc-waiters bc) 1))
+            (with-finally
+             (lambda ()
+               (let loop ()
+                 (let* ((s (%fxatom-load-rlx st))
+                        (t (fxarithmetic-shift-right s 1))
+                        (oldest (if (fx> t cap) (fx- t cap) 0))
+                        (nxt (%fbcrx-next sub)))
+                   (if (fx< nxt oldest)
+                       (begin
+                         (%fbcrx-lagged-set! sub (fx+ (%fbcrx-lagged sub) (fx- oldest nxt)))
+                         (set! nxt oldest)
+                         (%fbcrx-next-set! sub nxt)))
+                   (cond
+                     ((fx< nxt t)
+                      (let ((v (vector-ref buf (fxand nxt mask))))
+                        (%fbcrx-next-set! sub (fx+ nxt 1))
+                        v))
+                     ((fx= (fxand s 1) 1)
+                      #!eof)
+                     (deadline
+                      (let ((rem (- deadline (real-time))))
+                        (if (<= rem 0.0)
+                            timeout-val
+                            (begin
+                              (fiber-condvar-wait! cv mtx rem)
+                              (loop)))))
+                     (else
+                      (fiber-condvar-wait! cv mtx)
+                      (loop))))))
+             (lambda ()
+               (%fbc-waiters-set! bc (fx- (%fbc-waiters bc) 1)))))))))))
 
 ;;;----------------------------------------------------------------------------
 ;;; Hierarchical Cooperative Cancellation Token Tree (fiber-cancel-token)
