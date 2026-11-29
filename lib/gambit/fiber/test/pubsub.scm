@@ -428,6 +428,54 @@
           (fiber-broadcast-send! bc 6)
           (fiber-broadcast-close! bc)))
        (test-equal #t (fiber-broadcast-closed? bc))
-       (test-equal '(2 3 4 5 6) (reverse got))))))
+       (test-equal '(2 3 4 5 6) (reverse got))))
+
+   ;; Direct single-waiter zero-channel fiber-cancel-token, late channel close,
+   ;; zero-timeout fast return, idempotent re-cancel, and 6-waiter broadcast
+   (let ((tok (make-fiber-cancel-token))
+         (woken #f)
+         (started (make-fiber-oneshot)))
+     (test-equal 'to (fiber-cancel-token-wait! tok 0 'to))
+     (with-nursery
+      (lambda (nu)
+        (fiber-spawn
+         (lambda ()
+           (fiber-oneshot-send! started #t)
+           (set! woken (fiber-cancel-token-wait! tok)))
+         nu)
+        (fiber-oneshot-recv! started)
+        (fiber-yield)
+        (fiber-cancel-token-cancel! tok)
+        (fiber-cancel-token-cancel! tok)))
+     (test-equal #t woken)
+     (test-equal #t (fiber-cancel-token-cancelled? tok))
+     (test-equal #t (fiber-cancel-token-wait! tok 0 'to))
+     ;; Late materialization of done-ch after single-waiter cancel is immediately closed
+     (let ((ch (fiber-cancel-token-channel tok)))
+       (test-equal #t (fiber-channel-closed? ch))
+       (test-equal 'done (fiber-select (recv: ch (_) 'done) (default: 'open)))))
+
+   ;; Multi-waiter broadcast on cancel-token (1st parks directly, 2..6 share done-ch)
+   (let ((tok (make-fiber-cancel-token))
+         (woken (make-atomic-fxbox 0))
+         (ready (make-atomic-fxbox 0)))
+     (with-nursery
+      (lambda (nu)
+        (let lp ((i 0))
+          (if (fx< i 6)
+              (begin
+                (fiber-spawn
+                 (lambda ()
+                   (atomic-fxbox+/fetch! ready 1)
+                   (if (eq? (fiber-cancel-token-wait! tok) #t)
+                       (atomic-fxbox+/fetch! woken 1)))
+                 nu)
+                (lp (fx+ i 1)))))
+        (let spin ()
+          (if (fx< (atomic-fxbox-ref ready) 6)
+              (begin (fiber-yield) (spin))))
+        (fiber-yield)
+        (fiber-cancel-token-cancel! tok)))
+     (test-equal 6 (atomic-fxbox-ref woken)))))
 
 ;;;============================================================================

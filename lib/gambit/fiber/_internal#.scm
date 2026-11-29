@@ -318,8 +318,11 @@
   %fsem-permits
   %fsem-lock
   %fsem-wait-q
+  %fsem-banked
+  %fsem-banked-set!
   %fsem-try-acquire-c!
   %fsem-release-fast-c!
+  %fsem-steal-to-waitbit!
   %sem-park-cont!
   %make-fiber-mutex
   %fmtx-locked
@@ -343,7 +346,6 @@
   %make-fiber-barrier
   %fbar-parties
   %fbar-remaining
-  %fbar-remaining-set!
   %fbar-gen
   %fbar-lock
   %fbar-wait-q
@@ -444,8 +446,11 @@
   %fctok-lock
   %fctok-children
   %fctok-children-set!
+  %fctok-waiter-fk
+  %fctok-waiter-fk-set!
   %fctok-done-ch
   %fctok-done-ch-set!
+  %fctok-park-cont!
 ))
 
 (##namespace ("gambit/fiber/sync#"

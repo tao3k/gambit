@@ -414,9 +414,10 @@
 ;;;----------------------------------------------------------------------------
 ;;; Hierarchical Cooperative Cancellation Token Tree (fiber-cancel-token)
 ;;;
-;;; Parent cancellation cascades iteratively to every descendant token (and
-;;; closes each lazy broadcast cancel channel), while child cancellation is
-;;; strictly isolated and never affects the parent or siblings.
+;;; Parent cancellation cascades iteratively to every descendant token, waking
+;;; any direct single-waiter `waiter-fk` (zero channel allocation) and closing
+;;; any lazily materialized broadcast `done-ch`. Child cancellation is strictly
+;;; isolated and never affects the parent or siblings.
 
 (define-type fiber-cancel-token
   id: 8B1F3A70-9C24-4D6B-A5E1-F1B000000015
@@ -424,11 +425,12 @@
   predicate: fiber-cancel-token?
   (cancelled %fctok-cancelled)
   (lock      %fctok-lock)
-  (children  %fctok-children %fctok-children-set!)
-  (done-ch   %fctok-done-ch  %fctok-done-ch-set!))
+  (children  %fctok-children  %fctok-children-set!)
+  (waiter-fk %fctok-waiter-fk %fctok-waiter-fk-set!)
+  (done-ch   %fctok-done-ch   %fctok-done-ch-set!))
 
 (define (make-fiber-cancel-token)
-  (%make-fiber-cancel-token (%make-padded-fxatom 0) (%make-fxatom 0) '() #f))
+  (%make-fiber-cancel-token (%make-padded-fxatom 0) (%make-fxatom 0) '() #f #f))
 
 (define (fiber-cancel-token-cancelled? tok)
   (if (not (fiber-cancel-token? tok))
@@ -438,7 +440,7 @@
 (define (fiber-cancel-token-child parent)
   (if (not (fiber-cancel-token? parent))
       (error "fiber-cancel-token-child: expected fiber-cancel-token" parent))
-  (let ((child (%make-fiber-cancel-token (%make-padded-fxatom 0) (%make-fxatom 0) '() #f))
+  (let ((child (%make-fiber-cancel-token (%make-padded-fxatom 0) (%make-fxatom 0) '() #f #f))
         (lock (%fctok-lock parent))
         (already? #f))
     (%spin-lock! lock)
@@ -454,54 +456,105 @@
   (if (not (fiber-cancel-token? tok))
       (error "fiber-cancel-token-channel: expected fiber-cancel-token" tok))
   (let ((lock (%fctok-lock tok))
-        (ch #f)
-        (canc? #f))
+        (ch #f))
     (%spin-lock! lock)
     (set! ch (%fctok-done-ch tok))
-    (if (not ch)
-        (begin
-          (set! ch (make-fiber-channel 0))
-          (%fctok-done-ch-set! tok ch)))
-    (set! canc? (not (fx= (%fxatom-load-seq (%fctok-cancelled tok)) 0)))
     (%spin-unlock! lock)
-    (if (or canc? (not (fx= (%fxatom-load-seq (%fctok-cancelled tok)) 0)))
-        (fiber-channel-close! ch))
-    ch))
+    (if ch
+        ch
+        (let ((fresh (make-fiber-channel 0))
+              (canc? #f))
+          (if (not (fx= (%fxatom-load-acq (%fctok-cancelled tok)) 0))
+              (fiber-channel-close! fresh))
+          (%spin-lock! lock)
+          (let ((cur (%fctok-done-ch tok)))
+            (if cur
+                (set! ch cur)
+                (begin
+                  (set! ch fresh)
+                  (%fctok-done-ch-set! tok fresh))))
+          (set! canc? (not (fx= (%fxatom-load-acq (%fctok-cancelled tok)) 0)))
+          (%spin-unlock! lock)
+          (if canc?
+              (fiber-channel-close! ch))
+          ch))))
 
 (define (fiber-cancel-token-cancel! tok)
   (if (not (fiber-cancel-token? tok))
       (error "fiber-cancel-token-cancel!: expected fiber-cancel-token" tok))
-  (let loop ((stack (list tok)))
-    (if (pair? stack)
-        (let* ((cur (car stack))
-               (rest (cdr stack))
-               (lock (%fctok-lock cur))
-               (kids '())
-               (ch #f))
-          (%spin-lock! lock)
-          (if (fx= (%fxatom-load-seq (%fctok-cancelled cur)) 0)
-              (begin
-                (%fxatom-set-seq! (%fctok-cancelled cur) 1)
-                (set! kids (%fctok-children cur))
-                (%fctok-children-set! cur '())
-                (set! ch (%fctok-done-ch cur))))
-          (%spin-unlock! lock)
-          (if ch (fiber-channel-close! ch))
-          (loop (if (pair? kids) (append kids rest) rest)))))
+  ;; Wait-free fast path on idempotent re-cancel
+  (if (fx= (%fxatom-load-acq (%fctok-cancelled tok)) 0)
+      (let loop ((stack (list tok)))
+        (if (pair? stack)
+            (let* ((cur (car stack))
+                   (rest (cdr stack))
+                   (lock (%fctok-lock cur))
+                   (kids '())
+                   (wfk #f)
+                   (ch #f))
+              (%spin-lock! lock)
+              (if (fx= (%fxatom-load-seq (%fctok-cancelled cur)) 0)
+                  (begin
+                    (%fxatom-set-seq! (%fctok-cancelled cur) 1)
+                    (set! kids (%fctok-children cur))
+                    (%fctok-children-set! cur '())
+                    (set! wfk (%fctok-waiter-fk cur))
+                    (if wfk (%fctok-waiter-fk-set! cur #f))
+                    (set! ch (%fctok-done-ch cur))))
+              (%spin-unlock! lock)
+              (if wfk
+                  (begin
+                    (%fk-val-set! wfk #t)
+                    (%wake-fk! wfk)))
+              (if ch (fiber-channel-close! ch))
+              (loop (if (pair? kids) (append kids rest) rest))))))
   #!void)
+
+(define (%fctok-park-cont! raw-k tok)
+  (let* ((ctx (%current-wctx))
+         (tc (%get-tc))
+         (fk (%alloc-fk! ctx raw-k tc #f))
+         (lock (%fctok-lock tok))
+         (canc (%fctok-cancelled tok))
+         (parked? #f)
+         (done? #f))
+    (%nursery-flush! ctx)
+    (if tc (%set-tc! #f))
+    (%spin-lock! lock)
+    (cond
+      ((not (fx= (%fxatom-load-acq canc) 0))
+       (set! done? #t))
+      ((and (not (%fctok-waiter-fk tok))
+            (not (%fctok-done-ch tok)))
+       (%fctok-waiter-fk-set! tok fk)
+       (set! parked? #t))
+      (else #!void))
+    (%spin-unlock! lock)
+    (if parked?
+        (%sched-switch-next! ctx)
+        (begin
+          (%free-fk! ctx fk)
+          (if tc (%set-tc! tc))
+          (%return-oneshot! raw-k done?)))))
 
 (define (fiber-cancel-token-wait! tok #!optional (timeout-secs #f) (timeout-val #f))
   (if (not (fiber-cancel-token? tok))
       (error "fiber-cancel-token-wait!: expected fiber-cancel-token" tok))
   (if (and timeout-secs (or (not (real? timeout-secs)) (< timeout-secs 0)))
       (error "fiber-cancel-token-wait!: expected non-negative real timeout or #f" timeout-secs))
-  (if (not (fx= (%fxatom-load-acq (%fctok-cancelled tok)) 0))
-      #t
-      (let ((ch (fiber-cancel-token-channel tok)))
-        (if timeout-secs
-            (fiber-select
-              (recv: ch (_) #t)
-              (timeout: timeout-secs timeout-val))
-            (begin
-              (fiber-recv! ch)
-              #t)))))
+  (cond
+    ((not (fx= (%fxatom-load-acq (%fctok-cancelled tok)) 0)) #t)
+    ((and timeout-secs (= timeout-secs 0)) timeout-val)
+    (timeout-secs
+     (let ((ch (fiber-cancel-token-channel tok)))
+       (fiber-select
+         (recv: ch (_) #t)
+         (timeout: timeout-secs timeout-val))))
+    ((%worker-ctx? (%carrier-wctx))
+     (let ((already? (##continuation-capture %fctok-park-cont! tok)))
+       (if (not already?)
+           (fiber-recv! (fiber-cancel-token-channel tok)))
+       #t))
+    (else
+     (fiber-recv! (fiber-cancel-token-channel tok))
+     #t)))

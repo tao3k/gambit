@@ -60,6 +60,7 @@
     fiber-await
     fiber-try-await
     fiber-await-timeout
+    fiber-timeout
 
     make-fiber-promise
     fiber-promise?
@@ -71,6 +72,7 @@
 
     make-fiber-semaphore
     fiber-semaphore?
+    fiber-semaphore-available-permits
     fiber-semaphore-try-acquire!
     fiber-semaphore-acquire!
     fiber-semaphore-release!

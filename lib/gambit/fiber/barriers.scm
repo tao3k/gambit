@@ -9,14 +9,14 @@
 ;;; Fiber Barrier, Condvar, Once & Countdown Latch
 
 ;;;----------------------------------------------------------------------------
-;;; Reusable Multi-Generation Fiber Barrier (Exact Single-Leader Election)
+;;; Reusable Multi-Generation Fiber Barrier (Leader Zero-Capture Fast Path)
 
 (define-type fiber-barrier
   id: 8B1F3A70-9C24-4D6B-A5E1-F1B00000000B
   constructor: %make-fiber-barrier
   predicate: fiber-barrier?
   (parties   %fbar-parties)                      ;; fixnum >= 1
-  (remaining %fbar-remaining %fbar-remaining-set!) ;; fixnum 1..parties
+  (remaining %fbar-remaining)                    ;; fxatom 1..parties
   (gen       %fbar-gen)                          ;; 128B-padded fxatom generation
   (lock      %fbar-lock)                         ;; fxatom spinlock
   (wait-q    %fbar-wait-q))                      ;; intrusive %wait-q
@@ -26,7 +26,7 @@
       (error "make-fiber-barrier: expected positive fixnum parties" parties))
   (%make-fiber-barrier
    parties
-   parties
+   (%make-fxatom parties)
    (%make-padded-fxatom 0)
    (%make-fxatom 0)
    (%make-wait-q #f #f)))
@@ -36,15 +36,16 @@
          (tc (%get-tc))
          (fk (%alloc-fk! ctx raw-k tc #f))
          (lock (%fbar-lock bar))
+         (rem-box (%fbar-remaining bar))
          (wq (%fbar-wait-q bar)))
     (%nursery-flush! ctx)
     (if tc (%set-tc! #f))
     (%spin-lock! lock)
-    (let ((rem (%fbar-remaining bar)))
+    (let ((rem (%fxatom-load-rlx rem-box)))
       (if (fx= rem 1)
           (let ((woken '())
                 (gen (%fbar-gen bar)))
-            (%fbar-remaining-set! bar (%fbar-parties bar))
+            (%fxatom-set-rel! rem-box (%fbar-parties bar))
             (%fxatom-set-seq! gen (fx+ (##vector-ref gen 0) 1))
             (let drain ()
               (if (not (%wq-empty? wq))
@@ -60,9 +61,9 @@
                     (wake (cdr ws)))))
             (%free-fk! ctx fk)
             (if tc (%set-tc! tc))
-            (##continuation-return raw-k #t))
+            (%return-oneshot! raw-k #t))
           (begin
-            (%fbar-remaining-set! bar (fx- rem 1))
+            (%fxatom-set-rel! rem-box (fx- rem 1))
             (%wq-push! wq fk)
             (%spin-unlock! lock)
             (%sched-switch-next! ctx))))))
@@ -75,9 +76,40 @@
      (%fxatom-add-acqrel! (%fbar-gen bar) 1)
      #t)
     ((%worker-ctx? (%carrier-wctx))
-     (##continuation-capture %bar-park-cont! bar))
+     ;; Leader zero-capture fast path: when remaining == 1, complete generation
+     ;; directly without continuation capture, fk allocation, or nursery flush.
+     (let ((rem-box (%fbar-remaining bar)))
+       (if (fx= (%fxatom-load-acq rem-box) 1)
+           (let ((lock (%fbar-lock bar))
+                 (wq (%fbar-wait-q bar))
+                 (leader? #f)
+                 (woken '()))
+             (%spin-lock! lock)
+             (if (fx= (%fxatom-load-rlx rem-box) 1)
+                 (let ((gen (%fbar-gen bar)))
+                   (set! leader? #t)
+                   (%fxatom-set-rel! rem-box (%fbar-parties bar))
+                   (%fxatom-set-seq! gen (fx+ (##vector-ref gen 0) 1))
+                   (let drain ()
+                     (if (not (%wq-empty? wq))
+                         (begin
+                           (set! woken (cons (%wq-pop! wq) woken))
+                           (drain))))))
+             (%spin-unlock! lock)
+             (if leader?
+                 (begin
+                   (let wake ((ws woken))
+                     (if (pair? ws)
+                         (let ((wfk (car ws)))
+                           (%fk-val-set! wfk #f)
+                           (%wake-fk! wfk)
+                           (wake (cdr ws)))))
+                   #t)
+                 (##continuation-capture %bar-park-cont! bar)))
+           (##continuation-capture %bar-park-cont! bar))))
     (else
      (let ((lock (%fbar-lock bar))
+           (rem-box (%fbar-remaining bar))
            (gen (%fbar-gen bar))
            (wq (%fbar-wait-q bar))
            (leader? #f)
@@ -85,18 +117,18 @@
            (woken '()))
        (%spin-lock! lock)
        (set! my-gen (%fxatom-load-rlx gen))
-       (let ((rem (%fbar-remaining bar)))
+       (let ((rem (%fxatom-load-rlx rem-box)))
          (if (fx= rem 1)
              (begin
                (set! leader? #t)
-               (%fbar-remaining-set! bar (%fbar-parties bar))
+               (%fxatom-set-rel! rem-box (%fbar-parties bar))
                (%fxatom-set-seq! gen (fx+ (##vector-ref gen 0) 1))
                (let drain ()
                  (if (not (%wq-empty? wq))
                      (begin
                        (set! woken (cons (%wq-pop! wq) woken))
                        (drain)))))
-             (%fbar-remaining-set! bar (fx- rem 1))))
+             (%fxatom-set-rel! rem-box (fx- rem 1))))
        (%spin-unlock! lock)
        (if leader?
            (begin

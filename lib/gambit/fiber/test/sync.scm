@@ -690,7 +690,25 @@
                      (fiber-sleep! 0.005)
                      (raise 'joinset-scope-abort)))))))
        (test-equal 'joinset-scope-abort caught)
-       (test-equal 8 (atomic-fxbox-ref cleaned))))
+       (test-equal 8 (atomic-fxbox-ref cleaned)))
+
+     ;; 6. Structured fiber-timeout helper: validation, zero-timeout, timely value (#f),
+     ;;    exception propagation, and deterministic timeout firing
+     (test-equal #t (with-exception-catcher (lambda (e) #t) (lambda () (fiber-timeout -1 (lambda () 1)) #f)))
+     (test-equal #t (with-exception-catcher (lambda (e) #t) (lambda () (fiber-timeout 'bad (lambda () 1)) #f)))
+     (test-equal #t (with-exception-catcher (lambda (e) #t) (lambda () (fiber-timeout 0.1 'bad) #f)))
+     (test-equal 'instant (fiber-timeout 0 (lambda () 'never) 'instant))
+     (test-equal #f (fiber-timeout 0 (lambda () 'never)))
+     (test-equal 123 (fiber-timeout 1.0 (lambda () 123) 'timed-out))
+     (test-equal #f (fiber-timeout 1.0 (lambda () #f) 'timed-out))
+     (test-equal 'timeout-boom
+                 (with-exception-catcher
+                  (lambda (e) e)
+                  (lambda () (fiber-timeout 1.0 (lambda () (raise 'timeout-boom)) 'timed-out))))
+     (let ((gate (make-fiber-oneshot)))
+       (let ((res (fiber-timeout 0.01 (lambda () (fiber-oneshot-recv! gate) 'late) 'timed-out)))
+         (fiber-oneshot-send! gate 'unblock)
+         (test-equal 'timed-out res))))
    workers: w))
 
 ;;;============================================================================

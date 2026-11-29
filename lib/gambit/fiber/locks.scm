@@ -13,23 +13,27 @@
 ;;;   - Lazy Token-Bucket Rate Limiter (fiber-rate-limiter)
 
 ;;;----------------------------------------------------------------------------
-;;; Waiter-Bit-in-State Counting Fiber Semaphore
+;;; Waiter-Bit-in-State FIFO Multi-Permit Counting Fiber Semaphore
 ;;;
 ;;; Single-word state encoding in `permits` (128B-padded atomic fixnum):
 ;;;   word = (count << 1) | has_waiters
 ;;;     bit 0    : has_waiters (1 iff wait-q may contain parked fibers)
-;;;     bits 1.. : available permit count >= 0
-;;; Uncontended try-acquire is an acquire CAS(w -> w - 2) for w >= 2;
-;;; uncontended release is a release CAS(w -> w + (n << 1)) while (w & 1) == 0,
-;;; eliminating seq_cst fences and the separate waiter counter cache line.
+;;;     bits 1.. : exposed available permit count >= 0 (always 0 while waiters queued)
+;;; Uncontended try-acquire(n) is an acquire CAS(w -> w - (n << 1)) for (w & 1)==0
+;;; and w >= (n << 1); uncontended release(n) is a release CAS(w -> w + (n << 1))
+;;; while (w & 1)==0, eliminating seq_cst fences. While waiters are queued, ungranted
+;;; permits accumulate in `banked` under `sem.lock` and each parked %fiber-k stores
+;;; its requested count in `%fk-val`, enforcing strict FIFO fairness with zero
+;;; extra heap allocation and zero starvation of multi-permit waiters.
 
 (define-type fiber-semaphore
   id: 8B1F3A70-9C24-4D6B-A5E1-F1B000000009
   constructor: %make-fiber-semaphore
   predicate: fiber-semaphore?
-  (permits %fsem-permits)          ;; 128B-padded fxatom: (count << 1) | has_waiters
-  (lock    %fsem-lock)             ;; fxatom spinlock for wait-q
-  (wait-q  %fsem-wait-q))          ;; intrusive %wait-q of parked %fiber-k
+  (permits %fsem-permits)                    ;; 128B-padded fxatom: (count << 1) | has_waiters
+  (lock    %fsem-lock)                       ;; fxatom spinlock for wait-q & banked
+  (wait-q  %fsem-wait-q)                     ;; intrusive %wait-q of parked %fiber-k
+  (banked  %fsem-banked %fsem-banked-set!))  ;; fixnum permits banked under lock while wq non-empty
 
 (define (make-fiber-semaphore initial-permits)
   (if (or (not (fixnum? initial-permits)) (fx< initial-permits 0))
@@ -37,28 +41,39 @@
   (%make-fiber-semaphore
    (%make-padded-fxatom (fxarithmetic-shift-left initial-permits 1))
    (%make-fxatom 0)
-   (%make-wait-q #f #f)))
+   (%make-wait-q #f #f)
+   0))
 
-(define (%fsem-try-acquire-c! sem)
+(define (fiber-semaphore-available-permits sem)
+  (if (not (fiber-semaphore? sem))
+      (error "fiber-semaphore-available-permits: expected fiber-semaphore" sem))
+  (let ((w (%fxatom-load-acq (%fsem-permits sem))))
+    (if (fx= (fxand w 1) 0)
+        (fxarithmetic-shift-right w 1)
+        0)))
+
+(define (%fsem-try-acquire-c! sem count)
   (macro-if-c-compiled
    (##c-code
     "___WORD *___f = ___BODY_AS(___ARG1, ___tSTRUCTURE);
      ___VOLATILE ___WORD *___p = ___CAST(___VOLATILE ___WORD*, ___BODY_AS(___f[1], ___tVECTOR));
+     ___WORD ___need = ___INT(___ARG2) << 1;
      ___WORD ___cur = ___atomic_word_load(___p, 1);
      for (;;) {
        ___WORD ___w = ___INT(___cur);
-       if (___w < 2) { ___RESULT = ___FAL; break; }
-       ___WORD ___old = ___atomic_word_cas(___p, ___cur, ___FIX(___w - 2), 1);
+       if ((___w & 1) != 0 || ___w < ___need) { ___RESULT = ___FAL; break; }
+       ___WORD ___old = ___atomic_word_cas(___p, ___cur, ___FIX(___w - ___need), 1);
        if (___old == ___cur) { ___RESULT = ___TRU; break; }
        ___cur = ___old;
      }"
-    sem)
-   (let ((perm (%fsem-permits sem)))
+    sem count)
+   (let ((perm (%fsem-permits sem))
+         (need (fxarithmetic-shift-left count 1)))
      (let loop ()
        (let ((w (%fxatom-load-acq perm)))
-         (if (fx< w 2)
+         (if (or (not (fx= (fxand w 1) 0)) (fx< w need))
              #f
-             (if (fx= (%fxatom-cas-acq! perm w (fx- w 2)) w)
+             (if (fx= (%fxatom-cas-acq! perm w (fx- w need)) w)
                  #t
                  (loop))))))))
 
@@ -87,12 +102,27 @@
                  #t
                  (loop))))))))
 
-(define (fiber-semaphore-try-acquire! sem)
+;; Atomically steals all exposed permits from `perm` while setting bit 0 (perm = 1).
+;; Caller holds sem.lock. Returns stolen permit count >= 0.
+(define (%fsem-steal-to-waitbit! perm)
+  (let loop ()
+    (let ((w (%fxatom-load-acq perm)))
+      (if (fx= w 1)
+          0
+          (if (fx= (%fxatom-cas-seq! perm w 1) w)
+              (fxarithmetic-shift-right w 1)
+              (loop))))))
+
+(define (fiber-semaphore-try-acquire! sem #!optional (count 1))
   (if (not (fiber-semaphore? sem))
       (error "fiber-semaphore-try-acquire!: expected fiber-semaphore" sem))
-  (%fsem-try-acquire-c! sem))
+  (if (or (not (fixnum? count)) (fx< count 0))
+      (error "fiber-semaphore-try-acquire!: expected non-negative fixnum count" count))
+  (if (fx= count 0)
+      #t
+      (%fsem-try-acquire-c! sem count)))
 
-(define (%sem-park-cont! raw-k sem)
+(define (%sem-park-cont! raw-k sem count)
   (let* ((ctx (%current-wctx))
          (tc (%get-tc))
          (fk (%alloc-fk! ctx raw-k tc #f))
@@ -103,42 +133,42 @@
     (%nursery-flush! ctx)
     (if tc (%set-tc! #f))
     (%spin-lock! lock)
-    (let loop ()
-      (let ((w (%fxatom-load-acq perm)))
-        (cond
-          ((fx>= w 2)
-           (if (fx= (%fxatom-cas-seq! perm w (fx- w 2)) w)
-               (set! acquired? #t)
-               (loop)))
-          ((fx= w 0)
-           (if (not (fx= (%fxatom-cas-seq! perm 0 1) 0))
-               (loop)))
-          (else #!void))))
+    (let* ((stolen (%fsem-steal-to-waitbit! perm))
+           (pool (fx+ (%fsem-banked sem) stolen)))
+      (if (and (%wq-empty? wq) (fx>= pool count))
+          (let ((rem (fx- pool count)))
+            (%fsem-banked-set! sem 0)
+            (%fxatom-set-seq! perm (fxarithmetic-shift-left rem 1))
+            (set! acquired? #t))
+          (begin
+            (%fsem-banked-set! sem pool)
+            (%fk-val-set! fk count)
+            (%wq-push! wq fk))))
+    (%spin-unlock! lock)
     (if acquired?
         (begin
-          (%spin-unlock! lock)
           (%free-fk! ctx fk)
           (if tc (%set-tc! tc))
           (%return-oneshot! raw-k #t))
-        (begin
-          (%wq-push! wq fk)
-          (%spin-unlock! lock)
-          (%sched-switch-next! ctx)))))
+        (%sched-switch-next! ctx))))
 
-(define (fiber-semaphore-acquire! sem)
+(define (fiber-semaphore-acquire! sem #!optional (count 1))
   (if (not (fiber-semaphore? sem))
       (error "fiber-semaphore-acquire!: expected fiber-semaphore" sem))
-  (if (%fsem-try-acquire-c! sem)
-      #t
-      (if (%worker-ctx? (%carrier-wctx))
-          (begin
-            (##continuation-capture %sem-park-cont! sem)
-            #t)
-          (let loop ()
-            (thread-yield!)
-            (if (%fsem-try-acquire-c! sem)
-                #t
-                (loop))))))
+  (if (or (not (fixnum? count)) (fx< count 0))
+      (error "fiber-semaphore-acquire!: expected non-negative fixnum count" count))
+  (cond
+    ((fx= count 0) #t)
+    ((%fsem-try-acquire-c! sem count) #t)
+    ((%worker-ctx? (%carrier-wctx))
+     (##continuation-capture %sem-park-cont! sem count)
+     #t)
+    (else
+     (let loop ()
+       (thread-yield!)
+       (if (%fsem-try-acquire-c! sem count)
+           #t
+           (loop))))))
 
 (define (fiber-semaphore-release! sem #!optional (count 1))
   (if (not (fiber-semaphore? sem))
@@ -147,27 +177,26 @@
       (error "fiber-semaphore-release!: expected non-negative fixnum count" count))
   (if (fx> count 0)
       (if (not (%fsem-release-fast-c! sem count))
-          ;; Contended path: direct permit handoff under sem.lock + atomic waiter-bit update
+          ;; Contended path: FIFO multi-permit grant from banked pool under sem.lock
           (let ((perm (%fsem-permits sem))
                 (lock (%fsem-lock sem))
                 (wq (%fsem-wait-q sem))
-                (woken '())
-                (rem count))
+                (woken '()))
             (%spin-lock! lock)
-            (let pop ((r count))
-              (if (and (fx> r 0) (not (%wq-empty? wq)))
-                  (begin
-                    (set! woken (cons (%wq-pop! wq) woken))
-                    (pop (fx- r 1)))
-                  (set! rem r)))
-            (let ((still-waiters? (not (%wq-empty? wq)))
-                  (add (fxarithmetic-shift-left rem 1)))
-              (let upd ()
-                (let* ((w (%fxatom-load-acq perm))
-                       (base (if still-waiters? (fxior w 1) (fxand w -2)))
-                       (next (fx+ base add)))
-                  (if (not (fx= (%fxatom-cas-seq! perm w next) w))
-                      (upd)))))
+            (let* ((stolen (%fsem-steal-to-waitbit! perm))
+                   (pool (fx+ (fx+ (%fsem-banked sem) stolen) count)))
+              (let grant ((avail pool))
+                (let ((h (%wq-head wq)))
+                  (if (and h (fx>= avail (%fk-val h)))
+                      (let* ((fk (%wq-pop! wq))
+                             (need (%fk-val fk)))
+                        (set! woken (cons fk woken))
+                        (grant (fx- avail need)))
+                      (if (%wq-empty? wq)
+                          (begin
+                            (%fsem-banked-set! sem 0)
+                            (%fxatom-set-seq! perm (fxarithmetic-shift-left avail 1)))
+                          (%fsem-banked-set! sem avail))))))
             (%spin-unlock! lock)
             (let wake ((ws woken))
               (if (pair? ws)
@@ -177,13 +206,15 @@
                     (wake (cdr ws))))))))
   #!void)
 
-(define (with-fiber-semaphore sem thunk)
+(define (with-fiber-semaphore sem thunk #!optional (count 1))
   (if (not (fiber-semaphore? sem))
       (error "with-fiber-semaphore: expected fiber-semaphore" sem))
   (if (not (procedure? thunk))
       (error "with-fiber-semaphore: expected procedure" thunk))
-  (fiber-semaphore-acquire! sem)
-  (with-finally thunk (lambda () (fiber-semaphore-release! sem 1))))
+  (if (or (not (fixnum? count)) (fx< count 0))
+      (error "with-fiber-semaphore: expected non-negative fixnum count" count))
+  (fiber-semaphore-acquire! sem count)
+  (with-finally thunk (lambda () (fiber-semaphore-release! sem count))))
 
 ;;;----------------------------------------------------------------------------
 ;;; Lock-Free Fiber Mutex (Waiter-Bit-in-State Zero-seq_cst Fast Path + Handoff)

@@ -175,6 +175,18 @@
                    (raise (%ftask-val task)))))
            (timeout: timeout-secs timeout-val)))))))
 
+;; Run `thunk` asynchronously with a relative deadline of `seconds`:
+;; returns thunk's value if it finishes in time, re-raises its exception if it
+;; fails in time, or returns `timeout-val` immediately upon expiration.
+(define (fiber-timeout seconds thunk #!optional (timeout-val #f))
+  (if (or (not (real? seconds)) (< seconds 0))
+      (error "fiber-timeout: expected non-negative real seconds" seconds))
+  (if (not (procedure? thunk))
+      (error "fiber-timeout: expected procedure" thunk))
+  (if (= seconds 0)
+      timeout-val
+      (fiber-await-timeout (fiber-async thunk) seconds timeout-val)))
+
 ;;;----------------------------------------------------------------------------
 ;;; Lock-Free One-Shot Fiber Promise (Multi-Producer CAS + Lazy Channel)
 ;;;

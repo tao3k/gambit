@@ -1086,7 +1086,138 @@
        (test-equal 3 (atomic-fxbox-ref attempts))
        (test-equal 2 (atomic-fxbox-ref errs))
        (test-equal 9324 (atomic-fxbox-ref sum))
-       (test-equal 777 (fiber-once-try-get o-stress 'unset))))
+       (test-equal 777 (fiber-once-try-get o-stress 'unset)))
+
+     ;; 11. FIFO multi-permit waiter-bit fiber-semaphore & available-permits
+     (test-equal #t (with-exception-catcher (lambda (e) #t) (lambda () (fiber-semaphore-available-permits 'bad) #f)))
+     (let ((sem (make-fiber-semaphore 4)))
+       (test-equal 4 (fiber-semaphore-available-permits sem))
+       (test-equal #t (with-exception-catcher (lambda (e) #t) (lambda () (fiber-semaphore-try-acquire! sem -1) #f)))
+       (test-equal #t (with-exception-catcher (lambda (e) #t) (lambda () (fiber-semaphore-acquire! sem -1) #f)))
+       (test-equal #t (with-exception-catcher (lambda (e) #t) (lambda () (with-fiber-semaphore sem (lambda () 1) -1) #f)))
+       ;; Zero-permit acquire is a no-op
+       (test-equal #t (fiber-semaphore-try-acquire! sem 0))
+       (test-equal #t (fiber-semaphore-acquire! sem 0))
+       (test-equal 4 (fiber-semaphore-available-permits sem))
+       ;; Uncontended multi-permit try-acquire / with-fiber-semaphore
+       (test-equal #t (fiber-semaphore-try-acquire! sem 3))
+       (test-equal 1 (fiber-semaphore-available-permits sem))
+       (test-equal #f (fiber-semaphore-try-acquire! sem 2))
+       (fiber-semaphore-release! sem 3)
+       (test-equal 4 (fiber-semaphore-available-permits sem))
+       (test-equal 'ok (with-fiber-semaphore sem
+                         (lambda ()
+                           (test-equal 1 (fiber-semaphore-available-permits sem))
+                           'ok)
+                         3))
+       (test-equal 4 (fiber-semaphore-available-permits sem))
+       ;; Strict FIFO zero-starvation: hold 2, waiter A asks for 3 (parks with 2 banked),
+       ;; try-acquire(1) MUST return #f (no line-cutting!), waiter B asks for 1 (parks behind A).
+       ;; Releasing 1 wakes A (holding 3), NOT B; releasing 1 more wakes B.
+       (test-equal #t (fiber-semaphore-try-acquire! sem 2))
+       (test-equal 2 (fiber-semaphore-available-permits sem))
+       (let ((a-entered (make-fiber-oneshot))
+             (a-got (make-fiber-oneshot))
+             (b-entered (make-fiber-oneshot))
+             (b-got (make-fiber-oneshot))
+             (order '())
+             (cutter-res 'unset))
+         (with-nursery
+          (lambda (nu)
+            (fiber-spawn
+             (lambda ()
+               (fiber-oneshot-send! a-entered #t)
+               (fiber-semaphore-acquire! sem 3)
+               (set! order (cons 'A order))
+               (fiber-oneshot-send! a-got #t)
+               (fiber-semaphore-release! sem 3))
+             nu)
+            (fiber-oneshot-recv! a-entered)
+            ;; Spin until A has parked (available-permits drops to 0 when wait-bit is set)
+            (let wait-a ()
+              (if (fx> (fiber-semaphore-available-permits sem) 0)
+                  (begin (fiber-yield) (wait-a))))
+            ;; Cutter MUST fail even though 2 permits are banked for A
+            (set! cutter-res (fiber-semaphore-try-acquire! sem 1))
+            (fiber-spawn
+             (lambda ()
+               (fiber-oneshot-send! b-entered #t)
+               (fiber-semaphore-acquire! sem 1)
+               (set! order (cons 'B order))
+               (fiber-oneshot-send! b-got #t)
+               (fiber-semaphore-release! sem 1))
+             nu)
+            (fiber-oneshot-recv! b-entered)
+            (fiber-yield)
+            ;; Release 1 -> banked becomes 3 -> A wakes first, holds 3, releases 3 -> wakes B!
+            (fiber-semaphore-release! sem 1)
+            (fiber-oneshot-recv! a-got)
+            (fiber-oneshot-recv! b-got)
+            ;; Release our final held permit
+            (fiber-semaphore-release! sem 1)))
+         (test-equal #f cutter-res)
+         (test-equal '(A B) (reverse order))
+         (test-equal 4 (fiber-semaphore-available-permits sem))))
+
+     ;; Multi-permit SMP conservation stress (cap=5, mixed 1/2/3 permit acquisitions across 12 fibers)
+     (let ((sem (make-fiber-semaphore 5))
+           (active (make-atomic-fxbox 0))
+           (max-active (make-atomic-fxbox 0))
+           (ops (make-atomic-fxbox 0)))
+       (with-nursery
+        (lambda (nu)
+          (let lp ((i 0))
+            (if (fx< i 12)
+                (let ((need (fx+ 1 (fxmodulo i 3))))
+                  (fiber-spawn
+                   (lambda ()
+                     (let jlp ((j 0))
+                       (if (fx< j 120)
+                           (begin
+                             (with-fiber-semaphore
+                              sem
+                              (lambda ()
+                                (let ((now (fx+ (atomic-fxbox+/fetch! active need) need)))
+                                  (let upd ()
+                                    (let ((m (atomic-fxbox-ref max-active)))
+                                      (if (and (fx> now m)
+                                               (not (fx= (atomic-fxbox-compare-and-swap! max-active m now) m)))
+                                          (upd)))))
+                                (if (fx= (fxand j 7) 0) (fiber-yield))
+                                (atomic-fxbox+/fetch! active (fx- 0 need)))
+                              need)
+                             (atomic-fxbox+/fetch! ops 1)
+                             (jlp (fx+ j 1))))))
+                   nu)
+                  (lp (fx+ i 1)))))))
+       (test-equal 1440 (atomic-fxbox-ref ops))
+       (test-equal 0 (atomic-fxbox-ref active))
+       (test-equal #t (fx<= (atomic-fxbox-ref max-active) 5))
+       (test-equal 5 (fiber-semaphore-available-permits sem)))
+
+     ;; 12. Leader zero-capture multi-generation fiber-barrier SMP stress (8 parties x 100 gens)
+     (let ((bar (make-fiber-barrier 8))
+           (leaders (make-atomic-fxbox 0))
+           (arrivals (make-atomic-fxbox 0)))
+       (with-nursery
+        (lambda (nu)
+          (let lp ((i 0))
+            (if (fx< i 8)
+                (begin
+                  (fiber-spawn
+                   (lambda ()
+                     (let glp ((g 0))
+                       (if (fx< g 100)
+                           (begin
+                             (if (fx= (fxand (fx+ i g) 7) 0) (fiber-yield))
+                             (if (fiber-barrier-wait! bar)
+                                 (atomic-fxbox+/fetch! leaders 1))
+                             (atomic-fxbox+/fetch! arrivals 1)
+                             (glp (fx+ g 1))))))
+                   nu)
+                  (lp (fx+ i 1)))))))
+       (test-equal 100 (atomic-fxbox-ref leaders))
+       (test-equal 800 (atomic-fxbox-ref arrivals))))
    workers: w))
 
 ;;;============================================================================
