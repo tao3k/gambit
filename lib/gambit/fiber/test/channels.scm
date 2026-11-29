@@ -868,3 +868,138 @@
    workers: w)
   (test-equal total-items (atomic-fxbox-ref recv-cnt))
   (test-equal expected-sum (atomic-fxbox-ref recv-sum)))
+
+;; Non-blocking fiber-sleep!, fiber-select timeout:, and broadcast
+;; nursery-cancel-channel structured cancellation integration.
+(test-equal #t (with-exception-catcher (lambda (e) #t) (lambda () (fiber-sleep! -1) #f)))
+(test-equal #t (with-exception-catcher (lambda (e) #t) (lambda () (fiber-sleep! 'bad) #f)))
+(test-equal #t (with-exception-catcher (lambda (e) #t) (lambda () (nursery-cancel-channel 'bad) #f)))
+(test-equal #t (with-exception-catcher (lambda (e) #t) (lambda () (fiber-select-ops '() #f -1) #f)))
+
+;; 100 concurrent sleeping fibers on 2 carriers complete in parallel (~15ms,
+;; NOT 100 * 15ms = 1.5s), proving carriers never block on fiber-sleep!.
+(let ((slept (make-atomic-fxbox 0))
+      (t0 (real-time)))
+  (run-fibers
+   (lambda ()
+     (fiber-sleep! 0)
+     (with-nursery
+      (lambda (n)
+        (let lp ((i 0))
+          (if (fx< i 100)
+              (begin
+                (fiber-spawn
+                 (lambda ()
+                   (fiber-sleep! 0.015)
+                   (atomic-fxbox+/fetch! slept 1))
+                 n)
+                (lp (fx+ i 1))))))))
+   workers: 2)
+  (test-equal 100 (atomic-fxbox-ref slept))
+  (test-equal #t (< (- (real-time) t0) 0.5)))
+
+;; fiber-select timeout: fires on expiry, cancels cleanly on channel win
+;; (10s timeout exits in < 0.2s!), and handles immediate timeout: 0.
+(let ((to0 #f)
+      (to-fired #f)
+      (ch-won #f)
+      (t0 (real-time)))
+  (run-fibers
+   (lambda ()
+     (let ((c-idle (make-fiber-channel 1))
+           (c-fast (make-fiber-channel 1)))
+       (set! to0
+         (fiber-select
+           (recv: c-idle (v) (list 'got v))
+           (timeout: 0 'timed-out-0)))
+       (set! to-fired
+         (fiber-select
+           (recv: c-idle (v) (list 'got v))
+           (timeout: 0.015 'timed-out-15ms)))
+       (with-nursery
+        (lambda (n)
+          (fiber-spawn
+           (lambda ()
+             (fiber-sleep! 0.005)
+             (fiber-send! c-fast 'fast-msg))
+           n)
+          (set! ch-won
+            (fiber-select
+              (recv: c-fast (v) v)
+              (timeout: 10.0 'should-not-timeout)))))))
+   workers: 2)
+  (test-equal 'timed-out-0 to0)
+  (test-equal 'timed-out-15ms to-fired)
+  (test-equal 'fast-msg ch-won)
+  (test-equal #t (< (- (real-time) t0) 0.5)))
+
+;; Broadcast nursery-cancel-channel:
+;; (a) N parked fiber-select workers wake immediately on nursery-cancel!
+;; (b) sibling exception automatically closes nursery-cancel-channel
+;; (c) calling nursery-cancel-channel AFTER nursery-cancel! returns closed ch
+(let* ((p (##current-vm-processor-count))
+       (w (max 2 (min 12 p)))
+       (n-waiters (max 4 (min 12 p)))
+       (woken-cancel (make-atomic-fxbox 0))
+       (woken-err (make-atomic-fxbox 0))
+       (same-ch? #f)
+       (post-cancel-closed? #f)
+       (post-cancel-eof? #f))
+  (run-fibers
+   (lambda ()
+     ;; (a) explicit nursery-cancel! broadcasts to all parked select waiters
+     (with-nursery
+      (lambda (n)
+        (let ((work (make-fiber-channel 1))
+              (done (nursery-cancel-channel n)))
+          (set! same-ch? (eq? done (nursery-cancel-channel n)))
+          (let lp ((i 0))
+            (if (fx< i n-waiters)
+                (begin
+                  (fiber-spawn
+                   (lambda ()
+                     (fiber-select
+                       (recv: work (v) v)
+                       (recv: done (_eof)
+                         (atomic-fxbox+/fetch! woken-cancel 1))))
+                   n)
+                  (lp (fx+ i 1)))))
+          (fiber-sleep! 0.01)
+          (nursery-cancel! n))))
+     ;; (b) sibling error auto-closes nursery-cancel-channel for all waiters
+     (with-exception-catcher
+      (lambda (e) e)
+      (lambda ()
+        (with-nursery
+         (lambda (n)
+           (let ((work (make-fiber-channel 1))
+                 (done (nursery-cancel-channel n)))
+             (let lp ((i 0))
+               (if (fx< i n-waiters)
+                   (begin
+                     (fiber-spawn
+                      (lambda ()
+                        (fiber-select
+                          (recv: work (v) v)
+                          (recv: done (_eof)
+                            (atomic-fxbox+/fetch! woken-err 1))))
+                      n)
+                     (lp (fx+ i 1)))))
+             (fiber-spawn
+              (lambda ()
+                (fiber-sleep! 0.01)
+                (raise 'cancel-ch-boom))
+              n))))))
+     ;; (c) cancel BEFORE creating nursery-cancel-channel -> already closed
+     (with-nursery
+      (lambda (n)
+        (nursery-cancel! n)
+        (let ((done (nursery-cancel-channel n)))
+          (set! post-cancel-closed? (fiber-channel-closed? done))
+          (set! post-cancel-eof? (eof-object? (fiber-try-recv! done 'empty)))))))
+   workers: w)
+  (test-equal #t same-ch?)
+  (test-equal n-waiters (atomic-fxbox-ref woken-cancel))
+  (test-equal n-waiters (atomic-fxbox-ref woken-err))
+  (test-equal #t post-cancel-closed?)
+  (test-equal #t post-cancel-eof?))

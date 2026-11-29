@@ -92,31 +92,53 @@
 ;;   1 = PARKED       (all registrations complete; wakers CAS 1 -> 2 and call %wake-fk!)
 ;;   2 = CLAIMED      (fk woken exactly once)
 ;;   3 = EARLY_SIGNAL (signaled during registration; this fiber aborts & unregisters cleanly)
-(define (%select-park-cont! raw-k regs entry)
+(define (%select-park-cont! raw-k regs entry timer-info)
   (let* ((ctx (%current-wctx))
          (tc (%get-tc))
          (fk (%alloc-fk! ctx raw-k tc #f))
-         (state (car entry)))
+         (state (car entry))
+         (deadline (and timer-info (car timer-info))))
     (%nursery-flush! ctx)
     (if tc (%set-tc! #f))
     (set-cdr! entry fk)
     (%select-register-all! regs entry)
+    (if deadline
+        (set-cdr! timer-info (%timer-schedule! (%wctx-sched ctx) deadline 'select entry)))
     (%seq-cst-fence!)
     (let rchk ((rs regs))
       (cond
         ((null? rs)
-         ;; Transition REGISTERING (0) -> PARKED (1). If a waker already set
-         ;; EARLY_SIGNAL (3) during registration, abort directly without switching.
-         (if (fx= (%fxatom-cas-seq! state 0 1) 0)
-             (%sched-switch-next! ctx)
+         (if (and deadline (>= (real-time) deadline))
              (begin
+               (%fxatom-set-seq! state 3)
+               (if (cdr timer-info)
+                   (begin
+                     (%timer-cancel! (cdr timer-info))
+                     (set-cdr! timer-info #f)))
                (%select-unregister-all! regs entry)
                (%free-fk! ctx fk)
                (if tc (%set-tc! tc))
-               (##continuation-return raw-k 'aborted))))
+               (##continuation-return raw-k 'aborted))
+             ;; Transition REGISTERING (0) -> PARKED (1). If a channel or timer
+             ;; already set EARLY_SIGNAL (3) during registration, abort directly.
+             (if (fx= (%fxatom-cas-seq! state 0 1) 0)
+                 (%sched-switch-next! ctx)
+                 (begin
+                   (if (and timer-info (cdr timer-info))
+                       (begin
+                         (%timer-cancel! (cdr timer-info))
+                         (set-cdr! timer-info #f)))
+                   (%select-unregister-all! regs entry)
+                   (%free-fk! ctx fk)
+                   (if tc (%set-tc! tc))
+                   (##continuation-return raw-k 'aborted)))))
         ((%select-reg-ready? (caar rs) (cdar rs))
          ;; Still in REGISTERING (0) or EARLY_SIGNAL (3) — no waker can call %wake-fk!
          (%fxatom-set-seq! state 3)
+         (if (and timer-info (cdr timer-info))
+             (begin
+               (%timer-cancel! (cdr timer-info))
+               (set-cdr! timer-info #f)))
          (%select-unregister-all! regs entry)
          (%free-fk! ctx fk)
          (if tc (%set-tc! tc))
@@ -148,14 +170,30 @@
 ;; Procedural multi-channel select:
 ;;   ops: list of `(cons 'recv ch)` or `(list 'send ch val)`
 ;;   default-thunk (optional): invoked when no op is immediately ready
-;; Returns `(values idx val)` for the winning op (or default-thunk's return).
-(define (fiber-select-ops ops #!optional (default-thunk #f))
+;;   timeout-secs (optional): non-negative real timeout in seconds
+;;   timeout-thunk (optional): invoked when timeout expires (defaults to (values -2 #f))
+;; Returns `(values idx val)` for the winning op (or default/timeout thunk result).
+(define (fiber-select-ops ops
+                          #!optional
+                          (default-thunk #f)
+                          (timeout-secs #f)
+                          (timeout-thunk #f))
   (if (and default-thunk (not (procedure? default-thunk)))
       (error "fiber-select-ops: default-thunk must be a procedure or #f" default-thunk))
+  (if (and timeout-secs (or (not (real? timeout-secs)) (< timeout-secs 0)))
+      (error "fiber-select-ops: timeout-secs must be a non-negative real or #f" timeout-secs))
+  (if (and timeout-thunk (not (procedure? timeout-thunk)))
+      (error "fiber-select-ops: timeout-thunk must be a procedure or #f" timeout-thunk))
+  (if (and default-thunk timeout-secs)
+      (error "fiber-select-ops: cannot specify both default and timeout"))
   (if (null? ops)
-      (if default-thunk
-          (default-thunk)
-          (error "fiber-select-ops: empty ops list without default"))
+      (cond
+        (default-thunk (default-thunk))
+        (timeout-secs
+         (fiber-sleep! timeout-secs)
+         (if timeout-thunk (timeout-thunk) (values -2 #f)))
+        (else
+         (error "fiber-select-ops: empty ops list without default or timeout")))
       ;; Validate ops and build compact vector + deduplicated (kind . ch) regs
       (let ((n (length ops)))
         (let ((ops-vec (make-vector n #f))
@@ -193,37 +231,53 @@
                        (error "fiber-select-ops: unknown op kind (expected 'recv or 'send)" kind))))
                   (vloop (cdr xs) (fx+ i 1)))))
           (let ((start (fxand (%fxatom-add-acqrel! %select-rr-cursor 1) #x3fffffff)))
-            ;; Fast path: single non-blocking poll pass
+            ;; Fast path: single non-blocking poll pass (zero timer/park allocation)
             (call-with-values
              (lambda () (%select-try-poll! ops-vec n start))
              (lambda (idx val)
                (if (fx>= idx 0)
                    (values idx val)
-                   (if default-thunk
-                       (default-thunk)
-                       ;; Blocking path: park across all watched channels until ready
-                       (let ploop ((round 1) (aborts 0))
-                         (if (%worker-ctx? (%carrier-wctx))
-                             (let* ((entry (cons (%make-fxatom 0) #f))
-                                    (res (##continuation-capture %select-park-cont! regs entry)))
-                               (if (not (eq? res 'aborted))
-                                   (%select-unregister-all! regs entry))
-                               (call-with-values
-                                (lambda () (%select-try-poll! ops-vec n (fx+ start round)))
-                                (lambda (idx2 val2)
-                                  (if (fx>= idx2 0)
-                                      (values idx2 val2)
+                   (cond
+                     (default-thunk
+                      (default-thunk))
+                     ((and timeout-secs (<= timeout-secs 0))
+                      (if timeout-thunk (timeout-thunk) (values -2 #f)))
+                     (else
+                      ;; Blocking path: park across all watched channels (+ optional timer)
+                      (let ((deadline (if timeout-secs (+ (real-time) timeout-secs) #f)))
+                        (let ploop ((round 1) (aborts 0))
+                          (if (%worker-ctx? (%carrier-wctx))
+                              (let* ((entry (cons (%make-fxatom 0) #f))
+                                     (timer-info (if deadline (cons deadline #f) #f))
+                                     (res (##continuation-capture %select-park-cont! regs entry timer-info)))
+                                (if (and timer-info (cdr timer-info))
+                                    (begin
+                                      (%timer-cancel! (cdr timer-info))
+                                      (set-cdr! timer-info #f)))
+                                (if (not (eq? res 'aborted))
+                                    (%select-unregister-all! regs entry))
+                                (call-with-values
+                                 (lambda () (%select-try-poll! ops-vec n (fx+ start round)))
+                                 (lambda (idx2 val2)
+                                   (cond
+                                     ((fx>= idx2 0) (values idx2 val2))
+                                     ((and deadline (>= (real-time) deadline))
+                                      (if timeout-thunk (timeout-thunk) (values -2 #f)))
+                                     (else
                                       (let ((next-aborts (if (eq? res 'aborted) (fx+ aborts 1) 0)))
                                         (if (fx>= next-aborts 4)
                                             (begin
                                               (fiber-yield)
                                               (ploop (fx+ round 1) 0))
-                                            (ploop (fx+ round 1) next-aborts)))))))
-                             (begin
-                               (thread-yield!)
-                               (call-with-values
-                                (lambda () (%select-try-poll! ops-vec n (fx+ start round)))
-                                (lambda (idx2 val2)
-                                  (if (fx>= idx2 0)
-                                      (values idx2 val2)
-                                      (ploop (fx+ round 1) 0))))))))))))))))
+                                            (ploop (fx+ round 1) next-aborts))))))))
+                              (begin
+                                (thread-yield!)
+                                (call-with-values
+                                 (lambda () (%select-try-poll! ops-vec n (fx+ start round)))
+                                 (lambda (idx2 val2)
+                                   (cond
+                                     ((fx>= idx2 0) (values idx2 val2))
+                                     ((and deadline (>= (real-time) deadline))
+                                      (if timeout-thunk (timeout-thunk) (values -2 #f)))
+                                     (else
+                                      (ploop (fx+ round 1) 0)))))))))))))))))))

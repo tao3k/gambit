@@ -116,6 +116,10 @@
   %sched-searching
   %sched-max-searching
   %sched-parker
+  %sched-pcores
+  %sched-timer-lock
+  %sched-timer
+  %sched-timer-set!
   %scheduler
   %make-worker-ctx
   %worker-ctx?
@@ -174,6 +178,9 @@
   %nursery-err-handler
   %nursery-err-handler-set!
   %nursery-cancelled
+  %nursery-cancel-ch
+  %nursery-cancel-ch-set!
+  %nursery-close-cancel-ch!
   nursery
 ))
 
@@ -259,6 +266,29 @@
   %fiber-recv-wake-and-ret!
   %fiber-recv-park!
   %fiber-recv-slow!
+))
+
+(##namespace ("gambit/fiber/timer#"
+  %make-timer-wheel
+  %tw-mtx
+  %tw-cv
+  %tw-heap
+  %tw-heap-set!
+  %tw-len
+  %tw-len-set!
+  %tw-stop?
+  %tw-stop?-set!
+  %tw-thread
+  %tw-thread-set!
+  %timer-wheel
+  %th-push!
+  %th-pop!
+  %timer-loop
+  %sched-ensure-timer!
+  %timer-schedule!
+  %timer-cancel!
+  %timer-shutdown!
+  %sleep-park-cont!
 ))
 
 (##namespace ("gambit/fiber/select#"

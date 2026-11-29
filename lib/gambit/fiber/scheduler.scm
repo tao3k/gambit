@@ -308,7 +308,8 @@
          (parker (%make-parker))
          (sched (%make-scheduler w deques global-q global-pending
                                  spawned-vec completed-vec root-done root-box
-                                 searching max-searching parker pcores)))
+                                 searching max-searching parker pcores
+                                 (%make-fxatom 0) #f)))
     (%sched-enqueue-global!
      sched
      (lambda ()
@@ -335,10 +336,12 @@
                              acc))))))
       (with-exception-catcher
        (lambda (e)
+         (%timer-shutdown! sched)
          (%destroy-parker! parker)
          (raise e))
        (lambda ()
          (for-each thread-join! threads))))
+    (%timer-shutdown! sched)
     (%destroy-parker! parker)
     (if (car root-box)
         (cdr root-box)

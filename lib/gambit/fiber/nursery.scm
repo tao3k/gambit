@@ -23,12 +23,22 @@
   (first-err   %nursery-first-err    %nursery-first-err-set!)
   (has-err?    %nursery-has-err?     %nursery-has-err?-set!)
   (err-handler %nursery-err-handler  %nursery-err-handler-set!)
-  (cancelled   %nursery-cancelled))  ;; 128B-padded fxatom (0=live, 1=cancelled, 2=closed)
+  (cancelled   %nursery-cancelled)   ;; 128B-padded fxatom (0=live, 1=cancelled, 2=closed)
+  (cancel-ch   %nursery-cancel-ch    %nursery-cancel-ch-set!)) ;; lazy broadcast cancel channel or #f
+
+(define (%nursery-close-cancel-ch! n)
+  (let ((lock (%nursery-lock n))
+        (ch #f))
+    (%spin-lock! lock)
+    (set! ch (%nursery-cancel-ch n))
+    (%spin-unlock! lock)
+    (if ch (fiber-channel-close! ch))))
 
 (define (nursery-cancel! n)
   (if (not (nursery? n))
       (error "nursery-cancel!: expected nursery" n))
   (%fxatom-cas-seq! (%nursery-cancelled n) 0 1)
+  (%nursery-close-cancel-ch! n)
   #!void)
 
 (define (nursery-cancelled? n)
@@ -36,15 +46,39 @@
       (error "nursery-cancelled?: expected nursery" n))
   (not (fx= (%fxatom-load-acq (%nursery-cancelled n)) 0)))
 
+;; Lazily allocate a broadcast unbuffered cancellation channel for nursery `n`.
+;; Guaranteed to be closed whenever `nursery-cancelled?` is #t regardless of
+;; whether `nursery-cancel!` ran before or after this call.
+(define (nursery-cancel-channel n)
+  (if (not (nursery? n))
+      (error "nursery-cancel-channel: expected nursery" n))
+  (let ((lock (%nursery-lock n))
+        (ch #f)
+        (already-cancelled? #f))
+    (%spin-lock! lock)
+    (set! ch (%nursery-cancel-ch n))
+    (if (not ch)
+        (begin
+          (set! ch (make-fiber-channel 0))
+          (%nursery-cancel-ch-set! n ch)))
+    (set! already-cancelled? (not (fx= (%fxatom-load-seq (%nursery-cancelled n)) 0)))
+    (%spin-unlock! lock)
+    (if (or already-cancelled? (not (fx= (%fxatom-load-seq (%nursery-cancelled n)) 0)))
+        (fiber-channel-close! ch))
+    ch))
+
 (define (%nursery-record-error! n exc)
   ;; Automatically signal cooperative cancellation to sibling fibers on first error.
   (%fxatom-cas-seq! (%nursery-cancelled n) 0 1)
-  (%spin-lock! (%nursery-lock n))
-  (if (not (%nursery-has-err? n))
-      (begin
-        (%nursery-has-err?-set! n #t)
-        (%nursery-first-err-set! n exc)))
-  (%spin-unlock! (%nursery-lock n)))
+  (let ((ch #f))
+    (%spin-lock! (%nursery-lock n))
+    (if (not (%nursery-has-err? n))
+        (begin
+          (%nursery-has-err?-set! n #t)
+          (%nursery-first-err-set! n exc)))
+    (set! ch (%nursery-cancel-ch n))
+    (%spin-unlock! (%nursery-lock n))
+    (if ch (fiber-channel-close! ch))))
 
 (define (%nursery-sub-active! n cnt)
   (let ((prev (%fxatom-sub-acqrel! (%nursery-active n) cnt)))
@@ -133,7 +167,8 @@
                 (let ((prev (%fxatom-sub-acqrel! (%nursery-active n) 1)))
                   (if (fx> prev 1)
                       (##continuation-capture %park-nursery-cont! n))))))
-        (%fxatom-set-seq! (%nursery-cancelled n) 2))))
+        (%fxatom-set-seq! (%nursery-cancelled n) 2)
+        (%nursery-close-cancel-ch! n))))
 
 (define (with-nursery proc)
   (if (not (procedure? proc))
@@ -147,7 +182,8 @@
                            #f
                            #f
                            #f
-                           (%make-padded-fxatom 0)))
+                           (%make-padded-fxatom 0)
+                           #f))
          (child-eh (lambda (e)
                      (let ((cur-ctx (%current-wctx)))
                        (##continuation-graft (%wctx-sched-k cur-ctx)
@@ -173,6 +209,7 @@
                               (if (not in-eh?)
                                   (begin
                                     (%fxatom-cas-seq! (%nursery-cancelled n) 0 1)
+                                    (%nursery-close-cancel-ch! n)
                                     (%nursery-teardown! n joined-box))))
                              ((eq? phase 'suspend)
                               (set! suspended? #t))

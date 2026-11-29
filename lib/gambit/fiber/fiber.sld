@@ -23,8 +23,10 @@
     nursery?
     nursery-cancel!
     nursery-cancelled?
+    nursery-cancel-channel
     fiber-spawn
     fiber-yield
+    fiber-sleep!
     fiber-worker-count
     fiber-performance-core-count
     fiber-carrier-wid
@@ -52,7 +54,8 @@
         (let ((forms (##source-code src)))
           (if (##not (##pair? (##cdr forms)))
               (##raise-expression-parsing-exception 'ill-formed-special-form src)
-              (let loop ((cs (##cdr forms)) (idx 0) (ops '()) (cases '()) (def-thunk #f))
+              (let loop ((cs (##cdr forms)) (idx 0) (ops '()) (cases '())
+                         (def-thunk #f) (to-secs #f) (to-thunk #f))
                 (if (##null? cs)
                     (let ((ops-expr (##cons 'list (##reverse ops)))
                           (idx-sym (##gensym 'sel-idx))
@@ -61,7 +64,9 @@
                               (##list 'lambda '()
                                       (##list 'gambit/fiber#fiber-select-ops
                                               ops-expr
-                                              def-thunk))
+                                              def-thunk
+                                              to-secs
+                                              to-thunk))
                               (##list 'lambda (##list idx-sym val-sym)
                                       (if (##null? cases)
                                           val-sym
@@ -78,12 +83,26 @@
                         ((and (##pair? c)
                               (##eq? (##desourcify (##car c)) 'default:)
                               (##pair? (##cdr c)))
-                         (if def-thunk
+                         (if (or def-thunk to-secs)
                              (##raise-expression-parsing-exception 'ill-formed-special-form src)
                              (loop (##cdr cs) idx ops cases
                                    (##list 'lambda '()
                                            (##list 'values -1
-                                                   (##cons 'begin (##cdr c)))))))
+                                                   (##cons 'begin (##cdr c))))
+                                   to-secs
+                                   to-thunk)))
+                        ((and (##pair? c)
+                              (##eq? (##desourcify (##car c)) 'timeout:)
+                              (##pair? (##cdr c))
+                              (##pair? (##cddr c)))
+                         (if (or def-thunk to-secs)
+                             (##raise-expression-parsing-exception 'ill-formed-special-form src)
+                             (loop (##cdr cs) idx ops cases
+                                   def-thunk
+                                   (##cadr c)
+                                   (##list 'lambda '()
+                                           (##list 'values -2
+                                                   (##cons 'begin (##cddr c)))))))
                         ((and (##pair? c)
                               (##eq? (##desourcify (##car c)) 'recv:)
                               (##pair? (##cdr c))
@@ -97,7 +116,7 @@
                                      (##fx+ idx 1)
                                      (##cons (##list 'cons ''recv ch-expr) ops)
                                      (##cons (##cons idx (##cons 'lambda (##cons bind body))) cases)
-                                     def-thunk)
+                                     def-thunk to-secs to-thunk)
                                (##raise-expression-parsing-exception 'ill-formed-special-form src))))
                         ((and (##pair? c)
                               (##eq? (##desourcify (##car c)) 'send:)
@@ -115,7 +134,7 @@
                                      (##fx+ idx 1)
                                      (##cons (##list 'list ''send ch-expr val-expr) ops)
                                      (##cons (##cons idx (##cons 'lambda (##cons (##list ign) body))) cases)
-                                     def-thunk)
+                                     def-thunk to-secs to-thunk)
                                (##raise-expression-parsing-exception 'ill-formed-special-form src))))
                         (else
                          (##raise-expression-parsing-exception 'ill-formed-special-form src)))))))))))
