@@ -1,0 +1,320 @@
+;;;============================================================================
+
+;;; File: "select-and-timers.scm"
+
+;;; (gambit fiber) — Multi-Channel Select, Timers & Broadcast Cancel Tests
+
+;;;============================================================================
+
+;; Multi-channel fiber-select / fiber-select-ops: validation, default branch,
+;; immediate fast hit, fair rotation, unbuffered/buffered blocking recv & send,
+;; channel close wakeup, and 12-core 4-channel MPMC fan-in stress.
+(let ((c1 (make-fiber-channel 2))
+      (c2 (make-fiber-channel 2)))
+  ;; Validation
+  (test-equal #t (with-exception-catcher (lambda (e) #t) (lambda () (fiber-select-ops '()) #f)))
+  (test-equal #t (with-exception-catcher (lambda (e) #t) (lambda () (fiber-select-ops (list (cons 'recv 'bad))) #f)))
+  (test-equal #t (with-exception-catcher (lambda (e) #t) (lambda () (fiber-select-ops (list (list 'send 'bad 1))) #f)))
+  (test-equal #t (with-exception-catcher (lambda (e) #t) (lambda () (fiber-select-ops (list (cons 'bogus c1))) #f)))
+  ;; Default branch fires when no channel is ready
+  (test-equal 'none
+    (fiber-select
+      (recv: c1 (v) (list 'c1 v))
+      (recv: c2 (v) (list 'c2 v))
+      (default: 'none)))
+  ;; Immediate fast hit skips default
+  (fiber-try-send! c2 'hello)
+  (test-equal '(c2 hello)
+    (fiber-select
+      (recv: c1 (v) (list 'c1 v))
+      (recv: c2 (v) (list 'c2 v))
+      (default: 'none)))
+  ;; Send clause succeeds immediately when space available
+  (test-equal 'sent-c1
+    (fiber-select
+      (recv: c2 (v) (list 'recv v))
+      (send: c1 'world () 'sent-c1)
+      (default: 'none)))
+  (test-equal 'world (fiber-try-recv! c1 #f)))
+
+;; Fair rotation across 4 simultaneously ready channels (zero starvation).
+(let ((chs (vector (make-fiber-channel 64)
+                   (make-fiber-channel 64)
+                   (make-fiber-channel 64)
+                   (make-fiber-channel 64)))
+      (hits (make-vector 4 0)))
+  (let fill ((i 0))
+    (if (fx< i 4)
+        (begin
+          (let lp ((k 0))
+            (if (fx< k 64)
+                (begin (fiber-try-send! (vector-ref chs i) i) (lp (fx+ k 1)))))
+          (fill (fx+ i 1)))))
+  (let poll ((k 0))
+    (if (fx< k 160)
+        (begin
+          (call-with-values
+           (lambda ()
+             (fiber-select-ops
+              (list (cons 'recv (vector-ref chs 0))
+                    (cons 'recv (vector-ref chs 1))
+                    (cons 'recv (vector-ref chs 2))
+                    (cons 'recv (vector-ref chs 3)))))
+           (lambda (idx val)
+             (vector-set! hits idx (fx+ (vector-ref hits idx) 1))
+             (fiber-try-send! (vector-ref chs idx) val)))
+          (poll (fx+ k 1)))))
+  (test-equal #t (and (fx> (vector-ref hits 0) 0)
+                      (fx> (vector-ref hits 1) 0)
+                      (fx> (vector-ref hits 2) 0)
+                      (fx> (vector-ref hits 3) 0))))
+
+;; Blocking fiber-select wakes cleanly on channel close (both buffered & unbuffered)
+;; and on blocking mixed send:/recv: rendezvous.
+(let* ((p (##current-vm-processor-count))
+       (w (max 2 (min 12 p)))
+       (c-buf (make-fiber-channel 2))
+       (c-unbuf (make-fiber-channel 0))
+       (close-res #f)
+       (send-res #f)
+       (recv-val #f))
+  (run-fibers
+   (lambda ()
+     (with-nursery
+      (lambda (n)
+        ;; Test 1: parked select wakes on close of c-buf
+        (fiber-spawn
+         (lambda ()
+           (set! close-res
+             (fiber-select
+               (recv: c-buf (v) (if (eof-object? v) 'eof-buf v))
+               (recv: c-unbuf (v) (list 'unbuf v)))))
+         n)
+        (fiber-spawn
+         (lambda ()
+           (fiber-yield)
+           (fiber-yield)
+           (fiber-channel-close! c-buf))
+         n)))
+     ;; Test 2: blocking send: select on unbuffered c-unbuf wakes when receiver arrives
+     (let ((c-other (make-fiber-channel 1)))
+       (with-nursery
+        (lambda (n)
+          (fiber-spawn
+           (lambda ()
+             (set! send-res
+               (fiber-select
+                 (recv: c-other (v) (list 'other v))
+                 (send: c-unbuf 4242 () 'sent-unbuf))))
+           n)
+          (fiber-spawn
+           (lambda ()
+             (fiber-yield)
+             (fiber-yield)
+             (set! recv-val (fiber-recv! c-unbuf)))
+           n)))))
+   workers: w)
+  (test-equal 'eof-buf close-res)
+  (test-equal 'sent-unbuf send-res)
+  (test-equal 4242 recv-val))
+
+;; Multi-core 4-channel (mixed cap in {0, 1, 4, 8}) fan-in select stress:
+;; 4 producers x 500 items = 2,000 items consumed by 4 competing selector fibers
+;; with dynamic active-channel pruning on #!eof; verifies exact item & sum
+;; conservation, zero lost wakeups, and zero double-resumes.
+(let* ((p (##current-vm-processor-count))
+       (w (max 2 (min 12 p)))
+       (c0 (make-fiber-channel 0))
+       (c1 (make-fiber-channel 1))
+       (c2 (make-fiber-channel 4))
+       (c3 (make-fiber-channel 8))
+       (chs (vector c0 c1 c2 c3))
+       (per-prod 500)
+       (total-items (fx* 4 per-prod))
+       (expected-sum (fx* 4 (fxquotient (fx* per-prod (fx- per-prod 1)) 2)))
+       (recv-cnt (make-atomic-fxbox 0))
+       (recv-sum (make-atomic-fxbox 0)))
+  (run-fibers
+   (lambda ()
+     (with-nursery
+      (lambda (n)
+        ;; 4 producers
+        (let ploop ((id 0))
+          (if (fx< id 4)
+              (let ((ch (vector-ref chs id)))
+                (fiber-spawn
+                 (lambda ()
+                   (let lp ((k 0))
+                     (if (fx< k per-prod)
+                         (begin
+                           (fiber-send! ch k)
+                           (if (fx= (fxand k 31) 31) (fiber-yield))
+                           (lp (fx+ k 1)))))
+                   (fiber-channel-close! ch))
+                 n)
+                (ploop (fx+ id 1)))))
+        ;; 4 competing selector consumers dynamically pruning closed channels
+        (let cloop ((cid 0))
+          (if (fx< cid 4)
+              (begin
+                (fiber-spawn
+                 (lambda ()
+                   (let lp ((active (list c0 c1 c2 c3)) (cnt 0) (sum 0))
+                     (if (null? active)
+                         (begin
+                           (atomic-fxbox+/fetch! recv-cnt cnt)
+                           (atomic-fxbox+/fetch! recv-sum sum))
+                         (let ((ops (map (lambda (c) (cons 'recv c)) active)))
+                           (call-with-values
+                            (lambda () (fiber-select-ops ops))
+                            (lambda (idx v)
+                              (if (eof-object? v)
+                                  (let ((dead (list-ref active idx)))
+                                    (let rm ((xs active) (acc '()))
+                                      (cond
+                                        ((null? xs) (lp (reverse acc) cnt sum))
+                                        ((eq? (car xs) dead) (rm (cdr xs) acc))
+                                        (else (rm (cdr xs) (cons (car xs) acc))))))
+                                  (lp active (fx+ cnt 1) (fx+ sum v)))))))))
+                 n)
+                (cloop (fx+ cid 1))))))))
+   workers: w)
+  (test-equal total-items (atomic-fxbox-ref recv-cnt))
+  (test-equal expected-sum (atomic-fxbox-ref recv-sum)))
+
+;; Non-blocking fiber-sleep!, fiber-select timeout:, and broadcast
+;; nursery-cancel-channel structured cancellation integration.
+(test-equal #t (with-exception-catcher (lambda (e) #t) (lambda () (fiber-sleep! -1) #f)))
+(test-equal #t (with-exception-catcher (lambda (e) #t) (lambda () (fiber-sleep! 'bad) #f)))
+(test-equal #t (with-exception-catcher (lambda (e) #t) (lambda () (nursery-cancel-channel 'bad) #f)))
+(test-equal #t (with-exception-catcher (lambda (e) #t) (lambda () (fiber-select-ops '() #f -1) #f)))
+
+;; 100 concurrent sleeping fibers on 2 carriers complete in parallel (~15ms,
+;; NOT 100 * 15ms = 1.5s), proving carriers never block on fiber-sleep!.
+(let ((slept (make-atomic-fxbox 0))
+      (t0 (real-time)))
+  (run-fibers
+   (lambda ()
+     (fiber-sleep! 0)
+     (with-nursery
+      (lambda (n)
+        (let lp ((i 0))
+          (if (fx< i 100)
+              (begin
+                (fiber-spawn
+                 (lambda ()
+                   (fiber-sleep! 0.015)
+                   (atomic-fxbox+/fetch! slept 1))
+                 n)
+                (lp (fx+ i 1))))))))
+   workers: 2)
+  (test-equal 100 (atomic-fxbox-ref slept))
+  (test-equal #t (< (- (real-time) t0) 0.5)))
+
+;; fiber-select timeout: fires on expiry, cancels cleanly on channel win
+;; (10s timeout exits in < 0.2s!), and handles immediate timeout: 0.
+(let ((to0 #f)
+      (to-fired #f)
+      (ch-won #f)
+      (t0 (real-time)))
+  (run-fibers
+   (lambda ()
+     (let ((c-idle (make-fiber-channel 1))
+           (c-fast (make-fiber-channel 1)))
+       (set! to0
+         (fiber-select
+           (recv: c-idle (v) (list 'got v))
+           (timeout: 0 'timed-out-0)))
+       (set! to-fired
+         (fiber-select
+           (recv: c-idle (v) (list 'got v))
+           (timeout: 0.015 'timed-out-15ms)))
+       (with-nursery
+        (lambda (n)
+          (fiber-spawn
+           (lambda ()
+             (fiber-sleep! 0.005)
+             (fiber-send! c-fast 'fast-msg))
+           n)
+          (set! ch-won
+            (fiber-select
+              (recv: c-fast (v) v)
+              (timeout: 10.0 'should-not-timeout)))))))
+   workers: 2)
+  (test-equal 'timed-out-0 to0)
+  (test-equal 'timed-out-15ms to-fired)
+  (test-equal 'fast-msg ch-won)
+  (test-equal #t (< (- (real-time) t0) 0.5)))
+
+;; Broadcast nursery-cancel-channel:
+;; (a) N parked fiber-select workers wake immediately on nursery-cancel!
+;; (b) sibling exception automatically closes nursery-cancel-channel
+;; (c) calling nursery-cancel-channel AFTER nursery-cancel! returns closed ch
+(let* ((p (##current-vm-processor-count))
+       (w (max 2 (min 12 p)))
+       (n-waiters (max 4 (min 12 p)))
+       (woken-cancel (make-atomic-fxbox 0))
+       (woken-err (make-atomic-fxbox 0))
+       (same-ch? #f)
+       (post-cancel-closed? #f)
+       (post-cancel-eof? #f))
+  (run-fibers
+   (lambda ()
+     ;; (a) explicit nursery-cancel! broadcasts to all parked select waiters
+     (with-nursery
+      (lambda (n)
+        (let ((work (make-fiber-channel 1))
+              (done (nursery-cancel-channel n)))
+          (set! same-ch? (eq? done (nursery-cancel-channel n)))
+          (let lp ((i 0))
+            (if (fx< i n-waiters)
+                (begin
+                  (fiber-spawn
+                   (lambda ()
+                     (fiber-select
+                       (recv: work (v) v)
+                       (recv: done (_eof)
+                         (atomic-fxbox+/fetch! woken-cancel 1))))
+                   n)
+                  (lp (fx+ i 1)))))
+          (fiber-sleep! 0.01)
+          (nursery-cancel! n))))
+     ;; (b) sibling error auto-closes nursery-cancel-channel for all waiters
+     (with-exception-catcher
+      (lambda (e) e)
+      (lambda ()
+        (with-nursery
+         (lambda (n)
+           (let ((work (make-fiber-channel 1))
+                 (done (nursery-cancel-channel n)))
+             (let lp ((i 0))
+               (if (fx< i n-waiters)
+                   (begin
+                     (fiber-spawn
+                      (lambda ()
+                        (fiber-select
+                          (recv: work (v) v)
+                          (recv: done (_eof)
+                            (atomic-fxbox+/fetch! woken-err 1))))
+                      n)
+                     (lp (fx+ i 1)))))
+             (fiber-spawn
+              (lambda ()
+                (fiber-sleep! 0.01)
+                (raise 'cancel-ch-boom))
+              n))))))
+     ;; (c) cancel BEFORE creating nursery-cancel-channel -> already closed
+     (with-nursery
+      (lambda (n)
+        (nursery-cancel! n)
+        (let ((done (nursery-cancel-channel n)))
+          (set! post-cancel-closed? (fiber-channel-closed? done))
+          (set! post-cancel-eof? (eof-object? (fiber-try-recv! done 'empty)))))))
+   workers: w)
+  (test-equal #t same-ch?)
+  (test-equal n-waiters (atomic-fxbox-ref woken-cancel))
+  (test-equal n-waiters (atomic-fxbox-ref woken-err))
+  (test-equal #t post-cancel-closed?)
+  (test-equal #t post-cancel-eof?))
+
+;;;============================================================================

@@ -21,6 +21,8 @@
 
 (include "core.scm")
 (include "channels.scm")
+(include "select-and-timers.scm")
+(include "sync.scm")
 (include "oneshot-stack.scm")
 (include "wakeup-and-bridge.scm")
 (include "cleanup.scm")

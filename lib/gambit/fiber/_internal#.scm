@@ -313,6 +313,20 @@
   %fsem-lock
   %fsem-wait-q
   %sem-park-cont!
+  %make-fiber-mutex
+  %fmtx-locked
+  %fmtx-waiters-cnt
+  %fmtx-lock
+  %fmtx-wait-q
+  %mtx-park-cont!
+  %make-fiber-barrier
+  %fbar-parties
+  %fbar-remaining
+  %fbar-remaining-set!
+  %fbar-gen
+  %fbar-lock
+  %fbar-wait-q
+  %bar-park-cont!
 ))
 
 (##namespace ("gambit/fiber/scheduler#"

@@ -27,7 +27,8 @@
   (thread %tw-thread %tw-thread-set!))
 
 ;; Timer node layout: #(deadline-flonum kind state-fxatom payload)
-;;   kind: 'sleep (payload = fk) or 'select (payload = sel-entry)
+;;   kind: 'sleep (payload = fk), 'select (payload = sel-entry),
+;;         or 'cancel (payload = nursery)
 ;;   state: 0 = ACTIVE, 1 = FIRED/CANCELLED
 
 (define (%th-push! tw node)
@@ -115,11 +116,14 @@
                              (let ((kind (vector-ref node 1))
                                    (payload (vector-ref node 3)))
                                (vector-set! node 3 #f)
-                               (if (eq? kind 'sleep)
-                                   (begin
-                                     (%fk-val-set! payload #!void)
-                                     (%sched-enqueue-global! sched payload))
-                                   (%ch-sel-wake-entry! payload)))))
+                               (cond
+                                 ((eq? kind 'sleep)
+                                  (%fk-val-set! payload #!void)
+                                  (%sched-enqueue-global! sched payload))
+                                 ((eq? kind 'cancel)
+                                  (nursery-cancel! payload))
+                                 (else
+                                  (%ch-sel-wake-entry! payload))))))
                        (loop))
                      (begin
                        (mutex-unlock! mtx cv rem)
@@ -162,13 +166,12 @@
     (mutex-unlock! mtx)
     node))
 
-;; O(1) lock-free cancellation: marks node cancelled and drops payload reference
-;; so the min-heap lazily discards it without retaining GC roots.
+;; O(1) lock-free cancellation: only the winner of CAS(0 -> 1) clears the
+;; payload reference so a concurrent %timer-loop firing never observes #f.
 (define (%timer-cancel! node)
   (if node
-      (begin
-        (%fxatom-set-seq! (vector-ref node 2) 1)
-        (vector-set! node 3 #f))))
+      (if (fx= (%fxatom-cas-seq! (vector-ref node 2) 0 1) 0)
+          (vector-set! node 3 #f))))
 
 (define (%timer-shutdown! sched)
   (let ((tw (%sched-timer sched)))

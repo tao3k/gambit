@@ -15,6 +15,7 @@
 
 run-fibers
 with-nursery
+with-nursery-timeout
 with-finally
 nursery?
 nursery-cancel!
@@ -56,6 +57,17 @@ fiber-semaphore-try-acquire!
 fiber-semaphore-acquire!
 fiber-semaphore-release!
 with-fiber-semaphore
+
+make-fiber-mutex
+fiber-mutex?
+fiber-mutex-try-lock!
+fiber-mutex-lock!
+fiber-mutex-unlock!
+with-fiber-mutex
+
+make-fiber-barrier
+fiber-barrier?
+fiber-barrier-wait!
 
 ))
 
