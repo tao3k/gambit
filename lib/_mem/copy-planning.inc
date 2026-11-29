@@ -388,20 +388,11 @@ ___HIDDEN int plan_copy_round(___processor_state ps, ___SIZE_TS requested_words_
                       ___SIZE_TS sec_extra_stack = 0;
                       if (cl->raw_marks != 0)
                         {
-                          if (cl->raw_low == 0 || cl->raw_high == 0 ||
-                              cl->raw_low < half_base || cl->raw_high >= half_past ||
-                              cl->raw_high < cl->raw_low)
-                            {
-                              fast_ok = 0;
-                              break;
-                            }
-                          {
-                            ___SIZE_TS raw_span = (cl->raw_high - cl->raw_low) + 1;
-                            if (raw_span > sec_extra_stack)
-                              sec_extra_stack = raw_span;
-                            if (raw_span + ___FRAME_EXTRA_SLOTS + 2 > max_stack_words)
-                              max_stack_words = raw_span + ___FRAME_EXTRA_SLOTS + 2;
-                          }
+                          /* Fast-admission only validates active processor stacks,
+                           * not heap-reachable captured continuations; fall back to
+                           * census when any section carries raw continuation marks. */
+                          fast_ok = 0;
+                          break;
                         }
                       if (cl->stack_state == STACK_PARKED)
                         {
@@ -445,20 +436,11 @@ ___HIDDEN int plan_copy_round(___processor_state ps, ___SIZE_TS requested_words_
               total_secs++;
               if (cl->raw_marks != 0)
                 {
-                  if (cl->raw_low == 0 || cl->raw_high == 0 ||
-                      cl->raw_low < half_base || cl->raw_high >= half_past ||
-                      cl->raw_high < cl->raw_low)
-                    {
-                      fast_ok = 0;
-                      break;
-                    }
-                  {
-                    ___SIZE_TS raw_span = (cl->raw_high - cl->raw_low) + 1;
-                    if (raw_span > sec_extra_stack)
-                      sec_extra_stack = raw_span;
-                    if (raw_span + ___FRAME_EXTRA_SLOTS + 2 > max_stack_words)
-                      max_stack_words = raw_span + ___FRAME_EXTRA_SLOTS + 2;
-                  }
+                  /* Fast-admission only validates active processor stacks,
+                   * not heap-reachable captured continuations; fall back to census
+                   * when any section carries raw continuation marks. */
+                  fast_ok = 0;
+                  break;
                 }
               if (cl->stack_state == STACK_PARKED)
                 {
@@ -523,20 +505,11 @@ ___HIDDEN int plan_copy_round(___processor_state ps, ___SIZE_TS requested_words_
               total_secs++;
               if (cl->raw_marks != 0)
                 {
-                  if (cl->raw_low == 0 || cl->raw_high == 0 ||
-                      cl->raw_low < half_base || cl->raw_high >= half_past ||
-                      cl->raw_high < cl->raw_low)
-                    {
-                      fast_ok = 0;
-                      break;
-                    }
-                  {
-                    ___SIZE_TS raw_span = (cl->raw_high - cl->raw_low) + 1;
-                    if (raw_span > sec_extra_stack)
-                      sec_extra_stack = raw_span;
-                    if (raw_span + ___FRAME_EXTRA_SLOTS + 2 > max_stack_words)
-                      max_stack_words = raw_span + ___FRAME_EXTRA_SLOTS + 2;
-                  }
+                  /* Fast-admission only validates active processor stacks,
+                   * not heap-reachable captured continuations; fall back to census
+                   * when any section carries raw continuation marks. */
+                  fast_ok = 0;
+                  break;
                 }
               if (cl->stack_state == STACK_PARKED)
                 {

@@ -566,6 +566,7 @@ int ___try_rewind_prompt_span(___processor_state ___ps,
     }
 
   raw_stack_reclaim_span_locked(claim, base, top, span_end);
+  ___WORD_STORE_RELEASE(&___CONTINUATION_FRAME_FIELD(escape_k), ___END_OF_CONT_MARKER);
   ___gc_copy_release(&section->copy_gate);
 
   if (___EXPECT_FALSE(___ps->mem.satb_active_ != 0))
@@ -671,6 +672,7 @@ int ___try_rewind_oneshot_span(___processor_state ___ps,
     }
 
   raw_stack_reclaim_span_locked(claim, base, top, span_end);
+  ___WORD_STORE_RELEASE(&___CONTINUATION_FRAME_FIELD(sub_k), ___END_OF_CONT_MARKER);
   ___gc_copy_release(&section->copy_gate);
 
   if (___EXPECT_FALSE(___ps->mem.satb_active_ != 0))
@@ -771,6 +773,7 @@ ___EXP_FUNC(int,___try_return_oneshot_fiber_cont)
           if (span_end && span_end > top && span_end <= own_base + half_words)
             {
               raw_stack_reclaim_span_locked(claim, own_base, top, span_end);
+              ___WORD_STORE_RELEASE(&___CONTINUATION_FRAME_FIELD(cont), ___END_OF_CONT_MARKER);
               if (___ps->mem.alloc_stack_limit_ > own_base &&
                   (claim->raw_live_spans == 0 || claim->raw_low >= ___ps->mem.alloc_stack_limit_))
                 {
@@ -935,6 +938,7 @@ ___EXP_FUNC(int,___try_return_oneshot_fiber_cont)
           claim->raw_high = 0;
           claim->raw_wrap_low = 0;
           claim->raw_live_spans = 0;
+          ___WORD_STORE_RELEASE(&___CONTINUATION_FRAME_FIELD(cont), ___END_OF_CONT_MARKER);
           if (___ps->mem.alloc_stack_limit_ > own_base)
             {
               ___ps->mem.alloc_stack_limit_ = own_base;
@@ -960,6 +964,7 @@ ___EXP_FUNC(int,___try_return_oneshot_fiber_cont)
   ___FP_SET_STK(dest, -___BREAK_FRAME_NEXT, next_break_link)
 
   raw_stack_reclaim_span_locked(claim, src_base, top, known_break);
+  ___WORD_STORE_RELEASE(&___CONTINUATION_FRAME_FIELD(cont), ___END_OF_CONT_MARKER);
   if (same_section && section == own &&
       ___ps->mem.alloc_stack_limit_ > own_base &&
       (claim->raw_live_spans == 0 || claim->raw_low >= ___ps->mem.alloc_stack_limit_))
