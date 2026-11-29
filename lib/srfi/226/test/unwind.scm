@@ -827,4 +827,120 @@
             pt)))))
     (test-equal 'live-outer-mark seen-mark)
     (test-equal #t seen-prompt)
-    (test-equal mc-before (length (srfi/226#%tc-mc (srfi/226#%tc-current))))))
+    (test-equal mc-before (length (srfi/226#%tc-mc (srfi/226#%tc-current)))))
+
+  ;; 10. Native continuation-barrier linearity across composable replays:
+  ;;     replaying a composable continuation inside single or nested barriers
+  ;;     MUST NOT duplicate barrier tokens or poison post-barrier captures.
+  (let ((pt-out (make-continuation-prompt-tag 'bar-lin-out))
+        (pt-in  (make-continuation-prompt-tag 'bar-lin-in))
+        (saved #f)
+        (b-before (length (srfi/226#%tc-barriers (srfi/226#%tc-current)))))
+    (call-with-continuation-prompt
+     (lambda ()
+       (fx+ 1 (call-with-composable-continuation (lambda (k) (set! saved k) 0) pt-in)))
+     pt-in)
+    (test-equal 32
+      (call-with-continuation-barrier
+       (lambda ()
+         (call-with-continuation-barrier
+          (lambda () (fx+ (saved 10) (saved 20)))))))
+    (test-equal b-before (length (srfi/226#%tc-barriers (srfi/226#%tc-current))))
+    (test-equal 77
+      (call-with-continuation-prompt
+       (lambda ()
+         (call-with-continuation-barrier (lambda () (saved 10)))
+         (call-with-composable-continuation (lambda (k) (k 77)) pt-out))
+       pt-out))
+    (test-equal b-before (length (srfi/226#%tc-barriers (srfi/226#%tc-current)))))
+
+  ;; 11. Target dynamic-wind before-thunk during composable replay inside a
+  ;;     continuation barrier MUST observe the barrier live (no capture bypass).
+  (let ((pt-out (make-continuation-prompt-tag 'bar-bypass-out))
+        (pt-in  (make-continuation-prompt-tag 'bar-bypass-in))
+        (saved #f)
+        (first-run #t)
+        (before-res #f)
+        (b-before (length (srfi/226#%tc-barriers (srfi/226#%tc-current)))))
+    (call-with-continuation-prompt
+     (lambda ()
+       (dynamic-wind
+         (lambda ()
+           (if (not first-run)
+               (set! before-res
+                 (with-exception-catcher
+                  (lambda (e) 'blocked-ok)
+                  (lambda ()
+                    (call-with-composable-continuation (lambda (k) 'bypassed) pt-out))))))
+         (lambda ()
+           (set! first-run #f)
+           (call-with-composable-continuation (lambda (k) (set! saved k) 'init) pt-in))
+         (lambda () #!void)))
+     pt-in)
+    (call-with-continuation-prompt
+     (lambda ()
+       (call-with-continuation-barrier
+        (lambda () (saved 'go))))
+     pt-out)
+    (test-equal 'blocked-ok before-res)
+    (test-equal b-before (length (srfi/226#%tc-barriers (srfi/226#%tc-current)))))
+
+  ;; 12. Exception raised inside a composable continuation replayed inside a
+  ;;     continuation barrier: caught outside leaves 0 leaked barriers; caught
+  ;;     inside preserves exact barrier count 1 inside and 0 after exit.
+  (let ((pt (make-continuation-prompt-tag 'bar-exc-pt))
+        (saved #f)
+        (in-k-b #f)
+        (b-before (length (srfi/226#%tc-barriers (srfi/226#%tc-current)))))
+    (call-with-continuation-prompt
+     (lambda ()
+       (dynamic-wind
+         (lambda () #!void)
+         (lambda () ((call-with-composable-continuation (lambda (k) (set! saved k) (lambda () 0)) pt)))
+         (lambda () #!void)))
+     pt)
+    (test-equal '(caught bar-out-boom 0)
+      (with-exception-catcher
+       (lambda (e) (list 'caught e (length (srfi/226#%tc-barriers (srfi/226#%tc-current)))))
+       (lambda ()
+         (call-with-continuation-barrier
+          (lambda ()
+            (saved (lambda ()
+                     (set! in-k-b (length (srfi/226#%tc-barriers (srfi/226#%tc-current))))
+                     (raise 'bar-out-boom))))))))
+    (test-equal (fx+ b-before 1) in-k-b)
+    (test-equal b-before (length (srfi/226#%tc-barriers (srfi/226#%tc-current))))
+    (test-equal (list 'caught-in 'bar-in-boom (fx+ b-before 1))
+      (call-with-continuation-barrier
+       (lambda ()
+         (with-exception-catcher
+          (lambda (e) (list 'caught-in e (length (srfi/226#%tc-barriers (srfi/226#%tc-current)))))
+          (lambda () (saved (lambda () (raise 'bar-in-boom))))))))
+    (test-equal b-before (length (srfi/226#%tc-barriers (srfi/226#%tc-current)))))
+
+  ;; 13. Bare continuation barrier wrapping a prompt preserves escaping handler
+  ;;     chain, inner dynamic-wind visibility, and 0/N multiple return values.
+  (let ((pt (make-continuation-prompt-tag 'bar-wrap-pt))
+        (seen-prompt #f)
+        (seen-b #f)
+        (b-before (length (srfi/226#%tc-barriers (srfi/226#%tc-current)))))
+    (test-equal '(caught bar-wrap-boom 0)
+      (with-exception-catcher
+       (lambda (e) (list 'caught e (length (srfi/226#%tc-barriers (srfi/226#%tc-current)))))
+       (lambda ()
+         (call-with-continuation-barrier
+          (lambda ()
+            (call-with-continuation-prompt
+             (lambda ()
+               (dynamic-wind
+                 (lambda () #!void)
+                 (lambda () (raise 'bar-wrap-boom))
+                 (lambda ()
+                   (set! seen-prompt (continuation-prompt-available? pt))
+                   (set! seen-b (length (srfi/226#%tc-barriers (srfi/226#%tc-current)))))))
+             pt))))))
+    (test-equal #t seen-prompt)
+    (test-equal (fx+ b-before 1) seen-b)
+    (test-equal '() (call-with-values (lambda () (call-with-continuation-barrier (lambda () (values)))) list))
+    (test-equal '(1 2 3) (call-with-values (lambda () (call-with-continuation-barrier (lambda () (values 1 2 3)))) list))
+    (test-equal b-before (length (srfi/226#%tc-barriers (srfi/226#%tc-current))))))

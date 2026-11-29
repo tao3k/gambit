@@ -397,16 +397,41 @@
              (%st-barriers-set! st (cdr cur)))
             (else (loop (cdr cur))))))))
 
+;; Native transactional continuation-barrier frame:
+;; Installs a unique barrier token on `st.barriers` without entering a
+;; `dynamic-wind` extent so composable continuations, effect resumptions, and
+;; generators replayed inside the barrier preserve exact barrier linearity
+;; (zero duplicate tokens on return), keep the barrier live across target
+;; `dynamic-wind` before-thunks (preventing cross-barrier capture bypass), and
+;; unwind inner `dynamic-wind` after-thunks before popping the barrier on
+;; escaping exceptions via `%mc-make-cleanup-eh`.
 (define (call-with-continuation-barrier thunk)
   (if (not (procedure? thunk))
       (error "call-with-continuation-barrier: expected procedure" thunk))
-  (let ((barrier-token (list 'continuation-barrier)))
-    (dynamic-wind
-      (lambda ()
-        (let ((st (%tc-current)))
-          (%st-barriers-set! st (cons barrier-token (%st-barriers st)))))
-      thunk
-      (lambda ()
-        (%pop-barrier-token! (%tc-current) barrier-token)))))
+  (let* ((st (%tc-current))
+         (barrier-token (list 'continuation-barrier))
+         (cur-eh (macro-current-exception-handler)))
+    (%st-barriers-set! st (cons barrier-token (%st-barriers st)))
+    (if (%mc-eh-trampoline? cur-eh)
+        (let ((res (thunk)))
+          (%pop-barrier-token! (%tc-current) barrier-token)
+          res)
+        (let ((entry-dw (macro-denv-dynwind (macro-thread-denv (macro-current-thread)))))
+          (macro-dynamic-bind
+           exception-handler
+           (%mc-make-cleanup-eh
+            cur-eh
+            entry-dw
+            (lambda ()
+              (let* ((cst (%tc-current))
+                     (saved (%st-barriers cst)))
+                (%pop-barrier-token! cst barrier-token)
+                saved))
+            (lambda (saved)
+              (%st-barriers-set! (%tc-current) saved)))
+           (lambda ()
+             (let ((res (thunk)))
+               (%pop-barrier-token! (%tc-current) barrier-token)
+               res)))))))
 
 ;;;============================================================================

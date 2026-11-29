@@ -537,4 +537,27 @@
               (with-exception-catcher
                (lambda (e) (error-exception? e))
                (lambda () (perform-cap leaked 99) #f)))
-            (test-equal mc-before (length (srfi/226#%tc-mc (srfi/226#%tc-current)))))))))
+            (test-equal mc-before (length (srfi/226#%tc-mc (srfi/226#%tc-current))))))))
+
+  ;; 10. One-shot resume, multi-shot resume-multishot, and generator final return
+  ;;     invoked inside call-with-continuation-barrier MUST preserve exact barrier
+  ;;     linearity and leave zero leaked barrier tokens after exit.
+  (let* ((eff1 (make-effect 'bar-eff-1s))
+         (eff2 (make-effect 'bar-eff-ms))
+         (k1 #f)
+         (k2 #f)
+         (b-before (length (srfi/226#%tc-barriers (srfi/226#%tc-current)))))
+    (with-handler ((eff1 (k v) (set! k1 k) v))
+      (fx+ 10 (perform eff1 0)))
+    (test-equal 42 (call-with-continuation-barrier (lambda () (resume k1 32))))
+    (test-equal b-before (length (srfi/226#%tc-barriers (srfi/226#%tc-current))))
+    (with-handler ((eff2 (k v) (set! k2 k) v))
+      (fx* 2 (perform eff2 0)))
+    (test-equal '(10 18)
+      (call-with-continuation-barrier
+       (lambda () (list (resume-multishot k2 5) (resume-multishot k2 9)))))
+    (test-equal b-before (length (srfi/226#%tc-barriers (srfi/226#%tc-current))))
+    (let ((g (make-generator (lambda () (perform yield 1) 'done))))
+      (test-equal 1 (g))
+      (test-equal #!eof (call-with-continuation-barrier (lambda () (g))))
+      (test-equal b-before (length (srfi/226#%tc-barriers (srfi/226#%tc-current)))))))
