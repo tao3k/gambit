@@ -540,6 +540,7 @@ ___WORD *slot_ptr;)
   if (vm == 0)
     return;
   ___ps->mem.local_young_escaped_ = 1;
+  if (___ps->mem.local_still_escaped_ == 0) ___ps->mem.local_still_escaped_ = 1;
   head = ___WORD_LOAD_RELAXED(&___BODY0(obj)[-1]);
   htyp = ___HD_TYP(head);
 
@@ -628,15 +629,28 @@ ___SCMOBJ val;)
           /* Target is in a young nursery (e.g. another processor's nursery):
            * cannot create a mature->young edge; only flag local escape if needed. */
           if (val_in_local_nursery)
-            ___ps->mem.local_young_escaped_ = 1;
+            {
+              ___ps->mem.local_young_escaped_ = 1;
+              if (___ps->mem.local_still_escaped_ == 0) ___ps->mem.local_still_escaped_ = 1;
+            }
           else if (___MEM_ALLOCATED(val))
             {
               ___WORD vhead = ___WORD_LOAD_RELAXED(&___BODY0(val)[-1]);
-              if (___HD_TYP(vhead) == ___MOVABLE0 &&
+              int vtyp = ___HD_TYP(vhead);
+              if (vtyp == ___MOVABLE0 &&
                   wb_find_mature_section(___ps, vm, ___CAST(___UWORD, ___BODY0(val))) == 0)
-                ___ps->mem.local_young_escaped_ = 1;
+                {
+                  ___ps->mem.local_young_escaped_ = 1;
+                  if (___ps->mem.local_still_escaped_ == 0) ___ps->mem.local_still_escaped_ = 1;
+                }
+#ifndef ___USE_HANDLES
+              else if (vtyp == ___STILL &&
+                       (___WORD_LOAD_RELAXED(&(___BODY0(val) - ___STILL_BODY)[___STILL_DIRTY]) & ___STILL_FLAG_YOUNG) != 0)
+                if (___ps->mem.local_still_escaped_ == 0) ___ps->mem.local_still_escaped_ = 1;
+#endif
             }
-          if (___ps->mem.local_young_escaped_ != 0)
+          if (___ps->mem.local_young_escaped_ != 0 &&
+              ___ps->mem.local_still_escaped_ != 0)
             {
               ___ps->mem.wb_young_lo_ = ___CAST(___UWORD, ___BODY0(obj));
               ___ps->mem.wb_young_span_ = ___CAST(___UWORD, ___HD_WORDS(head)) * ___WS;
@@ -678,6 +692,7 @@ ___SCMOBJ val;)
 
       /* Target is mature and value is young: mark card directly without re-lookup. */
       ___ps->mem.local_young_escaped_ = 1;
+      if (___ps->mem.local_still_escaped_ == 0) ___ps->mem.local_still_escaped_ = 1;
       {
         ___SIZE_TS word_off =
           ___CAST(___SIZE_TS, (addr - ___CAST(___UWORD, sec->base)) / ___WS);
@@ -698,8 +713,19 @@ ___SCMOBJ val;)
       if ((___WORD_LOAD_RELAXED(&base[___STILL_DIRTY]) & ___STILL_FLAG_YOUNG) != 0)
         {
           if (val_in_local_nursery)
-            ___ps->mem.local_young_escaped_ = 1;
-          if (___ps->mem.local_young_escaped_ != 0)
+            {
+              ___ps->mem.local_young_escaped_ = 1;
+              if (___ps->mem.local_still_escaped_ == 0) ___ps->mem.local_still_escaped_ = 1;
+            }
+          else if (___MEM_ALLOCATED(val))
+            {
+              ___WORD vhead = ___WORD_LOAD_RELAXED(&___BODY0(val)[-1]);
+              if (___HD_TYP(vhead) == ___STILL &&
+                  (___WORD_LOAD_RELAXED(&(___BODY0(val) - ___STILL_BODY)[___STILL_DIRTY]) & ___STILL_FLAG_YOUNG) != 0)
+                if (___ps->mem.local_still_escaped_ == 0) ___ps->mem.local_still_escaped_ = 1;
+            }
+          if (___ps->mem.local_young_escaped_ != 0 &&
+              ___ps->mem.local_still_escaped_ != 0)
             {
               ___ps->mem.wb_young_lo_ = ___CAST(___UWORD, ___BODY0(obj));
               ___ps->mem.wb_young_span_ = ___CAST(___UWORD, ___HD_WORDS(head)) * ___WS;
@@ -728,6 +754,7 @@ ___SCMOBJ val;)
             return;
         }
       ___ps->mem.local_young_escaped_ = 1;
+      if (___ps->mem.local_still_escaped_ == 0) ___ps->mem.local_still_escaped_ = 1;
 #ifndef ___USE_HANDLES
       still_mark_dirty_slot(___ps, vm, obj, head, slot_ptr, 1);
 #endif
@@ -809,6 +836,7 @@ ___SIZE_TS words;)
   if (vm == 0)
     return;
   ___ps->mem.local_young_escaped_ = 1;
+  if (___ps->mem.local_still_escaped_ == 0) ___ps->mem.local_still_escaped_ = 1;
   head = ___WORD_LOAD_RELAXED(&___BODY0(obj)[-1]);
   htyp = ___HD_TYP(head);
 

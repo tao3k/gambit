@@ -715,6 +715,7 @@ ___SIZE_TS requested_words_still;)
     {
       ___ps->collector = 0;
       ___ps->mem.local_young_escaped_ = 0;
+      ___ps->mem.local_still_escaped_ = 0;
       ___RESUME(___vms, proc_id).source_drained = 1;
       if (is_coord)
         {
@@ -725,6 +726,7 @@ ___SIZE_TS requested_words_still;)
                 ___processor_state pps = ___PSTATE_FROM_PROCESSOR_ID(k, ___vms);
                 pps->collector = 0;
                 pps->mem.local_young_escaped_ = 0;
+                pps->mem.local_still_escaped_ = 0;
                 ___RESUME(___vms, k).source_drained = 1;
               }
         }
@@ -773,6 +775,7 @@ ___SIZE_TS requested_words_still;)
         }
       ___ps->collector=0;
       ___ps->mem.local_young_escaped_=0;
+      ___ps->mem.local_still_escaped_=0;
       ___RESUME(___vms,proc_id).source_drained=1;
       if (is_coord)
         {
@@ -783,6 +786,7 @@ ___SIZE_TS requested_words_still;)
                 ___processor_state pps = ___PSTATE_FROM_PROCESSOR_ID(k, ___vms);
                 pps->collector = 0;
                 pps->mem.local_young_escaped_ = 0;
+                pps->mem.local_still_escaped_ = 0;
                 ___RESUME(___vms, k).source_drained = 1;
               }
         }

@@ -7673,6 +7673,12 @@ ___HIDDEN void setup_dynamic_linking ___PVOID
   ___GSTATE->___gc_yield_os_hint
     = ___gc_yield_os_hint;
 
+  ___GSTATE->___time_get_current_time_seconds
+    = ___time_get_current_time_seconds;
+
+  ___GSTATE->___time_get_monotonic_ns
+    = ___time_get_monotonic_ns;
+
   ___GSTATE->___setup_vmstate
     = ___setup_vmstate;
 

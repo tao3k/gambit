@@ -270,6 +270,7 @@ ___EXP_FUNC(void,___publish_raw_stack_span)
   /* Detached stack frames may hold pointers into this processor's local
    * nursery that are not reachable from the next active thread's fp..break. */
   ___ps->mem.local_young_escaped_ = 1;
+  if (___ps->mem.local_still_escaped_ == 0) ___ps->mem.local_still_escaped_ = 1;
 
   base=start_of_tospace(section);
   floor=alloc_stack_limit;

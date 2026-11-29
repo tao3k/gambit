@@ -45,6 +45,12 @@
 
 (implement-library-type-initialized-thread-exception)
 
+(##define-macro (macro-update-current-time!)
+  `(##c-code
+    "___F64VECTORSET(___ARG1,___FIX(0),___EXT(___time_get_current_time_seconds)())
+     ___RESULT = ___VOID;"
+    (macro-thread-floats (macro-current-processor))))
+
 (define-prim (##raise-initialized-thread-exception proc . args)
   (##extract-procedure-and-arguments
    proc

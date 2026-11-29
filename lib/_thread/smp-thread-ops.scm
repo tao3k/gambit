@@ -186,8 +186,9 @@
                ((##not (macro-trylock-thread! cand))
                 (scan (##thread-priority-successor cand victim) (##fx+ hops 1)))
                (else
-                (##btq-remove! cand)
+                (macro-processor-runq-remove! victim cand)
                 (macro-unlock-processor! victim)
+                (##c-code "___ps->mem.empty_yield_streak_ = 0u; ___RESULT = ___VOID;")
                 (macro-thread-save!
                  (lambda (current-thread)
                    (macro-thread-resume-thunk-set! current-thread ##thread-void-action!)
@@ -206,65 +207,113 @@
   (##declare (not interrupts-enabled))
 
   ;; Fast path: lock-free acquire peek of current processor's run-queue
-  ;; leftmost entry. When locally empty, periodically peeks up to 4 rotating
-  ;; peer processors lock-free so spinning cores steal starving runnable
-  ;; threads from overloaded peers instead of spinning indefinitely.
+  ;; leftmost entry. When locally empty, gate remote stealing on the VM's
+  ;; wait-free runq_nonempty_mask_ (and runq_nonempty_hi_ for id >= word bits):
+  ;; when no peer has runnable work, perform zero remote cache-line probes;
+  ;; when peers are non-empty, jump in O(1) via rotated ctz to a victim.
   (let ((p (macro-current-processor)))
     (if (##eq? (macro-btq-leftmost-atomic-ref p) p)
-        (let ((probe-cursor
-               (##c-code
-                "#if defined(__GNUC__) || defined(__clang__)
-                 unsigned int ___s = ++___ps->mem.empty_yield_streak_;
-                 unsigned int ___thr =
-                   ___CAST(unsigned int,
-                     ___WORD_LOAD_RELAXED(&___VMSTATE_FROM_PSTATE(___ps)->mem.yield_os_hint_threshold_));
-                 if (___s == 4u || (___s & 15u) == 0u) {
-                   if (___s >= ___thr) {
-                     ___ps->mem.empty_yield_streak_ = 0u;
-                     ___EXT(___gc_yield_os_hint)();
-                   }
-                   ___RESULT = ___FIX((___s >> 2) & 0x3fffu);
-                 } else {
-                   if (___s < 8u) {
-                     ___CPU_RELAX();
-                   } else if (___s < 64u) {
-                     int ___k;
-                     for (___k = 0; ___k < 4; ___k++) ___CPU_RELAX();
-                   } else if (___s < ___thr) {
-                     int ___k;
-                     for (___k = 0; ___k < 16; ___k++) ___CPU_RELAX();
+        (let ((np (##current-vm-processor-count)))
+          (let ((victim-or-hi
+                 (##c-code
+                  "unsigned int ___s = ++___ps->mem.empty_yield_streak_;
+                   ___virtual_machine_state ___vm = ___VMSTATE_FROM_PSTATE(___ps);
+                   unsigned int ___thr =
+                     ___CAST(unsigned int,
+                       ___WORD_LOAD_RELAXED(&___vm->mem.yield_os_hint_threshold_));
+                   ___WORD ___np = ___INT(___ARG1);
+                   ___WORD ___sid = ___INT(___ARG2);
+                   if (___np > 1 && (___s == 4u || (___s & 15u) == 0u)) {
+                     ___UWORD ___mask = ___CAST(___UWORD, ___WORD_LOAD_RELAXED(&___vm->mem.runq_nonempty_mask_));
+                     ___UWORD ___valid = (___np >= ___WORD_WIDTH)
+                       ? ~___CAST(___UWORD, 0)
+                       : ((___CAST(___UWORD, 1) << ___np) - ___CAST(___UWORD, 1));
+                     ___UWORD ___peers = ___mask & ___valid;
+                     if (___sid >= 0 && ___sid < ___WORD_WIDTH)
+                       ___peers &= ~(___CAST(___UWORD, 1) << ___sid);
+                     if (___peers != 0) {
+                       ___WORD ___lo_n = (___np < ___WORD_WIDTH) ? ___np : ___WORD_WIDTH;
+                       ___WORD ___rot = (___sid + 1 + ___CAST(___WORD, (___s >> 2) % ___CAST(unsigned int, ___lo_n))) % ___lo_n;
+                       ___UWORD ___hi_bits = ___peers >> ___rot;
+                       ___UWORD ___bits = (___hi_bits != 0) ? ___hi_bits : ___peers;
+                       ___WORD ___off = (___hi_bits != 0) ? ___rot : 0;
+                       int ___bit;
+                       #if defined(__GNUC__) || defined(__clang__)
+                       #if ___WORD_WIDTH == 64
+                       ___bit = __builtin_ctzll(___CAST(unsigned long long, ___bits));
+                       #else
+                       ___bit = __builtin_ctz(___CAST(unsigned int, ___bits));
+                       #endif
+                       #else
+                       ___bit = 0;
+                       while ((___bits & 1u) == 0u) { ___bits >>= 1; ___bit++; }
+                       #endif
+                       if (___s >= ___thr) {
+                         ___ps->mem.empty_yield_streak_ = 0u;
+                       }
+                       ___RESULT = ___FIX(___off + ___bit);
+                     } else if (___np > ___WORD_WIDTH &&
+                                ___WORD_LOAD_RELAXED(&___vm->mem.runq_nonempty_hi_) > 0) {
+                       if (___s >= ___thr) {
+                         ___ps->mem.empty_yield_streak_ = 0u;
+                       }
+                       ___RESULT = ___FIX(-1 - ___CAST(___WORD, (___s >> 2) & 0x3fffu));
+                     } else {
+                       if (___s < 8u) {
+                         ___CPU_RELAX();
+                       } else if (___s < 64u) {
+                         int ___k;
+                         for (___k = 0; ___k < 4; ___k++) ___CPU_RELAX();
+                       } else if (___s < ___thr) {
+                         int ___k;
+                         for (___k = 0; ___k < 16; ___k++) ___CPU_RELAX();
+                       } else {
+                         ___ps->mem.empty_yield_streak_ = 0u;
+                         ___EXT(___gc_yield_os_hint)();
+                       }
+                       ___RESULT = ___FAL;
+                     }
                    } else {
-                     ___ps->mem.empty_yield_streak_ = 0u;
-                     ___EXT(___gc_yield_os_hint)();
-                   }
-                   ___RESULT = ___FAL;
-                 }
-                 #else
-                 ___CPU_RELAX();
-                 ___RESULT = ___FAL;
-                 #endif")))
-          (if probe-cursor
-              (let ((np (##current-vm-processor-count)))
-                (if (##fx> np 1)
-                    (let* ((self-id (##current-processor-id))
-                           (span (##fx- np 1))
-                           (limit (if (##fx< span 4) span 4))
-                           (start (##fxremainder probe-cursor span)))
-                      (let loop ((k 0))
-                        (if (##fx< k limit)
-                            (let* ((off (let ((s (##fx+ start k)))
-                                          (##fx+ 1 (if (##fx>= s span) (##fx- s span) s))))
-                                   (id (let ((s (##fx+ self-id off)))
-                                         (if (##fx>= s np) (##fx- s np) s)))
-                                   (victim (##processor id)))
-                              (if (macro-processor-runq-nonempty? victim)
-                                  (begin
-                                    (##c-code "___ps->mem.empty_yield_streak_ = 0u; ___RESULT = ___VOID;")
-                                    (##thread-yield-steal! victim))
-                                  (loop (##fx+ k 1))))
-                            (##void))))
-                    (##void)))
-              (##void)))
+                     if (___s < 8u) {
+                       ___CPU_RELAX();
+                     } else if (___s < 64u) {
+                       int ___k;
+                       for (___k = 0; ___k < 4; ___k++) ___CPU_RELAX();
+                     } else if (___s < ___thr) {
+                       int ___k;
+                       for (___k = 0; ___k < 16; ___k++) ___CPU_RELAX();
+                     } else {
+                       ___ps->mem.empty_yield_streak_ = 0u;
+                       ___EXT(___gc_yield_os_hint)();
+                     }
+                     ___RESULT = ___FAL;
+                   }"
+                  np
+                  (##current-processor-id))))
+            (cond ((##not victim-or-hi)
+                   (##void))
+                  ((##fx>= victim-or-hi 0)
+                   (##thread-yield-steal! (##processor victim-or-hi)))
+                  (else
+                   ;; Unbounded overflow scan for processor ids >= word bits.
+                   (let* ((word-bits (##c-code "___RESULT = ___FIX(___WORD_WIDTH);"))
+                          (hi-span (##fx- np word-bits))
+                          (limit (if (##fx< hi-span 4) hi-span 4))
+                          (cursor (##fx- -1 victim-or-hi))
+                          (start (##fxremainder cursor hi-span))
+                          (self-id (##current-processor-id)))
+                     (let loop ((k 0))
+                       (if (##fx< k limit)
+                           (let* ((off (let ((s (##fx+ start k)))
+                                         (if (##fx>= s hi-span) (##fx- s hi-span) s)))
+                                  (id (##fx+ word-bits off)))
+                             (if (##fx= id self-id)
+                                 (loop (##fx+ k 1))
+                                 (let ((victim (##processor id)))
+                                   (if (macro-processor-runq-nonempty? victim)
+                                       (##thread-yield-steal! victim)
+                                       (loop (##fx+ k 1))))))
+                           (##void))))))))
         (begin
           (##c-code "___ps->mem.empty_yield_streak_ = 0u; ___RESULT = ___VOID;")
           ;; acquire low-level lock of the thread

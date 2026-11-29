@@ -510,8 +510,13 @@ ___WORD rest_key_scratch_cap_;
 /* Phase A.2.1: per-processor lock-free still_slab slot cache (classes 0..3: 2.5K..8K) */
 void *still_local_free_[4];
 unsigned int still_local_count_[4];
-/* Phase A.2.2: processor-local young escape tracking */
+/* Processor-local young escape tracking: local_young_escaped_ tracks the
+ * current movable nursery msection [alloc_heap_start_, hp) and resets to 0
+ * on each fresh empty heap msection (with WB bypass caches cleared), while
+ * local_still_escaped_ persists until the next global STW GC so young still
+ * objects referenced from older msections are never locally swept. */
 ___VOLATILE ___WORD local_young_escaped_;
+___VOLATILE ___WORD local_still_escaped_;
 /* Amp-1 Cut 1A: processor-private recycled still-word credit (already counted
  * inside occupied_words_still_; zero ALLOC_MEM_LOCK on local still GC). */
 ___SIZE_TS local_still_credit_;
@@ -791,6 +796,14 @@ ___msection *msection_spare_head_;
 int msection_spare_count_;
 int nb_msections_static_;
 ___F64 major_static_skipped_sections_;
+
+/* Cache-line isolated wait-free runqueue non-empty summary for O(1)
+ * work-stealing yield gating and empty-core placement (bit i for id < word bits,
+ * unbounded counter for id >= word bits). */
+char runq_mask_pad_pre_[64];
+___VOLATILE ___WORD runq_nonempty_mask_;
+___VOLATILE ___WORD runq_nonempty_hi_;
+char runq_mask_pad_post_[64];
 
 } ___vmstate_mem;
 

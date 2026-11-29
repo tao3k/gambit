@@ -2502,6 +2502,7 @@ ___FP_SET_STK((___ps->context->stack_start - ___FIRST_BREAK_FRAME_SPACE), \
 #define ___THREAD_SAVE \
 ___INVALIDATE_STACK_OVERFLOW_UNDO \
 ___ps->mem.local_young_escaped_ = 1; \
+___ps->mem.local_still_escaped_ = 1; \
 if (___R0 == ___ps->handler_break) \
   frame = ___STK(-___BREAK_FRAME_NEXT); \
 else \
@@ -2574,6 +2575,7 @@ thread = ___CURRENTTHREAD; \
 #define ___THREAD_PARK \
 ___INVALIDATE_STACK_OVERFLOW_UNDO \
 ___ps->mem.local_young_escaped_ = 1; \
+___ps->mem.local_still_escaped_ = 1; \
 thread = ___CURRENTTHREAD; \
 frame = ___CONTINUATION_FRAME_FIELD(cont); \
 ___SET_FP(___ps->context->stack_break) \

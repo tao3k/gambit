@@ -170,6 +170,10 @@ extern ___U64 ___time_get_monotonic_time ___PVOID;
 
 extern ___U64 ___time_get_monotonic_time_frequency ___PVOID;
 
+extern ___F64 ___time_get_current_time_seconds ___PVOID;
+
+extern ___U64 ___time_get_monotonic_ns ___PVOID;
+
 extern ___F64 ___time_to_seconds
    ___P((___time tim),
         ());

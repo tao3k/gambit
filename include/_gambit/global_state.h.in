@@ -1380,6 +1380,8 @@ typedef struct ___global_state_struct
        ___P((volatile ___WORD *current),
             ());
     void (*___gc_yield_os_hint) ___PVOID;
+    ___F64 (*___time_get_current_time_seconds) ___PVOID;
+    ___U64 (*___time_get_monotonic_ns) ___PVOID;
     ___SCMOBJ (*___setup_vmstate)
        ___P((___virtual_machine_state ___vms),
             ());

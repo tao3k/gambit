@@ -80,6 +80,7 @@ ___PSDKR)
   still_words_budget = 0;
   ___ps->mem.local_still_credit_ = 0;
   ___ps->mem.local_young_escaped_ = 0;
+  ___ps->mem.local_still_escaped_ = 0;
 }
 
 
@@ -172,6 +173,7 @@ ___PSDKR)
   still_words_budget = 0;
   ___ps->mem.local_still_credit_ = 0;
   ___ps->mem.local_young_escaped_ = 0;
+  ___ps->mem.local_still_escaped_ = 0;
   still_slab_flush_local(___ps);
 
   /*
@@ -216,6 +218,7 @@ ___processor_state ___ps;)
     }
   words_still_objs=___lifecycle_deferred_words(___ps);
   ___ps->mem.local_young_escaped_ = 0;
+  ___ps->mem.local_still_escaped_ = 0;
   still_slab_flush_local(___ps);
 }
 

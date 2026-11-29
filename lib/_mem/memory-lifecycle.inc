@@ -371,6 +371,7 @@ ___processor_state ___ps;)
   ___ps->mem.still_local_count_[2] = 0u;
   ___ps->mem.still_local_count_[3] = 0u;
   ___ps->mem.local_young_escaped_ = 0;
+  ___ps->mem.local_still_escaped_ = 0;
   ___ps->mem.local_still_credit_ = 0;
   ___ps->mem.major_mark_slices_local_ = 0;
   ___ps->mem.major_marked_words_local_ = 0;
@@ -558,6 +559,8 @@ ___virtual_machine_state ___vms;)
   }
   ___vms->mem.yield_os_hint_threshold_ = 512;
   ___vms->mem.host_cpu_count_ = 2;
+  ___vms->mem.runq_nonempty_mask_ = 0;
+  ___vms->mem.runq_nonempty_hi_ = 0;
 
 #ifndef ___SINGLE_THREADED_VMS
 

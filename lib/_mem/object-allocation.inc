@@ -164,6 +164,7 @@ ___SIZE_TS bytes;)
        * (~25-50 medium objects, fitting 100% inside still_local_free_[] cap=128
        * to eliminate concurrent slab-lock and munmap/mmap kernel contention!). */
       if (___ps->mem.local_young_escaped_ == 0 &&
+          ___ps->mem.local_still_escaped_ == 0 &&
           words_still_objs_deferred >= (___MSECTION_SIZE >> 3) &&
           try_local_young_still_gc(___ps, words))
         {
@@ -345,6 +346,19 @@ init_still_obj_now:
     memset(base + words - card_words, 0, ___CAST(___SIZE_T, card_words) * ___WS);
 #endif
   words_still_objs_young += words;
+
+  /* If young_still_objs_ are escaped (not scanned by movable-only local GC),
+   * allocating a pointer-bearing still object that C callers may populate
+   * directly conservatively flags the current movable nursery as escaped. */
+  if (___ps->mem.local_still_escaped_ != 0 &&
+      !(subtype == ___sFOREIGN || subtype == ___sSTRING ||
+        subtype == ___sS8VECTOR || subtype == ___sU8VECTOR ||
+        subtype == ___sS16VECTOR || subtype == ___sU16VECTOR ||
+        subtype == ___sS32VECTOR || subtype == ___sU32VECTOR ||
+        subtype == ___sS64VECTOR || subtype == ___sU64VECTOR ||
+        subtype == ___sF32VECTOR || subtype == ___sF64VECTOR ||
+        subtype == ___sFLONUM || subtype == ___sBIGNUM))
+    ___ps->mem.local_young_escaped_ = 1;
 
   base[___STILL_HEADER] = ___MAKE_HD(bytes, subtype, ___STILL);
 

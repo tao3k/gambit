@@ -190,7 +190,13 @@
      (macro-current-time (macro-thread-floats (macro-current-processor)))))
 
 (define-prim (##current-time-point)
+  (##declare (not interrupts-enabled))
   (macro-current-time-point))
+
+(define-prim (##current-time-nanoseconds)
+  (##declare (not interrupts-enabled))
+  (##c-code
+   "___RESULT = ___FIX(___CAST(___WORD, ___EXT(___time_get_monotonic_ns)() & ___CAST(___U64, ___MAX_FIX)));"))
 
 (define-prim (##current-time)
   (macro-make-time (macro-current-time-point) #f #f #f))
@@ -228,7 +234,6 @@
   (macro-current-time-point))
 
 (define-prim (current-jiffy)
-  (macro-update-current-time!)
   (##inexact->exact (##flround (##fl* 1e6 (macro-current-time-point)))))
 
 (define-prim (jiffies-per-second)

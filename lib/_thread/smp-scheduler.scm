@@ -470,7 +470,7 @@
             ;; continue executing it.
 
             ;; remove thread from processor's run queue
-            (##btq-remove! next-thread)
+            (macro-processor-runq-remove! (macro-current-processor) next-thread)
 
             ;; resume execution of the thread (this sets the processor's
             ;; current thread, and the thread's last-processor field)
@@ -509,70 +509,105 @@
             (span (##fx- np 1))
             (start (if (##fx> span 0)
                        (macro-processor-steal-cursor-advance! self-proc np)
-                       0)))
+                       0))
+            (word-bits (##c-code "___RESULT = ___FIX(___WORD_WIDTH);"))
+            (any-nonempty?
+             (if (##fx<= np 1)
+                 #f
+                 (##c-code
+                  "___virtual_machine_state ___vm = ___VMSTATE_FROM_PSTATE(___ps);
+                   ___WORD ___np = ___INT(___ARG1);
+                   ___WORD ___sid = ___INT(___ARG2);
+                   ___UWORD ___mask = ___CAST(___UWORD, ___WORD_LOAD_ACQUIRE(&___vm->mem.runq_nonempty_mask_));
+                   ___UWORD ___valid = (___np >= ___WORD_WIDTH)
+                     ? ~___CAST(___UWORD, 0)
+                     : ((___CAST(___UWORD, 1) << ___np) - ___CAST(___UWORD, 1));
+                   ___UWORD ___peers = ___mask & ___valid;
+                   if (___sid >= 0 && ___sid < ___WORD_WIDTH)
+                     ___peers &= ~(___CAST(___UWORD, 1) << ___sid);
+                   if (___peers != 0)
+                     ___RESULT = ___TRU;
+                   else if (___np > ___WORD_WIDTH &&
+                            ___WORD_LOAD_ACQUIRE(&___vm->mem.runq_nonempty_hi_) > 0)
+                     ___RESULT = ___TRU;
+                   else
+                     ___RESULT = ___FAL;"
+                  np self-id))))
 
-       (let loop ((k 0) (saw-contended? #f))
+       (let loop ((k (if any-nonempty? 0 span)) (saw-contended? #f))
          (if (##fx< k span)
 
              (let* ((off (let ((s (##fx+ start k)))
                            (##fx+ 1 (if (##fx>= s span) (##fx- s span) s))))
                     (id (let ((s (##fx+ self-id off)))
                           (if (##fx>= s np) (##fx- s np) s)))
-                    (victim-processor (##processor id)))
+                    (bit-set?
+                     (if (##fx< id word-bits)
+                         (##c-code
+                          "___UWORD ___m = ___CAST(___UWORD, ___WORD_LOAD_RELAXED(&___VMSTATE_FROM_PSTATE(___ps)->mem.runq_nonempty_mask_));
+                           ___RESULT = ___BOOLEAN((___m & (___CAST(___UWORD, 1) << ___INT(___ARG1))) != 0);"
+                          id)
+                         #t)))
 
-               (if (##not (macro-processor-runq-nonempty? victim-processor))
-
-                   ;; Empty victim queue: skip without touching its lock.
+               (if (##not bit-set?)
+                   ;; Bitmask indicates peer queue is empty: skip touching its cache line.
                    (loop (##fx+ k 1) saw-contended?)
 
-                   ;; Victim appears non-empty; attempt non-blocking lock.
-                   (if (##not (macro-trylock-processor! victim-processor))
+                   (let ((victim-processor (##processor id)))
 
-                       (loop (##fx+ k 1) #t)
+                     (if (##not (macro-processor-runq-nonempty? victim-processor))
 
-                       ;; Walk up to 4 in-order candidates to bypass pinned
-                       ;; head-of-line threads or momentarily locked threads.
-                       (let scan ((cand (macro-btq-leftmost victim-processor))
-                                  (hops 0)
-                                  (local-contended? saw-contended?))
-                         (cond ((or (##eq? cand victim-processor)
-                                    (##fx>= hops 4))
-                                (macro-unlock-processor! victim-processor)
-                                (loop (##fx+ k 1) local-contended?))
+                         ;; Empty victim queue: skip without touching its lock.
+                         (loop (##fx+ k 1) saw-contended?)
 
-                               ((macro-thread-pinned cand)
-                                (scan (##thread-priority-successor
+                         ;; Victim appears non-empty; attempt non-blocking lock.
+                         (if (##not (macro-trylock-processor! victim-processor))
+
+                             (loop (##fx+ k 1) #t)
+
+                             ;; Walk up to 4 in-order candidates to bypass pinned
+                             ;; head-of-line threads or momentarily locked threads.
+                             (let scan ((cand (macro-btq-leftmost victim-processor))
+                                        (hops 0)
+                                        (local-contended? saw-contended?))
+                               (cond ((or (##eq? cand victim-processor)
+                                          (##fx>= hops 4))
+                                      (macro-unlock-processor! victim-processor)
+                                      (loop (##fx+ k 1) local-contended?))
+
+                                     ((macro-thread-pinned cand)
+                                      (scan (##thread-priority-successor
+                                             cand
+                                             victim-processor)
+                                            (##fx+ hops 1)
+                                            local-contended?))
+
+                                     ((##not (macro-trylock-thread! cand))
+                                      (scan (##thread-priority-successor
+                                             cand
+                                             victim-processor)
+                                            (##fx+ hops 1)
+                                            #t))
+
+                                     (else
+                                      ;; remove the thread from the victim run queue
+                                      (macro-processor-runq-remove! victim-processor cand)
+
+                                      ;; release low-level lock of victim processor
+                                      (macro-unlock-processor! victim-processor)
+
+                                      ;; resume execution of the stolen thread
+                                      (macro-thread-restore!
                                        cand
-                                       victim-processor)
-                                      (##fx+ hops 1)
-                                      local-contended?))
+                                       (lambda ()
 
-                               ((##not (macro-trylock-thread! cand))
-                                (scan (##thread-priority-successor
-                                       cand
-                                       victim-processor)
-                                      (##fx+ hops 1)
-                                      #t))
+                                         ;; release low-level lock of stolen thread
+                                         (macro-unlock-current-thread!)
 
-                               (else
-                                ;; remove the thread from the victim run queue
-                                (##btq-remove! cand)
+                                         ;; release low-level lock of processor
+                                         (macro-unlock-current-processor!)
 
-                                ;; release low-level lock of victim processor
-                                (macro-unlock-processor! victim-processor)
-
-                                ;; resume execution of the stolen thread
-                                (macro-thread-restore!
-                                 cand
-                                 (lambda ()
-
-                                   ;; release low-level lock of stolen thread
-                                   (macro-unlock-current-thread!)
-
-                                   ;; release low-level lock of processor
-                                   (macro-unlock-current-processor!)
-
-                                   (##thread-resume-execution!)))))))))
+                                         (##thread-resume-execution!)))))))))))
 
              ;; No thread stolen on this pass.
              (if (and saw-contended? (##fx< steal-retry 3))
@@ -816,7 +851,7 @@
              ;;TODO: reenable
              ;;(macro-thread-unboost-and-clear-quantum-used! current-thread)
              (macro-thread-resume-thunk-set! current-thread ##thread-void-action!)
-             (##btq-insert! p current-thread)
+             (macro-processor-runq-insert! p current-thread)
              (macro-unlock-processor! p)
              ;; Never hold two processor locks: opposite migrations must not form a
              ;; processor->processor cycle. Thread ownership covers this interval.
@@ -840,7 +875,7 @@
       (let ((p (##processor id)))
         (macro-thread-exception?-set! thread #f)
         (macro-lock-processor! p)
-        (##btq-insert! p thread)
+        (macro-processor-runq-insert! p thread)
         (macro-unlock-processor! p)
         (macro-unlock-thread! thread)
         (##wait-abort! p)

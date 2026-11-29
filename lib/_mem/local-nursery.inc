@@ -203,7 +203,8 @@ ___HIDDEN ___BOOL try_local_young_still_gc
    * to mature/shared space and no major cycle or selective evacuation is pending.
    * Require zero young escapes, idle major phase, no wills, and enough young
    * still objects to make local reclamation worthwhile. */
-  if (___ps->mem.local_young_escaped_ != 0)
+  if (___ps->mem.local_young_escaped_ != 0 ||
+      ___ps->mem.local_still_escaped_ != 0)
     return 0;
   if (stack_msection != 0 &&
       (tospace_offset == 0 || tospace_offset == (___MSECTION_SIZE >> 1)) &&
@@ -427,6 +428,7 @@ typedef struct ___local_mov_compactor_struct
     unsigned int live_still_count;
     ___UWORD vis_keys[___LOCAL_GC_VISITED_CAP];
     int vis_idx[___LOCAL_GC_VISITED_CAP];
+    int trace_young_still;
     int aborted;
   } ___local_mov_compactor;
 
@@ -478,7 +480,10 @@ static inline void local_mov_mark(___local_mov_compactor *mc, ___SCMOBJ obj)
   if (htyp == ___STILL)
     {
 #ifndef ___USE_HANDLES
-      ___WORD *base = ___BODY0(obj) - ___STILL_BODY;
+      ___WORD *base;
+      if (!mc->trace_young_still)
+        return; /* young_still_objs_ escaped from an older section; leave untouched */
+      base = ___BODY0(obj) - ___STILL_BODY;
       if ((___WORD_LOAD_RELAXED(&base[___STILL_DIRTY]) & ___STILL_FLAG_YOUNG) == 0)
         return; /* mature still: cannot point into unescaped local nursery */
       if (base[___STILL_MARK] == -1)
@@ -676,6 +681,18 @@ ___HIDDEN ___BOOL try_local_movable_nursery_gc_ext
 
   if (___ps->mem.local_young_escaped_ != 0)
     return 0;
+  if (___ps->mem.local_still_escaped_ != 0)
+    {
+      /* Bounded escaped-tail retention: when prior msections, young still
+       * objects, or dirty mature cards are deferred from an earlier section,
+       * yield to global Minor GC once card hints overflow or after 8 movable-
+       * only local compactions so dead escaped tails and Immix holes are
+       * reclaimed promptly rather than pinned indefinitely. */
+      if (___ps->mem.card_hints_.overflow != 0 ||
+          ___WORD_LOAD_RELAXED(&vm->mem.card_overflow_any_) != 0 ||
+          ___ps->mem.local_still_escaped_ >= 9)
+        return 0;
+    }
   if (stack_msection != 0 &&
       (tospace_offset == 0 || tospace_offset == (___MSECTION_SIZE >> 1)) &&
       section_claim_at(stack_msection, tospace_offset)->raw_marks != 0)
@@ -707,13 +724,15 @@ ___HIDDEN ___BOOL try_local_movable_nursery_gc_ext
   if (___ps->mem.alloc_heap_limit_ <= heap_lo + ___MSECTION_FUDGE + min_free_words)
     return 0;
 
-  has_young_still = (___ps->mem.young_still_objs_ != 0);
+  has_young_still = (___ps->mem.local_still_escaped_ == 0 &&
+                     ___ps->mem.young_still_objs_ != 0);
 
   mc.heap_lo = heap_lo;
   mc.heap_hi = hp;
   mc.live_count = 0u;
   mc.total_live_words = 0;
   mc.live_still_count = 0u;
+  mc.trace_young_still = has_young_still;
   mc.aborted = 0;
   memset(mc.vis_keys, 0, sizeof(mc.vis_keys));
 
@@ -992,6 +1011,8 @@ ___HIDDEN ___BOOL try_local_movable_nursery_gc_ext
     ___ps->mem.wb_young_lo_ = 0;
     ___ps->mem.wb_young_span_ = 0;
     ___ps->mem.satb_seen_epoch_ = 0;
+    if (___ps->mem.local_still_escaped_ != 0)
+      ___ps->mem.local_still_escaped_++;
     return 1;
   }
 #endif

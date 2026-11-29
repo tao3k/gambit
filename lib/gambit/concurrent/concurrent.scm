@@ -267,7 +267,7 @@
                   a - lo >= hi - lo &&
                   a - ___ps->mem.wb_last_card_lo_ >= (___CAST(___UWORD, ___GC_CARD_WORDS) * ___WS) &&
                   a - ___ps->mem.wb_young_lo_ >= ___ps->mem.wb_young_span_))
-              ___EXT(___gc_write_barrier_slow)(___ps, seg, slot_ptr);
+              ___EXT(___gc_write_barrier_slow_val)(___ps, seg, slot_ptr, val);
           }
 #endif
           /* Exclusively owned FAA slot transitions from immediate ___UNB2 -> val;

@@ -406,6 +406,42 @@ ___U64 ___time_get_monotonic_time_frequency ___PVOID
 }
 
 
+___EXP_FUNC(___F64,___time_get_current_time_seconds) ___PVOID
+{
+  ___time tim;
+  ___time_get_current_time (&tim);
+  return ___time_to_seconds (tim);
+}
+
+
+___EXP_FUNC(___U64,___time_get_monotonic_ns) ___PVOID
+{
+#if defined(__APPLE__) && defined(CLOCK_UPTIME_RAW)
+  return ___U64_from_ULONGLONG(clock_gettime_nsec_np (CLOCK_UPTIME_RAW));
+#elif defined(USE_clock_gettime_monotonic)
+  struct timespec ts;
+  if (clock_gettime (CLOCK_MONOTONIC, &ts) == 0)
+    return ___U64_from_ULONGLONG((unsigned long long)ts.tv_sec * 1000000000ULL +
+                                 (unsigned long long)ts.tv_nsec);
+  return ___U64_from_UM32(0);
+#elif defined(USE_mach_absolute_time)
+  static mach_timebase_info_data_t tb = {0, 0};
+  if (tb.denom == 0)
+    mach_timebase_info (&tb);
+  return ___U64_from_ULONGLONG((mach_absolute_time () * tb.numer) / tb.denom);
+#elif defined(USE_QueryPerformanceCounter)
+  LARGE_INTEGER count, freq;
+  if (QueryPerformanceCounter (&count) && QueryPerformanceFrequency (&freq) && freq.QuadPart > 0)
+    return ___U64_from_ULONGLONG((unsigned long long)((count.QuadPart * 1000000000ULL) / freq.QuadPart));
+  return ___U64_from_UM32(0);
+#else
+  ___time tim;
+  ___time_get_current_time (&tim);
+  return ___U64_from_ULONGLONG((unsigned long long)(___time_to_seconds (tim) * 1e9));
+#endif
+}
+
+
 ___F64 ___time_to_seconds
    ___P((___time tim),
         (tim)
