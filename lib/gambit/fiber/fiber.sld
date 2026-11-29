@@ -113,7 +113,31 @@
     fiber-join-all
     fiber-race
     fiber-map
-    fiber-for-each)
+    fiber-for-each
+
+    make-fiber-watch
+    fiber-watch?
+    fiber-watch-version
+    fiber-watch-ref
+    fiber-watch-closed?
+    fiber-watch-send!
+    fiber-watch-modify!
+    fiber-watch-close!
+    fiber-watch-subscribe
+    fiber-watch-receiver?
+    fiber-watch-borrow
+    fiber-watch-changed!
+
+    make-fiber-broadcast
+    fiber-broadcast?
+    fiber-broadcast-closed?
+    fiber-broadcast-subscribe
+    fiber-broadcast-receiver?
+    fiber-broadcast-lagged-count
+    fiber-broadcast-send!
+    fiber-broadcast-close!
+    fiber-broadcast-try-recv!
+    fiber-broadcast-recv!)
 
   (begin
     (##define-syntax fiber-select

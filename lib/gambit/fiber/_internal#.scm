@@ -357,6 +357,38 @@
   %flatch-done-ch
 ))
 
+(##namespace ("gambit/fiber/pubsub#"
+  %make-fiber-watch
+  %fwatch-mtx
+  %fwatch-cv
+  %fwatch-ver
+  %fwatch-val
+  %fwatch-val-set!
+  %fwatch-closed?
+  %fwatch-closed?-set!
+  %make-fiber-watch-receiver
+  %fwrx-watch
+  %fwrx-seen
+  %fwrx-seen-set!
+  %fwrx-val
+  %fwrx-val-set!
+  %make-fiber-broadcast
+  %fbc-mtx
+  %fbc-cv
+  %fbc-cap
+  %fbc-buf
+  %fbc-tail
+  %fbc-tail-set!
+  %fbc-closed?
+  %fbc-closed?-set!
+  %make-fiber-broadcast-receiver
+  %fbcrx-bc
+  %fbcrx-next
+  %fbcrx-next-set!
+  %fbcrx-lagged
+  %fbcrx-lagged-set!
+))
+
 (##namespace ("gambit/fiber/sync#"
   %make-fiber-task
   %ftask-state
