@@ -457,13 +457,34 @@
                   (%st-pctx-dw-set! cst prev-pctx-dw))
                 res))))))
 
+;; Wipe all mutable fields of a completed fiber's `%tc-state` so it can be
+;; safely recycled on the carrier worker with zero GC retention and zero
+;; cross-fiber contamination. Refuses to recycle if `mc` or `barriers` is
+;; non-empty (returns `#f`).
+(define (%tc-wipe-for-recycle! st)
+  (if (and (null? (%st-mc st)) (null? (%st-barriers st)))
+      (begin
+        (%st-marks-set! st '())
+        (%st-handlers-set! st '())
+        (%tc-rewind-escape-set! st #f)
+        (%tc-rewind-frame-set! st #f)
+        (%st-eh-outer-denv-set! st #f)
+        (%st-eh-outer-proc-set! st #f)
+        (%st-eh-tramp-denv-set! st #f)
+        (%st-eh-tramp-proc-set! st #f)
+        (%st-pctx-eh-set! st #f)
+        (%st-pctx-dw-set! st #f)
+        st)
+      #f))
+
 ;; Fiber-native parallel context entry: when a newly launched child fiber starts
 ;; on a clean carrier (control-state == #f) already guarded by the scheduler's
 ;; top-level escaping exception handler (which always clears control-state on
 ;; normal completion and abort), install the inherited `(marks . handlers)` and
 ;; carrier scope-matched elision metadata directly in tail position with zero
-;; `macro-dynamic-bind` and zero cleanup-handler closure allocations.
-(define (%tc-run-fiber-with-parallel-ctx pctx thunk)
+;; `macro-dynamic-bind`, zero cleanup-handler closure allocations, and (when a
+;; carrier-cached clean `%tc-state` is supplied) zero struct allocation.
+(define (%tc-run-fiber-with-parallel-ctx pctx thunk #!optional (cached-tc #f))
   (if (not pctx)
       (thunk)
       (let ((existing (macro-thread-control-state (##current-thread))))
@@ -471,10 +492,17 @@
             (%tc-with-parallel-ctx pctx thunk)
             (let* ((cur-eh (macro-current-exception-handler))
                    (cur-dw (macro-denv-dynwind (macro-thread-denv (macro-current-thread))))
-                   (fresh (%make-tc-state '() (car pctx) '() (cdr pctx)
-                                          #f #f #f #f #f #f
-                                          cur-eh cur-dw)))
-              (macro-thread-control-state-set! (macro-current-thread) fresh)
+                   (st (if cached-tc
+                           (begin
+                             (%st-marks-set! cached-tc (car pctx))
+                             (%st-handlers-set! cached-tc (cdr pctx))
+                             (%st-pctx-eh-set! cached-tc cur-eh)
+                             (%st-pctx-dw-set! cached-tc cur-dw)
+                             cached-tc)
+                           (%make-tc-state '() (car pctx) '() (cdr pctx)
+                                           #f #f #f #f #f #f
+                                           cur-eh cur-dw))))
+              (macro-thread-control-state-set! (macro-current-thread) st)
               (thunk))))))
 
 ;;;============================================================================

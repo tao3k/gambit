@@ -69,12 +69,14 @@
 (##namespace ("gambit/fiber/context#"
   %get-tc
   %set-tc!
+  %release-tc!
   %mc-pop-guard!
   %MAX-LIFO-STREAK
   %MAX-FK-POOL
   %MAX-NURSERY-BATCH
   %CH-EMPTY
   %CH-RETRY
+  %CH-WAKE-TX
   %outside-run-fibers-error!
   %current-wctx
   %carrier-wctx
@@ -143,6 +145,10 @@
   %wctx-lifo-n-set!
   %wctx-picked-n
   %wctx-picked-n-set!
+  %wctx-carrier-tls
+  %wctx-carrier-tls-set!
+  %wctx-tc-cache
+  %wctx-tc-cache-set!
   %worker-ctx
 ))
 

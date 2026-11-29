@@ -6,8 +6,9 @@ SUBDIRS =
 HEADERS_SCM = effect\#.scm _internal\#.scm
 MODULES_SCM = effect.scm effect.sld types.scm handler.scm resume.scm \
   capability.scm generator.scm test/test.scm test/core.scm \
-  test/adversarial.scm test/transactional.scm test/generator.scm \
-  test/scope.scm test/runtime-smp.scm
+  test/smp-and-generators.scm test/winding-and-replay.scm \
+  test/generator-lifecycle.scm test/scope-and-capabilities.scm \
+  test/transactional.scm
 MAIN_MODULES = effect
 OTHER_RCFILES = makefile
 

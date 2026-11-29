@@ -188,9 +188,13 @@
                  (let ((st (%vyukov-try-push-c! ch val)))
                    (if (fx= st 0) #t st))))))))
 
-;; Single-C-block fused buffered receive (bounded-retry Vyukov pop).
-;; Returns item directly, `empty-tag` if ring empty, or `retry-tag` if cap == 0 or retry budget hit.
-(define (%ch-recv-fast-c! ch empty-tag retry-tag)
+;; Single-C-block fused buffered receive (bounded-retry Vyukov pop + inline
+;; Dekker seq_cst tx-waiters check).
+;; Returns item directly when tx-waiters == 0 (single C-call fast path!),
+;; `wake-tag` (storing item in ctx.picked-n) when a parked sender must be woken
+;; on a fiber carrier, `empty-tag` if ring empty, or `retry-tag` if cap == 0
+;; or retry budget hit.
+(define (%ch-recv-fast-c! ch empty-tag retry-tag wake-tag ctx)
   (macro-if-c-compiled
    (##c-code
     "___WORD *___f = ___BODY_AS(___ARG1, ___tSTRUCTURE);
@@ -202,6 +206,8 @@
        ___SCMOBJ ___buf = ___f[3];
        ___VOLATILE ___WORD *___seq_p  = ___CAST(___VOLATILE ___WORD*, ___BODY_AS(___f[4], ___tVECTOR));
        ___VOLATILE ___WORD *___head_p = ___CAST(___VOLATILE ___WORD*, ___BODY_AS(___f[6], ___tVECTOR));
+       ___WORD *___txw_base = ___BODY_AS(___f[8], ___tVECTOR);
+       ___VOLATILE ___WORD *___txw_p = ___CAST(___VOLATILE ___WORD*, ___txw_base);
        ___WORD *___buf_p = ___BODY_AS(___buf, ___tVECTOR);
        ___SCMOBJ ___res = ___ARG3;
        int ___tries;
@@ -218,7 +224,19 @@
              ___GC_WRITE_BARRIER(___ps, ___buf, ___slot, ___FAL);
              ___WORD_STORE_RELAXED(___slot, ___FAL);
              ___atomic_word_store(___seq_p + ___idx, ___FIX((___pos + ___cap) << 1), 4);
-             ___res = ___item;
+             if (___gc_atomic_slot_load(___txw_base + 1, 4) != ___FAL ||
+                 ___INT(___atomic_word_load(___txw_p, 4)) > 0) {
+               if (___ARG5 != ___FAL) {
+                 ___WORD *___ctx_f = ___BODY_AS(___ARG5, ___tSTRUCTURE);
+                 ___GC_WRITE_BARRIER(___ps, ___ARG5, &___ctx_f[16], ___item);
+                 ___WORD_STORE_RELAXED(&___ctx_f[16], ___item);
+                 ___res = ___ARG4;
+               } else {
+                 ___res = ___item;
+               }
+             } else {
+               ___res = ___item;
+             }
              break;
            }
          } else if (___dif < 0) {
@@ -228,10 +246,15 @@
        }
        ___RESULT = ___res;
      }"
-    ch empty-tag retry-tag)
+    ch empty-tag retry-tag wake-tag ctx)
    (if (fx<= (%ch-cap ch) 0)
        retry-tag
-       (%vyukov-try-pop-c! ch empty-tag retry-tag))))
+       (let ((item (%vyukov-try-pop-c! ch empty-tag retry-tag)))
+         (if (or (eq? item empty-tag) (eq? item retry-tag))
+             item
+             (if (and ctx (%ch-tx-any-waiters-seq? ch))
+                 (begin (%wctx-picked-n-set! ctx item) wake-tag)
+                 item))))))
 
 (define (%fiber-send-evict-and-true! ctx prev prev-n)
   (%sched-push-dq-pair! ctx prev prev-n)
@@ -404,46 +427,60 @@
 (define (fiber-recv! ch)
   (if (not (fiber-channel? ch))
       (error "fiber-recv!: expected fiber-channel" ch)
-      (let ((item (%ch-recv-fast-c! ch %CH-EMPTY %CH-RETRY)))
+      (let* ((raw-ctx (%carrier-wctx))
+             (ctx (if (%worker-ctx? raw-ctx) raw-ctx #f))
+             (item (%ch-recv-fast-c! ch %CH-EMPTY %CH-RETRY %CH-WAKE-TX ctx)))
         (cond
           ((eq? item %CH-EMPTY) (%fiber-recv-park! ch))
           ((eq? item %CH-RETRY) (%fiber-recv-slow! ch))
-          ((not (%ch-tx-any-waiters-seq? ch)) item)
-          (else (%fiber-recv-wake-and-ret! ch item))))))
+          ((eq? item %CH-WAKE-TX)
+           (let ((val (%wctx-picked-n ctx)))
+             (%wctx-picked-n-set! ctx #f)
+             (%fiber-recv-wake-and-ret! ch val)))
+          ((and (not ctx) (%ch-tx-any-waiters-seq? ch))
+           (%fiber-recv-wake-and-ret! ch item))
+          (else item)))))
 
 (define (fiber-try-recv! ch #!optional (default #f))
   (if (not (fiber-channel? ch))
       (error "fiber-try-recv!: expected fiber-channel" ch)
-      (let loop ()
-        (let ((item (%ch-recv-fast-c! ch %CH-EMPTY %CH-RETRY)))
-          (cond
-            ((eq? item %CH-EMPTY)
-             (if (%ch-closed-seq? ch)
-                 (%ch-drain-closed-or-eof! ch)
-                 default))
-            ((eq? item %CH-RETRY)
-             (if (fx> (%ch-cap ch) 0)
-                 (loop)
-                 ;; Unbuffered channel: succeed only if a sender is already parked
-                 (let ((swq (%ch-send-waiters ch))
-                       (lock (%ch-lock ch)))
-                   (%spin-lock! lock)
-                   (cond
-                     ((not (%wq-empty? swq))
-                      (let* ((sk (%wq-pop! swq))
-                             (sval (%fk-val sk)))
+      (let* ((raw-ctx (%carrier-wctx))
+             (ctx (if (%worker-ctx? raw-ctx) raw-ctx #f)))
+        (let loop ()
+          (let ((item (%ch-recv-fast-c! ch %CH-EMPTY %CH-RETRY %CH-WAKE-TX ctx)))
+            (cond
+              ((eq? item %CH-EMPTY)
+               (if (%ch-closed-seq? ch)
+                   (%ch-drain-closed-or-eof! ch)
+                   default))
+              ((eq? item %CH-RETRY)
+               (if (fx> (%ch-cap ch) 0)
+                   (loop)
+                   ;; Unbuffered channel: succeed only if a sender is already parked
+                   (let ((swq (%ch-send-waiters ch))
+                         (lock (%ch-lock ch)))
+                     (%spin-lock! lock)
+                     (cond
+                       ((not (%wq-empty? swq))
+                        (let* ((sk (%wq-pop! swq))
+                               (sval (%fk-val sk)))
+                          (%spin-unlock! lock)
+                          (%fk-val-set! sk #t)
+                          (%wake-fk! sk)
+                          sval))
+                       ((%ch-closed-seq? ch)
                         (%spin-unlock! lock)
-                        (%fk-val-set! sk #t)
-                        (%wake-fk! sk)
-                        sval))
-                     ((%ch-closed-seq? ch)
-                      (%spin-unlock! lock)
-                      #!eof)
-                     (else
-                      (%spin-unlock! lock)
-                      default)))))
-            ((not (%ch-tx-any-waiters-seq? ch)) item)
-            (else (%fiber-recv-wake-and-ret! ch item)))))))
+                        #!eof)
+                       (else
+                        (%spin-unlock! lock)
+                        default)))))
+              ((eq? item %CH-WAKE-TX)
+               (let ((val (%wctx-picked-n ctx)))
+                 (%wctx-picked-n-set! ctx #f)
+                 (%fiber-recv-wake-and-ret! ch val)))
+              ((and (not ctx) (%ch-tx-any-waiters-seq? ch))
+               (%fiber-recv-wake-and-ret! ch item))
+              (else item)))))))
 
 (define (fiber-channel-closed? ch)
   (if (not (fiber-channel? ch))

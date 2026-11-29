@@ -90,7 +90,7 @@
     (%nursery-flush! cur-ctx)
     (%nursery-record-error! n exc)
     (%nursery-sub-active! n 1)
-    (if (%get-tc) (%set-tc! #f))
+    (%release-tc! cur-ctx)
     (%fxatom-inc-owner-rel! (%wctx-completed cur-ctx))
     (%worker-dispatch cur-ctx 0)))
 

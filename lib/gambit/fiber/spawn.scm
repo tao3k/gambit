@@ -493,7 +493,11 @@
             (%outside-run-fibers-error!)
             (let* ((pctx (%tc-capture-parallel-ctx))
                    (task (if pctx
-                             (lambda () (%tc-run-fiber-with-parallel-ctx pctx thunk))
+                             (lambda ()
+                               (let* ((wctx (%carrier-wctx))
+                                      (ctc (%wctx-tc-cache wctx)))
+                                 (if ctc (%wctx-tc-cache-set! wctx #f))
+                                 (%tc-run-fiber-with-parallel-ctx pctx thunk ctc)))
                              thunk)))
               (if n
                   (if (not (nursery? n))

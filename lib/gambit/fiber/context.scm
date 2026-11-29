@@ -17,6 +17,18 @@
 (define (%set-tc! val)
   (macro-thread-control-state-set! (##current-thread) val))
 
+;; Clear the carrier thread's control-state on completed/aborted fiber exit and
+;; recycle a clean, wiped `%tc-state` into the carrier's single-slot cache.
+;; Never invoked on fiber yield (which transfers `tc` into `%fk-tc`).
+(define (%release-tc! ctx)
+  (let ((tc (%get-tc)))
+    (if tc
+        (begin
+          (%set-tc! #f)
+          (if (not (%wctx-tc-cache ctx))
+              (let ((clean (%tc-wipe-for-recycle! tc)))
+                (if clean (%wctx-tc-cache-set! ctx clean))))))))
+
 ;; Dynamically remove `guard-frame` from the current thread's metacontinuation
 ;; stack (O(1) pointer compare on top frame; preserves all outer frames).
 (define (%mc-pop-guard! guard-frame)
@@ -44,6 +56,7 @@
 ;; Unexported private sentinels (cannot collide with any user value)
 (define %CH-EMPTY (cons 'ch-empty '()))
 (define %CH-RETRY (cons 'ch-retry '()))
+(define %CH-WAKE-TX (cons 'ch-wake-tx '()))
 
 (define-type %fiber-k
   id: 8B1F3A70-9C24-4D6B-A5E1-F1B000000006
@@ -92,7 +105,8 @@
   (nursery-batch %wctx-nursery-batch %wctx-nursery-batch-set!) ;; unified non-negative credit (0..32)
   (lifo-n        %wctx-lifo-n        %wctx-lifo-n-set!)        ;; nursery associated with lifo slot
   (picked-n      %wctx-picked-n      %wctx-picked-n-set!)      ;; nursery of last popped/stolen task
-  (carrier-tls   %wctx-carrier-tls   %wctx-carrier-tls-set!))  ;; lock-free per-carrier user/actor TLS
+  (carrier-tls   %wctx-carrier-tls   %wctx-carrier-tls-set!)   ;; lock-free per-carrier user/actor TLS
+  (tc-cache      %wctx-tc-cache      %wctx-tc-cache-set!))     ;; single-slot recycled clean %tc-state
 
 (define (%outside-run-fibers-error!)
   (error "fiber operation called outside run-fibers"))

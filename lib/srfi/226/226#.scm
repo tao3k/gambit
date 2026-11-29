@@ -86,6 +86,7 @@ shift
 %tc-capture-parallel-ctx
 %tc-with-parallel-ctx
 %tc-run-fiber-with-parallel-ctx
+%tc-wipe-for-recycle!
 %mc-same-dynwind?
 %mc-dw-has-before?
 %mc-graft-with-winding-guard!

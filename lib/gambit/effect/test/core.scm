@@ -2,7 +2,7 @@
 
 ;;; File: "core.scm"
 
-;;; (gambit effect) -- Core Effects, One-Shot/Multi-Shot, SATB/Rewind & Lexical Capabilities
+;;; Copyright (c) 2026 by Gambit Contributors, All Rights Reserved.
 
 ;;;============================================================================
 ;;; 1. Effect Identity & Koka Tail-Resumptive Fast Path
@@ -333,3 +333,6 @@
       (list (car (perform-cap outer-cap 1))
             (car (perform-cap inner-cap 2))))))
 
+;;;============================================================================
+
+;;;============================================================================

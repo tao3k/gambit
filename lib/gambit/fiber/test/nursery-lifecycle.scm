@@ -464,6 +464,88 @@
            caught))
        workers: (max 2 (min 4 (##current-vm-processor-count)))))
     (test-equal '(57 mk-live) (unbox after-obs))
-    (test-equal 0 (atomic-fxbox-ref leaks))))
+    (test-equal 0 (atomic-fxbox-ref leaks)))
+
+  ;; 11. Carrier %tc-state recycling under alternating contexts, interleaved yields,
+  ;;     scoped tail-capability exit, and fused fiber-recv! full-ring sender wakeups:
+  ;;     reused %tc-state slots MUST never leak prior marks/handlers, never alias
+  ;;     yielded fibers, and never resurrect exited capabilities.
+  (let* ((e-a (make-effect 'tc-rec-a))
+         (e-b (make-effect 'tc-rec-b))
+         (ok-a (make-atomic-fxbox 0))
+         (ok-b (make-atomic-fxbox 0))
+         (leaks (make-atomic-fxbox 0))
+         (ch-sum (make-atomic-fxbox 0)))
+    (run-fibers
+     (lambda ()
+       ;; Phase 1: Populate and recycle carrier %tc-state slots with context A + yields + cap
+       (with-handler ((tail: e-a (x) (fx+ x 1)))
+         (with-continuation-mark 'rec-mk 'ctx-a
+           (with-nursery
+            (lambda (n)
+              (let loop ((i 0))
+                (if (fx< i 64)
+                    (begin
+                      (fiber-spawn
+                       (lambda ()
+                         (let ((leaked-cap #f))
+                           (call-with-tail-capability
+                            (lambda (v) (fx+ v 10))
+                            (lambda (c)
+                              (set! leaked-cap c)
+                              (if (fx= (fxand i 3) 0) (fiber-yield))
+                              (perform-cap c 1)))
+                           (with-exception-catcher
+                            (lambda (_) #!void)
+                            (lambda () (perform-cap leaked-cap 1) (atomic-fxbox+/fetch! leaks 1))))
+                         (if (and (fx= (perform e-a 4) 5)
+                                  (eq? (continuation-mark-set-first (current-continuation-marks) 'rec-mk #f) 'ctx-a))
+                             (atomic-fxbox+/fetch! ok-a 1)))
+                       n)
+                      (loop (fx+ i 1)))))))))
+       ;; Phase 2: Reuse recycled %tc-state slots under context B — e-a & ctx-a MUST NOT leak!
+       (with-handler ((tail: e-b (x) (fx+ x 10)))
+         (with-continuation-mark 'rec-mk 'ctx-b
+           (with-nursery
+            (lambda (n)
+              (let loop ((i 0))
+                (if (fx< i 64)
+                    (begin
+                      (fiber-spawn
+                       (lambda ()
+                         (if (fx= (fxand i 1) 0) (fiber-yield))
+                         (with-exception-catcher
+                          (lambda (_) #!void)
+                          (lambda () (perform e-a 1) (atomic-fxbox+/fetch! leaks 1)))
+                         (if (and (fx= (perform e-b 5) 15)
+                                  (eq? (continuation-mark-set-first (current-continuation-marks) 'rec-mk #f) 'ctx-b))
+                             (atomic-fxbox+/fetch! ok-b 1)))
+                       n)
+                      (loop (fx+ i 1)))))))))
+       ;; Phase 3: Fused fiber-recv! full-ring sender park/wakeup stress across 4 cap=4 channels
+       (with-nursery
+        (lambda (n)
+          (let ploop ((p 0))
+            (if (fx< p 4)
+                (let ((ch (make-fiber-channel 4)))
+                  (fiber-spawn
+                   (lambda ()
+                     (let sloop ((i 0))
+                       (if (fx< i 200)
+                           (begin (fiber-send! ch 1) (sloop (fx+ i 1))))))
+                   n)
+                  (fiber-spawn
+                   (lambda ()
+                     (let rloop ((i 0) (s 0))
+                       (if (fx< i 200)
+                           (rloop (fx+ i 1) (fx+ s (fiber-recv! ch)))
+                           (atomic-fxbox+/fetch! ch-sum s))))
+                   n)
+                  (ploop (fx+ p 1))))))))
+     workers: (max 2 (min 4 (##current-vm-processor-count))))
+    (test-equal 64 (atomic-fxbox-ref ok-a))
+    (test-equal 64 (atomic-fxbox-ref ok-b))
+    (test-equal 0 (atomic-fxbox-ref leaks))
+    (test-equal 800 (atomic-fxbox-ref ch-sum))))
 
 ;;;============================================================================

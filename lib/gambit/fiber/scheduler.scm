@@ -161,7 +161,7 @@
 (define (%detached-fiber-abort! exc)
   (let ((cur-ctx (%current-wctx)))
     (%nursery-flush! cur-ctx)
-    (if (%get-tc) (%set-tc! #f))
+    (%release-tc! cur-ctx)
     (%fxatom-inc-owner-rel! (%wctx-completed cur-ctx))
     (%worker-dispatch cur-ctx 0)))
 
@@ -184,7 +184,7 @@
      (##with-exception-handler (%nursery-err-handler n) task)
      (let ((cur-ctx (%carrier-wctx)))
        (%nursery-child-done-batched! cur-ctx n)
-       (if (%get-tc) (%set-tc! #f))
+       (%release-tc! cur-ctx)
        (%fxatom-inc-owner-rel! (%wctx-completed cur-ctx))
        (%sched-switch-next! cur-ctx)))
     ((pair? task)
@@ -194,7 +194,7 @@
        (##with-exception-handler (%nursery-err-handler pn) fn)
        (let ((cur-ctx (%carrier-wctx)))
          (%nursery-child-done-batched! cur-ctx pn)
-         (if (%get-tc) (%set-tc! #f))
+         (%release-tc! cur-ctx)
          (%fxatom-inc-owner-rel! (%wctx-completed cur-ctx))
          (%sched-switch-next! cur-ctx))))
     (else
@@ -202,7 +202,7 @@
      ;; stay alive, cleanups run, and scheduler quiescence always converges.
      (##with-exception-handler %detached-err-handler task)
      (let ((cur-ctx (%carrier-wctx)))
-       (if (%get-tc) (%set-tc! #f))
+       (%release-tc! cur-ctx)
        (%fxatom-inc-owner-rel! (%wctx-completed cur-ctx))
        (%sched-switch-next! cur-ctx)))))
 
@@ -266,7 +266,7 @@
                           (let ((n (fx+ wid 1))) (if (fx>= n w) 0 n))
                           0))
          (ctx (%make-worker-ctx sched wid local-dq spawned completed
-                                #f 0 0 #f #f 0 init-victim #f 0 #f #f #f)))
+                                #f 0 0 #f #f 0 init-victim #f 0 #f #f #f #f)))
     (%set-carrier-qos!)
     (macro-thread-specific-set! (##current-thread) ctx)
     (if (%get-tc) (%set-tc! #f))

@@ -2,468 +2,200 @@
 
 ;;; File: "transactional.scm"
 
-;;; (gambit effect) -- Transactional dynamic-wind Perform/Resume, Barriers & Dynamic Frame Popping
+;;; Copyright (c) 2026 by Gambit Contributors, All Rights Reserved.
 
 ;;;============================================================================
-;;; 12. Transactional Post-dynamic-wind Perform & Generator Yield Safety
-;;;     (Single-Thread Exactness + Adaptive-P SMP Torture)
-
-;; 12a. Transactional `perform` across dynamic-wind: after-thunk sees intact
-;;      inner handlers & marks; if after-thunk throws caught inside with-handler,
-;;      the outer effect handler remains 100% live and uncorrupted.
-(let ((outer-eff (make-effect 'dw-perf-outer))
-      (inner-eff (make-effect 'dw-perf-inner))
-      (after-saw #f))
-  (let ((r1
-         (with-handler ((outer-eff (k v) (list 'handled v)))
-           (with-handler ((tail: inner-eff () 'inner-alive))
-             (dynamic-wind
-               (lambda () #!void)
-               (lambda () (perform outer-eff 42))
-               (lambda () (set! after-saw (perform inner-eff)))))))
-        (r2
-         (with-handler ((outer-eff (k v) (list 'still-live v)))
-           (with-exception-catcher
-            (lambda (e) (perform outer-eff 7))
-            (lambda ()
-              (dynamic-wind
-                (lambda () #!void)
-                (lambda () (perform outer-eff 99))
-                (lambda () (error "perform-after-boom"))))))))
-    (test-equal '(handled 42) r1)
-    (test-equal 'inner-alive after-saw)
-    (test-equal '(still-live 7) r2)))
-
-;; 12b. Generator `yield` inside dynamic-wind whose after-thunk throws:
-;;      exception delivers cleanly to caller's catcher, generator transitions
-;;      atomically to DONE (#!eof), and enclosing prompts return once.
-(let ((t-outer (make-continuation-prompt-tag 'gen-dw-after-outer))
-      (after-count 0))
-  (let ((res
-         (call-with-continuation-prompt
-          (lambda ()
-            (let ((g (make-generator
-                      (lambda ()
-                        (dynamic-wind
-                          (lambda () #!void)
-                          (lambda () (perform yield 1))
-                          (lambda () (error "gen-dw-after-boom")))))))
-              (let ((c (with-exception-catcher
-                        (lambda (e) (error-exception-message e))
-                        (lambda () (g)))))
-                (set! after-count (fx+ after-count 1))
-                (list c (g)))))
-          t-outer)))
-    (test-equal (list "gen-dw-after-boom" #!eof) res)
-    (test-equal 1 after-count)))
-
-;; 12c. Adaptive-P SMP concurrent torture mixing transactional dynamic-wind
-;;      perform & generator yield faults with concurrent GC.
-(let* ((num-threads (max 2 (min 12 (##current-vm-processor-count))))
-       (iters 60)
-       (ok-count (make-atomic-fxbox 0)))
-  (let ((threads
-         (let loop ((t 0) (acc '()))
-           (if (fx= t num-threads)
-               acc
-               (loop (fx+ t 1)
-                     (cons
-                      (thread-start!
-                       (make-thread
-                        (lambda ()
-                          (let ((eo (make-effect 'smp-dw-eo))
-                                (ei (make-effect 'smp-dw-ei)))
-                            (let iloop ((i 0) (good #t))
-                              (if (fx< i iters)
-                                  (let ((saw #f))
-                                    (let ((r1
-                                           (with-handler ((eo (k v) (fx+ v 1)))
-                                             (with-handler ((tail: ei () i))
-                                               (dynamic-wind
-                                                 (lambda () #!void)
-                                                 (lambda () (perform eo i))
-                                                 (lambda () (set! saw (perform ei)))))))
-                                          (r2
-                                           (with-handler ((eo (k v) (fx+ v 10)))
-                                             (with-exception-catcher
-                                              (lambda (e) (perform eo i))
-                                              (lambda ()
-                                                (dynamic-wind
-                                                  (lambda () #!void)
-                                                  (lambda () (perform eo 999))
-                                                  (lambda () (error "smp-perf-dw")))))))
-                                          (g (make-generator
-                                              (lambda ()
-                                                (dynamic-wind
-                                                  (lambda () #!void)
-                                                  (lambda () (perform yield i))
-                                                  (lambda () (error "smp-gen-dw")))))))
-                                      (let ((c (with-exception-catcher (lambda (e) 'ok) (lambda () (g)))))
-                                        (if (and (fx= t 0) (fx= (fxand i 15) 15)) (##gc))
-                                        (iloop (fx+ i 1)
-                                               (and good
-                                                    (fx= r1 (fx+ i 1))
-                                                    (fx= saw i)
-                                                    (fx= r2 (fx+ i 10))
-                                                    (eq? c 'ok)
-                                                    (eof-object? (g)))))))
-                                  (if good (atomic-fxbox+/fetch! ok-count 1))))))))
-                      acc))))))
-    (for-each thread-join! threads)
-    (test-equal num-threads (atomic-fxbox-ref ok-count))))
-
-;; Public API argument validation: invalid effects, capabilities, and handlers
-;; must raise clean Scheme errors rather than crashing under (not safe).
-(let ((raises? (lambda (thunk)
-                 (with-exception-catcher (lambda (e) #t) (lambda () (thunk) #f)))))
-  (test-equal #t (raises? (lambda () (effect-name 123))))
-  (test-equal #t (raises? (lambda () (perform 123))))
-  (test-equal #t (raises? (lambda () (perform 'not-an-effect))))
-  (test-equal #t (raises? (lambda () (perform-cap 123))))
-  (test-equal #t (raises? (lambda () (call-with-tail-capability 123 (lambda (c) c)))))
-  (test-equal #t (raises? (lambda () (call-with-tail-capability (lambda () 1) 123))))
-  (test-equal #t (raises? (lambda () (call-with-suspend-capability 123 (lambda (c) c)))))
-  (test-equal #t (raises? (lambda () (call-with-suspend-capability (lambda (k) k) 123))))
-  (test-equal #t (raises? (lambda () (call-with-effect-handler 123 #f (lambda () 1)))))
-  (test-equal #t (raises? (lambda () (call-with-effect-handler '() 123 (lambda () 1)))))
-  (test-equal #t (raises? (lambda () (call-with-effect-handler '() #f 123))))
-  (test-equal #t (raises? (lambda () (call-with-effect-handler '((123 456)) #f (lambda () 1))))))
-
-;; Zero-leak consumed one-shot effect-continuation slot clearing across slow paths
-;; (0-arg, multi-arg, and nested prompt/mark captures) while preserving multishot slots.
-(let ((e0 (make-effect 'zero-leak-e0))
-      (e-inner (make-effect 'zero-leak-inner))
-      (saved-0 #f)
-      (saved-2 #f)
-      (saved-nested #f)
-      (saved-multi #f))
-  ;; 0-arg one-shot resume clears all 6 captured slots
-  (test-equal 'ok-0
-    (with-handler ((e0 (k) (set! saved-0 k) (resume k)))
-      (call-with-values (lambda () (perform e0)) (lambda () 'ok-0))))
-  (test-equal #f (##structure-ref saved-0 1 (##structure-type saved-0) #f))
-  (test-equal #f (##structure-ref saved-0 2 (##structure-type saved-0) #f))
-  (test-equal '() (##structure-ref saved-0 3 (##structure-type saved-0) #f))
-  (test-equal '() (##structure-ref saved-0 4 (##structure-type saved-0) #f))
-  (test-equal '() (##structure-ref saved-0 5 (##structure-type saved-0) #f))
-  (test-equal #f (##structure-ref saved-0 6 (##structure-type saved-0) #f))
-  ;; 2-arg one-shot resume clears all 6 captured slots
-  (test-equal 30
-    (with-handler ((e0 (k) (set! saved-2 k) (resume k 10 20)))
-      (call-with-values (lambda () (perform e0)) (lambda (a b) (fx+ a b)))))
-  (test-equal #f (##structure-ref saved-2 1 (##structure-type saved-2) #f))
-  (test-equal #f (##structure-ref saved-2 6 (##structure-type saved-2) #f))
-  ;; Nested-prompt + continuation-mark one-shot resume clears all 6 slots
-  (test-equal '(42 mark-v)
-    (with-handler ((e0 (k) (set! saved-nested k) (resume k 42)))
-      (with-handler ((e-inner (k v) (resume k v)))
-        (with-continuation-mark 'k 'mark-v
-          (let ((x (perform e0)))
-            (call-with-immediate-continuation-mark 'k (lambda (v) (list x v))))))))
-  (test-equal #f (##structure-ref saved-nested 1 (##structure-type saved-nested) #f))
-  (test-equal '() (##structure-ref saved-nested 3 (##structure-type saved-nested) #f))
-  (test-equal '() (##structure-ref saved-nested 4 (##structure-type saved-nested) #f))
-  (test-equal '() (##structure-ref saved-nested 5 (##structure-type saved-nested) #f))
-  ;; Multishot promoted continuation preserves slots across multiple replays
-  (test-equal '(10 20)
-    (with-handler ((e0 (k)
-                     (set! saved-multi k)
-                     (list (resume-multishot k 10) (resume k 20))))
-      (perform e0)))
-  (test-assert (not (eq? #f (##structure-ref saved-multi 1 (##structure-type saved-multi) #f)))))
-
-;; Generator caller metacontinuation/handler-chain detachment on yield and completion:
-;; suspended generator detaches caller mc-cell/h-cell cdr between yields, and finished
-;; generator clears all reusable cells.
-(let ((g (make-generator
-          (lambda ()
-            (perform yield 'y1)
-            (perform yield 'y2)
-            (perform yield 'y3)))))
-  (let ((gen (##closure-ref g 1)))
-    (call-with-continuation-prompt
-     (lambda ()
-       (test-equal 'y1 (g))
-       (test-equal 'y2 (g))
-       ;; While suspended after Yield #2, caller mc-cell/h-cell cdr MUST be detached
-       (test-equal '() (cdr (##structure-ref gen 5 (##structure-type gen) #f)))
-       (test-equal '() (cdr (##structure-ref gen 6 (##structure-type gen) #f)))
-       (test-equal 'y3 (g))
-       (test-equal #!eof (g))))
-    ;; After completion (DONE), all reusable cells on %generator MUST be cleared
-    (test-equal #f (##structure-ref gen 2 (##structure-type gen) #f))
-    (test-equal #f (##structure-ref gen 3 (##structure-type gen) #f))
-    (test-equal #f (##structure-ref gen 5 (##structure-type gen) #f))
-    (test-equal #f (##structure-ref gen 6 (##structure-type gen) #f))
-    (test-equal #!eof (g))))
-
-;;;============================================================================
-;;; Transactional Effect Resume & Generator Resumption Across dynamic-wind & Barriers
-
-;; Resuming an effect continuation across caller dynamic-wind must not pollute
-;; the caller's after-thunk with the suspended body's marks or effect handlers.
-(let ((inner-eff (make-effect 'dw-inner-eff))
-      (outer-eff (make-effect 'dw-outer-eff))
-      (log '()))
-  (let ((res
-         (with-handler ((outer-eff (k v)
-                          (dynamic-wind
-                            (lambda () #!void)
-                            (lambda () (resume k v))
-                            (lambda ()
-                              (set! log
-                                    (cons (list
-                                           (continuation-mark-set->list
-                                            (current-continuation-marks) 'ek)
-                                           (with-exception-catcher
-                                            (lambda (e) 'no-inner-handler)
-                                            (lambda () (perform inner-eff 77))))
-                                          log))))))
-           (with-handler ((inner-eff (k v) (list 'zombie-inner-handler v)))
-             (with-continuation-mark 'ek 'from-suspended-body
-               (perform outer-eff 42))))))
-    (test-equal 42 res)
-    (test-equal '((() no-inner-handler) (() no-inner-handler)) (reverse log))))
-
-;; Resuming an effect continuation across caller dynamic-wind whose after-thunk
-;; throws rolls back cleanly without leaking suspended marks or handlers.
-(let ((e1 (make-effect 'dw-throw-e1))
-      (e2 (make-effect 'dw-throw-e2)))
-  (let ((res
-         (with-handler ((e1 (k v)
-                          (with-exception-catcher
-                           (lambda (e)
-                             (list 'caught-after
-                                   (continuation-mark-set->list
-                                    (current-continuation-marks) 'ek)
-                                   (with-exception-catcher
-                                    (lambda (e) 'no-e2)
-                                    (lambda () (perform e2 1)))))
-                           (lambda ()
-                             (dynamic-wind
-                               (lambda () #!void)
-                               (lambda () (resume k v))
-                               (lambda () (error "resume-after-boom")))))))
-           (with-handler ((e2 (k v) (list 'zombie-e2 v)))
-             (with-continuation-mark 'ek 'suspended-mark
-               (perform e1 10))))))
-    (test-equal '(caught-after () no-e2) res)))
-
-;; Continuation barrier remains strictly enforced across one-shot resume,
-;; multi-shot resume, and generator resumption.
-(let ((e-outer (make-effect 'bar-e-outer))
-      (e-inner (make-effect 'bar-e-inner)))
-  ;; One-shot resume inside barrier cannot suspend past barrier
-  (test-equal 'barrier-enforced
-    (with-handler ((e-outer (k v) 'barrier-bypassed))
-      (with-handler ((e-inner (k v)
-                       (call-with-continuation-barrier
-                        (lambda ()
-                          (with-exception-catcher
-                           (lambda (e) 'barrier-enforced)
-                           (lambda () (resume k v)))))))
-        (perform e-inner 1)
-        (perform e-outer 2))))
-
-  ;; Multi-shot resume inside barrier cannot suspend past barrier on any replay
-  (test-equal '(barrier-enforced barrier-enforced)
-    (with-handler ((e-outer (k v) 'barrier-bypassed))
-      (with-handler ((e-inner (k v)
-                       (list
-                        (call-with-continuation-barrier
-                         (lambda ()
-                           (with-exception-catcher
-                            (lambda (e) 'barrier-enforced)
-                            (lambda () (resume-multishot k v)))))
-                        (call-with-continuation-barrier
-                         (lambda ()
-                           (with-exception-catcher
-                            (lambda (e) 'barrier-enforced)
-                            (lambda () (resume-multishot k v))))))))
-        (perform e-inner 1)
-        (perform e-outer 2))))
-
-  ;; Generator resumed inside a barrier cannot suspend to an outer handler past the barrier
-  (let ((g (make-generator
-            (lambda ()
-              (perform yield 'first)
-              (perform e-outer 'try-escape)))))
-    (test-equal 'first (g))
-    (test-equal 'gen-barrier-enforced
-      (with-handler ((e-outer (k v) 'gen-barrier-bypassed))
-        (call-with-continuation-barrier
-         (lambda ()
-           (with-exception-catcher
-            (lambda (e) 'gen-barrier-enforced)
-            (lambda () (g)))))))))
-
-;; Adaptive-P SMP torture: concurrent effect resume & generator resumption
-;; across continuation barriers and dynamic-wind interleaved with GC.
-(let* ((num-threads (max 2 (min 12 (##current-vm-processor-count))))
-       (rounds 30)
-       (ok-count (make-atomic-fxbox 0)))
-  (let ((threads
-         (let loop ((t 0) (acc '()))
-           (if (fx= t num-threads)
-               acc
-               (loop (fx+ t 1)
-                     (cons
-                      (thread-start!
-                       (make-thread
-                        (lambda ()
-                          (let ((eo (make-effect 'smp-eo))
-                                (ei (make-effect 'smp-ei)))
-                            (let rloop ((r 0) (good #t))
-                              (if (fx< r rounds)
-                                  (let ((after-clean #t))
-                                    (let ((v1
-                                           (with-handler ((eo (k v)
-                                                            (dynamic-wind
-                                                              (lambda () #!void)
-                                                              (lambda () (resume k v))
-                                                              (lambda ()
-                                                                (with-exception-catcher
-                                                                 (lambda (e) #!void)
-                                                                 (lambda ()
-                                                                   (perform ei 0)
-                                                                   (set! after-clean #f)))))))
-                                             (with-handler ((ei (k v) 'hijacked))
-                                               (perform eo r))))
-                                          (v2
-                                           (with-handler ((eo (k v) 'bypassed))
-                                             (with-handler ((ei (k v)
-                                                              (call-with-continuation-barrier
-                                                               (lambda ()
-                                                                 (with-exception-catcher
-                                                                  (lambda (e) 'blocked)
-                                                                  (lambda () (resume k v)))))))
-                                               (perform ei 1)
-                                               (perform eo 2)))))
-                                      (if (and (fx= t 0) (fx= (fxand r 7) 7)) (##gc))
-                                      (rloop (fx+ r 1)
-                                             (and good after-clean (fx= v1 r) (eq? v2 'blocked)))))
-                                  (if good (atomic-fxbox+/fetch! ok-count 1))))))))
-                      acc))))))
-    (for-each thread-join! threads)
-    (test-equal num-threads (atomic-fxbox-ref ok-count))))
-
-;;;============================================================================
-;;; Tail-Resumptive Handler Dynamic Frame Popping Across Continuation Replay
-
-;; Exiting a tail-resumptive handler inside a resumed composable or effect
-;; continuation (both normally, inside return clauses, and via exception unwind)
-;; must dynamically pop only its own frame, preserving resumer-installed outer
-;; handlers and never resurrecting dead capture-site handlers.
-(let ((e-tail (make-effect 'dynpop-tail))
-      (e-outer (make-effect 'dynpop-outer))
-      (e-res-a (make-effect 'dynpop-res-a))
-      (e-res-b (make-effect 'dynpop-res-b))
-      (e-zombie (make-effect 'dynpop-zombie))
-      (tag (make-continuation-prompt-tag 'dynpop-tag))
-      (saved-k #f))
-  ;; 1. Composable continuation captured inside tail handler under capture-site e-zombie
-  (with-handler ((tail: e-zombie (x) (list 'zombie x)))
-    (call-with-continuation-prompt
-     (lambda ()
-       (let ((a (with-handler ((tail: e-tail (x) (+ x 1))
-                               (return: (v)
-                                 (list v
-                                       (with-exception-catcher
-                                        (lambda (e) 'no-res-in-ret)
-                                        (lambda () (perform e-res-a v))))))
-                  (let ((v (call-with-composable-continuation
-                            (lambda (k) (set! saved-k k) 0)
-                            tag)))
-                    (+ v (perform e-tail 10))))))
-         (list a
-               (with-exception-catcher (lambda (e) 'no-res-after) (lambda () (perform e-res-a 99)))
-               (with-exception-catcher (lambda (e) 'no-zombie) (lambda () (perform e-zombie 77))))))
-     tag))
-  (test-equal '((16 (res-a 16)) (res-a 99) no-zombie)
-    (with-handler ((tail: e-res-a (x) (list 'res-a x)))
-      (saved-k 5)))
-
-  ;; 2. Pure (gambit effect) multi-shot resume under distinct resumer handlers
-  (test-equal '((16 (res-a 88)) (21 (res-b 88)))
-    (with-handler ((e-outer (k v)
-                     (list
-                      (with-handler ((tail: e-res-a (x) (list 'res-a x)))
-                        (resume-multishot k v))
-                      (with-handler ((tail: e-res-b (x) (list 'res-b x)))
-                        (resume-multishot k (+ v 5))))))
-      (let ((a (with-handler ((tail: e-tail (x) (+ x 1)))
-                 (+ (perform e-outer 5) (perform e-tail 10)))))
-        (list a
-              (with-exception-catcher
-               (lambda (e)
-                 (with-exception-catcher
-                  (lambda (e2) 'neither)
-                  (lambda () (perform e-res-b 88))))
-               (lambda () (perform e-res-a 88)))))))
-
-  ;; 3. Exception unwind out of tail-resumptive handler after resume preserves resumer handler
-  (test-equal '(res-a 55)
-    (with-handler ((e-outer (k v)
-                     (with-handler ((tail: e-res-a (x) (list 'res-a x)))
-                       (resume k v))))
-      (with-exception-catcher
-       (lambda (e) (perform e-res-a 55))
-       (lambda ()
-         (with-handler ((tail: e-tail (x) (+ x 1)))
-           (perform e-outer 5)
-           (error "tail-unwind-after-resume")))))))
-
-;; Adaptive-P SMP torture: concurrent multi-shot tail-handler replay under
-;; distinct resumer handlers + exception unwind + GC.
-(let* ((num-threads (max 2 (min 12 (##current-vm-processor-count))))
-       (rounds 30)
-       (ok-count (make-atomic-fxbox 0)))
-  (let ((threads
-         (let loop ((t 0) (acc '()))
-           (if (fx= t num-threads)
-               acc
-               (loop (fx+ t 1)
-                     (cons
-                      (thread-start!
-                       (make-thread
-                        (lambda ()
-                          (let ((et (make-effect 'smp-dt))
-                                (eo (make-effect 'smp-do))
-                                (er (make-effect 'smp-dr))
-                                (ez (make-effect 'smp-dz)))
-                            (let rloop ((r 0) (good #t))
-                              (if (fx< r rounds)
-                                  (let ((res
-                                         (with-handler ((eo (k v)
-                                                          (with-handler ((tail: er (x) (fx+ x r)))
-                                                            (resume k v))))
-                                           (let ((a (with-handler ((tail: et (x) (fx+ x 1)))
-                                                      (fx+ (perform eo 10) (perform et 5)))))
-                                             (fx+ a (perform er 100)))))
-                                        (res2
-                                         (with-handler ((eo (k v)
-                                                          (with-handler ((tail: er (x) (fx+ x 1)))
-                                                            (resume k v))))
-                                           (with-exception-catcher
-                                            (lambda (e) (perform er r))
-                                            (lambda ()
-                                              (with-handler ((tail: et (x) x))
-                                                (perform eo 0)
-                                                (error "smp-tail-boom")))))))
-                                    (if (and (fx= t 0) (fx= (fxand r 7) 7)) (##gc))
-                                    (rloop (fx+ r 1)
-                                           (and good
-                                                (fx= res (fx+ 116 r))
-                                                (fx= res2 (fx+ r 1)))))
-                                  (if good (atomic-fxbox+/fetch! ok-count 1))))))))
-                      acc))))))
-    (for-each thread-join! threads)
-    (test-equal num-threads (atomic-fxbox-ref ok-count))))
-
-;;;============================================================================
-;;; Transactional Exception Unwinding Across Chained Tail Handlers & Capabilities
+;;; Two-Phase Split Winding & Fault-Safe Generator Resumption Under Bare
+;;; Dynamic-Wind and Multi-Core SMP
 
 (let ()
+  ;; 1. Fast-path generator resumed from bare dynamic-wind when target
+  ;;    before-thunk raises: MUST route to current caller catcher (never
+  ;;    time-travel to first call site), transition cleanly to DONE (#!eof),
+  ;;    and leak 0 frames onto st.mc.
+  (let* ((boom? #f)
+         (orig-hits 0)
+         (g (make-generator
+             (lambda ()
+               (dynamic-wind
+                 (lambda () (if boom? (raise 'gen-before-boom)))
+                 (lambda () (perform yield 1) (perform yield 2))
+                 (lambda () #!void)))))
+         (v1 (with-exception-catcher
+              (lambda (e) (set! orig-hits (fx+ orig-hits 1)) (list 'orig e))
+              (lambda () (g)))))
+    (test-equal 1 v1)
+    (set! boom? #t)
+    (let ((mc-before (length (srfi/226#%tc-mc (srfi/226#%tc-current)))))
+      (test-equal '(caller2 gen-before-boom)
+        (with-exception-catcher
+         (lambda (e) (list 'caller2 e))
+         (lambda ()
+           (dynamic-wind
+             (lambda () #!void)
+             (lambda () (g))
+             (lambda () #!void)))))
+      (test-equal 0 orig-hits)
+      (test-equal #!eof (g))
+      (test-equal mc-before (length (srfi/226#%tc-mc (srfi/226#%tc-current))))))
+
+  ;; 2. Slow-path generator (yield inside nested prompt) resumed from bare
+  ;;    dynamic-wind when target before-thunk raises: same routing & DONE safety.
+  (let* ((pt (make-continuation-prompt-tag 'gen-slow-inner))
+         (boom? #f)
+         (orig-hits 0)
+         (g (make-generator
+             (lambda ()
+               (call-with-continuation-prompt
+                (lambda ()
+                  (dynamic-wind
+                    (lambda () (if boom? (raise 'gen-slow-before-boom)))
+                    (lambda () (perform yield 10) (perform yield 20))
+                    (lambda () #!void)))
+                pt))))
+         (v1 (with-exception-catcher
+              (lambda (e) (set! orig-hits (fx+ orig-hits 1)) (list 'orig e))
+              (lambda () (g)))))
+    (test-equal 10 v1)
+    (set! boom? #t)
+    (let ((mc-before (length (srfi/226#%tc-mc (srfi/226#%tc-current)))))
+      (test-equal '(caller2 gen-slow-before-boom)
+        (with-exception-catcher
+         (lambda (e) (list 'caller2 e))
+         (lambda ()
+           (dynamic-wind
+             (lambda () #!void)
+             (lambda () (g))
+             (lambda () #!void)))))
+      (test-equal 0 orig-hits)
+      (test-equal #!eof (g))
+      (test-equal mc-before (length (srfi/226#%tc-mc (srfi/226#%tc-current))))))
+
+  ;; 3. Caller bare dynamic-wind after-thunk raises during generator resume
+  ;;    (both without and with target before-thunk): MUST transition generator
+  ;;    cleanly to DONE (#!eof) and leak 0 frames onto st.mc.
+  (let* ((g1 (make-generator (lambda () (perform yield 1) (perform yield 2))))
+         (g2 (make-generator
+              (lambda ()
+                (dynamic-wind
+                  (lambda () #!void)
+                  (lambda () (perform yield 3) (perform yield 4))
+                  (lambda () #!void)))))
+         (mc-before (length (srfi/226#%tc-mc (srfi/226#%tc-current)))))
+    (test-equal 1 (g1))
+    (test-equal 'after1
+      (with-exception-catcher
+       (lambda (e) e)
+       (lambda ()
+         (dynamic-wind (lambda () #!void) (lambda () (g1)) (lambda () (raise 'after1))))))
+    (test-equal #!eof (g1))
+    (test-equal 3 (g2))
+    (test-equal 'after2
+      (with-exception-catcher
+       (lambda (e) e)
+       (lambda ()
+         (dynamic-wind (lambda () #!void) (lambda () (g2)) (lambda () (raise 'after2))))))
+    (test-equal #!eof (g2))
+    (test-equal mc-before (length (srfi/226#%tc-mc (srfi/226#%tc-current)))))
+
+  ;; 4. Two-sided bare dynamic-wind effect resume: caller after-thunk raises
+  ;;    while target also has a pending before-thunk -> 0 leaked st.mc frames.
+  (let* ((eff (make-effect 'two-sided-eff))
+         (sk #f)
+         (mc-before (length (srfi/226#%tc-mc (srfi/226#%tc-current)))))
+    (with-handler ((eff (k x) (set! sk k) 'cap))
+      (dynamic-wind
+        (lambda () #!void)
+        (lambda () (perform eff 1))
+        (lambda () #!void)))
+    (test-equal 'eff-caller-after
+      (with-exception-catcher
+       (lambda (e) e)
+       (lambda ()
+         (dynamic-wind
+           (lambda () #!void)
+           (lambda () (resume sk 99))
+           (lambda () (raise 'eff-caller-after))))))
+    (test-equal mc-before (length (srfi/226#%tc-mc (srfi/226#%tc-current)))))
+
+  ;; 5. Suspending outer effect inside caller after-thunk during generator
+  ;;    resume MUST NOT prematurely abort the generator.
+  (let* ((eff (make-effect 'susp-caller-after))
+         (g (make-generator
+             (lambda ()
+               (dynamic-wind
+                 (lambda () #!void)
+                 (lambda () (perform yield 10) (perform yield 20))
+                 (lambda () #!void))))))
+    (test-equal 10 (g))
+    (test-equal 20
+      (with-handler ((eff (k x) (resume k (fx+ x 1))))
+        (dynamic-wind
+          (lambda () #!void)
+          (lambda () (g))
+          (lambda () (perform eff 5)))))
+    (test-equal #!eof (g)))
+
+  ;; 6. Adaptive-P SMP torture: concurrent threads exercising bare-dw generator
+  ;;    before-thunk raises, caller after-thunk raises, and two-sided effect
+  ;;    resumes under ##gc with strict zero st.mc leak verification.
+  (let* ((num-threads (max 2 (min 8 (##current-vm-processor-count))))
+         (rounds 25)
+         (ok-count (make-atomic-fxbox 0))
+         (threads
+          (let loop ((t 0) (acc '()))
+            (if (fx= t num-threads)
+                acc
+                (loop (fx+ t 1)
+                      (cons
+                       (thread-start!
+                        (make-thread
+                         (lambda ()
+                           (let rloop ((r 0) (good #t))
+                             (if (fx< r rounds)
+                                 (let* ((mc0 (length (srfi/226#%tc-mc (srfi/226#%tc-current))))
+                                        (boom? #f)
+                                        (g (make-generator
+                                            (lambda ()
+                                              (dynamic-wind
+                                                (lambda () (if boom? (raise 'smp-gen-boom)))
+                                                (lambda () (perform yield r) (perform yield (fx+ r 1)))
+                                                (lambda () #!void)))))
+                                        (v1 (g))
+                                        (_ (set! boom? #t))
+                                        (v2 (with-exception-catcher
+                                             (lambda (e) e)
+                                             (lambda ()
+                                               (dynamic-wind
+                                                 (lambda () #!void)
+                                                 (lambda () (g))
+                                                 (lambda () #!void)))))
+                                        (v3 (g))
+                                        (g2 (make-generator (lambda () (perform yield 1) (perform yield 2))))
+                                        (_2 (g2))
+                                        (v4 (with-exception-catcher
+                                             (lambda (e) e)
+                                             (lambda ()
+                                               (dynamic-wind
+                                                 (lambda () #!void)
+                                                 (lambda () (g2))
+                                                 (lambda () (raise 'smp-after-boom))))))
+                                        (v5 (g2))
+                                        (mc1 (length (srfi/226#%tc-mc (srfi/226#%tc-current)))))
+                                   (if (and (fx= t 0) (fx= (fxand r 7) 7)) (##gc))
+                                   (rloop (fx+ r 1)
+                                          (and good
+                                               (fx= v1 r)
+                                               (eq? v2 'smp-gen-boom)
+                                               (eq? v3 #!eof)
+                                               (eq? v4 'smp-after-boom)
+                                               (eq? v5 #!eof)
+                                               (fx= mc0 mc1))))
+                                 (if good (atomic-fxbox+/fetch! ok-count 1)))))))
+                       acc))))))
+    (for-each thread-join! threads)
+    (test-equal num-threads (atomic-fxbox-ref ok-count)))
+
   ;; 7. Transactional exception unwinding across chained tail handlers, tail
   ;;    capabilities, and prompts: inner dynamic-wind after-thunks MUST observe
   ;;    live enclosing handlers & capabilities before each outer layer cleans up.
@@ -657,4 +389,84 @@
     (test-equal #t
       (with-exception-catcher
        (lambda (e) (error-exception? e))
-       (lambda () (perform-cap leaked-cap 7) #f)))))
+       (lambda () (perform-cap leaked-cap 7) #f))))
+
+  ;; 13. Scope-matched zero-allocation tail-perform elision soundness:
+  ;;     - Direct tail perform restores handlers cleanly across normal return,
+  ;;       outer escaping exception (with inner dynamic-wind inside clause), and
+  ;;       outer continuable exception.
+  ;;     - Intervening exception catcher or intervening dynamic-wind (both bare
+  ;;       and inside a prompt) disables elision so the catcher / after-thunk
+  ;;       observes the full active handler stack.
+  (let ((e-direct (make-effect 'elide-direct))
+        (e-check (make-effect 'elide-check))
+        (pt (make-continuation-prompt-tag 'elide-pt)))
+    ;; 13a. Direct elided tail perform with continuable outer exception handler
+    (test-equal '(outer-handled-elided 101)
+      (with-exception-handler
+       (lambda (exc)
+         ;; Outer continuable handler MUST NOT see e-direct as active
+         (if (with-exception-catcher (lambda (_) #t) (lambda () (perform e-direct 0) #f))
+             100
+             -999))
+       (lambda ()
+         (with-handler ((tail: e-direct (x)
+                          (if (fx= x 0) (raise 'cont-sig) (fx+ x 1))))
+           (let ((a (perform e-direct 0)))
+             (list 'outer-handled-elided (perform e-direct a)))))))
+
+    ;; 13b. Intervening catcher inside bare with-handler MUST see e-direct alive
+    (test-equal '(caught-inside 42)
+      (with-handler ((tail: e-direct (x)
+                       (if (fx= x 0) (raise 'inner-boom) (fx+ x 2))))
+        (with-exception-catcher
+         (lambda (exc) (list 'caught-inside (perform e-direct 40)))
+         (lambda () (perform e-direct 0)))))
+
+    ;; 13c. Intervening dynamic-wind inside BOTH bare and prompted with-handler
+    ;;      MUST observe e-direct alive inside its after-thunk!
+    (let ((bare-after #f)
+          (prompt-after #f))
+      (test-equal 'dw-boom
+        (with-exception-catcher
+         (lambda (e) e)
+         (lambda ()
+           (with-handler ((tail: e-direct (x)
+                            (if (fx= x 0) (raise 'dw-boom) (fx+ x 5))))
+             (dynamic-wind
+               (lambda () #!void)
+               (lambda () (perform e-direct 0))
+               (lambda () (set! bare-after (perform e-direct 10))))))))
+      (test-equal 15 bare-after)
+
+      (test-equal 'dw-prompt-boom
+        (with-exception-catcher
+         (lambda (e) e)
+         (lambda ()
+           (call-with-continuation-prompt
+            (lambda ()
+              (with-handler ((tail: e-direct (x)
+                               (if (fx= x 0) (raise 'dw-prompt-boom) (fx+ x 7))))
+                (dynamic-wind
+                  (lambda () #!void)
+                  (lambda () (perform e-direct 0))
+                  (lambda () (set! prompt-after (perform e-direct 20))))))
+            pt))))
+      (test-equal 27 prompt-after))
+
+    ;; 13d. Inner dynamic-wind inside elided tail clause unwinds under outer scope
+    (let ((clause-after #f))
+      (test-equal 'clause-boom
+        (with-exception-catcher
+         (lambda (e) e)
+         (lambda ()
+           (with-handler ((tail: e-check () 'outer-check))
+             (with-handler ((tail: e-direct ()
+                              (dynamic-wind
+                                (lambda () #!void)
+                                (lambda () (raise 'clause-boom))
+                                (lambda () (set! clause-after (perform e-check))))))
+               (perform e-direct))))))
+      (test-equal 'outer-check clause-after))))
+
+;;;============================================================================
