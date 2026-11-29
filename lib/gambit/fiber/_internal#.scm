@@ -344,6 +344,17 @@
   %cv-signal-entry!
   %cv-timeout-entry!
   %cv-wait-park-cont!
+  %make-fiber-once
+  %fonce-state
+  %fonce-val
+  %fonce-val-set!
+  %fonce-lock
+  %fonce-wait-q
+  %once-wake-all!
+  %once-park-cont!
+  %make-fiber-latch
+  %flatch-count
+  %flatch-done-ch
 ))
 
 (##namespace ("gambit/fiber/sync#"

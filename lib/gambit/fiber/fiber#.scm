@@ -83,6 +83,18 @@ fiber-condvar-wait!
 fiber-condvar-signal!
 fiber-condvar-broadcast!
 
+make-fiber-once
+fiber-once?
+fiber-once-done?
+fiber-once-call!
+
+make-fiber-latch
+fiber-latch?
+fiber-latch-count
+fiber-latch-channel
+fiber-latch-count-down!
+fiber-latch-wait!
+
 make-fiber-rwlock
 fiber-rwlock?
 fiber-rwlock-try-read-lock!
@@ -96,6 +108,8 @@ with-fiber-write-lock
 
 fiber-join-all
 fiber-race
+fiber-map
+fiber-for-each
 
 ))
 

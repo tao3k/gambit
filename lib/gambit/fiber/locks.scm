@@ -6,12 +6,14 @@
 
 ;;;============================================================================
 
-;;; Fiber Synchronization Locks, Barriers & Condition Variables:
+;;; Fiber Synchronization Locks, Barriers, Condition Variables, Once & Latch:
 ;;;   - Lock-Free Counting Semaphore (fiber-semaphore)
 ;;;   - Lock-Free Binary Mutual Exclusion Lock (fiber-mutex)
 ;;;   - Writer-Fair Lock-Free Read-Write Lock (fiber-rwlock)
 ;;;   - Reusable Multi-Generation Barrier (fiber-barrier)
 ;;;   - Condition Variable with Optional Timeout (fiber-condvar)
+;;;   - Poison-Free Single-Init Cell (fiber-once)
+;;;   - Lock-Free Countdown Latch (fiber-latch)
 
 ;;;----------------------------------------------------------------------------
 ;;; Lock-Free Counting Fiber Semaphore (Zero-Lock Fast Path + Dekker Parking)
@@ -806,4 +808,167 @@
           (begin
             (%cv-signal-entry! (car cur))
             (wake (cdr cur))))))
+  #!void)
+
+;;;----------------------------------------------------------------------------
+;;; Poison-Free Single-Initialization Cell (fiber-once)
+;;;
+;;; State encoding:
+;;;   0 = UNINIT, 1 = RUNNING (unique CAS winner), 2 = DONE
+;;; If the winning initializer raises or unwinds non-locally, state rolls back
+;;; to 0 and all parked waiters are woken so the next caller retries cleanly.
+
+(define-type fiber-once
+  id: 8B1F3A70-9C24-4D6B-A5E1-F1B00000000F
+  constructor: %make-fiber-once
+  predicate: fiber-once?
+  (state  %fonce-state)
+  (val    %fonce-val %fonce-val-set!)
+  (lock   %fonce-lock)
+  (wait-q %fonce-wait-q))
+
+(define (make-fiber-once)
+  (%make-fiber-once
+   (%make-padded-fxatom 0)
+   #f
+   (%make-fxatom 0)
+   (%make-wait-q #f #f)))
+
+(define (fiber-once-done? once)
+  (if (not (fiber-once? once))
+      (error "fiber-once-done?: expected fiber-once" once))
+  (fx= (%fxatom-load-acq (%fonce-state once)) 2))
+
+(define (%once-wake-all! once val)
+  (let ((lock (%fonce-lock once))
+        (wq (%fonce-wait-q once))
+        (woken '()))
+    (%spin-lock! lock)
+    (let drain ()
+      (if (not (%wq-empty? wq))
+          (begin
+            (set! woken (cons (%wq-pop! wq) woken))
+            (drain))))
+    (%spin-unlock! lock)
+    (let wake ((ws woken))
+      (if (pair? ws)
+          (let ((fk (car ws)))
+            (%fk-val-set! fk val)
+            (%wake-fk! fk)
+            (wake (cdr ws)))))))
+
+(define (%once-park-cont! raw-k once)
+  (let* ((ctx (%current-wctx))
+         (tc (%get-tc))
+         (fk (%alloc-fk! ctx raw-k tc #f))
+         (state (%fonce-state once))
+         (lock (%fonce-lock once))
+         (wq (%fonce-wait-q once)))
+    (%nursery-flush! ctx)
+    (if tc (%set-tc! #f))
+    (%spin-lock! lock)
+    (%seq-cst-fence!)
+    (if (not (fx= (%fxatom-load-seq state) 1))
+        (begin
+          (%spin-unlock! lock)
+          (%free-fk! ctx fk)
+          (if tc (%set-tc! tc))
+          (##continuation-return raw-k 'retry))
+        (begin
+          (%wq-push! wq fk)
+          (%spin-unlock! lock)
+          (%sched-switch-next! ctx)))))
+
+(define (fiber-once-call! once thunk)
+  (if (not (fiber-once? once))
+      (error "fiber-once-call!: expected fiber-once" once))
+  (if (not (procedure? thunk))
+      (error "fiber-once-call!: expected procedure" thunk))
+  (let ((state (%fonce-state once)))
+    (let loop ()
+      (let ((s (%fxatom-load-acq state)))
+        (cond
+          ((fx= s 2)
+           (%fonce-val once))
+          ((fx= s 0)
+           (if (fx= (%fxatom-cas-seq! state 0 1) 0)
+               (let ((committed? #f)
+                     (res #f))
+                 (with-finally
+                  (lambda ()
+                    (set! res (thunk))
+                    (%fonce-val-set! once res)
+                    (%fxatom-set-seq! state 2)
+                    (set! committed? #t)
+                    (%once-wake-all! once #t)
+                    res)
+                  (lambda ()
+                    (if (not committed?)
+                        (begin
+                          (%fxatom-set-seq! state 0)
+                          (%once-wake-all! once #f))))))
+               (loop)))
+          (else
+           (if (%worker-ctx? (%carrier-wctx))
+               (##continuation-capture %once-park-cont! once)
+               (thread-yield!))
+           (loop)))))))
+
+;;;----------------------------------------------------------------------------
+;;; Lock-Free Countdown Latch (fiber-latch)
+;;;
+;;; Monotonic atomic countdown clamped at 0; crossing >0 -> 0 closes the
+;;; broadcast unbuffered done-ch (composable with fiber-select & timeout:).
+
+(define-type fiber-latch
+  id: 8B1F3A70-9C24-4D6B-A5E1-F1B000000010
+  constructor: %make-fiber-latch
+  predicate: fiber-latch?
+  (count   %flatch-count)
+  (done-ch %flatch-done-ch))
+
+(define (make-fiber-latch initial-count)
+  (if (or (not (fixnum? initial-count)) (fx< initial-count 0))
+      (error "make-fiber-latch: expected non-negative fixnum count" initial-count))
+  (let ((ch (make-fiber-channel 0)))
+    (if (fx= initial-count 0)
+        (fiber-channel-close! ch))
+    (%make-fiber-latch (%make-padded-fxatom initial-count) ch)))
+
+(define (fiber-latch-count latch)
+  (if (not (fiber-latch? latch))
+      (error "fiber-latch-count: expected fiber-latch" latch))
+  (%fxatom-load-acq (%flatch-count latch)))
+
+(define (fiber-latch-channel latch)
+  (if (not (fiber-latch? latch))
+      (error "fiber-latch-channel: expected fiber-latch" latch))
+  (%flatch-done-ch latch))
+
+(define (fiber-latch-count-down! latch #!optional (delta 1))
+  (if (not (fiber-latch? latch))
+      (error "fiber-latch-count-down!: expected fiber-latch" latch))
+  (if (or (not (fixnum? delta)) (fx< delta 0))
+      (error "fiber-latch-count-down!: expected non-negative fixnum delta" delta))
+  (if (fx= delta 0)
+      #f
+      (let ((cnt (%flatch-count latch)))
+        (let loop ()
+          (let ((cur (%fxatom-load-acq cnt)))
+            (if (fx= cur 0)
+                #f
+                (let ((nxt (if (fx<= cur delta) 0 (fx- cur delta))))
+                  (if (fx= (%fxatom-cas-seq! cnt cur nxt) cur)
+                      (if (fx= nxt 0)
+                          (begin
+                            (fiber-channel-close! (%flatch-done-ch latch))
+                            #t)
+                          #f)
+                      (loop)))))))))
+
+(define (fiber-latch-wait! latch)
+  (if (not (fiber-latch? latch))
+      (error "fiber-latch-wait!: expected fiber-latch" latch))
+  (if (fx> (%fxatom-load-acq (%flatch-count latch)) 0)
+      (fiber-recv! (%flatch-done-ch latch)))
   #!void)

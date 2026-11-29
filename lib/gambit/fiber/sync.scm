@@ -241,3 +241,73 @@
       (if (fx= (%fxatom-load-acq won) 1)
           win-val
           (raise first-err)))))
+
+;; Apply `proc` concurrently to every element of proper list `lst` inside a
+;; structured nursery, returning results in exact input order. Optional positive
+;; fixnum `limit` bounds peak concurrent executions via a fiber-semaphore.
+(define (fiber-map proc lst #!optional (limit #f))
+  (if (not (procedure? proc))
+      (error "fiber-map: expected procedure" proc))
+  (if (and limit (or (not (fixnum? limit)) (fx< limit 1)))
+      (error "fiber-map: expected positive fixnum limit or #f" limit))
+  (let ((count
+         (let chk ((xs lst) (n 0))
+           (cond
+             ((null? xs) n)
+             ((pair? xs) (chk (cdr xs) (fx+ n 1)))
+             (else (error "fiber-map: expected proper list" lst))))))
+    (if (fx= count 0)
+        '()
+        (let ((results (make-vector count #f))
+              (sem (if limit (make-fiber-semaphore limit) #f)))
+          (with-nursery
+           (lambda (nurs)
+             (let lp ((xs lst) (i 0))
+               (if (pair? xs)
+                   (let ((item (car xs))
+                         (idx i))
+                     (fiber-spawn
+                      (if sem
+                          (lambda ()
+                            (with-fiber-semaphore
+                             sem
+                             (lambda ()
+                               (vector-set! results idx (proc item)))))
+                          (lambda ()
+                            (vector-set! results idx (proc item))))
+                      nurs)
+                     (lp (cdr xs) (fx+ i 1)))))))
+          (let to-list ((i (fx- count 1)) (acc '()))
+            (if (fx< i 0)
+                acc
+                (to-list (fx- i 1) (cons (vector-ref results i) acc))))))))
+
+;; Apply `proc` concurrently for side effects to every element of proper list
+;; `lst` inside a structured nursery with optional concurrency cap `limit`.
+(define (fiber-for-each proc lst #!optional (limit #f))
+  (if (not (procedure? proc))
+      (error "fiber-for-each: expected procedure" proc))
+  (if (and limit (or (not (fixnum? limit)) (fx< limit 1)))
+      (error "fiber-for-each: expected positive fixnum limit or #f" limit))
+  (let ((count
+         (let chk ((xs lst) (n 0))
+           (cond
+             ((null? xs) n)
+             ((pair? xs) (chk (cdr xs) (fx+ n 1)))
+             (else (error "fiber-for-each: expected proper list" lst))))))
+    (if (fx> count 0)
+        (let ((sem (if limit (make-fiber-semaphore limit) #f)))
+          (with-nursery
+           (lambda (nurs)
+             (let lp ((xs lst))
+               (if (pair? xs)
+                   (let ((item (car xs)))
+                     (fiber-spawn
+                      (if sem
+                          (lambda ()
+                            (with-fiber-semaphore sem (lambda () (proc item))))
+                          (lambda ()
+                            (proc item)))
+                      nurs)
+                     (lp (cdr xs)))))))))
+    #!void))
