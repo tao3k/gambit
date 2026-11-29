@@ -647,4 +647,66 @@
              (lambda () #!void)
              (lambda () (saved-k 'go))
              (lambda () (raise 'caller-after-boom))))))
+      (test-equal mc-before (length (srfi/226#%tc-mc (srfi/226#%tc-current))))))
+
+  ;; 4. Two-phase split winding: caller bare dynamic-wind after-thunk raises
+  ;;    while target ALSO has a pending before-thunk -> MUST leak 0 frames onto
+  ;;    st.mc (guard frame is installed only after caller unwind completes).
+  (let ((pt (make-continuation-prompt-tag 'wg-2phase))
+        (saved-k #f))
+    (call-with-continuation-prompt
+     (lambda ()
+       (dynamic-wind
+         (lambda () #!void)
+         (lambda ()
+           (call-with-composable-continuation
+            (lambda (k) (set! saved-k k) 'cap)
+            pt))
+         (lambda () #!void)))
+     pt)
+    (let ((mc-before (length (srfi/226#%tc-mc (srfi/226#%tc-current)))))
+      (test-equal 'two-sided-after-boom
+        (with-exception-catcher
+         (lambda (e) e)
+         (lambda ()
+           (dynamic-wind
+             (lambda () #!void)
+             (lambda () (saved-k 'go))
+             (lambda () (raise 'two-sided-after-boom))))))
+      (test-equal mc-before (length (srfi/226#%tc-mc (srfi/226#%tc-current))))))
+
+  ;; 5. Deep sibling dynamic-wind tree: exact LCA unwind/wind ordering and
+  ;;    resumer exception routing on nested target before-thunk raise.
+  (let ((pt (make-continuation-prompt-tag 'wg-lca))
+        (saved-k #f)
+        (boom? #f)
+        (log '()))
+    (call-with-continuation-prompt
+     (lambda ()
+       (dynamic-wind
+         (lambda () (set! log (cons 't1-in log)))
+         (lambda ()
+           (dynamic-wind
+             (lambda ()
+               (set! log (cons 't2-in log))
+               (if boom? (raise 't2-before-boom)))
+             (lambda ()
+               (call-with-composable-continuation
+                (lambda (k) (set! saved-k k) 'cap)
+                pt))
+             (lambda () (set! log (cons 't2-out log)))))
+         (lambda () (set! log (cons 't1-out log)))))
+     pt)
+    (set! log '())
+    (set! boom? #t)
+    (let ((mc-before (length (srfi/226#%tc-mc (srfi/226#%tc-current)))))
+      (test-equal '(resumer t2-before-boom)
+        (with-exception-catcher
+         (lambda (e) (list 'resumer e))
+         (lambda ()
+           (dynamic-wind
+             (lambda () (set! log (cons 'c1-in log)))
+             (lambda () (saved-k 'go))
+             (lambda () (set! log (cons 'c1-out log)))))))
+      (test-equal '(c1-in c1-out t1-in t2-in t1-out) (reverse log))
       (test-equal mc-before (length (srfi/226#%tc-mc (srfi/226#%tc-current)))))))

@@ -91,35 +91,6 @@
       ((null? more)     (values v1 v2))
       (else             (apply values v1 v2 more)))))
 
-;; Return #t iff every caller dynamic-wind frame that will be unwound when
-;; jumping from `cur-dw` to `sub-dw` executes its after-thunk under an active
-;; `%mc-eh-trampoline?` (including when zero caller frames are unwound).
-(define (%gen-winding-guard-safe? cur-dw sub-dw)
-  (let ((cur-lvl (macro-dynwind-level cur-dw)))
-    (if (fx= cur-lvl 0)
-        #t
-        (let align ((sub sub-dw) (sub-lvl (macro-dynwind-level sub-dw)))
-          (if (fx> sub-lvl cur-lvl)
-              (let ((next-sub (macro-denv-dynwind
-                               (##continuation-denv (macro-dynwind-cont sub)))))
-                (align next-sub (macro-dynwind-level next-sub)))
-              (let walk ((c cur-dw) (cl cur-lvl) (s sub) (sl sub-lvl))
-                (cond
-                  ((eq? c s) #t)
-                  ((fx= cl 0) #t)
-                  (else
-                   (let* ((cdenv (##continuation-denv (macro-dynwind-cont c)))
-                          (eh-cell (macro-denv-exception-handler cdenv)))
-                     (if (not (and (pair? eh-cell) (%mc-eh-trampoline? (cdr eh-cell))))
-                         #f
-                         (let* ((nc (macro-denv-dynwind cdenv))
-                                (ncl (macro-dynwind-level nc)))
-                           (if (fx= cl sl)
-                               (let ((ns (macro-denv-dynwind
-                                          (##continuation-denv (macro-dynwind-cont s)))))
-                                 (walk nc ncl ns (macro-dynwind-level ns)))
-                               (walk nc ncl s sl)))))))))))))
-
 (define (%gen-install-pframe! st gen caller-k eh-scope)
   (let* ((pf (%gen-pframe gen))
          (cur-mc (%st-mc st))
@@ -257,11 +228,11 @@
         (begin
           (%gen-install-pframe! st gen caller-k eh-scope)
           (let () (declare (inlining-limit 0)) (%return-oneshot-same-denv! sub-k #f)))
-        (let* ((cur-mc (%st-mc st))
-               (cur-marks (%st-marks st))
+        (let* ((cur-marks (%st-marks st))
                (cur-barriers (%st-barriers st))
                (cur-handlers (%st-handlers st))
-               (gframe (if (%gen-winding-guard-safe? cur-dw sub-dw)
+               (unwind-fn (%gen-unwind-fn gen))
+               (gframe (if (%mc-dw-has-before? cur-dw sub-dw)
                            (%make-mc-frame-9 'unwind-guard
                                              #f
                                              #t
@@ -269,25 +240,20 @@
                                              cur-marks
                                              cur-barriers
                                              cur-handlers
-                                             eh-scope
-                                             (%gen-unwind-fn gen))
+                                             (or eh-scope 'replay)
+                                             unwind-fn)
                            #f)))
-          (if gframe
-              (%st-mc-set! st (cons gframe cur-mc)))
-          (##continuation-graft
+          (%mc-graft-with-winding-guard!
            sub-k
            (lambda ()
-             (let* ((st2 (%tc-fast))
-                    (mc2 (%st-mc st2))
-                    (base-mc (if (and gframe (pair? mc2) (eq? (car mc2) gframe))
-                                 (cdr mc2)
-                                 cur-mc)))
-               (%st-mc-set! st2 base-mc)
+             (let ((st2 (%tc-fast)))
                (%st-marks-set! st2 cur-marks)
                (%st-barriers-set! st2 cur-barriers)
                (%st-handlers-set! st2 cur-handlers)
                (%gen-install-pframe! st2 gen caller-k eh-scope))
-             #f))))))
+             #f)
+           gframe
+           (lambda () (unwind-fn 'unwind)))))))
 
 ;; Dedicated zero-closure slow-path generator resumption receiver (<= 4 args).
 ;; Preserves the generator's unwind hook on the replayed prompt frame so
@@ -338,7 +304,7 @@
             (%st-handlers-set! st new-handlers)
             (if (pair? rprefix) (%mc-run-unwind-hooks! rprefix 'restore))
             (##continuation-return sub-k #f))
-          (let ((gframe (if (%gen-winding-guard-safe? cur-dw sub-dw)
+          (let ((gframe (if (%mc-dw-has-before? cur-dw sub-dw)
                             (%make-mc-frame-9 'unwind-guard
                                               #f
                                               #t
@@ -346,19 +312,14 @@
                                               cur-marks
                                               cur-barriers
                                               cur-handlers
-                                              eh-scope
+                                              (or eh-scope 'replay)
                                               unwind-fn)
                             #f)))
-            (if gframe
-                (%st-mc-set! st (cons gframe cur-mc)))
-            (##continuation-graft
+            (%mc-graft-with-winding-guard!
              sub-k
              (lambda ()
                (let* ((st2 (%tc-fast))
-                      (mc2 (%st-mc st2))
-                      (base-mc (if (and gframe (pair? mc2) (eq? (car mc2) gframe))
-                                   (cdr mc2)
-                                   cur-mc)))
+                      (base-mc (%st-mc st2)))
                  (%st-mc-set! st2
                               (if (null? rprefix)
                                   (cons pframe base-mc)
@@ -367,7 +328,9 @@
                  (%st-barriers-set! st2 cur-barriers)
                  (%st-handlers-set! st2 new-handlers)
                  (if (pair? rprefix) (%mc-run-unwind-hooks! rprefix 'restore)))
-               #f)))))))
+               #f)
+             gframe
+             (lambda () (unwind-fn 'unwind))))))))
 
 (define (%gen-resume-ec! gen sk)
   (let ((prev (%ec-cas-state! sk %EC-ONE-SHOT-LIVE %EC-ONE-SHOT-CONSUMED)))

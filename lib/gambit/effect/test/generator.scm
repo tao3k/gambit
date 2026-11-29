@@ -515,3 +515,194 @@
       (for-each thread-join! threads)
       (test-equal num-threads (atomic-fxbox-ref ok-count)))))
 
+;;;============================================================================
+;;; Two-Phase Split Winding & Fault-Safe Generator Resumption Under Bare
+;;; Dynamic-Wind and Multi-Core SMP
+
+(let ()
+  ;; 1. Fast-path generator resumed from bare dynamic-wind when target
+  ;;    before-thunk raises: MUST route to current caller catcher (never
+  ;;    time-travel to first call site), transition cleanly to DONE (#!eof),
+  ;;    and leak 0 frames onto st.mc.
+  (let* ((boom? #f)
+         (orig-hits 0)
+         (g (make-generator
+             (lambda ()
+               (dynamic-wind
+                 (lambda () (if boom? (raise 'gen-before-boom)))
+                 (lambda () (perform yield 1) (perform yield 2))
+                 (lambda () #!void)))))
+         (v1 (with-exception-catcher
+              (lambda (e) (set! orig-hits (fx+ orig-hits 1)) (list 'orig e))
+              (lambda () (g)))))
+    (test-equal 1 v1)
+    (set! boom? #t)
+    (let ((mc-before (length (srfi/226#%tc-mc (srfi/226#%tc-current)))))
+      (test-equal '(caller2 gen-before-boom)
+        (with-exception-catcher
+         (lambda (e) (list 'caller2 e))
+         (lambda ()
+           (dynamic-wind
+             (lambda () #!void)
+             (lambda () (g))
+             (lambda () #!void)))))
+      (test-equal 0 orig-hits)
+      (test-equal #!eof (g))
+      (test-equal mc-before (length (srfi/226#%tc-mc (srfi/226#%tc-current))))))
+
+  ;; 2. Slow-path generator (yield inside nested prompt) resumed from bare
+  ;;    dynamic-wind when target before-thunk raises: same routing & DONE safety.
+  (let* ((pt (make-continuation-prompt-tag 'gen-slow-inner))
+         (boom? #f)
+         (orig-hits 0)
+         (g (make-generator
+             (lambda ()
+               (call-with-continuation-prompt
+                (lambda ()
+                  (dynamic-wind
+                    (lambda () (if boom? (raise 'gen-slow-before-boom)))
+                    (lambda () (perform yield 10) (perform yield 20))
+                    (lambda () #!void)))
+                pt))))
+         (v1 (with-exception-catcher
+              (lambda (e) (set! orig-hits (fx+ orig-hits 1)) (list 'orig e))
+              (lambda () (g)))))
+    (test-equal 10 v1)
+    (set! boom? #t)
+    (let ((mc-before (length (srfi/226#%tc-mc (srfi/226#%tc-current)))))
+      (test-equal '(caller2 gen-slow-before-boom)
+        (with-exception-catcher
+         (lambda (e) (list 'caller2 e))
+         (lambda ()
+           (dynamic-wind
+             (lambda () #!void)
+             (lambda () (g))
+             (lambda () #!void)))))
+      (test-equal 0 orig-hits)
+      (test-equal #!eof (g))
+      (test-equal mc-before (length (srfi/226#%tc-mc (srfi/226#%tc-current))))))
+
+  ;; 3. Caller bare dynamic-wind after-thunk raises during generator resume
+  ;;    (both without and with target before-thunk): MUST transition generator
+  ;;    cleanly to DONE (#!eof) and leak 0 frames onto st.mc.
+  (let* ((g1 (make-generator (lambda () (perform yield 1) (perform yield 2))))
+         (g2 (make-generator
+              (lambda ()
+                (dynamic-wind
+                  (lambda () #!void)
+                  (lambda () (perform yield 3) (perform yield 4))
+                  (lambda () #!void)))))
+         (mc-before (length (srfi/226#%tc-mc (srfi/226#%tc-current)))))
+    (test-equal 1 (g1))
+    (test-equal 'after1
+      (with-exception-catcher
+       (lambda (e) e)
+       (lambda ()
+         (dynamic-wind (lambda () #!void) (lambda () (g1)) (lambda () (raise 'after1))))))
+    (test-equal #!eof (g1))
+    (test-equal 3 (g2))
+    (test-equal 'after2
+      (with-exception-catcher
+       (lambda (e) e)
+       (lambda ()
+         (dynamic-wind (lambda () #!void) (lambda () (g2)) (lambda () (raise 'after2))))))
+    (test-equal #!eof (g2))
+    (test-equal mc-before (length (srfi/226#%tc-mc (srfi/226#%tc-current)))))
+
+  ;; 4. Two-sided bare dynamic-wind effect resume: caller after-thunk raises
+  ;;    while target also has a pending before-thunk -> 0 leaked st.mc frames.
+  (let* ((eff (make-effect 'two-sided-eff))
+         (sk #f)
+         (mc-before (length (srfi/226#%tc-mc (srfi/226#%tc-current)))))
+    (with-handler ((eff (k x) (set! sk k) 'cap))
+      (dynamic-wind
+        (lambda () #!void)
+        (lambda () (perform eff 1))
+        (lambda () #!void)))
+    (test-equal 'eff-caller-after
+      (with-exception-catcher
+       (lambda (e) e)
+       (lambda ()
+         (dynamic-wind
+           (lambda () #!void)
+           (lambda () (resume sk 99))
+           (lambda () (raise 'eff-caller-after))))))
+    (test-equal mc-before (length (srfi/226#%tc-mc (srfi/226#%tc-current)))))
+
+  ;; 5. Suspending outer effect inside caller after-thunk during generator
+  ;;    resume MUST NOT prematurely abort the generator.
+  (let* ((eff (make-effect 'susp-caller-after))
+         (g (make-generator
+             (lambda ()
+               (dynamic-wind
+                 (lambda () #!void)
+                 (lambda () (perform yield 10) (perform yield 20))
+                 (lambda () #!void))))))
+    (test-equal 10 (g))
+    (test-equal 20
+      (with-handler ((eff (k x) (resume k (fx+ x 1))))
+        (dynamic-wind
+          (lambda () #!void)
+          (lambda () (g))
+          (lambda () (perform eff 5)))))
+    (test-equal #!eof (g)))
+
+  ;; 6. Adaptive-P SMP torture: concurrent threads exercising bare-dw generator
+  ;;    before-thunk raises, caller after-thunk raises, and two-sided effect
+  ;;    resumes under ##gc with strict zero st.mc leak verification.
+  (let* ((num-threads (max 2 (min 8 (##current-vm-processor-count))))
+         (rounds 25)
+         (ok-count (make-atomic-fxbox 0))
+         (threads
+          (let loop ((t 0) (acc '()))
+            (if (fx= t num-threads)
+                acc
+                (loop (fx+ t 1)
+                      (cons
+                       (thread-start!
+                        (make-thread
+                         (lambda ()
+                           (let rloop ((r 0) (good #t))
+                             (if (fx< r rounds)
+                                 (let* ((mc0 (length (srfi/226#%tc-mc (srfi/226#%tc-current))))
+                                        (boom? #f)
+                                        (g (make-generator
+                                            (lambda ()
+                                              (dynamic-wind
+                                                (lambda () (if boom? (raise 'smp-gen-boom)))
+                                                (lambda () (perform yield r) (perform yield (fx+ r 1)))
+                                                (lambda () #!void)))))
+                                        (v1 (g))
+                                        (_ (set! boom? #t))
+                                        (v2 (with-exception-catcher
+                                             (lambda (e) e)
+                                             (lambda ()
+                                               (dynamic-wind
+                                                 (lambda () #!void)
+                                                 (lambda () (g))
+                                                 (lambda () #!void)))))
+                                        (v3 (g))
+                                        (g2 (make-generator (lambda () (perform yield 1) (perform yield 2))))
+                                        (_2 (g2))
+                                        (v4 (with-exception-catcher
+                                             (lambda (e) e)
+                                             (lambda ()
+                                               (dynamic-wind
+                                                 (lambda () #!void)
+                                                 (lambda () (g2))
+                                                 (lambda () (raise 'smp-after-boom))))))
+                                        (v5 (g2))
+                                        (mc1 (length (srfi/226#%tc-mc (srfi/226#%tc-current)))))
+                                   (if (and (fx= t 0) (fx= (fxand r 7) 7)) (##gc))
+                                   (rloop (fx+ r 1)
+                                          (and good
+                                               (fx= v1 r)
+                                               (eq? v2 'smp-gen-boom)
+                                               (eq? v3 #!eof)
+                                               (eq? v4 'smp-after-boom)
+                                               (eq? v5 #!eof)
+                                               (fx= mc0 mc1))))
+                                 (if good (atomic-fxbox+/fetch! ok-count 1)))))))
+                       acc))))))
+    (for-each thread-join! threads)
+    (test-equal num-threads (atomic-fxbox-ref ok-count))))

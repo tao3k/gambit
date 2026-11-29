@@ -31,6 +31,93 @@
                               (##continuation-denv (macro-dynwind-cont c)))))
                      (loop nc (macro-dynwind-level nc)))))))))))
 
+;; Compute the lowest common ancestor (LCA) of two dynamic-wind chains
+;; `cur-dw` and `sub-dw` in O(depth) with zero heap allocation.
+(define (%mc-dw-lca cur-dw sub-dw)
+  (let loop ((c cur-dw) (cl (macro-dynwind-level cur-dw))
+             (s sub-dw) (sl (macro-dynwind-level sub-dw)))
+    (cond
+      ((eq? c s) c)
+      ((fx> cl sl)
+       (let ((nc (macro-denv-dynwind (##continuation-denv (macro-dynwind-cont c)))))
+         (loop nc (macro-dynwind-level nc) s sl)))
+      ((fx> sl cl)
+       (let ((ns (macro-denv-dynwind (##continuation-denv (macro-dynwind-cont s)))))
+         (loop c cl ns (macro-dynwind-level ns))))
+      ((fx= cl 0) c)
+      (else
+       (let ((nc (macro-denv-dynwind (##continuation-denv (macro-dynwind-cont c))))
+             (ns (macro-denv-dynwind (##continuation-denv (macro-dynwind-cont s)))))
+         (loop nc (macro-dynwind-level nc) ns (macro-dynwind-level ns)))))))
+
+;; Two-phase split winding graft:
+;;   Phase 1 unwinds caller `dynamic-wind` after-thunks from `cur-dw` to `lca`
+;;   without `gframe` on `st.mc` so a bare caller after-thunk raising to a bare
+;;   exception catcher never leaks `gframe` onto `st.mc`. When `on-caller-abort`
+;;   is non-#f, each caller after-thunk runs inside a suspending-aware cleanup
+;;   guard so any non-local exception/escape cleanly aborts caller resources.
+;;   Phase 2 executes only after all caller after-thunks succeed: if target
+;;   `sub-dw` has pending before-thunks beyond `lca`, installs `gframe` on
+;;   `st.mc`, winds target before-thunks outermost-to-innermost, pops `gframe`
+;;   on landing, and invokes `landing-thunk` on `sub-k`.
+(define (%mc-graft-with-winding-guard! sub-k landing-thunk gframe on-caller-abort)
+  (let* ((cur-dw (macro-denv-dynwind (macro-thread-denv (macro-current-thread))))
+         (sub-dw (macro-denv-dynwind (##continuation-denv sub-k)))
+         (lca (%mc-dw-lca cur-dw sub-dw))
+         (before-chain
+          (let collect ((d sub-dw) (acc '()))
+            (if (or (eq? d lca) (fx= (macro-dynwind-level d) 0))
+                acc
+                (collect (macro-denv-dynwind (##continuation-denv (macro-dynwind-cont d)))
+                         (cons d acc))))))
+    (define (phase2-wind!)
+      (if (null? before-chain)
+          (##continuation-graft-no-winding sub-k landing-thunk)
+          (begin
+            (if gframe
+                (let ((st (%tc-current)))
+                  (%st-mc-set! st (cons gframe (%st-mc st)))))
+            (let wind-loop ((bs before-chain))
+              (if (null? bs)
+                  (##continuation-graft-no-winding
+                   sub-k
+                   (lambda ()
+                     (if gframe
+                         (let* ((st2 (%tc-current))
+                                (mc2 (%st-mc st2)))
+                           (if (and (pair? mc2) (eq? (car mc2) gframe))
+                               (%st-mc-set! st2 (cdr mc2)))))
+                     (landing-thunk)))
+                  (let ((d (car bs))
+                        (rest-bs (cdr bs)))
+                    (##continuation-graft-no-winding
+                     (macro-dynwind-cont d)
+                     (lambda ()
+                       ((macro-dynwind-before d))
+                       (wind-loop rest-bs)))))))))
+    (let unwind-loop ((c cur-dw))
+      (if (or (eq? c lca) (fx= (macro-dynwind-level c) 0))
+          (phase2-wind!)
+          (let ((c-cont (macro-dynwind-cont c))
+                (c-after (macro-dynwind-after c)))
+            (##continuation-graft-no-winding
+             c-cont
+             (lambda ()
+               (if on-caller-abort
+                   (let ((ok? #f))
+                     (dynamic-wind
+                       (lambda () #!void)
+                       (lambda ()
+                         (c-after)
+                         (set! ok? #t))
+                       (lambda ()
+                         (if (and (not ok?)
+                                  (not (%tc-rewind-suspending?
+                                        (macro-thread-control-state (macro-current-thread)))))
+                             (on-caller-abort)))))
+                   (c-after))
+               (unwind-loop (macro-denv-dynwind (##continuation-denv c-cont))))))))))
+
 ;; Return #t iff the current thread is actively unwinding a suspending
 ;; `perform`/yield whose target `escape-k` dynwind level is <= the current
 ;; dynwind level.

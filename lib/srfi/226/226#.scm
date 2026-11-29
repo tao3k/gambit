@@ -79,6 +79,7 @@ shift
 %mc-ensure-tramp-denv
 %mc-same-dynwind?
 %mc-dw-has-before?
+%mc-graft-with-winding-guard!
 %mc-split-at-tag
 %mc-return1
 %mc-run-unwind-hooks!

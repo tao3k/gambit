@@ -68,20 +68,17 @@
                                              (or eh-scope 'replay)
                                              #f)
                            #f)))
-          (if gframe (%st-mc-set! st (cons gframe cur-mc)))
-          (##continuation-graft
+          (%mc-graft-with-winding-guard!
            sub-k
            (lambda ()
-             (let* ((st2 (%tc-fast))
-                    (mc2 (%st-mc st2))
-                    (base-mc (if (and gframe (pair? mc2) (eq? (car mc2) gframe))
-                                 (cdr mc2)
-                                 cur-mc)))
-               (%st-mc-set! st2 (cons pframe base-mc))
+             (let ((st2 (%tc-fast)))
+               (%st-mc-set! st2 (cons pframe (%st-mc st2)))
                (%st-marks-set! st2 cur-marks)
                (%st-barriers-set! st2 cur-barriers)
                (%st-handlers-set! st2 (cons frame cur-handlers)))
-             val))))))
+             val)
+           gframe
+           #f)))))
 
 (define (%resume-nontail-oneshot! sub-k val)
   (let* ((st (%tc-fast))
@@ -191,15 +188,11 @@
                                                (or eh-scope 'replay)
                                                #f)
                              #f)))
-            (if gframe (%st-mc-set! st (cons gframe saved-mc)))
-            (##continuation-graft
+            (%mc-graft-with-winding-guard!
              sub-k
              (lambda ()
                (let* ((st2 (%tc-fast))
-                      (mc2 (%st-mc st2))
-                      (base-mc (if (and gframe (pair? mc2) (eq? (car mc2) gframe))
-                                   (cdr mc2)
-                                   saved-mc)))
+                      (base-mc (%st-mc st2)))
                  (%st-mc-set! st2
                               (if (null? rprefix)
                                   (cons pframe base-mc)
@@ -208,7 +201,9 @@
                  (%st-barriers-set! st2 saved-barriers)
                  (%st-handlers-set! st2 new-handlers)
                  (if (pair? rprefix) (%mc-run-unwind-hooks! rprefix 'restore)))
-               (if (eq? v1 %ABSENT) (values) v1))))))))
+               (if (eq? v1 %ABSENT) (values) v1))
+             gframe
+             #f))))))
 
 (define (%resume-checked ek v1 v2 more clear?)
   (if (eq? v2 %ABSENT)
@@ -271,15 +266,11 @@
                                                       (or eh-scope 'replay)
                                                       #f)
                                     #f)))
-                   (if gframe (%st-mc-set! st (cons gframe saved-mc)))
-                   (##continuation-graft
+                   (%mc-graft-with-winding-guard!
                     sub-k
                     (lambda ()
                       (let* ((st2 (%tc-fast))
-                             (mc2 (%st-mc st2))
-                             (base-mc (if (and gframe (pair? mc2) (eq? (car mc2) gframe))
-                                          (cdr mc2)
-                                          saved-mc)))
+                             (base-mc (%st-mc st2)))
                         (%st-mc-set! st2
                                      (if (null? rprefix)
                                          (cons pframe base-mc)
@@ -290,7 +281,9 @@
                         (if (pair? rprefix) (%mc-run-unwind-hooks! rprefix 'restore)))
                       (if (null? more)
                           (values v1 v2)
-                          (apply values v1 v2 more))))))))))))
+                          (apply values v1 v2 more)))
+                    gframe
+                    #f)))))))))
 
 (define (resume ek
                 #!optional

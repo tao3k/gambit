@@ -70,15 +70,11 @@
                                                (or eh-scope 'replay)
                                                #f)
                              #f)))
-            (if gframe (%st-mc-set! cst (cons gframe caller-mc)))
-            (##continuation-graft
+            (%mc-graft-with-winding-guard!
              sub-k
              (lambda ()
                (let* ((st (%tc-current))
-                      (mc2 (%st-mc st))
-                      (base-mc (if (and gframe (pair? mc2) (eq? (car mc2) gframe))
-                                   (cdr mc2)
-                                   caller-mc)))
+                      (base-mc (%st-mc st)))
                  (%st-mc-set! st
                               (if (null? rprefix)
                                   (cons uframe base-mc)
@@ -87,7 +83,9 @@
                  (%st-barriers-set! st caller-barriers)
                  (%st-handlers-set! st new-handlers)
                  (if (pair? rprefix) (%mc-run-unwind-hooks! rprefix 'restore)))
-               (if (eq? v1 %ABSENT) (values) v1))))))))
+               (if (eq? v1 %ABSENT) (values) v1))
+             gframe
+             #f))))))
 
 ;; Zero-closure <=4-arg fast receiver for exclusively consumed one-shot
 ;; composable continuation with empty prefix/marks/handlers.
@@ -129,20 +127,17 @@
                                              (or eh-scope 'replay)
                                              #f)
                            #f)))
-          (if gframe (%st-mc-set! cst (cons gframe caller-mc)))
-          (##continuation-graft
+          (%mc-graft-with-winding-guard!
            sub-k
            (lambda ()
-             (let* ((st (%tc-current))
-                    (mc2 (%st-mc st))
-                    (base-mc (if (and gframe (pair? mc2) (eq? (car mc2) gframe))
-                                 (cdr mc2)
-                                 caller-mc)))
-               (%st-mc-set! st (cons uframe base-mc))
+             (let ((st (%tc-current)))
+               (%st-mc-set! st (cons uframe (%st-mc st)))
                (%st-marks-set! st caller-marks)
                (%st-barriers-set! st caller-barriers)
                (%st-handlers-set! st caller-handlers))
-             v1))))))
+             v1)
+           gframe
+           #f)))))
 
 (define (%invoke-composable-parts sub-k prefix cap-marks cap-handlers v1 v2 v3 more)
   (if (and (null? prefix) (null? cap-marks) (null? cap-handlers)
@@ -201,15 +196,11 @@
                                                       (or eh-scope 'replay)
                                                       #f)
                                     #f)))
-                   (if gframe (%st-mc-set! cst (cons gframe caller-mc)))
-                   (##continuation-graft
+                   (%mc-graft-with-winding-guard!
                     sub-k
                     (lambda ()
                       (let* ((st (%tc-current))
-                             (mc2 (%st-mc st))
-                             (base-mc (if (and gframe (pair? mc2) (eq? (car mc2) gframe))
-                                          (cdr mc2)
-                                          caller-mc)))
+                             (base-mc (%st-mc st)))
                         (%st-mc-set! st
                                      (if (null? rprefix)
                                          (cons uframe base-mc)
@@ -223,7 +214,9 @@
                         ((eq? v2 %ABSENT) v1)
                         ((eq? v3 %ABSENT) (values v1 v2))
                         ((null? more) (values v1 v2 v3))
-                        (else (apply values v1 v2 v3 more)))))))))))))
+                        (else (apply values v1 v2 v3 more))))
+                    gframe
+                    #f)))))))))
 
 (define (%invoke-composable-cell cell v1 v2 v3 more)
   (if (eq? v2 %ABSENT)
@@ -283,15 +276,11 @@
                                                       (or eh-scope 'replay)
                                                       #f)
                                     #f)))
-                   (if gframe (%st-mc-set! cst (cons gframe caller-mc)))
-                   (##continuation-graft
+                   (%mc-graft-with-winding-guard!
                     sub-k
                     (lambda ()
                       (let* ((st (%tc-current))
-                             (mc2 (%st-mc st))
-                             (base-mc (if (and gframe (pair? mc2) (eq? (car mc2) gframe))
-                                          (cdr mc2)
-                                          caller-mc)))
+                             (base-mc (%st-mc st)))
                         (%st-mc-set! st
                                      (if (null? rprefix)
                                          (cons uframe base-mc)
@@ -303,7 +292,9 @@
                       (cond
                         ((eq? v3 %ABSENT) (values v1 v2))
                         ((null? more) (values v1 v2 v3))
-                        (else (apply values v1 v2 v3 more)))))))))))))
+                        (else (apply values v1 v2 v3 more))))
+                    gframe
+                    #f)))))))))
 
 (define (%rebind-noncomp-pframe cur-pframe)
   (let ((orig-scope (%pf-eh-scope cur-pframe)))
@@ -377,8 +368,7 @@
                                              (if (%mc-eh-trampoline? cur-eh) 'replay cur-eh)
                                              #f)
                            #f)))
-          (if gframe (%st-mc-set! cst (cons gframe (%st-mc cst))))
-          (##continuation-graft
+          (%mc-graft-with-winding-guard!
            sub-k
            (lambda ()
              (let ((st (%tc-current)))
@@ -398,7 +388,9 @@
                ((eq? v2 %ABSENT) v1)
                ((eq? v3 %ABSENT) (values v1 v2))
                ((null? more) (values v1 v2 v3))
-               (else (apply values v1 v2 v3 more)))))))))
+               (else (apply values v1 v2 v3 more))))
+           gframe
+           #f)))))
 
 (define (%invoke-noncomp-parts sub-k prefix cap-marks cap-barriers cap-handlers tag
                                v1 v2 v3 more)
