@@ -244,6 +244,11 @@
 (##namespace ("gambit/fiber/channel#"
   %ch-send-fast-c!
   %ch-recv-fast-c!
+  %ch-try-send-batch-c!
+  %ch-try-recv-batch-c!
+  %ch-flush-lifo-to-dq!
+  %ch-wake-n-receivers!
+  %ch-wake-n-senders!
   %fiber-send-evict-and-true!
   %fiber-send-slow!
   %fiber-recv-wake-and-ret!

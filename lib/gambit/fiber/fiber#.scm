@@ -33,6 +33,8 @@ fiber-send!
 fiber-recv!
 fiber-try-send!
 fiber-try-recv!
+fiber-try-send-batch!
+fiber-try-recv-batch!
 fiber-channel-close!
 fiber-channel-closed?
 

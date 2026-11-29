@@ -591,6 +591,330 @@
                (%fiber-recv-wake-and-ret! ch item))
               (else item)))))))
 
+;; Publish woken peer(s) from private LIFO onto the stealable local deque so
+;; multi-item batch producer/consumer pipelines run in parallel across cores.
+(define (%ch-flush-lifo-to-dq!)
+  (let ((ctx (%carrier-wctx)))
+    (if (%worker-ctx? ctx)
+        (let ((prev (%wctx-lifo ctx)))
+          (if prev
+              (let ((prev-n (%wctx-lifo-n ctx)))
+                (%wctx-lifo-set! ctx #f)
+                (%wctx-lifo-n-set! ctx #f)
+                (%sched-push-dq-pair! ctx prev prev-n)))))))
+
+;; Batched waiter wakeups for lock-free batched Vyukov ring operations.
+(define (%ch-wake-n-receivers! ch k)
+  (let loop ((rem k))
+    (if (and (fx> rem 0) (%ch-rx-any-waiters-seq? ch))
+        (begin
+          (%ch-wake-one-receiver! ch)
+          (loop (fx- rem 1)))))
+  (if (fx> k 1) (%ch-flush-lifo-to-dq!)))
+
+(define (%ch-wake-n-senders! ch k)
+  (let loop ((rem k))
+    (if (and (fx> rem 0) (%ch-tx-any-waiters-seq? ch))
+        (begin
+          (%ch-wake-one-sender! ch)
+          (loop (fx- rem 1)))))
+  (if (fx> k 1) (%ch-flush-lifo-to-dq!)))
+
+;; Lock-free single-CAS batched push of up to min(count, cap) items from
+;; vec[start .. start+count-1] into a bounded Vyukov ring channel.
+;; Returns:
+;;   k > 0     : pushed k items, no parked receivers
+;;   -(k + 10) : pushed k items, parked receiver(s) present (caller wakes up to k)
+;;   0         : ring full (0 items pushed)
+;;   -1        : channel closed before push
+;;   -2        : CAS retry budget exhausted (caller retries)
+;;   -3        : unbuffered channel (cap <= 0)
+(define (%ch-try-send-batch-c! ch vec start count)
+  (macro-if-c-compiled
+   (##c-code
+    "___WORD *___f = ___BODY_AS(___ARG1, ___tSTRUCTURE);
+     ___VOLATILE ___WORD *___tail_p = ___CAST(___VOLATILE ___WORD*, ___BODY_AS(___f[5], ___tVECTOR));
+     if (___INT(___atomic_word_load(___tail_p, 1)) & 1) {
+       ___RESULT = ___FIX(-1);
+     } else {
+       ___WORD ___cap = ___INT(___f[1]);
+       if (___cap <= 0) {
+         ___RESULT = ___FIX(-3);
+       } else {
+         ___WORD ___mask = ___INT(___f[2]);
+         ___SCMOBJ ___buf = ___f[3];
+         ___VOLATILE ___WORD *___seq_p = ___CAST(___VOLATILE ___WORD*, ___BODY_AS(___f[4], ___tVECTOR));
+         ___WORD *___rxw_base = ___BODY_AS(___f[7], ___tVECTOR);
+         ___VOLATILE ___WORD *___rxw_p = ___CAST(___VOLATILE ___WORD*, ___rxw_base);
+         ___WORD *___rxf_p = ___rxw_base + 1;
+         ___WORD *___buf_p = ___BODY_AS(___buf, ___tVECTOR);
+         ___WORD *___vec_p = ___BODY_AS(___ARG2, ___tVECTOR);
+         ___WORD ___start = ___INT(___ARG3);
+         ___WORD ___count = ___INT(___ARG4);
+         ___WORD ___limit = (___count < ___cap) ? ___count : ___cap;
+         ___SCMOBJ ___out = ___FIX(-2);
+         int ___tries;
+         for (___tries = 0; ___tries < 64; ___tries++) {
+           ___WORD ___raw_t = ___INT(___atomic_word_load(___tail_p, 0));
+           if (___raw_t & 1) {
+             ___out = ___FIX(-1);
+             break;
+           }
+           ___WORD ___pos = ___raw_t >> 1;
+           ___WORD ___k = 0;
+           ___WORD ___first_dif = 0;
+           while (___k < ___limit) {
+             ___WORD ___p = ___pos + ___k;
+             ___WORD ___idx = (___mask >= 0) ? (___p & ___mask) : (___p % ___cap);
+             ___WORD ___s = ___INT(___atomic_word_load(___seq_p + ___idx, 1));
+             ___WORD ___exp = ___p << 1;
+             ___WORD ___dif = ___s - ___exp;
+             if (___dif == 0) {
+               ___k++;
+             } else {
+               if (___k == 0) ___first_dif = ___dif;
+               break;
+             }
+           }
+           if (___k == 0) {
+             if (___first_dif < 0) {
+               ___out = ___FIX(0);
+               break;
+             }
+             continue;
+           }
+           if (___atomic_word_cas(___tail_p, ___FIX(___raw_t), ___FIX((___pos + ___k) << 1), 0) == ___FIX(___raw_t)) {
+             ___WORD ___i;
+             for (___i = 0; ___i < ___k; ___i++) {
+               ___WORD ___p = ___pos + ___i;
+               ___WORD ___idx = (___mask >= 0) ? (___p & ___mask) : (___p % ___cap);
+               ___WORD *___slot = ___buf_p + ___idx;
+               ___SCMOBJ ___v = ___vec_p[___start + ___i];
+               ___GC_WRITE_BARRIER(___ps, ___buf, ___slot, ___v);
+               ___WORD_STORE_RELAXED(___slot, ___v);
+               ___atomic_word_store(___seq_p + ___idx, ___FIX((___p << 1) + 1), (___i == ___k - 1) ? 4 : 2);
+             }
+             if (___gc_atomic_slot_load(___rxf_p, 4) != ___FAL ||
+                 ___INT(___atomic_word_load(___rxw_p, 4)) > 0) {
+               ___out = ___FIX(-(___k + 10));
+             } else {
+               ___out = ___FIX(___k);
+             }
+             break;
+           }
+         }
+         ___RESULT = ___out;
+       }
+     }"
+    ch vec start count)
+   (if (%ch-closed-seq? ch)
+       -1
+       (if (fx<= (%ch-cap ch) 0)
+           -3
+           (let loop ((i 0))
+             (if (fx= i count)
+                 (if (and (fx> i 0) (%ch-rx-any-waiters-seq? ch))
+                     (fx- 0 (fx+ i 10))
+                     i)
+                 (let ((st (%vyukov-try-push-c! ch (vector-ref vec (fx+ start i)))))
+                   (cond
+                     ((or (fx= st 0) (fx= st 1)) (loop (fx+ i 1)))
+                     ((fx= st 6) (if (fx= i 0) -1 (if (%ch-rx-any-waiters-seq? ch) (fx- 0 (fx+ i 10)) i)))
+                     ((fx= st 3) (loop i))
+                     (else
+                      (if (and (fx> i 0) (%ch-rx-any-waiters-seq? ch))
+                          (fx- 0 (fx+ i 10))
+                          i))))))))))
+
+;; Lock-free single-CAS batched pop of up to min(count, cap) committed items
+;; from a bounded Vyukov ring channel into vec[start .. start+k-1].
+;; Returns:
+;;   k > 0     : popped k items, no parked senders
+;;   -(k + 10) : popped k items, parked sender(s) present (caller wakes up to k)
+;;   0         : no committed items currently available
+;;   -2        : CAS retry budget exhausted (caller retries)
+;;   -3        : unbuffered channel (cap <= 0)
+(define (%ch-try-recv-batch-c! ch vec start count)
+  (macro-if-c-compiled
+   (##c-code
+    "___WORD *___f = ___BODY_AS(___ARG1, ___tSTRUCTURE);
+     ___WORD ___cap = ___INT(___f[1]);
+     if (___cap <= 0) {
+       ___RESULT = ___FIX(-3);
+     } else {
+       ___WORD ___mask = ___INT(___f[2]);
+       ___SCMOBJ ___buf = ___f[3];
+       ___VOLATILE ___WORD *___seq_p = ___CAST(___VOLATILE ___WORD*, ___BODY_AS(___f[4], ___tVECTOR));
+       ___VOLATILE ___WORD *___head_p = ___CAST(___VOLATILE ___WORD*, ___BODY_AS(___f[6], ___tVECTOR));
+       ___WORD *___txw_base = ___BODY_AS(___f[8], ___tVECTOR);
+       ___VOLATILE ___WORD *___txw_p = ___CAST(___VOLATILE ___WORD*, ___txw_base);
+       ___WORD *___txf_p = ___txw_base + 1;
+       ___WORD *___buf_p = ___BODY_AS(___buf, ___tVECTOR);
+       ___SCMOBJ ___vec = ___ARG2;
+       ___WORD *___vec_p = ___BODY_AS(___vec, ___tVECTOR);
+       ___WORD ___start = ___INT(___ARG3);
+       ___WORD ___count = ___INT(___ARG4);
+       ___WORD ___limit = (___count < ___cap) ? ___count : ___cap;
+       ___SCMOBJ ___out = ___FIX(-2);
+       int ___tries;
+       for (___tries = 0; ___tries < 64; ___tries++) {
+         ___WORD ___pos = ___INT(___atomic_word_load(___head_p, 0));
+         ___WORD ___k = 0;
+         ___WORD ___first_dif = 0;
+         while (___k < ___limit) {
+           ___WORD ___p = ___pos + ___k;
+           ___WORD ___idx = (___mask >= 0) ? (___p & ___mask) : (___p % ___cap);
+           ___WORD ___s = ___INT(___atomic_word_load(___seq_p + ___idx, 1));
+           ___WORD ___exp = (___p << 1) + 1;
+           ___WORD ___dif = ___s - ___exp;
+           if (___dif == 0) {
+             ___k++;
+           } else {
+             if (___k == 0) ___first_dif = ___dif;
+             break;
+           }
+         }
+         if (___k == 0) {
+           if (___first_dif < 0) {
+             ___out = ___FIX(0);
+             break;
+           }
+           continue;
+         }
+         if (___atomic_word_cas(___head_p, ___FIX(___pos), ___FIX(___pos + ___k), 0) == ___FIX(___pos)) {
+           ___WORD ___i;
+           for (___i = 0; ___i < ___k; ___i++) {
+             ___WORD ___p = ___pos + ___i;
+             ___WORD ___idx = (___mask >= 0) ? (___p & ___mask) : (___p % ___cap);
+             ___WORD *___slot = ___buf_p + ___idx;
+             ___SCMOBJ ___item = ___WORD_LOAD_RELAXED(___slot);
+             ___WORD *___dst = ___vec_p + ___start + ___i;
+             ___GC_WRITE_BARRIER(___ps, ___vec, ___dst, ___item);
+             ___WORD_STORE_RELAXED(___dst, ___item);
+             ___GC_WRITE_BARRIER(___ps, ___buf, ___slot, ___FAL);
+             ___WORD_STORE_RELAXED(___slot, ___FAL);
+             ___atomic_word_store(___seq_p + ___idx, ___FIX((___p + ___cap) << 1), (___i == ___k - 1) ? 4 : 2);
+           }
+           if (___gc_atomic_slot_load(___txf_p, 4) != ___FAL ||
+               ___INT(___atomic_word_load(___txw_p, 4)) > 0) {
+             ___out = ___FIX(-(___k + 10));
+           } else {
+             ___out = ___FIX(___k);
+           }
+           break;
+         }
+       }
+       ___RESULT = ___out;
+     }"
+    ch vec start count)
+   (if (fx<= (%ch-cap ch) 0)
+       -3
+       (let loop ((i 0))
+         (if (fx= i count)
+             (if (and (fx> i 0) (%ch-tx-any-waiters-seq? ch))
+                 (fx- 0 (fx+ i 10))
+                 i)
+             (let ((item (%vyukov-try-pop-c! ch %CH-EMPTY %CH-RETRY)))
+               (cond
+                 ((eq? item %CH-EMPTY)
+                  (if (and (fx> i 0) (%ch-tx-any-waiters-seq? ch))
+                      (fx- 0 (fx+ i 10))
+                      i))
+                 ((eq? item %CH-RETRY) (loop i))
+                 (else
+                  (vector-set! vec (fx+ start i) item)
+                  (loop (fx+ i 1))))))))))
+
+(define (fiber-try-send-batch! ch vec #!optional (start 0) (count #f))
+  (if (not (fiber-channel? ch))
+      (error "fiber-try-send-batch!: expected fiber-channel" ch))
+  (if (not (vector? vec))
+      (error "fiber-try-send-batch!: expected vector" vec))
+  (let* ((vlen (vector-length vec))
+         (cnt (if count count (if (fixnum? start) (fx- vlen start) -1))))
+    (if (not (and (fixnum? start) (fixnum? cnt)
+                  (fx>= start 0) (fx>= cnt 0)
+                  (fx<= start vlen) (fx<= cnt (fx- vlen start))))
+        (error "fiber-try-send-batch!: invalid range" vec start cnt))
+    (if (fx= cnt 0)
+        (if (%ch-closed-seq? ch)
+            (error "fiber-try-send-batch!: channel closed" ch)
+            0)
+        (let loop ()
+          (let ((r (%ch-try-send-batch-c! ch vec start cnt)))
+            (cond
+              ((fx> r 0) r)
+              ((fx= r 0) 0)
+              ((fx= r -1) (error "fiber-try-send-batch!: channel closed" ch))
+              ((fx= r -2) (loop))
+              ((fx<= r -10)
+               (let ((k (fx- (fx- 0 r) 10)))
+                 (%ch-wake-n-receivers! ch k)
+                 k))
+              (else
+               ;; Unbuffered channel fallback (cap == 0): hand off directly to parked receivers
+               (let uloop ((i 0))
+                 (if (fx= i cnt)
+                     i
+                     (if (and (fx> i 0) (%ch-closed-seq? ch))
+                         i
+                         (if (fiber-try-send! ch (vector-ref vec (fx+ start i)))
+                             (uloop (fx+ i 1))
+                             i)))))))))))
+
+(define (fiber-try-recv-batch! ch vec #!optional (start 0) (count #f))
+  (if (not (fiber-channel? ch))
+      (error "fiber-try-recv-batch!: expected fiber-channel" ch))
+  (if (not (vector? vec))
+      (error "fiber-try-recv-batch!: expected vector" vec))
+  (let* ((vlen (vector-length vec))
+         (cnt (if count count (if (fixnum? start) (fx- vlen start) -1))))
+    (if (not (and (fixnum? start) (fixnum? cnt)
+                  (fx>= start 0) (fx>= cnt 0)
+                  (fx<= start vlen) (fx<= cnt (fx- vlen start))))
+        (error "fiber-try-recv-batch!: invalid range" vec start cnt))
+    (if (fx= cnt 0)
+        0
+        (let loop ()
+          (let ((r (%ch-try-recv-batch-c! ch vec start cnt)))
+            (cond
+              ((fx> r 0) r)
+              ((fx= r 0)
+               (if (%ch-closed-seq? ch)
+                   (let ((v0 (%ch-drain-closed-or-eof! ch)))
+                     (if (eof-object? v0)
+                         #!eof
+                         (begin
+                           (vector-set! vec start v0)
+                           (if (fx= cnt 1)
+                               1
+                               (let ((r2 (%ch-try-recv-batch-c! ch vec (fx+ start 1) (fx- cnt 1))))
+                                 (cond
+                                   ((fx> r2 0) (fx+ 1 r2))
+                                   ((fx<= r2 -10)
+                                    (let ((k2 (fx- (fx- 0 r2) 10)))
+                                      (%ch-wake-n-senders! ch k2)
+                                      (fx+ 1 k2)))
+                                   (else 1)))))))
+                   0))
+              ((fx= r -2) (loop))
+              ((fx<= r -10)
+               (let ((k (fx- (fx- 0 r) 10)))
+                 (%ch-wake-n-senders! ch k)
+                 k))
+              (else
+               ;; Unbuffered channel fallback (cap == 0)
+               (let uloop ((i 0))
+                 (if (fx= i cnt)
+                     i
+                     (let ((v (fiber-try-recv! ch %CH-EMPTY)))
+                       (cond
+                         ((eof-object? v) (if (fx= i 0) #!eof i))
+                         ((eq? v %CH-EMPTY) i)
+                         (else
+                          (vector-set! vec (fx+ start i) v)
+                          (uloop (fx+ i 1))))))))))))))
+
 (define (fiber-channel-closed? ch)
   (if (not (fiber-channel? ch))
       (error "fiber-channel-closed?: expected fiber-channel" ch)

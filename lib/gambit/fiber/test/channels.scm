@@ -478,3 +478,147 @@
         workers: w))))
   (test-equal n-siblings (atomic-fxbox-ref saw-cancel))
   (test-equal n-siblings (atomic-fxbox-ref cleaned)))
+
+;; Lock-free batched channel send/recv: exact FIFO order, partial batches when
+;; bounded ring is nearly full/empty, slice offsets, wrap-around across ring
+;; boundaries, post-close drain before #!eof, and bounds/type validation.
+(let ((ch (make-fiber-channel 4))
+      (in (vector 'a 'b 'c 'd 'e 'f))
+      (out (make-vector 6 #f)))
+  ;; Argument & bounds validation
+  (test-equal #t (with-exception-catcher (lambda (e) #t) (lambda () (fiber-try-send-batch! 'not-ch in) #f)))
+  (test-equal #t (with-exception-catcher (lambda (e) #t) (lambda () (fiber-try-recv-batch! 'not-ch out) #f)))
+  (test-equal #t (with-exception-catcher (lambda (e) #t) (lambda () (fiber-try-send-batch! ch 'not-vec) #f)))
+  (test-equal #t (with-exception-catcher (lambda (e) #t) (lambda () (fiber-try-recv-batch! ch 'not-vec) #f)))
+  (test-equal #t (with-exception-catcher (lambda (e) #t) (lambda () (fiber-try-send-batch! ch in -1 2) #f)))
+  (test-equal #t (with-exception-catcher (lambda (e) #t) (lambda () (fiber-try-send-batch! ch in 5 2) #f)))
+  (test-equal #t (with-exception-catcher (lambda (e) #t) (lambda () (fiber-try-recv-batch! ch out 4 3) #f)))
+  ;; Empty channel returns 0; zero-length batch is a no-op
+  (test-equal 0 (fiber-try-recv-batch! ch out))
+  (test-equal 0 (fiber-try-send-batch! ch in 0 0))
+  (test-equal 0 (fiber-try-recv-batch! ch out 0 0))
+  ;; Partial cap-clamped push of 6 into cap=4 -> pushes 4, then 0 when full
+  (test-equal 4 (fiber-try-send-batch! ch in 0 6))
+  (test-equal 0 (fiber-try-send-batch! ch in 4 2))
+  ;; Pop 2 into out[1..2], push remaining 2 ('e 'f) wrapping around ring
+  (test-equal 2 (fiber-try-recv-batch! ch out 1 2))
+  (test-equal 'a (vector-ref out 1))
+  (test-equal 'b (vector-ref out 2))
+  (test-equal 2 (fiber-try-send-batch! ch in 4 2))
+  ;; Close channel while 4 items ('c 'd 'e 'f) remain buffered
+  (fiber-channel-close! ch)
+  (test-equal #t (with-exception-catcher (lambda (e) #t) (lambda () (fiber-try-send-batch! ch in 0 1) #f)))
+  (test-equal #t (with-exception-catcher (lambda (e) #t) (lambda () (fiber-try-send-batch! ch in 0 0) #f)))
+  ;; Drain all 4 buffered items in exact FIFO order before #!eof
+  (test-equal 4 (fiber-try-recv-batch! ch out 0 6))
+  (test-equal 'c (vector-ref out 0))
+  (test-equal 'd (vector-ref out 1))
+  (test-equal 'e (vector-ref out 2))
+  (test-equal 'f (vector-ref out 3))
+  (test-equal #!eof (fiber-try-recv-batch! ch out 0 4)))
+
+;; Unbuffered (cap = 0) batched try-send/try-recv fallback + parked waiter handoff.
+(let ((ch (make-fiber-channel 0))
+      (out (make-vector 4 #f)))
+  (test-equal 0 (fiber-try-send-batch! ch '#(1 2 3)))
+  (test-equal 0 (fiber-try-recv-batch! ch out))
+  (let ((got (make-vector 2 #f)))
+    (run-fibers
+     (lambda ()
+       (with-nursery
+        (lambda (n)
+          (fiber-spawn (lambda () (vector-set! got 0 (fiber-recv! ch))) n)
+          (fiber-spawn (lambda () (vector-set! got 1 (fiber-recv! ch))) n)
+          (let spin ((sent 0))
+            (if (fx< sent 2)
+                (let ((k (fiber-try-send-batch! ch '#(10 20) sent (fx- 2 sent))))
+                  (if (fx= k 0) (fiber-yield))
+                  (spin (fx+ sent k))))))))
+     workers: 2)
+    (test-equal 30 (fx+ (vector-ref got 0) (vector-ref got 1))))
+  (fiber-channel-close! ch)
+  (test-equal #!eof (fiber-try-recv-batch! ch out)))
+
+;; Multi-core MPMC mixed single + batched send/recv conservation & Dekker waiter
+;; wakeup stress across non-power-of-two (cap = 12) and power-of-two (cap = 16)
+;; rings with concurrent GC and channel close.
+(for-each
+ (lambda (cap)
+   (let* ((p (##current-vm-processor-count))
+          (w (max 2 (min 12 p)))
+          (n-prod (max 2 (min 6 p)))
+          (n-cons (max 2 (min 6 p)))
+          (per-prod 4000)
+          (total-items (fx* n-prod per-prod))
+          (ch (make-fiber-channel cap))
+          (done-prods (make-atomic-fxbox 0))
+          (recv-cnt (make-atomic-fxbox 0))
+          (recv-sum (make-atomic-fxbox 0))
+          (expected-sum (fx* n-prod (fxquotient (fx* per-prod (fx- per-prod 1)) 2))))
+     (run-fibers
+      (lambda ()
+        (with-nursery
+         (lambda (n)
+           ;; Producers: alternate batched try-send (batch 8) and blocking send
+           (let ploop ((id 0))
+             (if (fx< id n-prod)
+                 (begin
+                   (fiber-spawn
+                    (lambda ()
+                      (let ((buf (make-vector 8 0)))
+                        (let lp ((i 0))
+                          (if (fx< i per-prod)
+                              (if (fx= (fxand i 31) 0)
+                                  (begin
+                                    (fiber-send! ch i)
+                                    (lp (fx+ i 1)))
+                                  (let ((b (min 8 (fx- per-prod i))))
+                                    (let fill ((j 0))
+                                      (if (fx< j b)
+                                          (begin
+                                            (vector-set! buf j (fx+ i j))
+                                            (fill (fx+ j 1)))))
+                                    (let push ((off 0))
+                                      (if (fx< off b)
+                                          (let ((k (fiber-try-send-batch! ch buf off (fx- b off))))
+                                            (if (fx> k 0)
+                                                (push (fx+ off k))
+                                                (begin
+                                                  (fiber-send! ch (vector-ref buf off))
+                                                  (push (fx+ off 1)))))))
+                                    (lp (fx+ i b))))))
+                        (if (fx= (fx+ (atomic-fxbox+/fetch! done-prods 1) 1) n-prod)
+                            (fiber-channel-close! ch))))
+                    n)
+                   (ploop (fx+ id 1)))))
+           ;; Consumers: alternate batched try-recv (batch 8) and blocking recv
+           (let cloop ((id 0))
+             (if (fx< id n-cons)
+                 (begin
+                   (fiber-spawn
+                    (lambda ()
+                      (let ((buf (make-vector 8 #f)))
+                        (let lp ((local-cnt 0) (local-sum 0) (step 0))
+                          (let ((r (fiber-try-recv-batch! ch buf 0 8)))
+                            (cond
+                              ((eof-object? r)
+                               (atomic-fxbox+/fetch! recv-cnt local-cnt)
+                               (atomic-fxbox+/fetch! recv-sum local-sum))
+                              ((fx> r 0)
+                               (let acc ((j 0) (s local-sum))
+                                 (if (fx< j r)
+                                     (acc (fx+ j 1) (fx+ s (vector-ref buf j)))
+                                     (lp (fx+ local-cnt r) s (fx+ step 1)))))
+                              (else
+                               (let ((v (fiber-recv! ch)))
+                                 (if (eof-object? v)
+                                     (begin
+                                       (atomic-fxbox+/fetch! recv-cnt local-cnt)
+                                       (atomic-fxbox+/fetch! recv-sum local-sum))
+                                     (lp (fx+ local-cnt 1) (fx+ local-sum v) (fx+ step 1))))))))))
+                    n)
+                   (cloop (fx+ id 1))))))))
+      workers: w)
+     (test-equal total-items (atomic-fxbox-ref recv-cnt))
+     (test-equal expected-sum (atomic-fxbox-ref recv-sum))))
+ '(12 16))
