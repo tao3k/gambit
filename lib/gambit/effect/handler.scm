@@ -143,22 +143,23 @@
                    (let ((r (thunk)))
                      (%pop-handler-frame! (%tc-fast) frame)
                      r)
-                   (macro-dynamic-bind
-                    exception-handler
-                    (lambda (exc)
-                      (let* ((cst (%tc-fast))
-                             (saved (%st-handlers cst)))
-                        (%pop-handler-frame! cst frame)
-                        (let ((r (macro-dynamic-bind
-                                  exception-handler
-                                  cur-eh
-                                  (lambda () (cur-eh exc)))))
-                          (%st-handlers-set! (%tc-fast) saved)
-                          r)))
-                    (lambda ()
-                      (let ((r (thunk)))
-                        (%pop-handler-frame! (%tc-fast) frame)
-                        r))))))
+                   (let ((entry-dw (macro-denv-dynwind (macro-thread-denv (macro-current-thread)))))
+                     (macro-dynamic-bind
+                      exception-handler
+                      (%mc-make-cleanup-eh
+                       cur-eh
+                       entry-dw
+                       (lambda ()
+                         (let* ((cst (%tc-fast))
+                                (saved (%st-handlers cst)))
+                           (%pop-handler-frame! cst frame)
+                           saved))
+                       (lambda (saved)
+                         (%st-handlers-set! (%tc-fast) saved)))
+                      (lambda ()
+                        (let ((r (thunk)))
+                          (%pop-handler-frame! (%tc-fast) frame)
+                          r)))))))
           (if return-fn
               (if (##values? res)
                   (##call-with-values (lambda () res) return-fn)
@@ -435,29 +436,30 @@
                                     ((eq? a2 %ABSENT) (proc a1))
                                     ((null? more)     (proc a1 a2))
                                     (else             (apply proc a1 a2 more)))
-                                  (macro-dynamic-bind
-                                   exception-handler
-                                   (lambda (exc)
-                                     (let* ((cst (%tc-fast))
-                                            (saved-h (%st-handlers cst)))
-                                       (%st-handlers-set!
-                                        cst
-                                        (if (eq? saved-h outer-handlers)
-                                            handlers
-                                            (append (%list-prefix-until handlers outer-handlers)
-                                                    saved-h)))
-                                       (let ((r (macro-dynamic-bind
-                                                 exception-handler
-                                                 cur-eh
-                                                 (lambda () (cur-eh exc)))))
-                                         (%st-handlers-set! (%tc-fast) saved-h)
-                                         r)))
-                                   (lambda ()
-                                     (cond
-                                       ((eq? a1 %ABSENT) (proc))
-                                       ((eq? a2 %ABSENT) (proc a1))
-                                       ((null? more)     (proc a1 a2))
-                                       (else             (apply proc a1 a2 more))))))))
+                                  (let ((entry-dw (macro-denv-dynwind (macro-thread-denv (macro-current-thread)))))
+                                    (macro-dynamic-bind
+                                     exception-handler
+                                     (%mc-make-cleanup-eh
+                                      cur-eh
+                                      entry-dw
+                                      (lambda ()
+                                        (let* ((cst (%tc-fast))
+                                               (saved-h (%st-handlers cst)))
+                                          (%st-handlers-set!
+                                           cst
+                                           (if (eq? saved-h outer-handlers)
+                                               handlers
+                                               (append (%list-prefix-until handlers outer-handlers)
+                                                       saved-h)))
+                                          saved-h))
+                                      (lambda (saved-h)
+                                        (%st-handlers-set! (%tc-fast) saved-h)))
+                                     (lambda ()
+                                       (cond
+                                         ((eq? a1 %ABSENT) (proc))
+                                         ((eq? a2 %ABSENT) (proc a1))
+                                         ((null? more)     (proc a1 a2))
+                                         (else             (apply proc a1 a2 more)))))))))
                          (let* ((cst (%tc-fast))
                                 (cur-h (%st-handlers cst)))
                            (%st-handlers-set!

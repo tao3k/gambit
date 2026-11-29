@@ -709,4 +709,63 @@
              (lambda () (saved-k 'go))
              (lambda () (set! log (cons 'c1-out log)))))))
       (test-equal '(c1-in c1-out t1-in t2-in t1-out) (reverse log))
-      (test-equal mc-before (length (srfi/226#%tc-mc (srfi/226#%tc-current)))))))
+      (test-equal mc-before (length (srfi/226#%tc-mc (srfi/226#%tc-current))))))
+
+  ;; 6. Transactional exception unwinding: when an escaping with-exception-catcher
+  ;;    outside a prompt catches an exception raised inside dynamic-wind, the
+  ;;    inner after-thunk MUST observe live enclosing prompt and marks, and
+  ;;    aborting to that prompt inside the after-thunk MUST succeed cleanly.
+  (let ((pt (make-continuation-prompt-tag 'tx-unwind-1))
+        (seen-mark #f)
+        (seen-prompt #f)
+        (mc-before (length (srfi/226#%tc-mc (srfi/226#%tc-current)))))
+    (test-equal '(caught tx-boom)
+      (with-exception-catcher
+       (lambda (e) (list 'caught e))
+       (lambda ()
+         (call-with-continuation-prompt
+          (lambda ()
+            (with-continuation-mark 'tx-k 'live-v
+              (dynamic-wind
+                (lambda () #!void)
+                (lambda () (raise 'tx-boom))
+                (lambda ()
+                  (set! seen-mark (continuation-mark-set-first (current-continuation-marks) 'tx-k))
+                  (set! seen-prompt (continuation-prompt-available? pt))))))
+          pt))))
+    (test-equal 'live-v seen-mark)
+    (test-equal #t seen-prompt)
+    (test-equal mc-before (length (srfi/226#%tc-mc (srfi/226#%tc-current)))))
+
+  (let ((pt (make-continuation-prompt-tag 'tx-unwind-abort))
+        (mc-before (length (srfi/226#%tc-mc (srfi/226#%tc-current)))))
+    (test-equal 'recovered-in-after
+      (with-exception-catcher
+       (lambda (e) (list 'unexpected e))
+       (lambda ()
+         (call-with-continuation-prompt
+          (lambda ()
+            (dynamic-wind
+              (lambda () #!void)
+              (lambda () (raise 'tx-boom-abort))
+              (lambda () (abort-current-continuation pt 'recovered-in-after))))
+          pt
+          (lambda (x) x)))))
+    (test-equal mc-before (length (srfi/226#%tc-mc (srfi/226#%tc-current)))))
+
+  ;; 7. Continuable with-exception-handler outside prompt + inner dynamic-wind:
+  ;;    MUST NOT prematurely run after-thunks before returning.
+  (let ((pt (make-continuation-prompt-tag 'tx-unwind-cont))
+        (after-cnt 0))
+    (test-equal '(body (cont sig) 0)
+      (with-exception-handler
+       (lambda (e) (list 'cont e))
+       (lambda ()
+         (call-with-continuation-prompt
+          (lambda ()
+            (dynamic-wind
+              (lambda () #!void)
+              (lambda () (list 'body (raise 'sig) after-cnt))
+              (lambda () (set! after-cnt (fx+ after-cnt 1)))))
+          pt))))
+    (test-equal 1 after-cnt)))

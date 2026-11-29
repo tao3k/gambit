@@ -460,3 +460,61 @@
     (for-each thread-join! threads)
     (test-equal num-threads (atomic-fxbox-ref ok-count))))
 
+;;;============================================================================
+;;; Transactional Exception Unwinding Across Chained Tail Handlers & Capabilities
+
+(let ()
+  ;; 7. Transactional exception unwinding across chained tail handlers, tail
+  ;;    capabilities, and prompts: inner dynamic-wind after-thunks MUST observe
+  ;;    live enclosing handlers & capabilities before each outer layer cleans up.
+  (let* ((eff (make-effect 'tx-tail-eff))
+         (seen-eff #f)
+         (seen-cap #f)
+         (mc-before (length (srfi/226#%tc-mc (srfi/226#%tc-current)))))
+    (test-equal '(caught tx-chain-boom)
+      (with-exception-catcher
+       (lambda (e) (list 'caught e))
+       (lambda ()
+         (with-handler ((tail: eff (x) (list 'handled x)))
+           (call-with-tail-capability
+            (lambda (x) (list 'cap-ok x))
+            (lambda (cap)
+              (call-with-continuation-prompt
+               (lambda ()
+                 (dynamic-wind
+                   (lambda () #!void)
+                   (lambda () (raise 'tx-chain-boom))
+                   (lambda ()
+                     (set! seen-eff (perform eff 7))
+                     (set! seen-cap (perform-cap cap 9)))))
+               (make-continuation-prompt-tag 'tx-chain-pt))))))))
+    (test-equal '(handled 7) seen-eff)
+    (test-equal '(cap-ok 9) seen-cap)
+    (test-equal mc-before (length (srfi/226#%tc-mc (srfi/226#%tc-current)))))
+
+  ;; 8. Bare (no-prompt) tail handler & tail capability transactional unwind.
+  (let* ((eff (make-effect 'tx-bare-eff))
+         (seen-eff #f)
+         (seen-cap #f))
+    (test-equal 'bare-eff-boom
+      (with-exception-catcher
+       (lambda (e) e)
+       (lambda ()
+         (with-handler ((tail: eff (x) (fx* x 2)))
+           (dynamic-wind
+             (lambda () #!void)
+             (lambda () (raise 'bare-eff-boom))
+             (lambda () (set! seen-eff (perform eff 21))))))))
+    (test-equal 42 seen-eff)
+    (test-equal 'bare-cap-boom
+      (with-exception-catcher
+       (lambda (e) e)
+       (lambda ()
+         (call-with-tail-capability
+          (lambda (x) (fx+ x 100))
+          (lambda (cap)
+            (dynamic-wind
+              (lambda () #!void)
+              (lambda () (raise 'bare-cap-boom))
+              (lambda () (set! seen-cap (perform-cap cap 5)))))))))
+    (test-equal 105 seen-cap)))

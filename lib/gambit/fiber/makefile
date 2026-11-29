@@ -6,7 +6,9 @@ SUBDIRS =
 HEADERS_SCM = fiber\#.scm _internal\#.scm
 MODULES_SCM = fiber.scm fiber.sld atomics.scm deque.scm context.scm \
   nursery.scm spawn.scm channel-ring.scm channel-send.scm channel-recv.scm \
-  channel.scm scheduler.scm test/test.scm
+  channel.scm scheduler.scm test/test.scm test/core.scm test/channels.scm \
+  test/oneshot-stack.scm test/wakeup-and-bridge.scm test/cleanup.scm \
+  test/nursery-lifecycle.scm
 MAIN_MODULES = fiber
 OTHER_RCFILES = makefile
 

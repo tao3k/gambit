@@ -140,6 +140,86 @@
               (hook phase))
           (loop (cdr fs))))))
 
+;; Unwind dynamic-wind after-thunks from `cur-dw` up to `lca(cur-dw, target-dw)`
+;; while keeping metacontinuation, marks, barriers, handlers, and capabilities
+;; intact, then invoke `continue-thunk` at the `lca` dynamic-wind boundary.
+(define (%mc-unwind-dw-to! cur-dw target-dw continue-thunk)
+  (let ((lca (%mc-dw-lca cur-dw target-dw)))
+    (let loop ((c cur-dw))
+      (if (or (eq? c lca) (fx= (macro-dynwind-level c) 0))
+          (continue-thunk)
+          (let ((c-cont (macro-dynwind-cont c))
+                (c-after (macro-dynwind-after c)))
+            (##continuation-graft-no-winding
+             c-cont
+             (lambda ()
+               (c-after)
+               (loop (macro-denv-dynwind (##continuation-denv c-cont))))))))))
+
+;; Closure code of Gambit's built-in ##with-exception-catcher handler.
+(define %gambit-catcher-eh-code
+  (with-exception-catcher
+   (lambda (e) e)
+   (lambda ()
+     (let ((eh (macro-current-exception-handler)))
+       (and (##closure? eh) (##closure-code eh))))))
+
+(define (%make-escaping-cleanup-eh-raw cur-eh entry-dw cleanup! restore!)
+  (lambda (exc)
+    (let ((cur-dw (macro-denv-dynwind (macro-thread-denv (macro-current-thread)))))
+      (if (and (not (eq? cur-dw entry-dw))
+               (fx> (macro-dynwind-level cur-dw) (macro-dynwind-level entry-dw)))
+          (%mc-unwind-dw-to!
+           cur-dw
+           entry-dw
+           (lambda ()
+             (let ((saved (cleanup!)))
+               (let ((r (macro-dynamic-bind
+                         exception-handler
+                         cur-eh
+                         (lambda () (cur-eh exc)))))
+                 (restore! saved)
+                 r))))
+          (let ((saved (cleanup!)))
+            (let ((r (macro-dynamic-bind
+                      exception-handler
+                      cur-eh
+                      (lambda () (cur-eh exc)))))
+              (restore! saved)
+              r))))))
+
+(define %mc-escaping-cleanup-eh-code
+  (let ()
+    (declare (inlining-limit 0))
+    (##closure-code (%make-escaping-cleanup-eh-raw #f #f #f #f))))
+
+;; Return #t iff `proc` is a known non-returning escaping exception handler
+;; (Gambit's built-in `with-exception-catcher` or a chained escaping cleanup
+;; wrapper created by `%mc-make-cleanup-eh`).
+(define (%mc-escaping-eh? proc)
+  (and (##closure? proc)
+       (let ((code (##closure-code proc)))
+         (or (and %gambit-catcher-eh-code (##eq? code %gambit-catcher-eh-code))
+             (##eq? code %mc-escaping-cleanup-eh-code)))))
+
+;; Wrap `cur-eh` in a scope-cleanup handler preserving `%mc-escaping-eh?`.
+;; When `cur-eh` is known to escape and inner `dynamic-wind` frames exist deeper
+;; than `entry-dw`, unwinds inner `dynamic-wind` after-thunks first while the
+;; scope remains live, then executes `cleanup!` and delegates to `cur-eh`.
+(define (%mc-make-cleanup-eh cur-eh entry-dw cleanup! restore!)
+  (if (%mc-escaping-eh? cur-eh)
+      (let ()
+        (declare (inlining-limit 0))
+        (%make-escaping-cleanup-eh-raw cur-eh entry-dw cleanup! restore!))
+      (lambda (exc)
+        (let ((saved (cleanup!)))
+          (let ((r (macro-dynamic-bind
+                    exception-handler
+                    cur-eh
+                    (lambda () (cur-eh exc)))))
+            (restore! saved)
+            r)))))
+
 (define (%make-mc-eh-trampoline prev-eh)
   (let ((box (cons prev-eh #f)))
     (let ((fn (lambda (exc)
@@ -205,36 +285,66 @@
                   (if (or (eq? scope self-tramp)
                           (not scope-is-tramp)
                           crossed-replay?)
-                      (let ((target-eh
-                             (if scope-is-tramp
-                                 (%mc-eh-trampoline-prev scope)
-                                 scope)))
-                        (%st-mc-set! st rest)
-                        (%st-marks-set! st (%pf-marks f))
-                        (%st-barriers-set! st (%pf-barriers f))
-                        (%st-handlers-set! st (%pf-handlers f))
-                        (if cur-re (%tc-rewind-escape-set! st #f))
-                        (let hloop ((hs next-hooks))
-                          (if (pair? hs)
-                              (begin
-                                ((car hs) 'unwind)
-                                (hloop (cdr hs)))))
-                        (let ((res
-                               (macro-dynamic-bind
-                                exception-handler
-                                target-eh
-                                (lambda () (target-eh exc)))))
-                          (%st-mc-set! st cur-mc)
-                          (%st-marks-set! st cur-marks)
-                          (%st-barriers-set! st cur-barriers)
-                          (%st-handlers-set! st cur-handlers)
-                          (if cur-re (%tc-rewind-escape-set! st cur-re))
-                          (let rloop ((hs next-hooks))
-                            (if (pair? hs)
-                                (begin
-                                  ((car hs) 'restore)
-                                  (rloop (cdr hs)))))
-                          res))
+                      (let* ((target-eh
+                              (if scope-is-tramp
+                                  (%mc-eh-trampoline-prev scope)
+                                  scope))
+                             (f-ek (%pf-escape-k f))
+                             (cur-dw (macro-denv-dynwind (macro-thread-denv (macro-current-thread))))
+                             (f-dw (and f-ek (macro-denv-dynwind (##continuation-denv f-ek)))))
+                        (if (and f-dw
+                                 (not (eq? cur-dw f-dw))
+                                 (fx> (macro-dynwind-level cur-dw) (macro-dynwind-level f-dw))
+                                 (%mc-escaping-eh? target-eh))
+                            ;; Transactional unwind: keep prompt/marks/barriers/handlers intact
+                            ;; while inner dynamic-wind after-thunks run up to `f-dw`, then pop
+                            ;; `f`, run unwind hooks in strict LIFO order, and delegate.
+                            (%mc-unwind-dw-to!
+                             cur-dw
+                             f-dw
+                             (lambda ()
+                               (let ((st2 (%tc-current)))
+                                 (%st-mc-set! st2 rest)
+                                 (%st-marks-set! st2 (%pf-marks f))
+                                 (%st-barriers-set! st2 (%pf-barriers f))
+                                 (%st-handlers-set! st2 (%pf-handlers f))
+                                 (if (%tc-rewind-escape st2) (%tc-rewind-escape-set! st2 #f))
+                                 (let hloop ((hs (reverse next-hooks)))
+                                   (if (pair? hs)
+                                       (begin
+                                         ((car hs) 'unwind)
+                                         (hloop (cdr hs)))))
+                                 (macro-dynamic-bind
+                                  exception-handler
+                                  target-eh
+                                  (lambda () (target-eh exc))))))
+                            (begin
+                              (%st-mc-set! st rest)
+                              (%st-marks-set! st (%pf-marks f))
+                              (%st-barriers-set! st (%pf-barriers f))
+                              (%st-handlers-set! st (%pf-handlers f))
+                              (if cur-re (%tc-rewind-escape-set! st #f))
+                              (let hloop ((hs (reverse next-hooks)))
+                                (if (pair? hs)
+                                    (begin
+                                      ((car hs) 'unwind)
+                                      (hloop (cdr hs)))))
+                              (let ((res
+                                     (macro-dynamic-bind
+                                      exception-handler
+                                      target-eh
+                                      (lambda () (target-eh exc)))))
+                                (%st-mc-set! st cur-mc)
+                                (%st-marks-set! st cur-marks)
+                                (%st-barriers-set! st cur-barriers)
+                                (%st-handlers-set! st cur-handlers)
+                                (if cur-re (%tc-rewind-escape-set! st cur-re))
+                                (let rloop ((hs next-hooks))
+                                  (if (pair? hs)
+                                      (begin
+                                        ((car hs) 'restore)
+                                        (rloop (cdr hs)))))
+                                res))))
                       ;; Foreign outer trampoline with no intervening replay/generator:
                       ;; our own prompt was already popped; delegate without popping outer mc.
                       (begin

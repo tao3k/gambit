@@ -95,9 +95,12 @@
   %return-oneshot-same-dynwind!))
 
 (##namespace ("srfi/226/unwind#"
+  %mc-dw-lca
+  %gambit-catcher-eh-code
+  %make-escaping-cleanup-eh-raw
+  %mc-escaping-cleanup-eh-code
   %make-mc-eh-trampoline
   %mc-eh-trampoline-code
-  %mc-eh-trampoline-prev
   %mc-unwind-and-raise!))
 
 (##namespace ("srfi/226/prompt#"

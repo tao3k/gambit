@@ -76,7 +76,11 @@ shift
 %mc-frame-unwind-hook
 %mc-frame-unwind-hook-set!
 %mc-eh-trampoline?
+%mc-eh-trampoline-prev
 %mc-ensure-tramp-denv
+%mc-escaping-eh?
+%mc-unwind-dw-to!
+%mc-make-cleanup-eh
 %mc-same-dynwind?
 %mc-dw-has-before?
 %mc-graft-with-winding-guard!

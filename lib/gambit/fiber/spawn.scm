@@ -57,39 +57,71 @@
                 gf)
               #f))
          (cur-eh (macro-current-exception-handler)))
-    (macro-dynamic-bind
-     exception-handler
-     (lambda (exc)
-       (let ((returned? #f)
-             (prev-in-eh? in-eh?)
-             (eh-tc (%get-tc)))
-         (if eh-tc (%tc-rewind-escape-set! eh-tc #f))
-         (set! in-eh? #t)
-         (dynamic-wind
-          (lambda () #!void)
-          (lambda ()
-            (let ((res (macro-dynamic-bind
-                        exception-handler
-                        cur-eh
-                        (lambda () (cur-eh exc)))))
-              (set! returned? #t)
-              res))
-          (lambda ()
-            (set! in-eh? prev-in-eh?)
-            (let ((cur-tc (%get-tc)))
-              (if (and (not returned?)
-                       (not suspended?)
-                       (not (%tc-rewind-suspending? cur-tc)))
-                  (begin
-                    (if guard-frame (%mc-pop-guard! guard-frame))
-                    (run-once!))))))))
-     (lambda ()
+    (cond
+      ((and guard-frame
+            (%mc-eh-trampoline? cur-eh)
+            (%mc-escaping-eh? (%mc-eh-trampoline-prev cur-eh)))
        (call-with-values
         thunk
         (lambda vals
-          (if guard-frame (%mc-pop-guard! guard-frame))
+          (%mc-pop-guard! guard-frame)
           (run-once!)
-          (apply values vals)))))))
+          (apply values vals))))
+      ((%mc-escaping-eh? cur-eh)
+       (let ((entry-dw (macro-denv-dynwind (macro-thread-denv (macro-current-thread)))))
+         (macro-dynamic-bind
+          exception-handler
+          (%mc-make-cleanup-eh
+           cur-eh
+           entry-dw
+           (lambda ()
+             (let ((eh-tc (%get-tc)))
+               (if eh-tc (%tc-rewind-escape-set! eh-tc #f)))
+             (if guard-frame (%mc-pop-guard! guard-frame))
+             (run-once!)
+             #f)
+           (lambda (_) #!void))
+          (lambda ()
+            (call-with-values
+             thunk
+             (lambda vals
+               (if guard-frame (%mc-pop-guard! guard-frame))
+               (run-once!)
+               (apply values vals)))))))
+      (else
+       (macro-dynamic-bind
+        exception-handler
+        (lambda (exc)
+          (let ((returned? #f)
+                (prev-in-eh? in-eh?)
+                (eh-tc (%get-tc)))
+            (if eh-tc (%tc-rewind-escape-set! eh-tc #f))
+            (set! in-eh? #t)
+            (dynamic-wind
+             (lambda () #!void)
+             (lambda ()
+               (let ((res (macro-dynamic-bind
+                           exception-handler
+                           cur-eh
+                           (lambda () (cur-eh exc)))))
+                 (set! returned? #t)
+                 res))
+             (lambda ()
+               (set! in-eh? prev-in-eh?)
+               (let ((cur-tc (%get-tc)))
+                 (if (and (not returned?)
+                          (not suspended?)
+                          (not (%tc-rewind-suspending? cur-tc)))
+                     (begin
+                       (if guard-frame (%mc-pop-guard! guard-frame))
+                       (run-once!))))))))
+        (lambda ()
+          (call-with-values
+           thunk
+           (lambda vals
+             (if guard-frame (%mc-pop-guard! guard-frame))
+             (run-once!)
+             (apply values vals)))))))))
 
 (define (fiber-worker-count)
   (%sched-num-workers (%wctx-sched (%current-wctx))))

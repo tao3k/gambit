@@ -183,39 +183,76 @@
               #f))
          (cur-eh (macro-current-exception-handler)))
     (%nursery-err-handler-set! n child-eh)
-    (macro-dynamic-bind
-     exception-handler
-     (lambda (exc)
-       (let ((returned? #f)
-             (prev-in-eh? in-eh?)
-             (eh-tc (%get-tc)))
-         (if eh-tc (%tc-rewind-escape-set! eh-tc #f))
-         (set! in-eh? #t)
-         (dynamic-wind
-          (lambda () #!void)
-          (lambda ()
-            (let ((res (macro-dynamic-bind
-                        exception-handler
-                        cur-eh
-                        (lambda () (cur-eh exc)))))
-              (set! returned? #t)
-              res))
-          (lambda ()
-            (set! in-eh? prev-in-eh?)
-            (let ((cur-tc (%get-tc)))
-              (if (and (not returned?)
-                       (not suspended?)
-                       (not (%tc-rewind-suspending? cur-tc)))
-                  (begin
-                    (if guard-frame (%mc-pop-guard! guard-frame))
-                    (%nursery-record-error! n exc)
-                    (%nursery-teardown! n joined-box))))))))
-     (lambda ()
+    (cond
+      ((and guard-frame
+            (%mc-eh-trampoline? cur-eh)
+            (%mc-escaping-eh? (%mc-eh-trampoline-prev cur-eh)))
        (call-with-values
         (lambda () (proc n))
         (lambda vals
-          (if guard-frame (%mc-pop-guard! guard-frame))
+          (%mc-pop-guard! guard-frame)
           (%nursery-teardown! n joined-box)
           (if (%nursery-has-err? n)
               (raise (%nursery-first-err n))
-              (apply values vals))))))))
+              (apply values vals)))))
+      ((%mc-escaping-eh? cur-eh)
+       (let ((entry-dw (macro-denv-dynwind (macro-thread-denv (macro-current-thread)))))
+         (macro-dynamic-bind
+          exception-handler
+          (%mc-make-cleanup-eh
+           cur-eh
+           entry-dw
+           (lambda ()
+             (let ((eh-tc (%get-tc)))
+               (if eh-tc (%tc-rewind-escape-set! eh-tc #f)))
+             (if guard-frame (%mc-pop-guard! guard-frame))
+             (%fxatom-cas-seq! (%nursery-cancelled n) 0 1)
+             (%nursery-teardown! n joined-box)
+             #f)
+           (lambda (_) #!void))
+          (lambda ()
+            (call-with-values
+             (lambda () (proc n))
+             (lambda vals
+               (if guard-frame (%mc-pop-guard! guard-frame))
+               (%nursery-teardown! n joined-box)
+               (if (%nursery-has-err? n)
+                   (raise (%nursery-first-err n))
+                   (apply values vals))))))))
+      (else
+       (macro-dynamic-bind
+        exception-handler
+        (lambda (exc)
+          (let ((returned? #f)
+                (prev-in-eh? in-eh?)
+                (eh-tc (%get-tc)))
+            (if eh-tc (%tc-rewind-escape-set! eh-tc #f))
+            (set! in-eh? #t)
+            (dynamic-wind
+             (lambda () #!void)
+             (lambda ()
+               (let ((res (macro-dynamic-bind
+                           exception-handler
+                           cur-eh
+                           (lambda () (cur-eh exc)))))
+                 (set! returned? #t)
+                 res))
+             (lambda ()
+               (set! in-eh? prev-in-eh?)
+               (let ((cur-tc (%get-tc)))
+                 (if (and (not returned?)
+                          (not suspended?)
+                          (not (%tc-rewind-suspending? cur-tc)))
+                     (begin
+                       (if guard-frame (%mc-pop-guard! guard-frame))
+                       (%nursery-record-error! n exc)
+                       (%nursery-teardown! n joined-box))))))))
+        (lambda ()
+          (call-with-values
+           (lambda () (proc n))
+           (lambda vals
+             (if guard-frame (%mc-pop-guard! guard-frame))
+             (%nursery-teardown! n joined-box)
+             (if (%nursery-has-err? n)
+                 (raise (%nursery-first-err n))
+                 (apply values vals))))))))))
