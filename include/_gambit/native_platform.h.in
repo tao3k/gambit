@@ -228,6 +228,9 @@ typedef struct ___global_slot_store_struct {
   ___global_slot_page *pages;
   ___SIZE_T count;
   ___SCMOBJ unbound;
+  /* 0 = no overrides, (___WORD)g = sole overridden global (e.g. boot call/cc),
+   * 1 = multiple distinct globals overridden (check prim_override_bits). */
+  ___WORD prim_override_sole_glo;
   ___UWORD prim_override_bits[4];
   ___global_slot_page *inline_pages[___GLOBAL_INLINE_PAGES];
 } ___global_slot_store;

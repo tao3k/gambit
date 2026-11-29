@@ -37,12 +37,17 @@ ___HIDDEN ___SCMOBJ primitive_value(___virtual_machine_state vm, ___glo_struct *
   if (___WORD_LOAD_ACQUIRE(&g->primitive_set))
     return ___WORD_LOAD_ACQUIRE(&g->primitive_value);
 #else
-  if (___EXPECT_TRUE(vm != 0 && vm->glos != 0 && g->val >= 0)) {
-    ___SIZE_T uid = ___CAST(___SIZE_T, g->val);
-    ___UWORD mask = ___CAST(___UWORD, 1) << (uid % ___WORD_WIDTH);
-    if (___EXPECT_TRUE((___CAST(___UWORD, ___WORD_LOAD_ACQUIRE(
-          &vm->glos->prim_override_bits[(uid / ___WORD_WIDTH) & 3])) & mask) == 0))
+  if (___EXPECT_TRUE(vm != 0 && vm->glos != 0)) {
+    ___WORD sole = ___WORD_LOAD_ACQUIRE(&vm->glos->prim_override_sole_glo);
+    if (___EXPECT_TRUE(sole != ___CAST(___WORD, g) && sole != 1))
       return ___PRMCELL(g->prm);
+    if (___EXPECT_TRUE(g->val >= 0)) {
+      ___SIZE_T uid = ___CAST(___SIZE_T, g->val);
+      ___UWORD mask = ___CAST(___UWORD, 1) << (uid % ___WORD_WIDTH);
+      if (___EXPECT_TRUE((___CAST(___UWORD, ___WORD_LOAD_ACQUIRE(
+            &vm->glos->prim_override_bits[(uid / ___WORD_WIDTH) & 3])) & mask) == 0))
+        return ___PRMCELL(g->prm);
+    }
   }
   {
     ___global_slot_page *page=___global_page(vm,g->val);
@@ -90,6 +95,14 @@ ___processor_state ps; ___glo_struct *g; ___SCMOBJ value;)
     ___UWORD bmask = ___CAST(___UWORD, 1) << (uid % ___WORD_WIDTH);
     ___WORD_STORE_RELEASE(&vm->glos->prim_override_bits[bidx],
                           ___CAST(___UWORD, ___WORD_LOAD_ACQUIRE(&vm->glos->prim_override_bits[bidx])) | bmask);
+    {
+      ___WORD gptr = ___CAST(___WORD, g);
+      ___WORD sole = ___WORD_LOAD_ACQUIRE(&vm->glos->prim_override_sole_glo);
+      if (sole == 0)
+        ___WORD_STORE_RELEASE(&vm->glos->prim_override_sole_glo, gptr);
+      else if (sole != gptr && sole != 1)
+        ___WORD_STORE_RELEASE(&vm->glos->prim_override_sole_glo, 1);
+    }
   }
 #endif
   ___MUTEX_UNLOCK(___GSTATE->mem.global_gate);

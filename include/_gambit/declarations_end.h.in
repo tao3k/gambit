@@ -85,12 +85,17 @@ static ___SCMOBJ ___binding_primitive(___virtual_machine_state vm, ___glo_struct
   if (___WORD_LOAD_ACQUIRE(&global->primitive_set))
     return ___WORD_LOAD_ACQUIRE(&global->primitive_value);
 #else
-  if (___EXPECT_TRUE(vm != 0 && vm->glos != 0 && global->val >= 0)) {
-    ___SIZE_T uid = ___CAST(___SIZE_T, global->val);
-    ___UWORD mask = ___CAST(___UWORD, 1) << (uid % ___WORD_WIDTH);
-    if (___EXPECT_TRUE((___CAST(___UWORD, ___WORD_LOAD_ACQUIRE(
-          &vm->glos->prim_override_bits[(uid / ___WORD_WIDTH) & 3])) & mask) == 0))
+  if (___EXPECT_TRUE(vm != 0 && vm->glos != 0)) {
+    ___WORD sole = ___WORD_LOAD_ACQUIRE(&vm->glos->prim_override_sole_glo);
+    if (___EXPECT_TRUE(sole != ___CAST(___WORD, global) && sole != 1))
       return ___PRMCELL(global->prm);
+    if (___EXPECT_TRUE(global->val >= 0)) {
+      ___SIZE_T uid = ___CAST(___SIZE_T, global->val);
+      ___UWORD mask = ___CAST(___UWORD, 1) << (uid % ___WORD_WIDTH);
+      if (___EXPECT_TRUE((___CAST(___UWORD, ___WORD_LOAD_ACQUIRE(
+            &vm->glos->prim_override_bits[(uid / ___WORD_WIDTH) & 3])) & mask) == 0))
+        return ___PRMCELL(global->prm);
+    }
   }
   {
     ___global_slot_page *page=___global_page(vm,global->val);
@@ -188,18 +193,11 @@ ___BINDING_FAST_ATTR ___SCMOBJ ___binding_prm_load
    (___processor_state ___ps, ___virtual_machine_state vm, ___glo_struct *global)
 {
 #ifndef ___SINGLE_VM
-  if (___EXPECT_TRUE(vm != 0))
+  if (___EXPECT_TRUE(vm != 0 && vm->glos != 0))
     {
-      ___global_slot_store *store = vm->glos;
-      int id = global->val;
-      if (___EXPECT_TRUE(store != 0 && id >= 0))
-        {
-          ___SIZE_T uid = ___CAST(___SIZE_T, id);
-          ___UWORD mask = ___CAST(___UWORD, 1) << (uid % ___WORD_WIDTH);
-          if (___EXPECT_TRUE((___CAST(___UWORD, ___WORD_LOAD_RELAXED(
-                &store->prim_override_bits[(uid / ___WORD_WIDTH) & 3])) & mask) == 0))
-            return ___PRMCELL(global->prm);
-        }
+      ___WORD sole = ___WORD_LOAD_RELAXED(&vm->glos->prim_override_sole_glo);
+      if (___EXPECT_TRUE(sole != ___CAST(___WORD, global) && sole != 1))
+        return ___PRMCELL(global->prm);
     }
 #endif
   return ___binding_prm_slow(___ps, vm, global);

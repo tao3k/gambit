@@ -242,10 +242,12 @@ MemoryBarrier()
 #define ___ORDERED_WORD_NATIVE 1
 #define ___WORD_LOAD_ACQUIRE(p) __atomic_load_n(p,__ATOMIC_ACQUIRE)
 #define ___WORD_LOAD_RELAXED(p) __atomic_load_n(p,__ATOMIC_RELAXED)
+#define ___WORD_LOAD_SEQ_CST(p) __atomic_load_n(p,__ATOMIC_SEQ_CST)
 #define ___WORD_STORE_RELEASE(p,v) __atomic_store_n(p,v,__ATOMIC_RELEASE)
 #define ___WORD_STORE_RELAXED(p,v) __atomic_store_n(p,v,__ATOMIC_RELAXED)
 #define ___WORD_FETCH_ADD_RELAXED(p,v) __atomic_fetch_add(p,v,__ATOMIC_RELAXED)
 #define ___WORD_FETCH_ADD_RELEASE(p,v) __atomic_fetch_add(p,v,__ATOMIC_RELEASE)
+#define ___WORD_FETCH_ADD_SEQ_CST(p,v) __atomic_fetch_add(p,v,__ATOMIC_SEQ_CST)
 #define ___WORD_FETCH_OR_RELEASE(p,v)  __atomic_fetch_or(p,v,__ATOMIC_RELEASE)
 #define ___WORD_FETCH_AND_RELEASE(p,v) __atomic_fetch_and(p,v,__ATOMIC_RELEASE)
 #define ___WORD_CAS_ACQUIRE(p,expected,v) \
@@ -281,6 +283,8 @@ ___CAST(___WORD,_InterlockedAnd64(___CAST(LONG64 volatile*,p),___CAST(LONG64,v))
 #endif
 #define ___WORD_FETCH_ADD_RELAXED(p,v) ___FETCH_AND_ADD_WORD(p,v)
 #define ___WORD_FETCH_ADD_RELEASE(p,v) ___FETCH_AND_ADD_WORD(p,v)
+#define ___WORD_FETCH_ADD_SEQ_CST(p,v) ___FETCH_AND_ADD_WORD(p,v)
+#define ___WORD_LOAD_SEQ_CST(p) (___SHARED_MEMORY_BARRIER(), ___WORD_LOAD_ACQUIRE(p))
 ___ORDERED_WORD_INLINE int ___word_cas_acquire_win32
    (___VOLATILE ___WORD *p, ___WORD *expected, ___WORD v)
 {
@@ -297,11 +301,13 @@ ___word_cas_acquire_win32((p),&(expected),(v))
 #define ___ORDERED_WORD_NATIVE 0
 #define ___WORD_LOAD_ACQUIRE(p) (*(p))
 #define ___WORD_LOAD_RELAXED(p) (*(p))
+#define ___WORD_LOAD_SEQ_CST(p) (*(p))
 #define ___WORD_STORE_RELEASE(p,v) (*(p)=(v))
 #define ___WORD_STORE_RELAXED(p,v) (*(p)=(v))
 /* Ticket locks are erased for the no-thread system. */
 #define ___WORD_FETCH_ADD_RELAXED(p,v) ___FETCH_AND_ADD_WORD(p,v)
 #define ___WORD_FETCH_ADD_RELEASE(p,v) ___FETCH_AND_ADD_WORD(p,v)
+#define ___WORD_FETCH_ADD_SEQ_CST(p,v) ___FETCH_AND_ADD_WORD(p,v)
 ___ORDERED_WORD_INLINE ___WORD ___word_fetch_or_seq
    (___VOLATILE ___WORD *p, ___WORD mask)
 {

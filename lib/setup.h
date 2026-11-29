@@ -103,6 +103,15 @@ extern int ___leave_blocking_ffi_all
    ___P((___processor_state ___ps),
         ());
 
+extern void ___gc_primlock_wait_slow
+   ___P((volatile ___WORD *current,
+         ___WORD ticket),
+        ());
+
+extern void ___gc_primlock_wake_all
+   ___P((volatile ___WORD *current),
+        ());
+
 extern ___SCMOBJ ___current_vm_resize_ticket(___PSD ___SCMOBJ thunk, int target);
 extern ___SCMOBJ ___startup_ready_status(___PSD ___SCMOBJ ticket);
 extern ___SCMOBJ ___startup_ready(___PSDNC);

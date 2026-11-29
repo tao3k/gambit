@@ -310,17 +310,13 @@ ___HIDDEN ___BOOL try_local_young_still_gc
 
   if (!tr.aborted)
     {
-      /* Abort conservatively if older stack sections exist below stack_break
-       * (encoded as a raw non-sentinel fixnum link): older frames may retain
-       * pointers to young_still_objs_ that this single-section walk does not scan. */
-      ___WORD next_cf = ___FP_STK(fp, -___BREAK_FRAME_NEXT);
-      if (___FIXNUMP(next_cf))
-        {
-          if (next_cf != ___END_OF_CONT_MARKER)
-            tr.aborted = 1;
-        }
+      /* Check captured continuation link at break frame; abort on chained
+       * multi-section stacks whose older sections are not walked locally. */
+      ___WORD break_next = ___FP_STK(fp, -___BREAK_FRAME_NEXT);
+      if (___FIXNUMP(break_next) && break_next != ___END_OF_CONT_MARKER)
+        tr.aborted = 1;
       else
-        local_tracer_mark_obj(&tr, next_cf);
+        local_tracer_mark_obj(&tr, break_next);
     }
 
   /* 3. Drain transitive local worklist (cycle-safe via tr.visited & STILL_MARK) */
@@ -631,10 +627,22 @@ static inline void local_mov_sweep_young_still
 #endif
 }
 
-___HIDDEN ___BOOL try_local_movable_nursery_gc (___processor_state ___ps)
+___HIDDEN ___BOOL try_local_movable_nursery_gc_ext
+   (___processor_state ___ps,
+    ___WORD *start_fp,
+    ___WORD start_ra,
+    int start_carry,
+    ___SIZE_TS min_free_words,
+    ___SCMOBJ *extra1, ___SIZE_TS extra1_n,
+    ___SCMOBJ *extra2, ___SIZE_TS extra2_n,
+    ___SCMOBJ *extra3, ___SIZE_TS extra3_n)
 {
 #if defined(___USE_HANDLES) || defined(___GAMBIT_REST_OBSERVATION) || defined(___GAMBIT_DEV_RESTORE_PROBE) || (___WS != 8)
-  (void)___ps;
+  (void)___ps; (void)start_fp; (void)start_ra; (void)start_carry;
+  (void)min_free_words;
+  (void)extra1; (void)extra1_n;
+  (void)extra2; (void)extra2_n;
+  (void)extra3; (void)extra3_n;
   return 0;
 #else
   ___virtual_machine_state vm;
@@ -644,9 +652,10 @@ ___HIDDEN ___BOOL try_local_movable_nursery_gc (___processor_state ___ps)
   ___SIZE_TS used_words;
   ___local_mov_compactor mc;
   ___WORD *fp;
-  ___WORD ra = 0;
-  int carry = 0;
+  ___WORD ra;
+  int carry;
   int i;
+  ___SIZE_TS ei;
   int has_young_still;
   unsigned int scan_idx = 0u;
   unsigned int still_scan_idx = 0u;
@@ -654,6 +663,10 @@ ___HIDDEN ___BOOL try_local_movable_nursery_gc (___processor_state ___ps)
   if (___ps == 0 || ___ps != ___PSTATE || !___lifecycle_gc_admitted(___ps))
     return 0;
   if (___ps->primlock_depth != 0)
+    return 0;
+  if (min_free_words < 4096)
+    min_free_words = 4096;
+  if (min_free_words > (___MSECTION_SIZE >> 1))
     return 0;
 
   vm = ___VMSTATE_FROM_PSTATE(___ps);
@@ -675,8 +688,11 @@ ___HIDDEN ___BOOL try_local_movable_nursery_gc (___processor_state ___ps)
     return 0;
 
   ctx = ___ps->context;
-  if (ctx == 0 || ctx->fp == 0 || ctx->stack_break == 0 ||
+  if (ctx == 0 || start_fp == 0 || ctx->stack_break == 0 ||
       ___ps->mem.heap_msection_ == 0)
+    return 0;
+  if (start_fp > ctx->stack_break ||
+      (ctx->stack_limit != 0 && start_fp < ctx->stack_limit))
     return 0;
 
   hp = ctx->hp;
@@ -687,7 +703,7 @@ ___HIDDEN ___BOOL try_local_movable_nursery_gc (___processor_state ___ps)
   used_words = (___SIZE_TS)(hp - heap_lo);
   if (used_words < 4096)
     return 0;
-  if (___ps->mem.alloc_heap_limit_ <= heap_lo + ___MSECTION_FUDGE + 4096)
+  if (___ps->mem.alloc_heap_limit_ <= heap_lo + ___MSECTION_FUDGE + min_free_words)
     return 0;
 
   has_young_still = (___ps->mem.young_still_objs_ != 0);
@@ -732,6 +748,15 @@ ___HIDDEN ___BOOL try_local_movable_nursery_gc (___processor_state ___ps)
     local_mov_mark(&mc, ctx->saved[i]);
   for (i = 0; i < 2 && !mc.aborted; i++)
     local_mov_mark(&mc, ctx->type_cache[i]);
+  if (extra1 != 0)
+    for (ei = 0; ei < extra1_n && !mc.aborted; ei++)
+      local_mov_mark(&mc, extra1[ei]);
+  if (extra2 != 0)
+    for (ei = 0; ei < extra2_n && !mc.aborted; ei++)
+      local_mov_mark(&mc, extra2[ei]);
+  if (extra3 != 0)
+    for (ei = 0; ei < extra3_n && !mc.aborted; ei++)
+      local_mov_mark(&mc, extra3[ei]);
   /* processor_scmobj is cross-core-visible (work-stealing runqueue & locks):
    * read atomically without mutating in Pass 2; abort conservatively if any
    * slot points into this processor's movable young nursery. */
@@ -755,7 +780,9 @@ ___HIDDEN ___BOOL try_local_movable_nursery_gc (___processor_state ___ps)
         }
     }
 
-  fp = ctx->fp;
+  fp = start_fp;
+  ra = start_ra;
+  carry = start_carry;
   if (fp > ctx->stack_break)
     mc.aborted = 1;
   while (!mc.aborted && fp != ctx->stack_break)
@@ -789,18 +816,11 @@ ___HIDDEN ___BOOL try_local_movable_nursery_gc (___processor_state ___ps)
 
   if (!mc.aborted)
     {
-      /* Abort conservatively if older stack sections exist below stack_break
-       * (encoded as a raw non-sentinel fixnum link): older frames may retain
-       * pointers into [heap_lo, hp) or young_still_objs_ that cannot be traced
-       * or remapped by this single-section local compaction. */
-      ___WORD next_cf = ___FP_STK(fp, -___BREAK_FRAME_NEXT);
-      if (___FIXNUMP(next_cf))
-        {
-          if (next_cf != ___END_OF_CONT_MARKER)
-            mc.aborted = 1;
-        }
+      ___WORD break_next = ___FP_STK(fp, -___BREAK_FRAME_NEXT);
+      if (___FIXNUMP(break_next) && break_next != ___END_OF_CONT_MARKER)
+        mc.aborted = 1;
       else
-        local_mov_mark(&mc, next_cf);
+        local_mov_mark(&mc, break_next);
     }
 
   /* Unified BFS drain over discovered live movable + non-leaf young-still objects */
@@ -843,9 +863,9 @@ ___HIDDEN ___BOOL try_local_movable_nursery_gc (___processor_state ___ps)
         }
     }
 
-  /* Ensure compaction frees substantial space before soft limit (no thrashing) */
+  /* Ensure compaction frees requested room before soft limit (no thrashing) */
   if (!mc.aborted &&
-      heap_lo + mc.total_live_words + 4096 > ___ps->mem.alloc_heap_limit_ - ___MSECTION_FUDGE)
+      heap_lo + mc.total_live_words + min_free_words > ___ps->mem.alloc_heap_limit_ - ___MSECTION_FUDGE)
     mc.aborted = 1;
 
   if (mc.aborted)
@@ -920,12 +940,21 @@ ___HIDDEN ___BOOL try_local_movable_nursery_gc (___processor_state ___ps)
       ctx->saved[i] = local_mov_remap(&mc, ctx->saved[i]);
     for (i = 0; i < 2; i++)
       ctx->type_cache[i] = local_mov_remap(&mc, ctx->type_cache[i]);
+    if (extra1 != 0)
+      for (ei = 0; ei < extra1_n; ei++)
+        extra1[ei] = local_mov_remap(&mc, extra1[ei]);
+    if (extra2 != 0)
+      for (ei = 0; ei < extra2_n; ei++)
+        extra2[ei] = local_mov_remap(&mc, extra2[ei]);
+    if (extra3 != 0)
+      for (ei = 0; ei < extra3_n; ei++)
+        extra3[ei] = local_mov_remap(&mc, extra3[ei]);
     /* processor_scmobj was verified free of local movable nursery pointers in
      * Pass 1 and must not be written here while peer cores access it atomically. */
 
-    fp = ctx->fp;
-    ra = 0;
-    carry = 0;
+    fp = start_fp;
+    ra = start_ra;
+    carry = start_carry;
     while (fp != ctx->stack_break)
       {
         ___frame_descriptor descriptor;
@@ -963,6 +992,94 @@ ___HIDDEN ___BOOL try_local_movable_nursery_gc (___processor_state ___ps)
     return 1;
   }
 #endif
+}
+
+___HIDDEN ___BOOL try_local_movable_nursery_gc (___processor_state ___ps)
+{
+  if (___ps == 0 || ___ps->context == 0)
+    return 0;
+  return try_local_movable_nursery_gc_ext(
+    ___ps, ___ps->context->fp, 0, 0, 4096,
+    0, 0, 0, 0, 0, 0);
+}
+
+___BOOL ___rest_try_local_nursery_gc
+   (___processor_state ps,
+    ___WORD *saved_fp,
+    ___WORD na,
+    ___WORD caller_ra,
+    ___SCMOBJ *callee_slot,
+    ___SCMOBJ *key_vals,
+    ___WORD nb_key,
+    ___WORD pending,
+    ___WORD np,
+    ___WORD stack_slots)
+{
+  ___processor_state ___ps = ps;
+  ___virtual_machine_state vm;
+  ___WORD words, pairs, payload;
+  ___WORD pair_words = (___WORD)(___PAIR_SIZE + ___PAIR_BODY);
+  ___WORD *caller_fp;
+  ___SIZE_TS min_free;
+
+  if (!___ps || ___ps != ___PSTATE || !___ps->context || !saved_fp ||
+      na < 0 || nb_key < 0 || pending < 0 || np < 0 || stack_slots < 0 ||
+      !caller_ra)
+    return 0;
+  if (nb_key > 0 && !key_vals)
+    return 0;
+  if (!___rest_hooks_gate_closed() || ___rest_planted_short())
+    return 0;
+  if (!___rest_stack_slots_fit(___ps, saved_fp, stack_slots))
+    return 0;
+
+  vm = ___VMSTATE_FROM_PSTATE(___ps);
+  if (vm == 0)
+    return 0;
+#ifndef ___DISABLE_GENERATIONAL_GC
+  if (___EXPECT_FALSE(___WORD_LOAD_RELAXED(&vm->mem.phantom_gc_needed_) != 0))
+    return 0;
+#endif
+
+  if (pending != 0 && pair_words > ((___WORD)((~(___UWORD)0) >> 1)) / pending)
+    return 0;
+  pairs = pending * pair_words;
+  if (pairs > ((___WORD)((~(___UWORD)0) >> 1)) - np)
+    return 0;
+  payload = pairs + np;
+  if (payload > ((___WORD)((~(___UWORD)0) >> 1)) - (___WORD)___VECTOR_BODY)
+    return 0;
+  words = payload + (___WORD)___VECTOR_BODY;
+  if ((___SIZE_TS)words > (___MSECTION_SIZE >> 1))
+    return 0;
+  min_free = (___SIZE_TS)words + 4096;
+
+  if (!current_heap_interval_matches(___ps, ___ps->context->hp))
+    return 0;
+  caller_fp = saved_fp + na;
+  if (caller_fp > ___ps->context->stack_break ||
+      (___ps->context->stack_limit != 0 && caller_fp < ___ps->context->stack_limit))
+    return 0;
+
+  if (!try_local_movable_nursery_gc_ext(
+        ___ps,
+        caller_fp,
+        caller_ra,
+        1,
+        min_free,
+        callee_slot, callee_slot ? 1 : 0,
+        ___CAST(___SCMOBJ*, saved_fp), (___SIZE_TS)na,
+        key_vals, (___SIZE_TS)nb_key))
+    return 0;
+
+  ___ps->mem.alloc_heap_ptr_ = ___ps->context->hp;
+  ___ps->heap_limit = ___ps->mem.alloc_heap_limit_ - ___MSECTION_FUDGE;
+  publish_fast_span(___ps);
+  ___refresh_interrupts_pstate(___ps);
+  return ___ps->context->hp != 0 &&
+         ___ps->heap_limit != 0 &&
+         ___ps->context->hp <= ___ps->heap_limit &&
+         (___SIZE_TS)(___ps->heap_limit - ___ps->context->hp) >= (___SIZE_TS)words;
 }
 
 #endif /* ___LOCAL_NURSERY_INC */

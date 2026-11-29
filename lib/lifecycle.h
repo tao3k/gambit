@@ -448,6 +448,20 @@ extern ___BOOL ___rest_extend_interval(___processor_state ps,
 extern ___BOOL ___rest_take_free_section(___processor_state ps,
                                         ___WORD pending, ___WORD np,
                                         ___WORD stack_slots);
+/* Independent processor-local nursery compaction for rest-parameter handlers.
+ * Traces caller frames, callee closure, pushed arguments, and keyword values
+ * when no young references have escaped, reclaiming the current nursery
+ * msection in-place with zero global STW and zero heap growth. */
+extern ___BOOL ___rest_try_local_nursery_gc(___processor_state ps,
+                                            ___WORD *saved_fp,
+                                            ___WORD na,
+                                            ___WORD caller_ra,
+                                            ___SCMOBJ *callee_slot,
+                                            ___SCMOBJ *key_vals,
+                                            ___WORD nb_key,
+                                            ___WORD pending,
+                                            ___WORD np,
+                                            ___WORD stack_slots);
 /* The argument window ends at the caller frame. ra is that frame's return
  * label, stored by the caller before collection. The chain must land on
  * stack_past without reading an incomplete descriptor. */

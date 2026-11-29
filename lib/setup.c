@@ -1215,7 +1215,7 @@ ___PSDKR)
               uint32_t waiter_word = expected_base | 1u;
               while ((__atomic_load_n(&life->fast_bar_gen, __ATOMIC_ACQUIRE) >> 1) == my_gen)
                 {
-                  if (spins < 2048)
+                  if (spins < 4096)
                     {
                       ___CPU_RELAX();
                       spins++;
@@ -1906,6 +1906,21 @@ void ___leave_blocking_ffi_nodrain(___processor_state ___ps)
         spins++;
       }
   }
+  /* Post-spin lock-free retry: if the brief sync operation completed while
+   * spinning, re-enter the idle FFI gate directly without SYNC_PART_LOCK. */
+  if (sync_ffi_gate_try_enter(life))
+    {
+      if (SYNC_PARKED_LOAD(life, id))
+        {
+          SYNC_PARKED_STORE(life, id, 0);
+          SYNC_PARKED_COUNT_DEC(life);
+        }
+      ___ps->ffi_park_depth = 0;
+      ___ps->mem.satb_active_ =
+        (___WORD_LOAD_ACQUIRE(&___vms->mem.major_phase_) == ___GC_MAJOR_MARKING) ? 1 : 0;
+      sync_ffi_gate_leave(life);
+      return;
+    }
   SYNC_PART_LOCK(life);
   while (life->sync_op_state != SYNC_OP_IDLE)
     SYNC_PART_WAIT(life);
@@ -1941,6 +1956,112 @@ ___processor_state ___ps;)
     ___lifecycle_drain(___ps);
 #else
   ___leave_blocking_ffi_nodrain(___ps);
+#endif
+}
+
+
+#ifndef ___SINGLE_THREADED_VMS
+#define ___GC_PRIMLOCK_WAIT_BUCKETS 64u
+typedef struct ___gc_primlock_bucket_struct
+{
+  uint32_t sleepers;
+  char pad[124];
+} ___gc_primlock_bucket;
+
+static ___gc_primlock_bucket gc_primlock_sleepers[___GC_PRIMLOCK_WAIT_BUCKETS];
+
+static inline unsigned int gc_primlock_bucket_idx(const volatile ___WORD *current)
+{
+  uintptr_t p = ___CAST(uintptr_t, current);
+  return (unsigned int)(((p >> 3) ^ (p >> 9) ^ (p >> 15)) &
+                        (___GC_PRIMLOCK_WAIT_BUCKETS - 1u));
+}
+
+static inline void gc_futex_wait_word(volatile ___WORD *addr, ___WORD expected)
+{
+#if defined(___GC_HAVE_DARWIN_FUTEX)
+  (void)os_sync_wait_on_address(
+    ___CAST(void*, ___CAST(uintptr_t, addr)),
+    ___CAST(uint64_t, ___CAST(___UWORD, expected)),
+    sizeof(___WORD),
+    OS_SYNC_WAIT_ON_ADDRESS_NONE);
+#elif defined(___GC_HAVE_LINUX_FUTEX)
+#if defined(__BYTE_ORDER__) && (__BYTE_ORDER__ == __ORDER_BIG_ENDIAN__) && (___WS == 8)
+  uint32_t *low32 = ___CAST(uint32_t*, ___CAST(uintptr_t, addr)) + 1;
+#else
+  uint32_t *low32 = ___CAST(uint32_t*, ___CAST(uintptr_t, addr));
+#endif
+  uint32_t exp32 = ___CAST(uint32_t, ___CAST(___UWORD, expected));
+  (void)syscall(SYS_futex, ___CAST(void*, low32),
+                FUTEX_WAIT_PRIVATE, exp32, 0, 0, 0);
+#else
+  (void)addr;
+  (void)expected;
+  ___THREAD_YIELD();
+#endif
+}
+
+static inline void gc_futex_wake_all_word(volatile ___WORD *addr)
+{
+#if defined(___GC_HAVE_DARWIN_FUTEX)
+  (void)os_sync_wake_by_address_all(
+    ___CAST(void*, ___CAST(uintptr_t, addr)),
+    sizeof(___WORD),
+    OS_SYNC_WAKE_BY_ADDRESS_NONE);
+#elif defined(___GC_HAVE_LINUX_FUTEX)
+#if defined(__BYTE_ORDER__) && (__BYTE_ORDER__ == __ORDER_BIG_ENDIAN__) && (___WS == 8)
+  uint32_t *low32 = ___CAST(uint32_t*, ___CAST(uintptr_t, addr)) + 1;
+#else
+  uint32_t *low32 = ___CAST(uint32_t*, ___CAST(uintptr_t, addr));
+#endif
+  (void)syscall(SYS_futex, ___CAST(void*, low32),
+                FUTEX_WAKE_PRIVATE, INT_MAX, 0, 0, 0);
+#else
+  (void)addr;
+#endif
+}
+#endif
+
+
+___EXP_FUNC(void,___gc_primlock_wait_slow)
+   ___P((volatile ___WORD *current,
+         ___WORD ticket),
+        (current,
+         ticket)
+volatile ___WORD *current;
+___WORD ticket;)
+{
+#if !defined(___SINGLE_THREADED_VMS) && \
+    defined(__ATOMIC_SEQ_CST) && defined(__ATOMIC_RELAXED)
+  unsigned int bidx = gc_primlock_bucket_idx(current);
+  volatile uint32_t *sleepers = &gc_primlock_sleepers[bidx].sleepers;
+  ___WORD cur;
+  __atomic_add_fetch(sleepers, 1u, __ATOMIC_SEQ_CST);
+  while ((cur = __atomic_load_n(current, __ATOMIC_SEQ_CST)) != ticket)
+    {
+      gc_futex_wait_word(current, cur);
+    }
+  __atomic_sub_fetch(sleepers, 1u, __ATOMIC_RELAXED);
+#else
+  (void)current;
+  (void)ticket;
+  ___THREAD_YIELD();
+#endif
+}
+
+
+___EXP_FUNC(void,___gc_primlock_wake_all)
+   ___P((volatile ___WORD *current),
+        (current)
+volatile ___WORD *current;)
+{
+#if !defined(___SINGLE_THREADED_VMS) && \
+    defined(__ATOMIC_SEQ_CST)
+  unsigned int bidx = gc_primlock_bucket_idx(current);
+  if (__atomic_load_n(&gc_primlock_sleepers[bidx].sleepers, __ATOMIC_SEQ_CST) > 0u)
+    gc_futex_wake_all_word(current);
+#else
+  (void)current;
 #endif
 }
 
@@ -7498,6 +7619,12 @@ ___HIDDEN void setup_dynamic_linking ___PVOID
 
   ___GSTATE->___leave_blocking_ffi
     = ___leave_blocking_ffi;
+
+  ___GSTATE->___gc_primlock_wait_slow
+    = ___gc_primlock_wait_slow;
+
+  ___GSTATE->___gc_primlock_wake_all
+    = ___gc_primlock_wake_all;
 
   ___GSTATE->___setup_vmstate
     = ___setup_vmstate;

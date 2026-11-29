@@ -800,6 +800,24 @@ end-of-code
            ___JUMPPRM(___SET_NARGS(0),
                       ___PRMCELL(___G__23__23_raise_2d_heap_2d_overflow_2d_exception.prm))
          }
+       /* Current heap msection is physically short. When no hooks or planted
+        * shorts are active, first attempt processor-local nursery compaction
+        * in-place (zero STW, zero heap growth) before consuming a free nursery
+        * section or entering root-window custody and global collection. */
+       if (!___rest_planted_short() &&
+           ___rest_hooks_gate_closed() &&
+           ___rest_physical_tail_short(___ps, i, np))
+         {
+           ___BOOL local_ok;
+           ___W_ALL
+           local_ok = ___rest_try_local_nursery_gc(
+                        ___ps, ___fp, na, ___R0,
+                        &___ps->temp1, 0, 0, i, np, 1);
+           ___R_ALL
+           repaired = ___ps->temp1;
+           if (local_ok && ___rest_fast_grant_fits(___ps, ___hp, ___fp, i, np, 1))
+             goto rest_ordinary_admitted;
+         }
        /* Current heap msection is physically short. First try a zero-growth
         * TLAB refill from already-budgeted free nursery msections (matching
         * ___heap_limit) so rest calls do not force a whole-heap GC per 512 KiB
@@ -1479,6 +1497,20 @@ end-of-code
              ___rest_disarm_attempt();
              ___JUMPPRM(___SET_NARGS(0),
                         ___PRMCELL(___G__23__23_raise_2d_heap_2d_overflow_2d_exception.prm))
+           }
+         if (!___rest_planted_short() &&
+             ___rest_hooks_gate_closed() &&
+             ___rest_physical_tail_short(___ps, i, np))
+           {
+             ___BOOL local_ok;
+             ___W_ALL
+             local_ok = ___rest_try_local_nursery_gc(
+                          ___ps, ___fp, na, ___R0,
+                          &___ps->temp1, key_vals, nb_key, i, np, stack_slots);
+             ___R_ALL
+             repaired = ___ps->temp1;
+             if (local_ok && ___rest_fast_grant_fits(___ps, ___hp, ___fp, i, np, stack_slots))
+               goto rest_keyword_admitted;
            }
          if (!___rest_planted_short() &&
              ___rest_physical_tail_short(___ps, i, np) &&

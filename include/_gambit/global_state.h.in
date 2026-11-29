@@ -1372,6 +1372,13 @@ typedef struct ___global_state_struct
     void (*___leave_blocking_ffi)
        ___P((___processor_state ___ps),
             ());
+    void (*___gc_primlock_wait_slow)
+       ___P((volatile ___WORD *current,
+             ___WORD ticket),
+            ());
+    void (*___gc_primlock_wake_all)
+       ___P((volatile ___WORD *current),
+            ());
     ___SCMOBJ (*___setup_vmstate)
        ___P((___virtual_machine_state ___vms),
             ());

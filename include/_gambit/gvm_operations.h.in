@@ -2381,7 +2381,7 @@ do { \
 
 #define ___TICKETLOCK_LOCK2(next,current) \
 do { \
-  ___WORD ___ticket = ___WORD_FETCH_ADD_RELAXED(___CAST(___VOLATILE ___WORD*,&next),___FIX(1)); \
+  ___WORD ___ticket = ___WORD_FETCH_ADD_SEQ_CST(___CAST(___VOLATILE ___WORD*,&next),___FIX(1)); \
   ___WORD ___cur; \
   ___WORD ___last_cur = ___ticket; \
   ___UWORD ___spins = 0; \
@@ -2400,7 +2400,7 @@ do { \
           do { ___CPU_RELAX(); } while (--___wait > 0); \
         } \
       else \
-        ___THREAD_YIELD(); \
+        ___EXT(___gc_primlock_wait_slow)(___CAST(___VOLATILE ___WORD*,&current),___ticket); \
     } \
 } while (0)
 
@@ -2409,7 +2409,12 @@ do { \
  ___WORD_CAS_ACQUIRE(___CAST(___VOLATILE ___WORD*,&next),temp,___FIXWRAPADD(temp,___FIX(1))))
 
 #define ___TICKETLOCK_UNLOCK2(next,current) \
-___WORD_FETCH_ADD_RELEASE(___CAST(___VOLATILE ___WORD*,&current),___FIX(1))
+do { \
+  ___WORD ___old_cur = ___WORD_FETCH_ADD_SEQ_CST(___CAST(___VOLATILE ___WORD*,&current),___FIX(1)); \
+  ___WORD ___new_cur = ___FIXWRAPADD(___old_cur,___FIX(1)); \
+  if (___WORD_LOAD_SEQ_CST(___CAST(___VOLATILE ___WORD*,&next)) != ___new_cur) \
+    ___EXT(___gc_primlock_wake_all)(___CAST(___VOLATILE ___WORD*,&current)); \
+} while (0)
 
 #endif
 
