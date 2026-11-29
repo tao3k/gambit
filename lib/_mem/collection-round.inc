@@ -801,7 +801,8 @@ ___SIZE_TS requested_words_still;)
   if (is_coord)
     {
       finalize_gc_sections(___vms);
-      if (___COLLECTION(___vms).major_action == ___GC_MAJOR_ACTION_DRAIN_SATB)
+      if (___COLLECTION(___vms).major_action == ___GC_MAJOR_ACTION_DRAIN_SATB ||
+          ___COLLECTION(___vms).major_action == ___GC_MAJOR_ACTION_START)
         major_minor_gc_drain_satb(___vms);
       else if (___COLLECTION(___vms).major_action == ___GC_MAJOR_ACTION_REMARK)
         major_remark_phase_a_prepare(___vms);

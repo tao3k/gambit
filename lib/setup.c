@@ -544,16 +544,24 @@ ___virtual_machine_state ___vms;)
 #define SYNC_ACK_MSG(var) ___WORD_STORE_RELEASE(&(var),SYNC_WAITING)
 
 #if defined(___GC_HAVE_DARWIN_FUTEX) || defined(___GC_HAVE_LINUX_FUTEX)
-#define SYNC_GET_MSG_SPIN_TIMEOUT_SMALL 1024
-#define SYNC_GET_MSG_SPIN_TIMEOUT_WIDE  256
-#define SYNC_GET_MSG_SPIN_TIMEOUT_FOR(nproc) \
-  (((nproc) <= 4) \
-     ? SYNC_GET_MSG_SPIN_TIMEOUT_SMALL \
-     : SYNC_GET_MSG_SPIN_TIMEOUT_WIDE)
+#define SYNC_GET_MSG_SPIN_TIMEOUT_DEDICATED     4096
+#define SYNC_GET_MSG_SPIN_TIMEOUT_OVERSUB       256
+#define SYNC_NOOP_BARRIER_SPIN_DEDICATED        1024
+#define SYNC_NOOP_BARRIER_SPIN_OVERSUB          256
+#define SYNC_IS_OVERSUBSCRIBED(vms, nproc) \
+  ((nproc) > ((vms)->mem.host_cpu_count_))
+#define SYNC_GET_MSG_SPIN_TIMEOUT_FOR(vms, nproc) \
+  (!SYNC_IS_OVERSUBSCRIBED((vms), (nproc)) \
+     ? SYNC_GET_MSG_SPIN_TIMEOUT_DEDICATED \
+     : SYNC_GET_MSG_SPIN_TIMEOUT_OVERSUB)
+#define SYNC_NOOP_BARRIER_SPIN_FOR(vms, nproc) \
+  (!SYNC_IS_OVERSUBSCRIBED((vms), (nproc)) \
+     ? SYNC_NOOP_BARRIER_SPIN_DEDICATED \
+     : SYNC_NOOP_BARRIER_SPIN_OVERSUB)
 
 #define SYNC_GET_MSG(expr, nproc) \
 do { \
-     int spin_timeout = SYNC_GET_MSG_SPIN_TIMEOUT_FOR(nproc); \
+     int spin_timeout = SYNC_GET_MSG_SPIN_TIMEOUT_FOR(___vms, nproc); \
      int loops_left = spin_timeout; \
      while ((expr) == SYNC_WAITING) \
        { \
@@ -575,7 +583,7 @@ do { \
 
 #define SYNC_GET_MSG_SPIN_MARK(expr, allow_spin_mark, nproc) \
 do { \
-     int spin_timeout = SYNC_GET_MSG_SPIN_TIMEOUT_FOR(nproc); \
+     int spin_timeout = SYNC_GET_MSG_SPIN_TIMEOUT_FOR(___vms, nproc); \
      int loops_left = spin_timeout; \
      int spin_slices_left = 4; \
      while ((expr) == SYNC_WAITING) \
@@ -613,6 +621,8 @@ do { \
    } while (0)
 #else
 #define SYNC_GET_MSG_SPIN_TIMEOUT 8000
+#define SYNC_NOOP_BARRIER_SPIN_FOR(vms, nproc) \
+  (((nproc) <= ((vms)->mem.host_cpu_count_)) ? 1024 : 256)
 
 #define SYNC_GET_MSG(expr, nproc) \
 do { \
@@ -1107,6 +1117,9 @@ int allow_spin_mark;)
               SYNC_PART_UNLOCK(r);
               ___MUTEX_LOCK(r->gate);
               ___vms->processor_count = new_n;
+              ___WORD_STORE_RELEASE(
+                &___vms->mem.yield_os_hint_threshold_,
+                (new_n <= ___vms->mem.host_cpu_count_) ? 512 : 256);
               ++r->membership_epoch;
               if (r->resize_phase==___RESIZE_PREPARING) {
                 int i;
@@ -1117,7 +1130,12 @@ int allow_spin_mark;)
               ___lifecycle_members_open(___vms);
             }
           else
-            ___vms->processor_count = sop.arg[0];
+            {
+              ___vms->processor_count = sop.arg[0];
+              ___WORD_STORE_RELEASE(
+                &___vms->mem.yield_os_hint_threshold_,
+                (sop.arg[0] <= ___vms->mem.host_cpu_count_) ? 512 : 256);
+            }
         }
     }
   else
@@ -1220,7 +1238,7 @@ ___PSDKR)
           else
             {
               int spins = 0;
-              int spin_limit = (target <= 4) ? 1024 : 256;
+              int spin_limit = SYNC_NOOP_BARRIER_SPIN_FOR(___vms, target);
               uint32_t expected_base = my_gen << 1;
               uint32_t waiter_word = expected_base | 1u;
               while ((__atomic_load_n(&life->fast_bar_gen, __ATOMIC_ACQUIRE) >> 1) == my_gen)
@@ -6341,8 +6359,14 @@ ___virtual_machine_state ___vms;)
    * Virtual machine starts off with a single processor.
    */
 
+  {
+    int hw_cpus = ___cpu_count (-1);
+    if (hw_cpus < 2) hw_cpus = 2;
+    ___vms->mem.host_cpu_count_ = hw_cpus;
+  }
   ___vms->processor_count = 1;
   ___vms->mem.target_processor_count_ = 1;
+  ___WORD_STORE_RELEASE(&___vms->mem.yield_os_hint_threshold_, 512);
 
   /*
    * Setup ticket lock debugging.

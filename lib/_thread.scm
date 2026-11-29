@@ -2054,15 +2054,20 @@
     (if (##eq? (macro-btq-leftmost-atomic-ref p) p)
         (##c-code
          "#if defined(__GNUC__) || defined(__clang__)
-          static _Thread_local unsigned int ___y_streak = 0u;
-          unsigned int ___s = ++___y_streak;
+          unsigned int ___s = ++___ps->mem.empty_yield_streak_;
+          unsigned int ___thr =
+            ___CAST(unsigned int,
+              ___WORD_LOAD_RELAXED(&___VMSTATE_FROM_PSTATE(___ps)->mem.yield_os_hint_threshold_));
           if (___s < 8u) {
             ___CPU_RELAX();
           } else if (___s < 64u) {
             int ___k;
-            for (___k = 0; ___k < 8; ___k++) ___CPU_RELAX();
+            for (___k = 0; ___k < 4; ___k++) ___CPU_RELAX();
+          } else if (___s < ___thr) {
+            int ___k;
+            for (___k = 0; ___k < 16; ___k++) ___CPU_RELAX();
           } else {
-            ___y_streak = 0u;
+            ___ps->mem.empty_yield_streak_ = 0u;
             ___EXT(___gc_yield_os_hint)();
           }
           #else
@@ -2070,6 +2075,7 @@
           #endif
           ___RESULT = ___VOID;")
         (begin
+          (##c-code "___ps->mem.empty_yield_streak_ = 0u; ___RESULT = ___VOID;")
           ;; acquire low-level lock of the thread
           (macro-lock-current-thread!)
 

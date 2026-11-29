@@ -68,6 +68,7 @@ typedef struct major_local_queue_struct
     ___VOLATILE ___WORD *inflight_counter;
     int track_nonstatic;
     int saw_nonstatic;
+    int defer_share;
   } major_local_queue;
 
 static inline ___WORD major_inflight_add
@@ -158,12 +159,22 @@ static inline void major_remote_route
 static inline void major_mark_lock(___virtual_machine_state vm)
 {
 #ifndef ___SINGLE_THREADED_VMS
+  unsigned int backoff = 1u;
   for (;;)
     {
-      ___WORD expected = 0;
-      if (___WORD_CAS_ACQUIRE(&vm->mem.major_mark_lock_, expected, 1))
-        break;
-      ___CPU_RELAX();
+      if (___WORD_LOAD_RELAXED(&vm->mem.major_mark_lock_) == 0)
+        {
+          ___WORD expected = 0;
+          if (___WORD_CAS_ACQUIRE(&vm->mem.major_mark_lock_, expected, 1))
+            break;
+        }
+      {
+        unsigned int k;
+        for (k = 0u; k < backoff; k++)
+          ___CPU_RELAX();
+        if (backoff < 16u)
+          backoff <<= 1;
+      }
     }
 #else
   (void)vm;
@@ -390,7 +401,7 @@ static inline void major_mark_push_q
             vm, &q->buf[half], cnt - half, allow_alloc, q->inflight_counter);
           cnt = half;
         }
-      else if (allow_alloc && q->inboxes == 0 && cnt >= 32 &&
+      else if (allow_alloc && q->inboxes == 0 && !q->defer_share && cnt >= 32 &&
                ___WORD_LOAD_RELAXED(&vm->mem.major_mark_stack_count_) == 0)
         {
           /* Fast work publication when global stack is empty so peer cores start stealing immediately. */
@@ -460,11 +471,13 @@ static inline void major_shade_mature_movable_core
   mbits = section_major_mark_bits(sec);
   w = off / ___WORD_WIDTH;
   bit = ___CAST(___UWORD, 1) << (off & (___WORD_WIDTH - 1));
-  if ((___CAST(___UWORD, ___WORD_LOAD_RELAXED(&mbits[w])) & bit) != 0)
+  prev = ___CAST(___UWORD, ___WORD_LOAD_RELAXED(&mbits[w]));
+  if ((prev & bit) != 0)
     return;
 
   /* Chez Creator-Owned Segment Routing during parallel Remark (Phase R-A):
-   *   - Owned section (sec->index % w_cnt == w_id): non-atomic mark, zero RMW!
+   *   - Owned section (sec->index % w_cnt == w_id): non-RMW atomic relaxed
+   *     mark (zero RMW, DRF-clean against non-owner relaxed pre-filter loads).
    *   - Remote section: route object to owner's remote inbox (zero cross-core
    *     mark-bitmap cache-line bouncing). */
   if (q != 0 && q->owner_w_cnt > 1 && q->inboxes != 0)
@@ -477,9 +490,9 @@ static inline void major_shade_mature_movable_core
           major_remote_route(vm, q, owner, major_make_scmobj_from_body(header + 1, subtype));
           return;
         }
-      mbits[w] = ___CAST(___WORD, ___CAST(___UWORD, mbits[w]) | bit);
-      if (sec->major_live_words == 0)
-        sec->major_live_words = 1;
+      ___WORD_STORE_RELAXED(&mbits[w], ___CAST(___WORD, prev | bit));
+      if (___WORD_LOAD_RELAXED(&sec->major_live_words) == 0)
+        ___WORD_STORE_RELAXED(&sec->major_live_words, 1);
     }
   else
     {
@@ -531,10 +544,12 @@ static inline void major_prefetch_ring_process_one
   ___VOLATILE ___WORD *mbits = section_major_mark_bits(sec);
   ___SIZE_TS w = off / ___WORD_WIDTH;
   ___UWORD bit = ___CAST(___UWORD, 1) << (off & (___WORD_WIDTH - 1));
+  ___UWORD cur_m;
   ___WORD head;
   int subtype;
 
-  if ((___CAST(___UWORD, ___WORD_LOAD_RELAXED(&mbits[w])) & bit) != 0)
+  cur_m = ___CAST(___UWORD, ___WORD_LOAD_RELAXED(&mbits[w]));
+  if ((cur_m & bit) != 0)
     return;
 
   head = ___WORD_LOAD_RELAXED(header);
@@ -551,9 +566,9 @@ static inline void major_prefetch_ring_process_one
           major_remote_route(vm, q, owner, major_make_scmobj_from_body(header + 1, subtype));
           return;
         }
-      mbits[w] = ___CAST(___WORD, ___CAST(___UWORD, mbits[w]) | bit);
-      if (sec->major_live_words == 0)
-        sec->major_live_words = 1;
+      ___WORD_STORE_RELAXED(&mbits[w], ___CAST(___WORD, cur_m | bit));
+      if (___WORD_LOAD_RELAXED(&sec->major_live_words) == 0)
+        ___WORD_STORE_RELAXED(&sec->major_live_words, 1);
     }
   else
     {
@@ -602,6 +617,27 @@ ___HIDDEN void major_shade_mature_movable
   major_shade_mature_movable_q(vm, 0, sec, header, head, 1);
 }
 
+___HIDDEN void major_shade_mature_movable_ps
+   (___virtual_machine_state vm,
+    ___processor_state ps,
+    ___msection *sec,
+    ___WORD *header,
+    ___WORD head)
+{
+  if (ps != 0 && ps->mem.major_mark_local_buf_ != 0)
+    {
+      major_local_queue lq;
+      memset(&lq, 0, sizeof(lq));
+      lq.buf = ps->mem.major_mark_local_buf_;
+      lq.count = &ps->mem.major_mark_local_count_;
+      lq.cap = ___GC_MAJOR_LOCAL_MARK_CAP;
+      lq.defer_share = 1;
+      major_shade_mature_movable_core(vm, &lq, sec, header, head, 1, 0);
+      return;
+    }
+  major_shade_mature_movable_q(vm, 0, sec, header, head, 1);
+}
+
 ___HIDDEN void major_shade_mature_still_q
    (___virtual_machine_state vm,
     major_local_queue *q,
@@ -638,6 +674,26 @@ ___HIDDEN void major_shade_mature_still
     ___WORD *base,
     ___WORD head)
 {
+  major_shade_mature_still_q(vm, 0, base, head, 1);
+}
+
+___HIDDEN void major_shade_mature_still_ps
+   (___virtual_machine_state vm,
+    ___processor_state ps,
+    ___WORD *base,
+    ___WORD head)
+{
+  if (ps != 0 && ps->mem.major_mark_local_buf_ != 0)
+    {
+      major_local_queue lq;
+      memset(&lq, 0, sizeof(lq));
+      lq.buf = ps->mem.major_mark_local_buf_;
+      lq.count = &ps->mem.major_mark_local_count_;
+      lq.cap = ___GC_MAJOR_LOCAL_MARK_CAP;
+      lq.defer_share = 1;
+      major_shade_mature_still_q(vm, &lq, base, head, 1);
+      return;
+    }
   major_shade_mature_still_q(vm, 0, base, head, 1);
 }
 

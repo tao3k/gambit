@@ -526,6 +526,12 @@ ___VOLATILE ___WORD major_spin_slices_local_;
 ___UWORD stack_watermark_epoch_;
 ___VOLATILE ___WORD stack_watermark_shaded_frames_;
 ___VOLATILE ___WORD oneshot_rewinds_local_;
+/* Processor-private CAS contention backoff & empty-runqueue yield state
+ * (avoids compiler-emulated TLS lookups on hot SMP contention paths). */
+___VOLATILE ___WORD *cas_backoff_slot_;
+unsigned int cas_backoff_streak_;
+unsigned int cas_backoff_rng_;
+unsigned int empty_yield_streak_;
 
 #ifdef ___DEBUG_GARBAGE_COLLECT
 
@@ -713,7 +719,11 @@ ___SIZE_TS minor_overflow_fallbacks_;
 ___VOLATILE ___WORD major_phase_;
 ___UWORD major_epoch_;
 ___VOLATILE ___WORD satb_overflow_;
+___VOLATILE ___WORD yield_os_hint_threshold_;
+int host_cpu_count_;
+___WORD major_mark_lock_pad_pre_[16];
 ___VOLATILE ___WORD major_mark_lock_;
+___WORD major_mark_lock_pad_post_[15];
 ___VOLATILE ___WORD major_request_start_;
 ___VOLATILE ___WORD major_remark_working_;
 ___SCMOBJ *major_mark_stack_;

@@ -26,6 +26,29 @@ static inline int change_object_scan_state_at
         ___CAST(___WORD,___CAST(___UWORD,to) << shift);
       return from;
     }
+#ifndef ___SINGLE_THREADED_VMS
+  /* Single-instruction monotonic bit-OR state transitions on packed scan-state
+   * words avoid CAS retry loops while preserving exact contract checks and
+   * idempotent duplicate-scan detection for leaf objects. */
+  if (from == GC_SCAN_UNPUBLISHED && to == GC_SCAN_READY)
+    {
+      ___WORD prev = ___WORD_FETCH_OR_RELEASE(
+        cell, ___CAST(___WORD, ___CAST(___UWORD, GC_SCAN_READY) << shift));
+      return (___CAST(___UWORD, prev) >> shift) & 3;
+    }
+  if (from == GC_SCAN_OWNED && to == GC_SCAN_DONE)
+    {
+      ___WORD prev = ___WORD_FETCH_OR_RELEASE(
+        cell, ___CAST(___WORD, ___CAST(___UWORD, 1) << shift));
+      return (___CAST(___UWORD, prev) >> shift) & 3;
+    }
+  if (from == GC_SCAN_READY && to == GC_SCAN_DONE)
+    {
+      ___WORD prev = ___WORD_FETCH_OR_ACQ_REL(
+        cell, ___CAST(___WORD, ___CAST(___UWORD, 2) << shift));
+      return (___CAST(___UWORD, prev) >> shift) & 3;
+    }
+#endif
   old = ___WORD_LOAD_ACQUIRE(cell);
   for (;;)
     {
@@ -416,10 +439,19 @@ ___WORD n;)
   }
   ___processor_state ___ps = work->carrier;
   ___WORD *alloc = work->arena.cursor;
-  const int single_worker = (___COLLECTION(work->vm).worker_count <= 1);
-  const int is_minor = ___COLLECTION(work->vm).is_minor;
+  ___gc_round *gc_round = &___COLLECTION(work->vm);
+  const int single_worker = (gc_round->worker_count <= 1);
+  const int is_minor = gc_round->is_minor;
+  const int major_marking =
+    (is_minor &&
+     ___WORD_LOAD_RELAXED(&work->vm->mem.major_phase_) == ___GC_MAJOR_MARKING);
   const ___SIZE_TS half_bytes = (___MSECTION_SIZE>>1) * ___WS;
-  const ___SIZE_TS epoch = ___COLLECTION(work->vm).epoch;
+  const ___SIZE_TS epoch = gc_round->epoch;
+  ___UWORD mskip_base =
+    (is_minor && work->mature_skip_section_ && work->mature_skip_epoch_ == epoch)
+      ? ___CAST(___UWORD, work->mature_skip_base_)
+      : 0;
+  ___SIZE_TS tail_count = 0;
 
 #ifdef ENABLE_CONSISTENCY_CHECKS
   mark_array_call_line = line;
@@ -446,6 +478,15 @@ ___WORD n;)
 #endif
 
             body = ___BODY0(obj);
+#ifndef ENABLE_CONSISTENCY_CHECKS
+            /* Zero-dereference mature skip: a non-evacuating mature section's
+             * active half holds exclusively ___MOVABLE0 objects; skip without
+             * loading its header cache line when concurrent marking is idle. */
+            if (__builtin_expect(
+                  mskip_base != 0 && !major_marking &&
+                  ___CAST(___UWORD, body - 1) - mskip_base < half_bytes, 0))
+              continue;
+#endif
             /* Permanent headers may live in read-only module storage. Use a
              * load, never an RMW pretending to be one. The selected modern-C
              * backend supplies the existing acquire-load word service. */
@@ -468,15 +509,10 @@ ___WORD n;)
                     source_section = work->census_section_;
                   }
                 else if (__builtin_expect(
-                           is_minor && work->mature_skip_section_ &&
-                           work->mature_skip_epoch_ == epoch &&
-                           addr - ___CAST(___UWORD, work->mature_skip_base_) < half_bytes, 1))
+                           mskip_base != 0 && addr - mskip_base < half_bytes, 1))
                   {
-                    if (___EXPECT_FALSE(
-                          ___WORD_LOAD_RELAXED(&work->vm->mem.major_phase_) == ___GC_MAJOR_MARKING &&
-                          !traverse_weak_refs))
-                      major_shade_mature_movable(work->vm, work->mature_skip_section_, header, head);
-                    finish_tail(work);
+                    if (___EXPECT_FALSE(major_marking && !traverse_weak_refs))
+                      major_shade_mature_movable_ps(work->vm, ___ps, work->mature_skip_section_, header, head);
                     continue;
                   }
                 else
@@ -492,12 +528,10 @@ ___WORD n;)
                                 work->mature_skip_section_ = sec;
                                 work->mature_skip_base_ = mbase;
                                 work->mature_skip_epoch_ = epoch;
+                                mskip_base = ___CAST(___UWORD, mbase);
                               }
-                            if (___EXPECT_FALSE(
-                                  ___WORD_LOAD_RELAXED(&work->vm->mem.major_phase_) == ___GC_MAJOR_MARKING &&
-                                  !traverse_weak_refs))
-                              major_shade_mature_movable(work->vm, sec, header, head);
-                            finish_tail(work);
+                            if (___EXPECT_FALSE(major_marking && !traverse_weak_refs))
+                              major_shade_mature_movable_ps(work->vm, ___ps, sec, header, head);
                             continue;
                           }
                         {
@@ -520,7 +554,6 @@ ___WORD n;)
 #endif
                             {
                               work->destination_revisits++;
-                              finish_tail(work);
                               continue;
                             }
                         }
@@ -583,13 +616,11 @@ ___WORD n;)
                   work->copied_words += words+1;
                   *cell = ___TAG(alloc - ___REFERENCE_TO_BODY, ___TYP(obj));
                   REST_OBS_REPAIR(___ps,cell,obj,*cell,work->arena.epoch);
-                  finish_tail(work);
 
                   if (words > 0 && subtype <= ___sBOXVALUES)
                     {
                       cell = alloc;
-                      work->tail_cell_ = cell;
-                      work->tail_started_++;
+                      tail_count++;
                     }
                   else
                     cell = 0;
@@ -625,17 +656,13 @@ ___WORD n;)
                 if (is_minor &&
                     (___WORD_LOAD_RELAXED(&body[___STILL_DIRTY - ___STILL_BODY]) & ___STILL_FLAG_YOUNG) == 0)
                   {
-                    if (___EXPECT_FALSE(
-                          ___WORD_LOAD_RELAXED(&work->vm->mem.major_phase_) == ___GC_MAJOR_MARKING &&
-                          !traverse_weak_refs))
-                      major_shade_mature_still(work->vm, body - ___STILL_BODY, head);
-                    finish_tail(work);
+                    if (___EXPECT_FALSE(major_marking && !traverse_weak_refs))
+                      major_shade_mature_still_ps(work->vm, ___ps, body - ___STILL_BODY, head);
                     continue;
                   }
 #else
                 if (is_minor)
                   {
-                    finish_tail(work);
                     continue;
                   }
 #endif
@@ -715,9 +742,13 @@ ___WORD n;)
 #endif
           }
       }
-      finish_tail(work);
     }
 
+  if (tail_count != 0)
+    {
+      work->tail_started_ += tail_count;
+      work->tail_completed_ += tail_count;
+    }
   work->arena.cursor = alloc;
 }
 

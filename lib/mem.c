@@ -97,7 +97,9 @@ ___HIDDEN int section_claim_immix_hole_fitting(___msection *sec, ___SIZE_TS min_
 #include "_mem/heap-sections.inc"
 #include "_mem/startup-reservation.inc"
 ___HIDDEN void major_shade_mature_movable(___virtual_machine_state vm, ___msection *sec, ___WORD *header, ___WORD head);
+___HIDDEN void major_shade_mature_movable_ps(___virtual_machine_state vm, ___processor_state ps, ___msection *sec, ___WORD *header, ___WORD head);
 ___HIDDEN void major_shade_mature_still(___virtual_machine_state vm, ___WORD *base, ___WORD head);
+___HIDDEN void major_shade_mature_still_ps(___virtual_machine_state vm, ___processor_state ps, ___WORD *base, ___WORD head);
 ___HIDDEN void major_register_weak_table(___virtual_machine_state vm, ___SCMOBJ ht);
 ___HIDDEN int major_has_pending_mark_work(___virtual_machine_state vm);
 ___HIDDEN void major_initial_mark_begin(___virtual_machine_state vm);

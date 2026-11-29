@@ -29,9 +29,26 @@ ___WORD head;)
                   subtype == ___sFLONUM || subtype == ___sBIGNUM);
       int state;
       scan_cell = locate_object_scan_cell(work, body-1, &scan_shift, &scan_mask);
+      if (leaf)
+        {
+          state = change_object_scan_state_at(
+            work, scan_cell, scan_shift, scan_mask,
+            GC_SCAN_READY, GC_SCAN_DONE);
+          if (state == GC_SCAN_OWNED || state == GC_SCAN_DONE)
+            {
+              work->duplicate_scans++;
+              return words;
+            }
+          if (__builtin_expect(state != GC_SCAN_READY, 0))
+            {
+              static char *msgs[] = { "GC scan before object initialization", NULL };
+              ___fatal_error (msgs);
+            }
+          return words;
+        }
       state = change_object_scan_state_at(
         work, scan_cell, scan_shift, scan_mask,
-        GC_SCAN_READY, leaf ? GC_SCAN_DONE : GC_SCAN_OWNED);
+        GC_SCAN_READY, GC_SCAN_OWNED);
       if (state == GC_SCAN_OWNED || state == GC_SCAN_DONE)
         {
           work->duplicate_scans++;
@@ -42,8 +59,6 @@ ___WORD head;)
           static char *msgs[] = { "GC scan before object initialization", NULL };
           ___fatal_error (msgs);
         }
-      if (leaf)
-        return words;
     }
 
 #ifdef ENABLE_CONSISTENCY_CHECKS

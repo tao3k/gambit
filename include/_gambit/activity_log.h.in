@@ -249,6 +249,7 @@ MemoryBarrier()
 #define ___WORD_FETCH_ADD_RELEASE(p,v) __atomic_fetch_add(p,v,__ATOMIC_RELEASE)
 #define ___WORD_FETCH_ADD_SEQ_CST(p,v) __atomic_fetch_add(p,v,__ATOMIC_SEQ_CST)
 #define ___WORD_FETCH_OR_RELEASE(p,v)  __atomic_fetch_or(p,v,__ATOMIC_RELEASE)
+#define ___WORD_FETCH_OR_ACQ_REL(p,v)  __atomic_fetch_or(p,v,__ATOMIC_ACQ_REL)
 #define ___WORD_FETCH_AND_RELEASE(p,v) __atomic_fetch_and(p,v,__ATOMIC_RELEASE)
 #define ___WORD_CAS_ACQUIRE(p,expected,v) \
 __atomic_compare_exchange_n(p,&(expected),v,0,__ATOMIC_ACQUIRE,__ATOMIC_RELAXED)
@@ -265,6 +266,7 @@ WriteRelease(___CAST(LONG volatile*,p),___CAST(LONG,v))
 WriteNoFence(___CAST(LONG volatile*,p),___CAST(LONG,v))
 #define ___WORD_FETCH_OR_RELEASE(p,v) \
 ___CAST(___WORD,_InterlockedOr(___CAST(LONG volatile*,p),___CAST(LONG,v)))
+#define ___WORD_FETCH_OR_ACQ_REL(p,v)  ___WORD_FETCH_OR_RELEASE(p,v)
 #define ___WORD_FETCH_AND_RELEASE(p,v) \
 ___CAST(___WORD,_InterlockedAnd(___CAST(LONG volatile*,p),___CAST(LONG,v)))
 #else
@@ -278,6 +280,7 @@ WriteRelease64(___CAST(LONG64 volatile*,p),___CAST(LONG64,v))
 WriteNoFence64(___CAST(LONG64 volatile*,p),___CAST(LONG64,v))
 #define ___WORD_FETCH_OR_RELEASE(p,v) \
 ___CAST(___WORD,_InterlockedOr64(___CAST(LONG64 volatile*,p),___CAST(LONG64,v)))
+#define ___WORD_FETCH_OR_ACQ_REL(p,v)  ___WORD_FETCH_OR_RELEASE(p,v)
 #define ___WORD_FETCH_AND_RELEASE(p,v) \
 ___CAST(___WORD,_InterlockedAnd64(___CAST(LONG64 volatile*,p),___CAST(LONG64,v)))
 #endif
@@ -323,6 +326,7 @@ ___ORDERED_WORD_INLINE ___WORD ___word_fetch_and_seq
   return old;
 }
 #define ___WORD_FETCH_OR_RELEASE(p,v)  ___word_fetch_or_seq((p),(v))
+#define ___WORD_FETCH_OR_ACQ_REL(p,v)  ___word_fetch_or_seq((p),(v))
 #define ___WORD_FETCH_AND_RELEASE(p,v) ___word_fetch_and_seq((p),(v))
 ___ORDERED_WORD_INLINE int ___word_cas_acquire_seq
    (___VOLATILE ___WORD *p, ___WORD *expected, ___WORD v)

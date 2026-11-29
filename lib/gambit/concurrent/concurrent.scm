@@ -258,16 +258,24 @@
           ___WORD phys = ((t & 15) << 4) | (t >> 4);
           ___WORD *slot_ptr = ___BODY_AS(slots, ___tVECTOR) + phys;
           ___SCMOBJ prev;
-          if (___EXPECT_FALSE(!___MEM_ALLOCATED(val))) {
-            prev = ___CAST(___SCMOBJ,
-              ___atomic_word_cas(___CAST(___VOLATILE ___WORD*, slot_ptr),
-                                 ___CAST(___WORD, ___UNB2),
-                                 ___CAST(___WORD, val), 2));
-          } else {
-            prev = ___gc_atomic_slot_cas(
-              ___ps, slots, slot_ptr, ___UNB2, val, 2,
-              ___EXT(___gc_write_barrier_slow), ___EXT(___gc_satb_barrier_val));
+#ifndef ___DISABLE_GENERATIONAL_GC
+          if (___MEM_ALLOCATED(val)) {
+            ___UWORD a = ___CAST(___UWORD, slot_ptr);
+            ___UWORD lo = ___CAST(___UWORD, ___ps->mem.alloc_heap_start_);
+            ___UWORD hi = ___CAST(___UWORD, ___ps->mem.alloc_heap_limit_);
+            if (___EXPECT_FALSE(
+                  a - lo >= hi - lo &&
+                  a - ___ps->mem.wb_last_card_lo_ >= (___CAST(___UWORD, ___GC_CARD_WORDS) * ___WS) &&
+                  a - ___ps->mem.wb_young_lo_ >= ___ps->mem.wb_young_span_))
+              ___EXT(___gc_write_barrier_slow)(___ps, slots, slot_ptr);
           }
+#endif
+          /* Exclusively owned FAA slot transitions from immediate ___UNB2 -> val;
+           * direct release CAS skips redundant TTAS load and SATB barrier. */
+          prev = ___CAST(___SCMOBJ,
+            ___atomic_word_cas(___CAST(___VOLATILE ___WORD*, slot_ptr),
+                               ___CAST(___WORD, ___UNB2),
+                               ___CAST(___WORD, val), 2));
           if (prev == ___UNB2) {
             if (t == 255) {
               ___SCMOBJ nxt = ___gc_atomic_slot_load(&svec[2], 1);
@@ -284,9 +292,18 @@
           if (++tries >= 64) { ___RESULT = ___FAL; break; }
           continue;
         }
-        /* Segment is closed (t >= 256): advance to successor or ask Scheme to link one. */
+        /* Segment is closed (t >= 256): single winner t == 256 allocates immediately,
+         * while lagging producers briefly poll svec[2] before helping lock-free. */
         {
           ___SCMOBJ nxt = ___gc_atomic_slot_load(&svec[2], 1);
+          if (nxt == ___FAL && t > 256) {
+            int lspins;
+            for (lspins = 0; lspins < 32; lspins++) {
+              ___CPU_RELAX();
+              nxt = ___gc_atomic_slot_load(&svec[2], 1);
+              if (nxt != ___FAL) break;
+            }
+          }
           if (nxt == ___FAL) {
             ___RESULT = seg;
             break;
@@ -319,10 +336,14 @@
       ((##eq? r #t) #t)
       ((##eq? r #f) (loop (%lfq-enq-fast! tc val)))
       (else
-       ;; `r` is the closed tail segment needing a lazily linked successor
-       (let* ((new-seg (%make-lf-qseg))
-              (prev (%slot-cas-acqrel! r 2 #f new-seg))
-              (winner (if (##not prev) new-seg prev)))
+       ;; `r` is the closed tail segment needing a lazily linked successor;
+       ;; re-check r[2] before allocating to avoid multi-producer garbage bursts.
+       (let* ((existing (%slot-load-acq r 2))
+              (winner (if existing
+                          existing
+                          (let* ((new-seg (%make-lf-qseg))
+                                 (prev (%slot-cas-acqrel! r 2 #f new-seg)))
+                            (if (##not prev) new-seg prev)))))
          (%slot-cas-acqrel! tc 0 r winner)
          (loop (%lfq-enq-fast! tc val)))))))
 
@@ -380,9 +401,10 @@
         {
           ___WORD h;
           if (t0 > h0 && (t0 - h0) <= 2) {
-            /* Shallow regime: zero-overshoot CAS(head, h0, h0 + 1). */
+            /* Shallow regime: zero-overshoot CAS(head, h0, h0 + 1) with contention backoff. */
             ___WORD prev_h = ___atomic_word_cas(ht_p, ___FIX(h0), ___FIX(h0 + 1), 0);
             if (prev_h != ___FIX(h0)) {
+              ___gc_cas_contention_backoff(___ps, ht_p, 0);
               if (++tries >= 64) { ___RESULT = ___DELETED; break; }
               continue;
             }
@@ -723,7 +745,8 @@
               break;
             }
           }
-          ___gc_cas_contention_backoff(tp, 1);
+          if (attempt == 0)
+            ___gc_cas_contention_backoff(___ps, tp, 0);
         }
       } else {
         ___CPU_RELAX();
