@@ -803,6 +803,41 @@
     (macro-add-thread-to-run-queue-of-current-processor! thread)
     (macro-notify-idle-after-local-enqueue! (macro-current-processor)))
 
+  (define (add-balanced-p2c!)
+    (let ((np (##current-vm-processor-count)))
+      (if (##fx<= np 1)
+          (add-to-current-processor!)
+          (let* ((self-id (##current-processor-id))
+                 (packed
+                  (##c-code
+                   "___WORD np = ___INT(___ARG1);
+                    ___WORD sid = ___INT(___ARG2);
+                    ___WORD span = np - 1;
+                    unsigned int cur = ___ps->mem.spawn_cursor_++;
+                    ___WORD id1 = (sid + 1 + ___CAST(___WORD, cur % ___CAST(unsigned int, span))) % np;
+                    ___WORD id2 = (sid + 1 + ___CAST(___WORD, (cur + 1u) % ___CAST(unsigned int, span))) % np;
+                    ___RESULT = ___FIX((id1 << 16) | id2);"
+                   np self-id))
+                 (p1 (##processor (##fxarithmetic-shift-right packed 16)))
+                 (p2 (##processor (##fxand packed #xffff)))
+                 (first (if (##not (macro-processor-runq-nonempty? p1))
+                            p1
+                            (if (##not (macro-processor-runq-nonempty? p2))
+                                p2
+                                p1)))
+                 (second (if (##eq? first p1) p2 p1)))
+            (cond ((macro-trylock-processor! first)
+                   (##btq-insert! first thread)
+                   (macro-unlock-processor! first)
+                   (macro-notify-idle-after-local-enqueue! (macro-current-processor)))
+                  ((and (##not (##eq? second first))
+                        (macro-trylock-processor! second))
+                   (##btq-insert! second thread)
+                   (macro-unlock-processor! second)
+                   (macro-notify-idle-after-local-enqueue! (macro-current-processor)))
+                  (else
+                   (add-to-current-processor!)))))))
+
   (let ((pinned (macro-thread-pinned thread)))
     (if pinned
         (begin
@@ -815,13 +850,13 @@
         (let ((vm (macro-current-vm)))
           (if (or (##fx<= (macro-vm-idle-processor-count-acquire vm) 0)
                   (##not (macro-trylock-current-vm!)))
-              (add-to-current-processor!)
+              (add-balanced-p2c!)
               (let ((processor (macro-processor-deq-head vm)))
                 (if (##eq? processor vm)
                     (begin
                       ;; no processor is currently idle
                       (macro-unlock-current-vm!)
-                      (add-to-current-processor!))
+                      (add-balanced-p2c!))
                     (begin
                       ;; a processor that is currently idle was found
                       (macro-processor-deq-remove! processor)
@@ -2041,39 +2076,122 @@
 
   (##thread-yield!))
 
+(define-prim (##thread-yield-steal! victim)
+
+  (##declare (not interrupts-enabled))
+
+  (macro-lock-current-thread!)
+  (macro-lock-current-processor!)
+
+  (macro-if-btq-next
+   (macro-current-processor)
+   next-thread
+
+   (begin
+     ;; Local runqueue became non-empty while acquiring locks; perform local yield.
+     (macro-thread-save!
+      (lambda (current-thread)
+        (macro-thread-resume-thunk-set! current-thread ##thread-void-action!)
+        (macro-add-thread-to-run-queue-of-current-processor-without-locking! current-thread)
+        (macro-processor-current-thread-set! (macro-current-processor) #f)
+        (macro-unlock-thread! current-thread)
+        (##thread-schedule-with-acquired-processor!))))
+
+   (if (##not (macro-trylock-processor! victim))
+       (begin
+         (macro-unlock-current-processor!)
+         (macro-unlock-current-thread!)
+         (##void))
+       (let scan ((cand (macro-btq-leftmost victim)) (hops 0))
+         (cond ((or (##eq? cand victim) (##fx>= hops 4))
+                (macro-unlock-processor! victim)
+                (macro-unlock-current-processor!)
+                (macro-unlock-current-thread!)
+                (##void))
+               ((macro-thread-pinned cand)
+                (scan (##thread-priority-successor cand victim) (##fx+ hops 1)))
+               ((##not (macro-trylock-thread! cand))
+                (scan (##thread-priority-successor cand victim) (##fx+ hops 1)))
+               (else
+                (##btq-remove! cand)
+                (macro-unlock-processor! victim)
+                (macro-thread-save!
+                 (lambda (current-thread)
+                   (macro-thread-resume-thunk-set! current-thread ##thread-void-action!)
+                   (macro-add-thread-to-run-queue-of-current-processor-without-locking! current-thread)
+                   (macro-processor-current-thread-set! (macro-current-processor) #f)
+                   (macro-unlock-thread! current-thread)
+                   (macro-thread-restore!
+                    cand
+                    (lambda ()
+                      (macro-unlock-current-thread!)
+                      (macro-unlock-current-processor!)
+                      (##thread-resume-execution!)))))))))))
+
 (define-prim (##thread-yield!)
 
   (##declare (not interrupts-enabled))
 
   ;; Fast path: lock-free acquire peek of current processor's run-queue
-  ;; leftmost entry. Synchronizes with release stores in macro-btq-leftmost-set!
-  ;; and avoids acquiring thread and processor locks when no peer is runnable,
-  ;; while issuing a single pipeline-relax pause so tight yield-spin loops do
-  ;; not saturate the cache coherency fabric or starve peer cores.
+  ;; leftmost entry. When locally empty, periodically peeks up to 4 rotating
+  ;; peer processors lock-free so spinning cores steal starving runnable
+  ;; threads from overloaded peers instead of spinning indefinitely.
   (let ((p (macro-current-processor)))
     (if (##eq? (macro-btq-leftmost-atomic-ref p) p)
-        (##c-code
-         "#if defined(__GNUC__) || defined(__clang__)
-          unsigned int ___s = ++___ps->mem.empty_yield_streak_;
-          unsigned int ___thr =
-            ___CAST(unsigned int,
-              ___WORD_LOAD_RELAXED(&___VMSTATE_FROM_PSTATE(___ps)->mem.yield_os_hint_threshold_));
-          if (___s < 8u) {
-            ___CPU_RELAX();
-          } else if (___s < 64u) {
-            int ___k;
-            for (___k = 0; ___k < 4; ___k++) ___CPU_RELAX();
-          } else if (___s < ___thr) {
-            int ___k;
-            for (___k = 0; ___k < 16; ___k++) ___CPU_RELAX();
-          } else {
-            ___ps->mem.empty_yield_streak_ = 0u;
-            ___EXT(___gc_yield_os_hint)();
-          }
-          #else
-          ___CPU_RELAX();
-          #endif
-          ___RESULT = ___VOID;")
+        (let ((probe-cursor
+               (##c-code
+                "#if defined(__GNUC__) || defined(__clang__)
+                 unsigned int ___s = ++___ps->mem.empty_yield_streak_;
+                 unsigned int ___thr =
+                   ___CAST(unsigned int,
+                     ___WORD_LOAD_RELAXED(&___VMSTATE_FROM_PSTATE(___ps)->mem.yield_os_hint_threshold_));
+                 if (___s == 4u || (___s & 15u) == 0u) {
+                   if (___s >= ___thr) {
+                     ___ps->mem.empty_yield_streak_ = 0u;
+                     ___EXT(___gc_yield_os_hint)();
+                   }
+                   ___RESULT = ___FIX((___s >> 2) & 0x3fffu);
+                 } else {
+                   if (___s < 8u) {
+                     ___CPU_RELAX();
+                   } else if (___s < 64u) {
+                     int ___k;
+                     for (___k = 0; ___k < 4; ___k++) ___CPU_RELAX();
+                   } else if (___s < ___thr) {
+                     int ___k;
+                     for (___k = 0; ___k < 16; ___k++) ___CPU_RELAX();
+                   } else {
+                     ___ps->mem.empty_yield_streak_ = 0u;
+                     ___EXT(___gc_yield_os_hint)();
+                   }
+                   ___RESULT = ___FAL;
+                 }
+                 #else
+                 ___CPU_RELAX();
+                 ___RESULT = ___FAL;
+                 #endif")))
+          (if probe-cursor
+              (let ((np (##current-vm-processor-count)))
+                (if (##fx> np 1)
+                    (let* ((self-id (##current-processor-id))
+                           (span (##fx- np 1))
+                           (limit (if (##fx< span 4) span 4))
+                           (start (##fxremainder probe-cursor span)))
+                      (let loop ((k 0))
+                        (if (##fx< k limit)
+                            (let* ((off (let ((s (##fx+ start k)))
+                                          (##fx+ 1 (if (##fx>= s span) (##fx- s span) s))))
+                                   (id (let ((s (##fx+ self-id off)))
+                                         (if (##fx>= s np) (##fx- s np) s)))
+                                   (victim (##processor id)))
+                              (if (macro-processor-runq-nonempty? victim)
+                                  (begin
+                                    (##c-code "___ps->mem.empty_yield_streak_ = 0u; ___RESULT = ___VOID;")
+                                    (##thread-yield-steal! victim))
+                                  (loop (##fx+ k 1))))
+                            (##void))))
+                    (##void)))
+              (##void)))
         (begin
           (##c-code "___ps->mem.empty_yield_streak_ = 0u; ___RESULT = ___VOID;")
           ;; acquire low-level lock of the thread

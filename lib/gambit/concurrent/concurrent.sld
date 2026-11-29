@@ -21,8 +21,10 @@
     make-lf-queue
     lf-queue?
     lf-queue-enqueue!
+    lf-queue-enqueue-batch!
     lf-queue-try-dequeue!
     lf-queue-try-dequeue-or!
+    lf-queue-try-dequeue-batch!
     lf-queue-empty?
 
     ;; Lock-free Chase-Lev work-stealing deque

@@ -189,24 +189,30 @@
 (define %lfq-slot-empty (##cons 'lfq-slot-empty 'lfq-slot-empty))
 (define %lfq-slot-cancelled (##cons 'lfq-slot-cancelled 'lfq-slot-cancelled))
 
+;; Single-vector 304-word movable segment (305 words w/ header <= ___MSECTION_BIGGEST):
+;;   seg[0]       : head ticket counter (cache line 0)
+;;   seg[16]      : tail ticket counter (cache line 1)
+;;   seg[32]      : successor segment link #f | next-seg (cache line 2)
+;;   seg[48..303] : 256 16-way cache-line-permuted payload slots (cache lines 3..18)
 (define (%make-lf-qseg)
-  (let ((slots (##make-vector 256 #f))
-        (ctrl (##make-vector 32 0)))
+  (let ((seg (##make-vector 304 #f)))
+    (##vector-set! seg 0 0)
+    (##vector-set! seg 16 0)
     (macro-if-c-compiled
      (##c-code
-      "___WORD *sp = ___BODY_AS(___ARG1, ___tVECTOR);
+      "___WORD *sp = ___BODY_AS(___ARG1, ___tVECTOR) + 48;
        ___WORD i;
        for (i = 0; i < 256; i++)
          ___WORD_STORE_RELAXED(&sp[i], ___CAST(___WORD, ___UNB2));
        ___RESULT = ___ARG1;"
-      slots)
+      seg)
      (let loop ((i 0))
        (if (##fx< i 256)
            (begin
-             (##vector-set! slots i %lfq-slot-empty)
+             (##vector-set! seg (##fx+ 48 i) %lfq-slot-empty)
              (loop (##fx+ i 1)))
-           slots)))
-    (##vector slots ctrl #f)))
+           seg)))
+    seg))
 
 (define (make-lf-queue)
   (let* ((seg0 (%make-lf-qseg))
@@ -222,23 +228,20 @@
 (define (lf-queue-empty? q)
   (if (macro-lf-queue? q)
       (let loop ((seg (%slot-load-acq (macro-lf-queue-head q) 0)))
-        (let* ((ctrl (##vector-ref seg 1))
-               (h (%slot-load-acq ctrl 0))
-               (t (%slot-load-acq ctrl 16)))
+        (let* ((h (%slot-load-acq seg 0))
+               (t (%slot-load-acq seg 16)))
           (cond
             ((##fx>= h 256)
-             (let ((nxt (%slot-load-acq seg 2)))
+             (let ((nxt (%slot-load-acq seg 32)))
                (if nxt (loop nxt) #t)))
             ((##fx< h t) #f)
             (else
-             (let ((nxt (%slot-load-acq seg 2)))
+             (let ((nxt (%slot-load-acq seg 32)))
                (if nxt (loop nxt) #t))))))
       (%raise-bad-type (macro-type-lf-queue) lf-queue-empty? q)))
 
-;; Returns #t if enqueued, #f to retry, or `seg` needing seg[2] allocation.
-;; Relaxed FAA claims an exclusive ticket in one instruction; release CAS (casl)
-;; publishes the payload into the 16-way cache-line-permuted slot, bypassing
-;; generational/SATB barriers for immediate values.
+;; Returns #t if enqueued, #f to retry, or `seg` needing seg[32] allocation.
+;; Single-vector layout eliminates seg->slots and seg->ctrl pointer chases.
 (##define-macro (%lfq-enq-fast! tc val)
   `(macro-if-c-compiled
     (##c-code
@@ -249,14 +252,11 @@
       for (;;) {
         ___SCMOBJ seg = ___gc_atomic_slot_load(tseg_p, 1);
         ___WORD *svec = ___BODY_AS(seg, ___tVECTOR);
-        ___SCMOBJ slots = svec[0];
-        ___SCMOBJ ctrl = svec[1];
-        ___WORD *cvec = ___BODY_AS(ctrl, ___tVECTOR);
-        ___VOLATILE ___WORD *tt_p = ___CAST(___VOLATILE ___WORD*, &cvec[16]);
+        ___VOLATILE ___WORD *tt_p = ___CAST(___VOLATILE ___WORD*, &svec[16]);
         ___WORD t = ___INT(___atomic_uword_fetch_add(tt_p, ___FIX(1), 0));
         if (t < 256) {
-          ___WORD phys = ((t & 15) << 4) | (t >> 4);
-          ___WORD *slot_ptr = ___BODY_AS(slots, ___tVECTOR) + phys;
+          ___WORD phys = 48 + (((t & 15) << 4) | (t >> 4));
+          ___WORD *slot_ptr = &svec[phys];
           ___SCMOBJ prev;
 #ifndef ___DISABLE_GENERATIONAL_GC
           if (___MEM_ALLOCATED(val)) {
@@ -267,7 +267,7 @@
                   a - lo >= hi - lo &&
                   a - ___ps->mem.wb_last_card_lo_ >= (___CAST(___UWORD, ___GC_CARD_WORDS) * ___WS) &&
                   a - ___ps->mem.wb_young_lo_ >= ___ps->mem.wb_young_span_))
-              ___EXT(___gc_write_barrier_slow)(___ps, slots, slot_ptr);
+              ___EXT(___gc_write_barrier_slow)(___ps, seg, slot_ptr);
           }
 #endif
           /* Exclusively owned FAA slot transitions from immediate ___UNB2 -> val;
@@ -278,7 +278,7 @@
                                ___CAST(___WORD, val), 2));
           if (prev == ___UNB2) {
             if (t == 255) {
-              ___SCMOBJ nxt = ___gc_atomic_slot_load(&svec[2], 1);
+              ___SCMOBJ nxt = ___gc_atomic_slot_load(&svec[32], 1);
               if (nxt != ___FAL) {
                 (void)___gc_atomic_slot_cas(
                   ___ps, tc, tseg_p, seg, nxt, 2,
@@ -293,14 +293,14 @@
           continue;
         }
         /* Segment is closed (t >= 256): single winner t == 256 allocates immediately,
-         * while lagging producers briefly poll svec[2] before helping lock-free. */
+         * while lagging producers briefly poll svec[32] before helping lock-free. */
         {
-          ___SCMOBJ nxt = ___gc_atomic_slot_load(&svec[2], 1);
+          ___SCMOBJ nxt = ___gc_atomic_slot_load(&svec[32], 1);
           if (nxt == ___FAL && t > 256) {
             int lspins;
             for (lspins = 0; lspins < 32; lspins++) {
               ___CPU_RELAX();
-              nxt = ___gc_atomic_slot_load(&svec[2], 1);
+              nxt = ___gc_atomic_slot_load(&svec[32], 1);
               if (nxt != ___FAL) break;
             }
           }
@@ -317,15 +317,14 @@
      ,tc ,val)
     ;; Interpreted fallback
     (let* ((seg (%slot-load-acq ,tc 0))
-           (slots (##vector-ref seg 0))
-           (ctrl (##vector-ref seg 1))
-           (t (##vector-inc! ctrl 16 1)))
+           (t (##vector-inc! seg 16 1)))
       (if (##fx< t 256)
-          (let* ((phys (##fxior (##fxarithmetic-shift-left (##fxand t 15) 4)
-                                (##fxarithmetic-shift-right t 4)))
-                 (prev (##vector-cas! slots phys ,val %lfq-slot-empty)))
+          (let* ((phys (##fx+ 48
+                              (##fxior (##fxarithmetic-shift-left (##fxand t 15) 4)
+                                       (##fxarithmetic-shift-right t 4))))
+                 (prev (##vector-cas! seg phys ,val %lfq-slot-empty)))
             (##eq? prev %lfq-slot-empty))
-          (let ((nxt (%slot-load-acq seg 2)))
+          (let ((nxt (%slot-load-acq seg 32)))
             (if nxt
                 (begin (%slot-cas-acqrel! ,tc 0 seg nxt) #f)
                 seg))))))
@@ -337,12 +336,12 @@
       ((##eq? r #f) (loop (%lfq-enq-fast! tc val)))
       (else
        ;; `r` is the closed tail segment needing a lazily linked successor;
-       ;; re-check r[2] before allocating to avoid multi-producer garbage bursts.
-       (let* ((existing (%slot-load-acq r 2))
+       ;; re-check r[32] before allocating to avoid multi-producer garbage bursts.
+       (let* ((existing (%slot-load-acq r 32))
               (winner (if existing
                           existing
                           (let* ((new-seg (%make-lf-qseg))
-                                 (prev (%slot-cas-acqrel! r 2 #f new-seg)))
+                                 (prev (%slot-cas-acqrel! r 32 #f new-seg)))
                             (if (##not prev) new-seg prev)))))
          (%slot-cas-acqrel! tc 0 r winner)
          (loop (%lfq-enq-fast! tc val)))))))
@@ -358,10 +357,6 @@
 
 ;; Returns dequeued item, ___UNB2 (or `empty-sent` when interpreted) if empty,
 ;; or ___DELETED (or `retry-sent` when interpreted) to retry in Scheme.
-;; Zero-slot-touch relaxed empty pre-check (h0 >= t0) avoids empty cache misses,
-;; and Adaptive Hybrid CAS/FAA claims tickets with zero-overshoot CAS when queue
-;; depth <= 2 vs wait-free FAA when queue depth >= 3, preventing cancelled-slot
-;; segment churn and spin-wait storms under multi-consumer contention.
 (##define-macro (%lfq-deq-fast! hc empty-sent retry-sent)
   `(macro-if-c-compiled
     (##c-code
@@ -371,14 +366,11 @@
       for (;;) {
         ___SCMOBJ seg = ___gc_atomic_slot_load(hseg_p, 1);
         ___WORD *svec = ___BODY_AS(seg, ___tVECTOR);
-        ___SCMOBJ slots = svec[0];
-        ___SCMOBJ ctrl = svec[1];
-        ___WORD *cvec = ___BODY_AS(ctrl, ___tVECTOR);
-        ___VOLATILE ___WORD *ht_p = ___CAST(___VOLATILE ___WORD*, &cvec[0]);
-        ___VOLATILE ___WORD *tt_p = ___CAST(___VOLATILE ___WORD*, &cvec[16]);
+        ___VOLATILE ___WORD *ht_p = ___CAST(___VOLATILE ___WORD*, &svec[0]);
+        ___VOLATILE ___WORD *tt_p = ___CAST(___VOLATILE ___WORD*, &svec[16]);
         ___WORD h0 = ___INT(___atomic_word_load(ht_p, 0));
         if (h0 >= 256) {
-          ___SCMOBJ nxt = ___gc_atomic_slot_load(&svec[2], 1);
+          ___SCMOBJ nxt = ___gc_atomic_slot_load(&svec[32], 1);
           if (nxt == ___FAL) {
             ___RESULT = ___UNB2;
             break;
@@ -392,7 +384,7 @@
         /* Zero-slot-touch relaxed empty pre-check and hybrid depth test. */
         ___WORD t0 = ___INT(___atomic_word_load(tt_p, 0));
         if (h0 >= t0) {
-          ___SCMOBJ nxt = ___gc_atomic_slot_load(&svec[2], 0);
+          ___SCMOBJ nxt = ___gc_atomic_slot_load(&svec[32], 0);
           if (nxt == ___FAL) {
             ___RESULT = ___UNB2;
             break;
@@ -401,7 +393,7 @@
         {
           ___WORD h;
           if (t0 > h0 && (t0 - h0) <= 2) {
-            /* Shallow regime: zero-overshoot CAS(head, h0, h0 + 1) with contention backoff. */
+            /* Shallow regime: zero-overshoot CAS(head, h0, h0 + 1) with soft backoff. */
             ___WORD prev_h = ___atomic_word_cas(ht_p, ___FIX(h0), ___FIX(h0 + 1), 0);
             if (prev_h != ___FIX(h0)) {
               ___gc_cas_contention_backoff(___ps, ht_p, 0);
@@ -414,7 +406,7 @@
             h = ___INT(___atomic_uword_fetch_add(ht_p, ___FIX(1), 0));
           }
           if (h >= 256) {
-            ___SCMOBJ nxt = ___gc_atomic_slot_load(&svec[2], 1);
+            ___SCMOBJ nxt = ___gc_atomic_slot_load(&svec[32], 1);
             if (nxt == ___FAL) {
               ___RESULT = ___UNB2;
               break;
@@ -426,8 +418,8 @@
             continue;
           }
           {
-            ___WORD phys = ((h & 15) << 4) | (h >> 4);
-            ___WORD *slot_ptr = ___BODY_AS(slots, ___tVECTOR) + phys;
+            ___WORD phys = 48 + (((h & 15) << 4) | (h >> 4));
+            ___WORD *slot_ptr = &svec[phys];
             ___SCMOBJ val = ___gc_atomic_slot_load(slot_ptr, 1);
             int wspins = 0;
             while (val == ___UNB2 && wspins < 32) {
@@ -440,7 +432,7 @@
                 ___EXT(___gc_satb_barrier_val)(___ps, val);
               ___atomic_word_store(___CAST(___VOLATILE ___WORD*, slot_ptr), ___CAST(___WORD, ___DELETED), 0);
               if (h == 255) {
-                ___SCMOBJ nxt = ___gc_atomic_slot_load(&svec[2], 1);
+                ___SCMOBJ nxt = ___gc_atomic_slot_load(&svec[32], 1);
                 if (nxt != ___FAL) {
                   (void)___gc_atomic_slot_cas(
                     ___ps, hc, hseg_p, seg, nxt, 2,
@@ -466,7 +458,7 @@
             /* Slot cancelled cleanly: return empty if queue has no further tickets. */
             {
               ___WORD t_now = ___INT(___atomic_word_load(tt_p, 1));
-              if (h + 1 >= t_now && ___gc_atomic_slot_load(&svec[2], 1) == ___FAL) {
+              if (h + 1 >= t_now && ___gc_atomic_slot_load(&svec[32], 1) == ___FAL) {
                 ___RESULT = ___UNB2;
                 break;
               }
@@ -478,43 +470,42 @@
      ,hc)
     ;; Interpreted fallback
     (let* ((seg (%slot-load-acq ,hc 0))
-           (slots (##vector-ref seg 0))
-           (ctrl (##vector-ref seg 1))
-           (h0 (%slot-load-acq ctrl 0)))
+           (h0 (%slot-load-acq seg 0)))
       (cond
         ((##fx>= h0 256)
-         (let ((nxt (%slot-load-acq seg 2)))
+         (let ((nxt (%slot-load-acq seg 32)))
            (if nxt
                (begin (%slot-cas-acqrel! ,hc 0 seg nxt) ,retry-sent)
                ,empty-sent)))
-        ((##fx>= h0 (%slot-load-acq ctrl 16))
-         (let ((nxt (%slot-load-acq seg 2)))
+        ((##fx>= h0 (%slot-load-acq seg 16))
+         (let ((nxt (%slot-load-acq seg 32)))
            (if nxt
                (begin (%slot-cas-acqrel! ,hc 0 seg nxt) ,retry-sent)
                ,empty-sent)))
         (else
-         (let ((h (##vector-inc! ctrl 0 1)))
+         (let ((h (##vector-inc! seg 0 1)))
            (if (##fx>= h 256)
-               (let ((nxt (%slot-load-acq seg 2)))
+               (let ((nxt (%slot-load-acq seg 32)))
                  (if nxt
                      (begin (%slot-cas-acqrel! ,hc 0 seg nxt) ,retry-sent)
                      ,empty-sent))
-               (let* ((phys (##fxior (##fxarithmetic-shift-left (##fxand h 15) 4)
-                                     (##fxarithmetic-shift-right h 4)))
-                      (v (%slot-load-acq slots phys)))
+               (let* ((phys (##fx+ 48
+                                   (##fxior (##fxarithmetic-shift-left (##fxand h 15) 4)
+                                            (##fxarithmetic-shift-right h 4))))
+                      (v (%slot-load-acq seg phys)))
                  (if (and (##not (##eq? v %lfq-slot-empty))
                           (##not (##eq? v %lfq-slot-cancelled)))
                      (begin
-                       (##vector-set! slots phys %lfq-slot-cancelled)
+                       (##vector-set! seg phys %lfq-slot-cancelled)
                        v)
-                     (let ((prev (##vector-cas! slots phys %lfq-slot-cancelled %lfq-slot-empty)))
+                     (let ((prev (##vector-cas! seg phys %lfq-slot-cancelled %lfq-slot-empty)))
                        (if (and (##not (##eq? prev %lfq-slot-empty))
                                 (##not (##eq? prev %lfq-slot-cancelled)))
                            (begin
-                             (##vector-set! slots phys %lfq-slot-cancelled)
+                             (##vector-set! seg phys %lfq-slot-cancelled)
                              prev)
-                           (if (and (##fx>= (##fx+ h 1) (%slot-load-acq ctrl 16))
-                                    (##not (%slot-load-acq seg 2)))
+                           (if (and (##fx>= (##fx+ h 1) (%slot-load-acq seg 16))
+                                    (##not (%slot-load-acq seg 32)))
                                ,empty-sent
                                ,retry-sent))))))))))))
 
@@ -556,6 +547,52 @@
           ((%imm-sentinel-retry? r %lfq-retry) (%lfq-deq-or-retry! hc default))
           (else r)))
       (%raise-bad-type (macro-type-lf-queue) lf-queue-try-dequeue-or! q)))
+
+;; Amortized batch enqueue: enqueues `count` elements from vector `src` starting
+;; at `start`, avoiding per-element cross-module GVM call overhead.
+(define (lf-queue-enqueue-batch! q src start count)
+  (if (and (macro-lf-queue? q)
+           (##vector? src)
+           (##fixnum? start)
+           (##fixnum? count)
+           (##fx>= start 0)
+           (##fx>= count 0)
+           (##fx<= (##fx+ start count) (##vector-length src)))
+      (let ((tc (macro-lf-queue-tail q))
+            (end (##fx+ start count)))
+        (let loop ((i start))
+          (if (##fx< i end)
+              (let* ((v (##vector-ref src i))
+                     (r (%lfq-enq-fast! tc v)))
+                (if (##not (##eq? r #t))
+                    (%lfq-enq-slow! tc v r))
+                (loop (##fx+ i 1)))
+              count)))
+      (%raise-bad-type (macro-type-lf-queue) lf-queue-enqueue-batch! q)))
+
+;; Amortized batch dequeue: drains up to `max-n` elements into `dst` starting
+;; at `start` and returns the exact number of elements dequeued.
+(define (lf-queue-try-dequeue-batch! q dst start max-n)
+  (if (and (macro-lf-queue? q)
+           (##vector? dst)
+           (##fixnum? start)
+           (##fixnum? max-n)
+           (##fx>= start 0)
+           (##fx>= max-n 0)
+           (##fx<= (##fx+ start max-n) (##vector-length dst)))
+      (let ((hc (macro-lf-queue-head q))
+            (end (##fx+ start max-n)))
+        (let loop ((i start) (got 0))
+          (if (##fx< i end)
+              (let ((r (%lfq-deq-fast! hc %lfq-empty %lfq-retry)))
+                (cond
+                  ((%imm-sentinel-empty? r %lfq-empty) got)
+                  ((%imm-sentinel-retry? r %lfq-retry) (loop i got))
+                  (else
+                   (##vector-set! dst i r)
+                   (loop (##fx+ i 1) (##fx+ got 1)))))
+              got)))
+      (%raise-bad-type (macro-type-lf-queue) lf-queue-try-dequeue-batch! q)))
 
 ;;;============================================================================
 ;;; 3. Lock-Free Bounded Chase-Lev Work-Stealing Deque (Single-Block C23 Fast Path)
@@ -745,8 +782,10 @@
               break;
             }
           }
-          if (attempt == 0)
+          if (attempt == 0) {
+            if (___INT(___atomic_word_load(tp, 0)) >= b) break;
             ___gc_cas_contention_backoff(___ps, tp, 0);
+          }
         }
       } else {
         ___CPU_RELAX();

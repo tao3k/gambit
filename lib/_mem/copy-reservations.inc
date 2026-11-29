@@ -451,6 +451,8 @@ ___WORD n;)
     (is_minor && work->mature_skip_section_ && work->mature_skip_epoch_ == epoch)
       ? ___CAST(___UWORD, work->mature_skip_base_)
       : 0;
+  ___UWORD mskip_base2 = 0;
+  ___msection *mskip_sec2 = 0;
   ___SIZE_TS tail_count = 0;
 
 #ifdef ENABLE_CONSISTENCY_CHECKS
@@ -460,6 +462,14 @@ ___WORD n;)
   while (n-- > 0)
     {
       ___WORD *cell = start++;
+#if defined(__GNUC__) || defined(__clang__)
+      if (n >= 2)
+        {
+          ___WORD pf_obj = start[1];
+          if (___MEM_ALLOCATED(pf_obj))
+            __builtin_prefetch(___BODY0(pf_obj) - 1, 0, 1);
+        }
+#endif
 
     again: /* looping back here is possible when tail marking */
       {
@@ -479,13 +489,17 @@ ___WORD n;)
 
             body = ___BODY0(obj);
 #ifndef ENABLE_CONSISTENCY_CHECKS
-            /* Zero-dereference mature skip: a non-evacuating mature section's
-             * active half holds exclusively ___MOVABLE0 objects; skip without
-             * loading its header cache line when concurrent marking is idle. */
-            if (__builtin_expect(
-                  mskip_base != 0 && !major_marking &&
-                  ___CAST(___UWORD, body - 1) - mskip_base < half_bytes, 0))
-              continue;
+            /* Zero-dereference 2-way mature skip: non-evacuating mature
+             * section active halves hold exclusively ___MOVABLE0 objects;
+             * skip without loading header cache lines when marking is idle. */
+            if (__builtin_expect(!major_marking, 1))
+              {
+                ___UWORD hdr_addr = ___CAST(___UWORD, body - 1);
+                if (__builtin_expect(
+                      (mskip_base != 0 && hdr_addr - mskip_base < half_bytes) ||
+                      (mskip_base2 != 0 && hdr_addr - mskip_base2 < half_bytes), 0))
+                  continue;
+              }
 #endif
             /* Permanent headers may live in read-only module storage. Use a
              * load, never an RMW pretending to be one. The selected modern-C
@@ -500,7 +514,7 @@ ___WORD n;)
                 ___msection *source_section = 0;
 
                 /* Dual worker-private caches: frozen young fromspace section
-                 * plus disjoint non-evacuating mature skip section so mixed
+                 * plus 2-way non-evacuating mature skip sections so mixed
                  * young/mature edges never thrash find_msection during minor GC. */
                 if (__builtin_expect(
                       work->census_section_ && work->census_epoch_ == epoch &&
@@ -515,6 +529,13 @@ ___WORD n;)
                       major_shade_mature_movable_ps(work->vm, ___ps, work->mature_skip_section_, header, head);
                     continue;
                   }
+                else if (__builtin_expect(
+                           mskip_base2 != 0 && addr - mskip_base2 < half_bytes, 0))
+                  {
+                    if (___EXPECT_FALSE(major_marking && !traverse_weak_refs))
+                      major_shade_mature_movable_ps(work->vm, ___ps, mskip_sec2, header, head);
+                    continue;
+                  }
                 else
                   {
                     ___msection *sec = ___gc_find_msection_cached(work, the_msections, header);
@@ -525,6 +546,11 @@ ___WORD n;)
                             ___WORD *mbase = sec->base + sec->active_offset;
                             if (addr - ___CAST(___UWORD, mbase) < half_bytes)
                               {
+                                if (mskip_base != 0 && mskip_base != ___CAST(___UWORD, mbase))
+                                  {
+                                    mskip_base2 = mskip_base;
+                                    mskip_sec2 = work->mature_skip_section_;
+                                  }
                                 work->mature_skip_section_ = sec;
                                 work->mature_skip_base_ = mbase;
                                 work->mature_skip_epoch_ = epoch;

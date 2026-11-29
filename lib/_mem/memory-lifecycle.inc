@@ -384,6 +384,7 @@ ___processor_state ___ps;)
   ___ps->mem.cas_backoff_streak_ = 0u;
   ___ps->mem.cas_backoff_rng_ = 0u;
   ___ps->mem.empty_yield_streak_ = 0u;
+  ___ps->mem.spawn_cursor_ = 0u;
   memset(&___ps->mem.card_hints_, 0, sizeof(___ps->mem.card_hints_));
   memset(&___ps->mem.still_hints_, 0, sizeof(___ps->mem.still_hints_));
   ___ps->mem.satb_active_ = 0;
@@ -552,6 +553,7 @@ ___virtual_machine_state ___vms;)
         ___PSTATE_FROM_PROCESSOR_ID(source,___vms)->mem.cas_backoff_streak_ = 0u;
         ___PSTATE_FROM_PROCESSOR_ID(source,___vms)->mem.cas_backoff_rng_ = 0u;
         ___PSTATE_FROM_PROCESSOR_ID(source,___vms)->mem.empty_yield_streak_ = 0u;
+        ___PSTATE_FROM_PROCESSOR_ID(source,___vms)->mem.spawn_cursor_ = 0u;
       }
   }
   ___vms->mem.yield_os_hint_threshold_ = 512;

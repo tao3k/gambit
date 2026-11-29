@@ -526,12 +526,13 @@ ___VOLATILE ___WORD major_spin_slices_local_;
 ___UWORD stack_watermark_epoch_;
 ___VOLATILE ___WORD stack_watermark_shaded_frames_;
 ___VOLATILE ___WORD oneshot_rewinds_local_;
-/* Processor-private CAS contention backoff & empty-runqueue yield state
- * (avoids compiler-emulated TLS lookups on hot SMP contention paths). */
+/* Processor-private CAS contention backoff, empty-runqueue yield & P2C
+ * thread-placement cursor state (avoids emulated TLS and cross-core bouncing). */
 ___VOLATILE ___WORD *cas_backoff_slot_;
 unsigned int cas_backoff_streak_;
 unsigned int cas_backoff_rng_;
 unsigned int empty_yield_streak_;
+unsigned int spawn_cursor_;
 
 #ifdef ___DEBUG_GARBAGE_COLLECT
 
