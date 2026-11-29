@@ -24,17 +24,68 @@
   (heap   %tw-heap   %tw-heap-set!)
   (len    %tw-len    %tw-len-set!)
   (stop?  %tw-stop?  %tw-stop?-set!)
-  (thread %tw-thread %tw-thread-set!))
+  (thread %tw-thread %tw-thread-set!)
+  (dead   %tw-dead))
 
-;; Timer node layout: #(deadline-flonum kind state-fxatom payload)
+;; Timer node layout: #(deadline-flonum kind state-fxatom payload tw)
 ;;   kind: 'sleep (payload = fk), 'select (payload = sel-entry),
-;;         'cancel (payload = nursery), or 'cv-timeout (payload = cv-entry)
+;;         'cancel (payload = nursery), 'cv-timeout (payload = cv-entry),
+;;         or 'oneshot-timeout (payload = #(os fk tstate))
 ;;   state: 0 = ACTIVE, 1 = FIRED/CANCELLED
+
+;; In-place O(K) Floyd heap compaction under tw.mtx: drops all cancelled/fired
+;; entries (state != 0), releases dead references for GC, and restores heap order.
+(define (%th-compact! tw)
+  (let* ((heap (%tw-heap tw))
+         (len (%tw-len tw))
+         (k 0))
+    (let scan ((i 0))
+      (if (fx< i len)
+          (let ((node (vector-ref heap i)))
+            (if (fx= (%fxatom-load-rlx (vector-ref node 2)) 0)
+                (begin
+                  (if (not (fx= k i))
+                      (vector-set! heap k node))
+                  (set! k (fx+ k 1))))
+            (scan (fx+ i 1)))))
+    (let clr ((i k))
+      (if (fx< i len)
+          (begin
+            (vector-set! heap i #f)
+            (clr (fx+ i 1)))))
+    (%tw-len-set! tw k)
+    (%fxatom-set-rlx! (%tw-dead tw) 0)
+    ;; Floyd bottom-up sift-down
+    (let build ((i (fx- (fxarithmetic-shift-right k 1) 1)))
+      (if (fx>= i 0)
+          (let* ((node (vector-ref heap i))
+                 (dl (vector-ref node 0)))
+            (let down ((j i))
+              (let ((l (fx+ (fx* j 2) 1)))
+                (if (fx< l k)
+                    (let* ((r (fx+ l 1))
+                           (best (if (and (fx< r k)
+                                          (< (vector-ref (vector-ref heap r) 0)
+                                             (vector-ref (vector-ref heap l) 0)))
+                                     r l))
+                           (bnode (vector-ref heap best)))
+                      (if (< (vector-ref bnode 0) dl)
+                          (begin
+                            (vector-set! heap j bnode)
+                            (vector-set! heap best node)
+                            (down best)))))))
+            (build (fx- i 1)))))))
 
 (define (%th-push! tw node)
   (let* ((heap (%tw-heap tw))
          (len (%tw-len tw))
          (cap (vector-length heap)))
+    (if (or (fx= len cap)
+            (and (fx>= len 32)
+                 (fx>= (fx* (%fxatom-load-rlx (%tw-dead tw)) 2) len)))
+        (begin
+          (%th-compact! tw)
+          (set! len (%tw-len tw))))
     (if (fx= len cap)
         (let ((nheap (make-vector (fx* cap 2) #f)))
           (let cp ((i 0))
@@ -96,6 +147,7 @@
          (mutex-unlock! mtx)
          #!void)
         ((fx= (%tw-len tw) 0)
+         (%fxatom-set-rlx! (%tw-dead tw) 0)
          (mutex-unlock! mtx cv)
          (loop))
         (else
@@ -124,6 +176,8 @@
                                   (nursery-cancel! payload))
                                  ((eq? kind 'cv-timeout)
                                   (%cv-timeout-entry! payload))
+                                 ((eq? kind 'oneshot-timeout)
+                                  (%oneshot-timeout-wake! payload))
                                  (else
                                   (%ch-sel-wake-entry! payload))))))
                        (loop))
@@ -148,7 +202,8 @@
                              (make-vector 16 #f)
                              0
                              #f
-                             #f))
+                             #f
+                             (%make-padded-fxatom 0)))
                        (thr (make-thread (lambda () (%timer-loop sched ntw)))))
                   (%tw-thread-set! ntw thr)
                   (%sched-timer-set! sched ntw)
@@ -160,7 +215,7 @@
   (let* ((tw (%sched-ensure-timer! sched))
          (mtx (%tw-mtx tw))
          (cv (%tw-cv tw))
-         (node (vector deadline kind (%make-fxatom 0) payload)))
+         (node (vector deadline kind (%make-fxatom 0) payload tw)))
     (mutex-lock! mtx)
     (%th-push! tw node)
     (if (eq? (vector-ref (%tw-heap tw) 0) node)
@@ -169,11 +224,13 @@
     node))
 
 ;; O(1) lock-free cancellation: only the winner of CAS(0 -> 1) clears the
-;; payload reference so a concurrent %timer-loop firing never observes #f.
+;; payload reference and increments dead count for amortized heap compaction.
 (define (%timer-cancel! node)
   (if node
       (if (fx= (%fxatom-cas-seq! (vector-ref node 2) 0 1) 0)
-          (vector-set! node 3 #f))))
+          (begin
+            (vector-set! node 3 #f)
+            (%fxatom-add-acqrel! (%tw-dead (vector-ref node 4)) 1)))))
 
 (define (%timer-shutdown! sched)
   (let ((tw (%sched-timer sched)))

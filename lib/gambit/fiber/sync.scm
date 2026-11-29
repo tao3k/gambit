@@ -176,8 +176,9 @@
            (timeout: timeout-secs timeout-val)))))))
 
 ;; Run `thunk` asynchronously with a relative deadline of `seconds`:
-;; returns thunk's value if it finishes in time, re-raises its exception if it
-;; fails in time, or returns `timeout-val` immediately upon expiration.
+;; uses a single cooperative LIFO yield fast path so non-blocking or cache-hot
+;; thunks complete with zero channel allocation and zero timer registration,
+;; falling back to `fiber-await-timeout` with remaining budget when still pending.
 (define (fiber-timeout seconds thunk #!optional (timeout-val #f))
   (if (or (not (real? seconds)) (< seconds 0))
       (error "fiber-timeout: expected non-negative real seconds" seconds))
@@ -185,7 +186,21 @@
       (error "fiber-timeout: expected procedure" thunk))
   (if (= seconds 0)
       timeout-val
-      (fiber-await-timeout (fiber-async thunk) seconds timeout-val)))
+      (let* ((deadline (+ (real-time) seconds))
+             (task (fiber-async thunk))
+             (st (%fxatom-load-acq (%ftask-state task))))
+        (if (and (fx= st 0) (%worker-ctx? (%carrier-wctx)))
+            (begin
+              (fiber-yield)
+              (set! st (%fxatom-load-acq (%ftask-state task)))))
+        (cond
+          ((fx= st 1) (%ftask-val task))
+          ((fx= st 2) (raise (%ftask-val task)))
+          (else
+           (let ((rem (- deadline (real-time))))
+             (if (<= rem 0.0)
+                 timeout-val
+                 (fiber-await-timeout task rem timeout-val))))))))
 
 ;;;----------------------------------------------------------------------------
 ;;; Lock-Free One-Shot Fiber Promise (Multi-Producer CAS + Lazy Channel)
@@ -316,6 +331,35 @@
     (if (fx= st 2)
         (%fprom-val p)
         (raise (%fprom-val p)))))
+
+(define (fiber-promise-try-await p #!optional (default #f))
+  (if (not (fiber-promise? p))
+      (error "fiber-promise-try-await: expected fiber-promise" p))
+  (let ((st (%fxatom-load-acq (%fprom-state p))))
+    (cond
+      ((fx= st 2) (%fprom-val p))
+      ((fx= st 3) (raise (%fprom-val p)))
+      (else default))))
+
+(define (fiber-promise-await-timeout p timeout-secs #!optional (timeout-val #f))
+  (if (not (fiber-promise? p))
+      (error "fiber-promise-await-timeout: expected fiber-promise" p))
+  (if (or (not (real? timeout-secs)) (< timeout-secs 0))
+      (error "fiber-promise-await-timeout: expected non-negative real timeout" timeout-secs))
+  (let ((st (%fxatom-load-acq (%fprom-state p))))
+    (cond
+      ((fx= st 2) (%fprom-val p))
+      ((fx= st 3) (raise (%fprom-val p)))
+      ((= timeout-secs 0) timeout-val)
+      (else
+       (let ((ch (fiber-promise-channel p)))
+         (fiber-select
+           (recv: ch (_)
+             (let ((st2 (%fxatom-load-acq (%fprom-state p))))
+               (if (fx= st2 2)
+                   (%fprom-val p)
+                   (raise (%fprom-val p)))))
+           (timeout: timeout-secs timeout-val)))))))
 
 ;;;----------------------------------------------------------------------------
 ;;; Structured Timeout Scope (with-nursery-timeout)

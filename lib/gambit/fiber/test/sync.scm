@@ -708,7 +708,57 @@
      (let ((gate (make-fiber-oneshot)))
        (let ((res (fiber-timeout 0.01 (lambda () (fiber-oneshot-recv! gate) 'late) 'timed-out)))
          (fiber-oneshot-send! gate 'unblock)
-         (test-equal 'timed-out res))))
+         (test-equal 'timed-out res)))
+
+     ;; Fast-path fiber-timeout SMP burst (200 tasks completing without timer allocation)
+     (let ((ft-sum (make-atomic-fxbox 0)))
+       (with-nursery
+        (lambda (nu)
+          (let lp ((i 0))
+            (if (fx< i 200)
+                (begin
+                  (fiber-spawn
+                   (lambda ()
+                     (atomic-fxbox+/fetch! ft-sum (fiber-timeout 5.0 (lambda () i) -1)))
+                   nu)
+                  (lp (fx+ i 1)))))))
+       (test-equal 19900 (atomic-fxbox-ref ft-sum)))
+
+     ;; 7. Symmetric fiber-promise-try-await & fiber-promise-await-timeout
+     (test-equal #t (with-exception-catcher (lambda (e) #t) (lambda () (fiber-promise-try-await 'bad) #f)))
+     (test-equal #t (with-exception-catcher (lambda (e) #t) (lambda () (fiber-promise-await-timeout 'bad 0.1) #f)))
+     (let ((p (make-fiber-promise)))
+       (test-equal #t (with-exception-catcher (lambda (e) #t) (lambda () (fiber-promise-await-timeout p -1) #f)))
+       (test-equal 'pending (fiber-promise-try-await p 'pending))
+       (test-equal #f (fiber-promise-try-await p))
+       (test-equal 'to0 (fiber-promise-await-timeout p 0 'to0))
+       (test-equal 'to5 (fiber-promise-await-timeout p 0.005 'to5))
+       ;; Concurrent delivery wakes fiber-promise-await-timeout with #f payload accurately
+       (let ((got 'unset)
+             (started (make-fiber-oneshot)))
+         (with-nursery
+          (lambda (nu)
+            (fiber-spawn
+             (lambda ()
+               (fiber-oneshot-send! started #t)
+               (set! got (fiber-promise-await-timeout p 2.0 'to-never)))
+             nu)
+            (fiber-oneshot-recv! started)
+            (fiber-yield)
+            (fiber-promise-deliver! p #f)))
+         (test-equal #f got))
+       (test-equal #f (fiber-promise-try-await p 'pending))
+       (test-equal #f (fiber-promise-await-timeout p 0 'to-never)))
+
+     ;; Failed promise re-raises exception via both try-await and await-timeout
+     (let ((pe (make-fiber-promise)))
+       (fiber-promise-fail! pe 'prom-boom)
+       (test-equal 'prom-boom
+                   (with-exception-catcher (lambda (e) e)
+                     (lambda () (fiber-promise-try-await pe 'pending))))
+       (test-equal 'prom-boom
+                   (with-exception-catcher (lambda (e) e)
+                     (lambda () (fiber-promise-await-timeout pe 1.0 'to))))))
    workers: w))
 
 ;;;============================================================================

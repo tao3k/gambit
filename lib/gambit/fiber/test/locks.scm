@@ -1217,7 +1217,77 @@
                    nu)
                   (lp (fx+ i 1)))))))
        (test-equal 100 (atomic-fxbox-ref leaders))
-       (test-equal 800 (atomic-fxbox-ref arrivals))))
+       (test-equal 800 (atomic-fxbox-ref arrivals)))
+
+     ;; 13. Dekker lock-free timed fiber-oneshot-recv-timeout! & timer heap compaction
+     (test-equal #t (with-exception-catcher (lambda (e) #t) (lambda () (fiber-oneshot-recv-timeout! 'bad 0.1) #f)))
+     (let ((os (make-fiber-oneshot)))
+       (test-equal #t (with-exception-catcher (lambda (e) #t) (lambda () (fiber-oneshot-recv-timeout! os -1) #f)))
+       (test-equal #t (with-exception-catcher (lambda (e) #t) (lambda () (fiber-oneshot-recv-timeout! os 'bad) #f)))
+       ;; Zero-timeout & real-timeout leave oneshot cleanly reusable in EMPTY(0)
+       (test-equal 'to0 (fiber-oneshot-recv-timeout! os 0 'to0))
+       (test-equal 'to1 (fiber-oneshot-recv-timeout! os 0.005 'to1))
+       ;; Reuse after timeout: send #f payload and receive it accurately
+       (test-equal #t (fiber-oneshot-send! os #f))
+       (test-equal #f (fiber-oneshot-recv-timeout! os 1.0 'to-never))
+       (test-equal #f (fiber-oneshot-recv-timeout! os 0 'to-never)))
+
+     ;; Closed oneshot returns #!eof immediately via recv-timeout!
+     (let ((osc (make-fiber-oneshot)))
+       (test-equal #t (fiber-oneshot-close! osc))
+       (test-equal #!eof (fiber-oneshot-recv-timeout! osc 0 'to))
+       (test-equal #!eof (fiber-oneshot-recv-timeout! osc 1.0 'to)))
+
+     ;; Concurrent park-then-send & park-then-close on recv-timeout! + timer compaction burst
+     (let ((ok-burst (make-atomic-fxbox 0)))
+       (with-nursery
+        (lambda (nu)
+          (let lp ((i 0))
+            (if (fx< i 200)
+                (let ((os (make-fiber-oneshot))
+                      (started (make-fiber-oneshot)))
+                  (fiber-spawn
+                   (lambda ()
+                     (fiber-oneshot-send! started #t)
+                     (let ((v (fiber-oneshot-recv-timeout! os 10.0 'to)))
+                       (if (fx= v i) (atomic-fxbox+/fetch! ok-burst 1))))
+                   nu)
+                  (fiber-spawn
+                   (lambda ()
+                     (fiber-oneshot-recv! started)
+                     (fiber-oneshot-send! os i))
+                   nu)
+                  (lp (fx+ i 1)))))))
+       (test-equal 200 (atomic-fxbox-ref ok-burst)))
+
+     ;; Live timer fires accurately right after 200 cancelled long-deadline timers compacted
+     (let ((os-live (make-fiber-oneshot)))
+       (test-equal 'live-fired (fiber-oneshot-recv-timeout! os-live 0.01 'live-fired)))
+
+     ;; Dekker race stress: 120 rounds of tight 0.0003s timeout racing concurrent send!
+     ;; Every round MUST either receive 77 directly OR time out and then observe 77 via recv!.
+     (let ((race-ok 0))
+       (let rlp ((r 0))
+         (if (fx< r 120)
+             (let ((os (make-fiber-oneshot))
+                   (got 'unset))
+               (with-nursery
+                (lambda (nu)
+                  (fiber-spawn
+                   (lambda () (set! got (fiber-oneshot-recv-timeout! os 0.0003 'to)))
+                   nu)
+                  (fiber-spawn
+                   (lambda () (if (fx= (fxand r 1) 0) (fiber-yield)) (fiber-oneshot-send! os 77))
+                   nu)))
+               (cond
+                 ((eq? got 77)
+                  (set! race-ok (fx+ race-ok 1)))
+                 ((eq? got 'to)
+                  ;; Oneshot cleanly reverted to EMPTY(0), so sender's 77 is still preserved!
+                  (if (eq? (fiber-oneshot-recv! os) 77)
+                      (set! race-ok (fx+ race-ok 1)))))
+               (rlp (fx+ r 1)))))
+       (test-equal 120 race-ok)))
    workers: w))
 
 ;;;============================================================================

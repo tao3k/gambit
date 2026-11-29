@@ -290,7 +290,9 @@
   %tw-stop?-set!
   %tw-thread
   %tw-thread-set!
+  %tw-dead
   %timer-wheel
+  %th-compact!
   %th-push!
   %th-pop!
   %timer-loop
@@ -401,6 +403,7 @@
   %frl-last-time
   %frl-last-time-set!
   %frl-refill-locked!
+  %OS-TIMEOUT
   %make-fiber-oneshot
   %fos-slot
   %fos-val
@@ -410,6 +413,9 @@
   %oneshot-recv-fast-c!
   %oneshot-park-c!
   %oneshot-park-cont!
+  %oneshot-unpark-timeout-c!
+  %oneshot-timeout-wake!
+  %oneshot-park-timeout-cont!
 ))
 
 (##namespace ("gambit/fiber/pubsub#"

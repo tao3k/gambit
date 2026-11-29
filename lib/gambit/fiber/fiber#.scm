@@ -65,6 +65,8 @@ fiber-promise-channel
 fiber-promise-deliver!
 fiber-promise-fail!
 fiber-promise-await
+fiber-promise-try-await
+fiber-promise-await-timeout
 
 make-fiber-semaphore
 fiber-semaphore?
@@ -193,6 +195,7 @@ fiber-oneshot?
 fiber-oneshot-send!
 fiber-oneshot-try-recv!
 fiber-oneshot-recv!
+fiber-oneshot-recv-timeout!
 fiber-oneshot-close!
 fiber-oneshot-closed?
 fiber-oneshot-ready?

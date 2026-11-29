@@ -252,7 +252,9 @@
 ;;; State encoding in word 0 of `slot` (word 1 holds parked %fiber-k):
 ;;;   0 = EMPTY, 1 = SENDING, 2 = SENT (val ready), 3 = PARKING,
 ;;;   4 = WAITING (waiter-fk published), 5 = HANDOFF_VAL,
-;;;   6 = CLOSED (eof ready), 7 = HANDOFF_CLOSED.
+;;;   6 = CLOSED (eof ready), 7 = HANDOFF_CLOSED, 8 = UNPARKING (timeout).
+
+(define %OS-TIMEOUT (list 'os-timeout))
 
 (define-type fiber-oneshot
   id: 8B1F3A70-9C24-4D6B-A5E1-F1B00000001A
@@ -287,7 +289,7 @@
            ___out = ___TRU;
            break;
          }
-       } else if (___s == 3) {
+       } else if (___s == 3 || ___s == 8) {
 #if defined(__aarch64__)
          __asm__ __volatile__(\"yield\");
 #elif defined(__x86_64__) || defined(__i386__)
@@ -339,7 +341,7 @@
                   (%fxatom-set-seq! svec 2)
                   #t)
                 (loop)))
-           ((fx= s 3) (thread-yield!) (loop))
+           ((or (fx= s 3) (fx= s 8)) (thread-yield!) (loop))
            ((fx= s 4)
             (if (fx= (%fxatom-cas-seq! svec 4 5) 4)
                 (let ((fk (##vector-ref svec 1)))
@@ -367,7 +369,7 @@
            ___out = ___TRU;
            break;
          }
-       } else if (___s == 3) {
+       } else if (___s == 3 || ___s == 8) {
 #if defined(__aarch64__)
          __asm__ __volatile__(\"yield\");
 #elif defined(__x86_64__) || defined(__i386__)
@@ -401,7 +403,7 @@
          (cond
            ((fx= s 0)
             (if (fx= (%fxatom-cas-seq! svec 0 6) 0) #t (loop)))
-           ((fx= s 3) (thread-yield!) (loop))
+           ((or (fx= s 3) (fx= s 8)) (thread-yield!) (loop))
            ((fx= s 4)
             (if (fx= (%fxatom-cas-seq! svec 4 7) 4)
                 (let ((fk (##vector-ref svec 1)))
@@ -428,7 +430,7 @@
        } else if (___s == 6) {
          ___out = ___EOF;
          break;
-       } else if (___s == 1) {
+       } else if (___s == 1 || ___s == 8) {
 #if defined(__aarch64__)
          __asm__ __volatile__(\"yield\");
 #elif defined(__x86_64__) || defined(__i386__)
@@ -450,7 +452,7 @@
          (cond
            ((fx= s 2) (%fos-val os))
            ((fx= s 6) #!eof)
-           ((fx= s 1) (thread-yield!) (loop))
+           ((or (fx= s 1) (fx= s 8)) (thread-yield!) (loop))
            ((fx= s 0) empty-tag)
            (else dup-tag)))))))
 
@@ -478,7 +480,7 @@
            ___out = 0;
            break;
          }
-       } else if (___s == 1) {
+       } else if (___s == 1 || ___s == 8) {
 #if defined(__aarch64__)
          __asm__ __volatile__(\"yield\");
 #elif defined(__x86_64__) || defined(__i386__)
@@ -508,7 +510,7 @@
                   (%fxatom-set-seq! svec 4)
                   0)
                 (loop)))
-           ((fx= s 1) (thread-yield!) (loop))
+           ((or (fx= s 1) (fx= s 8)) (thread-yield!) (loop))
            ((fx= s 2) 1)
            ((fx= s 6) 2)
            (else 3)))))))
@@ -601,6 +603,164 @@
                  (else v2))))))
       ((eq? v %CH-RETRY)
        (error "fiber-oneshot-recv!: oneshot already has a receiver" os))
+      (else v))))
+
+;; Lock-free timeout unpark CAS(4 -> 8 -> 0):
+;; Returns `expected-fk` if claimed cleanly (and reverts oneshot to EMPTY(0)),
+;; or #f if send!/close! already claimed WAITING(4) or oneshot is not parked.
+(define (%oneshot-unpark-timeout-c! os expected-fk)
+  (macro-if-c-compiled
+   (##c-code
+    "___WORD *___f = ___BODY_AS(___ARG1, ___tSTRUCTURE);
+     ___SCMOBJ ___svec = ___f[1];
+     ___WORD *___sbase = ___BODY_AS(___svec, ___tVECTOR);
+     ___VOLATILE ___WORD *___st_p = ___CAST(___VOLATILE ___WORD*, ___sbase);
+     ___WORD *___fk_p = ___sbase + 1;
+     ___SCMOBJ ___out = ___FAL;
+     for (;;) {
+       ___WORD ___s = ___INT(___atomic_word_load(___st_p, 3));
+       if (___s == 3) {
+#if defined(__aarch64__)
+         __asm__ __volatile__(\"yield\");
+#elif defined(__x86_64__) || defined(__i386__)
+         __asm__ __volatile__(\"pause\");
+#endif
+       } else if (___s == 4) {
+         if (___atomic_word_cas(___st_p, ___FIX(4), ___FIX(8), 3) == ___FIX(4)) {
+           ___SCMOBJ ___cur = ___WORD_LOAD_RELAXED(___fk_p);
+           if (___cur == ___ARG2) {
+             if (___EXPECT_FALSE(___ps->mem.satb_active_ != 0)) {
+               ___GC_WRITE_BARRIER(___ps, ___svec, ___fk_p, ___FAL);
+             }
+             ___WORD_STORE_RELAXED(___fk_p, ___FAL);
+             ___atomic_word_store(___st_p, ___FIX(0), 2);
+             ___out = ___cur;
+           } else {
+             ___atomic_word_store(___st_p, ___FIX(4), 2);
+           }
+           break;
+         }
+       } else {
+         break;
+       }
+     }
+     ___RESULT = ___out;"
+    os expected-fk)
+   (let ((svec (%fos-slot os)))
+     (let loop ()
+       (let ((s (%fxatom-load-seq svec)))
+         (cond
+           ((fx= s 3) (thread-yield!) (loop))
+           ((fx= s 4)
+            (if (fx= (%fxatom-cas-seq! svec 4 8) 4)
+                (let ((cur (##vector-ref svec 1)))
+                  (if (eq? cur expected-fk)
+                      (begin
+                        (##vector-set! svec 1 #f)
+                        (%fxatom-set-seq! svec 0)
+                        cur)
+                      (begin
+                        (%fxatom-set-seq! svec 4)
+                        #f)))
+                (loop)))
+           (else #f)))))))
+
+;; Called from %timer-loop on 'oneshot-timeout with payload = #(os fk tstate).
+(define (%oneshot-timeout-wake! payload)
+  (let ((os (vector-ref payload 0))
+        (fk (vector-ref payload 1))
+        (tstate (vector-ref payload 2)))
+    (%fxatom-set-seq! tstate 1)
+    (let ((wfk (%oneshot-unpark-timeout-c! os fk)))
+      (if wfk
+          (begin
+            (%fk-val-set! wfk %OS-TIMEOUT)
+            (%wake-fk! wfk))))))
+
+;; Dekker timed park continuation: arms timer first, transitions 0->3->4, then
+;; re-checks tstate with seq_cst fence so early timer firing is never lost.
+(define (%oneshot-park-timeout-cont! raw-k os info)
+  (let* ((ctx (%current-wctx))
+         (tc (%get-tc))
+         (fk (%alloc-fk! ctx raw-k tc #f))
+         (deadline (vector-ref info 0))
+         (tbox (vector-ref info 1))
+         (tstate (%make-fxatom 0)))
+    (%nursery-flush! ctx)
+    (if tc (%set-tc! #f))
+    (let ((tn (%timer-schedule! (%wctx-sched ctx) deadline
+                                'oneshot-timeout (vector os fk tstate))))
+      (set-car! tbox tn)
+      (let ((st (%oneshot-park-c! os fk)))
+        (cond
+          ((fx= st 0)
+           (%seq-cst-fence!)
+           (if (fx= (%fxatom-load-seq tstate) 0)
+               (%sched-switch-next! ctx)
+               (let ((claimed (%oneshot-unpark-timeout-c! os fk)))
+                 (if claimed
+                     (begin
+                       (%free-fk! ctx fk)
+                       (if tc (%set-tc! tc))
+                       (%return-oneshot! raw-k %OS-TIMEOUT))
+                     (%sched-switch-next! ctx)))))
+          ((fx= st 1)
+           (%timer-cancel! tn)
+           (set-car! tbox #f)
+           (%free-fk! ctx fk)
+           (if tc (%set-tc! tc))
+           (%return-oneshot! raw-k (%fos-val os)))
+          ((fx= st 2)
+           (%timer-cancel! tn)
+           (set-car! tbox #f)
+           (%free-fk! ctx fk)
+           (if tc (%set-tc! tc))
+           (%return-oneshot! raw-k #!eof))
+          (else
+           (%timer-cancel! tn)
+           (set-car! tbox #f)
+           (%free-fk! ctx fk)
+           (if tc (%set-tc! tc))
+           (%return-oneshot! raw-k %CH-RETRY)))))))
+
+(define (fiber-oneshot-recv-timeout! os timeout-secs #!optional (timeout-val #f))
+  (if (not (fiber-oneshot? os))
+      (error "fiber-oneshot-recv-timeout!: expected fiber-oneshot" os))
+  (if (or (not (real? timeout-secs)) (< timeout-secs 0))
+      (error "fiber-oneshot-recv-timeout!: expected non-negative real timeout" timeout-secs))
+  (let ((v (%oneshot-recv-fast-c! os %CH-EMPTY %CH-RETRY)))
+    (cond
+      ((eq? v %CH-EMPTY)
+       (cond
+         ((= timeout-secs 0) timeout-val)
+         ((%worker-ctx? (%carrier-wctx))
+          (let* ((tbox (cons #f #f))
+                 (res (##continuation-capture
+                       %oneshot-park-timeout-cont!
+                       os (vector (+ (real-time) timeout-secs) tbox))))
+            (if (car tbox)
+                (begin
+                  (%timer-cancel! (car tbox))
+                  (set-car! tbox #f)))
+            (cond
+              ((eq? res %OS-TIMEOUT) timeout-val)
+              ((eq? res %CH-RETRY)
+               (error "fiber-oneshot-recv-timeout!: oneshot already has a receiver" os))
+              (else res))))
+         (else
+          (let ((deadline (+ (real-time) timeout-secs)))
+            (let loop ()
+              (let ((v2 (%oneshot-recv-fast-c! os %CH-EMPTY %CH-RETRY)))
+                (cond
+                  ((eq? v2 %CH-EMPTY)
+                   (if (>= (real-time) deadline)
+                       timeout-val
+                       (begin (thread-yield!) (loop))))
+                  ((eq? v2 %CH-RETRY)
+                   (error "fiber-oneshot-recv-timeout!: oneshot already has a receiver" os))
+                  (else v2))))))))
+      ((eq? v %CH-RETRY)
+       (error "fiber-oneshot-recv-timeout!: oneshot already has a receiver" os))
       (else v))))
 
 ;;;============================================================================
