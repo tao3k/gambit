@@ -71,7 +71,21 @@
 
     make-fiber-barrier
     fiber-barrier?
-    fiber-barrier-wait!)
+    fiber-barrier-wait!
+
+    make-fiber-rwlock
+    fiber-rwlock?
+    fiber-rwlock-try-read-lock!
+    fiber-rwlock-read-lock!
+    fiber-rwlock-read-unlock!
+    with-fiber-read-lock
+    fiber-rwlock-try-write-lock!
+    fiber-rwlock-write-lock!
+    fiber-rwlock-write-unlock!
+    with-fiber-write-lock
+
+    fiber-join-all
+    fiber-race)
 
   (begin
     (##define-syntax fiber-select

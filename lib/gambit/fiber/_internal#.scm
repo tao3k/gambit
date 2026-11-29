@@ -327,6 +327,17 @@
   %fbar-lock
   %fbar-wait-q
   %bar-park-cont!
+  %make-fiber-rwlock
+  %frw-state
+  %frw-waiters-cnt
+  %frw-waiting-writers
+  %frw-lock
+  %frw-read-q
+  %frw-write-q
+  %rw-try-read-raw!
+  %rw-dispatch-waiters!
+  %rw-read-park-cont!
+  %rw-write-park-cont!
 ))
 
 (##namespace ("gambit/fiber/scheduler#"

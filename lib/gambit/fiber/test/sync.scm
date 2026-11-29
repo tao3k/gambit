@@ -307,4 +307,202 @@
   (test-equal 'timeout-scope-boom unwind-err)
   (test-equal #t (< (- (real-time) t0) 0.5)))
 
+;; Writer-fair lock-free fiber-rwlock: validation, double/cross-unlock guards,
+;; writer-fairness (queued writer blocks new fast-path readers), exception-safe
+;; unwind release, and 24-reader + 8-writer multi-core exclusion & zero torn reads.
+(let ((rw (make-fiber-rwlock)))
+  (test-equal #t (fiber-rwlock? rw))
+  (test-equal #f (fiber-rwlock? 'not-rw))
+  (test-equal #t (with-exception-catcher (lambda (e) #t) (lambda () (fiber-rwlock-try-read-lock! 'bad) #f)))
+  (test-equal #t (with-exception-catcher (lambda (e) #t) (lambda () (fiber-rwlock-read-lock! 'bad) #f)))
+  (test-equal #t (with-exception-catcher (lambda (e) #t) (lambda () (fiber-rwlock-read-unlock! 'bad) #f)))
+  (test-equal #t (with-exception-catcher (lambda (e) #t) (lambda () (fiber-rwlock-try-write-lock! 'bad) #f)))
+  (test-equal #t (with-exception-catcher (lambda (e) #t) (lambda () (fiber-rwlock-write-lock! 'bad) #f)))
+  (test-equal #t (with-exception-catcher (lambda (e) #t) (lambda () (fiber-rwlock-write-unlock! 'bad) #f)))
+  (test-equal #t (with-exception-catcher (lambda (e) #t) (lambda () (with-fiber-read-lock 'bad (lambda () 1)) #f)))
+  (test-equal #t (with-exception-catcher (lambda (e) #t) (lambda () (with-fiber-write-lock rw 'bad) #f)))
+  ;; Double-unlock & cross-unlock must raise errors
+  (test-equal #t (with-exception-catcher (lambda (e) #t) (lambda () (fiber-rwlock-read-unlock! rw) #f)))
+  (test-equal #t (with-exception-catcher (lambda (e) #t) (lambda () (fiber-rwlock-write-unlock! rw) #f)))
+  ;; Multiple concurrent readers block writers; cross-unlock rejected
+  (test-equal #t (fiber-rwlock-try-read-lock! rw))
+  (test-equal #t (fiber-rwlock-try-read-lock! rw))
+  (test-equal #f (fiber-rwlock-try-write-lock! rw))
+  (test-equal #t (with-exception-catcher (lambda (e) #t) (lambda () (fiber-rwlock-write-unlock! rw) #f)))
+  (fiber-rwlock-read-unlock! rw)
+  (test-equal #f (fiber-rwlock-try-write-lock! rw))
+  (fiber-rwlock-read-unlock! rw)
+  ;; Exclusive writer blocks readers and other writers; cross-unlock rejected
+  (test-equal #t (fiber-rwlock-try-write-lock! rw))
+  (test-equal #f (fiber-rwlock-try-read-lock! rw))
+  (test-equal #f (fiber-rwlock-try-write-lock! rw))
+  (test-equal #t (with-exception-catcher (lambda (e) #t) (lambda () (fiber-rwlock-read-unlock! rw) #f)))
+  (fiber-rwlock-write-unlock! rw)
+  (test-equal #t (with-exception-catcher (lambda (e) #t) (lambda () (fiber-rwlock-write-unlock! rw) #f))))
+
+(let* ((p (##current-vm-processor-count))
+       (w (max 2 (min 12 p)))
+       (rw (make-fiber-rwlock))
+       (active-r (make-atomic-fxbox 0))
+       (active-w (make-atomic-fxbox 0))
+       (overlap-errs (make-atomic-fxbox 0))
+       (torn-reads (make-atomic-fxbox 0))
+       (reads-done (make-atomic-fxbox 0))
+       (shared-a 0)
+       (shared-b 0)
+       (r-unwind-err #f)
+       (w-unwind-err #f)
+       (writer-fair-blocked? #f))
+  (run-fibers
+   (lambda ()
+     ;; 1. Exception unwind releases both read and write locks cleanly
+     (set! r-unwind-err
+       (with-exception-catcher
+        (lambda (e) e)
+        (lambda () (with-fiber-read-lock rw (lambda () (raise 'rw-r-boom))))))
+     (set! w-unwind-err
+       (with-exception-catcher
+        (lambda (e) e)
+        (lambda () (with-fiber-write-lock rw (lambda () (raise 'rw-w-boom))))))
+     ;; 2. Writer-fairness: queued writer blocks new fast-path try-read-lock!
+     (let ((writer-ran? #f))
+       (with-nursery
+        (lambda (n)
+          (fiber-rwlock-read-lock! rw)
+          (fiber-spawn
+           (lambda ()
+             (with-fiber-write-lock rw (lambda () (set! writer-ran? #t))))
+           n)
+          (fiber-sleep! 0.01)
+          (set! writer-fair-blocked? (not (fiber-rwlock-try-read-lock! rw)))
+          (fiber-rwlock-read-unlock! rw)))
+       (test-equal #t writer-ran?))
+     ;; 3. Multi-core stress: 24 readers x 60 + 8 writers x 25 = 200 writes, 1440 reads
+     (with-nursery
+      (lambda (n)
+        (let rlp ((i 0))
+          (if (fx< i 24)
+              (begin
+                (fiber-spawn
+                 (lambda ()
+                   (let inner ((k 0))
+                     (if (fx< k 60)
+                         (begin
+                           (with-fiber-read-lock
+                            rw
+                            (lambda ()
+                              (atomic-fxbox+/fetch! active-r 1)
+                              (if (not (fx= (atomic-fxbox-ref active-w) 0))
+                                  (atomic-fxbox+/fetch! overlap-errs 1))
+                              (let ((a shared-a))
+                                (if (fx= (fxand k 7) 0) (fiber-yield))
+                                (let ((b shared-b))
+                                  (if (not (fx= a b))
+                                      (atomic-fxbox+/fetch! torn-reads 1))))
+                              (atomic-fxbox+/fetch! active-r -1)
+                              (atomic-fxbox+/fetch! reads-done 1)))
+                           (inner (fx+ k 1))))))
+                 n)
+                (rlp (fx+ i 1)))))
+        (let wlp ((i 0))
+          (if (fx< i 8)
+              (begin
+                (fiber-spawn
+                 (lambda ()
+                   (let inner ((k 0))
+                     (if (fx< k 25)
+                         (begin
+                           (with-fiber-write-lock
+                            rw
+                            (lambda ()
+                              (let ((nw (fx+ (atomic-fxbox+/fetch! active-w 1) 1)))
+                                (if (or (not (fx= nw 1))
+                                        (not (fx= (atomic-fxbox-ref active-r) 0)))
+                                    (atomic-fxbox+/fetch! overlap-errs 1))
+                                (let ((next (fx+ shared-a 1)))
+                                  (set! shared-a next)
+                                  (if (fx= (fxand k 3) 0) (fiber-yield))
+                                  (set! shared-b next))
+                                (atomic-fxbox+/fetch! active-w -1))))
+                           (inner (fx+ k 1))))))
+                 n)
+                (wlp (fx+ i 1))))))))
+   workers: w)
+  (test-equal 'rw-r-boom r-unwind-err)
+  (test-equal 'rw-w-boom w-unwind-err)
+  (test-equal #t writer-fair-blocked?)
+  (test-equal 0 (atomic-fxbox-ref overlap-errs))
+  (test-equal 0 (atomic-fxbox-ref torn-reads))
+  (test-equal 0 (atomic-fxbox-ref active-r))
+  (test-equal 0 (atomic-fxbox-ref active-w))
+  (test-equal 1440 (atomic-fxbox-ref reads-done))
+  (test-equal 200 shared-a)
+  (test-equal 200 shared-b))
+
+;; Structured parallel combinators: fiber-join-all & fiber-race
+(test-equal #t (with-exception-catcher (lambda (e) #t) (lambda () (fiber-join-all 'bad) #f)))
+(test-equal #t (with-exception-catcher (lambda (e) #t) (lambda () (fiber-join-all (list 'not-proc)) #f)))
+(test-equal #t (with-exception-catcher (lambda (e) #t) (lambda () (fiber-race '()) #f)))
+(test-equal #t (with-exception-catcher (lambda (e) #t) (lambda () (fiber-race 'bad) #f)))
+(test-equal #t (with-exception-catcher (lambda (e) #t) (lambda () (fiber-race (list 'not-proc)) #f)))
+
+(let* ((p (##current-vm-processor-count))
+       (w (max 2 (min 12 p)))
+       (empty-join #f)
+       (ordered-join #f)
+       (join-err #f)
+       (race-win #f)
+       (race-hedged #f)
+       (race-all-err #f))
+  (run-fibers
+   (lambda ()
+     ;; 1. fiber-join-all empty + 16 concurrent ordered results
+     (set! empty-join (fiber-join-all '()))
+     (set! ordered-join
+       (fiber-join-all
+        (let build ((i 0) (acc '()))
+          (if (fx= i 16)
+              (reverse acc)
+              (let ((idx i))
+                (build (fx+ i 1)
+                       (cons (lambda ()
+                               (if (fx= (fxand idx 1) 0) (fiber-yield))
+                               (fx* idx idx))
+                             acc)))))))
+     ;; 2. fiber-join-all propagates first exception
+     (set! join-err
+       (with-exception-catcher
+        (lambda (e) e)
+        (lambda ()
+          (fiber-join-all
+           (list (lambda () (fiber-yield) 1)
+                 (lambda () (raise 'join-boom))
+                 (lambda () (fiber-sleep! 0.01) 3))))))
+     ;; 3. fiber-race picks fastest winner
+     (set! race-win
+       (fiber-race
+        (list (lambda () (fiber-sleep! 0.04) 'slow)
+              (lambda () (fiber-sleep! 0.005) 'fast)
+              (lambda () (fiber-sleep! 0.06) 'slower))))
+     ;; 4. fiber-race hedged: a failing branch does not abort a succeeding sibling
+     (set! race-hedged
+       (fiber-race
+        (list (lambda () (raise 'flaky-mirror))
+              (lambda () (fiber-sleep! 0.01) 'healthy-mirror))))
+     ;; 5. fiber-race raises error when all branches fail
+     (set! race-all-err
+       (with-exception-catcher
+        (lambda (e) e)
+        (lambda ()
+          (fiber-race
+           (list (lambda () (raise 'err-all))
+                 (lambda () (fiber-yield) (raise 'err-all))))))))
+   workers: w)
+  (test-equal '() empty-join)
+  (test-equal '(0 1 4 9 16 25 36 49 64 81 100 121 144 169 196 225) ordered-join)
+  (test-equal 'join-boom join-err)
+  (test-equal 'fast race-win)
+  (test-equal 'healthy-mirror race-hedged)
+  (test-equal 'err-all race-all-err))
+
 ;;;============================================================================
