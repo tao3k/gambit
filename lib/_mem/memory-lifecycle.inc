@@ -360,6 +360,8 @@ ___processor_state ___ps;)
   ___ps->mem.wb_last_sec_ = 0;
   ___ps->mem.wb_last_epoch_ = 0;
   ___ps->mem.wb_last_card_lo_ = 0;
+  ___ps->mem.wb_young_lo_ = 0;
+  ___ps->mem.wb_young_span_ = 0;
   ___ps->mem.still_local_free_[0] = 0;
   ___ps->mem.still_local_free_[1] = 0;
   ___ps->mem.still_local_free_[2] = 0;

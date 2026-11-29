@@ -728,6 +728,56 @@ int id;)
 #define SYNC_PART_WAKE(life, pv)  ___gc_futex_cond_wake_all_unlocked(&(life)->sync_part_cv_seq_u32, (pv))
 #define SYNC_BAR_LOCK(life)       ___gc_futex_mutex_lock(&(life)->sync_bar_lock_u32)
 #define SYNC_BAR_UNLOCK(life)     ___gc_futex_mutex_unlock(&(life)->sync_bar_lock_u32)
+
+static inline int sync_ffi_gate_try_enter(___vm_lifecycle *life)
+{
+  uint32_t g = __atomic_load_n(&life->sync_ffi_gate_u32, __ATOMIC_RELAXED);
+  for (;;)
+    {
+      if (g & 1u)
+        return 0;
+      if (__atomic_compare_exchange_n(&life->sync_ffi_gate_u32, &g, g + 2u, 1,
+                                      __ATOMIC_ACQUIRE, __ATOMIC_RELAXED))
+        return 1;
+    }
+}
+
+static inline void sync_ffi_gate_leave(___vm_lifecycle *life)
+{
+  uint32_t prev = __atomic_fetch_sub(&life->sync_ffi_gate_u32, 2u, __ATOMIC_RELEASE);
+  if (___EXPECT_FALSE(prev == 3u))
+    ___gc_futex_wake_all_u32(&life->sync_ffi_gate_u32);
+}
+
+static inline void sync_ffi_gate_lock_and_drain(___vm_lifecycle *life)
+{
+  uint32_t g = __atomic_fetch_or(&life->sync_ffi_gate_u32, 1u, __ATOMIC_ACQ_REL);
+  if (___EXPECT_FALSE((g & ~1u) != 0u))
+    {
+      unsigned int spins = 0u;
+      while (((g = __atomic_load_n(&life->sync_ffi_gate_u32, __ATOMIC_ACQUIRE)) & ~1u) != 0u)
+        {
+          if (spins < 128u)
+            {
+              ___CPU_RELAX();
+              spins++;
+            }
+          else
+            ___gc_futex_wait_u32(&life->sync_ffi_gate_u32, g);
+        }
+    }
+}
+
+static inline void sync_ffi_gate_unlock(___vm_lifecycle *life)
+{
+  __atomic_fetch_and(&life->sync_ffi_gate_u32, ~1u, __ATOMIC_RELEASE);
+}
+
+#define SYNC_PARKED_LOAD(life, idx)       __atomic_load_n(&(life)->sync_parked[(idx)], __ATOMIC_ACQUIRE)
+#define SYNC_PARKED_STORE(life, idx, val) __atomic_store_n(&(life)->sync_parked[(idx)], (unsigned char)(val), __ATOMIC_RELEASE)
+#define SYNC_PARKED_COUNT_LOAD(life)      __atomic_load_n(&(life)->sync_parked_count, __ATOMIC_ACQUIRE)
+#define SYNC_PARKED_COUNT_INC(life)       ((void)__atomic_fetch_add(&(life)->sync_parked_count, 1, __ATOMIC_ACQ_REL))
+#define SYNC_PARKED_COUNT_DEC(life)       ((void)__atomic_fetch_sub(&(life)->sync_parked_count, 1, __ATOMIC_ACQ_REL))
 #else
 #define SYNC_PART_LOCK(life)      ___MUTEX_LOCK((life)->sync_part_mut)
 #define SYNC_PART_UNLOCK(life)    ___MUTEX_UNLOCK((life)->sync_part_mut)
@@ -736,6 +786,15 @@ int id;)
 #define SYNC_PART_WAKE(life, pv)  ((void)(life), (void)(pv))
 #define SYNC_BAR_LOCK(life)       ___MUTEX_LOCK((life)->sync_part_mut)
 #define SYNC_BAR_UNLOCK(life)     ___MUTEX_UNLOCK((life)->sync_part_mut)
+#define sync_ffi_gate_try_enter(life)      ((void)(life), 0)
+#define sync_ffi_gate_leave(life)          ((void)(life))
+#define sync_ffi_gate_lock_and_drain(life) ((void)(life))
+#define sync_ffi_gate_unlock(life)         ((void)(life))
+#define SYNC_PARKED_LOAD(life, idx)       ((life)->sync_parked[(idx)])
+#define SYNC_PARKED_STORE(life, idx, val) ((life)->sync_parked[(idx)] = (unsigned char)(val))
+#define SYNC_PARKED_COUNT_LOAD(life)      ((life)->sync_parked_count)
+#define SYNC_PARKED_COUNT_INC(life)       ((life)->sync_parked_count++)
+#define SYNC_PARKED_COUNT_DEC(life)       ((life)->sync_parked_count--)
 #endif
 
 static int barrier_child_answers(___virtual_machine_state vms, int id)
@@ -764,6 +823,8 @@ static void sync_op_leave(___virtual_machine_state ___vms)
       life->sync_op_state = SYNC_OP_IDLE;
       __atomic_store_n(&life->sync_op_state_u32, SYNC_OP_IDLE, __ATOMIC_RELEASE);
       ___WORD_STORE_RELEASE(&life->sync_use_active_barrier, 0);
+      if (life->sync_block_new_parks == 0)
+        sync_ffi_gate_unlock(life);
       wake_prev = SYNC_PART_BUMP(life);
     }
   SYNC_PART_UNLOCK(life);
@@ -1023,13 +1084,13 @@ int allow_spin_mark;)
               if (new_n > old_n) {
                 for (k = old_n; k < new_n; k++) {
                   r->sync_active[k] = 1;
-                  r->sync_parked[k] = 0;
+                  SYNC_PARKED_STORE(r, k, 0);
                 }
                 r->sync_active_remaining += (new_n - old_n);
               } else if (new_n < old_n) {
                 for (k = new_n; k < old_n; k++) {
                   r->sync_active[k] = 0;
-                  r->sync_parked[k] = 0;
+                  SYNC_PARKED_STORE(r, k, 0);
                 }
                 r->sync_active_remaining -= (old_n - new_n);
               }
@@ -1758,6 +1819,17 @@ ___processor_state ___ps;)
   id = ___PROCESSOR_ID(___ps, ___vms);
   if (!life || id < 0 || id >= ___vms->processor_count) return;
 
+  /* Lock-free idle-path fast path: parks without acquiring global SYNC_PART_LOCK
+   * whenever no sync_op or resize park-block is active (sync_ffi_gate_u32 bit 0 == 0). */
+  if (sync_ffi_gate_try_enter(life))
+    {
+      SYNC_PARKED_STORE(life, id, 1);
+      SYNC_PARKED_COUNT_INC(life);
+      ___ps->ffi_park_depth = 1;
+      sync_ffi_gate_leave(life);
+      return;
+    }
+
   for (;;)
     {
       SYNC_PART_LOCK(life);
@@ -1774,8 +1846,8 @@ ___processor_state ___ps;)
           SYNC_PART_UNLOCK(life);
           continue;
         }
-      life->sync_parked[id] = 1;
-      life->sync_parked_count++;
+      SYNC_PARKED_STORE(life, id, 1);
+      SYNC_PARKED_COUNT_INC(life);
       ___ps->ffi_park_depth = 1;
       SYNC_PART_UNLOCK(life);
       return;
@@ -1786,10 +1858,7 @@ ___processor_state ___ps;)
 }
 
 
-___EXP_FUNC(void,___leave_blocking_ffi)
-   ___P((___processor_state ___ps),
-        (___ps)
-___processor_state ___ps;)
+void ___leave_blocking_ffi_nodrain(___processor_state ___ps)
 {
 #ifndef ___SINGLE_THREADED_VMS
   ___virtual_machine_state ___vms;
@@ -1811,6 +1880,23 @@ ___processor_state ___ps;)
       ___ps->ffi_park_depth = 0;
       return;
     }
+
+  /* Lock-free idle-path fast path: unparks and adopts active Concurrent SATB
+   * phase without acquiring global SYNC_PART_LOCK when sync_ffi_gate_u32 bit 0 == 0. */
+  if (sync_ffi_gate_try_enter(life))
+    {
+      if (SYNC_PARKED_LOAD(life, id))
+        {
+          SYNC_PARKED_STORE(life, id, 0);
+          SYNC_PARKED_COUNT_DEC(life);
+        }
+      ___ps->ffi_park_depth = 0;
+      ___ps->mem.satb_active_ =
+        (___WORD_LOAD_ACQUIRE(&___vms->mem.major_phase_) == ___GC_MAJOR_MARKING) ? 1 : 0;
+      sync_ffi_gate_leave(life);
+      return;
+    }
+
   {
     unsigned int spins = 0;
     while (__atomic_load_n(&life->sync_op_state_u32, __ATOMIC_ACQUIRE) != SYNC_OP_IDLE &&
@@ -1823,11 +1909,10 @@ ___processor_state ___ps;)
   SYNC_PART_LOCK(life);
   while (life->sync_op_state != SYNC_OP_IDLE)
     SYNC_PART_WAIT(life);
-  if (life->sync_parked[id])
+  if (SYNC_PARKED_LOAD(life, id))
     {
-      life->sync_parked[id] = 0;
-      if (life->sync_parked_count > 0)
-        life->sync_parked_count--;
+      SYNC_PARKED_STORE(life, id, 0);
+      SYNC_PARKED_COUNT_DEC(life);
     }
   ___ps->ffi_park_depth = 0;
   /* Adopt active Concurrent SATB Major GC phase before returning to Scheme. */
@@ -1837,10 +1922,25 @@ ___processor_state ___ps;)
     wake_prev = SYNC_PART_BUMP(life);
   SYNC_PART_UNLOCK(life);
   SYNC_PART_WAKE(life, wake_prev);
-  /* Drain owner-affine foreign finalizers deferred during GCs while parked. */
-  ___lifecycle_drain(___ps);
 #else
   if (___ps && ___ps->ffi_park_depth > 0) ___ps->ffi_park_depth--;
+#endif
+}
+
+
+___EXP_FUNC(void,___leave_blocking_ffi)
+   ___P((___processor_state ___ps),
+        (___ps)
+___processor_state ___ps;)
+{
+#ifndef ___SINGLE_THREADED_VMS
+  int was_parked = (___ps && ___ps == ___PSTATE && ___ps->ffi_park_depth > 0);
+  ___leave_blocking_ffi_nodrain(___ps);
+  if (was_parked && ___ps->ffi_park_depth == 0 &&
+      ___VMSTATE_FROM_PSTATE(___ps)->lifecycle != NULL)
+    ___lifecycle_drain(___ps);
+#else
+  ___leave_blocking_ffi_nodrain(___ps);
 #endif
 }
 
@@ -1950,6 +2050,9 @@ ___sync_op_struct *sop_ptr;)
                           uint32_t err_wake;
                           SYNC_PART_LOCK(life);
                           life->sync_block_new_parks--;
+                          if (life->sync_op_state == SYNC_OP_IDLE &&
+                              life->sync_block_new_parks == 0)
+                            sync_ffi_gate_unlock(life);
                           err_wake = SYNC_PART_BUMP(life);
                           SYNC_PART_UNLOCK(life);
                           SYNC_PART_WAKE(life, err_wake);
@@ -1969,67 +2072,72 @@ ___sync_op_struct *sop_ptr;)
             SYNC_PART_UNLOCK(life);
             continue;
           }
-        /* SYNC_OP_IDLE */
-        if (requires_full && life->sync_parked_count > 0)
-          {
-            int k;
-            if (!blocking_parks)
-              {
-                life->sync_block_new_parks++;
-                blocking_parks = 1;
-              }
-            /* Wake any reactors parked in blocking kqueue/epoll/poll/select
-             * so requires_full (OP_VM_RESIZE / OP_FDSET_RESIZE) never deadlocks. */
-            for (k = 0; k < ___vms->processor_count; k++)
-              {
-                if (life->sync_parked[k])
-                  ___device_select_abort (___PSTATE_FROM_PROCESSOR_ID(k, ___vms));
-              }
-            SYNC_PART_WAIT(life);
-            SYNC_PART_UNLOCK(life);
-            continue;
-          }
-        if (blocking_parks)
-          {
-            life->sync_block_new_parks--;
-            blocking_parks = 0;
-          }
+        /* SYNC_OP_IDLE: close & drain lock-free blocking-FFI fast gate before
+         * reading sync_parked_count / sync_parked[]. */
+        sync_ffi_gate_lock_and_drain(life);
         {
-          int i, active_n = 0, coord = -1;
-          target_n = ___vms->processor_count;
-          for (i = 0; i < life->slot_capacity; i++)
+          int parked_n = SYNC_PARKED_COUNT_LOAD(life);
+          if (requires_full && parked_n > 0)
             {
-              life->sync_active[i] = 0;
-              life->sync_targets[i] = 0;
-            }
-          for (i = 0; i < target_n; i++)
-            {
-              if (!life->sync_parked[i] &&
-                  (i == 0 || barrier_child_answers(___vms, i)))
+              int k;
+              if (!blocking_parks)
                 {
-                  life->sync_active[i] = 1;
-                  if (i != requester)
-                    life->sync_targets[i] = 1;
-                  if (coord < 0) coord = i;
-                  active_n++;
+                  life->sync_block_new_parks++;
+                  blocking_parks = 1;
                 }
+              /* Wake any reactors parked in blocking kqueue/epoll/poll/select
+               * so requires_full (OP_VM_RESIZE / OP_FDSET_RESIZE) never deadlocks. */
+              for (k = 0; k < ___vms->processor_count; k++)
+                {
+                  if (SYNC_PARKED_LOAD(life, k))
+                    ___device_select_abort (___PSTATE_FROM_PROCESSOR_ID(k, ___vms));
+                }
+              SYNC_PART_WAIT(life);
+              SYNC_PART_UNLOCK(life);
+              continue;
             }
-          if (coord < 0)
+          if (blocking_parks)
             {
-              life->sync_active[requester] = 1;
-              coord = requester;
-              active_n = 1;
+              life->sync_block_new_parks--;
+              blocking_parks = 0;
             }
-          life->sync_active_count = active_n;
-          life->sync_active_remaining = active_n;
-          life->sync_coord_id = coord;
-          life->sync_bar_arrived = 0;
-          life->sync_op_state = SYNC_OP_RUNNING;
-          __atomic_store_n(&life->sync_op_state_u32, SYNC_OP_RUNNING, __ATOMIC_RELEASE);
-          ___WORD_STORE_RELEASE(&life->sync_use_active_barrier,
-                                (life->sync_parked_count > 0) ? 1 : 0);
-          initiator = 1;
-          wake_prev = SYNC_PART_BUMP(life);
+          {
+            int i, active_n = 0, coord = -1;
+            target_n = ___vms->processor_count;
+            for (i = 0; i < life->slot_capacity; i++)
+              {
+                life->sync_active[i] = 0;
+                life->sync_targets[i] = 0;
+              }
+            for (i = 0; i < target_n; i++)
+              {
+                if (!SYNC_PARKED_LOAD(life, i) &&
+                    (i == 0 || barrier_child_answers(___vms, i)))
+                  {
+                    life->sync_active[i] = 1;
+                    if (i != requester)
+                      life->sync_targets[i] = 1;
+                    if (coord < 0) coord = i;
+                    active_n++;
+                  }
+              }
+            if (coord < 0)
+              {
+                life->sync_active[requester] = 1;
+                coord = requester;
+                active_n = 1;
+              }
+            life->sync_active_count = active_n;
+            life->sync_active_remaining = active_n;
+            life->sync_coord_id = coord;
+            life->sync_bar_arrived = 0;
+            life->sync_op_state = SYNC_OP_RUNNING;
+            __atomic_store_n(&life->sync_op_state_u32, SYNC_OP_RUNNING, __ATOMIC_RELEASE);
+            ___WORD_STORE_RELEASE(&life->sync_use_active_barrier,
+                                  (parked_n > 0) ? 1 : 0);
+            initiator = 1;
+            wake_prev = SYNC_PART_BUMP(life);
+          }
         }
         SYNC_PART_UNLOCK(life);
         SYNC_PART_WAKE(life, wake_prev);

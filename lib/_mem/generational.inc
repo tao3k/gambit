@@ -441,6 +441,16 @@ static inline void still_mark_dirty_slot
   unsigned int ci = 0;
   int has_cmap = ((flags & ___STILL_FLAG_CARD_MAP) != 0);
 
+  if ((flags & ___STILL_FLAG_YOUNG) != 0)
+    {
+      if (cache_last_card && ___ps != 0 && ___ps->mem.local_young_escaped_ != 0)
+        {
+          ___ps->mem.wb_young_lo_ = ___CAST(___UWORD, body);
+          ___ps->mem.wb_young_span_ = ___CAST(___UWORD, ___HD_WORDS(head)) * ___WS;
+        }
+      return;
+    }
+
   if ((flags & ___STILL_FLAG_YOUNG) == 0)
     {
       if (has_cmap)
@@ -558,6 +568,11 @@ ___WORD *slot_ptr;)
                                    ___MSECTION_SIZE, &___ps->mem.card_hints_);
         ___ps->mem.wb_last_card_lo_ = ___CAST(___UWORD, sec->base + card_word_base);
       }
+    else
+      {
+        ___ps->mem.wb_young_lo_ = ___CAST(___UWORD, ___BODY0(obj));
+        ___ps->mem.wb_young_span_ = ___CAST(___UWORD, ___HD_WORDS(head)) * ___WS;
+      }
   }
 }
 
@@ -621,6 +636,11 @@ ___SCMOBJ val;)
                   wb_find_mature_section(___ps, vm, ___CAST(___UWORD, ___BODY0(val))) == 0)
                 ___ps->mem.local_young_escaped_ = 1;
             }
+          if (___ps->mem.local_young_escaped_ != 0)
+            {
+              ___ps->mem.wb_young_lo_ = ___CAST(___UWORD, ___BODY0(obj));
+              ___ps->mem.wb_young_span_ = ___CAST(___UWORD, ___HD_WORDS(head)) * ___WS;
+            }
           return;
         }
 
@@ -679,6 +699,11 @@ ___SCMOBJ val;)
         {
           if (val_in_local_nursery)
             ___ps->mem.local_young_escaped_ = 1;
+          if (___ps->mem.local_young_escaped_ != 0)
+            {
+              ___ps->mem.wb_young_lo_ = ___CAST(___UWORD, ___BODY0(obj));
+              ___ps->mem.wb_young_span_ = ___CAST(___UWORD, ___HD_WORDS(head)) * ___WS;
+            }
           return;
         }
 #endif
@@ -2129,7 +2154,7 @@ ___HIDDEN void scan_remembered_set(___collector_worker *work)
             {
               ___WORD head = base[___STILL_HEADER];
 #ifndef ___USE_HANDLES
-              if ((base[___STILL_DIRTY] & ___STILL_FLAG_YOUNG) == 0 &&
+              if ((___WORD_LOAD_RELAXED(&base[___STILL_DIRTY]) & ___STILL_FLAG_YOUNG) == 0 &&
                   still_subtype_has_pointers(___HD_SUBTYPE(head)))
 #else
               if (still_subtype_has_pointers(___HD_SUBTYPE(head)))
@@ -2272,7 +2297,7 @@ ___HIDDEN void scan_remembered_set(___collector_worker *work)
               while (base != 0)
                 {
 #ifndef ___USE_HANDLES
-                  if ((base[___STILL_DIRTY] & ___STILL_FLAG_DIRTY) != 0)
+                  if ((___WORD_LOAD_RELAXED(&base[___STILL_DIRTY]) & ___STILL_FLAG_DIRTY) != 0)
 #endif
                     scan_mature_object(work, base + ___STILL_BODY, base[___STILL_HEADER]);
                   base = ___CAST(___WORD*, base[___STILL_LINK]);
@@ -2549,6 +2574,8 @@ ___HIDDEN void finalize_gc_sections(___virtual_machine_state vm)
     {
       ___processor_state ps = ___PSTATE_FROM_PROCESSOR_ID(p, vm);
       ps->mem.wb_last_card_lo_ = 0;
+      ps->mem.wb_young_lo_ = 0;
+      ps->mem.wb_young_span_ = 0;
       ps->mem.still_hints_.count = 0;
       ps->mem.still_hints_.overflow = 0;
       ___gc_card_reset_epoch(&ps->mem.card_hints_, g->epoch + 1, 0, 0, 0);

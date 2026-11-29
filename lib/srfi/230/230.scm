@@ -100,7 +100,7 @@
 ;;; Low-Level Inline GC-Barriered Vector-Slot Atomic Macros
 ;;;============================================================================
 
-(define fence-scratch (##vector 0))
+(define fence-scratch (##make-vector 16 0))
 
 (##define-macro (macro-raw-fence! code)
   `(macro-if-c-compiled
@@ -405,7 +405,279 @@
     (macro-dispatch-rmw-order order vector-atomic-cas! macro-raw-slot-cas! vec idx expected desired)))
 
 ;;;============================================================================
-;;; Disjoint SRFI-230 Atomic Types
+;;; Single-Hop Inline Atomic Macros for Embedded-Slot Padded Structures (Field 0)
+;;;============================================================================
+
+(##define-macro (macro-raw-struct-slot-load obj code)
+  `(macro-if-c-compiled
+    ,(if (##fixnum? code)
+         `(##c-code
+           ,(string-append
+             "___WORD *___s = &___BODY_AS(___ARG1, ___tSTRUCTURE)[1];
+              ___RESULT = ___gc_atomic_slot_load(___s, " (number->string code) ");")
+           ,obj)
+         `(##c-code
+           "___WORD *___s = &___BODY_AS(___ARG1, ___tSTRUCTURE)[1];
+            ___RESULT = ___gc_atomic_slot_load(___s, (int)___INT(___ARG2));"
+           ,obj ,code))
+    (##unchecked-structure-cas! ,obj #!unbound #!unbound 1 #f #f)))
+
+(##define-macro (macro-raw-struct-slot-exchange! obj newval code)
+  `(macro-if-c-compiled
+    ,(if (##fixnum? code)
+         `(##c-code
+           ,(string-append
+             "___WORD *___s = &___BODY_AS(___ARG1, ___tSTRUCTURE)[1];
+              ___RESULT = ___gc_atomic_slot_exchange(
+                ___ps, ___ARG1, ___s, ___ARG2, " (number->string code) ",
+                ___EXT(___gc_write_barrier_slow), ___EXT(___gc_satb_barrier_val));")
+           ,obj ,newval)
+         `(##c-code
+           "___WORD *___s = &___BODY_AS(___ARG1, ___tSTRUCTURE)[1];
+            ___RESULT = ___gc_atomic_slot_exchange(
+              ___ps, ___ARG1, ___s, ___ARG2, (int)___INT(___ARG3),
+              ___EXT(___gc_write_barrier_slow), ___EXT(___gc_satb_barrier_val));"
+           ,obj ,newval ,code))
+    (let ((o ,obj) (nv ,newval))
+      (let loop ((old (##unchecked-structure-cas! o #!unbound #!unbound 1 #f #f)))
+        (let ((prev (##unchecked-structure-cas! o nv old 1 #f #f)))
+          (if (##eq? prev old)
+              old
+              (loop prev)))))))
+
+(##define-macro (macro-raw-struct-slot-store-void! obj newval code)
+  `(macro-if-c-compiled
+    ,(if (##fixnum? code)
+         `(##c-code
+           ,(string-append
+             "___WORD *___s = &___BODY_AS(___ARG1, ___tSTRUCTURE)[1];
+              ___gc_atomic_slot_exchange(
+                ___ps, ___ARG1, ___s, ___ARG2, " (number->string code) ",
+                ___EXT(___gc_write_barrier_slow), ___EXT(___gc_satb_barrier_val));
+              ___RESULT = ___VOID;")
+           ,obj ,newval)
+         `(##c-code
+           "___WORD *___s = &___BODY_AS(___ARG1, ___tSTRUCTURE)[1];
+            ___gc_atomic_slot_exchange(
+              ___ps, ___ARG1, ___s, ___ARG2, (int)___INT(___ARG3),
+              ___EXT(___gc_write_barrier_slow), ___EXT(___gc_satb_barrier_val));
+            ___RESULT = ___VOID;"
+           ,obj ,newval ,code))
+    (begin
+      (macro-raw-struct-slot-exchange! ,obj ,newval ,code)
+      (##void))))
+
+(##define-macro (macro-raw-struct-slot-cas! obj expected desired code)
+  `(macro-if-c-compiled
+    ,(if (##fixnum? code)
+         `(##c-code
+           ,(string-append
+             "___WORD *___s = &___BODY_AS(___ARG1, ___tSTRUCTURE)[1];
+              ___RESULT = ___gc_atomic_slot_cas(
+                ___ps, ___ARG1, ___s, ___ARG2, ___ARG3, " (number->string code) ",
+                ___EXT(___gc_write_barrier_slow), ___EXT(___gc_satb_barrier_val));")
+           ,obj ,expected ,desired)
+         `(##c-code
+           "___WORD *___s = &___BODY_AS(___ARG1, ___tSTRUCTURE)[1];
+            ___RESULT = ___gc_atomic_slot_cas(
+              ___ps, ___ARG1, ___s, ___ARG2, ___ARG3, (int)___INT(___ARG4),
+              ___EXT(___gc_write_barrier_slow), ___EXT(___gc_satb_barrier_val));"
+           ,obj ,expected ,desired ,code))
+    (##unchecked-structure-cas! ,obj ,desired ,expected 1 #f #f)))
+
+(##define-macro (macro-raw-struct-fx-load obj code)
+  `(macro-if-c-compiled
+    ,(if (##fixnum? code)
+         `(##c-code
+           ,(string-append
+             "___WORD *___s = &___BODY_AS(___ARG1, ___tSTRUCTURE)[1];
+              ___RESULT = ___CAST(___SCMOBJ,
+                ___atomic_word_load(___CAST(___VOLATILE ___WORD*, ___s), " (number->string code) "));")
+           ,obj)
+         `(##c-code
+           "___WORD *___s = &___BODY_AS(___ARG1, ___tSTRUCTURE)[1];
+            ___RESULT = ___CAST(___SCMOBJ,
+              ___atomic_word_load(___CAST(___VOLATILE ___WORD*, ___s), (int)___INT(___ARG2)));"
+           ,obj ,code))
+    (##unchecked-structure-cas! ,obj #!unbound #!unbound 1 #f #f)))
+
+(##define-macro (macro-raw-struct-fx-store! obj val code)
+  `(macro-if-c-compiled
+    ,(if (##fixnum? code)
+         `(##c-code
+           ,(string-append
+             "___WORD *___s = &___BODY_AS(___ARG1, ___tSTRUCTURE)[1];
+              ___atomic_word_store(___CAST(___VOLATILE ___WORD*, ___s),
+                                   ___CAST(___WORD, ___ARG2), " (number->string code) ");
+              ___RESULT = ___VOID;")
+           ,obj ,val)
+         `(##c-code
+           "___WORD *___s = &___BODY_AS(___ARG1, ___tSTRUCTURE)[1];
+            ___atomic_word_store(___CAST(___VOLATILE ___WORD*, ___s),
+                                 ___CAST(___WORD, ___ARG2), (int)___INT(___ARG3));
+            ___RESULT = ___VOID;"
+           ,obj ,val ,code))
+    (let ((o ,obj) (nv ,val))
+      (let loop ((old (##unchecked-structure-cas! o #!unbound #!unbound 1 #f #f)))
+        (let ((prev (##unchecked-structure-cas! o nv old 1 #f #f)))
+          (if (##eq? prev old) (##void) (loop prev)))))))
+
+(##define-macro (macro-raw-struct-fx-exchange! obj val code)
+  `(macro-if-c-compiled
+    ,(if (##fixnum? code)
+         `(##c-code
+           ,(string-append
+             "___WORD *___s = &___BODY_AS(___ARG1, ___tSTRUCTURE)[1];
+              ___RESULT = ___CAST(___SCMOBJ,
+                ___atomic_word_exchange(___CAST(___VOLATILE ___WORD*, ___s),
+                                        ___CAST(___WORD, ___ARG2), " (number->string code) "));")
+           ,obj ,val)
+         `(##c-code
+           "___WORD *___s = &___BODY_AS(___ARG1, ___tSTRUCTURE)[1];
+            ___RESULT = ___CAST(___SCMOBJ,
+              ___atomic_word_exchange(___CAST(___VOLATILE ___WORD*, ___s),
+                                      ___CAST(___WORD, ___ARG2), (int)___INT(___ARG3)));"
+           ,obj ,val ,code))
+    (let ((o ,obj) (nv ,val))
+      (let loop ((old (##unchecked-structure-cas! o #!unbound #!unbound 1 #f #f)))
+        (let ((prev (##unchecked-structure-cas! o nv old 1 #f #f)))
+          (if (##eq? prev old) old (loop prev)))))))
+
+(##define-macro (macro-raw-struct-flag-tas! obj code)
+  `(##not (##fx= (macro-raw-struct-fx-exchange! ,obj 1 ,code) 0)))
+
+(##define-macro (macro-raw-struct-fx-cas! obj expected desired code)
+  `(macro-if-c-compiled
+    ,(if (##fixnum? code)
+         `(##c-code
+           ,(string-append
+             "___WORD *___s = &___BODY_AS(___ARG1, ___tSTRUCTURE)[1];
+              ___RESULT = ___CAST(___SCMOBJ,
+                ___atomic_word_cas(___CAST(___VOLATILE ___WORD*, ___s),
+                                   ___CAST(___WORD, ___ARG2),
+                                   ___CAST(___WORD, ___ARG3), " (number->string code) "));")
+           ,obj ,expected ,desired)
+         `(##c-code
+           "___WORD *___s = &___BODY_AS(___ARG1, ___tSTRUCTURE)[1];
+            ___RESULT = ___CAST(___SCMOBJ,
+              ___atomic_word_cas(___CAST(___VOLATILE ___WORD*, ___s),
+                                 ___CAST(___WORD, ___ARG2),
+                                 ___CAST(___WORD, ___ARG3), (int)___INT(___ARG4)));"
+           ,obj ,expected ,desired ,code))
+    (##unchecked-structure-cas! ,obj ,desired ,expected 1 #f #f)))
+
+(##define-macro (macro-raw-struct-fx-fetch-add! obj delta code)
+  `(macro-if-c-compiled
+    ,(if (##fixnum? code)
+         `(##c-code
+           ,(string-append
+             "___WORD *___s = &___BODY_AS(___ARG1, ___tSTRUCTURE)[1];
+              ___RESULT = ___CAST(___SCMOBJ,
+                ___atomic_uword_fetch_add(___CAST(___VOLATILE ___WORD*, ___s),
+                                          ___CAST(___WORD, ___ARG2), " (number->string code) "));")
+           ,obj ,delta)
+         `(##c-code
+           "___WORD *___s = &___BODY_AS(___ARG1, ___tSTRUCTURE)[1];
+            ___RESULT = ___CAST(___SCMOBJ,
+              ___atomic_uword_fetch_add(___CAST(___VOLATILE ___WORD*, ___s),
+                                        ___CAST(___WORD, ___ARG2), (int)___INT(___ARG3)));"
+           ,obj ,delta ,code))
+    (let ((o ,obj) (d ,delta))
+      (let loop ((old (##unchecked-structure-cas! o #!unbound #!unbound 1 #f #f)))
+        (let* ((next (##fxwrap+ old d))
+               (prev (##unchecked-structure-cas! o next old 1 #f #f)))
+          (if (##eq? prev old) old (loop prev)))))))
+
+(##define-macro (macro-raw-struct-fx-fetch-sub! obj delta code)
+  `(macro-if-c-compiled
+    ,(if (##fixnum? code)
+         `(##c-code
+           ,(string-append
+             "___WORD *___s = &___BODY_AS(___ARG1, ___tSTRUCTURE)[1];
+              ___RESULT = ___CAST(___SCMOBJ,
+                ___atomic_uword_fetch_sub(___CAST(___VOLATILE ___WORD*, ___s),
+                                          ___CAST(___WORD, ___ARG2), " (number->string code) "));")
+           ,obj ,delta)
+         `(##c-code
+           "___WORD *___s = &___BODY_AS(___ARG1, ___tSTRUCTURE)[1];
+            ___RESULT = ___CAST(___SCMOBJ,
+              ___atomic_uword_fetch_sub(___CAST(___VOLATILE ___WORD*, ___s),
+                                        ___CAST(___WORD, ___ARG2), (int)___INT(___ARG3)));"
+           ,obj ,delta ,code))
+    (let ((o ,obj) (d ,delta))
+      (let loop ((old (##unchecked-structure-cas! o #!unbound #!unbound 1 #f #f)))
+        (let* ((next (##fxwrap- old d))
+               (prev (##unchecked-structure-cas! o next old 1 #f #f)))
+          (if (##eq? prev old) old (loop prev)))))))
+
+(##define-macro (macro-raw-struct-fx-fetch-and! obj mask code)
+  `(macro-if-c-compiled
+    ,(if (##fixnum? code)
+         `(##c-code
+           ,(string-append
+             "___WORD *___s = &___BODY_AS(___ARG1, ___tSTRUCTURE)[1];
+              ___RESULT = ___CAST(___SCMOBJ,
+                ___atomic_uword_fetch_and(___CAST(___VOLATILE ___WORD*, ___s),
+                                          ___CAST(___WORD, ___ARG2), " (number->string code) "));")
+           ,obj ,mask)
+         `(##c-code
+           "___WORD *___s = &___BODY_AS(___ARG1, ___tSTRUCTURE)[1];
+            ___RESULT = ___CAST(___SCMOBJ,
+              ___atomic_uword_fetch_and(___CAST(___VOLATILE ___WORD*, ___s),
+                                        ___CAST(___WORD, ___ARG2), (int)___INT(___ARG3)));"
+           ,obj ,mask ,code))
+    (let ((o ,obj) (m ,mask))
+      (let loop ((old (##unchecked-structure-cas! o #!unbound #!unbound 1 #f #f)))
+        (let* ((next (##fxand old m))
+               (prev (##unchecked-structure-cas! o next old 1 #f #f)))
+          (if (##eq? prev old) old (loop prev)))))))
+
+(##define-macro (macro-raw-struct-fx-fetch-ior! obj mask code)
+  `(macro-if-c-compiled
+    ,(if (##fixnum? code)
+         `(##c-code
+           ,(string-append
+             "___WORD *___s = &___BODY_AS(___ARG1, ___tSTRUCTURE)[1];
+              ___RESULT = ___CAST(___SCMOBJ,
+                ___atomic_uword_fetch_ior(___CAST(___VOLATILE ___WORD*, ___s),
+                                          ___CAST(___WORD, ___ARG2), " (number->string code) "));")
+           ,obj ,mask)
+         `(##c-code
+           "___WORD *___s = &___BODY_AS(___ARG1, ___tSTRUCTURE)[1];
+            ___RESULT = ___CAST(___SCMOBJ,
+              ___atomic_uword_fetch_ior(___CAST(___VOLATILE ___WORD*, ___s),
+                                        ___CAST(___WORD, ___ARG2), (int)___INT(___ARG3)));"
+           ,obj ,mask ,code))
+    (let ((o ,obj) (m ,mask))
+      (let loop ((old (##unchecked-structure-cas! o #!unbound #!unbound 1 #f #f)))
+        (let* ((next (##fxior old m))
+               (prev (##unchecked-structure-cas! o next old 1 #f #f)))
+          (if (##eq? prev old) old (loop prev)))))))
+
+(##define-macro (macro-raw-struct-fx-fetch-xor! obj mask code)
+  `(macro-if-c-compiled
+    ,(if (##fixnum? code)
+         `(##c-code
+           ,(string-append
+             "___WORD *___s = &___BODY_AS(___ARG1, ___tSTRUCTURE)[1];
+              ___RESULT = ___CAST(___SCMOBJ,
+                ___atomic_uword_fetch_xor(___CAST(___VOLATILE ___WORD*, ___s),
+                                          ___CAST(___WORD, ___ARG2), " (number->string code) "));")
+           ,obj ,mask)
+         `(##c-code
+           "___WORD *___s = &___BODY_AS(___ARG1, ___tSTRUCTURE)[1];
+            ___RESULT = ___CAST(___SCMOBJ,
+              ___atomic_uword_fetch_xor(___CAST(___VOLATILE ___WORD*, ___s),
+                                        ___CAST(___WORD, ___ARG2), (int)___INT(___ARG3)));"
+           ,obj ,mask ,code))
+    (let ((o ,obj) (m ,mask))
+      (let loop ((old (##unchecked-structure-cas! o #!unbound #!unbound 1 #f #f)))
+        (let* ((next (##fxxor old m))
+               (prev (##unchecked-structure-cas! o next old 1 #f #f)))
+          (if (##eq? prev old) old (loop prev)))))))
+
+;;;============================================================================
+;;; Disjoint SRFI-230 Atomic Types (Single-Object 128-Byte Cache-Line Padded)
 ;;;============================================================================
 
 (##define-type atomic-flag
@@ -416,7 +688,15 @@
   macros:
   prefix: macro-
   opaque:
-  (cell read-only: unprintable:))
+  (val unprintable:)
+  (p1 read-only: unprintable:) (p2 read-only: unprintable:)
+  (p3 read-only: unprintable:) (p4 read-only: unprintable:)
+  (p5 read-only: unprintable:) (p6 read-only: unprintable:)
+  (p7 read-only: unprintable:) (p8 read-only: unprintable:)
+  (p9 read-only: unprintable:) (p10 read-only: unprintable:)
+  (p11 read-only: unprintable:) (p12 read-only: unprintable:)
+  (p13 read-only: unprintable:) (p14 read-only: unprintable:)
+  (p15 read-only: unprintable:))
 (implement-type-atomic-flag)
 
 (##define-type atomic-box
@@ -427,7 +707,15 @@
   macros:
   prefix: macro-
   opaque:
-  (cell read-only: unprintable:))
+  (val unprintable:)
+  (p1 read-only: unprintable:) (p2 read-only: unprintable:)
+  (p3 read-only: unprintable:) (p4 read-only: unprintable:)
+  (p5 read-only: unprintable:) (p6 read-only: unprintable:)
+  (p7 read-only: unprintable:) (p8 read-only: unprintable:)
+  (p9 read-only: unprintable:) (p10 read-only: unprintable:)
+  (p11 read-only: unprintable:) (p12 read-only: unprintable:)
+  (p13 read-only: unprintable:) (p14 read-only: unprintable:)
+  (p15 read-only: unprintable:))
 (implement-type-atomic-box)
 
 (##define-type atomic-fxbox
@@ -438,7 +726,15 @@
   macros:
   prefix: macro-
   opaque:
-  (cell read-only: unprintable:))
+  (val unprintable:)
+  (p1 read-only: unprintable:) (p2 read-only: unprintable:)
+  (p3 read-only: unprintable:) (p4 read-only: unprintable:)
+  (p5 read-only: unprintable:) (p6 read-only: unprintable:)
+  (p7 read-only: unprintable:) (p8 read-only: unprintable:)
+  (p9 read-only: unprintable:) (p10 read-only: unprintable:)
+  (p11 read-only: unprintable:) (p12 read-only: unprintable:)
+  (p13 read-only: unprintable:) (p14 read-only: unprintable:)
+  (p15 read-only: unprintable:))
 (implement-type-atomic-fxbox)
 
 (##define-type atomic-pair
@@ -453,23 +749,41 @@
 (implement-type-atomic-pair)
 
 ;;;============================================================================
-;;; Inline Type Checks (outlined cold exception helper)
+;;; Inline Type Checks (2-arg cold exception helpers keep hot paths zero-frame)
 ;;;============================================================================
 
 (define (raise-bad-type arg-id type-id proc x)
   (##raise-type-exception arg-id type-id proc (##list x)))
 
+(define (%bad-atomic-flag proc x)
+  (##raise-type-exception 1 (macro-type-atomic-flag) proc (##list x)))
+
+(define (%bad-atomic-box proc x)
+  (##raise-type-exception 1 (macro-type-atomic-box) proc (##list x)))
+
+(define (%bad-atomic-fxbox proc x)
+  (##raise-type-exception 1 (macro-type-atomic-fxbox) proc (##list x)))
+
+(define (%bad-fx1 proc x)
+  (##raise-type-exception 1 'fixnum proc (##list x)))
+
+(define (%bad-fx2 proc x)
+  (##raise-type-exception 2 'fixnum proc (##list x)))
+
+(define (%bad-fx3 proc x)
+  (##raise-type-exception 3 'fixnum proc (##list x)))
+
 (##define-macro (macro-check-flag x proc)
   `(if (##not (macro-atomic-flag? ,x))
-       (raise-bad-type 1 (macro-type-atomic-flag) ,proc ,x)))
+       (%bad-atomic-flag ,proc ,x)))
 
 (##define-macro (macro-check-box x proc)
   `(if (##not (macro-atomic-box? ,x))
-       (raise-bad-type 1 (macro-type-atomic-box) ,proc ,x)))
+       (%bad-atomic-box ,proc ,x)))
 
 (##define-macro (macro-check-fxbox x proc)
   `(if (##not (macro-atomic-fxbox? ,x))
-       (raise-bad-type 1 (macro-type-atomic-fxbox) ,proc ,x)))
+       (%bad-atomic-fxbox ,proc ,x)))
 
 (##define-macro (macro-check-pair x proc)
   `(if (##not (macro-atomic-pair? ,x))
@@ -484,7 +798,7 @@
 ;;;============================================================================
 
 (define (make-atomic-flag)
-  (macro-make-atomic-flag (##make-vector 16 0)))
+  (macro-make-atomic-flag 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0))
 
 (define (atomic-flag? obj)
   (macro-atomic-flag? obj))
@@ -492,23 +806,21 @@
 (define (atomic-flag-test-and-set! flag #!optional (order 'sequentially-consistent))
   (if (macro-atomic-flag? flag)
       (macro-dispatch-rmw-order order atomic-flag-test-and-set!
-                                macro-raw-flag-tas! (macro-atomic-flag-cell flag) 0)
-      (raise-bad-type 1 (macro-type-atomic-flag) atomic-flag-test-and-set! flag)))
+                                macro-raw-struct-flag-tas! flag)
+      (%bad-atomic-flag atomic-flag-test-and-set! flag)))
 
 (define (atomic-flag-clear! flag #!optional (order 'sequentially-consistent))
   (if (macro-atomic-flag? flag)
       (macro-dispatch-store-order order atomic-flag-clear!
-                                  macro-raw-fx-store! (macro-atomic-flag-cell flag) 0 0)
-      (raise-bad-type 1 (macro-type-atomic-flag) atomic-flag-clear! flag)))
+                                  macro-raw-struct-fx-store! flag 0)
+      (%bad-atomic-flag atomic-flag-clear! flag)))
 
 ;;;============================================================================
 ;;; Atomic Boxes (GC-Barriered: Generational Card + Yuasa SATB via Exchange/CAS)
 ;;;============================================================================
 
 (define (make-atomic-box obj)
-  (let ((cell (##make-vector 16 #f)))
-    (##vector-set! cell 0 obj)
-    (macro-make-atomic-box cell)))
+  (macro-make-atomic-box obj #f #f #f #f #f #f #f #f #f #f #f #f #f #f #f))
 
 (define (atomic-box? obj)
   (macro-atomic-box? obj))
@@ -516,39 +828,38 @@
 (define (atomic-box-ref box #!optional (order 'sequentially-consistent))
   (if (macro-atomic-box? box)
       (macro-dispatch-load-order order atomic-box-ref
-                                 macro-raw-slot-load (macro-atomic-box-cell box) 0)
-      (raise-bad-type 1 (macro-type-atomic-box) atomic-box-ref box)))
+                                 macro-raw-struct-slot-load box)
+      (%bad-atomic-box atomic-box-ref box)))
 
 (define (atomic-box-set! box obj #!optional (order 'sequentially-consistent))
   ;; Uses atomic_exchange (never load+shade+store) so concurrent writers can
   ;; never lose an overwritten mature pointer during Concurrent SATB Major GC.
   (if (macro-atomic-box? box)
       (macro-dispatch-store-order order atomic-box-set!
-                                  macro-raw-slot-store-void! (macro-atomic-box-cell box) 0 obj)
-      (raise-bad-type 1 (macro-type-atomic-box) atomic-box-set! box)))
+                                  macro-raw-struct-slot-store-void! box obj)
+      (%bad-atomic-box atomic-box-set! box)))
 
 (define (atomic-box-swap! box obj #!optional (order 'sequentially-consistent))
   (if (macro-atomic-box? box)
       (macro-dispatch-rmw-order order atomic-box-swap!
-                                macro-raw-slot-exchange! (macro-atomic-box-cell box) 0 obj)
-      (raise-bad-type 1 (macro-type-atomic-box) atomic-box-swap! box)))
+                                macro-raw-struct-slot-exchange! box obj)
+      (%bad-atomic-box atomic-box-swap! box)))
 
 (define (atomic-box-compare-and-swap! box expected desired
                                       #!optional (order 'sequentially-consistent))
   (if (macro-atomic-box? box)
       (macro-dispatch-rmw-order order atomic-box-compare-and-swap!
-                                macro-raw-slot-cas! (macro-atomic-box-cell box) 0 expected desired)
-      (raise-bad-type 1 (macro-type-atomic-box) atomic-box-compare-and-swap! box)))
+                                macro-raw-struct-slot-cas! box expected desired)
+      (%bad-atomic-box atomic-box-compare-and-swap! box)))
 
 ;;;============================================================================
 ;;; Atomic Fixnum Boxes (Zero-Barrier Hardware Atomic RMW, 00-Tag Preserving)
 ;;;============================================================================
 
 (define (make-atomic-fxbox fx)
-  (macro-check-fixnum fx 1 make-atomic-fxbox)
-  (let ((cell (##make-vector 16 0)))
-    (##vector-set! cell 0 fx)
-    (macro-make-atomic-fxbox cell)))
+  (if (##fixnum? fx)
+      (macro-make-atomic-fxbox fx 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0)
+      (%bad-fx1 make-atomic-fxbox fx)))
 
 (define (atomic-fxbox? obj)
   (macro-atomic-fxbox? obj))
@@ -556,24 +867,24 @@
 (define (atomic-fxbox-ref fxbox #!optional (order 'sequentially-consistent))
   (if (macro-atomic-fxbox? fxbox)
       (macro-dispatch-load-order order atomic-fxbox-ref
-                                 macro-raw-fx-load (macro-atomic-fxbox-cell fxbox) 0)
-      (raise-bad-type 1 (macro-type-atomic-fxbox) atomic-fxbox-ref fxbox)))
+                                 macro-raw-struct-fx-load fxbox)
+      (%bad-atomic-fxbox atomic-fxbox-ref fxbox)))
 
 (define (atomic-fxbox-set! fxbox fx #!optional (order 'sequentially-consistent))
   (if (macro-atomic-fxbox? fxbox)
       (if (##fixnum? fx)
           (macro-dispatch-store-order order atomic-fxbox-set!
-                                      macro-raw-fx-store! (macro-atomic-fxbox-cell fxbox) 0 fx)
-          (raise-bad-type 2 'fixnum atomic-fxbox-set! fx))
-      (raise-bad-type 1 (macro-type-atomic-fxbox) atomic-fxbox-set! fxbox)))
+                                      macro-raw-struct-fx-store! fxbox fx)
+          (%bad-fx2 atomic-fxbox-set! fx))
+      (%bad-atomic-fxbox atomic-fxbox-set! fxbox)))
 
 (define (atomic-fxbox-swap! fxbox fx #!optional (order 'sequentially-consistent))
   (if (macro-atomic-fxbox? fxbox)
       (if (##fixnum? fx)
           (macro-dispatch-rmw-order order atomic-fxbox-swap!
-                                    macro-raw-fx-exchange! (macro-atomic-fxbox-cell fxbox) 0 fx)
-          (raise-bad-type 2 'fixnum atomic-fxbox-swap! fx))
-      (raise-bad-type 1 (macro-type-atomic-fxbox) atomic-fxbox-swap! fxbox)))
+                                    macro-raw-struct-fx-exchange! fxbox fx)
+          (%bad-fx2 atomic-fxbox-swap! fx))
+      (%bad-atomic-fxbox atomic-fxbox-swap! fxbox)))
 
 (define (atomic-fxbox-compare-and-swap! fxbox expected desired
                                         #!optional (order 'sequentially-consistent))
@@ -581,50 +892,50 @@
       (if (##fixnum? expected)
           (if (##fixnum? desired)
               (macro-dispatch-rmw-order order atomic-fxbox-compare-and-swap!
-                                        macro-raw-fx-cas! (macro-atomic-fxbox-cell fxbox) 0 expected desired)
-              (raise-bad-type 3 'fixnum atomic-fxbox-compare-and-swap! desired))
-          (raise-bad-type 2 'fixnum atomic-fxbox-compare-and-swap! expected))
-      (raise-bad-type 1 (macro-type-atomic-fxbox) atomic-fxbox-compare-and-swap! fxbox)))
+                                        macro-raw-struct-fx-cas! fxbox expected desired)
+              (%bad-fx3 atomic-fxbox-compare-and-swap! desired))
+          (%bad-fx2 atomic-fxbox-compare-and-swap! expected))
+      (%bad-atomic-fxbox atomic-fxbox-compare-and-swap! fxbox)))
 
 (define (atomic-fxbox-fetch-add! fxbox fx #!optional (order 'sequentially-consistent))
   (if (macro-atomic-fxbox? fxbox)
       (if (##fixnum? fx)
           (macro-dispatch-rmw-order order atomic-fxbox-fetch-add!
-                                    macro-raw-fx-fetch-add! (macro-atomic-fxbox-cell fxbox) 0 fx)
-          (raise-bad-type 2 'fixnum atomic-fxbox-fetch-add! fx))
-      (raise-bad-type 1 (macro-type-atomic-fxbox) atomic-fxbox-fetch-add! fxbox)))
+                                    macro-raw-struct-fx-fetch-add! fxbox fx)
+          (%bad-fx2 atomic-fxbox-fetch-add! fx))
+      (%bad-atomic-fxbox atomic-fxbox-fetch-add! fxbox)))
 
 (define (atomic-fxbox-fetch-sub! fxbox fx #!optional (order 'sequentially-consistent))
   (if (macro-atomic-fxbox? fxbox)
       (if (##fixnum? fx)
           (macro-dispatch-rmw-order order atomic-fxbox-fetch-sub!
-                                    macro-raw-fx-fetch-sub! (macro-atomic-fxbox-cell fxbox) 0 fx)
-          (raise-bad-type 2 'fixnum atomic-fxbox-fetch-sub! fx))
-      (raise-bad-type 1 (macro-type-atomic-fxbox) atomic-fxbox-fetch-sub! fxbox)))
+                                    macro-raw-struct-fx-fetch-sub! fxbox fx)
+          (%bad-fx2 atomic-fxbox-fetch-sub! fx))
+      (%bad-atomic-fxbox atomic-fxbox-fetch-sub! fxbox)))
 
 (define (atomic-fxbox-fetch-and! fxbox fx #!optional (order 'sequentially-consistent))
   (if (macro-atomic-fxbox? fxbox)
       (if (##fixnum? fx)
           (macro-dispatch-rmw-order order atomic-fxbox-fetch-and!
-                                    macro-raw-fx-fetch-and! (macro-atomic-fxbox-cell fxbox) 0 fx)
-          (raise-bad-type 2 'fixnum atomic-fxbox-fetch-and! fx))
-      (raise-bad-type 1 (macro-type-atomic-fxbox) atomic-fxbox-fetch-and! fxbox)))
+                                    macro-raw-struct-fx-fetch-and! fxbox fx)
+          (%bad-fx2 atomic-fxbox-fetch-and! fx))
+      (%bad-atomic-fxbox atomic-fxbox-fetch-and! fxbox)))
 
 (define (atomic-fxbox-fetch-ior! fxbox fx #!optional (order 'sequentially-consistent))
   (if (macro-atomic-fxbox? fxbox)
       (if (##fixnum? fx)
           (macro-dispatch-rmw-order order atomic-fxbox-fetch-ior!
-                                    macro-raw-fx-fetch-ior! (macro-atomic-fxbox-cell fxbox) 0 fx)
-          (raise-bad-type 2 'fixnum atomic-fxbox-fetch-ior! fx))
-      (raise-bad-type 1 (macro-type-atomic-fxbox) atomic-fxbox-fetch-ior! fxbox)))
+                                    macro-raw-struct-fx-fetch-ior! fxbox fx)
+          (%bad-fx2 atomic-fxbox-fetch-ior! fx))
+      (%bad-atomic-fxbox atomic-fxbox-fetch-ior! fxbox)))
 
 (define (atomic-fxbox-fetch-xor! fxbox fx #!optional (order 'sequentially-consistent))
   (if (macro-atomic-fxbox? fxbox)
       (if (##fixnum? fx)
           (macro-dispatch-rmw-order order atomic-fxbox-fetch-xor!
-                                    macro-raw-fx-fetch-xor! (macro-atomic-fxbox-cell fxbox) 0 fx)
-          (raise-bad-type 2 'fixnum atomic-fxbox-fetch-xor! fx))
-      (raise-bad-type 1 (macro-type-atomic-fxbox) atomic-fxbox-fetch-xor! fxbox)))
+                                    macro-raw-struct-fx-fetch-xor! fxbox fx)
+          (%bad-fx2 atomic-fxbox-fetch-xor! fx))
+      (%bad-atomic-fxbox atomic-fxbox-fetch-xor! fxbox)))
 
 ;;;============================================================================
 ;;; Atomic Pairs (Lock-Free Immutable Cons-Cell Replacement: Zero Tear!)

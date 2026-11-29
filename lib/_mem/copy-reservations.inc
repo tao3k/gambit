@@ -623,7 +623,7 @@ ___WORD n;)
               {
 #ifndef ___USE_HANDLES
                 if (is_minor &&
-                    (body[___STILL_DIRTY - ___STILL_BODY] & ___STILL_FLAG_YOUNG) == 0)
+                    (___WORD_LOAD_RELAXED(&body[___STILL_DIRTY - ___STILL_BODY]) & ___STILL_FLAG_YOUNG) == 0)
                   {
                     if (___EXPECT_FALSE(
                           ___WORD_LOAD_RELAXED(&work->vm->mem.major_phase_) == ___GC_MAJOR_MARKING &&

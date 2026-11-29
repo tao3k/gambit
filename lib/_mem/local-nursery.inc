@@ -391,8 +391,10 @@ ___HIDDEN ___BOOL try_local_young_still_gc
         amp_credit_reclaimed_still_words(___ps, vm, freed_words, requested_words_still);
       }
 
-    /* Reset write-barrier card cache so any future mature write sets local_young_escaped_ = 1 */
+    /* Reset write-barrier caches so any future mature/cross-core write sets local_young_escaped_ = 1 */
     ___ps->mem.wb_last_card_lo_ = 0;
+    ___ps->mem.wb_young_lo_ = 0;
+    ___ps->mem.wb_young_span_ = 0;
     return freed_words >= requested_words_still;
   }
 #endif
@@ -869,6 +871,8 @@ ___HIDDEN ___BOOL try_local_movable_nursery_gc (___processor_state ___ps)
       ___ps->mem.alloc_heap_ptr_ = heap_lo;
       ___ps->mem.bytes_allocated_minus_occupied_ += (___F64)used_words * ___WS;
       ___ps->mem.wb_last_card_lo_ = 0;
+      ___ps->mem.wb_young_lo_ = 0;
+      ___ps->mem.wb_young_span_ = 0;
       return 1;
     }
 
@@ -954,6 +958,8 @@ ___HIDDEN ___BOOL try_local_movable_nursery_gc (___processor_state ___ps)
     ___ps->mem.bytes_allocated_minus_occupied_ +=
       (___F64)(used_words - mc.total_live_words) * ___WS;
     ___ps->mem.wb_last_card_lo_ = 0;
+    ___ps->mem.wb_young_lo_ = 0;
+    ___ps->mem.wb_young_span_ = 0;
     return 1;
   }
 #endif

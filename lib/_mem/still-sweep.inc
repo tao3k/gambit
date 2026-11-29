@@ -249,29 +249,49 @@ ___SIZE_TS ___lifecycle_retained_words(___virtual_machine_state vm)
 ___BOOL ___lifecycle_drain(___processor_state ps)
 {
   ___virtual_machine_state vm=___VMSTATE_FROM_PSTATE(ps);
-  ___owner_cleanup *q=&vm->lifecycle->cleanup[___PROCESSOR_ID(ps,vm)];
+  int id;
+  ___owner_cleanup *q;
   ___SCMOBJ ___err;
   ___processor_state ___ps=ps;
+  if(!vm || !vm->lifecycle)return 1;
+  id=___PROCESSOR_ID(ps,vm);
+  if(id<0 || id>=vm->lifecycle->slot_capacity)return 1;
+  q=&vm->lifecycle->cleanup[id];
   if(q->draining)return 1; /* nested GC retains the outer in-flight debt */
   if(q->uncertain)return 0;
-  q->draining=1;
   while(q->pending) {
-    ___WORD *base=q->pending;___SCMOBJ obj;
-    q->pending=___CAST(___WORD*,base[___STILL_LINK]);q->inflight=base;
-    obj=___TAG(base+___STILL_BODY-___REFERENCE_TO_BODY,___tSUBTYPED);
-    q->release_fn=___CAST(___SCMOBJ(*)___P((void*),()),___FOREIGN_RELEASE_FN_FIELD(obj));
-    q->payload=___CAST(void*,___FOREIGN_PTR_FIELD(obj));
+    ___WORD *base=q->pending;
+    ___SCMOBJ obj=___TAG(base+___STILL_BODY-___REFERENCE_TO_BODY,___tSUBTYPED);
+    ___SCMOBJ (*rel_fn) ___P((void*),())=
+      ___CAST(___SCMOBJ(*)___P((void*),()),___FOREIGN_RELEASE_FN_FIELD(obj));
+    void *payload=___CAST(void*,___FOREIGN_PTR_FIELD(obj));
+    int parked_release=(ps==___PSTATE && ps->primlock_depth==0);
+    q->pending=___CAST(___WORD*,base[___STILL_LINK]);
+    /* Park BEFORE setting q->draining=1 so any concurrent STW GC snapshotting
+     * this processor is serviced cleanly while q->draining==0, and any blocking
+     * release_fn (e.g. ___device_close/___device_select) stays parked cleanly. */
+    if(parked_release)
+      ___enter_blocking_ffi(ps);
+    q->inflight=base;
+    q->release_fn=rel_fn;
+    q->payload=payload;
+    q->draining=1;
     ___BEGIN_TRY
       ___err=___release_foreign(obj);
     ___END_TRY
+    q->draining=0;
+    q->inflight=0;
+    q->release_fn=0;
+    q->payload=0;
+    if(parked_release)
+      ___leave_blocking_ffi_nodrain(ps);
     if(___err!=___FIX(___NO_ERR)) {
-      q->uncertain=1;q->draining=0;return 0;
+      q->uncertain=1;return 0;
     }
     q->words-=base[___STILL_LENGTH];
     ___lifecycle_reclaim_foreign(ps,base);
-    q->inflight=0;q->release_fn=0;q->payload=0;
   }
-  q->draining=0;return 1;
+  return 1;
 }
 
 enum ___handoff_status ___lifecycle_can_handoff(___processor_state ps)

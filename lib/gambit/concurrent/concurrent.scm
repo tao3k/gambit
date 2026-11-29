@@ -693,8 +693,8 @@
            ,empty-sent))))))
 
 ;; Single-arg zero-frame Chase-Lev steal: avoids GVM stack spills, eliminates
-;; pipeline-flushing ISB stalls on empty victim probes, and performs one clean
-;; steal attempt so thieves immediately rotate to the next victim on contention.
+;; pipeline-flushing ISB stalls on empty victim probes, and performs up to two
+;; bounded steal attempts on peer-thief CAS contention while non-empty.
 (##define-macro (%ws-steal-raw! dq empty-sent)
   `(macro-if-c-compiled
     (##c-code
@@ -709,15 +709,21 @@
       ___WORD t_peek = ___INT(___atomic_word_load(tp, 0));
       ___WORD b_peek = ___INT(___atomic_word_load(bp, 0));
       if (t_peek < b_peek) {
-        ___WORD t = ___INT(___atomic_word_load(tp, 1));
-        ___atomic_fence_order(4);
-        ___WORD b = ___INT(___atomic_word_load(bp, 1));
-        if (t < b) {
-          ___WORD *sp = ___BODY_AS(slots, ___tVECTOR) + (t & mask);
-          ___SCMOBJ val = ___gc_atomic_slot_load(sp, 0);
-          if (___atomic_word_cas(tp, ___FIX(t), ___FIX(t + 1), 4) == ___FIX(t)) {
-            res = val;
+        int attempt;
+        for (attempt = 0; attempt < 2; attempt++) {
+          ___WORD t = ___INT(___atomic_word_load(tp, 1));
+          ___atomic_fence_order(4);
+          ___WORD b = ___INT(___atomic_word_load(bp, 1));
+          if (t >= b) break;
+          {
+            ___WORD *sp = ___BODY_AS(slots, ___tVECTOR) + (t & mask);
+            ___SCMOBJ val = ___gc_atomic_slot_load(sp, 0);
+            if (___atomic_word_cas(tp, ___FIX(t), ___FIX(t + 1), 4) == ___FIX(t)) {
+              res = val;
+              break;
+            }
           }
+          if (attempt == 0) ___CPU_RELAX();
         }
       }
       ___RESULT = res;"

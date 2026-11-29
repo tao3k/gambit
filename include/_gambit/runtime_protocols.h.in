@@ -1345,7 +1345,8 @@ ___ORDERED_WORD_INLINE ___WORD ___gc_vector_cas_barrier
       ___UWORD lo = ___CAST(___UWORD, ___ps->mem.alloc_heap_start_);
       ___UWORD hi = ___CAST(___UWORD, ___ps->mem.alloc_heap_limit_);
       if (___EXPECT_FALSE(a - lo >= hi - lo &&
-                          a - ___ps->mem.wb_last_card_lo_ >= (___CAST(___UWORD, ___GC_CARD_WORDS) * ___WS)))
+                          a - ___ps->mem.wb_last_card_lo_ >= (___CAST(___UWORD, ___GC_CARD_WORDS) * ___WS) &&
+                          a - ___ps->mem.wb_young_lo_ >= ___ps->mem.wb_young_span_))
         wb_slow(___ps, v, slot);
     }
 #else
@@ -1384,7 +1385,8 @@ ___ORDERED_WORD_INLINE ___WORD ___gc_structure_cas_barrier
       ___UWORD lo = ___CAST(___UWORD, ___ps->mem.alloc_heap_start_);
       ___UWORD hi = ___CAST(___UWORD, ___ps->mem.alloc_heap_limit_);
       if (___EXPECT_FALSE(a - lo >= hi - lo &&
-                          a - ___ps->mem.wb_last_card_lo_ >= (___CAST(___UWORD, ___GC_CARD_WORDS) * ___WS)))
+                          a - ___ps->mem.wb_last_card_lo_ >= (___CAST(___UWORD, ___GC_CARD_WORDS) * ___WS) &&
+                          a - ___ps->mem.wb_young_lo_ >= ___ps->mem.wb_young_span_))
         wb_slow(___ps, x, slot);
     }
 #else
@@ -1474,7 +1476,8 @@ ___ORDERED_WORD_INLINE void ___gc_srfi230_box_store
       ___UWORD lo = ___CAST(___UWORD, ___ps->mem.alloc_heap_start_);
       ___UWORD hi = ___CAST(___UWORD, ___ps->mem.alloc_heap_limit_);
       if (___EXPECT_FALSE(a - lo >= hi - lo &&
-                          a - ___ps->mem.wb_last_card_lo_ >= (___CAST(___UWORD, ___GC_CARD_WORDS) * ___WS)))
+                          a - ___ps->mem.wb_last_card_lo_ >= (___CAST(___UWORD, ___GC_CARD_WORDS) * ___WS) &&
+                          a - ___ps->mem.wb_young_lo_ >= ___ps->mem.wb_young_span_))
         wb_slow(___ps, box, slot);
     }
 #else
@@ -1508,7 +1511,8 @@ ___ORDERED_WORD_INLINE ___SCMOBJ ___gc_srfi230_box_swap
       ___UWORD lo = ___CAST(___UWORD, ___ps->mem.alloc_heap_start_);
       ___UWORD hi = ___CAST(___UWORD, ___ps->mem.alloc_heap_limit_);
       if (___EXPECT_FALSE(a - lo >= hi - lo &&
-                          a - ___ps->mem.wb_last_card_lo_ >= (___CAST(___UWORD, ___GC_CARD_WORDS) * ___WS)))
+                          a - ___ps->mem.wb_last_card_lo_ >= (___CAST(___UWORD, ___GC_CARD_WORDS) * ___WS) &&
+                          a - ___ps->mem.wb_young_lo_ >= ___ps->mem.wb_young_span_))
         wb_slow(___ps, box, slot);
     }
 #endif
@@ -1556,7 +1560,8 @@ ___ORDERED_WORD_INLINE ___SCMOBJ ___gc_srfi230_box_cas
       ___UWORD lo = ___CAST(___UWORD, ___ps->mem.alloc_heap_start_);
       ___UWORD hi = ___CAST(___UWORD, ___ps->mem.alloc_heap_limit_);
       if (___EXPECT_FALSE(a - lo >= hi - lo &&
-                          a - ___ps->mem.wb_last_card_lo_ >= (___CAST(___UWORD, ___GC_CARD_WORDS) * ___WS)))
+                          a - ___ps->mem.wb_last_card_lo_ >= (___CAST(___UWORD, ___GC_CARD_WORDS) * ___WS) &&
+                          a - ___ps->mem.wb_young_lo_ >= ___ps->mem.wb_young_span_))
         wb_slow(___ps, box, slot);
     }
 #else
@@ -1713,8 +1718,15 @@ ___ORDERED_WORD_INLINE ___SCMOBJ ___gc_srfi230_fxbox_xor
 /* GC-barriered pointer atomic slot operations for SRFI-230 and work-stealing.
  * Uses atomic_exchange so concurrent writers SATB-shade the exact overwritten
  * value without a load-then-store race, and marks the generational card before
- * publishing any heap-allocated referent. */
-___ORDERED_WORD_INLINE ___SCMOBJ ___gc_atomic_slot_load
+ * publishing any heap-allocated referent. Force-inlined under optimizing GCC/Clang
+ * so hot lock-free queues and SRFI-230 wrappers stay zero-call leaf sequences. */
+#if defined(__GNUC__) && defined(__OPTIMIZE__) && !defined(CBMC)
+#define ___ATOMIC_SLOT_ALWAYS_INLINE static inline __attribute__((always_inline))
+#else
+#define ___ATOMIC_SLOT_ALWAYS_INLINE ___ORDERED_WORD_INLINE
+#endif
+
+___ATOMIC_SLOT_ALWAYS_INLINE ___SCMOBJ ___gc_atomic_slot_load
    (___WORD *slot,
     int order)
 {
@@ -1724,7 +1736,7 @@ ___ORDERED_WORD_INLINE ___SCMOBJ ___gc_atomic_slot_load
 
 /* GC-barriered atomic release store for a slot mutated exclusively under a
  * lock while concurrent lock-free readers observe it via acquire loads. */
-___ORDERED_WORD_INLINE void ___gc_atomic_slot_store_release
+___ATOMIC_SLOT_ALWAYS_INLINE void ___gc_atomic_slot_store_release
    (___processor_state ___ps,
     ___SCMOBJ container,
     ___WORD *slot,
@@ -1739,7 +1751,8 @@ ___ORDERED_WORD_INLINE void ___gc_atomic_slot_store_release
       ___UWORD lo = ___CAST(___UWORD, ___ps->mem.alloc_heap_start_);
       ___UWORD hi = ___CAST(___UWORD, ___ps->mem.alloc_heap_limit_);
       if (___EXPECT_FALSE(a - lo >= hi - lo &&
-                          a - ___ps->mem.wb_last_card_lo_ >= (___CAST(___UWORD, ___GC_CARD_WORDS) * ___WS)))
+                          a - ___ps->mem.wb_last_card_lo_ >= (___CAST(___UWORD, ___GC_CARD_WORDS) * ___WS) &&
+                          a - ___ps->mem.wb_young_lo_ >= ___ps->mem.wb_young_span_))
         wb_slow(___ps, container, slot);
     }
   if (___EXPECT_FALSE(___ps->mem.satb_active_ != 0))
@@ -1755,7 +1768,7 @@ ___ORDERED_WORD_INLINE void ___gc_atomic_slot_store_release
   ___WORD_STORE_RELEASE(___CAST(___VOLATILE ___WORD*, slot), ___CAST(___WORD, newval));
 }
 
-___ORDERED_WORD_INLINE ___SCMOBJ ___gc_atomic_slot_exchange
+___ATOMIC_SLOT_ALWAYS_INLINE ___SCMOBJ ___gc_atomic_slot_exchange
    (___processor_state ___ps,
     ___SCMOBJ container,
     ___WORD *slot,
@@ -1772,7 +1785,8 @@ ___ORDERED_WORD_INLINE ___SCMOBJ ___gc_atomic_slot_exchange
       ___UWORD lo = ___CAST(___UWORD, ___ps->mem.alloc_heap_start_);
       ___UWORD hi = ___CAST(___UWORD, ___ps->mem.alloc_heap_limit_);
       if (___EXPECT_FALSE(a - lo >= hi - lo &&
-                          a - ___ps->mem.wb_last_card_lo_ >= (___CAST(___UWORD, ___GC_CARD_WORDS) * ___WS)))
+                          a - ___ps->mem.wb_last_card_lo_ >= (___CAST(___UWORD, ___GC_CARD_WORDS) * ___WS) &&
+                          a - ___ps->mem.wb_young_lo_ >= ___ps->mem.wb_young_span_))
         wb_slow(___ps, container, slot);
     }
 #else
@@ -1791,7 +1805,7 @@ ___ORDERED_WORD_INLINE ___SCMOBJ ___gc_atomic_slot_exchange
   return oldval;
 }
 
-___ORDERED_WORD_INLINE ___SCMOBJ ___gc_atomic_slot_cas
+___ATOMIC_SLOT_ALWAYS_INLINE ___SCMOBJ ___gc_atomic_slot_cas
    (___processor_state ___ps,
     ___SCMOBJ container,
     ___WORD *slot,
@@ -1809,7 +1823,8 @@ ___ORDERED_WORD_INLINE ___SCMOBJ ___gc_atomic_slot_cas
       ___UWORD lo = ___CAST(___UWORD, ___ps->mem.alloc_heap_start_);
       ___UWORD hi = ___CAST(___UWORD, ___ps->mem.alloc_heap_limit_);
       if (___EXPECT_FALSE(a - lo >= hi - lo &&
-                          a - ___ps->mem.wb_last_card_lo_ >= (___CAST(___UWORD, ___GC_CARD_WORDS) * ___WS)))
+                          a - ___ps->mem.wb_last_card_lo_ >= (___CAST(___UWORD, ___GC_CARD_WORDS) * ___WS) &&
+                          a - ___ps->mem.wb_young_lo_ >= ___ps->mem.wb_young_span_))
         wb_slow(___ps, container, slot);
     }
 #else

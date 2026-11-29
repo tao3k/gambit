@@ -718,15 +718,19 @@ typedef struct ___vm_lifecycle_struct {
   char sync_part_pad2[128];
   ___VOLATILE uint32_t sync_bar_lock_u32;
   char sync_part_pad3[128];
+  /* Packed lock-free blocking-FFI idle-path gate:
+   * bit 0 = LOCKED by sync_op / block_new_parks, bits 31..1 = active fast park/unpark count. */
+  ___VOLATILE uint32_t sync_ffi_gate_u32;
+  char sync_ffi_gate_pad[128];
   int sync_op_state; /* 0=IDLE, 1=RUNNING, 2=DRAINING */
   ___VOLATILE uint32_t sync_op_state_u32;
-  int sync_parked_count;
+  ___VOLATILE int sync_parked_count;
   int sync_active_count;
   int sync_active_remaining;
   int sync_coord_id;
   ___VOLATILE ___WORD sync_use_active_barrier;
   int sync_block_new_parks;
-  unsigned char *sync_parked;
+  ___VOLATILE unsigned char *sync_parked;
   unsigned char *sync_active;
   unsigned char *sync_targets; /* initiator-owned interrupt target mask while non-IDLE */
   int sync_bar_arrived;
@@ -778,6 +782,7 @@ extern void ___lifecycle_leave(___processor_state);
 extern ___BOOL ___lifecycle_gc_admitted(___processor_state);
 extern void ___lifecycle_defer(___processor_state,___WORD*);
 extern ___BOOL ___lifecycle_drain(___processor_state);
+extern void ___leave_blocking_ffi_nodrain(___processor_state);
 extern ___SIZE_TS ___lifecycle_deferred_words(___processor_state);
 extern ___SIZE_TS ___lifecycle_retained_words(___virtual_machine_state);
 extern void ___lifecycle_detach_foreign(___processor_state);

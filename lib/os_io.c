@@ -3331,6 +3331,13 @@ int direction;)
 
   if (device_select_mutex_ready)
     {
+      /* Park across device_select_mutex/condvar wait so a closing thread waiting
+       * for a parked ___device_select reader never stalls a STW GC barrier while
+       * the reader is blocked in ___leave_blocking_ffi waiting for that GC. */
+      ___processor_state ___ps = ___PSTATE;
+      int parked_close = (___ps != NULL && ___ps->primlock_depth == 0);
+      if (parked_close)
+        ___enter_blocking_ffi (___ps);
       ___MUTEX_LOCK (device_select_mutex);
       self->close_waiters++;
       while (self->close_in_progress > 0)
@@ -3357,6 +3364,8 @@ int direction;)
         }
       self->close_waiters--;
       ___MUTEX_UNLOCK (device_select_mutex);
+      if (parked_close)
+        ___leave_blocking_ffi (___ps);
     }
 
   e = ___device_close_virt (self, direction);
