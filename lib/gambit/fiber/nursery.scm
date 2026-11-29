@@ -223,30 +223,32 @@
        (macro-dynamic-bind
         exception-handler
         (lambda (exc)
-          (let ((returned? #f)
-                (prev-in-eh? in-eh?)
-                (eh-tc (%get-tc)))
-            (if eh-tc (%tc-rewind-escape-set! eh-tc #f))
-            (set! in-eh? #t)
-            (dynamic-wind
-             (lambda () #!void)
-             (lambda ()
-               (let ((res (macro-dynamic-bind
-                           exception-handler
-                           cur-eh
-                           (lambda () (cur-eh exc)))))
-                 (set! returned? #t)
-                 res))
-             (lambda ()
-               (set! in-eh? prev-in-eh?)
-               (let ((cur-tc (%get-tc)))
-                 (if (and (not returned?)
-                          (not suspended?)
-                          (not (%tc-rewind-suspending? cur-tc)))
-                     (begin
-                       (if guard-frame (%mc-pop-guard! guard-frame))
-                       (%nursery-record-error! n exc)
-                       (%nursery-teardown! n joined-box))))))))
+          (if (and guard-frame (%mc-trampoline-escaping? cur-eh))
+              (cur-eh exc)
+              (let ((returned? #f)
+                    (prev-in-eh? in-eh?)
+                    (eh-tc (%get-tc)))
+                (if eh-tc (%tc-rewind-escape-set! eh-tc #f))
+                (set! in-eh? #t)
+                (dynamic-wind
+                 (lambda () #!void)
+                 (lambda ()
+                   (let ((res (macro-dynamic-bind
+                               exception-handler
+                               cur-eh
+                               (lambda () (cur-eh exc)))))
+                     (set! returned? #t)
+                     res))
+                 (lambda ()
+                   (set! in-eh? prev-in-eh?)
+                   (let ((cur-tc (%get-tc)))
+                     (if (and (not returned?)
+                              (not suspended?)
+                              (not (%tc-rewind-suspending? cur-tc)))
+                         (begin
+                           (if guard-frame (%mc-pop-guard! guard-frame))
+                           (%nursery-record-error! n exc)
+                           (%nursery-teardown! n joined-box)))))))))
         (lambda ()
           (call-with-values
            (lambda () (proc n))

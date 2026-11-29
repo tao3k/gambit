@@ -358,4 +358,34 @@
                           res))))
                 (loop rest next-hooks (or next-crossed? (eq? scope 'replay)))))))))
 
+;; Return #t iff raising through prompt trampoline `self-tramp` will delegate
+;; to a known escaping exception handler (`%mc-escaping-eh?`). Allows cleanup
+;; guards captured under a non-escaping handler and resumed under an escaping
+;; catcher to delegate directly to `%mc-unwind-and-raise!` in strict LIFO order.
+(define (%mc-trampoline-escaping? self-tramp)
+  (if (not (%mc-eh-trampoline? self-tramp))
+      #f
+      (let ((st (macro-thread-control-state (##current-thread))))
+        (if (not st)
+            (%mc-escaping-eh? (%mc-eh-trampoline-prev self-tramp))
+            (let loop ((cur (%st-mc st)) (crossed-replay? #f))
+              (if (null? cur)
+                  (%mc-escaping-eh? (%mc-eh-trampoline-prev self-tramp))
+                  (let* ((f (car cur))
+                         (kind (%pf-kind f))
+                         (hook (%pf-unwind-hook f))
+                         (next-crossed? (or crossed-replay? hook (eq? kind 'underflow)))
+                         (scope (%pf-eh-scope f)))
+                    (if (and scope (not (eq? scope 'replay)))
+                        (let ((scope-is-tramp (%mc-eh-trampoline? scope)))
+                          (if (or (eq? scope self-tramp)
+                                  (not scope-is-tramp)
+                                  crossed-replay?)
+                              (%mc-escaping-eh?
+                               (if scope-is-tramp
+                                   (%mc-eh-trampoline-prev scope)
+                                   scope))
+                              (%mc-escaping-eh? (%mc-eh-trampoline-prev self-tramp))))
+                        (loop (cdr cur) (or next-crossed? (eq? scope 'replay)))))))))))
+
 ;;;============================================================================

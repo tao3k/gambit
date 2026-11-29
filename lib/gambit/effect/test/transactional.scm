@@ -612,4 +612,49 @@
     (test-equal 123 (resume-multishot k3 23))
     (test-equal '(caught-ms ms-rwe-boom) (resume-with-exception k3 'ms-rwe-boom))
     (test-equal 155 (resume-with-thunk k3 (lambda () 55)))
-    (test-equal mc-before (length (srfi/226#%tc-mc (srfi/226#%tc-current))))))
+    (test-equal mc-before (length (srfi/226#%tc-mc (srfi/226#%tc-current)))))
+
+  ;; 12. Scoped tail capability region confinement across OS threads and affine
+  ;;     continuation transfer: foreign thread invocation MUST be rejected without
+  ;;     corrupting the foreign thread's handlers, while resuming a suspended
+  ;;     continuation on another thread transfers exclusive capability ownership.
+  (let ((e-a (make-effect 'cap-reg-ea))
+        (e-b (make-effect 'cap-reg-eb))
+        (b-res #f))
+    (with-handler ((tail: e-a () 'from-a))
+      (call-with-tail-capability
+       (lambda (x) (list 'bad-cross x))
+       (lambda (cap)
+         (let ((tb (make-thread
+                    (lambda ()
+                      (with-handler ((tail: e-b () 'from-b))
+                        (let ((r1 (with-exception-catcher
+                                   (lambda (e) (error-exception? e))
+                                   (lambda () (perform-cap cap 42) #f)))
+                              (r2 (perform e-b)))
+                          (set! b-res (list r1 r2))))))))
+           (thread-start! tb)
+           (thread-join! tb)))))
+    (test-equal '(#t from-b) b-res))
+
+  (let ((eff (make-effect 'cap-affine-eff))
+        (saved-k #f)
+        (leaked-cap #f))
+    (with-handler ((eff (k v) (set! saved-k k) 'susp))
+      (call-with-tail-capability
+       (lambda (x) (fx* x 3))
+       (lambda (cap)
+         (set! leaked-cap cap)
+         (let ((v (perform eff 0)))
+           (perform-cap cap v)))))
+    (test-equal #t
+      (with-exception-catcher
+       (lambda (e) (error-exception? e))
+       (lambda () (perform-cap leaked-cap 7) #f)))
+    (let ((tb (make-thread (lambda () (resume saved-k 14)))))
+      (thread-start! tb)
+      (test-equal 42 (thread-join! tb)))
+    (test-equal #t
+      (with-exception-catcher
+       (lambda (e) (error-exception? e))
+       (lambda () (perform-cap leaked-cap 7) #f)))))

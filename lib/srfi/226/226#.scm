@@ -80,6 +80,7 @@ shift
 %mc-eh-trampoline-prev
 %mc-ensure-tramp-denv
 %mc-escaping-eh?
+%mc-trampoline-escaping?
 %mc-unwind-dw-to!
 %mc-make-cleanup-eh
 %mc-same-dynwind?

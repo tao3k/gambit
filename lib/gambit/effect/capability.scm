@@ -46,31 +46,36 @@
       (error "call-with-tail-capability: expected procedure" handler-proc))
   (if (not (procedure? body-proc))
       (error "call-with-tail-capability: expected procedure" body-proc))
-  (let* ((st (macro-thread-control-state (##current-thread)))
-         (outer-handlers (if st (%st-handlers st) '()))
-         (live-box (cons #t outer-handlers))
-         (cap (%make-capability 'tail handler-proc live-box))
+  (let* ((st (%tc-fast))
+         (outer-handlers (%st-handlers st))
+         ;; 3-slot region metadata: #(live? owner-tc outer-handlers)
+         ;; Enforces O(1) thread/fiber region confinement while preserving
+         ;; same-fiber carrier migration and affine continuation restore.
+         (meta (##vector #t st outer-handlers))
+         (cap (%make-capability 'tail handler-proc meta))
          (cur-eh (macro-current-exception-handler))
          (guard-frame
-          (if st
-              (let ((gf (%make-mc-frame-9
-                         'unwind-guard
-                         #f
-                         #t
-                         #f
-                         (%st-marks st)
-                         (%st-barriers st)
-                         (%st-handlers st)
-                         #f
-                         (lambda (phase)
-                           (set-car! live-box (eq? phase 'restore))))))
-                (%st-mc-set! st (cons gf (%st-mc st)))
-                gf)
-              #f)))
-    (if (and guard-frame (%mc-eh-trampoline? cur-eh))
+          (let ((gf (%make-mc-frame-9
+                     'unwind-guard
+                     #f
+                     #t
+                     #f
+                     (%st-marks st)
+                     (%st-barriers st)
+                     outer-handlers
+                     #f
+                     (lambda (phase)
+                       (if (eq? phase 'restore)
+                           (begin
+                             (##vector-set! meta 1 (%tc-fast))
+                             (##vector-set! meta 0 #t))
+                           (##vector-set! meta 0 #f))))))
+            (%st-mc-set! st (cons gf (%st-mc st)))
+            gf)))
+    (if (%mc-eh-trampoline? cur-eh)
         (let ((r (body-proc cap)))
           (%cap-pop-guard! guard-frame)
-          (set-car! live-box #f)
+          (##vector-set! meta 0 #f)
           r)
         (let ((entry-dw (macro-denv-dynwind (macro-thread-denv (macro-current-thread)))))
           (macro-dynamic-bind
@@ -79,22 +84,19 @@
             cur-eh
             entry-dw
             (lambda ()
-              (let ((prev (car live-box))
-                    (saved-mc #f))
-                (set-car! live-box #f)
-                (if guard-frame
-                    (let ((cst (%tc-fast)))
-                      (set! saved-mc (%st-mc cst))
-                      (%cap-pop-guard! guard-frame)))
+              (let* ((prev (##vector-ref meta 0))
+                     (cst (%tc-fast))
+                     (saved-mc (%st-mc cst)))
+                (##vector-set! meta 0 #f)
+                (%cap-pop-guard! guard-frame)
                 (cons prev saved-mc)))
             (lambda (saved)
-              (if guard-frame
-                  (%st-mc-set! (%tc-fast) (cdr saved)))
-              (set-car! live-box (car saved))))
+              (%st-mc-set! (%tc-fast) (cdr saved))
+              (##vector-set! meta 0 (car saved))))
            (lambda ()
              (let ((r (body-proc cap)))
-               (if guard-frame (%cap-pop-guard! guard-frame))
-               (set-car! live-box #f)
+               (%cap-pop-guard! guard-frame)
+               (##vector-set! meta 0 #f)
                r)))))))
 
 (define (%install-cap-cont! escape-k cap body-proc)
@@ -170,17 +172,19 @@
   (if (not (effect-capability? cap))
       (error "perform-cap: expected effect-capability" cap))
   (if (eq? (%cap-kind cap) 'tail)
-      ;; O(1) direct dispatch with lexical scope liveness guard and creation-site
-      ;; dynamic handler scope isolation: zero mutation/allocation when no inner
-      ;; handlers intervene; otherwise temporarily shifts `st.handlers` to the
-      ;; creation-site scope and splices any paused inner prefix back on return.
-      (let ((live-box (%cap-frame cap)))
-        (if (not (car live-box))
+      ;; O(1) direct dispatch with lexical scope liveness & thread/fiber region
+      ;; ownership guard and creation-site dynamic handler scope isolation:
+      ;; zero mutation/allocation when no inner handlers intervene; otherwise
+      ;; temporarily shifts `st.handlers` to the creation-site scope and splices
+      ;; any paused inner prefix back on return.
+      (let* ((meta (%cap-frame cap))
+             (st (macro-thread-control-state (##current-thread))))
+        (if (not (and (##vector-ref meta 0)
+                      (eq? st (##vector-ref meta 1))))
             (error "perform-cap: capability handler no longer active" cap))
         (let* ((proc (%cap-proc cap))
-               (outer-handlers (cdr live-box))
-               (st (macro-thread-control-state (##current-thread)))
-               (cur-h (if st (%st-handlers st) '())))
+               (outer-handlers (##vector-ref meta 2))
+               (cur-h (%st-handlers st)))
           (if (eq? cur-h outer-handlers)
               (cond
                 ((eq? a1 %ABSENT) (proc))

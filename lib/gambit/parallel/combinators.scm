@@ -85,29 +85,31 @@
        (macro-dynamic-bind
         exception-handler
         (lambda (exc)
-          (let ((returned? #f)
-                (prev-in-eh? in-eh?)
-                (eh-tc (macro-thread-control-state (##current-thread))))
-            (if eh-tc (%tc-rewind-escape-set! eh-tc #f))
-            (set! in-eh? #t)
-            (dynamic-wind
-             (lambda () #!void)
-             (lambda ()
-               (let ((res (macro-dynamic-bind
-                           exception-handler
-                           cur-eh
-                           (lambda () (cur-eh exc)))))
-                 (set! returned? #t)
-                 res))
-             (lambda ()
-               (set! in-eh? prev-in-eh?)
-               (let ((cur-tc (macro-thread-control-state (##current-thread))))
-                 (if (and (not returned?)
-                          (not suspended?)
-                          (not (%tc-rewind-suspending? cur-tc)))
-                     (begin
-                       (if guard-frame (%parallel-pop-guard! guard-frame))
-                       (join-once!))))))))
+          (if (and guard-frame (%mc-trampoline-escaping? cur-eh))
+              (cur-eh exc)
+              (let ((returned? #f)
+                    (prev-in-eh? in-eh?)
+                    (eh-tc (macro-thread-control-state (##current-thread))))
+                (if eh-tc (%tc-rewind-escape-set! eh-tc #f))
+                (set! in-eh? #t)
+                (dynamic-wind
+                 (lambda () #!void)
+                 (lambda ()
+                   (let ((res (macro-dynamic-bind
+                               exception-handler
+                               cur-eh
+                               (lambda () (cur-eh exc)))))
+                     (set! returned? #t)
+                     res))
+                 (lambda ()
+                   (set! in-eh? prev-in-eh?)
+                   (let ((cur-tc (macro-thread-control-state (##current-thread))))
+                     (if (and (not returned?)
+                              (not suspended?)
+                              (not (%tc-rewind-suspending? cur-tc)))
+                         (begin
+                           (if guard-frame (%parallel-pop-guard! guard-frame))
+                           (join-once!)))))))))
         (lambda ()
           (let ((res (thunk)))
             (if guard-frame (%parallel-pop-guard! guard-frame))

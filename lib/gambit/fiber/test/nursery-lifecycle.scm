@@ -314,6 +314,51 @@
                    n)
                   (saved 'escaped-nursery)))
                (list res (atomic-fxbox-ref child-done) (nursery-cancelled? leaked-n)))))
-       workers: (max 2 (min 4 (##current-vm-processor-count)))))))
+       workers: (max 2 (min 4 (##current-vm-processor-count))))))
+
+  ;; 7. Scoped tail capability confinement across fibers: a child fiber spawned
+  ;;    inside call-with-tail-capability MUST be rejected while the owning fiber
+  ;;    retains access across yields and carrier-thread migrations.
+  (test-equal '(child-rejected 123)
+    (run-fibers
+     (lambda ()
+       (call-with-tail-capability
+        (lambda (x) (fx+ x 100))
+        (lambda (cap)
+          (let ((child-res (box #f)))
+            (with-nursery
+             (lambda (n)
+               (fiber-spawn
+                (lambda ()
+                  (set-box! child-res
+                    (with-exception-catcher
+                     (lambda (e) 'child-rejected)
+                     (lambda () (perform-cap cap 1)))))
+                n)))
+            (let loop ((i 0))
+              (if (fx< i 20)
+                  (begin (fiber-yield) (loop (fx+ i 1)))))
+            (list (unbox child-res) (perform-cap cap 23))))))
+     workers: (max 2 (min 4 (##current-vm-processor-count)))))
+
+  ;; 8. with-finally captured under a non-escaping top-level handler and later
+  ;;    resumed with resume-with-exception under an escaping catcher MUST unwind
+  ;;    in strict LIFO order (inner dynamic-wind after-thunk before finally).
+  (let ((eff (make-effect 'wf-lifo-rwe))
+        (log '())
+        (saved-k #f))
+    (with-handler ((eff (k v) (set! saved-k k) 'susp))
+      (with-finally
+       (lambda ()
+         (dynamic-wind
+           (lambda () #!void)
+           (lambda () (perform eff 1))
+           (lambda () (set! log (cons 'inner-dw log)))))
+       (lambda () (set! log (cons 'inner-wf log)))))
+    (test-equal 'rwe-boom
+      (with-exception-catcher
+       (lambda (e) e)
+       (lambda () (resume-with-exception saved-k 'rwe-boom))))
+    (test-equal '(inner-dw inner-dw inner-wf) (reverse log))))
 
 ;;;============================================================================
