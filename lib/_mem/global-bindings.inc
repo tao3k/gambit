@@ -137,9 +137,16 @@ ___BOOL ___try_store_global(___processor_state ps, ___glo_struct *global,
   {
     ___global_slot_page *page=___global_page(___VMSTATE_FROM_PSTATE(ps),global->val);
     if (page==0) return 0; /* Module/variable binding must prepare storage. */
-    ___WORD_STORE_RELEASE(&page->ordinary[global->val%___WORD_WIDTH],value);
+    {
+      ___SCMOBJ *slot = &page->ordinary[global->val%___WORD_WIDTH];
+      if (___EXPECT_FALSE(ps->mem.satb_active_ != 0))
+        ___gc_satb_barrier_slot(ps, slot);
+      ___WORD_STORE_RELEASE(slot,value);
+    }
   }
 #else
+  if (___EXPECT_FALSE(ps->mem.satb_active_ != 0))
+    ___gc_satb_barrier_slot(ps, &global->val);
   ___WORD_STORE_RELEASE(&global->val,value);
 #endif
   return 1;

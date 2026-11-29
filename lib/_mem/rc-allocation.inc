@@ -412,7 +412,19 @@ static ___BOOL store_rc_root(___processor_state ps, void *ptr,
   /* A borrowed cell may be relocated by the collector, not rebound by a
    * mutator. An idempotent admission performs no racing same-value store. */
   cell=index==0 ? &h->data : ___CAST(___SCMOBJ*,ptr)+index-1;
-  if (*cell != value) *cell=value;
+  {
+    ___SCMOBJ old_val = *cell;
+    if (old_val != value)
+      {
+        if (___MEM_ALLOCATED(value))
+          ps->mem.local_young_escaped_ = 1;
+        *cell = value;
+        ___RC_UNLOCK(d);
+        if (___EXPECT_FALSE(ps->mem.satb_active_ != 0) && ___MEM_ALLOCATED(old_val))
+          ___gc_satb_barrier_val(ps, old_val);
+        return 1;
+      }
+  }
   ___RC_UNLOCK(d);
   return 1;
 }

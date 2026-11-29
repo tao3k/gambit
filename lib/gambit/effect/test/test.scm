@@ -2574,4 +2574,59 @@
       (for-each thread-join! threads)
       (test-equal num-threads (atomic-fxbox-ref ok-count)))))
 
+;; Multi-stack-section local nursery GC regression:
+;; Deep recursion spanning multiple stack sections retains live movable
+;; pairs and young-still objects in older stack sections while the active
+;; top section allocates transient pairs and strings to trigger
+;; try_local_movable_nursery_gc / try_local_young_still_gc.
+(let ()
+  (define (churn n)
+    (let loop ((i 0) (acc 0))
+      (if (fx< i n)
+          (let* ((s (string-append "m-" (number->string i)))
+                 (p (cons i (cons s '()))))
+            (loop (fx+ i 1) (fx+ acc (fx+ (car p) (string-length (cadr p))))))
+          acc)))
+  (define (deep-alloc depth seed)
+    (if (fx= depth 0)
+        (churn 4000)
+        (let* ((p1 (cons depth (cons seed '())))
+               (p2 (cons (fx+ depth seed) p1))
+               (v  (make-vector 64 depth))
+               (r  (deep-alloc (fx- depth 1) seed)))
+          (if (and (pair? p1) (pair? p2)
+                   (fx= (car p1) depth)
+                   (fx= (cadr p1) seed)
+                   (fx= (car p2) (fx+ depth seed))
+                   (eq? (cdr p2) p1)
+                   (vector? v)
+                   (fx= (vector-ref v 0) depth)
+                   (fx= (vector-ref v 63) depth))
+              (fx+ r 1)
+              -1000000))))
+  ;; Single-thread deep recursion (exercises local nursery compaction directly)
+  (let ((base (churn 4000)))
+    (test-equal (fx+ base 2500) (deep-alloc 2500 7))
+    ;; Multi-core SMP concurrent deep recursion
+    (let* ((num-threads (max 4 (min 12 (##current-vm-processor-count))))
+           (ok-count (make-atomic-fxbox 0))
+           (threads
+            (let loop ((t 0) (acc '()))
+              (if (fx= t num-threads)
+                  acc
+                  (let ((tid t))
+                    (loop (fx+ t 1)
+                          (cons
+                           (thread-start!
+                            (make-thread
+                             (lambda ()
+                               (let ((r1 (deep-alloc 2000 (fx+ tid 1)))
+                                     (r2 (deep-alloc 2000 (fx+ tid 101))))
+                                 (if (and (fx= r1 (fx+ base 2000))
+                                          (fx= r2 (fx+ base 2000)))
+                                     (atomic-fxbox+/fetch! ok-count 1))))))
+                           acc)))))))
+      (for-each thread-join! threads)
+      (test-equal num-threads (atomic-fxbox-ref ok-count)))))
+
 ;;;============================================================================

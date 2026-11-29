@@ -310,8 +310,17 @@ ___HIDDEN ___BOOL try_local_young_still_gc
 
   if (!tr.aborted)
     {
-      /* Check captured continuation link at break frame */
-      local_tracer_mark_obj(&tr, ___FP_STK(fp, -___BREAK_FRAME_NEXT));
+      /* Abort conservatively if older stack sections exist below stack_break
+       * (encoded as a raw non-sentinel fixnum link): older frames may retain
+       * pointers to young_still_objs_ that this single-section walk does not scan. */
+      ___WORD next_cf = ___FP_STK(fp, -___BREAK_FRAME_NEXT);
+      if (___FIXNUMP(next_cf))
+        {
+          if (next_cf != ___END_OF_CONT_MARKER)
+            tr.aborted = 1;
+        }
+      else
+        local_tracer_mark_obj(&tr, next_cf);
     }
 
   /* 3. Drain transitive local worklist (cycle-safe via tr.visited & STILL_MARK) */
@@ -777,7 +786,20 @@ ___HIDDEN ___BOOL try_local_movable_nursery_gc (___processor_state ___ps)
     }
 
   if (!mc.aborted)
-    local_mov_mark(&mc, ___FP_STK(fp, -___BREAK_FRAME_NEXT));
+    {
+      /* Abort conservatively if older stack sections exist below stack_break
+       * (encoded as a raw non-sentinel fixnum link): older frames may retain
+       * pointers into [heap_lo, hp) or young_still_objs_ that cannot be traced
+       * or remapped by this single-section local compaction. */
+      ___WORD next_cf = ___FP_STK(fp, -___BREAK_FRAME_NEXT);
+      if (___FIXNUMP(next_cf))
+        {
+          if (next_cf != ___END_OF_CONT_MARKER)
+            mc.aborted = 1;
+        }
+      else
+        local_mov_mark(&mc, next_cf);
+    }
 
   /* Unified BFS drain over discovered live movable + non-leaf young-still objects */
   while (!mc.aborted && (scan_idx < mc.live_count || still_scan_idx < mc.live_still_count))
