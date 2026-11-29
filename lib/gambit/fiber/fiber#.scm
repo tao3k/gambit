@@ -51,6 +51,14 @@ fiber-task-done?
 fiber-task-channel
 fiber-await
 
+make-fiber-promise
+fiber-promise?
+fiber-promise-fulfilled?
+fiber-promise-channel
+fiber-promise-deliver!
+fiber-promise-fail!
+fiber-promise-await
+
 make-fiber-semaphore
 fiber-semaphore?
 fiber-semaphore-try-acquire!
@@ -68,6 +76,12 @@ with-fiber-mutex
 make-fiber-barrier
 fiber-barrier?
 fiber-barrier-wait!
+
+make-fiber-condvar
+fiber-condvar?
+fiber-condvar-wait!
+fiber-condvar-signal!
+fiber-condvar-broadcast!
 
 make-fiber-rwlock
 fiber-rwlock?

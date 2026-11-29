@@ -301,12 +301,7 @@
   %select-try-poll!
 ))
 
-(##namespace ("gambit/fiber/sync#"
-  %make-fiber-task
-  %ftask-state
-  %ftask-val
-  %ftask-val-set!
-  %ftask-done-ch
+(##namespace ("gambit/fiber/locks#"
   %make-fiber-semaphore
   %fsem-permits
   %fsem-waiters-cnt
@@ -319,14 +314,6 @@
   %fmtx-lock
   %fmtx-wait-q
   %mtx-park-cont!
-  %make-fiber-barrier
-  %fbar-parties
-  %fbar-remaining
-  %fbar-remaining-set!
-  %fbar-gen
-  %fbar-lock
-  %fbar-wait-q
-  %bar-park-cont!
   %make-fiber-rwlock
   %frw-state
   %frw-waiters-cnt
@@ -338,6 +325,38 @@
   %rw-dispatch-waiters!
   %rw-read-park-cont!
   %rw-write-park-cont!
+  %make-fiber-barrier
+  %fbar-parties
+  %fbar-remaining
+  %fbar-remaining-set!
+  %fbar-gen
+  %fbar-lock
+  %fbar-wait-q
+  %bar-park-cont!
+  %make-fiber-condvar
+  %fcv-lock
+  %fcv-head
+  %fcv-head-set!
+  %fcv-tail
+  %fcv-tail-set!
+  %cv-enqueue!
+  %cv-unlink!
+  %cv-signal-entry!
+  %cv-timeout-entry!
+  %cv-wait-park-cont!
+))
+
+(##namespace ("gambit/fiber/sync#"
+  %make-fiber-task
+  %ftask-state
+  %ftask-val
+  %ftask-val-set!
+  %ftask-done-ch
+  %make-fiber-promise
+  %fprom-state
+  %fprom-val
+  %fprom-val-set!
+  %fprom-done-ch
 ))
 
 (##namespace ("gambit/fiber/scheduler#"

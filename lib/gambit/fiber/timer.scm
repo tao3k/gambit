@@ -28,7 +28,7 @@
 
 ;; Timer node layout: #(deadline-flonum kind state-fxatom payload)
 ;;   kind: 'sleep (payload = fk), 'select (payload = sel-entry),
-;;         or 'cancel (payload = nursery)
+;;         'cancel (payload = nursery), or 'cv-timeout (payload = cv-entry)
 ;;   state: 0 = ACTIVE, 1 = FIRED/CANCELLED
 
 (define (%th-push! tw node)
@@ -122,6 +122,8 @@
                                   (%sched-enqueue-global! sched payload))
                                  ((eq? kind 'cancel)
                                   (nursery-cancel! payload))
+                                 ((eq? kind 'cv-timeout)
+                                  (%cv-timeout-entry! payload))
                                  (else
                                   (%ch-sel-wake-entry! payload))))))
                        (loop))

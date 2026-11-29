@@ -21,7 +21,8 @@
 ;;;   - channel.scm      (gambit/fiber/channel#)      fast-path dispatch & channel API
 ;;;   - timer.scm        (gambit/fiber/timer#)        lazy min-heap timers & fiber-sleep!
 ;;;   - select.scm       (gambit/fiber/select#)       multi-channel fair select & timeout:
-;;;   - sync.scm         (gambit/fiber/sync#)         async/await, semaphore, mutex, rwlock, barrier, timeout, join-all/race
+;;;   - locks.scm        (gambit/fiber/locks#)        semaphore, mutex, rwlock, barrier, condvar
+;;;   - sync.scm         (gambit/fiber/sync#)         async/await, promise, timeout scope, join-all/race
 ;;;   - scheduler.scm    (gambit/fiber/scheduler#)    work-stealing trampoline & run-fibers
 
 (##supply-module gambit/fiber)
@@ -78,6 +79,7 @@
 (##include "channel.scm")
 (##include "timer.scm")
 (##include "select.scm")
+(##include "locks.scm")
 (##include "sync.scm")
 (##include "scheduler.scm")
 
