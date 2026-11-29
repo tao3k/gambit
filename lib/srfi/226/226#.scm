@@ -58,6 +58,7 @@ shift
 %tc-handlers-set!
 %tc-rewind-escape
 %tc-rewind-escape-set!
+%tc-rewind-suspending?
 %tc-rewind-frame
 %tc-rewind-frame-set!
 %make-mc-frame
@@ -77,6 +78,7 @@ shift
 %mc-eh-trampoline?
 %mc-ensure-tramp-denv
 %mc-same-dynwind?
+%mc-dw-has-before?
 %mc-split-at-tag
 %mc-return1
 %mc-run-unwind-hooks!

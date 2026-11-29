@@ -32,6 +32,7 @@
                   (if (procedure? uh) (uh 'unwind))
                   (loop))
                 (begin
+                  (if (%tc-rewind-escape st) (%tc-rewind-escape-set! st #f))
                   (%st-marks-set! st (%pf-marks top))
                   (%st-barriers-set! st (%pf-barriers top))
                   (%st-handlers-set! st (%pf-handlers top))
@@ -65,6 +66,7 @@
                   (if (procedure? uh) (uh 'unwind))
                   (loop))
                 (begin
+                  (if (%tc-rewind-escape st) (%tc-rewind-escape-set! st #f))
                   (%st-marks-set! st (%pf-marks top))
                   (%st-barriers-set! st (%pf-barriers top))
                   (%st-handlers-set! st (%pf-handlers top))
@@ -317,6 +319,7 @@
 (define (%abort-to-pframe! st prefix pframe rest tag a1 a2 a3 more)
   (let ((escape-k (%pf-escape-k pframe))
         (handler (%pf-handler pframe)))
+    (if (%tc-rewind-escape st) (%tc-rewind-escape-set! st #f))
     (if (%mc-same-dynwind? escape-k)
         (begin
           (%st-mc-set! st rest)

@@ -883,7 +883,47 @@
                    (+ 1 (perform e-in 10))))
                pool)))
       (test-equal 31 (future-force f))
-      (test-equal #t (future-ready? f))))
+      (test-equal #t (future-ready? f)))
+
+    ;; 6. A raising dynamic-wind after-thunk during an inner perform MUST NOT
+    ;;    poison rewind-escape state or wedge a subsequent or enclosing future's
+    ;;    raw call/cc escape!
+    (let ((e-af (make-effect 'fut-iso-after-e)))
+      (with-handler ((e-af (k) (resume k 'ok)))
+        (with-exception-catcher
+         (lambda (_) #!void)
+         (lambda ()
+           (dynamic-wind
+             (lambda () #!void)
+             (lambda () (perform e-af))
+             (lambda () (raise 'perform-after-boom))))))
+      (test-equal #f (srfi/226#%tc-rewind-escape (srfi/226#%tc-current)))
+      (let ((f-post #f))
+        (call-with-current-continuation
+         (lambda (esc)
+           (set! f-post (make-future (lambda () (esc 'escaped-post)) pool))
+           (future-force f-post)))
+        (test-equal #t (future-ready? f-post)))
+      ;; Enclosing future outside with-handler: even before with-handler returns,
+      ;; level-bounded rewind-escape check aborts the enclosing future cleanly!
+      (let ((f-out #f))
+        (call-with-current-continuation
+         (lambda (esc)
+           (set! f-out
+             (make-future
+              (lambda ()
+                (with-handler ((e-af (k) (resume k 'ok)))
+                  (with-exception-catcher
+                   (lambda (_) (esc 'escaped-from-catcher))
+                   (lambda ()
+                     (dynamic-wind
+                       (lambda () #!void)
+                       (lambda () (perform e-af))
+                       (lambda () (raise 'inner-after-boom)))))))
+              pool))
+           (future-force f-out)))
+        (test-equal #t (future-ready? f-out))
+        (test-equal #t (raises-error? (lambda () (future-force f-out)))))))
 
   ;; 6. Adaptive-P bursty pool Dekker sleep/wake torture: repeatedly lets workers
   ;;    enter Dekker sleep and submits micro-batches across adaptive P cores.

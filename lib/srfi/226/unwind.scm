@@ -12,6 +12,37 @@
 ;;; unwind hooks coherent whenever an uncaught exception escapes through an
 ;;; enclosing `with-exception-catcher` or `with-exception-handler`.
 
+;; Return #t iff winding from `cur-dw` to `sub-dw` will execute at least one
+;; target `dynamic-wind` before-thunk (i.e., `sub-dw` is NOT an ancestor of
+;; `cur-dw`). O(1) `#f` whenever `(macro-dynwind-level sub-dw) == 0`.
+(define (%mc-dw-has-before? cur-dw sub-dw)
+  (let ((sub-lvl (macro-dynwind-level sub-dw)))
+    (if (fx= sub-lvl 0)
+        #f
+        (let ((cur-lvl (macro-dynwind-level cur-dw)))
+          (if (fx< cur-lvl sub-lvl)
+              #t
+              (let loop ((c cur-dw) (cl cur-lvl))
+                (cond
+                  ((eq? c sub-dw) #f)
+                  ((fx<= cl sub-lvl) #t)
+                  (else
+                   (let ((nc (macro-denv-dynwind
+                              (##continuation-denv (macro-dynwind-cont c)))))
+                     (loop nc (macro-dynwind-level nc)))))))))))
+
+;; Return #t iff the current thread is actively unwinding a suspending
+;; `perform`/yield whose target `escape-k` dynwind level is <= the current
+;; dynwind level.
+(define (%tc-rewind-suspending? tc)
+  (if tc
+      (let ((re (%tc-rewind-escape tc)))
+        (and (fixnum? re)
+             (fx>= (macro-dynwind-level
+                    (macro-denv-dynwind (macro-thread-denv (macro-current-thread))))
+                   re)))
+      #f))
+
 ;; Invoke procedural unwind hooks ('unwind or 'restore) on every metacontinuation
 ;; frame in `frames` that carries one. Zero allocation; O(1) skip on empty list.
 (define (%mc-run-unwind-hooks! frames phase)
@@ -60,13 +91,19 @@
          (cur-mc (%st-mc st))
          (cur-marks (%st-marks st))
          (cur-barriers (%st-barriers st))
-         (cur-handlers (%st-handlers st)))
+         (cur-handlers (%st-handlers st))
+         (cur-re (%tc-rewind-escape st)))
     (let loop ((cur cur-mc) (hooks '()) (crossed-replay? #f))
       (if (null? cur)
-          (macro-dynamic-bind
-           exception-handler
-           fallback-eh
-           (lambda () (fallback-eh exc)))
+          (begin
+            (if cur-re (%tc-rewind-escape-set! st #f))
+            (let ((res
+                   (macro-dynamic-bind
+                    exception-handler
+                    fallback-eh
+                    (lambda () (fallback-eh exc)))))
+              (if cur-re (%tc-rewind-escape-set! st cur-re))
+              res))
           (let* ((f (car cur))
                  (rest (cdr cur))
                  (kind (%pf-kind f))
@@ -89,6 +126,7 @@
                         (%st-marks-set! st (%pf-marks f))
                         (%st-barriers-set! st (%pf-barriers f))
                         (%st-handlers-set! st (%pf-handlers f))
+                        (if cur-re (%tc-rewind-escape-set! st #f))
                         (let hloop ((hs next-hooks))
                           (if (pair? hs)
                               (begin
@@ -103,6 +141,7 @@
                           (%st-marks-set! st cur-marks)
                           (%st-barriers-set! st cur-barriers)
                           (%st-handlers-set! st cur-handlers)
+                          (if cur-re (%tc-rewind-escape-set! st cur-re))
                           (let rloop ((hs next-hooks))
                             (if (pair? hs)
                                 (begin
@@ -111,10 +150,15 @@
                           res))
                       ;; Foreign outer trampoline with no intervening replay/generator:
                       ;; our own prompt was already popped; delegate without popping outer mc.
-                      (macro-dynamic-bind
-                       exception-handler
-                       fallback-eh
-                       (lambda () (fallback-eh exc)))))
+                      (begin
+                        (if cur-re (%tc-rewind-escape-set! st #f))
+                        (let ((res
+                               (macro-dynamic-bind
+                                exception-handler
+                                fallback-eh
+                                (lambda () (fallback-eh exc)))))
+                          (if cur-re (%tc-rewind-escape-set! st cur-re))
+                          res))))
                 (loop rest next-hooks (or next-crossed? (eq? scope 'replay)))))))))
 
 ;;;============================================================================

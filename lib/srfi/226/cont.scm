@@ -57,22 +57,26 @@
             (if (eq? v1 %ABSENT)
                 (##continuation-return sub-k)
                 (##continuation-return sub-k v1)))
-          (let ((gframe (%make-mc-frame-9 'unwind-guard
-                                          #f
-                                          #t
-                                          #f
-                                          caller-marks
-                                          caller-barriers
-                                          caller-handlers
-                                          (or eh-scope 'replay)
-                                          #f)))
-            (%st-mc-set! cst (cons gframe caller-mc))
+          (let* ((cur-dw (macro-denv-dynwind (macro-thread-denv (macro-current-thread))))
+                 (sub-dw (macro-denv-dynwind (##continuation-denv sub-k)))
+                 (gframe (if (%mc-dw-has-before? cur-dw sub-dw)
+                             (%make-mc-frame-9 'unwind-guard
+                                               #f
+                                               #t
+                                               #f
+                                               caller-marks
+                                               caller-barriers
+                                               caller-handlers
+                                               (or eh-scope 'replay)
+                                               #f)
+                             #f)))
+            (if gframe (%st-mc-set! cst (cons gframe caller-mc)))
             (##continuation-graft
              sub-k
              (lambda ()
                (let* ((st (%tc-current))
                       (mc2 (%st-mc st))
-                      (base-mc (if (and (pair? mc2) (eq? (car mc2) gframe))
+                      (base-mc (if (and gframe (pair? mc2) (eq? (car mc2) gframe))
                                    (cdr mc2)
                                    caller-mc)))
                  (%st-mc-set! st
@@ -112,22 +116,26 @@
         (begin
           (%st-mc-set! cst (cons uframe caller-mc))
           (##continuation-return sub-k v1))
-        (let ((gframe (%make-mc-frame-9 'unwind-guard
-                                        #f
-                                        #t
-                                        #f
-                                        caller-marks
-                                        caller-barriers
-                                        caller-handlers
-                                        (or eh-scope 'replay)
-                                        #f)))
-          (%st-mc-set! cst (cons gframe caller-mc))
+        (let* ((cur-dw (macro-denv-dynwind (macro-thread-denv (macro-current-thread))))
+               (sub-dw (macro-denv-dynwind (##continuation-denv sub-k)))
+               (gframe (if (%mc-dw-has-before? cur-dw sub-dw)
+                           (%make-mc-frame-9 'unwind-guard
+                                             #f
+                                             #t
+                                             #f
+                                             caller-marks
+                                             caller-barriers
+                                             caller-handlers
+                                             (or eh-scope 'replay)
+                                             #f)
+                           #f)))
+          (if gframe (%st-mc-set! cst (cons gframe caller-mc)))
           (##continuation-graft
            sub-k
            (lambda ()
              (let* ((st (%tc-current))
                     (mc2 (%st-mc st))
-                    (base-mc (if (and (pair? mc2) (eq? (car mc2) gframe))
+                    (base-mc (if (and gframe (pair? mc2) (eq? (car mc2) gframe))
                                  (cdr mc2)
                                  caller-mc)))
                (%st-mc-set! st (cons uframe base-mc))
@@ -180,22 +188,26 @@
                      ((eq? v3 %ABSENT) (##continuation-return sub-k v1 v2))
                      ((null? more) (##continuation-return sub-k v1 v2 v3))
                      (else (##apply ##continuation-return sub-k v1 v2 v3 more))))
-                 (let ((gframe (%make-mc-frame-9 'unwind-guard
-                                                 #f
-                                                 #t
-                                                 #f
-                                                 caller-marks
-                                                 caller-barriers
-                                                 caller-handlers
-                                                 (or eh-scope 'replay)
-                                                 #f)))
-                   (%st-mc-set! cst (cons gframe caller-mc))
+                 (let* ((cur-dw (macro-denv-dynwind (macro-thread-denv (macro-current-thread))))
+                        (sub-dw (macro-denv-dynwind (##continuation-denv sub-k)))
+                        (gframe (if (%mc-dw-has-before? cur-dw sub-dw)
+                                    (%make-mc-frame-9 'unwind-guard
+                                                      #f
+                                                      #t
+                                                      #f
+                                                      caller-marks
+                                                      caller-barriers
+                                                      caller-handlers
+                                                      (or eh-scope 'replay)
+                                                      #f)
+                                    #f)))
+                   (if gframe (%st-mc-set! cst (cons gframe caller-mc)))
                    (##continuation-graft
                     sub-k
                     (lambda ()
                       (let* ((st (%tc-current))
                              (mc2 (%st-mc st))
-                             (base-mc (if (and (pair? mc2) (eq? (car mc2) gframe))
+                             (base-mc (if (and gframe (pair? mc2) (eq? (car mc2) gframe))
                                           (cdr mc2)
                                           caller-mc)))
                         (%st-mc-set! st
@@ -258,22 +270,26 @@
                      ((eq? v3 %ABSENT) (##continuation-return sub-k v1 v2))
                      ((null? more) (##continuation-return sub-k v1 v2 v3))
                      (else (##apply ##continuation-return sub-k v1 v2 v3 more))))
-                 (let ((gframe (%make-mc-frame-9 'unwind-guard
-                                                 #f
-                                                 #t
-                                                 #f
-                                                 caller-marks
-                                                 caller-barriers
-                                                 caller-handlers
-                                                 (or eh-scope 'replay)
-                                                 #f)))
-                   (%st-mc-set! cst (cons gframe caller-mc))
+                 (let* ((cur-dw (macro-denv-dynwind (macro-thread-denv (macro-current-thread))))
+                        (sub-dw (macro-denv-dynwind (##continuation-denv sub-k)))
+                        (gframe (if (%mc-dw-has-before? cur-dw sub-dw)
+                                    (%make-mc-frame-9 'unwind-guard
+                                                      #f
+                                                      #t
+                                                      #f
+                                                      caller-marks
+                                                      caller-barriers
+                                                      caller-handlers
+                                                      (or eh-scope 'replay)
+                                                      #f)
+                                    #f)))
+                   (if gframe (%st-mc-set! cst (cons gframe caller-mc)))
                    (##continuation-graft
                     sub-k
                     (lambda ()
                       (let* ((st (%tc-current))
                              (mc2 (%st-mc st))
-                             (base-mc (if (and (pair? mc2) (eq? (car mc2) gframe))
+                             (base-mc (if (and gframe (pair? mc2) (eq? (car mc2) gframe))
                                           (cdr mc2)
                                           caller-mc)))
                         (%st-mc-set! st
@@ -347,27 +363,42 @@
             ((eq? v3 %ABSENT) (##continuation-return sub-k v1 v2))
             ((null? more) (##continuation-return sub-k v1 v2 v3))
             (else (##apply ##continuation-return sub-k v1 v2 v3 more))))
-        (##continuation-graft
-         sub-k
-         (lambda ()
-           (let ((st (%tc-current)))
-             (%st-mc-set! st
-                          (if (null? rprefix)
-                              (cons bound-pframe cur-rest)
-                              (append rprefix (cons bound-pframe cur-rest))))
-             (%st-marks-set! st new-marks)
-             (%st-barriers-set! st new-barriers)
-             (%st-handlers-set! st new-handlers)
-             (let ((dropped (%mc-diff-list cur-prefix rprefix))
-                   (reentered (%mc-diff-list rprefix cur-prefix)))
-               (if (pair? dropped) (%mc-run-unwind-hooks! dropped 'unwind))
-               (if (pair? reentered) (%mc-run-unwind-hooks! reentered 'restore))))
-           (cond
-             ((eq? v1 %ABSENT) (values))
-             ((eq? v2 %ABSENT) v1)
-             ((eq? v3 %ABSENT) (values v1 v2))
-             ((null? more) (values v1 v2 v3))
-             (else (apply values v1 v2 v3 more))))))))
+        (let* ((cur-dw (macro-denv-dynwind (macro-thread-denv (macro-current-thread))))
+               (sub-dw (macro-denv-dynwind (##continuation-denv sub-k)))
+               (cur-eh (macro-current-exception-handler))
+               (gframe (if (%mc-dw-has-before? cur-dw sub-dw)
+                           (%make-mc-frame-9 'unwind-guard
+                                             #f
+                                             #t
+                                             #f
+                                             (%st-marks cst)
+                                             (%st-barriers cst)
+                                             (%st-handlers cst)
+                                             (if (%mc-eh-trampoline? cur-eh) 'replay cur-eh)
+                                             #f)
+                           #f)))
+          (if gframe (%st-mc-set! cst (cons gframe (%st-mc cst))))
+          (##continuation-graft
+           sub-k
+           (lambda ()
+             (let ((st (%tc-current)))
+               (%st-mc-set! st
+                            (if (null? rprefix)
+                                (cons bound-pframe cur-rest)
+                                (append rprefix (cons bound-pframe cur-rest))))
+               (%st-marks-set! st new-marks)
+               (%st-barriers-set! st new-barriers)
+               (%st-handlers-set! st new-handlers)
+               (let ((dropped (%mc-diff-list cur-prefix rprefix))
+                     (reentered (%mc-diff-list rprefix cur-prefix)))
+                 (if (pair? dropped) (%mc-run-unwind-hooks! dropped 'unwind))
+                 (if (pair? reentered) (%mc-run-unwind-hooks! reentered 'restore))))
+             (cond
+               ((eq? v1 %ABSENT) (values))
+               ((eq? v2 %ABSENT) v1)
+               ((eq? v3 %ABSENT) (values v1 v2))
+               ((null? more) (values v1 v2 v3))
+               (else (apply values v1 v2 v3 more)))))))))
 
 (define (%invoke-noncomp-parts sub-k prefix cap-marks cap-barriers cap-handlers tag
                                v1 v2 v3 more)

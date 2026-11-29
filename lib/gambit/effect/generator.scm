@@ -53,7 +53,8 @@
         ;; marking rewind-escape as 'suspending so dynamic-wind guards distinguish yield
         ;; from permanent escape.
         (let ((prev-re (%tc-rewind-escape st)))
-          (%tc-rewind-escape-set! st 'suspending)
+          (%tc-rewind-escape-set!
+           st (macro-dynwind-level (macro-denv-dynwind (##continuation-denv ck))))
           (##continuation-graft
            ck
            (lambda ()
@@ -177,6 +178,7 @@
                 (let ((unfrozen (not (%pf-handler top)))
                       (mc-cell (%gen-mc-cell gen))
                       (h-cell (%gen-h-cell gen)))
+                  (if (%tc-rewind-escape st) (%tc-rewind-escape-set! st #f))
                   (%st-marks-set! st (%pf-marks top))
                   (%st-barriers-set! st (%pf-barriers top))
                   (%st-handlers-set! st (%pf-handlers top))

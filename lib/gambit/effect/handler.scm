@@ -54,6 +54,7 @@
                   (if (procedure? uh) (uh 'unwind))
                   (loop))
                 (begin
+                  (if (%tc-rewind-escape st) (%tc-rewind-escape-set! st #f))
                   (%st-marks-set! st (%pf-marks top))
                   (%st-barriers-set! st (%pf-barriers top))
                   (%st-handlers-set! st (%pf-handlers top))
@@ -231,7 +232,8 @@
           (%st-handlers-set! st (%pf-handlers pframe))
           (##continuation-graft escape-k proc ek))
         (let ((prev-re (%tc-rewind-escape st)))
-          (%tc-rewind-escape-set! st 'suspending)
+          (%tc-rewind-escape-set!
+           st (macro-dynwind-level (macro-denv-dynwind (##continuation-denv escape-k))))
           (##continuation-graft
            escape-k
            (lambda ()
@@ -268,7 +270,8 @@
           (%st-handlers-set! st (%pf-handlers pframe))
           (##continuation-graft escape-k proc ek a1))
         (let ((prev-re (%tc-rewind-escape st)))
-          (%tc-rewind-escape-set! st 'suspending)
+          (%tc-rewind-escape-set!
+           st (macro-dynwind-level (macro-denv-dynwind (##continuation-denv escape-k))))
           (##continuation-graft
            escape-k
            (lambda ()
@@ -305,7 +308,8 @@
           (%st-handlers-set! st (%pf-handlers pframe))
           (##continuation-graft escape-k ##apply proc (cons ek args)))
         (let ((prev-re (%tc-rewind-escape st)))
-          (%tc-rewind-escape-set! st 'suspending)
+          (%tc-rewind-escape-set!
+           st (macro-dynwind-level (macro-denv-dynwind (##continuation-denv escape-k))))
           (##continuation-graft
            escape-k
            (lambda ()
@@ -371,7 +375,8 @@
                            (else             (##continuation-graft escape-k ##apply proc
                                                                    (cons ek (cons a1 (cons a2 more)))))))
                        (let ((prev-re (%tc-rewind-escape st)))
-                         (%tc-rewind-escape-set! st 'suspending)
+                         (%tc-rewind-escape-set!
+                          st (macro-dynwind-level (macro-denv-dynwind (##continuation-denv escape-k))))
                          (##continuation-graft
                           escape-k
                           (lambda ()

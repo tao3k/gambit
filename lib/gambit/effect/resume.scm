@@ -55,22 +55,26 @@
           (%st-mc-set! st (cons pframe cur-mc))
           (%st-handlers-set! st (cons frame cur-handlers))
           (let () (declare (inlining-limit 0)) (%return-oneshot-same-denv! sub-k val)))
-        (let ((gframe (%make-mc-frame-9 'unwind-guard
-                                        #f
-                                        #t
-                                        #f
-                                        cur-marks
-                                        cur-barriers
-                                        cur-handlers
-                                        (or eh-scope 'replay)
-                                        #f)))
-          (%st-mc-set! st (cons gframe cur-mc))
+        (let* ((cur-dw (macro-denv-dynwind (macro-thread-denv (macro-current-thread))))
+               (sub-dw (macro-denv-dynwind (##continuation-denv sub-k)))
+               (gframe (if (%mc-dw-has-before? cur-dw sub-dw)
+                           (%make-mc-frame-9 'unwind-guard
+                                             #f
+                                             #t
+                                             #f
+                                             cur-marks
+                                             cur-barriers
+                                             cur-handlers
+                                             (or eh-scope 'replay)
+                                             #f)
+                           #f)))
+          (if gframe (%st-mc-set! st (cons gframe cur-mc)))
           (##continuation-graft
            sub-k
            (lambda ()
              (let* ((st2 (%tc-fast))
                     (mc2 (%st-mc st2))
-                    (base-mc (if (and (pair? mc2) (eq? (car mc2) gframe))
+                    (base-mc (if (and gframe (pair? mc2) (eq? (car mc2) gframe))
                                  (cdr mc2)
                                  cur-mc)))
                (%st-mc-set! st2 (cons pframe base-mc))
@@ -174,22 +178,26 @@
             (if (eq? v1 %ABSENT)
                 (##continuation-return sub-k)
                 (##continuation-return sub-k v1)))
-          (let ((gframe (%make-mc-frame-9 'unwind-guard
-                                          #f
-                                          #t
-                                          #f
-                                          saved-marks
-                                          saved-barriers
-                                          saved-handlers
-                                          (or eh-scope 'replay)
-                                          #f)))
-            (%st-mc-set! st (cons gframe saved-mc))
+          (let* ((cur-dw (macro-denv-dynwind (macro-thread-denv (macro-current-thread))))
+                 (sub-dw (macro-denv-dynwind (##continuation-denv sub-k)))
+                 (gframe (if (%mc-dw-has-before? cur-dw sub-dw)
+                             (%make-mc-frame-9 'unwind-guard
+                                               #f
+                                               #t
+                                               #f
+                                               saved-marks
+                                               saved-barriers
+                                               saved-handlers
+                                               (or eh-scope 'replay)
+                                               #f)
+                             #f)))
+            (if gframe (%st-mc-set! st (cons gframe saved-mc)))
             (##continuation-graft
              sub-k
              (lambda ()
                (let* ((st2 (%tc-fast))
                       (mc2 (%st-mc st2))
-                      (base-mc (if (and (pair? mc2) (eq? (car mc2) gframe))
+                      (base-mc (if (and gframe (pair? mc2) (eq? (car mc2) gframe))
                                    (cdr mc2)
                                    saved-mc)))
                  (%st-mc-set! st2
@@ -250,22 +258,26 @@
                    (if (null? more)
                        (##continuation-return sub-k v1 v2)
                        (##apply ##continuation-return sub-k v1 v2 more)))
-                 (let ((gframe (%make-mc-frame-9 'unwind-guard
-                                                 #f
-                                                 #t
-                                                 #f
-                                                 saved-marks
-                                                 saved-barriers
-                                                 saved-handlers
-                                                 (or eh-scope 'replay)
-                                                 #f)))
-                   (%st-mc-set! st (cons gframe saved-mc))
+                 (let* ((cur-dw (macro-denv-dynwind (macro-thread-denv (macro-current-thread))))
+                        (sub-dw (macro-denv-dynwind (##continuation-denv sub-k)))
+                        (gframe (if (%mc-dw-has-before? cur-dw sub-dw)
+                                    (%make-mc-frame-9 'unwind-guard
+                                                      #f
+                                                      #t
+                                                      #f
+                                                      saved-marks
+                                                      saved-barriers
+                                                      saved-handlers
+                                                      (or eh-scope 'replay)
+                                                      #f)
+                                    #f)))
+                   (if gframe (%st-mc-set! st (cons gframe saved-mc)))
                    (##continuation-graft
                     sub-k
                     (lambda ()
                       (let* ((st2 (%tc-fast))
                              (mc2 (%st-mc st2))
-                             (base-mc (if (and (pair? mc2) (eq? (car mc2) gframe))
+                             (base-mc (if (and gframe (pair? mc2) (eq? (car mc2) gframe))
                                           (cdr mc2)
                                           saved-mc)))
                         (%st-mc-set! st2

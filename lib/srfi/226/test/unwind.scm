@@ -569,3 +569,82 @@
     (for-each thread-join! threads)
     (test-equal num-threads (atomic-fxbox-ref ok-count))))
 
+;;; Winding Before-Thunk Exception Routing & Zero-Leak Guard Gating
+
+(let ()
+  ;; 1. Non-composable continuation invoked under a new prompt & catcher:
+  ;;    a raising target dynamic-wind before-thunk MUST route to the resumer's
+  ;;    catcher, never time-traveling back to the original capture-site catcher.
+  (let ((pt (make-continuation-prompt-tag 'wg-nc))
+        (saved-k #f)
+        (first? #t)
+        (orig-hits 0))
+    (with-exception-catcher
+     (lambda (e) (set! orig-hits (fx+ orig-hits 1)) (list 'orig e))
+     (lambda ()
+       (call-with-continuation-prompt
+        (lambda ()
+          (dynamic-wind
+            (lambda () (if (not first?) (raise 'before-boom-nc)))
+            (lambda ()
+              (call-with-non-composable-continuation
+               (lambda (k) (set! saved-k k) 'cap)
+               pt))
+            (lambda () #!void)))
+        pt)))
+    (set! first? #f)
+    (test-equal '(resumer before-boom-nc)
+      (with-exception-catcher
+       (lambda (e) (list 'resumer e))
+       (lambda ()
+         (call-with-continuation-prompt
+          (lambda () (saved-k 'go))
+          pt))))
+    (test-equal 0 orig-hits))
+
+  ;; 2. Same routing guarantee for delimited call/1cc!
+  (let ((pt (make-continuation-prompt-tag 'wg-1cc))
+        (saved-k #f)
+        (first? #t)
+        (orig-hits 0))
+    (with-exception-catcher
+     (lambda (e) (set! orig-hits (fx+ orig-hits 1)) (list 'orig e))
+     (lambda ()
+       (call-with-continuation-prompt
+        (lambda ()
+          (dynamic-wind
+            (lambda () (if (not first?) (raise 'before-boom-1cc)))
+            (lambda ()
+              (call/1cc (lambda (k) (set! saved-k k) 'cap) pt))
+            (lambda () #!void)))
+        pt)))
+    (set! first? #f)
+    (test-equal '(resumer before-boom-1cc)
+      (with-exception-catcher
+       (lambda (e) (list 'resumer e))
+       (lambda ()
+         (call-with-continuation-prompt
+          (lambda () (saved-k 'go))
+          pt))))
+    (test-equal 0 orig-hits))
+
+  ;; 3. Caller dynamic-wind after-thunk raising during composable replay whose
+  ;;    target has zero before-thunks MUST leak 0 frames onto st.mc.
+  (let ((pt (make-continuation-prompt-tag 'wg-leak))
+        (saved-k #f))
+    (call-with-continuation-prompt
+     (lambda ()
+       (call-with-composable-continuation
+        (lambda (k) (set! saved-k k) 'cap)
+        pt))
+     pt)
+    (let ((mc-before (length (srfi/226#%tc-mc (srfi/226#%tc-current)))))
+      (test-equal 'caller-after-boom
+        (with-exception-catcher
+         (lambda (e) e)
+         (lambda ()
+           (dynamic-wind
+             (lambda () #!void)
+             (lambda () (saved-k 'go))
+             (lambda () (raise 'caller-after-boom))))))
+      (test-equal mc-before (length (srfi/226#%tc-mc (srfi/226#%tc-current)))))))

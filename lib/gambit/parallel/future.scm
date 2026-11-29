@@ -112,7 +112,10 @@
           (dynamic-wind
             (lambda ()
               (if (##car done-box)
-                  (error "future: cannot re-enter completed future" f)))
+                  (error "future: cannot re-enter completed future" f))
+              (let ((cur-tc (macro-thread-control-state (##current-thread))))
+                (if (and cur-tc (%tc-rewind-escape cur-tc))
+                    (%tc-rewind-escape-set! cur-tc #f))))
             (lambda ()
               (let ((result
                      (with-exception-catcher
@@ -125,7 +128,7 @@
             (lambda ()
               (let ((cur-tc (macro-thread-control-state (##current-thread))))
                 (if (and (not (##car done-box))
-                         (not (and cur-tc (##eq? (%tc-rewind-escape cur-tc) 'suspending))))
+                         (not (%tc-rewind-suspending? cur-tc)))
                     (begin
                       (##set-car! done-box #t)
                       (%future-state-store-rel!

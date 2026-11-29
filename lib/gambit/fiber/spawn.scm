@@ -79,7 +79,7 @@
             (let ((cur-tc (%get-tc)))
               (if (and (not returned?)
                        (not suspended?)
-                       (not (and cur-tc (eq? (%tc-rewind-escape cur-tc) 'suspending))))
+                       (not (%tc-rewind-suspending? cur-tc)))
                   (begin
                     (if guard-frame (%mc-pop-guard! guard-frame))
                     (run-once!))))))))

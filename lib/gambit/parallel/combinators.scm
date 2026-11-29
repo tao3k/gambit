@@ -78,7 +78,7 @@
             (let ((cur-tc (macro-thread-control-state (##current-thread))))
               (if (and (not returned?)
                        (not suspended?)
-                       (not (and cur-tc (##eq? (%tc-rewind-escape cur-tc) 'suspending))))
+                       (not (%tc-rewind-suspending? cur-tc)))
                   (begin
                     (if guard-frame (%parallel-pop-guard! guard-frame))
                     (join-once!))))))))
