@@ -1261,6 +1261,65 @@ ___ORDERED_WORD_INLINE ___SCMOBJ ___gc_satb_read_barrier
   return val;
 }
 
+/* Thread-private cold-path slot-keyed exponential jittered backoff for contended
+ * CAS failures. Adds zero instructions to the uncontended CAS success path and
+ * requires no VM/processor-state ABI change. */
+#if defined(__GNUC__) || defined(__clang__)
+static __attribute__((noinline, unused)) void ___gc_cas_contention_backoff
+   (___VOLATILE ___WORD *slot,
+    int hard_collision)
+{
+  static _Thread_local ___VOLATILE ___WORD *last_slot = 0;
+  static _Thread_local unsigned int streak = 0u;
+  static _Thread_local unsigned int rng = 0u;
+  unsigned int r = rng;
+  unsigned int nspins;
+  unsigned int k;
+  if (r == 0u)
+    r = ___CAST(unsigned int, ___CAST(___UWORD, &r) >> 4) ^ 0x9e3779b9u;
+  r ^= r << 13;
+  r ^= r >> 17;
+  r ^= r << 5;
+  rng = r;
+  if (hard_collision)
+    {
+      if (slot == last_slot)
+        {
+          if (streak < 6u)
+            streak++;
+          else if ((r & 7u) == 0u)
+            streak = 3u;
+        }
+      else
+        {
+          last_slot = slot;
+          streak = 1u;
+        }
+      nspins = 1u + (r & ((1u << streak) - 1u));
+    }
+  else
+    {
+      if (slot != last_slot)
+        {
+          last_slot = slot;
+          streak = 0u;
+        }
+      nspins = 1u + (r & 3u);
+    }
+  for (k = 0u; k < nspins; k++)
+    ___CPU_RELAX();
+}
+#else
+static inline void ___gc_cas_contention_backoff
+   (___VOLATILE ___WORD *slot,
+    int hard_collision)
+{
+  (void)slot;
+  (void)hard_collision;
+  ___CPU_RELAX();
+}
+#endif
+
 ___ORDERED_WORD_INLINE ___WORD ___gc_vector_cas_barrier
    (___processor_state ___ps,
     ___SCMOBJ v,
@@ -1274,7 +1333,7 @@ ___ORDERED_WORD_INLINE ___WORD ___gc_vector_cas_barrier
   ___WORD cur = ___WORD_LOAD_ACQUIRE(___CAST(___VOLATILE ___WORD*, slot));
   if (cur != ___CAST(___WORD, oldval))
     {
-      ___CPU_RELAX();
+      ___gc_cas_contention_backoff(___CAST(___VOLATILE ___WORD*, slot), 0);
       return cur;
     }
 #ifndef ___DISABLE_GENERATIONAL_GC
@@ -1295,7 +1354,7 @@ ___ORDERED_WORD_INLINE ___WORD ___gc_vector_cas_barrier
   {
     ___WORD res = ___COMPARE_AND_SWAP_WORD(___CAST(___VOLATILE ___WORD*, slot), oldval, val);
     if (___EXPECT_FALSE(res != ___CAST(___WORD, oldval)))
-      ___CPU_RELAX();
+      ___gc_cas_contention_backoff(___CAST(___VOLATILE ___WORD*, slot), 1);
     return res;
   }
 }
@@ -1313,7 +1372,7 @@ ___ORDERED_WORD_INLINE ___WORD ___gc_structure_cas_barrier
   ___WORD cur = ___WORD_LOAD_ACQUIRE(___CAST(___VOLATILE ___WORD*, slot));
   if (cur != ___CAST(___WORD, oldval))
     {
-      ___CPU_RELAX();
+      ___gc_cas_contention_backoff(___CAST(___VOLATILE ___WORD*, slot), 0);
       return cur;
     }
 #ifndef ___DISABLE_GENERATIONAL_GC
@@ -1334,7 +1393,7 @@ ___ORDERED_WORD_INLINE ___WORD ___gc_structure_cas_barrier
   {
     ___WORD res = ___COMPARE_AND_SWAP_WORD(___CAST(___VOLATILE ___WORD*, slot), oldval, val);
     if (___EXPECT_FALSE(res != ___CAST(___WORD, oldval)))
-      ___CPU_RELAX();
+      ___gc_cas_contention_backoff(___CAST(___VOLATILE ___WORD*, slot), 1);
     return res;
   }
 }

@@ -348,17 +348,16 @@ ___HIDDEN int plan_copy_round(___processor_state ps, ___SIZE_TS requested_words_
   c->largest_request=c->large_count=0;c->failed=0;
   c->source_offset=ps->mem.tospace_offset_;c->state=___GC_PLAN_READING;
 
-  /* Fast O(Y + M_evac + n) Minor GC admission: when all copied objects come
-   * strictly from the Y active young sections, optional sparse gc_evacuating
-   * mature sections, and n active processor stacks (no tight max_heap, no
-   * detached/parked stacks), compute a strict destination-word upper bound
-   * directly and skip single-threaded full-graph census so all w workers trace
-   * and copy in parallel immediately. */
+  /* Fast O(M + n) parallel GC admission: when max_heap is unbounded, compute a
+   * strict destination-word upper bound directly from section usage, captured
+   * raw continuation spans, parked stack spans, and active processor stacks so
+   * both Minor GC (including selective evacuation) and multi-worker Major GC
+   * skip single-threaded full-graph census and trace/copy in parallel at once. */
   g->fast_minor_pre_nb = 0;
   ___WORD_STORE_RELAXED(&g->has_reached_gc_hash_tables, 0);
-  if (g->is_minor &&
-      ___GSTATE->setup_params.max_heap == 0 &&
-      the_msections != 0)
+  if (___GSTATE->setup_params.max_heap == 0 &&
+      the_msections != 0 &&
+      (g->is_minor || w > 1))
     {
       ___SIZE_TS half_words = (___MSECTION_SIZE >> 1);
 #if ___WS == 4
@@ -366,116 +365,248 @@ ___HIDDEN int plan_copy_round(___processor_state ps, ___SIZE_TS requested_words_
 #else
       ___SIZE_TS sec_bound = half_words;
 #endif
-      ___SIZE_TS actual_young_words = 0;
+      ___SIZE_TS actual_words = 0;
       ___SIZE_TS total_stack_words = 0;
       ___SIZE_TS max_stack_words = ___MSECTION_BIGGEST + 4;
-      int y_secs = 0;
+      int total_secs = 0;
       int fast_ok = 1;
       int k_upper = 0;
 
-      if (g->evac_selective && g->old_mature_tail != 0)
+      if (g->is_minor)
         {
-          for (section = the_msections->head; section != 0; section = section->next)
+          if (g->evac_selective && g->old_mature_tail != 0)
             {
-              if (section->gc_evacuating)
+              for (section = the_msections->head; section != 0 && fast_ok; section = section->next)
                 {
-                  section_claim *cl = section_claim_at(section, section->gc_src_offset);
-                  ___SIZE_TS u = section->mature_words;
-                  if (cl->raw_marks != 0 || cl->stack_state == STACK_PARKED)
+                  if (section->gc_evacuating)
+                    {
+                      ___SIZE_TS src_off = section->gc_src_offset;
+                      section_claim *cl = section_claim_at(section, src_off);
+                      ___WORD *half_base = section->base + src_off;
+                      ___WORD *half_past = half_base + half_words;
+                      ___SIZE_TS u = section->mature_words;
+                      ___SIZE_TS sec_extra_stack = 0;
+                      if (cl->raw_marks != 0)
+                        {
+                          if (cl->raw_low == 0 || cl->raw_high == 0 ||
+                              cl->raw_low < half_base || cl->raw_high >= half_past ||
+                              cl->raw_high < cl->raw_low)
+                            {
+                              fast_ok = 0;
+                              break;
+                            }
+                          {
+                            ___SIZE_TS raw_span = (cl->raw_high - cl->raw_low) + 1;
+                            if (raw_span > sec_extra_stack)
+                              sec_extra_stack = raw_span;
+                            if (raw_span + ___FRAME_EXTRA_SLOTS + 2 > max_stack_words)
+                              max_stack_words = raw_span + ___FRAME_EXTRA_SLOTS + 2;
+                          }
+                        }
+                      if (cl->stack_state == STACK_PARKED)
+                        {
+                          if (cl->parked_words <= 0 || cl->parked_words > half_words)
+                            {
+                              fast_ok = 0;
+                              break;
+                            }
+                          if (cl->parked_words > sec_extra_stack)
+                            sec_extra_stack = cl->parked_words;
+                          if (cl->parked_words + ___FRAME_EXTRA_SLOTS + 2 > max_stack_words)
+                            max_stack_words = cl->parked_words + ___FRAME_EXTRA_SLOTS + 2;
+                        }
+                      if (section->gc_dest_words > u)
+                        u = section->gc_dest_words;
+                      if (u <= 0 || u > half_words)
+                        u = half_words;
+                      if (sec_extra_stack > 0)
+                        {
+                          u += sec_extra_stack;
+                          if (u > half_words)
+                            u = half_words;
+                        }
+#if ___WS == 4
+                      u = u + (u >> 1);
+#endif
+                      actual_words += u;
+                      total_secs++;
+                    }
+                  if (section == g->old_mature_tail)
+                    break;
+                }
+            }
+
+          for (section = g->young_head; section != 0 && fast_ok; section = section->next)
+            {
+              section_claim *cl = section_claim_at(section, c->source_offset);
+              ___WORD *half_base = section->base + c->source_offset;
+              ___WORD *half_past = half_base + half_words;
+              ___SIZE_TS sec_extra_stack = 0;
+              total_secs++;
+              if (cl->raw_marks != 0)
+                {
+                  if (cl->raw_low == 0 || cl->raw_high == 0 ||
+                      cl->raw_low < half_base || cl->raw_high >= half_past ||
+                      cl->raw_high < cl->raw_low)
                     {
                       fast_ok = 0;
                       break;
                     }
-                  if (section->gc_dest_words > u)
-                    u = section->gc_dest_words;
-                  if (u <= 0 || u > half_words)
-                    u = half_words;
-#if ___WS == 4
-                  u = u + (u >> 1);
-#endif
-                  actual_young_words += u;
-                  y_secs++;
+                  {
+                    ___SIZE_TS raw_span = (cl->raw_high - cl->raw_low) + 1;
+                    if (raw_span > sec_extra_stack)
+                      sec_extra_stack = raw_span;
+                    if (raw_span + ___FRAME_EXTRA_SLOTS + 2 > max_stack_words)
+                      max_stack_words = raw_span + ___FRAME_EXTRA_SLOTS + 2;
+                  }
                 }
-              if (section == g->old_mature_tail)
+              if (cl->stack_state == STACK_PARKED)
+                {
+                  if (cl->parked_words <= 0 || cl->parked_words > half_words)
+                    {
+                      fast_ok = 0;
+                      break;
+                    }
+                  if (cl->parked_words > sec_extra_stack)
+                    sec_extra_stack = cl->parked_words;
+                  if (cl->parked_words + ___FRAME_EXTRA_SLOTS + 2 > max_stack_words)
+                    max_stack_words = cl->parked_words + ___FRAME_EXTRA_SLOTS + 2;
+                }
+              if (cl->heap_used != 0)
+                {
+                  ___SIZE_TS used = sec_bound;
+                  if (cl->stack_state == 0 && cl->raw_marks == 0)
+                    {
+                      int p;
+                      for (p = 0; p < n; p++)
+                        {
+                          ___processor_state pps = round->members[p].owner;
+                          if (pps != 0 &&
+                              pps->mem.heap_msection_ == section &&
+                              pps->mem.stack_msection_ != section &&
+                              pps->mem.alloc_heap_start_ != 0 &&
+                              pps->mem.alloc_heap_ptr_ >= half_base &&
+                              pps->mem.alloc_heap_ptr_ <= half_past)
+                            {
+                              ___SIZE_TS u = pps->mem.alloc_heap_ptr_ - half_base;
+                              if (u > half_words)
+                                u = half_words;
+#if ___WS == 4
+                              used = u + (u >> 1);
+#else
+                              used = u;
+#endif
+                              break;
+                            }
+                        }
+                    }
+                  actual_words += used;
+                }
+              else if (sec_extra_stack > 0)
+                {
+                  actual_words += sec_extra_stack;
+                }
+              if (section == alloc_msection)
                 break;
             }
         }
-
-      for (section = g->young_head; section != 0 && fast_ok; section = section->next)
+      else
         {
-          section_claim *cl = section_claim_at(section, c->source_offset);
-          ___WORD *half_base = section->base + c->source_offset;
-          ___WORD *half_past = half_base + half_words;
-          ___SIZE_TS sec_extra_stack = 0;
-          y_secs++;
-          if (cl->raw_marks != 0)
+          /* Full/Major GC fast O(M + n) upper bound across all mature and young sections. */
+          for (section = the_msections->head; section != 0 && fast_ok; section = section->next)
             {
-              /* Captured continuation frames strictly shrink on copy because
-               * ___FRAME_SPACE(fs) >= fs + ___FRAME_RESERVE (3) > fs + ___FRAME_EXTRA_SLOTS + 1 (2). */
-              if (cl->raw_low == 0 || cl->raw_high == 0 ||
-                  cl->raw_low < half_base || cl->raw_high >= half_past ||
-                  cl->raw_high < cl->raw_low)
+              ___SIZE_TS src_off = section->gc_src_offset;
+              section_claim *cl = section_claim_at(section, src_off);
+              ___WORD *half_base = section->base + src_off;
+              ___WORD *half_past = half_base + half_words;
+              ___SIZE_TS sec_extra_stack = 0;
+              total_secs++;
+              if (cl->raw_marks != 0)
                 {
-                  fast_ok = 0;
-                  break;
-                }
-              {
-                ___SIZE_TS raw_span = (cl->raw_high - cl->raw_low) + 1;
-                if (raw_span > sec_extra_stack)
-                  sec_extra_stack = raw_span;
-                if (raw_span + ___FRAME_EXTRA_SLOTS + 2 > max_stack_words)
-                  max_stack_words = raw_span + ___FRAME_EXTRA_SLOTS + 2;
-              }
-            }
-          if (cl->stack_state == STACK_PARKED)
-            {
-              if (cl->parked_words <= 0 || cl->parked_words > half_words)
-                {
-                  fast_ok = 0;
-                  break;
-                }
-              if (cl->parked_words > sec_extra_stack)
-                sec_extra_stack = cl->parked_words;
-              if (cl->parked_words + ___FRAME_EXTRA_SLOTS + 2 > max_stack_words)
-                max_stack_words = cl->parked_words + ___FRAME_EXTRA_SLOTS + 2;
-            }
-          if (cl->heap_used != 0)
-            {
-              ___SIZE_TS used = sec_bound;
-              if (cl->stack_state == 0 && cl->raw_marks == 0)
-                {
-                  int p;
-                  for (p = 0; p < n; p++)
+                  if (cl->raw_low == 0 || cl->raw_high == 0 ||
+                      cl->raw_low < half_base || cl->raw_high >= half_past ||
+                      cl->raw_high < cl->raw_low)
                     {
-                      ___processor_state pps = round->members[p].owner;
-                      if (pps != 0 &&
-                          pps->mem.heap_msection_ == section &&
-                          pps->mem.stack_msection_ != section &&
-                          pps->mem.alloc_heap_start_ != 0 &&
-                          pps->mem.alloc_heap_ptr_ >= pps->mem.alloc_heap_start_ &&
-                          pps->mem.alloc_heap_ptr_ <= half_past)
-                        {
-                          ___SIZE_TS u = pps->mem.alloc_heap_ptr_ - pps->mem.alloc_heap_start_;
-                          if (u > half_words)
-                            u = half_words;
+                      fast_ok = 0;
+                      break;
+                    }
+                  {
+                    ___SIZE_TS raw_span = (cl->raw_high - cl->raw_low) + 1;
+                    if (raw_span > sec_extra_stack)
+                      sec_extra_stack = raw_span;
+                    if (raw_span + ___FRAME_EXTRA_SLOTS + 2 > max_stack_words)
+                      max_stack_words = raw_span + ___FRAME_EXTRA_SLOTS + 2;
+                  }
+                }
+              if (cl->stack_state == STACK_PARKED)
+                {
+                  if (cl->parked_words <= 0 || cl->parked_words > half_words)
+                    {
+                      fast_ok = 0;
+                      break;
+                    }
+                  if (cl->parked_words > sec_extra_stack)
+                    sec_extra_stack = cl->parked_words;
+                  if (cl->parked_words + ___FRAME_EXTRA_SLOTS + 2 > max_stack_words)
+                    max_stack_words = cl->parked_words + ___FRAME_EXTRA_SLOTS + 2;
+                }
+              if (section->region_age == ___GC_REGION_MATURE)
+                {
+                  ___SIZE_TS u = section->mature_words;
+                  if (section->gc_dest_words > u)
+                    u = section->gc_dest_words;
+                  if (cl->heap_used != 0 || u <= 0 || u > half_words)
+                    u = half_words;
+                  if (sec_extra_stack > 0)
+                    {
+                      u += sec_extra_stack;
+                      if (u > half_words)
+                        u = half_words;
+                    }
 #if ___WS == 4
-                          used = u + (u >> 1);
-#else
-                          used = u;
+                  u = u + (u >> 1);
 #endif
-                          break;
+                  actual_words += u;
+                }
+              else if (cl->heap_used != 0)
+                {
+                  ___SIZE_TS used = sec_bound;
+                  if (cl->stack_state == 0 && cl->raw_marks == 0 && src_off == c->source_offset)
+                    {
+                      int p;
+                      for (p = 0; p < n; p++)
+                        {
+                          ___processor_state pps = round->members[p].owner;
+                          if (pps != 0 &&
+                              pps->mem.heap_msection_ == section &&
+                              pps->mem.stack_msection_ != section &&
+                              pps->mem.alloc_heap_start_ != 0 &&
+                              pps->mem.alloc_heap_ptr_ >= half_base &&
+                              pps->mem.alloc_heap_ptr_ <= half_past)
+                            {
+                              ___SIZE_TS u = pps->mem.alloc_heap_ptr_ - half_base;
+                              if (u > half_words)
+                                u = half_words;
+#if ___WS == 4
+                              used = u + (u >> 1);
+#else
+                              used = u;
+#endif
+                              break;
+                            }
                         }
                     }
+                  actual_words += used;
                 }
-              actual_young_words += used;
+              else if (sec_extra_stack > 0)
+                {
+                  actual_words += sec_extra_stack;
+                }
             }
-          else if (sec_extra_stack > 0)
-            {
-              actual_young_words += sec_extra_stack;
-            }
-          if (section == alloc_msection)
-            break;
         }
+
+      work->sec_cache_epoch_ = 0;
+      work->sec_cache_nb_sections_ = -1;
       for (i = 0; i < n && fast_ok; i++)
         {
           int gate = capture_continuation_source(&round->members[i], c->source_offset, &round->resume[i]);
@@ -484,26 +615,121 @@ ___HIDDEN int plan_copy_round(___processor_state ps, ___SIZE_TS requested_words_
               fast_ok = 0;
               break;
             }
+          /* Validate active stack frames and any immediate raw captured break
+           * chain in O(stack_depth) before skipping full census so any
+           * non-decodable frame falls back cleanly to census refusal instead
+           * of faulting inside mark_continuation. */
+          {
+            ___WORD *top = round->resume[i].source_fp;
+            ___WORD *logical_past = round->resume[i].source_break;
+            ___WORD ra = 0;
+            int carry = 0;
+            while (top != logical_past)
+              {
+                ___frame_descriptor d;
+                ___WORD *base;
+                if (!decode_source_stack_frame(top, logical_past - top, &ra, carry, &d))
+                  {
+                    fast_ok = 0;
+                    break;
+                  }
+                base = top + ___FRAME_SPACE(d.fs);
+                ra = ___FP_STK(base, d.link + 1);
+                top = base;
+                carry = 1;
+              }
+            if (fast_ok)
+              {
+                ___WORD cf = ___FP_STK(logical_past, -___BREAK_FRAME_NEXT);
+                ___WORD *cap_past = 0;
+                ___WORD cap_ra = 0;
+                int cap_carry = 0;
+                int cap_steps = 0;
+                while (___FIXNUMP(cf) && cf != ___END_OF_CONT_MARKER)
+                  {
+                    ___WORD *ctop = ___CAST(___WORD*, cf);
+                    ___WORD *cbase, *known_break, next;
+                    ___frame_descriptor cd;
+                    ___SIZE_TS chw = 0, cwords;
+                    int at_break;
+                    if (++cap_steps > 64 ||
+                        !read_source_stack_frame(work, ctop, c->source_offset, cap_past,
+                                                 &cap_ra, cap_carry, &cd, &chw, &known_break))
+                      {
+                        fast_ok = 0;
+                        break;
+                      }
+                    cwords = ___FRAME_SPACE(cd.fs);
+                    cbase = ctop + cwords;
+                    next = ___FP_STK(cbase, cd.link + 1);
+                    if (!source_break_agrees(cbase, known_break, next))
+                      {
+                        fast_ok = 0;
+                        break;
+                      }
+                    if (___FIXNUMP(next))
+                      break;
+                    at_break = (next == ___GSTATE->handler_break);
+                    if (at_break && chw - cwords <= ___BREAK_FRAME_NEXT)
+                      {
+                        fast_ok = 0;
+                        break;
+                      }
+                    if (at_break)
+                      {
+                        cf = ___FP_STK(cbase, -___BREAK_FRAME_NEXT);
+                        cap_carry = 0;
+                        cap_past = 0;
+                      }
+                    else
+                      {
+                        cf = ___CAST(___WORD, cbase);
+                        cap_ra = next;
+                        cap_carry = 1;
+                        cap_past = known_break;
+                      }
+                  }
+              }
+          }
+          if (!fast_ok)
+            break;
           total_stack_words += round->resume[i].source_words;
           if (round->resume[i].source_words + ___FRAME_EXTRA_SLOTS + 2 > max_stack_words)
             max_stack_words = round->resume[i].source_words + ___FRAME_EXTRA_SLOTS + 2;
         }
       if (fast_ok && max_stack_words < capacity)
         {
-          ___SIZE_TS upper_small = actual_young_words + 2 * total_stack_words;
-          if (y_secs <= 1024 &&
+          ___SIZE_TS upper_small = actual_words + 2 * total_stack_words;
+          if (total_secs <= 1024 &&
               ___gc_copy_section_bound(w, upper_small, max_stack_words, 0,
                                        capacity, ___MSECTION_CHUNK, &k_upper))
             {
-              int nm = vm->mem.nb_msections_mature_;
-              int need_upper = nm + 2 * n + k_upper;
-              /* Admit immediately whenever existing sections already cover the
-               * bound or young allocation is substantial (>= 2 half-sections),
-               * leaving tiny idle-VM collections to adaptive worker down-sizing. */
-              if (need_upper <= the_msections->nb_sections + w ||
-                  actual_young_words >= (half_words * 2))
+              int admit = 0;
+              if (g->is_minor)
                 {
-                  g->fast_minor_pre_nb = the_msections->nb_sections;
+                  int nm = vm->mem.nb_msections_mature_;
+                  int need_upper = nm + 2 * n + k_upper;
+                  if (need_upper <= the_msections->nb_sections + w ||
+                      actual_words >= (half_words * 2))
+                    {
+                      g->fast_minor_pre_nb = the_msections->nb_sections;
+                      admit = 1;
+                    }
+                }
+              else
+                {
+                  int want_yh = g->segregate_mature ? n : 0;
+                  int need_upper = n + want_yh + k_upper;
+                  /* Admit multi-worker Major GC directly to parallel copying only
+                   * when the existing section pool already covers the upper bound
+                   * (zero extra mmap/munmap churn on dead-heavy heaps) and the heap
+                   * is substantial enough to benefit from full-width parallelism. */
+                  if (actual_words >= (half_words * 4) &&
+                      need_upper <= the_msections->nb_sections)
+                    admit = 1;
+                }
+              if (admit)
+                {
                   c->source_words = upper_small;
                   c->destination_words = upper_small;
                   c->small_words = upper_small;

@@ -544,7 +544,7 @@ ___virtual_machine_state ___vms;)
 #define SYNC_ACK_MSG(var) ___WORD_STORE_RELEASE(&(var),SYNC_WAITING)
 
 #if defined(___GC_HAVE_DARWIN_FUTEX) || defined(___GC_HAVE_LINUX_FUTEX)
-#define SYNC_GET_MSG_SPIN_TIMEOUT 2048
+#define SYNC_GET_MSG_SPIN_TIMEOUT 4096
 
 #define SYNC_GET_MSG(expr) \
 do { \
@@ -1814,7 +1814,7 @@ ___processor_state ___ps;)
   {
     unsigned int spins = 0;
     while (__atomic_load_n(&life->sync_op_state_u32, __ATOMIC_ACQUIRE) != SYNC_OP_IDLE &&
-           spins < 256u)
+           spins < 1024u)
       {
         ___CPU_RELAX();
         spins++;

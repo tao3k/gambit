@@ -337,8 +337,10 @@
 
 ;; Returns dequeued item, ___UNB2 (or `empty-sent` when interpreted) if empty,
 ;; or ___DELETED (or `retry-sent` when interpreted) to retry in Scheme.
-;; Zero-write relaxed empty peek avoids FAA overshoot and acquire stalls;
-;; post-FAA acquire load on slot_ptr synchronizes with producer's release CAS.
+;; Zero-slot-touch relaxed empty pre-check (h0 >= t0) avoids empty cache misses,
+;; and Adaptive Hybrid CAS/FAA claims tickets with zero-overshoot CAS when queue
+;; depth <= 2 vs wait-free FAA when queue depth >= 3, preventing cancelled-slot
+;; segment churn and spin-wait storms under multi-consumer contention.
 (##define-macro (%lfq-deq-fast! hc empty-sent retry-sent)
   `(macro-if-c-compiled
     (##c-code
@@ -357,7 +359,6 @@
         if (h0 >= 256) {
           ___SCMOBJ nxt = ___gc_atomic_slot_load(&svec[2], 1);
           if (nxt == ___FAL) {
-            ___CPU_RELAX();
             ___RESULT = ___UNB2;
             break;
           }
@@ -367,29 +368,32 @@
           if (++tries >= 64) { ___RESULT = ___DELETED; break; }
           continue;
         }
-        /* Zero-write relaxed empty peek: avoid FAA and acquire stalls when empty. */
-        {
-          ___WORD phys0 = ((h0 & 15) << 4) | (h0 >> 4);
-          ___WORD *sp0 = ___BODY_AS(slots, ___tVECTOR) + phys0;
-          ___SCMOBJ v0 = ___gc_atomic_slot_load(sp0, 0);
-          if (v0 == ___UNB2) {
-            ___WORD t0 = ___INT(___atomic_word_load(tt_p, 0));
-            if (h0 >= t0) {
-              ___SCMOBJ nxt = ___gc_atomic_slot_load(&svec[2], 0);
-              if (nxt == ___FAL) {
-                ___CPU_RELAX();
-                ___RESULT = ___UNB2;
-                break;
-              }
-            }
+        /* Zero-slot-touch relaxed empty pre-check and hybrid depth test. */
+        ___WORD t0 = ___INT(___atomic_word_load(tt_p, 0));
+        if (h0 >= t0) {
+          ___SCMOBJ nxt = ___gc_atomic_slot_load(&svec[2], 0);
+          if (nxt == ___FAL) {
+            ___RESULT = ___UNB2;
+            break;
           }
         }
         {
-          ___WORD h = ___INT(___atomic_uword_fetch_add(ht_p, ___FIX(1), 0));
+          ___WORD h;
+          if (t0 > h0 && (t0 - h0) <= 2) {
+            /* Shallow regime: zero-overshoot CAS(head, h0, h0 + 1). */
+            ___WORD prev_h = ___atomic_word_cas(ht_p, ___FIX(h0), ___FIX(h0 + 1), 0);
+            if (prev_h != ___FIX(h0)) {
+              if (++tries >= 64) { ___RESULT = ___DELETED; break; }
+              continue;
+            }
+            h = h0;
+          } else {
+            /* Deep regime (or linked successor): wait-free FAA(head, 1). */
+            h = ___INT(___atomic_uword_fetch_add(ht_p, ___FIX(1), 0));
+          }
           if (h >= 256) {
             ___SCMOBJ nxt = ___gc_atomic_slot_load(&svec[2], 1);
             if (nxt == ___FAL) {
-              ___CPU_RELAX();
               ___RESULT = ___UNB2;
               break;
             }
@@ -905,17 +909,43 @@
         ((eq-fn (##vector-ref bv i) key) i)
         (else (loop (##fx+ i 2)))))))
 
-;; Copy-on-write immutable flat bucket vector replace.
+;; 2-register-arg zero-GVM-spill full-vector COW copy with immediate WB bypass.
+(##define-macro (%ct-vec-copy-all! dst src)
+  `(macro-if-c-compiled
+    (##c-code
+     "___SCMOBJ dst = ___ARG1;
+      ___SCMOBJ src = ___ARG2;
+      ___WORD *dp = ___BODY_AS(dst, ___tVECTOR);
+      ___WORD *sp = ___BODY_AS(src, ___tVECTOR);
+      ___WORD n = ___INT(___VECTORLENGTH(src));
+      ___WORD i;
+      for (i = 0; i < n; i++) {
+        ___SCMOBJ v = ___CAST(___SCMOBJ, ___WORD_LOAD_RELAXED(&sp[i]));
+        if (___MEM_ALLOCATED(v))
+          ___GC_WRITE_BARRIER(___ps, dst, &dp[i], v);
+        ___WORD_STORE_RELAXED(&dp[i], ___CAST(___WORD, v));
+      }
+      ___RESULT = dst;"
+     ,dst ,src)
+    (let ((n (##vector-length ,src)))
+      (let loop ((i 0))
+        (if (##fx< i n)
+            (begin
+              (##vector-set! ,dst i (##vector-ref ,src i))
+              (loop (##fx+ i 1)))
+            ,dst)))))
+
+;; Copy-on-write immutable flat bucket vector replace (zero 5-arg stack spills).
 ;; (> (vector-length nxt) (vector-length cur)) is #t iff key did NOT exist.
 (define (%ct-vec-replace-at cur pos key val)
   (let ((len (##vector-length cur)))
     (if pos
         (let ((nxt (##make-vector len #f)))
-          (%ct-vec-copy-range! nxt 0 cur 0 len)
+          (%ct-vec-copy-all! nxt cur)
           (##vector-set! nxt (##fx+ pos 1) val)
           nxt)
         (let ((nxt (##make-vector (##fx+ len 2) #f)))
-          (%ct-vec-copy-range! nxt 0 cur 0 len)
+          (%ct-vec-copy-all! nxt cur)
           (##vector-set! nxt len key)
           (##vector-set! nxt (##fx+ len 1) val)
           nxt))))
@@ -964,7 +994,7 @@
                 (let* ((cur (%slot-load-acq buckets idx))
                        (pos (%ct-vec-find-eq cur key))
                        (nxt (%ct-vec-replace-at cur pos key val))
-                       (prev (%slot-cas-acqrel! buckets idx cur nxt)))
+                       (prev (##vector-cas! buckets idx nxt cur)))
                   (if (##eq? prev cur)
                       (begin
                         (if (##not pos)
@@ -977,7 +1007,7 @@
                 (let* ((cur (%slot-load-acq buckets idx))
                        (pos (%ct-vec-find cur key eq-fn))
                        (nxt (%ct-vec-replace-at cur pos key val))
-                       (prev (%slot-cas-acqrel! buckets idx cur nxt)))
+                       (prev (##vector-cas! buckets idx nxt cur)))
                   (if (##eq? prev cur)
                       (begin
                         (if (##not pos)
@@ -999,7 +1029,7 @@
                            (pos (%ct-vec-find-eq cur key))
                            (new-val (if pos (updater #t (##vector-ref cur (##fx+ pos 1))) (updater #f #f)))
                            (nxt (%ct-vec-replace-at cur pos key new-val))
-                           (prev (%slot-cas-acqrel! buckets idx cur nxt)))
+                           (prev (##vector-cas! buckets idx nxt cur)))
                       (if (##eq? prev cur)
                           (begin
                             (if (##not pos)
@@ -1013,7 +1043,7 @@
                            (pos (%ct-vec-find cur key eq-fn))
                            (new-val (if pos (updater #t (##vector-ref cur (##fx+ pos 1))) (updater #f #f)))
                            (nxt (%ct-vec-replace-at cur pos key new-val))
-                           (prev (%slot-cas-acqrel! buckets idx cur nxt)))
+                           (prev (##vector-cas! buckets idx nxt cur)))
                       (if (##eq? prev cur)
                           (begin
                             (if (##not pos)
@@ -1034,7 +1064,7 @@
                  (nxt (%ct-vec-delete cur key eq-fn)))
             (if (##eq? nxt cur)
                 #f
-                (let ((prev (%slot-cas-acqrel! buckets idx cur nxt)))
+                (let ((prev (##vector-cas! buckets idx nxt cur)))
                   (if (##eq? prev cur)
                       (begin
                         (%ctr-sub-rel! cnt 1)

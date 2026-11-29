@@ -1605,11 +1605,11 @@ ___VECTUPDATESMALL(___BODY_AS(v,___tBOXVALUES),___INT(i),val,___VALUESSIZE(v),__
      ___VOLATILE ___WORD *___cv_slot = ___CAST(___VOLATILE ___WORD*,___FXINDX_WORD(___BODY_AS(___cv_v,___tVECTOR),___cv_i)); \
      ___WORD ___cv_cur = ___WORD_LOAD_ACQUIRE(___cv_slot); \
      if (___EXPECT_FALSE(___cv_cur != ___CAST(___WORD,___cv_old))) { \
-       ___CPU_RELAX(); \
+       ___gc_cas_contention_backoff(___cv_slot, 0); \
        ___cv_res = ___CAST(___SCMOBJ,___cv_cur); \
      } else { \
        ___cv_res = ___COMPARE_AND_SWAP_WORD(___cv_slot,___cv_old,___cv_val); \
-       if (___EXPECT_FALSE(___cv_res != ___cv_old)) ___CPU_RELAX(); \
+       if (___EXPECT_FALSE(___cv_res != ___cv_old)) ___gc_cas_contention_backoff(___cv_slot, 1); \
      } \
    } \
    ___cv_res; })
@@ -1980,11 +1980,11 @@ ___FIELD(STRUCTURE,obj,___STRUCTURE_TYPE)
      ___VOLATILE ___WORD *___cs_slot = ___CAST(___VOLATILE ___WORD*,___FXINDX_WORD(___BODY_AS(___cs_x,___tSTRUCTURE),___cs_i)); \
      ___WORD ___cs_cur = ___WORD_LOAD_ACQUIRE(___cs_slot); \
      if (___EXPECT_FALSE(___cs_cur != ___CAST(___WORD,___cs_old))) { \
-       ___CPU_RELAX(); \
+       ___gc_cas_contention_backoff(___cs_slot, 0); \
        ___cs_res = ___CAST(___SCMOBJ,___cs_cur); \
      } else { \
        ___cs_res = ___COMPARE_AND_SWAP_WORD(___cs_slot,___cs_old,___cs_val); \
-       if (___EXPECT_FALSE(___cs_res != ___cs_old)) ___CPU_RELAX(); \
+       if (___EXPECT_FALSE(___cs_res != ___cs_old)) ___gc_cas_contention_backoff(___cs_slot, 1); \
      } \
    } \
    ___cs_res; })
