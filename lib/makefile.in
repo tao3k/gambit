@@ -141,6 +141,21 @@ MODULES = _kernel _system _num _std \
 _eval _module _io _nonstd _thread _repl
 MODULES_SCM = _kernel.scm _system.scm _num.scm _std.scm \
 _eval.scm _module.scm _io.scm _nonstd.scm _thread.scm _repl.scm
+THREAD_SOURCES = _thread/smp-exceptions.scm \
+  _thread/smp-time-and-queues.scm \
+  _thread/smp-thread-lifecycle.scm \
+  _thread/smp-thread-ops.scm \
+  _thread/smp-scheduler.scm \
+  _thread/smp-mailbox.scm \
+  _thread/smp-mutex.scm \
+  _thread/smp-condvar-tgroup.scm \
+  _thread/smp-exception-handlers.scm \
+  _thread/smp-tcp-service.scm \
+  _thread/nonsmp-core.scm \
+  _thread/nonsmp-threads.scm \
+  _thread/nonsmp-sync.scm \
+  _thread/nonsmp-user-api.scm \
+  _thread/nonsmp-exceptions-tcp.scm
 MODULES_C = _kernel.c _system.c _num.c _std.c \
 _eval.c _module.c _io.c _nonstd.c _thread.c _repl.c
 MODULES_O = _kernel@obj@ _system@obj@ _num@obj@ _std@obj@ \
@@ -176,7 +191,7 @@ LIBRARY_LIBS =
 
 OBJECTS = $(LIBRARY_OBJECTS)
 
-RCFILES = _c_intf/sfun-entry.inc _setup/vm-registry.inc _setup/vm-lifecycle.inc makefile.in module-common.mk.in header.scm $(MODULES_SCM) sys.scm \
+RCFILES = _c_intf/sfun-entry.inc _setup/vm-registry.inc _setup/vm-lifecycle.inc makefile.in module-common.mk.in header.scm $(MODULES_SCM) $(THREAD_SOURCES) sys.scm \
 $(LIBRARIES_SCM) $(NORMAL_SOURCES) check___P check___P.st \
 psyntax69c.pp psyntax69c.ss psyntax73.pp psyntax73.ss \
 syntax-case-build syntax-case-expand-file \
@@ -291,6 +306,7 @@ $(srcdirpfx)$(rootfromhere)/lib/_module.scm \
 $(srcdirpfx)$(rootfromhere)/lib/_io.scm \
 $(srcdirpfx)$(rootfromhere)/lib/_nonstd.scm \
 $(srcdirpfx)$(rootfromhere)/lib/_thread.scm \
+$(THREAD_SOURCES) \
 $(srcdirpfx)$(rootfromhere)/lib/_repl.scm
 
 $(GAMBIT_LIB_java) $(GAMBIT_LIB_js) $(GAMBIT_LIB_php) $(GAMBIT_LIB_python) $(GAMBIT_LIB_ruby) $(GAMBIT_LIB_go) $(MODULES_C): \
@@ -353,6 +369,7 @@ _nonstd.c: gambit/env-vars/env-vars.scm gambit/env-vars/env-vars\#.scm gambit/pr
 _nonstd@obj@: _nonstd.c
 	$(WITNESS_OBJECT) @BUILD_OBJ@ -D___LIBRARY
 
+_thread.c: $(THREAD_SOURCES)
 _thread@obj@: _thread.c
 	$(WITNESS_OBJECT) @BUILD_OBJ@ -D___LIBRARY
 
