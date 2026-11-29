@@ -315,12 +315,13 @@
   #!void)
 
 ;;;----------------------------------------------------------------------------
-;;; Poison-Free Single-Initialization Cell (fiber-once)
+;;; Poison-Free Waiter-Bit Single-Initialization Cell (fiber-once)
 ;;;
-;;; State encoding:
-;;;   0 = UNINIT, 1 = RUNNING (unique CAS winner), 2 = DONE
-;;; If the winning initializer raises or unwinds non-locally, state rolls back
-;;; to 0 and all parked waiters are woken so the next caller retries cleanly.
+;;; Single-word 4-state encoding in `state` (128B-padded atomic fixnum):
+;;;   0 = UNINIT, 1 = RUNNING (no waiters), 2 = DONE, 3 = RUNNING_WAITERS
+;;; Uncontended commit CAS(1 -> 2) and poison-free rollback CAS(1 -> 0) bypass
+;;; `once.lock` completely; contended transitions from state 3 store the target
+;;; state and wake all parked waiters under `once.lock`.
 
 (define-type fiber-once
   id: 8B1F3A70-9C24-4D6B-A5E1-F1B00000000F
@@ -350,11 +351,35 @@
       (%fonce-val once)
       default))
 
-(define (%once-wake-all! once val)
-  (let ((lock (%fonce-lock once))
+;; Uncontended release CAS(1 -> 2): returns #t when zero waiters were parked.
+(define (%fonce-commit-fast-c! once)
+  (macro-if-c-compiled
+   (##c-code
+    "___WORD *___f = ___BODY_AS(___ARG1, ___tSTRUCTURE);
+     ___VOLATILE ___WORD *___p = ___CAST(___VOLATILE ___WORD*, ___BODY_AS(___f[1], ___tVECTOR));
+     ___RESULT = (___atomic_word_cas(___p, ___FIX(1), ___FIX(2), 2) == ___FIX(1))
+                 ? ___TRU : ___FAL;"
+    once)
+   (fx= (%fxatom-cas-seq! (%fonce-state once) 1 2) 1)))
+
+;; Uncontended release CAS(1 -> 0): returns #t when zero waiters were parked.
+(define (%fonce-rollback-fast-c! once)
+  (macro-if-c-compiled
+   (##c-code
+    "___WORD *___f = ___BODY_AS(___ARG1, ___tSTRUCTURE);
+     ___VOLATILE ___WORD *___p = ___CAST(___VOLATILE ___WORD*, ___BODY_AS(___f[1], ___tVECTOR));
+     ___RESULT = (___atomic_word_cas(___p, ___FIX(1), ___FIX(0), 2) == ___FIX(1))
+                 ? ___TRU : ___FAL;"
+    once)
+   (fx= (%fxatom-cas-seq! (%fonce-state once) 1 0) 1)))
+
+(define (%once-finish-contended! once new-state wake-val)
+  (let ((state (%fonce-state once))
+        (lock (%fonce-lock once))
         (wq (%fonce-wait-q once))
         (woken '()))
     (%spin-lock! lock)
+    (%fxatom-set-seq! state new-state)
     (let drain ()
       (if (not (%wq-empty? wq))
           (begin
@@ -364,7 +389,7 @@
     (let wake ((ws woken))
       (if (pair? ws)
           (let ((fk (car ws)))
-            (%fk-val-set! fk val)
+            (%fk-val-set! fk wake-val)
             (%wake-fk! fk)
             (wake (cdr ws)))))))
 
@@ -374,21 +399,31 @@
          (fk (%alloc-fk! ctx raw-k tc #f))
          (state (%fonce-state once))
          (lock (%fonce-lock once))
-         (wq (%fonce-wait-q once)))
+         (wq (%fonce-wait-q once))
+         (park? #f))
     (%nursery-flush! ctx)
     (if tc (%set-tc! #f))
     (%spin-lock! lock)
-    (%seq-cst-fence!)
-    (if (not (fx= (%fxatom-load-seq state) 1))
+    (let loop ()
+      (let ((s (%fxatom-load-acq state)))
+        (cond
+          ((fx= s 1)
+           (if (fx= (%fxatom-cas-seq! state 1 3) 1)
+               (set! park? #t)
+               (loop)))
+          ((fx= s 3)
+           (set! park? #t))
+          (else #!void))))
+    (if park?
+        (begin
+          (%wq-push! wq fk)
+          (%spin-unlock! lock)
+          (%sched-switch-next! ctx))
         (begin
           (%spin-unlock! lock)
           (%free-fk! ctx fk)
           (if tc (%set-tc! tc))
-          (##continuation-return raw-k 'retry))
-        (begin
-          (%wq-push! wq fk)
-          (%spin-unlock! lock)
-          (%sched-switch-next! ctx)))))
+          (%return-oneshot! raw-k 'retry)))))
 
 (define (fiber-once-call! once thunk)
   (if (not (fiber-once? once))
@@ -402,22 +437,21 @@
           ((fx= s 2)
            (%fonce-val once))
           ((fx= s 0)
-           (if (fx= (%fxatom-cas-seq! state 0 1) 0)
+           (if (fx= (%fxatom-cas-acq! state 0 1) 0)
                (let ((committed? #f)
                      (res #f))
                  (with-finally
                   (lambda ()
                     (set! res (thunk))
                     (%fonce-val-set! once res)
-                    (%fxatom-set-seq! state 2)
                     (set! committed? #t)
-                    (%once-wake-all! once #t)
+                    (if (not (%fonce-commit-fast-c! once))
+                        (%once-finish-contended! once 2 #t))
                     res)
                   (lambda ()
                     (if (not committed?)
-                        (begin
-                          (%fxatom-set-seq! state 0)
-                          (%once-wake-all! once #f))))))
+                        (if (not (%fonce-rollback-fast-c! once))
+                            (%once-finish-contended! once 0 #f))))))
                (loop)))
           (else
            (if (%worker-ctx? (%carrier-wctx))

@@ -366,6 +366,59 @@
      (fiber-sleep! 0.005)
      (fiber-ticker-stop! tk)
      (test-assert (eof-object? (fiber-recv! ch)))
-     (test-assert (< (- (real-time) t0) 0.5)))))
+     (test-assert (< (- (real-time) t0) 0.5)))
+
+   ;; Zero-allocation inline fiber-select fast-poll tests:
+   ;; 1. Fair carrier-local rotation across 4 ready channels inside fiber-select macro
+   (let ((c0 (make-fiber-channel 4))
+         (c1 (make-fiber-channel 4))
+         (c2 (make-fiber-channel 4))
+         (c3 (make-fiber-channel 4))
+         (hits (make-vector 4 0)))
+     (fiber-try-send! c0 0)
+     (fiber-try-send! c1 1)
+     (fiber-try-send! c2 2)
+     (fiber-try-send! c3 3)
+     (let lp ((k 0))
+       (if (fx< k 160)
+           (let ((idx (fiber-select
+                        (recv: c0 (v) (fiber-try-send! c0 v) 0)
+                        (recv: c1 (v) (fiber-try-send! c1 v) 1)
+                        (recv: c2 (v) (fiber-try-send! c2 v) 2)
+                        (recv: c3 (v) (fiber-try-send! c3 v) 3))))
+             (vector-set! hits idx (fx+ (vector-ref hits idx) 1))
+             (lp (fx+ k 1)))))
+     (test-equal 40 (vector-ref hits 0))
+     (test-equal 40 (vector-ref hits 1))
+     (test-equal 40 (vector-ref hits 2))
+     (test-equal 40 (vector-ref hits 3)))
+
+   ;; 2. Exact once-only evaluation of channel/value expressions + default-only + timeout validation
+   (let ((evals 0)
+         (c0 (make-fiber-channel 1))
+         (c1 (make-fiber-channel 1)))
+     (fiber-try-send! c1 'ok)
+     (test-equal 'only-def (fiber-select (default: 'only-def)))
+     (test-equal 'ok
+       (fiber-select
+         (recv: (begin (set! evals (fx+ evals 1)) c0) (v) v)
+         (recv: (begin (set! evals (fx+ evals 1)) c1) (v) v)
+         (timeout: 0 'to)))
+     (test-equal 2 evals)
+     (test-equal 'to
+       (fiber-select
+         (recv: c0 (v) v)
+         (recv: c1 (v) v)
+         (timeout: 0 'to)))
+     ;; Negative timeout still raises even if a channel is ready
+     (fiber-try-send! c0 'ready)
+     (test-equal #t
+       (with-exception-catcher (lambda (e) #t)
+         (lambda ()
+           (fiber-select
+             (recv: c0 (v) v)
+             (timeout: -0.1 'bad))
+           #f)))
+     (test-equal 'ready (fiber-try-recv! c0 #f)))))
 
 ;;;============================================================================

@@ -197,7 +197,8 @@ fiber-oneshot-ready?
 
 ))
 
-;; Ergonomic multi-channel select syntax:
+;; Ergonomic multi-channel select syntax with zero-allocation inline rotating
+;; fast poll (falls back to fiber-select-ops only when all clauses miss):
 ;;   (fiber-select
 ;;     (recv: ch1 (v) body ...)
 ;;     (send: ch2 expr () body ...)
@@ -208,56 +209,170 @@ fiber-oneshot-ready?
     (let ((forms (##source-code src)))
       (if (##not (##pair? (##cdr forms)))
           (##raise-expression-parsing-exception 'ill-formed-special-form src)
-          (let loop ((cs (##cdr forms)) (idx 0) (ops '()) (cases '())
-                     (def-thunk #f) (to-secs #f) (to-thunk #f))
+          (let loop ((cs (##cdr forms)) (idx 0) (clauses '())
+                     (def-body #f) (to-secs #f) (to-body #f))
             (if (##null? cs)
-                (let ((ops-expr (##cons 'list (##reverse ops)))
-                      (idx-sym (##gensym 'sel-idx))
-                      (val-sym (##gensym 'sel-val)))
-                  (##list 'call-with-values
-                          (##list 'lambda '()
-                                  (##list 'gambit/fiber#fiber-select-ops
-                                          ops-expr
-                                          def-thunk
-                                          to-secs
-                                          to-thunk))
-                          (##list 'lambda (##list idx-sym val-sym)
-                                  (if (##null? cases)
-                                      val-sym
-                                      (let build ((rev-cs (##reverse cases)))
-                                        (if (##null? rev-cs)
-                                            val-sym
-                                            (let ((entry (##car rev-cs)))
+                (let ((rev-clauses (##reverse clauses))
+                      (k idx))
+                  (if (##fx= k 0)
+                      (cond
+                        (def-body (##cons 'begin def-body))
+                        (to-secs
+                         (let ((idx-sym (##gensym 'sel-idx))
+                               (val-sym (##gensym 'sel-val)))
+                           (##list 'call-with-values
+                                   (##list 'lambda '()
+                                           (##list 'gambit/fiber#fiber-select-ops
+                                                   ''() #f to-secs
+                                                   (##list 'lambda '()
+                                                           (##list 'values -2
+                                                                   (##cons 'begin to-body)))))
+                                   (##list 'lambda (##list idx-sym val-sym) val-sym))))
+                        (else
+                         (##raise-expression-parsing-exception 'ill-formed-special-form src)))
+                      (let* ((to-sym (if to-secs (##gensym 'sel-to) #f))
+                             (bindings
+                              (let blp ((xs rev-clauses) (acc '()))
+                                (if (##null? xs)
+                                    (##reverse (if to-sym (##cons (##list to-sym to-secs) acc) acc))
+                                    (let ((cl (##car xs)))
+                                      (if (##eq? (##cadr cl) 'recv)
+                                          (blp (##cdr xs)
+                                               (##cons (##list (##caddr cl) (##cadddr cl)) acc))
+                                          (let* ((ch-s (##caddr cl))
+                                                 (ch-e (##cadddr cl))
+                                                 (rest (##cddddr cl))
+                                                 (v-s (##car rest))
+                                                 (v-e (##cadr rest)))
+                                            (blp (##cdr xs)
+                                                 (##cons (##list v-s v-e)
+                                                         (##cons (##list ch-s ch-e) acc)))))))))
+                             (ops-expr
+                              (##cons 'list
+                                      (let olp ((xs rev-clauses) (acc '()))
+                                        (if (##null? xs)
+                                            (##reverse acc)
+                                            (let ((cl (##car xs)))
+                                              (if (##eq? (##cadr cl) 'recv)
+                                                  (olp (##cdr xs)
+                                                       (##cons (##list 'cons ''recv (##caddr cl)) acc))
+                                                  (olp (##cdr xs)
+                                                       (##cons (##list 'list ''send (##caddr cl) (##car (##cddddr cl))) acc))))))))
+                             (idx-sym (##gensym 'sel-idx))
+                             (val-sym (##gensym 'sel-val))
+                             (slow-dispatch
+                              (let build ((xs rev-clauses))
+                                (if (##null? xs)
+                                    val-sym
+                                    (let* ((cl (##car xs))
+                                           (ci (##car cl)))
+                                      (##list 'if
+                                              (##list '##fx= idx-sym ci)
+                                              (if (##eq? (##cadr cl) 'recv)
+                                                  (let* ((rest (##cddddr cl))
+                                                         (bind (##car rest))
+                                                         (body (##cdr rest)))
+                                                    (##cons 'let (##cons (##list (##list (##car bind) val-sym)) body)))
+                                                  (let ((body (##cddr (##cddddr cl))))
+                                                    (##cons 'begin body)))
+                                              (build (##cdr xs)))))))
+                             (fallback-expr
+                              (cond
+                                (def-body
+                                 (##cons 'begin def-body))
+                                (to-sym
+                                 (##list 'if
+                                         (##list '<= to-sym 0)
+                                         (##cons 'begin to-body)
+                                         (##list 'call-with-values
+                                                 (##list 'lambda '()
+                                                         (##list 'gambit/fiber#fiber-select-ops
+                                                                 ops-expr #f to-sym
+                                                                 (##list 'lambda '()
+                                                                         (##list 'values -2
+                                                                                 (##cons 'begin to-body)))))
+                                                 (##list 'lambda (##list idx-sym val-sym) slow-dispatch))))
+                                (else
+                                 (##list 'call-with-values
+                                         (##list 'lambda '()
+                                                 (##list 'gambit/fiber#fiber-select-ops ops-expr #f #f #f))
+                                         (##list 'lambda (##list idx-sym val-sym) slow-dispatch)))))
+                             (lp-sym (##gensym 'sel-lp))
+                             (step-sym (##gensym 'sel-step))
+                             (cur-sym (##gensym 'sel-cur))
+                             (v-sym (##gensym 'sel-v))
+                             (start-expr (if (##fx= k 1) 0 (##list 'gambit/fiber/select#%select-fast-start k)))
+                             (poll-cases
+                              (let plp ((xs rev-clauses))
+                                (let* ((cl (##car xs))
+                                       (ci (##car cl))
+                                       (next-i (if (##fx= (##fx+ ci 1) k) 0 (##fx+ ci 1)))
+                                       (try-branch
+                                        (if (##eq? (##cadr cl) 'recv)
+                                            (let* ((ch-s (##caddr cl))
+                                                   (rest (##cddddr cl))
+                                                   (bind (##car rest))
+                                                   (body (##cdr rest)))
+                                              (##list 'let
+                                                      (##list (##list v-sym
+                                                                      (##list 'gambit/fiber#fiber-try-recv!
+                                                                              ch-s
+                                                                              'gambit/fiber/select#%SEL-EMPTY)))
+                                                      (##list 'if
+                                                              (##list '##not
+                                                                      (##list '##eq? v-sym 'gambit/fiber/select#%SEL-EMPTY))
+                                                              (##cons 'let (##cons (##list (##list (##car bind) v-sym)) body))
+                                                              (##list lp-sym (##list '##fx+ step-sym 1) next-i))))
+                                            (let* ((ch-s (##caddr cl))
+                                                   (rest (##cddddr cl))
+                                                   (v-s (##car rest))
+                                                   (body (##cddr rest)))
                                               (##list 'if
-                                                      (##list '##fx= idx-sym (##car entry))
-                                                      (##list (##cdr entry) val-sym)
-                                                      (build (##cdr rev-cs))))))))))
+                                                      (##list 'gambit/fiber#fiber-try-send! ch-s v-s)
+                                                      (##cons 'begin body)
+                                                      (##list lp-sym (##list '##fx+ step-sym 1) next-i))))))
+                                  (if (##null? (##cdr xs))
+                                      try-branch
+                                      (##list 'if
+                                              (##list '##fx= cur-sym ci)
+                                              try-branch
+                                              (plp (##cdr xs)))))))
+                             (poll-loop
+                              (##list 'let lp-sym
+                                      (##list (##list step-sym 0)
+                                              (##list cur-sym start-expr))
+                                      (##list 'if
+                                              (##list '##fx= step-sym k)
+                                              fallback-expr
+                                              poll-cases)))
+                             (body-expr
+                              (if to-sym
+                                  (##list 'begin
+                                          (##list 'if
+                                                  (##list 'or
+                                                          (##list 'not (##list 'real? to-sym))
+                                                          (##list '< to-sym 0))
+                                                  (##list 'gambit/fiber#fiber-select-ops ''() #f to-sym #f))
+                                          poll-loop)
+                                  poll-loop)))
+                        (##list 'let bindings body-expr))))
                 (let ((c (##source-code (##car cs))))
                   (cond
                     ;; (default: body ...)
                     ((and (##pair? c)
                           (##eq? (##desourcify (##car c)) 'default:)
                           (##pair? (##cdr c)))
-                     (if (or def-thunk to-secs)
+                     (if (or def-body to-secs)
                          (##raise-expression-parsing-exception 'ill-formed-special-form src)
-                         (loop (##cdr cs) idx ops cases
-                               (##list 'lambda '()
-                                       (##list 'values -1
-                                               (##cons 'begin (##cdr c))))
-                               to-secs to-thunk)))
+                         (loop (##cdr cs) idx clauses (##cdr c) to-secs to-body)))
                     ;; (timeout: secs body ...)
                     ((and (##pair? c)
                           (##eq? (##desourcify (##car c)) 'timeout:)
                           (##pair? (##cdr c))
                           (##pair? (##cddr c)))
-                     (if (or def-thunk to-secs)
+                     (if (or def-body to-secs)
                          (##raise-expression-parsing-exception 'ill-formed-special-form src)
-                         (loop (##cdr cs) idx ops cases
-                               def-thunk
-                               (##cadr c)
-                               (##list 'lambda '()
-                                       (##list 'values -2
-                                               (##cons 'begin (##cddr c)))))))
+                         (loop (##cdr cs) idx clauses def-body (##cadr c) (##cddr c))))
                     ;; (recv: ch (v) body ...)
                     ((and (##pair? c)
                           (##eq? (##desourcify (##car c)) 'recv:)
@@ -270,9 +385,9 @@ fiber-oneshot-ready?
                        (if (and (##pair? bind) (##null? (##cdr bind)))
                            (loop (##cdr cs)
                                  (##fx+ idx 1)
-                                 (##cons (##list 'cons ''recv ch-expr) ops)
-                                 (##cons (##cons idx (##cons 'lambda (##cons bind body))) cases)
-                                 def-thunk to-secs to-thunk)
+                                 (##cons (##cons idx (##cons 'recv (##cons (##gensym 'sel-ch) (##cons ch-expr (##cons bind body)))))
+                                         clauses)
+                                 def-body to-secs to-body)
                            (##raise-expression-parsing-exception 'ill-formed-special-form src))))
                     ;; (send: ch val () body ...)
                     ((and (##pair? c)
@@ -284,14 +399,13 @@ fiber-oneshot-ready?
                      (let* ((ch-expr (##cadr c))
                             (val-expr (##caddr c))
                             (bind (##source-code (##cadddr c)))
-                            (body (##cddddr c))
-                            (ign (##gensym 'sel-sent)))
+                            (body (##cddddr c)))
                        (if (##null? bind)
                            (loop (##cdr cs)
                                  (##fx+ idx 1)
-                                 (##cons (##list 'list ''send ch-expr val-expr) ops)
-                                 (##cons (##cons idx (##cons 'lambda (##cons (##list ign) body))) cases)
-                                 def-thunk to-secs to-thunk)
+                                 (##cons (##cons idx (##cons 'send (##cons (##gensym 'sel-ch) (##cons ch-expr (##cons (##gensym 'sel-sv) (##cons val-expr body))))))
+                                         clauses)
+                                 def-body to-secs to-body)
                            (##raise-expression-parsing-exception 'ill-formed-special-form src))))
                     (else
                      (##raise-expression-parsing-exception 'ill-formed-special-form src))))))))))

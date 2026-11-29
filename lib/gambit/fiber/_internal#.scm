@@ -304,11 +304,13 @@
 (##namespace ("gambit/fiber/select#"
   %SEL-EMPTY
   %select-rr-cursor
+  %select-fast-start
   %select-reg-ready?
   %select-register-all!
   %select-unregister-all!
   %select-park-cont!
   %select-try-poll!
+  %select-build-regs
 ))
 
 (##namespace ("gambit/fiber/locks#"
@@ -363,7 +365,9 @@
   %fonce-val-set!
   %fonce-lock
   %fonce-wait-q
-  %once-wake-all!
+  %fonce-commit-fast-c!
+  %fonce-rollback-fast-c!
+  %once-finish-contended!
   %once-park-cont!
   %make-fiber-latch
   %flatch-count

@@ -1050,7 +1050,43 @@
        ;; Commit #f payload (distinguishable from custom default)
        (test-equal #f (fiber-once-call! o1 (lambda () #f)))
        (test-equal #t (fiber-once-done? o1))
-       (test-equal #f (fiber-once-try-get o1 'unset))))
+       (test-equal #f (fiber-once-try-get o1 'unset)))
+
+     ;; 10. 4-state waiter-bit fiber-once contended SMP commit & poison-free rollback stress
+     (let ((o-stress (make-fiber-once))
+           (attempts (make-atomic-fxbox 0))
+           (errs (make-atomic-fxbox 0))
+           (sum (make-atomic-fxbox 0)))
+       (with-nursery
+        (lambda (nu)
+          (let lp ((i 0))
+            (if (fx< i 12)
+                (begin
+                  (fiber-spawn
+                   (lambda ()
+                     (let retry ()
+                       (let ((r (with-exception-catcher
+                                 (lambda (e)
+                                   (atomic-fxbox+/fetch! errs 1)
+                                   'failed)
+                                 (lambda ()
+                                   (fiber-once-call!
+                                    o-stress
+                                    (lambda ()
+                                      (let ((k (fx+ (atomic-fxbox+/fetch! attempts 1) 1)))
+                                        (fiber-yield)
+                                        (if (fx<= k 2)
+                                            (raise 'transient)
+                                            777))))))))
+                         (if (eq? r 'failed)
+                             (retry)
+                             (atomic-fxbox+/fetch! sum r)))))
+                   nu)
+                  (lp (fx+ i 1)))))))
+       (test-equal 3 (atomic-fxbox-ref attempts))
+       (test-equal 2 (atomic-fxbox-ref errs))
+       (test-equal 9324 (atomic-fxbox-ref sum))
+       (test-equal 777 (fiber-once-try-get o-stress 'unset))))
    workers: w))
 
 ;;;============================================================================
