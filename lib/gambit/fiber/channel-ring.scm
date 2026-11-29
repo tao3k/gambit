@@ -64,7 +64,9 @@
   (tx-waiters   %ch-tx-waiters)  ;; 128B-padded count of parked senders
   (lock         %ch-lock)        ;; slow-path wait-lock (and cap==0 rendezvous lock)
   (recv-waiters %ch-recv-waiters)
-  (send-waiters %ch-send-waiters))
+  (send-waiters %ch-send-waiters)
+  (sel-recv-waiters %ch-sel-recv-waiters %ch-sel-recv-waiters-set!)
+  (sel-send-waiters %ch-sel-send-waiters %ch-sel-send-waiters-set!))
 
 (define (make-fiber-channel #!optional (capacity 16))
   (if (or (not (fixnum? capacity)) (fx< capacity 0))
@@ -96,7 +98,9 @@
        txw)
      (%make-fxatom 0)
      (%make-wait-q #f #f)
-     (%make-wait-q #f #f))))
+     (%make-wait-q #f #f)
+     '()
+     '())))
 
 (define (%ch-closed-rlx? ch)
   (not (fx= (fxand (%fxatom-load-rlx (%ch-tail ch)) 1) 0)))
@@ -356,6 +360,29 @@
                       (thread-yield!)
                       (loop 0)))))))))
 
+;; Attempt atomic one-shot wake/signal on a select waiter entry `(state-atom . fk)`.
+;; State machine:
+;;   0 = REGISTERING  -> CAS 0 -> 3 (EARLY_SIGNAL; registering fiber aborts cleanly)
+;;   1 = PARKED       -> CAS 1 -> 2 (CLAIMED; wakes fk at most once)
+;;   2 = CLAIMED / 3 = EARLY_SIGNAL -> already signaled (returns #f so caller wakes next)
+(define (%ch-sel-wake-entry! entry)
+  (let ((state (car entry)))
+    (let loop ()
+      (let ((s (%fxatom-load-seq state)))
+        (cond
+          ((fx= s 1)
+           (if (fx= (%fxatom-cas-seq! state 1 2) 1)
+               (let ((fk (cdr entry)))
+                 (%fk-val-set! fk #t)
+                 (%wake-fk! fk)
+                 #t)
+               (loop)))
+          ((fx= s 0)
+           (if (fx= (%fxatom-cas-seq! state 0 3) 0)
+               #t
+               (loop)))
+          (else #f))))))
+
 ;; Slow-path wakeups (called only when rx-fast/tx-fast occupied or waiter count > 0).
 ;; Wakes the popped peer immediately before tail-calling the reciprocal wakeup
 ;; so deep MPMC wakeup cascades execute in strictly O(1) stack space without
@@ -377,24 +404,35 @@
               (rwq (%ch-recv-waiters ch))
               (rxw (%ch-rx-waiters ch))
               (rk2 #f)
+              (sel #f)
               (item %CH-EMPTY))
           (%spin-lock! lock)
-          (if (not (%wq-empty? rwq))
-              (begin
-                (set! rk2 (%wq-pop! rwq))
-                (%fxatom-set-seq! rxw (fx- (##vector-ref rxw 0) 1))
-                (set! item (%vyukov-try-pop-or! ch %CH-EMPTY))))
+          (cond
+            ((not (%wq-empty? rwq))
+             (set! rk2 (%wq-pop! rwq))
+             (%fxatom-set-seq! rxw (fx- (##vector-ref rxw 0) 1))
+             (set! item (%vyukov-try-pop-or! ch %CH-EMPTY)))
+            ((pair? (%ch-sel-recv-waiters ch))
+             (let ((s (%ch-sel-recv-waiters ch)))
+               (set! sel (car s))
+               (%ch-sel-recv-waiters-set! ch (cdr s))
+               (%fxatom-set-seq! rxw (fx- (##vector-ref rxw 0) 1)))))
           (%spin-unlock! lock)
-          (if rk2
-              (if (not (eq? item %CH-EMPTY))
-                  (begin
-                    (%fk-val-set! rk2 item)
-                    (%wake-fk! rk2)
-                    (if (%ch-tx-any-waiters-seq? ch)
-                        (%ch-wake-one-sender! ch)))
-                  (begin
-                    (%fk-val-set! rk2 %CH-RETRY)
-                    (%wake-fk! rk2))))))))
+          (cond
+            (rk2
+             (if (not (eq? item %CH-EMPTY))
+                 (begin
+                   (%fk-val-set! rk2 item)
+                   (%wake-fk! rk2)
+                   (if (%ch-tx-any-waiters-seq? ch)
+                       (%ch-wake-one-sender! ch)))
+                 (begin
+                   (%fk-val-set! rk2 %CH-RETRY)
+                   (%wake-fk! rk2))))
+            (sel
+             (if (and (not (%ch-sel-wake-entry! sel))
+                      (%ch-rx-any-waiters-seq? ch))
+                 (%ch-wake-one-receiver! ch))))))))
 
 (define (%ch-wake-one-sender! ch)
   (let ((sk (%ch-try-pop-txfast-c! ch)))
@@ -412,22 +450,33 @@
               (swq (%ch-send-waiters ch))
               (txw (%ch-tx-waiters ch))
               (sk2 #f)
+              (sel #f)
               (pushed? #f))
           (%spin-lock! lock)
-          (if (not (%wq-empty? swq))
-              (begin
-                (set! sk2 (%wq-pop! swq))
-                (%fxatom-set-seq! txw (fx- (##vector-ref txw 0) 1))
-                (if (not (%ch-closed-rlx? ch))
-                    (set! pushed? (%vyukov-try-push! ch (%fk-val sk2))))))
+          (cond
+            ((not (%wq-empty? swq))
+             (set! sk2 (%wq-pop! swq))
+             (%fxatom-set-seq! txw (fx- (##vector-ref txw 0) 1))
+             (if (not (%ch-closed-rlx? ch))
+                 (set! pushed? (%vyukov-try-push! ch (%fk-val sk2)))))
+            ((pair? (%ch-sel-send-waiters ch))
+             (let ((s (%ch-sel-send-waiters ch)))
+               (set! sel (car s))
+               (%ch-sel-send-waiters-set! ch (cdr s))
+               (%fxatom-set-seq! txw (fx- (##vector-ref txw 0) 1)))))
           (%spin-unlock! lock)
-          (if sk2
-              (if pushed?
-                  (begin
-                    (%fk-val-set! sk2 #t)
-                    (%wake-fk! sk2)
-                    (if (%ch-rx-any-waiters-seq? ch)
-                        (%ch-wake-one-receiver! ch)))
-                  (begin
-                    (%fk-val-set! sk2 %CH-RETRY)
-                    (%wake-fk! sk2))))))))
+          (cond
+            (sk2
+             (if pushed?
+                 (begin
+                   (%fk-val-set! sk2 #t)
+                   (%wake-fk! sk2)
+                   (if (%ch-rx-any-waiters-seq? ch)
+                       (%ch-wake-one-receiver! ch)))
+                 (begin
+                   (%fk-val-set! sk2 %CH-RETRY)
+                   (%wake-fk! sk2))))
+            (sel
+             (if (and (not (%ch-sel-wake-entry! sel))
+                      (%ch-tx-any-waiters-seq? ch))
+                 (%ch-wake-one-sender! ch))))))))

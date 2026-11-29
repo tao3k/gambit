@@ -37,9 +37,92 @@ fiber-try-send-batch!
 fiber-try-recv-batch!
 fiber-send-batch!
 fiber-recv-batch!
+fiber-select-ops
+fiber-select
 fiber-channel-close!
 fiber-channel-closed?
 
 ))
+
+;; Ergonomic multi-channel select syntax:
+;;   (fiber-select
+;;     (recv: ch1 (v) body ...)
+;;     (send: ch2 expr () body ...)
+;;     (default: body ...))
+(##define-syntax fiber-select
+  (lambda (src)
+    (let ((forms (##source-code src)))
+      (if (##not (##pair? (##cdr forms)))
+          (##raise-expression-parsing-exception 'ill-formed-special-form src)
+          (let loop ((cs (##cdr forms)) (idx 0) (ops '()) (cases '()) (def-thunk #f))
+            (if (##null? cs)
+                (let ((ops-expr (##cons 'list (##reverse ops)))
+                      (idx-sym (##gensym 'sel-idx))
+                      (val-sym (##gensym 'sel-val)))
+                  (##list 'call-with-values
+                          (##list 'lambda '()
+                                  (##list 'gambit/fiber#fiber-select-ops
+                                          ops-expr
+                                          def-thunk))
+                          (##list 'lambda (##list idx-sym val-sym)
+                                  (if (##null? cases)
+                                      val-sym
+                                      (let build ((rev-cs (##reverse cases)))
+                                        (if (##null? rev-cs)
+                                            val-sym
+                                            (let ((entry (##car rev-cs)))
+                                              (##list 'if
+                                                      (##list '##fx= idx-sym (##car entry))
+                                                      (##list (##cdr entry) val-sym)
+                                                      (build (##cdr rev-cs))))))))))
+                (let ((c (##source-code (##car cs))))
+                  (cond
+                    ;; (default: body ...)
+                    ((and (##pair? c)
+                          (##eq? (##desourcify (##car c)) 'default:)
+                          (##pair? (##cdr c)))
+                     (if def-thunk
+                         (##raise-expression-parsing-exception 'ill-formed-special-form src)
+                         (loop (##cdr cs) idx ops cases
+                               (##list 'lambda '()
+                                       (##list 'values -1
+                                               (##cons 'begin (##cdr c)))))))
+                    ;; (recv: ch (v) body ...)
+                    ((and (##pair? c)
+                          (##eq? (##desourcify (##car c)) 'recv:)
+                          (##pair? (##cdr c))
+                          (##pair? (##cddr c))
+                          (##pair? (##cdddr c)))
+                     (let* ((ch-expr (##cadr c))
+                            (bind (##source-code (##caddr c)))
+                            (body (##cdddr c)))
+                       (if (and (##pair? bind) (##null? (##cdr bind)))
+                           (loop (##cdr cs)
+                                 (##fx+ idx 1)
+                                 (##cons (##list 'cons ''recv ch-expr) ops)
+                                 (##cons (##cons idx (##cons 'lambda (##cons bind body))) cases)
+                                 def-thunk)
+                           (##raise-expression-parsing-exception 'ill-formed-special-form src))))
+                    ;; (send: ch val () body ...)
+                    ((and (##pair? c)
+                          (##eq? (##desourcify (##car c)) 'send:)
+                          (##pair? (##cdr c))
+                          (##pair? (##cddr c))
+                          (##pair? (##cdddr c))
+                          (##pair? (##cddddr c)))
+                     (let* ((ch-expr (##cadr c))
+                            (val-expr (##caddr c))
+                            (bind (##source-code (##cadddr c)))
+                            (body (##cddddr c))
+                            (ign (##gensym 'sel-sent)))
+                       (if (##null? bind)
+                           (loop (##cdr cs)
+                                 (##fx+ idx 1)
+                                 (##cons (##list 'list ''send ch-expr val-expr) ops)
+                                 (##cons (##cons idx (##cons 'lambda (##cons (##list ign) body))) cases)
+                                 def-thunk)
+                           (##raise-expression-parsing-exception 'ill-formed-special-form src))))
+                    (else
+                     (##raise-expression-parsing-exception 'ill-formed-special-form src))))))))))
 
 ;;;============================================================================

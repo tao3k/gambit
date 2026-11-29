@@ -19,6 +19,7 @@
 ;;;   - channel-send.scm (gambit/fiber/channel/send#) fused & slow-path send parkers
 ;;;   - channel-recv.scm (gambit/fiber/channel/recv#) fused & slow-path recv parkers
 ;;;   - channel.scm      (gambit/fiber/channel#)      fast-path dispatch & channel API
+;;;   - select.scm       (gambit/fiber/select#)       multi-channel fair select
 ;;;   - scheduler.scm    (gambit/fiber/scheduler#)    work-stealing trampoline & run-fibers
 
 (##supply-module gambit/fiber)
@@ -66,6 +67,7 @@
 (##include "channel-send.scm")
 (##include "channel-recv.scm")
 (##include "channel.scm")
+(##include "select.scm")
 (##include "scheduler.scm")
 
 ;;;============================================================================

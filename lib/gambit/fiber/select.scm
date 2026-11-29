@@ -1,0 +1,229 @@
+;;;============================================================================
+
+;;; File: "select.scm"
+
+;;; Copyright (c) 2026 by Gambit Contributors, All Rights Reserved.
+
+;;;============================================================================
+
+;;; Multi-Channel Fair Select (fiber-select-ops / fiber-select)
+;;;
+;;; Uses fair rotating non-blocking polling first (zero allocation on fast hit),
+;;; and on contention parks across all watched channels using single-lock-at-a-time
+;;; Dekker registration + an atomic one-shot claim CAS (`0 -> 1`) so concurrent
+;;; wakes across channels resume the fiber at most once with zero lost wakeups
+;;; and exact waiter-count cleanup.
+
+(define %SEL-EMPTY (list 'select-empty))
+(define %select-rr-cursor (%make-fxatom 0))
+
+;; Dekker readiness probe after seq_cst registration on `ch`.
+(define (%select-reg-ready? kind ch)
+  (if (%ch-closed-seq? ch)
+      #t
+      (let ((cap (%ch-cap ch)))
+        (if (eq? kind 'recv)
+            (if (fx> cap 0)
+                (fx> (fxarithmetic-shift-right (%fxatom-load-seq (%ch-tail ch)) 1)
+                     (%fxatom-load-seq (%ch-head ch)))
+                (if (%wq-head-acq (%ch-send-waiters ch)) #t #f))
+            (if (fx> cap 0)
+                (fx< (fx- (fxarithmetic-shift-right (%fxatom-load-seq (%ch-tail ch)) 1)
+                          (%fxatom-load-seq (%ch-head ch)))
+                     cap)
+                (if (%wq-head-acq (%ch-recv-waiters ch)) #t #f))))))
+
+;; Register `entry` = (state-atom . fk) on every unique (kind . ch) in `regs`
+;; one channel lock at a time (deadlock-free) with seq_cst waiter increments.
+(define (%select-register-all! regs entry)
+  (let loop ((rs regs))
+    (if (pair? rs)
+        (let* ((reg (car rs))
+               (kind (car reg))
+               (ch (cdr reg))
+               (lock (%ch-lock ch)))
+          (%spin-lock! lock)
+          (if (eq? kind 'recv)
+              (let ((rxw (%ch-rx-waiters ch)))
+                (%ch-sel-recv-waiters-set! ch (cons entry (%ch-sel-recv-waiters ch)))
+                (%fxatom-set-seq! rxw (fx+ (##vector-ref rxw 0) 1)))
+              (let ((txw (%ch-tx-waiters ch)))
+                (%ch-sel-send-waiters-set! ch (cons entry (%ch-sel-send-waiters ch)))
+                (%fxatom-set-seq! txw (fx+ (##vector-ref txw 0) 1))))
+          (%spin-unlock! lock)
+          (loop (cdr rs))))))
+
+;; Remove `entry` from every channel in `regs` where it is still linked,
+;; decrementing rx-waiters / tx-waiters ONLY when actually removed.
+(define (%select-unregister-all! regs entry)
+  (let loop ((rs regs))
+    (if (pair? rs)
+        (let* ((reg (car rs))
+               (kind (car reg))
+               (ch (cdr reg))
+               (lock (%ch-lock ch)))
+          (%spin-lock! lock)
+          (if (eq? kind 'recv)
+              (let rm ((cur (%ch-sel-recv-waiters ch)) (prev #f))
+                (cond
+                  ((null? cur) #!void)
+                  ((eq? (car cur) entry)
+                   (if prev
+                       (set-cdr! prev (cdr cur))
+                       (%ch-sel-recv-waiters-set! ch (cdr cur)))
+                   (let ((rxw (%ch-rx-waiters ch)))
+                     (%fxatom-set-seq! rxw (fx- (##vector-ref rxw 0) 1))))
+                  (else (rm (cdr cur) cur))))
+              (let rm ((cur (%ch-sel-send-waiters ch)) (prev #f))
+                (cond
+                  ((null? cur) #!void)
+                  ((eq? (car cur) entry)
+                   (if prev
+                       (set-cdr! prev (cdr cur))
+                       (%ch-sel-send-waiters-set! ch (cdr cur)))
+                   (let ((txw (%ch-tx-waiters ch)))
+                     (%fxatom-set-seq! txw (fx- (##vector-ref txw 0) 1))))
+                  (else (rm (cdr cur) cur)))))
+          (%spin-unlock! lock)
+          (loop (cdr rs))))))
+
+;; Multi-channel Dekker park continuation (4-state protocol):
+;;   0 = REGISTERING  (registering across channels; wakers transition 0 -> 3 without waking fk)
+;;   1 = PARKED       (all registrations complete; wakers CAS 1 -> 2 and call %wake-fk!)
+;;   2 = CLAIMED      (fk woken exactly once)
+;;   3 = EARLY_SIGNAL (signaled during registration; this fiber aborts & unregisters cleanly)
+(define (%select-park-cont! raw-k regs entry)
+  (let* ((ctx (%current-wctx))
+         (tc (%get-tc))
+         (fk (%alloc-fk! ctx raw-k tc #f))
+         (state (car entry)))
+    (%nursery-flush! ctx)
+    (if tc (%set-tc! #f))
+    (set-cdr! entry fk)
+    (%select-register-all! regs entry)
+    (%seq-cst-fence!)
+    (let rchk ((rs regs))
+      (cond
+        ((null? rs)
+         ;; Transition REGISTERING (0) -> PARKED (1). If a waker already set
+         ;; EARLY_SIGNAL (3) during registration, abort directly without switching.
+         (if (fx= (%fxatom-cas-seq! state 0 1) 0)
+             (%sched-switch-next! ctx)
+             (begin
+               (%select-unregister-all! regs entry)
+               (%free-fk! ctx fk)
+               (if tc (%set-tc! tc))
+               (##continuation-return raw-k 'aborted))))
+        ((%select-reg-ready? (caar rs) (cdar rs))
+         ;; Still in REGISTERING (0) or EARLY_SIGNAL (3) — no waker can call %wake-fk!
+         (%fxatom-set-seq! state 3)
+         (%select-unregister-all! regs entry)
+         (%free-fk! ctx fk)
+         (if tc (%set-tc! tc))
+         (##continuation-return raw-k 'aborted))
+        (else
+         (rchk (cdr rs)))))))
+
+;; Fair rotating non-blocking poll across ops vector of length n.
+;; Returns (values idx val) on hit, or (values -1 %SEL-EMPTY) if none ready.
+(define (%select-try-poll! ops-vec n start)
+  (let loop ((step 0))
+    (if (fx= step n)
+        (values -1 %SEL-EMPTY)
+        (let* ((idx (fxmodulo (fx+ start step) n))
+               (op (vector-ref ops-vec idx))
+               (kind (car op)))
+          (if (eq? kind 'recv)
+              (let* ((ch (cdr op))
+                     (v (fiber-try-recv! ch %SEL-EMPTY)))
+                (if (not (eq? v %SEL-EMPTY))
+                    (values idx v)
+                    (loop (fx+ step 1))))
+              (let* ((ch (cadr op))
+                     (val (caddr op)))
+                (if (fiber-try-send! ch val)
+                    (values idx #t)
+                    (loop (fx+ step 1)))))))))
+
+;; Procedural multi-channel select:
+;;   ops: list of `(cons 'recv ch)` or `(list 'send ch val)`
+;;   default-thunk (optional): invoked when no op is immediately ready
+;; Returns `(values idx val)` for the winning op (or default-thunk's return).
+(define (fiber-select-ops ops #!optional (default-thunk #f))
+  (if (and default-thunk (not (procedure? default-thunk)))
+      (error "fiber-select-ops: default-thunk must be a procedure or #f" default-thunk))
+  (if (null? ops)
+      (if default-thunk
+          (default-thunk)
+          (error "fiber-select-ops: empty ops list without default"))
+      ;; Validate ops and build compact vector + deduplicated (kind . ch) regs
+      (let ((n (length ops)))
+        (let ((ops-vec (make-vector n #f))
+              (regs '()))
+          (let vloop ((xs ops) (i 0))
+            (if (pair? xs)
+                (let ((op (car xs)))
+                  (if (not (pair? op))
+                      (error "fiber-select-ops: invalid op descriptor" op))
+                  (let ((kind (car op)))
+                    (cond
+                      ((eq? kind 'recv)
+                       (let ((ch (cdr op)))
+                         (if (not (fiber-channel? ch))
+                             (error "fiber-select-ops: recv op expected fiber-channel" ch))
+                         (vector-set! ops-vec i op)
+                         (let dup ((rs regs))
+                           (cond
+                             ((null? rs) (set! regs (cons (cons 'recv ch) regs)))
+                             ((and (eq? (caar rs) 'recv) (eq? (cdar rs) ch)) #!void)
+                             (else (dup (cdr rs)))))))
+                      ((eq? kind 'send)
+                       (if (not (and (pair? (cdr op)) (pair? (cddr op)) (null? (cdddr op))))
+                           (error "fiber-select-ops: send op must be (list 'send ch val)" op))
+                       (let ((ch (cadr op)))
+                         (if (not (fiber-channel? ch))
+                             (error "fiber-select-ops: send op expected fiber-channel" ch))
+                         (vector-set! ops-vec i op)
+                         (let dup ((rs regs))
+                           (cond
+                             ((null? rs) (set! regs (cons (cons 'send ch) regs)))
+                             ((and (eq? (caar rs) 'send) (eq? (cdar rs) ch)) #!void)
+                             (else (dup (cdr rs)))))))
+                      (else
+                       (error "fiber-select-ops: unknown op kind (expected 'recv or 'send)" kind))))
+                  (vloop (cdr xs) (fx+ i 1)))))
+          (let ((start (fxand (%fxatom-add-acqrel! %select-rr-cursor 1) #x3fffffff)))
+            ;; Fast path: single non-blocking poll pass
+            (call-with-values
+             (lambda () (%select-try-poll! ops-vec n start))
+             (lambda (idx val)
+               (if (fx>= idx 0)
+                   (values idx val)
+                   (if default-thunk
+                       (default-thunk)
+                       ;; Blocking path: park across all watched channels until ready
+                       (let ploop ((round 1) (aborts 0))
+                         (if (%worker-ctx? (%carrier-wctx))
+                             (let* ((entry (cons (%make-fxatom 0) #f))
+                                    (res (##continuation-capture %select-park-cont! regs entry)))
+                               (if (not (eq? res 'aborted))
+                                   (%select-unregister-all! regs entry))
+                               (call-with-values
+                                (lambda () (%select-try-poll! ops-vec n (fx+ start round)))
+                                (lambda (idx2 val2)
+                                  (if (fx>= idx2 0)
+                                      (values idx2 val2)
+                                      (let ((next-aborts (if (eq? res 'aborted) (fx+ aborts 1) 0)))
+                                        (if (fx>= next-aborts 4)
+                                            (begin
+                                              (fiber-yield)
+                                              (ploop (fx+ round 1) 0))
+                                            (ploop (fx+ round 1) next-aborts)))))))
+                             (begin
+                               (thread-yield!)
+                               (call-with-values
+                                (lambda () (%select-try-poll! ops-vec n (fx+ start round)))
+                                (lambda (idx2 val2)
+                                  (if (fx>= idx2 0)
+                                      (values idx2 val2)
+                                      (ploop (fx+ round 1) 0))))))))))))))))

@@ -1033,6 +1033,7 @@
       (error "fiber-channel-close!: expected fiber-channel" ch))
   (%ch-seal-tail-seq! ch)
   (let ((woken '())
+        (sel-woken '())
         (lock (%ch-lock ch))
         (rwq (%ch-recv-waiters ch))
         (swq (%ch-send-waiters ch))
@@ -1048,12 +1049,22 @@
           (begin
             (set! woken (cons (%wq-pop! rwq) woken))
             (rloop))))
+    (let ((sr (%ch-sel-recv-waiters ch)))
+      (if (pair? sr)
+          (begin
+            (set! sel-woken (append sr sel-woken))
+            (%ch-sel-recv-waiters-set! ch '()))))
     (%fxatom-set-seq! rxw 0)
     (let sloop ()
       (if (not (%wq-empty? swq))
           (begin
             (set! woken (cons (%wq-pop! swq) woken))
             (sloop))))
+    (let ((ss (%ch-sel-send-waiters ch)))
+      (if (pair? ss)
+          (begin
+            (set! sel-woken (append ss sel-woken))
+            (%ch-sel-send-waiters-set! ch '()))))
     (%fxatom-set-seq! txw 0)
     (%spin-unlock! lock)
     (let ((rk2 (%ch-try-pop-rxfast-c! ch)))
@@ -1066,4 +1077,9 @@
             (%fk-val-set! fk %CH-RETRY)
             (%wake-fk! fk)
             (wloop (cdr ws)))))
+    (let sloop2 ((ss sel-woken))
+      (if (pair? ss)
+          (begin
+            (%ch-sel-wake-entry! (car ss))
+            (sloop2 (cdr ss)))))
     #!void))

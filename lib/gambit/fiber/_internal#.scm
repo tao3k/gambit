@@ -222,6 +222,11 @@
   %ch-lock
   %ch-recv-waiters
   %ch-send-waiters
+  %ch-sel-recv-waiters
+  %ch-sel-recv-waiters-set!
+  %ch-sel-send-waiters
+  %ch-sel-send-waiters-set!
+  %ch-sel-wake-entry!
   fiber-channel
 ))
 
@@ -254,6 +259,16 @@
   %fiber-recv-wake-and-ret!
   %fiber-recv-park!
   %fiber-recv-slow!
+))
+
+(##namespace ("gambit/fiber/select#"
+  %SEL-EMPTY
+  %select-rr-cursor
+  %select-reg-ready?
+  %select-register-all!
+  %select-unregister-all!
+  %select-park-cont!
+  %select-try-poll!
 ))
 
 (##namespace ("gambit/fiber/scheduler#"
