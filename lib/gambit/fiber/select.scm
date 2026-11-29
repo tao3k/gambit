@@ -24,17 +24,18 @@
       (let ((cap (%ch-cap ch)))
         (if (eq? kind 'recv)
             (if (fx> cap 0)
-                (fx> (fxarithmetic-shift-right (%fxatom-load-seq (%ch-tail ch)) 1)
-                     (%fxatom-load-seq (%ch-head ch)))
+                (fx> (fxarithmetic-shift-right (%fxatom-load-seq (%ch-tail ch)) 2)
+                     (fxarithmetic-shift-right (%fxatom-load-seq (%ch-head ch)) 1))
                 (if (%wq-head-acq (%ch-send-waiters ch)) #t #f))
             (if (fx> cap 0)
-                (fx< (fx- (fxarithmetic-shift-right (%fxatom-load-seq (%ch-tail ch)) 1)
-                          (%fxatom-load-seq (%ch-head ch)))
+                (fx< (fx- (fxarithmetic-shift-right (%fxatom-load-seq (%ch-tail ch)) 2)
+                          (fxarithmetic-shift-right (%fxatom-load-seq (%ch-head ch)) 1))
                      cap)
                 (if (%wq-head-acq (%ch-recv-waiters ch)) #t #f))))))
 
 ;; Register `entry` = (state-atom . fk) on every unique (kind . ch) in `regs`
-;; one channel lock at a time (deadlock-free) with seq_cst waiter increments.
+;; one channel lock at a time (deadlock-free) with seq_cst waiter increments
+;; and waiter-bit publication in ch.tail / ch.head.
 (define (%select-register-all! regs entry)
   (let loop ((rs regs))
     (if (pair? rs)
@@ -46,10 +47,12 @@
           (if (eq? kind 'recv)
               (let ((rxw (%ch-rx-waiters ch)))
                 (%ch-sel-recv-waiters-set! ch (cons entry (%ch-sel-recv-waiters ch)))
-                (%fxatom-set-seq! rxw (fx+ (##vector-ref rxw 0) 1)))
+                (%fxatom-set-seq! rxw (fx+ (##vector-ref rxw 0) 1))
+                (%ch-set-rx-wait-bit! ch))
               (let ((txw (%ch-tx-waiters ch)))
                 (%ch-sel-send-waiters-set! ch (cons entry (%ch-sel-send-waiters ch)))
-                (%fxatom-set-seq! txw (fx+ (##vector-ref txw 0) 1))))
+                (%fxatom-set-seq! txw (fx+ (##vector-ref txw 0) 1))
+                (%ch-set-tx-wait-bit! ch)))
           (%spin-unlock! lock)
           (loop (cdr rs))))))
 

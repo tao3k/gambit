@@ -135,6 +135,20 @@ fiber-broadcast-close!
 fiber-broadcast-try-recv!
 fiber-broadcast-recv!
 
+make-fiber-cancel-token
+fiber-cancel-token?
+fiber-cancel-token-child
+fiber-cancel-token-cancelled?
+fiber-cancel-token-channel
+fiber-cancel-token-cancel!
+fiber-cancel-token-wait!
+
+make-fiber-notify
+fiber-notify?
+fiber-notify-one!
+fiber-notify-waiters!
+fiber-notify-wait!
+
 ))
 
 ;; Ergonomic multi-channel select syntax:

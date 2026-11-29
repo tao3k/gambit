@@ -382,18 +382,23 @@
          ___status = 1;
        } else {
          ___WORD *___n_f = ___BODY_AS(___ARG3, ___tSTRUCTURE);
-         ___VOLATILE ___WORD *___act_p = ___CAST(___VOLATILE ___WORD*, ___BODY_AS(___n_f[2], ___tVECTOR));
-         for (;;) {
-           ___WORD ___cur = ___INT(___atomic_word_load(___act_p, 1));
-           if (___cur <= 0) {
-             ___status = 2;
-             break;
-           }
-           if (___atomic_word_cas(___act_p, ___FIX(___cur), ___FIX(___cur + 32), 3) == ___FIX(___cur)) {
-             ___GC_WRITE_BARRIER(___ps, ___ARG1, &___ctx_f[13], ___ARG3);
-             ___WORD_STORE_RELAXED(&___ctx_f[13], ___ARG3);
-             ___ctx_f[14] = ___FIX(31);
-             break;
+         ___VOLATILE ___WORD *___canc_p = ___CAST(___VOLATILE ___WORD*, ___BODY_AS(___n_f[8], ___tVECTOR));
+         if (___INT(___atomic_word_load(___canc_p, 1)) == 2) {
+           ___status = 2;
+         } else {
+           ___VOLATILE ___WORD *___act_p = ___CAST(___VOLATILE ___WORD*, ___BODY_AS(___n_f[2], ___tVECTOR));
+           for (;;) {
+             ___WORD ___cur = ___INT(___atomic_word_load(___act_p, 1));
+             if (___cur <= 0) {
+               ___status = 2;
+               break;
+             }
+             if (___atomic_word_cas(___act_p, ___FIX(___cur), ___FIX(___cur + 32), 3) == ___FIX(___cur)) {
+               ___GC_WRITE_BARRIER(___ps, ___ARG1, &___ctx_f[13], ___ARG3);
+               ___WORD_STORE_RELAXED(&___ctx_f[13], ___ARG3);
+               ___ctx_f[14] = ___FIX(31);
+               break;
+             }
            }
          }
        }
@@ -403,7 +408,7 @@
      } else {
        ___VOLATILE ___WORD *___sp_p = ___CAST(___VOLATILE ___WORD*, ___BODY_AS(___ctx_f[4], ___tVECTOR));
        ___WORD ___cur_sp = ___INT(___WORD_LOAD_RELAXED(___CAST(___WORD*, ___sp_p)));
-       ___atomic_word_store(___sp_p, ___FIX(___cur_sp + 1), 2);
+       ___atomic_word_store(___sp_p, ___FIX(___cur_sp + 1), 0);
        ___SCMOBJ ___prev   = ___ctx_f[6];
        ___SCMOBJ ___prev_n = ___ctx_f[15];
        ___GC_WRITE_BARRIER(___ps, ___ARG1, &___ctx_f[6], ___ARG2);
@@ -491,7 +496,7 @@
       (let ((ctx (macro-thread-specific (##current-thread))))
         (if (not (%worker-ctx? ctx))
             (%outside-run-fibers-error!)
-            (let* ((pctx (%tc-capture-parallel-ctx))
+            (let* ((pctx (if (%get-tc) (%tc-capture-parallel-ctx) #f))
                    (task (if pctx
                              (lambda ()
                                (let* ((wctx (%carrier-wctx))
@@ -504,9 +509,7 @@
                       (error "fiber-spawn: expected nursery" n)
                       (if (not (eq? (%nursery-sched n) (%wctx-sched ctx)))
                           (error "fiber-spawn: nursery belongs to a different scheduler" n)
-                          (if (fx= (%fxatom-load-acq (%nursery-cancelled n)) 2)
-                              (error "fiber-spawn: nursery already closed" n)
-                              (let ((res (%fiber-spawn-push-c! ctx task n)))
-                                (if res (%fiber-spawn-slow! ctx task n res) #!void)))))
+                          (let ((res (%fiber-spawn-push-c! ctx task n)))
+                            (if res (%fiber-spawn-slow! ctx task n res) #!void))))
                   (let ((res (%fiber-spawn-push-c! ctx task #f)))
                     (if res (%fiber-spawn-slow! ctx task #f res) #!void))))))))

@@ -202,6 +202,10 @@
   %ch-closed-rlx?
   %ch-closed-seq?
   %ch-seal-tail-seq!
+  %ch-set-rx-wait-bit!
+  %ch-clear-rx-wait-bit!
+  %ch-set-tx-wait-bit!
+  %ch-clear-tx-wait-bit!
   %ch-drain-closed-or-eof!
   %ch-try-pop-rxfast-c!
   %ch-try-pop-txfast-c!
@@ -355,6 +359,17 @@
   %make-fiber-latch
   %flatch-count
   %flatch-done-ch
+  %make-fiber-notify
+  %fnot-mtx
+  %fnot-cv
+  %fnot-stored
+  %fnot-stored-set!
+  %fnot-waiters
+  %fnot-waiters-set!
+  %fnot-tickets
+  %fnot-tickets-set!
+  %fnot-bcast-gen
+  %fnot-bcast-gen-set!
 ))
 
 (##namespace ("gambit/fiber/pubsub#"
@@ -387,6 +402,13 @@
   %fbcrx-next-set!
   %fbcrx-lagged
   %fbcrx-lagged-set!
+  %make-fiber-cancel-token
+  %fctok-cancelled
+  %fctok-lock
+  %fctok-children
+  %fctok-children-set!
+  %fctok-done-ch
+  %fctok-done-ch-set!
 ))
 
 (##namespace ("gambit/fiber/sync#"
@@ -408,6 +430,9 @@
   %worker-try-steal
   %worker-poll-task
   %sched-switch-next!
+  %worker-finish-nursery-and-next-c!
+  %FK-TYPE-PROTO
+  %worker-run-nursery-loop
   %worker-run-task
   %sched-any-work-visible?
   %worker-dispatch

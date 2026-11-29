@@ -972,3 +972,116 @@
   (if (fx> (%fxatom-load-acq (%flatch-count latch)) 0)
       (fiber-recv! (%flatch-done-ch latch)))
   #!void)
+
+;;;----------------------------------------------------------------------------
+;;; Permit-Storing Event Notify (fiber-notify)
+;;;
+;;; Single-permit event notification supporting both `fiber-notify-one!` (stores
+;;; at most one permit when no waiters are parked, or wakes one parked waiter)
+;;; and `fiber-notify-waiters!` (wakes all currently parked waiters via monotonic
+;;; broadcast generation without storing a lingering permit).
+
+(define-type fiber-notify
+  id: 8B1F3A70-9C24-4D6B-A5E1-F1B000000016
+  constructor: %make-fiber-notify
+  predicate: fiber-notify?
+  (mtx       %fnot-mtx)
+  (cv        %fnot-cv)
+  (stored    %fnot-stored    %fnot-stored-set!)
+  (waiters   %fnot-waiters   %fnot-waiters-set!)
+  (tickets   %fnot-tickets   %fnot-tickets-set!)
+  (bcast-gen %fnot-bcast-gen %fnot-bcast-gen-set!))
+
+(define (make-fiber-notify)
+  (%make-fiber-notify (make-fiber-mutex) (make-fiber-condvar) #f 0 0 0))
+
+(define (fiber-notify-one! n)
+  (if (not (fiber-notify? n))
+      (error "fiber-notify-one!: expected fiber-notify" n))
+  (with-fiber-mutex
+   (%fnot-mtx n)
+   (lambda ()
+     (if (fx< (%fnot-tickets n) (%fnot-waiters n))
+         (begin
+           (%fnot-tickets-set! n (fx+ (%fnot-tickets n) 1))
+           (fiber-condvar-signal! (%fnot-cv n)))
+         (%fnot-stored-set! n #t))))
+  #!void)
+
+(define (fiber-notify-waiters! n)
+  (if (not (fiber-notify? n))
+      (error "fiber-notify-waiters!: expected fiber-notify" n))
+  (with-fiber-mutex
+   (%fnot-mtx n)
+   (lambda ()
+     (if (fx> (%fnot-waiters n) 0)
+         (begin
+           (%fnot-bcast-gen-set! n (fx+ (%fnot-bcast-gen n) 1))
+           (fiber-condvar-broadcast! (%fnot-cv n))))))
+  #!void)
+
+(define (fiber-notify-wait! n #!optional (timeout-secs #f) (timeout-val #f))
+  (if (not (fiber-notify? n))
+      (error "fiber-notify-wait!: expected fiber-notify" n))
+  (if (and timeout-secs (or (not (real? timeout-secs)) (< timeout-secs 0)))
+      (error "fiber-notify-wait!: expected non-negative real timeout or #f" timeout-secs))
+  (let ((mtx (%fnot-mtx n))
+        (cv (%fnot-cv n))
+        (deadline (if timeout-secs (+ (real-time) timeout-secs) #f)))
+    (with-fiber-mutex
+     mtx
+     (lambda ()
+       (if (%fnot-stored n)
+           (begin
+             (%fnot-stored-set! n #f)
+             #t)
+           (let ((my-gen (%fnot-bcast-gen n))
+                 (done? #f))
+             (%fnot-waiters-set! n (fx+ (%fnot-waiters n) 1))
+             (with-finally
+              (lambda ()
+                (let loop ()
+                  (cond
+                    ((fx> (%fnot-bcast-gen n) my-gen)
+                     (set! done? #t)
+                     (let ((w (fx- (%fnot-waiters n) 1)))
+                       (%fnot-waiters-set! n w)
+                       (if (fx> (%fnot-tickets n) w)
+                           (%fnot-tickets-set! n w)))
+                     #t)
+                    ((fx> (%fnot-tickets n) 0)
+                     (set! done? #t)
+                     (%fnot-tickets-set! n (fx- (%fnot-tickets n) 1))
+                     (%fnot-waiters-set! n (fx- (%fnot-waiters n) 1))
+                     #t)
+                    ((%fnot-stored n)
+                     (set! done? #t)
+                     (%fnot-stored-set! n #f)
+                     (%fnot-waiters-set! n (fx- (%fnot-waiters n) 1))
+                     #t)
+                    (deadline
+                     (let ((rem (- deadline (real-time))))
+                       (if (<= rem 0.0)
+                           (begin
+                             (set! done? #t)
+                             (let ((w (fx- (%fnot-waiters n) 1)))
+                               (%fnot-waiters-set! n w)
+                               (if (fx> (%fnot-tickets n) w)
+                                   (begin
+                                     (%fnot-tickets-set! n w)
+                                     (%fnot-stored-set! n #t))))
+                             timeout-val)
+                           (begin
+                             (fiber-condvar-wait! cv mtx rem)
+                             (loop)))))
+                    (else
+                     (fiber-condvar-wait! cv mtx)
+                     (loop)))))
+              (lambda ()
+                (if (not done?)
+                    (let ((w (fx- (%fnot-waiters n) 1)))
+                      (%fnot-waiters-set! n w)
+                      (if (fx> (%fnot-tickets n) w)
+                          (begin
+                            (%fnot-tickets-set! n w)
+                            (%fnot-stored-set! n #t)))))))))))))

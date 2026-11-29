@@ -24,84 +24,89 @@
    (##c-code
     "___WORD *___f = ___BODY_AS(___ARG1, ___tSTRUCTURE);
      ___VOLATILE ___WORD *___tail_p = ___CAST(___VOLATILE ___WORD*, ___BODY_AS(___f[5], ___tVECTOR));
-     if (___INT(___atomic_word_load(___tail_p, 1)) & 1) {
+     ___WORD ___raw_t0 = ___INT(___atomic_word_load(___tail_p, 0));
+     if (___raw_t0 & 1) {
        ___RESULT = ___FIX(6);
      } else {
        ___WORD ___cap = ___INT(___f[1]);
        if (___cap <= 0) {
          ___RESULT = ___FIX(4);
        } else {
-         ___SCMOBJ ___rxw_vec = ___f[7];
-         ___WORD *___rxw_base = ___BODY_AS(___rxw_vec, ___tVECTOR);
-         ___VOLATILE ___WORD *___rxw_p = ___CAST(___VOLATILE ___WORD*, ___rxw_base);
-         ___WORD *___rxf_p = ___rxw_base + 1;
+         ___VOLATILE ___WORD *___head_p = ___CAST(___VOLATILE ___WORD*, ___BODY_AS(___f[6], ___tVECTOR));
          ___SCMOBJ ___out = ___FAL;
          ___SCMOBJ ___woke = ___FAL;
          int ___done = 0;
-         /* Fast path A1: Lock-free single-waiter rx-fast direct handoff (0 spinlocks!) */
-         ___SCMOBJ ___rxf = ___gc_atomic_slot_load(___rxf_p, 1);
-         if (___rxf != ___FAL) {
-           ___VOLATILE ___WORD *___head_p = ___CAST(___VOLATILE ___WORD*, ___BODY_AS(___f[6], ___tVECTOR));
-           ___WORD ___raw_t = ___INT(___atomic_word_load(___tail_p, 4));
-           if ((___raw_t & 1) == 0 && (___raw_t >> 1) == ___INT(___atomic_word_load(___head_p, 4))) {
-             if (___gc_atomic_slot_cas(___ps, ___rxw_vec, ___rxf_p, ___rxf, ___FAL, 4,
-                                       ___EXT(___gc_write_barrier_slow),
-                                       ___EXT(___gc_satb_barrier_val)) == ___rxf) {
-               ___WORD *___rk_f = ___BODY_AS(___rxf, ___tSTRUCTURE);
-               ___GC_WRITE_BARRIER(___ps, ___rxf, &___rk_f[3], ___ARG2);
-               ___WORD_STORE_RELAXED(&___rk_f[3], ___ARG2);
-               ___woke = ___rxf;
-               ___done = 1;
-             }
-           }
-         }
-         /* Fast path A2: Fallback rwq direct handoff when >=2 concurrent receivers parked */
-         if (!___done && ___INT(___atomic_word_load(___rxw_p, 0)) > 0) {
-           ___VOLATILE ___WORD *___lock_p = ___CAST(___VOLATILE ___WORD*, ___BODY_AS(___f[9], ___tVECTOR));
-           int ___got_lock = 0;
-           int ___i;
-           for (___i = 0; ___i < 64; ___i++) {
-             if (___atomic_word_cas(___lock_p, ___FIX(0), ___FIX(1), 1) == ___FIX(0)) {
-               ___got_lock = 1;
-               break;
-             }
-#if defined(__aarch64__)
-             __asm__ __volatile__(\"yield\");
-#elif defined(__x86_64__) || defined(__i386__)
-             __asm__ __volatile__(\"pause\");
-#endif
-           }
-           if (!___got_lock) {
-             ___out = ___FIX(5);
-             ___done = 1;
-           } else {
-             ___SCMOBJ ___rwq = ___f[10];
-             ___WORD *___rwq_f = ___BODY_AS(___rwq, ___tSTRUCTURE);
-             ___SCMOBJ ___rk = ___rwq_f[1];
-             if (___rk != ___FAL) {
-               ___VOLATILE ___WORD *___head_p = ___CAST(___VOLATILE ___WORD*, ___BODY_AS(___f[6], ___tVECTOR));
-               ___WORD ___raw_t = ___INT(___atomic_word_load(___tail_p, 1));
-               ___WORD ___h = ___INT(___atomic_word_load(___head_p, 1));
-               if ((___raw_t & 1) == 0 && (___raw_t >> 1) == ___h) {
-                 ___WORD *___rk_f = ___BODY_AS(___rk, ___tSTRUCTURE);
-                 ___SCMOBJ ___nxt = ___rk_f[4];
-                 ___GC_WRITE_BARRIER(___ps, ___rk, &___rk_f[4], ___FAL);
-                 ___WORD_STORE_RELAXED(&___rk_f[4], ___FAL);
-                 ___GC_WRITE_BARRIER(___ps, ___rwq, &___rwq_f[1], ___nxt);
-                 ___WORD_STORE_RELAXED(&___rwq_f[1], ___nxt);
-                 if (___nxt == ___FAL) {
-                   ___GC_WRITE_BARRIER(___ps, ___rwq, &___rwq_f[2], ___FAL);
-                   ___WORD_STORE_RELAXED(&___rwq_f[2], ___FAL);
+         /* Only touch rxw/rxf cache line when rx_wait bit (bit 1 of tail) is set! */
+         if (___raw_t0 & 2) {
+           ___SCMOBJ ___rxw_vec = ___f[7];
+           ___WORD *___rxw_base = ___BODY_AS(___rxw_vec, ___tVECTOR);
+           ___VOLATILE ___WORD *___rxw_p = ___CAST(___VOLATILE ___WORD*, ___rxw_base);
+           ___WORD *___rxf_p = ___rxw_base + 1;
+           /* Fast path A1: Lock-free single-waiter rx-fast direct handoff (0 spinlocks!) */
+           ___SCMOBJ ___rxf = ___gc_atomic_slot_load(___rxf_p, 0);
+           if (___rxf != ___FAL) {
+             ___WORD ___raw_h = ___INT(___atomic_word_load(___head_p, 1));
+             if ((___raw_t0 >> 2) == (___raw_h >> 1)) {
+               if (___gc_atomic_slot_cas(___ps, ___rxw_vec, ___rxf_p, ___rxf, ___FAL, 3,
+                                         ___EXT(___gc_write_barrier_slow),
+                                         ___EXT(___gc_satb_barrier_val)) == ___rxf) {
+                 ___WORD *___rk_f = ___BODY_AS(___rxf, ___tSTRUCTURE);
+                 if (___EXPECT_FALSE(___ps->mem.satb_active_ != 0) || ___MEM_ALLOCATED(___ARG2)) {
+                   ___GC_WRITE_BARRIER(___ps, ___rxf, &___rk_f[3], ___ARG2);
                  }
-                 ___GC_WRITE_BARRIER(___ps, ___rk, &___rk_f[3], ___ARG2);
                  ___WORD_STORE_RELAXED(&___rk_f[3], ___ARG2);
-                 ___WORD ___cur_rxw = ___INT(___WORD_LOAD_RELAXED(___CAST(___WORD*, ___rxw_p)));
-                 ___atomic_word_store(___rxw_p, ___FIX(___cur_rxw - 1), 4);
-                 ___woke = ___rk;
+                 ___woke = ___rxf;
                  ___done = 1;
                }
              }
-             ___atomic_word_store(___lock_p, ___FIX(0), 2);
+           }
+           /* Fast path A2: Fallback rwq direct handoff when >=2 concurrent receivers parked */
+           if (!___done && ___INT(___atomic_word_load(___rxw_p, 0)) > 0) {
+             ___VOLATILE ___WORD *___lock_p = ___CAST(___VOLATILE ___WORD*, ___BODY_AS(___f[9], ___tVECTOR));
+             int ___got_lock = 0;
+             int ___i;
+             for (___i = 0; ___i < 64; ___i++) {
+               if (___atomic_word_cas(___lock_p, ___FIX(0), ___FIX(1), 1) == ___FIX(0)) {
+                 ___got_lock = 1;
+                 break;
+               }
+#if defined(__aarch64__)
+               __asm__ __volatile__(\"yield\");
+#elif defined(__x86_64__) || defined(__i386__)
+               __asm__ __volatile__(\"pause\");
+#endif
+             }
+             if (!___got_lock) {
+               ___out = ___FIX(5);
+               ___done = 1;
+             } else {
+               ___SCMOBJ ___rwq = ___f[10];
+               ___WORD *___rwq_f = ___BODY_AS(___rwq, ___tSTRUCTURE);
+               ___SCMOBJ ___rk = ___rwq_f[1];
+               if (___rk != ___FAL) {
+                 ___WORD ___raw_t = ___INT(___atomic_word_load(___tail_p, 1));
+                 ___WORD ___raw_h = ___INT(___atomic_word_load(___head_p, 1));
+                 if ((___raw_t & 1) == 0 && (___raw_t >> 2) == (___raw_h >> 1)) {
+                   ___WORD *___rk_f = ___BODY_AS(___rk, ___tSTRUCTURE);
+                   ___SCMOBJ ___nxt = ___rk_f[4];
+                   ___GC_WRITE_BARRIER(___ps, ___rk, &___rk_f[4], ___FAL);
+                   ___WORD_STORE_RELAXED(&___rk_f[4], ___FAL);
+                   ___GC_WRITE_BARRIER(___ps, ___rwq, &___rwq_f[1], ___nxt);
+                   ___WORD_STORE_RELAXED(&___rwq_f[1], ___nxt);
+                   if (___nxt == ___FAL) {
+                     ___GC_WRITE_BARRIER(___ps, ___rwq, &___rwq_f[2], ___FAL);
+                     ___WORD_STORE_RELAXED(&___rwq_f[2], ___FAL);
+                   }
+                   ___GC_WRITE_BARRIER(___ps, ___rk, &___rk_f[3], ___ARG2);
+                   ___WORD_STORE_RELAXED(&___rk_f[3], ___ARG2);
+                   ___WORD ___cur_rxw = ___INT(___WORD_LOAD_RELAXED(___CAST(___WORD*, ___rxw_p)));
+                   ___atomic_word_store(___rxw_p, ___FIX(___cur_rxw - 1), 4);
+                   ___woke = ___rk;
+                   ___done = 1;
+                 }
+               }
+               ___atomic_word_store(___lock_p, ___FIX(0), 2);
+             }
            }
          }
          if (___woke != ___FAL) {
@@ -133,27 +138,38 @@
            ___out = ___FIX(3);
            int ___tries;
            for (___tries = 0; ___tries < 64; ___tries++) {
-             ___WORD ___raw_t = ___INT(___atomic_word_load(___tail_p, 0));
+             ___WORD ___raw_t = (___tries == 0) ? ___raw_t0 : ___INT(___atomic_word_load(___tail_p, 0));
              if (___raw_t & 1) {
                ___out = ___FIX(6);
                break;
              }
-             ___WORD ___pos = ___raw_t >> 1;
+             ___WORD ___pos = ___raw_t >> 2;
              ___WORD ___idx = (___mask >= 0) ? (___pos & ___mask) : (___pos % ___cap);
              ___WORD ___s   = ___INT(___atomic_word_load(___seq_p + ___idx, 1));
              ___WORD ___exp = ___pos << 1;
              ___WORD ___dif = ___s - ___exp;
              if (___dif == 0) {
-               if (___atomic_word_cas(___tail_p, ___FIX(___raw_t), ___FIX((___pos + 1) << 1), 0) == ___FIX(___raw_t)) {
+               ___WORD ___new_t = ((___pos + 1) << 2) | (___raw_t & 2);
+               if (___atomic_word_cas(___tail_p, ___FIX(___raw_t), ___FIX(___new_t), 0) == ___FIX(___raw_t)) {
                  ___WORD *___slot = ___buf_p + ___idx;
-                 ___GC_WRITE_BARRIER(___ps, ___buf, ___slot, ___val);
+                 if (___EXPECT_FALSE(___ps->mem.satb_active_ != 0) || ___MEM_ALLOCATED(___val)) {
+                   ___GC_WRITE_BARRIER(___ps, ___buf, ___slot, ___val);
+                 }
                  ___WORD_STORE_RELAXED(___slot, ___val);
-                 ___atomic_word_store(___seq_p + ___idx, ___FIX(___exp + 1), 4);
-                 ___out = (___gc_atomic_slot_load(___rxf_p, 4) != ___FAL ||
-                           ___INT(___atomic_word_load(___rxw_p, 4)) > 0) ? ___FIX(1) : ___TRU;
+                 ___atomic_word_store(___seq_p + ___idx, ___FIX(___exp + 1), 2);
+                 ___out = (___raw_t & 2) ? ___FIX(1) : ___TRU;
                  break;
                }
              } else if (___dif < 0) {
+               ___WORD ___hp = ___INT(___atomic_word_load(___head_p, 0)) >> 1;
+               if (___pos - ___hp < ___cap) {
+#if defined(__aarch64__)
+                 __asm__ __volatile__(\"yield\");
+#elif defined(__x86_64__) || defined(__i386__)
+                 __asm__ __volatile__(\"pause\");
+#endif
+                 continue;
+               }
                ___out = ___FIX(2);
                break;
              }
@@ -175,9 +191,9 @@
                    (%spin-lock! lock)
                    (if (and (not (%wq-empty? rwq))
                             (let* ((raw-t (%fxatom-load-acq (%ch-tail ch)))
-                                   (h (%fxatom-load-acq (%ch-head ch))))
+                                   (h (fxarithmetic-shift-right (%fxatom-load-acq (%ch-head ch)) 1)))
                               (and (fx= (fxand raw-t 1) 0)
-                                   (fx= (fxarithmetic-shift-right raw-t 1) h))))
+                                   (fx= (fxarithmetic-shift-right raw-t 2) h))))
                        (begin
                          (set! rk (%wq-pop! rwq))
                          (%fk-val-set! rk val)
@@ -209,40 +225,37 @@
        ___VOLATILE ___WORD *___seq_p  = ___CAST(___VOLATILE ___WORD*, ___BODY_AS(___f[4], ___tVECTOR));
        ___VOLATILE ___WORD *___tail_p = ___CAST(___VOLATILE ___WORD*, ___BODY_AS(___f[5], ___tVECTOR));
        ___VOLATILE ___WORD *___head_p = ___CAST(___VOLATILE ___WORD*, ___BODY_AS(___f[6], ___tVECTOR));
-       ___WORD *___rxw_base = ___BODY_AS(___f[7], ___tVECTOR);
-       ___VOLATILE ___WORD *___rxw_p = ___CAST(___VOLATILE ___WORD*, ___rxw_base);
-       ___SCMOBJ ___txw_vec = ___f[8];
-       ___WORD *___txw_base = ___BODY_AS(___txw_vec, ___tVECTOR);
-       ___VOLATILE ___WORD *___txw_p = ___CAST(___VOLATILE ___WORD*, ___txw_base);
-       ___WORD *___txf_p = ___txw_base + 1;
        ___WORD *___buf_p = ___BODY_AS(___buf, ___tVECTOR);
        ___SCMOBJ ___res = ___ARG3;
        int ___tries;
        for (___tries = 0; ___tries < 64; ___tries++) {
-         ___WORD ___pos = ___INT(___atomic_word_load(___head_p, 0));
+         ___WORD ___raw_h = ___INT(___atomic_word_load(___head_p, 0));
+         ___WORD ___pos = ___raw_h >> 1;
          ___WORD ___idx = (___mask >= 0) ? (___pos & ___mask) : (___pos % ___cap);
          ___WORD ___s   = ___INT(___atomic_word_load(___seq_p + ___idx, 1));
          ___WORD ___exp = (___pos << 1) + 1;
          ___WORD ___dif = ___s - ___exp;
          if (___dif == 0) {
-           if (___atomic_word_cas(___head_p, ___FIX(___pos), ___FIX(___pos + 1), 0) == ___FIX(___pos)) {
+           ___WORD ___new_h = ((___pos + 1) << 1) | (___raw_h & 1);
+           if (___atomic_word_cas(___head_p, ___FIX(___raw_h), ___FIX(___new_h), 0) == ___FIX(___raw_h)) {
              ___WORD *___slot = ___buf_p + ___idx;
              ___SCMOBJ ___item = ___WORD_LOAD_RELAXED(___slot);
-             ___GC_WRITE_BARRIER(___ps, ___buf, ___slot, ___FAL);
+             if (___EXPECT_FALSE(___ps->mem.satb_active_ != 0)) {
+               ___GC_WRITE_BARRIER(___ps, ___buf, ___slot, ___FAL);
+             }
              ___WORD_STORE_RELAXED(___slot, ___FAL);
-             ___atomic_word_store(___seq_p + ___idx, ___FIX((___pos + ___cap) << 1), 4);
-             ___SCMOBJ ___txf = ___gc_atomic_slot_load(___txf_p, 4);
-             ___WORD ___txw = ___INT(___atomic_word_load(___txw_p, 4));
-             if (___txf != ___FAL || ___txw > 0) {
+             ___atomic_word_store(___seq_p + ___idx, ___FIX((___pos + ___cap) << 1), 2);
+             /* Only touch txw/txf cache line when tx_wait bit (bit 0 of head) is set! */
+             if (___raw_h & 1) {
+               ___SCMOBJ ___txw_vec = ___f[8];
+               ___WORD *___txw_base = ___BODY_AS(___txw_vec, ___tVECTOR);
+               ___VOLATILE ___WORD *___txw_p = ___CAST(___VOLATILE ___WORD*, ___txw_base);
+               ___WORD *___txf_p = ___txw_base + 1;
+               ___SCMOBJ ___txf = ___gc_atomic_slot_load(___txf_p, 1);
+               ___WORD ___txw = ___INT(___atomic_word_load(___txw_p, 1));
                if (___ARG6 != ___FAL) {
                  ___WORD *___ctx_f = ___BODY_AS(___ARG6, ___tSTRUCTURE);
                  int ___refilled_inline = 0;
-                 /* Fast path: lock-free tx-fast pop + inline Vyukov refill + adaptive wake:
-                  * - If ring still has >= 2 buffered items, publish woken producer onto
-                  *   the stealable local deque + wake a parked peer so producer & consumer
-                  *   pipeline in parallel across cores.
-                  * - If ring is empty / <= 1 item left, place producer in private LIFO
-                  *   for zero-hop same-core handoff when consumer parks next. */
                  if (___txf != ___FAL && ___txw == 0) {
                    ___WORD *___sk_f = ___BODY_AS(___txf, ___tSTRUCTURE);
                    ___WORD *___dq_f = ___BODY_AS(___ctx_f[3], ___tSTRUCTURE);
@@ -258,24 +271,29 @@
                                              ___EXT(___gc_satb_barrier_val)) == ___txf) {
                      ___SCMOBJ ___sval = ___sk_f[3];
                      int ___pushed = 0;
+                     int ___need_rx_wake = 0;
                      ___WORD ___after_tail = ___pos + 1;
                      int ___pt;
                      for (___pt = 0; ___pt < 8; ___pt++) {
                        ___WORD ___rt = ___INT(___atomic_word_load(___tail_p, 0));
                        if (___rt & 1) break;
-                       ___WORD ___ppos = ___rt >> 1;
+                       ___WORD ___ppos = ___rt >> 2;
                        ___WORD ___pidx = (___mask >= 0) ? (___ppos & ___mask) : (___ppos % ___cap);
                        ___WORD ___ps2  = ___INT(___atomic_word_load(___seq_p + ___pidx, 1));
                        ___WORD ___pexp = ___ppos << 1;
                        ___WORD ___pdif = ___ps2 - ___pexp;
                        if (___pdif == 0) {
-                         if (___atomic_word_cas(___tail_p, ___FIX(___rt), ___FIX((___ppos + 1) << 1), 0) == ___FIX(___rt)) {
+                         ___WORD ___new_rt = ((___ppos + 1) << 2) | (___rt & 2);
+                         if (___atomic_word_cas(___tail_p, ___FIX(___rt), ___FIX(___new_rt), 0) == ___FIX(___rt)) {
                            ___WORD *___pslot = ___buf_p + ___pidx;
-                           ___GC_WRITE_BARRIER(___ps, ___buf, ___pslot, ___sval);
+                           if (___EXPECT_FALSE(___ps->mem.satb_active_ != 0) || ___MEM_ALLOCATED(___sval)) {
+                             ___GC_WRITE_BARRIER(___ps, ___buf, ___pslot, ___sval);
+                           }
                            ___WORD_STORE_RELAXED(___pslot, ___sval);
-                           ___atomic_word_store(___seq_p + ___pidx, ___FIX(___pexp + 1), 4);
+                           ___atomic_word_store(___seq_p + ___pidx, ___FIX(___pexp + 1), 2);
                            ___after_tail = ___ppos + 1;
                            ___pushed = 1;
+                           if (___rt & 2) ___need_rx_wake = 1;
                            break;
                          }
                        } else if (___pdif < 0) {
@@ -283,7 +301,9 @@
                        }
                      }
                      ___SCMOBJ ___wake_val = ___pushed ? ___TRU : ___ARG3;
-                     ___GC_WRITE_BARRIER(___ps, ___txf, &___sk_f[3], ___wake_val);
+                     if (___EXPECT_FALSE(___ps->mem.satb_active_ != 0) || ___MEM_ALLOCATED(___wake_val)) {
+                       ___GC_WRITE_BARRIER(___ps, ___txf, &___sk_f[3], ___wake_val);
+                     }
                      ___WORD_STORE_RELAXED(&___sk_f[3], ___wake_val);
                      if (___can_dq && (!___can_lifo || (___after_tail - (___pos + 1)) > 1)) {
                        ___SCMOBJ ___lbuf = ___dq_f[1];
@@ -293,7 +313,9 @@
                        ___WORD *___dns = ___BODY_AS(___lnbuf, ___tVECTOR) + ___didx;
                        ___GC_WRITE_BARRIER(___ps, ___lbuf, ___ds, ___txf);
                        ___atomic_word_store(___CAST(___VOLATILE ___WORD*, ___ds), ___CAST(___WORD, ___txf), 0);
-                       ___GC_WRITE_BARRIER(___ps, ___lnbuf, ___dns, ___FAL);
+                       if (___EXPECT_FALSE(___ps->mem.satb_active_ != 0)) {
+                         ___GC_WRITE_BARRIER(___ps, ___lnbuf, ___dns, ___FAL);
+                       }
                        ___atomic_word_store(___CAST(___VOLATILE ___WORD*, ___dns), ___CAST(___WORD, ___FAL), 0);
                        ___atomic_word_store(___dt_p, ___FIX(___dt + 1), 2);
                        {
@@ -314,9 +336,7 @@
                        }
                      }
                      ___refilled_inline = 1;
-                     if (___pushed &&
-                         (___gc_atomic_slot_load(___rxw_base + 1, 4) != ___FAL ||
-                          ___INT(___atomic_word_load(___rxw_p, 4)) > 0)) {
+                     if (___need_rx_wake) {
                        ___GC_WRITE_BARRIER(___ps, ___ARG6, &___ctx_f[16], ___item);
                        ___WORD_STORE_RELAXED(&___ctx_f[16], ___item);
                        ___res = ___ARG5;
@@ -339,6 +359,15 @@
              break;
            }
          } else if (___dif < 0) {
+           ___WORD ___tp = ___INT(___atomic_word_load(___tail_p, 0)) >> 2;
+           if (___tp > ___pos) {
+#if defined(__aarch64__)
+             __asm__ __volatile__(\"yield\");
+#elif defined(__x86_64__) || defined(__i386__)
+             __asm__ __volatile__(\"pause\");
+#endif
+             continue;
+           }
            ___res = ___ARG2;
            break;
          }
@@ -476,11 +505,11 @@
   (%ch-wake-one-sender! ch)
   item)
 
-(define (%fiber-recv-park! ch)
-  (if (%ch-closed-seq? ch)
+(define (%fiber-recv-park! ch ctx)
+  (if (%ch-closed-rlx? ch)
       (%ch-drain-closed-or-eof! ch)
-      (if (%worker-ctx? (%carrier-wctx))
-          (let ((res (##continuation-capture %park-recv-buf-cont! ch)))
+      (if ctx
+          (let ((res (##continuation-capture %park-recv-buf-cont! ch ctx)))
             (if (eq? res %CH-RETRY)
                 (fiber-recv! ch)
                 res))
@@ -530,7 +559,7 @@
              (ctx (if (%worker-ctx? raw-ctx) raw-ctx #f))
              (item (%ch-recv-fast-c! ch %CH-EMPTY %CH-RETRY %CH-WAKE-TX %CH-WAKE-RX ctx)))
         (cond
-          ((eq? item %CH-EMPTY) (%fiber-recv-park! ch))
+          ((eq? item %CH-EMPTY) (%fiber-recv-park! ch ctx))
           ((eq? item %CH-RETRY) (%fiber-recv-slow! ch))
           ((eq? item %CH-WAKE-TX)
            (let ((val (%wctx-picked-n ctx)))
@@ -604,37 +633,40 @@
                 (%sched-push-dq-pair! ctx prev prev-n)))))))
 
 ;; Batched waiter wakeups for lock-free batched Vyukov ring operations.
+;; Always invokes the first wake when k > 0 so stale rx_wait / tx_wait bits
+;; are cleared via Dekker re-check when no waiters remain.
 (define (%ch-wake-n-receivers! ch k)
-  (let loop ((rem k))
-    (if (and (fx> rem 0) (%ch-rx-any-waiters-seq? ch))
-        (begin
-          (%ch-wake-one-receiver! ch)
-          (loop (fx- rem 1)))))
-  (if (fx> k 1) (%ch-flush-lifo-to-dq!)))
+  (if (fx> k 0)
+      (begin
+        (%ch-wake-one-receiver! ch)
+        (let loop ((rem (fx- k 1)))
+          (if (and (fx> rem 0) (%ch-rx-any-waiters-seq? ch))
+              (begin
+                (%ch-wake-one-receiver! ch)
+                (loop (fx- rem 1)))))
+        (if (fx> k 1) (%ch-flush-lifo-to-dq!)))))
 
 (define (%ch-wake-n-senders! ch k)
-  (let loop ((rem k))
-    (if (and (fx> rem 0) (%ch-tx-any-waiters-seq? ch))
-        (begin
-          (%ch-wake-one-sender! ch)
-          (loop (fx- rem 1)))))
-  (if (fx> k 1) (%ch-flush-lifo-to-dq!)))
+  (if (fx> k 0)
+      (begin
+        (%ch-wake-one-sender! ch)
+        (let loop ((rem (fx- k 1)))
+          (if (and (fx> rem 0) (%ch-tx-any-waiters-seq? ch))
+              (begin
+                (%ch-wake-one-sender! ch)
+                (loop (fx- rem 1)))))
+        (if (fx> k 1) (%ch-flush-lifo-to-dq!)))))
 
-;; Lock-free single-CAS batched push of up to min(count, cap) items from
+;; Fence-amortized single-CAS batched push of up to min(count, cap) items from
 ;; vec[start .. start+count-1] into a bounded Vyukov ring channel.
-;; Returns:
-;;   k > 0     : pushed k items, no parked receivers
-;;   -(k + 10) : pushed k items, parked receiver(s) present (caller wakes up to k)
-;;   0         : ring full (0 items pushed)
-;;   -1        : channel closed before push
-;;   -2        : CAS retry budget exhausted (caller retries)
-;;   -3        : unbuffered channel (cap <= 0)
+;; Zero per-slot LDAR/STLR, zero seq_cst fences on uncontended batches!
 (define (%ch-try-send-batch-c! ch vec start count)
   (macro-if-c-compiled
    (##c-code
     "___WORD *___f = ___BODY_AS(___ARG1, ___tSTRUCTURE);
      ___VOLATILE ___WORD *___tail_p = ___CAST(___VOLATILE ___WORD*, ___BODY_AS(___f[5], ___tVECTOR));
-     if (___INT(___atomic_word_load(___tail_p, 1)) & 1) {
+     ___WORD ___raw_t0 = ___INT(___atomic_word_load(___tail_p, 0));
+     if (___raw_t0 & 1) {
        ___RESULT = ___FIX(-1);
      } else {
        ___WORD ___cap = ___INT(___f[1]);
@@ -644,9 +676,6 @@
          ___WORD ___mask = ___INT(___f[2]);
          ___SCMOBJ ___buf = ___f[3];
          ___VOLATILE ___WORD *___seq_p = ___CAST(___VOLATILE ___WORD*, ___BODY_AS(___f[4], ___tVECTOR));
-         ___WORD *___rxw_base = ___BODY_AS(___f[7], ___tVECTOR);
-         ___VOLATILE ___WORD *___rxw_p = ___CAST(___VOLATILE ___WORD*, ___rxw_base);
-         ___WORD *___rxf_p = ___rxw_base + 1;
          ___WORD *___buf_p = ___BODY_AS(___buf, ___tVECTOR);
          ___WORD *___vec_p = ___BODY_AS(___ARG2, ___tVECTOR);
          ___WORD ___start = ___INT(___ARG3);
@@ -655,18 +684,18 @@
          ___SCMOBJ ___out = ___FIX(-2);
          int ___tries;
          for (___tries = 0; ___tries < 64; ___tries++) {
-           ___WORD ___raw_t = ___INT(___atomic_word_load(___tail_p, 0));
+           ___WORD ___raw_t = (___tries == 0) ? ___raw_t0 : ___INT(___atomic_word_load(___tail_p, 0));
            if (___raw_t & 1) {
              ___out = ___FIX(-1);
              break;
            }
-           ___WORD ___pos = ___raw_t >> 1;
+           ___WORD ___pos = ___raw_t >> 2;
            ___WORD ___k = 0;
            ___WORD ___first_dif = 0;
            while (___k < ___limit) {
              ___WORD ___p = ___pos + ___k;
              ___WORD ___idx = (___mask >= 0) ? (___p & ___mask) : (___p % ___cap);
-             ___WORD ___s = ___INT(___atomic_word_load(___seq_p + ___idx, 1));
+             ___WORD ___s = ___INT(___atomic_word_load(___seq_p + ___idx, 0));
              ___WORD ___exp = ___p << 1;
              ___WORD ___dif = ___s - ___exp;
              if (___dif == 0) {
@@ -683,23 +712,28 @@
              }
              continue;
            }
-           if (___atomic_word_cas(___tail_p, ___FIX(___raw_t), ___FIX((___pos + ___k) << 1), 0) == ___FIX(___raw_t)) {
+           ___WORD ___new_t = ((___pos + ___k) << 2) | (___raw_t & 2);
+           if (___atomic_word_cas(___tail_p, ___FIX(___raw_t), ___FIX(___new_t), 0) == ___FIX(___raw_t)) {
+             __atomic_thread_fence(__ATOMIC_ACQUIRE);
+             int ___satb = (___ps->mem.satb_active_ != 0);
              ___WORD ___i;
              for (___i = 0; ___i < ___k; ___i++) {
                ___WORD ___p = ___pos + ___i;
                ___WORD ___idx = (___mask >= 0) ? (___p & ___mask) : (___p % ___cap);
                ___WORD *___slot = ___buf_p + ___idx;
                ___SCMOBJ ___v = ___vec_p[___start + ___i];
-               ___GC_WRITE_BARRIER(___ps, ___buf, ___slot, ___v);
+               if (___EXPECT_FALSE(___satb) || ___MEM_ALLOCATED(___v)) {
+                 ___GC_WRITE_BARRIER(___ps, ___buf, ___slot, ___v);
+               }
                ___WORD_STORE_RELAXED(___slot, ___v);
-               ___atomic_word_store(___seq_p + ___idx, ___FIX((___p << 1) + 1), (___i == ___k - 1) ? 4 : 2);
              }
-             if (___gc_atomic_slot_load(___rxf_p, 4) != ___FAL ||
-                 ___INT(___atomic_word_load(___rxw_p, 4)) > 0) {
-               ___out = ___FIX(-(___k + 10));
-             } else {
-               ___out = ___FIX(___k);
+             __atomic_thread_fence(__ATOMIC_RELEASE);
+             for (___i = 0; ___i < ___k; ___i++) {
+               ___WORD ___p = ___pos + ___i;
+               ___WORD ___idx = (___mask >= 0) ? (___p & ___mask) : (___p % ___cap);
+               ___atomic_word_store(___seq_p + ___idx, ___FIX((___p << 1) + 1), 0);
              }
+             ___out = (___raw_t & 2) ? ___FIX(-(___k + 10)) : ___FIX(___k);
              break;
            }
          }
@@ -726,14 +760,9 @@
                           (fx- 0 (fx+ i 10))
                           i))))))))))
 
-;; Lock-free single-CAS batched pop of up to min(count, cap) committed items
+;; Fence-amortized single-CAS batched pop of up to min(count, cap) committed items
 ;; from a bounded Vyukov ring channel into vec[start .. start+k-1].
-;; Returns:
-;;   k > 0     : popped k items, no parked senders
-;;   -(k + 10) : popped k items, parked sender(s) present (caller wakes up to k)
-;;   0         : no committed items currently available
-;;   -2        : CAS retry budget exhausted (caller retries)
-;;   -3        : unbuffered channel (cap <= 0)
+;; Zero per-slot LDAR/STLR, zero seq_cst fences on uncontended batches!
 (define (%ch-try-recv-batch-c! ch vec start count)
   (macro-if-c-compiled
    (##c-code
@@ -746,9 +775,6 @@
        ___SCMOBJ ___buf = ___f[3];
        ___VOLATILE ___WORD *___seq_p = ___CAST(___VOLATILE ___WORD*, ___BODY_AS(___f[4], ___tVECTOR));
        ___VOLATILE ___WORD *___head_p = ___CAST(___VOLATILE ___WORD*, ___BODY_AS(___f[6], ___tVECTOR));
-       ___WORD *___txw_base = ___BODY_AS(___f[8], ___tVECTOR);
-       ___VOLATILE ___WORD *___txw_p = ___CAST(___VOLATILE ___WORD*, ___txw_base);
-       ___WORD *___txf_p = ___txw_base + 1;
        ___WORD *___buf_p = ___BODY_AS(___buf, ___tVECTOR);
        ___SCMOBJ ___vec = ___ARG2;
        ___WORD *___vec_p = ___BODY_AS(___vec, ___tVECTOR);
@@ -758,13 +784,14 @@
        ___SCMOBJ ___out = ___FIX(-2);
        int ___tries;
        for (___tries = 0; ___tries < 64; ___tries++) {
-         ___WORD ___pos = ___INT(___atomic_word_load(___head_p, 0));
+         ___WORD ___raw_h = ___INT(___atomic_word_load(___head_p, 0));
+         ___WORD ___pos = ___raw_h >> 1;
          ___WORD ___k = 0;
          ___WORD ___first_dif = 0;
          while (___k < ___limit) {
            ___WORD ___p = ___pos + ___k;
            ___WORD ___idx = (___mask >= 0) ? (___p & ___mask) : (___p % ___cap);
-           ___WORD ___s = ___INT(___atomic_word_load(___seq_p + ___idx, 1));
+           ___WORD ___s = ___INT(___atomic_word_load(___seq_p + ___idx, 0));
            ___WORD ___exp = (___p << 1) + 1;
            ___WORD ___dif = ___s - ___exp;
            if (___dif == 0) {
@@ -781,7 +808,10 @@
            }
            continue;
          }
-         if (___atomic_word_cas(___head_p, ___FIX(___pos), ___FIX(___pos + ___k), 0) == ___FIX(___pos)) {
+         ___WORD ___new_h = ((___pos + ___k) << 1) | (___raw_h & 1);
+         if (___atomic_word_cas(___head_p, ___FIX(___raw_h), ___FIX(___new_h), 0) == ___FIX(___raw_h)) {
+           __atomic_thread_fence(__ATOMIC_ACQUIRE);
+           int ___satb = (___ps->mem.satb_active_ != 0);
            ___WORD ___i;
            for (___i = 0; ___i < ___k; ___i++) {
              ___WORD ___p = ___pos + ___i;
@@ -789,18 +819,22 @@
              ___WORD *___slot = ___buf_p + ___idx;
              ___SCMOBJ ___item = ___WORD_LOAD_RELAXED(___slot);
              ___WORD *___dst = ___vec_p + ___start + ___i;
-             ___GC_WRITE_BARRIER(___ps, ___vec, ___dst, ___item);
+             if (___EXPECT_FALSE(___satb) || ___MEM_ALLOCATED(___item)) {
+               ___GC_WRITE_BARRIER(___ps, ___vec, ___dst, ___item);
+             }
              ___WORD_STORE_RELAXED(___dst, ___item);
-             ___GC_WRITE_BARRIER(___ps, ___buf, ___slot, ___FAL);
+             if (___EXPECT_FALSE(___satb)) {
+               ___GC_WRITE_BARRIER(___ps, ___buf, ___slot, ___FAL);
+             }
              ___WORD_STORE_RELAXED(___slot, ___FAL);
-             ___atomic_word_store(___seq_p + ___idx, ___FIX((___p + ___cap) << 1), (___i == ___k - 1) ? 4 : 2);
            }
-           if (___gc_atomic_slot_load(___txf_p, 4) != ___FAL ||
-               ___INT(___atomic_word_load(___txw_p, 4)) > 0) {
-             ___out = ___FIX(-(___k + 10));
-           } else {
-             ___out = ___FIX(___k);
+           __atomic_thread_fence(__ATOMIC_RELEASE);
+           for (___i = 0; ___i < ___k; ___i++) {
+             ___WORD ___p = ___pos + ___i;
+             ___WORD ___idx = (___mask >= 0) ? (___p & ___mask) : (___p % ___cap);
+             ___atomic_word_store(___seq_p + ___idx, ___FIX((___p + ___cap) << 1), 0);
            }
+           ___out = (___raw_h & 1) ? ___FIX(-(___k + 10)) : ___FIX(___k);
            break;
          }
        }

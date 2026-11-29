@@ -58,8 +58,8 @@
   (mask         %ch-mask)        ;; cap-1 when power-of-2, else -1 (exact fxmodulo)
   (buf          %ch-buf)         ;; ring payload slots (GC write-barrier via ##vector-set!)
   (seq          %ch-seq)         ;; per-slot sequence fixnums
-  (tail         %ch-tail)        ;; 128B-padded packed (pos << 1) | closed_bit
-  (head         %ch-head)        ;; 128B-padded consumer cursor
+  (tail         %ch-tail)        ;; 128B-padded packed (pos << 2) | (rx_wait << 1) | closed
+  (head         %ch-head)        ;; 128B-padded packed (pos << 1) | tx_wait
   (rx-waiters   %ch-rx-waiters)  ;; 128B-padded count of parked receivers
   (tx-waiters   %ch-tx-waiters)  ;; 128B-padded count of parked senders
   (lock         %ch-lock)        ;; slow-path wait-lock (and cap==0 rendezvous lock)
@@ -109,7 +109,7 @@
   (not (fx= (fxand (%fxatom-load-seq (%ch-tail ch)) 1) 0)))
 
 ;; Atomically seal bit 0 of ch.tail with seq_cst ordering so no subsequent
-;; sender can claim a ring slot after close and final_tail = (raw_t >> 1)
+;; sender can claim a ring slot after close and final_tail = (raw_t >> 2)
 ;; is permanently frozen.
 (define (%ch-seal-tail-seq! ch)
   (macro-if-c-compiled
@@ -129,6 +129,88 @@
        (let ((raw-t (%fxatom-load-seq tail-box)))
          (if (fx= (fxand raw-t 1) 0)
              (if (not (fx= (%fxatom-cas-seq! tail-box raw-t (fxior raw-t 1)) raw-t))
+                 (loop))))))))
+
+;; Atomically set / clear rx_wait bit (bit 1) in ch.tail with seq_cst ordering.
+(define (%ch-set-rx-wait-bit! ch)
+  (macro-if-c-compiled
+   (##c-code
+    "___WORD *___f = ___BODY_AS(___ARG1, ___tSTRUCTURE);
+     ___VOLATILE ___WORD *___tail_p = ___CAST(___VOLATILE ___WORD*, ___BODY_AS(___f[5], ___tVECTOR));
+     for (;;) {
+       ___WORD ___raw_t = ___INT(___atomic_word_load(___tail_p, 4));
+       if (___raw_t & 2) break;
+       if (___atomic_word_cas(___tail_p, ___FIX(___raw_t), ___FIX(___raw_t | 2), 4) == ___FIX(___raw_t))
+         break;
+     }
+     ___RESULT = ___VOID;"
+    ch)
+   (let ((tail-box (%ch-tail ch)))
+     (let loop ()
+       (let ((raw-t (%fxatom-load-seq tail-box)))
+         (if (fx= (fxand raw-t 2) 0)
+             (if (not (fx= (%fxatom-cas-seq! tail-box raw-t (fxior raw-t 2)) raw-t))
+                 (loop))))))))
+
+(define (%ch-clear-rx-wait-bit! ch)
+  (macro-if-c-compiled
+   (##c-code
+    "___WORD *___f = ___BODY_AS(___ARG1, ___tSTRUCTURE);
+     ___VOLATILE ___WORD *___tail_p = ___CAST(___VOLATILE ___WORD*, ___BODY_AS(___f[5], ___tVECTOR));
+     for (;;) {
+       ___WORD ___raw_t = ___INT(___atomic_word_load(___tail_p, 4));
+       if ((___raw_t & 2) == 0) break;
+       if (___atomic_word_cas(___tail_p, ___FIX(___raw_t), ___FIX(___raw_t & ~((___WORD)2)), 4) == ___FIX(___raw_t))
+         break;
+     }
+     ___RESULT = ___VOID;"
+    ch)
+   (let ((tail-box (%ch-tail ch)))
+     (let loop ()
+       (let ((raw-t (%fxatom-load-seq tail-box)))
+         (if (not (fx= (fxand raw-t 2) 0))
+             (if (not (fx= (%fxatom-cas-seq! tail-box raw-t (fxand raw-t (fxnot 2))) raw-t))
+                 (loop))))))))
+
+;; Atomically set / clear tx_wait bit (bit 0) in ch.head with seq_cst ordering.
+(define (%ch-set-tx-wait-bit! ch)
+  (macro-if-c-compiled
+   (##c-code
+    "___WORD *___f = ___BODY_AS(___ARG1, ___tSTRUCTURE);
+     ___VOLATILE ___WORD *___head_p = ___CAST(___VOLATILE ___WORD*, ___BODY_AS(___f[6], ___tVECTOR));
+     for (;;) {
+       ___WORD ___raw_h = ___INT(___atomic_word_load(___head_p, 4));
+       if (___raw_h & 1) break;
+       if (___atomic_word_cas(___head_p, ___FIX(___raw_h), ___FIX(___raw_h | 1), 4) == ___FIX(___raw_h))
+         break;
+     }
+     ___RESULT = ___VOID;"
+    ch)
+   (let ((head-box (%ch-head ch)))
+     (let loop ()
+       (let ((raw-h (%fxatom-load-seq head-box)))
+         (if (fx= (fxand raw-h 1) 0)
+             (if (not (fx= (%fxatom-cas-seq! head-box raw-h (fxior raw-h 1)) raw-h))
+                 (loop))))))))
+
+(define (%ch-clear-tx-wait-bit! ch)
+  (macro-if-c-compiled
+   (##c-code
+    "___WORD *___f = ___BODY_AS(___ARG1, ___tSTRUCTURE);
+     ___VOLATILE ___WORD *___head_p = ___CAST(___VOLATILE ___WORD*, ___BODY_AS(___f[6], ___tVECTOR));
+     for (;;) {
+       ___WORD ___raw_h = ___INT(___atomic_word_load(___head_p, 4));
+       if ((___raw_h & 1) == 0) break;
+       if (___atomic_word_cas(___head_p, ___FIX(___raw_h), ___FIX(___raw_h & ~((___WORD)1)), 4) == ___FIX(___raw_h))
+         break;
+     }
+     ___RESULT = ___VOID;"
+    ch)
+   (let ((head-box (%ch-head ch)))
+     (let loop ()
+       (let ((raw-h (%fxatom-load-seq head-box)))
+         (if (not (fx= (fxand raw-h 1) 0))
+             (if (not (fx= (%fxatom-cas-seq! head-box raw-h (fxand raw-h (fxnot 1))) raw-h))
                  (loop))))))))
 
 ;; Check whether any receiver is parked in either lock-free rx-fast (word 1) or rwq (word 0).
@@ -196,8 +278,9 @@
    #f))
 
 ;; Single-C-block bounded-retry Vyukov ring push (2*pos / 2*pos+1 supports all cap >= 1).
-;; Atomically checks bit 0 of packed tail = (pos << 1) | closed_bit inside the CAS.
-;; Returns: 0=pushed & rxw==0, 1=pushed & rxw>0, 2=full, 3=retry after safepoint poll, 6=closed.
+;; Atomically checks closed (bit 0) and reads rx_wait (bit 1) of packed tail =
+;; (pos << 2) | (rx_wait << 1) | closed inside the single CAS — zero seq_cst!
+;; Returns: 0=pushed & rx_wait==0, 1=pushed & rx_wait==1, 2=full, 3=retry, 6=closed.
 (define (%vyukov-try-push-c! ch val)
   (macro-if-c-compiled
    (##c-code
@@ -207,8 +290,7 @@
      ___SCMOBJ ___buf = ___f[3];
      ___VOLATILE ___WORD *___seq_p  = ___CAST(___VOLATILE ___WORD*, ___BODY_AS(___f[4], ___tVECTOR));
      ___VOLATILE ___WORD *___tail_p = ___CAST(___VOLATILE ___WORD*, ___BODY_AS(___f[5], ___tVECTOR));
-     ___WORD *___rxw_base = ___BODY_AS(___f[7], ___tVECTOR);
-     ___VOLATILE ___WORD *___rxw_p  = ___CAST(___VOLATILE ___WORD*, ___rxw_base);
+     ___VOLATILE ___WORD *___head_p = ___CAST(___VOLATILE ___WORD*, ___BODY_AS(___f[6], ___tVECTOR));
      ___WORD *___buf_p = ___BODY_AS(___buf, ___tVECTOR);
      ___SCMOBJ ___val = ___ARG2;
      ___WORD ___res = 3;
@@ -219,22 +301,33 @@
          ___res = 6;
          break;
        }
-       ___WORD ___pos = ___raw_t >> 1;
+       ___WORD ___pos = ___raw_t >> 2;
        ___WORD ___idx = (___mask >= 0) ? (___pos & ___mask) : (___pos % ___cap);
        ___WORD ___s   = ___INT(___atomic_word_load(___seq_p + ___idx, 1));
        ___WORD ___exp = ___pos << 1;
        ___WORD ___dif = ___s - ___exp;
        if (___dif == 0) {
-         if (___atomic_word_cas(___tail_p, ___FIX(___raw_t), ___FIX((___pos + 1) << 1), 0) == ___FIX(___raw_t)) {
+         ___WORD ___new_t = ((___pos + 1) << 2) | (___raw_t & 2);
+         if (___atomic_word_cas(___tail_p, ___FIX(___raw_t), ___FIX(___new_t), 0) == ___FIX(___raw_t)) {
            ___WORD *___slot = ___buf_p + ___idx;
-           ___GC_WRITE_BARRIER(___ps, ___buf, ___slot, ___val);
+           if (___EXPECT_FALSE(___ps->mem.satb_active_ != 0) || ___MEM_ALLOCATED(___val)) {
+             ___GC_WRITE_BARRIER(___ps, ___buf, ___slot, ___val);
+           }
            ___WORD_STORE_RELAXED(___slot, ___val);
-           ___atomic_word_store(___seq_p + ___idx, ___FIX(___exp + 1), 4);
-           ___res = (___gc_atomic_slot_load(___rxw_base + 1, 4) != ___FAL ||
-                     ___INT(___atomic_word_load(___rxw_p, 4)) > 0) ? 1 : 0;
+           ___atomic_word_store(___seq_p + ___idx, ___FIX(___exp + 1), 2);
+           ___res = (___raw_t & 2) ? 1 : 0;
            break;
          }
        } else if (___dif < 0) {
+         ___WORD ___hp = ___INT(___atomic_word_load(___head_p, 0)) >> 1;
+         if (___pos - ___hp < ___cap) {
+#if defined(__aarch64__)
+           __asm__ __volatile__(\"yield\");
+#elif defined(__x86_64__) || defined(__i386__)
+           __asm__ __volatile__(\"pause\");
+#endif
+           continue;
+         }
          ___res = 2;
          break;
        }
@@ -250,19 +343,21 @@
        (let ((raw-t (%fxatom-load-rlx tail-box)))
          (if (not (fx= (fxand raw-t 1) 0))
              6
-             (let* ((pos (fxarithmetic-shift-right raw-t 1))
+             (let* ((pos (fxarithmetic-shift-right raw-t 2))
                     (idx (if (fx>= mask 0) (fxand pos mask) (fxmodulo pos cap)))
                     (s (%vec-fx-load-acq seq idx))
                     (exp (fxarithmetic-shift-left pos 1))
                     (dif (fx- s exp)))
                (cond
                  ((fx= dif 0)
-                  (if (fx= (%fxatom-cas-rlx! tail-box raw-t (fxarithmetic-shift-left (fx+ pos 1) 1)) raw-t)
-                      (begin
-                        (##vector-set! buf idx val)
-                        (%vec-fx-store-seq! seq idx (fx+ exp 1))
-                        (if (fx> (%fxatom-load-seq (%ch-rx-waiters ch)) 0) 1 0))
-                      (loop)))
+                  (let ((new-t (fxior (fxarithmetic-shift-left (fx+ pos 1) 2)
+                                      (fxand raw-t 2))))
+                    (if (fx= (%fxatom-cas-rlx! tail-box raw-t new-t) raw-t)
+                        (begin
+                          (##vector-set! buf idx val)
+                          (%vec-fx-store-seq! seq idx (fx+ exp 1))
+                          (if (not (fx= (fxand raw-t 2) 0)) 1 0))
+                        (loop))))
                  ((fx< dif 0) 2)
                  (else (loop))))))))))
 
@@ -284,27 +379,41 @@
      ___WORD ___mask = ___INT(___f[2]);
      ___SCMOBJ ___buf = ___f[3];
      ___VOLATILE ___WORD *___seq_p  = ___CAST(___VOLATILE ___WORD*, ___BODY_AS(___f[4], ___tVECTOR));
+     ___VOLATILE ___WORD *___tail_p = ___CAST(___VOLATILE ___WORD*, ___BODY_AS(___f[5], ___tVECTOR));
      ___VOLATILE ___WORD *___head_p = ___CAST(___VOLATILE ___WORD*, ___BODY_AS(___f[6], ___tVECTOR));
      ___WORD *___buf_p = ___BODY_AS(___buf, ___tVECTOR);
      ___SCMOBJ ___res = ___ARG3;
      int ___tries;
      for (___tries = 0; ___tries < 64; ___tries++) {
-       ___WORD ___pos = ___INT(___atomic_word_load(___head_p, 0));
+       ___WORD ___raw_h = ___INT(___atomic_word_load(___head_p, 0));
+       ___WORD ___pos = ___raw_h >> 1;
        ___WORD ___idx = (___mask >= 0) ? (___pos & ___mask) : (___pos % ___cap);
        ___WORD ___s   = ___INT(___atomic_word_load(___seq_p + ___idx, 1));
        ___WORD ___exp = (___pos << 1) + 1;
        ___WORD ___dif = ___s - ___exp;
        if (___dif == 0) {
-         if (___atomic_word_cas(___head_p, ___FIX(___pos), ___FIX(___pos + 1), 0) == ___FIX(___pos)) {
+         ___WORD ___new_h = ((___pos + 1) << 1) | (___raw_h & 1);
+         if (___atomic_word_cas(___head_p, ___FIX(___raw_h), ___FIX(___new_h), 0) == ___FIX(___raw_h)) {
            ___WORD *___slot = ___buf_p + ___idx;
            ___SCMOBJ ___item = ___WORD_LOAD_RELAXED(___slot);
-           ___GC_WRITE_BARRIER(___ps, ___buf, ___slot, ___FAL);
+           if (___EXPECT_FALSE(___ps->mem.satb_active_ != 0)) {
+             ___GC_WRITE_BARRIER(___ps, ___buf, ___slot, ___FAL);
+           }
            ___WORD_STORE_RELAXED(___slot, ___FAL);
-           ___atomic_word_store(___seq_p + ___idx, ___FIX((___pos + ___cap) << 1), 4);
+           ___atomic_word_store(___seq_p + ___idx, ___FIX((___pos + ___cap) << 1), 2);
            ___res = ___item;
            break;
          }
        } else if (___dif < 0) {
+         ___WORD ___tp = ___INT(___atomic_word_load(___tail_p, 0)) >> 2;
+         if (___tp > ___pos) {
+#if defined(__aarch64__)
+           __asm__ __volatile__(\"yield\");
+#elif defined(__x86_64__) || defined(__i386__)
+           __asm__ __volatile__(\"pause\");
+#endif
+           continue;
+         }
          ___res = ___ARG2;
          break;
        }
@@ -317,19 +426,22 @@
          (cap (%ch-cap ch))
          (mask (%ch-mask ch)))
      (let loop ()
-       (let* ((pos (%fxatom-load-rlx head-box))
+       (let* ((raw-h (%fxatom-load-rlx head-box))
+              (pos (fxarithmetic-shift-right raw-h 1))
               (idx (if (fx>= mask 0) (fxand pos mask) (fxmodulo pos cap)))
               (s (%vec-fx-load-acq seq idx))
               (exp (fx+ (fxarithmetic-shift-left pos 1) 1))
               (dif (fx- s exp)))
          (cond
            ((fx= dif 0)
-            (if (fx= (%fxatom-cas-rlx! head-box pos (fx+ pos 1)) pos)
-                (let ((item (##vector-ref buf idx)))
-                  (##vector-set! buf idx #f)
-                  (%vec-fx-store-seq! seq idx (fxarithmetic-shift-left (fx+ pos cap) 1))
-                  item)
-                (loop)))
+            (let ((new-h (fxior (fxarithmetic-shift-left (fx+ pos 1) 1)
+                                (fxand raw-h 1))))
+              (if (fx= (%fxatom-cas-rlx! head-box raw-h new-h) raw-h)
+                  (let ((item (##vector-ref buf idx)))
+                    (##vector-set! buf idx #f)
+                    (%vec-fx-store-seq! seq idx (fxarithmetic-shift-left (fx+ pos cap) 1))
+                    item)
+                  (loop))))
            ((fx< dif 0) default)
            (else (loop))))))))
 
@@ -341,18 +453,18 @@
           res))))
 
 ;; Drain any pre-close committed or in-flight buffered items before reporting #!eof.
-;; Because ch.tail is sealed atomically to (final_tail << 1) | 1, head < final_tail
-;; proves a pre-close sender claimed slot `head` and is committing seq[idx].
+;; Because ch.tail is sealed atomically to (final_tail << 2) | (rx_wait << 1) | 1,
+;; head_pos < final_tail proves a pre-close sender claimed slot `head_pos` and is committing seq[idx].
 (define (%ch-drain-closed-or-eof! ch)
-  (let ((final-tail (fxarithmetic-shift-right (%fxatom-load-acq (%ch-tail ch)) 1)))
+  (let ((final-tail (fxarithmetic-shift-right (%fxatom-load-acq (%ch-tail ch)) 2)))
     (let loop ((spins 0))
       (let ((item (%vyukov-try-pop-or! ch %CH-EMPTY)))
         (if (not (eq? item %CH-EMPTY))
             (begin
-              (if (%ch-tx-any-waiters-seq? ch)
+              (if (not (fx= (fxand (%fxatom-load-rlx (%ch-head ch)) 1) 0))
                   (%ch-wake-one-sender! ch))
               item)
-            (if (fx>= (%fxatom-load-acq (%ch-head ch)) final-tail)
+            (if (fx>= (fxarithmetic-shift-right (%fxatom-load-acq (%ch-head ch)) 1) final-tail)
                 #!eof
                 (if (fx< spins 16)
                     (loop (fx+ spins 1))
@@ -416,7 +528,15 @@
              (let ((s (%ch-sel-recv-waiters ch)))
                (set! sel (car s))
                (%ch-sel-recv-waiters-set! ch (cdr s))
-               (%fxatom-set-seq! rxw (fx- (##vector-ref rxw 0) 1)))))
+               (%fxatom-set-seq! rxw (fx- (##vector-ref rxw 0) 1))))
+            (else
+             ;; No rwq or select waiters: clear rx_wait bit then Dekker re-check rxf
+             (%ch-clear-rx-wait-bit! ch)
+             (let ((rk3 (%ch-try-pop-rxfast-c! ch)))
+               (if rk3
+                   (begin
+                     (set! rk2 rk3)
+                     (set! item (%vyukov-try-pop-or! ch %CH-EMPTY)))))))
           (%spin-unlock! lock)
           (cond
             (rk2
@@ -463,7 +583,16 @@
              (let ((s (%ch-sel-send-waiters ch)))
                (set! sel (car s))
                (%ch-sel-send-waiters-set! ch (cdr s))
-               (%fxatom-set-seq! txw (fx- (##vector-ref txw 0) 1)))))
+               (%fxatom-set-seq! txw (fx- (##vector-ref txw 0) 1))))
+            (else
+             ;; No swq or select waiters: clear tx_wait bit then Dekker re-check txf
+             (%ch-clear-tx-wait-bit! ch)
+             (let ((sk3 (%ch-try-pop-txfast-c! ch)))
+               (if sk3
+                   (begin
+                     (set! sk2 sk3)
+                     (if (not (%ch-closed-rlx? ch))
+                         (set! pushed? (%vyukov-try-push! ch (%fk-val sk2)))))))))
           (%spin-unlock! lock)
           (cond
             (sk2

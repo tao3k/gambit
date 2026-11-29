@@ -170,6 +170,178 @@
     (##continuation-graft (%wctx-sched-k cur-ctx)
                           %detached-fiber-abort! exc)))
 
+;; Single-C-block fused nursery child completion + next-task pop + zero-hop
+;; %fiber-k jump. Eliminates per-fiber ##with-exception-handler allocation and
+;; ##continuation-graft-no-winding when running bursts of same-nursery fibers.
+;; Returns:
+;;   next-task : next runnable task (with ctx.picked-n set; never returns if direct %fiber-k jump succeeded)
+;;   1         : completed accounted; caller dispatches via %sched-switch-next!
+;;   2         : nursery batch flush or nursery switch needed; caller runs slow completion + switch
+(define (%worker-finish-nursery-and-next-c! ctx n fk-proto)
+  (##declare (not interrupts-enabled))
+  (macro-if-c-compiled
+   (##c-code
+    "___WORD *___ctx_f = ___BODY_AS(___ARG1, ___tSTRUCTURE);
+     ___SCMOBJ ___cur_n = ___ctx_f[13];
+     ___WORD ___batch = ___INT(___ctx_f[14]);
+     if (___cur_n == ___FAL && ___batch == 0) {
+       ___GC_WRITE_BARRIER(___ps, ___ARG1, &___ctx_f[13], ___ARG2);
+       ___WORD_STORE_RELAXED(&___ctx_f[13], ___ARG2);
+       ___cur_n = ___ARG2;
+     }
+     if (___cur_n != ___ARG2 || ___batch >= 31) {
+       ___RESULT = ___FIX(2);
+     } else {
+       ___ctx_f[14] = ___FIX(___batch + 1);
+       ___VOLATILE ___WORD *___comp_p = ___CAST(___VOLATILE ___WORD*, ___BODY_AS(___ctx_f[5], ___tVECTOR));
+       ___WORD ___cur_c = ___INT(___WORD_LOAD_RELAXED(___CAST(___WORD*, ___comp_p)));
+       ___atomic_word_store(___comp_p, ___FIX(___cur_c + 1), 2);
+       ___WORD ___ticks = ___INT(___ctx_f[8]);
+       if ((___ticks & 15) == 15) {
+         ___RESULT = ___FIX(1);
+       } else {
+         int ___need_global = 0;
+         if ((___ticks & 31) == 31) {
+           ___WORD *___sch_f = ___BODY_AS(___ctx_f[1], ___tSTRUCTURE);
+           ___VOLATILE ___WORD *___gp_p = ___CAST(___VOLATILE ___WORD*, ___BODY_AS(___sch_f[4], ___tVECTOR));
+           if (___INT(___atomic_word_load(___gp_p, 0)) > 0) ___need_global = 1;
+         }
+         if (___need_global) {
+           ___RESULT = ___FIX(1);
+         } else {
+           ___SCMOBJ ___next_task = ___FIX(1);
+           ___SCMOBJ ___picked_n = ___FAL;
+           ___SCMOBJ ___lifo = ___ctx_f[6];
+           ___WORD ___streak = ___INT(___ctx_f[7]);
+           ___WORD *___dq_f = ___BODY_AS(___ctx_f[3], ___tSTRUCTURE);
+           ___VOLATILE ___WORD *___dh_p = ___CAST(___VOLATILE ___WORD*, ___BODY_AS(___dq_f[2], ___tVECTOR));
+           ___VOLATILE ___WORD *___dt_p = ___CAST(___VOLATILE ___WORD*, ___BODY_AS(___dq_f[3], ___tVECTOR));
+           if (___lifo != ___FAL &&
+               (___streak < 8 || ___atomic_word_load(___dh_p, 0) == ___atomic_word_load(___dt_p, 0))) {
+             ___picked_n = ___ctx_f[15];
+             ___ctx_f[8] = ___FIX(___ticks + 1);
+             if (___EXPECT_FALSE(___ps->mem.satb_active_ != 0)) {
+               ___GC_WRITE_BARRIER(___ps, ___ARG1, &___ctx_f[6], ___FAL);
+               ___GC_WRITE_BARRIER(___ps, ___ARG1, &___ctx_f[15], ___FAL);
+             }
+             ___WORD_STORE_RELAXED(&___ctx_f[6], ___FAL);
+             ___WORD_STORE_RELAXED(&___ctx_f[15], ___FAL);
+             ___ctx_f[7] = ___FIX((___streak < 8) ? (___streak + 1) : 8);
+             ___next_task = ___lifo;
+           } else {
+             ___WORD ___dt = ___INT(___atomic_word_load(___dt_p, 0));
+             ___SCMOBJ ___buf  = ___dq_f[1];
+             ___SCMOBJ ___nbuf = ___dq_f[4];
+             ___WORD *___buf_p  = ___BODY_AS(___buf, ___tVECTOR);
+             ___WORD *___nbuf_p = ___BODY_AS(___nbuf, ___tVECTOR);
+             int ___tries;
+             for (___tries = 0; ___tries < 16; ___tries++) {
+               ___WORD ___ch = ___INT(___atomic_word_load(___dh_p, 1));
+               if (___ch >= ___dt) break;
+               ___WORD ___cidx = ___ch & 4095;
+               ___WORD *___s  = ___buf_p + ___cidx;
+               ___WORD *___ns = ___nbuf_p + ___cidx;
+               ___SCMOBJ ___item   = ___gc_atomic_slot_load(___s, 1);
+               ___SCMOBJ ___item_n = ___gc_atomic_slot_load(___ns, 1);
+               if (___atomic_word_cas(___dh_p, ___FIX(___ch), ___FIX(___ch + 1), 3) == ___FIX(___ch)) {
+                 if (___EXPECT_FALSE(___ps->mem.satb_active_ != 0)) {
+                   ___GC_WRITE_BARRIER(___ps, ___buf, ___s, ___FAL);
+                   ___GC_WRITE_BARRIER(___ps, ___nbuf, ___ns, ___FAL);
+                 }
+                 ___atomic_word_store(___CAST(___VOLATILE ___WORD*, ___s), ___CAST(___WORD, ___FAL), 0);
+                 ___atomic_word_store(___CAST(___VOLATILE ___WORD*, ___ns), ___CAST(___WORD, ___FAL), 0);
+                 ___ctx_f[8] = ___FIX(___ticks + 1);
+                 ___ctx_f[7] = ___FIX(0);
+                 ___next_task = ___item;
+                 ___picked_n = ___item_n;
+                 break;
+               }
+             }
+           }
+           if (___next_task != ___FIX(1)) {
+             if (___STRUCTUREP(___next_task)) {
+               ___WORD *___nf = ___BODY_AS(___next_task, ___tSTRUCTURE);
+               ___SCMOBJ ___fk_type = ___BODY_AS(___ARG3, ___tSTRUCTURE)[0];
+               if (___nf[0] == ___fk_type && ___nf[2] == ___FAL) {
+                 ___SCMOBJ ___nk = ___nf[1];
+                 ___SCMOBJ ___nval = ___nf[3];
+                 ___WORD ___plen = ___INT(___ctx_f[11]);
+                 ___SCMOBJ ___phead = ___ctx_f[10];
+                 int ___recycled = (___plen < 64);
+                 if (___EXPECT_FALSE(___ps->mem.satb_active_ != 0)) {
+                   ___GC_WRITE_BARRIER(___ps, ___next_task, &___nf[1], ___FAL);
+                   ___GC_WRITE_BARRIER(___ps, ___next_task, &___nf[3], ___FAL);
+                 }
+                 ___WORD_STORE_RELAXED(&___nf[1], ___FAL);
+                 ___WORD_STORE_RELAXED(&___nf[3], ___FAL);
+                 if (___recycled) {
+                   ___GC_WRITE_BARRIER(___ps, ___next_task, &___nf[4], ___phead);
+                   ___WORD_STORE_RELAXED(&___nf[4], ___phead);
+                   ___GC_WRITE_BARRIER(___ps, ___ARG1, &___ctx_f[10], ___next_task);
+                   ___WORD_STORE_RELAXED(&___ctx_f[10], ___next_task);
+                   ___ctx_f[11] = ___FIX(___plen + 1);
+                 }
+                 {
+                   ___WORD ___ra;
+                   ___WORD *___new_fp;
+                   if (___EXT(___try_return_oneshot_fiber_cont)(___ps, ___nk, &___ra, &___new_fp)) {
+                     ___SET_FP(___new_fp)
+                     ___SET_R1(___nval)
+#if ___NB_GVM_REGS > 2
+                     ___SET_R2(___FIX(0L))
+#endif
+#if ___NB_GVM_REGS > 3
+                     ___SET_R3(___FIX(0L))
+#endif
+#if ___NB_GVM_REGS > 4
+                     ___SET_R4(___FIX(0L))
+#endif
+                     ___JUMPEXTPRM(___NOTHING, ___ra)
+                   }
+                 }
+                 if (___recycled) {
+                   ___GC_WRITE_BARRIER(___ps, ___ARG1, &___ctx_f[10], ___phead);
+                   ___WORD_STORE_RELAXED(&___ctx_f[10], ___phead);
+                   ___ctx_f[11] = ___FIX(___plen);
+                 }
+                 ___GC_WRITE_BARRIER(___ps, ___next_task, &___nf[1], ___nk);
+                 ___WORD_STORE_RELAXED(&___nf[1], ___nk);
+                 ___GC_WRITE_BARRIER(___ps, ___next_task, &___nf[3], ___nval);
+                 ___WORD_STORE_RELAXED(&___nf[3], ___nval);
+                 ___GC_WRITE_BARRIER(___ps, ___next_task, &___nf[4], ___FAL);
+                 ___WORD_STORE_RELAXED(&___nf[4], ___FAL);
+               }
+             }
+             ___GC_WRITE_BARRIER(___ps, ___ARG1, &___ctx_f[16], ___picked_n);
+             ___WORD_STORE_RELAXED(&___ctx_f[16], ___picked_n);
+           }
+           ___RESULT = ___next_task;
+         }
+       }
+     }"
+    ctx n fk-proto)
+   2))
+
+(define %FK-TYPE-PROTO (%make-fiber-k #f #f #f #f #f))
+
+(define (%worker-run-nursery-loop n first-task)
+  (let loop ((t first-task))
+    (t)
+    (let ((cur-ctx (%carrier-wctx)))
+      (if (%get-tc) (%release-tc! cur-ctx))
+      (let ((nxt (%worker-finish-nursery-and-next-c! cur-ctx n %FK-TYPE-PROTO)))
+        (cond
+          ((fixnum? nxt)
+           (if (fx= nxt 2)
+               (begin
+                 (%nursery-child-done-batched! cur-ctx n)
+                 (%fxatom-inc-owner-rel! (%wctx-completed cur-ctx))))
+           (%sched-switch-next! cur-ctx))
+          ((and (eq? (%wctx-picked-n cur-ctx) n) (not (%fiber-k? nxt)))
+           (loop nxt))
+          (else
+           (cons cur-ctx nxt)))))))
+
 (define (%worker-run-task ctx task n)
   (cond
     ((%fiber-k? task)
@@ -180,29 +352,31 @@
        (if tc (%set-tc! tc))
        (%return-oneshot! raw-k val)))
     (n
-     ;; Zero-cons, zero-closure nursery child (thunk + nursery from flat dual-array dq)
-     (##with-exception-handler (%nursery-err-handler n) task)
-     (let ((cur-ctx (%carrier-wctx)))
-       (%nursery-child-done-batched! cur-ctx n)
-       (%release-tc! cur-ctx)
-       (%fxatom-inc-owner-rel! (%wctx-completed cur-ctx))
-       (%sched-switch-next! cur-ctx)))
+     ;; Zero-cons, zero-graft same-nursery burst trampoline loop
+     (let ((handoff (##with-exception-handler
+                     (%nursery-err-handler n)
+                     (lambda () (%worker-run-nursery-loop n task)))))
+       (if (pair? handoff)
+           (let ((cur-ctx (car handoff))
+                 (nxt (cdr handoff)))
+             (%worker-run-task cur-ctx nxt (%wctx-picked-n cur-ctx))))))
     ((pair? task)
      ;; Overflow-queue nursery child: (thunk . nursery)
      (let ((fn (car task))
            (pn (cdr task)))
-       (##with-exception-handler (%nursery-err-handler pn) fn)
-       (let ((cur-ctx (%carrier-wctx)))
-         (%nursery-child-done-batched! cur-ctx pn)
-         (%release-tc! cur-ctx)
-         (%fxatom-inc-owner-rel! (%wctx-completed cur-ctx))
-         (%sched-switch-next! cur-ctx))))
+       (let ((handoff (##with-exception-handler
+                       (%nursery-err-handler pn)
+                       (lambda () (%worker-run-nursery-loop pn fn)))))
+         (if (pair? handoff)
+             (let ((cur-ctx (car handoff))
+                   (nxt (cdr handoff)))
+               (%worker-run-task cur-ctx nxt (%wctx-picked-n cur-ctx)))))))
     (else
      ;; Detached fiber thunk: isolate uncaught exceptions so carrier OS workers
      ;; stay alive, cleanups run, and scheduler quiescence always converges.
      (##with-exception-handler %detached-err-handler task)
      (let ((cur-ctx (%carrier-wctx)))
-       (%release-tc! cur-ctx)
+       (if (%get-tc) (%release-tc! cur-ctx))
        (%fxatom-inc-owner-rel! (%wctx-completed cur-ctx))
        (%sched-switch-next! cur-ctx)))))
 
