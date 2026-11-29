@@ -156,6 +156,14 @@ THREAD_SOURCES = _thread/smp-exceptions.scm \
   _thread/nonsmp-sync.scm \
   _thread/nonsmp-user-api.scm \
   _thread/nonsmp-exceptions-tcp.scm
+THREAD_HEADERS_SCM = _thread/hdr-smp-queues.scm \
+  _thread/hdr-smp-env-time.scm \
+  _thread/hdr-smp-objects.scm \
+  _thread/hdr-smp-vm-states.scm \
+  _thread/hdr-nonsmp-queues.scm \
+  _thread/hdr-nonsmp-env-time.scm \
+  _thread/hdr-nonsmp-objects.scm \
+  _thread/hdr-nonsmp-vm-states.scm
 MODULES_C = _kernel.c _system.c _num.c _std.c \
 _eval.c _module.c _io.c _nonstd.c _thread.c _repl.c
 MODULES_O = _kernel@obj@ _system@obj@ _num@obj@ _std@obj@ \
@@ -191,7 +199,7 @@ LIBRARY_LIBS =
 
 OBJECTS = $(LIBRARY_OBJECTS)
 
-RCFILES = _c_intf/sfun-entry.inc _setup/vm-registry.inc _setup/vm-lifecycle.inc makefile.in module-common.mk.in header.scm $(MODULES_SCM) $(THREAD_SOURCES) sys.scm \
+RCFILES = _c_intf/sfun-entry.inc _setup/vm-registry.inc _setup/vm-lifecycle.inc makefile.in module-common.mk.in header.scm $(MODULES_SCM) $(THREAD_SOURCES) $(THREAD_HEADERS_SCM) sys.scm \
 $(LIBRARIES_SCM) $(NORMAL_SOURCES) check___P check___P.st \
 psyntax69c.pp psyntax69c.ss psyntax73.pp psyntax73.ss \
 syntax-case-build syntax-case-expand-file \
@@ -322,6 +330,7 @@ $(srcdirpfx)$(rootfromhere)/lib/_module\#.scm \
 $(srcdirpfx)$(rootfromhere)/lib/_io\#.scm \
 $(srcdirpfx)$(rootfromhere)/lib/_nonstd\#.scm \
 $(srcdirpfx)$(rootfromhere)/lib/_thread\#.scm \
+$(THREAD_HEADERS_SCM) \
 $(srcdirpfx)$(rootfromhere)/lib/_repl\#.scm \
 $(srcdirpfx)$(rootfromhere)/lib/_define-syntax.scm \
 $(srcdirpfx)$(rootfromhere)/lib/_syntax-boot.scm \
@@ -456,6 +465,10 @@ install-post: core
 	for file in $(INSTFILES_LIB_DATA); do \
 	  $(INSTALL_DATA) "$$file" "$$t_libdir/$$file"; \
 	done; \
+	$(srcdirpfx)$(rootfromhere)/mkidirs "$$t_libdir/_thread"; \
+	for file in $(THREAD_HEADERS_SCM); do \
+	  $(INSTALL_DATA) "$(srcdirpfx)$$file" "$$t_libdir/$$file"; \
+	done; \
 	for file in $(GAMBIT_LIBS_UNIV); do \
 	  if test -e "$$file"; then \
 	    $(INSTALL_DATA) "$$file" "$$t_libdir/$$file"; \
@@ -473,6 +486,7 @@ install-post: core
 	  for file in $(INSTFILES_LIB_DATA) $(LIBRARIES); do \
 	    (cd "$$i_libdir" && $(LN_S) "$$r_libdir$$file" "$$file"); \
 	  done; \
+	  (cd "$$i_libdir" && $(LN_S) "$${r_libdir}_thread" "_thread"); \
 	  for file in $(GAMBIT_LIBS_UNIV); do \
 	    if test -e "$$file"; then \
 	      (cd "$$i_libdir" && $(LN_S) "$$r_libdir$$file" "$$file"); \
@@ -489,13 +503,15 @@ uninstall-post:
 	if test "@ENABLE_SYMLINKS@" = "yes"; then \
 	  t_libdir="$$c_libdir"; \
 	fi; \
-	for file in $(INSTFILES_LIB_DATA) $(LIBRARIES) $(LIBRARY)$(LIB_MAJOR_VERSION_SUFFIX) $(LIBRARY); do \
+	for file in $(INSTFILES_LIB_DATA) $(THREAD_HEADERS_SCM) $(LIBRARIES) $(LIBRARY)$(LIB_MAJOR_VERSION_SUFFIX) $(LIBRARY); do \
 	  rm -f "$$t_libdir/$$file"; \
 	done; \
+	rmdir "$$t_libdir/_thread" 2> /dev/null; \
 	if test "$$t_libdir" != "$$i_libdir"; then \
 	  for file in $(INSTFILES_LIB_DATA) $(LIBRARIES) $(LIBRARY)$(LIB_MAJOR_VERSION_SUFFIX) $(LIBRARY); do \
 	    rm -f "$$i_libdir/$$file"; \
 	  done; \
+	  rm -f "$$i_libdir/_thread"; \
 	fi; \
 	rmdir "$$t_libdir" 2> /dev/null; \
 	if test "$$t_libdir" != "$$i_libdir"; then \
