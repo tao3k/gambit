@@ -35,10 +35,10 @@
             (else (fxremainder c n)))))))
 
 ;; Unified non-blocking receive helper for fiber-select fast-poll & slow-poll
-;; supporting all 10 selectable endpoints: fiber-channel,
+;; supporting all 11 selectable endpoints: fiber-channel,
 ;; fiber-unbounded-channel, fiber-oneshot, fiber-watch-receiver,
 ;; fiber-broadcast-receiver, fiber-cancel-token, fiber-task, fiber-promise,
-;; fiber-latch, and fiber-join-set.
+;; fiber-latch, fiber-join-set, and fiber-ticker.
 (define (%select-try-recv! ch empty)
   (cond
     ((fiber-channel? ch) (fiber-try-recv! ch empty))
@@ -64,6 +64,8 @@
      (if (fx= (%fxatom-load-acq (%flatch-count ch)) 0) #t empty))
     ((fiber-join-set? ch)
      (%fjs-try-select-recv! ch empty))
+    ((fiber-ticker? ch)
+     (fiber-try-recv! (%ftick-ch ch) empty))
     (else
      (error "fiber-select: recv arm expected selectable endpoint" ch))))
 
@@ -99,6 +101,8 @@
      (fx= (%fxatom-load-seq (%flatch-count ch)) 0))
     ((fiber-join-set? ch)
      (%fjs-select-ready? ch))
+    ((fiber-ticker? ch)
+     (%select-reg-ready? 'recv (%ftick-ch ch)))
     ((eq? kind 'recv)
      (if (%ch-closed-seq? ch)
          #t
@@ -176,6 +180,15 @@
              (let ((lock (%fjs-lock ch)))
                (%spin-lock! lock)
                (%fjs-sel-rx-set! ch (cons entry (%fjs-sel-rx ch)))
+               (%spin-unlock! lock)))
+            ((fiber-ticker? ch)
+             (let* ((tch (%ftick-ch ch))
+                    (lock (%ch-lock tch))
+                    (rxw (%ch-rx-waiters tch)))
+               (%spin-lock! lock)
+               (%ch-sel-recv-waiters-set! tch (cons entry (%ch-sel-recv-waiters tch)))
+               (%fxatom-set-seq! rxw (fx+ (##vector-ref rxw 0) 1))
+               (%ch-set-rx-wait-bit! tch)
                (%spin-unlock! lock)))
             (else
              (let ((lock (%ch-lock ch)))
@@ -305,6 +318,21 @@
                     (if prev
                         (set-cdr! prev (cdr cur))
                         (%fjs-sel-rx-set! ch (cdr cur))))
+                   (else (rm (cdr cur) cur))))
+               (%spin-unlock! lock)))
+            ((fiber-ticker? ch)
+             (let* ((tch (%ftick-ch ch))
+                    (lock (%ch-lock tch)))
+               (%spin-lock! lock)
+               (let rm ((cur (%ch-sel-recv-waiters tch)) (prev #f))
+                 (cond
+                   ((null? cur) #!void)
+                   ((eq? (car cur) entry)
+                    (if prev
+                        (set-cdr! prev (cdr cur))
+                        (%ch-sel-recv-waiters-set! tch (cdr cur)))
+                    (let ((rxw (%ch-rx-waiters tch)))
+                      (%fxatom-set-seq! rxw (fx- (##vector-ref rxw 0) 1))))
                    (else (rm (cdr cur) cur))))
                (%spin-unlock! lock)))
             (else
@@ -736,7 +764,8 @@
                                 (not (fiber-task? ch))
                                 (not (fiber-promise? ch))
                                 (not (fiber-latch? ch))
-                                (not (fiber-join-set? ch)))
+                                (not (fiber-join-set? ch))
+                                (not (fiber-ticker? ch)))
                            (error "fiber-select-ops: recv op expected selectable endpoint" ch))
                        (vector-set! ops-vec i op)))
                     ((eq? kind 'send)

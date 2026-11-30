@@ -789,6 +789,22 @@
       (error "fiber-ticker-channel: expected fiber-ticker" tk))
   (%ftick-ch tk))
 
+(define (fiber-ticker-stopped? tk)
+  (if (not (fiber-ticker? tk))
+      (error "fiber-ticker-stopped?: expected fiber-ticker" tk))
+  (not (fx= (%fxatom-load-acq (%ftick-stopped tk)) 0)))
+
+;; Receive the next monotonic tick count directly from `tk` (returns #!eof when
+;; stopped, or `timeout-val` if optional `timeout-secs` expires).
+(define (fiber-ticker-tick! tk #!optional (timeout-secs #f) (timeout-val #f))
+  (if (not (fiber-ticker? tk))
+      (error "fiber-ticker-tick!: expected fiber-ticker" tk))
+  (if (and timeout-secs (or (not (real? timeout-secs)) (< timeout-secs 0)))
+      (error "fiber-ticker-tick!: expected non-negative real timeout or #f" timeout-secs))
+  (if timeout-secs
+      (fiber-recv-timeout! (%ftick-ch tk) timeout-secs timeout-val)
+      (fiber-recv! (%ftick-ch tk))))
+
 (define (fiber-ticker-stop! tk)
   (if (not (fiber-ticker? tk))
       (error "fiber-ticker-stop!: expected fiber-ticker" tk))
@@ -797,6 +813,17 @@
         (fiber-channel-close! (%ftick-stop-ch tk))
         (fiber-channel-close! (%ftick-ch tk))))
   #!void)
+
+;; Structured lexical ticker scope: guarantees `fiber-ticker-stop!` via
+;; `with-finally` on normal or exceptional exit so background ticker fibers
+;; never leak.
+(define (with-fiber-ticker interval-secs proc)
+  (if (not (procedure? proc))
+      (error "with-fiber-ticker: expected procedure" proc))
+  (let ((tk (make-fiber-ticker interval-secs)))
+    (with-finally
+     (lambda () (proc tk))
+     (lambda () (fiber-ticker-stop! tk)))))
 
 ;;;----------------------------------------------------------------------------
 ;;; Structured Bounded Fiber Worker Pool (fiber-pool)

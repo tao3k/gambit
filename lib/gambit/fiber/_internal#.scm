@@ -276,6 +276,7 @@
   %ch-can-direct-exchange-c?
   %ch-send-recv-direct-c!
   %send-recv-direct-cont!
+  %CH-BATCH-TO
 ))
 
 (##namespace ("gambit/fiber/unbounded#"

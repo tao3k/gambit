@@ -1101,6 +1101,57 @@
                      (else (equal? res (cons 'j r))))
                    (set! ok (fx+ ok 1)))
                (rlp (fx+ r 1)))))
-       (test-equal 40 ok)))))
+       (test-equal 40 ok))
+
+     ;; 17. Direct `fiber-ticker-tick!`, `fiber-ticker-stopped?`, `with-fiber-ticker`,
+     ;;     and native `fiber-ticker` in `fiber-select` / `fiber-select-ops` (11/11 endpoints!)
+     (test-equal #t (with-exception-catcher (lambda (e) #t) (lambda () (fiber-ticker-stopped? 'bad) #f)))
+     (test-equal #t (with-exception-catcher (lambda (e) #t) (lambda () (fiber-ticker-tick! 'bad) #f)))
+     (test-equal #t (with-exception-catcher (lambda (e) #t) (lambda () (with-fiber-ticker 0.01 'not-proc) #f)))
+     (let ((escaped-tk #f))
+       (test-equal 'ticks-ok
+         (with-fiber-ticker
+          0.005
+          (lambda (tk)
+            (set! escaped-tk tk)
+            (test-equal #f (fiber-ticker-stopped? tk))
+            (test-equal #t (with-exception-catcher (lambda (e) #t) (lambda () (fiber-ticker-tick! tk -1) #f)))
+            ;; Direct timed tick & untimed tick
+            (let* ((t1 (fiber-ticker-tick! tk 1.0 'to))
+                   (idle (make-fiber-channel 1))
+                   ;; Native fiber-ticker directly inside fiber-select!
+                   (t2 (fiber-select
+                         (recv: idle (v) v)
+                         (recv: tk (n) n)
+                         (timeout: 1.0 'to))))
+              (test-assert (and (fixnum? t1) (fx>= t1 1)))
+              (test-assert (and (fixnum? t2) (fx> t2 t1)))
+              ;; Procedural fiber-select-ops with fiber-ticker
+              (call-with-values
+               (lambda ()
+                 (fiber-select-ops (list (cons 'recv idle) (cons 'recv tk)) #f 1.0))
+               (lambda (idx val)
+                 (test-equal 1 idx)
+                 (test-assert (and (fixnum? val) (fx> val t2)))))
+              'ticks-ok))))
+       ;; Lexical exit automatically stopped ticker & closed tick channel -> #!eof
+       (test-equal #t (fiber-ticker-stopped? escaped-tk))
+       (let drain ((k 0))
+         (let ((v (fiber-ticker-tick! escaped-tk 0.1 'to)))
+           (if (and (not (eof-object? v)) (fx< k 3))
+               (drain (fx+ k 1))
+               (test-equal #!eof v)))))
+     ;; Exception inside with-fiber-ticker still stops ticker cleanly
+     (let ((err-tk #f))
+       (test-equal 'tk-boom
+         (with-exception-catcher
+          (lambda (e) e)
+          (lambda ()
+            (with-fiber-ticker
+             0.01
+             (lambda (tk)
+               (set! err-tk tk)
+               (raise 'tk-boom))))))
+       (test-equal #t (fiber-ticker-stopped? err-tk))))))
 
 ;;;============================================================================

@@ -1478,6 +1478,147 @@
                  nu)
                 (clp (fx+ c 1)))))))
      (test-equal 400 (atomic-fxbox-ref total-count))
-     (test-equal (* 4 5050) (atomic-fxbox-ref total-sum)))))
+     (test-equal (* 4 5050) (atomic-fxbox-ref total-sum)))
+
+   ;; Deadline-bounded batched bounded/SPSC/unbuffered channel ops
+   ;; (`fiber-send-batch-timeout!` and `fiber-recv-batch-timeout!`)
+   (let ((ch (make-fiber-channel 2))
+         (sv (vector 10 #f 30 40 50))
+         (rv (make-vector 8 'init)))
+     ;; Argument validation
+     (test-equal #t (with-exception-catcher (lambda (e) #t) (lambda () (fiber-send-batch-timeout! 'bad sv 0.1) #f)))
+     (test-equal #t (with-exception-catcher (lambda (e) #t) (lambda () (fiber-send-batch-timeout! ch 'bad 0.1) #f)))
+     (test-equal #t (with-exception-catcher (lambda (e) #t) (lambda () (fiber-send-batch-timeout! ch sv -0.1) #f)))
+     (test-equal #t (with-exception-catcher (lambda (e) #t) (lambda () (fiber-send-batch-timeout! ch sv 0.1 6 1) #f)))
+     (test-equal #t (with-exception-catcher (lambda (e) #t) (lambda () (fiber-recv-batch-timeout! 'bad rv 0.1) #f)))
+     (test-equal #t (with-exception-catcher (lambda (e) #t) (lambda () (fiber-recv-batch-timeout! ch 'bad 0.1) #f)))
+     (test-equal #t (with-exception-catcher (lambda (e) #t) (lambda () (fiber-recv-batch-timeout! ch rv -0.1) #f)))
+     (test-equal #t (with-exception-catcher (lambda (e) #t) (lambda () (fiber-recv-batch-timeout! ch rv 0.1 'to 9 1) #f)))
+     ;; Zero-length slices & empty timeout
+     (test-equal 0 (fiber-send-batch-timeout! ch sv 0.1 0 0))
+     (test-equal 0 (fiber-recv-batch-timeout! ch rv 0.1 'to 0 0))
+     (test-equal 'to0 (fiber-recv-batch-timeout! ch rv 0 'to0))
+     (test-equal 'to5 (fiber-recv-batch-timeout! ch rv 0.005 'to5))
+     ;; Partial-progress send timeout on cap=2: sends exactly 2 of 5 then times out
+     (test-equal 2 (fiber-send-batch-timeout! ch sv 0.005 0 5))
+     ;; Fast-path batch recv drains both (including #f payload!) at offset 2
+     (test-equal 2 (fiber-recv-batch-timeout! ch rv 0.1 'to 2 4))
+     (test-equal 10 (vector-ref rv 2))
+     (test-equal #f (vector-ref rv 3))
+     ;; Send remaining tail [2..5) across consumer wakeups
+     (let ((sent-tail 0)
+           (got-all '()))
+       (with-nursery
+        (lambda (nu)
+          (fiber-spawn
+           (lambda ()
+             (set! sent-tail (fiber-send-batch-timeout! ch sv 2.0 2 3)))
+           nu)
+          (fiber-spawn
+           (lambda ()
+             (let lp ((acc '()) (need 3))
+               (if (fx> need 0)
+                   (let ((n (fiber-recv-batch-timeout! ch rv 2.0 'to 0 need)))
+                     (let cp ((i 0) (a acc))
+                       (if (fx< i n)
+                           (cp (fx+ i 1) (cons (vector-ref rv i) a))
+                           (lp a (fx- need n)))))
+                   (set! got-all (reverse acc)))))
+           nu)))
+       (test-equal 3 sent-tail)
+       (test-equal '(30 40 50) got-all))
+     ;; Close with 1 buffered item: recv drains item first, then #!eof; send raises
+     (test-equal 1 (fiber-send-batch-timeout! ch (vector 'last) 0.1))
+     (fiber-channel-close! ch)
+     (test-equal #t (with-exception-catcher (lambda (e) #t) (lambda () (fiber-send-batch-timeout! ch (vector 'x) 0.1) #f)))
+     (test-equal 1 (fiber-recv-batch-timeout! ch rv 0.1 'to 0 4))
+     (test-equal 'last (vector-ref rv 0))
+     (test-equal #!eof (fiber-recv-batch-timeout! ch rv 0.1 'to 0 4))
+     (test-equal #!eof (fiber-recv-batch-timeout! ch rv 0.1 'to 0 0)))
+
+   ;; Unbuffered (cap=0) & SPSC timed batch send/recv handoff
+   (for-each
+    (lambda (ch)
+      (let ((sv (vector 1 2 3 4))
+            (rv (make-vector 4 0))
+            (sent 0)
+            (recvd 0))
+        (with-nursery
+         (lambda (nu)
+           (fiber-spawn
+            (lambda ()
+              (set! sent (fiber-send-batch-timeout! ch sv 2.0)))
+            nu)
+           (fiber-spawn
+            (lambda ()
+              (let lp ((off 0))
+                (if (fx< off 4)
+                    (let ((n (fiber-recv-batch-timeout! ch rv 2.0 'to off (fx- 4 off))))
+                      (if (fixnum? n)
+                          (lp (fx+ off n))))
+                    (set! recvd off))))
+            nu)))
+        (test-equal 4 sent)
+        (test-equal 4 recvd)
+        (test-equal '#(1 2 3 4) rv)))
+    (list (make-fiber-channel 0) (make-fiber-spsc-channel 4)))
+
+   ;; SMP MPMC bounded batch-timeout conservation stress (400 items across cap=8)
+   (let ((ch (make-fiber-channel 8))
+         (total-count (make-atomic-fxbox 0))
+         (total-sum (make-atomic-fxbox 0))
+         (prod-done (make-fiber-latch 2)))
+     (with-nursery
+      (lambda (nu)
+        (let plp ((p 0))
+          (if (fx< p 2)
+              (begin
+                (fiber-spawn
+                 (lambda ()
+                   (let ((batch (make-vector 20 0)))
+                     (let blp ((b 0))
+                       (if (fx< b 10)
+                           (begin
+                             (let flp ((k 0))
+                               (if (fx< k 20)
+                                   (begin
+                                     (vector-set! batch k (fx+ 1 (fx+ (fx* b 20) k)))
+                                     (flp (fx+ k 1)))))
+                             (let slp ((off 0))
+                               (if (fx< off 20)
+                                   (let ((n (fiber-send-batch-timeout! ch batch 2.0 off (fx- 20 off))))
+                                     (slp (fx+ off n)))))
+                             (blp (fx+ b 1)))))
+                     (fiber-latch-count-down! prod-done 1)))
+                 nu)
+                (plp (fx+ p 1)))))
+        (fiber-spawn
+         (lambda ()
+           (fiber-latch-wait! prod-done)
+           (fiber-channel-close! ch))
+         nu)
+        (let clp ((c 0))
+          (if (fx< c 2)
+              (begin
+                (fiber-spawn
+                 (lambda ()
+                   (let ((rbuf (make-vector 16 0)))
+                     (let rlp ()
+                       (let ((n (fiber-recv-batch-timeout! ch rbuf 2.0 'to)))
+                         (cond
+                           ((eof-object? n) #!void)
+                           ((eq? n 'to) (rlp))
+                           (else
+                            (let slp ((i 0) (acc 0))
+                              (if (fx< i n)
+                                  (slp (fx+ i 1) (fx+ acc (vector-ref rbuf i)))
+                                  (begin
+                                    (atomic-fxbox+/fetch! total-count n)
+                                    (atomic-fxbox+/fetch! total-sum acc))))
+                            (rlp)))))))
+                 nu)
+                (clp (fx+ c 1)))))))
+     (test-equal 400 (atomic-fxbox-ref total-count))
+     (test-equal (* 2 20100) (atomic-fxbox-ref total-sum)))))
 
 ;;;============================================================================

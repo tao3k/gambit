@@ -49,6 +49,8 @@
     fiber-try-recv-batch!
     fiber-send-batch!
     fiber-recv-batch!
+    fiber-send-batch-timeout!
+    fiber-recv-batch-timeout!
     fiber-channel-drain!
     fiber-select-ops
     fiber-select
@@ -195,7 +197,10 @@
     make-fiber-ticker
     fiber-ticker?
     fiber-ticker-channel
+    fiber-ticker-stopped?
+    fiber-ticker-tick!
     fiber-ticker-stop!
+    with-fiber-ticker
 
     make-fiber-rate-limiter
     fiber-rate-limiter?
