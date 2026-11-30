@@ -52,6 +52,7 @@ fiber-select-ops
 fiber-select
 fiber-channel-close!
 fiber-channel-closed?
+fiber-channel-capacity
 fiber-channel-len
 fiber-channel-empty?
 
@@ -109,7 +110,10 @@ with-fiber-mutex
 
 make-fiber-barrier
 fiber-barrier?
+fiber-barrier-parties
+fiber-barrier-generation
 fiber-barrier-wait!
+fiber-barrier-wait-timeout!
 
 make-fiber-condvar
 fiber-condvar?
@@ -168,6 +172,7 @@ fiber-watch-wait-for!
 
 make-fiber-broadcast
 fiber-broadcast?
+fiber-broadcast-capacity
 fiber-broadcast-closed?
 fiber-broadcast-subscribe
 fiber-broadcast-receiver?
@@ -194,6 +199,7 @@ make-fiber-notify
 fiber-notify?
 fiber-notify-one!
 fiber-notify-waiters!
+fiber-notify-try-wait!
 fiber-notify-wait!
 
 make-fiber-ticker

@@ -419,6 +419,11 @@
       (error "fiber-broadcast-closed?: expected fiber-broadcast" bc))
   (fx= (fxand (%fxatom-load-acq (%fbc-state bc)) 1) 1))
 
+(define (fiber-broadcast-capacity bc)
+  (if (not (fiber-broadcast? bc))
+      (error "fiber-broadcast-capacity: expected fiber-broadcast" bc))
+  (%fbc-cap bc))
+
 (define (fiber-broadcast-subscribe bc)
   (if (not (fiber-broadcast? bc))
       (error "fiber-broadcast-subscribe: expected fiber-broadcast" bc))

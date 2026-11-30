@@ -24,13 +24,19 @@
   id: 8B1F3A70-9C24-4D6B-A5E1-F1B000000016
   constructor: %make-fiber-notify
   predicate: fiber-notify?
-  (state %fnot-state)                   ;; 128B-padded fxatom: 0=EMPTY, 1=NOTIFIED, 2=WAITING
-  (lock  %fnot-lock)                    ;; fxatom spinlock for waiter list
-  (head  %fnot-head %fnot-head-set!)    ;; FIFO head of (entry . next)
-  (tail  %fnot-tail %fnot-tail-set!))   ;; FIFO tail
+  (state  %fnot-state)                   ;; 128B-padded fxatom: 0=EMPTY, 1=NOTIFIED, 2=WAITING
+  (lock   %fnot-lock)                    ;; fxatom spinlock for waiter list & sel-rx
+  (head   %fnot-head   %fnot-head-set!)  ;; FIFO head of (entry . next)
+  (tail   %fnot-tail   %fnot-tail-set!)  ;; FIFO tail
+  (sel-rx %fnot-sel-rx %fnot-sel-rx-set!));; list of 4-state fiber-select entries
 
 (define (make-fiber-notify)
-  (%make-fiber-notify (%make-padded-fxatom 0) (%make-fxatom 0) #f #f))
+  (%make-fiber-notify (%make-padded-fxatom 0) (%make-fxatom 0) #f #f '()))
+
+(define (fiber-notify-try-wait! n)
+  (if (not (fiber-notify? n))
+      (error "fiber-notify-try-wait!: expected fiber-notify" n))
+  (%fnot-try-consume-c! n))
 
 (define (%fnot-try-consume-c! n)
   (macro-if-c-compiled
@@ -99,6 +105,7 @@
                (%fnot-tail-set! n prev))))
         (else (lp (cdr cur) cur))))
     (if (and (not (%fnot-head n))
+             (null? (%fnot-sel-rx n))
              (fx= (%fxatom-load-acq st) 2))
         (%fxatom-set-seq! st 0))
     (%spin-unlock! lock)))
@@ -110,7 +117,8 @@
       (let ((st (%fnot-state n))
             (lock (%fnot-lock n))
             (wfk #f)
-            (claimed? #f))
+            (claimed? #f)
+            (sels '()))
         (%spin-lock! lock)
         (let pop-live ()
           (let ((h (%fnot-head n)))
@@ -126,13 +134,21 @@
                           (if (not (eq? c 'early)) (set! wfk c)))
                         (pop-live)))))))
         (if claimed?
-            (%fxatom-set-seq! st (if (%fnot-head n) 2 0))
-            (%fxatom-set-seq! st 1))
+            (%fxatom-set-seq! st (if (or (%fnot-head n) (pair? (%fnot-sel-rx n))) 2 0))
+            (begin
+              (set! sels (%fnot-sel-rx n))
+              (if (pair? sels) (%fnot-sel-rx-set! n '()))
+              (%fxatom-set-seq! st 1)))
         (%spin-unlock! lock)
         (if wfk
             (begin
               (%fk-val-set! wfk #t)
-              (%wake-fk! wfk)))))
+              (%wake-fk! wfk)))
+        (let swake ((ss sels))
+          (if (pair? ss)
+              (begin
+                (%ch-sel-wake-entry! (car ss))
+                (swake (cdr ss)))))))
   #!void)
 
 (define (fiber-notify-waiters! n)
@@ -141,19 +157,27 @@
   (if (fx= (%fxatom-load-acq (%fnot-state n)) 2)
       (let ((st (%fnot-state n))
             (lock (%fnot-lock n))
-            (q #f))
+            (q #f)
+            (sels '()))
         (%spin-lock! lock)
         (set! q (%fnot-head n))
         (%fnot-head-set! n #f)
         (%fnot-tail-set! n #f)
+        (set! sels (%fnot-sel-rx n))
+        (if (pair? sels) (%fnot-sel-rx-set! n '()))
         (if (fx= (%fxatom-load-acq st) 2)
-            (%fxatom-set-seq! st 0))
+            (%fxatom-set-seq! st (if (pair? sels) 1 0)))
         (%spin-unlock! lock)
         (let wake ((cur q))
           (if cur
               (begin
                 (%cv-signal-entry! (car cur))
-                (wake (cdr cur)))))))
+                (wake (cdr cur)))))
+        (let swake ((ss sels))
+          (if (pair? ss)
+              (begin
+                (%ch-sel-wake-entry! (car ss))
+                (swake (cdr ss)))))))
   #!void)
 
 (define (%fnot-park-cont! raw-k n info)

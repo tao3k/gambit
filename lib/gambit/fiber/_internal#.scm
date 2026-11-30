@@ -422,7 +422,12 @@
   %fbar-gen
   %fbar-lock
   %fbar-wait-q
+  %fbar-timed-q
+  %fbar-timed-q-set!
+  %bar-complete-locked!
+  %bar-timeout-entry!
   %bar-park-cont!
+  %bar-park-timeout-cont!
   %make-fiber-condvar
   %fcv-lock
   %fcv-head
@@ -467,6 +472,8 @@
   %fnot-head-set!
   %fnot-tail
   %fnot-tail-set!
+  %fnot-sel-rx
+  %fnot-sel-rx-set!
   %fnot-try-consume-c!
   %fnot-notify-one-fast-c!
   %fnot-claim-entry!

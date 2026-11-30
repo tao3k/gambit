@@ -196,6 +196,8 @@
              (%oneshot-timeout-wake! payload))
             ((eq? kind 'sem-timeout)
              (%fsem-timeout-entry! payload))
+            ((eq? kind 'barrier-timeout)
+             (%bar-timeout-entry! payload))
             ((eq? kind 'timed-entry)
              (%timed-entry-timeout! payload))
             (else

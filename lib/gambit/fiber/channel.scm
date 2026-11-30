@@ -1030,6 +1030,11 @@
       (error "fiber-channel-closed?: expected fiber-channel" ch)
       (%ch-closed-seq? ch)))
 
+(define (fiber-channel-capacity ch)
+  (if (not (fiber-channel? ch))
+      (error "fiber-channel-capacity: expected fiber-channel" ch))
+  (%ch-cap ch))
+
 ;; Linearizable idempotent channel close:
 ;;   1. Atomically seal bit 0 of ch.tail = (final_tail << 1) | 1 with seq_cst
 ;;   2. Drain lock-free rx-fast & tx-fast slots + all rwq & swq waiters under ch.lock

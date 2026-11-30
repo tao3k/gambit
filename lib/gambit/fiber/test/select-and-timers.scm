@@ -1152,6 +1152,146 @@
              (lambda (tk)
                (set! err-tk tk)
                (raise 'tk-boom))))))
-       (test-equal #t (fiber-ticker-stopped? err-tk))))))
+       (test-equal #t (fiber-ticker-stopped? err-tk)))
+
+     ;; 18. Wait-free `fiber-notify-try-wait!` & Cancel-Safe Native `fiber-notify` in
+     ;;     `fiber-select` / `fiber-select-ops` (Complete 12/12 Unified Endpoints!)
+     (test-equal #t (with-exception-catcher (lambda (e) #t) (lambda () (fiber-notify-try-wait! 'bad) #f)))
+     (let ((n (make-fiber-notify))
+           (idle (make-fiber-channel 1)))
+       ;; Wait-free try-wait! consumes stored permit cleanly
+       (test-equal #f (fiber-notify-try-wait! n))
+       (fiber-notify-one! n)
+       (test-equal #t (fiber-notify-try-wait! n))
+       (test-equal #f (fiber-notify-try-wait! n))
+       ;; Fast-poll select hit on pre-notified fiber-notify
+       (fiber-notify-one! n)
+       (test-equal 'notified-fast
+                   (fiber-select
+                     (recv: idle (v) v)
+                     (recv: n (ok) (if ok 'notified-fast 'bad))
+                     (default: 'miss)))
+       (test-equal #f (fiber-notify-try-wait! n))
+       ;; Parked select woken by concurrent fiber-notify-one!
+       (let ((got 'unset)
+             (ready (make-fiber-oneshot)))
+         (with-nursery
+          (lambda (nu)
+            (fiber-spawn
+             (lambda ()
+               (fiber-oneshot-send! ready #t)
+               (set! got
+                     (fiber-select
+                       (recv: idle (v) v)
+                       (recv: n (ok) (list 'woken ok))
+                       (timeout: 2.0 'to))))
+             nu)
+            (fiber-oneshot-recv! ready)
+            (fiber-yield)
+            (fiber-notify-one! n)))
+         (test-equal '(woken #t) got)
+         (test-equal #f (fiber-notify-try-wait! n)))
+       ;; Procedural fiber-select-ops with fiber-notify
+       (fiber-notify-one! n)
+       (call-with-values
+        (lambda ()
+          (fiber-select-ops (list (cons 'recv idle) (cons 'recv n)) #f 1.0))
+        (lambda (idx val)
+          (test-equal 1 idx)
+          (test-equal #t val)))
+       ;; Cancel-safety: when another arm wins, a concurrent permit on `n` is NEVER lost!
+       (let ((ch (make-fiber-channel 1)))
+         (fiber-send! ch 'ch-wins)
+         (fiber-notify-one! n)
+         (let ((win (fiber-select
+                      (recv: ch (v) (cons 'ch v))
+                      (recv: n (ok) (cons 'n ok)))))
+           (cond
+             ((eq? (car win) 'ch)
+              (test-equal 'ch-wins (cdr win))
+              ;; Permit on n MUST still be preserved!
+              (test-equal #t (fiber-notify-try-wait! n)))
+             (else
+              (test-equal #t (cdr win))
+              (test-equal 'ch-wins (fiber-try-recv! ch 'missing)))))))
+
+     ;; 40-round tight SMP race: fiber-select across fiber-notify + channel
+     (let ((ns-ok 0))
+       (let rlp ((r 0))
+         (if (fx< r 40)
+             (let ((n (make-fiber-notify))
+                   (ch (make-fiber-channel 1))
+                   (res 'unset))
+               (with-nursery
+                (lambda (nu)
+                  (fiber-spawn
+                   (lambda ()
+                     (set! res
+                           (fiber-select
+                             (recv: ch (v) (cons 'ch v))
+                             (recv: n (ok) (cons 'n ok))
+                             (timeout: 2.0 'to))))
+                   nu)
+                  (fiber-spawn
+                   (lambda ()
+                     (if (fx= (fxand r 1) 0)
+                         (fiber-notify-one! n)
+                         (fiber-send! ch r)))
+                   nu)))
+               (if (if (fx= (fxand r 1) 0)
+                       (equal? res '(n . #t))
+                       (equal? res (cons 'ch r)))
+                   (set! ns-ok (fx+ ns-ok 1)))
+               (rlp (fx+ r 1)))))
+       (test-equal 40 ns-ok))
+
+     ;; Complete 12/12 Unified Selectable Endpoints in one fiber-select!
+     (with-fiber-ticker
+      10.0
+      (lambda (tk)
+        (let* ((ch (make-fiber-channel 1))
+               (uch (make-fiber-unbounded-channel))
+               (os (make-fiber-oneshot))
+               (w (make-fiber-watch 0))
+               (wrx (fiber-watch-subscribe w))
+               (bc (make-fiber-broadcast 2))
+               (brx (fiber-broadcast-subscribe bc))
+               (ct (make-fiber-cancel-token))
+               (tg (make-fiber-oneshot))
+               (tsk (fiber-async (lambda () (fiber-oneshot-recv! tg) 't)))
+               (pr (make-fiber-promise))
+               (lt (make-fiber-latch 1))
+               (js (make-fiber-join-set))
+               (jsg (make-fiber-oneshot))
+               (nt (make-fiber-notify)))
+          (fiber-join-set-spawn! js (lambda () (fiber-oneshot-recv! jsg) 'j))
+          (let ((res 'unset))
+            (with-nursery
+             (lambda (nu)
+               (fiber-spawn
+                (lambda ()
+                  (set! res
+                        (fiber-select
+                          (recv: ch (v) (cons 'ch v))
+                          (recv: uch (v) (cons 'uch v))
+                          (recv: os (v) (cons 'os v))
+                          (recv: wrx (v) (cons 'w v))
+                          (recv: brx (v) (cons 'bc v))
+                          (recv: ct (v) (cons 'ct v))
+                          (recv: tsk (v) (cons 'tsk v))
+                          (recv: pr (v) (cons 'pr v))
+                          (recv: lt (v) (cons 'lt v))
+                          (recv: js (v) (cons 'js v))
+                          (recv: tk (v) (cons 'tk v))
+                          (recv: nt (v) (cons 'nt v))
+                          (timeout: 2.0 'to))))
+                nu)
+               (fiber-yield)
+               (fiber-notify-one! nt)))
+            (test-equal '(nt . #t) res))
+          (fiber-oneshot-send! tg #t)
+          (fiber-await tsk)
+          (fiber-oneshot-send! jsg #t)
+          (fiber-join-set-join-next! js)))))))
 
 ;;;============================================================================

@@ -1766,7 +1766,134 @@
                         (fiber-once-done? o))
                    (set! once-race-ok (fx+ once-race-ok 1)))
                (rlp (fx+ r 1)))))
-       (test-equal 60 once-race-ok)))
+       (test-equal 60 once-race-ok))
+
+     ;; 20. Generation-safe timed reusable barrier (`fiber-barrier-wait-timeout!`),
+     ;;     `fiber-barrier-parties`, `fiber-barrier-generation`, and wait-free capacity queries
+     (test-equal #t (with-exception-catcher (lambda (e) #t) (lambda () (fiber-barrier-parties 'bad) #f)))
+     (test-equal #t (with-exception-catcher (lambda (e) #t) (lambda () (fiber-barrier-generation 'bad) #f)))
+     (test-equal #t (with-exception-catcher (lambda (e) #t) (lambda () (fiber-barrier-wait-timeout! 'bad 0.1) #f)))
+     (test-equal #t (with-exception-catcher (lambda (e) #t) (lambda () (fiber-channel-capacity 'bad) #f)))
+     (test-equal #t (with-exception-catcher (lambda (e) #t) (lambda () (fiber-broadcast-capacity 'bad) #f)))
+     (test-equal 0 (fiber-channel-capacity (make-fiber-channel 0)))
+     (test-equal 16 (fiber-channel-capacity (make-fiber-channel 16)))
+     (test-equal 8 (fiber-channel-capacity (make-fiber-spsc-channel 8)))
+     (test-equal 7 (fiber-broadcast-capacity (make-fiber-broadcast 7)))
+
+     ;; Single-party barrier completes immediately even at 0 timeout
+     (let ((b1 (make-fiber-barrier 1)))
+       (test-equal 1 (fiber-barrier-parties b1))
+       (test-equal 0 (fiber-barrier-generation b1))
+       (test-equal #t (fiber-barrier-wait-timeout! b1 0 'to))
+       (test-equal 1 (fiber-barrier-generation b1))
+       (test-equal #t (with-exception-catcher (lambda (e) #t) (lambda () (fiber-barrier-wait-timeout! b1 -1) #f))))
+
+     ;; 3-party barrier: 0-timeout returns default 'timeout (unambiguous with #f follower),
+     ;; 2 concurrent timed waiters time out cleanly & refund slots, then 3 live fibers complete gen 0->1
+     (let ((b3 (make-fiber-barrier 3)))
+       (test-equal 3 (fiber-barrier-parties b3))
+       (test-equal 0 (fiber-barrier-generation b3))
+       (test-equal 'timeout (fiber-barrier-wait-timeout! b3 0))
+       (let ((r1 'unset) (r2 'unset))
+         (with-nursery
+          (lambda (nu)
+            (fiber-spawn (lambda () (set! r1 (fiber-barrier-wait-timeout! b3 0.004 'to1))) nu)
+            (fiber-spawn (lambda () (set! r2 (fiber-barrier-wait-timeout! b3 0.004 'to2))) nu)))
+         (test-equal 'to1 r1)
+         (test-equal 'to2 r2)
+         ;; Generation MUST NOT have advanced!
+         (test-equal 0 (fiber-barrier-generation b3)))
+       ;; Now 2 timed + 1 untimed fiber complete gen 0 -> 1 cleanly (1 leader #t, 2 followers #f)
+       (let ((leaders (make-atomic-fxbox 0))
+             (followers (make-atomic-fxbox 0)))
+         (with-nursery
+          (lambda (nu)
+            (fiber-spawn
+             (lambda ()
+               (let ((r (fiber-barrier-wait-timeout! b3 2.0 'to)))
+                 (if (eq? r #t) (atomic-fxbox+/fetch! leaders 1))
+                 (if (eq? r #f) (atomic-fxbox+/fetch! followers 1))))
+             nu)
+            (fiber-spawn
+             (lambda ()
+               (let ((r (fiber-barrier-wait-timeout! b3 2.0 'to)))
+                 (if (eq? r #t) (atomic-fxbox+/fetch! leaders 1))
+                 (if (eq? r #f) (atomic-fxbox+/fetch! followers 1))))
+             nu)
+            (fiber-spawn
+             (lambda ()
+               (let ((r (fiber-barrier-wait! b3)))
+                 (if (eq? r #t) (atomic-fxbox+/fetch! leaders 1))
+                 (if (eq? r #f) (atomic-fxbox+/fetch! followers 1))))
+             nu)))
+         (test-equal 1 (atomic-fxbox-ref leaders))
+         (test-equal 2 (atomic-fxbox-ref followers))
+         (test-equal 1 (fiber-barrier-generation b3))))
+
+     ;; 60-round tight SMP barrier-timeout race (3-party barrier, 2 timed + 2 live arrivers):
+     ;; Verifies exact participant conservation across every round (generation advances iff 3 live arrived!)
+     (let ((bar-race-ok 0))
+       (let rlp ((r 0))
+         (if (fx< r 60)
+             (let ((b (make-fiber-barrier 3))
+                   (leaders (make-atomic-fxbox 0))
+                   (followers (make-atomic-fxbox 0))
+                   (timeouts (make-atomic-fxbox 0))
+                   (bad (make-atomic-fxbox 0)))
+               (with-nursery
+                (lambda (nu)
+                  ;; 2 short timed waiters
+                  (let tlp ((j 0))
+                    (if (fx< j 2)
+                        (begin
+                          (fiber-spawn
+                           (lambda ()
+                             (let ((res (fiber-barrier-wait-timeout! b 0.0004 'to)))
+                               (cond
+                                 ((eq? res #t) (atomic-fxbox+/fetch! leaders 1))
+                                 ((eq? res #f) (atomic-fxbox+/fetch! followers 1))
+                                 ((eq? res 'to) (atomic-fxbox+/fetch! timeouts 1))
+                                 (else (atomic-fxbox+/fetch! bad 1)))))
+                           nu)
+                          (tlp (fx+ j 1)))))
+                  ;; 1 generous timed waiter
+                  (fiber-spawn
+                   (lambda ()
+                     (if (fx= (fxand r 1) 0) (fiber-yield))
+                     (let ((res (fiber-barrier-wait-timeout! b 0.005 'to)))
+                       (cond
+                         ((eq? res #t) (atomic-fxbox+/fetch! leaders 1))
+                         ((eq? res #f) (atomic-fxbox+/fetch! followers 1))
+                         ((eq? res 'to) (atomic-fxbox+/fetch! timeouts 1))
+                         (else (atomic-fxbox+/fetch! bad 1)))))
+                   nu)))
+               (let ((g (fiber-barrier-generation b))
+                     (ld (atomic-fxbox-ref leaders))
+                     (fl (atomic-fxbox-ref followers))
+                     (to (atomic-fxbox-ref timeouts)))
+                 (if (and (fx= (atomic-fxbox-ref bad) 0)
+                          (fx= (fx+ ld (fx+ fl to)) 3)
+                          (or (and (fx= g 1) (fx= ld 1) (fx= fl 2) (fx= to 0))
+                              (and (fx= g 0) (fx= ld 0) (fx= fl 0) (fx= to 3))))
+                     (begin
+                       ;; Barrier MUST remain completely reusable for a clean subsequent generation!
+                       (let ((ld2 (make-atomic-fxbox 0)))
+                         (with-nursery
+                          (lambda (nu)
+                            (let lp ((k 0))
+                              (if (fx< k 3)
+                                  (begin
+                                    (fiber-spawn
+                                     (lambda ()
+                                       (if (fiber-barrier-wait! b)
+                                           (atomic-fxbox+/fetch! ld2 1)))
+                                     nu)
+                                    (lp (fx+ k 1)))))))
+                         (if (and (fx= (atomic-fxbox-ref ld2) 1)
+                                  (fx= (fiber-barrier-generation b) (fx+ g 1)))
+                             (set! bar-race-ok (fx+ bar-race-ok 1)))))))
+               (rlp (fx+ r 1)))))
+       (test-equal 60 bar-race-ok)))
    workers: w))
 
 ;;;============================================================================
