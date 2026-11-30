@@ -80,8 +80,14 @@
      ,vec ,idx ,expected ,desired)
     (##vector-cas! ,vec ,idx ,desired ,expected)))
 
+(declare (not inline))
 (define (%raise-bad-type type-id proc x)
   (##raise-type-exception 1 type-id proc (##list x)))
+
+;; Outlined 2-value success wrapper keeps empty polls strictly zero-heap/zero-fp.
+(define (%values-ok r)
+  (##values #t r))
+(declare (inline))
 
 ;; Immutable pre-allocated empty multiple-values sentinel (zero heap allocation
 ;; on empty non-blocking pop/dequeue/steal polls).
@@ -333,6 +339,7 @@
                 (begin (%slot-cas-acqrel! ,tc 0 seg nxt) #f)
                 seg))))))
 
+(declare (not inline))
 (define (%lfq-enq-slow! tc val first-r)
   (let loop ((r first-r))
     (cond
@@ -349,8 +356,10 @@
                             (if (##not prev) new-seg prev)))))
          (%slot-cas-acqrel! tc 0 r winner)
          (loop (%lfq-enq-fast! tc val)))))))
+(declare (inline))
 
 (define (lf-queue-enqueue! q val)
+  (declare (not interrupts-enabled))
   (if (macro-lf-queue? q)
       (let* ((tc (macro-lf-queue-tail q))
              (r (%lfq-enq-fast! tc val)))
@@ -527,6 +536,7 @@
                                ,empty-sent
                                ,retry-sent))))))))))))
 
+(declare (not inline))
 (define (%lfq-deq-retry! q hc)
   (let loop ()
     (let ((r (%lfq-deq-fast! hc %lfq-empty %lfq-retry)))
@@ -534,9 +544,11 @@
         ((%imm-sentinel-empty? r %lfq-empty) (macro-lf-queue-empty-ret q))
         ((%imm-sentinel-retry? r %lfq-retry) (loop))
         (else (##values #t r))))))
+(declare (inline))
 
 ;; Returns (values #t val) on success, or (values #f #f) when empty.
-;; Tail-check + hoisted first pass keeps the common path zero-frame leaf.
+;; Inline (##values #t r) avoids a second host transition on frequent non-empty dequeues,
+;; while outlined %lfq-deq-retry! and %raise-bad-type keep cold paths out of the hot CFG.
 (define (lf-queue-try-dequeue! q)
   (if (macro-lf-queue? q)
       (let* ((hc (macro-lf-queue-head q))
@@ -547,6 +559,7 @@
           (else (##values #t r))))
       (%raise-bad-type (macro-type-lf-queue) lf-queue-try-dequeue! q)))
 
+(declare (not inline))
 (define (%lfq-deq-or-retry! hc default)
   (let loop ()
     (let ((r (%lfq-deq-fast! hc %lfq-empty %lfq-retry)))
@@ -554,9 +567,11 @@
         ((%imm-sentinel-empty? r %lfq-empty) default)
         ((%imm-sentinel-retry? r %lfq-retry) (loop))
         (else r)))))
+(declare (inline))
 
 ;; Zero-closure single-value variant: returns dequeued value or `default` when empty.
 (define (lf-queue-try-dequeue-or! q default)
+  (declare (not interrupts-enabled))
   (if (macro-lf-queue? q)
       (let* ((hc (macro-lf-queue-head q))
              (r (%lfq-deq-fast! hc %lfq-empty %lfq-retry)))
@@ -666,6 +681,7 @@
 ;; Caches a private lower bound on top in bvec[1] to avoid reading the
 ;; thief-contended top cache line. Returns #t on success, #f if full.
 (define (ws-deque-push! dq val)
+  (declare (not interrupts-enabled))
   (if (macro-ws-deque? dq)
       (macro-if-c-compiled
        (##c-code
@@ -833,15 +849,17 @@
 
 ;; Concurrent thief FIFO steal from top. Returns (values #t val) or (values #f #f).
 (define (ws-deque-try-steal! dq)
+  (declare (not interrupts-enabled))
   (if (macro-ws-deque? dq)
       (let ((r (%ws-steal-raw! dq %ws-empty)))
         (if (%imm-sentinel-empty? r %ws-empty)
             (macro-ws-deque-empty-ret dq)
-            (##values #t r)))
+            (%values-ok r)))
       (%raise-bad-type (macro-type-ws-deque) ws-deque-try-steal! dq)))
 
 ;; Zero-closure owner-only LIFO pop: returns popped item or `default` when empty.
 (define (ws-deque-try-pop-or! dq default)
+  (declare (not interrupts-enabled))
   (if (macro-ws-deque? dq)
       (let ((r (%ws-pop-raw! dq %ws-empty)))
         (if (%imm-sentinel-empty? r %ws-empty) default r))
@@ -849,6 +867,7 @@
 
 ;; Zero-closure concurrent thief FIFO steal: returns stolen item or `default` when empty.
 (define (ws-deque-try-steal-or! dq default)
+  (declare (not interrupts-enabled))
   (if (macro-ws-deque? dq)
       (let ((r (%ws-steal-raw! dq %ws-empty)))
         (if (%imm-sentinel-empty? r %ws-empty) default r))
@@ -1157,14 +1176,17 @@
         (if (##fx> n 0) n 0))
       (%raise-bad-type (macro-type-concurrent-table) concurrent-table-size ct)))
 
+(declare (not inline))
 (define (%ct-ref-slow ct key default)
   (let* ((bv (%slot-load-acq (macro-concurrent-table-buckets ct) (%ct-bucket-idx ct key)))
          (pos (%ct-vec-find bv key (macro-concurrent-table-eq-fn ct))))
     (if pos (##vector-ref bv (##fx+ pos 1)) default)))
+(declare (inline))
 
 ;; Wait-free read: single acquire load + contiguous immutable flat bucket scan.
 ;; Outlined slow path + 3-arg fast path keep fixnum lookup a zero-frame leaf.
 (define (concurrent-table-ref ct key #!optional (default #f))
+  (declare (not interrupts-enabled))
   (if (macro-concurrent-table? ct)
       (if (and (macro-concurrent-table-fast-mode ct) (##fixnum? key))
           (%ct-fast-fixnum-ref ct key default)

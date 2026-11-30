@@ -562,10 +562,12 @@ ___virtual_machine_state ___vms;)
         ___PSTATE_FROM_PROCESSOR_ID(source,___vms)->mem.cas_backoff_rng_ = 0u;
         ___PSTATE_FROM_PROCESSOR_ID(source,___vms)->mem.empty_yield_streak_ = 0u;
         ___PSTATE_FROM_PROCESSOR_ID(source,___vms)->mem.spawn_cursor_ = 0u;
+        ___PSTATE_FROM_PROCESSOR_ID(source,___vms)->mem.last_empty_yield_hp_ = 0;
       }
   }
-  ___vms->mem.yield_os_hint_threshold_ = 512;
-  ___vms->mem.host_cpu_count_ = 2;
+  ___vms->mem.yield_os_hint_threshold_ = 64;
+  if (___vms->mem.host_cpu_count_ < 2)
+    ___vms->mem.host_cpu_count_ = 2;
   ___vms->mem.runq_nonempty_mask_ = 0;
   ___vms->mem.runq_nonempty_hi_ = 0;
 
@@ -599,6 +601,8 @@ ___virtual_machine_state ___vms;)
     ___vms->glos->prim_override_sole_glo=0;
     ___vms->glos->prim_override_bits[0]=0; ___vms->glos->prim_override_bits[1]=0;
     ___vms->glos->prim_override_bits[2]=0; ___vms->glos->prim_override_bits[3]=0;
+    memset(___vms->glos->prim_clean_bits, 0, sizeof(___vms->glos->prim_clean_bits));
+    memset(___vms->glos->prim_tainted_bits, 0, sizeof(___vms->glos->prim_tainted_bits));
     memset(___vms->glos->inline_pages, 0, sizeof(___vms->glos->inline_pages));
     /* The initial image is this VM's bootstrap binding inventory. Later
      * identities registered by another VM do not reserve cells in this VM. */

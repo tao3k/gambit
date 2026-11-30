@@ -124,13 +124,30 @@ ___processor_state ps; ___glo_struct *g; ___SCMOBJ code;)
   if (!(bootstrap ? global_bootstrap_owner() : root_writer_open(ps)))
     { ___MUTEX_UNLOCK(___GSTATE->mem.global_gate);
       rc_contract_error("Module primitive publication outside root ownership"); return; }
-  ___WORD_STORE_RELEASE(&g->prm,code);
   if (!bootstrap)
     {
       ___virtual_machine_state vm=___VMSTATE_FROM_PSTATE(ps);
       ___WORD *flag=primitive_flag(vm,g);
+#ifndef ___SINGLE_VM
+      if (vm != 0 && vm->glos != 0 && g->val >= 0)
+        {
+          ___SIZE_T uid = ___CAST(___SIZE_T, g->val);
+          ___SIZE_T key = uid / ___WORD_WIDTH;
+          if (key < ___GLOBAL_INLINE_PAGES)
+            {
+              ___WORD mask = ___CAST(___WORD, ___CAST(___UWORD, 1) << (uid % ___WORD_WIDTH));
+              ___WORD_FETCH_OR_ACQ_REL(&vm->glos->prim_tainted_bits[key], mask);
+              ___atomic_fence_order(4);
+              ___WORD_FETCH_AND_RELEASE(&vm->glos->prim_clean_bits[key], ~mask);
+              ___atomic_fence_order(4);
+            }
+        }
+#endif
+      ___WORD_STORE_RELEASE(&g->prm,code);
       ___WORD_STORE_RELEASE(flag,___WORD_LOAD_ACQUIRE(flag) & ~primitive_mask(g));
     }
+  else
+    ___WORD_STORE_RELEASE(&g->prm,code);
   ___MUTEX_UNLOCK(___GSTATE->mem.global_gate);
 }
 
@@ -148,12 +165,43 @@ ___BOOL ___try_store_global(___processor_state ps, ___glo_struct *global,
   if (global == 0 || !root_writer_open(ps)) return 0;
 #ifndef ___SINGLE_VM
   {
-    ___global_slot_page *page=___global_page(___VMSTATE_FROM_PSTATE(ps),global->val);
+    ___virtual_machine_state vm=___VMSTATE_FROM_PSTATE(ps);
+    ___global_slot_page *page=___global_page(vm,global->val);
     if (page==0) return 0; /* Module/variable binding must prepare storage. */
     {
       ___SCMOBJ *slot = &page->ordinary[global->val%___WORD_WIDTH];
+      ___global_slot_store *store = vm->glos;
+      ___SCMOBJ prm_val = ___WORD_LOAD_ACQUIRE(&global->prm);
+      int id = global->val;
       if (___EXPECT_FALSE(ps->mem.satb_active_ != 0))
         ___gc_satb_barrier_slot(ps, slot);
+      if (prm_val != ___FAL && store != 0 && id >= 0)
+        {
+          ___SIZE_T uid = ___CAST(___SIZE_T, id);
+          ___SIZE_T key = uid / ___WORD_WIDTH;
+          if (key < ___GLOBAL_INLINE_PAGES)
+            {
+              ___WORD mask = ___CAST(___WORD, ___CAST(___UWORD, 1) << (uid % ___WORD_WIDTH));
+              if (value == prm_val && ___MEM_ALLOCATED(value) &&
+                  ___HD_TYP(___HEADER(value)) == ___PERM)
+                {
+                  ___WORD_STORE_RELEASE(slot, value);
+                  ___atomic_fence_order(4);
+                  if ((___WORD_LOAD_SEQ_CST(&store->prim_tainted_bits[key]) & mask) == 0)
+                    {
+                      ___WORD_FETCH_OR_ACQ_REL(&store->prim_clean_bits[key], mask);
+                      ___atomic_fence_order(4);
+                      if ((___WORD_LOAD_SEQ_CST(&store->prim_tainted_bits[key]) & mask) != 0)
+                        ___WORD_FETCH_AND_RELEASE(&store->prim_clean_bits[key], ~mask);
+                    }
+                  return 1;
+                }
+              ___WORD_FETCH_OR_ACQ_REL(&store->prim_tainted_bits[key], mask);
+              ___atomic_fence_order(4);
+              ___WORD_FETCH_AND_RELEASE(&store->prim_clean_bits[key], ~mask);
+              ___atomic_fence_order(4);
+            }
+        }
       ___WORD_STORE_RELEASE(slot,value);
     }
   }

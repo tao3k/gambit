@@ -1119,7 +1119,7 @@ int allow_spin_mark;)
               ___vms->processor_count = new_n;
               ___WORD_STORE_RELEASE(
                 &___vms->mem.yield_os_hint_threshold_,
-                (new_n <= ___vms->mem.host_cpu_count_) ? 512 : 256);
+                (new_n <= ___vms->mem.host_cpu_count_) ? 64 : 32);
               ++r->membership_epoch;
               if (r->resize_phase==___RESIZE_PREPARING) {
                 int i;
@@ -1134,7 +1134,7 @@ int allow_spin_mark;)
               ___vms->processor_count = sop.arg[0];
               ___WORD_STORE_RELEASE(
                 &___vms->mem.yield_os_hint_threshold_,
-                (sop.arg[0] <= ___vms->mem.host_cpu_count_) ? 512 : 256);
+                (sop.arg[0] <= ___vms->mem.host_cpu_count_) ? 64 : 32);
             }
         }
     }
@@ -6366,7 +6366,7 @@ ___virtual_machine_state ___vms;)
   }
   ___vms->processor_count = 1;
   ___vms->mem.target_processor_count_ = 1;
-  ___WORD_STORE_RELEASE(&___vms->mem.yield_os_hint_threshold_, 512);
+  ___WORD_STORE_RELEASE(&___vms->mem.yield_os_hint_threshold_, 64);
 
   /*
    * Setup ticket lock debugging.
@@ -6398,6 +6398,12 @@ ___virtual_machine_state ___vms;)
   life->setup_stages|=___VM_SETUP_ACTLOG;
   if ((err=setup_os_and_mem_vmstate(___vms)) != ___FIX(___NO_ERR))
     { ___cleanup_actlog_vmstate(___vms); life->setup_stages=0; return err; }
+
+  {
+    int hw_cpus = ___cpu_count (-1);
+    if (hw_cpus < 2) hw_cpus = 2;
+    ___vms->mem.host_cpu_count_ = hw_cpus;
+  }
 
   /*
    * Setup the main processor before publishing an executable VM. A failed
