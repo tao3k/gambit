@@ -36,6 +36,8 @@ fiber-channel?
 fiber-channel-spsc?
 fiber-send!
 fiber-recv!
+fiber-send-timeout!
+fiber-recv-timeout!
 fiber-send-recv!
 fiber-try-send!
 fiber-try-recv!
@@ -43,11 +45,14 @@ fiber-try-send-batch!
 fiber-try-recv-batch!
 fiber-send-batch!
 fiber-recv-batch!
+fiber-send-batch-timeout!
+fiber-recv-batch-timeout!
 fiber-channel-drain!
 fiber-select-ops
 fiber-select
 fiber-channel-close!
 fiber-channel-closed?
+fiber-channel-capacity
 fiber-channel-len
 fiber-channel-empty?
 
@@ -60,6 +65,8 @@ fiber-unbounded-try-recv-batch!
 fiber-unbounded-drain!
 fiber-unbounded-recv!
 fiber-unbounded-recv-timeout!
+fiber-unbounded-recv-batch!
+fiber-unbounded-recv-batch-timeout!
 fiber-unbounded-close!
 fiber-unbounded-closed?
 fiber-unbounded-len
@@ -103,7 +110,10 @@ with-fiber-mutex
 
 make-fiber-barrier
 fiber-barrier?
+fiber-barrier-parties
+fiber-barrier-generation
 fiber-barrier-wait!
+fiber-barrier-wait-timeout!
 
 make-fiber-condvar
 fiber-condvar?
@@ -116,6 +126,7 @@ fiber-once?
 fiber-once-done?
 fiber-once-try-get
 fiber-once-call!
+fiber-once-call-timeout!
 
 make-fiber-latch
 fiber-latch?
@@ -129,15 +140,19 @@ make-fiber-rwlock
 fiber-rwlock?
 fiber-rwlock-try-read-lock!
 fiber-rwlock-read-lock!
+fiber-rwlock-read-lock-timeout!
 fiber-rwlock-read-unlock!
 with-fiber-read-lock
 fiber-rwlock-try-write-lock!
 fiber-rwlock-write-lock!
+fiber-rwlock-write-lock-timeout!
 fiber-rwlock-write-unlock!
 with-fiber-write-lock
 
 fiber-join-all
+fiber-join-all-timeout
 fiber-race
+fiber-race-timeout
 fiber-map
 fiber-for-each
 
@@ -152,20 +167,26 @@ fiber-watch-close!
 fiber-watch-subscribe
 fiber-watch-receiver?
 fiber-watch-borrow
+fiber-watch-borrow-and-update
 fiber-watch-has-changed?
 fiber-watch-changed!
+fiber-watch-wait-for!
 
 make-fiber-broadcast
 fiber-broadcast?
+fiber-broadcast-capacity
 fiber-broadcast-closed?
 fiber-broadcast-subscribe
 fiber-broadcast-receiver?
 fiber-broadcast-lagged-count
 fiber-broadcast-len
 fiber-broadcast-send!
+fiber-broadcast-send-batch!
 fiber-broadcast-close!
 fiber-broadcast-try-recv!
+fiber-broadcast-try-recv-batch!
 fiber-broadcast-recv!
+fiber-broadcast-recv-batch!
 
 make-fiber-cancel-token
 fiber-cancel-token?
@@ -174,17 +195,22 @@ fiber-cancel-token-cancelled?
 fiber-cancel-token-channel
 fiber-cancel-token-cancel!
 fiber-cancel-token-wait!
+with-fiber-cancel-timeout
 
 make-fiber-notify
 fiber-notify?
 fiber-notify-one!
 fiber-notify-waiters!
+fiber-notify-try-wait!
 fiber-notify-wait!
 
 make-fiber-ticker
 fiber-ticker?
 fiber-ticker-channel
+fiber-ticker-stopped?
+fiber-ticker-tick!
 fiber-ticker-stop!
+with-fiber-ticker
 
 make-fiber-rate-limiter
 fiber-rate-limiter?
@@ -194,7 +220,11 @@ with-fiber-rate-limit
 
 make-fiber-pool
 fiber-pool?
+fiber-pool-closed?
 fiber-pool-submit!
+fiber-pool-try-submit!
+fiber-pool-submit-timeout!
+fiber-pool-submit-batch!
 fiber-pool-close!
 with-fiber-pool
 
@@ -206,6 +236,7 @@ fiber-join-set-empty?
 fiber-join-set-spawn!
 fiber-join-set-try-join-next!
 fiber-join-set-join-next!
+fiber-join-set-join-next-timeout!
 fiber-join-set-abort-all!
 with-fiber-join-set
 
@@ -222,8 +253,10 @@ fiber-oneshot-ready?
 ))
 
 ;; Ergonomic multi-channel select syntax with zero-allocation inline rotating
-;; fast poll (falls back to fiber-select-ops only when all clauses miss):
+;; (or deterministic priority-ordered `(biased:)`) fast poll (falls back to
+;; fiber-select-ops only when all clauses miss):
 ;;   (fiber-select
+;;     (biased:)                   ; optional: strict declaration-order priority
 ;;     (recv: ch1 (v) body ...)
 ;;     (send: ch2 expr () body ...)
 ;;     (default: body ...)         ; or (timeout: secs body ...)
@@ -234,7 +267,7 @@ fiber-oneshot-ready?
       (if (##not (##pair? (##cdr forms)))
           (##raise-expression-parsing-exception 'ill-formed-special-form src)
           (let loop ((cs (##cdr forms)) (idx 0) (clauses '())
-                     (def-body #f) (to-secs #f) (to-body #f))
+                     (def-body #f) (to-secs #f) (to-body #f) (biased? #f))
             (if (##null? cs)
                 (let ((rev-clauses (##reverse clauses))
                       (k idx))
@@ -250,7 +283,8 @@ fiber-oneshot-ready?
                                                    ''() #f to-secs
                                                    (##list 'lambda '()
                                                            (##list 'values -2
-                                                                   (##cons 'begin to-body)))))
+                                                                   (##cons 'begin to-body)))
+                                                   (if biased? #t #f)))
                                    (##list 'lambda (##list idx-sym val-sym) val-sym))))
                         (else
                          (##raise-expression-parsing-exception 'ill-formed-special-form src)))
@@ -314,18 +348,19 @@ fiber-oneshot-ready?
                                                                  ops-expr #f to-sym
                                                                  (##list 'lambda '()
                                                                          (##list 'values -2
-                                                                                 (##cons 'begin to-body)))))
+                                                                                 (##cons 'begin to-body)))
+                                                                 (if biased? #t #f)))
                                                  (##list 'lambda (##list idx-sym val-sym) slow-dispatch))))
                                 (else
                                  (##list 'call-with-values
                                          (##list 'lambda '()
-                                                 (##list 'gambit/fiber#fiber-select-ops ops-expr #f #f #f))
+                                                 (##list 'gambit/fiber#fiber-select-ops ops-expr #f #f #f (if biased? #t #f)))
                                          (##list 'lambda (##list idx-sym val-sym) slow-dispatch)))))
                              (lp-sym (##gensym 'sel-lp))
                              (step-sym (##gensym 'sel-step))
                              (cur-sym (##gensym 'sel-cur))
                              (v-sym (##gensym 'sel-v))
-                             (start-expr (if (##fx= k 1) 0 (##list 'gambit/fiber/select#%select-fast-start k)))
+                             (start-expr (if (or biased? (##fx= k 1)) 0 (##list 'gambit/fiber/select#%select-fast-start k)))
                              (poll-cases
                               (let plp ((xs rev-clauses))
                                 (let* ((cl (##car xs))
@@ -339,7 +374,7 @@ fiber-oneshot-ready?
                                                    (body (##cdr rest)))
                                               (##list 'let
                                                       (##list (##list v-sym
-                                                                      (##list 'gambit/fiber#fiber-try-recv!
+                                                                      (##list 'gambit/fiber/select#%select-try-recv!
                                                                               ch-s
                                                                               'gambit/fiber/select#%SEL-EMPTY)))
                                                       (##list 'if
@@ -382,13 +417,20 @@ fiber-oneshot-ready?
                         (##list 'let bindings body-expr))))
                 (let ((c (##source-code (##car cs))))
                   (cond
+                    ;; (biased:)
+                    ((and (##pair? c)
+                          (##eq? (##desourcify (##car c)) 'biased:)
+                          (##null? (##cdr c)))
+                     (if biased?
+                         (##raise-expression-parsing-exception 'ill-formed-special-form src)
+                         (loop (##cdr cs) idx clauses def-body to-secs to-body #t)))
                     ;; (default: body ...)
                     ((and (##pair? c)
                           (##eq? (##desourcify (##car c)) 'default:)
                           (##pair? (##cdr c)))
                      (if (or def-body to-secs)
                          (##raise-expression-parsing-exception 'ill-formed-special-form src)
-                         (loop (##cdr cs) idx clauses (##cdr c) to-secs to-body)))
+                         (loop (##cdr cs) idx clauses (##cdr c) to-secs to-body biased?)))
                     ;; (timeout: secs body ...)
                     ((and (##pair? c)
                           (##eq? (##desourcify (##car c)) 'timeout:)
@@ -396,7 +438,7 @@ fiber-oneshot-ready?
                           (##pair? (##cddr c)))
                      (if (or def-body to-secs)
                          (##raise-expression-parsing-exception 'ill-formed-special-form src)
-                         (loop (##cdr cs) idx clauses def-body (##cadr c) (##cddr c))))
+                         (loop (##cdr cs) idx clauses def-body (##cadr c) (##cddr c) biased?)))
                     ;; (recv: ch (v) body ...)
                     ((and (##pair? c)
                           (##eq? (##desourcify (##car c)) 'recv:)
@@ -411,7 +453,7 @@ fiber-oneshot-ready?
                                  (##fx+ idx 1)
                                  (##cons (##cons idx (##cons 'recv (##cons (##gensym 'sel-ch) (##cons ch-expr (##cons bind body)))))
                                          clauses)
-                                 def-body to-secs to-body)
+                                 def-body to-secs to-body biased?)
                            (##raise-expression-parsing-exception 'ill-formed-special-form src))))
                     ;; (send: ch val () body ...)
                     ((and (##pair? c)
@@ -429,7 +471,7 @@ fiber-oneshot-ready?
                                  (##fx+ idx 1)
                                  (##cons (##cons idx (##cons 'send (##cons (##gensym 'sel-ch) (##cons ch-expr (##cons (##gensym 'sel-sv) (##cons val-expr body))))))
                                          clauses)
-                                 def-body to-secs to-body)
+                                 def-body to-secs to-body biased?)
                            (##raise-expression-parsing-exception 'ill-formed-special-form src))))
                     (else
                      (##raise-expression-parsing-exception 'ill-formed-special-form src))))))))))

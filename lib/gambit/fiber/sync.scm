@@ -25,23 +25,27 @@
   predicate: fiber-task?
   (state     %ftask-state)                           ;; fxatom: 0=RUNNING, 1=OK, 2=ERR
   (val       %ftask-val       %ftask-val-set!)       ;; result value or captured exception
-  (lock      %ftask-lock)                            ;; fxatom spinlock for waiter-fk / done-ch
+  (lock      %ftask-lock)                            ;; fxatom spinlock for waiter-fk / done-ch / sel-rx
   (waiter-fk %ftask-waiter-fk %ftask-waiter-fk-set!) ;; single parked %fiber-k, #(est fk #f), or #f
-  (done-ch   %ftask-done-ch   %ftask-done-ch-set!))  ;; lazily created broadcast channel or #f
+  (done-ch   %ftask-done-ch   %ftask-done-ch-set!)   ;; lazily created broadcast channel or #f
+  (sel-rx    %ftask-sel-rx    %ftask-sel-rx-set!))   ;; list of 4-state fiber-select entries
 
 (define (%new-fiber-task)
-  (%make-fiber-task (%make-fxatom 0) #f (%make-fxatom 0) #f #f))
+  (%make-fiber-task (%make-fxatom 0) #f (%make-fxatom 0) #f #f '()))
 
 (define (%ftask-complete! task new-state val)
   (%ftask-val-set! task val)
   (%fxatom-set-seq! (%ftask-state task) new-state)
   (let ((lock (%ftask-lock task))
         (wfk #f)
-        (ch #f))
+        (ch #f)
+        (sels '()))
     (%spin-lock! lock)
     (set! wfk (%ftask-waiter-fk task))
     (if wfk (%ftask-waiter-fk-set! task #f))
     (set! ch (%ftask-done-ch task))
+    (set! sels (%ftask-sel-rx task))
+    (if (pair? sels) (%ftask-sel-rx-set! task '()))
     (%spin-unlock! lock)
     (if wfk
         (if (%fiber-k? wfk)
@@ -54,7 +58,12 @@
                     (%fk-val-set! c #t)
                     (%wake-fk! c))))))
     (if ch
-        (fiber-channel-close! ch))))
+        (fiber-channel-close! ch))
+    (let swake ((ss sels))
+      (if (pair? ss)
+          (begin
+            (%ch-sel-wake-entry! (car ss))
+            (swake (cdr ss)))))))
 
 (define (fiber-async thunk #!optional (nursery #f))
   (if (not (procedure? thunk))
@@ -311,10 +320,11 @@
   (val       %fprom-val       %fprom-val-set!)
   (lock      %fprom-lock)
   (waiter-fk %fprom-waiter-fk %fprom-waiter-fk-set!)
-  (done-ch   %fprom-done-ch   %fprom-done-ch-set!))
+  (done-ch   %fprom-done-ch   %fprom-done-ch-set!)
+  (sel-rx    %fprom-sel-rx    %fprom-sel-rx-set!))
 
 (define (make-fiber-promise)
-  (%make-fiber-promise (%make-fxatom 0) #f (%make-fxatom 0) #f #f))
+  (%make-fiber-promise (%make-fxatom 0) #f (%make-fxatom 0) #f #f '()))
 
 (define (fiber-promise-fulfilled? p)
   (if (not (fiber-promise? p))
@@ -353,11 +363,14 @@
   (%fxatom-set-seq! (%fprom-state p) new-state)
   (let ((lock (%fprom-lock p))
         (wfk #f)
-        (ch #f))
+        (ch #f)
+        (sels '()))
     (%spin-lock! lock)
     (set! wfk (%fprom-waiter-fk p))
     (if wfk (%fprom-waiter-fk-set! p #f))
     (set! ch (%fprom-done-ch p))
+    (set! sels (%fprom-sel-rx p))
+    (if (pair? sels) (%fprom-sel-rx-set! p '()))
     (%spin-unlock! lock)
     (if wfk
         (if (%fiber-k? wfk)
@@ -370,7 +383,12 @@
                     (%fk-val-set! c #t)
                     (%wake-fk! c))))))
     (if ch
-        (fiber-channel-close! ch))))
+        (fiber-channel-close! ch))
+    (let swake ((ss sels))
+      (if (pair? ss)
+          (begin
+            (%ch-sel-wake-entry! (car ss))
+            (swake (cdr ss)))))))
 
 (define (fiber-promise-deliver! p val)
   (if (not (fiber-promise? p))
@@ -657,6 +675,105 @@
           win-val
           (raise first-err)))))
 
+;; Run a list of thunks concurrently with a relative deadline `timeout-secs`:
+;; returns results as a list in exact input order if all finish in time,
+;; re-raises the first exception immediately if any branch fails, or returns
+;; `timeout-val` (default #f) if `timeout-secs` expires first.
+(define (fiber-join-all-timeout thunks timeout-secs #!optional (timeout-val #f))
+  (if (or (not (real? timeout-secs)) (< timeout-secs 0))
+      (error "fiber-join-all-timeout: expected non-negative real timeout" timeout-secs))
+  (let ((count
+         (let chk ((xs thunks) (n 0))
+           (cond
+             ((null? xs) n)
+             ((and (pair? xs) (procedure? (car xs)))
+              (chk (cdr xs) (fx+ n 1)))
+             (else
+              (error "fiber-join-all-timeout: expected proper list of procedures" thunks))))))
+    (cond
+      ((fx= count 0) '())
+      ((= timeout-secs 0) timeout-val)
+      (else
+       (let ((results (make-vector count #f))
+             (rem (%make-fxatom count))
+             (done (make-fiber-promise)))
+         (let lp ((xs thunks) (i 0))
+           (if (pair? xs)
+               (let ((fn (car xs))
+                     (idx i))
+                 (fiber-spawn
+                  (lambda ()
+                    (let ((ok? #f)
+                          (val #f))
+                      (with-exception-catcher
+                       (lambda (e)
+                         (fiber-promise-fail! done e))
+                       (lambda ()
+                         (set! val (fn))
+                         (set! ok? #t)))
+                      (if ok?
+                          (begin
+                            (vector-set! results idx val)
+                            (if (fx= (%fxatom-sub-acqrel! rem 1) 1)
+                                (fiber-promise-deliver!
+                                 done
+                                 (let to-list ((k (fx- count 1)) (acc '()))
+                                   (if (fx< k 0)
+                                       acc
+                                       (to-list (fx- k 1) (cons (vector-ref results k) acc)))))))))))
+                 (lp (cdr xs) (fx+ i 1)))))
+         (let ((res (fiber-promise-await-timeout done timeout-secs %FPOOL-TIMEOUT)))
+           (if (eq? res %FPOOL-TIMEOUT)
+               timeout-val
+               res)))))))
+
+;; Race a non-empty list of thunks concurrently with a relative deadline
+;; `timeout-secs`: returns the first succeeding branch's value immediately
+;; (hedged: partial errors do not abort live siblings), re-raises the first
+;; error iff all branches fail, or returns `timeout-val` on expiration.
+(define (fiber-race-timeout thunks timeout-secs #!optional (timeout-val #f))
+  (if (or (not (real? timeout-secs)) (< timeout-secs 0))
+      (error "fiber-race-timeout: expected non-negative real timeout" timeout-secs))
+  (let ((count
+         (let chk ((xs thunks) (n 0))
+           (cond
+             ((null? xs) n)
+             ((and (pair? xs) (procedure? (car xs)))
+              (chk (cdr xs) (fx+ n 1)))
+             (else
+              (error "fiber-race-timeout: expected non-empty proper list of procedures" thunks))))))
+    (if (fx= count 0)
+        (error "fiber-race-timeout: expected non-empty proper list of procedures" thunks))
+    (if (= timeout-secs 0)
+        timeout-val
+        (let ((done (make-fiber-promise))
+              (errs (%make-fxatom 0))
+              (err-set (%make-fxatom 0))
+              (first-err #f))
+          (let lp ((xs thunks))
+            (if (pair? xs)
+                (let ((fn (car xs)))
+                  (fiber-spawn
+                   (lambda ()
+                     (let ((ok? #f)
+                           (val #f))
+                       (with-exception-catcher
+                        (lambda (e)
+                          (if (fx= (%fxatom-cas-seq! err-set 0 1) 0)
+                              (set! first-err e))
+                          (if (fx= (fx+ (%fxatom-add-acqrel! errs 1) 1) count)
+                              (fiber-promise-fail! done first-err)))
+                        (lambda ()
+                          (set! val (fn))
+                          (set! ok? #t)))
+                       (if ok?
+                           (fiber-promise-deliver! done val)))))
+                  (lp (cdr xs)))))
+          (let ((res (fiber-promise-await-timeout done timeout-secs %FPOOL-TIMEOUT)))
+            (if (eq? res %FPOOL-TIMEOUT)
+                timeout-val
+                res))))))
+
 ;; Apply `proc` concurrently to every element of proper list `lst` inside a
 ;; structured nursery, returning results in exact input order. Optional positive
 ;; fixnum `limit` bounds peak concurrent executions via a fiber-semaphore.
@@ -771,6 +888,22 @@
       (error "fiber-ticker-channel: expected fiber-ticker" tk))
   (%ftick-ch tk))
 
+(define (fiber-ticker-stopped? tk)
+  (if (not (fiber-ticker? tk))
+      (error "fiber-ticker-stopped?: expected fiber-ticker" tk))
+  (not (fx= (%fxatom-load-acq (%ftick-stopped tk)) 0)))
+
+;; Receive the next monotonic tick count directly from `tk` (returns #!eof when
+;; stopped, or `timeout-val` if optional `timeout-secs` expires).
+(define (fiber-ticker-tick! tk #!optional (timeout-secs #f) (timeout-val #f))
+  (if (not (fiber-ticker? tk))
+      (error "fiber-ticker-tick!: expected fiber-ticker" tk))
+  (if (and timeout-secs (or (not (real? timeout-secs)) (< timeout-secs 0)))
+      (error "fiber-ticker-tick!: expected non-negative real timeout or #f" timeout-secs))
+  (if timeout-secs
+      (fiber-recv-timeout! (%ftick-ch tk) timeout-secs timeout-val)
+      (fiber-recv! (%ftick-ch tk))))
+
 (define (fiber-ticker-stop! tk)
   (if (not (fiber-ticker? tk))
       (error "fiber-ticker-stop!: expected fiber-ticker" tk))
@@ -779,6 +912,17 @@
         (fiber-channel-close! (%ftick-stop-ch tk))
         (fiber-channel-close! (%ftick-ch tk))))
   #!void)
+
+;; Structured lexical ticker scope: guarantees `fiber-ticker-stop!` via
+;; `with-finally` on normal or exceptional exit so background ticker fibers
+;; never leak.
+(define (with-fiber-ticker interval-secs proc)
+  (if (not (procedure? proc))
+      (error "with-fiber-ticker: expected procedure" proc))
+  (let ((tk (make-fiber-ticker interval-secs)))
+    (with-finally
+     (lambda () (proc tk))
+     (lambda () (fiber-ticker-stop! tk)))))
 
 ;;;----------------------------------------------------------------------------
 ;;; Structured Bounded Fiber Worker Pool (fiber-pool)
@@ -839,6 +983,13 @@
             (spawn-loop (fx+ i 1)))))
     pool))
 
+(define %FPOOL-TIMEOUT (list 'fpool-timeout))
+
+(define (fiber-pool-closed? pool)
+  (if (not (fiber-pool? pool))
+      (error "fiber-pool-closed?: expected fiber-pool" pool))
+  (not (fx= (%fxatom-load-acq (%fpool-closed pool)) 0)))
+
 (define (fiber-pool-submit! pool thunk)
   (if (not (fiber-pool? pool))
       (error "fiber-pool-submit!: expected fiber-pool" pool))
@@ -863,6 +1014,136 @@
        (lambda ()
          (%fxatom-sub-acqrel! pending 1)))
       task)))
+
+;; Non-blocking worker pool submission: returns a fiber-task if queue capacity
+;; was available, returns `full-val` (default #f) when the queue is full, or
+;; raises if the pool is already closed.
+(define (fiber-pool-try-submit! pool thunk #!optional (full-val #f))
+  (if (not (fiber-pool? pool))
+      (error "fiber-pool-try-submit!: expected fiber-pool" pool))
+  (if (not (procedure? thunk))
+      (error "fiber-pool-try-submit!: expected procedure" thunk))
+  (let ((lock (%fpool-lock pool))
+        (closed (%fpool-closed pool))
+        (pending (%fpool-pending pool))
+        (open? #f))
+    (%spin-lock! lock)
+    (if (fx= (%fxatom-load-rlx closed) 0)
+        (begin
+          (%fxatom-add-acqrel! pending 1)
+          (set! open? #t)))
+    (%spin-unlock! lock)
+    (if (not open?)
+        (error "fiber-pool-try-submit!: pool closed" pool))
+    (let* ((task (%new-fiber-task))
+           (sent? (with-finally
+                   (lambda ()
+                     (fiber-try-send! (%fpool-qch pool) (cons thunk task)))
+                   (lambda ()
+                     (%fxatom-sub-acqrel! pending 1)))))
+      (if sent? task full-val))))
+
+;; Timed worker pool submission: waits up to `timeout-secs` for queue capacity
+;; via `fiber-send-timeout!`, returning a fiber-task on admission, `timeout-val`
+;; (default #f) on expiration, or raising if the pool is closed. Guarantees
+;; `pending` is decremented via `with-finally` so `fiber-pool-close!` never blocks.
+(define (fiber-pool-submit-timeout! pool thunk timeout-secs #!optional (timeout-val #f))
+  (if (not (fiber-pool? pool))
+      (error "fiber-pool-submit-timeout!: expected fiber-pool" pool))
+  (if (not (procedure? thunk))
+      (error "fiber-pool-submit-timeout!: expected procedure" thunk))
+  (if (or (not (real? timeout-secs)) (< timeout-secs 0))
+      (error "fiber-pool-submit-timeout!: expected non-negative real timeout" timeout-secs))
+  (let ((lock (%fpool-lock pool))
+        (closed (%fpool-closed pool))
+        (pending (%fpool-pending pool))
+        (open? #f))
+    (%spin-lock! lock)
+    (if (fx= (%fxatom-load-rlx closed) 0)
+        (begin
+          (%fxatom-add-acqrel! pending 1)
+          (set! open? #t)))
+    (%spin-unlock! lock)
+    (if (not open?)
+        (error "fiber-pool-submit-timeout!: pool closed" pool))
+    (let* ((task (%new-fiber-task))
+           (res (with-finally
+                 (lambda ()
+                   (fiber-send-timeout! (%fpool-qch pool)
+                                        (cons thunk task)
+                                        timeout-secs
+                                        %FPOOL-TIMEOUT))
+                 (lambda ()
+                   (%fxatom-sub-acqrel! pending 1)))))
+      (if (eq? res %FPOOL-TIMEOUT)
+          timeout-val
+          task))))
+
+;; Batched worker pool submission: accepts a proper list or vector of thunks,
+;; admits the entire batch under a single pool-lock + pending guard, and pushes
+;; all jobs via `fiber-send-batch!`. Returns a list or vector of `fiber-task`
+;; handles matching the input container type and order.
+(define (fiber-pool-submit-batch! pool thunks)
+  (if (not (fiber-pool? pool))
+      (error "fiber-pool-submit-batch!: expected fiber-pool" pool))
+  (let* ((is-vec? (vector? thunks))
+         (count
+          (if is-vec?
+              (let ((n (vector-length thunks)))
+                (let chk ((i 0))
+                  (if (fx< i n)
+                      (if (procedure? (vector-ref thunks i))
+                          (chk (fx+ i 1))
+                          (error "fiber-pool-submit-batch!: expected vector of procedures" thunks))
+                      n)))
+              (let chk ((xs thunks) (n 0))
+                (cond
+                  ((null? xs) n)
+                  ((and (pair? xs) (procedure? (car xs)))
+                   (chk (cdr xs) (fx+ n 1)))
+                  (else
+                   (error "fiber-pool-submit-batch!: expected proper list or vector of procedures" thunks))))))
+         (lock (%fpool-lock pool))
+         (closed (%fpool-closed pool))
+         (pending (%fpool-pending pool))
+         (open? #f))
+    (%spin-lock! lock)
+    (if (fx= (%fxatom-load-rlx closed) 0)
+        (begin
+          (if (fx> count 0)
+              (%fxatom-add-acqrel! pending 1))
+          (set! open? #t)))
+    (%spin-unlock! lock)
+    (if (not open?)
+        (error "fiber-pool-submit-batch!: pool closed" pool))
+    (if (fx= count 0)
+        (if is-vec? '#() '())
+        (let ((jobs (make-vector count #f))
+              (tasks (make-vector count #f)))
+          (if is-vec?
+              (let fill ((i 0))
+                (if (fx< i count)
+                    (let ((t (%new-fiber-task)))
+                      (vector-set! tasks i t)
+                      (vector-set! jobs i (cons (vector-ref thunks i) t))
+                      (fill (fx+ i 1)))))
+              (let fill ((xs thunks) (i 0))
+                (if (pair? xs)
+                    (let ((t (%new-fiber-task)))
+                      (vector-set! tasks i t)
+                      (vector-set! jobs i (cons (car xs) t))
+                      (fill (cdr xs) (fx+ i 1))))))
+          (with-finally
+           (lambda ()
+             (fiber-send-batch! (%fpool-qch pool) jobs 0 count))
+           (lambda ()
+             (%fxatom-sub-acqrel! pending 1)))
+          (if is-vec?
+              tasks
+              (let to-list ((i (fx- count 1)) (acc '()))
+                (if (fx< i 0)
+                    acc
+                    (to-list (fx- i 1) (cons (vector-ref tasks i) acc)))))))))
 
 (define (fiber-pool-close! pool)
   (if (not (fiber-pool? pool))
@@ -912,8 +1193,10 @@
   (pending    %fjs-pending)                       ;; fxatom: active + buffered done results
   (done-head  %fjs-done-head %fjs-done-head-set!) ;; FIFO head of ((tag . val) . next)
   (done-tail  %fjs-done-tail %fjs-done-tail-set!) ;; FIFO tail
-  (wait-q     %fjs-wait-q)                        ;; intrusive %wait-q of parked joiners
-  (cancel-tok %fjs-cancel-tok))                   ;; fiber-cancel-token for abort-all!
+  (whead      %fjs-whead     %fjs-whead-set!)     ;; FIFO list of %fiber-k or #(est fk 'timeout)
+  (wtail      %fjs-wtail     %fjs-wtail-set!)
+  (cancel-tok %fjs-cancel-tok)                    ;; fiber-cancel-token for abort-all!
+  (sel-rx     %fjs-sel-rx    %fjs-sel-rx-set!))   ;; list of 4-state fiber-select entries
 
 (define (make-fiber-join-set)
   (%make-fiber-join-set
@@ -921,8 +1204,10 @@
    (%make-fxatom 0)
    #f
    #f
-   (%make-wait-q #f #f)
-   (make-fiber-cancel-token)))
+   #f
+   #f
+   (make-fiber-cancel-token)
+   '()))
 
 (define (fiber-join-set-cancel-token js)
   (if (not (fiber-join-set? js))
@@ -941,30 +1226,79 @@
 
 (define (%fjs-push-result! js tag val)
   (let ((lock (%fjs-lock js))
-        (wq (%fjs-wait-q js))
         (cell (cons (cons tag val) #f))
-        (wfk #f))
+        (wfk #f)
+        (sel #f)
+        (early? #f))
     (%spin-lock! lock)
     (let ((t (%fjs-done-tail js)))
       (if t
           (set-cdr! t cell)
           (%fjs-done-head-set! js cell))
       (%fjs-done-tail-set! js cell))
-    (if (not (%wq-empty? wq))
-        (set! wfk (%wq-pop! wq)))
+    (let lp ()
+      (let ((h (%fjs-whead js)))
+        (if h
+            (let ((item (car h))
+                  (nxt (cdr h)))
+              (%fjs-whead-set! js nxt)
+              (if (not nxt) (%fjs-wtail-set! js #f))
+              (if (%fiber-k? item)
+                  (set! wfk item)
+                  (let ((c (%timed-entry-claim! item)))
+                    (cond
+                      ((eq? c 'early) (set! early? #t))
+                      ((%fiber-k? c) (set! wfk c))
+                      (else (lp))))))
+            (let ((sr (%fjs-sel-rx js)))
+              (if (pair? sr)
+                  (begin
+                    (set! sel (car sr))
+                    (%fjs-sel-rx-set! js (cdr sr))))))))
     (%spin-unlock! lock)
-    (if wfk
-        (begin
-          (%fk-val-set! wfk #t)
-          (%wake-fk! wfk)))))
+    (cond
+      (wfk
+       (%fk-val-set! wfk #t)
+       (%wake-fk! wfk))
+      (sel
+       (let retry ((e sel))
+         (if (not (%ch-sel-wake-entry! e))
+             (let ((next-sel #f))
+               (%spin-lock! lock)
+               (let ((sr (%fjs-sel-rx js)))
+                 (if (pair? sr)
+                     (begin
+                       (set! next-sel (car sr))
+                       (%fjs-sel-rx-set! js (cdr sr)))))
+               (%spin-unlock! lock)
+               (if next-sel (retry next-sel)))))))))
 
 (define (%fjs-wake-all! ws)
   (let lp ((xs ws))
     (if (pair? xs)
-        (let ((fk (car xs)))
-          (%fk-val-set! fk #t)
-          (%wake-fk! fk)
+        (let ((item (car xs)))
+          (if (%fiber-k? item)
+              (begin
+                (%fk-val-set! item #t)
+                (%wake-fk! item))
+              (%ch-sel-wake-entry! item))
           (lp (cdr xs))))))
+
+(define (%fjs-unlink-entry! js entry)
+  (let ((lock (%fjs-lock js)))
+    (%spin-lock! lock)
+    (let lp ((cur (%fjs-whead js)) (prev #f))
+      (cond
+        ((not cur) #!void)
+        ((eq? (car cur) entry)
+         (let ((nxt (cdr cur)))
+           (if prev
+               (set-cdr! prev nxt)
+               (%fjs-whead-set! js nxt))
+           (if (not nxt)
+               (%fjs-wtail-set! js prev))))
+        (else (lp (cdr cur) cur))))
+    (%spin-unlock! lock)))
 
 (define (%fjs-pop-locked! js)
   (let ((h (%fjs-done-head js)))
@@ -975,14 +1309,57 @@
           (if (not nxt) (%fjs-done-tail-set! js #f))
           (let ((prev (%fxatom-sub-acqrel! (%fjs-pending js) 1)))
             (if (fx= prev 1)
-                ;; Pending just hit 0: drain any concurrent join-next! waiters
-                (let ((wq (%fjs-wait-q js)))
-                  (let drain ((acc '()))
-                    (if (not (%wq-empty? wq))
-                        (drain (cons (%wq-pop! wq) acc))
+                ;; Pending just hit 0: drain any concurrent join-next! & fiber-select waiters
+                (let ((wh (%fjs-whead js))
+                      (sels (%fjs-sel-rx js)))
+                  (%fjs-whead-set! js #f)
+                  (%fjs-wtail-set! js #f)
+                  (if (pair? sels) (%fjs-sel-rx-set! js '()))
+                  (let drain ((cur wh) (acc sels))
+                    (if cur
+                        (let ((item (car cur)))
+                          (if (%fiber-k? item)
+                              (drain (cdr cur) (cons item acc))
+                              (let ((c (%timed-entry-claim! item)))
+                                (if (%fiber-k? c)
+                                    (drain (cdr cur) (cons c acc))
+                                    (drain (cdr cur) acc)))))
                         (cons res acc))))
                 (cons res '()))))
         #f)))
+
+;; Non-blocking select helper for fiber-join-set: returns next completed result
+;; (re-raising on task error), #!eof iff pending == 0, or `empty` if tasks remain
+;; in flight with no buffered completion yet.
+(define (%fjs-try-select-recv! js empty)
+  (let ((lock (%fjs-lock js))
+        (popped #f)
+        (eof? #f))
+    (%spin-lock! lock)
+    (set! popped (%fjs-pop-locked! js))
+    (if (and (not popped) (fx= (%fxatom-load-acq (%fjs-pending js)) 0))
+        (set! eof? #t))
+    (%spin-unlock! lock)
+    (cond
+      (popped
+       (let ((res (car popped))
+             (woken (cdr popped)))
+         (if (pair? woken) (%fjs-wake-all! woken))
+         (if (eq? (car res) 'ok)
+             (cdr res)
+             (raise (cdr res)))))
+      (eof? #!eof)
+      (else empty))))
+
+(define (%fjs-select-ready? js)
+  (let ((lock (%fjs-lock js))
+        (ready? #f))
+    (%spin-lock! lock)
+    (if (or (%fjs-done-head js)
+            (fx= (%fxatom-load-acq (%fjs-pending js)) 0))
+        (set! ready? #t))
+    (%spin-unlock! lock)
+    ready?))
 
 (define (fiber-join-set-spawn! js thunk)
   (if (not (fiber-join-set? js))
@@ -1027,7 +1404,6 @@
          (tc (%get-tc))
          (fk (%alloc-fk! ctx raw-k tc #f))
          (lock (%fjs-lock js))
-         (wq (%fjs-wait-q js))
          (popped #f)
          (empty? #f)
          (parked? #f))
@@ -1040,8 +1416,13 @@
       ((fx= (%fxatom-load-acq (%fjs-pending js)) 0)
        (set! empty? #t))
       (else
-       (%wq-push! wq fk)
-       (set! parked? #t)))
+       (let ((cell (cons fk #f))
+             (t (%fjs-wtail js)))
+         (if t
+             (set-cdr! t cell)
+             (%fjs-whead-set! js cell))
+         (%fjs-wtail-set! js cell)
+         (set! parked? #t))))
     (%spin-unlock! lock)
     (if parked?
         (%sched-switch-next! ctx)
@@ -1051,6 +1432,57 @@
           (%free-fk! ctx fk)
           (if tc (%set-tc! tc))
           (%return-oneshot! raw-k (if empty? 'empty (cons 'res (car popped))))))))
+
+(define (%fjs-park-timeout-cont! raw-k js info)
+  (let* ((ctx (%current-wctx))
+         (tc (%get-tc))
+         (fk (%alloc-fk! ctx raw-k tc #f))
+         (entry (vector-ref info 0))
+         (deadline (vector-ref info 1))
+         (tbox (vector-ref info 2))
+         (est (vector-ref entry 0))
+         (lock (%fjs-lock js))
+         (popped #f)
+         (empty? #f)
+         (parked? #f))
+    (%nursery-flush! ctx)
+    (if tc (%set-tc! #f))
+    (vector-set! entry 1 fk)
+    (%spin-lock! lock)
+    (set! popped (%fjs-pop-locked! js))
+    (cond
+      (popped #!void)
+      ((fx= (%fxatom-load-acq (%fjs-pending js)) 0)
+       (set! empty? #t))
+      (else
+       (let ((cell (cons entry #f))
+             (t (%fjs-wtail js)))
+         (if t
+             (set-cdr! t cell)
+             (%fjs-whead-set! js cell))
+         (%fjs-wtail-set! js cell)
+         (set! parked? #t))))
+    (%spin-unlock! lock)
+    (if (not parked?)
+        (begin
+          (if (and popped (pair? (cdr popped)))
+              (%fjs-wake-all! (cdr popped)))
+          (%free-fk! ctx fk)
+          (if tc (%set-tc! tc))
+          (%return-oneshot! raw-k (if empty? 'empty (cons 'res (car popped)))))
+        (let ((tn (%timer-schedule! (%wctx-sched ctx) deadline 'timed-entry entry)))
+          (set-car! tbox tn)
+          (let ((prev (%fxatom-cas-seq! est 0 1)))
+            (if (fx= prev 0)
+                (%sched-switch-next! ctx)
+                (begin
+                  (%timer-cancel! tn)
+                  (set-car! tbox #f)
+                  (if (not (fx= prev 3))
+                      (%fjs-unlink-entry! js entry))
+                  (%free-fk! ctx fk)
+                  (if tc (%set-tc! tc))
+                  (%return-oneshot! raw-k (if (fx= prev 3) #t 'timeout)))))))))
 
 (define (fiber-join-set-join-next! js #!optional (done-val #!eof))
   (if (not (fiber-join-set? js))
@@ -1077,6 +1509,57 @@
            (let ((r (##continuation-capture %fjs-park-cont! js)))
              (cond
                ((eq? r 'empty) done-val)
+               ((and (pair? r) (eq? (car r) 'res))
+                (let ((res (cdr r)))
+                  (if (eq? (car res) 'ok)
+                      (cdr res)
+                      (raise (cdr res)))))
+               (else (loop)))))
+          (else
+           (thread-yield!)
+           (loop)))))))
+
+(define (fiber-join-set-join-next-timeout! js timeout-secs
+                                           #!optional (done-val #!eof) (timeout-val #f))
+  (if (not (fiber-join-set? js))
+      (error "fiber-join-set-join-next-timeout!: expected fiber-join-set" js))
+  (if (or (not (real? timeout-secs)) (< timeout-secs 0))
+      (error "fiber-join-set-join-next-timeout!: expected non-negative real timeout" timeout-secs))
+  (let ((lock (%fjs-lock js))
+        (deadline (if (= timeout-secs 0) 0.0 (+ (real-time) timeout-secs))))
+    (let loop ()
+      (let ((popped #f)
+            (empty? #f))
+        (%spin-lock! lock)
+        (set! popped (%fjs-pop-locked! js))
+        (if (and (not popped) (fx= (%fxatom-load-acq (%fjs-pending js)) 0))
+            (set! empty? #t))
+        (%spin-unlock! lock)
+        (cond
+          (popped
+           (let ((res (car popped))
+                 (woken (cdr popped)))
+             (if (pair? woken) (%fjs-wake-all! woken))
+             (if (eq? (car res) 'ok)
+                 (cdr res)
+                 (raise (cdr res)))))
+          (empty? done-val)
+          ((= timeout-secs 0) timeout-val)
+          ((<= (- deadline (real-time)) 0.0) timeout-val)
+          ((%worker-ctx? (%carrier-wctx))
+           (let* ((entry (vector (%make-fxatom 0) #f 'timeout))
+                  (tbox (cons #f #f))
+                  (info (vector entry deadline tbox))
+                  (r (##continuation-capture %fjs-park-timeout-cont! js info)))
+             (if (car tbox)
+                 (begin
+                   (%timer-cancel! (car tbox))
+                   (set-car! tbox #f)))
+             (cond
+               ((eq? r 'empty) done-val)
+               ((eq? r 'timeout)
+                (%fjs-unlink-entry! js entry)
+                timeout-val)
                ((and (pair? r) (eq? (car r) 'res))
                 (let ((res (cdr r)))
                   (if (eq? (car res) 'ok)

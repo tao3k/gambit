@@ -542,6 +542,9 @@ unsigned int cas_backoff_streak_;
 unsigned int cas_backoff_rng_;
 unsigned int empty_yield_streak_;
 unsigned int spawn_cursor_;
+/* Allocation-cursor snapshot used to reset empty_yield_streak_ whenever
+ * forward heap allocation occurs between empty-runqueue yields. */
+___WORD *last_empty_yield_hp_;
 /* Deferred GC request recorded when emergency msection growth happens while
  * primlock_depth > 0; armed on outer primlock release and flushed at poll. */
 ___VOLATILE ___WORD primlock_gc_deferred_;

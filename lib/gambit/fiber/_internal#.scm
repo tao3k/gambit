@@ -276,6 +276,7 @@
   %ch-can-direct-exchange-c?
   %ch-send-recv-direct-c!
   %send-recv-direct-cont!
+  %CH-BATCH-TO
 ))
 
 (##namespace ("gambit/fiber/unbounded#"
@@ -290,6 +291,8 @@
   %uch-rx-head-set!
   %uch-rx-tail
   %uch-rx-tail-set!
+  %uch-sel-rx
+  %uch-sel-rx-set!
   %uch-set-rx-wait-bit!
   %uch-clear-rx-wait-bit!
   %uch-set-closed-bit!
@@ -304,6 +307,8 @@
   %uch-try-pop-or!
   %uch-park-recv-cont!
   %uch-park-recv-timeout-cont!
+  %uch-park-recv-batch-cont!
+  %uch-park-recv-batch-timeout-cont!
   fiber-unbounded-channel
 ))
 
@@ -344,9 +349,15 @@
   %SEL-EMPTY
   %select-rr-cursor
   %select-fast-start
+  %select-try-recv!
   %select-reg-ready?
   %select-register-all!
   %select-unregister-all!
+  %ch-single-unregister!
+  %ch-unbuf-pop-timed-locked!
+  %ch-unbuf-park-send-timeout-cont!
+  %ch-unbuf-park-recv-timeout-cont!
+  %ch-single-park-timeout-cont!
   %select-park-cont!
   %select-try-poll!
   %select-build-regs
@@ -386,22 +397,37 @@
   %make-fiber-rwlock
   %frw-state
   %frw-lock
-  %frw-read-q
-  %frw-write-q
+  %frw-rhead
+  %frw-rhead-set!
+  %frw-rtail
+  %frw-rtail-set!
+  %frw-whead
+  %frw-whead-set!
+  %frw-wtail
+  %frw-wtail-set!
   %frw-try-read-c!
   %frw-try-write-c!
   %frw-read-unlock-fast-c!
   %frw-write-unlock-fast-c!
   %rw-wake-list!
+  %rw-handoff-locked!
+  %rw-unlink-entry!
   %rw-read-park-cont!
+  %rw-read-park-timeout-cont!
   %rw-write-park-cont!
+  %rw-write-park-timeout-cont!
   %make-fiber-barrier
   %fbar-parties
   %fbar-remaining
   %fbar-gen
   %fbar-lock
   %fbar-wait-q
+  %fbar-timed-q
+  %fbar-timed-q-set!
+  %bar-complete-locked!
+  %bar-timeout-entry!
   %bar-park-cont!
+  %bar-park-timeout-cont!
   %make-fiber-condvar
   %fcv-lock
   %fcv-head
@@ -419,10 +445,14 @@
   %fonce-val-set!
   %fonce-lock
   %fonce-wait-q
+  %fonce-timed-q
+  %fonce-timed-q-set!
   %fonce-commit-fast-c!
   %fonce-rollback-fast-c!
   %once-finish-contended!
+  %once-unlink-timed!
   %once-park-cont!
+  %once-park-timeout-cont!
   %make-fiber-latch
   %flatch-count
   %flatch-lock
@@ -430,6 +460,8 @@
   %flatch-waiter-fk-set!
   %flatch-done-ch
   %flatch-done-ch-set!
+  %flatch-sel-rx
+  %flatch-sel-rx-set!
   %flatch-countdown-c!
   %flatch-park-cont!
   %flatch-park-timeout-cont!
@@ -440,6 +472,8 @@
   %fnot-head-set!
   %fnot-tail
   %fnot-tail-set!
+  %fnot-sel-rx
+  %fnot-sel-rx-set!
   %fnot-try-consume-c!
   %fnot-notify-one-fast-c!
   %fnot-claim-entry!
@@ -463,6 +497,8 @@
   %oneshot-close-c!
   %oneshot-recv-fast-c!
   %oneshot-park-c!
+  %oneshot-sel-register-c!
+  %oneshot-sel-unregister-c!
   %oneshot-park-cont!
   %oneshot-unpark-timeout-c!
   %oneshot-timeout-wake!
@@ -477,6 +513,13 @@
   %fwatch-snap
   %fwatch-waiters
   %fwatch-waiters-set!
+  %fwatch-sel-lock
+  %fwatch-sel-cnt
+  %fwatch-sel-rx
+  %fwatch-sel-rx-set!
+  %fwatch-wake-selects!
+  %fwatch-try-recv!
+  %fwatch-wait-next-deadline!
   %make-fiber-watch-receiver
   %fwrx-watch
   %fwrx-seen
@@ -492,6 +535,12 @@
   %fbc-state
   %fbc-waiters
   %fbc-waiters-set!
+  %fbc-sel-lock
+  %fbc-sel-cnt
+  %fbc-sel-rx
+  %fbc-sel-rx-set!
+  %fbc-wake-selects!
+  %fbc-drain-batch-locked!
   %make-fiber-broadcast-receiver
   %fbcrx-bc
   %fbcrx-next
@@ -507,8 +556,11 @@
   %fctok-waiter-fk-set!
   %fctok-done-ch
   %fctok-done-ch-set!
+  %fctok-sel-rx
+  %fctok-sel-rx-set!
   %fctok-park-cont!
   %fctok-park-timeout-cont!
+  %fctok-detach-child!
 ))
 
 (##namespace ("gambit/fiber/sync#"
@@ -522,6 +574,8 @@
   %ftask-waiter-fk-set!
   %ftask-done-ch
   %ftask-done-ch-set!
+  %ftask-sel-rx
+  %ftask-sel-rx-set!
   %ftask-complete!
   %ftask-park-cont!
   %ftask-park-timeout-cont!
@@ -534,6 +588,8 @@
   %fprom-waiter-fk-set!
   %fprom-done-ch
   %fprom-done-ch-set!
+  %fprom-sel-rx
+  %fprom-sel-rx-set!
   %fprom-complete!
   %fprom-park-cont!
   %fprom-park-timeout-cont!
@@ -548,6 +604,7 @@
   %fpool-closed
   %fpool-pending
   %fpool-done-latch
+  %FPOOL-TIMEOUT
   %make-fiber-join-set
   %fjs-lock
   %fjs-pending
@@ -555,12 +612,21 @@
   %fjs-done-head-set!
   %fjs-done-tail
   %fjs-done-tail-set!
-  %fjs-wait-q
+  %fjs-whead
+  %fjs-whead-set!
+  %fjs-wtail
+  %fjs-wtail-set!
   %fjs-cancel-tok
+  %fjs-sel-rx
+  %fjs-sel-rx-set!
   %fjs-push-result!
   %fjs-wake-all!
+  %fjs-unlink-entry!
   %fjs-pop-locked!
+  %fjs-try-select-recv!
+  %fjs-select-ready?
   %fjs-park-cont!
+  %fjs-park-timeout-cont!
 ))
 
 (##namespace ("gambit/fiber/scheduler#"

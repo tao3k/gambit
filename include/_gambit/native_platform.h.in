@@ -232,6 +232,11 @@ typedef struct ___global_slot_store_struct {
    * 1 = multiple distinct globals overridden (check prim_override_bits). */
   ___WORD prim_override_sole_glo;
   ___UWORD prim_override_bits[4];
+  /* Per-VM Dekker-tainted bitsets: bit id in prim_clean_bits is 1 only when
+   * page->ordinary[id] holds immutable permanent g->prm and has never been
+   * overwritten or rebound in this VM (prim_tainted_bits is sticky once set). */
+  ___WORD prim_clean_bits[___GLOBAL_INLINE_PAGES];
+  ___WORD prim_tainted_bits[___GLOBAL_INLINE_PAGES];
   ___global_slot_page *inline_pages[___GLOBAL_INLINE_PAGES];
 } ___global_slot_store;
 

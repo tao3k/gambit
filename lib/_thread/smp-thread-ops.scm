@@ -217,14 +217,18 @@
         (let ((np (##current-vm-processor-count)))
           (let ((victim-or-hi
                  (##c-code
-                  "unsigned int ___s = ++___ps->mem.empty_yield_streak_;
+                  "if (___hp != ___ps->mem.last_empty_yield_hp_) {
+                     ___ps->mem.empty_yield_streak_ = 0u;
+                     ___ps->mem.last_empty_yield_hp_ = ___hp;
+                   }
+                   unsigned int ___s = ++___ps->mem.empty_yield_streak_;
                    ___virtual_machine_state ___vm = ___VMSTATE_FROM_PSTATE(___ps);
                    unsigned int ___thr =
                      ___CAST(unsigned int,
                        ___WORD_LOAD_RELAXED(&___vm->mem.yield_os_hint_threshold_));
                    ___WORD ___np = ___INT(___ARG1);
                    ___WORD ___sid = ___INT(___ARG2);
-                   if (___np > 1 && (___s == 4u || (___s & 15u) == 0u)) {
+                   if (___np > 1 && (___s == 1u || (___s & 7u) == 0u)) {
                      ___UWORD ___mask = ___CAST(___UWORD, ___WORD_LOAD_RELAXED(&___vm->mem.runq_nonempty_mask_));
                      ___UWORD ___valid = (___np >= ___WORD_WIDTH)
                        ? ~___CAST(___UWORD, 0)
@@ -260,9 +264,9 @@
                        }
                        ___RESULT = ___FIX(-1 - ___CAST(___WORD, (___s >> 2) & 0x3fffu));
                      } else {
-                       if (___s < 8u) {
+                       if (___s < 4u) {
                          ___CPU_RELAX();
-                       } else if (___s < 64u) {
+                       } else if (___s < 16u) {
                          int ___k;
                          for (___k = 0; ___k < 4; ___k++) ___CPU_RELAX();
                        } else if (___s < ___thr) {
@@ -275,9 +279,9 @@
                        ___RESULT = ___FAL;
                      }
                    } else {
-                     if (___s < 8u) {
+                     if (___s < 4u) {
                        ___CPU_RELAX();
-                     } else if (___s < 64u) {
+                     } else if (___s < 16u) {
                        int ___k;
                        for (___k = 0; ___k < 4; ___k++) ___CPU_RELAX();
                      } else if (___s < ___thr) {

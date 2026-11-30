@@ -1118,6 +1118,7 @@ end-of-code
      }
 
    {
+     ___WORD const dsssl_flag = ___ps->temp4;
      ___WORD *fp_cur = ___fp;
      ___WORD *kdp = ___BODY_AS(key_descr, ___tVECTOR);
 
@@ -1148,7 +1149,7 @@ end-of-code
 
          /* the keyword was not found in the keyword parameter descriptor */
 
-         if (!___ps->temp4) /* not DSSSL style rest parameter? */
+         if (!dsssl_flag) /* not DSSSL style rest parameter? */
            {
              ___COVER_KEYWORD_REST_PARAM_HANDLER_NOT_FOUND;
 
@@ -1239,8 +1240,15 @@ end-of-code
          ___W_FP
          ___rest_note_attempt_entry(___ps, ___hp, ___fp);
        }
-     if (!___rest_signed_sum(j, nb_key, &staged) ||
-         !___rest_signed_sum(staged, 1, &stack_slots))
+     if (__builtin_expect(k <= ___REST_KEY_SMALL_CAP && nb_key <= ___REST_KEY_SMALL_CAP &&
+                          j >= 0 && j <= k && nb_key >= 0, 1))
+       {
+         /* Bounded small-arity sum: j + nb_key + 1 <= 65 cannot overflow ___WORD
+          * and avoids taking addresses of local stack-slot counters. */
+         stack_slots = j + nb_key + 1;
+       }
+     else if (!___rest_signed_sum(j, nb_key, &staged) ||
+              !___rest_signed_sum(staged, 1, &stack_slots))
        {
          ___W_HEAP
          ___W_FP

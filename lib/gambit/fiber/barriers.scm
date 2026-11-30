@@ -19,7 +19,8 @@
   (remaining %fbar-remaining)                    ;; fxatom 1..parties
   (gen       %fbar-gen)                          ;; 128B-padded fxatom generation
   (lock      %fbar-lock)                         ;; fxatom spinlock
-  (wait-q    %fbar-wait-q))                      ;; intrusive %wait-q
+  (wait-q    %fbar-wait-q)                       ;; intrusive %wait-q
+  (timed-q   %fbar-timed-q %fbar-timed-q-set!))  ;; list of timed-waiter entries
 
 (define (make-fiber-barrier parties)
   (if (or (not (fixnum? parties)) (fx< parties 1))
@@ -29,7 +30,86 @@
    (%make-fxatom parties)
    (%make-padded-fxatom 0)
    (%make-fxatom 0)
-   (%make-wait-q #f #f)))
+   (%make-wait-q #f #f)
+   '()))
+
+(define (fiber-barrier-parties bar)
+  (if (not (fiber-barrier? bar))
+      (error "fiber-barrier-parties: expected fiber-barrier" bar))
+  (%fbar-parties bar))
+
+(define (fiber-barrier-generation bar)
+  (if (not (fiber-barrier? bar))
+      (error "fiber-barrier-generation: expected fiber-barrier" bar))
+  (%fxatom-load-acq (%fbar-gen bar)))
+
+;; Must be called under `(%fbar-lock bar)` when `remaining == 1`.
+;; Resets `remaining = parties`, bumps `gen`, drains `wait-q` and atomically
+;; claims every live entry in `timed-q`. Returns list of %fiber-k to wake.
+(define (%bar-complete-locked! bar)
+  (let ((rem-box (%fbar-remaining bar))
+        (gen (%fbar-gen bar))
+        (wq (%fbar-wait-q bar))
+        (woken '()))
+    (%fxatom-set-rel! rem-box (%fbar-parties bar))
+    (%fxatom-set-seq! gen (fx+ (##vector-ref gen 0) 1))
+    (let drain ()
+      (if (not (%wq-empty? wq))
+          (begin
+            (set! woken (cons (%wq-pop! wq) woken))
+            (drain))))
+    (let ((tq (%fbar-timed-q bar)))
+      (if (pair? tq)
+          (begin
+            (%fbar-timed-q-set! bar '())
+            (let claim ((ts tq))
+              (if (pair? ts)
+                  (let ((c (%timed-entry-claim! (car ts))))
+                    (if (%fiber-k? c)
+                        (set! woken (cons c woken)))
+                    (claim (cdr ts))))))))
+    woken))
+
+;; Leaf-lock timer callback for `fiber-barrier-wait-timeout!`:
+;; Unlinks `entry` and refunds `remaining += 1` strictly iff `entry` is still
+;; linked in `timed-q` (guaranteeing exact participant conservation and zero
+;; double-refund across arbitrary concurrent timed waiters).
+(define (%bar-timeout-entry! payload)
+  (let* ((bar (car payload))
+         (entry (cdr payload))
+         (lock (%fbar-lock bar))
+         (wake-fk #f))
+    (%spin-lock! lock)
+    (let ((found? #f))
+      (let lp ((cur (%fbar-timed-q bar)) (prev #f))
+        (cond
+          ((null? cur) #!void)
+          ((eq? (car cur) entry)
+           (set! found? #t)
+           (if prev
+               (set-cdr! prev (cdr cur))
+               (%fbar-timed-q-set! bar (cdr cur))))
+          (else (lp (cdr cur) cur))))
+      (if found?
+          (let ((rem-box (%fbar-remaining bar))
+                (est (vector-ref entry 0)))
+            (%fxatom-set-rel! rem-box (fx+ (%fxatom-load-rlx rem-box) 1))
+            (let clp ()
+              (let ((s (%fxatom-load-acq est)))
+                (cond
+                  ((fx= s 1)
+                   (if (fx= (%fxatom-cas-seq! est 1 4) 1)
+                       (set! wake-fk (vector-ref entry 1))
+                       (clp)))
+                  ((fx= s 0)
+                   (if (not (fx= (%fxatom-cas-seq! est 0 4) 0))
+                       (clp)))
+                  (else #!void)))))))
+    (%spin-unlock! lock)
+    (if (%fiber-k? wake-fk)
+        (begin
+          (%fk-val-set! wake-fk (vector-ref entry 2))
+          (%wake-fk! wake-fk)))))
 
 (define (%bar-park-cont! raw-k bar)
   (let* ((ctx (%current-wctx))
@@ -43,15 +123,7 @@
     (%spin-lock! lock)
     (let ((rem (%fxatom-load-rlx rem-box)))
       (if (fx= rem 1)
-          (let ((woken '())
-                (gen (%fbar-gen bar)))
-            (%fxatom-set-rel! rem-box (%fbar-parties bar))
-            (%fxatom-set-seq! gen (fx+ (##vector-ref gen 0) 1))
-            (let drain ()
-              (if (not (%wq-empty? wq))
-                  (begin
-                    (set! woken (cons (%wq-pop! wq) woken))
-                    (drain))))
+          (let ((woken (%bar-complete-locked! bar)))
             (%spin-unlock! lock)
             (let wake ((ws woken))
               (if (pair? ws)
@@ -68,6 +140,54 @@
             (%spin-unlock! lock)
             (%sched-switch-next! ctx))))))
 
+(define (%bar-park-timeout-cont! raw-k bar info)
+  (let* ((ctx (%current-wctx))
+         (tc (%get-tc))
+         (fk (%alloc-fk! ctx raw-k tc #f))
+         (entry (vector-ref info 0))
+         (deadline (vector-ref info 1))
+         (tbox (vector-ref info 2))
+         (est (vector-ref entry 0))
+         (lock (%fbar-lock bar))
+         (rem-box (%fbar-remaining bar))
+         (leader? #f)
+         (woken '()))
+    (%nursery-flush! ctx)
+    (if tc (%set-tc! #f))
+    (vector-set! entry 1 fk)
+    (%spin-lock! lock)
+    (let ((rem (%fxatom-load-rlx rem-box)))
+      (if (fx= rem 1)
+          (begin
+            (set! leader? #t)
+            (set! woken (%bar-complete-locked! bar)))
+          (begin
+            (%fxatom-set-rel! rem-box (fx- rem 1))
+            (%fbar-timed-q-set! bar (cons entry (%fbar-timed-q bar))))))
+    (%spin-unlock! lock)
+    (if leader?
+        (begin
+          (let wake ((ws woken))
+            (if (pair? ws)
+                (let ((wfk (car ws)))
+                  (%fk-val-set! wfk #f)
+                  (%wake-fk! wfk)
+                  (wake (cdr ws)))))
+          (%free-fk! ctx fk)
+          (if tc (%set-tc! tc))
+          (%return-oneshot! raw-k #t))
+        (let ((tn (%timer-schedule! (%wctx-sched ctx) deadline 'barrier-timeout (cons bar entry))))
+          (set-car! tbox tn)
+          (let ((prev (%fxatom-cas-seq! est 0 1)))
+            (if (fx= prev 0)
+                (%sched-switch-next! ctx)
+                (begin
+                  (%timer-cancel! tn)
+                  (set-car! tbox #f)
+                  (%free-fk! ctx fk)
+                  (if tc (%set-tc! tc))
+                  (%return-oneshot! raw-k (if (fx= prev 3) #f 'timeout)))))))))
+
 (define (fiber-barrier-wait! bar)
   (if (not (fiber-barrier? bar))
       (error "fiber-barrier-wait!: expected fiber-barrier" bar))
@@ -81,20 +201,13 @@
      (let ((rem-box (%fbar-remaining bar)))
        (if (fx= (%fxatom-load-acq rem-box) 1)
            (let ((lock (%fbar-lock bar))
-                 (wq (%fbar-wait-q bar))
                  (leader? #f)
                  (woken '()))
              (%spin-lock! lock)
              (if (fx= (%fxatom-load-rlx rem-box) 1)
-                 (let ((gen (%fbar-gen bar)))
+                 (begin
                    (set! leader? #t)
-                   (%fxatom-set-rel! rem-box (%fbar-parties bar))
-                   (%fxatom-set-seq! gen (fx+ (##vector-ref gen 0) 1))
-                   (let drain ()
-                     (if (not (%wq-empty? wq))
-                         (begin
-                           (set! woken (cons (%wq-pop! wq) woken))
-                           (drain))))))
+                   (set! woken (%bar-complete-locked! bar))))
              (%spin-unlock! lock)
              (if leader?
                  (begin
@@ -111,7 +224,6 @@
      (let ((lock (%fbar-lock bar))
            (rem-box (%fbar-remaining bar))
            (gen (%fbar-gen bar))
-           (wq (%fbar-wait-q bar))
            (leader? #f)
            (my-gen 0)
            (woken '()))
@@ -121,13 +233,7 @@
          (if (fx= rem 1)
              (begin
                (set! leader? #t)
-               (%fxatom-set-rel! rem-box (%fbar-parties bar))
-               (%fxatom-set-seq! gen (fx+ (##vector-ref gen 0) 1))
-               (let drain ()
-                 (if (not (%wq-empty? wq))
-                     (begin
-                       (set! woken (cons (%wq-pop! wq) woken))
-                       (drain)))))
+               (set! woken (%bar-complete-locked! bar)))
              (%fxatom-set-rel! rem-box (fx- rem 1))))
        (%spin-unlock! lock)
        (if leader?
@@ -144,6 +250,120 @@
              (if (fx= (%fxatom-load-acq gen) my-gen)
                  (spin)
                  #f)))))))
+
+;; Generation-safe timed barrier wait: returns #t (leader), #f (follower), or
+;; `timeout-val` (default 'timeout, unambiguous with #t/#f) if `timeout-secs`
+;; expires before `parties` live participants arrive, safely refunding the slot.
+(define (fiber-barrier-wait-timeout! bar timeout-secs #!optional (timeout-val 'timeout))
+  (if (not (fiber-barrier? bar))
+      (error "fiber-barrier-wait-timeout!: expected fiber-barrier" bar))
+  (if (or (not (real? timeout-secs)) (< timeout-secs 0))
+      (error "fiber-barrier-wait-timeout!: expected non-negative real timeout" timeout-secs))
+  (cond
+    ((fx= (%fbar-parties bar) 1)
+     (%fxatom-add-acqrel! (%fbar-gen bar) 1)
+     #t)
+    ((= timeout-secs 0)
+     ;; Leader zero-capture check: succeeds immediately iff remaining == 1!
+     (let ((rem-box (%fbar-remaining bar))
+           (lock (%fbar-lock bar))
+           (leader? #f)
+           (woken '()))
+       (if (fx= (%fxatom-load-acq rem-box) 1)
+           (begin
+             (%spin-lock! lock)
+             (if (fx= (%fxatom-load-rlx rem-box) 1)
+                 (begin
+                   (set! leader? #t)
+                   (set! woken (%bar-complete-locked! bar))))
+             (%spin-unlock! lock)))
+       (if leader?
+           (begin
+             (let wake ((ws woken))
+               (if (pair? ws)
+                   (let ((wfk (car ws)))
+                     (%fk-val-set! wfk #f)
+                     (%wake-fk! wfk)
+                     (wake (cdr ws)))))
+             #t)
+           timeout-val)))
+    ((%worker-ctx? (%carrier-wctx))
+     (let ((rem-box (%fbar-remaining bar)))
+       (if (fx= (%fxatom-load-acq rem-box) 1)
+           (let ((lock (%fbar-lock bar))
+                 (leader? #f)
+                 (woken '()))
+             (%spin-lock! lock)
+             (if (fx= (%fxatom-load-rlx rem-box) 1)
+                 (begin
+                   (set! leader? #t)
+                   (set! woken (%bar-complete-locked! bar))))
+             (%spin-unlock! lock)
+             (if leader?
+                 (begin
+                   (let wake ((ws woken))
+                     (if (pair? ws)
+                         (let ((wfk (car ws)))
+                           (%fk-val-set! wfk #f)
+                           (%wake-fk! wfk)
+                           (wake (cdr ws)))))
+                   #t)
+                 (let* ((entry (vector (%make-fxatom 0) #f 'timeout))
+                        (tbox (cons #f #f))
+                        (info (vector entry (+ (real-time) timeout-secs) tbox))
+                        (res (##continuation-capture %bar-park-timeout-cont! bar info)))
+                   (if (car tbox)
+                       (begin
+                         (%timer-cancel! (car tbox))
+                         (set-car! tbox #f)))
+                   (if (eq? res 'timeout) timeout-val res))))
+           (let* ((entry (vector (%make-fxatom 0) #f 'timeout))
+                  (tbox (cons #f #f))
+                  (info (vector entry (+ (real-time) timeout-secs) tbox))
+                  (res (##continuation-capture %bar-park-timeout-cont! bar info)))
+             (if (car tbox)
+                 (begin
+                   (%timer-cancel! (car tbox))
+                   (set-car! tbox #f)))
+             (if (eq? res 'timeout) timeout-val res)))))
+    (else
+     ;; Host OS thread fallback: registers sentinel entry in timed-q
+     (let ((lock (%fbar-lock bar))
+           (rem-box (%fbar-remaining bar))
+           (entry (vector (%make-fxatom 1) #f 'timeout))
+           (leader? #f)
+           (woken '()))
+       (%spin-lock! lock)
+       (let ((rem (%fxatom-load-rlx rem-box)))
+         (if (fx= rem 1)
+             (begin
+               (set! leader? #t)
+               (set! woken (%bar-complete-locked! bar)))
+             (begin
+               (%fxatom-set-rel! rem-box (fx- rem 1))
+               (%fbar-timed-q-set! bar (cons entry (%fbar-timed-q bar))))))
+       (%spin-unlock! lock)
+       (if leader?
+           (begin
+             (let wake ((ws woken))
+               (if (pair? ws)
+                   (let ((wfk (car ws)))
+                     (%fk-val-set! wfk #f)
+                     (%wake-fk! wfk)
+                     (wake (cdr ws)))))
+             #t)
+           (let ((est (vector-ref entry 0))
+                 (deadline (+ (real-time) timeout-secs)))
+             (let spin ()
+               (let ((s (%fxatom-load-acq est)))
+                 (cond
+                   ((fx= s 2) #f)
+                   ((>= (real-time) deadline)
+                    (%bar-timeout-entry! (cons bar entry))
+                    (if (fx= (%fxatom-load-acq est) 4) timeout-val #f))
+                   (else
+                    (thread-yield!)
+                    (spin)))))))))))
 
 ;;;----------------------------------------------------------------------------
 ;;; Fiber Condition Variable (5-State Unlock-Before-Park + Optional Timeout)
@@ -359,17 +579,19 @@
   id: 8B1F3A70-9C24-4D6B-A5E1-F1B00000000F
   constructor: %make-fiber-once
   predicate: fiber-once?
-  (state  %fonce-state)
-  (val    %fonce-val %fonce-val-set!)
-  (lock   %fonce-lock)
-  (wait-q %fonce-wait-q))
+  (state   %fonce-state)
+  (val     %fonce-val     %fonce-val-set!)
+  (lock    %fonce-lock)
+  (wait-q  %fonce-wait-q)
+  (timed-q %fonce-timed-q %fonce-timed-q-set!))
 
 (define (make-fiber-once)
   (%make-fiber-once
    (%make-padded-fxatom 0)
    #f
    (%make-fxatom 0)
-   (%make-wait-q #f #f)))
+   (%make-wait-q #f #f)
+   '()))
 
 (define (fiber-once-done? once)
   (if (not (fiber-once? once))
@@ -409,7 +631,8 @@
   (let ((state (%fonce-state once))
         (lock (%fonce-lock once))
         (wq (%fonce-wait-q once))
-        (woken '()))
+        (woken '())
+        (twoken '()))
     (%spin-lock! lock)
     (%fxatom-set-seq! state new-state)
     (let drain ()
@@ -417,13 +640,84 @@
           (begin
             (set! woken (cons (%wq-pop! wq) woken))
             (drain))))
+    (set! twoken (%fonce-timed-q once))
+    (if (pair? twoken)
+        (%fonce-timed-q-set! once '()))
     (%spin-unlock! lock)
     (let wake ((ws woken))
       (if (pair? ws)
           (let ((fk (car ws)))
             (%fk-val-set! fk wake-val)
             (%wake-fk! fk)
-            (wake (cdr ws)))))))
+            (wake (cdr ws)))))
+    (let twake ((ts twoken))
+      (if (pair? ts)
+          (let ((c (%timed-entry-claim! (car ts))))
+            (if (%fiber-k? c)
+                (begin
+                  (%fk-val-set! c 'retry)
+                  (%wake-fk! c)))
+            (twake (cdr ts)))))))
+
+(define (%once-unlink-timed! once entry)
+  (let ((lock (%fonce-lock once)))
+    (%spin-lock! lock)
+    (let lp ((cur (%fonce-timed-q once)) (prev #f))
+      (cond
+        ((null? cur) #!void)
+        ((eq? (car cur) entry)
+         (if prev
+             (set-cdr! prev (cdr cur))
+             (%fonce-timed-q-set! once (cdr cur))))
+        (else (lp (cdr cur) cur))))
+    (%spin-unlock! lock)))
+
+(define (%once-park-timeout-cont! raw-k once info)
+  (let* ((ctx (%current-wctx))
+         (tc (%get-tc))
+         (fk (%alloc-fk! ctx raw-k tc #f))
+         (entry (vector-ref info 0))
+         (deadline (vector-ref info 1))
+         (tbox (vector-ref info 2))
+         (est (vector-ref entry 0))
+         (state (%fonce-state once))
+         (lock (%fonce-lock once))
+         (park? #f))
+    (%nursery-flush! ctx)
+    (if tc (%set-tc! #f))
+    (vector-set! entry 1 fk)
+    (%spin-lock! lock)
+    (let loop ()
+      (let ((s (%fxatom-load-acq state)))
+        (cond
+          ((fx= s 1)
+           (if (fx= (%fxatom-cas-seq! state 1 3) 1)
+               (set! park? #t)
+               (loop)))
+          ((fx= s 3)
+           (set! park? #t))
+          (else #!void))))
+    (if park?
+        (%fonce-timed-q-set! once (cons entry (%fonce-timed-q once))))
+    (%spin-unlock! lock)
+    (if (not park?)
+        (begin
+          (%free-fk! ctx fk)
+          (if tc (%set-tc! tc))
+          (%return-oneshot! raw-k 'retry))
+        (let ((tn (%timer-schedule! (%wctx-sched ctx) deadline 'timed-entry entry)))
+          (set-car! tbox tn)
+          (let ((prev (%fxatom-cas-seq! est 0 1)))
+            (if (fx= prev 0)
+                (%sched-switch-next! ctx)
+                (begin
+                  (%timer-cancel! tn)
+                  (set-car! tbox #f)
+                  (if (not (fx= prev 3))
+                      (%once-unlink-timed! once entry))
+                  (%free-fk! ctx fk)
+                  (if tc (%set-tc! tc))
+                  (%return-oneshot! raw-k (if (fx= prev 3) 'retry 'timeout)))))))))
 
 (define (%once-park-cont! raw-k once)
   (let* ((ctx (%current-wctx))
@@ -491,6 +785,66 @@
                (thread-yield!))
            (loop)))))))
 
+;; Timed poison-free single initialization: returns the committed value
+;; immediately if DONE, runs `thunk` directly if UNINIT, or waits up to
+;; `timeout-secs` for an in-progress initializer (sharing a single monotonic
+;; deadline across rollback retries) before returning `timeout-val`.
+(define (fiber-once-call-timeout! once thunk timeout-secs #!optional (timeout-val #f))
+  (if (not (fiber-once? once))
+      (error "fiber-once-call-timeout!: expected fiber-once" once))
+  (if (not (procedure? thunk))
+      (error "fiber-once-call-timeout!: expected procedure" thunk))
+  (if (or (not (real? timeout-secs)) (< timeout-secs 0))
+      (error "fiber-once-call-timeout!: expected non-negative real timeout" timeout-secs))
+  (let ((state (%fonce-state once))
+        (deadline #f))
+    (let loop ()
+      (let ((s (%fxatom-load-acq state)))
+        (cond
+          ((fx= s 2)
+           (%fonce-val once))
+          ((fx= s 0)
+           (if (fx= (%fxatom-cas-acq! state 0 1) 0)
+               (let ((committed? #f)
+                     (res #f))
+                 (with-finally
+                  (lambda ()
+                    (set! res (thunk))
+                    (%fonce-val-set! once res)
+                    (set! committed? #t)
+                    (if (not (%fonce-commit-fast-c! once))
+                        (%once-finish-contended! once 2 #t))
+                    res)
+                  (lambda ()
+                    (if (not committed?)
+                        (if (not (%fonce-rollback-fast-c! once))
+                            (%once-finish-contended! once 0 #f))))))
+               (loop)))
+          ((= timeout-secs 0)
+           timeout-val)
+          (else
+           (if (not deadline)
+               (set! deadline (+ (real-time) timeout-secs)))
+           (if (<= (- deadline (real-time)) 0.0)
+               timeout-val
+               (if (%worker-ctx? (%carrier-wctx))
+                   (let* ((entry (vector (%make-fxatom 0) #f 'timeout))
+                          (tbox (cons #f #f))
+                          (info (vector entry deadline tbox))
+                          (res (##continuation-capture %once-park-timeout-cont! once info)))
+                     (if (car tbox)
+                         (begin
+                           (%timer-cancel! (car tbox))
+                           (set-car! tbox #f)))
+                     (if (eq? res 'timeout)
+                         (begin
+                           (%once-unlink-timed! once entry)
+                           timeout-val)
+                         (loop)))
+                   (begin
+                     (thread-yield!)
+                     (loop))))))))))
+
 ;;;----------------------------------------------------------------------------
 ;;; Lock-Free Countdown Latch (fiber-latch)
 ;;;
@@ -504,14 +858,15 @@
   constructor: %make-fiber-latch
   predicate: fiber-latch?
   (count     %flatch-count)                             ;; 128B-padded fxatom >= 0
-  (lock      %flatch-lock)                              ;; fxatom spinlock for waiter-fk / done-ch
+  (lock      %flatch-lock)                              ;; fxatom spinlock for waiter-fk / done-ch / sel-rx
   (waiter-fk %flatch-waiter-fk %flatch-waiter-fk-set!)  ;; single parked %fiber-k or #f
-  (done-ch   %flatch-done-ch   %flatch-done-ch-set!))   ;; lazily created broadcast channel or #f
+  (done-ch   %flatch-done-ch   %flatch-done-ch-set!)    ;; lazily created broadcast channel or #f
+  (sel-rx    %flatch-sel-rx    %flatch-sel-rx-set!))    ;; list of 4-state fiber-select entries
 
 (define (make-fiber-latch initial-count)
   (if (or (not (fixnum? initial-count)) (fx< initial-count 0))
       (error "make-fiber-latch: expected non-negative fixnum count" initial-count))
-  (%make-fiber-latch (%make-padded-fxatom initial-count) (%make-fxatom 0) #f #f))
+  (%make-fiber-latch (%make-padded-fxatom initial-count) (%make-fxatom 0) #f #f '()))
 
 (define (fiber-latch-count latch)
   (if (not (fiber-latch? latch))
@@ -583,11 +938,14 @@
       (if (fx= (%flatch-countdown-c! latch delta) 1)
           (let ((lock (%flatch-lock latch))
                 (wfk #f)
-                (ch #f))
+                (ch #f)
+                (sels '()))
             (%spin-lock! lock)
             (set! wfk (%flatch-waiter-fk latch))
             (if wfk (%flatch-waiter-fk-set! latch #f))
             (set! ch (%flatch-done-ch latch))
+            (set! sels (%flatch-sel-rx latch))
+            (if (pair? sels) (%flatch-sel-rx-set! latch '()))
             (%spin-unlock! lock)
             (if wfk
                 (if (%fiber-k? wfk)
@@ -601,6 +959,11 @@
                             (%wake-fk! c))))))
             (if ch
                 (fiber-channel-close! ch))
+            (let swake ((ss sels))
+              (if (pair? ss)
+                  (begin
+                    (%ch-sel-wake-entry! (car ss))
+                    (swake (cdr ss)))))
             #t)
           #f)))
 

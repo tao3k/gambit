@@ -1,3 +1,18 @@
+#ifndef ___SINGLE_THREADED_VMS
+static inline int ___gc_ctz_uword(___UWORD x)
+{
+#if defined(__GNUC__) || defined(__clang__)
+  if (sizeof(___UWORD) == sizeof(unsigned long long))
+    return __builtin_ctzll((unsigned long long)x);
+  return __builtin_ctzl((unsigned long)x);
+#else
+  int c = 0;
+  while ((x & 1) == 0) { x >>= 1; c++; }
+  return c;
+#endif
+}
+#endif
+
 #line 6614 ___MEM_SOURCE_FILE
 ___HIDDEN void mark_reachable_from_marked
    ___P((___collector_worker *work),
@@ -9,10 +24,21 @@ ___collector_worker *work;)
 #ifndef ___SINGLE_THREADED_VMS
 
   ___virtual_machine_state ___vms = work->vm;
+  ___gc_round *g = &___COLLECTION(___vms);
   ___VOLATILE ___WORD *workers_count = &scan_workers_count[traverse_weak_refs];
-  int np = ___COLLECTION(___vms).worker_count;
+  int tw = traverse_weak_refs;
+  int np = g->worker_count;
   int id = work->id; /* id of this processor */
   int i;
+  ___UWORD valid_mask = (np >= ___WORD_WIDTH)
+    ? (~(___UWORD)0)
+    : ((((___UWORD)1) << np) - 1);
+  int has_hi = (np > ___WORD_WIDTH);
+  int rot = (id + 1 < ___WORD_WIDTH) ? (id + 1) : 0;
+  int host_cpus = ___vms->mem.host_cpu_count_;
+  int wspin_cap = (host_cpus > 0 && np <= host_cpus) ? 2048 : 256;
+  if (id < ___WORD_WIDTH)
+    valid_mask &= ~((___UWORD)1 << id);
 
  continue_local_scan:
 
@@ -26,28 +52,78 @@ ___collector_worker *work;)
 
 #ifndef ___SINGLE_THREADED_VMS
 
-#define ___GC_SCAN_STEAL_WORK_CYCLES 128
+#define ___GC_SCAN_STEAL_WORK_CYCLES 16
+#define ___GC_SCAN_STEAL_EMPTY_POLLS 4
 
   if (np <= 1)
     return;
 
   for (;;)
     {
-      /* Try stealing a queued chunk from another processor */
+      /* Try stealing a queued chunk from another processor using the
+       * wait-free non-empty worker bitmask (zero integer division, zero
+       * probes of empty workers, unbounded worker count via hi counter). */
 
       int cycle;
+      int empty_polls = 0;
     continue_steal:
+      empty_polls = 0;
       for (cycle = ___GC_SCAN_STEAL_WORK_CYCLES; cycle > 0; cycle--)
         {
-          for (i = 1; i < np; i++)
+#if defined(__ATOMIC_ACQUIRE)
+          ___UWORD m = __atomic_load_n(&g->scan_chunk_nonempty_mask_[tw], __ATOMIC_ACQUIRE) & valid_mask;
+          ___WORD hi = has_hi ? __atomic_load_n(&g->scan_chunk_nonempty_hi_[tw], __ATOMIC_ACQUIRE) : 0;
+#else
+          ___UWORD m = ___CAST(___UWORD, ___WORD_LOAD_ACQUIRE(
+                         ___CAST(___VOLATILE ___WORD*, &g->scan_chunk_nonempty_mask_[tw]))) & valid_mask;
+          ___WORD hi = has_hi ? ___WORD_LOAD_ACQUIRE(&g->scan_chunk_nonempty_hi_[tw]) : 0;
+#endif
+          if (m == 0 && hi <= 0)
             {
-              ___collector_worker *victim = &___COLLECTORS(___vms)[(id + i) % np];
-              ___WORD *ptr = take_heap_chunk(work,victim);
-
-              if (ptr != 0)
+              if (++empty_polls >= ___GC_SCAN_STEAL_EMPTY_POLLS)
+                break;
+              ___CPU_RELAX();
+              continue;
+            }
+          empty_polls = 0;
+          if (m != 0)
+            {
+              ___UWORD hi_bits = (rot == 0) ? m : (m >> rot);
+              ___UWORD lo_bits = (rot == 0) ? 0 : (m & ((((___UWORD)1) << rot) - 1));
+              while (hi_bits != 0)
                 {
-                  scan_complete_heap_chunk (work, ptr, 3);
-                  goto continue_local_scan;
+                  int v = rot + ___gc_ctz_uword(hi_bits);
+                  ___WORD *ptr = take_heap_chunk(work, &___COLLECTORS(___vms)[v]);
+                  if (ptr != 0)
+                    {
+                      scan_complete_heap_chunk (work, ptr, 3);
+                      goto continue_local_scan;
+                    }
+                  hi_bits &= hi_bits - 1;
+                }
+              while (lo_bits != 0)
+                {
+                  int v = ___gc_ctz_uword(lo_bits);
+                  ___WORD *ptr = take_heap_chunk(work, &___COLLECTORS(___vms)[v]);
+                  if (ptr != 0)
+                    {
+                      scan_complete_heap_chunk (work, ptr, 3);
+                      goto continue_local_scan;
+                    }
+                  lo_bits &= lo_bits - 1;
+                }
+            }
+          if (hi > 0)
+            {
+              for (i = ___WORD_WIDTH; i < np; i++)
+                {
+                  if (i == id) continue;
+                  ___WORD *ptr = take_heap_chunk(work, &___COLLECTORS(___vms)[i]);
+                  if (ptr != 0)
+                    {
+                      scan_complete_heap_chunk (work, ptr, 3);
+                      goto continue_local_scan;
+                    }
                 }
             }
           ___CPU_RELAX();
@@ -55,12 +131,10 @@ ___collector_worker *work;)
 
       /* Lock-free packed (work_gen << 12) | active_workers futex work-stealing
        * termination protocol: wakes idle workers immediately when another
-       * worker publishes a new heap chunk (work_gen advance) and prevents
-       * post-termination resurrection via CAS on (active != 0). */
+       * worker publishes a new heap chunk (work_gen advance or non-empty mask)
+       * and prevents post-termination resurrection via CAS on (active != 0). */
 #if defined(__ATOMIC_ACQ_REL) && defined(__ATOMIC_ACQUIRE) && defined(__ATOMIC_SEQ_CST)
       {
-        ___gc_round *g = &___COLLECTION(___vms);
-        int tw = traverse_weak_refs;
         uint32_t prev, seen_gen;
         int wspins = 0;
         (void)__atomic_sub_fetch(workers_count, 1, __ATOMIC_RELAXED);
@@ -88,7 +162,7 @@ ___collector_worker *work;)
                   }
                 continue;
               }
-            if (wspins < 2048)
+            if (wspins < wspin_cap)
               {
                 ___CPU_RELAX();
                 wspins++;

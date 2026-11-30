@@ -169,21 +169,57 @@ ___BINDING_FAST_ATTR ___SCMOBJ ___binding_glo_load
    (___processor_state ___ps, ___virtual_machine_state vm, ___glo_struct *global)
 {
 #ifndef ___SINGLE_VM
-  if (___EXPECT_TRUE(vm != 0))
+  ___global_slot_store *store;
+  if (___EXPECT_TRUE(vm != 0 && (store = vm->glos) != 0))
     {
-      ___global_slot_store *store = vm->glos;
-      int id = global->val;
-      if (___EXPECT_TRUE(store != 0 && id >= 0))
+      ___SIZE_T uid = ___CAST(___SIZE_T, ___CAST(unsigned int, global->val));
+      if (___EXPECT_TRUE(uid < (___GLOBAL_INLINE_PAGES * ___WORD_WIDTH)))
         {
-          ___SIZE_T uid = ___CAST(___SIZE_T, id);
           ___SIZE_T key = uid / ___WORD_WIDTH;
-          if (___EXPECT_TRUE(key < ___GLOBAL_INLINE_PAGES))
-            {
-              ___global_slot_page *page =
-                ___CAST(___global_slot_page*, ___WORD_LOAD_ACQUIRE(&store->inline_pages[key]));
-              if (___EXPECT_TRUE(page != 0))
-                return ___WORD_LOAD_ACQUIRE(&page->ordinary[uid % ___WORD_WIDTH]);
-            }
+          ___UWORD bit = ___CAST(___UWORD, 1) << (uid % ___WORD_WIDTH);
+#if defined(__SANITIZE_THREAD__)
+          if (___EXPECT_TRUE((___CAST(___UWORD, ___WORD_LOAD_ACQUIRE(&store->prim_clean_bits[key])) & bit) != 0))
+            return ___WORD_LOAD_ACQUIRE(&global->prm);
+          {
+            ___global_slot_page *page =
+              ___CAST(___global_slot_page*, ___WORD_LOAD_ACQUIRE(&store->inline_pages[key]));
+            if (___EXPECT_TRUE(page != 0))
+              return ___WORD_LOAD_ACQUIRE(&page->ordinary[uid % ___WORD_WIDTH]);
+          }
+#elif defined(__has_feature)
+#if __has_feature(thread_sanitizer)
+          if (___EXPECT_TRUE((___CAST(___UWORD, ___WORD_LOAD_ACQUIRE(&store->prim_clean_bits[key])) & bit) != 0))
+            return ___WORD_LOAD_ACQUIRE(&global->prm);
+          {
+            ___global_slot_page *page =
+              ___CAST(___global_slot_page*, ___WORD_LOAD_ACQUIRE(&store->inline_pages[key]));
+            if (___EXPECT_TRUE(page != 0))
+              return ___WORD_LOAD_ACQUIRE(&page->ordinary[uid % ___WORD_WIDTH]);
+          }
+#else
+#if !defined(___LIBRARY) || (defined(___LBLCOUNT) && (___LBLCOUNT < 4000))
+          if (___EXPECT_TRUE((___CAST(___UWORD, ___WORD_LOAD_RELAXED(&store->prim_clean_bits[key])) & bit) != 0))
+            return global->prm;
+#endif
+          {
+            ___global_slot_page *page =
+              ___CAST(___global_slot_page*, ___WORD_LOAD_RELAXED(&store->inline_pages[key]));
+            if (___EXPECT_TRUE(page != 0))
+              return ___WORD_LOAD_ACQUIRE(&page->ordinary[uid % ___WORD_WIDTH]);
+          }
+#endif
+#else
+#if !defined(___LIBRARY) || (defined(___LBLCOUNT) && (___LBLCOUNT < 4000))
+          if (___EXPECT_TRUE((___CAST(___UWORD, ___WORD_LOAD_RELAXED(&store->prim_clean_bits[key])) & bit) != 0))
+            return global->prm;
+#endif
+          {
+            ___global_slot_page *page =
+              ___CAST(___global_slot_page*, ___WORD_LOAD_RELAXED(&store->inline_pages[key]));
+            if (___EXPECT_TRUE(page != 0))
+              return ___WORD_LOAD_ACQUIRE(&page->ordinary[uid % ___WORD_WIDTH]);
+          }
+#endif
         }
     }
 #endif
@@ -197,7 +233,17 @@ ___BINDING_FAST_ATTR ___SCMOBJ ___binding_prm_load
     {
       ___WORD sole = ___WORD_LOAD_RELAXED(&vm->glos->prim_override_sole_glo);
       if (___EXPECT_TRUE(sole != ___CAST(___WORD, global) && sole != 1))
-        return ___PRMCELL(global->prm);
+#if defined(__SANITIZE_THREAD__)
+        return ___WORD_LOAD_ACQUIRE(&global->prm);
+#elif defined(__has_feature)
+#if __has_feature(thread_sanitizer)
+        return ___WORD_LOAD_ACQUIRE(&global->prm);
+#else
+        return global->prm;
+#endif
+#else
+        return global->prm;
+#endif
     }
 #endif
   return ___binding_prm_slow(___ps, vm, global);

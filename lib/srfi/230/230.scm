@@ -53,8 +53,10 @@
       (##eq? obj 'acquire-release)
       (##eq? obj 'sequentially-consistent)))
 
+(declare (not inline))
 (define (bad-memory-order order proc)
   (##raise-type-exception 1 'memory-order proc (##list order)))
+(declare (inline))
 
 (##define-macro (macro-order->code order proc)
   `(cond ((##eq? ,order 'acquire) 1)
@@ -752,6 +754,7 @@
 ;;; Inline Type Checks (2-arg cold exception helpers keep hot paths zero-frame)
 ;;;============================================================================
 
+(declare (not inline))
 (define (raise-bad-type arg-id type-id proc x)
   (##raise-type-exception arg-id type-id proc (##list x)))
 
@@ -772,6 +775,7 @@
 
 (define (%bad-fx3 proc x)
   (##raise-type-exception 3 'fixnum proc (##list x)))
+(declare (inline))
 
 (##define-macro (macro-check-flag x proc)
   `(if (##not (macro-atomic-flag? ,x))
@@ -804,12 +808,14 @@
   (macro-atomic-flag? obj))
 
 (define (atomic-flag-test-and-set! flag #!optional (order 'sequentially-consistent))
+  (declare (not interrupts-enabled))
   (if (macro-atomic-flag? flag)
       (macro-dispatch-rmw-order order atomic-flag-test-and-set!
                                 macro-raw-struct-flag-tas! flag)
       (%bad-atomic-flag atomic-flag-test-and-set! flag)))
 
 (define (atomic-flag-clear! flag #!optional (order 'sequentially-consistent))
+  (declare (not interrupts-enabled))
   (if (macro-atomic-flag? flag)
       (macro-dispatch-store-order order atomic-flag-clear!
                                   macro-raw-struct-fx-store! flag 0)
@@ -826,12 +832,14 @@
   (macro-atomic-box? obj))
 
 (define (atomic-box-ref box #!optional (order 'sequentially-consistent))
+  (declare (not interrupts-enabled))
   (if (macro-atomic-box? box)
       (macro-dispatch-load-order order atomic-box-ref
                                  macro-raw-struct-slot-load box)
       (%bad-atomic-box atomic-box-ref box)))
 
 (define (atomic-box-set! box obj #!optional (order 'sequentially-consistent))
+  (declare (not interrupts-enabled))
   ;; Uses atomic_exchange (never load+shade+store) so concurrent writers can
   ;; never lose an overwritten mature pointer during Concurrent SATB Major GC.
   (if (macro-atomic-box? box)
@@ -840,6 +848,7 @@
       (%bad-atomic-box atomic-box-set! box)))
 
 (define (atomic-box-swap! box obj #!optional (order 'sequentially-consistent))
+  (declare (not interrupts-enabled))
   (if (macro-atomic-box? box)
       (macro-dispatch-rmw-order order atomic-box-swap!
                                 macro-raw-struct-slot-exchange! box obj)
@@ -847,6 +856,7 @@
 
 (define (atomic-box-compare-and-swap! box expected desired
                                       #!optional (order 'sequentially-consistent))
+  (declare (not interrupts-enabled))
   (if (macro-atomic-box? box)
       (macro-dispatch-rmw-order order atomic-box-compare-and-swap!
                                 macro-raw-struct-slot-cas! box expected desired)
@@ -865,12 +875,14 @@
   (macro-atomic-fxbox? obj))
 
 (define (atomic-fxbox-ref fxbox #!optional (order 'sequentially-consistent))
+  (declare (not interrupts-enabled))
   (if (macro-atomic-fxbox? fxbox)
       (macro-dispatch-load-order order atomic-fxbox-ref
                                  macro-raw-struct-fx-load fxbox)
       (%bad-atomic-fxbox atomic-fxbox-ref fxbox)))
 
 (define (atomic-fxbox-set! fxbox fx #!optional (order 'sequentially-consistent))
+  (declare (not interrupts-enabled))
   (if (macro-atomic-fxbox? fxbox)
       (if (##fixnum? fx)
           (macro-dispatch-store-order order atomic-fxbox-set!
@@ -879,6 +891,7 @@
       (%bad-atomic-fxbox atomic-fxbox-set! fxbox)))
 
 (define (atomic-fxbox-swap! fxbox fx #!optional (order 'sequentially-consistent))
+  (declare (not interrupts-enabled))
   (if (macro-atomic-fxbox? fxbox)
       (if (##fixnum? fx)
           (macro-dispatch-rmw-order order atomic-fxbox-swap!
@@ -888,6 +901,7 @@
 
 (define (atomic-fxbox-compare-and-swap! fxbox expected desired
                                         #!optional (order 'sequentially-consistent))
+  (declare (not interrupts-enabled))
   (if (macro-atomic-fxbox? fxbox)
       (if (##fixnum? expected)
           (if (##fixnum? desired)
@@ -898,6 +912,7 @@
       (%bad-atomic-fxbox atomic-fxbox-compare-and-swap! fxbox)))
 
 (define (atomic-fxbox-fetch-add! fxbox fx #!optional (order 'sequentially-consistent))
+  (declare (not interrupts-enabled))
   (if (macro-atomic-fxbox? fxbox)
       (if (##fixnum? fx)
           (macro-dispatch-rmw-order order atomic-fxbox-fetch-add!
@@ -906,6 +921,7 @@
       (%bad-atomic-fxbox atomic-fxbox-fetch-add! fxbox)))
 
 (define (atomic-fxbox-fetch-sub! fxbox fx #!optional (order 'sequentially-consistent))
+  (declare (not interrupts-enabled))
   (if (macro-atomic-fxbox? fxbox)
       (if (##fixnum? fx)
           (macro-dispatch-rmw-order order atomic-fxbox-fetch-sub!
@@ -914,6 +930,7 @@
       (%bad-atomic-fxbox atomic-fxbox-fetch-sub! fxbox)))
 
 (define (atomic-fxbox-fetch-and! fxbox fx #!optional (order 'sequentially-consistent))
+  (declare (not interrupts-enabled))
   (if (macro-atomic-fxbox? fxbox)
       (if (##fixnum? fx)
           (macro-dispatch-rmw-order order atomic-fxbox-fetch-and!
@@ -922,6 +939,7 @@
       (%bad-atomic-fxbox atomic-fxbox-fetch-and! fxbox)))
 
 (define (atomic-fxbox-fetch-ior! fxbox fx #!optional (order 'sequentially-consistent))
+  (declare (not interrupts-enabled))
   (if (macro-atomic-fxbox? fxbox)
       (if (##fixnum? fx)
           (macro-dispatch-rmw-order order atomic-fxbox-fetch-ior!
@@ -930,6 +948,7 @@
       (%bad-atomic-fxbox atomic-fxbox-fetch-ior! fxbox)))
 
 (define (atomic-fxbox-fetch-xor! fxbox fx #!optional (order 'sequentially-consistent))
+  (declare (not interrupts-enabled))
   (if (macro-atomic-fxbox? fxbox)
       (if (##fixnum? fx)
           (macro-dispatch-rmw-order order atomic-fxbox-fetch-xor!

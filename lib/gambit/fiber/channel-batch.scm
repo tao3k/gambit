@@ -548,4 +548,158 @@
                   ((fx> r 0) (loop (fx+ got r)))
                   (else got))))))))
 
+(define %CH-BATCH-TO (list 'ch-batch-timeout))
+
+;; Deadline-bounded batched send across bounded MPMC, SPSC, and unbuffered
+;; channels. Fast path avoids reading `real-time` when the full batch fits.
+;; Returns exact number of items sent (0..count; partial count on timeout), or
+;; raises immediately if the channel is (or becomes) closed.
+(define (fiber-send-batch-timeout! ch vec timeout-secs #!optional (start 0) (count #f))
+  (if (not (fiber-channel? ch))
+      (error "fiber-send-batch-timeout!: expected fiber-channel" ch))
+  (if (not (vector? vec))
+      (error "fiber-send-batch-timeout!: expected vector" vec))
+  (if (or (not (real? timeout-secs)) (< timeout-secs 0))
+      (error "fiber-send-batch-timeout!: expected non-negative real timeout" timeout-secs))
+  (let* ((vlen (vector-length vec))
+         (cnt (if count count (if (fixnum? start) (fx- vlen start) -1))))
+    (if (not (and (fixnum? start) (fixnum? cnt)
+                  (fx>= start 0) (fx>= cnt 0)
+                  (fx<= start vlen) (fx<= cnt (fx- vlen start))))
+        (error "fiber-send-batch-timeout!: invalid range" vec start cnt))
+    (if (fx= cnt 0)
+        (if (%ch-closed-seq? ch)
+            (error "fiber-send-batch-timeout!: channel closed" ch)
+            0)
+        (let ((deadline #f))
+          (let loop ((off 0))
+            (if (fx= off cnt)
+                cnt
+                (let ((r (%ch-try-send-batch-c! ch vec (fx+ start off) (fx- cnt off))))
+                  (cond
+                    ((fx> r 0) (loop (fx+ off r)))
+                    ((fx<= r -10)
+                     (let ((k (fx- (fx- 0 r) 10)))
+                       (%ch-wake-n-receivers! ch k)
+                       (loop (fx+ off k))))
+                    ((fx= r -1)
+                     (error "fiber-send-batch-timeout!: channel closed" ch))
+                    ((fx= r -2)
+                     (loop off))
+                    ((fx= r 0)
+                     (if (= timeout-secs 0)
+                         off
+                         (let* ((dl (if deadline
+                                        deadline
+                                        (let ((d (+ (real-time) timeout-secs)))
+                                          (set! deadline d)
+                                          d)))
+                                (rem (- dl (real-time))))
+                           (if (<= rem 0.0)
+                               off
+                               (let ((res (fiber-send-timeout! ch
+                                                               (vector-ref vec (fx+ start off))
+                                                               rem
+                                                               %CH-BATCH-TO)))
+                                 (if (eq? res %CH-BATCH-TO)
+                                     off
+                                     (loop (fx+ off 1))))))))
+                    (else
+                     ;; Unbuffered channel (cap == 0): deliver items up to shared deadline
+                     (let uloop ((i off))
+                       (if (fx= i cnt)
+                           cnt
+                           (cond
+                             ((%ch-closed-seq? ch)
+                              (error "fiber-send-batch-timeout!: channel closed" ch))
+                             ((fiber-try-send! ch (vector-ref vec (fx+ start i)))
+                              (uloop (fx+ i 1)))
+                             ((%ch-closed-seq? ch)
+                              (error "fiber-send-batch-timeout!: channel closed" ch))
+                             ((= timeout-secs 0) i)
+                             (else
+                              (let* ((dl (if deadline
+                                             deadline
+                                             (let ((d (+ (real-time) timeout-secs)))
+                                               (set! deadline d)
+                                               d)))
+                                     (rem (- dl (real-time))))
+                                (if (<= rem 0.0)
+                                    i
+                                    (let ((res (fiber-send-timeout! ch
+                                                                    (vector-ref vec (fx+ start i))
+                                                                    rem
+                                                                    %CH-BATCH-TO)))
+                                      (if (eq? res %CH-BATCH-TO)
+                                          i
+                                          (uloop (fx+ i 1)))))))))))))))))))
+
+;; Deadline-bounded batched receive across bounded MPMC, SPSC, and unbuffered
+;; channels. Fast path avoids reading `real-time` when items are ready.
+;; Returns positive fixnum count (or 0 when count == 0 and open), #!eof strictly
+;; when closed and completely drained, or `timeout-val` (default #f) on expiration.
+(define (fiber-recv-batch-timeout! ch vec timeout-secs
+                                   #!optional (timeout-val #f)
+                                              (start 0)
+                                              (count #f))
+  (if (not (fiber-channel? ch))
+      (error "fiber-recv-batch-timeout!: expected fiber-channel" ch))
+  (if (not (vector? vec))
+      (error "fiber-recv-batch-timeout!: expected vector" vec))
+  (if (or (not (real? timeout-secs)) (< timeout-secs 0))
+      (error "fiber-recv-batch-timeout!: expected non-negative real timeout" timeout-secs))
+  (let* ((vlen (vector-length vec))
+         (cnt (if count count (if (fixnum? start) (fx- vlen start) -1))))
+    (if (not (and (fixnum? start) (fixnum? cnt)
+                  (fx>= start 0) (fx>= cnt 0)
+                  (fx<= start vlen) (fx<= cnt (fx- vlen start))))
+        (error "fiber-recv-batch-timeout!: invalid range" vec start cnt))
+    (if (fx= cnt 0)
+        (if (and (%ch-closed-seq? ch) (fx= (fiber-channel-len ch) 0))
+            #!eof
+            0)
+        (let loop ()
+          (let ((r (%ch-try-recv-batch-c! ch vec start cnt)))
+            (cond
+              ((fx> r 0) r)
+              ((fx<= r -10)
+               (let ((k (fx- (fx- 0 r) 10)))
+                 (%ch-wake-n-senders! ch k)
+                 k))
+              ((fx= r -2) (loop))
+              ((fx= r 0)
+               (let ((v0 (fiber-recv-timeout! ch timeout-secs %CH-BATCH-TO)))
+                 (cond
+                   ((eq? v0 %CH-BATCH-TO) timeout-val)
+                   ((eof-object? v0) #!eof)
+                   (else
+                    (vector-set! vec start v0)
+                    (if (fx= cnt 1)
+                        1
+                        (let ((r2 (%ch-try-recv-batch-c! ch vec (fx+ start 1) (fx- cnt 1))))
+                          (cond
+                            ((fx> r2 0) (fx+ 1 r2))
+                            ((fx<= r2 -10)
+                             (let ((k2 (fx- (fx- 0 r2) 10)))
+                               (%ch-wake-n-senders! ch k2)
+                               (fx+ 1 k2)))
+                            (else 1))))))))
+              (else
+               ;; Unbuffered channel (cap == 0): timed wait for first item, then grab any ready senders
+               (let ((v0 (fiber-recv-timeout! ch timeout-secs %CH-BATCH-TO)))
+                 (cond
+                   ((eq? v0 %CH-BATCH-TO) timeout-val)
+                   ((eof-object? v0) #!eof)
+                   (else
+                    (vector-set! vec start v0)
+                    (let uloop ((i 1))
+                      (if (fx= i cnt)
+                          i
+                          (let ((v (fiber-try-recv! ch %CH-EMPTY)))
+                            (if (or (eof-object? v) (eq? v %CH-EMPTY))
+                                i
+                                (begin
+                                  (vector-set! vec (fx+ start i) v)
+                                  (uloop (fx+ i 1)))))))))))))))))
+
 ;;;============================================================================
