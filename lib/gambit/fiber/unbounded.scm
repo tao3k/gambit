@@ -1,0 +1,387 @@
+;;;============================================================================
+
+;;; File: "unbounded.scm"
+
+;;; Copyright (c) 2026 by Gambit Contributors, All Rights Reserved.
+
+;;;============================================================================
+
+;;; Lock-Free Unbounded MPSC/MPMC Fiber Channel
+;;;
+;;; Built on the segmented lock-free MPMC queue from `(gambit concurrent)` with
+;;; a single cache-line-padded packed state word:
+;;;   state = (len << 2) | (rx_wait << 1) | closed
+;;;
+;;; - `fiber-unbounded-send!` is non-blocking and lock-free: it atomically
+;;;   admits an item while `closed == 0` (`len += 1`), enqueues into the
+;;;   segmented `lf-queue`, executes a full Dekker fence, and wakes a parked
+;;;   receiver only when `rx_wait == 1`.
+;;; - `fiber-unbounded-try-recv!`, `fiber-unbounded-recv!`, and
+;;;   `fiber-unbounded-recv-timeout!` handle arbitrary Scheme payloads including
+;;;   `#f` and `#!eof` with zero wrapper allocation, never return `#!eof` while
+;;;   admitted in-flight items remain (`closed == 1 && len == 0` required), and
+;;;   broadcast remaining waiters if the final item drains after close.
+
+(define %UCH-EMPTY   (list 'uch-empty))
+(define %UCH-RETRY   (list 'uch-retry))
+(define %UCH-TIMEOUT (list 'uch-timeout))
+
+(define-type fiber-unbounded-channel
+  id: 8B1F3A70-9C24-4D6B-A5E1-F1B000000018
+  constructor: %make-fiber-unbounded-channel
+  predicate: fiber-unbounded-channel?
+  (q       %uch-q)                        ;; (gambit concurrent) lock-free lf-queue
+  (state   %uch-state)                    ;; 128B-padded fxatom: (len << 2) | (rx_wait << 1) | closed
+  (rx-lock %uch-rx-lock)                  ;; fxatom spinlock for rx-head / rx-tail & bit 1
+  (rx-head %uch-rx-head %uch-rx-head-set!) ;; FIFO list of %fiber-k or #(est fk %UCH-TIMEOUT)
+  (rx-tail %uch-rx-tail %uch-rx-tail-set!))
+
+(define (make-fiber-unbounded-channel)
+  (%make-fiber-unbounded-channel
+   (make-lf-queue)
+   (%make-padded-fxatom 0)
+   (%make-fxatom 0)
+   #f
+   #f))
+
+(define (%uch-set-rx-wait-bit! st)
+  (let lp ()
+    (let ((s (%fxatom-load-rlx st)))
+      (if (not (fx= (fxand s 2) 0))
+          (%seq-cst-fence!)
+          (if (not (fx= (%fxatom-cas-seq! st s (fxior s 2)) s))
+              (lp))))))
+
+(define (%uch-clear-rx-wait-bit! st)
+  (let lp ()
+    (let ((s (%fxatom-load-rlx st)))
+      (if (not (fx= (fxand s 2) 0))
+          (if (not (fx= (%fxatom-cas-seq! st s (fxand s -3)) s))
+              (lp))))))
+
+(define (%uch-set-closed-bit! st)
+  (let lp ()
+    (let ((s (%fxatom-load-acq st)))
+      (if (fx= (fxand s 1) 0)
+          (if (not (fx= (%fxatom-cas-seq! st s (fxior s 1)) s))
+              (lp))))))
+
+(define (%uch-admit-send! st)
+  (let lp ()
+    (let ((s (%fxatom-load-acq st)))
+      (if (not (fx= (fxand s 1) 0))
+          #f
+          (if (fx= (%fxatom-cas-seq! st s (fx+ s 4)) s)
+              #t
+              (lp))))))
+
+(define (%uch-wake-one-receiver! ch)
+  (let ((lock (%uch-rx-lock ch))
+        (st (%uch-state ch))
+        (wake-fk #f))
+    (%spin-lock! lock)
+    (let lp ()
+      (let ((h (%uch-rx-head ch)))
+        (if h
+            (let ((item (car h))
+                  (nxt (cdr h)))
+              (%uch-rx-head-set! ch nxt)
+              (if (not nxt) (%uch-rx-tail-set! ch #f))
+              (if (%fiber-k? item)
+                  (set! wake-fk item)
+                  (let ((c (%timed-entry-claim! item)))
+                    (cond
+                      ((eq? c 'early) #!void)
+                      ((%fiber-k? c) (set! wake-fk c))
+                      (else (lp)))))))))
+    (if (not (%uch-rx-head ch))
+        (%uch-clear-rx-wait-bit! st))
+    (%spin-unlock! lock)
+    (if wake-fk
+        (begin
+          (%fk-val-set! wake-fk %UCH-RETRY)
+          (%wake-fk! wake-fk)))))
+
+(define (%uch-wake-all-receivers! ch)
+  (let ((lock (%uch-rx-lock ch))
+        (st (%uch-state ch))
+        (woken '()))
+    (%spin-lock! lock)
+    (let ((h (%uch-rx-head ch)))
+      (%uch-rx-head-set! ch #f)
+      (%uch-rx-tail-set! ch #f)
+      (%uch-clear-rx-wait-bit! st)
+      (let drain ((cur h))
+        (if cur
+            (let ((item (car cur)))
+              (if (%fiber-k? item)
+                  (set! woken (cons item woken))
+                  (let ((c (%timed-entry-claim! item)))
+                    (if (%fiber-k? c)
+                        (set! woken (cons c woken)))))
+              (drain (cdr cur))))))
+    (%spin-unlock! lock)
+    (let wake ((ws woken))
+      (if (pair? ws)
+          (let ((fk (car ws)))
+            (%fk-val-set! fk %UCH-RETRY)
+            (%wake-fk! fk)
+            (wake (cdr ws)))))))
+
+(define (%uch-unlink-entry! ch entry)
+  (let ((lock (%uch-rx-lock ch))
+        (st (%uch-state ch)))
+    (%spin-lock! lock)
+    (let lp ((cur (%uch-rx-head ch)) (prev #f))
+      (cond
+        ((not cur) #!void)
+        ((eq? (car cur) entry)
+         (let ((nxt (cdr cur)))
+           (if prev
+               (set-cdr! prev nxt)
+               (%uch-rx-head-set! ch nxt))
+           (if (not nxt)
+               (%uch-rx-tail-set! ch prev))))
+        (else (lp (cdr cur) cur))))
+    (if (not (%uch-rx-head ch))
+        (%uch-clear-rx-wait-bit! st))
+    (%spin-unlock! lock)))
+
+(define (%uch-dec-len-and-check-close! ch)
+  (let ((prev (%fxatom-sub-seq! (%uch-state ch) 4)))
+    (if (and (not (fx= (fxand prev 1) 0))
+             (fx= (fxarithmetic-shift-right prev 2) 1))
+        (%uch-wake-all-receivers! ch))))
+
+(define (%uch-try-pop-or! ch default)
+  (let ((v (lf-queue-try-dequeue-or! (%uch-q ch) %UCH-EMPTY)))
+    (if (not (eq? v %UCH-EMPTY))
+        (begin
+          (%uch-dec-len-and-check-close! ch)
+          v)
+        default)))
+
+(define (fiber-unbounded-closed? ch)
+  (if (not (fiber-unbounded-channel? ch))
+      (error "fiber-unbounded-closed?: expected fiber-unbounded-channel" ch))
+  (not (fx= (fxand (%fxatom-load-acq (%uch-state ch)) 1) 0)))
+
+(define (fiber-unbounded-len ch)
+  (if (not (fiber-unbounded-channel? ch))
+      (error "fiber-unbounded-len: expected fiber-unbounded-channel" ch))
+  (fxarithmetic-shift-right (%fxatom-load-acq (%uch-state ch)) 2))
+
+(define (fiber-unbounded-empty? ch)
+  (if (not (fiber-unbounded-channel? ch))
+      (error "fiber-unbounded-empty?: expected fiber-unbounded-channel" ch))
+  (fx= (fxarithmetic-shift-right (%fxatom-load-acq (%uch-state ch)) 2) 0))
+
+(define (fiber-unbounded-close! ch)
+  (if (not (fiber-unbounded-channel? ch))
+      (error "fiber-unbounded-close!: expected fiber-unbounded-channel" ch))
+  (%uch-set-closed-bit! (%uch-state ch))
+  (%uch-wake-all-receivers! ch)
+  #!void)
+
+(define (fiber-unbounded-send! ch val)
+  (if (not (fiber-unbounded-channel? ch))
+      (error "fiber-unbounded-send!: expected fiber-unbounded-channel" ch))
+  (let ((st (%uch-state ch)))
+    (if (%uch-admit-send! st)
+        (begin
+          (lf-queue-enqueue! (%uch-q ch) val)
+          (%seq-cst-fence!)
+          (if (not (fx= (fxand (%fxatom-load-rlx st) 2) 0))
+              (%uch-wake-one-receiver! ch))
+          #t)
+        #f)))
+
+(define (fiber-unbounded-try-recv! ch #!optional (default #f))
+  (if (not (fiber-unbounded-channel? ch))
+      (error "fiber-unbounded-try-recv!: expected fiber-unbounded-channel" ch))
+  (let ((v (%uch-try-pop-or! ch %UCH-EMPTY)))
+    (if (not (eq? v %UCH-EMPTY))
+        v
+        (let ((s (%fxatom-load-seq (%uch-state ch))))
+          (if (and (not (fx= (fxand s 1) 0))
+                   (fx= (fxarithmetic-shift-right s 2) 0))
+              #!eof
+              default)))))
+
+(define (%uch-park-recv-cont! raw-k ch)
+  (let* ((ctx (%current-wctx))
+         (tc (%get-tc))
+         (fk (%alloc-fk! ctx raw-k tc %UCH-RETRY))
+         (lock (%uch-rx-lock ch))
+         (st (%uch-state ch))
+         (q (%uch-q ch))
+         (parked? #f)
+         (direct-val %UCH-EMPTY)
+         (got-item? #f))
+    (%nursery-flush! ctx)
+    (if tc (%set-tc! #f))
+    (%spin-lock! lock)
+    (%uch-set-rx-wait-bit! st)
+    (let ((v (lf-queue-try-dequeue-or! q %UCH-EMPTY)))
+      (if (not (eq? v %UCH-EMPTY))
+          (begin
+            (set! direct-val v)
+            (set! got-item? #t)
+            (if (not (%uch-rx-head ch))
+                (%uch-clear-rx-wait-bit! st)))
+          (let ((s (%fxatom-load-seq st)))
+            (if (and (not (fx= (fxand s 1) 0))
+                     (fx= (fxarithmetic-shift-right s 2) 0))
+                (begin
+                  (set! direct-val #!eof)
+                  (if (not (%uch-rx-head ch))
+                      (%uch-clear-rx-wait-bit! st)))
+                (let ((cell (cons fk #f))
+                      (t (%uch-rx-tail ch)))
+                  (if t
+                      (set-cdr! t cell)
+                      (%uch-rx-head-set! ch cell))
+                  (%uch-rx-tail-set! ch cell)
+                  (set! parked? #t))))))
+    (%spin-unlock! lock)
+    (if parked?
+        (%sched-switch-next! ctx)
+        (begin
+          (if got-item? (%uch-dec-len-and-check-close! ch))
+          (%free-fk! ctx fk)
+          (if tc (%set-tc! tc))
+          (%return-oneshot! raw-k direct-val)))))
+
+(define (fiber-unbounded-recv! ch)
+  (if (not (fiber-unbounded-channel? ch))
+      (error "fiber-unbounded-recv!: expected fiber-unbounded-channel" ch))
+  (let ((st (%uch-state ch)))
+    (let loop ()
+      (let ((v (%uch-try-pop-or! ch %UCH-EMPTY)))
+        (if (not (eq? v %UCH-EMPTY))
+            v
+            (let ((s (%fxatom-load-seq st)))
+              (if (and (not (fx= (fxand s 1) 0))
+                       (fx= (fxarithmetic-shift-right s 2) 0))
+                  #!eof
+                  (if (%worker-ctx? (%carrier-wctx))
+                      (let ((res (##continuation-capture %uch-park-recv-cont! ch)))
+                        (if (eq? res %UCH-RETRY)
+                            (loop)
+                            res))
+                      (begin
+                        (thread-yield!)
+                        (loop))))))))))
+
+(define (%uch-park-recv-timeout-cont! raw-k ch info)
+  (let* ((ctx (%current-wctx))
+         (tc (%get-tc))
+         (fk (%alloc-fk! ctx raw-k tc %UCH-RETRY))
+         (entry (vector-ref info 0))
+         (deadline (vector-ref info 1))
+         (tbox (vector-ref info 2))
+         (est (vector-ref entry 0))
+         (lock (%uch-rx-lock ch))
+         (st (%uch-state ch))
+         (q (%uch-q ch))
+         (parked? #f)
+         (direct-val %UCH-EMPTY)
+         (got-item? #f))
+    (%nursery-flush! ctx)
+    (if tc (%set-tc! #f))
+    (vector-set! entry 1 fk)
+    (%spin-lock! lock)
+    (%uch-set-rx-wait-bit! st)
+    (let ((v (lf-queue-try-dequeue-or! q %UCH-EMPTY)))
+      (if (not (eq? v %UCH-EMPTY))
+          (begin
+            (set! direct-val v)
+            (set! got-item? #t)
+            (if (not (%uch-rx-head ch))
+                (%uch-clear-rx-wait-bit! st)))
+          (let ((s (%fxatom-load-seq st)))
+            (if (and (not (fx= (fxand s 1) 0))
+                     (fx= (fxarithmetic-shift-right s 2) 0))
+                (begin
+                  (set! direct-val #!eof)
+                  (if (not (%uch-rx-head ch))
+                      (%uch-clear-rx-wait-bit! st)))
+                (let ((cell (cons entry #f))
+                      (t (%uch-rx-tail ch)))
+                  (if t
+                      (set-cdr! t cell)
+                      (%uch-rx-head-set! ch cell))
+                  (%uch-rx-tail-set! ch cell)
+                  (set! parked? #t))))))
+    (%spin-unlock! lock)
+    (if (not parked?)
+        (begin
+          (if got-item? (%uch-dec-len-and-check-close! ch))
+          (%free-fk! ctx fk)
+          (if tc (%set-tc! tc))
+          (%return-oneshot! raw-k direct-val))
+        (let ((tn (%timer-schedule! (%wctx-sched ctx) deadline 'timed-entry entry)))
+          (set-car! tbox tn)
+          (let ((prev (%fxatom-cas-seq! est 0 1)))
+            (if (fx= prev 0)
+                (%sched-switch-next! ctx)
+                (begin
+                  (%timer-cancel! tn)
+                  (set-car! tbox #f)
+                  (if (not (fx= prev 3))
+                      (%uch-unlink-entry! ch entry))
+                  (%free-fk! ctx fk)
+                  (if tc (%set-tc! tc))
+                  (%return-oneshot! raw-k (if (fx= prev 3) %UCH-RETRY %UCH-TIMEOUT)))))))))
+
+(define (fiber-unbounded-recv-timeout! ch timeout-secs #!optional (timeout-val #f))
+  (if (not (fiber-unbounded-channel? ch))
+      (error "fiber-unbounded-recv-timeout!: expected fiber-unbounded-channel" ch))
+  (if (or (not (real? timeout-secs)) (< timeout-secs 0))
+      (error "fiber-unbounded-recv-timeout!: expected non-negative real timeout" timeout-secs))
+  (let ((st (%uch-state ch)))
+    (let ((v (%uch-try-pop-or! ch %UCH-EMPTY)))
+      (if (not (eq? v %UCH-EMPTY))
+          v
+          (let ((s (%fxatom-load-seq st)))
+            (cond
+              ((and (not (fx= (fxand s 1) 0))
+                    (fx= (fxarithmetic-shift-right s 2) 0))
+               #!eof)
+              ((= timeout-secs 0)
+               timeout-val)
+              (else
+               (let ((deadline (+ (real-time) timeout-secs)))
+                 (let loop ()
+                   (let ((v2 (%uch-try-pop-or! ch %UCH-EMPTY)))
+                     (if (not (eq? v2 %UCH-EMPTY))
+                         v2
+                         (let ((s2 (%fxatom-load-seq st)))
+                           (cond
+                             ((and (not (fx= (fxand s2 1) 0))
+                                   (fx= (fxarithmetic-shift-right s2 2) 0))
+                              #!eof)
+                             ((<= (- deadline (real-time)) 0.0)
+                              timeout-val)
+                             ((%worker-ctx? (%carrier-wctx))
+                              (let* ((entry (vector (%make-fxatom 0) #f %UCH-TIMEOUT))
+                                     (tbox (cons #f #f))
+                                     (info (vector entry deadline tbox))
+                                     (res (##continuation-capture
+                                           %uch-park-recv-timeout-cont! ch info)))
+                                (if (car tbox)
+                                    (begin
+                                      (%timer-cancel! (car tbox))
+                                      (set-car! tbox #f)))
+                                (cond
+                                  ((eq? res %UCH-RETRY)
+                                   (loop))
+                                  ((eq? res %UCH-TIMEOUT)
+                                   (%uch-unlink-entry! ch entry)
+                                   timeout-val)
+                                  (else res))))
+                             (else
+                              (thread-yield!)
+                              (loop)))))))))))))))
+
+;;;============================================================================

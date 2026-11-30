@@ -51,6 +51,17 @@ fiber-channel-closed?
 fiber-channel-len
 fiber-channel-empty?
 
+make-fiber-unbounded-channel
+fiber-unbounded-channel?
+fiber-unbounded-send!
+fiber-unbounded-try-recv!
+fiber-unbounded-recv!
+fiber-unbounded-recv-timeout!
+fiber-unbounded-close!
+fiber-unbounded-closed?
+fiber-unbounded-len
+fiber-unbounded-empty?
+
 fiber-async
 fiber-task?
 fiber-task-done?

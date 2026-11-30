@@ -760,7 +760,103 @@
                      (lambda () (fiber-promise-try-await pe 'pending))))
        (test-equal 'prom-boom
                    (with-exception-catcher (lambda (e) e)
-                     (lambda () (fiber-promise-await-timeout pe 1.0 'to))))))
+                     (lambda () (fiber-promise-await-timeout pe 1.0 'to)))))
+
+     ;; 8. Direct Zero-Channel Timed Await: sequential timeout stale-waiter cleanup +
+     ;;    multi-waiter mixed timed/untimed broadcast on both fiber-task & fiber-promise
+     (let* ((gate (make-fiber-oneshot))
+            (t (fiber-async (lambda () (fiber-oneshot-recv! gate) 4242))))
+       ;; Two sequential direct timeouts must each clean up waiter-fk cleanly
+       (test-equal 'to1 (fiber-await-timeout t 0.002 'to1))
+       (test-equal 'to2 (fiber-await-timeout t 0.002 'to2))
+       ;; Third direct timed await parks and wakes cleanly on completion
+       (let ((got 'unset)
+             (ready (make-fiber-oneshot)))
+         (with-nursery
+          (lambda (nu)
+            (fiber-spawn
+             (lambda ()
+               (fiber-oneshot-send! ready #t)
+               (set! got (fiber-await-timeout t 2.0 'never)))
+             nu)
+            (fiber-oneshot-recv! ready)
+            (fiber-yield)
+            (fiber-oneshot-send! gate 'go)))
+         (test-equal 4242 got)))
+
+     ;; Multi-waiter mixed timed + untimed broadcast on fiber-task (6 waiters)
+     (let* ((gate (make-fiber-oneshot))
+            (t (fiber-async (lambda () (fiber-oneshot-recv! gate) 33)))
+            (sum (make-atomic-fxbox 0))
+            (ready (make-atomic-fxbox 0)))
+       (with-nursery
+        (lambda (nu)
+          (let lp ((i 0))
+            (if (fx< i 6)
+                (begin
+                  (fiber-spawn
+                   (lambda ()
+                     (atomic-fxbox+/fetch! ready 1)
+                     (let ((v (if (fx= (fxand i 1) 0)
+                                  (fiber-await-timeout t 2.0 -1000)
+                                  (fiber-await t))))
+                       (atomic-fxbox+/fetch! sum v)))
+                   nu)
+                  (lp (fx+ i 1)))))
+          (let wait-ready ()
+            (if (fx< (atomic-fxbox-ref ready) 6)
+                (begin (fiber-yield) (wait-ready))))
+          (fiber-yield)
+          (fiber-oneshot-send! gate 'go)))
+       (test-equal 198 (atomic-fxbox-ref sum)))
+
+     ;; Direct zero-channel timed fiber-promise-await-timeout: sequential cleanup +
+     ;; 6-waiter mixed timed/untimed broadcast + 100-promise concurrent race stress
+     (let ((p (make-fiber-promise)))
+       (test-equal 'pto1 (fiber-promise-await-timeout p 0.002 'pto1))
+       (test-equal 'pto2 (fiber-promise-await-timeout p 0.002 'pto2))
+       (let ((sum (make-atomic-fxbox 0))
+             (ready (make-atomic-fxbox 0)))
+         (with-nursery
+          (lambda (nu)
+            (let lp ((i 0))
+              (if (fx< i 6)
+                  (begin
+                    (fiber-spawn
+                     (lambda ()
+                       (atomic-fxbox+/fetch! ready 1)
+                       (let ((v (if (fx= (fxand i 1) 0)
+                                    (fiber-promise-await-timeout p 2.0 -1000)
+                                    (fiber-promise-await p))))
+                         (atomic-fxbox+/fetch! sum v)))
+                     nu)
+                    (lp (fx+ i 1)))))
+            (let wait-ready ()
+              (if (fx< (atomic-fxbox-ref ready) 6)
+                  (begin (fiber-yield) (wait-ready))))
+            (fiber-yield)
+            (fiber-promise-deliver! p 40)))
+         (test-equal 240 (atomic-fxbox-ref sum))))
+
+     (let ((ok-cnt (make-atomic-fxbox 0)))
+       (with-nursery
+        (lambda (nu)
+          (let lp ((i 0))
+            (if (fx< i 100)
+                (let ((p (make-fiber-promise)))
+                  (fiber-spawn
+                   (lambda ()
+                     (if (fx= (fxand i 3) 0) (fiber-yield))
+                     (fiber-promise-deliver! p i))
+                   nu)
+                  (fiber-spawn
+                   (lambda ()
+                     (let ((r (fiber-promise-await-timeout p 2.0 'to)))
+                       (if (fx= r i)
+                           (atomic-fxbox+/fetch! ok-cnt 1))))
+                   nu)
+                  (lp (fx+ i 1)))))))
+       (test-equal 100 (atomic-fxbox-ref ok-cnt))))
    workers: w))
 
 ;;;============================================================================

@@ -278,6 +278,32 @@
   %send-recv-direct-cont!
 ))
 
+(##namespace ("gambit/fiber/unbounded#"
+  %UCH-EMPTY
+  %UCH-RETRY
+  %UCH-TIMEOUT
+  %make-fiber-unbounded-channel
+  %uch-q
+  %uch-state
+  %uch-rx-lock
+  %uch-rx-head
+  %uch-rx-head-set!
+  %uch-rx-tail
+  %uch-rx-tail-set!
+  %uch-set-rx-wait-bit!
+  %uch-clear-rx-wait-bit!
+  %uch-set-closed-bit!
+  %uch-admit-send!
+  %uch-wake-one-receiver!
+  %uch-wake-all-receivers!
+  %uch-unlink-entry!
+  %uch-dec-len-and-check-close!
+  %uch-try-pop-or!
+  %uch-park-recv-cont!
+  %uch-park-recv-timeout-cont!
+  fiber-unbounded-channel
+))
+
 (##namespace ("gambit/fiber/timer#"
   %make-timer-wheel
   %timer-wheel?
@@ -299,6 +325,8 @@
   %th-compact!
   %th-push!
   %th-pop!
+  %timed-entry-claim!
+  %timed-entry-timeout!
   %timer-fire-node!
   %timer-loop
   %sched-init-timer-shard!
@@ -486,6 +514,7 @@
   %ftask-done-ch-set!
   %ftask-complete!
   %ftask-park-cont!
+  %ftask-park-timeout-cont!
   %make-fiber-promise
   %fprom-state
   %fprom-val
@@ -497,6 +526,7 @@
   %fprom-done-ch-set!
   %fprom-complete!
   %fprom-park-cont!
+  %fprom-park-timeout-cont!
   %make-fiber-ticker
   %ftick-ch
   %ftick-stop-ch

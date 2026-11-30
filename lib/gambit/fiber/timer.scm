@@ -33,8 +33,42 @@
 ;;   kind: 'sleep (payload = fk), 'select (payload = sel-entry),
 ;;         'cancel (payload = nursery), 'cv-timeout (payload = cv-entry),
 ;;         'oneshot-timeout (payload = #(os fk tstate)),
-;;         or 'sem-timeout (payload = #(est need fk))
+;;         'sem-timeout (payload = #(est need fk)),
+;;         or 'timed-entry (payload = #(est fk timeout-val))
 ;;   state: 0 = ACTIVE, 1 = FIRED/CANCELLED
+
+;; Shared 5-state timed waiter entry protocol: #(est fk timeout-val)
+;;   est: 0=ARMING, 1=PARKED, 2=WOKEN, 3=EARLY_WOKEN, 4=TIMED_OUT
+(define (%timed-entry-claim! entry)
+  (let ((est (vector-ref entry 0)))
+    (let lp ()
+      (let ((s (%fxatom-load-acq est)))
+        (cond
+          ((fx= s 1)
+           (if (fx= (%fxatom-cas-seq! est 1 2) 1)
+               (vector-ref entry 1)
+               (lp)))
+          ((fx= s 0)
+           (if (fx= (%fxatom-cas-seq! est 0 3) 0)
+               'early
+               (lp)))
+          (else #f))))))
+
+(define (%timed-entry-timeout! entry)
+  (let ((est (vector-ref entry 0)))
+    (let lp ()
+      (let ((s (%fxatom-load-acq est)))
+        (cond
+          ((fx= s 1)
+           (if (fx= (%fxatom-cas-seq! est 1 4) 1)
+               (let ((fk (vector-ref entry 1)))
+                 (%fk-val-set! fk (vector-ref entry 2))
+                 (%wake-fk! fk))
+               (lp)))
+          ((fx= s 0)
+           (if (not (fx= (%fxatom-cas-seq! est 0 4) 0))
+               (lp)))
+          (else #!void))))))
 
 ;; In-place O(K) Floyd heap compaction owned by %timer-loop: drops all
 ;; cancelled/fired entries (state != 0), releases dead references for GC,
@@ -159,6 +193,8 @@
              (%oneshot-timeout-wake! payload))
             ((eq? kind 'sem-timeout)
              (%fsem-timeout-entry! payload))
+            ((eq? kind 'timed-entry)
+             (%timed-entry-timeout! payload))
             (else
              (%ch-sel-wake-entry! payload)))))))
 
