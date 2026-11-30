@@ -11,13 +11,13 @@
 #define GC_SCAN_OWNED       2
 #define GC_SCAN_DONE        3
 
-static inline int change_object_scan_state_at
-   (___collector_worker *work, ___WORD *cell, int shift, ___WORD mask,
+static inline int change_object_scan_state_at_ex
+   (int single_worker, ___WORD *cell, int shift, ___WORD mask,
     int from, int to)
 {
   ___WORD old, updated;
   int state;
-  if (___COLLECTION(work->vm).worker_count<=1)
+  if (single_worker)
     {
       old=*cell;
       state=(___CAST(___UWORD,old) >> shift) & 3;
@@ -63,6 +63,14 @@ static inline int change_object_scan_state_at
         return from;
       old = found;
     }
+}
+
+static inline int change_object_scan_state_at
+   (___collector_worker *work, ___WORD *cell, int shift, ___WORD mask,
+    int from, int to)
+{
+  return change_object_scan_state_at_ex(
+    ___COLLECTION(work->vm).worker_count <= 1, cell, shift, mask, from, to);
 }
 
 static inline ___WORD *locate_object_scan_cell
@@ -121,16 +129,26 @@ static inline int change_object_scan_state
 }
 
 
-static inline void publish_object_scan
-   (___collector_worker *work, ___WORD *header)
+static inline void publish_object_scan_ex
+   (___collector_worker *work, int single_worker, ___WORD *header)
 {
+  int shift;
+  ___WORD mask;
+  ___WORD *cell = locate_object_scan_cell(work, header, &shift, &mask);
   if (__builtin_expect(
-        change_object_scan_state(work,header,GC_SCAN_UNPUBLISHED,GC_SCAN_READY)
+        change_object_scan_state_at_ex(single_worker, cell, shift, mask,
+                                       GC_SCAN_UNPUBLISHED, GC_SCAN_READY)
         != GC_SCAN_UNPUBLISHED, 0))
     {
       static char *msgs[] = { "GC object initialized more than once", NULL };
       ___fatal_error (msgs);
     }
+}
+
+static inline void publish_object_scan
+   (___collector_worker *work, ___WORD *header)
+{
+  publish_object_scan_ex(work, ___COLLECTION(work->vm).worker_count <= 1, header);
 }
 
 
@@ -285,12 +303,18 @@ static inline void prepare_copy_request
 #define ___GC_ROOT_CONTROL(work) ((void)0)
 #endif
 
+static inline ___WORD load_copy_source_header_fast
+   (int single_worker, ___WORD *body)
+{
+  if (single_worker)
+    return body[-1];
+  return ___WORD_LOAD_ACQUIRE(&body[-1]);
+}
+
 static inline ___WORD load_copy_source_header
    (___collector_worker *work, ___WORD *body)
 {
-  if (___COLLECTION(work->vm).worker_count <= 1)
-    return body[-1];
-  return ___WORD_LOAD_ACQUIRE(&body[-1]);
+  return load_copy_source_header_fast(___COLLECTION(work->vm).worker_count <= 1, body);
 }
 
 /* Obtain an actual contiguous destination interval before writing a header
@@ -447,13 +471,16 @@ ___WORD n;)
      ___WORD_LOAD_RELAXED(&work->vm->mem.major_phase_) == ___GC_MAJOR_MARKING);
   const ___SIZE_TS half_bytes = (___MSECTION_SIZE>>1) * ___WS;
   const ___SIZE_TS epoch = gc_round->epoch;
-  ___UWORD mskip_base =
-    (is_minor && work->mature_skip_section_ && work->mature_skip_epoch_ == epoch)
-      ? ___CAST(___UWORD, work->mature_skip_base_)
-      : 0;
-  ___UWORD mskip_base2 = 0;
-  ___msection *mskip_sec2 = 0;
+  ___UWORD mskip0 = 0, mskip1 = 0, mskip2 = 0, mskip3 = 0;
   ___SIZE_TS tail_count = 0;
+
+  if (is_minor && work->mature_skip_epoch_ == epoch)
+    {
+      mskip0 = work->mature_skip_bases_[0];
+      mskip1 = work->mature_skip_bases_[1];
+      mskip2 = work->mature_skip_bases_[2];
+      mskip3 = work->mature_skip_bases_[3];
+    }
 
 #ifdef ENABLE_CONSISTENCY_CHECKS
   mark_array_call_line = line;
@@ -463,7 +490,13 @@ ___WORD n;)
     {
       ___WORD *cell = start++;
 #if defined(__GNUC__) || defined(__clang__)
-      if (n >= 2)
+      if (n >= 4)
+        {
+          ___WORD pf_obj = start[3];
+          if (___MEM_ALLOCATED(pf_obj))
+            __builtin_prefetch(___BODY0(pf_obj) - 1, 0, 1);
+        }
+      else if (n >= 2)
         {
           ___WORD pf_obj = start[1];
           if (___MEM_ALLOCATED(pf_obj))
@@ -489,22 +522,24 @@ ___WORD n;)
 
             body = ___BODY0(obj);
 #ifndef ENABLE_CONSISTENCY_CHECKS
-            /* Zero-dereference 2-way mature skip: non-evacuating mature
+            /* Zero-dereference persistent 4-way mature skip: non-evacuating mature
              * section active halves hold exclusively ___MOVABLE0 objects;
              * skip without loading header cache lines when marking is idle. */
             if (__builtin_expect(!major_marking, 1))
               {
                 ___UWORD hdr_addr = ___CAST(___UWORD, body - 1);
                 if (__builtin_expect(
-                      (mskip_base != 0 && hdr_addr - mskip_base < half_bytes) ||
-                      (mskip_base2 != 0 && hdr_addr - mskip_base2 < half_bytes), 0))
+                      (mskip0 != 0 && hdr_addr - mskip0 < half_bytes) ||
+                      (mskip1 != 0 && hdr_addr - mskip1 < half_bytes) ||
+                      (mskip2 != 0 && hdr_addr - mskip2 < half_bytes) ||
+                      (mskip3 != 0 && hdr_addr - mskip3 < half_bytes), 0))
                   continue;
               }
 #endif
             /* Permanent headers may live in read-only module storage. Use a
-             * load, never an RMW pretending to be one. The selected modern-C
-             * backend supplies the existing acquire-load word service. */
-            head = load_copy_source_header(work,body);
+             * load, never an RMW pretending to be one. Hoisted single_worker
+             * avoids per-object VM/collection pointer chases. */
+            head = load_copy_source_header_fast(single_worker, body);
             head_typ = ___HD_TYP(head);
 
             if (head_typ == ___MOVABLE0)
@@ -513,9 +548,9 @@ ___WORD n;)
                 ___UWORD addr = ___CAST(___UWORD, header);
                 ___msection *source_section = 0;
 
-                /* Dual worker-private caches: frozen young fromspace section
-                 * plus 2-way non-evacuating mature skip sections so mixed
-                 * young/mature edges never thrash find_msection during minor GC. */
+                /* Worker-private caches: frozen young fromspace section plus
+                 * persistent 4-way non-evacuating mature skip ring so mixed
+                 * young/mature edges avoid repeated section lookups in minor GC. */
                 if (__builtin_expect(
                       work->census_section_ && work->census_epoch_ == epoch &&
                       addr - ___CAST(___UWORD, work->census_base_ + work->census_offset_) < half_bytes, 1))
@@ -523,17 +558,31 @@ ___WORD n;)
                     source_section = work->census_section_;
                   }
                 else if (__builtin_expect(
-                           mskip_base != 0 && addr - mskip_base < half_bytes, 1))
+                           mskip0 != 0 && addr - mskip0 < half_bytes, 0))
                   {
                     if (___EXPECT_FALSE(major_marking && !traverse_weak_refs))
-                      major_shade_mature_movable_ps(work->vm, ___ps, work->mature_skip_section_, header, head);
+                      major_shade_mature_movable_ps(work->vm, ___ps, work->mature_skip_secs_[0], header, head);
                     continue;
                   }
                 else if (__builtin_expect(
-                           mskip_base2 != 0 && addr - mskip_base2 < half_bytes, 0))
+                           mskip1 != 0 && addr - mskip1 < half_bytes, 0))
                   {
                     if (___EXPECT_FALSE(major_marking && !traverse_weak_refs))
-                      major_shade_mature_movable_ps(work->vm, ___ps, mskip_sec2, header, head);
+                      major_shade_mature_movable_ps(work->vm, ___ps, work->mature_skip_secs_[1], header, head);
+                    continue;
+                  }
+                else if (__builtin_expect(
+                           mskip2 != 0 && addr - mskip2 < half_bytes, 0))
+                  {
+                    if (___EXPECT_FALSE(major_marking && !traverse_weak_refs))
+                      major_shade_mature_movable_ps(work->vm, ___ps, work->mature_skip_secs_[2], header, head);
+                    continue;
+                  }
+                else if (__builtin_expect(
+                           mskip3 != 0 && addr - mskip3 < half_bytes, 0))
+                  {
+                    if (___EXPECT_FALSE(major_marking && !traverse_weak_refs))
+                      major_shade_mature_movable_ps(work->vm, ___ps, work->mature_skip_secs_[3], header, head);
                     continue;
                   }
                 else
@@ -544,17 +593,30 @@ ___WORD n;)
                         if (is_minor && sec->region_age == ___GC_REGION_MATURE && !sec->gc_evacuating)
                           {
                             ___WORD *mbase = sec->base + sec->active_offset;
-                            if (addr - ___CAST(___UWORD, mbase) < half_bytes)
+                            ___UWORD mb = ___CAST(___UWORD, mbase);
+                            if (addr - mb < half_bytes)
                               {
-                                if (mskip_base != 0 && mskip_base != ___CAST(___UWORD, mbase))
+                                if (work->mature_skip_epoch_ != epoch)
                                   {
-                                    mskip_base2 = mskip_base;
-                                    mskip_sec2 = work->mature_skip_section_;
+                                    work->mature_skip_secs_[0] = 0; work->mature_skip_bases_[0] = 0;
+                                    work->mature_skip_secs_[1] = 0; work->mature_skip_bases_[1] = 0;
+                                    work->mature_skip_secs_[2] = 0; work->mature_skip_bases_[2] = 0;
+                                    work->mature_skip_secs_[3] = 0; work->mature_skip_bases_[3] = 0;
+                                    work->mature_skip_cursor_ = 0;
+                                    work->mature_skip_epoch_ = epoch;
+                                    mskip0 = mskip1 = mskip2 = mskip3 = 0;
                                   }
-                                work->mature_skip_section_ = sec;
-                                work->mature_skip_base_ = mbase;
-                                work->mature_skip_epoch_ = epoch;
-                                mskip_base = ___CAST(___UWORD, mbase);
+                                if (mb != mskip0 && mb != mskip1 && mb != mskip2 && mb != mskip3)
+                                  {
+                                    int cur = work->mature_skip_cursor_ & 3;
+                                    work->mature_skip_secs_[cur] = sec;
+                                    work->mature_skip_bases_[cur] = mb;
+                                    work->mature_skip_cursor_ = (cur + 1) & 3;
+                                    if (cur == 0) mskip0 = mb;
+                                    else if (cur == 1) mskip1 = mb;
+                                    else if (cur == 2) mskip2 = mb;
+                                    else mskip3 = mb;
+                                  }
                               }
                             if (___EXPECT_FALSE(major_marking && !traverse_weak_refs))
                               major_shade_mature_movable_ps(work->vm, ___ps, sec, header, head);
@@ -657,12 +719,12 @@ ___WORD n;)
                       words--;
                     }
                   record_mature_obj_start(work->arena.section, copy_header);
-                  publish_object_scan (work, copy_header);
+                  publish_object_scan_ex (work, single_worker, copy_header);
                   if (__builtin_expect(alloc != grant.past, 0))
                     {
                       *alloc = ___MAKE_HD_WORDS(0,___sVECTOR);
                       record_mature_obj_start(work->arena.section, alloc);
-                      publish_object_scan(work,alloc++);
+                      publish_object_scan_ex(work, single_worker, alloc++);
                     }
                   commit_copy(work,&grant);
                   if (__builtin_expect(alloc >= alloc_heap_chunk_limit, 0))

@@ -640,7 +640,34 @@ ___collector_worker *owner;)
   require_chunk_transition(work,node+1,1,2);
   owner->heap_chunks_to_scan_head_ = node;
 #ifndef ___SINGLE_THREADED_VMS
-  ___WORD_STORE_RELEASE(&owner->chunks_queued_, owner->chunks_queued_ - 1);
+  {
+    ___WORD rem_q = owner->chunks_queued_ - 1;
+    ___WORD_STORE_RELEASE(&owner->chunks_queued_, rem_q);
+    if (rem_q == 0)
+      {
+        ___gc_round *g = &___COLLECTION(owner->vm);
+        int tw = traverse_weak_refs;
+        if (owner->id < ___WORD_WIDTH)
+          {
+            ___UWORD clear_mask = ~((___UWORD)1 << owner->id);
+#if defined(__ATOMIC_RELEASE)
+            (void)__atomic_fetch_and(&g->scan_chunk_nonempty_mask_[tw], clear_mask, __ATOMIC_RELEASE);
+#else
+            (void)___WORD_FETCH_AND_RELEASE(
+              ___CAST(___VOLATILE ___WORD*, &g->scan_chunk_nonempty_mask_[tw]),
+              ___CAST(___WORD, clear_mask));
+#endif
+          }
+        else
+          {
+#if defined(__ATOMIC_RELEASE)
+            (void)__atomic_fetch_sub(&g->scan_chunk_nonempty_hi_[tw], 1, __ATOMIC_RELEASE);
+#else
+            (void)___WORD_FETCH_ADD_RELEASE(&g->scan_chunk_nonempty_hi_[tw], -1);
+#endif
+          }
+      }
+  }
 #endif
   work->chunks_claimed_++;
   unlock_chunk_fifo(owner);
@@ -691,7 +718,34 @@ ___collector_worker *work;)
       heap_chunks_to_scan_tail = new_tail;
 
 #ifndef ___SINGLE_THREADED_VMS
-      ___WORD_STORE_RELEASE(&work->chunks_queued_, work->chunks_queued_ + 1);
+      {
+        ___WORD prev_q = work->chunks_queued_;
+        ___WORD_STORE_RELEASE(&work->chunks_queued_, prev_q + 1);
+        if (prev_q == 0)
+          {
+            ___gc_round *g = &___COLLECTION(work->vm);
+            int tw = traverse_weak_refs;
+            if (work->id < ___WORD_WIDTH)
+              {
+                ___UWORD bit = (___UWORD)1 << work->id;
+#if defined(__ATOMIC_RELEASE)
+                (void)__atomic_fetch_or(&g->scan_chunk_nonempty_mask_[tw], bit, __ATOMIC_RELEASE);
+#else
+                (void)___WORD_FETCH_OR_RELEASE(
+                  ___CAST(___VOLATILE ___WORD*, &g->scan_chunk_nonempty_mask_[tw]),
+                  ___CAST(___WORD, bit));
+#endif
+              }
+            else
+              {
+#if defined(__ATOMIC_RELEASE)
+                (void)__atomic_fetch_add(&g->scan_chunk_nonempty_hi_[tw], 1, __ATOMIC_RELEASE);
+#else
+                (void)___WORD_FETCH_ADD_RELEASE(&g->scan_chunk_nonempty_hi_[tw], 1);
+#endif
+              }
+          }
+      }
 #endif
 
       /*
@@ -1854,8 +1908,15 @@ ___virtual_machine_state ___vms;)
       work->census_base_ = 0;
       work->census_offset_ = 0;
       work->census_epoch_ = 0;
-      work->mature_skip_section_ = 0;
-      work->mature_skip_base_ = 0;
+      work->mature_skip_secs_[0] = 0;
+      work->mature_skip_secs_[1] = 0;
+      work->mature_skip_secs_[2] = 0;
+      work->mature_skip_secs_[3] = 0;
+      work->mature_skip_bases_[0] = 0;
+      work->mature_skip_bases_[1] = 0;
+      work->mature_skip_bases_[2] = 0;
+      work->mature_skip_bases_[3] = 0;
+      work->mature_skip_cursor_ = 0;
       work->mature_skip_epoch_ = 0;
       work->sec_cache_epoch_ = 0;
       work->sec_cache_nb_sections_ = -1;
@@ -1910,6 +1971,10 @@ ___virtual_machine_state ___vms;)
   g->scan_state[1] = ___CAST(uint32_t, nw);
   g->scan_waiters[0] = 0u;
   g->scan_waiters[1] = 0u;
+  g->scan_chunk_nonempty_mask_[0] = 0;
+  g->scan_chunk_nonempty_mask_[1] = 0;
+  g->scan_chunk_nonempty_hi_[0] = 0;
+  g->scan_chunk_nonempty_hi_[1] = 0;
 
 #endif
 

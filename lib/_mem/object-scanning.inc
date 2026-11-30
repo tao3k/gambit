@@ -11,6 +11,7 @@ ___WORD *body;
 ___WORD head;)
 {
   ___processor_state ___ps = work->carrier;
+  const int single_worker = (___COLLECTION(work->vm).worker_count <= 1);
   ___SIZE_TS words = ___HD_WORDS(head);
   int subtype = ___HD_SUBTYPE(head);
   ___BOOL movable = ___HD_TYP(head) == ___MOVABLE0;
@@ -31,8 +32,8 @@ ___WORD head;)
       scan_cell = locate_object_scan_cell(work, body-1, &scan_shift, &scan_mask);
       if (leaf)
         {
-          state = change_object_scan_state_at(
-            work, scan_cell, scan_shift, scan_mask,
+          state = change_object_scan_state_at_ex(
+            single_worker, scan_cell, scan_shift, scan_mask,
             GC_SCAN_READY, GC_SCAN_DONE);
           if (state == GC_SCAN_OWNED || state == GC_SCAN_DONE)
             {
@@ -46,8 +47,8 @@ ___WORD head;)
             }
           return words;
         }
-      state = change_object_scan_state_at(
-        work, scan_cell, scan_shift, scan_mask,
+      state = change_object_scan_state_at_ex(
+        single_worker, scan_cell, scan_shift, scan_mask,
         GC_SCAN_READY, GC_SCAN_OWNED);
       if (state == GC_SCAN_OWNED || state == GC_SCAN_DONE)
         {
@@ -256,8 +257,8 @@ ___WORD head;)
 
   if (scan_cell != 0 &&
       __builtin_expect(
-        change_object_scan_state_at(work, scan_cell, scan_shift, scan_mask,
-                                    GC_SCAN_OWNED, GC_SCAN_DONE)
+        change_object_scan_state_at_ex(single_worker, scan_cell, scan_shift, scan_mask,
+                                       GC_SCAN_OWNED, GC_SCAN_DONE)
         != GC_SCAN_OWNED, 0))
     {
       static char *msgs[] = { "GC scan owner lost before completion", NULL };

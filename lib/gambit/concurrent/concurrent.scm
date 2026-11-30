@@ -251,78 +251,43 @@
       (%raise-bad-type (macro-type-lf-queue) lf-queue-empty? q)))
 
 ;; Returns #t if enqueued, #f to retry, or `seg` needing seg[32] allocation.
-;; Single-vector 496-word layout cuts segment transitions by 43% while staying movable.
+;; Single-shot loop-free fast path keeps lf-queue-enqueue! compact (1 acquire load,
+;; zero segment-advance CAS copies), deferring segment closure & linking to %lfq-enq-slow!.
 (##define-macro (%lfq-enq-fast! tc val)
   `(macro-if-c-compiled
     (##c-code
      "___SCMOBJ tc = ___ARG1;
       ___SCMOBJ val = ___ARG2;
       ___WORD *tseg_p = ___BODY_AS(tc, ___tVECTOR);
-      int tries = 0;
-      for (;;) {
-        ___SCMOBJ seg = ___gc_atomic_slot_load(tseg_p, 1);
-        ___WORD *svec = ___BODY_AS(seg, ___tVECTOR);
-        ___VOLATILE ___WORD *tt_p = ___CAST(___VOLATILE ___WORD*, &svec[16]);
-        ___WORD t = ___INT(___atomic_uword_fetch_add(tt_p, ___FIX(1), 0));
-        if (t < 448) {
-          ___WORD phys = 48 + ((t & 15) * 28) + (t >> 4);
-          ___WORD *slot_ptr = &svec[phys];
-          ___SCMOBJ prev;
+      ___SCMOBJ seg = ___gc_atomic_slot_load(tseg_p, 1);
+      ___WORD *svec = ___BODY_AS(seg, ___tVECTOR);
+      ___VOLATILE ___WORD *tt_p = ___CAST(___VOLATILE ___WORD*, &svec[16]);
+      ___WORD t = ___INT(___atomic_uword_fetch_add(tt_p, ___FIX(1), 0));
+      if (___EXPECT_TRUE(t < 448)) {
+        ___WORD phys = 48 + ((t & 15) * 28) + (t >> 4);
+        ___WORD *slot_ptr = &svec[phys];
+        ___SCMOBJ prev;
 #ifndef ___DISABLE_GENERATIONAL_GC
-          if (___MEM_ALLOCATED(val)) {
-            ___UWORD a = ___CAST(___UWORD, slot_ptr);
-            ___UWORD lo = ___CAST(___UWORD, ___ps->mem.alloc_heap_start_);
-            ___UWORD hi = ___CAST(___UWORD, ___ps->mem.alloc_heap_limit_);
-            if (___EXPECT_FALSE(
-                  a - lo >= hi - lo &&
-                  a - ___ps->mem.wb_last_card_lo_ >= (___CAST(___UWORD, ___GC_CARD_WORDS) * ___WS) &&
-                  a - ___ps->mem.wb_young_lo_ >= ___ps->mem.wb_young_span_))
-              ___EXT(___gc_write_barrier_slow_val)(___ps, seg, slot_ptr, val);
-          }
+        if (___MEM_ALLOCATED(val)) {
+          ___UWORD a = ___CAST(___UWORD, slot_ptr);
+          ___UWORD lo = ___CAST(___UWORD, ___ps->mem.alloc_heap_start_);
+          ___UWORD hi = ___CAST(___UWORD, ___ps->mem.alloc_heap_limit_);
+          if (___EXPECT_FALSE(
+                a - lo >= hi - lo &&
+                a - ___ps->mem.wb_last_card_lo_ >= (___CAST(___UWORD, ___GC_CARD_WORDS) * ___WS) &&
+                a - ___ps->mem.wb_young_lo_ >= ___ps->mem.wb_young_span_))
+            ___EXT(___gc_write_barrier_slow_val)(___ps, seg, slot_ptr, val);
+        }
 #endif
-          /* Exclusively owned FAA slot transitions from immediate ___UNB2 -> val;
-           * direct release CAS skips redundant TTAS load and SATB barrier. */
-          prev = ___CAST(___SCMOBJ,
-            ___atomic_word_cas(___CAST(___VOLATILE ___WORD*, slot_ptr),
-                               ___CAST(___WORD, ___UNB2),
-                               ___CAST(___WORD, val), 2));
-          if (prev == ___UNB2) {
-            if (t == 447) {
-              ___SCMOBJ nxt = ___gc_atomic_slot_load(&svec[32], 1);
-              if (nxt != ___FAL) {
-                (void)___gc_atomic_slot_cas(
-                  ___ps, tc, tseg_p, seg, nxt, 2,
-                  ___EXT(___gc_write_barrier_slow), ___EXT(___gc_satb_barrier_val));
-              }
-            }
-            ___RESULT = ___TRU;
-            break;
-          }
-          /* Slot was cancelled by a consumer while this producer was delayed. */
-          if (++tries >= 64) { ___RESULT = ___FAL; break; }
-          continue;
-        }
-        /* Segment is closed (t >= 448): single winner t == 448 allocates immediately,
-         * while lagging producers briefly poll svec[32] before helping lock-free. */
-        {
-          ___SCMOBJ nxt = ___gc_atomic_slot_load(&svec[32], 1);
-          if (nxt == ___FAL && t > 448) {
-            int lspins;
-            for (lspins = 0; lspins < 32; lspins++) {
-              ___CPU_RELAX();
-              nxt = ___gc_atomic_slot_load(&svec[32], 1);
-              if (nxt != ___FAL) break;
-            }
-          }
-          if (nxt == ___FAL) {
-            ___RESULT = seg;
-            break;
-          }
-          (void)___gc_atomic_slot_cas(
-            ___ps, tc, tseg_p, seg, nxt, 2,
-            ___EXT(___gc_write_barrier_slow), ___EXT(___gc_satb_barrier_val));
-          if (++tries >= 64) { ___RESULT = ___FAL; break; }
-        }
+        /* Exclusively owned FAA slot transitions from immediate ___UNB2 -> val;
+         * direct release CAS skips redundant TTAS load and SATB barrier. */
+        prev = ___CAST(___SCMOBJ,
+          ___atomic_word_cas(___CAST(___VOLATILE ___WORD*, slot_ptr),
+                             ___CAST(___WORD, ___UNB2),
+                             ___CAST(___WORD, val), 2));
+        ___RESULT = (prev == ___UNB2) ? ___TRU : ___FAL;
+      } else {
+        ___RESULT = seg;
       }"
      ,tc ,val)
     ;; Interpreted fallback
@@ -347,8 +312,27 @@
       ((##eq? r #f) (loop (%lfq-enq-fast! tc val)))
       (else
        ;; `r` is the closed tail segment needing a lazily linked successor;
-       ;; re-check r[32] before allocating to avoid multi-producer garbage bursts.
-       (let* ((existing (%slot-load-acq r 32))
+       ;; lagging producers briefly poll r[32] so the single t == 448 winner
+       ;; links one successor without multi-producer garbage segment bursts.
+       (let* ((existing
+               (macro-if-c-compiled
+                (##c-code
+                 "___WORD *svec = ___BODY_AS(___ARG1, ___tVECTOR);
+                  ___SCMOBJ nxt = ___gc_atomic_slot_load(&svec[32], 1);
+                  if (nxt == ___FAL) {
+                    ___WORD t = ___INT(___atomic_word_load(___CAST(___VOLATILE ___WORD*, &svec[16]), 0));
+                    if (t > 449) {
+                      int lspins;
+                      for (lspins = 0; lspins < 32; lspins++) {
+                        ___CPU_RELAX();
+                        nxt = ___gc_atomic_slot_load(&svec[32], 1);
+                        if (nxt != ___FAL) break;
+                      }
+                    }
+                  }
+                  ___RESULT = nxt;"
+                 r)
+                (%slot-load-acq r 32)))
               (winner (if existing
                           existing
                           (let* ((new-seg (%make-lf-qseg))
@@ -368,132 +352,98 @@
             (%lfq-enq-slow! tc val r)))
       (%raise-bad-type (macro-type-lf-queue) lf-queue-enqueue! q)))
 
-;; Returns dequeued item, ___UNB2 (or `empty-sent` when interpreted) if empty,
-;; or ___DELETED (or `retry-sent` when interpreted) to retry in Scheme.
+;; Single-shot loop-free fast path: returns dequeued item, ___UNB2 (or
+;; `empty-sent` when interpreted) if empty, or ___DELETED (or `retry-sent`)
+;; to handle segment advancement, CAS contention, or slot cancellation in
+;; outlined %lfq-deq-slow!. Uses relaxed spin while waiting on a producer slot
+;; followed by one single acquire load once published.
 (##define-macro (%lfq-deq-fast! hc empty-sent retry-sent)
   `(macro-if-c-compiled
     (##c-code
      "___SCMOBJ hc = ___ARG1;
       ___WORD *hseg_p = ___BODY_AS(hc, ___tVECTOR);
-      int tries = 0;
-      for (;;) {
-        ___SCMOBJ seg = ___gc_atomic_slot_load(hseg_p, 1);
-        ___WORD *svec = ___BODY_AS(seg, ___tVECTOR);
-        ___VOLATILE ___WORD *ht_p = ___CAST(___VOLATILE ___WORD*, &svec[0]);
-        ___VOLATILE ___WORD *ct_p = ___CAST(___VOLATILE ___WORD*, &svec[1]);
-        ___VOLATILE ___WORD *tt_p = ___CAST(___VOLATILE ___WORD*, &svec[16]);
-        ___WORD h0 = ___INT(___atomic_word_load(ht_p, 0));
-        if (h0 >= 448) {
-          ___SCMOBJ nxt = ___gc_atomic_slot_load(&svec[32], 1);
-          if (nxt == ___FAL) {
-            ___RESULT = ___UNB2;
-            break;
-          }
-          (void)___gc_atomic_slot_cas(
-            ___ps, hc, hseg_p, seg, nxt, 2,
-            ___EXT(___gc_write_barrier_slow), ___EXT(___gc_satb_barrier_val));
-          if (++tries >= 64) { ___RESULT = ___DELETED; break; }
-          continue;
-        }
+      ___SCMOBJ seg = ___gc_atomic_slot_load(hseg_p, 1);
+      ___WORD *svec = ___BODY_AS(seg, ___tVECTOR);
+      ___VOLATILE ___WORD *ht_p = ___CAST(___VOLATILE ___WORD*, &svec[0]);
+      ___VOLATILE ___WORD *ct_p = ___CAST(___VOLATILE ___WORD*, &svec[1]);
+      ___VOLATILE ___WORD *tt_p = ___CAST(___VOLATILE ___WORD*, &svec[16]);
+      ___WORD h0 = ___INT(___atomic_word_load(ht_p, 0));
+      ___SCMOBJ out = ___DELETED;
+      do {
+        if (___EXPECT_FALSE(h0 >= 448))
+          break;
         /* Consumer-local monotonic tail lower bound on CL0 (same cache line as head):
          * write svec[1] only in deep regime (t_live - h0 > 4) so shallow dequeues
          * cause zero CL0 store invalidations, while deep bursts amortize >= 3
          * subsequent CL1/CL2-free wait-free FAA dequeues per CL0 write. */
-        ___WORD t0 = ___INT(___atomic_word_load(ct_p, 0));
-        if (h0 + 2 >= t0) {
-          ___WORD t_live = ___INT(___atomic_word_load(tt_p, 0));
-          if (t_live > t0) {
-            if (t_live - h0 > 4)
-              ___atomic_word_store(ct_p, ___FIX(t_live), 0);
-            t0 = t_live;
-          }
-          /* h0 < 448 and t_live <= h0 imply t_live < 448: since segment linking
-           * happens strictly after FAA(tail, 1) >= 448, returning empty here is
-           * linearizable without touching CL2 (svec[32]). */
-          if (h0 >= t0) {
-            ___RESULT = ___UNB2;
-            break;
-          }
-        }
         {
-          ___WORD h;
-          if (t0 > h0 && (t0 - h0) <= 2) {
-            /* Shallow regime: zero-overshoot CAS(head, h0, h0 + 1) with soft backoff. */
-            ___WORD prev_h = ___atomic_word_cas(ht_p, ___FIX(h0), ___FIX(h0 + 1), 0);
-            if (prev_h != ___FIX(h0)) {
-              ___gc_cas_contention_backoff(___ps, ht_p, 0);
-              if (++tries >= 64) { ___RESULT = ___DELETED; break; }
-              continue;
+          ___WORD t0 = ___INT(___atomic_word_load(ct_p, 0));
+          if (h0 + 2 >= t0) {
+            ___WORD t_live = ___INT(___atomic_word_load(tt_p, 0));
+            if (t_live > t0) {
+              if (t_live - h0 > 4)
+                ___atomic_word_store(ct_p, ___FIX(t_live), 0);
+              t0 = t_live;
             }
-            h = h0;
-          } else {
-            /* Deep regime (or linked successor): wait-free FAA(head, 1). */
-            h = ___INT(___atomic_uword_fetch_add(ht_p, ___FIX(1), 0));
-          }
-          if (h >= 448) {
-            ___SCMOBJ nxt = ___gc_atomic_slot_load(&svec[32], 1);
-            if (nxt == ___FAL) {
-              ___RESULT = ___UNB2;
+            if (h0 >= t0) {
+              out = ___UNB2;
               break;
             }
-            (void)___gc_atomic_slot_cas(
-              ___ps, hc, hseg_p, seg, nxt, 2,
-              ___EXT(___gc_write_barrier_slow), ___EXT(___gc_satb_barrier_val));
-            if (++tries >= 64) { ___RESULT = ___DELETED; break; }
-            continue;
           }
           {
-            ___WORD phys = 48 + ((h & 15) * 28) + (h >> 4);
-            ___WORD *slot_ptr = &svec[phys];
-            ___SCMOBJ val = ___gc_atomic_slot_load(slot_ptr, 1);
-            int wspins = 0;
-            while (val == ___UNB2 && wspins < 32) {
-              if (wspins >= 16) ___CPU_RELAX();
-              val = ___gc_atomic_slot_load(slot_ptr, 1);
-              wspins++;
-            }
-            if (val != ___UNB2 && val != ___DELETED) {
-              if (___EXPECT_FALSE(___ps->mem.satb_active_ != 0) && ___MEM_ALLOCATED(val))
-                ___EXT(___gc_satb_barrier_val)(___ps, val);
-              ___atomic_word_store(___CAST(___VOLATILE ___WORD*, slot_ptr), ___CAST(___WORD, ___DELETED), 0);
-              if (h == 447) {
-                ___SCMOBJ nxt = ___gc_atomic_slot_load(&svec[32], 1);
-                if (nxt != ___FAL) {
-                  (void)___gc_atomic_slot_cas(
-                    ___ps, hc, hseg_p, seg, nxt, 2,
-                    ___EXT(___gc_write_barrier_slow), ___EXT(___gc_satb_barrier_val));
-                }
-              }
-              ___RESULT = val;
-              break;
-            }
-            if (val == ___UNB2) {
-              ___SCMOBJ prev = ___CAST(___SCMOBJ,
-                ___atomic_word_cas(___CAST(___VOLATILE ___WORD*, slot_ptr),
-                                   ___CAST(___WORD, ___UNB2),
-                                   ___CAST(___WORD, ___DELETED), 3));
-              if (prev != ___UNB2 && prev != ___DELETED) {
-                if (___EXPECT_FALSE(___ps->mem.satb_active_ != 0) && ___MEM_ALLOCATED(prev))
-                  ___EXT(___gc_satb_barrier_val)(___ps, prev);
-                ___atomic_word_store(___CAST(___VOLATILE ___WORD*, slot_ptr), ___CAST(___WORD, ___DELETED), 0);
-                ___RESULT = prev;
+            ___WORD h;
+            if (t0 > h0 && (t0 - h0) <= 2) {
+              ___WORD prev_h = ___atomic_word_cas(ht_p, ___FIX(h0), ___FIX(h0 + 1), 0);
+              if (___EXPECT_FALSE(prev_h != ___FIX(h0)))
                 break;
-              }
+              h = h0;
+            } else {
+              h = ___INT(___atomic_uword_fetch_add(ht_p, ___FIX(1), 0));
+              if (___EXPECT_FALSE(h >= 448))
+                break;
             }
-            /* Slot cancelled cleanly: return empty if queue has no further tickets. */
             {
-              ___WORD t_now = ___INT(___atomic_word_load(tt_p, 1));
-              if (t_now > t0 && (t_now - h - 1) > 4)
-                ___atomic_word_store(ct_p, ___FIX(t_now), 0);
-              if (h + 1 >= t_now && ___gc_atomic_slot_load(&svec[32], 1) == ___FAL) {
-                ___RESULT = ___UNB2;
+              ___WORD phys = 48 + ((h & 15) * 28) + (h >> 4);
+              ___WORD *slot_ptr = &svec[phys];
+              ___SCMOBJ val = ___CAST(___SCMOBJ,
+                ___atomic_word_load(___CAST(___VOLATILE ___WORD*, slot_ptr), 0));
+              if (___EXPECT_FALSE(val == ___UNB2)) {
+                int wspins = 0;
+                do {
+                  if (wspins >= 8) ___CPU_RELAX();
+                  val = ___CAST(___SCMOBJ,
+                    ___atomic_word_load(___CAST(___VOLATILE ___WORD*, slot_ptr), 0));
+                  wspins++;
+                } while (val == ___UNB2 && wspins < 16);
+              }
+              if (___EXPECT_TRUE(val != ___UNB2 && val != ___DELETED)) {
+                /* Single acquire load establishes release->acquire happens-before
+                 * with the producer's slot publication. */
+                val = ___gc_atomic_slot_load(slot_ptr, 1);
+                if (___EXPECT_FALSE(___ps->mem.satb_active_ != 0) && ___MEM_ALLOCATED(val))
+                  ___EXT(___gc_satb_barrier_val)(___ps, val);
+                ___atomic_word_store(___CAST(___VOLATILE ___WORD*, slot_ptr), ___CAST(___WORD, ___DELETED), 0);
+                out = val;
                 break;
+              }
+              if (val == ___UNB2) {
+                ___SCMOBJ prev = ___CAST(___SCMOBJ,
+                  ___atomic_word_cas(___CAST(___VOLATILE ___WORD*, slot_ptr),
+                                     ___CAST(___WORD, ___UNB2),
+                                     ___CAST(___WORD, ___DELETED), 3));
+                if (prev != ___UNB2 && prev != ___DELETED) {
+                  if (___EXPECT_FALSE(___ps->mem.satb_active_ != 0) && ___MEM_ALLOCATED(prev))
+                    ___EXT(___gc_satb_barrier_val)(___ps, prev);
+                  ___atomic_word_store(___CAST(___VOLATILE ___WORD*, slot_ptr), ___CAST(___WORD, ___DELETED), 0);
+                  out = prev;
+                  break;
+                }
               }
             }
           }
         }
-        if (++tries >= 64) { ___RESULT = ___DELETED; break; }
-      }"
+      } while (0);
+      ___RESULT = out;"
      ,hc)
     ;; Interpreted fallback
     (let* ((seg (%slot-load-acq ,hc 0))
@@ -536,20 +486,149 @@
                                ,empty-sent
                                ,retry-sent))))))))))))
 
+;; Outlined slow dequeue path (interrupts enabled): handles segment transition
+;; (h0/h >= 448), shallow CAS contention backoff, and cancelled-slot retries.
+;; Always returns either ___UNB2 (%lfq-empty) or a dequeued value.
 (declare (not inline))
-(define (%lfq-deq-retry! q hc)
+(define (%lfq-deq-slow! hc)
   (let loop ()
-    (let ((r (%lfq-deq-fast! hc %lfq-empty %lfq-retry)))
-      (cond
-        ((%imm-sentinel-empty? r %lfq-empty) (macro-lf-queue-empty-ret q))
-        ((%imm-sentinel-retry? r %lfq-retry) (loop))
-        (else (##values #t r))))))
+    (let ((r (macro-if-c-compiled
+              (##c-code
+               "___SCMOBJ hc = ___ARG1;
+                ___WORD *hseg_p = ___BODY_AS(hc, ___tVECTOR);
+                int tries = 0;
+                for (;;) {
+                  ___SCMOBJ seg = ___gc_atomic_slot_load(hseg_p, 1);
+                  ___WORD *svec = ___BODY_AS(seg, ___tVECTOR);
+                  ___VOLATILE ___WORD *ht_p = ___CAST(___VOLATILE ___WORD*, &svec[0]);
+                  ___VOLATILE ___WORD *ct_p = ___CAST(___VOLATILE ___WORD*, &svec[1]);
+                  ___VOLATILE ___WORD *tt_p = ___CAST(___VOLATILE ___WORD*, &svec[16]);
+                  ___WORD h0 = ___INT(___atomic_word_load(ht_p, 0));
+                  if (h0 >= 448) {
+                    ___SCMOBJ nxt = ___gc_atomic_slot_load(&svec[32], 1);
+                    if (nxt == ___FAL) {
+                      ___RESULT = ___UNB2;
+                      break;
+                    }
+                    (void)___gc_atomic_slot_cas(
+                      ___ps, hc, hseg_p, seg, nxt, 2,
+                      ___EXT(___gc_write_barrier_slow), ___EXT(___gc_satb_barrier_val));
+                    if (++tries >= 64) { ___RESULT = ___DELETED; break; }
+                    continue;
+                  }
+                  {
+                    ___WORD t0 = ___INT(___atomic_word_load(ct_p, 0));
+                    if (h0 + 2 >= t0) {
+                      ___WORD t_live = ___INT(___atomic_word_load(tt_p, 0));
+                      if (t_live > t0) {
+                        if (t_live - h0 > 4)
+                          ___atomic_word_store(ct_p, ___FIX(t_live), 0);
+                        t0 = t_live;
+                      }
+                      if (h0 >= t0) {
+                        ___RESULT = ___UNB2;
+                        break;
+                      }
+                    }
+                    {
+                      ___WORD h;
+                      if (t0 > h0 && (t0 - h0) <= 2) {
+                        ___WORD prev_h = ___atomic_word_cas(ht_p, ___FIX(h0), ___FIX(h0 + 1), 0);
+                        if (prev_h != ___FIX(h0)) {
+                          ___gc_cas_contention_backoff(___ps, ht_p, 0);
+                          if (++tries >= 64) { ___RESULT = ___DELETED; break; }
+                          continue;
+                        }
+                        h = h0;
+                      } else {
+                        h = ___INT(___atomic_uword_fetch_add(ht_p, ___FIX(1), 0));
+                      }
+                      if (h >= 448) {
+                        ___SCMOBJ nxt = ___gc_atomic_slot_load(&svec[32], 1);
+                        if (nxt == ___FAL) {
+                          ___RESULT = ___UNB2;
+                          break;
+                        }
+                        (void)___gc_atomic_slot_cas(
+                          ___ps, hc, hseg_p, seg, nxt, 2,
+                          ___EXT(___gc_write_barrier_slow), ___EXT(___gc_satb_barrier_val));
+                        if (++tries >= 64) { ___RESULT = ___DELETED; break; }
+                        continue;
+                      }
+                      {
+                        ___WORD phys = 48 + ((h & 15) * 28) + (h >> 4);
+                        ___WORD *slot_ptr = &svec[phys];
+                        ___SCMOBJ val = ___CAST(___SCMOBJ,
+                          ___atomic_word_load(___CAST(___VOLATILE ___WORD*, slot_ptr), 0));
+                        int wspins = 0;
+                        while (val == ___UNB2 && wspins < 32) {
+                          if (wspins >= 16) ___CPU_RELAX();
+                          val = ___CAST(___SCMOBJ,
+                            ___atomic_word_load(___CAST(___VOLATILE ___WORD*, slot_ptr), 0));
+                          wspins++;
+                        }
+                        if (val != ___UNB2 && val != ___DELETED) {
+                          val = ___gc_atomic_slot_load(slot_ptr, 1);
+                          if (___EXPECT_FALSE(___ps->mem.satb_active_ != 0) && ___MEM_ALLOCATED(val))
+                            ___EXT(___gc_satb_barrier_val)(___ps, val);
+                          ___atomic_word_store(___CAST(___VOLATILE ___WORD*, slot_ptr), ___CAST(___WORD, ___DELETED), 0);
+                          if (h == 447) {
+                            ___SCMOBJ nxt = ___gc_atomic_slot_load(&svec[32], 1);
+                            if (nxt != ___FAL) {
+                              (void)___gc_atomic_slot_cas(
+                                ___ps, hc, hseg_p, seg, nxt, 2,
+                                ___EXT(___gc_write_barrier_slow), ___EXT(___gc_satb_barrier_val));
+                            }
+                          }
+                          ___RESULT = val;
+                          break;
+                        }
+                        if (val == ___UNB2) {
+                          ___SCMOBJ prev = ___CAST(___SCMOBJ,
+                            ___atomic_word_cas(___CAST(___VOLATILE ___WORD*, slot_ptr),
+                                               ___CAST(___WORD, ___UNB2),
+                                               ___CAST(___WORD, ___DELETED), 3));
+                          if (prev != ___UNB2 && prev != ___DELETED) {
+                            if (___EXPECT_FALSE(___ps->mem.satb_active_ != 0) && ___MEM_ALLOCATED(prev))
+                              ___EXT(___gc_satb_barrier_val)(___ps, prev);
+                            ___atomic_word_store(___CAST(___VOLATILE ___WORD*, slot_ptr), ___CAST(___WORD, ___DELETED), 0);
+                            ___RESULT = prev;
+                            break;
+                          }
+                        }
+                        {
+                          ___WORD t_now = ___INT(___atomic_word_load(tt_p, 1));
+                          if (t_now > t0 && (t_now - h - 1) > 4)
+                            ___atomic_word_store(ct_p, ___FIX(t_now), 0);
+                          if (h + 1 >= t_now && ___gc_atomic_slot_load(&svec[32], 1) == ___FAL) {
+                            ___RESULT = ___UNB2;
+                            break;
+                          }
+                        }
+                      }
+                    }
+                  }
+                  if (++tries >= 64) { ___RESULT = ___DELETED; break; }
+                }"
+               hc)
+              (%lfq-deq-fast! hc %lfq-empty %lfq-retry))))
+      (if (%imm-sentinel-retry? r %lfq-retry)
+          (loop)
+          r))))
+
+(define (%lfq-deq-retry! q hc)
+  (let ((r (%lfq-deq-slow! hc)))
+    (if (%imm-sentinel-empty? r %lfq-empty)
+        (macro-lf-queue-empty-ret q)
+        (##values #t r))))
 (declare (inline))
 
 ;; Returns (values #t val) on success, or (values #f #f) when empty.
-;; Inline (##values #t r) avoids a second host transition on frequent non-empty dequeues,
-;; while outlined %lfq-deq-retry! and %raise-bad-type keep cold paths out of the hot CFG.
+;; Single-shot loop-free fast path with (not interrupts-enabled) avoids entry
+;; poll overhead; inline (##values #t r) avoids a second host transition, while
+;; outlined %lfq-deq-retry! and %raise-bad-type keep cold paths out of the hot CFG.
 (define (lf-queue-try-dequeue! q)
+  (declare (not interrupts-enabled))
   (if (macro-lf-queue? q)
       (let* ((hc (macro-lf-queue-head q))
              (r (%lfq-deq-fast! hc %lfq-empty %lfq-retry)))
@@ -561,12 +640,10 @@
 
 (declare (not inline))
 (define (%lfq-deq-or-retry! hc default)
-  (let loop ()
-    (let ((r (%lfq-deq-fast! hc %lfq-empty %lfq-retry)))
-      (cond
-        ((%imm-sentinel-empty? r %lfq-empty) default)
-        ((%imm-sentinel-retry? r %lfq-retry) (loop))
-        (else r)))))
+  (let ((r (%lfq-deq-slow! hc)))
+    (if (%imm-sentinel-empty? r %lfq-empty)
+        default
+        r)))
 (declare (inline))
 
 ;; Zero-closure single-value variant: returns dequeued value or `default` when empty.
@@ -620,7 +697,13 @@
               (let ((r (%lfq-deq-fast! hc %lfq-empty %lfq-retry)))
                 (cond
                   ((%imm-sentinel-empty? r %lfq-empty) got)
-                  ((%imm-sentinel-retry? r %lfq-retry) (loop i got))
+                  ((%imm-sentinel-retry? r %lfq-retry)
+                   (let ((r2 (%lfq-deq-slow! hc)))
+                     (if (%imm-sentinel-empty? r2 %lfq-empty)
+                         got
+                         (begin
+                           (##vector-set! dst i r2)
+                           (loop (##fx+ i 1) (##fx+ got 1))))))
                   (else
                    (##vector-set! dst i r)
                    (loop (##fx+ i 1) (##fx+ got 1)))))
@@ -820,9 +903,15 @@
               res = val;
               break;
             }
-            if (___INT(prev_t) >= b) break;
-            if (attempt < 3)
-              ___gc_cas_contention_backoff(___ps, tp, 1);
+            {
+              ___WORD pt = ___INT(prev_t);
+              /* Adaptive depth-aware exit: on empty or thin (<= 1 item left)
+               * victim after peer CAS loss, immediately return empty so caller
+               * rotates to another victim instead of spinning on a dry deque. */
+              if (pt >= b || (b - pt) <= 1) break;
+              if (attempt < 3)
+                ___gc_cas_contention_backoff(___ps, tp, 1);
+            }
           }
         }
       }
@@ -840,6 +929,7 @@
 
 ;; Owner-only LIFO pop from bottom. Returns (values #t val) or (values #f #f).
 (define (ws-deque-try-pop! dq)
+  (declare (not interrupts-enabled))
   (if (macro-ws-deque? dq)
       (let ((r (%ws-pop-raw! dq %ws-empty)))
         (if (%imm-sentinel-empty? r %ws-empty)

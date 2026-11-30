@@ -217,8 +217,9 @@ typedef struct ___collector_worker_struct
     ___WORD *census_base_;
     ___SIZE_TS census_offset_;
     ___SIZE_TS census_epoch_;
-    ___msection *mature_skip_section_;
-    ___WORD *mature_skip_base_;
+    ___msection *mature_skip_secs_[4];
+    ___UWORD mature_skip_bases_[4];
+    int mature_skip_cursor_;
     ___SIZE_TS mature_skip_epoch_;
     ___msection *sec_cache_[___GC_SEC_CACHE_SIZE];
     ___SIZE_TS sec_cache_epoch_;
@@ -309,6 +310,8 @@ typedef struct ___gc_round_struct
     ___VOLATILE ___WORD has_reached_gc_hash_tables;
     ___VOLATILE uint32_t scan_state[2]; /* packed: (work_gen << 12) | active_workers */
     ___VOLATILE uint32_t scan_waiters[2];
+    ___VOLATILE ___UWORD scan_chunk_nonempty_mask_[2]; /* bit w set while worker w (< WORD_WIDTH) has queued chunks */
+    ___VOLATILE ___WORD scan_chunk_nonempty_hi_[2];    /* count of workers w >= WORD_WIDTH with queued chunks */
     int card_overflow;
     int hint_count;
     int fast_minor_pre_nb;
