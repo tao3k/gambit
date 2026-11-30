@@ -499,6 +499,12 @@
   %fwatch-snap
   %fwatch-waiters
   %fwatch-waiters-set!
+  %fwatch-sel-lock
+  %fwatch-sel-cnt
+  %fwatch-sel-rx
+  %fwatch-sel-rx-set!
+  %fwatch-wake-selects!
+  %fwatch-try-recv!
   %make-fiber-watch-receiver
   %fwrx-watch
   %fwrx-seen
@@ -514,6 +520,11 @@
   %fbc-state
   %fbc-waiters
   %fbc-waiters-set!
+  %fbc-sel-lock
+  %fbc-sel-cnt
+  %fbc-sel-rx
+  %fbc-sel-rx-set!
+  %fbc-wake-selects!
   %make-fiber-broadcast-receiver
   %fbcrx-bc
   %fbcrx-next
@@ -529,6 +540,8 @@
   %fctok-waiter-fk-set!
   %fctok-done-ch
   %fctok-done-ch-set!
+  %fctok-sel-rx
+  %fctok-sel-rx-set!
   %fctok-park-cont!
   %fctok-park-timeout-cont!
   %fctok-detach-child!

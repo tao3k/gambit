@@ -316,7 +316,8 @@
                 (begin
                   (%timer-cancel! tn)
                   (set-car! tbox #f)
-                  (if (not (fx= prev 3))
+                  (if (fx= prev 3)
+                      (begin (%spin-lock! lock) (%spin-unlock! lock))
                       (%fsem-unlink-and-cascade! sem entry))
                   (%free-fk! ctx fk)
                   (if tc (%set-tc! tc))
@@ -570,7 +571,8 @@
                 (begin
                   (%timer-cancel! tn)
                   (set-car! tbox #f)
-                  (if (not (fx= prev 3))
+                  (if (fx= prev 3)
+                      (begin (%spin-lock! lock) (%spin-unlock! lock))
                       (%mtx-unlink-entry! mtx entry))
                   (%free-fk! ctx fk)
                   (if tc (%set-tc! tc))
@@ -1013,7 +1015,8 @@
                 (begin
                   (%timer-cancel! tn)
                   (set-car! tbox #f)
-                  (if (not (fx= prev 3))
+                  (if (fx= prev 3)
+                      (begin (%spin-lock! lock) (%spin-unlock! lock))
                       (%rw-unlink-entry! rw #f entry))
                   (%free-fk! ctx fk)
                   (if tc (%set-tc! tc))
@@ -1112,7 +1115,8 @@
                 (begin
                   (%timer-cancel! tn)
                   (set-car! tbox #f)
-                  (if (not (fx= prev 3))
+                  (if (fx= prev 3)
+                      (begin (%spin-lock! lock) (%spin-unlock! lock))
                       (%rw-unlink-entry! rw #t entry))
                   (%free-fk! ctx fk)
                   (if tc (%set-tc! tc))

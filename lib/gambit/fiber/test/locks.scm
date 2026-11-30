@@ -1390,12 +1390,14 @@
        ;; stays queued and MUST receive ownership cleanly when holder unlocks!
        (let ((a-res 'unset)
              (b-got #f)
+             (a-done (make-fiber-oneshot))
              (b-ready (make-fiber-oneshot)))
          (with-nursery
           (lambda (nu)
             (fiber-spawn
              (lambda ()
-               (set! a-res (fiber-mutex-lock-timeout! m 0.005 'to-a)))
+               (set! a-res (fiber-mutex-lock-timeout! m 0.005 'to-a))
+               (fiber-oneshot-send! a-done #t))
              nu)
             (fiber-spawn
              (lambda ()
@@ -1404,8 +1406,9 @@
                (set! b-got #t)
                (fiber-mutex-unlock! m))
              nu)
+            (fiber-oneshot-recv! a-done)
             (fiber-oneshot-recv! b-ready)
-            (fiber-sleep! 0.015)
+            (fiber-yield)
             (fiber-mutex-unlock! m)))
          (test-equal 'to-a a-res)
          (test-equal #t b-got))

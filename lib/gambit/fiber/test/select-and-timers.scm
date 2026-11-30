@@ -596,6 +596,253 @@
                        (and (eq? res 'to) (equal? (fiber-oneshot-recv! os) r)))
                    (set! ok (fx+ ok 1)))
                (rlp (fx+ r 1)))))
-       (test-equal 60 ok)))))
+       (test-equal 60 ok))
+
+     ;; 15. Native `fiber-watch-receiver`, `fiber-broadcast-receiver`, and zero-channel
+     ;;     `fiber-cancel-token` in `fiber-select` / `fiber-select-ops`
+     ;; (a) fiber-watch-receiver: fast poll (#f payload), park+wake (send! & modify!),
+     ;;     multi-subscriber broadcast, close with unseen update -> #!eof, cancel-safety
+     (let* ((w (make-fiber-watch 'init))
+            (rx1 (fiber-watch-subscribe w))
+            (rx2 (fiber-watch-subscribe w))
+            (other (make-fiber-channel 1)))
+       (test-equal 'def
+         (fiber-select
+           (recv: rx1 (v) v)
+           (default: 'def)))
+       ;; Fast-path #f payload + borrow refresh
+       (fiber-watch-send! w #f)
+       (test-equal #f
+         (fiber-select
+           (recv: rx1 (v) v)
+           (default: 'missed)))
+       (test-equal #f (fiber-watch-borrow rx1))
+       ;; Cancel-safety: other arm wins while rx2 has unseen update -> rx2 untouched!
+       (fiber-send! other 'other-val)
+       (let ((won-other? #f))
+         (let lp ((k 0))
+           (if (and (not won-other?) (fx< k 10))
+               (let ((r (fiber-select
+                          (recv: other (v) (cons 'other v))
+                          (default: 'none))))
+                 (if (and (pair? r) (eq? (car r) 'other))
+                     (set! won-other? #t)
+                     (lp (fx+ k 1))))))
+         (test-equal #t won-other?))
+       (test-equal #t (fiber-watch-has-changed? rx2))
+       (test-equal #f
+         (fiber-select
+           (recv: rx2 (v) v)
+           (default: 'missed)))
+       ;; Parked multi-subscriber wake via fiber-watch-modify!
+       (let ((woken (make-atomic-fxbox 0))
+             (ready (make-atomic-fxbox 0)))
+         (with-nursery
+          (lambda (nu)
+            (for-each
+             (lambda (rx)
+               (fiber-spawn
+                (lambda ()
+                  (atomic-fxbox+/fetch! ready 1)
+                  (let ((v (fiber-select
+                             (recv: rx (x) x)
+                             (timeout: 2.0 'to))))
+                    (if (equal? v 'modified-val)
+                        (atomic-fxbox+/fetch! woken 1))))
+                nu))
+             (list rx1 rx2))
+            (let spin ()
+              (if (fx< (atomic-fxbox-ref ready) 2)
+                  (begin (fiber-yield) (spin))))
+            (fiber-yield)
+            (fiber-watch-modify! w (lambda (_) 'modified-val))))
+         (test-equal 2 (atomic-fxbox-ref woken)))
+       ;; Unseen update before close delivers update first, then #!eof
+       (fiber-watch-send! w 'final-val)
+       (fiber-watch-close! w)
+       (test-equal 'final-val
+         (fiber-select
+           (recv: rx1 (v) v)
+           (default: 'missed)))
+       (test-equal #!eof
+         (fiber-select
+           (recv: rx1 (v) v)
+           (default: 'missed))))
+
+     ;; (b) fiber-broadcast-receiver: fast poll (#f payload), lag clamping,
+     ;;     parked multi-subscriber wake, close -> #!eof, cancel-safety
+     (let* ((bc (make-fiber-broadcast 2))
+            (s1 (fiber-broadcast-subscribe bc))
+            (s2 (fiber-broadcast-subscribe bc)))
+       (test-equal 'def
+         (fiber-select
+           (recv: s1 (v) v)
+           (default: 'def)))
+       (fiber-broadcast-send! bc #f)
+       (test-equal #f
+         (fiber-select
+           (recv: s1 (v) v)
+           (default: 'missed)))
+       ;; Overflow s2 (cap=2, send 4 more -> total 5; s2 next=0 -> oldest=3 -> lag=3)
+       (fiber-broadcast-send! bc 'm1)
+       (fiber-broadcast-send! bc 'm2)
+       (fiber-broadcast-send! bc 'm3)
+       (fiber-broadcast-send! bc 'm4)
+       (test-equal 'm3
+         (fiber-select
+           (recv: s2 (v) v)
+           (default: 'missed)))
+       (test-equal 3 (fiber-broadcast-lagged-count s2))
+       (test-equal 'm4
+         (fiber-select
+           (recv: s2 (v) v)
+           (default: 'missed)))
+       ;; Catch up s1 then park both s1 and s2 in fiber-select, wake via send!, then close -> #!eof
+       (fiber-broadcast-try-recv! s1)
+       (fiber-broadcast-try-recv! s1)
+       (let ((woken (make-atomic-fxbox 0))
+             (ready (make-atomic-fxbox 0)))
+         (with-nursery
+          (lambda (nu)
+            (for-each
+             (lambda (sub)
+               (fiber-spawn
+                (lambda ()
+                  (atomic-fxbox+/fetch! ready 1)
+                  (let ((v (fiber-select
+                             (recv: sub (x) x)
+                             (timeout: 2.0 'to))))
+                    (if (equal? v 'live-bc)
+                        (atomic-fxbox+/fetch! woken 1))))
+                nu))
+             (list s1 s2))
+            (let spin ()
+              (if (fx< (atomic-fxbox-ref ready) 2)
+                  (begin (fiber-yield) (spin))))
+            (fiber-yield)
+            (fiber-broadcast-send! bc 'live-bc)))
+         (test-equal 2 (atomic-fxbox-ref woken)))
+       (let ((eof-got 'unset)
+             (ready (make-fiber-oneshot)))
+         (with-nursery
+          (lambda (nu)
+            (fiber-spawn
+             (lambda ()
+               (fiber-oneshot-send! ready #t)
+               (set! eof-got
+                     (fiber-select
+                       (recv: s1 (v) v)
+                       (timeout: 2.0 'to))))
+             nu)
+            (fiber-oneshot-recv! ready)
+            (fiber-yield)
+            (fiber-broadcast-close! bc)))
+         (test-equal #!eof eof-got)))
+
+     ;; (c) Zero-channel hierarchical fiber-cancel-token in fiber-select &
+     ;;     combined 6-endpoint server loop + with-fiber-cancel-timeout
+     (let* ((parent (make-fiber-cancel-token))
+            (child (fiber-cancel-token-child parent))
+            (idle-bch (make-fiber-channel 1))
+            (idle-uch (make-fiber-unbounded-channel))
+            (idle-os (make-fiber-oneshot))
+            (idle-w (make-fiber-watch 0))
+            (idle-wrx (fiber-watch-subscribe idle-w))
+            (idle-bc (make-fiber-broadcast 2))
+            (idle-bcrx (fiber-broadcast-subscribe idle-bc)))
+       ;; Uncancelled token misses default
+       (test-equal 'def
+         (fiber-select
+           (recv: child (v) v)
+           (default: 'def)))
+       ;; 6-endpoint unified fiber-select woken by parent -> child cancel cascade
+       (let ((got 'unset)
+             (ready (make-fiber-oneshot)))
+         (with-nursery
+          (lambda (nu)
+            (fiber-spawn
+             (lambda ()
+               (fiber-oneshot-send! ready #t)
+               (set! got
+                     (fiber-select
+                       (recv: idle-bch (v) (cons 'bch v))
+                       (recv: idle-uch (v) (cons 'uch v))
+                       (recv: idle-os (v) (cons 'os v))
+                       (recv: idle-wrx (v) (cons 'watch v))
+                       (recv: idle-bcrx (v) (cons 'bc v))
+                       (recv: child (v) (cons 'cancel v))
+                       (timeout: 2.0 'to))))
+             nu)
+            (fiber-oneshot-recv! ready)
+            (fiber-yield)
+            (fiber-cancel-token-cancel! parent)))
+         (test-equal '(cancel . #t) got))
+       ;; Already-cancelled token hits fast poll immediately
+       (test-equal #t
+         (fiber-select
+           (recv: child (v) v)
+           (default: 'missed)))
+       ;; Composes directly with with-fiber-cancel-timeout (zero channel allocation!)
+       (test-equal 'scoped-cancel
+         (with-fiber-cancel-timeout
+          0.01
+          (lambda (tok)
+            (fiber-select
+              (recv: idle-bch (v) v)
+              (recv: tok (_) 'scoped-cancel)
+              (timeout: 2.0 'to)))))
+       ;; Procedural fiber-select-ops across watch + broadcast + cancel-token
+       (let ((w3 (make-fiber-watch 1))
+             (bc3 (make-fiber-broadcast 2))
+             (t3 (make-fiber-cancel-token)))
+         (let ((wr3 (fiber-watch-subscribe w3))
+               (br3 (fiber-broadcast-subscribe bc3)))
+           (fiber-cancel-token-cancel! t3)
+           (call-with-values
+            (lambda ()
+              (fiber-select-ops (list (cons 'recv wr3)
+                                      (cons 'recv br3)
+                                      (cons 'recv t3))))
+            (lambda (idx val)
+              (test-equal 2 idx)
+              (test-equal #t val))))))
+
+     ;; (d) 40-round SMP Dekker race across watch + broadcast + cancel-token + timeout
+     (let ((ok 0))
+       (let rlp ((r 0))
+         (if (fx< r 40)
+             (let* ((w (make-fiber-watch 0))
+                    (wrx (fiber-watch-subscribe w))
+                    (bc (make-fiber-broadcast 2))
+                    (bcrx (fiber-broadcast-subscribe bc))
+                    (tok (make-fiber-cancel-token))
+                    (mode (fxremainder r 3))
+                    (res 'unset))
+               (with-nursery
+                (lambda (nu)
+                  (fiber-spawn
+                   (lambda ()
+                     (set! res
+                           (fiber-select
+                             (recv: wrx (v) (cons 'w v))
+                             (recv: bcrx (v) (cons 'b v))
+                             (recv: tok (v) (cons 't v))
+                             (timeout: 2.0 'to))))
+                   nu)
+                  (fiber-spawn
+                   (lambda ()
+                     (if (fx= (fxand r 1) 0) (fiber-yield))
+                     (cond
+                       ((fx= mode 0) (fiber-watch-send! w r))
+                       ((fx= mode 1) (fiber-broadcast-send! bc r))
+                       (else (fiber-cancel-token-cancel! tok))))
+                   nu)))
+               (if (cond
+                     ((fx= mode 0) (equal? res (cons 'w r)))
+                     ((fx= mode 1) (equal? res (cons 'b r)))
+                     (else (equal? res '(t . #t))))
+                   (set! ok (fx+ ok 1)))
+               (rlp (fx+ r 1)))))
+       (test-equal 40 ok)))))
 
 ;;;============================================================================

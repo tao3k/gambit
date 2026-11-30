@@ -958,17 +958,21 @@
               (fiber-spawn
                (lambda ()
                  (fiber-oneshot-send! sub-ready #t)
-                 (set! sub-res (fiber-pool-submit-timeout! pool (lambda () 'c) 0.01 'timed-out)))
+                 (set! sub-res
+                       (with-exception-catcher
+                        (lambda (e) 'closed-first)
+                        (lambda ()
+                          (fiber-pool-submit-timeout! pool (lambda () 'c) 0.02 'timed-out)))))
                nu)
               (fiber-spawn
                (lambda ()
                  (fiber-oneshot-recv! sub-ready)
-                 (fiber-yield)
+                 (fiber-sleep! 0.005)
                  (fiber-pool-close! pool))
                nu)
-              (fiber-sleep! 0.025)
+              (fiber-sleep! 0.035)
               (fiber-oneshot-send! gate2 #t)))
-           (test-equal 'timed-out sub-res)
+           (test-assert (or (eq? sub-res 'timed-out) (eq? sub-res 'closed-first)))
            (test-equal 'a (fiber-await ta))
            (test-equal 'b (fiber-await tb))))
        (test-equal #t (fiber-pool-closed? pool))

@@ -24,11 +24,14 @@
   id: 8B1F3A70-9C24-4D6B-A5E1-F1B000000011
   constructor: %make-fiber-watch
   predicate: fiber-watch?
-  (mtx     %fwatch-mtx)
-  (cv      %fwatch-cv)
-  (state   %fwatch-state)                        ;; 128B-padded fxatom: (ver << 1) | closed
-  (snap    %fwatch-snap)                         ;; 1-elem vector: (ver . val) atomic box
-  (waiters %fwatch-waiters %fwatch-waiters-set!));; fixnum waiters parked under mtx
+  (mtx      %fwatch-mtx)
+  (cv       %fwatch-cv)
+  (state    %fwatch-state)                          ;; 128B-padded fxatom: (ver << 1) | closed
+  (snap     %fwatch-snap)                           ;; 1-elem vector: (ver . val) atomic box
+  (waiters  %fwatch-waiters  %fwatch-waiters-set!)  ;; fixnum waiters parked under mtx
+  (sel-lock %fwatch-sel-lock)                       ;; fxatom spinlock for select registrations
+  (sel-cnt  %fwatch-sel-cnt)                        ;; fxatom count of parked fiber-select entries
+  (sel-rx   %fwatch-sel-rx   %fwatch-sel-rx-set!))  ;; list of 4-state fiber-select entries
 
 (define-type fiber-watch-receiver
   id: 8B1F3A70-9C24-4D6B-A5E1-F1B000000012
@@ -44,7 +47,47 @@
    (make-fiber-condvar)
    (%make-padded-fxatom 0)
    (vector (cons 0 initial-value))
-   0))
+   0
+   (%make-fxatom 0)
+   (%make-fxatom 0)
+   '()))
+
+(define (%fwatch-wake-selects! w)
+  (let ((slock (%fwatch-sel-lock w))
+        (sels '()))
+    (%spin-lock! slock)
+    (set! sels (%fwatch-sel-rx w))
+    (%fwatch-sel-rx-set! w '())
+    (%fxatom-set-seq! (%fwatch-sel-cnt w) 0)
+    (%spin-unlock! slock)
+    (let wake ((ss sels))
+      (if (pair? ss)
+          (begin
+            (%ch-sel-wake-entry! (car ss))
+            (wake (cdr ss)))))))
+
+;; Wait-free non-blocking receive helper for fiber-select: returns the new
+;; snapshot value (refreshing `fiber-watch-borrow`), #!eof iff closed with no
+;; unseen update, or `empty` when caught up and open.
+(define (%fwatch-try-recv! rx empty)
+  (let* ((w (%fwrx-watch rx))
+         (snap-box (%fwatch-snap w))
+         (st (%fwatch-state w))
+         (snap (%objbox-load-acq snap-box)))
+    (cond
+      ((fx> (car snap) (%fwrx-seen rx))
+       (%fwrx-seen-set! rx (car snap))
+       (%fwrx-val-set! rx (cdr snap))
+       (cdr snap))
+      ((fx= (fxand (%fxatom-load-acq st) 1) 1)
+       (let ((snap2 (%objbox-load-acq snap-box)))
+         (if (fx> (car snap2) (%fwrx-seen rx))
+             (begin
+               (%fwrx-seen-set! rx (car snap2))
+               (%fwrx-val-set! rx (cdr snap2))
+               (cdr snap2))
+             #!eof)))
+      (else empty))))
 
 (define (fiber-watch-version w)
   (if (not (fiber-watch? w))
@@ -73,12 +116,15 @@
           (set! closed? #t)
           (let ((next-ver (fx+ (fxarithmetic-shift-right s 1) 1)))
             (%objbox-store-rel! (%fwatch-snap w) (cons next-ver new-val))
-            (%fxatom-set-rel! st (fxarithmetic-shift-left next-ver 1))
+            (%fxatom-set-seq! st (fxarithmetic-shift-left next-ver 1))
             (if (fx> (%fwatch-waiters w) 0)
                 (fiber-condvar-broadcast! (%fwatch-cv w))))))
     (fiber-mutex-unlock! mtx)
     (if closed?
-        (error "fiber-watch-send!: watch is closed" w)))
+        (error "fiber-watch-send!: watch is closed" w))
+    (%seq-cst-fence!)
+    (if (fx> (%fxatom-load-rlx (%fwatch-sel-cnt w)) 0)
+        (%fwatch-wake-selects! w)))
   #!void)
 
 (define (fiber-watch-modify! w proc)
@@ -86,35 +132,47 @@
       (error "fiber-watch-modify!: expected fiber-watch" w))
   (if (not (procedure? proc))
       (error "fiber-watch-modify!: expected procedure" proc))
-  (with-fiber-mutex
-   (%fwatch-mtx w)
-   (lambda ()
-     (let* ((st (%fwatch-state w))
-            (s (%fxatom-load-rlx st)))
-       (if (fx= (fxand s 1) 1)
-           (error "fiber-watch-modify!: watch is closed" w))
-       (let* ((cur-snap (%objbox-load-acq (%fwatch-snap w)))
-              (nv (proc (cdr cur-snap)))
-              (next-ver (fx+ (fxarithmetic-shift-right s 1) 1)))
-         (%objbox-store-rel! (%fwatch-snap w) (cons next-ver nv))
-         (%fxatom-set-rel! st (fxarithmetic-shift-left next-ver 1))
-         (if (fx> (%fwatch-waiters w) 0)
-             (fiber-condvar-broadcast! (%fwatch-cv w)))
-         nv)))))
+  (let ((nv
+         (with-fiber-mutex
+          (%fwatch-mtx w)
+          (lambda ()
+            (let* ((st (%fwatch-state w))
+                   (s (%fxatom-load-rlx st)))
+              (if (fx= (fxand s 1) 1)
+                  (error "fiber-watch-modify!: watch is closed" w))
+              (let* ((cur-snap (%objbox-load-acq (%fwatch-snap w)))
+                     (res (proc (cdr cur-snap)))
+                     (next-ver (fx+ (fxarithmetic-shift-right s 1) 1)))
+                (%objbox-store-rel! (%fwatch-snap w) (cons next-ver res))
+                (%fxatom-set-seq! st (fxarithmetic-shift-left next-ver 1))
+                (if (fx> (%fwatch-waiters w) 0)
+                    (fiber-condvar-broadcast! (%fwatch-cv w)))
+                res))))))
+    (%seq-cst-fence!)
+    (if (fx> (%fxatom-load-rlx (%fwatch-sel-cnt w)) 0)
+        (%fwatch-wake-selects! w))
+    nv))
 
 (define (fiber-watch-close! w)
   (if (not (fiber-watch? w))
       (error "fiber-watch-close!: expected fiber-watch" w))
-  (let ((mtx (%fwatch-mtx w)))
+  (let ((mtx (%fwatch-mtx w))
+        (did-close? #f))
     (fiber-mutex-lock! mtx)
     (let* ((st (%fwatch-state w))
            (s (%fxatom-load-rlx st)))
       (if (fx= (fxand s 1) 0)
           (begin
-            (%fxatom-set-rel! st (fxior s 1))
+            (%fxatom-set-seq! st (fxior s 1))
+            (set! did-close? #t)
             (if (fx> (%fwatch-waiters w) 0)
                 (fiber-condvar-broadcast! (%fwatch-cv w))))))
-    (fiber-mutex-unlock! mtx))
+    (fiber-mutex-unlock! mtx)
+    (if did-close?
+        (begin
+          (%seq-cst-fence!)
+          (if (fx> (%fxatom-load-rlx (%fwatch-sel-cnt w)) 0)
+              (%fwatch-wake-selects! w)))))
   #!void)
 
 (define (fiber-watch-subscribe w)
@@ -207,13 +265,16 @@
   id: 8B1F3A70-9C24-4D6B-A5E1-F1B000000013
   constructor: %make-fiber-broadcast
   predicate: fiber-broadcast?
-  (mtx     %fbc-mtx)
-  (cv      %fbc-cv)
-  (cap     %fbc-cap)                           ;; exact logical retention window >= 1
-  (mask    %fbc-mask)                          ;; ring-cap - 1 (power-of-2 bitmask)
-  (buf     %fbc-buf)                           ;; vector of size ring-cap
-  (state   %fbc-state)                         ;; 128B-padded fxatom: (tail << 1) | closed
-  (waiters %fbc-waiters %fbc-waiters-set!))    ;; fixnum waiters parked under mtx
+  (mtx      %fbc-mtx)
+  (cv       %fbc-cv)
+  (cap      %fbc-cap)                           ;; exact logical retention window >= 1
+  (mask     %fbc-mask)                          ;; ring-cap - 1 (power-of-2 bitmask)
+  (buf      %fbc-buf)                           ;; vector of size ring-cap
+  (state    %fbc-state)                         ;; 128B-padded fxatom: (tail << 1) | closed
+  (waiters  %fbc-waiters  %fbc-waiters-set!)    ;; fixnum waiters parked under mtx
+  (sel-lock %fbc-sel-lock)                      ;; fxatom spinlock for select registrations
+  (sel-cnt  %fbc-sel-cnt)                       ;; fxatom count of parked fiber-select entries
+  (sel-rx   %fbc-sel-rx   %fbc-sel-rx-set!))    ;; list of 4-state fiber-select entries
 
 (define-type fiber-broadcast-receiver
   id: 8B1F3A70-9C24-4D6B-A5E1-F1B000000014
@@ -238,7 +299,24 @@
      (fx- ring-cap 1)
      (make-vector ring-cap #f)
      (%make-padded-fxatom 0)
-     0)))
+     0
+     (%make-fxatom 0)
+     (%make-fxatom 0)
+     '())))
+
+(define (%fbc-wake-selects! bc)
+  (let ((slock (%fbc-sel-lock bc))
+        (sels '()))
+    (%spin-lock! slock)
+    (set! sels (%fbc-sel-rx bc))
+    (%fbc-sel-rx-set! bc '())
+    (%fxatom-set-seq! (%fbc-sel-cnt bc) 0)
+    (%spin-unlock! slock)
+    (let wake ((ss sels))
+      (if (pair? ss)
+          (begin
+            (%ch-sel-wake-entry! (car ss))
+            (wake (cdr ss)))))))
 
 (define (fiber-broadcast-closed? bc)
   (if (not (fiber-broadcast? bc))
@@ -279,27 +357,37 @@
           (set! closed? #t)
           (let ((t (fxarithmetic-shift-right s 1)))
             (vector-set! (%fbc-buf bc) (fxand t (%fbc-mask bc)) val)
-            (%fxatom-set-rel! st (fxarithmetic-shift-left (fx+ t 1) 1))
+            (%fxatom-set-seq! st (fxarithmetic-shift-left (fx+ t 1) 1))
             (if (fx> (%fbc-waiters bc) 0)
                 (fiber-condvar-broadcast! (%fbc-cv bc))))))
     (fiber-mutex-unlock! mtx)
     (if closed?
-        (error "fiber-broadcast-send!: broadcast is closed" bc)))
+        (error "fiber-broadcast-send!: broadcast is closed" bc))
+    (%seq-cst-fence!)
+    (if (fx> (%fxatom-load-rlx (%fbc-sel-cnt bc)) 0)
+        (%fbc-wake-selects! bc)))
   #!void)
 
 (define (fiber-broadcast-close! bc)
   (if (not (fiber-broadcast? bc))
       (error "fiber-broadcast-close!: expected fiber-broadcast" bc))
-  (let ((mtx (%fbc-mtx bc)))
+  (let ((mtx (%fbc-mtx bc))
+        (did-close? #f))
     (fiber-mutex-lock! mtx)
     (let* ((st (%fbc-state bc))
            (s (%fxatom-load-rlx st)))
       (if (fx= (fxand s 1) 0)
           (begin
-            (%fxatom-set-rel! st (fxior s 1))
+            (%fxatom-set-seq! st (fxior s 1))
+            (set! did-close? #t)
             (if (fx> (%fbc-waiters bc) 0)
                 (fiber-condvar-broadcast! (%fbc-cv bc))))))
-    (fiber-mutex-unlock! mtx))
+    (fiber-mutex-unlock! mtx)
+    (if did-close?
+        (begin
+          (%seq-cst-fence!)
+          (if (fx> (%fxatom-load-rlx (%fbc-sel-cnt bc)) 0)
+              (%fbc-wake-selects! bc)))))
   #!void)
 
 (define (fiber-broadcast-try-recv! sub #!optional (default #f))
@@ -427,10 +515,11 @@
   (lock      %fctok-lock)
   (children  %fctok-children  %fctok-children-set!)
   (waiter-fk %fctok-waiter-fk %fctok-waiter-fk-set!)
-  (done-ch   %fctok-done-ch   %fctok-done-ch-set!))
+  (done-ch   %fctok-done-ch   %fctok-done-ch-set!)
+  (sel-rx    %fctok-sel-rx    %fctok-sel-rx-set!))
 
 (define (make-fiber-cancel-token)
-  (%make-fiber-cancel-token (%make-padded-fxatom 0) (%make-fxatom 0) '() #f #f))
+  (%make-fiber-cancel-token (%make-padded-fxatom 0) (%make-fxatom 0) '() #f #f '()))
 
 (define (fiber-cancel-token-cancelled? tok)
   (if (not (fiber-cancel-token? tok))
@@ -440,7 +529,7 @@
 (define (fiber-cancel-token-child parent)
   (if (not (fiber-cancel-token? parent))
       (error "fiber-cancel-token-child: expected fiber-cancel-token" parent))
-  (let ((child (%make-fiber-cancel-token (%make-padded-fxatom 0) (%make-fxatom 0) '() #f #f))
+  (let ((child (%make-fiber-cancel-token (%make-padded-fxatom 0) (%make-fxatom 0) '() #f #f '()))
         (lock (%fctok-lock parent))
         (already? #f))
     (%spin-lock! lock)
@@ -491,7 +580,8 @@
                    (lock (%fctok-lock cur))
                    (kids '())
                    (wfk #f)
-                   (ch #f))
+                   (ch #f)
+                   (sels '()))
               (%spin-lock! lock)
               (if (fx= (%fxatom-load-seq (%fctok-cancelled cur)) 0)
                   (begin
@@ -500,7 +590,9 @@
                     (%fctok-children-set! cur '())
                     (set! wfk (%fctok-waiter-fk cur))
                     (if wfk (%fctok-waiter-fk-set! cur #f))
-                    (set! ch (%fctok-done-ch cur))))
+                    (set! ch (%fctok-done-ch cur))
+                    (set! sels (%fctok-sel-rx cur))
+                    (if (pair? sels) (%fctok-sel-rx-set! cur '()))))
               (%spin-unlock! lock)
               (if wfk
                   (if (%fiber-k? wfk)
@@ -513,6 +605,11 @@
                               (%fk-val-set! c #t)
                               (%wake-fk! c))))))
               (if ch (fiber-channel-close! ch))
+              (let swake ((ss sels))
+                (if (pair? ss)
+                    (begin
+                      (%ch-sel-wake-entry! (car ss))
+                      (swake (cdr ss)))))
               (loop (if (pair? kids) (append kids rest) rest))))))
   #!void)
 
