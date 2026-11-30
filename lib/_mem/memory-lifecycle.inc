@@ -357,7 +357,14 @@ ___processor_state ___ps;)
   ___ps->mem.src_stack_cache_epoch_ = ~___CAST(___UWORD,0);
   ___ps->mem.src_stack_cache_offset_ = 0;
   ___ps->mem.src_stack_cache_next_ = 0;
-  ___ps->mem.wb_last_sec_ = 0;
+  ___ps->mem.wb_sec_ptr_[0] = 0;
+  ___ps->mem.wb_sec_ptr_[1] = 0;
+  ___ps->mem.wb_sec_ptr_[2] = 0;
+  ___ps->mem.wb_sec_ptr_[3] = 0;
+  ___ps->mem.wb_sec_lo_[0] = 0;
+  ___ps->mem.wb_sec_lo_[1] = 0;
+  ___ps->mem.wb_sec_lo_[2] = 0;
+  ___ps->mem.wb_sec_lo_[3] = 0;
   ___ps->mem.wb_last_epoch_ = 0;
   ___ps->mem.wb_last_card_lo_ = 0;
   ___ps->mem.wb_young_lo_ = 0;

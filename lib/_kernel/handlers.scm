@@ -515,7 +515,22 @@ end-of-code
          {
            ___WORD *hp_cur = ___hp;
            ___WORD const pair_hd = ___MAKE_HD_WORDS(___PAIR_SIZE, ___sPAIR);
-           do
+           while (i >= 2)
+             {
+               ___SCMOBJ const car0 = ___FP_POP(fp_cur);
+               ___SCMOBJ const car1 = ___FP_POP(fp_cur);
+               ___WORD_STORE_RELAXED(&hp_cur[0], pair_hd);
+               hp_cur[___PAIR_CDR + ___PAIR_BODY] = rest_param_list;
+               hp_cur[___PAIR_CAR + ___PAIR_BODY] = car0;
+               rest_param_list = ___PAIR_FROM_END(hp_cur + (___PAIR_SIZE + ___PAIR_BODY));
+               ___WORD_STORE_RELAXED(&hp_cur[___PAIR_SIZE + ___PAIR_BODY], pair_hd);
+               hp_cur[___PAIR_SIZE + ___PAIR_BODY + ___PAIR_CDR + ___PAIR_BODY] = rest_param_list;
+               hp_cur[___PAIR_SIZE + ___PAIR_BODY + ___PAIR_CAR + ___PAIR_BODY] = car1;
+               hp_cur += 2 * (___PAIR_SIZE + ___PAIR_BODY);
+               rest_param_list = ___PAIR_FROM_END(hp_cur);
+               i -= 2;
+             }
+           if (i > 0)
              {
                ___SCMOBJ const car_val = ___FP_POP(fp_cur);
                ___WORD_STORE_RELAXED(&hp_cur[0], pair_hd);
@@ -523,9 +538,7 @@ end-of-code
                hp_cur[___PAIR_CAR + ___PAIR_BODY] = car_val;
                hp_cur += ___PAIR_SIZE + ___PAIR_BODY;
                rest_param_list = ___PAIR_FROM_END(hp_cur);
-               i--;
              }
-           while (i > 0);
            ___hp = hp_cur;
          }
        ___COVER_REST_PARAM_HANDLER_NO_NEED_TO_GC;
@@ -1225,8 +1238,7 @@ end-of-code
    ___BOOL rest_fast = ___rest_hooks_gate_closed();
 
    {
-     ___WORD staged = 0;
-     ___WORD stack_slots = 0;
+     ___WORD stack_slots;
 
      /* Publish live cursors only when hooks/observation are active or on slow path. */
 #ifdef ___GAMBIT_REST_OBSERVATION
@@ -1244,17 +1256,23 @@ end-of-code
                           j >= 0 && j <= k && nb_key >= 0, 1))
        {
          /* Bounded small-arity sum: j + nb_key + 1 <= 65 cannot overflow ___WORD
-          * and avoids taking addresses of local stack-slot counters. */
+          * and keeps hot stack_slots strictly register-resident (no address taken). */
          stack_slots = j + nb_key + 1;
        }
-     else if (!___rest_signed_sum(j, nb_key, &staged) ||
-              !___rest_signed_sum(staged, 1, &stack_slots))
+     else
        {
-         ___W_HEAP
-         ___W_FP
-         ___rest_disarm_attempt();
-         ___JUMPPRM(___SET_NARGS(0),
-                    ___PRMCELL(___G__23__23_raise_2d_heap_2d_overflow_2d_exception.prm))
+         ___WORD slow_staged = 0;
+         ___WORD slow_slots = 0;
+         if (!___rest_signed_sum(j, nb_key, &slow_staged) ||
+             !___rest_signed_sum(slow_staged, 1, &slow_slots))
+           {
+             ___W_HEAP
+             ___W_FP
+             ___rest_disarm_attempt();
+             ___JUMPPRM(___SET_NARGS(0),
+                        ___PRMCELL(___G__23__23_raise_2d_heap_2d_overflow_2d_exception.prm))
+           }
+         stack_slots = slow_slots;
        }
 #if !defined(___GAMBIT_REST_OBSERVATION) && !defined(___GAMBIT_DEV_RESTORE_PROBE)
      if (__builtin_expect(rest_fast &&
@@ -1265,7 +1283,22 @@ end-of-code
            {
              ___WORD *hp_cur = ___hp;
              ___WORD const pair_hd = ___MAKE_HD_WORDS(___PAIR_SIZE, ___sPAIR);
-             do
+             while (i >= 2)
+               {
+                 ___SCMOBJ const car0 = ___FP_POP(fp_cur);
+                 ___SCMOBJ const car1 = ___FP_POP(fp_cur);
+                 ___WORD_STORE_RELAXED(&hp_cur[0], pair_hd);
+                 hp_cur[___PAIR_CDR + ___PAIR_BODY] = rest_param_list;
+                 hp_cur[___PAIR_CAR + ___PAIR_BODY] = car0;
+                 rest_param_list = ___PAIR_FROM_END(hp_cur + (___PAIR_SIZE + ___PAIR_BODY));
+                 ___WORD_STORE_RELAXED(&hp_cur[___PAIR_SIZE + ___PAIR_BODY], pair_hd);
+                 hp_cur[___PAIR_SIZE + ___PAIR_BODY + ___PAIR_CDR + ___PAIR_BODY] = rest_param_list;
+                 hp_cur[___PAIR_SIZE + ___PAIR_BODY + ___PAIR_CAR + ___PAIR_BODY] = car1;
+                 hp_cur += 2 * (___PAIR_SIZE + ___PAIR_BODY);
+                 rest_param_list = ___PAIR_FROM_END(hp_cur);
+                 i -= 2;
+               }
+             if (i > 0)
                {
                  ___SCMOBJ const car_val = ___FP_POP(fp_cur);
                  ___WORD_STORE_RELAXED(&hp_cur[0], pair_hd);
@@ -1273,9 +1306,7 @@ end-of-code
                  hp_cur[___PAIR_CAR + ___PAIR_BODY] = car_val;
                  hp_cur += ___PAIR_SIZE + ___PAIR_BODY;
                  rest_param_list = ___PAIR_FROM_END(hp_cur);
-                 i--;
                }
-             while (i > 0);
              ___hp = hp_cur;
            }
          ___FP_ADJFP(fp_cur, -j)

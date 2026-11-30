@@ -98,4 +98,99 @@ static inline ___msection *next_copy_plan_section(___msection *cur)
   return cur;
 }
 
+/* Exact O(1) 2-level mature msection radix directory (read-only during
+ * mutator, minor-GC marking, and concurrent major-mark epochs; rebuilt
+ * exclusively during STW inside rebuild_mature_snapshot()). Because
+ * SECTION_BYTES >= ___MSECTION_SIZE * ___WS (1 MiB on 64-bit), at most two
+ * disjoint msections can intersect any aligned bucket. */
+#define ___MATURE_RADIX_L1_BUCKETS 256u
+#define ___MATURE_RADIX_L2_BITS    10u
+#define ___MATURE_RADIX_L2_SIZE    (1u << ___MATURE_RADIX_L2_BITS)
+
+typedef struct ___mature_radix_slot_struct
+  {
+    ___msection *s0;
+    ___msection *s1;
+  } ___mature_radix_slot;
+
+typedef struct ___mature_radix_l2_struct
+  {
+    ___UWORD hi_tag;
+    int overflow;
+    struct ___mature_radix_l2_struct *next;
+    struct ___mature_radix_l2_struct *pool_next;
+    ___mature_radix_slot slots[___MATURE_RADIX_L2_SIZE];
+  } ___mature_radix_l2;
+
+static inline ___UWORD mature_radix_bucket(___UWORD addr)
+{
+#if (___WS == 8) && (___MSECTION_SIZE == 131072)
+  return addr >> 20;
+#else
+  return addr / (___CAST(___UWORD, ___MSECTION_SIZE) * ___WS);
+#endif
+}
+
+static inline ___msection *mature_radix_lookup_ro
+   (___virtual_machine_state vm,
+    ___UWORD addr)
+{
+  int nm = vm->mem.nb_msections_mature_;
+  ___UWORD half_bytes = ___CAST(___UWORD, ___MSECTION_SIZE >> 1) * ___WS;
+  ___mature_radix_l2 **l1;
+
+  if (nm <= 0)
+    return 0;
+  if (addr - vm->mem.mature_addr_lo_ >= vm->mem.mature_addr_span_)
+    return 0;
+
+  l1 = ___CAST(___mature_radix_l2**, vm->mem.mature_radix_l1_);
+  if (__builtin_expect(l1 != 0, 1))
+    {
+      ___UWORD bucket = mature_radix_bucket(addr);
+      ___UWORD hi = bucket >> ___MATURE_RADIX_L2_BITS;
+      unsigned int lo = ___CAST(unsigned int, bucket & (___MATURE_RADIX_L2_SIZE - 1u));
+      ___mature_radix_l2 *l2 = l1[hi & (___MATURE_RADIX_L1_BUCKETS - 1u)];
+      while (l2 != 0)
+        {
+          if (__builtin_expect(l2->hi_tag == hi, 1))
+            {
+              ___msection *s0 = l2->slots[lo].s0;
+              if (s0 != 0 &&
+                  addr - ___CAST(___UWORD, s0->base + s0->active_offset) < half_bytes)
+                return s0;
+              ___msection *s1 = l2->slots[lo].s1;
+              if (s1 != 0 &&
+                  addr - ___CAST(___UWORD, s1->base + s1->active_offset) < half_bytes)
+                return s1;
+              if (__builtin_expect(!l2->overflow, 1))
+                return 0;
+              break;
+            }
+          l2 = l2->next;
+        }
+      if (l2 == 0)
+        return 0;
+    }
+
+  {
+    ___msection **arr = vm->mem.mature_sections_;
+    int lo = 0;
+    int hi = nm - 1;
+    ___msection *sec;
+    while (lo < hi)
+      {
+        int mid = lo + ((hi - lo + 1) >> 1);
+        if (___CAST(___UWORD, arr[mid]->base) <= addr)
+          lo = mid;
+        else
+          hi = mid - 1;
+      }
+    sec = arr[lo];
+    if (addr - ___CAST(___UWORD, sec->base + sec->active_offset) < half_bytes)
+      return sec;
+  }
+  return 0;
+}
+
 #endif

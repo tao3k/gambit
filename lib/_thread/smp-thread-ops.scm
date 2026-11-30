@@ -264,14 +264,16 @@
                        }
                        ___RESULT = ___FIX(-1 - ___CAST(___WORD, (___s >> 2) & 0x3fffu));
                      } else {
-                       if (___s < 4u) {
+                       if (___s < 8u) {
                          ___CPU_RELAX();
-                       } else if (___s < 16u) {
+                       } else if (___s < 24u) {
+                         ___CPU_RELAX(); ___CPU_RELAX();
+                       } else if (___s < 48u) {
                          int ___k;
                          for (___k = 0; ___k < 4; ___k++) ___CPU_RELAX();
                        } else if (___s < ___thr) {
                          int ___k;
-                         for (___k = 0; ___k < 16; ___k++) ___CPU_RELAX();
+                         for (___k = 0; ___k < 8; ___k++) ___CPU_RELAX();
                        } else {
                          ___ps->mem.empty_yield_streak_ = 0u;
                          ___EXT(___gc_yield_os_hint)();
@@ -279,14 +281,16 @@
                        ___RESULT = ___FAL;
                      }
                    } else {
-                     if (___s < 4u) {
+                     if (___s < 8u) {
                        ___CPU_RELAX();
-                     } else if (___s < 16u) {
+                     } else if (___s < 24u) {
+                       ___CPU_RELAX(); ___CPU_RELAX();
+                     } else if (___s < 48u) {
                        int ___k;
                        for (___k = 0; ___k < 4; ___k++) ___CPU_RELAX();
                      } else if (___s < ___thr) {
                        int ___k;
-                       for (___k = 0; ___k < 16; ___k++) ___CPU_RELAX();
+                       for (___k = 0; ___k < 8; ___k++) ___CPU_RELAX();
                      } else {
                        ___ps->mem.empty_yield_streak_ = 0u;
                        ___EXT(___gc_yield_os_hint)();

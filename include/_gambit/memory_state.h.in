@@ -490,7 +490,6 @@ int src_stack_cache_next_;
 /* bounded dirty-card and dirty-still hint buffers and 1-entry fast caches */
 ___gc_card_hint_log card_hints_;
 ___gc_still_hint_log still_hints_;
-___msection *wb_last_sec_;
 ___UWORD wb_last_epoch_;
 ___UWORD wb_last_card_lo_;
 ___UWORD wb_young_lo_;
@@ -551,6 +550,9 @@ ___VOLATILE ___WORD primlock_gc_deferred_;
 /* Lock-serialized mirror of this processor's bit in vm->mem.runq_nonempty_mask_
  * (or contribution to runq_nonempty_hi_); avoids redundant global RMWs. */
 ___WORD runq_bit_active_;
+/* Epoch-validated 4-way direct-mapped mature section cache for write barriers. */
+___msection *wb_sec_ptr_[4];
+___UWORD wb_sec_lo_[4];
 
 #ifdef ___DEBUG_GARBAGE_COLLECT
 

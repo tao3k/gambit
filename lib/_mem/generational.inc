@@ -5,101 +5,8 @@
 #ifndef ___GENERATIONAL_INC
 #define ___GENERATIONAL_INC
 
-/* Amp-1 Cut 1C: Exact O(1) 2-Level Mature Msection Radix Directory.
- * Rebuilt exclusively during STW inside rebuild_mature_snapshot() and strictly
- * read-only during all mutator and concurrent major-mark epochs (zero races).
- * Because SECTION_BYTES >= ___MSECTION_SIZE * ___WS (1 MiB on 64-bit), at most
- * TWO disjoint msections can ever intersect any aligned 1 MiB address bucket
- * (pigeonhole principle), yielding exact O(1) hits AND O(1) misses! */
-#define ___MATURE_RADIX_L1_BUCKETS 256u
-#define ___MATURE_RADIX_L2_BITS    10u
-#define ___MATURE_RADIX_L2_SIZE    (1u << ___MATURE_RADIX_L2_BITS)
-
-typedef struct ___mature_radix_slot_struct
-  {
-    ___msection *s0;
-    ___msection *s1;
-  } ___mature_radix_slot;
-
-typedef struct ___mature_radix_l2_struct
-  {
-    ___UWORD hi_tag;
-    int overflow;
-    struct ___mature_radix_l2_struct *next;
-    struct ___mature_radix_l2_struct *pool_next;
-    ___mature_radix_slot slots[___MATURE_RADIX_L2_SIZE];
-  } ___mature_radix_l2;
-
-static inline ___UWORD mature_radix_bucket(___UWORD addr)
-{
-#if (___WS == 8) && (___MSECTION_SIZE == 131072)
-  return addr >> 20;
-#else
-  return addr / (___CAST(___UWORD, ___MSECTION_SIZE) * ___WS);
-#endif
-}
-
-static inline ___msection *mature_radix_lookup_ro
-   (___virtual_machine_state vm,
-    ___UWORD addr)
-{
-  int nm = vm->mem.nb_msections_mature_;
-  ___UWORD half_bytes = ___CAST(___UWORD, ___MSECTION_SIZE >> 1) * ___WS;
-  ___mature_radix_l2 **l1;
-
-  if (nm <= 0)
-    return 0;
-  if (addr - vm->mem.mature_addr_lo_ >= vm->mem.mature_addr_span_)
-    return 0;
-
-  l1 = ___CAST(___mature_radix_l2**, vm->mem.mature_radix_l1_);
-  if (__builtin_expect(l1 != 0, 1))
-    {
-      ___UWORD bucket = mature_radix_bucket(addr);
-      ___UWORD hi = bucket >> ___MATURE_RADIX_L2_BITS;
-      unsigned int lo = ___CAST(unsigned int, bucket & (___MATURE_RADIX_L2_SIZE - 1u));
-      ___mature_radix_l2 *l2 = l1[hi & (___MATURE_RADIX_L1_BUCKETS - 1u)];
-      while (l2 != 0)
-        {
-          if (__builtin_expect(l2->hi_tag == hi, 1))
-            {
-              ___msection *s0 = l2->slots[lo].s0;
-              if (s0 != 0 &&
-                  addr - ___CAST(___UWORD, s0->base + s0->active_offset) < half_bytes)
-                return s0;
-              ___msection *s1 = l2->slots[lo].s1;
-              if (s1 != 0 &&
-                  addr - ___CAST(___UWORD, s1->base + s1->active_offset) < half_bytes)
-                return s1;
-              if (__builtin_expect(!l2->overflow, 1))
-                return 0;
-              break; /* rare custom-allocator overflow: fall through to binary search */
-            }
-          l2 = l2->next;
-        }
-      if (l2 == 0)
-        return 0;
-    }
-
-  {
-    ___msection **arr = vm->mem.mature_sections_;
-    int lo = 0;
-    int hi = nm - 1;
-    ___msection *sec;
-    while (lo < hi)
-      {
-        int mid = lo + ((hi - lo + 1) >> 1);
-        if (___CAST(___UWORD, arr[mid]->base) <= addr)
-          lo = mid;
-        else
-          hi = mid - 1;
-      }
-    sec = arr[lo];
-    if (addr - ___CAST(___UWORD, sec->base + sec->active_offset) < half_bytes)
-      return sec;
-  }
-  return 0;
-}
+/* Mature radix directory types and read-only O(1) lookup live in
+ * section-claim.inc so mark_array and write barriers share one definition. */
 
 typedef struct ___gc_still_scan_task_struct
   {
@@ -346,12 +253,23 @@ ___HIDDEN void mature_radix_rebuild(___virtual_machine_state vm)
     }
 }
 
+static inline unsigned int wb_dm4_slot(___UWORD addr)
+{
+#if (___WS == 8) && (___MSECTION_SIZE == 131072)
+  return ___CAST(unsigned int, (addr >> 19) & 3u);
+#else
+  return ___CAST(unsigned int, (addr / (___CAST(___UWORD, ___MSECTION_SIZE >> 1) * ___WS)) & 3u);
+#endif
+}
+
 static inline ___msection *wb_find_mature_section
    (___processor_state ___ps,
     ___virtual_machine_state vm,
     ___UWORD addr)
 {
   ___UWORD half_bytes = ___CAST(___UWORD, ___MSECTION_SIZE >> 1) * ___WS;
+  ___UWORD vm_epoch;
+  unsigned int slot;
   ___msection *sec;
 
   if (vm->mem.nb_msections_mature_ <= 0)
@@ -359,19 +277,33 @@ static inline ___msection *wb_find_mature_section
   if (addr - vm->mem.mature_addr_lo_ >= vm->mem.mature_addr_span_)
     return 0;
 
-  if (___ps->mem.wb_last_sec_ != 0 &&
-      ___ps->mem.wb_last_epoch_ == vm->mem.mature_snapshot_epoch_)
+  vm_epoch = vm->mem.mature_snapshot_epoch_;
+  slot = wb_dm4_slot(addr);
+  if (__builtin_expect(___ps->mem.wb_last_epoch_ == vm_epoch, 1))
     {
-      ___msection *cand = ___ps->mem.wb_last_sec_;
-      if (addr - ___CAST(___UWORD, cand->base + cand->active_offset) < half_bytes)
+      ___msection *cand = ___ps->mem.wb_sec_ptr_[slot];
+      if (__builtin_expect(
+            cand != 0 && (addr - ___ps->mem.wb_sec_lo_[slot]) < half_bytes, 1))
         return cand;
+    }
+  else
+    {
+      ___ps->mem.wb_sec_ptr_[0] = 0;
+      ___ps->mem.wb_sec_ptr_[1] = 0;
+      ___ps->mem.wb_sec_ptr_[2] = 0;
+      ___ps->mem.wb_sec_ptr_[3] = 0;
+      ___ps->mem.wb_sec_lo_[0] = 0;
+      ___ps->mem.wb_sec_lo_[1] = 0;
+      ___ps->mem.wb_sec_lo_[2] = 0;
+      ___ps->mem.wb_sec_lo_[3] = 0;
+      ___ps->mem.wb_last_epoch_ = vm_epoch;
     }
 
   sec = mature_radix_lookup_ro(vm, addr);
   if (sec != 0)
     {
-      ___ps->mem.wb_last_sec_ = sec;
-      ___ps->mem.wb_last_epoch_ = vm->mem.mature_snapshot_epoch_;
+      ___ps->mem.wb_sec_ptr_[slot] = sec;
+      ___ps->mem.wb_sec_lo_[slot] = ___CAST(___UWORD, sec->base + sec->active_offset);
     }
   return sec;
 }
@@ -2951,7 +2883,7 @@ ___HIDDEN void finalize_gc_sections(___virtual_machine_state vm)
       lxr_drc_sync_vm_stats(vm);
 
       /* O(1) skip: when no mature section was added or evacuated, mature_sections_[]
-       * and mature_snapshot_epoch_ stay valid and wb_last_sec_ remains hot! */
+       * and mature_snapshot_epoch_ stay valid and wb_sec_ptr_[] remains hot! */
       if (new_mat_count > 0 || evac_reclaimed > 0)
         rebuild_mature_snapshot(vm);
       return;

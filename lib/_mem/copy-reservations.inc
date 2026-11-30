@@ -129,6 +129,30 @@ static inline int change_object_scan_state
 }
 
 
+static inline void publish_arena_object_scan_ex
+   (___msection *sec, int single_worker, ___WORD *header)
+{
+  ___PTRDIFF_T pos = header - (sec->base + sec->gc_dest_offset);
+  if (__builtin_expect(pos < 0 || pos >= (___MSECTION_SIZE >> 1), 0))
+    {
+      static char *msgs[] = { "GC scan identity outside destination", NULL };
+      ___fatal_error (msgs);
+    }
+  {
+    int shift = 2 * (int)(pos & ((___WORD_WIDTH / 2) - 1));
+    ___WORD mask = ___CAST(___WORD, ___CAST(___UWORD, 3) << shift);
+    ___WORD *cell = sec->base + ___MSECTION_SIZE + (pos / (___WORD_WIDTH / 2));
+    if (__builtin_expect(
+          change_object_scan_state_at_ex(single_worker, cell, shift, mask,
+                                         GC_SCAN_UNPUBLISHED, GC_SCAN_READY)
+          != GC_SCAN_UNPUBLISHED, 0))
+      {
+        static char *msgs[] = { "GC object initialized more than once", NULL };
+        ___fatal_error (msgs);
+      }
+  }
+}
+
 static inline void publish_object_scan_ex
    (___collector_worker *work, int single_worker, ___WORD *header)
 {
@@ -389,7 +413,8 @@ static inline void commit_copy
     {
       *grant->begin = ___MAKE_HD_WORDS(0,___sVECTOR);
       record_mature_obj_start(work->arena.section, grant->begin);
-      publish_object_scan(work,grant->begin);
+      publish_arena_object_scan_ex(
+        work->arena.section, ___COLLECTION(work->vm).worker_count <= 1, grant->begin);
     }
   work->copy_padding_words_ += (grant->past-grant->begin)-(grant->words+1);
   if (__builtin_expect(!___gc_arena_commit(&work->arena,grant->begin,grant->past), 0))
@@ -471,16 +496,13 @@ ___WORD n;)
      ___WORD_LOAD_RELAXED(&work->vm->mem.major_phase_) == ___GC_MAJOR_MARKING);
   const ___SIZE_TS half_bytes = (___MSECTION_SIZE>>1) * ___WS;
   const ___SIZE_TS epoch = gc_round->epoch;
-  ___UWORD mskip0 = 0, mskip1 = 0, mskip2 = 0, mskip3 = 0;
+  const ___UWORD m_lo = is_minor ? work->vm->mem.mature_addr_lo_ : 0;
+  const ___UWORD m_span = is_minor ? work->vm->mem.mature_addr_span_ : 0;
+  ___UWORD census_lo =
+    (work->census_section_ && work->census_epoch_ == epoch)
+      ? ___CAST(___UWORD, work->census_base_ + work->census_offset_)
+      : 0;
   ___SIZE_TS tail_count = 0;
-
-  if (is_minor && work->mature_skip_epoch_ == epoch)
-    {
-      mskip0 = work->mature_skip_bases_[0];
-      mskip1 = work->mature_skip_bases_[1];
-      mskip2 = work->mature_skip_bases_[2];
-      mskip3 = work->mature_skip_bases_[3];
-    }
 
 #ifdef ENABLE_CONSISTENCY_CHECKS
   mark_array_call_line = line;
@@ -522,18 +544,21 @@ ___WORD n;)
 
             body = ___BODY0(obj);
 #ifndef ENABLE_CONSISTENCY_CHECKS
-            /* Zero-dereference persistent 4-way mature skip: non-evacuating mature
+            /* Zero-dereference O(1) radix mature skip: non-evacuating mature
              * section active halves hold exclusively ___MOVABLE0 objects;
-             * skip without loading header cache lines when marking is idle. */
-            if (__builtin_expect(!major_marking, 1))
+             * check worker's cached young fromspace first, then query the
+             * read-only mature radix directory across unbounded mature counts
+             * without touching cold header cache lines when marking is idle. */
+            if (__builtin_expect(is_minor && !major_marking && m_span != 0, 1))
               {
                 ___UWORD hdr_addr = ___CAST(___UWORD, body - 1);
-                if (__builtin_expect(
-                      (mskip0 != 0 && hdr_addr - mskip0 < half_bytes) ||
-                      (mskip1 != 0 && hdr_addr - mskip1 < half_bytes) ||
-                      (mskip2 != 0 && hdr_addr - mskip2 < half_bytes) ||
-                      (mskip3 != 0 && hdr_addr - mskip3 < half_bytes), 0))
-                  continue;
+                if (hdr_addr - census_lo >= half_bytes &&
+                    hdr_addr - m_lo < m_span)
+                  {
+                    ___msection *msec = mature_radix_lookup_ro(work->vm, hdr_addr);
+                    if (msec != 0 && !msec->gc_evacuating)
+                      continue;
+                  }
               }
 #endif
             /* Permanent headers may live in read-only module storage. Use a
@@ -548,106 +573,67 @@ ___WORD n;)
                 ___UWORD addr = ___CAST(___UWORD, header);
                 ___msection *source_section = 0;
 
-                /* Worker-private caches: frozen young fromspace section plus
-                 * persistent 4-way non-evacuating mature skip ring so mixed
-                 * young/mature edges avoid repeated section lookups in minor GC. */
+                /* Worker-private cached young fromspace check followed by O(1)
+                 * read-only mature radix lookup for minor GC shading/skipping. */
                 if (__builtin_expect(
-                      work->census_section_ && work->census_epoch_ == epoch &&
-                      addr - ___CAST(___UWORD, work->census_base_ + work->census_offset_) < half_bytes, 1))
+                      census_lo != 0 && addr - census_lo < half_bytes, 1))
                   {
                     source_section = work->census_section_;
                   }
-                else if (__builtin_expect(
-                           mskip0 != 0 && addr - mskip0 < half_bytes, 0))
-                  {
-                    if (___EXPECT_FALSE(major_marking && !traverse_weak_refs))
-                      major_shade_mature_movable_ps(work->vm, ___ps, work->mature_skip_secs_[0], header, head);
-                    continue;
-                  }
-                else if (__builtin_expect(
-                           mskip1 != 0 && addr - mskip1 < half_bytes, 0))
-                  {
-                    if (___EXPECT_FALSE(major_marking && !traverse_weak_refs))
-                      major_shade_mature_movable_ps(work->vm, ___ps, work->mature_skip_secs_[1], header, head);
-                    continue;
-                  }
-                else if (__builtin_expect(
-                           mskip2 != 0 && addr - mskip2 < half_bytes, 0))
-                  {
-                    if (___EXPECT_FALSE(major_marking && !traverse_weak_refs))
-                      major_shade_mature_movable_ps(work->vm, ___ps, work->mature_skip_secs_[2], header, head);
-                    continue;
-                  }
-                else if (__builtin_expect(
-                           mskip3 != 0 && addr - mskip3 < half_bytes, 0))
-                  {
-                    if (___EXPECT_FALSE(major_marking && !traverse_weak_refs))
-                      major_shade_mature_movable_ps(work->vm, ___ps, work->mature_skip_secs_[3], header, head);
-                    continue;
-                  }
                 else
                   {
-                    ___msection *sec = ___gc_find_msection_cached(work, the_msections, header);
-                    if (__builtin_expect(sec != 0, 1))
+                    if (is_minor && m_span != 0 && addr - m_lo < m_span)
                       {
-                        if (is_minor && sec->region_age == ___GC_REGION_MATURE && !sec->gc_evacuating)
+                        ___msection *msec = mature_radix_lookup_ro(work->vm, addr);
+                        if (msec != 0 && !msec->gc_evacuating)
                           {
-                            ___WORD *mbase = sec->base + sec->active_offset;
-                            ___UWORD mb = ___CAST(___UWORD, mbase);
-                            if (addr - mb < half_bytes)
-                              {
-                                if (work->mature_skip_epoch_ != epoch)
-                                  {
-                                    work->mature_skip_secs_[0] = 0; work->mature_skip_bases_[0] = 0;
-                                    work->mature_skip_secs_[1] = 0; work->mature_skip_bases_[1] = 0;
-                                    work->mature_skip_secs_[2] = 0; work->mature_skip_bases_[2] = 0;
-                                    work->mature_skip_secs_[3] = 0; work->mature_skip_bases_[3] = 0;
-                                    work->mature_skip_cursor_ = 0;
-                                    work->mature_skip_epoch_ = epoch;
-                                    mskip0 = mskip1 = mskip2 = mskip3 = 0;
-                                  }
-                                if (mb != mskip0 && mb != mskip1 && mb != mskip2 && mb != mskip3)
-                                  {
-                                    int cur = work->mature_skip_cursor_ & 3;
-                                    work->mature_skip_secs_[cur] = sec;
-                                    work->mature_skip_bases_[cur] = mb;
-                                    work->mature_skip_cursor_ = (cur + 1) & 3;
-                                    if (cur == 0) mskip0 = mb;
-                                    else if (cur == 1) mskip1 = mb;
-                                    else if (cur == 2) mskip2 = mb;
-                                    else mskip3 = mb;
-                                  }
-                              }
                             if (___EXPECT_FALSE(major_marking && !traverse_weak_refs))
-                              major_shade_mature_movable_ps(work->vm, ___ps, sec, header, head);
+                              major_shade_mature_movable_ps(work->vm, ___ps, msec, header, head);
                             continue;
                           }
+                      }
+                    {
+                      ___msection *sec = ___gc_find_msection_cached(work, the_msections, header);
+                      if (__builtin_expect(sec != 0, 1))
                         {
-                          ___SIZE_TS s_off = sec->gc_src_offset;
-                          ___UWORD sbase = ___CAST(___UWORD, sec->base + s_off);
-                          if (addr - sbase < half_bytes)
+                          if (is_minor && sec->region_age == ___GC_REGION_MATURE && !sec->gc_evacuating)
                             {
-                              work->census_section_ = sec;
-                              work->census_base_ = sec->base;
-                              work->census_offset_ = s_off;
-                              work->census_epoch_ = epoch;
-                              source_section = sec;
-                            }
-#if defined(__ATOMIC_ACQUIRE)
-                          else if (__atomic_load_n(&sec->gc_is_dest, __ATOMIC_ACQUIRE) &&
-                                   addr - ___CAST(___UWORD, sec->base + sec->gc_dest_offset) < half_bytes)
-#else
-                          else if (sec->gc_is_dest &&
-                                   addr - ___CAST(___UWORD, sec->base + sec->gc_dest_offset) < half_bytes)
-#endif
-                            {
-                              work->destination_revisits++;
+                              if (___EXPECT_FALSE(major_marking && !traverse_weak_refs))
+                                major_shade_mature_movable_ps(work->vm, ___ps, sec, header, head);
                               continue;
                             }
+                          {
+                            ___SIZE_TS s_off = sec->gc_src_offset;
+                            ___UWORD sbase = ___CAST(___UWORD, sec->base + s_off);
+                            if (addr - sbase < half_bytes)
+                              {
+                                work->census_section_ = sec;
+                                work->census_base_ = sec->base;
+                                work->census_offset_ = s_off;
+                                work->census_epoch_ = epoch;
+                                census_lo = sbase;
+                                source_section = sec;
+                              }
+#if defined(__ATOMIC_ACQUIRE)
+                            else if (__atomic_load_n(&sec->gc_is_dest, __ATOMIC_ACQUIRE) &&
+                                     addr - ___CAST(___UWORD, sec->base + sec->gc_dest_offset) < half_bytes)
+#else
+                            else if (sec->gc_is_dest &&
+                                     addr - ___CAST(___UWORD, sec->base + sec->gc_dest_offset) < half_bytes)
+#endif
+                              {
+                                work->destination_revisits++;
+                                continue;
+                              }
+                          }
                         }
-                      }
-                    if (__builtin_expect(source_section == 0, 0))
-                      source_section = require_fromspace_copy_source (work, cell, body);
+                      if (__builtin_expect(source_section == 0, 0))
+                        {
+                          source_section = require_fromspace_copy_source (work, cell, body);
+                          if (work->census_section_ && work->census_epoch_ == epoch)
+                            census_lo = ___CAST(___UWORD, work->census_base_ + work->census_offset_);
+                        }
+                    }
                   }
 
                 {
@@ -719,12 +705,12 @@ ___WORD n;)
                       words--;
                     }
                   record_mature_obj_start(work->arena.section, copy_header);
-                  publish_object_scan_ex (work, single_worker, copy_header);
+                  publish_arena_object_scan_ex (work->arena.section, single_worker, copy_header);
                   if (__builtin_expect(alloc != grant.past, 0))
                     {
                       *alloc = ___MAKE_HD_WORDS(0,___sVECTOR);
                       record_mature_obj_start(work->arena.section, alloc);
-                      publish_object_scan_ex(work, single_worker, alloc++);
+                      publish_arena_object_scan_ex(work->arena.section, single_worker, alloc++);
                     }
                   commit_copy(work,&grant);
                   if (__builtin_expect(alloc >= alloc_heap_chunk_limit, 0))

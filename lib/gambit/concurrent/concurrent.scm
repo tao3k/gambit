@@ -405,21 +405,10 @@
             {
               ___WORD phys = 48 + ((h & 15) * 28) + (h >> 4);
               ___WORD *slot_ptr = &svec[phys];
-              ___SCMOBJ val = ___CAST(___SCMOBJ,
-                ___atomic_word_load(___CAST(___VOLATILE ___WORD*, slot_ptr), 0));
-              if (___EXPECT_FALSE(val == ___UNB2)) {
-                int wspins = 0;
-                do {
-                  if (wspins >= 8) ___CPU_RELAX();
-                  val = ___CAST(___SCMOBJ,
-                    ___atomic_word_load(___CAST(___VOLATILE ___WORD*, slot_ptr), 0));
-                  wspins++;
-                } while (val == ___UNB2 && wspins < 16);
-              }
+              /* Single acquire load establishes release->acquire happens-before
+               * directly on the published fast path without a redundant second load. */
+              ___SCMOBJ val = ___gc_atomic_slot_load(slot_ptr, 1);
               if (___EXPECT_TRUE(val != ___UNB2 && val != ___DELETED)) {
-                /* Single acquire load establishes release->acquire happens-before
-                 * with the producer's slot publication. */
-                val = ___gc_atomic_slot_load(slot_ptr, 1);
                 if (___EXPECT_FALSE(___ps->mem.satb_active_ != 0) && ___MEM_ALLOCATED(val))
                   ___EXT(___gc_satb_barrier_val)(___ps, val);
                 ___atomic_word_store(___CAST(___VOLATILE ___WORD*, slot_ptr), ___CAST(___WORD, ___DELETED), 0);
@@ -427,16 +416,33 @@
                 break;
               }
               if (val == ___UNB2) {
-                ___SCMOBJ prev = ___CAST(___SCMOBJ,
-                  ___atomic_word_cas(___CAST(___VOLATILE ___WORD*, slot_ptr),
-                                     ___CAST(___WORD, ___UNB2),
-                                     ___CAST(___WORD, ___DELETED), 3));
-                if (prev != ___UNB2 && prev != ___DELETED) {
-                  if (___EXPECT_FALSE(___ps->mem.satb_active_ != 0) && ___MEM_ALLOCATED(prev))
-                    ___EXT(___gc_satb_barrier_val)(___ps, prev);
+                int wspins = 0;
+                do {
+                  if (wspins >= 8) ___CPU_RELAX();
+                  val = ___CAST(___SCMOBJ,
+                    ___atomic_word_load(___CAST(___VOLATILE ___WORD*, slot_ptr), 0));
+                  wspins++;
+                } while (val == ___UNB2 && wspins < 16);
+                if (val != ___UNB2 && val != ___DELETED) {
+                  val = ___gc_atomic_slot_load(slot_ptr, 1);
+                  if (___EXPECT_FALSE(___ps->mem.satb_active_ != 0) && ___MEM_ALLOCATED(val))
+                    ___EXT(___gc_satb_barrier_val)(___ps, val);
                   ___atomic_word_store(___CAST(___VOLATILE ___WORD*, slot_ptr), ___CAST(___WORD, ___DELETED), 0);
-                  out = prev;
+                  out = val;
                   break;
+                }
+                if (val == ___UNB2) {
+                  ___SCMOBJ prev = ___CAST(___SCMOBJ,
+                    ___atomic_word_cas(___CAST(___VOLATILE ___WORD*, slot_ptr),
+                                       ___CAST(___WORD, ___UNB2),
+                                       ___CAST(___WORD, ___DELETED), 3));
+                  if (prev != ___UNB2 && prev != ___DELETED) {
+                    if (___EXPECT_FALSE(___ps->mem.satb_active_ != 0) && ___MEM_ALLOCATED(prev))
+                      ___EXT(___gc_satb_barrier_val)(___ps, prev);
+                    ___atomic_word_store(___CAST(___VOLATILE ___WORD*, slot_ptr), ___CAST(___WORD, ___DELETED), 0);
+                    out = prev;
+                    break;
+                  }
                 }
               }
             }
@@ -888,9 +894,8 @@
       if (t_peek < b_peek) {
         int attempt;
         for (attempt = 0; attempt < 4; attempt++) {
-          ___WORD t = ___INT(___atomic_word_load(tp, 1));
-          ___atomic_fence_order(4);
-          ___WORD b = ___INT(___atomic_word_load(bp, 1));
+          ___WORD t = ___INT(___atomic_word_load(tp, 4));
+          ___WORD b = ___INT(___atomic_word_load(bp, 4));
           if (t >= b) break;
           {
             ___WORD *sp = ___BODY_AS(slots, ___tVECTOR) + (t & mask);
@@ -1283,36 +1288,159 @@
           (%ct-ref-slow ct key default))
       (%raise-bad-type (macro-type-concurrent-table) concurrent-table-ref ct)))
 
+;; Single-block fixnum bucket probe returning required COW vector length
+;; (> 0 for update of existing key, < 0 negated new length for insert).
+(##define-macro (%ct-fixnum-probe-len ct key)
+  `(macro-if-c-compiled
+    (##c-code
+     "___WORD *ctb = ___BODY_AS(___ARG1, ___tSTRUCTURE);
+      ___SCMOBJ key = ___ARG2;
+      ___UWORD u = ___CAST(___UWORD, key);
+      ___UWORD mix = (u * ___CAST(___UWORD, 11400714819323198485ULL)) >> 32;
+      ___WORD idx = ___CAST(___WORD, mix) & ___INT(ctb[1]);
+      ___WORD *bvec = ___BODY_AS(ctb[2], ___tVECTOR);
+      ___SCMOBJ bv = ___gc_atomic_slot_load(&bvec[idx], 1);
+      ___WORD *elems = ___BODY_AS(bv, ___tVECTOR);
+      ___WORD len = ___INT(___VECTORLENGTH(bv));
+      ___WORD i;
+      ___WORD enc = -(len + 2);
+      for (i = 0; i < len; i += 2) {
+        if (___EQP(___CAST(___SCMOBJ, ___WORD_LOAD_RELAXED(&elems[i])), key)) {
+          enc = len;
+          break;
+        }
+      }
+      ___RESULT = ___FIX(enc);"
+     ,ct ,key)
+    (let* ((bv (%slot-load-acq (macro-concurrent-table-buckets ,ct)
+                               (%ct-fixnum-hash ,key (macro-concurrent-table-mask ,ct))))
+           (len (##vector-length bv)))
+      (if (%ct-vec-find-eq bv ,key) len (##fx- 0 (##fx+ len 2))))))
+
+;; Fused COW fill + release CAS + insert count update for fixnum fast mode.
+;; Reloads bucket vector fresh after `nxt` allocation, verifies exact length
+;; match against the CAS snapshot, and bypasses per-slot write barriers when
+;; `nxt` lies inside the processor's local nursery.
+(##define-macro (%ct-fixnum-fill-cas! ct key val nxt)
+  `(macro-if-c-compiled
+    (##c-code
+     "___WORD *ctb = ___BODY_AS(___ARG1, ___tSTRUCTURE);
+      ___SCMOBJ key = ___ARG2;
+      ___SCMOBJ val = ___ARG3;
+      ___SCMOBJ nxt = ___ARG4;
+      ___UWORD u = ___CAST(___UWORD, key);
+      ___UWORD mix = (u * ___CAST(___UWORD, 11400714819323198485ULL)) >> 32;
+      ___WORD idx = ___CAST(___WORD, mix) & ___INT(ctb[1]);
+      ___SCMOBJ buckets = ctb[2];
+      ___WORD *bvec = ___BODY_AS(buckets, ___tVECTOR);
+      ___SCMOBJ cur = ___gc_atomic_slot_load(&bvec[idx], 1);
+      ___WORD *sp = ___BODY_AS(cur, ___tVECTOR);
+      ___WORD len = ___INT(___VECTORLENGTH(cur));
+      ___WORD nlen = ___INT(___VECTORLENGTH(nxt));
+      ___WORD pos = -1;
+      ___WORD i;
+      for (i = 0; i < len; i += 2) {
+        if (___EQP(___CAST(___SCMOBJ, ___WORD_LOAD_RELAXED(&sp[i])), key)) {
+          pos = i;
+          break;
+        }
+      }
+      if (___EXPECT_FALSE(nlen != ((pos >= 0) ? len : (len + 2)))) {
+        ___RESULT = ___FAL;
+      } else {
+        ___WORD *dp = ___BODY_AS(nxt, ___tVECTOR);
+        ___UWORD da = ___CAST(___UWORD, dp);
+        ___UWORD lo = ___CAST(___UWORD, ___ps->mem.alloc_heap_start_);
+        ___UWORD hi = ___CAST(___UWORD, ___ps->mem.alloc_heap_limit_);
+        if (___EXPECT_TRUE(da - lo < hi - lo)) {
+          for (i = 0; i < len; i++)
+            ___WORD_STORE_RELAXED(&dp[i], ___WORD_LOAD_RELAXED(&sp[i]));
+          if (pos >= 0) {
+            ___WORD_STORE_RELAXED(&dp[pos + 1], ___CAST(___WORD, val));
+          } else {
+            ___WORD_STORE_RELAXED(&dp[len], ___CAST(___WORD, key));
+            ___WORD_STORE_RELAXED(&dp[len + 1], ___CAST(___WORD, val));
+          }
+        } else {
+          for (i = 0; i < len; i++) {
+            ___SCMOBJ v = ___CAST(___SCMOBJ, ___WORD_LOAD_RELAXED(&sp[i]));
+            if (___MEM_ALLOCATED(v))
+              ___GC_WRITE_BARRIER(___ps, nxt, &dp[i], v);
+            ___WORD_STORE_RELAXED(&dp[i], ___CAST(___WORD, v));
+          }
+          if (pos >= 0) {
+            if (___MEM_ALLOCATED(val))
+              ___GC_WRITE_BARRIER(___ps, nxt, &dp[pos + 1], val);
+            ___WORD_STORE_RELAXED(&dp[pos + 1], ___CAST(___WORD, val));
+          } else {
+            ___WORD_STORE_RELAXED(&dp[len], ___CAST(___WORD, key));
+            if (___MEM_ALLOCATED(val))
+              ___GC_WRITE_BARRIER(___ps, nxt, &dp[len + 1], val);
+            ___WORD_STORE_RELAXED(&dp[len + 1], ___CAST(___WORD, val));
+          }
+        }
+        {
+          ___SCMOBJ prev = ___gc_atomic_slot_cas(
+            ___ps, buckets, &bvec[idx], cur, nxt, 3,
+            ___EXT(___gc_write_barrier_slow), ___EXT(___gc_satb_barrier_val));
+          if (___EXPECT_TRUE(___EQP(prev, cur))) {
+            if (pos < 0) {
+              ___WORD *cntp = ___BODY_AS(ctb[5], ___tVECTOR);
+              (void)___atomic_uword_fetch_add(
+                ___CAST(___VOLATILE ___WORD*, cntp), ___FIX(1), 2);
+            }
+            ___RESULT = ___TRU;
+          } else {
+            ___RESULT = ___FAL;
+          }
+        }
+      }"
+     ,ct ,key ,val ,nxt)
+    #f))
+
+(declare (not inline))
+(define (%ct-set-slow! ct key val)
+  (let ((buckets (macro-concurrent-table-buckets ct))
+        (cnt (macro-concurrent-table-count ct)))
+    (if (and (macro-concurrent-table-fast-mode ct) (##fixnum? key))
+        (let ((idx (%ct-fixnum-hash key (macro-concurrent-table-mask ct))))
+          (let loop ()
+            (let* ((cur (%slot-load-acq buckets idx))
+                   (pos (%ct-vec-find-eq cur key))
+                   (nxt (%ct-vec-replace-at cur pos key val))
+                   (prev (##vector-cas! buckets idx nxt cur)))
+              (if (##eq? prev cur)
+                  (begin
+                    (if (##not pos)
+                        (%ctr-add-rel! cnt 1))
+                    val)
+                  (loop)))))
+        (let ((idx (%ct-bucket-idx ct key))
+              (eq-fn (macro-concurrent-table-eq-fn ct)))
+          (let loop ()
+            (let* ((cur (%slot-load-acq buckets idx))
+                   (pos (%ct-vec-find cur key eq-fn))
+                   (nxt (%ct-vec-replace-at cur pos key val))
+                   (prev (##vector-cas! buckets idx nxt cur)))
+              (if (##eq? prev cur)
+                  (begin
+                    (if (##not pos)
+                        (%ctr-add-rel! cnt 1))
+                    val)
+                  (loop))))))))
+(declare (inline))
+
 (define (concurrent-table-set! ct key val)
+  (declare (not interrupts-enabled))
   (if (macro-concurrent-table? ct)
-      (let ((buckets (macro-concurrent-table-buckets ct))
-            (cnt (macro-concurrent-table-count ct)))
-        (if (and (macro-concurrent-table-fast-mode ct) (##fixnum? key))
-            (let ((idx (%ct-fixnum-hash key (macro-concurrent-table-mask ct))))
-              (let loop ()
-                (let* ((cur (%slot-load-acq buckets idx))
-                       (pos (%ct-vec-find-eq cur key))
-                       (nxt (%ct-vec-replace-at cur pos key val))
-                       (prev (##vector-cas! buckets idx nxt cur)))
-                  (if (##eq? prev cur)
-                      (begin
-                        (if (##not pos)
-                            (%ctr-add-rel! cnt 1))
-                        val)
-                      (loop)))))
-            (let ((idx (%ct-bucket-idx ct key))
-                  (eq-fn (macro-concurrent-table-eq-fn ct)))
-              (let loop ()
-                (let* ((cur (%slot-load-acq buckets idx))
-                       (pos (%ct-vec-find cur key eq-fn))
-                       (nxt (%ct-vec-replace-at cur pos key val))
-                       (prev (##vector-cas! buckets idx nxt cur)))
-                  (if (##eq? prev cur)
-                      (begin
-                        (if (##not pos)
-                            (%ctr-add-rel! cnt 1))
-                        val)
-                      (loop)))))))
+      (if (and (macro-concurrent-table-fast-mode ct) (##fixnum? key))
+          (let* ((enc (%ct-fixnum-probe-len ct key))
+                 (new-len (if (##fx>= enc 0) enc (##fx- 0 enc)))
+                 (nxt (##make-vector new-len #f)))
+            (if (%ct-fixnum-fill-cas! ct key val nxt)
+                val
+                (%ct-set-slow! ct key val)))
+          (%ct-set-slow! ct key val))
       (%raise-bad-type (macro-type-concurrent-table) concurrent-table-set! ct)))
 
 ;; Atomic functional update: (updater found? old-val) -> new-val.
