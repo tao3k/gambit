@@ -381,7 +381,10 @@
     (test-equal #f (continuation-prompt-available? tb kn))
     (test-equal #f (continuation-prompt-available? ta kc))
     (test-equal #t (continuation-prompt-available? ta kn-nested))
-    (test-equal #t (continuation-prompt-available? tb kn-nested)))
+    (test-equal #t (continuation-prompt-available? tb kn-nested))
+    ;; Consumed one-shot non-composable continuation reports no available prompts
+    (test-equal 'done (call-with-continuation-prompt (lambda () (k1n 'done)) ta))
+    (test-equal #f (continuation-prompt-available? ta k1n)))
 
   ;; `call-in-continuation` with arguments, `call-in`, and `return-to`
   (let ((tag (make-continuation-prompt-tag 'call-in-args)))

@@ -289,18 +289,22 @@
           (else (loop (cdr cur)))))
       (let ((cell (%extract-any-cont-cell cont)))
         (if cell
-            ;; Per SRFI 226, returns #t if `tag` is present in `cont` OR if
-            ;; `cont` is a non-composable continuation delimited by `tag`.
-            (if (and (eq? (%osc-kind-fast cell) 'noncomp)
-                     (eq? (%osc-tag-fast cell) tag))
-                #t
-                (let loop ((cur (%osc-prefix-fast cell)))
-                  (cond
-                    ((null? cur) #f)
-                    ((and (eq? (%pf-kind (car cur)) 'prompt)
-                          (eq? (%pf-tag (car cur)) tag))
-                     #t)
-                    (else (loop (cdr cur))))))
+            ;; Consumed one-shot continuations have cleared state and no live prompts.
+            (if (and (eq? (##closure-code cont) %one-shot-closure-code)
+                     (fx= (%osc-load-state cell) %CONT-ONE-SHOT-CONSUMED))
+                #f
+                ;; Per SRFI 226, returns #t if `tag` is present in `cont` OR if
+                ;; `cont` is a non-composable continuation delimited by `tag`.
+                (if (and (eq? (%osc-kind-fast cell) 'noncomp)
+                         (eq? (%osc-tag-fast cell) tag))
+                    #t
+                    (let loop ((cur (%osc-prefix-fast cell)))
+                      (cond
+                        ((null? cur) #f)
+                        ((and (eq? (%pf-kind (car cur)) 'prompt)
+                              (eq? (%pf-tag (car cur)) tag))
+                         #t)
+                        (else (loop (cdr cur)))))))
             (if (##continuation? cont)
                 #f
                 (error "continuation-prompt-available?: expected continuation" cont))))))
