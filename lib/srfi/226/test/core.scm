@@ -304,5 +304,247 @@
    (* 10 (shift k (+ (k 5) (k 7))))))
 
 ;;;============================================================================
+;;; 7. Opaque Tags & Mark Keys, Default `#f` Handler, Inspection,
+;;;    `call-in-continuation` / `call-in` / `return-to`, `unwind-protect`,
+;;;    `reset-at` / `shift-at`
+
+(let ()
+  ;; Opaque prompt tags and mark keys
+  (let ((pt-a (make-continuation-prompt-tag 'same))
+        (pt-b (make-continuation-prompt-tag 'same))
+        (pt-d (make-continuation-prompt-tag 'default))
+        (mk-a (make-continuation-mark-key 'same))
+        (mk-b (make-continuation-mark-key 'same)))
+    (test-equal #t (equal? pt-a pt-a))
+    (test-equal #f (equal? pt-a pt-b))
+    (test-equal #f (equal? pt-d (default-continuation-prompt-tag)))
+    (test-equal #f (equal? (make-continuation-prompt-tag)
+                           (make-continuation-prompt-tag)))
+    (test-equal #t (continuation-mark-key? mk-a))
+    (test-equal #f (continuation-mark-key? 'not-a-key))
+    (test-equal #t (equal? mk-a mk-a))
+    (test-equal #f (equal? mk-a mk-b))
+    (test-equal #f (equal? (make-continuation-mark-key)
+                           (make-continuation-mark-key))))
+
+  ;; `#f` abort handler selects the default abort handler
+  (let ((tag (make-continuation-prompt-tag 'default-abort)))
+    (test-equal 27
+      (call-with-continuation-prompt
+       (lambda ()
+         (abort-current-continuation
+          tag
+          (lambda ()
+            (abort-current-continuation tag (lambda () 27)))))
+       tag
+       #f))
+    (test-equal #t
+      (with-exception-catcher
+       (lambda (e) (error-exception? e))
+       (lambda ()
+         (call-with-continuation-prompt (lambda () 1) tag 123)
+         #f))))
+
+  ;; Continuation inspection & delimited `continuation-prompt-available?`
+  (let* ((ta (make-continuation-prompt-tag 'inspect-a))
+         (tb (make-continuation-prompt-tag 'inspect-b))
+         (kc (call-with-continuation-prompt
+              (lambda () (call-with-composable-continuation values ta))
+              ta))
+         (k1c (call-with-continuation-prompt
+               (lambda () (call-with-one-shot-composable-continuation values ta))
+               ta))
+         (kn (call-with-continuation-prompt
+              (lambda () (call-with-non-composable-continuation values ta))
+              ta))
+         (k1n (call-with-continuation-prompt
+               (lambda () (call/1cc values ta))
+               ta))
+         (kn-nested (call-with-continuation-prompt
+                     (lambda ()
+                       (call-with-continuation-prompt
+                        (lambda () (call-with-non-composable-continuation values ta))
+                        tb))
+                     ta)))
+    (test-equal #t (continuation? kc))
+    (test-equal #f (non-composable-continuation? kc))
+    (test-equal #t (continuation? k1c))
+    (test-equal #f (non-composable-continuation? k1c))
+    (test-equal #t (continuation? kn))
+    (test-equal #t (non-composable-continuation? kn))
+    (test-equal #t (continuation? k1n))
+    (test-equal #t (non-composable-continuation? k1n))
+    (test-equal #f (continuation? values))
+    (test-equal #f (non-composable-continuation? values))
+    (test-equal #t (continuation-prompt-available? ta kn))
+    (test-equal #t (continuation-prompt-available? ta k1n))
+    (test-equal #f (continuation-prompt-available? tb kn))
+    (test-equal #f (continuation-prompt-available? ta kc))
+    (test-equal #t (continuation-prompt-available? ta kn-nested))
+    (test-equal #t (continuation-prompt-available? tb kn-nested)))
+
+  ;; `call-in-continuation` with arguments, `call-in`, and `return-to`
+  (let ((tag (make-continuation-prompt-tag 'call-in-args)))
+    (test-equal 42
+      (call-with-continuation-prompt
+       (lambda ()
+         (call-with-non-composable-continuation
+          (lambda (k) (call-in-continuation k + 20 22))
+          tag))
+       tag))
+    (test-equal 15
+      (call-with-continuation-prompt
+       (lambda ()
+         (call-with-non-composable-continuation
+          (lambda (k) (call-in-continuation k + 1 2 3 4 5))
+          tag))
+       tag))
+    (test-equal 142
+      (let ((c #f))
+        (call-with-continuation-prompt
+         (lambda ()
+           (+ 100 (call-with-composable-continuation (lambda (k) (set! c k) 0) tag)))
+         tag)
+        (call-in-continuation c + 20 22)))
+    (test-equal 30
+      (call-with-continuation-prompt
+       (lambda ()
+         (call/1cc (lambda (k) (call-in-continuation k * 5 6)) tag))
+       tag))
+    (test-equal 99
+      (call-with-continuation-prompt
+       (lambda ()
+         (call-with-non-composable-continuation
+          (lambda (k) (call-in k + 40 59))
+          tag))
+       tag))
+    (let ((kc (call-with-continuation-prompt
+               (lambda () (call-with-composable-continuation values tag))
+               tag)))
+      (test-equal #t
+        (with-exception-catcher
+         (lambda (e) (error-exception? e))
+         (lambda () (call-in kc values 1) #f)))
+      (test-equal #t
+        (with-exception-catcher
+         (lambda (e) (error-exception? e))
+         (lambda () (return-to kc 1) #f))))
+    (test-equal '()
+      (call-with-values
+       (lambda ()
+         (call-with-continuation-prompt
+          (lambda () (call-with-non-composable-continuation (lambda (k) (return-to k)) tag))
+          tag))
+       list))
+    (test-equal 77
+      (call-with-continuation-prompt
+       (lambda () (call-with-non-composable-continuation (lambda (k) (return-to k 77)) tag))
+       tag))
+    (test-equal '(1 2 3 4 5)
+      (call-with-values
+       (lambda ()
+         (call-with-continuation-prompt
+          (lambda () (call-with-non-composable-continuation (lambda (k) (return-to k 1 2 3 4 5)) tag))
+          tag))
+       list)))
+
+  ;; `unwind-protect`, `reset-at`, and `shift-at`
+  (let ((log '())
+        (tag (make-continuation-prompt-tag 'up-tag)))
+    (test-equal '(10 20)
+      (call-with-values
+       (lambda ()
+         (unwind-protect (values 10 20)
+           (set! log (cons 'normal-cleanup log))))
+       list))
+    (test-equal '(normal-cleanup) log)
+    (set! log '())
+    (test-equal 'aborted
+      (call-with-continuation-prompt
+       (lambda ()
+         (unwind-protect
+           (abort-current-continuation tag 'aborted)
+           (set! log (cons 'abort-cleanup log))))
+       tag
+       (lambda (v) v)))
+    (test-equal '(abort-cleanup) log)
+    (test-equal #t
+      (with-exception-catcher
+       (lambda (e) (error-exception? e))
+       (lambda ()
+         (call-with-continuation-prompt
+          (lambda ()
+            (unwind-protect
+              (call-with-composable-continuation (lambda (k) k) tag)
+              (set! log (cons 'barrier-cleanup log))))
+          tag)
+         #f)))
+    (let ((ta (make-continuation-prompt-tag 'sr-a))
+          (tb (make-continuation-prompt-tag 'sr-b))
+          (evals 0))
+      (test-equal 15
+        (reset-at ta
+          (+ 1 (shift-at (begin (set! evals (+ evals 1)) ta) k (k (k 13))))))
+      (test-equal 1 evals)
+      (test-equal '(a b 10)
+        (reset-at ta
+          (cons 'a
+                (reset-at tb
+                  (cons 'b
+                        (shift-at ta k (k (list 10))))))))))
+
+  ;; One-shot condition type, lifecycle state predicates, and strict capture
+  (let* ((ta (make-continuation-prompt-tag 'os-a))
+         (tb (make-continuation-prompt-tag 'os-b))
+         (kc #f)
+         (kn #f))
+    (call-with-continuation-prompt
+     (lambda ()
+       (+ 1 (call-with-one-shot-composable-continuation
+             (lambda (k) (set! kc k) 0)
+             ta)))
+     ta)
+    (call-with-continuation-prompt
+     (lambda ()
+       (call-with-one-shot-non-composable-continuation
+        (lambda (k) (set! kn k) 'init)
+        ta))
+     ta)
+    (test-equal #t (one-shot-composable-continuation? kc))
+    (test-equal #f (one-shot-non-composable-continuation? kc))
+    (test-equal #f (one-shot-composable-continuation? kn))
+    (test-equal #t (one-shot-non-composable-continuation? kn))
+    (test-equal 'live (one-shot-continuation-state kc))
+    (test-equal #f (one-shot-continuation-promoted? kc))
+    (test-equal #f (one-shot-continuation-state values))
+    ;; Strict custom-tag prompt check on call-with-one-shot-non-composable-continuation
+    (test-equal #t
+      (with-exception-catcher
+       (lambda (e) (error-exception? e))
+       (lambda ()
+         (call-with-one-shot-non-composable-continuation (lambda (k) k) tb)
+         #f)))
+    ;; Consuming kc transitions live -> consumed and raises consumed-continuation-error?
+    (test-equal 10 (kc 9))
+    (test-equal 'consumed (one-shot-continuation-state kc))
+    (test-equal #t
+      (with-exception-catcher
+       (lambda (e) (consumed-continuation-error? e))
+       (lambda () (kc 1) #f)))
+    (test-equal #t
+      (with-exception-catcher
+       (lambda (e) (and (consumed-continuation-error? e)
+                        (eq? (consumed-continuation-error-continuation e) kc)))
+       (lambda () (promote-one-shot-continuation! kc) #f)))
+    (test-equal '()
+      (continuation-mark-set->list (continuation-marks kc ta) 'mk))
+    ;; Promoting kn transitions live -> promoted
+    (test-equal #t (promote-one-shot-continuation! kn))
+    (test-equal 'promoted (one-shot-continuation-state kn))
+    (test-equal #t (one-shot-continuation-promoted? kn))
+    (test-equal #f (one-shot-continuation-consumed? kn))
+    (test-equal 55 (call-with-continuation-prompt (lambda () (kn 55)) ta))))
+
+;;;============================================================================
 
 ;;;============================================================================

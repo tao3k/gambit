@@ -20,6 +20,9 @@
   %make-prompt-tag
   %prompt-tag-name
   %default-prompt-tag
+  %make-mark-key
+  %mark-key-name
+  %make-consumed-continuation-error
   %mc-frame
   %mc-frame?
   %tc-state
@@ -70,9 +73,12 @@
   %pf-eh-scope-set!
   %pf-unwind-hook
   %pf-unwind-hook-set!
+  %make-mark-set-2
   %make-mark-set
   %mark-set-frames
+  %mark-set-prompts
   %one-shot-cell
+  %make-one-shot-cell-9
   %make-one-shot-cell
   %one-shot-cell?
   %osc-state
@@ -83,6 +89,7 @@
   %osc-barriers
   %osc-handlers
   %osc-tag
+  %osc-denv-delta
   %osc-cas-state!
   %osc-load-state
   %osc-kind-fast
@@ -97,7 +104,11 @@
   %osc-handlers-fast
   %osc-handlers-set!
   %osc-tag-fast
+  %osc-denv-delta-fast
+  %osc-denv-delta-set!
   %osc-clear-consumed!
+  %mc-relativize-prefix-denv
+  %mc-pack-denv-delta
   %freeze-mc-frame!
   %mc-try-reclaim-return!
   %return-oneshot-same-dynwind!))
@@ -160,13 +171,26 @@
   %invoke-composable-thunk
   %invoke-noncomp-thunk
   %invoke-raw-thunk
-  %call-in-one-shot-cell))
+  %call-in-one-shot-cell
+  %call-in-continuation-thunk))
 
 (##namespace ("srfi/226/marks#"
   %mark-pop-ra
   %alist-replace
+  %alist-replace-many
+  %pop-mark-frame-by-id
   %mark-pop-frame
   %mark-push-and-run!
-  %mark-dispatch))
+  %mark-dispatch
+  %marks-dispatch
+  %marks-tail-matches-prefix?
+  %marks-slice-until-stop
+  %list-prefix-len
+  %take-n-frames
+  %collect-prompt-stops-live
+  %collect-prompt-stops-captured
+  %mark-set-frames-for-tag
+  %immediate-mark-dispatch-default-f
+  %immediate-mark-dispatch))
 
 ;;;============================================================================

@@ -24,7 +24,8 @@
 (##include "~~lib/_thread#.scm")
 (##namespace (""
   dynamic-wind
-  error))
+  error
+  raise))
 (##include "226#.scm")
 (##include "_internal#.scm")
 

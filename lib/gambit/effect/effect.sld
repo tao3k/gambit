@@ -10,7 +10,7 @@
 
 (define-library (gambit effect)
 
-  (import (gambit)
+  (import (except (gambit) continuation?)
           (srfi 226)
           (srfi 230))
 

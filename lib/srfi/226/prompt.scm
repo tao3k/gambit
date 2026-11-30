@@ -262,36 +262,48 @@
       (error "call-with-continuation-prompt: expected procedure" proc))
   (if (not (or (eq? tag %default-prompt-tag) (continuation-prompt-tag? tag)))
       (error "call-with-continuation-prompt: expected continuation-prompt-tag" tag))
-  (if (not (or (eq? handler %DEFAULT-PROMPT-HANDLER) (procedure? handler)))
-      (error "call-with-continuation-prompt: expected handler procedure" handler))
-  (let ((cur-eh (macro-current-exception-handler)))
-    (if (%mc-eh-trampoline? cur-eh)
-        (##continuation-capture %prompt-cont! proc tag handler)
-        (let* ((st (%tc-current))
-               (cur-denv (macro-thread-denv (macro-current-thread)))
-               (tdenv (%mc-ensure-tramp-denv st cur-denv cur-eh)))
-          (##dynamic-env-bind
-           tdenv
-           (lambda ()
-             (##continuation-capture %prompt-cont-scoped! proc tag handler)))))))
+  (let ((h (if (not handler) %DEFAULT-PROMPT-HANDLER handler)))
+    (if (not (or (eq? h %DEFAULT-PROMPT-HANDLER) (procedure? h)))
+        (error "call-with-continuation-prompt: expected handler procedure or #f" handler))
+    (let ((cur-eh (macro-current-exception-handler)))
+      (if (%mc-eh-trampoline? cur-eh)
+          (##continuation-capture %prompt-cont! proc tag h)
+          (let* ((st (%tc-current))
+                 (cur-denv (macro-thread-denv (macro-current-thread)))
+                 (tdenv (%mc-ensure-tramp-denv st cur-denv cur-eh)))
+            (##dynamic-env-bind
+             tdenv
+             (lambda ()
+               (##continuation-capture %prompt-cont-scoped! proc tag h))))))))
 
 (define (continuation-prompt-available? tag #!optional (cont %ABSENT))
   (if (not (or (eq? tag %default-prompt-tag) (continuation-prompt-tag? tag)))
       (error "continuation-prompt-available?: expected continuation-prompt-tag" tag))
-  (let ((frames
-         (if (eq? cont %ABSENT)
-             (%st-mc (%tc-current))
-             (let ((cell (%extract-any-cont-cell cont)))
-               (if cell
-                   (%osc-prefix-fast cell)
-                   (error "continuation-prompt-available?: expected continuation" cont))))))
-    (let loop ((cur frames))
-      (cond
-        ((null? cur) #f)
-        ((and (eq? (%pf-kind (car cur)) 'prompt)
-              (eq? (%pf-tag (car cur)) tag))
-         #t)
-        (else (loop (cdr cur)))))))
+  (if (eq? cont %ABSENT)
+      (let loop ((cur (%st-mc (%tc-current))))
+        (cond
+          ((null? cur) #f)
+          ((and (eq? (%pf-kind (car cur)) 'prompt)
+                (eq? (%pf-tag (car cur)) tag))
+           #t)
+          (else (loop (cdr cur)))))
+      (let ((cell (%extract-any-cont-cell cont)))
+        (if cell
+            ;; Per SRFI 226, returns #t if `tag` is present in `cont` OR if
+            ;; `cont` is a non-composable continuation delimited by `tag`.
+            (if (and (eq? (%osc-kind-fast cell) 'noncomp)
+                     (eq? (%osc-tag-fast cell) tag))
+                #t
+                (let loop ((cur (%osc-prefix-fast cell)))
+                  (cond
+                    ((null? cur) #f)
+                    ((and (eq? (%pf-kind (car cur)) 'prompt)
+                          (eq? (%pf-tag (car cur)) tag))
+                     #t)
+                    (else (loop (cdr cur))))))
+            (if (##continuation? cont)
+                #f
+                (error "continuation-prompt-available?: expected continuation" cont))))))
 
 (define (%invoke-abort-handler handler tag a1 a2 a3 more)
   (if (or (eq? handler %DEFAULT-PROMPT-HANDLER)

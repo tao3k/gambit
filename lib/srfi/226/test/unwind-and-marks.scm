@@ -568,6 +568,80 @@
     (for-each thread-join! threads)
     (test-equal num-threads (atomic-fxbox-ref ok-count))))
 
+;; `with-continuation-marks`, nested prompt mark-set slicing, and
+;; `continuation-mark-set->iterator`.
+(let ((ta (make-continuation-prompt-tag 'ms-a))
+      (tb (make-continuation-prompt-tag 'ms-b))
+      (tc (make-continuation-prompt-tag 'ms-c))
+      (k1 (make-continuation-mark-key 'k1))
+      (k2 (make-continuation-mark-key 'k2)))
+  (test-equal '(#(v1-new v2))
+    (with-continuation-marks ((k1 'v1) (k2 'v2))
+      (with-continuation-mark k1 'v1-new
+        (continuation-mark-set->list* #f (list k1 k2)))))
+  (test-equal 'v1
+    (with-continuation-marks ((k1 'v1) (k2 'v2))
+      (call-with-immediate-continuation-mark k1 values)))
+  (test-equal 'v2
+    (with-continuation-marks ((k1 'v1) (k2 'v2))
+      (call-with-immediate-continuation-mark k2 values)))
+  (test-equal '(none none)
+    (with-continuation-marks ((k1 'v1) (k2 'v2))
+      (list (call-with-immediate-continuation-mark k1 values 'none)
+            (call-with-immediate-continuation-mark k2 values 'none))))
+  (test-equal '(a b)
+    (call-with-values
+     (lambda () (with-continuation-marks () (values 'a 'b)))
+     list))
+  (call-with-continuation-prompt
+   (lambda ()
+     (with-continuation-marks ((k1 'outer1) (k2 'outer2))
+       (call-with-continuation-prompt
+        (lambda ()
+          (with-continuation-mark k1 'inner1
+            (let ((ms (current-continuation-marks ta)))
+              (test-equal '(inner1 outer1) (continuation-mark-set->list ms k1 ta))
+              (test-equal '(inner1)        (continuation-mark-set->list ms k1 tb))
+              (test-equal '(inner1 outer1) (continuation-mark-set->list ms k1 tc))
+              (test-equal '(#(inner1 none) #(outer1 outer2))
+                (continuation-mark-set->list* ms (list k1 k2) 'none ta))
+              (test-equal '(#(inner1 none))
+                (continuation-mark-set->list* ms (list k1 k2) 'none tb))
+              (test-equal 'inner1 (continuation-mark-set-first ms k1 'none tb))
+              (test-equal 'none   (continuation-mark-set-first ms k2 'none tb))
+              (test-equal 'outer2 (continuation-mark-set-first ms k2 'none ta))
+              (let ((it (continuation-mark-set->iterator ms (list k1 k2) 'none ta)))
+                (call-with-values it
+                  (lambda (v1 it2)
+                    (test-equal '#(inner1 none) v1)
+                    (call-with-values it2
+                      (lambda (v2 it3)
+                        (test-equal '#(outer1 outer2) v2)
+                        (call-with-values it3
+                          (lambda (v3 err-th)
+                            (test-equal #f v3)
+                            (test-equal #t
+                              (with-exception-catcher
+                               (lambda (e) (error-exception? e))
+                               (lambda () (err-th) #f)))))))))
+                (call-with-values it
+                  (lambda (v1 _) (test-equal '#(inner1 none) v1)))))))
+        tb)))
+   ta)
+  (let ((captured #f))
+    (call-with-continuation-prompt
+     (lambda ()
+       (with-continuation-mark k1 'outer
+         (call-with-continuation-prompt
+          (lambda ()
+            (with-continuation-mark k1 'inner
+              (call-with-composable-continuation (lambda (k) (set! captured k)) ta)))
+          tb)))
+     ta)
+    (let ((ms (continuation-marks captured ta)))
+      (test-equal '(inner outer) (continuation-mark-set->list ms k1 ta))
+      (test-equal '(inner)       (continuation-mark-set->list ms k1 tb)))))
+
 ;;;============================================================================
 
 ;;;============================================================================

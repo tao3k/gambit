@@ -31,6 +31,13 @@
           (else
            (loop (cdr xs) (cons (car xs) acc)))))))
 
+(define (%alist-replace-many alist kvs)
+  (let loop ((xs kvs) (res alist))
+    (if (null? xs)
+        res
+        (let ((kv (car xs)))
+          (loop (cdr xs) (%alist-replace res (car kv) (cdr kv)))))))
+
 ;; O(1) dynamic mark-frame pop by frame identity (`fid`). Fast-paths the top
 ;; frame in a single pointer compare; unwinds any unpopped inner mark frames
 ;; above `fid`, and leaves `ms` untouched if `fid` is absent.
@@ -52,9 +59,9 @@
         (%st-marks-set! st (cdr ms)))
     res))
 
-(define (%mark-push-and-run! st ms fid kv thunk)
+(define (%mark-push-and-run! st ms fid alist thunk)
   (##declare (not inline))
-  (%st-marks-set! st (cons (cons fid (list kv)) ms))
+  (%st-marks-set! st (cons (cons fid alist) ms))
   (%mark-pop-frame (thunk)))
 
 (define (%mark-dispatch caller-r0 kv thunk)
@@ -71,7 +78,7 @@
           (thunk))
         (let ((cur-eh (macro-current-exception-handler)))
           (if (%mc-eh-trampoline? cur-eh)
-              (%mark-push-and-run! st ms kv kv thunk)
+              (let () (declare (inlining-limit 0)) (%mark-push-and-run! st ms kv (list kv) thunk))
               (let ((entry-dw (macro-denv-dynwind (macro-thread-denv (macro-current-thread)))))
                 (macro-dynamic-bind
                  exception-handler
@@ -87,10 +94,46 @@
                   (lambda (saved)
                     (%st-marks-set! (%tc-current) saved)))
                  (lambda ()
-                   (%mark-push-and-run! st ms kv kv thunk)))))))))
+                   (let () (declare (inlining-limit 0)) (%mark-push-and-run! st ms kv (list kv) thunk))))))))))
+
+(define (%marks-dispatch caller-r0 kvs thunk)
+  (if (null? kvs)
+      (thunk)
+      (let* ((st (%tc-current))
+             (ms (%st-marks st)))
+        (if (and %mark-pop-ra (eq? caller-r0 %mark-pop-ra) (pair? ms))
+            (let ((top (car ms)))
+              (%st-marks-set!
+               st
+               (cons (cons (car top) (%alist-replace-many (cdr top) kvs))
+                     (cdr ms)))
+              (thunk))
+            (let ((cur-eh (macro-current-exception-handler))
+                  (merged (%alist-replace-many '() kvs)))
+              (if (%mc-eh-trampoline? cur-eh)
+                  (let () (declare (inlining-limit 0)) (%mark-push-and-run! st ms kvs merged thunk))
+                  (let ((entry-dw (macro-denv-dynwind (macro-thread-denv (macro-current-thread)))))
+                    (macro-dynamic-bind
+                     exception-handler
+                     (%mc-make-cleanup-eh
+                      cur-eh
+                      entry-dw
+                      (lambda ()
+                        (let* ((cst (%tc-current))
+                               (saved (%st-marks cst))
+                               (rest (%pop-mark-frame-by-id saved kvs)))
+                          (%st-marks-set! cst rest)
+                          saved))
+                      (lambda (saved)
+                        (%st-marks-set! (%tc-current) saved)))
+                     (lambda ()
+                       (let () (declare (inlining-limit 0)) (%mark-push-and-run! st ms kvs merged thunk)))))))))))
 
 (define (%call-with-continuation-mark key val thunk)
   (##tail-call-with-r0 %mark-dispatch (cons key val) thunk))
+
+(define (%call-with-continuation-marks kvs thunk)
+  (##tail-call-with-r0 %marks-dispatch kvs thunk))
 
 ;; Capture the exact Gambit C return label of `(thunk)` inside `%mark-push-and-run!`
 ;; once at module load time so tail-recursive `with-continuation-mark` and
@@ -126,19 +169,81 @@
           (else
            (loop (cdr xs) (cons (car xs) acc)))))))
 
+(define (%list-prefix-len xs stop-tail)
+  (let loop ((cur xs) (n 0))
+    (cond
+      ((eq? cur stop-tail) n)
+      ((null? cur) #f)
+      (else (loop (cdr cur) (fx+ n 1))))))
+
+(define (%take-n-frames xs n)
+  (let loop ((cur xs) (k n) (acc '()))
+    (if (or (fx<= k 0) (null? cur))
+        (reverse acc)
+        (loop (cdr cur) (fx- k 1) (cons (car cur) acc)))))
+
+;; Record intermediate prompt boundaries in `prefix` as `(tag . frame-count)`
+;; relative to live `all-marks`. Zero allocation when `prefix` is empty.
+(define (%collect-prompt-stops-live prefix all-marks)
+  (if (null? prefix)
+      '()
+      (let loop ((fs prefix) (acc '()))
+        (if (null? fs)
+            (reverse acc)
+            (let ((f (car fs)))
+              (if (eq? (%pf-kind f) 'prompt)
+                  (let ((n (%list-prefix-len all-marks (%pf-marks f))))
+                    (loop (cdr fs)
+                          (if n (cons (cons (%pf-tag f) n) acc) acc)))
+                  (loop (cdr fs) acc)))))))
+
+;; Record intermediate prompt boundaries in `prefix` as `(tag . frame-count)`
+;; relative to captured `marks` (handles both raw `eq?`-shared tails and
+;; relativized copied mark prefixes).
+(define (%collect-prompt-stops-captured prefix marks)
+  (if (null? prefix)
+      '()
+      (let ((total (length marks)))
+        (let loop ((fs prefix) (acc '()))
+          (if (null? fs)
+              (reverse acc)
+              (let ((f (car fs)))
+                (if (eq? (%pf-kind f) 'prompt)
+                    (let* ((pfm (%pf-marks f))
+                           (n (or (%list-prefix-len marks pfm)
+                                  (let ((d (fx- total (length pfm))))
+                                    (if (fx< d 0) 0 d)))))
+                      (loop (cdr fs) (cons (cons (%pf-tag f) n) acc)))
+                    (loop (cdr fs) acc))))))))
+
+;; Slice a `continuation-mark-set`'s frames up to the nearest recorded
+;; intermediate prompt matching `tag`, if any (SRFI 226 §Continuation Marks).
+(define (%mark-set-frames-for-tag ms tag)
+  (let ((prompts (%mark-set-prompts ms))
+        (frames (%mark-set-frames ms)))
+    (if (null? prompts)
+        frames
+        (let ((hit (assq tag prompts)))
+          (if hit
+              (%take-n-frames frames (cdr hit))
+              frames)))))
+
 (define (current-continuation-marks #!optional (tag %default-prompt-tag))
   (if (not (or (eq? tag %default-prompt-tag) (continuation-prompt-tag? tag)))
       (error "current-continuation-marks: expected continuation-prompt-tag" tag))
   (let* ((st (%tc-current))
-         (mc (%st-mc st)))
+         (mc (%st-mc st))
+         (all-marks (%st-marks st)))
     (if (and (pair? mc)
              (eq? (%pf-kind (car mc)) 'prompt)
              (eq? (%pf-tag (car mc)) tag))
-        (%make-mark-set (%list-prefix-until (%st-marks st) (%pf-marks (car mc))))
+        (%make-mark-set (%list-prefix-until all-marks (%pf-marks (car mc))) '())
         (let ((found (%mc-find-tail-slow mc tag)))
           (if found
-              (%make-mark-set (%list-prefix-until (%st-marks st) (%pf-marks (cadr found))))
-              (%make-mark-set (%st-marks st)))))))
+              (%make-mark-set (%list-prefix-until all-marks (%pf-marks (cadr found)))
+                              (%collect-prompt-stops-live (car found) all-marks))
+              (%make-mark-set all-marks
+                              (%collect-prompt-stops-live mc all-marks)))))))
 
 (define (continuation-marks cont #!optional (tag %default-prompt-tag))
   (if (not (or (eq? tag %default-prompt-tag) (continuation-prompt-tag? tag)))
@@ -149,13 +254,15 @@
      => (lambda (cell)
           (let* ((marks (%osc-marks-fast cell))
                  (prefix (%osc-prefix-fast cell)))
-            (if (or (null? marks) (null? prefix))
-                (%make-mark-set marks)
+            (if (null? prefix)
+                (%make-mark-set marks '())
                 (let ((found (%mc-find-tail-slow prefix tag)))
                   (if found
-                      (%make-mark-set
-                       (%marks-slice-until-stop marks (%pf-marks (cadr found))))
-                      (%make-mark-set marks)))))))
+                      (let ((sliced (%marks-slice-until-stop marks (%pf-marks (cadr found)))))
+                        (%make-mark-set sliced
+                                        (%collect-prompt-stops-captured (car found) sliced)))
+                      (%make-mark-set marks
+                                      (%collect-prompt-stops-captured prefix marks))))))))
     ((or (not cont) (##continuation? cont))
      (current-continuation-marks tag))
     (else
@@ -165,8 +272,8 @@
   (if (not (or (eq? tag %default-prompt-tag) (continuation-prompt-tag? tag)))
       (error "continuation-mark-set->list: expected continuation-prompt-tag" tag))
   (let ((frames (if (continuation-mark-set? mark-set)
-                    (%mark-set-frames mark-set)
-                    (%mark-set-frames (continuation-marks mark-set tag)))))
+                    (%mark-set-frames-for-tag mark-set tag)
+                    (%mark-set-frames-for-tag (continuation-marks mark-set tag) tag))))
     (let loop ((fs frames) (acc '()))
       (if (null? fs)
           (reverse acc)
@@ -183,8 +290,8 @@
   (if (not (or (eq? tag %default-prompt-tag) (continuation-prompt-tag? tag)))
       (error "continuation-mark-set->list*: expected continuation-prompt-tag" tag))
   (let ((frames (if (continuation-mark-set? mark-set)
-                    (%mark-set-frames mark-set)
-                    (%mark-set-frames (continuation-marks mark-set tag))))
+                    (%mark-set-frames-for-tag mark-set tag)
+                    (%mark-set-frames-for-tag (continuation-marks mark-set tag) tag)))
         (n (length key-list)))
     (let loop ((fs frames) (acc '()))
       (if (null? fs)
@@ -203,6 +310,19 @@
             (loop (cdr fs)
                   (if found? (cons vec acc) acc)))))))
 
+(define (continuation-mark-set->iterator mark-set key-list
+                                         #!optional
+                                         (none-v #f)
+                                         (tag %default-prompt-tag))
+  (let ((lst (continuation-mark-set->list* mark-set key-list none-v tag)))
+    (let make-iter ((xs lst))
+      (lambda ()
+        (if (null? xs)
+            (values #f
+                    (lambda ()
+                      (error "continuation-mark-set->iterator: attempt to iterate past the end")))
+            (values (car xs) (make-iter (cdr xs))))))))
+
 (define (continuation-mark-set-first mark-set key
                                      #!optional
                                      (none-v #f)
@@ -210,8 +330,8 @@
   (if (not (or (eq? tag %default-prompt-tag) (continuation-prompt-tag? tag)))
       (error "continuation-mark-set-first: expected continuation-prompt-tag" tag))
   (let ((frames (if (continuation-mark-set? mark-set)
-                    (%mark-set-frames mark-set)
-                    (%mark-set-frames (continuation-marks mark-set tag)))))
+                    (%mark-set-frames-for-tag mark-set tag)
+                    (%mark-set-frames-for-tag (continuation-marks mark-set tag) tag))))
     (let loop ((fs frames))
       (if (null? fs)
           none-v

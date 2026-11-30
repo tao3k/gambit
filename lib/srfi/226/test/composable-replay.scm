@@ -636,6 +636,176 @@
     (for-each thread-join! threads)
     (test-equal num-threads (atomic-fxbox-ref ok-count))))
 
+;; Delimited dynamic environment (parameterization) rebasing across
+;; composable, one-shot, non-composable, nested prompt, port, and SMP replays.
+(let ()
+  ;; Parameterization outside a prompt is excluded from composable continuations
+  (let ((p (make-parameter 1))
+        (c #f))
+    (parameterize ((p 2))
+      (call-with-continuation-prompt
+       (lambda ()
+         (call-with-composable-continuation (lambda (k) (set! c k)))
+         (p))))
+    (test-equal '(1 3)
+      (list (c) (parameterize ((p 3)) (c)))))
+
+  ;; One-shot composable continuation
+  (let ((p (make-parameter 1))
+        (c1 #f)
+        (c2 #f))
+    (parameterize ((p 2))
+      (call-with-continuation-prompt
+       (lambda ()
+         (call-with-one-shot-composable-continuation (lambda (k) (set! c1 k)))
+         (p))))
+    (parameterize ((p 2))
+      (call-with-continuation-prompt
+       (lambda ()
+         (call-with-one-shot-composable-continuation (lambda (k) (set! c2 k)))
+         (p))))
+    (test-equal '(1 3)
+      (list (c1) (parameterize ((p 3)) (c2)))))
+
+  ;; `call-in-continuation` with composable continuation under distinct parameterizations
+  (let ((p (make-parameter 1))
+        (c #f))
+    (parameterize ((p 2))
+      (call-with-continuation-prompt
+       (lambda ()
+         (+ (call-with-composable-continuation (lambda (k) (set! c k) 0))
+            (p)))))
+    (test-equal '(11 33)
+      (list (call-in-continuation c * 2 5)
+            (parameterize ((p 3)) (call-in-continuation c * 3 10)))))
+
+  ;; Inner parameterizations are preserved while outer parameterizations are excluded
+  (let ((p (make-parameter 1))
+        (q (make-parameter 10))
+        (c #f))
+    (parameterize ((p 2))
+      (call-with-continuation-prompt
+       (lambda ()
+         (parameterize ((q 20))
+           (call-with-composable-continuation (lambda (k) (set! c k)))
+           (list (p) (q))))))
+    (test-equal '((1 20) (3 20))
+      (list (c) (parameterize ((p 3)) (c)))))
+
+  ;; Inner parameterization shadowing the same parameter overrides caller binding
+  (let ((p (make-parameter 1))
+        (c #f))
+    (parameterize ((p 2))
+      (call-with-continuation-prompt
+       (lambda ()
+         (parameterize ((p 20))
+           (call-with-composable-continuation (lambda (k) (set! c k)))
+           (p)))))
+    (test-equal '(20 20)
+      (list (c) (parameterize ((p 3)) (c)))))
+
+  ;; Nested inner prompt frames rebase their return continuations onto resumer parameterization
+  (let ((t-out (make-continuation-prompt-tag 'pdelim-out))
+        (t-in  (make-continuation-prompt-tag 'pdelim-in))
+        (p (make-parameter 1))
+        (q (make-parameter 10))
+        (c1 #f)
+        (c2 #f))
+    (parameterize ((p 2))
+      (call-with-continuation-prompt
+       (lambda ()
+         (let ((v (call-with-continuation-prompt
+                   (lambda ()
+                     (call-with-composable-continuation (lambda (k) (set! c1 k)) t-out)
+                     (p))
+                   t-in)))
+           (list v (p))))
+       t-out))
+    (test-equal '((1 1) (3 3))
+      (list (c1) (parameterize ((p 3)) (c1))))
+    (parameterize ((p 2))
+      (call-with-continuation-prompt
+       (lambda ()
+         (parameterize ((q 20))
+           (let ((v (call-with-continuation-prompt
+                     (lambda ()
+                       (call-with-composable-continuation (lambda (k) (set! c2 k)) t-out)
+                       (list (p) (q)))
+                     t-in)))
+             (list v (list (p) (q))))))
+       t-out))
+    (test-equal '(((1 20) (1 20)) ((3 20) (3 20)))
+      (list (c2) (parameterize ((p 3)) (c2)))))
+
+  ;; Non-composable continuations rebase onto the active target prompt's parameterization
+  (let ((tag (make-continuation-prompt-tag 'pdelim-noncomp))
+        (p (make-parameter 1))
+        (kn #f)
+        (k1 #f))
+    (parameterize ((p 2))
+      (call-with-continuation-prompt
+       (lambda ()
+         (call-with-non-composable-continuation (lambda (k) (set! kn k)) tag)
+         (p))
+       tag))
+    (parameterize ((p 2))
+      (call-with-continuation-prompt
+       (lambda ()
+         (call/1cc (lambda (k) (set! k1 k)) tag)
+         (p))
+       tag))
+    (test-equal '(3 4)
+      (list (parameterize ((p 3))
+              (call-with-continuation-prompt (lambda () (kn)) tag))
+            (parameterize ((p 4))
+              (call-with-continuation-prompt (lambda () (k1)) tag)))))
+
+  ;; Built-in port parameters follow prompt delimiting
+  (let ((c #f)
+        (sp-outer (open-output-string))
+        (sp-call  (open-output-string)))
+    (parameterize ((current-output-port sp-outer))
+      (call-with-continuation-prompt
+       (lambda ()
+         (call-with-composable-continuation (lambda (k) (set! c k)))
+         (display "hi"))))
+    (parameterize ((current-output-port sp-call))
+      (c))
+    (test-equal "hi" (get-output-string sp-outer))
+    (test-equal "hi" (get-output-string sp-call)))
+
+  ;; Multi-core SMP concurrent parameterization rebasing under GC
+  (let* ((p (make-parameter 0))
+         (q (make-parameter 100))
+         (c #f)
+         (nthreads (max 4 (##current-vm-processor-count)))
+         (iters 40))
+    (parameterize ((p -999))
+      (call-with-continuation-prompt
+       (lambda ()
+         (parameterize ((q 200))
+           (call-with-composable-continuation (lambda (k) (set! c k)))
+           (cons (p) (q))))))
+    (let ((threads
+           (let loop ((i 0) (acc '()))
+             (if (fx= i nthreads)
+                 acc
+                 (let* ((tid (fx+ i 1))
+                        (th (make-thread
+                             (lambda ()
+                               (let iloop ((j 0) (ok? #t))
+                                 (if (fx= j iters)
+                                     ok?
+                                     (let ((val (parameterize ((p (fx+ (fx* tid 1000) j)))
+                                                  (if (fx= (fxmodulo j 13) 0) (##gc))
+                                                  (c))))
+                                       (iloop (fx+ j 1)
+                                              (and ok?
+                                                   (equal? val (cons (fx+ (fx* tid 1000) j) 200)))))))))))
+                   (thread-start! th)
+                   (loop (fx+ i 1) (cons th acc)))))))
+      (for-each (lambda (th) (test-equal #t (thread-join! th))) threads))))
+
 ;;;============================================================================
 
 ;;;============================================================================

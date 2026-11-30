@@ -83,12 +83,18 @@
 (define (%resume-nontail-oneshot! sub-k val)
   (let* ((st (%tc-fast))
          (frame (%st-rewind-frame st))
-         (saved-mc (cdr (%st-mc st)))
-         (saved-handlers (cdr (%st-handlers st))))
+         (mc (%st-mc st))
+         (orig-pframe (car mc))
+         (saved-mc (cdr mc))
+         (saved-handlers (cdr (%st-handlers st)))
+         (rebased-sub-k (%mc-rebase-cont-denv-from-pframe
+                         sub-k
+                         orig-pframe
+                         (macro-thread-denv (macro-current-thread)))))
     (%st-rewind-frame-set! st #f)
     (%st-mc-set! st saved-mc)
     (%st-handlers-set! st saved-handlers)
-    (##continuation-capture %resume-nontail-oneshot-cont! sub-k frame val)))
+    (##continuation-capture %resume-nontail-oneshot-cont! rebased-sub-k frame val)))
 
 ;; Zero-frame tail-called leaf: attempts SATB-safe in-place rewind / full-span
 ;; reclaim when in exact handler tail position and `denv` matches.
@@ -133,9 +139,11 @@
 ;; via `##continuation-graft` when crossing `dynamic-wind` frames.
 (define (%resume-checked-1! caller-k ek v1 clear?)
   (let* ((st (%tc-fast))
+         (caller-denv (macro-thread-denv (macro-current-thread)))
          (cur-eh (macro-current-exception-handler))
          (eh-scope (if (%mc-eh-trampoline? cur-eh) #f cur-eh))
-         (sub-k (%ec-sub-k ek))
+         (orig-pframe (%ec-pframe ek))
+         (sub-k (%mc-rebase-cont-denv-from-pframe (%ec-sub-k ek) orig-pframe caller-denv))
          (prefix (%ec-prefix ek))
          (cap-marks (%ec-marks ek))
          (cap-handlers (%ec-handlers ek))
@@ -157,10 +165,13 @@
     (let* ((new-marks (if (null? cap-marks) saved-marks (append cap-marks saved-marks)))
            (base-handlers (cons frame saved-handlers))
            (new-handlers (if (null? cap-handlers) base-handlers (append cap-handlers base-handlers)))
-           (rprefix (%mc-rebase-prefix prefix
-                                       cap-marks new-marks saved-marks
-                                       '() saved-barriers saved-barriers
-                                       cap-handlers new-handlers base-handlers)))
+           (rprefix (%mc-rebase-prefix-denv-from-pframe!
+                     (%mc-rebase-prefix prefix
+                                        cap-marks new-marks saved-marks
+                                        '() saved-barriers saved-barriers
+                                        cap-handlers new-handlers base-handlers)
+                     orig-pframe
+                     caller-denv)))
       (if (eq? (macro-denv-dynwind (macro-thread-denv (macro-current-thread)))
                (macro-denv-dynwind (##continuation-denv sub-k)))
           (begin
@@ -211,9 +222,11 @@
       (##continuation-capture
        (lambda (caller-k)
          (let* ((st (%tc-fast))
+                (caller-denv (macro-thread-denv (macro-current-thread)))
                 (cur-eh (macro-current-exception-handler))
                 (eh-scope (if (%mc-eh-trampoline? cur-eh) #f cur-eh))
-                (sub-k (%ec-sub-k ek))
+                (orig-pframe (%ec-pframe ek))
+                (sub-k (%mc-rebase-cont-denv-from-pframe (%ec-sub-k ek) orig-pframe caller-denv))
                 (prefix (%ec-prefix ek))
                 (cap-marks (%ec-marks ek))
                 (cap-handlers (%ec-handlers ek))
@@ -235,10 +248,13 @@
            (let* ((new-marks (if (null? cap-marks) saved-marks (append cap-marks saved-marks)))
                   (base-handlers (cons frame saved-handlers))
                   (new-handlers (if (null? cap-handlers) base-handlers (append cap-handlers base-handlers)))
-                  (rprefix (%mc-rebase-prefix prefix
-                                              cap-marks new-marks saved-marks
-                                              '() saved-barriers saved-barriers
-                                              cap-handlers new-handlers base-handlers)))
+                  (rprefix (%mc-rebase-prefix-denv-from-pframe!
+                            (%mc-rebase-prefix prefix
+                                               cap-marks new-marks saved-marks
+                                               '() saved-barriers saved-barriers
+                                               cap-handlers new-handlers base-handlers)
+                            orig-pframe
+                            caller-denv)))
              (if (eq? (macro-denv-dynwind (macro-thread-denv (macro-current-thread)))
                       (macro-denv-dynwind (##continuation-denv sub-k)))
                  (begin
@@ -347,9 +363,11 @@
   (##continuation-capture
    (lambda (caller-k)
      (let* ((st (%tc-fast))
+            (caller-denv (macro-thread-denv (macro-current-thread)))
             (cur-eh (macro-current-exception-handler))
             (eh-scope (if (%mc-eh-trampoline? cur-eh) #f cur-eh))
-            (sub-k (%ec-sub-k ek))
+            (orig-pframe (%ec-pframe ek))
+            (sub-k (%mc-rebase-cont-denv-from-pframe (%ec-sub-k ek) orig-pframe caller-denv))
             (prefix (%ec-prefix ek))
             (cap-marks (%ec-marks ek))
             (cap-handlers (%ec-handlers ek))
@@ -371,10 +389,13 @@
        (let* ((new-marks (if (null? cap-marks) saved-marks (append cap-marks saved-marks)))
               (base-handlers (cons frame saved-handlers))
               (new-handlers (if (null? cap-handlers) base-handlers (append cap-handlers base-handlers)))
-              (rprefix (%mc-rebase-prefix prefix
-                                          cap-marks new-marks saved-marks
-                                          '() saved-barriers saved-barriers
-                                          cap-handlers new-handlers base-handlers)))
+              (rprefix (%mc-rebase-prefix-denv-from-pframe!
+                        (%mc-rebase-prefix prefix
+                                           cap-marks new-marks saved-marks
+                                           '() saved-barriers saved-barriers
+                                           cap-handlers new-handlers base-handlers)
+                        orig-pframe
+                        caller-denv)))
          (if (eq? (macro-denv-dynwind (macro-thread-denv (macro-current-thread)))
                   (macro-denv-dynwind (##continuation-denv sub-k)))
              (begin
