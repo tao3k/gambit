@@ -690,10 +690,13 @@
   %io-c-arm!
   %io-c-arm-edge!
   %io-c-disarm!
+  %io-c-wait-driver-ffi!
+  %io-c-driver-free?
+  %io-c-try-acquire-driver!
+  %io-c-abort-driver!
+  %io-c-finish-driver!
   %io-c-has-ready?
-  %io-c-drain-batch!
-  %io-c-ready-fd
-  %io-c-ready-mask
+  %io-c-poll-nowait!
   %io-c-tcp-listen
   %io-c-tcp-accept-nb
   %io-c-tcp-connect-nb
@@ -706,16 +709,24 @@
   %io-reactor?
   %ior-ptr-vec
   %ior-lock
+  %ior-stripes
   %ior-table
   %ior-fd-vec
+  %ior-poll-bufs
+  %ior-rx-bufs
   %ior-stop?
   %ior-stop?-set!
   %ior-thread
   %ior-thread-set!
+  %io-stripe-lock
   %io-find-slot-locked
   %io-get-slot-locked!
   %io-peek-gen-acq
+  %io-prearm-tcp-fd!
   %io-has-ready?
+  %io-dispatch-fd-event!
+  %io-poll-ready!
+  %io-park-and-poll-driver!
   %io-drain-ready!
   %sched-ensure-io-reactor!
   %io-shutdown!
