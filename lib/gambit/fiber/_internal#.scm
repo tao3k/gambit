@@ -661,21 +661,18 @@
 (##namespace ("gambit/fiber/blocking#"
   %make-blocking-pool
   %blocking-pool?
+  %bp-q
   %bp-mtx
   %bp-cv
-  %bp-head
-  %bp-head-set!
-  %bp-tail
-  %bp-tail-set!
-  %bp-closed?
-  %bp-closed?-set!
+  %bp-closed
+  %bp-pending
   %bp-workers
-  %bp-workers-set!
   %bp-busy
-  %bp-busy-set!
+  %bp-idle
   %bp-max-workers
   %bp-threads
   %bp-threads-set!
+  %bp-run-job!
   %bp-worker-loop
   %sched-ensure-blocking-pool!
   %blocking-shutdown!
