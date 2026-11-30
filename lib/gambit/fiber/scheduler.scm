@@ -405,9 +405,7 @@
        (%sched-switch-next! cur-ctx)))))
 
 (define (%sched-any-work-visible? sched)
-  (if (or (fx> (%fxatom-load-seq (%sched-global-pending sched)) 0)
-          (let ((ior (%sched-io sched)))
-            (and ior (%io-has-ready? ior))))
+  (if (fx> (%fxatom-load-seq (%sched-global-pending sched)) 0)
       #t
       (let ((w (%sched-num-workers sched))
             (deques (%sched-deques sched)))
@@ -418,6 +416,23 @@
                   (loop (fx+ i 1)))
               #f)))))
 
+;; Returns #t if this carrier should exit its dispatch loop.
+;; For one-shot run-fibers: exits once (%sched-quiescent? sched) is true.
+;; For persistent fiber-runtime: snapshots monotonic odd/even epoch-seq before
+;; checking quiescence and executes CAS(epoch-seq, e -> e+1) so delayed carriers
+;; from earlier epochs can NEVER prematurely complete a later epoch (ABA-immune).
+(define (%sched-check-quiescent-or-exit! sched)
+  (if (%sched-persistent? sched)
+      (begin
+        (let* ((eseq (%sched-epoch-seq sched))
+               (cur (%fxatom-load-acq eseq)))
+          (if (and (not (fx= (fxand cur 1) 0))
+                   (%sched-quiescent? sched))
+              (if (fx= (%fxatom-cas-seq! eseq cur (fx+ cur 1)) cur)
+                  (%parker-wake-all! (%sched-epoch-parker sched)))))
+        (not (fx= (%fxatom-load-acq (%sched-shutdown sched)) 0)))
+      (%sched-quiescent? sched)))
+
 (define (%worker-dispatch ctx idle-spins)
   (let ((task (%worker-poll-task ctx (fx= idle-spins 0))))
     (if task
@@ -426,7 +441,7 @@
           (if (fx> (%wctx-nursery-batch ctx) 0) (%nursery-flush! ctx))
           (if (%wctx-lifo ctx)
               (%worker-dispatch ctx 0)
-              (if (%sched-quiescent? sched)
+              (if (%sched-check-quiescent-or-exit! sched)
                   (begin
                     (%parker-wake-all! (%sched-parker sched))
                     #!void)
@@ -445,7 +460,7 @@
                                     (thread-yield!)
                                     (let ((seq (%parker-begin-wait! parker)))
                                       (cond
-                                        ((%sched-quiescent? sched)
+                                        ((%sched-check-quiescent-or-exit! sched)
                                          (%parker-abort-wait! parker)
                                          (%parker-wake-all! parker)
                                          #!void)
@@ -483,11 +498,8 @@
        (%wctx-sched-k-set! ctx base-k)
        (%worker-dispatch ctx 0)))))
 
-(define (run-fibers thunk #!key (workers (fiber-performance-core-count)))
-  (if (not (procedure? thunk))
-      (error "run-fibers: expected thunk" thunk))
-  (let* ((w (max 1 (if (fixnum? workers) workers 1)))
-         (pcores (fiber-performance-core-count))
+(define (%create-scheduler w persistent?)
+  (let* ((pcores (fiber-performance-core-count))
          (deques (let ((v (make-vector w #f)))
                    (let loop ((i 0))
                      (if (fx< i w)
@@ -497,7 +509,7 @@
          (spawned-vec (let ((v (make-vector w #f)))
                         (let loop ((i 0))
                           (if (fx< i w)
-                              (begin (##vector-set! v i (%make-padded-fxatom (if (fx= i 0) 1 0)))
+                              (begin (##vector-set! v i (%make-padded-fxatom 0))
                                      (loop (fx+ i 1)))))
                         v))
          (completed-vec (let ((v (make-vector w #f)))
@@ -508,17 +520,42 @@
                           v))
          (global-q (make-lf-queue))
          (global-pending (%make-padded-fxatom 0))
-         (root-done (%make-fxatom 0))
+         (root-done (%make-fxatom (if persistent? 1 0)))
          (root-box (cons #f #f))
          (searching (%make-padded-fxatom 0))
          (max-searching (max 1 (fxarithmetic-shift-right w 1)))
          (parker (%make-parker))
-         (sched (%make-scheduler w deques global-q global-pending
-                                 spawned-vec completed-vec root-done root-box
-                                 searching max-searching parker pcores
-                                 (%make-fxatom 0) #f
-                                 (%make-fxatom 0) #f
-                                 (%make-fxatom 0) #f)))
+         (ext-spawned (%make-padded-fxatom (if persistent? 0 1)))
+         (shutdown (%make-fxatom 0))
+         (epoch-seq (%make-fxatom 0)) ;; even (2k)=IDLE, odd (2k+1)=RUNNING
+         (epoch-parker (if persistent? (%make-parker) #f)))
+    (%make-scheduler w deques global-q global-pending
+                     spawned-vec completed-vec root-done root-box
+                     searching max-searching parker pcores
+                     (%make-fxatom 0) #f
+                     (%make-fxatom 0) #f
+                     (%make-fxatom 0) #f
+                     ext-spawned persistent? shutdown epoch-seq epoch-parker)))
+
+(define (%start-scheduler-threads sched)
+  (let ((w (%sched-num-workers sched)))
+    (let loop ((i 0) (acc '()))
+      (if (fx= i w)
+          acc
+          (loop (fx+ i 1)
+                (cons (thread-start!
+                       (make-thread
+                        (lambda () (%worker-loop sched i))))
+                      acc))))))
+
+(define (run-fibers thunk #!key (workers (fiber-performance-core-count)))
+  (if (not (procedure? thunk))
+      (error "run-fibers: expected thunk" thunk))
+  (let* ((w (max 1 (if (fixnum? workers) workers 1)))
+         (sched (%create-scheduler w #f))
+         (root-box (%sched-root-box sched))
+         (root-done (%sched-root-done sched))
+         (parker (%sched-parker sched)))
     (%sched-enqueue-global!
      sched
      (lambda ()
@@ -534,15 +571,7 @@
             (set-cdr! root-box res)
             (%fxatom-set-rel! root-done 1)
             (%parker-wake-all! parker))))))
-    (let ((threads
-           (let loop ((i 0) (acc '()))
-             (if (fx= i w)
-                 acc
-                 (loop (fx+ i 1)
-                       (cons (thread-start!
-                              (make-thread
-                               (lambda () (%worker-loop sched i))))
-                             acc))))))
+    (let ((threads (%start-scheduler-threads sched)))
       (with-exception-catcher
        (lambda (e)
          (%io-shutdown! sched)
@@ -559,5 +588,140 @@
     (if (car root-box)
         (cdr root-box)
         (raise (cdr root-box)))))
+
+;;;----------------------------------------------------------------------------
+;;; Persistent Multi-Epoch Fiber Runtime (Reusable Carrier Pool & I/O Driver)
+
+(define-type fiber-runtime
+  id: 8B1F3A70-9C24-4D6B-A5E1-F1B000000034
+  constructor: %make-fiber-runtime
+  predicate: fiber-runtime?
+  (sched   %frt-sched)
+  (threads %frt-threads %frt-threads-set!)
+  (gate    %frt-gate)
+  (closed  %frt-closed))
+
+(define (make-fiber-runtime #!key (workers (fiber-performance-core-count)))
+  (let* ((w (max 1 (if (fixnum? workers) workers 1)))
+         (sched (%create-scheduler w #t))
+         (threads (%start-scheduler-threads sched)))
+    (%make-fiber-runtime sched threads (make-mutex 'fiber-runtime) (%make-fxatom 0))))
+
+(define (fiber-runtime-workers rt)
+  (if (not (fiber-runtime? rt))
+      (error "fiber-runtime-workers: expected fiber-runtime" rt))
+  (%sched-num-workers (%frt-sched rt)))
+
+(define (fiber-runtime-closed? rt)
+  (if (not (fiber-runtime? rt))
+      (error "fiber-runtime-closed?: expected fiber-runtime" rt))
+  (not (fx= (%fxatom-load-acq (%frt-closed rt)) 0)))
+
+(define (fiber-runtime-block-on rt thunk)
+  (if (not (fiber-runtime? rt))
+      (error "fiber-runtime-block-on: expected fiber-runtime" rt))
+  (if (not (procedure? thunk))
+      (error "fiber-runtime-block-on: expected thunk" thunk))
+  (if (%worker-ctx? (%carrier-wctx))
+      (error "fiber-runtime-block-on: cannot nest inside an active fiber carrier"))
+  (let ((gate (%frt-gate rt))
+        (sched (%frt-sched rt)))
+    (mutex-lock! gate)
+    (let ((ok? #f)
+          (val #f))
+      (with-exception-catcher
+       (lambda (e)
+         (mutex-unlock! gate)
+         (raise e))
+       (lambda ()
+         (if (not (fx= (%fxatom-load-acq (%frt-closed rt)) 0))
+             (error "fiber-runtime-block-on: runtime is shut down" rt))
+         (let* ((root-box (%sched-root-box sched))
+                (root-done (%sched-root-done sched))
+                (eseq (%sched-epoch-seq sched))
+                (ep (%sched-epoch-parker sched))
+                (parker (%sched-parker sched))
+                (cur (%fxatom-load-acq eseq))
+                (running-seq (fx+ cur 1))
+                (done-seq (fx+ cur 2)))
+           (set-car! root-box #f)
+           (set-cdr! root-box #f)
+           (%fxatom-set-seq! root-done 0)
+           (%fxatom-add-acqrel! (%sched-ext-spawned sched) 1)
+           (%fxatom-set-seq! eseq running-seq)
+           (%sched-enqueue-global!
+            sched
+            (lambda ()
+              (with-exception-catcher
+               (lambda (e)
+                 (set-car! root-box #f)
+                 (set-cdr! root-box e)
+                 (%fxatom-set-rel! root-done 1)
+                 (%parker-wake-all! parker))
+               (lambda ()
+                 (let ((res (thunk)))
+                   (set-car! root-box #t)
+                   (set-cdr! root-box res)
+                   (%fxatom-set-rel! root-done 1)
+                   (%parker-wake-all! parker))))))
+           ;; Dekker wait on epoch-parker until monotonic epoch-seq advances to done-seq
+           (let wlp ((spins 0))
+             (if (fx< (%fxatom-load-acq eseq) done-seq)
+                 (if (fx< spins 8)
+                     (begin
+                       (%idle-pause-c! spins)
+                       (wlp (fx+ spins 1)))
+                     (let ((seq (%parker-begin-wait! ep)))
+                       (if (fx>= (%fxatom-load-acq eseq) done-seq)
+                           (%parker-abort-wait! ep)
+                           (begin
+                             (%parker-finish-wait! ep seq)
+                             (wlp 0)))))))
+           (set! ok? (car root-box))
+           (set! val (cdr root-box))
+           (set-car! root-box #f)
+           (set-cdr! root-box #f))))
+      (mutex-unlock! gate)
+      (if ok? val (raise val)))))
+
+(define (fiber-runtime-shutdown! rt)
+  (if (not (fiber-runtime? rt))
+      (error "fiber-runtime-shutdown!: expected fiber-runtime" rt))
+  (let ((gate (%frt-gate rt))
+        (sched (%frt-sched rt)))
+    (mutex-lock! gate)
+    (with-exception-catcher
+     (lambda (e)
+       (mutex-unlock! gate)
+       (raise e))
+     (lambda ()
+       (if (fx= (%fxatom-cas-seq! (%frt-closed rt) 0 1) 0)
+           (let ((parker (%sched-parker sched))
+                 (ep (%sched-epoch-parker sched))
+                 (threads (%frt-threads rt)))
+             (%fxatom-set-seq! (%sched-shutdown sched) 1)
+             (%parker-wake-all! parker)
+             (for-each thread-join! threads)
+             (%frt-threads-set! rt '())
+             (%io-shutdown! sched)
+             (%blocking-shutdown! sched)
+             (%timer-shutdown! sched)
+             (%destroy-parker! ep)
+             (%destroy-parker! parker)))))
+    (mutex-unlock! gate)
+    #!void))
+
+(define (with-fiber-runtime proc #!key (workers (fiber-performance-core-count)))
+  (if (not (procedure? proc))
+      (error "with-fiber-runtime: expected procedure" proc))
+  (let ((rt (make-fiber-runtime workers: workers)))
+    (with-exception-catcher
+     (lambda (e)
+       (fiber-runtime-shutdown! rt)
+       (raise e))
+     (lambda ()
+       (let ((res (proc rt)))
+         (fiber-runtime-shutdown! rt)
+         res)))))
 
 ;;;============================================================================

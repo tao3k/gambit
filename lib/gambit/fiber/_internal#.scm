@@ -128,6 +128,11 @@
   %sched-io-lock
   %sched-io
   %sched-io-set!
+  %sched-ext-spawned
+  %sched-persistent?
+  %sched-shutdown
+  %sched-epoch-seq
+  %sched-epoch-parker
   %scheduler
   %make-worker-ctx
   %worker-ctx?
@@ -695,14 +700,23 @@
   %io-c-try-acquire-driver!
   %io-c-abort-driver!
   %io-c-finish-driver!
-  %io-c-has-ready?
   %io-c-poll-nowait!
+  %io-c-ensure-fd-state!
+  %io-c-set-armed!
+  %io-c-set-waiter-bit!
+  %io-c-clear-waiter-bit!
+  %io-c-peek-gen-acq
+  %io-c-get-gen-seq
   %io-c-tcp-listen
   %io-c-tcp-accept-nb
   %io-c-tcp-connect-nb
   %io-c-fd-so-error
   %io-c-fd-read-nb
   %io-c-fd-write-nb
+  %io-c-fd-read-exact-nb
+  %io-c-fd-write-all-nb
+  %io-c-fd-readv-nb
+  %io-c-fd-writev-nb
   %io-c-fd-close!
   %io-c-pipe
   %make-io-reactor
@@ -714,16 +728,12 @@
   %ior-fd-vec
   %ior-poll-bufs
   %ior-rx-bufs
-  %ior-stop?
-  %ior-stop?-set!
-  %ior-thread
-  %ior-thread-set!
   %io-stripe-lock
   %io-find-slot-locked
   %io-get-slot-locked!
   %io-peek-gen-acq
+  %io-prearm-fd-mask!
   %io-prearm-tcp-fd!
-  %io-has-ready?
   %io-dispatch-fd-event!
   %io-poll-ready!
   %io-park-and-poll-driver!
@@ -740,6 +750,8 @@
   %io-park-edge-timeout-cont!
   %io-wait-fd-edge!
   %io-wait-fd!
+  %io-normalize-u8vecs
+  %io-iov-advance
   %make-fiber-tcp-listener
   %ftcpl-fd
   %ftcpl-port
@@ -764,8 +776,17 @@
   %worker-run-nursery-loop
   %worker-run-task
   %sched-any-work-visible?
+  %sched-check-quiescent-or-exit!
   %worker-dispatch
   %worker-loop
+  %create-scheduler
+  %start-scheduler-threads
+  %make-fiber-runtime
+  %frt-sched
+  %frt-threads
+  %frt-threads-set!
+  %frt-gate
+  %frt-closed
 ))
 
 ;;;============================================================================
