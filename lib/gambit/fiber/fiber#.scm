@@ -122,6 +122,7 @@ fiber-once?
 fiber-once-done?
 fiber-once-try-get
 fiber-once-call!
+fiber-once-call-timeout!
 
 make-fiber-latch
 fiber-latch?
@@ -160,8 +161,10 @@ fiber-watch-close!
 fiber-watch-subscribe
 fiber-watch-receiver?
 fiber-watch-borrow
+fiber-watch-borrow-and-update
 fiber-watch-has-changed?
 fiber-watch-changed!
+fiber-watch-wait-for!
 
 make-fiber-broadcast
 fiber-broadcast?
@@ -171,9 +174,12 @@ fiber-broadcast-receiver?
 fiber-broadcast-lagged-count
 fiber-broadcast-len
 fiber-broadcast-send!
+fiber-broadcast-send-batch!
 fiber-broadcast-close!
 fiber-broadcast-try-recv!
+fiber-broadcast-try-recv-batch!
 fiber-broadcast-recv!
+fiber-broadcast-recv-batch!
 
 make-fiber-cancel-token
 fiber-cancel-token?

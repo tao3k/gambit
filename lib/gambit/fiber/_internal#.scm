@@ -440,10 +440,14 @@
   %fonce-val-set!
   %fonce-lock
   %fonce-wait-q
+  %fonce-timed-q
+  %fonce-timed-q-set!
   %fonce-commit-fast-c!
   %fonce-rollback-fast-c!
   %once-finish-contended!
+  %once-unlink-timed!
   %once-park-cont!
+  %once-park-timeout-cont!
   %make-fiber-latch
   %flatch-count
   %flatch-lock
@@ -508,6 +512,7 @@
   %fwatch-sel-rx-set!
   %fwatch-wake-selects!
   %fwatch-try-recv!
+  %fwatch-wait-next-deadline!
   %make-fiber-watch-receiver
   %fwrx-watch
   %fwrx-seen
@@ -528,6 +533,7 @@
   %fbc-sel-rx
   %fbc-sel-rx-set!
   %fbc-wake-selects!
+  %fbc-drain-batch-locked!
   %make-fiber-broadcast-receiver
   %fbcrx-bc
   %fbcrx-next

@@ -186,6 +186,18 @@
       (error "fiber-watch-borrow: expected fiber-watch-receiver" rx))
   (%fwrx-val rx))
 
+;; Wait-free snapshot refresh returning the latest value and advancing `rx` seen.
+(define (fiber-watch-borrow-and-update rx)
+  (if (not (fiber-watch-receiver? rx))
+      (error "fiber-watch-borrow-and-update: expected fiber-watch-receiver" rx))
+  (let* ((w (%fwrx-watch rx))
+         (snap (%objbox-load-acq (%fwatch-snap w))))
+    (if (fx> (car snap) (%fwrx-seen rx))
+        (begin
+          (%fwrx-seen-set! rx (car snap))
+          (%fwrx-val-set! rx (cdr snap))))
+    (%fwrx-val rx)))
+
 (define (fiber-watch-has-changed? rx)
   (if (not (fiber-watch-receiver? rx))
       (error "fiber-watch-has-changed?: expected fiber-watch-receiver" rx))
@@ -252,6 +264,90 @@
                       (loop))))))
              (lambda ()
                (%fwatch-waiters-set! w (fx- (%fwatch-waiters w) 1)))))))))))
+
+;; Internal helper: blocks under watch mutex until a newer snapshot arrives
+;; (refreshing `rx` and returning 'changed), watch closes with no unseen
+;; update (returning #!eof), or absolute `deadline` expires (returning 'timeout).
+(define (%fwatch-wait-next-deadline! w rx deadline)
+  (let ((mtx (%fwatch-mtx w))
+        (cv (%fwatch-cv w))
+        (snap-box (%fwatch-snap w))
+        (st (%fwatch-state w)))
+    (with-fiber-mutex
+     mtx
+     (lambda ()
+       (%fwatch-waiters-set! w (fx+ (%fwatch-waiters w) 1))
+       (with-finally
+        (lambda ()
+          (let loop ()
+            (let ((cur (%objbox-load-acq snap-box)))
+              (cond
+                ((fx> (car cur) (%fwrx-seen rx))
+                 (%fwrx-seen-set! rx (car cur))
+                 (%fwrx-val-set! rx (cdr cur))
+                 'changed)
+                ((fx= (fxand (%fxatom-load-acq st) 1) 1)
+                 #!eof)
+                (deadline
+                 (let ((rem (- deadline (real-time))))
+                   (if (<= rem 0.0)
+                       'timeout
+                       (begin
+                         (fiber-condvar-wait! cv mtx rem)
+                         (loop)))))
+                (else
+                 (fiber-condvar-wait! cv mtx)
+                 (loop))))))
+        (lambda ()
+          (%fwatch-waiters-set! w (fx- (%fwatch-waiters w) 1))))))))
+
+;; Reactive predicate wait: checks the latest snapshot immediately (zero lock)
+;; and loops across version transitions until `(pred val)` returns truthy
+;; (returning `val`), the watch closes without a matching value (returning
+;; `#!eof`), or optional relative `timeout-secs` expires (returning `timeout-val`).
+;; `pred` is strictly invoked outside the watch mutex so re-entrant watch reads,
+;; yields, or exceptions never deadlock or poison the watch.
+(define (fiber-watch-wait-for! rx pred #!optional (timeout-secs #f) (timeout-val #f))
+  (if (not (fiber-watch-receiver? rx))
+      (error "fiber-watch-wait-for!: expected fiber-watch-receiver" rx))
+  (if (not (procedure? pred))
+      (error "fiber-watch-wait-for!: expected procedure" pred))
+  (if (and timeout-secs (or (not (real? timeout-secs)) (< timeout-secs 0)))
+      (error "fiber-watch-wait-for!: expected non-negative real timeout or #f" timeout-secs))
+  (let* ((w (%fwrx-watch rx))
+         (snap-box (%fwatch-snap w))
+         (st (%fwatch-state w))
+         (snap (%objbox-load-acq snap-box)))
+    (if (fx> (car snap) (%fwrx-seen rx))
+        (begin
+          (%fwrx-seen-set! rx (car snap))
+          (%fwrx-val-set! rx (cdr snap))))
+    (let ((v0 (%fwrx-val rx)))
+      (if (pred v0)
+          v0
+          (cond
+            ((fx= (fxand (%fxatom-load-acq st) 1) 1)
+             (let ((snap2 (%objbox-load-acq snap-box)))
+               (if (fx> (car snap2) (%fwrx-seen rx))
+                   (begin
+                     (%fwrx-seen-set! rx (car snap2))
+                     (%fwrx-val-set! rx (cdr snap2))
+                     (let ((v2 (cdr snap2)))
+                       (if (pred v2) v2 #!eof)))
+                   #!eof)))
+            ((and timeout-secs (= timeout-secs 0))
+             timeout-val)
+            (else
+             (let ((deadline (if timeout-secs (+ (real-time) timeout-secs) #f)))
+               (let loop ()
+                 (let ((res (%fwatch-wait-next-deadline! w rx deadline)))
+                   (cond
+                     ((eq? res 'changed)
+                      (let ((v (%fwrx-val rx)))
+                        (if (pred v) v (loop))))
+                     ((eq? res 'timeout)
+                      timeout-val)
+                     (else #!eof)))))))))))
 
 ;;;----------------------------------------------------------------------------
 ;;; Bounded Multi-Subscriber Broadcast Channel (fiber-broadcast)
@@ -498,6 +594,162 @@
                       (loop))))))
              (lambda ()
                (%fbc-waiters-set! bc (fx- (%fbc-waiters bc) 1)))))))))))
+
+;; Publish `len` items from `vec[start..start+len)` under a single lock
+;; acquisition and single broadcast wakeup. Returns `len`.
+(define (fiber-broadcast-send-batch! bc vec #!optional (start 0) (len #f))
+  (if (not (fiber-broadcast? bc))
+      (error "fiber-broadcast-send-batch!: expected fiber-broadcast" bc))
+  (if (not (vector? vec))
+      (error "fiber-broadcast-send-batch!: expected vector" vec))
+  (let* ((vlen (vector-length vec))
+         (n (if len len (fx- vlen start))))
+    (if (or (not (fixnum? start)) (fx< start 0)
+            (not (fixnum? n)) (fx< n 0)
+            (fx> (fx+ start n) vlen))
+        (error "fiber-broadcast-send-batch!: invalid range" start n vlen))
+    (let ((mtx (%fbc-mtx bc))
+          (closed? #f))
+      (fiber-mutex-lock! mtx)
+      (let* ((st (%fbc-state bc))
+             (s (%fxatom-load-rlx st)))
+        (if (fx= (fxand s 1) 1)
+            (set! closed? #t)
+            (if (fx> n 0)
+                (let* ((t (fxarithmetic-shift-right s 1))
+                       (cap (%fbc-cap bc))
+                       (mask (%fbc-mask bc))
+                       (buf (%fbc-buf bc))
+                       (i0 (if (fx> n cap) (fx- n cap) 0)))
+                  (let copy ((i i0))
+                    (if (fx< i n)
+                        (begin
+                          (vector-set! buf (fxand (fx+ t i) mask) (vector-ref vec (fx+ start i)))
+                          (copy (fx+ i 1)))))
+                  (%fxatom-set-seq! st (fxarithmetic-shift-left (fx+ t n) 1))
+                  (if (fx> (%fbc-waiters bc) 0)
+                      (fiber-condvar-broadcast! (%fbc-cv bc)))))))
+      (fiber-mutex-unlock! mtx)
+      (if closed?
+          (error "fiber-broadcast-send-batch!: broadcast is closed" bc))
+      (if (fx> n 0)
+          (begin
+            (%seq-cst-fence!)
+            (if (fx> (%fxatom-load-rlx (%fbc-sel-cnt bc)) 0)
+                (%fbc-wake-selects! bc))))
+      n)))
+
+;; Internal helper: drains up to `len` items into `vec[start..]` while holding
+;; `(%fbc-mtx bc)`. Returns count `1..len`, `#!eof` iff closed and empty, or `0`.
+(define (%fbc-drain-batch-locked! sub bc vec start len)
+  (let* ((st (%fbc-state bc))
+         (s (%fxatom-load-rlx st))
+         (t (fxarithmetic-shift-right s 1))
+         (cap (%fbc-cap bc))
+         (oldest (if (fx> t cap) (fx- t cap) 0))
+         (nxt (%fbcrx-next sub)))
+    (if (fx< nxt oldest)
+        (begin
+          (%fbcrx-lagged-set! sub (fx+ (%fbcrx-lagged sub) (fx- oldest nxt)))
+          (set! nxt oldest)
+          (%fbcrx-next-set! sub nxt)))
+    (let ((avail (fx- t nxt)))
+      (cond
+        ((fx> avail 0)
+         (let ((take (if (fx< avail len) avail len))
+               (buf (%fbc-buf bc))
+               (mask (%fbc-mask bc)))
+           (let copy ((i 0))
+             (if (fx< i take)
+                 (begin
+                   (vector-set! vec (fx+ start i) (vector-ref buf (fxand (fx+ nxt i) mask)))
+                   (copy (fx+ i 1)))))
+           (%fbcrx-next-set! sub (fx+ nxt take))
+           take))
+        ((fx= (fxand s 1) 1)
+         #!eof)
+        (else 0)))))
+
+;; Non-blocking batched receive into `vec[start..start+len)`. Wait-free when
+;; caught up and open; drains up to `len` items under a single lock acquisition.
+(define (fiber-broadcast-try-recv-batch! sub vec #!optional (start 0) (len #f))
+  (if (not (fiber-broadcast-receiver? sub))
+      (error "fiber-broadcast-try-recv-batch!: expected fiber-broadcast-receiver" sub))
+  (if (not (vector? vec))
+      (error "fiber-broadcast-try-recv-batch!: expected vector" vec))
+  (let* ((vlen (vector-length vec))
+         (n (if len len (fx- vlen start))))
+    (if (or (not (fixnum? start)) (fx< start 0)
+            (not (fixnum? n)) (fx< n 0)
+            (fx> (fx+ start n) vlen))
+        (error "fiber-broadcast-try-recv-batch!: invalid range" start n vlen))
+    (if (fx= n 0)
+        0
+        (let* ((bc (%fbcrx-bc sub))
+               (st (%fbc-state bc))
+               (s0 (%fxatom-load-acq st))
+               (t0 (fxarithmetic-shift-right s0 1)))
+          (if (and (fx>= (%fbcrx-next sub) t0) (fx= (fxand s0 1) 0))
+              0
+              (let ((mtx (%fbc-mtx bc))
+                    (res 0))
+                (fiber-mutex-lock! mtx)
+                (set! res (%fbc-drain-batch-locked! sub bc vec start n))
+                (fiber-mutex-unlock! mtx)
+                res))))))
+
+;; Blocking / timed batched receive into `vec[start..start+len)`: drains up to
+;; `len` items in one lock hold, returning count `1..len`, `#!eof` on closed
+;; and empty, or `0` on `len == 0` / optional `timeout-secs` expiry.
+(define (fiber-broadcast-recv-batch! sub vec #!optional (start 0) (len #f) (timeout-secs #f))
+  (if (not (fiber-broadcast-receiver? sub))
+      (error "fiber-broadcast-recv-batch!: expected fiber-broadcast-receiver" sub))
+  (if (not (vector? vec))
+      (error "fiber-broadcast-recv-batch!: expected vector" vec))
+  (if (and timeout-secs (or (not (real? timeout-secs)) (< timeout-secs 0)))
+      (error "fiber-broadcast-recv-batch!: expected non-negative real timeout or #f" timeout-secs))
+  (let* ((vlen (vector-length vec))
+         (n (if len len (fx- vlen start))))
+    (if (or (not (fixnum? start)) (fx< start 0)
+            (not (fixnum? n)) (fx< n 0)
+            (fx> (fx+ start n) vlen))
+        (error "fiber-broadcast-recv-batch!: invalid range" start n vlen))
+    (if (fx= n 0)
+        0
+        (let* ((bc (%fbcrx-bc sub))
+               (mtx (%fbc-mtx bc))
+               (cv (%fbc-cv bc))
+               (fast-res 0))
+          (fiber-mutex-lock! mtx)
+          (set! fast-res (%fbc-drain-batch-locked! sub bc vec start n))
+          (fiber-mutex-unlock! mtx)
+          (cond
+            ((not (eq? fast-res 0)) fast-res)
+            ((and timeout-secs (= timeout-secs 0)) 0)
+            (else
+             (let ((deadline (if timeout-secs (+ (real-time) timeout-secs) #f)))
+               (with-fiber-mutex
+                mtx
+                (lambda ()
+                  (%fbc-waiters-set! bc (fx+ (%fbc-waiters bc) 1))
+                  (with-finally
+                   (lambda ()
+                     (let loop ()
+                       (let ((res (%fbc-drain-batch-locked! sub bc vec start n)))
+                         (cond
+                           ((not (eq? res 0)) res)
+                           (deadline
+                            (let ((rem (- deadline (real-time))))
+                              (if (<= rem 0.0)
+                                  0
+                                  (begin
+                                    (fiber-condvar-wait! cv mtx rem)
+                                    (loop)))))
+                           (else
+                            (fiber-condvar-wait! cv mtx)
+                            (loop))))))
+                   (lambda ()
+                     (%fbc-waiters-set! bc (fx- (%fbc-waiters bc) 1)))))))))))))
 
 ;;;----------------------------------------------------------------------------
 ;;; Hierarchical Cooperative Cancellation Token Tree (fiber-cancel-token)

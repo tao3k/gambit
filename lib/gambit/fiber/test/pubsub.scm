@@ -599,6 +599,180 @@
                             (if (fiber-cancel-token-cancelled? tok) -1 i))
                           parent))
              (lp (fx+ i 1)))))
-     (test-equal #f (fiber-cancel-token-cancelled? parent)))))
+     (test-equal #f (fiber-cancel-token-cancelled? parent)))
+
+   ;; 6. Reactive watch predicate await (`fiber-watch-wait-for!`) & `fiber-watch-borrow-and-update`
+   (test-equal #t (with-exception-catcher (lambda (e) #t) (lambda () (fiber-watch-borrow-and-update 'bad) #f)))
+   (test-equal #t (with-exception-catcher (lambda (e) #t) (lambda () (fiber-watch-wait-for! 'bad number?) #f)))
+   (let* ((w (make-fiber-watch 0))
+          (rx (fiber-watch-subscribe w)))
+     (test-equal #t (with-exception-catcher (lambda (e) #t) (lambda () (fiber-watch-wait-for! rx 'not-proc) #f)))
+     (test-equal #t (with-exception-catcher (lambda (e) #t) (lambda () (fiber-watch-wait-for! rx number? -1) #f)))
+     ;; Immediate fast match on initial value (zero lock)
+     (test-equal 0 (fiber-watch-wait-for! rx (lambda (v) (fx= v 0))))
+     ;; borrow-and-update advances seen & refreshes borrow
+     (fiber-watch-send! w 10)
+     (test-equal #t (fiber-watch-has-changed? rx))
+     (test-equal 10 (fiber-watch-borrow-and-update rx))
+     (test-equal #f (fiber-watch-has-changed? rx))
+     (test-equal 10 (fiber-watch-borrow rx))
+     ;; Zero-timeout and short-timeout expiry when unmatched
+     (test-equal 'to0 (fiber-watch-wait-for! rx (lambda (v) (fx>= v 20)) 0 'to0))
+     (test-equal 'to-short (fiber-watch-wait-for! rx (lambda (v) (fx>= v 20)) 0.005 'to-short))
+     ;; Concurrent transitions across non-matching intermediate values, plus re-entrant watch read inside pred!
+     (let ((matched 'unset)
+           (ready (make-fiber-oneshot)))
+       (with-nursery
+        (lambda (nu)
+          (fiber-spawn
+           (lambda ()
+             (fiber-oneshot-send! ready #t)
+             (set! matched
+                   (fiber-watch-wait-for!
+                    rx
+                    (lambda (v)
+                      ;; Re-entrant watch read inside predicate MUST NOT deadlock
+                      (let ((_cur (fiber-watch-ref w)))
+                        (and (integer? v) (fx>= v 25))))
+                    2.0
+                    'to-never)))
+           nu)
+          (fiber-oneshot-recv! ready)
+          (fiber-yield)
+          (fiber-watch-send! w 15)
+          (fiber-yield)
+          (fiber-watch-send! w 20)
+          (fiber-yield)
+          (fiber-watch-send! w 25)))
+       (test-equal 25 matched)
+       (test-equal 25 (fiber-watch-borrow rx)))
+     ;; Predicate matching `#f` payload returns `#f` unambiguously vs sentinel timeout-val
+     (fiber-watch-send! w #f)
+     (test-equal #f (fiber-watch-wait-for! rx (lambda (v) (eq? v #f)) 1.0 'timed-out))
+     ;; Exception thrown inside predicate unwinds cleanly without poisoning watch
+     (test-equal 'pred-boom
+                 (with-exception-catcher
+                  (lambda (e) e)
+                  (lambda ()
+                    (fiber-watch-wait-for! rx (lambda (v) (raise 'pred-boom)) 1.0 'to))))
+     ;; Final unseen matching value published right before close MUST still match (not EOF!)
+     (fiber-watch-send! w 99)
+     (fiber-watch-close! w)
+     (test-equal 99 (fiber-watch-wait-for! rx (lambda (v) (and (integer? v) (fx= v 99))) 1.0 'to))
+     ;; Closed watch with no matching value returns #!eof
+     (test-equal #!eof (fiber-watch-wait-for! rx (lambda (v) (and (integer? v) (fx= v 100))) 1.0 'to)))
+
+   ;; 7. Batched bounded broadcast pub/sub (`fiber-broadcast-send-batch!`,
+   ;;    `fiber-broadcast-try-recv-batch!`, `fiber-broadcast-recv-batch!`)
+   (test-equal #t (with-exception-catcher (lambda (e) #t) (lambda () (fiber-broadcast-send-batch! 'bad (vector 1)) #f)))
+   (test-equal #t (with-exception-catcher (lambda (e) #t) (lambda () (fiber-broadcast-try-recv-batch! 'bad (vector 1)) #f)))
+   (test-equal #t (with-exception-catcher (lambda (e) #t) (lambda () (fiber-broadcast-recv-batch! 'bad (vector 1)) #f)))
+   (let* ((bc (make-fiber-broadcast 4))
+          (sub-fast (fiber-broadcast-subscribe bc))
+          (sub-slow (fiber-broadcast-subscribe bc))
+          (out (make-vector 6 #f)))
+     (test-equal #t (with-exception-catcher (lambda (e) #t) (lambda () (fiber-broadcast-send-batch! bc 'not-vec) #f)))
+     (test-equal #t (with-exception-catcher (lambda (e) #t) (lambda () (fiber-broadcast-send-batch! bc (vector 1 2) 1 5) #f)))
+     (test-equal #t (with-exception-catcher (lambda (e) #t) (lambda () (fiber-broadcast-try-recv-batch! sub-fast 'not-vec) #f)))
+     (test-equal #t (with-exception-catcher (lambda (e) #t) (lambda () (fiber-broadcast-recv-batch! sub-fast out 0 2 -1) #f)))
+     ;; Empty wait-free try-recv-batch! & zero-len & timed 0-return
+     (test-equal 0 (fiber-broadcast-try-recv-batch! sub-fast out))
+     (test-equal 0 (fiber-broadcast-recv-batch! sub-fast out 0 0))
+     (test-equal 0 (fiber-broadcast-recv-batch! sub-fast out 0 4 0))
+     (test-equal 0 (fiber-broadcast-recv-batch! sub-fast out 0 4 0.005))
+     ;; Batch send 3 items; sub-fast drains into sub-slice [1..4)
+     (test-equal 3 (fiber-broadcast-send-batch! bc (vector 'a 'b 'c 'd 'e) 1 3))
+     (test-equal 3 (fiber-broadcast-try-recv-batch! sub-fast out 1 4))
+     (test-equal 'b (vector-ref out 1))
+     (test-equal 'c (vector-ref out 2))
+     (test-equal 'd (vector-ref out 3))
+     (test-equal 0 (fiber-broadcast-lagged-count sub-fast))
+     ;; Oversized batch send (6 items > cap=4) causes sub-slow to lag by 5 (total 9 sent, keeps last 4)
+     (test-equal 6 (fiber-broadcast-send-batch! bc (vector 10 11 12 13 14 15)))
+     (test-equal 4 (fiber-broadcast-try-recv-batch! sub-slow out 0 6))
+     (test-equal 5 (fiber-broadcast-lagged-count sub-slow))
+     (test-equal 12 (vector-ref out 0))
+     (test-equal 13 (vector-ref out 1))
+     (test-equal 14 (vector-ref out 2))
+     (test-equal 15 (vector-ref out 3))
+     ;; Blocking recv-batch! wakes on concurrent batch send and drains cleanly until EOF
+     (let ((got-n 0)
+           (got-eof #f)
+           (ready (make-fiber-oneshot))
+           (buf2 (make-vector 4 #f)))
+       (with-nursery
+        (lambda (nu)
+          (fiber-spawn
+           (lambda ()
+             (fiber-oneshot-send! ready #t)
+             (set! got-n (fiber-broadcast-recv-batch! sub-slow buf2 0 4 2.0))
+             (set! got-eof (fiber-broadcast-recv-batch! sub-slow buf2 0 4 2.0)))
+           nu)
+          (fiber-oneshot-recv! ready)
+          (fiber-yield)
+          (test-equal 2 (fiber-broadcast-send-batch! bc (vector 90 91)))
+          (fiber-broadcast-close! bc)))
+       (test-equal 2 got-n)
+       (test-equal 90 (vector-ref buf2 0))
+       (test-equal 91 (vector-ref buf2 1))
+       (test-equal #!eof got-eof)
+       ;; Post-close send-batch! raises
+       (test-equal #t (with-exception-catcher (lambda (e) #t) (lambda () (fiber-broadcast-send-batch! bc (vector 1)) #f)))))
+
+   ;; Multi-subscriber SMP batched broadcast fan-out stress (4 subscribers x 4000 items, cap=4096)
+   (let* ((n-subs 4)
+          (total 4000)
+          (bc (make-fiber-broadcast 4096))
+          (subs (let mk ((i 0) (acc '()))
+                  (if (fx= i n-subs) acc (mk (fx+ i 1) (cons (fiber-broadcast-subscribe bc) acc)))))
+          (sums (make-vector n-subs 0))
+          (counts (make-vector n-subs 0)))
+     (with-nursery
+      (lambda (nu)
+        (let slp ((i 0) (ss subs))
+          (if (pair? ss)
+              (let ((idx i) (sub (car ss)))
+                (fiber-spawn
+                 (lambda ()
+                   (let ((buf (make-vector 32 #f))
+                         (s 0)
+                         (c 0))
+                     (let dlp ()
+                       (let ((n (fiber-broadcast-recv-batch! sub buf 0 32)))
+                         (if (eof-object? n)
+                             (begin
+                               (vector-set! sums idx s)
+                               (vector-set! counts idx c))
+                             (begin
+                               (let acc ((j 0))
+                                 (if (fx< j n)
+                                     (begin
+                                       (set! s (fx+ s (vector-ref buf j)))
+                                       (acc (fx+ j 1)))))
+                               (set! c (fx+ c n))
+                               (dlp)))))))
+                 nu)
+                (slp (fx+ i 1) (cdr ss)))))
+        ;; Producer sends in batches of 32
+        (let ((sbuf (make-vector 32 0)))
+          (let plp ((base 0))
+            (if (fx< base total)
+                (let ((k (min 32 (fx- total base))))
+                  (let fill ((j 0))
+                    (if (fx< j k)
+                        (begin
+                          (vector-set! sbuf j (fx+ base j))
+                          (fill (fx+ j 1)))))
+                  (fiber-broadcast-send-batch! bc sbuf 0 k)
+                  (plp (fx+ base k))))))
+        (fiber-broadcast-close! bc)))
+     ;; sum_{0..3999} i = 3999 * 4000 / 2 = 7998000
+     (let chk ((i 0) (ss subs))
+       (if (pair? ss)
+           (begin
+             (test-equal total (vector-ref counts i))
+             (test-equal 7998000 (vector-ref sums i))
+             (test-equal 0 (fiber-broadcast-lagged-count (car ss)))
+             (chk (fx+ i 1) (cdr ss))))))))
 
 ;;;============================================================================
