@@ -459,6 +459,57 @@ fiber-oneshot-ready?
                                               (##list '##fx= step-sym k)
                                               fallback-expr
                                               poll-cases)))
+                             (all-recv?
+                              (let arlp ((xs rev-clauses))
+                                (if (##null? xs)
+                                    #t
+                                    (if (##eq? (##cadr (##car xs)) 'recv)
+                                        (arlp (##cdr xs))
+                                        #f))))
+                             (fast-poll-expr
+                              (if (and all-recv? (##fx>= k 2) (##fx<= k 4))
+                                  (let* ((r-sym (##gensym 'sel-fr))
+                                         (ch-syms (let clp ((xs rev-clauses) (acc '()))
+                                                    (if (##null? xs)
+                                                        (##reverse acc)
+                                                        (clp (##cdr xs) (##cons (##caddr (##car xs)) acc)))))
+                                         (c0 (##car ch-syms))
+                                         (c1 (##cadr ch-syms))
+                                         (c2 (if (##fx>= k 3) (##caddr ch-syms) #f))
+                                         (c3 (if (##fx= k 4) (##cadddr ch-syms) #f))
+                                         (spins-expr (cond
+                                                       (def-body 0)
+                                                       (to-sym (##list 'if (##list '<= to-sym 0) 0 4))
+                                                       (else 4)))
+                                         (fast-dispatch
+                                          (let fbuild ((xs rev-clauses))
+                                            (let* ((cl (##car xs))
+                                                   (ci (##car cl))
+                                                   (rest (##cddddr cl))
+                                                   (bind (##car rest))
+                                                   (body (##cdr rest))
+                                                   (arm-body (##cons 'let (##cons (##list (##list (##car bind) val-sym)) body))))
+                                              (if (##null? (##cdr xs))
+                                                  arm-body
+                                                  (##list 'if
+                                                          (##list '##fx= r-sym ci)
+                                                          arm-body
+                                                          (fbuild (##cdr xs))))))))
+                                    (##list 'let
+                                            (##list (##list r-sym
+                                                            (##list 'gambit/fiber/select#%select-poll-ch4!
+                                                                    k c0 c1 c2 c3 (if biased? #t #f) spins-expr)))
+                                            (##list 'if
+                                                    (##list '##fx>= r-sym 0)
+                                                    (##list 'let
+                                                            (##list (##list val-sym
+                                                                            (##list 'gambit/fiber/select#%select-take-val!)))
+                                                            fast-dispatch)
+                                                    (##list 'if
+                                                            (##list '##fx= r-sym -2)
+                                                            fallback-expr
+                                                            poll-loop))))
+                                  poll-loop))
                              (body-expr
                               (if to-sym
                                   (##list 'begin
@@ -467,8 +518,8 @@ fiber-oneshot-ready?
                                                           (##list 'not (##list 'real? to-sym))
                                                           (##list '< to-sym 0))
                                                   (##list 'gambit/fiber#fiber-select-ops ''() #f to-sym #f))
-                                          poll-loop)
-                                  poll-loop)))
+                                          fast-poll-expr)
+                                  fast-poll-expr)))
                         (##list 'let bindings body-expr))))
                 (let ((c (##source-code (##car cs))))
                   (cond

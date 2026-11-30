@@ -22,7 +22,9 @@
 
 ;; Batched waiter wakeups for lock-free batched Vyukov/SPSC ring operations.
 ;; Always invokes the first wake when k > 0 so stale rx_wait / tx_wait bits
-;; are cleared via Dekker re-check when no waiters remain.
+;; are cleared via Dekker re-check when no waiters remain. Single-waiter wakes
+;; stay core-local in ctx.lifo; multi-waiter wakes spill automatically via LIFO
+;; eviction inside %wake-fk!.
 (define (%ch-wake-n-receivers! ch k)
   (if (fx> k 0)
       (begin
@@ -31,8 +33,7 @@
           (if (and (fx> rem 0) (%ch-rx-any-waiters-seq? ch))
               (begin
                 (%ch-wake-one-receiver! ch)
-                (loop (fx- rem 1)))))
-        (if (fx> k 1) (%ch-flush-lifo-to-dq!)))))
+                (loop (fx- rem 1))))))))
 
 (define (%ch-wake-n-senders! ch k)
   (if (fx> k 0)
@@ -42,8 +43,7 @@
           (if (and (fx> rem 0) (%ch-tx-any-waiters-seq? ch))
               (begin
                 (%ch-wake-one-sender! ch)
-                (loop (fx- rem 1)))))
-        (if (fx> k 1) (%ch-flush-lifo-to-dq!)))))
+                (loop (fx- rem 1))))))))
 
 ;; Fence-amortized single-CAS batched push of up to min(count, cap) items from
 ;; vec[start .. start+count-1] into a bounded Vyukov/SPSC ring channel.

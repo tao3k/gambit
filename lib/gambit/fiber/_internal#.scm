@@ -266,6 +266,7 @@
 ))
 
 (##namespace ("gambit/fiber/channel#"
+  %CH-CLOSED-EMPTY
   %ch-send-fast-c!
   %ch-recv-fast-c!
   %ch-try-send-batch-c!
@@ -363,6 +364,10 @@
 
 (##namespace ("gambit/fiber/select#"
   %SEL-EMPTY
+  %SEL-CH-TYPE-PROTO
+  %select-poll-ch4-c!
+  %select-poll-ch4!
+  %select-take-val!
   %select-rr-cursor
   %select-fast-start
   %select-try-recv!
@@ -683,6 +688,7 @@
   %io-c-destroy!
   %io-c-wake!
   %io-c-arm!
+  %io-c-arm-edge!
   %io-c-disarm!
   %io-c-has-ready?
   %io-c-drain-batch!
@@ -701,11 +707,14 @@
   %ior-ptr-vec
   %ior-lock
   %ior-table
+  %ior-fd-vec
   %ior-stop?
   %ior-stop?-set!
   %ior-thread
   %ior-thread-set!
+  %io-find-slot-locked
   %io-get-slot-locked!
+  %io-peek-gen-acq
   %io-has-ready?
   %io-drain-ready!
   %sched-ensure-io-reactor!
@@ -716,6 +725,9 @@
   %io-unlink-waiter!
   %io-park-cont!
   %io-park-timeout-cont!
+  %io-park-edge-cont!
+  %io-park-edge-timeout-cont!
+  %io-wait-fd-edge!
   %io-wait-fd!
   %make-fiber-tcp-listener
   %ftcpl-fd

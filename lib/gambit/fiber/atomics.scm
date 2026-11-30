@@ -57,6 +57,18 @@ static inline void fiber_parker_wake_one_ptr(fiber_os_parker_t *p, ___VOLATILE _
   }
 }
 
+static inline void fiber_parker_wake_one_uncond_ptr(fiber_os_parker_t *p) {
+  if (!p) return;
+  if (__atomic_load_n(&p->waiters, __ATOMIC_SEQ_CST) > 0u) {
+    __atomic_fetch_add(&p->seq, 1u, __ATOMIC_SEQ_CST);
+#ifdef __APPLE__
+    (void)__ulock_wake(FIBER_UL_COMPARE_AND_WAIT | FIBER_ULF_NO_ERRNO, &p->seq, 0);
+#elif defined(__linux__)
+    (void)syscall(SYS_futex, &p->seq, FUTEX_WAKE_PRIVATE, 1, NULL, NULL, 0);
+#endif
+  }
+}
+
 static inline void fiber_parker_wake_all_ptr(fiber_os_parker_t *p) {
   if (!p) return;
   __atomic_fetch_add(&p->seq, 1u, __ATOMIC_SEQ_CST);

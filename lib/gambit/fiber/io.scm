@@ -153,7 +153,11 @@ static void *fiber_io_pthread_main(void *arg) {
       }
       pthread_mutex_unlock(&r->ready_mtx);
       if (pushed > 0 && r->parker) {
-        fiber_parker_wake_all_ptr(r->parker);
+        if (pushed == 1) {
+          fiber_parker_wake_one_uncond_ptr(r->parker);
+        } else {
+          fiber_parker_wake_all_ptr(r->parker);
+        }
       }
     }
   }
@@ -280,6 +284,37 @@ static int fiber_io_reactor_arm(fiber_io_reactor_t *r, int fd, int mask) {
 #endif
 }
 
+static int fiber_io_reactor_arm_edge(fiber_io_reactor_t *r, int fd, int mask) {
+  if (!r || fd < 0) return -1;
+#ifdef FIBER_IO_KQUEUE
+  struct kevent evs[2];
+  int n = 0;
+  if (mask & 1) {
+    EV_SET(&evs[n++], fd, EVFILT_READ, EV_ADD | EV_ENABLE | EV_CLEAR, 0, 0, NULL);
+  }
+  if (mask & 2) {
+    EV_SET(&evs[n++], fd, EVFILT_WRITE, EV_ADD | EV_ENABLE | EV_CLEAR, 0, 0, NULL);
+  }
+  if (n == 0) return 0;
+  return kevent(r->poll_fd, evs, n, NULL, 0, NULL);
+#elif defined(FIBER_IO_EPOLL)
+  struct epoll_event ev;
+  memset(&ev, 0, sizeof(ev));
+  ev.data.fd = fd;
+  ev.events = EPOLLET | ((mask & 1) ? EPOLLIN : 0) | ((mask & 2) ? EPOLLOUT : 0);
+  if (epoll_ctl(r->poll_fd, EPOLL_CTL_MOD, fd, &ev) < 0) {
+    if (errno == ENOENT) {
+      return epoll_ctl(r->poll_fd, EPOLL_CTL_ADD, fd, &ev);
+    }
+    return -1;
+  }
+  return 0;
+#else
+  (void)mask;
+  return 0;
+#endif
+}
+
 static void fiber_io_reactor_disarm(fiber_io_reactor_t *r, int fd) {
   if (!r || fd < 0) return;
 #ifdef FIBER_IO_KQUEUE
@@ -337,6 +372,15 @@ static void fiber_io_reactor_disarm(fiber_io_reactor_t *r, int fd) {
    (##c-code
     "fiber_io_reactor_t *___r = (fiber_io_reactor_t *)(uintptr_t)(___CAST(___U64*, ___BODY_AS(___ARG1, ___tU64VECTOR)))[0];
      int ___rc = fiber_io_reactor_arm(___r, ___INT(___ARG2), ___INT(___ARG3));
+     ___RESULT = ___FIX(___rc);"
+    ptr-vec fd mask)
+   0))
+
+(define (%io-c-arm-edge! ptr-vec fd mask)
+  (macro-if-c-compiled
+   (##c-code
+    "fiber_io_reactor_t *___r = (fiber_io_reactor_t *)(uintptr_t)(___CAST(___U64*, ___BODY_AS(___ARG1, ___tU64VECTOR)))[0];
+     int ___rc = fiber_io_reactor_arm_edge(___r, ___INT(___ARG2), ___INT(___ARG3));
      ___RESULT = ___FIX(___rc);"
     ptr-vec fd mask)
    0))
@@ -596,7 +640,7 @@ static void fiber_io_reactor_disarm(fiber_io_reactor_t *r, int fd) {
 ;; Scheduler-Owned Lazy Async I/O Reactor
 ;; ============================================================================
 
-;; Per-fd waiter slot: #(r-waiters w-waiters r-sels w-sels closed?)
+;; Per-fd waiter slot: #(r-waiters w-waiters r-sels w-sels closed? armed-mask r-gen w-gen)
 (define-type %io-reactor
   id: 8B1F3A70-9C24-4D6B-A5E1-F1B000000031
   constructor: %make-io-reactor
@@ -604,29 +648,53 @@ static void fiber_io_reactor_disarm(fiber_io_reactor_t *r, int fd) {
   (ptr-vec %ior-ptr-vec)
   (lock    %ior-lock)
   (table   %ior-table)
+  (fd-vec  %ior-fd-vec)
   (stop?   %ior-stop?   %ior-stop?-set!)
   (thread  %ior-thread  %ior-thread-set!))
 
+(define (%io-find-slot-locked ior fd)
+  (if (and (fx>= fd 0) (fx< fd 4096))
+      (##vector-ref (%ior-fd-vec ior) fd)
+      (table-ref (%ior-table ior) fd #f)))
+
 (define (%io-get-slot-locked! ior fd)
-  (let* ((tbl (%ior-table ior))
-         (slot (table-ref tbl fd #f)))
+  (let ((slot (%io-find-slot-locked ior fd)))
     (if slot
         slot
-        (let ((ns (vector '() '() '() '() #f)))
-          (table-set! tbl fd ns)
+        (let ((ns (vector '() '() '() '() #f 0 0 0)))
+          (if (and (fx>= fd 0) (fx< fd 4096))
+              (begin
+                (%seq-cst-fence!)
+                (##vector-set! (%ior-fd-vec ior) fd ns))
+              (table-set! (%ior-table ior) fd ns))
           ns))))
+
+;; Lock-free acquire snapshot of the per-fd readiness epoch before a non-blocking
+;; syscall. Returns -1 when the reactor or persistent edge-triggered filter is
+;; not yet armed for (fd, write?).
+(define (%io-peek-gen-acq sched fd write?)
+  (let ((ior (%sched-io sched)))
+    (if (and ior (fx>= fd 0) (fx< fd 4096))
+        (let ((slot (%dq-slot-load-acq (%ior-fd-vec ior) fd)))
+          (if slot
+              (let ((armed (%vec-fx-load-acq slot 5))
+                    (mask (if write? 2 1)))
+                (if (fx= (fxand armed mask) 0)
+                    -1
+                    (%vec-fx-load-acq slot (if write? 7 6))))
+              -1))
+        -1)))
 
 (define (%io-has-ready? ior)
   (%io-c-has-ready? (%ior-ptr-vec ior)))
 
-;; Called cooperatively from %worker-poll-task whenever the C pthread reactor
-;; has posted ready events (serialized under ior.lock so batch_fds/batch_masks
-;; have a single consumer at a time).
+;; Called cooperatively from %worker-poll-task / %sched-switch-next! whenever
+;; the C pthread reactor has posted ready events (serialized under ior.lock so
+;; batch_fds/batch_masks have a single consumer at a time).
 (define (%io-drain-ready! ior)
   (let ((pvec (%ior-ptr-vec ior)))
     (if (%io-c-has-ready? pvec)
         (let ((lock (%ior-lock ior))
-              (tbl (%ior-table ior))
               (woken-fk '())
               (woken-sel '()))
           (%spin-lock! lock)
@@ -636,12 +704,13 @@ static void fiber_io_reactor_disarm(fiber_io_reactor_t *r, int fd) {
                   (if (fx< i nev)
                       (let* ((fd (%io-c-ready-fd pvec i))
                              (mask (%io-c-ready-mask pvec i))
-                             (slot (table-ref tbl fd #f)))
+                             (slot (%io-find-slot-locked ior fd)))
                         (if slot
                             (begin
                               (if (not (fx= (fxand mask 1) 0))
                                   (let ((rw (vector-ref slot 0))
                                         (rs (vector-ref slot 2)))
+                                    (%vec-fx-store-seq! slot 6 (fxand (fx+ (##vector-ref slot 6) 1) #x3fffffff))
                                     (if (pair? rw)
                                         (begin
                                           (vector-set! slot 0 '())
@@ -653,6 +722,7 @@ static void fiber_io_reactor_disarm(fiber_io_reactor_t *r, int fd) {
                               (if (not (fx= (fxand mask 2) 0))
                                   (let ((ww (vector-ref slot 1))
                                         (ws (vector-ref slot 3)))
+                                    (%vec-fx-store-seq! slot 7 (fxand (fx+ (##vector-ref slot 7) 1) #x3fffffff))
                                     (if (pair? ww)
                                         (begin
                                           (vector-set! slot 1 '())
@@ -677,7 +747,7 @@ static void fiber_io_reactor_disarm(fiber_io_reactor_t *r, int fd) {
             (if cur
                 (set! res cur)
                 (let* ((pvec (%io-c-create (%sched-parker sched)))
-                       (ior (%make-io-reactor pvec (%make-fxatom 0) (make-table) #f #f)))
+                       (ior (%make-io-reactor pvec (%make-fxatom 0) (make-table) (make-vector 4096 #f) #f #f)))
                   (%seq-cst-fence!)
                   (%sched-io-set! sched ior)
                   (set! res ior))))
@@ -700,14 +770,14 @@ static void fiber_io_reactor_disarm(fiber_io_reactor_t *r, int fd) {
   (let ((ior (%sched-io sched)))
     (if ior
         (let ((lock (%ior-lock ior))
-              (tbl (%ior-table ior))
               (woken-fk '())
               (woken-sel '()))
           (%spin-lock! lock)
-          (let ((slot (table-ref tbl fd #f)))
+          (let ((slot (%io-find-slot-locked ior fd)))
             (if slot
                 (begin
                   (vector-set! slot 4 #t)
+                  (%vec-fx-store-seq! slot 5 0)
                   (let ((rw (vector-ref slot 0))
                         (ww (vector-ref slot 1))
                         (rs (vector-ref slot 2))
@@ -719,7 +789,9 @@ static void fiber_io_reactor_disarm(fiber_io_reactor_t *r, int fd) {
                     (set! woken-fk (%drain-mixed-waiters! rw woken-fk))
                     (set! woken-fk (%drain-mixed-waiters! ww woken-fk))
                     (set! woken-sel (append rs ws)))
-                  (table-set! tbl fd))))
+                  (if (and (fx>= fd 0) (fx< fd 4096))
+                      (##vector-set! (%ior-fd-vec ior) fd #f)
+                      (table-set! (%ior-table ior) fd)))))
           (%io-c-disarm! (%ior-ptr-vec ior) fd)
           (%io-c-fd-close! fd)
           (%spin-unlock! lock)
@@ -727,16 +799,21 @@ static void fiber_io_reactor_disarm(fiber_io_reactor_t *r, int fd) {
           (%wake-select-list! woken-sel))
         (%io-c-fd-close! fd))))
 
-;; Select registration/unregistration on `fd` (write? = #f for read, #t for write)
+;; Select registration/unregistration on `fd` (write? = #f for read, #t for write).
+;; Preserves monotonic persistent EV_CLEAR / EPOLLET once armed (re-arms edge
+;; mode to trigger immediately if already ready without downgrading to oneshot).
 (define (%io-sel-register! sched fd write? entry)
   (let* ((ior (%sched-ensure-io-reactor! sched))
          (lock (%ior-lock ior))
          (idx (if write? 3 2))
          (mask (if write? 2 1)))
     (%spin-lock! lock)
-    (let ((slot (%io-get-slot-locked! ior fd)))
+    (let* ((slot (%io-get-slot-locked! ior fd))
+           (armed (vector-ref slot 5)))
       (vector-set! slot idx (cons entry (vector-ref slot idx)))
-      (%io-c-arm! (%ior-ptr-vec ior) fd mask))
+      (if (fx= (fxand armed mask) 0)
+          (%io-c-arm! (%ior-ptr-vec ior) fd mask)
+          (%io-c-arm-edge! (%ior-ptr-vec ior) fd armed)))
     (%spin-unlock! lock)))
 
 (define (%io-sel-unregister! sched fd write? entry)
@@ -745,7 +822,7 @@ static void fiber_io_reactor_disarm(fiber_io_reactor_t *r, int fd) {
         (let ((lock (%ior-lock ior))
               (idx (if write? 3 2)))
           (%spin-lock! lock)
-          (let ((slot (table-ref (%ior-table ior) fd #f)))
+          (let ((slot (%io-find-slot-locked ior fd)))
             (if slot
                 (let rm ((cur (vector-ref slot idx)) (prev #f))
                   (cond
@@ -762,7 +839,7 @@ static void fiber_io_reactor_disarm(fiber_io_reactor_t *r, int fd) {
   (let ((lock (%ior-lock ior))
         (idx (if write? 1 0)))
     (%spin-lock! lock)
-    (let ((slot (table-ref (%ior-table ior) fd #f)))
+    (let ((slot (%io-find-slot-locked ior fd)))
       (if slot
           (let rm ((cur (vector-ref slot idx)) (prev #f))
             (cond
@@ -790,11 +867,14 @@ static void fiber_io_reactor_disarm(fiber_io_reactor_t *r, int fd) {
     (%spin-lock! lock)
     (if (and closed-atom (not (fx= (%fxatom-load-acq closed-atom) 0)))
         (set! failed? #t)
-        (let ((rc (%io-c-arm! (%ior-ptr-vec ior) fd mask)))
+        (let* ((slot (%io-get-slot-locked! ior fd))
+               (armed (vector-ref slot 5))
+               (rc (if (fx= (fxand armed mask) 0)
+                       (%io-c-arm! (%ior-ptr-vec ior) fd mask)
+                       (%io-c-arm-edge! (%ior-ptr-vec ior) fd armed))))
           (if (fx< rc 0)
               (set! failed? #t)
-              (let ((slot (%io-get-slot-locked! ior fd)))
-                (vector-set! slot idx (cons fk (vector-ref slot idx)))))))
+              (vector-set! slot idx (cons fk (vector-ref slot idx))))))
     (%spin-unlock! lock)
     (if failed?
         (begin
@@ -823,11 +903,14 @@ static void fiber_io_reactor_disarm(fiber_io_reactor_t *r, int fd) {
     (%spin-lock! lock)
     (if (and closed-atom (not (fx= (%fxatom-load-acq closed-atom) 0)))
         (set! failed? #t)
-        (let ((rc (%io-c-arm! (%ior-ptr-vec ior) fd mask)))
+        (let* ((slot (%io-get-slot-locked! ior fd))
+               (armed (vector-ref slot 5))
+               (rc (if (fx= (fxand armed mask) 0)
+                       (%io-c-arm! (%ior-ptr-vec ior) fd mask)
+                       (%io-c-arm-edge! (%ior-ptr-vec ior) fd armed))))
           (if (fx< rc 0)
               (set! failed? #t)
-              (let ((slot (%io-get-slot-locked! ior fd)))
-                (vector-set! slot idx (cons entry (vector-ref slot idx)))))))
+              (vector-set! slot idx (cons entry (vector-ref slot idx))))))
     (%spin-unlock! lock)
     (if failed?
         (begin
@@ -849,6 +932,122 @@ static void fiber_io_reactor_disarm(fiber_io_reactor_t *r, int fd) {
              (%fk-val-set! fk 'io-timeout)
              (%sched-push-lifo! ctx fk)
              (%sched-switch-next! ctx)))))))
+
+;; Zero-allocation edge-triggered park continuation with monotonic readiness-epoch
+;; verification (zero kernel syscalls on repeated EAGAIN once armed).
+(define (%io-park-edge-cont! raw-k fd-dir seen-gen closed-atom)
+  (let* ((fd (fxarithmetic-shift-right fd-dir 1))
+         (write? (not (fx= (fxand fd-dir 1) 0)))
+         (idx (if write? 1 0))
+         (mask (if write? 2 1))
+         (gen-idx (if write? 7 6))
+         (ctx (%current-wctx))
+         (ior (%sched-io (%wctx-sched ctx)))
+         (lock (%ior-lock ior))
+         (action 0)) ;; 0=parked, 1=retry(#t), 2=closed/err(#f)
+    (if (fx> (%wctx-nursery-batch ctx) 0) (%nursery-flush! ctx))
+    (%spin-lock! lock)
+    (if (and closed-atom (not (fx= (%fxatom-load-acq closed-atom) 0)))
+        (set! action 2)
+        (let* ((slot (%io-get-slot-locked! ior fd))
+               (armed (vector-ref slot 5)))
+          (if (fx= (fxand armed mask) 0)
+              (let* ((new-mask (fxior armed mask))
+                     (rc (%io-c-arm-edge! (%ior-ptr-vec ior) fd new-mask)))
+                (if (fx< rc 0)
+                    (set! action 2)
+                    (begin
+                      (%vec-fx-store-seq! slot 5 new-mask)
+                      (set! action 1))))
+              (if (not (fx= (##vector-ref slot gen-idx) seen-gen))
+                  (set! action 1)
+                  (let* ((tc (%get-tc))
+                         (fk (%alloc-fk! ctx raw-k tc #f)))
+                    (if tc (%set-tc! #f))
+                    (vector-set! slot idx (cons fk (vector-ref slot idx))))))))
+    (%spin-unlock! lock)
+    (cond
+      ((fx= action 0) (%sched-switch-next! ctx))
+      ((fx= action 1) (%return-oneshot! raw-k #t))
+      (else (%return-oneshot! raw-k #f)))))
+
+(define (%io-park-edge-timeout-cont! raw-k ior info)
+  (let* ((fd (vector-ref info 0))
+         (write? (vector-ref info 1))
+         (seen-gen (vector-ref info 2))
+         (deadline (vector-ref info 3))
+         (closed-atom (vector-ref info 4))
+         (idx (if write? 1 0))
+         (mask (if write? 2 1))
+         (gen-idx (if write? 7 6))
+         (ctx (%current-wctx))
+         (sched (%wctx-sched ctx))
+         (lock (%ior-lock ior))
+         (action 0) ;; 0=parked, 1=retry(#t), 2=closed/err(#f)
+         (entry #f)
+         (fk #f)
+         (tnode #f))
+    (if (fx> (%wctx-nursery-batch ctx) 0) (%nursery-flush! ctx))
+    (%spin-lock! lock)
+    (if (and closed-atom (not (fx= (%fxatom-load-acq closed-atom) 0)))
+        (set! action 2)
+        (let* ((slot (%io-get-slot-locked! ior fd))
+               (armed (vector-ref slot 5)))
+          (if (fx= (fxand armed mask) 0)
+              (let* ((new-mask (fxior armed mask))
+                     (rc (%io-c-arm-edge! (%ior-ptr-vec ior) fd new-mask)))
+                (if (fx< rc 0)
+                    (set! action 2)
+                    (begin
+                      (%vec-fx-store-seq! slot 5 new-mask)
+                      (set! action 1))))
+              (if (not (fx= (##vector-ref slot gen-idx) seen-gen))
+                  (set! action 1)
+                  (let* ((tc (%get-tc))
+                         (fk0 (%alloc-fk! ctx raw-k tc #f))
+                         (est (%make-fxatom 0))
+                         (e0 (vector est fk0 'io-timeout)))
+                    (if tc (%set-tc! #f))
+                    (set! fk fk0)
+                    (set! entry e0)
+                    (set! tnode (%timer-schedule! sched deadline 'timed-entry e0))
+                    (vector-set! slot idx (cons e0 (vector-ref slot idx))))))))
+    (%spin-unlock! lock)
+    (cond
+      ((fx= action 1) (%return-oneshot! raw-k #t))
+      ((fx= action 2) (%return-oneshot! raw-k #f))
+      (else
+       (let ((st (%timed-entry-park! entry)))
+         (cond
+           ((eq? st 'parked)
+            (%sched-switch-next! ctx))
+           ((eq? st 'early)
+            (%timer-cancel! tnode)
+            (%fk-val-set! fk #t)
+            (%sched-push-lifo! ctx fk)
+            (%sched-switch-next! ctx))
+           (else
+            (%io-unlink-waiter! ior fd write? entry)
+            (%fk-val-set! fk 'io-timeout)
+            (%sched-push-lifo! ctx fk)
+            (%sched-switch-next! ctx))))))))
+
+;; Park current fiber using persistent edge-triggered EV_CLEAR / EPOLLET with
+;; monotonic readiness epoch `seen-gen` snapshotted before the EAGAIN syscall.
+(define (%io-wait-fd-edge! sched fd write? seen-gen deadline #!optional (closed-atom #f))
+  (let ((ior (%sched-ensure-io-reactor! sched)))
+    (if deadline
+        (let ((rem (- deadline (real-time))))
+          (if (<= rem 0.0)
+              #f
+              (eq? (##continuation-capture
+                    %io-park-edge-timeout-cont!
+                    ior (vector fd write? seen-gen deadline closed-atom))
+                   #t)))
+        (let ((fd-dir (fxior (fxarithmetic-shift-left fd 1) (if write? 1 0))))
+          (eq? (##continuation-capture
+                %io-park-edge-cont! fd-dir seen-gen closed-atom)
+               #t)))))
 
 ;; Park current fiber until `fd` is readable (`write? = #f`) or writable (`write? = #t`),
 ;; or until `deadline` expires. Returns #t if ready, #f if timed out / closed.
@@ -902,13 +1101,15 @@ static void fiber_io_reactor_disarm(fiber_io_reactor_t *r, int fd) {
         (error "fiber-fd-read!: expected non-negative real timeout or #f" timeout-secs))
     (if (fx= start e)
         0
-        (let ((deadline (if timeout-secs (+ (real-time) timeout-secs) #f)))
+        (let ((deadline (if timeout-secs (+ (real-time) timeout-secs) #f))
+              (sched (%wctx-sched (%current-wctx))))
           (let lp ()
-            (let ((n (%io-c-fd-read-nb fd u8 start e)))
+            (let* ((seen-gen (%io-peek-gen-acq sched fd #f))
+                   (n (%io-c-fd-read-nb fd u8 start e)))
               (cond
                 ((fx>= n 0) n)
                 ((fx= n -1)
-                 (if (%io-wait-fd! fd #f deadline)
+                 (if (%io-wait-fd-edge! sched fd #f seen-gen deadline)
                      (lp)
                      timeout-val))
                 (else
@@ -927,13 +1128,15 @@ static void fiber_io_reactor_disarm(fiber_io_reactor_t *r, int fd) {
         (error "fiber-fd-write!: expected non-negative real timeout or #f" timeout-secs))
     (if (fx= start e)
         0
-        (let ((deadline (if timeout-secs (+ (real-time) timeout-secs) #f)))
+        (let ((deadline (if timeout-secs (+ (real-time) timeout-secs) #f))
+              (sched (%wctx-sched (%current-wctx))))
           (let lp ()
-            (let ((n (%io-c-fd-write-nb fd u8 start e)))
+            (let* ((seen-gen (%io-peek-gen-acq sched fd #t))
+                   (n (%io-c-fd-write-nb fd u8 start e)))
               (cond
                 ((fx>= n 0) n)
                 ((fx= n -1)
-                 (if (%io-wait-fd! fd #t deadline)
+                 (if (%io-wait-fd-edge! sched fd #t seen-gen deadline)
                      (lp)
                      timeout-val))
                 (else
@@ -1026,13 +1229,17 @@ static void fiber_io_reactor_disarm(fiber_io_reactor_t *r, int fd) {
   (if (and timeout-secs (or (not (real? timeout-secs)) (< timeout-secs 0)))
       (error "fiber-tcp-accept!: expected non-negative real timeout or #f" timeout-secs))
   (let ((deadline (if timeout-secs (+ (real-time) timeout-secs) #f))
+        (sched (%ftcpl-sched listener))
+        (fd (%ftcpl-fd listener))
+        (closed (%ftcpl-closed listener))
         (empty-tag (list 'tcp-eagain)))
     (let lp ()
-      (let ((r (%ftcp-try-accept! listener empty-tag)))
+      (let* ((seen-gen (%io-peek-gen-acq sched fd #f))
+             (r (%ftcp-try-accept! listener empty-tag)))
         (if (eq? r empty-tag)
-            (if (%io-wait-fd! (%ftcpl-fd listener) #f deadline (%ftcpl-closed listener))
+            (if (%io-wait-fd-edge! sched fd #f seen-gen deadline closed)
                 (lp)
-                (if (not (fx= (%fxatom-load-acq (%ftcpl-closed listener)) 0))
+                (if (not (fx= (%fxatom-load-acq closed) 0))
                     #!eof
                     timeout-val))
             r)))))
@@ -1117,21 +1324,24 @@ static void fiber_io_reactor_disarm(fiber_io_reactor_t *r, int fd) {
       ((not (fx= (%fxatom-load-acq (%ftcps-closed stream)) 0)) 0)
       (else
        (let ((deadline (if timeout-secs (+ (real-time) timeout-secs) #f))
-             (fd (%ftcps-fd stream)))
+             (sched (%ftcps-sched stream))
+             (fd (%ftcps-fd stream))
+             (closed (%ftcps-closed stream)))
          (let lp ()
-           (if (not (fx= (%fxatom-load-acq (%ftcps-closed stream)) 0))
+           (if (not (fx= (%fxatom-load-acq closed) 0))
                0
-               (let ((n (%io-c-fd-read-nb fd u8 start e)))
+               (let* ((seen-gen (%io-peek-gen-acq sched fd #f))
+                      (n (%io-c-fd-read-nb fd u8 start e)))
                  (cond
                    ((fx>= n 0) n)
                    ((fx= n -1)
-                    (if (%io-wait-fd! fd #f deadline (%ftcps-closed stream))
+                    (if (%io-wait-fd-edge! sched fd #f seen-gen deadline closed)
                         (lp)
-                        (if (not (fx= (%fxatom-load-acq (%ftcps-closed stream)) 0))
+                        (if (not (fx= (%fxatom-load-acq closed) 0))
                             0
                             timeout-val)))
                    (else
-                    (if (not (fx= (%fxatom-load-acq (%ftcps-closed stream)) 0))
+                    (if (not (fx= (%fxatom-load-acq closed) 0))
                         0
                         (error "fiber-tcp-read!: read failed" (fx- -2 n)))))))))))))
 
@@ -1152,15 +1362,18 @@ static void fiber_io_reactor_disarm(fiber_io_reactor_t *r, int fd) {
        (error "fiber-tcp-write!: stream is closed" stream))
       (else
        (let ((deadline (if timeout-secs (+ (real-time) timeout-secs) #f))
-             (fd (%ftcps-fd stream)))
+             (sched (%ftcps-sched stream))
+             (fd (%ftcps-fd stream))
+             (closed (%ftcps-closed stream)))
          (let lp ()
-           (if (not (fx= (%fxatom-load-acq (%ftcps-closed stream)) 0))
+           (if (not (fx= (%fxatom-load-acq closed) 0))
                (error "fiber-tcp-write!: stream is closed" stream)
-               (let ((n (%io-c-fd-write-nb fd u8 start e)))
+               (let* ((seen-gen (%io-peek-gen-acq sched fd #t))
+                      (n (%io-c-fd-write-nb fd u8 start e)))
                  (cond
                    ((fx>= n 0) n)
                    ((fx= n -1)
-                    (if (%io-wait-fd! fd #t deadline (%ftcps-closed stream))
+                    (if (%io-wait-fd-edge! sched fd #t seen-gen deadline closed)
                         (lp)
                         timeout-val))
                    (else

@@ -15,7 +15,201 @@
 ;;; and exact waiter-count cleanup.
 
 (define %SEL-EMPTY (list 'select-empty))
+(define %SEL-CH-TYPE-PROTO (make-fiber-channel 1))
 (define %select-rr-cursor (%make-fxatom 0))
+
+;; Single-C-call fused multi-channel fast-poll for 2..4 bounded fiber-channel
+;; recv arms (fair-rotating or biased) with built-in micro-re-poll spins.
+;; flags = k (bits 0..2) | (biased? << 3) | (spins << 4).
+;; Returns:
+;;   0..3 : popped arm index (payload stored in ctx.picked-n)
+;;   4..7 : popped arm index + 4 (payload in ctx.picked-n; caller wakes one sender)
+;;   -1   : non-channel, unbuffered, closed, or retry budget hit (run generic path)
+;;   -2   : all k channels verified open & empty after 1+spins passes
+(define (%select-poll-ch4-c! ctx ch-proto flags c0 c1 c2 c3)
+  (macro-if-c-compiled
+   (##c-code
+    "___WORD *___ctx_f = ___BODY_AS(___ARG1, ___tSTRUCTURE);
+     ___SCMOBJ ___ch_type = ___BODY_AS(___ARG2, ___tSTRUCTURE)[0];
+     ___WORD ___fl = ___INT(___ARG3);
+     ___WORD ___k = ___fl & 7;
+     int ___biased = (___fl >> 3) & 1;
+     ___WORD ___spins = ___fl >> 4;
+     ___SCMOBJ ___chs[4];
+     ___chs[0] = ___ARG4;
+     ___chs[1] = ___ARG5;
+     ___chs[2] = ___ARG6;
+     ___chs[3] = ___ARG7;
+     int ___all_ok = (___k >= 2 && ___k <= 4);
+     ___WORD ___i;
+     if (___all_ok) {
+       for (___i = 0; ___i < ___k; ___i++) {
+         ___SCMOBJ ___c = ___chs[___i];
+         if (!___STRUCTUREP(___c)) { ___all_ok = 0; break; }
+         ___WORD *___cf = ___BODY_AS(___c, ___tSTRUCTURE);
+         if (___cf[0] != ___ch_type || ___INT(___cf[1]) <= 0) {
+           ___all_ok = 0;
+           break;
+         }
+       }
+     }
+     if (!___all_ok) {
+       ___RESULT = ___FIX(-1);
+     } else {
+       ___WORD ___start = 0;
+       if (!___biased) {
+         ___WORD ___tk = (___INT(___ctx_f[8]) + 1) & 0x3fffffff;
+         ___ctx_f[8] = ___FIX(___tk);
+         if (___k == 2) ___start = ___tk & 1;
+         else if (___k == 4) ___start = ___tk & 3;
+         else ___start = ___tk % ___k;
+       }
+       ___WORD ___out = -2;
+       ___WORD ___sp;
+       for (___sp = 0; ___sp <= ___spins; ___sp++) {
+         if (___sp > 0) {
+           ___WORD ___pmax = ((___WORD)1) << (___sp < 4 ? ___sp : 4);
+           ___WORD ___p;
+           for (___p = 0; ___p < ___pmax; ___p++) {
+#if defined(__aarch64__)
+             __asm__ __volatile__(\"yield\");
+#elif defined(__x86_64__) || defined(__i386__)
+             __asm__ __volatile__(\"pause\");
+#endif
+           }
+         }
+         ___WORD ___step;
+         for (___step = 0; ___step < ___k; ___step++) {
+           ___WORD ___idx = ___biased ? ___step : (___start + ___sp + ___step);
+           if (!___biased) {
+             if (___k == 2) ___idx &= 1;
+             else if (___k == 4) ___idx &= 3;
+             else ___idx %= ___k;
+           }
+           ___WORD *___f = ___BODY_AS(___chs[___idx], ___tSTRUCTURE);
+           ___WORD ___cap = ___INT(___f[1]);
+           ___WORD ___mask = ___INT(___f[2]);
+           ___SCMOBJ ___buf = ___f[3];
+           ___SCMOBJ ___seq = ___f[4];
+           ___WORD *___tail_base = ___BODY_AS(___f[5], ___tVECTOR);
+           ___VOLATILE ___WORD *___tail_p = ___CAST(___VOLATILE ___WORD*, ___tail_base);
+           ___WORD *___head_base = ___BODY_AS(___f[6], ___tVECTOR);
+           ___VOLATILE ___WORD *___head_p = ___CAST(___VOLATILE ___WORD*, ___head_base);
+           ___WORD *___buf_p = ___BODY_AS(___buf, ___tVECTOR);
+           ___SCMOBJ ___item = ___FAL;
+           ___WORD ___pop_raw_h = 0;
+           int ___popped = 0;
+           int ___fallback = 0;
+           if (___seq == ___FAL) {
+             ___WORD ___raw_h0 = ___INT(___atomic_word_load(___head_p, 0));
+             ___WORD ___pos = ___raw_h0 >> 1;
+             ___WORD ___ctl = ___INT(___head_base[1]);
+             if (___pos >= ___ctl) {
+               ___WORD ___raw_t = ___INT(___atomic_word_load(___tail_p, 1));
+               ___WORD ___nt = ___raw_t >> 2;
+               if (___pos >= ___nt) {
+                 if (___raw_t & 1) ___fallback = 1;
+               } else {
+                 ___head_base[1] = ___FIX(___nt);
+                 ___ctl = ___nt;
+               }
+             }
+             if (!___fallback && ___pos < ___ctl) {
+               ___WORD ___sidx = (___mask >= 0) ? (___pos & ___mask) : (___pos % ___cap);
+               ___WORD *___slot = ___buf_p + ___sidx;
+               ___item = ___WORD_LOAD_RELAXED(___slot);
+               if (___EXPECT_FALSE(___ps->mem.satb_active_ != 0)) {
+                 ___GC_WRITE_BARRIER(___ps, ___buf, ___slot, ___FAL);
+               }
+               ___WORD_STORE_RELAXED(___slot, ___FAL);
+               ___pop_raw_h = ___INT(___CAST(___SCMOBJ,
+                 ___atomic_uword_fetch_add(___head_p, ___CAST(___WORD, ___FIX(2)), 2)));
+               ___popped = 1;
+             }
+           } else {
+             ___VOLATILE ___WORD *___seq_p = ___CAST(___VOLATILE ___WORD*, ___BODY_AS(___seq, ___tVECTOR));
+             int ___tries;
+             int ___empty = 0;
+             for (___tries = 0; ___tries < 16; ___tries++) {
+               ___WORD ___raw_h = ___INT(___atomic_word_load(___head_p, 0));
+               ___WORD ___pos = ___raw_h >> 1;
+               ___WORD ___sidx = (___mask >= 0) ? (___pos & ___mask) : (___pos % ___cap);
+               ___WORD ___s = ___INT(___atomic_word_load(___seq_p + ___sidx, 1));
+               ___WORD ___exp = (___pos << 1) + 1;
+               ___WORD ___dif = ___s - ___exp;
+               if (___dif == 0) {
+                 ___WORD ___new_h = ((___pos + 1) << 1) | (___raw_h & 1);
+                 if (___atomic_word_cas(___head_p, ___FIX(___raw_h), ___FIX(___new_h), 0) == ___FIX(___raw_h)) {
+                   ___WORD *___slot = ___buf_p + ___sidx;
+                   ___item = ___WORD_LOAD_RELAXED(___slot);
+                   if (___EXPECT_FALSE(___ps->mem.satb_active_ != 0)) {
+                     ___GC_WRITE_BARRIER(___ps, ___buf, ___slot, ___FAL);
+                   }
+                   ___WORD_STORE_RELAXED(___slot, ___FAL);
+                   ___atomic_word_store(___seq_p + ___sidx, ___FIX((___pos + ___cap) << 1), 2);
+                   ___pop_raw_h = ___raw_h;
+                   ___popped = 1;
+                   break;
+                 }
+               } else if (___dif < 0) {
+                 ___WORD ___raw_t = ___INT(___atomic_word_load(___tail_p, 1));
+                 ___WORD ___tp = ___raw_t >> 2;
+                 if (___tp > ___pos) {
+#if defined(__aarch64__)
+                   __asm__ __volatile__(\"yield\");
+#elif defined(__x86_64__) || defined(__i386__)
+                   __asm__ __volatile__(\"pause\");
+#endif
+                   continue;
+                 }
+                 if (___raw_t & 1) ___fallback = 1;
+                 ___empty = 1;
+                 break;
+               }
+             }
+             if (!___popped && !___empty) ___fallback = 1;
+           }
+           if (___fallback) {
+             ___out = -1;
+             break;
+           }
+           if (___popped) {
+             if (___EXPECT_FALSE(___ps->mem.satb_active_ != 0) || ___MEM_ALLOCATED(___item)) {
+               ___GC_WRITE_BARRIER(___ps, ___ARG1, &___ctx_f[16], ___item);
+             }
+             ___WORD_STORE_RELAXED(&___ctx_f[16], ___item);
+             ___out = (___pop_raw_h & 1) ? (___idx + 4) : ___idx;
+             break;
+           }
+         }
+         if (___out != -2) break;
+       }
+       ___RESULT = ___FIX(___out);
+     }"
+    ctx ch-proto flags c0 c1 c2 c3)
+   -1))
+
+(define (%select-poll-ch4! k c0 c1 c2 c3 biased? spins)
+  (let ((ctx (%carrier-wctx)))
+    (if (%worker-ctx? ctx)
+        (let* ((flags (fxior k (fxior (if biased? 8 0) (fxarithmetic-shift-left spins 4))))
+               (r (%select-poll-ch4-c! ctx %SEL-CH-TYPE-PROTO flags c0 c1 c2 c3)))
+          (if (fx>= r 4)
+              (let ((idx (fxand r 3))
+                    (val (%wctx-picked-n ctx)))
+                (%wctx-picked-n-set! ctx #f)
+                (%ch-wake-one-sender!
+                 (cond ((fx= idx 0) c0) ((fx= idx 1) c1) ((fx= idx 2) c2) (else c3)))
+                (%wctx-picked-n-set! ctx val)
+                idx)
+              r))
+        -1)))
+
+(define (%select-take-val!)
+  (let* ((ctx (%carrier-wctx))
+         (v (%wctx-picked-n ctx)))
+    (%wctx-picked-n-set! ctx #f)
+    v))
 
 ;; Carrier-local fair rotation cursor: eliminates 12-core global atomic
 ;; cache-line bouncing on every fiber-select call inside run-fibers.

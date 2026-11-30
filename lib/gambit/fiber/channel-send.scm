@@ -366,11 +366,15 @@
                      ___SCMOBJ ___nk = ___lf[1];
                      ___SCMOBJ ___nval = ___lf[3];
                      ___SCMOBJ ___phead = ___ctx_f[10];
-                     ___GC_WRITE_BARRIER(___ps, ___lifo, &___lf[1], ___FAL);
+                     if (___EXPECT_FALSE(___satb2)) {
+                       ___GC_WRITE_BARRIER(___ps, ___lifo, &___lf[1], ___FAL);
+                       ___GC_WRITE_BARRIER(___ps, ___lifo, &___lf[3], ___FAL);
+                       ___GC_WRITE_BARRIER(___ps, ___lifo, &___lf[4], ___phead);
+                     } else if (___phead != ___FAL) {
+                       ___GC_WRITE_BARRIER(___ps, ___lifo, &___lf[4], ___phead);
+                     }
                      ___WORD_STORE_RELAXED(&___lf[1], ___FAL);
-                     ___GC_WRITE_BARRIER(___ps, ___lifo, &___lf[3], ___FAL);
                      ___WORD_STORE_RELAXED(&___lf[3], ___FAL);
-                     ___GC_WRITE_BARRIER(___ps, ___lifo, &___lf[4], ___phead);
                      ___WORD_STORE_RELAXED(&___lf[4], ___phead);
                      ___GC_WRITE_BARRIER(___ps, ___ARG1, &___ctx_f[10], ___lifo);
                      ___WORD_STORE_RELAXED(&___ctx_f[10], ___lifo);
