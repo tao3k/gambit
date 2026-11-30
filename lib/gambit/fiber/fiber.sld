@@ -249,6 +249,32 @@
     fiber-join-set-abort-all!
     with-fiber-join-set
 
+    fiber-spawn-blocking
+    fiber-blocking-call
+    fiber-blocking-call-timeout
+
+    fiber-io-fd-wait-readable!
+    fiber-io-fd-wait-writable!
+    fiber-pipe
+    fiber-fd-read!
+    fiber-fd-write!
+    fiber-fd-close!
+    fiber-tcp-listener?
+    fiber-tcp-stream?
+    fiber-tcp-listen
+    fiber-tcp-listener-port
+    fiber-tcp-listener-closed?
+    fiber-tcp-listener-close!
+    fiber-tcp-accept!
+    fiber-tcp-connect!
+    fiber-tcp-stream-closed?
+    fiber-tcp-read!
+    fiber-tcp-write!
+    fiber-tcp-write-all!
+    fiber-tcp-close!
+    with-fiber-tcp-listener
+    with-fiber-tcp-stream
+
     make-fiber-oneshot
     fiber-oneshot?
     fiber-oneshot-send!

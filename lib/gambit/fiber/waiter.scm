@@ -105,7 +105,7 @@
 ;; `acc` (skipping `'early` and already-timed-out entries).
 (define (%drain-mixed-waiters! cur acc)
   (let drain ((node cur) (out acc))
-    (if node
+    (if (pair? node)
         (let ((item (car node)))
           (if (%fiber-k? item)
               (drain (cdr node) (cons item out))

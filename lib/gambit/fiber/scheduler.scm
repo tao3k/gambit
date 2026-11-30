@@ -48,15 +48,19 @@
          (task #f))
     (%wctx-ticks-set! ctx (fx+ ticks 1))
     (%wctx-picked-n-set! ctx #f)
-    ;; 0. Every 32 ticks poll global-q for fairness (skipped in 1 load if empty!)
+    ;; 0. Every 32 ticks poll I/O reactor & global-q for fairness (1 branch when unused!)
     (if (fx= (fxand ticks 31) 31)
-        (let ((t (%sched-try-dequeue-global! sched)))
-          (if t
-              (begin
-                (%wctx-lifo-streak-set! ctx 0)
-                (if (fx> (%fxatom-load-rlx (%sched-global-pending sched)) 0)
-                    (%parker-wake-one! sched))
-                (set! task t)))))
+        (begin
+          (let ((ior (%sched-io sched)))
+            (if (and ior (%io-has-ready? ior))
+                (%io-drain-ready! ior)))
+          (let ((t (%sched-try-dequeue-global! sched)))
+            (if t
+                (begin
+                  (%wctx-lifo-streak-set! ctx 0)
+                  (if (fx> (%fxatom-load-rlx (%sched-global-pending sched)) 0)
+                      (%parker-wake-one! sched))
+                  (set! task t))))))
     ;; 1. Fastest path: private LIFO slot (0 atomics, 0 fences!) if streak < 8
     (if (and (not task)
              (%wctx-lifo ctx)
@@ -82,6 +86,19 @@
           (%wctx-lifo-set! ctx #f)
           (%wctx-lifo-n-set! ctx #f)
           (%wctx-lifo-streak-set! ctx 0)))
+    ;; 3b. Drain ready async I/O events into local/global run queues (1 branch when unused!)
+    (if (not task)
+        (let ((ior (%sched-io sched)))
+          (if (and ior (%io-has-ready? ior))
+              (begin
+                (%io-drain-ready! ior)
+                (if (%wctx-lifo ctx)
+                    (begin
+                      (set! task (%wctx-lifo ctx))
+                      (%wctx-picked-n-set! ctx (%wctx-lifo-n ctx))
+                      (%wctx-lifo-set! ctx #f)
+                      (%wctx-lifo-n-set! ctx #f)
+                      (%wctx-lifo-streak-set! ctx 0)))))))
     ;; 4. Global lock-free wakeup/overflow queue (fast-skipped when pending == 0)
     (if (not task)
         (let ((t (%sched-try-dequeue-global! sched)))
@@ -384,7 +401,9 @@
        (%sched-switch-next! cur-ctx)))))
 
 (define (%sched-any-work-visible? sched)
-  (if (fx> (%fxatom-load-seq (%sched-global-pending sched)) 0)
+  (if (or (fx> (%fxatom-load-seq (%sched-global-pending sched)) 0)
+          (let ((ior (%sched-io sched)))
+            (and ior (%io-has-ready? ior))))
       #t
       (let ((w (%sched-num-workers sched))
             (deques (%sched-deques sched)))
@@ -486,6 +505,8 @@
          (sched (%make-scheduler w deques global-q global-pending
                                  spawned-vec completed-vec root-done root-box
                                  searching max-searching parker pcores
+                                 (%make-fxatom 0) #f
+                                 (%make-fxatom 0) #f
                                  (%make-fxatom 0) #f)))
     (%sched-enqueue-global!
      sched
@@ -513,11 +534,15 @@
                              acc))))))
       (with-exception-catcher
        (lambda (e)
+         (%io-shutdown! sched)
+         (%blocking-shutdown! sched)
          (%timer-shutdown! sched)
          (%destroy-parker! parker)
          (raise e))
        (lambda ()
          (for-each thread-join! threads))))
+    (%io-shutdown! sched)
+    (%blocking-shutdown! sched)
     (%timer-shutdown! sched)
     (%destroy-parker! parker)
     (if (car root-box)

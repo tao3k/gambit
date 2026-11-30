@@ -32,6 +32,8 @@
 ;;;   - combinators.scm  (gambit/fiber/sync#)         timeout scopes, join-all/race/map/for-each & ticker
 ;;;   - pool.scm         (gambit/fiber/sync#)         bounded worker pool
 ;;;   - joinset.scm      (gambit/fiber/sync#)         structured dynamic task set
+;;;   - blocking.scm     (gambit/fiber/blocking#)     lazy bounded OS blocking-offload pool
+;;;   - io.scm           (gambit/fiber/io#)           non-blocking kqueue/epoll/poll async I/O & TCP
 ;;;   - scheduler.scm    (gambit/fiber/scheduler#)    work-stealing trampoline & run-fibers
 
 (##supply-module gambit/fiber)
@@ -53,6 +55,17 @@
   mutex-unlock!
   make-condition-variable
   condition-variable-signal!
+  condition-variable-broadcast!
+  make-table
+  table-ref
+  table-set!
+  subu8vector
+  make-s32vector
+  s32vector-ref
+  make-u8vector
+  u8vector?
+  u8vector-length
+  u8vector-set!
   real-time
   dynamic-wind
   with-exception-catcher
@@ -101,6 +114,8 @@
 (##include "combinators.scm")
 (##include "pool.scm")
 (##include "joinset.scm")
+(##include "blocking.scm")
+(##include "io.scm")
 (##include "scheduler.scm")
 
 ;;;============================================================================
