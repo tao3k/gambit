@@ -26,47 +26,51 @@
   id: 8B1F3A70-9C24-4D6B-A5E1-F1B000000008
   constructor: %make-fiber-task
   predicate: fiber-task?
-  (state     %ftask-state)                           ;; fxatom: 0=RUNNING, 1=OK, 2=ERR
-  (val       %ftask-val       %ftask-val-set!)       ;; result value or captured exception
-  (lock      %ftask-lock)                            ;; fxatom spinlock for waiter-fk / done-ch / sel-rx
-  (waiter-fk %ftask-waiter-fk %ftask-waiter-fk-set!) ;; single parked %fiber-k, #(est fk #f), or #f
-  (done-ch   %ftask-done-ch   %ftask-done-ch-set!)   ;; lazily created broadcast channel or #f
-  (sel-rx    %ftask-sel-rx    %ftask-sel-rx-set!))   ;; list of 4-state fiber-select entries
+  (state      %ftask-state)                           ;; fxatom: 0=RUNNING, 1=OK, 2=ERR, 3=ABORTED
+  (val        %ftask-val        %ftask-val-set!)      ;; result value or captured/cancel exception
+  (lock       %ftask-lock)                            ;; fxatom spinlock for state/val/waiters/cancel-tok
+  (waiter-fk  %ftask-waiter-fk  %ftask-waiter-fk-set!) ;; single parked %fiber-k, #(est fk #f), or #f
+  (done-ch    %ftask-done-ch    %ftask-done-ch-set!)  ;; lazily created broadcast channel or #f
+  (sel-rx     %ftask-sel-rx     %ftask-sel-rx-set!)   ;; list of 4-state fiber-select entries
+  (cancel-tok %ftask-cancel-tok %ftask-cancel-tok-set!)) ;; optional/lazy fiber-cancel-token or #f
 
 (define (%new-fiber-task)
-  (%make-fiber-task (%make-fxatom 0) #f (%make-fxatom 0) #f #f '()))
+  (%make-fiber-task (%make-fxatom 0) #f (%make-fxatom 0) #f #f '() #f))
 
 (define (%ftask-complete! task new-state val)
-  (%ftask-val-set! task val)
-  (%fxatom-set-seq! (%ftask-state task) new-state)
   (let ((lock (%ftask-lock task))
+        (won? #f)
         (wfk #f)
         (ch #f)
         (sels '()))
     (%spin-lock! lock)
-    (set! wfk (%ftask-waiter-fk task))
-    (if wfk (%ftask-waiter-fk-set! task #f))
-    (set! ch (%ftask-done-ch task))
-    (set! sels (%ftask-sel-rx task))
-    (if (pair? sels) (%ftask-sel-rx-set! task '()))
+    (if (fx= (%fxatom-load-rlx (%ftask-state task)) 0)
+        (begin
+          (%ftask-val-set! task val)
+          (%fxatom-set-seq! (%ftask-state task) new-state)
+          (set! won? #t)
+          (set! wfk (%ftask-waiter-fk task))
+          (if wfk (%ftask-waiter-fk-set! task #f))
+          (set! ch (%ftask-done-ch task))
+          (set! sels (%ftask-sel-rx task))
+          (if (pair? sels) (%ftask-sel-rx-set! task '()))))
     (%spin-unlock! lock)
-    (if wfk
-        (if (%fiber-k? wfk)
-            (begin
-              (%fk-val-set! wfk #t)
-              (%wake-fk! wfk))
-            (let ((c (%timed-entry-claim! wfk)))
-              (if (%fiber-k? c)
+    (if won?
+        (begin
+          (if wfk
+              (if (%fiber-k? wfk)
                   (begin
-                    (%fk-val-set! c #t)
-                    (%wake-fk! c))))))
-    (if ch
-        (fiber-channel-close! ch))
-    (let swake ((ss sels))
-      (if (pair? ss)
-          (begin
-            (%ch-sel-wake-entry! (car ss))
-            (swake (cdr ss)))))))
+                    (%fk-val-set! wfk #t)
+                    (%wake-fk! wfk))
+                  (let ((c (%timed-entry-claim! wfk)))
+                    (if (%fiber-k? c)
+                        (begin
+                          (%fk-val-set! c #t)
+                          (%wake-fk! c))))))
+          (if ch
+              (fiber-channel-close! ch))
+          (%wake-select-list! sels)))
+    won?))
 
 (define (fiber-async thunk #!optional (nursery #f))
   (if (not (procedure? thunk))
@@ -80,11 +84,53 @@
              (out #f))
          (with-exception-catcher
           (lambda (e)
-            (%ftask-complete! task 2 e)
-            (if nursery (raise e)))
+            (let ((won? (%ftask-complete! task 2 e)))
+              (if (and nursery won?) (raise e))))
           (lambda ()
             (set! out (thunk))
             (set! ok? #t)))
+         (if ok?
+             (%ftask-complete! task 1 out))))
+     nursery)
+    task))
+
+;; Spawns a cancelable async task bound to an isolated child `fiber-cancel-token`
+;; (linked to the active `(fiber-current-cancel-token)` if any) and passes that
+;; token to `(proc tok)` while installing it as the fiber-local cancel token.
+;; Both `(fiber-task-abort! task)` and cancelling the enclosing cancel scope
+;; immediately cancel `tok` and wake any interruptible waits inside `proc`.
+(define (fiber-async-cancelable proc #!optional (nursery #f))
+  (if (not (procedure? proc))
+      (error "fiber-async-cancelable: expected procedure" proc))
+  (if (and nursery (not (nursery? nursery)))
+      (error "fiber-async-cancelable: expected nursery or #f" nursery))
+  (let* ((par (fiber-current-cancel-token))
+         (tok (if (fiber-cancel-token? par)
+                  (fiber-cancel-token-child par)
+                  (make-fiber-cancel-token)))
+         (task (%new-fiber-task)))
+    (%ftask-cancel-tok-set! task tok)
+    (fiber-spawn
+     (lambda ()
+       (let ((ok? #f)
+             (out #f))
+         (with-finally
+          (lambda ()
+            (with-exception-catcher
+             (lambda (e)
+               (let ((won? (%ftask-complete! task 2 e)))
+                 (if (and nursery won? (not (fiber-cancelled-exception? e)))
+                     (raise e))))
+             (lambda ()
+               (with-fiber-local
+                %FCANCEL-LOCAL-KEY
+                tok
+                (lambda ()
+                  (set! out (proc tok))
+                  (set! ok? #t))))))
+          (lambda ()
+            (if (fiber-cancel-token? par)
+                (%fctok-detach-child! par tok))))
          (if ok?
              (%ftask-complete! task 1 out))))
      nursery)
@@ -94,6 +140,81 @@
   (if (not (fiber-task? task))
       (error "fiber-task-done?: expected fiber-task" task))
   (not (fx= (%fxatom-load-acq (%ftask-state task)) 0)))
+
+(define (fiber-task-aborted? task)
+  (if (not (fiber-task? task))
+      (error "fiber-task-aborted?: expected fiber-task" task))
+  (fx= (%fxatom-load-acq (%ftask-state task)) 3))
+
+(define (fiber-task-cancel-token task)
+  (if (not (fiber-task? task))
+      (error "fiber-task-cancel-token: expected fiber-task" task))
+  (let ((lock (%ftask-lock task))
+        (tok #f))
+    (%spin-lock! lock)
+    (set! tok (%ftask-cancel-tok task))
+    (%spin-unlock! lock)
+    (if tok
+        tok
+        (let ((fresh (make-fiber-cancel-token))
+              (aborted? #f))
+          (%spin-lock! lock)
+          (let ((cur (%ftask-cancel-tok task)))
+            (if cur
+                (set! tok cur)
+                (begin
+                  (set! tok fresh)
+                  (%ftask-cancel-tok-set! task fresh))))
+          (set! aborted? (fx= (%fxatom-load-rlx (%ftask-state task)) 3))
+          (%spin-unlock! lock)
+          (if aborted?
+              (fiber-cancel-token-cancel! tok))
+          tok))))
+
+;; Atomically aborts a RUNNING task (`0 -> 3`), cancels any attached
+;; `fiber-cancel-token`, and wakes all parked `fiber-await`,
+;; `fiber-await-timeout`, `fiber-task-channel`, and `fiber-select` waiters with
+;; a `fiber-cancelled-exception`. Returns `#t` if this call aborted the task,
+;; or `#f` if the task had already completed or been aborted.
+(define (fiber-task-abort! task #!optional (reason 'aborted))
+  (if (not (fiber-task? task))
+      (error "fiber-task-abort!: expected fiber-task" task))
+  (let ((lock (%ftask-lock task))
+        (won? #f)
+        (tok #f)
+        (wfk #f)
+        (ch #f)
+        (sels '()))
+    (%spin-lock! lock)
+    (if (fx= (%fxatom-load-rlx (%ftask-state task)) 0)
+        (begin
+          (%ftask-val-set! task (make-fiber-cancelled-exception reason))
+          (%fxatom-set-seq! (%ftask-state task) 3)
+          (set! won? #t)
+          (set! tok (%ftask-cancel-tok task))
+          (set! wfk (%ftask-waiter-fk task))
+          (if wfk (%ftask-waiter-fk-set! task #f))
+          (set! ch (%ftask-done-ch task))
+          (set! sels (%ftask-sel-rx task))
+          (if (pair? sels) (%ftask-sel-rx-set! task '()))))
+    (%spin-unlock! lock)
+    (if won?
+        (begin
+          (if tok (fiber-cancel-token-cancel! tok))
+          (if wfk
+              (if (%fiber-k? wfk)
+                  (begin
+                    (%fk-val-set! wfk #t)
+                    (%wake-fk! wfk))
+                  (let ((c (%timed-entry-claim! wfk)))
+                    (if (%fiber-k? c)
+                        (begin
+                          (%fk-val-set! c #t)
+                          (%wake-fk! c))))))
+          (if ch
+              (fiber-channel-close! ch))
+          (%wake-select-list! sels)))
+    won?))
 
 (define (fiber-task-channel task)
   (if (not (fiber-task? task))
@@ -230,7 +351,7 @@
   (let ((st (%fxatom-load-acq (%ftask-state task))))
     (cond
       ((fx= st 1) (%ftask-val task))
-      ((fx= st 2) (raise (%ftask-val task)))
+      ((fx>= st 2) (raise (%ftask-val task)))
       ((= timeout-secs 0) timeout-val)
       ((%worker-ctx? (%carrier-wctx))
        (let* ((deadline (+ (real-time) timeout-secs))
@@ -259,7 +380,7 @@
             (let ((st2 (%fxatom-load-acq (%ftask-state task))))
               (cond
                 ((fx= st2 1) (%ftask-val task))
-                ((fx= st2 2) (raise (%ftask-val task)))
+                ((fx>= st2 2) (raise (%ftask-val task)))
                 (else
                  (let ((rem (- deadline (real-time))))
                    (if (<= rem 0.0)
@@ -302,7 +423,7 @@
               (set! st (%fxatom-load-acq (%ftask-state task)))))
         (cond
           ((fx= st 1) (%ftask-val task))
-          ((fx= st 2) (raise (%ftask-val task)))
+          ((fx>= st 2) (raise (%ftask-val task)))
           (else
            (let ((rem (- deadline (real-time))))
              (if (<= rem 0.0)

@@ -73,12 +73,17 @@ fiber-unbounded-len
 fiber-unbounded-empty?
 
 fiber-async
+fiber-async-cancelable
 fiber-task?
 fiber-task-done?
+fiber-task-aborted?
+fiber-task-cancel-token
+fiber-task-abort!
 fiber-task-channel
 fiber-await
 fiber-try-await
 fiber-await-timeout
+fiber-await-cancelable
 fiber-timeout
 
 make-fiber-promise
@@ -94,14 +99,18 @@ fiber-promise-await-timeout
 make-fiber-semaphore
 fiber-semaphore?
 fiber-semaphore-available-permits
+fiber-semaphore-closed?
 fiber-semaphore-try-acquire!
 fiber-semaphore-acquire!
 fiber-semaphore-acquire-timeout!
 fiber-semaphore-release!
+fiber-semaphore-add-permits!
+fiber-semaphore-close!
 with-fiber-semaphore
 
 make-fiber-mutex
 fiber-mutex?
+fiber-mutex-locked?
 fiber-mutex-try-lock!
 fiber-mutex-lock!
 fiber-mutex-lock-timeout!
@@ -138,6 +147,8 @@ fiber-latch-wait-timeout!
 
 make-fiber-rwlock
 fiber-rwlock?
+fiber-rwlock-reader-count
+fiber-rwlock-write-locked?
 fiber-rwlock-try-read-lock!
 fiber-rwlock-read-lock!
 fiber-rwlock-read-lock-timeout!
@@ -198,6 +209,18 @@ fiber-cancel-token-channel
 fiber-cancel-token-cancel!
 fiber-cancel-token-wait!
 with-fiber-cancel-timeout
+make-fiber-cancelled-exception
+fiber-cancelled-exception?
+fiber-cancelled-exception-reason
+make-fiber-local
+fiber-local?
+fiber-local-ref
+with-fiber-local
+fiber-current-cancel-token
+fiber-cancelled?
+fiber-check-cancelled!
+with-fiber-cancel-scope
+fiber-sleep-cancelable!
 
 make-fiber-notify
 fiber-notify?
@@ -216,6 +239,7 @@ with-fiber-ticker
 
 make-fiber-rate-limiter
 fiber-rate-limiter?
+fiber-rate-limiter-available-tokens
 fiber-rate-limiter-try-acquire!
 fiber-rate-limiter-acquire!
 with-fiber-rate-limit

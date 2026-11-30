@@ -28,7 +28,8 @@
 ;;;   - barriers.scm     (gambit/fiber/locks#)        barrier, condvar, once, latch
 ;;;   - oneshot.scm      (gambit/fiber/locks#)        lock-free notify & oneshot channel
 ;;;   - pubsub.scm       (gambit/fiber/pubsub#)       reactive watch & bounded multi-subscriber broadcast
-;;;   - task.scm         (gambit/fiber/sync#)         structured async tasks & one-shot promises
+;;;   - local.scm        (gambit/fiber/local#)        inherited fiber-local context & implicit cancel scopes
+;;;   - task.scm         (gambit/fiber/sync#)         structured async tasks, abort & one-shot promises
 ;;;   - combinators.scm  (gambit/fiber/sync#)         timeout scopes, join-all/race/map/for-each & ticker
 ;;;   - pool.scm         (gambit/fiber/sync#)         bounded worker pool
 ;;;   - joinset.scm      (gambit/fiber/sync#)         structured dynamic task set
@@ -110,6 +111,7 @@
 (##include "barriers.scm")
 (##include "oneshot.scm")
 (##include "pubsub.scm")
+(##include "local.scm")
 (##include "task.scm")
 (##include "combinators.scm")
 (##include "pool.scm")

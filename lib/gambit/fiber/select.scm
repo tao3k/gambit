@@ -52,7 +52,7 @@
      (let ((s (%fxatom-load-acq (%ftask-state ch))))
        (cond
          ((fx= s 1) (%ftask-val ch))
-         ((fx= s 2) (raise (%ftask-val ch)))
+         ((fx>= s 2) (raise (%ftask-val ch)))
          (else empty))))
     ((fiber-promise? ch)
      (let ((s (%fxatom-load-acq (%fprom-state ch))))
