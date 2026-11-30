@@ -58,7 +58,10 @@
     make-fiber-unbounded-channel
     fiber-unbounded-channel?
     fiber-unbounded-send!
+    fiber-unbounded-send-batch!
     fiber-unbounded-try-recv!
+    fiber-unbounded-try-recv-batch!
+    fiber-unbounded-drain!
     fiber-unbounded-recv!
     fiber-unbounded-recv-timeout!
     fiber-unbounded-close!
@@ -98,6 +101,7 @@
     fiber-mutex?
     fiber-mutex-try-lock!
     fiber-mutex-lock!
+    fiber-mutex-lock-timeout!
     fiber-mutex-unlock!
     with-fiber-mutex
 
@@ -123,6 +127,7 @@
     fiber-latch-channel
     fiber-latch-count-down!
     fiber-latch-wait!
+    fiber-latch-wait-timeout!
 
     make-fiber-rwlock
     fiber-rwlock?

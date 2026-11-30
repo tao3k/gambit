@@ -590,9 +590,15 @@
             (set! ch (%flatch-done-ch latch))
             (%spin-unlock! lock)
             (if wfk
-                (begin
-                  (%fk-val-set! wfk #t)
-                  (%wake-fk! wfk)))
+                (if (%fiber-k? wfk)
+                    (begin
+                      (%fk-val-set! wfk #t)
+                      (%wake-fk! wfk))
+                    (let ((c (%timed-entry-claim! wfk)))
+                      (if (%fiber-k? c)
+                          (begin
+                            (%fk-val-set! c #t)
+                            (%wake-fk! c))))))
             (if ch
                 (fiber-channel-close! ch))
             #t)
@@ -625,6 +631,54 @@
           (if tc (%set-tc! tc))
           (%return-oneshot! raw-k done?)))))
 
+(define (%flatch-park-timeout-cont! raw-k latch info)
+  (let* ((ctx (%current-wctx))
+         (tc (%get-tc))
+         (fk (%alloc-fk! ctx raw-k tc #f))
+         (entry (vector-ref info 0))
+         (deadline (vector-ref info 1))
+         (tbox (vector-ref info 2))
+         (est (vector-ref entry 0))
+         (lock (%flatch-lock latch))
+         (cnt (%flatch-count latch))
+         (parked? #f)
+         (status 'fallback))
+    (%nursery-flush! ctx)
+    (if tc (%set-tc! #f))
+    (vector-set! entry 1 fk)
+    (%spin-lock! lock)
+    (cond
+      ((fx= (%fxatom-load-acq cnt) 0)
+       (set! status #t))
+      ((and (not (%flatch-waiter-fk latch))
+            (not (%flatch-done-ch latch)))
+       (%flatch-waiter-fk-set! latch entry)
+       (set! parked? #t))
+      (else #!void))
+    (%spin-unlock! lock)
+    (if (not parked?)
+        (begin
+          (%free-fk! ctx fk)
+          (if tc (%set-tc! tc))
+          (%return-oneshot! raw-k status))
+        (let ((tn (%timer-schedule! (%wctx-sched ctx) deadline 'timed-entry entry)))
+          (set-car! tbox tn)
+          (let ((prev (%fxatom-cas-seq! est 0 1)))
+            (if (fx= prev 0)
+                (%sched-switch-next! ctx)
+                (begin
+                  (%timer-cancel! tn)
+                  (set-car! tbox #f)
+                  (if (not (fx= prev 3))
+                      (begin
+                        (%spin-lock! lock)
+                        (if (eq? (%flatch-waiter-fk latch) entry)
+                            (%flatch-waiter-fk-set! latch #f))
+                        (%spin-unlock! lock)))
+                  (%free-fk! ctx fk)
+                  (if tc (%set-tc! tc))
+                  (%return-oneshot! raw-k (fx= prev 3)))))))))
+
 (define (fiber-latch-wait! latch)
   (if (not (fiber-latch? latch))
       (error "fiber-latch-wait!: expected fiber-latch" latch))
@@ -635,4 +689,47 @@
                 (fiber-recv! (fiber-latch-channel latch))))
           (fiber-recv! (fiber-latch-channel latch))))
   #!void)
+
+(define (fiber-latch-wait-timeout! latch timeout-secs #!optional (timeout-val #f))
+  (if (not (fiber-latch? latch))
+      (error "fiber-latch-wait-timeout!: expected fiber-latch" latch))
+  (if (or (not (real? timeout-secs)) (< timeout-secs 0))
+      (error "fiber-latch-wait-timeout!: expected non-negative real timeout" timeout-secs))
+  (cond
+    ((fx= (%fxatom-load-acq (%flatch-count latch)) 0) #t)
+    ((= timeout-secs 0) timeout-val)
+    ((%worker-ctx? (%carrier-wctx))
+     (let* ((deadline (+ (real-time) timeout-secs))
+            (entry (vector (%make-fxatom 0) #f #f))
+            (tbox (cons #f #f))
+            (info (vector entry deadline tbox))
+            (res (##continuation-capture %flatch-park-timeout-cont! latch info)))
+       (if (car tbox)
+           (begin
+             (%timer-cancel! (car tbox))
+             (set-car! tbox #f)))
+       (cond
+         ((eq? res #t) #t)
+         ((eq? res #f)
+          (let ((lock (%flatch-lock latch)))
+            (%spin-lock! lock)
+            (if (eq? (%flatch-waiter-fk latch) entry)
+                (%flatch-waiter-fk-set! latch #f))
+            (%spin-unlock! lock))
+          timeout-val)
+         (else
+          (if (fx= (%fxatom-load-acq (%flatch-count latch)) 0)
+              #t
+              (let ((rem (- deadline (real-time))))
+                (if (<= rem 0.0)
+                    timeout-val
+                    (let ((ch (fiber-latch-channel latch)))
+                      (fiber-select
+                        (recv: ch (_) #t)
+                        (timeout: rem timeout-val))))))))))
+    (else
+     (let ((ch (fiber-latch-channel latch)))
+       (fiber-select
+         (recv: ch (_) #t)
+         (timeout: timeout-secs timeout-val))))))
 

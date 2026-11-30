@@ -75,6 +75,16 @@
               #t
               (lp))))))
 
+(define (%uch-admit-send-n! st n)
+  (let ((delta (fxarithmetic-shift-left n 2)))
+    (let lp ()
+      (let ((s (%fxatom-load-acq st)))
+        (if (not (fx= (fxand s 1) 0))
+            #f
+            (if (fx= (%fxatom-cas-seq! st s (fx+ s delta)) s)
+                #t
+                (lp)))))))
+
 (define (%uch-wake-one-receiver! ch)
   (let ((lock (%uch-rx-lock ch))
         (st (%uch-state ch))
@@ -101,6 +111,41 @@
         (begin
           (%fk-val-set! wake-fk %UCH-RETRY)
           (%wake-fk! wake-fk)))))
+
+(define (%uch-wake-n-receivers! ch n)
+  (let ((lock (%uch-rx-lock ch))
+        (st (%uch-state ch))
+        (woken '()))
+    (%spin-lock! lock)
+    (let lp ((rem n))
+      (if (fx> rem 0)
+          (let ((h (%uch-rx-head ch)))
+            (if h
+                (let ((item (car h))
+                      (nxt (cdr h)))
+                  (%uch-rx-head-set! ch nxt)
+                  (if (not nxt) (%uch-rx-tail-set! ch #f))
+                  (if (%fiber-k? item)
+                      (begin
+                        (set! woken (cons item woken))
+                        (lp (fx- rem 1)))
+                      (let ((c (%timed-entry-claim! item)))
+                        (cond
+                          ((eq? c 'early)
+                           (lp (fx- rem 1)))
+                          ((%fiber-k? c)
+                           (set! woken (cons c woken))
+                           (lp (fx- rem 1)))
+                          (else (lp rem))))))))))
+    (if (not (%uch-rx-head ch))
+        (%uch-clear-rx-wait-bit! st))
+    (%spin-unlock! lock)
+    (let wake ((ws woken))
+      (if (pair? ws)
+          (let ((fk (car ws)))
+            (%fk-val-set! fk %UCH-RETRY)
+            (%wake-fk! fk)
+            (wake (cdr ws)))))))
 
 (define (%uch-wake-all-receivers! ch)
   (let ((lock (%uch-rx-lock ch))
@@ -151,6 +196,12 @@
   (let ((prev (%fxatom-sub-seq! (%uch-state ch) 4)))
     (if (and (not (fx= (fxand prev 1) 0))
              (fx= (fxarithmetic-shift-right prev 2) 1))
+        (%uch-wake-all-receivers! ch))))
+
+(define (%uch-dec-len-n-and-check-close! ch n)
+  (let ((prev (%fxatom-sub-seq! (%uch-state ch) (fxarithmetic-shift-left n 2))))
+    (if (and (not (fx= (fxand prev 1) 0))
+             (fx= (fxarithmetic-shift-right prev 2) n))
         (%uch-wake-all-receivers! ch))))
 
 (define (%uch-try-pop-or! ch default)
@@ -383,5 +434,75 @@
                              (else
                               (thread-yield!)
                               (loop)))))))))))))))
+
+;; Amortized lock-free batch send: single atomic len admission CAS for `count`
+;; elements + batched segmented lf-queue enqueue + single Dekker wake pass.
+;; Returns `count` on success, or `#f` if the channel is closed.
+(define (fiber-unbounded-send-batch! ch vec
+                                     #!optional (start 0) (count #f))
+  (if (not (fiber-unbounded-channel? ch))
+      (error "fiber-unbounded-send-batch!: expected fiber-unbounded-channel" ch))
+  (if (not (vector? vec))
+      (error "fiber-unbounded-send-batch!: expected vector" vec))
+  (let* ((vlen (vector-length vec))
+         (cnt (if count count (fx- vlen start))))
+    (if (or (not (fixnum? start)) (not (fixnum? cnt))
+            (fx< start 0) (fx< cnt 0) (fx> (fx+ start cnt) vlen))
+        (error "fiber-unbounded-send-batch!: invalid slice range" start cnt vlen))
+    (let ((st (%uch-state ch)))
+      (cond
+        ((fx= cnt 0)
+         (if (fx= (fxand (%fxatom-load-acq st) 1) 0) 0 #f))
+        ((%uch-admit-send-n! st cnt)
+         (lf-queue-enqueue-batch! (%uch-q ch) vec start cnt)
+         (%seq-cst-fence!)
+         (if (not (fx= (fxand (%fxatom-load-rlx st) 2) 0))
+             (%uch-wake-n-receivers! ch cnt))
+         cnt)
+        (else #f)))))
+
+;; Amortized lock-free non-blocking batch receive into `vec` starting at `start`.
+;; Returns exact number of items dequeued (0..max-n), or `#!eof` iff closed and empty.
+(define (fiber-unbounded-try-recv-batch! ch vec
+                                         #!optional (start 0) (max-n #f))
+  (if (not (fiber-unbounded-channel? ch))
+      (error "fiber-unbounded-try-recv-batch!: expected fiber-unbounded-channel" ch))
+  (if (not (vector? vec))
+      (error "fiber-unbounded-try-recv-batch!: expected vector" vec))
+  (let* ((vlen (vector-length vec))
+         (lim (if max-n max-n (fx- vlen start))))
+    (if (or (not (fixnum? start)) (not (fixnum? lim))
+            (fx< start 0) (fx< lim 0) (fx> (fx+ start lim) vlen))
+        (error "fiber-unbounded-try-recv-batch!: invalid slice range" start lim vlen))
+    (let ((st (%uch-state ch)))
+      (if (fx= lim 0)
+          (let ((s (%fxatom-load-seq st)))
+            (if (and (not (fx= (fxand s 1) 0))
+                     (fx= (fxarithmetic-shift-right s 2) 0))
+                #!eof
+                0))
+          (let ((got (lf-queue-try-dequeue-batch! (%uch-q ch) vec start lim)))
+            (if (fx> got 0)
+                (begin
+                  (%uch-dec-len-n-and-check-close! ch got)
+                  got)
+                (let ((s (%fxatom-load-seq st)))
+                  (if (and (not (fx= (fxand s 1) 0))
+                           (fx= (fxarithmetic-shift-right s 2) 0))
+                      #!eof
+                      0))))))))
+
+;; Non-blocking bulk drain companion to `fiber-channel-drain!`.
+(define (fiber-unbounded-drain! ch vec #!optional (start 0) (max-n #f))
+  (if (not (fiber-unbounded-channel? ch))
+      (error "fiber-unbounded-drain!: expected fiber-unbounded-channel" ch))
+  (if (not (vector? vec))
+      (error "fiber-unbounded-drain!: expected vector" vec))
+  (let* ((vlen (vector-length vec))
+         (lim (if max-n max-n (fx- vlen start))))
+    (if (or (not (fixnum? start)) (not (fixnum? lim))
+            (fx< start 0) (fx< lim 0) (fx> (fx+ start lim) vlen))
+        (error "fiber-unbounded-drain!: invalid slice range" start lim vlen))
+    (fiber-unbounded-try-recv-batch! ch vec start lim)))
 
 ;;;============================================================================

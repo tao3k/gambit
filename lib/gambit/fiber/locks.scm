@@ -423,15 +423,17 @@
   id: 8B1F3A70-9C24-4D6B-A5E1-F1B00000000A
   constructor: %make-fiber-mutex
   predicate: fiber-mutex?
-  (locked %fmtx-locked)            ;; 128B-padded fxatom: 0=FREE, 1=LOCKED, 3=LOCKED|WAITERS
-  (lock   %fmtx-lock)              ;; fxatom spinlock for wait-q
-  (wait-q %fmtx-wait-q))           ;; intrusive %wait-q of parked %fiber-k
+  (locked %fmtx-locked)                          ;; 128B-padded fxatom: 0=FREE, 1=LOCKED, 3=LOCKED|WAITERS
+  (lock   %fmtx-lock)                            ;; fxatom spinlock for waiter list
+  (head   %fmtx-head   %fmtx-head-set!)          ;; FIFO list of %fiber-k or #(est fk #f)
+  (tail   %fmtx-tail   %fmtx-tail-set!))
 
 (define (make-fiber-mutex)
   (%make-fiber-mutex
    (%make-padded-fxatom 0)
    (%make-fxatom 0)
-   (%make-wait-q #f #f)))
+   #f
+   #f))
 
 (define (%fmtx-try-lock-c! mtx)
   (macro-if-c-compiled
@@ -466,13 +468,31 @@
       (error "fiber-mutex-try-lock!: expected fiber-mutex" mtx))
   (%fmtx-try-lock-c! mtx))
 
+(define (%mtx-unlink-entry! mtx entry)
+  (let ((lock (%fmtx-lock mtx))
+        (locked (%fmtx-locked mtx)))
+    (%spin-lock! lock)
+    (let lp ((cur (%fmtx-head mtx)) (prev #f))
+      (cond
+        ((not cur) #!void)
+        ((eq? (car cur) entry)
+         (let ((nxt (cdr cur)))
+           (if prev
+               (set-cdr! prev nxt)
+               (%fmtx-head-set! mtx nxt))
+           (if (not nxt)
+               (%fmtx-tail-set! mtx prev))))
+        (else (lp (cdr cur) cur))))
+    (if (not (%fmtx-head mtx))
+        (%fxatom-cas-seq! locked 3 1))
+    (%spin-unlock! lock)))
+
 (define (%mtx-park-cont! raw-k mtx)
   (let* ((ctx (%current-wctx))
          (tc (%get-tc))
          (fk (%alloc-fk! ctx raw-k tc #f))
          (locked (%fmtx-locked mtx))
          (lock (%fmtx-lock mtx))
-         (wq (%fmtx-wait-q mtx))
          (acquired? #f))
     (%nursery-flush! ctx)
     (if tc (%set-tc! #f))
@@ -494,10 +514,67 @@
           (%free-fk! ctx fk)
           (if tc (%set-tc! tc))
           (%return-oneshot! raw-k #t))
-        (begin
-          (%wq-push! wq fk)
+        (let ((cell (cons fk #f))
+              (t (%fmtx-tail mtx)))
+          (if t
+              (set-cdr! t cell)
+              (%fmtx-head-set! mtx cell))
+          (%fmtx-tail-set! mtx cell)
           (%spin-unlock! lock)
           (%sched-switch-next! ctx)))))
+
+(define (%mtx-park-timeout-cont! raw-k mtx info)
+  (let* ((ctx (%current-wctx))
+         (tc (%get-tc))
+         (fk (%alloc-fk! ctx raw-k tc #f))
+         (entry (vector-ref info 0))
+         (deadline (vector-ref info 1))
+         (tbox (vector-ref info 2))
+         (est (vector-ref entry 0))
+         (locked (%fmtx-locked mtx))
+         (lock (%fmtx-lock mtx))
+         (acquired? #f))
+    (%nursery-flush! ctx)
+    (if tc (%set-tc! #f))
+    (vector-set! entry 1 fk)
+    (%spin-lock! lock)
+    (let loop ()
+      (let ((s (%fxatom-load-acq locked)))
+        (cond
+          ((fx= s 0)
+           (if (fx= (%fxatom-cas-seq! locked 0 1) 0)
+               (set! acquired? #t)
+               (loop)))
+          ((fx= s 1)
+           (if (not (fx= (%fxatom-cas-seq! locked 1 3) 1))
+               (loop)))
+          (else #!void))))
+    (if (not acquired?)
+        (let ((cell (cons entry #f))
+              (t (%fmtx-tail mtx)))
+          (if t
+              (set-cdr! t cell)
+              (%fmtx-head-set! mtx cell))
+          (%fmtx-tail-set! mtx cell)))
+    (%spin-unlock! lock)
+    (if acquired?
+        (begin
+          (%free-fk! ctx fk)
+          (if tc (%set-tc! tc))
+          (%return-oneshot! raw-k #t))
+        (let ((tn (%timer-schedule! (%wctx-sched ctx) deadline 'timed-entry entry)))
+          (set-car! tbox tn)
+          (let ((prev (%fxatom-cas-seq! est 0 1)))
+            (if (fx= prev 0)
+                (%sched-switch-next! ctx)
+                (begin
+                  (%timer-cancel! tn)
+                  (set-car! tbox #f)
+                  (if (not (fx= prev 3))
+                      (%mtx-unlink-entry! mtx entry))
+                  (%free-fk! ctx fk)
+                  (if tc (%set-tc! tc))
+                  (%return-oneshot! raw-k (fx= prev 3)))))))))
 
 (define (fiber-mutex-lock! mtx)
   (if (not (fiber-mutex? mtx))
@@ -514,6 +591,37 @@
                 #t
                 (loop))))))
 
+(define (fiber-mutex-lock-timeout! mtx timeout-secs #!optional (timeout-val #f))
+  (if (not (fiber-mutex? mtx))
+      (error "fiber-mutex-lock-timeout!: expected fiber-mutex" mtx))
+  (if (or (not (real? timeout-secs)) (< timeout-secs 0))
+      (error "fiber-mutex-lock-timeout!: expected non-negative real timeout" timeout-secs))
+  (cond
+    ((%fmtx-try-lock-c! mtx) #t)
+    ((= timeout-secs 0) timeout-val)
+    ((%worker-ctx? (%carrier-wctx))
+     (let* ((entry (vector (%make-fxatom 0) #f #f))
+            (tbox (cons #f #f))
+            (info (vector entry (+ (real-time) timeout-secs) tbox))
+            (got? (##continuation-capture %mtx-park-timeout-cont! mtx info)))
+       (if (car tbox)
+           (begin
+             (%timer-cancel! (car tbox))
+             (set-car! tbox #f)))
+       (if got?
+           #t
+           (begin
+             (%mtx-unlink-entry! mtx entry)
+             timeout-val))))
+    (else
+     (let ((deadline (+ (real-time) timeout-secs)))
+       (let loop ()
+         (if (%fmtx-try-lock-c! mtx)
+             #t
+             (if (>= (real-time) deadline)
+                 timeout-val
+                 (begin (thread-yield!) (loop)))))))))
+
 (define (fiber-mutex-unlock! mtx)
   (if (not (fiber-mutex? mtx))
       (error "fiber-mutex-unlock!: expected fiber-mutex" mtx))
@@ -522,25 +630,38 @@
       ((fx= st 0) #!void)
       ((fx= st 1) (error "fiber-mutex-unlock!: mutex not locked" mtx))
       (else
-       ;; Contended path (state == 3): direct ownership handoff under mtx.lock
+       ;; Contended path (state == 3): skip any timed-out entries and hand off
+       ;; ownership directly to the next live waiter, or release cleanly to 0.
        (let ((locked (%fmtx-locked mtx))
              (lock (%fmtx-lock mtx))
-             (wq (%fmtx-wait-q mtx))
              (wfk #f)
              (not-locked? #f))
          (%spin-lock! lock)
-         (cond
-           ((fx= (%fxatom-load-acq locked) 0)
-            (set! not-locked? #t))
-           ((not (%wq-empty? wq))
-            (set! wfk (%wq-pop! wq))
-            (%fxatom-set-seq! locked (if (%wq-empty? wq) 1 3)))
-           (else
-            (let ((cur (%fxatom-load-acq locked)))
-              (if (fx= cur 0)
-                  (set! not-locked? #t)
-                  (if (not (fx= (%fxatom-cas-seq! locked cur 0) cur))
-                      (set! not-locked? #t))))))
+         (if (fx= (%fxatom-load-acq locked) 0)
+             (set! not-locked? #t)
+             (let ((handed? #f))
+               (let lp ()
+                 (let ((h (%fmtx-head mtx)))
+                   (if h
+                       (let ((item (car h))
+                             (nxt (cdr h)))
+                         (%fmtx-head-set! mtx nxt)
+                         (if (not nxt) (%fmtx-tail-set! mtx #f))
+                         (if (%fiber-k? item)
+                             (begin
+                               (set! wfk item)
+                               (set! handed? #t))
+                             (let ((c (%timed-entry-claim! item)))
+                               (cond
+                                 ((eq? c 'early)
+                                  (set! handed? #t))
+                                 ((%fiber-k? c)
+                                  (set! wfk c)
+                                  (set! handed? #t))
+                                 (else (lp)))))))))
+               (if handed?
+                   (%fxatom-set-seq! locked (if (%fmtx-head mtx) 3 1))
+                   (%fxatom-set-seq! locked 0))))
          (%spin-unlock! lock)
          (if not-locked?
              (error "fiber-mutex-unlock!: mutex not locked" mtx))

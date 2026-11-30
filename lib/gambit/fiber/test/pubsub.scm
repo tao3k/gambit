@@ -476,6 +476,36 @@
               (begin (fiber-yield) (spin))))
         (fiber-yield)
         (fiber-cancel-token-cancel! tok)))
-     (test-equal 6 (atomic-fxbox-ref woken)))))
+     (test-equal 6 (atomic-fxbox-ref woken)))
+
+   ;; Direct zero-channel timed fiber-cancel-token-wait!: sequential timeout stale-waiter
+   ;; cleanup + parent cascade wake + 6-waiter mixed timed/untimed broadcast
+   (let* ((parent (make-fiber-cancel-token))
+          (child (fiber-cancel-token-child parent)))
+     (test-equal 'to1 (fiber-cancel-token-wait! child 0.002 'to1))
+     (test-equal 'to2 (fiber-cancel-token-wait! child 0.002 'to2))
+     (let ((woken (make-atomic-fxbox 0))
+           (ready (make-atomic-fxbox 0)))
+       (with-nursery
+        (lambda (nu)
+          (let lp ((i 0))
+            (if (fx< i 6)
+                (begin
+                  (fiber-spawn
+                   (lambda ()
+                     (atomic-fxbox+/fetch! ready 1)
+                     (let ((r (if (fx= (fxand i 1) 0)
+                                  (fiber-cancel-token-wait! child 2.0 'to-never)
+                                  (fiber-cancel-token-wait! child))))
+                       (if (eq? r #t)
+                           (atomic-fxbox+/fetch! woken 1))))
+                   nu)
+                  (lp (fx+ i 1)))))
+          (let spin ()
+            (if (fx< (atomic-fxbox-ref ready) 6)
+                (begin (fiber-yield) (spin))))
+          (fiber-yield)
+          (fiber-cancel-token-cancel! parent)))
+       (test-equal 6 (atomic-fxbox-ref woken))))))
 
 ;;;============================================================================

@@ -1377,7 +1377,137 @@
                      (atomic-fxbox+/fetch! shard-done 1))
                    nu)
                   (lp (fx+ i 1)))))))
-       (test-equal 12 (atomic-fxbox-ref shard-done))))
+       (test-equal 12 (atomic-fxbox-ref shard-done)))
+
+     ;; 16. Timed wait-bit fiber-mutex-lock-timeout!: validation, fast path, timeout +
+     ;;     unlink preserving wait-bit for live follower, timely handoff, and 60-round race
+     (test-equal #t (with-exception-catcher (lambda (e) #t) (lambda () (fiber-mutex-lock-timeout! 'bad 0.1) #f)))
+     (let ((m (make-fiber-mutex)))
+       (test-equal #t (with-exception-catcher (lambda (e) #t) (lambda () (fiber-mutex-lock-timeout! m -1) #f)))
+       (test-equal #t (fiber-mutex-lock-timeout! m 0 'to))
+       (test-equal 'to0 (fiber-mutex-lock-timeout! m 0 'to0))
+       ;; While holder holds m: timed waiter A times out (unlinks), untimed follower B
+       ;; stays queued and MUST receive ownership cleanly when holder unlocks!
+       (let ((a-res 'unset)
+             (b-got #f)
+             (b-ready (make-fiber-oneshot)))
+         (with-nursery
+          (lambda (nu)
+            (fiber-spawn
+             (lambda ()
+               (set! a-res (fiber-mutex-lock-timeout! m 0.005 'to-a)))
+             nu)
+            (fiber-spawn
+             (lambda ()
+               (fiber-oneshot-send! b-ready #t)
+               (fiber-mutex-lock! m)
+               (set! b-got #t)
+               (fiber-mutex-unlock! m))
+             nu)
+            (fiber-oneshot-recv! b-ready)
+            (fiber-sleep! 0.015)
+            (fiber-mutex-unlock! m)))
+         (test-equal 'to-a a-res)
+         (test-equal #t b-got))
+       ;; Timely unlock handoff to parked timed waiter
+       (fiber-mutex-lock! m)
+       (let ((got 'unset)
+             (ready (make-fiber-oneshot)))
+         (with-nursery
+          (lambda (nu)
+            (fiber-spawn
+             (lambda ()
+               (fiber-oneshot-send! ready #t)
+               (set! got (fiber-mutex-lock-timeout! m 2.0 'to-never))
+               (if (eq? got #t) (fiber-mutex-unlock! m)))
+             nu)
+            (fiber-oneshot-recv! ready)
+            (fiber-yield)
+            (fiber-mutex-unlock! m)))
+         (test-equal #t got))
+       ;; Mutex is cleanly unlocked afterwards
+       (test-equal #t (fiber-mutex-try-lock! m))
+       (fiber-mutex-unlock! m))
+
+     ;; 60-round tight contention race: unlock vs short timed lock + live follower
+     ;; Verifies strict mutual exclusion (active <= 1) and zero leaked ownership!
+     (let ((mtx-race-ok 0))
+       (let rlp ((r 0))
+         (if (fx< r 60)
+             (let ((m (make-fiber-mutex))
+                   (active (make-atomic-fxbox 0))
+                   (violated (make-atomic-fxbox 0))
+                   (b-got (make-atomic-fxbox 0)))
+               (fiber-mutex-lock! m)
+               (with-nursery
+                (lambda (nu)
+                  (fiber-spawn
+                   (lambda ()
+                     (if (eq? (fiber-mutex-lock-timeout! m 0.0004 'to) #t)
+                         (begin
+                           (if (not (fx= (atomic-fxbox+/fetch! active 1) 0))
+                               (atomic-fxbox+/fetch! violated 1))
+                           (atomic-fxbox-/fetch! active 1)
+                           (fiber-mutex-unlock! m))))
+                   nu)
+                  (fiber-spawn
+                   (lambda ()
+                     (fiber-mutex-lock! m)
+                     (if (not (fx= (atomic-fxbox+/fetch! active 1) 0))
+                         (atomic-fxbox+/fetch! violated 1))
+                     (atomic-fxbox-/fetch! active 1)
+                     (atomic-fxbox-set! b-got 1)
+                     (fiber-mutex-unlock! m))
+                   nu)
+                  (fiber-spawn
+                   (lambda ()
+                     (if (fx= (fxand r 1) 0) (fiber-yield))
+                     (fiber-mutex-unlock! m))
+                   nu)))
+               (if (and (fx= (atomic-fxbox-ref violated) 0)
+                        (fx= (atomic-fxbox-ref b-got) 1)
+                        (fiber-mutex-try-lock! m))
+                   (begin
+                     (fiber-mutex-unlock! m)
+                     (set! mtx-race-ok (fx+ mtx-race-ok 1))))
+               (rlp (fx+ r 1)))))
+       (test-equal 60 mtx-race-ok))
+
+     ;; 17. Direct zero-channel timed fiber-latch-wait-timeout!: validation, already-zero,
+     ;;     sequential stale-waiter cleanup, timely wake, and 6-waiter mixed broadcast
+     (test-equal #t (with-exception-catcher (lambda (e) #t) (lambda () (fiber-latch-wait-timeout! 'bad 0.1) #f)))
+     (let ((l0 (make-fiber-latch 0)))
+       (test-equal #t (with-exception-catcher (lambda (e) #t) (lambda () (fiber-latch-wait-timeout! l0 -1) #f)))
+       (test-equal #t (fiber-latch-wait-timeout! l0 0 'to)))
+     (let ((lt (make-fiber-latch 2)))
+       (test-equal 'to0 (fiber-latch-wait-timeout! lt 0 'to0))
+       (test-equal 'to1 (fiber-latch-wait-timeout! lt 0.002 'to1))
+       (test-equal 'to2 (fiber-latch-wait-timeout! lt 0.002 'to2))
+       (let ((woken (make-atomic-fxbox 0))
+             (ready (make-atomic-fxbox 0)))
+         (with-nursery
+          (lambda (nu)
+            (let lp ((i 0))
+              (if (fx< i 6)
+                  (begin
+                    (fiber-spawn
+                     (lambda ()
+                       (atomic-fxbox+/fetch! ready 1)
+                       (if (fx= (fxand i 1) 0)
+                           (if (eq? (fiber-latch-wait-timeout! lt 2.0 'to-never) #t)
+                               (atomic-fxbox+/fetch! woken 1))
+                           (begin
+                             (fiber-latch-wait! lt)
+                             (atomic-fxbox+/fetch! woken 1))))
+                     nu)
+                    (lp (fx+ i 1)))))
+            (let spin ()
+              (if (fx< (atomic-fxbox-ref ready) 6)
+                  (begin (fiber-yield) (spin))))
+            (fiber-yield)
+            (fiber-latch-count-down! lt 1)
+            (fiber-latch-count-down! lt 1)))
+         (test-equal 6 (atomic-fxbox-ref woken)))))
    workers: w))
 
 ;;;============================================================================

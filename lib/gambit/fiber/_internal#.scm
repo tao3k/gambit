@@ -294,10 +294,13 @@
   %uch-clear-rx-wait-bit!
   %uch-set-closed-bit!
   %uch-admit-send!
+  %uch-admit-send-n!
   %uch-wake-one-receiver!
+  %uch-wake-n-receivers!
   %uch-wake-all-receivers!
   %uch-unlink-entry!
   %uch-dec-len-and-check-close!
+  %uch-dec-len-n-and-check-close!
   %uch-try-pop-or!
   %uch-park-recv-cont!
   %uch-park-recv-timeout-cont!
@@ -371,10 +374,15 @@
   %make-fiber-mutex
   %fmtx-locked
   %fmtx-lock
-  %fmtx-wait-q
+  %fmtx-head
+  %fmtx-head-set!
+  %fmtx-tail
+  %fmtx-tail-set!
   %fmtx-try-lock-c!
   %fmtx-unlock-fast-c!
+  %mtx-unlink-entry!
   %mtx-park-cont!
+  %mtx-park-timeout-cont!
   %make-fiber-rwlock
   %frw-state
   %frw-lock
@@ -424,6 +432,7 @@
   %flatch-done-ch-set!
   %flatch-countdown-c!
   %flatch-park-cont!
+  %flatch-park-timeout-cont!
   %make-fiber-notify
   %fnot-state
   %fnot-lock
@@ -499,6 +508,7 @@
   %fctok-done-ch
   %fctok-done-ch-set!
   %fctok-park-cont!
+  %fctok-park-timeout-cont!
 ))
 
 (##namespace ("gambit/fiber/sync#"
