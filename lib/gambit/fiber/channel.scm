@@ -174,13 +174,12 @@
                }
                ___WORD ___pos = ___raw_t >> 2;
                ___WORD ___idx = (___mask >= 0) ? (___pos & ___mask) : (___pos % ___cap);
-               ___WORD ___s   = ___INT(___atomic_word_load(___seq_p + ___idx, 0));
+               ___WORD ___s   = ___INT(___atomic_word_load(___seq_p + ___idx, 1));
                ___WORD ___exp = ___pos << 1;
                ___WORD ___dif = ___s - ___exp;
                if (___dif == 0) {
                  ___WORD ___new_t = ((___pos + 1) << 2) | (___raw_t & 2);
                  if (___atomic_word_cas(___tail_p, ___FIX(___raw_t), ___FIX(___new_t), 0) == ___FIX(___raw_t)) {
-                   __atomic_thread_fence(__ATOMIC_ACQUIRE);
                    ___WORD *___slot = ___buf_p + ___idx;
                    if (___EXPECT_FALSE(___ps->mem.satb_active_ != 0) || ___MEM_ALLOCATED(___val)) {
                      ___GC_WRITE_BARRIER(___ps, ___buf, ___slot, ___val);
@@ -235,15 +234,17 @@
                  (let ((st (%vyukov-try-push-c! ch val)))
                    (if (fx= st 0) #t st))))))))
 
+(define %CH-CLOSED-EMPTY (list 'ch-closed-empty))
+
 ;; Single-C-block fused buffered receive (bounded-retry Vyukov pop + inline
 ;; Dekker seq_cst tx-waiters check + lock-free single-waiter tx-fast direct
-;; ring refill & empty-LIFO wakeup placement).
+;; ring refill & core-local LIFO wakeup placement).
 ;; Returns item directly when tx-waiters == 0 OR after inline tx-fast refill +
 ;; LIFO wakeup (single C-call fast path!), `wake-tx-tag` when slow sender wake
 ;; is needed, `wake-rx-tag` when an inline refill must wake a concurrently
-;; parked receiver, `empty-tag` if ring empty, or `retry-tag` if cap == 0 or
-;; retry budget hit.
-(define (%ch-recv-fast-c! ch empty-tag retry-tag wake-tx-tag wake-rx-tag ctx)
+;; parked receiver, `empty-tag` if ring open & empty, `closed-tag` if ring
+;; closed & empty, or `retry-tag` if cap == 0 or retry budget hit.
+(define (%ch-recv-fast-c! ch empty-tag retry-tag wake-tx-tag wake-rx-tag ctx closed-tag)
   (macro-if-c-compiled
    (##c-code
     "___WORD *___f = ___BODY_AS(___ARG1, ___tSTRUCTURE);
@@ -270,11 +271,11 @@
          ___WORD ___pos = ___raw_h0 >> 1;
          ___WORD ___ctl = ___INT(___head_base[1]);
          if (___pos >= ___ctl) {
-           ___WORD ___nt = ___INT(___atomic_word_load(___tail_p, 0)) >> 2;
+           ___WORD ___raw_t = ___INT(___atomic_word_load(___tail_p, 1));
+           ___WORD ___nt = ___raw_t >> 2;
            if (___pos >= ___nt) {
-             ___res = ___ARG2;
+             ___res = (___raw_t & 1) ? ___ARG7 : ___ARG2;
            } else {
-             __atomic_thread_fence(__ATOMIC_ACQUIRE);
              ___head_base[1] = ___FIX(___nt);
              ___ctl = ___nt;
            }
@@ -301,13 +302,12 @@
            ___WORD ___raw_h = ___INT(___atomic_word_load(___head_p, 0));
            ___WORD ___pos = ___raw_h >> 1;
            ___WORD ___idx = (___mask >= 0) ? (___pos & ___mask) : (___pos % ___cap);
-           ___WORD ___s   = ___INT(___atomic_word_load(___seq_p + ___idx, 0));
+           ___WORD ___s   = ___INT(___atomic_word_load(___seq_p + ___idx, 1));
            ___WORD ___exp = (___pos << 1) + 1;
            ___WORD ___dif = ___s - ___exp;
            if (___dif == 0) {
              ___WORD ___new_h = ((___pos + 1) << 1) | (___raw_h & 1);
              if (___atomic_word_cas(___head_p, ___FIX(___raw_h), ___FIX(___new_h), 0) == ___FIX(___raw_h)) {
-               __atomic_thread_fence(__ATOMIC_ACQUIRE);
                ___WORD *___slot = ___buf_p + ___idx;
                ___item = ___WORD_LOAD_RELAXED(___slot);
                if (___EXPECT_FALSE(___ps->mem.satb_active_ != 0)) {
@@ -321,7 +321,8 @@
                break;
              }
            } else if (___dif < 0) {
-             ___WORD ___tp = ___INT(___atomic_word_load(___tail_p, 0)) >> 2;
+             ___WORD ___raw_t = ___INT(___atomic_word_load(___tail_p, 1));
+             ___WORD ___tp = ___raw_t >> 2;
              if (___tp > ___pos) {
 #if defined(__aarch64__)
                __asm__ __volatile__(\"yield\");
@@ -330,7 +331,7 @@
 #endif
                continue;
              }
-             ___res = ___ARG2;
+             ___res = (___raw_t & 1) ? ___ARG7 : ___ARG2;
              break;
            }
          }
@@ -440,7 +441,9 @@
                    ___GC_WRITE_BARRIER(___ps, ___txf, &___sk_f[3], ___wake_val);
                  }
                  ___WORD_STORE_RELAXED(&___sk_f[3], ___wake_val);
-                 if (___can_dq && (!___can_lifo || (___after_tail - (___pop_pos + 1)) > 1)) {
+                 /* Keep woken sender core-local in ctx.lifo when ring is near-full
+                    (avoids cross-core thrashing when sender would immediately re-block). */
+                 if (___can_dq && (!___can_lifo || (___after_tail - (___pop_pos + 1)) < (___cap - (___cap >> 2)))) {
                    ___SCMOBJ ___lbuf = ___dq_f[1];
                    ___SCMOBJ ___lnbuf = ___dq_f[4];
                    ___WORD ___didx = ___dt & 4095;
@@ -517,15 +520,17 @@
        }
        ___RESULT = ___res;
      }"
-    ch empty-tag retry-tag wake-tx-tag wake-rx-tag ctx)
+    ch empty-tag retry-tag wake-tx-tag wake-rx-tag ctx closed-tag)
    (if (fx<= (%ch-cap ch) 0)
        retry-tag
        (let ((item (%vyukov-try-pop-c! ch empty-tag retry-tag)))
-         (if (or (eq? item empty-tag) (eq? item retry-tag))
-             item
-             (if (and ctx (%ch-tx-any-waiters-seq? ch))
-                 (begin (%wctx-picked-n-set! ctx item) wake-tx-tag)
-                 item))))))
+         (if (eq? item empty-tag)
+             (if (%ch-closed-seq? ch) closed-tag empty-tag)
+             (if (eq? item retry-tag)
+                 item
+                 (if (and ctx (%ch-tx-any-waiters-seq? ch))
+                     (begin (%wctx-picked-n-set! ctx item) wake-tx-tag)
+                     item)))))))
 
 (define (%fiber-send-evict-and-true! ctx prev prev-n)
   (%sched-push-dq-pair! ctx prev prev-n)
@@ -715,9 +720,10 @@
       (error "fiber-recv!: expected fiber-channel" ch)
       (let* ((raw-ctx (%carrier-wctx))
              (ctx (if (%worker-ctx? raw-ctx) raw-ctx #f))
-             (item (%ch-recv-fast-c! ch %CH-EMPTY %CH-RETRY %CH-WAKE-TX %CH-WAKE-RX ctx)))
+             (item (%ch-recv-fast-c! ch %CH-EMPTY %CH-RETRY %CH-WAKE-TX %CH-WAKE-RX ctx %CH-CLOSED-EMPTY)))
         (cond
           ((eq? item %CH-EMPTY) (%fiber-recv-park! ch ctx))
+          ((eq? item %CH-CLOSED-EMPTY) (%ch-drain-closed-or-eof! ch))
           ((eq? item %CH-RETRY) (%fiber-recv-slow! ch))
           ((eq? item %CH-WAKE-TX)
            (let ((val (%wctx-picked-n ctx)))
@@ -738,12 +744,10 @@
       (let* ((raw-ctx (%carrier-wctx))
              (ctx (if (%worker-ctx? raw-ctx) raw-ctx #f)))
         (let loop ()
-          (let ((item (%ch-recv-fast-c! ch %CH-EMPTY %CH-RETRY %CH-WAKE-TX %CH-WAKE-RX ctx)))
+          (let ((item (%ch-recv-fast-c! ch %CH-EMPTY %CH-RETRY %CH-WAKE-TX %CH-WAKE-RX ctx %CH-CLOSED-EMPTY)))
             (cond
-              ((eq? item %CH-EMPTY)
-               (if (%ch-closed-seq? ch)
-                   (%ch-drain-closed-or-eof! ch)
-                   default))
+              ((eq? item %CH-EMPTY) default)
+              ((eq? item %CH-CLOSED-EMPTY) (%ch-drain-closed-or-eof! ch))
               ((eq? item %CH-RETRY)
                (if (fx> (%ch-cap ch) 0)
                    (loop)

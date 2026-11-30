@@ -15,7 +15,201 @@
 ;;; and exact waiter-count cleanup.
 
 (define %SEL-EMPTY (list 'select-empty))
+(define %SEL-CH-TYPE-PROTO (make-fiber-channel 1))
 (define %select-rr-cursor (%make-fxatom 0))
+
+;; Single-C-call fused multi-channel fast-poll for 2..4 bounded fiber-channel
+;; recv arms (fair-rotating or biased) with built-in micro-re-poll spins.
+;; flags = k (bits 0..2) | (biased? << 3) | (spins << 4).
+;; Returns:
+;;   0..3 : popped arm index (payload stored in ctx.picked-n)
+;;   4..7 : popped arm index + 4 (payload in ctx.picked-n; caller wakes one sender)
+;;   -1   : non-channel, unbuffered, closed, or retry budget hit (run generic path)
+;;   -2   : all k channels verified open & empty after 1+spins passes
+(define (%select-poll-ch4-c! ctx ch-proto flags c0 c1 c2 c3)
+  (macro-if-c-compiled
+   (##c-code
+    "___WORD *___ctx_f = ___BODY_AS(___ARG1, ___tSTRUCTURE);
+     ___SCMOBJ ___ch_type = ___BODY_AS(___ARG2, ___tSTRUCTURE)[0];
+     ___WORD ___fl = ___INT(___ARG3);
+     ___WORD ___k = ___fl & 7;
+     int ___biased = (___fl >> 3) & 1;
+     ___WORD ___spins = ___fl >> 4;
+     ___SCMOBJ ___chs[4];
+     ___chs[0] = ___ARG4;
+     ___chs[1] = ___ARG5;
+     ___chs[2] = ___ARG6;
+     ___chs[3] = ___ARG7;
+     int ___all_ok = (___k >= 2 && ___k <= 4);
+     ___WORD ___i;
+     if (___all_ok) {
+       for (___i = 0; ___i < ___k; ___i++) {
+         ___SCMOBJ ___c = ___chs[___i];
+         if (!___STRUCTUREP(___c)) { ___all_ok = 0; break; }
+         ___WORD *___cf = ___BODY_AS(___c, ___tSTRUCTURE);
+         if (___cf[0] != ___ch_type || ___INT(___cf[1]) <= 0) {
+           ___all_ok = 0;
+           break;
+         }
+       }
+     }
+     if (!___all_ok) {
+       ___RESULT = ___FIX(-1);
+     } else {
+       ___WORD ___start = 0;
+       if (!___biased) {
+         ___WORD ___tk = (___INT(___ctx_f[8]) + 1) & 0x3fffffff;
+         ___ctx_f[8] = ___FIX(___tk);
+         if (___k == 2) ___start = ___tk & 1;
+         else if (___k == 4) ___start = ___tk & 3;
+         else ___start = ___tk % ___k;
+       }
+       ___WORD ___out = -2;
+       ___WORD ___sp;
+       for (___sp = 0; ___sp <= ___spins; ___sp++) {
+         if (___sp > 0) {
+           ___WORD ___pmax = ((___WORD)1) << (___sp < 4 ? ___sp : 4);
+           ___WORD ___p;
+           for (___p = 0; ___p < ___pmax; ___p++) {
+#if defined(__aarch64__)
+             __asm__ __volatile__(\"yield\");
+#elif defined(__x86_64__) || defined(__i386__)
+             __asm__ __volatile__(\"pause\");
+#endif
+           }
+         }
+         ___WORD ___step;
+         for (___step = 0; ___step < ___k; ___step++) {
+           ___WORD ___idx = ___biased ? ___step : (___start + ___sp + ___step);
+           if (!___biased) {
+             if (___k == 2) ___idx &= 1;
+             else if (___k == 4) ___idx &= 3;
+             else ___idx %= ___k;
+           }
+           ___WORD *___f = ___BODY_AS(___chs[___idx], ___tSTRUCTURE);
+           ___WORD ___cap = ___INT(___f[1]);
+           ___WORD ___mask = ___INT(___f[2]);
+           ___SCMOBJ ___buf = ___f[3];
+           ___SCMOBJ ___seq = ___f[4];
+           ___WORD *___tail_base = ___BODY_AS(___f[5], ___tVECTOR);
+           ___VOLATILE ___WORD *___tail_p = ___CAST(___VOLATILE ___WORD*, ___tail_base);
+           ___WORD *___head_base = ___BODY_AS(___f[6], ___tVECTOR);
+           ___VOLATILE ___WORD *___head_p = ___CAST(___VOLATILE ___WORD*, ___head_base);
+           ___WORD *___buf_p = ___BODY_AS(___buf, ___tVECTOR);
+           ___SCMOBJ ___item = ___FAL;
+           ___WORD ___pop_raw_h = 0;
+           int ___popped = 0;
+           int ___fallback = 0;
+           if (___seq == ___FAL) {
+             ___WORD ___raw_h0 = ___INT(___atomic_word_load(___head_p, 0));
+             ___WORD ___pos = ___raw_h0 >> 1;
+             ___WORD ___ctl = ___INT(___head_base[1]);
+             if (___pos >= ___ctl) {
+               ___WORD ___raw_t = ___INT(___atomic_word_load(___tail_p, 1));
+               ___WORD ___nt = ___raw_t >> 2;
+               if (___pos >= ___nt) {
+                 if (___raw_t & 1) ___fallback = 1;
+               } else {
+                 ___head_base[1] = ___FIX(___nt);
+                 ___ctl = ___nt;
+               }
+             }
+             if (!___fallback && ___pos < ___ctl) {
+               ___WORD ___sidx = (___mask >= 0) ? (___pos & ___mask) : (___pos % ___cap);
+               ___WORD *___slot = ___buf_p + ___sidx;
+               ___item = ___WORD_LOAD_RELAXED(___slot);
+               if (___EXPECT_FALSE(___ps->mem.satb_active_ != 0)) {
+                 ___GC_WRITE_BARRIER(___ps, ___buf, ___slot, ___FAL);
+               }
+               ___WORD_STORE_RELAXED(___slot, ___FAL);
+               ___pop_raw_h = ___INT(___CAST(___SCMOBJ,
+                 ___atomic_uword_fetch_add(___head_p, ___CAST(___WORD, ___FIX(2)), 2)));
+               ___popped = 1;
+             }
+           } else {
+             ___VOLATILE ___WORD *___seq_p = ___CAST(___VOLATILE ___WORD*, ___BODY_AS(___seq, ___tVECTOR));
+             int ___tries;
+             int ___empty = 0;
+             for (___tries = 0; ___tries < 16; ___tries++) {
+               ___WORD ___raw_h = ___INT(___atomic_word_load(___head_p, 0));
+               ___WORD ___pos = ___raw_h >> 1;
+               ___WORD ___sidx = (___mask >= 0) ? (___pos & ___mask) : (___pos % ___cap);
+               ___WORD ___s = ___INT(___atomic_word_load(___seq_p + ___sidx, 1));
+               ___WORD ___exp = (___pos << 1) + 1;
+               ___WORD ___dif = ___s - ___exp;
+               if (___dif == 0) {
+                 ___WORD ___new_h = ((___pos + 1) << 1) | (___raw_h & 1);
+                 if (___atomic_word_cas(___head_p, ___FIX(___raw_h), ___FIX(___new_h), 0) == ___FIX(___raw_h)) {
+                   ___WORD *___slot = ___buf_p + ___sidx;
+                   ___item = ___WORD_LOAD_RELAXED(___slot);
+                   if (___EXPECT_FALSE(___ps->mem.satb_active_ != 0)) {
+                     ___GC_WRITE_BARRIER(___ps, ___buf, ___slot, ___FAL);
+                   }
+                   ___WORD_STORE_RELAXED(___slot, ___FAL);
+                   ___atomic_word_store(___seq_p + ___sidx, ___FIX((___pos + ___cap) << 1), 2);
+                   ___pop_raw_h = ___raw_h;
+                   ___popped = 1;
+                   break;
+                 }
+               } else if (___dif < 0) {
+                 ___WORD ___raw_t = ___INT(___atomic_word_load(___tail_p, 1));
+                 ___WORD ___tp = ___raw_t >> 2;
+                 if (___tp > ___pos) {
+#if defined(__aarch64__)
+                   __asm__ __volatile__(\"yield\");
+#elif defined(__x86_64__) || defined(__i386__)
+                   __asm__ __volatile__(\"pause\");
+#endif
+                   continue;
+                 }
+                 if (___raw_t & 1) ___fallback = 1;
+                 ___empty = 1;
+                 break;
+               }
+             }
+             if (!___popped && !___empty) ___fallback = 1;
+           }
+           if (___fallback) {
+             ___out = -1;
+             break;
+           }
+           if (___popped) {
+             if (___EXPECT_FALSE(___ps->mem.satb_active_ != 0) || ___MEM_ALLOCATED(___item)) {
+               ___GC_WRITE_BARRIER(___ps, ___ARG1, &___ctx_f[16], ___item);
+             }
+             ___WORD_STORE_RELAXED(&___ctx_f[16], ___item);
+             ___out = (___pop_raw_h & 1) ? (___idx + 4) : ___idx;
+             break;
+           }
+         }
+         if (___out != -2) break;
+       }
+       ___RESULT = ___FIX(___out);
+     }"
+    ctx ch-proto flags c0 c1 c2 c3)
+   -1))
+
+(define (%select-poll-ch4! k c0 c1 c2 c3 biased? spins)
+  (let ((ctx (%carrier-wctx)))
+    (if (%worker-ctx? ctx)
+        (let* ((flags (fxior k (fxior (if biased? 8 0) (fxarithmetic-shift-left spins 4))))
+               (r (%select-poll-ch4-c! ctx %SEL-CH-TYPE-PROTO flags c0 c1 c2 c3)))
+          (if (fx>= r 4)
+              (let ((idx (fxand r 3))
+                    (val (%wctx-picked-n ctx)))
+                (%wctx-picked-n-set! ctx #f)
+                (%ch-wake-one-sender!
+                 (cond ((fx= idx 0) c0) ((fx= idx 1) c1) ((fx= idx 2) c2) (else c3)))
+                (%wctx-picked-n-set! ctx val)
+                idx)
+              r))
+        -1)))
+
+(define (%select-take-val!)
+  (let* ((ctx (%carrier-wctx))
+         (v (%wctx-picked-n ctx)))
+    (%wctx-picked-n-set! ctx #f)
+    v))
 
 ;; Carrier-local fair rotation cursor: eliminates 12-core global atomic
 ;; cache-line bouncing on every fiber-select call inside run-fibers.
@@ -76,8 +270,27 @@
      (error "fiber-select: recv arm expected selectable endpoint" ch))))
 
 ;; Dekker readiness probe after seq_cst registration on `ch`.
+;; Fast-paths `fiber-channel?` first to avoid 13 endpoint type checks per arm.
 (define (%select-reg-ready? kind ch)
   (cond
+    ((fiber-channel? ch)
+     (if (eq? kind 'recv)
+         (if (%ch-closed-seq? ch)
+             #t
+             (let ((cap (%ch-cap ch)))
+               (if (fx> cap 0)
+                   (fx> (fxarithmetic-shift-right (%fxatom-load-seq (%ch-tail ch)) 2)
+                        (fxarithmetic-shift-right (%fxatom-load-seq (%ch-head ch)) 1))
+                   (if (%wq-head-acq (%ch-send-waiters ch)) #t #f))))
+         ;; Closed bounded channel is never send-ready again (avoids spin-abort in multi-arm select)
+         (if (%ch-closed-seq? ch)
+             #f
+             (let ((cap (%ch-cap ch)))
+               (if (fx> cap 0)
+                   (fx< (fx- (fxarithmetic-shift-right (%fxatom-load-seq (%ch-tail ch)) 2)
+                             (fxarithmetic-shift-right (%fxatom-load-seq (%ch-head ch)) 1))
+                        cap)
+                   (if (%wq-head-acq (%ch-recv-waiters ch)) #t #f))))))
     ((fiber-unbounded-channel? ch)
      (or (not (lf-queue-empty? (%uch-q ch)))
          (let ((s (%fxatom-load-seq (%uch-state ch))))
@@ -115,28 +328,11 @@
      (fiber-tcp-listener-closed? ch))
     ((fiber-tcp-stream? ch)
      (fiber-tcp-stream-closed? ch))
-    ((eq? kind 'recv)
-     (if (%ch-closed-seq? ch)
-         #t
-         (let ((cap (%ch-cap ch)))
-           (if (fx> cap 0)
-               (fx> (fxarithmetic-shift-right (%fxatom-load-seq (%ch-tail ch)) 2)
-                    (fxarithmetic-shift-right (%fxatom-load-seq (%ch-head ch)) 1))
-               (if (%wq-head-acq (%ch-send-waiters ch)) #t #f)))))
-    (else
-     ;; Closed bounded channel is never send-ready again (avoids spin-abort in multi-arm select)
-     (if (%ch-closed-seq? ch)
-         #f
-         (let ((cap (%ch-cap ch)))
-           (if (fx> cap 0)
-               (fx< (fx- (fxarithmetic-shift-right (%fxatom-load-seq (%ch-tail ch)) 2)
-                         (fxarithmetic-shift-right (%fxatom-load-seq (%ch-head ch)) 1))
-                    cap)
-               (if (%wq-head-acq (%ch-recv-waiters ch)) #t #f)))))))
+    (else #f)))
 
 ;; Register `entry` = (state-atom . fk) on every unique (kind . ch) in `regs`
 ;; one channel lock at a time (deadlock-free) with seq_cst waiter increments
-;; and waiter-bit publication.
+;; and waiter-bit publication. Fast-paths `fiber-channel?` first.
 (define (%select-register-all! regs entry)
   (let loop ((rs regs))
     (if (pair? rs)
@@ -144,6 +340,19 @@
                (kind (car reg))
                (ch (cdr reg)))
           (cond
+            ((fiber-channel? ch)
+             (let ((lock (%ch-lock ch)))
+               (%spin-lock! lock)
+               (if (eq? kind 'recv)
+                   (let ((rxw (%ch-rx-waiters ch)))
+                     (%ch-sel-recv-waiters-set! ch (cons entry (%ch-sel-recv-waiters ch)))
+                     (%fxatom-set-seq! rxw (fx+ (##vector-ref rxw 0) 1))
+                     (%ch-set-rx-wait-bit! ch))
+                   (let ((txw (%ch-tx-waiters ch)))
+                     (%ch-sel-send-waiters-set! ch (cons entry (%ch-sel-send-waiters ch)))
+                     (%fxatom-set-seq! txw (fx+ (##vector-ref txw 0) 1))
+                     (%ch-set-tx-wait-bit! ch)))
+               (%spin-unlock! lock)))
             ((fiber-unbounded-channel? ch)
              (let ((lock (%uch-rx-lock ch)))
                (%spin-lock! lock)
@@ -220,24 +429,13 @@
             ((fiber-tcp-listener? ch)
              (%io-sel-register! (%ftcpl-sched ch) (%ftcpl-fd ch) #f entry))
             ((fiber-tcp-stream? ch)
-             (%io-sel-register! (%ftcps-sched ch) (%ftcps-fd ch) #f entry))
-            (else
-             (let ((lock (%ch-lock ch)))
-               (%spin-lock! lock)
-               (if (eq? kind 'recv)
-                   (let ((rxw (%ch-rx-waiters ch)))
-                     (%ch-sel-recv-waiters-set! ch (cons entry (%ch-sel-recv-waiters ch)))
-                     (%fxatom-set-seq! rxw (fx+ (##vector-ref rxw 0) 1))
-                     (%ch-set-rx-wait-bit! ch))
-                   (let ((txw (%ch-tx-waiters ch)))
-                     (%ch-sel-send-waiters-set! ch (cons entry (%ch-sel-send-waiters ch)))
-                     (%fxatom-set-seq! txw (fx+ (##vector-ref txw 0) 1))
-                     (%ch-set-tx-wait-bit! ch)))
-               (%spin-unlock! lock))))
+             (%io-sel-register! (%ftcps-sched ch) (%ftcps-fd ch) #f entry)))
           (loop (cdr rs))))))
 
 ;; Remove `entry` from every channel in `regs` where it is still linked,
-;; decrementing rx-waiters / tx-waiters or restoring oneshot EMPTY(0).
+;; decrementing rx-waiters / tx-waiters, clearing stale channel wait bits
+;; when no direct or select waiters remain, or restoring oneshot EMPTY(0).
+;; Fast-paths `fiber-channel?` first.
 (define (%select-unregister-all! regs entry)
   (let loop ((rs regs))
     (if (pair? rs)
@@ -245,6 +443,47 @@
                (kind (car reg))
                (ch (cdr reg)))
           (cond
+            ((fiber-channel? ch)
+             (let ((lock (%ch-lock ch)))
+               (%spin-lock! lock)
+               (if (eq? kind 'recv)
+                   (begin
+                     (let rm ((cur (%ch-sel-recv-waiters ch)) (prev #f))
+                       (cond
+                         ((null? cur) #!void)
+                         ((eq? (car cur) entry)
+                          (if prev
+                              (set-cdr! prev (cdr cur))
+                              (%ch-sel-recv-waiters-set! ch (cdr cur)))
+                          (let ((rxw (%ch-rx-waiters ch)))
+                            (%fxatom-set-seq! rxw (fx- (##vector-ref rxw 0) 1))))
+                         (else (rm (cdr cur) cur))))
+                     (if (and (%wq-empty? (%ch-recv-waiters ch))
+                              (null? (%ch-sel-recv-waiters ch))
+                              (not (##vector-ref (%ch-rx-waiters ch) 1)))
+                         (begin
+                           (%ch-clear-rx-wait-bit! ch)
+                           (if (##vector-ref (%ch-rx-waiters ch) 1)
+                               (%ch-set-rx-wait-bit! ch)))))
+                   (begin
+                     (let rm ((cur (%ch-sel-send-waiters ch)) (prev #f))
+                       (cond
+                         ((null? cur) #!void)
+                         ((eq? (car cur) entry)
+                          (if prev
+                              (set-cdr! prev (cdr cur))
+                              (%ch-sel-send-waiters-set! ch (cdr cur)))
+                          (let ((txw (%ch-tx-waiters ch)))
+                            (%fxatom-set-seq! txw (fx- (##vector-ref txw 0) 1))))
+                         (else (rm (cdr cur) cur))))
+                     (if (and (%wq-empty? (%ch-send-waiters ch))
+                              (null? (%ch-sel-send-waiters ch))
+                              (not (##vector-ref (%ch-tx-waiters ch) 1)))
+                         (begin
+                           (%ch-clear-tx-wait-bit! ch)
+                           (if (##vector-ref (%ch-tx-waiters ch) 1)
+                               (%ch-set-tx-wait-bit! ch))))))
+               (%spin-unlock! lock)))
             ((fiber-unbounded-channel? ch)
              (let ((lock (%uch-rx-lock ch)))
                (%spin-lock! lock)
@@ -365,6 +604,13 @@
                     (let ((rxw (%ch-rx-waiters tch)))
                       (%fxatom-set-seq! rxw (fx- (##vector-ref rxw 0) 1))))
                    (else (rm (cdr cur) cur))))
+               (if (and (%wq-empty? (%ch-recv-waiters tch))
+                        (null? (%ch-sel-recv-waiters tch))
+                        (not (##vector-ref (%ch-rx-waiters tch) 1)))
+                   (begin
+                     (%ch-clear-rx-wait-bit! tch)
+                     (if (##vector-ref (%ch-rx-waiters tch) 1)
+                         (%ch-set-rx-wait-bit! tch))))
                (%spin-unlock! lock)))
             ((fiber-notify? ch)
              (let ((lock (%fnot-lock ch))
@@ -386,32 +632,7 @@
             ((fiber-tcp-listener? ch)
              (%io-sel-unregister! (%ftcpl-sched ch) (%ftcpl-fd ch) #f entry))
             ((fiber-tcp-stream? ch)
-             (%io-sel-unregister! (%ftcps-sched ch) (%ftcps-fd ch) #f entry))
-            (else
-             (let ((lock (%ch-lock ch)))
-               (%spin-lock! lock)
-               (if (eq? kind 'recv)
-                   (let rm ((cur (%ch-sel-recv-waiters ch)) (prev #f))
-                     (cond
-                       ((null? cur) #!void)
-                       ((eq? (car cur) entry)
-                        (if prev
-                            (set-cdr! prev (cdr cur))
-                            (%ch-sel-recv-waiters-set! ch (cdr cur)))
-                        (let ((rxw (%ch-rx-waiters ch)))
-                          (%fxatom-set-seq! rxw (fx- (##vector-ref rxw 0) 1))))
-                       (else (rm (cdr cur) cur))))
-                   (let rm ((cur (%ch-sel-send-waiters ch)) (prev #f))
-                     (cond
-                       ((null? cur) #!void)
-                       ((eq? (car cur) entry)
-                        (if prev
-                            (set-cdr! prev (cdr cur))
-                            (%ch-sel-send-waiters-set! ch (cdr cur)))
-                        (let ((txw (%ch-tx-waiters ch)))
-                          (%fxatom-set-seq! txw (fx- (##vector-ref txw 0) 1))))
-                       (else (rm (cdr cur) cur)))))
-               (%spin-unlock! lock))))
+             (%io-sel-unregister! (%ftcps-sched ch) (%ftcps-fd ch) #f entry)))
           (loop (cdr rs))))))
 
 ;; Direct single-channel 4-state Dekker timed park for fiber-recv-timeout!
@@ -420,26 +641,42 @@
   (let ((lock (%ch-lock ch)))
     (%spin-lock! lock)
     (if send?
-        (let rm ((cur (%ch-sel-send-waiters ch)) (prev #f))
-          (cond
-            ((null? cur) #!void)
-            ((eq? (car cur) entry)
-             (if prev
-                 (set-cdr! prev (cdr cur))
-                 (%ch-sel-send-waiters-set! ch (cdr cur)))
-             (let ((txw (%ch-tx-waiters ch)))
-               (%fxatom-set-seq! txw (fx- (##vector-ref txw 0) 1))))
-            (else (rm (cdr cur) cur))))
-        (let rm ((cur (%ch-sel-recv-waiters ch)) (prev #f))
-          (cond
-            ((null? cur) #!void)
-            ((eq? (car cur) entry)
-             (if prev
-                 (set-cdr! prev (cdr cur))
-                 (%ch-sel-recv-waiters-set! ch (cdr cur)))
-             (let ((rxw (%ch-rx-waiters ch)))
-               (%fxatom-set-seq! rxw (fx- (##vector-ref rxw 0) 1))))
-            (else (rm (cdr cur) cur)))))
+        (begin
+          (let rm ((cur (%ch-sel-send-waiters ch)) (prev #f))
+            (cond
+              ((null? cur) #!void)
+              ((eq? (car cur) entry)
+               (if prev
+                   (set-cdr! prev (cdr cur))
+                   (%ch-sel-send-waiters-set! ch (cdr cur)))
+               (let ((txw (%ch-tx-waiters ch)))
+                 (%fxatom-set-seq! txw (fx- (##vector-ref txw 0) 1))))
+              (else (rm (cdr cur) cur))))
+          (if (and (%wq-empty? (%ch-send-waiters ch))
+                   (null? (%ch-sel-send-waiters ch))
+                   (not (##vector-ref (%ch-tx-waiters ch) 1)))
+              (begin
+                (%ch-clear-tx-wait-bit! ch)
+                (if (##vector-ref (%ch-tx-waiters ch) 1)
+                    (%ch-set-tx-wait-bit! ch)))))
+        (begin
+          (let rm ((cur (%ch-sel-recv-waiters ch)) (prev #f))
+            (cond
+              ((null? cur) #!void)
+              ((eq? (car cur) entry)
+               (if prev
+                   (set-cdr! prev (cdr cur))
+                   (%ch-sel-recv-waiters-set! ch (cdr cur)))
+               (let ((rxw (%ch-rx-waiters ch)))
+                 (%fxatom-set-seq! rxw (fx- (##vector-ref rxw 0) 1))))
+              (else (rm (cdr cur) cur))))
+          (if (and (%wq-empty? (%ch-recv-waiters ch))
+                   (null? (%ch-sel-recv-waiters ch))
+                   (not (##vector-ref (%ch-rx-waiters ch) 1)))
+              (begin
+                (%ch-clear-rx-wait-bit! ch)
+                (if (##vector-ref (%ch-rx-waiters ch) 1)
+                    (%ch-set-rx-wait-bit! ch))))))
     (%spin-unlock! lock)))
 
 ;; Pop and claim the first live 5-state timed rendezvous entry (vector?) from
@@ -703,7 +940,7 @@
                (%select-unregister-all! regs entry)
                (%free-fk! ctx fk)
                (if tc (%set-tc! tc))
-               (##continuation-return raw-k 'aborted))
+               (%return-oneshot! raw-k 'aborted))
              ;; Transition REGISTERING (0) -> PARKED (1). If a channel or timer
              ;; already set EARLY_SIGNAL (3) during registration, abort directly.
              (if (fx= (%fxatom-cas-seq! state 0 1) 0)
@@ -716,7 +953,7 @@
                    (%select-unregister-all! regs entry)
                    (%free-fk! ctx fk)
                    (if tc (%set-tc! tc))
-                   (##continuation-return raw-k 'aborted)))))
+                   (%return-oneshot! raw-k 'aborted)))))
         ((%select-reg-ready? (caar rs) (cdar rs))
          ;; Still in REGISTERING (0) or EARLY_SIGNAL (3) — no waker can call %wake-fk!
          (%fxatom-set-seq! state 3)
@@ -727,7 +964,7 @@
          (%select-unregister-all! regs entry)
          (%free-fk! ctx fk)
          (if tc (%set-tc! tc))
-         (##continuation-return raw-k 'aborted))
+         (%return-oneshot! raw-k 'aborted))
         (else
          (rchk (cdr rs)))))))
 
@@ -848,43 +1085,55 @@
                    ((and timeout-secs (<= timeout-secs 0))
                     (if timeout-thunk (timeout-thunk) (values -2 #f)))
                    (else
-                    ;; Blocking path: lazily build deduplicated regs and park across channels
-                    (let ((regs (%select-build-regs ops-vec n))
-                          (deadline (if timeout-secs (+ (real-time) timeout-secs) #f)))
-                      (let ploop ((round 1) (aborts 0))
-                        (let ((rstart (if biased? 0 (fxremainder (fx+ start round) n))))
-                          (if (%worker-ctx? (%carrier-wctx))
-                              (let* ((entry (cons (%make-fxatom 0) #f))
-                                     (timer-info (if deadline (cons deadline #f) #f))
-                                     (res (##continuation-capture %select-park-cont! regs entry timer-info)))
-                                (if (and timer-info (cdr timer-info))
+                    ;; Zero-lock micro-re-poll before paying multi-lock Dekker registration
+                    ;; (catches active cross-core producers within ~40ns with zero spinlocks).
+                    (let spin ((sp 0))
+                      (if (and (fx< sp 4) (%worker-ctx? (%carrier-wctx)))
+                          (begin
+                            (%idle-pause-c! sp)
+                            (call-with-values
+                             (lambda () (%select-try-poll! ops-vec n (if biased? 0 (fxremainder (fx+ start sp 1) n))))
+                             (lambda (sidx sval)
+                               (if (fx>= sidx 0)
+                                   (values sidx sval)
+                                   (spin (fx+ sp 1))))))
+                          ;; Blocking path: lazily build deduplicated regs and park across channels
+                          (let ((regs (%select-build-regs ops-vec n))
+                                (deadline (if timeout-secs (+ (real-time) timeout-secs) #f)))
+                            (let ploop ((round 1) (aborts 0))
+                              (let ((rstart (if biased? 0 (fxremainder (fx+ start round) n))))
+                                (if (%worker-ctx? (%carrier-wctx))
+                                    (let* ((entry (cons (%make-fxatom 0) #f))
+                                           (timer-info (if deadline (cons deadline #f) #f))
+                                           (res (##continuation-capture %select-park-cont! regs entry timer-info)))
+                                      (if (and timer-info (cdr timer-info))
+                                          (begin
+                                            (%timer-cancel! (cdr timer-info))
+                                            (set-cdr! timer-info #f)))
+                                      (if (not (eq? res 'aborted))
+                                          (%select-unregister-all! regs entry))
+                                      (call-with-values
+                                       (lambda () (%select-try-poll! ops-vec n rstart))
+                                       (lambda (idx2 val2)
+                                         (cond
+                                           ((fx>= idx2 0) (values idx2 val2))
+                                           ((and deadline (>= (real-time) deadline))
+                                            (if timeout-thunk (timeout-thunk) (values -2 #f)))
+                                           (else
+                                            (let ((next-aborts (if (eq? res 'aborted) (fx+ aborts 1) 0)))
+                                              (if (fx>= next-aborts 4)
+                                                  (begin
+                                                    (fiber-yield)
+                                                    (ploop (fx+ round 1) 0))
+                                                  (ploop (fx+ round 1) next-aborts))))))))
                                     (begin
-                                      (%timer-cancel! (cdr timer-info))
-                                      (set-cdr! timer-info #f)))
-                                (if (not (eq? res 'aborted))
-                                    (%select-unregister-all! regs entry))
-                                (call-with-values
-                                 (lambda () (%select-try-poll! ops-vec n rstart))
-                                 (lambda (idx2 val2)
-                                   (cond
-                                     ((fx>= idx2 0) (values idx2 val2))
-                                     ((and deadline (>= (real-time) deadline))
-                                      (if timeout-thunk (timeout-thunk) (values -2 #f)))
-                                     (else
-                                      (let ((next-aborts (if (eq? res 'aborted) (fx+ aborts 1) 0)))
-                                        (if (fx>= next-aborts 4)
-                                            (begin
-                                              (fiber-yield)
-                                              (ploop (fx+ round 1) 0))
-                                            (ploop (fx+ round 1) next-aborts))))))))
-                              (begin
-                                (thread-yield!)
-                                (call-with-values
-                                 (lambda () (%select-try-poll! ops-vec n rstart))
-                                 (lambda (idx2 val2)
-                                   (cond
-                                     ((fx>= idx2 0) (values idx2 val2))
-                                     ((and deadline (>= (real-time) deadline))
-                                      (if timeout-thunk (timeout-thunk) (values -2 #f)))
-                                     (else
-                                      (ploop (fx+ round 1) 0)))))))))))))))))))
+                                      (thread-yield!)
+                                      (call-with-values
+                                       (lambda () (%select-try-poll! ops-vec n rstart))
+                                       (lambda (idx2 val2)
+                                         (cond
+                                           ((fx>= idx2 0) (values idx2 val2))
+                                           ((and deadline (>= (real-time) deadline))
+                                            (if timeout-thunk (timeout-thunk) (values -2 #f)))
+                                           (else
+                                            (ploop (fx+ round 1) 0)))))))))))))))))))))

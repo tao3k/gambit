@@ -127,8 +127,13 @@
 ;; direct %dq-pop! switch, and lazy #f control-state restore.
 (define (%sched-switch-next! ctx)
   (let ((ticks (%wctx-ticks ctx)))
-    (if (and (fx= (fxand ticks 15) 15) (fx> (%wctx-nursery-batch ctx) 0))
-        (%nursery-flush! ctx))
+    (if (fx= (fxand ticks 15) 15)
+        (begin
+          (if (fx> (%wctx-nursery-batch ctx) 0)
+              (%nursery-flush! ctx))
+          (let ((ior (%sched-io (%wctx-sched ctx))))
+            (if (and ior (%io-has-ready? ior))
+                (%io-drain-ready! ior)))))
     (let* ((lifo (%wctx-lifo ctx))
            (streak (%wctx-lifo-streak ctx))
            (dq (%wctx-dq ctx))
