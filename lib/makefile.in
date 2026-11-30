@@ -141,6 +141,16 @@ MODULES = _kernel _system _num _std \
 _eval _module _io _nonstd _thread _repl
 MODULES_SCM = _kernel.scm _system.scm _num.scm _std.scm \
 _eval.scm _module.scm _io.scm _nonstd.scm _thread.scm _repl.scm
+KERNEL_SOURCES = _kernel/c-decls.scm \
+  _kernel/handlers.scm \
+  _kernel/interrupts-exceptions.scm \
+  _kernel/gc-and-vm.scm \
+  _kernel/alloc-c.scm \
+  _kernel/alloc-univ.scm \
+  _kernel/closures-and-cont.scm \
+  _kernel/symbols-foreign-env.scm \
+  _kernel/io-primitives.scm \
+  _kernel/runtime-structures.scm
 THREAD_SOURCES = _thread/smp-exceptions.scm \
   _thread/smp-time-and-queues.scm \
   _thread/smp-thread-lifecycle.scm \
@@ -199,7 +209,7 @@ LIBRARY_LIBS =
 
 OBJECTS = $(LIBRARY_OBJECTS)
 
-RCFILES = _c_intf/sfun-entry.inc _setup/vm-registry.inc _setup/vm-lifecycle.inc makefile.in module-common.mk.in header.scm $(MODULES_SCM) $(THREAD_SOURCES) $(THREAD_HEADERS_SCM) sys.scm \
+RCFILES = _c_intf/sfun-entry.inc _setup/vm-registry.inc _setup/vm-lifecycle.inc makefile.in module-common.mk.in header.scm $(MODULES_SCM) $(KERNEL_SOURCES) $(THREAD_SOURCES) $(THREAD_HEADERS_SCM) sys.scm \
 $(LIBRARIES_SCM) $(NORMAL_SOURCES) check___P check___P.st \
 psyntax69c.pp psyntax69c.ss psyntax73.pp psyntax73.ss \
 syntax-case-build syntax-case-expand-file \
@@ -306,6 +316,7 @@ $(GAMBIT_LIB_go): $(UNIVLIB) $(MODULES_SCM)
 $(GAMBIT_LIB_java) $(GAMBIT_LIB_js) $(GAMBIT_LIB_php) $(GAMBIT_LIB_python) $(GAMBIT_LIB_ruby) $(GAMBIT_LIB_go): \
 $(srcdirpfx)$(rootfromhere)/lib/_univlib.scm \
 $(srcdirpfx)$(rootfromhere)/lib/_kernel.scm \
+$(KERNEL_SOURCES) \
 $(srcdirpfx)$(rootfromhere)/lib/_system.scm \
 $(srcdirpfx)$(rootfromhere)/lib/_num.scm \
 $(srcdirpfx)$(rootfromhere)/lib/_std.scm \
@@ -347,6 +358,7 @@ $(srcdirpfx)$(rootfromhere)/lib/_with-syntax-boot.scm
 
 $(MODULES_O) $(NORMAL_O): $(srcdirpfx)$(rootfromhere)/include/gambit.h
 
+_kernel.c: $(KERNEL_SOURCES)
 _kernel@obj@: _kernel.c $(srcdirpfx)$(rootfromhere)/include/stamp.h os.h os_setup.h os_base.h os_time.h os_shell.h os_files.h os_dyn.h os_tty.h os_io.h setup.h mem.h c_intf.h
 	$(WITNESS_OBJECT) @BUILD_OBJ@ -D___LIBRARY
 
