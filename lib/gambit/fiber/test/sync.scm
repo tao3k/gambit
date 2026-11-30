@@ -500,14 +500,16 @@
      ;; 4. Lazy done-ch, single-waiter/multi-waiter broadcast, fiber-try-await & fiber-await-timeout
      (test-equal #t (with-exception-catcher (lambda (e) #t) (lambda () (fiber-try-await 'bad) #f)))
      (test-equal #t (with-exception-catcher (lambda (e) #t) (lambda () (fiber-await-timeout 'bad 0.1) #f)))
-     (let ((t-ok (fiber-async (lambda () (fiber-sleep! 0.015) #f))))
+     (let* ((gate (make-fiber-oneshot))
+            (t-ok (fiber-async (lambda () (fiber-oneshot-recv! gate) #f))))
        (test-equal #t (with-exception-catcher (lambda (e) #t) (lambda () (fiber-await-timeout t-ok -1) #f)))
        ;; Pending non-blocking poll & zero/short timeout
        (test-equal 'still-running (fiber-try-await t-ok 'still-running))
        (test-equal #f (fiber-try-await t-ok))
        (test-equal 'timed-out (fiber-await-timeout t-ok 0 'timed-out))
        (test-equal 'timed-out (fiber-await-timeout t-ok 0.002 'timed-out))
-       ;; Timely completion returns #f payload accurately
+       ;; Unblock task and verify timely completion returns #f payload accurately
+       (fiber-oneshot-send! gate 'go)
        (test-equal #f (fiber-await-timeout t-ok 1.0 'timed-out))
        (test-equal #f (fiber-try-await t-ok 'still-running))
        (test-equal #f (fiber-await-timeout t-ok 0 'timed-out)))

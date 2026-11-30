@@ -955,7 +955,8 @@
        (test-equal #t (fiber-notify-wait! n 0 'to))
        (test-equal 'to (fiber-notify-wait! n 0 'to))
        ;; Broadcast wakes all 8 parked waiters without storing a lingering permit
-       (let ((woken (make-atomic-fxbox 0)))
+       (let ((ready (make-atomic-fxbox 0))
+             (woken (make-atomic-fxbox 0)))
          (with-nursery
           (lambda (nu)
             (let lp ((i 0))
@@ -963,10 +964,14 @@
                   (begin
                     (fiber-spawn
                      (lambda ()
+                       (atomic-fxbox+/fetch! ready 1)
                        (if (eq? (fiber-notify-wait! n 2.0 'to) #t)
                            (atomic-fxbox+/fetch! woken 1)))
                      nu)
                     (lp (fx+ i 1)))))
+            (let spin ()
+              (if (fx< (atomic-fxbox-ref ready) 8)
+                  (begin (fiber-yield) (spin))))
             (fiber-sleep! 0.005)
             (fiber-notify-waiters! n)))
          (test-equal 8 (atomic-fxbox-ref woken))
@@ -1287,7 +1292,92 @@
                   (if (eq? (fiber-oneshot-recv! os) 77)
                       (set! race-ok (fx+ race-ok 1)))))
                (rlp (fx+ r 1)))))
-       (test-equal 120 race-ok)))
+       (test-equal 120 race-ok))
+
+     ;; 14. Timed FIFO multi-permit fiber-semaphore-acquire-timeout! & head-of-line cascade
+     (test-equal #t (with-exception-catcher (lambda (e) #t) (lambda () (fiber-semaphore-acquire-timeout! 'bad 0.1) #f)))
+     (let ((sem (make-fiber-semaphore 4)))
+       (test-equal #t (with-exception-catcher (lambda (e) #t) (lambda () (fiber-semaphore-acquire-timeout! sem -1) #f)))
+       (test-equal #t (with-exception-catcher (lambda (e) #t) (lambda () (fiber-semaphore-acquire-timeout! sem 'bad) #f)))
+       (test-equal #t (with-exception-catcher (lambda (e) #t) (lambda () (fiber-semaphore-acquire-timeout! sem 0.1 -1) #f)))
+       ;; Zero-count no-op & uncontended fast acquire
+       (test-equal #t (fiber-semaphore-acquire-timeout! sem 0 0 'to))
+       (test-equal #t (fiber-semaphore-acquire-timeout! sem 0 2 'to))
+       (test-equal 2 (fiber-semaphore-available-permits sem))
+       ;; Zero-timeout miss when insufficient permits
+       (test-equal 'to0 (fiber-semaphore-acquire-timeout! sem 0 3 'to0))
+       ;; Head-of-line timeout cascade: A(need=3, 15ms timeout) parks with banked=2,
+       ;; B(need=1, untimed) parks behind A; when A times out, cascade immediately wakes B!
+       (let ((a-res 'unset)
+             (b-got #f)
+             (b-entered (make-fiber-oneshot)))
+         (with-nursery
+          (lambda (nu)
+            (fiber-spawn
+             (lambda ()
+               (set! a-res (fiber-semaphore-acquire-timeout! sem 0.015 3 'timed-out)))
+             nu)
+            ;; Wait until A has parked and raised wait-bit (available-permits -> 0)
+            (let wait-a ()
+              (if (fx> (fiber-semaphore-available-permits sem) 0)
+                  (begin (fiber-yield) (wait-a))))
+            (fiber-spawn
+             (lambda ()
+               (fiber-oneshot-send! b-entered #t)
+               (fiber-semaphore-acquire! sem 1)
+               (set! b-got #t)
+               (fiber-semaphore-release! sem 1))
+             nu)
+            (fiber-oneshot-recv! b-entered)))
+         (test-equal 'timed-out a-res)
+         (test-equal #t b-got)
+         (test-equal 2 (fiber-semaphore-available-permits sem)))
+       ;; Release our initial 2 held permits -> full 4 conserved
+       (fiber-semaphore-release! sem 2)
+       (test-equal 4 (fiber-semaphore-available-permits sem)))
+
+     ;; Timed semaphore SMP race stress: 80 rounds racing tight timeout vs release!
+     ;; Verifies exact permit conservation (zero leaked permits) every single round.
+     (let ((sem-race-ok 0))
+       (let rlp ((r 0))
+         (if (fx< r 80)
+             (let ((sem (make-fiber-semaphore 0))
+                   (got 'unset))
+               (with-nursery
+                (lambda (nu)
+                  (fiber-spawn
+                   (lambda ()
+                     (set! got (fiber-semaphore-acquire-timeout! sem 0.0004 2 'to))
+                     (if (eq? got #t)
+                         (fiber-semaphore-release! sem 2)))
+                   nu)
+                  (fiber-spawn
+                   (lambda ()
+                     (if (fx= (fxand r 1) 0) (fiber-yield))
+                     (fiber-semaphore-release! sem 2))
+                   nu)))
+               (if (and (or (eq? got #t) (eq? got 'to))
+                        (fx= (fiber-semaphore-available-permits sem) 2))
+                   (set! sem-race-ok (fx+ sem-race-ok 1)))
+               (rlp (fx+ r 1)))))
+       (test-equal 80 sem-race-ok))
+
+     ;; 15. Multi-worker sharded timer wheel concurrent sleep + cancel stress
+     (let ((shard-done (make-atomic-fxbox 0)))
+       (with-nursery
+        (lambda (nu)
+          (let lp ((i 0))
+            (if (fx< i 12)
+                (begin
+                  (fiber-spawn
+                   (lambda ()
+                     (fiber-sleep! 0.005)
+                     (let ((os (make-fiber-oneshot)))
+                       (fiber-oneshot-recv-timeout! os 0.003 'to))
+                     (atomic-fxbox+/fetch! shard-done 1))
+                   nu)
+                  (lp (fx+ i 1)))))))
+       (test-equal 12 (atomic-fxbox-ref shard-done))))
    workers: w))
 
 ;;;============================================================================

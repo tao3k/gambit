@@ -1064,3 +1064,23 @@
             (%ch-sel-wake-entry! (car ss))
             (sloop2 (cdr ss)))))
     #!void))
+
+;; Wait-free clamped buffered item count in [0, cap] (always 0 for unbuffered).
+(define (fiber-channel-len ch)
+  (if (not (fiber-channel? ch))
+      (error "fiber-channel-len: expected fiber-channel" ch))
+  (let ((cap (%ch-cap ch)))
+    (if (fx<= cap 0)
+        0
+        (let* ((t (fxarithmetic-shift-right (%fxatom-load-acq (%ch-tail ch)) 2))
+               (h (fxarithmetic-shift-right (%fxatom-load-acq (%ch-head ch)) 1))
+               (d (fx- t h)))
+          (cond
+            ((fx<= d 0) 0)
+            ((fx> d cap) cap)
+            (else d))))))
+
+(define (fiber-channel-empty? ch)
+  (if (not (fiber-channel? ch))
+      (error "fiber-channel-empty?: expected fiber-channel" ch))
+  (fx= (fiber-channel-len ch) 0))

@@ -31,9 +31,10 @@
   constructor: %make-fiber-semaphore
   predicate: fiber-semaphore?
   (permits %fsem-permits)                    ;; 128B-padded fxatom: (count << 1) | has_waiters
-  (lock    %fsem-lock)                       ;; fxatom spinlock for wait-q & banked
-  (wait-q  %fsem-wait-q)                     ;; intrusive %wait-q of parked %fiber-k
-  (banked  %fsem-banked %fsem-banked-set!))  ;; fixnum permits banked under lock while wq non-empty
+  (lock    %fsem-lock)                       ;; fxatom spinlock for wait list & banked
+  (head    %fsem-head   %fsem-head-set!)     ;; FIFO head of (item . next); item = %fiber-k or #(est need fk)
+  (tail    %fsem-tail   %fsem-tail-set!)     ;; FIFO tail
+  (banked  %fsem-banked %fsem-banked-set!))  ;; fixnum permits banked under lock while queue non-empty
 
 (define (make-fiber-semaphore initial-permits)
   (if (or (not (fixnum? initial-permits)) (fx< initial-permits 0))
@@ -41,7 +42,8 @@
   (%make-fiber-semaphore
    (%make-padded-fxatom (fxarithmetic-shift-left initial-permits 1))
    (%make-fxatom 0)
-   (%make-wait-q #f #f)
+   #f
+   #f
    0))
 
 (define (fiber-semaphore-available-permits sem)
@@ -122,28 +124,146 @@
       #t
       (%fsem-try-acquire-c! sem count)))
 
+;; Timed semaphore entry layout: #(est-fxatom need fk)
+;;   est: 0=INIT, 1=PARKED, 2=GRANTED, 3=EARLY_GRANT, 4=TIMED_OUT
+(define (%fsem-claim-entry! entry)
+  (let ((est (vector-ref entry 0)))
+    (let loop ()
+      (let ((s (%fxatom-load-seq est)))
+        (cond
+          ((fx= s 1)
+           (if (fx= (%fxatom-cas-seq! est 1 2) 1)
+               (vector-ref entry 2)
+               (loop)))
+          ((fx= s 0)
+           (if (fx= (%fxatom-cas-seq! est 0 3) 0)
+               'early
+               (loop)))
+          (else #f))))))
+
+;; Called from %timer-loop on 'sem-timeout with payload = #(est need fk).
+(define (%fsem-timeout-entry! entry)
+  (let ((est (vector-ref entry 0)))
+    (let loop ()
+      (let ((s (%fxatom-load-seq est)))
+        (cond
+          ((fx= s 1)
+           (if (fx= (%fxatom-cas-seq! est 1 4) 1)
+               (let ((fk (vector-ref entry 2)))
+                 (%fk-val-set! fk #f)
+                 (%wake-fk! fk))
+               (loop)))
+          ((fx= s 0)
+           (if (not (fx= (%fxatom-cas-seq! est 0 4) 0))
+               (loop)))
+          (else #!void))))))
+
+;; Strict FIFO multi-permit drain under sem.lock: skips already-timed-out
+;; entries without consuming permits, grants live heads while avail >= need,
+;; and flushes leftover permits back to exposed `perm` when queue empties.
+;; Returns list of %fiber-k to wake outside sem.lock.
+(define (%fsem-drain-locked! sem pool)
+  (let ((perm (%fsem-permits sem))
+        (woken '()))
+    (let grant ((avail pool))
+      (let ((h (%fsem-head sem)))
+        (if (not h)
+            (begin
+              (%fsem-banked-set! sem 0)
+              (%fxatom-set-seq! perm (fxarithmetic-shift-left avail 1))
+              woken)
+            (let ((item (car h))
+                  (nxt (cdr h)))
+              (if (%fiber-k? item)
+                  (let ((need (%fk-val item)))
+                    (if (fx>= avail need)
+                        (begin
+                          (%fsem-head-set! sem nxt)
+                          (if (not nxt) (%fsem-tail-set! sem #f))
+                          (set! woken (cons item woken))
+                          (grant (fx- avail need)))
+                        (begin
+                          (%fsem-banked-set! sem avail)
+                          woken)))
+                  (let ((est (vector-ref item 0))
+                        (need (vector-ref item 1)))
+                    (if (fx>= (%fxatom-load-acq est) 2)
+                        (begin
+                          (%fsem-head-set! sem nxt)
+                          (if (not nxt) (%fsem-tail-set! sem #f))
+                          (grant avail))
+                        (if (fx>= avail need)
+                            (begin
+                              (%fsem-head-set! sem nxt)
+                              (if (not nxt) (%fsem-tail-set! sem #f))
+                              (let ((c (%fsem-claim-entry! item)))
+                                (cond
+                                  ((not c)
+                                   ;; Timer just timed out this head -> preserve avail
+                                   (grant avail))
+                                  ((eq? c 'early)
+                                   (grant (fx- avail need)))
+                                  (else
+                                   (set! woken (cons c woken))
+                                   (grant (fx- avail need))))))
+                            (begin
+                              (%fsem-banked-set! sem avail)
+                              woken)))))))))))
+
+;; Unlinks a timed-out entry under sem.lock and immediately runs FIFO cascade
+;; drain so any queued successors blocked behind it receive banked permits.
+(define (%fsem-unlink-and-cascade! sem entry)
+  (let ((perm (%fsem-permits sem))
+        (lock (%fsem-lock sem))
+        (woken '()))
+    (%spin-lock! lock)
+    (let lp ((cur (%fsem-head sem)) (prev #f))
+      (cond
+        ((not cur) #!void)
+        ((eq? (car cur) entry)
+         (let ((nxt (cdr cur)))
+           (if prev
+               (set-cdr! prev nxt)
+               (%fsem-head-set! sem nxt))
+           (if (not nxt)
+               (%fsem-tail-set! sem prev))))
+        (else (lp (cdr cur) cur))))
+    (let* ((stolen (%fsem-steal-to-waitbit! perm))
+           (pool (fx+ (%fsem-banked sem) stolen)))
+      (set! woken (%fsem-drain-locked! sem pool)))
+    (%spin-unlock! lock)
+    (let wake ((ws woken))
+      (if (pair? ws)
+          (let ((fk (car ws)))
+            (%fk-val-set! fk #t)
+            (%wake-fk! fk)
+            (wake (cdr ws)))))))
+
 (define (%sem-park-cont! raw-k sem count)
   (let* ((ctx (%current-wctx))
          (tc (%get-tc))
          (fk (%alloc-fk! ctx raw-k tc #f))
          (perm (%fsem-permits sem))
          (lock (%fsem-lock sem))
-         (wq (%fsem-wait-q sem))
          (acquired? #f))
     (%nursery-flush! ctx)
     (if tc (%set-tc! #f))
     (%spin-lock! lock)
     (let* ((stolen (%fsem-steal-to-waitbit! perm))
            (pool (fx+ (%fsem-banked sem) stolen)))
-      (if (and (%wq-empty? wq) (fx>= pool count))
+      (if (and (not (%fsem-head sem)) (fx>= pool count))
           (let ((rem (fx- pool count)))
             (%fsem-banked-set! sem 0)
             (%fxatom-set-seq! perm (fxarithmetic-shift-left rem 1))
             (set! acquired? #t))
-          (begin
+          (let ((cell (cons fk #f))
+                (t (%fsem-tail sem)))
             (%fsem-banked-set! sem pool)
             (%fk-val-set! fk count)
-            (%wq-push! wq fk))))
+            (if t
+                (set-cdr! t cell)
+                (%fsem-head-set! sem cell))
+            (%fsem-tail-set! sem cell))))
     (%spin-unlock! lock)
     (if acquired?
         (begin
@@ -151,6 +271,56 @@
           (if tc (%set-tc! tc))
           (%return-oneshot! raw-k #t))
         (%sched-switch-next! ctx))))
+
+(define (%sem-park-timeout-cont! raw-k sem info)
+  (let* ((ctx (%current-wctx))
+         (tc (%get-tc))
+         (fk (%alloc-fk! ctx raw-k tc #f))
+         (count (vector-ref info 0))
+         (entry (vector-ref info 1))
+         (deadline (vector-ref info 2))
+         (tbox (vector-ref info 3))
+         (est (vector-ref entry 0))
+         (perm (%fsem-permits sem))
+         (lock (%fsem-lock sem))
+         (acquired? #f))
+    (%nursery-flush! ctx)
+    (if tc (%set-tc! #f))
+    (vector-set! entry 2 fk)
+    (%spin-lock! lock)
+    (let* ((stolen (%fsem-steal-to-waitbit! perm))
+           (pool (fx+ (%fsem-banked sem) stolen)))
+      (if (and (not (%fsem-head sem)) (fx>= pool count))
+          (let ((rem (fx- pool count)))
+            (%fsem-banked-set! sem 0)
+            (%fxatom-set-seq! perm (fxarithmetic-shift-left rem 1))
+            (set! acquired? #t))
+          (let ((cell (cons entry #f))
+                (t (%fsem-tail sem)))
+            (%fsem-banked-set! sem pool)
+            (if t
+                (set-cdr! t cell)
+                (%fsem-head-set! sem cell))
+            (%fsem-tail-set! sem cell))))
+    (%spin-unlock! lock)
+    (if acquired?
+        (begin
+          (%free-fk! ctx fk)
+          (if tc (%set-tc! tc))
+          (%return-oneshot! raw-k #t))
+        (let ((tn (%timer-schedule! (%wctx-sched ctx) deadline 'sem-timeout entry)))
+          (set-car! tbox tn)
+          (let ((prev (%fxatom-cas-seq! est 0 1)))
+            (if (fx= prev 0)
+                (%sched-switch-next! ctx)
+                (begin
+                  (%timer-cancel! tn)
+                  (set-car! tbox #f)
+                  (if (not (fx= prev 3))
+                      (%fsem-unlink-and-cascade! sem entry))
+                  (%free-fk! ctx fk)
+                  (if tc (%set-tc! tc))
+                  (%return-oneshot! raw-k (fx= prev 3)))))))))
 
 (define (fiber-semaphore-acquire! sem #!optional (count 1))
   (if (not (fiber-semaphore? sem))
@@ -170,6 +340,41 @@
            #t
            (loop))))))
 
+(define (fiber-semaphore-acquire-timeout! sem timeout-secs
+                                          #!optional (count 1) (timeout-val #f))
+  (if (not (fiber-semaphore? sem))
+      (error "fiber-semaphore-acquire-timeout!: expected fiber-semaphore" sem))
+  (if (or (not (real? timeout-secs)) (< timeout-secs 0))
+      (error "fiber-semaphore-acquire-timeout!: expected non-negative real timeout" timeout-secs))
+  (if (or (not (fixnum? count)) (fx< count 0))
+      (error "fiber-semaphore-acquire-timeout!: expected non-negative fixnum count" count))
+  (cond
+    ((fx= count 0) #t)
+    ((%fsem-try-acquire-c! sem count) #t)
+    ((= timeout-secs 0) timeout-val)
+    ((%worker-ctx? (%carrier-wctx))
+     (let* ((entry (vector (%make-fxatom 0) count #f))
+            (tbox (cons #f #f))
+            (info (vector count entry (+ (real-time) timeout-secs) tbox))
+            (got? (##continuation-capture %sem-park-timeout-cont! sem info)))
+       (if (car tbox)
+           (begin
+             (%timer-cancel! (car tbox))
+             (set-car! tbox #f)))
+       (if got?
+           #t
+           (begin
+             (%fsem-unlink-and-cascade! sem entry)
+             timeout-val))))
+    (else
+     (let ((deadline (+ (real-time) timeout-secs)))
+       (let loop ()
+         (if (%fsem-try-acquire-c! sem count)
+             #t
+             (if (>= (real-time) deadline)
+                 timeout-val
+                 (begin (thread-yield!) (loop)))))))))
+
 (define (fiber-semaphore-release! sem #!optional (count 1))
   (if (not (fiber-semaphore? sem))
       (error "fiber-semaphore-release!: expected fiber-semaphore" sem))
@@ -180,23 +385,11 @@
           ;; Contended path: FIFO multi-permit grant from banked pool under sem.lock
           (let ((perm (%fsem-permits sem))
                 (lock (%fsem-lock sem))
-                (wq (%fsem-wait-q sem))
                 (woken '()))
             (%spin-lock! lock)
             (let* ((stolen (%fsem-steal-to-waitbit! perm))
                    (pool (fx+ (fx+ (%fsem-banked sem) stolen) count)))
-              (let grant ((avail pool))
-                (let ((h (%wq-head wq)))
-                  (if (and h (fx>= avail (%fk-val h)))
-                      (let* ((fk (%wq-pop! wq))
-                             (need (%fk-val fk)))
-                        (set! woken (cons fk woken))
-                        (grant (fx- avail need)))
-                      (if (%wq-empty? wq)
-                          (begin
-                            (%fsem-banked-set! sem 0)
-                            (%fxatom-set-seq! perm (fxarithmetic-shift-left avail 1)))
-                          (%fsem-banked-set! sem avail))))))
+              (set! woken (%fsem-drain-locked! sem pool)))
             (%spin-unlock! lock)
             (let wake ((ws woken))
               (if (pair? ws)

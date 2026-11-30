@@ -280,8 +280,7 @@
 
 (##namespace ("gambit/fiber/timer#"
   %make-timer-wheel
-  %tw-mtx
-  %tw-cv
+  %timer-wheel?
   %tw-heap
   %tw-heap-set!
   %tw-len
@@ -291,12 +290,19 @@
   %tw-thread
   %tw-thread-set!
   %tw-dead
+  %tw-in-lock
+  %tw-inbox
+  %tw-inbox-set!
+  %tw-wake-dl
+  %tw-wake-dl-set!
   %timer-wheel
   %th-compact!
   %th-push!
   %th-pop!
+  %timer-fire-node!
   %timer-loop
-  %sched-ensure-timer!
+  %sched-init-timer-shard!
+  %sched-ensure-timer-shard!
   %timer-schedule!
   %timer-cancel!
   %timer-shutdown!
@@ -319,13 +325,21 @@
   %make-fiber-semaphore
   %fsem-permits
   %fsem-lock
-  %fsem-wait-q
+  %fsem-head
+  %fsem-head-set!
+  %fsem-tail
+  %fsem-tail-set!
   %fsem-banked
   %fsem-banked-set!
   %fsem-try-acquire-c!
   %fsem-release-fast-c!
   %fsem-steal-to-waitbit!
+  %fsem-claim-entry!
+  %fsem-timeout-entry!
+  %fsem-drain-locked!
+  %fsem-unlink-and-cascade!
   %sem-park-cont!
+  %sem-park-timeout-cont!
   %make-fiber-mutex
   %fmtx-locked
   %fmtx-lock

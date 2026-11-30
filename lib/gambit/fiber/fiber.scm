@@ -41,6 +41,8 @@
   thread-join!
   thread-yield!
   thread-sleep!
+  thread-send
+  thread-receive
   make-mutex
   mutex-lock!
   mutex-unlock!

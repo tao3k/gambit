@@ -6,35 +6,39 @@
 
 ;;;============================================================================
 
-;;; Per-Scheduler Lazy Min-Heap Timer Wheel & Non-Blocking fiber-sleep!
+;;; Sharded Per-Worker Lazy Min-Heap Timer Wheels & Non-Blocking fiber-sleep!
 ;;;
-;;; Spawns at most ONE lightweight Gambit timer thread per `run-fibers`
-;;; scheduler on first timer use (0 threads when timers are unused), manages
-;;; arbitrary numbers of concurrent sleepers and `fiber-select` `timeout:`
-;;; clauses in O(log N) heap time with O(1) lock-free cancellation, sleeps at
-;;; 0% CPU via `mutex-unlock!` condvar timeouts, and shuts down cleanly before
-;;; `run-fibers` returns.
+;;; Lazily spawns at most ONE lightweight timer shard per worker that schedules
+;;; timers (0 threads when timers are unused). Each shard uses a worker-local
+;;; spinlock inbox + coalesced buffered `thread-send` / `thread-receive` wakeup
+;;; so fiber continuation-capture paths never block on a contended mutex,
+;;; fast-cancelled timers skip the min-heap completely, live heaps self-compact
+;;; in O(K) Floyd time, idle shards yield VM processors at 0% CPU, and all
+;;; shards join cleanly before `run-fibers` returns.
 
 (define-type %timer-wheel
   id: 8B1F3A70-9C24-4D6B-A5E1-F1B000000007
   constructor: %make-timer-wheel
   predicate: %timer-wheel?
-  (mtx    %tw-mtx)
-  (cv     %tw-cv)
-  (heap   %tw-heap   %tw-heap-set!)
-  (len    %tw-len    %tw-len-set!)
-  (stop?  %tw-stop?  %tw-stop?-set!)
-  (thread %tw-thread %tw-thread-set!)
-  (dead   %tw-dead))
+  (heap    %tw-heap    %tw-heap-set!)       ;; min-heap vector owned solely by %timer-loop
+  (len     %tw-len     %tw-len-set!)        ;; active heap length
+  (stop?   %tw-stop?   %tw-stop?-set!)      ;; shutdown flag under in-lock
+  (thread  %tw-thread  %tw-thread-set!)     ;; shard thread
+  (dead    %tw-dead)                        ;; padded fxatom cancelled count for compaction
+  (in-lock %tw-in-lock)                     ;; fxatom spinlock for inbox & wake-dl
+  (inbox   %tw-inbox   %tw-inbox-set!)      ;; list of newly scheduled timer nodes
+  (wake-dl %tw-wake-dl %tw-wake-dl-set!))   ;; flonum earliest sleep target (-1.0 when awake)
 
 ;; Timer node layout: #(deadline-flonum kind state-fxatom payload tw)
 ;;   kind: 'sleep (payload = fk), 'select (payload = sel-entry),
 ;;         'cancel (payload = nursery), 'cv-timeout (payload = cv-entry),
-;;         or 'oneshot-timeout (payload = #(os fk tstate))
+;;         'oneshot-timeout (payload = #(os fk tstate)),
+;;         or 'sem-timeout (payload = #(est need fk))
 ;;   state: 0 = ACTIVE, 1 = FIRED/CANCELLED
 
-;; In-place O(K) Floyd heap compaction under tw.mtx: drops all cancelled/fired
-;; entries (state != 0), releases dead references for GC, and restores heap order.
+;; In-place O(K) Floyd heap compaction owned by %timer-loop: drops all
+;; cancelled/fired entries (state != 0), releases dead references for GC,
+;; and restores min-heap order.
 (define (%th-compact! tw)
   (let* ((heap (%tw-heap tw))
          (len (%tw-len tw))
@@ -137,90 +141,149 @@
                             (down best))))))))))
     root))
 
-(define (%timer-loop sched tw)
-  (let ((mtx (%tw-mtx tw))
-        (cv (%tw-cv tw)))
-    (let loop ()
-      (mutex-lock! mtx)
-      (cond
-        ((%tw-stop? tw)
-         (mutex-unlock! mtx)
-         #!void)
-        ((fx= (%tw-len tw) 0)
-         (%fxatom-set-rlx! (%tw-dead tw) 0)
-         (mutex-unlock! mtx cv)
-         (loop))
-        (else
-         (let* ((root (vector-ref (%tw-heap tw) 0))
-                (state (vector-ref root 2)))
-           (if (not (fx= (%fxatom-load-rlx state) 0))
-               (begin
-                 (%th-pop! tw)
-                 (mutex-unlock! mtx)
-                 (loop))
-               (let* ((now (real-time))
-                      (rem (- (vector-ref root 0) now)))
-                 (if (<= rem 0.0)
-                     (let ((node (%th-pop! tw)))
-                       (mutex-unlock! mtx)
-                       (let ((st (vector-ref node 2)))
-                         (if (fx= (%fxatom-cas-seq! st 0 1) 0)
-                             (let ((kind (vector-ref node 1))
-                                   (payload (vector-ref node 3)))
-                               (vector-set! node 3 #f)
-                               (cond
-                                 ((eq? kind 'sleep)
-                                  (%fk-val-set! payload #!void)
-                                  (%sched-enqueue-global! sched payload))
-                                 ((eq? kind 'cancel)
-                                  (nursery-cancel! payload))
-                                 ((eq? kind 'cv-timeout)
-                                  (%cv-timeout-entry! payload))
-                                 ((eq? kind 'oneshot-timeout)
-                                  (%oneshot-timeout-wake! payload))
-                                 (else
-                                  (%ch-sel-wake-entry! payload))))))
-                       (loop))
-                     (begin
-                       (mutex-unlock! mtx cv rem)
-                       (loop)))))))))))
+(define (%timer-fire-node! sched node)
+  (let ((st (vector-ref node 2)))
+    (if (fx= (%fxatom-cas-seq! st 0 1) 0)
+        (let ((kind (vector-ref node 1))
+              (payload (vector-ref node 3)))
+          (vector-set! node 3 #f)
+          (cond
+            ((eq? kind 'sleep)
+             (%fk-val-set! payload #!void)
+             (%sched-enqueue-global! sched payload))
+            ((eq? kind 'cancel)
+             (nursery-cancel! payload))
+            ((eq? kind 'cv-timeout)
+             (%cv-timeout-entry! payload))
+            ((eq? kind 'oneshot-timeout)
+             (%oneshot-timeout-wake! payload))
+            ((eq? kind 'sem-timeout)
+             (%fsem-timeout-entry! payload))
+            (else
+             (%ch-sel-wake-entry! payload)))))))
 
-(define (%sched-ensure-timer! sched)
-  (let ((tw (%sched-timer sched)))
-    (if tw
-        tw
-        (let ((tlock (%sched-timer-lock sched)))
-          (%spin-lock! tlock)
-          (let ((existing (%sched-timer sched)))
-            (if existing
-                (begin
-                  (%spin-unlock! tlock)
-                  existing)
-                (let* ((ntw (%make-timer-wheel
-                             (make-mutex 'fiber-timer)
-                             (make-condition-variable 'fiber-timer-cv)
-                             (make-vector 16 #f)
-                             0
-                             #f
-                             #f
-                             (%make-padded-fxatom 0)))
-                       (thr (make-thread (lambda () (%timer-loop sched ntw)))))
-                  (%tw-thread-set! ntw thr)
-                  (%sched-timer-set! sched ntw)
-                  (%spin-unlock! tlock)
-                  (thread-start! thr)
-                  ntw)))))))
+(define (%timer-loop sched tw)
+  (let ((in-lock (%tw-in-lock tw)))
+    (let loop ()
+      (let ((batch '())
+            (stop? #f))
+        (%spin-lock! in-lock)
+        (set! batch (%tw-inbox tw))
+        (%tw-inbox-set! tw '())
+        (set! stop? (%tw-stop? tw))
+        (%tw-wake-dl-set! tw -1.0)
+        (%spin-unlock! in-lock)
+        (if stop?
+            #!void
+            (begin
+              ;; Ingest only still-live nodes (fast-cancelled nodes skip the heap!)
+              (let ing ((xs batch))
+                (if (pair? xs)
+                    (let ((nd (car xs)))
+                      (if (fx= (%fxatom-load-rlx (vector-ref nd 2)) 0)
+                          (%th-push! tw nd))
+                      (ing (cdr xs)))))
+              ;; Fire all expired or dead heap roots
+              (let ((now (real-time)))
+                (let drain ()
+                  (if (fx> (%tw-len tw) 0)
+                      (let* ((root (vector-ref (%tw-heap tw) 0))
+                             (st (vector-ref root 2)))
+                        (cond
+                          ((not (fx= (%fxatom-load-rlx st) 0))
+                           (%th-pop! tw)
+                           (drain))
+                          ((<= (vector-ref root 0) now)
+                           (let ((nd (%th-pop! tw)))
+                             (%timer-fire-node! sched nd)
+                             (drain)))
+                          (else #!void))))))
+              ;; Flush coalesced wake tokens, then publish wake-dl under in-lock
+              (let flush ()
+                (if (thread-receive 0 #f) (flush)))
+              (let* ((has-live? (fx> (%tw-len tw) 0))
+                     (target-dl (if has-live?
+                                    (vector-ref (vector-ref (%tw-heap tw) 0) 0)
+                                    +inf.0))
+                     (retry? #f))
+                (if (not has-live?)
+                    (%fxatom-set-rlx! (%tw-dead tw) 0))
+                (%spin-lock! in-lock)
+                (if (or (%tw-stop? tw) (pair? (%tw-inbox tw)))
+                    (set! retry? #t)
+                    (%tw-wake-dl-set! tw target-dl))
+                (%spin-unlock! in-lock)
+                (cond
+                  (retry? (loop))
+                  ((not has-live?)
+                   (thread-receive)
+                   (loop))
+                  (else
+                   (let ((rem (- target-dl (real-time))))
+                     (if (> rem 0.0)
+                         (thread-receive rem #f))
+                     (loop)))))))))))
+
+;; Lazy per-worker sharded timer bank: allocates the shard vector and each
+;; worker's timer wheel thread strictly on first timer use by that worker
+;; (0 threads when timers are unused; zero cross-core timer lock contention).
+(define (%sched-init-timer-shard! sched wid)
+  (let ((tlock (%sched-timer-lock sched))
+        (start-thr #f)
+        (result #f))
+    (%spin-lock! tlock)
+    (let ((shards (%sched-timer sched)))
+      (if (not shards)
+          (let ((nv (make-vector (%sched-num-workers sched) #f)))
+            (%seq-cst-fence!)
+            (%sched-timer-set! sched nv)
+            (set! shards nv)))
+      (let ((existing (##vector-ref shards wid)))
+        (if existing
+            (set! result existing)
+            (let* ((ntw (%make-timer-wheel
+                         (make-vector 16 #f)
+                         0
+                         #f
+                         #f
+                         (%make-padded-fxatom 0)
+                         (%make-fxatom 0)
+                         '()
+                         -1.0))
+                   (thr (make-thread (lambda () (%timer-loop sched ntw)))))
+              (%tw-thread-set! ntw thr)
+              (%seq-cst-fence!)
+              (##vector-set! shards wid ntw)
+              (set! start-thr thr)
+              (set! result ntw)))))
+    (%spin-unlock! tlock)
+    (if start-thr (thread-start! start-thr))
+    result))
+
+(define (%sched-ensure-timer-shard! sched wid)
+  (let ((shards (%sched-timer sched)))
+    (if shards
+        (let ((tw (##vector-ref shards wid)))
+          (if tw tw (%sched-init-timer-shard! sched wid)))
+        (%sched-init-timer-shard! sched wid))))
 
 (define (%timer-schedule! sched deadline kind payload)
-  (let* ((tw (%sched-ensure-timer! sched))
-         (mtx (%tw-mtx tw))
-         (cv (%tw-cv tw))
-         (node (vector deadline kind (%make-fxatom 0) payload tw)))
-    (mutex-lock! mtx)
-    (%th-push! tw node)
-    (if (eq? (vector-ref (%tw-heap tw) 0) node)
-        (condition-variable-signal! cv))
-    (mutex-unlock! mtx)
+  (let* ((raw-ctx (%carrier-wctx))
+         (wid (if (%worker-ctx? raw-ctx) (%wctx-wid raw-ctx) 0))
+         (tw (%sched-ensure-timer-shard! sched wid))
+         (in-lock (%tw-in-lock tw))
+         (node (vector deadline kind (%make-fxatom 0) payload tw))
+         (wake? #f))
+    (%spin-lock! in-lock)
+    (%tw-inbox-set! tw (cons node (%tw-inbox tw)))
+    (if (< deadline (%tw-wake-dl tw))
+        (begin
+          (%tw-wake-dl-set! tw -1.0)
+          (set! wake? #t)))
+    (%spin-unlock! in-lock)
+    (if wake?
+        (let ((thr (%tw-thread tw)))
+          (if thr (thread-send thr #t))))
     node))
 
 ;; O(1) lock-free cancellation: only the winner of CAS(0 -> 1) clears the
@@ -233,16 +296,29 @@
             (%fxatom-add-acqrel! (%tw-dead (vector-ref node 4)) 1)))))
 
 (define (%timer-shutdown! sched)
-  (let ((tw (%sched-timer sched)))
-    (if tw
-        (let ((mtx (%tw-mtx tw))
-              (cv (%tw-cv tw))
-              (thr (%tw-thread tw)))
-          (mutex-lock! mtx)
-          (%tw-stop?-set! tw #t)
-          (condition-variable-signal! cv)
-          (mutex-unlock! mtx)
-          (if thr (thread-join! thr))))))
+  (let ((shards (%sched-timer sched)))
+    (if (vector? shards)
+        (let ((n (vector-length shards)))
+          ;; Signal all active shards to stop in parallel
+          (let slp ((i 0))
+            (if (fx< i n)
+                (let ((tw (##vector-ref shards i)))
+                  (if tw
+                      (let ((in-lock (%tw-in-lock tw))
+                            (thr (%tw-thread tw)))
+                        (%spin-lock! in-lock)
+                        (%tw-stop?-set! tw #t)
+                        (%spin-unlock! in-lock)
+                        (if thr (thread-send thr #t))))
+                  (slp (fx+ i 1)))))
+          ;; Join all materialized shard threads cleanly
+          (let jlp ((i 0))
+            (if (fx< i n)
+                (let ((tw (##vector-ref shards i)))
+                  (if tw
+                      (let ((thr (%tw-thread tw)))
+                        (if thr (thread-join! thr))))
+                  (jlp (fx+ i 1)))))))))
 
 (define (%sleep-park-cont! raw-k deadline)
   (let* ((ctx (%current-wctx))
@@ -254,8 +330,8 @@
     (%timer-schedule! sched deadline 'sleep fk)
     (%sched-switch-next! ctx)))
 
-;; Non-blocking fiber sleep: parks only the calling fiber on the scheduler's
-;; lazy min-heap timer wheel without blocking the carrier OS worker thread.
+;; Non-blocking fiber sleep: parks only the calling fiber on the calling
+;; worker's lazy min-heap timer shard without blocking any OS carrier thread.
 (define (fiber-sleep! seconds)
   (if (or (not (real? seconds)) (< seconds 0))
       (error "fiber-sleep!: expected non-negative real seconds" seconds))
@@ -270,3 +346,5 @@
       (else
        (thread-sleep! seconds)
        #!void))))
+
+;;;============================================================================

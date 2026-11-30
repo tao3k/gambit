@@ -48,6 +48,8 @@ fiber-select-ops
 fiber-select
 fiber-channel-close!
 fiber-channel-closed?
+fiber-channel-len
+fiber-channel-empty?
 
 fiber-async
 fiber-task?
@@ -73,6 +75,7 @@ fiber-semaphore?
 fiber-semaphore-available-permits
 fiber-semaphore-try-acquire!
 fiber-semaphore-acquire!
+fiber-semaphore-acquire-timeout!
 fiber-semaphore-release!
 with-fiber-semaphore
 
