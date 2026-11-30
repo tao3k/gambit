@@ -62,6 +62,8 @@ fiber-unbounded-try-recv-batch!
 fiber-unbounded-drain!
 fiber-unbounded-recv!
 fiber-unbounded-recv-timeout!
+fiber-unbounded-recv-batch!
+fiber-unbounded-recv-batch-timeout!
 fiber-unbounded-close!
 fiber-unbounded-closed?
 fiber-unbounded-len
@@ -178,6 +180,7 @@ fiber-cancel-token-cancelled?
 fiber-cancel-token-channel
 fiber-cancel-token-cancel!
 fiber-cancel-token-wait!
+with-fiber-cancel-timeout
 
 make-fiber-notify
 fiber-notify?
@@ -198,7 +201,10 @@ with-fiber-rate-limit
 
 make-fiber-pool
 fiber-pool?
+fiber-pool-closed?
 fiber-pool-submit!
+fiber-pool-try-submit!
+fiber-pool-submit-timeout!
 fiber-pool-close!
 with-fiber-pool
 

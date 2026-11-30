@@ -641,3 +641,47 @@
     (else
      (fiber-recv! (fiber-cancel-token-channel tok))
      #t)))
+
+(define (%fctok-detach-child! parent child)
+  (let ((lock (%fctok-lock parent)))
+    (%spin-lock! lock)
+    (let lp ((cur (%fctok-children parent)) (prev #f))
+      (cond
+        ((null? cur) #!void)
+        ((eq? (car cur) child)
+         (if prev
+             (set-cdr! prev (cdr cur))
+             (%fctok-children-set! parent (cdr cur))))
+        (else (lp (cdr cur) cur))))
+    (%spin-unlock! lock)))
+
+;; Scoped cooperative cancellation deadline (zero nursery allocation):
+;; creates a fresh `fiber-cancel-token` (or child of optional `parent`), arms a
+;; sharded min-heap timer that cancels only the scoped token after `seconds`,
+;; invokes `(proc tok)`, and disarms the timer + detaches from `parent` via
+;; `with-finally` on normal or exceptional exit.
+(define (with-fiber-cancel-timeout seconds proc #!optional (parent #f))
+  (if (or (not (real? seconds)) (< seconds 0))
+      (error "with-fiber-cancel-timeout: expected non-negative real seconds" seconds))
+  (if (not (procedure? proc))
+      (error "with-fiber-cancel-timeout: expected procedure" proc))
+  (if (and parent (not (fiber-cancel-token? parent)))
+      (error "with-fiber-cancel-timeout: expected fiber-cancel-token or #f" parent))
+  (if (or (= seconds 0)
+          (and parent (fiber-cancel-token-cancelled? parent)))
+      (let ((tok (make-fiber-cancel-token)))
+        (%fxatom-set-seq! (%fctok-cancelled tok) 1)
+        (proc tok))
+      (let* ((ctx (%current-wctx))
+             (tok (if parent (fiber-cancel-token-child parent) (make-fiber-cancel-token))))
+        (if (fiber-cancel-token-cancelled? tok)
+            (proc tok)
+            (let ((tnode (%timer-schedule! (%wctx-sched ctx)
+                                           (+ (real-time) seconds)
+                                           'cancel-token
+                                           tok)))
+              (with-finally
+               (lambda () (proc tok))
+               (lambda ()
+                 (%timer-cancel! tnode)
+                 (if parent (%fctok-detach-child! parent tok)))))))))

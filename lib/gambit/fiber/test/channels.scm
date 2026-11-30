@@ -1345,6 +1345,139 @@
            (fiber-spawn (lambda () (set! got (fiber-recv-timeout! ch 2.0 'to-r))) nu)))
         (test-equal #t sent)
         (test-equal 88 got)))
-    (list (make-fiber-channel 0) (make-fiber-spsc-channel 2)))))
+    (list (make-fiber-channel 0) (make-fiber-spsc-channel 2)))
+
+   ;; Blocking & timed batched unbounded receive (`fiber-unbounded-recv-batch!`
+   ;; and `fiber-unbounded-recv-batch-timeout!`)
+   (let ((ch (make-fiber-unbounded-channel))
+         (buf (make-vector 8 'init)))
+     ;; Argument validation
+     (test-equal #t (with-exception-catcher (lambda (e) #t) (lambda () (fiber-unbounded-recv-batch! 'bad buf) #f)))
+     (test-equal #t (with-exception-catcher (lambda (e) #t) (lambda () (fiber-unbounded-recv-batch! ch 'bad) #f)))
+     (test-equal #t (with-exception-catcher (lambda (e) #t) (lambda () (fiber-unbounded-recv-batch! ch buf 9 1) #f)))
+     (test-equal #t (with-exception-catcher (lambda (e) #t) (lambda () (fiber-unbounded-recv-batch-timeout! 'bad buf 0.1) #f)))
+     (test-equal #t (with-exception-catcher (lambda (e) #t) (lambda () (fiber-unbounded-recv-batch-timeout! ch 'bad 0.1) #f)))
+     (test-equal #t (with-exception-catcher (lambda (e) #t) (lambda () (fiber-unbounded-recv-batch-timeout! ch buf -0.5) #f)))
+     ;; Zero-length slice returns 0 while open
+     (test-equal 0 (fiber-unbounded-recv-batch! ch buf 0 0))
+     (test-equal 0 (fiber-unbounded-recv-batch-timeout! ch buf 0.1 'to 0 0))
+     ;; Zero and short timeout on empty channel
+     (test-equal 'to0 (fiber-unbounded-recv-batch-timeout! ch buf 0 'to0))
+     (test-equal 'to5 (fiber-unbounded-recv-batch-timeout! ch buf 0.005 'to5))
+     ;; Fast-path batch receive with offset + #f and #!eof user payloads
+     (fiber-unbounded-send-batch! ch (vector #f #!eof 'x 'y))
+     (test-equal 3 (fiber-unbounded-recv-batch! ch buf 2 3))
+     (test-equal #f (vector-ref buf 2))
+     (test-equal #!eof (vector-ref buf 3))
+     (test-equal 'x (vector-ref buf 4))
+     (test-equal 1 (fiber-unbounded-recv-batch-timeout! ch buf 0.1 'to 5 3))
+     (test-equal 'y (vector-ref buf 5))
+     ;; Blocking park -> producer batch send wakes -> drains batch
+     (let ((got 0)
+           (ready (make-fiber-oneshot)))
+       (with-nursery
+        (lambda (nu)
+          (fiber-spawn
+           (lambda ()
+             (fiber-oneshot-send! ready #t)
+             (set! got (fiber-unbounded-recv-batch! ch buf 0 4)))
+           nu)
+          (fiber-oneshot-recv! ready)
+          (fiber-yield)
+          (fiber-unbounded-send-batch! ch (vector 10 20 30))))
+       (test-equal 3 got)
+       (test-equal 10 (vector-ref buf 0))
+       (test-equal 20 (vector-ref buf 1))
+       (test-equal 30 (vector-ref buf 2)))
+     ;; Timed park -> producer batch send wakes before deadline
+     (let ((got 'unset)
+           (ready (make-fiber-oneshot)))
+       (with-nursery
+        (lambda (nu)
+          (fiber-spawn
+           (lambda ()
+             (fiber-oneshot-send! ready #t)
+             (set! got (fiber-unbounded-recv-batch-timeout! ch buf 2.0 'to-never 0 4)))
+           nu)
+          (fiber-oneshot-recv! ready)
+          (fiber-yield)
+          (fiber-unbounded-send-batch! ch (vector 40 50))))
+       (test-equal 2 got)
+       (test-equal 40 (vector-ref buf 0))
+       (test-equal 50 (vector-ref buf 1)))
+     ;; Close wakes parked timed batch receiver with #!eof
+     (let ((eof-res 'unset)
+           (ready (make-fiber-oneshot)))
+       (with-nursery
+        (lambda (nu)
+          (fiber-spawn
+           (lambda ()
+             (fiber-oneshot-send! ready #t)
+             (set! eof-res (fiber-unbounded-recv-batch-timeout! ch buf 2.0 'to-never 0 4)))
+           nu)
+          (fiber-oneshot-recv! ready)
+          (fiber-yield)
+          (fiber-unbounded-close! ch)))
+       (test-equal #!eof eof-res)
+       (test-equal #!eof (fiber-unbounded-recv-batch! ch buf 0 0))
+       (test-equal #!eof (fiber-unbounded-recv-batch-timeout! ch buf 0.1 'to 0 0))))
+
+   ;; SMP MPMC batched unbounded conservation stress: 4 producers x 100 items vs
+   ;; 4 consumers using blocking & timed recv-batch!
+   (let ((ch (make-fiber-unbounded-channel))
+         (total-count (make-atomic-fxbox 0))
+         (total-sum (make-atomic-fxbox 0))
+         (prod-done (make-fiber-latch 4)))
+     (with-nursery
+      (lambda (nu)
+        (let plp ((p 0))
+          (if (fx< p 4)
+              (begin
+                (fiber-spawn
+                 (lambda ()
+                   (let ((batch (make-vector 10 0)))
+                     (let blp ((b 0))
+                       (if (fx< b 10)
+                           (begin
+                             (let flp ((k 0))
+                               (if (fx< k 10)
+                                   (begin
+                                     (vector-set! batch k (fx+ 1 (fx+ (fx* b 10) k)))
+                                     (flp (fx+ k 1)))))
+                             (fiber-unbounded-send-batch! ch batch)
+                             (blp (fx+ b 1)))))
+                     (fiber-latch-count-down! prod-done 1)))
+                 nu)
+                (plp (fx+ p 1)))))
+        (fiber-spawn
+         (lambda ()
+           (fiber-latch-wait! prod-done)
+           (fiber-unbounded-close! ch))
+         nu)
+        (let clp ((c 0))
+          (if (fx< c 4)
+              (let ((cid c))
+                (fiber-spawn
+                 (lambda ()
+                   (let ((rbuf (make-vector 16 0)))
+                     (let rlp ()
+                       (let ((n (if (fx= (fxand cid 1) 0)
+                                    (fiber-unbounded-recv-batch! ch rbuf)
+                                    (fiber-unbounded-recv-batch-timeout! ch rbuf 2.0 'to))))
+                         (cond
+                           ((eof-object? n) #!void)
+                           ((eq? n 'to) (rlp))
+                           (else
+                            (let slp ((i 0) (acc 0))
+                              (if (fx< i n)
+                                  (slp (fx+ i 1) (fx+ acc (vector-ref rbuf i)))
+                                  (begin
+                                    (atomic-fxbox+/fetch! total-count n)
+                                    (atomic-fxbox+/fetch! total-sum acc))))
+                            (rlp)))))))
+                 nu)
+                (clp (fx+ c 1)))))))
+     (test-equal 400 (atomic-fxbox-ref total-count))
+     (test-equal (* 4 5050) (atomic-fxbox-ref total-sum)))))
 
 ;;;============================================================================

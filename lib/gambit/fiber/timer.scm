@@ -31,7 +31,8 @@
 
 ;; Timer node layout: #(deadline-flonum kind state-fxatom payload tw)
 ;;   kind: 'sleep (payload = fk), 'select (payload = sel-entry),
-;;         'cancel (payload = nursery), 'cv-timeout (payload = cv-entry),
+;;         'cancel (payload = nursery), 'cancel-token (payload = fiber-cancel-token),
+;;         'cv-timeout (payload = cv-entry),
 ;;         'oneshot-timeout (payload = #(os fk tstate)),
 ;;         'sem-timeout (payload = #(est need fk)),
 ;;         or 'timed-entry (payload = #(est fk timeout-val))
@@ -187,6 +188,8 @@
              (%sched-enqueue-global! sched payload))
             ((eq? kind 'cancel)
              (nursery-cancel! payload))
+            ((eq? kind 'cancel-token)
+             (fiber-cancel-token-cancel! payload))
             ((eq? kind 'cv-timeout)
              (%cv-timeout-entry! payload))
             ((eq? kind 'oneshot-timeout)

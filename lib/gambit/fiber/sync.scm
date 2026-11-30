@@ -839,6 +839,13 @@
             (spawn-loop (fx+ i 1)))))
     pool))
 
+(define %FPOOL-TIMEOUT (list 'fpool-timeout))
+
+(define (fiber-pool-closed? pool)
+  (if (not (fiber-pool? pool))
+      (error "fiber-pool-closed?: expected fiber-pool" pool))
+  (not (fx= (%fxatom-load-acq (%fpool-closed pool)) 0)))
+
 (define (fiber-pool-submit! pool thunk)
   (if (not (fiber-pool? pool))
       (error "fiber-pool-submit!: expected fiber-pool" pool))
@@ -863,6 +870,70 @@
        (lambda ()
          (%fxatom-sub-acqrel! pending 1)))
       task)))
+
+;; Non-blocking worker pool submission: returns a fiber-task if queue capacity
+;; was available, returns `full-val` (default #f) when the queue is full, or
+;; raises if the pool is already closed.
+(define (fiber-pool-try-submit! pool thunk #!optional (full-val #f))
+  (if (not (fiber-pool? pool))
+      (error "fiber-pool-try-submit!: expected fiber-pool" pool))
+  (if (not (procedure? thunk))
+      (error "fiber-pool-try-submit!: expected procedure" thunk))
+  (let ((lock (%fpool-lock pool))
+        (closed (%fpool-closed pool))
+        (pending (%fpool-pending pool))
+        (open? #f))
+    (%spin-lock! lock)
+    (if (fx= (%fxatom-load-rlx closed) 0)
+        (begin
+          (%fxatom-add-acqrel! pending 1)
+          (set! open? #t)))
+    (%spin-unlock! lock)
+    (if (not open?)
+        (error "fiber-pool-try-submit!: pool closed" pool))
+    (let* ((task (%new-fiber-task))
+           (sent? (with-finally
+                   (lambda ()
+                     (fiber-try-send! (%fpool-qch pool) (cons thunk task)))
+                   (lambda ()
+                     (%fxatom-sub-acqrel! pending 1)))))
+      (if sent? task full-val))))
+
+;; Timed worker pool submission: waits up to `timeout-secs` for queue capacity
+;; via `fiber-send-timeout!`, returning a fiber-task on admission, `timeout-val`
+;; (default #f) on expiration, or raising if the pool is closed. Guarantees
+;; `pending` is decremented via `with-finally` so `fiber-pool-close!` never blocks.
+(define (fiber-pool-submit-timeout! pool thunk timeout-secs #!optional (timeout-val #f))
+  (if (not (fiber-pool? pool))
+      (error "fiber-pool-submit-timeout!: expected fiber-pool" pool))
+  (if (not (procedure? thunk))
+      (error "fiber-pool-submit-timeout!: expected procedure" thunk))
+  (if (or (not (real? timeout-secs)) (< timeout-secs 0))
+      (error "fiber-pool-submit-timeout!: expected non-negative real timeout" timeout-secs))
+  (let ((lock (%fpool-lock pool))
+        (closed (%fpool-closed pool))
+        (pending (%fpool-pending pool))
+        (open? #f))
+    (%spin-lock! lock)
+    (if (fx= (%fxatom-load-rlx closed) 0)
+        (begin
+          (%fxatom-add-acqrel! pending 1)
+          (set! open? #t)))
+    (%spin-unlock! lock)
+    (if (not open?)
+        (error "fiber-pool-submit-timeout!: pool closed" pool))
+    (let* ((task (%new-fiber-task))
+           (res (with-finally
+                 (lambda ()
+                   (fiber-send-timeout! (%fpool-qch pool)
+                                        (cons thunk task)
+                                        timeout-secs
+                                        %FPOOL-TIMEOUT))
+                 (lambda ()
+                   (%fxatom-sub-acqrel! pending 1)))))
+      (if (eq? res %FPOOL-TIMEOUT)
+          timeout-val
+          task))))
 
 (define (fiber-pool-close! pool)
   (if (not (fiber-pool? pool))

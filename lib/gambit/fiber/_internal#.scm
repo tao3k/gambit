@@ -306,6 +306,8 @@
   %uch-try-pop-or!
   %uch-park-recv-cont!
   %uch-park-recv-timeout-cont!
+  %uch-park-recv-batch-cont!
+  %uch-park-recv-batch-timeout-cont!
   fiber-unbounded-channel
 ))
 
@@ -529,6 +531,7 @@
   %fctok-done-ch-set!
   %fctok-park-cont!
   %fctok-park-timeout-cont!
+  %fctok-detach-child!
 ))
 
 (##namespace ("gambit/fiber/sync#"
@@ -568,6 +571,7 @@
   %fpool-closed
   %fpool-pending
   %fpool-done-latch
+  %FPOOL-TIMEOUT
   %make-fiber-join-set
   %fjs-lock
   %fjs-pending

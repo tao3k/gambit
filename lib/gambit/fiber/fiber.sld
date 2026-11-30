@@ -10,7 +10,7 @@
 
 (define-library (gambit fiber)
 
-  (import (gambit)
+  (import (except (gambit) continuation?)
           (gambit effect)
           (gambit concurrent)
           (srfi 226)
@@ -66,6 +66,8 @@
     fiber-unbounded-drain!
     fiber-unbounded-recv!
     fiber-unbounded-recv-timeout!
+    fiber-unbounded-recv-batch!
+    fiber-unbounded-recv-batch-timeout!
     fiber-unbounded-close!
     fiber-unbounded-closed?
     fiber-unbounded-len
@@ -182,6 +184,7 @@
     fiber-cancel-token-channel
     fiber-cancel-token-cancel!
     fiber-cancel-token-wait!
+    with-fiber-cancel-timeout
 
     make-fiber-notify
     fiber-notify?
@@ -202,7 +205,10 @@
 
     make-fiber-pool
     fiber-pool?
+    fiber-pool-closed?
     fiber-pool-submit!
+    fiber-pool-try-submit!
+    fiber-pool-submit-timeout!
     fiber-pool-close!
     with-fiber-pool
 

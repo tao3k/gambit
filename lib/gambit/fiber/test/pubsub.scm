@@ -506,6 +506,99 @@
                 (begin (fiber-yield) (spin))))
           (fiber-yield)
           (fiber-cancel-token-cancel! parent)))
-       (test-equal 6 (atomic-fxbox-ref woken))))))
+       (test-equal 6 (atomic-fxbox-ref woken))))
+
+   ;; Scoped cooperative cancellation deadline (`with-fiber-cancel-timeout`)
+   (test-equal #t (with-exception-catcher (lambda (e) #t) (lambda () (with-fiber-cancel-timeout -1 (lambda (t) t)) #f)))
+   (test-equal #t (with-exception-catcher (lambda (e) #t) (lambda () (with-fiber-cancel-timeout 0.1 'not-proc) #f)))
+   (test-equal #t (with-exception-catcher (lambda (e) #t) (lambda () (with-fiber-cancel-timeout 0.1 (lambda (t) t) 'bad-parent) #f)))
+
+   ;; 1. Zero-second deadline cancels token immediately
+   (test-equal #t
+               (with-fiber-cancel-timeout 0 (lambda (tok) (fiber-cancel-token-cancelled? tok))))
+
+   ;; 2. Normal early exit preserves multiple values & disarms timer cleanly
+   (let ((escaped-tok #f))
+     (call-with-values
+      (lambda ()
+        (with-fiber-cancel-timeout
+         0.02
+         (lambda (tok)
+           (set! escaped-tok tok)
+           (values 'ok 42))))
+      (lambda (a b)
+        (test-equal 'ok a)
+        (test-equal 42 b)))
+     (fiber-sleep! 0.03)
+     (test-equal #f (fiber-cancel-token-cancelled? escaped-tok)))
+
+   ;; 3. Deadline expiration cancels scoped token & wakes waiters without cancelling parent
+   (let ((parent (make-fiber-cancel-token)))
+     (test-equal 'expired
+                 (with-fiber-cancel-timeout
+                  0.01
+                  (lambda (tok)
+                    (test-equal #f (fiber-cancel-token-cancelled? tok))
+                    (fiber-cancel-token-wait! tok)
+                    (test-equal #t (fiber-cancel-token-cancelled? tok))
+                    'expired)
+                  parent))
+     (test-equal #f (fiber-cancel-token-cancelled? parent)))
+
+   ;; 4. Parent cancelled mid-scope cascades immediately to scoped token & wakes waiter
+   (let ((parent (make-fiber-cancel-token))
+         (ready (make-fiber-oneshot))
+         (res 'unset))
+     (with-nursery
+      (lambda (nu)
+        (fiber-spawn
+         (lambda ()
+           (set! res
+                 (with-fiber-cancel-timeout
+                  5.0
+                  (lambda (tok)
+                    (fiber-oneshot-send! ready #t)
+                    (fiber-cancel-token-wait! tok)
+                    'parent-cascaded)
+                  parent)))
+         nu)
+        (fiber-oneshot-recv! ready)
+        (fiber-yield)
+        (fiber-cancel-token-cancel! parent)))
+     (test-equal 'parent-cascaded res)
+     ;; Already-cancelled parent yields cancelled token immediately (zero delay)
+     (test-equal #t
+                 (with-fiber-cancel-timeout
+                  5.0
+                  (lambda (tok) (fiber-cancel-token-cancelled? tok))
+                  parent)))
+
+   ;; 5. Exception unwinds cleanly, disarms timer, and detaches from long-lived parent
+   (let ((parent (make-fiber-cancel-token))
+         (escaped #f))
+     (test-equal 'boom
+                 (with-exception-catcher
+                  (lambda (e) e)
+                  (lambda ()
+                    (with-fiber-cancel-timeout
+                     0.02
+                     (lambda (tok)
+                       (set! escaped tok)
+                       (raise 'boom))
+                     parent))))
+     (fiber-sleep! 0.03)
+     (test-equal #f (fiber-cancel-token-cancelled? escaped))
+     ;; 200 sequential scopes against one long-lived parent leave parent clean & responsive
+     (let lp ((i 0))
+       (if (fx< i 200)
+           (begin
+             (test-equal i
+                         (with-fiber-cancel-timeout
+                          5.0
+                          (lambda (tok)
+                            (if (fiber-cancel-token-cancelled? tok) -1 i))
+                          parent))
+             (lp (fx+ i 1)))))
+     (test-equal #f (fiber-cancel-token-cancelled? parent)))))
 
 ;;;============================================================================
