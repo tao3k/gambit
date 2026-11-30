@@ -25,6 +25,7 @@
 (include "locks.scm")
 (include "sync.scm")
 (include "pubsub.scm")
+(include "io.scm")
 (include "oneshot-stack.scm")
 (include "wakeup-and-bridge.scm")
 (include "cleanup.scm")

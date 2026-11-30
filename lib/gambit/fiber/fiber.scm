@@ -13,6 +13,7 @@
 ;;;   - atomics.scm      (gambit/fiber/atomics#)      C23 atomics, parker, spinlock
 ;;;   - deque.scm        (gambit/fiber/deque#)        128B-padded Chase-Lev deque
 ;;;   - context.scm      (gambit/fiber/context#)      scheduler, worker-ctx, carrier TLS
+;;;   - waiter.scm       (gambit/fiber/waiter#)       unified 5-state waiter, timed-handoff & wake kernel
 ;;;   - nursery.scm      (gambit/fiber/nursery#)      structured concurrency nursery
 ;;;   - spawn.scm        (gambit/fiber/spawn#)        with-finally, spawn, fused yield
 ;;;   - channel-ring.scm (gambit/fiber/channel/ring#) waitq, Vyukov ring, fast slots
@@ -27,7 +28,12 @@
 ;;;   - barriers.scm     (gambit/fiber/locks#)        barrier, condvar, once, latch
 ;;;   - oneshot.scm      (gambit/fiber/locks#)        lock-free notify & oneshot channel
 ;;;   - pubsub.scm       (gambit/fiber/pubsub#)       reactive watch & bounded multi-subscriber broadcast
-;;;   - sync.scm         (gambit/fiber/sync#)         async/await, promise, timeout scope, join-all/race/map
+;;;   - task.scm         (gambit/fiber/sync#)         structured async tasks & one-shot promises
+;;;   - combinators.scm  (gambit/fiber/sync#)         timeout scopes, join-all/race/map/for-each & ticker
+;;;   - pool.scm         (gambit/fiber/sync#)         bounded worker pool
+;;;   - joinset.scm      (gambit/fiber/sync#)         structured dynamic task set
+;;;   - blocking.scm     (gambit/fiber/blocking#)     lazy bounded OS blocking-offload pool
+;;;   - io.scm           (gambit/fiber/io#)           non-blocking kqueue/epoll/poll async I/O & TCP
 ;;;   - scheduler.scm    (gambit/fiber/scheduler#)    work-stealing trampoline & run-fibers
 
 (##supply-module gambit/fiber)
@@ -49,6 +55,17 @@
   mutex-unlock!
   make-condition-variable
   condition-variable-signal!
+  condition-variable-broadcast!
+  make-table
+  table-ref
+  table-set!
+  subu8vector
+  make-s32vector
+  s32vector-ref
+  make-u8vector
+  u8vector?
+  u8vector-length
+  u8vector-set!
   real-time
   dynamic-wind
   with-exception-catcher
@@ -78,6 +95,7 @@
 (##include "atomics.scm")
 (##include "deque.scm")
 (##include "context.scm")
+(##include "waiter.scm")
 (##include "nursery.scm")
 (##include "spawn.scm")
 (##include "channel-ring.scm")
@@ -92,7 +110,12 @@
 (##include "barriers.scm")
 (##include "oneshot.scm")
 (##include "pubsub.scm")
-(##include "sync.scm")
+(##include "task.scm")
+(##include "combinators.scm")
+(##include "pool.scm")
+(##include "joinset.scm")
+(##include "blocking.scm")
+(##include "io.scm")
 (##include "scheduler.scm")
 
 ;;;============================================================================

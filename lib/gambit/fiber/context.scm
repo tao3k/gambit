@@ -86,7 +86,11 @@
   (parker         %sched-parker)         ;; off-heap OS futex/ulock parker handle
   (pcores         %sched-pcores)         ;; performance-core count for heterogeneous tiers
   (timer-lock     %sched-timer-lock)     ;; fxatom spinlock for lazy timer-wheel init
-  (timer          %sched-timer %sched-timer-set!)) ;; lazy %timer-wheel or #f
+  (timer          %sched-timer %sched-timer-set!) ;; lazy %timer-wheel or #f
+  (blocking-lock  %sched-blocking-lock)  ;; fxatom spinlock for lazy blocking pool init
+  (blocking       %sched-blocking %sched-blocking-set!) ;; lazy %blocking-pool or #f
+  (io-lock        %sched-io-lock)        ;; fxatom spinlock for lazy async I/O reactor init
+  (io             %sched-io %sched-io-set!)) ;; lazy %io-reactor or #f
 
 (define-type %worker-ctx
   id: 8B1F3A70-9C24-4D6B-A5E1-F1B000000002

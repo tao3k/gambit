@@ -122,6 +122,12 @@
   %sched-timer-lock
   %sched-timer
   %sched-timer-set!
+  %sched-blocking-lock
+  %sched-blocking
+  %sched-blocking-set!
+  %sched-io-lock
+  %sched-io
+  %sched-io-set!
   %scheduler
   %make-worker-ctx
   %worker-ctx?
@@ -333,8 +339,6 @@
   %th-compact!
   %th-push!
   %th-pop!
-  %timed-entry-claim!
-  %timed-entry-timeout!
   %timer-fire-node!
   %timer-loop
   %sched-init-timer-shard!
@@ -343,6 +347,18 @@
   %timer-cancel!
   %timer-shutdown!
   %sleep-park-cont!
+))
+
+(##namespace ("gambit/fiber/waiter#"
+  %waiter-est-claim!
+  %waiter-est-timeout!
+  %waiter-est-park!
+  %timed-entry-claim!
+  %timed-entry-timeout!
+  %timed-entry-park!
+  %wake-select-list!
+  %wake-waiter-list!
+  %drain-mixed-waiters!
 ))
 
 (##namespace ("gambit/fiber/select#"
@@ -627,6 +643,81 @@
   %fjs-select-ready?
   %fjs-park-cont!
   %fjs-park-timeout-cont!
+))
+
+(##namespace ("gambit/fiber/blocking#"
+  %make-blocking-pool
+  %blocking-pool?
+  %bp-mtx
+  %bp-cv
+  %bp-head
+  %bp-head-set!
+  %bp-tail
+  %bp-tail-set!
+  %bp-closed?
+  %bp-closed?-set!
+  %bp-workers
+  %bp-workers-set!
+  %bp-busy
+  %bp-busy-set!
+  %bp-max-workers
+  %bp-threads
+  %bp-threads-set!
+  %bp-worker-loop
+  %sched-ensure-blocking-pool!
+  %blocking-shutdown!
+))
+
+(##namespace ("gambit/fiber/io#"
+  %io-c-create
+  %io-c-destroy!
+  %io-c-wake!
+  %io-c-arm!
+  %io-c-disarm!
+  %io-c-has-ready?
+  %io-c-drain-batch!
+  %io-c-ready-fd
+  %io-c-ready-mask
+  %io-c-tcp-listen
+  %io-c-tcp-accept-nb
+  %io-c-tcp-connect-nb
+  %io-c-fd-so-error
+  %io-c-fd-read-nb
+  %io-c-fd-write-nb
+  %io-c-fd-close!
+  %io-c-pipe
+  %make-io-reactor
+  %io-reactor?
+  %ior-ptr-vec
+  %ior-lock
+  %ior-table
+  %ior-stop?
+  %ior-stop?-set!
+  %ior-thread
+  %ior-thread-set!
+  %io-get-slot-locked!
+  %io-has-ready?
+  %io-drain-ready!
+  %sched-ensure-io-reactor!
+  %io-shutdown!
+  %io-close-fd!
+  %io-sel-register!
+  %io-sel-unregister!
+  %io-unlink-waiter!
+  %io-park-cont!
+  %io-park-timeout-cont!
+  %io-wait-fd!
+  %make-fiber-tcp-listener
+  %ftcpl-fd
+  %ftcpl-port
+  %ftcpl-sched
+  %ftcpl-closed
+  %make-fiber-tcp-stream
+  %ftcps-fd
+  %ftcps-sched
+  %ftcps-closed
+  %ftcp-try-accept!
+  %ftcp-try-read-chunk!
 ))
 
 (##namespace ("gambit/fiber/scheduler#"

@@ -38,38 +38,8 @@
 ;;         or 'timed-entry (payload = #(est fk timeout-val))
 ;;   state: 0 = ACTIVE, 1 = FIRED/CANCELLED
 
-;; Shared 5-state timed waiter entry protocol: #(est fk timeout-val)
-;;   est: 0=ARMING, 1=PARKED, 2=WOKEN, 3=EARLY_WOKEN, 4=TIMED_OUT
-(define (%timed-entry-claim! entry)
-  (let ((est (vector-ref entry 0)))
-    (let lp ()
-      (let ((s (%fxatom-load-acq est)))
-        (cond
-          ((fx= s 1)
-           (if (fx= (%fxatom-cas-seq! est 1 2) 1)
-               (vector-ref entry 1)
-               (lp)))
-          ((fx= s 0)
-           (if (fx= (%fxatom-cas-seq! est 0 3) 0)
-               'early
-               (lp)))
-          (else #f))))))
-
-(define (%timed-entry-timeout! entry)
-  (let ((est (vector-ref entry 0)))
-    (let lp ()
-      (let ((s (%fxatom-load-acq est)))
-        (cond
-          ((fx= s 1)
-           (if (fx= (%fxatom-cas-seq! est 1 4) 1)
-               (let ((fk (vector-ref entry 1)))
-                 (%fk-val-set! fk (vector-ref entry 2))
-                 (%wake-fk! fk))
-               (lp)))
-          ((fx= s 0)
-           (if (not (fx= (%fxatom-cas-seq! est 0 4) 0))
-               (lp)))
-          (else #!void))))))
+;; Shared 5-state timed waiter entry protocol (%timed-entry-claim!,
+;; %timed-entry-timeout!, %timed-entry-park!) is provided by waiter.scm.
 
 ;; In-place O(K) Floyd heap compaction owned by %timer-loop: drops all
 ;; cancelled/fired entries (state != 0), releases dead references for GC,

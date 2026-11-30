@@ -4,11 +4,13 @@ herefromlib = gambit/fiber
 libfromhere = ../..
 SUBDIRS =
 HEADERS_SCM = fiber\#.scm _internal\#.scm
-MODULES_SCM = fiber.scm fiber.sld atomics.scm deque.scm context.scm \
+MODULES_SCM = fiber.scm fiber.sld atomics.scm deque.scm context.scm waiter.scm \
   nursery.scm spawn.scm channel-ring.scm channel-send.scm channel-recv.scm \
-  channel.scm channel-batch.scm unbounded.scm timer.scm select.scm locks.scm barriers.scm oneshot.scm pubsub.scm sync.scm scheduler.scm test/test.scm \
+  channel.scm channel-batch.scm unbounded.scm timer.scm select.scm locks.scm \
+  barriers.scm oneshot.scm pubsub.scm task.scm combinators.scm pool.scm \
+  joinset.scm blocking.scm io.scm scheduler.scm test/test.scm \
   test/core.scm test/channels.scm test/select-and-timers.scm test/locks.scm \
-  test/sync.scm test/pubsub.scm test/oneshot-stack.scm test/wakeup-and-bridge.scm \
+  test/sync.scm test/pubsub.scm test/io.scm test/oneshot-stack.scm test/wakeup-and-bridge.scm \
   test/cleanup.scm test/nursery-lifecycle.scm
 MAIN_MODULES = fiber
 OTHER_RCFILES = makefile

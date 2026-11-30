@@ -125,38 +125,13 @@
       (%fsem-try-acquire-c! sem count)))
 
 ;; Timed semaphore entry layout: #(est-fxatom need fk)
-;;   est: 0=INIT, 1=PARKED, 2=GRANTED, 3=EARLY_GRANT, 4=TIMED_OUT
+;;   est: 0=ARMING, 1=PARKED, 2=WOKEN, 3=EARLY_WOKEN, 4=TIMED_OUT
 (define (%fsem-claim-entry! entry)
-  (let ((est (vector-ref entry 0)))
-    (let loop ()
-      (let ((s (%fxatom-load-seq est)))
-        (cond
-          ((fx= s 1)
-           (if (fx= (%fxatom-cas-seq! est 1 2) 1)
-               (vector-ref entry 2)
-               (loop)))
-          ((fx= s 0)
-           (if (fx= (%fxatom-cas-seq! est 0 3) 0)
-               'early
-               (loop)))
-          (else #f))))))
+  (%waiter-est-claim! (vector-ref entry 0) (vector-ref entry 2)))
 
 ;; Called from %timer-loop on 'sem-timeout with payload = #(est need fk).
 (define (%fsem-timeout-entry! entry)
-  (let ((est (vector-ref entry 0)))
-    (let loop ()
-      (let ((s (%fxatom-load-seq est)))
-        (cond
-          ((fx= s 1)
-           (if (fx= (%fxatom-cas-seq! est 1 4) 1)
-               (let ((fk (vector-ref entry 2)))
-                 (%fk-val-set! fk #f)
-                 (%wake-fk! fk))
-               (loop)))
-          ((fx= s 0)
-           (if (not (fx= (%fxatom-cas-seq! est 0 4) 0))
-               (loop)))
-          (else #!void))))))
+  (%waiter-est-timeout! (vector-ref entry 0) (vector-ref entry 2) #f))
 
 ;; Strict FIFO multi-permit drain under sem.lock: skips already-timed-out
 ;; entries without consuming permits, grants live heads while avail >= need,
