@@ -353,7 +353,9 @@ extern enum ___rest_status ___rest_activation_cleanup(___processor_state ps,
 extern ___BOOL ___rest_fast_grant_fits(___processor_state ps, ___WORD *hp,
                                       ___WORD *fp, ___WORD pending, ___WORD np,
                                       ___WORD stack_slots);
+#ifndef ___REST_KEY_SMALL_CAP
 #define ___REST_KEY_SMALL_CAP 32
+#endif
 extern ___SCMOBJ *___rest_key_scratch(___processor_state ps, ___WORD nb_key);
 /* A new movable section fits the live still-word and assigned-section
  * bound. This is not the cumulative allocator counter. */

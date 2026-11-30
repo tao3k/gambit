@@ -399,6 +399,11 @@ ___processor_state ___ps;)
   ___ps->mem.major_mark_local_count_ = 0;
   ___ps->mem.major_mark_local_buf_ =
     ___CAST(___SCMOBJ*, ___ALLOC_MEM(___GC_MAJOR_LOCAL_MARK_CAP * sizeof(___SCMOBJ)));
+  {
+    int rk_i;
+    for (rk_i = 0; rk_i < ___REST_KEY_SMALL_CAP; rk_i++)
+      ___ps->mem.rest_key_inline_[rk_i] = ___FIX(0);
+  }
   ___ps->mem.rest_key_scratch_ = 0;
   ___ps->mem.rest_key_scratch_cap_ = 0;
   if (___ps->mem.satb_buf_ == 0 || ___ps->mem.major_mark_local_buf_ == 0)

@@ -387,21 +387,23 @@
           continue;
         }
         /* Consumer-local monotonic tail lower bound on CL0 (same cache line as head):
-         * when h0 + 2 < t0, skip reading producer-hot CL1 (svec[16]) and CL2 (svec[32])
-         * completely and enter deep-regime wait-free FAA(head, 1) immediately. */
+         * write svec[1] only in deep regime (t_live - h0 > 4) so shallow dequeues
+         * cause zero CL0 store invalidations, while deep bursts amortize >= 3
+         * subsequent CL1/CL2-free wait-free FAA dequeues per CL0 write. */
         ___WORD t0 = ___INT(___atomic_word_load(ct_p, 0));
         if (h0 + 2 >= t0) {
           ___WORD t_live = ___INT(___atomic_word_load(tt_p, 0));
           if (t_live > t0) {
-            ___atomic_word_store(ct_p, ___FIX(t_live), 0);
+            if (t_live - h0 > 4)
+              ___atomic_word_store(ct_p, ___FIX(t_live), 0);
             t0 = t_live;
           }
+          /* h0 < 448 and t_live <= h0 imply t_live < 448: since segment linking
+           * happens strictly after FAA(tail, 1) >= 448, returning empty here is
+           * linearizable without touching CL2 (svec[32]). */
           if (h0 >= t0) {
-            ___SCMOBJ nxt = ___gc_atomic_slot_load(&svec[32], 0);
-            if (nxt == ___FAL) {
-              ___RESULT = ___UNB2;
-              break;
-            }
+            ___RESULT = ___UNB2;
+            break;
           }
         }
         {
@@ -437,7 +439,7 @@
             ___SCMOBJ val = ___gc_atomic_slot_load(slot_ptr, 1);
             int wspins = 0;
             while (val == ___UNB2 && wspins < 32) {
-              if (wspins >= 8) ___CPU_RELAX();
+              if (wspins >= 16) ___CPU_RELAX();
               val = ___gc_atomic_slot_load(slot_ptr, 1);
               wspins++;
             }
@@ -472,7 +474,7 @@
             /* Slot cancelled cleanly: return empty if queue has no further tickets. */
             {
               ___WORD t_now = ___INT(___atomic_word_load(tt_p, 1));
-              if (t_now > t0)
+              if (t_now > t0 && (t_now - h - 1) > 4)
                 ___atomic_word_store(ct_p, ___FIX(t_now), 0);
               if (h + 1 >= t_now && ___gc_atomic_slot_load(&svec[32], 1) == ___FAL) {
                 ___RESULT = ___UNB2;
@@ -767,9 +769,10 @@
                (if (##not (##eq? prev2 old)) (loop prev2))))
            ,empty-sent))))))
 
-;; Single-arg zero-frame Chase-Lev steal: avoids GVM stack spills, eliminates
-;; pipeline-flushing ISB stalls on empty victim probes, and performs up to two
-;; bounded steal attempts on peer-thief CAS contention while non-empty.
+;; Single-arg zero-frame Chase-Lev steal: returns immediately with zero relax
+;; instructions on empty victim probes, and performs up to four bounded
+;; contention-escalated steal attempts while peer thieves compete on a non-empty
+;; victim, applying smooth AIMD streak decay on CAS success.
 (##define-macro (%ws-steal-raw! dq empty-sent)
   `(macro-if-c-compiled
     (##c-code
@@ -785,7 +788,7 @@
       ___WORD b_peek = ___INT(___atomic_word_load(bp, 0));
       if (t_peek < b_peek) {
         int attempt;
-        for (attempt = 0; attempt < 2; attempt++) {
+        for (attempt = 0; attempt < 4; attempt++) {
           ___WORD t = ___INT(___atomic_word_load(tp, 1));
           ___atomic_fence_order(4);
           ___WORD b = ___INT(___atomic_word_load(bp, 1));
@@ -795,17 +798,17 @@
             ___SCMOBJ val = ___gc_atomic_slot_load(sp, 0);
             ___WORD prev_t = ___atomic_word_cas(tp, ___FIX(t), ___FIX(t + 1), 4);
             if (prev_t == ___FIX(t)) {
+              if (___ps->mem.cas_backoff_slot_ == tp &&
+                  ___ps->mem.cas_backoff_streak_ > 1u)
+                ___ps->mem.cas_backoff_streak_ >>= 1;
               res = val;
               break;
             }
-            if (attempt == 0) {
-              if (___INT(prev_t) >= b) break;
-              ___gc_cas_contention_backoff(___ps, tp, 0);
-            }
+            if (___INT(prev_t) >= b) break;
+            if (attempt < 3)
+              ___gc_cas_contention_backoff(___ps, tp, 1);
           }
         }
-      } else {
-        ___CPU_RELAX();
       }
       ___RESULT = res;"
      ,dq)
@@ -884,7 +887,7 @@
              ___WORD b_peek = ___INT(___atomic_word_load(bp, 0));
              if (t_peek < b_peek) {
                int attempt;
-               for (attempt = 0; attempt < 2 && got == 0; attempt++) {
+               for (attempt = 0; attempt < 4 && got == 0; attempt++) {
                  ___WORD t = ___INT(___atomic_word_load(tp, 1));
                  ___atomic_fence_order(4);
                  ___WORD b = ___INT(___atomic_word_load(bp, 1));
@@ -916,16 +919,17 @@
                          t++;
                        } else {
                          if (got > 0 || ___INT(prev_t) >= b) break;
-                         if (attempt == 0)
-                           ___gc_cas_contention_backoff(___ps, tp, 0);
+                         if (attempt < 3)
+                           ___gc_cas_contention_backoff(___ps, tp, 1);
                          break;
                        }
                      }
                    }
                  }
                }
-             } else {
-               ___CPU_RELAX();
+               if (got > 0 && ___ps->mem.cas_backoff_slot_ == tp &&
+                   ___ps->mem.cas_backoff_streak_ > 1u)
+                 ___ps->mem.cas_backoff_streak_ >>= 1;
              }
              ___RESULT = ___FIX(got);"
             dq dst start max-n)

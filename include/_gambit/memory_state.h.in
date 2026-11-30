@@ -503,7 +503,11 @@ ___SCMOBJ *satb_buf_;
 ___UWORD satb_seen_epoch_;
 unsigned int major_mark_local_count_;
 ___SCMOBJ *major_mark_local_buf_;
-/* Per-processor overflow scratch for keyword procedures with > 32 keyword parameters */
+/* Per-processor inline & overflow buffers for keyword parameter handlers */
+#ifndef ___REST_KEY_SMALL_CAP
+#define ___REST_KEY_SMALL_CAP 32
+#endif
+___SCMOBJ rest_key_inline_[___REST_KEY_SMALL_CAP];
 ___SCMOBJ *rest_key_scratch_;
 ___WORD rest_key_scratch_cap_;
 

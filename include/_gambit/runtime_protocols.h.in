@@ -1261,9 +1261,14 @@ ___ORDERED_WORD_INLINE ___SCMOBJ ___gc_satb_read_barrier
   return val;
 }
 
-/* Thread-private cold-path slot-keyed exponential jittered backoff for contended
- * CAS failures. Adds zero instructions to the uncontended CAS success path and
- * requires no VM/processor-state ABI change. */
+/* Thread-private cold-path cache-line-silent two-tier exponential backoff for
+ * contended CAS failures. Never loads *slot inside the spin loop, preserving
+ * Exclusive/Modified cache-line residency on the winning core and preventing
+ * synchronized thundering-herd wakeups. Soft TTAS misses on a cold slot stay
+ * short (4..11 spins), while soft TTAS misses on an already-contended slot
+ * inherit bounded sub-exponential jitter (streak - 1, capped at 6 -> 4..67
+ * spins) and hard CAS collisions escalate smoothly up to streak 7 (4..131
+ * spins) with zero overhead on uncontended CAS success and no ABI change. */
 #if defined(__GNUC__) || defined(__clang__)
 static __attribute__((noinline, unused)) void ___gc_cas_contention_backoff
    (___processor_state ___ps,
@@ -1299,12 +1304,20 @@ static __attribute__((noinline, unused)) void ___gc_cas_contention_backoff
     }
   else
     {
-      if (slot != ___ps->mem.cas_backoff_slot_)
+      if (slot == ___ps->mem.cas_backoff_slot_ && streak >= 3u)
         {
-          ___ps->mem.cas_backoff_slot_ = slot;
-          ___ps->mem.cas_backoff_streak_ = 0u;
+          unsigned int soft_st = (streak > 6u) ? 6u : (streak - 1u);
+          nspins = 4u + (r & ((1u << soft_st) - 1u));
         }
-      nspins = 4u + (r & 7u);
+      else
+        {
+          if (slot != ___ps->mem.cas_backoff_slot_)
+            {
+              ___ps->mem.cas_backoff_slot_ = slot;
+              ___ps->mem.cas_backoff_streak_ = 0u;
+            }
+          nspins = 4u + (r & 7u);
+        }
     }
   for (k = 0u; k < nspins; k++)
     ___CPU_RELAX();
