@@ -32,9 +32,10 @@
   predicate: fiber-unbounded-channel?
   (q       %uch-q)                        ;; (gambit concurrent) lock-free lf-queue
   (state   %uch-state)                    ;; 128B-padded fxatom: (len << 2) | (rx_wait << 1) | closed
-  (rx-lock %uch-rx-lock)                  ;; fxatom spinlock for rx-head / rx-tail & bit 1
+  (rx-lock %uch-rx-lock)                  ;; fxatom spinlock for rx-head / rx-tail / sel-rx & bit 1
   (rx-head %uch-rx-head %uch-rx-head-set!) ;; FIFO list of %fiber-k or #(est fk %UCH-TIMEOUT)
-  (rx-tail %uch-rx-tail %uch-rx-tail-set!))
+  (rx-tail %uch-rx-tail %uch-rx-tail-set!)
+  (sel-rx  %uch-sel-rx  %uch-sel-rx-set!)) ;; list of 4-state fiber-select entries (state . fk)
 
 (define (make-fiber-unbounded-channel)
   (%make-fiber-unbounded-channel
@@ -42,7 +43,8 @@
    (%make-padded-fxatom 0)
    (%make-fxatom 0)
    #f
-   #f))
+   #f
+   '()))
 
 (define (%uch-set-rx-wait-bit! st)
   (let lp ()
@@ -87,35 +89,47 @@
 
 (define (%uch-wake-one-receiver! ch)
   (let ((lock (%uch-rx-lock ch))
-        (st (%uch-state ch))
-        (wake-fk #f))
-    (%spin-lock! lock)
-    (let lp ()
-      (let ((h (%uch-rx-head ch)))
-        (if h
-            (let ((item (car h))
-                  (nxt (cdr h)))
-              (%uch-rx-head-set! ch nxt)
-              (if (not nxt) (%uch-rx-tail-set! ch #f))
-              (if (%fiber-k? item)
-                  (set! wake-fk item)
-                  (let ((c (%timed-entry-claim! item)))
-                    (cond
-                      ((eq? c 'early) #!void)
-                      ((%fiber-k? c) (set! wake-fk c))
-                      (else (lp)))))))))
-    (if (not (%uch-rx-head ch))
-        (%uch-clear-rx-wait-bit! st))
-    (%spin-unlock! lock)
-    (if wake-fk
-        (begin
-          (%fk-val-set! wake-fk %UCH-RETRY)
-          (%wake-fk! wake-fk)))))
+        (st (%uch-state ch)))
+    (let retry ()
+      (let ((wake-fk #f)
+            (sel #f))
+        (%spin-lock! lock)
+        (let lp ()
+          (let ((h (%uch-rx-head ch)))
+            (if h
+                (let ((item (car h))
+                      (nxt (cdr h)))
+                  (%uch-rx-head-set! ch nxt)
+                  (if (not nxt) (%uch-rx-tail-set! ch #f))
+                  (if (%fiber-k? item)
+                      (set! wake-fk item)
+                      (let ((c (%timed-entry-claim! item)))
+                        (cond
+                          ((eq? c 'early) #!void)
+                          ((%fiber-k? c) (set! wake-fk c))
+                          (else (lp))))))
+                (let ((sr (%uch-sel-rx ch)))
+                  (if (pair? sr)
+                      (begin
+                        (set! sel (car sr))
+                        (%uch-sel-rx-set! ch (cdr sr))))))))
+        (if (and (not (%uch-rx-head ch)) (null? (%uch-sel-rx ch)))
+            (%uch-clear-rx-wait-bit! st))
+        (%spin-unlock! lock)
+        (cond
+          (wake-fk
+           (%fk-val-set! wake-fk %UCH-RETRY)
+           (%wake-fk! wake-fk))
+          (sel
+           (if (and (not (%ch-sel-wake-entry! sel))
+                    (not (fx= (fxand (%fxatom-load-seq st) 2) 0)))
+               (retry))))))))
 
 (define (%uch-wake-n-receivers! ch n)
   (let ((lock (%uch-rx-lock ch))
         (st (%uch-state ch))
-        (woken '()))
+        (woken '())
+        (sels '()))
     (%spin-lock! lock)
     (let lp ((rem n))
       (if (fx> rem 0)
@@ -136,8 +150,14 @@
                           ((%fiber-k? c)
                            (set! woken (cons c woken))
                            (lp (fx- rem 1)))
-                          (else (lp rem))))))))))
-    (if (not (%uch-rx-head ch))
+                          (else (lp rem))))))
+                (let ((sr (%uch-sel-rx ch)))
+                  (if (pair? sr)
+                      (begin
+                        (set! sels (cons (car sr) sels))
+                        (%uch-sel-rx-set! ch (cdr sr))
+                        (lp (fx- rem 1)))))))))
+    (if (and (not (%uch-rx-head ch)) (null? (%uch-sel-rx ch)))
         (%uch-clear-rx-wait-bit! st))
     (%spin-unlock! lock)
     (let wake ((ws woken))
@@ -145,16 +165,24 @@
           (let ((fk (car ws)))
             (%fk-val-set! fk %UCH-RETRY)
             (%wake-fk! fk)
-            (wake (cdr ws)))))))
+            (wake (cdr ws)))))
+    (let swake ((ss sels))
+      (if (pair? ss)
+          (begin
+            (%ch-sel-wake-entry! (car ss))
+            (swake (cdr ss)))))))
 
 (define (%uch-wake-all-receivers! ch)
   (let ((lock (%uch-rx-lock ch))
         (st (%uch-state ch))
-        (woken '()))
+        (woken '())
+        (sels '()))
     (%spin-lock! lock)
     (let ((h (%uch-rx-head ch)))
       (%uch-rx-head-set! ch #f)
       (%uch-rx-tail-set! ch #f)
+      (set! sels (%uch-sel-rx ch))
+      (%uch-sel-rx-set! ch '())
       (%uch-clear-rx-wait-bit! st)
       (let drain ((cur h))
         (if cur
@@ -171,7 +199,12 @@
           (let ((fk (car ws)))
             (%fk-val-set! fk %UCH-RETRY)
             (%wake-fk! fk)
-            (wake (cdr ws)))))))
+            (wake (cdr ws)))))
+    (let swake ((ss sels))
+      (if (pair? ss)
+          (begin
+            (%ch-sel-wake-entry! (car ss))
+            (swake (cdr ss)))))))
 
 (define (%uch-unlink-entry! ch entry)
   (let ((lock (%uch-rx-lock ch))
@@ -188,7 +221,7 @@
            (if (not nxt)
                (%uch-rx-tail-set! ch prev))))
         (else (lp (cdr cur) cur))))
-    (if (not (%uch-rx-head ch))
+    (if (and (not (%uch-rx-head ch)) (null? (%uch-sel-rx ch)))
         (%uch-clear-rx-wait-bit! st))
     (%spin-unlock! lock)))
 
@@ -278,14 +311,14 @@
           (begin
             (set! direct-val v)
             (set! got-item? #t)
-            (if (not (%uch-rx-head ch))
+            (if (and (not (%uch-rx-head ch)) (null? (%uch-sel-rx ch)))
                 (%uch-clear-rx-wait-bit! st)))
           (let ((s (%fxatom-load-seq st)))
             (if (and (not (fx= (fxand s 1) 0))
                      (fx= (fxarithmetic-shift-right s 2) 0))
                 (begin
                   (set! direct-val #!eof)
-                  (if (not (%uch-rx-head ch))
+                  (if (and (not (%uch-rx-head ch)) (null? (%uch-sel-rx ch)))
                       (%uch-clear-rx-wait-bit! st)))
                 (let ((cell (cons fk #f))
                       (t (%uch-rx-tail ch)))
@@ -348,14 +381,14 @@
           (begin
             (set! direct-val v)
             (set! got-item? #t)
-            (if (not (%uch-rx-head ch))
+            (if (and (not (%uch-rx-head ch)) (null? (%uch-sel-rx ch)))
                 (%uch-clear-rx-wait-bit! st)))
           (let ((s (%fxatom-load-seq st)))
             (if (and (not (fx= (fxand s 1) 0))
                      (fx= (fxarithmetic-shift-right s 2) 0))
                 (begin
                   (set! direct-val #!eof)
-                  (if (not (%uch-rx-head ch))
+                  (if (and (not (%uch-rx-head ch)) (null? (%uch-sel-rx ch)))
                       (%uch-clear-rx-wait-bit! st)))
                 (let ((cell (cons entry #f))
                       (t (%uch-rx-tail ch)))

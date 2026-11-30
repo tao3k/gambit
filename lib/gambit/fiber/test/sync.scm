@@ -856,7 +856,47 @@
                            (atomic-fxbox+/fetch! ok-cnt 1))))
                    nu)
                   (lp (fx+ i 1)))))))
-       (test-equal 100 (atomic-fxbox-ref ok-cnt))))
+       (test-equal 100 (atomic-fxbox-ref ok-cnt)))
+
+     ;; 9. Timed fiber-join-set-join-next-timeout!: validation, done-val vs timeout-val,
+     ;;    #f payload, exception propagation, and skip-dead wakeup to live joiner
+     (test-equal #t (with-exception-catcher (lambda (e) #t) (lambda () (fiber-join-set-join-next-timeout! 'bad 0.1) #f)))
+     (let ((js (make-fiber-join-set)))
+       (test-equal #t (with-exception-catcher (lambda (e) #t) (lambda () (fiber-join-set-join-next-timeout! js -1) #f)))
+       (test-equal #!eof (fiber-join-set-join-next-timeout! js 0.1))
+       (test-equal 'all-done (fiber-join-set-join-next-timeout! js 0.1 'all-done 'timed-out))
+       (let ((g1 (make-fiber-oneshot))
+             (g2 (make-fiber-oneshot)))
+         (fiber-join-set-spawn! js (lambda () (fiber-oneshot-recv! g1) #f))
+         (fiber-join-set-spawn! js (lambda () (fiber-oneshot-recv! g2) (raise 'js-to-err)))
+         (test-equal 'to0 (fiber-join-set-join-next-timeout! js 0 'done 'to0))
+         (test-equal 'to5 (fiber-join-set-join-next-timeout! js 0.005 'done 'to5))
+         ;; Concurrent timed waiter A times out while live joiner B receives g1's #f result!
+         (let ((a-res 'unset)
+               (b-res 'unset)
+               (b-ready (make-fiber-oneshot)))
+           (with-nursery
+            (lambda (nu)
+              (fiber-spawn
+               (lambda ()
+                 (set! a-res (fiber-join-set-join-next-timeout! js 0.005 'done 'to-a)))
+               nu)
+              (fiber-spawn
+               (lambda ()
+                 (fiber-oneshot-send! b-ready #t)
+                 (set! b-res (fiber-join-set-join-next-timeout! js 2.0 'done 'to-b)))
+               nu)
+              (fiber-oneshot-recv! b-ready)
+              (fiber-sleep! 0.015)
+              (fiber-oneshot-send! g1 #t)))
+           (test-equal 'to-a a-res)
+           (test-equal #f b-res))
+         ;; Second task re-raises exception cleanly through join-next-timeout!
+         (fiber-oneshot-send! g2 #t)
+         (test-equal 'js-to-err
+                     (with-exception-catcher (lambda (e) e)
+                       (lambda () (fiber-join-set-join-next-timeout! js 2.0 'done 'to))))
+         (test-equal 'done (fiber-join-set-join-next-timeout! js 0.1 'done 'to)))))
    workers: w))
 
 ;;;============================================================================

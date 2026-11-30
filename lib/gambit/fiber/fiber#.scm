@@ -129,10 +129,12 @@ make-fiber-rwlock
 fiber-rwlock?
 fiber-rwlock-try-read-lock!
 fiber-rwlock-read-lock!
+fiber-rwlock-read-lock-timeout!
 fiber-rwlock-read-unlock!
 with-fiber-read-lock
 fiber-rwlock-try-write-lock!
 fiber-rwlock-write-lock!
+fiber-rwlock-write-lock-timeout!
 fiber-rwlock-write-unlock!
 with-fiber-write-lock
 
@@ -206,6 +208,7 @@ fiber-join-set-empty?
 fiber-join-set-spawn!
 fiber-join-set-try-join-next!
 fiber-join-set-join-next!
+fiber-join-set-join-next-timeout!
 fiber-join-set-abort-all!
 with-fiber-join-set
 
@@ -339,7 +342,7 @@ fiber-oneshot-ready?
                                                    (body (##cdr rest)))
                                               (##list 'let
                                                       (##list (##list v-sym
-                                                                      (##list 'gambit/fiber#fiber-try-recv!
+                                                                      (##list 'gambit/fiber/select#%select-try-recv!
                                                                               ch-s
                                                                               'gambit/fiber/select#%SEL-EMPTY)))
                                                       (##list 'if

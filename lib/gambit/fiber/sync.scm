@@ -912,7 +912,8 @@
   (pending    %fjs-pending)                       ;; fxatom: active + buffered done results
   (done-head  %fjs-done-head %fjs-done-head-set!) ;; FIFO head of ((tag . val) . next)
   (done-tail  %fjs-done-tail %fjs-done-tail-set!) ;; FIFO tail
-  (wait-q     %fjs-wait-q)                        ;; intrusive %wait-q of parked joiners
+  (whead      %fjs-whead     %fjs-whead-set!)     ;; FIFO list of %fiber-k or #(est fk 'timeout)
+  (wtail      %fjs-wtail     %fjs-wtail-set!)
   (cancel-tok %fjs-cancel-tok))                   ;; fiber-cancel-token for abort-all!
 
 (define (make-fiber-join-set)
@@ -921,7 +922,8 @@
    (%make-fxatom 0)
    #f
    #f
-   (%make-wait-q #f #f)
+   #f
+   #f
    (make-fiber-cancel-token)))
 
 (define (fiber-join-set-cancel-token js)
@@ -941,7 +943,6 @@
 
 (define (%fjs-push-result! js tag val)
   (let ((lock (%fjs-lock js))
-        (wq (%fjs-wait-q js))
         (cell (cons (cons tag val) #f))
         (wfk #f))
     (%spin-lock! lock)
@@ -950,8 +951,20 @@
           (set-cdr! t cell)
           (%fjs-done-head-set! js cell))
       (%fjs-done-tail-set! js cell))
-    (if (not (%wq-empty? wq))
-        (set! wfk (%wq-pop! wq)))
+    (let lp ()
+      (let ((h (%fjs-whead js)))
+        (if h
+            (let ((item (car h))
+                  (nxt (cdr h)))
+              (%fjs-whead-set! js nxt)
+              (if (not nxt) (%fjs-wtail-set! js #f))
+              (if (%fiber-k? item)
+                  (set! wfk item)
+                  (let ((c (%timed-entry-claim! item)))
+                    (cond
+                      ((eq? c 'early) #!void)
+                      ((%fiber-k? c) (set! wfk c))
+                      (else (lp)))))))))
     (%spin-unlock! lock)
     (if wfk
         (begin
@@ -966,6 +979,22 @@
           (%wake-fk! fk)
           (lp (cdr xs))))))
 
+(define (%fjs-unlink-entry! js entry)
+  (let ((lock (%fjs-lock js)))
+    (%spin-lock! lock)
+    (let lp ((cur (%fjs-whead js)) (prev #f))
+      (cond
+        ((not cur) #!void)
+        ((eq? (car cur) entry)
+         (let ((nxt (cdr cur)))
+           (if prev
+               (set-cdr! prev nxt)
+               (%fjs-whead-set! js nxt))
+           (if (not nxt)
+               (%fjs-wtail-set! js prev))))
+        (else (lp (cdr cur) cur))))
+    (%spin-unlock! lock)))
+
 (define (%fjs-pop-locked! js)
   (let ((h (%fjs-done-head js)))
     (if h
@@ -976,10 +1005,18 @@
           (let ((prev (%fxatom-sub-acqrel! (%fjs-pending js) 1)))
             (if (fx= prev 1)
                 ;; Pending just hit 0: drain any concurrent join-next! waiters
-                (let ((wq (%fjs-wait-q js)))
-                  (let drain ((acc '()))
-                    (if (not (%wq-empty? wq))
-                        (drain (cons (%wq-pop! wq) acc))
+                (let ((wh (%fjs-whead js)))
+                  (%fjs-whead-set! js #f)
+                  (%fjs-wtail-set! js #f)
+                  (let drain ((cur wh) (acc '()))
+                    (if cur
+                        (let ((item (car cur)))
+                          (if (%fiber-k? item)
+                              (drain (cdr cur) (cons item acc))
+                              (let ((c (%timed-entry-claim! item)))
+                                (if (%fiber-k? c)
+                                    (drain (cdr cur) (cons c acc))
+                                    (drain (cdr cur) acc)))))
                         (cons res acc))))
                 (cons res '()))))
         #f)))
@@ -1027,7 +1064,6 @@
          (tc (%get-tc))
          (fk (%alloc-fk! ctx raw-k tc #f))
          (lock (%fjs-lock js))
-         (wq (%fjs-wait-q js))
          (popped #f)
          (empty? #f)
          (parked? #f))
@@ -1040,8 +1076,13 @@
       ((fx= (%fxatom-load-acq (%fjs-pending js)) 0)
        (set! empty? #t))
       (else
-       (%wq-push! wq fk)
-       (set! parked? #t)))
+       (let ((cell (cons fk #f))
+             (t (%fjs-wtail js)))
+         (if t
+             (set-cdr! t cell)
+             (%fjs-whead-set! js cell))
+         (%fjs-wtail-set! js cell)
+         (set! parked? #t))))
     (%spin-unlock! lock)
     (if parked?
         (%sched-switch-next! ctx)
@@ -1051,6 +1092,57 @@
           (%free-fk! ctx fk)
           (if tc (%set-tc! tc))
           (%return-oneshot! raw-k (if empty? 'empty (cons 'res (car popped))))))))
+
+(define (%fjs-park-timeout-cont! raw-k js info)
+  (let* ((ctx (%current-wctx))
+         (tc (%get-tc))
+         (fk (%alloc-fk! ctx raw-k tc #f))
+         (entry (vector-ref info 0))
+         (deadline (vector-ref info 1))
+         (tbox (vector-ref info 2))
+         (est (vector-ref entry 0))
+         (lock (%fjs-lock js))
+         (popped #f)
+         (empty? #f)
+         (parked? #f))
+    (%nursery-flush! ctx)
+    (if tc (%set-tc! #f))
+    (vector-set! entry 1 fk)
+    (%spin-lock! lock)
+    (set! popped (%fjs-pop-locked! js))
+    (cond
+      (popped #!void)
+      ((fx= (%fxatom-load-acq (%fjs-pending js)) 0)
+       (set! empty? #t))
+      (else
+       (let ((cell (cons entry #f))
+             (t (%fjs-wtail js)))
+         (if t
+             (set-cdr! t cell)
+             (%fjs-whead-set! js cell))
+         (%fjs-wtail-set! js cell)
+         (set! parked? #t))))
+    (%spin-unlock! lock)
+    (if (not parked?)
+        (begin
+          (if (and popped (pair? (cdr popped)))
+              (%fjs-wake-all! (cdr popped)))
+          (%free-fk! ctx fk)
+          (if tc (%set-tc! tc))
+          (%return-oneshot! raw-k (if empty? 'empty (cons 'res (car popped)))))
+        (let ((tn (%timer-schedule! (%wctx-sched ctx) deadline 'timed-entry entry)))
+          (set-car! tbox tn)
+          (let ((prev (%fxatom-cas-seq! est 0 1)))
+            (if (fx= prev 0)
+                (%sched-switch-next! ctx)
+                (begin
+                  (%timer-cancel! tn)
+                  (set-car! tbox #f)
+                  (if (not (fx= prev 3))
+                      (%fjs-unlink-entry! js entry))
+                  (%free-fk! ctx fk)
+                  (if tc (%set-tc! tc))
+                  (%return-oneshot! raw-k (if (fx= prev 3) #t 'timeout)))))))))
 
 (define (fiber-join-set-join-next! js #!optional (done-val #!eof))
   (if (not (fiber-join-set? js))
@@ -1077,6 +1169,57 @@
            (let ((r (##continuation-capture %fjs-park-cont! js)))
              (cond
                ((eq? r 'empty) done-val)
+               ((and (pair? r) (eq? (car r) 'res))
+                (let ((res (cdr r)))
+                  (if (eq? (car res) 'ok)
+                      (cdr res)
+                      (raise (cdr res)))))
+               (else (loop)))))
+          (else
+           (thread-yield!)
+           (loop)))))))
+
+(define (fiber-join-set-join-next-timeout! js timeout-secs
+                                           #!optional (done-val #!eof) (timeout-val #f))
+  (if (not (fiber-join-set? js))
+      (error "fiber-join-set-join-next-timeout!: expected fiber-join-set" js))
+  (if (or (not (real? timeout-secs)) (< timeout-secs 0))
+      (error "fiber-join-set-join-next-timeout!: expected non-negative real timeout" timeout-secs))
+  (let ((lock (%fjs-lock js))
+        (deadline (if (= timeout-secs 0) 0.0 (+ (real-time) timeout-secs))))
+    (let loop ()
+      (let ((popped #f)
+            (empty? #f))
+        (%spin-lock! lock)
+        (set! popped (%fjs-pop-locked! js))
+        (if (and (not popped) (fx= (%fxatom-load-acq (%fjs-pending js)) 0))
+            (set! empty? #t))
+        (%spin-unlock! lock)
+        (cond
+          (popped
+           (let ((res (car popped))
+                 (woken (cdr popped)))
+             (if (pair? woken) (%fjs-wake-all! woken))
+             (if (eq? (car res) 'ok)
+                 (cdr res)
+                 (raise (cdr res)))))
+          (empty? done-val)
+          ((= timeout-secs 0) timeout-val)
+          ((<= (- deadline (real-time)) 0.0) timeout-val)
+          ((%worker-ctx? (%carrier-wctx))
+           (let* ((entry (vector (%make-fxatom 0) #f 'timeout))
+                  (tbox (cons #f #f))
+                  (info (vector entry deadline tbox))
+                  (r (##continuation-capture %fjs-park-timeout-cont! js info)))
+             (if (car tbox)
+                 (begin
+                   (%timer-cancel! (car tbox))
+                   (set-car! tbox #f)))
+             (cond
+               ((eq? r 'empty) done-val)
+               ((eq? r 'timeout)
+                (%fjs-unlink-entry! js entry)
+                timeout-val)
                ((and (pair? r) (eq? (car r) 'res))
                 (let ((res (cdr r)))
                   (if (eq? (car res) 'ok)

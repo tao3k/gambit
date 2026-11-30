@@ -290,6 +290,8 @@
   %uch-rx-head-set!
   %uch-rx-tail
   %uch-rx-tail-set!
+  %uch-sel-rx
+  %uch-sel-rx-set!
   %uch-set-rx-wait-bit!
   %uch-clear-rx-wait-bit!
   %uch-set-closed-bit!
@@ -344,6 +346,7 @@
   %SEL-EMPTY
   %select-rr-cursor
   %select-fast-start
+  %select-try-recv!
   %select-reg-ready?
   %select-register-all!
   %select-unregister-all!
@@ -386,15 +389,25 @@
   %make-fiber-rwlock
   %frw-state
   %frw-lock
-  %frw-read-q
-  %frw-write-q
+  %frw-rhead
+  %frw-rhead-set!
+  %frw-rtail
+  %frw-rtail-set!
+  %frw-whead
+  %frw-whead-set!
+  %frw-wtail
+  %frw-wtail-set!
   %frw-try-read-c!
   %frw-try-write-c!
   %frw-read-unlock-fast-c!
   %frw-write-unlock-fast-c!
   %rw-wake-list!
+  %rw-handoff-locked!
+  %rw-unlink-entry!
   %rw-read-park-cont!
+  %rw-read-park-timeout-cont!
   %rw-write-park-cont!
+  %rw-write-park-timeout-cont!
   %make-fiber-barrier
   %fbar-parties
   %fbar-remaining
@@ -555,12 +568,17 @@
   %fjs-done-head-set!
   %fjs-done-tail
   %fjs-done-tail-set!
-  %fjs-wait-q
+  %fjs-whead
+  %fjs-whead-set!
+  %fjs-wtail
+  %fjs-wtail-set!
   %fjs-cancel-tok
   %fjs-push-result!
   %fjs-wake-all!
+  %fjs-unlink-entry!
   %fjs-pop-locked!
   %fjs-park-cont!
+  %fjs-park-timeout-cont!
 ))
 
 (##namespace ("gambit/fiber/scheduler#"

@@ -419,6 +419,79 @@
              (recv: c0 (v) v)
              (timeout: -0.1 'bad))
            #f)))
-     (test-equal 'ready (fiber-try-recv! c0 #f)))))
+     (test-equal 'ready (fiber-try-recv! c0 #f)))
+
+   ;; 3. Native fiber-unbounded-channel recv: integration in fiber-select & fiber-select-ops
+   (let ((uch (make-fiber-unbounded-channel))
+         (bch (make-fiber-channel 2)))
+     ;; Fast-path #f payload, timeout on empty, and mixed bounded + unbounded select
+     (test-equal 'to
+       (fiber-select
+         (recv: uch (v) v)
+         (recv: bch (v) v)
+         (timeout: 0.004 'to)))
+     (fiber-unbounded-send! uch #f)
+     (test-equal #f
+       (fiber-select
+         (recv: uch (v) v)
+         (recv: bch (v) v)
+         (default: 'miss)))
+     ;; Blocking select woken by send! on unbounded channel
+     (let ((got 'unset)
+           (ready (make-fiber-oneshot)))
+       (with-nursery
+        (lambda (nu)
+          (fiber-spawn
+           (lambda ()
+             (fiber-oneshot-send! ready #t)
+             (set! got
+                   (fiber-select
+                     (recv: bch (v) (cons 'b v))
+                     (recv: uch (v) (cons 'u v))
+                     (timeout: 2.0 'to))))
+           nu)
+          (fiber-oneshot-recv! ready)
+          (fiber-yield)
+          (fiber-unbounded-send! uch 777)))
+       (test-equal '(u . 777) got))
+     ;; Multi-producer (send! + send-batch!) -> fiber-select consumer SMP stress + close EOF
+     (let ((uch2 (make-fiber-unbounded-channel))
+           (bch2 (make-fiber-channel 4))
+           (sum 0)
+           (cnt 0)
+           (saw-eof #f))
+       (with-nursery
+        (lambda (nu)
+          (fiber-spawn
+           (lambda ()
+             (let ((sbuf (make-vector 20 0)))
+               (let lp ((i 0))
+                 (if (fx< i 20)
+                     (begin (vector-set! sbuf i i) (lp (fx+ i 1)))))
+               (fiber-unbounded-send-batch! uch2 sbuf)
+               (let slp ((i 20))
+                 (if (fx< i 100)
+                     (begin
+                       (fiber-unbounded-send! uch2 i)
+                       (if (fx= (fxand i 7) 0) (fiber-yield))
+                       (slp (fx+ i 1)))))
+               (fiber-unbounded-close! uch2)))
+           nu)
+          (fiber-spawn
+           (lambda ()
+             (let lp ()
+               (let ((v (fiber-select
+                          (recv: bch2 (x) x)
+                          (recv: uch2 (x) x))))
+                 (if (eof-object? v)
+                     (set! saw-eof #t)
+                     (begin
+                       (set! sum (fx+ sum v))
+                       (set! cnt (fx+ cnt 1))
+                       (lp))))))
+           nu)))
+       (test-equal 100 cnt)
+       (test-equal 4950 sum)
+       (test-equal #t saw-eof)))))
 
 ;;;============================================================================

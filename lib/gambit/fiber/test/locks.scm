@@ -1507,7 +1507,117 @@
             (fiber-yield)
             (fiber-latch-count-down! lt 1)
             (fiber-latch-count-down! lt 1)))
-         (test-equal 6 (atomic-fxbox-ref woken)))))
+         (test-equal 6 (atomic-fxbox-ref woken))))
+
+     ;; 18. Timed writer-fair wait-bit RWLock: read-lock-timeout! & write-lock-timeout!
+     (test-equal #t (with-exception-catcher (lambda (e) #t) (lambda () (fiber-rwlock-read-lock-timeout! 'bad 0.1) #f)))
+     (test-equal #t (with-exception-catcher (lambda (e) #t) (lambda () (fiber-rwlock-write-lock-timeout! 'bad 0.1) #f)))
+     (let ((rw (make-fiber-rwlock)))
+       (test-equal #t (with-exception-catcher (lambda (e) #t) (lambda () (fiber-rwlock-read-lock-timeout! rw -1) #f)))
+       (test-equal #t (with-exception-catcher (lambda (e) #t) (lambda () (fiber-rwlock-write-lock-timeout! rw -1) #f)))
+       ;; Fast paths & 0-timeout
+       (test-equal #t (fiber-rwlock-write-lock-timeout! rw 0 'to))
+       (test-equal 'to-r (fiber-rwlock-read-lock-timeout! rw 0 'to-r))
+       (test-equal 'to-w (fiber-rwlock-write-lock-timeout! rw 0 'to-w))
+       (fiber-rwlock-write-unlock! rw)
+       (test-equal #t (fiber-rwlock-read-lock-timeout! rw 0 'to))
+       (test-equal 'to-w (fiber-rwlock-write-lock-timeout! rw 0 'to-w))
+       ;; Writer-timeout reader-cascade: R1 holds read lock, timed W1 queues,
+       ;; R2 queues behind W1 -> W1 times out -> R2 MUST wake IMMEDIATELY while R1 STILL holds read lock!
+       (let ((w1-res 'unset)
+             (r2-entered (make-fiber-oneshot))
+             (r1-release (make-fiber-oneshot)))
+         (with-nursery
+          (lambda (nu)
+            (fiber-spawn
+             (lambda ()
+               (set! w1-res (fiber-rwlock-write-lock-timeout! rw 0.005 'to-w1)))
+             nu)
+            (fiber-spawn
+             (lambda ()
+               ;; Deterministically wait until W1 has parked (writer-fairness makes try-read fail)
+               (let wait-w1 ()
+                 (if (fiber-rwlock-try-read-lock! rw)
+                     (begin
+                       (fiber-rwlock-read-unlock! rw)
+                       (fiber-yield)
+                       (wait-w1))))
+               (fiber-rwlock-read-lock! rw)
+               (fiber-oneshot-send! r2-entered #t)
+               (fiber-oneshot-recv! r1-release)
+               (fiber-rwlock-read-unlock! rw))
+             nu)
+            ;; Wait for R2 to acquire read lock BEFORE R1 unlocks!
+            (test-equal #t (fiber-oneshot-recv-timeout! r2-entered 2.0 'deadlock))
+            (fiber-oneshot-send! r1-release #t)
+            (fiber-rwlock-read-unlock! rw)))
+         (test-equal 'to-w1 w1-res))
+       ;; Timely write & read handoffs
+       (fiber-rwlock-write-lock! rw)
+       (let ((r-got 'unset)
+             (ready (make-fiber-oneshot)))
+         (with-nursery
+          (lambda (nu)
+            (fiber-spawn
+             (lambda ()
+               (fiber-oneshot-send! ready #t)
+               (set! r-got (fiber-rwlock-read-lock-timeout! rw 2.0 'to))
+               (if (eq? r-got #t) (fiber-rwlock-read-unlock! rw)))
+             nu)
+            (fiber-oneshot-recv! ready)
+            (fiber-yield)
+            (fiber-rwlock-write-unlock! rw)))
+         (test-equal #t r-got))
+       (test-equal #t (fiber-rwlock-try-write-lock! rw))
+       (fiber-rwlock-write-unlock! rw))
+
+     ;; 60-round tight RWLock race: timed writers + readers + unlock verifying RW mutual exclusion
+     (let ((rw-race-ok 0))
+       (let rlp ((r 0))
+         (if (fx< r 60)
+             (let ((rw (make-fiber-rwlock))
+                   (r-act (make-atomic-fxbox 0))
+                   (w-act (make-atomic-fxbox 0))
+                   (bad (make-atomic-fxbox 0)))
+               (fiber-rwlock-read-lock! rw)
+               (atomic-fxbox+/fetch! r-act 1)
+               (with-nursery
+                (lambda (nu)
+                  (fiber-spawn
+                   (lambda ()
+                     (if (eq? (fiber-rwlock-write-lock-timeout! rw 0.0004 'to) #t)
+                         (begin
+                           (atomic-fxbox+/fetch! w-act 1)
+                           (if (or (fx> (atomic-fxbox-ref r-act) 0)
+                                   (fx> (atomic-fxbox-ref w-act) 1))
+                               (atomic-fxbox+/fetch! bad 1))
+                           (atomic-fxbox-/fetch! w-act 1)
+                           (fiber-rwlock-write-unlock! rw))))
+                   nu)
+                  (fiber-spawn
+                   (lambda ()
+                     (if (eq? (fiber-rwlock-read-lock-timeout! rw 1.0 'to) #t)
+                         (begin
+                           (atomic-fxbox+/fetch! r-act 1)
+                           (if (fx> (atomic-fxbox-ref w-act) 0)
+                               (atomic-fxbox+/fetch! bad 1))
+                           (atomic-fxbox-/fetch! r-act 1)
+                           (fiber-rwlock-read-unlock! rw))
+                         (atomic-fxbox+/fetch! bad 1)))
+                   nu)
+                  (fiber-spawn
+                   (lambda ()
+                     (if (fx= (fxand r 1) 0) (fiber-yield))
+                     (atomic-fxbox-/fetch! r-act 1)
+                     (fiber-rwlock-read-unlock! rw))
+                   nu)))
+               (if (and (fx= (atomic-fxbox-ref bad) 0)
+                        (fiber-rwlock-try-write-lock! rw))
+                   (begin
+                     (fiber-rwlock-write-unlock! rw)
+                     (set! rw-race-ok (fx+ rw-race-ok 1))))
+               (rlp (fx+ r 1)))))
+       (test-equal 60 rw-race-ok)))
    workers: w))
 
 ;;;============================================================================
