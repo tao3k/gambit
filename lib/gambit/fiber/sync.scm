@@ -1382,6 +1382,130 @@
            (%fjs-push-result! js 'ok out)))))
   #!void)
 
+;; Spawn a proper list or vector of thunks into `js`, reserving `pending += count`
+;; with a single atomic add before launching tasks. Returns `count`.
+(define (fiber-join-set-spawn-batch! js thunks)
+  (if (not (fiber-join-set? js))
+      (error "fiber-join-set-spawn-batch!: expected fiber-join-set" js))
+  (let* ((is-vec? (vector? thunks))
+         (count
+          (if is-vec?
+              (let ((n (vector-length thunks)))
+                (let chk ((i 0))
+                  (if (fx< i n)
+                      (if (procedure? (vector-ref thunks i))
+                          (chk (fx+ i 1))
+                          (error "fiber-join-set-spawn-batch!: expected vector of procedures" thunks))
+                      n)))
+              (let chk ((xs thunks) (n 0))
+                (cond
+                  ((null? xs) n)
+                  ((and (pair? xs) (procedure? (car xs)))
+                   (chk (cdr xs) (fx+ n 1)))
+                  (else
+                   (error "fiber-join-set-spawn-batch!: expected proper list or vector of procedures" thunks)))))))
+    (if (fx> count 0)
+        (begin
+          (%current-wctx)
+          (%fxatom-add-acqrel! (%fjs-pending js) count)
+          (if is-vec?
+              (let slp ((i 0))
+                (if (fx< i count)
+                    (let ((fn (vector-ref thunks i)))
+                      (fiber-spawn
+                       (lambda ()
+                         (let ((ok? #f)
+                               (out #f))
+                           (with-exception-catcher
+                            (lambda (e)
+                              (%fjs-push-result! js 'err e))
+                            (lambda ()
+                              (set! out (fn))
+                              (set! ok? #t)))
+                           (if ok?
+                               (%fjs-push-result! js 'ok out)))))
+                      (slp (fx+ i 1)))))
+              (let slp ((xs thunks))
+                (if (pair? xs)
+                    (let ((fn (car xs)))
+                      (fiber-spawn
+                       (lambda ()
+                         (let ((ok? #f)
+                               (out #f))
+                           (with-exception-catcher
+                            (lambda (e)
+                              (%fjs-push-result! js 'err e))
+                            (lambda ()
+                              (set! out (fn))
+                              (set! ok? #t)))
+                           (if ok?
+                               (%fjs-push-result! js 'ok out)))))
+                      (slp (cdr xs))))))))
+    count))
+
+;; Non-blocking exception-safe batch drain of currently completed results in
+;; completion order (up to optional `max-count`). Stops before an error node if
+;; prior OK results were collected (preserving zero-loss order), or pops and
+;; re-raises a leading error node.
+(define (fiber-join-set-drain-ready! js #!optional (max-count #f))
+  (if (not (fiber-join-set? js))
+      (error "fiber-join-set-drain-ready!: expected fiber-join-set" js))
+  (if (and max-count (or (not (fixnum? max-count)) (fx< max-count 0)))
+      (error "fiber-join-set-drain-ready!: expected non-negative fixnum max-count or #f" max-count))
+  (cond
+    ((and max-count (fx= max-count 0)) '())
+    ((fx= (%fxatom-load-acq (%fjs-pending js)) 0) '())
+    (else
+     (let ((lock (%fjs-lock js))
+           (acc '())
+           (popped 0)
+           (has-err? #f)
+           (err-val #f)
+           (woken '()))
+       (%spin-lock! lock)
+       (let lp ()
+         (let ((h (%fjs-done-head js)))
+           (if (and h (or (not max-count) (fx< popped max-count)))
+               (let ((res (car h)))
+                 (if (eq? (car res) 'ok)
+                     (let ((nxt (cdr h)))
+                       (%fjs-done-head-set! js nxt)
+                       (if (not nxt) (%fjs-done-tail-set! js #f))
+                       (set! acc (cons (cdr res) acc))
+                       (set! popped (fx+ popped 1))
+                       (lp))
+                     (if (fx= popped 0)
+                         (let ((nxt (cdr h)))
+                           (%fjs-done-head-set! js nxt)
+                           (if (not nxt) (%fjs-done-tail-set! js #f))
+                           (set! has-err? #t)
+                           (set! err-val (cdr res))
+                           (set! popped 1))))))))
+       (if (fx> popped 0)
+           (let ((prev (%fxatom-sub-acqrel! (%fjs-pending js) popped)))
+             (if (fx= prev popped)
+                 (let ((wh (%fjs-whead js))
+                       (sels (%fjs-sel-rx js)))
+                   (%fjs-whead-set! js #f)
+                   (%fjs-wtail-set! js #f)
+                   (if (pair? sels) (%fjs-sel-rx-set! js '()))
+                   (set! woken
+                         (let drain ((cur wh) (wacc sels))
+                           (if cur
+                               (let ((item (car cur)))
+                                 (if (%fiber-k? item)
+                                     (drain (cdr cur) (cons item wacc))
+                                     (let ((c (%timed-entry-claim! item)))
+                                       (if (%fiber-k? c)
+                                           (drain (cdr cur) (cons c wacc))
+                                           (drain (cdr cur) wacc)))))
+                               wacc)))))))
+       (%spin-unlock! lock)
+       (if (pair? woken) (%fjs-wake-all! woken))
+       (if has-err?
+           (raise err-val)
+           (reverse acc))))))
+
 (define (fiber-join-set-try-join-next! js #!optional (empty-val #f))
   (if (not (fiber-join-set? js))
       (error "fiber-join-set-try-join-next!: expected fiber-join-set" js))
@@ -1582,6 +1706,42 @@
         (if (not (eq? r sentinel))
             (drain)))))
   #!void)
+
+;; Drain all remaining tasks in `js` in completion order, returning a list of
+;; all results (including #f), re-raising on task failure, or returning
+;; `timeout-val` if optional relative `timeout-secs` expires first.
+(define (fiber-join-set-join-all! js #!optional (timeout-secs #f) (timeout-val #f))
+  (if (not (fiber-join-set? js))
+      (error "fiber-join-set-join-all!: expected fiber-join-set" js))
+  (if (and timeout-secs (or (not (real? timeout-secs)) (< timeout-secs 0)))
+      (error "fiber-join-set-join-all!: expected non-negative real timeout or #f" timeout-secs))
+  (let ((deadline (if timeout-secs (+ (real-time) timeout-secs) #f))
+        (done-sent (list 'fjs-all-done))
+        (to-sent (list 'fjs-all-to)))
+    (let loop ((rev-acc '()))
+      (let ((batch (fiber-join-set-drain-ready! js)))
+        (let ((next-acc
+               (let push ((bs batch) (a rev-acc))
+                 (if (pair? bs)
+                     (push (cdr bs) (cons (car bs) a))
+                     a))))
+          (cond
+            ((fx= (%fxatom-load-acq (%fjs-pending js)) 0)
+             (reverse next-acc))
+            (deadline
+             (let ((rem (- deadline (real-time))))
+               (if (<= rem 0.0)
+                   timeout-val
+                   (let ((v (fiber-join-set-join-next-timeout! js rem done-sent to-sent)))
+                     (cond
+                       ((eq? v done-sent) (reverse next-acc))
+                       ((eq? v to-sent) timeout-val)
+                       (else (loop (cons v next-acc))))))))
+            (else
+             (let ((v (fiber-join-set-join-next! js done-sent)))
+               (if (eq? v done-sent)
+                   (reverse next-acc)
+                   (loop (cons v next-acc)))))))))))
 
 (define (with-fiber-join-set proc)
   (if (not (procedure? proc))

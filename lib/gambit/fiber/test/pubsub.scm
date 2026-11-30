@@ -773,6 +773,59 @@
              (test-equal total (vector-ref counts i))
              (test-equal 7998000 (vector-ref sums i))
              (test-equal 0 (fiber-broadcast-lagged-count (car ss)))
-             (chk (fx+ i 1) (cdr ss))))))))
+             (chk (fx+ i 1) (cdr ss))))))
+
+   ;; 8. Zero-spurious-wake watch updates (`fiber-watch-send-if-modified!` & `fiber-watch-send-replace!`)
+   (test-equal #t (with-exception-catcher (lambda (e) #t) (lambda () (fiber-watch-send-if-modified! 'bad 1) #f)))
+   (test-equal #t (with-exception-catcher (lambda (e) #t) (lambda () (fiber-watch-send-replace! 'bad 1) #f)))
+   (let* ((w (make-fiber-watch '(a 1)))
+          (rx (fiber-watch-subscribe w)))
+     (test-equal #t (with-exception-catcher (lambda (e) #t) (lambda () (fiber-watch-send-if-modified! w 1 'not-proc) #f)))
+     ;; Equal value -> returns #f, version unchanged, has-changed? stays #f, ZERO subscriber wakes!
+     (test-equal #f (fiber-watch-send-if-modified! w '(a 1)))
+     (test-equal 0 (fiber-watch-version w))
+     (test-equal #f (fiber-watch-has-changed? rx))
+     ;; Custom comparator returning #t suppresses update; returning #f publishes
+     (test-equal #f (fiber-watch-send-if-modified! w '(a 999) (lambda (a b) (eq? (car a) (car b)))))
+     (test-equal 0 (fiber-watch-version w))
+     (test-equal #t (fiber-watch-send-if-modified! w '(b 2)))
+     (test-equal 1 (fiber-watch-version w))
+     (test-equal #t (fiber-watch-has-changed? rx))
+     (test-equal '(b 2) (fiber-watch-borrow-and-update rx))
+     ;; Custom comparator throwing exception cleanly unlocks mutex without poisoning watch!
+     (test-equal 'cmp-boom
+                 (with-exception-catcher
+                  (lambda (e) e)
+                  (lambda ()
+                    (fiber-watch-send-if-modified! w '(c 3) (lambda (a b) (raise 'cmp-boom))))))
+     (test-equal 1 (fiber-watch-version w))
+     ;; Verify parked subscriber is NOT woken on unchanged send-if-modified!, and wakes on real change
+     (let ((woke-val 'unset)
+           (ready (make-fiber-oneshot)))
+       (with-nursery
+        (lambda (nu)
+          (fiber-spawn
+           (lambda ()
+             (fiber-oneshot-send! ready #t)
+             (fiber-watch-changed! rx 2.0)
+             (set! woke-val (fiber-watch-borrow rx)))
+           nu)
+          (fiber-oneshot-recv! ready)
+          (fiber-yield)
+          (test-equal #f (fiber-watch-send-if-modified! w '(b 2)))
+          (test-equal #f (fiber-watch-send-if-modified! w '(b 2)))
+          (test-equal 1 (fiber-watch-version w))
+          (test-equal #t (fiber-watch-send-if-modified! w '(c 3)))))
+       (test-equal '(c 3) woke-val))
+     ;; `fiber-watch-send-replace!` returns exact previous value (including #f) and bumps version
+     (test-equal '(c 3) (fiber-watch-send-replace! w #f))
+     (test-equal #f (fiber-watch-ref w))
+     (test-equal #f (fiber-watch-send-replace! w 'final))
+     (test-equal 'final (fiber-watch-ref w))
+     (test-equal 4 (fiber-watch-version w))
+     ;; Closed watch raises on both send-if-modified! and send-replace!
+     (fiber-watch-close! w)
+     (test-equal #t (with-exception-catcher (lambda (e) #t) (lambda () (fiber-watch-send-if-modified! w 'final) #f)))
+     (test-equal #t (with-exception-catcher (lambda (e) #t) (lambda () (fiber-watch-send-replace! w 'x) #f))))))
 
 ;;;============================================================================

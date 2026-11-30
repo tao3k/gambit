@@ -153,6 +153,89 @@
         (%fwatch-wake-selects! w))
     nv))
 
+;; Zero-spurious-wake conditional watch update: compares `new-val` against the
+;; current snapshot using `eq-proc` (default `#f` -> built-in `equal?`). If
+;; equal, skips version increment and wakes zero subscribers (returning #f);
+;; if modified, publishes the new snapshot, wakes waiters/selects, and returns #t.
+(define (fiber-watch-send-if-modified! w new-val #!optional (eq-proc #f))
+  (if (not (fiber-watch? w))
+      (error "fiber-watch-send-if-modified!: expected fiber-watch" w))
+  (if (and eq-proc (not (procedure? eq-proc)))
+      (error "fiber-watch-send-if-modified!: expected procedure or #f" eq-proc))
+  (let ((changed?
+         (if (not eq-proc)
+             ;; Zero-closure, zero-with-finally fast path for default `equal?`
+             (let ((mtx (%fwatch-mtx w))
+                   (closed? #f)
+                   (mod? #f))
+               (fiber-mutex-lock! mtx)
+               (let* ((st (%fwatch-state w))
+                      (s (%fxatom-load-rlx st)))
+                 (if (fx= (fxand s 1) 1)
+                     (set! closed? #t)
+                     (let ((cur-val (cdr (%objbox-load-acq (%fwatch-snap w)))))
+                       (if (not (equal? cur-val new-val))
+                           (let ((next-ver (fx+ (fxarithmetic-shift-right s 1) 1)))
+                             (%objbox-store-rel! (%fwatch-snap w) (cons next-ver new-val))
+                             (%fxatom-set-seq! st (fxarithmetic-shift-left next-ver 1))
+                             (if (fx> (%fwatch-waiters w) 0)
+                                 (fiber-condvar-broadcast! (%fwatch-cv w)))
+                             (set! mod? #t))))))
+               (fiber-mutex-unlock! mtx)
+               (if closed?
+                   (error "fiber-watch-send-if-modified!: watch is closed" w))
+               mod?)
+             (with-fiber-mutex
+              (%fwatch-mtx w)
+              (lambda ()
+                (let* ((st (%fwatch-state w))
+                       (s (%fxatom-load-rlx st)))
+                  (if (fx= (fxand s 1) 1)
+                      (error "fiber-watch-send-if-modified!: watch is closed" w))
+                  (let ((cur-snap (%objbox-load-acq (%fwatch-snap w))))
+                    (if (eq-proc (cdr cur-snap) new-val)
+                        #f
+                        (let ((next-ver (fx+ (fxarithmetic-shift-right s 1) 1)))
+                          (%objbox-store-rel! (%fwatch-snap w) (cons next-ver new-val))
+                          (%fxatom-set-seq! st (fxarithmetic-shift-left next-ver 1))
+                          (if (fx> (%fwatch-waiters w) 0)
+                              (fiber-condvar-broadcast! (%fwatch-cv w)))
+                          #t)))))))))
+    (if changed?
+        (begin
+          (%seq-cst-fence!)
+          (if (fx> (%fxatom-load-rlx (%fwatch-sel-cnt w)) 0)
+              (%fwatch-wake-selects! w))))
+    changed?))
+
+;; Atomically replaces the watch value, bumps version, wakes waiters/selects,
+;; and returns the previous value.
+(define (fiber-watch-send-replace! w new-val)
+  (if (not (fiber-watch? w))
+      (error "fiber-watch-send-replace!: expected fiber-watch" w))
+  (let ((mtx (%fwatch-mtx w))
+        (closed? #f)
+        (old-val #f))
+    (fiber-mutex-lock! mtx)
+    (let* ((st (%fwatch-state w))
+           (s (%fxatom-load-rlx st)))
+      (if (fx= (fxand s 1) 1)
+          (set! closed? #t)
+          (let ((cur-snap (%objbox-load-acq (%fwatch-snap w)))
+                (next-ver (fx+ (fxarithmetic-shift-right s 1) 1)))
+            (set! old-val (cdr cur-snap))
+            (%objbox-store-rel! (%fwatch-snap w) (cons next-ver new-val))
+            (%fxatom-set-seq! st (fxarithmetic-shift-left next-ver 1))
+            (if (fx> (%fwatch-waiters w) 0)
+                (fiber-condvar-broadcast! (%fwatch-cv w))))))
+    (fiber-mutex-unlock! mtx)
+    (if closed?
+        (error "fiber-watch-send-replace!: watch is closed" w))
+    (%seq-cst-fence!)
+    (if (fx> (%fxatom-load-rlx (%fwatch-sel-cnt w)) 0)
+        (%fwatch-wake-selects! w))
+    old-val))
+
 (define (fiber-watch-close! w)
   (if (not (fiber-watch? w))
       (error "fiber-watch-close!: expected fiber-watch" w))

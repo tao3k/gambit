@@ -166,6 +166,8 @@
     fiber-watch-ref
     fiber-watch-closed?
     fiber-watch-send!
+    fiber-watch-send-if-modified!
+    fiber-watch-send-replace!
     fiber-watch-modify!
     fiber-watch-close!
     fiber-watch-subscribe
@@ -238,9 +240,12 @@
     fiber-join-set-len
     fiber-join-set-empty?
     fiber-join-set-spawn!
+    fiber-join-set-spawn-batch!
     fiber-join-set-try-join-next!
+    fiber-join-set-drain-ready!
     fiber-join-set-join-next!
     fiber-join-set-join-next-timeout!
+    fiber-join-set-join-all!
     fiber-join-set-abort-all!
     with-fiber-join-set
 
