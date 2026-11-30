@@ -843,6 +843,264 @@
                      (else (equal? res '(t . #t))))
                    (set! ok (fx+ ok 1)))
                (rlp (fx+ r 1)))))
+       (test-equal 40 ok))
+
+     ;; 16. Zero-channel native `fiber-task`, `fiber-promise`, `fiber-latch`, and
+     ;;     `fiber-join-set` in `fiber-select` / `fiber-select-ops` (10/10 endpoints!)
+     ;; (a) fiber-task: fast-poll (#f payload), parked OK wake, parked ERR propagation, cancel-safety
+     (let ((g1 (make-fiber-oneshot))
+           (g2 (make-fiber-oneshot))
+           (idle (make-fiber-channel 1)))
+       (with-nursery
+        (lambda (nu)
+          (let ((t-ok (fiber-async (lambda () (fiber-oneshot-recv! g1) #f) nu))
+                (t-err (fiber-async (lambda () (fiber-oneshot-recv! g2) (raise 'task-sel-err)))))
+            (test-equal 'def
+              (fiber-select
+                (recv: t-ok (v) v)
+                (default: 'def)))
+            ;; Parked select woken by task completion (#f payload)
+            (let ((got 'unset)
+                  (ready (make-fiber-oneshot)))
+              (with-nursery
+               (lambda (nu2)
+                 (fiber-spawn
+                  (lambda ()
+                    (fiber-oneshot-send! ready #t)
+                    (set! got
+                          (fiber-select
+                            (recv: idle (v) v)
+                            (recv: t-ok (v) v)
+                            (timeout: 2.0 'to))))
+                  nu2)
+                 (fiber-oneshot-recv! ready)
+                 (fiber-yield)
+                 (fiber-oneshot-send! g1 #t)))
+              (test-equal #f got))
+            ;; Parked select re-raises exception when task fails
+            (let ((caught 'unset)
+                  (ready (make-fiber-oneshot)))
+              (with-nursery
+               (lambda (nu2)
+                 (fiber-spawn
+                  (lambda ()
+                    (fiber-oneshot-send! ready #t)
+                    (set! caught
+                          (with-exception-catcher
+                           (lambda (e) e)
+                           (lambda ()
+                             (fiber-select
+                               (recv: idle (v) v)
+                               (recv: t-err (v) v)
+                               (timeout: 2.0 'to))))))
+                  nu2)
+                 (fiber-oneshot-recv! ready)
+                 (fiber-yield)
+                 (fiber-oneshot-send! g2 #t)))
+              (test-equal 'task-sel-err caught))))))
+
+     ;; (b) fiber-promise: multi-waiter parked wake (#f payload) & fail! propagation
+     (let ((p1 (make-fiber-promise))
+           (p2 (make-fiber-promise))
+           (idle (make-fiber-channel 1))
+           (woken (make-atomic-fxbox 0))
+           (ready (make-atomic-fxbox 0)))
+       (with-nursery
+        (lambda (nu)
+          (let lp ((i 0))
+            (if (fx< i 3)
+                (begin
+                  (fiber-spawn
+                   (lambda ()
+                     (atomic-fxbox+/fetch! ready 1)
+                     (let ((v (fiber-select
+                                (recv: idle (x) x)
+                                (recv: p1 (x) x)
+                                (timeout: 2.0 'to))))
+                       (if (eq? v #f)
+                           (atomic-fxbox+/fetch! woken 1))))
+                   nu)
+                  (lp (fx+ i 1)))))
+          (let spin ()
+            (if (fx< (atomic-fxbox-ref ready) 3)
+                (begin (fiber-yield) (spin))))
+          (fiber-yield)
+          (fiber-promise-deliver! p1 #f)))
+       (test-equal 3 (atomic-fxbox-ref woken))
+       (fiber-promise-fail! p2 'prom-sel-err)
+       (test-equal 'prom-sel-err
+         (with-exception-catcher
+          (lambda (e) e)
+          (lambda ()
+            (fiber-select
+              (recv: p2 (v) v)
+              (default: 'missed))))))
+
+     ;; (c) fiber-latch: zero-channel countdown 2->1 (stays parked) -> 1->0 (broadcast wakes!)
+     (let ((lt (make-fiber-latch 2))
+           (idle (make-fiber-channel 1))
+           (woken (make-atomic-fxbox 0))
+           (ready (make-atomic-fxbox 0)))
+       (test-equal 'def
+         (fiber-select
+           (recv: lt (v) v)
+           (default: 'def)))
+       (with-nursery
+        (lambda (nu)
+          (let lp ((i 0))
+            (if (fx< i 3)
+                (begin
+                  (fiber-spawn
+                   (lambda ()
+                     (atomic-fxbox+/fetch! ready 1)
+                     (if (eq? (fiber-select
+                                (recv: idle (x) x)
+                                (recv: lt (x) x)
+                                (timeout: 2.0 'to))
+                              #t)
+                         (atomic-fxbox+/fetch! woken 1)))
+                   nu)
+                  (lp (fx+ i 1)))))
+          (let spin ()
+            (if (fx< (atomic-fxbox-ref ready) 3)
+                (begin (fiber-yield) (spin))))
+          (fiber-yield)
+          (fiber-latch-count-down! lt 1)
+          (fiber-yield)
+          (test-equal 0 (atomic-fxbox-ref woken))
+          (fiber-latch-count-down! lt 1)))
+       (test-equal 3 (atomic-fxbox-ref woken))
+       (test-equal #t
+         (fiber-select
+           (recv: lt (v) v)
+           (default: 'missed))))
+
+     ;; (d) fiber-join-set: empty -> #!eof, streaming 5 tasks (including #f & error),
+     ;;     cancel-safety, and 10-endpoint unified fiber-select
+     (let ((js (make-fiber-join-set))
+           (idle (make-fiber-channel 1)))
+       (test-equal #!eof
+         (fiber-select
+           (recv: js (v) v)
+           (default: 'missed)))
+       (let ((g (make-fiber-latch 1)))
+         (fiber-join-set-spawn! js (lambda () (fiber-latch-wait! g) 10))
+         (fiber-join-set-spawn! js (lambda () (fiber-latch-wait! g) 20))
+         (fiber-join-set-spawn! js (lambda () (fiber-latch-wait! g) #f))
+         (fiber-join-set-spawn! js (lambda () (fiber-latch-wait! g) (raise 'js-sel-err)))
+         (test-equal 'def
+           (fiber-select
+             (recv: js (v) v)
+             (default: 'def)))
+         (fiber-latch-count-down! g 1)
+         (let ((sum 0) (f-cnt 0) (err-cnt 0))
+           (let drain ()
+             (let ((r (with-exception-catcher
+                       (lambda (e) (cons 'caught e))
+                       (lambda ()
+                         (fiber-select
+                           (recv: idle (v) v)
+                           (recv: js (v) v)
+                           (timeout: 2.0 'to))))))
+               (cond
+                 ((eof-object? r) #!void)
+                 ((eq? r #f) (set! f-cnt (fx+ f-cnt 1)) (drain))
+                 ((and (pair? r) (eq? (car r) 'caught) (eq? (cdr r) 'js-sel-err))
+                  (set! err-cnt (fx+ err-cnt 1)) (drain))
+                 ((fixnum? r) (set! sum (fx+ sum r)) (drain))
+                 (else (test-equal 'unexpected r)))))
+           (test-equal 30 sum)
+           (test-equal 1 f-cnt)
+           (test-equal 1 err-cnt))))
+
+     ;; (e) All 10 selectable endpoints in ONE unified fiber-select + 40-round SMP race
+     (let* ((e1 (make-fiber-channel 1))
+            (e2 (make-fiber-unbounded-channel))
+            (e3 (make-fiber-oneshot))
+            (e4w (make-fiber-watch 0))
+            (e4 (fiber-watch-subscribe e4w))
+            (e5b (make-fiber-broadcast 2))
+            (e5 (fiber-broadcast-subscribe e5b))
+            (e6 (make-fiber-cancel-token))
+            (e7g (make-fiber-oneshot))
+            (e8 (make-fiber-promise))
+            (e9 (make-fiber-latch 1))
+            (e10 (make-fiber-join-set))
+            (e10g (make-fiber-oneshot)))
+       (with-nursery
+        (lambda (nu)
+          (let ((e7 (fiber-async (lambda () (fiber-oneshot-recv! e7g) 't7) nu)))
+            (fiber-join-set-spawn! e10 (lambda () (fiber-oneshot-recv! e10g) 'js10))
+            (let ((got 'unset)
+                  (ready (make-fiber-oneshot)))
+              (with-nursery
+               (lambda (nu2)
+                 (fiber-spawn
+                  (lambda ()
+                    (fiber-oneshot-send! ready #t)
+                    (set! got
+                          (fiber-select
+                            (recv: e1 (v) (cons 1 v))
+                            (recv: e2 (v) (cons 2 v))
+                            (recv: e3 (v) (cons 3 v))
+                            (recv: e4 (v) (cons 4 v))
+                            (recv: e5 (v) (cons 5 v))
+                            (recv: e6 (v) (cons 6 v))
+                            (recv: e7 (v) (cons 7 v))
+                            (recv: e8 (v) (cons 8 v))
+                            (recv: e9 (v) (cons 9 v))
+                            (recv: e10 (v) (cons 10 v))
+                            (timeout: 2.0 'to))))
+                  nu2)
+                 (fiber-oneshot-recv! ready)
+                 (fiber-yield)
+                 (fiber-promise-deliver! e8 'p8-won)))
+              (test-equal '(8 . p8-won) got))
+            ;; Release e7 and e10 cleanly
+            (fiber-oneshot-send! e7g #t)
+            (fiber-oneshot-send! e10g #t)
+            (test-equal 'js10 (fiber-join-set-join-next! e10))))))
+
+     ;; 40-round SMP Dekker race across promise, latch, and join-set
+     (let ((ok 0))
+       (let rlp ((r 0))
+         (if (fx< r 40)
+             (let ((p (make-fiber-promise))
+                   (lt (make-fiber-latch 1))
+                   (js (make-fiber-join-set))
+                   (js-g (make-fiber-oneshot))
+                   (mode (fxremainder r 3))
+                   (res 'unset))
+               (fiber-join-set-spawn! js (lambda () (fiber-oneshot-recv! js-g) r))
+               (with-nursery
+                (lambda (nu)
+                  (fiber-spawn
+                   (lambda ()
+                     (set! res
+                           (fiber-select
+                             (recv: p (v) (cons 'p v))
+                             (recv: lt (v) (cons 'l v))
+                             (recv: js (v) (cons 'j v))
+                             (timeout: 2.0 'to))))
+                   nu)
+                  (fiber-spawn
+                   (lambda ()
+                     (if (fx= (fxand r 1) 0) (fiber-yield))
+                     (cond
+                       ((fx= mode 0) (fiber-promise-deliver! p r))
+                       ((fx= mode 1) (fiber-latch-count-down! lt 1))
+                       (else (fiber-oneshot-send! js-g #t))))
+                   nu)))
+               (if (not (fx= mode 2))
+                   (begin
+                     (fiber-oneshot-send! js-g #t)
+                     (fiber-join-set-join-next! js)))
+               (if (cond
+                     ((fx= mode 0) (equal? res (cons 'p r)))
+                     ((fx= mode 1) (equal? res '(l . #t)))
+                     (else (equal? res (cons 'j r))))
+                   (set! ok (fx+ ok 1)))
+               (rlp (fx+ r 1)))))
        (test-equal 40 ok)))))
 
 ;;;============================================================================

@@ -504,14 +504,15 @@
   constructor: %make-fiber-latch
   predicate: fiber-latch?
   (count     %flatch-count)                             ;; 128B-padded fxatom >= 0
-  (lock      %flatch-lock)                              ;; fxatom spinlock for waiter-fk / done-ch
+  (lock      %flatch-lock)                              ;; fxatom spinlock for waiter-fk / done-ch / sel-rx
   (waiter-fk %flatch-waiter-fk %flatch-waiter-fk-set!)  ;; single parked %fiber-k or #f
-  (done-ch   %flatch-done-ch   %flatch-done-ch-set!))   ;; lazily created broadcast channel or #f
+  (done-ch   %flatch-done-ch   %flatch-done-ch-set!)    ;; lazily created broadcast channel or #f
+  (sel-rx    %flatch-sel-rx    %flatch-sel-rx-set!))    ;; list of 4-state fiber-select entries
 
 (define (make-fiber-latch initial-count)
   (if (or (not (fixnum? initial-count)) (fx< initial-count 0))
       (error "make-fiber-latch: expected non-negative fixnum count" initial-count))
-  (%make-fiber-latch (%make-padded-fxatom initial-count) (%make-fxatom 0) #f #f))
+  (%make-fiber-latch (%make-padded-fxatom initial-count) (%make-fxatom 0) #f #f '()))
 
 (define (fiber-latch-count latch)
   (if (not (fiber-latch? latch))
@@ -583,11 +584,14 @@
       (if (fx= (%flatch-countdown-c! latch delta) 1)
           (let ((lock (%flatch-lock latch))
                 (wfk #f)
-                (ch #f))
+                (ch #f)
+                (sels '()))
             (%spin-lock! lock)
             (set! wfk (%flatch-waiter-fk latch))
             (if wfk (%flatch-waiter-fk-set! latch #f))
             (set! ch (%flatch-done-ch latch))
+            (set! sels (%flatch-sel-rx latch))
+            (if (pair? sels) (%flatch-sel-rx-set! latch '()))
             (%spin-unlock! lock)
             (if wfk
                 (if (%fiber-k? wfk)
@@ -601,6 +605,11 @@
                             (%wake-fk! c))))))
             (if ch
                 (fiber-channel-close! ch))
+            (let swake ((ss sels))
+              (if (pair? ss)
+                  (begin
+                    (%ch-sel-wake-entry! (car ss))
+                    (swake (cdr ss)))))
             #t)
           #f)))
 

@@ -450,6 +450,8 @@
   %flatch-waiter-fk-set!
   %flatch-done-ch
   %flatch-done-ch-set!
+  %flatch-sel-rx
+  %flatch-sel-rx-set!
   %flatch-countdown-c!
   %flatch-park-cont!
   %flatch-park-timeout-cont!
@@ -558,6 +560,8 @@
   %ftask-waiter-fk-set!
   %ftask-done-ch
   %ftask-done-ch-set!
+  %ftask-sel-rx
+  %ftask-sel-rx-set!
   %ftask-complete!
   %ftask-park-cont!
   %ftask-park-timeout-cont!
@@ -570,6 +574,8 @@
   %fprom-waiter-fk-set!
   %fprom-done-ch
   %fprom-done-ch-set!
+  %fprom-sel-rx
+  %fprom-sel-rx-set!
   %fprom-complete!
   %fprom-park-cont!
   %fprom-park-timeout-cont!
@@ -597,10 +603,14 @@
   %fjs-wtail
   %fjs-wtail-set!
   %fjs-cancel-tok
+  %fjs-sel-rx
+  %fjs-sel-rx-set!
   %fjs-push-result!
   %fjs-wake-all!
   %fjs-unlink-entry!
   %fjs-pop-locked!
+  %fjs-try-select-recv!
+  %fjs-select-ready?
   %fjs-park-cont!
   %fjs-park-timeout-cont!
 ))

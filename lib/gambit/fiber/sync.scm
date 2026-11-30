@@ -25,23 +25,27 @@
   predicate: fiber-task?
   (state     %ftask-state)                           ;; fxatom: 0=RUNNING, 1=OK, 2=ERR
   (val       %ftask-val       %ftask-val-set!)       ;; result value or captured exception
-  (lock      %ftask-lock)                            ;; fxatom spinlock for waiter-fk / done-ch
+  (lock      %ftask-lock)                            ;; fxatom spinlock for waiter-fk / done-ch / sel-rx
   (waiter-fk %ftask-waiter-fk %ftask-waiter-fk-set!) ;; single parked %fiber-k, #(est fk #f), or #f
-  (done-ch   %ftask-done-ch   %ftask-done-ch-set!))  ;; lazily created broadcast channel or #f
+  (done-ch   %ftask-done-ch   %ftask-done-ch-set!)   ;; lazily created broadcast channel or #f
+  (sel-rx    %ftask-sel-rx    %ftask-sel-rx-set!))   ;; list of 4-state fiber-select entries
 
 (define (%new-fiber-task)
-  (%make-fiber-task (%make-fxatom 0) #f (%make-fxatom 0) #f #f))
+  (%make-fiber-task (%make-fxatom 0) #f (%make-fxatom 0) #f #f '()))
 
 (define (%ftask-complete! task new-state val)
   (%ftask-val-set! task val)
   (%fxatom-set-seq! (%ftask-state task) new-state)
   (let ((lock (%ftask-lock task))
         (wfk #f)
-        (ch #f))
+        (ch #f)
+        (sels '()))
     (%spin-lock! lock)
     (set! wfk (%ftask-waiter-fk task))
     (if wfk (%ftask-waiter-fk-set! task #f))
     (set! ch (%ftask-done-ch task))
+    (set! sels (%ftask-sel-rx task))
+    (if (pair? sels) (%ftask-sel-rx-set! task '()))
     (%spin-unlock! lock)
     (if wfk
         (if (%fiber-k? wfk)
@@ -54,7 +58,12 @@
                     (%fk-val-set! c #t)
                     (%wake-fk! c))))))
     (if ch
-        (fiber-channel-close! ch))))
+        (fiber-channel-close! ch))
+    (let swake ((ss sels))
+      (if (pair? ss)
+          (begin
+            (%ch-sel-wake-entry! (car ss))
+            (swake (cdr ss)))))))
 
 (define (fiber-async thunk #!optional (nursery #f))
   (if (not (procedure? thunk))
@@ -311,10 +320,11 @@
   (val       %fprom-val       %fprom-val-set!)
   (lock      %fprom-lock)
   (waiter-fk %fprom-waiter-fk %fprom-waiter-fk-set!)
-  (done-ch   %fprom-done-ch   %fprom-done-ch-set!))
+  (done-ch   %fprom-done-ch   %fprom-done-ch-set!)
+  (sel-rx    %fprom-sel-rx    %fprom-sel-rx-set!))
 
 (define (make-fiber-promise)
-  (%make-fiber-promise (%make-fxatom 0) #f (%make-fxatom 0) #f #f))
+  (%make-fiber-promise (%make-fxatom 0) #f (%make-fxatom 0) #f #f '()))
 
 (define (fiber-promise-fulfilled? p)
   (if (not (fiber-promise? p))
@@ -353,11 +363,14 @@
   (%fxatom-set-seq! (%fprom-state p) new-state)
   (let ((lock (%fprom-lock p))
         (wfk #f)
-        (ch #f))
+        (ch #f)
+        (sels '()))
     (%spin-lock! lock)
     (set! wfk (%fprom-waiter-fk p))
     (if wfk (%fprom-waiter-fk-set! p #f))
     (set! ch (%fprom-done-ch p))
+    (set! sels (%fprom-sel-rx p))
+    (if (pair? sels) (%fprom-sel-rx-set! p '()))
     (%spin-unlock! lock)
     (if wfk
         (if (%fiber-k? wfk)
@@ -370,7 +383,12 @@
                     (%fk-val-set! c #t)
                     (%wake-fk! c))))))
     (if ch
-        (fiber-channel-close! ch))))
+        (fiber-channel-close! ch))
+    (let swake ((ss sels))
+      (if (pair? ss)
+          (begin
+            (%ch-sel-wake-entry! (car ss))
+            (swake (cdr ss)))))))
 
 (define (fiber-promise-deliver! p val)
   (if (not (fiber-promise? p))
@@ -985,7 +1003,8 @@
   (done-tail  %fjs-done-tail %fjs-done-tail-set!) ;; FIFO tail
   (whead      %fjs-whead     %fjs-whead-set!)     ;; FIFO list of %fiber-k or #(est fk 'timeout)
   (wtail      %fjs-wtail     %fjs-wtail-set!)
-  (cancel-tok %fjs-cancel-tok))                   ;; fiber-cancel-token for abort-all!
+  (cancel-tok %fjs-cancel-tok)                    ;; fiber-cancel-token for abort-all!
+  (sel-rx     %fjs-sel-rx    %fjs-sel-rx-set!))   ;; list of 4-state fiber-select entries
 
 (define (make-fiber-join-set)
   (%make-fiber-join-set
@@ -995,7 +1014,8 @@
    #f
    #f
    #f
-   (make-fiber-cancel-token)))
+   (make-fiber-cancel-token)
+   '()))
 
 (define (fiber-join-set-cancel-token js)
   (if (not (fiber-join-set? js))
@@ -1015,7 +1035,9 @@
 (define (%fjs-push-result! js tag val)
   (let ((lock (%fjs-lock js))
         (cell (cons (cons tag val) #f))
-        (wfk #f))
+        (wfk #f)
+        (sel #f)
+        (early? #f))
     (%spin-lock! lock)
     (let ((t (%fjs-done-tail js)))
       (if t
@@ -1033,21 +1055,41 @@
                   (set! wfk item)
                   (let ((c (%timed-entry-claim! item)))
                     (cond
-                      ((eq? c 'early) #!void)
+                      ((eq? c 'early) (set! early? #t))
                       ((%fiber-k? c) (set! wfk c))
-                      (else (lp)))))))))
+                      (else (lp))))))
+            (let ((sr (%fjs-sel-rx js)))
+              (if (pair? sr)
+                  (begin
+                    (set! sel (car sr))
+                    (%fjs-sel-rx-set! js (cdr sr))))))))
     (%spin-unlock! lock)
-    (if wfk
-        (begin
-          (%fk-val-set! wfk #t)
-          (%wake-fk! wfk)))))
+    (cond
+      (wfk
+       (%fk-val-set! wfk #t)
+       (%wake-fk! wfk))
+      (sel
+       (let retry ((e sel))
+         (if (not (%ch-sel-wake-entry! e))
+             (let ((next-sel #f))
+               (%spin-lock! lock)
+               (let ((sr (%fjs-sel-rx js)))
+                 (if (pair? sr)
+                     (begin
+                       (set! next-sel (car sr))
+                       (%fjs-sel-rx-set! js (cdr sr)))))
+               (%spin-unlock! lock)
+               (if next-sel (retry next-sel)))))))))
 
 (define (%fjs-wake-all! ws)
   (let lp ((xs ws))
     (if (pair? xs)
-        (let ((fk (car xs)))
-          (%fk-val-set! fk #t)
-          (%wake-fk! fk)
+        (let ((item (car xs)))
+          (if (%fiber-k? item)
+              (begin
+                (%fk-val-set! item #t)
+                (%wake-fk! item))
+              (%ch-sel-wake-entry! item))
           (lp (cdr xs))))))
 
 (define (%fjs-unlink-entry! js entry)
@@ -1075,11 +1117,13 @@
           (if (not nxt) (%fjs-done-tail-set! js #f))
           (let ((prev (%fxatom-sub-acqrel! (%fjs-pending js) 1)))
             (if (fx= prev 1)
-                ;; Pending just hit 0: drain any concurrent join-next! waiters
-                (let ((wh (%fjs-whead js)))
+                ;; Pending just hit 0: drain any concurrent join-next! & fiber-select waiters
+                (let ((wh (%fjs-whead js))
+                      (sels (%fjs-sel-rx js)))
                   (%fjs-whead-set! js #f)
                   (%fjs-wtail-set! js #f)
-                  (let drain ((cur wh) (acc '()))
+                  (if (pair? sels) (%fjs-sel-rx-set! js '()))
+                  (let drain ((cur wh) (acc sels))
                     (if cur
                         (let ((item (car cur)))
                           (if (%fiber-k? item)
@@ -1091,6 +1135,39 @@
                         (cons res acc))))
                 (cons res '()))))
         #f)))
+
+;; Non-blocking select helper for fiber-join-set: returns next completed result
+;; (re-raising on task error), #!eof iff pending == 0, or `empty` if tasks remain
+;; in flight with no buffered completion yet.
+(define (%fjs-try-select-recv! js empty)
+  (let ((lock (%fjs-lock js))
+        (popped #f)
+        (eof? #f))
+    (%spin-lock! lock)
+    (set! popped (%fjs-pop-locked! js))
+    (if (and (not popped) (fx= (%fxatom-load-acq (%fjs-pending js)) 0))
+        (set! eof? #t))
+    (%spin-unlock! lock)
+    (cond
+      (popped
+       (let ((res (car popped))
+             (woken (cdr popped)))
+         (if (pair? woken) (%fjs-wake-all! woken))
+         (if (eq? (car res) 'ok)
+             (cdr res)
+             (raise (cdr res)))))
+      (eof? #!eof)
+      (else empty))))
+
+(define (%fjs-select-ready? js)
+  (let ((lock (%fjs-lock js))
+        (ready? #f))
+    (%spin-lock! lock)
+    (if (or (%fjs-done-head js)
+            (fx= (%fxatom-load-acq (%fjs-pending js)) 0))
+        (set! ready? #t))
+    (%spin-unlock! lock)
+    ready?))
 
 (define (fiber-join-set-spawn! js thunk)
   (if (not (fiber-join-set? js))

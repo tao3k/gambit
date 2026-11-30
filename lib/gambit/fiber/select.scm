@@ -35,9 +35,10 @@
             (else (fxremainder c n)))))))
 
 ;; Unified non-blocking receive helper for fiber-select fast-poll & slow-poll
-;; supporting bounded/unbuffered fiber-channel, fiber-unbounded-channel,
-;; cancel-safe fiber-oneshot, wait-free fiber-watch-receiver,
-;; fiber-broadcast-receiver, and zero-channel fiber-cancel-token.
+;; supporting all 10 selectable endpoints: fiber-channel,
+;; fiber-unbounded-channel, fiber-oneshot, fiber-watch-receiver,
+;; fiber-broadcast-receiver, fiber-cancel-token, fiber-task, fiber-promise,
+;; fiber-latch, and fiber-join-set.
 (define (%select-try-recv! ch empty)
   (cond
     ((fiber-channel? ch) (fiber-try-recv! ch empty))
@@ -47,6 +48,22 @@
     ((fiber-broadcast-receiver? ch) (fiber-broadcast-try-recv! ch empty))
     ((fiber-cancel-token? ch)
      (if (not (fx= (%fxatom-load-acq (%fctok-cancelled ch)) 0)) #t empty))
+    ((fiber-task? ch)
+     (let ((s (%fxatom-load-acq (%ftask-state ch))))
+       (cond
+         ((fx= s 1) (%ftask-val ch))
+         ((fx= s 2) (raise (%ftask-val ch)))
+         (else empty))))
+    ((fiber-promise? ch)
+     (let ((s (%fxatom-load-acq (%fprom-state ch))))
+       (cond
+         ((fx= s 2) (%fprom-val ch))
+         ((fx= s 3) (raise (%fprom-val ch)))
+         (else empty))))
+    ((fiber-latch? ch)
+     (if (fx= (%fxatom-load-acq (%flatch-count ch)) 0) #t empty))
+    ((fiber-join-set? ch)
+     (%fjs-try-select-recv! ch empty))
     (else
      (error "fiber-select: recv arm expected selectable endpoint" ch))))
 
@@ -74,6 +91,14 @@
            (fx= (fxand s 1) 1))))
     ((fiber-cancel-token? ch)
      (not (fx= (%fxatom-load-seq (%fctok-cancelled ch)) 0)))
+    ((fiber-task? ch)
+     (fx> (%fxatom-load-seq (%ftask-state ch)) 0))
+    ((fiber-promise? ch)
+     (fx>= (%fxatom-load-seq (%fprom-state ch)) 2))
+    ((fiber-latch? ch)
+     (fx= (%fxatom-load-seq (%flatch-count ch)) 0))
+    ((fiber-join-set? ch)
+     (%fjs-select-ready? ch))
     ((eq? kind 'recv)
      (if (%ch-closed-seq? ch)
          #t
@@ -131,6 +156,26 @@
              (let ((lock (%fctok-lock ch)))
                (%spin-lock! lock)
                (%fctok-sel-rx-set! ch (cons entry (%fctok-sel-rx ch)))
+               (%spin-unlock! lock)))
+            ((fiber-task? ch)
+             (let ((lock (%ftask-lock ch)))
+               (%spin-lock! lock)
+               (%ftask-sel-rx-set! ch (cons entry (%ftask-sel-rx ch)))
+               (%spin-unlock! lock)))
+            ((fiber-promise? ch)
+             (let ((lock (%fprom-lock ch)))
+               (%spin-lock! lock)
+               (%fprom-sel-rx-set! ch (cons entry (%fprom-sel-rx ch)))
+               (%spin-unlock! lock)))
+            ((fiber-latch? ch)
+             (let ((lock (%flatch-lock ch)))
+               (%spin-lock! lock)
+               (%flatch-sel-rx-set! ch (cons entry (%flatch-sel-rx ch)))
+               (%spin-unlock! lock)))
+            ((fiber-join-set? ch)
+             (let ((lock (%fjs-lock ch)))
+               (%spin-lock! lock)
+               (%fjs-sel-rx-set! ch (cons entry (%fjs-sel-rx ch)))
                (%spin-unlock! lock)))
             (else
              (let ((lock (%ch-lock ch)))
@@ -212,6 +257,54 @@
                     (if prev
                         (set-cdr! prev (cdr cur))
                         (%fctok-sel-rx-set! ch (cdr cur))))
+                   (else (rm (cdr cur) cur))))
+               (%spin-unlock! lock)))
+            ((fiber-task? ch)
+             (let ((lock (%ftask-lock ch)))
+               (%spin-lock! lock)
+               (let rm ((cur (%ftask-sel-rx ch)) (prev #f))
+                 (cond
+                   ((null? cur) #!void)
+                   ((eq? (car cur) entry)
+                    (if prev
+                        (set-cdr! prev (cdr cur))
+                        (%ftask-sel-rx-set! ch (cdr cur))))
+                   (else (rm (cdr cur) cur))))
+               (%spin-unlock! lock)))
+            ((fiber-promise? ch)
+             (let ((lock (%fprom-lock ch)))
+               (%spin-lock! lock)
+               (let rm ((cur (%fprom-sel-rx ch)) (prev #f))
+                 (cond
+                   ((null? cur) #!void)
+                   ((eq? (car cur) entry)
+                    (if prev
+                        (set-cdr! prev (cdr cur))
+                        (%fprom-sel-rx-set! ch (cdr cur))))
+                   (else (rm (cdr cur) cur))))
+               (%spin-unlock! lock)))
+            ((fiber-latch? ch)
+             (let ((lock (%flatch-lock ch)))
+               (%spin-lock! lock)
+               (let rm ((cur (%flatch-sel-rx ch)) (prev #f))
+                 (cond
+                   ((null? cur) #!void)
+                   ((eq? (car cur) entry)
+                    (if prev
+                        (set-cdr! prev (cdr cur))
+                        (%flatch-sel-rx-set! ch (cdr cur))))
+                   (else (rm (cdr cur) cur))))
+               (%spin-unlock! lock)))
+            ((fiber-join-set? ch)
+             (let ((lock (%fjs-lock ch)))
+               (%spin-lock! lock)
+               (let rm ((cur (%fjs-sel-rx ch)) (prev #f))
+                 (cond
+                   ((null? cur) #!void)
+                   ((eq? (car cur) entry)
+                    (if prev
+                        (set-cdr! prev (cdr cur))
+                        (%fjs-sel-rx-set! ch (cdr cur))))
                    (else (rm (cdr cur) cur))))
                (%spin-unlock! lock)))
             (else
@@ -639,7 +732,11 @@
                                 (not (fiber-oneshot? ch))
                                 (not (fiber-watch-receiver? ch))
                                 (not (fiber-broadcast-receiver? ch))
-                                (not (fiber-cancel-token? ch)))
+                                (not (fiber-cancel-token? ch))
+                                (not (fiber-task? ch))
+                                (not (fiber-promise? ch))
+                                (not (fiber-latch? ch))
+                                (not (fiber-join-set? ch)))
                            (error "fiber-select-ops: recv op expected selectable endpoint" ch))
                        (vector-set! ops-vec i op)))
                     ((eq? kind 'send)
