@@ -48,9 +48,9 @@ static ___CONC_NOINLINE ___SCMOBJ lfq_deq_await_slot_slow
   } while (val == ___UNB2 && wspins < 16);
   if (val != ___UNB2 && val != ___DELETED) {
     val = ___gc_atomic_slot_load(slot_ptr, 1);
+    ___atomic_word_store(___CAST(___VOLATILE ___WORD*, slot_ptr), ___CAST(___WORD, ___DELETED), 0);
     if (___EXPECT_FALSE(___ps->mem.satb_active_ != 0) && ___MEM_ALLOCATED(val))
       ___EXT(___gc_satb_barrier_val)(___ps, val);
-    ___atomic_word_store(___CAST(___VOLATILE ___WORD*, slot_ptr), ___CAST(___WORD, ___DELETED), 0);
     return val;
   }
   if (val == ___UNB2) {
@@ -59,13 +59,47 @@ static ___CONC_NOINLINE ___SCMOBJ lfq_deq_await_slot_slow
                          ___CAST(___WORD, ___UNB2),
                          ___CAST(___WORD, ___DELETED), 3));
     if (prev != ___UNB2 && prev != ___DELETED) {
+      ___atomic_word_store(___CAST(___VOLATILE ___WORD*, slot_ptr), ___CAST(___WORD, ___DELETED), 0);
       if (___EXPECT_FALSE(___ps->mem.satb_active_ != 0) && ___MEM_ALLOCATED(prev))
         ___EXT(___gc_satb_barrier_val)(___ps, prev);
-      ___atomic_word_store(___CAST(___VOLATILE ___WORD*, slot_ptr), ___CAST(___WORD, ___DELETED), 0);
       return prev;
     }
   }
   return ___DELETED;
+}
+
+static ___CONC_NOINLINE ___SCMOBJ ws_steal_retry_slow
+   (___processor_state ___ps,
+    ___WORD *svec,
+    ___WORD mask,
+    ___VOLATILE ___WORD *tp,
+    ___VOLATILE ___WORD *bp)
+{
+  int retry;
+  for (retry = 0; retry < 2; retry++) {
+    ___gc_cas_contention_backoff(___ps, tp, 1);
+    {
+      ___WORD t = ___INT(___atomic_word_load(tp, 4));
+      ___WORD b = ___INT(___atomic_word_load(bp, 4));
+      if (t >= b) return ___UNB2;
+      {
+        ___SCMOBJ val = ___gc_atomic_slot_load(&svec[t & mask], 0);
+        ___WORD prev_t = ___atomic_word_cas(tp, ___FIX(t), ___FIX(t + 1), 4);
+        if (prev_t == ___FIX(t)) {
+          if (___ps->mem.cas_backoff_slot_ == tp &&
+              ___ps->mem.cas_backoff_streak_ > 1u)
+            ___ps->mem.cas_backoff_streak_ >>= 1;
+          return val;
+        }
+        {
+          ___WORD pt = ___INT(prev_t);
+          if (pt >= b || (b - pt) <= 1 || (pt - t) > 1)
+            return ___UNB2;
+        }
+      }
+    }
+  }
+  return ___UNB2;
 }
 
 static ___CONC_NOINLINE void ct_fixnum_fill_nonnursery
@@ -480,9 +514,12 @@ static ___CONC_NOINLINE void ct_fixnum_fill_nonnursery
                * directly on the published fast path without a redundant second load. */
               ___SCMOBJ val = ___gc_atomic_slot_load(slot_ptr, 1);
               if (___EXPECT_TRUE(val != ___UNB2 && val != ___DELETED)) {
+                /* Clear slot before cold SATB check so slot_ptr dies before the
+                 * call boundary (zero stack spill on fast path); safe with
+                 * interrupts disabled since no safepoint occurs before shading. */
+                ___atomic_word_store(___CAST(___VOLATILE ___WORD*, slot_ptr), ___CAST(___WORD, ___DELETED), 0);
                 if (___EXPECT_FALSE(___ps->mem.satb_active_ != 0) && ___MEM_ALLOCATED(val))
                   ___EXT(___gc_satb_barrier_val)(___ps, val);
-                ___atomic_word_store(___CAST(___VOLATILE ___WORD*, slot_ptr), ___CAST(___WORD, ___DELETED), 0);
                 out = val;
                 break;
               }
@@ -620,9 +657,9 @@ static ___CONC_NOINLINE void ct_fixnum_fill_nonnursery
                         }
                         if (val != ___UNB2 && val != ___DELETED) {
                           val = ___gc_atomic_slot_load(slot_ptr, 1);
+                          ___atomic_word_store(___CAST(___VOLATILE ___WORD*, slot_ptr), ___CAST(___WORD, ___DELETED), 0);
                           if (___EXPECT_FALSE(___ps->mem.satb_active_ != 0) && ___MEM_ALLOCATED(val))
                             ___EXT(___gc_satb_barrier_val)(___ps, val);
-                          ___atomic_word_store(___CAST(___VOLATILE ___WORD*, slot_ptr), ___CAST(___WORD, ___DELETED), 0);
                           if (h == 447) {
                             ___SCMOBJ nxt = ___gc_atomic_slot_load(&svec[32], 1);
                             if (nxt != ___FAL) {
@@ -640,9 +677,9 @@ static ___CONC_NOINLINE void ct_fixnum_fill_nonnursery
                                                ___CAST(___WORD, ___UNB2),
                                                ___CAST(___WORD, ___DELETED), 3));
                           if (prev != ___UNB2 && prev != ___DELETED) {
+                            ___atomic_word_store(___CAST(___VOLATILE ___WORD*, slot_ptr), ___CAST(___WORD, ___DELETED), 0);
                             if (___EXPECT_FALSE(___ps->mem.satb_active_ != 0) && ___MEM_ALLOCATED(prev))
                               ___EXT(___gc_satb_barrier_val)(___ps, prev);
-                            ___atomic_word_store(___CAST(___VOLATILE ___WORD*, slot_ptr), ___CAST(___WORD, ___DELETED), 0);
                             ___RESULT = prev;
                             break;
                           }
@@ -783,13 +820,20 @@ static ___CONC_NOINLINE void ct_fixnum_fill_nonnursery
 (define %ws-empty (##cons 'ws-empty 'ws-empty))
 
 (define (%next-pow2 n)
-  (let loop ((p 16))
-    (if (##fx>= p n)
-        p
-        (let ((nxt (##fxarithmetic-shift-left p 1)))
-          (if (##fx<= nxt p)
-              (error "capacity exceeds maximum supported power of two" n)
-              (loop nxt))))))
+  (let ((max-pow2
+         (macro-if-c-compiled
+          (##c-code
+           "___UWORD mp2 = (___CAST(___UWORD, ___MAX_FIX) >> 1) + 1;
+            ___RESULT = ___CAST(___SCMOBJ, mp2 << ___TB);")
+          (let loop ((p 16))
+            (let ((nxt (##fx+ p p)))
+              (if (##fx<= nxt p) p (loop nxt)))))))
+    (if (##fx> n max-pow2)
+        (error "capacity exceeds maximum supported power of two" n)
+        (let loop ((p 16))
+          (if (##fx>= p n)
+              p
+              (loop (##fxarithmetic-shift-left p 1)))))))
 
 (define (make-ws-deque #!optional (min-cap 256))
   (let* ((cap (%next-pow2 (if (and (##fixnum? min-cap) (##fx> min-cap 0)) min-cap 256)))
@@ -875,10 +919,11 @@ static ___CONC_NOINLINE void ct_fixnum_fill_nonnursery
         ___WORD *sp = ___BODY_AS(slots, ___tVECTOR) + (b & mask);
         ___SCMOBJ val = ___gc_atomic_slot_load(sp, 1);
         if (t < b) {
-          /* Dekker exclusive ownership of slot b: clear reference for GC immediately. */
+          /* Dekker exclusive ownership of slot b: clear reference before cold
+           * SATB check so sp dies before the call boundary (zero stack spill). */
+          ___atomic_word_store(___CAST(___VOLATILE ___WORD*, sp), ___CAST(___WORD, ___FAL), 0);
           if (___EXPECT_FALSE(___ps->mem.satb_active_ != 0) && ___MEM_ALLOCATED(val))
             ___EXT(___gc_satb_barrier_val)(___ps, val);
-          ___atomic_word_store(___CAST(___VOLATILE ___WORD*, sp), ___CAST(___WORD, ___FAL), 0);
         } else {
           if (___atomic_word_cas(tp, ___FIX(t), ___FIX(t + 1), 4) != ___FIX(t)) {
             val = ___UNB2;
@@ -918,16 +963,15 @@ static ___CONC_NOINLINE void ct_fixnum_fill_nonnursery
                (if (##not (##eq? prev2 old)) (loop prev2))))
            ,empty-sent))))))
 
-;; Single-arg zero-frame Chase-Lev steal: returns immediately with zero relax
-;; instructions on empty victim probes, and performs up to four bounded
-;; contention-escalated steal attempts while peer thieves compete on a non-empty
-;; victim, applying smooth AIMD streak decay on CAS success.
+;; Single-arg zero-frame Chase-Lev steal: defers mask/slots loads until after a
+;; relaxed non-empty peek (2 loads vs 4 on empty victims), executes the first
+;; seq_cst Dekker steal inline with zero calls on the hot path, exits immediately
+;; on empty, thin (<= 1 left), or multi-thief storm (pt - t > 1) CAS losses, and
+;; delegates single-peer retries (<= 2) to outlined ws_steal_retry_slow.
 (##define-macro (%ws-steal-raw! dq empty-sent)
   `(macro-if-c-compiled
     (##c-code
      "___WORD *dqb = ___BODY_AS(___ARG1, ___tSTRUCTURE);
-      ___WORD mask = ___INT(dqb[1]);
-      ___SCMOBJ slots = dqb[3];
       ___WORD *tvec = ___BODY_AS(dqb[4], ___tVECTOR);
       ___WORD *bvec = ___BODY_AS(dqb[5], ___tVECTOR);
       ___VOLATILE ___WORD *tp = ___CAST(___VOLATILE ___WORD*, &tvec[0]);
@@ -936,31 +980,22 @@ static ___CONC_NOINLINE void ct_fixnum_fill_nonnursery
       ___WORD t_peek = ___INT(___atomic_word_load(tp, 0));
       ___WORD b_peek = ___INT(___atomic_word_load(bp, 0));
       if (t_peek < b_peek) {
-        int attempt;
-        for (attempt = 0; attempt < 4; attempt++) {
-          ___WORD t = ___INT(___atomic_word_load(tp, 4));
-          ___WORD b = ___INT(___atomic_word_load(bp, 4));
-          if (t >= b) break;
-          {
-            ___WORD *sp = ___BODY_AS(slots, ___tVECTOR) + (t & mask);
-            ___SCMOBJ val = ___gc_atomic_slot_load(sp, 0);
-            ___WORD prev_t = ___atomic_word_cas(tp, ___FIX(t), ___FIX(t + 1), 4);
-            if (prev_t == ___FIX(t)) {
-              if (___ps->mem.cas_backoff_slot_ == tp &&
-                  ___ps->mem.cas_backoff_streak_ > 1u)
-                ___ps->mem.cas_backoff_streak_ >>= 1;
-              res = val;
-              break;
-            }
-            {
-              ___WORD pt = ___INT(prev_t);
-              /* Adaptive depth-aware exit: on empty or thin (<= 1 item left)
-               * victim after peer CAS loss, immediately return empty so caller
-               * rotates to another victim instead of spinning on a dry deque. */
-              if (pt >= b || (b - pt) <= 1) break;
-              if (attempt < 3)
-                ___gc_cas_contention_backoff(___ps, tp, 1);
-            }
+        ___WORD t = ___INT(___atomic_word_load(tp, 4));
+        ___WORD b = ___INT(___atomic_word_load(bp, 4));
+        if (t < b) {
+          ___WORD mask = ___INT(dqb[1]);
+          ___WORD *svec = ___BODY_AS(dqb[3], ___tVECTOR);
+          ___SCMOBJ val = ___gc_atomic_slot_load(&svec[t & mask], 0);
+          ___WORD prev_t = ___atomic_word_cas(tp, ___FIX(t), ___FIX(t + 1), 4);
+          if (___EXPECT_TRUE(prev_t == ___FIX(t))) {
+            if (___ps->mem.cas_backoff_slot_ == tp &&
+                ___ps->mem.cas_backoff_streak_ > 1u)
+              ___ps->mem.cas_backoff_streak_ >>= 1;
+            res = val;
+          } else {
+            ___WORD pt = ___INT(prev_t);
+            if (pt < b && (b - pt) > 1 && (pt - t) == 1)
+              res = ws_steal_retry_slow(___ps, svec, mask, tp, bp);
           }
         }
       }
@@ -1032,20 +1067,19 @@ static ___CONC_NOINLINE void ct_fixnum_fill_nonnursery
              ___SCMOBJ dst = ___ARG2;
              ___WORD start = ___INT(___ARG3);
              ___WORD max_n = ___INT(___ARG4);
-             ___WORD mask = ___INT(dqb[1]);
-             ___SCMOBJ slots = dqb[3];
              ___WORD *tvec = ___BODY_AS(dqb[4], ___tVECTOR);
              ___WORD *bvec = ___BODY_AS(dqb[5], ___tVECTOR);
-             ___WORD *svec = ___BODY_AS(slots, ___tVECTOR);
-             ___WORD *dvec = ___BODY_AS(dst, ___tVECTOR);
              ___VOLATILE ___WORD *tp = ___CAST(___VOLATILE ___WORD*, &tvec[0]);
              ___VOLATILE ___WORD *bp = ___CAST(___VOLATILE ___WORD*, &bvec[0]);
              ___WORD got = 0;
              ___WORD t_peek = ___INT(___atomic_word_load(tp, 0));
              ___WORD b_peek = ___INT(___atomic_word_load(bp, 0));
              if (t_peek < b_peek) {
+               ___WORD mask = ___INT(dqb[1]);
+               ___WORD *svec = ___BODY_AS(dqb[3], ___tVECTOR);
+               ___WORD *dvec = ___BODY_AS(dst, ___tVECTOR);
                int attempt;
-               for (attempt = 0; attempt < 4 && got == 0; attempt++) {
+               for (attempt = 0; attempt < 3 && got == 0; attempt++) {
                  ___WORD t = ___INT(___atomic_word_load(tp, 4));
                  ___WORD b = ___INT(___atomic_word_load(bp, 4));
                  if (t >= b) break;
@@ -1075,8 +1109,12 @@ static ___CONC_NOINLINE void ct_fixnum_fill_nonnursery
                          got++;
                          t++;
                        } else {
-                         if (got > 0 || ___INT(prev_t) >= b) break;
-                         if (attempt < 3)
+                         ___WORD pt = ___INT(prev_t);
+                         if (got > 0 || pt >= b || (b - pt) <= 1 || (pt - t) > 1) {
+                           attempt = 3;
+                           break;
+                         }
+                         if (attempt < 2)
                            ___gc_cas_contention_backoff(___ps, tp, 1);
                          break;
                        }

@@ -313,6 +313,217 @@ ___HIDDEN void census_drain(___collector_worker *work)
   }
 }
 
+/* Validate a bounded raw continuation break chain starting at `cf` without
+ * mutating source words or scan bits, accumulating exact copied frame destination
+ * words, maximum frame request, and frame count for fast parallel GC admission. */
+___HIDDEN int validate_raw_break_chain(___collector_worker *work,
+                                       ___SIZE_TS source_offset,
+                                       ___WORD cf,
+                                       ___SIZE_TS *dest_words_io,
+                                       ___SIZE_TS *max_req_io,
+                                       ___SIZE_TS *frames_io)
+{
+  ___WORD *cap_past = 0;
+  ___WORD cap_ra = 0;
+  int cap_carry = 0;
+  int cap_steps = 0;
+  while (___FIXNUMP(cf) && cf != ___END_OF_CONT_MARKER)
+    {
+      ___WORD *ctop = ___CAST(___WORD*, cf);
+      ___WORD *cbase, *known_break, next;
+      ___frame_descriptor cd;
+      ___SIZE_TS chw = 0, cwords, req;
+      int at_break;
+      if (++cap_steps > 64 ||
+          !read_source_stack_frame(work, ctop, source_offset, cap_past,
+                                   &cap_ra, cap_carry, &cd, &chw, &known_break))
+        return 0;
+      cwords = ___FRAME_SPACE(cd.fs);
+      if (cwords <= 0 || cwords > chw)
+        return 0;
+      cbase = ctop + cwords;
+      next = ___FP_STK(cbase, cd.link + 1);
+      if (!source_break_agrees(cbase, known_break, next))
+        return 0;
+      if (___FIXNUMP(next))
+        break;
+      at_break = (next == ___GSTATE->handler_break);
+      if (at_break && chw - cwords <= ___BREAK_FRAME_NEXT)
+        return 0;
+      req = cd.fs + ___FRAME_EXTRA_SLOTS + 1;
+      if (req <= 0 || req > (___MSECTION_SIZE >> 1) - 3)
+        return 0;
+      if (dest_words_io && !census_checked_add(dest_words_io, req))
+        return 0;
+      if (max_req_io && req > *max_req_io)
+        *max_req_io = req;
+      if (frames_io)
+        (*frames_io)++;
+      if (at_break)
+        {
+          cf = ___FP_STK(cbase, -___BREAK_FRAME_NEXT);
+          cap_carry = 0;
+          cap_past = 0;
+        }
+      else
+        {
+          cf = ___CAST(___WORD, cbase);
+          cap_ra = next;
+          cap_carry = 1;
+          cap_past = known_break;
+        }
+    }
+  return 1;
+}
+
+/* Frame-validate every published raw continuation span recorded in a section's
+ * raw_marks bitmap in O(raw_spans) time. Fails closed (returns 0 -> full census)
+ * on any non-live claim, span-count/alignment/bounds mismatch, malformed or
+ * overlapping mark pairing, undecodable frame, fixnum link inside an uncopied
+ * span, break-link disagreement, or invalid break-chain target. Accumulates the
+ * exact unclamped destination word upper bound, max frame request, and frame count. */
+___HIDDEN int validate_section_raw_marks_fast(___collector_worker *work,
+                                              ___msection *section,
+                                              ___SIZE_TS src_off,
+                                              ___SIZE_TS source_offset,
+                                              ___SIZE_TS half_words,
+                                              ___SIZE_TS *raw_dest_words_out,
+                                              ___SIZE_TS *max_stack_words_io,
+                                              ___SIZE_TS *frames_io)
+{
+  const section_claim *cl = section_claim_at(section, src_off);
+  const unsigned char *marks = cl->raw_marks;
+  const unsigned char *expected_marks;
+  ___WORD *half_base = section->base + src_off;
+  ___WORD *half_past = half_base + half_words;
+  ___SIZE_TS lo_idx, hi_idx, idx;
+  ___SIZE_TS dest_words = 0;
+  int open_span = 0;
+  ___WORD *span_start = 0;
+  unsigned seen_spans = 0;
+
+  *raw_dest_words_out = 0;
+  if (marks == 0)
+    return 1;
+  if (src_off != source_offset || !source_claim_is_live(cl))
+    return 0;
+  if (cl->raw_live_spans == 0 || cl->raw_live_spans > 64)
+    return 0;
+  expected_marks = ___CAST(unsigned char*, section_claim_at(section, 0) + 2)
+    + (src_off ? RAW_STACK_MAP_BYTES : 0);
+  if (marks != expected_marks)
+    return 0;
+  if (cl->raw_low == 0 || cl->raw_high == 0 ||
+      (___CAST(___UWORD, cl->raw_low) & (___WS - 1)) != 0 ||
+      (___CAST(___UWORD, cl->raw_high) & (___WS - 1)) != 0 ||
+      cl->raw_low < half_base ||
+      cl->raw_low >= cl->raw_high ||
+      cl->raw_high >= half_past)
+    return 0;
+
+  lo_idx = cl->raw_low - half_base;
+  hi_idx = cl->raw_high - half_base;
+  if (raw_stack_mark_at(marks, lo_idx) != RAW_STACK_START ||
+      raw_stack_mark_at(marks, hi_idx) != RAW_STACK_END)
+    return 0;
+
+  idx = lo_idx;
+  while (idx <= hi_idx)
+    {
+      int mk;
+      if ((idx & 31) == 0 && hi_idx - idx >= 31)
+        {
+          ___U64 z;
+          memcpy(&z, &marks[idx >> 2], 8);
+          if (z == 0)
+            {
+              idx += 32;
+              continue;
+            }
+        }
+      if ((idx & 3) == 0 && hi_idx - idx >= 3 && marks[idx >> 2] == 0)
+        {
+          idx += 4;
+          continue;
+        }
+      mk = raw_stack_mark_at(marks, idx);
+      if (mk == 0)
+        {
+          idx++;
+          continue;
+        }
+      if (mk == RAW_STACK_START)
+        {
+          if (open_span)
+            return 0;
+          open_span = 1;
+          span_start = half_base + idx;
+        }
+      else if (mk == RAW_STACK_END)
+        {
+          ___WORD *span_end = half_base + idx;
+          ___WORD *top = span_start;
+          ___WORD ra = 0;
+          int carry = 0;
+          int reached_end = 0;
+          if (!open_span || top == 0 || top >= span_end)
+            return 0;
+          open_span = 0;
+          seen_spans++;
+          if (seen_spans > cl->raw_live_spans)
+            return 0;
+          while (top < span_end)
+            {
+              ___frame_descriptor d;
+              ___SIZE_TS words, req;
+              ___WORD *base, next;
+              if (!decode_source_stack_frame(top, span_end - top, &ra, carry, &d))
+                return 0;
+              words = ___FRAME_SPACE(d.fs);
+              if (words <= 0 || words > span_end - top)
+                return 0;
+              base = top + words;
+              next = ___FP_STK(base, d.link + 1);
+              if (___FIXNUMP(next) || !source_break_agrees(base, span_end, next))
+                return 0;
+              req = d.fs + ___FRAME_EXTRA_SLOTS + 1;
+              if (req <= 0 || req > half_words - 3)
+                return 0;
+              if (!census_checked_add(&dest_words, req))
+                return 0;
+              if (req > *max_stack_words_io)
+                *max_stack_words_io = req;
+              if (frames_io)
+                (*frames_io)++;
+              if (base == span_end)
+                {
+                  if (half_past - base <= ___BREAK_FRAME_NEXT)
+                    return 0;
+                  if (!validate_raw_break_chain(work, source_offset,
+                                                ___FP_STK(base, -___BREAK_FRAME_NEXT),
+                                                &dest_words, max_stack_words_io, 0))
+                    return 0;
+                  reached_end = 1;
+                  break;
+                }
+              top = base;
+              ra = next;
+              carry = 1;
+            }
+          if (!reached_end)
+            return 0;
+        }
+      else
+        return 0;
+      idx++;
+    }
+
+  if (open_span != 0 || seen_spans != cl->raw_live_spans)
+    return 0;
+  *raw_dest_words_out = dest_words;
+  return 1;
+}
+
 ___HIDDEN int plan_copy_round(___processor_state ps, ___SIZE_TS requested_words_still)
 {
   ___virtual_machine_state vm=___VMSTATE_FROM_PSTATE(ps);
@@ -368,9 +579,13 @@ ___HIDDEN int plan_copy_round(___processor_state ps, ___SIZE_TS requested_words_
       ___SIZE_TS actual_words = 0;
       ___SIZE_TS total_stack_words = 0;
       ___SIZE_TS max_stack_words = ___MSECTION_BIGGEST + 4;
+      ___SIZE_TS fast_frames = 0;
       int total_secs = 0;
       int fast_ok = 1;
       int k_upper = 0;
+
+      work->sec_cache_epoch_ = 0;
+      work->sec_cache_nb_sections_ = -1;
 
       if (g->is_minor)
         {
@@ -382,15 +597,14 @@ ___HIDDEN int plan_copy_round(___processor_state ps, ___SIZE_TS requested_words_
                     {
                       ___SIZE_TS src_off = section->gc_src_offset;
                       section_claim *cl = section_claim_at(section, src_off);
-                      ___WORD *half_base = section->base + src_off;
-                      ___WORD *half_past = half_base + half_words;
                       ___SIZE_TS u = section->mature_words;
                       ___SIZE_TS sec_extra_stack = 0;
-                      if (cl->raw_marks != 0)
+                      ___SIZE_TS raw_dest_words = 0;
+                      if (cl->raw_marks != 0 &&
+                          !validate_section_raw_marks_fast(work, section, src_off, c->source_offset,
+                                                           half_words, &raw_dest_words,
+                                                           &max_stack_words, &fast_frames))
                         {
-                          /* Fast-admission only validates active processor stacks,
-                           * not heap-reachable captured continuations; fall back to
-                           * census when any section carries raw continuation marks. */
                           fast_ok = 0;
                           break;
                         }
@@ -419,7 +633,12 @@ ___HIDDEN int plan_copy_round(___processor_state ps, ___SIZE_TS requested_words_
 #if ___WS == 4
                       u = u + (u >> 1);
 #endif
-                      actual_words += u;
+                      if (!census_checked_add(&actual_words, u) ||
+                          !census_checked_add(&actual_words, raw_dest_words))
+                        {
+                          fast_ok = 0;
+                          break;
+                        }
                       total_secs++;
                     }
                   if (section == g->old_mature_tail)
@@ -433,12 +652,13 @@ ___HIDDEN int plan_copy_round(___processor_state ps, ___SIZE_TS requested_words_
               ___WORD *half_base = section->base + c->source_offset;
               ___WORD *half_past = half_base + half_words;
               ___SIZE_TS sec_extra_stack = 0;
+              ___SIZE_TS raw_dest_words = 0;
               total_secs++;
-              if (cl->raw_marks != 0)
+              if (cl->raw_marks != 0 &&
+                  !validate_section_raw_marks_fast(work, section, c->source_offset, c->source_offset,
+                                                   half_words, &raw_dest_words,
+                                                   &max_stack_words, &fast_frames))
                 {
-                  /* Fast-admission only validates active processor stacks,
-                   * not heap-reachable captured continuations; fall back to census
-                   * when any section carries raw continuation marks. */
                   fast_ok = 0;
                   break;
                 }
@@ -482,11 +702,21 @@ ___HIDDEN int plan_copy_round(___processor_state ps, ___SIZE_TS requested_words_
                             }
                         }
                     }
-                  actual_words += used;
+                  if (!census_checked_add(&actual_words, used) ||
+                      !census_checked_add(&actual_words, raw_dest_words))
+                    {
+                      fast_ok = 0;
+                      break;
+                    }
                 }
-              else if (sec_extra_stack > 0)
+              else if (sec_extra_stack > 0 || raw_dest_words > 0)
                 {
-                  actual_words += sec_extra_stack;
+                  if (!census_checked_add(&actual_words, sec_extra_stack) ||
+                      !census_checked_add(&actual_words, raw_dest_words))
+                    {
+                      fast_ok = 0;
+                      break;
+                    }
                 }
               if (section == alloc_msection)
                 break;
@@ -502,12 +732,13 @@ ___HIDDEN int plan_copy_round(___processor_state ps, ___SIZE_TS requested_words_
               ___WORD *half_base = section->base + src_off;
               ___WORD *half_past = half_base + half_words;
               ___SIZE_TS sec_extra_stack = 0;
+              ___SIZE_TS raw_dest_words = 0;
               total_secs++;
-              if (cl->raw_marks != 0)
+              if (cl->raw_marks != 0 &&
+                  !validate_section_raw_marks_fast(work, section, src_off, c->source_offset,
+                                                   half_words, &raw_dest_words,
+                                                   &max_stack_words, &fast_frames))
                 {
-                  /* Fast-admission only validates active processor stacks,
-                   * not heap-reachable captured continuations; fall back to census
-                   * when any section carries raw continuation marks. */
                   fast_ok = 0;
                   break;
                 }
@@ -539,7 +770,12 @@ ___HIDDEN int plan_copy_round(___processor_state ps, ___SIZE_TS requested_words_
 #if ___WS == 4
                   u = u + (u >> 1);
 #endif
-                  actual_words += u;
+                  if (!census_checked_add(&actual_words, u) ||
+                      !census_checked_add(&actual_words, raw_dest_words))
+                    {
+                      fast_ok = 0;
+                      break;
+                    }
                 }
               else if (cl->heap_used != 0)
                 {
@@ -569,17 +805,25 @@ ___HIDDEN int plan_copy_round(___processor_state ps, ___SIZE_TS requested_words_
                             }
                         }
                     }
-                  actual_words += used;
+                  if (!census_checked_add(&actual_words, used) ||
+                      !census_checked_add(&actual_words, raw_dest_words))
+                    {
+                      fast_ok = 0;
+                      break;
+                    }
                 }
-              else if (sec_extra_stack > 0)
+              else if (sec_extra_stack > 0 || raw_dest_words > 0)
                 {
-                  actual_words += sec_extra_stack;
+                  if (!census_checked_add(&actual_words, sec_extra_stack) ||
+                      !census_checked_add(&actual_words, raw_dest_words))
+                    {
+                      fast_ok = 0;
+                      break;
+                    }
                 }
             }
         }
 
-      work->sec_cache_epoch_ = 0;
-      work->sec_cache_nb_sections_ = -1;
       for (i = 0; i < n && fast_ok; i++)
         {
           int gate = capture_continuation_source(&round->members[i], c->source_offset, &round->resume[i]);
@@ -611,58 +855,11 @@ ___HIDDEN int plan_copy_round(___processor_state ps, ___SIZE_TS requested_words_
                 top = base;
                 carry = 1;
               }
-            if (fast_ok)
-              {
-                ___WORD cf = ___FP_STK(logical_past, -___BREAK_FRAME_NEXT);
-                ___WORD *cap_past = 0;
-                ___WORD cap_ra = 0;
-                int cap_carry = 0;
-                int cap_steps = 0;
-                while (___FIXNUMP(cf) && cf != ___END_OF_CONT_MARKER)
-                  {
-                    ___WORD *ctop = ___CAST(___WORD*, cf);
-                    ___WORD *cbase, *known_break, next;
-                    ___frame_descriptor cd;
-                    ___SIZE_TS chw = 0, cwords;
-                    int at_break;
-                    if (++cap_steps > 64 ||
-                        !read_source_stack_frame(work, ctop, c->source_offset, cap_past,
-                                                 &cap_ra, cap_carry, &cd, &chw, &known_break))
-                      {
-                        fast_ok = 0;
-                        break;
-                      }
-                    cwords = ___FRAME_SPACE(cd.fs);
-                    cbase = ctop + cwords;
-                    next = ___FP_STK(cbase, cd.link + 1);
-                    if (!source_break_agrees(cbase, known_break, next))
-                      {
-                        fast_ok = 0;
-                        break;
-                      }
-                    if (___FIXNUMP(next))
-                      break;
-                    at_break = (next == ___GSTATE->handler_break);
-                    if (at_break && chw - cwords <= ___BREAK_FRAME_NEXT)
-                      {
-                        fast_ok = 0;
-                        break;
-                      }
-                    if (at_break)
-                      {
-                        cf = ___FP_STK(cbase, -___BREAK_FRAME_NEXT);
-                        cap_carry = 0;
-                        cap_past = 0;
-                      }
-                    else
-                      {
-                        cf = ___CAST(___WORD, cbase);
-                        cap_ra = next;
-                        cap_carry = 1;
-                        cap_past = known_break;
-                      }
-                  }
-              }
+            if (fast_ok &&
+                !validate_raw_break_chain(work, c->source_offset,
+                                          ___FP_STK(logical_past, -___BREAK_FRAME_NEXT),
+                                          &actual_words, &max_stack_words, &fast_frames))
+              fast_ok = 0;
           }
           if (!fast_ok)
             break;
@@ -672,8 +869,10 @@ ___HIDDEN int plan_copy_round(___processor_state ps, ___SIZE_TS requested_words_
         }
       if (fast_ok && max_stack_words < capacity)
         {
-          ___SIZE_TS upper_small = actual_words + 2 * total_stack_words;
-          if (total_secs <= 1024 &&
+          ___SIZE_TS upper_small = actual_words;
+          if (total_stack_words <= ___CAST(___SIZE_TS, ___MAX_FIX) / 2 &&
+              census_checked_add(&upper_small, 2 * total_stack_words) &&
+              total_secs <= 1024 &&
               ___gc_copy_section_bound(w, upper_small, max_stack_words, 0,
                                        capacity, ___MSECTION_CHUNK, &k_upper))
             {
@@ -705,6 +904,7 @@ ___HIDDEN int plan_copy_round(___processor_state ps, ___SIZE_TS requested_words_
                 {
                   c->source_words = upper_small;
                   c->destination_words = upper_small;
+                  c->frames = fast_frames;
                   c->small_words = upper_small;
                   c->small_max = max_stack_words;
                   c->large_count = 0;

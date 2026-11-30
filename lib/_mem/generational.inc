@@ -537,6 +537,11 @@ ___SCMOBJ val;)
   if (___ps == 0 || !___MEM_ALLOCATED(obj) || slot_ptr == 0)
     return;
 
+  head = ___WORD_LOAD_RELAXED(&___BODY0(obj)[-1]);
+  htyp = ___HD_TYP(head);
+  if (htyp == ___PERM)
+    return;
+
   vm = ___VMSTATE_FROM_PSTATE(___ps);
   if (vm == 0)
     return;
@@ -549,9 +554,6 @@ ___SCMOBJ val;)
       val_in_local_nursery = (va - lo < hi - lo);
     }
 
-  head = ___WORD_LOAD_RELAXED(&___BODY0(obj)[-1]);
-  htyp = ___HD_TYP(head);
-
   if (htyp == ___MOVABLE0)
     {
       ___UWORD addr = ___CAST(___UWORD, slot_ptr);
@@ -559,27 +561,32 @@ ___SCMOBJ val;)
       if (sec == 0)
         {
           /* Target is in a young nursery (e.g. another processor's nursery):
-           * cannot create a mature->young edge; only flag local escape if needed. */
-          if (val_in_local_nursery)
+           * cannot create a mature->young edge; skip cold value classification
+           * once both local escape flags are already latched. */
+          if (___ps->mem.local_young_escaped_ == 0 ||
+              ___ps->mem.local_still_escaped_ == 0)
             {
-              ___ps->mem.local_young_escaped_ = 1;
-              if (___ps->mem.local_still_escaped_ == 0) ___ps->mem.local_still_escaped_ = 1;
-            }
-          else if (___MEM_ALLOCATED(val))
-            {
-              ___WORD vhead = ___WORD_LOAD_RELAXED(&___BODY0(val)[-1]);
-              int vtyp = ___HD_TYP(vhead);
-              if (vtyp == ___MOVABLE0 &&
-                  wb_find_mature_section(___ps, vm, ___CAST(___UWORD, ___BODY0(val))) == 0)
+              if (val_in_local_nursery)
                 {
                   ___ps->mem.local_young_escaped_ = 1;
-                  if (___ps->mem.local_still_escaped_ == 0) ___ps->mem.local_still_escaped_ = 1;
+                  ___ps->mem.local_still_escaped_ = 1;
                 }
+              else if (___MEM_ALLOCATED(val))
+                {
+                  ___WORD vhead = ___WORD_LOAD_RELAXED(&___BODY0(val)[-1]);
+                  int vtyp = ___HD_TYP(vhead);
+                  if (vtyp == ___MOVABLE0 &&
+                      wb_find_mature_section(___ps, vm, ___CAST(___UWORD, ___BODY0(val))) == 0)
+                    {
+                      ___ps->mem.local_young_escaped_ = 1;
+                      ___ps->mem.local_still_escaped_ = 1;
+                    }
 #ifndef ___USE_HANDLES
-              else if (vtyp == ___STILL &&
-                       (___WORD_LOAD_RELAXED(&(___BODY0(val) - ___STILL_BODY)[___STILL_DIRTY]) & ___STILL_FLAG_YOUNG) != 0)
-                if (___ps->mem.local_still_escaped_ == 0) ___ps->mem.local_still_escaped_ = 1;
+                  else if (vtyp == ___STILL &&
+                           (___WORD_LOAD_RELAXED(&(___BODY0(val) - ___STILL_BODY)[___STILL_DIRTY]) & ___STILL_FLAG_YOUNG) != 0)
+                    ___ps->mem.local_still_escaped_ = 1;
 #endif
+                }
             }
           if (___ps->mem.local_young_escaped_ != 0 &&
               ___ps->mem.local_still_escaped_ != 0)
@@ -630,7 +637,8 @@ ___SCMOBJ val;)
           ___CAST(___SIZE_TS, (addr - ___CAST(___UWORD, sec->base)) / ___WS);
         ___SIZE_TS card_word_base =
           (word_off >> ___GC_CARD_SHIFT_WORDS) << ___GC_CARD_SHIFT_WORDS;
-        static_mark_dirty_section(sec);
+        if (___EXPECT_FALSE(vm->mem.nb_msections_static_ > 0))
+          static_mark_dirty_section(sec);
         ___gc_card_mark_in_section(sec, section_card_bits(sec), word_off,
                                    ___MSECTION_SIZE, &___ps->mem.card_hints_);
         ___ps->mem.wb_last_card_lo_ = ___CAST(___UWORD, sec->base + card_word_base);
@@ -644,17 +652,21 @@ ___SCMOBJ val;)
       ___WORD *base = ___BODY0(obj) - ___STILL_BODY;
       if ((___WORD_LOAD_RELAXED(&base[___STILL_DIRTY]) & ___STILL_FLAG_YOUNG) != 0)
         {
-          if (val_in_local_nursery)
+          if (___ps->mem.local_young_escaped_ == 0 ||
+              ___ps->mem.local_still_escaped_ == 0)
             {
-              ___ps->mem.local_young_escaped_ = 1;
-              if (___ps->mem.local_still_escaped_ == 0) ___ps->mem.local_still_escaped_ = 1;
-            }
-          else if (___MEM_ALLOCATED(val))
-            {
-              ___WORD vhead = ___WORD_LOAD_RELAXED(&___BODY0(val)[-1]);
-              if (___HD_TYP(vhead) == ___STILL &&
-                  (___WORD_LOAD_RELAXED(&(___BODY0(val) - ___STILL_BODY)[___STILL_DIRTY]) & ___STILL_FLAG_YOUNG) != 0)
-                if (___ps->mem.local_still_escaped_ == 0) ___ps->mem.local_still_escaped_ = 1;
+              if (val_in_local_nursery)
+                {
+                  ___ps->mem.local_young_escaped_ = 1;
+                  ___ps->mem.local_still_escaped_ = 1;
+                }
+              else if (___ps->mem.local_still_escaped_ == 0 && ___MEM_ALLOCATED(val))
+                {
+                  ___WORD vhead = ___WORD_LOAD_RELAXED(&___BODY0(val)[-1]);
+                  if (___HD_TYP(vhead) == ___STILL &&
+                      (___WORD_LOAD_RELAXED(&(___BODY0(val) - ___STILL_BODY)[___STILL_DIRTY]) & ___STILL_FLAG_YOUNG) != 0)
+                    ___ps->mem.local_still_escaped_ = 1;
+                }
             }
           if (___ps->mem.local_young_escaped_ != 0 &&
               ___ps->mem.local_still_escaped_ != 0)
