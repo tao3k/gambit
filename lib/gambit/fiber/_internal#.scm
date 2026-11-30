@@ -333,8 +333,6 @@
   %th-compact!
   %th-push!
   %th-pop!
-  %timed-entry-claim!
-  %timed-entry-timeout!
   %timer-fire-node!
   %timer-loop
   %sched-init-timer-shard!
@@ -343,6 +341,18 @@
   %timer-cancel!
   %timer-shutdown!
   %sleep-park-cont!
+))
+
+(##namespace ("gambit/fiber/waiter#"
+  %waiter-est-claim!
+  %waiter-est-timeout!
+  %waiter-est-park!
+  %timed-entry-claim!
+  %timed-entry-timeout!
+  %timed-entry-park!
+  %wake-select-list!
+  %wake-waiter-list!
+  %drain-mixed-waiters!
 ))
 
 (##namespace ("gambit/fiber/select#"

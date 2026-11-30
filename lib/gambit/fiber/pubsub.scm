@@ -60,11 +60,7 @@
     (%fwatch-sel-rx-set! w '())
     (%fxatom-set-seq! (%fwatch-sel-cnt w) 0)
     (%spin-unlock! slock)
-    (let wake ((ss sels))
-      (if (pair? ss)
-          (begin
-            (%ch-sel-wake-entry! (car ss))
-            (wake (cdr ss)))))))
+    (%wake-select-list! sels)))
 
 ;; Wait-free non-blocking receive helper for fiber-select: returns the new
 ;; snapshot value (refreshing `fiber-watch-borrow`), #!eof iff closed with no
@@ -491,11 +487,7 @@
     (%fbc-sel-rx-set! bc '())
     (%fxatom-set-seq! (%fbc-sel-cnt bc) 0)
     (%spin-unlock! slock)
-    (let wake ((ss sels))
-      (if (pair? ss)
-          (begin
-            (%ch-sel-wake-entry! (car ss))
-            (wake (cdr ss)))))))
+    (%wake-select-list! sels)))
 
 (define (fiber-broadcast-closed? bc)
   (if (not (fiber-broadcast? bc))

@@ -75,19 +75,7 @@
 ;; Claims an entry without waking yet: returns %fiber-k if CAS 1->2 won,
 ;; 'early if CAS 0->3 won, or #f if already claimed/timed out.
 (define (%fnot-claim-entry! entry)
-  (let ((st (car entry)))
-    (let loop ()
-      (let ((s (%fxatom-load-seq st)))
-        (cond
-          ((fx= s 1)
-           (if (fx= (%fxatom-cas-seq! st 1 2) 1)
-               (cdr entry)
-               (loop)))
-          ((fx= s 0)
-           (if (fx= (%fxatom-cas-seq! st 0 3) 0)
-               'early
-               (loop)))
-          (else #f))))))
+  (%waiter-est-claim! (car entry) (cdr entry)))
 
 (define (%fnot-unlink! n entry)
   (let ((lock (%fnot-lock n))

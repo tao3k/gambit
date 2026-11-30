@@ -1160,7 +1160,50 @@
          (fiber-join-set-spawn! js (lambda () (fiber-oneshot-recv! gate) 'late))
          (test-equal 'all-to (fiber-join-set-join-all! js 0.008 'all-to))
          (fiber-oneshot-send! gate #t)
-         (test-equal '(late) (fiber-join-set-join-all! js 2.0 'to)))))
+         (test-equal '(late) (fiber-join-set-join-all! js 2.0 'to))))
+
+     ;; Unified waiter kernel mixed-queue wake & close-drain regression:
+     ;; concurrently parks untimed, timed, and select waiters across unbounded
+     ;; channels, join-sets, semaphores, notify, watch, and broadcast.
+     (let ((uch (make-fiber-unbounded-channel)))
+       (with-nursery
+        (lambda (nu)
+          (let ((t1 (fiber-async (lambda () (fiber-unbounded-recv! uch)) nu))
+                (t2 (fiber-async (lambda () (fiber-unbounded-recv-timeout! uch 0.002 'to)) nu))
+                (t3 (fiber-async (lambda () (fiber-unbounded-recv-timeout! uch 2.0 'to)) nu))
+                (t4 (fiber-async (lambda () (fiber-select (recv: uch (v) v))) nu)))
+            (test-equal 'to (fiber-await t2))
+            (fiber-sleep! 0.005)
+            (fiber-unbounded-close! uch)
+            (test-equal #!eof (fiber-await t1))
+            (test-equal #!eof (fiber-await t3))
+            (test-equal #!eof (fiber-await t4))))))
+
+     (let ((sem (make-fiber-semaphore 0))
+           (ntf (make-fiber-notify))
+           (wch (make-fiber-watch 0))
+           (bc  (make-fiber-broadcast 8)))
+       (let ((wrx (fiber-watch-subscribe wch))
+             (brx (fiber-broadcast-subscribe bc)))
+         (with-nursery
+          (lambda (nu)
+            (let ((s1 (fiber-async (lambda () (fiber-semaphore-acquire-timeout! sem 0.002)) nu))
+                  (s2 (fiber-async (lambda () (fiber-semaphore-acquire-timeout! sem 2.0)) nu))
+                  (n1 (fiber-async (lambda () (fiber-notify-wait! ntf 0.002)) nu))
+                  (n2 (fiber-async (lambda () (fiber-notify-wait! ntf 2.0)) nu))
+                  (w1 (fiber-async (lambda () (fiber-select (recv: wrx (v) v))) nu))
+                  (b1 (fiber-async (lambda () (fiber-select (recv: brx (v) v))) nu)))
+              (test-equal #f (fiber-await s1))
+              (test-equal #f (fiber-await n1))
+              (fiber-sleep! 0.005)
+              (fiber-semaphore-release! sem 1)
+              (fiber-notify-one! ntf)
+              (fiber-watch-send! wch 77)
+              (fiber-broadcast-send! bc 88)
+              (test-equal #t (fiber-await s2))
+              (test-equal #t (fiber-await n2))
+              (test-equal 77 (fiber-await w1))
+              (test-equal 88 (fiber-await b1))))))))
    workers: w))
 
 ;;;============================================================================
