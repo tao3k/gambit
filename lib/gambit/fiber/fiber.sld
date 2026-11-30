@@ -154,7 +154,9 @@
     with-fiber-write-lock
 
     fiber-join-all
+    fiber-join-all-timeout
     fiber-race
+    fiber-race-timeout
     fiber-map
     fiber-for-each
 
@@ -226,6 +228,7 @@
     fiber-pool-submit!
     fiber-pool-try-submit!
     fiber-pool-submit-timeout!
+    fiber-pool-submit-batch!
     fiber-pool-close!
     with-fiber-pool
 
@@ -258,7 +261,7 @@
           (if (##not (##pair? (##cdr forms)))
               (##raise-expression-parsing-exception 'ill-formed-special-form src)
               (let loop ((cs (##cdr forms)) (idx 0) (clauses '())
-                         (def-body #f) (to-secs #f) (to-body #f))
+                         (def-body #f) (to-secs #f) (to-body #f) (biased? #f))
                 (if (##null? cs)
                     (let ((rev-clauses (##reverse clauses))
                           (k idx))
@@ -274,7 +277,8 @@
                                                        ''() #f to-secs
                                                        (##list 'lambda '()
                                                                (##list 'values -2
-                                                                       (##cons 'begin to-body)))))
+                                                                       (##cons 'begin to-body)))
+                                                       (if biased? #t #f)))
                                        (##list 'lambda (##list idx-sym val-sym) val-sym))))
                             (else
                              (##raise-expression-parsing-exception 'ill-formed-special-form src)))
@@ -338,18 +342,19 @@
                                                                      ops-expr #f to-sym
                                                                      (##list 'lambda '()
                                                                              (##list 'values -2
-                                                                                     (##cons 'begin to-body)))))
+                                                                                     (##cons 'begin to-body)))
+                                                                     (if biased? #t #f)))
                                                      (##list 'lambda (##list idx-sym val-sym) slow-dispatch))))
                                     (else
                                      (##list 'call-with-values
                                              (##list 'lambda '()
-                                                     (##list 'gambit/fiber#fiber-select-ops ops-expr #f #f #f))
+                                                     (##list 'gambit/fiber#fiber-select-ops ops-expr #f #f #f (if biased? #t #f)))
                                              (##list 'lambda (##list idx-sym val-sym) slow-dispatch)))))
                                  (lp-sym (##gensym 'sel-lp))
                                  (step-sym (##gensym 'sel-step))
                                  (cur-sym (##gensym 'sel-cur))
                                  (v-sym (##gensym 'sel-v))
-                                 (start-expr (if (##fx= k 1) 0 (##list 'gambit/fiber/select#%select-fast-start k)))
+                                 (start-expr (if (or biased? (##fx= k 1)) 0 (##list 'gambit/fiber/select#%select-fast-start k)))
                                  (poll-cases
                                   (let plp ((xs rev-clauses))
                                     (let* ((cl (##car xs))
@@ -407,18 +412,24 @@
                     (let ((c (##source-code (##car cs))))
                       (cond
                         ((and (##pair? c)
+                              (##eq? (##desourcify (##car c)) 'biased:)
+                              (##null? (##cdr c)))
+                         (if biased?
+                             (##raise-expression-parsing-exception 'ill-formed-special-form src)
+                             (loop (##cdr cs) idx clauses def-body to-secs to-body #t)))
+                        ((and (##pair? c)
                               (##eq? (##desourcify (##car c)) 'default:)
                               (##pair? (##cdr c)))
                          (if (or def-body to-secs)
                              (##raise-expression-parsing-exception 'ill-formed-special-form src)
-                             (loop (##cdr cs) idx clauses (##cdr c) to-secs to-body)))
+                             (loop (##cdr cs) idx clauses (##cdr c) to-secs to-body biased?)))
                         ((and (##pair? c)
                               (##eq? (##desourcify (##car c)) 'timeout:)
                               (##pair? (##cdr c))
                               (##pair? (##cddr c)))
                          (if (or def-body to-secs)
                              (##raise-expression-parsing-exception 'ill-formed-special-form src)
-                             (loop (##cdr cs) idx clauses def-body (##cadr c) (##cddr c))))
+                             (loop (##cdr cs) idx clauses def-body (##cadr c) (##cddr c) biased?)))
                         ((and (##pair? c)
                               (##eq? (##desourcify (##car c)) 'recv:)
                               (##pair? (##cdr c))
@@ -432,7 +443,7 @@
                                      (##fx+ idx 1)
                                      (##cons (##cons idx (##cons 'recv (##cons (##gensym 'sel-ch) (##cons ch-expr (##cons bind body)))))
                                              clauses)
-                                     def-body to-secs to-body)
+                                     def-body to-secs to-body biased?)
                                (##raise-expression-parsing-exception 'ill-formed-special-form src))))
                         ((and (##pair? c)
                               (##eq? (##desourcify (##car c)) 'send:)
@@ -449,7 +460,7 @@
                                      (##fx+ idx 1)
                                      (##cons (##cons idx (##cons 'send (##cons (##gensym 'sel-ch) (##cons ch-expr (##cons (##gensym 'sel-sv) (##cons val-expr body))))))
                                              clauses)
-                                     def-body to-secs to-body)
+                                     def-body to-secs to-body biased?)
                                (##raise-expression-parsing-exception 'ill-formed-special-form src))))
                         (else
                          (##raise-expression-parsing-exception 'ill-formed-special-form src)))))))))))

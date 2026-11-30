@@ -978,7 +978,121 @@
        (test-equal #t (fiber-pool-closed? pool))
        ;; Submitting to closed pool raises for both try-submit! and submit-timeout!
        (test-equal #t (with-exception-catcher (lambda (e) #t) (lambda () (fiber-pool-try-submit! pool (lambda () 1)) #f)))
-       (test-equal #t (with-exception-catcher (lambda (e) #t) (lambda () (fiber-pool-submit-timeout! pool (lambda () 1) 0.1) #f)))))
+       (test-equal #t (with-exception-catcher (lambda (e) #t) (lambda () (fiber-pool-submit-timeout! pool (lambda () 1) 0.1) #f))))
+
+     ;; 11. Structured timeout combinators: `fiber-join-all-timeout` & `fiber-race-timeout`
+     (test-equal #t (with-exception-catcher (lambda (e) #t) (lambda () (fiber-join-all-timeout 'bad 0.1) #f)))
+     (test-equal #t (with-exception-catcher (lambda (e) #t) (lambda () (fiber-join-all-timeout (list 'bad) 0.1) #f)))
+     (test-equal #t (with-exception-catcher (lambda (e) #t) (lambda () (fiber-join-all-timeout '() -1) #f)))
+     (test-equal #t (with-exception-catcher (lambda (e) #t) (lambda () (fiber-race-timeout '() 0.1) #f)))
+     (test-equal #t (with-exception-catcher (lambda (e) #t) (lambda () (fiber-race-timeout 'bad 0.1) #f)))
+     (test-equal #t (with-exception-catcher (lambda (e) #t) (lambda () (fiber-race-timeout (list (lambda () 1)) -1) #f)))
+
+     ;; join-all-timeout: empty, 0-timeout, ordered results (including #f), fast-fail error, and timeout
+     (test-equal '() (fiber-join-all-timeout '() 0 'to))
+     (test-equal 'to0 (fiber-join-all-timeout (list (lambda () 1)) 0 'to0))
+     (test-equal (list 10 #f 30)
+                 (fiber-join-all-timeout
+                  (list (lambda () (fiber-yield) 10)
+                        (lambda () #f)
+                        (lambda () (fiber-yield) 30))
+                  2.0
+                  'to))
+     (let ((g (make-fiber-oneshot)))
+       (test-equal 'ja-boom
+                   (with-exception-catcher
+                    (lambda (e) e)
+                    (lambda ()
+                      (fiber-join-all-timeout
+                       (list (lambda () (fiber-oneshot-recv! g) 'slow)
+                             (lambda () (raise 'ja-boom)))
+                       2.0
+                       'to))))
+       (fiber-oneshot-send! g #t))
+     (let ((g (make-fiber-oneshot)))
+       (let ((res (fiber-join-all-timeout
+                   (list (lambda () 1)
+                         (lambda () (fiber-oneshot-recv! g) 2))
+                   0.008
+                   'ja-timeout)))
+         (fiber-oneshot-send! g #t)
+         (test-equal 'ja-timeout res)))
+
+     ;; race-timeout: 0-timeout, fastest wins (including #f), hedged survives partial errors, all-fail raises, timeout
+     (test-equal 'to0 (fiber-race-timeout (list (lambda () 1)) 0 'to0))
+     (let ((g (make-fiber-oneshot)))
+       (let ((res (fiber-race-timeout
+                   (list (lambda () (fiber-oneshot-recv! g) 'slow)
+                         (lambda () #f))
+                   2.0
+                   'to)))
+         (fiber-oneshot-send! g #t)
+         (test-equal #f res)))
+     (test-equal 'hedged-ok
+                 (fiber-race-timeout
+                  (list (lambda () (raise 'flaky-1))
+                        (lambda () (fiber-yield) (raise 'flaky-2))
+                        (lambda () (fiber-sleep! 0.006) 'hedged-ok))
+                  2.0
+                  'to))
+     (test-equal 'all-fail-err
+                 (with-exception-catcher
+                  (lambda (e) e)
+                  (lambda ()
+                    (fiber-race-timeout
+                     (list (lambda () (raise 'all-fail-err))
+                           (lambda () (fiber-yield) (raise 'all-fail-err)))
+                     2.0
+                     'to))))
+     (let ((g1 (make-fiber-oneshot))
+           (g2 (make-fiber-oneshot)))
+       (let ((res (fiber-race-timeout
+                   (list (lambda () (fiber-oneshot-recv! g1) 'a)
+                         (lambda () (fiber-oneshot-recv! g2) 'b))
+                   0.008
+                   'race-to)))
+         (fiber-oneshot-send! g1 #t)
+         (fiber-oneshot-send! g2 #t)
+         (test-equal 'race-to res)))
+
+     ;; 12. Batched worker pool submission (`fiber-pool-submit-batch!`)
+     (test-equal #t (with-exception-catcher (lambda (e) #t) (lambda () (fiber-pool-submit-batch! 'bad '()) #f)))
+     (let ((pool (make-fiber-pool 4 32)))
+       (test-equal #t (with-exception-catcher (lambda (e) #t) (lambda () (fiber-pool-submit-batch! pool 'bad) #f)))
+       (test-equal #t (with-exception-catcher (lambda (e) #t) (lambda () (fiber-pool-submit-batch! pool (list 'not-proc)) #f)))
+       (test-equal #t (with-exception-catcher (lambda (e) #t) (lambda () (fiber-pool-submit-batch! pool (vector 'not-proc)) #f)))
+       ;; Empty list & empty vector return matching empty container
+       (test-equal '() (fiber-pool-submit-batch! pool '()))
+       (test-equal '#() (fiber-pool-submit-batch! pool '#()))
+       ;; List submission preserving exact order across 80 jobs (> queue-cap=32!)
+       (let* ((thunks (let mk ((i 0) (acc '()))
+                        (if (fx= i 80)
+                            (reverse acc)
+                            (let ((idx i))
+                              (mk (fx+ i 1) (cons (lambda () (fx* idx 3)) acc))))))
+              (tasks (fiber-pool-submit-batch! pool thunks)))
+         (test-equal 80 (length tasks))
+         (let chk ((ts tasks) (i 0))
+           (if (pair? ts)
+               (begin
+                 (test-equal (fx* i 3) (fiber-await (car ts)))
+                 (chk (cdr ts) (fx+ i 1))))))
+       ;; Vector submission preserving exact order + exception isolation per job
+       (let* ((vthunks (vector (lambda () 'v0)
+                               (lambda () (raise 'v1-err))
+                               (lambda () #f)
+                               (lambda () 'v3)))
+              (vtasks (fiber-pool-submit-batch! pool vthunks)))
+         (test-equal #t (vector? vtasks))
+         (test-equal 4 (vector-length vtasks))
+         (test-equal 'v0 (fiber-await (vector-ref vtasks 0)))
+         (test-equal 'v1-err (with-exception-catcher (lambda (e) e) (lambda () (fiber-await (vector-ref vtasks 1)))))
+         (test-equal #f (fiber-await (vector-ref vtasks 2)))
+         (test-equal 'v3 (fiber-await (vector-ref vtasks 3))))
+       (fiber-pool-close! pool)
+       ;; Post-close batch submit raises even for empty batch
+       (test-equal #t (with-exception-catcher (lambda (e) #t) (lambda () (fiber-pool-submit-batch! pool '()) #f)))
+       (test-equal #t (with-exception-catcher (lambda (e) #t) (lambda () (fiber-pool-submit-batch! pool (vector (lambda () 1))) #f)))))
    workers: w))
 
 ;;;============================================================================

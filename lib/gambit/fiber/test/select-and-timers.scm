@@ -1292,6 +1292,97 @@
           (fiber-oneshot-send! tg #t)
           (fiber-await tsk)
           (fiber-oneshot-send! jsg #t)
-          (fiber-join-set-join-next! js)))))))
+          (fiber-join-set-join-next! js))))
+
+     ;; 19. Deterministic priority-ordered `(biased:)` in `fiber-select` & `fiber-select-ops`
+     (let ((hi (make-fiber-channel 32))
+           (mid (make-fiber-channel 32))
+           (lo (make-fiber-channel 32)))
+       ;; Fill all 3 channels: biased select MUST drain `hi` completely before `mid`, then `lo`!
+       (let fill ((i 0))
+         (if (fx< i 16)
+             (begin
+               (fiber-send! hi i)
+               (fiber-send! mid i)
+               (fiber-send! lo i)
+               (fill (fx+ i 1)))))
+       ;; 16 polls MUST ALL pick arm 0 (`hi`)!
+       (let chk ((i 0))
+         (if (fx< i 16)
+             (begin
+               (test-equal (cons 'hi i)
+                           (fiber-select
+                             (biased:)
+                             (recv: hi (v) (cons 'hi v))
+                             (recv: mid (v) (cons 'mid v))
+                             (recv: lo (v) (cons 'lo v))
+                             (default: 'empty)))
+               (chk (fx+ i 1)))))
+       ;; Next 16 polls MUST ALL pick arm 1 (`mid`) via procedural `fiber-select-ops ... #t`!
+       (let chk ((i 0))
+         (if (fx< i 16)
+             (begin
+               (call-with-values
+                (lambda ()
+                  (fiber-select-ops (list (cons 'recv hi) (cons 'recv mid) (cons 'recv lo))
+                                    #f #f #f #t))
+                (lambda (idx val)
+                  (test-equal 1 idx)
+                  (test-equal i val)))
+               (chk (fx+ i 1)))))
+       ;; Next 16 polls MUST ALL pick arm 2 (`lo`), then hit default!
+       (let chk ((i 0))
+         (if (fx< i 16)
+             (begin
+               (test-equal (cons 'lo i)
+                           (fiber-select
+                             (biased:)
+                             (recv: hi (v) (cons 'hi v))
+                             (recv: mid (v) (cons 'mid v))
+                             (recv: lo (v) (cons 'lo v))
+                             (default: 'empty)))
+               (chk (fx+ i 1)))))
+       (test-equal 'empty
+                   (fiber-select
+                     (biased:)
+                     (recv: hi (v) (cons 'hi v))
+                     (recv: mid (v) (cons 'mid v))
+                     (recv: lo (v) (cons 'lo v))
+                     (default: 'empty)))
+       ;; Shutdown-priority pattern: cancelled token arm 0 ALWAYS beats saturated work channel!
+       (let ((stop (make-fiber-cancel-token)))
+         (fiber-send! lo 'work-1)
+         (fiber-send! lo 'work-2)
+         (fiber-cancel-token-cancel! stop)
+         (let chk ((i 0))
+           (if (fx< i 10)
+               (begin
+                 (test-equal 'stopped
+                             (fiber-select
+                               (biased:)
+                               (recv: stop (_) 'stopped)
+                               (recv: lo (v) v)))
+                 (chk (fx+ i 1)))))
+         (test-equal 'work-1 (fiber-try-recv! lo 'missing))
+         (test-equal 'work-2 (fiber-try-recv! lo 'missing)))
+       ;; Blocking biased select with timeout: wakes cleanly on arm 1 when arm 0 stays empty
+       (let ((got 'unset)
+             (ready (make-fiber-oneshot)))
+         (with-nursery
+          (lambda (nu)
+            (fiber-spawn
+             (lambda ()
+               (fiber-oneshot-send! ready #t)
+               (set! got
+                     (fiber-select
+                       (biased:)
+                       (recv: hi (v) (cons 'hi v))
+                       (recv: mid (v) (cons 'mid v))
+                       (timeout: 2.0 'to))))
+             nu)
+            (fiber-oneshot-recv! ready)
+            (fiber-yield)
+            (fiber-send! mid 'late-mid)))
+         (test-equal '(mid . late-mid) got))))))
 
 ;;;============================================================================

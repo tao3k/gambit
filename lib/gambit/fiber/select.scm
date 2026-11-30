@@ -752,17 +752,19 @@
               ((and (eq? (caar rs) kind) (eq? (cdar rs) ch)) (loop (fx+ i 1) regs))
               (else (dup (cdr rs)))))))))
 
-;; Procedural multi-channel select:
+;; Procedural multi-channel select (fair rotating by default, or priority-biased):
 ;;   ops: list of `(cons 'recv ch)` or `(list 'send ch val)`
 ;;   default-thunk (optional): invoked when no op is immediately ready
 ;;   timeout-secs (optional): non-negative real timeout in seconds
 ;;   timeout-thunk (optional): invoked when timeout expires (defaults to (values -2 #f))
+;;   biased? (optional): when #t, always polls arms strictly in declaration order 0..n-1
 ;; Returns `(values idx val)` for the winning op (or default/timeout thunk result).
 (define (fiber-select-ops ops
                           #!optional
                           (default-thunk #f)
                           (timeout-secs #f)
-                          (timeout-thunk #f))
+                          (timeout-thunk #f)
+                          (biased? #f))
   (if (and default-thunk (not (procedure? default-thunk)))
       (error "fiber-select-ops: default-thunk must be a procedure or #f" default-thunk))
   (if (and timeout-secs (or (not (real? timeout-secs)) (< timeout-secs 0)))
@@ -815,7 +817,7 @@
                     (else
                      (error "fiber-select-ops: unknown op kind (expected 'recv or 'send)" kind))))
                 (vloop (cdr xs) (fx+ i 1)))))
-        (let ((start (%select-fast-start n)))
+        (let ((start (if biased? 0 (%select-fast-start n))))
           ;; Fast path: single non-blocking poll pass (zero regs/timer/park allocation)
           (call-with-values
            (lambda () (%select-try-poll! ops-vec n start))
@@ -832,7 +834,7 @@
                     (let ((regs (%select-build-regs ops-vec n))
                           (deadline (if timeout-secs (+ (real-time) timeout-secs) #f)))
                       (let ploop ((round 1) (aborts 0))
-                        (let ((rstart (fxremainder (fx+ start round) n)))
+                        (let ((rstart (if biased? 0 (fxremainder (fx+ start round) n))))
                           (if (%worker-ctx? (%carrier-wctx))
                               (let* ((entry (cons (%make-fxatom 0) #f))
                                      (timer-info (if deadline (cons deadline #f) #f))

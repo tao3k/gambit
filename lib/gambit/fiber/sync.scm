@@ -675,6 +675,105 @@
           win-val
           (raise first-err)))))
 
+;; Run a list of thunks concurrently with a relative deadline `timeout-secs`:
+;; returns results as a list in exact input order if all finish in time,
+;; re-raises the first exception immediately if any branch fails, or returns
+;; `timeout-val` (default #f) if `timeout-secs` expires first.
+(define (fiber-join-all-timeout thunks timeout-secs #!optional (timeout-val #f))
+  (if (or (not (real? timeout-secs)) (< timeout-secs 0))
+      (error "fiber-join-all-timeout: expected non-negative real timeout" timeout-secs))
+  (let ((count
+         (let chk ((xs thunks) (n 0))
+           (cond
+             ((null? xs) n)
+             ((and (pair? xs) (procedure? (car xs)))
+              (chk (cdr xs) (fx+ n 1)))
+             (else
+              (error "fiber-join-all-timeout: expected proper list of procedures" thunks))))))
+    (cond
+      ((fx= count 0) '())
+      ((= timeout-secs 0) timeout-val)
+      (else
+       (let ((results (make-vector count #f))
+             (rem (%make-fxatom count))
+             (done (make-fiber-promise)))
+         (let lp ((xs thunks) (i 0))
+           (if (pair? xs)
+               (let ((fn (car xs))
+                     (idx i))
+                 (fiber-spawn
+                  (lambda ()
+                    (let ((ok? #f)
+                          (val #f))
+                      (with-exception-catcher
+                       (lambda (e)
+                         (fiber-promise-fail! done e))
+                       (lambda ()
+                         (set! val (fn))
+                         (set! ok? #t)))
+                      (if ok?
+                          (begin
+                            (vector-set! results idx val)
+                            (if (fx= (%fxatom-sub-acqrel! rem 1) 1)
+                                (fiber-promise-deliver!
+                                 done
+                                 (let to-list ((k (fx- count 1)) (acc '()))
+                                   (if (fx< k 0)
+                                       acc
+                                       (to-list (fx- k 1) (cons (vector-ref results k) acc)))))))))))
+                 (lp (cdr xs) (fx+ i 1)))))
+         (let ((res (fiber-promise-await-timeout done timeout-secs %FPOOL-TIMEOUT)))
+           (if (eq? res %FPOOL-TIMEOUT)
+               timeout-val
+               res)))))))
+
+;; Race a non-empty list of thunks concurrently with a relative deadline
+;; `timeout-secs`: returns the first succeeding branch's value immediately
+;; (hedged: partial errors do not abort live siblings), re-raises the first
+;; error iff all branches fail, or returns `timeout-val` on expiration.
+(define (fiber-race-timeout thunks timeout-secs #!optional (timeout-val #f))
+  (if (or (not (real? timeout-secs)) (< timeout-secs 0))
+      (error "fiber-race-timeout: expected non-negative real timeout" timeout-secs))
+  (let ((count
+         (let chk ((xs thunks) (n 0))
+           (cond
+             ((null? xs) n)
+             ((and (pair? xs) (procedure? (car xs)))
+              (chk (cdr xs) (fx+ n 1)))
+             (else
+              (error "fiber-race-timeout: expected non-empty proper list of procedures" thunks))))))
+    (if (fx= count 0)
+        (error "fiber-race-timeout: expected non-empty proper list of procedures" thunks))
+    (if (= timeout-secs 0)
+        timeout-val
+        (let ((done (make-fiber-promise))
+              (errs (%make-fxatom 0))
+              (err-set (%make-fxatom 0))
+              (first-err #f))
+          (let lp ((xs thunks))
+            (if (pair? xs)
+                (let ((fn (car xs)))
+                  (fiber-spawn
+                   (lambda ()
+                     (let ((ok? #f)
+                           (val #f))
+                       (with-exception-catcher
+                        (lambda (e)
+                          (if (fx= (%fxatom-cas-seq! err-set 0 1) 0)
+                              (set! first-err e))
+                          (if (fx= (fx+ (%fxatom-add-acqrel! errs 1) 1) count)
+                              (fiber-promise-fail! done first-err)))
+                        (lambda ()
+                          (set! val (fn))
+                          (set! ok? #t)))
+                       (if ok?
+                           (fiber-promise-deliver! done val)))))
+                  (lp (cdr xs)))))
+          (let ((res (fiber-promise-await-timeout done timeout-secs %FPOOL-TIMEOUT)))
+            (if (eq? res %FPOOL-TIMEOUT)
+                timeout-val
+                res))))))
+
 ;; Apply `proc` concurrently to every element of proper list `lst` inside a
 ;; structured nursery, returning results in exact input order. Optional positive
 ;; fixnum `limit` bounds peak concurrent executions via a fiber-semaphore.
@@ -979,6 +1078,72 @@
       (if (eq? res %FPOOL-TIMEOUT)
           timeout-val
           task))))
+
+;; Batched worker pool submission: accepts a proper list or vector of thunks,
+;; admits the entire batch under a single pool-lock + pending guard, and pushes
+;; all jobs via `fiber-send-batch!`. Returns a list or vector of `fiber-task`
+;; handles matching the input container type and order.
+(define (fiber-pool-submit-batch! pool thunks)
+  (if (not (fiber-pool? pool))
+      (error "fiber-pool-submit-batch!: expected fiber-pool" pool))
+  (let* ((is-vec? (vector? thunks))
+         (count
+          (if is-vec?
+              (let ((n (vector-length thunks)))
+                (let chk ((i 0))
+                  (if (fx< i n)
+                      (if (procedure? (vector-ref thunks i))
+                          (chk (fx+ i 1))
+                          (error "fiber-pool-submit-batch!: expected vector of procedures" thunks))
+                      n)))
+              (let chk ((xs thunks) (n 0))
+                (cond
+                  ((null? xs) n)
+                  ((and (pair? xs) (procedure? (car xs)))
+                   (chk (cdr xs) (fx+ n 1)))
+                  (else
+                   (error "fiber-pool-submit-batch!: expected proper list or vector of procedures" thunks))))))
+         (lock (%fpool-lock pool))
+         (closed (%fpool-closed pool))
+         (pending (%fpool-pending pool))
+         (open? #f))
+    (%spin-lock! lock)
+    (if (fx= (%fxatom-load-rlx closed) 0)
+        (begin
+          (if (fx> count 0)
+              (%fxatom-add-acqrel! pending 1))
+          (set! open? #t)))
+    (%spin-unlock! lock)
+    (if (not open?)
+        (error "fiber-pool-submit-batch!: pool closed" pool))
+    (if (fx= count 0)
+        (if is-vec? '#() '())
+        (let ((jobs (make-vector count #f))
+              (tasks (make-vector count #f)))
+          (if is-vec?
+              (let fill ((i 0))
+                (if (fx< i count)
+                    (let ((t (%new-fiber-task)))
+                      (vector-set! tasks i t)
+                      (vector-set! jobs i (cons (vector-ref thunks i) t))
+                      (fill (fx+ i 1)))))
+              (let fill ((xs thunks) (i 0))
+                (if (pair? xs)
+                    (let ((t (%new-fiber-task)))
+                      (vector-set! tasks i t)
+                      (vector-set! jobs i (cons (car xs) t))
+                      (fill (cdr xs) (fx+ i 1))))))
+          (with-finally
+           (lambda ()
+             (fiber-send-batch! (%fpool-qch pool) jobs 0 count))
+           (lambda ()
+             (%fxatom-sub-acqrel! pending 1)))
+          (if is-vec?
+              tasks
+              (let to-list ((i (fx- count 1)) (acc '()))
+                (if (fx< i 0)
+                    acc
+                    (to-list (fx- i 1) (cons (vector-ref tasks i) acc)))))))))
 
 (define (fiber-pool-close! pool)
   (if (not (fiber-pool? pool))
