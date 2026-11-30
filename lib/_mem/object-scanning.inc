@@ -1,17 +1,17 @@
 #line 4389 ___MEM_SOURCE_FILE
-___HIDDEN ___SIZE_TS scan
-   ___P((___collector_worker *work,
-         ___WORD *body,
-         ___WORD head),
-        (work,
-         body,
-         head)
-___collector_worker *work;
-___WORD *body;
-___WORD head;)
+#if defined(__STDC_VERSION__) && __STDC_VERSION__ >= 201112L
+_Static_assert(___sFOREIGN == 18 && ___sBIGNUM == 31 && ___sRETURN < ___sFOREIGN,
+               "Leaf object subtypes must remain contiguous >= ___sFOREIGN");
+#endif
+
+___HIDDEN ___SIZE_TS scan_ex
+   (___collector_worker *work,
+    ___WORD *body,
+    ___WORD head,
+    int single_worker,
+    ___SIZE_TS epoch)
 {
   ___processor_state ___ps = work->carrier;
-  const int single_worker = (___COLLECTION(work->vm).worker_count <= 1);
   ___SIZE_TS words = ___HD_WORDS(head);
   int subtype = ___HD_SUBTYPE(head);
   ___BOOL movable = ___HD_TYP(head) == ___MOVABLE0;
@@ -21,15 +21,9 @@ ___WORD head;)
 
   if (movable && work->census==0)
     {
-      int leaf = (subtype == ___sFOREIGN || subtype == ___sSTRING ||
-                  subtype == ___sS8VECTOR || subtype == ___sU8VECTOR ||
-                  subtype == ___sS16VECTOR || subtype == ___sU16VECTOR ||
-                  subtype == ___sS32VECTOR || subtype == ___sU32VECTOR ||
-                  subtype == ___sS64VECTOR || subtype == ___sU64VECTOR ||
-                  subtype == ___sF32VECTOR || subtype == ___sF64VECTOR ||
-                  subtype == ___sFLONUM || subtype == ___sBIGNUM);
+      int leaf = (subtype >= ___sFOREIGN);
       int state;
-      scan_cell = locate_object_scan_cell(work, body-1, &scan_shift, &scan_mask);
+      scan_cell = locate_object_scan_cell_ex(work, body-1, epoch, &scan_shift, &scan_mask);
       if (leaf)
         {
           state = change_object_scan_state_at_ex(
@@ -267,6 +261,21 @@ ___WORD head;)
   return words;
 }
 
+___HIDDEN ___SIZE_TS scan
+   ___P((___collector_worker *work,
+         ___WORD *body,
+         ___WORD head),
+        (work,
+         body,
+         head)
+___collector_worker *work;
+___WORD *body;
+___WORD head;)
+{
+  ___gc_round *gc_round = &___COLLECTION(work->vm);
+  return scan_ex(work, body, head, gc_round->worker_count <= 1, gc_round->epoch);
+}
+
 
 /* Scan an in-place mature movable or dirty still object during Minor GC
  * (and Minor GC preflight census). Unlike scan(), this object was not copied
@@ -405,6 +414,13 @@ ___HIDDEN void scan_mature_object
 }
 
 
+#define scan_no_fast_path_ex(ptr, head, single_worker, epoch) \
+do { \
+  work->active_scan_object_ = (ptr)+1; \
+  ptr += scan_ex (work, (ptr)+1, head, (single_worker), (epoch)) + 1; \
+  work->active_scan_object_ = 0; \
+} while (0)
+
 #define scan_no_fast_path(ptr, head) \
 do { \
   work->active_scan_object_ = (ptr)+1; \
@@ -416,6 +432,7 @@ do { \
 /* Pair and general scanning consume the same object authority. The previous
  * pair macro mutated a field without going through the scan owner. */
 #define scan_and_advance(ptr, head) scan_no_fast_path(ptr, head)
+#define scan_and_advance_ex(ptr, head, sw, ep) scan_no_fast_path_ex(ptr, head, sw, ep)
 
 
 ___HIDDEN void setup_still_list_to_scan
@@ -488,6 +505,9 @@ ___WORD *start;
 int origin;)
 {
   ___processor_state ___ps = work->carrier;
+  ___gc_round *gc_round = &___COLLECTION(work->vm);
+  const int single_worker = (gc_round->worker_count <= 1);
+  const ___SIZE_TS epoch = gc_round->epoch;
   ___WORD *ptr = start;
   ___WORD head;
 
@@ -500,7 +520,7 @@ int origin;)
 
   while (!___TESTTYPE(head = ___WORD_LOAD_RELAXED(ptr), ___FORW)) /* not end of complete chunk? */
     {
-      scan_and_advance(ptr, head); /* note: this advances ptr */
+      scan_and_advance_ex(ptr, head, single_worker, epoch); /* note: this advances ptr */
     }
 
   require_chunk_transition(work,start,2,3);
@@ -557,6 +577,9 @@ ___collector_worker *work;)
    */
 
   ___WORD *ptr = scan_ptr;
+  ___gc_round *gc_round = &___COLLECTION(work->vm);
+  const int single_worker = (gc_round->worker_count <= 1);
+  const ___SIZE_TS epoch = gc_round->epoch;
 
   while (ptr != work->arena.cursor) /* SITUATION #1 or #2 ? */
     {
@@ -565,7 +588,7 @@ ___collector_worker *work;)
       work->scan_origin_ = 1;
       while (!___TESTTYPE(head = ___WORD_LOAD_RELAXED(ptr), ___FORW)) /* not end of complete chunk? */
         {
-          scan_and_advance(ptr, head); /* note: this advances ptr */
+          scan_and_advance_ex(ptr, head, single_worker, epoch); /* note: this advances ptr */
           if (ptr == work->arena.cursor) /* end of incomplete chunk? */
             {
               /* SITUATION #3, done scanning all movable objects */

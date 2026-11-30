@@ -2281,7 +2281,21 @@ ___GCHASHTABLE_HASH_STEP_MULT(hash,step,obj,size)
 
 
 #define ___CURRENTTHREAD ___PROCESSOR_CURRENT_THREAD_FIELD(___CURRENTPROCESSOR)
-#define ___CURRENTTHREADSET(thread)___CURRENTTHREAD = thread;
+#ifdef ___DISABLE_GENERATIONAL_GC
+#define ___CURRENTTHREADSET(thread) \
+do { \
+  ___WORD_STORE_RELAXED(&___PROCESSOR_CURRENT_THREAD_FIELD(___CURRENTPROCESSOR), (thread)); \
+} while (0);
+#else
+#define ___CURRENTTHREADSET(thread) \
+do { \
+  ___SCMOBJ ___ct_v = (thread); \
+  ___WORD *___ct_s = &___PROCESSOR_CURRENT_THREAD_FIELD(___CURRENTPROCESSOR); \
+  if (___EXPECT_FALSE(___ps->mem.satb_active_ != 0)) \
+    ___EXT(___gc_satb_barrier_slot)(___ps, ___ct_s); \
+  ___WORD_STORE_RELAXED(___ct_s, ___ct_v); \
+} while (0);
+#endif
 
 #define ___PROCESSOR_SCMOBJ(ps) \
 ___SUBTYPED_FROM_START(___ALIGNUP((ps)->context->processor_scmobj,___WS))

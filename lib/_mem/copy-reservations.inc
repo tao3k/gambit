@@ -73,13 +73,12 @@ static inline int change_object_scan_state_at
     ___COLLECTION(work->vm).worker_count <= 1, cell, shift, mask, from, to);
 }
 
-static inline ___WORD *locate_object_scan_cell
-   (___collector_worker *work, ___WORD *header, int *shift_out, ___WORD *mask_out)
+static inline ___WORD *locate_object_scan_cell_ex
+   (___collector_worker *work, ___WORD *header, ___SIZE_TS epoch, int *shift_out, ___WORD *mask_out)
 {
   ___processor_state ___ps = work->carrier;
   ___msection *section;
   ___PTRDIFF_T pos;
-  ___SIZE_TS epoch = ___COLLECTION(work->vm).epoch;
   if (__builtin_expect(
         work->scan_state_section_ && work->scan_state_epoch_==epoch &&
         header>=work->scan_state_base_+work->scan_state_offset_ &&
@@ -117,6 +116,13 @@ static inline ___WORD *locate_object_scan_cell
     ___fatal_error (msgs);
   }
   return 0;
+}
+
+static inline ___WORD *locate_object_scan_cell
+   (___collector_worker *work, ___WORD *header, int *shift_out, ___WORD *mask_out)
+{
+  return locate_object_scan_cell_ex(
+    work, header, ___COLLECTION(work->vm).epoch, shift_out, mask_out);
 }
 
 static inline int change_object_scan_state
@@ -502,6 +508,11 @@ ___WORD n;)
     (work->census_section_ && work->census_epoch_ == epoch)
       ? ___CAST(___UWORD, work->census_base_ + work->census_offset_)
       : 0;
+  const ___UWORD init_mskip_lo =
+    (is_minor && !major_marking && work->mature_skip_epoch_ == epoch)
+      ? work->mature_skip_bases_[0]
+      : 0;
+  ___UWORD mskip_lo = init_mskip_lo;
   ___SIZE_TS tail_count = 0;
 
 #ifdef ENABLE_CONSISTENCY_CHECKS
@@ -544,20 +555,24 @@ ___WORD n;)
 
             body = ___BODY0(obj);
 #ifndef ENABLE_CONSISTENCY_CHECKS
-            /* Zero-dereference O(1) radix mature skip: non-evacuating mature
-             * section active halves hold exclusively ___MOVABLE0 objects;
-             * check worker's cached young fromspace first, then query the
-             * read-only mature radix directory across unbounded mature counts
-             * without touching cold header cache lines when marking is idle. */
+            /* Hybrid 1-register front-cache + force-inlined O(1) radix mature
+             * skip: consecutive mature pointers within the same non-evacuating
+             * section skip in 2 register instructions with zero memory loads;
+             * cross-section jumps resolve in O(1) via the read-only radix table. */
             if (__builtin_expect(is_minor && !major_marking && m_span != 0, 1))
               {
                 ___UWORD hdr_addr = ___CAST(___UWORD, body - 1);
+                if (mskip_lo != 0 && hdr_addr - mskip_lo < half_bytes)
+                  continue;
                 if (hdr_addr - census_lo >= half_bytes &&
                     hdr_addr - m_lo < m_span)
                   {
                     ___msection *msec = mature_radix_lookup_ro(work->vm, hdr_addr);
                     if (msec != 0 && !msec->gc_evacuating)
-                      continue;
+                      {
+                        mskip_lo = ___CAST(___UWORD, msec->base + msec->active_offset);
+                        continue;
+                      }
                   }
               }
 #endif
@@ -818,6 +833,11 @@ ___WORD n;)
       }
     }
 
+  if (mskip_lo != init_mskip_lo)
+    {
+      work->mature_skip_bases_[0] = mskip_lo;
+      work->mature_skip_epoch_ = epoch;
+    }
   if (tail_count != 0)
     {
       work->tail_started_ += tail_count;

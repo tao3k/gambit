@@ -203,15 +203,98 @@
                       (macro-unlock-current-processor!)
                       (##thread-resume-execution!)))))))))))
 
+(define-prim (##thread-yield-steal-hi! np victim-or-hi)
+  (##declare (not interrupts-enabled) (not inline))
+  ;; Unbounded overflow scan for processor ids >= word bits.
+  (let* ((word-bits (##c-code "___RESULT = ___FIX(___WORD_WIDTH);"))
+         (hi-span (##fx- np word-bits))
+         (limit (if (##fx< hi-span 4) hi-span 4))
+         (cursor (##fx- -1 victim-or-hi))
+         (start (##fxremainder cursor hi-span))
+         (self-id (##current-processor-id)))
+    (let loop ((k 0))
+      (if (##fx< k limit)
+          (let* ((off (let ((s (##fx+ start k)))
+                        (if (##fx>= s hi-span) (##fx- s hi-span) s)))
+                 (id (##fx+ word-bits off)))
+            (if (##fx= id self-id)
+                (loop (##fx+ k 1))
+                (let ((victim (##processor id)))
+                  (if (macro-processor-runq-nonempty? victim)
+                      (##thread-yield-steal! victim)
+                      (loop (##fx+ k 1))))))
+          (##void)))))
+
+(define-prim (##thread-yield-local-switch!)
+  (##declare (not interrupts-enabled) (not inline))
+  (##c-code "___ps->mem.empty_yield_streak_ = 0u; ___RESULT = ___VOID;")
+  ;; acquire low-level lock of the thread
+  (macro-lock-current-thread!)
+
+  ;; acquire low-level lock of the processor
+  (macro-lock-current-processor!)
+
+  ;; Check if there are other runnable threads.
+
+  (macro-if-btq-next
+   (macro-current-processor)
+   next-thread
+
+   (begin
+
+     ;; There are other runnable threads, so switch to running
+     ;; the next runnable thread.
+
+     (macro-thread-save!
+
+      (lambda (current-thread)
+
+        ;;TODO: reenable
+        ;;(macro-thread-unboost-and-clear-quantum-used! current-thread)
+
+        (macro-thread-resume-thunk-set!
+         current-thread
+         ##thread-void-action!)
+
+        (macro-add-thread-to-run-queue-of-current-processor-without-locking! current-thread)
+
+        ;; thread is no longer the current thread
+        (macro-processor-current-thread-set!
+         (macro-current-processor)
+         #f)
+
+        ;; release low-level lock of the thread
+        (macro-unlock-thread! current-thread)
+
+        ;; schedule next runnable thread
+        (##thread-schedule-with-acquired-processor!))))
+
+   (begin
+
+     ;; Fast case where only the current thread is runnable.
+
+     ;;TODO: reenable
+     ;;(macro-thread-unboost-and-clear-quantum-used! (macro-current-thread))
+
+     (macro-processor-runq-clear-if-empty! (macro-current-processor))
+
+     ;; release low-level lock of processor
+     (macro-unlock-current-processor!)
+
+     ;; release low-level lock of the thread
+     (macro-unlock-current-thread!)
+
+     (##void))))
+
 (define-prim (##thread-yield!)
 
   (##declare (not interrupts-enabled))
 
   ;; Fast path: lock-free acquire peek of current processor's run-queue
   ;; leftmost entry. When locally empty, gate remote stealing on the VM's
-  ;; wait-free runq_nonempty_mask_ (and runq_nonempty_hi_ for id >= word bits):
-  ;; when no peer has runnable work, perform zero remote cache-line probes;
-  ;; when peers are non-empty, jump in O(1) via rotated ctz to a victim.
+  ;; wait-free runq_nonempty_mask_ (and runq_nonempty_hi_ for id >= word bits);
+  ;; slow local context-switch and >word-width scan paths are outlined so the
+  ;; empty-runqueue poll stays compact in L1 I-cache.
   (let ((p (macro-current-processor)))
     (if (##eq? (macro-btq-leftmost-atomic-ref p) p)
         (let ((np (##current-vm-processor-count)))
@@ -228,6 +311,7 @@
                        ___WORD_LOAD_RELAXED(&___vm->mem.yield_os_hint_threshold_));
                    ___WORD ___np = ___INT(___ARG1);
                    ___WORD ___sid = ___INT(___ARG2);
+                   ___SCMOBJ ___res = ___FAL;
                    if (___np > 1 && (___s == 1u || (___s & 7u) == 0u)) {
                      ___UWORD ___mask = ___CAST(___UWORD, ___WORD_LOAD_RELAXED(&___vm->mem.runq_nonempty_mask_));
                      ___UWORD ___valid = (___np >= ___WORD_WIDTH)
@@ -253,50 +337,27 @@
                        ___bit = 0;
                        while ((___bits & 1u) == 0u) { ___bits >>= 1; ___bit++; }
                        #endif
-                       if (___s >= ___thr) {
+                       if (___s >= ___thr)
                          ___ps->mem.empty_yield_streak_ = 0u;
-                       }
-                       ___RESULT = ___FIX(___off + ___bit);
+                       ___res = ___FIX(___off + ___bit);
                      } else if (___np > ___WORD_WIDTH &&
                                 ___WORD_LOAD_RELAXED(&___vm->mem.runq_nonempty_hi_) > 0) {
-                       if (___s >= ___thr) {
+                       if (___s >= ___thr)
                          ___ps->mem.empty_yield_streak_ = 0u;
-                       }
-                       ___RESULT = ___FIX(-1 - ___CAST(___WORD, (___s >> 2) & 0x3fffu));
-                     } else {
-                       if (___s < 8u) {
-                         ___CPU_RELAX();
-                       } else if (___s < 24u) {
-                         ___CPU_RELAX(); ___CPU_RELAX();
-                       } else if (___s < 48u) {
-                         int ___k;
-                         for (___k = 0; ___k < 4; ___k++) ___CPU_RELAX();
-                       } else if (___s < ___thr) {
-                         int ___k;
-                         for (___k = 0; ___k < 8; ___k++) ___CPU_RELAX();
-                       } else {
-                         ___ps->mem.empty_yield_streak_ = 0u;
-                         ___EXT(___gc_yield_os_hint)();
-                       }
-                       ___RESULT = ___FAL;
+                       ___res = ___FIX(-1 - ___CAST(___WORD, (___s >> 2) & 0x3fffu));
                      }
-                   } else {
-                     if (___s < 8u) {
-                       ___CPU_RELAX();
-                     } else if (___s < 24u) {
-                       ___CPU_RELAX(); ___CPU_RELAX();
-                     } else if (___s < 48u) {
-                       int ___k;
-                       for (___k = 0; ___k < 4; ___k++) ___CPU_RELAX();
-                     } else if (___s < ___thr) {
-                       int ___k;
-                       for (___k = 0; ___k < 8; ___k++) ___CPU_RELAX();
-                     } else {
+                   }
+                   if (___res == ___FAL) {
+                     if (___s >= ___thr) {
                        ___ps->mem.empty_yield_streak_ = 0u;
                        ___EXT(___gc_yield_os_hint)();
+                     } else {
+                       int ___n = (___s < 8u) ? 1 : (___s < 24u) ? 2 : (___s < 48u) ? 4 : 8;
+                       int ___k;
+                       for (___k = 0; ___k < ___n; ___k++) ___CPU_RELAX();
                      }
-                     ___RESULT = ___FAL;
-                   }"
+                   }
+                   ___RESULT = ___res;"
                   np
                   (##current-processor-id))))
             (cond ((##not victim-or-hi)
@@ -304,84 +365,8 @@
                   ((##fx>= victim-or-hi 0)
                    (##thread-yield-steal! (##processor victim-or-hi)))
                   (else
-                   ;; Unbounded overflow scan for processor ids >= word bits.
-                   (let* ((word-bits (##c-code "___RESULT = ___FIX(___WORD_WIDTH);"))
-                          (hi-span (##fx- np word-bits))
-                          (limit (if (##fx< hi-span 4) hi-span 4))
-                          (cursor (##fx- -1 victim-or-hi))
-                          (start (##fxremainder cursor hi-span))
-                          (self-id (##current-processor-id)))
-                     (let loop ((k 0))
-                       (if (##fx< k limit)
-                           (let* ((off (let ((s (##fx+ start k)))
-                                         (if (##fx>= s hi-span) (##fx- s hi-span) s)))
-                                  (id (##fx+ word-bits off)))
-                             (if (##fx= id self-id)
-                                 (loop (##fx+ k 1))
-                                 (let ((victim (##processor id)))
-                                   (if (macro-processor-runq-nonempty? victim)
-                                       (##thread-yield-steal! victim)
-                                       (loop (##fx+ k 1))))))
-                           (##void))))))))
-        (begin
-          (##c-code "___ps->mem.empty_yield_streak_ = 0u; ___RESULT = ___VOID;")
-          ;; acquire low-level lock of the thread
-          (macro-lock-current-thread!)
-
-          ;; acquire low-level lock of the processor
-          (macro-lock-current-processor!)
-
-          ;; Check if there are other runnable threads.
-
-          (macro-if-btq-next
-           (macro-current-processor)
-           next-thread
-
-           (begin
-
-             ;; There are other runnable threads, so switch to running
-             ;; the next runnable thread.
-
-             (macro-thread-save!
-
-              (lambda (current-thread)
-
-                ;;TODO: reenable
-                ;;(macro-thread-unboost-and-clear-quantum-used! current-thread)
-
-                (macro-thread-resume-thunk-set!
-                 current-thread
-                 ##thread-void-action!)
-
-                (macro-add-thread-to-run-queue-of-current-processor-without-locking! current-thread)
-
-                ;; thread is no longer the current thread
-                (macro-processor-current-thread-set!
-                 (macro-current-processor)
-                 #f)
-
-                ;; release low-level lock of the thread
-                (macro-unlock-thread! current-thread)
-
-                ;; schedule next runnable thread
-                (##thread-schedule-with-acquired-processor!))))
-
-           (begin
-
-             ;; Fast case where only the current thread is runnable.
-
-             ;;TODO: reenable
-             ;;(macro-thread-unboost-and-clear-quantum-used! (macro-current-thread))
-
-             (macro-processor-runq-clear-if-empty! (macro-current-processor))
-
-             ;; release low-level lock of processor
-             (macro-unlock-current-processor!)
-
-             ;; release low-level lock of the thread
-             (macro-unlock-current-thread!)
-
-             (##void)))))))
+                   (##thread-yield-steal-hi! np victim-or-hi)))))
+        (##thread-yield-local-switch!))))
 
 ;;;----------------------------------------------------------------------------
 

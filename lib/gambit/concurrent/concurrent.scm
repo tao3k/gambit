@@ -27,6 +27,77 @@
         then-expr
         else-expr)))
 
+(macro-if-c-compiled
+ (c-declare
+  "#if defined(__GNUC__) || defined(__clang__)
+#define ___CONC_NOINLINE __attribute__((noinline))
+#else
+#define ___CONC_NOINLINE
+#endif
+
+static ___CONC_NOINLINE ___SCMOBJ lfq_deq_await_slot_slow
+   (___processor_state ___ps, ___WORD *slot_ptr)
+{
+  ___SCMOBJ val;
+  int wspins = 0;
+  do {
+    if (wspins >= 8) ___CPU_RELAX();
+    val = ___CAST(___SCMOBJ,
+      ___atomic_word_load(___CAST(___VOLATILE ___WORD*, slot_ptr), 0));
+    wspins++;
+  } while (val == ___UNB2 && wspins < 16);
+  if (val != ___UNB2 && val != ___DELETED) {
+    val = ___gc_atomic_slot_load(slot_ptr, 1);
+    if (___EXPECT_FALSE(___ps->mem.satb_active_ != 0) && ___MEM_ALLOCATED(val))
+      ___EXT(___gc_satb_barrier_val)(___ps, val);
+    ___atomic_word_store(___CAST(___VOLATILE ___WORD*, slot_ptr), ___CAST(___WORD, ___DELETED), 0);
+    return val;
+  }
+  if (val == ___UNB2) {
+    ___SCMOBJ prev = ___CAST(___SCMOBJ,
+      ___atomic_word_cas(___CAST(___VOLATILE ___WORD*, slot_ptr),
+                         ___CAST(___WORD, ___UNB2),
+                         ___CAST(___WORD, ___DELETED), 3));
+    if (prev != ___UNB2 && prev != ___DELETED) {
+      if (___EXPECT_FALSE(___ps->mem.satb_active_ != 0) && ___MEM_ALLOCATED(prev))
+        ___EXT(___gc_satb_barrier_val)(___ps, prev);
+      ___atomic_word_store(___CAST(___VOLATILE ___WORD*, slot_ptr), ___CAST(___WORD, ___DELETED), 0);
+      return prev;
+    }
+  }
+  return ___DELETED;
+}
+
+static ___CONC_NOINLINE void ct_fixnum_fill_nonnursery
+   (___processor_state ___ps,
+    ___SCMOBJ nxt,
+    ___WORD *dp,
+    ___WORD *sp,
+    ___WORD len,
+    ___WORD pos,
+    ___SCMOBJ key,
+    ___SCMOBJ val)
+{
+  ___WORD i;
+  for (i = 0; i < len; i++) {
+    ___SCMOBJ v = ___CAST(___SCMOBJ, ___WORD_LOAD_RELAXED(&sp[i]));
+    if (___MEM_ALLOCATED(v))
+      ___GC_WRITE_BARRIER(___ps, nxt, &dp[i], v);
+    ___WORD_STORE_RELAXED(&dp[i], ___CAST(___WORD, v));
+  }
+  if (pos >= 0) {
+    if (___MEM_ALLOCATED(val))
+      ___GC_WRITE_BARRIER(___ps, nxt, &dp[pos + 1], val);
+    ___WORD_STORE_RELAXED(&dp[pos + 1], ___CAST(___WORD, val));
+  } else {
+    ___WORD_STORE_RELAXED(&dp[len], ___CAST(___WORD, key));
+    if (___MEM_ALLOCATED(val))
+      ___GC_WRITE_BARRIER(___ps, nxt, &dp[len + 1], val);
+    ___WORD_STORE_RELAXED(&dp[len + 1], ___CAST(___WORD, val));
+  }
+}")
+ (begin))
+
 ;; 128-byte padded fixnum atomic counter (eliminates false sharing on Apple Silicon / x86)
 (define (%make-padded-ctr init)
   (let ((v (##make-vector 16 0)))
@@ -416,34 +487,8 @@
                 break;
               }
               if (val == ___UNB2) {
-                int wspins = 0;
-                do {
-                  if (wspins >= 8) ___CPU_RELAX();
-                  val = ___CAST(___SCMOBJ,
-                    ___atomic_word_load(___CAST(___VOLATILE ___WORD*, slot_ptr), 0));
-                  wspins++;
-                } while (val == ___UNB2 && wspins < 16);
-                if (val != ___UNB2 && val != ___DELETED) {
-                  val = ___gc_atomic_slot_load(slot_ptr, 1);
-                  if (___EXPECT_FALSE(___ps->mem.satb_active_ != 0) && ___MEM_ALLOCATED(val))
-                    ___EXT(___gc_satb_barrier_val)(___ps, val);
-                  ___atomic_word_store(___CAST(___VOLATILE ___WORD*, slot_ptr), ___CAST(___WORD, ___DELETED), 0);
-                  out = val;
-                  break;
-                }
-                if (val == ___UNB2) {
-                  ___SCMOBJ prev = ___CAST(___SCMOBJ,
-                    ___atomic_word_cas(___CAST(___VOLATILE ___WORD*, slot_ptr),
-                                       ___CAST(___WORD, ___UNB2),
-                                       ___CAST(___WORD, ___DELETED), 3));
-                  if (prev != ___UNB2 && prev != ___DELETED) {
-                    if (___EXPECT_FALSE(___ps->mem.satb_active_ != 0) && ___MEM_ALLOCATED(prev))
-                      ___EXT(___gc_satb_barrier_val)(___ps, prev);
-                    ___atomic_word_store(___CAST(___VOLATILE ___WORD*, slot_ptr), ___CAST(___WORD, ___DELETED), 0);
-                    out = prev;
-                    break;
-                  }
-                }
+                out = lfq_deq_await_slot_slow(___ps, slot_ptr);
+                break;
               }
             }
           }
@@ -824,9 +869,8 @@
       ___VOLATILE ___WORD *bp = ___CAST(___VOLATILE ___WORD*, &bvec[0]);
       ___VOLATILE ___WORD *tp = ___CAST(___VOLATILE ___WORD*, &tvec[0]);
       ___WORD b = ___INT(___atomic_word_load(bp, 0)) - 1;
-      ___atomic_word_store(bp, ___FIX(b), 0);
-      ___atomic_fence_order(4);
-      ___WORD t = ___INT(___atomic_word_load(tp, 0));
+      ___atomic_word_store(bp, ___FIX(b), 4);
+      ___WORD t = ___INT(___atomic_word_load(tp, 4));
       if (t <= b) {
         ___WORD *sp = ___BODY_AS(slots, ___tVECTOR) + (b & mask);
         ___SCMOBJ val = ___gc_atomic_slot_load(sp, 1);
@@ -1002,9 +1046,8 @@
              if (t_peek < b_peek) {
                int attempt;
                for (attempt = 0; attempt < 4 && got == 0; attempt++) {
-                 ___WORD t = ___INT(___atomic_word_load(tp, 1));
-                 ___atomic_fence_order(4);
-                 ___WORD b = ___INT(___atomic_word_load(bp, 1));
+                 ___WORD t = ___INT(___atomic_word_load(tp, 4));
+                 ___WORD b = ___INT(___atomic_word_load(bp, 4));
                  if (t >= b) break;
                  {
                    ___WORD avail = b - t;
@@ -1362,22 +1405,7 @@
             ___WORD_STORE_RELAXED(&dp[len + 1], ___CAST(___WORD, val));
           }
         } else {
-          for (i = 0; i < len; i++) {
-            ___SCMOBJ v = ___CAST(___SCMOBJ, ___WORD_LOAD_RELAXED(&sp[i]));
-            if (___MEM_ALLOCATED(v))
-              ___GC_WRITE_BARRIER(___ps, nxt, &dp[i], v);
-            ___WORD_STORE_RELAXED(&dp[i], ___CAST(___WORD, v));
-          }
-          if (pos >= 0) {
-            if (___MEM_ALLOCATED(val))
-              ___GC_WRITE_BARRIER(___ps, nxt, &dp[pos + 1], val);
-            ___WORD_STORE_RELAXED(&dp[pos + 1], ___CAST(___WORD, val));
-          } else {
-            ___WORD_STORE_RELAXED(&dp[len], ___CAST(___WORD, key));
-            if (___MEM_ALLOCATED(val))
-              ___GC_WRITE_BARRIER(___ps, nxt, &dp[len + 1], val);
-            ___WORD_STORE_RELAXED(&dp[len + 1], ___CAST(___WORD, val));
-          }
+          ct_fixnum_fill_nonnursery(___ps, nxt, dp, sp, len, pos, key, val);
         }
         {
           ___SCMOBJ prev = ___gc_atomic_slot_cas(

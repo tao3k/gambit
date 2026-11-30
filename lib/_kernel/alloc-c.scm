@@ -66,9 +66,7 @@ ___POP_ARGS2(k, fill);
 
 n = ___INT(k);
 
-___GC_SAVE1(___ps, fill);
-___ALLOC_SCMOBJ_INLINE(VECTOR, ___WORD, n, 0);
-___GC_RESTORE1(___ps, fill);
+___ALLOC_SCMOBJ_INLINE_SAVE1(VECTOR, ___WORD, n, 0, fill);
 
 if (fill == ___ABSENT) fill = ___FIX(0);
 
@@ -395,9 +393,7 @@ ___POP_ARGS2(k, fill);
 
 n = ___INT(k);
 
-___GC_SAVE1(___ps, fill);
-___ALLOC_SCMOBJ_INLINE(F32VECTOR, ___F32, n, 0);
-___GC_RESTORE1(___ps, fill);
+___ALLOC_SCMOBJ_INLINE_SAVE1(F32VECTOR, ___F32, n, 0, fill);
 
 if (fill != ___ABSENT)
   ___INIT_SCMOBJ_INLINE_FLOAT(F32VECTOR, ___F32, n, ___F64UNBOX(fill));
@@ -428,9 +424,7 @@ ___POP_ARGS2(k, fill);
 
 n = ___INT(k);
 
-___GC_SAVE1(___ps, fill);
-___ALLOC_SCMOBJ_INLINE(F64VECTOR, ___F64, n, 1); /* align to 64 bits */
-___GC_RESTORE1(___ps, fill);
+___ALLOC_SCMOBJ_INLINE_SAVE1(F64VECTOR, ___F64, n, 1, fill); /* align to 64 bits */
 
 if (fill != ___ABSENT)
   ___INIT_SCMOBJ_INLINE_FLOAT(F64VECTOR, ___F64, n, ___F64UNBOX(fill));
@@ -461,9 +455,7 @@ ___POP_ARGS2(k, fill);
 
 n = ___INT(k);
 
-___GC_SAVE1(___ps, fill);
-___ALLOC_SCMOBJ_INLINE(BOXVALUES, ___WORD, n, 0);
-___GC_RESTORE1(___ps, fill);
+___ALLOC_SCMOBJ_INLINE_SAVE1(BOXVALUES, ___WORD, n, 0, fill);
 
 if (fill == ___ABSENT) fill = ___FIX(0);
 
