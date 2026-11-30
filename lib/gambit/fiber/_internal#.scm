@@ -380,6 +380,7 @@
 ))
 
 (##namespace ("gambit/fiber/locks#"
+  %FSEM-CLOSED
   %make-fiber-semaphore
   %fsem-permits
   %fsem-lock
@@ -579,6 +580,16 @@
   %fctok-detach-child!
 ))
 
+(##namespace ("gambit/fiber/local#"
+  %make-fiber-cancelled-exception
+  %make-fiber-local
+  %flocal-default
+  %FLOCAL-MARK-KEY
+  %FLOCAL-UNBOUND
+  %FCANCEL-LOCAL-KEY
+  %flocal-current-env
+))
+
 (##namespace ("gambit/fiber/sync#"
   %make-fiber-task
   %new-fiber-task
@@ -592,6 +603,8 @@
   %ftask-done-ch-set!
   %ftask-sel-rx
   %ftask-sel-rx-set!
+  %ftask-cancel-tok
+  %ftask-cancel-tok-set!
   %ftask-complete!
   %ftask-park-cont!
   %ftask-park-timeout-cont!

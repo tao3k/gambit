@@ -26,6 +26,7 @@
 (include "sync.scm")
 (include "pubsub.scm")
 (include "io.scm")
+(include "cancel-and-locals.scm")
 (include "oneshot-stack.scm")
 (include "wakeup-and-bridge.scm")
 (include "cleanup.scm")
