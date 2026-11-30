@@ -492,6 +492,110 @@
            nu)))
        (test-equal 100 cnt)
        (test-equal 4950 sum)
-       (test-equal #t saw-eof)))))
+       (test-equal #t saw-eof)))
+
+   ;; 4. Cancel-safe 9-state fiber-oneshot recv: integration in fiber-select & fiber-select-ops
+   (let ((os1 (make-fiber-oneshot))
+         (bch (make-fiber-channel 2)))
+     ;; Fast-path #f payload on already-sent oneshot
+     (fiber-oneshot-send! os1 #f)
+     (test-equal #f
+       (fiber-select
+         (recv: bch (v) v)
+         (recv: os1 (v) v)
+         (default: 'miss)))
+     ;; Blocking select woken by fiber-oneshot-send!
+     (let ((os2 (make-fiber-oneshot))
+           (got 'unset)
+           (ready (make-fiber-oneshot)))
+       (with-nursery
+        (lambda (nu)
+          (fiber-spawn
+           (lambda ()
+             (fiber-oneshot-send! ready #t)
+             (set! got
+                   (fiber-select
+                     (recv: bch (v) (cons 'b v))
+                     (recv: os2 (v) (cons 'o v))
+                     (timeout: 2.0 'to))))
+           nu)
+          (fiber-oneshot-recv! ready)
+          (fiber-yield)
+          (fiber-oneshot-send! os2 909)))
+       (test-equal '(o . 909) got))
+     ;; Blocking select woken by fiber-oneshot-close! (#!eof)
+     (let ((os3 (make-fiber-oneshot))
+           (got 'unset)
+           (ready (make-fiber-oneshot)))
+       (with-nursery
+        (lambda (nu)
+          (fiber-spawn
+           (lambda ()
+             (fiber-oneshot-send! ready #t)
+             (set! got
+                   (fiber-select
+                     (recv: os3 (v) v)
+                     (timeout: 2.0 'to))))
+           nu)
+          (fiber-oneshot-recv! ready)
+          (fiber-yield)
+          (fiber-oneshot-close! os3)))
+       (test-equal #!eof got))
+     ;; Cancel-safety & rollback 9 -> 0: timeout wins select -> oneshot remains reusable!
+     (let ((os4 (make-fiber-oneshot)))
+       (test-equal 'to
+         (fiber-select
+           (recv: os4 (v) v)
+           (recv: bch (v) v)
+           (timeout: 0.005 'to)))
+       (test-equal #t (fiber-oneshot-send! os4 'reused-ok))
+       (test-equal 'reused-ok (fiber-oneshot-recv! os4)))
+     ;; Multi-arm select with full send: + live recv: (closing send-ch does not spin-abort!)
+     (let ((full-ch (make-fiber-channel 1))
+           (live-ch (make-fiber-channel 1))
+           (got 'unset)
+           (ready (make-fiber-oneshot)))
+       (fiber-send! full-ch 'occupy)
+       (with-nursery
+        (lambda (nu)
+          (fiber-spawn
+           (lambda ()
+             (fiber-oneshot-send! ready #t)
+             (set! got
+                   (fiber-select
+                     (send: full-ch 1 () 'sent-ok)
+                     (recv: live-ch (v) v)
+                     (timeout: 2.0 'to))))
+           nu)
+          (fiber-oneshot-recv! ready)
+          (fiber-yield)
+          (fiber-send! live-ch 'live-ok)))
+       (test-equal 'live-ok got))
+     ;; 60-round SMP cancel-safety race: send! racing select+timeout never drops payload!
+     (let ((ok 0))
+       (let rlp ((r 0))
+         (if (fx< r 60)
+             (let ((os (make-fiber-oneshot))
+                   (res 'unset))
+               (with-nursery
+                (lambda (nu)
+                  (fiber-spawn
+                   (lambda ()
+                     (set! res
+                           (fiber-select
+                             (recv: os (v) v)
+                             (timeout: 0.0004 'to))))
+                   nu)
+                  (fiber-spawn
+                   (lambda ()
+                     (if (fx= (fxand r 1) 0) (fiber-yield))
+                     (fiber-oneshot-send! os r))
+                   nu)))
+               ;; Either select delivered r, or timeout won and r is STILL intact in os!
+               (if (or (equal? res r)
+                       (and (eq? res 'to) (equal? (fiber-oneshot-recv! os) r)))
+                   (set! ok (fx+ ok 1)))
+               (rlp (fx+ r 1)))))
+       (test-equal 60 ok)))))
 
 ;;;============================================================================

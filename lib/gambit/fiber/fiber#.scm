@@ -36,6 +36,8 @@ fiber-channel?
 fiber-channel-spsc?
 fiber-send!
 fiber-recv!
+fiber-send-timeout!
+fiber-recv-timeout!
 fiber-send-recv!
 fiber-try-send!
 fiber-try-recv!

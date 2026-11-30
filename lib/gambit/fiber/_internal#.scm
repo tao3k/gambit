@@ -350,6 +350,11 @@
   %select-reg-ready?
   %select-register-all!
   %select-unregister-all!
+  %ch-single-unregister!
+  %ch-unbuf-pop-timed-locked!
+  %ch-unbuf-park-send-timeout-cont!
+  %ch-unbuf-park-recv-timeout-cont!
+  %ch-single-park-timeout-cont!
   %select-park-cont!
   %select-try-poll!
   %select-build-regs
@@ -476,6 +481,8 @@
   %oneshot-close-c!
   %oneshot-recv-fast-c!
   %oneshot-park-c!
+  %oneshot-sel-register-c!
+  %oneshot-sel-unregister-c!
   %oneshot-park-cont!
   %oneshot-unpark-timeout-c!
   %oneshot-timeout-wake!

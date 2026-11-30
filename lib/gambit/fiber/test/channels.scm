@@ -1283,6 +1283,68 @@
      ;; sum_{k=0}^{1999} k = 1999 * 2000 / 2 = 1999000
      (test-equal 1999000 (atomic-fxbox-ref rx-sum))
      (test-equal 4 (atomic-fxbox-ref eof-cnt))
-     (test-equal 0 (fiber-unbounded-len uch)))))
+     (test-equal 0 (fiber-unbounded-len uch)))
+
+   ;; 9. Fast-path timed bounded/unbuffered channels (fiber-send-timeout! & fiber-recv-timeout!)
+   (test-equal #t (with-exception-catcher (lambda (e) #t) (lambda () (fiber-send-timeout! 'bad 1 0.1) #f)))
+   (test-equal #t (with-exception-catcher (lambda (e) #t) (lambda () (fiber-recv-timeout! 'bad 0.1) #f)))
+   (let ((ch (make-fiber-channel 1)))
+     (test-equal #t (with-exception-catcher (lambda (e) #t) (lambda () (fiber-send-timeout! ch 1 -1) #f)))
+     (test-equal #t (with-exception-catcher (lambda (e) #t) (lambda () (fiber-recv-timeout! ch -1) #f)))
+     (test-equal 'to-r0 (fiber-recv-timeout! ch 0 'to-r0))
+     (test-equal 'to-r5 (fiber-recv-timeout! ch 0.005 'to-r5))
+     (test-equal #t (fiber-send-timeout! ch #f 0 'to-s))
+     (test-equal 'to-s0 (fiber-send-timeout! ch 'full 0 'to-s0))
+     (test-equal 'to-s5 (fiber-send-timeout! ch 'full 0.005 'to-s5))
+     (test-equal #f (fiber-recv-timeout! ch 0 'to-r))
+     ;; Timely wakeup on parked recv-timeout! & send-timeout!
+     (let ((got 'unset)
+           (ready (make-fiber-oneshot)))
+       (with-nursery
+        (lambda (nu)
+          (fiber-spawn
+           (lambda ()
+             (fiber-oneshot-send! ready #t)
+             (set! got (fiber-recv-timeout! ch 2.0 'to-never)))
+           nu)
+          (fiber-oneshot-recv! ready)
+          (fiber-yield)
+          (fiber-send! ch 321)))
+       (test-equal 321 got))
+     ;; Parked send-timeout! on full channel wakes IMMEDIATELY and raises when channel closes!
+     (fiber-send! ch 'fill)
+     (let ((t0 (real-time))
+           (err? #f)
+           (ready (make-fiber-oneshot)))
+       (with-nursery
+        (lambda (nu)
+          (fiber-spawn
+           (lambda ()
+             (fiber-oneshot-send! ready #t)
+             (set! err?
+                   (with-exception-catcher
+                    (lambda (e) #t)
+                    (lambda () (fiber-send-timeout! ch 'late 5.0 'to) #f))))
+           nu)
+          (fiber-oneshot-recv! ready)
+          (fiber-yield)
+          (fiber-channel-close! ch)))
+       (test-equal #t err?)
+       (test-assert (< (- (real-time) t0) 0.5))
+       (test-equal 'fill (fiber-recv-timeout! ch 1.0 'to))
+       (test-equal #!eof (fiber-recv-timeout! ch 1.0 'to))))
+
+   ;; Unbuffered (cap=0) + SPSC timed send/recv handoff
+   (for-each
+    (lambda (ch)
+      (let ((got 'unset)
+            (sent 'unset))
+        (with-nursery
+         (lambda (nu)
+           (fiber-spawn (lambda () (set! sent (fiber-send-timeout! ch 88 2.0 'to-s))) nu)
+           (fiber-spawn (lambda () (set! got (fiber-recv-timeout! ch 2.0 'to-r))) nu)))
+        (test-equal #t sent)
+        (test-equal 88 got)))
+    (list (make-fiber-channel 0) (make-fiber-spsc-channel 2)))))
 
 ;;;============================================================================

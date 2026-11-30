@@ -249,10 +249,11 @@
 ;;; Lock-Free Single-Word One-Shot Channel (fiber-oneshot)
 ;;;
 ;;; Zero-ring, zero-spinlock single-producer / single-consumer one-shot channel.
-;;; State encoding in word 0 of `slot` (word 1 holds parked %fiber-k):
+;;; State encoding in word 0 of `slot` (word 1 holds parked %fiber-k or select entry):
 ;;;   0 = EMPTY, 1 = SENDING, 2 = SENT (val ready), 3 = PARKING,
 ;;;   4 = WAITING (waiter-fk published), 5 = HANDOFF_VAL,
-;;;   6 = CLOSED (eof ready), 7 = HANDOFF_CLOSED, 8 = UNPARKING (timeout).
+;;;   6 = CLOSED (eof ready), 7 = HANDOFF_CLOSED, 8 = UNPARKING (timeout/select),
+;;;   9 = SELECT_WAITING (4-state select entry published in word 1).
 
 (define %OS-TIMEOUT (list 'os-timeout))
 
@@ -323,6 +324,21 @@
            ___out = ___fk;
            break;
          }
+       } else if (___s == 9) {
+         if (___atomic_word_cas(___st_p, ___FIX(9), ___FIX(1), 3) == ___FIX(9)) {
+           ___SCMOBJ ___sel = ___WORD_LOAD_RELAXED(___fk_p);
+           if (___EXPECT_FALSE(___ps->mem.satb_active_ != 0)) {
+             ___GC_WRITE_BARRIER(___ps, ___svec, ___fk_p, ___FAL);
+           }
+           ___WORD_STORE_RELAXED(___fk_p, ___FAL);
+           if (___EXPECT_FALSE(___ps->mem.satb_active_ != 0) || ___MEM_ALLOCATED(___ARG2)) {
+             ___GC_WRITE_BARRIER(___ps, ___ARG1, &___f[2], ___ARG2);
+           }
+           ___WORD_STORE_RELAXED(&___f[2], ___ARG2);
+           ___atomic_word_store(___st_p, ___FIX(2), 4);
+           ___out = ___sel;
+           break;
+         }
        } else {
          ___out = ___FAL;
          break;
@@ -348,6 +364,14 @@
                   (##vector-set! svec 1 #f)
                   (%fk-val-set! fk val)
                   fk)
+                (loop)))
+           ((fx= s 9)
+            (if (fx= (%fxatom-cas-seq! svec 9 1) 9)
+                (let ((sel (##vector-ref svec 1)))
+                  (##vector-set! svec 1 #f)
+                  (%fos-val-set! os val)
+                  (%fxatom-set-seq! svec 2)
+                  sel)
                 (loop)))
            (else #f)))))))
 
@@ -390,6 +414,17 @@
            ___out = ___fk;
            break;
          }
+       } else if (___s == 9) {
+         if (___atomic_word_cas(___st_p, ___FIX(9), ___FIX(8), 3) == ___FIX(9)) {
+           ___SCMOBJ ___sel = ___WORD_LOAD_RELAXED(___fk_p);
+           if (___EXPECT_FALSE(___ps->mem.satb_active_ != 0)) {
+             ___GC_WRITE_BARRIER(___ps, ___svec, ___fk_p, ___FAL);
+           }
+           ___WORD_STORE_RELAXED(___fk_p, ___FAL);
+           ___atomic_word_store(___st_p, ___FIX(6), 4);
+           ___out = ___sel;
+           break;
+         }
        } else {
          ___out = ___FAL;
          break;
@@ -410,6 +445,13 @@
                   (##vector-set! svec 1 #f)
                   (%fk-val-set! fk #!eof)
                   fk)
+                (loop)))
+           ((fx= s 9)
+            (if (fx= (%fxatom-cas-seq! svec 9 8) 9)
+                (let ((sel (##vector-ref svec 1)))
+                  (##vector-set! svec 1 #f)
+                  (%fxatom-set-seq! svec 6)
+                  sel)
                 (loop)))
            (else #f)))))))
 
@@ -538,6 +580,105 @@
          (if tc (%set-tc! tc))
          (%return-oneshot! raw-k %CH-RETRY))))))
 
+;; Lock-free select registration CAS(0 -> 3 -> 9): publishes 4-state select
+;; entry in slot[1] with seq_cst visibility so concurrent send!/close! wakes it.
+(define (%oneshot-sel-register-c! os entry)
+  (macro-if-c-compiled
+   (##c-code
+    "___WORD *___f = ___BODY_AS(___ARG1, ___tSTRUCTURE);
+     ___SCMOBJ ___svec = ___f[1];
+     ___WORD *___sbase = ___BODY_AS(___svec, ___tVECTOR);
+     ___VOLATILE ___WORD *___st_p = ___CAST(___VOLATILE ___WORD*, ___sbase);
+     ___WORD *___fk_p = ___sbase + 1;
+     ___SCMOBJ ___out = ___FAL;
+     for (;;) {
+       ___WORD ___s = ___INT(___atomic_word_load(___st_p, 1));
+       if (___s == 0) {
+         if (___atomic_word_cas(___st_p, ___FIX(0), ___FIX(3), 1) == ___FIX(0)) {
+           ___GC_WRITE_BARRIER(___ps, ___svec, ___fk_p, ___ARG2);
+           ___WORD_STORE_RELAXED(___fk_p, ___ARG2);
+           ___atomic_word_store(___st_p, ___FIX(9), 4);
+           ___out = ___TRU;
+           break;
+         }
+       } else if (___s == 1 || ___s == 3 || ___s == 8) {
+#if defined(__aarch64__)
+         __asm__ __volatile__(\"yield\");
+#elif defined(__x86_64__) || defined(__i386__)
+         __asm__ __volatile__(\"pause\");
+#endif
+       } else {
+         break;
+       }
+     }
+     ___RESULT = ___out;"
+    os entry)
+   (let ((svec (%fos-slot os)))
+     (let loop ()
+       (let ((s (%fxatom-load-acq svec)))
+         (cond
+           ((fx= s 0)
+            (if (fx= (%fxatom-cas-seq! svec 0 3) 0)
+                (begin
+                  (##vector-set! svec 1 entry)
+                  (%fxatom-set-seq! svec 9)
+                  #t)
+                (loop)))
+           ((or (fx= s 1) (fx= s 3) (fx= s 8)) (thread-yield!) (loop))
+           (else #f)))))))
+
+;; Lock-free select unregistration CAS(9 -> 8 -> 0): restores EMPTY(0) iff
+;; slot[1] still holds `entry`, preserving SENT(2) / CLOSED(6) payloads intact.
+(define (%oneshot-sel-unregister-c! os entry)
+  (macro-if-c-compiled
+   (##c-code
+    "___WORD *___f = ___BODY_AS(___ARG1, ___tSTRUCTURE);
+     ___SCMOBJ ___svec = ___f[1];
+     ___WORD *___sbase = ___BODY_AS(___svec, ___tVECTOR);
+     ___VOLATILE ___WORD *___st_p = ___CAST(___VOLATILE ___WORD*, ___sbase);
+     ___WORD *___fk_p = ___sbase + 1;
+     for (;;) {
+       ___WORD ___s = ___INT(___atomic_word_load(___st_p, 1));
+       if (___s == 9) {
+         if (___atomic_word_cas(___st_p, ___FIX(9), ___FIX(8), 3) == ___FIX(9)) {
+           if (___WORD_LOAD_RELAXED(___fk_p) == ___ARG2) {
+             if (___EXPECT_FALSE(___ps->mem.satb_active_ != 0)) {
+               ___GC_WRITE_BARRIER(___ps, ___svec, ___fk_p, ___FAL);
+             }
+             ___WORD_STORE_RELAXED(___fk_p, ___FAL);
+             ___atomic_word_store(___st_p, ___FIX(0), 4);
+           } else {
+             ___atomic_word_store(___st_p, ___FIX(9), 2);
+           }
+           break;
+         }
+       } else if (___s == 1 || ___s == 3 || ___s == 8) {
+#if defined(__aarch64__)
+         __asm__ __volatile__(\"yield\");
+#elif defined(__x86_64__) || defined(__i386__)
+         __asm__ __volatile__(\"pause\");
+#endif
+       } else {
+         break;
+       }
+     }
+     ___RESULT = ___VOID;"
+    os entry)
+   (let ((svec (%fos-slot os)))
+     (let loop ()
+       (let ((s (%fxatom-load-acq svec)))
+         (cond
+           ((fx= s 9)
+            (if (fx= (%fxatom-cas-seq! svec 9 8) 9)
+                (if (eq? (##vector-ref svec 1) entry)
+                    (begin
+                      (##vector-set! svec 1 #f)
+                      (%fxatom-set-seq! svec 0))
+                    (%fxatom-set-seq! svec 9))
+                (loop)))
+           ((or (fx= s 1) (fx= s 3) (fx= s 8)) (thread-yield!) (loop))
+           (else #!void)))))))
+
 (define (fiber-oneshot-send! os val)
   (if (not (fiber-oneshot? os))
       (error "fiber-oneshot-send!: expected fiber-oneshot" os))
@@ -547,6 +688,9 @@
     (cond
       ((eq? r #t) #t)
       ((not r) #f)
+      ((pair? r)
+       (%ch-sel-wake-entry! r)
+       #t)
       (else
        (%wake-fk! r)
        #t))))
@@ -558,6 +702,9 @@
     (cond
       ((eq? r #t) #t)
       ((not r) #f)
+      ((pair? r)
+       (%ch-sel-wake-entry! r)
+       #t)
       (else
        (%wake-fk! r)
        #t))))

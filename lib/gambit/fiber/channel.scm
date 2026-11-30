@@ -638,8 +638,23 @@
                        (%wake-fk! rk)
                        #t))
                     (else
-                     (%spin-unlock! lock)
-                     #f))))))
+                     (let ((hit (%ch-unbuf-pop-timed-locked! ch #f)))
+                       (if hit
+                           (let ((c (car hit))
+                                 (e2 (cdr hit)))
+                             (if (eq? c 'early)
+                                 (begin
+                                   (vector-set! e2 3 val)
+                                   (%spin-unlock! lock)
+                                   #t)
+                                 (begin
+                                   (%spin-unlock! lock)
+                                   (%fk-val-set! c val)
+                                   (%wake-fk! c)
+                                   #t)))
+                           (begin
+                             (%spin-unlock! lock)
+                             #f)))))))))
             (else
              (%wake-fk! st)
              #t))))))
@@ -744,12 +759,25 @@
                           (%fk-val-set! sk #t)
                           (%wake-fk! sk)
                           sval))
-                       ((%ch-closed-seq? ch)
-                        (%spin-unlock! lock)
-                        #!eof)
                        (else
-                        (%spin-unlock! lock)
-                        default)))))
+                        (let ((hit (%ch-unbuf-pop-timed-locked! ch #t)))
+                          (if hit
+                              (let* ((c (car hit))
+                                     (e2 (cdr hit))
+                                     (sval (vector-ref e2 3)))
+                                (if (eq? c 'early)
+                                    (begin
+                                      (vector-set! e2 3 #t)
+                                      (%spin-unlock! lock)
+                                      sval)
+                                    (begin
+                                      (%spin-unlock! lock)
+                                      (%fk-val-set! c #t)
+                                      (%wake-fk! c)
+                                      sval)))
+                              (if (%ch-closed-seq? ch)
+                                  (begin (%spin-unlock! lock) #!eof)
+                                  (begin (%spin-unlock! lock) default)))))))))
               ((eq? item %CH-WAKE-TX)
                (let ((val (%wctx-picked-n ctx)))
                  (%wctx-picked-n-set! ctx #f)
@@ -1060,8 +1088,15 @@
             (wloop (cdr ws)))))
     (let sloop2 ((ss sel-woken))
       (if (pair? ss)
-          (begin
-            (%ch-sel-wake-entry! (car ss))
+          (let ((e (car ss)))
+            (if (pair? e)
+                (%ch-sel-wake-entry! e)
+                (let ((c (%timed-entry-claim! e)))
+                  (cond
+                    ((eq? c 'early) (vector-set! e 3 %CH-RETRY))
+                    ((%fiber-k? c)
+                     (%fk-val-set! c %CH-RETRY)
+                     (%wake-fk! c)))))
             (sloop2 (cdr ss)))))
     #!void))
 
@@ -1084,3 +1119,110 @@
   (if (not (fiber-channel? ch))
       (error "fiber-channel-empty?: expected fiber-channel" ch))
   (fx= (fiber-channel-len ch) 0))
+
+;; Zero-allocation fast-path timed send on bounded/unbuffered fiber-channel.
+;; Returns #t if sent before `timeout-secs`, `timeout-val` on expiration, or
+;; raises immediately if the channel is (or becomes) closed.
+(define (fiber-send-timeout! ch val timeout-secs #!optional (timeout-val #f))
+  (if (not (fiber-channel? ch))
+      (error "fiber-send-timeout!: expected fiber-channel" ch))
+  (if (or (not (real? timeout-secs)) (< timeout-secs 0))
+      (error "fiber-send-timeout!: expected non-negative real timeout" timeout-secs))
+  (cond
+    ((%ch-closed-seq? ch)
+     (error "fiber-send-timeout!: cannot send to closed channel" ch))
+    ((fiber-try-send! ch val) #t)
+    ((%ch-closed-seq? ch)
+     (error "fiber-send-timeout!: cannot send to closed channel" ch))
+    ((= timeout-secs 0) timeout-val)
+    ((and (fx= (%ch-cap ch) 0) (%worker-ctx? (%carrier-wctx)))
+     (let* ((entry (vector (%make-fxatom 0) #f #f val))
+            (tbox (cons #f #f))
+            (info (vector val entry (+ (real-time) timeout-secs) tbox))
+            (res (##continuation-capture %ch-unbuf-park-send-timeout-cont! ch info)))
+       (if (car tbox)
+           (begin
+             (%timer-cancel! (car tbox))
+             (set-car! tbox #f)))
+       (cond
+         ((eq? res #t) #t)
+         ((eq? res %CH-RETRY)
+          (error "fiber-send-timeout!: cannot send to closed channel" ch))
+         (else
+          (%ch-single-unregister! ch #t entry)
+          timeout-val))))
+    (else
+     (let ((deadline (+ (real-time) timeout-secs)))
+       (let loop ((first? #t))
+         (cond
+           ((%ch-closed-seq? ch)
+            (error "fiber-send-timeout!: cannot send to closed channel" ch))
+           ((and (not first?) (fiber-try-send! ch val)) #t)
+           ((%ch-closed-seq? ch)
+            (error "fiber-send-timeout!: cannot send to closed channel" ch))
+           ((and (not first?) (<= (- deadline (real-time)) 0.0)) timeout-val)
+           ((%worker-ctx? (%carrier-wctx))
+            (let* ((entry (cons (%make-fxatom 0) #f))
+                   (tbox (cons #f #f))
+                   (info (vector #t entry deadline tbox)))
+              (##continuation-capture %ch-single-park-timeout-cont! ch info)
+              (if (car tbox)
+                  (begin
+                    (%timer-cancel! (car tbox))
+                    (set-car! tbox #f)))
+              (if (pair? (%ch-sel-send-waiters ch))
+                  (%ch-single-unregister! ch #t entry))
+              (loop #f)))
+           (else
+            (thread-yield!)
+            (loop #f))))))))
+
+;; Zero-allocation fast-path timed receive on bounded/unbuffered fiber-channel.
+;; Returns payload (including #f) or #!eof if closed & drained, or `timeout-val`.
+(define (fiber-recv-timeout! ch timeout-secs #!optional (timeout-val #f))
+  (if (not (fiber-channel? ch))
+      (error "fiber-recv-timeout!: expected fiber-channel" ch))
+  (if (or (not (real? timeout-secs)) (< timeout-secs 0))
+      (error "fiber-recv-timeout!: expected non-negative real timeout" timeout-secs))
+  (let ((v (fiber-try-recv! ch %CH-EMPTY)))
+    (if (not (eq? v %CH-EMPTY))
+        v
+        (cond
+          ((= timeout-secs 0) timeout-val)
+          ((and (fx= (%ch-cap ch) 0) (%worker-ctx? (%carrier-wctx)))
+           (let* ((entry (vector (%make-fxatom 0) #f %CH-EMPTY #f))
+                  (tbox (cons #f #f))
+                  (info (vector entry (+ (real-time) timeout-secs) tbox))
+                  (res (##continuation-capture %ch-unbuf-park-recv-timeout-cont! ch info)))
+             (if (car tbox)
+                 (begin
+                   (%timer-cancel! (car tbox))
+                   (set-car! tbox #f)))
+             (cond
+               ((eq? res %CH-EMPTY)
+                (%ch-single-unregister! ch #f entry)
+                timeout-val)
+               ((eq? res %CH-RETRY) #!eof)
+               (else res))))
+          (else
+           (let ((deadline (+ (real-time) timeout-secs)))
+             (let loop ((first? #t))
+               (let ((v2 (if first? %CH-EMPTY (fiber-try-recv! ch %CH-EMPTY))))
+                 (cond
+                   ((not (eq? v2 %CH-EMPTY)) v2)
+                   ((and (not first?) (<= (- deadline (real-time)) 0.0)) timeout-val)
+                   ((%worker-ctx? (%carrier-wctx))
+                    (let* ((entry (cons (%make-fxatom 0) #f))
+                           (tbox (cons #f #f))
+                           (info (vector #f entry deadline tbox)))
+                      (##continuation-capture %ch-single-park-timeout-cont! ch info)
+                      (if (car tbox)
+                          (begin
+                            (%timer-cancel! (car tbox))
+                            (set-car! tbox #f)))
+                      (if (pair? (%ch-sel-recv-waiters ch))
+                          (%ch-single-unregister! ch #f entry))
+                      (loop #f)))
+                   (else
+                    (thread-yield!)
+                    (loop #f)))))))))))
