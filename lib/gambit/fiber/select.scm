@@ -211,6 +211,98 @@
     (%wctx-picked-n-set! ctx #f)
     v))
 
+;; Register a 4-state select entry on one bounded fiber-channel recv list.
+(define (%ch-reg-recv! ch entry)
+  (let ((lock (%ch-lock ch)))
+    (%spin-lock! lock)
+    (let ((rxw (%ch-rx-waiters ch)))
+      (%ch-sel-recv-waiters-set! ch (cons entry (%ch-sel-recv-waiters ch)))
+      (%fxatom-set-seq! rxw (fx+ (##vector-ref rxw 0) 1))
+      (%ch-set-rx-wait-bit! ch))
+    (%spin-unlock! lock)))
+
+;; Seq-cst readiness/closed probe for a verified bounded fiber-channel (cap > 0).
+(define (%ch-recv-ready-or-closed? ch)
+  (let ((raw-t (%fxatom-load-seq (%ch-tail ch))))
+    (or (not (fx= (fxand raw-t 1) 0))
+        (fx> (fxarithmetic-shift-right raw-t 2)
+             (fxarithmetic-shift-right (%fxatom-load-seq (%ch-head ch)) 1)))))
+
+;; Direct zero-list 4-state Dekker park continuation for 2..4 verified open
+;; bounded fiber-channels (no ops-vec, no regs-list, exact prefix rollback).
+(define (%select-ch4-park-cont! raw-k entry c0 c1 c2 c3 d1 d2 d3)
+  (let* ((ctx (%current-wctx))
+         (tc (%get-tc))
+         (fk (%alloc-fk! ctx raw-k tc #f))
+         (state (car entry)))
+    (%nursery-flush! ctx)
+    (if tc (%set-tc! #f))
+    (set-cdr! entry fk)
+    (let ((abort-prefix
+           (lambda (nreg)
+             (%fxatom-set-seq! state 3)
+             (if (fx>= nreg 1) (%ch-single-unregister! c0 #f entry))
+             (if (and d1 (fx>= nreg 2)) (%ch-single-unregister! c1 #f entry))
+             (if (and d2 (fx>= nreg 3)) (%ch-single-unregister! c2 #f entry))
+             (if (and d3 (fx>= nreg 4)) (%ch-single-unregister! c3 #f entry))
+             (%free-fk! ctx fk)
+             (if tc (%set-tc! tc))
+             (%return-oneshot! raw-k 'aborted))))
+      (%ch-reg-recv! c0 entry)
+      (if (%ch-recv-ready-or-closed? c0)
+          (abort-prefix 1)
+          (begin
+            (if d1 (%ch-reg-recv! c1 entry))
+            (if (and d1 (%ch-recv-ready-or-closed? c1))
+                (abort-prefix 2)
+                (begin
+                  (if d2 (%ch-reg-recv! c2 entry))
+                  (if (and d2 (%ch-recv-ready-or-closed? c2))
+                      (abort-prefix 3)
+                      (begin
+                        (if d3 (%ch-reg-recv! c3 entry))
+                        (if (and d3 (%ch-recv-ready-or-closed? c3))
+                            (abort-prefix 4)
+                            (begin
+                              (%seq-cst-fence!)
+                              (if (or (%ch-recv-ready-or-closed? c0)
+                                      (and d1 (%ch-recv-ready-or-closed? c1))
+                                      (and d2 (%ch-recv-ready-or-closed? c2))
+                                      (and d3 (%ch-recv-ready-or-closed? c3)))
+                                  (abort-prefix 4)
+                                  (if (fx= (%fxatom-cas-seq! state 0 1) 0)
+                                      (%sched-switch-next! ctx)
+                                      (abort-prefix 4))))))))))))))
+
+;; Direct zero-alloc fast-park loop for 2..4 verified bounded fiber-channel
+;; recv arms after `%select-poll-ch4!` returns -2 (all open & empty).
+;; Returns 0..k-1 with payload in ctx.picked-n, or -1 if a channel closed.
+(define (%select-wait-ch4! k c0 c1 c2 c3 biased?)
+  (let ((d1 (not (eq? c1 c0)))
+        (d2 (and (fx>= k 3) (not (eq? c2 c0)) (not (eq? c2 c1))))
+        (d3 (and (fx= k 4) (not (eq? c3 c0)) (not (eq? c3 c1)) (not (eq? c3 c2)))))
+    (let loop ((aborts 0))
+      (let* ((entry (cons (%make-fxatom 0) #f))
+             (res (##continuation-capture
+                   %select-ch4-park-cont! entry c0 c1 c2 c3 d1 d2 d3)))
+        (if (not (eq? res 'aborted))
+            (begin
+              (%ch-single-unregister! c0 #f entry)
+              (if d1 (%ch-single-unregister! c1 #f entry))
+              (if d2 (%ch-single-unregister! c2 #f entry))
+              (if d3 (%ch-single-unregister! c3 #f entry))))
+        (let ((r (%select-poll-ch4! k c0 c1 c2 c3 biased? 0)))
+          (cond
+            ((fx>= r 0) r)
+            ((fx= r -1) -1)
+            (else
+             (let ((next-aborts (if (eq? res 'aborted) (fx+ aborts 1) 0)))
+               (if (fx>= next-aborts 4)
+                   (begin
+                     (fiber-yield)
+                     (loop 0))
+                   (loop next-aborts))))))))))
+
 ;; Carrier-local fair rotation cursor: eliminates 12-core global atomic
 ;; cache-line bouncing on every fiber-select call inside run-fibers.
 (define (%select-fast-start n)

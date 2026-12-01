@@ -48,19 +48,21 @@
          (task #f))
     (%wctx-ticks-set! ctx (fx+ ticks 1))
     (%wctx-picked-n-set! ctx #f)
-    ;; 0. Every 32 ticks poll global-q (and every 64 ticks poll I/O) for fairness
-    (if (fx= (fxand ticks 31) 31)
+    ;; 0. Every 16 ticks poll in-band I/O & local timer shard; every 32 ticks poll global-q
+    (if (fx= (fxand ticks 15) 15)
         (begin
-          (if (fx= (fxand ticks 63) 63)
-              (let ((ior (%sched-io sched)))
-                (if ior (%io-poll-ready! ior ctx))))
-          (let ((t (%sched-try-dequeue-global! sched)))
-            (if t
-                (begin
-                  (%wctx-lifo-streak-set! ctx 0)
-                  (if (fx> (%fxatom-load-rlx (%sched-global-pending sched)) 0)
-                      (%parker-wake-one! sched))
-                  (set! task t))))))
+          (let ((ior (%sched-io sched)))
+            (if ior (%io-poll-ready! ior ctx)))
+          (if (%sched-timer sched)
+              (%timer-poll-local! ctx))
+          (if (fx= (fxand ticks 31) 31)
+              (let ((t (%sched-try-dequeue-global! sched)))
+                (if t
+                    (begin
+                      (%wctx-lifo-streak-set! ctx 0)
+                      (if (fx> (%fxatom-load-rlx (%sched-global-pending sched)) 0)
+                          (%parker-wake-one! sched))
+                      (set! task t)))))))
     ;; 1. Fastest path: private LIFO slot (0 atomics, 0 fences!) if streak < 8
     (if (and (not task)
              (%wctx-lifo ctx)
@@ -86,20 +88,20 @@
           (%wctx-lifo-set! ctx #f)
           (%wctx-lifo-n-set! ctx #f)
           (%wctx-lifo-streak-set! ctx 0)))
-    ;; 3b. Cooperative single-lease in-band I/O poll (only on first idle miss,
-    ;;     never inside the 48-step idle spin loop -> zero kqueue lock storms!)
+    ;; 3b. Cooperative single-lease in-band I/O & local timer poll on first idle miss
     (if (and (not task) poll-io?)
-        (let ((ior (%sched-io sched)))
-          (if ior
+        (begin
+          (let ((ior (%sched-io sched)))
+            (if ior (%io-poll-ready! ior ctx)))
+          (if (%sched-timer sched)
+              (%timer-poll-local! ctx))
+          (if (%wctx-lifo ctx)
               (begin
-                (%io-poll-ready! ior ctx)
-                (if (%wctx-lifo ctx)
-                    (begin
-                      (set! task (%wctx-lifo ctx))
-                      (%wctx-picked-n-set! ctx (%wctx-lifo-n ctx))
-                      (%wctx-lifo-set! ctx #f)
-                      (%wctx-lifo-n-set! ctx #f)
-                      (%wctx-lifo-streak-set! ctx 0)))))))
+                (set! task (%wctx-lifo ctx))
+                (%wctx-picked-n-set! ctx (%wctx-lifo-n ctx))
+                (%wctx-lifo-set! ctx #f)
+                (%wctx-lifo-n-set! ctx #f)
+                (%wctx-lifo-streak-set! ctx 0)))))
     ;; 4. Global lock-free wakeup/overflow queue (fast-skipped when pending == 0)
     (if (not task)
         (let ((t (%sched-try-dequeue-global! sched)))
@@ -128,11 +130,14 @@
 ;; direct %dq-pop! switch, and lazy #f control-state restore.
 (define (%sched-switch-next! ctx)
   (let ((ticks (%wctx-ticks ctx)))
-    (if (and (fx= (fxand ticks 15) 15) (fx> (%wctx-nursery-batch ctx) 0))
-        (%nursery-flush! ctx))
-    (if (fx= (fxand ticks 63) 63)
-        (let ((ior (%sched-io (%wctx-sched ctx))))
-          (if ior (%io-poll-ready! ior ctx))))
+    (if (fx= (fxand ticks 15) 15)
+        (let ((sched (%wctx-sched ctx)))
+          (if (fx> (%wctx-nursery-batch ctx) 0)
+              (%nursery-flush! ctx))
+          (let ((ior (%sched-io sched)))
+            (if ior (%io-poll-ready! ior ctx)))
+          (if (%sched-timer sched)
+              (%timer-poll-local! ctx))))
     (let* ((lifo (%wctx-lifo ctx))
            (streak (%wctx-lifo-streak ctx))
            (dq (%wctx-dq ctx))
@@ -444,6 +449,8 @@
               (if (%sched-check-quiescent-or-exit! sched)
                   (begin
                     (%parker-wake-all! (%sched-parker sched))
+                    (let ((bp (%sched-blocking sched)))
+                      (if bp (%bp-wake-all-carriers! bp)))
                     #!void)
                   (let* ((ior (%sched-io sched))
                          (parker (%sched-parker sched))
@@ -455,20 +462,41 @@
                                  (%io-c-driver-free? (%ior-ptr-vec ior))
                                  (%io-park-and-poll-driver! ior ctx sched))
                             (%worker-dispatch ctx 0)
-                            (begin
-                              (thread-yield!)
-                              (let ((seq (%parker-begin-wait! parker)))
-                                (cond
-                                  ((%sched-check-quiescent-or-exit! sched)
-                                   (%parker-abort-wait! parker)
-                                   (%parker-wake-all! parker)
-                                   #!void)
-                                  ((%sched-any-work-visible? sched)
-                                   (%parker-abort-wait! parker)
-                                   (%worker-dispatch ctx 0))
-                                  (else
-                                   (%parker-finish-wait! parker seq)
-                                   (%worker-dispatch ctx 0))))))
+                            (let ((bp (%sched-blocking sched)))
+                              (if (and bp (fx> (%fxatom-load-rlx (%bp-pending bp)) 0))
+                                  (begin
+                                    (%bp-carrier-park! bp sched)
+                                    (%worker-dispatch ctx 0))
+                                  (begin
+                                    (if (%sched-timer sched)
+                                        (%timer-poll-all-due! sched))
+                                    (thread-yield!)
+                                    (let ((seq (%parker-begin-wait! parker)))
+                                      (cond
+                                        ((%sched-check-quiescent-or-exit! sched)
+                                         (%parker-abort-wait! parker)
+                                         (%parker-wake-all! parker)
+                                         #!void)
+                                        ((%sched-any-work-visible? sched)
+                                         (%parker-abort-wait! parker)
+                                         (%worker-dispatch ctx 0))
+                                        ((let ((bp2 (%sched-blocking sched)))
+                                           (and bp2 (fx> (%fxatom-load-acq (%bp-pending bp2)) 0)))
+                                         (%parker-abort-wait! parker)
+                                         (%bp-carrier-park! (%sched-blocking sched) sched)
+                                         (%worker-dispatch ctx 0))
+                                        (else
+                                         (let ((wait-us (%timer-earliest-wait-us sched 2000)))
+                                           (if (fx= wait-us 0)
+                                               (begin
+                                                 (%parker-abort-wait! parker)
+                                                 (%timer-poll-all-due! sched)
+                                                 (%worker-dispatch ctx 0))
+                                               (begin
+                                                 (%parker-finish-wait! parker seq wait-us)
+                                                 (if (%sched-timer sched)
+                                                     (%timer-poll-all-due! sched))
+                                                 (%worker-dispatch ctx 0)))))))))))
                         (if (fx< idle-spins pause-limit)
                             (begin
                               (%idle-pause-c! idle-spins)
@@ -766,6 +794,8 @@
                ;; 3. Drain all admitted and spawned tasks (completed == spawned)
                (%fxatom-set-seq! (%sched-draining sched) 1)
                (%parker-wake-all! parker)
+               (let ((bp (%sched-blocking sched)))
+                 (if bp (%bp-wake-all-carriers! bp)))
                (let tlp ((spins 0))
                  (if (and (fx= (%fxatom-load-acq drain-done) 0)
                           (not (%sched-quiescent? sched)))
@@ -779,11 +809,15 @@
                                (%parker-abort-wait! ep)
                                (begin
                                  (%parker-wake-all! parker)
+                                 (let ((bp (%sched-blocking sched)))
+                                   (if bp (%bp-wake-all-carriers! bp)))
                                  (%parker-finish-wait! ep seq)
                                  (tlp 0)))))))
                ;; 4. Stop all carrier OS threads and join them
                (%fxatom-set-seq! (%sched-shutdown sched) 1)
                (%parker-wake-all! parker)
+               (let ((bp (%sched-blocking sched)))
+                 (if bp (%bp-wake-all-carriers! bp)))
                (for-each thread-join! threads)
                (%frt-threads-set! rt '())
                ;; 5. Seal epoch-parker lifetime & drain any waking join! threads before free

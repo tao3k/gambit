@@ -237,15 +237,22 @@ jobs:
         path: boot.tgz
 
     - name: Debug with SSH reverse tunnel on failure
+      env:
+        SSH_PORT_GAMBITSCHEME: ${{ secrets.SSH_PORT_GAMBITSCHEME }}
+        SSH_PORT: ${{ secrets.SSH_PORT }}
       run: |
+        if [ -z "${SSH_PORT_GAMBITSCHEME}" ] || [ -z "${SSH_PORT}" ]; then
+          echo "SSH debug secrets not configured; skipping reverse tunnel"
+          exit 0
+        fi
         mkdir -p ~/.ssh
         echo "${{ secrets.SSH_ID_ED5519 }}" > ~/.ssh/id_ed25519
         chmod 600 ~/.ssh/id_ed25519
         echo "${{ secrets.SSH_ID_ED5519_PUB }}" > ~/.ssh/id_ed25519.pub
         chmod 600 ~/.ssh/id_ed25519.pub
         cp ~/.ssh/id_ed25519.pub ~/.ssh/authorized_keys
-        echo "On gambitscheme.org do: rm -f ~/.ssh/known_hosts;ssh -p ${{ secrets.SSH_PORT }} `whoami`@localhost"
-        ssh -p "${{ secrets.SSH_PORT_GAMBITSCHEME }}" -N -o StrictHostKeyChecking=no -R "${{ secrets.SSH_PORT }}:localhost:22" github@gambitscheme.org
+        echo "On gambitscheme.org do: rm -f ~/.ssh/known_hosts;ssh -p ${SSH_PORT} `whoami`@localhost"
+        ssh -p "${SSH_PORT_GAMBITSCHEME}" -N -o StrictHostKeyChecking=no -R "${SSH_PORT}:localhost:22" github@gambitscheme.org
       if: failure() && (github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository)
 
   macos:
@@ -316,15 +323,22 @@ jobs:
         path: gambit-macos-x86_64-st.tgz
 
     - name: Debug with SSH reverse tunnel on failure
+      env:
+        SSH_PORT_GAMBITSCHEME: ${{ secrets.SSH_PORT_GAMBITSCHEME }}
+        SSH_PORT: ${{ secrets.SSH_PORT }}
       run: |
+        if [ -z "${SSH_PORT_GAMBITSCHEME}" ] || [ -z "${SSH_PORT}" ]; then
+          echo "SSH debug secrets not configured; skipping reverse tunnel"
+          exit 0
+        fi
         mkdir -p ~/.ssh
         echo "${{ secrets.SSH_ID_ED5519 }}" > ~/.ssh/id_ed25519
         chmod 600 ~/.ssh/id_ed25519
         echo "${{ secrets.SSH_ID_ED5519_PUB }}" > ~/.ssh/id_ed25519.pub
         chmod 600 ~/.ssh/id_ed25519.pub
         cp ~/.ssh/id_ed25519.pub ~/.ssh/authorized_keys
-        echo "On gambitscheme.org do: rm -f ~/.ssh/known_hosts;ssh -p ${{ secrets.SSH_PORT }} `whoami`@localhost"
-        ssh -p "${{ secrets.SSH_PORT_GAMBITSCHEME }}" -N -o StrictHostKeyChecking=no -R "${{ secrets.SSH_PORT }}:localhost:22" github@gambitscheme.org
+        echo "On gambitscheme.org do: rm -f ~/.ssh/known_hosts;ssh -p ${SSH_PORT} `whoami`@localhost"
+        ssh -p "${SSH_PORT_GAMBITSCHEME}" -N -o StrictHostKeyChecking=no -R "${SSH_PORT}:localhost:22" github@gambitscheme.org
       if: failure() && (github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository)
 
   ReportResult:

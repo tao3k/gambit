@@ -18,6 +18,7 @@
   %parker-wake-one!
   %parker-wake-n!
   %parker-wake-all!
+  %parker-evict-for-blocking!
   %parker-begin-wait!
   %parker-abort-wait!
   %parker-finish-wait!
@@ -345,7 +346,16 @@
   %tw-inbox-set!
   %tw-wake-dl
   %tw-wake-dl-set!
+  %tw-heap-lock
+  %tw-next-dl-us
   %timer-wheel
+  %timer-now-us
+  %tw-update-next-dl!
+  %tw-drain-locked!
+  %timer-poll-shard!
+  %timer-poll-local!
+  %timer-poll-all-due!
+  %timer-earliest-wait-us
   %th-compact!
   %th-push!
   %th-pop!
@@ -353,6 +363,8 @@
   %timer-loop
   %sched-init-timer-shard!
   %sched-ensure-timer-shard!
+  %timer-schedule-us!
+  %timer-schedule-rel!
   %timer-schedule!
   %timer-cancel!
   %timer-shutdown!
@@ -377,6 +389,10 @@
   %select-poll-ch4-c!
   %select-poll-ch4!
   %select-take-val!
+  %ch-reg-recv!
+  %ch-recv-ready-or-closed?
+  %select-ch4-park-cont!
+  %select-wait-ch4!
   %select-rr-cursor
   %select-fast-start
   %select-try-recv!
@@ -686,6 +702,14 @@
   %bp-max-workers
   %bp-threads
   %bp-threads-set!
+  %bp-car-mtx
+  %bp-car-cv
+  %bp-car-waiters
+  %bp-car-woken
+  %bp-woken
+  %bp-wake-one-carrier!
+  %bp-wake-all-carriers!
+  %bp-carrier-park!
   %bp-run-job!
   %bp-worker-loop
   %sched-ensure-blocking-pool!
