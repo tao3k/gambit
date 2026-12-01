@@ -482,30 +482,31 @@
                       (if bp (%bp-wake-all-carriers! bp)))
                     #!void)
                   (let* ((ior (%sched-io sched))
+                         (bp (%sched-blocking sched))
+                         (bp-active? (and bp (fx> (%fxatom-load-rlx (%bp-pending bp)) 0)))
                          (parker (%sched-parker sched))
                          (single-worker? (fx= (%sched-num-workers sched) 1))
                          (is-ecore (fx>= (%wctx-wid ctx) (%sched-pcores sched)))
-                         (pause-limit (if single-worker? 0 (if ior 4 (if is-ecore 8 48)))))
+                         (pause-limit (if (or single-worker? bp-active?)
+                                          0
+                                          (if ior 4 (if is-ecore 8 48)))))
                     (if (and parker (fx>= idle-spins pause-limit))
                         (if (and ior
                                  (%io-park-and-poll-driver! ior ctx sched))
                             (%worker-dispatch ctx 0)
-                            (let ((bp (%sched-blocking sched)))
-                              (if (and bp (fx> (%fxatom-load-rlx (%bp-pending bp)) 0))
-                                  (if (and (not single-worker?)
-                                           (fx< (fx- (%timer-now-us) (%fxatom-load-rlx (%bp-busy-since bp))) 100))
-                                      ;; Short-burst regime (<100us): avoid car-mtx convoy;
-                                      ;; carrier 0 stays warm, peers yield VM procs to workers.
-                                      (begin
-                                        (if (fx= (%wctx-wid ctx) 0)
-                                            (%idle-pause-c! 2)
-                                            (thread-yield!))
-                                        (%worker-dispatch ctx 0))
-                                      ;; Heavy-blocking regime (>=100us or p=1): green condvar
-                                      ;; park releases 100% of VM processors at 0% idle CPU.
-                                      (begin
-                                        (%bp-carrier-park! bp sched)
-                                        (%worker-dispatch ctx 0)))
+                            (if bp-active?
+                                (if (and (not single-worker?)
+                                         (fx= (%wctx-wid ctx) 0)
+                                         (fx< (fx- (%timer-now-us) (%fxatom-load-rlx (%bp-busy-since bp))) 25))
+                                    ;; Short micro-burst (<25us): keep carrier 0 warm while
+                                    ;; peer idle carriers immediately release VM processors.
+                                    (begin
+                                      (%idle-pause-c! 1)
+                                      (%worker-dispatch ctx 0))
+                                    ;; Immediately release VM processor to blocking workers at 0% idle CPU.
+                                    (begin
+                                      (%bp-carrier-park! bp sched)
+                                      (%worker-dispatch ctx 0)))
                                   (begin
                                     (if (%sched-timer sched)
                                         (%timer-poll-all-due! sched))
@@ -535,7 +536,7 @@
                                                  (%parker-finish-wait! parker seq wait-us)
                                                  (if (%sched-timer sched)
                                                      (%timer-poll-all-due! sched))
-                                                 (%worker-dispatch ctx 0)))))))))))
+                                                 (%worker-dispatch ctx 0))))))))))
                         (if (fx< idle-spins pause-limit)
                             (begin
                               (%idle-pause-c! idle-spins)

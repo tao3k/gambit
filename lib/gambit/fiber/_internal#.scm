@@ -810,6 +810,7 @@
   %io-peek-gen-acq
   %io-prearm-fd-mask!
   %io-prearm-tcp-fd!
+  %io-dispatch-fast-c!
   %io-dispatch-fd-event!
   %io-poll-ready!
   %io-park-and-poll-driver!
@@ -823,6 +824,7 @@
   %io-unlink-waiter!
   %io-park-cont!
   %io-park-timeout-cont!
+  %io-park-edge-and-pop-c!
   %io-park-edge-cont!
   %io-park-edge-timeout-cont!
   %io-wait-fd-edge!

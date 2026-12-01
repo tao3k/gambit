@@ -242,12 +242,11 @@
       (lf-queue-enqueue! (%bp-q bp) job)
       (let ((pend (fx+ (%fxatom-add-acqrel! (%bp-pending bp) 1) 1)))
         (%seq-cst-fence!)
-        ;; Stamp burst start time & evict carriers parked in OS blocking-FFI on
-        ;; idle->busy transition so all VM processors stay work-conserving.
+        ;; Stamp burst start time on idle->busy transition. Carriers already parked
+        ;; in OS __ulock_wait inside ___BEGIN_BLOCKING_FFI have already released
+        ;; their VM processors and will be woken directly on task completion.
         (if (fx= pend 1)
-            (begin
-              (%fxatom-set-rlx! (%bp-busy-since bp) (%timer-now-us))
-              (%parker-evict-for-blocking! sched)))
+            (%fxatom-set-rlx! (%bp-busy-since bp) (%timer-now-us)))
         (let ((idl (%fxatom-load-rlx (%bp-idle bp)))
               (nw (%fxatom-load-rlx (%bp-workers bp))))
           (if (and (fx> idl 0)

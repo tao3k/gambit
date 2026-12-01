@@ -314,56 +314,270 @@
              (%sched-push-lifo! ctx fk)
              (%sched-switch-next! ctx)))))))
 
+;; Single-C-block fused edge-triggered I/O park + Dekker (has_waiter vs r_gen/w_gen)
+;; + freelist %fiber-k pop + inline LIFO zero-hop direct continuation switch.
+;; Returns:
+;;   (never returns on inline zero-hop %fiber-k LIFO switch)
+;;   1 : parked cleanly; caller dispatches via %sched-switch-next!
+;;   2 : epoch already advanced (Dekker abort); caller retries syscall immediately
+;;   3 : slow path needed (unarmed, contended lock, second waiter, empty pool, or batch > 0)
+;;   4 : fd/stream already closed; caller returns #f
+(define (%io-park-edge-and-pop-c! ctx ior raw-k fd-dir seen-gen closed-atom)
+  (##declare (not interrupts-enabled))
+  (macro-if-c-compiled
+   (##c-code
+    "___WORD *___ctx_f = ___BODY_AS(___ARG1, ___tSTRUCTURE);
+     if (___INT(___ctx_f[14]) > 0) {
+       ___RESULT = ___FIX(3);
+     } else {
+       ___SCMOBJ ___fk = ___ctx_f[10];
+       if (___fk == ___FAL) {
+         ___RESULT = ___FIX(3);
+       } else {
+         ___WORD ___fdd = ___INT(___ARG4);
+         ___WORD ___fd = ___fdd >> 1;
+         int ___write = (int)(___fdd & 1);
+         if (___fd < 0 || (___fd >> 10) >= 1024) {
+           ___RESULT = ___FIX(3);
+         } else {
+           ___WORD *___ior_f = ___BODY_AS(___ARG2, ___tSTRUCTURE);
+           ___WORD *___stripes = ___BODY_AS(___ior_f[3], ___tVECTOR);
+           ___VOLATILE ___WORD *___slk = ___CAST(___VOLATILE ___WORD*, ___BODY_AS(___stripes[___fd & 63], ___tVECTOR));
+           int ___got = 0;
+           int ___sp;
+           for (___sp = 0; ___sp < 64; ___sp++) {
+             if (___atomic_word_cas(___slk, ___FIX(0), ___FIX(1), 1) == ___FIX(0)) {
+               ___got = 1;
+               break;
+             }
+#if defined(__aarch64__)
+             __asm__ __volatile__(\"yield\");
+#elif defined(__x86_64__) || defined(__i386__)
+             __asm__ __volatile__(\"pause\");
+#endif
+           }
+           if (!___got) {
+             ___RESULT = ___FIX(3);
+           } else {
+             int ___out_code = 3;
+             if (___ARG6 != ___FAL &&
+                 ___INT(___atomic_word_load(___CAST(___VOLATILE ___WORD*, ___BODY_AS(___ARG6, ___tVECTOR)), 1)) != 0) {
+               ___out_code = 4;
+             } else {
+               ___WORD *___chunks = ___BODY_AS(___ior_f[4], ___tVECTOR);
+               ___SCMOBJ ___chunk = ___gc_atomic_slot_load(___chunks + (___fd >> 10), 1);
+               ___SCMOBJ ___slot = (___chunk != ___FAL)
+                                   ? ___BODY_AS(___chunk, ___tVECTOR)[___fd & 1023]
+                                   : ___FAL;
+               if (___slot != ___FAL) {
+                 ___WORD *___sf = ___BODY_AS(___slot, ___tVECTOR);
+                 uint8_t ___mask = ___write ? 2u : 1u;
+                 int ___fast_idx = ___write ? 7 : 6;
+                 if ((___INT(___sf[5]) & (___WORD)___mask) != 0 && ___sf[___fast_idx] == ___FAL) {
+                   fiber_io_reactor_t *___r = (fiber_io_reactor_t *)(uintptr_t)(___CAST(___U64*, ___BODY_AS(___ior_f[1], ___tU64VECTOR)))[0];
+                   fiber_io_fd_state_t *___st = fiber_io_fd_state_get(___r, (int)___fd, 0);
+                   if (___st) {
+                     /* Dekker Step 1: publish has_waiter bit (seq_cst) */
+                     __atomic_fetch_or(&___st->has_waiter, ___mask, __ATOMIC_SEQ_CST);
+                     /* Dekker Step 2: check monotonic readiness epoch (seq_cst) */
+                     uint32_t ___g = __atomic_load_n(___write ? &___st->w_gen : &___st->r_gen, __ATOMIC_SEQ_CST);
+                     if ((___WORD)(___g & 0x3fffffffu) != ___INT(___ARG5)) {
+                       int ___other = ___write
+                                      ? (___sf[1] != ___NUL || ___sf[3] != ___NUL)
+                                      : (___sf[0] != ___NUL || ___sf[2] != ___NUL || ___sf[8] != ___FAL);
+                       if (!___other) {
+                         __atomic_fetch_and(&___st->has_waiter, (uint8_t)(~___mask), __ATOMIC_SEQ_CST);
+                       }
+                       ___out_code = 2;
+                     } else {
+                       /* Commit park: pop fk from freelist and install in slot[fast_idx] */
+                       ___WORD *___fk_f = ___BODY_AS(___fk, ___tSTRUCTURE);
+                       ___SCMOBJ ___pool_nxt = ___fk_f[4];
+                       int ___satb = (___ps->mem.satb_active_ != 0);
+                       ___GC_WRITE_BARRIER(___ps, ___ARG1, &___ctx_f[10], ___pool_nxt);
+                       ___WORD_STORE_RELAXED(&___ctx_f[10], ___pool_nxt);
+                       ___ctx_f[11] = ___FIX(___INT(___ctx_f[11]) - 1);
+                       ___GC_WRITE_BARRIER(___ps, ___fk, &___fk_f[1], ___ARG3);
+                       ___WORD_STORE_RELAXED(&___fk_f[1], ___ARG3);
+                       if (___EXPECT_FALSE(___satb)) {
+                         ___GC_WRITE_BARRIER(___ps, ___fk, &___fk_f[2], ___FAL);
+                         ___GC_WRITE_BARRIER(___ps, ___fk, &___fk_f[3], ___FAL);
+                         ___GC_WRITE_BARRIER(___ps, ___fk, &___fk_f[4], ___FAL);
+                       }
+                       ___WORD_STORE_RELAXED(&___fk_f[2], ___FAL);
+                       ___WORD_STORE_RELAXED(&___fk_f[3], ___FAL);
+                       ___WORD_STORE_RELAXED(&___fk_f[4], ___FAL);
+                       ___GC_WRITE_BARRIER(___ps, ___slot, &___sf[___fast_idx], ___fk);
+                       ___WORD_STORE_RELAXED(&___sf[___fast_idx], ___fk);
+                       ___out_code = 1;
+                     }
+                   }
+                 }
+               }
+             }
+             ___atomic_word_store(___slk, ___FIX(0), 2);
+             if (___out_code == 1) {
+               /* Parked cleanly: inline LIFO zero-hop direct continuation switch */
+               ___SCMOBJ ___lifo = ___ctx_f[6];
+               if (___lifo != ___FAL && ___STRUCTUREP(___lifo)) {
+                 ___WORD ___ticks = ___INT(___ctx_f[8]);
+                 if ((___ticks & 15) != 15) {
+                   ___WORD *___sch_f = ___BODY_AS(___ctx_f[1], ___tSTRUCTURE);
+                   int ___need_global = 0;
+                   if ((___ticks & 31) == 31) {
+                     ___VOLATILE ___WORD *___gp_p = ___CAST(___VOLATILE ___WORD*, ___BODY_AS(___sch_f[4], ___tVECTOR));
+                     if (___INT(___atomic_word_load(___gp_p, 0)) > 0) ___need_global = 1;
+                   }
+                   if (!___need_global) {
+                     ___WORD ___streak = ___INT(___ctx_f[7]);
+                     ___WORD *___dq_f = ___BODY_AS(___ctx_f[3], ___tSTRUCTURE);
+                     ___VOLATILE ___WORD *___dh_p = ___CAST(___VOLATILE ___WORD*, ___BODY_AS(___dq_f[2], ___tVECTOR));
+                     ___VOLATILE ___WORD *___dt_p = ___CAST(___VOLATILE ___WORD*, ___BODY_AS(___dq_f[3], ___tVECTOR));
+                     int ___dq_empty = (___INT(___atomic_word_load(___dt_p, 0)) <= ___INT(___atomic_word_load(___dh_p, 0)));
+                     if (!___dq_empty) {
+                       ___SCMOBJ ___pk = ___sch_f[11];
+                       if (___pk != ___FAL) {
+                         fiber_os_parker_t *___pp = (fiber_os_parker_t *)(uintptr_t)(___CAST(___U64*, ___BODY_AS(___pk, ___tU64VECTOR)))[0];
+                         ___VOLATILE ___WORD *___srch_p = ___CAST(___VOLATILE ___WORD*, ___BODY_AS(___sch_f[9], ___tVECTOR));
+                         fiber_parker_wake_one_ptr(___pp, ___srch_p);
+                       }
+                     }
+                     int ___ok_lifo = (___streak < 8);
+                     if (!___ok_lifo && ___dq_empty) {
+                       ___ok_lifo = 1;
+                       ___streak = 0;
+                     }
+                     if (___ok_lifo) {
+                       ___SCMOBJ ___fk_type = ___BODY_AS(___fk, ___tSTRUCTURE)[0];
+                       ___WORD *___lf = ___BODY_AS(___lifo, ___tSTRUCTURE);
+                       if (___lf[0] == ___fk_type && ___lf[2] == ___FAL) {
+                         int ___satb2 = (___ps->mem.satb_active_ != 0);
+                         ___ctx_f[8] = ___FIX(___ticks + 1);
+                         if (___EXPECT_FALSE(___satb2)) {
+                           ___GC_WRITE_BARRIER(___ps, ___ARG1, &___ctx_f[6], ___FAL);
+                           ___GC_WRITE_BARRIER(___ps, ___ARG1, &___ctx_f[15], ___FAL);
+                         }
+                         ___WORD_STORE_RELAXED(&___ctx_f[6], ___FAL);
+                         ___WORD_STORE_RELAXED(&___ctx_f[15], ___FAL);
+                         ___ctx_f[7] = ___FIX(___streak + 1);
+                         ___SCMOBJ ___nk = ___lf[1];
+                         ___SCMOBJ ___nval = ___lf[3];
+                         ___SCMOBJ ___phead = ___ctx_f[10];
+                         if (___EXPECT_FALSE(___satb2)) {
+                           ___GC_WRITE_BARRIER(___ps, ___lifo, &___lf[1], ___FAL);
+                           ___GC_WRITE_BARRIER(___ps, ___lifo, &___lf[3], ___FAL);
+                           ___GC_WRITE_BARRIER(___ps, ___lifo, &___lf[4], ___phead);
+                         } else if (___phead != ___FAL) {
+                           ___GC_WRITE_BARRIER(___ps, ___lifo, &___lf[4], ___phead);
+                         }
+                         ___WORD_STORE_RELAXED(&___lf[1], ___FAL);
+                         ___WORD_STORE_RELAXED(&___lf[3], ___FAL);
+                         ___WORD_STORE_RELAXED(&___lf[4], ___phead);
+                         ___GC_WRITE_BARRIER(___ps, ___ARG1, &___ctx_f[10], ___lifo);
+                         ___WORD_STORE_RELAXED(&___ctx_f[10], ___lifo);
+                         ___ctx_f[11] = ___FIX(___INT(___ctx_f[11]) + 1);
+                         {
+                           ___WORD ___ra;
+                           ___WORD *___new_fp;
+                           if (___EXT(___try_return_oneshot_fiber_cont)(___ps, ___nk, &___ra, &___new_fp)) {
+                             ___SET_FP(___new_fp)
+                             ___SET_R1(___nval)
+#if ___NB_GVM_REGS > 2
+                             ___SET_R2(___FIX(0L))
+#endif
+#if ___NB_GVM_REGS > 3
+                             ___SET_R3(___FIX(0L))
+#endif
+#if ___NB_GVM_REGS > 4
+                             ___SET_R4(___FIX(0L))
+#endif
+                             ___JUMPEXTPRM(___NOTHING, ___ra)
+                           }
+                         }
+                         /* Restore if oneshot return declined */
+                         ___GC_WRITE_BARRIER(___ps, ___ARG1, &___ctx_f[10], ___phead);
+                         ___WORD_STORE_RELAXED(&___ctx_f[10], ___phead);
+                         ___ctx_f[11] = ___FIX(___INT(___ctx_f[11]) - 1);
+                         ___GC_WRITE_BARRIER(___ps, ___lifo, &___lf[1], ___nk);
+                         ___WORD_STORE_RELAXED(&___lf[1], ___nk);
+                         ___GC_WRITE_BARRIER(___ps, ___lifo, &___lf[3], ___nval);
+                         ___WORD_STORE_RELAXED(&___lf[3], ___nval);
+                         ___GC_WRITE_BARRIER(___ps, ___lifo, &___lf[4], ___FAL);
+                         ___WORD_STORE_RELAXED(&___lf[4], ___FAL);
+                         ___GC_WRITE_BARRIER(___ps, ___ARG1, &___ctx_f[6], ___lifo);
+                         ___WORD_STORE_RELAXED(&___ctx_f[6], ___lifo);
+                       }
+                     }
+                   }
+                 }
+               }
+             }
+             ___RESULT = ___FIX(___out_code);
+           }
+         }
+       }
+     }"
+    ctx ior raw-k fd-dir seen-gen closed-atom)
+   3))
+
 ;; Zero-allocation edge-triggered park continuation with striped FD locking,
 ;; 2-variable Dekker (has_waiter + C-side monotonic readiness epoch), and direct
 ;; r-fast/w-fast single-waiter slots.
 (define (%io-park-edge-cont! raw-k fd-dir seen-gen closed-atom)
-  (let* ((fd (fxarithmetic-shift-right fd-dir 1))
-         (write? (not (fx= (fxand fd-dir 1) 0)))
-         (idx (if write? 1 0))
-         (fast-idx (if write? 7 6))
-         (mask (if write? 2 1))
-         (ctx (%current-wctx))
+  (let* ((ctx (%carrier-wctx))
          (ior (%sched-io (%wctx-sched ctx)))
-         (pvec (%ior-ptr-vec ior))
-         (slk (%io-stripe-lock ior fd))
-         (action 0)) ;; 0=parked, 1=retry(#t), 2=closed/err(#f)
-    (if (fx> (%wctx-nursery-batch ctx) 0) (%nursery-flush! ctx))
-    (%spin-lock! slk)
-    (if (and closed-atom (not (fx= (%fxatom-load-acq closed-atom) 0)))
-        (set! action 2)
-        (let* ((slot (%io-get-slot-locked! ior fd))
-               (armed (vector-ref slot 5)))
-          (if (fx= (fxand armed mask) 0)
-              (let* ((new-mask (fxior armed mask))
-                     (rc (%io-c-arm-edge! pvec fd new-mask)))
-                (if (fx< rc 0)
-                    (set! action 2)
-                    (begin
-                      (%vec-fx-store-seq! slot 5 new-mask)
-                      (%io-c-set-armed! pvec fd new-mask)
-                      (set! action 1))))
-              (begin
-                ;; Dekker Step 1: publish has_waiter bit (seq_cst) BEFORE re-reading c_gen
-                (%io-c-set-waiter-bit! pvec fd mask)
-                ;; Dekker Step 2: check C-side monotonic readiness epoch (seq_cst)
-                (if (not (fx= (%io-c-get-gen-seq pvec fd write?) seen-gen))
-                    (begin
-                      ;; Abort park: clear has_waiter ONLY if no other waiter remains parked!
-                      (if (not (%io-slot-has-waiters? slot write?))
-                          (%io-c-clear-waiter-bit! pvec fd mask))
-                      (set! action 1))
-                    (let* ((tc (%get-tc))
-                           (fk (%alloc-fk! ctx raw-k tc #f)))
-                      (if tc (%set-tc! #f))
-                      (if (not (vector-ref slot fast-idx))
-                          (vector-set! slot fast-idx fk)
-                          (vector-set! slot idx (cons fk (vector-ref slot idx))))))))))
-    (%spin-unlock! slk)
+         (fast-rc (if (not (%get-tc))
+                      (%io-park-edge-and-pop-c! ctx ior raw-k fd-dir seen-gen closed-atom)
+                      3)))
     (cond
-      ((fx= action 0) (%sched-switch-next! ctx))
-      ((fx= action 1) (%return-oneshot! raw-k #t))
-      (else (%return-oneshot! raw-k #f)))))
+      ((fx= fast-rc 1) (%sched-switch-next! ctx))
+      ((fx= fast-rc 2) (%return-oneshot! raw-k #t))
+      ((fx= fast-rc 4) (%return-oneshot! raw-k #f))
+      (else
+       (let* ((fd (fxarithmetic-shift-right fd-dir 1))
+              (write? (not (fx= (fxand fd-dir 1) 0)))
+              (idx (if write? 1 0))
+              (fast-idx (if write? 7 6))
+              (mask (if write? 2 1))
+              (pvec (%ior-ptr-vec ior))
+              (slk (%io-stripe-lock ior fd))
+              (action 0)) ;; 0=parked, 1=retry(#t), 2=closed/err(#f)
+         (if (fx> (%wctx-nursery-batch ctx) 0) (%nursery-flush! ctx))
+         (%spin-lock! slk)
+         (if (and closed-atom (not (fx= (%fxatom-load-acq closed-atom) 0)))
+             (set! action 2)
+             (let* ((slot (%io-get-slot-locked! ior fd))
+                    (armed (vector-ref slot 5)))
+               (if (fx= (fxand armed mask) 0)
+                   (let* ((new-mask (fxior armed mask))
+                          (rc (%io-c-arm-edge! pvec fd new-mask)))
+                     (if (fx< rc 0)
+                         (set! action 2)
+                         (begin
+                           (%vec-fx-store-seq! slot 5 new-mask)
+                           (%io-c-set-armed! pvec fd new-mask)
+                           (set! action 1))))
+                   (begin
+                     ;; Dekker Step 1: publish has_waiter bit (seq_cst) BEFORE re-reading c_gen
+                     (%io-c-set-waiter-bit! pvec fd mask)
+                     ;; Dekker Step 2: check C-side monotonic readiness epoch (seq_cst)
+                     (if (not (fx= (%io-c-get-gen-seq pvec fd write?) seen-gen))
+                         (begin
+                           ;; Abort park: clear has_waiter ONLY if no other waiter remains parked!
+                           (if (not (%io-slot-has-waiters? slot write?))
+                               (%io-c-clear-waiter-bit! pvec fd mask))
+                           (set! action 1))
+                         (let* ((tc (%get-tc))
+                                (fk (%alloc-fk! ctx raw-k tc #f)))
+                           (if tc (%set-tc! #f))
+                           (if (not (vector-ref slot fast-idx))
+                               (vector-set! slot fast-idx fk)
+                               (vector-set! slot idx (cons fk (vector-ref slot idx))))))))))
+         (%spin-unlock! slk)
+         (cond
+           ((fx= action 0) (%sched-switch-next! ctx))
+           ((fx= action 1) (%return-oneshot! raw-k #t))
+           (else (%return-oneshot! raw-k #f))))))))
 
 (define (%io-park-edge-timeout-cont! raw-k ior info)
   (let* ((fd (vector-ref info 0))
@@ -444,7 +658,10 @@
                     %io-park-edge-timeout-cont!
                     ior (vector fd write? seen-gen deadline closed-atom))
                    #t)))
-        (let ((fd-dir (fxior (fxarithmetic-shift-left fd 1) (if write? 1 0))))
+        (let* ((ctx (%carrier-wctx))
+               (fd-dir (fxior (fxarithmetic-shift-left fd 1) (if write? 1 0))))
+          (if (and (%worker-ctx? ctx) (not (%wctx-fk-pool ctx)))
+              (%free-fk! ctx (%make-fiber-k #f #f #f #f sched)))
           (eq? (##continuation-capture
                 %io-park-edge-cont! fd-dir seen-gen closed-atom)
                #t)))))
