@@ -185,6 +185,13 @@ EVAL_SOURCES = _eval/code-source.scm \
   _eval/cprc-core.scm \
   _eval/cprc-procs.scm \
   _eval/interaction-env.scm
+REPL_SOURCES = _repl/decompile.scm \
+  _repl/inspection.scm \
+  _repl/commands.scm \
+  _repl/trace-step.scm \
+  _repl/channels.scm \
+  _repl/loop-core.scm \
+  _repl/tools-server.scm
 THREAD_SOURCES = _thread/smp-exceptions.scm \
   _thread/smp-time-and-queues.scm \
   _thread/smp-thread-lifecycle.scm \
@@ -243,7 +250,7 @@ LIBRARY_LIBS =
 
 OBJECTS = $(LIBRARY_OBJECTS)
 
-RCFILES = _c_intf/sfun-entry.inc _setup/vm-registry.inc _setup/vm-lifecycle.inc makefile.in module-common.mk.in header.scm $(MODULES_SCM) $(KERNEL_SOURCES) $(NUM_SOURCES) $(EVAL_SOURCES) $(IO_SOURCES) $(THREAD_SOURCES) $(THREAD_HEADERS_SCM) sys.scm \
+RCFILES = _c_intf/sfun-entry.inc _setup/vm-registry.inc _setup/vm-lifecycle.inc makefile.in module-common.mk.in header.scm $(MODULES_SCM) $(KERNEL_SOURCES) $(NUM_SOURCES) $(EVAL_SOURCES) $(IO_SOURCES) $(THREAD_SOURCES) $(THREAD_HEADERS_SCM) $(REPL_SOURCES) sys.scm \
 $(LIBRARIES_SCM) $(NORMAL_SOURCES) check___P check___P.st \
 psyntax69c.pp psyntax69c.ss psyntax73.pp psyntax73.ss \
 syntax-case-build syntax-case-expand-file \
@@ -363,7 +370,8 @@ $(IO_SOURCES) \
 $(srcdirpfx)$(rootfromhere)/lib/_nonstd.scm \
 $(srcdirpfx)$(rootfromhere)/lib/_thread.scm \
 $(THREAD_SOURCES) \
-$(srcdirpfx)$(rootfromhere)/lib/_repl.scm
+$(srcdirpfx)$(rootfromhere)/lib/_repl.scm \
+$(REPL_SOURCES)
 
 $(GAMBIT_LIB_java) $(GAMBIT_LIB_js) $(GAMBIT_LIB_php) $(GAMBIT_LIB_python) $(GAMBIT_LIB_ruby) $(GAMBIT_LIB_go) $(MODULES_C): \
 $(srcdirpfx)$(rootfromhere)/lib/header.scm \
@@ -433,6 +441,7 @@ _thread.c: $(THREAD_SOURCES)
 _thread@obj@: _thread.c
 	$(WITNESS_OBJECT) @BUILD_OBJ@ -D___LIBRARY
 
+_repl.c: $(REPL_SOURCES)
 _repl@obj@: _repl.c
 	$(WITNESS_OBJECT) @BUILD_OBJ@ -D___LIBRARY
 

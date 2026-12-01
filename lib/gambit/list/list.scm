@@ -136,25 +136,50 @@
 (define-prim&proc (list (objs object) ...)
   objs)
 
+(##define-macro (macro-length-unroll-prim k x n loop-id)
+
+  (define (gen i cur)
+    (if (= i k)
+        `(,loop-id ,cur (fx+ ,n ,k))
+        `(if (pair? ,cur)
+             (let ((next (cdr ,cur)))
+               ,(gen (+ i 1) 'next))
+             ,(if (= i 0) n `(fx+ ,n ,i)))))
+
+  (gen 0 x))
+
+(##define-macro (macro-length-unroll-checked k x n loop-id done-id)
+
+  (define (gen i cur)
+    (if (= i k)
+        `(,loop-id ,cur (fx+ ,n ,k))
+        `(macro-force-vars (,cur)
+           (if (pair? ,cur)
+               (let ((next (cdr ,cur)))
+                 ,(gen (+ i 1) 'next))
+               (,done-id ,cur ,(if (= i 0) n `(fx+ ,n ,i)))))))
+
+  (gen 0 x))
+
 (define-primitive (length (list proper-list))
 
   ;; Note: this code enters an infinite loop when given a circular list
 
   (let loop ((x list) (n 0))
-    (if (pair? x)
-        (loop (cdr x) (fx+ n 1))
-        n)))
+    (macro-length-unroll-prim 16 x n loop)))
 
 (define-procedure (length (list proper-list))
 
   ;; Note: this code enters an infinite loop when given a circular list
 
-  (let loop ((x list) (n 0))
-    (macro-force-vars (x)
-      (if (pair? x)
-          (loop (cdr x) (fx+ n 1))
-          (macro-check-proper-list-null* x list '(1 . list) ((%procedure%) list)
-            n)))))
+  (letrec ((done
+            (lambda (x n)
+              (macro-check-proper-list-null* x list '(1 . list) ((%procedure%) list)
+                n)))
+           (loop
+            (lambda (x n)
+              (macro-length-unroll-checked 16 x n loop done))))
+    (loop list 0)))
 
 (define-prim&proc (length+ (clist proper-or-circular-list))
 

@@ -599,34 +599,60 @@ ___SCMOBJ val;)
 
       if (!val_in_local_nursery && ___MEM_ALLOCATED(val))
         {
-          ___WORD vhead = ___WORD_LOAD_RELAXED(&___BODY0(val)[-1]);
-          int vtyp = ___HD_TYP(vhead);
-          if (vtyp == ___PERM)
-            return;
-          if (vtyp == ___STILL)
+          /* Zero-dereference mature-to-mature fast bypass: test val's header
+           * address (body - 1, strictly inside [sec_lo, sec_lo + half_bytes)
+           * even for 0-word movable objects) against the already-validated
+           * target mature section and 4-way DM cache before touching val's
+           * cache line. */
+          ___UWORD half_bytes = ___CAST(___UWORD, ___MSECTION_SIZE >> 1) * ___WS;
+          ___UWORD vhdr = ___CAST(___UWORD, ___BODY0(val) - 1);
+          ___UWORD sec_lo = ___CAST(___UWORD, sec->base + sec->active_offset);
+          if (vhdr - sec_lo < half_bytes)
             {
-#ifndef ___USE_HANDLES
-              ___WORD *vbase = ___BODY0(val) - ___STILL_BODY;
-              if ((___WORD_LOAD_RELAXED(&vbase[___STILL_DIRTY]) & ___STILL_FLAG_YOUNG) == 0)
-                {
-                  if (___EXPECT_FALSE(vm->mem.nb_msections_static_ > 0))
-                    static_mark_dirty_section(sec);
-                  return;
-                }
-#else
+              if (___EXPECT_FALSE(vm->mem.nb_msections_static_ > 0 && sec->major_static_gen == 0))
+                static_mark_dirty_section(sec);
               return;
+            }
+          {
+            unsigned int vslot = wb_dm4_slot(vhdr);
+            ___msection *vcand = ___ps->mem.wb_sec_ptr_[vslot];
+            if (vcand != 0 && vhdr - ___ps->mem.wb_sec_lo_[vslot] < half_bytes)
+              {
+                if (___EXPECT_FALSE(vm->mem.nb_msections_static_ > 0 && vcand->major_static_gen == 0))
+                  static_mark_dirty_section(sec);
+                return;
+              }
+          }
+          {
+            ___WORD vhead = ___WORD_LOAD_RELAXED(&___BODY0(val)[-1]);
+            int vtyp = ___HD_TYP(vhead);
+            if (vtyp == ___PERM)
+              return;
+            if (vtyp == ___STILL)
+              {
+#ifndef ___USE_HANDLES
+                ___WORD *vbase = ___BODY0(val) - ___STILL_BODY;
+                if ((___WORD_LOAD_RELAXED(&vbase[___STILL_DIRTY]) & ___STILL_FLAG_YOUNG) == 0)
+                  {
+                    if (___EXPECT_FALSE(vm->mem.nb_msections_static_ > 0))
+                      static_mark_dirty_section(sec);
+                    return;
+                  }
+#else
+                return;
 #endif
-            }
-          else if (vtyp == ___MOVABLE0)
-            {
-              ___msection *vsec = wb_find_mature_section(___ps, vm, ___CAST(___UWORD, ___BODY0(val)));
-              if (vsec != 0)
-                {
-                  if (___EXPECT_FALSE(vm->mem.nb_msections_static_ > 0 && vsec->major_static_gen == 0))
-                    static_mark_dirty_section(sec);
-                  return;
-                }
-            }
+              }
+            else if (vtyp == ___MOVABLE0)
+              {
+                ___msection *vsec = wb_find_mature_section(___ps, vm, vhdr);
+                if (vsec != 0)
+                  {
+                    if (___EXPECT_FALSE(vm->mem.nb_msections_static_ > 0 && vsec->major_static_gen == 0))
+                      static_mark_dirty_section(sec);
+                    return;
+                  }
+              }
+          }
         }
 
       /* Target is mature and value is young: mark card directly without re-lookup. */
@@ -679,23 +705,35 @@ ___SCMOBJ val;)
 #endif
       if (!val_in_local_nursery && ___MEM_ALLOCATED(val))
         {
-          ___WORD vhead = ___WORD_LOAD_RELAXED(&___BODY0(val)[-1]);
-          int vtyp = ___HD_TYP(vhead);
-          if (vtyp == ___PERM)
-            return;
-          if (vtyp == ___STILL)
+          ___UWORD half_bytes = ___CAST(___UWORD, ___MSECTION_SIZE >> 1) * ___WS;
+          ___UWORD vhdr = ___CAST(___UWORD, ___BODY0(val) - 1);
+          if (vm->mem.nb_msections_mature_ > 0 &&
+              ___ps->mem.wb_last_epoch_ == vm->mem.mature_snapshot_epoch_)
             {
-#ifndef ___USE_HANDLES
-              ___WORD *vbase = ___BODY0(val) - ___STILL_BODY;
-              if ((___WORD_LOAD_RELAXED(&vbase[___STILL_DIRTY]) & ___STILL_FLAG_YOUNG) == 0)
+              unsigned int vslot = wb_dm4_slot(vhdr);
+              ___msection *vcand = ___ps->mem.wb_sec_ptr_[vslot];
+              if (vcand != 0 && vhdr - ___ps->mem.wb_sec_lo_[vslot] < half_bytes)
                 return;
-#else
-              return;
-#endif
             }
-          else if (vtyp == ___MOVABLE0 &&
-                   wb_find_mature_section(___ps, vm, ___CAST(___UWORD, ___BODY0(val))) != 0)
-            return;
+          {
+            ___WORD vhead = ___WORD_LOAD_RELAXED(&___BODY0(val)[-1]);
+            int vtyp = ___HD_TYP(vhead);
+            if (vtyp == ___PERM)
+              return;
+            if (vtyp == ___STILL)
+              {
+#ifndef ___USE_HANDLES
+                ___WORD *vbase = ___BODY0(val) - ___STILL_BODY;
+                if ((___WORD_LOAD_RELAXED(&vbase[___STILL_DIRTY]) & ___STILL_FLAG_YOUNG) == 0)
+                  return;
+#else
+                return;
+#endif
+              }
+            else if (vtyp == ___MOVABLE0 &&
+                     wb_find_mature_section(___ps, vm, vhdr) != 0)
+              return;
+          }
         }
       ___ps->mem.local_young_escaped_ = 1;
       if (___ps->mem.local_still_escaped_ == 0) ___ps->mem.local_still_escaped_ = 1;

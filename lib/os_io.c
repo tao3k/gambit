@@ -14132,17 +14132,25 @@ ___SCMOBJ port;)
   ___SCMOBJ cbuf = ___PORT_CHAR_WBUF_FIELD(port);
   int clo = ___INT(___PORT_CHAR_WLO_FIELD(port));
   int chi = ___INT(___PORT_CHAR_WHI_FIELD(port));
-  ___SCMOBJ bbuf = ___PORT_BYTE_WBUF_FIELD(port);
-  int bhi = ___INT(___PORT_BYTE_WHI_FIELD(port));
-  int bend = ___INT(___U8VECTORLENGTH(bbuf));
-  int options = ___INT(___PORT_WOPTIONS_FIELD(port));
-  ___C *cbuf_ptr = ___CAST(___C*,___BODY_AS(cbuf,___tSTRING));
-  ___U8 *bbuf_ptr = ___CAST(___U8*,___BODY_AS(bbuf,___tU8VECTOR));
-  int cbuf_avail;
+  ___SCMOBJ bbuf;
+  int bhi;
+  int bend;
+  int options;
+  ___C *cbuf_ptr;
+  ___U8 *bbuf_ptr;
+  int cbuf_avail = chi - clo;
   int bbuf_avail;
   int code;
 
-  cbuf_avail = chi - clo;
+  if (cbuf_avail <= 0)
+    return e;
+
+  bbuf = ___PORT_BYTE_WBUF_FIELD(port);
+  bhi = ___INT(___PORT_BYTE_WHI_FIELD(port));
+  bend = ___INT(___U8VECTORLENGTH(bbuf));
+  options = ___INT(___PORT_WOPTIONS_FIELD(port));
+  cbuf_ptr = ___CAST(___C*,___BODY_AS(cbuf,___tSTRING));
+  bbuf_ptr = ___CAST(___U8*,___BODY_AS(bbuf,___tU8VECTOR));
   bbuf_avail = bend - bhi;
 
   code = chars_to_bytes (cbuf_ptr + clo,
