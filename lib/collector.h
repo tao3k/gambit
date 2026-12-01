@@ -224,6 +224,15 @@ typedef struct ___collector_worker_struct
     ___msection *sec_cache_[___GC_SEC_CACHE_SIZE];
     ___SIZE_TS sec_cache_epoch_;
     int sec_cache_nb_sections_;
+    /* Worker-private round-invariant mark/scan cache populated once per
+     * collection round to avoid repeated VM/collection pointer chases. */
+    int round_single_worker_;
+    int round_is_minor_;
+    int round_major_marking_;
+    ___SIZE_TS round_epoch_;
+    ___UWORD round_m_lo_;
+    ___UWORD round_m_span_;
+    ___UWORD round_fast_m_span_;
 /* start of current group of movable objects being copied by mark_array */
 ___WORD *alloc_heap_chunk_start_;
 

@@ -362,5 +362,181 @@ do { \
     } \
   } while (0)
 
+/* Cold unbounded-arity fallback for keyword parameter parsing (nb_key > 64 or <= 0).
+ * Returns fnk >= 0 on success, or -1 if an unknown keyword is rejected. */
+#if defined(__GNUC__) && !defined(CBMC)
+static __attribute__((noinline, cold)) ___WORD ___parse_key_args_slow
+#else
+static ___WORD ___parse_key_args_slow
+#endif
+   (___WORD *fp_cur,
+    ___WORD k,
+    const ___WORD *kdp,
+    ___WORD nb_key,
+    ___SCMOBJ *key_vals,
+    int allow_unknown)
+{
+  ___WORD ___temp;
+  ___WORD fnk;
+  ___WORD i;
+  ___WORD j;
+
+  for (fnk = k - 1; fnk > 0; fnk -= 2)
+    if (!___KEYWORDP(___FP_STK(fp_cur, -fnk)))
+      break;
+  fnk++;
+
+  for (j = nb_key - 1; j >= 0; j--)
+    key_vals[j] = kdp[j * 2 + 1];
+
+  for (i = fnk + 1; i <= k; i += 2)
+    {
+      ___SCMOBJ key = ___FP_STK(fp_cur, -i);
+      int found = 0;
+      for (j = nb_key - 1; j >= 0; j--)
+        if (key == kdp[j * 2])
+          {
+            key_vals[j] = ___FP_STK(fp_cur, -i + 1);
+            found = 1;
+            break;
+          }
+      if (!found && !allow_unknown)
+        return -1;
+    }
+
+  return fnk;
+}
+
+/* Single-pass register-resident keyword argument parser: matches supplied
+ * keywords against kdp first (avoiding ___KEYWORDP object-header dereferences
+ * on hit), preserves exact left-to-right first-occurrence precedence via a
+ * 64-bit seen mask, and fills missing defaults only when omitted.
+ * Returns fnk >= 0 on success, or -1 if an unknown keyword is rejected. */
+#if defined(__GNUC__) || defined(__clang__)
+static inline __attribute__((always_inline)) ___WORD ___parse_key_args_fast
+#else
+static inline ___WORD ___parse_key_args_fast
+#endif
+   (___WORD *fp_cur,
+    ___WORD k,
+    const ___WORD *kdp,
+    ___WORD nb_key,
+    ___SCMOBJ *key_vals,
+    int allow_unknown)
+{
+  ___WORD ___temp;
+  if (__builtin_expect(nb_key > 0 && nb_key <= 64, 1))
+    {
+      ___U64 seen_mask = 0;
+      ___U64 all_mask = (nb_key == 64)
+        ? ~___CAST(___U64, 0)
+        : ((___CAST(___U64, 1) << nb_key) - 1);
+      ___WORD hint = 0;
+      ___WORD idx;
+
+      for (idx = k - 1; idx > 0; idx -= 2)
+        {
+          ___SCMOBJ key = ___FP_STK(fp_cur, -idx);
+          ___WORD j;
+          if (__builtin_expect(key == kdp[hint * 2], 1))
+            {
+              j = hint;
+            }
+          else
+            {
+              for (j = 0; j < nb_key; j++)
+                if (key == kdp[j * 2])
+                  break;
+            }
+          if (__builtin_expect(j < nb_key, 1))
+            {
+              ___U64 bit = ___CAST(___U64, 1) << j;
+              if (__builtin_expect((seen_mask & bit) == 0, 1))
+                {
+                  seen_mask |= bit;
+                  key_vals[j] = ___FP_STK(fp_cur, -idx + 1);
+                }
+              hint = (j + 1 < nb_key) ? (j + 1) : 0;
+            }
+          else
+            {
+              if (!___KEYWORDP(key))
+                break;
+              if (!allow_unknown)
+                return -1;
+            }
+        }
+
+      if (__builtin_expect(seen_mask != all_mask, 0))
+        {
+          ___U64 missing = all_mask & ~seen_mask;
+          while (missing != 0)
+            {
+#if defined(__GNUC__) || defined(__clang__)
+              int j = __builtin_ctzll(missing);
+#else
+              int j = 0;
+              while (((missing >> j) & 1) == 0) j++;
+#endif
+              key_vals[j] = kdp[j * 2 + 1];
+              missing &= missing - 1;
+            }
+        }
+
+      return idx + 1;
+    }
+
+  return ___parse_key_args_slow(fp_cur, k, kdp, nb_key, key_vals, allow_unknown);
+}
+
+#if !defined(___GAMBIT_REST_OBSERVATION) && !defined(___GAMBIT_DEV_RESTORE_PROBE)
+/* Fused-store 2-pair unrolled nursery rest-list builder: writes into the
+ * processor-private nursery span admitted by ___rest_fast_grant_fits_gated,
+ * using an aligned pointer-endpoint loop so ARM64 emits contiguous STP stores
+ * with zero post-loop multiply recomputation. */
+static inline ___SCMOBJ ___rest_build_pairs_fast
+   (___WORD **hp_io,
+    ___WORD **fp_io,
+    ___WORD i)
+{
+  ___SCMOBJ rest_param_list = ___NUL;
+  if (i > 0)
+    {
+      ___WORD *hp_cur = *hp_io;
+      ___WORD *fp_cur = *fp_io;
+      ___WORD const pair_hd = ___MAKE_HD_WORDS(___PAIR_SIZE, ___sPAIR);
+      ___WORD pairs2 = i >> 1;
+      ___WORD *const hp_end = hp_cur + pairs2 * (2 * (___PAIR_SIZE + ___PAIR_BODY));
+      while (hp_cur < hp_end)
+        {
+          ___SCMOBJ const car0 = ___FP_POP(fp_cur);
+          ___SCMOBJ const car1 = ___FP_POP(fp_cur);
+          ___SCMOBJ const p0 = ___PAIR_FROM_END(hp_cur + (___PAIR_SIZE + ___PAIR_BODY));
+          ___WORD *const hp_next = hp_cur + 2 * (___PAIR_SIZE + ___PAIR_BODY);
+          hp_cur[0] = pair_hd;
+          hp_cur[___PAIR_CDR + ___PAIR_BODY] = rest_param_list;
+          hp_cur[___PAIR_CAR + ___PAIR_BODY] = car0;
+          hp_cur[___PAIR_SIZE + ___PAIR_BODY] = pair_hd;
+          hp_cur[___PAIR_SIZE + ___PAIR_BODY + ___PAIR_CDR + ___PAIR_BODY] = p0;
+          hp_cur[___PAIR_SIZE + ___PAIR_BODY + ___PAIR_CAR + ___PAIR_BODY] = car1;
+          hp_cur = hp_next;
+          rest_param_list = ___PAIR_FROM_END(hp_next);
+        }
+      if (i & 1)
+        {
+          ___SCMOBJ const car_val = ___FP_POP(fp_cur);
+          hp_cur[0] = pair_hd;
+          hp_cur[___PAIR_CDR + ___PAIR_BODY] = rest_param_list;
+          hp_cur[___PAIR_CAR + ___PAIR_BODY] = car_val;
+          hp_cur += ___PAIR_SIZE + ___PAIR_BODY;
+          rest_param_list = ___PAIR_FROM_END(hp_cur);
+        }
+      *hp_io = hp_cur;
+      *fp_io = fp_cur;
+    }
+  return rest_param_list;
+}
+#endif
+
 c-declare-end
 )

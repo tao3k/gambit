@@ -707,14 +707,6 @@ ___collector_worker *work;)
 
       ___WORD_STORE_RELEASE(heap_chunks_to_scan_tail, ___TAG(new_tail, ___FORW));
 
-      /*
-       * A memory barrier is needed to ensure that the content of the
-       * chunk, including the end of chunk and the link to the chunk,
-       * is visible to other processors.
-       */
-
-      ___SHARED_MEMORY_BARRIER();
-
       heap_chunks_to_scan_tail = new_tail;
 
 #ifndef ___SINGLE_THREADED_VMS
@@ -747,17 +739,6 @@ ___collector_worker *work;)
           }
       }
 #endif
-
-      /*
-       * A memory barrier is needed to ensure that the new tail of the
-       * heap chunk FIFO are visible to other processors.  This can't
-       * be combined with the previous memory barrier because the
-       * ordering is important (as soon as the modification of
-       * heap_chunks_to_scan_tail is observed by another processor, it
-       * may attempt to read the content of the chunk).
-       */
-
-      ___SHARED_MEMORY_BARRIER();
 
       unlock_chunk_fifo(work);
 #ifndef ___SINGLE_THREADED_VMS

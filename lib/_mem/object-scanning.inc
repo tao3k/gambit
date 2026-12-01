@@ -4,7 +4,11 @@ _Static_assert(___sFOREIGN == 18 && ___sBIGNUM == 31 && ___sRETURN < ___sFOREIGN
                "Leaf object subtypes must remain contiguous >= ___sFOREIGN");
 #endif
 
+#if defined(__GNUC__) && !defined(CBMC)
+static __attribute__((noinline)) ___SIZE_TS scan_ex
+#else
 ___HIDDEN ___SIZE_TS scan_ex
+#endif
    (___collector_worker *work,
     ___WORD *body,
     ___WORD head,
@@ -21,7 +25,7 @@ ___HIDDEN ___SIZE_TS scan_ex
 
   if (movable && work->census==0)
     {
-      int leaf = (subtype >= ___sFOREIGN);
+      int leaf = (subtype >= ___sFOREIGN) || (subtype <= ___sBOXVALUES && words <= 1);
       int state;
       scan_cell = locate_object_scan_cell_ex(work, body-1, epoch, &scan_shift, &scan_mask);
       if (leaf)
@@ -414,12 +418,94 @@ ___HIDDEN void scan_mature_object
 }
 
 
+#ifndef ENABLE_CONSISTENCY_CHECKS
+/* Inline fast path for movable chunk scanning: handles leaf objects (binary
+ * subtypes and zero-remaining-field containers) and ordinary pointer containers
+ * (pairs, vectors, structures, boxes) without paying scan_ex frame overhead.
+ * Rare subtypes (weak, frame, continuation, procedure, symbol, keyword) fall
+ * back to noinline scan_ex. */
+static inline ___SIZE_TS scan_movable_chunk_obj
+   (___collector_worker *work,
+    ___WORD *body,
+    ___WORD head,
+    int single_worker,
+    ___SIZE_TS epoch)
+{
+  ___SIZE_TS words = ___HD_WORDS(head);
+  int subtype = ___HD_SUBTYPE(head);
+  if (__builtin_expect(___HD_TYP(head) == ___MOVABLE0 && work->census == 0, 1))
+    {
+      if (subtype >= ___sFOREIGN || (subtype <= ___sBOXVALUES && words <= 1))
+        {
+          int scan_shift = 0;
+          ___WORD scan_mask = 0;
+          ___WORD *scan_cell =
+            locate_object_scan_cell_ex(work, body - 1, epoch, &scan_shift, &scan_mask);
+          int state = change_object_scan_state_at_ex(
+            single_worker, scan_cell, scan_shift, scan_mask,
+            GC_SCAN_READY, GC_SCAN_DONE);
+          if (__builtin_expect(state == GC_SCAN_READY, 1))
+            return words;
+          if (state == GC_SCAN_OWNED || state == GC_SCAN_DONE)
+            {
+              work->duplicate_scans++;
+              return words;
+            }
+          {
+            static char *msgs[] = { "GC scan before object initialization", NULL };
+            ___fatal_error(msgs);
+          }
+        }
+      if (__builtin_expect(subtype <= ___sBOXVALUES, 1))
+        {
+          int scan_shift = 0;
+          ___WORD scan_mask = 0;
+          ___WORD *scan_cell =
+            locate_object_scan_cell_ex(work, body - 1, epoch, &scan_shift, &scan_mask);
+          int state = change_object_scan_state_at_ex(
+            single_worker, scan_cell, scan_shift, scan_mask,
+            GC_SCAN_READY, GC_SCAN_OWNED);
+          if (__builtin_expect(state != GC_SCAN_READY, 0))
+            {
+              if (state == GC_SCAN_OWNED || state == GC_SCAN_DONE)
+                {
+                  work->duplicate_scans++;
+                  return words;
+                }
+              {
+                static char *msgs[] = { "GC scan before object initialization", NULL };
+                ___fatal_error(msgs);
+              }
+            }
+          mark_array(work, body + 1, words - 1);
+          if (__builtin_expect(
+                change_object_scan_state_at_ex(single_worker, scan_cell, scan_shift, scan_mask,
+                                               GC_SCAN_OWNED, GC_SCAN_DONE)
+                != GC_SCAN_OWNED, 0))
+            {
+              static char *msgs[] = { "GC scan owner lost before completion", NULL };
+              ___fatal_error(msgs);
+            }
+          return words;
+        }
+    }
+  return scan_ex(work, body, head, single_worker, epoch);
+}
+
+#define scan_no_fast_path_ex(ptr, head, single_worker, epoch) \
+do { \
+  work->active_scan_object_ = (ptr)+1; \
+  ptr += scan_movable_chunk_obj (work, (ptr)+1, head, (single_worker), (epoch)) + 1; \
+  work->active_scan_object_ = 0; \
+} while (0)
+#else
 #define scan_no_fast_path_ex(ptr, head, single_worker, epoch) \
 do { \
   work->active_scan_object_ = (ptr)+1; \
   ptr += scan_ex (work, (ptr)+1, head, (single_worker), (epoch)) + 1; \
   work->active_scan_object_ = 0; \
 } while (0)
+#endif
 
 #define scan_no_fast_path(ptr, head) \
 do { \

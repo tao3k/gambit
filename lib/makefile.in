@@ -168,6 +168,15 @@ NUM_SOURCES = _num/c-decls.scm \
   _num/ratnum-ops.scm \
   _num/flonum-ops.scm \
   _num/cpxnum-ops.scm
+IO_SOURCES = _io/exceptions-env.scm \
+  _io/psettings.scm \
+  _io/device-ports.scm \
+  _io/vector-ports.scm \
+  _io/generic-ports.scm \
+  _io/tty-process-net.scm \
+  _io/dir-event-open.scm \
+  _io/writer.scm \
+  _io/reader.scm
 THREAD_SOURCES = _thread/smp-exceptions.scm \
   _thread/smp-time-and-queues.scm \
   _thread/smp-thread-lifecycle.scm \
@@ -226,7 +235,7 @@ LIBRARY_LIBS =
 
 OBJECTS = $(LIBRARY_OBJECTS)
 
-RCFILES = _c_intf/sfun-entry.inc _setup/vm-registry.inc _setup/vm-lifecycle.inc makefile.in module-common.mk.in header.scm $(MODULES_SCM) $(KERNEL_SOURCES) $(NUM_SOURCES) $(THREAD_SOURCES) $(THREAD_HEADERS_SCM) sys.scm \
+RCFILES = _c_intf/sfun-entry.inc _setup/vm-registry.inc _setup/vm-lifecycle.inc makefile.in module-common.mk.in header.scm $(MODULES_SCM) $(KERNEL_SOURCES) $(NUM_SOURCES) $(IO_SOURCES) $(THREAD_SOURCES) $(THREAD_HEADERS_SCM) sys.scm \
 $(LIBRARIES_SCM) $(NORMAL_SOURCES) check___P check___P.st \
 psyntax69c.pp psyntax69c.ss psyntax73.pp psyntax73.ss \
 syntax-case-build syntax-case-expand-file \
@@ -341,6 +350,7 @@ $(srcdirpfx)$(rootfromhere)/lib/_std.scm \
 $(srcdirpfx)$(rootfromhere)/lib/_eval.scm \
 $(srcdirpfx)$(rootfromhere)/lib/_module.scm \
 $(srcdirpfx)$(rootfromhere)/lib/_io.scm \
+$(IO_SOURCES) \
 $(srcdirpfx)$(rootfromhere)/lib/_nonstd.scm \
 $(srcdirpfx)$(rootfromhere)/lib/_thread.scm \
 $(THREAD_SOURCES) \
@@ -401,6 +411,7 @@ _eval@obj@: _eval.c
 _module@obj@: _module.c
 	$(WITNESS_OBJECT) @BUILD_OBJ@ -D___LIBRARY
 
+_io.c: $(IO_SOURCES)
 _io@obj@: _io.c
 	$(WITNESS_OBJECT) @BUILD_OBJ@ -D___LIBRARY
 

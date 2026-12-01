@@ -447,6 +447,35 @@ static inline void finish_tail
     }
 }
 
+/* Populate worker-private round-invariant mark/scan cache once per round so
+ * hot mark_array and chunk scanning paths avoid repeated VM/collection chases. */
+static inline void init_worker_round_cache(___collector_worker *work)
+{
+  ___virtual_machine_state vm = work->vm;
+  ___gc_round *gc_round = &___COLLECTION(vm);
+  int is_minor = gc_round->is_minor;
+  int major_marking =
+    (is_minor &&
+     ___WORD_LOAD_RELAXED(&vm->mem.major_phase_) == ___GC_MAJOR_MARKING);
+  ___UWORD m_span = is_minor ? vm->mem.mature_addr_span_ : 0;
+  work->round_single_worker_ = (gc_round->worker_count <= 1);
+  work->round_is_minor_ = is_minor;
+  work->round_major_marking_ = major_marking;
+  work->round_epoch_ = gc_round->epoch;
+  work->round_m_lo_ = is_minor ? vm->mem.mature_addr_lo_ : 0;
+  work->round_m_span_ = m_span;
+  work->round_fast_m_span_ = (is_minor && !major_marking) ? m_span : 0;
+}
+
+#if defined(__GNUC__) && !defined(CBMC)
+static __attribute__((noinline, cold)) void init_worker_round_cache_cold(___collector_worker *work)
+#else
+___HIDDEN void init_worker_round_cache_cold(___collector_worker *work)
+#endif
+{
+  init_worker_round_cache(work);
+}
+
 #ifdef ENABLE_CONSISTENCY_CHECKS
 
 #define mark_array(work,start,n) mark_array_debug (work,start,n,__LINE__)
@@ -467,16 +496,14 @@ int line;)
 
 #else
 
-___HIDDEN void mark_array
-   ___P((___collector_worker *work,
-         ___WORD *start,
-         ___WORD n),
-        (work,
-         start,
-         n)
-___collector_worker *work;
-___WORD *start;
-___WORD n;)
+#if defined(__GNUC__) && !defined(CBMC)
+static __attribute__((noinline)) void mark_array_slow
+#else
+___HIDDEN void mark_array_slow
+#endif
+   (___collector_worker *work,
+    ___WORD *start,
+    ___WORD n)
 
 #endif
 {
@@ -492,19 +519,18 @@ ___WORD n;)
     }
     return; /* no relocation or source-retirement receipt is manufactured */
   }
+  if (__builtin_expect(work->round_epoch_ == 0, 0))
+    init_worker_round_cache_cold(work);
   ___processor_state ___ps = work->carrier;
   ___WORD *alloc = work->arena.cursor;
-  ___gc_round *gc_round = &___COLLECTION(work->vm);
-  const int single_worker = (gc_round->worker_count <= 1);
-  const int is_minor = gc_round->is_minor;
-  const int major_marking =
-    (is_minor &&
-     ___WORD_LOAD_RELAXED(&work->vm->mem.major_phase_) == ___GC_MAJOR_MARKING);
+  const int single_worker = work->round_single_worker_;
+  const int is_minor = work->round_is_minor_;
+  const int major_marking = work->round_major_marking_;
   const ___SIZE_TS half_bytes = (___MSECTION_SIZE>>1) * ___WS;
-  const ___SIZE_TS epoch = gc_round->epoch;
-  const ___UWORD m_lo = is_minor ? work->vm->mem.mature_addr_lo_ : 0;
-  const ___UWORD m_span = is_minor ? work->vm->mem.mature_addr_span_ : 0;
-  const ___UWORD fast_m_span = (is_minor && !major_marking) ? m_span : 0;
+  const ___SIZE_TS epoch = work->round_epoch_;
+  const ___UWORD m_lo = work->round_m_lo_;
+  const ___UWORD m_span = work->round_m_span_;
+  const ___UWORD fast_m_span = work->round_fast_m_span_;
   ___UWORD census_lo =
     (work->census_section_ && work->census_epoch_ == epoch)
       ? ___CAST(___UWORD, work->census_base_ + work->census_offset_)
@@ -847,6 +873,66 @@ ___WORD n;)
     }
   work->arena.cursor = alloc;
 }
+
+#ifndef ENABLE_CONSISTENCY_CHECKS
+/* Inline zero-prologue pre-filter: trims leading and trailing immediates and
+ * cached non-evacuating mature pointers (pure tag/address checks, zero memory
+ * loads or races) before invoking the large-frame mark_array_slow path. */
+static inline void mark_array
+   (___collector_worker *work,
+    ___WORD *start,
+    ___WORD n)
+{
+  if (__builtin_expect(n <= 0, 0))
+    return;
+  if (__builtin_expect(work != 0 && work->census == 0, 1))
+    {
+      const ___UWORD fast_m_span = work->round_fast_m_span_;
+      const ___UWORD mskip_lo =
+        (fast_m_span != 0 && work->mature_skip_epoch_ == work->round_epoch_)
+          ? work->mature_skip_bases_[0]
+          : 0;
+      const ___SIZE_TS half_bytes = (___MSECTION_SIZE >> 1) * ___WS;
+      while (n > 0)
+        {
+          ___WORD obj = *start;
+          if (!___MEM_ALLOCATED(obj))
+            {
+              start++;
+              n--;
+              continue;
+            }
+          if (mskip_lo != 0 &&
+              ___CAST(___UWORD, ___BODY0(obj) - 1) - mskip_lo < half_bytes)
+            {
+              start++;
+              n--;
+              continue;
+            }
+          break;
+        }
+      if (n == 0)
+        return;
+      while (n > 1)
+        {
+          ___WORD obj = start[n - 1];
+          if (!___MEM_ALLOCATED(obj))
+            {
+              n--;
+              continue;
+            }
+          if (mskip_lo != 0 &&
+              ___CAST(___UWORD, ___BODY0(obj) - 1) - mskip_lo < half_bytes)
+            {
+              n--;
+              continue;
+            }
+          break;
+        }
+    }
+  mark_array_slow(work, start, n);
+}
+#endif
 
 
 /* End internal memory fragment. */

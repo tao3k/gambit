@@ -510,37 +510,10 @@ end-of-code
    if (__builtin_expect(rest_fast &&
                         ___rest_fast_grant_fits_gated(___ps, ___hp, ___fp, i, np, 1, 1), 1))
      {
+       ___WORD *hp_cur = ___hp;
        ___WORD *fp_cur = ___fp;
-       if (i > 0)
-         {
-           ___WORD *hp_cur = ___hp;
-           ___WORD const pair_hd = ___MAKE_HD_WORDS(___PAIR_SIZE, ___sPAIR);
-           while (i >= 2)
-             {
-               ___SCMOBJ const car0 = ___FP_POP(fp_cur);
-               ___SCMOBJ const car1 = ___FP_POP(fp_cur);
-               ___WORD_STORE_RELAXED(&hp_cur[0], pair_hd);
-               hp_cur[___PAIR_CDR + ___PAIR_BODY] = rest_param_list;
-               hp_cur[___PAIR_CAR + ___PAIR_BODY] = car0;
-               rest_param_list = ___PAIR_FROM_END(hp_cur + (___PAIR_SIZE + ___PAIR_BODY));
-               ___WORD_STORE_RELAXED(&hp_cur[___PAIR_SIZE + ___PAIR_BODY], pair_hd);
-               hp_cur[___PAIR_SIZE + ___PAIR_BODY + ___PAIR_CDR + ___PAIR_BODY] = rest_param_list;
-               hp_cur[___PAIR_SIZE + ___PAIR_BODY + ___PAIR_CAR + ___PAIR_BODY] = car1;
-               hp_cur += 2 * (___PAIR_SIZE + ___PAIR_BODY);
-               rest_param_list = ___PAIR_FROM_END(hp_cur);
-               i -= 2;
-             }
-           if (i > 0)
-             {
-               ___SCMOBJ const car_val = ___FP_POP(fp_cur);
-               ___WORD_STORE_RELAXED(&hp_cur[0], pair_hd);
-               hp_cur[___PAIR_CDR + ___PAIR_BODY] = rest_param_list;
-               hp_cur[___PAIR_CAR + ___PAIR_BODY] = car_val;
-               hp_cur += ___PAIR_SIZE + ___PAIR_BODY;
-               rest_param_list = ___PAIR_FROM_END(hp_cur);
-             }
-           ___hp = hp_cur;
-         }
+       rest_param_list = ___rest_build_pairs_fast(&hp_cur, &fp_cur, i);
+       ___hp = hp_cur;
        ___COVER_REST_PARAM_HANDLER_NO_NEED_TO_GC;
        ___FP_PUSH(fp_cur, rest_param_list)
        ___fp = fp_cur;
@@ -950,31 +923,9 @@ end-of-code
      ___WORD *fp_cur = ___fp;
      ___WORD *kdp = ___BODY_AS(key_descr, ___tVECTOR);
 
-     /* find first non-keyword pair in remaining arguments */
-
-     for (fnk=k-1; fnk>0; fnk-=2)
-       if (!___KEYWORDP(___FP_STK(fp_cur,-fnk)))
-         break;
-
-     fnk++;
-
-     /* assign values to keyword parameters from last to first */
-
-     for (j=nb_key-1; j>=0; j--)
-       key_vals[j] = kdp[j*2+1];
-
-     for (i=fnk+1; i<=k; i+=2)
+     fnk = ___parse_key_args_fast(fp_cur, k, kdp, nb_key, key_vals, 0);
+     if (__builtin_expect(fnk < 0, 0))
        {
-         ___SCMOBJ key = ___FP_STK(fp_cur,-i);
-
-         for (j=nb_key-1; j>=0; j--)
-           if (key == kdp[j*2])
-             {
-               ___COVER_KEYWORD_PARAM_HANDLER_FOUND;
-               key_vals[j] = ___FP_STK(fp_cur,-i+1);
-               goto continue1;
-             }
-
          /* the keyword was not found in the keyword parameter descriptor */
 
          ___COVER_KEYWORD_PARAM_HANDLER_NOT_FOUND;
@@ -990,8 +941,6 @@ end-of-code
 
          ___JUMPPRM(___SET_NARGS(na+1),
                     ___PRMCELL(___G__23__23_raise_2d_unknown_2d_keyword_2d_argument_2d_exception_2d_nary.prm))
-
-         continue1:;
        }
    }
 
@@ -1135,51 +1084,24 @@ end-of-code
      ___WORD *fp_cur = ___fp;
      ___WORD *kdp = ___BODY_AS(key_descr, ___tVECTOR);
 
-     /* find first non-keyword pair in remaining arguments */
-
-     for (fnk=k-1; fnk>0; fnk-=2)
-       if (!___KEYWORDP(___FP_STK(fp_cur,-fnk)))
-         break;
-
-     fnk++;
-
-     /* assign values to keyword parameters from last to first */
-
-     for (j=nb_key-1; j>=0; j--)
-       key_vals[j] = kdp[j*2+1];
-
-     for (i=fnk+1; i<=k; i+=2)
+     fnk = ___parse_key_args_fast(fp_cur, k, kdp, nb_key, key_vals, dsssl_flag != 0);
+     if (__builtin_expect(fnk < 0, 0))
        {
-         ___SCMOBJ key = ___FP_STK(fp_cur,-i);
-
-         for (j=nb_key-1; j>=0; j--)
-           if (key == kdp[j*2])
-             {
-               ___COVER_KEYWORD_REST_PARAM_HANDLER_FOUND;
-               key_vals[j] = ___FP_STK(fp_cur,-i+1);
-               goto continue2;
-             }
-
          /* the keyword was not found in the keyword parameter descriptor */
 
-         if (!dsssl_flag) /* not DSSSL style rest parameter? */
-           {
-             ___COVER_KEYWORD_REST_PARAM_HANDLER_NOT_FOUND;
+         ___COVER_KEYWORD_REST_PARAM_HANDLER_NOT_FOUND;
 
-             ___PUSH(___FIX(0)) /* make space for operator */
+         ___PUSH(___FIX(0)) /* make space for operator */
 
-             for (i=0; i<na; i++)
-               ___SET_STK(-i,___STK(-(i+1))) /* shift arguments up by one */
+         for (i=0; i<na; i++)
+           ___SET_STK(-i,___STK(-(i+1))) /* shift arguments up by one */
 
-             ___SET_STK(-na,___ps->temp1) /* set operator argument */
+         ___SET_STK(-na,___ps->temp1) /* set operator argument */
 
-             ___POP_ARGS_IN_REGS(na+1) /* load register arguments */
+         ___POP_ARGS_IN_REGS(na+1) /* load register arguments */
 
-             ___JUMPPRM(___SET_NARGS(na+1),
-                        ___PRMCELL(___G__23__23_raise_2d_unknown_2d_keyword_2d_argument_2d_exception_2d_nary.prm))
-           }
-
-         continue2:;
+         ___JUMPPRM(___SET_NARGS(na+1),
+                    ___PRMCELL(___G__23__23_raise_2d_unknown_2d_keyword_2d_argument_2d_exception_2d_nary.prm))
        }
    }
 
@@ -1278,37 +1200,10 @@ end-of-code
      if (__builtin_expect(rest_fast &&
                           ___rest_fast_grant_fits_gated(___ps, ___hp, ___fp, i, np, stack_slots, 1), 1))
        {
+         ___WORD *hp_cur = ___hp;
          ___WORD *fp_cur = ___fp;
-         if (i > 0)
-           {
-             ___WORD *hp_cur = ___hp;
-             ___WORD const pair_hd = ___MAKE_HD_WORDS(___PAIR_SIZE, ___sPAIR);
-             while (i >= 2)
-               {
-                 ___SCMOBJ const car0 = ___FP_POP(fp_cur);
-                 ___SCMOBJ const car1 = ___FP_POP(fp_cur);
-                 ___WORD_STORE_RELAXED(&hp_cur[0], pair_hd);
-                 hp_cur[___PAIR_CDR + ___PAIR_BODY] = rest_param_list;
-                 hp_cur[___PAIR_CAR + ___PAIR_BODY] = car0;
-                 rest_param_list = ___PAIR_FROM_END(hp_cur + (___PAIR_SIZE + ___PAIR_BODY));
-                 ___WORD_STORE_RELAXED(&hp_cur[___PAIR_SIZE + ___PAIR_BODY], pair_hd);
-                 hp_cur[___PAIR_SIZE + ___PAIR_BODY + ___PAIR_CDR + ___PAIR_BODY] = rest_param_list;
-                 hp_cur[___PAIR_SIZE + ___PAIR_BODY + ___PAIR_CAR + ___PAIR_BODY] = car1;
-                 hp_cur += 2 * (___PAIR_SIZE + ___PAIR_BODY);
-                 rest_param_list = ___PAIR_FROM_END(hp_cur);
-                 i -= 2;
-               }
-             if (i > 0)
-               {
-                 ___SCMOBJ const car_val = ___FP_POP(fp_cur);
-                 ___WORD_STORE_RELAXED(&hp_cur[0], pair_hd);
-                 hp_cur[___PAIR_CDR + ___PAIR_BODY] = rest_param_list;
-                 hp_cur[___PAIR_CAR + ___PAIR_BODY] = car_val;
-                 hp_cur += ___PAIR_SIZE + ___PAIR_BODY;
-                 rest_param_list = ___PAIR_FROM_END(hp_cur);
-               }
-             ___hp = hp_cur;
-           }
+         rest_param_list = ___rest_build_pairs_fast(&hp_cur, &fp_cur, i);
+         ___hp = hp_cur;
          ___FP_ADJFP(fp_cur, -j)
          ___COVER_KEYWORD_REST_PARAM_HANDLER_NO_NEED_TO_GC;
          for (i=0; i<nb_key; i++)

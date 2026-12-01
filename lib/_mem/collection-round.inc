@@ -286,6 +286,8 @@ ___UWORD rc_epoch;)
 
   /* maintain list of GC hash tables reached by GC */
 
+  init_worker_round_cache(work);
+
   reached_gc_hash_tables = 0;
 
   traverse_weak_refs = 0; /* don't traverse weak references in this phase */
@@ -329,6 +331,8 @@ ___collector_worker *work;)
     ___printf ("garbage_collect_mark_weak_phase\n");
   /* Physical phase collectives remain in the all-R caller. */
 #endif
+
+  init_worker_round_cache(work);
 
   traverse_weak_refs = 1; /* traverse weak references in this phase */
 
@@ -614,6 +618,8 @@ ___SIZE_TS requested_words_still;)
   active_worker=(worker_idx>=0);
   work=active_worker?&___COLLECTORS(___vms)[worker_idx]:0;
   ___ps->collector=work;
+  if (active_worker)
+    init_worker_round_cache(work);
   if (___COLLECTION(___vms).major_action == ___GC_MAJOR_ACTION_START)
     {
       if (active_worker)
