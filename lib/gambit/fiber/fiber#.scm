@@ -389,6 +389,19 @@ fiber-buf-flush!
 with-fiber-buf-writer
 fiber-io-copy!
 fiber-io-copy-bidirectional!
+fiber-ipv6-address?
+fiber-resolve-host!
+fiber-process?
+fiber-process-spawn
+fiber-process-pid
+fiber-process-stdin
+fiber-process-stdout
+fiber-process-stderr
+fiber-process-exited?
+fiber-process-try-wait!
+fiber-process-wait!
+fiber-process-kill!
+with-fiber-process
 
 make-fiber-oneshot
 fiber-oneshot?

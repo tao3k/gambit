@@ -1442,4 +1442,179 @@
     workers: w))
  '(1 4))
 
+;; 13. Native Dual-Stack IPv6 (`::1` / `::`) TCP & UDP, Non-Blocking DNS Resolution
+;;     (`fiber-resolve-host!`), and Async `posix_spawn` Subprocesses (`fiber-process-*`)
+(for-each
+ (lambda (w)
+   (run-fibers
+    (lambda ()
+      ;; 13a. Native IPv6 (::1) TCP echo + dual-stack (::) listener accepting IPv4 + IPv6
+      (test-equal #t (fiber-ipv6-address? "::1"))
+      (test-equal #t (fiber-ipv6-address? "::"))
+      (test-equal #f (fiber-ipv6-address? "127.0.0.1"))
+      (test-equal #f (fiber-ipv6-address? "localhost"))
+
+      (with-fiber-tcp-listener
+       "::1" 0
+       (lambda (ln)
+         (let ((port (fiber-tcp-listener-port ln))
+               (msg (u8vector 73 80 86 54)))
+           (with-nursery
+            (lambda (nu)
+              (let ((srv (fiber-async
+                          (lambda ()
+                            (with-fiber-tcp-stream
+                             (fiber-tcp-accept! ln 5.0 'to)
+                             (lambda (s)
+                               (let ((b (make-u8vector 4 0)))
+                                 (test-equal 4 (fiber-tcp-read-exact! s b 0 4 5.0 'to))
+                                 (fiber-tcp-write-all! s b 0 4 5.0 'to)
+                                 'v6-tcp-ok))))
+                          nu)))
+                (with-fiber-tcp-stream
+                 (fiber-tcp-connect! "::1" port 5.0 'to)
+                 (lambda (c)
+                   (let ((r (make-u8vector 4 0)))
+                     (test-equal 4 (fiber-tcp-write-all! c msg 0 4 5.0 'to))
+                     (test-equal 4 (fiber-tcp-read-exact! c r 0 4 5.0 'to))
+                     (test-equal msg r))))
+                (test-equal 'v6-tcp-ok (fiber-await srv)))))))
+       128)
+
+      ;; 13b. Native IPv6 (::1) UDP send-to!/recv-from! (peer cache hit + 0-byte non-EOF)
+      ;;      and connected IPv6 UDP send!/recv!
+      (with-fiber-udp-socket
+       "::1" 0
+       (lambda (srv)
+         (with-fiber-udp-socket
+          "::1" 0
+          (lambda (cli)
+            (let ((sport (fiber-udp-socket-port srv))
+                  (msg (u8vector 86 54 85 68 80)))
+              (with-nursery
+               (lambda (nu)
+                 (let ((st (fiber-async
+                            (lambda ()
+                              (let ((b (make-u8vector 32 0)))
+                                ;; Packet 1 (populates IPv6 peer cache)
+                                (call-with-values
+                                 (lambda () (fiber-udp-recv-from! srv b 0 32 5.0 'to))
+                                 (lambda (n h p)
+                                   (test-equal 5 n)
+                                   (test-equal "::1" h)
+                                   (fiber-udp-send-to! srv b h p 0 n 5.0 'to)))
+                                ;; Packet 2: 0-byte datagram (hits IPv6 peer cache, non-EOF!)
+                                (call-with-values
+                                 (lambda () (fiber-udp-recv-from! srv b 0 32 5.0 'to))
+                                 (lambda (n h p)
+                                   (test-equal 0 n)
+                                   (test-equal "::1" h)
+                                   (fiber-udp-send-to! srv (make-u8vector 0) h p 0 0 5.0 'to)))
+                                'v6-udp-ok))
+                            nu)))
+                   (let ((rb (make-u8vector 32 0)))
+                     (test-equal 5 (fiber-udp-send-to! cli msg "::1" sport 0 5 5.0 'to))
+                     (call-with-values
+                      (lambda () (fiber-udp-recv-from! cli rb 0 32 5.0 'to))
+                      (lambda (n h p)
+                        (test-equal 5 n)
+                        (test-equal "::1" h)
+                        (test-equal msg (subu8vector rb 0 5))))
+                     (test-equal 0 (fiber-udp-send-to! cli (make-u8vector 0) "::1" sport 0 0 5.0 'to))
+                     (call-with-values
+                      (lambda () (fiber-udp-recv-from! cli rb 0 32 5.0 'to))
+                      (lambda (n h p)
+                        (test-equal 0 n)
+                        (test-equal "::1" h)))
+                     (test-equal 'v6-udp-ok (fiber-await st))))))
+              ;; Connected IPv6 UDP send!/recv!
+              (fiber-udp-connect! cli "::1" sport)
+              (with-nursery
+               (lambda (nu)
+                 (let ((st (fiber-async
+                            (lambda ()
+                              (let ((b (make-u8vector 16 0)))
+                                (call-with-values
+                                 (lambda () (fiber-udp-recv-from! srv b 0 16 5.0 'to))
+                                 (lambda (n h p)
+                                   (fiber-udp-send-to! srv b h p 0 n 5.0 'to)
+                                   n))))
+                            nu)))
+                   (let ((rb (make-u8vector 16 0)))
+                     (test-equal 3 (fiber-udp-send! cli (u8vector 9 8 7) 0 3 5.0 'to))
+                     (test-equal 3 (fiber-udp-recv! cli rb 0 16 5.0 'to))
+                     (test-equal (u8vector 9 8 7) (subu8vector rb 0 3))
+                     (test-equal 3 (fiber-await st)))))))))))
+
+      ;; 13c. Non-blocking DNS resolution (offloaded via fiber-spawn-blocking)
+      (let ((v4s (fiber-resolve-host! "localhost" 'ipv4 5.0 'to))
+            (v6s (fiber-resolve-host! "localhost" 'ipv6 5.0 'to))
+            (any-s (fiber-resolve-host! "localhost" 'any 5.0 'to)))
+        (test-equal #t (and (pair? v4s) (member '("127.0.0.1" . ipv4) v4s) #t))
+        (test-equal #t (and (pair? v6s) (member '("::1" . ipv6) v6s) #t))
+        (test-equal #t (pair? any-s)))
+
+      ;; 13d. Async posix_spawn subprocess with piped fiber-fd-stream stdio,
+      ;;      fiber-buf-reader/writer composition, exit code, stderr, and ABA-safe kill!
+      (with-fiber-process
+       '("/bin/cat")
+       (lambda (p)
+         (test-equal #t (fiber-process? p))
+         (test-equal #t (fx> (fiber-process-pid p) 0))
+         (test-equal #t (fiber-fd-stream? (fiber-process-stdin p)))
+         (test-equal #t (fiber-fd-stream? (fiber-process-stdout p)))
+         (test-equal #t (fiber-fd-stream? (fiber-process-stderr p)))
+         (let ((br (make-fiber-buf-reader (fiber-process-stdout p) 64)))
+           (with-fiber-buf-writer
+            (fiber-process-stdin p)
+            (lambda (bw)
+              (fiber-buf-write-string! bw "proc-line-1\nproc-line-2\n"))
+            64)
+           ;; Close stdin so /bin/cat sees EOF and exits 0
+           (fiber-fd-stream-close! (fiber-process-stdin p))
+           (test-equal "proc-line-1" (fiber-buf-read-line! br #f 5.0 'to))
+           (test-equal "proc-line-2" (fiber-buf-read-line! br #f 5.0 'to))
+           (test-equal #t (eof-object? (fiber-buf-read-line! br #f 5.0 'to)))
+           (test-equal 0 (fiber-process-wait! p 5.0 'to))
+           (test-equal #t (fiber-process-exited? p))
+           (test-equal 0 (fiber-process-try-wait! p 'running))
+           ;; Post-reap kill MUST return #f (PID-reuse ABA immunity!)
+           (test-equal #f (fiber-process-kill! p 'kill)))))
+
+      ;; Non-zero exit code + stderr pipe capture
+      (with-fiber-process
+       '("/bin/sh" "-c" "echo err-payload >&2; exit 7")
+       (lambda (p)
+         (let ((ebr (make-fiber-buf-reader (fiber-process-stderr p) 64)))
+           (test-equal "err-payload" (fiber-buf-read-line! ebr #f 5.0 'to))
+           (test-equal 7 (fiber-process-wait! p 5.0 'to)))))
+
+      ;; Long-running process: try-wait!, wait timeout, kill -> -9, stale kill -> #f
+      (with-fiber-process
+       '("/bin/sleep" "30")
+       (lambda (p)
+         (test-equal 'still-running (fiber-process-try-wait! p 'still-running))
+         (test-equal 'wait-to (fiber-process-wait! p 0.02 'wait-to))
+         (test-equal #t (fiber-process-kill! p 'kill))
+         (test-equal -9 (fiber-process-wait! p 5.0 'to))
+         (test-equal #f (fiber-process-kill! p 'kill))))
+
+      ;; Early exception inside with-fiber-process automatically kills & reaps child!
+      (let ((captured #f))
+        (test-equal 'boom
+                    (with-exception-catcher
+                     (lambda (e) e)
+                     (lambda ()
+                       (with-fiber-process
+                        '("/bin/sleep" "30")
+                        (lambda (p)
+                          (set! captured p)
+                          (raise 'boom))))))
+        (test-equal #t (fiber-process-exited? captured))
+        (test-equal #t (fiber-fd-stream-closed? (fiber-process-stdin captured)))
+        (test-equal #t (fiber-fd-stream-closed? (fiber-process-stdout captured)))
+        (test-equal #t (fiber-fd-stream-closed? (fiber-process-stderr captured)))))
+    workers: w))
+ '(1 4))
+
 ;;;============================================================================

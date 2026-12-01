@@ -240,7 +240,7 @@
             (lp (fx+ i 1)))))
     s))
 
-;; Non-blocking socket & pipe C primitives (instant O_NONBLOCK syscalls)
+;; Non-blocking socket & pipe C primitives (IPv4 & dual-stack IPv6 via fiber_parse_sockaddr)
 (define (%io-c-tcp-listen host port backlog reuseport?)
   (macro-if-c-compiled
    (let ((res-vec (make-s32vector 2 -1)))
@@ -251,39 +251,37 @@
        int ___reusep = (___ARG4 != ___FAL);
        ___S32 *___out = ___CAST(___S32*, ___BODY_AS(___ARG5, ___tS32VECTOR));
        ___out[0] = -1; ___out[1] = 0;
-       int ___fd = socket(AF_INET, SOCK_STREAM, 0);
-       if (___fd >= 0) {
-         int ___one = 1;
-         (void)setsockopt(___fd, SOL_SOCKET, SO_REUSEADDR, &___one, sizeof(___one));
-#ifdef SO_REUSEPORT
-         if (___reusep) {
-           (void)setsockopt(___fd, SOL_SOCKET, SO_REUSEPORT, &___one, sizeof(___one));
-         }
-#else
-         (void)___reusep;
-#endif
-         struct sockaddr_in ___addr;
-         memset(&___addr, 0, sizeof(___addr));
-         ___addr.sin_family = AF_INET;
-         ___addr.sin_port = htons((uint16_t)___port);
-         if (___host[0] == '\\0' || strcmp(___host, \"0.0.0.0\") == 0) {
-           ___addr.sin_addr.s_addr = htonl(INADDR_ANY);
-         } else if (strcmp(___host, \"localhost\") == 0) {
-           ___addr.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
-         } else if (inet_pton(AF_INET, ___host, &___addr.sin_addr) != 1) {
-           close(___fd); ___fd = -1;
-         }
+       struct sockaddr_storage ___ss;
+       socklen_t ___slen = 0;
+       int ___fam = AF_INET, ___v6any = 0;
+       if (fiber_parse_sockaddr(___host, ___port, 1, &___ss, &___slen, &___fam, &___v6any)) {
+         int ___fd = socket(___fam, SOCK_STREAM, 0);
          if (___fd >= 0) {
-           if (bind(___fd, (struct sockaddr *)&___addr, sizeof(___addr)) != 0 ||
+           int ___one = 1;
+           (void)setsockopt(___fd, SOL_SOCKET, SO_REUSEADDR, &___one, sizeof(___one));
+#ifdef SO_REUSEPORT
+           if (___reusep) {
+             (void)setsockopt(___fd, SOL_SOCKET, SO_REUSEPORT, &___one, sizeof(___one));
+           }
+#else
+           (void)___reusep;
+#endif
+#ifdef IPV6_V6ONLY
+           if (___v6any) {
+             int ___zero = 0;
+             (void)setsockopt(___fd, IPPROTO_IPV6, IPV6_V6ONLY, &___zero, sizeof(___zero));
+           }
+#endif
+           if (bind(___fd, (struct sockaddr *)&___ss, ___slen) != 0 ||
                listen(___fd, ___backlog) != 0 ||
                fiber_set_nonblock_and_nosigpipe(___fd) != 0) {
-             close(___fd); ___fd = -1;
+             close(___fd);
            } else {
-             struct sockaddr_in ___bound;
+             struct sockaddr_storage ___bound;
              socklen_t ___blen = sizeof(___bound);
              if (getsockname(___fd, (struct sockaddr *)&___bound, &___blen) == 0) {
                ___out[0] = ___fd;
-               ___out[1] = (int)ntohs(___bound.sin_port);
+               ___out[1] = fiber_sockaddr_port(&___bound);
              } else {
                close(___fd);
              }
@@ -323,25 +321,20 @@
       "const char *___host = ___CAST(const char*, ___BODY_AS(___ARG1, ___tU8VECTOR));
        int ___port = ___INT(___ARG2);
        ___S32 *___out = ___CAST(___S32*, ___BODY_AS(___ARG3, ___tS32VECTOR));
-       ___out[0] = -1; ___out[1] = -1;
-       int ___fd = socket(AF_INET, SOCK_STREAM, 0);
-       if (___fd >= 0) {
-         if (fiber_set_nonblock_and_nosigpipe(___fd) != 0) {
-           close(___fd); ___fd = -1;
-         } else {
-           int ___one = 1;
-           (void)setsockopt(___fd, IPPROTO_TCP, TCP_NODELAY, &___one, sizeof(___one));
-           struct sockaddr_in ___addr;
-           memset(&___addr, 0, sizeof(___addr));
-           ___addr.sin_family = AF_INET;
-           ___addr.sin_port = htons((uint16_t)___port);
-           if (strcmp(___host, \"localhost\") == 0) {
-             ___addr.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
-           } else if (inet_pton(AF_INET, ___host, &___addr.sin_addr) != 1) {
-             close(___fd); ___fd = -1;
-           }
-           if (___fd >= 0) {
-             int ___rc = connect(___fd, (struct sockaddr *)&___addr, sizeof(___addr));
+       ___out[0] = -1; ___out[1] = -EINVAL;
+       struct sockaddr_storage ___ss;
+       socklen_t ___slen = 0;
+       int ___fam = AF_INET;
+       if (fiber_parse_sockaddr(___host, ___port, 0, &___ss, &___slen, &___fam, NULL)) {
+         int ___fd = socket(___fam, SOCK_STREAM, 0);
+         if (___fd >= 0) {
+           if (fiber_set_nonblock_and_nosigpipe(___fd) != 0) {
+             ___out[1] = -errno;
+             close(___fd);
+           } else {
+             int ___one = 1;
+             (void)setsockopt(___fd, IPPROTO_TCP, TCP_NODELAY, &___one, sizeof(___one));
+             int ___rc = connect(___fd, (struct sockaddr *)&___ss, ___slen);
              if (___rc == 0) {
                ___out[0] = ___fd; ___out[1] = 0;
              } else if (errno == EINPROGRESS) {
@@ -351,6 +344,8 @@
                close(___fd);
              }
            }
+         } else {
+           ___out[1] = -errno;
          }
        }
        ___RESULT = ___VOID;"
@@ -610,7 +605,7 @@
      v)
    (make-s32vector 2 -1)))
 
-;; Non-blocking UDP socket C primitives (bind, sendto, recvfrom)
+;; Non-blocking UDP socket C primitives (IPv4 & dual-stack IPv6)
 (define (%io-c-udp-bind host port reuseport?)
   (macro-if-c-compiled
    (let ((res-vec (make-s32vector 2 -1)))
@@ -620,38 +615,36 @@
        int ___reusep = (___ARG3 != ___FAL);
        ___S32 *___out = ___CAST(___S32*, ___BODY_AS(___ARG4, ___tS32VECTOR));
        ___out[0] = -1; ___out[1] = 0;
-       int ___fd = socket(AF_INET, SOCK_DGRAM, 0);
-       if (___fd >= 0) {
-         int ___one = 1;
-         (void)setsockopt(___fd, SOL_SOCKET, SO_REUSEADDR, &___one, sizeof(___one));
-#ifdef SO_REUSEPORT
-         if (___reusep) {
-           (void)setsockopt(___fd, SOL_SOCKET, SO_REUSEPORT, &___one, sizeof(___one));
-         }
-#else
-         (void)___reusep;
-#endif
-         struct sockaddr_in ___addr;
-         memset(&___addr, 0, sizeof(___addr));
-         ___addr.sin_family = AF_INET;
-         ___addr.sin_port = htons((uint16_t)___port);
-         if (___host[0] == '\\0' || strcmp(___host, \"0.0.0.0\") == 0) {
-           ___addr.sin_addr.s_addr = htonl(INADDR_ANY);
-         } else if (strcmp(___host, \"localhost\") == 0) {
-           ___addr.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
-         } else if (inet_pton(AF_INET, ___host, &___addr.sin_addr) != 1) {
-           close(___fd); ___fd = -1;
-         }
+       struct sockaddr_storage ___ss;
+       socklen_t ___slen = 0;
+       int ___fam = AF_INET, ___v6any = 0;
+       if (fiber_parse_sockaddr(___host, ___port, 1, &___ss, &___slen, &___fam, &___v6any)) {
+         int ___fd = socket(___fam, SOCK_DGRAM, 0);
          if (___fd >= 0) {
-           if (bind(___fd, (struct sockaddr *)&___addr, sizeof(___addr)) != 0 ||
+           int ___one = 1;
+           (void)setsockopt(___fd, SOL_SOCKET, SO_REUSEADDR, &___one, sizeof(___one));
+#ifdef SO_REUSEPORT
+           if (___reusep) {
+             (void)setsockopt(___fd, SOL_SOCKET, SO_REUSEPORT, &___one, sizeof(___one));
+           }
+#else
+           (void)___reusep;
+#endif
+#ifdef IPV6_V6ONLY
+           if (___v6any) {
+             int ___zero = 0;
+             (void)setsockopt(___fd, IPPROTO_IPV6, IPV6_V6ONLY, &___zero, sizeof(___zero));
+           }
+#endif
+           if (bind(___fd, (struct sockaddr *)&___ss, ___slen) != 0 ||
                fiber_set_nonblock_and_nosigpipe(___fd) != 0) {
-             close(___fd); ___fd = -1;
+             close(___fd);
            } else {
-             struct sockaddr_in ___bound;
+             struct sockaddr_storage ___bound;
              socklen_t ___blen = sizeof(___bound);
              if (getsockname(___fd, (struct sockaddr *)&___bound, &___blen) == 0) {
                ___out[0] = ___fd;
-               ___out[1] = (int)ntohs(___bound.sin_port);
+               ___out[1] = fiber_sockaddr_port(&___bound);
              } else {
                close(___fd);
              }
@@ -663,8 +656,8 @@
      res-vec)
    (make-s32vector 2 -1)))
 
-;; Zero-allocation non-blocking UDP sendto: parses Scheme host string directly
-;; into stack char[64] with fast loopback check (zero Scheme heap allocation).
+;; Zero-allocation non-blocking UDP sendto (IPv4 & IPv6): parses Scheme host
+;; directly into stack char[64] via fiber_parse_sockaddr (zero heap allocation).
 (define (%io-c-udp-send-to-nb fd u8 start end host port)
   (macro-if-c-compiled
    (##c-code
@@ -672,23 +665,16 @@
      size_t ___len = (size_t)(___INT(___ARG4) - ___INT(___ARG3));
      ___WORD ___hlen = ___INT(___STRINGLENGTH(___ARG5));
      int ___port = ___INT(___ARG6);
-     struct sockaddr_in ___addr;
-     memset(&___addr, 0, sizeof(___addr));
-     ___addr.sin_family = AF_INET;
-     ___addr.sin_port = htons((uint16_t)___port);
-     int ___ok = 0;
+     struct sockaddr_storage ___ss;
+     socklen_t ___slen = 0;
+     int ___fam = AF_INET, ___ok = 0;
      if (___hlen > 0 && ___hlen < 64) {
        char ___hbuf[64];
        for (___WORD ___i = 0; ___i < ___hlen; ___i++) {
          ___hbuf[___i] = (char)___ORD(___STRINGREF(___ARG5, ___FIX(___i)));
        }
        ___hbuf[___hlen] = '\\0';
-       if (strcmp(___hbuf, \"127.0.0.1\") == 0 || strcmp(___hbuf, \"localhost\") == 0) {
-         ___addr.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
-         ___ok = 1;
-       } else if (inet_pton(AF_INET, ___hbuf, &___addr.sin_addr) == 1) {
-         ___ok = 1;
-       }
+       ___ok = fiber_parse_sockaddr(___hbuf, ___port, 0, &___ss, &___slen, &___fam, NULL);
      }
      if (!___ok) {
        ___RESULT = ___FIX(-2 - EINVAL);
@@ -697,10 +683,10 @@
        do {
 #ifdef MSG_NOSIGNAL
          ___n = sendto(___INT(___ARG1), ___buf, ___len, MSG_NOSIGNAL,
-                       (struct sockaddr *)&___addr, sizeof(___addr));
+                       (struct sockaddr *)&___ss, ___slen);
 #else
          ___n = sendto(___INT(___ARG1), ___buf, ___len, 0,
-                       (struct sockaddr *)&___addr, sizeof(___addr));
+                       (struct sockaddr *)&___ss, ___slen);
 #endif
        } while (___n < 0 && errno == EINTR);
        if (___n >= 0) ___RESULT = ___FIX((int)___n);
@@ -710,15 +696,15 @@
     fd u8 start end host port)
    -2))
 
-;; Zero-allocation non-blocking UDP recvfrom: writes raw IPv4 s_addr & port
-;; into carrier-private s32vector(2) `peer-meta` without inet_ntop/string alloc.
+;; Zero-allocation non-blocking UDP recvfrom (IPv4 & IPv6): writes raw family,
+;; port, and address words into carrier-private s32vector(6) `peer-meta`.
 (define (%io-c-udp-recv-from-nb fd u8 start end peer-meta)
   (macro-if-c-compiled
    (##c-code
     "___U8 *___buf = ___CAST(___U8*, ___BODY_AS(___ARG2, ___tU8VECTOR)) + ___INT(___ARG3);
      size_t ___len = (size_t)(___INT(___ARG4) - ___INT(___ARG3));
      ___S32 *___meta = ___CAST(___S32*, ___BODY_AS(___ARG5, ___tS32VECTOR));
-     struct sockaddr_in ___src;
+     struct sockaddr_storage ___src;
      socklen_t ___slen = sizeof(___src);
      ssize_t ___n;
      do {
@@ -726,8 +712,22 @@
                        (struct sockaddr *)&___src, &___slen);
      } while (___n < 0 && errno == EINTR);
      if (___n >= 0) {
-       ___meta[0] = (___S32)___src.sin_addr.s_addr;
-       ___meta[1] = (___S32)ntohs(___src.sin_port);
+       if (___src.ss_family == AF_INET6) {
+         const struct sockaddr_in6 *___s6 = (const struct sockaddr_in6 *)&___src;
+         uint32_t ___w[4];
+         memcpy(___w, &___s6->sin6_addr, 16);
+         ___meta[0] = 6;
+         ___meta[1] = (___S32)ntohs(___s6->sin6_port);
+         ___meta[2] = (___S32)___w[0];
+         ___meta[3] = (___S32)___w[1];
+         ___meta[4] = (___S32)___w[2];
+         ___meta[5] = (___S32)___w[3];
+       } else {
+         const struct sockaddr_in *___s4 = (const struct sockaddr_in *)&___src;
+         ___meta[0] = 4;
+         ___meta[1] = (___S32)ntohs(___s4->sin_port);
+         ___meta[2] = (___S32)___s4->sin_addr.s_addr;
+       }
        ___RESULT = ___FIX((int)___n);
      } else if (errno == EAGAIN || errno == EWOULDBLOCK) {
        ___RESULT = ___FIX(-1);
@@ -737,51 +737,59 @@
     fd u8 start end peer-meta)
    -2))
 
-;; Cold-path IPv4 formatter (called only on peer-cache miss).
-(define (%io-c-ipv4-s32->string ip-s32)
+;; Cold-path IPv4/IPv6 formatter (called only on peer-cache miss).
+(define (%io-c-ip-meta->string peer-meta)
   (macro-if-c-compiled
-   (let* ((u8 (make-u8vector 16 0))
+   (let* ((u8 (make-u8vector 64 0))
           (n (##c-code
-              "uint32_t ___ip = (uint32_t)___INT(___ARG1);
+              "const ___S32 *___meta = ___CAST(const ___S32*, ___BODY_AS(___ARG1, ___tS32VECTOR));
                char *___pbuf = ___CAST(char*, ___BODY_AS(___ARG2, ___tU8VECTOR));
-               struct in_addr ___ia;
-               ___ia.s_addr = ___ip;
-               if (inet_ntop(AF_INET, &___ia, ___pbuf, INET_ADDRSTRLEN) != NULL) {
-                 ___RESULT = ___FIX((int)strlen(___pbuf));
+               if (___meta[0] == 6) {
+                 struct in6_addr ___a6;
+                 uint32_t ___w[4];
+                 ___w[0] = (uint32_t)___meta[2];
+                 ___w[1] = (uint32_t)___meta[3];
+                 ___w[2] = (uint32_t)___meta[4];
+                 ___w[3] = (uint32_t)___meta[5];
+                 memcpy(&___a6, ___w, 16);
+                 if (inet_ntop(AF_INET6, &___a6, ___pbuf, INET6_ADDRSTRLEN) != NULL) {
+                   ___RESULT = ___FIX((int)strlen(___pbuf));
+                 } else {
+                   ___RESULT = ___FIX(0);
+                 }
                } else {
-                 ___RESULT = ___FIX(0);
+                 struct in_addr ___ia;
+                 ___ia.s_addr = (uint32_t)___meta[2];
+                 if (inet_ntop(AF_INET, &___ia, ___pbuf, INET_ADDRSTRLEN) != NULL) {
+                   ___RESULT = ___FIX((int)strlen(___pbuf));
+                 } else {
+                   ___RESULT = ___FIX(0);
+                 }
                }"
-              ip-s32 u8)))
+              peer-meta u8)))
      (%io-c-u8->string u8 n))
    "0.0.0.0"))
 
-;; Connected UDP C primitives (connect, zero-sockaddr send/recv).
+;; Connected UDP C primitives (IPv4 & IPv6 connect, zero-sockaddr send/recv).
 (define (%io-c-udp-connect! fd host port)
   (macro-if-c-compiled
    (##c-code
     "___WORD ___hlen = ___INT(___STRINGLENGTH(___ARG2));
      int ___port = ___INT(___ARG3);
-     struct sockaddr_in ___addr;
-     memset(&___addr, 0, sizeof(___addr));
-     ___addr.sin_family = AF_INET;
-     ___addr.sin_port = htons((uint16_t)___port);
-     int ___ok = 0;
+     struct sockaddr_storage ___ss;
+     socklen_t ___slen = 0;
+     int ___fam = AF_INET, ___ok = 0;
      if (___hlen > 0 && ___hlen < 64) {
        char ___hbuf[64];
        for (___WORD ___i = 0; ___i < ___hlen; ___i++) {
          ___hbuf[___i] = (char)___ORD(___STRINGREF(___ARG2, ___FIX(___i)));
        }
        ___hbuf[___hlen] = '\\0';
-       if (strcmp(___hbuf, \"127.0.0.1\") == 0 || strcmp(___hbuf, \"localhost\") == 0) {
-         ___addr.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
-         ___ok = 1;
-       } else if (inet_pton(AF_INET, ___hbuf, &___addr.sin_addr) == 1) {
-         ___ok = 1;
-       }
+       ___ok = fiber_parse_sockaddr(___hbuf, ___port, 0, &___ss, &___slen, &___fam, NULL);
      }
      if (!___ok) {
        ___RESULT = ___FIX(-2 - EINVAL);
-     } else if (connect(___INT(___ARG1), (struct sockaddr *)&___addr, sizeof(___addr)) == 0) {
+     } else if (connect(___INT(___ARG1), (struct sockaddr *)&___ss, ___slen) == 0) {
        ___RESULT = ___FIX(0);
      } else {
        ___RESULT = ___FIX(-2 - errno);
@@ -1011,5 +1019,167 @@
      ___RESULT = ___ok ? ___TRU : ___FAL;"
     dst dst-off str)
    #f))
+
+;; Blocking DNS resolution helper (intended to run inside `fiber-spawn-blocking`).
+;; family-code: 0=AF_UNSPEC, 4=AF_INET, 6=AF_INET6.
+;; Writes newline-separated entries `4:<ip>` / `6:<ip>` into `out-u8`; returns byte length >= 0 or < 0 on error.
+(define (%io-c-resolve-host-blocking host family-code out-u8)
+  (macro-if-c-compiled
+   (##c-code
+    "const char *___host = ___CAST(const char*, ___BODY_AS(___ARG1, ___tU8VECTOR));
+     int ___fc = ___INT(___ARG2);
+     char *___out = ___CAST(char*, ___BODY_AS(___ARG3, ___tU8VECTOR));
+     int ___cap = (int)(___U8VECTORLENGTH(___ARG3) >> ___TB);
+     struct addrinfo ___hints;
+     memset(&___hints, 0, sizeof(___hints));
+     ___hints.ai_family = (___fc == 4) ? AF_INET : ((___fc == 6) ? AF_INET6 : AF_UNSPEC);
+     ___hints.ai_socktype = SOCK_STREAM;
+     struct addrinfo *___res = NULL;
+     int ___rc = getaddrinfo(___host, NULL, &___hints, &___res);
+     if (___rc != 0) {
+       ___RESULT = ___FIX(-1);
+     } else {
+       int ___pos = 0;
+       for (struct addrinfo *___p = ___res; ___p != NULL; ___p = ___p->ai_next) {
+         char ___ip[INET6_ADDRSTRLEN];
+         int ___af = 0;
+         if (___p->ai_family == AF_INET) {
+           const struct sockaddr_in *___s4 = (const struct sockaddr_in *)___p->ai_addr;
+           if (inet_ntop(AF_INET, &___s4->sin_addr, ___ip, sizeof(___ip)) != NULL) ___af = 4;
+         } else if (___p->ai_family == AF_INET6) {
+           const struct sockaddr_in6 *___s6 = (const struct sockaddr_in6 *)___p->ai_addr;
+           if (inet_ntop(AF_INET6, &___s6->sin6_addr, ___ip, sizeof(___ip)) != NULL) ___af = 6;
+         }
+         if (___af != 0) {
+           int ___iplen = (int)strlen(___ip);
+           int ___need = ___iplen + 3;
+           if (___pos + ___need <= ___cap) {
+             ___out[___pos++] = (___af == 6) ? '6' : '4';
+             ___out[___pos++] = ':';
+             memcpy(___out + ___pos, ___ip, (size_t)___iplen);
+             ___pos += ___iplen;
+             ___out[___pos++] = '\\n';
+           }
+         }
+       }
+       freeaddrinfo(___res);
+       ___RESULT = ___FIX(___pos);
+     }"
+    (%io-string->c-u8 host) family-code out-u8)
+   -1))
+
+;; Spawn child process with piped stdin/stdout/stderr from NUL-delimited packed argv u8vector.
+;; Writes out[0]=pid, out[1]=stdin_w, out[2]=stdout_r, out[3]=stderr_r. Returns 0 or -errno.
+(define (%io-c-process-spawn packed-u8 argc out-s32)
+  (macro-if-c-compiled
+   (##c-code
+    "char *___buf = ___CAST(char*, ___BODY_AS(___ARG1, ___tU8VECTOR));
+     int ___argc = ___INT(___ARG2);
+     ___S32 *___out = ___CAST(___S32*, ___BODY_AS(___ARG3, ___tS32VECTOR));
+     char **___argv = (char **)malloc((size_t)(___argc + 1) * sizeof(char *));
+     if (!___argv) {
+       ___RESULT = ___FIX(-ENOMEM);
+     } else {
+       char *___p = ___buf;
+       for (int ___i = 0; ___i < ___argc; ___i++) {
+         ___argv[___i] = ___p;
+         ___p += strlen(___p) + 1;
+       }
+       ___argv[___argc] = NULL;
+       int ___fds[4];
+       int ___rc = fiber_posix_spawn_piped(___argv, ___fds);
+       free(___argv);
+       ___out[0] = ___fds[0];
+       ___out[1] = ___fds[1];
+       ___out[2] = ___fds[2];
+       ___out[3] = ___fds[3];
+       ___RESULT = ___FIX(___rc);
+     }"
+    packed-u8 argc out-s32)
+   -1))
+
+;; Open a reactor-pollable process exit watcher FD (kqueue EVFILT_PROC / Linux pidfd).
+;; Returns fd >= 0, -2 if already exited, or -1 for non-blocking WNOHANG fallback.
+(define (%io-c-process-watch-open pid)
+  (macro-if-c-compiled
+   (##c-code "___RESULT = ___FIX(fiber_proc_watch_open(___INT(___ARG1)));" pid)
+   -1))
+
+;; Non-blocking check whether the one-shot kernel exit watcher FD has fired NOTE_EXIT / POLLIN.
+;; Crucial on Darwin XNU where NOTE_EXIT fires early in exit1() slightly before SZOMB is visible
+;; to waitid(WNOHANG): once fired, the caller must not re-park on the spent EV_ONESHOT edge.
+(define (%io-c-process-watch-fired? wfd)
+  (macro-if-c-compiled
+   (##c-code
+    "int ___fd = ___INT(___ARG1);
+#ifdef FIBER_IO_KQUEUE
+     struct kevent ___ev;
+     struct timespec ___ts = {0, 0};
+     int ___n = kevent(___fd, NULL, 0, &___ev, 1, &___ts);
+     ___RESULT = (___n > 0) ? ___TRU : ___FAL;
+#elif defined(FIBER_IO_EPOLL)
+     struct pollfd ___pfd;
+     ___pfd.fd = ___fd;
+     ___pfd.events = POLLIN;
+     ___pfd.revents = 0;
+     int ___n = poll(&___pfd, 1, 0);
+     ___RESULT = (___n > 0 && (___pfd.revents & POLLIN)) ? ___TRU : ___FAL;
+#else
+     (void)___fd;
+     ___RESULT = ___FAL;
+#endif"
+    wfd)
+   #f))
+
+;; Non-blocking exit peek via waitid(P_PID, pid, &si, WEXITED | WNOWAIT | WNOHANG).
+;; Returns 1 if pid has exited (still pinned as ZOMBIE, unreaped), 0 if still running, -1 on error.
+(define (%io-c-process-peek-exited pid)
+  (macro-if-c-compiled
+   (##c-code
+    "siginfo_t ___si;
+     memset(&___si, 0, sizeof(___si));
+     int ___rc;
+     do {
+       ___rc = waitid(P_PID, (id_t)___INT(___ARG1), &___si, WEXITED | WNOWAIT | WNOHANG);
+     } while (___rc != 0 && errno == EINTR);
+     if (___rc == 0) {
+       ___RESULT = (___si.si_pid == (pid_t)___INT(___ARG1)) ? ___FIX(1) : ___FIX(0);
+     } else {
+       ___RESULT = ___FIX(-1);
+     }"
+    pid)
+   1))
+
+;; Non-blocking final reap under proc-lock: returns >= 0 for normal exit code,
+;; negative (-sig) for signal termination, or -999 if not yet exited.
+(define (%io-c-process-reap-nohang pid)
+  (macro-if-c-compiled
+   (##c-code
+    "int ___st = 0;
+     pid_t ___wp;
+     do {
+       ___wp = waitpid((pid_t)___INT(___ARG1), &___st, WNOHANG);
+     } while (___wp < 0 && errno == EINTR);
+     if (___wp > 0) {
+       if (WIFEXITED(___st)) ___RESULT = ___FIX(WEXITSTATUS(___st));
+       else if (WIFSIGNALED(___st)) ___RESULT = ___FIX(-WTERMSIG(___st));
+       else ___RESULT = ___FIX(0);
+     } else {
+       ___RESULT = ___FIX(-999);
+     }"
+    pid)
+   0))
+
+;; Send signal `sig` to `pid` (MUST be called only while holding proc-lock with state == RUNNING).
+(define (%io-c-process-kill! pid sig)
+  (macro-if-c-compiled
+   (##c-code
+    "if (kill((pid_t)___INT(___ARG1), ___INT(___ARG2)) == 0) {
+       ___RESULT = ___FIX(0);
+     } else {
+       ___RESULT = ___FIX(-errno);
+     }"
+    pid sig)
+   -1))
 
 ;;;============================================================================

@@ -10,7 +10,7 @@ MODULES_SCM = fiber.scm fiber.sld atomics.scm deque.scm context.scm waiter.scm \
   barriers.scm oneshot.scm pubsub.scm local.scm task.scm combinators.scm pool.scm \
   joinset.scm blocking.scm io/c-driver.scm io/c-ffi.scm io/reactor.scm \
   io/park.scm io/fd.scm io/stream.scm io/tcp.scm io/udp.scm io/unix.scm \
-  io/buf.scm scheduler.scm test/test.scm \
+  io/buf.scm io/net.scm io/process.scm scheduler.scm test/test.scm \
   test/core.scm test/channels.scm test/select-and-timers.scm test/locks.scm \
   test/sync.scm test/pubsub.scm test/io.scm test/cancel-and-locals.scm \
   test/oneshot-stack.scm test/wakeup-and-bridge.scm \

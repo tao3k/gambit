@@ -27,7 +27,7 @@
   (fd-chunks %ior-fd-chunks) ;; 1024-slot directory of lazy 1024-slot FD chunks (1,048,576 FDs)
   (poll-bufs %ior-poll-bufs) ;; per-worker s32vector(2*BATCH) [0..B-1]=fds [B..2B-1]=masks
   (rx-bufs   %ior-rx-bufs)   ;; per-worker reusable 4096B u8vector for select chunk reads
-  (peer-bufs %ior-peer-bufs));; per-worker reusable s32vector(2) [ipv4_be, port] for zero-alloc UDP recv
+  (peer-bufs %ior-peer-bufs));; per-worker reusable s32vector(6) [af(4|6), port, w0..w3] for zero-alloc IPv4/IPv6 UDP recv
 
 (define (%io-stripe-lock ior fd)
   (##vector-ref (%ior-stripes ior) (fxand fd 63)))
@@ -256,7 +256,7 @@
                        (peerbufs (let ((v (make-vector w #f)))
                                    (let lp ((i 0))
                                      (if (fx< i w)
-                                         (begin (##vector-set! v i (make-s32vector 2 0))
+                                         (begin (##vector-set! v i (make-s32vector 6 0))
                                                 (lp (fx+ i 1)))))
                                    v))
                        (pvec (%io-c-create (%sched-parker sched)))

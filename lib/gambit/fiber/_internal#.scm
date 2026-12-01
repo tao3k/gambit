@@ -730,7 +730,7 @@
   %io-c-udp-bind
   %io-c-udp-send-to-nb
   %io-c-udp-recv-from-nb
-  %io-c-ipv4-s32->string
+  %io-c-ip-meta->string
   %io-c-udp-connect!
   %io-c-udp-send-nb
   %io-c-udp-recv-nb
@@ -741,6 +741,14 @@
   %io-c-u8-memchr
   %io-c-u8-memmove!
   %io-c-u8-slice->string
+  %io-c-string-ascii-into-u8!
+  %io-c-resolve-host-blocking
+  %io-c-process-spawn
+  %io-c-process-watch-open
+  %io-c-process-watch-fired?
+  %io-c-process-peek-exited
+  %io-c-process-reap-nohang
+  %io-c-process-kill!
   %IO-EVENT-BATCH
   %make-io-reactor
   %io-reactor?
@@ -865,6 +873,19 @@
   %io-any-write-all!
   %io-any-shutdown-write!
   %io-rem-timeout
+  %fbr-read-delim!
+  %io-parse-dns-records
+  %make-fiber-process
+  %fproc-pid
+  %fproc-stdin
+  %fproc-stdout
+  %fproc-stderr
+  %fproc-lock
+  %fproc-state
+  %fproc-wait-task
+  fiber-process
+  %io-pack-argv
+  %io-resolve-signal
 ))
 
 (##namespace ("gambit/fiber/scheduler#"
