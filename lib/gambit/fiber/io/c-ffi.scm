@@ -8,16 +8,16 @@
 
 ;;; Low-Level C FFI Wrappers for Cooperative I/O Driver, FD Slab & POSIX Syscalls
 
-(define (%io-c-create parker-vec)
+(define (%io-c-create parker-vec num-workers)
   (macro-if-c-compiled
    (let ((v (make-u64vector 1 0)))
      (##c-code
       "fiber_os_parker_t *___p = (___ARG2 == ___FAL) ? NULL :
          (fiber_os_parker_t *)(uintptr_t)(___CAST(___U64*, ___BODY_AS(___ARG2, ___tU64VECTOR)))[0];
-       fiber_io_reactor_t *___r = fiber_io_reactor_create(___p);
+       fiber_io_reactor_t *___r = fiber_io_reactor_create(___p, ___INT(___ARG3));
        (___CAST(___U64*, ___BODY_AS(___ARG1, ___tU64VECTOR)))[0] = (___U64)(uintptr_t)___r;
        ___RESULT = ___r ? ___TRU : ___FAL;"
-      v parker-vec)
+      v parker-vec num-workers)
      (if (= (u64vector-ref v 0) 0)
          (error "fiber async I/O: failed to initialize OS reactor")
          v))
@@ -71,83 +71,86 @@
     ptr-vec fd)
    #!void))
 
-;; Single-lease blocking wait FFI (releases Gambit VM processor during kevent/epoll_wait)
+;; Sharded blocking wait FFI (releases Gambit VM processor during kevent/epoll_wait)
 (define %io-c-wait-driver-ffi!
   (macro-if-c-compiled
-   (c-lambda (unsigned-int64 unsigned-int32) int
+   (c-lambda (unsigned-int64 int unsigned-int32) int
      "fiber_io_reactor_t *r = (fiber_io_reactor_t *)(uintptr_t)___arg1;
-      uint32_t timeout_us = ___arg2;
+      int shard_idx = ___arg2;
+      uint32_t timeout_us = ___arg3;
       int nev = 0;
       if (r) {
         ___BEGIN_BLOCKING_FFI;
-        nev = fiber_io_reactor_wait_owned(r, timeout_us);
+        nev = fiber_io_reactor_wait_owned(r, shard_idx, timeout_us);
         ___END_BLOCKING_FFI;
       }
       ___return(nev);")
-   (lambda (addr timeout-us) (thread-yield!) 0)))
+   (lambda (addr shard-idx timeout-us) (thread-yield!) 0)))
 
-(define (%io-c-driver-free? ptr-vec)
+(define (%io-c-driver-free? ptr-vec wid)
   (macro-if-c-compiled
    (##c-code
     "fiber_io_reactor_t *___r = (fiber_io_reactor_t *)(uintptr_t)(___CAST(___U64*, ___BODY_AS(___ARG1, ___tU64VECTOR)))[0];
-     ___RESULT = (___r && __atomic_load_n(&___r->driver_locked, __ATOMIC_RELAXED) == 0u) ? ___TRU : ___FAL;"
-    ptr-vec)
-   #f))
-
-(define (%io-c-try-acquire-driver! ptr-vec)
-  (macro-if-c-compiled
-   (##c-code
-    "fiber_io_reactor_t *___r = (fiber_io_reactor_t *)(uintptr_t)(___CAST(___U64*, ___BODY_AS(___ARG1, ___tU64VECTOR)))[0];
-     uint32_t ___exp = 0u;
-     if (___r && __atomic_load_n(&___r->stop, __ATOMIC_ACQUIRE) == 0 &&
-         __atomic_compare_exchange_n(&___r->driver_locked, &___exp, 1u, 0, __ATOMIC_SEQ_CST, __ATOMIC_RELAXED)) {
-       __atomic_store_n(&___r->driver_sleeping, 1u, __ATOMIC_SEQ_CST);
-       ___RESULT = ___TRU;
-     } else {
+     if (!___r) {
        ___RESULT = ___FAL;
+     } else {
+       int ___ns = ___r->num_shards;
+       int ___si = (___ns <= 1) ? 0 : (int)((unsigned int)___INT(___ARG2) % (unsigned int)___ns);
+       ___RESULT = (__atomic_load_n(&___r->shards[___si].driver_locked, __ATOMIC_RELAXED) == 0u) ? ___TRU : ___FAL;
      }"
-    ptr-vec)
+    ptr-vec wid)
    #f))
 
-(define (%io-c-abort-driver! ptr-vec)
+(define (%io-c-try-acquire-driver! ptr-vec wid)
   (macro-if-c-compiled
    (##c-code
     "fiber_io_reactor_t *___r = (fiber_io_reactor_t *)(uintptr_t)(___CAST(___U64*, ___BODY_AS(___ARG1, ___tU64VECTOR)))[0];
-     if (___r) {
-       __atomic_store_n(&___r->driver_sleeping, 0u, __ATOMIC_RELAXED);
-       __atomic_store_n(&___r->driver_locked, 0u, __ATOMIC_RELEASE);
+     ___RESULT = ___FIX(fiber_io_reactor_try_acquire_shard(___r, ___INT(___ARG2)));"
+    ptr-vec wid)
+   -1))
+
+(define (%io-c-abort-driver! ptr-vec shard-idx)
+  (macro-if-c-compiled
+   (##c-code
+    "fiber_io_reactor_t *___r = (fiber_io_reactor_t *)(uintptr_t)(___CAST(___U64*, ___BODY_AS(___ARG1, ___tU64VECTOR)))[0];
+     int ___si = ___INT(___ARG2);
+     if (___r && ___si >= 0 && ___si < ___r->num_shards) {
+       __atomic_store_n(&___r->shards[___si].driver_sleeping, 0u, __ATOMIC_RELAXED);
+       __atomic_store_n(&___r->shards[___si].driver_locked, 0u, __ATOMIC_RELEASE);
      }
      ___RESULT = ___VOID;"
-    ptr-vec)
+    ptr-vec shard-idx)
    #!void))
 
-(define (%io-c-finish-driver! ptr-vec buf nev)
+(define (%io-c-finish-driver! ptr-vec shard-idx buf nev)
   (macro-if-c-compiled
    (##c-code
     "fiber_io_reactor_t *___r = (fiber_io_reactor_t *)(uintptr_t)(___CAST(___U64*, ___BODY_AS(___ARG1, ___tU64VECTOR)))[0];
-     ___S32 *___b = ___CAST(___S32*, ___BODY_AS(___ARG2, ___tS32VECTOR));
-     int ___n = ___INT(___ARG3);
-     if (___r) {
+     int ___si = ___INT(___ARG2);
+     ___S32 *___b = ___CAST(___S32*, ___BODY_AS(___ARG3, ___tS32VECTOR));
+     int ___n = ___INT(___ARG4);
+     if (___r && ___si >= 0 && ___si < ___r->num_shards) {
+       fiber_io_shard_t *___sh = &___r->shards[___si];
        for (int ___i = 0; ___i < ___n; ___i++) {
-         ___b[___i] = ___r->wait_fds[___i];
-         ___b[___i + FIBER_IO_EVENT_BATCH] = ___r->wait_masks[___i];
+         ___b[___i] = ___sh->wait_fds[___i];
+         ___b[___i + FIBER_IO_EVENT_BATCH] = ___sh->wait_masks[___i];
        }
-       __atomic_store_n(&___r->driver_sleeping, 0u, __ATOMIC_RELAXED);
-       __atomic_store_n(&___r->driver_locked, 0u, __ATOMIC_RELEASE);
+       __atomic_store_n(&___sh->driver_sleeping, 0u, __ATOMIC_RELAXED);
+       __atomic_store_n(&___sh->driver_locked, 0u, __ATOMIC_RELEASE);
      }
      ___RESULT = ___VOID;"
-    ptr-vec buf nev)
+    ptr-vec shard-idx buf nev)
    #!void))
 
-;; Cooperative in-band non-blocking kevent(0)/epoll_wait(0) into caller-private
-;; s32vector(128): [0..63]=fds, [64..127]=masks.
-(define (%io-c-poll-nowait! ptr-vec buf)
+;; Sharded cooperative in-band non-blocking kevent(0)/epoll_wait(0) into caller-private
+;; s32vector(2*BATCH): [0..B-1]=fds, [B..2B-1]=masks.
+(define (%io-c-poll-nowait! ptr-vec wid scan-all? buf)
   (macro-if-c-compiled
    (##c-code
     "fiber_io_reactor_t *___r = (fiber_io_reactor_t *)(uintptr_t)(___CAST(___U64*, ___BODY_AS(___ARG1, ___tU64VECTOR)))[0];
-     ___S32 *___b = ___CAST(___S32*, ___BODY_AS(___ARG2, ___tS32VECTOR));
-     ___RESULT = ___FIX(fiber_io_reactor_poll_nowait(___r, ___b, ___b + FIBER_IO_EVENT_BATCH, FIBER_IO_EVENT_BATCH));"
-    ptr-vec buf)
+     ___S32 *___b = ___CAST(___S32*, ___BODY_AS(___ARG4, ___tS32VECTOR));
+     ___RESULT = ___FIX(fiber_io_reactor_poll_nowait(___r, ___INT(___ARG2), (___ARG3 != ___FAL) ? 1 : 0, ___b, ___b + FIBER_IO_EVENT_BATCH, FIBER_IO_EVENT_BATCH));"
+    ptr-vec wid scan-all? buf)
    0))
 
 ;; Dynamic C-side per-fd slab helpers (single source of truth for r_gen/w_gen/has_waiter/armed

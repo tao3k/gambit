@@ -48,12 +48,12 @@
          (task #f))
     (%wctx-ticks-set! ctx (fx+ ticks 1))
     (%wctx-picked-n-set! ctx #f)
-    ;; 0. Every 16 ticks poll in-band I/O (if driver free) & local timer shard; every 32 ticks poll global-q
+    ;; 0. Every 16 ticks poll home I/O shard (if free) & local timer shard; every 32 ticks poll global-q
     (if (fx= (fxand ticks 15) 15)
         (begin
           (let ((ior (%sched-io sched)))
-            (if (and ior (%io-c-driver-free? (%ior-ptr-vec ior)))
-                (%io-poll-ready! ior ctx)))
+            (if (and ior (%io-c-driver-free? (%ior-ptr-vec ior) (%wctx-wid ctx)))
+                (%io-poll-ready! ior ctx #f)))
           (if (%sched-timer sched)
               (%timer-poll-local! ctx))
           (if (fx= (fxand ticks 31) 31)
@@ -89,11 +89,12 @@
           (%wctx-lifo-set! ctx #f)
           (%wctx-lifo-n-set! ctx #f)
           (%wctx-lifo-streak-set! ctx 0)))
-    ;; 3b. Cooperative single-lease in-band I/O & local timer poll on first idle miss
+    ;; 3b. Cooperative sharded in-band I/O & local timer poll on idle miss
+    ;;     (poll-io? = 1 -> home shard fast path; 2 -> scan free sibling shards)
     (if (and (not task) poll-io?)
         (begin
           (let ((ior (%sched-io sched)))
-            (if ior (%io-poll-ready! ior ctx)))
+            (if ior (%io-poll-ready! ior ctx (eq? poll-io? 2))))
           (if (%sched-timer sched)
               (%timer-poll-local! ctx))
           (if (%wctx-lifo ctx)
@@ -136,8 +137,8 @@
           (if (fx> (%wctx-nursery-batch ctx) 0)
               (%nursery-flush! ctx))
           (let ((ior (%sched-io sched)))
-            (if (and ior (%io-c-driver-free? (%ior-ptr-vec ior)))
-                (%io-poll-ready! ior ctx)))
+            (if (and ior (%io-c-driver-free? (%ior-ptr-vec ior) (%wctx-wid ctx)))
+                (%io-poll-ready! ior ctx #f)))
           (if (%sched-timer sched)
               (%timer-poll-local! ctx))))
     (let* ((lifo (%wctx-lifo ctx))
@@ -466,7 +467,8 @@
 
 (define (%worker-dispatch ctx idle-spins)
   (let* ((sched (%wctx-sched ctx))
-         (task (%worker-poll-task ctx (or (fx= idle-spins 0) (fx= idle-spins 6)))))
+         (poll-mode (cond ((fx= idle-spins 0) 1) ((fx= idle-spins 2) 2) (else #f)))
+         (task (%worker-poll-task ctx poll-mode)))
     (if task
         (%worker-run-task ctx task (%wctx-picked-n ctx))
         (begin
@@ -483,10 +485,9 @@
                          (parker (%sched-parker sched))
                          (single-worker? (fx= (%sched-num-workers sched) 1))
                          (is-ecore (fx>= (%wctx-wid ctx) (%sched-pcores sched)))
-                         (pause-limit (if single-worker? 0 (if is-ecore 8 (if ior 12 48)))))
+                         (pause-limit (if single-worker? 0 (if ior 4 (if is-ecore 8 48)))))
                     (if (and parker (fx>= idle-spins pause-limit))
                         (if (and ior
-                                 (%io-c-driver-free? (%ior-ptr-vec ior))
                                  (%io-park-and-poll-driver! ior ctx sched))
                             (%worker-dispatch ctx 0)
                             (let ((bp (%sched-blocking sched)))
