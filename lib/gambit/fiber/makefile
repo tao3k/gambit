@@ -8,7 +8,8 @@ MODULES_SCM = fiber.scm fiber.sld atomics.scm deque.scm context.scm waiter.scm \
   nursery.scm spawn.scm channel-ring.scm channel-send.scm channel-recv.scm \
   channel.scm channel-batch.scm unbounded.scm timer.scm select.scm locks.scm \
   barriers.scm oneshot.scm pubsub.scm local.scm task.scm combinators.scm pool.scm \
-  joinset.scm blocking.scm io.scm io-reactor.scm io-tcp.scm scheduler.scm test/test.scm \
+  joinset.scm blocking.scm io/c-driver.scm io/c-ffi.scm io/reactor.scm \
+  io/park.scm io/fd.scm io/tcp.scm scheduler.scm test/test.scm \
   test/core.scm test/channels.scm test/select-and-timers.scm test/locks.scm \
   test/sync.scm test/pubsub.scm test/io.scm test/cancel-and-locals.scm \
   test/oneshot-stack.scm test/wakeup-and-bridge.scm \

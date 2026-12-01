@@ -94,8 +94,11 @@
   (ext-spawned    %sched-ext-spawned)    ;; fxatom root/external spawn counter (keeps spawned-vec owner-only)
   (persistent?    %sched-persistent?)    ;; #t for make-fiber-runtime, #f for one-shot run-fibers
   (shutdown       %sched-shutdown)       ;; fxatom (0=OPEN, 1=SHUTDOWN) for persistent runtime
-  (epoch-seq      %sched-epoch-seq)      ;; monotonic fxatom (even 2k=IDLE, odd 2k+1=RUNNING; ABA-immune)
-  (epoch-parker   %sched-epoch-parker))  ;; dedicated OS parker waking block-on callers
+  (rt-admit       %sched-rt-admit)       ;; fxatom: bit 0=CLOSED, bits 1..=in-flight external submissions
+  (epoch-parker   %sched-epoch-parker)   ;; dedicated OS parker waking join!/block-on/shutdown waiters
+  (draining       %sched-draining)       ;; fxatom (0=NORMAL, 1=DRAINING_TASKS during shutdown)
+  (drain-done     %sched-drain-done)     ;; fxatom (0=PENDING, 1=ALL_TASKS_DRAINED)
+  (ep-ref         %sched-ep-ref))        ;; fxatom: bit 0=EP_DESTROYED, bits 1..=active join! ep users
 
 (define-type %worker-ctx
   id: 8B1F3A70-9C24-4D6B-A5E1-F1B000000002

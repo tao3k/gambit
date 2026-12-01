@@ -23,6 +23,9 @@
     fiber-runtime-workers
     fiber-runtime-closed?
     fiber-runtime-block-on
+    fiber-runtime-spawn
+    fiber-runtime-join!
+    fiber-runtime-join-handle?
     fiber-runtime-shutdown!
     with-fiber-runtime
     with-nursery

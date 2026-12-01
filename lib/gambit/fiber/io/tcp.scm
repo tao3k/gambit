@@ -1,16 +1,12 @@
 ;;;============================================================================
 
-;;; File: "io-tcp.scm"
+;;; File: "io/tcp.scm"
 
 ;;; Copyright (c) 2026 by Gambit Contributors, All Rights Reserved.
 
 ;;;============================================================================
 
 ;;; Non-Blocking Async TCP Listener & Stream (Native fiber-select & Vectored I/O)
-
-;; ============================================================================
-;; Non-Blocking Async TCP Listener & Stream (Native fiber-select Endpoints)
-;; ============================================================================
 
 (define-type fiber-tcp-listener
   id: 8B1F3A70-9C24-4D6B-A5E1-F1B000000032
@@ -157,7 +153,7 @@
     (if (not (fx= (%fxatom-load-acq closed) 0))
         #!eof
         (let* ((ctx (%carrier-wctx))
-               (ior (and (%worker-ctx? ctx) (%sched-io (%ftcps-sched stream))))
+               (ior (and (%worker-ctx? ctx) (%sched-io (%wctx-sched ctx))))
                (scratch (if ior (##vector-ref (%ior-rx-bufs ior) (%wctx-wid ctx)) (make-u8vector 4096)))
                (n (%io-c-fd-read-nb (%ftcps-fd stream) scratch 0 4096)))
           (cond

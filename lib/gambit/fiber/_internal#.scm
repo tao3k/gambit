@@ -131,8 +131,11 @@
   %sched-ext-spawned
   %sched-persistent?
   %sched-shutdown
-  %sched-epoch-seq
+  %sched-rt-admit
   %sched-epoch-parker
+  %sched-draining
+  %sched-drain-done
+  %sched-ep-ref
   %scheduler
   %make-worker-ctx
   %worker-ctx?
@@ -724,20 +727,19 @@
   %ior-ptr-vec
   %ior-lock
   %ior-stripes
-  %ior-table
-  %ior-fd-vec
+  %ior-fd-chunks
   %ior-poll-bufs
   %ior-rx-bufs
   %io-stripe-lock
   %io-find-slot-locked
   %io-get-slot-locked!
+  %io-clear-slot-locked!
   %io-peek-gen-acq
   %io-prearm-fd-mask!
   %io-prearm-tcp-fd!
   %io-dispatch-fd-event!
   %io-poll-ready!
   %io-park-and-poll-driver!
-  %io-drain-ready!
   %sched-ensure-io-reactor!
   %io-shutdown!
   %io-close-fd!
@@ -786,7 +788,14 @@
   %frt-threads
   %frt-threads-set!
   %frt-gate
-  %frt-closed
+  %make-fiber-runtime-join-handle
+  %frh-sched
+  %frh-state
+  %frh-val
+  %frh-val-set!
+  %frt-spawn!
+  fiber-runtime
+  fiber-runtime-join-handle
 ))
 
 ;;;============================================================================

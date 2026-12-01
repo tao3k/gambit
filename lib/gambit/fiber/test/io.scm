@@ -449,7 +449,106 @@
      (test-equal 'closed-err
                  (with-exception-catcher
                   (lambda (_) 'closed-err)
-                  (lambda () (fiber-runtime-block-on rt (lambda () 1)))))))
+                  (lambda () (fiber-runtime-block-on rt (lambda () 1)))))
+     (test-equal 'closed-spawn-err
+                 (with-exception-catcher
+                  (lambda (_) 'closed-spawn-err)
+                  (lambda () (fiber-runtime-spawn rt (lambda () 1)))))))
+ '(1 4))
+
+;; 7. Lock-Free Concurrent fiber-runtime-spawn / fiber-runtime-join! & Shutdown Drain
+(for-each
+ (lambda (w)
+   (with-fiber-runtime
+    (lambda (rt)
+      ;; 16 concurrent external OS threads spawning & joining simultaneously
+      (let* ((threads
+              (let lp ((i 0) (acc '()))
+                (if (fx= i 16)
+                    acc
+                    (lp (fx+ i 1)
+                        (cons (thread-start!
+                               (make-thread
+                                (lambda ()
+                                  (let ((h (fiber-runtime-spawn
+                                            rt
+                                            (lambda ()
+                                              (fiber-yield)
+                                              (fx* (fx+ i 1) 10)))))
+                                    (if (not (fiber-runtime-join-handle? h))
+                                        (error "expected fiber-runtime-join-handle"))
+                                    (fiber-runtime-join! h)))))
+                              acc)))))
+             (sum (let lp ((ts threads) (s 0))
+                    (if (null? ts) s (lp (cdr ts) (fx+ s (thread-join! (car ts))))))))
+        (test-equal 1360 sum))
+      ;; Exception propagation through fiber-runtime-join!
+      (let ((eh (fiber-runtime-spawn rt (lambda () (raise 'spawn-boom)))))
+        (test-equal #t (fiber-runtime-join-handle? eh))
+        (test-equal 'spawn-boom
+                    (with-exception-catcher
+                     (lambda (e) e)
+                     (lambda () (fiber-runtime-join! eh)))))
+      ;; block-on completes independently while background spawn sleeps 25ms
+      (let* ((bg-done (make-vector 1 #f))
+             (bh (fiber-runtime-spawn
+                  rt
+                  (lambda ()
+                    (fiber-sleep! 0.025)
+                    (vector-set! bg-done 0 #t)
+                    'bg-ok)))
+             (fast-val (fiber-runtime-block-on rt (lambda () 'fast-ok))))
+        (test-equal 'fast-ok fast-val)
+        (test-equal 'bg-ok (fiber-runtime-join! bh))
+        (test-equal #t (vector-ref bg-done 0)))
+      ;; Calling fiber-runtime-join! or fiber-runtime-shutdown! inside carrier is rejected
+      (let ((h0 (fiber-runtime-spawn rt (lambda () 77))))
+        (test-equal 'join-rejected
+                    (fiber-runtime-block-on
+                     rt
+                     (lambda ()
+                       (with-exception-catcher
+                        (lambda (_) 'join-rejected)
+                        (lambda () (fiber-runtime-join! h0))))))
+        (test-equal 'shutdown-rejected
+                    (fiber-runtime-block-on
+                     rt
+                     (lambda ()
+                       (with-exception-catcher
+                        (lambda (_) 'shutdown-rejected)
+                        (lambda () (fiber-runtime-shutdown! rt))))))
+        (test-equal 77 (fiber-runtime-join! h0))))
+    workers: w)
+   ;; Graceful shutdown drains ALL background spawned tasks with zero orphans,
+   ;; handles concurrent shutdown! from 2 OS threads, and allows post-shutdown join!
+   (let* ((rt (make-fiber-runtime workers: w))
+          (done-vec (make-vector 8 #f))
+          (handles
+           (let lp ((i 0) (acc '()))
+             (if (fx= i 8)
+                 acc
+                 (lp (fx+ i 1)
+                     (cons (fiber-runtime-spawn
+                            rt
+                            (lambda ()
+                              (fiber-sleep! 0.015)
+                              (vector-set! done-vec i #t)
+                              (fx+ i 100)))
+                           acc)))))
+          (s1 (thread-start! (make-thread (lambda () (fiber-runtime-shutdown! rt)))))
+          (s2 (thread-start! (make-thread (lambda () (fiber-runtime-shutdown! rt))))))
+     (thread-join! s1)
+     (thread-join! s2)
+     (test-equal #t (fiber-runtime-closed? rt))
+     (let chk ((i 0))
+       (if (fx< i 8)
+           (begin
+             (test-equal #t (vector-ref done-vec i))
+             (chk (fx+ i 1)))))
+     ;; Joining handles whose tasks finished during shutdown drain works cleanly
+     (let ((hsum (let lp ((hs handles) (s 0))
+                   (if (null? hs) s (lp (cdr hs) (fx+ s (fiber-runtime-join! (car hs))))))))
+       (test-equal 828 hsum))))
  '(1 4))
 
 ;;;============================================================================
