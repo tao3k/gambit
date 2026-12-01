@@ -37,7 +37,8 @@
   (car-cv      %bp-car-cv)                       ;; Gambit condvar releasing VM procs to workers
   (car-waiters %bp-car-waiters)                  ;; padded fxatom count of parked carriers
   (car-woken   %bp-car-woken)                    ;; coalescing fxatom preventing car-mtx convoy
-  (woken       %bp-woken))                       ;; coalescing fxatom preventing bp-mtx broadcast storm
+  (woken       %bp-woken)                        ;; coalescing fxatom preventing bp-mtx broadcast storm
+  (busy-since  %bp-busy-since))                  ;; fxatom timestamp (us) when pending went 0 -> 1
 
 (define (%bp-wake-one-carrier! bp)
   (if (and (fx> (%fxatom-load-seq (%bp-car-waiters bp)) 0)
@@ -191,7 +192,8 @@
                             (make-condition-variable)
                             (%make-padded-fxatom 0)
                             (%make-padded-fxatom 0)
-                            (%make-padded-fxatom 0))))
+                            (%make-padded-fxatom 0)
+                            (%make-fxatom 0))))
                   (%seq-cst-fence!)
                   (%sched-blocking-set! sched bp)
                   (set! res bp))))
@@ -240,10 +242,12 @@
       (lf-queue-enqueue! (%bp-q bp) job)
       (let ((pend (fx+ (%fxatom-add-acqrel! (%bp-pending bp) 1) 1)))
         (%seq-cst-fence!)
-        ;; Evict carriers parked in OS blocking-FFI on idle->busy transition so all
-        ;; VM processors release to green condvar park without per-job wake storms.
+        ;; Stamp burst start time & evict carriers parked in OS blocking-FFI on
+        ;; idle->busy transition so all VM processors stay work-conserving.
         (if (fx= pend 1)
-            (%parker-evict-for-blocking! sched))
+            (begin
+              (%fxatom-set-rlx! (%bp-busy-since bp) (%timer-now-us))
+              (%parker-evict-for-blocking! sched)))
         (let ((idl (%fxatom-load-rlx (%bp-idle bp)))
               (nw (%fxatom-load-rlx (%bp-workers bp))))
           (if (and (fx> idl 0)

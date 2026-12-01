@@ -707,6 +707,7 @@
   %bp-car-waiters
   %bp-car-woken
   %bp-woken
+  %bp-busy-since
   %bp-wake-one-carrier!
   %bp-wake-all-carriers!
   %bp-carrier-park!
@@ -923,6 +924,8 @@
   %worker-run-nursery-loop
   %worker-run-task
   %sched-any-work-visible?
+  %ep-wake-all!
+  %ep-wait!
   %sched-check-quiescent-or-exit!
   %worker-dispatch
   %worker-loop

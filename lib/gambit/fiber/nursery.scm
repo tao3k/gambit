@@ -184,7 +184,7 @@
                            #f
                            #f
                            #f
-                           (%make-padded-fxatom 0)
+                           (%make-fxatom 0)
                            #f))
          (child-eh (lambda (e)
                      (let ((cur-ctx (%current-wctx)))
