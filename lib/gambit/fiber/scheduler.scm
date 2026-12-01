@@ -48,11 +48,12 @@
          (task #f))
     (%wctx-ticks-set! ctx (fx+ ticks 1))
     (%wctx-picked-n-set! ctx #f)
-    ;; 0. Every 16 ticks poll in-band I/O & local timer shard; every 32 ticks poll global-q
+    ;; 0. Every 16 ticks poll in-band I/O (if driver free) & local timer shard; every 32 ticks poll global-q
     (if (fx= (fxand ticks 15) 15)
         (begin
           (let ((ior (%sched-io sched)))
-            (if ior (%io-poll-ready! ior ctx)))
+            (if (and ior (%io-c-driver-free? (%ior-ptr-vec ior)))
+                (%io-poll-ready! ior ctx)))
           (if (%sched-timer sched)
               (%timer-poll-local! ctx))
           (if (fx= (fxand ticks 31) 31)
@@ -135,7 +136,8 @@
           (if (fx> (%wctx-nursery-batch ctx) 0)
               (%nursery-flush! ctx))
           (let ((ior (%sched-io sched)))
-            (if ior (%io-poll-ready! ior ctx)))
+            (if (and ior (%io-c-driver-free? (%ior-ptr-vec ior)))
+                (%io-poll-ready! ior ctx)))
           (if (%sched-timer sched)
               (%timer-poll-local! ctx))))
     (let* ((lifo (%wctx-lifo ctx))

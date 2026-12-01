@@ -234,6 +234,11 @@
         (%parker-wake-one! sched)
         (%sched-enqueue-global! sched (if n (cons task n) task)))))
 
+;; Quiet variant for batched I/O dispatch: caller issues ONE trailing %parker-wake-n!.
+(define (%sched-push-dq-pair-quiet! ctx task n)
+  (if (not (%dq-push-pair! (%wctx-dq ctx) task n))
+      (%sched-enqueue-global! (%wctx-sched ctx) (if n (cons task n) task))))
+
 (define (%sched-push-dq! ctx task)
   (%sched-push-dq-pair! ctx task #f))
 
@@ -245,6 +250,14 @@
     (%wctx-lifo-n-set! ctx #f)
     (if prev
         (%sched-push-dq-pair! ctx prev prev-n))))
+
+(define (%sched-push-lifo-quiet! ctx task)
+  (let ((prev (%wctx-lifo ctx))
+        (prev-n (%wctx-lifo-n ctx)))
+    (%wctx-lifo-set! ctx task)
+    (%wctx-lifo-n-set! ctx #f)
+    (if prev
+        (%sched-push-dq-pair-quiet! ctx prev prev-n))))
 
 ;; Wake task onto current carrier's LIFO slot if inside this scheduler, else global-q.
 (define (%sched-wake! sched task)
@@ -262,6 +275,18 @@
     (if (and (%worker-ctx? ctx) (eq? (%wctx-sched ctx) target-sched))
         (%sched-push-lifo! ctx fk)
         (%sched-enqueue-global! target-sched fk))))
+
+;; Batched quiet wake from carrier I/O harvest: pushes locally without per-event
+;; parker wakes and returns 1 if queued locally (0 if routed externally).
+(define (%wake-fk-quiet! ctx fk)
+  (let ((target-sched (%fk-sched fk)))
+    (if (eq? (%wctx-sched ctx) target-sched)
+        (begin
+          (%sched-push-lifo-quiet! ctx fk)
+          1)
+        (begin
+          (%sched-enqueue-global! target-sched fk)
+          0))))
 
 ;; Sharded quiescence check:
 ;; Fast-skip while root fiber has not yet finished (root-done == 0 guarantees completed < spawned).

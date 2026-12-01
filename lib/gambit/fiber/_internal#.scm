@@ -90,10 +90,13 @@
   %sched-enqueue-global!
   %sched-try-dequeue-global!
   %sched-push-dq-pair!
+  %sched-push-dq-pair-quiet!
   %sched-push-dq!
   %sched-push-lifo!
+  %sched-push-lifo-quiet!
   %sched-wake!
   %wake-fk!
+  %wake-fk-quiet!
   %sched-quiescent?
   %sched-try-acquire-search!
   %sched-release-search!
@@ -746,6 +749,10 @@
   %io-c-fd-write-nb
   %io-c-fd-read-exact-nb
   %io-c-fd-write-all-nb
+  %io-c-fd-read-gen-nb
+  %io-c-fd-write-gen-nb
+  %io-c-fd-read-exact-gen-nb
+  %io-c-fd-write-all-gen-nb
   %io-c-fd-readv-nb
   %io-c-fd-writev-nb
   %io-c-fd-close!
