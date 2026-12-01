@@ -91,6 +91,10 @@ GAMBIT_LIB_C = _$(GAMBITLIB).c
 GAMBIT_LIB_O = _$(GAMBITLIB)@obj@
 
 NORMAL_C = main.c setup.c mem.c os_setup.c os_base.c os_thread.c os_time.c os_shell.c os_files.c os_dyn.c os_tty.c os_io.c c_intf.c actlog.c
+SETUP_SOURCES = _setup/vm-registry.inc _setup/vm-lifecycle.inc \
+  _setup/interrupts.inc _setup/sync-ops.inc _setup/vm-resize.inc \
+  _setup/module-setup.inc _setup/char-ops.inc _setup/num-ops.inc \
+  _setup/c-call-handler.inc _setup/runtime-options.inc _setup/program-setup.inc
 MEMORY_SOURCES = rest-observation.h _mem/rest-observation.inc _mem/configuration.inc \
   _mem/aligned-allocation.inc \
   _mem/rc-allocation.inc _mem/global-storage.inc _mem/binding-views.inc _mem/root-tasks.inc \
@@ -126,7 +130,7 @@ NORMAL_H = setup.h mem.h rc.h root.h collector.h lifecycle.h os.h os_setup.h os_
 NORMAL_O = main@obj@ setup@obj@ mem@obj@ c_intf@obj@ actlog@obj@ os_setup@obj@ os_base@obj@ os_thread@obj@ os_time@obj@ os_shell@obj@ os_files@obj@ os_dyn@obj@ os_tty@obj@ os_io@obj@
 NORMAL_O_PLUS = +main@obj@ +setup@obj@ +mem@obj@ +c_intf@obj@ +actlog@obj@ +os_setup@obj@ +os_base@obj@ +os_thread@obj@ +os_time@obj@ +os_shell@obj@ +os_files@obj@ +os_dyn@obj@ +os_tty@obj@ +os_io@obj@
 NORMAL_O_COMMA = main@obj@,setup@obj@,mem@obj@,c_intf@obj@,actlog@obj@,os_setup@obj@,os_base@obj@,os_thread@obj@,os_time@obj@,os_shell@obj@,os_files@obj@,os_dyn@obj@,os_tty@obj@,os_io@obj@
-NORMAL_SOURCES = $(NORMAL_C) $(NORMAL_CPP) $(NORMAL_H) $(MEMORY_SOURCES)
+NORMAL_SOURCES = $(NORMAL_C) $(NORMAL_CPP) $(NORMAL_H) $(SETUP_SOURCES) $(MEMORY_SOURCES)
 
 HEADERS_SCM = "_kernel\#.scm" "_system\#.scm" "_num\#.scm" "_std\#.scm" \
 "_eval\#.scm" "_module\#.scm" "_io\#.scm" "_nonstd\#.scm" "_thread\#.scm" \
@@ -469,7 +473,7 @@ $(GAMBIT_LIB_O): $(GAMBIT_LIB_C)
 main@obj@: main.c os.h os_setup.h os_base.h os_shell.h setup.h
 	$(WITNESS_OBJECT) @BUILD_OBJ_RTS@ -D___LIBRARY
 
-setup@obj@: _setup/vm-registry.inc _setup/vm-lifecycle.inc setup.c os.h os_setup.h os_base.h os_files.h os_dyn.h os_thread.h setup.h mem.h rc.h root.h collector.h lifecycle.h c_intf.h
+setup@obj@: $(SETUP_SOURCES) setup.c os.h os_setup.h os_base.h os_files.h os_dyn.h os_thread.h setup.h mem.h rc.h root.h collector.h lifecycle.h c_intf.h
 	$(WITNESS_OBJECT) @BUILD_OBJ_RTS@ -D___LIBRARY
 
 mem@obj@: mem.c $(MEMORY_SOURCES) os.h os_setup.h os_base.h os_time.h setup.h mem.h rc.h root.h collector.h lifecycle.h c_intf.h actlog.h

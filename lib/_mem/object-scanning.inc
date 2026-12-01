@@ -617,11 +617,91 @@ int origin;)
         ___WORD *dest_base = work->scan_state_base_ + work->scan_state_offset_;
         ___WORD *dest_end = dest_base + half;
         ___WORD *scan_bits = sec->base + ___MSECTION_SIZE;
+        const ___UWORD fast_m_span = work->round_fast_m_span_;
+        const ___SIZE_TS round_ep = work->round_epoch_;
+        const ___SIZE_TS half_bytes = (___MSECTION_SIZE >> 1) * ___WS;
+        ___UWORD mskip_lo =
+          (fast_m_span != 0 && work->mature_skip_epoch_ == round_ep)
+            ? work->mature_skip_bases_[0]
+            : 0;
+        ___WORD *pending_cells[64];
+        int n_pending = 0;
 
-        /* Word-batched atomic FETCH_OR claim: collapse all ordinary objects
-         * sharing one 32-slot packed scan-map word into a single ldsetal
-         * (READY -> DONE) while preserving exact per-slot UNPUBLISHED and
-         * duplicate-scan detection and boundary-word non-interference. */
+#define ___GC_FLUSH_PENDING_CELLS() \
+        do { \
+          if (n_pending > 0) \
+            { \
+              work->active_scan_object_ = pending_cells[0]; \
+              mark_cells_slow(work, pending_cells, n_pending); \
+              work->active_scan_object_ = 0; \
+              n_pending = 0; \
+              if (fast_m_span != 0 && work->mature_skip_epoch_ == round_ep) \
+                mskip_lo = work->mature_skip_bases_[0]; \
+            } \
+        } while (0)
+
+#define ___GC_QUEUE_OBJECT_SLOTS(body_ptr, obj_words_val) \
+        do { \
+          ___WORD *slot_p = (body_ptr) + 1; \
+          ___SIZE_TS rem_w = (obj_words_val) - 1; \
+          if (__builtin_expect(rem_w <= 32, 1)) \
+            { \
+              while (rem_w-- > 0) \
+                { \
+                  ___WORD sobj = *slot_p; \
+                  if (___MEM_ALLOCATED(sobj)) \
+                    { \
+                      ___WORD *sbody = ___BODY0(sobj); \
+                      if (mskip_lo == 0 || \
+                          ___CAST(___UWORD, sbody - 1) - mskip_lo >= half_bytes) \
+                        { \
+                          int queue_slow = 1; \
+                          ___GC_INLINE_HDR_FILTER \
+                          if (queue_slow) \
+                            { \
+                              pending_cells[n_pending++] = slot_p; \
+                              if (__builtin_expect(n_pending == 64, 0)) \
+                                ___GC_FLUSH_PENDING_CELLS(); \
+                            } \
+                        } \
+                    } \
+                  slot_p++; \
+                } \
+            } \
+          else \
+            { \
+              ___GC_FLUSH_PENDING_CELLS(); \
+              work->active_scan_object_ = (body_ptr); \
+              mark_array(work, slot_p, rem_w); \
+              work->active_scan_object_ = 0; \
+              if (fast_m_span != 0 && work->mature_skip_epoch_ == round_ep) \
+                mskip_lo = work->mature_skip_bases_[0]; \
+            } \
+        } while (0)
+
+#if !defined(___USE_HANDLES) && !defined(___GAMBIT_REST_OBSERVATION)
+#define ___GC_INLINE_HDR_FILTER \
+  if (round_ep != 0) \
+    { \
+      ___WORD shd = load_copy_source_header_fast(single_worker, sbody); \
+      int sht = ___HD_TYP(shd); \
+      if (sht == ___PERM) \
+        queue_slow = 0; \
+      else if (___TESTTYPE(sht, ___FORW) && shd != ___GC_FWD_IN_PROGRESS) \
+        { \
+          *slot_p = ___TAG(___UNTAG_AS(shd, ___FORW), ___TYP(sobj)); \
+          queue_slow = 0; \
+        } \
+    }
+#else
+#define ___GC_INLINE_HDR_FILTER
+#endif
+
+        /* Word-batched atomic FETCH_OR claim + chunk-wide hoisted pre-filter:
+         * collapses all ordinary objects sharing one 32-slot packed scan-map
+         * word into a single ldsetal (READY -> DONE) and batches surviving
+         * copy-needed slots across objects into mark_cells_slow (amortizing
+         * prologue/epilogue and cursor reloads across up to 64 slots). */
         while (!___TESTTYPE(head = ___WORD_LOAD_RELAXED(ptr), ___FORW))
           {
             int subtype = ___HD_SUBTYPE(head);
@@ -696,11 +776,7 @@ int origin;)
                   {
                     int bi;
                     for (bi = 0; bi < nb; bi++)
-                      {
-                        work->active_scan_object_ = b_body[bi];
-                        mark_array(work, b_body[bi] + 1, b_words[bi] - 1);
-                      }
-                    work->active_scan_object_ = 0;
+                      ___GC_QUEUE_OBJECT_SLOTS(b_body[bi], b_words[bi]);
                   }
                 else
                   {
@@ -724,19 +800,23 @@ int origin;)
                     for (bi = 0; bi < nb; bi++)
                       {
                         if (((prev >> b_shift[bi]) & 3u) == GC_SCAN_READY)
-                          {
-                            work->active_scan_object_ = b_body[bi];
-                            mark_array(work, b_body[bi] + 1, b_words[bi] - 1);
-                          }
+                          ___GC_QUEUE_OBJECT_SLOTS(b_body[bi], b_words[bi]);
                       }
-                    work->active_scan_object_ = 0;
                   }
               }
             else
               {
+                ___GC_FLUSH_PENDING_CELLS();
                 scan_and_advance_ex(ptr, head, single_worker, epoch);
+                if (fast_m_span != 0 && work->mature_skip_epoch_ == round_ep)
+                  mskip_lo = work->mature_skip_bases_[0];
               }
           }
+
+        ___GC_FLUSH_PENDING_CELLS();
+#undef ___GC_INLINE_HDR_FILTER
+#undef ___GC_QUEUE_OBJECT_SLOTS
+#undef ___GC_FLUSH_PENDING_CELLS
       }
     }
   else

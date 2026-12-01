@@ -288,7 +288,8 @@ ___SIZE_TS requested_words_still;)
   ___SIZE_TS target_movable_space;
   int target_nb_sections;
   ___SIZE_TS recent_history;
-  int force_contract = gc_take_contraction_hint();
+  int explicit_contract = gc_take_contraction_hint();
+  int force_contract = explicit_contract;
   int major_reclaimed =
     ((___COLLECTION(___vms).major_action == 3 || ___COLLECTION(___vms).evac_selective) &&
      ___vms->mem.major_last_reclaimed_sections_ > 0);
@@ -488,7 +489,11 @@ ___SIZE_TS requested_words_still;)
     }
 
   {
-    int keep_spare = (___COLLECTION(___vms).is_minor && !major_reclaimed && !force_contract);
+    int cur_nb = the_msections ? the_msections->nb_sections : 0;
+    int keep_spare =
+      (!explicit_contract &&
+       ___GSTATE->setup_params.max_heap == 0 &&
+       target_nb_sections >= (cur_nb >> 1));
     adjust_msections_ex (___vms, &the_msections, target_nb_sections, keep_spare);
     if (!keep_spare)
       msection_spare_pool_purge(___vms);

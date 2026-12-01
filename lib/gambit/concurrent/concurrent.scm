@@ -75,9 +75,12 @@ static ___CONC_NOINLINE ___SCMOBJ ws_steal_retry_slow
     ___VOLATILE ___WORD *tp,
     ___VOLATILE ___WORD *bp)
 {
+  int max_retries = (___ps->mem.cas_backoff_streak_ >= 8u) ? 1 : 2;
   int retry;
-  for (retry = 0; retry < 3; retry++) {
+  for (retry = 0; retry < max_retries; retry++) {
     ___gc_cas_contention_backoff(___ps, tp, 1);
+    if (___atomic_word_load(tp, 0) >= ___atomic_word_load(bp, 0))
+      return ___UNB2;
     {
       ___WORD t = ___INT(___atomic_word_load(tp, 4));
       ___WORD b = ___INT(___atomic_word_load(bp, 4));
@@ -536,7 +539,7 @@ static ___CONC_NOINLINE void ct_fixnum_fill_nonnursery
           if (h0 + 2 >= t0) {
             ___WORD t_live = ___INT(___atomic_word_load(tt_p, 0));
             if (t_live > t0) {
-              if (t_live - h0 > 4)
+              if (t_live > t0 + 4 && t_live - h0 > 4)
                 ___atomic_word_store(ct_p, ___FIX(t_live), 0);
               t0 = t_live;
             }
@@ -659,7 +662,7 @@ static ___CONC_NOINLINE void ct_fixnum_fill_nonnursery
                     if (h0 + 2 >= t0) {
                       ___WORD t_live = ___INT(___atomic_word_load(tt_p, 0));
                       if (t_live > t0) {
-                        if (t_live - h0 > 4)
+                        if (t_live > t0 + 4 && t_live - h0 > 4)
                           ___atomic_word_store(ct_p, ___FIX(t_live), 0);
                         t0 = t_live;
                       }

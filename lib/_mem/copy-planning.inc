@@ -939,25 +939,37 @@ ___HIDDEN int plan_copy_round(___processor_state ps, ___SIZE_TS requested_words_
                   int want_yh = g->segregate_mature ? n : 0;
                   int spare = vm->mem.msection_spare_count_;
                   int pool_budget = the_msections->nb_sections;
+                  int pct_headroom = (the_msections->nb_sections >> 2) + 2;
                   if (spare > 0)
                     pool_budget = (spare <= INT_MAX - pool_budget)
                                     ? (pool_budget + spare)
                                     : INT_MAX;
-                  if (w > 0 && w <= (INT_MAX - pool_budget) / 2)
-                    pool_budget += 2 * w;
+                  if (pct_headroom > 0)
+                    pool_budget = (pct_headroom <= INT_MAX - pool_budget)
+                                    ? (pool_budget + pct_headroom)
+                                    : INT_MAX;
+                  if (w > 0 && w <= (INT_MAX - pool_budget) / 3)
+                    pool_budget += 3 * w;
                   else
                     pool_budget = INT_MAX;
                   /* Admit multi-worker Major GC directly to parallel copying
-                   * when the live section pool plus retained spares and
-                   * bounded 2*w worker headroom covers the upper bound (zero
-                   * extra mmap when spares cover it; post-GC resize_heap trims
-                   * unused tail sections), avoiding single-threaded full-heap
-                   * census on live-heavy multi-core heaps. */
-                  if (actual_words >= (half_words * 4) &&
-                      k_upper >= 0 &&
-                      n <= (INT_MAX - k_upper) / 2 &&
-                      (n + want_yh + k_upper) <= pool_budget)
-                    admit = 1;
+                   * when the heap has a non-trivial mature generation (>= 4
+                   * mature sections and >= max(16, 2*w) halves of usage so
+                   * small transient heaps still benefit from adaptive worker
+                   * shrinking) and the live section pool plus retained spares
+                   * and parametric headroom (S/4 + 3*w + 2) covers the bound. */
+                  {
+                    ___SIZE_TS min_halves =
+                      ((___SIZE_TS)(2 * w) > (___SIZE_TS)16)
+                        ? (___SIZE_TS)(2 * w)
+                        : (___SIZE_TS)16;
+                    if (vm->mem.nb_msections_mature_ >= 4 &&
+                        actual_words >= (half_words * min_halves) &&
+                        k_upper >= 0 &&
+                        n <= (INT_MAX - k_upper) / 2 &&
+                        (n + want_yh + k_upper) <= pool_budget)
+                      admit = 1;
+                  }
                 }
               if (admit)
                 {
@@ -1416,18 +1428,30 @@ ___HIDDEN int plan_copy_round(___processor_state ps, ___SIZE_TS requested_words_
   g->source_words=c->source_words;g->source_sections=nb_msections_assigned;
   g->destination_offset=(___MSECTION_SIZE>>1)-c->source_offset;
   c->count=c->next=0;c->state=___GC_PLAN_ACCEPTED;
-  if(c->queue && !c->replacement && !c->retired &&
-     c->capacity > (___CENSUS_QUEUE_RETAIN_MAX_BYTES / sizeof(*c->queue))) {
-    census_queue_free(c->queue, c->capacity);
-    c->queue=0; c->capacity=0;
+  {
+    ___SIZE_T retain_bytes =
+      (___GSTATE->setup_params.max_heap == 0)
+        ? (___CENSUS_QUEUE_RETAIN_MAX_BYTES * 4u)
+        : ___CENSUS_QUEUE_RETAIN_MAX_BYTES;
+    if(c->queue && !c->replacement && !c->retired &&
+       c->capacity > (retain_bytes / sizeof(*c->queue))) {
+      census_queue_free(c->queue, c->capacity);
+      c->queue=0; c->capacity=0;
+    }
   }
   return 1;
  refuse:
   work->census=0;ps->collector=0;c->count=c->next=0;c->state=___GC_PLAN_REFUSED;
-  if(c->queue && !c->replacement && !c->retired &&
-     c->capacity > (___CENSUS_QUEUE_RETAIN_MAX_BYTES / sizeof(*c->queue))) {
-    census_queue_free(c->queue, c->capacity);
-    c->queue=0; c->capacity=0;
+  {
+    ___SIZE_T retain_bytes =
+      (___GSTATE->setup_params.max_heap == 0)
+        ? (___CENSUS_QUEUE_RETAIN_MAX_BYTES * 4u)
+        : ___CENSUS_QUEUE_RETAIN_MAX_BYTES;
+    if(c->queue && !c->replacement && !c->retired &&
+       c->capacity > (retain_bytes / sizeof(*c->queue))) {
+      census_queue_free(c->queue, c->capacity);
+      c->queue=0; c->capacity=0;
+    }
   }
   return 2;
 }

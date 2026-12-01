@@ -683,240 +683,242 @@ ___HIDDEN void mark_array_slow
         }
 #endif
 
-    again: /* looping back here is possible when tail marking */
-      {
-        ___WORD obj = *cell;
+#define ___GC_MARK_ONE_CELL_BODY \
+    again: /* looping back here is possible when tail marking */ \
+      { \
+        ___WORD obj = *cell; \
+ \
+        if (___MEM_ALLOCATED(obj)) \
+          { \
+            ___WORD *body; \
+            ___WORD head; \
+            int head_typ; \
+            int subtype; \
+ \
+            if (0) {} /* keep C89 statement anchor */ \
+            body = ___BODY0(obj); \
+            ___GC_MARK_VALIDATE_OLD_OBJ \
+            ___GC_MARK_MATURE_SKIP_FAST \
+            head = load_copy_source_header_fast(single_worker, body); \
+            head_typ = ___HD_TYP(head); \
+ \
+            if (head_typ == ___MOVABLE0) \
+              { \
+                ___WORD *header = body - 1; \
+                ___UWORD addr = ___CAST(___UWORD, header); \
+                ___msection *source_section = 0; \
+ \
+                if (__builtin_expect( \
+                      census_lo != 0 && addr - census_lo < half_bytes, 1)) \
+                  { \
+                    source_section = work->census_section_; \
+                  } \
+                else \
+                  { \
+                    if (is_minor && m_span != 0 && addr - m_lo < m_span) \
+                      { \
+                        ___msection *msec = mature_radix_lookup_ro(work->vm, addr); \
+                        if (msec != 0 && !msec->gc_evacuating) \
+                          { \
+                            if (___EXPECT_FALSE(major_marking && !traverse_weak_refs)) \
+                              major_shade_mature_movable_ps(work->vm, ___ps, msec, header, head); \
+                            continue; \
+                          } \
+                      } \
+                    { \
+                      ___msection *sec = ___gc_find_msection_cached(work, the_msections, header); \
+                      if (__builtin_expect(sec != 0, 1)) \
+                        { \
+                          if (is_minor && sec->region_age == ___GC_REGION_MATURE && !sec->gc_evacuating) \
+                            { \
+                              if (___EXPECT_FALSE(major_marking && !traverse_weak_refs)) \
+                                major_shade_mature_movable_ps(work->vm, ___ps, sec, header, head); \
+                              continue; \
+                            } \
+                          { \
+                            ___SIZE_TS s_off = sec->gc_src_offset; \
+                            ___UWORD sbase = ___CAST(___UWORD, sec->base + s_off); \
+                            if (addr - sbase < half_bytes) \
+                              { \
+                                work->census_section_ = sec; \
+                                work->census_base_ = sec->base; \
+                                work->census_offset_ = s_off; \
+                                work->census_epoch_ = epoch; \
+                                census_lo = sbase; \
+                                source_section = sec; \
+                              } \
+                            else if (___GC_SEC_IS_DEST_ACQ(sec) && \
+                                     addr - ___CAST(___UWORD, sec->base + sec->gc_dest_offset) < half_bytes) \
+                              { \
+                                work->destination_revisits++; \
+                                continue; \
+                              } \
+                          } \
+                        } \
+                      if (__builtin_expect(source_section == 0, 0)) \
+                        { \
+                          source_section = require_fromspace_copy_source (work, cell, body); \
+                          if (work->census_section_ && work->census_epoch_ == epoch) \
+                            census_lo = ___CAST(___UWORD, work->census_base_ + work->census_offset_); \
+                        } \
+                    } \
+                  } \
+ \
+                { \
+                  ___SIZE_TS words = ___HD_WORDS(head); \
+                  ___WORD *copy_header; \
+                  ___copy_reservation grant; \
+ \
+                  subtype = ___HD_SUBTYPE(head); \
+                  if (single_worker) \
+                    { \
+                      prepare_copy_request(work,source_section,header,words+1, \
+                                           words,subtype >= ___sS64VECTOR,0); \
+                      grant = reserve_copy \
+                        (work,alloc,words,subtype >= ___sS64VECTOR); \
+                      alloc = grant.header; \
+ \
+                      ___GC_COPY_CONTROL(work,body,head); \
+                      copy_header = alloc; \
+                      *alloc++ = head; \
+                      body[-1] = ___TAG(alloc - ___REFERENCE_TO_BODY, ___FORW); \
+                    } \
+                  else \
+                    { \
+                      ___GC_CAS_CLAIM_OR_RETRY \
+                      prepare_copy_request(work,source_section,header,words+1, \
+                                           words,subtype >= ___sS64VECTOR,0); \
+                      grant = reserve_copy \
+                        (work,alloc,words,subtype >= ___sS64VECTOR); \
+                      alloc = grant.header; \
+ \
+                      ___GC_COPY_CONTROL(work,body,head); \
+                      copy_header = alloc; \
+                      *alloc++ = head; \
+                      ___GC_STORE_FINAL_FORW \
+                    } \
+ \
+                  work->copied_words += words+1; \
+                  *cell = ___TAG(alloc - ___REFERENCE_TO_BODY, ___TYP(obj)); \
+                  REST_OBS_REPAIR(___ps,cell,obj,*cell,work->arena.epoch); \
+ \
+                  if (words > 0 && subtype <= ___sBOXVALUES) \
+                    { \
+                      cell = alloc; \
+                      tail_count++; \
+                    } \
+                  else \
+                    cell = 0; \
+ \
+                  if (words <= 4) \
+                    { \
+                      if (words >= 1) alloc[0] = body[0]; \
+                      if (words >= 2) alloc[1] = body[1]; \
+                      if (words >= 3) alloc[2] = body[2]; \
+                      if (words >= 4) alloc[3] = body[3]; \
+                      alloc += words; \
+                    } \
+                  else \
+                    { \
+                      while (words > 0) \
+                        { \
+                          *alloc++ = *body++; \
+                          words--; \
+                        } \
+                    } \
+                  record_mature_obj_start(work->arena.section, copy_header); \
+                  publish_arena_object_scan_ex (work->arena.section, single_worker, copy_header); \
+                  if (__builtin_expect(alloc != grant.past, 0)) \
+                    { \
+                      *alloc = ___MAKE_HD_WORDS(0,___sVECTOR); \
+                      record_mature_obj_start(work->arena.section, alloc); \
+                      publish_arena_object_scan_ex(work->arena.section, single_worker, alloc++); \
+                    } \
+                  commit_copy(work,&grant); \
+                  if (__builtin_expect(alloc >= alloc_heap_chunk_limit, 0)) \
+                    { \
+                      work->arena.cursor = alloc; \
+                      end_heap_chunk (work); \
+                      start_heap_chunk (work); \
+                      alloc = work->arena.cursor; \
+                    } \
+ \
+                  if (cell != 0) goto again; \
+                } \
+              } \
+            else if (head_typ == ___STILL) \
+              { \
+                mark_still_obj_slow(work, ___ps, body, head); \
+              } \
+            else if (___TESTTYPE(head_typ, ___FORW)) \
+              { \
+                ___GC_WAIT_FORW_IN_PROGRESS \
+                *cell = ___TAG(___UNTAG_AS(head, ___FORW), ___TYP(obj)); \
+                REST_OBS_REPAIR(___ps,cell,obj,*cell,work->arena.epoch); \
+              } \
+            ___GC_MARK_CONSISTENCY_ELSE \
+          } \
+      }
 
-        if (___MEM_ALLOCATED(obj))
-          {
-            ___WORD *body;
-            ___WORD head;
-            int head_typ;
-            int subtype;
+#define ___GC_FWD_IN_PROGRESS ___TAG(0, ___FORW)
 
 #ifdef ENABLE_CONSISTENCY_CHECKS
-            if (___DEBUG_SETTINGS_LEVEL(___GSTATE->setup_params.debug_settings) >= 1)
-              validate_old_obj (work, obj);
-#endif
-
-            body = ___BODY0(obj);
-#ifndef ENABLE_CONSISTENCY_CHECKS
-            /* Hybrid 1-register front-cache + force-inlined O(1) radix mature
-             * skip: collapsed fast_m_span single-register gate checks the
-             * front-cache first so consecutive mature pointers skip in 2
-             * register instructions with zero memory loads; cross-section jumps
-             * resolve in O(1) via the read-only radix table. */
-            if (__builtin_expect(fast_m_span != 0, 1))
-              {
-                ___UWORD hdr_addr = ___CAST(___UWORD, body - 1);
-                if (mskip_lo != 0 && hdr_addr - mskip_lo < half_bytes)
-                  continue;
-                if (hdr_addr - census_lo >= half_bytes &&
-                    hdr_addr - m_lo < fast_m_span)
-                  {
-                    ___msection *msec = mature_radix_lookup_ro(work->vm, hdr_addr);
-                    if (msec != 0 && !msec->gc_evacuating)
-                      {
-                        mskip_lo = ___CAST(___UWORD, msec->base + msec->active_offset);
-                        continue;
-                      }
-                  }
-              }
-#endif
-            /* Permanent headers may live in read-only module storage. Use a
-             * load, never an RMW pretending to be one. Hoisted single_worker
-             * avoids per-object VM/collection pointer chases. */
-            head = load_copy_source_header_fast(single_worker, body);
-            head_typ = ___HD_TYP(head);
-
-            if (head_typ == ___MOVABLE0)
-              {
-                ___WORD *header = body - 1;
-                ___UWORD addr = ___CAST(___UWORD, header);
-                ___msection *source_section = 0;
-
-                /* Worker-private cached young fromspace check followed by O(1)
-                 * read-only mature radix lookup for minor GC shading/skipping. */
-                if (__builtin_expect(
-                      census_lo != 0 && addr - census_lo < half_bytes, 1))
-                  {
-                    source_section = work->census_section_;
-                  }
-                else
-                  {
-                    if (is_minor && m_span != 0 && addr - m_lo < m_span)
-                      {
-                        ___msection *msec = mature_radix_lookup_ro(work->vm, addr);
-                        if (msec != 0 && !msec->gc_evacuating)
-                          {
-                            if (___EXPECT_FALSE(major_marking && !traverse_weak_refs))
-                              major_shade_mature_movable_ps(work->vm, ___ps, msec, header, head);
-                            continue;
-                          }
-                      }
-                    {
-                      ___msection *sec = ___gc_find_msection_cached(work, the_msections, header);
-                      if (__builtin_expect(sec != 0, 1))
-                        {
-                          if (is_minor && sec->region_age == ___GC_REGION_MATURE && !sec->gc_evacuating)
-                            {
-                              if (___EXPECT_FALSE(major_marking && !traverse_weak_refs))
-                                major_shade_mature_movable_ps(work->vm, ___ps, sec, header, head);
-                              continue;
-                            }
-                          {
-                            ___SIZE_TS s_off = sec->gc_src_offset;
-                            ___UWORD sbase = ___CAST(___UWORD, sec->base + s_off);
-                            if (addr - sbase < half_bytes)
-                              {
-                                work->census_section_ = sec;
-                                work->census_base_ = sec->base;
-                                work->census_offset_ = s_off;
-                                work->census_epoch_ = epoch;
-                                census_lo = sbase;
-                                source_section = sec;
-                              }
-#if defined(__ATOMIC_ACQUIRE)
-                            else if (__atomic_load_n(&sec->gc_is_dest, __ATOMIC_ACQUIRE) &&
-                                     addr - ___CAST(___UWORD, sec->base + sec->gc_dest_offset) < half_bytes)
+#define ___GC_MARK_VALIDATE_OLD_OBJ \
+  if (___DEBUG_SETTINGS_LEVEL(___GSTATE->setup_params.debug_settings) >= 1) \
+    validate_old_obj (work, obj);
+#define ___GC_MARK_MATURE_SKIP_FAST
+#define ___GC_MARK_CONSISTENCY_ELSE \
+  else if (___DEBUG_SETTINGS_LEVEL(___GSTATE->setup_params.debug_settings) >= 1 && \
+           head_typ != ___PERM) \
+    bug (work, obj, 0, "was not ___PERM, ___STILL, ___MOVABLE0 or ___FORW");
 #else
-                            else if (sec->gc_is_dest &&
-                                     addr - ___CAST(___UWORD, sec->base + sec->gc_dest_offset) < half_bytes)
+#define ___GC_MARK_VALIDATE_OLD_OBJ
+#define ___GC_MARK_MATURE_SKIP_FAST \
+  if (__builtin_expect(fast_m_span != 0, 1)) \
+    { \
+      ___UWORD hdr_addr = ___CAST(___UWORD, body - 1); \
+      if (mskip_lo != 0 && hdr_addr - mskip_lo < half_bytes) \
+        continue; \
+      if (hdr_addr - census_lo >= half_bytes && \
+          hdr_addr - m_lo < fast_m_span) \
+        { \
+          ___msection *msec = mature_radix_lookup_ro(work->vm, hdr_addr); \
+          if (msec != 0 && !msec->gc_evacuating) \
+            { \
+              mskip_lo = ___CAST(___UWORD, msec->base + msec->active_offset); \
+              continue; \
+            } \
+        } \
+    }
+#define ___GC_MARK_CONSISTENCY_ELSE
 #endif
-                              {
-                                work->destination_revisits++;
-                                continue;
-                              }
-                          }
-                        }
-                      if (__builtin_expect(source_section == 0, 0))
-                        {
-                          source_section = require_fromspace_copy_source (work, cell, body);
-                          if (work->census_section_ && work->census_epoch_ == epoch)
-                            census_lo = ___CAST(___UWORD, work->census_base_ + work->census_offset_);
-                        }
-                    }
-                  }
 
-                {
-                  ___SIZE_TS words = ___HD_WORDS(head);
-                  ___WORD *copy_header;
-                  ___copy_reservation grant;
-
-                  subtype = ___HD_SUBTYPE(head);
-                  if (single_worker)
-                    {
-                      prepare_copy_request(work,source_section,header,words+1,
-                                           words,subtype >= ___sS64VECTOR,0);
-                      grant = reserve_copy
-                        (work,alloc,words,subtype >= ___sS64VECTOR);
-                      alloc = grant.header;
-
-                      ___GC_COPY_CONTROL(work,body,head);
-                      copy_header = alloc;
-                      *alloc++ = head;
-                      body[-1] = ___TAG(alloc - ___REFERENCE_TO_BODY, ___FORW);
-                    }
-                  else
-                    {
-#define ___GC_FWD_IN_PROGRESS ___TAG(0, ___FORW)
-                      /* Phase B (OCaml 5 Three-State Lock-Free CAS Forwarding):
-                       *   ORIG (head) -> ___GC_FWD_IN_PROGRESS -> ___TAG(new_addr, ___FORW)
-                       * Eliminates per-section copy_gate spinlock contention across parallel
-                       * evacuation workers; only the single CAS winner reserves destination space. */
-#ifndef ___SINGLE_THREADED_VMS
-                      {
-                        ___WORD prev_hd =
-                          ___COMPARE_AND_SWAP_WORD(&body[-1], head, ___GC_FWD_IN_PROGRESS);
-                        if (__builtin_expect(prev_hd != head, 0))
-                          goto again;
-                      }
+#if defined(__ATOMIC_ACQUIRE)
+#define ___GC_SEC_IS_DEST_ACQ(sec) __atomic_load_n(&(sec)->gc_is_dest, __ATOMIC_ACQUIRE)
+#else
+#define ___GC_SEC_IS_DEST_ACQ(sec) ((sec)->gc_is_dest)
 #endif
-                      prepare_copy_request(work,source_section,header,words+1,
-                                           words,subtype >= ___sS64VECTOR,0);
-                      grant = reserve_copy
-                        (work,alloc,words,subtype >= ___sS64VECTOR);
-                      alloc = grant.header;
-
-                      ___GC_COPY_CONTROL(work,body,head); /* test-only scheduling, no result injection */
-                      copy_header = alloc;
-                      *alloc++ = head;
 
 #ifdef ___SINGLE_THREADED_VMS
-                      body[-1] = ___TAG(alloc - ___REFERENCE_TO_BODY, ___FORW);
+#define ___GC_CAS_CLAIM_OR_RETRY
+#define ___GC_STORE_FINAL_FORW body[-1] = ___TAG(alloc - ___REFERENCE_TO_BODY, ___FORW);
+#define ___GC_WAIT_FORW_IN_PROGRESS
 #else
-                      ___WORD_STORE_RELEASE(&body[-1], ___TAG(alloc - ___REFERENCE_TO_BODY, ___FORW));
+#define ___GC_CAS_CLAIM_OR_RETRY \
+  { \
+    ___WORD prev_hd = \
+      ___COMPARE_AND_SWAP_WORD(&body[-1], head, ___GC_FWD_IN_PROGRESS); \
+    if (__builtin_expect(prev_hd != head, 0)) \
+      goto again; \
+  }
+#define ___GC_STORE_FINAL_FORW \
+  ___WORD_STORE_RELEASE(&body[-1], ___TAG(alloc - ___REFERENCE_TO_BODY, ___FORW));
+#define ___GC_WAIT_FORW_IN_PROGRESS \
+  if (__builtin_expect(head == ___GC_FWD_IN_PROGRESS, 0)) \
+    head = wait_forw_in_progress_slow(body);
 #endif
-                    }
 
-                  work->copied_words += words+1;
-                  *cell = ___TAG(alloc - ___REFERENCE_TO_BODY, ___TYP(obj));
-                  REST_OBS_REPAIR(___ps,cell,obj,*cell,work->arena.epoch);
-
-                  if (words > 0 && subtype <= ___sBOXVALUES)
-                    {
-                      cell = alloc;
-                      tail_count++;
-                    }
-                  else
-                    cell = 0;
-
-                  if (words <= 4)
-                    {
-                      if (words >= 1) alloc[0] = body[0];
-                      if (words >= 2) alloc[1] = body[1];
-                      if (words >= 3) alloc[2] = body[2];
-                      if (words >= 4) alloc[3] = body[3];
-                      alloc += words;
-                    }
-                  else
-                    {
-                      while (words > 0)
-                        {
-                          *alloc++ = *body++;
-                          words--;
-                        }
-                    }
-                  record_mature_obj_start(work->arena.section, copy_header);
-                  publish_arena_object_scan_ex (work->arena.section, single_worker, copy_header);
-                  if (__builtin_expect(alloc != grant.past, 0))
-                    {
-                      *alloc = ___MAKE_HD_WORDS(0,___sVECTOR);
-                      record_mature_obj_start(work->arena.section, alloc);
-                      publish_arena_object_scan_ex(work->arena.section, single_worker, alloc++);
-                    }
-                  commit_copy(work,&grant);
-                  if (__builtin_expect(alloc >= alloc_heap_chunk_limit, 0))
-                    {
-                      work->arena.cursor = alloc;
-                      end_heap_chunk (work);
-                      start_heap_chunk (work);
-                      alloc = work->arena.cursor;
-                    }
-
-                  if (cell != 0) goto again;
-                }
-              }
-            else if (head_typ == ___STILL)
-              {
-                mark_still_obj_slow(work, ___ps, body, head);
-              }
-            else if (___TESTTYPE(head_typ, ___FORW))
-              {
-#ifndef ___SINGLE_THREADED_VMS
-                if (__builtin_expect(head == ___GC_FWD_IN_PROGRESS, 0))
-                  head = wait_forw_in_progress_slow(body);
-#endif
-                *cell = ___TAG(___UNTAG_AS(head, ___FORW), ___TYP(obj));
-                REST_OBS_REPAIR(___ps,cell,obj,*cell,work->arena.epoch);
-              }
-#ifdef ENABLE_CONSISTENCY_CHECKS
-            else if (___DEBUG_SETTINGS_LEVEL(___GSTATE->setup_params.debug_settings) >= 1 &&
-                     head_typ != ___PERM)
-              bug (work, obj, 0, "was not ___PERM, ___STILL, ___MOVABLE0 or ___FORW");
-#endif
-          }
-      }
+      ___GC_MARK_ONE_CELL_BODY
     }
 
   if (mskip_lo != init_mskip_lo)
@@ -931,6 +933,80 @@ ___HIDDEN void mark_array_slow
     }
   work->arena.cursor = alloc;
 }
+
+#ifndef ENABLE_CONSISTENCY_CHECKS
+/* Batched indirect-slot sibling of mark_array_slow: drains up to 64
+ * pre-filtered copy-needed slot addresses collected across multiple objects
+ * in a sealed complete chunk under a single prologue/epilogue and cursor
+ * residency window, executing the identical three-state forwarding core. */
+#if defined(__GNUC__) && !defined(CBMC)
+static __attribute__((noinline)) void mark_cells_slow
+#else
+___HIDDEN void mark_cells_slow
+#endif
+   (___collector_worker *work,
+    ___WORD **cells,
+    ___WORD n)
+{
+  if (__builtin_expect(work->round_epoch_ == 0, 0))
+    init_worker_round_cache_cold(work);
+  ___processor_state ___ps = work->carrier;
+  ___WORD *alloc = work->arena.cursor;
+  const int single_worker = work->round_single_worker_;
+  const int is_minor = work->round_is_minor_;
+  const int major_marking = work->round_major_marking_;
+  const ___SIZE_TS half_bytes = (___MSECTION_SIZE >> 1) * ___WS;
+  const ___SIZE_TS epoch = work->round_epoch_;
+  const ___UWORD m_lo = work->round_m_lo_;
+  const ___UWORD m_span = work->round_m_span_;
+  const ___UWORD fast_m_span = work->round_fast_m_span_;
+  ___UWORD census_lo =
+    (work->census_section_ && work->census_epoch_ == epoch)
+      ? ___CAST(___UWORD, work->census_base_ + work->census_offset_)
+      : 0;
+  const ___UWORD init_mskip_lo =
+    (fast_m_span != 0 && work->mature_skip_epoch_ == epoch)
+      ? work->mature_skip_bases_[0]
+      : 0;
+  ___UWORD mskip_lo = init_mskip_lo;
+  ___SIZE_TS tail_count = 0;
+
+  while (n-- > 0)
+    {
+      ___WORD *cell = *cells++;
+#if defined(__GNUC__) || defined(__clang__)
+      if (n >= 2)
+        {
+          ___WORD pf_obj = *cells[1];
+          if (___MEM_ALLOCATED(pf_obj))
+            __builtin_prefetch(___BODY0(pf_obj) - 1, 0, 3);
+        }
+#endif
+      ___GC_MARK_ONE_CELL_BODY
+    }
+
+  if (mskip_lo != init_mskip_lo)
+    {
+      work->mature_skip_bases_[0] = mskip_lo;
+      work->mature_skip_epoch_ = epoch;
+    }
+  if (tail_count != 0)
+    {
+      work->tail_started_ += tail_count;
+      work->tail_completed_ += tail_count;
+    }
+  work->arena.cursor = alloc;
+}
+#endif
+
+#undef ___GC_WAIT_FORW_IN_PROGRESS
+#undef ___GC_STORE_FINAL_FORW
+#undef ___GC_CAS_CLAIM_OR_RETRY
+#undef ___GC_SEC_IS_DEST_ACQ
+#undef ___GC_MARK_CONSISTENCY_ELSE
+#undef ___GC_MARK_MATURE_SKIP_FAST
+#undef ___GC_MARK_VALIDATE_OLD_OBJ
+#undef ___GC_MARK_ONE_CELL_BODY
 
 #ifndef ENABLE_CONSISTENCY_CHECKS
 /* Inline zero-prologue pre-filter: trims leading and trailing immediates,

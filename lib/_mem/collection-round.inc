@@ -933,11 +933,14 @@ ___SIZE_TS requested_words_still;)
                                      ___GSTATE->setup_params.max_heap);
       /* Keep bounded empty still-slab chunks warm across minor GCs to avoid
        * mmap/munmap & page-fault thrashing; purge all empty slabs on major GC
-       * (including explicit ##gc) for immediate OS memory contraction. */
+       * (including explicit ##gc). Section spare retention is governed inside
+       * resize_heap (always purged on explicit ##gc, bounded max_heap, or >50%
+       * contraction; retained up to clamp(2*P, 8, 32) on steady-state churn). */
       if (!___COLLECTION(___vms).is_minor)
         {
           still_slab_purge_empty();
-          msection_spare_pool_purge(___vms);
+          if (___GSTATE->setup_params.max_heap != 0)
+            msection_spare_pool_purge(___vms);
         }
       if (gc_take_freed_malloc_still_words() >=
           ((___SIZE_T)(4u * 1024u * 1024u) / ___WS))
