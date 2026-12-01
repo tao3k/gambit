@@ -296,8 +296,160 @@
                       nu)))
              (fiber-sleep! 0.005)
              (fiber-tcp-listener-close! ln)
-             (test-equal 'ln-eof (fiber-await st)))))))
+             (test-equal 'ln-eof (fiber-await st))))))
+
+      ;; 5. Fused exact/all pipe & TCP I/O + >64-buffer scatter/gather readv/writev
+      (let* ((pp (fiber-pipe))
+             (rfd (car pp))
+             (wfd (cdr pp))
+             (payload (make-u8vector 256 0))
+             (got (make-u8vector 256 0)))
+        (let lp ((i 0))
+          (if (fx< i 256)
+              (begin (u8vector-set! payload i (fxand (fx* i 7) 255)) (lp (fx+ i 1)))))
+        (with-finally
+         (lambda ()
+           (with-nursery
+            (lambda (nu)
+              (let ((rt (fiber-async
+                         (lambda () (fiber-fd-read-exact! rfd got 0 256 5.0 'to))
+                         nu)))
+                (test-equal 100 (fiber-fd-write-all! wfd payload 0 100 5.0 'to))
+                (fiber-sleep! 0.002)
+                (test-equal 156 (fiber-fd-write-all! wfd payload 100 256 5.0 'to))
+                (test-equal 256 (fiber-await rt))
+                (test-equal payload got)))))
+         (lambda ()
+           (fiber-fd-close! rfd)
+           (fiber-fd-close! wfd))))
+
+      ;; TCP read-exact! + 72-buffer scatter/gather readv!/writev! (>64 iovec chunking!)
+      (with-fiber-tcp-listener
+       "127.0.0.1" 0
+       (lambda (ln)
+         (let* ((port (fiber-tcp-listener-port ln))
+                (nbufs 72)
+                (blen 32)
+                (total-bytes (fx* nbufs blen))
+                (tx-vecs (let ((v (make-vector nbufs #f)))
+                           (let lp ((i 0))
+                             (if (fx< i nbufs)
+                                 (begin
+                                   (vector-set! v i (make-u8vector blen (fxand (fx+ i 13) 255)))
+                                   (lp (fx+ i 1)))))
+                           v))
+                (rx-vecs (let ((v (make-vector nbufs #f)))
+                           (let lp ((i 0))
+                             (if (fx< i nbufs)
+                                 (begin
+                                   (vector-set! v i (make-u8vector blen 0))
+                                   (lp (fx+ i 1)))))
+                           v)))
+           (with-nursery
+            (lambda (nu)
+              (let ((srv (fiber-async
+                          (lambda ()
+                            (with-fiber-tcp-stream
+                             (fiber-tcp-accept! ln 5.0 'to)
+                             (lambda (s)
+                               (let ((hdr (make-u8vector 16 0)))
+                                 (test-equal 16 (fiber-tcp-read-exact! s hdr 0 16 5.0 'to))
+                                 (test-equal total-bytes (fiber-tcp-readv! s rx-vecs 5.0 'to))
+                                 (fiber-tcp-write-all! s hdr 0 16 5.0 'to)))))
+                          nu)))
+                (with-fiber-tcp-stream
+                 (fiber-tcp-connect! "127.0.0.1" port 5.0 'to)
+                 (lambda (c)
+                   (let ((hdr (make-u8vector 16 42))
+                         (ack (make-u8vector 16 0)))
+                     (test-equal 16 (fiber-tcp-write-all! c hdr 0 16 5.0 'to))
+                     (test-equal total-bytes (fiber-tcp-writev! c tx-vecs 5.0 'to))
+                     (test-equal 16 (fiber-tcp-read-exact! c ack 0 16 5.0 'to))
+                     (test-equal hdr ack))))
+                (fiber-await srv)
+                (let chk ((i 0))
+                  (if (fx< i nbufs)
+                      (begin
+                        (test-equal (vector-ref tx-vecs i) (vector-ref rx-vecs i))
+                        (chk (fx+ i 1))))))))))
+       128))
     workers: w))
+ '(1 4))
+
+;; 6. Persistent Multi-Epoch fiber-runtime (ABA-immune epoch reuse, error propagation,
+;;    concurrent external OS-thread block-on, nested-call rejection, and shutdown!)
+(for-each
+ (lambda (w)
+   (with-fiber-runtime
+    (lambda (rt)
+      (test-equal #t (fiber-runtime? rt))
+      (test-equal w (fiber-runtime-workers rt))
+      (test-equal #f (fiber-runtime-closed? rt))
+      ;; 20 sequential epochs including nurseries & async pipes (stress monotonic epoch-seq)
+      (let ep ((i 0))
+        (if (fx< i 20)
+            (begin
+              (let ((res (fiber-runtime-block-on
+                          rt
+                          (lambda ()
+                            (with-nursery
+                             (lambda (n)
+                               (let ((t1 (fiber-async (lambda () (fx+ i 10)) n))
+                                     (t2 (fiber-async
+                                          (lambda ()
+                                            (let* ((pp (fiber-pipe))
+                                                   (r (car pp)) (wr (cdr pp))
+                                                   (b (u8vector (fxand i 255)))
+                                                   (o (u8vector 0)))
+                                              (with-finally
+                                               (lambda ()
+                                                 (fiber-fd-write-all! wr b 0 1)
+                                                 (fiber-fd-read-exact! r o 0 1)
+                                                 (u8vector-ref o 0))
+                                               (lambda ()
+                                                 (fiber-fd-close! r)
+                                                 (fiber-fd-close! wr)))))
+                                          n)))
+                                 (fx+ (fiber-await t1) (fiber-await t2)))))))))
+                (test-equal (fx+ (fx+ i 10) (fxand i 255)) res))
+              (ep (fx+ i 1)))))
+      ;; Exception propagation across block-on leaves runtime healthy for next epoch
+      (test-equal 'caught-rt-err
+                  (with-exception-catcher
+                   (lambda (e) e)
+                   (lambda ()
+                     (fiber-runtime-block-on rt (lambda () (raise 'caught-rt-err))))))
+      (test-equal 'healthy-after-err
+                  (fiber-runtime-block-on rt (lambda () 'healthy-after-err)))
+      ;; Nested block-on inside an active fiber carrier is rejected
+      (test-equal 'nested-rejected
+                  (fiber-runtime-block-on
+                   rt
+                   (lambda ()
+                     (with-exception-catcher
+                      (lambda (_) 'nested-rejected)
+                      (lambda () (fiber-runtime-block-on rt (lambda () 1)))))))
+      ;; Concurrent external OS threads calling fiber-runtime-block-on serialize cleanly
+      (let* ((th1 (thread-start!
+                   (make-thread
+                    (lambda ()
+                      (fiber-runtime-block-on rt (lambda () (fiber-yield) 101))))))
+             (th2 (thread-start!
+                   (make-thread
+                    (lambda ()
+                      (fiber-runtime-block-on rt (lambda () (fiber-yield) 202)))))))
+        (test-equal 303 (fx+ (thread-join! th1) (thread-join! th2)))))
+    workers: w)
+   ;; Explicit shutdown is idempotent and rejects subsequent block-on
+   (let ((rt (make-fiber-runtime workers: w)))
+     (test-equal 42 (fiber-runtime-block-on rt (lambda () 42)))
+     (fiber-runtime-shutdown! rt)
+     (fiber-runtime-shutdown! rt)
+     (test-equal #t (fiber-runtime-closed? rt))
+     (test-equal 'closed-err
+                 (with-exception-catcher
+                  (lambda (_) 'closed-err)
+                  (lambda () (fiber-runtime-block-on rt (lambda () 1)))))))
  '(1 4))
 
 ;;;============================================================================

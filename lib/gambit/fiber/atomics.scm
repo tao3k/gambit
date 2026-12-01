@@ -28,6 +28,7 @@ extern int __ulock_wake(uint32_t operation, void *addr, uint64_t wake_value);
 #endif
 #if defined(__APPLE__) || defined(__linux__) || defined(__unix__)
 #include <sched.h>
+#include <unistd.h>
 #endif
 
 typedef struct {
@@ -35,25 +36,48 @@ typedef struct {
   char pad1[124];
   uint32_t waiters;
   char pad2[124];
+  uint32_t *io_sleeping;
+  int io_wake_fd;
+  char pad3[112];
 } fiber_os_parker_t;
+
+static inline void fiber_parker_wake_io_driver_once(fiber_os_parker_t *p) {
+  if (!p) return;
+  uint32_t *sp = __atomic_load_n(&p->io_sleeping, __ATOMIC_ACQUIRE);
+  if (sp && __atomic_load_n(sp, __ATOMIC_SEQ_CST) == 1u) {
+    uint32_t expected = 1u;
+    if (__atomic_compare_exchange_n(sp, &expected, 2u, 0, __ATOMIC_SEQ_CST, __ATOMIC_RELAXED)) {
+      int wfd = __atomic_load_n(&p->io_wake_fd, __ATOMIC_RELAXED);
+      if (wfd >= 0) {
+#if defined(__APPLE__) || defined(__linux__) || defined(__unix__)
+        char b = 1;
+        ssize_t ign = write(wfd, &b, 1);
+        (void)ign;
+#endif
+      }
+    }
+  }
+}
 
 static inline void fiber_parker_wake_one_ptr(fiber_os_parker_t *p, ___VOLATILE ___WORD *searching_p) {
   if (!p) return;
 #ifdef __aarch64__
   /* ARMv8-A RCsc: prior STLR (dq.tail/global-pending) + LDAR (waiters, searching) is seq-cst ordered */
-  if (__atomic_load_n(&p->waiters, __ATOMIC_SEQ_CST) > 0u &&
-      (!searching_p || ___INT(___atomic_word_load(searching_p, 4)) == 0)) {
+  if (!searching_p || ___INT(___atomic_word_load(searching_p, 4)) == 0) {
 #else
   __atomic_thread_fence(__ATOMIC_SEQ_CST);
-  if (__atomic_load_n(&p->waiters, __ATOMIC_SEQ_CST) > 0u &&
-      (!searching_p || ___INT(___atomic_word_load(searching_p, 4)) == 0)) {
+  if (!searching_p || ___INT(___atomic_word_load(searching_p, 4)) == 0) {
 #endif
-    __atomic_fetch_add(&p->seq, 1u, __ATOMIC_SEQ_CST);
+    if (__atomic_load_n(&p->waiters, __ATOMIC_SEQ_CST) > 0u) {
+      __atomic_fetch_add(&p->seq, 1u, __ATOMIC_SEQ_CST);
 #ifdef __APPLE__
-    (void)__ulock_wake(FIBER_UL_COMPARE_AND_WAIT | FIBER_ULF_NO_ERRNO, &p->seq, 0);
+      (void)__ulock_wake(FIBER_UL_COMPARE_AND_WAIT | FIBER_ULF_NO_ERRNO, &p->seq, 0);
 #elif defined(__linux__)
-    (void)syscall(SYS_futex, &p->seq, FUTEX_WAKE_PRIVATE, 1, NULL, NULL, 0);
+      (void)syscall(SYS_futex, &p->seq, FUTEX_WAKE_PRIVATE, 1, NULL, NULL, 0);
 #endif
+    } else {
+      fiber_parker_wake_io_driver_once(p);
+    }
   }
 }
 
@@ -66,11 +90,14 @@ static inline void fiber_parker_wake_one_uncond_ptr(fiber_os_parker_t *p) {
 #elif defined(__linux__)
     (void)syscall(SYS_futex, &p->seq, FUTEX_WAKE_PRIVATE, 1, NULL, NULL, 0);
 #endif
+  } else {
+    fiber_parker_wake_io_driver_once(p);
   }
 }
 
 static inline void fiber_parker_wake_all_ptr(fiber_os_parker_t *p) {
   if (!p) return;
+  fiber_parker_wake_io_driver_once(p);
   __atomic_fetch_add(&p->seq, 1u, __ATOMIC_SEQ_CST);
 #ifdef __APPLE__
   (void)__ulock_wake(FIBER_UL_COMPARE_AND_WAIT | FIBER_ULF_WAKE_ALL | FIBER_ULF_NO_ERRNO, &p->seq, 0);
@@ -108,6 +135,7 @@ static inline void fiber_parker_wake_all_ptr(fiber_os_parker_t *p) {
    (let ((v (make-u64vector 1 0)))
      (##c-code
       "fiber_os_parker_t *___p = (fiber_os_parker_t *)calloc(1, sizeof(fiber_os_parker_t));
+       if (___p) ___p->io_wake_fd = -1;
        (___CAST(___U64*, ___BODY_AS(___ARG1, ___tU64VECTOR)))[0] = (___U64)(uintptr_t)___p;
        ___RESULT = ___VOID;"
       v)

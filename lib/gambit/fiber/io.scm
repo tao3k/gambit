@@ -10,11 +10,14 @@
 ;;;
 ;;; Drives non-blocking sockets, pipes, and raw file descriptors without ever
 ;;; blocking M:N fiber carrier threads:
-;;;   - Lazily starts one dedicated OS reactor thread per `run-fibers` scheduler
-;;;     (0 threads and 0 file descriptors when async I/O is unused).
-;;;   - Uses EV_ONESHOT (kqueue on macOS/BSD), EPOLLONESHOT (epoll on Linux),
-;;;     or poll fallback inside ___BEGIN_BLOCKING_FFI so the reactor thread
-;;;     releases its VM processor while sleeping in the kernel.
+;;;   - Uses a single-lease cooperative OS I/O driver (0 background threads,
+;;;     0 file descriptors when async I/O is unused): active carriers run
+;;;     non-blocking trylock kevent(0)/epoll_wait(0) in-band, and at most one
+;;;     idle carrier at a time sleeps in blocking kevent/epoll_wait inside
+;;;     ___BEGIN_BLOCKING_FFI so it releases its VM processor while parked.
+;;;   - Uses persistent edge-triggered EV_CLEAR (kqueue) / EPOLLET (epoll)
+;;;     with monotonic per-fd readiness epochs, 64 cache-line-padded lock
+;;;     stripes, and zero-allocation single-waiter slots.
 ;;;   - Integrates directly with the unified 5-state timed waiter kernel
 ;;;     (waiter.scm) and native `fiber-select` endpoints for `fiber-tcp-listener`
 ;;;     and `fiber-tcp-stream`.
@@ -27,10 +30,11 @@
 #include <string.h>
 #include <errno.h>
 #include <unistd.h>
+#include <time.h>
 #include <fcntl.h>
-#include <pthread.h>
 #include <sys/types.h>
 #include <sys/socket.h>
+#include <sys/uio.h>
 #include <netinet/in.h>
 #include <netinet/tcp.h>
 #include <arpa/inet.h>
@@ -46,7 +50,19 @@
 #include <poll.h>
 #endif
 
-#define FIBER_IO_RING_CAP 4096
+#define FIBER_IO_EVENT_BATCH 64
+#define FIBER_IO_CHUNK_BITS  10
+#define FIBER_IO_CHUNK_SIZE  (1 << FIBER_IO_CHUNK_BITS)
+#define FIBER_IO_CHUNK_MASK  (FIBER_IO_CHUNK_SIZE - 1)
+#define FIBER_IO_MAX_CHUNKS  1024  /* up to 1,048,576 OS FDs, allocated lazily 1024 at a time */
+
+typedef struct {
+  uint32_t r_gen;
+  uint32_t w_gen;
+  uint8_t  has_waiter; /* bit 0: read waiter/select, bit 1: write waiter/select */
+  uint8_t  armed;      /* bit 0: read EV_CLEAR armed, bit 1: write EV_CLEAR armed */
+  uint8_t  pad[2];
+} fiber_io_fd_state_t;
 
 typedef struct {
   int poll_fd;
@@ -54,17 +70,46 @@ typedef struct {
   int wake_w;
   int stop;
   fiber_os_parker_t *parker;
-  pthread_t thread;
-  int thread_started;
-  pthread_mutex_t ready_mtx;
-  uint32_t ready_head;
-  uint32_t ready_tail;
-  uint32_t ready_count;
-  int ready_fds[FIBER_IO_RING_CAP];
-  int ready_masks[FIBER_IO_RING_CAP];
-  int batch_fds[64];
-  int batch_masks[64];
+  char pad0[104];
+  uint32_t driver_locked;
+  char pad1[124];
+  uint32_t driver_sleeping;
+  char pad2[124];
+  int32_t wait_fds[FIBER_IO_EVENT_BATCH];
+  int32_t wait_masks[FIBER_IO_EVENT_BATCH];
+  fiber_io_fd_state_t *fd_chunks[FIBER_IO_MAX_CHUNKS];
 } fiber_io_reactor_t;
+
+static inline fiber_io_fd_state_t *fiber_io_fd_state_get(fiber_io_reactor_t *r, int fd, int create) {
+  if (!r || fd < 0) return NULL;
+  unsigned int ci = (unsigned int)fd >> FIBER_IO_CHUNK_BITS;
+  if (ci >= FIBER_IO_MAX_CHUNKS) return NULL;
+  fiber_io_fd_state_t *chunk = __atomic_load_n(&r->fd_chunks[ci], __ATOMIC_ACQUIRE);
+  if (!chunk) {
+    if (!create) return NULL;
+    fiber_io_fd_state_t *fresh = (fiber_io_fd_state_t *)calloc(FIBER_IO_CHUNK_SIZE, sizeof(fiber_io_fd_state_t));
+    if (!fresh) return NULL;
+    fiber_io_fd_state_t *expected = NULL;
+    if (__atomic_compare_exchange_n(&r->fd_chunks[ci], &expected, fresh, 0, __ATOMIC_RELEASE, __ATOMIC_ACQUIRE)) {
+      chunk = fresh;
+    } else {
+      free(fresh);
+      chunk = expected;
+    }
+  }
+  return &chunk[(unsigned int)fd & FIBER_IO_CHUNK_MASK];
+}
+
+/* Lock-free pure-C readiness epoch increment + 2-variable Dekker waiter filter.
+   Zero-waiter edges (e.g. spurious EVFILT_WRITE) are absorbed in C with 0 locks. */
+static inline int fiber_io_slab_bump_and_filter(fiber_io_reactor_t *r, int fd, int mask) {
+  fiber_io_fd_state_t *st = fiber_io_fd_state_get(r, fd, 0);
+  if (!st) return mask;
+  if (mask & 1) __atomic_fetch_add(&st->r_gen, 1u, __ATOMIC_SEQ_CST);
+  if (mask & 2) __atomic_fetch_add(&st->w_gen, 1u, __ATOMIC_SEQ_CST);
+  uint8_t hw = __atomic_load_n(&st->has_waiter, __ATOMIC_SEQ_CST);
+  return mask & (int)hw;
+}
 
 static int fiber_set_nonblock_and_nosigpipe(int fd) {
   int fl = fcntl(fd, F_GETFL, 0);
@@ -79,89 +124,6 @@ static int fiber_set_nonblock_and_nosigpipe(int fd) {
   (void)setsockopt(fd, SOL_SOCKET, SO_NOSIGPIPE, &one, sizeof(one));
 #endif
   return 0;
-}
-
-static void *fiber_io_pthread_main(void *arg) {
-  fiber_io_reactor_t *r = (fiber_io_reactor_t *)arg;
-  while (!__atomic_load_n(&r->stop, __ATOMIC_ACQUIRE)) {
-    int tmp_fds[64];
-    int tmp_masks[64];
-    int out_n = 0;
-#ifdef FIBER_IO_KQUEUE
-    struct kevent evs[64];
-    int nev;
-    do {
-      nev = kevent(r->poll_fd, NULL, 0, evs, 64, NULL);
-    } while (nev < 0 && errno == EINTR);
-    if (__atomic_load_n(&r->stop, __ATOMIC_ACQUIRE)) break;
-    for (int i = 0; i < nev; i++) {
-      int fd = (int)evs[i].ident;
-      if (fd == r->wake_r) {
-        char drain_buf[64];
-        while (read(r->wake_r, drain_buf, sizeof(drain_buf)) > 0) {}
-        continue;
-      }
-      int m = 0;
-      if (evs[i].filter == EVFILT_READ) m = 1;
-      else if (evs[i].filter == EVFILT_WRITE) m = 2;
-      if (m && out_n < 64) {
-        tmp_fds[out_n] = fd;
-        tmp_masks[out_n] = m;
-        out_n++;
-      }
-    }
-#elif defined(FIBER_IO_EPOLL)
-    struct epoll_event evs[64];
-    int nev;
-    do {
-      nev = epoll_wait(r->poll_fd, evs, 64, -1);
-    } while (nev < 0 && errno == EINTR);
-    if (__atomic_load_n(&r->stop, __ATOMIC_ACQUIRE)) break;
-    for (int i = 0; i < nev; i++) {
-      int fd = evs[i].data.fd;
-      if (fd == r->wake_r) {
-        char drain_buf[64];
-        while (read(r->wake_r, drain_buf, sizeof(drain_buf)) > 0) {}
-        continue;
-      }
-      int m = 0;
-      if (evs[i].events & (EPOLLIN | EPOLLHUP | EPOLLERR)) m |= 1;
-      if (evs[i].events & (EPOLLOUT | EPOLLHUP | EPOLLERR)) m |= 2;
-      if (m && out_n < 64) {
-        tmp_fds[out_n] = fd;
-        tmp_masks[out_n] = m;
-        out_n++;
-      }
-    }
-#else
-    usleep(1000);
-#endif
-    if (out_n > 0) {
-      pthread_mutex_lock(&r->ready_mtx);
-      int pushed = 0;
-      for (int i = 0; i < out_n; i++) {
-        uint32_t next_t = (r->ready_tail + 1u) & (FIBER_IO_RING_CAP - 1u);
-        if (next_t != r->ready_head) {
-          r->ready_fds[r->ready_tail] = tmp_fds[i];
-          r->ready_masks[r->ready_tail] = tmp_masks[i];
-          r->ready_tail = next_t;
-          pushed++;
-        }
-      }
-      if (pushed > 0) {
-        __atomic_fetch_add(&r->ready_count, (uint32_t)pushed, __ATOMIC_SEQ_CST);
-      }
-      pthread_mutex_unlock(&r->ready_mtx);
-      if (pushed > 0 && r->parker) {
-        if (pushed == 1) {
-          fiber_parker_wake_one_uncond_ptr(r->parker);
-        } else {
-          fiber_parker_wake_all_ptr(r->parker);
-        }
-      }
-    }
-  }
-  return NULL;
 }
 
 static fiber_io_reactor_t *fiber_io_reactor_create(fiber_os_parker_t *parker) {
@@ -199,13 +161,9 @@ static fiber_io_reactor_t *fiber_io_reactor_create(fiber_os_parker_t *parker) {
   ev.data.fd = r->wake_r;
   (void)epoll_ctl(r->poll_fd, EPOLL_CTL_ADD, r->wake_r, &ev);
 #endif
-  pthread_mutex_init(&r->ready_mtx, NULL);
-  if (pthread_create(&r->thread, NULL, fiber_io_pthread_main, r) == 0) {
-    r->thread_started = 1;
-  } else {
-    pthread_mutex_destroy(&r->ready_mtx);
-    if (r->poll_fd >= 0) close(r->poll_fd);
-    close(r->wake_r); close(r->wake_w); free(r); return NULL;
+  if (parker) {
+    __atomic_store_n(&parker->io_wake_fd, r->wake_w, __ATOMIC_RELAXED);
+    __atomic_store_n(&parker->io_sleeping, &r->driver_sleeping, __ATOMIC_RELEASE);
   }
   return r;
 }
@@ -222,34 +180,146 @@ static void fiber_io_reactor_wake(fiber_io_reactor_t *r) {
 static void fiber_io_reactor_destroy(fiber_io_reactor_t *r) {
   if (!r) return;
   __atomic_store_n(&r->stop, 1, __ATOMIC_SEQ_CST);
-  fiber_io_reactor_wake(r);
-  if (r->thread_started) {
-    (void)pthread_join(r->thread, NULL);
-    r->thread_started = 0;
+  if (r->parker) {
+    __atomic_store_n(&r->parker->io_sleeping, (uint32_t *)NULL, __ATOMIC_SEQ_CST);
+    __atomic_store_n(&r->parker->io_wake_fd, -1, __ATOMIC_RELAXED);
   }
-  pthread_mutex_destroy(&r->ready_mtx);
+  fiber_io_reactor_wake(r);
   if (r->poll_fd >= 0) close(r->poll_fd);
   if (r->wake_r >= 0) close(r->wake_r);
   if (r->wake_w >= 0) close(r->wake_w);
+  for (int i = 0; i < FIBER_IO_MAX_CHUNKS; i++) {
+    fiber_io_fd_state_t *c = r->fd_chunks[i];
+    if (c) free(c);
+  }
   free(r);
 }
 
-static int fiber_io_reactor_drain_batch(fiber_io_reactor_t *r, int max_n) {
+/* Single-lease cooperative non-blocking harvest directly on calling carrier thread */
+static int fiber_io_reactor_poll_nowait(fiber_io_reactor_t *r, int32_t *out_fds, int32_t *out_masks, int max_n) {
   if (!r || max_n <= 0) return 0;
-  if (__atomic_load_n(&r->ready_count, __ATOMIC_ACQUIRE) == 0) return 0;
-  if (max_n > 64) max_n = 64;
-  pthread_mutex_lock(&r->ready_mtx);
+  if (max_n > FIBER_IO_EVENT_BATCH) max_n = FIBER_IO_EVENT_BATCH;
+  if (__atomic_load_n(&r->stop, __ATOMIC_ACQUIRE) != 0) return 0;
+  uint32_t expected = 0u;
+  if (!__atomic_compare_exchange_n(&r->driver_locked, &expected, 1u, 0, __ATOMIC_ACQUIRE, __ATOMIC_RELAXED)) {
+    return 0;
+  }
   int n = 0;
-  while (n < max_n && r->ready_head != r->ready_tail) {
-    r->batch_fds[n] = r->ready_fds[r->ready_head];
-    r->batch_masks[n] = r->ready_masks[r->ready_head];
-    r->ready_head = (r->ready_head + 1u) & (FIBER_IO_RING_CAP - 1u);
-    n++;
+#ifdef FIBER_IO_KQUEUE
+  struct kevent evs[FIBER_IO_EVENT_BATCH];
+  struct timespec zts;
+  zts.tv_sec = 0;
+  zts.tv_nsec = 0;
+  int nev = kevent(r->poll_fd, NULL, 0, evs, max_n, &zts);
+  for (int i = 0; i < nev; i++) {
+    int fd = (int)evs[i].ident;
+    if (fd == r->wake_r) {
+      char drain_buf[64];
+      while (read(r->wake_r, drain_buf, sizeof(drain_buf)) > 0) {}
+      continue;
+    }
+    int m = 0;
+    if (evs[i].filter == EVFILT_READ) m = 1;
+    else if (evs[i].filter == EVFILT_WRITE) m = 2;
+    if (m) {
+      m = fiber_io_slab_bump_and_filter(r, fd, m);
+      if (m && n < max_n) {
+        out_fds[n] = (int32_t)fd;
+        out_masks[n] = (int32_t)m;
+        n++;
+      }
+    }
   }
-  if (n > 0) {
-    __atomic_fetch_sub(&r->ready_count, (uint32_t)n, __ATOMIC_RELEASE);
+#elif defined(FIBER_IO_EPOLL)
+  struct epoll_event evs[FIBER_IO_EVENT_BATCH];
+  int nev = epoll_wait(r->poll_fd, evs, max_n, 0);
+  for (int i = 0; i < nev; i++) {
+    int fd = evs[i].data.fd;
+    if (fd == r->wake_r) {
+      char drain_buf[64];
+      while (read(r->wake_r, drain_buf, sizeof(drain_buf)) > 0) {}
+      continue;
+    }
+    int m = 0;
+    if (evs[i].events & (EPOLLIN | EPOLLHUP | EPOLLERR)) m |= 1;
+    if (evs[i].events & (EPOLLOUT | EPOLLHUP | EPOLLERR)) m |= 2;
+    if (m) {
+      m = fiber_io_slab_bump_and_filter(r, fd, m);
+      if (m && n < max_n) {
+        out_fds[n] = (int32_t)fd;
+        out_masks[n] = (int32_t)m;
+        n++;
+      }
+    }
   }
-  pthread_mutex_unlock(&r->ready_mtx);
+#endif
+  __atomic_store_n(&r->driver_locked, 0u, __ATOMIC_RELEASE);
+  return n;
+}
+
+/* Blocking single-lease wait called inside ___BEGIN_BLOCKING_FFI when a carrier parks */
+static int fiber_io_reactor_wait_owned(fiber_io_reactor_t *r, uint32_t timeout_us) {
+  if (!r || __atomic_load_n(&r->stop, __ATOMIC_ACQUIRE) != 0) return 0;
+  int n = 0;
+#ifdef FIBER_IO_KQUEUE
+  struct kevent evs[FIBER_IO_EVENT_BATCH];
+  struct timespec ts;
+  ts.tv_sec = (time_t)(timeout_us / 1000000u);
+  ts.tv_nsec = (long)((timeout_us % 1000000u) * 1000u);
+  int nev;
+  do {
+    nev = kevent(r->poll_fd, NULL, 0, evs, FIBER_IO_EVENT_BATCH, &ts);
+  } while (nev < 0 && errno == EINTR);
+  for (int i = 0; i < nev; i++) {
+    int fd = (int)evs[i].ident;
+    if (fd == r->wake_r) {
+      char drain_buf[64];
+      while (read(r->wake_r, drain_buf, sizeof(drain_buf)) > 0) {}
+      continue;
+    }
+    int m = 0;
+    if (evs[i].filter == EVFILT_READ) m = 1;
+    else if (evs[i].filter == EVFILT_WRITE) m = 2;
+    if (m) {
+      m = fiber_io_slab_bump_and_filter(r, fd, m);
+      if (m && n < FIBER_IO_EVENT_BATCH) {
+        r->wait_fds[n] = (int32_t)fd;
+        r->wait_masks[n] = (int32_t)m;
+        n++;
+      }
+    }
+  }
+#elif defined(FIBER_IO_EPOLL)
+  struct epoll_event evs[FIBER_IO_EVENT_BATCH];
+  int ms = (int)((timeout_us + 999u) / 1000u);
+  if (ms < 1) ms = 1;
+  int nev;
+  do {
+    nev = epoll_wait(r->poll_fd, evs, FIBER_IO_EVENT_BATCH, ms);
+  } while (nev < 0 && errno == EINTR);
+  for (int i = 0; i < nev; i++) {
+    int fd = evs[i].data.fd;
+    if (fd == r->wake_r) {
+      char drain_buf[64];
+      while (read(r->wake_r, drain_buf, sizeof(drain_buf)) > 0) {}
+      continue;
+    }
+    int m = 0;
+    if (evs[i].events & (EPOLLIN | EPOLLHUP | EPOLLERR)) m |= 1;
+    if (evs[i].events & (EPOLLOUT | EPOLLHUP | EPOLLERR)) m |= 2;
+    if (m) {
+      m = fiber_io_slab_bump_and_filter(r, fd, m);
+      if (m && n < FIBER_IO_EVENT_BATCH) {
+        r->wait_fds[n] = (int32_t)fd;
+        r->wait_masks[n] = (int32_t)m;
+        n++;
+      }
+    }
+  }
+#else
+  usleep(timeout_us);
+#endif
+  __atomic_store_n(&r->driver_sleeping, 0u, __ATOMIC_SEQ_CST);
   return n;
 }
 
@@ -394,40 +464,154 @@ static void fiber_io_reactor_disarm(fiber_io_reactor_t *r, int fd) {
     ptr-vec fd)
    #!void))
 
-;; Lock-free O(1) check whether the OS reactor pthread has delivered ready events.
-(define (%io-c-has-ready? ptr-vec)
+;; Single-lease blocking wait FFI (releases Gambit VM processor during kevent/epoll_wait)
+(define %io-c-wait-driver-ffi!
   (macro-if-c-compiled
-   (if ptr-vec
-       (##c-code
-        "fiber_io_reactor_t *___r = (fiber_io_reactor_t *)(uintptr_t)(___CAST(___U64*, ___BODY_AS(___ARG1, ___tU64VECTOR)))[0];
-         ___RESULT = (___r && __atomic_load_n(&___r->ready_count, __ATOMIC_ACQUIRE) > 0) ? ___TRU : ___FAL;"
-        ptr-vec)
-       #f)
+   (c-lambda (unsigned-int64 unsigned-int32) int
+     "fiber_io_reactor_t *r = (fiber_io_reactor_t *)(uintptr_t)___arg1;
+      uint32_t timeout_us = ___arg2;
+      int nev = 0;
+      if (r) {
+        ___BEGIN_BLOCKING_FFI;
+        nev = fiber_io_reactor_wait_owned(r, timeout_us);
+        ___END_BLOCKING_FFI;
+      }
+      ___return(nev);")
+   (lambda (addr timeout-us) (thread-yield!) 0)))
+
+(define (%io-c-driver-free? ptr-vec)
+  (macro-if-c-compiled
+   (##c-code
+    "fiber_io_reactor_t *___r = (fiber_io_reactor_t *)(uintptr_t)(___CAST(___U64*, ___BODY_AS(___ARG1, ___tU64VECTOR)))[0];
+     ___RESULT = (___r && __atomic_load_n(&___r->driver_locked, __ATOMIC_RELAXED) == 0u) ? ___TRU : ___FAL;"
+    ptr-vec)
    #f))
 
-;; Non-blocking drain of up to 64 ready (fd, mask) pairs from the OS reactor ring.
-(define (%io-c-drain-batch! ptr-vec)
+(define (%io-c-try-acquire-driver! ptr-vec)
   (macro-if-c-compiled
    (##c-code
     "fiber_io_reactor_t *___r = (fiber_io_reactor_t *)(uintptr_t)(___CAST(___U64*, ___BODY_AS(___ARG1, ___tU64VECTOR)))[0];
-     ___RESULT = ___FIX(fiber_io_reactor_drain_batch(___r, 64));"
+     uint32_t ___exp = 0u;
+     if (___r && __atomic_load_n(&___r->stop, __ATOMIC_ACQUIRE) == 0 &&
+         __atomic_compare_exchange_n(&___r->driver_locked, &___exp, 1u, 0, __ATOMIC_SEQ_CST, __ATOMIC_RELAXED)) {
+       __atomic_store_n(&___r->driver_sleeping, 1u, __ATOMIC_SEQ_CST);
+       ___RESULT = ___TRU;
+     } else {
+       ___RESULT = ___FAL;
+     }"
     ptr-vec)
+   #f))
+
+(define (%io-c-abort-driver! ptr-vec)
+  (macro-if-c-compiled
+   (##c-code
+    "fiber_io_reactor_t *___r = (fiber_io_reactor_t *)(uintptr_t)(___CAST(___U64*, ___BODY_AS(___ARG1, ___tU64VECTOR)))[0];
+     if (___r) {
+       __atomic_store_n(&___r->driver_sleeping, 0u, __ATOMIC_RELAXED);
+       __atomic_store_n(&___r->driver_locked, 0u, __ATOMIC_RELEASE);
+     }
+     ___RESULT = ___VOID;"
+    ptr-vec)
+   #!void))
+
+(define (%io-c-finish-driver! ptr-vec buf nev)
+  (macro-if-c-compiled
+   (##c-code
+    "fiber_io_reactor_t *___r = (fiber_io_reactor_t *)(uintptr_t)(___CAST(___U64*, ___BODY_AS(___ARG1, ___tU64VECTOR)))[0];
+     ___S32 *___b = ___CAST(___S32*, ___BODY_AS(___ARG2, ___tS32VECTOR));
+     int ___n = ___INT(___ARG3);
+     if (___r) {
+       for (int ___i = 0; ___i < ___n; ___i++) {
+         ___b[___i] = ___r->wait_fds[___i];
+         ___b[___i + 64] = ___r->wait_masks[___i];
+       }
+       __atomic_store_n(&___r->driver_sleeping, 0u, __ATOMIC_RELAXED);
+       __atomic_store_n(&___r->driver_locked, 0u, __ATOMIC_RELEASE);
+     }
+     ___RESULT = ___VOID;"
+    ptr-vec buf nev)
+   #!void))
+
+;; Cooperative in-band non-blocking kevent(0)/epoll_wait(0) into caller-private
+;; s32vector(128): [0..63]=fds, [64..127]=masks.
+(define (%io-c-poll-nowait! ptr-vec buf)
+  (macro-if-c-compiled
+   (##c-code
+    "fiber_io_reactor_t *___r = (fiber_io_reactor_t *)(uintptr_t)(___CAST(___U64*, ___BODY_AS(___ARG1, ___tU64VECTOR)))[0];
+     ___S32 *___b = ___CAST(___S32*, ___BODY_AS(___ARG2, ___tS32VECTOR));
+     ___RESULT = ___FIX(fiber_io_reactor_poll_nowait(___r, ___b, ___b + FIBER_IO_EVENT_BATCH, FIBER_IO_EVENT_BATCH));"
+    ptr-vec buf)
    0))
 
-(define (%io-c-ready-fd ptr-vec idx)
+;; Dynamic C-side per-fd slab helpers (single source of truth for r_gen/w_gen/has_waiter/armed
+;; across arbitrary OS FDs via lazy 1024-entry chunks).
+(define (%io-c-ensure-fd-state! ptr-vec fd)
   (macro-if-c-compiled
    (##c-code
     "fiber_io_reactor_t *___r = (fiber_io_reactor_t *)(uintptr_t)(___CAST(___U64*, ___BODY_AS(___ARG1, ___tU64VECTOR)))[0];
-     ___RESULT = ___FIX(___r->batch_fds[___INT(___ARG2)]);"
-    ptr-vec idx)
+     (void)fiber_io_fd_state_get(___r, ___INT(___ARG2), 1);
+     ___RESULT = ___VOID;"
+    ptr-vec fd)
+   #!void))
+
+(define (%io-c-set-armed! ptr-vec fd mask)
+  (macro-if-c-compiled
+   (##c-code
+    "fiber_io_reactor_t *___r = (fiber_io_reactor_t *)(uintptr_t)(___CAST(___U64*, ___BODY_AS(___ARG1, ___tU64VECTOR)))[0];
+     fiber_io_fd_state_t *___st = fiber_io_fd_state_get(___r, ___INT(___ARG2), 1);
+     if (___st) __atomic_store_n(&___st->armed, (uint8_t)___INT(___ARG3), __ATOMIC_SEQ_CST);
+     ___RESULT = ___VOID;"
+    ptr-vec fd mask)
+   #!void))
+
+(define (%io-c-set-waiter-bit! ptr-vec fd mask)
+  (macro-if-c-compiled
+   (##c-code
+    "fiber_io_reactor_t *___r = (fiber_io_reactor_t *)(uintptr_t)(___CAST(___U64*, ___BODY_AS(___ARG1, ___tU64VECTOR)))[0];
+     fiber_io_fd_state_t *___st = fiber_io_fd_state_get(___r, ___INT(___ARG2), 1);
+     if (___st) __atomic_fetch_or(&___st->has_waiter, (uint8_t)___INT(___ARG3), __ATOMIC_SEQ_CST);
+     ___RESULT = ___VOID;"
+    ptr-vec fd mask)
+   #!void))
+
+(define (%io-c-clear-waiter-bit! ptr-vec fd mask)
+  (macro-if-c-compiled
+   (##c-code
+    "fiber_io_reactor_t *___r = (fiber_io_reactor_t *)(uintptr_t)(___CAST(___U64*, ___BODY_AS(___ARG1, ___tU64VECTOR)))[0];
+     fiber_io_fd_state_t *___st = fiber_io_fd_state_get(___r, ___INT(___ARG2), 0);
+     if (___st) __atomic_fetch_and(&___st->has_waiter, (uint8_t)(~___INT(___ARG3)), __ATOMIC_SEQ_CST);
+     ___RESULT = ___VOID;"
+    ptr-vec fd mask)
+   #!void))
+
+(define (%io-c-peek-gen-acq ptr-vec fd write?)
+  (macro-if-c-compiled
+   (##c-code
+    "fiber_io_reactor_t *___r = (fiber_io_reactor_t *)(uintptr_t)(___CAST(___U64*, ___BODY_AS(___ARG1, ___tU64VECTOR)))[0];
+     fiber_io_fd_state_t *___st = fiber_io_fd_state_get(___r, ___INT(___ARG2), 0);
+     int ___w = (___ARG3 != ___FAL);
+     if (!___st || ((__atomic_load_n(&___st->armed, __ATOMIC_ACQUIRE) & (___w ? 2 : 1)) == 0)) {
+       ___RESULT = ___FIX(-1);
+     } else {
+       uint32_t ___g = __atomic_load_n(___w ? &___st->w_gen : &___st->r_gen, __ATOMIC_ACQUIRE);
+       ___RESULT = ___FIX((int)(___g & 0x3fffffffu));
+     }"
+    ptr-vec fd write?)
    -1))
 
-(define (%io-c-ready-mask ptr-vec idx)
+(define (%io-c-get-gen-seq ptr-vec fd write?)
   (macro-if-c-compiled
    (##c-code
     "fiber_io_reactor_t *___r = (fiber_io_reactor_t *)(uintptr_t)(___CAST(___U64*, ___BODY_AS(___ARG1, ___tU64VECTOR)))[0];
-     ___RESULT = ___FIX(___r->batch_masks[___INT(___ARG2)]);"
-    ptr-vec idx)
+     fiber_io_fd_state_t *___st = fiber_io_fd_state_get(___r, ___INT(___ARG2), 0);
+     int ___w = (___ARG3 != ___FAL);
+     if (!___st) {
+       ___RESULT = ___FIX(0);
+     } else {
+       uint32_t ___g = __atomic_load_n(___w ? &___st->w_gen : &___st->r_gen, __ATOMIC_SEQ_CST);
+       ___RESULT = ___FIX((int)(___g & 0x3fffffffu));
+     }"
+    ptr-vec fd write?)
    0))
 
 ;; Non-blocking socket & pipe C primitives (instant O_NONBLOCK syscalls)
@@ -613,6 +797,151 @@ static void fiber_io_reactor_disarm(fiber_io_reactor_t *r, int fd) {
     fd u8 start end)
    -2))
 
+;; Fused non-blocking C read loop: reads until end, EOF, or EAGAIN.
+;; Returns >0 bytes read, 0 on EOF at 0 bytes, -1 on EAGAIN at 0 bytes, <=-2 on error.
+(define (%io-c-fd-read-exact-nb fd u8 start end)
+  (macro-if-c-compiled
+   (##c-code
+    "int ___fd = ___INT(___ARG1);
+     ___U8 *___base = ___CAST(___U8*, ___BODY_AS(___ARG2, ___tU8VECTOR));
+     int ___pos = ___INT(___ARG3);
+     int ___end = ___INT(___ARG4);
+     int ___tot = 0;
+     int ___rc = 0;
+     while (___pos < ___end) {
+       ssize_t ___n;
+       do {
+         ___n = read(___fd, ___base + ___pos, (size_t)(___end - ___pos));
+       } while (___n < 0 && errno == EINTR);
+       if (___n > 0) {
+         ___pos += (int)___n;
+         ___tot += (int)___n;
+       } else if (___n == 0) {
+         break;
+       } else if (errno == EAGAIN || errno == EWOULDBLOCK) {
+         if (___tot == 0) ___rc = -1;
+         break;
+       } else {
+         if (___tot == 0) ___rc = -2 - errno;
+         break;
+       }
+     }
+     ___RESULT = ___FIX(___tot > 0 ? ___tot : ___rc);"
+    fd u8 start end)
+   -2))
+
+;; Fused non-blocking C write loop: writes until end or EAGAIN.
+;; Returns >0 bytes written, -1 on EAGAIN at 0 bytes, <=-2 on error.
+(define (%io-c-fd-write-all-nb fd u8 start end)
+  (macro-if-c-compiled
+   (##c-code
+    "int ___fd = ___INT(___ARG1);
+     const ___U8 *___base = ___CAST(const ___U8*, ___BODY_AS(___ARG2, ___tU8VECTOR));
+     int ___pos = ___INT(___ARG3);
+     int ___end = ___INT(___ARG4);
+     int ___tot = 0;
+     int ___rc = 0;
+     while (___pos < ___end) {
+       ssize_t ___n;
+       do {
+#ifdef MSG_NOSIGNAL
+         ___n = send(___fd, ___base + ___pos, (size_t)(___end - ___pos), MSG_NOSIGNAL);
+         if (___n < 0 && errno == ENOTSOCK) {
+           ___n = write(___fd, ___base + ___pos, (size_t)(___end - ___pos));
+         }
+#else
+         ___n = write(___fd, ___base + ___pos, (size_t)(___end - ___pos));
+#endif
+       } while (___n < 0 && errno == EINTR);
+       if (___n > 0) {
+         ___pos += (int)___n;
+         ___tot += (int)___n;
+       } else if (___n == 0) {
+         break;
+       } else if (errno == EAGAIN || errno == EWOULDBLOCK) {
+         if (___tot == 0) ___rc = -1;
+         break;
+       } else {
+         if (___tot == 0) ___rc = -2 - errno;
+         break;
+       }
+     }
+     ___RESULT = ___FIX(___tot > 0 ? ___tot : ___rc);"
+    fd u8 start end)
+   -2))
+
+;; Non-blocking POSIX readv(2) scatter read across vecs[idx .. idx + cnt)
+;; with byte offset `first-off` into vecs[idx] (cnt <= 64, 0 heap allocation).
+(define (%io-c-fd-readv-nb fd vecs idx cnt first-off)
+  (macro-if-c-compiled
+   (##c-code
+    "int ___fd = ___INT(___ARG1);
+     int ___idx = ___INT(___ARG3);
+     int ___cnt = ___INT(___ARG4);
+     int ___foff = ___INT(___ARG5);
+     if (___cnt > 64) ___cnt = 64;
+     struct iovec ___iov[64];
+     int ___niov = 0;
+     for (int ___i = 0; ___i < ___cnt; ___i++) {
+       ___SCMOBJ ___u = ___VECTORREF(___ARG2, ___FIX(___idx + ___i));
+       ___WORD ___len = ___U8VECTORLENGTH(___u) >> ___TB;
+       int ___off = (___i == 0) ? ___foff : 0;
+       if (___off < (int)___len) {
+         ___iov[___niov].iov_base = ___CAST(___U8*, ___BODY_AS(___u, ___tU8VECTOR)) + ___off;
+         ___iov[___niov].iov_len = (size_t)((int)___len - ___off);
+         ___niov++;
+       }
+     }
+     if (___niov == 0) {
+       ___RESULT = ___FIX(0);
+     } else {
+       ssize_t ___n;
+       do {
+         ___n = readv(___fd, ___iov, ___niov);
+       } while (___n < 0 && errno == EINTR);
+       if (___n >= 0) ___RESULT = ___FIX((int)___n);
+       else if (errno == EAGAIN || errno == EWOULDBLOCK) ___RESULT = ___FIX(-1);
+       else ___RESULT = ___FIX(-2 - errno);
+     }"
+    fd vecs idx cnt first-off)
+   -2))
+
+;; Non-blocking POSIX writev(2) gather write across vecs[idx .. idx + cnt)
+;; with byte offset `first-off` into vecs[idx] (cnt <= 64, 0 heap allocation).
+(define (%io-c-fd-writev-nb fd vecs idx cnt first-off)
+  (macro-if-c-compiled
+   (##c-code
+    "int ___fd = ___INT(___ARG1);
+     int ___idx = ___INT(___ARG3);
+     int ___cnt = ___INT(___ARG4);
+     int ___foff = ___INT(___ARG5);
+     if (___cnt > 64) ___cnt = 64;
+     struct iovec ___iov[64];
+     int ___niov = 0;
+     for (int ___i = 0; ___i < ___cnt; ___i++) {
+       ___SCMOBJ ___u = ___VECTORREF(___ARG2, ___FIX(___idx + ___i));
+       ___WORD ___len = ___U8VECTORLENGTH(___u) >> ___TB;
+       int ___off = (___i == 0) ? ___foff : 0;
+       if (___off < (int)___len) {
+         ___iov[___niov].iov_base = ___CAST(___U8*, ___BODY_AS(___u, ___tU8VECTOR)) + ___off;
+         ___iov[___niov].iov_len = (size_t)((int)___len - ___off);
+         ___niov++;
+       }
+     }
+     if (___niov == 0) {
+       ___RESULT = ___FIX(0);
+     } else {
+       ssize_t ___n;
+       do {
+         ___n = writev(___fd, ___iov, ___niov);
+       } while (___n < 0 && errno == EINTR);
+       if (___n >= 0) ___RESULT = ___FIX((int)___n);
+       else if (errno == EAGAIN || errno == EWOULDBLOCK) ___RESULT = ___FIX(-1);
+       else ___RESULT = ___FIX(-2 - errno);
+     }"
+    fd vecs idx cnt first-off)
+   -2))
+
 (define (%io-c-fd-close! fd)
   (macro-if-c-compiled
    (##c-code "close(___INT(___ARG1)); ___RESULT = ___VOID;" fd)
@@ -635,791 +964,5 @@ static void fiber_io_reactor_disarm(fiber_io_reactor_t *r, int fd) {
       v)
      v)
    (make-s32vector 2 -1)))
-
-;; ============================================================================
-;; Scheduler-Owned Lazy Async I/O Reactor
-;; ============================================================================
-
-;; Per-fd waiter slot: #(r-waiters w-waiters r-sels w-sels closed? armed-mask r-gen w-gen)
-(define-type %io-reactor
-  id: 8B1F3A70-9C24-4D6B-A5E1-F1B000000031
-  constructor: %make-io-reactor
-  predicate: %io-reactor?
-  (ptr-vec %ior-ptr-vec)
-  (lock    %ior-lock)
-  (table   %ior-table)
-  (fd-vec  %ior-fd-vec)
-  (stop?   %ior-stop?   %ior-stop?-set!)
-  (thread  %ior-thread  %ior-thread-set!))
-
-(define (%io-find-slot-locked ior fd)
-  (if (and (fx>= fd 0) (fx< fd 4096))
-      (##vector-ref (%ior-fd-vec ior) fd)
-      (table-ref (%ior-table ior) fd #f)))
-
-(define (%io-get-slot-locked! ior fd)
-  (let ((slot (%io-find-slot-locked ior fd)))
-    (if slot
-        slot
-        (let ((ns (vector '() '() '() '() #f 0 0 0)))
-          (if (and (fx>= fd 0) (fx< fd 4096))
-              (begin
-                (%seq-cst-fence!)
-                (##vector-set! (%ior-fd-vec ior) fd ns))
-              (table-set! (%ior-table ior) fd ns))
-          ns))))
-
-;; Lock-free acquire snapshot of the per-fd readiness epoch before a non-blocking
-;; syscall. Returns -1 when the reactor or persistent edge-triggered filter is
-;; not yet armed for (fd, write?).
-(define (%io-peek-gen-acq sched fd write?)
-  (let ((ior (%sched-io sched)))
-    (if (and ior (fx>= fd 0) (fx< fd 4096))
-        (let ((slot (%dq-slot-load-acq (%ior-fd-vec ior) fd)))
-          (if slot
-              (let ((armed (%vec-fx-load-acq slot 5))
-                    (mask (if write? 2 1)))
-                (if (fx= (fxand armed mask) 0)
-                    -1
-                    (%vec-fx-load-acq slot (if write? 7 6))))
-              -1))
-        -1)))
-
-(define (%io-has-ready? ior)
-  (%io-c-has-ready? (%ior-ptr-vec ior)))
-
-;; Called cooperatively from %worker-poll-task / %sched-switch-next! whenever
-;; the C pthread reactor has posted ready events (serialized under ior.lock so
-;; batch_fds/batch_masks have a single consumer at a time).
-(define (%io-drain-ready! ior)
-  (let ((pvec (%ior-ptr-vec ior)))
-    (if (%io-c-has-ready? pvec)
-        (let ((lock (%ior-lock ior))
-              (woken-fk '())
-              (woken-sel '()))
-          (%spin-lock! lock)
-          (let ((nev (%io-c-drain-batch! pvec)))
-            (if (fx> nev 0)
-                (let lp ((i 0))
-                  (if (fx< i nev)
-                      (let* ((fd (%io-c-ready-fd pvec i))
-                             (mask (%io-c-ready-mask pvec i))
-                             (slot (%io-find-slot-locked ior fd)))
-                        (if slot
-                            (begin
-                              (if (not (fx= (fxand mask 1) 0))
-                                  (let ((rw (vector-ref slot 0))
-                                        (rs (vector-ref slot 2)))
-                                    (%vec-fx-store-seq! slot 6 (fxand (fx+ (##vector-ref slot 6) 1) #x3fffffff))
-                                    (if (pair? rw)
-                                        (begin
-                                          (vector-set! slot 0 '())
-                                          (set! woken-fk (%drain-mixed-waiters! rw woken-fk))))
-                                    (if (pair? rs)
-                                        (begin
-                                          (vector-set! slot 2 '())
-                                          (set! woken-sel (append rs woken-sel))))))
-                              (if (not (fx= (fxand mask 2) 0))
-                                  (let ((ww (vector-ref slot 1))
-                                        (ws (vector-ref slot 3)))
-                                    (%vec-fx-store-seq! slot 7 (fxand (fx+ (##vector-ref slot 7) 1) #x3fffffff))
-                                    (if (pair? ww)
-                                        (begin
-                                          (vector-set! slot 1 '())
-                                          (set! woken-fk (%drain-mixed-waiters! ww woken-fk))))
-                                    (if (pair? ws)
-                                        (begin
-                                          (vector-set! slot 3 '())
-                                          (set! woken-sel (append ws woken-sel))))))))
-                        (lp (fx+ i 1)))))))
-          (%spin-unlock! lock)
-          (%wake-waiter-list! woken-fk #t)
-          (%wake-select-list! woken-sel)))))
-
-(define (%sched-ensure-io-reactor! sched)
-  (let ((existing (%sched-io sched)))
-    (if existing
-        existing
-        (let ((lock (%sched-io-lock sched))
-              (res #f))
-          (%spin-lock! lock)
-          (let ((cur (%sched-io sched)))
-            (if cur
-                (set! res cur)
-                (let* ((pvec (%io-c-create (%sched-parker sched)))
-                       (ior (%make-io-reactor pvec (%make-fxatom 0) (make-table) (make-vector 4096 #f) #f #f)))
-                  (%seq-cst-fence!)
-                  (%sched-io-set! sched ior)
-                  (set! res ior))))
-          (%spin-unlock! lock)
-          res))))
-
-(define (%io-shutdown! sched)
-  (let ((ior (%sched-io sched)))
-    (if ior
-        (let ((lock (%ior-lock ior))
-              (pvec (%ior-ptr-vec ior)))
-          (%spin-lock! lock)
-          (%ior-stop?-set! ior #t)
-          (%spin-unlock! lock)
-          (%io-c-destroy! pvec)))))
-
-;; Close and drain ALL waiters & select registrations on `fd` under reactor.lock
-;; before closing the OS file descriptor (zero orphaned waiters, ABA-safe).
-(define (%io-close-fd! sched fd)
-  (let ((ior (%sched-io sched)))
-    (if ior
-        (let ((lock (%ior-lock ior))
-              (woken-fk '())
-              (woken-sel '()))
-          (%spin-lock! lock)
-          (let ((slot (%io-find-slot-locked ior fd)))
-            (if slot
-                (begin
-                  (vector-set! slot 4 #t)
-                  (%vec-fx-store-seq! slot 5 0)
-                  (let ((rw (vector-ref slot 0))
-                        (ww (vector-ref slot 1))
-                        (rs (vector-ref slot 2))
-                        (ws (vector-ref slot 3)))
-                    (vector-set! slot 0 '())
-                    (vector-set! slot 1 '())
-                    (vector-set! slot 2 '())
-                    (vector-set! slot 3 '())
-                    (set! woken-fk (%drain-mixed-waiters! rw woken-fk))
-                    (set! woken-fk (%drain-mixed-waiters! ww woken-fk))
-                    (set! woken-sel (append rs ws)))
-                  (if (and (fx>= fd 0) (fx< fd 4096))
-                      (##vector-set! (%ior-fd-vec ior) fd #f)
-                      (table-set! (%ior-table ior) fd)))))
-          (%io-c-disarm! (%ior-ptr-vec ior) fd)
-          (%io-c-fd-close! fd)
-          (%spin-unlock! lock)
-          (%wake-waiter-list! woken-fk #f)
-          (%wake-select-list! woken-sel))
-        (%io-c-fd-close! fd))))
-
-;; Select registration/unregistration on `fd` (write? = #f for read, #t for write).
-;; Preserves monotonic persistent EV_CLEAR / EPOLLET once armed (re-arms edge
-;; mode to trigger immediately if already ready without downgrading to oneshot).
-(define (%io-sel-register! sched fd write? entry)
-  (let* ((ior (%sched-ensure-io-reactor! sched))
-         (lock (%ior-lock ior))
-         (idx (if write? 3 2))
-         (mask (if write? 2 1)))
-    (%spin-lock! lock)
-    (let* ((slot (%io-get-slot-locked! ior fd))
-           (armed (vector-ref slot 5)))
-      (vector-set! slot idx (cons entry (vector-ref slot idx)))
-      (if (fx= (fxand armed mask) 0)
-          (%io-c-arm! (%ior-ptr-vec ior) fd mask)
-          (%io-c-arm-edge! (%ior-ptr-vec ior) fd armed)))
-    (%spin-unlock! lock)))
-
-(define (%io-sel-unregister! sched fd write? entry)
-  (let ((ior (%sched-io sched)))
-    (if ior
-        (let ((lock (%ior-lock ior))
-              (idx (if write? 3 2)))
-          (%spin-lock! lock)
-          (let ((slot (%io-find-slot-locked ior fd)))
-            (if slot
-                (let rm ((cur (vector-ref slot idx)) (prev #f))
-                  (cond
-                    ((null? cur) #!void)
-                    ((eq? (car cur) entry)
-                     (if prev
-                         (set-cdr! prev (cdr cur))
-                         (vector-set! slot idx (cdr cur))))
-                    (else (rm (cdr cur) cur))))))
-          (%spin-unlock! lock)))))
-
-;; Unlink a timed waiter entry from fd slot on timeout
-(define (%io-unlink-waiter! ior fd write? entry)
-  (let ((lock (%ior-lock ior))
-        (idx (if write? 1 0)))
-    (%spin-lock! lock)
-    (let ((slot (%io-find-slot-locked ior fd)))
-      (if slot
-          (let rm ((cur (vector-ref slot idx)) (prev #f))
-            (cond
-              ((null? cur) #!void)
-              ((eq? (car cur) entry)
-               (if prev
-                   (set-cdr! prev (cdr cur))
-                   (vector-set! slot idx (cdr cur))))
-              (else (rm (cdr cur) cur))))))
-    (%spin-unlock! lock)))
-
-(define (%io-park-cont! raw-k ior info)
-  (let* ((fd (vector-ref info 0))
-         (write? (vector-ref info 1))
-         (closed-atom (vector-ref info 2))
-         (ctx (%current-wctx))
-         (tc (%get-tc))
-         (fk (%alloc-fk! ctx raw-k tc #f))
-         (lock (%ior-lock ior))
-         (idx (if write? 1 0))
-         (mask (if write? 2 1))
-         (failed? #f))
-    (%nursery-flush! ctx)
-    (if tc (%set-tc! #f))
-    (%spin-lock! lock)
-    (if (and closed-atom (not (fx= (%fxatom-load-acq closed-atom) 0)))
-        (set! failed? #t)
-        (let* ((slot (%io-get-slot-locked! ior fd))
-               (armed (vector-ref slot 5))
-               (rc (if (fx= (fxand armed mask) 0)
-                       (%io-c-arm! (%ior-ptr-vec ior) fd mask)
-                       (%io-c-arm-edge! (%ior-ptr-vec ior) fd armed))))
-          (if (fx< rc 0)
-              (set! failed? #t)
-              (vector-set! slot idx (cons fk (vector-ref slot idx))))))
-    (%spin-unlock! lock)
-    (if failed?
-        (begin
-          (%fk-val-set! fk #f)
-          (%sched-push-lifo! ctx fk)))
-    (%sched-switch-next! ctx)))
-
-(define (%io-park-timeout-cont! raw-k ior info)
-  (let* ((fd (vector-ref info 0))
-         (write? (vector-ref info 1))
-         (deadline (vector-ref info 2))
-         (closed-atom (vector-ref info 3))
-         (ctx (%current-wctx))
-         (sched (%wctx-sched ctx))
-         (tc (%get-tc))
-         (fk (%alloc-fk! ctx raw-k tc #f))
-         (est (%make-fxatom 0))
-         (entry (vector est fk 'io-timeout))
-         (lock (%ior-lock ior))
-         (idx (if write? 1 0))
-         (mask (if write? 2 1))
-         (failed? #f)
-         (tnode (%timer-schedule! sched deadline 'timed-entry entry)))
-    (%nursery-flush! ctx)
-    (if tc (%set-tc! #f))
-    (%spin-lock! lock)
-    (if (and closed-atom (not (fx= (%fxatom-load-acq closed-atom) 0)))
-        (set! failed? #t)
-        (let* ((slot (%io-get-slot-locked! ior fd))
-               (armed (vector-ref slot 5))
-               (rc (if (fx= (fxand armed mask) 0)
-                       (%io-c-arm! (%ior-ptr-vec ior) fd mask)
-                       (%io-c-arm-edge! (%ior-ptr-vec ior) fd armed))))
-          (if (fx< rc 0)
-              (set! failed? #t)
-              (vector-set! slot idx (cons entry (vector-ref slot idx))))))
-    (%spin-unlock! lock)
-    (if failed?
-        (begin
-          (%timer-cancel! tnode)
-          (%fk-val-set! fk #f)
-          (%sched-push-lifo! ctx fk)
-          (%sched-switch-next! ctx))
-        (let ((st (%timed-entry-park! entry)))
-          (cond
-            ((eq? st 'parked)
-             (%sched-switch-next! ctx))
-            ((eq? st 'early)
-             (%timer-cancel! tnode)
-             (%fk-val-set! fk #t)
-             (%sched-push-lifo! ctx fk)
-             (%sched-switch-next! ctx))
-            (else
-             (%io-unlink-waiter! ior fd write? entry)
-             (%fk-val-set! fk 'io-timeout)
-             (%sched-push-lifo! ctx fk)
-             (%sched-switch-next! ctx)))))))
-
-;; Zero-allocation edge-triggered park continuation with monotonic readiness-epoch
-;; verification (zero kernel syscalls on repeated EAGAIN once armed).
-(define (%io-park-edge-cont! raw-k fd-dir seen-gen closed-atom)
-  (let* ((fd (fxarithmetic-shift-right fd-dir 1))
-         (write? (not (fx= (fxand fd-dir 1) 0)))
-         (idx (if write? 1 0))
-         (mask (if write? 2 1))
-         (gen-idx (if write? 7 6))
-         (ctx (%current-wctx))
-         (ior (%sched-io (%wctx-sched ctx)))
-         (lock (%ior-lock ior))
-         (action 0)) ;; 0=parked, 1=retry(#t), 2=closed/err(#f)
-    (if (fx> (%wctx-nursery-batch ctx) 0) (%nursery-flush! ctx))
-    (%spin-lock! lock)
-    (if (and closed-atom (not (fx= (%fxatom-load-acq closed-atom) 0)))
-        (set! action 2)
-        (let* ((slot (%io-get-slot-locked! ior fd))
-               (armed (vector-ref slot 5)))
-          (if (fx= (fxand armed mask) 0)
-              (let* ((new-mask (fxior armed mask))
-                     (rc (%io-c-arm-edge! (%ior-ptr-vec ior) fd new-mask)))
-                (if (fx< rc 0)
-                    (set! action 2)
-                    (begin
-                      (%vec-fx-store-seq! slot 5 new-mask)
-                      (set! action 1))))
-              (if (not (fx= (##vector-ref slot gen-idx) seen-gen))
-                  (set! action 1)
-                  (let* ((tc (%get-tc))
-                         (fk (%alloc-fk! ctx raw-k tc #f)))
-                    (if tc (%set-tc! #f))
-                    (vector-set! slot idx (cons fk (vector-ref slot idx))))))))
-    (%spin-unlock! lock)
-    (cond
-      ((fx= action 0) (%sched-switch-next! ctx))
-      ((fx= action 1) (%return-oneshot! raw-k #t))
-      (else (%return-oneshot! raw-k #f)))))
-
-(define (%io-park-edge-timeout-cont! raw-k ior info)
-  (let* ((fd (vector-ref info 0))
-         (write? (vector-ref info 1))
-         (seen-gen (vector-ref info 2))
-         (deadline (vector-ref info 3))
-         (closed-atom (vector-ref info 4))
-         (idx (if write? 1 0))
-         (mask (if write? 2 1))
-         (gen-idx (if write? 7 6))
-         (ctx (%current-wctx))
-         (sched (%wctx-sched ctx))
-         (lock (%ior-lock ior))
-         (action 0) ;; 0=parked, 1=retry(#t), 2=closed/err(#f)
-         (entry #f)
-         (fk #f)
-         (tnode #f))
-    (if (fx> (%wctx-nursery-batch ctx) 0) (%nursery-flush! ctx))
-    (%spin-lock! lock)
-    (if (and closed-atom (not (fx= (%fxatom-load-acq closed-atom) 0)))
-        (set! action 2)
-        (let* ((slot (%io-get-slot-locked! ior fd))
-               (armed (vector-ref slot 5)))
-          (if (fx= (fxand armed mask) 0)
-              (let* ((new-mask (fxior armed mask))
-                     (rc (%io-c-arm-edge! (%ior-ptr-vec ior) fd new-mask)))
-                (if (fx< rc 0)
-                    (set! action 2)
-                    (begin
-                      (%vec-fx-store-seq! slot 5 new-mask)
-                      (set! action 1))))
-              (if (not (fx= (##vector-ref slot gen-idx) seen-gen))
-                  (set! action 1)
-                  (let* ((tc (%get-tc))
-                         (fk0 (%alloc-fk! ctx raw-k tc #f))
-                         (est (%make-fxatom 0))
-                         (e0 (vector est fk0 'io-timeout)))
-                    (if tc (%set-tc! #f))
-                    (set! fk fk0)
-                    (set! entry e0)
-                    (set! tnode (%timer-schedule! sched deadline 'timed-entry e0))
-                    (vector-set! slot idx (cons e0 (vector-ref slot idx))))))))
-    (%spin-unlock! lock)
-    (cond
-      ((fx= action 1) (%return-oneshot! raw-k #t))
-      ((fx= action 2) (%return-oneshot! raw-k #f))
-      (else
-       (let ((st (%timed-entry-park! entry)))
-         (cond
-           ((eq? st 'parked)
-            (%sched-switch-next! ctx))
-           ((eq? st 'early)
-            (%timer-cancel! tnode)
-            (%fk-val-set! fk #t)
-            (%sched-push-lifo! ctx fk)
-            (%sched-switch-next! ctx))
-           (else
-            (%io-unlink-waiter! ior fd write? entry)
-            (%fk-val-set! fk 'io-timeout)
-            (%sched-push-lifo! ctx fk)
-            (%sched-switch-next! ctx))))))))
-
-;; Park current fiber using persistent edge-triggered EV_CLEAR / EPOLLET with
-;; monotonic readiness epoch `seen-gen` snapshotted before the EAGAIN syscall.
-(define (%io-wait-fd-edge! sched fd write? seen-gen deadline #!optional (closed-atom #f))
-  (let ((ior (%sched-ensure-io-reactor! sched)))
-    (if deadline
-        (let ((rem (- deadline (real-time))))
-          (if (<= rem 0.0)
-              #f
-              (eq? (##continuation-capture
-                    %io-park-edge-timeout-cont!
-                    ior (vector fd write? seen-gen deadline closed-atom))
-                   #t)))
-        (let ((fd-dir (fxior (fxarithmetic-shift-left fd 1) (if write? 1 0))))
-          (eq? (##continuation-capture
-                %io-park-edge-cont! fd-dir seen-gen closed-atom)
-               #t)))))
-
-;; Park current fiber until `fd` is readable (`write? = #f`) or writable (`write? = #t`),
-;; or until `deadline` expires. Returns #t if ready, #f if timed out / closed.
-(define (%io-wait-fd! fd write? deadline #!optional (closed-atom #f))
-  (let* ((ctx (%current-wctx))
-         (sched (%wctx-sched ctx))
-         (ior (%sched-ensure-io-reactor! sched)))
-    (if deadline
-        (let ((rem (- deadline (real-time))))
-          (if (<= rem 0.0)
-              #f
-              (let ((r (##continuation-capture
-                        %io-park-timeout-cont! ior (vector fd write? deadline closed-atom))))
-                (eq? r #t))))
-        (eq? (##continuation-capture %io-park-cont! ior (vector fd write? closed-atom)) #t))))
-
-(define (fiber-io-fd-wait-readable! fd #!optional (timeout-secs #f))
-  (if (or (not (fixnum? fd)) (fx< fd 0))
-      (error "fiber-io-fd-wait-readable!: expected non-negative fixnum fd" fd))
-  (if (and timeout-secs (or (not (real? timeout-secs)) (< timeout-secs 0)))
-      (error "fiber-io-fd-wait-readable!: expected non-negative real timeout or #f" timeout-secs))
-  (%io-wait-fd! fd #f (if timeout-secs (+ (real-time) timeout-secs) #f)))
-
-(define (fiber-io-fd-wait-writable! fd #!optional (timeout-secs #f))
-  (if (or (not (fixnum? fd)) (fx< fd 0))
-      (error "fiber-io-fd-wait-writable!: expected non-negative fixnum fd" fd))
-  (if (and timeout-secs (or (not (real? timeout-secs)) (< timeout-secs 0)))
-      (error "fiber-io-fd-wait-writable!: expected non-negative real timeout or #f" timeout-secs))
-  (%io-wait-fd! fd #t (if timeout-secs (+ (real-time) timeout-secs) #f)))
-
-;; Non-blocking OS pipe pair `(cons read-fd write-fd)` + direct fd read/write/close
-(define (fiber-pipe)
-  (%current-wctx)
-  (let* ((v (%io-c-pipe))
-         (rfd (s32vector-ref v 0))
-         (wfd (s32vector-ref v 1)))
-    (if (fx< rfd 0)
-        (error "fiber-pipe: failed to create pipe"))
-    (cons rfd wfd)))
-
-(define (fiber-fd-read! fd u8 #!optional (start 0) (end #f) (timeout-secs #f) (timeout-val #f))
-  (if (or (not (fixnum? fd)) (fx< fd 0))
-      (error "fiber-fd-read!: expected non-negative fixnum fd" fd))
-  (if (not (u8vector? u8))
-      (error "fiber-fd-read!: expected u8vector" u8))
-  (let* ((ulen (u8vector-length u8))
-         (e (if end end ulen)))
-    (if (or (not (fixnum? start)) (not (fixnum? e)) (fx< start 0) (fx> e ulen) (fx> start e))
-        (error "fiber-fd-read!: invalid slice bounds" start e))
-    (if (and timeout-secs (or (not (real? timeout-secs)) (< timeout-secs 0)))
-        (error "fiber-fd-read!: expected non-negative real timeout or #f" timeout-secs))
-    (if (fx= start e)
-        0
-        (let ((deadline (if timeout-secs (+ (real-time) timeout-secs) #f))
-              (sched (%wctx-sched (%current-wctx))))
-          (let lp ()
-            (let* ((seen-gen (%io-peek-gen-acq sched fd #f))
-                   (n (%io-c-fd-read-nb fd u8 start e)))
-              (cond
-                ((fx>= n 0) n)
-                ((fx= n -1)
-                 (if (%io-wait-fd-edge! sched fd #f seen-gen deadline)
-                     (lp)
-                     timeout-val))
-                (else
-                 (error "fiber-fd-read!: I/O error" (fx- -2 n))))))))))
-
-(define (fiber-fd-write! fd u8 #!optional (start 0) (end #f) (timeout-secs #f) (timeout-val #f))
-  (if (or (not (fixnum? fd)) (fx< fd 0))
-      (error "fiber-fd-write!: expected non-negative fixnum fd" fd))
-  (if (not (u8vector? u8))
-      (error "fiber-fd-write!: expected u8vector" u8))
-  (let* ((ulen (u8vector-length u8))
-         (e (if end end ulen)))
-    (if (or (not (fixnum? start)) (not (fixnum? e)) (fx< start 0) (fx> e ulen) (fx> start e))
-        (error "fiber-fd-write!: invalid slice bounds" start e))
-    (if (and timeout-secs (or (not (real? timeout-secs)) (< timeout-secs 0)))
-        (error "fiber-fd-write!: expected non-negative real timeout or #f" timeout-secs))
-    (if (fx= start e)
-        0
-        (let ((deadline (if timeout-secs (+ (real-time) timeout-secs) #f))
-              (sched (%wctx-sched (%current-wctx))))
-          (let lp ()
-            (let* ((seen-gen (%io-peek-gen-acq sched fd #t))
-                   (n (%io-c-fd-write-nb fd u8 start e)))
-              (cond
-                ((fx>= n 0) n)
-                ((fx= n -1)
-                 (if (%io-wait-fd-edge! sched fd #t seen-gen deadline)
-                     (lp)
-                     timeout-val))
-                (else
-                 (error "fiber-fd-write!: I/O error" (fx- -2 n))))))))))
-
-(define (fiber-fd-close! fd)
-  (if (or (not (fixnum? fd)) (fx< fd 0))
-      (error "fiber-fd-close!: expected non-negative fixnum fd" fd))
-  (let ((ctx (%carrier-wctx)))
-    (if (%worker-ctx? ctx)
-        (%io-close-fd! (%wctx-sched ctx) fd)
-        (%io-c-fd-close! fd)))
-  #!void)
-
-;; ============================================================================
-;; Non-Blocking Async TCP Listener & Stream (Native fiber-select Endpoints)
-;; ============================================================================
-
-(define-type fiber-tcp-listener
-  id: 8B1F3A70-9C24-4D6B-A5E1-F1B000000032
-  constructor: %make-fiber-tcp-listener
-  predicate: fiber-tcp-listener?
-  (fd     %ftcpl-fd)
-  (port   %ftcpl-port)
-  (sched  %ftcpl-sched)
-  (closed %ftcpl-closed))  ;; fxatom: 0=OPEN, 1=CLOSED
-
-(define-type fiber-tcp-stream
-  id: 8B1F3A70-9C24-4D6B-A5E1-F1B000000033
-  constructor: %make-fiber-tcp-stream
-  predicate: fiber-tcp-stream?
-  (fd     %ftcps-fd)
-  (sched  %ftcps-sched)
-  (closed %ftcps-closed))  ;; fxatom: 0=OPEN, 1=CLOSED
-
-(define (fiber-tcp-listen host port #!optional (backlog 128))
-  (if (not (string? host))
-      (error "fiber-tcp-listen: expected host string" host))
-  (if (or (not (fixnum? port)) (fx< port 0) (fx> port 65535))
-      (error "fiber-tcp-listen: expected port 0..65535" port))
-  (if (or (not (fixnum? backlog)) (fx< backlog 1))
-      (error "fiber-tcp-listen: expected positive backlog" backlog))
-  (let* ((ctx (%current-wctx))
-         (sched (%wctx-sched ctx))
-         (res (%io-c-tcp-listen host port backlog))
-         (fd (s32vector-ref res 0))
-         (bport (s32vector-ref res 1)))
-    (if (fx< fd 0)
-        (error "fiber-tcp-listen: failed to bind/listen" host port))
-    (%make-fiber-tcp-listener fd bport sched (%make-fxatom 0))))
-
-(define (fiber-tcp-listener-port listener)
-  (if (not (fiber-tcp-listener? listener))
-      (error "fiber-tcp-listener-port: expected fiber-tcp-listener" listener))
-  (%ftcpl-port listener))
-
-(define (fiber-tcp-listener-closed? listener)
-  (if (not (fiber-tcp-listener? listener))
-      (error "fiber-tcp-listener-closed?: expected fiber-tcp-listener" listener))
-  (not (fx= (%fxatom-load-acq (%ftcpl-closed listener)) 0)))
-
-(define (fiber-tcp-listener-close! listener)
-  (if (not (fiber-tcp-listener? listener))
-      (error "fiber-tcp-listener-close!: expected fiber-tcp-listener" listener))
-  (if (fx= (%fxatom-cas-seq! (%ftcpl-closed listener) 0 1) 0)
-      (%io-close-fd! (%ftcpl-sched listener) (%ftcpl-fd listener)))
-  #!void)
-
-;; Non-blocking accept helper for fiber-select: returns `fiber-tcp-stream`,
-;; `#!eof` iff listener is closed, or `empty` on EAGAIN.
-(define (%ftcp-try-accept! listener empty)
-  (if (not (fx= (%fxatom-load-acq (%ftcpl-closed listener)) 0))
-      #!eof
-      (let ((cfd (%io-c-tcp-accept-nb (%ftcpl-fd listener))))
-        (cond
-          ((fx>= cfd 0)
-           (%make-fiber-tcp-stream cfd (%ftcpl-sched listener) (%make-fxatom 0)))
-          ((fx= cfd -1)
-           (if (not (fx= (%fxatom-load-acq (%ftcpl-closed listener)) 0))
-               #!eof
-               empty))
-          (else
-           (if (not (fx= (%fxatom-load-acq (%ftcpl-closed listener)) 0))
-               #!eof
-               (error "fiber-tcp-accept!: accept failed" (fx- -2 cfd))))))))
-
-(define (fiber-tcp-accept! listener #!optional (timeout-secs #f) (timeout-val #f))
-  (if (not (fiber-tcp-listener? listener))
-      (error "fiber-tcp-accept!: expected fiber-tcp-listener" listener))
-  (if (and timeout-secs (or (not (real? timeout-secs)) (< timeout-secs 0)))
-      (error "fiber-tcp-accept!: expected non-negative real timeout or #f" timeout-secs))
-  (let ((deadline (if timeout-secs (+ (real-time) timeout-secs) #f))
-        (sched (%ftcpl-sched listener))
-        (fd (%ftcpl-fd listener))
-        (closed (%ftcpl-closed listener))
-        (empty-tag (list 'tcp-eagain)))
-    (let lp ()
-      (let* ((seen-gen (%io-peek-gen-acq sched fd #f))
-             (r (%ftcp-try-accept! listener empty-tag)))
-        (if (eq? r empty-tag)
-            (if (%io-wait-fd-edge! sched fd #f seen-gen deadline closed)
-                (lp)
-                (if (not (fx= (%fxatom-load-acq closed) 0))
-                    #!eof
-                    timeout-val))
-            r)))))
-
-(define (fiber-tcp-connect! host port #!optional (timeout-secs #f) (timeout-val #f))
-  (if (not (string? host))
-      (error "fiber-tcp-connect!: expected host string" host))
-  (if (or (not (fixnum? port)) (fx< port 1) (fx> port 65535))
-      (error "fiber-tcp-connect!: expected port 1..65535" port))
-  (if (and timeout-secs (or (not (real? timeout-secs)) (< timeout-secs 0)))
-      (error "fiber-tcp-connect!: expected non-negative real timeout or #f" timeout-secs))
-  (let* ((ctx (%current-wctx))
-         (sched (%wctx-sched ctx))
-         (deadline (if timeout-secs (+ (real-time) timeout-secs) #f))
-         (res (%io-c-tcp-connect-nb host port))
-         (fd (s32vector-ref res 0))
-         (st (s32vector-ref res 1)))
-    (cond
-      ((fx< fd 0)
-       (error "fiber-tcp-connect!: connect failed" host port st))
-      ((fx= st 0)
-       (%make-fiber-tcp-stream fd sched (%make-fxatom 0)))
-      (else
-       ;; EINPROGRESS: await writable readiness, then verify SO_ERROR == 0
-       (if (%io-wait-fd! fd #t deadline)
-           (let ((err (%io-c-fd-so-error fd)))
-             (if (fx= err 0)
-                 (%make-fiber-tcp-stream fd sched (%make-fxatom 0))
-                 (begin
-                   (%io-close-fd! sched fd)
-                   (error "fiber-tcp-connect!: async connect failed" host port err))))
-           (begin
-             (%io-close-fd! sched fd)
-             timeout-val))))))
-
-(define (fiber-tcp-stream-closed? stream)
-  (if (not (fiber-tcp-stream? stream))
-      (error "fiber-tcp-stream-closed?: expected fiber-tcp-stream" stream))
-  (not (fx= (%fxatom-load-acq (%ftcps-closed stream)) 0)))
-
-(define (fiber-tcp-close! stream)
-  (if (not (fiber-tcp-stream? stream))
-      (error "fiber-tcp-close!: expected fiber-tcp-stream" stream))
-  (if (fx= (%fxatom-cas-seq! (%ftcps-closed stream) 0 1) 0)
-      (%io-close-fd! (%ftcps-sched stream) (%ftcps-fd stream)))
-  #!void)
-
-;; Non-blocking chunk read helper for `fiber-select` on `fiber-tcp-stream`:
-;; returns a `u8vector` of 1..4096 bytes, `#!eof` on peer EOF/local close,
-;; or `empty` on EAGAIN.
-(define (%ftcp-try-read-chunk! stream empty)
-  (if (not (fx= (%fxatom-load-acq (%ftcps-closed stream)) 0))
-      #!eof
-      (let* ((buf (make-u8vector 4096))
-             (n (%io-c-fd-read-nb (%ftcps-fd stream) buf 0 4096)))
-        (cond
-          ((fx> n 0)
-           (if (fx= n 4096) buf (subu8vector buf 0 n)))
-          ((fx= n 0) #!eof)
-          ((fx= n -1)
-           (if (not (fx= (%fxatom-load-acq (%ftcps-closed stream)) 0))
-               #!eof
-               empty))
-          (else
-           (if (not (fx= (%fxatom-load-acq (%ftcps-closed stream)) 0))
-               #!eof
-               (error "fiber-tcp-read!: read failed" (fx- -2 n))))))))
-
-(define (fiber-tcp-read! stream u8 #!optional (start 0) (end #f) (timeout-secs #f) (timeout-val #f))
-  (if (not (fiber-tcp-stream? stream))
-      (error "fiber-tcp-read!: expected fiber-tcp-stream" stream))
-  (if (not (u8vector? u8))
-      (error "fiber-tcp-read!: expected u8vector" u8))
-  (let* ((ulen (u8vector-length u8))
-         (e (if end end ulen)))
-    (if (or (not (fixnum? start)) (not (fixnum? e)) (fx< start 0) (fx> e ulen) (fx> start e))
-        (error "fiber-tcp-read!: invalid slice bounds" start e))
-    (if (and timeout-secs (or (not (real? timeout-secs)) (< timeout-secs 0)))
-        (error "fiber-tcp-read!: expected non-negative real timeout or #f" timeout-secs))
-    (cond
-      ((fx= start e) 0)
-      ((not (fx= (%fxatom-load-acq (%ftcps-closed stream)) 0)) 0)
-      (else
-       (let ((deadline (if timeout-secs (+ (real-time) timeout-secs) #f))
-             (sched (%ftcps-sched stream))
-             (fd (%ftcps-fd stream))
-             (closed (%ftcps-closed stream)))
-         (let lp ()
-           (if (not (fx= (%fxatom-load-acq closed) 0))
-               0
-               (let* ((seen-gen (%io-peek-gen-acq sched fd #f))
-                      (n (%io-c-fd-read-nb fd u8 start e)))
-                 (cond
-                   ((fx>= n 0) n)
-                   ((fx= n -1)
-                    (if (%io-wait-fd-edge! sched fd #f seen-gen deadline closed)
-                        (lp)
-                        (if (not (fx= (%fxatom-load-acq closed) 0))
-                            0
-                            timeout-val)))
-                   (else
-                    (if (not (fx= (%fxatom-load-acq closed) 0))
-                        0
-                        (error "fiber-tcp-read!: read failed" (fx- -2 n)))))))))))))
-
-(define (fiber-tcp-write! stream u8 #!optional (start 0) (end #f) (timeout-secs #f) (timeout-val #f))
-  (if (not (fiber-tcp-stream? stream))
-      (error "fiber-tcp-write!: expected fiber-tcp-stream" stream))
-  (if (not (u8vector? u8))
-      (error "fiber-tcp-write!: expected u8vector" u8))
-  (let* ((ulen (u8vector-length u8))
-         (e (if end end ulen)))
-    (if (or (not (fixnum? start)) (not (fixnum? e)) (fx< start 0) (fx> e ulen) (fx> start e))
-        (error "fiber-tcp-write!: invalid slice bounds" start e))
-    (if (and timeout-secs (or (not (real? timeout-secs)) (< timeout-secs 0)))
-        (error "fiber-tcp-write!: expected non-negative real timeout or #f" timeout-secs))
-    (cond
-      ((fx= start e) 0)
-      ((not (fx= (%fxatom-load-acq (%ftcps-closed stream)) 0))
-       (error "fiber-tcp-write!: stream is closed" stream))
-      (else
-       (let ((deadline (if timeout-secs (+ (real-time) timeout-secs) #f))
-             (sched (%ftcps-sched stream))
-             (fd (%ftcps-fd stream))
-             (closed (%ftcps-closed stream)))
-         (let lp ()
-           (if (not (fx= (%fxatom-load-acq closed) 0))
-               (error "fiber-tcp-write!: stream is closed" stream)
-               (let* ((seen-gen (%io-peek-gen-acq sched fd #t))
-                      (n (%io-c-fd-write-nb fd u8 start e)))
-                 (cond
-                   ((fx>= n 0) n)
-                   ((fx= n -1)
-                    (if (%io-wait-fd-edge! sched fd #t seen-gen deadline closed)
-                        (lp)
-                        timeout-val))
-                   (else
-                    (error "fiber-tcp-write!: write failed" (fx- -2 n))))))))))))
-
-(define (fiber-tcp-write-all! stream u8 #!optional (start 0) (end #f) (timeout-secs #f) (timeout-val #f))
-  (if (not (fiber-tcp-stream? stream))
-      (error "fiber-tcp-write-all!: expected fiber-tcp-stream" stream))
-  (if (not (u8vector? u8))
-      (error "fiber-tcp-write-all!: expected u8vector" u8))
-  (let* ((ulen (u8vector-length u8))
-         (e (if end end ulen)))
-    (if (or (not (fixnum? start)) (not (fixnum? e)) (fx< start 0) (fx> e ulen) (fx> start e))
-        (error "fiber-tcp-write-all!: invalid slice bounds" start e))
-    (if (and timeout-secs (or (not (real? timeout-secs)) (< timeout-secs 0)))
-        (error "fiber-tcp-write-all!: expected non-negative real timeout or #f" timeout-secs))
-    (let ((deadline (if timeout-secs (+ (real-time) timeout-secs) #f))
-          (to-sent (list 'tcp-wa-to)))
-      (let lp ((pos start))
-        (if (fx>= pos e)
-            (fx- e start)
-            (let ((rem (if deadline (max 0.0 (- deadline (real-time))) #f)))
-              (if (and deadline (<= rem 0.0))
-                  timeout-val
-                  (let ((n (fiber-tcp-write! stream u8 pos e rem to-sent)))
-                    (if (eq? n to-sent)
-                        timeout-val
-                        (if (fx= n 0)
-                            (error "fiber-tcp-write-all!: short zero write" stream)
-                            (lp (fx+ pos n))))))))))))
-
-(define (with-fiber-tcp-listener host port proc #!optional (backlog 128))
-  (if (not (procedure? proc))
-      (error "with-fiber-tcp-listener: expected procedure" proc))
-  (let ((ln (fiber-tcp-listen host port backlog)))
-    (with-finally
-     (lambda () (proc ln))
-     (lambda () (fiber-tcp-listener-close! ln)))))
-
-(define (with-fiber-tcp-stream stream proc)
-  (if (not (fiber-tcp-stream? stream))
-      (error "with-fiber-tcp-stream: expected fiber-tcp-stream" stream))
-  (if (not (procedure? proc))
-      (error "with-fiber-tcp-stream: expected procedure" proc))
-  (with-finally
-   (lambda () (proc stream))
-   (lambda () (fiber-tcp-close! stream))))
 
 ;;;============================================================================

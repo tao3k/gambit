@@ -90,7 +90,12 @@
   (blocking-lock  %sched-blocking-lock)  ;; fxatom spinlock for lazy blocking pool init
   (blocking       %sched-blocking %sched-blocking-set!) ;; lazy %blocking-pool or #f
   (io-lock        %sched-io-lock)        ;; fxatom spinlock for lazy async I/O reactor init
-  (io             %sched-io %sched-io-set!)) ;; lazy %io-reactor or #f
+  (io             %sched-io %sched-io-set!) ;; lazy %io-reactor or #f
+  (ext-spawned    %sched-ext-spawned)    ;; fxatom root/external spawn counter (keeps spawned-vec owner-only)
+  (persistent?    %sched-persistent?)    ;; #t for make-fiber-runtime, #f for one-shot run-fibers
+  (shutdown       %sched-shutdown)       ;; fxatom (0=OPEN, 1=SHUTDOWN) for persistent runtime
+  (epoch-seq      %sched-epoch-seq)      ;; monotonic fxatom (even 2k=IDLE, odd 2k+1=RUNNING; ABA-immune)
+  (epoch-parker   %sched-epoch-parker))  ;; dedicated OS parker waking block-on callers
 
 (define-type %worker-ctx
   id: 8B1F3A70-9C24-4D6B-A5E1-F1B000000002
@@ -267,7 +272,7 @@
                      (fx+ c (%fxatom-load-acq (##vector-ref cvec i))))
               (begin
                 (%seq-cst-fence!)
-                (let sloop ((j 0) (s 0))
+                (let sloop ((j 0) (s (%fxatom-load-acq (%sched-ext-spawned sched))))
                   (if (fx< j w)
                       (sloop (fx+ j 1)
                              (fx+ s (%fxatom-load-acq (##vector-ref svec j))))

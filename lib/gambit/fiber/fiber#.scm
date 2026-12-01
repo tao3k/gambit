@@ -14,6 +14,13 @@
 (##namespace ("gambit/fiber#"
 
 run-fibers
+make-fiber-runtime
+fiber-runtime?
+fiber-runtime-workers
+fiber-runtime-closed?
+fiber-runtime-block-on
+fiber-runtime-shutdown!
+with-fiber-runtime
 with-nursery
 with-nursery-timeout
 with-finally
@@ -277,7 +284,9 @@ fiber-io-fd-wait-readable!
 fiber-io-fd-wait-writable!
 fiber-pipe
 fiber-fd-read!
+fiber-fd-read-exact!
 fiber-fd-write!
+fiber-fd-write-all!
 fiber-fd-close!
 fiber-tcp-listener?
 fiber-tcp-stream?
@@ -289,8 +298,11 @@ fiber-tcp-accept!
 fiber-tcp-connect!
 fiber-tcp-stream-closed?
 fiber-tcp-read!
+fiber-tcp-read-exact!
+fiber-tcp-readv!
 fiber-tcp-write!
 fiber-tcp-write-all!
+fiber-tcp-writev!
 fiber-tcp-close!
 with-fiber-tcp-listener
 with-fiber-tcp-stream

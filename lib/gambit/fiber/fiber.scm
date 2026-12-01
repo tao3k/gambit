@@ -34,8 +34,10 @@
 ;;;   - pool.scm         (gambit/fiber/sync#)         bounded worker pool
 ;;;   - joinset.scm      (gambit/fiber/sync#)         structured dynamic task set
 ;;;   - blocking.scm     (gambit/fiber/blocking#)     lazy bounded OS blocking-offload pool
-;;;   - io.scm           (gambit/fiber/io#)           non-blocking kqueue/epoll/poll async I/O & TCP
-;;;   - scheduler.scm    (gambit/fiber/scheduler#)    work-stealing trampoline & run-fibers
+;;;   - io.scm           (gambit/fiber/io#)           pure-C single-lease kqueue/epoll/poll reactor & FD slab FFI
+;;;   - io-reactor.scm   (gambit/fiber/io#)           64-stripe async I/O reactor, Dekker parkers, pipes & FD I/O
+;;;   - io-tcp.scm       (gambit/fiber/io#)           async TCP listener/stream, vectored readv/writev & select endpoints
+;;;   - scheduler.scm    (gambit/fiber/scheduler#)    work-stealing trampoline, run-fibers & persistent fiber-runtime
 
 (##supply-module gambit/fiber)
 
@@ -118,6 +120,8 @@
 (##include "joinset.scm")
 (##include "blocking.scm")
 (##include "io.scm")
+(##include "io-reactor.scm")
+(##include "io-tcp.scm")
 (##include "scheduler.scm")
 
 ;;;============================================================================
