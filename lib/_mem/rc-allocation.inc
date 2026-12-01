@@ -417,7 +417,11 @@ static ___BOOL store_rc_root(___processor_state ps, void *ptr,
     if (old_val != value)
       {
         if (___MEM_ALLOCATED(value))
-          ps->mem.local_young_escaped_ = 1;
+          {
+            ps->mem.local_young_escaped_ = 1;
+            if (ps->mem.local_still_escaped_ == 0)
+              ps->mem.local_still_escaped_ = 1;
+          }
         *cell = value;
         ___RC_UNLOCK(d);
         if (___EXPECT_FALSE(ps->mem.satb_active_ != 0) && ___MEM_ALLOCATED(old_val))

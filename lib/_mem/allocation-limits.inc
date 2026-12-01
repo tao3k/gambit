@@ -443,26 +443,12 @@ ___PSDKR)
         {
           words_prev_msections += alloc_heap_ptr-alloc_heap_start;
           set_heap_msection (___ps, heap_ms);
-          if (___ps->mem.local_still_escaped_ == 0)
-            ___ps->mem.local_still_escaped_ = 1;
-          ___ps->mem.local_young_escaped_ = 0;
-          ___ps->mem.wb_last_card_lo_ = 0;
-          ___ps->mem.wb_young_lo_ = 0;
-          ___ps->mem.wb_young_span_ = 0;
         }
       else
         {
           ALLOC_MEM_LOCK();
           if (compute_free_heap_space_approximately() >= ___MSECTION_SIZE)
-            {
-              next_heap_msection_without_locking (___ps);
-              if (___ps->mem.local_still_escaped_ == 0)
-                ___ps->mem.local_still_escaped_ = 1;
-              ___ps->mem.local_young_escaped_ = 0;
-              ___ps->mem.wb_last_card_lo_ = 0;
-              ___ps->mem.wb_young_lo_ = 0;
-              ___ps->mem.wb_young_span_ = 0;
-            }
+            next_heap_msection_without_locking (___ps);
           ALLOC_MEM_UNLOCK();
         }
     }
@@ -1518,15 +1504,6 @@ ___PSDKR)
       {
         words_prev_msections += alloc_heap_ptr-alloc_heap_start;
         set_heap_msection (___ps, ms);
-        /* Brand-new empty msection has zero escaped movable objects; clear
-         * write-barrier bypass caches so any escape out of the new msection
-         * enters the slow path, while keeping young_still_objs_ untouched. */
-        if (___ps->mem.local_still_escaped_ == 0)
-          ___ps->mem.local_still_escaped_ = 1;
-        ___ps->mem.local_young_escaped_ = 0;
-        ___ps->mem.wb_last_card_lo_ = 0;
-        ___ps->mem.wb_young_lo_ = 0;
-        ___ps->mem.wb_young_span_ = 0;
       }
     else
       {
@@ -1548,15 +1525,7 @@ ___PSDKR)
                 return 1;
               }
             if (___gc_resume_heap_needs_refill(alloc_heap_ptr,alloc_heap_limit,___MSECTION_FUDGE))
-              {
-                next_heap_msection_without_locking (___ps);
-                if (___ps->mem.local_still_escaped_ == 0)
-                  ___ps->mem.local_still_escaped_ = 1;
-                ___ps->mem.local_young_escaped_ = 0;
-                ___ps->mem.wb_last_card_lo_ = 0;
-                ___ps->mem.wb_young_lo_ = 0;
-                ___ps->mem.wb_young_span_ = 0;
-              }
+              next_heap_msection_without_locking (___ps);
 
             ALLOC_MEM_UNLOCK();
           }

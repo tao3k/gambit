@@ -844,6 +844,25 @@ ___HIDDEN void set_heap_msection
 ___processor_state ___ps;
 ___msection *ms;)
 {
+  /* Replacing a non-empty nursery section (or switching sections while
+   * young_still_objs_ exist) leaves prior young movable objects outside the
+   * new [alloc_heap_start, alloc_heap_limit) span. Latch local_still_escaped_
+   * so local nursery GC never sweeps young still objects still referenced from
+   * prior young sections, and clear write-barrier bypass caches for the fresh
+   * empty section. */
+  if (heap_msection != 0 &&
+      (alloc_heap_ptr > alloc_heap_start ||
+       (___ps->context != 0 && ___ps->context->hp > alloc_heap_start) ||
+       ___ps->mem.young_still_objs_ != 0))
+    {
+      if (___ps->mem.local_still_escaped_ == 0)
+        ___ps->mem.local_still_escaped_ = 1;
+    }
+  ___ps->mem.local_young_escaped_ = 0;
+  ___ps->mem.wb_last_card_lo_ = 0;
+  ___ps->mem.wb_young_lo_ = 0;
+  ___ps->mem.wb_young_span_ = 0;
+
   section_claim_at(ms,tospace_offset)->heap_used=1;
   heap_msection = ms;
 

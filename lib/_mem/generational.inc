@@ -375,7 +375,9 @@ static inline void still_mark_dirty_slot
 
   if ((flags & ___STILL_FLAG_YOUNG) != 0)
     {
-      if (cache_last_card && ___ps != 0 && ___ps->mem.local_young_escaped_ != 0)
+      if (cache_last_card && ___ps != 0 &&
+          ___ps->mem.local_young_escaped_ != 0 &&
+          ___ps->mem.local_still_escaped_ != 0)
         {
           ___ps->mem.wb_young_lo_ = ___CAST(___UWORD, body);
           ___ps->mem.wb_young_span_ = ___CAST(___UWORD, ___HD_WORDS(head)) * ___WS;

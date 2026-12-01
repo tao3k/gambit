@@ -396,7 +396,7 @@
      size_t ___len = (size_t)(___INT(___ARG4) - ___INT(___ARG3));
      ssize_t ___n;
      do {
-#ifdef MSG_NOSIGNAL
+#if defined(MSG_NOSIGNAL) && !defined(SO_NOSIGPIPE)
        ___n = send(___INT(___ARG1), ___buf, ___len, MSG_NOSIGNAL);
        if (___n < 0 && errno == ENOTSOCK) {
          ___n = write(___INT(___ARG1), ___buf, ___len);
@@ -462,7 +462,7 @@
      while (___pos < ___end) {
        ssize_t ___n;
        do {
-#ifdef MSG_NOSIGNAL
+#if defined(MSG_NOSIGNAL) && !defined(SO_NOSIGPIPE)
          ___n = send(___fd, ___base + ___pos, (size_t)(___end - ___pos), MSG_NOSIGNAL);
          if (___n < 0 && errno == ENOTSOCK) {
            ___n = write(___fd, ___base + ___pos, (size_t)(___end - ___pos));
@@ -536,7 +536,7 @@
      size_t ___len = (size_t)(___INT(___ARG5) - ___INT(___ARG4));
      ssize_t ___n;
      do {
-#ifdef MSG_NOSIGNAL
+#if defined(MSG_NOSIGNAL) && !defined(SO_NOSIGPIPE)
        ___n = send(___fd, ___buf, ___len, MSG_NOSIGNAL);
        if (___n < 0 && errno == ENOTSOCK) {
          ___n = write(___fd, ___buf, ___len);
@@ -622,7 +622,7 @@
      while (___pos < ___end) {
        ssize_t ___n;
        do {
-#ifdef MSG_NOSIGNAL
+#if defined(MSG_NOSIGNAL) && !defined(SO_NOSIGPIPE)
          ___n = send(___fd, ___base + ___pos, (size_t)(___end - ___pos), MSG_NOSIGNAL);
          if (___n < 0 && errno == ENOTSOCK) {
            ___n = write(___fd, ___base + ___pos, (size_t)(___end - ___pos));
@@ -689,7 +689,7 @@
            if (___dst) ___seen = (int)(__atomic_load_n(&___dst->w_gen, __ATOMIC_ACQUIRE) & 0x3fffffffu);
            ssize_t ___wn;
            do {
-#ifdef MSG_NOSIGNAL
+#if defined(MSG_NOSIGNAL) && !defined(SO_NOSIGPIPE)
              ___wn = send(___dfd, ___buf + ___rpos, (size_t)___rlen, MSG_NOSIGNAL);
              if (___wn < 0 && errno == ENOTSOCK) {
                ___wn = write(___dfd, ___buf + ___rpos, (size_t)___rlen);
@@ -734,7 +734,7 @@
          if (___dst) ___seen = (int)(__atomic_load_n(&___dst->w_gen, __ATOMIC_ACQUIRE) & 0x3fffffffu);
          ssize_t ___wn;
          do {
-#ifdef MSG_NOSIGNAL
+#if defined(MSG_NOSIGNAL) && !defined(SO_NOSIGPIPE)
            ___wn = send(___dfd, ___buf + ___rpos, (size_t)___rlen, MSG_NOSIGNAL);
            if (___wn < 0 && errno == ENOTSOCK) {
              ___wn = write(___dfd, ___buf + ___rpos, (size_t)___rlen);
