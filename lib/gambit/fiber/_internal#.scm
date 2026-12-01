@@ -753,6 +753,7 @@
   %io-c-fd-write-gen-nb
   %io-c-fd-read-exact-gen-nb
   %io-c-fd-write-all-gen-nb
+  %io-c-fd-copy-nb!
   %io-c-fd-readv-nb
   %io-c-fd-writev-nb
   %io-c-fd-close!
@@ -761,11 +762,16 @@
   %io-c-pipe
   %io-c-udp-bind
   %io-c-udp-send-to-nb
+  %io-c-udp-send-to-gen-nb
+  %io-c-udp-send-to-ip4-gen-nb
   %io-c-udp-recv-from-nb
+  %io-c-udp-recv-from-gen-nb
   %io-c-ip-meta->string
   %io-c-udp-connect!
   %io-c-udp-send-nb
+  %io-c-udp-send-gen-nb
   %io-c-udp-recv-nb
+  %io-c-udp-recv-gen-nb
   %io-c-unix-listen
   %io-c-unix-accept-nb
   %io-c-unix-connect-nb
@@ -905,6 +911,12 @@
   %io-any-write-all!
   %io-any-shutdown-write!
   %io-rem-timeout
+  %BUF-TO-TAG
+  %io-raw-fd-info
+  %io-raw-closed?
+  %io-raw-src-read!
+  %io-raw-dst-write-all!
+  %io-fd-copy-fused!
   %fbr-read-delim!
   %io-parse-dns-records
   %make-fiber-process

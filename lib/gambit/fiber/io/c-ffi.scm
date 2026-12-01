@@ -652,6 +652,122 @@
     pvec fd u8 start end ctx)
    -2))
 
+;; Fused single-C-call non-blocking FD-to-FD copy loop with dual-FD Dekker
+;; snapshots and exact partial-write byte conservation.
+;; `state` is an s32vector(3): [0]=rem_pos, [1]=rem_len, [2]=written_this_call.
+;; Returns:
+;;    0       : clean src EOF with rem_len == 0
+;;    1       : chunk budget reached (continue loop)
+;;   -1       : src read EAGAIN (ctx.picked-n holds src seen r_gen)
+;;   -2       : dst write EAGAIN (ctx.picked-n holds dst seen w_gen; rem preserved)
+;;  <=-10     : error (-10 - errno for src read, -10000 - errno for dst write)
+(define (%io-c-fd-copy-nb! pvec src-fd dst-fd u8 cap state ctx)
+  (macro-if-c-compiled
+   (##c-code
+    "fiber_io_reactor_t *___r = (___ARG1 != ___FAL)
+       ? (fiber_io_reactor_t *)(uintptr_t)(___CAST(___U64*, ___BODY_AS(___ARG1, ___tU64VECTOR)))[0]
+       : NULL;
+     int ___sfd = ___INT(___ARG2);
+     int ___dfd = ___INT(___ARG3);
+     ___U8 *___buf = ___CAST(___U8*, ___BODY_AS(___ARG4, ___tU8VECTOR));
+     int ___cap = ___INT(___ARG5);
+     ___S32 *___st = ___CAST(___S32*, ___BODY_AS(___ARG6, ___tS32VECTOR));
+     int ___rpos = (int)___st[0];
+     int ___rlen = (int)___st[1];
+     int ___tot = 0;
+     int ___rc = 1;
+     int ___seen = -1;
+     int ___done = 0;
+     fiber_io_fd_state_t *___sst = ___r ? fiber_io_fd_state_get(___r, ___sfd, 0) : NULL;
+     fiber_io_fd_state_t *___dst = ___r ? fiber_io_fd_state_get(___r, ___dfd, 0) : NULL;
+     for (int ___iter = 0; ___iter < 16 && ___tot < 1048576 && !___done; ___iter++) {
+       if (___rlen > 0) {
+         while (___rlen > 0) {
+           if (___dst) ___seen = (int)(__atomic_load_n(&___dst->w_gen, __ATOMIC_ACQUIRE) & 0x3fffffffu);
+           ssize_t ___wn;
+           do {
+#ifdef MSG_NOSIGNAL
+             ___wn = send(___dfd, ___buf + ___rpos, (size_t)___rlen, MSG_NOSIGNAL);
+             if (___wn < 0 && errno == ENOTSOCK) {
+               ___wn = write(___dfd, ___buf + ___rpos, (size_t)___rlen);
+             }
+#else
+             ___wn = write(___dfd, ___buf + ___rpos, (size_t)___rlen);
+#endif
+           } while (___wn < 0 && errno == EINTR);
+           if (___wn > 0) {
+             ___rpos += (int)___wn;
+             ___rlen -= (int)___wn;
+             ___tot += (int)___wn;
+           } else if (___wn == 0) {
+             ___rc = -10000; ___done = 1; break;
+           } else if (errno == EAGAIN || errno == EWOULDBLOCK) {
+             ___rc = -2; ___done = 1; break;
+           } else {
+             ___rc = -10000 - errno; ___done = 1; break;
+           }
+         }
+         if (___done) break;
+         ___rpos = 0;
+       }
+       if (___sst) ___seen = (int)(__atomic_load_n(&___sst->r_gen, __ATOMIC_ACQUIRE) & 0x3fffffffu);
+       ssize_t ___rn;
+       do {
+         ___rn = read(___sfd, ___buf, (size_t)___cap);
+       } while (___rn < 0 && errno == EINTR);
+       if (___rn > 0) {
+         ___rpos = 0;
+         ___rlen = (int)___rn;
+       } else if (___rn == 0) {
+         ___rc = 0; ___done = 1; break;
+       } else if (errno == EAGAIN || errno == EWOULDBLOCK) {
+         ___rc = -1; ___done = 1; break;
+       } else {
+         ___rc = -10 - errno; ___done = 1; break;
+       }
+     }
+     if (!___done) {
+       while (___rlen > 0) {
+         if (___dst) ___seen = (int)(__atomic_load_n(&___dst->w_gen, __ATOMIC_ACQUIRE) & 0x3fffffffu);
+         ssize_t ___wn;
+         do {
+#ifdef MSG_NOSIGNAL
+           ___wn = send(___dfd, ___buf + ___rpos, (size_t)___rlen, MSG_NOSIGNAL);
+           if (___wn < 0 && errno == ENOTSOCK) {
+             ___wn = write(___dfd, ___buf + ___rpos, (size_t)___rlen);
+           }
+#else
+           ___wn = write(___dfd, ___buf + ___rpos, (size_t)___rlen);
+#endif
+         } while (___wn < 0 && errno == EINTR);
+         if (___wn > 0) {
+           ___rpos += (int)___wn;
+           ___rlen -= (int)___wn;
+           ___tot += (int)___wn;
+         } else if (___wn == 0) {
+           ___rc = -10000; break;
+         } else if (errno == EAGAIN || errno == EWOULDBLOCK) {
+           ___rc = -2; break;
+         } else {
+           ___rc = -10000 - errno; break;
+         }
+       }
+       if (___rlen == 0) ___rpos = 0;
+     }
+     ___st[0] = (___S32)___rpos;
+     ___st[1] = (___S32)___rlen;
+     ___st[2] = (___S32)___tot;
+     if (___rc == -1 || ___rc == -2) {
+       ___WORD *___cf = ___BODY_AS(___ARG7, ___tSTRUCTURE);
+       if (___EXPECT_FALSE(___ps->mem.satb_active_ != 0)) {
+         ___GC_WRITE_BARRIER(___ps, ___ARG7, &___cf[16], ___FIX(___seen));
+       }
+       ___WORD_STORE_RELAXED(&___cf[16], ___FIX(___seen));
+     }
+     ___RESULT = ___FIX(___rc);"
+    pvec src-fd dst-fd u8 cap state ctx)
+   -10))
+
 ;; Non-blocking POSIX readv(2) scatter read across vecs[idx .. idx + cnt)
 ;; with byte offset `first-off` into vecs[idx] (cnt <= 64, 0 heap allocation).
 (define (%io-c-fd-readv-nb fd vecs idx cnt first-off)
@@ -998,6 +1114,232 @@
     fd u8 start end)
    -2))
 
+;; Fused single-C-call Dekker peek_gen(ACQUIRE) + non-blocking UDP ops.
+;; Snapshots C-slab r_gen/w_gen BEFORE the syscall; stores seen_gen (fixnum)
+;; into ctx.picked-n (slot 16) ONLY on EAGAIN (-1).
+(define (%io-c-udp-send-to-gen-nb pvec fd u8 start end host port ctx)
+  (macro-if-c-compiled
+   (##c-code
+    "int ___fd = ___INT(___ARG2);
+     int ___seen = -1;
+     if (___ARG1 != ___FAL) {
+       fiber_io_reactor_t *___r = (fiber_io_reactor_t *)(uintptr_t)(___CAST(___U64*, ___BODY_AS(___ARG1, ___tU64VECTOR)))[0];
+       fiber_io_fd_state_t *___st = fiber_io_fd_state_get(___r, ___fd, 0);
+       if (___st) ___seen = (int)(__atomic_load_n(&___st->w_gen, __ATOMIC_ACQUIRE) & 0x3fffffffu);
+     }
+     const ___U8 *___buf = ___CAST(const ___U8*, ___BODY_AS(___ARG3, ___tU8VECTOR)) + ___INT(___ARG4);
+     size_t ___len = (size_t)(___INT(___ARG5) - ___INT(___ARG4));
+     ___WORD ___hlen = ___INT(___STRINGLENGTH(___ARG6));
+     int ___port = ___INT(___ARG7);
+     struct sockaddr_storage ___ss;
+     socklen_t ___slen = 0;
+     int ___fam = AF_INET, ___ok = 0;
+     if (___hlen > 0 && ___hlen < 64) {
+       char ___hbuf[64];
+       for (___WORD ___i = 0; ___i < ___hlen; ___i++) {
+         ___hbuf[___i] = (char)___ORD(___STRINGREF(___ARG6, ___FIX(___i)));
+       }
+       ___hbuf[___hlen] = '\\0';
+       if (___hlen == 9 && memcmp(___hbuf, \"127.0.0.1\", 9) == 0) {
+         struct sockaddr_in *___s4 = (struct sockaddr_in *)&___ss;
+         memset(___s4, 0, sizeof(*___s4));
+         ___s4->sin_family = AF_INET;
+         ___s4->sin_port = htons((uint16_t)___port);
+         ___s4->sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+         ___slen = sizeof(*___s4);
+         ___ok = 1;
+       } else {
+         ___ok = fiber_parse_sockaddr(___hbuf, ___port, 0, &___ss, &___slen, &___fam, NULL);
+       }
+     }
+     if (!___ok) {
+       ___RESULT = ___FIX(-2 - EINVAL);
+     } else {
+       ssize_t ___n;
+       do {
+#ifdef MSG_NOSIGNAL
+         ___n = sendto(___fd, ___buf, ___len, MSG_NOSIGNAL,
+                       (struct sockaddr *)&___ss, ___slen);
+#else
+         ___n = sendto(___fd, ___buf, ___len, 0,
+                       (struct sockaddr *)&___ss, ___slen);
+#endif
+       } while (___n < 0 && errno == EINTR);
+       if (___n >= 0) {
+         ___RESULT = ___FIX((int)___n);
+       } else if (errno == EAGAIN || errno == EWOULDBLOCK) {
+         ___WORD *___cf = ___BODY_AS(___ARG8, ___tSTRUCTURE);
+         if (___EXPECT_FALSE(___ps->mem.satb_active_ != 0)) {
+           ___GC_WRITE_BARRIER(___ps, ___ARG8, &___cf[16], ___FIX(___seen));
+         }
+         ___WORD_STORE_RELAXED(&___cf[16], ___FIX(___seen));
+         ___RESULT = ___FIX(-1);
+       } else {
+         ___RESULT = ___FIX(-2 - errno);
+       }
+     }"
+    pvec fd u8 start end host port ctx)
+   -2))
+
+(define (%io-c-udp-send-to-ip4-gen-nb pvec fd u8 start end ip-s32 port ctx)
+  (macro-if-c-compiled
+   (##c-code
+    "int ___fd = ___INT(___ARG2);
+     int ___seen = -1;
+     if (___ARG1 != ___FAL) {
+       fiber_io_reactor_t *___r = (fiber_io_reactor_t *)(uintptr_t)(___CAST(___U64*, ___BODY_AS(___ARG1, ___tU64VECTOR)))[0];
+       fiber_io_fd_state_t *___st = fiber_io_fd_state_get(___r, ___fd, 0);
+       if (___st) ___seen = (int)(__atomic_load_n(&___st->w_gen, __ATOMIC_ACQUIRE) & 0x3fffffffu);
+     }
+     const ___U8 *___buf = ___CAST(const ___U8*, ___BODY_AS(___ARG3, ___tU8VECTOR)) + ___INT(___ARG4);
+     size_t ___len = (size_t)(___INT(___ARG5) - ___INT(___ARG4));
+     struct sockaddr_in ___s4;
+     memset(&___s4, 0, sizeof(___s4));
+     ___s4.sin_family = AF_INET;
+     ___s4.sin_port = htons((uint16_t)___INT(___ARG7));
+     ___s4.sin_addr.s_addr = (uint32_t)(int32_t)___INT(___ARG6);
+     ssize_t ___n;
+     do {
+#ifdef MSG_NOSIGNAL
+       ___n = sendto(___fd, ___buf, ___len, MSG_NOSIGNAL,
+                     (struct sockaddr *)&___s4, sizeof(___s4));
+#else
+       ___n = sendto(___fd, ___buf, ___len, 0,
+                     (struct sockaddr *)&___s4, sizeof(___s4));
+#endif
+     } while (___n < 0 && errno == EINTR);
+     if (___n >= 0) {
+       ___RESULT = ___FIX((int)___n);
+     } else if (errno == EAGAIN || errno == EWOULDBLOCK) {
+       ___WORD *___cf = ___BODY_AS(___ARG8, ___tSTRUCTURE);
+       if (___EXPECT_FALSE(___ps->mem.satb_active_ != 0)) {
+         ___GC_WRITE_BARRIER(___ps, ___ARG8, &___cf[16], ___FIX(___seen));
+       }
+       ___WORD_STORE_RELAXED(&___cf[16], ___FIX(___seen));
+       ___RESULT = ___FIX(-1);
+     } else {
+       ___RESULT = ___FIX(-2 - errno);
+     }"
+    pvec fd u8 start end ip-s32 port ctx)
+   -2))
+
+(define (%io-c-udp-send-gen-nb pvec fd u8 start end ctx)
+  (macro-if-c-compiled
+   (##c-code
+    "int ___fd = ___INT(___ARG2);
+     int ___seen = -1;
+     if (___ARG1 != ___FAL) {
+       fiber_io_reactor_t *___r = (fiber_io_reactor_t *)(uintptr_t)(___CAST(___U64*, ___BODY_AS(___ARG1, ___tU64VECTOR)))[0];
+       fiber_io_fd_state_t *___st = fiber_io_fd_state_get(___r, ___fd, 0);
+       if (___st) ___seen = (int)(__atomic_load_n(&___st->w_gen, __ATOMIC_ACQUIRE) & 0x3fffffffu);
+     }
+     const ___U8 *___buf = ___CAST(const ___U8*, ___BODY_AS(___ARG3, ___tU8VECTOR)) + ___INT(___ARG4);
+     size_t ___len = (size_t)(___INT(___ARG5) - ___INT(___ARG4));
+     ssize_t ___n;
+     do {
+#ifdef MSG_NOSIGNAL
+       ___n = send(___fd, ___buf, ___len, MSG_NOSIGNAL);
+#else
+       ___n = send(___fd, ___buf, ___len, 0);
+#endif
+     } while (___n < 0 && errno == EINTR);
+     if (___n >= 0) {
+       ___RESULT = ___FIX((int)___n);
+     } else if (errno == EAGAIN || errno == EWOULDBLOCK) {
+       ___WORD *___cf = ___BODY_AS(___ARG6, ___tSTRUCTURE);
+       if (___EXPECT_FALSE(___ps->mem.satb_active_ != 0)) {
+         ___GC_WRITE_BARRIER(___ps, ___ARG6, &___cf[16], ___FIX(___seen));
+       }
+       ___WORD_STORE_RELAXED(&___cf[16], ___FIX(___seen));
+       ___RESULT = ___FIX(-1);
+     } else {
+       ___RESULT = ___FIX(-2 - errno);
+     }"
+    pvec fd u8 start end ctx)
+   -2))
+
+(define (%io-c-udp-recv-gen-nb pvec fd u8 start end ctx)
+  (macro-if-c-compiled
+   (##c-code
+    "int ___fd = ___INT(___ARG2);
+     int ___seen = -1;
+     if (___ARG1 != ___FAL) {
+       fiber_io_reactor_t *___r = (fiber_io_reactor_t *)(uintptr_t)(___CAST(___U64*, ___BODY_AS(___ARG1, ___tU64VECTOR)))[0];
+       fiber_io_fd_state_t *___st = fiber_io_fd_state_get(___r, ___fd, 0);
+       if (___st) ___seen = (int)(__atomic_load_n(&___st->r_gen, __ATOMIC_ACQUIRE) & 0x3fffffffu);
+     }
+     ___U8 *___buf = ___CAST(___U8*, ___BODY_AS(___ARG3, ___tU8VECTOR)) + ___INT(___ARG4);
+     size_t ___len = (size_t)(___INT(___ARG5) - ___INT(___ARG4));
+     ssize_t ___n;
+     do {
+       ___n = recv(___fd, ___buf, ___len, 0);
+     } while (___n < 0 && errno == EINTR);
+     if (___n >= 0) {
+       ___RESULT = ___FIX((int)___n);
+     } else if (errno == EAGAIN || errno == EWOULDBLOCK) {
+       ___WORD *___cf = ___BODY_AS(___ARG6, ___tSTRUCTURE);
+       if (___EXPECT_FALSE(___ps->mem.satb_active_ != 0)) {
+         ___GC_WRITE_BARRIER(___ps, ___ARG6, &___cf[16], ___FIX(___seen));
+       }
+       ___WORD_STORE_RELAXED(&___cf[16], ___FIX(___seen));
+       ___RESULT = ___FIX(-1);
+     } else {
+       ___RESULT = ___FIX(-2 - errno);
+     }"
+    pvec fd u8 start end ctx)
+   -2))
+
+(define (%io-c-udp-recv-from-gen-nb pvec fd u8 start end peer-meta ctx)
+  (macro-if-c-compiled
+   (##c-code
+    "int ___fd = ___INT(___ARG2);
+     int ___seen = -1;
+     if (___ARG1 != ___FAL) {
+       fiber_io_reactor_t *___r = (fiber_io_reactor_t *)(uintptr_t)(___CAST(___U64*, ___BODY_AS(___ARG1, ___tU64VECTOR)))[0];
+       fiber_io_fd_state_t *___st = fiber_io_fd_state_get(___r, ___fd, 0);
+       if (___st) ___seen = (int)(__atomic_load_n(&___st->r_gen, __ATOMIC_ACQUIRE) & 0x3fffffffu);
+     }
+     ___U8 *___buf = ___CAST(___U8*, ___BODY_AS(___ARG3, ___tU8VECTOR)) + ___INT(___ARG4);
+     size_t ___len = (size_t)(___INT(___ARG5) - ___INT(___ARG4));
+     ___S32 *___meta = ___CAST(___S32*, ___BODY_AS(___ARG6, ___tS32VECTOR));
+     struct sockaddr_storage ___src;
+     socklen_t ___slen = sizeof(___src);
+     ssize_t ___n;
+     do {
+       ___n = recvfrom(___fd, ___buf, ___len, 0,
+                       (struct sockaddr *)&___src, &___slen);
+     } while (___n < 0 && errno == EINTR);
+     if (___n >= 0) {
+       if (___src.ss_family == AF_INET6) {
+         const struct sockaddr_in6 *___s6 = (const struct sockaddr_in6 *)&___src;
+         uint32_t ___w[4];
+         memcpy(___w, &___s6->sin6_addr, 16);
+         ___meta[0] = 6;
+         ___meta[1] = (___S32)ntohs(___s6->sin6_port);
+         ___meta[2] = (___S32)___w[0];
+         ___meta[3] = (___S32)___w[1];
+         ___meta[4] = (___S32)___w[2];
+         ___meta[5] = (___S32)___w[3];
+       } else {
+         const struct sockaddr_in *___s4 = (const struct sockaddr_in *)&___src;
+         ___meta[0] = 4;
+         ___meta[1] = (___S32)ntohs(___s4->sin_port);
+         ___meta[2] = (___S32)___s4->sin_addr.s_addr;
+       }
+       ___RESULT = ___FIX((int)___n);
+     } else if (errno == EAGAIN || errno == EWOULDBLOCK) {
+       ___WORD *___cf = ___BODY_AS(___ARG7, ___tSTRUCTURE);
+       if (___EXPECT_FALSE(___ps->mem.satb_active_ != 0)) {
+         ___GC_WRITE_BARRIER(___ps, ___ARG7, &___cf[16], ___FIX(___seen));
+       }
+       ___WORD_STORE_RELAXED(&___cf[16], ___FIX(___seen));
+       ___RESULT = ___FIX(-1);
+     } else {
+       ___RESULT = ___FIX(-2 - errno);
+     }"
+    pvec fd u8 start end peer-meta ctx)
+   -2))
+
 ;; Non-blocking Unix Domain Socket C primitives (AF_UNIX SOCK_STREAM)
 (define (%io-c-unix-listen path backlog)
   (macro-if-c-compiled
@@ -1147,27 +1489,19 @@
    (let ((len (fx- end start)))
      (if (fx= len 0)
          ""
-         (let ((ascii? (##c-code
-                        "const ___U8 *___b = ___CAST(const ___U8*, ___BODY_AS(___ARG1, ___tU8VECTOR)) + ___INT(___ARG2);
-                         int ___n = ___INT(___ARG3);
-                         int ___ok = 1;
-                         for (int ___i = 0; ___i < ___n; ___i++) {
-                           if (___b[___i] >= 128) { ___ok = 0; break; }
-                         }
-                         ___RESULT = ___ok ? ___TRU : ___FAL;"
-                        u8 start len)))
-           (if ascii?
-               (let ((s (make-string len)))
-                 (##c-code
-                  "const ___U8 *___b = ___CAST(const ___U8*, ___BODY_AS(___ARG1, ___tU8VECTOR)) + ___INT(___ARG2);
-                   int ___n = ___INT(___ARG3);
-                   for (int ___i = 0; ___i < ___n; ___i++) {
-                     ___STRINGSET(___ARG4, ___FIX(___i), ___CHR(___b[___i]));
-                   }
-                   ___RESULT = ___VOID;"
-                  u8 start len s)
-                 s)
-               (utf8->string u8 start end)))))
+         (let* ((s (make-string len))
+                (ok (##c-code
+                     "const ___U8 *___b = ___CAST(const ___U8*, ___BODY_AS(___ARG1, ___tU8VECTOR)) + ___INT(___ARG2);
+                      int ___n = ___INT(___ARG3);
+                      int ___ok = 1;
+                      for (int ___i = 0; ___i < ___n; ___i++) {
+                        ___U8 ___c = ___b[___i];
+                        if (___EXPECT_FALSE(___c >= 128)) { ___ok = 0; break; }
+                        ___STRINGSET(___ARG4, ___FIX(___i), ___CHR(___c));
+                      }
+                      ___RESULT = ___ok ? ___TRU : ___FAL;"
+                     u8 start len s)))
+           (if ok s (utf8->string u8 start end)))))
    (utf8->string u8 start end)))
 
 ;; Zero-alloc ASCII string -> u8vector[dst-off..) copy in C.
