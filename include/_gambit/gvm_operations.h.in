@@ -2292,7 +2292,11 @@ do { \
   ___SCMOBJ ___ct_v = (thread); \
   ___WORD *___ct_s = &___PROCESSOR_CURRENT_THREAD_FIELD(___CURRENTPROCESSOR); \
   if (___EXPECT_FALSE(___ps->mem.satb_active_ != 0)) \
-    ___EXT(___gc_satb_barrier_slot)(___ps, ___ct_s); \
+    { \
+      ___SCMOBJ ___ct_old = ___WORD_LOAD_RELAXED(___ct_s); \
+      if (___MEM_ALLOCATED(___ct_old)) \
+        ___EXT(___gc_satb_barrier_val)(___ps, ___ct_old); \
+    } \
   ___WORD_STORE_RELAXED(___ct_s, ___ct_v); \
 } while (0);
 #endif

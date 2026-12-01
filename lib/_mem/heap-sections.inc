@@ -625,6 +625,17 @@ ___collector_worker *owner;)
 {
   ___WORD *node;
 #ifndef ___SINGLE_THREADED_VMS
+  if (work->round_epoch_ != 0 && work->round_single_worker_ != 0)
+    {
+      if (owner->heap_chunks_to_scan_head_ == owner->heap_chunks_to_scan_tail_)
+        return 0;
+      node = ___UNTAG_AS(*owner->heap_chunks_to_scan_head_, ___FORW);
+      require_chunk_transition(work,node+1,1,2);
+      owner->heap_chunks_to_scan_head_ = node;
+      owner->chunks_queued_--;
+      work->chunks_claimed_++;
+      return node+1;
+    }
   /* Read-only acquire pre-check avoids contended CAS/XCHG on empty queues. */
   if (___WORD_LOAD_ACQUIRE(&owner->chunks_queued_) == 0)
     return 0;
@@ -681,6 +692,9 @@ ___HIDDEN void end_heap_chunk
 ___collector_worker *work;)
 {
   ___processor_state ___ps = work->carrier;
+#ifndef ___SINGLE_THREADED_VMS
+  int single_w = (work->round_epoch_ != 0 && work->round_single_worker_ != 0);
+#endif
   /*
    * Add the end of chunk marker.
    *
@@ -688,7 +702,12 @@ ___collector_worker *work;)
    * currently being scanned.
    */
 
-  ___WORD_STORE_RELEASE(work->arena.cursor++, NULL_CHUNK_LINK); /* leave space for next chunk's link */
+#ifndef ___SINGLE_THREADED_VMS
+  if (single_w)
+    *work->arena.cursor++ = NULL_CHUNK_LINK;
+  else
+#endif
+    ___WORD_STORE_RELEASE(work->arena.cursor++, NULL_CHUNK_LINK); /* leave space for next chunk's link */
 
   if (alloc_heap_chunk_start != work->local_scan_chunk_)
     {
@@ -702,6 +721,16 @@ ___collector_worker *work;)
 
       require_chunk_transition(work,alloc_heap_chunk_start,0,1);
       work->chunks_published_++;
+
+#ifndef ___SINGLE_THREADED_VMS
+      if (single_w)
+        {
+          *heap_chunks_to_scan_tail = ___TAG(new_tail, ___FORW);
+          heap_chunks_to_scan_tail = new_tail;
+          work->chunks_queued_++;
+          return;
+        }
+#endif
 
       lock_chunk_fifo(work);
 
@@ -744,12 +773,20 @@ ___collector_worker *work;)
 #ifndef ___SINGLE_THREADED_VMS
 #if defined(__ATOMIC_ACQ_REL) && defined(__ATOMIC_ACQUIRE) && defined(__ATOMIC_SEQ_CST)
       {
-        ___gc_round *g = &___COLLECTION(___VMSTATE_FROM_PSTATE(___ps));
+        ___gc_round *g = &___COLLECTION(work->vm);
         int tw = traverse_weak_refs;
-        __atomic_fetch_add(&g->scan_state[tw], (1u << 12), __ATOMIC_RELEASE);
-        __atomic_thread_fence(__ATOMIC_SEQ_CST);
-        if (__atomic_load_n(&g->scan_waiters[tw], __ATOMIC_RELAXED) > 0u)
-          ___gc_futex_wake_all_u32(&g->scan_state[tw]);
+        uint32_t nw = ___CAST(uint32_t,
+          work->round_epoch_ ? work->round_worker_count_ : g->worker_count);
+        /* Avoid shared-line RMW + seq_cst fence while all workers are active;
+         * producer drains its own FIFO before going idle, and final active
+         * decrement (1 -> 0) unconditionally wakes any sleeping waiters. */
+        if ((__atomic_load_n(&g->scan_state[tw], __ATOMIC_RELAXED) & 0xFFFu) < nw)
+          {
+            __atomic_fetch_add(&g->scan_state[tw], (1u << 12), __ATOMIC_RELEASE);
+            __atomic_thread_fence(__ATOMIC_SEQ_CST);
+            if (__atomic_load_n(&g->scan_waiters[tw], __ATOMIC_RELAXED) > 0u)
+              ___gc_futex_wake_all_u32(&g->scan_state[tw]);
+          }
       }
 #else
       if (___WORD_LOAD_ACQUIRE(&scan_workers_count[traverse_weak_refs]) <

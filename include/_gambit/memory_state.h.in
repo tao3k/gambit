@@ -230,7 +230,11 @@ ___ORDERED_WORD_INLINE void ___gc_card_reset_epoch
     ___WORD *___gwb_s = (slot_ptr); \
     ___processor_state ___gwb_p = (ps); \
     if (___EXPECT_FALSE(___gwb_p->mem.satb_active_ != 0)) \
-      ___EXT(___gc_satb_barrier_slot)(___gwb_p, ___gwb_s); \
+      { \
+        ___SCMOBJ ___gwb_old = ___WORD_LOAD_RELAXED(___gwb_s); \
+        if (___MEM_ALLOCATED(___gwb_old)) \
+          ___EXT(___gc_satb_barrier_val)(___gwb_p, ___gwb_old); \
+      } \
     if (___MEM_ALLOCATED(___gwb_v)) \
       { \
         ___UWORD ___gwb_a = ___CAST(___UWORD, ___gwb_s); \
@@ -247,7 +251,11 @@ ___ORDERED_WORD_INLINE void ___gc_card_reset_epoch
     ___WORD *___gwb_s = (slot_ptr); \
     ___processor_state ___gwb_p = (ps); \
     if (___EXPECT_FALSE(___gwb_p->mem.satb_active_ != 0)) \
-      ___EXT(___gc_satb_barrier_slot)(___gwb_p, ___gwb_s); \
+      { \
+        ___SCMOBJ ___gwb_old = ___WORD_LOAD_RELAXED(___gwb_s); \
+        if (___MEM_ALLOCATED(___gwb_old)) \
+          ___EXT(___gc_satb_barrier_val)(___gwb_p, ___gwb_old); \
+      } \
     { \
       ___UWORD ___gwb_a = ___CAST(___UWORD, ___gwb_s); \
       ___UWORD ___gwb_lo = ___CAST(___UWORD, ___gwb_p->mem.alloc_heap_start_); \

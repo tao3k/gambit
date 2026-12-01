@@ -227,6 +227,7 @@ typedef struct ___collector_worker_struct
     /* Worker-private round-invariant mark/scan cache populated once per
      * collection round to avoid repeated VM/collection pointer chases. */
     int round_single_worker_;
+    int round_worker_count_;
     int round_is_minor_;
     int round_major_marking_;
     ___SIZE_TS round_epoch_;

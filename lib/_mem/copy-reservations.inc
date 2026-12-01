@@ -481,6 +481,7 @@ static inline void init_worker_round_cache(___collector_worker *work)
      ___WORD_LOAD_RELAXED(&vm->mem.major_phase_) == ___GC_MAJOR_MARKING);
   ___UWORD m_span = is_minor ? vm->mem.mature_addr_span_ : 0;
   work->round_single_worker_ = (gc_round->worker_count <= 1);
+  work->round_worker_count_ = gc_round->worker_count;
   work->round_is_minor_ = is_minor;
   work->round_major_marking_ = major_marking;
   work->round_epoch_ = gc_round->epoch;
@@ -932,9 +933,9 @@ ___HIDDEN void mark_array_slow
 }
 
 #ifndef ENABLE_CONSISTENCY_CHECKS
-/* Inline zero-prologue pre-filter: trims leading and trailing immediates and
- * cached non-evacuating mature pointers (pure tag/address checks, zero memory
- * loads or races) before invoking the large-frame mark_array_slow path. */
+/* Inline zero-prologue pre-filter: trims leading and trailing immediates,
+ * cached non-evacuating mature pointers, permanent objects, and finalized
+ * forwarding pointers before invoking the large-frame mark_array_slow path. */
 static inline void mark_array
    (___collector_worker *work,
     ___WORD *start,
@@ -945,11 +946,15 @@ static inline void mark_array
   if (__builtin_expect(work != 0 && work->census == 0, 1))
     {
       const ___UWORD fast_m_span = work->round_fast_m_span_;
+      const ___SIZE_TS round_ep = work->round_epoch_;
       const ___UWORD mskip_lo =
-        (fast_m_span != 0 && work->mature_skip_epoch_ == work->round_epoch_)
+        (fast_m_span != 0 && work->mature_skip_epoch_ == round_ep)
           ? work->mature_skip_bases_[0]
           : 0;
       const ___SIZE_TS half_bytes = (___MSECTION_SIZE >> 1) * ___WS;
+#if !defined(___USE_HANDLES) && !defined(___GAMBIT_REST_OBSERVATION)
+      const int single_worker = work->round_single_worker_;
+#endif
       while (n > 0)
         {
           ___WORD obj = *start;
@@ -966,6 +971,26 @@ static inline void mark_array
               n--;
               continue;
             }
+#if !defined(___USE_HANDLES) && !defined(___GAMBIT_REST_OBSERVATION)
+          if (round_ep != 0)
+            {
+              ___WORD head = load_copy_source_header_fast(single_worker, ___BODY0(obj));
+              int head_typ = ___HD_TYP(head);
+              if (head_typ == ___PERM)
+                {
+                  start++;
+                  n--;
+                  continue;
+                }
+              if (___TESTTYPE(head_typ, ___FORW) && head != ___GC_FWD_IN_PROGRESS)
+                {
+                  *start = ___TAG(___UNTAG_AS(head, ___FORW), ___TYP(obj));
+                  start++;
+                  n--;
+                  continue;
+                }
+            }
+#endif
           break;
         }
       if (n == 0)

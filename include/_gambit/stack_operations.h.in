@@ -87,9 +87,21 @@
 #define ___BEGIN_P_SW ___SM(___NOTHING,___BEGIN_SW)
 #define ___END_P_SW ___SM(___NOTHING,___END_SW)
 
+#if !defined(__cplusplus) && defined(__STDC_VERSION__) && __STDC_VERSION__ >= 201112L
+#define ___HAVE_C11_WCTX 1
+enum { ___wctx = 0 };
+#define ___W_CTX _Generic((___wctx), \
+  ___execution_context *: (___wctx), \
+  default: (___ps->context))
+#define ___WITH_WCTX(body) { ___execution_context *const ___wctx = ___ps->context; (void)___wctx; body }
+#else
+#define ___W_CTX (___ps->context)
+#define ___WITH_WCTX(body) body
+#endif
+
 #define ___D_ALL ___SM(___MD_ALL,___PD_ALL)
 #define ___R_ALL ___SM(___MR_ALL,___PR_ALL)
-#define ___W_ALL ___SM(___MW_ALL,___PW_ALL)
+#define ___W_ALL ___WITH_WCTX(___SM(___MW_ALL,___PW_ALL))
 
 #ifndef ___PH_ATTRS
 #define ___PH_ATTRS ___GNUC_HOST_FUNCTION_ATTRIBUTES
@@ -108,8 +120,8 @@ ___U64 ___u64_temp; /*******************/ \
 ___D_ALL
 
 #define ___END_COD \
-___ps->context->pc = ___pc; \
-___W_ALL } \
+___WITH_WCTX(___W_CTX->pc = ___pc; \
+___SM(___MW_ALL,___PW_ALL)) } \
 ___EXIT_HOST(); \
 }
 
@@ -287,7 +299,7 @@ switch((___pc-=___start)/(___LABEL_SIZE*___WS)) \
 #define ___PSHEAP ___ps->context->hp
 #define ___D_HEAP ___REGISTER ___WORD *___hp;
 #define ___R_HEAP ___R_HEAP_EXPR;
-#define ___W_HEAP ___W_HEAP_EXPR;
+#define ___W_HEAP ___W_CTX->hp=___hp;
 #ifdef ___GAMBIT_DEV_RESTORE_PROBE
 /* ___D_HEAP leaves ___hp uninitialized. The hook receives only ___PSHEAP
  * and the assignment is this local's first write. */
@@ -300,5 +312,5 @@ switch((___pc-=___start)/(___LABEL_SIZE*___WS)) \
 #define ___PSFP ___ps->context->fp
 #define ___D_FP ___REGISTER ___WORD *___fp;
 #define ___R_FP ___SET_FP(___PSFP)
-#define ___W_FP ___PSFP=___fp;
+#define ___W_FP ___W_CTX->fp=___fp;
 

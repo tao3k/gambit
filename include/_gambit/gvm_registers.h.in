@@ -66,7 +66,7 @@
 #if ___MAX_LOCAL_GVM_REGS > 0
 #define ___D_R0 ___REGISTER ___WORD ___r0;
 #define ___R_R0 ___r0=___PSR0;
-#define ___W_R0 ___PSR0=___r0;
+#define ___W_R0 ___W_CTX->r[0]=___r0;
 #define ___R0 ___r0
 #else
 #define ___D_R0
@@ -91,7 +91,7 @@
 #if ___MAX_LOCAL_GVM_REGS > 1
 #define ___D_R1 ___REGISTER ___WORD ___r1;
 #define ___R_R1 ___r1=___PSR1;
-#define ___W_R1 ___PSR1=___r1;
+#define ___W_R1 ___W_CTX->r[1]=___r1;
 #define ___R1 ___r1
 #else
 #define ___D_R1
@@ -113,7 +113,7 @@ if ((na)>0) ___POP_R1_TO_R1
 #define ___PSSELF ___PSR2
 #define ___SELF ___R2
 #define ___LD_ARG_REGS ___LD_R1_TO_R1
-#define ___ST_ARG_REGS ___ST_R1_TO_R1
+#define ___ST_ARG_REGS ___WITH_WCTX(___ST_R1_TO_R1)
 #endif
 
 #if ___NB_GVM_REGS == 2
@@ -127,7 +127,7 @@ if ((na)>0) ___POP_R1_TO_R1
 #if ___MAX_LOCAL_GVM_REGS > 2
 #define ___D_R2 ___REGISTER ___WORD ___r2;
 #define ___R_R2 ___r2=___PSR2;
-#define ___W_R2 ___PSR2=___r2;
+#define ___W_R2 ___W_CTX->r[2]=___r2;
 #define ___R2 ___r2
 #else
 #define ___D_R2
@@ -159,7 +159,7 @@ switch (na) \
 #define ___PSSELF ___PSR3
 #define ___SELF ___R3
 #define ___LD_ARG_REGS ___LD_R1_TO_R2
-#define ___ST_ARG_REGS ___ST_R1_TO_R2
+#define ___ST_ARG_REGS ___WITH_WCTX(___ST_R1_TO_R2)
 #endif
 
 #if ___NB_GVM_REGS == 3
@@ -173,7 +173,7 @@ switch (na) \
 #if ___MAX_LOCAL_GVM_REGS > 3
 #define ___D_R3 ___REGISTER ___WORD ___r3;
 #define ___R_R3 ___r3=___PSR3;
-#define ___W_R3 ___PSR3=___r3;
+#define ___W_R3 ___W_CTX->r[3]=___r3;
 #define ___R3 ___r3
 #else
 #define ___D_R3
@@ -207,7 +207,7 @@ switch (na) \
 #define ___PSSELF ___PSR4
 #define ___SELF ___R4
 #define ___LD_ARG_REGS ___LD_R1_TO_R3
-#define ___ST_ARG_REGS ___ST_R1_TO_R3
+#define ___ST_ARG_REGS ___WITH_WCTX(___ST_R1_TO_R3)
 #endif
 
 #if ___NB_GVM_REGS == 4
@@ -221,7 +221,7 @@ switch (na) \
 #if ___MAX_LOCAL_GVM_REGS > 4
 #define ___D_R4 ___REGISTER ___WORD ___r4;
 #define ___R_R4 ___r4=___PSR4;
-#define ___W_R4 ___PSR4=___r4;
+#define ___W_R4 ___W_CTX->r[4]=___r4;
 #define ___R4 ___r4
 #else
 #define ___D_R4
@@ -257,7 +257,7 @@ switch (na) \
 #define ___PSSELF ___PSR5
 #define ___SELF ___R5
 #define ___LD_ARG_REGS ___LD_R1_TO_R4
-#define ___ST_ARG_REGS ___ST_R1_TO_R4
+#define ___ST_ARG_REGS ___WITH_WCTX(___ST_R1_TO_R4)
 #endif
 
 #if ___NB_GVM_REGS == 5
@@ -271,7 +271,7 @@ switch (na) \
 #if ___MAX_LOCAL_GVM_REGS > 5
 #define ___D_R5 ___REGISTER ___WORD ___r5;
 #define ___R_R5 ___r5=___PSR5;
-#define ___W_R5 ___PSR5=___r5;
+#define ___W_R5 ___W_CTX->r[5]=___r5;
 #define ___R5 ___r5
 #else
 #define ___D_R5
@@ -309,7 +309,7 @@ switch (na) \
 #define ___PSSELF ___PSR6
 #define ___SELF ___R6
 #define ___LD_ARG_REGS ___LD_R1_TO_R5
-#define ___ST_ARG_REGS ___ST_R1_TO_R5
+#define ___ST_ARG_REGS ___WITH_WCTX(___ST_R1_TO_R5)
 #endif
 
 #if ___NB_GVM_REGS == 6
@@ -323,7 +323,7 @@ switch (na) \
 #if ___MAX_LOCAL_GVM_REGS > 6
 #define ___D_R6 ___REGISTER ___WORD ___r6;
 #define ___R_R6 ___r6=___PSR6;
-#define ___W_R6 ___PSR6=___r6;
+#define ___W_R6 ___W_CTX->r[6]=___r6;
 #define ___R6 ___r6
 #else
 #define ___D_R6
@@ -363,7 +363,7 @@ switch (na) \
 #define ___PSSELF ___PSR7
 #define ___SELF ___R7
 #define ___LD_ARG_REGS ___LD_R1_TO_R6
-#define ___ST_ARG_REGS ___ST_R1_TO_R6
+#define ___ST_ARG_REGS ___WITH_WCTX(___ST_R1_TO_R6)
 #endif
 
 #if ___NB_GVM_REGS == 7
@@ -377,7 +377,7 @@ switch (na) \
 #if ___MAX_LOCAL_GVM_REGS > 7
 #define ___D_R7 ___REGISTER ___WORD ___r7;
 #define ___R_R7 ___r7=___PSR7;
-#define ___W_R7 ___PSR7=___r7;
+#define ___W_R7 ___W_CTX->r[7]=___r7;
 #define ___R7 ___r7
 #else
 #define ___D_R7
@@ -419,7 +419,7 @@ switch (na) \
 #define ___PSSELF ___PSR8
 #define ___SELF ___R8
 #define ___LD_ARG_REGS ___LD_R1_TO_R7
-#define ___ST_ARG_REGS ___ST_R1_TO_R7
+#define ___ST_ARG_REGS ___WITH_WCTX(___ST_R1_TO_R7)
 #endif
 
 #if ___NB_GVM_REGS == 8
@@ -433,7 +433,7 @@ switch (na) \
 #if ___MAX_LOCAL_GVM_REGS > 8
 #define ___D_R8 ___REGISTER ___WORD ___r8;
 #define ___R_R8 ___r8=___PSR8;
-#define ___W_R8 ___PSR8=___r8;
+#define ___W_R8 ___W_CTX->r[8]=___r8;
 #define ___R8 ___r8
 #else
 #define ___D_R8
@@ -477,7 +477,7 @@ switch (na) \
 #define ___PSSELF ___PSR9
 #define ___SELF ___R9
 #define ___LD_ARG_REGS ___LD_R1_TO_R8
-#define ___ST_ARG_REGS ___ST_R1_TO_R8
+#define ___ST_ARG_REGS ___WITH_WCTX(___ST_R1_TO_R8)
 #endif
 
 #if ___NB_GVM_REGS == 9
@@ -491,7 +491,7 @@ switch (na) \
 #if ___MAX_LOCAL_GVM_REGS > 9
 #define ___D_R9 ___REGISTER ___WORD ___r9;
 #define ___R_R9 ___r9=___PSR9;
-#define ___W_R9 ___PSR9=___r9;
+#define ___W_R9 ___W_CTX->r[9]=___r9;
 #define ___R9 ___r9
 #else
 #define ___D_R9
@@ -537,7 +537,7 @@ switch (na) \
 #define ___PSSELF ___PSR10
 #define ___SELF ___R10
 #define ___LD_ARG_REGS ___LD_R1_TO_R9
-#define ___ST_ARG_REGS ___ST_R1_TO_R9
+#define ___ST_ARG_REGS ___WITH_WCTX(___ST_R1_TO_R9)
 #endif
 
 #if ___NB_GVM_REGS == 10
@@ -551,7 +551,7 @@ switch (na) \
 #if ___MAX_LOCAL_GVM_REGS > 10
 #define ___D_R10 ___REGISTER ___WORD ___r10;
 #define ___R_R10 ___r10=___PSR10;
-#define ___W_R10 ___PSR10=___r10;
+#define ___W_R10 ___W_CTX->r[10]=___r10;
 #define ___R10 ___r10
 #else
 #define ___D_R10
@@ -599,7 +599,7 @@ switch (na) \
 #define ___PSSELF ___PSR11
 #define ___SELF ___R11
 #define ___LD_ARG_REGS ___LD_R1_TO_R10
-#define ___ST_ARG_REGS ___ST_R1_TO_R10
+#define ___ST_ARG_REGS ___WITH_WCTX(___ST_R1_TO_R10)
 #endif
 
 #if ___NB_GVM_REGS == 11
@@ -613,7 +613,7 @@ switch (na) \
 #if ___MAX_LOCAL_GVM_REGS > 11
 #define ___D_R11 ___REGISTER ___WORD ___r11;
 #define ___R_R11 ___r11=___PSR11;
-#define ___W_R11 ___PSR11=___r11;
+#define ___W_R11 ___W_CTX->r[11]=___r11;
 #define ___R11 ___r11
 #else
 #define ___D_R11
@@ -663,7 +663,7 @@ switch (na) \
 #define ___PSSELF ___PSR12
 #define ___SELF ___R12
 #define ___LD_ARG_REGS ___LD_R1_TO_R11
-#define ___ST_ARG_REGS ___ST_R1_TO_R11
+#define ___ST_ARG_REGS ___WITH_WCTX(___ST_R1_TO_R11)
 #endif
 
 #if ___NB_GVM_REGS == 12
@@ -677,7 +677,7 @@ switch (na) \
 #if ___MAX_LOCAL_GVM_REGS > 12
 #define ___D_R12 ___REGISTER ___WORD ___r12;
 #define ___R_R12 ___r12=___PSR12;
-#define ___W_R12 ___PSR12=___r12;
+#define ___W_R12 ___W_CTX->r[12]=___r12;
 #define ___R12 ___r12
 #else
 #define ___D_R12
@@ -729,7 +729,7 @@ switch (na) \
 #define ___PSSELF ___PSR13
 #define ___SELF ___R13
 #define ___LD_ARG_REGS ___LD_R1_TO_R12
-#define ___ST_ARG_REGS ___ST_R1_TO_R12
+#define ___ST_ARG_REGS ___WITH_WCTX(___ST_R1_TO_R12)
 #endif
 
 #if ___NB_GVM_REGS == 13
@@ -743,7 +743,7 @@ switch (na) \
 #if ___MAX_LOCAL_GVM_REGS > 13
 #define ___D_R13 ___REGISTER ___WORD ___r13;
 #define ___R_R13 ___r13=___PSR13;
-#define ___W_R13 ___PSR13=___r13;
+#define ___W_R13 ___W_CTX->r[13]=___r13;
 #define ___R13 ___r13
 #else
 #define ___D_R13
@@ -768,7 +768,7 @@ switch (na) \
 #if ___MAX_LOCAL_GVM_REGS > 14
 #define ___D_R14 ___REGISTER ___WORD ___r14;
 #define ___R_R14 ___r14=___PSR14;
-#define ___W_R14 ___PSR14=___r14;
+#define ___W_R14 ___W_CTX->r[14]=___r14;
 #define ___R14 ___r14
 #else
 #define ___D_R14
@@ -793,7 +793,7 @@ switch (na) \
 #if ___MAX_LOCAL_GVM_REGS > 15
 #define ___D_R15 ___REGISTER ___WORD ___r15;
 #define ___R_R15 ___r15=___PSR15;
-#define ___W_R15 ___PSR15=___r15;
+#define ___W_R15 ___W_CTX->r[15]=___r15;
 #define ___R15 ___r15
 #else
 #define ___D_R15
@@ -818,7 +818,7 @@ switch (na) \
 #if ___MAX_LOCAL_GVM_REGS > 16
 #define ___D_R16 ___REGISTER ___WORD ___r16;
 #define ___R_R16 ___r16=___PSR16;
-#define ___W_R16 ___PSR16=___r16;
+#define ___W_R16 ___W_CTX->r[16]=___r16;
 #define ___R16 ___r16
 #else
 #define ___D_R16
@@ -843,7 +843,7 @@ switch (na) \
 #if ___MAX_LOCAL_GVM_REGS > 17
 #define ___D_R17 ___REGISTER ___WORD ___r17;
 #define ___R_R17 ___r17=___PSR17;
-#define ___W_R17 ___PSR17=___r17;
+#define ___W_R17 ___W_CTX->r[17]=___r17;
 #define ___R17 ___r17
 #else
 #define ___D_R17
@@ -868,7 +868,7 @@ switch (na) \
 #if ___MAX_LOCAL_GVM_REGS > 18
 #define ___D_R18 ___REGISTER ___WORD ___r18;
 #define ___R_R18 ___r18=___PSR18;
-#define ___W_R18 ___PSR18=___r18;
+#define ___W_R18 ___W_CTX->r[18]=___r18;
 #define ___R18 ___r18
 #else
 #define ___D_R18
@@ -893,7 +893,7 @@ switch (na) \
 #if ___MAX_LOCAL_GVM_REGS > 19
 #define ___D_R19 ___REGISTER ___WORD ___r19;
 #define ___R_R19 ___r19=___PSR19;
-#define ___W_R19 ___PSR19=___r19;
+#define ___W_R19 ___W_CTX->r[19]=___r19;
 #define ___R19 ___r19
 #else
 #define ___D_R19
@@ -918,7 +918,7 @@ switch (na) \
 #if ___MAX_LOCAL_GVM_REGS > 20
 #define ___D_R20 ___REGISTER ___WORD ___r20;
 #define ___R_R20 ___r20=___PSR20;
-#define ___W_R20 ___PSR20=___r20;
+#define ___W_R20 ___W_CTX->r[20]=___r20;
 #define ___R20 ___r20
 #else
 #define ___D_R20
@@ -943,7 +943,7 @@ switch (na) \
 #if ___MAX_LOCAL_GVM_REGS > 21
 #define ___D_R21 ___REGISTER ___WORD ___r21;
 #define ___R_R21 ___r21=___PSR21;
-#define ___W_R21 ___PSR21=___r21;
+#define ___W_R21 ___W_CTX->r[21]=___r21;
 #define ___R21 ___r21
 #else
 #define ___D_R21
@@ -968,7 +968,7 @@ switch (na) \
 #if ___MAX_LOCAL_GVM_REGS > 22
 #define ___D_R22 ___REGISTER ___WORD ___r22;
 #define ___R_R22 ___r22=___PSR22;
-#define ___W_R22 ___PSR22=___r22;
+#define ___W_R22 ___W_CTX->r[22]=___r22;
 #define ___R22 ___r22
 #else
 #define ___D_R22
@@ -993,7 +993,7 @@ switch (na) \
 #if ___MAX_LOCAL_GVM_REGS > 23
 #define ___D_R23 ___REGISTER ___WORD ___r23;
 #define ___R_R23 ___r23=___PSR23;
-#define ___W_R23 ___PSR23=___r23;
+#define ___W_R23 ___W_CTX->r[23]=___r23;
 #define ___R23 ___r23
 #else
 #define ___D_R23
@@ -1018,7 +1018,7 @@ switch (na) \
 #if ___MAX_LOCAL_GVM_REGS > 24
 #define ___D_R24 ___REGISTER ___WORD ___r24;
 #define ___R_R24 ___r24=___PSR24;
-#define ___W_R24 ___PSR24=___r24;
+#define ___W_R24 ___W_CTX->r[24]=___r24;
 #define ___R24 ___r24
 #else
 #define ___D_R24

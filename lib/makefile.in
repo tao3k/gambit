@@ -192,6 +192,13 @@ REPL_SOURCES = _repl/decompile.scm \
   _repl/channels.scm \
   _repl/loop-core.scm \
   _repl/tools-server.scm
+SYSTEM_SOURCES = _system/types-quasiquote.scm \
+  _system/equality.scm \
+  _system/hashing.scm \
+  _system/tables.scm \
+  _system/serial.scm \
+  _system/serialize.scm \
+  _system/deserialize.scm
 THREAD_SOURCES = _thread/smp-exceptions.scm \
   _thread/smp-time-and-queues.scm \
   _thread/smp-thread-lifecycle.scm \
@@ -250,7 +257,7 @@ LIBRARY_LIBS =
 
 OBJECTS = $(LIBRARY_OBJECTS)
 
-RCFILES = _c_intf/sfun-entry.inc _setup/vm-registry.inc _setup/vm-lifecycle.inc makefile.in module-common.mk.in header.scm $(MODULES_SCM) $(KERNEL_SOURCES) $(NUM_SOURCES) $(EVAL_SOURCES) $(IO_SOURCES) $(THREAD_SOURCES) $(THREAD_HEADERS_SCM) $(REPL_SOURCES) sys.scm \
+RCFILES = _c_intf/sfun-entry.inc _setup/vm-registry.inc _setup/vm-lifecycle.inc makefile.in module-common.mk.in header.scm $(MODULES_SCM) $(KERNEL_SOURCES) $(SYSTEM_SOURCES) $(NUM_SOURCES) $(EVAL_SOURCES) $(IO_SOURCES) $(THREAD_SOURCES) $(THREAD_HEADERS_SCM) $(REPL_SOURCES) sys.scm \
 $(LIBRARIES_SCM) $(NORMAL_SOURCES) check___P check___P.st \
 psyntax69c.pp psyntax69c.ss psyntax73.pp psyntax73.ss \
 syntax-case-build syntax-case-expand-file \
@@ -359,6 +366,7 @@ $(srcdirpfx)$(rootfromhere)/lib/_univlib.scm \
 $(srcdirpfx)$(rootfromhere)/lib/_kernel.scm \
 $(KERNEL_SOURCES) \
 $(srcdirpfx)$(rootfromhere)/lib/_system.scm \
+$(SYSTEM_SOURCES) \
 $(srcdirpfx)$(rootfromhere)/lib/_num.scm \
 $(NUM_SOURCES) \
 $(srcdirpfx)$(rootfromhere)/lib/_std.scm \
@@ -407,7 +415,7 @@ _kernel.c: $(KERNEL_SOURCES)
 _kernel@obj@: _kernel.c $(srcdirpfx)$(rootfromhere)/include/stamp.h os.h os_setup.h os_base.h os_time.h os_shell.h os_files.h os_dyn.h os_tty.h os_io.h setup.h mem.h c_intf.h
 	$(WITNESS_OBJECT) @BUILD_OBJ@ -D___LIBRARY
 
-_system.c: gambit/char/char-set\#.scm
+_system.c: $(SYSTEM_SOURCES) gambit/char/char-set\#.scm
 
 _system@obj@: _system.c
 	$(WITNESS_OBJECT) @BUILD_OBJ@ -D___LIBRARY
