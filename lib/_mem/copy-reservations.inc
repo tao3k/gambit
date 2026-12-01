@@ -504,12 +504,13 @@ ___WORD n;)
   const ___SIZE_TS epoch = gc_round->epoch;
   const ___UWORD m_lo = is_minor ? work->vm->mem.mature_addr_lo_ : 0;
   const ___UWORD m_span = is_minor ? work->vm->mem.mature_addr_span_ : 0;
+  const ___UWORD fast_m_span = (is_minor && !major_marking) ? m_span : 0;
   ___UWORD census_lo =
     (work->census_section_ && work->census_epoch_ == epoch)
       ? ___CAST(___UWORD, work->census_base_ + work->census_offset_)
       : 0;
   const ___UWORD init_mskip_lo =
-    (is_minor && !major_marking && work->mature_skip_epoch_ == epoch)
+    (fast_m_span != 0 && work->mature_skip_epoch_ == epoch)
       ? work->mature_skip_bases_[0]
       : 0;
   ___UWORD mskip_lo = init_mskip_lo;
@@ -527,13 +528,13 @@ ___WORD n;)
         {
           ___WORD pf_obj = start[3];
           if (___MEM_ALLOCATED(pf_obj))
-            __builtin_prefetch(___BODY0(pf_obj) - 1, 0, 1);
+            __builtin_prefetch(___BODY0(pf_obj) - 1, 0, 3);
         }
       else if (n >= 2)
         {
           ___WORD pf_obj = start[1];
           if (___MEM_ALLOCATED(pf_obj))
-            __builtin_prefetch(___BODY0(pf_obj) - 1, 0, 1);
+            __builtin_prefetch(___BODY0(pf_obj) - 1, 0, 3);
         }
 #endif
 
@@ -556,16 +557,17 @@ ___WORD n;)
             body = ___BODY0(obj);
 #ifndef ENABLE_CONSISTENCY_CHECKS
             /* Hybrid 1-register front-cache + force-inlined O(1) radix mature
-             * skip: consecutive mature pointers within the same non-evacuating
-             * section skip in 2 register instructions with zero memory loads;
-             * cross-section jumps resolve in O(1) via the read-only radix table. */
-            if (__builtin_expect(is_minor && !major_marking && m_span != 0, 1))
+             * skip: collapsed fast_m_span single-register gate checks the
+             * front-cache first so consecutive mature pointers skip in 2
+             * register instructions with zero memory loads; cross-section jumps
+             * resolve in O(1) via the read-only radix table. */
+            if (__builtin_expect(fast_m_span != 0, 1))
               {
                 ___UWORD hdr_addr = ___CAST(___UWORD, body - 1);
                 if (mskip_lo != 0 && hdr_addr - mskip_lo < half_bytes)
                   continue;
                 if (hdr_addr - census_lo >= half_bytes &&
-                    hdr_addr - m_lo < m_span)
+                    hdr_addr - m_lo < fast_m_span)
                   {
                     ___msection *msec = mature_radix_lookup_ro(work->vm, hdr_addr);
                     if (msec != 0 && !msec->gc_evacuating)

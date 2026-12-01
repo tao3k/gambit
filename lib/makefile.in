@@ -151,6 +151,23 @@ KERNEL_SOURCES = _kernel/c-decls.scm \
   _kernel/symbols-foreign-env.scm \
   _kernel/io-primitives.scm \
   _kernel/runtime-structures.scm
+NUM_SOURCES = _num/c-decls.scm \
+  _num/exceptions-predicates.scm \
+  _num/arithmetic.scm \
+  _num/gcd-round.scm \
+  _num/trig-hyperbolic.scm \
+  _num/sqrt-expt-exact.scm \
+  _num/string-conversion.scm \
+  _num/bitwise.scm \
+  _num/fixnum-ops.scm \
+  _num/bignum-core.scm \
+  _num/bignum-mul.scm \
+  _num/bignum-fft.scm \
+  _num/bignum-div.scm \
+  _num/exact-int-ops.scm \
+  _num/ratnum-ops.scm \
+  _num/flonum-ops.scm \
+  _num/cpxnum-ops.scm
 THREAD_SOURCES = _thread/smp-exceptions.scm \
   _thread/smp-time-and-queues.scm \
   _thread/smp-thread-lifecycle.scm \
@@ -209,7 +226,7 @@ LIBRARY_LIBS =
 
 OBJECTS = $(LIBRARY_OBJECTS)
 
-RCFILES = _c_intf/sfun-entry.inc _setup/vm-registry.inc _setup/vm-lifecycle.inc makefile.in module-common.mk.in header.scm $(MODULES_SCM) $(KERNEL_SOURCES) $(THREAD_SOURCES) $(THREAD_HEADERS_SCM) sys.scm \
+RCFILES = _c_intf/sfun-entry.inc _setup/vm-registry.inc _setup/vm-lifecycle.inc makefile.in module-common.mk.in header.scm $(MODULES_SCM) $(KERNEL_SOURCES) $(NUM_SOURCES) $(THREAD_SOURCES) $(THREAD_HEADERS_SCM) sys.scm \
 $(LIBRARIES_SCM) $(NORMAL_SOURCES) check___P check___P.st \
 psyntax69c.pp psyntax69c.ss psyntax73.pp psyntax73.ss \
 syntax-case-build syntax-case-expand-file \
@@ -319,6 +336,7 @@ $(srcdirpfx)$(rootfromhere)/lib/_kernel.scm \
 $(KERNEL_SOURCES) \
 $(srcdirpfx)$(rootfromhere)/lib/_system.scm \
 $(srcdirpfx)$(rootfromhere)/lib/_num.scm \
+$(NUM_SOURCES) \
 $(srcdirpfx)$(rootfromhere)/lib/_std.scm \
 $(srcdirpfx)$(rootfromhere)/lib/_eval.scm \
 $(srcdirpfx)$(rootfromhere)/lib/_module.scm \
@@ -367,7 +385,7 @@ _system.c: gambit/char/char-set\#.scm
 _system@obj@: _system.c
 	$(WITNESS_OBJECT) @BUILD_OBJ@ -D___LIBRARY
 
-_num.c: gambit/random/random.scm gambit/random/random\#.scm
+_num.c: $(NUM_SOURCES) gambit/random/random.scm gambit/random/random\#.scm
 
 _num@obj@: _num.c mem.h
 	$(WITNESS_OBJECT) @BUILD_OBJ@ -D___LIBRARY

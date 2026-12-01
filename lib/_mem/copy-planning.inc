@@ -891,13 +891,26 @@ ___HIDDEN int plan_copy_round(___processor_state ps, ___SIZE_TS requested_words_
               else
                 {
                   int want_yh = g->segregate_mature ? n : 0;
-                  int need_upper = n + want_yh + k_upper;
-                  /* Admit multi-worker Major GC directly to parallel copying only
-                   * when the existing section pool already covers the upper bound
-                   * (zero extra mmap/munmap churn on dead-heavy heaps) and the heap
-                   * is substantial enough to benefit from full-width parallelism. */
+                  int spare = vm->mem.msection_spare_count_;
+                  int pool_budget = the_msections->nb_sections;
+                  if (spare > 0)
+                    pool_budget = (spare <= INT_MAX - pool_budget)
+                                    ? (pool_budget + spare)
+                                    : INT_MAX;
+                  if (w > 0 && w <= (INT_MAX - pool_budget) / 2)
+                    pool_budget += 2 * w;
+                  else
+                    pool_budget = INT_MAX;
+                  /* Admit multi-worker Major GC directly to parallel copying
+                   * when the live section pool plus retained spares and
+                   * bounded 2*w worker headroom covers the upper bound (zero
+                   * extra mmap when spares cover it; post-GC resize_heap trims
+                   * unused tail sections), avoiding single-threaded full-heap
+                   * census on live-heavy multi-core heaps. */
                   if (actual_words >= (half_words * 4) &&
-                      need_upper <= the_msections->nb_sections)
+                      k_upper >= 0 &&
+                      n <= (INT_MAX - k_upper) / 2 &&
+                      (n + want_yh + k_upper) <= pool_budget)
                     admit = 1;
                 }
               if (admit)

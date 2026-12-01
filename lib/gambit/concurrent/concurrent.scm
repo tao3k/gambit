@@ -309,25 +309,58 @@ static ___CONC_NOINLINE void ct_fixnum_fill_nonnursery
 ;;   seg[48..495] : 448 16-way cache-line-permuted payload slots (16 stripes x 28 words,
 ;;                  224-byte consecutive stride eliminates false sharing on 64B & 128B lines)
 (define (%make-lf-qseg)
-  (let ((seg (##make-vector 496 #f)))
-    (##vector-set! seg 0 0)
-    (##vector-set! seg 1 0)
-    (##vector-set! seg 16 0)
-    (macro-if-c-compiled
-     (##c-code
-      "___WORD *sp = ___BODY_AS(___ARG1, ___tVECTOR) + 48;
-       ___WORD i;
-       for (i = 0; i < 448; i++)
-         ___WORD_STORE_RELAXED(&sp[i], ___CAST(___WORD, ___UNB2));
-       ___RESULT = ___ARG1;"
-      seg)
-     (let loop ((i 0))
-       (if (##fx< i 448)
-           (begin
-             (##vector-set! seg (##fx+ 48 i) %lfq-slot-empty)
-             (loop (##fx+ i 1)))
-           seg)))
-    seg))
+  (or
+   (macro-if-c-compiled
+    (##c-code
+     "#if !defined(___GAMBIT_DEV_RESTORE_PROBE) && !defined(___GAMBIT_REST_OBSERVATION) && !defined(___USE_HANDLES)
+      {
+        ___UWORD hp_u = ___CAST(___UWORD, ___hp);
+        ___UWORD lim_u = ___CAST(___UWORD, ___ps->heap_limit);
+        if (___EXPECT_TRUE(hp_u < lim_u &&
+                           (lim_u - hp_u) >= (___CAST(___UWORD, 496 + ___VECTOR_BODY) * ___WS)))
+          {
+            ___WORD *p = ___hp;
+            ___WORD *sp = p + ___VECTOR_BODY;
+            ___WORD i;
+            ___WORD_STORE_RELAXED(&p[0], ___MAKE_HD_WORDS(496, ___sVECTOR));
+            ___WORD_STORE_RELAXED(&sp[0], ___FIX(0));
+            ___WORD_STORE_RELAXED(&sp[1], ___FIX(0));
+            for (i = 2; i < 16; i++)
+              ___WORD_STORE_RELAXED(&sp[i], ___FAL);
+            ___WORD_STORE_RELAXED(&sp[16], ___FIX(0));
+            for (i = 17; i < 48; i++)
+              ___WORD_STORE_RELAXED(&sp[i], ___FAL);
+            for (i = 48; i < 496; i++)
+              ___WORD_STORE_RELAXED(&sp[i], ___CAST(___WORD, ___UNB2));
+            ___hp = p + (496 + ___VECTOR_BODY);
+            ___RESULT = ___VECTOR_FROM_START(p);
+          }
+        else
+          ___RESULT = ___FAL;
+      }
+#else
+      ___RESULT = ___FAL;
+#endif")
+    #f)
+   (let ((seg (##make-vector 496 #f)))
+     (##vector-set! seg 0 0)
+     (##vector-set! seg 1 0)
+     (##vector-set! seg 16 0)
+     (macro-if-c-compiled
+      (##c-code
+       "___WORD *sp = ___BODY_AS(___ARG1, ___tVECTOR) + 48;
+        ___WORD i;
+        for (i = 0; i < 448; i++)
+          ___WORD_STORE_RELAXED(&sp[i], ___CAST(___WORD, ___UNB2));
+        ___RESULT = ___ARG1;"
+       seg)
+      (let loop ((i 0))
+        (if (##fx< i 448)
+            (begin
+              (##vector-set! seg (##fx+ 48 i) %lfq-slot-empty)
+              (loop (##fx+ i 1)))
+            seg)))
+     seg)))
 
 (define (make-lf-queue)
   (let* ((seg0 (%make-lf-qseg))
@@ -371,26 +404,33 @@ static ___CONC_NOINLINE void ct_fixnum_fill_nonnursery
       if (___EXPECT_TRUE(t < 448)) {
         ___WORD phys = 48 + ((t & 15) * 28) + (t >> 4);
         ___WORD *slot_ptr = &svec[phys];
-        ___SCMOBJ prev;
-#ifndef ___DISABLE_GENERATIONAL_GC
-        if (___MEM_ALLOCATED(val)) {
-          ___UWORD a = ___CAST(___UWORD, slot_ptr);
-          ___UWORD lo = ___CAST(___UWORD, ___ps->mem.alloc_heap_start_);
-          ___UWORD hi = ___CAST(___UWORD, ___ps->mem.alloc_heap_limit_);
-          if (___EXPECT_FALSE(
-                a - lo >= hi - lo &&
-                a - ___ps->mem.wb_last_card_lo_ >= (___CAST(___UWORD, ___GC_CARD_WORDS) * ___WS) &&
-                a - ___ps->mem.wb_young_lo_ >= ___ps->mem.wb_young_span_))
-            ___EXT(___gc_write_barrier_slow_val)(___ps, seg, slot_ptr, val);
-        }
-#endif
         /* Exclusively owned FAA slot transitions from immediate ___UNB2 -> val;
-         * direct release CAS skips redundant TTAS load and SATB barrier. */
-        prev = ___CAST(___SCMOBJ,
+         * performing the release CAS before the cold generational write-barrier
+         * call eliminates caller-saved slot_ptr stack spills on the fast path,
+         * skips the barrier on cancelled slots, and stays GC-safe because no GC
+         * can start before this non-interruptible C block returns and ___UNB2
+         * needs no SATB old-value logging. */
+        ___SCMOBJ prev = ___CAST(___SCMOBJ,
           ___atomic_word_cas(___CAST(___VOLATILE ___WORD*, slot_ptr),
                              ___CAST(___WORD, ___UNB2),
                              ___CAST(___WORD, val), 2));
-        ___RESULT = (prev == ___UNB2) ? ___TRU : ___FAL;
+        if (___EXPECT_TRUE(prev == ___UNB2)) {
+#ifndef ___DISABLE_GENERATIONAL_GC
+          if (___MEM_ALLOCATED(val)) {
+            ___UWORD a = ___CAST(___UWORD, slot_ptr);
+            ___UWORD lo = ___CAST(___UWORD, ___ps->mem.alloc_heap_start_);
+            ___UWORD hi = ___CAST(___UWORD, ___ps->mem.alloc_heap_limit_);
+            if (___EXPECT_FALSE(
+                  a - lo >= hi - lo &&
+                  a - ___ps->mem.wb_last_card_lo_ >= (___CAST(___UWORD, ___GC_CARD_WORDS) * ___WS) &&
+                  a - ___ps->mem.wb_young_lo_ >= ___ps->mem.wb_young_span_))
+              ___EXT(___gc_write_barrier_slow_val)(___ps, seg, slot_ptr, val);
+          }
+#endif
+          ___RESULT = ___TRU;
+        } else {
+          ___RESULT = ___FAL;
+        }
       } else {
         ___RESULT = seg;
       }"

@@ -298,12 +298,18 @@ ___HIDDEN void reclaim_drained_source_pages
   if ((___SIZE_T)sections->nb_sections < min_sections)
     return;
   alloc_ms = ___vms->mem.alloc_msection_;
-  /* On Minor GC, skip mature prefix in O(1) so Minor GC stays O(Y), and keep
-   * a bounded warm nursery reserve (2 free young sections per processor) to
-   * eliminate per-minor-GC madvise TLB shootdowns and zero-page fault storms.
-   * Major GC (including explicit ##gc) releases 100% of drained pages immediately. */
+  /* On Minor GC (unbounded heap), skip mature prefix in O(1) so Minor GC stays
+   * O(Y), and retain bounded warm reserves for both active young and free young
+   * sections (2 per processor each) to eliminate per-minor-GC madvise TLB
+   * shootdowns and zero-page fault storms on nursery flip. Under explicit
+   * max_heap_bytes or on Major GC (including explicit ##gc), release 100% of
+   * drained pages immediately. */
   {
-    ___SIZE_T warm_keep = is_minor ? (___SIZE_T)(___vms->processor_count * 2) : 0u;
+    ___SIZE_T warm_keep =
+      (is_minor && max_heap_bytes == 0)
+        ? (___SIZE_T)(___vms->processor_count * 2)
+        : 0u;
+    ___SIZE_T active_warm_keep = warm_keep;
     start_sec = (is_minor && ___vms->mem.mature_tail_ != 0)
                   ? ___vms->mem.mature_tail_->next
                   : sections->head;
@@ -336,6 +342,11 @@ ___HIDDEN void reclaim_drained_source_pages
           }
         else
           {
+            if (active_warm_keep > 0u)
+              {
+                active_warm_keep--;
+                continue;
+              }
             if (section_claim_at(section, source_offset)->stack_state == 0 &&
                 !section_claim_at(section, source_offset)->heap_used)
               release_drained_source_half(section, source_offset, hard);
