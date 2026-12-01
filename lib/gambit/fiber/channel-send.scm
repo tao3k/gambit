@@ -107,7 +107,8 @@
   (##declare (not interrupts-enabled))
   (macro-if-c-compiled
    (##c-code
-    "___WORD *___ctx_f = ___BODY_AS(___ARG1, ___tSTRUCTURE);
+    "do {
+     ___WORD *___ctx_f = ___BODY_AS(___ARG1, ___tSTRUCTURE);
      if (___INT(___ctx_f[14]) > 0) {
        ___RESULT = ___FIX(5);
      } else {
@@ -117,6 +118,44 @@
        } else {
          ___WORD *___fk_head_f = ___BODY_AS(___fk, ___tSTRUCTURE);
          ___SCMOBJ ___fk_type = ___fk_head_f[0];
+         /* Never publish raw-k while still on raw-k's stack unless inline LIFO switch is eligible */
+         ___SCMOBJ ___lifo0 = ___ctx_f[6];
+         if (___lifo0 == ___FAL || !___STRUCTUREP(___lifo0)) {
+           ___RESULT = ___FIX(4);
+           break;
+         }
+         if (!___ps->context || !___ps->context->stack_break || !___ps->mem.alloc_stack_limit_ ||
+             ___ps->context->stack_break <= ___ps->mem.alloc_stack_limit_ + 768) {
+           ___RESULT = ___FIX(4);
+           break;
+         }
+         ___WORD ___ticks0 = ___INT(___ctx_f[8]);
+         ___WORD *___sch0 = ___BODY_AS(___ctx_f[1], ___tSTRUCTURE);
+         if ((___ticks0 & 63) == 63 && ___INT(___ctx_f[2]) >= ___INT(___sch0[12])) {
+           ___RESULT = ___FIX(4);
+           break;
+         }
+         if ((___ticks0 & 31) == 31) {
+           ___VOLATILE ___WORD *___gp0 = ___CAST(___VOLATILE ___WORD*, ___BODY_AS(___sch0[4], ___tVECTOR));
+           if (___INT(___atomic_word_load(___gp0, 0)) > 0) {
+             ___RESULT = ___FIX(4);
+             break;
+           }
+         }
+         if (___INT(___ctx_f[7]) >= 8) {
+           ___WORD *___dq0 = ___BODY_AS(___ctx_f[3], ___tSTRUCTURE);
+           ___VOLATILE ___WORD *___dh0 = ___CAST(___VOLATILE ___WORD*, ___BODY_AS(___dq0[2], ___tVECTOR));
+           ___VOLATILE ___WORD *___dt0 = ___CAST(___VOLATILE ___WORD*, ___BODY_AS(___dq0[3], ___tVECTOR));
+           if (___INT(___atomic_word_load(___dt0, 0)) > ___INT(___atomic_word_load(___dh0, 0))) {
+             ___RESULT = ___FIX(4);
+             break;
+           }
+         }
+         ___WORD *___lf0 = ___BODY_AS(___lifo0, ___tSTRUCTURE);
+         if (___lf0[0] != ___fk_type || ___lf0[2] != ___FAL) {
+           ___RESULT = ___FIX(4);
+           break;
+         }
          ___WORD *___f = ___BODY_AS(___ARG2, ___tSTRUCTURE);
          ___SCMOBJ ___txw_vec = ___f[8];
          ___WORD *___txw_base = ___BODY_AS(___txw_vec, ___tVECTOR);
@@ -341,15 +380,22 @@
                }
                if (!___need_global) {
                  ___WORD ___streak = ___INT(___ctx_f[7]);
-                 int ___ok_lifo = (___streak < 8);
-                 if (!___ok_lifo) {
-                   ___WORD *___dq_f = ___BODY_AS(___ctx_f[3], ___tSTRUCTURE);
-                   ___VOLATILE ___WORD *___dh_p = ___CAST(___VOLATILE ___WORD*, ___BODY_AS(___dq_f[2], ___tVECTOR));
-                   ___VOLATILE ___WORD *___dt_p = ___CAST(___VOLATILE ___WORD*, ___BODY_AS(___dq_f[3], ___tVECTOR));
-                   if (___atomic_word_load(___dh_p, 0) == ___atomic_word_load(___dt_p, 0)) {
-                     ___ok_lifo = 1;
-                     ___streak = 0;
+                 ___WORD *___dq_f = ___BODY_AS(___ctx_f[3], ___tSTRUCTURE);
+                 ___VOLATILE ___WORD *___dh_p = ___CAST(___VOLATILE ___WORD*, ___BODY_AS(___dq_f[2], ___tVECTOR));
+                 ___VOLATILE ___WORD *___dt_p = ___CAST(___VOLATILE ___WORD*, ___BODY_AS(___dq_f[3], ___tVECTOR));
+                 int ___dq_empty = (___INT(___atomic_word_load(___dt_p, 0)) <= ___INT(___atomic_word_load(___dh_p, 0)));
+                 if (!___dq_empty) {
+                   ___SCMOBJ ___pk2 = ___sch_f[11];
+                   if (___pk2 != ___FAL) {
+                     fiber_os_parker_t *___pp2 = (fiber_os_parker_t *)(uintptr_t)(___CAST(___U64*, ___BODY_AS(___pk2, ___tU64VECTOR)))[0];
+                     ___VOLATILE ___WORD *___srch_p2 = ___CAST(___VOLATILE ___WORD*, ___BODY_AS(___sch_f[9], ___tVECTOR));
+                     fiber_parker_wake_one_ptr(___pp2, ___srch_p2);
                    }
+                 }
+                 int ___ok_lifo = (___streak < 8);
+                 if (!___ok_lifo && ___dq_empty) {
+                   ___ok_lifo = 1;
+                   ___streak = 0;
                  }
                  if (___ok_lifo) {
                    int ___satb2 = (___ps->mem.satb_active_ != 0);
@@ -420,7 +466,8 @@
            }
          }
        }
-     }"
+     }
+     } while (0);"
     ctx ch raw-k val)
    4))
 
@@ -485,33 +532,49 @@
                (%spin-unlock! lock))))))
     (%sched-switch-next! ctx)))
 
+(define (%park-send-buf-cancel-on-sched! ctx)
+  (let ((w (%wctx-picked-n ctx)))
+    (%wctx-picked-n-set! ctx #f)
+    (%fk-val-set! w %CH-RETRY)
+    (%wake-fk! w)
+    (%sched-switch-next! ctx)))
+
+(define (%park-send-buf-yield-on-sched! ctx)
+  (%os-sched-yield!)
+  (%sched-switch-next! ctx))
+
+(define (%park-send-buf-slow4-on-sched! ctx raw-k ch)
+  (let ((val (%wctx-picked-n ctx)))
+    (%wctx-picked-n-set! ctx #f)
+    (%park-send-buf-slow! ctx raw-k #f ch val 4)))
+
+(define (%park-send-buf-slow-on-sched! ctx raw-k info)
+  (let ((tc (%get-tc)))
+    (if tc (%set-tc! #f))
+    (%park-send-buf-slow! ctx raw-k tc (vector-ref info 0) (vector-ref info 1) (vector-ref info 2))))
+
+(define (%park-send-buf-fast-dispatch! ctx raw-k ch val)
+  (##declare (not interrupts-enabled))
+  (let ((res (%ch-park-send-and-pop-c! ctx ch raw-k val)))
+    (cond
+      ((%fiber-k? res)
+       (##continuation-graft-no-winding (%wctx-sched-k ctx) %worker-run-task ctx res #f))
+      ((fx= res 1)
+       (##continuation-graft-no-winding (%wctx-sched-k ctx) %sched-switch-next! ctx))
+      ((fx= res 4)
+       (%wctx-picked-n-set! ctx val)
+       (##continuation-graft-no-winding (%wctx-sched-k ctx) %park-send-buf-slow4-on-sched! ctx raw-k ch))
+      ((fx= res 6)
+       (##continuation-graft-no-winding (%wctx-sched-k ctx) %park-send-buf-cancel-on-sched! ctx))
+      ((fx= res 7)
+       (##continuation-graft-no-winding (%wctx-sched-k ctx) %park-send-buf-yield-on-sched! ctx))
+      (else
+       (##continuation-graft-no-winding (%wctx-sched-k ctx) %park-send-buf-slow-on-sched! ctx raw-k (vector ch val res))))))
+
 ;; Zero-closure multi-arg park receivers for buffered channels (cap > 0)
 (define (%park-send-buf-cont! raw-k ch val)
   (let ((ctx (%carrier-wctx))
         (tc (%get-tc)))
     (if tc
-        (begin
-          (%set-tc! #f)
-          (%park-send-buf-slow! ctx raw-k tc ch val 4))
-        (let ((res (%ch-park-send-and-pop-c! ctx ch raw-k val)))
-          (cond
-            ((%fiber-k? res)
-             (let ((nk (%fk-raw-k res))
-                   (ntc (%fk-tc res))
-                   (nval (%fk-val res)))
-               (%free-fk! ctx res)
-               (if ntc (%set-tc! ntc))
-               (%return-oneshot! nk nval)))
-            ((fx= res 1)
-             (%sched-switch-next! ctx))
-            ((fx= res 6)
-             (let ((w (%wctx-picked-n ctx)))
-               (%wctx-picked-n-set! ctx #f)
-               (%fk-val-set! w %CH-RETRY)
-               (%wake-fk! w)
-               (%sched-switch-next! ctx)))
-            ((fx= res 7)
-             (%os-sched-yield!)
-             (%sched-switch-next! ctx))
-            (else
-             (%park-send-buf-slow! ctx raw-k #f ch val res)))))))
+        (##continuation-graft-no-winding (%wctx-sched-k ctx) %park-send-buf-slow-on-sched! ctx raw-k (vector ch val 4))
+        (%park-send-buf-fast-dispatch! ctx raw-k ch val))))

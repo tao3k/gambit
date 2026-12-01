@@ -139,7 +139,8 @@
   (##declare (not interrupts-enabled))
   (macro-if-c-compiled
    (##c-code
-    "___WORD *___ctx_f = ___BODY_AS(___ARG1, ___tSTRUCTURE);
+    "do {
+     ___WORD *___ctx_f = ___BODY_AS(___ARG1, ___tSTRUCTURE);
      ___SCMOBJ ___fk = ___ctx_f[10];
      if (___fk == ___FAL) {
        ___RESULT = ___FIX(2);
@@ -153,9 +154,79 @@
        if (___t - ___h >= 4096) {
          ___RESULT = ___FIX(2);
        } else {
-         /* Pop fk from private freelist and populate */
          ___WORD *___fk_f = ___BODY_AS(___fk, ___tSTRUCTURE);
          ___SCMOBJ ___fk_type = ___fk_f[0];
+         ___WORD ___ticks = ___INT(___ctx_f[8]);
+         /* Never publish raw-k to deque while still on raw-k's stack unless
+          * an inline zero-hop %fiber-k switch is eligible with stack headroom. */
+         if ((___ticks & 15) == 15) {
+           ___RESULT = ___FIX(2);
+           break;
+         }
+         if (!___ps->context || !___ps->context->stack_break || !___ps->mem.alloc_stack_limit_ ||
+             ___ps->context->stack_break <= ___ps->mem.alloc_stack_limit_ + 768) {
+           ___RESULT = ___FIX(2);
+           break;
+         }
+         if ((___ticks & 31) == 31) {
+           ___WORD *___sch0 = ___BODY_AS(___ctx_f[1], ___tSTRUCTURE);
+           ___VOLATILE ___WORD *___gp0 = ___CAST(___VOLATILE ___WORD*, ___BODY_AS(___sch0[4], ___tVECTOR));
+           if (___INT(___atomic_word_load(___gp0, 0)) > 0) {
+             ___RESULT = ___FIX(2);
+             break;
+           }
+         }
+         ___SCMOBJ ___lifo0 = ___ctx_f[6];
+         ___WORD ___str0 = ___INT(___ctx_f[7]);
+         if (___lifo0 != ___FAL && ___str0 < 8) {
+           if (!___STRUCTUREP(___lifo0)) {
+             ___RESULT = ___FIX(2);
+             break;
+           }
+           ___WORD *___lf0 = ___BODY_AS(___lifo0, ___tSTRUCTURE);
+           if (___lf0[0] != ___fk_type || ___lf0[2] != ___FAL) {
+             ___RESULT = ___FIX(2);
+             break;
+           }
+         } else {
+           if (___h >= ___t) {
+             /* No other local work: fast in-place self-rewind without publishing raw-k!
+              * Avoids unnecessary dq publication, sched-k graft, and stack growth when a
+              * carrier has only one yielding fiber (e.g. open-loop pacing loops). */
+             ___ctx_f[8] = ___FIX(___ticks + 1);
+             {
+               ___WORD ___ra;
+               ___WORD *___new_fp;
+               if (___EXT(___try_return_oneshot_fiber_cont)(___ps, ___ARG2, &___ra, &___new_fp)) {
+                 ___SET_FP(___new_fp)
+                 ___SET_R1(___VOID)
+#if ___NB_GVM_REGS > 2
+                 ___SET_R2(___FIX(0L))
+#endif
+#if ___NB_GVM_REGS > 3
+                 ___SET_R3(___FIX(0L))
+#endif
+#if ___NB_GVM_REGS > 4
+                 ___SET_R4(___FIX(0L))
+#endif
+                 ___JUMPEXTPRM(___NOTHING, ___ra)
+               }
+             }
+             ___RESULT = ___FIX(2);
+             break;
+           }
+           ___SCMOBJ ___peek = ___gc_atomic_slot_load(___BODY_AS(___buf, ___tVECTOR) + (___h & 4095), 1);
+           if (!___STRUCTUREP(___peek)) {
+             ___RESULT = ___FIX(2);
+             break;
+           }
+           ___WORD *___pf0 = ___BODY_AS(___peek, ___tSTRUCTURE);
+           if (___pf0[0] != ___fk_type || ___pf0[2] != ___FAL) {
+             ___RESULT = ___FIX(2);
+             break;
+           }
+         }
+         /* Pop fk from private freelist and populate */
          ___SCMOBJ ___pool_nxt = ___fk_f[4];
          ___GC_WRITE_BARRIER(___ps, ___ARG1, &___ctx_f[10], ___pool_nxt);
          ___WORD_STORE_RELAXED(&___ctx_f[10], ___pool_nxt);
@@ -181,7 +252,6 @@
          ___atomic_word_store(___CAST(___VOLATILE ___WORD*, ___pnslot), ___CAST(___WORD, ___FAL), 0);
          ___atomic_word_store(___tail_p, ___FIX(___t + 1), 2);
          /* Check tick boundaries (nursery flush every 16 ticks, global poll every 32 ticks) */
-         ___WORD ___ticks = ___INT(___ctx_f[8]);
          if (((___ticks & 15) == 15 && ___INT(___ctx_f[14]) > 0)) {
            ___RESULT = ___FIX(1);
          } else {
@@ -284,7 +354,8 @@
            }
          }
        }
-     }"
+     }
+    } while (0);"
     ctx raw-k)
    2))
 
@@ -325,6 +396,18 @@
        (##continuation-return-no-winding cont val))
    (##continuation-return-no-winding cont val)))
 
+(define (%yield-fast-dispatch! ctx raw-k)
+  (##declare (not interrupts-enabled))
+  (let ((res (%yield-push-and-pop-c! ctx raw-k)))
+    (cond
+      ((fixnum? res)
+       (if (fx= res 1)
+           (##continuation-graft-no-winding (%wctx-sched-k ctx) %sched-switch-next! ctx)
+           (##continuation-graft-no-winding (%wctx-sched-k ctx) %yield-slow! ctx raw-k #f)))
+      (else
+       (##continuation-graft-no-winding
+        (%wctx-sched-k ctx) %worker-run-task ctx res (%wctx-picked-n ctx))))))
+
 ;; Zero-closure multi-arg continuation receiver for fiber-yield.
 (define (%yield-cont! raw-k)
   (let ((ctx (%carrier-wctx))
@@ -332,23 +415,8 @@
     (if tc
         (begin
           (%set-tc! #f)
-          (%yield-slow! ctx raw-k tc))
-        (let ((res (%yield-push-and-pop-c! ctx raw-k)))
-          (cond
-            ((%fiber-k? res)
-             (let ((nk (%fk-raw-k res))
-                   (ntc (%fk-tc res))
-                   (nval (%fk-val res)))
-               (%free-fk! ctx res)
-               (if ntc (%set-tc! ntc))
-               (%return-oneshot! nk nval)))
-            ((fixnum? res)
-             (if (fx= res 1)
-                 (%sched-switch-next! ctx)
-                 (%yield-slow! ctx raw-k #f)))
-            (else
-             (##continuation-graft-no-winding
-              (%wctx-sched-k ctx) %worker-run-task ctx res (%wctx-picked-n ctx))))))))
+          (##continuation-graft-no-winding (%wctx-sched-k ctx) %yield-slow! ctx raw-k tc))
+        (%yield-fast-dispatch! ctx raw-k))))
 
 (define (fiber-yield)
   (if (not (%worker-ctx? (%carrier-wctx)))
