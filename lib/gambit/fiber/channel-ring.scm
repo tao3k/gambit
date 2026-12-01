@@ -90,7 +90,7 @@
      seq
      (%make-padded-fxatom 0)
      (%make-padded-fxatom 0)
-     (vector 0 #f)
+     (vector 0 #f #f)
      (vector 0 #f)
      (%make-fxatom 0)
      (%make-wait-q #f #f)
@@ -119,7 +119,7 @@
      #f
      tail-vec
      head-vec
-     (vector 0 #f)
+     (vector 0 #f #f)
      (vector 0 #f)
      (%make-fxatom 0)
      (%make-wait-q #f #f)
@@ -241,7 +241,8 @@
              (if (not (fx= (%fxatom-cas-seq! head-box raw-h (fxand raw-h (fxnot 1))) raw-h))
                  (loop))))))))
 
-;; Check whether any receiver is parked in either lock-free rx-fast (word 1) or rwq (word 0).
+;; Check whether any receiver is parked in lock-free rx-fast (word 1),
+;; lock-free sel-rx-fast (word 2), or slow rwq/select list (word 0).
 (define (%ch-rx-any-waiters-seq? ch)
   (macro-if-c-compiled
    (##c-code
@@ -249,6 +250,7 @@
      ___WORD *___rxw_base = ___BODY_AS(___f[7], ___tVECTOR);
      ___VOLATILE ___WORD *___rxw_p = ___CAST(___VOLATILE ___WORD*, ___rxw_base);
      ___RESULT = (___gc_atomic_slot_load(___rxw_base + 1, 4) != ___FAL ||
+                  ___gc_atomic_slot_load(___rxw_base + 2, 4) != ___FAL ||
                   ___INT(___atomic_word_load(___rxw_p, 4)) > 0)
                  ? ___TRU : ___FAL;"
     ch)
@@ -280,6 +282,25 @@
                                ___EXT(___gc_write_barrier_slow),
                                ___EXT(___gc_satb_barrier_val)) == ___rk) {
        ___RESULT = ___rk;
+     } else {
+       ___RESULT = ___FAL;
+     }"
+    ch)
+   #f))
+
+;; Lock-free CAS pop of the single-select-waiter slot (word 2 of rx-waiters).
+(define (%ch-try-pop-sel-rxfast-c! ch)
+  (macro-if-c-compiled
+   (##c-code
+    "___WORD *___f = ___BODY_AS(___ARG1, ___tSTRUCTURE);
+     ___SCMOBJ ___rxw_vec = ___f[7];
+     ___WORD *___self_p = ___BODY_AS(___rxw_vec, ___tVECTOR) + 2;
+     ___SCMOBJ ___sel = ___gc_atomic_slot_load(___self_p, 4);
+     if (___sel != ___FAL &&
+         ___gc_atomic_slot_cas(___ps, ___rxw_vec, ___self_p, ___sel, ___FAL, 4,
+                               ___EXT(___gc_write_barrier_slow),
+                               ___EXT(___gc_satb_barrier_val)) == ___sel) {
+       ___RESULT = ___sel;
      } else {
        ___RESULT = ___FAL;
      }"
@@ -619,7 +640,27 @@
                (loop)))
           (else #f))))))
 
-;; Slow-path wakeups (called only when rx-fast/tx-fast occupied or waiter count > 0).
+;; Attempt atomic one-shot wake/signal on a compact vector select waiter
+;; `#(state fk fast-mask)` popped from lock-free `sel-rxf` (word 2 of rx-waiters).
+;; Same 4-state machine: 0->3 (EARLY_SIGNAL), 1->2 (CLAIMED, wakes fk once).
+(define (%ch-sel-wake-vec-entry! entry)
+  (let loop ()
+    (let ((s (%fxatom-load-seq entry)))
+      (cond
+        ((fx= s 1)
+         (if (fx= (%fxatom-cas-seq! entry 1 2) 1)
+             (let ((fk (##vector-ref entry 1)))
+               (%fk-val-set! fk #t)
+               (%wake-fk! fk)
+               #t)
+             (loop)))
+        ((fx= s 0)
+         (if (fx= (%fxatom-cas-seq! entry 0 3) 0)
+             #t
+             (loop)))
+        (else #f)))))
+
+;; Slow-path wakeups (called only when rx-fast/sel-rxf/tx-fast occupied or waiter count > 0).
 ;; Wakes the popped peer immediately before tail-calling the reciprocal wakeup
 ;; so deep MPMC wakeup cascades execute in strictly O(1) stack space without
 ;; pinning continuation frames or delaying peer handoff.
@@ -642,49 +683,61 @@
                   (begin
                     (%fk-val-set! rk %CH-RETRY)
                     (%wake-fk! rk)))))
-        (let ((lock (%ch-lock ch))
-              (rwq (%ch-recv-waiters ch))
-              (rxw (%ch-rx-waiters ch))
-              (rk2 #f)
-              (sel #f)
-              (item %CH-EMPTY))
-          (%spin-lock! lock)
-          (cond
-            ((not (%wq-empty? rwq))
-             (set! rk2 (%wq-pop! rwq))
-             (%fxatom-set-seq! rxw (fx- (##vector-ref rxw 0) 1))
-             (if (not spsc?)
-                 (set! item (%vyukov-try-pop-or! ch %CH-EMPTY))))
-            ((pair? (%ch-sel-recv-waiters ch))
-             (let ((s (%ch-sel-recv-waiters ch)))
-               (set! sel (car s))
-               (%ch-sel-recv-waiters-set! ch (cdr s))
-               (%fxatom-set-seq! rxw (fx- (##vector-ref rxw 0) 1))))
-            (else
-             ;; No rwq or select waiters: clear rx_wait bit then Dekker re-check rxf
-             (%ch-clear-rx-wait-bit! ch)
-             (let ((rk3 (%ch-try-pop-rxfast-c! ch)))
-               (if rk3
-                   (begin
-                     (set! rk2 rk3)
-                     (if (not spsc?)
-                         (set! item (%vyukov-try-pop-or! ch %CH-EMPTY))))))))
-          (%spin-unlock! lock)
-          (cond
-            (rk2
-             (if (not (eq? item %CH-EMPTY))
-                 (begin
-                   (%fk-val-set! rk2 item)
-                   (%wake-fk! rk2)
-                   (if (%ch-tx-any-waiters-seq? ch)
-                       (%ch-wake-one-sender! ch)))
-                 (begin
-                   (%fk-val-set! rk2 %CH-RETRY)
-                   (%wake-fk! rk2))))
-            (sel
-             (if (and (not (%ch-sel-wake-entry! sel))
-                      (%ch-rx-any-waiters-seq? ch))
-                 (%ch-wake-one-receiver! ch))))))))
+        (let ((sel-fast (%ch-try-pop-sel-rxfast-c! ch)))
+          (if sel-fast
+              (if (and (not (%ch-sel-wake-vec-entry! sel-fast))
+                       (%ch-rx-any-waiters-seq? ch))
+                  (%ch-wake-one-receiver! ch))
+              (let ((lock (%ch-lock ch))
+                    (rwq (%ch-recv-waiters ch))
+                    (rxw (%ch-rx-waiters ch))
+                    (rk2 #f)
+                    (sel #f)
+                    (sel-vec #f)
+                    (item %CH-EMPTY))
+                (%spin-lock! lock)
+                (cond
+                  ((not (%wq-empty? rwq))
+                   (set! rk2 (%wq-pop! rwq))
+                   (%fxatom-set-seq! rxw (fx- (##vector-ref rxw 0) 1))
+                   (if (not spsc?)
+                       (set! item (%vyukov-try-pop-or! ch %CH-EMPTY))))
+                  ((pair? (%ch-sel-recv-waiters ch))
+                   (let ((s (%ch-sel-recv-waiters ch)))
+                     (set! sel (car s))
+                     (%ch-sel-recv-waiters-set! ch (cdr s))
+                     (%fxatom-set-seq! rxw (fx- (##vector-ref rxw 0) 1))))
+                  (else
+                   ;; No rwq or select list waiters: clear rx_wait bit then Dekker re-check BOTH rxf and sel-rxf
+                   (%ch-clear-rx-wait-bit! ch)
+                   (let ((rk3 (%ch-try-pop-rxfast-c! ch)))
+                     (if rk3
+                         (begin
+                           (set! rk2 rk3)
+                           (if (not spsc?)
+                               (set! item (%vyukov-try-pop-or! ch %CH-EMPTY))))
+                         (let ((sv (%ch-try-pop-sel-rxfast-c! ch)))
+                           (if sv (set! sel-vec sv)))))))
+                (%spin-unlock! lock)
+                (cond
+                  (rk2
+                   (if (not (eq? item %CH-EMPTY))
+                       (begin
+                         (%fk-val-set! rk2 item)
+                         (%wake-fk! rk2)
+                         (if (%ch-tx-any-waiters-seq? ch)
+                             (%ch-wake-one-sender! ch)))
+                       (begin
+                         (%fk-val-set! rk2 %CH-RETRY)
+                         (%wake-fk! rk2))))
+                  (sel-vec
+                   (if (and (not (%ch-sel-wake-vec-entry! sel-vec))
+                            (%ch-rx-any-waiters-seq? ch))
+                       (%ch-wake-one-receiver! ch)))
+                  (sel
+                   (if (and (not (%ch-sel-wake-entry! sel))
+                            (%ch-rx-any-waiters-seq? ch))
+                       (%ch-wake-one-receiver! ch))))))))))
 
 (define (%ch-wake-one-sender! ch)
   (let ((spsc? (not (%ch-seq ch)))

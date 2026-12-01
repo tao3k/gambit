@@ -204,6 +204,69 @@
                }
              }
            }
+           /* Fast inline wakeup of lock-free single-select-waiter slot (rx-waiters[2])
+              when ring push committed with rx_wait set (0 spinlocks, 0 Scheme slow bounce!) */
+           if (___out == ___FIX(1)) {
+             ___SCMOBJ ___rxw_vec2 = ___f[7];
+             ___WORD *___rxw_base2 = ___BODY_AS(___rxw_vec2, ___tVECTOR);
+             ___WORD *___self_p = ___rxw_base2 + 2;
+             ___SCMOBJ ___sel = ___gc_atomic_slot_load(___self_p, 1);
+             if (___sel != ___FAL &&
+                 ___gc_atomic_slot_cas(___ps, ___rxw_vec2, ___self_p, ___sel, ___FAL, 4,
+                                       ___EXT(___gc_write_barrier_slow),
+                                       ___EXT(___gc_satb_barrier_val)) == ___sel) {
+               ___WORD *___sel_p = ___BODY_AS(___sel, ___tVECTOR);
+               ___VOLATILE ___WORD *___st_p = ___CAST(___VOLATILE ___WORD*, ___sel_p);
+               ___SCMOBJ ___swoke = ___FAL;
+               int ___shandled = 0;
+               for (;;) {
+                 ___WORD ___s = ___INT(___atomic_word_load(___st_p, 4));
+                 if (___s == 1) {
+                   if (___atomic_word_cas(___st_p, ___FIX(1), ___FIX(2), 4) == ___FIX(1)) {
+                     ___swoke = ___sel_p[1];
+                     ___shandled = 1;
+                     break;
+                   }
+                 } else if (___s == 0) {
+                   if (___atomic_word_cas(___st_p, ___FIX(0), ___FIX(3), 4) == ___FIX(0)) {
+                     ___shandled = 1;
+                     break;
+                   }
+                 } else {
+                   break;
+                 }
+               }
+               if (___swoke != ___FAL) {
+                 ___WORD *___wf = ___BODY_AS(___swoke, ___tSTRUCTURE);
+                 if (___EXPECT_FALSE(___ps->mem.satb_active_ != 0)) {
+                   ___GC_WRITE_BARRIER(___ps, ___swoke, &___wf[3], ___TRU);
+                 }
+                 ___WORD_STORE_RELAXED(&___wf[3], ___TRU);
+                 ___SCMOBJ ___ctx2 = ___ARG3;
+                 if (___ctx2 != ___FAL) {
+                   ___WORD *___ctx_f2 = ___BODY_AS(___ctx2, ___tSTRUCTURE);
+                   if (___ctx_f2[1] == ___wf[5] && ___ctx_f2[6] == ___FAL) {
+                     ___GC_WRITE_BARRIER(___ps, ___ctx2, &___ctx_f2[6], ___swoke);
+                     ___WORD_STORE_RELAXED(&___ctx_f2[6], ___swoke);
+                     if (___ctx_f2[15] != ___FAL) {
+                       ___GC_WRITE_BARRIER(___ps, ___ctx2, &___ctx_f2[15], ___FAL);
+                       ___WORD_STORE_RELAXED(&___ctx_f2[15], ___FAL);
+                     }
+                     ___out = ___TRU;
+                   } else {
+                     ___out = ___swoke;
+                   }
+                 } else {
+                   ___out = ___swoke;
+                 }
+               } else if (___shandled) {
+                 ___out = ___TRU;
+               } else if (___gc_atomic_slot_load(___rxw_base2 + 1, 4) == ___FAL &&
+                          ___INT(___atomic_word_load(___CAST(___VOLATILE ___WORD*, ___rxw_base2), 4)) == 0) {
+                 ___out = ___TRU;
+               }
+             }
+           }
          }
          ___RESULT = ___out;
        }
@@ -1059,6 +1122,8 @@
         (txw (%ch-tx-waiters ch)))
     (let ((rk (%ch-try-pop-rxfast-c! ch)))
       (if rk (set! woken (cons rk woken))))
+    (let ((sv (%ch-try-pop-sel-rxfast-c! ch)))
+      (if sv (%ch-sel-wake-vec-entry! sv)))
     (let ((sk (%ch-try-pop-txfast-c! ch)))
       (if sk (set! woken (cons sk woken))))
     (%spin-lock! lock)
@@ -1087,6 +1152,8 @@
     (%spin-unlock! lock)
     (let ((rk2 (%ch-try-pop-rxfast-c! ch)))
       (if rk2 (set! woken (cons rk2 woken))))
+    (let ((sv2 (%ch-try-pop-sel-rxfast-c! ch)))
+      (if sv2 (%ch-sel-wake-vec-entry! sv2)))
     (let ((sk2 (%ch-try-pop-txfast-c! ch)))
       (if sk2 (set! woken (cons sk2 woken))))
     (let wloop ((ws woken))
