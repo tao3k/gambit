@@ -307,14 +307,19 @@ fiber-tcp-write!
 fiber-tcp-write-all!
 fiber-tcp-writev!
 fiber-tcp-close!
+fiber-tcp-shutdown!
+fiber-tcp-set-nodelay!
 with-fiber-tcp-listener
 with-fiber-tcp-stream
 fiber-udp-socket?
 fiber-udp-bind
 fiber-udp-socket-port
 fiber-udp-socket-closed?
+fiber-udp-connect!
 fiber-udp-send-to!
+fiber-udp-send!
 fiber-udp-recv-from!
+fiber-udp-recv!
 fiber-udp-close!
 with-fiber-udp-socket
 fiber-unix-listener?
@@ -333,6 +338,7 @@ fiber-unix-write!
 fiber-unix-write-all!
 fiber-unix-writev!
 fiber-unix-close!
+fiber-unix-shutdown!
 with-fiber-unix-listener
 with-fiber-unix-stream
 

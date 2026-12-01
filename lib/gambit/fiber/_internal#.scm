@@ -724,10 +724,16 @@
   %io-c-fd-readv-nb
   %io-c-fd-writev-nb
   %io-c-fd-close!
+  %io-c-fd-shutdown!
+  %io-c-tcp-set-nodelay!
   %io-c-pipe
   %io-c-udp-bind
   %io-c-udp-send-to-nb
   %io-c-udp-recv-from-nb
+  %io-c-ipv4-s32->string
+  %io-c-udp-connect!
+  %io-c-udp-send-nb
+  %io-c-udp-recv-nb
   %io-c-unix-listen
   %io-c-unix-accept-nb
   %io-c-unix-connect-nb
@@ -741,6 +747,7 @@
   %ior-fd-chunks
   %ior-poll-bufs
   %ior-rx-bufs
+  %ior-peer-bufs
   %io-stripe-lock
   %io-find-slot-locked
   %io-get-slot-locked!
@@ -755,6 +762,8 @@
   %sched-ensure-io-reactor!
   %io-shutdown!
   %io-close-fd!
+  %io-shutdown-fd!
+  %io-set-nodelay-fd!
   %io-sel-register!
   %io-sel-unregister!
   %io-unlink-waiter!
@@ -791,6 +800,8 @@
   %fudp-port
   %fudp-sched
   %fudp-closed
+  %fudp-peer-cache
+  %fudp-resolve-peer-host!
   fiber-udp-socket
   %fudp-try-recv-packet!
   %make-fiber-unix-listener

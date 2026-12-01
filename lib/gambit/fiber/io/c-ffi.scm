@@ -559,6 +559,31 @@
    (##c-code "close(___INT(___ARG1)); ___RESULT = ___VOID;" fd)
    #!void))
 
+(define (%io-c-fd-shutdown! fd how-mask)
+  (macro-if-c-compiled
+   (##c-code
+    "int ___hm = ___INT(___ARG2);
+     int ___how = (___hm == 1) ? SHUT_RD : ((___hm == 2) ? SHUT_WR : SHUT_RDWR);
+     if (shutdown(___INT(___ARG1), ___how) == 0 || errno == ENOTCONN) {
+       ___RESULT = ___FIX(0);
+     } else {
+       ___RESULT = ___FIX(-2 - errno);
+     }"
+    fd how-mask)
+   0))
+
+(define (%io-c-tcp-set-nodelay! fd enable)
+  (macro-if-c-compiled
+   (##c-code
+    "int ___v = ___INT(___ARG2) ? 1 : 0;
+     if (setsockopt(___INT(___ARG1), IPPROTO_TCP, TCP_NODELAY, &___v, sizeof(___v)) == 0) {
+       ___RESULT = ___FIX(0);
+     } else {
+       ___RESULT = ___FIX(-2 - errno);
+     }"
+    fd enable)
+   0))
+
 (define (%io-c-pipe)
   (macro-if-c-compiled
    (let ((v (make-s32vector 2 -1)))
@@ -622,22 +647,32 @@
      res-vec)
    (make-s32vector 2 -1)))
 
+;; Zero-allocation non-blocking UDP sendto: parses Scheme host string directly
+;; into stack char[64] with fast loopback check (zero Scheme heap allocation).
 (define (%io-c-udp-send-to-nb fd u8 start end host port)
   (macro-if-c-compiled
    (##c-code
     "const ___U8 *___buf = ___CAST(const ___U8*, ___BODY_AS(___ARG2, ___tU8VECTOR)) + ___INT(___ARG3);
      size_t ___len = (size_t)(___INT(___ARG4) - ___INT(___ARG3));
-     const char *___host = ___CAST(const char*, ___BODY_AS(___ARG5, ___tU8VECTOR));
+     ___WORD ___hlen = ___INT(___STRINGLENGTH(___ARG5));
      int ___port = ___INT(___ARG6);
      struct sockaddr_in ___addr;
      memset(&___addr, 0, sizeof(___addr));
      ___addr.sin_family = AF_INET;
      ___addr.sin_port = htons((uint16_t)___port);
-     int ___ok = 1;
-     if (strcmp(___host, \"localhost\") == 0) {
-       ___addr.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
-     } else if (inet_pton(AF_INET, ___host, &___addr.sin_addr) != 1) {
-       ___ok = 0;
+     int ___ok = 0;
+     if (___hlen > 0 && ___hlen < 64) {
+       char ___hbuf[64];
+       for (___WORD ___i = 0; ___i < ___hlen; ___i++) {
+         ___hbuf[___i] = (char)___ORD(___STRINGREF(___ARG5, ___FIX(___i)));
+       }
+       ___hbuf[___hlen] = '\\0';
+       if (strcmp(___hbuf, \"127.0.0.1\") == 0 || strcmp(___hbuf, \"localhost\") == 0) {
+         ___addr.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+         ___ok = 1;
+       } else if (inet_pton(AF_INET, ___hbuf, &___addr.sin_addr) == 1) {
+         ___ok = 1;
+       }
      }
      if (!___ok) {
        ___RESULT = ___FIX(-2 - EINVAL);
@@ -656,16 +691,17 @@
        else if (errno == EAGAIN || errno == EWOULDBLOCK) ___RESULT = ___FIX(-1);
        else ___RESULT = ___FIX(-2 - errno);
      }"
-    fd u8 start end (%io-string->c-u8 host) port)
+    fd u8 start end host port)
    -2))
 
-(define (%io-c-udp-recv-from-nb fd u8 start end peer-u8 peer-meta)
+;; Zero-allocation non-blocking UDP recvfrom: writes raw IPv4 s_addr & port
+;; into carrier-private s32vector(2) `peer-meta` without inet_ntop/string alloc.
+(define (%io-c-udp-recv-from-nb fd u8 start end peer-meta)
   (macro-if-c-compiled
    (##c-code
     "___U8 *___buf = ___CAST(___U8*, ___BODY_AS(___ARG2, ___tU8VECTOR)) + ___INT(___ARG3);
      size_t ___len = (size_t)(___INT(___ARG4) - ___INT(___ARG3));
-     char *___pbuf = ___CAST(char*, ___BODY_AS(___ARG5, ___tU8VECTOR));
-     ___S32 *___meta = ___CAST(___S32*, ___BODY_AS(___ARG6, ___tS32VECTOR));
+     ___S32 *___meta = ___CAST(___S32*, ___BODY_AS(___ARG5, ___tS32VECTOR));
      struct sockaddr_in ___src;
      socklen_t ___slen = sizeof(___src);
      ssize_t ___n;
@@ -674,19 +710,101 @@
                        (struct sockaddr *)&___src, &___slen);
      } while (___n < 0 && errno == EINTR);
      if (___n >= 0) {
-       if (inet_ntop(AF_INET, &___src.sin_addr, ___pbuf, INET_ADDRSTRLEN) != NULL) {
-         ___meta[0] = (int)strlen(___pbuf);
-       } else {
-         ___meta[0] = 0;
-       }
-       ___meta[1] = (int)ntohs(___src.sin_port);
+       ___meta[0] = (___S32)___src.sin_addr.s_addr;
+       ___meta[1] = (___S32)ntohs(___src.sin_port);
        ___RESULT = ___FIX((int)___n);
      } else if (errno == EAGAIN || errno == EWOULDBLOCK) {
        ___RESULT = ___FIX(-1);
      } else {
        ___RESULT = ___FIX(-2 - errno);
      }"
-    fd u8 start end peer-u8 peer-meta)
+    fd u8 start end peer-meta)
+   -2))
+
+;; Cold-path IPv4 formatter (called only on peer-cache miss).
+(define (%io-c-ipv4-s32->string ip-s32)
+  (macro-if-c-compiled
+   (let* ((u8 (make-u8vector 16 0))
+          (n (##c-code
+              "uint32_t ___ip = (uint32_t)___INT(___ARG1);
+               char *___pbuf = ___CAST(char*, ___BODY_AS(___ARG2, ___tU8VECTOR));
+               struct in_addr ___ia;
+               ___ia.s_addr = ___ip;
+               if (inet_ntop(AF_INET, &___ia, ___pbuf, INET_ADDRSTRLEN) != NULL) {
+                 ___RESULT = ___FIX((int)strlen(___pbuf));
+               } else {
+                 ___RESULT = ___FIX(0);
+               }"
+              ip-s32 u8)))
+     (%io-c-u8->string u8 n))
+   "0.0.0.0"))
+
+;; Connected UDP C primitives (connect, zero-sockaddr send/recv).
+(define (%io-c-udp-connect! fd host port)
+  (macro-if-c-compiled
+   (##c-code
+    "___WORD ___hlen = ___INT(___STRINGLENGTH(___ARG2));
+     int ___port = ___INT(___ARG3);
+     struct sockaddr_in ___addr;
+     memset(&___addr, 0, sizeof(___addr));
+     ___addr.sin_family = AF_INET;
+     ___addr.sin_port = htons((uint16_t)___port);
+     int ___ok = 0;
+     if (___hlen > 0 && ___hlen < 64) {
+       char ___hbuf[64];
+       for (___WORD ___i = 0; ___i < ___hlen; ___i++) {
+         ___hbuf[___i] = (char)___ORD(___STRINGREF(___ARG2, ___FIX(___i)));
+       }
+       ___hbuf[___hlen] = '\\0';
+       if (strcmp(___hbuf, \"127.0.0.1\") == 0 || strcmp(___hbuf, \"localhost\") == 0) {
+         ___addr.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+         ___ok = 1;
+       } else if (inet_pton(AF_INET, ___hbuf, &___addr.sin_addr) == 1) {
+         ___ok = 1;
+       }
+     }
+     if (!___ok) {
+       ___RESULT = ___FIX(-2 - EINVAL);
+     } else if (connect(___INT(___ARG1), (struct sockaddr *)&___addr, sizeof(___addr)) == 0) {
+       ___RESULT = ___FIX(0);
+     } else {
+       ___RESULT = ___FIX(-2 - errno);
+     }"
+    fd host port)
+   -2))
+
+(define (%io-c-udp-send-nb fd u8 start end)
+  (macro-if-c-compiled
+   (##c-code
+    "const ___U8 *___buf = ___CAST(const ___U8*, ___BODY_AS(___ARG2, ___tU8VECTOR)) + ___INT(___ARG3);
+     size_t ___len = (size_t)(___INT(___ARG4) - ___INT(___ARG3));
+     ssize_t ___n;
+     do {
+#ifdef MSG_NOSIGNAL
+       ___n = send(___INT(___ARG1), ___buf, ___len, MSG_NOSIGNAL);
+#else
+       ___n = send(___INT(___ARG1), ___buf, ___len, 0);
+#endif
+     } while (___n < 0 && errno == EINTR);
+     if (___n >= 0) ___RESULT = ___FIX((int)___n);
+     else if (errno == EAGAIN || errno == EWOULDBLOCK) ___RESULT = ___FIX(-1);
+     else ___RESULT = ___FIX(-2 - errno);"
+    fd u8 start end)
+   -2))
+
+(define (%io-c-udp-recv-nb fd u8 start end)
+  (macro-if-c-compiled
+   (##c-code
+    "___U8 *___buf = ___CAST(___U8*, ___BODY_AS(___ARG2, ___tU8VECTOR)) + ___INT(___ARG3);
+     size_t ___len = (size_t)(___INT(___ARG4) - ___INT(___ARG3));
+     ssize_t ___n;
+     do {
+       ___n = recv(___INT(___ARG1), ___buf, ___len, 0);
+     } while (___n < 0 && errno == EINTR);
+     if (___n >= 0) ___RESULT = ___FIX((int)___n);
+     else if (errno == EAGAIN || errno == EWOULDBLOCK) ___RESULT = ___FIX(-1);
+     else ___RESULT = ___FIX(-2 - errno);"
+    fd u8 start end)
    -2))
 
 ;; Non-blocking Unix Domain Socket C primitives (AF_UNIX SOCK_STREAM)

@@ -146,6 +146,21 @@
       (%io-close-fd! (%ftcps-sched stream) (%ftcps-fd stream)))
   #!void)
 
+(define (fiber-tcp-shutdown! stream #!optional (how 'write))
+  (if (not (fiber-tcp-stream? stream))
+      (error "fiber-tcp-shutdown!: expected fiber-tcp-stream" stream))
+  (let ((mask (cond
+                ((eq? how 'read) 1)
+                ((eq? how 'write) 2)
+                ((eq? how 'both) 3)
+                (else (error "fiber-tcp-shutdown!: expected 'read, 'write, or 'both" how)))))
+    (%io-shutdown-fd! (%ftcps-sched stream) (%ftcps-fd stream) (%ftcps-closed stream) mask "fiber-tcp-shutdown!")))
+
+(define (fiber-tcp-set-nodelay! stream flag)
+  (if (not (fiber-tcp-stream? stream))
+      (error "fiber-tcp-set-nodelay!: expected fiber-tcp-stream" stream))
+  (%io-set-nodelay-fd! (%ftcps-sched stream) (%ftcps-fd stream) (%ftcps-closed stream) flag "fiber-tcp-set-nodelay!"))
+
 (define (%ftcp-try-read-chunk! stream empty)
   (%io-stream-try-read-chunk! (%ftcps-fd stream) (%ftcps-closed stream) "fiber-tcp-read!" empty))
 

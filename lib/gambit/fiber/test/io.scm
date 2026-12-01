@@ -938,4 +938,147 @@
     workers: w))
  '(1 4))
 
+;; 10. Connected UDP (`fiber-udp-connect!`, `send!`, `recv!`, 0-byte non-EOF),
+;;     TCP/Unix Half-Close (`shutdown!` 'write/'read/'both + concurrent close ABA),
+;;     and `fiber-tcp-set-nodelay!`
+(for-each
+ (lambda (w)
+   (run-fibers
+    (lambda ()
+      ;; 10a. Connected UDP echo + 0-byte datagram non-EOF + timeout + close drain
+      (with-fiber-udp-socket
+       "127.0.0.1" 0
+       (lambda (a)
+         (with-fiber-udp-socket
+          "127.0.0.1" 0
+          (lambda (b)
+            (let ((pa (fiber-udp-socket-port a))
+                  (pb (fiber-udp-socket-port b)))
+              (fiber-udp-connect! a "127.0.0.1" pb)
+              (fiber-udp-connect! b "127.0.0.1" pa)
+              (test-equal 'cudp-to (fiber-udp-recv! a (make-u8vector 16) 0 16 0.005 'cudp-to))
+              (with-nursery
+               (lambda (nu)
+                 (let ((srv (fiber-async
+                             (lambda ()
+                               (let ((buf (make-u8vector 32 0)))
+                                 (let ((n1 (fiber-udp-recv! b buf 0 32 5.0 'to)))
+                                   (test-equal 5 n1)
+                                   (fiber-udp-send! b buf 0 n1 5.0 'to))
+                                 ;; 0-byte connected UDP datagram MUST return 0 (NOT #!eof)
+                                 (let ((n2 (fiber-udp-recv! b buf 0 32 5.0 'to)))
+                                   (test-equal 0 n2)
+                                   (test-equal #f (fiber-udp-socket-closed? b))
+                                   (fiber-udp-send! b (make-u8vector 0) 0 0 5.0 'to))
+                                 'ok))
+                             nu)))
+                   (let ((rb (make-u8vector 32 0))
+                         (msg (u8vector 67 85 68 80 33)))
+                     (test-equal 5 (fiber-udp-send! a msg 0 5 5.0 'to))
+                     (test-equal 5 (fiber-udp-recv! a rb 0 32 5.0 'to))
+                     (test-equal msg (subu8vector rb 0 5))
+                     (test-equal 0 (fiber-udp-send! a (make-u8vector 0) 0 0 5.0 'to))
+                     (test-equal 0 (fiber-udp-recv! a rb 0 32 5.0 'to))
+                     (test-equal 'ok (fiber-await srv)))))))))))
+
+      ;; Closing a connected UDP socket wakes blocked fiber-udp-recv! with #!eof
+      (let ((uc (fiber-udp-bind "127.0.0.1" 0)))
+        (fiber-udp-connect! uc "127.0.0.1" (fiber-udp-socket-port uc))
+        (with-nursery
+         (lambda (nu)
+           (let ((rt (fiber-async (lambda () (fiber-udp-recv! uc (make-u8vector 16))) nu)))
+             (fiber-sleep! 0.005)
+             (fiber-udp-close! uc)
+             (test-equal #!eof (fiber-await rt))))))
+
+      ;; 10b. TCP half-close ('write -> peer sees EOF while local STILL reads final reply!)
+      ;;      + fiber-tcp-set-nodelay! + concurrent shutdown! vs close! safety
+      (with-fiber-tcp-listener
+       "127.0.0.1" 0
+       (lambda (ln)
+         (let ((port (fiber-tcp-listener-port ln)))
+           (with-nursery
+            (lambda (nu)
+              (let ((srv (fiber-async
+                          (lambda ()
+                            (with-fiber-tcp-stream
+                             (fiber-tcp-accept! ln 5.0 'to)
+                             (lambda (s)
+                               (fiber-tcp-set-nodelay! s #t)
+                               (fiber-tcp-set-nodelay! s #f)
+                               (fiber-tcp-set-nodelay! s #t)
+                               ;; Read request until peer half-closes write side (EOF -> 0)
+                               (let ((b (make-u8vector 16 0)))
+                                 (let lp ((tot 0))
+                                   (let ((n (fiber-tcp-read! s b tot 16 5.0 'to)))
+                                     (if (and (fixnum? n) (fx> n 0))
+                                         (lp (fx+ tot n))
+                                         (begin
+                                           (test-equal 4 tot)
+                                           ;; Peer closed write half ONLY -> reply MUST still succeed!
+                                           (fiber-tcp-write-all! s (u8vector 79 75) 0 2 5.0 'to)
+                                           'srv-ok))))))))
+                          nu)))
+                (with-fiber-tcp-stream
+                 (fiber-tcp-connect! "127.0.0.1" port 5.0 'to)
+                 (lambda (c)
+                   (fiber-tcp-set-nodelay! c #t)
+                   (test-equal 4 (fiber-tcp-write-all! c (u8vector 80 73 78 71) 0 4 5.0 'to))
+                   (fiber-tcp-shutdown! c 'write)
+                   (test-equal #f (fiber-tcp-stream-closed? c))
+                   (let ((rep (make-u8vector 2 0)))
+                     (test-equal 2 (fiber-tcp-read-exact! c rep 0 2 5.0 'to))
+                     (test-equal (u8vector 79 75) rep))
+                   ;; Concurrent shutdown vs close MUST NOT error or race
+                   (with-nursery
+                    (lambda (rn)
+                      (fiber-spawn (lambda () (fiber-tcp-shutdown! c 'both)) rn)
+                      (fiber-spawn (lambda () (fiber-tcp-close! c)) rn)))))
+                (test-equal 'srv-ok (fiber-await srv)))))))
+       128)
+
+      ;; 10c. Unix Domain Socket half-close ('write -> peer EOF, local still reads reply!)
+      (let ((upath (string-append "/tmp/gf-unix-hc-"
+                                  (number->string w) "-"
+                                  (number->string (inexact->exact (floor (* (real-time) 10000))))
+                                  ".sock")))
+        (with-exception-catcher (lambda (_) #!void) (lambda () (delete-file upath)))
+        (with-fiber-unix-listener
+         upath
+         (lambda (ln)
+           (with-nursery
+            (lambda (nu)
+              (let ((srv (fiber-async
+                          (lambda ()
+                            (with-fiber-unix-stream
+                             (fiber-unix-accept! ln 5.0 'to)
+                             (lambda (s)
+                               (let ((b (make-u8vector 16 0)))
+                                 (let lp ((tot 0))
+                                   (let ((n (fiber-unix-read! s b tot 16 5.0 'to)))
+                                     (if (and (fixnum? n) (fx> n 0))
+                                         (lp (fx+ tot n))
+                                         (begin
+                                           (test-equal 3 tot)
+                                           (fiber-unix-write-all! s (u8vector 90 91) 0 2 5.0 'to)
+                                           'unix-hc-ok))))))))
+                          nu)))
+                (with-fiber-unix-stream
+                 (fiber-unix-connect! upath 5.0 'to)
+                 (lambda (c)
+                   (test-equal 3 (fiber-unix-write-all! c (u8vector 1 2 3) 0 3 5.0 'to))
+                   (fiber-unix-shutdown! c 'write)
+                   (test-equal #f (fiber-unix-stream-closed? c))
+                   (let ((rep (make-u8vector 2 0)))
+                     (test-equal 2 (fiber-unix-read-exact! c rep 0 2 5.0 'to))
+                     (test-equal (u8vector 90 91) rep))
+                   (with-nursery
+                    (lambda (rn)
+                      (fiber-spawn (lambda () (fiber-unix-shutdown! c 'read)) rn)
+                      (fiber-spawn (lambda () (fiber-unix-close! c)) rn)))))
+                (test-equal 'unix-hc-ok (fiber-await srv)))))))
+        (test-equal #f (file-exists? upath))))
+    workers: w))
+ '(1 4))
+
 ;;;============================================================================
