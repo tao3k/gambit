@@ -1,406 +1,13 @@
 ;;;============================================================================
 
-;;; File: "io.scm"
+;;; File: "io/c-ffi.scm"
 
 ;;; Copyright (c) 2026 by Gambit Contributors, All Rights Reserved.
 
 ;;;============================================================================
 
-;;; Native Non-Blocking Async I/O Reactor (kqueue / epoll / poll) & TCP Streams
-;;;
-;;; Drives non-blocking sockets, pipes, and raw file descriptors without ever
-;;; blocking M:N fiber carrier threads:
-;;;   - Uses a single-lease cooperative OS I/O driver (0 background threads,
-;;;     0 file descriptors when async I/O is unused): active carriers run
-;;;     non-blocking trylock kevent(0)/epoll_wait(0) in-band, and at most one
-;;;     idle carrier at a time sleeps in blocking kevent/epoll_wait inside
-;;;     ___BEGIN_BLOCKING_FFI so it releases its VM processor while parked.
-;;;   - Uses persistent edge-triggered EV_CLEAR (kqueue) / EPOLLET (epoll)
-;;;     with monotonic per-fd readiness epochs, 64 cache-line-padded lock
-;;;     stripes, and zero-allocation single-waiter slots.
-;;;   - Integrates directly with the unified 5-state timed waiter kernel
-;;;     (waiter.scm) and native `fiber-select` endpoints for `fiber-tcp-listener`
-;;;     and `fiber-tcp-stream`.
-;;;   - Compiles cleanly on both C and JS targets via `macro-if-c-compiled`.
+;;; Low-Level C FFI Wrappers for Cooperative I/O Driver, FD Slab & POSIX Syscalls
 
-(macro-if-c-compiled
- (c-declare "
-#include <stdint.h>
-#include <stdlib.h>
-#include <string.h>
-#include <errno.h>
-#include <unistd.h>
-#include <time.h>
-#include <fcntl.h>
-#include <sys/types.h>
-#include <sys/socket.h>
-#include <sys/uio.h>
-#include <netinet/in.h>
-#include <netinet/tcp.h>
-#include <arpa/inet.h>
-#include <netdb.h>
-#if defined(__APPLE__) || defined(__FreeBSD__) || defined(__NetBSD__) || defined(__OpenBSD__)
-#define FIBER_IO_KQUEUE 1
-#include <sys/event.h>
-#elif defined(__linux__)
-#define FIBER_IO_EPOLL 1
-#include <sys/epoll.h>
-#else
-#define FIBER_IO_POLL 1
-#include <poll.h>
-#endif
-
-#define FIBER_IO_EVENT_BATCH 64
-#define FIBER_IO_CHUNK_BITS  10
-#define FIBER_IO_CHUNK_SIZE  (1 << FIBER_IO_CHUNK_BITS)
-#define FIBER_IO_CHUNK_MASK  (FIBER_IO_CHUNK_SIZE - 1)
-#define FIBER_IO_MAX_CHUNKS  1024  /* up to 1,048,576 OS FDs, allocated lazily 1024 at a time */
-
-typedef struct {
-  uint32_t r_gen;
-  uint32_t w_gen;
-  uint8_t  has_waiter; /* bit 0: read waiter/select, bit 1: write waiter/select */
-  uint8_t  armed;      /* bit 0: read EV_CLEAR armed, bit 1: write EV_CLEAR armed */
-  uint8_t  pad[2];
-} fiber_io_fd_state_t;
-
-typedef struct {
-  int poll_fd;
-  int wake_r;
-  int wake_w;
-  int stop;
-  fiber_os_parker_t *parker;
-  char pad0[104];
-  uint32_t driver_locked;
-  char pad1[124];
-  uint32_t driver_sleeping;
-  char pad2[124];
-  int32_t wait_fds[FIBER_IO_EVENT_BATCH];
-  int32_t wait_masks[FIBER_IO_EVENT_BATCH];
-  fiber_io_fd_state_t *fd_chunks[FIBER_IO_MAX_CHUNKS];
-} fiber_io_reactor_t;
-
-static inline fiber_io_fd_state_t *fiber_io_fd_state_get(fiber_io_reactor_t *r, int fd, int create) {
-  if (!r || fd < 0) return NULL;
-  unsigned int ci = (unsigned int)fd >> FIBER_IO_CHUNK_BITS;
-  if (ci >= FIBER_IO_MAX_CHUNKS) return NULL;
-  fiber_io_fd_state_t *chunk = __atomic_load_n(&r->fd_chunks[ci], __ATOMIC_ACQUIRE);
-  if (!chunk) {
-    if (!create) return NULL;
-    fiber_io_fd_state_t *fresh = (fiber_io_fd_state_t *)calloc(FIBER_IO_CHUNK_SIZE, sizeof(fiber_io_fd_state_t));
-    if (!fresh) return NULL;
-    fiber_io_fd_state_t *expected = NULL;
-    if (__atomic_compare_exchange_n(&r->fd_chunks[ci], &expected, fresh, 0, __ATOMIC_RELEASE, __ATOMIC_ACQUIRE)) {
-      chunk = fresh;
-    } else {
-      free(fresh);
-      chunk = expected;
-    }
-  }
-  return &chunk[(unsigned int)fd & FIBER_IO_CHUNK_MASK];
-}
-
-/* Lock-free pure-C readiness epoch increment + 2-variable Dekker waiter filter.
-   Zero-waiter edges (e.g. spurious EVFILT_WRITE) are absorbed in C with 0 locks. */
-static inline int fiber_io_slab_bump_and_filter(fiber_io_reactor_t *r, int fd, int mask) {
-  fiber_io_fd_state_t *st = fiber_io_fd_state_get(r, fd, 0);
-  if (!st) return mask;
-  if (mask & 1) __atomic_fetch_add(&st->r_gen, 1u, __ATOMIC_SEQ_CST);
-  if (mask & 2) __atomic_fetch_add(&st->w_gen, 1u, __ATOMIC_SEQ_CST);
-  uint8_t hw = __atomic_load_n(&st->has_waiter, __ATOMIC_SEQ_CST);
-  return mask & (int)hw;
-}
-
-static int fiber_set_nonblock_and_nosigpipe(int fd) {
-  int fl = fcntl(fd, F_GETFL, 0);
-  if (fl < 0) return -1;
-  if (fcntl(fd, F_SETFL, fl | O_NONBLOCK) < 0) return -1;
-#ifdef FD_CLOEXEC
-  int cfl = fcntl(fd, F_GETFD, 0);
-  if (cfl >= 0) (void)fcntl(fd, F_SETFD, cfl | FD_CLOEXEC);
-#endif
-#ifdef SO_NOSIGPIPE
-  int one = 1;
-  (void)setsockopt(fd, SOL_SOCKET, SO_NOSIGPIPE, &one, sizeof(one));
-#endif
-  return 0;
-}
-
-static fiber_io_reactor_t *fiber_io_reactor_create(fiber_os_parker_t *parker) {
-  fiber_io_reactor_t *r = (fiber_io_reactor_t *)calloc(1, sizeof(fiber_io_reactor_t));
-  if (!r) return NULL;
-  r->poll_fd = -1;
-  r->wake_r = -1;
-  r->wake_w = -1;
-  r->parker = parker;
-  int p[2];
-  if (pipe(p) != 0) {
-    free(r);
-    return NULL;
-  }
-  r->wake_r = p[0];
-  r->wake_w = p[1];
-  (void)fiber_set_nonblock_and_nosigpipe(r->wake_r);
-  (void)fiber_set_nonblock_and_nosigpipe(r->wake_w);
-#ifdef FIBER_IO_KQUEUE
-  r->poll_fd = kqueue();
-  if (r->poll_fd < 0) {
-    close(r->wake_r); close(r->wake_w); free(r); return NULL;
-  }
-  struct kevent ev;
-  EV_SET(&ev, r->wake_r, EVFILT_READ, EV_ADD | EV_ENABLE, 0, 0, NULL);
-  (void)kevent(r->poll_fd, &ev, 1, NULL, 0, NULL);
-#elif defined(FIBER_IO_EPOLL)
-  r->poll_fd = epoll_create1(EPOLL_CLOEXEC);
-  if (r->poll_fd < 0) {
-    close(r->wake_r); close(r->wake_w); free(r); return NULL;
-  }
-  struct epoll_event ev;
-  memset(&ev, 0, sizeof(ev));
-  ev.events = EPOLLIN;
-  ev.data.fd = r->wake_r;
-  (void)epoll_ctl(r->poll_fd, EPOLL_CTL_ADD, r->wake_r, &ev);
-#endif
-  if (parker) {
-    __atomic_store_n(&parker->io_wake_fd, r->wake_w, __ATOMIC_RELAXED);
-    __atomic_store_n(&parker->io_sleeping, &r->driver_sleeping, __ATOMIC_RELEASE);
-  }
-  return r;
-}
-
-static void fiber_io_reactor_wake(fiber_io_reactor_t *r) {
-  if (!r || r->wake_w < 0) return;
-  char b = 1;
-  ssize_t rc;
-  do {
-    rc = write(r->wake_w, &b, 1);
-  } while (rc < 0 && errno == EINTR);
-}
-
-static void fiber_io_reactor_destroy(fiber_io_reactor_t *r) {
-  if (!r) return;
-  __atomic_store_n(&r->stop, 1, __ATOMIC_SEQ_CST);
-  if (r->parker) {
-    __atomic_store_n(&r->parker->io_sleeping, (uint32_t *)NULL, __ATOMIC_SEQ_CST);
-    __atomic_store_n(&r->parker->io_wake_fd, -1, __ATOMIC_RELAXED);
-  }
-  fiber_io_reactor_wake(r);
-  if (r->poll_fd >= 0) close(r->poll_fd);
-  if (r->wake_r >= 0) close(r->wake_r);
-  if (r->wake_w >= 0) close(r->wake_w);
-  for (int i = 0; i < FIBER_IO_MAX_CHUNKS; i++) {
-    fiber_io_fd_state_t *c = r->fd_chunks[i];
-    if (c) free(c);
-  }
-  free(r);
-}
-
-/* Single-lease cooperative non-blocking harvest directly on calling carrier thread */
-static int fiber_io_reactor_poll_nowait(fiber_io_reactor_t *r, int32_t *out_fds, int32_t *out_masks, int max_n) {
-  if (!r || max_n <= 0) return 0;
-  if (max_n > FIBER_IO_EVENT_BATCH) max_n = FIBER_IO_EVENT_BATCH;
-  if (__atomic_load_n(&r->stop, __ATOMIC_ACQUIRE) != 0) return 0;
-  uint32_t expected = 0u;
-  if (!__atomic_compare_exchange_n(&r->driver_locked, &expected, 1u, 0, __ATOMIC_ACQUIRE, __ATOMIC_RELAXED)) {
-    return 0;
-  }
-  int n = 0;
-#ifdef FIBER_IO_KQUEUE
-  struct kevent evs[FIBER_IO_EVENT_BATCH];
-  struct timespec zts;
-  zts.tv_sec = 0;
-  zts.tv_nsec = 0;
-  int nev = kevent(r->poll_fd, NULL, 0, evs, max_n, &zts);
-  for (int i = 0; i < nev; i++) {
-    int fd = (int)evs[i].ident;
-    if (fd == r->wake_r) {
-      char drain_buf[64];
-      while (read(r->wake_r, drain_buf, sizeof(drain_buf)) > 0) {}
-      continue;
-    }
-    int m = 0;
-    if (evs[i].filter == EVFILT_READ) m = 1;
-    else if (evs[i].filter == EVFILT_WRITE) m = 2;
-    if (m) {
-      m = fiber_io_slab_bump_and_filter(r, fd, m);
-      if (m && n < max_n) {
-        out_fds[n] = (int32_t)fd;
-        out_masks[n] = (int32_t)m;
-        n++;
-      }
-    }
-  }
-#elif defined(FIBER_IO_EPOLL)
-  struct epoll_event evs[FIBER_IO_EVENT_BATCH];
-  int nev = epoll_wait(r->poll_fd, evs, max_n, 0);
-  for (int i = 0; i < nev; i++) {
-    int fd = evs[i].data.fd;
-    if (fd == r->wake_r) {
-      char drain_buf[64];
-      while (read(r->wake_r, drain_buf, sizeof(drain_buf)) > 0) {}
-      continue;
-    }
-    int m = 0;
-    if (evs[i].events & (EPOLLIN | EPOLLHUP | EPOLLERR)) m |= 1;
-    if (evs[i].events & (EPOLLOUT | EPOLLHUP | EPOLLERR)) m |= 2;
-    if (m) {
-      m = fiber_io_slab_bump_and_filter(r, fd, m);
-      if (m && n < max_n) {
-        out_fds[n] = (int32_t)fd;
-        out_masks[n] = (int32_t)m;
-        n++;
-      }
-    }
-  }
-#endif
-  __atomic_store_n(&r->driver_locked, 0u, __ATOMIC_RELEASE);
-  return n;
-}
-
-/* Blocking single-lease wait called inside ___BEGIN_BLOCKING_FFI when a carrier parks */
-static int fiber_io_reactor_wait_owned(fiber_io_reactor_t *r, uint32_t timeout_us) {
-  if (!r || __atomic_load_n(&r->stop, __ATOMIC_ACQUIRE) != 0) return 0;
-  int n = 0;
-#ifdef FIBER_IO_KQUEUE
-  struct kevent evs[FIBER_IO_EVENT_BATCH];
-  struct timespec ts;
-  ts.tv_sec = (time_t)(timeout_us / 1000000u);
-  ts.tv_nsec = (long)((timeout_us % 1000000u) * 1000u);
-  int nev;
-  do {
-    nev = kevent(r->poll_fd, NULL, 0, evs, FIBER_IO_EVENT_BATCH, &ts);
-  } while (nev < 0 && errno == EINTR);
-  for (int i = 0; i < nev; i++) {
-    int fd = (int)evs[i].ident;
-    if (fd == r->wake_r) {
-      char drain_buf[64];
-      while (read(r->wake_r, drain_buf, sizeof(drain_buf)) > 0) {}
-      continue;
-    }
-    int m = 0;
-    if (evs[i].filter == EVFILT_READ) m = 1;
-    else if (evs[i].filter == EVFILT_WRITE) m = 2;
-    if (m) {
-      m = fiber_io_slab_bump_and_filter(r, fd, m);
-      if (m && n < FIBER_IO_EVENT_BATCH) {
-        r->wait_fds[n] = (int32_t)fd;
-        r->wait_masks[n] = (int32_t)m;
-        n++;
-      }
-    }
-  }
-#elif defined(FIBER_IO_EPOLL)
-  struct epoll_event evs[FIBER_IO_EVENT_BATCH];
-  int ms = (int)((timeout_us + 999u) / 1000u);
-  if (ms < 1) ms = 1;
-  int nev;
-  do {
-    nev = epoll_wait(r->poll_fd, evs, FIBER_IO_EVENT_BATCH, ms);
-  } while (nev < 0 && errno == EINTR);
-  for (int i = 0; i < nev; i++) {
-    int fd = evs[i].data.fd;
-    if (fd == r->wake_r) {
-      char drain_buf[64];
-      while (read(r->wake_r, drain_buf, sizeof(drain_buf)) > 0) {}
-      continue;
-    }
-    int m = 0;
-    if (evs[i].events & (EPOLLIN | EPOLLHUP | EPOLLERR)) m |= 1;
-    if (evs[i].events & (EPOLLOUT | EPOLLHUP | EPOLLERR)) m |= 2;
-    if (m) {
-      m = fiber_io_slab_bump_and_filter(r, fd, m);
-      if (m && n < FIBER_IO_EVENT_BATCH) {
-        r->wait_fds[n] = (int32_t)fd;
-        r->wait_masks[n] = (int32_t)m;
-        n++;
-      }
-    }
-  }
-#else
-  usleep(timeout_us);
-#endif
-  __atomic_store_n(&r->driver_sleeping, 0u, __ATOMIC_SEQ_CST);
-  return n;
-}
-
-static int fiber_io_reactor_arm(fiber_io_reactor_t *r, int fd, int mask) {
-  if (!r || fd < 0) return -1;
-#ifdef FIBER_IO_KQUEUE
-  struct kevent evs[2];
-  int n = 0;
-  if (mask & 1) {
-    EV_SET(&evs[n++], fd, EVFILT_READ, EV_ADD | EV_ENABLE | EV_ONESHOT, 0, 0, NULL);
-  }
-  if (mask & 2) {
-    EV_SET(&evs[n++], fd, EVFILT_WRITE, EV_ADD | EV_ENABLE | EV_ONESHOT, 0, 0, NULL);
-  }
-  if (n == 0) return 0;
-  return kevent(r->poll_fd, evs, n, NULL, 0, NULL);
-#elif defined(FIBER_IO_EPOLL)
-  struct epoll_event ev;
-  memset(&ev, 0, sizeof(ev));
-  ev.data.fd = fd;
-  ev.events = EPOLLONESHOT | ((mask & 1) ? EPOLLIN : 0) | ((mask & 2) ? EPOLLOUT : 0);
-  if (epoll_ctl(r->poll_fd, EPOLL_CTL_MOD, fd, &ev) < 0) {
-    if (errno == ENOENT) {
-      return epoll_ctl(r->poll_fd, EPOLL_CTL_ADD, fd, &ev);
-    }
-    return -1;
-  }
-  return 0;
-#else
-  (void)mask;
-  return 0;
-#endif
-}
-
-static int fiber_io_reactor_arm_edge(fiber_io_reactor_t *r, int fd, int mask) {
-  if (!r || fd < 0) return -1;
-#ifdef FIBER_IO_KQUEUE
-  struct kevent evs[2];
-  int n = 0;
-  if (mask & 1) {
-    EV_SET(&evs[n++], fd, EVFILT_READ, EV_ADD | EV_ENABLE | EV_CLEAR, 0, 0, NULL);
-  }
-  if (mask & 2) {
-    EV_SET(&evs[n++], fd, EVFILT_WRITE, EV_ADD | EV_ENABLE | EV_CLEAR, 0, 0, NULL);
-  }
-  if (n == 0) return 0;
-  return kevent(r->poll_fd, evs, n, NULL, 0, NULL);
-#elif defined(FIBER_IO_EPOLL)
-  struct epoll_event ev;
-  memset(&ev, 0, sizeof(ev));
-  ev.data.fd = fd;
-  ev.events = EPOLLET | ((mask & 1) ? EPOLLIN : 0) | ((mask & 2) ? EPOLLOUT : 0);
-  if (epoll_ctl(r->poll_fd, EPOLL_CTL_MOD, fd, &ev) < 0) {
-    if (errno == ENOENT) {
-      return epoll_ctl(r->poll_fd, EPOLL_CTL_ADD, fd, &ev);
-    }
-    return -1;
-  }
-  return 0;
-#else
-  (void)mask;
-  return 0;
-#endif
-}
-
-static void fiber_io_reactor_disarm(fiber_io_reactor_t *r, int fd) {
-  if (!r || fd < 0) return;
-#ifdef FIBER_IO_KQUEUE
-  struct kevent evs[2];
-  EV_SET(&evs[0], fd, EVFILT_READ, EV_DELETE, 0, 0, NULL);
-  EV_SET(&evs[1], fd, EVFILT_WRITE, EV_DELETE, 0, 0, NULL);
-  (void)kevent(r->poll_fd, evs, 2, NULL, 0, NULL);
-#elif defined(FIBER_IO_EPOLL)
-  (void)epoll_ctl(r->poll_fd, EPOLL_CTL_DEL, fd, NULL);
-#endif
-}
-")
- (begin))
-
-;; Low-level C FFI wrappers (pure off-heap C pthread reactor, zero Scheme heap
-;; accesses from OS reactor thread, 100% safe on -:p1 through -:p12!)
 (define (%io-c-create parker-vec)
   (macro-if-c-compiled
    (let ((v (make-u64vector 1 0)))
@@ -523,7 +130,7 @@ static void fiber_io_reactor_disarm(fiber_io_reactor_t *r, int fd) {
      if (___r) {
        for (int ___i = 0; ___i < ___n; ___i++) {
          ___b[___i] = ___r->wait_fds[___i];
-         ___b[___i + 64] = ___r->wait_masks[___i];
+         ___b[___i + FIBER_IO_EVENT_BATCH] = ___r->wait_masks[___i];
        }
        __atomic_store_n(&___r->driver_sleeping, 0u, __ATOMIC_RELAXED);
        __atomic_store_n(&___r->driver_locked, 0u, __ATOMIC_RELEASE);
@@ -614,6 +221,25 @@ static void fiber_io_reactor_disarm(fiber_io_reactor_t *r, int fd) {
     ptr-vec fd write?)
    0))
 
+(define (%io-string->c-u8 str)
+  (let* ((len (string-length str))
+         (u8 (make-u8vector (fx+ len 1) 0)))
+    (let lp ((i 0))
+      (if (fx< i len)
+          (begin
+            (u8vector-set! u8 i (char->integer (string-ref str i)))
+            (lp (fx+ i 1)))))
+    u8))
+
+(define (%io-c-u8->string u8 len)
+  (let ((s (make-string len)))
+    (let lp ((i 0))
+      (if (fx< i len)
+          (begin
+            (string-set! s i (integer->char (u8vector-ref u8 i)))
+            (lp (fx+ i 1)))))
+    s))
+
 ;; Non-blocking socket & pipe C primitives (instant O_NONBLOCK syscalls)
 (define (%io-c-tcp-listen host port backlog)
   (macro-if-c-compiled
@@ -657,14 +283,7 @@ static void fiber_io_reactor_disarm(fiber_io_reactor_t *r, int fd) {
          }
        }
        ___RESULT = ___VOID;"
-      (let* ((len (string-length host))
-             (u8 (make-u8vector (fx+ len 1) 0)))
-        (let lp ((i 0))
-          (if (fx< i len)
-              (begin
-                (u8vector-set! u8 i (char->integer (string-ref host i)))
-                (lp (fx+ i 1)))))
-        u8)
+      (%io-string->c-u8 host)
       port backlog res-vec)
      res-vec)
    (make-s32vector 2 -1)))
@@ -727,14 +346,7 @@ static void fiber_io_reactor_disarm(fiber_io_reactor_t *r, int fd) {
          }
        }
        ___RESULT = ___VOID;"
-      (let* ((len (string-length host))
-             (u8 (make-u8vector (fx+ len 1) 0)))
-        (let lp ((i 0))
-          (if (fx< i len)
-              (begin
-                (u8vector-set! u8 i (char->integer (string-ref host i)))
-                (lp (fx+ i 1)))))
-        u8)
+      (%io-string->c-u8 host)
       port res-vec)
      res-vec)
    (make-s32vector 2 -1)))
@@ -964,5 +576,213 @@ static void fiber_io_reactor_disarm(fiber_io_reactor_t *r, int fd) {
       v)
      v)
    (make-s32vector 2 -1)))
+
+;; Non-blocking UDP socket C primitives (bind, sendto, recvfrom)
+(define (%io-c-udp-bind host port)
+  (macro-if-c-compiled
+   (let ((res-vec (make-s32vector 2 -1)))
+     (##c-code
+      "const char *___host = ___CAST(const char*, ___BODY_AS(___ARG1, ___tU8VECTOR));
+       int ___port = ___INT(___ARG2);
+       ___S32 *___out = ___CAST(___S32*, ___BODY_AS(___ARG3, ___tS32VECTOR));
+       ___out[0] = -1; ___out[1] = 0;
+       int ___fd = socket(AF_INET, SOCK_DGRAM, 0);
+       if (___fd >= 0) {
+         int ___one = 1;
+         (void)setsockopt(___fd, SOL_SOCKET, SO_REUSEADDR, &___one, sizeof(___one));
+         struct sockaddr_in ___addr;
+         memset(&___addr, 0, sizeof(___addr));
+         ___addr.sin_family = AF_INET;
+         ___addr.sin_port = htons((uint16_t)___port);
+         if (___host[0] == '\\0' || strcmp(___host, \"0.0.0.0\") == 0) {
+           ___addr.sin_addr.s_addr = htonl(INADDR_ANY);
+         } else if (strcmp(___host, \"localhost\") == 0) {
+           ___addr.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+         } else if (inet_pton(AF_INET, ___host, &___addr.sin_addr) != 1) {
+           close(___fd); ___fd = -1;
+         }
+         if (___fd >= 0) {
+           if (bind(___fd, (struct sockaddr *)&___addr, sizeof(___addr)) != 0 ||
+               fiber_set_nonblock_and_nosigpipe(___fd) != 0) {
+             close(___fd); ___fd = -1;
+           } else {
+             struct sockaddr_in ___bound;
+             socklen_t ___blen = sizeof(___bound);
+             if (getsockname(___fd, (struct sockaddr *)&___bound, &___blen) == 0) {
+               ___out[0] = ___fd;
+               ___out[1] = (int)ntohs(___bound.sin_port);
+             } else {
+               close(___fd);
+             }
+           }
+         }
+       }
+       ___RESULT = ___VOID;"
+      (%io-string->c-u8 host) port res-vec)
+     res-vec)
+   (make-s32vector 2 -1)))
+
+(define (%io-c-udp-send-to-nb fd u8 start end host port)
+  (macro-if-c-compiled
+   (##c-code
+    "const ___U8 *___buf = ___CAST(const ___U8*, ___BODY_AS(___ARG2, ___tU8VECTOR)) + ___INT(___ARG3);
+     size_t ___len = (size_t)(___INT(___ARG4) - ___INT(___ARG3));
+     const char *___host = ___CAST(const char*, ___BODY_AS(___ARG5, ___tU8VECTOR));
+     int ___port = ___INT(___ARG6);
+     struct sockaddr_in ___addr;
+     memset(&___addr, 0, sizeof(___addr));
+     ___addr.sin_family = AF_INET;
+     ___addr.sin_port = htons((uint16_t)___port);
+     int ___ok = 1;
+     if (strcmp(___host, \"localhost\") == 0) {
+       ___addr.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+     } else if (inet_pton(AF_INET, ___host, &___addr.sin_addr) != 1) {
+       ___ok = 0;
+     }
+     if (!___ok) {
+       ___RESULT = ___FIX(-2 - EINVAL);
+     } else {
+       ssize_t ___n;
+       do {
+#ifdef MSG_NOSIGNAL
+         ___n = sendto(___INT(___ARG1), ___buf, ___len, MSG_NOSIGNAL,
+                       (struct sockaddr *)&___addr, sizeof(___addr));
+#else
+         ___n = sendto(___INT(___ARG1), ___buf, ___len, 0,
+                       (struct sockaddr *)&___addr, sizeof(___addr));
+#endif
+       } while (___n < 0 && errno == EINTR);
+       if (___n >= 0) ___RESULT = ___FIX((int)___n);
+       else if (errno == EAGAIN || errno == EWOULDBLOCK) ___RESULT = ___FIX(-1);
+       else ___RESULT = ___FIX(-2 - errno);
+     }"
+    fd u8 start end (%io-string->c-u8 host) port)
+   -2))
+
+(define (%io-c-udp-recv-from-nb fd u8 start end peer-u8 peer-meta)
+  (macro-if-c-compiled
+   (##c-code
+    "___U8 *___buf = ___CAST(___U8*, ___BODY_AS(___ARG2, ___tU8VECTOR)) + ___INT(___ARG3);
+     size_t ___len = (size_t)(___INT(___ARG4) - ___INT(___ARG3));
+     char *___pbuf = ___CAST(char*, ___BODY_AS(___ARG5, ___tU8VECTOR));
+     ___S32 *___meta = ___CAST(___S32*, ___BODY_AS(___ARG6, ___tS32VECTOR));
+     struct sockaddr_in ___src;
+     socklen_t ___slen = sizeof(___src);
+     ssize_t ___n;
+     do {
+       ___n = recvfrom(___INT(___ARG1), ___buf, ___len, 0,
+                       (struct sockaddr *)&___src, &___slen);
+     } while (___n < 0 && errno == EINTR);
+     if (___n >= 0) {
+       if (inet_ntop(AF_INET, &___src.sin_addr, ___pbuf, INET_ADDRSTRLEN) != NULL) {
+         ___meta[0] = (int)strlen(___pbuf);
+       } else {
+         ___meta[0] = 0;
+       }
+       ___meta[1] = (int)ntohs(___src.sin_port);
+       ___RESULT = ___FIX((int)___n);
+     } else if (errno == EAGAIN || errno == EWOULDBLOCK) {
+       ___RESULT = ___FIX(-1);
+     } else {
+       ___RESULT = ___FIX(-2 - errno);
+     }"
+    fd u8 start end peer-u8 peer-meta)
+   -2))
+
+;; Non-blocking Unix Domain Socket C primitives (AF_UNIX SOCK_STREAM)
+(define (%io-c-unix-listen path backlog)
+  (macro-if-c-compiled
+   (##c-code
+    "const char *___path = ___CAST(const char*, ___BODY_AS(___ARG1, ___tU8VECTOR));
+     int ___backlog = ___INT(___ARG2);
+     struct sockaddr_un ___addr;
+     size_t ___plen = strlen(___path);
+     if (___plen == 0 || ___plen >= sizeof(___addr.sun_path)) {
+       ___RESULT = ___FIX(-1);
+     } else {
+       int ___fd = socket(AF_UNIX, SOCK_STREAM, 0);
+       if (___fd < 0) {
+         ___RESULT = ___FIX(-2 - errno);
+       } else {
+         memset(&___addr, 0, sizeof(___addr));
+         ___addr.sun_family = AF_UNIX;
+         memcpy(___addr.sun_path, ___path, ___plen + 1);
+         if (bind(___fd, (struct sockaddr *)&___addr, sizeof(___addr)) != 0 ||
+             listen(___fd, ___backlog) != 0 ||
+             fiber_set_nonblock_and_nosigpipe(___fd) != 0) {
+           int ___err = errno;
+           close(___fd);
+           ___RESULT = ___FIX(-2 - ___err);
+         } else {
+           ___RESULT = ___FIX(___fd);
+         }
+       }
+     }"
+    (%io-string->c-u8 path) backlog)
+   -2))
+
+(define (%io-c-unix-accept-nb listen-fd)
+  (macro-if-c-compiled
+   (##c-code
+    "int ___cfd;
+     do {
+       ___cfd = accept(___INT(___ARG1), NULL, NULL);
+     } while (___cfd < 0 && errno == EINTR);
+     if (___cfd >= 0) {
+       (void)fiber_set_nonblock_and_nosigpipe(___cfd);
+       ___RESULT = ___FIX(___cfd);
+     } else if (errno == EAGAIN || errno == EWOULDBLOCK) {
+       ___RESULT = ___FIX(-1);
+     } else {
+       ___RESULT = ___FIX(-2 - errno);
+     }"
+    listen-fd)
+   -2))
+
+(define (%io-c-unix-connect-nb path)
+  (macro-if-c-compiled
+   (let ((res-vec (make-s32vector 2 -1)))
+     (##c-code
+      "const char *___path = ___CAST(const char*, ___BODY_AS(___ARG1, ___tU8VECTOR));
+       ___S32 *___out = ___CAST(___S32*, ___BODY_AS(___ARG2, ___tS32VECTOR));
+       ___out[0] = -1; ___out[1] = -1;
+       struct sockaddr_un ___addr;
+       size_t ___plen = strlen(___path);
+       if (___plen > 0 && ___plen < sizeof(___addr.sun_path)) {
+         int ___fd = socket(AF_UNIX, SOCK_STREAM, 0);
+         if (___fd >= 0) {
+           if (fiber_set_nonblock_and_nosigpipe(___fd) != 0) {
+             ___out[1] = -errno;
+             close(___fd);
+           } else {
+             memset(&___addr, 0, sizeof(___addr));
+             ___addr.sun_family = AF_UNIX;
+             memcpy(___addr.sun_path, ___path, ___plen + 1);
+             int ___rc = connect(___fd, (struct sockaddr *)&___addr, sizeof(___addr));
+             if (___rc == 0) {
+               ___out[0] = ___fd; ___out[1] = 0;
+             } else if (errno == EINPROGRESS) {
+               ___out[0] = ___fd; ___out[1] = 1;
+             } else {
+               ___out[1] = -errno;
+               close(___fd);
+             }
+           }
+         }
+       } else {
+         ___out[1] = -EINVAL;
+       }
+       ___RESULT = ___VOID;"
+      (%io-string->c-u8 path) res-vec)
+     res-vec)
+   (make-s32vector 2 -1)))
+
+(define (%io-c-unlink! path)
+  (macro-if-c-compiled
+   (##c-code
+    "(void)unlink(___CAST(const char*, ___BODY_AS(___ARG1, ___tU8VECTOR)));
+     ___RESULT = ___VOID;"
+    (%io-string->c-u8 path))
+   #!void))
 
 ;;;============================================================================

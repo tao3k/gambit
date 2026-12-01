@@ -16,6 +16,7 @@
   %make-parker
   %destroy-parker!
   %parker-wake-one!
+  %parker-wake-n!
   %parker-wake-all!
   %parker-begin-wait!
   %parker-abort-wait!
@@ -131,8 +132,11 @@
   %sched-ext-spawned
   %sched-persistent?
   %sched-shutdown
-  %sched-epoch-seq
+  %sched-rt-admit
   %sched-epoch-parker
+  %sched-draining
+  %sched-drain-done
+  %sched-ep-ref
   %scheduler
   %make-worker-ctx
   %worker-ctx?
@@ -707,6 +711,8 @@
   %io-c-clear-waiter-bit!
   %io-c-peek-gen-acq
   %io-c-get-gen-seq
+  %io-string->c-u8
+  %io-c-u8->string
   %io-c-tcp-listen
   %io-c-tcp-accept-nb
   %io-c-tcp-connect-nb
@@ -719,25 +725,33 @@
   %io-c-fd-writev-nb
   %io-c-fd-close!
   %io-c-pipe
+  %io-c-udp-bind
+  %io-c-udp-send-to-nb
+  %io-c-udp-recv-from-nb
+  %io-c-unix-listen
+  %io-c-unix-accept-nb
+  %io-c-unix-connect-nb
+  %io-c-unlink!
+  %IO-EVENT-BATCH
   %make-io-reactor
   %io-reactor?
   %ior-ptr-vec
   %ior-lock
   %ior-stripes
-  %ior-table
-  %ior-fd-vec
+  %ior-fd-chunks
   %ior-poll-bufs
   %ior-rx-bufs
   %io-stripe-lock
   %io-find-slot-locked
   %io-get-slot-locked!
+  %io-clear-slot-locked!
+  %io-slot-has-waiters?
   %io-peek-gen-acq
   %io-prearm-fd-mask!
   %io-prearm-tcp-fd!
   %io-dispatch-fd-event!
   %io-poll-ready!
   %io-park-and-poll-driver!
-  %io-drain-ready!
   %sched-ensure-io-reactor!
   %io-shutdown!
   %io-close-fd!
@@ -750,19 +764,48 @@
   %io-park-edge-timeout-cont!
   %io-wait-fd-edge!
   %io-wait-fd!
+  %io-stream-try-read-chunk!
+  %io-stream-read!
+  %io-stream-write!
+  %io-stream-read-exact!
+  %io-stream-write-all!
   %io-normalize-u8vecs
   %io-iov-advance
+  %io-stream-readv!
+  %io-stream-writev!
   %make-fiber-tcp-listener
   %ftcpl-fd
   %ftcpl-port
   %ftcpl-sched
   %ftcpl-closed
+  fiber-tcp-listener
   %make-fiber-tcp-stream
   %ftcps-fd
   %ftcps-sched
   %ftcps-closed
+  fiber-tcp-stream
   %ftcp-try-accept!
   %ftcp-try-read-chunk!
+  %make-fiber-udp-socket
+  %fudp-fd
+  %fudp-port
+  %fudp-sched
+  %fudp-closed
+  fiber-udp-socket
+  %fudp-try-recv-packet!
+  %make-fiber-unix-listener
+  %funixl-fd
+  %funixl-path
+  %funixl-sched
+  %funixl-closed
+  fiber-unix-listener
+  %funix-try-accept!
+  %make-fiber-unix-stream
+  %funixs-fd
+  %funixs-sched
+  %funixs-closed
+  fiber-unix-stream
+  %funix-try-read-chunk!
 ))
 
 (##namespace ("gambit/fiber/scheduler#"
@@ -786,7 +829,14 @@
   %frt-threads
   %frt-threads-set!
   %frt-gate
-  %frt-closed
+  %make-fiber-runtime-join-handle
+  %frh-sched
+  %frh-state
+  %frh-val
+  %frh-val-set!
+  %frt-spawn!
+  fiber-runtime
+  fiber-runtime-join-handle
 ))
 
 ;;;============================================================================

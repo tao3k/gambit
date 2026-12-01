@@ -23,6 +23,9 @@
     fiber-runtime-workers
     fiber-runtime-closed?
     fiber-runtime-block-on
+    fiber-runtime-spawn
+    fiber-runtime-join!
+    fiber-runtime-join-handle?
     fiber-runtime-shutdown!
     with-fiber-runtime
     with-nursery
@@ -310,6 +313,32 @@
     fiber-tcp-close!
     with-fiber-tcp-listener
     with-fiber-tcp-stream
+    fiber-udp-socket?
+    fiber-udp-bind
+    fiber-udp-socket-port
+    fiber-udp-socket-closed?
+    fiber-udp-send-to!
+    fiber-udp-recv-from!
+    fiber-udp-close!
+    with-fiber-udp-socket
+    fiber-unix-listener?
+    fiber-unix-stream?
+    fiber-unix-listen
+    fiber-unix-listener-path
+    fiber-unix-listener-closed?
+    fiber-unix-listener-close!
+    fiber-unix-accept!
+    fiber-unix-connect!
+    fiber-unix-stream-closed?
+    fiber-unix-read!
+    fiber-unix-read-exact!
+    fiber-unix-readv!
+    fiber-unix-write!
+    fiber-unix-write-all!
+    fiber-unix-writev!
+    fiber-unix-close!
+    with-fiber-unix-listener
+    with-fiber-unix-stream
 
     make-fiber-oneshot
     fiber-oneshot?

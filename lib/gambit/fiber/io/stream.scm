@@ -1,0 +1,267 @@
+;;;============================================================================
+
+;;; File: "io/stream.scm"
+
+;;; Copyright (c) 2026 by Gambit Contributors, All Rights Reserved.
+
+;;;============================================================================
+
+;;; Shared Non-Blocking Async Byte-Stream Core (TCP & Unix Domain Streams)
+;;;
+;;; Single source of truth for non-blocking edge-triggered read, write,
+;;; read-exact, write-all, POSIX scatter/gather readv/writev, and zero-alloc
+;;; `fiber-select` chunk polling across all byte-stream socket types.
+
+;; Non-blocking chunk read helper for `fiber-select` on byte-stream sockets:
+;; reads into the carrier's reusable 4096B scratch buffer first so empty EAGAIN
+;; polls allocate ZERO bytes; only allocates exact n-byte u8vector when n > 0.
+(define (%io-stream-try-read-chunk! fd closed who empty)
+  (if (not (fx= (%fxatom-load-acq closed) 0))
+      #!eof
+      (let* ((ctx (%carrier-wctx))
+             (ior (and (%worker-ctx? ctx) (%sched-io (%wctx-sched ctx))))
+             (scratch (if ior (##vector-ref (%ior-rx-bufs ior) (%wctx-wid ctx)) (make-u8vector 4096)))
+             (n (%io-c-fd-read-nb fd scratch 0 4096)))
+        (cond
+          ((fx> n 0)
+           (if (and (not ior) (fx= n 4096))
+               scratch
+               (subu8vector scratch 0 n)))
+          ((fx= n 0) #!eof)
+          ((fx= n -1)
+           (if (not (fx= (%fxatom-load-acq closed) 0))
+               #!eof
+               empty))
+          (else
+           (if (not (fx= (%fxatom-load-acq closed) 0))
+               #!eof
+               (error (string-append who ": read failed") (fx- -2 n))))))))
+
+(define (%io-stream-read! sched fd closed u8 start end timeout-secs timeout-val who)
+  (if (not (u8vector? u8))
+      (error (string-append who ": expected u8vector") u8))
+  (let* ((ulen (u8vector-length u8))
+         (e (if end end ulen)))
+    (if (or (not (fixnum? start)) (not (fixnum? e)) (fx< start 0) (fx> e ulen) (fx> start e))
+        (error (string-append who ": invalid slice bounds") start e))
+    (if (and timeout-secs (or (not (real? timeout-secs)) (< timeout-secs 0)))
+        (error (string-append who ": expected non-negative real timeout or #f") timeout-secs))
+    (cond
+      ((fx= start e) 0)
+      ((not (fx= (%fxatom-load-acq closed) 0)) 0)
+      (else
+       (let ((deadline (if timeout-secs (+ (real-time) timeout-secs) #f)))
+         (let lp ()
+           (if (not (fx= (%fxatom-load-acq closed) 0))
+               0
+               (let* ((seen-gen (%io-peek-gen-acq sched fd #f))
+                      (n (%io-c-fd-read-nb fd u8 start e)))
+                 (cond
+                   ((fx>= n 0) n)
+                   ((fx= n -1)
+                    (if (%io-wait-fd-edge! sched fd #f seen-gen deadline closed)
+                        (lp)
+                        (if (not (fx= (%fxatom-load-acq closed) 0))
+                            0
+                            timeout-val)))
+                   (else
+                    (if (not (fx= (%fxatom-load-acq closed) 0))
+                        0
+                        (error (string-append who ": read failed") (fx- -2 n)))))))))))))
+
+(define (%io-stream-write! sched fd closed u8 start end timeout-secs timeout-val who stream)
+  (if (not (u8vector? u8))
+      (error (string-append who ": expected u8vector") u8))
+  (let* ((ulen (u8vector-length u8))
+         (e (if end end ulen)))
+    (if (or (not (fixnum? start)) (not (fixnum? e)) (fx< start 0) (fx> e ulen) (fx> start e))
+        (error (string-append who ": invalid slice bounds") start e))
+    (if (and timeout-secs (or (not (real? timeout-secs)) (< timeout-secs 0)))
+        (error (string-append who ": expected non-negative real timeout or #f") timeout-secs))
+    (cond
+      ((fx= start e) 0)
+      ((not (fx= (%fxatom-load-acq closed) 0))
+       (error (string-append who ": stream is closed") stream))
+      (else
+       (let ((deadline (if timeout-secs (+ (real-time) timeout-secs) #f)))
+         (let lp ()
+           (if (not (fx= (%fxatom-load-acq closed) 0))
+               (error (string-append who ": stream is closed") stream)
+               (let* ((seen-gen (%io-peek-gen-acq sched fd #t))
+                      (n (%io-c-fd-write-nb fd u8 start e)))
+                 (cond
+                   ((fx>= n 0) n)
+                   ((fx= n -1)
+                    (if (%io-wait-fd-edge! sched fd #t seen-gen deadline closed)
+                        (lp)
+                        timeout-val))
+                   (else
+                    (error (string-append who ": write failed") (fx- -2 n))))))))))))
+
+(define (%io-stream-read-exact! sched fd closed u8 start end timeout-secs timeout-val who)
+  (if (not (u8vector? u8))
+      (error (string-append who ": expected u8vector") u8))
+  (let* ((ulen (u8vector-length u8))
+         (e (if end end ulen)))
+    (if (or (not (fixnum? start)) (not (fixnum? e)) (fx< start 0) (fx> e ulen) (fx> start e))
+        (error (string-append who ": invalid slice bounds") start e))
+    (if (and timeout-secs (or (not (real? timeout-secs)) (< timeout-secs 0)))
+        (error (string-append who ": expected non-negative real timeout or #f") timeout-secs))
+    (cond
+      ((fx= start e) 0)
+      ((not (fx= (%fxatom-load-acq closed) 0)) 0)
+      (else
+       (let ((deadline (if timeout-secs (+ (real-time) timeout-secs) #f)))
+         (let lp ((pos start))
+           (if (fx>= pos e)
+               (fx- pos start)
+               (if (not (fx= (%fxatom-load-acq closed) 0))
+                   (fx- pos start)
+                   (let* ((seen-gen (%io-peek-gen-acq sched fd #f))
+                          (n (%io-c-fd-read-exact-nb fd u8 pos e)))
+                     (cond
+                       ((fx> n 0) (lp (fx+ pos n)))
+                       ((fx= n 0) (fx- pos start))
+                       ((fx= n -1)
+                        (if (%io-wait-fd-edge! sched fd #f seen-gen deadline closed)
+                            (lp pos)
+                            (if (not (fx= (%fxatom-load-acq closed) 0))
+                                (fx- pos start)
+                                timeout-val)))
+                       (else
+                        (if (not (fx= (%fxatom-load-acq closed) 0))
+                            (fx- pos start)
+                            (error (string-append who ": read failed") (fx- -2 n))))))))))))))
+
+(define (%io-stream-write-all! sched fd closed u8 start end timeout-secs timeout-val who stream)
+  (if (not (u8vector? u8))
+      (error (string-append who ": expected u8vector") u8))
+  (let* ((ulen (u8vector-length u8))
+         (e (if end end ulen)))
+    (if (or (not (fixnum? start)) (not (fixnum? e)) (fx< start 0) (fx> e ulen) (fx> start e))
+        (error (string-append who ": invalid slice bounds") start e))
+    (if (and timeout-secs (or (not (real? timeout-secs)) (< timeout-secs 0)))
+        (error (string-append who ": expected non-negative real timeout or #f") timeout-secs))
+    (cond
+      ((fx= start e) 0)
+      ((not (fx= (%fxatom-load-acq closed) 0))
+       (error (string-append who ": stream is closed") stream))
+      (else
+       (let ((deadline (if timeout-secs (+ (real-time) timeout-secs) #f)))
+         (let lp ((pos start))
+           (if (fx>= pos e)
+               (fx- e start)
+               (if (not (fx= (%fxatom-load-acq closed) 0))
+                   (error (string-append who ": stream is closed") stream)
+                   (let* ((seen-gen (%io-peek-gen-acq sched fd #t))
+                          (n (%io-c-fd-write-all-nb fd u8 pos e)))
+                     (cond
+                       ((fx> n 0) (lp (fx+ pos n)))
+                       ((fx= n -1)
+                        (if (%io-wait-fd-edge! sched fd #t seen-gen deadline closed)
+                            (lp pos)
+                            timeout-val))
+                       ((fx= n 0)
+                        (error (string-append who ": short zero write") stream))
+                       (else
+                        (error (string-append who ": write failed") (fx- -2 n)))))))))))))
+
+;; Helper normalizing a list or vector of u8vectors for POSIX readv/writev.
+(define (%io-normalize-u8vecs who bufs)
+  (let ((vec (cond
+               ((vector? bufs) bufs)
+               ((list? bufs) (list->vector bufs))
+               (else (error (string-append who ": expected vector or list of u8vectors") bufs)))))
+    (let ((n (vector-length vec)))
+      (let lp ((i 0))
+        (if (fx< i n)
+            (if (u8vector? (vector-ref vec i))
+                (lp (fx+ i 1))
+                (error (string-append who ": expected u8vector element") (vector-ref vec i))))))
+    vec))
+
+;; Advance (idx, off) cursor across `vec` of u8vectors by `n` bytes.
+(define (%io-iov-advance vec nvec idx off delta)
+  (let lp ((i idx) (o off) (rem delta))
+    (if (or (fx<= rem 0) (fx>= i nvec))
+        (values i o)
+        (let ((avail (fx- (u8vector-length (vector-ref vec i)) o)))
+          (if (fx< rem avail)
+              (values i (fx+ o rem))
+              (lp (fx+ i 1) 0 (fx- rem avail)))))))
+
+(define (%io-stream-readv! sched fd closed bufs timeout-secs timeout-val who)
+  (if (and timeout-secs (or (not (real? timeout-secs)) (< timeout-secs 0)))
+      (error (string-append who ": expected non-negative real timeout or #f") timeout-secs))
+  (let* ((vec (%io-normalize-u8vecs who bufs))
+         (nvec (vector-length vec)))
+    (cond
+      ((fx= nvec 0) 0)
+      ((not (fx= (%fxatom-load-acq closed) 0)) 0)
+      (else
+       (let ((deadline (if timeout-secs (+ (real-time) timeout-secs) #f)))
+         (let lp ((idx 0) (off 0) (tot 0))
+           (if (fx>= idx nvec)
+               tot
+               (let ((u (vector-ref vec idx)))
+                 (if (fx>= off (u8vector-length u))
+                     (lp (fx+ idx 1) 0 tot)
+                     (if (not (fx= (%fxatom-load-acq closed) 0))
+                         tot
+                         (let* ((seen-gen (%io-peek-gen-acq sched fd #f))
+                                (cnt (min 64 (fx- nvec idx)))
+                                (n (%io-c-fd-readv-nb fd vec idx cnt off)))
+                           (cond
+                             ((fx> n 0)
+                              (call-with-values
+                               (lambda () (%io-iov-advance vec nvec idx off n))
+                               (lambda (ni no) (lp ni no (fx+ tot n)))))
+                             ((fx= n 0) tot)
+                             ((fx= n -1)
+                              (if (%io-wait-fd-edge! sched fd #f seen-gen deadline closed)
+                                  (lp idx off tot)
+                                  (if (or (fx> tot 0) (not (fx= (%fxatom-load-acq closed) 0)))
+                                      tot
+                                      timeout-val)))
+                             (else
+                              (if (not (fx= (%fxatom-load-acq closed) 0))
+                                  tot
+                                  (error (string-append who ": readv failed") (fx- -2 n))))))))))))))))
+
+(define (%io-stream-writev! sched fd closed bufs timeout-secs timeout-val who stream)
+  (if (and timeout-secs (or (not (real? timeout-secs)) (< timeout-secs 0)))
+      (error (string-append who ": expected non-negative real timeout or #f") timeout-secs))
+  (let* ((vec (%io-normalize-u8vecs who bufs))
+         (nvec (vector-length vec)))
+    (cond
+      ((fx= nvec 0) 0)
+      ((not (fx= (%fxatom-load-acq closed) 0))
+       (error (string-append who ": stream is closed") stream))
+      (else
+       (let ((deadline (if timeout-secs (+ (real-time) timeout-secs) #f)))
+         (let lp ((idx 0) (off 0) (tot 0))
+           (if (fx>= idx nvec)
+               tot
+               (let ((u (vector-ref vec idx)))
+                 (if (fx>= off (u8vector-length u))
+                     (lp (fx+ idx 1) 0 tot)
+                     (if (not (fx= (%fxatom-load-acq closed) 0))
+                         (error (string-append who ": stream is closed") stream)
+                         (let* ((seen-gen (%io-peek-gen-acq sched fd #t))
+                                (cnt (min 64 (fx- nvec idx)))
+                                (n (%io-c-fd-writev-nb fd vec idx cnt off)))
+                           (cond
+                             ((fx> n 0)
+                              (call-with-values
+                               (lambda () (%io-iov-advance vec nvec idx off n))
+                               (lambda (ni no) (lp ni no (fx+ tot n)))))
+                             ((fx= n -1)
+                              (if (%io-wait-fd-edge! sched fd #t seen-gen deadline closed)
+                                  (lp idx off tot)
+                                  timeout-val))
+                             ((fx= n 0)
+                              (error (string-append who ": short zero writev") stream))
+                             (else
+                              (error (string-append who ": writev failed") (fx- -2 n)))))))))))))))
+
+;;;============================================================================

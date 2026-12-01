@@ -95,6 +95,28 @@ static inline void fiber_parker_wake_one_uncond_ptr(fiber_os_parker_t *p) {
   }
 }
 
+static inline void fiber_parker_wake_n_ptr(fiber_os_parker_t *p, int n) {
+  if (!p || n <= 0) return;
+  uint32_t w = __atomic_load_n(&p->waiters, __ATOMIC_SEQ_CST);
+  if (w > 0u) {
+    uint32_t k = ((uint32_t)n < w) ? (uint32_t)n : w;
+    __atomic_fetch_add(&p->seq, 1u, __ATOMIC_SEQ_CST);
+#ifdef __APPLE__
+    if (k >= w) {
+      (void)__ulock_wake(FIBER_UL_COMPARE_AND_WAIT | FIBER_ULF_WAKE_ALL | FIBER_ULF_NO_ERRNO, &p->seq, 0);
+    } else {
+      for (uint32_t i = 0; i < k; i++) {
+        (void)__ulock_wake(FIBER_UL_COMPARE_AND_WAIT | FIBER_ULF_NO_ERRNO, &p->seq, 0);
+      }
+    }
+#elif defined(__linux__)
+    (void)syscall(SYS_futex, &p->seq, FUTEX_WAKE_PRIVATE, (int)k, NULL, NULL, 0);
+#endif
+  } else {
+    fiber_parker_wake_io_driver_once(p);
+  }
+}
+
 static inline void fiber_parker_wake_all_ptr(fiber_os_parker_t *p) {
   if (!p) return;
   fiber_parker_wake_io_driver_once(p);
@@ -164,6 +186,17 @@ static inline void fiber_parker_wake_all_ptr(fiber_os_parker_t *p) {
            fiber_parker_wake_one_ptr(___p, ___sp);
            ___RESULT = ___VOID;"
           parker (%sched-searching sched))))
+   #!void))
+
+(define (%parker-wake-n! sched n)
+  (macro-if-c-compiled
+   (let ((parker (%sched-parker sched)))
+     (if (and parker (fx> n 0))
+         (##c-code
+          "fiber_os_parker_t *___p = (fiber_os_parker_t *)(uintptr_t)(___CAST(___U64*, ___BODY_AS(___ARG1, ___tU64VECTOR)))[0];
+           fiber_parker_wake_n_ptr(___p, ___INT(___ARG2));
+           ___RESULT = ___VOID;"
+          parker n)))
    #!void))
 
 (define (%parker-wake-all! parker)

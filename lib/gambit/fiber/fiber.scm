@@ -34,9 +34,15 @@
 ;;;   - pool.scm         (gambit/fiber/sync#)         bounded worker pool
 ;;;   - joinset.scm      (gambit/fiber/sync#)         structured dynamic task set
 ;;;   - blocking.scm     (gambit/fiber/blocking#)     lazy bounded OS blocking-offload pool
-;;;   - io.scm           (gambit/fiber/io#)           pure-C single-lease kqueue/epoll/poll reactor & FD slab FFI
-;;;   - io-reactor.scm   (gambit/fiber/io#)           64-stripe async I/O reactor, Dekker parkers, pipes & FD I/O
-;;;   - io-tcp.scm       (gambit/fiber/io#)           async TCP listener/stream, vectored readv/writev & select endpoints
+;;;   - io/c-driver.scm  (gambit/fiber/io#)           pure-C single-lease kqueue/epoll/poll driver & FD slab
+;;;   - io/c-ffi.scm     (gambit/fiber/io#)           low-level C FFI bindings & non-blocking POSIX syscalls
+;;;   - io/reactor.scm   (gambit/fiber/io#)           64-stripe reactor & 2-level lazy chunked FD directory
+;;;   - io/park.scm      (gambit/fiber/io#)           Dekker edge/timeout parkers, select hooks & close drain
+;;;   - io/fd.scm        (gambit/fiber/io#)           public pipe & direct FD async read/write primitives
+;;;   - io/stream.scm    (gambit/fiber/io#)           shared byte-stream engine (read/write/exact/all/readv/writev)
+;;;   - io/tcp.scm       (gambit/fiber/io#)           async TCP listener/stream & select endpoints
+;;;   - io/udp.scm       (gambit/fiber/io#)           async UDP datagram socket & select endpoint
+;;;   - io/unix.scm      (gambit/fiber/io#)           async Unix domain socket listener/stream & select endpoints
 ;;;   - scheduler.scm    (gambit/fiber/scheduler#)    work-stealing trampoline, run-fibers & persistent fiber-runtime
 
 (##supply-module gambit/fiber)
@@ -59,15 +65,13 @@
   make-condition-variable
   condition-variable-signal!
   condition-variable-broadcast!
-  make-table
-  table-ref
-  table-set!
   subu8vector
   make-s32vector
   s32vector-ref
   make-u8vector
   u8vector?
   u8vector-length
+  u8vector-ref
   u8vector-set!
   real-time
   dynamic-wind
@@ -119,9 +123,15 @@
 (##include "pool.scm")
 (##include "joinset.scm")
 (##include "blocking.scm")
-(##include "io.scm")
-(##include "io-reactor.scm")
-(##include "io-tcp.scm")
+(##include "io/c-driver.scm")
+(##include "io/c-ffi.scm")
+(##include "io/reactor.scm")
+(##include "io/park.scm")
+(##include "io/fd.scm")
+(##include "io/stream.scm")
+(##include "io/tcp.scm")
+(##include "io/udp.scm")
+(##include "io/unix.scm")
 (##include "scheduler.scm")
 
 ;;;============================================================================

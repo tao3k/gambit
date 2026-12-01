@@ -418,26 +418,26 @@
 
 ;; Returns #t if this carrier should exit its dispatch loop.
 ;; For one-shot run-fibers: exits once (%sched-quiescent? sched) is true.
-;; For persistent fiber-runtime: snapshots monotonic odd/even epoch-seq before
-;; checking quiescence and executes CAS(epoch-seq, e -> e+1) so delayed carriers
-;; from earlier epochs can NEVER prematurely complete a later epoch (ABA-immune).
+;; For persistent fiber-runtime: when draining == 1, checks global quiescence
+;; (completed == ext-spawned + sum(spawned)) and signals drain-done -> 1 on
+;; epoch-parker; exits once shutdown == 1.
 (define (%sched-check-quiescent-or-exit! sched)
   (if (%sched-persistent? sched)
       (begin
-        (let* ((eseq (%sched-epoch-seq sched))
-               (cur (%fxatom-load-acq eseq)))
-          (if (and (not (fx= (fxand cur 1) 0))
-                   (%sched-quiescent? sched))
-              (if (fx= (%fxatom-cas-seq! eseq cur (fx+ cur 1)) cur)
-                  (%parker-wake-all! (%sched-epoch-parker sched)))))
+        (if (not (fx= (%fxatom-load-acq (%sched-draining sched)) 0))
+            (if (and (fx= (%fxatom-load-acq (%sched-drain-done sched)) 0)
+                     (%sched-quiescent? sched))
+                (if (fx= (%fxatom-cas-seq! (%sched-drain-done sched) 0 1) 0)
+                    (%parker-wake-all! (%sched-epoch-parker sched)))))
         (not (fx= (%fxatom-load-acq (%sched-shutdown sched)) 0)))
       (%sched-quiescent? sched)))
 
 (define (%worker-dispatch ctx idle-spins)
-  (let ((task (%worker-poll-task ctx (fx= idle-spins 0))))
+  (let* ((sched (%wctx-sched ctx))
+         (task (%worker-poll-task ctx (or (fx= idle-spins 0) (fx= idle-spins 6)))))
     (if task
         (%worker-run-task ctx task (%wctx-picked-n ctx))
-        (let ((sched (%wctx-sched ctx)))
+        (begin
           (if (fx> (%wctx-nursery-batch ctx) 0) (%nursery-flush! ctx))
           (if (%wctx-lifo ctx)
               (%worker-dispatch ctx 0)
@@ -445,38 +445,37 @@
                   (begin
                     (%parker-wake-all! (%sched-parker sched))
                     #!void)
-                  (let ((ior (%sched-io sched)))
-                    (if (and ior
-                             (%io-c-driver-free? (%ior-ptr-vec ior))
-                             (%io-park-and-poll-driver! ior ctx sched))
-                        (%worker-dispatch ctx 0)
-                        (let* ((parker (%sched-parker sched))
-                               (is-ecore (fx>= (%wctx-wid ctx) (%sched-pcores sched)))
-                               (pause-limit (if is-ecore 8 (if ior 12 48))))
-                          (if (and parker (fx>= idle-spins pause-limit))
-                              (if (and ior (%io-park-and-poll-driver! ior ctx sched))
-                                  (%worker-dispatch ctx 0)
-                                  (begin
-                                    (thread-yield!)
-                                    (let ((seq (%parker-begin-wait! parker)))
-                                      (cond
-                                        ((%sched-check-quiescent-or-exit! sched)
-                                         (%parker-abort-wait! parker)
-                                         (%parker-wake-all! parker)
-                                         #!void)
-                                        ((%sched-any-work-visible? sched)
-                                         (%parker-abort-wait! parker)
-                                         (%worker-dispatch ctx 0))
-                                        (else
-                                         (%parker-finish-wait! parker seq)
-                                         (%worker-dispatch ctx 0))))))
-                              (if (fx< idle-spins pause-limit)
-                                  (begin
-                                    (%idle-pause-c! idle-spins)
-                                    (%worker-dispatch ctx (fx+ idle-spins 1)))
-                                  (begin
-                                    (thread-yield!)
-                                    (%worker-dispatch ctx 0)))))))))))))
+                  (let* ((ior (%sched-io sched))
+                         (parker (%sched-parker sched))
+                         (single-worker? (fx= (%sched-num-workers sched) 1))
+                         (is-ecore (fx>= (%wctx-wid ctx) (%sched-pcores sched)))
+                         (pause-limit (if single-worker? 0 (if is-ecore 8 (if ior 12 48)))))
+                    (if (and parker (fx>= idle-spins pause-limit))
+                        (if (and ior
+                                 (%io-c-driver-free? (%ior-ptr-vec ior))
+                                 (%io-park-and-poll-driver! ior ctx sched))
+                            (%worker-dispatch ctx 0)
+                            (begin
+                              (thread-yield!)
+                              (let ((seq (%parker-begin-wait! parker)))
+                                (cond
+                                  ((%sched-check-quiescent-or-exit! sched)
+                                   (%parker-abort-wait! parker)
+                                   (%parker-wake-all! parker)
+                                   #!void)
+                                  ((%sched-any-work-visible? sched)
+                                   (%parker-abort-wait! parker)
+                                   (%worker-dispatch ctx 0))
+                                  (else
+                                   (%parker-finish-wait! parker seq)
+                                   (%worker-dispatch ctx 0))))))
+                        (if (fx< idle-spins pause-limit)
+                            (begin
+                              (%idle-pause-c! idle-spins)
+                              (%worker-dispatch ctx (fx+ idle-spins 1)))
+                            (begin
+                              (thread-yield!)
+                              (%worker-dispatch ctx 0)))))))))))
 
 (define (%worker-loop sched wid)
   (let* ((w (%sched-num-workers sched))
@@ -527,15 +526,19 @@
          (parker (%make-parker))
          (ext-spawned (%make-padded-fxatom (if persistent? 0 1)))
          (shutdown (%make-fxatom 0))
-         (epoch-seq (%make-fxatom 0)) ;; even (2k)=IDLE, odd (2k+1)=RUNNING
-         (epoch-parker (if persistent? (%make-parker) #f)))
+         (rt-admit (%make-fxatom 0))
+         (epoch-parker (if persistent? (%make-parker) #f))
+         (draining (%make-fxatom 0))
+         (drain-done (%make-fxatom 0))
+         (ep-ref (%make-fxatom 0)))
     (%make-scheduler w deques global-q global-pending
                      spawned-vec completed-vec root-done root-box
                      searching max-searching parker pcores
                      (%make-fxatom 0) #f
                      (%make-fxatom 0) #f
                      (%make-fxatom 0) #f
-                     ext-spawned persistent? shutdown epoch-seq epoch-parker)))
+                     ext-spawned persistent? shutdown rt-admit epoch-parker
+                     draining drain-done ep-ref)))
 
 (define (%start-scheduler-threads sched)
   (let ((w (%sched-num-workers sched)))
@@ -590,7 +593,7 @@
         (raise (cdr root-box)))))
 
 ;;;----------------------------------------------------------------------------
-;;; Persistent Multi-Epoch Fiber Runtime (Reusable Carrier Pool & I/O Driver)
+;;; Persistent Fiber Runtime (Lock-Free External Spawn, Join & Block-On)
 
 (define-type fiber-runtime
   id: 8B1F3A70-9C24-4D6B-A5E1-F1B000000034
@@ -598,14 +601,21 @@
   predicate: fiber-runtime?
   (sched   %frt-sched)
   (threads %frt-threads %frt-threads-set!)
-  (gate    %frt-gate)
-  (closed  %frt-closed))
+  (gate    %frt-gate))
+
+(define-type fiber-runtime-join-handle
+  id: 8B1F3A70-9C24-4D6B-A5E1-F1B000000035
+  constructor: %make-fiber-runtime-join-handle
+  predicate: fiber-runtime-join-handle?
+  (sched %frh-sched)
+  (state %frh-state)         ;; fxatom: 0=PENDING, 1=OK, 2=ERR
+  (val   %frh-val %frh-val-set!))
 
 (define (make-fiber-runtime #!key (workers (fiber-performance-core-count)))
   (let* ((w (max 1 (if (fixnum? workers) workers 1)))
          (sched (%create-scheduler w #t))
          (threads (%start-scheduler-threads sched)))
-    (%make-fiber-runtime sched threads (make-mutex 'fiber-runtime) (%make-fxatom 0))))
+    (%make-fiber-runtime sched threads (make-mutex 'fiber-runtime))))
 
 (define (fiber-runtime-workers rt)
   (if (not (fiber-runtime? rt))
@@ -615,7 +625,95 @@
 (define (fiber-runtime-closed? rt)
   (if (not (fiber-runtime? rt))
       (error "fiber-runtime-closed?: expected fiber-runtime" rt))
-  (not (fx= (%fxatom-load-acq (%frt-closed rt)) 0)))
+  (not (fx= (fxand (%fxatom-load-acq (%sched-rt-admit (%frt-sched rt))) 1) 0)))
+
+;; Lock-free admission-counted external task submission (zero mutex contention;
+;; safe concurrently from any number of OS threads or active fiber carriers).
+(define (%frt-spawn! rt thunk who)
+  (let* ((sched (%frt-sched rt))
+         (admit (%sched-rt-admit sched))
+         (ep (%sched-epoch-parker sched)))
+    (let admit-lp ()
+      (let ((cur (%fxatom-load-acq admit)))
+        (if (not (fx= (fxand cur 1) 0))
+            (error (string-append who ": runtime is shut down") rt)
+            (if (not (fx= (%fxatom-cas-seq! admit cur (fx+ cur 2)) cur))
+                (admit-lp)))))
+    (let* ((handle (%make-fiber-runtime-join-handle sched (%make-fxatom 0) #f))
+           (st (%frh-state handle)))
+      (%fxatom-add-acqrel! (%sched-ext-spawned sched) 1)
+      (%sched-enqueue-global!
+       sched
+       (lambda ()
+         (with-exception-catcher
+          (lambda (e)
+            (%frh-val-set! handle e)
+            (%fxatom-set-seq! st 2)
+            (%parker-wake-all! ep))
+          (lambda ()
+            (let ((res (thunk)))
+              (%frh-val-set! handle res)
+              (%fxatom-set-seq! st 1)
+              (%parker-wake-all! ep))))))
+      (let ((now (fx- (%fxatom-sub-seq! admit 2) 2)))
+        (if (fx= now 1)
+            (%parker-wake-all! ep)))
+      handle)))
+
+(define (fiber-runtime-spawn rt thunk)
+  (if (not (fiber-runtime? rt))
+      (error "fiber-runtime-spawn: expected fiber-runtime" rt))
+  (if (not (procedure? thunk))
+      (error "fiber-runtime-spawn: expected thunk" thunk))
+  (%frt-spawn! rt thunk "fiber-runtime-spawn"))
+
+(define (fiber-runtime-join! handle)
+  (if (not (fiber-runtime-join-handle? handle))
+      (error "fiber-runtime-join!: expected fiber-runtime-join-handle" handle))
+  (if (%worker-ctx? (%carrier-wctx))
+      (error "fiber-runtime-join!: cannot block an active fiber carrier"))
+  (let* ((st (%frh-state handle))
+         (s0 (%fxatom-load-acq st)))
+    (if (fx= s0 0)
+        (let ((s1 (let spin ((i 0))
+                    (let ((cur (%fxatom-load-acq st)))
+                      (if (or (not (fx= cur 0)) (fx>= i 16))
+                          cur
+                          (begin
+                            (%idle-pause-c! i)
+                            (spin (fx+ i 1))))))))
+          (if (fx= s1 0)
+              (let* ((sched (%frh-sched handle))
+                     (ep-ref (%sched-ep-ref sched))
+                     (ep (%sched-epoch-parker sched)))
+                ;; Pin epoch-parker lifetime via ep-ref before parking so concurrent
+                ;; fiber-runtime-shutdown! cannot destroy ep while we are parked.
+                (let ((pinned?
+                       (let pin-lp ()
+                         (let ((cur (%fxatom-load-acq ep-ref)))
+                           (if (not (fx= (fxand cur 1) 0))
+                               #f
+                               (if (fx= (%fxatom-cas-seq! ep-ref cur (fx+ cur 2)) cur)
+                                   #t
+                                   (pin-lp)))))))
+                  (if pinned?
+                      (with-exception-catcher
+                       (lambda (e)
+                         (%fxatom-sub-seq! ep-ref 2)
+                         (raise e))
+                       (lambda ()
+                         (let wlp ()
+                           (if (fx= (%fxatom-load-acq st) 0)
+                               (let ((seq (%parker-begin-wait! ep)))
+                                 (if (not (fx= (%fxatom-load-acq st) 0))
+                                     (%parker-abort-wait! ep)
+                                     (begin
+                                       (%parker-finish-wait! ep seq)
+                                       (wlp))))))
+                         (%fxatom-sub-seq! ep-ref 2)))))))))
+    (if (fx= (%fxatom-load-acq st) 1)
+        (%frh-val handle)
+        (raise (%frh-val handle)))))
 
 (define (fiber-runtime-block-on rt thunk)
   (if (not (fiber-runtime? rt))
@@ -624,69 +722,13 @@
       (error "fiber-runtime-block-on: expected thunk" thunk))
   (if (%worker-ctx? (%carrier-wctx))
       (error "fiber-runtime-block-on: cannot nest inside an active fiber carrier"))
-  (let ((gate (%frt-gate rt))
-        (sched (%frt-sched rt)))
-    (mutex-lock! gate)
-    (let ((ok? #f)
-          (val #f))
-      (with-exception-catcher
-       (lambda (e)
-         (mutex-unlock! gate)
-         (raise e))
-       (lambda ()
-         (if (not (fx= (%fxatom-load-acq (%frt-closed rt)) 0))
-             (error "fiber-runtime-block-on: runtime is shut down" rt))
-         (let* ((root-box (%sched-root-box sched))
-                (root-done (%sched-root-done sched))
-                (eseq (%sched-epoch-seq sched))
-                (ep (%sched-epoch-parker sched))
-                (parker (%sched-parker sched))
-                (cur (%fxatom-load-acq eseq))
-                (running-seq (fx+ cur 1))
-                (done-seq (fx+ cur 2)))
-           (set-car! root-box #f)
-           (set-cdr! root-box #f)
-           (%fxatom-set-seq! root-done 0)
-           (%fxatom-add-acqrel! (%sched-ext-spawned sched) 1)
-           (%fxatom-set-seq! eseq running-seq)
-           (%sched-enqueue-global!
-            sched
-            (lambda ()
-              (with-exception-catcher
-               (lambda (e)
-                 (set-car! root-box #f)
-                 (set-cdr! root-box e)
-                 (%fxatom-set-rel! root-done 1)
-                 (%parker-wake-all! parker))
-               (lambda ()
-                 (let ((res (thunk)))
-                   (set-car! root-box #t)
-                   (set-cdr! root-box res)
-                   (%fxatom-set-rel! root-done 1)
-                   (%parker-wake-all! parker))))))
-           ;; Dekker wait on epoch-parker until monotonic epoch-seq advances to done-seq
-           (let wlp ((spins 0))
-             (if (fx< (%fxatom-load-acq eseq) done-seq)
-                 (if (fx< spins 8)
-                     (begin
-                       (%idle-pause-c! spins)
-                       (wlp (fx+ spins 1)))
-                     (let ((seq (%parker-begin-wait! ep)))
-                       (if (fx>= (%fxatom-load-acq eseq) done-seq)
-                           (%parker-abort-wait! ep)
-                           (begin
-                             (%parker-finish-wait! ep seq)
-                             (wlp 0)))))))
-           (set! ok? (car root-box))
-           (set! val (cdr root-box))
-           (set-car! root-box #f)
-           (set-cdr! root-box #f))))
-      (mutex-unlock! gate)
-      (if ok? val (raise val)))))
+  (fiber-runtime-join! (%frt-spawn! rt thunk "fiber-runtime-block-on")))
 
 (define (fiber-runtime-shutdown! rt)
   (if (not (fiber-runtime? rt))
       (error "fiber-runtime-shutdown!: expected fiber-runtime" rt))
+  (if (%worker-ctx? (%carrier-wctx))
+      (error "fiber-runtime-shutdown!: cannot shut down from inside an active fiber carrier"))
   (let ((gate (%frt-gate rt))
         (sched (%frt-sched rt)))
     (mutex-lock! gate)
@@ -695,19 +737,72 @@
        (mutex-unlock! gate)
        (raise e))
      (lambda ()
-       (if (fx= (%fxatom-cas-seq! (%frt-closed rt) 0 1) 0)
-           (let ((parker (%sched-parker sched))
-                 (ep (%sched-epoch-parker sched))
-                 (threads (%frt-threads rt)))
-             (%fxatom-set-seq! (%sched-shutdown sched) 1)
-             (%parker-wake-all! parker)
-             (for-each thread-join! threads)
-             (%frt-threads-set! rt '())
-             (%io-shutdown! sched)
-             (%blocking-shutdown! sched)
-             (%timer-shutdown! sched)
-             (%destroy-parker! ep)
-             (%destroy-parker! parker)))))
+       (let ((threads (%frt-threads rt)))
+         (if (pair? threads)
+             (let ((admit (%sched-rt-admit sched))
+                   (parker (%sched-parker sched))
+                   (ep (%sched-epoch-parker sched))
+                   (drain-done (%sched-drain-done sched))
+                   (ep-ref (%sched-ep-ref sched)))
+               ;; 1. Seal external admissions (set bit 0 = CLOSED on rt-admit)
+               (let seal-lp ()
+                 (let ((cur (%fxatom-load-acq admit)))
+                   (if (fx= (fxand cur 1) 0)
+                       (if (not (fx= (%fxatom-cas-seq! admit cur (fxior cur 1)) cur))
+                           (seal-lp)))))
+               ;; 2. Drain all in-flight external submissions (in_flight == 0)
+               (let dlp ((spins 0))
+                 (if (not (fx= (%fxatom-load-acq admit) 1))
+                     (if (fx< spins 16)
+                         (begin
+                           (%idle-pause-c! spins)
+                           (dlp (fx+ spins 1)))
+                         (let ((seq (%parker-begin-wait! ep)))
+                           (if (fx= (%fxatom-load-acq admit) 1)
+                               (%parker-abort-wait! ep)
+                               (begin
+                                 (%parker-finish-wait! ep seq)
+                                 (dlp 0)))))))
+               ;; 3. Drain all admitted and spawned tasks (completed == spawned)
+               (%fxatom-set-seq! (%sched-draining sched) 1)
+               (%parker-wake-all! parker)
+               (let tlp ((spins 0))
+                 (if (and (fx= (%fxatom-load-acq drain-done) 0)
+                          (not (%sched-quiescent? sched)))
+                     (if (fx< spins 16)
+                         (begin
+                           (%idle-pause-c! spins)
+                           (tlp (fx+ spins 1)))
+                         (let ((seq (%parker-begin-wait! ep)))
+                           (if (or (not (fx= (%fxatom-load-acq drain-done) 0))
+                                   (%sched-quiescent? sched))
+                               (%parker-abort-wait! ep)
+                               (begin
+                                 (%parker-wake-all! parker)
+                                 (%parker-finish-wait! ep seq)
+                                 (tlp 0)))))))
+               ;; 4. Stop all carrier OS threads and join them
+               (%fxatom-set-seq! (%sched-shutdown sched) 1)
+               (%parker-wake-all! parker)
+               (for-each thread-join! threads)
+               (%frt-threads-set! rt '())
+               ;; 5. Seal epoch-parker lifetime & drain any waking join! threads before free
+               (let ep-seal ()
+                 (let ((cur (%fxatom-load-acq ep-ref)))
+                   (if (fx= (fxand cur 1) 0)
+                       (if (not (fx= (%fxatom-cas-seq! ep-ref cur (fxior cur 1)) cur))
+                           (ep-seal)))))
+               (%parker-wake-all! ep)
+               (let ep-wait ()
+                 (if (not (fx= (%fxatom-load-acq ep-ref) 1))
+                     (begin
+                       (thread-yield!)
+                       (ep-wait))))
+               (%io-shutdown! sched)
+               (%blocking-shutdown! sched)
+               (%timer-shutdown! sched)
+               (%destroy-parker! ep)
+               (%destroy-parker! parker))))))
     (mutex-unlock! gate)
     #!void))
 

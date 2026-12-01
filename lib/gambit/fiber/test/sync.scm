@@ -874,11 +874,13 @@
          ;; Concurrent timed waiter A times out while live joiner B receives g1's #f result!
          (let ((a-res 'unset)
                (b-res 'unset)
+               (a-ready (make-fiber-oneshot))
                (b-ready (make-fiber-oneshot)))
            (with-nursery
             (lambda (nu)
               (fiber-spawn
                (lambda ()
+                 (fiber-oneshot-send! a-ready #t)
                  (set! a-res (fiber-join-set-join-next-timeout! js 0.005 'done 'to-a)))
                nu)
               (fiber-spawn
@@ -886,8 +888,9 @@
                  (fiber-oneshot-send! b-ready #t)
                  (set! b-res (fiber-join-set-join-next-timeout! js 2.0 'done 'to-b)))
                nu)
+              (fiber-oneshot-recv! a-ready)
               (fiber-oneshot-recv! b-ready)
-              (fiber-sleep! 0.015)
+              (fiber-sleep! 0.030)
               (fiber-oneshot-send! g1 #t)))
            (test-equal 'to-a a-res)
            (test-equal #f b-res))
