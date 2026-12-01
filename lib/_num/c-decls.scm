@@ -68,12 +68,27 @@ static int ___num_format_fixnum_dec(char *buf, ___WORD x, int force_sign)
            {
              ___WORD *p = ___hp;
              ___WORD *body = p + ___SUBTYPED_BODY;
-             ___SIZE_TS k;
+             const unsigned char *src = ___CAST(const unsigned char *, buf + pos);
+             const unsigned char *end = ___CAST(const unsigned char *, buf + 24);
              ___WORD_STORE_RELAXED(&p[0], ___MAKE_HD_BYTES(___CAST(___UWORD, bytes), ___sSTRING));
              if (body_words > 0)
                body[body_words - 1] = 0;
-             for (k = 0; k < len; k++)
-               ___STORE_C(body, k, ___CAST(___U32, ___CAST(unsigned char, buf[pos + k])));
+#if ___CS == 4
+             {
+               ___U32 *dst = ___CAST(___U32 *, body);
+               do { *dst++ = ___CAST(___U32, *src++); } while (src < end);
+             }
+#elif ___CS == 2
+             {
+               ___U16 *dst = ___CAST(___U16 *, body);
+               do { *dst++ = ___CAST(___U16, *src++); } while (src < end);
+             }
+#else
+             {
+               ___U8 *dst = ___CAST(___U8 *, body);
+               do { *dst++ = ___CAST(___U8, *src++); } while (src < end);
+             }
+#endif
              ___hp = p + total_words;
              ___RESULT = ___SUBTYPED_FROM_START(p);
            }

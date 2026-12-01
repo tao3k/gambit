@@ -352,7 +352,7 @@
                        ___ps->mem.empty_yield_streak_ = 0u;
                        ___EXT(___gc_yield_os_hint)();
                      } else {
-                       int ___n = (___s < 8u) ? 1 : (___s < 24u) ? 2 : (___s < 48u) ? 4 : 8;
+                       int ___n = (___s < 8u) ? 1 : (___s < 24u) ? 2 : 4;
                        int ___k;
                        for (___k = 0; ___k < ___n; ___k++) ___CPU_RELAX();
                      }

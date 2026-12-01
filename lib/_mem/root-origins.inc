@@ -97,14 +97,42 @@ ___BOOL ___root_task_scan_vm(___root_task *task, ___processor_state executor,
 }
 
 
-/* Publish relocation to the actual canonical slot. The source is stopped,
- * but metadata readers use atomic words too; do not mix atomic reads with
- * racing plain collector writes. The local word never becomes a second task. */
+/* Publish relocation to the actual canonical slot only when changed. The
+ * source is stopped, but metadata readers use atomic words too; do not mix
+ * atomic reads with racing plain collector writes. Skipping immediates and
+ * immutable permanent objects avoids per-slot mark_array overhead and avoids
+ * dirtying shared global-table cache lines across collector workers. */
+___HIDDEN void flush_global_cell_batch(___collector_worker *work,
+                                       ___SCMOBJ *vals,
+                                       const ___SCMOBJ *orig,
+                                       ___SCMOBJ **cells,
+                                       int cnt,
+                                       int writeback)
+{
+  int k;
+  if (cnt <= 0) return;
+  mark_array(work, vals, cnt);
+  if (writeback)
+    {
+      for (k = 0; k < cnt; k++)
+        if (vals[k] != orig[k])
+          ___WORD_STORE_RELEASE(cells[k], vals[k]);
+    }
+}
+
 ___HIDDEN void mark_global_cell(___collector_worker *work, ___SCMOBJ *cell)
 {
-  ___SCMOBJ value=___WORD_LOAD_ACQUIRE(cell);
-  mark_array(work, &value,1);
-  if(work==0 || work->census==0) ___WORD_STORE_RELEASE(cell,value);
+  ___SCMOBJ orig=___WORD_LOAD_ACQUIRE(cell);
+  ___SCMOBJ value=orig;
+  if (!___MEM_ALLOCATED(orig)) return;
+#if !defined(ENABLE_CONSISTENCY_CHECKS) && !defined(___USE_HANDLES)
+  if (work != 0 &&
+      ___HD_TYP(___WORD_LOAD_RELAXED(___BODY0(orig) - 1)) == ___PERM)
+    return;
+#endif
+  mark_array(work, &value, 1);
+  if((work==0 || work->census==0) && value != orig)
+    ___WORD_STORE_RELEASE(cell, value);
 }
 
 ___HIDDEN void mark_global_variables
@@ -115,46 +143,122 @@ const ___global_root_source *source;)
 {
   ___PSGET
   ___collector_worker *work = ___ps->collector;
+  const int writeback = (work == 0 || work->census == 0);
 #ifdef ENABLE_CONSISTENCY_CHECKS
   if (work != 0) reference_location = IN_GLOBAL_VAR;
 #endif
 #ifdef ___SINGLE_VM
   {
-    int lo=source->lo;
+    ___SCMOBJ vals[2 * ___WORD_WIDTH];
+    ___SCMOBJ orig[2 * ___WORD_WIDTH];
+    ___SCMOBJ *cells[2 * ___WORD_WIDTH];
+    int cnt = 0;
+    int lo = source->lo;
     while (lo < source->hi)
       {
         ___glo_sublist_struct *sl = &source->global->mem.glo_list.sublist[lo];
         ___glo_struct *glo = sl->head;
         while (glo != 0)
           {
+            ___SCMOBJ v;
 #ifdef ___DEBUG_GARBAGE_COLLECT_globals
             print_global_var_name (glo);
             ___printf ("\n");
 #endif
-            mark_global_cell(work, &glo->val);
+            v = ___WORD_LOAD_ACQUIRE(&glo->val);
+            if (___MEM_ALLOCATED(v))
+              {
+#if !defined(ENABLE_CONSISTENCY_CHECKS) && !defined(___USE_HANDLES)
+                if (work == 0 ||
+                    ___HD_TYP(___WORD_LOAD_RELAXED(___BODY0(v) - 1)) != ___PERM)
+#endif
+                  {
+                    vals[cnt] = v;
+                    orig[cnt] = v;
+                    cells[cnt] = &glo->val;
+                    cnt++;
+                  }
+              }
             if (___WORD_LOAD_ACQUIRE(&glo->primitive_set))
-              mark_global_cell(work, &glo->primitive_value);
-            else if(work==0 || work->census==0)
-              ___WORD_STORE_RELEASE(&glo->primitive_value,___FAL);
+              {
+                ___SCMOBJ pv = ___WORD_LOAD_ACQUIRE(&glo->primitive_value);
+                if (___MEM_ALLOCATED(pv))
+                  {
+#if !defined(ENABLE_CONSISTENCY_CHECKS) && !defined(___USE_HANDLES)
+                    if (work == 0 ||
+                        ___HD_TYP(___WORD_LOAD_RELAXED(___BODY0(pv) - 1)) != ___PERM)
+#endif
+                      {
+                        vals[cnt] = pv;
+                        orig[cnt] = pv;
+                        cells[cnt] = &glo->primitive_value;
+                        cnt++;
+                      }
+                  }
+              }
+            else if (writeback &&
+                     ___WORD_LOAD_ACQUIRE(&glo->primitive_value) != ___FAL)
+              ___WORD_STORE_RELEASE(&glo->primitive_value, ___FAL);
+            if (cnt >= (2 * ___WORD_WIDTH) - 2)
+              {
+                flush_global_cell_batch(work, vals, orig, cells, cnt, writeback);
+                cnt = 0;
+              }
             glo = glo->next;
           }
         lo++;
       }
+    flush_global_cell_batch(work, vals, orig, cells, cnt, writeback);
   }
 #else
   {
     int i, slot;
-    ___global_slot_page *page=source->pages;
-    for (i=source->lo;i<source->hi;i++,page=page->next)
+    ___global_slot_page *page = source->pages;
+    ___SCMOBJ vals[2 * ___WORD_WIDTH];
+    ___SCMOBJ orig[2 * ___WORD_WIDTH];
+    ___SCMOBJ *cells[2 * ___WORD_WIDTH];
+    for (i = source->lo; i < source->hi; i++, page = page->next)
       {
-        ___WORD flags=___WORD_LOAD_ACQUIRE(&page->primitive_set);
-        for (slot=0;slot<___WORD_WIDTH;slot++) {
-          mark_global_cell(work, &page->ordinary[slot]);
-          if (flags & (___CAST(___UWORD,1)<<slot))
-            mark_global_cell(work, &page->primitive[slot]);
-          else if (work==0 || work->census==0)
-            ___WORD_STORE_RELEASE(&page->primitive[slot],___FAL);
-        }
+        ___UWORD flags = ___CAST(___UWORD, ___WORD_LOAD_ACQUIRE(&page->primitive_set));
+        int cnt = 0;
+        for (slot = 0; slot < ___WORD_WIDTH; slot++)
+          {
+            ___SCMOBJ v = ___WORD_LOAD_ACQUIRE(&page->ordinary[slot]);
+            if (___MEM_ALLOCATED(v))
+              {
+#if !defined(ENABLE_CONSISTENCY_CHECKS) && !defined(___USE_HANDLES)
+                if (work == 0 ||
+                    ___HD_TYP(___WORD_LOAD_RELAXED(___BODY0(v) - 1)) != ___PERM)
+#endif
+                  {
+                    vals[cnt] = v;
+                    orig[cnt] = v;
+                    cells[cnt] = &page->ordinary[slot];
+                    cnt++;
+                  }
+              }
+            if (flags & (___CAST(___UWORD, 1) << slot))
+              {
+                ___SCMOBJ pv = ___WORD_LOAD_ACQUIRE(&page->primitive[slot]);
+                if (___MEM_ALLOCATED(pv))
+                  {
+#if !defined(ENABLE_CONSISTENCY_CHECKS) && !defined(___USE_HANDLES)
+                    if (work == 0 ||
+                        ___HD_TYP(___WORD_LOAD_RELAXED(___BODY0(pv) - 1)) != ___PERM)
+#endif
+                      {
+                        vals[cnt] = pv;
+                        orig[cnt] = pv;
+                        cells[cnt] = &page->primitive[slot];
+                        cnt++;
+                      }
+                  }
+              }
+            else if (writeback &&
+                     ___WORD_LOAD_ACQUIRE(&page->primitive[slot]) != ___FAL)
+              ___WORD_STORE_RELEASE(&page->primitive[slot], ___FAL);
+          }
+        flush_global_cell_batch(work, vals, orig, cells, cnt, writeback);
       }
   }
 #endif
