@@ -303,7 +303,7 @@
                ___SCMOBJ ___pk = ___sch_f[11];
                fiber_os_parker_t *___pp = (___pk != ___FAL) ? (fiber_os_parker_t *)(uintptr_t)(___CAST(___U64*, ___BODY_AS(___pk, ___tU64VECTOR)))[0] : 0;
                int ___idle_peer = (___INT(___atomic_word_load(___srch_p, 0)) > 0 ||
-                                   (___pp != 0 && __atomic_load_n(&___pp->waiters, __ATOMIC_RELAXED) > 0u));
+                                   (___pp != 0 && (__atomic_load_n(&___pp->park_state, __ATOMIC_RELAXED) >> 32) > 0u));
                if (___idle_peer) {
                  ___WORD *___dq_f = ___BODY_AS(___ctx_f[3], ___tSTRUCTURE);
                  ___VOLATILE ___WORD *___dh_p = ___CAST(___VOLATILE ___WORD*, ___BODY_AS(___dq_f[2], ___tVECTOR));

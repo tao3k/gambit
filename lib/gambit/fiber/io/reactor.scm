@@ -229,7 +229,9 @@
                  ___WORD *___ns = ___nbuf_p + ___idx;
                  ___GC_WRITE_BARRIER(___ps, ___buf, ___s, ___prev);
                  ___atomic_word_store(___CAST(___VOLATILE ___WORD*, ___s), ___CAST(___WORD, ___prev), 0);
-                 ___GC_WRITE_BARRIER(___ps, ___nbuf, ___ns, ___prev_n);
+                 if (___EXPECT_FALSE(___satb) || ___prev_n != ___FAL) {
+                   ___GC_WRITE_BARRIER(___ps, ___nbuf, ___ns, ___prev_n);
+                 }
                  ___atomic_word_store(___CAST(___VOLATILE ___WORD*, ___ns), ___CAST(___WORD, ___prev_n), 0);
                  ___dt++;
                  ___atomic_word_store(___dt_p, ___FIX(___dt), 2);

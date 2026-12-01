@@ -91,7 +91,7 @@ typedef struct {
 
 static inline int fiber_io_fd_shard(const fiber_io_reactor_t *r, int fd) {
   if (!r || r->num_shards <= 1) return 0;
-  return (int)(((unsigned int)fd >> 1) % (unsigned int)r->num_shards);
+  return (int)(((unsigned int)fd >> 3) % (unsigned int)r->num_shards);
 }
 
 static inline fiber_io_fd_state_t *fiber_io_fd_state_get(fiber_io_reactor_t *r, int fd, int create) {
@@ -471,6 +471,12 @@ static int fiber_io_reactor_arm(fiber_io_reactor_t *r, int fd, int mask) {
 
 static int fiber_io_reactor_arm_edge(fiber_io_reactor_t *r, int fd, int mask) {
   if (!r || fd < 0) return -1;
+#ifdef SO_NOSIGPIPE
+  {
+    int one = 1;
+    (void)setsockopt(fd, SOL_SOCKET, SO_NOSIGPIPE, &one, sizeof(one));
+  }
+#endif
   fiber_io_shard_t *sh = &r->shards[fiber_io_fd_shard(r, fd)];
   if (__atomic_load_n(&sh->has_armed, __ATOMIC_RELAXED) == 0u) {
     __atomic_store_n(&sh->has_armed, 1u, __ATOMIC_RELEASE);

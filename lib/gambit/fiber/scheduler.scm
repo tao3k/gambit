@@ -467,7 +467,7 @@
 
 (define (%worker-dispatch ctx idle-spins)
   (let* ((sched (%wctx-sched ctx))
-         (poll-mode (cond ((fx= idle-spins 0) 1) ((fx= idle-spins 2) 2) (else #f)))
+         (poll-mode (cond ((fx= idle-spins 0) 2) ((fx= idle-spins 2) 2) (else #f)))
          (task (%worker-poll-task ctx poll-mode)))
     (if task
         (%worker-run-task ctx task (%wctx-picked-n ctx))

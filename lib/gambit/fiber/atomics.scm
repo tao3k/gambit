@@ -42,8 +42,8 @@ extern int __ulock_wake(uint32_t operation, void *addr, uint64_t wake_value);
 typedef struct {
   uint32_t seq;
   char pad1[124];
-  uint32_t waiters;
-  char pad2[124];
+  uint64_t park_state; /* packed: (waiters << 32) | waking */
+  char pad2[120];
   int io_num_shards;
   int io_wake_is_kqueue;
   uint32_t *io_sleeping_arr[FIBER_IO_MAX_SHARDS];
@@ -106,64 +106,103 @@ static inline void fiber_parker_wake_all_io_drivers(fiber_os_parker_t *p) {
 static inline void fiber_parker_wake_one_ptr(fiber_os_parker_t *p, ___VOLATILE ___WORD *searching_p) {
   if (!p) return;
 #ifdef __aarch64__
-  /* ARMv8-A RCsc: prior STLR (dq.tail/global-pending) + LDAR (waiters, searching) is seq-cst ordered */
+  /* ARMv8-A RCsc: prior STLR (dq.tail/global-pending) + LDAR (park_state, searching) is seq-cst ordered */
   if (!searching_p || ___INT(___atomic_word_load(searching_p, 4)) == 0) {
 #else
   __atomic_thread_fence(__ATOMIC_SEQ_CST);
   if (!searching_p || ___INT(___atomic_word_load(searching_p, 4)) == 0) {
 #endif
-    if (__atomic_load_n(&p->waiters, __ATOMIC_SEQ_CST) > 0u) {
-      __atomic_fetch_add(&p->seq, 1u, __ATOMIC_SEQ_CST);
+    uint64_t cur = __atomic_load_n(&p->park_state, __ATOMIC_SEQ_CST);
+    for (;;) {
+      uint32_t w = (uint32_t)(cur >> 32);
+      uint32_t k = (uint32_t)(cur & 0xffffffffu);
+      if (w == 0u) {
+        fiber_parker_wake_io_driver_once(p);
+        break;
+      }
+      if (k > 0u) break;
+      uint64_t desired = (((uint64_t)w) << 32) | 1u;
+      if (__atomic_compare_exchange_n(&p->park_state, &cur, desired, 0, __ATOMIC_SEQ_CST, __ATOMIC_ACQUIRE)) {
+        __atomic_fetch_add(&p->seq, 1u, __ATOMIC_SEQ_CST);
 #ifdef __APPLE__
-      (void)__ulock_wake(FIBER_UL_COMPARE_AND_WAIT | FIBER_ULF_NO_ERRNO, &p->seq, 0);
+        (void)__ulock_wake(FIBER_UL_COMPARE_AND_WAIT | FIBER_ULF_NO_ERRNO, &p->seq, 0);
 #elif defined(__linux__)
-      (void)syscall(SYS_futex, &p->seq, FUTEX_WAKE_PRIVATE, 1, NULL, NULL, 0);
+        (void)syscall(SYS_futex, &p->seq, FUTEX_WAKE_PRIVATE, 1, NULL, NULL, 0);
 #endif
-    } else {
-      fiber_parker_wake_io_driver_once(p);
+        break;
+      }
     }
   }
 }
 
 static inline void fiber_parker_wake_one_uncond_ptr(fiber_os_parker_t *p) {
   if (!p) return;
-  if (__atomic_load_n(&p->waiters, __ATOMIC_SEQ_CST) > 0u) {
-    __atomic_fetch_add(&p->seq, 1u, __ATOMIC_SEQ_CST);
+  uint64_t cur = __atomic_load_n(&p->park_state, __ATOMIC_SEQ_CST);
+  for (;;) {
+    uint32_t w = (uint32_t)(cur >> 32);
+    uint32_t k = (uint32_t)(cur & 0xffffffffu);
+    if (w == 0u) {
+      fiber_parker_wake_io_driver_once(p);
+      break;
+    }
+    if (k > 0u) break;
+    uint64_t desired = (((uint64_t)w) << 32) | 1u;
+    if (__atomic_compare_exchange_n(&p->park_state, &cur, desired, 0, __ATOMIC_SEQ_CST, __ATOMIC_ACQUIRE)) {
+      __atomic_fetch_add(&p->seq, 1u, __ATOMIC_SEQ_CST);
 #ifdef __APPLE__
-    (void)__ulock_wake(FIBER_UL_COMPARE_AND_WAIT | FIBER_ULF_NO_ERRNO, &p->seq, 0);
+      (void)__ulock_wake(FIBER_UL_COMPARE_AND_WAIT | FIBER_ULF_NO_ERRNO, &p->seq, 0);
 #elif defined(__linux__)
-    (void)syscall(SYS_futex, &p->seq, FUTEX_WAKE_PRIVATE, 1, NULL, NULL, 0);
+      (void)syscall(SYS_futex, &p->seq, FUTEX_WAKE_PRIVATE, 1, NULL, NULL, 0);
 #endif
-  } else {
-    fiber_parker_wake_io_driver_once(p);
+      break;
+    }
   }
 }
 
 static inline void fiber_parker_wake_n_ptr(fiber_os_parker_t *p, int n) {
   if (!p || n <= 0) return;
-  uint32_t w = __atomic_load_n(&p->waiters, __ATOMIC_SEQ_CST);
-  if (w > 0u) {
-    uint32_t k = ((uint32_t)n < w) ? (uint32_t)n : w;
-    __atomic_fetch_add(&p->seq, 1u, __ATOMIC_SEQ_CST);
-#ifdef __APPLE__
-    if (k >= w) {
-      (void)__ulock_wake(FIBER_UL_COMPARE_AND_WAIT | FIBER_ULF_WAKE_ALL | FIBER_ULF_NO_ERRNO, &p->seq, 0);
-    } else {
-      for (uint32_t i = 0; i < k; i++) {
-        (void)__ulock_wake(FIBER_UL_COMPARE_AND_WAIT | FIBER_ULF_NO_ERRNO, &p->seq, 0);
-      }
+  uint64_t cur = __atomic_load_n(&p->park_state, __ATOMIC_SEQ_CST);
+  for (;;) {
+    uint32_t w = (uint32_t)(cur >> 32);
+    uint32_t k = (uint32_t)(cur & 0xffffffffu);
+    if (w == 0u) {
+      fiber_parker_wake_io_driver_once(p);
+      break;
     }
+    uint32_t target = ((uint32_t)n < w) ? (uint32_t)n : w;
+    if (target <= k) break;
+    uint32_t delta = target - k;
+    uint64_t desired = (((uint64_t)w) << 32) | (uint64_t)target;
+    if (__atomic_compare_exchange_n(&p->park_state, &cur, desired, 0, __ATOMIC_SEQ_CST, __ATOMIC_ACQUIRE)) {
+      __atomic_fetch_add(&p->seq, 1u, __ATOMIC_SEQ_CST);
+#ifdef __APPLE__
+      if (target >= w) {
+        (void)__ulock_wake(FIBER_UL_COMPARE_AND_WAIT | FIBER_ULF_WAKE_ALL | FIBER_ULF_NO_ERRNO, &p->seq, 0);
+      } else {
+        for (uint32_t i = 0; i < delta; i++) {
+          (void)__ulock_wake(FIBER_UL_COMPARE_AND_WAIT | FIBER_ULF_NO_ERRNO, &p->seq, 0);
+        }
+      }
 #elif defined(__linux__)
-    (void)syscall(SYS_futex, &p->seq, FUTEX_WAKE_PRIVATE, (int)k, NULL, NULL, 0);
+      (void)syscall(SYS_futex, &p->seq, FUTEX_WAKE_PRIVATE, (int)delta, NULL, NULL, 0);
 #endif
-  } else {
-    fiber_parker_wake_io_driver_once(p);
+      break;
+    }
   }
 }
 
 static inline void fiber_parker_wake_all_ptr(fiber_os_parker_t *p) {
   if (!p) return;
   fiber_parker_wake_all_io_drivers(p);
+  uint64_t cur = __atomic_load_n(&p->park_state, __ATOMIC_SEQ_CST);
+  for (;;) {
+    uint32_t w = (uint32_t)(cur >> 32);
+    uint64_t desired = (((uint64_t)w) << 32) | (uint64_t)w;
+    if (cur == desired ||
+        __atomic_compare_exchange_n(&p->park_state, &cur, desired, 0, __ATOMIC_SEQ_CST, __ATOMIC_ACQUIRE)) {
+      break;
+    }
+  }
   __atomic_fetch_add(&p->seq, 1u, __ATOMIC_SEQ_CST);
 #ifdef __APPLE__
   (void)__ulock_wake(FIBER_UL_COMPARE_AND_WAIT | FIBER_ULF_WAKE_ALL | FIBER_ULF_NO_ERRNO, &p->seq, 0);
@@ -174,13 +213,55 @@ static inline void fiber_parker_wake_all_ptr(fiber_os_parker_t *p) {
 
 static inline void fiber_parker_evict_waiters_ptr(fiber_os_parker_t *p) {
   if (!p) return;
-  if (__atomic_load_n(&p->waiters, __ATOMIC_SEQ_CST) > 0u) {
+  uint64_t cur = __atomic_load_n(&p->park_state, __ATOMIC_SEQ_CST);
+  if ((uint32_t)(cur >> 32) > 0u) {
+    for (;;) {
+      uint32_t w = (uint32_t)(cur >> 32);
+      if (w == 0u) break;
+      uint64_t desired = (((uint64_t)w) << 32) | (uint64_t)w;
+      if (cur == desired ||
+          __atomic_compare_exchange_n(&p->park_state, &cur, desired, 0, __ATOMIC_SEQ_CST, __ATOMIC_ACQUIRE)) {
+        break;
+      }
+    }
     __atomic_fetch_add(&p->seq, 1u, __ATOMIC_SEQ_CST);
 #ifdef __APPLE__
     (void)__ulock_wake(FIBER_UL_COMPARE_AND_WAIT | FIBER_ULF_WAKE_ALL | FIBER_ULF_NO_ERRNO, &p->seq, 0);
 #elif defined(__linux__)
     (void)syscall(SYS_futex, &p->seq, FUTEX_WAKE_PRIVATE, 0x7fffffff, NULL, NULL, 0);
 #endif
+  }
+}
+
+static inline void fiber_parker_finish_wait_post(fiber_os_parker_t *p) {
+  uint64_t cur = __atomic_load_n(&p->park_state, __ATOMIC_ACQUIRE);
+  for (;;) {
+    uint32_t w = (uint32_t)(cur >> 32);
+    uint32_t k = (uint32_t)(cur & 0xffffffffu);
+    if (w == 0u) break;
+    uint32_t nw = w - 1u;
+    uint32_t nk = (k > 0u) ? (k - 1u) : 0u;
+    if (nk > nw) nk = nw;
+    uint64_t desired = (((uint64_t)nw) << 32) | (uint64_t)nk;
+    if (__atomic_compare_exchange_n(&p->park_state, &cur, desired, 0, __ATOMIC_SEQ_CST, __ATOMIC_ACQUIRE)) {
+      break;
+    }
+  }
+}
+
+static inline void fiber_parker_abort_wait_ptr(fiber_os_parker_t *p) {
+  uint64_t cur = __atomic_load_n(&p->park_state, __ATOMIC_ACQUIRE);
+  for (;;) {
+    uint32_t w = (uint32_t)(cur >> 32);
+    uint32_t k = (uint32_t)(cur & 0xffffffffu);
+    if (w == 0u) break;
+    uint32_t nw = w - 1u;
+    uint32_t nk = (k > 0u) ? (k - 1u) : 0u;
+    if (nk > nw) nk = nw;
+    uint64_t desired = (((uint64_t)nw) << 32) | (uint64_t)nk;
+    if (__atomic_compare_exchange_n(&p->park_state, &cur, desired, 0, __ATOMIC_SEQ_CST, __ATOMIC_ACQUIRE)) {
+      break;
+    }
   }
 }
 ")
@@ -205,7 +286,7 @@ static inline void fiber_parker_evict_waiters_ptr(fiber_os_parker_t *p) {
         sched_yield();
 #endif
         ___END_BLOCKING_FFI;
-        __atomic_fetch_sub(&p->waiters, 1u, __ATOMIC_RELAXED);
+        fiber_parker_finish_wait_post(p);
       }")
    (lambda (addr seq timeout-us) (thread-yield!))))
 
@@ -286,7 +367,7 @@ static inline void fiber_parker_evict_waiters_ptr(fiber_os_parker_t *p) {
      uint32_t ___s = 0;
      if (___p) {
        ___s = __atomic_load_n(&___p->seq, __ATOMIC_ACQUIRE);
-       __atomic_fetch_add(&___p->waiters, 1u, __ATOMIC_SEQ_CST);
+       __atomic_fetch_add(&___p->park_state, ((uint64_t)1u) << 32, __ATOMIC_SEQ_CST);
      }
      ___RESULT = ___FIX(___s);"
     parker)
@@ -296,7 +377,7 @@ static inline void fiber_parker_evict_waiters_ptr(fiber_os_parker_t *p) {
   (macro-if-c-compiled
    (##c-code
     "fiber_os_parker_t *___p = (fiber_os_parker_t *)(uintptr_t)(___CAST(___U64*, ___BODY_AS(___ARG1, ___tU64VECTOR)))[0];
-     if (___p) __atomic_fetch_sub(&___p->waiters, 1u, __ATOMIC_RELAXED);
+     if (___p) fiber_parker_abort_wait_ptr(___p);
      ___RESULT = ___VOID;"
     parker)
    #!void))
