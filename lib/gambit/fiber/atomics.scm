@@ -30,30 +30,74 @@ extern int __ulock_wake(uint32_t operation, void *addr, uint64_t wake_value);
 #include <sched.h>
 #include <unistd.h>
 #endif
+#if defined(__APPLE__) || defined(__FreeBSD__) || defined(__NetBSD__) || defined(__OpenBSD__)
+#include <sys/event.h>
+#ifdef EVFILT_USER
+#define FIBER_PARKER_KQUEUE_WAKE 1
+#endif
+#endif
+
+#define FIBER_IO_MAX_SHARDS 8
 
 typedef struct {
   uint32_t seq;
   char pad1[124];
   uint32_t waiters;
   char pad2[124];
-  uint32_t *io_sleeping;
-  int io_wake_fd;
-  char pad3[112];
+  int io_num_shards;
+  int io_wake_is_kqueue;
+  uint32_t *io_sleeping_arr[FIBER_IO_MAX_SHARDS];
+  int io_wake_fd_arr[FIBER_IO_MAX_SHARDS];
+  char pad3[24];
 } fiber_os_parker_t;
+
+static inline void fiber_parker_trigger_io_fd(int wfd, int is_kq) {
+  if (wfd < 0) return;
+#ifdef FIBER_PARKER_KQUEUE_WAKE
+  if (is_kq) {
+    struct kevent ev;
+    EV_SET(&ev, 1, EVFILT_USER, 0, NOTE_TRIGGER, 0, NULL);
+    (void)kevent(wfd, &ev, 1, NULL, 0, NULL);
+    return;
+  }
+#else
+  (void)is_kq;
+#endif
+#if defined(__APPLE__) || defined(__linux__) || defined(__unix__)
+  char b = 1;
+  ssize_t ign = write(wfd, &b, 1);
+  (void)ign;
+#endif
+}
 
 static inline void fiber_parker_wake_io_driver_once(fiber_os_parker_t *p) {
   if (!p) return;
-  uint32_t *sp = __atomic_load_n(&p->io_sleeping, __ATOMIC_ACQUIRE);
-  if (sp && __atomic_load_n(sp, __ATOMIC_SEQ_CST) == 1u) {
-    uint32_t expected = 1u;
-    if (__atomic_compare_exchange_n(sp, &expected, 2u, 0, __ATOMIC_SEQ_CST, __ATOMIC_RELAXED)) {
-      int wfd = __atomic_load_n(&p->io_wake_fd, __ATOMIC_RELAXED);
-      if (wfd >= 0) {
-#if defined(__APPLE__) || defined(__linux__) || defined(__unix__)
-        char b = 1;
-        ssize_t ign = write(wfd, &b, 1);
-        (void)ign;
-#endif
+  int ns = __atomic_load_n(&p->io_num_shards, __ATOMIC_ACQUIRE);
+  if (ns <= 0) return;
+  int is_kq = __atomic_load_n(&p->io_wake_is_kqueue, __ATOMIC_RELAXED);
+  for (int i = 0; i < ns; i++) {
+    uint32_t *sp = p->io_sleeping_arr[i];
+    if (sp && __atomic_load_n(sp, __ATOMIC_SEQ_CST) == 1u) {
+      uint32_t expected = 1u;
+      if (__atomic_compare_exchange_n(sp, &expected, 2u, 0, __ATOMIC_SEQ_CST, __ATOMIC_RELAXED)) {
+        fiber_parker_trigger_io_fd(p->io_wake_fd_arr[i], is_kq);
+        return;
+      }
+    }
+  }
+}
+
+static inline void fiber_parker_wake_all_io_drivers(fiber_os_parker_t *p) {
+  if (!p) return;
+  int ns = __atomic_load_n(&p->io_num_shards, __ATOMIC_ACQUIRE);
+  if (ns <= 0) return;
+  int is_kq = __atomic_load_n(&p->io_wake_is_kqueue, __ATOMIC_RELAXED);
+  for (int i = 0; i < ns; i++) {
+    uint32_t *sp = p->io_sleeping_arr[i];
+    if (sp && __atomic_load_n(sp, __ATOMIC_SEQ_CST) == 1u) {
+      uint32_t expected = 1u;
+      if (__atomic_compare_exchange_n(sp, &expected, 2u, 0, __ATOMIC_SEQ_CST, __ATOMIC_RELAXED)) {
+        fiber_parker_trigger_io_fd(p->io_wake_fd_arr[i], is_kq);
       }
     }
   }
@@ -119,7 +163,7 @@ static inline void fiber_parker_wake_n_ptr(fiber_os_parker_t *p, int n) {
 
 static inline void fiber_parker_wake_all_ptr(fiber_os_parker_t *p) {
   if (!p) return;
-  fiber_parker_wake_io_driver_once(p);
+  fiber_parker_wake_all_io_drivers(p);
   __atomic_fetch_add(&p->seq, 1u, __ATOMIC_SEQ_CST);
 #ifdef __APPLE__
   (void)__ulock_wake(FIBER_UL_COMPARE_AND_WAIT | FIBER_ULF_WAKE_ALL | FIBER_ULF_NO_ERRNO, &p->seq, 0);
@@ -170,7 +214,9 @@ static inline void fiber_parker_evict_waiters_ptr(fiber_os_parker_t *p) {
    (let ((v (make-u64vector 1 0)))
      (##c-code
       "fiber_os_parker_t *___p = (fiber_os_parker_t *)calloc(1, sizeof(fiber_os_parker_t));
-       if (___p) ___p->io_wake_fd = -1;
+       if (___p) {
+         for (int ___i = 0; ___i < FIBER_IO_MAX_SHARDS; ___i++) ___p->io_wake_fd_arr[___i] = -1;
+       }
        (___CAST(___U64*, ___BODY_AS(___ARG1, ___tU64VECTOR)))[0] = (___U64)(uintptr_t)___p;
        ___RESULT = ___VOID;"
       v)

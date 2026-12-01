@@ -119,9 +119,9 @@
   (%io-prearm-fd-mask! sched fd 3))
 
 ;; Dispatch one ready (fd, mask) event under its per-fd lock stripe, waking
-;; direct r-fast/w-fast/r-sel-fast single waiters with zero list allocation and
-;; clearing C-side has_waiter bits under stripe_lock.
-(define (%io-dispatch-fd-event! ior fd mask)
+;; direct r-fast/w-fast/r-sel-fast single waiters quietly onto `ctx` (zero
+;; per-event parker syscall storm) and returning count of locally queued tasks.
+(define (%io-dispatch-fd-event! ior ctx fd mask)
   (let ((pvec (%ior-ptr-vec ior))
         (slk (%io-stripe-lock ior fd))
         (rf #f)
@@ -174,58 +174,74 @@
                   (%io-c-clear-waiter-bit! pvec fd 2))))
           (%io-c-clear-waiter-bit! pvec fd mask)))
     (%spin-unlock! slk)
-    (if rf (begin (%fk-val-set! rf #t) (%wake-fk! rf)))
-    (if wf (begin (%fk-val-set! wf #t) (%wake-fk! wf)))
-    (if rsf (%ch-sel-wake-entry! rsf))
-    (if (pair? woken-fk) (%wake-waiter-list! woken-fk #t))
-    (if (pair? woken-sel) (%wake-select-list! woken-sel))))
+    (let ((woken 0))
+      (if rf
+          (begin
+            (%fk-val-set! rf #t)
+            (set! woken (fx+ woken (%wake-fk-quiet! ctx rf)))))
+      (if wf
+          (begin
+            (%fk-val-set! wf #t)
+            (set! woken (fx+ woken (%wake-fk-quiet! ctx wf)))))
+      (if rsf (%ch-sel-wake-entry! rsf))
+      (if (pair? woken-fk) (%wake-waiter-list! woken-fk #t))
+      (if (pair? woken-sel) (%wake-select-list! woken-sel))
+      woken)))
 
 ;; Cooperative in-band poll: runs trylock non-blocking kevent(0)/epoll_wait(0)
-;; directly on the calling carrier thread using its private scratch s32vector.
-;; Wakes min(nev - 1, waiters) parked carriers in parallel on multi-FD bursts.
-(define (%io-poll-ready! ior ctx)
+;; on the carrier's home shard (and optionally free sibling shards) using its
+;; private scratch s32vector. Dispatches all ready events quietly and issues
+;; ONE trailing wake_n call accounting for whether the carrier was already busy.
+(define (%io-poll-ready! ior ctx scan-all?)
   (let* ((pvec (%ior-ptr-vec ior))
-         (buf (##vector-ref (%ior-poll-bufs ior) (%wctx-wid ctx)))
-         (nev (%io-c-poll-nowait! pvec buf)))
+         (wid (%wctx-wid ctx))
+         (buf (##vector-ref (%ior-poll-bufs ior) wid))
+         (nev (%io-c-poll-nowait! pvec wid scan-all? buf)))
     (if (fx> nev 0)
-        (begin
-          (let lp ((i 0))
+        (let ((was-busy? (or (%wctx-lifo ctx) (not (%dq-empty-rlx? (%wctx-dq ctx))))))
+          (let lp ((i 0) (woken 0))
             (if (fx< i nev)
-                (begin
-                  (%io-dispatch-fd-event! ior (s32vector-ref buf i) (s32vector-ref buf (fx+ i %IO-EVENT-BATCH)))
-                  (lp (fx+ i 1)))))
-          (if (fx> nev 1)
-              (%parker-wake-n! (%wctx-sched ctx) (fx- nev 1)))))))
+                (lp (fx+ i 1)
+                    (fx+ woken (%io-dispatch-fd-event!
+                                ior ctx
+                                (s32vector-ref buf i)
+                                (s32vector-ref buf (fx+ i %IO-EVENT-BATCH)))))
+                (let ((surplus (if was-busy? woken (fx- woken 1))))
+                  (if (fx> surplus 0)
+                      (%parker-wake-n! (%wctx-sched ctx) surplus)))))))))
 
-;; Single-lease blocking driver park called from %worker-dispatch when a carrier
-;; goes idle. Returns #t if this carrier acquired the driver lease and handled
-;; the blocking wait (or aborted on visible work/exit), #f if another carrier
-;; already owns the driver lease (caller sleeps on OS parker).
+;; Sharded blocking driver park called from %worker-dispatch when a carrier
+;; goes idle. Claims the carrier's home shard (or any free sibling shard) and
+;; blocks in kevent/epoll_wait inside ___BEGIN_BLOCKING_FFI. Returns #t if a
+;; shard was acquired, #f if all shards are already owned (caller uses parker).
 (define (%io-park-and-poll-driver! ior ctx sched)
-  (let ((pvec (%ior-ptr-vec ior)))
-    (if (%io-c-try-acquire-driver! pvec)
+  (let* ((pvec (%ior-ptr-vec ior))
+         (wid (%wctx-wid ctx))
+         (si (%io-c-try-acquire-driver! pvec wid)))
+    (if (fx>= si 0)
         (if (or (%sched-check-quiescent-or-exit! sched) (%sched-any-work-visible? sched))
             (begin
-              (%io-c-abort-driver! pvec)
+              (%io-c-abort-driver! pvec si)
               #t)
             (let ((wait-us (%timer-earliest-wait-us sched 2000)))
               (if (fx= wait-us 0)
                   (begin
-                    (%io-c-abort-driver! pvec)
+                    (%io-c-abort-driver! pvec si)
                     (%timer-poll-all-due! sched)
                     #t)
-                  (let* ((buf (##vector-ref (%ior-poll-bufs ior) (%wctx-wid ctx)))
-                         (nev (%io-c-wait-driver-ffi! (u64vector-ref pvec 0) wait-us)))
-                    (%io-c-finish-driver! pvec buf nev)
+                  (let* ((buf (##vector-ref (%ior-poll-bufs ior) wid))
+                         (nev (%io-c-wait-driver-ffi! (u64vector-ref pvec 0) si wait-us)))
+                    (%io-c-finish-driver! pvec si buf nev)
                     (if (fx> nev 0)
-                        (begin
-                          (let lp ((i 0))
-                            (if (fx< i nev)
-                                (begin
-                                  (%io-dispatch-fd-event! ior (s32vector-ref buf i) (s32vector-ref buf (fx+ i %IO-EVENT-BATCH)))
-                                  (lp (fx+ i 1)))))
-                          (if (fx> nev 1)
-                              (%parker-wake-n! sched (fx- nev 1)))))
+                        (let lp ((i 0) (woken 0))
+                          (if (fx< i nev)
+                              (lp (fx+ i 1)
+                                  (fx+ woken (%io-dispatch-fd-event!
+                                              ior ctx
+                                              (s32vector-ref buf i)
+                                              (s32vector-ref buf (fx+ i %IO-EVENT-BATCH)))))
+                              (if (fx> woken 1)
+                                  (%parker-wake-n! sched (fx- woken 1))))))
                     (if (%sched-timer sched)
                         (%timer-poll-all-due! sched))
                     #t))))
@@ -267,7 +283,7 @@
                                          (begin (##vector-set! v i (make-s32vector 6 0))
                                                 (lp (fx+ i 1)))))
                                    v))
-                       (pvec (%io-c-create (%sched-parker sched)))
+                       (pvec (%io-c-create (%sched-parker sched) w))
                        (ior (%make-io-reactor pvec (%make-fxatom 0) stripes
                                               (make-vector 1024 #f) pbufs rxbufs peerbufs)))
                   (%seq-cst-fence!)

@@ -38,6 +38,103 @@
   (len   %fbw-len   %fbw-len-set!)
   (cap   %fbw-cap))
 
+;; Private sentinel avoiding per-call heap allocation on timeout checks.
+(define %BUF-TO-TAG (cons 'buf-to '()))
+
+;; Extract raw FD metadata #(fd sched fd-closed half-closed) for FD-backed streams,
+;; or #f for wrapper streams (e.g. nested fiber-buf-reader/writer).
+(define (%io-raw-fd-info s)
+  (cond
+    ((fiber-stream-reader? s)
+     (vector (%fstrr-fd s) (%fstrr-sched s) (%fstrr-fd-closed s) (%fstrr-half-closed s)))
+    ((fiber-stream-writer? s)
+     (vector (%fstrw-fd s) (%fstrw-sched s) (%fstrw-fd-closed s) (%fstrw-half-closed s)))
+    ((fiber-tcp-stream? s)
+     (vector (%ftcps-fd s) (%ftcps-sched s) (%ftcps-closed s) #f))
+    ((fiber-unix-stream? s)
+     (vector (%funixs-fd s) (%funixs-sched s) (%funixs-closed s) #f))
+    ((fiber-fd-stream? s)
+     (vector (%ffds-fd s) (%ffds-sched s) (%ffds-closed s) #f))
+    (else #f)))
+
+(define (%io-raw-closed? fd-closed half-closed)
+  (or (not (fx= (%fxatom-load-acq fd-closed) 0))
+      (and half-closed (not (fx= (%fxatom-load-acq half-closed) 0)))))
+
+;; Zero-alloc direct-FD refill for internal trusted buffer slices [start..end).
+(define (%io-raw-src-read! src u8 start end deadline timeout-val)
+  (let ((fd #f) (sched #f) (fdc #f) (hc #f))
+    (cond
+      ((fiber-stream-reader? src)
+       (set! fd (%fstrr-fd src)) (set! sched (%fstrr-sched src))
+       (set! fdc (%fstrr-fd-closed src)) (set! hc (%fstrr-half-closed src)))
+      ((fiber-tcp-stream? src)
+       (set! fd (%ftcps-fd src)) (set! sched (%ftcps-sched src)) (set! fdc (%ftcps-closed src)))
+      ((fiber-unix-stream? src)
+       (set! fd (%funixs-fd src)) (set! sched (%funixs-sched src)) (set! fdc (%funixs-closed src)))
+      ((fiber-fd-stream? src)
+       (set! fd (%ffds-fd src)) (set! sched (%ffds-sched src)) (set! fdc (%ffds-closed src))))
+    (if (not fd)
+        (%io-any-read! src u8 start end (%io-rem-timeout deadline) timeout-val)
+        (let ((park-closed (if hc hc fdc)))
+          (let lp ()
+            (if (%io-raw-closed? fdc hc)
+                0
+                (let* ((ior (%sched-io sched))
+                       (pvec (if ior (%ior-ptr-vec ior) #f))
+                       (cur-ctx (%current-wctx))
+                       (n (%io-c-fd-read-gen-nb pvec fd u8 start end cur-ctx)))
+                  (cond
+                    ((fx>= n 0) n)
+                    ((fx= n -1)
+                     (let ((seen-gen (%wctx-picked-n cur-ctx)))
+                       (%wctx-picked-n-set! cur-ctx #f)
+                       (if (%io-wait-fd-edge! sched fd #f seen-gen deadline park-closed)
+                           (lp)
+                           (if (%io-raw-closed? fdc hc) 0 timeout-val))))
+                    (else
+                     (if (%io-raw-closed? fdc hc)
+                         0
+                         (error "fiber-buf-read!: read failed" (fx- -2 n))))))))))))
+
+;; Zero-alloc direct-FD write-all for internal trusted buffer slices [0..len) when timeout is #f.
+(define (%io-raw-dst-write-all! dst u8 start end)
+  (let ((fd #f) (sched #f) (fdc #f) (hc #f))
+    (cond
+      ((fiber-stream-writer? dst)
+       (set! fd (%fstrw-fd dst)) (set! sched (%fstrw-sched dst))
+       (set! fdc (%fstrw-fd-closed dst)) (set! hc (%fstrw-half-closed dst)))
+      ((fiber-tcp-stream? dst)
+       (set! fd (%ftcps-fd dst)) (set! sched (%ftcps-sched dst)) (set! fdc (%ftcps-closed dst)))
+      ((fiber-unix-stream? dst)
+       (set! fd (%funixs-fd dst)) (set! sched (%funixs-sched dst)) (set! fdc (%funixs-closed dst)))
+      ((fiber-fd-stream? dst)
+       (set! fd (%ffds-fd dst)) (set! sched (%ffds-sched dst)) (set! fdc (%ffds-closed dst))))
+    (if (not fd)
+        (%io-any-write-all! dst u8 start end #f #f)
+        (let ((park-closed (if hc hc fdc)))
+          (let lp ((pos start))
+            (if (fx>= pos end)
+                (fx- end start)
+                (if (%io-raw-closed? fdc hc)
+                    (error "fiber-buf-flush!: stream is closed" dst)
+                    (let* ((ior (%sched-io sched))
+                           (pvec (if ior (%ior-ptr-vec ior) #f))
+                           (cur-ctx (%current-wctx))
+                           (n (%io-c-fd-write-all-gen-nb pvec fd u8 pos end cur-ctx)))
+                      (cond
+                        ((fx> n 0) (lp (fx+ pos n)))
+                        ((fx= n -1)
+                         (let ((seen-gen (%wctx-picked-n cur-ctx)))
+                           (%wctx-picked-n-set! cur-ctx #f)
+                           (if (%io-wait-fd-edge! sched fd #t seen-gen #f park-closed)
+                               (lp pos)
+                               (error "fiber-buf-flush!: stream is closed" dst))))
+                        ((fx= n 0)
+                         (error "fiber-buf-flush!: short zero write" dst))
+                        (else
+                         (error "fiber-buf-flush!: write failed" (fx- -2 n))))))))))))
+
 ;; Polymorphic byte-stream dispatchers (single source of truth across all stream types)
 (define (%io-any-read! src u8 start end timeout-secs timeout-val)
   (cond
@@ -135,10 +232,10 @@
               (else
                (let* ((buf (%fbr-buf br))
                       (cap (%fbr-cap br))
-                      (to-tag (list 'fbr-to))
-                      (n (%io-any-read! (%fbr-inner br) buf 0 cap timeout-secs to-tag)))
+                      (deadline (if timeout-secs (+ (real-time) timeout-secs) #f))
+                      (n (%io-raw-src-read! (%fbr-inner br) buf 0 cap deadline %BUF-TO-TAG)))
                  (cond
-                   ((eq? n to-tag) timeout-val)
+                   ((eq? n %BUF-TO-TAG) timeout-val)
                    ((fx<= n 0) 0)
                    (else
                     (let ((take (if (fx< want n) want n)))
@@ -159,14 +256,13 @@
         (error "fiber-buf-read-exact!: invalid slice bounds" start e))
     (if (and timeout-secs (or (not (real? timeout-secs)) (< timeout-secs 0)))
         (error "fiber-buf-read-exact!: expected non-negative real timeout or #f" timeout-secs))
-    (let ((deadline (if timeout-secs (+ (real-time) timeout-secs) #f))
-          (to-tag (list 'fbr-exact-to)))
+    (let ((deadline (if timeout-secs (+ (real-time) timeout-secs) #f)))
       (let lp ((cur start))
         (if (fx>= cur e)
             (fx- cur start)
-            (let ((n (fiber-buf-read! br u8 cur e (%io-rem-timeout deadline) to-tag)))
+            (let ((n (fiber-buf-read! br u8 cur e (%io-rem-timeout deadline) %BUF-TO-TAG)))
               (cond
-                ((eq? n to-tag)
+                ((eq? n %BUF-TO-TAG)
                  (if (fx> cur start) (fx- cur start) timeout-val))
                 ((fx<= n 0) (fx- cur start))
                 (else (lp (fx+ cur n))))))))))
@@ -177,12 +273,14 @@
 ;; Preserves ALL buffered bytes on timeout/error (zero lost bytes).
 (define (%fbr-read-delim! br delim line-mode? max-bytes timeout-secs timeout-val)
   (let ((deadline (if timeout-secs (+ (real-time) timeout-secs) #f))
-        (to-tag (list 'fbr-delim-to)))
+        (inner (%fbr-inner br)))
     (let lp ((scan-from (%fbr-pos br)))
       (let* ((buf (%fbr-buf br))
              (pos (%fbr-pos br))
              (bend (%fbr-end br))
-             (hit (%io-c-u8-memchr buf scan-from bend delim)))
+             (hit (if (fx< scan-from bend)
+                      (%io-c-u8-memchr buf scan-from bend delim)
+                      -1)))
         (if (fx>= hit 0)
             (let ((out-len (fx- (fx+ hit 1) pos)))
               (if (and max-bytes (fx> out-len max-bytes))
@@ -230,9 +328,9 @@
                                     nbuf)
                                   cur-buf))
                      (use-cap (%fbr-cap br))
-                     (n (%io-any-read! (%fbr-inner br) use-buf cur-end use-cap (%io-rem-timeout deadline) to-tag)))
+                     (n (%io-raw-src-read! inner use-buf cur-end use-cap deadline %BUF-TO-TAG)))
                 (cond
-                  ((eq? n to-tag)
+                  ((eq? n %BUF-TO-TAG)
                    ;; Timeout: [0..cur-end) remains completely intact in br!
                    timeout-val)
                   ((fx<= n 0)
@@ -308,29 +406,33 @@
     (if (fx= len 0)
         0
         (let ((buf (%fbw-buf bw))
-              (inner (%fbw-inner bw))
-              (deadline (if timeout-secs (+ (real-time) timeout-secs) #f))
-              (to-tag (list 'fbw-flush-to)))
-          (let lp ((pos 0))
-            (if (fx>= pos len)
-                (begin
-                  (%fbw-len-set! bw 0)
-                  len)
-                (let ((n (%io-any-write! inner buf pos len (%io-rem-timeout deadline) to-tag)))
-                  (cond
-                    ((eq? n to-tag)
-                     (let ((rem (fx- len pos)))
-                       (if (fx> pos 0)
-                           (%io-c-u8-memmove! buf 0 buf pos rem))
-                       (%fbw-len-set! bw rem)
-                       timeout-val))
-                    ((fx<= n 0)
-                     (let ((rem (fx- len pos)))
-                       (if (fx> pos 0)
-                           (%io-c-u8-memmove! buf 0 buf pos rem))
-                       (%fbw-len-set! bw rem)
-                       (error "fiber-buf-flush!: short zero write" bw)))
-                    (else (lp (fx+ pos n)))))))))))
+              (inner (%fbw-inner bw)))
+          (if (not timeout-secs)
+              (begin
+                (%io-raw-dst-write-all! inner buf 0 len)
+                (%fbw-len-set! bw 0)
+                len)
+              (let ((deadline (+ (real-time) timeout-secs)))
+                (let lp ((pos 0))
+                  (if (fx>= pos len)
+                      (begin
+                        (%fbw-len-set! bw 0)
+                        len)
+                      (let ((n (%io-any-write! inner buf pos len (%io-rem-timeout deadline) %BUF-TO-TAG)))
+                        (cond
+                          ((eq? n %BUF-TO-TAG)
+                           (let ((rem (fx- len pos)))
+                             (if (fx> pos 0)
+                                 (%io-c-u8-memmove! buf 0 buf pos rem))
+                             (%fbw-len-set! bw rem)
+                             timeout-val))
+                          ((fx<= n 0)
+                           (let ((rem (fx- len pos)))
+                             (if (fx> pos 0)
+                                 (%io-c-u8-memmove! buf 0 buf pos rem))
+                             (%fbw-len-set! bw rem)
+                             (error "fiber-buf-flush!: short zero write" bw)))
+                          (else (lp (fx+ pos n)))))))))))))
 
 (define (fiber-buf-write! bw u8 #!optional (start 0) (end #f) (timeout-secs #f) (timeout-val #f))
   (if (not (fiber-buf-writer? bw))
@@ -360,9 +462,8 @@
         ;; Otherwise flush existing buffered bytes first, then either buffer or bypass
         (else
          (let* ((deadline (if timeout-secs (+ (real-time) timeout-secs) #f))
-                (to-tag (list 'fbw-w-to))
-                (fr (fiber-buf-flush! bw (%io-rem-timeout deadline) to-tag)))
-           (if (eq? fr to-tag)
+                (fr (fiber-buf-flush! bw (%io-rem-timeout deadline) %BUF-TO-TAG)))
+           (if (eq? fr %BUF-TO-TAG)
                timeout-val
                (if (fx>= want cap)
                    (%io-any-write-all! (%fbw-inner bw) u8 start e (%io-rem-timeout deadline) timeout-val)
@@ -401,22 +502,75 @@
 ;;;----------------------------------------------------------------------------
 ;;; Stream Copy (`fiber-io-copy!` & `fiber-io-copy-bidirectional!`)
 
-(define (fiber-io-copy! src dst #!optional (buf-size 16384))
+;; Fused single-C-call FD-to-FD copy loop with dual-FD Dekker snapshots
+;; and zero-loss/zero-duplication partial-write state across dst EAGAIN.
+(define (%io-fd-copy-fused! sinfo dinfo buf buf-size dst)
+  (let* ((sfd (vector-ref sinfo 0))
+         (sched (vector-ref sinfo 1))
+         (s-fdc (vector-ref sinfo 2))
+         (s-hc (vector-ref sinfo 3))
+         (s-park-c (if s-hc s-hc s-fdc))
+         (dfd (vector-ref dinfo 0))
+         (d-fdc (vector-ref dinfo 2))
+         (d-hc (vector-ref dinfo 3))
+         (d-park-c (if d-hc d-hc d-fdc))
+         (state (make-s32vector 3 0)))
+    (let lp ((tot 0))
+      (let ((rem (s32vector-ref state 1)))
+        (cond
+          ((and (fx= rem 0) (%io-raw-closed? s-fdc s-hc))
+           tot)
+          ((%io-raw-closed? d-fdc d-hc)
+           (error "fiber-io-copy!: destination stream is closed" dst))
+          (else
+           (let* ((ior (%sched-io sched))
+                  (pvec (if ior (%ior-ptr-vec ior) #f))
+                  (cur-ctx (%current-wctx))
+                  (rc (%io-c-fd-copy-nb! pvec sfd dfd buf buf-size state cur-ctx))
+                  (ntot (+ tot (s32vector-ref state 2))))
+             (cond
+               ((fx= rc 0) ntot)
+               ((fx= rc 1) (lp ntot))
+               ((fx= rc -1)
+                (let ((seen-gen (%wctx-picked-n cur-ctx)))
+                  (%wctx-picked-n-set! cur-ctx #f)
+                  (if (%io-wait-fd-edge! sched sfd #f seen-gen #f s-park-c)
+                      (lp ntot)
+                      ntot)))
+               ((fx= rc -2)
+                (let ((seen-gen (%wctx-picked-n cur-ctx)))
+                  (%wctx-picked-n-set! cur-ctx #f)
+                  (if (%io-wait-fd-edge! sched dfd #t seen-gen #f d-park-c)
+                      (lp ntot)
+                      (error "fiber-io-copy!: destination stream is closed" dst))))
+               ((fx<= rc -10000)
+                (error "fiber-io-copy!: write failed" (fx- -10000 rc)))
+               (else
+                (if (%io-raw-closed? s-fdc s-hc)
+                    ntot
+                    (error "fiber-io-copy!: read failed" (fx- -10 rc))))))))))))
+
+(define (fiber-io-copy! src dst #!optional (buf-size 65536))
   (if (or (not (fixnum? buf-size)) (fx< buf-size 1))
       (error "fiber-io-copy!: expected positive fixnum buf-size" buf-size))
-  (let ((buf (make-u8vector buf-size 0)))
-    (let lp ((tot 0))
-      (let ((n (%io-any-read! src buf 0 buf-size #f #f)))
-        (if (fx<= n 0)
-            tot
-            (begin
-              (%io-any-write-all! dst buf 0 n #f #f)
-              (lp (+ tot n))))))))
+  (let ((buf (make-u8vector buf-size 0))
+        (sinfo (%io-raw-fd-info src))
+        (dinfo (%io-raw-fd-info dst)))
+    (if (and sinfo dinfo (eq? (vector-ref sinfo 1) (vector-ref dinfo 1)))
+        (%io-fd-copy-fused! sinfo dinfo buf buf-size dst)
+        (let lp ((tot 0))
+          (let ((n (%io-any-read! src buf 0 buf-size #f #f)))
+            (if (fx<= n 0)
+                tot
+                (begin
+                  (%io-any-write-all! dst buf 0 n #f #f)
+                  (lp (+ tot n)))))))))
 
 ;; Full-duplex concurrent copy between two borrowed bidirectional streams `a` and `b`.
 ;; Propagates asymmetric EOF via `shutdown(..., 'write)` without closing either stream.
+;; Spawns one child fiber (`b -> a`) while running `a -> b` on the caller fiber.
 ;; Returns `(values a->b-bytes b->a-bytes)`.
-(define (fiber-io-copy-bidirectional! a b #!optional (buf-size 16384))
+(define (fiber-io-copy-bidirectional! a b #!optional (buf-size 65536))
   (if (or (not (fixnum? buf-size)) (fx< buf-size 1))
       (error "fiber-io-copy-bidirectional!: expected positive fixnum buf-size" buf-size))
   (let ((n-ab 0)
@@ -425,14 +579,11 @@
      (lambda (nu)
        (fiber-spawn
         (lambda ()
-          (set! n-ab (fiber-io-copy! a b buf-size))
-          (%io-any-shutdown-write! b))
-        nu)
-       (fiber-spawn
-        (lambda ()
           (set! n-ba (fiber-io-copy! b a buf-size))
           (%io-any-shutdown-write! a))
-        nu)))
+        nu)
+       (set! n-ab (fiber-io-copy! a b buf-size))
+       (%io-any-shutdown-write! b)))
     (values n-ab n-ba)))
 
 ;;;============================================================================

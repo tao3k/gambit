@@ -1221,7 +1221,14 @@ static int rest_chain_frame_refused(___processor_state ps, const section_claim *
                                     ___WORD *cursor, ___WORD *base, ___WORD *past)
 {
   if (!ps || !claim || !source_claim_is_live(claim)) return 2;
-  if (claim->stack_owner!=ps) return 1;
+  if (claim->stack_owner!=ps) {
+    /* A migrated SMP green thread or resumed continuation may walk a frozen
+     * STACK_PARKED section originally parked by another processor in the same
+     * VM; copy_gate serializes any transition out of STACK_PARKED. */
+    if (claim->stack_state!=STACK_PARKED || !claim->stack_owner ||
+        ___VMSTATE_FROM_PSTATE(claim->stack_owner)!=___VMSTATE_FROM_PSTATE(ps))
+      return 1;
+  }
   if (!cursor || (___CAST(___UWORD,cursor)&(___WS-1)) ||
       (base && past && (cursor<base || cursor>past))) return 3;
   return 0;

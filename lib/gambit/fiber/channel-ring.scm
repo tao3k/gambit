@@ -90,12 +90,8 @@
      seq
      (%make-padded-fxatom 0)
      (%make-padded-fxatom 0)
-     (let ((rxw (%make-padded-fxatom 0)))
-       (##vector-set! rxw 1 #f)
-       rxw)
-     (let ((txw (%make-padded-fxatom 0)))
-       (##vector-set! txw 1 #f)
-       txw)
+     (vector 0 #f)
+     (vector 0 #f)
      (%make-fxatom 0)
      (%make-wait-q #f #f)
      (%make-wait-q #f #f)
@@ -123,12 +119,8 @@
      #f
      tail-vec
      head-vec
-     (let ((rxw (%make-padded-fxatom 0)))
-       (##vector-set! rxw 1 #f)
-       rxw)
-     (let ((txw (%make-padded-fxatom 0)))
-       (##vector-set! txw 1 #f)
-       txw)
+     (vector 0 #f)
+     (vector 0 #f)
      (%make-fxatom 0)
      (%make-wait-q #f #f)
      (%make-wait-q #f #f)

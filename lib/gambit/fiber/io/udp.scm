@@ -134,14 +134,25 @@
             (let lp ()
               (if (not (fx= (%fxatom-load-acq closed) 0))
                   (error "fiber-udp-send-to!: socket is closed" sock)
-                  (let* ((seen-gen (%io-peek-gen-acq sched fd #t))
-                         (n (%io-c-udp-send-to-nb fd u8 start e host port)))
+                  (let* ((ior (%sched-io sched))
+                         (pvec (if ior (%ior-ptr-vec ior) #f))
+                         (cur-ctx (%current-wctx))
+                         (cached (%objbox-load-acq (%fudp-peer-cache sock)))
+                         (n (if (and cached
+                                     (fx= (vector-ref cached 0) 4)
+                                     (let ((ch (vector-ref cached 2)))
+                                       (or (eq? host ch) (string=? host ch)))
+                                     (fixnum? (vector-ref cached 1)))
+                                (%io-c-udp-send-to-ip4-gen-nb pvec fd u8 start e (vector-ref cached 1) port cur-ctx)
+                                (%io-c-udp-send-to-gen-nb pvec fd u8 start e host port cur-ctx))))
                     (cond
                       ((fx>= n 0) n)
                       ((fx= n -1)
-                       (if (%io-wait-fd-edge! sched fd #t seen-gen deadline closed)
-                           (lp)
-                           timeout-val))
+                       (let ((seen-gen (%wctx-picked-n cur-ctx)))
+                         (%wctx-picked-n-set! cur-ctx #f)
+                         (if (%io-wait-fd-edge! sched fd #t seen-gen deadline closed)
+                             (lp)
+                             timeout-val)))
                       (else
                        (error "fiber-udp-send-to!: sendto failed" (fx- -2 n))))))))))))
 
@@ -166,14 +177,18 @@
             (let lp ()
               (if (not (fx= (%fxatom-load-acq closed) 0))
                   (error "fiber-udp-send!: socket is closed" sock)
-                  (let* ((seen-gen (%io-peek-gen-acq sched fd #t))
-                         (n (%io-c-udp-send-nb fd u8 start e)))
+                  (let* ((ior (%sched-io sched))
+                         (pvec (if ior (%ior-ptr-vec ior) #f))
+                         (cur-ctx (%current-wctx))
+                         (n (%io-c-udp-send-gen-nb pvec fd u8 start e cur-ctx)))
                     (cond
                       ((fx>= n 0) n)
                       ((fx= n -1)
-                       (if (%io-wait-fd-edge! sched fd #t seen-gen deadline closed)
-                           (lp)
-                           timeout-val))
+                       (let ((seen-gen (%wctx-picked-n cur-ctx)))
+                         (%wctx-picked-n-set! cur-ctx #f)
+                         (if (%io-wait-fd-edge! sched fd #t seen-gen deadline closed)
+                             (lp)
+                             timeout-val)))
                       (else
                        (error "fiber-udp-send!: send failed" (fx- -2 n))))))))))))
 
@@ -199,16 +214,20 @@
             (let lp ()
               (if (not (fx= (%fxatom-load-acq closed) 0))
                   #!eof
-                  (let* ((seen-gen (%io-peek-gen-acq sched fd #f))
-                         (n (%io-c-udp-recv-nb fd u8 start e)))
+                  (let* ((ior (%sched-io sched))
+                         (pvec (if ior (%ior-ptr-vec ior) #f))
+                         (cur-ctx (%current-wctx))
+                         (n (%io-c-udp-recv-gen-nb pvec fd u8 start e cur-ctx)))
                     (cond
                       ((fx>= n 0) n)
                       ((fx= n -1)
-                       (if (%io-wait-fd-edge! sched fd #f seen-gen deadline closed)
-                           (lp)
-                           (if (not (fx= (%fxatom-load-acq closed) 0))
-                               #!eof
-                               timeout-val)))
+                       (let ((seen-gen (%wctx-picked-n cur-ctx)))
+                         (%wctx-picked-n-set! cur-ctx #f)
+                         (if (%io-wait-fd-edge! sched fd #f seen-gen deadline closed)
+                             (lp)
+                             (if (not (fx= (%fxatom-load-acq closed) 0))
+                                 #!eof
+                                 timeout-val))))
                       (else
                        (if (not (fx= (%fxatom-load-acq closed) 0))
                            #!eof
@@ -237,21 +256,25 @@
             (let lp ()
               (if (not (fx= (%fxatom-load-acq closed) 0))
                   #!eof
-                  (let* ((ctx (%carrier-wctx))
-                         (ior (and (%worker-ctx? ctx) (%sched-io (%wctx-sched ctx))))
-                         (peer-meta (if ior (##vector-ref (%ior-peer-bufs ior) (%wctx-wid ctx)) (make-s32vector 6 0)))
-                         (seen-gen (%io-peek-gen-acq sched fd #f))
-                         (n (%io-c-udp-recv-from-nb fd u8 start e peer-meta)))
+                  (let* ((cur-ctx (%current-wctx))
+                         (ior (%sched-io sched))
+                         (pvec (if ior (%ior-ptr-vec ior) #f))
+                         (peer-meta (if (and ior (eq? (%wctx-sched cur-ctx) sched))
+                                        (##vector-ref (%ior-peer-bufs ior) (%wctx-wid cur-ctx))
+                                        (make-s32vector 6 0)))
+                         (n (%io-c-udp-recv-from-gen-nb pvec fd u8 start e peer-meta cur-ctx)))
                     (cond
                       ((fx>= n 0)
                        (let ((pport (s32vector-ref peer-meta 1)))
                          (values n (%fudp-resolve-peer-host! sock peer-meta) pport)))
                       ((fx= n -1)
-                       (if (%io-wait-fd-edge! sched fd #f seen-gen deadline closed)
-                           (lp)
-                           (if (not (fx= (%fxatom-load-acq closed) 0))
-                               #!eof
-                               timeout-val)))
+                       (let ((seen-gen (%wctx-picked-n cur-ctx)))
+                         (%wctx-picked-n-set! cur-ctx #f)
+                         (if (%io-wait-fd-edge! sched fd #f seen-gen deadline closed)
+                             (lp)
+                             (if (not (fx= (%fxatom-load-acq closed) 0))
+                                 #!eof
+                                 timeout-val))))
                       (else
                        (if (not (fx= (%fxatom-load-acq closed) 0))
                            #!eof
