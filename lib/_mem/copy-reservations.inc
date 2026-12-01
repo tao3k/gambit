@@ -286,6 +286,51 @@ typedef struct ___copy_reservation_struct
     ___SIZE_TS words;
   } ___copy_reservation;
 
+#if defined(__GNUC__) && !defined(CBMC)
+static __attribute__((noinline, cold, noreturn)) void gc_copy_fatal_cold(const char *msg)
+#else
+___HIDDEN void gc_copy_fatal_cold(const char *msg)
+#endif
+{
+  char *msgs[2];
+  msgs[0] = ___CAST(char*, msg);
+  msgs[1] = NULL;
+  ___fatal_error(msgs);
+#if defined(__GNUC__) && !defined(CBMC)
+  __builtin_unreachable();
+#endif
+}
+
+#if defined(__GNUC__) && !defined(CBMC)
+static __attribute__((noinline, cold)) ___WORD *reserve_copy_refill_slow
+   (___collector_worker *work, ___WORD *alloc, ___SIZE_TS required)
+#else
+___HIDDEN ___WORD *reserve_copy_refill_slow
+   (___collector_worker *work, ___WORD *alloc, ___SIZE_TS required)
+#endif
+{
+  if (required > (___MSECTION_SIZE>>1)-3)
+    fatal_heap_overflow(); /* no section can satisfy this request */
+  while ((required>(___MSECTION_SIZE>>1)-___MSECTION_FUDGE-3 && !work->arena.large) ||
+         alloc > work->arena.limit || work->arena.limit-alloc < required)
+    {
+      work->arena.cursor = alloc;
+      end_heap_chunk(work);
+      refill_worker_arena(work);
+      alloc = work->arena.cursor;
+    }
+  return alloc;
+}
+
+#if defined(__GNUC__) && !defined(CBMC)
+static __attribute__((noinline, cold)) void commit_copy_census_exceeded_cold(void)
+#else
+___HIDDEN void commit_copy_census_exceeded_cold(void)
+#endif
+{
+  rc_contract_error("Unique copy charge exceeds the frozen census");
+}
+
 static inline void prepare_copy_request
   (___collector_worker *work, ___msection *section, ___WORD *source,
    ___SIZE_TS source_words, ___SIZE_TS body_words, int align8, int frame)
@@ -295,11 +340,9 @@ static inline void prepare_copy_request
   ___UWORD base = ___CAST(___UWORD,section->base + section->gc_src_offset);
   ___SIZE_TS half = ___MSECTION_SIZE>>1;
   ___SIZE_TS destination;
+  ___SIZE_TS epoch = work->round_epoch_ ? work->round_epoch_ : ___COLLECTION(work->vm).epoch;
   if (__builtin_expect(body_words < 0 || body_words > half-4, 0))
-    {
-      static char *msgs[] = { "GC copy body exceeds physical section", NULL };
-      ___fatal_error(msgs);
-    }
+    gc_copy_fatal_cold("GC copy body exceeds physical section");
   destination = body_words+1;
 #if ___WS == 4
   if (align8) destination++;
@@ -311,15 +354,12 @@ static inline void prepare_copy_request
       body_words < 0 || source_words > half || first < base ||
       first-base > (half-source_words)*___WS ||
       (first-base)%___WS != 0 || destination > source_words+(frame ? 0 : 1), 0))
-    {
-      static char *msgs[] = { "GC copy request lacks bounded source interval", NULL };
-      ___fatal_error(msgs);
-    }
+    gc_copy_fatal_cold("GC copy request lacks bounded source interval");
   r->source_section = section;
   r->source_begin = source;
   r->source_words = source_words;
   r->destination_words = destination;
-  r->epoch = ___COLLECTION(work->vm).epoch;
+  r->epoch = epoch;
   r->frame = frame;
   r->state = 1;
 }
@@ -356,11 +396,9 @@ static inline ___copy_reservation reserve_copy
 {
   ___copy_reservation grant;
   ___SIZE_TS required;
+  ___SIZE_TS epoch = work->round_epoch_ ? work->round_epoch_ : ___COLLECTION(work->vm).epoch;
   if (__builtin_expect(work->copy_begin_ != 0 || words > (___MSECTION_SIZE>>1)-4, 0))
-    {
-      static char *msgs[] = { "GC invalid contiguous copy reservation", NULL };
-      ___fatal_error(msgs);
-    }
+    gc_copy_fatal_cold("GC invalid contiguous copy reservation");
   required = words+1;
 #if ___WS == 4
   if (align8) required++;
@@ -368,33 +406,21 @@ static inline ___copy_reservation reserve_copy
   (void)align8;
 #endif
   if (__builtin_expect(work->copy_request.state != 1 ||
-      work->copy_request.epoch != ___COLLECTION(work->vm).epoch ||
+      work->copy_request.epoch != epoch ||
       work->copy_request.destination_words != required, 0))
-    {
-      static char *msgs[] = { "GC arena request lacks current source custody", NULL };
-      ___fatal_error(msgs);
-    }
-  if (__builtin_expect(required > (___MSECTION_SIZE>>1)-3, 0))
-    fatal_heap_overflow(); /* no section can satisfy this request */
-  while (__builtin_expect(
+    gc_copy_fatal_cold("GC arena request lacks current source custody");
+  if (__builtin_expect(
+         required > (___MSECTION_SIZE>>1)-3 ||
          (required>(___MSECTION_SIZE>>1)-___MSECTION_FUDGE-3 && !work->arena.large) ||
          alloc > work->arena.limit || work->arena.limit-alloc < required, 0))
-    {
-      work->arena.cursor = alloc;
-      end_heap_chunk(work);
-      refill_worker_arena(work);
-      alloc = work->arena.cursor;
-    }
+    alloc = reserve_copy_refill_slow(work, alloc, required);
   grant.begin = alloc;
   grant.header = alloc;
   grant.past = alloc+required;
   grant.words = words;
   if (__builtin_expect(work->arena.cursor != grant.begin ||
       !___gc_arena_reserve(&work->arena,required), 0))
-    {
-      static char *msgs[] = { "GC arena lost private copy interval", NULL };
-      ___fatal_error(msgs);
-    }
+    gc_copy_fatal_cold("GC arena lost private copy interval");
 #if ___WS == 4
   if (align8 && (___CAST(___WORD,alloc) & 7) == 0)
     grant.header++;
@@ -409,31 +435,27 @@ static inline ___copy_reservation reserve_copy
 static inline void commit_copy
    (___collector_worker *work, const ___copy_reservation *grant)
 {
+  ___SIZE_TS census_dest =
+    work->round_epoch_ ? work->round_census_dest_words_ : ___COLLECTION(work->vm).census.destination_words;
   if (__builtin_expect(work->copy_begin_ != grant->begin || work->copy_past_ != grant->past, 0))
-    {
-      static char *msgs[] = { "GC commit lost private reservation", NULL };
-      ___fatal_error(msgs);
-    }
+    gc_copy_fatal_cold("GC commit lost private reservation");
   /* Alignment objects become visible only after forwarding succeeds. */
   if (__builtin_expect(grant->header != grant->begin, 0))
     {
+      int single_w = work->round_epoch_ ? work->round_single_worker_ : (___COLLECTION(work->vm).worker_count <= 1);
       *grant->begin = ___MAKE_HD_WORDS(0,___sVECTOR);
       record_mature_obj_start(work->arena.section, grant->begin);
       publish_arena_object_scan_ex(
-        work->arena.section, ___COLLECTION(work->vm).worker_count <= 1, grant->begin);
+        work->arena.section, single_w, grant->begin);
     }
   work->copy_padding_words_ += (grant->past-grant->begin)-(grant->words+1);
   if (__builtin_expect(!___gc_arena_commit(&work->arena,grant->begin,grant->past), 0))
-    {
-      static char *msgs[] = { "GC commit does not own arena interval", NULL };
-      ___fatal_error(msgs);
-    }
+    gc_copy_fatal_cold("GC commit does not own arena interval");
   work->copy_begin_ = 0;
   work->copy_past_ = 0;
   work->copied_source_words += work->copy_request.source_words;
-  if (__builtin_expect(work->copy_reserved_words_ >
-      ___COLLECTION(work->vm).census.destination_words, 0))
-    rc_contract_error("Unique copy charge exceeds the frozen census");
+  if (__builtin_expect(work->copy_reserved_words_ > census_dest, 0))
+    commit_copy_census_exceeded_cold();
   work->copy_request.state = 0;
 }
 
@@ -465,7 +487,103 @@ static inline void init_worker_round_cache(___collector_worker *work)
   work->round_m_lo_ = is_minor ? vm->mem.mature_addr_lo_ : 0;
   work->round_m_span_ = m_span;
   work->round_fast_m_span_ = (is_minor && !major_marking) ? m_span : 0;
+  work->round_census_dest_words_ = gc_round->census.destination_words;
 }
+
+#if defined(__GNUC__) && !defined(CBMC)
+static __attribute__((noinline, cold)) void mark_still_obj_slow
+   (___collector_worker *work, ___processor_state ___ps, ___WORD *body, ___WORD head)
+#else
+___HIDDEN void mark_still_obj_slow
+   (___collector_worker *work, ___processor_state ___ps, ___WORD *body, ___WORD head)
+#endif
+{
+  const int is_minor = work->round_is_minor_;
+  const int major_marking = work->round_major_marking_;
+  const int single_worker = work->round_single_worker_;
+#ifndef ___USE_HANDLES
+  if (is_minor &&
+      (___WORD_LOAD_RELAXED(&body[___STILL_DIRTY - ___STILL_BODY]) & ___STILL_FLAG_YOUNG) == 0)
+    {
+      if (___EXPECT_FALSE(major_marking && !traverse_weak_refs))
+        major_shade_mature_still_ps(work->vm, ___ps, body - ___STILL_BODY, head);
+      return;
+    }
+#else
+  if (is_minor)
+    return;
+#endif
+  if (!still_subtype_has_pointers(___HD_SUBTYPE(head)))
+    {
+      if (single_worker)
+        {
+          if (body[___STILL_MARK - ___STILL_BODY] == -1)
+            body[___STILL_MARK - ___STILL_BODY] = 0;
+        }
+      else
+        {
+#ifdef ___SINGLE_THREADED_VMS
+          if (body[___STILL_MARK - ___STILL_BODY] == -1)
+            body[___STILL_MARK - ___STILL_BODY] = 0;
+#else
+          if (___WORD_LOAD_RELAXED(&body[___STILL_MARK - ___STILL_BODY]) == -1)
+            ___COMPARE_AND_SWAP_WORD(&body[___STILL_MARK - ___STILL_BODY], -1, 0);
+#endif
+        }
+    }
+  else if (single_worker)
+    {
+      if (body[___STILL_MARK - ___STILL_BODY] == -1)
+        {
+          body[___STILL_MARK - ___STILL_BODY]
+            = ___CAST(___WORD,still_objs_to_scan);
+          still_objs_to_scan
+            = ___CAST(___WORD,body - ___STILL_BODY);
+        }
+    }
+  else
+    {
+#ifdef ___SINGLE_THREADED_VMS
+      if (body[___STILL_MARK - ___STILL_BODY] == -1)
+        {
+          body[___STILL_MARK - ___STILL_BODY]
+            = ___CAST(___WORD,still_objs_to_scan);
+          still_objs_to_scan
+            = ___CAST(___WORD,body - ___STILL_BODY);
+        }
+#else
+      if (___WORD_LOAD_RELAXED(&body[___STILL_MARK - ___STILL_BODY]) == -1 &&
+          ___COMPARE_AND_SWAP_WORD(&body[___STILL_MARK - ___STILL_BODY],
+                                   -1,
+                                   ___CAST(___WORD,still_objs_to_scan))
+          == -1)
+        {
+          still_objs_to_scan
+            = ___CAST(___WORD,body - ___STILL_BODY);
+        }
+#endif
+    }
+}
+
+#ifndef ___SINGLE_THREADED_VMS
+#if defined(__GNUC__) && !defined(CBMC)
+static __attribute__((noinline, cold)) ___WORD wait_forw_in_progress_slow(___WORD *body)
+#else
+___HIDDEN ___WORD wait_forw_in_progress_slow(___WORD *body)
+#endif
+{
+  ___WORD head;
+  int fspins = 0;
+  do
+    {
+      if (fspins < 64) { ___CPU_RELAX(); fspins++; }
+      else { ___THREAD_YIELD(); fspins = 0; }
+      head = ___WORD_LOAD_ACQUIRE(&body[-1]);
+    }
+  while (head == ___TAG(0, ___FORW));
+  return head;
+}
+#endif
 
 #if defined(__GNUC__) && !defined(CBMC)
 static __attribute__((noinline, cold)) void init_worker_round_cache_cold(___collector_worker *work)
@@ -742,10 +860,21 @@ ___HIDDEN void mark_array_slow
                   else
                     cell = 0;
 
-                  while (words > 0)
+                  if (words <= 4)
                     {
-                      *alloc++ = *body++;
-                      words--;
+                      if (words >= 1) alloc[0] = body[0];
+                      if (words >= 2) alloc[1] = body[1];
+                      if (words >= 3) alloc[2] = body[2];
+                      if (words >= 4) alloc[3] = body[3];
+                      alloc += words;
+                    }
+                  else
+                    {
+                      while (words > 0)
+                        {
+                          *alloc++ = *body++;
+                          words--;
+                        }
                     }
                   record_mature_obj_start(work->arena.section, copy_header);
                   publish_arena_object_scan_ex (work->arena.section, single_worker, copy_header);
@@ -769,85 +898,13 @@ ___HIDDEN void mark_array_slow
               }
             else if (head_typ == ___STILL)
               {
-#ifndef ___USE_HANDLES
-                if (is_minor &&
-                    (___WORD_LOAD_RELAXED(&body[___STILL_DIRTY - ___STILL_BODY]) & ___STILL_FLAG_YOUNG) == 0)
-                  {
-                    if (___EXPECT_FALSE(major_marking && !traverse_weak_refs))
-                      major_shade_mature_still_ps(work->vm, ___ps, body - ___STILL_BODY, head);
-                    continue;
-                  }
-#else
-                if (is_minor)
-                  {
-                    continue;
-                  }
-#endif
-                if (!still_subtype_has_pointers(___HD_SUBTYPE(head)))
-                  {
-                    if (single_worker)
-                      {
-                        if (body[___STILL_MARK - ___STILL_BODY] == -1)
-                          body[___STILL_MARK - ___STILL_BODY] = 0;
-                      }
-                    else
-                      {
-#ifdef ___SINGLE_THREADED_VMS
-                        if (body[___STILL_MARK - ___STILL_BODY] == -1)
-                          body[___STILL_MARK - ___STILL_BODY] = 0;
-#else
-                        if (___WORD_LOAD_RELAXED(&body[___STILL_MARK - ___STILL_BODY]) == -1)
-                          ___COMPARE_AND_SWAP_WORD(&body[___STILL_MARK - ___STILL_BODY], -1, 0);
-#endif
-                      }
-                  }
-                else if (single_worker)
-                  {
-                    if (body[___STILL_MARK - ___STILL_BODY] == -1)
-                      {
-                        body[___STILL_MARK - ___STILL_BODY]
-                          = ___CAST(___WORD,still_objs_to_scan);
-                        still_objs_to_scan
-                          = ___CAST(___WORD,body - ___STILL_BODY);
-                      }
-                  }
-                else
-                  {
-#ifdef ___SINGLE_THREADED_VMS
-                    if (body[___STILL_MARK - ___STILL_BODY] == -1)
-                      {
-                        body[___STILL_MARK - ___STILL_BODY]
-                          = ___CAST(___WORD,still_objs_to_scan);
-                        still_objs_to_scan
-                          = ___CAST(___WORD,body - ___STILL_BODY);
-                      }
-#else
-                    if (___WORD_LOAD_RELAXED(&body[___STILL_MARK - ___STILL_BODY]) == -1 &&
-                        ___COMPARE_AND_SWAP_WORD(&body[___STILL_MARK - ___STILL_BODY],
-                                                 -1,
-                                                 ___CAST(___WORD,still_objs_to_scan))
-                        == -1)
-                      {
-                        still_objs_to_scan
-                          = ___CAST(___WORD,body - ___STILL_BODY);
-                      }
-#endif
-                  }
+                mark_still_obj_slow(work, ___ps, body, head);
               }
             else if (___TESTTYPE(head_typ, ___FORW))
               {
 #ifndef ___SINGLE_THREADED_VMS
                 if (__builtin_expect(head == ___GC_FWD_IN_PROGRESS, 0))
-                  {
-                    int fspins = 0;
-                    do
-                      {
-                        if (fspins < 64) { ___CPU_RELAX(); fspins++; }
-                        else { ___THREAD_YIELD(); fspins = 0; }
-                        head = ___WORD_LOAD_ACQUIRE(&body[-1]);
-                      }
-                    while (head == ___GC_FWD_IN_PROGRESS);
-                  }
+                  head = wait_forw_in_progress_slow(body);
 #endif
                 *cell = ___TAG(___UNTAG_AS(head, ___FORW), ___TYP(obj));
                 REST_OBS_REPAIR(___ps,cell,obj,*cell,work->arena.epoch);

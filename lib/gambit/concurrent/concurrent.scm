@@ -1245,11 +1245,19 @@ static ___CONC_NOINLINE void ct_fixnum_fill_nonnursery
       ___SCMOBJ bv = ___gc_atomic_slot_load(slot, 1);
       ___WORD *elems = ___BODY_AS(bv, ___tVECTOR);
       ___SIZE_TS len = ___INT(___VECTORLENGTH(bv));
-      ___SIZE_TS i;
-      for (i = 0; i < len; i += 2) {
-        if (___EQP(___CAST(___SCMOBJ, ___WORD_LOAD_RELAXED(&elems[i])), key)) {
-          res = ___CAST(___SCMOBJ, ___WORD_LOAD_RELAXED(&elems[i + 1]));
-          break;
+      if (___EXPECT_TRUE(len > 0)) {
+        if (___EXPECT_TRUE(___EQP(___CAST(___SCMOBJ, ___WORD_LOAD_RELAXED(&elems[0])), key))) {
+          res = ___CAST(___SCMOBJ, ___WORD_LOAD_RELAXED(&elems[1]));
+        } else {
+          ___WORD *p = elems + 2;
+          ___WORD *end = elems + len;
+          while (p < end) {
+            if (___EQP(___CAST(___SCMOBJ, ___WORD_LOAD_RELAXED(&p[0])), key)) {
+              res = ___CAST(___SCMOBJ, ___WORD_LOAD_RELAXED(&p[1]));
+              break;
+            }
+            p += 2;
+          }
         }
       }
       ___RESULT = res;"
@@ -1270,12 +1278,20 @@ static ___CONC_NOINLINE void ct_fixnum_fill_nonnursery
       ___SCMOBJ key = ___ARG2;
       ___WORD *elems = ___BODY_AS(bv, ___tVECTOR);
       ___SIZE_TS len = ___INT(___VECTORLENGTH(bv));
-      ___SIZE_TS i;
       ___SCMOBJ res = ___FAL;
-      for (i = 0; i < len; i += 2) {
-        if (___EQP(___CAST(___SCMOBJ, ___WORD_LOAD_RELAXED(&elems[i])), key)) {
-          res = ___FIX(i);
-          break;
+      if (___EXPECT_TRUE(len > 0)) {
+        if (___EXPECT_TRUE(___EQP(___CAST(___SCMOBJ, ___WORD_LOAD_RELAXED(&elems[0])), key))) {
+          res = ___FIX(0);
+        } else {
+          ___WORD *p = elems + 2;
+          ___WORD *end = elems + len;
+          while (p < end) {
+            if (___EQP(___CAST(___SCMOBJ, ___WORD_LOAD_RELAXED(&p[0])), key)) {
+              res = ___FIX((___WORD)(p - elems));
+              break;
+            }
+            p += 2;
+          }
         }
       }
       ___RESULT = res;"
@@ -1536,16 +1552,105 @@ static ___CONC_NOINLINE void ct_fixnum_fill_nonnursery
                   (loop))))))))
 (declare (inline))
 
+;; Single-pass local-nursery allocate-fill-CAS for fixnum fast mode:
+;; Hashes once, acquire-loads the bucket once, scans with direct-hit elems[0]
+;; + pointer-endpoint fallback, bump-allocates the replacement flat vector
+;; directly in the processor-private nursery (zero cross-module ##make-vector
+;; hop, zero redundant #f fill, zero per-slot write barriers), and publishes via
+;; ACQ_REL ___gc_atomic_slot_cas (preserving parent WB + SATB barrier on cur).
+;; Unbounded fallback (%ct-set-slow!) handles >64-word buckets, full nursery, or
+;; CAS contention.
+(##define-macro (%ct-fixnum-set-fast! ct key val)
+  `(macro-if-c-compiled
+    (##c-code
+     "#if !defined(___GAMBIT_DEV_RESTORE_PROBE) && !defined(___GAMBIT_REST_OBSERVATION) && !defined(___USE_HANDLES)
+      {
+        ___WORD *ctb = ___BODY_AS(___ARG1, ___tSTRUCTURE);
+        ___SCMOBJ key = ___ARG2;
+        ___SCMOBJ val = ___ARG3;
+        ___UWORD u = ___CAST(___UWORD, key);
+        ___UWORD mix = (u * ___CAST(___UWORD, 11400714819323198485ULL)) >> 32;
+        ___WORD idx = ___CAST(___WORD, mix) & ___INT(ctb[1]);
+        ___SCMOBJ buckets = ctb[2];
+        ___WORD *bvec = ___BODY_AS(buckets, ___tVECTOR);
+        ___SCMOBJ cur = ___gc_atomic_slot_load(&bvec[idx], 1);
+        ___WORD *sp = ___BODY_AS(cur, ___tVECTOR);
+        ___WORD len = ___INT(___VECTORLENGTH(cur));
+        ___WORD pos = -1;
+        if (len > 0) {
+          if (___EXPECT_TRUE(___EQP(___CAST(___SCMOBJ, ___WORD_LOAD_RELAXED(&sp[0])), key))) {
+            pos = 0;
+          } else {
+            ___WORD *p = sp + 2;
+            ___WORD *end = sp + len;
+            while (p < end) {
+              if (___EQP(___CAST(___SCMOBJ, ___WORD_LOAD_RELAXED(&p[0])), key)) {
+                pos = (___WORD)(p - sp);
+                break;
+              }
+              p += 2;
+            }
+          }
+        }
+        {
+          ___WORD new_len = (pos >= 0) ? len : (len + 2);
+          ___SIZE_TS total_words = (___SIZE_TS)new_len + ___VECTOR_BODY;
+          ___UWORD bytes = total_words * ___WS;
+          ___UWORD hp_u = ___CAST(___UWORD, ___hp);
+          ___UWORD lim_u = ___CAST(___UWORD, ___ps->heap_limit);
+          if (___EXPECT_TRUE(new_len <= 64 && hp_u < lim_u && (lim_u - hp_u) >= bytes)) {
+            ___WORD *raw = ___hp;
+            ___WORD *dp = raw + ___VECTOR_BODY;
+            ___WORD *s_cur = sp;
+            ___WORD *s_end = sp + len;
+            ___WORD *d_cur = dp;
+            ___WORD_STORE_RELAXED(&raw[0], ___MAKE_HD_WORDS(new_len, ___sVECTOR));
+            while (s_cur < s_end) {
+              ___WORD_STORE_RELAXED(d_cur, ___WORD_LOAD_RELAXED(s_cur));
+              d_cur++;
+              s_cur++;
+            }
+            if (pos >= 0) {
+              ___WORD_STORE_RELAXED(&dp[pos + 1], ___CAST(___WORD, val));
+            } else {
+              ___WORD_STORE_RELAXED(&dp[len], ___CAST(___WORD, key));
+              ___WORD_STORE_RELAXED(&dp[len + 1], ___CAST(___WORD, val));
+            }
+            ___hp = raw + total_words;
+            {
+              ___SCMOBJ nxt = ___VECTOR_FROM_START(raw);
+              ___SCMOBJ prev = ___gc_atomic_slot_cas(
+                ___ps, buckets, &bvec[idx], cur, nxt, 3,
+                ___EXT(___gc_write_barrier_slow), ___EXT(___gc_satb_barrier_val));
+              if (___EXPECT_TRUE(___EQP(prev, cur))) {
+                if (pos < 0) {
+                  ___WORD *cntp = ___BODY_AS(ctb[5], ___tVECTOR);
+                  (void)___atomic_uword_fetch_add(
+                    ___CAST(___VOLATILE ___WORD*, cntp), ___FIX(1), 2);
+                }
+                ___RESULT = ___TRU;
+              } else {
+                ___RESULT = ___FAL;
+              }
+            }
+          } else {
+            ___RESULT = ___FAL;
+          }
+        }
+      }
+      #else
+      ___RESULT = ___FAL;
+      #endif"
+     ,ct ,key ,val)
+    #f))
+
 (define (concurrent-table-set! ct key val)
   (declare (not interrupts-enabled))
   (if (macro-concurrent-table? ct)
       (if (and (macro-concurrent-table-fast-mode ct) (##fixnum? key))
-          (let* ((enc (%ct-fixnum-probe-len ct key))
-                 (new-len (if (##fx>= enc 0) enc (##fx- 0 enc)))
-                 (nxt (##make-vector new-len #f)))
-            (if (%ct-fixnum-fill-cas! ct key val nxt)
-                val
-                (%ct-set-slow! ct key val)))
+          (if (%ct-fixnum-set-fast! ct key val)
+              val
+              (%ct-set-slow! ct key val))
           (%ct-set-slow! ct key val))
       (%raise-bad-type (macro-type-concurrent-table) concurrent-table-set! ct)))
 

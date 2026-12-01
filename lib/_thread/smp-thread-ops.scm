@@ -149,6 +149,35 @@
 
   (##thread-yield!))
 
+(define-prim (##thread-yield-steal-local-switch!)
+  (##declare (not interrupts-enabled) (not inline))
+  ;; Outlined local yield when current processor's runqueue became non-empty
+  ;; while acquiring current-thread and current-processor locks.
+  (macro-thread-save!
+   (lambda (current-thread)
+     (macro-thread-resume-thunk-set! current-thread ##thread-void-action!)
+     (macro-add-thread-to-run-queue-of-current-processor-without-locking! current-thread)
+     (macro-processor-current-thread-set! (macro-current-processor) #f)
+     (macro-unlock-thread! current-thread)
+     (##thread-schedule-with-acquired-processor!))))
+
+(define-prim (##thread-yield-steal-switch! cand)
+  (##declare (not interrupts-enabled) (not inline))
+  ;; Outlined context switch after removing stolen `cand` from unlocked victim.
+  (##c-code "___ps->mem.empty_yield_streak_ = 0u; ___RESULT = ___VOID;")
+  (macro-thread-save!
+   (lambda (current-thread)
+     (macro-thread-resume-thunk-set! current-thread ##thread-void-action!)
+     (macro-add-thread-to-run-queue-of-current-processor-without-locking! current-thread)
+     (macro-processor-current-thread-set! (macro-current-processor) #f)
+     (macro-unlock-thread! current-thread)
+     (macro-thread-restore!
+      cand
+      (lambda ()
+        (macro-unlock-current-thread!)
+        (macro-unlock-current-processor!)
+        (##thread-resume-execution!))))))
+
 (define-prim (##thread-yield-steal! victim)
 
   (##declare (not interrupts-enabled))
@@ -160,15 +189,7 @@
    (macro-current-processor)
    next-thread
 
-   (begin
-     ;; Local runqueue became non-empty while acquiring locks; perform local yield.
-     (macro-thread-save!
-      (lambda (current-thread)
-        (macro-thread-resume-thunk-set! current-thread ##thread-void-action!)
-        (macro-add-thread-to-run-queue-of-current-processor-without-locking! current-thread)
-        (macro-processor-current-thread-set! (macro-current-processor) #f)
-        (macro-unlock-thread! current-thread)
-        (##thread-schedule-with-acquired-processor!))))
+   (##thread-yield-steal-local-switch!)
 
    (if (##not (macro-trylock-processor! victim))
        (begin
@@ -189,19 +210,7 @@
                (else
                 (macro-processor-runq-remove! victim cand)
                 (macro-unlock-processor! victim)
-                (##c-code "___ps->mem.empty_yield_streak_ = 0u; ___RESULT = ___VOID;")
-                (macro-thread-save!
-                 (lambda (current-thread)
-                   (macro-thread-resume-thunk-set! current-thread ##thread-void-action!)
-                   (macro-add-thread-to-run-queue-of-current-processor-without-locking! current-thread)
-                   (macro-processor-current-thread-set! (macro-current-processor) #f)
-                   (macro-unlock-thread! current-thread)
-                   (macro-thread-restore!
-                    cand
-                    (lambda ()
-                      (macro-unlock-current-thread!)
-                      (macro-unlock-current-processor!)
-                      (##thread-resume-execution!)))))))))))
+                (##thread-yield-steal-switch! cand)))))))
 
 (define-prim (##thread-yield-steal-hi! np victim-or-hi)
   (##declare (not interrupts-enabled) (not inline))

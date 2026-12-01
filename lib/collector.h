@@ -233,6 +233,7 @@ typedef struct ___collector_worker_struct
     ___UWORD round_m_lo_;
     ___UWORD round_m_span_;
     ___UWORD round_fast_m_span_;
+    ___SIZE_TS round_census_dest_words_;
 /* start of current group of movable objects being copied by mark_array */
 ___WORD *alloc_heap_chunk_start_;
 

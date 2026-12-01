@@ -501,9 +501,6 @@ end-of-code
    /* Admission is the complete demand, including np and one vector word.
     * False writes nothing and may recover; the pair loop still emits only i
     * pairs after a true result. */
-   ___activation_record *held = 0;
-   ___WORD held_epoch = 0;
-
    /* Publish live cursors only when hooks/observation are active or on slow path. */
    ___BOOL rest_fast = ___rest_hooks_gate_closed();
 #if !defined(___GAMBIT_REST_OBSERVATION) && !defined(___GAMBIT_DEV_RESTORE_PROBE)
@@ -521,6 +518,8 @@ end-of-code
        ___JUMPEXTPRM(___SET_NARGS(-1),___ps->temp1)
      }
 #endif
+   ___activation_record *held = 0;
+   ___WORD held_epoch = 0;
 #ifdef ___GAMBIT_REST_OBSERVATION
    ___W_HEAP
    ___W_FP
@@ -635,7 +634,9 @@ end-of-code
                       ___PRMCELL(___G__23__23_raise_2d_heap_2d_overflow_2d_exception.prm))
          }
        if (!___rest_caller_chain(___fp, na, ___R0,
-                                 ___ps->context->stack_limit,
+                                 (___ps->mem.alloc_stack_limit_
+                                  ? ___ps->mem.alloc_stack_limit_
+                                  : ___ps->context->stack_limit),
                                  ___ps->context->stack_break,
                                  ___ps->internal_return))
          {
@@ -677,7 +678,7 @@ end-of-code
                ___SET_R0(___FRAME_FETCH_RA)
              }
            if (overflow ||
-               ___fp<___ps->context->stack_limit+na)
+               !___rest_stack_slots_fit(___ps, ___fp, na))
              {
                ___rest_mark_attempt_cut(___ps, ___hp, ___fp, 4, i);
                ___FP_SET_STK(___fp,-___FRAME_STACK_RA,___R0)
@@ -1151,8 +1152,8 @@ end-of-code
 
    rest_param_list = ___NUL;
 
-   ___activation_record *held = 0;
-   ___WORD held_epoch = 0;
+   ___activation_record *held;
+   ___WORD held_epoch;
 #ifdef ___GAMBIT_REST_OBSERVATION
    unsigned rest_observation_form = ___ps->temp4 ? 2 : 3;
 #endif
@@ -1214,6 +1215,8 @@ end-of-code
          ___JUMPEXTPRM(___SET_NARGS(-1),___ps->temp1)
        }
 #endif
+     held = 0;
+     held_epoch = 0;
      if (!___rest_fast_grant_fits_gated(___ps, ___hp, ___fp, i, np, stack_slots, rest_fast))
        {
          ___BOOL overflow;
@@ -1300,7 +1303,9 @@ end-of-code
                         ___PRMCELL(___G__23__23_raise_2d_heap_2d_overflow_2d_exception.prm))
            }
          if (!___rest_caller_chain(___fp, na, ___R0,
-                                   ___ps->context->stack_limit,
+                                   (___ps->mem.alloc_stack_limit_
+                                    ? ___ps->mem.alloc_stack_limit_
+                                    : ___ps->context->stack_limit),
                                    ___ps->context->stack_break,
                                    ___ps->internal_return))
            {
@@ -1340,7 +1345,7 @@ end-of-code
                  ___SET_R0(___FRAME_FETCH_RA)
                }
              if (overflow ||
-                 ___fp<___ps->context->stack_limit+na)
+                 !___rest_stack_slots_fit(___ps, ___fp, na))
                {
                  ___rest_mark_attempt_cut(___ps, ___hp, ___fp, 4, i);
                  ___FP_SET_STK(___fp,-___FRAME_STACK_RA,___R0)

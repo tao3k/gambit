@@ -177,6 +177,14 @@ IO_SOURCES = _io/exceptions-env.scm \
   _io/dir-event-open.scm \
   _io/writer.scm \
   _io/reader.scm
+EVAL_SOURCES = _eval/code-source.scm \
+  _eval/cte.scm \
+  _eval/utilities.scm \
+  _eval/context-top.scm \
+  _eval/comp-aux.scm \
+  _eval/cprc-core.scm \
+  _eval/cprc-procs.scm \
+  _eval/interaction-env.scm
 THREAD_SOURCES = _thread/smp-exceptions.scm \
   _thread/smp-time-and-queues.scm \
   _thread/smp-thread-lifecycle.scm \
@@ -235,7 +243,7 @@ LIBRARY_LIBS =
 
 OBJECTS = $(LIBRARY_OBJECTS)
 
-RCFILES = _c_intf/sfun-entry.inc _setup/vm-registry.inc _setup/vm-lifecycle.inc makefile.in module-common.mk.in header.scm $(MODULES_SCM) $(KERNEL_SOURCES) $(NUM_SOURCES) $(IO_SOURCES) $(THREAD_SOURCES) $(THREAD_HEADERS_SCM) sys.scm \
+RCFILES = _c_intf/sfun-entry.inc _setup/vm-registry.inc _setup/vm-lifecycle.inc makefile.in module-common.mk.in header.scm $(MODULES_SCM) $(KERNEL_SOURCES) $(NUM_SOURCES) $(EVAL_SOURCES) $(IO_SOURCES) $(THREAD_SOURCES) $(THREAD_HEADERS_SCM) sys.scm \
 $(LIBRARIES_SCM) $(NORMAL_SOURCES) check___P check___P.st \
 psyntax69c.pp psyntax69c.ss psyntax73.pp psyntax73.ss \
 syntax-case-build syntax-case-expand-file \
@@ -348,6 +356,7 @@ $(srcdirpfx)$(rootfromhere)/lib/_num.scm \
 $(NUM_SOURCES) \
 $(srcdirpfx)$(rootfromhere)/lib/_std.scm \
 $(srcdirpfx)$(rootfromhere)/lib/_eval.scm \
+$(EVAL_SOURCES) \
 $(srcdirpfx)$(rootfromhere)/lib/_module.scm \
 $(srcdirpfx)$(rootfromhere)/lib/_io.scm \
 $(IO_SOURCES) \
@@ -405,6 +414,7 @@ _std.c: gambit/char/char-set\#.scm
 _std@obj@: _std.c os.h
 	$(WITNESS_OBJECT) @BUILD_OBJ@ -D___LIBRARY
 
+_eval.c: $(EVAL_SOURCES)
 _eval@obj@: _eval.c
 	$(WITNESS_OBJECT) @BUILD_OBJ@ -D___LIBRARY
 
