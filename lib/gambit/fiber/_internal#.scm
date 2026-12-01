@@ -722,6 +722,7 @@
   %io-c-fd-writev-nb
   %io-c-fd-close!
   %io-c-pipe
+  %IO-EVENT-BATCH
   %make-io-reactor
   %io-reactor?
   %ior-ptr-vec

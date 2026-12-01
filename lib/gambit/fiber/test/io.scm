@@ -551,4 +551,97 @@
        (test-equal 828 hsum))))
  '(1 4))
 
+;; 8. Zero-Syscall Edge-Epoch Dekker fiber-select on Multi-TCP + Channel + Close
+(for-each
+ (lambda (w)
+   (run-fibers
+    (lambda ()
+      (with-fiber-tcp-listener
+       "127.0.0.1" 0
+       (lambda (ln)
+         (let ((port (fiber-tcp-listener-port ln))
+               (ctrl-ch (make-fiber-channel 4)))
+           (with-nursery
+            (lambda (nu)
+              ;; 4 concurrent TCP writers each sending 25 x 32-byte messages
+              (let slp ((i 0))
+                (if (fx< i 4)
+                    (begin
+                      (fiber-spawn
+                       (lambda ()
+                         (with-fiber-tcp-stream
+                          (fiber-tcp-connect! "127.0.0.1" port 5.0 'to)
+                          (lambda (c)
+                            (let ((buf (make-u8vector 32 (fx+ i 1))))
+                              (let mlp ((m 0))
+                                (if (fx< m 25)
+                                    (begin
+                                      (fiber-tcp-write-all! c buf 0 32 5.0 'to)
+                                      (fiber-yield)
+                                      (mlp (fx+ m 1)))))))))
+                       nu)
+                      (slp (fx+ i 1)))))
+              (fiber-spawn
+               (lambda ()
+                 (fiber-sleep! 0.005)
+                 (fiber-send! ctrl-ch 'ctrl-ping))
+               nu)
+              (let* ((s0 (fiber-tcp-accept! ln 5.0 'to))
+                     (s1 (fiber-tcp-accept! ln 5.0 'to))
+                     (s2 (fiber-tcp-accept! ln 5.0 'to))
+                     (s3 (fiber-tcp-accept! ln 5.0 'to)))
+                (with-finally
+                 (lambda ()
+                   (let ((ctrl-got #f)
+                         (target (fx* 4 (fx* 25 32))))
+                     (let rlp ((got 0)
+                               (ops (list (cons 'recv s0)
+                                          (cons 'recv s1)
+                                          (cons 'recv s2)
+                                          (cons 'recv s3)
+                                          (cons 'recv ctrl-ch))))
+                       (if (or (fx< got target) (not ctrl-got))
+                           (call-with-values
+                            (lambda () (fiber-select-ops ops #f 5.0 (lambda () (values -2 'to))))
+                            (lambda (idx v)
+                              (cond
+                                ((fx= idx -2)
+                                 (error "edge-epoch select timed out" got ctrl-got))
+                                ((eq? v 'ctrl-ping)
+                                 (set! ctrl-got #t)
+                                 (rlp got ops))
+                                ((eof-object? v)
+                                 (let rm ((xs ops) (k 0) (acc '()))
+                                   (if (null? xs)
+                                       (rlp got (reverse acc))
+                                       (if (fx= k idx)
+                                           (rm (cdr xs) (fx+ k 1) acc)
+                                           (rm (cdr xs) (fx+ k 1) (cons (car xs) acc))))))
+                                (else
+                                 (rlp (fx+ got (u8vector-length v)) ops)))))
+                           (begin
+                             (test-equal target got)
+                             (test-equal #t ctrl-got))))))
+                 (lambda ()
+                   (fiber-tcp-close! s0)
+                   (fiber-tcp-close! s1)
+                   (fiber-tcp-close! s2)
+                   (fiber-tcp-close! s3))))))))
+       128)
+      ;; Concurrent listener close wakes fiber-select cleanly with #!eof
+      (let ((ln2 (fiber-tcp-listen "127.0.0.1" 0)))
+        (with-nursery
+         (lambda (nu)
+           (fiber-spawn
+            (lambda ()
+              (fiber-sleep! 0.01)
+              (fiber-tcp-listener-close! ln2))
+            nu)
+           (let ((res (fiber-select
+                       (recv: ln2 (v) v)
+                       (timeout: 2.0 'to))))
+             (test-equal #t (eof-object? res)))))))
+    workers: w))
+ '(1 4))
+
 ;;;============================================================================

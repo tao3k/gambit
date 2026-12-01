@@ -130,7 +130,7 @@
      if (___r) {
        for (int ___i = 0; ___i < ___n; ___i++) {
          ___b[___i] = ___r->wait_fds[___i];
-         ___b[___i + 64] = ___r->wait_masks[___i];
+         ___b[___i + FIBER_IO_EVENT_BATCH] = ___r->wait_masks[___i];
        }
        __atomic_store_n(&___r->driver_sleeping, 0u, __ATOMIC_RELAXED);
        __atomic_store_n(&___r->driver_locked, 0u, __ATOMIC_RELEASE);

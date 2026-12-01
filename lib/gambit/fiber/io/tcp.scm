@@ -39,6 +39,7 @@
          (bport (s32vector-ref res 1)))
     (if (fx< fd 0)
         (error "fiber-tcp-listen: failed to bind/listen" host port))
+    (%io-prearm-fd-mask! sched fd 1)
     (%make-fiber-tcp-listener fd bport sched (%make-fxatom 0))))
 
 (define (fiber-tcp-listener-port listener)

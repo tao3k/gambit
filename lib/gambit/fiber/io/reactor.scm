@@ -12,6 +12,9 @@
 ;;; slots = 1,048,576 FDs) mirroring the C-side FD slab, eliminating hardcoded
 ;;; fixed-size FD ceilings and overflow hash-table dual truth.
 
+;; Must match FIBER_IO_EVENT_BATCH in io/c-driver.scm.
+(define %IO-EVENT-BATCH 128)
+
 ;; Per-fd waiter slot (8 fields; readiness epochs & waiter bits live in C FD slab):
 ;;   #(r-waiters w-waiters r-sels w-sels closed? armed-mask r-fast w-fast)
 (define-type %io-reactor
@@ -22,7 +25,7 @@
   (lock      %ior-lock)      ;; chunk-directory install spinlock (once per 1024-FD chunk)
   (stripes   %ior-stripes)   ;; 64 cache-line-padded per-fd lock stripes
   (fd-chunks %ior-fd-chunks) ;; 1024-slot directory of lazy 1024-slot FD chunks (1,048,576 FDs)
-  (poll-bufs %ior-poll-bufs) ;; per-worker s32vector(128) [0..63]=fds [64..127]=masks
+  (poll-bufs %ior-poll-bufs) ;; per-worker s32vector(2*BATCH) [0..B-1]=fds [B..2B-1]=masks
   (rx-bufs   %ior-rx-bufs))  ;; per-worker reusable 4096B u8vector for select chunk reads
 
 (define (%io-stripe-lock ior fd)
@@ -167,7 +170,7 @@
         (let lp ((i 0))
           (if (fx< i nev)
               (begin
-                (%io-dispatch-fd-event! ior (s32vector-ref buf i) (s32vector-ref buf (fx+ i 64)))
+                (%io-dispatch-fd-event! ior (s32vector-ref buf i) (s32vector-ref buf (fx+ i %IO-EVENT-BATCH)))
                 (lp (fx+ i 1))))))))
 
 ;; Single-lease blocking driver park called from %worker-dispatch when a carrier
@@ -189,7 +192,7 @@
                     (let lp ((i 0))
                       (if (fx< i nev)
                           (begin
-                            (%io-dispatch-fd-event! ior (s32vector-ref buf i) (s32vector-ref buf (fx+ i 64)))
+                            (%io-dispatch-fd-event! ior (s32vector-ref buf i) (s32vector-ref buf (fx+ i %IO-EVENT-BATCH)))
                             (lp (fx+ i 1)))))
                     (if (fx> nev 1)
                         (%parker-wake-one! sched))))
@@ -213,10 +216,11 @@
                                         (begin (##vector-set! v i (%make-padded-fxatom 0))
                                                (lp (fx+ i 1)))))
                                   v))
-                       (pbufs (let ((v (make-vector w #f)))
+                       (pbufs (let ((v (make-vector w #f))
+                                    (blen (fxarithmetic-shift-left %IO-EVENT-BATCH 1)))
                                 (let lp ((i 0))
                                   (if (fx< i w)
-                                      (begin (##vector-set! v i (make-s32vector 128 0))
+                                      (begin (##vector-set! v i (make-s32vector blen 0))
                                              (lp (fx+ i 1)))))
                                 v))
                        (rxbufs (let ((v (make-vector w #f)))

@@ -45,7 +45,7 @@
 #include <poll.h>
 #endif
 
-#define FIBER_IO_EVENT_BATCH 64
+#define FIBER_IO_EVENT_BATCH 128
 #define FIBER_IO_CHUNK_BITS  10
 #define FIBER_IO_CHUNK_SIZE  (1 << FIBER_IO_CHUNK_BITS)
 #define FIBER_IO_CHUNK_MASK  (FIBER_IO_CHUNK_SIZE - 1)

@@ -53,24 +53,49 @@
           (if (pair? woken-sel) (%wake-select-list! woken-sel)))
         (%io-c-fd-close! fd))))
 
-;; Select registration/unregistration on `fd` (write? = #f for read, #t for write).
-;; Preserves monotonic persistent EV_CLEAR / EPOLLET once armed (re-arms edge
-;; mode to trigger immediately if already ready without downgrading to oneshot).
-(define (%io-sel-register! sched fd write? entry)
+;; Zero-syscall edge-epoch Dekker select registration on `fd` (write? = #f for
+;; read, #t for write). Returns #t if `entry` was linked under persistent EV_CLEAR
+;; / EPOLLET with `cur-gen == seen-gen`, or #f if the FD is closed, was just
+;; first-armed, or already advanced its readiness epoch (caller aborts & re-polls).
+;; Preserves `has_waiter` on abort whenever any other waiter remains parked on `fd`.
+(define (%io-sel-register! sched fd write? seen-gen closed-atom entry)
   (let* ((ior (%sched-ensure-io-reactor! sched))
          (pvec (%ior-ptr-vec ior))
          (slk (%io-stripe-lock ior fd))
          (idx (if write? 3 2))
-         (mask (if write? 2 1)))
+         (widx (if write? 1 0))
+         (fidx (if write? 7 6))
+         (mask (if write? 2 1))
+         (ok? #f))
     (%spin-lock! slk)
-    (let* ((slot (%io-get-slot-locked! ior fd))
-           (armed (vector-ref slot 5)))
-      (vector-set! slot idx (cons entry (vector-ref slot idx)))
-      (%io-c-set-waiter-bit! pvec fd mask)
-      (if (fx= (fxand armed mask) 0)
-          (%io-c-arm! pvec fd mask)
-          (%io-c-arm-edge! pvec fd armed)))
-    (%spin-unlock! slk)))
+    (if (and closed-atom (not (fx= (%fxatom-load-acq closed-atom) 0)))
+        (set! ok? #f)
+        (let* ((slot (%io-get-slot-locked! ior fd))
+               (armed (vector-ref slot 5)))
+          (if (fx= (fxand armed mask) 0)
+              (let* ((new-mask (fxior armed mask))
+                     (rc (%io-c-arm-edge! pvec fd new-mask)))
+                (if (fx>= rc 0)
+                    (begin
+                      (%vec-fx-store-seq! slot 5 new-mask)
+                      (%io-c-set-armed! pvec fd new-mask)))
+                (set! ok? #f))
+              (begin
+                ;; Zero-syscall Dekker Step 1: publish has_waiter bit (seq_cst)
+                (%io-c-set-waiter-bit! pvec fd mask)
+                ;; Zero-syscall Dekker Step 2: check C-side monotonic readiness epoch (seq_cst)
+                (if (not (fx= (%io-c-get-gen-seq pvec fd write?) seen-gen))
+                    (begin
+                      (if (and (not (vector-ref slot fidx))
+                               (null? (vector-ref slot widx))
+                               (null? (vector-ref slot idx)))
+                          (%io-c-clear-waiter-bit! pvec fd mask))
+                      (set! ok? #f))
+                    (begin
+                      (vector-set! slot idx (cons entry (vector-ref slot idx)))
+                      (set! ok? #t)))))))
+    (%spin-unlock! slk)
+    ok?))
 
 (define (%io-sel-unregister! sched fd write? entry)
   (let ((ior (%sched-io sched)))
