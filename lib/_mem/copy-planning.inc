@@ -143,21 +143,59 @@ static inline void census_enqueue(___collector_worker *work, ___SCMOBJ value)
 ___HIDDEN void census_array(___collector_worker *work, ___WORD *start, ___WORD n)
 {
   ___gc_census *c=work->census;
+  ___virtual_machine_state vm=work->vm;
+  const int is_minor=___COLLECTION(vm).is_minor;
+#ifndef ENABLE_CONSISTENCY_CHECKS
+  const ___UWORD half_bytes=___CAST(___UWORD,___MSECTION_SIZE>>1)*___WS;
+  const ___UWORD m_lo=is_minor?vm->mem.mature_addr_lo_:0;
+  const ___UWORD m_span=is_minor?vm->mem.mature_addr_span_:0;
+  ___UWORD mskip_lo=(m_span!=0)?work->mature_skip_bases_[0]:0;
+  const ___UWORD init_mskip_lo=mskip_lo;
+  ___UWORD census_lo=
+    (work->census_section_ && work->census_epoch_==___COLLECTION(vm).epoch)
+      ? ___CAST(___UWORD,work->census_base_+work->census_offset_)
+      : 0;
+#endif
   while(n-->0 && !c->failed) {
     ___SCMOBJ value=*start++;
     ___WORD *body,head;
     ___SIZE_TS request;
     int type;
+#if defined(__GNUC__) || defined(__clang__)
+    if(n>=4) {
+      ___SCMOBJ pf=start[3];
+      if(___MEM_ALLOCATED(pf))
+        __builtin_prefetch(___BODY0(pf)-1, 0, 3);
+    }
+#endif
     if(!___MEM_ALLOCATED(value))continue;
-    body=___BODY0(value);head=body[-1];type=___HD_TYP(head);
+    body=___BODY0(value);
+#ifndef ENABLE_CONSISTENCY_CHECKS
+    /* O(1) minor-GC mature-skip front-cache + read-only radix check: bypasses
+     * cold mature header loads and section lookups for non-evacuating mature
+     * references during remembered-set and young-graph census traversal. */
+    if(__builtin_expect(m_span!=0, 1)) {
+      ___UWORD hdr_addr=___CAST(___UWORD,body-1);
+      if(mskip_lo!=0 && hdr_addr-mskip_lo<half_bytes)
+        continue;
+      if(hdr_addr-census_lo>=half_bytes && hdr_addr-m_lo<m_span) {
+        ___msection *msec=mature_radix_lookup_ro(vm, hdr_addr);
+        if(msec!=0 && !msec->gc_evacuating) {
+          mskip_lo=___CAST(___UWORD,msec->base+msec->active_offset);
+          continue;
+        }
+      }
+    }
+#endif
+    head=body[-1];type=___HD_TYP(head);
     if(type==___PERM)continue;
     if(type==___STILL) {
 #ifndef ___USE_HANDLES
-      if(___COLLECTION(work->vm).is_minor &&
+      if(is_minor &&
          (body[___STILL_DIRTY-___STILL_BODY] & ___STILL_FLAG_YOUNG)==0)
         continue;
 #else
-      if(___COLLECTION(work->vm).is_minor) continue;
+      if(is_minor) continue;
 #endif
       ___WORD *mark=body+___STILL_MARK-___STILL_BODY;
       if(*mark)continue;
@@ -173,7 +211,15 @@ ___HIDDEN void census_array(___collector_worker *work, ___WORD *start, ___WORD n
 #endif
     if(census_claim(work,body-1,___HD_WORDS(head)+1,request,0))
       census_enqueue(work,value);
+#ifndef ENABLE_CONSISTENCY_CHECKS
+    if(work->census_section_)
+      census_lo=___CAST(___UWORD,work->census_base_+work->census_offset_);
+#endif
   }
+#ifndef ENABLE_CONSISTENCY_CHECKS
+  if(mskip_lo!=init_mskip_lo)
+    work->mature_skip_bases_[0]=mskip_lo;
+#endif
 }
 
 ___HIDDEN int census_frame_descriptor(___collector_worker *work, ___WORD *top,
@@ -959,6 +1005,7 @@ ___HIDDEN int plan_copy_round(___processor_state ps, ___SIZE_TS requested_words_
 
   work->sec_cache_epoch_=0;work->sec_cache_nb_sections_=-1;
   work->census_section_=0;work->census_epoch_=0;
+  work->mature_skip_bases_[0]=0;work->mature_skip_epoch_=0;
   work->census=c;ps->collector=work;work->traverse_weak_refs_=1;
   mark_vm_scmobj(work, vm);mark_symkey_tables(___PSP ___GSTATE);
   for(i=0;i<n && !c->failed;i++) {

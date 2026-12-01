@@ -1119,7 +1119,7 @@ int allow_spin_mark;)
               ___vms->processor_count = new_n;
               ___WORD_STORE_RELEASE(
                 &___vms->mem.yield_os_hint_threshold_,
-                (new_n <= ___vms->mem.host_cpu_count_) ? 128 : 32);
+                (new_n <= ___vms->mem.host_cpu_count_) ? 256 : 32);
               ++r->membership_epoch;
               if (r->resize_phase==___RESIZE_PREPARING) {
                 int i;
@@ -1134,7 +1134,7 @@ int allow_spin_mark;)
               ___vms->processor_count = sop.arg[0];
               ___WORD_STORE_RELEASE(
                 &___vms->mem.yield_os_hint_threshold_,
-                (sop.arg[0] <= ___vms->mem.host_cpu_count_) ? 128 : 32);
+                (sop.arg[0] <= ___vms->mem.host_cpu_count_) ? 256 : 32);
             }
         }
     }
@@ -6366,7 +6366,7 @@ ___virtual_machine_state ___vms;)
   }
   ___vms->processor_count = 1;
   ___vms->mem.target_processor_count_ = 1;
-  ___WORD_STORE_RELEASE(&___vms->mem.yield_os_hint_threshold_, 128);
+  ___WORD_STORE_RELEASE(&___vms->mem.yield_os_hint_threshold_, 256);
 
   /*
    * Setup ticket lock debugging.

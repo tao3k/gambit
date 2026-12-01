@@ -199,6 +199,15 @@ SYSTEM_SOURCES = _system/types-quasiquote.scm \
   _system/serial.scm \
   _system/serialize.scm \
   _system/deserialize.scm
+NONSTD_SOURCES = _nonstd/exceptions-and-checks.scm \
+  _nonstd/syntax-and-errors.scm \
+  _nonstd/control-and-macros.scm \
+  _nonstd/records-and-types.scm \
+  _nonstd/runtime-utilities.scm \
+  _nonstd/file-and-os-info.scm \
+  _nonstd/pathnames.scm \
+  _nonstd/filesystem.scm \
+  _nonstd/six-and-codec.scm
 THREAD_SOURCES = _thread/smp-exceptions.scm \
   _thread/smp-time-and-queues.scm \
   _thread/smp-thread-lifecycle.scm \
@@ -257,7 +266,7 @@ LIBRARY_LIBS =
 
 OBJECTS = $(LIBRARY_OBJECTS)
 
-RCFILES = _c_intf/sfun-entry.inc _setup/vm-registry.inc _setup/vm-lifecycle.inc makefile.in module-common.mk.in header.scm $(MODULES_SCM) $(KERNEL_SOURCES) $(SYSTEM_SOURCES) $(NUM_SOURCES) $(EVAL_SOURCES) $(IO_SOURCES) $(THREAD_SOURCES) $(THREAD_HEADERS_SCM) $(REPL_SOURCES) sys.scm \
+RCFILES = _c_intf/sfun-entry.inc _setup/vm-registry.inc _setup/vm-lifecycle.inc makefile.in module-common.mk.in header.scm $(MODULES_SCM) $(KERNEL_SOURCES) $(SYSTEM_SOURCES) $(NUM_SOURCES) $(EVAL_SOURCES) $(IO_SOURCES) $(NONSTD_SOURCES) $(THREAD_SOURCES) $(THREAD_HEADERS_SCM) $(REPL_SOURCES) sys.scm \
 $(LIBRARIES_SCM) $(NORMAL_SOURCES) check___P check___P.st \
 psyntax69c.pp psyntax69c.ss psyntax73.pp psyntax73.ss \
 syntax-case-build syntax-case-expand-file \
@@ -376,6 +385,7 @@ $(srcdirpfx)$(rootfromhere)/lib/_module.scm \
 $(srcdirpfx)$(rootfromhere)/lib/_io.scm \
 $(IO_SOURCES) \
 $(srcdirpfx)$(rootfromhere)/lib/_nonstd.scm \
+$(NONSTD_SOURCES) \
 $(srcdirpfx)$(rootfromhere)/lib/_thread.scm \
 $(THREAD_SOURCES) \
 $(srcdirpfx)$(rootfromhere)/lib/_repl.scm \
@@ -441,7 +451,7 @@ _io.c: $(IO_SOURCES)
 _io@obj@: _io.c
 	$(WITNESS_OBJECT) @BUILD_OBJ@ -D___LIBRARY
 
-_nonstd.c: gambit/env-vars/env-vars.scm gambit/env-vars/env-vars\#.scm gambit/process/process.scm gambit/process/process\#.scm
+_nonstd.c: $(NONSTD_SOURCES) gambit/env-vars/env-vars.scm gambit/env-vars/env-vars\#.scm gambit/process/process.scm gambit/process/process\#.scm
 _nonstd@obj@: _nonstd.c
 	$(WITNESS_OBJECT) @BUILD_OBJ@ -D___LIBRARY
 

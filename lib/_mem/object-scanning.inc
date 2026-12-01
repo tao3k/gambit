@@ -464,7 +464,7 @@ static inline ___SIZE_TS scan_movable_chunk_obj
             locate_object_scan_cell_ex(work, body - 1, epoch, &scan_shift, &scan_mask);
           int state = change_object_scan_state_at_ex(
             single_worker, scan_cell, scan_shift, scan_mask,
-            GC_SCAN_READY, GC_SCAN_OWNED);
+            GC_SCAN_READY, GC_SCAN_DONE);
           if (__builtin_expect(state != GC_SCAN_READY, 0))
             {
               if (state == GC_SCAN_OWNED || state == GC_SCAN_DONE)
@@ -478,14 +478,6 @@ static inline ___SIZE_TS scan_movable_chunk_obj
               }
             }
           mark_array(work, body + 1, words - 1);
-          if (__builtin_expect(
-                change_object_scan_state_at_ex(single_worker, scan_cell, scan_shift, scan_mask,
-                                               GC_SCAN_OWNED, GC_SCAN_DONE)
-                != GC_SCAN_OWNED, 0))
-            {
-              static char *msgs[] = { "GC scan owner lost before completion", NULL };
-              ___fatal_error(msgs);
-            }
           return words;
         }
     }
@@ -591,9 +583,14 @@ ___WORD *start;
 int origin;)
 {
   ___processor_state ___ps = work->carrier;
-  ___gc_round *gc_round = &___COLLECTION(work->vm);
-  const int single_worker = (gc_round->worker_count <= 1);
-  const ___SIZE_TS epoch = gc_round->epoch;
+  const int single_worker =
+    (work->round_epoch_ != 0)
+      ? work->round_single_worker_
+      : (___COLLECTION(work->vm).worker_count <= 1);
+  const ___SIZE_TS epoch =
+    (work->round_epoch_ != 0)
+      ? work->round_epoch_
+      : ___COLLECTION(work->vm).epoch;
   ___WORD *ptr = start;
   ___WORD head;
 
@@ -604,6 +601,146 @@ int origin;)
   ___ACTLOG_BEGIN_PS(scan_complete_heap_chunk,_);
 #endif
 
+#ifndef ENABLE_CONSISTENCY_CHECKS
+  if (__builtin_expect(work->census == 0, 1) &&
+      !___TESTTYPE(head = ___WORD_LOAD_RELAXED(ptr), ___FORW))
+    {
+      const ___SIZE_TS spw = ___WORD_WIDTH / 2;
+      const ___SIZE_TS half = ___MSECTION_SIZE >> 1;
+      int tmp_shift = 0;
+      ___WORD tmp_mask = 0;
+      /* Resolve chunk destination section once: a sealed complete chunk is
+       * strictly contiguous inside one destination msection half. */
+      (void)locate_object_scan_cell_ex(work, ptr, epoch, &tmp_shift, &tmp_mask);
+      {
+        ___msection *sec = work->scan_state_section_;
+        ___WORD *dest_base = work->scan_state_base_ + work->scan_state_offset_;
+        ___WORD *dest_end = dest_base + half;
+        ___WORD *scan_bits = sec->base + ___MSECTION_SIZE;
+
+        /* Word-batched atomic FETCH_OR claim: collapse all ordinary objects
+         * sharing one 32-slot packed scan-map word into a single ldsetal
+         * (READY -> DONE) while preserving exact per-slot UNPUBLISHED and
+         * duplicate-scan detection and boundary-word non-interference. */
+        while (!___TESTTYPE(head = ___WORD_LOAD_RELAXED(ptr), ___FORW))
+          {
+            int subtype = ___HD_SUBTYPE(head);
+            if (__builtin_expect(
+                  ___HD_TYP(head) == ___MOVABLE0 &&
+                  (subtype >= ___sFOREIGN || subtype <= ___sBOXVALUES) &&
+                  ptr >= dest_base && ptr < dest_end, 1))
+              {
+                ___PTRDIFF_T pos = ptr - dest_base;
+                ___SIZE_TS w = ___CAST(___SIZE_TS, pos) / spw;
+                ___WORD *word_end = dest_base + (w + 1) * spw;
+                ___WORD *b_body[___WORD_WIDTH / 2];
+                ___SIZE_TS b_words[___WORD_WIDTH / 2];
+                unsigned char b_shift[___WORD_WIDTH / 2];
+                unsigned char all_shift[___WORD_WIDTH / 2];
+                int nb = 0;
+                int nall = 0;
+                ___UWORD ready_mask = 0;
+                ___UWORD done_mask = 0;
+                ___UWORD prev;
+
+                if (word_end > dest_end)
+                  word_end = dest_end;
+
+                for (;;)
+                  {
+                    ___SIZE_TS obj_words = ___HD_WORDS(head);
+                    int obj_sub = ___HD_SUBTYPE(head);
+                    int sh;
+                    if (__builtin_expect(
+                          ___HD_TYP(head) != ___MOVABLE0 ||
+                          (obj_sub > ___sBOXVALUES && obj_sub < ___sFOREIGN), 0))
+                      break;
+                    sh = 2 * (int)((ptr - dest_base) & (spw - 1));
+                    ready_mask |= ___CAST(___UWORD, GC_SCAN_READY) << sh;
+                    done_mask |= ___CAST(___UWORD, 2) << sh;
+                    all_shift[nall++] = (unsigned char)sh;
+                    if (obj_sub <= ___sBOXVALUES && obj_words > 1)
+                      {
+                        b_body[nb] = ptr + 1;
+                        b_words[nb] = obj_words;
+                        b_shift[nb] = (unsigned char)sh;
+                        nb++;
+                      }
+                    ptr += obj_words + 1;
+                    if (ptr >= word_end)
+                      break;
+                    head = ___WORD_LOAD_RELAXED(ptr);
+                    if (___TESTTYPE(head, ___FORW))
+                      break;
+                  }
+
+                if (single_worker)
+                  {
+                    prev = ___CAST(___UWORD, scan_bits[w]);
+                    if (__builtin_expect((prev & (ready_mask | done_mask)) == ready_mask, 1))
+                      scan_bits[w] = ___CAST(___WORD, prev | done_mask);
+                  }
+                else
+                  {
+#ifndef ___SINGLE_THREADED_VMS
+                    prev = ___CAST(___UWORD,
+                      ___WORD_FETCH_OR_ACQ_REL(&scan_bits[w], ___CAST(___WORD, done_mask)));
+#else
+                    prev = ___CAST(___UWORD, scan_bits[w]);
+                    if (__builtin_expect((prev & (ready_mask | done_mask)) == ready_mask, 1))
+                      scan_bits[w] = ___CAST(___WORD, prev | done_mask);
+#endif
+                  }
+
+                if (__builtin_expect((prev & (ready_mask | done_mask)) == ready_mask, 1))
+                  {
+                    int bi;
+                    for (bi = 0; bi < nb; bi++)
+                      {
+                        work->active_scan_object_ = b_body[bi];
+                        mark_array(work, b_body[bi] + 1, b_words[bi] - 1);
+                      }
+                    work->active_scan_object_ = 0;
+                  }
+                else
+                  {
+                    int ai, bi;
+                    ___UWORD commit_mask = 0;
+                    for (ai = 0; ai < nall; ai++)
+                      {
+                        int st = (int)((prev >> all_shift[ai]) & 3u);
+                        if (st == GC_SCAN_UNPUBLISHED)
+                          {
+                            static char *msgs[] = { "GC scan before object initialization", NULL };
+                            ___fatal_error(msgs);
+                          }
+                        if (st == GC_SCAN_READY)
+                          commit_mask |= ___CAST(___UWORD, 2) << all_shift[ai];
+                        else
+                          work->duplicate_scans++;
+                      }
+                    if (single_worker)
+                      scan_bits[w] = ___CAST(___WORD, prev | commit_mask);
+                    for (bi = 0; bi < nb; bi++)
+                      {
+                        if (((prev >> b_shift[bi]) & 3u) == GC_SCAN_READY)
+                          {
+                            work->active_scan_object_ = b_body[bi];
+                            mark_array(work, b_body[bi] + 1, b_words[bi] - 1);
+                          }
+                      }
+                    work->active_scan_object_ = 0;
+                  }
+              }
+            else
+              {
+                scan_and_advance_ex(ptr, head, single_worker, epoch);
+              }
+          }
+      }
+    }
+  else
+#endif
   while (!___TESTTYPE(head = ___WORD_LOAD_RELAXED(ptr), ___FORW)) /* not end of complete chunk? */
     {
       scan_and_advance_ex(ptr, head, single_worker, epoch); /* note: this advances ptr */
@@ -663,9 +800,14 @@ ___collector_worker *work;)
    */
 
   ___WORD *ptr = scan_ptr;
-  ___gc_round *gc_round = &___COLLECTION(work->vm);
-  const int single_worker = (gc_round->worker_count <= 1);
-  const ___SIZE_TS epoch = gc_round->epoch;
+  const int single_worker =
+    (work->round_epoch_ != 0)
+      ? work->round_single_worker_
+      : (___COLLECTION(work->vm).worker_count <= 1);
+  const ___SIZE_TS epoch =
+    (work->round_epoch_ != 0)
+      ? work->round_epoch_
+      : ___COLLECTION(work->vm).epoch;
 
   while (ptr != work->arena.cursor) /* SITUATION #1 or #2 ? */
     {

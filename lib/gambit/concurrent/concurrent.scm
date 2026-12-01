@@ -76,7 +76,7 @@ static ___CONC_NOINLINE ___SCMOBJ ws_steal_retry_slow
     ___VOLATILE ___WORD *bp)
 {
   int retry;
-  for (retry = 0; retry < 2; retry++) {
+  for (retry = 0; retry < 3; retry++) {
     ___gc_cas_contention_backoff(___ps, tp, 1);
     {
       ___WORD t = ___INT(___atomic_word_load(tp, 4));
@@ -93,7 +93,7 @@ static ___CONC_NOINLINE ___SCMOBJ ws_steal_retry_slow
         }
         {
           ___WORD pt = ___INT(prev_t);
-          if (pt >= b || (b - pt) <= 1 || (pt - t) > 1)
+          if (pt >= b || (b - pt) <= 1)
             return ___UNB2;
         }
       }
@@ -1021,8 +1021,8 @@ static ___CONC_NOINLINE void ct_fixnum_fill_nonnursery
 ;; Single-arg zero-frame Chase-Lev steal: defers mask/slots loads until after a
 ;; relaxed non-empty peek (2 loads vs 4 on empty victims), executes the first
 ;; seq_cst Dekker steal inline with zero calls on the hot path, exits immediately
-;; on empty, thin (<= 1 left), or multi-thief storm (pt - t > 1) CAS losses, and
-;; delegates single-peer retries (<= 2) to outlined ws_steal_retry_slow.
+;; on empty or thin (<= 1 left) CAS losses, and delegates contended multi-thief
+;; retries (<= 3, with exponential backoff) to outlined ws_steal_retry_slow.
 (##define-macro (%ws-steal-raw! dq empty-sent)
   `(macro-if-c-compiled
     (##c-code
@@ -1049,7 +1049,7 @@ static ___CONC_NOINLINE void ct_fixnum_fill_nonnursery
             res = val;
           } else {
             ___WORD pt = ___INT(prev_t);
-            if (pt < b && (b - pt) > 1 && (pt - t) == 1)
+            if (pt < b && (b - pt) > 1)
               res = ws_steal_retry_slow(___ps, svec, mask, tp, bp);
           }
         }
