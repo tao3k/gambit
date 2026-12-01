@@ -711,6 +711,8 @@
   %io-c-clear-waiter-bit!
   %io-c-peek-gen-acq
   %io-c-get-gen-seq
+  %io-string->c-u8
+  %io-c-u8->string
   %io-c-tcp-listen
   %io-c-tcp-accept-nb
   %io-c-tcp-connect-nb
@@ -723,6 +725,13 @@
   %io-c-fd-writev-nb
   %io-c-fd-close!
   %io-c-pipe
+  %io-c-udp-bind
+  %io-c-udp-send-to-nb
+  %io-c-udp-recv-from-nb
+  %io-c-unix-listen
+  %io-c-unix-accept-nb
+  %io-c-unix-connect-nb
+  %io-c-unlink!
   %IO-EVENT-BATCH
   %make-io-reactor
   %io-reactor?
@@ -755,19 +764,48 @@
   %io-park-edge-timeout-cont!
   %io-wait-fd-edge!
   %io-wait-fd!
+  %io-stream-try-read-chunk!
+  %io-stream-read!
+  %io-stream-write!
+  %io-stream-read-exact!
+  %io-stream-write-all!
   %io-normalize-u8vecs
   %io-iov-advance
+  %io-stream-readv!
+  %io-stream-writev!
   %make-fiber-tcp-listener
   %ftcpl-fd
   %ftcpl-port
   %ftcpl-sched
   %ftcpl-closed
+  fiber-tcp-listener
   %make-fiber-tcp-stream
   %ftcps-fd
   %ftcps-sched
   %ftcps-closed
+  fiber-tcp-stream
   %ftcp-try-accept!
   %ftcp-try-read-chunk!
+  %make-fiber-udp-socket
+  %fudp-fd
+  %fudp-port
+  %fudp-sched
+  %fudp-closed
+  fiber-udp-socket
+  %fudp-try-recv-packet!
+  %make-fiber-unix-listener
+  %funixl-fd
+  %funixl-path
+  %funixl-sched
+  %funixl-closed
+  fiber-unix-listener
+  %funix-try-accept!
+  %make-fiber-unix-stream
+  %funixs-fd
+  %funixs-sched
+  %funixs-closed
+  fiber-unix-stream
+  %funix-try-read-chunk!
 ))
 
 (##namespace ("gambit/fiber/scheduler#"

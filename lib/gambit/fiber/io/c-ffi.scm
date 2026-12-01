@@ -221,6 +221,25 @@
     ptr-vec fd write?)
    0))
 
+(define (%io-string->c-u8 str)
+  (let* ((len (string-length str))
+         (u8 (make-u8vector (fx+ len 1) 0)))
+    (let lp ((i 0))
+      (if (fx< i len)
+          (begin
+            (u8vector-set! u8 i (char->integer (string-ref str i)))
+            (lp (fx+ i 1)))))
+    u8))
+
+(define (%io-c-u8->string u8 len)
+  (let ((s (make-string len)))
+    (let lp ((i 0))
+      (if (fx< i len)
+          (begin
+            (string-set! s i (integer->char (u8vector-ref u8 i)))
+            (lp (fx+ i 1)))))
+    s))
+
 ;; Non-blocking socket & pipe C primitives (instant O_NONBLOCK syscalls)
 (define (%io-c-tcp-listen host port backlog)
   (macro-if-c-compiled
@@ -264,14 +283,7 @@
          }
        }
        ___RESULT = ___VOID;"
-      (let* ((len (string-length host))
-             (u8 (make-u8vector (fx+ len 1) 0)))
-        (let lp ((i 0))
-          (if (fx< i len)
-              (begin
-                (u8vector-set! u8 i (char->integer (string-ref host i)))
-                (lp (fx+ i 1)))))
-        u8)
+      (%io-string->c-u8 host)
       port backlog res-vec)
      res-vec)
    (make-s32vector 2 -1)))
@@ -334,14 +346,7 @@
          }
        }
        ___RESULT = ___VOID;"
-      (let* ((len (string-length host))
-             (u8 (make-u8vector (fx+ len 1) 0)))
-        (let lp ((i 0))
-          (if (fx< i len)
-              (begin
-                (u8vector-set! u8 i (char->integer (string-ref host i)))
-                (lp (fx+ i 1)))))
-        u8)
+      (%io-string->c-u8 host)
       port res-vec)
      res-vec)
    (make-s32vector 2 -1)))
@@ -571,5 +576,213 @@
       v)
      v)
    (make-s32vector 2 -1)))
+
+;; Non-blocking UDP socket C primitives (bind, sendto, recvfrom)
+(define (%io-c-udp-bind host port)
+  (macro-if-c-compiled
+   (let ((res-vec (make-s32vector 2 -1)))
+     (##c-code
+      "const char *___host = ___CAST(const char*, ___BODY_AS(___ARG1, ___tU8VECTOR));
+       int ___port = ___INT(___ARG2);
+       ___S32 *___out = ___CAST(___S32*, ___BODY_AS(___ARG3, ___tS32VECTOR));
+       ___out[0] = -1; ___out[1] = 0;
+       int ___fd = socket(AF_INET, SOCK_DGRAM, 0);
+       if (___fd >= 0) {
+         int ___one = 1;
+         (void)setsockopt(___fd, SOL_SOCKET, SO_REUSEADDR, &___one, sizeof(___one));
+         struct sockaddr_in ___addr;
+         memset(&___addr, 0, sizeof(___addr));
+         ___addr.sin_family = AF_INET;
+         ___addr.sin_port = htons((uint16_t)___port);
+         if (___host[0] == '\\0' || strcmp(___host, \"0.0.0.0\") == 0) {
+           ___addr.sin_addr.s_addr = htonl(INADDR_ANY);
+         } else if (strcmp(___host, \"localhost\") == 0) {
+           ___addr.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+         } else if (inet_pton(AF_INET, ___host, &___addr.sin_addr) != 1) {
+           close(___fd); ___fd = -1;
+         }
+         if (___fd >= 0) {
+           if (bind(___fd, (struct sockaddr *)&___addr, sizeof(___addr)) != 0 ||
+               fiber_set_nonblock_and_nosigpipe(___fd) != 0) {
+             close(___fd); ___fd = -1;
+           } else {
+             struct sockaddr_in ___bound;
+             socklen_t ___blen = sizeof(___bound);
+             if (getsockname(___fd, (struct sockaddr *)&___bound, &___blen) == 0) {
+               ___out[0] = ___fd;
+               ___out[1] = (int)ntohs(___bound.sin_port);
+             } else {
+               close(___fd);
+             }
+           }
+         }
+       }
+       ___RESULT = ___VOID;"
+      (%io-string->c-u8 host) port res-vec)
+     res-vec)
+   (make-s32vector 2 -1)))
+
+(define (%io-c-udp-send-to-nb fd u8 start end host port)
+  (macro-if-c-compiled
+   (##c-code
+    "const ___U8 *___buf = ___CAST(const ___U8*, ___BODY_AS(___ARG2, ___tU8VECTOR)) + ___INT(___ARG3);
+     size_t ___len = (size_t)(___INT(___ARG4) - ___INT(___ARG3));
+     const char *___host = ___CAST(const char*, ___BODY_AS(___ARG5, ___tU8VECTOR));
+     int ___port = ___INT(___ARG6);
+     struct sockaddr_in ___addr;
+     memset(&___addr, 0, sizeof(___addr));
+     ___addr.sin_family = AF_INET;
+     ___addr.sin_port = htons((uint16_t)___port);
+     int ___ok = 1;
+     if (strcmp(___host, \"localhost\") == 0) {
+       ___addr.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+     } else if (inet_pton(AF_INET, ___host, &___addr.sin_addr) != 1) {
+       ___ok = 0;
+     }
+     if (!___ok) {
+       ___RESULT = ___FIX(-2 - EINVAL);
+     } else {
+       ssize_t ___n;
+       do {
+#ifdef MSG_NOSIGNAL
+         ___n = sendto(___INT(___ARG1), ___buf, ___len, MSG_NOSIGNAL,
+                       (struct sockaddr *)&___addr, sizeof(___addr));
+#else
+         ___n = sendto(___INT(___ARG1), ___buf, ___len, 0,
+                       (struct sockaddr *)&___addr, sizeof(___addr));
+#endif
+       } while (___n < 0 && errno == EINTR);
+       if (___n >= 0) ___RESULT = ___FIX((int)___n);
+       else if (errno == EAGAIN || errno == EWOULDBLOCK) ___RESULT = ___FIX(-1);
+       else ___RESULT = ___FIX(-2 - errno);
+     }"
+    fd u8 start end (%io-string->c-u8 host) port)
+   -2))
+
+(define (%io-c-udp-recv-from-nb fd u8 start end peer-u8 peer-meta)
+  (macro-if-c-compiled
+   (##c-code
+    "___U8 *___buf = ___CAST(___U8*, ___BODY_AS(___ARG2, ___tU8VECTOR)) + ___INT(___ARG3);
+     size_t ___len = (size_t)(___INT(___ARG4) - ___INT(___ARG3));
+     char *___pbuf = ___CAST(char*, ___BODY_AS(___ARG5, ___tU8VECTOR));
+     ___S32 *___meta = ___CAST(___S32*, ___BODY_AS(___ARG6, ___tS32VECTOR));
+     struct sockaddr_in ___src;
+     socklen_t ___slen = sizeof(___src);
+     ssize_t ___n;
+     do {
+       ___n = recvfrom(___INT(___ARG1), ___buf, ___len, 0,
+                       (struct sockaddr *)&___src, &___slen);
+     } while (___n < 0 && errno == EINTR);
+     if (___n >= 0) {
+       if (inet_ntop(AF_INET, &___src.sin_addr, ___pbuf, INET_ADDRSTRLEN) != NULL) {
+         ___meta[0] = (int)strlen(___pbuf);
+       } else {
+         ___meta[0] = 0;
+       }
+       ___meta[1] = (int)ntohs(___src.sin_port);
+       ___RESULT = ___FIX((int)___n);
+     } else if (errno == EAGAIN || errno == EWOULDBLOCK) {
+       ___RESULT = ___FIX(-1);
+     } else {
+       ___RESULT = ___FIX(-2 - errno);
+     }"
+    fd u8 start end peer-u8 peer-meta)
+   -2))
+
+;; Non-blocking Unix Domain Socket C primitives (AF_UNIX SOCK_STREAM)
+(define (%io-c-unix-listen path backlog)
+  (macro-if-c-compiled
+   (##c-code
+    "const char *___path = ___CAST(const char*, ___BODY_AS(___ARG1, ___tU8VECTOR));
+     int ___backlog = ___INT(___ARG2);
+     struct sockaddr_un ___addr;
+     size_t ___plen = strlen(___path);
+     if (___plen == 0 || ___plen >= sizeof(___addr.sun_path)) {
+       ___RESULT = ___FIX(-1);
+     } else {
+       int ___fd = socket(AF_UNIX, SOCK_STREAM, 0);
+       if (___fd < 0) {
+         ___RESULT = ___FIX(-2 - errno);
+       } else {
+         memset(&___addr, 0, sizeof(___addr));
+         ___addr.sun_family = AF_UNIX;
+         memcpy(___addr.sun_path, ___path, ___plen + 1);
+         if (bind(___fd, (struct sockaddr *)&___addr, sizeof(___addr)) != 0 ||
+             listen(___fd, ___backlog) != 0 ||
+             fiber_set_nonblock_and_nosigpipe(___fd) != 0) {
+           int ___err = errno;
+           close(___fd);
+           ___RESULT = ___FIX(-2 - ___err);
+         } else {
+           ___RESULT = ___FIX(___fd);
+         }
+       }
+     }"
+    (%io-string->c-u8 path) backlog)
+   -2))
+
+(define (%io-c-unix-accept-nb listen-fd)
+  (macro-if-c-compiled
+   (##c-code
+    "int ___cfd;
+     do {
+       ___cfd = accept(___INT(___ARG1), NULL, NULL);
+     } while (___cfd < 0 && errno == EINTR);
+     if (___cfd >= 0) {
+       (void)fiber_set_nonblock_and_nosigpipe(___cfd);
+       ___RESULT = ___FIX(___cfd);
+     } else if (errno == EAGAIN || errno == EWOULDBLOCK) {
+       ___RESULT = ___FIX(-1);
+     } else {
+       ___RESULT = ___FIX(-2 - errno);
+     }"
+    listen-fd)
+   -2))
+
+(define (%io-c-unix-connect-nb path)
+  (macro-if-c-compiled
+   (let ((res-vec (make-s32vector 2 -1)))
+     (##c-code
+      "const char *___path = ___CAST(const char*, ___BODY_AS(___ARG1, ___tU8VECTOR));
+       ___S32 *___out = ___CAST(___S32*, ___BODY_AS(___ARG2, ___tS32VECTOR));
+       ___out[0] = -1; ___out[1] = -1;
+       struct sockaddr_un ___addr;
+       size_t ___plen = strlen(___path);
+       if (___plen > 0 && ___plen < sizeof(___addr.sun_path)) {
+         int ___fd = socket(AF_UNIX, SOCK_STREAM, 0);
+         if (___fd >= 0) {
+           if (fiber_set_nonblock_and_nosigpipe(___fd) != 0) {
+             ___out[1] = -errno;
+             close(___fd);
+           } else {
+             memset(&___addr, 0, sizeof(___addr));
+             ___addr.sun_family = AF_UNIX;
+             memcpy(___addr.sun_path, ___path, ___plen + 1);
+             int ___rc = connect(___fd, (struct sockaddr *)&___addr, sizeof(___addr));
+             if (___rc == 0) {
+               ___out[0] = ___fd; ___out[1] = 0;
+             } else if (errno == EINPROGRESS) {
+               ___out[0] = ___fd; ___out[1] = 1;
+             } else {
+               ___out[1] = -errno;
+               close(___fd);
+             }
+           }
+         }
+       } else {
+         ___out[1] = -EINVAL;
+       }
+       ___RESULT = ___VOID;"
+      (%io-string->c-u8 path) res-vec)
+     res-vec)
+   (make-s32vector 2 -1)))
+
+(define (%io-c-unlink! path)
+  (macro-if-c-compiled
+   (##c-code
+    "(void)unlink(___CAST(const char*, ___BODY_AS(___ARG1, ___tU8VECTOR)));
+     ___RESULT = ___VOID;"
+    (%io-string->c-u8 path))
+   #!void))
 
 ;;;============================================================================

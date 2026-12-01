@@ -294,7 +294,6 @@
          (deadline (vector-ref info 3))
          (closed-atom (vector-ref info 4))
          (idx (if write? 1 0))
-         (fast-idx (if write? 7 6))
          (mask (if write? 2 1))
          (ctx (%current-wctx))
          (sched (%wctx-sched ctx))

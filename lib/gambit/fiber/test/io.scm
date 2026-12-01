@@ -686,4 +686,256 @@
     workers: w))
  '(1 4))
 
+;; 9. Native Async UDP Sockets & Unix Domain Sockets (0-byte UDP non-EOF,
+;;    17-endpoint fiber-select, >64-iovec Unix readv/writev, single-winner CAS
+;;    path unlink ABA safety)
+(for-each
+ (lambda (w)
+   (run-fibers
+    (lambda ()
+      ;; 9a. UDP validation
+      (test-equal #t (with-exception-catcher (lambda (e) #t) (lambda () (fiber-udp-bind 123 0) #f)))
+      (test-equal #t (with-exception-catcher (lambda (e) #t) (lambda () (fiber-udp-bind "127.0.0.1" -1) #f)))
+      (test-equal #t (with-exception-catcher (lambda (e) #t) (lambda () (fiber-udp-recv-from! 'bad (make-u8vector 4)) #f)))
+
+      ;; 9b. UDP echo, peer host/port, timeout, and 0-byte datagram (NEVER EOF!)
+      (with-fiber-udp-socket
+       "127.0.0.1" 0
+       (lambda (srv)
+         (let ((sport (fiber-udp-socket-port srv)))
+           (test-equal #t (fiber-udp-socket? srv))
+           (test-equal #t (fx> sport 0))
+           (test-equal #f (fiber-udp-socket-closed? srv))
+           (test-equal 'udp-to (fiber-udp-recv-from! srv (make-u8vector 16) 0 16 0.005 'udp-to))
+           (with-fiber-udp-socket
+            "127.0.0.1" 0
+            (lambda (cli)
+              (let ((cport (fiber-udp-socket-port cli))
+                    (msg (u8vector 85 68 80 33))
+                    (empty-pkt (make-u8vector 0)))
+                (with-nursery
+                 (lambda (nu)
+                   ;; Server handles: (1) normal datagram, (2) 0-byte datagram, (3) follow-up datagram
+                   (let ((st (fiber-async
+                              (lambda ()
+                                (let ((buf (make-u8vector 64 0)))
+                                  (call-with-values
+                                   (lambda () (fiber-udp-recv-from! srv buf 0 64 5.0 'to))
+                                   (lambda (n1 h1 p1)
+                                     (test-equal 4 n1)
+                                     (test-equal "127.0.0.1" h1)
+                                     (test-equal cport p1)
+                                     (test-equal msg (subu8vector buf 0 n1))
+                                     (fiber-udp-send-to! srv buf h1 p1 0 n1 5.0 'to)))
+                                  ;; 0-byte datagram MUST return n=0 (not #!eof) and keep socket open
+                                  (call-with-values
+                                   (lambda () (fiber-udp-recv-from! srv buf 0 64 5.0 'to))
+                                   (lambda (n2 h2 p2)
+                                     (test-equal 0 n2)
+                                     (test-equal "127.0.0.1" h2)
+                                     (test-equal cport p2)
+                                     (test-equal #f (fiber-udp-socket-closed? srv))
+                                     (fiber-udp-send-to! srv empty-pkt h2 p2 0 0 5.0 'to)))
+                                  ;; Follow-up non-empty packet proves socket is still alive
+                                  (call-with-values
+                                   (lambda () (fiber-udp-recv-from! srv buf 0 64 5.0 'to))
+                                   (lambda (n3 h3 p3)
+                                     (test-equal 2 n3)
+                                     (fiber-udp-send-to! srv buf h3 p3 0 n3 5.0 'to)))))
+                              nu)))
+                     (let ((rbuf (make-u8vector 64 0)))
+                       (test-equal 4 (fiber-udp-send-to! cli msg "127.0.0.1" sport 0 4 5.0 'to))
+                       (call-with-values
+                        (lambda () (fiber-udp-recv-from! cli rbuf 0 64 5.0 'to))
+                        (lambda (n h p)
+                          (test-equal 4 n)
+                          (test-equal sport p)
+                          (test-equal msg (subu8vector rbuf 0 n))))
+                       ;; Send 0-byte datagram and receive 0-byte reply
+                       (test-equal 0 (fiber-udp-send-to! cli empty-pkt "127.0.0.1" sport 0 0 5.0 'to))
+                       (call-with-values
+                        (lambda () (fiber-udp-recv-from! cli rbuf 0 64 5.0 'to))
+                        (lambda (n h p)
+                          (test-equal 0 n)
+                          (test-equal sport p)))
+                       ;; Follow-up packet
+                       (test-equal 2 (fiber-udp-send-to! cli (u8vector 7 9) "127.0.0.1" sport 0 2 5.0 'to))
+                       (call-with-values
+                        (lambda () (fiber-udp-recv-from! cli rbuf 0 64 5.0 'to))
+                        (lambda (n h p)
+                          (test-equal 2 n)
+                          (test-equal (u8vector 7 9) (subu8vector rbuf 0 n)))))
+                     (fiber-await st))))))))))
+
+      ;; 9c. fiber-select on 2 UDP sockets (including 0-byte packet) + concurrent close drain
+      (with-fiber-udp-socket
+       "127.0.0.1" 0
+       (lambda (u1)
+         (with-fiber-udp-socket
+          "127.0.0.1" 0
+          (lambda (u2)
+            (with-fiber-udp-socket
+             "127.0.0.1" 0
+             (lambda (tx)
+               (let ((p1 (fiber-udp-socket-port u1))
+                     (p2 (fiber-udp-socket-port u2)))
+                 (with-nursery
+                  (lambda (nu)
+                    (fiber-spawn
+                     (lambda ()
+                       (fiber-sleep! 0.005)
+                       (fiber-udp-send-to! tx (make-u8vector 0) "127.0.0.1" p2 0 0 5.0 'to)
+                       (fiber-sleep! 0.005)
+                       (fiber-udp-send-to! tx (u8vector 11 22 33) "127.0.0.1" p1 0 3 5.0 'to))
+                     nu)
+                    (let ((r1 (fiber-select
+                               (recv: u1 (pkt) (cons 'u1 pkt))
+                               (recv: u2 (pkt) (cons 'u2 pkt))
+                               (timeout: 5.0 'to)))
+                          (r2 (fiber-select
+                               (recv: u1 (pkt) (cons 'u1 pkt))
+                               (recv: u2 (pkt) (cons 'u2 pkt))
+                               (timeout: 5.0 'to))))
+                      (test-equal 'u2 (car r1))
+                      (test-equal (make-u8vector 0) (vector-ref (cdr r1) 0))
+                      (test-equal 'u1 (car r2))
+                      (test-equal (u8vector 11 22 33) (vector-ref (cdr r2) 0))))))))))))
+
+      ;; Closing a UDP socket wakes both blocked recv-from! and fiber-select with #!eof
+      (let ((uc (fiber-udp-bind "127.0.0.1" 0)))
+        (with-nursery
+         (lambda (nu)
+           (let ((t-rx (fiber-async (lambda () (fiber-udp-recv-from! uc (make-u8vector 16))) nu))
+                 (t-sel (fiber-async
+                         (lambda ()
+                           (fiber-select
+                            (recv: uc (v) v)
+                            (timeout: 5.0 'to)))
+                         nu)))
+             (fiber-sleep! 0.005)
+             (fiber-udp-close! uc)
+             (test-equal #t (fiber-udp-socket-closed? uc))
+             (test-equal #!eof (fiber-await t-rx))
+             (test-equal #!eof (fiber-await t-sel))))))
+
+      ;; 9d. Unix Domain Sockets: validation, oversized path rejection, echo,
+      ;;     read-exact!/write-all!, 72-buffer readv!/writev!, fiber-select,
+      ;;     and single-winner CAS path-unlink ABA safety on rapid rebind
+      (test-equal #t (with-exception-catcher (lambda (e) #t) (lambda () (fiber-unix-listen "") #f)))
+      (test-equal #t (with-exception-catcher (lambda (e) #t)
+                       (lambda () (fiber-unix-listen (string-append "/tmp/" (make-string 130 #\a))) #f)))
+      (test-equal #t (with-exception-catcher (lambda (e) #t) (lambda () (fiber-unix-accept! 'bad) #f)))
+
+      (let ((upath (string-append "/tmp/gf-unix-t-"
+                                  (number->string w) "-"
+                                  (number->string (inexact->exact (floor (* (real-time) 10000))))
+                                  ".sock")))
+        (with-exception-catcher (lambda (_) #!void) (lambda () (delete-file upath)))
+        ;; Echo + 72-buffer readv/writev + fiber-select on listener & stream
+        (with-fiber-unix-listener
+         upath
+         (lambda (ln)
+           (test-equal #t (fiber-unix-listener? ln))
+           (test-equal upath (fiber-unix-listener-path ln))
+           (test-equal #f (fiber-unix-listener-closed? ln))
+           (test-equal 'uacc-to (fiber-unix-accept! ln 0.005 'uacc-to))
+           (let* ((nbufs 72)
+                  (blen 16)
+                  (total-bytes (fx* nbufs blen))
+                  (tx-vecs (let ((v (make-vector nbufs #f)))
+                             (let lp ((i 0))
+                               (if (fx< i nbufs)
+                                   (begin (vector-set! v i (make-u8vector blen (fxand (fx+ i 5) 255)))
+                                          (lp (fx+ i 1)))))
+                             v))
+                  (rx-vecs (let ((v (make-vector nbufs #f)))
+                             (let lp ((i 0))
+                               (if (fx< i nbufs)
+                                   (begin (vector-set! v i (make-u8vector blen 0))
+                                          (lp (fx+ i 1)))))
+                             v))
+                  (cancel (make-fiber-cancel-token)))
+             (with-nursery
+              (lambda (nu)
+                (let ((srv (fiber-async
+                            (lambda ()
+                              (let ((conn (fiber-select
+                                           (recv: ln (c) c)
+                                           (recv: cancel (_) 'cancelled)
+                                           (timeout: 5.0 'to))))
+                                (test-equal #t (fiber-unix-stream? conn))
+                                (with-fiber-unix-stream
+                                 conn
+                                 (lambda (s)
+                                   (let ((hdr (fiber-select
+                                               (recv: s (bs) bs)
+                                               (recv: cancel (_) 'cancelled)
+                                               (timeout: 5.0 'to))))
+                                     (test-equal (u8vector 1 2 3 4) hdr)
+                                     (test-equal total-bytes (fiber-unix-readv! s rx-vecs 5.0 'to))
+                                     (fiber-unix-write-all! s hdr 0 4 5.0 'to))))))
+                            nu)))
+                  (fiber-sleep! 0.005)
+                  (with-fiber-unix-stream
+                   (fiber-unix-connect! upath 5.0 'to)
+                   (lambda (c)
+                     (let ((ack (make-u8vector 4 0)))
+                       (test-equal 4 (fiber-unix-write-all! c (u8vector 1 2 3 4) 0 4 5.0 'to))
+                       (fiber-sleep! 0.005)
+                       (test-equal total-bytes (fiber-unix-writev! c tx-vecs 5.0 'to))
+                       (test-equal 4 (fiber-unix-read-exact! c ack 0 4 5.0 'to))
+                       (test-equal (u8vector 1 2 3 4) ack))))
+                  (fiber-await srv)
+                  (let chk ((i 0))
+                    (if (fx< i nbufs)
+                        (begin (test-equal (vector-ref tx-vecs i) (vector-ref rx-vecs i))
+                               (chk (fx+ i 1))))))))))
+         128)
+        ;; with-fiber-unix-listener MUST have unlinked upath on exit
+        (test-equal #f (file-exists? upath))
+
+        ;; Single-winner CAS path-unlink ABA safety:
+        ;; concurrent close of ln1 + immediate rebind ln2 at same upath + delayed close of ln1
+        ;; MUST NOT unlink ln2's socket path!
+        (let ((ln1 (fiber-unix-listen upath)))
+          (test-equal #t (file-exists? upath))
+          (with-nursery
+           (lambda (nu)
+             (let ((acc-t (fiber-async
+                           (lambda ()
+                             (fiber-select (recv: ln1 (c) c) (timeout: 5.0 'to)))
+                           nu)))
+               (fiber-sleep! 0.005)
+               (fiber-spawn (lambda () (fiber-unix-listener-close! ln1)) nu)
+               (fiber-spawn (lambda () (fiber-unix-listener-close! ln1)) nu)
+               (test-equal #!eof (fiber-await acc-t)))))
+          (test-equal #t (fiber-unix-listener-closed? ln1))
+          (test-equal #f (file-exists? upath))
+          ;; Immediately rebind ln2 at the exact same path
+          (with-fiber-unix-listener
+           upath
+           (lambda (ln2)
+             ;; Stale delayed closer on ln1 MUST be a no-op and MUST NOT unlink ln2's path!
+             (fiber-unix-listener-close! ln1)
+             (test-equal #t (file-exists? upath))
+             (with-nursery
+              (lambda (nu)
+                (let ((st (fiber-async
+                           (lambda ()
+                             (with-fiber-unix-stream
+                              (fiber-unix-accept! ln2 5.0 'to)
+                              (lambda (s)
+                                (let ((b (make-u8vector 3 0)))
+                                  (test-equal 3 (fiber-unix-read-exact! s b 0 3 5.0 'to))
+                                  b))))
+                           nu)))
+                  (with-fiber-unix-stream
+                   (fiber-unix-connect! upath 5.0 'to)
+                   (lambda (c)
+                     (test-equal 3 (fiber-unix-write-all! c (u8vector 65 66 67) 0 3 5.0 'to))))
+                  (test-equal (u8vector 65 66 67) (fiber-await st)))))))
+          (test-equal #f (file-exists? upath)))))
+    workers: w))
+ '(1 4))
+
 ;;;============================================================================
