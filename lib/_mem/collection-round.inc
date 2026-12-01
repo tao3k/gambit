@@ -589,7 +589,8 @@ ___SIZE_TS requested_words_still;)
     {
       int shared_overflow = ___COLLECTION(___vms).overflow ? 1 : 0;
       int movable_resumed =
-        ___GSTATE->setup_params.max_heap==0 && shared_overflow==0;
+        ___GSTATE->setup_params.max_heap==0 && shared_overflow==0 &&
+        ___heap_rearm_after_collection(___ps);
       int still_charged = 0;
       /* Plan refusal never enters resize_heap, so a positive still request
        * has no charge yet. Pool growth is not that reservation. */

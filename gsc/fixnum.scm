@@ -1935,6 +1935,7 @@ cpu-make-target
 targ-box-space
 targ-c-id-glo
 targ-c-id-glo2
+targ-c-string
 targ-c-unsigned-long
 targ-cell-set!
 targ-closure-space
@@ -1980,6 +1981,7 @@ targ-will-space
 ;; defined in "_t-c-2.scm"
 
 (namespace ("c#"
+targ-inline-c-proc? ;; variable
 targ-lbl-goto?
 targ-lbl-num
 targ-lbl-val?
