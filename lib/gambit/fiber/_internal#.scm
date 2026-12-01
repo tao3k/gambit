@@ -782,6 +782,28 @@
   %io-iov-advance
   %io-stream-readv!
   %io-stream-writev!
+  %make-fiber-stream-reader
+  %fstrr-fd
+  %fstrr-sched
+  %fstrr-fd-closed
+  %fstrr-half-closed
+  %fstrr-refs
+  fiber-stream-reader
+  %fstrr-try-read-chunk!
+  %make-fiber-stream-writer
+  %fstrw-fd
+  %fstrw-sched
+  %fstrw-fd-closed
+  %fstrw-half-closed
+  %fstrw-refs
+  fiber-stream-writer
+  %io-split-stream
+  %make-fiber-fd-stream
+  %ffds-fd
+  %ffds-sched
+  %ffds-closed
+  fiber-fd-stream
+  %ffds-try-read-chunk!
   %make-fiber-tcp-listener
   %ftcpl-fd
   %ftcpl-port

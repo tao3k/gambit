@@ -229,11 +229,12 @@
             (else (fxremainder c n)))))))
 
 ;; Unified non-blocking receive helper for fiber-select fast-poll & slow-poll
-;; supporting all 17 selectable endpoints: fiber-channel, fiber-tcp-stream,
+;; supporting all 19 selectable endpoints: fiber-channel, fiber-tcp-stream,
 ;; fiber-tcp-listener, fiber-udp-socket, fiber-unix-stream, fiber-unix-listener,
-;; fiber-unbounded-channel, fiber-oneshot, fiber-watch-receiver,
-;; fiber-broadcast-receiver, fiber-cancel-token, fiber-task, fiber-promise,
-;; fiber-latch, fiber-join-set, fiber-ticker, and fiber-notify.
+;; fiber-fd-stream, fiber-stream-reader, fiber-unbounded-channel, fiber-oneshot,
+;; fiber-watch-receiver, fiber-broadcast-receiver, fiber-cancel-token,
+;; fiber-task, fiber-promise, fiber-latch, fiber-join-set, fiber-ticker, and
+;; fiber-notify.
 (define (%select-try-recv! ch empty)
   (cond
     ((fiber-channel? ch) (fiber-try-recv! ch empty))
@@ -242,6 +243,8 @@
     ((fiber-udp-socket? ch) (%fudp-try-recv-packet! ch empty))
     ((fiber-unix-stream? ch) (%funix-try-read-chunk! ch empty))
     ((fiber-unix-listener? ch) (%funix-try-accept! ch empty))
+    ((fiber-fd-stream? ch) (%ffds-try-read-chunk! ch empty))
+    ((fiber-stream-reader? ch) (%fstrr-try-read-chunk! ch empty))
     ((fiber-unbounded-channel? ch) (fiber-unbounded-try-recv! ch empty))
     ((fiber-oneshot? ch) (fiber-oneshot-try-recv! ch empty))
     ((fiber-watch-receiver? ch) (%fwatch-try-recv! ch empty))
@@ -303,6 +306,10 @@
      (fiber-unix-stream-closed? ch))
     ((fiber-unix-listener? ch)
      (fiber-unix-listener-closed? ch))
+    ((fiber-fd-stream? ch)
+     (fiber-fd-stream-closed? ch))
+    ((fiber-stream-reader? ch)
+     (fiber-stream-reader-closed? ch))
     ((fiber-unbounded-channel? ch)
      (or (not (lf-queue-empty? (%uch-q ch)))
          (let ((s (%fxatom-load-seq (%uch-state ch))))
@@ -388,6 +395,17 @@
             ((fiber-unix-listener? ch)
              (let ((seen-gen (if io-gens (vector-ref io-gens (vector-ref reg 2)) -1)))
                (if (%io-sel-register! (%funixl-sched ch) (%funixl-fd ch) #f seen-gen (%funixl-closed ch) entry)
+                   (loop (cdr rs) (cons reg done))
+                   done)))
+            ((fiber-fd-stream? ch)
+             (let ((seen-gen (if io-gens (vector-ref io-gens (vector-ref reg 2)) -1)))
+               (if (%io-sel-register! (%ffds-sched ch) (%ffds-fd ch) #f seen-gen (%ffds-closed ch) entry)
+                   (loop (cdr rs) (cons reg done))
+                   done)))
+            ((fiber-stream-reader? ch)
+             (let ((seen-gen (if io-gens (vector-ref io-gens (vector-ref reg 2)) -1)))
+               (if (and (fx= (%fxatom-load-acq (%fstrr-fd-closed ch)) 0)
+                        (%io-sel-register! (%fstrr-sched ch) (%fstrr-fd ch) #f seen-gen (%fstrr-half-closed ch) entry))
                    (loop (cdr rs) (cons reg done))
                    done)))
             ((fiber-unbounded-channel? ch)
@@ -539,6 +557,10 @@
              (%io-sel-unregister! (%funixs-sched ch) (%funixs-fd ch) #f entry))
             ((fiber-unix-listener? ch)
              (%io-sel-unregister! (%funixl-sched ch) (%funixl-fd ch) #f entry))
+            ((fiber-fd-stream? ch)
+             (%io-sel-unregister! (%ffds-sched ch) (%ffds-fd ch) #f entry))
+            ((fiber-stream-reader? ch)
+             (%io-sel-unregister! (%fstrr-sched ch) (%fstrr-fd ch) #f entry))
             ((fiber-unbounded-channel? ch)
              (let ((lock (%uch-rx-lock ch)))
                (%spin-lock! lock)
@@ -1062,7 +1084,11 @@
                         ((fiber-unix-stream? ch)
                          (vector-set! io-gens idx (%io-peek-gen-acq (%funixs-sched ch) (%funixs-fd ch) #f)))
                         ((fiber-unix-listener? ch)
-                         (vector-set! io-gens idx (%io-peek-gen-acq (%funixl-sched ch) (%funixl-fd ch) #f)))))
+                         (vector-set! io-gens idx (%io-peek-gen-acq (%funixl-sched ch) (%funixl-fd ch) #f)))
+                        ((fiber-fd-stream? ch)
+                         (vector-set! io-gens idx (%io-peek-gen-acq (%ffds-sched ch) (%ffds-fd ch) #f)))
+                        ((fiber-stream-reader? ch)
+                         (vector-set! io-gens idx (%io-peek-gen-acq (%fstrr-sched ch) (%fstrr-fd ch) #f)))))
                   (let ((v (%select-try-recv! ch %SEL-EMPTY)))
                     (if (not (eq? v %SEL-EMPTY))
                         (values idx v)
@@ -1136,7 +1162,9 @@
                               (fiber-tcp-stream? ch)
                               (fiber-udp-socket? ch)
                               (fiber-unix-listener? ch)
-                              (fiber-unix-stream? ch))
+                              (fiber-unix-stream? ch)
+                              (fiber-fd-stream? ch)
+                              (fiber-stream-reader? ch))
                           (set! has-io? #t))
                          ((and (not (fiber-channel? ch))
                                (not (fiber-unbounded-channel? ch))

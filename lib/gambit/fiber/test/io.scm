@@ -1081,4 +1081,171 @@
     workers: w))
  '(1 4))
 
+;; 11. Managed Async Pipe/FD Stream (`fiber-fd-stream` / `fiber-pipe-streams`, 18th
+;;     `fiber-select` endpoint), Zero-dup Refcounted Full-Duplex Stream Split
+;;     (`fiber-tcp-split` / `fiber-unix-split` -> `fiber-stream-reader` 19th select
+;;     endpoint + `fiber-stream-writer`), and `SO_REUSEPORT` multi-listener binding
+(for-each
+ (lambda (w)
+   (run-fibers
+    (lambda ()
+      ;; 11a. fiber-pipe-streams: readv/writev + native fiber-select + close drain
+      (call-with-values
+       (lambda () (fiber-pipe-streams))
+       (lambda (pr pw)
+         (test-equal #t (fiber-fd-stream? pr))
+         (test-equal #t (fiber-fd-stream? pw))
+         (test-equal #t (fx>= (fiber-fd-stream-fd pr) 0))
+         (test-equal #f (fiber-fd-stream-closed? pr))
+         (with-fiber-fd-stream
+          pr
+          (lambda (r)
+            (with-fiber-fd-stream
+             pw
+             (lambda (wr)
+               (let ((tx (vector (u8vector 1 2 3) (u8vector 4 5)))
+                     (rx (vector (make-u8vector 3 0) (make-u8vector 2 0))))
+                 (with-nursery
+                  (lambda (nu)
+                    (fiber-spawn
+                     (lambda ()
+                       (fiber-sleep! 0.005)
+                       (fiber-fd-stream-write-all! wr (u8vector 80 73 80 69) 0 4 5.0 'to))
+                     nu)
+                    ;; 18th fiber-select endpoint: fiber-fd-stream!
+                    (let ((got (fiber-select
+                                (recv: r (bs) bs)
+                                (timeout: 5.0 'to))))
+                      (test-equal (u8vector 80 73 80 69) got))))
+                  ;; Vectored readv/writev over managed pipe streams
+                  (with-nursery
+                   (lambda (nu)
+                     (let ((rt (fiber-async (lambda () (fiber-fd-stream-readv! r rx 5.0 'to)) nu)))
+                       (test-equal 5 (fiber-fd-stream-writev! wr tx 5.0 'to))
+                       (test-equal 5 (fiber-await rt))
+                       (test-equal tx rx)))))))
+            ;; Writer closed -> reader select sees peer EOF (#!eof)
+            (let ((eof-r (fiber-select (recv: r (bs) bs) (timeout: 5.0 'to))))
+              (test-equal #t (eof-object? eof-r)))))
+         (test-equal #t (fiber-fd-stream-closed? pr))
+         (test-equal #t (fiber-fd-stream-closed? pw))))
+
+      ;; 11b. fiber-tcp-split: independent full-duplex reader/writer fibers,
+      ;;      writer double-close MUST NOT close active reader, 19th select endpoint!
+      (with-fiber-tcp-listener
+       "127.0.0.1" 0
+       (lambda (ln)
+         (let ((port (fiber-tcp-listener-port ln)))
+           (with-nursery
+            (lambda (nu)
+              (let ((srv (fiber-async
+                          (lambda ()
+                            (with-fiber-tcp-stream
+                             (fiber-tcp-accept! ln 5.0 'to)
+                             (lambda (s)
+                               ;; Echo everything until peer writer closes (EOF), then send final "END"
+                               (let ((b (make-u8vector 64 0)))
+                                 (let lp ((tot 0))
+                                   (let ((n (fiber-tcp-read! s b tot 64 5.0 'to)))
+                                     (if (and (fixnum? n) (fx> n 0))
+                                         (lp (fx+ tot n))
+                                         (begin
+                                           (test-equal 8 tot)
+                                           (fiber-tcp-write-all! s (u8vector 69 78 68) 0 3 5.0 'to)
+                                           'srv-split-ok))))))))
+                          nu)))
+                (call-with-values
+                 (lambda () (fiber-tcp-split (fiber-tcp-connect! "127.0.0.1" port 5.0 'to)))
+                 (lambda (rd wr)
+                   (test-equal #t (fiber-stream-reader? rd))
+                   (test-equal #t (fiber-stream-writer? wr))
+                   (with-fiber-stream-reader
+                    rd
+                    (lambda (r)
+                      (with-fiber-stream-writer
+                       wr
+                       (lambda (w2)
+                         (test-equal 4 (fiber-stream-write-all! w2 (u8vector 1 2 3 4) 0 4 5.0 'to))
+                         (test-equal 4 (fiber-stream-writev! w2 (vector (u8vector 5 6) (u8vector 7 8)) 5.0 'to))))
+                      ;; Writer closed once by with-fiber-stream-writer; call duplicate close!
+                      (fiber-stream-writer-close! wr)
+                      (test-equal #t (fiber-stream-writer-closed? wr))
+                      ;; Reader MUST STILL BE OPEN and receive server's "END" via 19th select endpoint!
+                      (test-equal #f (fiber-stream-reader-closed? r))
+                      (let ((got (fiber-select
+                                  (recv: r (bs) bs)
+                                  (timeout: 5.0 'to))))
+                        (test-equal (u8vector 69 78 68) got))))
+                   (test-equal #t (fiber-stream-reader-closed? rd))))
+                (test-equal 'srv-split-ok (fiber-await srv)))))))
+       128)
+
+      ;; 11c. fiber-unix-split: concurrent writer + reader half close on Unix domain stream
+      (let ((upath (string-append "/tmp/gf-unix-sp-"
+                                  (number->string w) "-"
+                                  (number->string (inexact->exact (floor (* (real-time) 10000))))
+                                  ".sock")))
+        (with-exception-catcher (lambda (_) #!void) (lambda () (delete-file upath)))
+        (with-fiber-unix-listener
+         upath
+         (lambda (ln)
+           (with-nursery
+            (lambda (nu)
+              (let ((srv (fiber-async
+                          (lambda ()
+                            (with-fiber-unix-stream
+                             (fiber-unix-accept! ln 5.0 'to)
+                             (lambda (s)
+                               (let ((b (make-u8vector 4 0)))
+                                 (test-equal 4 (fiber-unix-read-exact! s b 0 4 5.0 'to))
+                                 (fiber-unix-write-all! s b 0 4 5.0 'to)))))
+                          nu)))
+                (call-with-values
+                 (lambda () (fiber-unix-split (fiber-unix-connect! upath 5.0 'to)))
+                 (lambda (rd wr)
+                   (with-nursery
+                    (lambda (sn)
+                      (let ((rt (fiber-async
+                                 (lambda ()
+                                   (with-fiber-stream-reader
+                                    rd
+                                    (lambda (r)
+                                      (let ((b (make-u8vector 4 0)))
+                                        (test-equal 4 (fiber-stream-read-exact! r b 0 4 5.0 'to))
+                                        b))))
+                                 sn)))
+                        (with-fiber-stream-writer
+                         wr
+                         (lambda (w2)
+                           (test-equal 4 (fiber-stream-write-all! w2 (u8vector 11 22 33 44) 0 4 5.0 'to))))
+                        (test-equal (u8vector 11 22 33 44) (fiber-await rt))))))
+                 )
+                (fiber-await srv)))))
+         128)
+        (test-equal #f (file-exists? upath)))
+
+      ;; 11d. SO_REUSEPORT multi-listener TCP & UDP binding on identical port
+      (with-fiber-tcp-listener
+       "127.0.0.1" 0
+       (lambda (ln1)
+         (let ((p (fiber-tcp-listener-port ln1)))
+           (with-fiber-tcp-listener
+            "127.0.0.1" p
+            (lambda (ln2)
+              (test-equal p (fiber-tcp-listener-port ln2)))
+            128 #t)))
+       128 #t)
+      (with-fiber-udp-socket
+       "127.0.0.1" 0
+       (lambda (u1)
+         (let ((p (fiber-udp-socket-port u1)))
+           (with-fiber-udp-socket
+            "127.0.0.1" p
+            (lambda (u2)
+              (test-equal p (fiber-udp-socket-port u2)))
+            #t)))
+       #t))
+    workers: w))
+ '(1 4))
+
 ;;;============================================================================

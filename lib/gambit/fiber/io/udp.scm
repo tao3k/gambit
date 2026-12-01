@@ -32,14 +32,14 @@
           (%objbox-store-rel! box (cons ip-s32 s))
           s))))
 
-(define (fiber-udp-bind host port)
+(define (fiber-udp-bind host port #!optional (reuseport? #f))
   (if (not (string? host))
       (error "fiber-udp-bind: expected host string" host))
   (if (or (not (fixnum? port)) (fx< port 0) (fx> port 65535))
       (error "fiber-udp-bind: expected port 0..65535" port))
   (let* ((ctx (%current-wctx))
          (sched (%wctx-sched ctx))
-         (res (%io-c-udp-bind host port))
+         (res (%io-c-udp-bind host port reuseport?))
          (fd (s32vector-ref res 0))
          (bport (s32vector-ref res 1)))
     (if (fx< fd 0)
@@ -268,10 +268,10 @@
                  #!eof
                  (error "fiber-udp-recv-from!: recvfrom failed" (fx- -2 n)))))))))
 
-(define (with-fiber-udp-socket host port proc)
+(define (with-fiber-udp-socket host port proc #!optional (reuseport? #f))
   (if (not (procedure? proc))
       (error "with-fiber-udp-socket: expected procedure" proc))
-  (let ((sock (fiber-udp-bind host port)))
+  (let ((sock (fiber-udp-bind host port reuseport?)))
     (with-finally
      (lambda () (proc sock))
      (lambda () (fiber-udp-close! sock)))))

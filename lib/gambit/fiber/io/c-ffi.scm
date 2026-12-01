@@ -241,19 +241,27 @@
     s))
 
 ;; Non-blocking socket & pipe C primitives (instant O_NONBLOCK syscalls)
-(define (%io-c-tcp-listen host port backlog)
+(define (%io-c-tcp-listen host port backlog reuseport?)
   (macro-if-c-compiled
    (let ((res-vec (make-s32vector 2 -1)))
      (##c-code
       "const char *___host = ___CAST(const char*, ___BODY_AS(___ARG1, ___tU8VECTOR));
        int ___port = ___INT(___ARG2);
        int ___backlog = ___INT(___ARG3);
-       ___S32 *___out = ___CAST(___S32*, ___BODY_AS(___ARG4, ___tS32VECTOR));
+       int ___reusep = (___ARG4 != ___FAL);
+       ___S32 *___out = ___CAST(___S32*, ___BODY_AS(___ARG5, ___tS32VECTOR));
        ___out[0] = -1; ___out[1] = 0;
        int ___fd = socket(AF_INET, SOCK_STREAM, 0);
        if (___fd >= 0) {
          int ___one = 1;
          (void)setsockopt(___fd, SOL_SOCKET, SO_REUSEADDR, &___one, sizeof(___one));
+#ifdef SO_REUSEPORT
+         if (___reusep) {
+           (void)setsockopt(___fd, SOL_SOCKET, SO_REUSEPORT, &___one, sizeof(___one));
+         }
+#else
+         (void)___reusep;
+#endif
          struct sockaddr_in ___addr;
          memset(&___addr, 0, sizeof(___addr));
          ___addr.sin_family = AF_INET;
@@ -284,7 +292,7 @@
        }
        ___RESULT = ___VOID;"
       (%io-string->c-u8 host)
-      port backlog res-vec)
+      port backlog reuseport? res-vec)
      res-vec)
    (make-s32vector 2 -1)))
 
@@ -603,18 +611,26 @@
    (make-s32vector 2 -1)))
 
 ;; Non-blocking UDP socket C primitives (bind, sendto, recvfrom)
-(define (%io-c-udp-bind host port)
+(define (%io-c-udp-bind host port reuseport?)
   (macro-if-c-compiled
    (let ((res-vec (make-s32vector 2 -1)))
      (##c-code
       "const char *___host = ___CAST(const char*, ___BODY_AS(___ARG1, ___tU8VECTOR));
        int ___port = ___INT(___ARG2);
-       ___S32 *___out = ___CAST(___S32*, ___BODY_AS(___ARG3, ___tS32VECTOR));
+       int ___reusep = (___ARG3 != ___FAL);
+       ___S32 *___out = ___CAST(___S32*, ___BODY_AS(___ARG4, ___tS32VECTOR));
        ___out[0] = -1; ___out[1] = 0;
        int ___fd = socket(AF_INET, SOCK_DGRAM, 0);
        if (___fd >= 0) {
          int ___one = 1;
          (void)setsockopt(___fd, SOL_SOCKET, SO_REUSEADDR, &___one, sizeof(___one));
+#ifdef SO_REUSEPORT
+         if (___reusep) {
+           (void)setsockopt(___fd, SOL_SOCKET, SO_REUSEPORT, &___one, sizeof(___one));
+         }
+#else
+         (void)___reusep;
+#endif
          struct sockaddr_in ___addr;
          memset(&___addr, 0, sizeof(___addr));
          ___addr.sin_family = AF_INET;
@@ -643,7 +659,7 @@
          }
        }
        ___RESULT = ___VOID;"
-      (%io-string->c-u8 host) port res-vec)
+      (%io-string->c-u8 host) port reuseport? res-vec)
      res-vec)
    (make-s32vector 2 -1)))
 
