@@ -3089,6 +3089,16 @@ case "$target_os" in
       fi
     fi ;;
 esac
+
+# Avoid quadratic GCC DWARF pass_variable_tracking blowups on large generated
+# single-host functions when compiled with -O* -g; preserves full -g line/symbol
+# debug info and generates identical machine code.
+if test "$C_COMP_GNUC" = yes -a "$C_COMP_CLANG" != yes -a "$C_COMP_LLVM" != yes; then
+  AC_CHECK_C_COMPILER_OPT([-fno-var-tracking], [GAMBIT_NO_VAR_TRACKING_ACCEPTED], [ -Werror])
+  if test "$GAMBIT_NO_VAR_TRACKING_ACCEPTED" != ""; then
+    FLAGS_OBJ_DYN="$FLAGS_OBJ_DYN -fno-var-tracking"
+  fi
+fi
 FLAGS_OBJ="$FLAGS_OBJ $FLAGS_OBJ_DYN $FLAGS_OBJ_DYN_LIB_EXE"
 FLAGS_DYN="$FLAGS_DYN $FLAGS_OBJ_DYN $FLAGS_OBJ_DYN_LIB_EXE $FLAGS_DYN_LIB"
 FLAGS_LIB="$FLAGS_LIB $FLAGS_OBJ_DYN_LIB_EXE $FLAGS_DYN_LIB"

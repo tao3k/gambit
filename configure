@@ -871,6 +871,7 @@ FLAGS_EXE
 FLAGS_LIB
 FLAGS_DYN
 FLAGS_OBJ
+GAMBIT_NO_VAR_TRACKING_ACCEPTED
 GAMBIT_MACRO_COMPACT_ACCEPTED
 DASH_b
 DASH_OPT_IEEE_NaN_inf_ON
@@ -15195,6 +15196,60 @@ GAMBIT_MACRO_COMPACT_ACCEPTED="$ac_cv_GAMBIT_MACRO_COMPACT_ACCEPTED"
       fi
     fi ;;
 esac
+
+# Avoid quadratic GCC DWARF pass_variable_tracking blowups on large generated
+# single-host functions when compiled with -O* -g; preserves full -g line/symbol
+# debug info and generates identical machine code.
+if test "$C_COMP_GNUC" = yes -a "$C_COMP_CLANG" != yes -a "$C_COMP_LLVM" != yes; then
+  { printf '%s\n' "$as_me:${as_lineno-$LINENO}: checking whether $C_COMPILER accepts -fno-var-tracking" >&5
+printf %s "checking whether $C_COMPILER accepts -fno-var-tracking... " >&6; }
+if test ${ac_cv_GAMBIT_NO_VAR_TRACKING_ACCEPTED+y}
+then :
+  printf %s "(cached) " >&6
+else case e in #(
+  e)
+rm -f conftest.$ac_ext
+cat >conftest.$ac_ext <<_ACEOF
+#line $LINENO "configure"
+int
+main ()
+{
+  return 0;
+}
+_ACEOF
+ac_test_CFLAGS=${CFLAGS+set}
+ac_test_CXXFLAGS=${CXXFLAGS+set}
+ac_save_CFLAGS=$CFLAGS
+ac_save_CXXFLAGS=$CXXFLAGS
+CFLAGS="-fno-var-tracking -Werror"
+CXXFLAGS="-fno-var-tracking -Werror"
+if { (eval echo "$as_me:$LINENO: \"$ac_link\"") >&5
+  (eval $ac_link) 2>&5
+  ac_status=$?
+  echo "$as_me:$LINENO: \$? = $ac_status" >&5
+  (exit $ac_status); }; then
+  ac_cv_GAMBIT_NO_VAR_TRACKING_ACCEPTED=" -fno-var-tracking"
+else
+  ac_cv_GAMBIT_NO_VAR_TRACKING_ACCEPTED=""
+fi
+if test "$ac_test_CFLAGS" = set; then
+  CFLAGS=$ac_save_CFLAGS
+fi
+if test "$ac_test_CXXFLAGS" = set; then
+  CXXFLAGS=$ac_save_CXXFLAGS
+fi
+ ;;
+esac
+fi
+{ printf '%s\n' "$as_me:${as_lineno-$LINENO}: result: $ac_cv_GAMBIT_NO_VAR_TRACKING_ACCEPTED" >&5
+printf '%s\n' "$ac_cv_GAMBIT_NO_VAR_TRACKING_ACCEPTED" >&6; }
+GAMBIT_NO_VAR_TRACKING_ACCEPTED="$ac_cv_GAMBIT_NO_VAR_TRACKING_ACCEPTED"
+
+
+  if test "$GAMBIT_NO_VAR_TRACKING_ACCEPTED" != ""; then
+    FLAGS_OBJ_DYN="$FLAGS_OBJ_DYN -fno-var-tracking"
+  fi
+fi
 FLAGS_OBJ="$FLAGS_OBJ $FLAGS_OBJ_DYN $FLAGS_OBJ_DYN_LIB_EXE"
 FLAGS_DYN="$FLAGS_DYN $FLAGS_OBJ_DYN $FLAGS_OBJ_DYN_LIB_EXE $FLAGS_DYN_LIB"
 FLAGS_LIB="$FLAGS_LIB $FLAGS_OBJ_DYN_LIB_EXE $FLAGS_DYN_LIB"
