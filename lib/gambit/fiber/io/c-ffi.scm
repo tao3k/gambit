@@ -96,7 +96,7 @@
      } else {
        int ___ns = ___r->num_shards;
        int ___si = (___ns <= 1) ? 0 : (int)((unsigned int)___INT(___ARG2) % (unsigned int)___ns);
-       ___RESULT = (__atomic_load_n(&___r->shards[___si].driver_locked, __ATOMIC_RELAXED) == 0u) ? ___TRU : ___FAL;
+       ___RESULT = (__atomic_load_n(&___r->shards[___si].nowait_locked, __ATOMIC_RELAXED) == 0u) ? ___TRU : ___FAL;
      }"
     ptr-vec wid)
    #f))

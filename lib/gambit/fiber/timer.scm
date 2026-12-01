@@ -476,15 +476,19 @@
                         (if thr (thread-join! thr))))
                   (jlp (fx+ i 1)))))))))
 
-(define (%sleep-park-cont! raw-k seconds)
-  (let* ((ctx (%current-wctx))
-         (sched (%wctx-sched ctx))
+(define (%sleep-park-on-sched! ctx raw-k seconds)
+  (let* ((sched (%wctx-sched ctx))
          (tc (%get-tc))
          (fk (%alloc-fk! ctx raw-k tc #!void)))
     (%nursery-flush! ctx)
     (if tc (%set-tc! #f))
     (%timer-schedule-rel! sched seconds 'sleep fk)
     (%sched-switch-next! ctx)))
+
+(define (%sleep-park-cont! raw-k seconds)
+  (let ((ctx (%current-wctx)))
+    (##continuation-graft-no-winding
+     (%wctx-sched-k ctx) %sleep-park-on-sched! ctx raw-k seconds)))
 
 ;; Non-blocking fiber sleep: parks only the calling fiber on the calling
 ;; worker's lazy min-heap timer shard without blocking any OS carrier thread.

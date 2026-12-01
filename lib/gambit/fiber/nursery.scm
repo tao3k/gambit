@@ -130,10 +130,12 @@
     (%fxatom-inc-owner-rel! (%wctx-completed cur-ctx))
     (%worker-dispatch cur-ctx 0)))
 
-;; Zero-closure multi-arg continuation receiver for nursery join park
-(define (%park-nursery-cont! raw-k n)
-  (let* ((ctx (%current-wctx))
-         (tc (%get-tc))
+;; Zero-closure multi-arg continuation receiver for nursery join park.
+;; Grafts onto the clean carrier trampoline before publishing `raw-k` so a
+;; concurrent child completion cannot reclaim `raw-k`'s stack span while this
+;; carrier is still executing below its break frame.
+(define (%park-nursery-on-sched! ctx raw-k n)
+  (let* ((tc (%get-tc))
          (fk (%alloc-fk! ctx raw-k tc #!void))
          (lock (%nursery-lock n))
          (wake-now? #f))
@@ -147,6 +149,11 @@
     (if wake-now?
         (%sched-push-lifo! ctx fk))
     (%sched-switch-next! ctx)))
+
+(define (%park-nursery-cont! raw-k n)
+  (let ((ctx (%current-wctx)))
+    (##continuation-graft-no-winding
+     (%wctx-sched-k ctx) %park-nursery-on-sched! ctx raw-k n)))
 
 ;; Idempotent nursery teardown: flushes batched credits on the current carrier,
 ;; drops the parent's initial credit, parks until every spawned child finishes,

@@ -72,8 +72,10 @@ typedef struct {
   int wake_w;
   uint32_t has_armed; /* monotonic 0 -> 1 before first FD ADD on this shard */
   char pad0[112];
-  uint32_t driver_locked;
+  uint32_t driver_locked; /* exclusive blocking driver lease (owns wait_fds/wait_masks) */
   char pad1[124];
+  uint32_t nowait_locked; /* decoupled non-blocking kevent(0)/epoll_wait(0) lease */
+  char pad1b[124];
   uint32_t driver_sleeping;
   char pad2[124];
   int32_t wait_fds[FIBER_IO_EVENT_BATCH];
@@ -266,12 +268,13 @@ static void fiber_io_reactor_destroy(fiber_io_reactor_t *r) {
 static inline int fiber_io_poll_one_shard_nowait(fiber_io_reactor_t *r, fiber_io_shard_t *sh,
                                                  int32_t *out_fds, int32_t *out_masks, int max_n) {
   if (__atomic_load_n(&sh->has_armed, __ATOMIC_ACQUIRE) == 0u) return 0;
-  if (__atomic_load_n(&sh->driver_locked, __ATOMIC_RELAXED) != 0u) return 0;
+  if (__atomic_load_n(&sh->nowait_locked, __ATOMIC_RELAXED) != 0u) return 0;
   uint32_t expected = 0u;
-  if (!__atomic_compare_exchange_n(&sh->driver_locked, &expected, 1u, 0, __ATOMIC_ACQUIRE, __ATOMIC_RELAXED)) {
+  if (!__atomic_compare_exchange_n(&sh->nowait_locked, &expected, 1u, 0, __ATOMIC_ACQUIRE, __ATOMIC_RELAXED)) {
     return 0;
   }
   int n = 0;
+  int saw_wake = 0;
 #ifdef FIBER_IO_KQUEUE
   struct kevent evs[FIBER_IO_EVENT_BATCH];
   struct timespec zts;
@@ -280,12 +283,16 @@ static inline int fiber_io_poll_one_shard_nowait(fiber_io_reactor_t *r, fiber_io
   int nev = kevent(sh->poll_fd, NULL, 0, evs, max_n, &zts);
   for (int i = 0; i < nev; i++) {
 #ifdef EVFILT_USER
-    if (evs[i].filter == EVFILT_USER) continue;
+    if (evs[i].filter == EVFILT_USER) {
+      saw_wake = 1;
+      continue;
+    }
 #endif
     int fd = (int)evs[i].ident;
     if (sh->wake_r >= 0 && fd == sh->wake_r) {
       char drain_buf[64];
       while (read(sh->wake_r, drain_buf, sizeof(drain_buf)) > 0) {}
+      saw_wake = 1;
       continue;
     }
     int m = 0;
@@ -308,6 +315,7 @@ static inline int fiber_io_poll_one_shard_nowait(fiber_io_reactor_t *r, fiber_io
     if (fd == sh->wake_r) {
       char drain_buf[64];
       while (read(sh->wake_r, drain_buf, sizeof(drain_buf)) > 0) {}
+      saw_wake = 1;
       continue;
     }
     int m = 0;
@@ -323,7 +331,10 @@ static inline int fiber_io_poll_one_shard_nowait(fiber_io_reactor_t *r, fiber_io
     }
   }
 #endif
-  __atomic_store_n(&sh->driver_locked, 0u, __ATOMIC_RELEASE);
+  if (saw_wake && __atomic_load_n(&sh->driver_sleeping, __ATOMIC_SEQ_CST) != 0u) {
+    fiber_io_shard_wake(sh);
+  }
+  __atomic_store_n(&sh->nowait_locked, 0u, __ATOMIC_RELEASE);
   return n;
 }
 
