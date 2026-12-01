@@ -229,7 +229,9 @@
   %ch-clear-tx-wait-bit!
   %ch-drain-closed-or-eof!
   %ch-try-pop-rxfast-c!
+  %ch-try-pop-sel-rxfast-c!
   %ch-try-pop-txfast-c!
+  %ch-sel-wake-vec-entry!
   %vyukov-try-push-c!
   %vyukov-try-push!
   %vyukov-try-pop-c!
@@ -394,6 +396,9 @@
   %select-take-val!
   %ch-reg-recv!
   %ch-recv-ready-or-closed?
+  %select-ch4-park-and-pop-c!
+  %select-ch4-unreg-c!
+  %select-ch4-fast-park-cont!
   %select-ch4-park-cont!
   %select-wait-ch4!
   %select-rr-cursor
