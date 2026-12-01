@@ -948,7 +948,8 @@
        (let ((started2 (make-fiber-oneshot))
              (gate2 (make-fiber-oneshot))
              (sub-res 'unset)
-             (sub-ready (make-fiber-oneshot)))
+             (sub-ready (make-fiber-oneshot))
+             (sub-done (make-fiber-oneshot)))
          (let* ((ta (fiber-pool-submit! pool
                                         (lambda ()
                                           (fiber-oneshot-send! started2 #t)
@@ -965,7 +966,8 @@
                        (with-exception-catcher
                         (lambda (e) 'closed-first)
                         (lambda ()
-                          (fiber-pool-submit-timeout! pool (lambda () 'c) 0.02 'timed-out)))))
+                          (fiber-pool-submit-timeout! pool (lambda () 'c) 0.02 'timed-out))))
+                 (fiber-oneshot-send! sub-done #t))
                nu)
               (fiber-spawn
                (lambda ()
@@ -973,7 +975,7 @@
                  (fiber-sleep! 0.005)
                  (fiber-pool-close! pool))
                nu)
-              (fiber-sleep! 0.035)
+              (fiber-oneshot-recv! sub-done)
               (fiber-oneshot-send! gate2 #t)))
            (test-assert (or (eq? sub-res 'timed-out) (eq? sub-res 'closed-first)))
            (test-equal 'a (fiber-await ta))

@@ -738,6 +738,9 @@
   %io-c-unix-accept-nb
   %io-c-unix-connect-nb
   %io-c-unlink!
+  %io-c-u8-memchr
+  %io-c-u8-memmove!
+  %io-c-u8-slice->string
   %IO-EVENT-BATCH
   %make-io-reactor
   %io-reactor?
@@ -839,6 +842,29 @@
   %funixs-closed
   fiber-unix-stream
   %funix-try-read-chunk!
+  %make-fiber-buf-reader
+  %fbr-inner
+  %fbr-buf
+  %fbr-buf-set!
+  %fbr-pos
+  %fbr-pos-set!
+  %fbr-end
+  %fbr-end-set!
+  %fbr-cap
+  %fbr-cap-set!
+  fiber-buf-reader
+  %make-fiber-buf-writer
+  %fbw-inner
+  %fbw-buf
+  %fbw-len
+  %fbw-len-set!
+  %fbw-cap
+  fiber-buf-writer
+  %io-any-read!
+  %io-any-write!
+  %io-any-write-all!
+  %io-any-shutdown-write!
+  %io-rem-timeout
 ))
 
 (##namespace ("gambit/fiber/scheduler#"

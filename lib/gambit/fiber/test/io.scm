@@ -1248,4 +1248,198 @@
     workers: w))
  '(1 4))
 
+;; 12. High-Throughput Buffered Async I/O (`fiber-buf-reader`, `fiber-buf-writer`),
+;;     SIMD `memchr`/`memmove` Line Scanning, Mid-Line Timeout Zero-Loss Preservation,
+;;     `max-bytes` OOM Guard, `fiber-io-copy!`, and `fiber-io-copy-bidirectional!`
+(for-each
+ (lambda (w)
+   (run-fibers
+    (lambda ()
+      ;; 12a. Buffered reader/writer over TCP with tiny cap=8 (forces compaction + growth),
+      ;;      \r\n + \n + UTF-8 + trailing line without \n + #!eof + max-bytes OOM guard
+      ;;      + mid-line timeout zero-loss preservation + zero-copy large bypass
+      (test-equal #t (with-exception-catcher (lambda (e) #t) (lambda () (make-fiber-buf-reader 'bad) #f)))
+      (test-equal #t (with-exception-catcher (lambda (e) #t) (lambda () (make-fiber-buf-writer 'bad) #f)))
+
+      (with-fiber-tcp-listener
+       "127.0.0.1" 0
+       (lambda (ln)
+         (let ((port (fiber-tcp-listener-port ln))
+               (long-line (make-string 40 #\X))
+               (big-payload (make-u8vector 64 77)))
+           (with-nursery
+            (lambda (nu)
+              (let ((srv (fiber-async
+                          (lambda ()
+                            (with-fiber-tcp-stream
+                             (fiber-tcp-accept! ln 5.0 'to)
+                             (lambda (s)
+                               (let ((br (make-fiber-buf-reader s 8)))
+                                 (test-equal #t (fiber-buf-reader? br))
+                                 (test-equal s (fiber-buf-reader-inner br))
+                                 ;; Line 1 (\r\n) and Line 2 (\n) and Line 3 (40B > cap=8 -> grow!)
+                                 (test-equal "hello" (fiber-buf-read-line! br #f 5.0 'to))
+                                 (test-equal "world" (fiber-buf-read-line! br #f 5.0 'to))
+                                 (test-equal long-line (fiber-buf-read-line! br #f 5.0 'to))
+                                 ;; Mid-line timeout MUST preserve partial "part-" bytes (zero loss!)
+                                 (test-equal 'mid-to (fiber-buf-read-line! br #f 0.02 'mid-to))
+                                 (test-equal 5 (fiber-buf-reader-buffered br))
+                                 ;; Next call completes the full line "part-done"
+                                 (test-equal "part-done" (fiber-buf-read-line! br #f 5.0 'to))
+                                 ;; UTF-8 line round-trip
+                                 (test-equal "caf\x00e9;" (fiber-buf-read-line! br #f 5.0 'to))
+                                 ;; max-bytes OOM guard rejects 12B line when limit=6 without corrupting buf!
+                                 (test-equal #t
+                                   (with-exception-catcher
+                                    (lambda (e) #t)
+                                    (lambda () (fiber-buf-read-line! br 6 5.0 'to) #f)))
+                                 ;; Same line still intact and readable with sufficient limit!
+                                 (test-equal "over-max-len" (fiber-buf-read-line! br 32 5.0 'to))
+                                 ;; Custom delimiter read-until! (comma = 44)
+                                 (test-equal (u8vector 65 66 44) (fiber-buf-read-until! br 44 16 5.0 'to))
+                                 ;; Large zero-copy read-exact! bypass
+                                 (let ((got-big (make-u8vector 64 0)))
+                                   (test-equal 64 (fiber-buf-read-exact! br got-big 0 64 5.0 'to))
+                                   (test-equal big-payload got-big))
+                                 ;; Trailing line without \n before EOF, then clean #!eof
+                                 (test-equal "tail-no-nl" (fiber-buf-read-line! br #f 5.0 'to))
+                                 (test-equal #t (eof-object? (fiber-buf-read-line! br #f 5.0 'to)))
+                                 'srv-buf-ok))))
+                          nu)))
+                (with-fiber-tcp-stream
+                 (fiber-tcp-connect! "127.0.0.1" port 5.0 'to)
+                 (lambda (c)
+                   (with-fiber-buf-writer
+                    c
+                    (lambda (bw)
+                      (test-equal #t (fiber-buf-writer? bw))
+                      (test-equal c (fiber-buf-writer-inner bw))
+                      (fiber-buf-write-string! bw "hello\r\nworld\n")
+                      (fiber-buf-write-string! bw long-line)
+                      (fiber-buf-write-string! bw "\npart-")
+                      (fiber-buf-flush! bw)
+                      (test-equal 0 (fiber-buf-writer-buffered bw))
+                      ;; Pause so server hits mid-line timeout on "part-"
+                      (fiber-sleep! 0.05)
+                      (fiber-buf-write-string! bw "done\ncaf\x00e9;\nover-max-len\nAB,")
+                      (fiber-buf-flush! bw)
+                      ;; Large write >= cap=16 hits zero-copy bypass
+                      (test-equal 64 (fiber-buf-write! bw big-payload 0 64 5.0 'to))
+                      ;; Trailing bytes flushed automatically by with-fiber-buf-writer!
+                      (fiber-buf-write-string! bw "tail-no-nl"))
+                    16)))
+                (test-equal 'srv-buf-ok (fiber-await srv)))))))
+       128)
+
+      ;; 12b. fiber-io-copy! from pre-buffered fiber-buf-reader -> fiber-fd-stream pipe
+      (call-with-values
+       (lambda () (fiber-pipe-streams))
+       (lambda (p1r p1w)
+         (call-with-values
+          (lambda () (fiber-pipe-streams))
+          (lambda (p2r p2w)
+            (let ((payload (make-u8vector 25000 0)))
+              (let lp ((i 0))
+                (if (fx< i 25000)
+                    (begin (u8vector-set! payload i (fxand (fx* i 13) 255)) (lp (fx+ i 1)))))
+              (with-nursery
+               (lambda (nu)
+                 (let ((w-t (fiber-async
+                             (lambda ()
+                               (with-fiber-fd-stream
+                                p1w
+                                (lambda (w1)
+                                  (fiber-fd-stream-write-all! w1 (u8vector 1 2 3 4) 0 4 5.0 'to)
+                                  (fiber-fd-stream-write-all! w1 payload 0 25000 5.0 'to))))
+                             nu))
+                       (c-t (fiber-async
+                             (lambda ()
+                               (with-fiber-fd-stream
+                                p1r
+                                (lambda (r1)
+                                  (with-fiber-fd-stream
+                                   p2w
+                                   (lambda (w2)
+                                     (let ((br (make-fiber-buf-reader r1 512))
+                                           (hdr (make-u8vector 4 0)))
+                                       ;; Pre-fill br and consume only 4-byte header
+                                       (test-equal 4 (fiber-buf-read-exact! br hdr 0 4 5.0 'to))
+                                       (test-equal (u8vector 1 2 3 4) hdr)
+                                       ;; Remaining pre-buffered bytes + rest of pipe copied intact!
+                                       (fiber-io-copy! br w2 1024)))))))
+                             nu)))
+                   (with-fiber-fd-stream
+                    p2r
+                    (lambda (r2)
+                      (let ((out (make-u8vector 25000 0)))
+                        (test-equal 25000 (fiber-fd-stream-read-exact! r2 out 0 25000 5.0 'to))
+                        (test-equal payload out))))
+                   (fiber-await w-t)
+                   (test-equal 25000 (fiber-await c-t))))))))))
+
+      ;; 12c. fiber-io-copy-bidirectional! TCP proxy: asymmetric SHUT_WR propagation
+      ;;      and borrowed unclosed stream invariant
+      (with-fiber-tcp-listener
+       "127.0.0.1" 0
+       (lambda (backend-ln)
+         (with-fiber-tcp-listener
+          "127.0.0.1" 0
+          (lambda (proxy-ln)
+            (let ((bport (fiber-tcp-listener-port backend-ln))
+                  (pport (fiber-tcp-listener-port proxy-ln))
+                  (req (make-u8vector 4096 65))
+                  (rep (make-u8vector 8192 90)))
+              (with-nursery
+               (lambda (nu)
+                 ;; Backend: read until peer SHUT_WR EOF, verify 4096B, THEN send 8192B reply!
+                 (let ((backend-t
+                        (fiber-async
+                         (lambda ()
+                           (with-fiber-tcp-stream
+                            (fiber-tcp-accept! backend-ln 5.0 'to)
+                            (lambda (bs)
+                              (let ((in (make-u8vector 4096 0)))
+                                (test-equal 4096 (fiber-tcp-read-exact! bs in 0 4096 5.0 'to))
+                                (test-equal req in)
+                                ;; Next read MUST see EOF (0) from proxy's propagated SHUT_WR!
+                                (test-equal 0 (fiber-tcp-read! bs (make-u8vector 8) 0 8 5.0 'to))
+                                (fiber-tcp-write-all! bs rep 0 8192 5.0 'to)
+                                'backend-ok))))
+                         nu))
+                       ;; Proxy: copy bidirectionally and assert BOTH streams stay unclosed (borrowed)!
+                       (proxy-t
+                        (fiber-async
+                         (lambda ()
+                           (with-fiber-tcp-stream
+                            (fiber-tcp-accept! proxy-ln 5.0 'to)
+                            (lambda (cli-side)
+                              (with-fiber-tcp-stream
+                               (fiber-tcp-connect! "127.0.0.1" bport 5.0 'to)
+                               (lambda (be-side)
+                                 (call-with-values
+                                  (lambda () (fiber-io-copy-bidirectional! cli-side be-side 1024))
+                                  (lambda (n-ab n-ba)
+                                    (test-equal 4096 n-ab)
+                                    (test-equal 8192 n-ba)
+                                    ;; Borrowed semantics: neither stream closed by copy-bidirectional!
+                                    (test-equal #f (fiber-tcp-stream-closed? cli-side))
+                                    (test-equal #f (fiber-tcp-stream-closed? be-side))
+                                    'proxy-ok)))))))
+                         nu)))
+                   ;; Client: send 4096B, half-close write ('write), then read full 8192B reply!
+                   (with-fiber-tcp-stream
+                    (fiber-tcp-connect! "127.0.0.1" pport 5.0 'to)
+                    (lambda (c)
+                      (test-equal 4096 (fiber-tcp-write-all! c req 0 4096 5.0 'to))
+                      (fiber-tcp-shutdown! c 'write)
+                      (let ((got (make-u8vector 8192 0)))
+                        (test-equal 8192 (fiber-tcp-read-exact! c got 0 8192 5.0 'to))
+                        (test-equal rep got))))
+                   (test-equal 'backend-ok (fiber-await backend-t))
+                   (test-equal 'proxy-ok (fiber-await proxy-t)))))))
+          128))
+       128))
+    workers: w))
+ '(1 4))
+
 ;;;============================================================================

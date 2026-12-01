@@ -919,4 +919,97 @@
     (%io-string->c-u8 path))
    #!void))
 
+;; SIMD libc memchr(3) scan on u8vector[start..end) for target byte (0..255).
+;; Returns matching index (start <= idx < end) or -1 if not found.
+(define (%io-c-u8-memchr u8 start end byte)
+  (macro-if-c-compiled
+   (##c-code
+    "const ___U8 *___base = ___CAST(const ___U8*, ___BODY_AS(___ARG1, ___tU8VECTOR));
+     int ___s = ___INT(___ARG2);
+     int ___e = ___INT(___ARG3);
+     int ___b = ___INT(___ARG4);
+     if (___s >= ___e) {
+       ___RESULT = ___FIX(-1);
+     } else {
+       const void *___p = memchr(___base + ___s, ___b, (size_t)(___e - ___s));
+       ___RESULT = ___p ? ___FIX((int)((const ___U8*)___p - ___base)) : ___FIX(-1);
+     }"
+    u8 start end byte)
+   (let lp ((i start))
+     (cond
+       ((fx>= i end) -1)
+       ((fx= (u8vector-ref u8 i) byte) i)
+       (else (lp (fx+ i 1)))))))
+
+;; Overlap-safe SIMD memmove(3) on u8vector slices.
+(define (%io-c-u8-memmove! dst dst-off src src-off len)
+  (macro-if-c-compiled
+   (##c-code
+    "___U8 *___d = ___CAST(___U8*, ___BODY_AS(___ARG1, ___tU8VECTOR)) + ___INT(___ARG2);
+     const ___U8 *___s = ___CAST(const ___U8*, ___BODY_AS(___ARG3, ___tU8VECTOR)) + ___INT(___ARG4);
+     int ___n = ___INT(___ARG5);
+     if (___n > 0) memmove(___d, ___s, (size_t)___n);
+     ___RESULT = ___VOID;"
+    dst dst-off src src-off len)
+   (if (fx> len 0)
+       (if (and (eq? dst src) (fx> dst-off src-off))
+           (let lp ((i (fx- len 1)))
+             (if (fx>= i 0)
+                 (begin
+                   (u8vector-set! dst (fx+ dst-off i) (u8vector-ref src (fx+ src-off i)))
+                   (lp (fx- i 1)))))
+           (let lp ((i 0))
+             (if (fx< i len)
+                 (begin
+                   (u8vector-set! dst (fx+ dst-off i) (u8vector-ref src (fx+ src-off i)))
+                   (lp (fx+ i 1)))))))))
+
+;; Fast u8vector[start..end) -> Scheme string conversion.
+;; Pure-ASCII fast path fills string directly in C (zero intermediate u8vector);
+;; falls back to R7RS `utf8->string` for multi-byte UTF-8 sequences.
+(define (%io-c-u8-slice->string u8 start end)
+  (macro-if-c-compiled
+   (let ((len (fx- end start)))
+     (if (fx= len 0)
+         ""
+         (let ((ascii? (##c-code
+                        "const ___U8 *___b = ___CAST(const ___U8*, ___BODY_AS(___ARG1, ___tU8VECTOR)) + ___INT(___ARG2);
+                         int ___n = ___INT(___ARG3);
+                         int ___ok = 1;
+                         for (int ___i = 0; ___i < ___n; ___i++) {
+                           if (___b[___i] >= 128) { ___ok = 0; break; }
+                         }
+                         ___RESULT = ___ok ? ___TRU : ___FAL;"
+                        u8 start len)))
+           (if ascii?
+               (let ((s (make-string len)))
+                 (##c-code
+                  "const ___U8 *___b = ___CAST(const ___U8*, ___BODY_AS(___ARG1, ___tU8VECTOR)) + ___INT(___ARG2);
+                   int ___n = ___INT(___ARG3);
+                   for (int ___i = 0; ___i < ___n; ___i++) {
+                     ___STRINGSET(___ARG4, ___FIX(___i), ___CHR(___b[___i]));
+                   }
+                   ___RESULT = ___VOID;"
+                  u8 start len s)
+                 s)
+               (utf8->string u8 start end)))))
+   (utf8->string u8 start end)))
+
+;; Zero-alloc ASCII string -> u8vector[dst-off..) copy in C.
+;; Returns #t if all characters were ASCII (< 128) and copied, #f otherwise.
+(define (%io-c-string-ascii-into-u8! dst dst-off str)
+  (macro-if-c-compiled
+   (##c-code
+    "___U8 *___d = ___CAST(___U8*, ___BODY_AS(___ARG1, ___tU8VECTOR)) + ___INT(___ARG2);
+     int ___n = ___INT(___STRINGLENGTH(___ARG3));
+     int ___ok = 1;
+     for (int ___i = 0; ___i < ___n; ___i++) {
+       ___UCS_4 ___ch = ___ORD(___STRINGREF(___ARG3, ___FIX(___i)));
+       if (___ch >= 128) { ___ok = 0; break; }
+       ___d[___i] = (___U8)___ch;
+     }
+     ___RESULT = ___ok ? ___TRU : ___FAL;"
+    dst dst-off str)
+   #f))
+
 ;;;============================================================================

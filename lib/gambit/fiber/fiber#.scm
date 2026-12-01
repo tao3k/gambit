@@ -371,6 +371,24 @@ fiber-unix-shutdown!
 fiber-unix-split
 with-fiber-unix-listener
 with-fiber-unix-stream
+make-fiber-buf-reader
+fiber-buf-reader?
+fiber-buf-reader-inner
+fiber-buf-reader-buffered
+fiber-buf-read!
+fiber-buf-read-exact!
+fiber-buf-read-until!
+fiber-buf-read-line!
+make-fiber-buf-writer
+fiber-buf-writer?
+fiber-buf-writer-inner
+fiber-buf-writer-buffered
+fiber-buf-write!
+fiber-buf-write-string!
+fiber-buf-flush!
+with-fiber-buf-writer
+fiber-io-copy!
+fiber-io-copy-bidirectional!
 
 make-fiber-oneshot
 fiber-oneshot?
