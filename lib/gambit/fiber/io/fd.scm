@@ -158,4 +158,103 @@
         (%io-c-fd-close! fd)))
   #!void)
 
+;; Managed, lifecycle-safe async FD/Pipe stream endpoint (zero-duplication
+;; delegation to `io/stream.scm` + native zero-syscall `fiber-select` endpoint).
+(define-type fiber-fd-stream
+  id: 8B1F3A70-9C24-4D6B-A5E1-F1B00000003B
+  constructor: %make-fiber-fd-stream
+  predicate: fiber-fd-stream?
+  (fd     %ffds-fd)
+  (sched  %ffds-sched)
+  (closed %ffds-closed)) ;; fxatom: 0=OPEN, 1=CLOSED
+
+(define (make-fiber-fd-stream fd #!optional (mode 'both))
+  (if (or (not (fixnum? fd)) (fx< fd 0))
+      (error "make-fiber-fd-stream: expected non-negative fixnum fd" fd))
+  (let* ((mask (cond
+                 ((eq? mode 'read) 1)
+                 ((eq? mode 'write) 2)
+                 ((eq? mode 'both) 3)
+                 (else (error "make-fiber-fd-stream: expected 'read, 'write, or 'both" mode))))
+         (sched (%wctx-sched (%current-wctx))))
+    (%io-prearm-fd-mask! sched fd mask)
+    (%make-fiber-fd-stream fd sched (%make-fxatom 0))))
+
+(define (fiber-pipe-streams)
+  (let* ((sched (%wctx-sched (%current-wctx)))
+         (v (%io-c-pipe))
+         (rfd (s32vector-ref v 0))
+         (wfd (s32vector-ref v 1)))
+    (if (fx< rfd 0)
+        (error "fiber-pipe-streams: failed to create pipe"))
+    (%io-prearm-fd-mask! sched rfd 1)
+    (%io-prearm-fd-mask! sched wfd 2)
+    (values (%make-fiber-fd-stream rfd sched (%make-fxatom 0))
+            (%make-fiber-fd-stream wfd sched (%make-fxatom 0)))))
+
+(define (fiber-fd-stream-fd s)
+  (if (not (fiber-fd-stream? s))
+      (error "fiber-fd-stream-fd: expected fiber-fd-stream" s))
+  (%ffds-fd s))
+
+(define (fiber-fd-stream-closed? s)
+  (if (not (fiber-fd-stream? s))
+      (error "fiber-fd-stream-closed?: expected fiber-fd-stream" s))
+  (not (fx= (%fxatom-load-acq (%ffds-closed s)) 0)))
+
+(define (fiber-fd-stream-close! s)
+  (if (not (fiber-fd-stream? s))
+      (error "fiber-fd-stream-close!: expected fiber-fd-stream" s))
+  (if (fx= (%fxatom-cas-seq! (%ffds-closed s) 0 1) 0)
+      (%io-close-fd! (%ffds-sched s) (%ffds-fd s)))
+  #!void)
+
+(define (%ffds-try-read-chunk! s empty)
+  (%io-stream-try-read-chunk! (%ffds-fd s) (%ffds-closed s) "fiber-fd-stream-read!" empty))
+
+(define (fiber-fd-stream-read! s u8 #!optional (start 0) (end #f) (timeout-secs #f) (timeout-val #f))
+  (if (not (fiber-fd-stream? s))
+      (error "fiber-fd-stream-read!: expected fiber-fd-stream" s))
+  (%io-stream-read! (%ffds-sched s) (%ffds-fd s) (%ffds-closed s)
+                    u8 start end timeout-secs timeout-val "fiber-fd-stream-read!"))
+
+(define (fiber-fd-stream-read-exact! s u8 #!optional (start 0) (end #f) (timeout-secs #f) (timeout-val #f))
+  (if (not (fiber-fd-stream? s))
+      (error "fiber-fd-stream-read-exact!: expected fiber-fd-stream" s))
+  (%io-stream-read-exact! (%ffds-sched s) (%ffds-fd s) (%ffds-closed s)
+                          u8 start end timeout-secs timeout-val "fiber-fd-stream-read-exact!"))
+
+(define (fiber-fd-stream-readv! s bufs #!optional (timeout-secs #f) (timeout-val #f))
+  (if (not (fiber-fd-stream? s))
+      (error "fiber-fd-stream-readv!: expected fiber-fd-stream" s))
+  (%io-stream-readv! (%ffds-sched s) (%ffds-fd s) (%ffds-closed s)
+                     bufs timeout-secs timeout-val "fiber-fd-stream-readv!"))
+
+(define (fiber-fd-stream-write! s u8 #!optional (start 0) (end #f) (timeout-secs #f) (timeout-val #f))
+  (if (not (fiber-fd-stream? s))
+      (error "fiber-fd-stream-write!: expected fiber-fd-stream" s))
+  (%io-stream-write! (%ffds-sched s) (%ffds-fd s) (%ffds-closed s)
+                     u8 start end timeout-secs timeout-val "fiber-fd-stream-write!" s))
+
+(define (fiber-fd-stream-write-all! s u8 #!optional (start 0) (end #f) (timeout-secs #f) (timeout-val #f))
+  (if (not (fiber-fd-stream? s))
+      (error "fiber-fd-stream-write-all!: expected fiber-fd-stream" s))
+  (%io-stream-write-all! (%ffds-sched s) (%ffds-fd s) (%ffds-closed s)
+                         u8 start end timeout-secs timeout-val "fiber-fd-stream-write-all!" s))
+
+(define (fiber-fd-stream-writev! s bufs #!optional (timeout-secs #f) (timeout-val #f))
+  (if (not (fiber-fd-stream? s))
+      (error "fiber-fd-stream-writev!: expected fiber-fd-stream" s))
+  (%io-stream-writev! (%ffds-sched s) (%ffds-fd s) (%ffds-closed s)
+                      bufs timeout-secs timeout-val "fiber-fd-stream-writev!" s))
+
+(define (with-fiber-fd-stream s proc)
+  (if (not (fiber-fd-stream? s))
+      (error "with-fiber-fd-stream: expected fiber-fd-stream" s))
+  (if (not (procedure? proc))
+      (error "with-fiber-fd-stream: expected procedure" proc))
+  (with-finally
+   (lambda () (proc s))
+   (lambda () (fiber-fd-stream-close! s))))
+
 ;;;============================================================================

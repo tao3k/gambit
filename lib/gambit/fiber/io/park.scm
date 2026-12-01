@@ -58,6 +58,84 @@
           (if (pair? woken-sel) (%wake-select-list! woken-sel)))
         (%io-c-fd-close! fd))))
 
+;; Stripe-locked half-close (`how-mask`: 1=SHUT_RD, 2=SHUT_WR, 3=SHUT_RDWR).
+;; Acquires the exact same per-fd lock stripe as `%io-close-fd!` and re-checks
+;; `closed == 0` under the lock before calling `shutdown(2)`, guaranteeing that
+;; a delayed half-close can NEVER touch a closed or OS-recycled file descriptor.
+(define (%io-shutdown-fd! sched fd closed how-mask who)
+  (let ((ior (%sched-io sched)))
+    (if ior
+        (let ((pvec (%ior-ptr-vec ior))
+              (slk (%io-stripe-lock ior fd))
+              (rc 0)
+              (rf #f)
+              (wf #f)
+              (rsf #f)
+              (woken-fk '())
+              (woken-sel '()))
+          (%spin-lock! slk)
+          (if (fx= (%fxatom-load-acq closed) 0)
+              (begin
+                (set! rc (%io-c-fd-shutdown! fd how-mask))
+                (let ((slot (%io-find-slot-locked ior fd)))
+                  (if slot
+                      (begin
+                        (if (not (fx= (fxand how-mask 1) 0))
+                            (let ((f0 (vector-ref slot 6))
+                                  (sf0 (vector-ref slot 8))
+                                  (rw (vector-ref slot 0))
+                                  (rs (vector-ref slot 2)))
+                              (if f0 (begin (vector-set! slot 6 #f) (set! rf f0)))
+                              (if sf0 (begin (vector-set! slot 8 #f) (set! rsf sf0)))
+                              (if (pair? rw)
+                                  (begin
+                                    (vector-set! slot 0 '())
+                                    (set! woken-fk (%drain-mixed-waiters! rw woken-fk))))
+                              (if (pair? rs)
+                                  (begin
+                                    (vector-set! slot 2 '())
+                                    (set! woken-sel (append rs woken-sel))))
+                              (%io-c-clear-waiter-bit! pvec fd 1)))
+                        (if (not (fx= (fxand how-mask 2) 0))
+                            (let ((f1 (vector-ref slot 7))
+                                  (ww (vector-ref slot 1))
+                                  (ws (vector-ref slot 3)))
+                              (if f1 (begin (vector-set! slot 7 #f) (set! wf f1)))
+                              (if (pair? ww)
+                                  (begin
+                                    (vector-set! slot 1 '())
+                                    (set! woken-fk (%drain-mixed-waiters! ww woken-fk))))
+                              (if (pair? ws)
+                                  (begin
+                                    (vector-set! slot 3 '())
+                                    (set! woken-sel (append ws woken-sel))))
+                              (%io-c-clear-waiter-bit! pvec fd 2))))))))
+          (%spin-unlock! slk)
+          (if rf (begin (%fk-val-set! rf #t) (%wake-fk! rf)))
+          (if wf (begin (%fk-val-set! wf #t) (%wake-fk! wf)))
+          (if rsf (%ch-sel-wake-entry! rsf))
+          (if (pair? woken-fk) (%wake-waiter-list! woken-fk #t))
+          (if (pair? woken-sel) (%wake-select-list! woken-sel))
+          (if (fx< rc 0)
+              (error (string-append who ": shutdown failed") (fx- -2 rc)))
+          #!void)
+        #!void)))
+
+;; Stripe-locked TCP_NODELAY setter (ABA-safe against concurrent close + FD recycle).
+(define (%io-set-nodelay-fd! sched fd closed flag who)
+  (let ((ior (%sched-io sched)))
+    (if ior
+        (let ((slk (%io-stripe-lock ior fd))
+              (rc 0))
+          (%spin-lock! slk)
+          (if (fx= (%fxatom-load-acq closed) 0)
+              (set! rc (%io-c-tcp-set-nodelay! fd (if flag 1 0))))
+          (%spin-unlock! slk)
+          (if (fx< rc 0)
+              (error (string-append who ": setsockopt TCP_NODELAY failed") (fx- -2 rc)))
+          #!void)
+        #!void)))
+
 ;; Zero-syscall edge-epoch Dekker select registration on `fd` (write? = #f for
 ;; read, #t for write). Uses direct zero-cons `r-sel-fast` slot (index 8) when
 ;; free for read selects. Returns #t if `entry` was linked under persistent

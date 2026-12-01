@@ -724,14 +724,31 @@
   %io-c-fd-readv-nb
   %io-c-fd-writev-nb
   %io-c-fd-close!
+  %io-c-fd-shutdown!
+  %io-c-tcp-set-nodelay!
   %io-c-pipe
   %io-c-udp-bind
   %io-c-udp-send-to-nb
   %io-c-udp-recv-from-nb
+  %io-c-ip-meta->string
+  %io-c-udp-connect!
+  %io-c-udp-send-nb
+  %io-c-udp-recv-nb
   %io-c-unix-listen
   %io-c-unix-accept-nb
   %io-c-unix-connect-nb
   %io-c-unlink!
+  %io-c-u8-memchr
+  %io-c-u8-memmove!
+  %io-c-u8-slice->string
+  %io-c-string-ascii-into-u8!
+  %io-c-resolve-host-blocking
+  %io-c-process-spawn
+  %io-c-process-watch-open
+  %io-c-process-watch-fired?
+  %io-c-process-peek-exited
+  %io-c-process-reap-nohang
+  %io-c-process-kill!
   %IO-EVENT-BATCH
   %make-io-reactor
   %io-reactor?
@@ -741,6 +758,7 @@
   %ior-fd-chunks
   %ior-poll-bufs
   %ior-rx-bufs
+  %ior-peer-bufs
   %io-stripe-lock
   %io-find-slot-locked
   %io-get-slot-locked!
@@ -755,6 +773,8 @@
   %sched-ensure-io-reactor!
   %io-shutdown!
   %io-close-fd!
+  %io-shutdown-fd!
+  %io-set-nodelay-fd!
   %io-sel-register!
   %io-sel-unregister!
   %io-unlink-waiter!
@@ -773,6 +793,28 @@
   %io-iov-advance
   %io-stream-readv!
   %io-stream-writev!
+  %make-fiber-stream-reader
+  %fstrr-fd
+  %fstrr-sched
+  %fstrr-fd-closed
+  %fstrr-half-closed
+  %fstrr-refs
+  fiber-stream-reader
+  %fstrr-try-read-chunk!
+  %make-fiber-stream-writer
+  %fstrw-fd
+  %fstrw-sched
+  %fstrw-fd-closed
+  %fstrw-half-closed
+  %fstrw-refs
+  fiber-stream-writer
+  %io-split-stream
+  %make-fiber-fd-stream
+  %ffds-fd
+  %ffds-sched
+  %ffds-closed
+  fiber-fd-stream
+  %ffds-try-read-chunk!
   %make-fiber-tcp-listener
   %ftcpl-fd
   %ftcpl-port
@@ -791,6 +833,8 @@
   %fudp-port
   %fudp-sched
   %fudp-closed
+  %fudp-peer-cache
+  %fudp-resolve-peer-host!
   fiber-udp-socket
   %fudp-try-recv-packet!
   %make-fiber-unix-listener
@@ -806,6 +850,42 @@
   %funixs-closed
   fiber-unix-stream
   %funix-try-read-chunk!
+  %make-fiber-buf-reader
+  %fbr-inner
+  %fbr-buf
+  %fbr-buf-set!
+  %fbr-pos
+  %fbr-pos-set!
+  %fbr-end
+  %fbr-end-set!
+  %fbr-cap
+  %fbr-cap-set!
+  fiber-buf-reader
+  %make-fiber-buf-writer
+  %fbw-inner
+  %fbw-buf
+  %fbw-len
+  %fbw-len-set!
+  %fbw-cap
+  fiber-buf-writer
+  %io-any-read!
+  %io-any-write!
+  %io-any-write-all!
+  %io-any-shutdown-write!
+  %io-rem-timeout
+  %fbr-read-delim!
+  %io-parse-dns-records
+  %make-fiber-process
+  %fproc-pid
+  %fproc-stdin
+  %fproc-stdout
+  %fproc-stderr
+  %fproc-lock
+  %fproc-state
+  %fproc-wait-task
+  fiber-process
+  %io-pack-argv
+  %io-resolve-signal
 ))
 
 (##namespace ("gambit/fiber/scheduler#"

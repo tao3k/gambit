@@ -264,4 +264,154 @@
                              (else
                               (error (string-append who ": writev failed") (fx- -2 n)))))))))))))))
 
+;; Zero-dup Refcounted Full-Duplex Split Halves (`fiber-stream-reader` / `fiber-stream-writer`)
+;; Shared across TCP and Unix Domain Streams:
+;;   - Each half has a single-winner CAS close flag (`half-closed`: 0 -> 1).
+;;   - Closing a half performs stripe-locked `shutdown(SHUT_RD / SHUT_WR)` strictly
+;;     BEFORE `fetch_sub_seq(refs, 1)` so the sibling half remains active and no
+;;     stale shutdown can ever touch an OS-recycled FD.
+;;   - Only the last surviving half (`prev == 1`) performs single-winner CAS
+;;     `fd-closed: 0 -> 1` and closes the underlying OS FD once.
+
+(define-type fiber-stream-reader
+  id: 8B1F3A70-9C24-4D6B-A5E1-F1B000000039
+  constructor: %make-fiber-stream-reader
+  predicate: fiber-stream-reader?
+  (fd          %fstrr-fd)
+  (sched       %fstrr-sched)
+  (fd-closed   %fstrr-fd-closed)   ;; shared fxatom with writer & parent stream
+  (half-closed %fstrr-half-closed) ;; fxatom: 0=OPEN, 1=CLOSED
+  (refs        %fstrr-refs))       ;; shared fxatom: 2 -> 1 -> 0
+
+(define-type fiber-stream-writer
+  id: 8B1F3A70-9C24-4D6B-A5E1-F1B00000003A
+  constructor: %make-fiber-stream-writer
+  predicate: fiber-stream-writer?
+  (fd          %fstrw-fd)
+  (sched       %fstrw-sched)
+  (fd-closed   %fstrw-fd-closed)   ;; shared fxatom with reader & parent stream
+  (half-closed %fstrw-half-closed) ;; fxatom: 0=OPEN, 1=CLOSED
+  (refs        %fstrw-refs))       ;; shared fxatom: 2 -> 1 -> 0
+
+(define (%io-split-stream sched fd fd-closed who stream)
+  (if (not (fx= (%fxatom-load-acq fd-closed) 0))
+      (error (string-append who ": stream is closed") stream))
+  (let ((refs (%make-fxatom 2)))
+    (values (%make-fiber-stream-reader fd sched fd-closed (%make-fxatom 0) refs)
+            (%make-fiber-stream-writer fd sched fd-closed (%make-fxatom 0) refs))))
+
+(define (fiber-stream-reader-closed? rd)
+  (if (not (fiber-stream-reader? rd))
+      (error "fiber-stream-reader-closed?: expected fiber-stream-reader" rd))
+  (or (not (fx= (%fxatom-load-acq (%fstrr-half-closed rd)) 0))
+      (not (fx= (%fxatom-load-acq (%fstrr-fd-closed rd)) 0))))
+
+(define (fiber-stream-reader-close! rd)
+  (if (not (fiber-stream-reader? rd))
+      (error "fiber-stream-reader-close!: expected fiber-stream-reader" rd))
+  (if (fx= (%fxatom-cas-seq! (%fstrr-half-closed rd) 0 1) 0)
+      (let ((sched (%fstrr-sched rd))
+            (fd (%fstrr-fd rd))
+            (fd-closed (%fstrr-fd-closed rd)))
+        (%io-shutdown-fd! sched fd fd-closed 1 "fiber-stream-reader-close!")
+        (if (fx= (%fxatom-sub-seq! (%fstrr-refs rd) 1) 1)
+            (if (fx= (%fxatom-cas-seq! fd-closed 0 1) 0)
+                (%io-close-fd! sched fd)))))
+  #!void)
+
+(define (%fstrr-try-read-chunk! rd empty)
+  (if (not (fx= (%fxatom-load-acq (%fstrr-fd-closed rd)) 0))
+      #!eof
+      (%io-stream-try-read-chunk! (%fstrr-fd rd) (%fstrr-half-closed rd) "fiber-stream-read!" empty)))
+
+(define (fiber-stream-read! rd u8 #!optional (start 0) (end #f) (timeout-secs #f) (timeout-val #f))
+  (if (not (fiber-stream-reader? rd))
+      (error "fiber-stream-read!: expected fiber-stream-reader" rd))
+  (if (not (fx= (%fxatom-load-acq (%fstrr-fd-closed rd)) 0))
+      0
+      (%io-stream-read! (%fstrr-sched rd) (%fstrr-fd rd) (%fstrr-half-closed rd)
+                        u8 start end timeout-secs timeout-val "fiber-stream-read!")))
+
+(define (fiber-stream-read-exact! rd u8 #!optional (start 0) (end #f) (timeout-secs #f) (timeout-val #f))
+  (if (not (fiber-stream-reader? rd))
+      (error "fiber-stream-read-exact!: expected fiber-stream-reader" rd))
+  (if (not (fx= (%fxatom-load-acq (%fstrr-fd-closed rd)) 0))
+      0
+      (%io-stream-read-exact! (%fstrr-sched rd) (%fstrr-fd rd) (%fstrr-half-closed rd)
+                              u8 start end timeout-secs timeout-val "fiber-stream-read-exact!")))
+
+(define (fiber-stream-readv! rd bufs #!optional (timeout-secs #f) (timeout-val #f))
+  (if (not (fiber-stream-reader? rd))
+      (error "fiber-stream-readv!: expected fiber-stream-reader" rd))
+  (if (not (fx= (%fxatom-load-acq (%fstrr-fd-closed rd)) 0))
+      0
+      (%io-stream-readv! (%fstrr-sched rd) (%fstrr-fd rd) (%fstrr-half-closed rd)
+                         bufs timeout-secs timeout-val "fiber-stream-readv!")))
+
+(define (with-fiber-stream-reader rd proc)
+  (if (not (fiber-stream-reader? rd))
+      (error "with-fiber-stream-reader: expected fiber-stream-reader" rd))
+  (if (not (procedure? proc))
+      (error "with-fiber-stream-reader: expected procedure" proc))
+  (with-finally
+   (lambda () (proc rd))
+   (lambda () (fiber-stream-reader-close! rd))))
+
+(define (fiber-stream-writer-closed? wr)
+  (if (not (fiber-stream-writer? wr))
+      (error "fiber-stream-writer-closed?: expected fiber-stream-writer" wr))
+  (or (not (fx= (%fxatom-load-acq (%fstrw-half-closed wr)) 0))
+      (not (fx= (%fxatom-load-acq (%fstrw-fd-closed wr)) 0))))
+
+(define (fiber-stream-writer-shutdown! wr)
+  (if (not (fiber-stream-writer? wr))
+      (error "fiber-stream-writer-shutdown!: expected fiber-stream-writer" wr))
+  (%io-shutdown-fd! (%fstrw-sched wr) (%fstrw-fd wr) (%fstrw-fd-closed wr) 2 "fiber-stream-writer-shutdown!"))
+
+(define (fiber-stream-writer-close! wr)
+  (if (not (fiber-stream-writer? wr))
+      (error "fiber-stream-writer-close!: expected fiber-stream-writer" wr))
+  (if (fx= (%fxatom-cas-seq! (%fstrw-half-closed wr) 0 1) 0)
+      (let ((sched (%fstrw-sched wr))
+            (fd (%fstrw-fd wr))
+            (fd-closed (%fstrw-fd-closed wr)))
+        (%io-shutdown-fd! sched fd fd-closed 2 "fiber-stream-writer-close!")
+        (if (fx= (%fxatom-sub-seq! (%fstrw-refs wr) 1) 1)
+            (if (fx= (%fxatom-cas-seq! fd-closed 0 1) 0)
+                (%io-close-fd! sched fd)))))
+  #!void)
+
+(define (fiber-stream-write! wr u8 #!optional (start 0) (end #f) (timeout-secs #f) (timeout-val #f))
+  (if (not (fiber-stream-writer? wr))
+      (error "fiber-stream-write!: expected fiber-stream-writer" wr))
+  (if (not (fx= (%fxatom-load-acq (%fstrw-fd-closed wr)) 0))
+      (error "fiber-stream-write!: stream is closed" wr))
+  (%io-stream-write! (%fstrw-sched wr) (%fstrw-fd wr) (%fstrw-half-closed wr)
+                     u8 start end timeout-secs timeout-val "fiber-stream-write!" wr))
+
+(define (fiber-stream-write-all! wr u8 #!optional (start 0) (end #f) (timeout-secs #f) (timeout-val #f))
+  (if (not (fiber-stream-writer? wr))
+      (error "fiber-stream-write-all!: expected fiber-stream-writer" wr))
+  (if (not (fx= (%fxatom-load-acq (%fstrw-fd-closed wr)) 0))
+      (error "fiber-stream-write-all!: stream is closed" wr))
+  (%io-stream-write-all! (%fstrw-sched wr) (%fstrw-fd wr) (%fstrw-half-closed wr)
+                         u8 start end timeout-secs timeout-val "fiber-stream-write-all!" wr))
+
+(define (fiber-stream-writev! wr bufs #!optional (timeout-secs #f) (timeout-val #f))
+  (if (not (fiber-stream-writer? wr))
+      (error "fiber-stream-writev!: expected fiber-stream-writer" wr))
+  (if (not (fx= (%fxatom-load-acq (%fstrw-fd-closed wr)) 0))
+      (error "fiber-stream-writev!: stream is closed" wr))
+  (%io-stream-writev! (%fstrw-sched wr) (%fstrw-fd wr) (%fstrw-half-closed wr)
+                      bufs timeout-secs timeout-val "fiber-stream-writev!" wr))
+
+(define (with-fiber-stream-writer wr proc)
+  (if (not (fiber-stream-writer? wr))
+      (error "with-fiber-stream-writer: expected fiber-stream-writer" wr))
+  (if (not (procedure? proc))
+      (error "with-fiber-stream-writer: expected procedure" proc))
+  (with-finally
+   (lambda () (proc wr))
+   (lambda () (fiber-stream-writer-close! wr))))
+
 ;;;============================================================================

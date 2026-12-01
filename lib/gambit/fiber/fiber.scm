@@ -43,6 +43,9 @@
 ;;;   - io/tcp.scm       (gambit/fiber/io#)           async TCP listener/stream & select endpoints
 ;;;   - io/udp.scm       (gambit/fiber/io#)           async UDP datagram socket & select endpoint
 ;;;   - io/unix.scm      (gambit/fiber/io#)           async Unix domain socket listener/stream & select endpoints
+;;;   - io/buf.scm       (gambit/fiber/io#)           buffered async reader/writer, read-line & stream copy
+;;;   - io/net.scm       (gambit/fiber/io#)           non-blocking DNS resolution & IPv6 dual-stack helpers
+;;;   - io/process.scm   (gambit/fiber/io#)           async posix_spawn subprocesses with piped fiber-fd-streams
 ;;;   - scheduler.scm    (gambit/fiber/scheduler#)    work-stealing trampoline, run-fibers & persistent fiber-runtime
 
 (##supply-module gambit/fiber)
@@ -127,11 +130,14 @@
 (##include "io/c-ffi.scm")
 (##include "io/reactor.scm")
 (##include "io/park.scm")
-(##include "io/fd.scm")
 (##include "io/stream.scm")
+(##include "io/fd.scm")
 (##include "io/tcp.scm")
 (##include "io/udp.scm")
 (##include "io/unix.scm")
+(##include "io/buf.scm")
+(##include "io/net.scm")
+(##include "io/process.scm")
 (##include "scheduler.scm")
 
 ;;;============================================================================

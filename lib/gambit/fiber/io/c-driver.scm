@@ -35,12 +35,18 @@
 #include <netinet/tcp.h>
 #include <arpa/inet.h>
 #include <netdb.h>
+#include <signal.h>
+#include <spawn.h>
+#include <sys/wait.h>
+extern char **environ;
 #if defined(__APPLE__) || defined(__FreeBSD__) || defined(__NetBSD__) || defined(__OpenBSD__)
 #define FIBER_IO_KQUEUE 1
 #include <sys/event.h>
 #elif defined(__linux__)
 #define FIBER_IO_EPOLL 1
 #include <sys/epoll.h>
+#include <sys/syscall.h>
+#include <poll.h>
 #else
 #define FIBER_IO_POLL 1
 #include <poll.h>
@@ -390,6 +396,146 @@ static void fiber_io_reactor_disarm(fiber_io_reactor_t *r, int fd) {
   (void)kevent(r->poll_fd, evs, 2, NULL, 0, NULL);
 #elif defined(FIBER_IO_EPOLL)
   (void)epoll_ctl(r->poll_fd, EPOLL_CTL_DEL, fd, NULL);
+#endif
+}
+
+/* Single source of truth for IPv4 & IPv6 numeric/loopback/wildcard sockaddr parsing.
+ * Sets *is_v6_any = 1 when host is \"::\" so listeners can enable dual-stack IPV6_V6ONLY=0. */
+static int fiber_parse_sockaddr(const char *host, int port, int allow_any,
+                                struct sockaddr_storage *ss, socklen_t *slen,
+                                int *family, int *is_v6_any) {
+  memset(ss, 0, sizeof(*ss));
+  if (is_v6_any) *is_v6_any = 0;
+  if (strchr(host, ':') != NULL) {
+    struct sockaddr_in6 *a6 = (struct sockaddr_in6 *)ss;
+    a6->sin6_family = AF_INET6;
+    a6->sin6_port = htons((uint16_t)port);
+    if (strcmp(host, \"::\") == 0) {
+      if (!allow_any) return 0;
+      a6->sin6_addr = in6addr_any;
+      if (is_v6_any) *is_v6_any = 1;
+    } else if (strcmp(host, \"::1\") == 0) {
+      a6->sin6_addr = in6addr_loopback;
+    } else if (inet_pton(AF_INET6, host, &a6->sin6_addr) != 1) {
+      return 0;
+    }
+    *slen = (socklen_t)sizeof(struct sockaddr_in6);
+    *family = AF_INET6;
+    return 1;
+  }
+  struct sockaddr_in *a4 = (struct sockaddr_in *)ss;
+  a4->sin_family = AF_INET;
+  a4->sin_port = htons((uint16_t)port);
+  if (allow_any && (host[0] == '\\0' || strcmp(host, \"0.0.0.0\") == 0)) {
+    a4->sin_addr.s_addr = htonl(INADDR_ANY);
+  } else if (strcmp(host, \"127.0.0.1\") == 0 || strcmp(host, \"localhost\") == 0) {
+    a4->sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+  } else if (inet_pton(AF_INET, host, &a4->sin_addr) != 1) {
+    return 0;
+  }
+  *slen = (socklen_t)sizeof(struct sockaddr_in);
+  *family = AF_INET;
+  return 1;
+}
+
+static int fiber_sockaddr_port(const struct sockaddr_storage *ss) {
+  if (ss->ss_family == AF_INET6) {
+    return (int)ntohs(((const struct sockaddr_in6 *)ss)->sin6_port);
+  }
+  return (int)ntohs(((const struct sockaddr_in *)ss)->sin_port);
+}
+
+static void fiber_set_cloexec(int fd) {
+  int fl = fcntl(fd, F_GETFD, 0);
+  if (fl >= 0) (void)fcntl(fd, F_SETFD, fl | FD_CLOEXEC);
+}
+
+/* Spawn child process via posix_spawn/posix_spawnp with piped stdin/stdout/stderr.
+ * On success returns 0 and writes out[0]=pid, out[1]=stdin_w, out[2]=stdout_r, out[3]=stderr_r.
+ * On any error closes all opened pipe FDs cleanly and returns -errno. */
+static int fiber_posix_spawn_piped(char *const *argv, int out[4]) {
+  int in_p[2] = {-1, -1}, out_p[2] = {-1, -1}, err_p[2] = {-1, -1};
+  out[0] = -1; out[1] = -1; out[2] = -1; out[3] = -1;
+  if (pipe(in_p) != 0 || pipe(out_p) != 0 || pipe(err_p) != 0) {
+    int err = errno;
+    if (in_p[0] >= 0) close(in_p[0]);
+    if (in_p[1] >= 0) close(in_p[1]);
+    if (out_p[0] >= 0) close(out_p[0]);
+    if (out_p[1] >= 0) close(out_p[1]);
+    if (err_p[0] >= 0) close(err_p[0]);
+    if (err_p[1] >= 0) close(err_p[1]);
+    return -err;
+  }
+  fiber_set_cloexec(in_p[0]);  fiber_set_cloexec(in_p[1]);
+  fiber_set_cloexec(out_p[0]); fiber_set_cloexec(out_p[1]);
+  fiber_set_cloexec(err_p[0]); fiber_set_cloexec(err_p[1]);
+
+  posix_spawn_file_actions_t fa;
+  int rc = posix_spawn_file_actions_init(&fa);
+  if (rc == 0) {
+    rc = posix_spawn_file_actions_adddup2(&fa, in_p[0], 0);
+    if (rc == 0) rc = posix_spawn_file_actions_adddup2(&fa, out_p[1], 1);
+    if (rc == 0) rc = posix_spawn_file_actions_adddup2(&fa, err_p[1], 2);
+    if (rc == 0) rc = posix_spawn_file_actions_addclose(&fa, in_p[0]);
+    if (rc == 0) rc = posix_spawn_file_actions_addclose(&fa, in_p[1]);
+    if (rc == 0) rc = posix_spawn_file_actions_addclose(&fa, out_p[0]);
+    if (rc == 0) rc = posix_spawn_file_actions_addclose(&fa, out_p[1]);
+    if (rc == 0) rc = posix_spawn_file_actions_addclose(&fa, err_p[0]);
+    if (rc == 0) rc = posix_spawn_file_actions_addclose(&fa, err_p[1]);
+    pid_t pid = -1;
+    if (rc == 0) {
+      if (strchr(argv[0], '/') != NULL) {
+        rc = posix_spawn(&pid, argv[0], &fa, NULL, argv, environ);
+      } else {
+        rc = posix_spawnp(&pid, argv[0], &fa, NULL, argv, environ);
+      }
+    }
+    (void)posix_spawn_file_actions_destroy(&fa);
+    if (rc == 0 && pid > 0) {
+      close(in_p[0]); close(out_p[1]); close(err_p[1]);
+      (void)fiber_set_nonblock_and_nosigpipe(in_p[1]);
+      (void)fiber_set_nonblock_and_nosigpipe(out_p[0]);
+      (void)fiber_set_nonblock_and_nosigpipe(err_p[0]);
+      out[0] = (int)pid;
+      out[1] = in_p[1];
+      out[2] = out_p[0];
+      out[3] = err_p[0];
+      return 0;
+    }
+  }
+  close(in_p[0]); close(in_p[1]);
+  close(out_p[0]); close(out_p[1]);
+  close(err_p[0]); close(err_p[1]);
+  return rc > 0 ? -rc : -EINVAL;
+}
+
+/* Open a non-blocking, reactor-pollable exit watcher FD for `pid` (without reaping!).
+ * Returns: fd >= 0 on success (becomes readable when pid exits into ZOMBIE),
+ *          -2 if pid already exited (ESRCH -> reap immediately),
+ *          -1 if kernel watcher unavailable (use non-blocking WNOHANG fiber poll). */
+static int fiber_proc_watch_open(int pid) {
+#ifdef FIBER_IO_KQUEUE
+  int pkq = kqueue();
+  if (pkq < 0) return -1;
+  fiber_set_cloexec(pkq);
+  struct kevent kev;
+  EV_SET(&kev, (uintptr_t)pid, EVFILT_PROC, EV_ADD | EV_ENABLE | EV_ONESHOT, NOTE_EXIT, 0, NULL);
+  if (kevent(pkq, &kev, 1, NULL, 0, NULL) < 0) {
+    int err = errno;
+    close(pkq);
+    return (err == ESRCH) ? -2 : -1;
+  }
+  return pkq;
+#elif defined(FIBER_IO_EPOLL) && defined(__NR_pidfd_open)
+  int pfd = (int)syscall(__NR_pidfd_open, (pid_t)pid, 0u);
+  if (pfd < 0) {
+    return (errno == ESRCH) ? -2 : -1;
+  }
+  fiber_set_cloexec(pfd);
+  return pfd;
+#else
+  (void)pid;
+  return -1;
 #endif
 }
 ")

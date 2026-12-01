@@ -26,7 +26,8 @@
   (stripes   %ior-stripes)   ;; 64 cache-line-padded per-fd lock stripes
   (fd-chunks %ior-fd-chunks) ;; 1024-slot directory of lazy 1024-slot FD chunks (1,048,576 FDs)
   (poll-bufs %ior-poll-bufs) ;; per-worker s32vector(2*BATCH) [0..B-1]=fds [B..2B-1]=masks
-  (rx-bufs   %ior-rx-bufs))  ;; per-worker reusable 4096B u8vector for select chunk reads
+  (rx-bufs   %ior-rx-bufs)   ;; per-worker reusable 4096B u8vector for select chunk reads
+  (peer-bufs %ior-peer-bufs));; per-worker reusable s32vector(6) [af(4|6), port, w0..w3] for zero-alloc IPv4/IPv6 UDP recv
 
 (define (%io-stripe-lock ior fd)
   (##vector-ref (%ior-stripes ior) (fxand fd 63)))
@@ -252,9 +253,15 @@
                                        (begin (##vector-set! v i (make-u8vector 4096 0))
                                               (lp (fx+ i 1)))))
                                  v))
+                       (peerbufs (let ((v (make-vector w #f)))
+                                   (let lp ((i 0))
+                                     (if (fx< i w)
+                                         (begin (##vector-set! v i (make-s32vector 6 0))
+                                                (lp (fx+ i 1)))))
+                                   v))
                        (pvec (%io-c-create (%sched-parker sched)))
                        (ior (%make-io-reactor pvec (%make-fxatom 0) stripes
-                                              (make-vector 1024 #f) pbufs rxbufs)))
+                                              (make-vector 1024 #f) pbufs rxbufs peerbufs)))
                   (%seq-cst-fence!)
                   (%sched-io-set! sched ior)
                   (set! res ior))))

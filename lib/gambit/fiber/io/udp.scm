@@ -6,7 +6,8 @@
 
 ;;;============================================================================
 
-;;; Non-Blocking Async UDP Sockets (Edge-Triggered Reactor & Native fiber-select)
+;;; Non-Blocking Async UDP Sockets (Edge-Triggered Reactor, Zero-Alloc Peer
+;;; Cache, Connected UDP Send/Recv & Native fiber-select)
 ;;;
 ;;; Note on UDP semantics: a 0-byte datagram is a valid packet (n = 0), NEVER
 ;;; EOF. `#!eof` is returned exclusively when the UDP socket has been closed.
@@ -15,25 +16,55 @@
   id: 8B1F3A70-9C24-4D6B-A5E1-F1B000000036
   constructor: %make-fiber-udp-socket
   predicate: fiber-udp-socket?
-  (fd     %fudp-fd)
-  (port   %fudp-port)
-  (sched  %fudp-sched)
-  (closed %fudp-closed))  ;; fxatom: 0=OPEN, 1=CLOSED
+  (fd         %fudp-fd)
+  (port       %fudp-port)
+  (sched      %fudp-sched)
+  (closed     %fudp-closed)      ;; fxatom: 0=OPEN, 1=CLOSED
+  (peer-cache %fudp-peer-cache)) ;; 1-slot objbox: #f or immutable #(4 ip s) / #(6 w0 w1 w2 w3 s)
 
-(define (fiber-udp-bind host port)
+;; Lock-free single-pointer immutable IPv4/IPv6 peer host cache (zero-tear under ARM64/PSO).
+(define (%fudp-resolve-peer-host! sock peer-meta)
+  (let* ((box (%fudp-peer-cache sock))
+         (cached (%objbox-load-acq box))
+         (af (s32vector-ref peer-meta 0)))
+    (if (fx= af 4)
+        (let ((ip-s32 (s32vector-ref peer-meta 2)))
+          (if (and cached
+                   (fx= (vector-ref cached 0) 4)
+                   (= (vector-ref cached 1) ip-s32))
+              (vector-ref cached 2)
+              (let ((s (%io-c-ip-meta->string peer-meta)))
+                (%objbox-store-rel! box (vector 4 ip-s32 s))
+                s)))
+        (let ((w0 (s32vector-ref peer-meta 2))
+              (w1 (s32vector-ref peer-meta 3))
+              (w2 (s32vector-ref peer-meta 4))
+              (w3 (s32vector-ref peer-meta 5)))
+          (if (and cached
+                   (fx= (vector-ref cached 0) 6)
+                   (= (vector-ref cached 1) w0)
+                   (= (vector-ref cached 2) w1)
+                   (= (vector-ref cached 3) w2)
+                   (= (vector-ref cached 4) w3))
+              (vector-ref cached 5)
+              (let ((s (%io-c-ip-meta->string peer-meta)))
+                (%objbox-store-rel! box (vector 6 w0 w1 w2 w3 s))
+                s))))))
+
+(define (fiber-udp-bind host port #!optional (reuseport? #f))
   (if (not (string? host))
       (error "fiber-udp-bind: expected host string" host))
   (if (or (not (fixnum? port)) (fx< port 0) (fx> port 65535))
       (error "fiber-udp-bind: expected port 0..65535" port))
   (let* ((ctx (%current-wctx))
          (sched (%wctx-sched ctx))
-         (res (%io-c-udp-bind host port))
+         (res (%io-c-udp-bind host port reuseport?))
          (fd (s32vector-ref res 0))
          (bport (s32vector-ref res 1)))
     (if (fx< fd 0)
         (error "fiber-udp-bind: failed to bind UDP socket" host port))
     (%io-prearm-fd-mask! sched fd 3)
-    (%make-fiber-udp-socket fd bport sched (%make-fxatom 0))))
+    (%make-fiber-udp-socket fd bport sched (%make-fxatom 0) (vector #f))))
 
 (define (fiber-udp-socket-port sock)
   (if (not (fiber-udp-socket? sock))
@@ -51,6 +82,33 @@
   (if (fx= (%fxatom-cas-seq! (%fudp-closed sock) 0 1) 0)
       (%io-close-fd! (%fudp-sched sock) (%fudp-fd sock)))
   #!void)
+
+;; Associate a default remote peer with `sock` (enables zero-sockaddr
+;; `fiber-udp-send!` / `fiber-udp-recv!`). ABA-safe via stripe lock.
+(define (fiber-udp-connect! sock host port)
+  (if (not (fiber-udp-socket? sock))
+      (error "fiber-udp-connect!: expected fiber-udp-socket" sock))
+  (if (not (string? host))
+      (error "fiber-udp-connect!: expected host string" host))
+  (if (or (not (fixnum? port)) (fx< port 1) (fx> port 65535))
+      (error "fiber-udp-connect!: expected port 1..65535" port))
+  (let* ((sched (%fudp-sched sock))
+         (fd (%fudp-fd sock))
+         (closed (%fudp-closed sock))
+         (ior (%sched-ensure-io-reactor! sched))
+         (slk (%io-stripe-lock ior fd))
+         (rc 0)
+         (was-closed? #f))
+    (%spin-lock! slk)
+    (if (not (fx= (%fxatom-load-acq closed) 0))
+        (set! was-closed? #t)
+        (set! rc (%io-c-udp-connect! fd host port)))
+    (%spin-unlock! slk)
+    (if was-closed?
+        (error "fiber-udp-connect!: socket is closed" sock))
+    (if (fx< rc 0)
+        (error "fiber-udp-connect!: connect failed" host port (fx- -2 rc)))
+    #!void))
 
 (define (fiber-udp-send-to! sock u8 host port #!optional (start 0) (end #f) (timeout-secs #f) (timeout-val #f))
   (if (not (fiber-udp-socket? sock))
@@ -87,9 +145,78 @@
                       (else
                        (error "fiber-udp-send-to!: sendto failed" (fx- -2 n))))))))))))
 
-;; Receives one UDP datagram into `u8[start..end)`.
-;; Returns `(values n peer-host peer-port)` (note: n=0 is a valid 0-byte datagram),
-;; `#!eof` if the socket is closed, or `timeout-val` on timeout.
+;; Send datagram on a connected UDP socket (zero sockaddr / host parsing).
+(define (fiber-udp-send! sock u8 #!optional (start 0) (end #f) (timeout-secs #f) (timeout-val #f))
+  (if (not (fiber-udp-socket? sock))
+      (error "fiber-udp-send!: expected fiber-udp-socket" sock))
+  (if (not (u8vector? u8))
+      (error "fiber-udp-send!: expected u8vector" u8))
+  (let* ((ulen (u8vector-length u8))
+         (e (if end end ulen)))
+    (if (or (not (fixnum? start)) (not (fixnum? e)) (fx< start 0) (fx> e ulen) (fx> start e))
+        (error "fiber-udp-send!: invalid slice bounds" start e))
+    (if (and timeout-secs (or (not (real? timeout-secs)) (< timeout-secs 0)))
+        (error "fiber-udp-send!: expected non-negative real timeout or #f" timeout-secs))
+    (let ((closed (%fudp-closed sock)))
+      (if (not (fx= (%fxatom-load-acq closed) 0))
+          (error "fiber-udp-send!: socket is closed" sock)
+          (let ((deadline (if timeout-secs (+ (real-time) timeout-secs) #f))
+                (sched (%fudp-sched sock))
+                (fd (%fudp-fd sock)))
+            (let lp ()
+              (if (not (fx= (%fxatom-load-acq closed) 0))
+                  (error "fiber-udp-send!: socket is closed" sock)
+                  (let* ((seen-gen (%io-peek-gen-acq sched fd #t))
+                         (n (%io-c-udp-send-nb fd u8 start e)))
+                    (cond
+                      ((fx>= n 0) n)
+                      ((fx= n -1)
+                       (if (%io-wait-fd-edge! sched fd #t seen-gen deadline closed)
+                           (lp)
+                           timeout-val))
+                      (else
+                       (error "fiber-udp-send!: send failed" (fx- -2 n))))))))))))
+
+;; Receive datagram on a connected UDP socket (zero sockaddr / peer lookup).
+;; Returns n >= 0 (n = 0 is a valid 0-byte datagram), `#!eof` iff closed, or `timeout-val`.
+(define (fiber-udp-recv! sock u8 #!optional (start 0) (end #f) (timeout-secs #f) (timeout-val #f))
+  (if (not (fiber-udp-socket? sock))
+      (error "fiber-udp-recv!: expected fiber-udp-socket" sock))
+  (if (not (u8vector? u8))
+      (error "fiber-udp-recv!: expected u8vector" u8))
+  (let* ((ulen (u8vector-length u8))
+         (e (if end end ulen)))
+    (if (or (not (fixnum? start)) (not (fixnum? e)) (fx< start 0) (fx> e ulen) (fx> start e))
+        (error "fiber-udp-recv!: invalid slice bounds" start e))
+    (if (and timeout-secs (or (not (real? timeout-secs)) (< timeout-secs 0)))
+        (error "fiber-udp-recv!: expected non-negative real timeout or #f" timeout-secs))
+    (let ((closed (%fudp-closed sock)))
+      (if (not (fx= (%fxatom-load-acq closed) 0))
+          #!eof
+          (let ((deadline (if timeout-secs (+ (real-time) timeout-secs) #f))
+                (sched (%fudp-sched sock))
+                (fd (%fudp-fd sock)))
+            (let lp ()
+              (if (not (fx= (%fxatom-load-acq closed) 0))
+                  #!eof
+                  (let* ((seen-gen (%io-peek-gen-acq sched fd #f))
+                         (n (%io-c-udp-recv-nb fd u8 start e)))
+                    (cond
+                      ((fx>= n 0) n)
+                      ((fx= n -1)
+                       (if (%io-wait-fd-edge! sched fd #f seen-gen deadline closed)
+                           (lp)
+                           (if (not (fx= (%fxatom-load-acq closed) 0))
+                               #!eof
+                               timeout-val)))
+                      (else
+                       (if (not (fx= (%fxatom-load-acq closed) 0))
+                           #!eof
+                           (error "fiber-udp-recv!: recv failed" (fx- -2 n)))))))))))))
+
+;; Receives one UDP datagram into `u8[start..end)` with zero per-call heap
+;; allocation on peer-cache hit. Returns `(values n peer-host peer-port)`
+;; (note: n=0 is a valid 0-byte datagram), `#!eof` iff closed, or `timeout-val`.
 (define (fiber-udp-recv-from! sock u8 #!optional (start 0) (end #f) (timeout-secs #f) (timeout-val #f))
   (if (not (fiber-udp-socket? sock))
       (error "fiber-udp-recv-from!: expected fiber-udp-socket" sock))
@@ -106,19 +233,19 @@
           #!eof
           (let ((deadline (if timeout-secs (+ (real-time) timeout-secs) #f))
                 (sched (%fudp-sched sock))
-                (fd (%fudp-fd sock))
-                (peer-u8 (make-u8vector 16 0))
-                (peer-meta (make-s32vector 2 0)))
+                (fd (%fudp-fd sock)))
             (let lp ()
               (if (not (fx= (%fxatom-load-acq closed) 0))
                   #!eof
-                  (let* ((seen-gen (%io-peek-gen-acq sched fd #f))
-                         (n (%io-c-udp-recv-from-nb fd u8 start e peer-u8 peer-meta)))
+                  (let* ((ctx (%carrier-wctx))
+                         (ior (and (%worker-ctx? ctx) (%sched-io (%wctx-sched ctx))))
+                         (peer-meta (if ior (##vector-ref (%ior-peer-bufs ior) (%wctx-wid ctx)) (make-s32vector 6 0)))
+                         (seen-gen (%io-peek-gen-acq sched fd #f))
+                         (n (%io-c-udp-recv-from-nb fd u8 start e peer-meta)))
                     (cond
                       ((fx>= n 0)
-                       (values n
-                               (%io-c-u8->string peer-u8 (s32vector-ref peer-meta 0))
-                               (s32vector-ref peer-meta 1)))
+                       (let ((pport (s32vector-ref peer-meta 1)))
+                         (values n (%fudp-resolve-peer-host! sock peer-meta) pport)))
                       ((fx= n -1)
                        (if (%io-wait-fd-edge! sched fd #f seen-gen deadline closed)
                            (lp)
@@ -132,22 +259,23 @@
 
 ;; Non-blocking UDP packet poll for `fiber-select`: returns `#(u8 host port)`
 ;; (including 0-byte u8vector for valid 0-byte datagrams), `#!eof` iff closed,
-;; or `empty` on EAGAIN (reuses carrier 4KB rx scratch buffer).
+;; or `empty` on EAGAIN (zero heap allocation on EAGAIN using carrier scratch).
 (define (%fudp-try-recv-packet! sock empty)
   (let ((closed (%fudp-closed sock)))
     (if (not (fx= (%fxatom-load-acq closed) 0))
         #!eof
         (let* ((ctx (%carrier-wctx))
                (ior (and (%worker-ctx? ctx) (%sched-io (%wctx-sched ctx))))
-               (scratch (if ior (##vector-ref (%ior-rx-bufs ior) (%wctx-wid ctx)) (make-u8vector 4096)))
-               (peer-u8 (make-u8vector 16 0))
-               (peer-meta (make-s32vector 2 0))
-               (n (%io-c-udp-recv-from-nb (%fudp-fd sock) scratch 0 4096 peer-u8 peer-meta)))
+               (wid (if ior (%wctx-wid ctx) 0))
+               (scratch (if ior (##vector-ref (%ior-rx-bufs ior) wid) (make-u8vector 4096)))
+               (peer-meta (if ior (##vector-ref (%ior-peer-bufs ior) wid) (make-s32vector 6 0)))
+               (n (%io-c-udp-recv-from-nb (%fudp-fd sock) scratch 0 4096 peer-meta)))
           (cond
             ((fx>= n 0)
-             (vector (subu8vector scratch 0 n)
-                     (%io-c-u8->string peer-u8 (s32vector-ref peer-meta 0))
-                     (s32vector-ref peer-meta 1)))
+             (let ((pport (s32vector-ref peer-meta 1)))
+               (vector (subu8vector scratch 0 n)
+                       (%fudp-resolve-peer-host! sock peer-meta)
+                       pport)))
             ((fx= n -1)
              (if (not (fx= (%fxatom-load-acq closed) 0))
                  #!eof
@@ -157,10 +285,10 @@
                  #!eof
                  (error "fiber-udp-recv-from!: recvfrom failed" (fx- -2 n)))))))))
 
-(define (with-fiber-udp-socket host port proc)
+(define (with-fiber-udp-socket host port proc #!optional (reuseport? #f))
   (if (not (procedure? proc))
       (error "with-fiber-udp-socket: expected procedure" proc))
-  (let ((sock (fiber-udp-bind host port)))
+  (let ((sock (fiber-udp-bind host port reuseport?)))
     (with-finally
      (lambda () (proc sock))
      (lambda () (fiber-udp-close! sock)))))

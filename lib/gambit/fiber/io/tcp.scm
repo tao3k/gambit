@@ -25,7 +25,7 @@
   (sched  %ftcps-sched)
   (closed %ftcps-closed))  ;; fxatom: 0=OPEN, 1=CLOSED
 
-(define (fiber-tcp-listen host port #!optional (backlog 128))
+(define (fiber-tcp-listen host port #!optional (backlog 128) (reuseport? #f))
   (if (not (string? host))
       (error "fiber-tcp-listen: expected host string" host))
   (if (or (not (fixnum? port)) (fx< port 0) (fx> port 65535))
@@ -34,7 +34,7 @@
       (error "fiber-tcp-listen: expected positive backlog" backlog))
   (let* ((ctx (%current-wctx))
          (sched (%wctx-sched ctx))
-         (res (%io-c-tcp-listen host port backlog))
+         (res (%io-c-tcp-listen host port backlog reuseport?))
          (fd (s32vector-ref res 0))
          (bport (s32vector-ref res 1)))
     (if (fx< fd 0)
@@ -146,6 +146,26 @@
       (%io-close-fd! (%ftcps-sched stream) (%ftcps-fd stream)))
   #!void)
 
+(define (fiber-tcp-shutdown! stream #!optional (how 'write))
+  (if (not (fiber-tcp-stream? stream))
+      (error "fiber-tcp-shutdown!: expected fiber-tcp-stream" stream))
+  (let ((mask (cond
+                ((eq? how 'read) 1)
+                ((eq? how 'write) 2)
+                ((eq? how 'both) 3)
+                (else (error "fiber-tcp-shutdown!: expected 'read, 'write, or 'both" how)))))
+    (%io-shutdown-fd! (%ftcps-sched stream) (%ftcps-fd stream) (%ftcps-closed stream) mask "fiber-tcp-shutdown!")))
+
+(define (fiber-tcp-set-nodelay! stream flag)
+  (if (not (fiber-tcp-stream? stream))
+      (error "fiber-tcp-set-nodelay!: expected fiber-tcp-stream" stream))
+  (%io-set-nodelay-fd! (%ftcps-sched stream) (%ftcps-fd stream) (%ftcps-closed stream) flag "fiber-tcp-set-nodelay!"))
+
+(define (fiber-tcp-split stream)
+  (if (not (fiber-tcp-stream? stream))
+      (error "fiber-tcp-split: expected fiber-tcp-stream" stream))
+  (%io-split-stream (%ftcps-sched stream) (%ftcps-fd stream) (%ftcps-closed stream) "fiber-tcp-split" stream))
+
 (define (%ftcp-try-read-chunk! stream empty)
   (%io-stream-try-read-chunk! (%ftcps-fd stream) (%ftcps-closed stream) "fiber-tcp-read!" empty))
 
@@ -185,10 +205,10 @@
   (%io-stream-writev! (%ftcps-sched stream) (%ftcps-fd stream) (%ftcps-closed stream)
                       bufs timeout-secs timeout-val "fiber-tcp-writev!" stream))
 
-(define (with-fiber-tcp-listener host port proc #!optional (backlog 128))
+(define (with-fiber-tcp-listener host port proc #!optional (backlog 128) (reuseport? #f))
   (if (not (procedure? proc))
       (error "with-fiber-tcp-listener: expected procedure" proc))
-  (let ((ln (fiber-tcp-listen host port backlog)))
+  (let ((ln (fiber-tcp-listen host port backlog reuseport?)))
     (with-finally
      (lambda () (proc ln))
      (lambda () (fiber-tcp-listener-close! ln)))))

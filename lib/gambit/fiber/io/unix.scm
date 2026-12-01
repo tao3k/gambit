@@ -149,6 +149,21 @@
       (%io-close-fd! (%funixs-sched stream) (%funixs-fd stream)))
   #!void)
 
+(define (fiber-unix-shutdown! stream #!optional (how 'write))
+  (if (not (fiber-unix-stream? stream))
+      (error "fiber-unix-shutdown!: expected fiber-unix-stream" stream))
+  (let ((mask (cond
+                ((eq? how 'read) 1)
+                ((eq? how 'write) 2)
+                ((eq? how 'both) 3)
+                (else (error "fiber-unix-shutdown!: expected 'read, 'write, or 'both" how)))))
+    (%io-shutdown-fd! (%funixs-sched stream) (%funixs-fd stream) (%funixs-closed stream) mask "fiber-unix-shutdown!")))
+
+(define (fiber-unix-split stream)
+  (if (not (fiber-unix-stream? stream))
+      (error "fiber-unix-split: expected fiber-unix-stream" stream))
+  (%io-split-stream (%funixs-sched stream) (%funixs-fd stream) (%funixs-closed stream) "fiber-unix-split" stream))
+
 (define (%funix-try-read-chunk! stream empty)
   (%io-stream-try-read-chunk! (%funixs-fd stream) (%funixs-closed stream) "fiber-unix-read!" empty))
 
