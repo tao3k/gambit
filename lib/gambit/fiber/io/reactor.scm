@@ -15,8 +15,8 @@
 ;; Must match FIBER_IO_EVENT_BATCH in io/c-driver.scm.
 (define %IO-EVENT-BATCH 128)
 
-;; Per-fd waiter slot (8 fields; readiness epochs & waiter bits live in C FD slab):
-;;   #(r-waiters w-waiters r-sels w-sels closed? armed-mask r-fast w-fast)
+;; Per-fd waiter slot (9 fields; readiness epochs & waiter bits live in C FD slab):
+;;   #(r-waiters w-waiters r-sels w-sels closed? armed-mask r-fast w-fast r-sel-fast)
 (define-type %io-reactor
   id: 8B1F3A70-9C24-4D6B-A5E1-F1B000000031
   constructor: %make-io-reactor
@@ -64,7 +64,7 @@
            (slot (##vector-ref chunk off)))
       (if slot
           slot
-          (let ((ns (vector '() '() '() '() #f 0 #f #f)))
+          (let ((ns (vector '() '() '() '() #f 0 #f #f #f)))
             (%io-c-ensure-fd-state! (%ior-ptr-vec ior) fd)
             (%seq-cst-fence!)
             (##vector-set! chunk off ns)
@@ -76,6 +76,18 @@
         (let ((chunk (%dq-slot-load-acq (%ior-fd-chunks ior) ci)))
           (if chunk
               (##vector-set! chunk (fxand fd 1023) #f))))))
+
+;; Single source of truth for whether any direct or select waiter remains parked
+;; on `slot` in direction `write?` (guards conditional C-slab has_waiter clearing).
+(define (%io-slot-has-waiters? slot write?)
+  (if write?
+      (or (vector-ref slot 7)
+          (pair? (vector-ref slot 1))
+          (pair? (vector-ref slot 3)))
+      (or (vector-ref slot 6)
+          (vector-ref slot 8)
+          (pair? (vector-ref slot 0))
+          (pair? (vector-ref slot 2)))))
 
 ;; Lock-free acquire snapshot of the per-fd readiness epoch directly from the
 ;; dynamic C-side chunked FD slab (0 Scheme vector hops, works for all OS FDs).
@@ -106,13 +118,14 @@
   (%io-prearm-fd-mask! sched fd 3))
 
 ;; Dispatch one ready (fd, mask) event under its per-fd lock stripe, waking
-;; direct r-fast/w-fast single waiters with zero list allocation and clearing
-;; C-side has_waiter bits under stripe_lock.
+;; direct r-fast/w-fast/r-sel-fast single waiters with zero list allocation and
+;; clearing C-side has_waiter bits under stripe_lock.
 (define (%io-dispatch-fd-event! ior fd mask)
   (let ((pvec (%ior-ptr-vec ior))
         (slk (%io-stripe-lock ior fd))
         (rf #f)
         (wf #f)
+        (rsf #f)
         (woken-fk '())
         (woken-sel '()))
     (%spin-lock! slk)
@@ -121,12 +134,17 @@
           (begin
             (if (not (fx= (fxand mask 1) 0))
                 (let ((f0 (vector-ref slot 6))
+                      (sf0 (vector-ref slot 8))
                       (rw (vector-ref slot 0))
                       (rs (vector-ref slot 2)))
                   (if f0
                       (begin
                         (vector-set! slot 6 #f)
                         (set! rf f0)))
+                  (if sf0
+                      (begin
+                        (vector-set! slot 8 #f)
+                        (set! rsf sf0)))
                   (if (pair? rw)
                       (begin
                         (vector-set! slot 0 '())
@@ -157,21 +175,26 @@
     (%spin-unlock! slk)
     (if rf (begin (%fk-val-set! rf #t) (%wake-fk! rf)))
     (if wf (begin (%fk-val-set! wf #t) (%wake-fk! wf)))
+    (if rsf (%ch-sel-wake-entry! rsf))
     (if (pair? woken-fk) (%wake-waiter-list! woken-fk #t))
     (if (pair? woken-sel) (%wake-select-list! woken-sel))))
 
 ;; Cooperative in-band poll: runs trylock non-blocking kevent(0)/epoll_wait(0)
-;; directly on the calling carrier thread using its private scratch s32vector(128).
+;; directly on the calling carrier thread using its private scratch s32vector.
+;; Wakes min(nev - 1, waiters) parked carriers in parallel on multi-FD bursts.
 (define (%io-poll-ready! ior ctx)
   (let* ((pvec (%ior-ptr-vec ior))
          (buf (##vector-ref (%ior-poll-bufs ior) (%wctx-wid ctx)))
          (nev (%io-c-poll-nowait! pvec buf)))
     (if (fx> nev 0)
-        (let lp ((i 0))
-          (if (fx< i nev)
-              (begin
-                (%io-dispatch-fd-event! ior (s32vector-ref buf i) (s32vector-ref buf (fx+ i %IO-EVENT-BATCH)))
-                (lp (fx+ i 1))))))))
+        (begin
+          (let lp ((i 0))
+            (if (fx< i nev)
+                (begin
+                  (%io-dispatch-fd-event! ior (s32vector-ref buf i) (s32vector-ref buf (fx+ i %IO-EVENT-BATCH)))
+                  (lp (fx+ i 1)))))
+          (if (fx> nev 1)
+              (%parker-wake-n! (%wctx-sched ctx) (fx- nev 1)))))))
 
 ;; Single-lease blocking driver park called from %worker-dispatch when a carrier
 ;; goes idle. Returns #t if this carrier acquired the driver lease and handled
@@ -195,7 +218,7 @@
                             (%io-dispatch-fd-event! ior (s32vector-ref buf i) (s32vector-ref buf (fx+ i %IO-EVENT-BATCH)))
                             (lp (fx+ i 1)))))
                     (if (fx> nev 1)
-                        (%parker-wake-one! sched))))
+                        (%parker-wake-n! sched (fx- nev 1)))))
               #t))
         #f)))
 

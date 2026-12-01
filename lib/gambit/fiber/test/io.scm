@@ -640,7 +640,49 @@
            (let ((res (fiber-select
                        (recv: ln2 (v) v)
                        (timeout: 2.0 'to))))
-             (test-equal #t (eof-object? res)))))))
+             (test-equal #t (eof-object? res))))))
+      ;; Co-resident r-fast (fiber-tcp-read!) + r-sel-fast (fiber-select timeout) on same stream:
+      ;; when select times out & unregisters r-sel-fast, r-fast's has_waiter MUST stay armed!
+      (with-fiber-tcp-listener
+       "127.0.0.1" 0
+       (lambda (ln3)
+         (let ((port (fiber-tcp-listener-port ln3)))
+           (with-nursery
+            (lambda (nu)
+              (let ((got-byte (make-vector 1 0))
+                    (rd-started (make-fiber-oneshot)))
+                (fiber-spawn
+                 (lambda ()
+                   (with-fiber-tcp-stream
+                    (fiber-tcp-connect! "127.0.0.1" port 5.0 'to)
+                    (lambda (c)
+                      (fiber-oneshot-recv! rd-started)
+                      (fiber-sleep! 0.025)
+                      (fiber-tcp-write-all! c (u8vector 99) 0 1 5.0 'to))))
+                 nu)
+                (with-fiber-tcp-stream
+                 (fiber-tcp-accept! ln3 5.0 'to)
+                 (lambda (s)
+                   (with-nursery
+                    (lambda (sn)
+                      ;; Direct reader parks in r-fast
+                      (fiber-spawn
+                       (lambda ()
+                         (let ((b (make-u8vector 1 0)))
+                           (fiber-oneshot-send! rd-started #t)
+                           (test-equal 1 (fiber-tcp-read-exact! s b 0 1 2.0 'to))
+                           (vector-set! got-byte 0 (u8vector-ref b 0))))
+                       sn)
+                      ;; Select parks in r-sel-fast and times out at 5ms -> unregisters r-sel-fast
+                      (fiber-spawn
+                       (lambda ()
+                         (let ((r (fiber-select
+                                   (recv: s (v) v)
+                                   (timeout: 0.005 'sel-to))))
+                           (test-equal 'sel-to r)))
+                       sn)))
+                   (test-equal 99 (vector-ref got-byte 0)))))))))
+       128))
     workers: w))
  '(1 4))
 

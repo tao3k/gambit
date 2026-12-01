@@ -16,6 +16,7 @@
   %make-parker
   %destroy-parker!
   %parker-wake-one!
+  %parker-wake-n!
   %parker-wake-all!
   %parker-begin-wait!
   %parker-abort-wait!
@@ -735,6 +736,7 @@
   %io-find-slot-locked
   %io-get-slot-locked!
   %io-clear-slot-locked!
+  %io-slot-has-waiters?
   %io-peek-gen-acq
   %io-prearm-fd-mask!
   %io-prearm-tcp-fd!

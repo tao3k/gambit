@@ -433,10 +433,11 @@
       (%sched-quiescent? sched)))
 
 (define (%worker-dispatch ctx idle-spins)
-  (let ((task (%worker-poll-task ctx (fx= idle-spins 0))))
+  (let* ((sched (%wctx-sched ctx))
+         (task (%worker-poll-task ctx (or (fx= idle-spins 0) (fx= idle-spins 6)))))
     (if task
         (%worker-run-task ctx task (%wctx-picked-n ctx))
-        (let ((sched (%wctx-sched ctx)))
+        (begin
           (if (fx> (%wctx-nursery-batch ctx) 0) (%nursery-flush! ctx))
           (if (%wctx-lifo ctx)
               (%worker-dispatch ctx 0)
@@ -444,38 +445,37 @@
                   (begin
                     (%parker-wake-all! (%sched-parker sched))
                     #!void)
-                  (let ((ior (%sched-io sched)))
-                    (if (and ior
-                             (%io-c-driver-free? (%ior-ptr-vec ior))
-                             (%io-park-and-poll-driver! ior ctx sched))
-                        (%worker-dispatch ctx 0)
-                        (let* ((parker (%sched-parker sched))
-                               (is-ecore (fx>= (%wctx-wid ctx) (%sched-pcores sched)))
-                               (pause-limit (if is-ecore 8 (if ior 12 48))))
-                          (if (and parker (fx>= idle-spins pause-limit))
-                              (if (and ior (%io-park-and-poll-driver! ior ctx sched))
-                                  (%worker-dispatch ctx 0)
-                                  (begin
-                                    (thread-yield!)
-                                    (let ((seq (%parker-begin-wait! parker)))
-                                      (cond
-                                        ((%sched-check-quiescent-or-exit! sched)
-                                         (%parker-abort-wait! parker)
-                                         (%parker-wake-all! parker)
-                                         #!void)
-                                        ((%sched-any-work-visible? sched)
-                                         (%parker-abort-wait! parker)
-                                         (%worker-dispatch ctx 0))
-                                        (else
-                                         (%parker-finish-wait! parker seq)
-                                         (%worker-dispatch ctx 0))))))
-                              (if (fx< idle-spins pause-limit)
-                                  (begin
-                                    (%idle-pause-c! idle-spins)
-                                    (%worker-dispatch ctx (fx+ idle-spins 1)))
-                                  (begin
-                                    (thread-yield!)
-                                    (%worker-dispatch ctx 0)))))))))))))
+                  (let* ((ior (%sched-io sched))
+                         (parker (%sched-parker sched))
+                         (single-worker? (fx= (%sched-num-workers sched) 1))
+                         (is-ecore (fx>= (%wctx-wid ctx) (%sched-pcores sched)))
+                         (pause-limit (if single-worker? 0 (if is-ecore 8 (if ior 12 48)))))
+                    (if (and parker (fx>= idle-spins pause-limit))
+                        (if (and ior
+                                 (%io-c-driver-free? (%ior-ptr-vec ior))
+                                 (%io-park-and-poll-driver! ior ctx sched))
+                            (%worker-dispatch ctx 0)
+                            (begin
+                              (thread-yield!)
+                              (let ((seq (%parker-begin-wait! parker)))
+                                (cond
+                                  ((%sched-check-quiescent-or-exit! sched)
+                                   (%parker-abort-wait! parker)
+                                   (%parker-wake-all! parker)
+                                   #!void)
+                                  ((%sched-any-work-visible? sched)
+                                   (%parker-abort-wait! parker)
+                                   (%worker-dispatch ctx 0))
+                                  (else
+                                   (%parker-finish-wait! parker seq)
+                                   (%worker-dispatch ctx 0))))))
+                        (if (fx< idle-spins pause-limit)
+                            (begin
+                              (%idle-pause-c! idle-spins)
+                              (%worker-dispatch ctx (fx+ idle-spins 1)))
+                            (begin
+                              (thread-yield!)
+                              (%worker-dispatch ctx 0)))))))))))
 
 (define (%worker-loop sched wid)
   (let* ((w (%sched-num-workers sched))

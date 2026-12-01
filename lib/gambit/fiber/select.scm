@@ -236,6 +236,8 @@
 (define (%select-try-recv! ch empty)
   (cond
     ((fiber-channel? ch) (fiber-try-recv! ch empty))
+    ((fiber-tcp-stream? ch) (%ftcp-try-read-chunk! ch empty))
+    ((fiber-tcp-listener? ch) (%ftcp-try-accept! ch empty))
     ((fiber-unbounded-channel? ch) (fiber-unbounded-try-recv! ch empty))
     ((fiber-oneshot? ch) (fiber-oneshot-try-recv! ch empty))
     ((fiber-watch-receiver? ch) (%fwatch-try-recv! ch empty))
@@ -262,15 +264,11 @@
      (fiber-try-recv! (%ftick-ch ch) empty))
     ((fiber-notify? ch)
      (if (%fnot-try-consume-c! ch) #t empty))
-    ((fiber-tcp-listener? ch)
-     (%ftcp-try-accept! ch empty))
-    ((fiber-tcp-stream? ch)
-     (%ftcp-try-read-chunk! ch empty))
     (else
      (error "fiber-select: recv arm expected selectable endpoint" ch))))
 
 ;; Dekker readiness probe after seq_cst registration on `ch`.
-;; Fast-paths `fiber-channel?` first to avoid 13 endpoint type checks per arm.
+;; Fast-paths `fiber-channel?` and async TCP endpoints first.
 (define (%select-reg-ready? kind ch)
   (cond
     ((fiber-channel? ch)
@@ -291,6 +289,10 @@
                              (fxarithmetic-shift-right (%fxatom-load-seq (%ch-head ch)) 1))
                         cap)
                    (if (%wq-head-acq (%ch-recv-waiters ch)) #t #f))))))
+    ((fiber-tcp-stream? ch)
+     (fiber-tcp-stream-closed? ch))
+    ((fiber-tcp-listener? ch)
+     (fiber-tcp-listener-closed? ch))
     ((fiber-unbounded-channel? ch)
      (or (not (lf-queue-empty? (%uch-q ch)))
          (let ((s (%fxatom-load-seq (%uch-state ch))))
@@ -324,10 +326,6 @@
      (%select-reg-ready? 'recv (%ftick-ch ch)))
     ((fiber-notify? ch)
      (fx= (%fxatom-load-seq (%fnot-state ch)) 1))
-    ((fiber-tcp-listener? ch)
-     (fiber-tcp-listener-closed? ch))
-    ((fiber-tcp-stream? ch)
-     (fiber-tcp-stream-closed? ch))
     (else #f)))
 
 ;; Register `entry` = (state-atom . fk) on every unique #(kind ch idx) in `regs`
@@ -357,6 +355,16 @@
                      (%ch-set-tx-wait-bit! ch)))
                (%spin-unlock! lock))
              (loop (cdr rs) (cons reg done)))
+            ((fiber-tcp-stream? ch)
+             (let ((seen-gen (if io-gens (vector-ref io-gens (vector-ref reg 2)) -1)))
+               (if (%io-sel-register! (%ftcps-sched ch) (%ftcps-fd ch) #f seen-gen (%ftcps-closed ch) entry)
+                   (loop (cdr rs) (cons reg done))
+                   done)))
+            ((fiber-tcp-listener? ch)
+             (let ((seen-gen (if io-gens (vector-ref io-gens (vector-ref reg 2)) -1)))
+               (if (%io-sel-register! (%ftcpl-sched ch) (%ftcpl-fd ch) #f seen-gen (%ftcpl-closed ch) entry)
+                   (loop (cdr rs) (cons reg done))
+                   done)))
             ((fiber-unbounded-channel? ch)
              (let ((lock (%uch-rx-lock ch)))
                (%spin-lock! lock)
@@ -441,16 +449,6 @@
                      (else #!void))))
                (%spin-unlock! lock))
              (loop (cdr rs) (cons reg done)))
-            ((fiber-tcp-listener? ch)
-             (let ((seen-gen (if io-gens (vector-ref io-gens (vector-ref reg 2)) -1)))
-               (if (%io-sel-register! (%ftcpl-sched ch) (%ftcpl-fd ch) #f seen-gen (%ftcpl-closed ch) entry)
-                   (loop (cdr rs) (cons reg done))
-                   done)))
-            ((fiber-tcp-stream? ch)
-             (let ((seen-gen (if io-gens (vector-ref io-gens (vector-ref reg 2)) -1)))
-               (if (%io-sel-register! (%ftcps-sched ch) (%ftcps-fd ch) #f seen-gen (%ftcps-closed ch) entry)
-                   (loop (cdr rs) (cons reg done))
-                   done)))
             (else
              (loop (cdr rs) (cons reg done))))))))
 
@@ -506,6 +504,10 @@
                            (if (##vector-ref (%ch-tx-waiters ch) 1)
                                (%ch-set-tx-wait-bit! ch))))))
                (%spin-unlock! lock)))
+            ((fiber-tcp-stream? ch)
+             (%io-sel-unregister! (%ftcps-sched ch) (%ftcps-fd ch) #f entry))
+            ((fiber-tcp-listener? ch)
+             (%io-sel-unregister! (%ftcpl-sched ch) (%ftcpl-fd ch) #f entry))
             ((fiber-unbounded-channel? ch)
              (let ((lock (%uch-rx-lock ch)))
                (%spin-lock! lock)
@@ -650,11 +652,7 @@
                         (null? (%fnot-sel-rx ch))
                         (fx= (%fxatom-load-acq st) 2))
                    (%fxatom-set-seq! st 0))
-               (%spin-unlock! lock)))
-            ((fiber-tcp-listener? ch)
-             (%io-sel-unregister! (%ftcpl-sched ch) (%ftcpl-fd ch) #f entry))
-            ((fiber-tcp-stream? ch)
-             (%io-sel-unregister! (%ftcps-sched ch) (%ftcps-fd ch) #f entry)))
+               (%spin-unlock! lock))))
           (loop (cdr rs))))))
 
 ;; Direct single-channel 4-state Dekker timed park for fiber-recv-timeout!

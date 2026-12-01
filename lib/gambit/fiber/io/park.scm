@@ -16,6 +16,7 @@
         (let ((slk (%io-stripe-lock ior fd))
               (rf #f)
               (wf #f)
+              (rsf #f)
               (woken-fk '())
               (woken-sel '()))
           (%spin-lock! slk)
@@ -26,18 +27,21 @@
                   (%vec-fx-store-seq! slot 5 0)
                   (let ((f0 (vector-ref slot 6))
                         (f1 (vector-ref slot 7))
+                        (sf0 (vector-ref slot 8))
                         (rw (vector-ref slot 0))
                         (ww (vector-ref slot 1))
                         (rs (vector-ref slot 2))
                         (ws (vector-ref slot 3)))
                     (vector-set! slot 6 #f)
                     (vector-set! slot 7 #f)
+                    (vector-set! slot 8 #f)
                     (vector-set! slot 0 '())
                     (vector-set! slot 1 '())
                     (vector-set! slot 2 '())
                     (vector-set! slot 3 '())
                     (set! rf f0)
                     (set! wf f1)
+                    (set! rsf sf0)
                     (set! woken-fk (%drain-mixed-waiters! rw woken-fk))
                     (set! woken-fk (%drain-mixed-waiters! ww woken-fk))
                     (set! woken-sel (append rs ws)))
@@ -49,22 +53,21 @@
           (%spin-unlock! slk)
           (if rf (begin (%fk-val-set! rf #f) (%wake-fk! rf)))
           (if wf (begin (%fk-val-set! wf #f) (%wake-fk! wf)))
+          (if rsf (%ch-sel-wake-entry! rsf))
           (if (pair? woken-fk) (%wake-waiter-list! woken-fk #f))
           (if (pair? woken-sel) (%wake-select-list! woken-sel)))
         (%io-c-fd-close! fd))))
 
 ;; Zero-syscall edge-epoch Dekker select registration on `fd` (write? = #f for
-;; read, #t for write). Returns #t if `entry` was linked under persistent EV_CLEAR
-;; / EPOLLET with `cur-gen == seen-gen`, or #f if the FD is closed, was just
-;; first-armed, or already advanced its readiness epoch (caller aborts & re-polls).
-;; Preserves `has_waiter` on abort whenever any other waiter remains parked on `fd`.
+;; read, #t for write). Uses direct zero-cons `r-sel-fast` slot (index 8) when
+;; free for read selects. Returns #t if `entry` was linked under persistent
+;; EV_CLEAR / EPOLLET with `cur-gen == seen-gen`, or #f if closed, first-armed,
+;; or already advanced. Preserves `has_waiter` via `%io-slot-has-waiters?`.
 (define (%io-sel-register! sched fd write? seen-gen closed-atom entry)
   (let* ((ior (%sched-ensure-io-reactor! sched))
          (pvec (%ior-ptr-vec ior))
          (slk (%io-stripe-lock ior fd))
          (idx (if write? 3 2))
-         (widx (if write? 1 0))
-         (fidx (if write? 7 6))
          (mask (if write? 2 1))
          (ok? #f))
     (%spin-lock! slk)
@@ -86,13 +89,13 @@
                 ;; Zero-syscall Dekker Step 2: check C-side monotonic readiness epoch (seq_cst)
                 (if (not (fx= (%io-c-get-gen-seq pvec fd write?) seen-gen))
                     (begin
-                      (if (and (not (vector-ref slot fidx))
-                               (null? (vector-ref slot widx))
-                               (null? (vector-ref slot idx)))
+                      (if (not (%io-slot-has-waiters? slot write?))
                           (%io-c-clear-waiter-bit! pvec fd mask))
                       (set! ok? #f))
                     (begin
-                      (vector-set! slot idx (cons entry (vector-ref slot idx)))
+                      (if (and (not write?) (not (vector-ref slot 8)))
+                          (vector-set! slot 8 entry)
+                          (vector-set! slot idx (cons entry (vector-ref slot idx))))
                       (set! ok? #t)))))))
     (%spin-unlock! slk)
     ok?))
@@ -103,24 +106,22 @@
         (let ((pvec (%ior-ptr-vec ior))
               (slk (%io-stripe-lock ior fd))
               (idx (if write? 3 2))
-              (widx (if write? 1 0))
-              (fidx (if write? 7 6))
               (mask (if write? 2 1)))
           (%spin-lock! slk)
           (let ((slot (%io-find-slot-locked ior fd)))
             (if slot
                 (begin
-                  (let rm ((cur (vector-ref slot idx)) (prev #f))
-                    (cond
-                      ((null? cur) #!void)
-                      ((eq? (car cur) entry)
-                       (if prev
-                           (set-cdr! prev (cdr cur))
-                           (vector-set! slot idx (cdr cur))))
-                      (else (rm (cdr cur) cur))))
-                  (if (and (not (vector-ref slot fidx))
-                           (null? (vector-ref slot widx))
-                           (null? (vector-ref slot idx)))
+                  (if (and (not write?) (eq? (vector-ref slot 8) entry))
+                      (vector-set! slot 8 #f)
+                      (let rm ((cur (vector-ref slot idx)) (prev #f))
+                        (cond
+                          ((null? cur) #!void)
+                          ((eq? (car cur) entry)
+                           (if prev
+                               (set-cdr! prev (cdr cur))
+                               (vector-set! slot idx (cdr cur))))
+                          (else (rm (cdr cur) cur)))))
+                  (if (not (%io-slot-has-waiters? slot write?))
                       (%io-c-clear-waiter-bit! pvec fd mask)))))
           (%spin-unlock! slk)))))
 
@@ -129,8 +130,6 @@
   (let ((pvec (%ior-ptr-vec ior))
         (slk (%io-stripe-lock ior fd))
         (idx (if write? 1 0))
-        (sidx (if write? 3 2))
-        (fidx (if write? 7 6))
         (mask (if write? 2 1)))
     (%spin-lock! slk)
     (let ((slot (%io-find-slot-locked ior fd)))
@@ -144,9 +143,7 @@
                      (set-cdr! prev (cdr cur))
                      (vector-set! slot idx (cdr cur))))
                 (else (rm (cdr cur) cur))))
-            (if (and (not (vector-ref slot fidx))
-                     (null? (vector-ref slot idx))
-                     (null? (vector-ref slot sidx)))
+            (if (not (%io-slot-has-waiters? slot write?))
                 (%io-c-clear-waiter-bit! pvec fd mask)))))
     (%spin-unlock! slk)))
 
@@ -246,7 +243,6 @@
   (let* ((fd (fxarithmetic-shift-right fd-dir 1))
          (write? (not (fx= (fxand fd-dir 1) 0)))
          (idx (if write? 1 0))
-         (sel-idx (if write? 3 2))
          (fast-idx (if write? 7 6))
          (mask (if write? 2 1))
          (ctx (%current-wctx))
@@ -276,9 +272,7 @@
                 (if (not (fx= (%io-c-get-gen-seq pvec fd write?) seen-gen))
                     (begin
                       ;; Abort park: clear has_waiter ONLY if no other waiter remains parked!
-                      (if (and (not (vector-ref slot fast-idx))
-                               (null? (vector-ref slot idx))
-                               (null? (vector-ref slot sel-idx)))
+                      (if (not (%io-slot-has-waiters? slot write?))
                           (%io-c-clear-waiter-bit! pvec fd mask))
                       (set! action 1))
                     (let* ((tc (%get-tc))
@@ -300,7 +294,6 @@
          (deadline (vector-ref info 3))
          (closed-atom (vector-ref info 4))
          (idx (if write? 1 0))
-         (sel-idx (if write? 3 2))
          (fast-idx (if write? 7 6))
          (mask (if write? 2 1))
          (ctx (%current-wctx))
@@ -330,9 +323,7 @@
                 (%io-c-set-waiter-bit! pvec fd mask)
                 (if (not (fx= (%io-c-get-gen-seq pvec fd write?) seen-gen))
                     (begin
-                      (if (and (not (vector-ref slot fast-idx))
-                               (null? (vector-ref slot idx))
-                               (null? (vector-ref slot sel-idx)))
+                      (if (not (%io-slot-has-waiters? slot write?))
                           (%io-c-clear-waiter-bit! pvec fd mask))
                       (set! action 1))
                     (let* ((tc (%get-tc))
