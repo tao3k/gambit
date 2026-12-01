@@ -32,7 +32,50 @@
   (busy        %bp-busy)                         ;; fxatom: actively draining/running workers
   (idle        %bp-idle)                         ;; fxatom: workers parked on cv
   (max-workers %bp-max-workers)
-  (threads     %bp-threads     %bp-threads-set!))
+  (threads     %bp-threads     %bp-threads-set!)
+  (car-mtx     %bp-car-mtx)                      ;; Gambit mutex for VM-yielding carrier park
+  (car-cv      %bp-car-cv)                       ;; Gambit condvar releasing VM procs to workers
+  (car-waiters %bp-car-waiters)                  ;; padded fxatom count of parked carriers
+  (car-woken   %bp-car-woken)                    ;; coalescing fxatom preventing car-mtx convoy
+  (woken       %bp-woken))                       ;; coalescing fxatom preventing bp-mtx broadcast storm
+
+(define (%bp-wake-one-carrier! bp)
+  (if (and (fx> (%fxatom-load-seq (%bp-car-waiters bp)) 0)
+           (fx= (%fxatom-cas-seq! (%bp-car-woken bp) 0 1) 0))
+      (let ((cmtx (%bp-car-mtx bp)))
+        (mutex-lock! cmtx)
+        (condition-variable-signal! (%bp-car-cv bp))
+        (mutex-unlock! cmtx))))
+
+(define (%bp-wake-all-carriers! bp)
+  (if (fx> (%fxatom-load-seq (%bp-car-waiters bp)) 0)
+      (let ((cmtx (%bp-car-mtx bp)))
+        (%fxatom-set-seq! (%bp-car-woken bp) 1)
+        (mutex-lock! cmtx)
+        (condition-variable-broadcast! (%bp-car-cv bp))
+        (mutex-unlock! cmtx))))
+
+;; Park an idle fiber carrier on Gambit's green-thread condvar while blocking
+;; pool workers have active jobs, releasing the OS VM processor immediately to
+;; run `%bp-worker-loop` threads at 100% core utilization and 0% idle CPU.
+(define (%bp-carrier-park! bp sched)
+  (let ((cmtx (%bp-car-mtx bp))
+        (ccv (%bp-car-cv bp))
+        (cw (%bp-car-waiters bp)))
+    (mutex-lock! cmtx)
+    (%fxatom-add-acqrel! cw 1)
+    (%fxatom-set-seq! (%bp-car-woken bp) 0)
+    (%seq-cst-fence!)
+    (if (or (%sched-check-quiescent-or-exit! sched)
+            (%sched-any-work-visible? sched)
+            (fx= (%fxatom-load-acq (%bp-pending bp)) 0))
+        (begin
+          (%fxatom-sub-acqrel! cw 1)
+          (mutex-unlock! cmtx))
+        (begin
+          (mutex-unlock! cmtx ccv)
+          (%fxatom-sub-acqrel! cw 1)
+          (%fxatom-set-rlx! (%bp-car-woken bp) 0)))))
 
 (define (%bp-run-job! bp job)
   (let ((thunk (vector-ref job 0))
@@ -52,7 +95,12 @@
         (%ftask-complete! task 1 out))
     (if nursery
         (%nursery-sub-active! nursery 1))
-    (%fxatom-sub-acqrel! (%bp-pending bp) 1)))
+    (let ((new-pend (fx- (%fxatom-sub-acqrel! (%bp-pending bp) 1) 1)))
+      (if (fx<= new-pend 0)
+          (begin
+            (%seq-cst-fence!)
+            (if (fx> (%fxatom-load-rlx (%bp-car-waiters bp)) 0)
+                (%bp-wake-all-carriers! bp)))))))
 
 (define (%bp-worker-loop bp)
   (let ((q (%bp-q bp))
@@ -69,7 +117,7 @@
               (%bp-run-job! bp job)
               (drain))
             ;; Short adaptive spin catches burst submissions with 0 mutex/cv overhead
-            (let spin ((k 16))
+            (let spin ((k 64))
               (if (fx> k 0)
                   (begin
                     (%idle-pause-c! 1)
@@ -85,6 +133,7 @@
                     (mutex-lock! mtx)
                     (let park-loop ()
                       (%fxatom-add-acqrel! idle 1)
+                      (%fxatom-set-seq! (%bp-woken bp) 0)
                       (%seq-cst-fence!)
                       (let ((j3 (lf-queue-try-dequeue-or! q #f)))
                         (cond
@@ -126,7 +175,7 @@
             (if cur
                 (set! res cur)
                 (let* ((w (%sched-num-workers sched))
-                       (max-w (max 4 (min 16 (fx* w 2))))
+                       (max-w (max 4 (min 32 (fx* w 2))))
                        (bp (%make-blocking-pool
                             (make-lf-queue)
                             (make-mutex)
@@ -137,7 +186,12 @@
                             (%make-padded-fxatom 0)
                             (%make-padded-fxatom 0)
                             max-w
-                            '())))
+                            '()
+                            (make-mutex)
+                            (make-condition-variable)
+                            (%make-padded-fxatom 0)
+                            (%make-padded-fxatom 0)
+                            (%make-padded-fxatom 0))))
                   (%seq-cst-fence!)
                   (%sched-blocking-set! sched bp)
                   (set! res bp))))
@@ -155,6 +209,7 @@
           (set! thrs (%bp-threads bp))
           (condition-variable-broadcast! cv)
           (mutex-unlock! mtx)
+          (%bp-wake-all-carriers! bp)
           (let jlp ((ts thrs))
             (if (pair? ts)
                 (begin
@@ -185,12 +240,17 @@
       (lf-queue-enqueue! (%bp-q bp) job)
       (let ((pend (fx+ (%fxatom-add-acqrel! (%bp-pending bp) 1) 1)))
         (%seq-cst-fence!)
+        ;; Evict carriers parked in OS blocking-FFI on idle->busy transition so all
+        ;; VM processors release to green condvar park without per-job wake storms.
+        (if (fx= pend 1)
+            (%parker-evict-for-blocking! sched))
         (let ((idl (%fxatom-load-rlx (%bp-idle bp)))
               (nw (%fxatom-load-rlx (%bp-workers bp))))
-          (if (fx> idl 0)
+          (if (and (fx> idl 0)
+                   (fx= (%fxatom-cas-seq! (%bp-woken bp) 0 1) 0))
               (let ((mtx (%bp-mtx bp)))
                 (mutex-lock! mtx)
-                (condition-variable-signal! (%bp-cv bp))
+                (condition-variable-broadcast! (%bp-cv bp))
                 (mutex-unlock! mtx)))
           ;; Spawn additional worker up to max-w whenever demand exceeds total workers
           ;; (prevents starvation when a blocking job holds a mutex on p=1 while a

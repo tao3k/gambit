@@ -537,6 +537,8 @@
 "##continuation-return-aux"
 "##continuation-set!"
 "##continuation-slot-live?"
+"##continuation-try-rewind-oneshot!"
+"##continuation-try-rewind-prompt!"
 "##continuation-unwind-wind"
 "##continuation?"
 "##convert-case"
@@ -1417,8 +1419,10 @@
 "##gc-hash-table-set!"
 "##gc-hash-table-union!"
 "##gc-hash-table?"
+"##gc-oneshot-continuation-rewinds"
 "##gc-pop-executable-will!"
 "##gc-report-set!"
+"##gc-stack-watermark-shaded-frames"
 "##gc-without-exceptions"
 "##gcd"
 "##gcd2"
@@ -2798,6 +2802,7 @@
 "##table-search"
 "##table-set!"
 "##table?"
+"##tail-call-with-r0"
 "##tail-call?"
 "##take"
 "##take!"
@@ -2980,6 +2985,7 @@
 "##type-30-C4293CA5-B269-494A-B24F-63730C347018"
 "##type-32-bf2fa024-cc0a-419a-bcbf-cff3c2385050"
 "##type-34-d05e0aa7-e235-441d-aa41-c1ac02065460"
+"##type-36-d05e0aa7-e235-441d-aa41-c1ac02065460"
 "##type-37-a7e0fe95-65e9-4b00-b080-b7e6b12d9c6f"
 "##type-4-177749b2-beb0-4670-9ab2-4b9c01b54c1d"
 "##type-4-54dfbc02-718d-4a34-91ab-d1861da7500a"
@@ -7527,6 +7533,7 @@
 "continuationp"
 "continue"
 "continue-label"
+"control-state"
 "convar"
 "copy"
 "copy-bit"
@@ -7570,6 +7577,7 @@
 "current_processor"
 "current_vm"
 "cursor"
+"cwv-f"
 "cx"
 "cycle"
 "d"
@@ -8864,6 +8872,7 @@
 "permission-denied-exception?"
 "permissions"
 "php"
+"pinned"
 "pinpoint-continuation"
 "pipe-port"
 "pkg-config"
@@ -9167,6 +9176,7 @@
 "rest_obj"
 "result"
 "result-history"
+"results"
 "resume-thunk"
 "ret"
 "return"
@@ -17145,6 +17155,8 @@
 "##continuation-last"
 "##continuation-return-no-winding"
 "##continuation-set!"
+"##continuation-try-rewind-oneshot!"
+"##continuation-try-rewind-prompt!"
 "##continuation?"
 "##core-count"
 "##cpu-cache-size"
@@ -17399,6 +17411,8 @@
 "##gc-hash-table-set!"
 "##gc-hash-table-union!"
 "##gc-hash-table?"
+"##gc-oneshot-continuation-rewinds"
+"##gc-stack-watermark-shaded-frames"
 "##get-bytes-allocated!"
 "##get-debug-settings"
 "##get-gambitdir"
@@ -17786,6 +17800,7 @@
 "##system-type"
 "##system-type-string"
 "##table?"
+"##tail-call-with-r0"
 "##thread-interrupted-wait-action!"
 "##thread-make-repl-channel-set!"
 "##thread-park!"
@@ -20276,6 +20291,8 @@ ___DEF_OLD_SYM_GLO(___S__23__23_continuation_2d_return_2d_aux,___G__23__23_conti
 ___DEF_OLD_SYM_GLO(___S__23__23_continuation_2d_return_2d_no_2d_winding,___G__23__23_continuation_2d_return_2d_no_2d_winding)
 ___DEF_OLD_SYM_GLO(___S__23__23_continuation_2d_set_21_,___G__23__23_continuation_2d_set_21_)
 ___DEF_OLD_SYM_GLO(___S__23__23_continuation_2d_slot_2d_live_3f_,___G__23__23_continuation_2d_slot_2d_live_3f_)
+___DEF_OLD_SYM_GLO(___S__23__23_continuation_2d_try_2d_rewind_2d_oneshot_21_,___G__23__23_continuation_2d_try_2d_rewind_2d_oneshot_21_)
+___DEF_OLD_SYM_GLO(___S__23__23_continuation_2d_try_2d_rewind_2d_prompt_21_,___G__23__23_continuation_2d_try_2d_rewind_2d_prompt_21_)
 ___DEF_OLD_SYM_GLO(___S__23__23_continuation_2d_unwind_2d_wind,___G__23__23_continuation_2d_unwind_2d_wind)
 ___DEF_OLD_SYM_GLO(___S__23__23_continuation_3f_,___G__23__23_continuation_3f_)
 ___DEF_OLD_SYM_GLO(___S__23__23_convert_2d_case,___G__23__23_convert_2d_case)
@@ -21209,9 +21226,11 @@ ___DEF_OLD_SYM_GLO(___S__23__23_gc_2d_hash_2d_table_2d_set_21_,___G__23__23_gc_2
 ___DEF_OLD_SYM_GLO(___S__23__23_gc_2d_hash_2d_table_2d_union_21_,___G__23__23_gc_2d_hash_2d_table_2d_union_21_)
 ___DEF_OLD_SYM_GLO(___S__23__23_gc_2d_hash_2d_table_3f_,___G__23__23_gc_2d_hash_2d_table_3f_)
 ___DEF_OLD_SYM_GLO(___S__23__23_gc_2d_interrupt_2d_jobs,___G__23__23_gc_2d_interrupt_2d_jobs)
+___DEF_OLD_SYM_GLO(___S__23__23_gc_2d_oneshot_2d_continuation_2d_rewinds,___G__23__23_gc_2d_oneshot_2d_continuation_2d_rewinds)
 ___DEF_OLD_SYM_GLO(___S__23__23_gc_2d_pop_2d_executable_2d_will_21_,___G__23__23_gc_2d_pop_2d_executable_2d_will_21_)
 ___DEF_OLD_SYM_GLO(___S__23__23_gc_2d_report_2d_set_21_,___G__23__23_gc_2d_report_2d_set_21_)
 ___DEF_OLD_SYM_GLO(___S__23__23_gc_2d_report_3f_,___G__23__23_gc_2d_report_3f_)
+___DEF_OLD_SYM_GLO(___S__23__23_gc_2d_stack_2d_watermark_2d_shaded_2d_frames,___G__23__23_gc_2d_stack_2d_watermark_2d_shaded_2d_frames)
 ___DEF_OLD_SYM_GLO(___S__23__23_gc_2d_without_2d_exceptions,___G__23__23_gc_2d_without_2d_exceptions)
 ___DEF_OLD_SYM_GLO(___S__23__23_gcd,___G__23__23_gcd)
 ___DEF_OLD_SYM_GLO(___S__23__23_gcd2,___G__23__23_gcd2)
@@ -22765,6 +22784,7 @@ ___DEF_OLD_SYM_GLO(___S__23__23_table_2d_resize_21_,___G__23__23_table_2d_resize
 ___DEF_OLD_SYM_GLO(___S__23__23_table_2d_search,___G__23__23_table_2d_search)
 ___DEF_OLD_SYM_GLO(___S__23__23_table_2d_set_21_,___G__23__23_table_2d_set_21_)
 ___DEF_OLD_SYM_GLO(___S__23__23_table_3f_,___G__23__23_table_3f_)
+___DEF_OLD_SYM_GLO(___S__23__23_tail_2d_call_2d_with_2d_r0,___G__23__23_tail_2d_call_2d_with_2d_r0)
 ___DEF_OLD_SYM_GLO(___S__23__23_tail_2d_call_3f_,___G__23__23_tail_2d_call_3f_)
 ___DEF_OLD_SYM_GLO(___S__23__23_take,___G__23__23_take)
 ___DEF_OLD_SYM_GLO(___S__23__23_take_21_,___G__23__23_take_21_)
@@ -22956,6 +22976,7 @@ ___DEF_OLD_SYM_GLO(___S__23__23_type_2d_3_2d_ffc668b5_2d_2146_2d_42b7_2d_ab11_2d
 ___DEF_OLD_SYM_GLO(___S__23__23_type_2d_30_2d_C4293CA5_2d_B269_2d_494A_2d_B24F_2d_63730C347018,___G__23__23_type_2d_30_2d_C4293CA5_2d_B269_2d_494A_2d_B24F_2d_63730C347018)
 ___DEF_OLD_SYM_GLO(___S__23__23_type_2d_32_2d_bf2fa024_2d_cc0a_2d_419a_2d_bcbf_2d_cff3c2385050,___G__23__23_type_2d_32_2d_bf2fa024_2d_cc0a_2d_419a_2d_bcbf_2d_cff3c2385050)
 ___DEF_OLD_SYM_GLO(___S__23__23_type_2d_34_2d_d05e0aa7_2d_e235_2d_441d_2d_aa41_2d_c1ac02065460,___G__23__23_type_2d_34_2d_d05e0aa7_2d_e235_2d_441d_2d_aa41_2d_c1ac02065460)
+___DEF_OLD_SYM_GLO(___S__23__23_type_2d_36_2d_d05e0aa7_2d_e235_2d_441d_2d_aa41_2d_c1ac02065460,___G__23__23_type_2d_36_2d_d05e0aa7_2d_e235_2d_441d_2d_aa41_2d_c1ac02065460)
 ___DEF_OLD_SYM_GLO(___S__23__23_type_2d_37_2d_a7e0fe95_2d_65e9_2d_4b00_2d_b080_2d_b7e6b12d9c6f,___G__23__23_type_2d_37_2d_a7e0fe95_2d_65e9_2d_4b00_2d_b080_2d_b7e6b12d9c6f)
 ___DEF_OLD_SYM_GLO(___S__23__23_type_2d_4_2d_177749b2_2d_beb0_2d_4670_2d_9ab2_2d_4b9c01b54c1d,___G__23__23_type_2d_4_2d_177749b2_2d_beb0_2d_4670_2d_9ab2_2d_4b9c01b54c1d)
 ___DEF_OLD_SYM_GLO(___S__23__23_type_2d_4_2d_54dfbc02_2d_718d_2d_4a34_2d_91ab_2d_d1861da7500a,___G__23__23_type_2d_4_2d_54dfbc02_2d_718d_2d_4a34_2d_91ab_2d_d1861da7500a)
@@ -28309,6 +28330,7 @@ ___DEF_OLD_SYM_GLO(___S_continuation__return__no__winding2,___G_continuation__re
 ___DEF_OLD_SYM_GLO(___S_continuationp,___G_continuationp)
 ___DEF_OLD_SYM_GLO(___S_continue,___G_continue)
 ___DEF_OLD_SYM_GLO(___S_continue_2d_label,___G_continue_2d_label)
+___DEF_OLD_SYM_GLO(___S_control_2d_state,___G_control_2d_state)
 ___DEF_OLD_SYM_GLO(___S_convar,___G_convar)
 ___DEF_OLD_SYM_GLO(___S_copy,___G_copy)
 ___DEF_OLD_SYM_GLO(___S_copy_2d_bit,___G_copy_2d_bit)
@@ -28356,6 +28378,7 @@ ___DEF_OLD_SYM_GLO(___S_current__parententrypt,___G_current__parententrypt)
 ___DEF_OLD_SYM_GLO(___S_current__processor,___G_current__processor)
 ___DEF_OLD_SYM_GLO(___S_current__vm,___G_current__vm)
 ___DEF_OLD_SYM_GLO(___S_cursor,___G_cursor)
+___DEF_OLD_SYM_GLO(___S_cwv_2d_f,___G_cwv_2d_f)
 ___DEF_OLD_SYM_GLO(___S_cx,___G_cx)
 ___DEF_OLD_SYM_GLO(___S_cycle,___G_cycle)
 ___DEF_OLD_SYM_GLO(___S_d,___G_d)
@@ -29658,6 +29681,7 @@ ___DEF_OLD_SYM_GLO(___S_permission_2d_denied_2d_exception_2d_procedure,___G_perm
 ___DEF_OLD_SYM_GLO(___S_permission_2d_denied_2d_exception_3f_,___G_permission_2d_denied_2d_exception_3f_)
 ___DEF_OLD_SYM_GLO(___S_permissions,___G_permissions)
 ___DEF_OLD_SYM_GLO(___S_php,___G_php)
+___DEF_OLD_SYM_GLO(___S_pinned,___G_pinned)
 ___DEF_OLD_SYM_GLO(___S_pinpoint_2d_continuation,___G_pinpoint_2d_continuation)
 ___DEF_OLD_SYM_GLO(___S_pipe_2d_port,___G_pipe_2d_port)
 ___DEF_OLD_SYM_GLO(___S_pkg_2d_config,___G_pkg_2d_config)
@@ -29968,6 +29992,7 @@ ___DEF_OLD_SYM_GLO(___S_rest_3f_,___G_rest_3f_)
 ___DEF_OLD_SYM_GLO(___S_rest__obj,___G_rest__obj)
 ___DEF_OLD_SYM_GLO(___S_result,___G_result)
 ___DEF_OLD_SYM_GLO(___S_result_2d_history,___G_result_2d_history)
+___DEF_OLD_SYM_GLO(___S_results,___G_results)
 ___DEF_OLD_SYM_GLO(___S_resume_2d_thunk,___G_resume_2d_thunk)
 ___DEF_OLD_SYM_GLO(___S_ret,___G_ret)
 ___DEF_OLD_SYM_GLO(___S_return,___G_return)

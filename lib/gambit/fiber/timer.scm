@@ -6,42 +6,61 @@
 
 ;;;============================================================================
 
-;;; Sharded Per-Worker Lazy Min-Heap Timer Wheels & Non-Blocking fiber-sleep!
+;;; Sharded Per-Worker Lazy Min-Heap Timer Wheels & In-Band Carrier Fast-Fire
 ;;;
 ;;; Lazily spawns at most ONE lightweight timer shard per worker that schedules
-;;; timers (0 threads when timers are unused). Each shard uses a worker-local
-;;; spinlock inbox + coalesced buffered `thread-send` / `thread-receive` wakeup
-;;; so fiber continuation-capture paths never block on a contended mutex,
-;;; fast-cancelled timers skip the min-heap completely, live heaps self-compact
-;;; in O(K) Floyd time, idle shards yield VM processors at 0% CPU, and all
-;;; shards join cleanly before `run-fibers` returns.
+;;; timers (0 threads when timers are unused). Each shard uses a monotonic
+;;; microsecond fixnum min-heap protected by a non-blocking `heap-lock` so
+;;; active fiber carriers can poll and fire expired timers in-band with zero
+;;; thread-switch latency, while the background shard thread guarantees
+;;; progress when all carriers are busy or idle. Fast-cancelled timers skip
+;;; the min-heap completely, live heaps self-compact in O(K) Floyd time, and
+;;; all shards join cleanly before `run-fibers` returns.
 
 (define-type %timer-wheel
   id: 8B1F3A70-9C24-4D6B-A5E1-F1B000000007
   constructor: %make-timer-wheel
   predicate: %timer-wheel?
-  (heap    %tw-heap    %tw-heap-set!)       ;; min-heap vector owned solely by %timer-loop
-  (len     %tw-len     %tw-len-set!)        ;; active heap length
-  (stop?   %tw-stop?   %tw-stop?-set!)      ;; shutdown flag under in-lock
-  (thread  %tw-thread  %tw-thread-set!)     ;; shard thread
-  (dead    %tw-dead)                        ;; padded fxatom cancelled count for compaction
-  (in-lock %tw-in-lock)                     ;; fxatom spinlock for inbox & wake-dl
-  (inbox   %tw-inbox   %tw-inbox-set!)      ;; list of newly scheduled timer nodes
-  (wake-dl %tw-wake-dl %tw-wake-dl-set!))   ;; flonum earliest sleep target (-1.0 when awake)
+  (heap       %tw-heap       %tw-heap-set!)      ;; min-heap vector guarded by heap-lock
+  (len        %tw-len        %tw-len-set!)       ;; active heap length
+  (stop?      %tw-stop?      %tw-stop?-set!)     ;; shutdown flag under in-lock
+  (thread     %tw-thread     %tw-thread-set!)    ;; shard thread
+  (dead       %tw-dead)                          ;; padded fxatom cancelled count for compaction
+  (in-lock    %tw-in-lock)                       ;; fxatom spinlock for inbox & wake-dl
+  (inbox      %tw-inbox      %tw-inbox-set!)     ;; list of newly scheduled timer nodes
+  (wake-dl    %tw-wake-dl    %tw-wake-dl-set!)   ;; fx us target: -1=awake, 0=parked-empty, >0=parked-dl
+  (heap-lock  %tw-heap-lock)                     ;; fxatom trylock protecting heap & len
+  (next-dl-us %tw-next-dl-us))                   ;; fxatom earliest pending deadline in us (0=none)
 
-;; Timer node layout: #(deadline-flonum kind state-fxatom payload tw)
+;; Monotonic microsecond clock (always >= 1 so 0 unambiguously denotes empty).
+(define (%timer-now-us)
+  (macro-if-c-compiled
+   (fx+ (fxquotient (##current-time-nanoseconds) 1000) 1)
+   (fx+ (inexact->exact (floor (* (real-time) 1000000.0))) 1)))
+
+;; Timer node layout: #(deadline-us kind state-fxatom payload tw)
 ;;   kind: 'sleep (payload = fk), 'select (payload = sel-entry),
 ;;         'cancel (payload = nursery), 'cancel-token (payload = fiber-cancel-token),
 ;;         'cv-timeout (payload = cv-entry),
 ;;         'oneshot-timeout (payload = #(os fk tstate)),
 ;;         'sem-timeout (payload = #(est need fk)),
+;;         'barrier-timeout (payload = (bar . entry)),
 ;;         or 'timed-entry (payload = #(est fk timeout-val))
 ;;   state: 0 = ACTIVE, 1 = FIRED/CANCELLED
 
 ;; Shared 5-state timed waiter entry protocol (%timed-entry-claim!,
 ;; %timed-entry-timeout!, %timed-entry-park!) is provided by waiter.scm.
 
-;; In-place O(K) Floyd heap compaction owned by %timer-loop: drops all
+;; Atomically lower `next-dl-us` to `dl-us` when earlier than current earliest.
+(define (%tw-update-next-dl! tw dl-us)
+  (let ((atom (%tw-next-dl-us tw)))
+    (let loop ()
+      (let ((cur (%fxatom-load-rlx atom)))
+        (if (or (fx= cur 0) (fx< dl-us cur))
+            (if (not (fx= (%fxatom-cas-seq! atom cur dl-us) cur))
+                (loop)))))))
+
+;; In-place O(K) Floyd heap compaction under heap-lock: drops all
 ;; cancelled/fired entries (state != 0), releases dead references for GC,
 ;; and restores min-heap order.
 (define (%th-compact! tw)
@@ -74,11 +93,11 @@
                 (if (fx< l k)
                     (let* ((r (fx+ l 1))
                            (best (if (and (fx< r k)
-                                          (< (vector-ref (vector-ref heap r) 0)
-                                             (vector-ref (vector-ref heap l) 0)))
+                                          (fx< (vector-ref (vector-ref heap r) 0)
+                                               (vector-ref (vector-ref heap l) 0)))
                                      r l))
                            (bnode (vector-ref heap best)))
-                      (if (< (vector-ref bnode 0) dl)
+                      (if (fx< (vector-ref bnode 0) dl)
                           (begin
                             (vector-set! heap j bnode)
                             (vector-set! heap best node)
@@ -106,13 +125,13 @@
           (set! heap nheap)))
     (vector-set! heap len node)
     (%tw-len-set! tw (fx+ len 1))
-    ;; Sift up by deadline (index 0)
+    ;; Sift up by monotonic microsecond deadline (index 0)
     (let ((dl (vector-ref node 0)))
       (let up ((i len))
         (if (fx> i 0)
             (let* ((p (fxarithmetic-shift-right (fx- i 1) 1))
                    (pnode (vector-ref heap p)))
-              (if (< dl (vector-ref pnode 0))
+              (if (fx< dl (vector-ref pnode 0))
                   (begin
                     (vector-set! heap i pnode)
                     (vector-set! heap p node)
@@ -135,11 +154,11 @@
                 (if (fx< l nlen)
                     (let* ((r (fx+ l 1))
                            (best (if (and (fx< r nlen)
-                                          (< (vector-ref (vector-ref heap r) 0)
-                                             (vector-ref (vector-ref heap l) 0)))
+                                          (fx< (vector-ref (vector-ref heap r) 0)
+                                               (vector-ref (vector-ref heap l) 0)))
                                      r l))
                            (bnode (vector-ref heap best)))
-                      (if (< (vector-ref bnode 0) dl)
+                      (if (fx< (vector-ref bnode 0) dl)
                           (begin
                             (vector-set! heap i bnode)
                             (vector-set! heap best last)
@@ -155,7 +174,7 @@
           (cond
             ((eq? kind 'sleep)
              (%fk-val-set! payload #!void)
-             (%sched-enqueue-global! sched payload))
+             (%wake-fk! payload))
             ((eq? kind 'cancel)
              (nursery-cancel! payload))
             ((eq? kind 'cancel-token)
@@ -173,52 +192,158 @@
             (else
              (%ch-sel-wake-entry! payload)))))))
 
+;; Drain inbox into heap and collect all expired live nodes under caller-held
+;; `heap-lock`. Updates `next-dl-us` atomically before returning `to-fire` list
+;; (or `'stop` when `set-awake?` is #t and shutdown was requested).
+(define (%tw-drain-locked! tw now-us set-awake?)
+  (let ((in-lock (%tw-in-lock tw))
+        (batch '())
+        (stop? #f))
+    (%spin-lock! in-lock)
+    (set! batch (%tw-inbox tw))
+    (%tw-inbox-set! tw '())
+    (set! stop? (%tw-stop? tw))
+    (if set-awake? (%tw-wake-dl-set! tw -1))
+    (%spin-unlock! in-lock)
+    (if (and set-awake? stop?)
+        'stop
+        (begin
+          ;; Ingest only still-live nodes (fast-cancelled nodes skip the heap!)
+          (let ing ((xs batch))
+            (if (pair? xs)
+                (let ((nd (car xs)))
+                  (if (fx= (%fxatom-load-rlx (vector-ref nd 2)) 0)
+                      (%th-push! tw nd))
+                  (ing (cdr xs)))))
+          ;; Collect all expired roots; discard already-cancelled roots
+          (let ((to-fire '()))
+            (let drain ()
+              (if (fx> (%tw-len tw) 0)
+                  (let* ((root (vector-ref (%tw-heap tw) 0))
+                         (st (vector-ref root 2)))
+                    (cond
+                      ((not (fx= (%fxatom-load-rlx st) 0))
+                       (%th-pop! tw)
+                       (drain))
+                      ((fx<= (vector-ref root 0) now-us)
+                       (let ((nd (%th-pop! tw)))
+                         (set! to-fire (cons nd to-fire))
+                         (drain)))
+                      (else #!void)))))
+            ;; Publish accurate earliest remaining deadline across heap & inbox
+            (let ((heap-dl (if (fx> (%tw-len tw) 0)
+                               (vector-ref (vector-ref (%tw-heap tw) 0) 0)
+                               0)))
+              (if (fx= heap-dl 0)
+                  (%fxatom-set-rlx! (%tw-dead tw) 0))
+              (%spin-lock! in-lock)
+              (let ((min-dl
+                     (let scan ((xs (%tw-inbox tw)) (m heap-dl))
+                       (if (pair? xs)
+                           (let ((d (vector-ref (car xs) 0)))
+                             (scan (cdr xs)
+                                   (if (or (fx= m 0) (fx< d m)) d m)))
+                           m))))
+                (%fxatom-set-seq! (%tw-next-dl-us tw) min-dl))
+              (%spin-unlock! in-lock))
+            to-fire)))))
+
+;; Non-blocking carrier in-band timer poll for one shard: 1 relaxed load when
+;; no timer is due; trylocks `heap-lock` so carriers never block on `%timer-loop`.
+(define (%timer-poll-shard! sched tw now-us)
+  (let ((ndl (%fxatom-load-rlx (%tw-next-dl-us tw))))
+    (if (and (fx> ndl 0) (fx<= ndl now-us))
+        (let ((hl (%tw-heap-lock tw)))
+          (if (fx= (%fxatom-cas-seq! hl 0 1) 0)
+              (let ((to-fire (%tw-drain-locked! tw now-us #f)))
+                (%fxatom-set-rel! hl 0)
+                (let flp ((xs to-fire))
+                  (if (pair? xs)
+                      (begin
+                        (%timer-fire-node! sched (car xs))
+                        (flp (cdr xs)))))))))))
+
+;; Poll the calling carrier's own timer shard in-band (0 overhead if unused).
+(define (%timer-poll-local! ctx)
+  (let* ((sched (%wctx-sched ctx))
+         (shards (%sched-timer sched)))
+    (if shards
+        (let ((tw (##vector-ref shards (%wctx-wid ctx))))
+          (if tw
+              (let ((ndl (%fxatom-load-rlx (%tw-next-dl-us tw))))
+                (if (fx> ndl 0)
+                    (%timer-poll-shard! sched tw (%timer-now-us)))))))))
+
+;; Poll all active timer shards for expired timers (called on carrier idle/wake).
+(define (%timer-poll-all-due! sched)
+  (let ((shards (%sched-timer sched)))
+    (if shards
+        (let ((n (vector-length shards))
+              (now-us #f))
+          (let lp ((i 0))
+            (if (fx< i n)
+                (let ((tw (##vector-ref shards i)))
+                  (if tw
+                      (let ((ndl (%fxatom-load-rlx (%tw-next-dl-us tw))))
+                        (if (fx> ndl 0)
+                            (begin
+                              (if (not now-us) (set! now-us (%timer-now-us)))
+                              (if (fx<= ndl now-us)
+                                  (%timer-poll-shard! sched tw now-us))))))
+                  (lp (fx+ i 1)))))))))
+
+;; Compute earliest remaining wait in microseconds across all active timer
+;; shards, clamped to [25, max-us], or 0 if a timer is already expired.
+(define (%timer-earliest-wait-us sched max-us)
+  (let ((shards (%sched-timer sched)))
+    (if (not shards)
+        max-us
+        (let ((n (vector-length shards))
+              (min-dl 0))
+          (let lp ((i 0))
+            (if (fx< i n)
+                (let ((tw (##vector-ref shards i)))
+                  (if tw
+                      (let ((ndl (%fxatom-load-rlx (%tw-next-dl-us tw))))
+                        (if (and (fx> ndl 0) (or (fx= min-dl 0) (fx< ndl min-dl)))
+                            (set! min-dl ndl))))
+                  (lp (fx+ i 1)))))
+          (if (fx= min-dl 0)
+              max-us
+              (let ((rem (fx- min-dl (%timer-now-us))))
+                (cond
+                  ((fx<= rem 0) 0)
+                  ((fx>= rem max-us) max-us)
+                  ((fx< rem 25) 25)
+                  (else rem))))))))
+
 (define (%timer-loop sched tw)
-  (let ((in-lock (%tw-in-lock tw)))
+  (let ((in-lock (%tw-in-lock tw))
+        (hl (%tw-heap-lock tw)))
     (let loop ()
-      (let ((batch '())
-            (stop? #f))
-        (%spin-lock! in-lock)
-        (set! batch (%tw-inbox tw))
-        (%tw-inbox-set! tw '())
-        (set! stop? (%tw-stop? tw))
-        (%tw-wake-dl-set! tw -1.0)
-        (%spin-unlock! in-lock)
-        (if stop?
+      (let ((now-us (%timer-now-us))
+            (to-fire #f)
+            (target-dl 0))
+        (%spin-lock! hl)
+        (set! to-fire (%tw-drain-locked! tw now-us #t))
+        (if (not (eq? to-fire 'stop))
+            (set! target-dl (if (fx> (%tw-len tw) 0)
+                                (vector-ref (vector-ref (%tw-heap tw) 0) 0)
+                                0)))
+        (%spin-unlock! hl)
+        (if (eq? to-fire 'stop)
             #!void
             (begin
-              ;; Ingest only still-live nodes (fast-cancelled nodes skip the heap!)
-              (let ing ((xs batch))
+              ;; Fire expired timers outside heap-lock to prevent lock nesting
+              (let flp ((xs to-fire))
                 (if (pair? xs)
-                    (let ((nd (car xs)))
-                      (if (fx= (%fxatom-load-rlx (vector-ref nd 2)) 0)
-                          (%th-push! tw nd))
-                      (ing (cdr xs)))))
-              ;; Fire all expired or dead heap roots
-              (let ((now (real-time)))
-                (let drain ()
-                  (if (fx> (%tw-len tw) 0)
-                      (let* ((root (vector-ref (%tw-heap tw) 0))
-                             (st (vector-ref root 2)))
-                        (cond
-                          ((not (fx= (%fxatom-load-rlx st) 0))
-                           (%th-pop! tw)
-                           (drain))
-                          ((<= (vector-ref root 0) now)
-                           (let ((nd (%th-pop! tw)))
-                             (%timer-fire-node! sched nd)
-                             (drain)))
-                          (else #!void))))))
+                    (begin
+                      (%timer-fire-node! sched (car xs))
+                      (flp (cdr xs)))))
               ;; Flush coalesced wake tokens, then publish wake-dl under in-lock
               (let flush ()
                 (if (thread-receive 0 #f) (flush)))
-              (let* ((has-live? (fx> (%tw-len tw) 0))
-                     (target-dl (if has-live?
-                                    (vector-ref (vector-ref (%tw-heap tw) 0) 0)
-                                    +inf.0))
-                     (retry? #f))
-                (if (not has-live?)
-                    (%fxatom-set-rlx! (%tw-dead tw) 0))
+              (let ((retry? #f))
                 (%spin-lock! in-lock)
                 (if (or (%tw-stop? tw) (pair? (%tw-inbox tw)))
                     (set! retry? #t)
@@ -226,13 +351,13 @@
                 (%spin-unlock! in-lock)
                 (cond
                   (retry? (loop))
-                  ((not has-live?)
+                  ((fx= target-dl 0)
                    (thread-receive)
                    (loop))
                   (else
-                   (let ((rem (- target-dl (real-time))))
-                     (if (> rem 0.0)
-                         (thread-receive rem #f))
+                   (let ((rem-us (fx- target-dl (%timer-now-us))))
+                     (if (fx> rem-us 0)
+                         (thread-receive (* rem-us 1e-6) #f))
                      (loop)))))))))))
 
 ;; Lazy per-worker sharded timer bank: allocates the shard vector and each
@@ -260,7 +385,9 @@
                          (%make-padded-fxatom 0)
                          (%make-fxatom 0)
                          '()
-                         -1.0))
+                         -1
+                         (%make-fxatom 0)
+                         (%make-fxatom 0)))
                    (thr (make-thread (lambda () (%timer-loop sched ntw)))))
               (%tw-thread-set! ntw thr)
               (%seq-cst-fence!)
@@ -278,24 +405,42 @@
           (if tw tw (%sched-init-timer-shard! sched wid)))
         (%sched-init-timer-shard! sched wid))))
 
-(define (%timer-schedule! sched deadline kind payload)
+(define (%timer-schedule-us! sched dl-us rem-us kind payload)
   (let* ((raw-ctx (%carrier-wctx))
          (wid (if (%worker-ctx? raw-ctx) (%wctx-wid raw-ctx) 0))
          (tw (%sched-ensure-timer-shard! sched wid))
          (in-lock (%tw-in-lock tw))
-         (node (vector deadline kind (%make-fxatom 0) payload tw))
+         (node (vector dl-us kind (%make-fxatom 0) payload tw))
          (wake? #f))
     (%spin-lock! in-lock)
     (%tw-inbox-set! tw (cons node (%tw-inbox tw)))
-    (if (< deadline (%tw-wake-dl tw))
-        (begin
-          (%tw-wake-dl-set! tw -1.0)
-          (set! wake? #t)))
+    (let ((wdl (%tw-wake-dl tw)))
+      (if (or (fx= wdl 0) (and (fx> wdl 0) (fx< dl-us wdl)))
+          (begin
+            (%tw-wake-dl-set! tw -1)
+            (set! wake? #t))))
     (%spin-unlock! in-lock)
+    (%tw-update-next-dl! tw dl-us)
     (if wake?
         (let ((thr (%tw-thread tw)))
           (if thr (thread-send thr #t))))
+    ;; Wake sleeping I/O driver when a sub-2ms timer arrives so kevent/epoll
+    ;; re-arms with the tighter deadline for low-jitter in-band firing.
+    (if (and (fx< rem-us 2000) (%sched-io sched))
+        (%parker-wake-one! sched))
     node))
+
+(define (%timer-schedule-rel! sched secs kind payload)
+  (let* ((raw-us (if (<= secs 0.0)
+                     0
+                     (let ((u (inexact->exact (ceiling (* secs 1000000.0)))))
+                       (if (> u 31536000000000) 31536000000000 u))))
+         (dl-us (fx+ (%timer-now-us) raw-us)))
+    (%timer-schedule-us! sched dl-us raw-us kind payload)))
+
+(define (%timer-schedule! sched deadline kind payload)
+  (let ((rem-s (- deadline (real-time))))
+    (%timer-schedule-rel! sched (if (<= rem-s 0.0) 0.0 rem-s) kind payload)))
 
 ;; O(1) lock-free cancellation: only the winner of CAS(0 -> 1) clears the
 ;; payload reference and increments dead count for amortized heap compaction.
@@ -331,14 +476,14 @@
                         (if thr (thread-join! thr))))
                   (jlp (fx+ i 1)))))))))
 
-(define (%sleep-park-cont! raw-k deadline)
+(define (%sleep-park-cont! raw-k seconds)
   (let* ((ctx (%current-wctx))
          (sched (%wctx-sched ctx))
          (tc (%get-tc))
          (fk (%alloc-fk! ctx raw-k tc #!void)))
     (%nursery-flush! ctx)
     (if tc (%set-tc! #f))
-    (%timer-schedule! sched deadline 'sleep fk)
+    (%timer-schedule-rel! sched seconds 'sleep fk)
     (%sched-switch-next! ctx)))
 
 ;; Non-blocking fiber sleep: parks only the calling fiber on the calling
@@ -352,7 +497,7 @@
        (if (%worker-ctx? ctx) (fiber-yield) (thread-yield!))
        #!void)
       ((%worker-ctx? ctx)
-       (##continuation-capture %sleep-park-cont! (+ (real-time) seconds))
+       (##continuation-capture %sleep-park-cont! seconds)
        #!void)
       (else
        (thread-sleep! seconds)

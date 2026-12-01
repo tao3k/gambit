@@ -127,22 +127,35 @@ static inline void fiber_parker_wake_all_ptr(fiber_os_parker_t *p) {
   (void)syscall(SYS_futex, &p->seq, FUTEX_WAKE_PRIVATE, 0x7fffffff, NULL, NULL, 0);
 #endif
 }
+
+static inline void fiber_parker_evict_waiters_ptr(fiber_os_parker_t *p) {
+  if (!p) return;
+  if (__atomic_load_n(&p->waiters, __ATOMIC_SEQ_CST) > 0u) {
+    __atomic_fetch_add(&p->seq, 1u, __ATOMIC_SEQ_CST);
+#ifdef __APPLE__
+    (void)__ulock_wake(FIBER_UL_COMPARE_AND_WAIT | FIBER_ULF_WAKE_ALL | FIBER_ULF_NO_ERRNO, &p->seq, 0);
+#elif defined(__linux__)
+    (void)syscall(SYS_futex, &p->seq, FUTEX_WAKE_PRIVATE, 0x7fffffff, NULL, NULL, 0);
+#endif
+  }
+}
 ")
  (begin))
 
 (define %parker-finish-wait-ffi!
   (macro-if-c-compiled
-   (c-lambda (unsigned-int64 unsigned-int32) void
+   (c-lambda (unsigned-int64 unsigned-int32 unsigned-int32) void
      "fiber_os_parker_t *p = (fiber_os_parker_t *)(uintptr_t)___arg1;
       uint32_t seq = ___arg2;
+      uint32_t timeout_us = ___arg3;
       if (p) {
         ___BEGIN_BLOCKING_FFI;
 #ifdef __APPLE__
-        (void)__ulock_wait(FIBER_UL_COMPARE_AND_WAIT | FIBER_ULF_NO_ERRNO, &p->seq, seq, 2000u);
+        (void)__ulock_wait(FIBER_UL_COMPARE_AND_WAIT | FIBER_ULF_NO_ERRNO, &p->seq, seq, timeout_us);
 #elif defined(__linux__)
         struct timespec ts;
-        ts.tv_sec = 0;
-        ts.tv_nsec = 2000000;
+        ts.tv_sec = (time_t)(timeout_us / 1000000u);
+        ts.tv_nsec = (long)(timeout_us % 1000000u) * 1000L;
         (void)syscall(SYS_futex, &p->seq, FUTEX_WAIT_PRIVATE, seq, &ts, NULL, 0);
 #else
         sched_yield();
@@ -150,7 +163,7 @@ static inline void fiber_parker_wake_all_ptr(fiber_os_parker_t *p) {
         ___END_BLOCKING_FFI;
         __atomic_fetch_sub(&p->waiters, 1u, __ATOMIC_RELAXED);
       }")
-   (lambda (addr seq) (thread-yield!))))
+   (lambda (addr seq timeout-us) (thread-yield!))))
 
 (define (%make-parker)
   (macro-if-c-compiled
@@ -209,6 +222,17 @@ static inline void fiber_parker_wake_all_ptr(fiber_os_parker_t *p) {
         parker))
    #!void))
 
+(define (%parker-evict-for-blocking! sched)
+  (macro-if-c-compiled
+   (let ((parker (%sched-parker sched)))
+     (if parker
+         (##c-code
+          "fiber_os_parker_t *___p = (fiber_os_parker_t *)(uintptr_t)(___CAST(___U64*, ___BODY_AS(___ARG1, ___tU64VECTOR)))[0];
+           fiber_parker_evict_waiters_ptr(___p);
+           ___RESULT = ___VOID;"
+          parker)))
+   #!void))
+
 (define (%parker-begin-wait! parker)
   (macro-if-c-compiled
    (##c-code
@@ -231,9 +255,9 @@ static inline void fiber_parker_wake_all_ptr(fiber_os_parker_t *p) {
     parker)
    #!void))
 
-(define (%parker-finish-wait! parker seq)
+(define (%parker-finish-wait! parker seq #!optional (timeout-us 2000))
   (macro-if-c-compiled
-   (%parker-finish-wait-ffi! (u64vector-ref parker 0) seq)
+   (%parker-finish-wait-ffi! (u64vector-ref parker 0) seq timeout-us)
    (thread-yield!)))
 
 ;; Query physical performance-core count on heterogeneous Apple Silicon (e.g. 8 on 8P+4E),

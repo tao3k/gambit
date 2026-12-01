@@ -443,8 +443,12 @@
              ___SCMOBJ ___pk = ___sch_f[11];
              if (___pk != ___FAL) {
                fiber_os_parker_t *___pp = (fiber_os_parker_t *)(uintptr_t)(___CAST(___U64*, ___BODY_AS(___pk, ___tU64VECTOR)))[0];
-               ___VOLATILE ___WORD *___srch_p = ___CAST(___VOLATILE ___WORD*, ___BODY_AS(___sch_f[9], ___tVECTOR));
-               fiber_parker_wake_one_ptr(___pp, ___srch_p);
+               if (___t - ___h >= 32) {
+                 fiber_parker_wake_n_ptr(___pp, 4);
+               } else {
+                 ___VOLATILE ___WORD *___srch_p = ___CAST(___VOLATILE ___WORD*, ___BODY_AS(___sch_f[9], ___tVECTOR));
+                 fiber_parker_wake_one_ptr(___pp, ___srch_p);
+               }
              }
            }
            ___RESULT = ___FAL;

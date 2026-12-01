@@ -211,7 +211,10 @@
 (define (%sched-enqueue-global! sched task)
   (%fxatom-add-acqrel! (%sched-global-pending sched) 1)
   (lf-queue-enqueue! (%sched-global-q sched) task)
-  (%parker-wake-one! sched))
+  (%parker-wake-one! sched)
+  (let ((bp (%sched-blocking sched)))
+    (if (and bp (fx> (%fxatom-load-rlx (%bp-car-waiters bp)) 0))
+        (%bp-wake-one-carrier! bp))))
 
 (define (%sched-try-dequeue-global! sched)
   (let ((gp (%sched-global-pending sched)))
