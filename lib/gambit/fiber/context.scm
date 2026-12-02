@@ -155,42 +155,99 @@
 (define (%carrier-wctx)
   (macro-thread-specific (##current-thread)))
 
-;; Zero-allocation per-carrier %fiber-k pop/recycle (0 atomics, 0 GC retention)
+;; Zero-allocation per-carrier nursery-resident %fiber-k pop/recycle
+;; (0 atomics, 0 mature->young write barriers, 0 GC retention).
 (define (%alloc-fk! ctx raw-k tc val)
-  (let ((fk (%wctx-fk-pool ctx)))
-    (if fk
-        (begin
-          (%wctx-fk-pool-set! ctx (%fk-next fk))
-          (%wctx-fk-pool-len-set! ctx (fx- (%wctx-fk-pool-len ctx) 1))
-          (%fk-raw-k-set! fk raw-k)
-          (%fk-tc-set! fk tc)
-          (%fk-val-set! fk val)
-          (%fk-next-set! fk #f)
-          fk)
-        (%make-fiber-k raw-k tc val #f (%wctx-sched ctx)))))
+  (let ((fk
+         (macro-if-c-compiled
+          (##c-code
+           "___WORD *___ctx_f = ___BODY_AS(___ARG1, ___tSTRUCTURE);
+            ___SCMOBJ ___fk = ___ctx_f[10];
+            if (___fk == ___FAL) {
+              ___RESULT = ___FAL;
+            } else {
+              ___WORD *___fk_f = ___BODY_AS(___fk, ___tSTRUCTURE);
+              ___UWORD ___lo = ___CAST(___UWORD, ___ps->mem.alloc_heap_start_);
+              ___UWORD ___hi = ___CAST(___UWORD, ___ps->mem.alloc_heap_limit_);
+              if (___CAST(___UWORD, ___fk_f) - ___lo < ___hi - ___lo) {
+                ___SCMOBJ ___nxt = ___fk_f[4];
+                ___GC_WRITE_BARRIER(___ps, ___ARG1, &___ctx_f[10], ___nxt);
+                ___WORD_STORE_RELAXED(&___ctx_f[10], ___nxt);
+                ___ctx_f[11] = ___FIX(___INT(___ctx_f[11]) - 1);
+                ___GC_WRITE_BARRIER(___ps, ___fk, &___fk_f[1], ___ARG2);
+                ___WORD_STORE_RELAXED(&___fk_f[1], ___ARG2);
+                ___GC_WRITE_BARRIER(___ps, ___fk, &___fk_f[2], ___ARG3);
+                ___WORD_STORE_RELAXED(&___fk_f[2], ___ARG3);
+                ___GC_WRITE_BARRIER(___ps, ___fk, &___fk_f[3], ___ARG4);
+                ___WORD_STORE_RELAXED(&___fk_f[3], ___ARG4);
+                if (___EXPECT_FALSE(___ps->mem.satb_active_ != 0)) {
+                  ___GC_WRITE_BARRIER(___ps, ___fk, &___fk_f[4], ___FAL);
+                }
+                ___WORD_STORE_RELAXED(&___fk_f[4], ___FAL);
+                ___RESULT = ___fk;
+              } else {
+                if (___EXPECT_FALSE(___ps->mem.satb_active_ != 0)) {
+                  ___GC_WRITE_BARRIER(___ps, ___ARG1, &___ctx_f[10], ___FAL);
+                }
+                ___WORD_STORE_RELAXED(&___ctx_f[10], ___FAL);
+                ___ctx_f[11] = ___FIX(0);
+                ___RESULT = ___FAL;
+              }
+            }"
+           ctx raw-k tc val)
+          (let ((f (%wctx-fk-pool ctx)))
+            (if f
+                (begin
+                  (%wctx-fk-pool-set! ctx (%fk-next f))
+                  (%wctx-fk-pool-len-set! ctx (fx- (%wctx-fk-pool-len ctx) 1))
+                  (%fk-raw-k-set! f raw-k)
+                  (%fk-tc-set! f tc)
+                  (%fk-val-set! f val)
+                  (%fk-next-set! f #f)
+                  f)
+                #f)))))
+    (if fk fk (%make-fiber-k raw-k tc val #f (%wctx-sched ctx)))))
 
-;; Single-C-block inline %fiber-k recycle (clears GC-retained fields, zero GVM stack frame).
+;; Single-C-block inline nursery-only %fiber-k recycle: always clears GC-retained
+;; fields (preventing stale mature->young pointers to reclaimed oneshot stacks)
+;; and only retains nursery-resident objects in ctx.fk-pool.
 (define (%free-fk! ctx fk)
   (macro-if-c-compiled
    (##c-code
     "___WORD *___ctx_f = ___BODY_AS(___ARG1, ___tSTRUCTURE);
      ___WORD *___fk_f  = ___BODY_AS(___ARG2, ___tSTRUCTURE);
-     ___GC_WRITE_BARRIER(___ps, ___ARG2, &___fk_f[1], ___FAL);
+     int ___satb = (___ps->mem.satb_active_ != 0);
+     if (___EXPECT_FALSE(___satb)) {
+       ___GC_WRITE_BARRIER(___ps, ___ARG2, &___fk_f[1], ___FAL);
+       ___GC_WRITE_BARRIER(___ps, ___ARG2, &___fk_f[2], ___FAL);
+       ___GC_WRITE_BARRIER(___ps, ___ARG2, &___fk_f[3], ___FAL);
+     }
      ___WORD_STORE_RELAXED(&___fk_f[1], ___FAL);
-     ___GC_WRITE_BARRIER(___ps, ___ARG2, &___fk_f[2], ___FAL);
      ___WORD_STORE_RELAXED(&___fk_f[2], ___FAL);
-     ___GC_WRITE_BARRIER(___ps, ___ARG2, &___fk_f[3], ___FAL);
      ___WORD_STORE_RELAXED(&___fk_f[3], ___FAL);
+     ___UWORD ___lo = ___CAST(___UWORD, ___ps->mem.alloc_heap_start_);
+     ___UWORD ___hi = ___CAST(___UWORD, ___ps->mem.alloc_heap_limit_);
      ___WORD ___len = ___INT(___ctx_f[11]);
-     if (___len < 64) {
+     if (___len < 64 && (___CAST(___UWORD, ___fk_f) - ___lo) < (___hi - ___lo)) {
        ___SCMOBJ ___head = ___ctx_f[10];
-       ___GC_WRITE_BARRIER(___ps, ___ARG2, &___fk_f[4], ___head);
+       if (___head != ___FAL) {
+         ___WORD *___hf = ___BODY_AS(___head, ___tSTRUCTURE);
+         if (___CAST(___UWORD, ___hf) - ___lo >= ___hi - ___lo) {
+           ___head = ___FAL;
+           ___len = 0;
+         }
+       }
+       if (___EXPECT_FALSE(___satb)) {
+         ___GC_WRITE_BARRIER(___ps, ___ARG2, &___fk_f[4], ___head);
+       }
        ___WORD_STORE_RELAXED(&___fk_f[4], ___head);
        ___GC_WRITE_BARRIER(___ps, ___ARG1, &___ctx_f[10], ___ARG2);
        ___WORD_STORE_RELAXED(&___ctx_f[10], ___ARG2);
        ___ctx_f[11] = ___FIX(___len + 1);
      } else {
-       ___GC_WRITE_BARRIER(___ps, ___ARG2, &___fk_f[4], ___FAL);
+       if (___EXPECT_FALSE(___satb)) {
+         ___GC_WRITE_BARRIER(___ps, ___ARG2, &___fk_f[4], ___FAL);
+       }
        ___WORD_STORE_RELAXED(&___fk_f[4], ___FAL);
      }
      ___RESULT = ___VOID;"

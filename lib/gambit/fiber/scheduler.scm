@@ -300,7 +300,10 @@
                  ___SCMOBJ ___nval = ___nf[3];
                  ___WORD ___plen = ___INT(___ctx_f[11]);
                  ___SCMOBJ ___phead = ___ctx_f[10];
-                 int ___recycled = (___plen < 64);
+                 ___UWORD ___nlo = ___CAST(___UWORD, ___ps->mem.alloc_heap_start_);
+                 ___UWORD ___nhi = ___CAST(___UWORD, ___ps->mem.alloc_heap_limit_);
+                 int ___recycled = (___plen < 64 &&
+                                    (___CAST(___UWORD, ___nf) - ___nlo) < (___nhi - ___nlo));
                  if (___EXPECT_FALSE(___ps->mem.satb_active_ != 0)) {
                    ___GC_WRITE_BARRIER(___ps, ___next_task, &___nf[1], ___FAL);
                    ___GC_WRITE_BARRIER(___ps, ___next_task, &___nf[3], ___FAL);
@@ -308,7 +311,16 @@
                  ___WORD_STORE_RELAXED(&___nf[1], ___FAL);
                  ___WORD_STORE_RELAXED(&___nf[3], ___FAL);
                  if (___recycled) {
-                   ___GC_WRITE_BARRIER(___ps, ___next_task, &___nf[4], ___phead);
+                   if (___phead != ___FAL) {
+                     ___WORD *___phf = ___BODY_AS(___phead, ___tSTRUCTURE);
+                     if (___CAST(___UWORD, ___phf) - ___nlo >= ___nhi - ___nlo) {
+                       ___phead = ___FAL;
+                       ___plen = 0;
+                     }
+                   }
+                   if (___EXPECT_FALSE(___ps->mem.satb_active_ != 0)) {
+                     ___GC_WRITE_BARRIER(___ps, ___next_task, &___nf[4], ___phead);
+                   }
                    ___WORD_STORE_RELAXED(&___nf[4], ___phead);
                    ___GC_WRITE_BARRIER(___ps, ___ARG1, &___ctx_f[10], ___next_task);
                    ___WORD_STORE_RELAXED(&___ctx_f[10], ___next_task);
