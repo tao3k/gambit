@@ -609,7 +609,19 @@
                                                                 fast-dispatch)
                                                         (##list 'if
                                                                 (##list '##fx= r-sym -2)
-                                                                fallback-expr
+                                                                (if (and (not def-body) (not to-sym))
+                                                                    (##list 'let
+                                                                            (##list (##list r-sym
+                                                                                            (##list 'gambit/fiber/select#%select-wait-ch4!
+                                                                                                    k c0 c1 c2 c3 (if biased? #t #f))))
+                                                                            (##list 'if
+                                                                                    (##list '##fx>= r-sym 0)
+                                                                                    (##list 'let
+                                                                                            (##list (##list val-sym
+                                                                                                            (##list 'gambit/fiber/select#%select-take-val!)))
+                                                                                            fast-dispatch)
+                                                                                    fallback-expr))
+                                                                    fallback-expr)
                                                                 poll-loop))))
                                       poll-loop))
                                  (body-expr

@@ -37,7 +37,16 @@
      ___WORD ___spins = ___fl >> 4;
      if (___spins > 0) {
        ___WORD *___sch_f = ___BODY_AS(___ctx_f[1], ___tSTRUCTURE);
-       if (___INT(___sch_f[1]) <= 1 || ___ctx_f[6] != ___FAL) ___spins = 0;
+       if (___INT(___sch_f[1]) <= 1 || ___ctx_f[6] != ___FAL) {
+         ___spins = 0;
+       } else {
+         ___WORD *___dq_f = ___BODY_AS(___ctx_f[3], ___tSTRUCTURE);
+         ___VOLATILE ___WORD *___dh_p = ___CAST(___VOLATILE ___WORD*, ___BODY_AS(___dq_f[2], ___tVECTOR));
+         ___VOLATILE ___WORD *___dt_p = ___CAST(___VOLATILE ___WORD*, ___BODY_AS(___dq_f[3], ___tVECTOR));
+         if (___INT(___atomic_word_load(___dt_p, 0)) > ___INT(___atomic_word_load(___dh_p, 0))) {
+           ___spins = 0;
+         }
+       }
      }
      ___SCMOBJ ___chs[4];
      ___chs[0] = ___ARG4;
@@ -235,7 +244,7 @@
 ;; Single-C-block lock-free multi-channel select park using per-channel
 ;; `sel-rxf` (rx-waiters[2]) with 4-state Dekker commit + inline LIFO zero-hop
 ;; direct switch (0 spinlocks on the common single-select-waiter path!).
-;; `entry` is `#(0 #f dmask)` where `dmask` has bit i set for distinct arm c_i.
+;; `entry` is `#(0 #f dmask c0 c1 c2 c3)` where `dmask` has bit i set for distinct arm c_i.
 ;; Returns:
 ;;   (never returns on inline zero-hop %fiber-k LIFO switch)
 ;;   1 : parked cleanly; caller dispatches via %sched-switch-next!
@@ -243,7 +252,7 @@
 ;;   3 : sel-rxf occupied by concurrent select; caller falls back to locked path
 ;;   4 : fk-pool empty; caller falls back to Scheme allocation path
 ;;   5 : pending nursery batch > 0; caller flushes and retries/falls back
-(define (%select-ch4-park-and-pop-c! ctx entry raw-k c0 c1 c2 c3)
+(define (%select-ch4-park-and-pop-c! ctx entry raw-k)
   (##declare (not interrupts-enabled))
   (macro-if-c-compiled
    (##c-code
@@ -282,10 +291,10 @@
          ___ep[2] = ___FIX(0);
 
          ___SCMOBJ ___chs[4];
-         ___chs[0] = ___ARG4;
-         ___chs[1] = ___ARG5;
-         ___chs[2] = ___ARG6;
-         ___chs[3] = ___ARG7;
+         ___chs[0] = ___ep[3];
+         ___chs[1] = ___ep[4];
+         ___chs[2] = ___ep[5];
+         ___chs[3] = ___ep[6];
 
          ___WORD ___armed = 0;
          int ___aborted = 0;
@@ -392,15 +401,22 @@
              }
              if (!___need_global) {
                ___WORD ___streak = ___INT(___ctx_f[7]);
-               int ___ok_lifo = (___streak < 8);
-               if (!___ok_lifo) {
-                 ___WORD *___dq_f = ___BODY_AS(___ctx_f[3], ___tSTRUCTURE);
-                 ___VOLATILE ___WORD *___dh_p = ___CAST(___VOLATILE ___WORD*, ___BODY_AS(___dq_f[2], ___tVECTOR));
-                 ___VOLATILE ___WORD *___dt_p = ___CAST(___VOLATILE ___WORD*, ___BODY_AS(___dq_f[3], ___tVECTOR));
-                 if (___atomic_word_load(___dh_p, 0) == ___atomic_word_load(___dt_p, 0)) {
-                   ___ok_lifo = 1;
-                   ___streak = 0;
+               ___WORD *___dq_f = ___BODY_AS(___ctx_f[3], ___tSTRUCTURE);
+               ___VOLATILE ___WORD *___dh_p = ___CAST(___VOLATILE ___WORD*, ___BODY_AS(___dq_f[2], ___tVECTOR));
+               ___VOLATILE ___WORD *___dt_p = ___CAST(___VOLATILE ___WORD*, ___BODY_AS(___dq_f[3], ___tVECTOR));
+               int ___dq_empty = (___INT(___atomic_word_load(___dt_p, 0)) <= ___INT(___atomic_word_load(___dh_p, 0)));
+               if (!___dq_empty) {
+                 ___SCMOBJ ___pk2 = ___sch_f[11];
+                 if (___pk2 != ___FAL) {
+                   fiber_os_parker_t *___pp2 = (fiber_os_parker_t *)(uintptr_t)(___CAST(___U64*, ___BODY_AS(___pk2, ___tU64VECTOR)))[0];
+                   ___VOLATILE ___WORD *___srch_p2 = ___CAST(___VOLATILE ___WORD*, ___BODY_AS(___sch_f[9], ___tVECTOR));
+                   fiber_parker_wake_one_ptr(___pp2, ___srch_p2);
                  }
+               }
+               int ___ok_lifo = (___streak < 8);
+               if (!___ok_lifo && ___dq_empty) {
+                 ___ok_lifo = 1;
+                 ___streak = 0;
                }
                if (___ok_lifo) {
                  ___WORD *___lf = ___BODY_AS(___lifo, ___tSTRUCTURE);
@@ -468,11 +484,11 @@
          }
        }
      }"
-    ctx entry raw-k c0 c1 c2 c3)
+    ctx entry raw-k)
    3))
 
 ;; Single-C-block lock-free unregister of `entry` from all armed `sel-rxf` slots.
-(define (%select-ch4-unreg-c! entry c0 c1 c2 c3)
+(define (%select-ch4-unreg-c! entry)
   (macro-if-c-compiled
    (##c-code
     "___SCMOBJ ___entry = ___ARG1;
@@ -480,10 +496,10 @@
      ___WORD ___armed = ___INT(___ep[2]);
      if (___armed != 0) {
        ___SCMOBJ ___chs[4];
-       ___chs[0] = ___ARG2;
-       ___chs[1] = ___ARG3;
-       ___chs[2] = ___ARG4;
-       ___chs[3] = ___ARG5;
+       ___chs[0] = ___ep[3];
+       ___chs[1] = ___ep[4];
+       ___chs[2] = ___ep[5];
+       ___chs[3] = ___ep[6];
        int ___i;
        for (___i = 0; ___i < 4; ___i++) {
          if (!(___armed & (1 << ___i))) continue;
@@ -499,15 +515,15 @@
        ___ep[2] = ___FIX(0);
      }
      ___RESULT = ___VOID;"
-    entry c0 c1 c2 c3)
+    entry)
    #!void))
 
 ;; Continuation receiver for lock-free single-select-waiter ch4 park.
 ;; Runs with interrupts disabled so a fallback switch after publication grafts
 ;; onto sched-k with zero ___POLL/GC on raw-k's stack (no dangling break-link).
-(define (%select-ch4-fast-park-cont! raw-k ctx entry c0 c1 c2 c3)
+(define (%select-ch4-fast-park-cont! raw-k ctx entry)
   (##declare (not interrupts-enabled))
-  (let ((res (%select-ch4-park-and-pop-c! ctx entry raw-k c0 c1 c2 c3)))
+  (let ((res (%select-ch4-park-and-pop-c! ctx entry raw-k)))
     (cond
       ((fx= res 1)
        (##continuation-graft-no-winding (%wctx-sched-k ctx) %sched-switch-next! ctx))
@@ -567,11 +583,10 @@
                                       (%sched-switch-next! ctx)
                                       (abort-prefix 4))))))))))))))
 
-(define (%select-ch4-park-cont! raw-k entry c0 c1 c2 c3 d1 d2 d3)
+(define (%select-ch4-park-cont! raw-k args)
   (let ((ctx (%current-wctx)))
     (##continuation-graft-no-winding
-     (%wctx-sched-k ctx) %select-ch4-park-on-sched! ctx raw-k
-     (vector entry c0 c1 c2 c3 d1 d2 d3))))
+     (%wctx-sched-k ctx) %select-ch4-park-on-sched! ctx raw-k args)))
 
 ;; Direct zero-spinlock fast-park loop for 2..4 verified bounded fiber-channel
 ;; recv arms after `%select-poll-ch4!` returns -2 (all open & empty).
@@ -603,13 +618,14 @@
                              (%nursery-flush! ctx))
                          (if (not (%wctx-fk-pool ctx))
                              (%free-fk! ctx (%make-fiber-k #f #f #f #f (%wctx-sched ctx))))
-                         (let* ((fentry (vector 0 #f dmask))
+                         (let* ((fentry (vector 0 #f dmask c0 c1 c2 c3))
                                 (fres (##continuation-capture
-                                       %select-ch4-fast-park-cont! ctx fentry c0 c1 c2 c3)))
+                                       %select-ch4-fast-park-cont! ctx fentry)))
                            (if (eq? fres 'fallback)
                                (let* ((entry (cons (%make-fxatom 0) #f))
                                       (sres (##continuation-capture
-                                             %select-ch4-park-cont! entry c0 c1 c2 c3 d1 d2 d3)))
+                                             %select-ch4-park-cont!
+                                             (vector entry c0 c1 c2 c3 d1 d2 d3))))
                                  (if (not (eq? sres 'aborted))
                                      (begin
                                        (%ch-single-unregister! c0 #f entry)
@@ -619,11 +635,12 @@
                                  sres)
                                (begin
                                  (if (not (eq? fres 'aborted))
-                                     (%select-ch4-unreg-c! fentry c0 c1 c2 c3))
+                                     (%select-ch4-unreg-c! fentry))
                                  fres))))
                        (let* ((entry (cons (%make-fxatom 0) #f))
                               (sres (##continuation-capture
-                                     %select-ch4-park-cont! entry c0 c1 c2 c3 d1 d2 d3)))
+                                     %select-ch4-park-cont!
+                                     (vector entry c0 c1 c2 c3 d1 d2 d3))))
                          (if (not (eq? sres 'aborted))
                              (begin
                                (%ch-single-unregister! c0 #f entry)
