@@ -207,8 +207,8 @@ static inline ___conc_yield_decision ___conc_yield_decide(
       if (peers != 0u)
         {
           int64_t lo_n = (np < (int64_t)word_width) ? np : (int64_t)word_width;
-          unsigned int rot_step = (streak >> 2u) % (unsigned int)lo_n;
-          unsigned int rot = (unsigned int)((sid + 1 + (int64_t)rot_step) % lo_n);
+          uint64_t sid_u = (sid >= 0) ? (uint64_t)sid : UINT64_C(0);
+          unsigned int rot = (unsigned int)((sid_u + UINT64_C(1) + (uint64_t)(streak >> 2u)) % (uint64_t)lo_n);
           uint64_t hi_bits = (rot < 64u) ? (peers >> rot) : 0u;
           uint64_t bits = (hi_bits != 0u) ? hi_bits : peers;
           int64_t off = (hi_bits != 0u) ? (int64_t)rot : 0;
@@ -492,6 +492,48 @@ static inline ___conc_lfq_deq_decision ___conc_lfq_deq_decide(
   else
     d.action = ___CONC_LFQ_DEQ_DEEP_FAA;
   return d;
+}
+
+/* ---------------------------------------------------------------------------
+ * 5. Keyword-Mask & Rest-Grant Admission + Half-Batch Work-Stealing Sizing
+ * --------------------------------------------------------------------------- */
+
+/* Full bitmask covering nb_key in [1..64] keyword parameters without shift UB. */
+static inline uint64_t ___conc_key_all_mask(unsigned int nb_key)
+{
+  if (nb_key == 0u)
+    return UINT64_C(0);
+  if (nb_key >= 64u)
+    return ~UINT64_C(0);
+  return (UINT64_C(1) << nb_key) - UINT64_C(1);
+}
+
+/* Cyclic next-keyword prediction index in [0..nb_key-1] for nb_key >= 1. */
+static inline unsigned int ___conc_key_next_hint(unsigned int j, unsigned int nb_key)
+{
+  return (j + 1u < nb_key) ? (j + 1u) : 0u;
+}
+
+/* Total nursery + frame word demand for building rest_pairs cons cells (3 words
+ * each on Gambit's boxed-pair layout) plus np parameter slots and extra_words. */
+static inline int64_t ___conc_rest_grant_words(
+    int64_t rest_pairs, int64_t np, int64_t extra_words)
+{
+  int64_t pairs_n = (rest_pairs > 0) ? rest_pairs : 0;
+  return pairs_n * 3 + np + extra_words;
+}
+
+/* Amortized-fence half-batch work-stealing count: min(max_n, max(1, avail/2))
+ * when avail > 0 and max_n > 0, else 0. */
+static inline int64_t ___conc_ws_steal_batch_count(int64_t avail, int64_t max_n)
+{
+  if (avail <= 0 || max_n <= 0)
+    return 0;
+  {
+    int64_t half = avail >> 1;
+    int64_t want = (half > 1) ? half : 1;
+    return (want < max_n) ? want : max_n;
+  }
 }
 
 #endif /* ___CONC_PRIMITIVES_H */

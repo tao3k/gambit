@@ -226,6 +226,10 @@ EVAL_SOURCES = _eval/code-source.scm \
   _eval/cprc-core.scm \
   _eval/cprc-procs.scm \
   _eval/interaction-env.scm
+MODULE_SOURCES = _module/modref-and-parse.scm \
+  _module/search-and-build-path.scm \
+  _module/compile-install-load.scm \
+  _module/aliases-and-syntax.scm
 REPL_SOURCES = _repl/decompile.scm \
   _repl/inspection.scm \
   _repl/commands.scm \
@@ -307,7 +311,7 @@ LIBRARY_LIBS =
 
 OBJECTS = $(LIBRARY_OBJECTS)
 
-RCFILES = _c_intf/sfun-entry.inc _setup/vm-registry.inc _setup/vm-lifecycle.inc makefile.in module-common.mk.in header.scm $(MODULES_SCM) $(KERNEL_SOURCES) $(SYSTEM_SOURCES) $(NUM_SOURCES) $(EVAL_SOURCES) $(IO_SOURCES) $(NONSTD_SOURCES) $(THREAD_SOURCES) $(THREAD_HEADERS_SCM) $(REPL_SOURCES) sys.scm \
+RCFILES = _c_intf/sfun-entry.inc _setup/vm-registry.inc _setup/vm-lifecycle.inc makefile.in module-common.mk.in header.scm $(MODULES_SCM) $(KERNEL_SOURCES) $(SYSTEM_SOURCES) $(NUM_SOURCES) $(EVAL_SOURCES) $(MODULE_SOURCES) $(IO_SOURCES) $(NONSTD_SOURCES) $(THREAD_SOURCES) $(THREAD_HEADERS_SCM) $(REPL_SOURCES) sys.scm \
 $(LIBRARIES_SCM) $(NORMAL_SOURCES) check___P check___P.st \
 psyntax69c.pp psyntax69c.ss psyntax73.pp psyntax73.ss \
 syntax-case-build syntax-case-expand-file \
@@ -423,6 +427,7 @@ $(srcdirpfx)$(rootfromhere)/lib/_std.scm \
 $(srcdirpfx)$(rootfromhere)/lib/_eval.scm \
 $(EVAL_SOURCES) \
 $(srcdirpfx)$(rootfromhere)/lib/_module.scm \
+$(MODULE_SOURCES) \
 $(srcdirpfx)$(rootfromhere)/lib/_io.scm \
 $(IO_SOURCES) \
 $(srcdirpfx)$(rootfromhere)/lib/_nonstd.scm \
@@ -463,7 +468,7 @@ $(srcdirpfx)$(rootfromhere)/lib/_with-syntax-boot.scm
 $(MODULES_O) $(NORMAL_O): $(srcdirpfx)$(rootfromhere)/include/gambit.h
 
 _kernel.c: $(KERNEL_SOURCES)
-_kernel@obj@: _kernel.c $(srcdirpfx)$(rootfromhere)/include/stamp.h os.h os_setup.h os_base.h os_time.h os_shell.h os_files.h os_dyn.h os_tty.h os_io.h setup.h mem.h c_intf.h
+_kernel@obj@: _kernel.c $(srcdirpfx)$(rootfromhere)/include/stamp.h os.h os_setup.h os_base.h os_time.h os_shell.h os_files.h os_dyn.h os_tty.h os_io.h setup.h mem.h c_intf.h conc_primitives.h
 	$(WITNESS_OBJECT) @BUILD_OBJ@ -D___LIBRARY
 
 _system.c: $(SYSTEM_SOURCES) gambit/char/char-set\#.scm
@@ -485,6 +490,7 @@ _eval.c: $(EVAL_SOURCES)
 _eval@obj@: _eval.c
 	$(WITNESS_OBJECT) @BUILD_OBJ@ -D___LIBRARY
 
+_module.c: $(MODULE_SOURCES)
 _module@obj@: _module.c
 	$(WITNESS_OBJECT) @BUILD_OBJ@ -D___LIBRARY
 

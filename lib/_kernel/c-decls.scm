@@ -20,6 +20,7 @@
 #include "setup.h"
 #include "mem.h"
 #include "c_intf.h"
+#include "conc_primitives.h"
 
 #include "stamp-release.h"
 #include "stamp.h"
@@ -428,9 +429,7 @@ static inline ___WORD ___parse_key_args_fast
   if (__builtin_expect(nb_key > 0 && nb_key <= 64, 1))
     {
       ___U64 seen_mask = 0;
-      ___U64 all_mask = (nb_key == 64)
-        ? ~___CAST(___U64, 0)
-        : ((___CAST(___U64, 1) << nb_key) - 1);
+      ___U64 all_mask = ___conc_key_all_mask(___CAST(unsigned int, nb_key));
       ___WORD hint = 0;
       ___WORD idx;
 
@@ -456,7 +455,8 @@ static inline ___WORD ___parse_key_args_fast
                   seen_mask |= bit;
                   key_vals[j] = ___FP_STK(fp_cur, -idx + 1);
                 }
-              hint = (j + 1 < nb_key) ? (j + 1) : 0;
+              hint = ___CAST(___WORD, ___conc_key_next_hint(___CAST(unsigned int, j),
+                                                            ___CAST(unsigned int, nb_key)));
             }
           else
             {
@@ -472,12 +472,7 @@ static inline ___WORD ___parse_key_args_fast
           ___U64 missing = all_mask & ~seen_mask;
           while (missing != 0)
             {
-#if defined(__GNUC__) || defined(__clang__)
-              int j = __builtin_ctzll(missing);
-#else
-              int j = 0;
-              while (((missing >> j) & 1) == 0) j++;
-#endif
+              unsigned int j = ___conc_ctz_u64(missing);
               key_vals[j] = kdp[j * 2 + 1];
               missing &= missing - 1;
             }
@@ -539,4 +534,4 @@ static inline ___SCMOBJ ___rest_build_pairs_fast
 #endif
 
 c-declare-end
-)
+ procedure-host)

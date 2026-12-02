@@ -1474,6 +1474,22 @@
           (else (loop (cdr rest) (cons (car rest) decls) functions)))))
 
 (define (targ-plan-compilation-unit procs label-count c-decls c-procs c-inits c-objs)
+  ;; Compiler-synthesized C interface type-tag and constant-object macros
+  ;; (___C_TAG_* / ___C_OBJ_*) are emitted at file scope before all hosts and
+  ;; carry no host-local state, so they remain compatible with procedure-host.
+  (define (targ-c-tag-obj? x)
+    (and (pair? x)
+         (string? (car x))
+         (let* ((name (car x))
+                (len (string-length name))
+                (prefix-tag (string-append c-id-prefix "C_TAG_"))
+                (prefix-obj (string-append c-id-prefix "C_OBJ_"))
+                (len-tag (string-length prefix-tag))
+                (len-obj (string-length prefix-obj)))
+           (or (and (>= len len-tag)
+                    (string=? (substring name 0 len-tag) prefix-tag))
+               (and (>= len len-obj)
+                    (string=? (substring name 0 len-obj) prefix-obj))))))
   (let* ((scope (targ-plan-c-scope c-decls c-procs c-inits c-objs))
          (raw-decls (vector-ref scope 0))
          ;; The declaration author certifies the complete unit, including raw
@@ -1486,7 +1502,7 @@
                                         (string? (cdr x))))
                                  raw-decls)
                          (null? c-inits)
-                         (null? c-objs)
+                         (every? targ-c-tag-obj? c-objs)
                          (or (null? c-procs) (not targ-inline-c-proc?))))
          (configured? (and (not declared?)
                            (or (pair? c-decls) (pair? c-procs)
