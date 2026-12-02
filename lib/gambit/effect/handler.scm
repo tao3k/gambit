@@ -74,7 +74,7 @@
          (saved-marks (%st-marks st))
          (saved-barriers (%st-barriers st))
          (saved-handlers (%st-handlers st))
-         (pframe (%make-mc-frame-9 'prompt
+         (pframe (%make-mc-frame-fast 'prompt
                                    tag
                                    #t
                                    escape-k
@@ -108,7 +108,7 @@
          (saved-marks (%st-marks st))
          (saved-barriers (%st-barriers st))
          (saved-handlers (%st-handlers st))
-         (pframe (%make-mc-frame-9 'prompt
+         (pframe (%make-mc-frame-fast 'prompt
                                    tag
                                    #t
                                    escape-k
@@ -173,7 +173,7 @@
                   ;; and continuable-exception coherency.
                   (let* ((tdenv (%mc-ensure-tramp-denv-fast st cur-denv cur-eh))
                          (tramp (%st-eh-tramp-proc st))
-                         (gframe (%make-mc-frame-9 'unwind-guard
+                         (gframe (%make-mc-frame-fast 'unwind-guard
                                                    entry-dw
                                                    #t
                                                    #f

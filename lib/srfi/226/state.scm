@@ -86,6 +86,11 @@
                         #!optional (eh-scope #f) (unwind-hook #f))
   (%make-mc-frame-9 kind tag handler escape-k marks barriers handlers eh-scope unwind-hook))
 
+;; Immutable `%mc-frame` type descriptor exported for inline zero-call
+;; `##structure` allocation across cooperating control libraries.
+(define %mc-frame-type
+  (##structure-type (%make-mc-frame-9 #f #f #f #f '() '() '() #f #f)))
+
 (define-type %tc-state
   id: 8B1F3A70-9C24-4D6B-A5E1-226000000004
   constructor: %make-tc-state

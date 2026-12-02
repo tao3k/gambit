@@ -233,17 +233,19 @@
                                   #f
                                   #f)))
     (%st-mc-set! st (cons frame saved-mc))
-    (call-with-values proc %mc-return-vals)))
+    (%mc-return1 (proc))))
 
 ;; Zero-closure direct scoped prompt entry: `escape-k` automatically captures
 ;; the outer `denv` (restored on normal return, in-place rewind, or abort),
 ;; while installing `tdenv` directly with zero closure allocation and zero
 ;; redundant `denv-cache1/2/3` writes since `tdenv` shares `cur-denv.local`.
+;; `(%mc-return1 (proc))` preserves 0/1/2/N multiple values transparently via
+;; Gambit's first-class `##values` representation without `call-with-values`.
 (define (%prompt-cont-scoped! escape-k proc tag handler)
   (let* ((st (%tc-fast))
          (thr (macro-current-thread))
          (cur-denv (macro-thread-denv thr))
-         (cur-eh (macro-current-exception-handler))
+         (cur-eh (##cdr (macro-denv-exception-handler cur-denv)))
          (tdenv (%mc-ensure-tramp-denv-fast st cur-denv cur-eh))
          (tramp (%st-eh-tramp-proc st))
          (saved-mc (%st-mc st))
@@ -261,7 +263,7 @@
                                   #f)))
     (macro-thread-denv-set! thr tdenv)
     (%st-mc-set! st (cons frame saved-mc))
-    (call-with-values proc %mc-return-vals)))
+    (%mc-return1 (proc))))
 
 (define (call-with-continuation-prompt proc
                                        #!optional

@@ -95,6 +95,7 @@ shift-at
 %tc-rewind-frame-set!
 %make-mc-frame
 %make-mc-frame-9
+%mc-frame-type
 %mc-frame-kind
 %mc-frame-tag
 %mc-frame-handler

@@ -739,4 +739,126 @@
              (test-equal 'none    (continuation-mark-set-first #f k2 'none t1)))))
        t1))))
 
+;;;----------------------------------------------------------------------------
+;;; Direct prompt multi-value returns, direct return-to-one-shot, and
+;;; single-pass 0/1-arg call-in-one-shot-continuation
+
+;; 1. Direct prompt return preserves 0/1/2/5 multiple values (top-level & nested).
+(let ((t1 (make-continuation-prompt-tag 'mv-outer))
+      (t2 (make-continuation-prompt-tag 'mv-inner)))
+  (test-equal '()
+    (call-with-values
+      (lambda () (call-with-continuation-prompt (lambda () (values)) t1))
+      list))
+  (test-equal '(42)
+    (call-with-values
+      (lambda () (call-with-continuation-prompt (lambda () 42) t1))
+      list))
+  (test-equal '(1 2)
+    (call-with-values
+      (lambda () (call-with-continuation-prompt (lambda () (values 1 2)) t1))
+      list))
+  (test-equal '(1 2 3 4 5)
+    (call-with-values
+      (lambda ()
+        (call-with-continuation-prompt
+         (lambda ()
+           (call-with-continuation-prompt
+            (lambda () (values 1 2 3 4 5))
+            t2))
+         t1))
+      list)))
+
+;; 2. Direct return-to-one-shot & return-to: 0/1/2/3 values + composable rejection
+;;    never burns a live composable one-shot continuation.
+(let ((t (make-continuation-prompt-tag 'ret-1shot)))
+  (test-equal '()
+    (call-with-values
+      (lambda ()
+        (call-with-continuation-prompt
+         (lambda () (call/1cc (lambda (k) (return-to-one-shot k)) t))
+         t))
+      list))
+  (test-equal '(99)
+    (call-with-values
+      (lambda ()
+        (call-with-continuation-prompt
+         (lambda () (call/1cc (lambda (k) (return-to-one-shot k 99)) t))
+         t))
+      list))
+  (test-equal '(7 8 9)
+    (call-with-values
+      (lambda ()
+        (call-with-continuation-prompt
+         (lambda () (call/1cc (lambda (k) (return-to-one-shot k 7 8 9)) t))
+         t))
+      list))
+  (test-equal '(10 20)
+    (call-with-values
+      (lambda ()
+        (call-with-continuation-prompt
+         (lambda () (call/1cc (lambda (k) (return-to k 10 20)) t))
+         t))
+      list))
+  ;; Rejecting composable one-shot in return-to-one-shot must keep it live.
+  (test-equal 20
+    (call-with-continuation-prompt
+     (lambda ()
+       (+ 5
+          (call-with-one-shot-composable-continuation
+           (lambda (k)
+             (test-equal #t
+               (with-exception-catcher
+                (lambda (_) #t)
+                (lambda () (return-to-one-shot k 1) #f)))
+             (test-equal 'live (one-shot-continuation-state k))
+             (k 10))
+           t)))
+     t)))
+
+;; 3. Single-pass 0/1-arg call-in-one-shot-continuation & call-in-one-shot:
+;;    normal, dynamic-wind winding, barrier pre-CAS preservation, & promoted multi-shot.
+(let ((t (make-continuation-prompt-tag 'call-in-1shot))
+      (log '()))
+  (test-equal 14
+    (call-with-continuation-prompt
+     (lambda ()
+       (+ 1
+          (call-with-one-shot-composable-continuation
+           (lambda (k) (call-in-one-shot-continuation k (lambda (x) (+ x 2)) 10))
+           t)))
+     t))
+  (test-equal 21
+    (call-with-continuation-prompt
+     (lambda ()
+       (call/1cc
+        (lambda (k) (call-in-one-shot k (lambda (x) (+ x 1)) 20))
+        t))
+     t))
+  ;; Winding across dynamic-wind inside 1-arg call-in-one-shot
+  (test-equal 55
+    (call-with-continuation-prompt
+     (lambda ()
+       (call/1cc
+        (lambda (k)
+          (dynamic-wind
+            (lambda () (set! log (cons 'in log)))
+            (lambda () (call-in-one-shot k (lambda (x) (+ x 5)) 50))
+            (lambda () (set! log (cons 'out log)))))
+        t))
+     t))
+  (test-equal '(in out) (reverse log))
+  ;; Promoted multi-shot call-in-one-shot-continuation invoked twice
+  (test-equal 33
+    (call-with-continuation-prompt
+     (lambda ()
+       (+ 1
+          (call-with-one-shot-composable-continuation
+           (lambda (k)
+             (promote-one-shot-continuation! k)
+             (+ (call-in-one-shot-continuation k (lambda (x) (+ x 10)) 0)
+                (call-in-one-shot-continuation k (lambda (x) (+ x 20)) 0)))
+           t)))
+     t)))
+
 ;;;============================================================================

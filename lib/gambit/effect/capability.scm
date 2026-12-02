@@ -67,7 +67,7 @@
                 (##vector-set! meta 0 #f)))))
     (cond
       ((%eh-trampoline-fast? st cur-eh)
-       (let ((guard-frame (%make-mc-frame-9 'unwind-guard
+       (let ((guard-frame (%make-mc-frame-fast 'unwind-guard
                                             #f
                                             #t
                                             #f
@@ -88,7 +88,7 @@
        ;; `%mc-make-cleanup-eh`, two cleanup closures, and `denv` allocation.
        (let* ((tdenv (%mc-ensure-tramp-denv-fast st cur-denv cur-eh))
               (tramp (%st-eh-tramp-proc st))
-              (guard-frame (%make-mc-frame-9 'unwind-guard
+              (guard-frame (%make-mc-frame-fast 'unwind-guard
                                              entry-dw
                                              #t
                                              #f
@@ -105,7 +105,7 @@
            (##vector-set! meta 0 #f)
            r)))
       (else
-       (let* ((guard-frame (%make-mc-frame-9 'unwind-guard
+       (let* ((guard-frame (%make-mc-frame-fast 'unwind-guard
                                              #f
                                              #t
                                              #f
@@ -145,7 +145,7 @@
          (saved-marks (%st-marks st))
          (saved-barriers (%st-barriers st))
          (saved-handlers (%st-handlers st))
-         (pframe (%make-mc-frame-9 'prompt
+         (pframe (%make-mc-frame-fast 'prompt
                                    tag
                                    #t
                                    escape-k
@@ -174,7 +174,7 @@
          (saved-marks (%st-marks st))
          (saved-barriers (%st-barriers st))
          (saved-handlers (%st-handlers st))
-         (pframe (%make-mc-frame-9 'prompt
+         (pframe (%make-mc-frame-fast 'prompt
                                    tag
                                    #t
                                    escape-k

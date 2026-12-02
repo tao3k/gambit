@@ -13,6 +13,7 @@
 
 (##namespace ("gambit/effect/types#"
   %tc-fast
+  %make-mc-frame-fast
   %st-restore-mbh!
   %st-mc
   %st-mc-set!
@@ -346,6 +347,12 @@
 
 ;;;----------------------------------------------------------------------------
 ;;; Guaranteed-Inline Hot-Path Helpers Shared Across the Single `(block)` Unit
+
+;; Zero-call inline `%mc-frame` allocation using the immutable type descriptor
+;; exported from `(srfi 226)`. Produces a type-identical 9-slot `%mc-frame`
+;; via inline bump-pointer nursery allocation with zero 9-arg cross-module call.
+(##define-macro (%make-mc-frame-fast kind tag handler escape-k marks barriers handlers eh-scope unwind-hook)
+  `(##structure %mc-frame-type ,kind ,tag ,handler ,escape-k ,marks ,barriers ,handlers ,eh-scope ,unwind-hook))
 
 (##define-macro (%tc-fast)
   `(or (macro-thread-control-state (macro-current-thread))

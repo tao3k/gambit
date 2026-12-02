@@ -172,14 +172,16 @@
                                           #f)))
            (let* ((new-marks (if (null? cap-marks) caller-marks (append cap-marks caller-marks)))
                   (new-handlers (if (null? cap-handlers) caller-handlers (append cap-handlers caller-handlers)))
-                  (rprefix (%mc-rebase-prefix-denv!
-                            (%mc-rebase-prefix prefix
-                                               cap-marks new-marks caller-marks
-                                               '() caller-barriers caller-barriers
-                                               cap-handlers new-handlers caller-handlers)
-                            denv-delta
-                            caller-denv)))
-             (if (%mc-same-dynwind? sub-k)
+                  (rprefix (if (null? prefix)
+                               '()
+                               (%mc-rebase-prefix-denv!
+                                (%mc-rebase-prefix prefix
+                                                   cap-marks new-marks caller-marks
+                                                   '() caller-barriers caller-barriers
+                                                   cap-handlers new-handlers caller-handlers)
+                                denv-delta
+                                caller-denv))))
+             (if (%mc-same-dynwind-fast? sub-k)
                  (begin
                    (%st-mc-set! cst
                                 (if (null? rprefix)
@@ -259,14 +261,16 @@
                                           #f)))
            (let* ((new-marks (if (null? cap-marks) caller-marks (append cap-marks caller-marks)))
                   (new-handlers (if (null? cap-handlers) caller-handlers (append cap-handlers caller-handlers)))
-                  (rprefix (%mc-rebase-prefix-denv!
-                            (%mc-rebase-prefix prefix
-                                               cap-marks new-marks caller-marks
-                                               '() caller-barriers caller-barriers
-                                               cap-handlers new-handlers caller-handlers)
-                            denv-delta
-                            caller-denv)))
-             (if (%mc-same-dynwind? sub-k)
+                  (rprefix (if (null? prefix)
+                               '()
+                               (%mc-rebase-prefix-denv!
+                                (%mc-rebase-prefix prefix
+                                                   cap-marks new-marks caller-marks
+                                                   '() caller-barriers caller-barriers
+                                                   cap-handlers new-handlers caller-handlers)
+                                denv-delta
+                                caller-denv))))
+             (if (%mc-same-dynwind-fast? sub-k)
                  (begin
                    (%st-mc-set! cst
                                 (if (null? rprefix)
@@ -316,7 +320,7 @@
 (define (%rebind-noncomp-pframe cur-pframe)
   (let ((orig-scope (%pf-eh-scope cur-pframe)))
     (cond
-      ((%mc-eh-trampoline? orig-scope)
+      ((%mc-eh-trampoline-fast? orig-scope)
        (%make-mc-frame-9 'prompt
                          (%pf-tag cur-pframe)
                          (%pf-handler cur-pframe)
@@ -352,7 +356,7 @@
          (base-marks (%pf-marks cur-pframe))
          (base-barriers (%pf-barriers cur-pframe))
          (base-handlers (%pf-handlers cur-pframe)))
-    (if (%mc-same-dynwind? sub-k)
+    (if (%mc-same-dynwind-fast? sub-k)
         (begin
           (if (not (eq? bound-pframe cur-pframe))
               (%st-mc-set! cst (cons bound-pframe cur-rest)))
@@ -369,21 +373,23 @@
          (target-denv (if (and pframe-ek (##continuation? pframe-ek))
                           (##continuation-denv pframe-ek)
                           (macro-thread-denv (macro-current-thread))))
-         (sub-k (%mc-rebase-cont-denv raw-sub-k denv-delta target-denv))
+         (sub-k (%mc-rebase-cont-denv-fast raw-sub-k denv-delta target-denv))
          (base-marks (%pf-marks cur-pframe))
          (base-barriers (%pf-barriers cur-pframe))
          (base-handlers (%pf-handlers cur-pframe))
          (new-marks (if (null? cap-marks) base-marks (append cap-marks base-marks)))
          (new-barriers (if (null? cap-barriers) base-barriers (append cap-barriers base-barriers)))
          (new-handlers (if (null? cap-handlers) base-handlers (append cap-handlers base-handlers)))
-         (rprefix (%mc-rebase-prefix-denv!
-                   (%mc-rebase-prefix prefix
-                                      cap-marks new-marks base-marks
-                                      cap-barriers new-barriers base-barriers
-                                      cap-handlers new-handlers base-handlers)
-                   denv-delta
-                   target-denv)))
-    (if (%mc-same-dynwind? sub-k)
+         (rprefix (if (null? prefix)
+                      '()
+                      (%mc-rebase-prefix-denv!
+                       (%mc-rebase-prefix prefix
+                                          cap-marks new-marks base-marks
+                                          cap-barriers new-barriers base-barriers
+                                          cap-handlers new-handlers base-handlers)
+                       denv-delta
+                       target-denv))))
+    (if (%mc-same-dynwind-fast? sub-k)
         (begin
           (%st-mc-set! cst
                        (if (null? rprefix)
@@ -936,9 +942,9 @@
                (prompt-ek (%pf-escape-k pframe))
                (prompt-denv (and prompt-ek (##continuation? prompt-ek) (##continuation-denv prompt-ek)))
                (denv-delta (%mc-denv-relativize-fast (macro-thread-denv (macro-current-thread)) prompt-denv))
-               (cap-marks (%list-prefix-until (%st-marks st) (%pf-marks pframe)))
-               (cap-barriers (%list-prefix-until (%st-barriers st) (%pf-barriers pframe)))
-               (cap-handlers (%list-prefix-until (%st-handlers st) (%pf-handlers pframe))))
+               (cap-marks (%list-prefix-until-fast (%st-marks st) (%pf-marks pframe)))
+               (cap-barriers (%list-prefix-until-fast (%st-barriers st) (%pf-barriers pframe)))
+               (cap-handlers (%list-prefix-until-fast (%st-handlers st) (%pf-handlers pframe))))
           (%freeze-mc-frame! pframe)
           (if (and (null? cap-marks) (null? cap-barriers) (null? cap-handlers) (not denv-delta))
               (##continuation-capture %capture-1cc-noncomp-fast! proc tag)
@@ -1049,80 +1055,157 @@
         (not (eq? (%osc-kind-fast cell) 'composable))
         (##continuation? obj))))
 
+;; Zero-closure <=4-arg capture receiver for empty-metadata composable
+;; `call-in-continuation` / `call-in-one-shot-continuation` (0 or 1 arg).
+(define (%composable-thunk-fast! caller-k raw-sub-k proc a1)
+  (let* ((cst (%tc-fast))
+         (caller-denv (macro-thread-denv (macro-current-thread)))
+         (sub-k (%mc-rebase-cont-denv-fast raw-sub-k #f caller-denv))
+         (cur-eh (##cdr (macro-denv-exception-handler caller-denv)))
+         (eh-scope (if (%mc-eh-trampoline-fast? cur-eh) #f cur-eh))
+         (caller-mc (%st-mc cst))
+         (caller-marks (%st-marks cst))
+         (caller-barriers (%st-barriers cst))
+         (caller-handlers (%st-handlers cst))
+         (uframe (%make-mc-frame-9 'underflow
+                                   #f
+                                   #t
+                                   caller-k
+                                   caller-marks
+                                   caller-barriers
+                                   caller-handlers
+                                   eh-scope
+                                   #f)))
+    (if (%mc-same-dynwind-fast? sub-k)
+        (begin
+          (%st-mc-set! cst (cons uframe caller-mc))
+          (if (eq? a1 %ABSENT)
+              (##continuation-graft sub-k proc)
+              (##continuation-graft sub-k proc a1)))
+        (let* ((cur-dw (macro-denv-dynwind caller-denv))
+               (sub-dw (macro-denv-dynwind (##continuation-denv sub-k)))
+               (gframe (if (%mc-dw-has-before? cur-dw sub-dw)
+                           (%make-mc-frame-9 'unwind-guard
+                                             #f
+                                             #t
+                                             #f
+                                             caller-marks
+                                             caller-barriers
+                                             caller-handlers
+                                             (or eh-scope 'replay)
+                                             #f)
+                           #f)))
+          (%mc-graft-with-winding-guard!
+           sub-k
+           (lambda ()
+             (let ((st (%tc-current)))
+               (%st-mc-set! st (cons uframe (%st-mc st)))
+               (%st-marks-set! st caller-marks)
+               (%st-barriers-set! st caller-barriers)
+               (%st-handlers-set! st caller-handlers))
+             (if (eq? a1 %ABSENT) (proc) (proc a1)))
+           gframe
+           #f)))))
+
+;; Single-pass fast path for exclusively consumed empty-metadata non-composable
+;; one-shot `call-in-one-shot` / `call-in-one-shot-continuation` (0 or 1 arg).
+(define (%commit-noncomp-thunk-fast! cst cur-pframe cur-rest raw-sub-k proc a1)
+  (let* ((bound-pframe (%rebind-noncomp-pframe cur-pframe))
+         (pframe-ek (%pf-escape-k cur-pframe))
+         (target-denv (if (and pframe-ek (##continuation? pframe-ek))
+                          (##continuation-denv pframe-ek)
+                          (macro-thread-denv (macro-current-thread))))
+         (sub-k (%mc-rebase-cont-denv-fast raw-sub-k #f target-denv))
+         (base-marks (%pf-marks cur-pframe))
+         (base-barriers (%pf-barriers cur-pframe))
+         (base-handlers (%pf-handlers cur-pframe)))
+    (if (%mc-same-dynwind-fast? sub-k)
+        (begin
+          (if (not (eq? bound-pframe cur-pframe))
+              (%st-mc-set! cst (cons bound-pframe cur-rest)))
+          (%st-restore-mbh! cst base-marks base-barriers base-handlers)
+          (if (eq? a1 %ABSENT)
+              (##continuation-graft sub-k proc)
+              (##continuation-graft sub-k proc a1)))
+        (%invoke-noncomp-thunk raw-sub-k '() '() '() '() (%pf-tag cur-pframe) #f
+                               (if (eq? a1 %ABSENT) proc (lambda () (proc a1)))))))
+
 (define (%invoke-composable-thunk raw-sub-k prefix cap-marks cap-handlers denv-delta thunk)
-  (##continuation-capture
-   (lambda (caller-k)
-     (let* ((cst (%tc-current))
-            (caller-denv (macro-thread-denv (macro-current-thread)))
-            (sub-k (%mc-rebase-cont-denv raw-sub-k denv-delta caller-denv))
-            (cur-eh (macro-current-exception-handler))
-            (eh-scope (if (%mc-eh-trampoline? cur-eh) #f cur-eh))
-            (caller-mc (%st-mc cst))
-            (caller-marks (%st-marks cst))
-            (caller-barriers (%st-barriers cst))
-            (caller-handlers (%st-handlers cst))
-            (uframe (%make-mc-frame-9 'underflow
-                                      #f
-                                      #t
-                                      caller-k
-                                      caller-marks
-                                      caller-barriers
-                                      caller-handlers
-                                      eh-scope
-                                      #f))
-            (new-marks (if (null? cap-marks) caller-marks (append cap-marks caller-marks)))
-            (new-handlers (if (null? cap-handlers) caller-handlers (append cap-handlers caller-handlers)))
-            (rprefix (%mc-rebase-prefix-denv!
-                      (%mc-rebase-prefix prefix
-                                         cap-marks new-marks caller-marks
-                                         '() caller-barriers caller-barriers
-                                         cap-handlers new-handlers caller-handlers)
-                      denv-delta
-                      caller-denv)))
-       (if (%mc-same-dynwind? sub-k)
-           (begin
-             (%st-mc-set! cst
-                          (if (null? rprefix)
-                              (cons uframe caller-mc)
-                              (append rprefix (cons uframe caller-mc))))
-             (%st-marks-set! cst new-marks)
-             (%st-barriers-set! cst caller-barriers)
-             (%st-handlers-set! cst new-handlers)
-             (if (pair? rprefix) (%mc-run-unwind-hooks! rprefix 'restore))
-             (##continuation-graft sub-k thunk))
-           (let* ((cur-dw (macro-denv-dynwind caller-denv))
-                  (sub-dw (macro-denv-dynwind (##continuation-denv sub-k)))
-                  (gframe (if (%mc-dw-has-before? cur-dw sub-dw)
-                              (%make-mc-frame-9 'unwind-guard
-                                                #f
-                                                #t
-                                                #f
-                                                caller-marks
-                                                caller-barriers
-                                                caller-handlers
-                                                (or eh-scope 'replay)
-                                                #f)
-                              #f)))
-             (%mc-graft-with-winding-guard!
-              sub-k
-              (lambda ()
-                (let* ((st (%tc-current))
-                       (base-mc (%st-mc st)))
-                  (%st-mc-set! st
-                               (if (null? rprefix)
-                                   (cons uframe base-mc)
-                                   (append rprefix (cons uframe base-mc))))
-                  (%st-marks-set! st new-marks)
-                  (%st-barriers-set! st caller-barriers)
-                  (%st-handlers-set! st new-handlers)
-                  (if (pair? rprefix) (%mc-run-unwind-hooks! rprefix 'restore)))
-                (thunk))
-              gframe
-              #f)))))))
+  (if (and (null? prefix) (null? cap-marks) (null? cap-handlers) (not denv-delta))
+      (##continuation-capture %composable-thunk-fast! raw-sub-k thunk %ABSENT)
+      (##continuation-capture
+       (lambda (caller-k)
+         (let* ((cst (%tc-fast))
+                (caller-denv (macro-thread-denv (macro-current-thread)))
+                (sub-k (%mc-rebase-cont-denv-fast raw-sub-k denv-delta caller-denv))
+                (cur-eh (##cdr (macro-denv-exception-handler caller-denv)))
+                (eh-scope (if (%mc-eh-trampoline-fast? cur-eh) #f cur-eh))
+                (caller-mc (%st-mc cst))
+                (caller-marks (%st-marks cst))
+                (caller-barriers (%st-barriers cst))
+                (caller-handlers (%st-handlers cst))
+                (uframe (%make-mc-frame-9 'underflow
+                                          #f
+                                          #t
+                                          caller-k
+                                          caller-marks
+                                          caller-barriers
+                                          caller-handlers
+                                          eh-scope
+                                          #f))
+                (new-marks (if (null? cap-marks) caller-marks (append cap-marks caller-marks)))
+                (new-handlers (if (null? cap-handlers) caller-handlers (append cap-handlers caller-handlers)))
+                (rprefix (if (null? prefix)
+                             '()
+                             (%mc-rebase-prefix-denv!
+                              (%mc-rebase-prefix prefix
+                                                 cap-marks new-marks caller-marks
+                                                 '() caller-barriers caller-barriers
+                                                 cap-handlers new-handlers caller-handlers)
+                              denv-delta
+                              caller-denv))))
+           (if (%mc-same-dynwind-fast? sub-k)
+               (begin
+                 (%st-mc-set! cst
+                              (if (null? rprefix)
+                                  (cons uframe caller-mc)
+                                  (append rprefix (cons uframe caller-mc))))
+                 (%st-restore-mbh! cst new-marks caller-barriers new-handlers)
+                 (if (pair? rprefix) (%mc-run-unwind-hooks! rprefix 'restore))
+                 (##continuation-graft sub-k thunk))
+               (let* ((cur-dw (macro-denv-dynwind caller-denv))
+                      (sub-dw (macro-denv-dynwind (##continuation-denv sub-k)))
+                      (gframe (if (%mc-dw-has-before? cur-dw sub-dw)
+                                  (%make-mc-frame-9 'unwind-guard
+                                                    #f
+                                                    #t
+                                                    #f
+                                                    caller-marks
+                                                    caller-barriers
+                                                    caller-handlers
+                                                    (or eh-scope 'replay)
+                                                    #f)
+                                  #f)))
+                 (%mc-graft-with-winding-guard!
+                  sub-k
+                  (lambda ()
+                    (let* ((st (%tc-current))
+                           (base-mc (%st-mc st)))
+                      (%st-mc-set! st
+                                   (if (null? rprefix)
+                                       (cons uframe base-mc)
+                                       (append rprefix (cons uframe base-mc))))
+                      (%st-marks-set! st new-marks)
+                      (%st-barriers-set! st caller-barriers)
+                      (%st-handlers-set! st new-handlers)
+                      (if (pair? rprefix) (%mc-run-unwind-hooks! rprefix 'restore)))
+                    (thunk))
+                  gframe
+                  #f))))))))
 
 (define (%invoke-noncomp-thunk raw-sub-k prefix cap-marks cap-barriers cap-handlers tag denv-delta thunk)
-  (let ((cst (%tc-current)))
-    (if (%entering-barrier? cap-barriers (%st-barriers cst))
+  (let ((cst (%tc-fast)))
+    (if (and (pair? cap-barriers) (%entering-barrier? cap-barriers (%st-barriers cst)))
         (error "continuation invocation blocked by continuation barrier"))
     (let* ((mc (%st-mc cst))
            (cur-prefix '())
@@ -1146,37 +1229,40 @@
              (target-denv (if (and pframe-ek (##continuation? pframe-ek))
                               (##continuation-denv pframe-ek)
                               (macro-thread-denv (macro-current-thread))))
-             (sub-k (%mc-rebase-cont-denv raw-sub-k denv-delta target-denv))
+             (sub-k (%mc-rebase-cont-denv-fast raw-sub-k denv-delta target-denv))
              (base-marks (%pf-marks cur-pframe))
              (base-barriers (%pf-barriers cur-pframe))
              (base-handlers (%pf-handlers cur-pframe))
              (new-marks (if (null? cap-marks) base-marks (append cap-marks base-marks)))
              (new-barriers (if (null? cap-barriers) base-barriers (append cap-barriers base-barriers)))
              (new-handlers (if (null? cap-handlers) base-handlers (append cap-handlers base-handlers)))
-             (rprefix (%mc-rebase-prefix-denv!
-                       (%mc-rebase-prefix prefix
-                                          cap-marks new-marks base-marks
-                                          cap-barriers new-barriers base-barriers
-                                          cap-handlers new-handlers base-handlers)
-                       denv-delta
-                       target-denv)))
-        (if (%mc-same-dynwind? sub-k)
+             (rprefix (if (null? prefix)
+                          '()
+                          (%mc-rebase-prefix-denv!
+                           (%mc-rebase-prefix prefix
+                                              cap-marks new-marks base-marks
+                                              cap-barriers new-barriers base-barriers
+                                              cap-handlers new-handlers base-handlers)
+                           denv-delta
+                           target-denv))))
+        (if (%mc-same-dynwind-fast? sub-k)
             (begin
-              (%st-mc-set! cst
-                           (if (null? rprefix)
-                               (cons bound-pframe cur-rest)
-                               (append rprefix (cons bound-pframe cur-rest))))
-              (%st-marks-set! cst new-marks)
-              (%st-barriers-set! cst new-barriers)
-              (%st-handlers-set! cst new-handlers)
-              (let ((dropped (%mc-diff-list cur-prefix rprefix))
-                    (reentered (%mc-diff-list rprefix cur-prefix)))
-                (if (pair? dropped) (%mc-run-unwind-hooks! dropped 'unwind))
-                (if (pair? reentered) (%mc-run-unwind-hooks! reentered 'restore)))
+              (if (or (pair? rprefix) (pair? cur-prefix) (not (eq? bound-pframe cur-pframe)))
+                  (%st-mc-set! cst
+                               (if (null? rprefix)
+                                   (cons bound-pframe cur-rest)
+                                   (append rprefix (cons bound-pframe cur-rest)))))
+              (%st-restore-mbh! cst new-marks new-barriers new-handlers)
+              (if (or (pair? cur-prefix) (pair? rprefix))
+                  (let ((dropped (%mc-diff-list cur-prefix rprefix))
+                        (reentered (%mc-diff-list rprefix cur-prefix)))
+                    (if (pair? dropped) (%mc-run-unwind-hooks! dropped 'unwind))
+                    (if (pair? reentered) (%mc-run-unwind-hooks! reentered 'restore))))
               (##continuation-graft sub-k thunk))
-            (let* ((cur-dw (macro-denv-dynwind (macro-thread-denv (macro-current-thread))))
+            (let* ((cur-denv (macro-thread-denv (macro-current-thread)))
+                   (cur-dw (macro-denv-dynwind cur-denv))
                    (sub-dw (macro-denv-dynwind (##continuation-denv sub-k)))
-                   (cur-eh (macro-current-exception-handler))
+                   (cur-eh (##cdr (macro-denv-exception-handler cur-denv)))
                    (gframe (if (%mc-dw-has-before? cur-dw sub-dw)
                                (%make-mc-frame-9 'unwind-guard
                                                  #f
@@ -1185,7 +1271,7 @@
                                                  (%st-marks cst)
                                                  (%st-barriers cst)
                                                  (%st-handlers cst)
-                                                 (if (%mc-eh-trampoline? cur-eh) 'replay cur-eh)
+                                                 (if (%mc-eh-trampoline-fast? cur-eh) 'replay cur-eh)
                                                  #f)
                                #f)))
               (%mc-graft-with-winding-guard!
@@ -1199,10 +1285,11 @@
                    (%st-marks-set! st new-marks)
                    (%st-barriers-set! st new-barriers)
                    (%st-handlers-set! st new-handlers)
-                   (let ((dropped (%mc-diff-list cur-prefix rprefix))
-                         (reentered (%mc-diff-list rprefix cur-prefix)))
-                     (if (pair? dropped) (%mc-run-unwind-hooks! dropped 'unwind))
-                     (if (pair? reentered) (%mc-run-unwind-hooks! reentered 'restore))))
+                   (if (or (pair? cur-prefix) (pair? rprefix))
+                       (let ((dropped (%mc-diff-list cur-prefix rprefix))
+                             (reentered (%mc-diff-list rprefix cur-prefix)))
+                         (if (pair? dropped) (%mc-run-unwind-hooks! dropped 'unwind))
+                         (if (pair? reentered) (%mc-run-unwind-hooks! reentered 'restore)))))
                  (thunk))
                gframe
                #f)))))))
@@ -1370,52 +1457,231 @@
             (##continuation-graft k thunk)
             (error "call-in-continuation: expected continuation" k)))))
 
+;; Single-pass zero-closure 0/1-arg fast path for `call-in-one-shot-continuation`
+;; and `call-in-one-shot`. Pre-validates barrier and prompt BEFORE atomic
+;; consumption (preserving SRFI One-Shot I4) and reuses the validated topmost
+;; prompt frame without a second `st.mc` scan or argument-wrapper closure.
+(define (%call-in-one-shot-cell-fast cell k proc a1)
+  (let ((st0 (%osc-load-state cell)))
+    (cond
+      ((fx= st0 %CONT-ONE-SHOT-CONSUMED)
+       (raise (make-consumed-continuation-error "one-shot continuation already consumed" k)))
+      ((fx= st0 %CONT-MULTISHOT-COW)
+       (let ((kind (%osc-kind-fast cell)))
+         (cond
+           ((eq? kind 'composable)
+            (let ((prefix (%osc-prefix-fast cell))
+                  (marks (%osc-marks-fast cell))
+                  (handlers (%osc-handlers-fast cell))
+                  (denv-delta (%osc-denv-delta-fast cell)))
+              (if (and (null? prefix) (null? marks) (null? handlers) (not denv-delta))
+                  (##continuation-capture %composable-thunk-fast! (%osc-sub-k-fast cell) proc a1)
+                  (%invoke-composable-thunk (%osc-sub-k-fast cell) prefix marks handlers denv-delta
+                                            (if (eq? a1 %ABSENT) proc (lambda () (proc a1)))))))
+           ((eq? kind 'noncomp)
+            (%invoke-noncomp-thunk (%osc-sub-k-fast cell)
+                                   (%osc-prefix-fast cell)
+                                   (%osc-marks-fast cell)
+                                   (%osc-barriers-fast cell)
+                                   (%osc-handlers-fast cell)
+                                   (%osc-tag-fast cell)
+                                   (%osc-denv-delta-fast cell)
+                                   (if (eq? a1 %ABSENT) proc (lambda () (proc a1)))))
+           (else
+            (%invoke-raw-thunk (%osc-sub-k-fast cell)
+                               (%osc-prefix-fast cell)
+                               (%osc-marks-fast cell)
+                               (%osc-barriers-fast cell)
+                               (%osc-handlers-fast cell)
+                               (if (eq? a1 %ABSENT) proc (lambda () (proc a1))))))))
+      (else
+       (let ((kind (%osc-kind-fast cell))
+             (fast-cst #f)
+             (fast-pframe #f)
+             (fast-rest #f))
+         (cond
+           ((eq? kind 'noncomp)
+            (let ((cst (%tc-fast))
+                  (barriers (%osc-barriers-fast cell)))
+              (if (and (pair? barriers) (%entering-barrier? barriers (%st-barriers cst)))
+                  (error "continuation invocation blocked by continuation barrier"))
+              (let ((mc (%st-mc cst))
+                    (tag (%osc-tag-fast cell)))
+                (if (and (pair? mc)
+                         (eq? (%pf-kind (car mc)) 'prompt)
+                         (eq? (%pf-tag (car mc)) tag))
+                    (begin
+                      (set! fast-cst cst)
+                      (set! fast-pframe (car mc))
+                      (set! fast-rest (cdr mc)))
+                    (if (not (%mc-find-tail-slow mc tag))
+                        (error "non-composable continuation: target prompt not active" tag))))))
+           ((eq? kind 'raw)
+            (let ((cst (%tc-fast))
+                  (barriers (%osc-barriers-fast cell)))
+              (if (and (pair? barriers) (%entering-barrier? barriers (%st-barriers cst)))
+                  (error "continuation invocation blocked by continuation barrier")))))
+         (let ((prev (%osc-cas-state! cell %CONT-ONE-SHOT-LIVE %CONT-ONE-SHOT-CONSUMED)))
+           (cond
+             ((fx= prev %CONT-ONE-SHOT-LIVE)
+              (let ((sub-k (%osc-sub-k-fast cell))
+                    (prefix (%osc-prefix-fast cell))
+                    (marks (%osc-marks-fast cell))
+                    (barriers (%osc-barriers-fast cell))
+                    (handlers (%osc-handlers-fast cell))
+                    (tag (%osc-tag-fast cell))
+                    (denv-delta (%osc-denv-delta-fast cell)))
+                (%osc-clear-consumed! cell)
+                (cond
+                  ((eq? kind 'composable)
+                   (if (and (null? prefix) (null? marks) (null? handlers) (not denv-delta))
+                       (##continuation-capture %composable-thunk-fast! sub-k proc a1)
+                       (%invoke-composable-thunk sub-k prefix marks handlers denv-delta
+                                                 (if (eq? a1 %ABSENT) proc (lambda () (proc a1))))))
+                  ((eq? kind 'noncomp)
+                   (if (and fast-pframe
+                            (null? prefix) (null? marks) (null? barriers) (null? handlers)
+                            (not denv-delta))
+                       (%commit-noncomp-thunk-fast! fast-cst fast-pframe fast-rest sub-k proc a1)
+                       (%invoke-noncomp-thunk sub-k prefix marks barriers handlers tag denv-delta
+                                              (if (eq? a1 %ABSENT) proc (lambda () (proc a1))))))
+                  (else
+                   (%invoke-raw-thunk sub-k prefix marks barriers handlers
+                                      (if (eq? a1 %ABSENT) proc (lambda () (proc a1))))))))
+             ((fx= prev %CONT-MULTISHOT-COW)
+              (let ((thunk (if (eq? a1 %ABSENT) proc (lambda () (proc a1)))))
+                (cond
+                  ((eq? kind 'composable)
+                   (%invoke-composable-thunk (%osc-sub-k-fast cell)
+                                             (%osc-prefix-fast cell)
+                                             (%osc-marks-fast cell)
+                                             (%osc-handlers-fast cell)
+                                             (%osc-denv-delta-fast cell)
+                                             thunk))
+                  ((eq? kind 'noncomp)
+                   (%invoke-noncomp-thunk (%osc-sub-k-fast cell)
+                                          (%osc-prefix-fast cell)
+                                          (%osc-marks-fast cell)
+                                          (%osc-barriers-fast cell)
+                                          (%osc-handlers-fast cell)
+                                          (%osc-tag-fast cell)
+                                          (%osc-denv-delta-fast cell)
+                                          thunk))
+                  (else
+                   (%invoke-raw-thunk (%osc-sub-k-fast cell)
+                                      (%osc-prefix-fast cell)
+                                      (%osc-marks-fast cell)
+                                      (%osc-barriers-fast cell)
+                                      (%osc-handlers-fast cell)
+                                      thunk)))))
+             (else
+              (raise (make-consumed-continuation-error "one-shot continuation already consumed" k))))))))))
+
+(define (%call-in-continuation-fast k proc a1)
+  (let ((cell (%extract-any-cont-cell k)))
+    (if cell
+        (if (eq? (##closure-code k) %one-shot-closure-code)
+            (%call-in-one-shot-cell-fast cell k proc a1)
+            (let ((kind (%osc-kind-fast cell)))
+              (cond
+                ((eq? kind 'composable)
+                 (let ((prefix (%osc-prefix-fast cell))
+                       (marks (%osc-marks-fast cell))
+                       (handlers (%osc-handlers-fast cell))
+                       (denv-delta (%osc-denv-delta-fast cell)))
+                   (if (and (null? prefix) (null? marks) (null? handlers) (not denv-delta))
+                       (##continuation-capture %composable-thunk-fast! (%osc-sub-k-fast cell) proc a1)
+                       (%invoke-composable-thunk (%osc-sub-k-fast cell) prefix marks handlers denv-delta
+                                                 (if (eq? a1 %ABSENT) proc (lambda () (proc a1)))))))
+                ((eq? kind 'noncomp)
+                 (%invoke-noncomp-thunk (%osc-sub-k-fast cell)
+                                        (%osc-prefix-fast cell)
+                                        (%osc-marks-fast cell)
+                                        (%osc-barriers-fast cell)
+                                        (%osc-handlers-fast cell)
+                                        (%osc-tag-fast cell)
+                                        (%osc-denv-delta-fast cell)
+                                        (if (eq? a1 %ABSENT) proc (lambda () (proc a1)))))
+                (else
+                 (%invoke-raw-thunk (%osc-sub-k-fast cell)
+                                    (%osc-prefix-fast cell)
+                                    (%osc-marks-fast cell)
+                                    (%osc-barriers-fast cell)
+                                    (%osc-handlers-fast cell)
+                                    (if (eq? a1 %ABSENT) proc (lambda () (proc a1))))))))
+        (if (##continuation? k)
+            (if (eq? a1 %ABSENT)
+                (##continuation-graft k proc)
+                (##continuation-graft k proc a1))
+            (error "call-in-continuation: expected continuation" k)))))
+
 (define (call-in-continuation k proc
                               #!optional
                               (a1 %ABSENT) (a2 %ABSENT) (a3 %ABSENT)
                               #!rest more)
   (if (not (procedure? proc))
       (error "call-in-continuation: expected procedure" proc))
-  (%call-in-continuation-thunk
-   k
-   (cond
-     ((eq? a1 %ABSENT) proc)
-     ((eq? a2 %ABSENT) (lambda () (proc a1)))
-     ((eq? a3 %ABSENT) (lambda () (proc a1 a2)))
-     ((null? more)     (lambda () (proc a1 a2 a3)))
-     (else             (lambda () (apply proc a1 a2 a3 more))))))
+  (if (eq? a2 %ABSENT)
+      (%call-in-continuation-fast k proc a1)
+      (%call-in-continuation-thunk
+       k
+       (cond
+         ((eq? a3 %ABSENT) (lambda () (proc a1 a2)))
+         ((null? more)     (lambda () (proc a1 a2 a3)))
+         (else             (lambda () (apply proc a1 a2 a3 more)))))))
 
 (define (call-in k proc
                  #!optional
                  (a1 %ABSENT) (a2 %ABSENT) (a3 %ABSENT)
                  #!rest more)
-  (if (not (non-composable-continuation? k))
-      (error "call-in: expected non-composable continuation" k))
   (if (not (procedure? proc))
       (error "call-in: expected procedure" proc))
-  (%call-in-continuation-thunk
-   k
-   (cond
-     ((eq? a1 %ABSENT) proc)
-     ((eq? a2 %ABSENT) (lambda () (proc a1)))
-     ((eq? a3 %ABSENT) (lambda () (proc a1 a2)))
-     ((null? more)     (lambda () (proc a1 a2 a3)))
-     (else             (lambda () (apply proc a1 a2 a3 more))))))
+  (let ((cell (%extract-any-cont-cell k)))
+    (if cell
+        (begin
+          (if (eq? (%osc-kind-fast cell) 'composable)
+              (error "call-in: expected non-composable continuation" k))
+          (if (eq? a2 %ABSENT)
+              (if (eq? (##closure-code k) %one-shot-closure-code)
+                  (%call-in-one-shot-cell-fast cell k proc a1)
+                  (%call-in-continuation-fast k proc a1))
+              (%call-in-continuation-thunk
+               k
+               (cond
+                 ((eq? a3 %ABSENT) (lambda () (proc a1 a2)))
+                 ((null? more)     (lambda () (proc a1 a2 a3)))
+                 (else             (lambda () (apply proc a1 a2 a3 more)))))))
+        (if (##continuation? k)
+            (cond
+              ((eq? a1 %ABSENT) (##continuation-graft k proc))
+              ((eq? a2 %ABSENT) (##continuation-graft k proc a1))
+              ((eq? a3 %ABSENT) (##continuation-graft k proc a1 a2))
+              ((null? more)     (##continuation-graft k proc a1 a2 a3))
+              (else             (##continuation-graft k (lambda () (apply proc a1 a2 a3 more)))))
+            (error "call-in: expected non-composable continuation" k)))))
 
 (define (return-to k
                    #!optional
                    (a1 %ABSENT) (a2 %ABSENT) (a3 %ABSENT)
                    #!rest more)
-  (if (not (non-composable-continuation? k))
-      (error "return-to: expected non-composable continuation" k))
-  (%call-in-continuation-thunk
-   k
-   (cond
-     ((eq? a1 %ABSENT) (lambda () (values)))
-     ((eq? a2 %ABSENT) (lambda () a1))
-     ((eq? a3 %ABSENT) (lambda () (values a1 a2)))
-     ((null? more)     (lambda () (values a1 a2 a3)))
-     (else             (lambda () (apply values a1 a2 a3 more))))))
+  (let ((cell (%extract-any-cont-cell k)))
+    (if cell
+        (let ((kind (%osc-kind-fast cell)))
+          (if (eq? kind 'composable)
+              (error "return-to: expected non-composable continuation" k))
+          (if (eq? (##closure-code k) %one-shot-closure-code)
+              (%invoke-one-shot-cell cell k a1 a2 a3 more)
+              (if (eq? kind 'noncomp)
+                  (%invoke-noncomp-cell cell a1 a2 a3 more)
+                  (%invoke-raw-cell cell a1 a2 a3 more))))
+        (if (##continuation? k)
+            (cond
+              ((eq? a1 %ABSENT) (##continuation-return k))
+              ((eq? a2 %ABSENT) (##continuation-return k a1))
+              ((eq? a3 %ABSENT) (##continuation-return k a1 a2))
+              ((null? more)     (##continuation-return k a1 a2 a3))
+              (else             (##apply ##continuation-return k a1 a2 a3 more)))
+            (error "return-to: expected non-composable continuation" k)))))
 
 (define (call-in-one-shot-continuation k proc
                                        #!optional
@@ -1426,15 +1692,15 @@
   (let ((cell (%extract-one-shot-cell k)))
     (if (not cell)
         (error "call-in-one-shot-continuation: expected one-shot continuation" k))
-    (%call-in-one-shot-cell
-     cell
-     k
-     (cond
-       ((eq? a1 %ABSENT) proc)
-       ((eq? a2 %ABSENT) (lambda () (proc a1)))
-       ((eq? a3 %ABSENT) (lambda () (proc a1 a2)))
-       ((null? more)     (lambda () (proc a1 a2 a3)))
-       (else             (lambda () (apply proc a1 a2 a3 more)))))))
+    (if (eq? a2 %ABSENT)
+        (%call-in-one-shot-cell-fast cell k proc a1)
+        (%call-in-one-shot-cell
+         cell
+         k
+         (cond
+           ((eq? a3 %ABSENT) (lambda () (proc a1 a2)))
+           ((null? more)     (lambda () (proc a1 a2 a3)))
+           (else             (lambda () (apply proc a1 a2 a3 more))))))))
 
 (define (call-in-one-shot k proc
                           #!optional
@@ -1445,15 +1711,15 @@
   (let ((cell (%extract-one-shot-cell k)))
     (if (not (and cell (not (eq? (%osc-kind-fast cell) 'composable))))
         (error "call-in-one-shot: expected non-composable one-shot continuation" k))
-    (%call-in-one-shot-cell
-     cell
-     k
-     (cond
-       ((eq? a1 %ABSENT) proc)
-       ((eq? a2 %ABSENT) (lambda () (proc a1)))
-       ((eq? a3 %ABSENT) (lambda () (proc a1 a2)))
-       ((null? more)     (lambda () (proc a1 a2 a3)))
-       (else             (lambda () (apply proc a1 a2 a3 more)))))))
+    (if (eq? a2 %ABSENT)
+        (%call-in-one-shot-cell-fast cell k proc a1)
+        (%call-in-one-shot-cell
+         cell
+         k
+         (cond
+           ((eq? a3 %ABSENT) (lambda () (proc a1 a2)))
+           ((null? more)     (lambda () (proc a1 a2 a3)))
+           (else             (lambda () (apply proc a1 a2 a3 more))))))))
 
 (define (return-to-one-shot k
                             #!optional
@@ -1462,14 +1728,6 @@
   (let ((cell (%extract-one-shot-cell k)))
     (if (not (and cell (not (eq? (%osc-kind-fast cell) 'composable))))
         (error "return-to-one-shot: expected non-composable one-shot continuation" k))
-    (%call-in-one-shot-cell
-     cell
-     k
-     (cond
-       ((eq? a1 %ABSENT) (lambda () (values)))
-       ((eq? a2 %ABSENT) (lambda () a1))
-       ((eq? a3 %ABSENT) (lambda () (values a1 a2)))
-       ((null? more)     (lambda () (values a1 a2 a3)))
-       (else             (lambda () (apply values a1 a2 a3 more)))))))
+    (%invoke-one-shot-cell cell k a1 a2 a3 more)))
 
 ;;;============================================================================

@@ -99,7 +99,7 @@
          (cur-handlers (%st-handlers st))
          (frame (%gen-frame gen))
          (unwind-fn (%gen-unwind-fn gen))
-         (fresh-pf (%make-mc-frame-9 'prompt
+         (fresh-pf (%make-mc-frame-fast 'prompt
                                      (%frame-tag frame)
                                      #f
                                      caller-k
@@ -169,7 +169,7 @@
 (define (%gen-start-cont! caller-k gen thunk)
   (let* ((st (%tc-fast))
          (frame (%gen-frame gen))
-         (init-pf (%make-mc-frame-9 'prompt
+         (init-pf (%make-mc-frame-fast 'prompt
                                     (%frame-tag frame)
                                     'init
                                     caller-k
@@ -191,7 +191,7 @@
          (tdenv (%mc-ensure-tramp-denv-fast st cur-denv cur-eh))
          (tramp (%st-eh-tramp-proc st))
          (frame (%gen-frame gen))
-         (init-pf (%make-mc-frame-9 'prompt
+         (init-pf (%make-mc-frame-fast 'prompt
                                     (%frame-tag frame)
                                     'init
                                     caller-k
@@ -222,7 +222,7 @@
                (cur-handlers (%st-handlers st))
                (unwind-fn (%gen-unwind-fn gen))
                (gframe (if (%mc-dw-has-before? cur-dw sub-dw)
-                           (%make-mc-frame-9 'unwind-guard
+                           (%make-mc-frame-fast 'unwind-guard
                                              #f
                                              #t
                                              #f
@@ -266,7 +266,7 @@
          (cur-handlers (%st-handlers st))
          (cur-dw (macro-denv-dynwind cur-denv))
          (sub-dw (macro-denv-dynwind (##continuation-denv sub-k)))
-         (pframe (%make-mc-frame-9 'prompt
+         (pframe (%make-mc-frame-fast 'prompt
                                    (%frame-tag frame)
                                    #t
                                    caller-k
@@ -297,7 +297,7 @@
             (if (pair? rprefix) (%mc-run-unwind-hooks! rprefix 'restore))
             (##continuation-return sub-k #f))
           (let ((gframe (if (%mc-dw-has-before? cur-dw sub-dw)
-                            (%make-mc-frame-9 'unwind-guard
+                            (%make-mc-frame-fast 'unwind-guard
                                               #f
                                               #t
                                               #f
@@ -355,7 +355,7 @@
                   (%gen-state-store-rel! gen %GEN-DONE)))))
          (entry (%make-handler-entry yield 'gen gen))
          (frame (%make-handler-frame tag (list entry)))
-         (pf (%make-mc-frame-9 'prompt tag #f #f '() '() '() #f unwind-fn))
+         (pf (%make-mc-frame-fast 'prompt tag #f #f '() '() '() #f unwind-fn))
          (mc-cell (cons pf '()))
          (h-cell (cons frame '())))
     (##unchecked-structure-set! gen frame 4 #f #f)

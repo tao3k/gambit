@@ -43,7 +43,7 @@
          (cur-marks (%st-marks st))
          (cur-barriers (%st-barriers st))
          (cur-handlers (%st-handlers st))
-         (pframe (%make-mc-frame-9 'prompt
+         (pframe (%make-mc-frame-fast 'prompt
                                    (%frame-tag frame)
                                    #t
                                    caller-k
@@ -58,7 +58,7 @@
           (%st-handlers-set! st (cons frame cur-handlers))
           (##continuation-return sub-k val))
         (let ((gframe (if (%mc-dw-has-before? cur-dw sub-dw)
-                          (%make-mc-frame-9 'unwind-guard
+                          (%make-mc-frame-fast 'unwind-guard
                                             #f
                                             #t
                                             #f
@@ -187,7 +187,7 @@
          (saved-marks (%st-marks st))
          (saved-barriers (%st-barriers st))
          (saved-handlers (%st-handlers st))
-         (pframe (%make-mc-frame-9 'prompt
+         (pframe (%make-mc-frame-fast 'prompt
                                    (%frame-tag frame)
                                    #t
                                    caller-k
@@ -223,7 +223,7 @@
                 (##continuation-return sub-k)
                 (##continuation-return sub-k v1)))
           (let ((gframe (if (%mc-dw-has-before? cur-dw sub-dw)
-                            (%make-mc-frame-9 'unwind-guard
+                            (%make-mc-frame-fast 'unwind-guard
                                               #f
                                               #t
                                               #f
@@ -269,7 +269,7 @@
                 (saved-marks (%st-marks st))
                 (saved-barriers (%st-barriers st))
                 (saved-handlers (%st-handlers st))
-                (pframe (%make-mc-frame-9 'prompt
+                (pframe (%make-mc-frame-fast 'prompt
                                           (%frame-tag frame)
                                           #t
                                           caller-k
@@ -307,7 +307,7 @@
                        (##continuation-return sub-k v1 v2)
                        (##apply ##continuation-return sub-k v1 v2 more)))
                  (let ((gframe (if (%mc-dw-has-before? cur-dw sub-dw)
-                                   (%make-mc-frame-9 'unwind-guard
+                                   (%make-mc-frame-fast 'unwind-guard
                                                      #f
                                                      #t
                                                      #f
@@ -416,7 +416,7 @@
             (saved-marks (%st-marks st))
             (saved-barriers (%st-barriers st))
             (saved-handlers (%st-handlers st))
-            (pframe (%make-mc-frame-9 'prompt
+            (pframe (%make-mc-frame-fast 'prompt
                                       (%frame-tag frame)
                                       #t
                                       caller-k
@@ -452,7 +452,7 @@
                (if (pair? rprefix) (%mc-run-unwind-hooks! rprefix 'restore))
                (##continuation-graft sub-k thunk))
              (let ((gframe (if (%mc-dw-has-before? cur-dw sub-dw)
-                               (%make-mc-frame-9 'unwind-guard
+                               (%make-mc-frame-fast 'unwind-guard
                                                  #f
                                                  #t
                                                  #f
