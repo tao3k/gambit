@@ -17,6 +17,13 @@
   %ABSENT
   %DEFAULT-PROMPT-HANDLER
   %FROZEN-DEFAULT-PROMPT-HANDLER
+  %tc-alloc-slow!
+  %tc-fast
+  %st-restore-mbh!
+  %mc-denv-relativize-slow
+  %mc-denv-relativize-fast
+  %mc-rebase-cont-denv-slow
+  %mc-rebase-cont-denv-fast
   %make-prompt-tag
   %prompt-tag-name
   %default-prompt-tag
@@ -123,12 +130,15 @@
   %mc-escaping-cleanup-eh-code
   %make-mc-eh-trampoline
   %mc-eh-trampoline-code
+  %mc-ensure-tramp-denv-slow
+  %mc-ensure-tramp-denv-fast
   %mc-unwind-and-raise!))
 
 (##namespace ("srfi/226/prompt#"
   %default-prompt-handler
   %mc-return-vals
   %mc-find-tail-slow
+  %list-prefix-until-slow
   %list-tail-n
   %tail-for-rel
   %entering-barrier?
@@ -145,6 +155,7 @@
   %invoke-composable-parts
   %invoke-composable-cell
   %rebind-noncomp-pframe
+  %commit-noncomp-oneshot-fast-1!
   %commit-noncomp-and-return!
   %invoke-noncomp-parts
   %invoke-noncomp-cell
@@ -197,5 +208,50 @@
   %cell-continuation-marks
   %immediate-mark-dispatch-default-f
   %immediate-mark-dispatch))
+
+;; Guaranteed-inline hot-path macros shared across the single `(block)` unit.
+(##define-macro (%tc-fast)
+  `(or (macro-thread-control-state (macro-current-thread))
+       (%tc-alloc-slow!)))
+
+(##define-macro (%st-restore-mbh! st m b h)
+  (let ((s (##gensym)) (mv (##gensym)) (bv (##gensym)) (hv (##gensym)))
+    `(let ((,s ,st) (,mv ,m) (,bv ,b) (,hv ,h))
+       (if (not (eq? (%st-marks ,s) ,mv)) (%st-marks-set! ,s ,mv))
+       (if (not (eq? (%st-barriers ,s) ,bv)) (%st-barriers-set! ,s ,bv))
+       (if (not (eq? (%st-handlers ,s) ,hv)) (%st-handlers-set! ,s ,hv)))))
+
+(##define-macro (%mc-denv-relativize-fast cap-denv prompt-denv)
+  (let ((cd (##gensym)) (pd (##gensym))
+        (cl (##gensym)) (pl (##gensym))
+        (ci (##gensym)) (pi (##gensym))
+        (co (##gensym)) (po (##gensym)))
+    `(let ((,cd ,cap-denv) (,pd ,prompt-denv))
+       (if (or (not ,cd) (not ,pd) (eq? ,cd ,pd))
+           #f
+           (let ((,cl (macro-denv-local ,cd))
+                 (,pl (macro-denv-local ,pd))
+                 (,ci (macro-denv-input-port ,cd))
+                 (,pi (macro-denv-input-port ,pd))
+                 (,co (macro-denv-output-port ,cd))
+                 (,po (macro-denv-output-port ,pd)))
+             (if (and (eq? ,cl ,pl) (eq? ,ci ,pi) (eq? ,co ,po))
+                 #f
+                 (%mc-denv-relativize-slow ,cl ,pl ,ci ,pi ,co ,po)))))))
+
+(##define-macro (%mc-rebase-cont-denv-fast sub-k denv-delta base-denv)
+  (let ((sk (##gensym)) (dd (##gensym)) (bd (##gensym)) (sd (##gensym)))
+    `(let ((,sk ,sub-k) (,dd ,denv-delta) (,bd ,base-denv))
+       (if (or (not ,bd) (not (##continuation? ,sk)))
+           ,sk
+           (if (not ,dd)
+               (let ((,sd (##continuation-denv ,sk)))
+                 (if (or (eq? ,sd ,bd)
+                         (and (eq? (macro-denv-local ,sd) (macro-denv-local ,bd))
+                              (eq? (macro-denv-input-port ,sd) (macro-denv-input-port ,bd))
+                              (eq? (macro-denv-output-port ,sd) (macro-denv-output-port ,bd))))
+                     ,sk
+                     (%mc-rebase-cont-denv-slow ,sk ,dd ,bd)))
+               (%mc-rebase-cont-denv-slow ,sk ,dd ,bd))))))
 
 ;;;============================================================================

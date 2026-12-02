@@ -138,13 +138,14 @@
 (define (%pf-unwind-hook pf)           (##unchecked-structure-ref pf 9 #f #f))
 (define (%pf-unwind-hook-set! pf v)    (##unchecked-structure-set! pf v 9 #f #f))
 
+(define (%tc-alloc-slow!)
+  (declare (not inline))
+  (let ((fresh (%make-tc-state '() '() '() '() #f #f #f #f #f #f #f #f)))
+    (macro-thread-control-state-set! (macro-current-thread) fresh)
+    fresh))
+
 (define (%tc-current)
-  (let ((st (macro-thread-control-state (macro-current-thread))))
-    (if st
-        st
-        (let ((fresh (%make-tc-state '() '() '() '() #f #f #f #f #f #f #f #f)))
-          (macro-thread-control-state-set! (macro-current-thread) fresh)
-          fresh))))
+  (%tc-fast))
 
 (define (%mc-same-dynwind? cont)
   (eq? (macro-denv-dynwind (macro-thread-denv (macro-current-thread)))
@@ -289,36 +290,28 @@
 ;; installed outside the delimiting prompt are excluded; bindings installed
 ;; inside the prompt are captured as a minimal delta. Zero-allocation fast path
 ;; returns `#f` whenever `local`, `input-port`, and `output-port` match `prompt-denv`.
+(define (%mc-denv-relativize-slow cap-local prompt-local cap-in prompt-in cap-out prompt-out)
+  (declare (not inline))
+  (let ((local-delta
+         (if (eq? cap-local prompt-local)
+             '()
+             (let loop ((xs (##env-flatten cap-local '())) (acc '()))
+               (if (null? xs)
+                   acc
+                   (let* ((pv (car xs))
+                          (p-entry (##env-lookup prompt-local (car pv))))
+                     (loop (cdr xs)
+                           (if (eq? pv p-entry) acc (cons pv acc))))))))
+        (in-delta (if (eq? cap-in prompt-in) %ABSENT cap-in))
+        (out-delta (if (eq? cap-out prompt-out) %ABSENT cap-out)))
+    (if (and (null? local-delta)
+             (eq? in-delta %ABSENT)
+             (eq? out-delta %ABSENT))
+        #f
+        (##vector local-delta in-delta out-delta #f))))
+
 (define (%mc-denv-relativize cap-denv prompt-denv)
-  (if (or (not cap-denv) (not prompt-denv) (eq? cap-denv prompt-denv))
-      #f
-      (let* ((cap-local (macro-denv-local cap-denv))
-             (prompt-local (macro-denv-local prompt-denv))
-             (cap-in (macro-denv-input-port cap-denv))
-             (prompt-in (macro-denv-input-port prompt-denv))
-             (cap-out (macro-denv-output-port cap-denv))
-             (prompt-out (macro-denv-output-port prompt-denv)))
-        (if (and (eq? cap-local prompt-local)
-                 (eq? cap-in prompt-in)
-                 (eq? cap-out prompt-out))
-            #f
-            (let ((local-delta
-                   (if (eq? cap-local prompt-local)
-                       '()
-                       (let loop ((xs (##env-flatten cap-local '())) (acc '()))
-                         (if (null? xs)
-                             acc
-                             (let* ((pv (car xs))
-                                    (p-entry (##env-lookup prompt-local (car pv))))
-                               (loop (cdr xs)
-                                     (if (eq? pv p-entry) acc (cons pv acc))))))))
-                  (in-delta (if (eq? cap-in prompt-in) %ABSENT cap-in))
-                  (out-delta (if (eq? cap-out prompt-out) %ABSENT cap-out)))
-              (if (and (null? local-delta)
-                       (eq? in-delta %ABSENT)
-                       (eq? out-delta %ABSENT))
-                  #f
-                  (##vector local-delta in-delta out-delta #f)))))))
+  (%mc-denv-relativize-fast cap-denv prompt-denv))
 
 ;; Compute relativized denv deltas for inner prompt frames in `prefix` relative
 ;; to `prompt-denv`. Returns `#f` with zero extra work if no inner prompt frame
@@ -351,41 +344,43 @@
 ;; Rebase a captured continuation `sub-k` onto `base-denv` plus any prompt-local
 ;; `denv-delta`. Zero-allocation O(1) fast path when no delta exists and `sub-k`'s
 ;; `local` / ports already match `base-denv`.
+(define (%mc-rebase-cont-denv-slow sub-k denv-delta base-denv)
+  (declare (not inline))
+  (let* ((sub-denv (##continuation-denv sub-k))
+         (base-local (macro-denv-local base-denv))
+         (base-in (macro-denv-input-port base-denv))
+         (base-out (macro-denv-output-port base-denv))
+         (local-delta (if denv-delta (##vector-ref denv-delta 0) '()))
+         (in-delta (if denv-delta (##vector-ref denv-delta 1) %ABSENT))
+         (out-delta (if denv-delta (##vector-ref denv-delta 2) %ABSENT)))
+    (if (and (null? local-delta)
+             (eq? in-delta %ABSENT)
+             (eq? out-delta %ABSENT)
+             (eq? (macro-denv-local sub-denv) base-local)
+             (eq? (macro-denv-input-port sub-denv) base-in)
+             (eq? (macro-denv-output-port sub-denv) base-out))
+        sub-k
+        (let* ((new-local
+                (let loop ((ds local-delta) (env base-local))
+                  (if (null? ds)
+                      env
+                      (loop (cdr ds) (##env-insert env (car ds))))))
+               (new-in (if (eq? in-delta %ABSENT) base-in in-delta))
+               (new-out (if (eq? out-delta %ABSENT) base-out out-delta))
+               (new-denv
+                (macro-make-denv
+                 new-local
+                 (macro-denv-dynwind sub-denv)
+                 (macro-denv-interrupt-mask base-denv)
+                 (macro-denv-debugging-settings base-denv)
+                 (macro-denv-exception-handler sub-denv)
+                 new-in
+                 new-out
+                 (macro-denv-repl-context base-denv))))
+          (##make-continuation (##continuation-frame sub-k) new-denv)))))
+
 (define (%mc-rebase-cont-denv sub-k denv-delta base-denv)
-  (if (or (not base-denv) (not (##continuation? sub-k)))
-      sub-k
-      (let* ((sub-denv (##continuation-denv sub-k))
-             (base-local (macro-denv-local base-denv))
-             (base-in (macro-denv-input-port base-denv))
-             (base-out (macro-denv-output-port base-denv))
-             (local-delta (if denv-delta (##vector-ref denv-delta 0) '()))
-             (in-delta (if denv-delta (##vector-ref denv-delta 1) %ABSENT))
-             (out-delta (if denv-delta (##vector-ref denv-delta 2) %ABSENT)))
-        (if (and (null? local-delta)
-                 (eq? in-delta %ABSENT)
-                 (eq? out-delta %ABSENT)
-                 (eq? (macro-denv-local sub-denv) base-local)
-                 (eq? (macro-denv-input-port sub-denv) base-in)
-                 (eq? (macro-denv-output-port sub-denv) base-out))
-            sub-k
-            (let* ((new-local
-                    (let loop ((ds local-delta) (env base-local))
-                      (if (null? ds)
-                          env
-                          (loop (cdr ds) (##env-insert env (car ds))))))
-                   (new-in (if (eq? in-delta %ABSENT) base-in in-delta))
-                   (new-out (if (eq? out-delta %ABSENT) base-out out-delta))
-                   (new-denv
-                    (macro-make-denv
-                     new-local
-                     (macro-denv-dynwind sub-denv)
-                     (macro-denv-interrupt-mask base-denv)
-                     (macro-denv-debugging-settings base-denv)
-                     (macro-denv-exception-handler sub-denv)
-                     new-in
-                     new-out
-                     (macro-denv-repl-context base-denv))))
-              (##make-continuation (##continuation-frame sub-k) new-denv))))))
+  (%mc-rebase-cont-denv-fast sub-k denv-delta base-denv))
 
 ;; Rebase the `escape-k` denv of freshly-cloned frames in `rprefix` onto
 ;; `base-denv` using optional `prefix-deltas` (from `denv-delta` slot 3).
@@ -439,11 +434,10 @@
 
 (define (%freeze-mc-frame! f)
   (let ((h (%pf-handler f)))
-    (cond
-      ((not h)
-       (%pf-handler-set! f #t))
-      ((eq? h %DEFAULT-PROMPT-HANDLER)
-       (%pf-handler-set! f %FROZEN-DEFAULT-PROMPT-HANDLER)))))
+    (if (not h)
+        (%pf-handler-set! f #t)
+        (if (eq? h %DEFAULT-PROMPT-HANDLER)
+            (%pf-handler-set! f %FROZEN-DEFAULT-PROMPT-HANDLER)))))
 
 (define (%freeze-mc-prefix! prefix)
   (let loop ((fs prefix))

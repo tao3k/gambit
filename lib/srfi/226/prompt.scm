@@ -18,7 +18,7 @@
 ;; their `'unwind` hooks before transferring control to the enclosing prompt/underflow.
 (define (%mc-return1 val)
   (let loop ()
-    (let* ((st (%tc-current))
+    (let* ((st (%tc-fast))
            (mc (%st-mc st)))
       (if (null? mc)
           val
@@ -33,10 +33,8 @@
                   (loop))
                 (begin
                   (if (%tc-rewind-escape st) (%tc-rewind-escape-set! st #f))
-                  (%st-marks-set! st (%pf-marks top))
-                  (%st-barriers-set! st (%pf-barriers top))
-                  (%st-handlers-set! st (%pf-handlers top))
-                  (if (or (not h) (eq? h %DEFAULT-PROMPT-HANDLER))
+                  (%st-restore-mbh! st (%pf-marks top) (%pf-barriers top) (%pf-handlers top))
+                  (if (not h)
                       (begin
                         (let () (declare (inlining-limit 0)) (%mc-try-reclaim-return! top ek val))
                         (##continuation-return ek val))
@@ -47,7 +45,7 @@
 ;; their `'unwind` hooks before transferring control to the enclosing prompt/underflow.
 (define (%mc-return-vals #!optional (v1 %ABSENT) (v2 %ABSENT) (v3 %ABSENT) #!rest more)
   (let loop ()
-    (let* ((st (%tc-current))
+    (let* ((st (%tc-fast))
            (mc (%st-mc st)))
       (if (null? mc)
           (cond
@@ -67,9 +65,7 @@
                   (loop))
                 (begin
                   (if (%tc-rewind-escape st) (%tc-rewind-escape-set! st #f))
-                  (%st-marks-set! st (%pf-marks top))
-                  (%st-barriers-set! st (%pf-barriers top))
-                  (%st-handlers-set! st (%pf-handlers top))
+                  (%st-restore-mbh! st (%pf-marks top) (%pf-barriers top) (%pf-handlers top))
                   (cond
                     ((eq? v1 %ABSENT) (##continuation-return k))
                     ((eq? v2 %ABSENT)
@@ -108,13 +104,17 @@
       (else
        (loop (cdr cur) (cons (car cur) rev-prefix))))))
 
+(define (%list-prefix-until-slow xs stop-tail)
+  (declare (not inline))
+  (let loop ((cur xs) (acc '()))
+    (if (or (eq? cur stop-tail) (null? cur))
+        (reverse acc)
+        (loop (cdr cur) (cons (car cur) acc)))))
+
 (define (%list-prefix-until xs stop-tail)
   (if (eq? xs stop-tail)
       '()
-      (let loop ((cur xs) (acc '()))
-        (if (or (eq? cur stop-tail) (null? cur))
-            (reverse acc)
-            (loop (cdr cur) (cons (car cur) acc))))))
+      (%list-prefix-until-slow xs stop-tail)))
 
 (define (%list-tail-n xs n)
   (let loop ((cur xs) (k n))
@@ -218,7 +218,7 @@
 ;;; Prompts & Barriers (Zero-Closure <=4-Arg Capture)
 
 (define (%prompt-cont! escape-k proc tag handler)
-  (let* ((st (%tc-current))
+  (let* ((st (%tc-fast))
          (saved-mc (%st-mc st))
          (saved-marks (%st-marks st))
          (saved-barriers (%st-barriers st))
@@ -235,9 +235,17 @@
     (%st-mc-set! st (cons frame saved-mc))
     (call-with-values proc %mc-return-vals)))
 
+;; Zero-closure direct scoped prompt entry: `escape-k` automatically captures
+;; the outer `denv` (restored on normal return, in-place rewind, or abort),
+;; while installing `tdenv` directly with zero closure allocation and zero
+;; redundant `denv-cache1/2/3` writes since `tdenv` shares `cur-denv.local`.
 (define (%prompt-cont-scoped! escape-k proc tag handler)
-  (let* ((st (%tc-current))
-         (tramp (macro-current-exception-handler))
+  (let* ((st (%tc-fast))
+         (thr (macro-current-thread))
+         (cur-denv (macro-thread-denv thr))
+         (cur-eh (macro-current-exception-handler))
+         (tdenv (%mc-ensure-tramp-denv-fast st cur-denv cur-eh))
+         (tramp (%st-eh-tramp-proc st))
          (saved-mc (%st-mc st))
          (saved-marks (%st-marks st))
          (saved-barriers (%st-barriers st))
@@ -251,6 +259,7 @@
                                   saved-handlers
                                   tramp
                                   #f)))
+    (macro-thread-denv-set! thr tdenv)
     (%st-mc-set! st (cons frame saved-mc))
     (call-with-values proc %mc-return-vals)))
 
@@ -268,13 +277,7 @@
     (let ((cur-eh (macro-current-exception-handler)))
       (if (%mc-eh-trampoline? cur-eh)
           (##continuation-capture %prompt-cont! proc tag h)
-          (let* ((st (%tc-current))
-                 (cur-denv (macro-thread-denv (macro-current-thread)))
-                 (tdenv (%mc-ensure-tramp-denv st cur-denv cur-eh)))
-            (##dynamic-env-bind
-             tdenv
-             (lambda ()
-               (##continuation-capture %prompt-cont-scoped! proc tag h))))))))
+          (##continuation-capture %prompt-cont-scoped! proc tag h)))))
 
 ;; Torn-free lock-free prompt-availability inspection for a continuation cell.
 (define (%cell-prompt-available? tag cell)
@@ -352,9 +355,7 @@
     (if (%mc-same-dynwind? escape-k)
         (begin
           (%st-mc-set! st rest)
-          (%st-marks-set! st (%pf-marks pframe))
-          (%st-barriers-set! st (%pf-barriers pframe))
-          (%st-handlers-set! st (%pf-handlers pframe))
+          (%st-restore-mbh! st (%pf-marks pframe) (%pf-barriers pframe) (%pf-handlers pframe))
           (if (pair? prefix) (%mc-run-unwind-hooks! prefix 'unwind))
           (let ((uh (%pf-unwind-hook pframe)))
             (if (procedure? uh) (uh 'unwind)))
@@ -403,7 +404,7 @@
                                     more)
   (if (not (or (eq? tag %default-prompt-tag) (continuation-prompt-tag? tag)))
       (error "abort-current-continuation: expected continuation-prompt-tag" tag))
-  (let* ((st (%tc-current))
+  (let* ((st (%tc-fast))
          (mc (%st-mc st)))
     (if (and (pair? mc)
              (eq? (%pf-kind (car mc)) 'prompt)

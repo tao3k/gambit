@@ -99,9 +99,9 @@
 ;; so its break chain can reference `sub-k`'s stack span. Defers control-state
 ;; commit to a post-unwind landing thunk when crossing `dynamic-wind`.
 (define (%composable-oneshot-replay-1! caller-k raw-sub-k v1)
-  (let* ((cst (%tc-current))
+  (let* ((cst (%tc-fast))
          (caller-denv (macro-thread-denv (macro-current-thread)))
-         (sub-k (%mc-rebase-cont-denv raw-sub-k #f caller-denv))
+         (sub-k (%mc-rebase-cont-denv-fast raw-sub-k #f caller-denv))
          (cur-eh (macro-current-exception-handler))
          (eh-scope (if (%mc-eh-trampoline? cur-eh) #f cur-eh))
          (caller-mc (%st-mc cst))
@@ -338,6 +338,29 @@
                          (%pf-unwind-hook cur-pframe)))
       (else cur-pframe))))
 
+;; Single-pass fast path for exclusively consumed 1-value `call/1cc` with
+;; empty prefix/marks/barriers/handlers/denv-delta and topmost matching prompt.
+;; Avoids duplicate barrier checks, duplicate mc scans, prefix diffing, and
+;; redundant writes into mature `%tc-state`.
+(define (%commit-noncomp-oneshot-fast-1! cst cur-pframe cur-rest raw-sub-k v1)
+  (let* ((bound-pframe (%rebind-noncomp-pframe cur-pframe))
+         (pframe-ek (%pf-escape-k cur-pframe))
+         (target-denv (if (and pframe-ek (##continuation? pframe-ek))
+                          (##continuation-denv pframe-ek)
+                          (macro-thread-denv (macro-current-thread))))
+         (sub-k (%mc-rebase-cont-denv-fast raw-sub-k #f target-denv))
+         (base-marks (%pf-marks cur-pframe))
+         (base-barriers (%pf-barriers cur-pframe))
+         (base-handlers (%pf-handlers cur-pframe)))
+    (if (%mc-same-dynwind? sub-k)
+        (begin
+          (if (not (eq? bound-pframe cur-pframe))
+              (%st-mc-set! cst (cons bound-pframe cur-rest)))
+          (%st-restore-mbh! cst base-marks base-barriers base-handlers)
+          (##continuation-return sub-k v1))
+        (%commit-noncomp-and-return! cst '() cur-pframe cur-rest raw-sub-k '()
+                                     '() '() '() #f v1 %ABSENT %ABSENT '()))))
+
 (define (%commit-noncomp-and-return! cst cur-prefix cur-pframe cur-rest raw-sub-k prefix
                                      cap-marks cap-barriers cap-handlers denv-delta
                                      v1 v2 v3 more)
@@ -366,9 +389,7 @@
                        (if (null? rprefix)
                            (cons bound-pframe cur-rest)
                            (append rprefix (cons bound-pframe cur-rest))))
-          (%st-marks-set! cst new-marks)
-          (%st-barriers-set! cst new-barriers)
-          (%st-handlers-set! cst new-handlers)
+          (%st-restore-mbh! cst new-marks new-barriers new-handlers)
           (let ((dropped (%mc-diff-list cur-prefix rprefix))
                 (reentered (%mc-diff-list rprefix cur-prefix)))
             (if (pair? dropped) (%mc-run-unwind-hooks! dropped 'unwind))
@@ -604,7 +625,7 @@
     (let* ((prompt-ek (%pf-escape-k pframe))
            (prompt-denv (and prompt-ek (##continuation? prompt-ek) (##continuation-denv prompt-ek)))
            (denv-delta (%mc-pack-denv-delta
-                        (%mc-denv-relativize (macro-thread-denv (macro-current-thread)) prompt-denv)
+                        (%mc-denv-relativize-fast (macro-thread-denv (macro-current-thread)) prompt-denv)
                         (%mc-relativize-prefix-denv prefix prompt-denv)))
            (rel-prefix
             (if (pair? prefix)
@@ -645,7 +666,7 @@
     (let* ((prompt-ek (%pf-escape-k pframe))
            (prompt-denv (and prompt-ek (##continuation? prompt-ek) (##continuation-denv prompt-ek)))
            (denv-delta (%mc-pack-denv-delta
-                        (%mc-denv-relativize (macro-thread-denv (macro-current-thread)) prompt-denv)
+                        (%mc-denv-relativize-fast (macro-thread-denv (macro-current-thread)) prompt-denv)
                         (%mc-relativize-prefix-denv prefix prompt-denv)))
            (rel-prefix
             (if (pair? prefix)
@@ -682,56 +703,68 @@
       (else
        ;; Pre-validate barrier and target prompt BEFORE atomic consumption so a
        ;; rejected invocation never destructively consumes a live one-shot cell.
-       (let ((kind (%osc-kind-fast cell)))
+       (let ((kind (%osc-kind-fast cell))
+             (fast-cst #f)
+             (fast-pframe #f)
+             (fast-rest #f))
          (cond
            ((eq? kind 'noncomp)
-            (let ((cst (%tc-current)))
-              (if (%entering-barrier? (%osc-barriers-fast cell) (%st-barriers cst))
+            (let ((cst (%tc-fast))
+                  (barriers (%osc-barriers-fast cell)))
+              (if (and (pair? barriers) (%entering-barrier? barriers (%st-barriers cst)))
                   (error "continuation invocation blocked by continuation barrier"))
               (let ((mc (%st-mc cst))
                     (tag (%osc-tag-fast cell)))
-                (if (not (or (and (pair? mc)
-                                  (eq? (%pf-kind (car mc)) 'prompt)
-                                  (eq? (%pf-tag (car mc)) tag))
-                             (%mc-find-tail-slow mc tag)))
-                    (error "non-composable continuation: target prompt not active" tag)))))
+                (if (and (pair? mc)
+                         (eq? (%pf-kind (car mc)) 'prompt)
+                         (eq? (%pf-tag (car mc)) tag))
+                    (begin
+                      (set! fast-cst cst)
+                      (set! fast-pframe (car mc))
+                      (set! fast-rest (cdr mc)))
+                    (if (not (%mc-find-tail-slow mc tag))
+                        (error "non-composable continuation: target prompt not active" tag))))))
            ((eq? kind 'raw)
-            (let ((cst (%tc-current)))
-              (if (%entering-barrier? (%osc-barriers-fast cell) (%st-barriers cst))
-                  (error "continuation invocation blocked by continuation barrier"))))))
-       (let ((prev (%osc-cas-state! cell %CONT-ONE-SHOT-LIVE %CONT-ONE-SHOT-CONSUMED)))
-         (cond
-           ((fx= prev %CONT-ONE-SHOT-LIVE)
-            ;; Exclusive one-shot winner: extract locals and immediately clear cell
-            ;; slots so retaining the consumed closure leaks zero stack frames/marks.
-            (let ((kind (%osc-kind-fast cell))
-                  (sub-k (%osc-sub-k-fast cell))
-                  (prefix (%osc-prefix-fast cell))
-                  (marks (%osc-marks-fast cell))
-                  (barriers (%osc-barriers-fast cell))
-                  (handlers (%osc-handlers-fast cell))
-                  (tag (%osc-tag-fast cell))
-                  (denv-delta (%osc-denv-delta-fast cell)))
-              (%osc-clear-consumed! cell)
-              (cond
-                ((eq? kind 'composable)
-                 (%invoke-composable-parts sub-k prefix marks handlers denv-delta v1 v2 v3 more))
-                ((eq? kind 'noncomp)
-                 (%invoke-noncomp-parts sub-k prefix marks barriers handlers tag denv-delta v1 v2 v3 more))
-                (else
-                 (%invoke-raw-parts sub-k prefix marks barriers handlers #t v1 v2 v3 more)))))
-           ((fx= prev %CONT-MULTISHOT-COW)
-            ;; Promoted multi-shot continuation: never clear shared cell slots!
-            (let ((kind (%osc-kind-fast cell)))
+            (let ((cst (%tc-current))
+                  (barriers (%osc-barriers-fast cell)))
+              (if (and (pair? barriers) (%entering-barrier? barriers (%st-barriers cst)))
+                  (error "continuation invocation blocked by continuation barrier")))))
+         (let ((prev (%osc-cas-state! cell %CONT-ONE-SHOT-LIVE %CONT-ONE-SHOT-CONSUMED)))
+           (cond
+             ((fx= prev %CONT-ONE-SHOT-LIVE)
+              ;; Exclusive one-shot winner: extract locals and immediately clear cell
+              ;; slots so retaining the consumed closure leaks zero stack frames/marks.
+              (let ((sub-k (%osc-sub-k-fast cell))
+                    (prefix (%osc-prefix-fast cell))
+                    (marks (%osc-marks-fast cell))
+                    (barriers (%osc-barriers-fast cell))
+                    (handlers (%osc-handlers-fast cell))
+                    (tag (%osc-tag-fast cell))
+                    (denv-delta (%osc-denv-delta-fast cell)))
+                (%osc-clear-consumed! cell)
+                (cond
+                  ((eq? kind 'composable)
+                   (%invoke-composable-parts sub-k prefix marks handlers denv-delta v1 v2 v3 more))
+                  ((eq? kind 'noncomp)
+                   (if (and fast-pframe
+                            (null? prefix) (null? marks) (null? barriers) (null? handlers)
+                            (not denv-delta)
+                            (not (eq? v1 %ABSENT)) (eq? v2 %ABSENT))
+                       (%commit-noncomp-oneshot-fast-1! fast-cst fast-pframe fast-rest sub-k v1)
+                       (%invoke-noncomp-parts sub-k prefix marks barriers handlers tag denv-delta v1 v2 v3 more)))
+                  (else
+                   (%invoke-raw-parts sub-k prefix marks barriers handlers #t v1 v2 v3 more)))))
+             ((fx= prev %CONT-MULTISHOT-COW)
+              ;; Promoted multi-shot continuation: never clear shared cell slots!
               (cond
                 ((eq? kind 'composable)
                  (%invoke-composable-cell cell v1 v2 v3 more))
                 ((eq? kind 'noncomp)
                  (%invoke-noncomp-cell cell v1 v2 v3 more))
                 (else
-                 (%invoke-raw-cell cell v1 v2 v3 more)))))
-           (else
-            (raise (make-consumed-continuation-error "one-shot continuation already consumed" self)))))))))
+                 (%invoke-raw-cell cell v1 v2 v3 more))))
+             (else
+              (raise (make-consumed-continuation-error "one-shot continuation already consumed" self))))))))))
 
 (define (%make-one-shot-closure cell)
   (letrec ((self
@@ -891,7 +924,7 @@
       (error "call/1cc: expected procedure" proc))
   (if (not (or (eq? tag %default-prompt-tag) (continuation-prompt-tag? tag)))
       (error "call/1cc: expected continuation-prompt-tag" tag))
-  (let* ((st (%tc-current))
+  (let* ((st (%tc-fast))
          (mc (%st-mc st)))
     (if (and (pair? mc)
              (eq? (%pf-kind (car mc)) 'prompt)
@@ -899,7 +932,7 @@
         (let* ((pframe (car mc))
                (prompt-ek (%pf-escape-k pframe))
                (prompt-denv (and prompt-ek (##continuation? prompt-ek) (##continuation-denv prompt-ek)))
-               (denv-delta (%mc-denv-relativize (macro-thread-denv (macro-current-thread)) prompt-denv))
+               (denv-delta (%mc-denv-relativize-fast (macro-thread-denv (macro-current-thread)) prompt-denv))
                (cap-marks (%list-prefix-until (%st-marks st) (%pf-marks pframe)))
                (cap-barriers (%list-prefix-until (%st-barriers st) (%pf-barriers pframe)))
                (cap-handlers (%list-prefix-until (%st-handlers st) (%pf-handlers pframe))))
@@ -963,7 +996,7 @@
       (error "call-with-one-shot-composable-continuation: expected procedure" proc))
   (if (not (or (eq? tag %default-prompt-tag) (continuation-prompt-tag? tag)))
       (error "call-with-one-shot-composable-continuation: expected continuation-prompt-tag" tag))
-  (let* ((st (%tc-current))
+  (let* ((st (%tc-fast))
          (mc (%st-mc st))
          (prefix '())
          (pframe #f))
@@ -982,7 +1015,7 @@
     (let* ((prompt-ek (%pf-escape-k pframe))
            (prompt-denv (and prompt-ek (##continuation? prompt-ek) (##continuation-denv prompt-ek)))
            (denv-delta (%mc-pack-denv-delta
-                        (%mc-denv-relativize (macro-thread-denv (macro-current-thread)) prompt-denv)
+                        (%mc-denv-relativize-fast (macro-thread-denv (macro-current-thread)) prompt-denv)
                         (%mc-relativize-prefix-denv prefix prompt-denv)))
            (rel-prefix
             (if (pair? prefix)
