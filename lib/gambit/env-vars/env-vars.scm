@@ -28,7 +28,7 @@
 #include "os_shell.h"
 
 c-declare-end
-)
+procedure-host)
 
 (define-prim ##os-getenv
   (c-lambda (scheme-object)

@@ -72,79 +72,34 @@ static inline void ___gc_futex_wake_one_u32(___VOLATILE uint32_t *addr)
 #endif
 }
 
+#include "conc_primitives.h"
+
 #if defined(__ATOMIC_ACQ_REL) && defined(__ATOMIC_ACQUIRE) && defined(__ATOMIC_RELEASE)
 static inline void ___gc_futex_mutex_lock(___VOLATILE uint32_t *state)
 {
-  uint32_t c = 0u;
-  if (__builtin_expect(__atomic_compare_exchange_n(state, &c, 1u, 0,
-                                                   __ATOMIC_ACQUIRE, __ATOMIC_RELAXED), 1))
-    return;
-  for (;;)
-    {
-      unsigned int spins = 0u;
-      while (__atomic_load_n(state, __ATOMIC_RELAXED) != 0u && spins < 128u)
-        {
-          ___CPU_RELAX();
-          spins++;
-        }
-      c = 0u;
-      if (__atomic_compare_exchange_n(state, &c, 2u, 0,
-                                      __ATOMIC_ACQUIRE, __ATOMIC_RELAXED))
-        return;
-      if (c == 1u)
-        {
-          if (!__atomic_compare_exchange_n(state, &c, 2u, 0,
-                                           __ATOMIC_RELAXED, __ATOMIC_RELAXED))
-            continue;
-        }
-      ___gc_futex_wait_u32(state, 2u);
-    }
+  ___conc_futex_mutex_lock(state);
 }
 
 static inline void ___gc_futex_mutex_unlock(___VOLATILE uint32_t *state)
 {
-  if (__builtin_expect(__atomic_exchange_n(state, 0u, __ATOMIC_RELEASE) == 2u, 0))
-    ___gc_futex_wake_one_u32(state);
+  ___conc_futex_mutex_unlock(state);
 }
 
-/* Generation + waiter-bit OS-futex condition variable paired with ___gc_futex_mutex.
- * Bit 0 records whether at least one waiter is parked on the current generation;
- * bits 31..1 hold the monotonic generation counter. Broadcasters bump under the
- * mutex and issue wake_all strictly after unlocking to avoid mutex-held herds. */
 static inline void ___gc_futex_cond_wait(___VOLATILE uint32_t *cv_seq,
                                          ___VOLATILE uint32_t *mtx_state)
 {
-  uint32_t seq = __atomic_load_n(cv_seq, __ATOMIC_RELAXED);
-  uint32_t wait_val = seq | 1u;
-  if ((seq & 1u) == 0u)
-    __atomic_store_n(cv_seq, wait_val, __ATOMIC_RELEASE);
-  ___gc_futex_mutex_unlock(mtx_state);
-  {
-    unsigned int spins = 0u;
-    while (__atomic_load_n(cv_seq, __ATOMIC_ACQUIRE) == wait_val && spins < 64u)
-      {
-        ___CPU_RELAX();
-        spins++;
-      }
-    if (__atomic_load_n(cv_seq, __ATOMIC_ACQUIRE) == wait_val)
-      ___gc_futex_wait_u32(cv_seq, wait_val);
-  }
-  ___gc_futex_mutex_lock(mtx_state);
+  ___conc_futex_cond_wait(cv_seq, mtx_state);
 }
 
 static inline uint32_t ___gc_futex_cond_bump_locked(___VOLATILE uint32_t *cv_seq)
 {
-  uint32_t cur = __atomic_load_n(cv_seq, __ATOMIC_RELAXED);
-  uint32_t next = (cur + 2u) & ~1u;
-  __atomic_store_n(cv_seq, next, __ATOMIC_RELEASE);
-  return cur;
+  return ___conc_futex_cond_bump_locked(cv_seq);
 }
 
 static inline void ___gc_futex_cond_wake_all_unlocked(___VOLATILE uint32_t *cv_seq,
                                                       uint32_t prev_seq)
 {
-  if (prev_seq & 1u)
-    ___gc_futex_wake_all_u32(cv_seq);
+  ___conc_futex_cond_wake_all_unlocked(cv_seq, prev_seq);
 }
 #endif
 static inline ___WORD ___lifecycle_cas(___VOLATILE ___WORD *p,___WORD old,___WORD value)

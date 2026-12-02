@@ -50,7 +50,7 @@ static int ___num_format_fixnum_dec(char *buf, ___WORD x, int force_sign)
   else if (force_sign)
     buf[--pos] = '+';
   return pos;
-}")
+}" procedure-host)
   (##define-macro (macro-fixnum->string-base10-fast x force-sign?)
     `(##c-code
       "#if !defined(___GAMBIT_DEV_RESTORE_PROBE) && !defined(___GAMBIT_REST_OBSERVATION) && !defined(___USE_HANDLES)

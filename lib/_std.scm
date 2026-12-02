@@ -25,7 +25,7 @@
 
 (macro-case-target
  ((C)
-  (c-declare "#include \"os.h\"")))
+  (c-declare "#include \"os.h\"" procedure-host)))
 
 ;;;----------------------------------------------------------------------------
 

@@ -19,7 +19,7 @@
 #include "mem.h"
 
 c-declare-end
-)
+procedure-host)
 
 ))
 

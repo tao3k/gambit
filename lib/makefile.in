@@ -123,6 +123,13 @@ OS_BASE_SOURCES = _os_base/stdio-and-memory.inc _os_base/program-startup.inc \
   _os_base/fp-intr-and-setup.inc
 OS_TIME_SOURCES = _os_time/time-ops.inc _os_time/time-setup-and-process.inc \
   _os_time/heartbeat-interrupt.inc _os_time/module-setup.inc
+OS_SHELL_SOURCES = _os_shell/env-get.inc _os_shell/env-mutate.inc \
+  _os_shell/env-scheme.inc _os_shell/shell-command.inc \
+  _os_shell/module-lifecycle.inc
+OS_DYN_SOURCES = _os_dyn/module-loader.inc _os_dyn/linker-api.inc \
+  _os_dyn/c-closures.inc _os_dyn/module-lifecycle.inc
+OS_THREAD_SOURCES = _os_thread/cpu-topology.inc _os_thread/thread-lifecycle.inc \
+  _os_thread/affinity-pstate.inc _os_thread/module-lifecycle.inc
 MAIN_SOURCES = _main/option-helpers.inc _main/main-entry.inc
 MEMORY_SOURCES = rest-observation.h _mem/rest-observation.inc _mem/configuration.inc \
   _mem/aligned-allocation.inc \
@@ -155,11 +162,11 @@ MEMORY_SOURCES = rest-observation.h _mem/rest-observation.inc _mem/configuration
   _mem/allocation-limits.inc \
   _mem/allocation-statistics.inc
 NORMAL_CPP =
-NORMAL_H = setup.h mem.h rc.h root.h collector.h lifecycle.h os.h os_setup.h os_base.h os_thread.h os_time.h os_shell.h os_files.h os_dyn.h os_tty.h os_io.h c_intf.h actlog.h dead.h
+NORMAL_H = setup.h mem.h rc.h root.h collector.h lifecycle.h conc_primitives.h os.h os_setup.h os_base.h os_thread.h os_time.h os_shell.h os_files.h os_dyn.h os_tty.h os_io.h c_intf.h actlog.h dead.h
 NORMAL_O = main@obj@ setup@obj@ mem@obj@ c_intf@obj@ actlog@obj@ os_setup@obj@ os_base@obj@ os_thread@obj@ os_time@obj@ os_shell@obj@ os_files@obj@ os_dyn@obj@ os_tty@obj@ os_io@obj@
 NORMAL_O_PLUS = +main@obj@ +setup@obj@ +mem@obj@ +c_intf@obj@ +actlog@obj@ +os_setup@obj@ +os_base@obj@ +os_thread@obj@ +os_time@obj@ +os_shell@obj@ +os_files@obj@ +os_dyn@obj@ +os_tty@obj@ +os_io@obj@
 NORMAL_O_COMMA = main@obj@,setup@obj@,mem@obj@,c_intf@obj@,actlog@obj@,os_setup@obj@,os_base@obj@,os_thread@obj@,os_time@obj@,os_shell@obj@,os_files@obj@,os_dyn@obj@,os_tty@obj@,os_io@obj@
-NORMAL_SOURCES = $(NORMAL_C) $(NORMAL_CPP) $(NORMAL_H) $(SETUP_SOURCES) $(C_INTF_SOURCES) $(OS_TTY_SOURCES) $(OS_IO_SOURCES) $(OS_SETUP_SOURCES) $(OS_FILES_SOURCES) $(OS_BASE_SOURCES) $(OS_TIME_SOURCES) $(MAIN_SOURCES) $(MEMORY_SOURCES)
+NORMAL_SOURCES = $(NORMAL_C) $(NORMAL_CPP) $(NORMAL_H) $(SETUP_SOURCES) $(C_INTF_SOURCES) $(OS_TTY_SOURCES) $(OS_IO_SOURCES) $(OS_SETUP_SOURCES) $(OS_FILES_SOURCES) $(OS_BASE_SOURCES) $(OS_TIME_SOURCES) $(OS_SHELL_SOURCES) $(OS_DYN_SOURCES) $(OS_THREAD_SOURCES) $(MAIN_SOURCES) $(MEMORY_SOURCES)
 
 HEADERS_SCM = "_kernel\#.scm" "_system\#.scm" "_num\#.scm" "_std\#.scm" \
 "_eval\#.scm" "_module\#.scm" "_io\#.scm" "_nonstd\#.scm" "_thread\#.scm" \
@@ -489,7 +496,7 @@ _nonstd@obj@: _nonstd.c
 	$(WITNESS_OBJECT) @BUILD_OBJ@ -D___LIBRARY
 
 _thread.c: $(THREAD_SOURCES)
-_thread@obj@: _thread.c
+_thread@obj@: _thread.c conc_primitives.h
 	$(WITNESS_OBJECT) @BUILD_OBJ@ -D___LIBRARY
 
 _repl.c: $(REPL_SOURCES)
@@ -502,13 +509,13 @@ $(GAMBIT_LIB_O): $(GAMBIT_LIB_C)
 main@obj@: main.c $(MAIN_SOURCES) os.h os_setup.h os_base.h os_shell.h setup.h
 	$(WITNESS_OBJECT) @BUILD_OBJ_RTS@ -D___LIBRARY
 
-setup@obj@: $(SETUP_SOURCES) setup.c os.h os_setup.h os_base.h os_files.h os_dyn.h os_thread.h setup.h mem.h rc.h root.h collector.h lifecycle.h c_intf.h
+setup@obj@: $(SETUP_SOURCES) setup.c os.h os_setup.h os_base.h os_files.h os_dyn.h os_thread.h setup.h mem.h rc.h root.h collector.h lifecycle.h conc_primitives.h c_intf.h
 	$(WITNESS_OBJECT) @BUILD_OBJ_RTS@ -D___LIBRARY
 
-mem@obj@: mem.c $(MEMORY_SOURCES) os.h os_setup.h os_base.h os_time.h setup.h mem.h rc.h root.h collector.h lifecycle.h c_intf.h actlog.h
+mem@obj@: mem.c $(MEMORY_SOURCES) os.h os_setup.h os_base.h os_time.h setup.h mem.h rc.h root.h collector.h lifecycle.h conc_primitives.h c_intf.h actlog.h
 	$(WITNESS_OBJECT) @BUILD_OBJ_RTS@ -D___LIBRARY
 
-c_intf@obj@: $(C_INTF_SOURCES) c_intf.c os.h os_base.h os_dyn.h setup.h mem.h c_intf.h rc.h root.h collector.h lifecycle.h
+c_intf@obj@: $(C_INTF_SOURCES) c_intf.c os.h os_base.h os_dyn.h setup.h mem.h c_intf.h rc.h root.h collector.h lifecycle.h conc_primitives.h
 	$(WITNESS_OBJECT) @BUILD_OBJ_RTS@ -D___LIBRARY
 
 actlog@obj@: actlog.c os.h os_base.h os_time.h actlog.h
@@ -520,19 +527,19 @@ os_setup@obj@: os_setup.c $(OS_SETUP_SOURCES) os.h os_setup.h os_thread.h os_bas
 os_base@obj@: os_base.c $(OS_BASE_SOURCES) os.h os_base.h setup.h
 	$(WITNESS_OBJECT) @BUILD_OBJ_RTS@ -D___LIBRARY
 
-os_thread@obj@: os_thread.c os.h os_base.h os_thread.h
+os_thread@obj@: os_thread.c $(OS_THREAD_SOURCES) os.h os_base.h os_thread.h
 	$(WITNESS_OBJECT) @BUILD_OBJ_RTS@ -D___LIBRARY
 
 os_time@obj@: os_time.c $(OS_TIME_SOURCES) os.h os_thread.h os_base.h os_time.h
 	$(WITNESS_OBJECT) @BUILD_OBJ_RTS@ -D___LIBRARY
 
-os_shell@obj@: os_shell.c os.h os_setup.h os_base.h os_shell.h os_files.h
+os_shell@obj@: os_shell.c $(OS_SHELL_SOURCES) os.h os_setup.h os_base.h os_shell.h os_files.h
 	$(WITNESS_OBJECT) @BUILD_OBJ_RTS@ -D___LIBRARY
 
 os_files@obj@: os_files.c $(OS_FILES_SOURCES) os.h os_base.h os_shell.h os_files.h setup.h
 	$(WITNESS_OBJECT) @BUILD_OBJ_RTS@ -D___LIBRARY
 
-os_dyn@obj@: os_dyn.c os.h os_base.h os_shell.h os_files.h os_dyn.h
+os_dyn@obj@: os_dyn.c $(OS_DYN_SOURCES) os.h os_base.h os_shell.h os_files.h os_dyn.h
 	$(WITNESS_OBJECT) @BUILD_OBJ_RTS@ -D___LIBRARY
 
 os_tty@obj@: os_tty.c $(OS_TTY_SOURCES) os.h os_setup.h os_thread.h os_base.h os_tty.h os_shell.h os_io.h mem.h c_intf.h

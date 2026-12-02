@@ -1,3 +1,7 @@
+(macro-case-target
+ ((C)
+  (c-declare "#include \"conc_primitives.h\"" procedure-host)))
+
 ;;;----------------------------------------------------------------------------
 
 ;; The procedure thread-join! causes the current thread to wait until
@@ -320,53 +324,28 @@
                        ___WORD_LOAD_RELAXED(&___vm->mem.yield_os_hint_threshold_));
                    ___WORD ___np = ___INT(___ARG1);
                    ___WORD ___sid = ___INT(___ARG2);
-                   ___SCMOBJ ___res = ___FAL;
+                   uint64_t ___mask = 0u;
+                   int64_t ___hi = 0;
                    if (___np > 1 && (___s == 1u || (___s & 7u) == 0u)) {
-                     ___UWORD ___mask = ___CAST(___UWORD, ___WORD_LOAD_RELAXED(&___vm->mem.runq_nonempty_mask_));
-                     ___UWORD ___valid = (___np >= ___WORD_WIDTH)
-                       ? ~___CAST(___UWORD, 0)
-                       : ((___CAST(___UWORD, 1) << ___np) - ___CAST(___UWORD, 1));
-                     ___UWORD ___peers = ___mask & ___valid;
-                     if (___sid >= 0 && ___sid < ___WORD_WIDTH)
-                       ___peers &= ~(___CAST(___UWORD, 1) << ___sid);
-                     if (___peers != 0) {
-                       ___WORD ___lo_n = (___np < ___WORD_WIDTH) ? ___np : ___WORD_WIDTH;
-                       ___WORD ___rot = (___sid + 1 + ___CAST(___WORD, (___s >> 2) % ___CAST(unsigned int, ___lo_n))) % ___lo_n;
-                       ___UWORD ___hi_bits = ___peers >> ___rot;
-                       ___UWORD ___bits = (___hi_bits != 0) ? ___hi_bits : ___peers;
-                       ___WORD ___off = (___hi_bits != 0) ? ___rot : 0;
-                       int ___bit;
-                       #if defined(__GNUC__) || defined(__clang__)
-                       #if ___WORD_WIDTH == 64
-                       ___bit = __builtin_ctzll(___CAST(unsigned long long, ___bits));
-                       #else
-                       ___bit = __builtin_ctz(___CAST(unsigned int, ___bits));
-                       #endif
-                       #else
-                       ___bit = 0;
-                       while ((___bits & 1u) == 0u) { ___bits >>= 1; ___bit++; }
-                       #endif
-                       if (___s >= ___thr)
-                         ___ps->mem.empty_yield_streak_ = 0u;
-                       ___res = ___FIX(___off + ___bit);
-                     } else if (___np > ___WORD_WIDTH &&
-                                ___WORD_LOAD_RELAXED(&___vm->mem.runq_nonempty_hi_) > 0) {
-                       if (___s >= ___thr)
-                         ___ps->mem.empty_yield_streak_ = 0u;
-                       ___res = ___FIX(-1 - ___CAST(___WORD, (___s >> 2) & 0x3fffu));
-                     }
+                     ___mask = ___CAST(uint64_t, ___CAST(___UWORD, ___WORD_LOAD_RELAXED(&___vm->mem.runq_nonempty_mask_)));
+                     if (___np > ___WORD_WIDTH)
+                       ___hi = ___CAST(int64_t, ___WORD_LOAD_RELAXED(&___vm->mem.runq_nonempty_hi_));
                    }
-                   if (___res == ___FAL) {
-                     if (___s >= ___thr) {
-                       ___ps->mem.empty_yield_streak_ = 0u;
+                   ___conc_yield_decision ___d = ___conc_yield_decide(
+                     ___s, ___thr, ___CAST(int64_t, ___np), ___CAST(int64_t, ___sid),
+                     ___CAST(unsigned int, ___WORD_WIDTH), ___mask, ___hi);
+                   ___ps->mem.empty_yield_streak_ = ___d.next_streak;
+                   if (___d.kind == ___CONC_YIELD_STEAL_LO || ___d.kind == ___CONC_YIELD_STEAL_HI) {
+                     ___RESULT = ___FIX(___CAST(___WORD, ___d.target));
+                   } else {
+                     if (___d.kind == ___CONC_YIELD_OS_HINT) {
                        ___EXT(___gc_yield_os_hint)();
                      } else {
-                       int ___n = (___s < 8u) ? 1 : (___s < 24u) ? 2 : (___s < 48u) ? 4 : (___s < 80u) ? 8 : 16;
-                       int ___k;
-                       for (___k = 0; ___k < ___n; ___k++) ___CPU_RELAX();
+                       unsigned int ___k;
+                       for (___k = 0u; ___k < ___d.relax_n; ___k++) ___CPU_RELAX();
                      }
-                   }
-                   ___RESULT = ___res;"
+                     ___RESULT = ___FAL;
+                   }"
                   np
                   (##current-processor-id))))
             (cond ((##not victim-or-hi)
