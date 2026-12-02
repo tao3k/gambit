@@ -753,6 +753,7 @@ ___SIZE_TS requested_words_still;)
   if (!current_heap_interval_matches(___ps,alloc_heap_ptr))
     rc_contract_error("Restoration heap interval leaves its destination section");
   section_claim_at(heap_msection,tospace_offset)->heap_used=1;
+  msection_mark_half_dirty(heap_msection, tospace_offset);
   move_continuation(___PSPNC);
 #ifdef ___GAMBIT_DEV_RESTORE_PROBE
   ___dev_restore_after_reader(___ps, rc_epoch);
@@ -782,6 +783,7 @@ ___SIZE_TS requested_words_still;)
             if (!current_heap_interval_matches(pps, pps->mem.alloc_heap_ptr_))
               rc_contract_error("Parked restoration heap interval leaves its destination section");
             section_claim_at(pps->mem.heap_msection_, pps->mem.tospace_offset_)->heap_used = 1;
+            msection_mark_half_dirty(pps->mem.heap_msection_, pps->mem.tospace_offset_);
             move_continuation(___PSANC(pps));
             if (___RESUME(___vms, k).copy_admitted)
               ___RESUME(___vms, k).restored = 1;
@@ -938,7 +940,7 @@ ___SIZE_TS requested_words_still;)
        * mmap/munmap & page-fault thrashing; purge all empty slabs on major GC
        * (including explicit ##gc). Section spare retention is governed inside
        * resize_heap (always purged on explicit ##gc, bounded max_heap, or >50%
-       * contraction; retained up to clamp(2*P, 8, 32) on steady-state churn). */
+       * contraction; retained up to clamp(4*P, 8, 64) on steady-state churn). */
       if (!___COLLECTION(___vms).is_minor)
         {
           still_slab_purge_empty();

@@ -42,11 +42,11 @@
      ? SYNC_NOOP_BARRIER_SPIN_DEDICATED \
      : SYNC_NOOP_BARRIER_SPIN_OVERSUB)
 
-#define SYNC_GET_MSG(expr, nproc) \
+#define SYNC_GET_MSG(var, field, nproc) \
 do { \
      int spin_timeout = SYNC_GET_MSG_SPIN_TIMEOUT_FOR(___vms, nproc); \
      int loops_left = spin_timeout; \
-     while ((expr) == SYNC_WAITING) \
+     while (((var) = ___WORD_LOAD_ACQUIRE(&(field))) == SYNC_WAITING) \
        { \
          ___DEV_RESTORE_INSIDE_BARRIER() \
          WASTE_TIME(); \
@@ -57,19 +57,21 @@ do { \
              uint32_t seq = __atomic_load_n(seq_p, __ATOMIC_ACQUIRE); \
              loops_left = spin_timeout; \
              (void)__atomic_fetch_add(wt_p, 1u, __ATOMIC_SEQ_CST); \
-             if ((expr) == SYNC_WAITING) \
+             if (((var) = __atomic_load_n(&(field), __ATOMIC_SEQ_CST)) == SYNC_WAITING) \
                ___gc_futex_wait_u32(seq_p, seq); \
              (void)__atomic_fetch_sub(wt_p, 1u, __ATOMIC_RELAXED); \
+             if ((var) != SYNC_WAITING) \
+               break; \
            } \
        } \
    } while (0)
 
-#define SYNC_GET_MSG_SPIN_MARK(expr, allow_spin_mark, nproc) \
+#define SYNC_GET_MSG_SPIN_MARK(var, field, allow_spin_mark, nproc) \
 do { \
      int spin_timeout = SYNC_GET_MSG_SPIN_TIMEOUT_FOR(___vms, nproc); \
      int loops_left = spin_timeout; \
      int spin_slices_left = 4; \
-     while ((expr) == SYNC_WAITING) \
+     while (((var) = ___WORD_LOAD_ACQUIRE(&(field))) == SYNC_WAITING) \
        { \
          ___DEV_RESTORE_INSIDE_BARRIER() \
          if ((allow_spin_mark) && spin_slices_left > 0 && \
@@ -86,32 +88,40 @@ do { \
              uint32_t seq = __atomic_load_n(seq_p, __ATOMIC_ACQUIRE); \
              loops_left = spin_timeout; \
              (void)__atomic_fetch_add(wt_p, 1u, __ATOMIC_SEQ_CST); \
-             if ((expr) == SYNC_WAITING) \
+             if (((var) = __atomic_load_n(&(field), __ATOMIC_SEQ_CST)) == SYNC_WAITING) \
                ___gc_futex_wait_u32(seq_p, seq); \
              (void)__atomic_fetch_sub(wt_p, 1u, __ATOMIC_RELAXED); \
+             if ((var) != SYNC_WAITING) \
+               break; \
            } \
        } \
    } while (0)
 
+/* Zero-RMW Dekker tree message publication: seq_cst store of message followed
+ * by seq_cst load of waiter count avoids unconditional atomic RMW on
+ * sync_futex_seq while all peers are actively spinning, preserving exact
+ * lost-wakeup impossibility when any peer enters the futex sleep path. */
 #define SYNC_SEND_MSG(ps,field,val) \
 do { \
-     ___VOLATILE uint32_t *seq_p = ___CAST(___VOLATILE uint32_t*, &ps->sync_futex_seq); \
      ___VOLATILE uint32_t *wt_p = ___CAST(___VOLATILE uint32_t*, &ps->sync_futex_waiters); \
-     ___WORD_STORE_RELEASE(&ps->field,val); \
-     (void)__atomic_fetch_add(seq_p, 1u, __ATOMIC_SEQ_CST); \
-     if (__atomic_load_n(wt_p, __ATOMIC_ACQUIRE) != 0) \
-       ___gc_futex_wake_all_u32(seq_p); \
+     __atomic_store_n(&ps->field, (val), __ATOMIC_SEQ_CST); \
+     if (___EXPECT_FALSE(__atomic_load_n(wt_p, __ATOMIC_SEQ_CST) != 0u)) \
+       { \
+         ___VOLATILE uint32_t *seq_p = ___CAST(___VOLATILE uint32_t*, &ps->sync_futex_seq); \
+         (void)__atomic_fetch_add(seq_p, 1u, __ATOMIC_ACQ_REL); \
+         ___gc_futex_wake_all_u32(seq_p); \
+       } \
    } while (0)
 #else
 #define SYNC_GET_MSG_SPIN_TIMEOUT 8000
 #define SYNC_NOOP_BARRIER_SPIN_FOR(vms, nproc) \
   (((nproc) <= ((vms)->mem.host_cpu_count_)) ? 1024 : 256)
 
-#define SYNC_GET_MSG(expr, nproc) \
+#define SYNC_GET_MSG(var, field, nproc) \
 do { \
      int loops_left = SYNC_GET_MSG_SPIN_TIMEOUT; \
      (void)(nproc); \
-     while ((expr) == SYNC_WAITING) \
+     while (((var) = ___WORD_LOAD_ACQUIRE(&(field))) == SYNC_WAITING) \
        { \
          ___DEV_RESTORE_INSIDE_BARRIER() \
          WASTE_TIME(); \
@@ -121,10 +131,12 @@ do { \
              ___MUTEX_LOCK(___ps->sync_mut); \
              ___WORD_STORE_RELEASE(&___ps->sync_waiters, 1); \
              ___SHARED_MEMORY_BARRIER(); \
-             if ((expr) == SYNC_WAITING) \
+             if (((var) = ___WORD_LOAD_ACQUIRE(&(field))) == SYNC_WAITING) \
                ___sync_wait (___ps); \
              ___WORD_STORE_RELEASE(&___ps->sync_waiters, 0); \
              ___MUTEX_UNLOCK(___ps->sync_mut); \
+             if ((var) != SYNC_WAITING) \
+               break; \
            } \
        } \
    } while (0)
@@ -132,12 +144,12 @@ do { \
 /* Opportunistic STW entry spin-wait concurrent major marking.
  * Used exclusively during upward tree reduction on STW entry (first_iter != 0),
  * strictly BEFORE upward SYNC_SEND_MSG release publication. */
-#define SYNC_GET_MSG_SPIN_MARK(expr, allow_spin_mark, nproc) \
+#define SYNC_GET_MSG_SPIN_MARK(var, field, allow_spin_mark, nproc) \
 do { \
      int loops_left = SYNC_GET_MSG_SPIN_TIMEOUT; \
      int spin_slices_left = 4; \
      (void)(nproc); \
-     while ((expr) == SYNC_WAITING) \
+     while (((var) = ___WORD_LOAD_ACQUIRE(&(field))) == SYNC_WAITING) \
        { \
          ___DEV_RESTORE_INSIDE_BARRIER() \
          if ((allow_spin_mark) && spin_slices_left > 0 && \
@@ -153,10 +165,12 @@ do { \
              ___MUTEX_LOCK(___ps->sync_mut); \
              ___WORD_STORE_RELEASE(&___ps->sync_waiters, 1); \
              ___SHARED_MEMORY_BARRIER(); \
-             if ((expr) == SYNC_WAITING) \
+             if (((var) = ___WORD_LOAD_ACQUIRE(&(field))) == SYNC_WAITING) \
                ___sync_wait (___ps); \
              ___WORD_STORE_RELEASE(&___ps->sync_waiters, 0); \
              ___MUTEX_UNLOCK(___ps->sync_mut); \
+             if ((var) != SYNC_WAITING) \
+               break; \
            } \
        } \
    } while (0)
@@ -501,7 +515,7 @@ int allow_spin_mark;)
       int sid1;
       ___sync_op_struct sop1;
 
-      SYNC_GET_MSG_SPIN_MARK(sid1 = ___WORD_LOAD_ACQUIRE(&___ps->sync_id1), allow_spin_mark, n);
+      SYNC_GET_MSG_SPIN_MARK(sid1, ___ps->sync_id1, allow_spin_mark, n);
       sop1 = ___ps->sync_op1;
       SYNC_ACK_MSG(___ps->sync_id1);
 
@@ -534,7 +548,7 @@ int allow_spin_mark;)
           int sid2;
           ___sync_op_struct sop2;
 
-          SYNC_GET_MSG_SPIN_MARK(sid2 = ___WORD_LOAD_ACQUIRE(&___ps->sync_id2), allow_spin_mark, n);
+          SYNC_GET_MSG_SPIN_MARK(sid2, ___ps->sync_id2, allow_spin_mark, n);
           sop2 = ___ps->sync_op2;
           SYNC_ACK_MSG(___ps->sync_id2);
 
@@ -640,7 +654,7 @@ int allow_spin_mark;)
        * Wait for parent to reply with winning operation.
        */
 
-      SYNC_GET_MSG(sid = ___WORD_LOAD_ACQUIRE(&___ps->sync_id0), n);
+      SYNC_GET_MSG(sid, ___ps->sync_id0, n);
       sop = ___ps->sync_op0;
       SYNC_ACK_MSG(___ps->sync_id0);
     }

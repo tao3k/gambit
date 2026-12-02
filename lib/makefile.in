@@ -100,6 +100,11 @@ C_INTF_SOURCES = _c_intf/sfun-entry.inc \
   _c_intf/scm-to-c-scalars.inc _c_intf/scm-to-c-foreign.inc \
   _c_intf/scm-to-c-strings.inc _c_intf/c-to-scm-scalars.inc \
   _c_intf/c-to-scm-foreign.inc _c_intf/c-to-scm-strings.inc
+OS_TTY_SOURCES = _os_tty/extensible-string.inc _os_tty/device-raw-io.inc \
+  _os_tty/lineeditor-input-decoder.inc _os_tty/lineeditor-history.inc \
+  _os_tty/lineeditor-terminal-output.inc _os_tty/lineeditor-cursor-io.inc \
+  _os_tty/lineeditor-editing.inc _os_tty/lineeditor-completion-events.inc \
+  _os_tty/device-lifecycle.inc _os_tty/module-setup.inc
 MEMORY_SOURCES = rest-observation.h _mem/rest-observation.inc _mem/configuration.inc \
   _mem/aligned-allocation.inc \
   _mem/rc-allocation.inc _mem/global-storage.inc _mem/binding-views.inc _mem/root-tasks.inc \
@@ -135,7 +140,7 @@ NORMAL_H = setup.h mem.h rc.h root.h collector.h lifecycle.h os.h os_setup.h os_
 NORMAL_O = main@obj@ setup@obj@ mem@obj@ c_intf@obj@ actlog@obj@ os_setup@obj@ os_base@obj@ os_thread@obj@ os_time@obj@ os_shell@obj@ os_files@obj@ os_dyn@obj@ os_tty@obj@ os_io@obj@
 NORMAL_O_PLUS = +main@obj@ +setup@obj@ +mem@obj@ +c_intf@obj@ +actlog@obj@ +os_setup@obj@ +os_base@obj@ +os_thread@obj@ +os_time@obj@ +os_shell@obj@ +os_files@obj@ +os_dyn@obj@ +os_tty@obj@ +os_io@obj@
 NORMAL_O_COMMA = main@obj@,setup@obj@,mem@obj@,c_intf@obj@,actlog@obj@,os_setup@obj@,os_base@obj@,os_thread@obj@,os_time@obj@,os_shell@obj@,os_files@obj@,os_dyn@obj@,os_tty@obj@,os_io@obj@
-NORMAL_SOURCES = $(NORMAL_C) $(NORMAL_CPP) $(NORMAL_H) $(SETUP_SOURCES) $(C_INTF_SOURCES) $(MEMORY_SOURCES)
+NORMAL_SOURCES = $(NORMAL_C) $(NORMAL_CPP) $(NORMAL_H) $(SETUP_SOURCES) $(C_INTF_SOURCES) $(OS_TTY_SOURCES) $(MEMORY_SOURCES)
 
 HEADERS_SCM = "_kernel\#.scm" "_system\#.scm" "_num\#.scm" "_std\#.scm" \
 "_eval\#.scm" "_module\#.scm" "_io\#.scm" "_nonstd\#.scm" "_thread\#.scm" \
@@ -511,7 +516,7 @@ os_files@obj@: os_files.c os.h os_base.h os_shell.h os_files.h setup.h
 os_dyn@obj@: os_dyn.c os.h os_base.h os_shell.h os_files.h os_dyn.h
 	$(WITNESS_OBJECT) @BUILD_OBJ_RTS@ -D___LIBRARY
 
-os_tty@obj@: os_tty.c os.h os_setup.h os_thread.h os_base.h os_tty.h os_shell.h os_io.h mem.h c_intf.h
+os_tty@obj@: os_tty.c $(OS_TTY_SOURCES) os.h os_setup.h os_thread.h os_base.h os_tty.h os_shell.h os_io.h mem.h c_intf.h
 	$(WITNESS_OBJECT) @BUILD_OBJ_RTS@ -D___LIBRARY
 
 os_io@obj@: os_io.c os.h os_setup.h os_base.h os_io.h os_tty.h os_shell.h os_files.h setup.h c_intf.h

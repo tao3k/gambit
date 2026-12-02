@@ -453,6 +453,7 @@ ___msection *ms;)
   claim->stack_floor=claim->parked_top=claim->parked_break=0;
   claim->stack_state=STACK_ACTIVE;
   ___gc_copy_release(&ms->copy_gate);
+  msection_mark_half_dirty(ms, tospace_offset);
   stack_msection = ms;
 
   alloc_stack_limit = start_of_tospace(ms);
@@ -913,6 +914,7 @@ ___msection *ms;)
   ___ps->mem.wb_young_span_ = 0;
 
   section_claim_at(ms,tospace_offset)->heap_used=1;
+  msection_mark_half_dirty(ms, tospace_offset);
   heap_msection = ms;
 
   alloc_heap_start = start_of_tospace(ms);
@@ -1651,6 +1653,7 @@ ___HIDDEN void prepare_worker_msection
         section->gc_is_dest = new_dest;
       }
 #endif
+    msection_mark_half_dirty(section, dest_off);
   }
 
   if (promo_mode == 1)
@@ -1790,13 +1793,17 @@ ___HIDDEN void retire_section_claims(___msections *sections, ___SIZE_TS offset, 
     {
       if (is_minor)
         {
+          ___SIZE_TS src_off;
           if (section->region_age == ___GC_REGION_MATURE && !section->gc_evacuating)
             continue;
-          *section_claim_at(section, section->gc_evacuating ? section->gc_src_offset : offset) = (section_claim){0};
+          src_off = section->gc_evacuating ? section->gc_src_offset : offset;
+          msection_note_claim_dirty(section, src_off);
+          *section_claim_at(section, src_off) = (section_claim){0};
           section->region_generation++;
         }
       else
         {
+          msection_note_claim_dirty(section, section->gc_src_offset);
           *section_claim_at(section, section->gc_src_offset) = (section_claim){0};
           if (section->card_dirty_any)
             ___gc_card_clear_section(section, section_card_bits(section), ___MSECTION_SIZE);

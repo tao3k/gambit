@@ -750,12 +750,16 @@ typedef struct ___vm_lifecycle_struct {
   unsigned char *sync_active;
   unsigned char *sync_targets; /* initiator-owned interrupt target mask while non-IDLE */
   int sync_bar_arrived;
+  char sync_bar_gen_pad0[128];
   ___VOLATILE uint32_t sync_bar_gen;
   ___VOLATILE uint32_t sync_bar_waiters;
-  /* Cache-line-isolated lock-free adaptive-spin + futex sense-reversing barrier for internal GC BARRIER() */
+  /* Cache-line-isolated lock-free adaptive-spin + futex sense-reversing barrier for internal GC BARRIER():
+   * fast_bar_gen (polled by P-1 waiters) and fast_bar_arrived (RMW-mutated by arrivals)
+   * occupy distinct 128-byte cache lines to prevent arrival-induced spin invalidations. */
   char fast_bar_pad0[128];
   ___VOLATILE uint32_t fast_bar_gen;
   ___VOLATILE uint32_t fast_bar_waiters;
+  char fast_bar_split_pad[128];
   ___VOLATILE ___WORD fast_bar_arrived;
   char fast_bar_pad1[128];
   ___sync_op_struct sync_bar_sop;

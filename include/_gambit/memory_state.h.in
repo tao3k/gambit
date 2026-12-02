@@ -44,6 +44,7 @@ typedef struct ___msect
     ___SIZE_TS gc_dest_words;      /* round-local populated destination words */
     unsigned char gc_is_dest;      /* 0=none, 1=new mature dest, 2=packed promo_tail */
     unsigned char gc_role;         /* 0=copy/free, 1=stack_dest, 2=young_heap_dest */
+    ___VOLATILE unsigned char pages_dirty_mask; /* per-half OS residency bits: 0/1 soft, 2/3 hard */
     /* Slice 2: Non-moving Immix Mark-Region & Concurrent SATB Major GC metadata */
     ___UWORD major_mark_epoch;         /* major cycle epoch owning section mark bitmap */
     ___SIZE_TS major_snapshot_words;   /* words < this are snapshot; >= are BLACK */

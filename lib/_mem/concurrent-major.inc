@@ -2951,6 +2951,9 @@ ___HIDDEN void major_remark_phase_d_coord(___virtual_machine_state vm)
               if (vm->mem.alloc_msection_ == sec)
                 vm->mem.alloc_msection_ = new_mat_tail;
 
+              msection_mark_half_dirty(sec, sec->active_offset);
+              msection_note_claim_dirty(sec, 0);
+              msection_note_claim_dirty(sec, ___MSECTION_SIZE >> 1);
               sec->region_age = ___GC_REGION_YOUNG;
               sec->active_offset = 0;
               sec->mature_words = 0;

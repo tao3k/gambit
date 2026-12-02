@@ -223,11 +223,38 @@ ___HIDDEN ___SIZE_T msection_mmap_size ___PVOID
   return (raw + (ps - 1)) & ~(ps - 1);
 }
 
+___HIDDEN int gc_smp_active_young_sections(int, ___SIZE_T, ___SIZE_T);
+
+static inline void msection_mark_half_dirty(___msection *s, ___SIZE_TS off)
+{
+  if (s != 0)
+    {
+      unsigned char bit = (off == 0) ? 0x5u : 0xAu;
+#if defined(__ATOMIC_RELAXED) && defined(__ATOMIC_RELEASE)
+      unsigned char cur = __atomic_load_n(&s->pages_dirty_mask, __ATOMIC_RELAXED);
+      if ((cur & bit) != bit)
+        (void)__atomic_fetch_or(&s->pages_dirty_mask, bit, __ATOMIC_RELEASE);
+#else
+      s->pages_dirty_mask |= bit;
+#endif
+    }
+}
+
+static inline void msection_note_claim_dirty(___msection *s, ___SIZE_TS off)
+{
+  section_claim *cl = section_claim_at(s, off);
+  if (cl->heap_used != 0 || cl->stack_state != 0 || cl->raw_marks != 0)
+    msection_mark_half_dirty(s, off);
+}
+
 ___HIDDEN ___msection *alloc_msection_storage ___PVOID
 {
   void *p = mmap(0, msection_mmap_size(), PROT_READ | PROT_WRITE,
                  MAP_PRIVATE | MAP_ANON, -1, 0);
-  return (p == MAP_FAILED) ? 0 : ___CAST(___msection*, p);
+  if (p == MAP_FAILED)
+    return 0;
+  ___CAST(___msection*, p)->pages_dirty_mask = 0u;
+  return ___CAST(___msection*, p);
 }
 
 ___HIDDEN void free_msection_storage(___msection *s)
@@ -242,9 +269,20 @@ ___HIDDEN void release_drained_source_half(___msection *section, ___SIZE_TS sour
   ___SIZE_TS half_words = (___MSECTION_SIZE >> 1);
   ___SIZE_T half_bytes = (___CAST(___SIZE_T, half_words)) * ___WS;
   ___UWORD lo, hi, plo, phi;
+  unsigned char soft_bit, hard_bit, req_bit, cur_mask;
   if (!section || (source_offset != 0 && source_offset != half_words))
     return;
   if (ps < 4096 || (ps & (ps - 1)) != 0)
+    return;
+  soft_bit = (source_offset == 0) ? 0x1u : 0x2u;
+  hard_bit = (source_offset == 0) ? 0x4u : 0x8u;
+  req_bit = hard_unmap ? hard_bit : soft_bit;
+#if defined(__ATOMIC_ACQUIRE)
+  cur_mask = __atomic_load_n(&section->pages_dirty_mask, __ATOMIC_ACQUIRE);
+#else
+  cur_mask = section->pages_dirty_mask;
+#endif
+  if ((cur_mask & req_bit) == 0u)
     return;
   lo = ___CAST(___UWORD, section->base + source_offset);
   /* Pre-addition overflow guards (CBMC-verified against UINTPTR_MAX). */
@@ -257,20 +295,38 @@ ___HIDDEN void release_drained_source_half(___msection *section, ___SIZE_TS sour
   phi = hi & ~(___UWORD)(ps - 1);
   if (plo >= lo && phi <= hi && phi > plo)
     {
+      unsigned char clr_bits = 0u;
 #if defined(__APPLE__)
 #ifdef MADV_FREE_REUSABLE
       if (!hard_unmap)
-        (void)madvise(___CAST(void*, plo), (___SIZE_T)(phi - plo), MADV_FREE_REUSABLE);
+        {
+          (void)madvise(___CAST(void*, plo), (___SIZE_T)(phi - plo), MADV_FREE_REUSABLE);
+          clr_bits = soft_bit;
+        }
       else
 #endif
-        (void)mmap(___CAST(void*, plo), (___SIZE_T)(phi - plo),
-                   PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANON | MAP_FIXED, -1, 0);
+        {
+          (void)mmap(___CAST(void*, plo), (___SIZE_T)(phi - plo),
+                     PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANON | MAP_FIXED, -1, 0);
+          clr_bits = (unsigned char)(soft_bit | hard_bit);
+        }
 #elif defined(__linux__) && defined(MADV_DONTNEED)
       (void)hard_unmap;
       (void)madvise(___CAST(void*, plo), (___SIZE_T)(phi - plo), MADV_DONTNEED);
+      clr_bits = (unsigned char)(soft_bit | hard_bit);
 #else
       (void)hard_unmap;
 #endif
+      if (clr_bits != 0u)
+        {
+#if defined(__ATOMIC_RELEASE)
+          (void)__atomic_fetch_and(&section->pages_dirty_mask,
+                                   (unsigned char)~clr_bits,
+                                   __ATOMIC_RELEASE);
+#else
+          section->pages_dirty_mask &= (unsigned char)~clr_bits;
+#endif
+        }
     }
 }
 
@@ -286,12 +342,14 @@ ___HIDDEN void reclaim_drained_source_pages
   ___msection *start_sec;
   ___msection *alloc_ms;
   ___SIZE_T min_sections;
+  ___SIZE_T phys_mem;
   const ___SIZE_TS half = (___MSECTION_SIZE >> 1);
   if (!___vms || !sections || sections->nb_sections <= 0)
     return;
+  phys_mem = msection_os_phys_memory_bytes();
   min_sections = msection_adaptive_reclaim_min_sections
     (___GC_FROM_RECLAIM_MIN_SECTIONS,
-     msection_os_phys_memory_bytes(),
+     phys_mem,
      msection_os_cpu_count(),
      min_heap_bytes,
      max_heap_bytes);
@@ -299,17 +357,22 @@ ___HIDDEN void reclaim_drained_source_pages
     return;
   alloc_ms = ___vms->mem.alloc_msection_;
   /* On Minor GC (unbounded heap), skip mature prefix in O(1) so Minor GC stays
-   * O(Y), and retain bounded warm reserves for both active young and free young
-   * sections (2 per processor each) to eliminate per-minor-GC madvise TLB
-   * shootdowns and zero-page fault storms on nursery flip. Under explicit
-   * max_heap_bytes or on Major GC (including explicit ##gc), release 100% of
-   * drained pages immediately. */
+   * O(Y), and align the free-young warm reserve with gc_smp_active_young_sections
+   * so active nursery sections are not immediately madvise-evicted and re-faulted
+   * on the next allocation burst. Under explicit max_heap_bytes or on Major GC
+   * (including explicit ##gc), release 100% of dirty drained pages immediately. */
   {
-    ___SIZE_T warm_keep =
-      (is_minor && max_heap_bytes == 0)
-        ? (___SIZE_T)(___vms->processor_count * 2)
-        : 0u;
-    ___SIZE_T active_warm_keep = warm_keep;
+    ___SIZE_T warm_keep = 0u;
+    ___SIZE_T active_warm_keep = 0u;
+    if (is_minor && max_heap_bytes == 0)
+      {
+        int np = ___vms->processor_count;
+        ___SIZE_T min_keep = (np > 0) ? (___SIZE_T)(np * 2) : 0u;
+        int act_young = gc_smp_active_young_sections(np, 0, phys_mem);
+        ___SIZE_T act_keep = (act_young > 0) ? (___SIZE_T)act_young : 0u;
+        warm_keep = (act_keep > min_keep) ? act_keep : min_keep;
+        active_warm_keep = min_keep;
+      }
     start_sec = (is_minor && ___vms->mem.mature_tail_ != 0)
                   ? ___vms->mem.mature_tail_->next
                   : sections->head;
@@ -355,9 +418,24 @@ ___HIDDEN void reclaim_drained_source_pages
   }
 }
 #else
+static inline void msection_mark_half_dirty(___msection *s, ___SIZE_TS off)
+{
+  (void)s;
+  (void)off;
+}
+
+static inline void msection_note_claim_dirty(___msection *s, ___SIZE_TS off)
+{
+  (void)s;
+  (void)off;
+}
+
 ___HIDDEN ___msection *alloc_msection_storage ___PVOID
 {
-  return ___CAST(___msection*, alloc_mem_aligned_heap(___WORDS(SECTION_BYTES), 1, 0));
+  ___msection *s = ___CAST(___msection*, alloc_mem_aligned_heap(___WORDS(SECTION_BYTES), 1, 0));
+  if (s != 0)
+    s->pages_dirty_mask = 0u;
+  return s;
 }
 
 ___HIDDEN void free_msection_storage(___msection *s)
@@ -460,7 +538,7 @@ void *ptr;)
  */
 
 #define ___GC_MSECTION_SPARE_MIN 8
-#define ___GC_MSECTION_SPARE_MAX 32
+#define ___GC_MSECTION_SPARE_MAX 64
 
 ___HIDDEN ___msection *msection_spare_pool_pop(___virtual_machine_state vm)
 {
@@ -483,7 +561,7 @@ ___HIDDEN void msection_spare_pool_push(___virtual_machine_state vm, ___msection
     return;
   if (keep_spare && vm != 0)
     {
-      int cap = (vm->processor_count > 0) ? (vm->processor_count * 2) : ___GC_MSECTION_SPARE_MIN;
+      int cap = (vm->processor_count > 0) ? (vm->processor_count * 4) : ___GC_MSECTION_SPARE_MIN;
       if (cap < ___GC_MSECTION_SPARE_MIN)
         cap = ___GC_MSECTION_SPARE_MIN;
       if (cap > ___GC_MSECTION_SPARE_MAX)

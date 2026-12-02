@@ -2752,6 +2752,9 @@ ___HIDDEN void finalize_gc_sections(___virtual_machine_state vm)
                   if (vm->mem.major_evacuate_count_ > 0)
                     vm->mem.major_evacuate_count_--;
 
+                  msection_mark_half_dirty(s, s->active_offset);
+                  msection_note_claim_dirty(s, 0);
+                  msection_note_claim_dirty(s, ___MSECTION_SIZE >> 1);
                   s->region_age = ___GC_REGION_YOUNG;
                   s->active_offset = 0;
                   s->mature_words = 0;
@@ -2849,6 +2852,7 @@ ___HIDDEN void finalize_gc_sections(___virtual_machine_state vm)
                     section_claim_at(cur, opp)->stack_state == 0 &&
                     !section_claim_at(cur, opp)->heap_used)
                   {
+                    msection_note_claim_dirty(cur, opp);
                     *section_claim_at(cur, opp) = (section_claim){0};
                     if (vm->mem.custom_msection_alloc_ == 0 &&
                         ___GC_FROM_RECLAIM_MIN_SECTIONS >= 0)
@@ -2917,6 +2921,8 @@ ___HIDDEN void finalize_gc_sections(___virtual_machine_state vm)
               cur->gc_dest_offset = 0;
               cur->gc_dest_words = 0;
               cur->gc_role = 0;
+              msection_note_claim_dirty(cur, 0);
+              msection_note_claim_dirty(cur, ___MSECTION_SIZE >> 1);
               *section_claim_at(cur, 0) = (section_claim){0};
               *section_claim_at(cur, ___MSECTION_SIZE >> 1) = (section_claim){0};
               if (free_tail) { free_tail->next = cur; cur->prev = free_tail; free_tail = cur; }
@@ -3077,6 +3083,8 @@ ___HIDDEN void finalize_gc_sections(___virtual_machine_state vm)
               }
             else
               {
+                msection_note_claim_dirty(cur, 0);
+                msection_note_claim_dirty(cur, ___MSECTION_SIZE >> 1);
                 *section_claim_at(cur, 0) = (section_claim){0};
                 *section_claim_at(cur, ___MSECTION_SIZE >> 1) = (section_claim){0};
                 if (free_tail) { free_tail->next = cur; cur->prev = free_tail; free_tail = cur; }

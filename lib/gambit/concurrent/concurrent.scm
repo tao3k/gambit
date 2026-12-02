@@ -456,6 +456,8 @@ static ___CONC_NOINLINE void ct_fixnum_fill_nonnursery
           ___RESULT = ___FAL;
         }
       } else {
+        if (t == 448)
+          ___atomic_word_store(___CAST(___VOLATILE ___WORD*, &svec[33]), ___FIX(448), 2);
         ___RESULT = seg;
       }"
      ,tc ,val)
@@ -536,61 +538,69 @@ static ___CONC_NOINLINE void ct_fixnum_fill_nonnursery
       ___VOLATILE ___WORD *ht_p = ___CAST(___VOLATILE ___WORD*, &svec[0]);
       ___VOLATILE ___WORD *ct_p = ___CAST(___VOLATILE ___WORD*, &svec[33]);
       ___VOLATILE ___WORD *tt_p = ___CAST(___VOLATILE ___WORD*, &svec[16]);
-      ___WORD h0 = ___INT(___atomic_word_load(ht_p, 0));
       ___SCMOBJ out = ___DELETED;
       do {
-        if (___EXPECT_FALSE(h0 >= 448))
-          break;
         /* Consumer-local monotonic tail lower bound on CL2 (svec[33], decoupled
-         * from CL0 ht_p FAA traffic): coalesce updates behind >= 16 deltas in
-         * deep regime so CL0 suffers zero non-FAA store invalidations. */
-        {
-          ___WORD t0 = ___INT(___atomic_word_load(ct_p, 0));
+         * from CL0 ht_p FAA traffic): once latched at 448 (all producer tickets
+         * issued), execute a single direct FAA on ht_p without a preceding
+         * shared load that would downgrade M -> S across consumer cores. */
+        ___WORD t0 = ___INT(___atomic_word_load(ct_p, 0));
+        ___WORD h;
+        if (t0 >= 448) {
+          h = ___INT(___atomic_uword_fetch_add(ht_p, ___FIX(1), 0));
+          if (___EXPECT_FALSE(h >= 448))
+            break;
+        } else {
+          ___WORD h0 = ___INT(___atomic_word_load(ht_p, 0));
+          if (___EXPECT_FALSE(h0 >= 448))
+            break;
           if (h0 + 2 >= t0) {
             ___WORD t_live = ___INT(___atomic_word_load(tt_p, 0));
             if (t_live > t0) {
-              if (t_live >= t0 + 16 && t_live - h0 >= 16)
-                ___atomic_word_store(ct_p, ___FIX(t_live), 0);
-              t0 = t_live;
+              if (t_live >= 448) {
+                ___atomic_word_store(ct_p, ___FIX(448), 0);
+                t0 = 448;
+              } else {
+                if (t_live >= t0 + 16 && t_live - h0 >= 16)
+                  ___atomic_word_store(ct_p, ___FIX(t_live), 0);
+                t0 = t_live;
+              }
             }
             if (h0 >= t0) {
               out = ___UNB2;
               break;
             }
           }
-          {
-            ___WORD h;
-            if (t0 > h0 && (t0 - h0) <= 2) {
-              ___WORD prev_h = ___atomic_word_cas(ht_p, ___FIX(h0), ___FIX(h0 + 1), 0);
-              if (___EXPECT_FALSE(prev_h != ___FIX(h0)))
-                break;
-              h = h0;
-            } else {
-              h = ___INT(___atomic_uword_fetch_add(ht_p, ___FIX(1), 0));
-              if (___EXPECT_FALSE(h >= 448))
-                break;
-            }
-            {
-              ___WORD phys = 48 + ((h & 15) * 28) + (h >> 4);
-              ___WORD *slot_ptr = &svec[phys];
-              /* Single acquire load establishes release->acquire happens-before
-               * directly on the published fast path without a redundant second load. */
-              ___SCMOBJ val = ___gc_atomic_slot_load(slot_ptr, 1);
-              if (___EXPECT_TRUE(val != ___UNB2 && val != ___DELETED)) {
-                /* Clear slot before cold SATB check so slot_ptr dies before the
-                 * call boundary (zero stack spill on fast path); safe with
-                 * interrupts disabled since no safepoint occurs before shading. */
-                ___atomic_word_store(___CAST(___VOLATILE ___WORD*, slot_ptr), ___CAST(___WORD, ___DELETED), 0);
-                if (___EXPECT_FALSE(___ps->mem.satb_active_ != 0) && ___MEM_ALLOCATED(val))
-                  ___EXT(___gc_satb_barrier_val)(___ps, val);
-                out = val;
-                break;
-              }
-              if (val == ___UNB2) {
-                out = lfq_deq_await_slot_slow(___ps, slot_ptr);
-                break;
-              }
-            }
+          if (t0 > h0 && (t0 - h0) <= 2) {
+            ___WORD prev_h = ___atomic_word_cas(ht_p, ___FIX(h0), ___FIX(h0 + 1), 0);
+            if (___EXPECT_FALSE(prev_h != ___FIX(h0)))
+              break;
+            h = h0;
+          } else {
+            h = ___INT(___atomic_uword_fetch_add(ht_p, ___FIX(1), 0));
+            if (___EXPECT_FALSE(h >= 448))
+              break;
+          }
+        }
+        {
+          ___WORD phys = 48 + ((h & 15) * 28) + (h >> 4);
+          ___WORD *slot_ptr = &svec[phys];
+          /* Single acquire load establishes release->acquire happens-before
+           * directly on the published fast path without a redundant second load. */
+          ___SCMOBJ val = ___gc_atomic_slot_load(slot_ptr, 1);
+          if (___EXPECT_TRUE(val != ___UNB2 && val != ___DELETED)) {
+            /* Clear slot before cold SATB check so slot_ptr dies before the
+             * call boundary (zero stack spill on fast path); safe with
+             * interrupts disabled since no safepoint occurs before shading. */
+            ___atomic_word_store(___CAST(___VOLATILE ___WORD*, slot_ptr), ___CAST(___WORD, ___DELETED), 0);
+            if (___EXPECT_FALSE(___ps->mem.satb_active_ != 0) && ___MEM_ALLOCATED(val))
+              ___EXT(___gc_satb_barrier_val)(___ps, val);
+            out = val;
+            break;
+          }
+          if (val == ___UNB2) {
+            out = lfq_deq_await_slot_slow(___ps, slot_ptr);
+            break;
           }
         }
       } while (0);
@@ -672,9 +682,14 @@ static ___CONC_NOINLINE void ct_fixnum_fill_nonnursery
                     if (h0 + 2 >= t0) {
                       ___WORD t_live = ___INT(___atomic_word_load(tt_p, 0));
                       if (t_live > t0) {
-                        if (t_live >= t0 + 16 && t_live - h0 >= 16)
-                          ___atomic_word_store(ct_p, ___FIX(t_live), 0);
-                        t0 = t_live;
+                        if (t_live >= 448) {
+                          ___atomic_word_store(ct_p, ___FIX(448), 0);
+                          t0 = 448;
+                        } else {
+                          if (t_live >= t0 + 16 && t_live - h0 >= 16)
+                            ___atomic_word_store(ct_p, ___FIX(t_live), 0);
+                          t0 = t_live;
+                        }
                       }
                       if (h0 >= t0) {
                         ___RESULT = ___UNB2;
