@@ -103,41 +103,6 @@
   (pctx-eh       %tc-pctx-eh       %tc-pctx-eh-set!)
   (pctx-dw       %tc-pctx-dw       %tc-pctx-dw-set!))
 
-(define (%st-mc st)                    (##unchecked-structure-ref st 1 #f #f))
-(define (%st-mc-set! st v)             (##unchecked-structure-set! st v 1 #f #f))
-(define (%st-marks st)                 (##unchecked-structure-ref st 2 #f #f))
-(define (%st-marks-set! st v)          (##unchecked-structure-set! st v 2 #f #f))
-(define (%st-barriers st)              (##unchecked-structure-ref st 3 #f #f))
-(define (%st-barriers-set! st v)       (##unchecked-structure-set! st v 3 #f #f))
-(define (%st-handlers st)              (##unchecked-structure-ref st 4 #f #f))
-(define (%st-handlers-set! st v)       (##unchecked-structure-set! st v 4 #f #f))
-(define (%st-eh-outer-denv st)         (##unchecked-structure-ref st 7 #f #f))
-(define (%st-eh-outer-denv-set! st v)  (##unchecked-structure-set! st v 7 #f #f))
-(define (%st-eh-outer-proc st)         (##unchecked-structure-ref st 8 #f #f))
-(define (%st-eh-outer-proc-set! st v)  (##unchecked-structure-set! st v 8 #f #f))
-(define (%st-eh-tramp-denv st)         (##unchecked-structure-ref st 9 #f #f))
-(define (%st-eh-tramp-denv-set! st v)  (##unchecked-structure-set! st v 9 #f #f))
-(define (%st-eh-tramp-proc st)         (##unchecked-structure-ref st 10 #f #f))
-(define (%st-eh-tramp-proc-set! st v)  (##unchecked-structure-set! st v 10 #f #f))
-(define (%st-pctx-eh st)               (##unchecked-structure-ref st 11 #f #f))
-(define (%st-pctx-eh-set! st v)        (##unchecked-structure-set! st v 11 #f #f))
-(define (%st-pctx-dw st)               (##unchecked-structure-ref st 12 #f #f))
-(define (%st-pctx-dw-set! st v)        (##unchecked-structure-set! st v 12 #f #f))
-
-(define (%pf-kind pf)                  (##unchecked-structure-ref pf 1 #f #f))
-(define (%pf-tag pf)                   (##unchecked-structure-ref pf 2 #f #f))
-(define (%pf-handler pf)               (##unchecked-structure-ref pf 3 #f #f))
-(define (%pf-handler-set! pf v)        (##unchecked-structure-set! pf v 3 #f #f))
-(define (%pf-escape-k pf)              (##unchecked-structure-ref pf 4 #f #f))
-(define (%pf-escape-k-set! pf v)       (##unchecked-structure-set! pf v 4 #f #f))
-(define (%pf-marks pf)                 (##unchecked-structure-ref pf 5 #f #f))
-(define (%pf-barriers pf)              (##unchecked-structure-ref pf 6 #f #f))
-(define (%pf-handlers pf)              (##unchecked-structure-ref pf 7 #f #f))
-(define (%pf-eh-scope pf)              (##unchecked-structure-ref pf 8 #f #f))
-(define (%pf-eh-scope-set! pf v)       (##unchecked-structure-set! pf v 8 #f #f))
-(define (%pf-unwind-hook pf)           (##unchecked-structure-ref pf 9 #f #f))
-(define (%pf-unwind-hook-set! pf v)    (##unchecked-structure-set! pf v 9 #f #f))
-
 (define (%tc-alloc-slow!)
   (declare (not inline))
   (let ((fresh (%make-tc-state '() '() '() '() #f #f #f #f #f #f #f #f)))
@@ -148,8 +113,7 @@
   (%tc-fast))
 
 (define (%mc-same-dynwind? cont)
-  (eq? (macro-denv-dynwind (macro-thread-denv (macro-current-thread)))
-       (macro-denv-dynwind (##continuation-denv cont))))
+  (%mc-same-dynwind-fast? cont))
 
 ;;;----------------------------------------------------------------------------
 ;;; Continuation Mark Sets
@@ -235,21 +199,6 @@
        __atomic_load_n(&___f[5], __ATOMIC_ACQUIRE));"
     cell)
    (##unchecked-structure-ref cell 5 #f #f)))
-
-(define (%osc-kind-fast c)      (##unchecked-structure-ref c 2 #f #f))
-(define (%osc-sub-k-fast c)     (##unchecked-structure-ref c 3 #f #f))
-(define (%osc-sub-k-set! c v)   (##unchecked-structure-set! c v 3 #f #f))
-(define (%osc-prefix-fast c)    (##unchecked-structure-ref c 4 #f #f))
-(define (%osc-prefix-set! c v)  (##unchecked-structure-set! c v 4 #f #f))
-(define (%osc-marks-fast c)     (##unchecked-structure-ref c 5 #f #f))
-(define (%osc-marks-set! c v)   (##unchecked-structure-set! c v 5 #f #f))
-(define (%osc-barriers-fast c)  (##unchecked-structure-ref c 6 #f #f))
-(define (%osc-barriers-set! c v)(##unchecked-structure-set! c v 6 #f #f))
-(define (%osc-handlers-fast c)  (##unchecked-structure-ref c 7 #f #f))
-(define (%osc-handlers-set! c v)(##unchecked-structure-set! c v 7 #f #f))
-(define (%osc-tag-fast c)       (##unchecked-structure-ref c 8 #f #f))
-(define (%osc-denv-delta-fast c) (##unchecked-structure-ref c 9 #f #f))
-(define (%osc-denv-delta-set! c v) (##unchecked-structure-set! c v 9 #f #f))
 
 ;; Clear captured continuation/frame/mark/handler/denv-delta heap references
 ;; from an exclusively consumed one-shot cell with SATB-safe atomic release

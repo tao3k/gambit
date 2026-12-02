@@ -275,7 +275,7 @@
     (if (not (or (eq? h %DEFAULT-PROMPT-HANDLER) (procedure? h)))
         (error "call-with-continuation-prompt: expected handler procedure or #f" handler))
     (let ((cur-eh (macro-current-exception-handler)))
-      (if (%mc-eh-trampoline? cur-eh)
+      (if (%mc-eh-trampoline-fast? cur-eh)
           (##continuation-capture %prompt-cont! proc tag h)
           (##continuation-capture %prompt-cont-scoped! proc tag h)))))
 
@@ -352,7 +352,7 @@
   (let ((escape-k (%pf-escape-k pframe))
         (handler (%pf-handler pframe)))
     (if (%tc-rewind-escape st) (%tc-rewind-escape-set! st #f))
-    (if (%mc-same-dynwind? escape-k)
+    (if (%mc-same-dynwind-fast? escape-k)
         (begin
           (%st-mc-set! st rest)
           (%st-restore-mbh! st (%pf-marks pframe) (%pf-barriers pframe) (%pf-handlers pframe))
@@ -385,7 +385,7 @@
         (##continuation-graft
          escape-k
          (lambda ()
-           (let ((st2 (%tc-current)))
+           (let ((st2 (%tc-fast)))
              (%st-mc-set! st2 rest)
              (%st-marks-set! st2 (%pf-marks pframe))
              (%st-barriers-set! st2 (%pf-barriers pframe))
@@ -438,30 +438,64 @@
 (define (call-with-continuation-barrier thunk)
   (if (not (procedure? thunk))
       (error "call-with-continuation-barrier: expected procedure" thunk))
-  (let* ((st (%tc-current))
+  (let* ((st (%tc-fast))
+         (saved-barriers (%st-barriers st))
          (barrier-token (list 'continuation-barrier))
          (cur-eh (macro-current-exception-handler)))
-    (%st-barriers-set! st (cons barrier-token (%st-barriers st)))
-    (if (%mc-eh-trampoline? cur-eh)
-        (let ((res (thunk)))
-          (%pop-barrier-token! (%tc-current) barrier-token)
-          res)
-        (let ((entry-dw (macro-denv-dynwind (macro-thread-denv (macro-current-thread)))))
-          (macro-dynamic-bind
-           exception-handler
-           (%mc-make-cleanup-eh
-            cur-eh
-            entry-dw
-            (lambda ()
-              (let* ((cst (%tc-current))
-                     (saved (%st-barriers cst)))
-                (%pop-barrier-token! cst barrier-token)
-                saved))
-            (lambda (saved)
-              (%st-barriers-set! (%tc-current) saved)))
+    (%st-barriers-set! st (cons barrier-token saved-barriers))
+    (cond
+      ((%mc-eh-trampoline-fast? cur-eh)
+       (let ((res (thunk)))
+         (%pop-barrier-token! (%tc-fast) barrier-token)
+         res))
+      ((null? (%st-mc st))
+       ;; Zero-closure direct scoped top-level barrier entry: installs cached
+       ;; trampoline `tdenv` without `##dynamic-env-bind` (preserving `denv.local`
+       ;; parameter cache coherence) and records `entry-dw` in `gframe.tag`
+       ;; while keeping `gframe.escape-k = #f`.
+       (let* ((thr (macro-current-thread))
+              (cur-denv (macro-thread-denv thr))
+              (entry-dw (macro-denv-dynwind cur-denv))
+              (tdenv (%mc-ensure-tramp-denv-fast st cur-denv cur-eh))
+              (tramp (%st-eh-tramp-proc st))
+              (gframe (%make-mc-frame-9 'unwind-guard
+                                        entry-dw
+                                        #t
+                                        #f
+                                        (%st-marks st)
+                                        saved-barriers
+                                        (%st-handlers st)
+                                        tramp
+                                        #f)))
+         (macro-thread-denv-set! thr tdenv)
+         (%st-mc-set! st (cons gframe '()))
+         (let ((res (thunk)))
+           (let ((cst (%tc-fast)))
+             (%pop-barrier-token! cst barrier-token)
+             (%remove-mc-frame! cst gframe))
+           (let* ((thr2 (macro-current-thread))
+                  (d2 (macro-thread-denv thr2)))
+             (if (eq? d2 tdenv)
+                 (macro-thread-denv-set! thr2 cur-denv)
+                 (macro-thread-denv-set! thr2 (macro-denv-set d2 exception-handler cur-eh))))
+           res)))
+      (else
+       (let ((entry-dw (macro-denv-dynwind (macro-thread-denv (macro-current-thread)))))
+         (macro-dynamic-bind
+          exception-handler
+          (%mc-make-cleanup-eh
+           cur-eh
+           entry-dw
            (lambda ()
-             (let ((res (thunk)))
-               (%pop-barrier-token! (%tc-current) barrier-token)
-               res)))))))
+             (let* ((cst (%tc-fast))
+                    (saved (%st-barriers cst)))
+               (%pop-barrier-token! cst barrier-token)
+               saved))
+           (lambda (saved)
+             (%st-barriers-set! (%tc-fast) saved)))
+          (lambda ()
+            (let ((res (thunk)))
+              (%pop-barrier-token! (%tc-fast) barrier-token)
+              res))))))))
 
 ;;;============================================================================

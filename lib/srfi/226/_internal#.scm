@@ -80,6 +80,26 @@
   %pf-eh-scope-set!
   %pf-unwind-hook
   %pf-unwind-hook-set!
+  %osc-kind-fast
+  %osc-sub-k-fast
+  %osc-sub-k-set!
+  %osc-prefix-fast
+  %osc-prefix-set!
+  %osc-marks-fast
+  %osc-marks-set!
+  %osc-barriers-fast
+  %osc-barriers-set!
+  %osc-handlers-fast
+  %osc-handlers-set!
+  %osc-tag-fast
+  %osc-denv-delta-fast
+  %osc-denv-delta-set!
+  %ms-frames-fast
+  %ms-prompts-fast
+  %mc-eh-trampoline-fast?
+  %mc-same-dynwind-fast?
+  %mc-ensure-tramp-denv-fast
+  %list-prefix-until-fast
   %make-mark-set-2
   %make-mark-set
   %mark-set-frames
@@ -102,20 +122,6 @@
   %osc-load-state-seq
   %osc-load-prefix-acq
   %osc-load-marks-acq
-  %osc-kind-fast
-  %osc-sub-k-fast
-  %osc-sub-k-set!
-  %osc-prefix-fast
-  %osc-prefix-set!
-  %osc-marks-fast
-  %osc-marks-set!
-  %osc-barriers-fast
-  %osc-barriers-set!
-  %osc-handlers-fast
-  %osc-handlers-set!
-  %osc-tag-fast
-  %osc-denv-delta-fast
-  %osc-denv-delta-set!
   %osc-clear-consumed!
   %mc-relativize-prefix-denv
   %mc-pack-denv-delta
@@ -131,8 +137,8 @@
   %make-mc-eh-trampoline
   %mc-eh-trampoline-code
   %mc-ensure-tramp-denv-slow
-  %mc-ensure-tramp-denv-fast
-  %mc-unwind-and-raise!))
+  %mc-unwind-and-raise!
+  %remove-mc-frame!))
 
 (##namespace ("srfi/226/prompt#"
   %default-prompt-handler
@@ -209,10 +215,90 @@
   %immediate-mark-dispatch-default-f
   %immediate-mark-dispatch))
 
-;; Guaranteed-inline hot-path macros shared across the single `(block)` unit.
+;; Guaranteed-inline 1-instruction structure slot macros & hot-path guards
+;; shared across the single `(block)` compilation unit (bypasses Gambit's
+;; per-caller inlining budget without affecting exported ABI procedures).
+(##define-macro (%st-mc st)                   `(##unchecked-structure-ref ,st 1 #f #f))
+(##define-macro (%st-mc-set! st v)            `(##unchecked-structure-set! ,st ,v 1 #f #f))
+(##define-macro (%st-marks st)                `(##unchecked-structure-ref ,st 2 #f #f))
+(##define-macro (%st-marks-set! st v)         `(##unchecked-structure-set! ,st ,v 2 #f #f))
+(##define-macro (%st-barriers st)             `(##unchecked-structure-ref ,st 3 #f #f))
+(##define-macro (%st-barriers-set! st v)      `(##unchecked-structure-set! ,st ,v 3 #f #f))
+(##define-macro (%st-handlers st)             `(##unchecked-structure-ref ,st 4 #f #f))
+(##define-macro (%st-handlers-set! st v)      `(##unchecked-structure-set! ,st ,v 4 #f #f))
+(##define-macro (%st-eh-outer-denv st)        `(##unchecked-structure-ref ,st 7 #f #f))
+(##define-macro (%st-eh-outer-denv-set! st v) `(##unchecked-structure-set! ,st ,v 7 #f #f))
+(##define-macro (%st-eh-outer-proc st)        `(##unchecked-structure-ref ,st 8 #f #f))
+(##define-macro (%st-eh-outer-proc-set! st v) `(##unchecked-structure-set! ,st ,v 8 #f #f))
+(##define-macro (%st-eh-tramp-denv st)        `(##unchecked-structure-ref ,st 9 #f #f))
+(##define-macro (%st-eh-tramp-denv-set! st v) `(##unchecked-structure-set! ,st ,v 9 #f #f))
+(##define-macro (%st-eh-tramp-proc st)        `(##unchecked-structure-ref ,st 10 #f #f))
+(##define-macro (%st-eh-tramp-proc-set! st v) `(##unchecked-structure-set! ,st ,v 10 #f #f))
+(##define-macro (%st-pctx-eh st)              `(##unchecked-structure-ref ,st 11 #f #f))
+(##define-macro (%st-pctx-eh-set! st v)       `(##unchecked-structure-set! ,st ,v 11 #f #f))
+(##define-macro (%st-pctx-dw st)              `(##unchecked-structure-ref ,st 12 #f #f))
+(##define-macro (%st-pctx-dw-set! st v)       `(##unchecked-structure-set! ,st ,v 12 #f #f))
+
+(##define-macro (%pf-kind pf)                 `(##unchecked-structure-ref ,pf 1 #f #f))
+(##define-macro (%pf-tag pf)                  `(##unchecked-structure-ref ,pf 2 #f #f))
+(##define-macro (%pf-handler pf)              `(##unchecked-structure-ref ,pf 3 #f #f))
+(##define-macro (%pf-handler-set! pf v)       `(##unchecked-structure-set! ,pf ,v 3 #f #f))
+(##define-macro (%pf-escape-k pf)             `(##unchecked-structure-ref ,pf 4 #f #f))
+(##define-macro (%pf-escape-k-set! pf v)      `(##unchecked-structure-set! ,pf ,v 4 #f #f))
+(##define-macro (%pf-marks pf)                `(##unchecked-structure-ref ,pf 5 #f #f))
+(##define-macro (%pf-barriers pf)             `(##unchecked-structure-ref ,pf 6 #f #f))
+(##define-macro (%pf-handlers pf)             `(##unchecked-structure-ref ,pf 7 #f #f))
+(##define-macro (%pf-eh-scope pf)             `(##unchecked-structure-ref ,pf 8 #f #f))
+(##define-macro (%pf-eh-scope-set! pf v)      `(##unchecked-structure-set! ,pf ,v 8 #f #f))
+(##define-macro (%pf-unwind-hook pf)          `(##unchecked-structure-ref ,pf 9 #f #f))
+(##define-macro (%pf-unwind-hook-set! pf v)   `(##unchecked-structure-set! ,pf ,v 9 #f #f))
+
+(##define-macro (%osc-kind-fast c)            `(##unchecked-structure-ref ,c 2 #f #f))
+(##define-macro (%osc-sub-k-fast c)           `(##unchecked-structure-ref ,c 3 #f #f))
+(##define-macro (%osc-sub-k-set! c v)         `(##unchecked-structure-set! ,c ,v 3 #f #f))
+(##define-macro (%osc-prefix-fast c)          `(##unchecked-structure-ref ,c 4 #f #f))
+(##define-macro (%osc-prefix-set! c v)        `(##unchecked-structure-set! ,c ,v 4 #f #f))
+(##define-macro (%osc-marks-fast c)           `(##unchecked-structure-ref ,c 5 #f #f))
+(##define-macro (%osc-marks-set! c v)         `(##unchecked-structure-set! ,c ,v 5 #f #f))
+(##define-macro (%osc-barriers-fast c)        `(##unchecked-structure-ref ,c 6 #f #f))
+(##define-macro (%osc-barriers-set! c v)      `(##unchecked-structure-set! ,c ,v 6 #f #f))
+(##define-macro (%osc-handlers-fast c)        `(##unchecked-structure-ref ,c 7 #f #f))
+(##define-macro (%osc-handlers-set! c v)      `(##unchecked-structure-set! ,c ,v 7 #f #f))
+(##define-macro (%osc-tag-fast c)             `(##unchecked-structure-ref ,c 8 #f #f))
+(##define-macro (%osc-denv-delta-fast c)      `(##unchecked-structure-ref ,c 9 #f #f))
+(##define-macro (%osc-denv-delta-set! c v)    `(##unchecked-structure-set! ,c ,v 9 #f #f))
+
+(##define-macro (%ms-frames-fast ms)          `(##unchecked-structure-ref ,ms 1 #f #f))
+(##define-macro (%ms-prompts-fast ms)         `(##unchecked-structure-ref ,ms 2 #f #f))
+
 (##define-macro (%tc-fast)
   `(or (macro-thread-control-state (macro-current-thread))
        (%tc-alloc-slow!)))
+
+(##define-macro (%mc-eh-trampoline-fast? proc)
+  (let ((p (##gensym)))
+    `(let ((,p ,proc))
+       (and (##closure? ,p)
+            (##eq? (##closure-code ,p) %mc-eh-trampoline-code)))))
+
+(##define-macro (%mc-same-dynwind-fast? cont)
+  `(eq? (macro-denv-dynwind (macro-thread-denv (macro-current-thread)))
+        (macro-denv-dynwind (##continuation-denv ,cont))))
+
+(##define-macro (%mc-ensure-tramp-denv-fast st cur-denv cur-eh)
+  (let ((s (##gensym)) (cd (##gensym)) (ce (##gensym)))
+    `(let ((,s ,st) (,cd ,cur-denv) (,ce ,cur-eh))
+       (if (and (eq? ,cd (%st-eh-outer-denv ,s))
+                (eq? ,ce (%st-eh-outer-proc ,s)))
+           (%st-eh-tramp-denv ,s)
+           (%mc-ensure-tramp-denv-slow ,s ,cd ,ce)))))
+
+(##define-macro (%list-prefix-until-fast xs stop-tail)
+  (let ((x (##gensym)) (st (##gensym)))
+    `(let ((,x ,xs) (,st ,stop-tail))
+       (if (eq? ,x ,st)
+           '()
+           (%list-prefix-until-slow ,x ,st)))))
 
 (##define-macro (%st-restore-mbh! st m b h)
   (let ((s (##gensym)) (mv (##gensym)) (bv (##gensym)) (hv (##gensym)))

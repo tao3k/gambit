@@ -642,6 +642,101 @@
       (test-equal '(inner outer) (continuation-mark-set->list ms k1 ta))
       (test-equal '(inner)       (continuation-mark-set->list ms k1 tb)))))
 
-;;;============================================================================
+;; Top-level direct scoped marks & barriers: transactional dynamic-wind unwind,
+;; continuable exception restoration, multiple values, tail replacement, and
+;; zero-allocation `continuation-mark-set-first` with `#f` + prompt tag stop.
+(let ((k1 (make-continuation-mark-key 'top-k1))
+      (k2 (make-continuation-mark-key 'top-k2))
+      (t1 (make-continuation-prompt-tag 'top-t1))
+      (log '()))
+  ;; 1. Top-level with-continuation-mark + inner dynamic-wind + escaping exception:
+  ;;    mark stays visible inside after-thunk, popped before outer catcher runs.
+  (test-equal 'caught
+    (with-exception-catcher
+     (lambda (e)
+       (set! log (cons (list 'catcher e (continuation-mark-set-first #f k1 'none)) log))
+       'caught)
+     (lambda ()
+       (with-continuation-mark k1 'live
+         (dynamic-wind
+           (lambda () (set! log (cons 'before log)))
+           (lambda () (raise 'boom))
+           (lambda ()
+             (set! log (cons (list 'after (continuation-mark-set-first #f k1 'none)) log))))))))
+  (test-equal '((catcher boom none) (after live) before) log)
+  (test-equal 'none (continuation-mark-set-first #f k1 'none))
+
+  ;; 2. Top-level with-continuation-mark + continuable with-exception-handler:
+  ;;    handler sees clean outer marks; returning restores live mark intact.
+  (let ((seen-in-eh #f))
+    (test-equal '(resumed . live)
+      (with-exception-handler
+       (lambda (e)
+         (set! seen-in-eh (continuation-mark-set-first #f k1 'outer-none))
+         'resumed)
+       (lambda ()
+         (with-continuation-mark k1 'live
+           (let ((v (raise 'ping)))
+             (cons v (continuation-mark-set-first #f k1 'missing)))))))
+    (test-equal 'outer-none seen-in-eh)
+    (test-equal 'none (continuation-mark-set-first #f k1 'none)))
+
+  ;; 3. Top-level with-continuation-mark multiple values & 10,000-deep tail replacement
+  (call-with-values
+    (lambda () (with-continuation-mark k1 'mv (values 10 20 30)))
+    (lambda (a b c) (test-equal '(10 20 30) (list a b c))))
+  (test-equal 9999
+    (with-continuation-mark k1 0
+      (let lp ((i 0))
+        (if (< i 10000)
+            (with-continuation-mark k1 i (lp (+ i 1)))
+            (continuation-mark-set-first #f k1 -1)))))
+  (test-equal 'none (continuation-mark-set-first #f k1 'none))
+
+  ;; 4. Top-level call-with-continuation-barrier: escaping exception unwinds inner
+  ;;    dynamic-wind before popping barrier, continuable exception preserves barrier,
+  ;;    and multiple values pass through intact.
+  (let ((blog '()))
+    (test-equal 'bcaught
+      (with-exception-catcher
+       (lambda (e) 'bcaught)
+       (lambda ()
+         (call-with-continuation-barrier
+          (lambda ()
+            (dynamic-wind
+              (lambda () (set! blog (cons 'b-before blog)))
+              (lambda () (raise 'b-boom))
+              (lambda () (set! blog (cons 'b-after blog)))))))))
+    (test-equal '(b-after b-before) blog))
+  (call-with-values
+    (lambda () (call-with-continuation-barrier (lambda () (values 1 2))))
+    (lambda (a b) (test-equal '(1 2) (list a b))))
+  (let ((captured #f))
+    (test-equal 'cont-ok
+      (with-exception-handler
+       (lambda (e) 'cont-ok)
+       (lambda ()
+         (call-with-continuation-barrier
+          (lambda ()
+            (let ((r (raise 'c-ping)))
+              ;; Barrier must still be live on st.barriers after continuable return
+              (call/1cc (lambda (k) (set! captured k) r))))))))
+    (test-equal #t
+      (with-exception-catcher
+       (lambda (e) #t)
+       (lambda () (captured 'reenter) #f))))
+
+  ;; 5. Zero-allocation (continuation-mark-set-first #f key default tag) stops at tag prompt
+  (with-continuation-mark k1 'outer-v
+    (with-continuation-mark k2 'outer-k2
+      (call-with-continuation-prompt
+       (lambda ()
+         (test-equal 'none (continuation-mark-set-first #f k1 'none t1))
+         (test-equal 'none (continuation-mark-set-first #f k2 'none t1))
+         (with-continuation-mark k1 'inner-v
+           (begin
+             (test-equal 'inner-v (continuation-mark-set-first #f k1 'none t1))
+             (test-equal 'none    (continuation-mark-set-first #f k2 'none t1)))))
+       t1))))
 
 ;;;============================================================================

@@ -53,7 +53,7 @@
               (else (loop (cdr cur))))))))
 
 (define (%mark-pop-frame res)
-  (let* ((st (%tc-current))
+  (let* ((st (%tc-fast))
          (ms (%st-marks st)))
     (if (pair? ms)
         (%st-marks-set! st (cdr ms)))
@@ -65,7 +65,7 @@
   (%mark-pop-frame (thunk)))
 
 (define (%mark-dispatch caller-r0 kv thunk)
-  (let* ((st (%tc-current))
+  (let* ((st (%tc-fast))
          (ms (%st-marks st))
          (key (car kv))
          (val (cdr kv)))
@@ -77,29 +77,59 @@
                  (cdr ms)))
           (thunk))
         (let ((cur-eh (macro-current-exception-handler)))
-          (if (%mc-eh-trampoline? cur-eh)
-              (let () (declare (inlining-limit 0)) (%mark-push-and-run! st ms kv (list kv) thunk))
-              (let ((entry-dw (macro-denv-dynwind (macro-thread-denv (macro-current-thread)))))
-                (macro-dynamic-bind
-                 exception-handler
-                 (%mc-make-cleanup-eh
-                  cur-eh
-                  entry-dw
-                  (lambda ()
-                    (let* ((cst (%tc-current))
-                           (saved (%st-marks cst))
-                           (rest (%pop-mark-frame-by-id saved kv)))
-                      (%st-marks-set! cst rest)
-                      saved))
-                  (lambda (saved)
-                    (%st-marks-set! (%tc-current) saved)))
+          (cond
+            ((%mc-eh-trampoline-fast? cur-eh)
+             (let () (declare (inlining-limit 0)) (%mark-push-and-run! st ms kv (list kv) thunk)))
+            ((null? (%st-mc st))
+             ;; Zero-closure direct scoped top-level mark entry (0 ##dynamic-env-bind,
+             ;; 0 denv-cache1/2/3 writes, preserves tail-call %mark-pop-ra).
+             (let* ((thr (macro-current-thread))
+                    (cur-denv (macro-thread-denv thr))
+                    (entry-dw (macro-denv-dynwind cur-denv))
+                    (tdenv (%mc-ensure-tramp-denv-fast st cur-denv cur-eh))
+                    (tramp (%st-eh-tramp-proc st))
+                    (gframe (%make-mc-frame-9 'unwind-guard
+                                              entry-dw
+                                              #t
+                                              #f
+                                              ms
+                                              (%st-barriers st)
+                                              (%st-handlers st)
+                                              tramp
+                                              #f)))
+               (macro-thread-denv-set! thr tdenv)
+               (%st-mc-set! st (cons gframe '()))
+               (let ((res (let () (declare (inlining-limit 0))
+                            (%mark-push-and-run! st ms kv (list kv) thunk))))
+                 (%remove-mc-frame! (%tc-fast) gframe)
+                 (let* ((thr2 (macro-current-thread))
+                        (d2 (macro-thread-denv thr2)))
+                   (if (eq? d2 tdenv)
+                       (macro-thread-denv-set! thr2 cur-denv)
+                       (macro-thread-denv-set! thr2 (macro-denv-set d2 exception-handler cur-eh))))
+                 res)))
+            (else
+             (let ((entry-dw (macro-denv-dynwind (macro-thread-denv (macro-current-thread)))))
+               (macro-dynamic-bind
+                exception-handler
+                (%mc-make-cleanup-eh
+                 cur-eh
+                 entry-dw
                  (lambda ()
-                   (let () (declare (inlining-limit 0)) (%mark-push-and-run! st ms kv (list kv) thunk))))))))))
+                   (let* ((cst (%tc-fast))
+                          (saved (%st-marks cst))
+                          (rest (%pop-mark-frame-by-id saved kv)))
+                     (%st-marks-set! cst rest)
+                     saved))
+                 (lambda (saved)
+                   (%st-marks-set! (%tc-fast) saved)))
+                (lambda ()
+                  (let () (declare (inlining-limit 0)) (%mark-push-and-run! st ms kv (list kv) thunk)))))))))))
 
 (define (%marks-dispatch caller-r0 kvs thunk)
   (if (null? kvs)
       (thunk)
-      (let* ((st (%tc-current))
+      (let* ((st (%tc-fast))
              (ms (%st-marks st)))
         (if (and %mark-pop-ra (eq? caller-r0 %mark-pop-ra) (pair? ms))
             (let ((top (car ms)))
@@ -110,24 +140,52 @@
               (thunk))
             (let ((cur-eh (macro-current-exception-handler))
                   (merged (%alist-replace-many '() kvs)))
-              (if (%mc-eh-trampoline? cur-eh)
-                  (let () (declare (inlining-limit 0)) (%mark-push-and-run! st ms kvs merged thunk))
-                  (let ((entry-dw (macro-denv-dynwind (macro-thread-denv (macro-current-thread)))))
-                    (macro-dynamic-bind
-                     exception-handler
-                     (%mc-make-cleanup-eh
-                      cur-eh
-                      entry-dw
-                      (lambda ()
-                        (let* ((cst (%tc-current))
-                               (saved (%st-marks cst))
-                               (rest (%pop-mark-frame-by-id saved kvs)))
-                          (%st-marks-set! cst rest)
-                          saved))
-                      (lambda (saved)
-                        (%st-marks-set! (%tc-current) saved)))
+              (cond
+                ((%mc-eh-trampoline-fast? cur-eh)
+                 (let () (declare (inlining-limit 0)) (%mark-push-and-run! st ms kvs merged thunk)))
+                ((null? (%st-mc st))
+                 (let* ((thr (macro-current-thread))
+                        (cur-denv (macro-thread-denv thr))
+                        (entry-dw (macro-denv-dynwind cur-denv))
+                        (tdenv (%mc-ensure-tramp-denv-fast st cur-denv cur-eh))
+                        (tramp (%st-eh-tramp-proc st))
+                        (gframe (%make-mc-frame-9 'unwind-guard
+                                                  entry-dw
+                                                  #t
+                                                  #f
+                                                  ms
+                                                  (%st-barriers st)
+                                                  (%st-handlers st)
+                                                  tramp
+                                                  #f)))
+                   (macro-thread-denv-set! thr tdenv)
+                   (%st-mc-set! st (cons gframe '()))
+                   (let ((res (let () (declare (inlining-limit 0))
+                                (%mark-push-and-run! st ms kvs merged thunk))))
+                     (%remove-mc-frame! (%tc-fast) gframe)
+                     (let* ((thr2 (macro-current-thread))
+                            (d2 (macro-thread-denv thr2)))
+                       (if (eq? d2 tdenv)
+                           (macro-thread-denv-set! thr2 cur-denv)
+                           (macro-thread-denv-set! thr2 (macro-denv-set d2 exception-handler cur-eh))))
+                     res)))
+                (else
+                 (let ((entry-dw (macro-denv-dynwind (macro-thread-denv (macro-current-thread)))))
+                   (macro-dynamic-bind
+                    exception-handler
+                    (%mc-make-cleanup-eh
+                     cur-eh
+                     entry-dw
                      (lambda ()
-                       (let () (declare (inlining-limit 0)) (%mark-push-and-run! st ms kvs merged thunk)))))))))))
+                       (let* ((cst (%tc-fast))
+                              (saved (%st-marks cst))
+                              (rest (%pop-mark-frame-by-id saved kvs)))
+                         (%st-marks-set! cst rest)
+                         saved))
+                     (lambda (saved)
+                       (%st-marks-set! (%tc-fast) saved)))
+                    (lambda ()
+                      (let () (declare (inlining-limit 0)) (%mark-push-and-run! st ms kvs merged thunk))))))))))))
 
 (define (%call-with-continuation-mark key val thunk)
   (##tail-call-with-r0 %mark-dispatch (cons key val) thunk))
@@ -219,8 +277,8 @@
 ;; Slice a `continuation-mark-set`'s frames up to the nearest recorded
 ;; intermediate prompt matching `tag`, if any (SRFI 226 §Continuation Marks).
 (define (%mark-set-frames-for-tag ms tag)
-  (let ((prompts (%mark-set-prompts ms))
-        (frames (%mark-set-frames ms)))
+  (let ((prompts (%ms-prompts-fast ms))
+        (frames (%ms-frames-fast ms)))
     (if (null? prompts)
         frames
         (let ((hit (assq tag prompts)))
@@ -231,19 +289,23 @@
 (define (current-continuation-marks #!optional (tag %default-prompt-tag))
   (if (not (or (eq? tag %default-prompt-tag) (continuation-prompt-tag? tag)))
       (error "current-continuation-marks: expected continuation-prompt-tag" tag))
-  (let* ((st (%tc-current))
+  (let* ((st (%tc-fast))
          (mc (%st-mc st))
          (all-marks (%st-marks st)))
-    (if (and (pair? mc)
-             (eq? (%pf-kind (car mc)) 'prompt)
-             (eq? (%pf-tag (car mc)) tag))
-        (%make-mark-set (%list-prefix-until all-marks (%pf-marks (car mc))) '())
-        (let ((found (%mc-find-tail-slow mc tag)))
-          (if found
-              (%make-mark-set (%list-prefix-until all-marks (%pf-marks (cadr found)))
-                              (%collect-prompt-stops-live (car found) all-marks))
-              (%make-mark-set all-marks
-                              (%collect-prompt-stops-live mc all-marks)))))))
+    (cond
+      ((or (null? mc)
+           (and (eq? (%pf-kind (car mc)) 'unwind-guard) (null? (cdr mc))))
+       (%make-mark-set-2 all-marks '()))
+      ((and (eq? (%pf-kind (car mc)) 'prompt)
+            (eq? (%pf-tag (car mc)) tag))
+       (%make-mark-set-2 (%list-prefix-until-fast all-marks (%pf-marks (car mc))) '()))
+      (else
+       (let ((found (%mc-find-tail-slow mc tag)))
+         (if found
+             (%make-mark-set-2 (%list-prefix-until-fast all-marks (%pf-marks (cadr found)))
+                               (%collect-prompt-stops-live (car found) all-marks))
+             (%make-mark-set-2 all-marks
+                               (%collect-prompt-stops-live mc all-marks))))))))
 
 ;; Torn-free lock-free mark inspection for a continuation cell (concurrently
 ;; linearizable against one-shot consumption clearing).
@@ -347,33 +409,74 @@
                                      (tag %default-prompt-tag))
   (if (not (or (eq? tag %default-prompt-tag) (continuation-prompt-tag? tag)))
       (error "continuation-mark-set-first: expected continuation-prompt-tag" tag))
-  (let ((frames (if (continuation-mark-set? mark-set)
-                    (%mark-set-frames-for-tag mark-set tag)
-                    (%mark-set-frames-for-tag (continuation-marks mark-set tag) tag))))
-    (let loop ((fs frames))
-      (if (null? fs)
-          none-v
-          (let ((entry (assq key (cdar fs))))
-            (if entry
-                (cdr entry)
-                (loop (cdr fs))))))))
+  (cond
+    ((not mark-set)
+     ;; Zero-allocation live-stack scan up to the nearest `tag` prompt.
+     (let* ((st (%tc-fast))
+            (mc (%st-mc st))
+            (stop (cond
+                    ((or (null? mc)
+                         (and (eq? (%pf-kind (car mc)) 'unwind-guard) (null? (cdr mc))))
+                     '())
+                    ((and (eq? (%pf-kind (car mc)) 'prompt)
+                          (eq? (%pf-tag (car mc)) tag))
+                     (%pf-marks (car mc)))
+                    (else
+                     (let ((found (%mc-find-tail-slow mc tag)))
+                       (if found (%pf-marks (cadr found)) '()))))))
+       (let loop ((fs (%st-marks st)))
+         (if (or (null? fs) (eq? fs stop))
+             none-v
+             (let ((al (cdar fs)))
+               (if (and (pair? al) (eq? (caar al) key))
+                   (cdar al)
+                   (let ((entry (and (pair? al) (assq key (cdr al)))))
+                     (if entry (cdr entry) (loop (cdr fs))))))))))
+    ((continuation-mark-set? mark-set)
+     (let ((frames (if (null? (%ms-prompts-fast mark-set))
+                       (%ms-frames-fast mark-set)
+                       (%mark-set-frames-for-tag mark-set tag))))
+       (let loop ((fs frames))
+         (if (null? fs)
+             none-v
+             (let ((al (cdar fs)))
+               (if (and (pair? al) (eq? (caar al) key))
+                   (cdar al)
+                   (let ((entry (and (pair? al) (assq key (cdr al)))))
+                     (if entry (cdr entry) (loop (cdr fs))))))))))
+    (else
+     (let ((frames (%mark-set-frames-for-tag (continuation-marks mark-set tag) tag)))
+       (let loop ((fs frames))
+         (if (null? fs)
+             none-v
+             (let ((al (cdar fs)))
+               (if (and (pair? al) (eq? (caar al) key))
+                   (cdar al)
+                   (let ((entry (and (pair? al) (assq key (cdr al)))))
+                     (if entry (cdr entry) (loop (cdr fs))))))))))))
 
 (define (%immediate-mark-dispatch-default-f caller-r0 key proc)
-  (let* ((st (%tc-current))
+  (let* ((st (%tc-fast))
          (ms (%st-marks st)))
     (if (and %mark-pop-ra (eq? caller-r0 %mark-pop-ra) (pair? ms))
-        (let ((entry (assq key (cdar ms))))
-          (proc (if entry (cdr entry) #f)))
+        (let ((al (cdar ms)))
+          (if (and (pair? al) (eq? (caar al) key))
+              (proc (cdar al))
+              (let ((entry (and (pair? al) (assq key (cdr al)))))
+                (proc (if entry (cdr entry) #f)))))
         (proc #f))))
 
 (define (%immediate-mark-dispatch caller-r0 kd proc)
-  (let* ((st (%tc-current))
+  (let* ((st (%tc-fast))
          (ms (%st-marks st))
          (key (car kd))
          (default (cdr kd)))
     (if (and %mark-pop-ra (eq? caller-r0 %mark-pop-ra) (pair? ms))
-        (let ((entry (assq key (cdar ms))))
-          (proc (if entry (cdr entry) default)))
+        (let ((al (cdar ms)))
+          (if (and (pair? al) (eq? (caar al) key))
+              (proc (cdar al))
+              (let ((entry (and (pair? al) (assq key (cdr al)))))
+                (proc (if entry (cdr entry) default)))))
         (proc default))))
 
 (define (call-with-immediate-continuation-mark key proc #!optional (default #f))

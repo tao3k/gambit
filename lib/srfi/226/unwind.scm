@@ -233,8 +233,7 @@
     (##closure-code (%make-mc-eh-trampoline #f))))
 
 (define (%mc-eh-trampoline? proc)
-  (and (##closure? proc)
-       (##eq? (##closure-code proc) %mc-eh-trampoline-code)))
+  (%mc-eh-trampoline-fast? proc))
 
 (define (%mc-eh-trampoline-prev proc)
   (car (##closure-ref proc 1)))
@@ -249,14 +248,24 @@
     (%st-eh-tramp-proc-set! st tramp)
     tdenv))
 
-(define (%mc-ensure-tramp-denv-fast st cur-denv cur-eh)
-  (if (and (eq? cur-denv (%st-eh-outer-denv st))
-           (eq? cur-eh (%st-eh-outer-proc st)))
-      (%st-eh-tramp-denv st)
-      (%mc-ensure-tramp-denv-slow st cur-denv cur-eh)))
-
 (define (%mc-ensure-tramp-denv st cur-denv cur-eh)
   (%mc-ensure-tramp-denv-fast st cur-denv cur-eh))
+
+;; Remove an active guard frame from `st.mc` (O(1) top-hit fast path, zero alloc).
+(define (%remove-mc-frame! st frame)
+  (let ((mc (%st-mc st)))
+    (cond
+      ((null? mc) #!void)
+      ((eq? (car mc) frame)
+       (%st-mc-set! st (cdr mc)))
+      (else
+       (let loop ((cur (cdr mc)) (acc (list (car mc))))
+         (cond
+           ((null? cur) #!void)
+           ((eq? (car cur) frame)
+            (%st-mc-set! st (append (reverse acc) (cdr cur))))
+           (else
+            (loop (cdr cur) (cons (car cur) acc)))))))))
 
 (define (%mc-unwind-and-raise! exc box)
   (let* ((fallback-eh (car box))
@@ -298,7 +307,10 @@
                                   scope))
                              (f-ek (%pf-escape-k f))
                              (cur-dw (macro-denv-dynwind (macro-thread-denv (macro-current-thread))))
-                             (f-dw (and f-ek (macro-denv-dynwind (##continuation-denv f-ek)))))
+                             (f-dw (cond
+                                     (f-ek (macro-denv-dynwind (##continuation-denv f-ek)))
+                                     ((eq? kind 'unwind-guard) (%pf-tag f))
+                                     (else #f))))
                         (if (and f-dw
                                  (not (eq? cur-dw f-dw))
                                  (fx> (macro-dynwind-level cur-dw) (macro-dynwind-level f-dw))

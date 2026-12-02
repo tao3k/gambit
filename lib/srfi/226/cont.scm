@@ -18,10 +18,10 @@
 ;; `call-with-continuation-barrier`) so caller after-thunks observe pure caller
 ;; state and active continuation barriers remain enforced inside `sub-k`.
 (define (%composable-replay-1! caller-k cell v1)
-  (let* ((cst (%tc-current))
+  (let* ((cst (%tc-fast))
          (caller-denv (macro-thread-denv (macro-current-thread)))
          (cur-eh (macro-current-exception-handler))
-         (eh-scope (if (%mc-eh-trampoline? cur-eh) #f cur-eh))
+         (eh-scope (if (%mc-eh-trampoline-fast? cur-eh) #f cur-eh))
          (caller-mc (%st-mc cst))
          (caller-marks (%st-marks cst))
          (caller-barriers (%st-barriers cst))
@@ -30,7 +30,7 @@
          (cap-marks (%osc-marks-fast cell))
          (cap-handlers (%osc-handlers-fast cell))
          (denv-delta (%osc-denv-delta-fast cell))
-         (sub-k (%mc-rebase-cont-denv (%osc-sub-k-fast cell) denv-delta caller-denv))
+         (sub-k (%mc-rebase-cont-denv-fast (%osc-sub-k-fast cell) denv-delta caller-denv))
          (uframe (%make-mc-frame-9 'underflow
                                    #f
                                    #t
@@ -42,22 +42,22 @@
                                    #f)))
     (let* ((new-marks (if (null? cap-marks) caller-marks (append cap-marks caller-marks)))
            (new-handlers (if (null? cap-handlers) caller-handlers (append cap-handlers caller-handlers)))
-           (rprefix (%mc-rebase-prefix-denv!
-                     (%mc-rebase-prefix prefix
-                                        cap-marks new-marks caller-marks
-                                        '() caller-barriers caller-barriers
-                                        cap-handlers new-handlers caller-handlers)
-                     denv-delta
-                     caller-denv)))
-      (if (%mc-same-dynwind? sub-k)
+           (rprefix (if (null? prefix)
+                        '()
+                        (%mc-rebase-prefix-denv!
+                         (%mc-rebase-prefix prefix
+                                            cap-marks new-marks caller-marks
+                                            '() caller-barriers caller-barriers
+                                            cap-handlers new-handlers caller-handlers)
+                         denv-delta
+                         caller-denv))))
+      (if (%mc-same-dynwind-fast? sub-k)
           (begin
             (%st-mc-set! cst
                          (if (null? rprefix)
                              (cons uframe caller-mc)
                              (append rprefix (cons uframe caller-mc))))
-            (%st-marks-set! cst new-marks)
-            (%st-barriers-set! cst caller-barriers)
-            (%st-handlers-set! cst new-handlers)
+            (%st-restore-mbh! cst new-marks caller-barriers new-handlers)
             (if (pair? rprefix) (%mc-run-unwind-hooks! rprefix 'restore))
             (if (eq? v1 %ABSENT)
                 (##continuation-return sub-k)
@@ -103,7 +103,7 @@
          (caller-denv (macro-thread-denv (macro-current-thread)))
          (sub-k (%mc-rebase-cont-denv-fast raw-sub-k #f caller-denv))
          (cur-eh (macro-current-exception-handler))
-         (eh-scope (if (%mc-eh-trampoline? cur-eh) #f cur-eh))
+         (eh-scope (if (%mc-eh-trampoline-fast? cur-eh) #f cur-eh))
          (caller-mc (%st-mc cst))
          (caller-marks (%st-marks cst))
          (caller-barriers (%st-barriers cst))
@@ -117,7 +117,7 @@
                                    caller-handlers
                                    eh-scope
                                    #f)))
-    (if (%mc-same-dynwind? sub-k)
+    (if (%mc-same-dynwind-fast? sub-k)
         (begin
           (%st-mc-set! cst (cons uframe caller-mc))
           (##continuation-return sub-k v1))
@@ -634,8 +634,8 @@
                                        (%pf-barriers pframe)
                                        (%pf-handlers pframe))
                 '()))
-           (cap-marks (%list-prefix-until (%st-marks st) (%pf-marks pframe)))
-           (cap-handlers (%list-prefix-until (%st-handlers st) (%pf-handlers pframe))))
+           (cap-marks (%list-prefix-until-fast (%st-marks st) (%pf-marks pframe)))
+           (cap-handlers (%list-prefix-until-fast (%st-handlers st) (%pf-handlers pframe))))
       (if (and (null? rel-prefix) (null? cap-marks) (null? cap-handlers) (not denv-delta))
           (##continuation-capture %capture-composable-fast! proc)
           (let ((tmpl (%make-one-shot-cell %CONT-MULTISHOT-COW 'composable #f
@@ -744,7 +744,10 @@
                 (%osc-clear-consumed! cell)
                 (cond
                   ((eq? kind 'composable)
-                   (%invoke-composable-parts sub-k prefix marks handlers denv-delta v1 v2 v3 more))
+                   (if (and (null? prefix) (null? marks) (null? handlers) (not denv-delta)
+                            (not (eq? v1 %ABSENT)) (eq? v2 %ABSENT))
+                       (##continuation-capture %composable-oneshot-replay-1! sub-k v1)
+                       (%invoke-composable-parts sub-k prefix marks handlers denv-delta v1 v2 v3 more)))
                   ((eq? kind 'noncomp)
                    (if (and fast-pframe
                             (null? prefix) (null? marks) (null? barriers) (null? handlers)
@@ -1024,8 +1027,8 @@
                                        (%pf-barriers pframe)
                                        (%pf-handlers pframe))
                 '()))
-           (cap-marks (%list-prefix-until (%st-marks st) (%pf-marks pframe)))
-           (cap-handlers (%list-prefix-until (%st-handlers st) (%pf-handlers pframe))))
+           (cap-marks (%list-prefix-until-fast (%st-marks st) (%pf-marks pframe)))
+           (cap-handlers (%list-prefix-until-fast (%st-handlers st) (%pf-handlers pframe))))
       (if (and (null? rel-prefix) (null? cap-marks) (null? cap-handlers) (not denv-delta))
           (##continuation-capture %capture-1shot-comp-fast! proc)
           (let ((tmpl (%make-one-shot-cell %CONT-ONE-SHOT-LIVE 'composable #f
