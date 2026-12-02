@@ -139,7 +139,8 @@ static ___CONC_NOINLINE void ct_fixnum_fill_nonnursery
       ___GC_WRITE_BARRIER(___ps, nxt, &dp[len + 1], val);
     ___WORD_STORE_RELAXED(&dp[len + 1], ___CAST(___WORD, val));
   }
-}")
+}"
+  procedure-host)
  (begin))
 
 ;; 128-byte padded fixnum atomic counter (eliminates false sharing on Apple Silicon / x86)
@@ -203,6 +204,32 @@ static ___CONC_NOINLINE void ct_fixnum_fill_nonnursery
 (define (%values-ok r)
   (##values #t r))
 (declare (inline))
+
+;; Nursery bump-allocated 2-value (#t, r) fast path: keeps try-dequeue!/try-pop!/try-steal!
+;; single-label leaf procedure-hosts (zero cross-host %values-ok bounce, zero callee-saved
+;; prologue spills on empty or non-empty calls), falling back to %values-ok on nursery-full.
+(##define-macro (%try-values-ok r)
+  `(macro-if-c-compiled
+    (##c-code
+     "#if !defined(___GAMBIT_DEV_RESTORE_PROBE) && !defined(___GAMBIT_REST_OBSERVATION) && !defined(___USE_HANDLES)
+      {
+        ___UWORD hp_u = ___CAST(___UWORD, ___hp);
+        ___UWORD lim_u = ___CAST(___UWORD, ___ps->heap_limit);
+        if (___EXPECT_TRUE(hp_u < lim_u && (lim_u - hp_u) >= (2 + ___SUBTYPED_BODY) * ___WS)) {
+          ___BEGIN_ALLOC_VALUES(2UL)
+          ___ADD_VALUES_ELEM(0, ___TRU)
+          ___ADD_VALUES_ELEM(1, ___ARG1)
+          ___END_ALLOC_VALUES(2)
+          ___RESULT = ___GET_VALUES(2);
+        } else {
+          ___RESULT = ___FAL;
+        }
+      }
+      #else
+      ___RESULT = ___FAL;
+      #endif"
+     ,r)
+    #f))
 
 ;; Immutable pre-allocated empty multiple-values sentinel (zero heap allocation
 ;; on empty non-blocking pop/dequeue/steal polls).
@@ -544,42 +571,48 @@ static ___CONC_NOINLINE void ct_fixnum_fill_nonnursery
          * from CL0 ht_p FAA traffic): once latched at 448 (all producer tickets
          * issued), execute a single direct FAA on ht_p without a preceding
          * shared load that would downgrade M -> S across consumer cores. */
-        ___WORD t0 = ___INT(___atomic_word_load(ct_p, 0));
+        ___WORD t0_raw = ___atomic_word_load(ct_p, 0);
         ___WORD h;
-        if (t0 >= 448) {
-          h = ___INT(___atomic_uword_fetch_add(ht_p, ___FIX(1), 0));
-          if (___EXPECT_FALSE(h >= 448))
+        if (t0_raw >= ___FIX(448)) {
+          ___WORD h_raw = ___atomic_uword_fetch_add(ht_p, ___FIX(1), 0);
+          if (___EXPECT_FALSE(h_raw >= ___FIX(448)))
             break;
+          h = ___INT(h_raw);
         } else {
-          ___WORD h0 = ___INT(___atomic_word_load(ht_p, 0));
-          if (___EXPECT_FALSE(h0 >= 448))
+          ___WORD t0 = ___INT(t0_raw);
+          ___WORD h0_raw = ___atomic_word_load(ht_p, 0);
+          if (___EXPECT_FALSE(h0_raw >= ___FIX(448)))
             break;
-          if (h0 + 2 >= t0) {
-            ___WORD t_live = ___INT(___atomic_word_load(tt_p, 0));
-            if (t_live > t0) {
-              if (t_live >= 448) {
-                ___atomic_word_store(ct_p, ___FIX(448), 0);
-                t0 = 448;
-              } else {
-                if (t_live >= t0 + 16 && t_live - h0 >= 16)
-                  ___atomic_word_store(ct_p, ___FIX(t_live), 0);
-                t0 = t_live;
+          {
+            ___WORD h0 = ___INT(h0_raw);
+            if (h0 + 2 >= t0) {
+              ___WORD t_live = ___INT(___atomic_word_load(tt_p, 0));
+              if (t_live > t0) {
+                if (t_live >= 448) {
+                  ___atomic_word_store(ct_p, ___FIX(448), 0);
+                  t0 = 448;
+                } else {
+                  if (t_live >= t0 + 16 && t_live - h0 >= 16)
+                    ___atomic_word_store(ct_p, ___FIX(t_live), 0);
+                  t0 = t_live;
+                }
+              }
+              if (h0 >= t0) {
+                out = ___UNB2;
+                break;
               }
             }
-            if (h0 >= t0) {
-              out = ___UNB2;
-              break;
+            if (t0 > h0 && (t0 - h0) <= 2) {
+              ___WORD prev_h = ___atomic_word_cas(ht_p, h0_raw, h0_raw + ___FIX(1), 0);
+              if (___EXPECT_FALSE(prev_h != h0_raw))
+                break;
+              h = h0;
+            } else {
+              ___WORD h_raw = ___atomic_uword_fetch_add(ht_p, ___FIX(1), 0);
+              if (___EXPECT_FALSE(h_raw >= ___FIX(448)))
+                break;
+              h = ___INT(h_raw);
             }
-          }
-          if (t0 > h0 && (t0 - h0) <= 2) {
-            ___WORD prev_h = ___atomic_word_cas(ht_p, ___FIX(h0), ___FIX(h0 + 1), 0);
-            if (___EXPECT_FALSE(prev_h != ___FIX(h0)))
-              break;
-            h = h0;
-          } else {
-            h = ___INT(___atomic_uword_fetch_add(ht_p, ___FIX(1), 0));
-            if (___EXPECT_FALSE(h >= 448))
-              break;
           }
         }
         {
@@ -801,7 +834,7 @@ static ___CONC_NOINLINE void ct_fixnum_fill_nonnursery
         (cond
           ((%imm-sentinel-empty? r %lfq-empty) (macro-lf-queue-empty-ret q))
           ((%imm-sentinel-retry? r %lfq-retry) (%lfq-deq-retry! q hc))
-          (else (##values #t r))))
+          (else (or (%try-values-ok r) (%values-ok r)))))
       (%raise-bad-type (macro-type-lf-queue) lf-queue-try-dequeue! q)))
 
 (declare (not inline))
@@ -1063,22 +1096,20 @@ static ___CONC_NOINLINE void ct_fixnum_fill_nonnursery
       ___WORD t_peek = ___atomic_word_load(tp, 0);
       ___WORD b_peek = ___atomic_word_load(bp, 0);
       if (t_peek < b_peek) {
-        ___WORD t = ___INT(___atomic_word_load(tp, 4));
-        ___WORD b = ___INT(___atomic_word_load(bp, 4));
-        if (t < b) {
+        ___WORD t_raw = ___atomic_word_load(tp, 4);
+        ___WORD b_raw = ___atomic_word_load(bp, 4);
+        if (t_raw < b_raw) {
           ___WORD mask = ___INT(dqb[1]);
           ___WORD *svec = ___BODY_AS(dqb[3], ___tVECTOR);
-          ___SCMOBJ val = ___gc_atomic_slot_load(&svec[t & mask], 0);
-          ___WORD prev_t = ___atomic_word_cas(tp, ___FIX(t), ___FIX(t + 1), 4);
-          if (___EXPECT_TRUE(prev_t == ___FIX(t))) {
+          ___SCMOBJ val = ___gc_atomic_slot_load(&svec[___INT(t_raw) & mask], 0);
+          ___WORD prev_t = ___atomic_word_cas(tp, t_raw, t_raw + ___FIX(1), 4);
+          if (___EXPECT_TRUE(prev_t == t_raw)) {
             if (___ps->mem.cas_backoff_slot_ == tp &&
                 ___ps->mem.cas_backoff_streak_ > 1u)
               ___ps->mem.cas_backoff_streak_ >>= 1;
             res = val;
-          } else {
-            ___WORD pt = ___INT(prev_t);
-            if (pt < b && (b - pt) > 1)
-              res = ws_steal_retry_slow(___ps, svec, mask, tp, bp);
+          } else if (prev_t < b_raw && (b_raw - prev_t) > ___FIX(1)) {
+            res = ws_steal_retry_slow(___ps, svec, mask, tp, bp);
           }
         }
       }
@@ -1101,7 +1132,7 @@ static ___CONC_NOINLINE void ct_fixnum_fill_nonnursery
       (let ((r (%ws-pop-raw! dq %ws-empty)))
         (if (%imm-sentinel-empty? r %ws-empty)
             (macro-ws-deque-empty-ret dq)
-            (##values #t r)))
+            (or (%try-values-ok r) (%values-ok r))))
       (%raise-bad-type (macro-type-ws-deque) ws-deque-try-pop! dq)))
 
 ;; Concurrent thief FIFO steal from top. Returns (values #t val) or (values #f #f).
@@ -1111,7 +1142,7 @@ static ___CONC_NOINLINE void ct_fixnum_fill_nonnursery
       (let ((r (%ws-steal-raw! dq %ws-empty)))
         (if (%imm-sentinel-empty? r %ws-empty)
             (macro-ws-deque-empty-ret dq)
-            (%values-ok r)))
+            (or (%try-values-ok r) (%values-ok r))))
       (%raise-bad-type (macro-type-ws-deque) ws-deque-try-steal! dq)))
 
 ;; Zero-closure owner-only LIFO pop: returns popped item or `default` when empty.

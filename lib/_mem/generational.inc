@@ -1909,6 +1909,24 @@ ___HIDDEN void downgrade_minor_to_major(___processor_state ps)
 
 ___HIDDEN void scan_mature_object(___collector_worker *work, ___WORD *body, ___WORD head);
 
+static inline void scan_mature_object_fast
+   (___collector_worker *work,
+    ___WORD *body,
+    ___WORD head)
+{
+#ifndef ENABLE_CONSISTENCY_CHECKS
+  int subtype = ___HD_SUBTYPE(head);
+  if (subtype >= ___sFOREIGN)
+    return;
+  if (subtype <= ___sJAZZ)
+    {
+      mark_array(work, body, ___HD_WORDS(head));
+      return;
+    }
+#endif
+  scan_mature_object(work, body, head);
+}
+
 ___HIDDEN void scan_mature_card_list_with_state
    (___collector_worker *work,
     ___msection *sec,
@@ -2009,7 +2027,7 @@ ___HIDDEN void scan_mature_card_list_with_state
                 continue;
               }
             last_scanned_end = obj_end;
-            scan_mature_object(work, body, head);
+            scan_mature_object_fast(work, body, head);
             p = obj_end;
           }
         }
@@ -2184,7 +2202,7 @@ ___HIDDEN void scan_remembered_set(___collector_worker *work)
                             }
                           {
                             ___SIZE_TS words = ___HD_WORDS(head);
-                            scan_mature_object(work, p + 1, head);
+                            scan_mature_object_fast(work, p + 1, head);
                             p += words + 1;
                           }
                         }
@@ -2208,7 +2226,7 @@ ___HIDDEN void scan_remembered_set(___collector_worker *work)
 #else
               if (still_subtype_has_pointers(___HD_SUBTYPE(head)))
 #endif
-                scan_mature_object(work, base + ___STILL_BODY, head);
+                scan_mature_object_fast(work, base + ___STILL_BODY, head);
               base = ___CAST(___WORD*, base[___STILL_LINK]);
             }
         }
@@ -2329,7 +2347,7 @@ ___HIDDEN void scan_remembered_set(___collector_worker *work)
                     break;
                 }
               if (tasks[t].card_hi == 0u)
-                scan_mature_object(work, tasks[t].base + ___STILL_BODY, tasks[t].base[___STILL_HEADER]);
+                scan_mature_object_fast(work, tasks[t].base + ___STILL_BODY, tasks[t].base[___STILL_HEADER]);
               else
                 scan_mature_still_card_strip(work, tasks[t].base, tasks[t].card_lo, tasks[t].card_hi);
               if (is_census)
@@ -2348,7 +2366,7 @@ ___HIDDEN void scan_remembered_set(___collector_worker *work)
 #ifndef ___USE_HANDLES
                   if ((___WORD_LOAD_RELAXED(&base[___STILL_DIRTY]) & ___STILL_FLAG_DIRTY) != 0)
 #endif
-                    scan_mature_object(work, base + ___STILL_BODY, base[___STILL_HEADER]);
+                    scan_mature_object_fast(work, base + ___STILL_BODY, base[___STILL_HEADER]);
                   base = ___CAST(___WORD*, base[___STILL_LINK]);
                 }
             }

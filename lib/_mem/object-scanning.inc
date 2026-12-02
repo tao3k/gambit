@@ -1,7 +1,9 @@
 #line 4389 ___MEM_SOURCE_FILE
 #if defined(__STDC_VERSION__) && __STDC_VERSION__ >= 201112L
-_Static_assert(___sFOREIGN == 18 && ___sBIGNUM == 31 && ___sRETURN < ___sFOREIGN,
-               "Leaf object subtypes must remain contiguous >= ___sFOREIGN");
+_Static_assert(___sVECTOR == 0 && ___sBOXVALUES == 5 && ___sJAZZ == 7 &&
+               ___sSYMBOL == 8 && ___sFOREIGN == 18 && ___sBIGNUM == 31 &&
+               ___sRETURN < ___sFOREIGN,
+               "Ordinary and leaf object subtypes must remain contiguous");
 #endif
 
 #if defined(__GNUC__) && !defined(CBMC)
@@ -298,24 +300,16 @@ ___HIDDEN void scan_mature_object
   container_body = body;
 #endif
 
+  if (subtype >= ___sFOREIGN)
+    return;
+  if (subtype <= ___sJAZZ)
+    {
+      mark_array (work, body, words);
+      return;
+    }
+
   switch (subtype)
     {
-    case ___sFOREIGN:
-    case ___sSTRING:
-    case ___sS8VECTOR:
-    case ___sU8VECTOR:
-    case ___sS16VECTOR:
-    case ___sU16VECTOR:
-    case ___sS32VECTOR:
-    case ___sU32VECTOR:
-    case ___sS64VECTOR:
-    case ___sU64VECTOR:
-    case ___sF32VECTOR:
-    case ___sF64VECTOR:
-    case ___sFLONUM:
-    case ___sBIGNUM:
-      break;
-
     case ___sWEAK:
       if (words == ___WILL_SIZE)
         {

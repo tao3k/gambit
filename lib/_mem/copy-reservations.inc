@@ -593,6 +593,143 @@ ___HIDDEN ___WORD wait_forw_in_progress_slow(___WORD *body)
 }
 #endif
 
+#if (___WS == 8) && !defined(___GC_COPY_CONTROL_ACTIVE) && !defined(ENABLE_CONSISTENCY_CHECKS)
+#define ___GC_FUSED_ARENA_COPY 1
+typedef struct ___gc_arena_fast_state_struct
+  {
+    ___WORD *sec_base;   /* non-null iff arena is settled for fused fast copy */
+    ___WORD *dest_base;
+    ___WORD *limit;
+    ___WORD *chunk_limit;
+  } ___gc_arena_fast_state;
+
+static inline void load_arena_fast_state
+   (___collector_worker *work, ___gc_arena_fast_state *fs)
+{
+  ___msection *sec = work->arena.section;
+  fs->limit = work->arena.limit;
+  fs->chunk_limit = work->alloc_heap_chunk_limit_;
+  if (__builtin_expect(
+        sec != 0 && !work->arena.handed_off && work->arena.pending == 0 &&
+        work->copy_request.state == 0 && work->copy_begin_ == 0, 1))
+    {
+      ___WORD *base = sec->base;
+      fs->sec_base = base;
+      fs->dest_base = base + sec->gc_dest_offset;
+    }
+  else
+    {
+      fs->sec_base = 0;
+      fs->dest_base = 0;
+    }
+}
+
+#if defined(__GNUC__) && !defined(CBMC)
+static __attribute__((noinline, cold)) ___WORD *copy_movable_slow
+#else
+___HIDDEN ___WORD *copy_movable_slow
+#endif
+   (___collector_worker *work,
+    ___processor_state ___ps,
+    ___msection *source_section,
+    ___WORD *cell,
+    ___WORD obj,
+    ___WORD *body,
+    ___WORD head,
+    int single_worker,
+    ___WORD *alloc,
+    ___WORD **tail_cell_out,
+    ___SIZE_TS *tail_count_io,
+    ___SIZE_TS *local_copied_io,
+    ___gc_arena_fast_state *afs,
+    ___SIZE_TS *census_rem_out)
+{
+  ___WORD *header = body - 1;
+  ___SIZE_TS words = ___HD_WORDS(head);
+  ___SIZE_TS required = words + 1;
+  int subtype = ___HD_SUBTYPE(head);
+  ___WORD *copy_header;
+  ___copy_reservation grant;
+
+  if (source_section == 0)
+    source_section = work->census_section_;
+  if (*local_copied_io != 0)
+    {
+      work->copied_words += *local_copied_io;
+      work->copied_source_words += *local_copied_io;
+      work->copy_reserved_words_ += *local_copied_io;
+      *local_copied_io = 0;
+    }
+  work->arena.cursor = alloc;
+  prepare_copy_request(work, source_section, header, required,
+                       words, subtype >= ___sS64VECTOR, 0);
+  grant = reserve_copy(work, alloc, words, subtype >= ___sS64VECTOR);
+  alloc = grant.header;
+  copy_header = alloc;
+  *alloc++ = head;
+  if (single_worker)
+    body[-1] = ___TAG(alloc - ___REFERENCE_TO_BODY, ___FORW);
+  else
+    {
+#ifdef ___SINGLE_THREADED_VMS
+      body[-1] = ___TAG(alloc - ___REFERENCE_TO_BODY, ___FORW);
+#else
+      ___WORD_STORE_RELEASE(&body[-1], ___TAG(alloc - ___REFERENCE_TO_BODY, ___FORW));
+#endif
+    }
+  work->copied_words += required;
+  work->copied_source_words += required;
+  *cell = ___TAG(alloc - ___REFERENCE_TO_BODY, ___TYP(obj));
+  REST_OBS_REPAIR(___ps, cell, obj, *cell, work->arena.epoch);
+  if (words > 0 && subtype <= ___sBOXVALUES)
+    {
+      *tail_cell_out = alloc;
+      (*tail_count_io)++;
+    }
+  else
+    *tail_cell_out = 0;
+  if (words <= 4)
+    {
+      if (words >= 1) alloc[0] = body[0];
+      if (words >= 2) alloc[1] = body[1];
+      if (words >= 3) alloc[2] = body[2];
+      if (words >= 4) alloc[3] = body[3];
+      alloc += words;
+    }
+  else
+    {
+      while (words > 0)
+        {
+          *alloc++ = *body++;
+          words--;
+        }
+    }
+  record_mature_obj_start(work->arena.section, copy_header);
+  publish_arena_object_scan_ex(work->arena.section, single_worker, copy_header);
+  if (__builtin_expect(alloc != grant.past, 0))
+    {
+      *alloc = ___MAKE_HD_WORDS(0, ___sVECTOR);
+      record_mature_obj_start(work->arena.section, alloc);
+      publish_arena_object_scan_ex(work->arena.section, single_worker, alloc++);
+    }
+  commit_copy_ex(work, &grant, 0);
+  if (__builtin_expect(alloc >= alloc_heap_chunk_limit, 0))
+    {
+      work->arena.cursor = alloc;
+      end_heap_chunk(work);
+      start_heap_chunk(work);
+      alloc = work->arena.cursor;
+    }
+  load_arena_fast_state(work, afs);
+  {
+    ___SIZE_TS cdest = work->round_census_dest_words_;
+    ___SIZE_TS rwords = work->copy_reserved_words_;
+    *census_rem_out = (cdest >= rwords) ? (cdest - rwords) : 0;
+  }
+  return alloc;
+}
+#endif
+
 #if defined(__GNUC__) && !defined(CBMC)
 static __attribute__((noinline, cold)) void init_worker_round_cache_cold(___collector_worker *work)
 #else
@@ -668,6 +805,14 @@ ___HIDDEN void mark_array_slow
   ___UWORD mskip_lo = init_mskip_lo;
   ___SIZE_TS tail_count = 0;
   ___SIZE_TS local_copied_words = 0;
+#ifdef ___GC_FUSED_ARENA_COPY
+  ___gc_arena_fast_state afs;
+  ___SIZE_TS census_rem =
+    (work->round_census_dest_words_ >= work->copy_reserved_words_)
+      ? (work->round_census_dest_words_ - work->copy_reserved_words_)
+      : 0;
+  load_arena_fast_state(work, &afs);
+#endif
 
 #ifdef ENABLE_CONSISTENCY_CHECKS
   mark_array_call_line = line;
@@ -689,6 +834,190 @@ ___HIDDEN void mark_array_slow
           if (___MEM_ALLOCATED(pf_obj))
             __builtin_prefetch(___BODY0(pf_obj) - 1, 0, 3);
         }
+#endif
+
+#ifdef ___GC_FUSED_ARENA_COPY
+#define ___GC_MARK_COPY_MOVABLE \
+                { \
+                  ___SIZE_TS words = ___HD_WORDS(head); \
+                  const ___SIZE_TS half_words = (___MSECTION_SIZE >> 1); \
+                  ___SIZE_TS required = words + 1; \
+                  ___WORD *copy_header; \
+                  subtype = ___HD_SUBTYPE(head); \
+                  if (!single_worker) \
+                    { \
+                      ___GC_CAS_CLAIM_OR_RETRY \
+                    } \
+                  if (__builtin_expect( \
+                        afs.sec_base != 0 && \
+                        words <= (half_words - ___MSECTION_FUDGE - 4) && \
+                        alloc <= afs.limit && \
+                        ___CAST(___SIZE_TS, afs.limit - alloc) >= required, 1)) \
+                    { \
+                      ___UWORD sdiff = addr - source_sbase; \
+                      if (__builtin_expect( \
+                            sdiff > ___CAST(___UWORD, half_words - required) * ___WS || \
+                            (sdiff & (___WS - 1)) != 0, 0)) \
+                        gc_copy_fatal_cold("GC copy request lacks bounded source interval"); \
+                      copy_header = alloc; \
+                      *alloc++ = head; \
+                      if (single_worker) \
+                        body[-1] = ___TAG(alloc - ___REFERENCE_TO_BODY, ___FORW); \
+                      else \
+                        { ___GC_STORE_FINAL_FORW } \
+                      local_copied_words += required; \
+                      *cell = ___TAG(alloc - ___REFERENCE_TO_BODY, ___TYP(obj)); \
+                      REST_OBS_REPAIR(___ps,cell,obj,*cell,work->arena.epoch); \
+                      if (words > 0 && subtype <= ___sBOXVALUES) \
+                        { \
+                          cell = alloc; \
+                          tail_count++; \
+                        } \
+                      else \
+                        cell = 0; \
+                      if (words <= 4) \
+                        { \
+                          if (words >= 1) alloc[0] = body[0]; \
+                          if (words >= 2) alloc[1] = body[1]; \
+                          if (words >= 3) alloc[2] = body[2]; \
+                          if (words >= 4) alloc[3] = body[3]; \
+                          alloc += words; \
+                        } \
+                      else \
+                        { \
+                          while (words > 0) \
+                            { \
+                              *alloc++ = *body++; \
+                              words--; \
+                            } \
+                        } \
+                      { \
+                        unsigned char *cstarts = ___CAST(unsigned char*, \
+                          ___CAST(char*, afs.sec_base + ___MSECTION_SIZE + \
+                                         ___msection_scan_words(___MSECTION_SIZE)) + \
+                          SECTION_CARD_BYTES + SECTION_CLAIM_TAIL_BYTES); \
+                        ___SIZE_TS coff = copy_header - afs.sec_base; \
+                        unsigned int card = ___CAST(unsigned int, coff >> ___GC_CARD_SHIFT_WORDS); \
+                        unsigned int in_card = ___CAST(unsigned int, coff & (___GC_CARD_WORDS - 1)); \
+                        if (in_card < cstarts[card]) \
+                          cstarts[card] = ___CAST(unsigned char, in_card); \
+                      } \
+                      { \
+                        ___PTRDIFF_T spos = copy_header - afs.dest_base; \
+                        if (__builtin_expect(spos < 0 || spos >= half_words, 0)) \
+                          gc_copy_fatal_cold("GC scan identity outside destination"); \
+                        { \
+                          int sshift = 2 * (int)(spos & ((___WORD_WIDTH / 2) - 1)); \
+                          ___WORD smask = ___CAST(___WORD, ___CAST(___UWORD, 3) << sshift); \
+                          ___WORD *scell = afs.sec_base + ___MSECTION_SIZE + (spos / (___WORD_WIDTH / 2)); \
+                          if (__builtin_expect( \
+                                change_object_scan_state_at_ex(single_worker, scell, sshift, smask, \
+                                                               GC_SCAN_UNPUBLISHED, GC_SCAN_READY) \
+                                != GC_SCAN_UNPUBLISHED, 0)) \
+                            gc_copy_fatal_cold("GC object initialized more than once"); \
+                        } \
+                      } \
+                      if (__builtin_expect(local_copied_words > census_rem, 0)) \
+                        { \
+                          work->arena.cursor = alloc; \
+                          work->copy_reserved_words_ += local_copied_words; \
+                          commit_copy_census_exceeded_cold(); \
+                        } \
+                      if (__builtin_expect(alloc >= afs.chunk_limit, 0)) \
+                        { \
+                          work->arena.cursor = alloc; \
+                          end_heap_chunk (work); \
+                          start_heap_chunk (work); \
+                          alloc = work->arena.cursor; \
+                          afs.chunk_limit = work->alloc_heap_chunk_limit_; \
+                        } \
+                    } \
+                  else \
+                    { \
+                      alloc = copy_movable_slow(work, ___ps, source_section, cell, obj, body, head, \
+                                                single_worker, alloc, &cell, &tail_count, \
+                                                &local_copied_words, &afs, &census_rem); \
+                    } \
+                  if (cell != 0) goto again; \
+                }
+#else
+#define ___GC_MARK_COPY_MOVABLE \
+                { \
+                  ___SIZE_TS words = ___HD_WORDS(head); \
+                  ___WORD *copy_header; \
+                  ___copy_reservation grant; \
+                  if (source_section == 0) \
+                    source_section = work->census_section_; \
+                  subtype = ___HD_SUBTYPE(head); \
+                  if (single_worker) \
+                    { \
+                      prepare_copy_request(work,source_section,header,words+1, \
+                                           words,subtype >= ___sS64VECTOR,0); \
+                      grant = reserve_copy \
+                        (work,alloc,words,subtype >= ___sS64VECTOR); \
+                      alloc = grant.header; \
+                      ___GC_COPY_CONTROL(work,body,head); \
+                      copy_header = alloc; \
+                      *alloc++ = head; \
+                      body[-1] = ___TAG(alloc - ___REFERENCE_TO_BODY, ___FORW); \
+                    } \
+                  else \
+                    { \
+                      ___GC_CAS_CLAIM_OR_RETRY \
+                      prepare_copy_request(work,source_section,header,words+1, \
+                                           words,subtype >= ___sS64VECTOR,0); \
+                      grant = reserve_copy \
+                        (work,alloc,words,subtype >= ___sS64VECTOR); \
+                      alloc = grant.header; \
+                      ___GC_COPY_CONTROL(work,body,head); \
+                      copy_header = alloc; \
+                      *alloc++ = head; \
+                      ___GC_STORE_FINAL_FORW \
+                    } \
+                  local_copied_words += words+1; \
+                  *cell = ___TAG(alloc - ___REFERENCE_TO_BODY, ___TYP(obj)); \
+                  REST_OBS_REPAIR(___ps,cell,obj,*cell,work->arena.epoch); \
+                  if (words > 0 && subtype <= ___sBOXVALUES) \
+                    { \
+                      cell = alloc; \
+                      tail_count++; \
+                    } \
+                  else \
+                    cell = 0; \
+                  if (words <= 4) \
+                    { \
+                      if (words >= 1) alloc[0] = body[0]; \
+                      if (words >= 2) alloc[1] = body[1]; \
+                      if (words >= 3) alloc[2] = body[2]; \
+                      if (words >= 4) alloc[3] = body[3]; \
+                      alloc += words; \
+                    } \
+                  else \
+                    { \
+                      while (words > 0) \
+                        { \
+                          *alloc++ = *body++; \
+                          words--; \
+                        } \
+                    } \
+                  record_mature_obj_start(work->arena.section, copy_header); \
+                  publish_arena_object_scan_ex (work->arena.section, single_worker, copy_header); \
+                  if (__builtin_expect(alloc != grant.past, 0)) \
+                    { \
+                      *alloc = ___MAKE_HD_WORDS(0,___sVECTOR); \
+                      record_mature_obj_start(work->arena.section, alloc); \
+                      publish_arena_object_scan_ex(work->arena.section, single_worker, alloc++); \
+                    } \
+                  commit_copy_ex(work,&grant,0); \
+                  if (__builtin_expect(alloc >= alloc_heap_chunk_limit, 0)) \
+                    { \
+                      work->arena.cursor = alloc; \
+                      end_heap_chunk (work); \
+                      start_heap_chunk (work); \
+                      alloc = work->arena.cursor; \
+                    } \
+                  if (cell != 0) goto again; \
+                }
 #endif
 
 #define ___GC_MARK_ONE_CELL_BODY \
@@ -715,11 +1044,12 @@ ___HIDDEN void mark_array_slow
                 ___WORD *header = body - 1; \
                 ___UWORD addr = ___CAST(___UWORD, header); \
                 ___msection *source_section = 0; \
+                ___UWORD source_sbase = 0; \
  \
                 if (__builtin_expect( \
                       census_lo != 0 && addr - census_lo < half_bytes, 1)) \
                   { \
-                    source_section = work->census_section_; \
+                    source_sbase = census_lo; \
                   } \
                 else \
                   { \
@@ -754,6 +1084,7 @@ ___HIDDEN void mark_array_slow
                                 work->census_epoch_ = epoch; \
                                 census_lo = sbase; \
                                 source_section = sec; \
+                                source_sbase = sbase; \
                               } \
                             else if (___GC_SEC_IS_DEST_ACQ(sec) && \
                                      addr - ___CAST(___UWORD, sec->base + sec->gc_dest_offset) < half_bytes) \
@@ -766,93 +1097,14 @@ ___HIDDEN void mark_array_slow
                       if (__builtin_expect(source_section == 0, 0)) \
                         { \
                           source_section = require_fromspace_copy_source (work, cell, body); \
+                          source_sbase = ___CAST(___UWORD, source_section->base + source_section->gc_src_offset); \
                           if (work->census_section_ && work->census_epoch_ == epoch) \
                             census_lo = ___CAST(___UWORD, work->census_base_ + work->census_offset_); \
                         } \
                     } \
                   } \
  \
-                { \
-                  ___SIZE_TS words = ___HD_WORDS(head); \
-                  ___WORD *copy_header; \
-                  ___copy_reservation grant; \
- \
-                  subtype = ___HD_SUBTYPE(head); \
-                  if (single_worker) \
-                    { \
-                      prepare_copy_request(work,source_section,header,words+1, \
-                                           words,subtype >= ___sS64VECTOR,0); \
-                      grant = reserve_copy \
-                        (work,alloc,words,subtype >= ___sS64VECTOR); \
-                      alloc = grant.header; \
- \
-                      ___GC_COPY_CONTROL(work,body,head); \
-                      copy_header = alloc; \
-                      *alloc++ = head; \
-                      body[-1] = ___TAG(alloc - ___REFERENCE_TO_BODY, ___FORW); \
-                    } \
-                  else \
-                    { \
-                      ___GC_CAS_CLAIM_OR_RETRY \
-                      prepare_copy_request(work,source_section,header,words+1, \
-                                           words,subtype >= ___sS64VECTOR,0); \
-                      grant = reserve_copy \
-                        (work,alloc,words,subtype >= ___sS64VECTOR); \
-                      alloc = grant.header; \
- \
-                      ___GC_COPY_CONTROL(work,body,head); \
-                      copy_header = alloc; \
-                      *alloc++ = head; \
-                      ___GC_STORE_FINAL_FORW \
-                    } \
- \
-                  local_copied_words += words+1; \
-                  *cell = ___TAG(alloc - ___REFERENCE_TO_BODY, ___TYP(obj)); \
-                  REST_OBS_REPAIR(___ps,cell,obj,*cell,work->arena.epoch); \
- \
-                  if (words > 0 && subtype <= ___sBOXVALUES) \
-                    { \
-                      cell = alloc; \
-                      tail_count++; \
-                    } \
-                  else \
-                    cell = 0; \
- \
-                  if (words <= 4) \
-                    { \
-                      if (words >= 1) alloc[0] = body[0]; \
-                      if (words >= 2) alloc[1] = body[1]; \
-                      if (words >= 3) alloc[2] = body[2]; \
-                      if (words >= 4) alloc[3] = body[3]; \
-                      alloc += words; \
-                    } \
-                  else \
-                    { \
-                      while (words > 0) \
-                        { \
-                          *alloc++ = *body++; \
-                          words--; \
-                        } \
-                    } \
-                  record_mature_obj_start(work->arena.section, copy_header); \
-                  publish_arena_object_scan_ex (work->arena.section, single_worker, copy_header); \
-                  if (__builtin_expect(alloc != grant.past, 0)) \
-                    { \
-                      *alloc = ___MAKE_HD_WORDS(0,___sVECTOR); \
-                      record_mature_obj_start(work->arena.section, alloc); \
-                      publish_arena_object_scan_ex(work->arena.section, single_worker, alloc++); \
-                    } \
-                  commit_copy_ex(work,&grant,0); \
-                  if (__builtin_expect(alloc >= alloc_heap_chunk_limit, 0)) \
-                    { \
-                      work->arena.cursor = alloc; \
-                      end_heap_chunk (work); \
-                      start_heap_chunk (work); \
-                      alloc = work->arena.cursor; \
-                    } \
- \
-                  if (cell != 0) goto again; \
-                } \
+                ___GC_MARK_COPY_MOVABLE \
               } \
             else if (head_typ == ___STILL) \
               { \
@@ -943,6 +1195,9 @@ ___HIDDEN void mark_array_slow
     {
       work->copied_words += local_copied_words;
       work->copied_source_words += local_copied_words;
+#ifdef ___GC_FUSED_ARENA_COPY
+      work->copy_reserved_words_ += local_copied_words;
+#endif
     }
   work->arena.cursor = alloc;
 }
@@ -984,6 +1239,14 @@ ___HIDDEN void mark_cells_slow
   ___UWORD mskip_lo = init_mskip_lo;
   ___SIZE_TS tail_count = 0;
   ___SIZE_TS local_copied_words = 0;
+#ifdef ___GC_FUSED_ARENA_COPY
+  ___gc_arena_fast_state afs;
+  ___SIZE_TS census_rem =
+    (work->round_census_dest_words_ >= work->copy_reserved_words_)
+      ? (work->round_census_dest_words_ - work->copy_reserved_words_)
+      : 0;
+  load_arena_fast_state(work, &afs);
+#endif
 
   while (n-- > 0)
     {
@@ -1013,6 +1276,9 @@ ___HIDDEN void mark_cells_slow
     {
       work->copied_words += local_copied_words;
       work->copied_source_words += local_copied_words;
+#ifdef ___GC_FUSED_ARENA_COPY
+      work->copy_reserved_words_ += local_copied_words;
+#endif
     }
   work->arena.cursor = alloc;
 }
@@ -1025,7 +1291,11 @@ ___HIDDEN void mark_cells_slow
 #undef ___GC_MARK_CONSISTENCY_ELSE
 #undef ___GC_MARK_MATURE_SKIP_FAST
 #undef ___GC_MARK_VALIDATE_OLD_OBJ
+#undef ___GC_MARK_COPY_MOVABLE
 #undef ___GC_MARK_ONE_CELL_BODY
+#ifdef ___GC_FUSED_ARENA_COPY
+#undef ___GC_FUSED_ARENA_COPY
+#endif
 
 #ifndef ENABLE_CONSISTENCY_CHECKS
 /* Inline zero-prologue pre-filter: trims leading and trailing immediates,
