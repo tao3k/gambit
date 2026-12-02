@@ -89,45 +89,32 @@
       ((null? more)     (values v1 v2))
       (else             (apply values v1 v2 more)))))
 
-(define (%gen-install-pframe! st gen caller-k eh-scope)
-  (let* ((pf (%gen-pframe gen))
-         (cur-mc (%st-mc st))
+;; Slow path when multi-shot promotion froze the previous generator pframe:
+;; allocates a fresh COW frame and cons cells without mutating the frozen frame.
+(define (%gen-install-pframe-slow! st gen caller-k eh-scope)
+  (declare (not inline))
+  (let* ((cur-mc (%st-mc st))
          (cur-marks (%st-marks st))
          (cur-barriers (%st-barriers st))
          (cur-handlers (%st-handlers st))
          (frame (%gen-frame gen))
-         (unwind-fn (%gen-unwind-fn gen)))
-    (if (and pf (not (%pf-handler pf)))
-        ;; Reuse unfrozen pframe + cons cells in-place (zero heap allocation,
-        ;; skipping redundant writes into mature slots whose values are unchanged).
-        (let ((mc-cell (%gen-mc-cell gen))
-              (h-cell (%gen-h-cell gen)))
-          (%pf-escape-k-set! pf caller-k)
-          (if (not (eq? (%pf-marks pf) cur-marks)) (%pf-marks-set! pf cur-marks))
-          (if (not (eq? (%pf-barriers pf) cur-barriers)) (%pf-barriers-set! pf cur-barriers))
-          (if (not (eq? (%pf-handlers pf) cur-handlers)) (%pf-handlers-set! pf cur-handlers))
-          (if (not (eq? (%pf-eh-scope pf) eh-scope)) (%pf-eh-scope-set! pf eh-scope))
-          (if (not (eq? (cdr mc-cell) cur-mc)) (set-cdr! mc-cell cur-mc))
-          (if (not (eq? (cdr h-cell) cur-handlers)) (set-cdr! h-cell cur-handlers))
-          (%st-mc-set! st mc-cell)
-          (%st-handlers-set! st h-cell))
-        ;; Multi-shot froze previous pframe: allocate fresh COW frame + cells
-        (let* ((fresh-pf (%make-mc-frame-9 'prompt
-                                           (%frame-tag frame)
-                                           #f
-                                           caller-k
-                                           cur-marks
-                                           cur-barriers
-                                           cur-handlers
-                                           eh-scope
-                                           unwind-fn))
-               (mc-cell (cons fresh-pf cur-mc))
-               (h-cell (cons frame cur-handlers)))
-          (%gen-pframe-set! gen fresh-pf)
-          (%gen-mc-cell-set! gen mc-cell)
-          (%gen-h-cell-set! gen h-cell)
-          (%st-mc-set! st mc-cell)
-          (%st-handlers-set! st h-cell)))))
+         (unwind-fn (%gen-unwind-fn gen))
+         (fresh-pf (%make-mc-frame-9 'prompt
+                                     (%frame-tag frame)
+                                     #f
+                                     caller-k
+                                     cur-marks
+                                     cur-barriers
+                                     cur-handlers
+                                     eh-scope
+                                     unwind-fn))
+         (mc-cell (cons fresh-pf cur-mc))
+         (h-cell (cons frame cur-handlers)))
+    (%gen-pframe-set! gen fresh-pf)
+    (%gen-mc-cell-set! gen mc-cell)
+    (%gen-h-cell-set! gen h-cell)
+    (%st-mc-set! st mc-cell)
+    (%st-handlers-set! st h-cell)))
 
 (define (%gen-finish! gen)
   (let loop ()
@@ -200,7 +187,7 @@
   (let* ((st (%tc-fast))
          (thr (macro-current-thread))
          (cur-denv (macro-thread-denv thr))
-         (cur-eh (macro-current-exception-handler))
+         (cur-eh (##cdr (macro-denv-exception-handler cur-denv)))
          (tdenv (%mc-ensure-tramp-denv-fast st cur-denv cur-eh))
          (tramp (%st-eh-tramp-proc st))
          (frame (%gen-frame gen))
@@ -221,13 +208,14 @@
 
 (define (%gen-resume-swap-cont! caller-k gen sub-k)
   (let* ((st (%tc-fast))
-         (cur-eh (macro-current-exception-handler))
-         (eh-scope (if (%mc-eh-trampoline? cur-eh) #f cur-eh))
-         (cur-dw (macro-denv-dynwind (macro-thread-denv (macro-current-thread))))
+         (cur-denv (macro-thread-denv (macro-current-thread)))
+         (cur-eh (##cdr (macro-denv-exception-handler cur-denv)))
+         (eh-scope (if (%eh-trampoline-fast? st cur-eh) #f cur-eh))
+         (cur-dw (macro-denv-dynwind cur-denv))
          (sub-dw (macro-denv-dynwind (##continuation-denv sub-k))))
     (if (eq? cur-dw sub-dw)
         (begin
-          (%gen-install-pframe! st gen caller-k eh-scope)
+          (%gen-install-pframe-fast! st gen caller-k eh-scope)
           (let () (declare (inlining-limit 0)) (%return-oneshot-same-denv! sub-k #f)))
         (let* ((cur-marks (%st-marks st))
                (cur-barriers (%st-barriers st))
@@ -251,7 +239,7 @@
                (%st-marks-set! st2 cur-marks)
                (%st-barriers-set! st2 cur-barriers)
                (%st-handlers-set! st2 cur-handlers)
-               (%gen-install-pframe! st2 gen caller-k eh-scope))
+               (%gen-install-pframe-fast! st2 gen caller-k eh-scope))
              #f)
            gframe
            (lambda () (unwind-fn 'unwind)))))))
@@ -263,8 +251,9 @@
 ;; caller after-thunk runs under an active exception trampoline.
 (define (%gen-resume-ec-cont! caller-k gen sk clear?)
   (let* ((st (%tc-fast))
-         (cur-eh (macro-current-exception-handler))
-         (eh-scope (if (%mc-eh-trampoline? cur-eh) #f cur-eh))
+         (cur-denv (macro-thread-denv (macro-current-thread)))
+         (cur-eh (##cdr (macro-denv-exception-handler cur-denv)))
+         (eh-scope (if (%eh-trampoline-fast? st cur-eh) #f cur-eh))
          (sub-k (%ec-sub-k sk))
          (prefix (%ec-prefix sk))
          (cap-marks (%ec-marks sk))
@@ -275,7 +264,7 @@
          (cur-marks (%st-marks st))
          (cur-barriers (%st-barriers st))
          (cur-handlers (%st-handlers st))
-         (cur-dw (macro-denv-dynwind (macro-thread-denv (macro-current-thread))))
+         (cur-dw (macro-denv-dynwind cur-denv))
          (sub-dw (macro-denv-dynwind (##continuation-denv sub-k)))
          (pframe (%make-mc-frame-9 'prompt
                                    (%frame-tag frame)
@@ -290,10 +279,12 @@
     (let* ((new-marks (if (null? cap-marks) cur-marks (append cap-marks cur-marks)))
            (base-handlers (cons frame cur-handlers))
            (new-handlers (if (null? cap-handlers) base-handlers (append cap-handlers base-handlers)))
-           (rprefix (%mc-rebase-prefix prefix
-                                       cap-marks new-marks cur-marks
-                                       '() cur-barriers cur-barriers
-                                       cap-handlers new-handlers base-handlers)))
+           (rprefix (if (null? prefix)
+                        '()
+                        (%mc-rebase-prefix prefix
+                                           cap-marks new-marks cur-marks
+                                           '() cur-barriers cur-barriers
+                                           cap-handlers new-handlers base-handlers))))
       (if (eq? cur-dw sub-dw)
           (begin
             (%st-mc-set! st
@@ -341,7 +332,7 @@
           (%gen-state-store-rel! gen %GEN-DONE)
           (error "one-shot continuation already consumed" sk)))
     (if (fx= prev %EC-MULTISHOT-COW)
-        (%freeze-ec! sk))
+        (%freeze-ec-fast! sk))
     (##continuation-capture %gen-resume-ec-cont! gen sk (fx= prev %EC-ONE-SHOT-LIVE))))
 
 (define (make-generator thunk)
@@ -385,10 +376,11 @@
            #!eof)
           ((fx= prev %GEN-INIT)
            (if (fx= (%gen-cas-state! gen %GEN-INIT %GEN-RUNNING) %GEN-INIT)
-               (let ((fn (%gen-thunk gen))
-                     (cur-eh (macro-current-exception-handler)))
+               (let* ((fn (%gen-thunk gen))
+                      (st (%tc-fast))
+                      (cur-eh (macro-current-exception-handler)))
                  (%gen-thunk-set! gen #f)
-                 (if (%mc-eh-trampoline? cur-eh)
+                 (if (%eh-trampoline-fast? st cur-eh)
                      (##continuation-capture %gen-start-cont! gen fn)
                      (##continuation-capture %gen-start-cont-scoped! gen fn)))
                (error "generator already running")))

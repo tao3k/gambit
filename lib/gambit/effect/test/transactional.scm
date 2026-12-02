@@ -512,4 +512,133 @@
         (parameterize ((p 6))
           (resume-with-exception k5 'boom))))))
 
+;;;----------------------------------------------------------------------------
+;;; Direct scoped top-level tail handler & tail capability guard coherency
+
+;; 1. Top-level tail handler with inner dynamic-wind escaping exception:
+;;    after-thunk must observe the tail handler still active; outer catcher
+;;    must observe it torn down.
+(let ((eff (make-effect 'direct-tail-dw))
+      (log '()))
+  (let ((res
+         (with-exception-catcher
+          (lambda (e)
+            (set! log (cons (list 'catcher e) log))
+            (with-exception-catcher
+             (lambda (_) 'unhandled-after-escape)
+             (lambda () (perform eff 99))))
+          (lambda ()
+            (with-handler
+             ((tail: eff (x) (+ x 10)))
+             (dynamic-wind
+               (lambda () (set! log (cons 'before log)))
+               (lambda ()
+                 (let ((v (perform eff 5)))
+                   (set! log (cons (list 'body v) log))
+                   (raise 'escape-now)))
+               (lambda ()
+                 (set! log (cons (list 'after (perform eff 7)) log)))))))))
+    (test-equal 'unhandled-after-escape res)
+    (test-equal '(before (body 15) (after 17) (catcher escape-now))
+      (reverse log))))
+
+;; 2. Top-level tail handler with outer continuable exception handler:
+;;    outer handler must not see inner tail handler; after returning a value,
+;;    the inner tail handler must be restored (including when raised inside
+;;    the tail clause itself).
+(let ((eff (make-effect 'direct-tail-cont))
+      (outer-saw-unhandled #f))
+  (let ((res
+         (with-exception-handler
+          (lambda (e)
+            (set! outer-saw-unhandled
+                  (with-exception-catcher
+                   (lambda (_) #t)
+                   (lambda () (perform eff 0) #f)))
+            (+ e 100))
+          (lambda ()
+            (with-handler
+             ((tail: eff (x)
+                (if (= x 1) (raise 20) (+ x 1))))
+             (let* ((a (perform eff 1))
+                    (b (perform eff 2)))
+               (list a b)))))))
+    (test-equal #t outer-saw-unhandled)
+    (test-equal '(120 3) res)))
+
+;; 3. Top-level tail capability with inner dynamic-wind escaping exception:
+;;    after-thunk must observe the capability still live; outer catcher must
+;;    observe it invalidated.
+(let ((log '())
+      (leaked-cap #f))
+  (let ((res
+         (with-exception-catcher
+          (lambda (e)
+            (set! log (cons (list 'catcher e) log))
+            (with-exception-catcher
+             (lambda (_) 'cap-invalid-after-escape)
+             (lambda () (perform-cap leaked-cap 99))))
+          (lambda ()
+            (call-with-tail-capability
+             (lambda (x) (* x 3))
+             (lambda (cap)
+               (set! leaked-cap cap)
+               (dynamic-wind
+                 (lambda () (set! log (cons 'before log)))
+                 (lambda ()
+                   (let ((v (perform-cap cap 4)))
+                     (set! log (cons (list 'body v) log))
+                     (raise 'cap-boom)))
+                 (lambda ()
+                   (set! log (cons (list 'after (perform-cap cap 5)) log))))))))))
+    (test-equal 'cap-invalid-after-escape res)
+    (test-equal '(before (body 12) (after 15) (catcher cap-boom))
+      (reverse log))))
+
+;; 4. Top-level tail capability with outer continuable exception handler:
+;;    outer handler sees capability inactive; after continuable return,
+;;    capability is restored to live; after normal exit, capability is dead.
+(let ((outer-saw-dead #f)
+      (leaked-cap #f))
+  (let ((res
+         (with-exception-handler
+          (lambda (e)
+            (set! outer-saw-dead
+                  (with-exception-catcher
+                   (lambda (_) #t)
+                   (lambda () (perform-cap leaked-cap 0) #f)))
+            (+ e 50))
+          (lambda ()
+            (call-with-tail-capability
+             (lambda (x) (* x 2))
+             (lambda (cap)
+               (set! leaked-cap cap)
+               (let* ((a (raise 7))
+                      (b (perform-cap cap a)))
+                 (list a b))))))))
+    (test-equal #t outer-saw-dead)
+    (test-equal '(57 114) res)
+    (test-equal 'dead-after-exit
+      (with-exception-catcher
+       (lambda (_) 'dead-after-exit)
+       (lambda () (perform-cap leaked-cap 1))))))
+
+;; 5. Top-level tail handler with return: clause and multiple values.
+(let ((eff (make-effect 'direct-tail-mv)))
+  (test-equal 30
+    (with-handler
+     ((tail: eff (x) (+ x 5))
+      (return: (a b) (+ a b)))
+     (values (perform eff 10) (perform eff 10)))))
+
+;; 6. Multi-shot resume with empty prefix and generator multi-shot freeze/COW.
+(let ((eff (make-effect 'mshot-empty-prefix)))
+  (test-equal '(11 21 31)
+    (with-handler
+     ((eff (k x)
+        (list (resume-multishot k (+ x 10))
+              (resume-multishot k (+ x 20))
+              (resume-multishot k (+ x 30)))))
+     (+ 1 (perform eff 0)))))
+
 ;;;============================================================================

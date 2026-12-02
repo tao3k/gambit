@@ -66,8 +66,9 @@
 ;; Zero-closure multi-arg capture receivers for suspending with-handler (<= 4 args)
 (define (%install-handler-cont! escape-k frame return-fn thunk)
   (let* ((st (%tc-fast))
-         (cur-eh (macro-current-exception-handler))
-         (cur-dw (macro-denv-dynwind (macro-thread-denv (macro-current-thread))))
+         (cur-denv (macro-thread-denv (macro-current-thread)))
+         (cur-eh (##cdr (macro-denv-exception-handler cur-denv)))
+         (cur-dw (macro-denv-dynwind cur-denv))
          (tag (%frame-tag frame))
          (saved-mc (%st-mc st))
          (saved-marks (%st-marks st))
@@ -98,7 +99,7 @@
   (let* ((st (%tc-fast))
          (thr (macro-current-thread))
          (cur-denv (macro-thread-denv thr))
-         (cur-eh (macro-current-exception-handler))
+         (cur-eh (##cdr (macro-denv-exception-handler cur-denv)))
          (tdenv (%mc-ensure-tramp-denv-fast st cur-denv cur-eh))
          (tramp (%st-eh-tramp-proc st))
          (cur-dw (macro-denv-dynwind cur-denv))
@@ -142,45 +143,77 @@
             (else (loop (cdr cur))))))))
 
 (define (%call-with-handler-entries entries return-fn thunk)
-  (if (%entries-all-tail? entries)
+  (if (%entries-all-tail-fast? entries)
       ;; Tail-Resumptive Fast Path:
       ;; Zero prompt, zero continuation capture, continuable-exception safe
-      ;; via macro-dynamic-bind (or zero-overhead trampoline bypass when
-      ;; already enclosed by an active prompt/handler trampoline).
+      ;; via direct cached trampoline + `'unwind-guard` when top-level (`mc`
+      ;; empty), zero-overhead bypass when already enclosed by a trampoline,
+      ;; or cleanup wrapper when nested under a non-trampoline user handler.
       (let* ((frame (%make-handler-frame #f entries))
              (st (%tc-fast))
-             (cur-eh (macro-current-exception-handler))
-             (entry-dw (macro-denv-dynwind (macro-thread-denv (macro-current-thread)))))
-        (%st-handlers-set! st (cons frame (%st-handlers st)))
+             (thr (macro-current-thread))
+             (cur-denv (macro-thread-denv thr))
+             (cur-eh (##cdr (macro-denv-exception-handler cur-denv)))
+             (entry-dw (macro-denv-dynwind cur-denv))
+             (saved-handlers (%st-handlers st)))
         (let ((res
-               (if (%mc-eh-trampoline? cur-eh)
-                   (begin
-                     (%frame-eh-set! frame cur-eh)
-                     (%frame-dw-set! frame entry-dw)
-                     (let ((r (thunk)))
-                       (%pop-handler-frame! (%tc-fast) frame)
-                       r))
-                   (let* ((thr (macro-current-thread))
-                          (cur-denv (macro-thread-denv thr))
-                          (cleanup-eh
-                           (%mc-make-cleanup-eh
-                            cur-eh
-                            entry-dw
-                            (lambda ()
-                              (let* ((cst (%tc-fast))
-                                     (saved (%st-handlers cst)))
-                                (%pop-handler-frame! cst frame)
-                                saved))
-                            (lambda (saved)
-                              (%st-handlers-set! (%tc-fast) saved))))
-                          (new-denv (macro-denv-set cur-denv exception-handler cleanup-eh)))
-                     (%frame-eh-set! frame cleanup-eh)
-                     (%frame-dw-set! frame entry-dw)
-                     (macro-thread-denv-set! thr new-denv)
-                     (let ((r (thunk)))
-                       (macro-thread-denv-set! (macro-current-thread) cur-denv)
-                       (%pop-handler-frame! (%tc-fast) frame)
-                       r)))))
+               (cond
+                 ((%eh-trampoline-fast? st cur-eh)
+                  (%frame-eh-set! frame cur-eh)
+                  (%frame-dw-set! frame entry-dw)
+                  (%st-handlers-set! st (cons frame saved-handlers))
+                  (let ((r (thunk)))
+                    (%pop-handler-frame-fast! (%tc-fast) frame)
+                    r))
+                 ((null? (%st-mc st))
+                  ;; Zero-closure direct scoped top-level tail handler:
+                  ;; installs cached `tdenv` + `'unwind-guard` (`escape-k = #f`,
+                  ;; `tag = entry-dw`, `eh-scope = tramp`) with zero closure or
+                  ;; `denv` vector allocations and transactional `dynamic-wind`
+                  ;; and continuable-exception coherency.
+                  (let* ((tdenv (%mc-ensure-tramp-denv-fast st cur-denv cur-eh))
+                         (tramp (%st-eh-tramp-proc st))
+                         (gframe (%make-mc-frame-9 'unwind-guard
+                                                   entry-dw
+                                                   #t
+                                                   #f
+                                                   (%st-marks st)
+                                                   (%st-barriers st)
+                                                   saved-handlers
+                                                   tramp
+                                                   #f)))
+                    (%frame-eh-set! frame tramp)
+                    (%frame-dw-set! frame entry-dw)
+                    (%st-mc-set! st (cons gframe '()))
+                    (%st-handlers-set! st (cons frame saved-handlers))
+                    (macro-thread-denv-set! thr tdenv)
+                    (let ((r (thunk)))
+                      (macro-thread-denv-set! (macro-current-thread) cur-denv)
+                      (let ((cst (%tc-fast)))
+                        (%remove-mc-frame-fast! cst gframe)
+                        (%pop-handler-frame-fast! cst frame))
+                      r)))
+                 (else
+                  (let* ((cleanup-eh
+                          (%mc-make-cleanup-eh
+                           cur-eh
+                           entry-dw
+                           (lambda ()
+                             (let* ((cst (%tc-fast))
+                                    (saved (%st-handlers cst)))
+                               (%pop-handler-frame-fast! cst frame)
+                               saved))
+                           (lambda (saved)
+                             (%st-handlers-set! (%tc-fast) saved))))
+                         (new-denv (macro-denv-set cur-denv exception-handler cleanup-eh)))
+                    (%frame-eh-set! frame cleanup-eh)
+                    (%frame-dw-set! frame entry-dw)
+                    (%st-handlers-set! st (cons frame saved-handlers))
+                    (macro-thread-denv-set! thr new-denv)
+                    (let ((r (thunk)))
+                      (macro-thread-denv-set! (macro-current-thread) cur-denv)
+                      (%pop-handler-frame-fast! (%tc-fast) frame)
+                      r))))))
           (if return-fn
               (if (##values? res)
                   (##call-with-values (lambda () res) return-fn)
@@ -190,8 +223,9 @@
       ;; with zero-closure direct scoped exception trampoline installation.
       (let* ((tag (make-continuation-prompt-tag 'effect-handler))
              (frame (%make-handler-frame tag entries))
+             (st (%tc-fast))
              (cur-eh (macro-current-exception-handler)))
-        (if (%mc-eh-trampoline? cur-eh)
+        (if (%eh-trampoline-fast? st cur-eh)
             (##continuation-capture %install-handler-cont! frame return-fn thunk)
             (##continuation-capture %install-handler-cont-scoped!
                                     frame return-fn thunk)))))
@@ -417,7 +451,7 @@
       (if (null? fs)
           (error "perform: unhandled effect" (effect-name eff))
           (let* ((frame (car fs))
-                 (entry (%find-entry-in-frame eff (%frame-entries frame))))
+                 (entry (%find-entry-in-frame-fast eff (%frame-entries frame))))
             (if (not entry)
                 (loop (cdr fs))
                 (let ((kind (%entry-kind entry)))
@@ -431,10 +465,11 @@
                      ;; prefix on return if an outer suspending effect resumed
                      ;; under additional handlers, and preserve handler stack
                      ;; coherency across escaping and continuable exceptions.
-                     (let ((proc (%entry-proc entry))
-                           (outer-handlers (cdr fs))
-                           (cur-eh (macro-current-exception-handler))
-                           (cur-dw (macro-denv-dynwind (macro-thread-denv (macro-current-thread)))))
+                     (let* ((proc (%entry-proc entry))
+                            (outer-handlers (cdr fs))
+                            (cur-denv (macro-thread-denv (macro-current-thread)))
+                            (cur-eh (##cdr (macro-denv-exception-handler cur-denv)))
+                            (cur-dw (macro-denv-dynwind cur-denv)))
                        (%st-handlers-set! st outer-handlers)
                        (let ((res
                               (if (or (and (eq? cur-eh (%frame-eh frame))

@@ -34,8 +34,11 @@
 ;; post-unwind landing thunk via `##continuation-graft`.
 (define (%resume-nontail-oneshot-cont! caller-k sub-k frame val)
   (let* ((st (%tc-fast))
-         (cur-eh (macro-current-exception-handler))
-         (eh-scope (if (%mc-eh-trampoline? cur-eh) #f cur-eh))
+         (cur-denv (macro-thread-denv (macro-current-thread)))
+         (cur-eh (##cdr (macro-denv-exception-handler cur-denv)))
+         (eh-scope (if (%eh-trampoline-fast? st cur-eh) #f cur-eh))
+         (cur-dw (macro-denv-dynwind cur-denv))
+         (sub-dw (macro-denv-dynwind (##continuation-denv sub-k)))
          (cur-mc (%st-mc st))
          (cur-marks (%st-marks st))
          (cur-barriers (%st-barriers st))
@@ -49,25 +52,22 @@
                                    cur-handlers
                                    eh-scope
                                    'replay)))
-    (if (eq? (macro-denv-dynwind (macro-thread-denv (macro-current-thread)))
-             (macro-denv-dynwind (##continuation-denv sub-k)))
+    (if (eq? cur-dw sub-dw)
         (begin
           (%st-mc-set! st (cons pframe cur-mc))
           (%st-handlers-set! st (cons frame cur-handlers))
           (##continuation-return sub-k val))
-        (let* ((cur-dw (macro-denv-dynwind (macro-thread-denv (macro-current-thread))))
-               (sub-dw (macro-denv-dynwind (##continuation-denv sub-k)))
-               (gframe (if (%mc-dw-has-before? cur-dw sub-dw)
-                           (%make-mc-frame-9 'unwind-guard
-                                             #f
-                                             #t
-                                             #f
-                                             cur-marks
-                                             cur-barriers
-                                             cur-handlers
-                                             (or eh-scope 'replay)
-                                             #f)
-                           #f)))
+        (let ((gframe (if (%mc-dw-has-before? cur-dw sub-dw)
+                          (%make-mc-frame-9 'unwind-guard
+                                            #f
+                                            #t
+                                            #f
+                                            cur-marks
+                                            cur-barriers
+                                            cur-handlers
+                                            (or eh-scope 'replay)
+                                            #f)
+                          #f)))
           (%mc-graft-with-winding-guard!
            sub-k
            (lambda ()
@@ -175,8 +175,8 @@
 (define (%resume-checked-1! caller-k ek v1 clear?)
   (let* ((st (%tc-fast))
          (caller-denv (macro-thread-denv (macro-current-thread)))
-         (cur-eh (macro-current-exception-handler))
-         (eh-scope (if (%mc-eh-trampoline? cur-eh) #f cur-eh))
+         (cur-eh (##cdr (macro-denv-exception-handler caller-denv)))
+         (eh-scope (if (%eh-trampoline-fast? st cur-eh) #f cur-eh))
          (orig-pframe (%ec-pframe ek))
          (sub-k (%mc-rebase-cont-denv-from-pframe-fast (%ec-sub-k ek) orig-pframe caller-denv))
          (prefix (%ec-prefix ek))
@@ -200,15 +200,18 @@
     (let* ((new-marks (if (null? cap-marks) saved-marks (append cap-marks saved-marks)))
            (base-handlers (cons frame saved-handlers))
            (new-handlers (if (null? cap-handlers) base-handlers (append cap-handlers base-handlers)))
-           (rprefix (%mc-rebase-prefix-denv-from-pframe!
-                     (%mc-rebase-prefix prefix
-                                        cap-marks new-marks saved-marks
-                                        '() saved-barriers saved-barriers
-                                        cap-handlers new-handlers base-handlers)
-                     orig-pframe
-                     caller-denv)))
-      (if (eq? (macro-denv-dynwind (macro-thread-denv (macro-current-thread)))
-               (macro-denv-dynwind (##continuation-denv sub-k)))
+           (rprefix (if (null? prefix)
+                        '()
+                        (%mc-rebase-prefix-denv-from-pframe!
+                         (%mc-rebase-prefix prefix
+                                            cap-marks new-marks saved-marks
+                                            '() saved-barriers saved-barriers
+                                            cap-handlers new-handlers base-handlers)
+                         orig-pframe
+                         caller-denv)))
+           (cur-dw (macro-denv-dynwind caller-denv))
+           (sub-dw (macro-denv-dynwind (##continuation-denv sub-k))))
+      (if (eq? cur-dw sub-dw)
           (begin
             (%st-mc-set! st
                          (if (null? rprefix)
@@ -219,19 +222,17 @@
             (if (eq? v1 %ABSENT)
                 (##continuation-return sub-k)
                 (##continuation-return sub-k v1)))
-          (let* ((cur-dw (macro-denv-dynwind (macro-thread-denv (macro-current-thread))))
-                 (sub-dw (macro-denv-dynwind (##continuation-denv sub-k)))
-                 (gframe (if (%mc-dw-has-before? cur-dw sub-dw)
-                             (%make-mc-frame-9 'unwind-guard
-                                               #f
-                                               #t
-                                               #f
-                                               saved-marks
-                                               saved-barriers
-                                               saved-handlers
-                                               (or eh-scope 'replay)
-                                               #f)
-                             #f)))
+          (let ((gframe (if (%mc-dw-has-before? cur-dw sub-dw)
+                            (%make-mc-frame-9 'unwind-guard
+                                              #f
+                                              #t
+                                              #f
+                                              saved-marks
+                                              saved-barriers
+                                              saved-handlers
+                                              (or eh-scope 'replay)
+                                              #f)
+                            #f)))
             (%mc-graft-with-winding-guard!
              sub-k
              (lambda ()
@@ -256,8 +257,8 @@
        (lambda (caller-k)
          (let* ((st (%tc-fast))
                 (caller-denv (macro-thread-denv (macro-current-thread)))
-                (cur-eh (macro-current-exception-handler))
-                (eh-scope (if (%mc-eh-trampoline? cur-eh) #f cur-eh))
+                (cur-eh (##cdr (macro-denv-exception-handler caller-denv)))
+                (eh-scope (if (%eh-trampoline-fast? st cur-eh) #f cur-eh))
                 (orig-pframe (%ec-pframe ek))
                 (sub-k (%mc-rebase-cont-denv-from-pframe (%ec-sub-k ek) orig-pframe caller-denv))
                 (prefix (%ec-prefix ek))
@@ -281,15 +282,18 @@
            (let* ((new-marks (if (null? cap-marks) saved-marks (append cap-marks saved-marks)))
                   (base-handlers (cons frame saved-handlers))
                   (new-handlers (if (null? cap-handlers) base-handlers (append cap-handlers base-handlers)))
-                  (rprefix (%mc-rebase-prefix-denv-from-pframe!
-                            (%mc-rebase-prefix prefix
-                                               cap-marks new-marks saved-marks
-                                               '() saved-barriers saved-barriers
-                                               cap-handlers new-handlers base-handlers)
-                            orig-pframe
-                            caller-denv)))
-             (if (eq? (macro-denv-dynwind (macro-thread-denv (macro-current-thread)))
-                      (macro-denv-dynwind (##continuation-denv sub-k)))
+                  (rprefix (if (null? prefix)
+                               '()
+                               (%mc-rebase-prefix-denv-from-pframe!
+                                (%mc-rebase-prefix prefix
+                                                   cap-marks new-marks saved-marks
+                                                   '() saved-barriers saved-barriers
+                                                   cap-handlers new-handlers base-handlers)
+                                orig-pframe
+                                caller-denv)))
+                  (cur-dw (macro-denv-dynwind caller-denv))
+                  (sub-dw (macro-denv-dynwind (##continuation-denv sub-k))))
+             (if (eq? cur-dw sub-dw)
                  (begin
                    (%st-mc-set! st
                                 (if (null? rprefix)
@@ -302,19 +306,17 @@
                    (if (null? more)
                        (##continuation-return sub-k v1 v2)
                        (##apply ##continuation-return sub-k v1 v2 more)))
-                 (let* ((cur-dw (macro-denv-dynwind (macro-thread-denv (macro-current-thread))))
-                        (sub-dw (macro-denv-dynwind (##continuation-denv sub-k)))
-                        (gframe (if (%mc-dw-has-before? cur-dw sub-dw)
-                                    (%make-mc-frame-9 'unwind-guard
-                                                      #f
-                                                      #t
-                                                      #f
-                                                      saved-marks
-                                                      saved-barriers
-                                                      saved-handlers
-                                                      (or eh-scope 'replay)
-                                                      #f)
-                                    #f)))
+                 (let ((gframe (if (%mc-dw-has-before? cur-dw sub-dw)
+                                   (%make-mc-frame-9 'unwind-guard
+                                                     #f
+                                                     #t
+                                                     #f
+                                                     saved-marks
+                                                     saved-barriers
+                                                     saved-handlers
+                                                     (or eh-scope 'replay)
+                                                     #f)
+                                   #f)))
                    (%mc-graft-with-winding-guard!
                     sub-k
                     (lambda ()
@@ -371,7 +373,7 @@
           ;; If racing with concurrent `resume-multishot`, idempotently freeze
           ;; pframe/prefix before entering `%resume-checked`.
           (if (fx= prev %EC-MULTISHOT-COW)
-              (%freeze-ec! ek))
+              (%freeze-ec-fast! ek))
           (%resume-checked ek v1 v2 more (fx= prev %EC-ONE-SHOT-LIVE))))))
 
 (define (resume-multishot ek
@@ -388,8 +390,10 @@
         (raise (make-consumed-continuation-error
                 "cannot promote consumed one-shot continuation"
                 ek)))
-    (%freeze-ec! ek)
-    (%resume-checked ek v1 v2 more #f)))
+    (%freeze-ec-fast! ek)
+    (if (eq? v2 %ABSENT)
+        (##continuation-capture %resume-checked-1! ek v1 #f)
+        (%resume-checked ek v1 v2 more #f))))
 
 ;; Evaluate `thunk` in tail position inside `ek`'s suspended dynamic extent
 ;; (supporting both normal value delivery and direct exception injection via
@@ -400,8 +404,8 @@
    (lambda (caller-k)
      (let* ((st (%tc-fast))
             (caller-denv (macro-thread-denv (macro-current-thread)))
-            (cur-eh (macro-current-exception-handler))
-            (eh-scope (if (%mc-eh-trampoline? cur-eh) #f cur-eh))
+            (cur-eh (##cdr (macro-denv-exception-handler caller-denv)))
+            (eh-scope (if (%eh-trampoline-fast? st cur-eh) #f cur-eh))
             (orig-pframe (%ec-pframe ek))
             (sub-k (%mc-rebase-cont-denv-from-pframe (%ec-sub-k ek) orig-pframe caller-denv))
             (prefix (%ec-prefix ek))
@@ -425,15 +429,18 @@
        (let* ((new-marks (if (null? cap-marks) saved-marks (append cap-marks saved-marks)))
               (base-handlers (cons frame saved-handlers))
               (new-handlers (if (null? cap-handlers) base-handlers (append cap-handlers base-handlers)))
-              (rprefix (%mc-rebase-prefix-denv-from-pframe!
-                        (%mc-rebase-prefix prefix
-                                           cap-marks new-marks saved-marks
-                                           '() saved-barriers saved-barriers
-                                           cap-handlers new-handlers base-handlers)
-                        orig-pframe
-                        caller-denv)))
-         (if (eq? (macro-denv-dynwind (macro-thread-denv (macro-current-thread)))
-                  (macro-denv-dynwind (##continuation-denv sub-k)))
+              (rprefix (if (null? prefix)
+                           '()
+                           (%mc-rebase-prefix-denv-from-pframe!
+                            (%mc-rebase-prefix prefix
+                                               cap-marks new-marks saved-marks
+                                               '() saved-barriers saved-barriers
+                                               cap-handlers new-handlers base-handlers)
+                            orig-pframe
+                            caller-denv)))
+              (cur-dw (macro-denv-dynwind caller-denv))
+              (sub-dw (macro-denv-dynwind (##continuation-denv sub-k))))
+         (if (eq? cur-dw sub-dw)
              (begin
                (%st-mc-set! st
                             (if (null? rprefix)
@@ -444,19 +451,17 @@
                (%st-handlers-set! st new-handlers)
                (if (pair? rprefix) (%mc-run-unwind-hooks! rprefix 'restore))
                (##continuation-graft sub-k thunk))
-             (let* ((cur-dw (macro-denv-dynwind (macro-thread-denv (macro-current-thread))))
-                    (sub-dw (macro-denv-dynwind (##continuation-denv sub-k)))
-                    (gframe (if (%mc-dw-has-before? cur-dw sub-dw)
-                                (%make-mc-frame-9 'unwind-guard
-                                                  #f
-                                                  #t
-                                                  #f
-                                                  saved-marks
-                                                  saved-barriers
-                                                  saved-handlers
-                                                  (or eh-scope 'replay)
-                                                  #f)
-                                #f)))
+             (let ((gframe (if (%mc-dw-has-before? cur-dw sub-dw)
+                               (%make-mc-frame-9 'unwind-guard
+                                                 #f
+                                                 #t
+                                                 #f
+                                                 saved-marks
+                                                 saved-barriers
+                                                 saved-handlers
+                                                 (or eh-scope 'replay)
+                                                 #f)
+                               #f)))
                (%mc-graft-with-winding-guard!
                 sub-k
                 (lambda ()
@@ -486,7 +491,7 @@
                 "one-shot continuation already consumed"
                 ek)))
     (if (fx= prev %EC-MULTISHOT-COW)
-        (%freeze-ec! ek))
+        (%freeze-ec-fast! ek))
     (%resume-checked-thunk ek thunk (fx= prev %EC-ONE-SHOT-LIVE))))
 
 (define (resume-with-exception ek exc)

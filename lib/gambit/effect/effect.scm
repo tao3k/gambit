@@ -29,14 +29,6 @@
 (##include "~~lib/srfi/226/226#.scm")
 (##include "~~lib/srfi/230/230#.scm")
 (##include "effect#.scm")
-(##include "_internal#.scm")
-
-(declare
-  (standard-bindings)
-  (extended-bindings)
-  (not safe)
-  (inlining-limit 400)
-  (block))
 
 (##define-macro (macro-if-c-compiled then-expr else-expr)
   (let ((co (##global-var-ref (##make-global-var '##compilation-options))))
@@ -45,6 +37,15 @@
                (or (##not t) (##eq? (##cadr t) 'C))))
         then-expr
         else-expr)))
+
+(##include "_internal#.scm")
+
+(declare
+  (standard-bindings)
+  (extended-bindings)
+  (not safe)
+  (inlining-limit 400)
+  (block))
 
 (##include "types.scm")
 (##include "handler.scm")

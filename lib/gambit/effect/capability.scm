@@ -47,60 +47,95 @@
   (if (not (procedure? body-proc))
       (error "call-with-tail-capability: expected procedure" body-proc))
   (let* ((st (%tc-fast))
+         (thr (macro-current-thread))
+         (cur-denv (macro-thread-denv thr))
+         (cur-eh (##cdr (macro-denv-exception-handler cur-denv)))
+         (entry-dw (macro-denv-dynwind cur-denv))
          (outer-handlers (%st-handlers st))
+         (saved-mc (%st-mc st))
          ;; 3-slot region metadata: #(live? owner-tc outer-handlers)
          ;; Enforces O(1) thread/fiber region confinement while preserving
          ;; same-fiber carrier migration and affine continuation restore.
          (meta (##vector #t st outer-handlers))
          (cap (%make-capability 'tail handler-proc meta))
-         (cur-eh (macro-current-exception-handler))
-         (guard-frame
-          (let ((gf (%make-mc-frame-9
-                     'unwind-guard
-                     #f
-                     #t
-                     #f
-                     (%st-marks st)
-                     (%st-barriers st)
-                     outer-handlers
-                     #f
-                     (lambda (phase)
-                       (if (eq? phase 'restore)
-                           (begin
-                             (##vector-set! meta 1 (%tc-fast))
-                             (##vector-set! meta 0 #t))
-                           (##vector-set! meta 0 #f))))))
-            (%st-mc-set! st (cons gf (%st-mc st)))
-            gf)))
-    (if (%mc-eh-trampoline? cur-eh)
-        (let ((r (body-proc cap)))
-          (%cap-pop-guard! guard-frame)
-          (##vector-set! meta 0 #f)
-          r)
-        (let* ((thr (macro-current-thread))
-               (cur-denv (macro-thread-denv thr))
-               (entry-dw (macro-denv-dynwind cur-denv))
-               (cleanup-eh
-                (%mc-make-cleanup-eh
-                 cur-eh
-                 entry-dw
-                 (lambda ()
-                   (let* ((prev (##vector-ref meta 0))
-                          (cst (%tc-fast))
-                          (saved-mc (%st-mc cst)))
-                     (##vector-set! meta 0 #f)
-                     (%cap-pop-guard! guard-frame)
-                     (cons prev saved-mc)))
-                 (lambda (saved)
-                   (%st-mc-set! (%tc-fast) (cdr saved))
-                   (##vector-set! meta 0 (car saved)))))
-               (new-denv (macro-denv-set cur-denv exception-handler cleanup-eh)))
-          (macro-thread-denv-set! thr new-denv)
-          (let ((r (body-proc cap)))
-            (macro-thread-denv-set! (macro-current-thread) cur-denv)
-            (%cap-pop-guard! guard-frame)
-            (##vector-set! meta 0 #f)
-            r)))))
+         (unwind-hook
+          (lambda (phase)
+            (if (eq? phase 'restore)
+                (begin
+                  (##vector-set! meta 1 (%tc-fast))
+                  (##vector-set! meta 0 #t))
+                (##vector-set! meta 0 #f)))))
+    (cond
+      ((%eh-trampoline-fast? st cur-eh)
+       (let ((guard-frame (%make-mc-frame-9 'unwind-guard
+                                            #f
+                                            #t
+                                            #f
+                                            (%st-marks st)
+                                            (%st-barriers st)
+                                            outer-handlers
+                                            #f
+                                            unwind-hook)))
+         (%st-mc-set! st (cons guard-frame saved-mc))
+         (let ((r (body-proc cap)))
+           (%remove-mc-frame-fast! (%tc-fast) guard-frame)
+           (##vector-set! meta 0 #f)
+           r)))
+      ((null? saved-mc)
+       ;; Zero-closure direct scoped top-level tail capability:
+       ;; reuses the region `guard-frame` with `tag = entry-dw` and
+       ;; `eh-scope = tramp` alongside cached `tdenv`, eliminating
+       ;; `%mc-make-cleanup-eh`, two cleanup closures, and `denv` allocation.
+       (let* ((tdenv (%mc-ensure-tramp-denv-fast st cur-denv cur-eh))
+              (tramp (%st-eh-tramp-proc st))
+              (guard-frame (%make-mc-frame-9 'unwind-guard
+                                             entry-dw
+                                             #t
+                                             #f
+                                             (%st-marks st)
+                                             (%st-barriers st)
+                                             outer-handlers
+                                             tramp
+                                             unwind-hook)))
+         (%st-mc-set! st (cons guard-frame '()))
+         (macro-thread-denv-set! thr tdenv)
+         (let ((r (body-proc cap)))
+           (macro-thread-denv-set! (macro-current-thread) cur-denv)
+           (%remove-mc-frame-fast! (%tc-fast) guard-frame)
+           (##vector-set! meta 0 #f)
+           r)))
+      (else
+       (let* ((guard-frame (%make-mc-frame-9 'unwind-guard
+                                             #f
+                                             #t
+                                             #f
+                                             (%st-marks st)
+                                             (%st-barriers st)
+                                             outer-handlers
+                                             #f
+                                             unwind-hook))
+              (cleanup-eh
+               (%mc-make-cleanup-eh
+                cur-eh
+                entry-dw
+                (lambda ()
+                  (let* ((prev (##vector-ref meta 0))
+                         (cst (%tc-fast))
+                         (cur-mc (%st-mc cst)))
+                    (##vector-set! meta 0 #f)
+                    (%remove-mc-frame-fast! cst guard-frame)
+                    (cons prev cur-mc)))
+                (lambda (saved)
+                  (%st-mc-set! (%tc-fast) (cdr saved))
+                  (##vector-set! meta 0 (car saved)))))
+              (new-denv (macro-denv-set cur-denv exception-handler cleanup-eh)))
+         (%st-mc-set! st (cons guard-frame saved-mc))
+         (macro-thread-denv-set! thr new-denv)
+         (let ((r (body-proc cap)))
+           (macro-thread-denv-set! (macro-current-thread) cur-denv)
+           (%remove-mc-frame-fast! (%tc-fast) guard-frame)
+           (##vector-set! meta 0 #f)
+           r))))))
 
 (define (%install-cap-cont! escape-k cap body-proc)
   (let* ((st (%tc-fast))
@@ -130,7 +165,7 @@
   (let* ((st (%tc-fast))
          (thr (macro-current-thread))
          (cur-denv (macro-thread-denv thr))
-         (cur-eh (macro-current-exception-handler))
+         (cur-eh (##cdr (macro-denv-exception-handler cur-denv)))
          (tdenv (%mc-ensure-tramp-denv-fast st cur-denv cur-eh))
          (tramp (%st-eh-tramp-proc st))
          (frame (%cap-frame cap))
@@ -163,8 +198,9 @@
          (entry (%make-handler-entry eff 'suspend handler-proc))
          (frame (%make-handler-frame tag (list entry)))
          (cap (%make-capability 'suspend handler-proc frame))
+         (st (%tc-fast))
          (cur-eh (macro-current-exception-handler)))
-    (if (%mc-eh-trampoline? cur-eh)
+    (if (%eh-trampoline-fast? st cur-eh)
         (##continuation-capture %install-cap-cont! cap body-proc)
         (##continuation-capture %install-cap-cont-scoped! cap body-proc))))
 
@@ -205,17 +241,18 @@
                         ((eq? a2 %ABSENT) (proc a1))
                         ((null? more)     (proc a1 a2))
                         (else             (apply proc a1 a2 more)))
-                      (let ((st2 (or st (%tc-fast)))
-                            (cur-eh (macro-current-exception-handler)))
+                      (let* ((st2 (or st (%tc-fast)))
+                             (cur-denv (macro-thread-denv (macro-current-thread)))
+                             (cur-eh (##cdr (macro-denv-exception-handler cur-denv))))
                         (%st-handlers-set! st2 target-h)
                         (let ((res
-                               (if (%mc-eh-trampoline? cur-eh)
+                               (if (%eh-trampoline-fast? st2 cur-eh)
                                    (cond
                                      ((eq? a1 %ABSENT) (proc))
                                      ((eq? a2 %ABSENT) (proc a1))
                                      ((null? more)     (proc a1 a2))
                                      (else             (apply proc a1 a2 more)))
-                                   (let ((entry-dw (macro-denv-dynwind (macro-thread-denv (macro-current-thread)))))
+                                   (let ((entry-dw (macro-denv-dynwind cur-denv)))
                                      (macro-dynamic-bind
                                       exception-handler
                                       (%mc-make-cleanup-eh
