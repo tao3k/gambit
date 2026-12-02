@@ -72,6 +72,34 @@ static inline ___VOLATILE ___WORD *section_major_mark_bits(___msection *section)
                  tail + SECTION_CLAIM_TAIL_BYTES + SECTION_CARD_BYTES + SECTION_CARD_START_BYTES);
 }
 
+/* Read-only bitmap check for concurrent major marking: returns 1 iff hdr_addr
+ * inside non-evacuating mature section `sec` (whose active half begins at
+ * `sec_lo`) does not require shading (static cohort, wrong epoch, allocated
+ * above the snapshot boundary as BLACK, or mark bit already 1).
+ * Monotonic 0->1 mark transitions make relaxed loads data-race free: a stale 0
+ * falls through to the atomic shade path, while a 1 guarantees BLACK. */
+static inline int major_mature_already_black_ro
+   (___msection *sec,
+    ___UWORD sec_lo,
+    ___UWORD hdr_addr,
+    ___UWORD major_epoch)
+{
+  ___UWORD off;
+  ___VOLATILE ___WORD *mbits;
+  ___SIZE_TS w;
+  ___UWORD bit;
+
+  if (sec->major_static_gen != 0 || sec->major_mark_epoch != major_epoch)
+    return 1;
+  off = (hdr_addr - sec_lo) >> ___LWS;
+  if (off >= ___CAST(___UWORD, sec->major_snapshot_words))
+    return 1;
+  mbits = section_major_mark_bits(sec);
+  w = ___CAST(___SIZE_TS, off / ___WORD_WIDTH);
+  bit = ___CAST(___UWORD, 1) << (off & (___WORD_WIDTH - 1));
+  return (___CAST(___UWORD, ___WORD_LOAD_RELAXED(&mbits[w])) & bit) != 0;
+}
+
 static inline unsigned char *section_lxr_drc_bits(___msection *section)
 {
   char *tail = ___CAST(char*, section->base+___MSECTION_SIZE+

@@ -57,7 +57,10 @@ typedef struct major_local_queue_struct
     ___SCMOBJ *buf;
     unsigned int *count;
     unsigned int cap;
-    ___msection *last_sec;
+    ___msection *last_sec0;
+    ___UWORD last_lo0;
+    ___msection *last_sec1;
+    ___UWORD last_lo1;
     major_prefetch_ring *ring;
     int owner_w_id;
     int owner_w_cnt;
@@ -230,19 +233,44 @@ static inline ___msection *major_find_mature_section_ro
 static inline ___msection *major_find_mature_section_cached
    (___virtual_machine_state vm,
     major_local_queue *q,
-    ___UWORD addr)
+    ___UWORD addr,
+    ___UWORD *sec_lo_out)
 {
+  const ___UWORD half_bytes = ___CAST(___UWORD, ___MSECTION_SIZE >> 1) * ___WS;
   ___msection *sec;
-  if (q != 0 && q->last_sec != 0)
+
+  if (q != 0)
     {
-      ___msection *ls = q->last_sec;
-      ___UWORD half_bytes = ___CAST(___UWORD, ___MSECTION_SIZE >> 1) * ___WS;
-      if (addr - ___CAST(___UWORD, ls->base + ls->active_offset) < half_bytes)
-        return ls;
+      if (q->last_sec0 != 0 && addr - q->last_lo0 < half_bytes)
+        {
+          *sec_lo_out = q->last_lo0;
+          return q->last_sec0;
+        }
+      if (q->last_sec1 != 0 && addr - q->last_lo1 < half_bytes)
+        {
+          ___msection *s1 = q->last_sec1;
+          ___UWORD lo1 = q->last_lo1;
+          q->last_sec1 = q->last_sec0;
+          q->last_lo1 = q->last_lo0;
+          q->last_sec0 = s1;
+          q->last_lo0 = lo1;
+          *sec_lo_out = lo1;
+          return s1;
+        }
     }
   sec = major_find_mature_section_ro(vm, addr);
-  if (q != 0 && sec != 0)
-    q->last_sec = sec;
+  if (sec != 0)
+    {
+      ___UWORD lo = ___CAST(___UWORD, sec->base + sec->active_offset);
+      *sec_lo_out = lo;
+      if (q != 0)
+        {
+          q->last_sec1 = q->last_sec0;
+          q->last_lo1 = q->last_lo0;
+          q->last_sec0 = sec;
+          q->last_lo0 = lo;
+        }
+    }
   return sec;
 }
 
@@ -627,10 +655,12 @@ ___HIDDEN void major_shade_mature_movable_ps
   if (ps != 0 && ps->mem.major_mark_local_buf_ != 0)
     {
       major_local_queue lq;
-      memset(&lq, 0, sizeof(lq));
       lq.buf = ps->mem.major_mark_local_buf_;
       lq.count = &ps->mem.major_mark_local_count_;
       lq.cap = ___GC_MAJOR_LOCAL_MARK_CAP;
+      lq.owner_w_cnt = 0;
+      lq.inboxes = 0;
+      lq.inflight_counter = 0;
       lq.defer_share = 1;
       major_shade_mature_movable_core(vm, &lq, sec, header, head, 1, 0);
       return;
@@ -686,10 +716,12 @@ ___HIDDEN void major_shade_mature_still_ps
   if (ps != 0 && ps->mem.major_mark_local_buf_ != 0)
     {
       major_local_queue lq;
-      memset(&lq, 0, sizeof(lq));
       lq.buf = ps->mem.major_mark_local_buf_;
       lq.count = &ps->mem.major_mark_local_count_;
       lq.cap = ___GC_MAJOR_LOCAL_MARK_CAP;
+      lq.owner_w_cnt = 0;
+      lq.inboxes = 0;
+      lq.inflight_counter = 0;
       lq.defer_share = 1;
       major_shade_mature_still_q(vm, &lq, base, head, 1);
       return;
@@ -708,6 +740,7 @@ ___HIDDEN void major_shade_obj_q
 {
   ___WORD *body;
   ___WORD *hdr;
+  ___UWORD sec_lo = 0;
   ___msection *sec;
 
   if (!___MEM_ALLOCATED(val))
@@ -715,7 +748,7 @@ ___HIDDEN void major_shade_obj_q
 
   body = ___BODY0(val);
   hdr = body - 1;
-  sec = major_find_mature_section_cached(vm, q, ___CAST(___UWORD, hdr));
+  sec = major_find_mature_section_cached(vm, q, ___CAST(___UWORD, hdr), &sec_lo);
   if (sec != 0)
     {
       ___SIZE_TS off;
@@ -723,7 +756,7 @@ ___HIDDEN void major_shade_obj_q
         return;
       if (q != 0 && q->track_nonstatic)
         q->saw_nonstatic = 1;
-      off = ___CAST(___SIZE_TS, hdr - (sec->base + sec->active_offset));
+      off = ___CAST(___SIZE_TS, (___CAST(___UWORD, hdr) - sec_lo) >> ___LWS);
       if (off >= 0 && off < sec->major_snapshot_words)
         {
           ___VOLATILE ___WORD *mbits;
@@ -828,30 +861,48 @@ static ___SATB_COLD_NOINLINE void gc_satb_flush_slow
       return;
     }
 
-  if (___ps->mem.major_mark_local_buf_ != 0)
-    {
-      major_local_queue lq = {0};
-      lq.buf = ___ps->mem.major_mark_local_buf_;
-      lq.count = &___ps->mem.major_mark_local_count_;
-      lq.cap = ___GC_MAJOR_LOCAL_MARK_CAP;
-      if (___ps->mem.satb_buf_ != 0)
-        {
-          for (i = 0; i < ___ps->mem.satb_count_; i++)
-            major_shade_obj_q(vm, &lq, ___ps->mem.satb_buf_[i], 0);
-        }
-      ___ps->mem.satb_count_ = 0;
-      major_shade_obj_q(vm, &lq, old_val, 0);
-    }
-  else
-    {
-      if (___ps->mem.satb_buf_ != 0)
-        {
-          for (i = 0; i < ___ps->mem.satb_count_; i++)
-            major_shade_obj_q(vm, 0, ___ps->mem.satb_buf_[i], 0);
-        }
-      ___ps->mem.satb_count_ = 0;
-      major_shade_obj_q(vm, 0, old_val, 0);
-    }
+  {
+    const ___UWORD m_lo = vm->mem.mature_addr_lo_;
+    const ___UWORD m_span = vm->mem.mature_addr_span_;
+    const int can_skip_nonmature = (vm->mem.major_still_bases_count_ == 0);
+    ___SCMOBJ *sbuf = ___ps->mem.satb_buf_;
+    unsigned int scnt = (sbuf != 0) ? ___ps->mem.satb_count_ : 0u;
+    major_local_queue lq = {0};
+    major_local_queue *qp = 0;
+
+    if (___ps->mem.major_mark_local_buf_ != 0)
+      {
+        lq.buf = ___ps->mem.major_mark_local_buf_;
+        lq.count = &___ps->mem.major_mark_local_count_;
+        lq.cap = ___GC_MAJOR_LOCAL_MARK_CAP;
+        qp = &lq;
+      }
+
+    for (i = 0; i < scnt; i++)
+      {
+        ___SCMOBJ v;
+#if defined(__GNUC__) || defined(__clang__)
+        if (i + 4u < scnt)
+          {
+            ___SCMOBJ pv = sbuf[i + 4u];
+            if (___MEM_ALLOCATED(pv))
+              __builtin_prefetch(___BODY0(pv) - 1, 0, 1);
+          }
+#endif
+        v = sbuf[i];
+        if (!___MEM_ALLOCATED(v))
+          continue;
+        if (can_skip_nonmature &&
+            ___CAST(___UWORD, ___BODY0(v) - 1) - m_lo >= m_span)
+          continue;
+        major_shade_obj_q(vm, qp, v, 0);
+      }
+    ___ps->mem.satb_count_ = 0;
+    if (___MEM_ALLOCATED(old_val) &&
+        (!can_skip_nonmature ||
+         ___CAST(___UWORD, ___BODY0(old_val) - 1) - m_lo < m_span))
+      major_shade_obj_q(vm, qp, old_val, 0);
+  }
   if (seen != 0)
     seen[sidx] = old_val;
 }
@@ -1048,6 +1099,14 @@ ___SIZE_TS words;)
     }
 }
 
+#if defined(__STDC_VERSION__) && __STDC_VERSION__ >= 201112L
+_Static_assert(___sVECTOR == 0 && ___sJAZZ == 7 &&
+               ___sSYMBOL == 8 && ___sWEAK == 13 &&
+               ___sPROCEDURE == 14 && ___sFOREIGN == 18 &&
+               ___sBIGNUM == 31,
+               "major_scan_object_q subtype partition invariant violated");
+#endif
+
 /* Scan one popped mature object (concurrent when is_stw == 0, STW Remark when
  * is_stw == 1). Returns words scanned, or -1 if concurrent weak-table scan hit
  * an active in-situ rehash and requeued obj. */
@@ -1063,24 +1122,37 @@ ___HIDDEN ___SIZE_TS major_scan_object_q
   int subtype = ___HD_SUBTYPE(head);
   ___SIZE_TS i;
 
+  /* Single-compare binary leaf exit (___sFOREIGN..___sBIGNUM). */
+  if (subtype >= ___sFOREIGN)
+    return words + 1;
+
+  /* Direct container fast path (___sVECTOR..___sJAZZ): hoist mature address
+   * envelope so young and permanent pointers skip major_shade_obj_q in two
+   * register operations when no mature still objects or static-cohort tracking
+   * are active. */
+  if (subtype <= ___sJAZZ)
+    {
+      const ___UWORD m_lo = vm->mem.mature_addr_lo_;
+      const ___UWORD m_span = vm->mem.mature_addr_span_;
+      const int can_skip_nonmature =
+        (q == 0 || !q->track_nonstatic) &&
+        vm->mem.major_still_bases_count_ == 0;
+      for (i = 0; i < words; i++)
+        {
+          ___SCMOBJ v = ___WORD_LOAD_RELAXED(&body[i]);
+          if (___MEM_ALLOCATED(v))
+            {
+              if (can_skip_nonmature &&
+                  ___CAST(___UWORD, ___BODY0(v) - 1) - m_lo >= m_span)
+                continue;
+              major_shade_obj_q(vm, q, v, 1);
+            }
+        }
+      return words + 1;
+    }
+
   switch (subtype)
     {
-    case ___sFOREIGN:
-    case ___sSTRING:
-    case ___sS8VECTOR:
-    case ___sU8VECTOR:
-    case ___sS16VECTOR:
-    case ___sU16VECTOR:
-    case ___sS32VECTOR:
-    case ___sU32VECTOR:
-    case ___sS64VECTOR:
-    case ___sU64VECTOR:
-    case ___sF32VECTOR:
-    case ___sF64VECTOR:
-    case ___sFLONUM:
-    case ___sBIGNUM:
-      break;
-
     case ___sWEAK:
       if (words == ___WILL_SIZE)
         {
@@ -2372,14 +2444,7 @@ ___HIDDEN void major_remark_phase_a_parallel
               }
             else
               {
-#if defined(___USE_POSIX_THREAD_SYSTEM) && !defined(_WIN32)
-                struct timespec ts;
-                ts.tv_sec = 0;
-                ts.tv_nsec = 5000;
-                nanosleep(&ts, 0);
-#else
-                ___CPU_RELAX();
-#endif
+                ___THREAD_YIELD();
               }
           }
       }

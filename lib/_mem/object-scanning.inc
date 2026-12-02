@@ -566,6 +566,30 @@ ___collector_worker *work;)
 
 
 #ifndef ENABLE_CONSISTENCY_CHECKS
+/* Out-of-line major-marking bitmap-black probe: keeps the IDLE minor-GC hot
+ * loop inside scan_complete_heap_chunk strictly register-resident (zero stack
+ * spills) while still skipping BLACK mature pointers without header derefs
+ * whenever concurrent major marking is active. */
+#if defined(__GNUC__) && !defined(CBMC)
+static __attribute__((noinline)) int scan_major_mature_is_black_cold
+#else
+___HIDDEN int scan_major_mature_is_black_cold
+#endif
+   (___virtual_machine_state vm,
+    ___UWORD hdr_addr,
+    int *white_mature_out)
+{
+  ___msection *msec = mature_radix_lookup_ro(vm, hdr_addr);
+  if (msec != 0 && !msec->gc_evacuating)
+    {
+      ___UWORD mbase = ___CAST(___UWORD, msec->base + msec->active_offset);
+      if (major_mature_already_black_ro(msec, mbase, hdr_addr, vm->mem.major_epoch_))
+        return 1;
+      *white_mature_out = 1;
+    }
+  return 0;
+}
+
 /* Cold validator for partial/duplicate word-batch scan claims so the hot loop
  * inside scan_complete_heap_chunk maintains a single inline expansion. */
 #if defined(__GNUC__) && !defined(CBMC)
@@ -733,7 +757,8 @@ int origin;)
                       ___WORD *sbody = ___BODY0(sobj); \
                       ___UWORD hdr_addr = ___CAST(___UWORD, sbody - 1); \
                       int skip_mature = 0; \
-                      if (fast_m_span != 0) \
+                      int white_mature = 0; \
+                      if (__builtin_expect(fast_m_span != 0, 1)) \
                         { \
                           if ((mskip0 != 0 && hdr_addr - mskip0 < half_bytes) || \
                               (mskip1 != 0 && hdr_addr - mskip1 < half_bytes)) \
@@ -750,10 +775,27 @@ int origin;)
                                 } \
                             } \
                         } \
+                      else if (__builtin_expect( \
+                                 work->round_major_marking_ && \
+                                 work->round_m_span_ != 0 && \
+                                 hdr_addr - work->round_m_lo_ < work->round_m_span_, 0)) \
+                        { \
+                          if (traverse_weak_refs) \
+                            { \
+                              ___msection *msec = mature_radix_lookup_ro(vm, hdr_addr); \
+                              if (msec != 0 && !msec->gc_evacuating) \
+                                skip_mature = 1; \
+                            } \
+                          else if (scan_major_mature_is_black_cold(vm, hdr_addr, &white_mature)) \
+                            skip_mature = 1; \
+                        } \
                       if (!skip_mature) \
                         { \
                           int queue_slow = 1; \
-                          ___GC_INLINE_HDR_FILTER \
+                          if (!white_mature) \
+                            { \
+                              ___GC_INLINE_HDR_FILTER \
+                            } \
                           if (queue_slow) \
                             { \
                               pending_cells[n_pending++] = slot_p; \

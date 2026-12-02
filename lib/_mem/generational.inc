@@ -1951,6 +1951,154 @@ static inline void scan_mature_object_fast
   scan_mature_object(work, body, head);
 }
 
+#ifndef ENABLE_CONSISTENCY_CHECKS
+/* Single-pass remembered-set slot filter + 64-slot batched indirect collector:
+ * rejects immediates, non-evacuating mature-to-mature pointers (in both IDLE
+ * and concurrent-major MARKING rounds via L2-hot mark bitmaps), permanent
+ * objects, and finalized forwarding pointers before invoking mark_cells_slow. */
+typedef struct remset_batch_filter_struct
+  {
+    ___collector_worker *work;
+    ___virtual_machine_state vm;
+    ___UWORD m_lo;
+    ___UWORD m_span;
+    ___UWORD major_epoch;
+    ___msection *mskip_sec0;
+    ___UWORD mskip_lo0;
+    ___msection *mskip_sec1;
+    ___UWORD mskip_lo1;
+    ___WORD *pending_cells[64];
+    int n_pending;
+    int single_worker;
+    int check_major_black;
+  } remset_batch_filter;
+
+static inline void remset_batch_flush(remset_batch_filter *bf)
+{
+  if (bf->n_pending > 0)
+    {
+      bf->work->active_scan_object_ = bf->pending_cells[0];
+      mark_cells_slow(bf->work, bf->pending_cells, bf->n_pending);
+      bf->work->active_scan_object_ = 0;
+      bf->n_pending = 0;
+    }
+}
+
+static inline void remset_batch_init
+   (remset_batch_filter *bf,
+    ___collector_worker *work,
+    ___msection *hint_sec,
+    ___UWORD hint_lo)
+{
+  if (__builtin_expect(work->round_epoch_ == 0, 0))
+    init_worker_round_cache_cold(work);
+  bf->work = work;
+  bf->vm = work->vm;
+  bf->single_worker = work->round_single_worker_;
+  bf->check_major_black =
+    (work->round_major_marking_ && !work->traverse_weak_refs_);
+  bf->m_span = work->round_is_minor_ ? work->round_m_span_ : 0;
+  bf->m_lo = (bf->m_span != 0) ? work->round_m_lo_ : 0;
+  bf->major_epoch = bf->check_major_black ? bf->vm->mem.major_epoch_ : 0;
+  if (bf->m_span != 0 && hint_sec != 0 && !hint_sec->gc_evacuating)
+    {
+      bf->mskip_sec0 = hint_sec;
+      bf->mskip_lo0 = hint_lo;
+    }
+  else
+    {
+      bf->mskip_sec0 = 0;
+      bf->mskip_lo0 = 0;
+    }
+  bf->mskip_sec1 = 0;
+  bf->mskip_lo1 = 0;
+  bf->n_pending = 0;
+}
+
+/* Pure zero-dereference remembered-set slot filter: rejects immediates and
+ * non-evacuating mature-to-mature pointers (both IDLE and concurrent-major
+ * MARKING via L2-hot mark bitmaps) without issuing unprefetched acquire header
+ * loads on young targets; surviving slots stream in 64-slot batches into
+ * mark_cells_slow where 4-ahead prefetch hides DRAM latency and headers load once. */
+static inline void remset_filter_span_to_cells
+   (remset_batch_filter *bf,
+    ___WORD *slo,
+    ___WORD *shi)
+{
+  const ___SIZE_TS half_bytes = (___MSECTION_SIZE >> 1) * ___WS;
+  const ___UWORD m_lo = bf->m_lo;
+  const ___UWORD m_span = bf->m_span;
+  const int check_major_black = bf->check_major_black;
+  const ___UWORD major_ep = bf->major_epoch;
+  ___msection *ms0 = bf->mskip_sec0;
+  ___UWORD lo0 = bf->mskip_lo0;
+  ___msection *ms1 = bf->mskip_sec1;
+  ___UWORD lo1 = bf->mskip_lo1;
+  int np = bf->n_pending;
+  ___WORD *sp;
+
+  for (sp = slo; sp < shi; sp++)
+    {
+      ___WORD sobj = *sp;
+      if (!___MEM_ALLOCATED(sobj))
+        continue;
+      if (m_span != 0)
+        {
+          ___UWORD hdr_addr = ___CAST(___UWORD, ___BODY0(sobj) - 1);
+          ___msection *hit_sec = 0;
+          ___UWORD hit_lo = 0;
+          if (ms0 != 0 && hdr_addr - lo0 < half_bytes)
+            {
+              hit_sec = ms0;
+              hit_lo = lo0;
+            }
+          else if (ms1 != 0 && hdr_addr - lo1 < half_bytes)
+            {
+              hit_sec = ms1;
+              hit_lo = lo1;
+              ms1 = ms0;
+              lo1 = lo0;
+              ms0 = hit_sec;
+              lo0 = hit_lo;
+            }
+          else if (hdr_addr - m_lo < m_span)
+            {
+              ___msection *msec = mature_radix_lookup_ro(bf->vm, hdr_addr);
+              if (msec != 0 && !msec->gc_evacuating)
+                {
+                  hit_sec = msec;
+                  hit_lo = ___CAST(___UWORD, msec->base + msec->active_offset);
+                  ms1 = ms0;
+                  lo1 = lo0;
+                  ms0 = hit_sec;
+                  lo0 = hit_lo;
+                }
+            }
+          if (hit_sec != 0 &&
+              (!check_major_black ||
+               major_mature_already_black_ro(hit_sec, hit_lo, hdr_addr, major_ep)))
+            continue;
+        }
+      bf->pending_cells[np++] = sp;
+      if (__builtin_expect(np == 64, 0))
+        {
+          bf->n_pending = np;
+          bf->mskip_sec0 = ms0;
+          bf->mskip_lo0 = lo0;
+          bf->mskip_sec1 = ms1;
+          bf->mskip_lo1 = lo1;
+          remset_batch_flush(bf);
+          np = 0;
+        }
+    }
+  bf->n_pending = np;
+  bf->mskip_sec0 = ms0;
+  bf->mskip_lo0 = lo0;
+  bf->mskip_sec1 = ms1;
+  bf->mskip_lo1 = lo1;
+}
+#endif
+
 ___HIDDEN void scan_mature_card_list_with_state
    (___collector_worker *work,
     ___msection *sec,
@@ -1965,6 +2113,12 @@ ___HIDDEN void scan_mature_card_list_with_state
   unsigned char *starts = section_card_starts(sec);
   ___WORD *last_scanned_end = *last_scanned_end_p;
   int idx;
+#ifndef ENABLE_CONSISTENCY_CHECKS
+  const int use_batch = (work != 0 && work->census == 0);
+  remset_batch_filter bf;
+  if (__builtin_expect(use_batch, 1))
+    remset_batch_init(&bf, work, sec, ___CAST(___UWORD, base));
+#endif
 
   for (idx = 0; idx < ncards; idx++)
     {
@@ -1976,7 +2130,7 @@ ___HIDDEN void scan_mature_card_list_with_state
       if (card_lo < base || card_lo >= scan_end)
         continue;
       /* Coalesce consecutive dirty cards into a single contiguous span so
-       * starts[] back-walks and spanning-vector mark_array calls run once
+       * starts[] back-walks and spanning-vector slot scans run once
        * per contiguous dirty run rather than once per 64-word card. */
       {
         unsigned int c_end = c;
@@ -2033,6 +2187,63 @@ ___HIDDEN void scan_mature_card_list_with_state
             ___WORD *obj_end = body + words;
             int subtype = ___HD_SUBTYPE(head);
 
+#ifndef ENABLE_CONSISTENCY_CHECKS
+            if (__builtin_expect(use_batch, 1))
+              {
+                ___WORD *slo = 0;
+                ___WORD *shi = 0;
+                ___WORD *next_p = obj_end;
+
+                if ((p < card_lo || obj_end > card_hi) &&
+                    (subtype == ___sVECTOR || subtype == ___sBOXVALUES ||
+                     subtype == ___sSTRUCTURE))
+                  {
+                    slo = (body > card_lo) ? body : card_lo;
+                    shi = (obj_end < card_hi) ? obj_end : card_hi;
+                    next_p = shi;
+                  }
+                else if (p < last_scanned_end)
+                  {
+                    p = obj_end;
+                    continue;
+                  }
+                else
+                  {
+                    last_scanned_end = obj_end;
+                    if (subtype >= ___sFOREIGN)
+                      {
+                        p = obj_end;
+                        continue;
+                      }
+                    if (subtype <= ___sJAZZ)
+                      {
+                        slo = body;
+                        shi = obj_end;
+                      }
+                    else
+                      {
+                        remset_batch_flush(&bf);
+                        scan_mature_object(work, body, head);
+                        p = obj_end;
+                        continue;
+                      }
+                  }
+
+                if (slo < shi)
+                  {
+                    if (__builtin_expect((shi - slo) <= 32, 1))
+                      remset_filter_span_to_cells(&bf, slo, shi);
+                    else
+                      {
+                        remset_batch_flush(&bf);
+                        mark_array(work, slo, shi - slo);
+                      }
+                  }
+                p = next_p;
+                continue;
+              }
+#endif
+
             if ((p < card_lo || obj_end > card_hi) &&
                 (subtype == ___sVECTOR || subtype == ___sBOXVALUES ||
                  subtype == ___sSTRUCTURE))
@@ -2056,6 +2267,10 @@ ___HIDDEN void scan_mature_card_list_with_state
           }
         }
     }
+#ifndef ENABLE_CONSISTENCY_CHECKS
+  if (__builtin_expect(use_batch, 1))
+    remset_batch_flush(&bf);
+#endif
   *last_scanned_end_p = last_scanned_end;
 }
 
@@ -2095,9 +2310,10 @@ static inline void scan_mature_still_card_strip
   word = ___CAST(___UWORD, ___WORD_LOAD_ACQUIRE(&scards[wi])) & mask;
   if (word == 0)
     return;
-  /* Coalesce consecutive dirty card bits in this strip into a single
-   * contiguous mark_array() range so large dirty mature still vectors scan
-   * in one linear pass without per-card call/prologue overhead. */
+  /* Coalesce consecutive dirty card bits in this strip into contiguous
+   * >=64-word runs and hand each run directly to mark_array() so large dirty
+   * mature still vectors scan linearly with 4-ahead prefetch and zero
+   * per-64-slot pending_cells[] chunking overhead. */
   {
     ___SIZE_TS run_lo = 0;
     ___SIZE_TS run_hi = 0;

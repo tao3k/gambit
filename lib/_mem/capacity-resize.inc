@@ -410,7 +410,7 @@ ___SIZE_TS requested_words_still;)
       if (___vms->processor_count > 1)
         {
           int extra_young = gc_smp_nursery_headroom(___vms->processor_count);
-          if (___COLLECTION(___vms).is_minor && !force_contract && !major_reclaimed)
+          if (___COLLECTION(___vms).is_minor && !explicit_contract)
             {
               ___SIZE_T phys_mem = 0;
 #ifdef ___USE_MMAP_MSECTIONS

@@ -198,7 +198,9 @@ ___SIZE_TS bytes;)
         reserved_words_still -= prev_reserved;
       else
         reserved_words_still = 0;
-      occupied_words_still += words_still_objs_deferred;
+      ___GC_OCCUPIED_STILL_STORE(
+        occupied_words_still,
+        ___GC_OCCUPIED_STILL_LOAD(occupied_words_still) + words_still_objs_deferred);
       words_still_objs_deferred = 0;
       still_words_budget = 0;
 
@@ -240,7 +242,9 @@ ___SIZE_TS bytes;)
                 }
             }
 
-          occupied_words_still += words;
+          ___GC_OCCUPIED_STILL_STORE(
+            occupied_words_still,
+            ___GC_OCCUPIED_STILL_LOAD(occupied_words_still) + words);
           reserved_words_still += extra;
           still_words_budget = extra;
 
@@ -309,11 +313,12 @@ ___SIZE_TS bytes;)
 
           {
             int refunded = 0;
-            long occupied = (long)occupied_words_still;
+            long occupied;
 
             ALLOC_MEM_LOCK();
+            occupied = (long)___GC_OCCUPIED_STILL_LOAD(occupied_words_still);
             if (___still_refund_once(&refunded,&occupied,(long)words))
-              occupied_words_still = (___SIZE_TS)occupied;
+              ___GC_OCCUPIED_STILL_STORE(occupied_words_still, (___SIZE_TS)occupied);
             ALLOC_MEM_UNLOCK();
           }
 

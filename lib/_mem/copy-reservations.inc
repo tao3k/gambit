@@ -510,13 +510,16 @@ ___HIDDEN void mark_still_obj_slow
   const int major_marking = work->round_major_marking_;
   const int single_worker = work->round_single_worker_;
 #ifndef ___USE_HANDLES
-  if (is_minor &&
-      (___WORD_LOAD_RELAXED(&body[___STILL_DIRTY - ___STILL_BODY]) & ___STILL_FLAG_YOUNG) == 0)
-    {
-      if (___EXPECT_FALSE(major_marking && !traverse_weak_refs))
-        major_shade_mature_still_ps(work->vm, ___ps, body - ___STILL_BODY, head);
-      return;
-    }
+  {
+    ___WORD sdirty = ___WORD_LOAD_RELAXED(&body[___STILL_DIRTY - ___STILL_BODY]);
+    if (is_minor && (sdirty & ___STILL_FLAG_YOUNG) == 0)
+      {
+        if (___EXPECT_FALSE(major_marking && !traverse_weak_refs) &&
+            (sdirty & ___STILL_MAJOR_MARK_BIT(work->vm->mem.major_epoch_)) == 0)
+          major_shade_mature_still_ps(work->vm, ___ps, body - ___STILL_BODY, head);
+        return;
+      }
+  }
 #else
   if (is_minor)
     return;
@@ -1100,7 +1103,11 @@ ___HIDDEN void mark_array_slow
                         ___msection *msec = mature_radix_lookup_ro(work->vm, addr); \
                         if (msec != 0 && !msec->gc_evacuating) \
                           { \
-                            if (___EXPECT_FALSE(major_marking && !traverse_weak_refs)) \
+                            if (___EXPECT_FALSE(major_marking && !traverse_weak_refs) && \
+                                !major_mature_already_black_ro( \
+                                   msec, \
+                                   ___CAST(___UWORD, msec->base + msec->active_offset), \
+                                   addr, work->vm->mem.major_epoch_)) \
                               major_shade_mature_movable_ps(work->vm, ___ps, msec, header, head); \
                             continue; \
                           } \
@@ -1111,7 +1118,11 @@ ___HIDDEN void mark_array_slow
                         { \
                           if (is_minor && sec->region_age == ___GC_REGION_MATURE && !sec->gc_evacuating) \
                             { \
-                              if (___EXPECT_FALSE(major_marking && !traverse_weak_refs)) \
+                              if (___EXPECT_FALSE(major_marking && !traverse_weak_refs) && \
+                                  !major_mature_already_black_ro( \
+                                     sec, \
+                                     ___CAST(___UWORD, sec->base + sec->active_offset), \
+                                     addr, work->vm->mem.major_epoch_)) \
                                 major_shade_mature_movable_ps(work->vm, ___ps, sec, header, head); \
                               continue; \
                             } \
@@ -1250,7 +1261,9 @@ ___HIDDEN void mark_array_slow
  * pre-filtered copy-needed slot addresses collected across multiple objects
  * in a sealed complete chunk under a single prologue/epilogue and cursor
  * residency window, executing the identical three-state forwarding core. */
-#if defined(__GNUC__) && !defined(CBMC)
+#if defined(__GNUC__) && !defined(__clang__) && !defined(CBMC)
+static __attribute__((noinline, noclone)) void mark_cells_slow
+#elif defined(__GNUC__) && !defined(CBMC)
 static __attribute__((noinline)) void mark_cells_slow
 #else
 ___HIDDEN void mark_cells_slow
@@ -1295,9 +1308,9 @@ ___HIDDEN void mark_cells_slow
     {
       ___WORD *cell = *cells++;
 #if defined(__GNUC__) || defined(__clang__)
-      if (n >= 2)
+      if (n >= 4)
         {
-          ___WORD pf_obj = *cells[1];
+          ___WORD pf_obj = *cells[3];
           if (___MEM_ALLOCATED(pf_obj))
             __builtin_prefetch(___BODY0(pf_obj) - 1, 0, 3);
         }

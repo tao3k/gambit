@@ -15,7 +15,7 @@ ___PSDKR)
   alloc_heap_ptr  = ___ps->context->hp;
 
   return bytes_allocated_minus_occupied + bytes_occupied(___ps) +
-         ___CAST(___F64,occupied_words_still) * ___WS;
+         ___CAST(___F64,___GC_OCCUPIED_STILL_LOAD(occupied_words_still)) * ___WS;
 }
 
 

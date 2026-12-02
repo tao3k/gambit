@@ -305,6 +305,13 @@
 #define overflow_reserve        ___VMSTATE_MEM(overflow_reserve_)
 #define occupied_words_movable  ___VMSTATE_MEM(occupied_words_movable_)
 #define occupied_words_still    ___VMSTATE_MEM(occupied_words_still_)
+#if defined(__ATOMIC_RELAXED)
+#define ___GC_OCCUPIED_STILL_LOAD(v)       __atomic_load_n(&(v), __ATOMIC_RELAXED)
+#define ___GC_OCCUPIED_STILL_STORE(v, val) __atomic_store_n(&(v), (val), __ATOMIC_RELAXED)
+#else
+#define ___GC_OCCUPIED_STILL_LOAD(v)       (v)
+#define ___GC_OCCUPIED_STILL_STORE(v, val) ((v) = (val))
+#endif
 #define reserved_words_still    ___VMSTATE_MEM(reserved_words_still_)
 #define the_msections           ___VMSTATE_MEM(the_msections_)
 #define alloc_msection          ___VMSTATE_MEM(alloc_msection_)
@@ -595,10 +602,9 @@ static inline void amp_drain_reclaimed_still_locked
     }
   if (reclaimed > 0)
     {
-      if (vm->mem.occupied_words_still_ >= reclaimed)
-        vm->mem.occupied_words_still_ -= reclaimed;
-      else
-        vm->mem.occupied_words_still_ = 0;
+      ___SIZE_TS cur = ___GC_OCCUPIED_STILL_LOAD(vm->mem.occupied_words_still_);
+      ___GC_OCCUPIED_STILL_STORE(vm->mem.occupied_words_still_,
+                                 (cur >= reclaimed) ? (cur - reclaimed) : 0);
     }
 }
 #define ___STILL_HANDLE ___STILL_BODY
