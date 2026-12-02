@@ -149,8 +149,10 @@ ___HIDDEN void census_array(___collector_worker *work, ___WORD *start, ___WORD n
   const ___UWORD half_bytes=___CAST(___UWORD,___MSECTION_SIZE>>1)*___WS;
   const ___UWORD m_lo=is_minor?vm->mem.mature_addr_lo_:0;
   const ___UWORD m_span=is_minor?vm->mem.mature_addr_span_:0;
-  ___UWORD mskip_lo=(m_span!=0)?work->mature_skip_bases_[0]:0;
-  const ___UWORD init_mskip_lo=mskip_lo;
+  ___UWORD mskip0=(m_span!=0)?work->mature_skip_bases_[0]:0;
+  ___UWORD mskip1=(m_span!=0)?work->mature_skip_bases_[1]:0;
+  const ___UWORD init_mskip0=mskip0;
+  const ___UWORD init_mskip1=mskip1;
   ___UWORD census_lo=
     (work->census_section_ && work->census_epoch_==___COLLECTION(vm).epoch)
       ? ___CAST(___UWORD,work->census_base_+work->census_offset_)
@@ -164,24 +166,34 @@ ___HIDDEN void census_array(___collector_worker *work, ___WORD *start, ___WORD n
 #if defined(__GNUC__) || defined(__clang__)
     if(n>=4) {
       ___SCMOBJ pf=start[3];
-      if(___MEM_ALLOCATED(pf))
+      if(___MEM_ALLOCATED(pf)) {
+#ifndef ENABLE_CONSISTENCY_CHECKS
+        ___UWORD pf_hdr=___CAST(___UWORD,___BODY0(pf)-1);
+        if(!((mskip0!=0 && pf_hdr-mskip0<half_bytes) ||
+             (mskip1!=0 && pf_hdr-mskip1<half_bytes)))
+          __builtin_prefetch(___CAST(const void*,pf_hdr), 0, 3);
+#else
         __builtin_prefetch(___BODY0(pf)-1, 0, 3);
+#endif
+      }
     }
 #endif
     if(!___MEM_ALLOCATED(value))continue;
     body=___BODY0(value);
 #ifndef ENABLE_CONSISTENCY_CHECKS
-    /* O(1) minor-GC mature-skip front-cache + read-only radix check: bypasses
-     * cold mature header loads and section lookups for non-evacuating mature
-     * references during remembered-set and young-graph census traversal. */
+    /* O(1) minor-GC 2-entry MRU mature-skip front-cache + read-only radix check:
+     * bypasses cold mature header loads and section lookups for non-evacuating
+     * mature references during remembered-set and young-graph census traversal. */
     if(__builtin_expect(m_span!=0, 1)) {
       ___UWORD hdr_addr=___CAST(___UWORD,body-1);
-      if(mskip_lo!=0 && hdr_addr-mskip_lo<half_bytes)
+      if((mskip0!=0 && hdr_addr-mskip0<half_bytes) ||
+         (mskip1!=0 && hdr_addr-mskip1<half_bytes))
         continue;
       if(hdr_addr-census_lo>=half_bytes && hdr_addr-m_lo<m_span) {
         ___msection *msec=mature_radix_lookup_ro(vm, hdr_addr);
         if(msec!=0 && !msec->gc_evacuating) {
-          mskip_lo=___CAST(___UWORD,msec->base+msec->active_offset);
+          mskip1=mskip0;
+          mskip0=___CAST(___UWORD,msec->base+msec->active_offset);
           continue;
         }
       }
@@ -209,7 +221,11 @@ ___HIDDEN void census_array(___collector_worker *work, ___WORD *start, ___WORD n
 #if ___WS==4
     if(___HD_SUBTYPE(head)>=___sS64VECTOR)request++;
 #endif
-    if(census_claim(work,body-1,___HD_WORDS(head)+1,request,0))
+    /* Claim source extent and destination words; pointer-free leaf movable
+     * subtypes (>= ___sFOREIGN: strings, numeric/byte vectors, flonums,
+     * bignums) emit zero edges under scan() and skip census_enqueue. */
+    if(census_claim(work,body-1,___HD_WORDS(head)+1,request,0) &&
+       ___HD_SUBTYPE(head)<___sFOREIGN)
       census_enqueue(work,value);
 #ifndef ENABLE_CONSISTENCY_CHECKS
     if(work->census_section_)
@@ -217,8 +233,10 @@ ___HIDDEN void census_array(___collector_worker *work, ___WORD *start, ___WORD n
 #endif
   }
 #ifndef ENABLE_CONSISTENCY_CHECKS
-  if(mskip_lo!=init_mskip_lo)
-    work->mature_skip_bases_[0]=mskip_lo;
+  if(mskip0!=init_mskip0 || mskip1!=init_mskip1) {
+    work->mature_skip_bases_[0]=mskip0;
+    work->mature_skip_bases_[1]=mskip1;
+  }
 #endif
 }
 
@@ -1017,7 +1035,7 @@ ___HIDDEN int plan_copy_round(___processor_state ps, ___SIZE_TS requested_words_
 
   work->sec_cache_epoch_=0;work->sec_cache_nb_sections_=-1;
   work->census_section_=0;work->census_epoch_=0;
-  work->mature_skip_bases_[0]=0;work->mature_skip_epoch_=0;
+  work->mature_skip_bases_[0]=0;work->mature_skip_bases_[1]=0;work->mature_skip_epoch_=0;
   work->census=c;ps->collector=work;work->traverse_weak_refs_=1;
   mark_vm_scmobj(work, vm);mark_symkey_tables(___PSP ___GSTATE);
   for(i=0;i<n && !c->failed;i++) {

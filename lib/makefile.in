@@ -111,6 +111,13 @@ OS_IO_SOURCES = _os_io/device-groups.inc _os_io/nonblocking-pumps.inc \
   _os_io/tcp-and-udp.inc _os_io/dir-evqueue-and-files.inc \
   _os_io/process-spawn.inc _os_io/device-open-core.inc \
   _os_io/device-open-net-dir.inc _os_io/device-select-and-setup.inc
+OS_SETUP_SOURCES = _os_setup/posix-fd-and-stats.inc \
+  _os_setup/network-address-info.inc _os_setup/network-host-and-services.inc \
+  _os_setup/file-times-and-stat.inc _os_setup/user-group-and-pid.inc \
+  _os_setup/sys-info-and-module-setup.inc
+OS_FILES_SOURCES = _os_files/classic-macos-paths.inc \
+  _os_files/long-path-and-windows.inc _os_files/path-expansion-and-map.inc \
+  _os_files/filesystem-ops.inc _os_files/module-setup.inc
 MEMORY_SOURCES = rest-observation.h _mem/rest-observation.inc _mem/configuration.inc \
   _mem/aligned-allocation.inc \
   _mem/rc-allocation.inc _mem/global-storage.inc _mem/binding-views.inc _mem/root-tasks.inc \
@@ -146,7 +153,7 @@ NORMAL_H = setup.h mem.h rc.h root.h collector.h lifecycle.h os.h os_setup.h os_
 NORMAL_O = main@obj@ setup@obj@ mem@obj@ c_intf@obj@ actlog@obj@ os_setup@obj@ os_base@obj@ os_thread@obj@ os_time@obj@ os_shell@obj@ os_files@obj@ os_dyn@obj@ os_tty@obj@ os_io@obj@
 NORMAL_O_PLUS = +main@obj@ +setup@obj@ +mem@obj@ +c_intf@obj@ +actlog@obj@ +os_setup@obj@ +os_base@obj@ +os_thread@obj@ +os_time@obj@ +os_shell@obj@ +os_files@obj@ +os_dyn@obj@ +os_tty@obj@ +os_io@obj@
 NORMAL_O_COMMA = main@obj@,setup@obj@,mem@obj@,c_intf@obj@,actlog@obj@,os_setup@obj@,os_base@obj@,os_thread@obj@,os_time@obj@,os_shell@obj@,os_files@obj@,os_dyn@obj@,os_tty@obj@,os_io@obj@
-NORMAL_SOURCES = $(NORMAL_C) $(NORMAL_CPP) $(NORMAL_H) $(SETUP_SOURCES) $(C_INTF_SOURCES) $(OS_TTY_SOURCES) $(OS_IO_SOURCES) $(MEMORY_SOURCES)
+NORMAL_SOURCES = $(NORMAL_C) $(NORMAL_CPP) $(NORMAL_H) $(SETUP_SOURCES) $(C_INTF_SOURCES) $(OS_TTY_SOURCES) $(OS_IO_SOURCES) $(OS_SETUP_SOURCES) $(OS_FILES_SOURCES) $(MEMORY_SOURCES)
 
 HEADERS_SCM = "_kernel\#.scm" "_system\#.scm" "_num\#.scm" "_std\#.scm" \
 "_eval\#.scm" "_module\#.scm" "_io\#.scm" "_nonstd\#.scm" "_thread\#.scm" \
@@ -501,7 +508,7 @@ c_intf@obj@: $(C_INTF_SOURCES) c_intf.c os.h os_base.h os_dyn.h setup.h mem.h c_
 actlog@obj@: actlog.c os.h os_base.h os_time.h actlog.h
 	$(WITNESS_OBJECT) @BUILD_OBJ_RTS@ -D___LIBRARY
 
-os_setup@obj@: os_setup.c os.h os_setup.h os_thread.h os_base.h os_time.h os_shell.h os_files.h os_dyn.h os_tty.h os_io.h setup.h mem.h c_intf.h
+os_setup@obj@: os_setup.c $(OS_SETUP_SOURCES) os.h os_setup.h os_thread.h os_base.h os_time.h os_shell.h os_files.h os_dyn.h os_tty.h os_io.h setup.h mem.h c_intf.h
 	$(WITNESS_OBJECT) @BUILD_OBJ_RTS@ -D___LIBRARY
 
 os_base@obj@: os_base.c os.h os_base.h setup.h
@@ -516,7 +523,7 @@ os_time@obj@: os_time.c os.h os_thread.h os_base.h os_time.h
 os_shell@obj@: os_shell.c os.h os_setup.h os_base.h os_shell.h os_files.h
 	$(WITNESS_OBJECT) @BUILD_OBJ_RTS@ -D___LIBRARY
 
-os_files@obj@: os_files.c os.h os_base.h os_shell.h os_files.h setup.h
+os_files@obj@: os_files.c $(OS_FILES_SOURCES) os.h os_base.h os_shell.h os_files.h setup.h
 	$(WITNESS_OBJECT) @BUILD_OBJ_RTS@ -D___LIBRARY
 
 os_dyn@obj@: os_dyn.c os.h os_base.h os_shell.h os_files.h os_dyn.h

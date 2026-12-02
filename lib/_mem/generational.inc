@@ -464,6 +464,8 @@ ___SCMOBJ obj;
 ___WORD *slot_ptr;)
 {
   ___virtual_machine_state vm;
+  ___UWORD addr;
+  ___msection *sec;
   ___WORD head;
   int htyp;
 
@@ -475,6 +477,26 @@ ___WORD *slot_ptr;)
     return;
   ___ps->mem.local_young_escaped_ = 1;
   if (___ps->mem.local_still_escaped_ == 0) ___ps->mem.local_still_escaped_ = 1;
+
+  /* Mature-first zero-header-load fast path: active mature msections contain
+   * exclusively ___MOVABLE0 objects (strictly address-disjoint from ___PERM
+   * and malloc-allocated ___STILL blocks), avoiding a cold obj[-1] cache miss
+   * on mutations into large mature vectors and tables. */
+  addr = ___CAST(___UWORD, slot_ptr);
+  sec = wb_find_mature_section(___ps, vm, addr);
+  if (__builtin_expect(sec != 0, 1))
+    {
+      ___SIZE_TS word_off =
+        ___CAST(___SIZE_TS, (addr - ___CAST(___UWORD, sec->base)) / ___WS);
+      ___SIZE_TS card_word_base =
+        (word_off >> ___GC_CARD_SHIFT_WORDS) << ___GC_CARD_SHIFT_WORDS;
+      static_mark_dirty_section(sec);
+      ___gc_card_mark_in_section(sec, section_card_bits(sec), word_off,
+                                 ___MSECTION_SIZE, &___ps->mem.card_hints_);
+      ___ps->mem.wb_last_card_lo_ = ___CAST(___UWORD, sec->base + card_word_base);
+      return;
+    }
+
   head = ___WORD_LOAD_RELAXED(&___BODY0(obj)[-1]);
   htyp = ___HD_TYP(head);
 
@@ -486,35 +508,18 @@ ___WORD *slot_ptr;)
       return;
     }
 
-  if (htyp != ___MOVABLE0)
-    return;
-
-  {
-    ___UWORD addr = ___CAST(___UWORD, slot_ptr);
-    ___msection *sec = wb_find_mature_section(___ps, vm, addr);
-    if (sec != 0)
-      {
-        ___SIZE_TS word_off =
-          ___CAST(___SIZE_TS, (addr - ___CAST(___UWORD, sec->base)) / ___WS);
-        ___SIZE_TS card_word_base =
-          (word_off >> ___GC_CARD_SHIFT_WORDS) << ___GC_CARD_SHIFT_WORDS;
-        static_mark_dirty_section(sec);
-        ___gc_card_mark_in_section(sec, section_card_bits(sec), word_off,
-                                   ___MSECTION_SIZE, &___ps->mem.card_hints_);
-        ___ps->mem.wb_last_card_lo_ = ___CAST(___UWORD, sec->base + card_word_base);
-      }
-    else
-      {
-        ___ps->mem.wb_young_lo_ = ___CAST(___UWORD, ___BODY0(obj));
-        ___ps->mem.wb_young_span_ = ___CAST(___UWORD, ___HD_WORDS(head)) * ___WS;
-      }
-  }
+  if (htyp == ___MOVABLE0)
+    {
+      ___ps->mem.wb_young_lo_ = ___CAST(___UWORD, ___BODY0(obj));
+      ___ps->mem.wb_young_span_ = ___CAST(___UWORD, ___HD_WORDS(head)) * ___WS;
+    }
 }
 
 /* Value-aware generational write barrier slow path.
- * Checks target object generation first so writes into cross-core young objects
- * return immediately without probing mature sections for `val`, and short-circuits
- * mature->local-nursery writes directly to card marking without a second lookup.
+ * Probes active mature sections first without loading obj[-1] (active mature
+ * sections are address-disjoint from ___PERM and ___STILL), short-circuits
+ * mature->local-nursery writes directly to card marking without a second lookup,
+ * and skips value classification on already-escaped cross-core young targets.
  * Still elides card/still marking whenever `val` is permanent or mature.
  * SATB old-value logging has already executed in the inline macro. */
 ___EXP_FUNC(void,___gc_write_barrier_slow_val)
@@ -532,6 +537,8 @@ ___WORD *slot_ptr;
 ___SCMOBJ val;)
 {
   ___virtual_machine_state vm;
+  ___UWORD addr;
+  ___msection *sec;
   ___WORD head;
   int htyp;
   int val_in_local_nursery = 0;
@@ -539,66 +546,21 @@ ___SCMOBJ val;)
   if (___ps == 0 || !___MEM_ALLOCATED(obj) || slot_ptr == 0)
     return;
 
-  head = ___WORD_LOAD_RELAXED(&___BODY0(obj)[-1]);
-  htyp = ___HD_TYP(head);
-  if (htyp == ___PERM)
-    return;
-
   vm = ___VMSTATE_FROM_PSTATE(___ps);
   if (vm == 0)
     return;
 
-  if (___MEM_ALLOCATED(val))
+  addr = ___CAST(___UWORD, slot_ptr);
+  sec = wb_find_mature_section(___ps, vm, addr);
+  if (sec != 0)
     {
-      ___UWORD va = ___CAST(___UWORD, ___BODY0(val));
-      ___UWORD lo = ___CAST(___UWORD, ___ps->mem.alloc_heap_start_);
-      ___UWORD hi = ___CAST(___UWORD, ___ps->mem.alloc_heap_limit_);
-      val_in_local_nursery = (va - lo < hi - lo);
-    }
-
-  if (htyp == ___MOVABLE0)
-    {
-      ___UWORD addr = ___CAST(___UWORD, slot_ptr);
-      ___msection *sec = wb_find_mature_section(___ps, vm, addr);
-      if (sec == 0)
+      if (___MEM_ALLOCATED(val))
         {
-          /* Target is in a young nursery (e.g. another processor's nursery):
-           * cannot create a mature->young edge; skip cold value classification
-           * once both local escape flags are already latched. */
-          if (___ps->mem.local_young_escaped_ == 0 ||
-              ___ps->mem.local_still_escaped_ == 0)
-            {
-              if (val_in_local_nursery)
-                {
-                  ___ps->mem.local_young_escaped_ = 1;
-                  ___ps->mem.local_still_escaped_ = 1;
-                }
-              else if (___MEM_ALLOCATED(val))
-                {
-                  ___WORD vhead = ___WORD_LOAD_RELAXED(&___BODY0(val)[-1]);
-                  int vtyp = ___HD_TYP(vhead);
-                  if (vtyp == ___MOVABLE0 &&
-                      wb_find_mature_section(___ps, vm, ___CAST(___UWORD, ___BODY0(val))) == 0)
-                    {
-                      ___ps->mem.local_young_escaped_ = 1;
-                      ___ps->mem.local_still_escaped_ = 1;
-                    }
-#ifndef ___USE_HANDLES
-                  else if (vtyp == ___STILL &&
-                           (___WORD_LOAD_RELAXED(&(___BODY0(val) - ___STILL_BODY)[___STILL_DIRTY]) & ___STILL_FLAG_YOUNG) != 0)
-                    ___ps->mem.local_still_escaped_ = 1;
-#endif
-                }
-            }
-          if (___ps->mem.local_young_escaped_ != 0 &&
-              ___ps->mem.local_still_escaped_ != 0)
-            {
-              ___ps->mem.wb_young_lo_ = ___CAST(___UWORD, ___BODY0(obj));
-              ___ps->mem.wb_young_span_ = ___CAST(___UWORD, ___HD_WORDS(head)) * ___WS;
-            }
-          return;
+          ___UWORD va = ___CAST(___UWORD, ___BODY0(val));
+          ___UWORD lo = ___CAST(___UWORD, ___ps->mem.alloc_heap_start_);
+          ___UWORD hi = ___CAST(___UWORD, ___ps->mem.alloc_heap_limit_);
+          val_in_local_nursery = (va - lo < hi - lo);
         }
-
       if (!val_in_local_nursery && ___MEM_ALLOCATED(val))
         {
           /* Zero-dereference mature-to-mature fast bypass: test val's header
@@ -672,6 +634,68 @@ ___SCMOBJ val;)
         ___ps->mem.wb_last_card_lo_ = ___CAST(___UWORD, sec->base + card_word_base);
       }
       return;
+    }
+
+  head = ___WORD_LOAD_RELAXED(&___BODY0(obj)[-1]);
+  htyp = ___HD_TYP(head);
+  if (htyp == ___PERM)
+    return;
+
+  if (htyp == ___MOVABLE0)
+    {
+      /* Target is in a young nursery (e.g. another processor's nursery):
+       * cannot create a mature->young edge; skip value classification
+       * completely once both local escape flags are already latched. */
+      if (__builtin_expect(
+            ___ps->mem.local_young_escaped_ != 0 &&
+            ___ps->mem.local_still_escaped_ != 0, 1))
+        {
+          ___ps->mem.wb_young_lo_ = ___CAST(___UWORD, ___BODY0(obj));
+          ___ps->mem.wb_young_span_ = ___CAST(___UWORD, ___HD_WORDS(head)) * ___WS;
+          return;
+        }
+      if (___MEM_ALLOCATED(val))
+        {
+          ___UWORD va = ___CAST(___UWORD, ___BODY0(val));
+          ___UWORD lo = ___CAST(___UWORD, ___ps->mem.alloc_heap_start_);
+          ___UWORD hi = ___CAST(___UWORD, ___ps->mem.alloc_heap_limit_);
+          if (va - lo < hi - lo)
+            {
+              ___ps->mem.local_young_escaped_ = 1;
+              ___ps->mem.local_still_escaped_ = 1;
+            }
+          else
+            {
+              ___WORD vhead = ___WORD_LOAD_RELAXED(&___BODY0(val)[-1]);
+              int vtyp = ___HD_TYP(vhead);
+              if (vtyp == ___MOVABLE0 &&
+                  wb_find_mature_section(___ps, vm, ___CAST(___UWORD, ___BODY0(val))) == 0)
+                {
+                  ___ps->mem.local_young_escaped_ = 1;
+                  ___ps->mem.local_still_escaped_ = 1;
+                }
+#ifndef ___USE_HANDLES
+              else if (vtyp == ___STILL &&
+                       (___WORD_LOAD_RELAXED(&(___BODY0(val) - ___STILL_BODY)[___STILL_DIRTY]) & ___STILL_FLAG_YOUNG) != 0)
+                ___ps->mem.local_still_escaped_ = 1;
+#endif
+            }
+        }
+      if (___ps->mem.local_young_escaped_ != 0 &&
+          ___ps->mem.local_still_escaped_ != 0)
+        {
+          ___ps->mem.wb_young_lo_ = ___CAST(___UWORD, ___BODY0(obj));
+          ___ps->mem.wb_young_span_ = ___CAST(___UWORD, ___HD_WORDS(head)) * ___WS;
+        }
+      return;
+    }
+
+  if (___MEM_ALLOCATED(val))
+    {
+      ___UWORD va = ___CAST(___UWORD, ___BODY0(val));
+      ___UWORD lo = ___CAST(___UWORD, ___ps->mem.alloc_heap_start_);
+      ___UWORD hi = ___CAST(___UWORD, ___ps->mem.alloc_heap_limit_);
+      val_in_local_nursery = (va - lo < hi - lo);
     }
 
   if (htyp == ___STILL)

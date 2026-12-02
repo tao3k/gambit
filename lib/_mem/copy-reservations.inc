@@ -601,7 +601,19 @@ typedef struct ___gc_arena_fast_state_struct
     ___WORD *dest_base;
     ___WORD *limit;
     ___WORD *chunk_limit;
+    ___SIZE_TS private_scan_word_lo; /* scan_bits[w] for w >= lo is private to active chunk */
+    unsigned int last_card;          /* monotonic card-start elision sentinel */
   } ___gc_arena_fast_state;
+
+static inline ___SIZE_TS compute_private_scan_word_lo
+   (___WORD *chunk_start, ___WORD *dest_base)
+{
+  const ___SIZE_TS spw = ___WORD_WIDTH / 2;
+  ___PTRDIFF_T first_pos = chunk_start - dest_base;
+  if (first_pos <= 0)
+    return 0;
+  return (___CAST(___SIZE_TS, first_pos - 1) / spw) + 1;
+}
 
 static inline void load_arena_fast_state
    (___collector_worker *work, ___gc_arena_fast_state *fs)
@@ -609,19 +621,38 @@ static inline void load_arena_fast_state
   ___msection *sec = work->arena.section;
   fs->limit = work->arena.limit;
   fs->chunk_limit = work->alloc_heap_chunk_limit_;
+  fs->last_card = ~0u;
   if (__builtin_expect(
         sec != 0 && !work->arena.handed_off && work->arena.pending == 0 &&
         work->copy_request.state == 0 && work->copy_begin_ == 0, 1))
     {
       ___WORD *base = sec->base;
+      ___WORD *dbase = base + sec->gc_dest_offset;
       fs->sec_base = base;
-      fs->dest_base = base + sec->gc_dest_offset;
+      fs->dest_base = dbase;
+      fs->private_scan_word_lo =
+        compute_private_scan_word_lo(work->alloc_heap_chunk_start_, dbase);
     }
   else
     {
       fs->sec_base = 0;
       fs->dest_base = 0;
+      fs->private_scan_word_lo = ___MSECTION_SIZE;
     }
+}
+
+#if defined(__GNUC__) && !defined(CBMC)
+static __attribute__((noinline, cold)) void publish_boundary_scan_ready_cold
+#else
+___HIDDEN void publish_boundary_scan_ready_cold
+#endif
+   (___WORD *scell, int sshift, ___UWORD smask)
+{
+  if (__builtin_expect(
+        change_object_scan_state_at_ex(0, scell, sshift, ___CAST(___WORD, smask),
+                                       GC_SCAN_UNPUBLISHED, GC_SCAN_READY)
+        != GC_SCAN_UNPUBLISHED, 0))
+    gc_copy_fatal_cold("GC object initialized more than once");
 }
 
 #if defined(__GNUC__) && !defined(CBMC)
@@ -892,29 +923,38 @@ ___HIDDEN void mark_array_slow
                             } \
                         } \
                       { \
-                        unsigned char *cstarts = ___CAST(unsigned char*, \
-                          ___CAST(char*, afs.sec_base + ___MSECTION_SIZE + \
-                                         ___msection_scan_words(___MSECTION_SIZE)) + \
-                          SECTION_CARD_BYTES + SECTION_CLAIM_TAIL_BYTES); \
                         ___SIZE_TS coff = copy_header - afs.sec_base; \
                         unsigned int card = ___CAST(unsigned int, coff >> ___GC_CARD_SHIFT_WORDS); \
-                        unsigned int in_card = ___CAST(unsigned int, coff & (___GC_CARD_WORDS - 1)); \
-                        if (in_card < cstarts[card]) \
-                          cstarts[card] = ___CAST(unsigned char, in_card); \
+                        if (__builtin_expect(card != afs.last_card, 0)) \
+                          { \
+                            unsigned char *cstarts = ___CAST(unsigned char*, \
+                              ___CAST(char*, afs.sec_base + ___MSECTION_SIZE + \
+                                             ___msection_scan_words(___MSECTION_SIZE)) + \
+                              SECTION_CARD_BYTES + SECTION_CLAIM_TAIL_BYTES); \
+                            unsigned int in_card = ___CAST(unsigned int, coff & (___GC_CARD_WORDS - 1)); \
+                            afs.last_card = card; \
+                            if (in_card < cstarts[card]) \
+                              cstarts[card] = ___CAST(unsigned char, in_card); \
+                          } \
                       } \
                       { \
                         ___PTRDIFF_T spos = copy_header - afs.dest_base; \
                         if (__builtin_expect(spos < 0 || spos >= half_words, 0)) \
                           gc_copy_fatal_cold("GC scan identity outside destination"); \
                         { \
+                          ___SIZE_TS sword = ___CAST(___SIZE_TS, spos) / (___WORD_WIDTH / 2); \
                           int sshift = 2 * (int)(spos & ((___WORD_WIDTH / 2) - 1)); \
-                          ___WORD smask = ___CAST(___WORD, ___CAST(___UWORD, 3) << sshift); \
-                          ___WORD *scell = afs.sec_base + ___MSECTION_SIZE + (spos / (___WORD_WIDTH / 2)); \
-                          if (__builtin_expect( \
-                                change_object_scan_state_at_ex(single_worker, scell, sshift, smask, \
-                                                               GC_SCAN_UNPUBLISHED, GC_SCAN_READY) \
-                                != GC_SCAN_UNPUBLISHED, 0)) \
-                            gc_copy_fatal_cold("GC object initialized more than once"); \
+                          ___UWORD smask = ___CAST(___UWORD, 3) << sshift; \
+                          ___WORD *scell = afs.sec_base + ___MSECTION_SIZE + sword; \
+                          if (__builtin_expect(single_worker || sword >= afs.private_scan_word_lo, 1)) \
+                            { \
+                              ___UWORD sold = ___CAST(___UWORD, *scell); \
+                              if (__builtin_expect((sold & smask) != 0, 0)) \
+                                gc_copy_fatal_cold("GC object initialized more than once"); \
+                              *scell = ___CAST(___WORD, sold | (___CAST(___UWORD, GC_SCAN_READY) << sshift)); \
+                            } \
+                          else \
+                            publish_boundary_scan_ready_cold(scell, sshift, smask); \
                         } \
                       } \
                       if (__builtin_expect(local_copied_words > census_rem, 0)) \
@@ -930,6 +970,8 @@ ___HIDDEN void mark_array_slow
                           start_heap_chunk (work); \
                           alloc = work->arena.cursor; \
                           afs.chunk_limit = work->alloc_heap_chunk_limit_; \
+                          afs.private_scan_word_lo = \
+                            compute_private_scan_word_lo(work->alloc_heap_chunk_start_, afs.dest_base); \
                         } \
                     } \
                   else \
@@ -1183,6 +1225,7 @@ ___HIDDEN void mark_array_slow
 
   if (mskip_lo != init_mskip_lo)
     {
+      work->mature_skip_bases_[1] = init_mskip_lo;
       work->mature_skip_bases_[0] = mskip_lo;
       work->mature_skip_epoch_ = epoch;
     }
@@ -1264,6 +1307,7 @@ ___HIDDEN void mark_cells_slow
 
   if (mskip_lo != init_mskip_lo)
     {
+      work->mature_skip_bases_[1] = init_mskip_lo;
       work->mature_skip_bases_[0] = mskip_lo;
       work->mature_skip_epoch_ = epoch;
     }
