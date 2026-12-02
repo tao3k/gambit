@@ -186,7 +186,9 @@
 
 (define-prim (bitwise-not x)
   (macro-force-vars (x)
-    (##bitwise-not x)))
+    (if (##fixnum? x)
+        (##fxnot x)
+        (##bitwise-not x))))
 
 (define-prim (##bitwise-andc1 x y)
 
@@ -436,7 +438,23 @@
 
 (define-prim (arithmetic-shift x y)
   (macro-force-vars (x y)
-    (##arithmetic-shift x y)))
+    (if (and (##fixnum? x) (##fixnum? y))
+        (cond ((##fxzero? y)
+               x)
+              ((##fxnegative? y)
+               (if (##fx< (##fx- (##fixnum-width)) y)
+                   (##fxarithmetic-shift-right x (##fx- y))
+                   (if (##fxnegative? x)
+                       -1
+                       0)))
+              ((##fx< y (##fixnum-width))
+               (let ((res (##fxarithmetic-shift-left? x y)))
+                 (if res
+                     res
+                     (##arithmetic-shift x y))))
+              (else
+               (##arithmetic-shift x y)))
+        (##arithmetic-shift x y))))
 
 (define-prim (##bit-count x)
 
@@ -457,7 +475,9 @@
 
 (define-prim (bit-count x)
   (macro-force-vars (x)
-    (##bit-count x)))
+    (if (##fixnum? x)
+        (##fxbit-count x)
+        (##bit-count x))))
 
 (define-prim (##integer-length x)
 
@@ -485,7 +505,9 @@
 
 (define-prim (integer-length x)
   (macro-force-vars (x)
-    (##integer-length x)))
+    (if (##fixnum? x)
+        (##fxlength x)
+        (##integer-length x))))
 
 (define-prim (##bitwise-merge x y z)
   (##bitwise-ior2 (##bitwise-and2 (##bitwise-not x) y)
@@ -541,7 +563,11 @@
 
 (define-prim (bit-set? x y)
   (macro-force-vars (x y)
-    (##bit-set? x y)))
+    (if (and (##fixnum? x) (##fixnum? y) (##not (##fxnegative? x)))
+        (if (##fx< x (##fixnum-width))
+            (##fxodd? (##fxarithmetic-shift-right y x))
+            (##fxnegative? y))
+        (##bit-set? x y))))
 
 (define-prim (##any-bits-set? x y)
   (##not (##eqv? (##bitwise-and2 x y) 0)))
@@ -585,7 +611,9 @@
 
 (define-prim (first-set-bit x)
   (macro-force-vars (x)
-    (##first-set-bit x)))
+    (if (##fixnum? x)
+        (##fxfirst-set-bit x)
+        (##first-set-bit x))))
 
 (define (##bignum.extract-bit-field size position n)
 

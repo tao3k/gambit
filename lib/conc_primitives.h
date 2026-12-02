@@ -242,4 +242,256 @@ static inline ___conc_yield_decision ___conc_yield_decide(
   return d;
 }
 
+/* ---------------------------------------------------------------------------
+ * 3. O(1) Unsigned 64-Bit Base-10 Length & Direct-to-String Decimal Formatter
+ * --------------------------------------------------------------------------- */
+
+static inline unsigned int ___conc_clz_u64(uint64_t bits)
+{
+#if (defined(__GNUC__) || defined(__clang__)) && !defined(___CONC_STANDALONE_MODEL)
+  return (unsigned int)__builtin_clzll((unsigned long long)bits);
+#else
+  unsigned int n = 0u;
+  if ((bits & UINT64_C(0xffffffff00000000)) == 0u) { n += 32u; bits <<= 32u; }
+  if ((bits & UINT64_C(0xffff000000000000)) == 0u) { n += 16u; bits <<= 16u; }
+  if ((bits & UINT64_C(0xff00000000000000)) == 0u) { n += 8u;  bits <<= 8u;  }
+  if ((bits & UINT64_C(0xf000000000000000)) == 0u) { n += 4u;  bits <<= 4u;  }
+  if ((bits & UINT64_C(0xc000000000000000)) == 0u) { n += 2u;  bits <<= 2u;  }
+  if ((bits & UINT64_C(0x8000000000000000)) == 0u) { n += 1u; }
+  return n;
+#endif
+}
+
+static inline uint64_t ___conc_i64_abs_u64(int64_t x)
+{
+  return (x < 0)
+    ? ((uint64_t)(-(x + 1)) + UINT64_C(1))
+    : (uint64_t)x;
+}
+
+/* Exact decimal digit count in [1..20] for any uint64_t in O(1) without loops. */
+static inline unsigned int ___conc_u64_digits10(uint64_t u)
+{
+  static const uint64_t pow10[20] = {
+    UINT64_C(0),
+    UINT64_C(10),
+    UINT64_C(100),
+    UINT64_C(1000),
+    UINT64_C(10000),
+    UINT64_C(100000),
+    UINT64_C(1000000),
+    UINT64_C(10000000),
+    UINT64_C(100000000),
+    UINT64_C(1000000000),
+    UINT64_C(10000000000),
+    UINT64_C(100000000000),
+    UINT64_C(1000000000000),
+    UINT64_C(10000000000000),
+    UINT64_C(100000000000000),
+    UINT64_C(1000000000000000),
+    UINT64_C(10000000000000000),
+    UINT64_C(100000000000000000),
+    UINT64_C(1000000000000000000),
+    UINT64_C(10000000000000000000)
+  };
+  unsigned int bit = 63u - ___conc_clz_u64(u | UINT64_C(1));
+  unsigned int t = ((bit + 1u) * 1233u) >> 12u;
+  return t + (unsigned int)(u >= pow10[t]);
+}
+
+static inline const uint8_t *___conc_dec_pairs_table(void)
+{
+  static const uint8_t pairs[200] = {
+    '0','0','0','1','0','2','0','3','0','4','0','5','0','6','0','7','0','8','0','9',
+    '1','0','1','1','1','2','1','3','1','4','1','5','1','6','1','7','1','8','1','9',
+    '2','0','2','1','2','2','2','3','2','4','2','5','2','6','2','7','2','8','2','9',
+    '3','0','3','1','3','2','3','3','3','4','3','5','3','6','3','7','3','8','3','9',
+    '4','0','4','1','4','2','4','3','4','4','4','5','4','6','4','7','4','8','4','9',
+    '5','0','5','1','5','2','5','3','5','4','5','5','5','6','5','7','5','8','5','9',
+    '6','0','6','1','6','2','6','3','6','4','6','5','6','6','6','7','6','8','6','9',
+    '7','0','7','1','7','2','7','3','7','4','7','5','7','6','7','7','7','8','7','9',
+    '8','0','8','1','8','2','8','3','8','4','8','5','8','6','8','7','8','8','8','9',
+    '9','0','9','1','9','2','9','3','9','4','9','5','9','6','9','7','9','8','9','9'
+  };
+  return pairs;
+}
+
+/* Direct backwards base-10 formatting into destination string bodies (zero
+ * intermediate stack buffer and zero secondary copy loop). Precondition:
+ * len == ___conc_u64_digits10(u) + (sign_ch != 0u ? 1u : 0u). Returns 0u. */
+static inline unsigned int ___conc_format_u64_dec_u32(
+    uint32_t *dst, unsigned int len, uint64_t u, uint32_t sign_ch)
+{
+  const uint8_t *pairs = ___conc_dec_pairs_table();
+  unsigned int pos = len;
+  while (u >= UINT64_C(100))
+    {
+      uint64_t q = u / UINT64_C(100);
+      unsigned int r = (unsigned int)(u - q * UINT64_C(100));
+      u = q;
+      pos -= 2u;
+      dst[pos] = (uint32_t)pairs[r * 2u];
+      dst[pos + 1u] = (uint32_t)pairs[r * 2u + 1u];
+    }
+  if (u >= UINT64_C(10))
+    {
+      unsigned int r = (unsigned int)u;
+      pos -= 2u;
+      dst[pos] = (uint32_t)pairs[r * 2u];
+      dst[pos + 1u] = (uint32_t)pairs[r * 2u + 1u];
+    }
+  else
+    dst[--pos] = (uint32_t)('0' + (unsigned int)u);
+  if (sign_ch != 0u)
+    dst[--pos] = sign_ch;
+  return pos;
+}
+
+static inline unsigned int ___conc_format_u64_dec_u16(
+    uint16_t *dst, unsigned int len, uint64_t u, uint16_t sign_ch)
+{
+  const uint8_t *pairs = ___conc_dec_pairs_table();
+  unsigned int pos = len;
+  while (u >= UINT64_C(100))
+    {
+      uint64_t q = u / UINT64_C(100);
+      unsigned int r = (unsigned int)(u - q * UINT64_C(100));
+      u = q;
+      pos -= 2u;
+      dst[pos] = (uint16_t)pairs[r * 2u];
+      dst[pos + 1u] = (uint16_t)pairs[r * 2u + 1u];
+    }
+  if (u >= UINT64_C(10))
+    {
+      unsigned int r = (unsigned int)u;
+      pos -= 2u;
+      dst[pos] = (uint16_t)pairs[r * 2u];
+      dst[pos + 1u] = (uint16_t)pairs[r * 2u + 1u];
+    }
+  else
+    dst[--pos] = (uint16_t)('0' + (unsigned int)u);
+  if (sign_ch != 0u)
+    dst[--pos] = sign_ch;
+  return pos;
+}
+
+static inline unsigned int ___conc_format_u64_dec_u8(
+    uint8_t *dst, unsigned int len, uint64_t u, uint8_t sign_ch)
+{
+  const uint8_t *pairs = ___conc_dec_pairs_table();
+  unsigned int pos = len;
+  while (u >= UINT64_C(100))
+    {
+      uint64_t q = u / UINT64_C(100);
+      unsigned int r = (unsigned int)(u - q * UINT64_C(100));
+      u = q;
+      pos -= 2u;
+      dst[pos] = pairs[r * 2u];
+      dst[pos + 1u] = pairs[r * 2u + 1u];
+    }
+  if (u >= UINT64_C(10))
+    {
+      unsigned int r = (unsigned int)u;
+      pos -= 2u;
+      dst[pos] = pairs[r * 2u];
+      dst[pos + 1u] = pairs[r * 2u + 1u];
+    }
+  else
+    dst[--pos] = (uint8_t)('0' + (unsigned int)u);
+  if (sign_ch != 0u)
+    dst[--pos] = sign_ch;
+  return pos;
+}
+
+/* ---------------------------------------------------------------------------
+ * 4. 16-Way Striped Lock-Free Queue Slot Bijection & Dequeue Decision Logic
+ * --------------------------------------------------------------------------- */
+
+#define ___CONC_LFQ_SEG_SLOTS    448
+#define ___CONC_LFQ_HEADER_SLOTS  48
+#define ___CONC_LFQ_STRIPES       16
+#define ___CONC_LFQ_STRIPE_LEN    28
+
+/* Bijection [0, 448) <-> [48, 496) separating any 16 consecutive tickets by
+ * at least 27 words (>= 216 B on 64-bit, exceeding 128 B cache lines). */
+static inline int64_t ___conc_lfq_phys_slot(int64_t idx)
+{
+  return (int64_t)___CONC_LFQ_HEADER_SLOTS
+       + ((idx & 15) * (int64_t)___CONC_LFQ_STRIPE_LEN)
+       + (idx >> 4);
+}
+
+typedef enum ___conc_lfq_deq_action_enum {
+  ___CONC_LFQ_DEQ_CLOSED_FAA = 0,
+  ___CONC_LFQ_DEQ_ADVANCE = 1,
+  ___CONC_LFQ_DEQ_EMPTY = 2,
+  ___CONC_LFQ_DEQ_SHALLOW_CAS = 3,
+  ___CONC_LFQ_DEQ_DEEP_FAA = 4
+} ___conc_lfq_deq_action;
+
+typedef struct ___conc_lfq_deq_decision_struct {
+  ___conc_lfq_deq_action action;
+  int64_t t_eff;
+  unsigned int cache_store;
+  int64_t cache_val;
+} ___conc_lfq_deq_decision;
+
+/* Consumer dequeue action selection with monotonic closed-segment tail-cache
+ * latch and shallow-CAS hysteresis (preventing FAA overshoot when depth <= 2). */
+static inline ___conc_lfq_deq_decision ___conc_lfq_deq_decide(
+    int64_t t0, int64_t h0, int64_t t_live)
+{
+  ___conc_lfq_deq_decision d;
+  d.t_eff = t0;
+  d.cache_store = 0u;
+  d.cache_val = t0;
+
+  if (t0 >= ___CONC_LFQ_SEG_SLOTS)
+    {
+      d.action = ___CONC_LFQ_DEQ_CLOSED_FAA;
+      d.t_eff = ___CONC_LFQ_SEG_SLOTS;
+      d.cache_val = ___CONC_LFQ_SEG_SLOTS;
+      return d;
+    }
+
+  if (h0 >= ___CONC_LFQ_SEG_SLOTS)
+    {
+      d.action = ___CONC_LFQ_DEQ_ADVANCE;
+      return d;
+    }
+
+  if (h0 + 2 >= t0)
+    {
+      if (t_live > t0)
+        {
+          if (t_live >= ___CONC_LFQ_SEG_SLOTS)
+            {
+              d.cache_store = 1u;
+              d.cache_val = ___CONC_LFQ_SEG_SLOTS;
+              d.t_eff = ___CONC_LFQ_SEG_SLOTS;
+            }
+          else
+            {
+              if (t_live >= t0 + 16 && (t_live - h0) >= 16)
+                {
+                  d.cache_store = 1u;
+                  d.cache_val = t_live;
+                }
+              d.t_eff = t_live;
+            }
+        }
+      if (h0 >= d.t_eff)
+        {
+          d.action = ___CONC_LFQ_DEQ_EMPTY;
+          return d;
+        }
+    }
+
+  if (d.t_eff > h0 && (d.t_eff - h0) <= 2)
+    d.action = ___CONC_LFQ_DEQ_SHALLOW_CAS;
+  else
+    d.action = ___CONC_LFQ_DEQ_DEEP_FAA;
+  return d;
+}
+
 #endif /* ___CONC_PRIMITIVES_H */
