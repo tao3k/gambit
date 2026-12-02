@@ -603,8 +603,13 @@ ___HIDDEN void lock_chunk_fifo
 ___collector_worker *owner;)
 {
 #ifndef ___SINGLE_THREADED_VMS
-  while (___COMPARE_AND_SWAP_WORD(&owner->chunk_gate_,0,1) != 0)
-    ___CPU_RELAX();
+  for (;;)
+    {
+      if (___COMPARE_AND_SWAP_WORD(&owner->chunk_gate_,0,1) == 0)
+        return;
+      while (___WORD_LOAD_RELAXED(&owner->chunk_gate_) != 0)
+        ___CPU_RELAX();
+    }
 #endif
 }
 
@@ -719,7 +724,50 @@ ___collector_worker *work;)
 
       ___WORD *new_tail = alloc_heap_chunk_start-1;
 
-      require_chunk_transition(work,alloc_heap_chunk_start,0,1);
+      {
+        ___msection *asec = work->arena.section;
+        if (__builtin_expect(asec != 0, 1))
+          {
+            ___PTRDIFF_T apos = new_tail - (asec->base + asec->gc_dest_offset);
+            if (__builtin_expect(apos >= 0 && apos < (___MSECTION_SIZE >> 1), 1))
+              {
+                int ashift = 2 * (int)(apos & ((___WORD_WIDTH / 2) - 1));
+                ___WORD *acell = asec->base + ___MSECTION_SIZE + (apos / (___WORD_WIDTH / 2));
+                int aprev;
+#ifndef ___SINGLE_THREADED_VMS
+                if (single_w)
+                  {
+                    ___WORD aold = *acell;
+                    aprev = (___CAST(___UWORD, aold) >> ashift) & 3;
+                    if (aprev == 0)
+                      *acell = aold | ___CAST(___WORD, ___CAST(___UWORD, 1) << ashift);
+                  }
+                else
+                  {
+                    ___WORD aold = ___WORD_FETCH_OR_RELEASE(
+                      acell, ___CAST(___WORD, ___CAST(___UWORD, 1) << ashift));
+                    aprev = (___CAST(___UWORD, aold) >> ashift) & 3;
+                  }
+#else
+                {
+                  ___WORD aold = *acell;
+                  aprev = (___CAST(___UWORD, aold) >> ashift) & 3;
+                  if (aprev == 0)
+                    *acell = aold | ___CAST(___WORD, ___CAST(___UWORD, 1) << ashift);
+                }
+#endif
+                if (__builtin_expect(aprev != 0, 0))
+                  {
+                    static char *msgs[] = { "GC chunk authority lost", NULL };
+                    ___fatal_error (msgs);
+                  }
+              }
+            else
+              require_chunk_transition(work,alloc_heap_chunk_start,0,1);
+          }
+        else
+          require_chunk_transition(work,alloc_heap_chunk_start,0,1);
+      }
       work->chunks_published_++;
 
 #ifndef ___SINGLE_THREADED_VMS
@@ -778,14 +826,15 @@ ___collector_worker *work;)
         uint32_t nw = ___CAST(uint32_t,
           work->round_epoch_ ? work->round_worker_count_ : g->worker_count);
         /* Avoid shared-line RMW + seq_cst fence while all workers are active;
-         * producer drains its own FIFO before going idle, and final active
-         * decrement (1 -> 0) unconditionally wakes any sleeping waiters. */
+         * wake one sleeping worker per newly published chunk (preventing
+         * N-way thundering-herd wakeups) while final active decrement (1 -> 0)
+         * unconditionally wakes all remaining waiters. */
         if ((__atomic_load_n(&g->scan_state[tw], __ATOMIC_RELAXED) & 0xFFFu) < nw)
           {
             __atomic_fetch_add(&g->scan_state[tw], (1u << 12), __ATOMIC_RELEASE);
             __atomic_thread_fence(__ATOMIC_SEQ_CST);
             if (__atomic_load_n(&g->scan_waiters[tw], __ATOMIC_RELAXED) > 0u)
-              ___gc_futex_wake_all_u32(&g->scan_state[tw]);
+              ___gc_futex_wake_one_u32(&g->scan_state[tw]);
           }
       }
 #else
@@ -844,16 +893,16 @@ ___HIDDEN void set_heap_msection
 ___processor_state ___ps;
 ___msection *ms;)
 {
-  /* Replacing a non-empty nursery section (or switching sections while
-   * young_still_objs_ exist) leaves prior young movable objects outside the
-   * new [alloc_heap_start, alloc_heap_limit) span. Latch local_still_escaped_
-   * so local nursery GC never sweeps young still objects still referenced from
-   * prior young sections, and clear write-barrier bypass caches for the fresh
-   * empty section. */
-  if (heap_msection != 0 &&
-      (alloc_heap_ptr > alloc_heap_start ||
-       (___ps->context != 0 && ___ps->context->hp > alloc_heap_start) ||
-       ___ps->mem.young_still_objs_ != 0))
+  /* Switching heap msections while young_still_objs_ exist leaves prior young
+   * movable objects outside the new [alloc_heap_start, alloc_heap_limit) span
+   * that may already reference those young still objects; latch
+   * local_still_escaped_ so local nursery GC never sweeps them. When
+   * young_still_objs_ == 0, no young still object exists yet, and clearing all
+   * write-barrier bypass caches guarantees any future store of a newly
+   * allocated young still object into any prior section enters
+   * ___gc_write_barrier_slow_val() and latches local_still_escaped_ = 1
+   * without falsely capping pure-movable local compactions at 8 rounds. */
+  if (heap_msection != 0 && ___ps->mem.young_still_objs_ != 0)
     {
       if (___ps->mem.local_still_escaped_ == 0)
         ___ps->mem.local_still_escaped_ = 1;

@@ -75,10 +75,17 @@ static ___CONC_NOINLINE ___SCMOBJ ws_steal_retry_slow
     ___VOLATILE ___WORD *tp,
     ___VOLATILE ___WORD *bp)
 {
-  int max_retries = (___ps->mem.cas_backoff_streak_ >= 8u) ? 1 : 2;
+  /* ___gc_cas_contention_backoff caps cas_backoff_streak_ at 7u, so checking
+   * >= 6u trims high-contention thieves to 1 retry while preserving full
+   * exponential jitter across multi-core bursts. */
+  int max_retries =
+    (___ps->mem.cas_backoff_slot_ == tp &&
+     ___ps->mem.cas_backoff_streak_ >= 6u) ? 1 : 2;
   int retry;
   for (retry = 0; retry < max_retries; retry++) {
     ___gc_cas_contention_backoff(___ps, tp, 1);
+    /* Relaxed empty pre-filter avoids two serializing seq_cst ldar barriers
+     * when the victim deque drained during backoff. */
     if (___atomic_word_load(tp, 0) >= ___atomic_word_load(bp, 0))
       return ___UNB2;
     {
@@ -276,10 +283,10 @@ static ___CONC_NOINLINE void ct_fixnum_fill_nonnursery
 ;;;
 ;;; Each segment is a single 496-word movable vector (497 words with header
 ;;; <= ___MSECTION_BIGGEST = 512):
-;;;   [0]       : head ticket counter (cache line 0)
-;;;   [1]       : consumer-cached monotonic tail lower bound (cache line 0)
-;;;   [16]      : tail ticket counter (cache line 1)
+;;;   [0]       : head ticket counter (cache line 0, exclusive to consumer FAA)
+;;;   [16]      : tail ticket counter (cache line 1, exclusive to producer FAA)
 ;;;   [32]      : successor segment link (#f or lazily CAS-linked next segment, CL 2)
+;;;   [33]      : consumer-cached monotonic tail lower bound (CL 2, decoupled from CL 0)
 ;;;   [48..495] : 448 payload slots initialized to ___UNB2 (or private pair when
 ;;;               interpreted). Logical ticket idx in [0..447] maps bijectively to
 ;;;               physical slot 48 + (idx & 15) * 28 + (idx >> 4) so 16 consecutive
@@ -315,10 +322,10 @@ static ___CONC_NOINLINE void ct_fixnum_fill_nonnursery
 (define %lfq-slot-cancelled (##cons 'lfq-slot-cancelled 'lfq-slot-cancelled))
 
 ;; Single-vector 496-word movable segment (497 words w/ header <= ___MSECTION_BIGGEST):
-;;   seg[0]       : head ticket counter (cache line 0)
-;;   seg[1]       : consumer-cached monotonic tail lower bound (cache line 0, same CL as head)
+;;   seg[0]       : head ticket counter (cache line 0, decoupled from ct_p writes)
 ;;   seg[16]      : tail ticket counter (cache line 1)
 ;;   seg[32]      : successor segment link #f | next-seg (cache line 2)
+;;   seg[33]      : consumer-cached monotonic tail lower bound (cache line 2)
 ;;   seg[48..495] : 448 16-way cache-line-permuted payload slots (16 stripes x 28 words,
 ;;                  224-byte consecutive stride eliminates false sharing on 64B & 128B lines)
 (define (%make-lf-qseg)
@@ -341,7 +348,10 @@ static ___CONC_NOINLINE void ct_fixnum_fill_nonnursery
             for (i = 2; i < 16; i++)
               ___WORD_STORE_RELAXED(&sp[i], ___FAL);
             ___WORD_STORE_RELAXED(&sp[16], ___FIX(0));
-            for (i = 17; i < 48; i++)
+            for (i = 17; i < 33; i++)
+              ___WORD_STORE_RELAXED(&sp[i], ___FAL);
+            ___WORD_STORE_RELAXED(&sp[33], ___FIX(0));
+            for (i = 34; i < 48; i++)
               ___WORD_STORE_RELAXED(&sp[i], ___FAL);
             for (i = 48; i < 496; i++)
               ___WORD_STORE_RELAXED(&sp[i], ___CAST(___WORD, ___UNB2));
@@ -359,6 +369,7 @@ static ___CONC_NOINLINE void ct_fixnum_fill_nonnursery
      (##vector-set! seg 0 0)
      (##vector-set! seg 1 0)
      (##vector-set! seg 16 0)
+     (##vector-set! seg 33 0)
      (macro-if-c-compiled
       (##c-code
        "___WORD *sp = ___BODY_AS(___ARG1, ___tVECTOR) + 48;
@@ -523,23 +534,22 @@ static ___CONC_NOINLINE void ct_fixnum_fill_nonnursery
       ___SCMOBJ seg = ___gc_atomic_slot_load(hseg_p, 1);
       ___WORD *svec = ___BODY_AS(seg, ___tVECTOR);
       ___VOLATILE ___WORD *ht_p = ___CAST(___VOLATILE ___WORD*, &svec[0]);
-      ___VOLATILE ___WORD *ct_p = ___CAST(___VOLATILE ___WORD*, &svec[1]);
+      ___VOLATILE ___WORD *ct_p = ___CAST(___VOLATILE ___WORD*, &svec[33]);
       ___VOLATILE ___WORD *tt_p = ___CAST(___VOLATILE ___WORD*, &svec[16]);
       ___WORD h0 = ___INT(___atomic_word_load(ht_p, 0));
       ___SCMOBJ out = ___DELETED;
       do {
         if (___EXPECT_FALSE(h0 >= 448))
           break;
-        /* Consumer-local monotonic tail lower bound on CL0 (same cache line as head):
-         * write svec[1] only in deep regime (t_live - h0 > 4) so shallow dequeues
-         * cause zero CL0 store invalidations, while deep bursts amortize >= 3
-         * subsequent CL1/CL2-free wait-free FAA dequeues per CL0 write. */
+        /* Consumer-local monotonic tail lower bound on CL2 (svec[33], decoupled
+         * from CL0 ht_p FAA traffic): coalesce updates behind >= 16 deltas in
+         * deep regime so CL0 suffers zero non-FAA store invalidations. */
         {
           ___WORD t0 = ___INT(___atomic_word_load(ct_p, 0));
           if (h0 + 2 >= t0) {
             ___WORD t_live = ___INT(___atomic_word_load(tt_p, 0));
             if (t_live > t0) {
-              if (t_live > t0 + 4 && t_live - h0 > 4)
+              if (t_live >= t0 + 16 && t_live - h0 >= 16)
                 ___atomic_word_store(ct_p, ___FIX(t_live), 0);
               t0 = t_live;
             }
@@ -642,7 +652,7 @@ static ___CONC_NOINLINE void ct_fixnum_fill_nonnursery
                   ___SCMOBJ seg = ___gc_atomic_slot_load(hseg_p, 1);
                   ___WORD *svec = ___BODY_AS(seg, ___tVECTOR);
                   ___VOLATILE ___WORD *ht_p = ___CAST(___VOLATILE ___WORD*, &svec[0]);
-                  ___VOLATILE ___WORD *ct_p = ___CAST(___VOLATILE ___WORD*, &svec[1]);
+                  ___VOLATILE ___WORD *ct_p = ___CAST(___VOLATILE ___WORD*, &svec[33]);
                   ___VOLATILE ___WORD *tt_p = ___CAST(___VOLATILE ___WORD*, &svec[16]);
                   ___WORD h0 = ___INT(___atomic_word_load(ht_p, 0));
                   if (h0 >= 448) {
@@ -662,7 +672,7 @@ static ___CONC_NOINLINE void ct_fixnum_fill_nonnursery
                     if (h0 + 2 >= t0) {
                       ___WORD t_live = ___INT(___atomic_word_load(tt_p, 0));
                       if (t_live > t0) {
-                        if (t_live > t0 + 4 && t_live - h0 > 4)
+                        if (t_live >= t0 + 16 && t_live - h0 >= 16)
                           ___atomic_word_store(ct_p, ___FIX(t_live), 0);
                         t0 = t_live;
                       }
@@ -739,7 +749,7 @@ static ___CONC_NOINLINE void ct_fixnum_fill_nonnursery
                         }
                         {
                           ___WORD t_now = ___INT(___atomic_word_load(tt_p, 1));
-                          if (t_now > t0 && (t_now - h - 1) > 4)
+                          if (t_now >= t0 + 16 && (t_now - h - 1) >= 16)
                             ___atomic_word_store(ct_p, ___FIX(t_now), 0);
                           if (h + 1 >= t_now && ___gc_atomic_slot_load(&svec[32], 1) == ___FAL) {
                             ___RESULT = ___UNB2;

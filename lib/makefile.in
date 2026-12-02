@@ -95,6 +95,11 @@ SETUP_SOURCES = _setup/vm-registry.inc _setup/vm-lifecycle.inc \
   _setup/interrupts.inc _setup/sync-ops.inc _setup/vm-resize.inc \
   _setup/module-setup.inc _setup/char-ops.inc _setup/num-ops.inc \
   _setup/c-call-handler.inc _setup/runtime-options.inc _setup/program-setup.inc
+C_INTF_SOURCES = _c_intf/sfun-entry.inc \
+  _c_intf/int64-arith.inc _c_intf/char-encoding.inc \
+  _c_intf/scm-to-c-scalars.inc _c_intf/scm-to-c-foreign.inc \
+  _c_intf/scm-to-c-strings.inc _c_intf/c-to-scm-scalars.inc \
+  _c_intf/c-to-scm-foreign.inc _c_intf/c-to-scm-strings.inc
 MEMORY_SOURCES = rest-observation.h _mem/rest-observation.inc _mem/configuration.inc \
   _mem/aligned-allocation.inc \
   _mem/rc-allocation.inc _mem/global-storage.inc _mem/binding-views.inc _mem/root-tasks.inc \
@@ -130,7 +135,7 @@ NORMAL_H = setup.h mem.h rc.h root.h collector.h lifecycle.h os.h os_setup.h os_
 NORMAL_O = main@obj@ setup@obj@ mem@obj@ c_intf@obj@ actlog@obj@ os_setup@obj@ os_base@obj@ os_thread@obj@ os_time@obj@ os_shell@obj@ os_files@obj@ os_dyn@obj@ os_tty@obj@ os_io@obj@
 NORMAL_O_PLUS = +main@obj@ +setup@obj@ +mem@obj@ +c_intf@obj@ +actlog@obj@ +os_setup@obj@ +os_base@obj@ +os_thread@obj@ +os_time@obj@ +os_shell@obj@ +os_files@obj@ +os_dyn@obj@ +os_tty@obj@ +os_io@obj@
 NORMAL_O_COMMA = main@obj@,setup@obj@,mem@obj@,c_intf@obj@,actlog@obj@,os_setup@obj@,os_base@obj@,os_thread@obj@,os_time@obj@,os_shell@obj@,os_files@obj@,os_dyn@obj@,os_tty@obj@,os_io@obj@
-NORMAL_SOURCES = $(NORMAL_C) $(NORMAL_CPP) $(NORMAL_H) $(SETUP_SOURCES) $(MEMORY_SOURCES)
+NORMAL_SOURCES = $(NORMAL_C) $(NORMAL_CPP) $(NORMAL_H) $(SETUP_SOURCES) $(C_INTF_SOURCES) $(MEMORY_SOURCES)
 
 HEADERS_SCM = "_kernel\#.scm" "_system\#.scm" "_num\#.scm" "_std\#.scm" \
 "_eval\#.scm" "_module\#.scm" "_io\#.scm" "_nonstd\#.scm" "_thread\#.scm" \
@@ -479,7 +484,7 @@ setup@obj@: $(SETUP_SOURCES) setup.c os.h os_setup.h os_base.h os_files.h os_dyn
 mem@obj@: mem.c $(MEMORY_SOURCES) os.h os_setup.h os_base.h os_time.h setup.h mem.h rc.h root.h collector.h lifecycle.h c_intf.h actlog.h
 	$(WITNESS_OBJECT) @BUILD_OBJ_RTS@ -D___LIBRARY
 
-c_intf@obj@: _c_intf/sfun-entry.inc c_intf.c os.h os_base.h os_dyn.h setup.h mem.h c_intf.h rc.h root.h collector.h lifecycle.h
+c_intf@obj@: $(C_INTF_SOURCES) c_intf.c os.h os_base.h os_dyn.h setup.h mem.h c_intf.h rc.h root.h collector.h lifecycle.h
 	$(WITNESS_OBJECT) @BUILD_OBJ_RTS@ -D___LIBRARY
 
 actlog@obj@: actlog.c os.h os_base.h os_time.h actlog.h

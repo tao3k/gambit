@@ -1928,11 +1928,23 @@ ___HIDDEN void scan_mature_card_list_with_state
     {
       unsigned int c = cards[idx];
       ___WORD *card_lo = sec->base + (___CAST(___SIZE_TS, c) << ___GC_CARD_SHIFT_WORDS);
-      ___WORD *card_hi = card_lo + ___GC_CARD_WORDS;
+      ___WORD *card_hi;
       ___WORD *p;
 
       if (card_lo < base || card_lo >= scan_end)
         continue;
+      /* Coalesce consecutive dirty cards into a single contiguous span so
+       * starts[] back-walks and spanning-vector mark_array calls run once
+       * per contiguous dirty run rather than once per 64-word card. */
+      {
+        unsigned int c_end = c;
+        while (idx + 1 < ncards && cards[idx + 1] == c_end + 1)
+          {
+            c_end++;
+            idx++;
+          }
+        card_hi = sec->base + (___CAST(___SIZE_TS, c_end + 1) << ___GC_CARD_SHIFT_WORDS);
+      }
       if (card_hi > scan_end)
         card_hi = scan_end;
 
@@ -2039,27 +2051,52 @@ static inline void scan_mature_still_card_strip
          ? ~___CAST(___UWORD, 0)
          : (((___CAST(___UWORD, 1) << span) - 1) << bit_lo);
   word = ___CAST(___UWORD, ___WORD_LOAD_ACQUIRE(&scards[wi])) & mask;
-  while (word != 0)
-    {
-      unsigned int bit;
-      ___SIZE_TS slo, shi;
+  if (word == 0)
+    return;
+  /* Coalesce consecutive dirty card bits in this strip into a single
+   * contiguous mark_array() range so large dirty mature still vectors scan
+   * in one linear pass without per-card call/prologue overhead. */
+  {
+    ___SIZE_TS run_lo = 0;
+    ___SIZE_TS run_hi = 0;
+    while (word != 0)
+      {
+        unsigned int bit;
+        ___SIZE_TS slo, shi;
 #if defined(__GNUC__) || defined(__clang__)
-      bit = (___WORD_WIDTH == 64)
-            ? ___CAST(unsigned int, __builtin_ctzll(word))
-            : ___CAST(unsigned int, __builtin_ctz(word));
+        bit = (___WORD_WIDTH == 64)
+              ? ___CAST(unsigned int, __builtin_ctzll(word))
+              : ___CAST(unsigned int, __builtin_ctz(word));
 #else
-      bit = 0;
-      while (((word >> bit) & 1u) == 0) bit++;
+        bit = 0;
+        while (((word >> bit) & 1u) == 0) bit++;
 #endif
-      word &= word - 1;
-      slo = ___CAST(___SIZE_TS, wi * ___WORD_WIDTH + bit) << ___GC_CARD_SHIFT_WORDS;
-      if (slo >= cur_words)
-        break;
-      shi = slo + ___GC_CARD_WORDS;
-      if (shi > cur_words)
-        shi = cur_words;
-      mark_array(work, body + slo, shi - slo);
-    }
+        word &= word - 1;
+        slo = ___CAST(___SIZE_TS, wi * ___WORD_WIDTH + bit) << ___GC_CARD_SHIFT_WORDS;
+        if (slo >= cur_words)
+          break;
+        shi = slo + ___GC_CARD_WORDS;
+        if (shi > cur_words)
+          shi = cur_words;
+        if (run_hi == 0)
+          {
+            run_lo = slo;
+            run_hi = shi;
+          }
+        else if (slo == run_hi)
+          {
+            run_hi = shi;
+          }
+        else
+          {
+            mark_array(work, body + run_lo, run_hi - run_lo);
+            run_lo = slo;
+            run_hi = shi;
+          }
+      }
+    if (run_hi > run_lo)
+      mark_array(work, body + run_lo, run_hi - run_lo);
+  }
 }
 #endif
 

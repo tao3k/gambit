@@ -432,8 +432,8 @@ static inline ___copy_reservation reserve_copy
   return grant;
 }
 
-static inline void commit_copy
-   (___collector_worker *work, const ___copy_reservation *grant)
+static inline void commit_copy_ex
+   (___collector_worker *work, const ___copy_reservation *grant, int track_source_words)
 {
   ___SIZE_TS census_dest =
     work->round_epoch_ ? work->round_census_dest_words_ : ___COLLECTION(work->vm).census.destination_words;
@@ -453,10 +453,17 @@ static inline void commit_copy
     gc_copy_fatal_cold("GC commit does not own arena interval");
   work->copy_begin_ = 0;
   work->copy_past_ = 0;
-  work->copied_source_words += work->copy_request.source_words;
+  if (track_source_words)
+    work->copied_source_words += work->copy_request.source_words;
   if (__builtin_expect(work->copy_reserved_words_ > census_dest, 0))
     commit_copy_census_exceeded_cold();
   work->copy_request.state = 0;
+}
+
+static inline void commit_copy
+   (___collector_worker *work, const ___copy_reservation *grant)
+{
+  commit_copy_ex(work, grant, 1);
 }
 
 static inline void finish_tail
@@ -660,6 +667,7 @@ ___HIDDEN void mark_array_slow
       : 0;
   ___UWORD mskip_lo = init_mskip_lo;
   ___SIZE_TS tail_count = 0;
+  ___SIZE_TS local_copied_words = 0;
 
 #ifdef ENABLE_CONSISTENCY_CHECKS
   mark_array_call_line = line;
@@ -798,7 +806,7 @@ ___HIDDEN void mark_array_slow
                       ___GC_STORE_FINAL_FORW \
                     } \
  \
-                  work->copied_words += words+1; \
+                  local_copied_words += words+1; \
                   *cell = ___TAG(alloc - ___REFERENCE_TO_BODY, ___TYP(obj)); \
                   REST_OBS_REPAIR(___ps,cell,obj,*cell,work->arena.epoch); \
  \
@@ -834,7 +842,7 @@ ___HIDDEN void mark_array_slow
                       record_mature_obj_start(work->arena.section, alloc); \
                       publish_arena_object_scan_ex(work->arena.section, single_worker, alloc++); \
                     } \
-                  commit_copy(work,&grant); \
+                  commit_copy_ex(work,&grant,0); \
                   if (__builtin_expect(alloc >= alloc_heap_chunk_limit, 0)) \
                     { \
                       work->arena.cursor = alloc; \
@@ -931,6 +939,11 @@ ___HIDDEN void mark_array_slow
       work->tail_started_ += tail_count;
       work->tail_completed_ += tail_count;
     }
+  if (local_copied_words != 0)
+    {
+      work->copied_words += local_copied_words;
+      work->copied_source_words += local_copied_words;
+    }
   work->arena.cursor = alloc;
 }
 
@@ -970,6 +983,7 @@ ___HIDDEN void mark_cells_slow
       : 0;
   ___UWORD mskip_lo = init_mskip_lo;
   ___SIZE_TS tail_count = 0;
+  ___SIZE_TS local_copied_words = 0;
 
   while (n-- > 0)
     {
@@ -994,6 +1008,11 @@ ___HIDDEN void mark_cells_slow
     {
       work->tail_started_ += tail_count;
       work->tail_completed_ += tail_count;
+    }
+  if (local_copied_words != 0)
+    {
+      work->copied_words += local_copied_words;
+      work->copied_source_words += local_copied_words;
     }
   work->arena.cursor = alloc;
 }

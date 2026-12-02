@@ -1205,6 +1205,41 @@ int ___heap_continue_on_free_section(___processor_state ___ps)
   if (!___ps || !___ps->context) return 0;
   hp=___ps->context->hp;
   if (!___ps->heap_limit || hp<=___ps->heap_limit) return 0;
+  /* When GC is admitted and the processor holds no primitive lock, try
+   * lock-free local nursery compaction before claiming a fresh msection
+   * (avoiding unnecessary ALLOC_MEM_LOCK(), RSS growth, and cross-section
+   * local_still_escaped_ latching on poll-triggered heap refills). */
+  if (___lifecycle_gc_admitted(___ps) &&
+      ___ps->primlock_depth == 0 &&
+      current_heap_interval_matches(___ps, hp) &&
+      section_claim_at(heap_msection, tospace_offset)->heap_used)
+    {
+      ___virtual_machine_state vm = ___VMSTATE_FROM_PSTATE(___ps);
+      if (vm != 0
+#ifndef ___DISABLE_GENERATIONAL_GC
+          && ___WORD_LOAD_RELAXED(&vm->mem.phantom_gc_needed_) == 0
+#endif
+          && ___WORD_LOAD_RELAXED(&___ps->mem.primlock_gc_deferred_) == 0
+          && try_local_movable_nursery_gc(___ps))
+        {
+          alloc_stack_ptr = ___ps->context->fp;
+          alloc_heap_ptr = ___ps->context->hp;
+          if (alloc_heap_limit &&
+              alloc_heap_limit > alloc_heap_start + ___MSECTION_FUDGE)
+            {
+              ___ps->heap_limit = alloc_heap_limit - ___MSECTION_FUDGE;
+              publish_fast_span(___ps);
+              ___refresh_interrupts_pstate(___ps);
+            }
+          else
+            prepare_mem_pstate(___ps);
+#ifndef ___DISABLE_GENERATIONAL_GC
+          if (___EXPECT_FALSE(___ps->mem.satb_active_ != 0 && ___ps->primlock_depth == 0))
+            gc_major_pace_alloc_words(___ps, ___MSECTION_SIZE >> 2);
+#endif
+          return 1;
+        }
+    }
   /* Assigned sections are not a heap limit before GC admission opens.
    * Once GC is admitted, do not bypass collection by growing the pool here. */
   if (!___lifecycle_gc_admitted(___ps) &&

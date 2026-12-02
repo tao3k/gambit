@@ -36,7 +36,7 @@ ___collector_worker *work;)
   int has_hi = (np > ___WORD_WIDTH);
   int rot = (id + 1 < ___WORD_WIDTH) ? (id + 1) : 0;
   int host_cpus = ___vms->mem.host_cpu_count_;
-  int wspin_cap = (host_cpus > 0 && np <= host_cpus) ? 2048 : 256;
+  int base_spin_cap = (host_cpus > 0 && np <= host_cpus) ? 2048 : 256;
   if (id < ___WORD_WIDTH)
     valid_mask &= ~((___UWORD)1 << id);
 
@@ -162,20 +162,23 @@ ___collector_worker *work;)
                   }
                 continue;
               }
-            if (wspins < wspin_cap)
-              {
-                ___CPU_RELAX();
-                wspins++;
-              }
-            else
-              {
-                __atomic_fetch_add(&g->scan_waiters[tw], 1u, __ATOMIC_SEQ_CST);
-                while ((((cur = __atomic_load_n(&g->scan_state[tw], __ATOMIC_ACQUIRE)) & 0xFFFu) != 0u) &&
-                       ((cur >> 12) == seen_gen))
-                  ___gc_futex_wait_u32(&g->scan_state[tw], cur);
-                __atomic_fetch_sub(&g->scan_waiters[tw], 1u, __ATOMIC_RELAXED);
-                wspins = 0;
-              }
+            {
+              int eff_cap = ((cur & 0xFFFu) <= 1u) ? 256 : base_spin_cap;
+              if (wspins < eff_cap)
+                {
+                  ___CPU_RELAX();
+                  wspins++;
+                }
+              else
+                {
+                  __atomic_fetch_add(&g->scan_waiters[tw], 1u, __ATOMIC_SEQ_CST);
+                  while ((((cur = __atomic_load_n(&g->scan_state[tw], __ATOMIC_ACQUIRE)) & 0xFFFu) != 0u) &&
+                         ((cur >> 12) == seen_gen))
+                    ___gc_futex_wait_u32(&g->scan_state[tw], cur);
+                  __atomic_fetch_sub(&g->scan_waiters[tw], 1u, __ATOMIC_RELAXED);
+                  wspins = 0;
+                }
+            }
           }
       }
 #else
