@@ -617,6 +617,176 @@
           (fiber-broadcast-close! bc))))
      workers: (max 2 (min 6 (##current-vm-processor-count))))
     (test-equal 0 (atomic-fxbox-ref bad))
-    (test-equal 4 (atomic-fxbox-ref done-sum))))
+    (test-equal 4 (atomic-fxbox-ref done-sum)))
+
+  ;; --------------------------------------------------------------------------
+  ;; 24. SMP fiber-watch zero-convoy Dekker waiter queue, timeout unlink &
+  ;;     final-update-before-close drain stress
+  ;; --------------------------------------------------------------------------
+  (let* ((w (make-fiber-watch 0))
+         (total 2000)
+         (rxs (let lp ((k 0) (acc '()))
+                (if (fx< k 6) (lp (fx+ k 1) (cons (fiber-watch-subscribe w) acc)) acc)))
+         (rx-wf1 (fiber-watch-subscribe w))
+         (rx-wf2 (fiber-watch-subscribe w))
+         (bad (make-atomic-fxbox 0))
+         (done (make-atomic-fxbox 0))
+         (w-to (make-fiber-watch 'init))
+         (rx-to (fiber-watch-subscribe w-to)))
+    (run-fibers
+     (lambda ()
+       ;; Timeout & clean waiter unlink on idle watch
+       (test-equal #f (fiber-watch-changed! rx-to 0.002))
+       (test-equal 'to (fiber-watch-wait-for! rx-to (lambda (v) (eq? v 'never)) 0.002 'to))
+       (fiber-watch-send! w-to 'done)
+       (test-equal #t (fiber-watch-changed! rx-to 0.1))
+       (test-equal 'done (fiber-watch-borrow rx-to))
+       (with-nursery
+        (lambda (n)
+          (for-each
+           (lambda (rx)
+             (fiber-spawn
+              (lambda ()
+                (let loop ((prev 0))
+                  (let ((r (fiber-watch-changed! rx)))
+                    (cond
+                      ((eof-object? r)
+                       (if (not (fx= prev total))
+                           (atomic-fxbox+/fetch! bad 1))
+                       (atomic-fxbox+/fetch! done 1))
+                      ((eq? r #t)
+                       (let ((v (fiber-watch-borrow rx)))
+                         (if (or (not (fixnum? v)) (fx<= v prev))
+                             (atomic-fxbox+/fetch! bad 1))
+                         (loop v)))
+                      (else
+                       (atomic-fxbox+/fetch! bad 1))))))
+              n))
+           rxs)
+          (fiber-spawn
+           (lambda ()
+             (let ((v (fiber-watch-wait-for! rx-wf1 (lambda (x) (fx>= x total)))))
+               (if (not (fx= v total)) (atomic-fxbox+/fetch! bad 1))
+               (atomic-fxbox+/fetch! done 1)))
+           n)
+          (fiber-spawn
+           (lambda ()
+             (let ((v (fiber-watch-wait-for! rx-wf2 (lambda (x) (fx>= x (fx+ total 1))))))
+               (if (not (eof-object? v)) (atomic-fxbox+/fetch! bad 1))
+               (atomic-fxbox+/fetch! done 1)))
+           n)
+          (let sloop ((i 1))
+            (when (fx<= i total)
+              (if (fx= (fxand i 3) 0)
+                  (fiber-watch-send-replace! w i)
+                  (fiber-watch-send! w i))
+              (sloop (fx+ i 1))))
+          (fiber-watch-close! w))))
+     workers: (max 2 (min 6 (##current-vm-processor-count))))
+    (test-equal 0 (atomic-fxbox-ref bad))
+    (test-equal 8 (atomic-fxbox-ref done)))
+
+  ;; --------------------------------------------------------------------------
+  ;; 25. SMP unbounded-channel wait-free admission vs concurrent close rollback
+  ;; --------------------------------------------------------------------------
+  (let ((bad (make-atomic-fxbox 0)))
+    (run-fibers
+     (lambda ()
+       (let rloop ((round 0))
+         (when (fx< round 20)
+           (let ((ch (make-fiber-unbounded-channel))
+                 (admitted (make-atomic-fxbox 0))
+                 (recvd (make-atomic-fxbox 0)))
+             (with-nursery
+              (lambda (n)
+                (let ploop ((p 0))
+                  (when (fx< p 4)
+                    (fiber-spawn
+                     (lambda ()
+                       (let sloop ((i 0))
+                         (when (fx< i 200)
+                           (if (fiber-unbounded-send! ch i)
+                               (atomic-fxbox+/fetch! admitted 1))
+                           (sloop (fx+ i 1)))))
+                     n)
+                    (ploop (fx+ p 1))))
+                (fiber-spawn
+                 (lambda ()
+                   (let dloop ()
+                     (let ((v (fiber-unbounded-recv! ch)))
+                       (if (not (eof-object? v))
+                           (begin
+                             (atomic-fxbox+/fetch! recvd 1)
+                             (dloop))))))
+                 n)
+                (fiber-yield)
+                (fiber-unbounded-close! ch)))
+             (if (or (not (fx= (atomic-fxbox-ref admitted) (atomic-fxbox-ref recvd)))
+                     (not (fx= (fiber-unbounded-len ch) 0))
+                     (not (eof-object? (fiber-unbounded-try-recv! ch 'nope))))
+                 (atomic-fxbox+/fetch! bad 1)))
+           (rloop (fx+ round 1)))))
+     workers: (max 2 (min 6 (##current-vm-processor-count))))
+    (test-equal 0 (atomic-fxbox-ref bad)))
+
+  ;; --------------------------------------------------------------------------
+  ;; 26. SMP fiber-pool packed-state close drain & sentinel error-tag isolation
+  ;; --------------------------------------------------------------------------
+  (let ((bad (make-atomic-fxbox 0)))
+    (run-fibers
+     (lambda ()
+       ;; Sentinel error-tag isolation on pool & join-set
+       (with-fiber-pool 2
+         (lambda (pool)
+           (let ((t1 (fiber-pool-submit! pool (lambda () #f)))
+                 (t2 (fiber-pool-submit! pool (lambda () (cons 'err 7))))
+                 (t3 (fiber-pool-submit! pool (lambda () (raise 'pool-boom)))))
+             (test-equal #f (fiber-await t1))
+             (test-equal '(err . 7) (fiber-await t2))
+             (test-equal 'caught
+                         (with-exception-catcher
+                          (lambda (e) (if (eq? e 'pool-boom) 'caught 'wrong))
+                          (lambda () (fiber-await t3)))))))
+       (let ((js (make-fiber-join-set)))
+         (fiber-join-set-spawn! js (lambda () (cons 'err 9)))
+         (fiber-join-set-spawn! js (lambda () (raise 'js-boom)))
+         (let ((got-val #f) (got-err #f))
+           (let lp ((k 0))
+             (when (fx< k 2)
+               (with-exception-catcher
+                (lambda (e) (if (eq? e 'js-boom) (set! got-err #t)))
+                (lambda ()
+                  (let ((v (fiber-join-set-join-next! js)))
+                    (if (equal? v '(err . 9)) (set! got-val #t)))))
+               (lp (fx+ k 1))))
+           (test-equal #t got-val)
+           (test-equal #t got-err)))
+       ;; Concurrent submit! racing with fiber-pool-close!
+       (let rloop ((round 0))
+         (when (fx< round 10)
+           (let ((pool (make-fiber-pool 4 8)))
+             (with-nursery
+              (lambda (n)
+                (let sloop ((s 0))
+                  (when (fx< s 4)
+                    (fiber-spawn
+                     (lambda ()
+                       (let lp ((i 0))
+                         (when (fx< i 50)
+                           (with-exception-catcher
+                            (lambda (e) #!void)
+                            (lambda ()
+                              (let ((t (fiber-pool-submit! pool (lambda () (fx+ i 1)))))
+                                (if (not (fx= (fiber-await t) (fx+ i 1)))
+                                    (atomic-fxbox+/fetch! bad 1)))))
+                           (lp (fx+ i 1)))))
+                     n)
+                    (sloop (fx+ s 1))))
+                (fiber-yield)
+                (fiber-pool-close! pool)))
+             (test-equal #t (fiber-pool-closed? pool)))
+           (rloop (fx+ round 1)))))
+     workers: (max 2 (min 6 (##current-vm-processor-count))))
+    (test-equal 0 (atomic-fxbox-ref bad))))
 
 ;;;============================================================================

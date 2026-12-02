@@ -68,6 +68,91 @@
           (if (not (fx= (%fxatom-cas-seq! st s (fxior s 1)) s))
               (lp))))))
 
+;; Wait-free LSE fetch_add (+4) admission with closed-bit rollback:
+;; avoids multi-producer CAS retry storms on `ch.state` under SMP contention.
+;; Returns: 0 (admitted), -1 (closed), -2 (closed & transient rollback dropped len 1->0).
+(define (%uch-admit-send-fast-c! st)
+  (macro-if-c-compiled
+   (##c-code
+    "___VOLATILE ___WORD *___p = ___CAST(___VOLATILE ___WORD*, ___BODY_AS(___ARG1, ___tVECTOR));
+     if ((___INT(___atomic_word_load(___p, 0)) & 1) != 0) {
+       ___RESULT = ___FIX(-1);
+     } else {
+       ___WORD ___old = ___INT(___atomic_uword_fetch_add(___p, ___CAST(___WORD, ___FIX(4)), 4));
+       if ((___old & 1) == 0) {
+         ___RESULT = ___FIX(0);
+       } else {
+         ___WORD ___prev = ___INT(___atomic_uword_fetch_sub(___p, ___CAST(___WORD, ___FIX(4)), 4));
+         ___RESULT = ((___prev >> 2) == 1) ? ___FIX(-2) : ___FIX(-1);
+       }
+     }"
+    st)
+   (if (%uch-admit-send! st) 0 -1)))
+
+;; Wait-free LSE fetch_add (+(n<<2)) batch admission with closed-bit rollback.
+;; Returns: 0 (admitted), -1 (closed), -2 (closed & transient rollback dropped len n->0).
+(define (%uch-admit-send-n-fast-c! st n)
+  (macro-if-c-compiled
+   (##c-code
+    "___VOLATILE ___WORD *___p = ___CAST(___VOLATILE ___WORD*, ___BODY_AS(___ARG1, ___tVECTOR));
+     ___WORD ___n = ___INT(___ARG2);
+     if ((___INT(___atomic_word_load(___p, 0)) & 1) != 0) {
+       ___RESULT = ___FIX(-1);
+     } else {
+       ___WORD ___delta = ___CAST(___WORD, ___FIX(___n << 2));
+       ___WORD ___old = ___INT(___atomic_uword_fetch_add(___p, ___delta, 4));
+       if ((___old & 1) == 0) {
+         ___RESULT = ___FIX(0);
+       } else {
+         ___WORD ___prev = ___INT(___atomic_uword_fetch_sub(___p, ___delta, 4));
+         ___RESULT = ((___prev >> 2) == ___n) ? ___FIX(-2) : ___FIX(-1);
+       }
+     }"
+    st n)
+   (if (%uch-admit-send-n! st n) 0 -1)))
+
+;; Bounded SMP idle micro-spin for blocking unbounded receivers before setting
+;; `rx_wait` bit 1 and parking on `rx-lock`.
+(define (%uch-spin-wait-c! ch ctx)
+  (macro-if-c-compiled
+   (##c-code
+    "___WORD *___ctx_f = ___BODY_AS(___ARG2, ___tSTRUCTURE);
+     ___WORD *___sch_f = ___BODY_AS(___ctx_f[1], ___tSTRUCTURE);
+     ___SCMOBJ ___out = ___FAL;
+     if (___INT(___sch_f[1]) > 1 && ___ctx_f[6] == ___FAL) {
+       ___WORD *___dq_f = ___BODY_AS(___ctx_f[3], ___tSTRUCTURE);
+       ___VOLATILE ___WORD *___dh_p = ___CAST(___VOLATILE ___WORD*, ___BODY_AS(___dq_f[2], ___tVECTOR));
+       ___VOLATILE ___WORD *___dt_p = ___CAST(___VOLATILE ___WORD*, ___BODY_AS(___dq_f[3], ___tVECTOR));
+       if (___INT(___atomic_word_load(___dt_p, 0)) <= ___INT(___atomic_word_load(___dh_p, 0))) {
+         ___WORD *___cf = ___BODY_AS(___ARG1, ___tSTRUCTURE);
+         ___VOLATILE ___WORD *___stp = ___CAST(___VOLATILE ___WORD*, ___BODY_AS(___cf[2], ___tVECTOR));
+         int ___sp;
+         for (___sp = 0; ___sp < 48; ___sp++) {
+           ___WORD ___pmax = (___sp < 4) ? (((___WORD)1) << ___sp) : 16;
+           ___WORD ___p;
+           for (___p = 0; ___p < ___pmax; ___p++) {
+#if defined(__aarch64__)
+             __asm__ __volatile__(\"yield\");
+#elif defined(__x86_64__) || defined(__i386__)
+             __asm__ __volatile__(\"pause\");
+#endif
+           }
+           ___WORD ___s0 = ___INT(___atomic_word_load(___stp, 0));
+           if ((___s0 >> 2) > 0 || (___s0 & 1) != 0) {
+             ___out = ___TRU;
+             break;
+           }
+           if (___ctx_f[6] != ___FAL ||
+               ___INT(___atomic_word_load(___dt_p, 0)) > ___INT(___atomic_word_load(___dh_p, 0))) {
+             break;
+           }
+         }
+       }
+     }
+     ___RESULT = ___out;"
+    ch ctx)
+   #f))
+
 (define (%uch-admit-send! st)
   (let lp ()
     (let ((s (%fxatom-load-acq st)))
@@ -253,15 +338,19 @@
 (define (fiber-unbounded-send! ch val)
   (if (not (fiber-unbounded-channel? ch))
       (error "fiber-unbounded-send!: expected fiber-unbounded-channel" ch))
-  (let ((st (%uch-state ch)))
-    (if (%uch-admit-send! st)
-        (begin
-          (lf-queue-enqueue! (%uch-q ch) val)
-          (%seq-cst-fence!)
-          (if (not (fx= (fxand (%fxatom-load-rlx st) 2) 0))
-              (%uch-wake-one-receiver! ch))
-          #t)
-        #f)))
+  (let* ((st (%uch-state ch))
+         (rc (%uch-admit-send-fast-c! st)))
+    (cond
+      ((fx= rc 0)
+       (lf-queue-enqueue! (%uch-q ch) val)
+       (%seq-cst-fence!)
+       (if (not (fx= (fxand (%fxatom-load-rlx st) 2) 0))
+           (%uch-wake-one-receiver! ch))
+       #t)
+      ((fx= rc -2)
+       (%uch-wake-all-receivers! ch)
+       #f)
+      (else #f))))
 
 (define (fiber-unbounded-try-recv! ch #!optional (default #f))
   (if (not (fiber-unbounded-channel? ch))
@@ -335,14 +424,17 @@
               (if (and (not (fx= (fxand s 1) 0))
                        (fx= (fxarithmetic-shift-right s 2) 0))
                   #!eof
-                  (if (%worker-ctx? (%carrier-wctx))
-                      (let ((res (##continuation-capture %uch-park-recv-cont! ch)))
-                        (if (eq? res %UCH-RETRY)
+                  (let ((w (%carrier-wctx)))
+                    (if (%worker-ctx? w)
+                        (if (%uch-spin-wait-c! ch w)
                             (loop)
-                            res))
-                      (begin
-                        (thread-yield!)
-                        (loop))))))))))
+                            (let ((res (##continuation-capture %uch-park-recv-cont! ch)))
+                              (if (eq? res %UCH-RETRY)
+                                  (loop)
+                                  res)))
+                        (begin
+                          (thread-yield!)
+                          (loop)))))))))))
 
 (define (%uch-park-recv-timeout-on-sched! ctx raw-k args)
   (let* ((ch (car args))
@@ -479,13 +571,19 @@
       (cond
         ((fx= cnt 0)
          (if (fx= (fxand (%fxatom-load-acq st) 1) 0) 0 #f))
-        ((%uch-admit-send-n! st cnt)
-         (lf-queue-enqueue-batch! (%uch-q ch) vec start cnt)
-         (%seq-cst-fence!)
-         (if (not (fx= (fxand (%fxatom-load-rlx st) 2) 0))
-             (%uch-wake-n-receivers! ch cnt))
-         cnt)
-        (else #f)))))
+        (else
+         (let ((rc (%uch-admit-send-n-fast-c! st cnt)))
+           (cond
+             ((fx= rc 0)
+              (lf-queue-enqueue-batch! (%uch-q ch) vec start cnt)
+              (%seq-cst-fence!)
+              (if (not (fx= (fxand (%fxatom-load-rlx st) 2) 0))
+                  (%uch-wake-n-receivers! ch cnt))
+              cnt)
+             ((fx= rc -2)
+              (%uch-wake-all-receivers! ch)
+              #f)
+             (else #f))))))))
 
 ;; Amortized lock-free non-blocking batch receive into `vec` starting at `start`.
 ;; Returns exact number of items dequeued (0..max-n), or `#!eof` iff closed and empty.
@@ -620,17 +718,20 @@
                       (if (and (not (fx= (fxand s 1) 0))
                                (fx= (fxarithmetic-shift-right s 2) 0))
                           #!eof
-                          (if (%worker-ctx? (%carrier-wctx))
-                              (begin
-                                (if (not info) (set! info (vector vec start lim)))
-                                (let ((res (##continuation-capture
-                                            %uch-park-recv-batch-cont! ch info)))
-                                  (if (eq? res %UCH-RETRY)
-                                      (loop)
-                                      res)))
-                              (begin
-                                (thread-yield!)
-                                (loop)))))))))))))
+                          (let ((w (%carrier-wctx)))
+                            (if (%worker-ctx? w)
+                                (if (%uch-spin-wait-c! ch w)
+                                    (loop)
+                                    (begin
+                                      (if (not info) (set! info (vector vec start lim)))
+                                      (let ((res (##continuation-capture
+                                                  %uch-park-recv-batch-cont! ch info)))
+                                        (if (eq? res %UCH-RETRY)
+                                            (loop)
+                                            res))))
+                                (begin
+                                  (thread-yield!)
+                                  (loop))))))))))))))
 
 ;; Timed blocking batched receive park helper using the 5-state timed entry.
 (define (%uch-park-recv-batch-timeout-on-sched! ctx raw-k args)

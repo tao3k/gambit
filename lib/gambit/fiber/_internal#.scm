@@ -338,6 +338,9 @@
   %uch-set-closed-bit!
   %uch-admit-send!
   %uch-admit-send-n!
+  %uch-admit-send-fast-c!
+  %uch-admit-send-n-fast-c!
+  %uch-spin-wait-c!
   %uch-wake-one-receiver!
   %uch-wake-n-receivers!
   %uch-wake-all-receivers!
@@ -595,8 +598,18 @@
   %fwatch-sel-cnt
   %fwatch-sel-rx
   %fwatch-sel-rx-set!
+  %fwatch-wait-q
+  %fwatch-wait-q-set!
+  %FWATCH-SLOW
   %fwatch-wake-selects!
   %fwatch-send-fast-c!
+  %fwatch-send-replace-fast-c!
+  %fwatch-spin-wait-c!
+  %fwatch-unlink-waiter!
+  %fwatch-park-on-sched!
+  %fwatch-park-cont!
+  %fwatch-park-timeout-on-sched!
+  %fwatch-park-timeout-cont!
   %fwatch-try-recv!
   %fwatch-wait-next-deadline!
   %make-fiber-watch-receiver
@@ -709,10 +722,13 @@
   %make-fiber-pool
   %fpool-workers
   %fpool-qch
-  %fpool-lock
-  %fpool-closed
-  %fpool-pending
+  %fpool-state
   %fpool-done-latch
+  %fpool-admit-c!
+  %fpool-release-pending!
+  %fpool-close-cas-c!
+  %FPOOL-ERR-TAG
+  %fpool-err-wrap
   %FPOOL-TIMEOUT
   %make-fiber-join-set
   %fjs-lock
