@@ -209,32 +209,42 @@
 ;; from an exclusively consumed one-shot cell with SATB-safe atomic release
 ;; stores so retaining the consumed closure cannot pin stack frames, marks, or
 ;; parameter values, and concurrent readers observe DRF-0 torn-free snapshots.
+;; Skips redundant store-release barriers and SATB checks on metadata slots
+;; (prefix/marks/handlers/denv-delta) that were already initialized empty.
 ;; Keep the immutable `barriers` token list intact so concurrent pre-CAS
 ;; barrier checks remain lock-free and data-race-free.
 (define (%osc-clear-consumed! c)
   (macro-if-c-compiled
    (##c-code
     "___WORD *___f = ___BODY_AS(___ARG1, ___tSTRUCTURE);
+     ___WORD ___f4 = ___f[4];
+     ___WORD ___f5 = ___f[5];
+     ___WORD ___f7 = ___f[7];
+     ___WORD ___f9 = ___f[9];
      if (___EXPECT_FALSE(___ps->mem.satb_active_ != 0)) {
        ___GC_WRITE_BARRIER(___ps, ___ARG1, &___f[3], ___FAL);
-       ___GC_WRITE_BARRIER(___ps, ___ARG1, &___f[4], ___NUL);
-       ___GC_WRITE_BARRIER(___ps, ___ARG1, &___f[5], ___NUL);
-       ___GC_WRITE_BARRIER(___ps, ___ARG1, &___f[7], ___NUL);
-       ___GC_WRITE_BARRIER(___ps, ___ARG1, &___f[9], ___FAL);
+       if (___f4 != ___CAST(___WORD, ___NUL)) ___GC_WRITE_BARRIER(___ps, ___ARG1, &___f[4], ___NUL);
+       if (___f5 != ___CAST(___WORD, ___NUL)) ___GC_WRITE_BARRIER(___ps, ___ARG1, &___f[5], ___NUL);
+       if (___f7 != ___CAST(___WORD, ___NUL)) ___GC_WRITE_BARRIER(___ps, ___ARG1, &___f[7], ___NUL);
+       if (___f9 != ___CAST(___WORD, ___FAL)) ___GC_WRITE_BARRIER(___ps, ___ARG1, &___f[9], ___FAL);
      }
      __atomic_store_n(&___f[3], ___CAST(___WORD, ___FAL), __ATOMIC_RELEASE);
-     __atomic_store_n(&___f[4], ___CAST(___WORD, ___NUL), __ATOMIC_RELEASE);
-     __atomic_store_n(&___f[5], ___CAST(___WORD, ___NUL), __ATOMIC_RELEASE);
-     __atomic_store_n(&___f[7], ___CAST(___WORD, ___NUL), __ATOMIC_RELEASE);
-     __atomic_store_n(&___f[9], ___CAST(___WORD, ___FAL), __ATOMIC_RELEASE);
+     if (___EXPECT_FALSE(___f4 != ___CAST(___WORD, ___NUL)))
+       __atomic_store_n(&___f[4], ___CAST(___WORD, ___NUL), __ATOMIC_RELEASE);
+     if (___EXPECT_FALSE(___f5 != ___CAST(___WORD, ___NUL)))
+       __atomic_store_n(&___f[5], ___CAST(___WORD, ___NUL), __ATOMIC_RELEASE);
+     if (___EXPECT_FALSE(___f7 != ___CAST(___WORD, ___NUL)))
+       __atomic_store_n(&___f[7], ___CAST(___WORD, ___NUL), __ATOMIC_RELEASE);
+     if (___EXPECT_FALSE(___f9 != ___CAST(___WORD, ___FAL)))
+       __atomic_store_n(&___f[9], ___CAST(___WORD, ___FAL), __ATOMIC_RELEASE);
      ___RESULT = ___VOID;"
     c)
    (begin
      (%osc-sub-k-set! c #f)
-     (%osc-prefix-set! c '())
-     (%osc-marks-set! c '())
-     (%osc-handlers-set! c '())
-     (%osc-denv-delta-set! c #f))))
+     (if (not (null? (%osc-prefix-fast c))) (%osc-prefix-set! c '()))
+     (if (not (null? (%osc-marks-fast c))) (%osc-marks-set! c '()))
+     (if (not (null? (%osc-handlers-fast c))) (%osc-handlers-set! c '()))
+     (if (%osc-denv-delta-fast c) (%osc-denv-delta-set! c #f)))))
 
 ;;;----------------------------------------------------------------------------
 ;;; Delimited Dynamic Environment Relativization & Rebasing

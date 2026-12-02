@@ -344,15 +344,15 @@
 
 ;; Single-pass fast path for exclusively consumed 1-value `call/1cc` with
 ;; empty prefix/marks/barriers/handlers/denv-delta and topmost matching prompt.
-;; Avoids duplicate barrier checks, duplicate mc scans, prefix diffing, and
-;; redundant writes into mature `%tc-state`.
+;; Avoids duplicate barrier checks, duplicate mc scans, prefix diffing,
+;; same-trampoline prompt frame cloning, and redundant mature `%tc-state` writes.
 (define (%commit-noncomp-oneshot-fast-1! cst cur-pframe cur-rest raw-sub-k v1)
-  (let* ((bound-pframe (%rebind-noncomp-pframe cur-pframe))
-         (pframe-ek (%pf-escape-k cur-pframe))
+  (let* ((pframe-ek (%pf-escape-k cur-pframe))
          (target-denv (if (and pframe-ek (##continuation? pframe-ek))
                           (##continuation-denv pframe-ek)
                           (macro-thread-denv (macro-current-thread))))
          (sub-k (%mc-rebase-cont-denv-fast raw-sub-k #f target-denv))
+         (bound-pframe (%rebind-noncomp-pframe-for-cont cur-pframe sub-k))
          (base-marks (%pf-marks cur-pframe))
          (base-barriers (%pf-barriers cur-pframe))
          (base-handlers (%pf-handlers cur-pframe)))
@@ -368,12 +368,12 @@
 (define (%commit-noncomp-and-return! cst cur-prefix cur-pframe cur-rest raw-sub-k prefix
                                      cap-marks cap-barriers cap-handlers denv-delta
                                      v1 v2 v3 more)
-  (let* ((bound-pframe (%rebind-noncomp-pframe cur-pframe))
-         (pframe-ek (%pf-escape-k cur-pframe))
+  (let* ((pframe-ek (%pf-escape-k cur-pframe))
          (target-denv (if (and pframe-ek (##continuation? pframe-ek))
                           (##continuation-denv pframe-ek)
                           (macro-thread-denv (macro-current-thread))))
          (sub-k (%mc-rebase-cont-denv-fast raw-sub-k denv-delta target-denv))
+         (bound-pframe (%rebind-noncomp-pframe-for-cont cur-pframe sub-k))
          (base-marks (%pf-marks cur-pframe))
          (base-barriers (%pf-barriers cur-pframe))
          (base-handlers (%pf-handlers cur-pframe))
@@ -391,15 +391,17 @@
                        target-denv))))
     (if (%mc-same-dynwind-fast? sub-k)
         (begin
-          (%st-mc-set! cst
-                       (if (null? rprefix)
-                           (cons bound-pframe cur-rest)
-                           (append rprefix (cons bound-pframe cur-rest))))
+          (if (or (pair? rprefix) (pair? cur-prefix) (not (eq? bound-pframe cur-pframe)))
+              (%st-mc-set! cst
+                           (if (null? rprefix)
+                               (cons bound-pframe cur-rest)
+                               (append rprefix (cons bound-pframe cur-rest)))))
           (%st-restore-mbh! cst new-marks new-barriers new-handlers)
-          (let ((dropped (%mc-diff-list cur-prefix rprefix))
-                (reentered (%mc-diff-list rprefix cur-prefix)))
-            (if (pair? dropped) (%mc-run-unwind-hooks! dropped 'unwind))
-            (if (pair? reentered) (%mc-run-unwind-hooks! reentered 'restore)))
+          (if (or (pair? cur-prefix) (pair? rprefix))
+              (let ((dropped (%mc-diff-list cur-prefix rprefix))
+                    (reentered (%mc-diff-list rprefix cur-prefix)))
+                (if (pair? dropped) (%mc-run-unwind-hooks! dropped 'unwind))
+                (if (pair? reentered) (%mc-run-unwind-hooks! reentered 'restore))))
           (cond
             ((eq? v1 %ABSENT) (##continuation-return sub-k))
             ((eq? v2 %ABSENT) (##continuation-return sub-k v1))
@@ -576,7 +578,7 @@
 
 ;; Zero-closure <=4-arg capture receivers for composable / non-composable capture
 (define (%capture-composable-cont! sub-k proc cell-template)
-  (let ((cell (%make-one-shot-cell
+  (let ((cell (%make-one-shot-cell-9
                %CONT-MULTISHOT-COW
                'composable
                sub-k
@@ -589,11 +591,11 @@
     (proc (let () (declare (inlining-limit 0)) (%make-composable-closure cell)))))
 
 (define (%capture-composable-fast! sub-k proc)
-  (let ((cell (%make-one-shot-cell %CONT-MULTISHOT-COW 'composable sub-k '() '() '() '() #f #f)))
+  (let ((cell (%make-one-shot-cell-9 %CONT-MULTISHOT-COW 'composable sub-k '() '() '() '() #f #f)))
     (proc (let () (declare (inlining-limit 0)) (%make-composable-closure cell)))))
 
 (define (%capture-noncomp-cont! sub-k proc cell-template)
-  (let ((cell (%make-one-shot-cell
+  (let ((cell (%make-one-shot-cell-9
                %CONT-MULTISHOT-COW
                'noncomp
                sub-k
@@ -612,7 +614,7 @@
       (error "call-with-composable-continuation: expected procedure" proc))
   (if (not (or (eq? tag %default-prompt-tag) (continuation-prompt-tag? tag)))
       (error "call-with-composable-continuation: expected continuation-prompt-tag" tag))
-  (let* ((st (%tc-current))
+  (let* ((st (%tc-fast))
          (mc (%st-mc st))
          (prefix '())
          (pframe #f))
@@ -627,12 +629,14 @@
           (set! pframe (cadr found))))
     (if (%barrier-between? (%st-barriers st) (%pf-barriers pframe))
         (error "call-with-composable-continuation: cannot capture across continuation barrier" tag))
-    (%freeze-mc-frame! pframe)
+    (%freeze-mc-frame-fast! pframe)
     (let* ((prompt-ek (%pf-escape-k pframe))
            (prompt-denv (and prompt-ek (##continuation? prompt-ek) (##continuation-denv prompt-ek)))
-           (denv-delta (%mc-pack-denv-delta
-                        (%mc-denv-relativize-fast (macro-thread-denv (macro-current-thread)) prompt-denv)
-                        (%mc-relativize-prefix-denv prefix prompt-denv)))
+           (sub-delta (%mc-denv-relativize-fast (macro-thread-denv (macro-current-thread)) prompt-denv))
+           (denv-delta (if (null? prefix)
+                           sub-delta
+                           (%mc-pack-denv-delta sub-delta
+                                                (%mc-relativize-prefix-denv prefix prompt-denv))))
            (rel-prefix
             (if (pair? prefix)
                 (%mc-relativize-prefix prefix
@@ -644,8 +648,8 @@
            (cap-handlers (%list-prefix-until-fast (%st-handlers st) (%pf-handlers pframe))))
       (if (and (null? rel-prefix) (null? cap-marks) (null? cap-handlers) (not denv-delta))
           (##continuation-capture %capture-composable-fast! proc)
-          (let ((tmpl (%make-one-shot-cell %CONT-MULTISHOT-COW 'composable #f
-                                           rel-prefix cap-marks '() cap-handlers #f denv-delta)))
+          (let ((tmpl (%make-one-shot-cell-9 %CONT-MULTISHOT-COW 'composable #f
+                                             rel-prefix cap-marks '() cap-handlers #f denv-delta)))
             (##continuation-capture %capture-composable-cont! proc tmpl))))))
 
 (define (call-with-non-composable-continuation proc
@@ -655,7 +659,7 @@
       (error "call-with-non-composable-continuation: expected procedure" proc))
   (if (not (or (eq? tag %default-prompt-tag) (continuation-prompt-tag? tag)))
       (error "call-with-non-composable-continuation: expected continuation-prompt-tag" tag))
-  (let* ((st (%tc-current))
+  (let* ((st (%tc-fast))
          (mc (%st-mc st))
          (prefix '())
          (pframe #f))
@@ -668,12 +672,14 @@
               (error "call-with-non-composable-continuation: no prompt found for tag" tag))
           (set! prefix (car found))
           (set! pframe (cadr found))))
-    (%freeze-mc-frame! pframe)
+    (%freeze-mc-frame-fast! pframe)
     (let* ((prompt-ek (%pf-escape-k pframe))
            (prompt-denv (and prompt-ek (##continuation? prompt-ek) (##continuation-denv prompt-ek)))
-           (denv-delta (%mc-pack-denv-delta
-                        (%mc-denv-relativize-fast (macro-thread-denv (macro-current-thread)) prompt-denv)
-                        (%mc-relativize-prefix-denv prefix prompt-denv)))
+           (sub-delta (%mc-denv-relativize-fast (macro-thread-denv (macro-current-thread)) prompt-denv))
+           (denv-delta (if (null? prefix)
+                           sub-delta
+                           (%mc-pack-denv-delta sub-delta
+                                                (%mc-relativize-prefix-denv prefix prompt-denv))))
            (rel-prefix
             (if (pair? prefix)
                 (%mc-relativize-prefix prefix
@@ -681,11 +687,11 @@
                                        (%pf-barriers pframe)
                                        (%pf-handlers pframe))
                 '()))
-           (cap-marks (%list-prefix-until (%st-marks st) (%pf-marks pframe)))
-           (cap-barriers (%list-prefix-until (%st-barriers st) (%pf-barriers pframe)))
-           (cap-handlers (%list-prefix-until (%st-handlers st) (%pf-handlers pframe)))
-           (tmpl (%make-one-shot-cell %CONT-MULTISHOT-COW 'noncomp #f
-                                      rel-prefix cap-marks cap-barriers cap-handlers tag denv-delta)))
+           (cap-marks (%list-prefix-until-fast (%st-marks st) (%pf-marks pframe)))
+           (cap-barriers (%list-prefix-until-fast (%st-barriers st) (%pf-barriers pframe)))
+           (cap-handlers (%list-prefix-until-fast (%st-handlers st) (%pf-handlers pframe)))
+           (tmpl (%make-one-shot-cell-9 %CONT-MULTISHOT-COW 'noncomp #f
+                                        rel-prefix cap-marks cap-barriers cap-handlers tag denv-delta)))
       (##continuation-capture %capture-noncomp-cont! proc tmpl))))
 
 ;;;----------------------------------------------------------------------------
@@ -701,7 +707,9 @@
        (let ((kind (%osc-kind-fast cell)))
          (cond
            ((eq? kind 'composable)
-            (%invoke-composable-cell cell v1 v2 v3 more))
+            (if (eq? v2 %ABSENT)
+                (##continuation-capture %composable-replay-1! cell v1)
+                (%invoke-composable-cell cell v1 v2 v3 more)))
            ((eq? kind 'noncomp)
             (%invoke-noncomp-cell cell v1 v2 v3 more))
            (else
@@ -835,18 +843,18 @@
       #f))
 
 (define (one-shot-continuation? obj)
-  (if (%extract-one-shot-cell obj) #t #f))
+  (if (%extract-one-shot-cell-fast obj) #t #f))
 
 (define (one-shot-composable-continuation? obj)
-  (let ((c (%extract-one-shot-cell obj)))
+  (let ((c (%extract-one-shot-cell-fast obj)))
     (and c (eq? (%osc-kind-fast c) 'composable))))
 
 (define (one-shot-non-composable-continuation? obj)
-  (let ((c (%extract-one-shot-cell obj)))
+  (let ((c (%extract-one-shot-cell-fast obj)))
     (and c (not (eq? (%osc-kind-fast c) 'composable)))))
 
 (define (one-shot-continuation-state obj)
-  (let ((c (%extract-one-shot-cell obj)))
+  (let ((c (%extract-one-shot-cell-fast obj)))
     (if (not c)
         #f
         (let ((st (%osc-load-state c)))
@@ -857,19 +865,19 @@
             (else #f))))))
 
 (define (one-shot-continuation-consumed? obj)
-  (let ((c (%extract-one-shot-cell obj)))
+  (let ((c (%extract-one-shot-cell-fast obj)))
     (if c
         (fx= (%osc-load-state c) %CONT-ONE-SHOT-CONSUMED)
         #f)))
 
 (define (one-shot-continuation-promoted? obj)
-  (let ((c (%extract-one-shot-cell obj)))
+  (let ((c (%extract-one-shot-cell-fast obj)))
     (if c
         (fx= (%osc-load-state c) %CONT-MULTISHOT-COW)
         #f)))
 
 (define (promote-one-shot-continuation! obj)
-  (let ((c (%extract-one-shot-cell obj)))
+  (let ((c (%extract-one-shot-cell-fast obj)))
     (if (not c)
         (error "promote-one-shot-continuation!: not a one-shot continuation" obj)
         (let ((prev (%osc-cas-state! c %CONT-ONE-SHOT-LIVE %CONT-MULTISHOT-COW)))
@@ -883,7 +891,7 @@
 
 ;; Zero-closure <=4-arg capture receivers for one-shot continuations
 (define (%capture-1cc-raw! sub-k proc cell-template)
-  (let ((cell (%make-one-shot-cell
+  (let ((cell (%make-one-shot-cell-9
                %CONT-ONE-SHOT-LIVE
                'raw
                sub-k
@@ -891,11 +899,12 @@
                (%osc-marks-fast cell-template)
                (%osc-barriers-fast cell-template)
                (%osc-handlers-fast cell-template)
+               #f
                #f)))
     (proc (let () (declare (inlining-limit 0)) (%make-one-shot-closure cell)))))
 
 (define (%capture-1cc-noncomp! sub-k proc cell-template)
-  (let ((cell (%make-one-shot-cell
+  (let ((cell (%make-one-shot-cell-9
                %CONT-ONE-SHOT-LIVE
                'noncomp
                sub-k
@@ -908,15 +917,15 @@
     (proc (let () (declare (inlining-limit 0)) (%make-one-shot-closure cell)))))
 
 (define (%capture-1cc-noncomp-fast! sub-k proc tag)
-  (let ((cell (%make-one-shot-cell %CONT-ONE-SHOT-LIVE 'noncomp sub-k '() '() '() '() tag #f)))
+  (let ((cell (%make-one-shot-cell-9 %CONT-ONE-SHOT-LIVE 'noncomp sub-k '() '() '() '() tag #f)))
     (proc (let () (declare (inlining-limit 0)) (%make-one-shot-closure cell)))))
 
 (define (%capture-1shot-comp-fast! sub-k proc)
-  (let ((cell (%make-one-shot-cell %CONT-ONE-SHOT-LIVE 'composable sub-k '() '() '() '() #f #f)))
+  (let ((cell (%make-one-shot-cell-9 %CONT-ONE-SHOT-LIVE 'composable sub-k '() '() '() '() #f #f)))
     (proc (let () (declare (inlining-limit 0)) (%make-one-shot-closure cell)))))
 
 (define (%capture-1shot-comp! sub-k proc cell-template)
-  (let ((cell (%make-one-shot-cell
+  (let ((cell (%make-one-shot-cell-9
                %CONT-ONE-SHOT-LIVE
                'composable
                sub-k
@@ -945,22 +954,24 @@
                (cap-marks (%list-prefix-until-fast (%st-marks st) (%pf-marks pframe)))
                (cap-barriers (%list-prefix-until-fast (%st-barriers st) (%pf-barriers pframe)))
                (cap-handlers (%list-prefix-until-fast (%st-handlers st) (%pf-handlers pframe))))
-          (%freeze-mc-frame! pframe)
+          (%freeze-mc-frame-fast! pframe)
           (if (and (null? cap-marks) (null? cap-barriers) (null? cap-handlers) (not denv-delta))
               (##continuation-capture %capture-1cc-noncomp-fast! proc tag)
-              (let ((tmpl (%make-one-shot-cell %CONT-ONE-SHOT-LIVE 'noncomp #f
-                                               '() cap-marks cap-barriers cap-handlers tag denv-delta)))
+              (let ((tmpl (%make-one-shot-cell-9 %CONT-ONE-SHOT-LIVE 'noncomp #f
+                                                 '() cap-marks cap-barriers cap-handlers tag denv-delta)))
                 (##continuation-capture %capture-1cc-noncomp! proc tmpl))))
         (let ((found (%mc-find-tail-slow mc tag)))
           (if found
               (let* ((prefix (car found))
                      (pframe (cadr found)))
-                (%freeze-mc-frame! pframe)
+                (%freeze-mc-frame-fast! pframe)
                 (let* ((prompt-ek (%pf-escape-k pframe))
                        (prompt-denv (and prompt-ek (##continuation? prompt-ek) (##continuation-denv prompt-ek)))
-                       (denv-delta (%mc-pack-denv-delta
-                                    (%mc-denv-relativize (macro-thread-denv (macro-current-thread)) prompt-denv)
-                                    (%mc-relativize-prefix-denv prefix prompt-denv)))
+                       (sub-delta (%mc-denv-relativize-fast (macro-thread-denv (macro-current-thread)) prompt-denv))
+                       (denv-delta (if (null? prefix)
+                                       sub-delta
+                                       (%mc-pack-denv-delta sub-delta
+                                                            (%mc-relativize-prefix-denv prefix prompt-denv))))
                        (rel-prefix
                         (if (pair? prefix)
                             (%mc-relativize-prefix prefix
@@ -968,17 +979,17 @@
                                                    (%pf-barriers pframe)
                                                    (%pf-handlers pframe))
                             '()))
-                       (cap-marks (%list-prefix-until (%st-marks st) (%pf-marks pframe)))
-                       (cap-barriers (%list-prefix-until (%st-barriers st) (%pf-barriers pframe)))
-                       (cap-handlers (%list-prefix-until (%st-handlers st) (%pf-handlers pframe)))
-                       (tmpl (%make-one-shot-cell %CONT-ONE-SHOT-LIVE 'noncomp #f
-                                                  rel-prefix cap-marks cap-barriers cap-handlers tag denv-delta)))
+                       (cap-marks (%list-prefix-until-fast (%st-marks st) (%pf-marks pframe)))
+                       (cap-barriers (%list-prefix-until-fast (%st-barriers st) (%pf-barriers pframe)))
+                       (cap-handlers (%list-prefix-until-fast (%st-handlers st) (%pf-handlers pframe)))
+                       (tmpl (%make-one-shot-cell-9 %CONT-ONE-SHOT-LIVE 'noncomp #f
+                                                    rel-prefix cap-marks cap-barriers cap-handlers tag denv-delta)))
                   (##continuation-capture %capture-1cc-noncomp! proc tmpl)))
               (begin
                 (if (pair? mc) (%freeze-mc-prefix! mc))
-                (let ((tmpl (%make-one-shot-cell %CONT-ONE-SHOT-LIVE 'raw #f
-                                                 mc (%st-marks st) (%st-barriers st)
-                                                 (%st-handlers st) #f #f)))
+                (let ((tmpl (%make-one-shot-cell-9 %CONT-ONE-SHOT-LIVE 'raw #f
+                                                   mc (%st-marks st) (%st-barriers st)
+                                                   (%st-handlers st) #f #f)))
                   (##continuation-capture %capture-1cc-raw! proc tmpl))))))))
 
 (define (call-with-one-shot-non-composable-continuation proc
@@ -989,7 +1000,7 @@
   (if (not (or (eq? tag %default-prompt-tag) (continuation-prompt-tag? tag)))
       (error "call-with-one-shot-non-composable-continuation: expected continuation-prompt-tag" tag))
   (if (not (eq? tag %default-prompt-tag))
-      (let* ((st (%tc-current))
+      (let* ((st (%tc-fast))
              (mc (%st-mc st)))
         (if (not (or (and (pair? mc)
                           (eq? (%pf-kind (car mc)) 'prompt)
@@ -1020,12 +1031,14 @@
           (set! pframe (cadr found))))
     (if (%barrier-between? (%st-barriers st) (%pf-barriers pframe))
         (error "call-with-one-shot-composable-continuation: cannot capture across continuation barrier" tag))
-    (%freeze-mc-frame! pframe)
+    (%freeze-mc-frame-fast! pframe)
     (let* ((prompt-ek (%pf-escape-k pframe))
            (prompt-denv (and prompt-ek (##continuation? prompt-ek) (##continuation-denv prompt-ek)))
-           (denv-delta (%mc-pack-denv-delta
-                        (%mc-denv-relativize-fast (macro-thread-denv (macro-current-thread)) prompt-denv)
-                        (%mc-relativize-prefix-denv prefix prompt-denv)))
+           (sub-delta (%mc-denv-relativize-fast (macro-thread-denv (macro-current-thread)) prompt-denv))
+           (denv-delta (if (null? prefix)
+                           sub-delta
+                           (%mc-pack-denv-delta sub-delta
+                                                (%mc-relativize-prefix-denv prefix prompt-denv))))
            (rel-prefix
             (if (pair? prefix)
                 (%mc-relativize-prefix prefix
@@ -1037,8 +1050,8 @@
            (cap-handlers (%list-prefix-until-fast (%st-handlers st) (%pf-handlers pframe))))
       (if (and (null? rel-prefix) (null? cap-marks) (null? cap-handlers) (not denv-delta))
           (##continuation-capture %capture-1shot-comp-fast! proc)
-          (let ((tmpl (%make-one-shot-cell %CONT-ONE-SHOT-LIVE 'composable #f
-                                           rel-prefix cap-marks '() cap-handlers #f denv-delta)))
+          (let ((tmpl (%make-one-shot-cell-9 %CONT-ONE-SHOT-LIVE 'composable #f
+                                             rel-prefix cap-marks '() cap-handlers #f denv-delta)))
             (##continuation-capture %capture-1shot-comp! proc tmpl))))))
 
 ;;;----------------------------------------------------------------------------
@@ -1046,11 +1059,11 @@
 ;;; & Continuation Inspection (`continuation?`, `non-composable-continuation?`)
 
 (define (continuation? obj)
-  (or (if (%extract-any-cont-cell obj) #t #f)
+  (or (if (%extract-any-cont-cell-fast obj) #t #f)
       (##continuation? obj)))
 
 (define (non-composable-continuation? obj)
-  (let ((cell (%extract-any-cont-cell obj)))
+  (let ((cell (%extract-any-cont-cell-fast obj)))
     (if cell
         (not (eq? (%osc-kind-fast cell) 'composable))
         (##continuation? obj))))
@@ -1110,12 +1123,12 @@
 ;; Single-pass fast path for exclusively consumed empty-metadata non-composable
 ;; one-shot `call-in-one-shot` / `call-in-one-shot-continuation` (0 or 1 arg).
 (define (%commit-noncomp-thunk-fast! cst cur-pframe cur-rest raw-sub-k proc a1)
-  (let* ((bound-pframe (%rebind-noncomp-pframe cur-pframe))
-         (pframe-ek (%pf-escape-k cur-pframe))
+  (let* ((pframe-ek (%pf-escape-k cur-pframe))
          (target-denv (if (and pframe-ek (##continuation? pframe-ek))
                           (##continuation-denv pframe-ek)
                           (macro-thread-denv (macro-current-thread))))
          (sub-k (%mc-rebase-cont-denv-fast raw-sub-k #f target-denv))
+         (bound-pframe (%rebind-noncomp-pframe-for-cont cur-pframe sub-k))
          (base-marks (%pf-marks cur-pframe))
          (base-barriers (%pf-barriers cur-pframe))
          (base-handlers (%pf-handlers cur-pframe)))
@@ -1224,12 +1237,12 @@
                   (set! cur-prefix (car found))
                   (set! cur-pframe (car tail))
                   (set! cur-rest (cdr tail))))))
-      (let* ((bound-pframe (%rebind-noncomp-pframe cur-pframe))
-             (pframe-ek (%pf-escape-k cur-pframe))
+      (let* ((pframe-ek (%pf-escape-k cur-pframe))
              (target-denv (if (and pframe-ek (##continuation? pframe-ek))
                               (##continuation-denv pframe-ek)
                               (macro-thread-denv (macro-current-thread))))
              (sub-k (%mc-rebase-cont-denv-fast raw-sub-k denv-delta target-denv))
+             (bound-pframe (%rebind-noncomp-pframe-for-cont cur-pframe sub-k))
              (base-marks (%pf-marks cur-pframe))
              (base-barriers (%pf-barriers cur-pframe))
              (base-handlers (%pf-handlers cur-pframe))
@@ -1578,7 +1591,7 @@
               (raise (make-consumed-continuation-error "one-shot continuation already consumed" k))))))))))
 
 (define (%call-in-continuation-fast k proc a1)
-  (let ((cell (%extract-any-cont-cell k)))
+  (let ((cell (%extract-any-cont-cell-fast k)))
     (if cell
         (if (eq? (##closure-code k) %one-shot-closure-code)
             (%call-in-one-shot-cell-fast cell k proc a1)
@@ -1636,7 +1649,7 @@
                  #!rest more)
   (if (not (procedure? proc))
       (error "call-in: expected procedure" proc))
-  (let ((cell (%extract-any-cont-cell k)))
+  (let ((cell (%extract-any-cont-cell-fast k)))
     (if cell
         (begin
           (if (eq? (%osc-kind-fast cell) 'composable)
@@ -1664,7 +1677,7 @@
                    #!optional
                    (a1 %ABSENT) (a2 %ABSENT) (a3 %ABSENT)
                    #!rest more)
-  (let ((cell (%extract-any-cont-cell k)))
+  (let ((cell (%extract-any-cont-cell-fast k)))
     (if cell
         (let ((kind (%osc-kind-fast cell)))
           (if (eq? kind 'composable)
@@ -1689,7 +1702,7 @@
                                        #!rest more)
   (if (not (procedure? proc))
       (error "call-in-one-shot-continuation: expected procedure" proc))
-  (let ((cell (%extract-one-shot-cell k)))
+  (let ((cell (%extract-one-shot-cell-fast k)))
     (if (not cell)
         (error "call-in-one-shot-continuation: expected one-shot continuation" k))
     (if (eq? a2 %ABSENT)
@@ -1708,7 +1721,7 @@
                           #!rest more)
   (if (not (procedure? proc))
       (error "call-in-one-shot: expected procedure" proc))
-  (let ((cell (%extract-one-shot-cell k)))
+  (let ((cell (%extract-one-shot-cell-fast k)))
     (if (not (and cell (not (eq? (%osc-kind-fast cell) 'composable))))
         (error "call-in-one-shot: expected non-composable one-shot continuation" k))
     (if (eq? a2 %ABSENT)
@@ -1725,7 +1738,7 @@
                             #!optional
                             (a1 %ABSENT) (a2 %ABSENT) (a3 %ABSENT)
                             #!rest more)
-  (let ((cell (%extract-one-shot-cell k)))
+  (let ((cell (%extract-one-shot-cell-fast k)))
     (if (not (and cell (not (eq? (%osc-kind-fast cell) 'composable))))
         (error "return-to-one-shot: expected non-composable one-shot continuation" k))
     (%invoke-one-shot-cell cell k a1 a2 a3 more)))

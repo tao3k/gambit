@@ -861,4 +861,86 @@
            t)))
      t)))
 
+;;;----------------------------------------------------------------------------
+;;; Same-trampoline & cross-trampoline non-composable prompt rebinding coherency
+
+;; 1. Same-trampoline non-composable call/1cc followed by exception escape:
+;;    must unwind the active prompt and reach the enclosing catcher cleanly.
+(let ((t (make-continuation-prompt-tag 'rebind-same)))
+  (test-equal '(caught boom #f)
+    (with-exception-catcher
+     (lambda (e)
+       (list 'caught e (continuation-prompt-available? t)))
+     (lambda ()
+       (call-with-continuation-prompt
+        (lambda ()
+          (let ((v (call/1cc (lambda (k) (k 'go)) t)))
+            (if (eq? v 'go) (raise 'boom) v)))
+        t)))))
+
+;; 2. Cross-trampoline non-composable call/1cc: capture under catcher A,
+;;    invoke under catcher B with the same prompt tag, then raise — must unwind
+;;    prompt B and reach catcher B (NOT catcher A).
+(let ((t (make-continuation-prompt-tag 'rebind-cross))
+      (saved-k #f))
+  (with-exception-catcher
+   (lambda (e) (list 'catcher-A e))
+   (lambda ()
+     (call-with-continuation-prompt
+      (lambda ()
+        (let ((v (call/1cc (lambda (k) (set! saved-k k) 'captured) t)))
+          (if (eq? v 'raise-now) (raise 'cross-boom) v)))
+      t)))
+  (test-equal '(catcher-B cross-boom #f)
+    (with-exception-catcher
+     (lambda (e) (list 'catcher-B e (continuation-prompt-available? t)))
+     (lambda ()
+       (call-with-continuation-prompt
+        (lambda () (saved-k 'raise-now))
+        t)))))
+
+;; 3. Nested prompt same-trampoline and cross-trampoline exception unwind.
+(let ((t-out (make-continuation-prompt-tag 'rebind-nest-out))
+      (t-in  (make-continuation-prompt-tag 'rebind-nest-in))
+      (saved-k #f))
+  (test-equal '(nested-same #f #f)
+    (with-exception-catcher
+     (lambda (e)
+       (list e
+             (continuation-prompt-available? t-out)
+             (continuation-prompt-available? t-in)))
+     (lambda ()
+       (call-with-continuation-prompt
+        (lambda ()
+          (call-with-continuation-prompt
+           (lambda ()
+             (let ((v (call/1cc (lambda (k) (k 'go)) t-in)))
+               (if (eq? v 'go) (raise 'nested-same) v)))
+           t-in))
+        t-out))))
+  (with-exception-catcher
+   (lambda (_) 'wrong-A)
+   (lambda ()
+     (call-with-continuation-prompt
+      (lambda ()
+        (call-with-continuation-prompt
+         (lambda ()
+           (let ((v (call/1cc (lambda (k) (set! saved-k k) 'cap) t-in)))
+             (if (eq? v 'boom) (raise 'nested-cross) v)))
+         t-in))
+      t-out)))
+  (test-equal '(catcher-B nested-cross #f #f)
+    (with-exception-catcher
+     (lambda (e)
+       (list 'catcher-B e
+             (continuation-prompt-available? t-out)
+             (continuation-prompt-available? t-in)))
+     (lambda ()
+       (call-with-continuation-prompt
+        (lambda ()
+          (call-with-continuation-prompt
+           (lambda () (saved-k 'boom))
+           t-in))
+        t-out)))))
+
 ;;;============================================================================

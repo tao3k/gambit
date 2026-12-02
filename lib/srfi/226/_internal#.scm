@@ -126,6 +126,7 @@
   %mc-relativize-prefix-denv
   %mc-pack-denv-delta
   %freeze-mc-frame!
+  %freeze-mc-frame-fast!
   %mc-try-reclaim-return!
   %return-oneshot-same-dynwind!))
 
@@ -161,6 +162,7 @@
   %invoke-composable-parts
   %invoke-composable-cell
   %rebind-noncomp-pframe
+  %rebind-noncomp-pframe-for-cont
   %commit-noncomp-oneshot-fast-1!
   %commit-noncomp-and-return!
   %invoke-noncomp-parts
@@ -183,7 +185,9 @@
   %composable-closure-code
   %noncomp-closure-code
   %extract-one-shot-cell
+  %extract-one-shot-cell-fast
   %extract-any-cont-cell
+  %extract-any-cont-cell-fast
   %capture-1cc-raw!
   %capture-1cc-noncomp!
   %capture-1cc-noncomp-fast!
@@ -343,5 +347,72 @@
                      ,sk
                      (%mc-rebase-cont-denv-slow ,sk ,dd ,bd)))
                (%mc-rebase-cont-denv-slow ,sk ,dd ,bd))))))
+
+;; Inline metacontinuation frame freeze (eliminates out-of-line GVM jump on capture).
+(##define-macro (%freeze-mc-frame-fast! f)
+  (let ((fr (##gensym)) (h (##gensym)))
+    `(let* ((,fr ,f) (,h (%pf-handler ,fr)))
+       (if (not ,h)
+           (%pf-handler-set! ,fr #t)
+           (if (eq? ,h %DEFAULT-PROMPT-HANDLER)
+               (%pf-handler-set! ,fr %FROZEN-DEFAULT-PROMPT-HANDLER))))))
+
+;; Inline O(1) closure-code cell extraction for one-shot continuations.
+(##define-macro (%extract-one-shot-cell-fast obj)
+  (let ((o (##gensym)) (c (##gensym)) (c2 (##gensym)))
+    `(let ((,o ,obj))
+       (if (and (##closure? ,o)
+                (##eq? (##closure-code ,o) %one-shot-closure-code))
+           (let ((,c (##closure-ref ,o 1)))
+             (if (%one-shot-cell? ,c)
+                 ,c
+                 (and (fx> (##closure-length ,o) 2)
+                      (let ((,c2 (##closure-ref ,o 2)))
+                        (if (%one-shot-cell? ,c2) ,c2 #f)))))
+           #f))))
+
+;; Inline O(1) closure-code cell extraction for any SRFI-226 continuation.
+(##define-macro (%extract-any-cont-cell-fast obj)
+  (let ((o (##gensym)) (code (##gensym)) (c (##gensym)) (c2 (##gensym)))
+    `(let ((,o ,obj))
+       (if (##closure? ,o)
+           (let ((,code (##closure-code ,o)))
+             (if (or (##eq? ,code %one-shot-closure-code)
+                     (##eq? ,code %composable-closure-code)
+                     (##eq? ,code %noncomp-closure-code))
+                 (let ((,c (##closure-ref ,o 1)))
+                   (if (%one-shot-cell? ,c)
+                       ,c
+                       (and (fx> (##closure-length ,o) 2)
+                            (let ((,c2 (##closure-ref ,o 2)))
+                              (if (%one-shot-cell? ,c2) ,c2 #f)))))
+                 #f))
+           #f))))
+
+;; Zero-clone same-trampoline elision for non-composable prompt rebinding:
+;; avoids cloning `cur-pframe`, allocating a cons cell, and triggering a mature
+;; `%st-mc-set!` GC write barrier whenever `sub-k` already executes under the
+;; exact same trampoline as `cur-pframe` (top-level scoped prompt where
+;; `sub-eh == orig-scope`, or nested prompt where `orig-scope == #f` and
+;; `sub-eh == cur-eh` is a trampoline). Falls back to `%rebind-noncomp-pframe`
+;; for cross-trampoline or user-handler mismatches.
+(##define-macro (%rebind-noncomp-pframe-for-cont cur-pframe sub-k)
+  (let ((pf (##gensym)) (sk (##gensym)) (os (##gensym))
+        (seh (##gensym)) (ceh (##gensym)))
+    `(let* ((,pf ,cur-pframe)
+            (,sk ,sub-k)
+            (,os (%pf-eh-scope ,pf))
+            (,seh (if (##continuation? ,sk)
+                      (##cdr (macro-denv-exception-handler (##continuation-denv ,sk)))
+                      #f)))
+       (cond
+         ((and ,os (eq? ,seh ,os))
+          ,pf)
+         ((and (not ,os)
+               (let ((,ceh (macro-current-exception-handler)))
+                 (and (eq? ,seh ,ceh) (%mc-eh-trampoline-fast? ,ceh))))
+          ,pf)
+         (else
+          (%rebind-noncomp-pframe ,pf))))))
 
 ;;;============================================================================
