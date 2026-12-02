@@ -142,9 +142,10 @@
     dq)
    (fx> (%fxatom-load-seq (%dq-bot dq)) (%fxatom-load-seq (%dq-top dq)))))
 
-;; Batch work-steal: claims up to min((avail+1)/2, 16) (task, nursery) pairs from
-;; victim-dq in ONE single CAS(victim.head, h -> h+n), pushes n-1 pairs into
-;; ctx.dq, stores batch_n[0] in ctx.picked-n, and returns batch_t[0].
+;; Adaptive batch work-steal: steals strictly 1 task when avail <= 12 (preventing
+;; lane hoarding across parallel multi-lane fan-outs) and claims up to
+;; min((avail+1)/2, 16) (task, nursery) pairs in ONE single CAS(victim.head, h -> h+n)
+;; for large fan-out deques, pushing n-1 pairs into ctx.dq and returning batch_t[0].
 (define (%dq-steal-batch! victim-dq ctx)
   (macro-if-c-compiled
    (##c-code
@@ -165,7 +166,7 @@
      if (___avail <= 0) {
        ___RESULT = ___FAL;
      } else {
-       ___WORD ___n = (___avail == 1) ? 1 : ((___avail + 1) >> 1);
+       ___WORD ___n = (___avail <= 12) ? 1 : ((___avail + 1) >> 1);
        if (___n > 16) ___n = 16;
        ___WORD ___lt = ___INT(___atomic_word_load(___ltail_p, 0));
        ___WORD ___lh = ___INT(___atomic_word_load(___lhead_p, 1));

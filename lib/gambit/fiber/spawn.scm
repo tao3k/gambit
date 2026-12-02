@@ -506,16 +506,21 @@
            ___GC_WRITE_BARRIER(___ps, ___nbuf, ___ns, ___prev_n);
            ___atomic_word_store(___CAST(___VOLATILE ___WORD*, ___ns), ___CAST(___WORD, ___prev_n), 0);
            ___atomic_word_store(___tail_p, ___FIX(___t + 1), 2);
-           if ((___t - ___h < 16) || ((___t & 15) == 0)) {
-             ___WORD *___sch_f = ___BODY_AS(___ctx_f[1], ___tSTRUCTURE);
-             ___SCMOBJ ___pk = ___sch_f[11];
-             if (___pk != ___FAL) {
-               fiber_os_parker_t *___pp = (fiber_os_parker_t *)(uintptr_t)(___CAST(___U64*, ___BODY_AS(___pk, ___tU64VECTOR)))[0];
-               if (___t - ___h >= 32) {
-                 fiber_parker_wake_n_ptr(___pp, 4);
-               } else {
-                 ___VOLATILE ___WORD *___srch_p = ___CAST(___VOLATILE ___WORD*, ___BODY_AS(___sch_f[9], ___tVECTOR));
-                 fiber_parker_wake_one_ptr(___pp, ___srch_p);
+           {
+             ___WORD ___qlen = ___t - ___h + 1;
+             int ___batch_wake = (___qlen == 8 || ___qlen == 11 || (___qlen >= 16 && (___t & 15) == 0));
+             if (___batch_wake || ___qlen <= 16) {
+               ___WORD *___sch_f = ___BODY_AS(___ctx_f[1], ___tSTRUCTURE);
+               ___SCMOBJ ___pk = ___sch_f[11];
+               if (___pk != ___FAL) {
+                 fiber_os_parker_t *___pp = (fiber_os_parker_t *)(uintptr_t)(___CAST(___U64*, ___BODY_AS(___pk, ___tU64VECTOR)))[0];
+                 if (___batch_wake) {
+                   int ___want = (___qlen > 16) ? 16 : (int)___qlen;
+                   fiber_parker_wake_n_ptr(___pp, ___want);
+                 } else {
+                   ___VOLATILE ___WORD *___srch_p = ___CAST(___VOLATILE ___WORD*, ___BODY_AS(___sch_f[9], ___tVECTOR));
+                   fiber_parker_wake_one_ptr(___pp, ___srch_p);
+                 }
                }
              }
            }
