@@ -12,6 +12,7 @@
 
 (##namespace ("gambit/effect/types#"
   %tc-fast
+  %st-restore-mbh!
   %st-mc
   %st-mc-set!
   %st-marks
@@ -22,8 +23,14 @@
   %st-handlers-set!
   %st-rewind-frame
   %st-rewind-frame-set!
+  %st-eh-outer-denv
+  %st-eh-outer-proc
+  %st-eh-tramp-denv
+  %st-eh-tramp-proc
   %st-pctx-eh
   %st-pctx-dw
+  %mc-ensure-tramp-denv-fast
+  %mc-rebase-cont-denv-from-pframe-fast
   %pf-kind
   %pf-tag
   %pf-handler
@@ -148,5 +155,45 @@
   %gen-resume-swap-cont!
   %gen-resume-ec-cont!
   %gen-resume-ec!))
+
+;; Guaranteed-inline hot-path macros shared across the single `(block)` unit.
+(##define-macro (%tc-fast)
+  `(or (macro-thread-control-state (macro-current-thread))
+       (%tc-current)))
+
+(##define-macro (%st-restore-mbh! st m b h)
+  (let ((s (##gensym)) (mv (##gensym)) (bv (##gensym)) (hv (##gensym)))
+    `(let ((,s ,st) (,mv ,m) (,bv ,b) (,hv ,h))
+       (if (not (eq? (%st-marks ,s) ,mv)) (%st-marks-set! ,s ,mv))
+       (if (not (eq? (%st-barriers ,s) ,bv)) (%st-barriers-set! ,s ,bv))
+       (if (not (eq? (%st-handlers ,s) ,hv)) (%st-handlers-set! ,s ,hv)))))
+
+(##define-macro (%mc-ensure-tramp-denv-fast st cur-denv cur-eh)
+  (let ((s (##gensym)) (cd (##gensym)) (ce (##gensym)))
+    `(let ((,s ,st) (,cd ,cur-denv) (,ce ,cur-eh))
+       (if (and (eq? ,cd (%st-eh-outer-denv ,s))
+                (eq? ,ce (%st-eh-outer-proc ,s)))
+           (%st-eh-tramp-denv ,s)
+           (%mc-ensure-tramp-denv ,s ,cd ,ce)))))
+
+(##define-macro (%mc-rebase-cont-denv-from-pframe-fast sub-k orig-pframe base-denv)
+  (let ((sk (##gensym)) (pf (##gensym)) (bd (##gensym))
+        (ek (##gensym)) (pd (##gensym)) (sd (##gensym)))
+    `(let ((,sk ,sub-k) (,pf ,orig-pframe) (,bd ,base-denv))
+       (if (and ,pf ,bd (##continuation? ,sk))
+           (let* ((,ek (%pf-escape-k ,pf))
+                  (,pd (and ,ek (##continuation? ,ek) (##continuation-denv ,ek))))
+             (if (not ,pd)
+                 ,sk
+                 (let ((,sd (##continuation-denv ,sk)))
+                   (if (and (eq? (macro-denv-local ,sd) (macro-denv-local ,pd))
+                            (eq? (macro-denv-input-port ,sd) (macro-denv-input-port ,pd))
+                            (eq? (macro-denv-output-port ,sd) (macro-denv-output-port ,pd))
+                            (eq? (macro-denv-local ,sd) (macro-denv-local ,bd))
+                            (eq? (macro-denv-input-port ,sd) (macro-denv-input-port ,bd))
+                            (eq? (macro-denv-output-port ,sd) (macro-denv-output-port ,bd)))
+                       ,sk
+                       (%mc-rebase-cont-denv-from-pframe ,sk ,pf ,bd)))))
+           ,sk))))
 
 ;;;============================================================================

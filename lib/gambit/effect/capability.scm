@@ -77,27 +77,30 @@
           (%cap-pop-guard! guard-frame)
           (##vector-set! meta 0 #f)
           r)
-        (let ((entry-dw (macro-denv-dynwind (macro-thread-denv (macro-current-thread)))))
-          (macro-dynamic-bind
-           exception-handler
-           (%mc-make-cleanup-eh
-            cur-eh
-            entry-dw
-            (lambda ()
-              (let* ((prev (##vector-ref meta 0))
-                     (cst (%tc-fast))
-                     (saved-mc (%st-mc cst)))
-                (##vector-set! meta 0 #f)
-                (%cap-pop-guard! guard-frame)
-                (cons prev saved-mc)))
-            (lambda (saved)
-              (%st-mc-set! (%tc-fast) (cdr saved))
-              (##vector-set! meta 0 (car saved))))
-           (lambda ()
-             (let ((r (body-proc cap)))
-               (%cap-pop-guard! guard-frame)
-               (##vector-set! meta 0 #f)
-               r)))))))
+        (let* ((thr (macro-current-thread))
+               (cur-denv (macro-thread-denv thr))
+               (entry-dw (macro-denv-dynwind cur-denv))
+               (cleanup-eh
+                (%mc-make-cleanup-eh
+                 cur-eh
+                 entry-dw
+                 (lambda ()
+                   (let* ((prev (##vector-ref meta 0))
+                          (cst (%tc-fast))
+                          (saved-mc (%st-mc cst)))
+                     (##vector-set! meta 0 #f)
+                     (%cap-pop-guard! guard-frame)
+                     (cons prev saved-mc)))
+                 (lambda (saved)
+                   (%st-mc-set! (%tc-fast) (cdr saved))
+                   (##vector-set! meta 0 (car saved)))))
+               (new-denv (macro-denv-set cur-denv exception-handler cleanup-eh)))
+          (macro-thread-denv-set! thr new-denv)
+          (let ((r (body-proc cap)))
+            (macro-thread-denv-set! (macro-current-thread) cur-denv)
+            (%cap-pop-guard! guard-frame)
+            (##vector-set! meta 0 #f)
+            r)))))
 
 (define (%install-cap-cont! escape-k cap body-proc)
   (let* ((st (%tc-fast))
@@ -109,7 +112,7 @@
          (saved-handlers (%st-handlers st))
          (pframe (%make-mc-frame-9 'prompt
                                    tag
-                                   #f
+                                   #t
                                    escape-k
                                    saved-marks
                                    saved-barriers
@@ -120,9 +123,16 @@
     (%st-handlers-set! st (cons frame saved-handlers))
     (%mc-return1 (body-proc cap))))
 
+;; Zero-closure direct scoped capability entry: `escape-k` captures outer `denv`
+;; while `tdenv` (identical `local`/ports) is installed directly with zero
+;; `##dynamic-env-bind` closure and zero redundant `denv-cache` write barriers.
 (define (%install-cap-cont-scoped! escape-k cap body-proc)
   (let* ((st (%tc-fast))
-         (tramp (macro-current-exception-handler))
+         (thr (macro-current-thread))
+         (cur-denv (macro-thread-denv thr))
+         (cur-eh (macro-current-exception-handler))
+         (tdenv (%mc-ensure-tramp-denv-fast st cur-denv cur-eh))
+         (tramp (%st-eh-tramp-proc st))
          (frame (%cap-frame cap))
          (tag (%frame-tag frame))
          (saved-mc (%st-mc st))
@@ -131,13 +141,14 @@
          (saved-handlers (%st-handlers st))
          (pframe (%make-mc-frame-9 'prompt
                                    tag
-                                   #f
+                                   #t
                                    escape-k
                                    saved-marks
                                    saved-barriers
                                    saved-handlers
                                    tramp
                                    #f)))
+    (macro-thread-denv-set! thr tdenv)
     (%st-mc-set! st (cons pframe saved-mc))
     (%st-handlers-set! st (cons frame saved-handlers))
     (%mc-return1 (body-proc cap))))
@@ -155,13 +166,7 @@
          (cur-eh (macro-current-exception-handler)))
     (if (%mc-eh-trampoline? cur-eh)
         (##continuation-capture %install-cap-cont! cap body-proc)
-        (let* ((st (%tc-fast))
-               (cur-denv (macro-thread-denv (macro-current-thread)))
-               (tdenv (%mc-ensure-tramp-denv st cur-denv cur-eh)))
-          (##dynamic-env-bind
-           tdenv
-           (lambda ()
-             (##continuation-capture %install-cap-cont-scoped! cap body-proc)))))))
+        (##continuation-capture %install-cap-cont-scoped! cap body-proc))))
 
 (define (perform-cap cap
                      #!optional

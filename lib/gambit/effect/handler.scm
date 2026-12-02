@@ -55,9 +55,7 @@
                   (loop))
                 (begin
                   (if (%tc-rewind-escape st) (%tc-rewind-escape-set! st #f))
-                  (%st-marks-set! st (%pf-marks top))
-                  (%st-barriers-set! st (%pf-barriers top))
-                  (%st-handlers-set! st (%pf-handlers top))
+                  (%st-restore-mbh! st (%pf-marks top) (%pf-barriers top) (%pf-handlers top))
                   (if (##values? val)
                       (##continuation-graft
                        ek
@@ -77,7 +75,7 @@
          (saved-handlers (%st-handlers st))
          (pframe (%make-mc-frame-9 'prompt
                                    tag
-                                   #f
+                                   #t
                                    escape-k
                                    saved-marks
                                    saved-barriers
@@ -93,10 +91,17 @@
           (%mc-return1-with-fn res return-fn))
         (%mc-return1 (thunk)))))
 
+;; Zero-closure direct scoped handler entry: `escape-k` captures outer `denv`
+;; while `tdenv` (identical `local`/ports) is installed directly with zero
+;; `##dynamic-env-bind` closure and zero redundant `denv-cache` write barriers.
 (define (%install-handler-cont-scoped! escape-k frame return-fn thunk)
   (let* ((st (%tc-fast))
-         (tramp (macro-current-exception-handler))
-         (cur-dw (macro-denv-dynwind (macro-thread-denv (macro-current-thread))))
+         (thr (macro-current-thread))
+         (cur-denv (macro-thread-denv thr))
+         (cur-eh (macro-current-exception-handler))
+         (tdenv (%mc-ensure-tramp-denv-fast st cur-denv cur-eh))
+         (tramp (%st-eh-tramp-proc st))
+         (cur-dw (macro-denv-dynwind cur-denv))
          (tag (%frame-tag frame))
          (saved-mc (%st-mc st))
          (saved-marks (%st-marks st))
@@ -104,13 +109,14 @@
          (saved-handlers (%st-handlers st))
          (pframe (%make-mc-frame-9 'prompt
                                    tag
-                                   #f
+                                   #t
                                    escape-k
                                    saved-marks
                                    saved-barriers
                                    saved-handlers
                                    tramp
                                    #f)))
+    (macro-thread-denv-set! thr tdenv)
     (%frame-eh-set! frame tramp)
     (%frame-dw-set! frame cur-dw)
     (%st-mc-set! st (cons pframe saved-mc))
@@ -154,47 +160,41 @@
                      (let ((r (thunk)))
                        (%pop-handler-frame! (%tc-fast) frame)
                        r))
-                   (let ((cleanup-eh
-                          (%mc-make-cleanup-eh
-                           cur-eh
-                           entry-dw
-                           (lambda ()
-                             (let* ((cst (%tc-fast))
-                                    (saved (%st-handlers cst)))
-                               (%pop-handler-frame! cst frame)
-                               saved))
-                           (lambda (saved)
-                             (%st-handlers-set! (%tc-fast) saved)))))
+                   (let* ((thr (macro-current-thread))
+                          (cur-denv (macro-thread-denv thr))
+                          (cleanup-eh
+                           (%mc-make-cleanup-eh
+                            cur-eh
+                            entry-dw
+                            (lambda ()
+                              (let* ((cst (%tc-fast))
+                                     (saved (%st-handlers cst)))
+                                (%pop-handler-frame! cst frame)
+                                saved))
+                            (lambda (saved)
+                              (%st-handlers-set! (%tc-fast) saved))))
+                          (new-denv (macro-denv-set cur-denv exception-handler cleanup-eh)))
                      (%frame-eh-set! frame cleanup-eh)
                      (%frame-dw-set! frame entry-dw)
-                     (macro-dynamic-bind
-                      exception-handler
-                      cleanup-eh
-                      (lambda ()
-                        (let ((r (thunk)))
-                          (%pop-handler-frame! (%tc-fast) frame)
-                          r)))))))
+                     (macro-thread-denv-set! thr new-denv)
+                     (let ((r (thunk)))
+                       (macro-thread-denv-set! (macro-current-thread) cur-denv)
+                       (%pop-handler-frame! (%tc-fast) frame)
+                       r)))))
           (if return-fn
               (if (##values? res)
                   (##call-with-values (lambda () res) return-fn)
                   (return-fn res))
               res)))
       ;; Native Single-Capture Deep Effect Handler on SRFI-226 metacontinuation
-      ;; with scope-bound exception unwind trampoline outside ##continuation-capture
-      ;; so escape-k and sub-k share identical denv.
+      ;; with zero-closure direct scoped exception trampoline installation.
       (let* ((tag (make-continuation-prompt-tag 'effect-handler))
              (frame (%make-handler-frame tag entries))
              (cur-eh (macro-current-exception-handler)))
         (if (%mc-eh-trampoline? cur-eh)
             (##continuation-capture %install-handler-cont! frame return-fn thunk)
-            (let* ((st (%tc-fast))
-                   (cur-denv (macro-thread-denv (macro-current-thread)))
-                   (tdenv (%mc-ensure-tramp-denv st cur-denv cur-eh)))
-              (##dynamic-env-bind
-               tdenv
-               (lambda ()
-                 (##continuation-capture %install-handler-cont-scoped!
-                                         frame return-fn thunk))))))))
+            (##continuation-capture %install-handler-cont-scoped!
+                                    frame return-fn thunk)))))
 
 ;; Functional API:
 ;; (call-with-effect-handler '((tail: eff proc) (eff proc)) return-fn thunk)
@@ -242,9 +242,7 @@
              (macro-denv-dynwind (##continuation-denv escape-k)))
         (begin
           (%st-mc-set! st rest)
-          (%st-marks-set! st pf-marks)
-          (%st-barriers-set! st (%pf-barriers pframe))
-          (%st-handlers-set! st (%pf-handlers pframe))
+          (%st-restore-mbh! st pf-marks (%pf-barriers pframe) (%pf-handlers pframe))
           (##continuation-graft escape-k proc ek))
         (let ((prev-re (%tc-rewind-escape st)))
           (%tc-rewind-escape-set!
@@ -280,9 +278,7 @@
              (macro-denv-dynwind (##continuation-denv escape-k)))
         (begin
           (%st-mc-set! st rest)
-          (%st-marks-set! st pf-marks)
-          (%st-barriers-set! st (%pf-barriers pframe))
-          (%st-handlers-set! st (%pf-handlers pframe))
+          (%st-restore-mbh! st pf-marks (%pf-barriers pframe) (%pf-handlers pframe))
           (##continuation-graft escape-k proc ek a1))
         (let ((prev-re (%tc-rewind-escape st)))
           (%tc-rewind-escape-set!
@@ -318,9 +314,7 @@
              (macro-denv-dynwind (##continuation-denv escape-k)))
         (begin
           (%st-mc-set! st rest)
-          (%st-marks-set! st pf-marks)
-          (%st-barriers-set! st (%pf-barriers pframe))
-          (%st-handlers-set! st (%pf-handlers pframe))
+          (%st-restore-mbh! st pf-marks (%pf-barriers pframe) (%pf-handlers pframe))
           (##continuation-graft escape-k ##apply proc (cons ek args)))
         (let ((prev-re (%tc-rewind-escape st)))
           (%tc-rewind-escape-set!
@@ -379,9 +373,7 @@
                             (macro-denv-dynwind (##continuation-denv escape-k)))
                        (begin
                          (%st-mc-set! st rest)
-                         (%st-marks-set! st (%pf-marks pframe))
-                         (%st-barriers-set! st (%pf-barriers pframe))
-                         (%st-handlers-set! st (%pf-handlers pframe))
+                         (%st-restore-mbh! st (%pf-marks pframe) (%pf-barriers pframe) (%pf-handlers pframe))
                          (if (pair? prefix) (%mc-run-unwind-hooks! prefix 'suspend))
                          (cond
                            ((eq? a1 %ABSENT) (##continuation-graft escape-k proc ek))

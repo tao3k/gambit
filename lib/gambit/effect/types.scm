@@ -11,14 +11,12 @@
 ;;; for `(gambit effect)`.
 
 ;; Zero-cross-module fast access to the current thread's SRFI-226 %tc-state.
-;; Field layout matches srfi/226/226.scm:
-;;   %tc-state: 1=mc, 2=marks, 3=barriers, 4=handlers, 5=rewind-escape, 6=rewind-frame
+;; Field layout matches srfi/226/state.scm:
+;;   %tc-state: 1=mc, 2=marks, 3=barriers, 4=handlers, 5=rewind-escape, 6=rewind-frame,
+;;              7=eh-outer-denv, 8=eh-outer-proc, 9=eh-tramp-denv, 10=eh-tramp-proc,
+;;              11=pctx-eh, 12=pctx-dw
 ;;   %mc-frame: 1=kind, 2=tag, 3=handler, 4=escape-k, 5=marks, 6=barriers,
 ;;              7=handlers, 8=eh-scope, 9=unwind-hook
-(define (%tc-fast)
-  (let ((st (macro-thread-control-state (##current-thread))))
-    (if st st (%tc-current))))
-
 (define (%st-mc st)                   (##unchecked-structure-ref st 1 #f #f))
 (define (%st-mc-set! st v)            (##unchecked-structure-set! st v 1 #f #f))
 (define (%st-marks st)                (##unchecked-structure-ref st 2 #f #f))
@@ -29,6 +27,10 @@
 (define (%st-handlers-set! st v)      (##unchecked-structure-set! st v 4 #f #f))
 (define (%st-rewind-frame st)         (##unchecked-structure-ref st 6 #f #f))
 (define (%st-rewind-frame-set! st v)  (##unchecked-structure-set! st v 6 #f #f))
+(define (%st-eh-outer-denv st)        (##unchecked-structure-ref st 7 #f #f))
+(define (%st-eh-outer-proc st)        (##unchecked-structure-ref st 8 #f #f))
+(define (%st-eh-tramp-denv st)        (##unchecked-structure-ref st 9 #f #f))
+(define (%st-eh-tramp-proc st)        (##unchecked-structure-ref st 10 #f #f))
 (define (%st-pctx-eh st)              (##unchecked-structure-ref st 11 #f #f))
 (define (%st-pctx-dw st)              (##unchecked-structure-ref st 12 #f #f))
 
@@ -197,10 +199,6 @@
              ___WORD ___ra;
              ___WORD *___new_fp;
              if (___EXT(___try_return_oneshot_fiber_cont)(___ps, ___cont, &___ra, &___new_fp)) {
-               if (___cur_d != ___cont_d) {
-                 ___GC_WRITE_BARRIER(___ps, ___thr, &___THREAD_DENV_FIELD(___thr), ___cont_d);
-                 ___WORD_STORE_RELAXED(&___THREAD_DENV_FIELD(___thr), ___cont_d);
-               }
                ___SET_FP(___new_fp)
                ___SET_R1(___val)
 #if ___NB_GVM_REGS > 2

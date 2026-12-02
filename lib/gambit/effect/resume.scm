@@ -54,7 +54,7 @@
         (begin
           (%st-mc-set! st (cons pframe cur-mc))
           (%st-handlers-set! st (cons frame cur-handlers))
-          (let () (declare (inlining-limit 0)) (%return-oneshot-same-denv! sub-k val)))
+          (##continuation-return sub-k val))
         (let* ((cur-dw (macro-denv-dynwind (macro-thread-denv (macro-current-thread))))
                (sub-dw (macro-denv-dynwind (##continuation-denv sub-k)))
                (gframe (if (%mc-dw-has-before? cur-dw sub-dw)
@@ -82,22 +82,29 @@
 
 (define (%resume-nontail-oneshot! sub-k val)
   (let* ((st (%tc-fast))
-         (frame (%st-rewind-frame st))
          (mc (%st-mc st))
          (orig-pframe (car mc))
          (saved-mc (cdr mc))
-         (saved-handlers (cdr (%st-handlers st)))
-         (rebased-sub-k (%mc-rebase-cont-denv-from-pframe
+         (hs (%st-handlers st))
+         (frame (car hs))
+         (saved-handlers (cdr hs))
+         (rebased-sub-k (%mc-rebase-cont-denv-from-pframe-fast
                          sub-k
                          orig-pframe
                          (macro-thread-denv (macro-current-thread)))))
-    (%st-rewind-frame-set! st #f)
     (%st-mc-set! st saved-mc)
     (%st-handlers-set! st saved-handlers)
     (##continuation-capture %resume-nontail-oneshot-cont! rebased-sub-k frame val)))
 
-;; Zero-frame tail-called leaf: attempts SATB-safe in-place rewind / full-span
-;; reclaim when in exact handler tail position and `denv` matches.
+;; Zero-frame tail-called leaf (3 args = R1..R3, zero stack spill): checks exact
+;; handler tail position and denv local/dynwind/interrupt-mask/ports
+;; compatibility (allowing direct tail-resume across outer denv vs scoped
+;; trampoline denv). When `escape-k` still anchors a live raw span on the same
+;; stack half-msection (guaranteeing `raw_live_spans >= 2`, so reclaiming
+;; `sub-k` never drops to 0 and never triggers a 32 KiB `raw_marks` memset),
+;; rewinds `sub-k` in-place via `___try_return_oneshot_fiber_cont`; otherwise
+;; tail-calls non-destructive `##continuation-return` directly (zero caller-k
+;; capture, zero pframe alloc, zero memset thrash, zero `%st-rewind-frame` WB).
 (define (%tail-resume-dispatch! sub-k escape-k val)
   (##declare (not inline) (not interrupts-enabled))
   (macro-if-c-compiled
@@ -109,28 +116,56 @@
              ___R0 == ___ps->handler_break &&
              ___TESTTYPE(___esc_k, ___tCONTINUATION) &&
              ___FP_STK(___fp, -___BREAK_FRAME_NEXT) == ___CONTINUATION_FRAME_FIELD(___esc_k) &&
-             ___TESTTYPE(___sub_k, ___tCONTINUATION) &&
-             ___THREAD_DENV_FIELD(___CURRENTTHREAD) == ___CONTINUATION_DENV_FIELD(___sub_k)) {
-           ___WORD ___ra;
-           ___WORD *___new_fp;
-           if (___EXT(___try_return_oneshot_fiber_cont)(___ps, ___sub_k, &___ra, &___new_fp)) {
-             ___SET_FP(___new_fp)
-             ___SET_R1(___val)
+             ___TESTTYPE(___sub_k, ___tCONTINUATION)) {
+           ___SCMOBJ ___cur_d = ___THREAD_DENV_FIELD(___CURRENTTHREAD);
+           ___SCMOBJ ___sub_d = ___CONTINUATION_DENV_FIELD(___sub_k);
+           if (___cur_d == ___sub_d ||
+               (___VECTORREF(___cur_d, ___FIX(0L)) == ___VECTORREF(___sub_d, ___FIX(0L)) &&
+                ___VECTORREF(___cur_d, ___FIX(1L)) == ___VECTORREF(___sub_d, ___FIX(1L)) &&
+                ___VECTORREF(___cur_d, ___FIX(2L)) == ___VECTORREF(___sub_d, ___FIX(2L)) &&
+                ___VECTORREF(___cur_d, ___FIX(5L)) == ___VECTORREF(___sub_d, ___FIX(5L)) &&
+                ___VECTORREF(___cur_d, ___FIX(6L)) == ___VECTORREF(___sub_d, ___FIX(6L)))) {
+             ___SCMOBJ ___esc_raw = ___CONTINUATION_FRAME_FIELD(___esc_k);
+             ___SCMOBJ ___sub_raw = ___CONTINUATION_FRAME_FIELD(___sub_k);
+             if (___FIXNUMP(___esc_raw) && ___esc_raw != ___END_OF_CONT_MARKER &&
+                 ___FIXNUMP(___sub_raw) && ___sub_raw != ___END_OF_CONT_MARKER) {
+               ___WORD *___esc_top = ___CAST(___WORD*, ___esc_raw);
+               ___WORD *___sub_top = ___CAST(___WORD*, ___sub_raw);
+               ___SIZE_TS ___half_words =
+#ifdef ___MSECTION_SIZE
+                 (___MSECTION_SIZE >> 1);
+#else
+                 65536;
+#endif
+               if (___esc_top > ___sub_top &&
+                   ___CAST(___SIZE_TS, ___esc_top - ___sub_top) < ___half_words) {
+                 ___WORD ___ra;
+                 ___WORD *___new_fp;
+                 if (___EXT(___try_return_oneshot_fiber_cont)(___ps, ___sub_k, &___ra, &___new_fp)) {
+                   ___SET_FP(___new_fp)
+                   ___SET_R1(___val)
 #if ___NB_GVM_REGS > 2
-             ___SET_R2(___FIX(0L))
+                   ___SET_R2(___FIX(0L))
 #endif
 #if ___NB_GVM_REGS > 3
-             ___SET_R3(___FIX(0L))
+                   ___SET_R3(___FIX(0L))
 #endif
 #if ___NB_GVM_REGS > 4
-             ___SET_R4(___FIX(0L))
+                   ___SET_R4(___FIX(0L))
 #endif
-             ___JUMPEXTPRM(___NOTHING, ___ra)
+                   ___JUMPEXTPRM(___NOTHING, ___ra)
+                 }
+               }
+             }
+             ___RESULT = ___TRU;
+           } else {
+             ___RESULT = ___FAL;
            }
-         }
-         ___RESULT = ___FAL;"
+         } else {
+           ___RESULT = ___FAL;
+         }"
         sub-k escape-k val)
-       (##void)
+       (##continuation-return sub-k val)
        (%resume-nontail-oneshot! sub-k val))
    (%resume-nontail-oneshot! sub-k val)))
 
@@ -143,7 +178,7 @@
          (cur-eh (macro-current-exception-handler))
          (eh-scope (if (%mc-eh-trampoline? cur-eh) #f cur-eh))
          (orig-pframe (%ec-pframe ek))
-         (sub-k (%mc-rebase-cont-denv-from-pframe (%ec-sub-k ek) orig-pframe caller-denv))
+         (sub-k (%mc-rebase-cont-denv-from-pframe-fast (%ec-sub-k ek) orig-pframe caller-denv))
          (prefix (%ec-prefix ek))
          (cap-marks (%ec-marks ek))
          (cap-handlers (%ec-handlers ek))
@@ -179,9 +214,7 @@
                          (if (null? rprefix)
                              (cons pframe saved-mc)
                              (append rprefix (cons pframe saved-mc))))
-            (%st-marks-set! st new-marks)
-            (%st-barriers-set! st saved-barriers)
-            (%st-handlers-set! st new-handlers)
+            (%st-restore-mbh! st new-marks saved-barriers new-handlers)
             (if (pair? rprefix) (%mc-run-unwind-hooks! rprefix 'restore))
             (if (eq? v1 %ABSENT)
                 (##continuation-return sub-k)
@@ -333,7 +366,6 @@
           ;; Speculatively reinstall pframe (reusing existing object, zero alloc)
           (%st-mc-set! st (cons pframe (%st-mc st)))
           (%st-handlers-set! st (cons frame (%st-handlers st)))
-          (%st-rewind-frame-set! st frame)
           (let () (declare (inlining-limit 0)) (%tail-resume-dispatch! sub-k (%pf-escape-k pframe) v1)))
         (begin
           ;; If racing with concurrent `resume-multishot`, idempotently freeze

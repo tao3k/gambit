@@ -29,20 +29,18 @@
              (macro-denv-dynwind (##continuation-denv ck)))
         (begin
           (%st-mc-set! st rest)
-          (%st-marks-set! st (%pf-marks pframe))
-          (%st-barriers-set! st (%pf-barriers pframe))
-          (%st-handlers-set! st (%pf-handlers pframe))
+          (%st-restore-mbh! st (%pf-marks pframe) (%pf-barriers pframe) (%pf-handlers pframe))
           (if unfrozen
               (begin
                 (%pf-escape-k-set! pframe #f)
-                (%pf-eh-scope-set! pframe #f)
-                (%pf-marks-set! pframe '())
-                (%pf-barriers-set! pframe '())
-                (%pf-handlers-set! pframe '())
+                (if (%pf-eh-scope pframe) (%pf-eh-scope-set! pframe #f))
+                (if (not (null? (%pf-marks pframe))) (%pf-marks-set! pframe '()))
+                (if (not (null? (%pf-barriers pframe))) (%pf-barriers-set! pframe '()))
+                (if (not (null? (%pf-handlers pframe))) (%pf-handlers-set! pframe '()))
                 (let ((mc-cell (%gen-mc-cell gen))
                       (h-cell (%gen-h-cell gen)))
-                  (if (pair? mc-cell) (set-cdr! mc-cell '()))
-                  (if (pair? h-cell) (set-cdr! h-cell '())))))
+                  (if (and (pair? mc-cell) (not (null? (cdr mc-cell)))) (set-cdr! mc-cell '()))
+                  (if (and (pair? h-cell) (not (null? (cdr h-cell)))) (set-cdr! h-cell '())))))
           (%gen-sub-k-set! gen sub-k)
           ;; Release-store SUSPENDED strictly AFTER all pframe/st/cell updates complete
           (%gen-state-store-rel! gen %GEN-SUSPENDED)
@@ -100,19 +98,17 @@
          (frame (%gen-frame gen))
          (unwind-fn (%gen-unwind-fn gen)))
     (if (and pf (not (%pf-handler pf)))
-        ;; Reuse unfrozen pframe + cons cells in-place (zero heap allocation!)
+        ;; Reuse unfrozen pframe + cons cells in-place (zero heap allocation,
+        ;; skipping redundant writes into mature slots whose values are unchanged).
         (let ((mc-cell (%gen-mc-cell gen))
               (h-cell (%gen-h-cell gen)))
           (%pf-escape-k-set! pf caller-k)
-          (%pf-marks-set! pf cur-marks)
-          (%pf-barriers-set! pf cur-barriers)
-          (%pf-handlers-set! pf cur-handlers)
-          (%pf-eh-scope-set! pf eh-scope)
-          (%pf-unwind-hook-set! pf unwind-fn)
-          (set-car! mc-cell pf)
-          (set-cdr! mc-cell cur-mc)
-          (set-car! h-cell frame)
-          (set-cdr! h-cell cur-handlers)
+          (if (not (eq? (%pf-marks pf) cur-marks)) (%pf-marks-set! pf cur-marks))
+          (if (not (eq? (%pf-barriers pf) cur-barriers)) (%pf-barriers-set! pf cur-barriers))
+          (if (not (eq? (%pf-handlers pf) cur-handlers)) (%pf-handlers-set! pf cur-handlers))
+          (if (not (eq? (%pf-eh-scope pf) eh-scope)) (%pf-eh-scope-set! pf eh-scope))
+          (if (not (eq? (cdr mc-cell) cur-mc)) (set-cdr! mc-cell cur-mc))
+          (if (not (eq? (cdr h-cell) cur-handlers)) (set-cdr! h-cell cur-handlers))
           (%st-mc-set! st mc-cell)
           (%st-handlers-set! st h-cell))
         ;; Multi-shot froze previous pframe: allocate fresh COW frame + cells
@@ -202,7 +198,11 @@
 
 (define (%gen-start-cont-scoped! caller-k gen thunk)
   (let* ((st (%tc-fast))
-         (tramp (macro-current-exception-handler))
+         (thr (macro-current-thread))
+         (cur-denv (macro-thread-denv thr))
+         (cur-eh (macro-current-exception-handler))
+         (tdenv (%mc-ensure-tramp-denv-fast st cur-denv cur-eh))
+         (tramp (%st-eh-tramp-proc st))
          (frame (%gen-frame gen))
          (init-pf (%make-mc-frame-9 'prompt
                                     (%frame-tag frame)
@@ -213,6 +213,7 @@
                                     (%st-handlers st)
                                     tramp
                                     (%gen-unwind-fn gen))))
+    (macro-thread-denv-set! thr tdenv)
     (%st-mc-set! st (cons init-pf (%st-mc st)))
     (%st-handlers-set! st (cons frame (%st-handlers st)))
     (thunk)
@@ -389,13 +390,7 @@
                  (%gen-thunk-set! gen #f)
                  (if (%mc-eh-trampoline? cur-eh)
                      (##continuation-capture %gen-start-cont! gen fn)
-                     (let* ((st (%tc-fast))
-                            (cur-denv (macro-thread-denv (macro-current-thread)))
-                            (tdenv (%mc-ensure-tramp-denv st cur-denv cur-eh)))
-                       (##dynamic-env-bind
-                        tdenv
-                        (lambda ()
-                          (##continuation-capture %gen-start-cont-scoped! gen fn))))))
+                     (##continuation-capture %gen-start-cont-scoped! gen fn)))
                (error "generator already running")))
           (else
            (error "generator already running")))))))
