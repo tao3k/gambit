@@ -132,11 +132,9 @@
 
 (##namespace ("srfi/226/unwind#"
   %mc-dw-lca
-  %gambit-catcher-eh-code
   %make-escaping-cleanup-eh-raw
-  %mc-escaping-cleanup-eh-code
+  %mc-extra-escaping-eh-codes
   %make-mc-eh-trampoline
-  %mc-eh-trampoline-code
   %mc-ensure-tramp-denv-slow
   %mc-unwind-and-raise!
   %remove-mc-frame!))

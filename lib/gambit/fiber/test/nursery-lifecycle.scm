@@ -546,6 +546,151 @@
     (test-equal 64 (atomic-fxbox-ref ok-a))
     (test-equal 64 (atomic-fxbox-ref ok-b))
     (test-equal 0 (atomic-fxbox-ref leaks))
-    (test-equal 800 (atomic-fxbox-ref ch-sum))))
+    (test-equal 800 (atomic-fxbox-ref ch-sum)))
+
+  ;; 12. Direct R1 multi-value preservation across with-finally, lock wrappers,
+  ;;     and with-nursery (both bare and inside a continuation prompt).
+  (let ()
+    (define (vals->list thunk) (call-with-values thunk list))
+    (let ((m (make-fiber-mutex))
+          (s (make-fiber-semaphore 2))
+          (rw (make-fiber-rwlock))
+          (pt (make-continuation-prompt-tag 'mv-pt))
+          (fin 0))
+      (run-fibers
+       (lambda ()
+         (for-each
+          (lambda (wrap)
+            (test-equal '() (vals->list (lambda () (wrap (lambda () (values))))))
+            (test-equal '(7) (vals->list (lambda () (wrap (lambda () 7)))))
+            (test-equal '(1 2 3) (vals->list (lambda () (wrap (lambda () (values 1 2 3))))))
+            (call-with-continuation-prompt
+             (lambda ()
+               (test-equal '() (vals->list (lambda () (wrap (lambda () (values))))))
+               (test-equal '(9) (vals->list (lambda () (wrap (lambda () 9)))))
+               (test-equal '(4 5 6) (vals->list (lambda () (wrap (lambda () (values 4 5 6)))))))
+             pt))
+          (list
+           (lambda (th) (with-finally th (lambda () (set! fin (fx+ fin 1)))))
+           (lambda (th) (with-fiber-mutex m th))
+           (lambda (th) (with-fiber-semaphore s th))
+           (lambda (th) (with-fiber-read-lock rw th))
+           (lambda (th) (with-fiber-write-lock rw th))
+           (lambda (th) (with-nursery (lambda (n) (th)))))))
+       workers: 1)
+      (test-equal 6 fin)
+      (test-equal #f (fiber-mutex-locked? m))
+      (test-equal 2 (fiber-semaphore-available-permits s))
+      (test-equal 0 (fiber-rwlock-reader-count rw))
+      (test-equal #f (fiber-rwlock-write-locked? rw))))
+
+  ;; 13. Escaping-EH recognition & strict LIFO unwind inside detached fibers,
+  ;;     nursery children, and zero-capture fiber-async tasks.
+  (let ((det-log (box '()))
+        (child-log (box '()))
+        (async-log (box '()))
+        (esc-checks (make-atomic-fxbox 0)))
+    (run-fibers
+     (lambda ()
+       (let ((gate (make-fiber-oneshot)))
+         (fiber-spawn
+          (lambda ()
+            (if (srfi/226#%mc-escaping-eh? (##current-exception-handler))
+                (atomic-fxbox+/fetch! esc-checks 1))
+            (with-finally
+             (lambda ()
+               (if (srfi/226#%mc-escaping-eh? (##current-exception-handler))
+                   (atomic-fxbox+/fetch! esc-checks 1))
+               (dynamic-wind
+                 (lambda () #!void)
+                 (lambda () (raise 'det-boom))
+                 (lambda () (set-box! det-log (cons 'dw (unbox det-log))))))
+             (lambda ()
+               (set-box! det-log (cons 'wf (unbox det-log)))
+               (fiber-oneshot-send! gate #t)))))
+         (fiber-oneshot-recv! gate))
+       (test-equal 'child-boom
+         (with-exception-catcher
+          (lambda (e) e)
+          (lambda ()
+            (with-nursery
+             (lambda (n)
+               (if (srfi/226#%mc-escaping-eh? (##current-exception-handler))
+                   (atomic-fxbox+/fetch! esc-checks 1))
+               (fiber-spawn
+                (lambda ()
+                  (if (srfi/226#%mc-escaping-eh? (##current-exception-handler))
+                      (atomic-fxbox+/fetch! esc-checks 1))
+                  (with-finally
+                   (lambda ()
+                     (dynamic-wind
+                       (lambda () #!void)
+                       (lambda () (raise 'child-boom))
+                       (lambda () (set-box! child-log (cons 'dw (unbox child-log))))))
+                   (lambda () (set-box! child-log (cons 'wf (unbox child-log))))))
+                n))))))
+       ;; Zero-capture fiber-async: escaping handler + inner dynamic-wind/with-finally LIFO
+       ;; and concurrent fiber-task-abort! must never poison the enclosing nursery.
+       (let ((t-err (fiber-async
+                     (lambda ()
+                       (if (srfi/226#%mc-escaping-eh? (##current-exception-handler))
+                           (atomic-fxbox+/fetch! esc-checks 1))
+                       (with-finally
+                        (lambda ()
+                          (dynamic-wind
+                            (lambda () #!void)
+                            (lambda () (raise 'async-lifo-boom))
+                            (lambda () (set-box! async-log (cons 'dw (unbox async-log))))))
+                        (lambda () (set-box! async-log (cons 'wf (unbox async-log)))))))))
+         (test-equal 'async-lifo-boom
+           (with-exception-catcher (lambda (e) e) (lambda () (fiber-await t-err)))))
+       (test-equal 'nursery-clean
+         (with-nursery
+          (lambda (n)
+            (let* ((ready (make-fiber-oneshot))
+                   (go (make-fiber-oneshot))
+                   (t (fiber-async
+                       (lambda ()
+                         (fiber-oneshot-send! ready #t)
+                         (fiber-oneshot-recv! go)
+                         (raise 'late-boom-after-abort))
+                       n)))
+              (fiber-oneshot-recv! ready)
+              (test-equal #t (fiber-task-abort! t 'cancelled))
+              (fiber-oneshot-send! go #t)
+              'nursery-clean)))))
+     workers: (max 2 (min 4 (##current-vm-processor-count))))
+    (test-equal 5 (atomic-fxbox-ref esc-checks))
+    (test-equal '(dw wf) (reverse (unbox det-log)))
+    (test-equal '(dw wf) (reverse (unbox child-log)))
+    (test-equal '(dw wf) (reverse (unbox async-log))))
+
+  ;; 14. Single-atomic 3-way semaphore closed precedence over count=0 and
+  ;;     lock-free nursery-cancel-channel Dekker close stress under SMP.
+  (let ((s (make-fiber-semaphore 5)))
+    (fiber-semaphore-close! s)
+    (test-equal #f (fiber-semaphore-try-acquire! s 0))
+    (test-equal 'closed-err
+      (with-exception-catcher (lambda (e) 'closed-err)
+        (lambda () (fiber-semaphore-acquire! s 0))))
+    (test-equal 'to-closed (fiber-semaphore-acquire-timeout! s 0.01 0 'to-closed)))
+  (let ((unclosed (make-atomic-fxbox 0)))
+    (run-fibers
+     (lambda ()
+       (let loop ((i 0))
+         (if (fx< i 120)
+             (let ((cbox (box #f)))
+               (with-nursery
+                (lambda (n)
+                  (fiber-spawn
+                   (lambda ()
+                     (set-box! cbox (nursery-cancel-channel n)))
+                   n)))
+               (let ((ch (unbox cbox)))
+                 (if (and ch (not (fiber-channel-closed? ch)))
+                     (atomic-fxbox+/fetch! unclosed 1)))
+               (loop (fx+ i 1))))))
+     workers: (max 2 (min 4 (##current-vm-processor-count))))
+    (test-equal 0 (atomic-fxbox-ref unclosed))))
 
 ;;;============================================================================

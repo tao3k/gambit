@@ -203,6 +203,8 @@
     (##continuation-graft (%wctx-sched-k cur-ctx)
                           %detached-fiber-abort! exc)))
 
+(%mc-register-escaping-eh-code! %detached-err-handler)
+
 ;; Single-C-block fused nursery child completion + next-task pop + zero-hop
 ;; %fiber-k jump. Eliminates per-fiber ##with-exception-handler allocation and
 ;; ##continuation-graft-no-winding when running bursts of same-nursery fibers.

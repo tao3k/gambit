@@ -34,15 +34,15 @@
 (define (%mc-pop-guard! guard-frame)
   (let ((tc (%get-tc)))
     (if tc
-        (let ((mc (%tc-mc tc)))
+        (let ((mc (%tc-mc-fast tc)))
           (if (pair? mc)
               (if (eq? (car mc) guard-frame)
-                  (%tc-mc-set! tc (cdr mc))
+                  (%tc-mc-set-fast! tc (cdr mc))
                   (let loop ((cur mc) (acc '()))
                     (cond
                       ((null? cur) #!void)
                       ((eq? (car cur) guard-frame)
-                       (%tc-mc-set! tc (append (reverse acc) (cdr cur))))
+                       (%tc-mc-set-fast! tc (append (reverse acc) (cdr cur))))
                       (else
                        (loop (cdr cur) (cons (car cur) acc)))))))))))
 

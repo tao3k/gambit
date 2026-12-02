@@ -193,14 +193,30 @@
     (declare (inlining-limit 0))
     (##closure-code (%make-escaping-cleanup-eh-raw #f #f #f #f))))
 
+;; Extra non-returning escaping exception-handler closure codes (or fixed
+;; top-level procedures) registered by cooperating runtime libraries such as
+;; `(gambit fiber)` at module load time.
+(define %mc-extra-escaping-eh-codes '())
+
+(define (%mc-register-escaping-eh-code! code)
+  (if (and code (not (##memq code %mc-extra-escaping-eh-codes)))
+      (set! %mc-extra-escaping-eh-codes
+            (cons code %mc-extra-escaping-eh-codes))))
+
 ;; Return #t iff `proc` is a known non-returning escaping exception handler
-;; (Gambit's built-in `with-exception-catcher` or a chained escaping cleanup
-;; wrapper created by `%mc-make-cleanup-eh`).
+;; (Gambit's built-in `with-exception-catcher`, a chained escaping cleanup
+;; wrapper created by `%mc-make-cleanup-eh`, or a registered runtime handler).
 (define (%mc-escaping-eh? proc)
-  (and (##closure? proc)
-       (let ((code (##closure-code proc)))
-         (or (and %gambit-catcher-eh-code (##eq? code %gambit-catcher-eh-code))
-             (##eq? code %mc-escaping-cleanup-eh-code)))))
+  (or (and (##closure? proc)
+           (let ((code (##closure-code proc)))
+             (or (and %gambit-catcher-eh-code (##eq? code %gambit-catcher-eh-code))
+                 (##eq? code %mc-escaping-cleanup-eh-code)
+                 (and (pair? %mc-extra-escaping-eh-codes)
+                      (##memq code %mc-extra-escaping-eh-codes)
+                      #t))))
+      (and (pair? %mc-extra-escaping-eh-codes)
+           (##memq proc %mc-extra-escaping-eh-codes)
+           #t)))
 
 ;; Wrap `cur-eh` in a scope-cleanup handler preserving `%mc-escaping-eh?`.
 ;; When `cur-eh` is known to escape and inner `dynamic-wind` frames exist deeper

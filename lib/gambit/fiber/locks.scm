@@ -62,7 +62,11 @@
         (fxarithmetic-shift-right w 2)
         0)))
 
-(define (%fsem-try-acquire-c! sem count)
+;; Single-atomic 3-way semaphore fast acquire:
+;;   2 = closed ((w & 2) != 0; checked before count == 0)
+;;   1 = acquired (or count == 0 while open)
+;;   0 = open but waiters queued ((w & 1) != 0) or insufficient permits
+(define (%fsem-try-acquire-status-c! sem count)
   (macro-if-c-compiled
    (##c-code
     "___WORD *___f = ___BODY_AS(___ARG1, ___tSTRUCTURE);
@@ -71,9 +75,11 @@
      ___WORD ___cur = ___atomic_word_load(___p, 1);
      for (;;) {
        ___WORD ___w = ___INT(___cur);
-       if ((___w & 3) != 0 || ___w < ___need) { ___RESULT = ___FAL; break; }
+       if ((___w & 2) != 0) { ___RESULT = ___FIX(2); break; }
+       if (___need == 0) { ___RESULT = ___FIX(1); break; }
+       if ((___w & 1) != 0 || ___w < ___need) { ___RESULT = ___FIX(0); break; }
        ___WORD ___old = ___atomic_word_cas(___p, ___cur, ___FIX(___w - ___need), 1);
-       if (___old == ___cur) { ___RESULT = ___TRU; break; }
+       if (___old == ___cur) { ___RESULT = ___FIX(1); break; }
        ___cur = ___old;
      }"
     sem count)
@@ -81,11 +87,15 @@
          (need (fxarithmetic-shift-left count 2)))
      (let loop ()
        (let ((w (%fxatom-load-acq perm)))
-         (if (or (not (fx= (fxand w 3) 0)) (fx< w need))
-             #f
-             (if (fx= (%fxatom-cas-acq! perm w (fx- w need)) w)
-                 #t
-                 (loop))))))))
+         (cond
+           ((not (fx= (fxand w 2) 0)) 2)
+           ((fx= need 0) 1)
+           ((or (not (fx= (fxand w 1) 0)) (fx< w need)) 0)
+           ((fx= (%fxatom-cas-acq! perm w (fx- w need)) w) 1)
+           (else (loop))))))))
+
+(define (%fsem-try-acquire-c! sem count)
+  (fx= (%fsem-try-acquire-status-c! sem count) 1))
 
 (define (%fsem-release-fast-c! sem count)
   (macro-if-c-compiled
@@ -129,10 +139,7 @@
       (error "fiber-semaphore-try-acquire!: expected fiber-semaphore" sem))
   (if (or (not (fixnum? count)) (fx< count 0))
       (error "fiber-semaphore-try-acquire!: expected non-negative fixnum count" count))
-  (cond
-    ((fiber-semaphore-closed? sem) #f)
-    ((fx= count 0) #t)
-    (else (%fsem-try-acquire-c! sem count))))
+  (fx= (%fsem-try-acquire-status-c! sem count) 1))
 
 ;; Timed semaphore entry layout: #(est-fxatom need fk)
 ;;   est: 0=ARMING, 1=PARKED, 2=WOKEN, 3=EARLY_WOKEN, 4=TIMED_OUT
@@ -335,24 +342,25 @@
       (error "fiber-semaphore-acquire!: expected fiber-semaphore" sem))
   (if (or (not (fixnum? count)) (fx< count 0))
       (error "fiber-semaphore-acquire!: expected non-negative fixnum count" count))
-  (cond
-    ((fiber-semaphore-closed? sem)
-     (error "fiber-semaphore-acquire!: semaphore is closed" sem))
-    ((fx= count 0) #t)
-    ((%fsem-try-acquire-c! sem count) #t)
-    ((%worker-ctx? (%carrier-wctx))
-     (let ((r (##continuation-capture %sem-park-cont! sem count)))
-       (if (eq? r %FSEM-CLOSED)
-           (error "fiber-semaphore-acquire!: semaphore is closed" sem)
-           #t)))
-    (else
-     (let loop ()
-       (if (fiber-semaphore-closed? sem)
-           (error "fiber-semaphore-acquire!: semaphore is closed" sem))
-       (thread-yield!)
-       (if (%fsem-try-acquire-c! sem count)
-           #t
-           (loop))))))
+  (let ((st (%fsem-try-acquire-status-c! sem count)))
+    (cond
+      ((fx= st 1) #t)
+      ((fx= st 2)
+       (error "fiber-semaphore-acquire!: semaphore is closed" sem))
+      ((%worker-ctx? (%carrier-wctx))
+       (let ((r (##continuation-capture %sem-park-cont! sem count)))
+         (if (eq? r %FSEM-CLOSED)
+             (error "fiber-semaphore-acquire!: semaphore is closed" sem)
+             #t)))
+      (else
+       (let loop ()
+         (thread-yield!)
+         (let ((st2 (%fsem-try-acquire-status-c! sem count)))
+           (cond
+             ((fx= st2 1) #t)
+             ((fx= st2 2)
+              (error "fiber-semaphore-acquire!: semaphore is closed" sem))
+             (else (loop)))))))))
 
 (define (fiber-semaphore-acquire-timeout! sem timeout-secs
                                           #!optional (count 1) (timeout-val #f))
@@ -362,34 +370,54 @@
       (error "fiber-semaphore-acquire-timeout!: expected non-negative real timeout" timeout-secs))
   (if (or (not (fixnum? count)) (fx< count 0))
       (error "fiber-semaphore-acquire-timeout!: expected non-negative fixnum count" count))
-  (cond
-    ((fiber-semaphore-closed? sem) timeout-val)
-    ((fx= count 0) #t)
-    ((%fsem-try-acquire-c! sem count) #t)
-    ((= timeout-secs 0) timeout-val)
-    ((%worker-ctx? (%carrier-wctx))
-     (let* ((entry (vector (%make-fxatom 0) count #f))
-            (tbox (cons #f #f))
-            (info (vector count entry (+ (real-time) timeout-secs) tbox))
-            (got? (##continuation-capture %sem-park-timeout-cont! sem info)))
-       (if (car tbox)
-           (begin
-             (%timer-cancel! (car tbox))
-             (set-car! tbox #f)))
-       (cond
-         ((eq? got? #t) #t)
-         ((eq? got? %FSEM-CLOSED) timeout-val)
-         (else
-          (%fsem-unlink-and-cascade! sem entry)
-          timeout-val))))
-    (else
-     (let ((deadline (+ (real-time) timeout-secs)))
-       (let loop ()
+  (let ((st (%fsem-try-acquire-status-c! sem count)))
+    (cond
+      ((fx= st 1) #t)
+      ((fx= st 2) timeout-val)
+      ((= timeout-secs 0) timeout-val)
+      ((%worker-ctx? (%carrier-wctx))
+       (let* ((entry (vector (%make-fxatom 0) count #f))
+              (tbox (cons #f #f))
+              (info (vector count entry (+ (real-time) timeout-secs) tbox))
+              (got? (##continuation-capture %sem-park-timeout-cont! sem info)))
+         (if (car tbox)
+             (begin
+               (%timer-cancel! (car tbox))
+               (set-car! tbox #f)))
          (cond
-           ((fiber-semaphore-closed? sem) timeout-val)
-           ((%fsem-try-acquire-c! sem count) #t)
-           ((>= (real-time) deadline) timeout-val)
-           (else (thread-yield!) (loop))))))))
+           ((eq? got? #t) #t)
+           ((eq? got? %FSEM-CLOSED) timeout-val)
+           (else
+            (%fsem-unlink-and-cascade! sem entry)
+            timeout-val))))
+      (else
+       (let ((deadline (+ (real-time) timeout-secs)))
+         (let loop ()
+           (let ((st2 (%fsem-try-acquire-status-c! sem count)))
+             (cond
+               ((fx= st2 1) #t)
+               ((fx= st2 2) timeout-val)
+               ((>= (real-time) deadline) timeout-val)
+               (else (thread-yield!) (loop))))))))))
+
+(define (%fsem-release-1-checked! sem)
+  (if (not (%fsem-release-fast-c! sem 1))
+      (let ((perm (%fsem-permits sem))
+            (lock (%fsem-lock sem))
+            (woken '()))
+        (%spin-lock! lock)
+        (let ((stolen (%fsem-steal-to-waitbit! perm)))
+          (if (not (eq? stolen 'closed))
+              (let ((pool (fx+ (fx+ (%fsem-banked sem) stolen) 1)))
+                (set! woken (%fsem-drain-locked! sem pool)))))
+        (%spin-unlock! lock)
+        (let wake ((ws woken))
+          (if (pair? ws)
+              (let ((fk (car ws)))
+                (%fk-val-set! fk #t)
+                (%wake-fk! fk)
+                (wake (cdr ws)))))))
+  #!void)
 
 (define (fiber-semaphore-release! sem #!optional (count 1))
   (if (not (fiber-semaphore? sem))
@@ -454,8 +482,11 @@
       (error "with-fiber-semaphore: expected procedure" thunk))
   (if (or (not (fixnum? count)) (fx< count 0))
       (error "with-fiber-semaphore: expected non-negative fixnum count" count))
-  (fiber-semaphore-acquire! sem count)
-  (with-finally thunk (lambda () (fiber-semaphore-release! sem count))))
+  (if (not (fx= (%fsem-try-acquire-status-c! sem count) 1))
+      (fiber-semaphore-acquire! sem count))
+  (if (fx= count 1)
+      (%with-finally-1 thunk %fsem-release-1-checked! sem)
+      (with-finally thunk (lambda () (fiber-semaphore-release! sem count)))))
 
 ;;;----------------------------------------------------------------------------
 ;;; Lock-Free Fiber Mutex (Waiter-Bit-in-State Zero-seq_cst Fast Path + Handoff)
@@ -686,9 +717,7 @@
                  timeout-val
                  (begin (thread-yield!) (loop)))))))))
 
-(define (fiber-mutex-unlock! mtx)
-  (if (not (fiber-mutex? mtx))
-      (error "fiber-mutex-unlock!: expected fiber-mutex" mtx))
+(define (%fmtx-unlock-checked! mtx)
   (let ((st (%fmtx-unlock-fast-c! mtx)))
     (cond
       ((fx= st 0) #!void)
@@ -735,13 +764,19 @@
                (%wake-fk! wfk)))
          #!void)))))
 
+(define (fiber-mutex-unlock! mtx)
+  (if (not (fiber-mutex? mtx))
+      (error "fiber-mutex-unlock!: expected fiber-mutex" mtx))
+  (%fmtx-unlock-checked! mtx))
+
 (define (with-fiber-mutex mtx thunk)
   (if (not (fiber-mutex? mtx))
       (error "with-fiber-mutex: expected fiber-mutex" mtx))
   (if (not (procedure? thunk))
       (error "with-fiber-mutex: expected procedure" thunk))
-  (fiber-mutex-lock! mtx)
-  (with-finally thunk (lambda () (fiber-mutex-unlock! mtx))))
+  (if (not (%fmtx-try-lock-c! mtx))
+      (fiber-mutex-lock! mtx))
+  (%with-finally-1 thunk %fmtx-unlock-checked! mtx))
 
 ;;;----------------------------------------------------------------------------
 ;;; Waiter-Bit-in-State Writer-Fair Fiber Read-Write Lock (fiber-rwlock)
@@ -1306,9 +1341,7 @@
                  timeout-val
                  (begin (thread-yield!) (loop)))))))))
 
-(define (fiber-rwlock-read-unlock! rw)
-  (if (not (fiber-rwlock? rw))
-      (error "fiber-rwlock-read-unlock!: expected fiber-rwlock" rw))
+(define (%frw-read-unlock-checked! rw)
   (let ((st (%frw-read-unlock-fast-c! rw)))
     (cond
       ((fx= st 0) #!void)
@@ -1343,9 +1376,12 @@
          (%rw-wake-list! wake-writer wake-readers)
          #!void)))))
 
-(define (fiber-rwlock-write-unlock! rw)
+(define (fiber-rwlock-read-unlock! rw)
   (if (not (fiber-rwlock? rw))
-      (error "fiber-rwlock-write-unlock!: expected fiber-rwlock" rw))
+      (error "fiber-rwlock-read-unlock!: expected fiber-rwlock" rw))
+  (%frw-read-unlock-checked! rw))
+
+(define (%frw-write-unlock-checked! rw)
   (let ((st (%frw-write-unlock-fast-c! rw)))
     (cond
       ((fx= st 0) #!void)
@@ -1370,21 +1406,28 @@
          (%rw-wake-list! wake-writer wake-readers)
          #!void)))))
 
+(define (fiber-rwlock-write-unlock! rw)
+  (if (not (fiber-rwlock? rw))
+      (error "fiber-rwlock-write-unlock!: expected fiber-rwlock" rw))
+  (%frw-write-unlock-checked! rw))
+
 (define (with-fiber-read-lock rw thunk)
   (if (not (fiber-rwlock? rw))
       (error "with-fiber-read-lock: expected fiber-rwlock" rw))
   (if (not (procedure? thunk))
       (error "with-fiber-read-lock: expected procedure" thunk))
-  (fiber-rwlock-read-lock! rw)
-  (with-finally thunk (lambda () (fiber-rwlock-read-unlock! rw))))
+  (if (not (%frw-try-read-c! rw))
+      (fiber-rwlock-read-lock! rw))
+  (%with-finally-1 thunk %frw-read-unlock-checked! rw))
 
 (define (with-fiber-write-lock rw thunk)
   (if (not (fiber-rwlock? rw))
       (error "with-fiber-write-lock: expected fiber-rwlock" rw))
   (if (not (procedure? thunk))
       (error "with-fiber-write-lock: expected procedure" thunk))
-  (fiber-rwlock-write-lock! rw)
-  (with-finally thunk (lambda () (fiber-rwlock-write-unlock! rw))))
+  (if (not (%frw-try-write-c! rw))
+      (fiber-rwlock-write-lock! rw))
+  (%with-finally-1 thunk %frw-write-unlock-checked! rw))
 
 ;;;----------------------------------------------------------------------------
 ;;; Lazy Token-Bucket Rate Limiter (fiber-rate-limiter)

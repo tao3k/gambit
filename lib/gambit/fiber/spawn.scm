@@ -11,6 +11,76 @@
 ;;;----------------------------------------------------------------------------
 ;;; Continuation-Safe Resource Cleanup, Direct O(1) Fiber Spawn & Fused Yield
 
+;; Shared cold escaping exception-handler body for `with-finally` and
+;; `%with-finally-1`: unwinds deeper dynamic-wind frames in strict LIFO order,
+;; pops any active unwind-guard frame, executes cleanup strictly once, and
+;; delegates to `cur-eh`.
+(define (%fiber-finally-eh-invoke! cur-eh entry-dw done-box gf cleanup arg exc)
+  (let ((cur-dw (macro-denv-dynwind (macro-thread-denv (macro-current-thread)))))
+    (if (and (not (eq? cur-dw entry-dw))
+             (fx> (macro-dynwind-level cur-dw) (macro-dynwind-level entry-dw)))
+        (%mc-unwind-dw-to!
+         cur-dw
+         entry-dw
+         (lambda ()
+           (let ((eh-tc (%get-tc)))
+             (if eh-tc (%tc-rewind-escape-set-fast! eh-tc #f)))
+           (if gf (%mc-pop-guard-fast! gf))
+           (if (not (car done-box))
+               (begin
+                 (set-car! done-box #t)
+                 (if arg (cleanup arg) (cleanup))))
+           (macro-dynamic-bind exception-handler cur-eh (lambda () (cur-eh exc)))))
+        (begin
+          (let ((eh-tc (%get-tc)))
+            (if eh-tc (%tc-rewind-escape-set-fast! eh-tc #f)))
+          (if gf (%mc-pop-guard-fast! gf))
+          (if (not (car done-box))
+              (begin
+                (set-car! done-box #t)
+                (if arg (cleanup arg) (cleanup))))
+          (macro-dynamic-bind exception-handler cur-eh (lambda () (cur-eh exc)))))))
+
+(define (%make-fiber-finally-eh0 cur-eh entry-dw done-box finally-thunk)
+  (lambda (exc)
+    (%fiber-finally-eh-invoke! cur-eh entry-dw done-box #f finally-thunk #f exc)))
+
+(define (%make-fiber-finally-eh1 cur-eh entry-dw done-box cleanup-proc cleanup-arg)
+  (lambda (exc)
+    (%fiber-finally-eh-invoke! cur-eh entry-dw done-box #f cleanup-proc cleanup-arg exc)))
+
+(define (%make-fiber-finally-eh0-gf cur-eh entry-dw done-box gf finally-thunk)
+  (lambda (exc)
+    (%fiber-finally-eh-invoke! cur-eh entry-dw done-box gf finally-thunk #f exc)))
+
+(define (%make-fiber-finally-eh1-gf cur-eh entry-dw done-box gf cleanup-proc cleanup-arg)
+  (lambda (exc)
+    (%fiber-finally-eh-invoke! cur-eh entry-dw done-box gf cleanup-proc cleanup-arg exc)))
+
+(define %fiber-finally-eh0-code
+  (let ((eh (let () (declare (inlining-limit 0)) (%make-fiber-finally-eh0 #f #f #f #f))))
+    (let ((code (and (##closure? eh) (##closure-code eh))))
+      (%mc-register-escaping-eh-code! code)
+      code)))
+
+(define %fiber-finally-eh1-code
+  (let ((eh (let () (declare (inlining-limit 0)) (%make-fiber-finally-eh1 #f #f #f #f #f))))
+    (let ((code (and (##closure? eh) (##closure-code eh))))
+      (%mc-register-escaping-eh-code! code)
+      code)))
+
+(define %fiber-finally-eh0-gf-code
+  (let ((eh (let () (declare (inlining-limit 0)) (%make-fiber-finally-eh0-gf #f #f #f #f #f))))
+    (let ((code (and (##closure? eh) (##closure-code eh))))
+      (%mc-register-escaping-eh-code! code)
+      code)))
+
+(define %fiber-finally-eh1-gf-code
+  (let ((eh (let () (declare (inlining-limit 0)) (%make-fiber-finally-eh1-gf #f #f #f #f #f #f))))
+    (let ((code (and (##closure? eh) (##closure-code eh))))
+      (%mc-register-escaping-eh-code! code)
+      code)))
+
 ;; Continuation-safe resource cleanup: guarantees finally-thunk runs strictly
 ;; once on normal return (including multiple values), escaping exception/nursery
 ;; abort, or non-local prompt/call1cc unwind, preserves continuable exceptions
@@ -23,107 +93,181 @@
       (error "with-finally: expected thunk" thunk))
   (if (not (procedure? finally-thunk))
       (error "with-finally: expected finally-thunk" finally-thunk))
-  (let* ((done? #f)
-         (in-eh? #f)
-         (suspended? #f)
-         (run-once!
-          (lambda ()
-            (if (not done?)
-                (begin
-                  (set! done? #t)
-                  (finally-thunk)))))
-         (tc (%get-tc))
-         (guard-frame
-          (if tc
-              (let ((gf (%make-mc-frame-9
-                         'unwind-guard
-                         #f
-                         #t
-                         #f
-                         (%tc-marks tc)
-                         (%tc-barriers tc)
-                         (%tc-handlers tc)
-                         #f
-                         (lambda (phase)
-                           (cond
-                             ((eq? phase 'unwind)
-                              (if (not in-eh?)
-                                  (run-once!)))
-                             ((eq? phase 'suspend)
-                              (set! suspended? #t))
-                             ((eq? phase 'restore)
-                              (set! suspended? #f)))))))
-                (%tc-mc-set! tc (cons gf (%tc-mc tc)))
-                gf)
-              #f))
-         (cur-eh (macro-current-exception-handler)))
+  (let* ((tc (%get-tc))
+         (cur-denv (macro-thread-denv (##current-thread)))
+         (cur-eh (##cdr (macro-denv-exception-handler cur-denv))))
     (cond
-      ((and guard-frame
-            (%mc-eh-trampoline? cur-eh)
-            (%mc-escaping-eh? (%mc-eh-trampoline-prev cur-eh)))
-       (call-with-values
-        thunk
-        (lambda vals
-          (%mc-pop-guard! guard-frame)
-          (run-once!)
-          (apply values vals))))
-      ((%mc-escaping-eh? cur-eh)
-       (let ((entry-dw (macro-denv-dynwind (macro-thread-denv (macro-current-thread)))))
-         (macro-dynamic-bind
-          exception-handler
-          (%mc-make-cleanup-eh
-           cur-eh
-           entry-dw
-           (lambda ()
-             (let ((eh-tc (%get-tc)))
-               (if eh-tc (%tc-rewind-escape-set! eh-tc #f)))
-             (if guard-frame (%mc-pop-guard! guard-frame))
-             (run-once!)
-             #f)
-           (lambda (_) #!void))
-          (lambda ()
-            (call-with-values
-             thunk
-             (lambda vals
-               (if guard-frame (%mc-pop-guard! guard-frame))
-               (run-once!)
-               (apply values vals)))))))
-      (else
-       (macro-dynamic-bind
-        exception-handler
-        (lambda (exc)
-          (if (and guard-frame (%mc-trampoline-escaping? cur-eh))
-              (cur-eh exc)
-              (let ((returned? #f)
-                    (prev-in-eh? in-eh?)
-                    (eh-tc (%get-tc)))
-                (if eh-tc (%tc-rewind-escape-set! eh-tc #f))
-                (set! in-eh? #t)
-                (dynamic-wind
-                 (lambda () #!void)
-                 (lambda ()
-                   (let ((res (macro-dynamic-bind
-                               exception-handler
-                               cur-eh
-                               (lambda () (cur-eh exc)))))
-                     (set! returned? #t)
-                     res))
-                 (lambda ()
-                   (set! in-eh? prev-in-eh?)
-                   (let ((cur-tc (%get-tc)))
-                     (if (and (not returned?)
-                              (not suspended?)
-                              (not (%tc-rewind-suspending? cur-tc)))
+      ((and tc
+            (%fiber-eh-trampoline-fast? tc cur-eh)
+            (%fiber-escaping-eh-fast? (%fiber-eh-trampoline-prev-fast cur-eh)))
+       (let* ((done-box (cons #f #f))
+              (gf (%make-unwind-guard-frame-fast
+                   tc
+                   (lambda (phase)
+                     (if (and (eq? phase 'unwind) (not (car done-box)))
                          (begin
-                           (if guard-frame (%mc-pop-guard! guard-frame))
-                           (run-once!)))))))))
-        (lambda ()
-          (call-with-values
-           thunk
-           (lambda vals
-             (if guard-frame (%mc-pop-guard! guard-frame))
-             (run-once!)
-             (apply values vals)))))))))
+                           (set-car! done-box #t)
+                           (finally-thunk)))))))
+         (%tc-mc-set-fast! tc (cons gf (%tc-mc-fast tc)))
+         (let ((res (thunk)))
+           (%mc-pop-guard-fast! gf)
+           (if (not (car done-box))
+               (begin
+                 (set-car! done-box #t)
+                 (finally-thunk)))
+           res)))
+      ((%fiber-escaping-eh-fast? cur-eh)
+       (let* ((done-box (cons #f #f))
+              (entry-dw (macro-denv-dynwind cur-denv))
+              (gf (if tc
+                      (let ((g (%make-unwind-guard-frame-fast
+                                tc
+                                (lambda (phase)
+                                  (if (and (eq? phase 'unwind) (not (car done-box)))
+                                      (begin
+                                        (set-car! done-box #t)
+                                        (finally-thunk)))))))
+                        (%tc-mc-set-fast! tc (cons g (%tc-mc-fast tc)))
+                        g)
+                      #f))
+              (eh (if gf
+                      (let ()
+                        (declare (inlining-limit 0))
+                        (%make-fiber-finally-eh0-gf cur-eh entry-dw done-box gf finally-thunk))
+                      (let ()
+                        (declare (inlining-limit 0))
+                        (%make-fiber-finally-eh0 cur-eh entry-dw done-box finally-thunk))))
+              (res (##dynamic-env-bind
+                    (macro-denv-set cur-denv exception-handler eh)
+                    thunk)))
+         (if gf (%mc-pop-guard-fast! gf))
+         (if (not (car done-box))
+             (begin
+               (set-car! done-box #t)
+               (finally-thunk)))
+         res))
+      (else
+       (let* ((done-box (cons #f #f))
+              (in-eh? #f)
+              (suspended? #f)
+              (guard-frame
+               (if tc
+                   (let ((gf (%make-unwind-guard-frame-fast
+                              tc
+                              (lambda (phase)
+                                (cond
+                                  ((eq? phase 'unwind)
+                                   (if (and (not in-eh?) (not (car done-box)))
+                                       (begin
+                                         (set-car! done-box #t)
+                                         (finally-thunk))))
+                                  ((eq? phase 'suspend)
+                                   (set! suspended? #t))
+                                  ((eq? phase 'restore)
+                                   (set! suspended? #f)))))))
+                     (%tc-mc-set-fast! tc (cons gf (%tc-mc-fast tc)))
+                     gf)
+                   #f))
+              (res (##dynamic-env-bind
+                    (macro-denv-set
+                     cur-denv
+                     exception-handler
+                     (lambda (exc)
+                       (if (and guard-frame (%mc-trampoline-escaping? cur-eh))
+                           (cur-eh exc)
+                           (let ((returned? #f)
+                                 (prev-in-eh? in-eh?)
+                                 (eh-tc (%get-tc)))
+                             (if eh-tc (%tc-rewind-escape-set-fast! eh-tc #f))
+                             (set! in-eh? #t)
+                             (dynamic-wind
+                              (lambda () #!void)
+                              (lambda ()
+                                (let ((r (macro-dynamic-bind
+                                          exception-handler
+                                          cur-eh
+                                          (lambda () (cur-eh exc)))))
+                                  (set! returned? #t)
+                                  r))
+                              (lambda ()
+                                (set! in-eh? prev-in-eh?)
+                                (let ((cur-tc (%get-tc)))
+                                  (if (and (not returned?)
+                                           (not suspended?)
+                                           (not (%tc-rewind-suspending? cur-tc)))
+                                      (begin
+                                        (if guard-frame (%mc-pop-guard-fast! guard-frame))
+                                        (if (not (car done-box))
+                                            (begin
+                                              (set-car! done-box #t)
+                                              (finally-thunk))))))))))))
+                    thunk)))
+         (if guard-frame (%mc-pop-guard-fast! guard-frame))
+         (if (not (car done-box))
+             (begin
+               (set-car! done-box #t)
+               (finally-thunk)))
+         res)))))
+
+;; Specialized zero-closure 1-argument resource cleanup used by
+;; `with-fiber-mutex`, `with-fiber-semaphore` (count=1), and `with-fiber-*-lock`.
+;; `cleanup-arg` MUST be truthy (a lock/semaphore structure).
+(define (%with-finally-1 thunk cleanup-proc cleanup-arg)
+  (let* ((tc (%get-tc))
+         (cur-denv (macro-thread-denv (##current-thread)))
+         (cur-eh (##cdr (macro-denv-exception-handler cur-denv))))
+    (cond
+      ((and tc
+            (%fiber-eh-trampoline-fast? tc cur-eh)
+            (%fiber-escaping-eh-fast? (%fiber-eh-trampoline-prev-fast cur-eh)))
+       (let* ((done-box (cons #f #f))
+              (gf (%make-unwind-guard-frame-fast
+                   tc
+                   (lambda (phase)
+                     (if (and (eq? phase 'unwind) (not (car done-box)))
+                         (begin
+                           (set-car! done-box #t)
+                           (cleanup-proc cleanup-arg)))))))
+         (%tc-mc-set-fast! tc (cons gf (%tc-mc-fast tc)))
+         (let ((res (thunk)))
+           (%mc-pop-guard-fast! gf)
+           (if (not (car done-box))
+               (begin
+                 (set-car! done-box #t)
+                 (cleanup-proc cleanup-arg)))
+           res)))
+      ((%fiber-escaping-eh-fast? cur-eh)
+       (let* ((done-box (cons #f #f))
+              (entry-dw (macro-denv-dynwind cur-denv))
+              (gf (if tc
+                      (let ((g (%make-unwind-guard-frame-fast
+                                tc
+                                (lambda (phase)
+                                  (if (and (eq? phase 'unwind) (not (car done-box)))
+                                      (begin
+                                        (set-car! done-box #t)
+                                        (cleanup-proc cleanup-arg)))))))
+                        (%tc-mc-set-fast! tc (cons g (%tc-mc-fast tc)))
+                        g)
+                      #f))
+              (eh (if gf
+                      (let ()
+                        (declare (inlining-limit 0))
+                        (%make-fiber-finally-eh1-gf cur-eh entry-dw done-box gf cleanup-proc cleanup-arg))
+                      (let ()
+                        (declare (inlining-limit 0))
+                        (%make-fiber-finally-eh1 cur-eh entry-dw done-box cleanup-proc cleanup-arg))))
+              (res (##dynamic-env-bind
+                    (macro-denv-set cur-denv exception-handler eh)
+                    thunk)))
+         (if gf (%mc-pop-guard-fast! gf))
+         (if (not (car done-box))
+             (begin
+               (set-car! done-box #t)
+               (cleanup-proc cleanup-arg)))
+         res))
+      (else
+       (with-finally thunk (lambda () (cleanup-proc cleanup-arg)))))))
 
 (define (fiber-worker-count)
   (%sched-num-workers (%wctx-sched (%current-wctx))))

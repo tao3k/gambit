@@ -201,11 +201,29 @@
   %nursery-cancelled
   %nursery-cancel-ch
   %nursery-cancel-ch-set!
+  %nursery-cancel-ch-seq
+  %nursery-cancel-ch-set-seq!
   %nursery-close-cancel-ch!
+  %nursery-close-cancel-ch-fast!
+  %make-nursery-child-eh
+  %nursery-child-eh-code
+  %nursery-cleanup-eh-invoke!
+  %make-nursery-cleanup-eh
+  %nursery-cleanup-eh-code
   nursery
 ))
 
 (##namespace ("gambit/fiber/spawn#"
+  %fiber-finally-eh-invoke!
+  %make-fiber-finally-eh0
+  %make-fiber-finally-eh1
+  %make-fiber-finally-eh0-gf
+  %make-fiber-finally-eh1-gf
+  %fiber-finally-eh0-code
+  %fiber-finally-eh1-code
+  %fiber-finally-eh0-gf-code
+  %fiber-finally-eh1-gf-code
+  %with-finally-1
   %yield-push-and-pop-c!
   %yield-slow!
   %return-oneshot!
@@ -428,8 +446,10 @@
   %fsem-tail-set!
   %fsem-banked
   %fsem-banked-set!
+  %fsem-try-acquire-status-c!
   %fsem-try-acquire-c!
   %fsem-release-fast-c!
+  %fsem-release-1-checked!
   %fsem-steal-to-waitbit!
   %fsem-claim-entry!
   %fsem-timeout-entry!
@@ -446,6 +466,7 @@
   %fmtx-tail-set!
   %fmtx-try-lock-c!
   %fmtx-unlock-fast-c!
+  %fmtx-unlock-checked!
   %mtx-unlink-entry!
   %mtx-park-cont!
   %mtx-park-timeout-cont!
@@ -464,6 +485,8 @@
   %frw-try-write-c!
   %frw-read-unlock-fast-c!
   %frw-write-unlock-fast-c!
+  %frw-read-unlock-checked!
+  %frw-write-unlock-checked!
   %rw-wake-list!
   %rw-handoff-locked!
   %rw-unlink-entry!
@@ -971,5 +994,76 @@
   fiber-runtime
   fiber-runtime-join-handle
 ))
+
+;;;----------------------------------------------------------------------------
+;;; Inline Control-State, Guard-Frame & Escaping-EH Fast-Path Macros
+;;; (Slot indices match `(srfi 226)` `%tc-state`: 1=mc, 2=marks, 3=barriers,
+;;;  4=handlers, 5=rewind-escape, 10=eh-tramp-proc.)
+
+(##define-macro (%tc-mc-fast st)
+  `(##unchecked-structure-ref ,st 1 #f #f))
+
+(##define-macro (%tc-mc-set-fast! st val)
+  `(##unchecked-structure-set! ,st ,val 1 #f #f))
+
+(##define-macro (%tc-marks-fast st)
+  `(##unchecked-structure-ref ,st 2 #f #f))
+
+(##define-macro (%tc-barriers-fast st)
+  `(##unchecked-structure-ref ,st 3 #f #f))
+
+(##define-macro (%tc-handlers-fast st)
+  `(##unchecked-structure-ref ,st 4 #f #f))
+
+(##define-macro (%tc-rewind-escape-set-fast! st val)
+  `(##unchecked-structure-set! ,st ,val 5 #f #f))
+
+(##define-macro (%tc-eh-tramp-proc-fast st)
+  `(##unchecked-structure-ref ,st 10 #f #f))
+
+(##define-macro (%make-unwind-guard-frame-fast tc hook)
+  `(##structure %mc-frame-type
+                'unwind-guard
+                #f
+                #t
+                #f
+                (%tc-marks-fast ,tc)
+                (%tc-barriers-fast ,tc)
+                (%tc-handlers-fast ,tc)
+                #f
+                ,hook))
+
+(##define-macro (%mc-pop-guard-fast! gf-expr)
+  `(let ((__gf ,gf-expr)
+         (__tc (%get-tc)))
+     (if __tc
+         (let ((__mc (%tc-mc-fast __tc)))
+           (if (and (##pair? __mc) (##eq? (##car __mc) __gf))
+               (%tc-mc-set-fast! __tc (##cdr __mc))
+               (%mc-pop-guard! __gf))))))
+
+(##define-macro (%fiber-eh-trampoline-fast? tc-expr proc-expr)
+  `(let ((__tc ,tc-expr)
+         (__p ,proc-expr))
+     (or (and __tc (##eq? __p (%tc-eh-tramp-proc-fast __tc)))
+         (and (##closure? __p)
+              (##eq? (##closure-code __p) %mc-eh-trampoline-code)))))
+
+(##define-macro (%fiber-eh-trampoline-prev-fast proc-expr)
+  `(##car (##closure-ref ,proc-expr 1)))
+
+(##define-macro (%fiber-escaping-eh-fast? proc-expr)
+  `(let ((__p ,proc-expr))
+     (or (and (##closure? __p)
+              (let ((__c (##closure-code __p)))
+                (or (and %gambit-catcher-eh-code (##eq? __c %gambit-catcher-eh-code))
+                    (##eq? __c %fiber-finally-eh0-code)
+                    (##eq? __c %fiber-finally-eh1-code)
+                    (##eq? __c %mc-escaping-cleanup-eh-code)
+                    (##eq? __c %fiber-finally-eh0-gf-code)
+                    (##eq? __c %fiber-finally-eh1-gf-code)
+                    (##eq? __c %nursery-cleanup-eh-code)
+                    (##eq? __c %nursery-child-eh-code))))
+         (##eq? __p %detached-err-handler))))
 
 ;;;============================================================================

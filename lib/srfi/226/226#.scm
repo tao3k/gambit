@@ -110,8 +110,12 @@ shift-at
 %mc-frame-unwind-hook-set!
 %mc-eh-trampoline?
 %mc-eh-trampoline-prev
+%mc-eh-trampoline-code
 %mc-ensure-tramp-denv
 %mc-escaping-eh?
+%gambit-catcher-eh-code
+%mc-escaping-cleanup-eh-code
+%mc-register-escaping-eh-code!
 %mc-trampoline-escaping?
 %mc-unwind-dw-to!
 %mc-make-cleanup-eh

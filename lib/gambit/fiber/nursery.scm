@@ -26,6 +26,27 @@
   (cancelled   %nursery-cancelled)   ;; 128B-padded fxatom (0=live, 1=cancelled, 2=closed)
   (cancel-ch   %nursery-cancel-ch    %nursery-cancel-ch-set!)) ;; lazy broadcast cancel channel or #f
 
+(define (%nursery-cancel-ch-seq n)
+  (macro-if-c-compiled
+   (##c-code
+    "___WORD *___f = ___BODY_AS(___ARG1, ___tSTRUCTURE);
+     ___RESULT = ___gc_atomic_slot_load(&___f[9], 4);"
+    n)
+   (%nursery-cancel-ch n)))
+
+(define (%nursery-cancel-ch-set-seq! n ch)
+  (macro-if-c-compiled
+   (begin
+     (##c-code
+      "___WORD *___f = ___BODY_AS(___ARG1, ___tSTRUCTURE);
+       ___gc_atomic_slot_store_release(___ps, ___ARG1, &___f[9], ___ARG2,
+                                       ___EXT(___gc_write_barrier_slow),
+                                       ___EXT(___gc_satb_barrier_val));
+       ___RESULT = ___VOID;"
+      n ch)
+     (%seq-cst-fence!))
+   (%nursery-cancel-ch-set! n ch)))
+
 (define (%nursery-close-cancel-ch! n)
   (let ((lock (%nursery-lock n))
         (ch #f))
@@ -34,11 +55,19 @@
     (%spin-unlock! lock)
     (if ch (fiber-channel-close! ch))))
 
+;; Lock-free Dekker close for monotonic write-once `cancel-ch`: caller MUST have
+;; already published `cancelled != 0` with seq_cst ordering before calling this.
+(define (%nursery-close-cancel-ch-fast! n)
+  (macro-if-c-compiled
+   (let ((ch (%nursery-cancel-ch-seq n)))
+     (if ch (fiber-channel-close! ch)))
+   (%nursery-close-cancel-ch! n)))
+
 (define (nursery-cancel! n)
   (if (not (nursery? n))
       (error "nursery-cancel!: expected nursery" n))
   (%fxatom-cas-seq! (%nursery-cancelled n) 0 1)
-  (%nursery-close-cancel-ch! n)
+  (%nursery-close-cancel-ch-fast! n)
   #!void)
 
 (define (nursery-cancelled? n)
@@ -60,7 +89,7 @@
     (if (not ch)
         (begin
           (set! ch (make-fiber-channel 0))
-          (%nursery-cancel-ch-set! n ch)))
+          (%nursery-cancel-ch-set-seq! n ch)))
     (set! already-cancelled? (not (fx= (%fxatom-load-seq (%nursery-cancelled n)) 0)))
     (%spin-unlock! lock)
     (if (or already-cancelled? (not (fx= (%fxatom-load-seq (%nursery-cancelled n)) 0)))
@@ -177,7 +206,55 @@
                   (if (fx> prev 1)
                       (##continuation-capture %park-nursery-cont! n))))))
         (%fxatom-set-seq! (%nursery-cancelled n) 2)
-        (%nursery-close-cancel-ch! n))))
+        (%nursery-close-cancel-ch-fast! n))))
+
+(define (%make-nursery-child-eh n)
+  (lambda (e)
+    (let ((cur-ctx (%current-wctx)))
+      (##continuation-graft (%wctx-sched-k cur-ctx)
+                            %nursery-child-abort! n e))))
+
+(define %nursery-child-eh-code
+  (let ((eh (let () (declare (inlining-limit 0)) (%make-nursery-child-eh #f))))
+    (let ((code (and (##closure? eh) (##closure-code eh))))
+      (%mc-register-escaping-eh-code! code)
+      code)))
+
+;; Cold escaping exception handler for `with-nursery`: preserves strict LIFO
+;; inner dynamic-wind unwinding before cancelling & joining child fibers.
+(define (%nursery-cleanup-eh-invoke! cur-eh entry-dw n joined-box guard-frame exc)
+  (let ((cur-dw (macro-denv-dynwind (macro-thread-denv (macro-current-thread)))))
+    (if (and (not (eq? cur-dw entry-dw))
+             (fx> (macro-dynwind-level cur-dw) (macro-dynwind-level entry-dw)))
+        (%mc-unwind-dw-to!
+         cur-dw
+         entry-dw
+         (lambda ()
+           (let ((eh-tc (%get-tc)))
+             (if eh-tc (%tc-rewind-escape-set-fast! eh-tc #f)))
+           (if guard-frame (%mc-pop-guard-fast! guard-frame))
+           (%fxatom-cas-seq! (%nursery-cancelled n) 0 1)
+           (%nursery-close-cancel-ch-fast! n)
+           (%nursery-teardown! n joined-box)
+           (macro-dynamic-bind exception-handler cur-eh (lambda () (cur-eh exc)))))
+        (begin
+          (let ((eh-tc (%get-tc)))
+            (if eh-tc (%tc-rewind-escape-set-fast! eh-tc #f)))
+          (if guard-frame (%mc-pop-guard-fast! guard-frame))
+          (%fxatom-cas-seq! (%nursery-cancelled n) 0 1)
+          (%nursery-close-cancel-ch-fast! n)
+          (%nursery-teardown! n joined-box)
+          (macro-dynamic-bind exception-handler cur-eh (lambda () (cur-eh exc)))))))
+
+(define (%make-nursery-cleanup-eh cur-eh entry-dw n joined-box guard-frame)
+  (lambda (exc)
+    (%nursery-cleanup-eh-invoke! cur-eh entry-dw n joined-box guard-frame exc)))
+
+(define %nursery-cleanup-eh-code
+  (let ((eh (let () (declare (inlining-limit 0)) (%make-nursery-cleanup-eh #f #f #f #f #f))))
+    (let ((code (and (##closure? eh) (##closure-code eh))))
+      (%mc-register-escaping-eh-code! code)
+      code)))
 
 (define (with-nursery proc)
   (if (not (procedure? proc))
@@ -193,114 +270,110 @@
                            #f
                            (%make-fxatom 0)
                            #f))
-         (child-eh (lambda (e)
-                     (let ((cur-ctx (%current-wctx)))
-                       (##continuation-graft (%wctx-sched-k cur-ctx)
-                                             %nursery-child-abort! n e))))
+         (child-eh (let () (declare (inlining-limit 0)) (%make-nursery-child-eh n)))
          (joined-box (cons #f #f))
-         (in-eh? #f)
-         (suspended? #f)
          (tc (%get-tc))
-         (guard-frame
-          (if tc
-              (let ((gf (%make-mc-frame-9
-                         'unwind-guard
-                         #f
-                         #t
-                         #f
-                         (%tc-marks tc)
-                         (%tc-barriers tc)
-                         (%tc-handlers tc)
-                         #f
-                         (lambda (phase)
-                           (cond
-                             ((eq? phase 'unwind)
-                              (if (not in-eh?)
-                                  (begin
-                                    (%fxatom-cas-seq! (%nursery-cancelled n) 0 1)
-                                    (%nursery-close-cancel-ch! n)
-                                    (%nursery-teardown! n joined-box))))
-                             ((eq? phase 'suspend)
-                              (set! suspended? #t))
-                             ((eq? phase 'restore)
-                              (set! suspended? #f)))))))
-                (%tc-mc-set! tc (cons gf (%tc-mc tc)))
-                gf)
-              #f))
-         (cur-eh (macro-current-exception-handler)))
+         (cur-denv (macro-thread-denv (##current-thread)))
+         (cur-eh (##cdr (macro-denv-exception-handler cur-denv))))
     (%nursery-err-handler-set! n child-eh)
     (cond
-      ((and guard-frame
-            (%mc-eh-trampoline? cur-eh)
-            (%mc-escaping-eh? (%mc-eh-trampoline-prev cur-eh)))
-       (call-with-values
-        (lambda () (proc n))
-        (lambda vals
-          (%mc-pop-guard! guard-frame)
-          (%nursery-teardown! n joined-box)
-          (if (%nursery-has-err? n)
-              (raise (%nursery-first-err n))
-              (apply values vals)))))
-      ((%mc-escaping-eh? cur-eh)
-       (let ((entry-dw (macro-denv-dynwind (macro-thread-denv (macro-current-thread)))))
-         (macro-dynamic-bind
-          exception-handler
-          (%mc-make-cleanup-eh
-           cur-eh
-           entry-dw
-           (lambda ()
-             (let ((eh-tc (%get-tc)))
-               (if eh-tc (%tc-rewind-escape-set! eh-tc #f)))
-             (if guard-frame (%mc-pop-guard! guard-frame))
-             (%fxatom-cas-seq! (%nursery-cancelled n) 0 1)
-             (%nursery-teardown! n joined-box)
-             #f)
-           (lambda (_) #!void))
-          (lambda ()
-            (call-with-values
-             (lambda () (proc n))
-             (lambda vals
-               (if guard-frame (%mc-pop-guard! guard-frame))
-               (%nursery-teardown! n joined-box)
-               (if (%nursery-has-err? n)
-                   (raise (%nursery-first-err n))
-                   (apply values vals))))))))
+      ((and tc
+            (%fiber-eh-trampoline-fast? tc cur-eh)
+            (%fiber-escaping-eh-fast? (%fiber-eh-trampoline-prev-fast cur-eh)))
+       (let ((gf (%make-unwind-guard-frame-fast
+                  tc
+                  (lambda (phase)
+                    (if (eq? phase 'unwind)
+                        (begin
+                          (%fxatom-cas-seq! (%nursery-cancelled n) 0 1)
+                          (%nursery-close-cancel-ch-fast! n)
+                          (%nursery-teardown! n joined-box)))))))
+         (%tc-mc-set-fast! tc (cons gf (%tc-mc-fast tc)))
+         (let ((res (proc n)))
+           (%mc-pop-guard-fast! gf)
+           (%nursery-teardown! n joined-box)
+           (if (%nursery-has-err? n)
+               (raise (%nursery-first-err n))
+               res))))
+      ((%fiber-escaping-eh-fast? cur-eh)
+       (let* ((gf (if tc
+                      (let ((g (%make-unwind-guard-frame-fast
+                                tc
+                                (lambda (phase)
+                                  (if (eq? phase 'unwind)
+                                      (begin
+                                        (%fxatom-cas-seq! (%nursery-cancelled n) 0 1)
+                                        (%nursery-close-cancel-ch-fast! n)
+                                        (%nursery-teardown! n joined-box)))))))
+                        (%tc-mc-set-fast! tc (cons g (%tc-mc-fast tc)))
+                        g)
+                      #f))
+              (entry-dw (macro-denv-dynwind cur-denv))
+              (eh (let ()
+                    (declare (inlining-limit 0))
+                    (%make-nursery-cleanup-eh cur-eh entry-dw n joined-box gf)))
+              (res (##dynamic-env-bind
+                    (macro-denv-set cur-denv exception-handler eh)
+                    (lambda () (proc n)))))
+         (if gf (%mc-pop-guard-fast! gf))
+         (%nursery-teardown! n joined-box)
+         (if (%nursery-has-err? n)
+             (raise (%nursery-first-err n))
+             res)))
       (else
-       (macro-dynamic-bind
-        exception-handler
-        (lambda (exc)
-          (if (and guard-frame (%mc-trampoline-escaping? cur-eh))
-              (cur-eh exc)
-              (let ((returned? #f)
-                    (prev-in-eh? in-eh?)
-                    (eh-tc (%get-tc)))
-                (if eh-tc (%tc-rewind-escape-set! eh-tc #f))
-                (set! in-eh? #t)
-                (dynamic-wind
-                 (lambda () #!void)
-                 (lambda ()
-                   (let ((res (macro-dynamic-bind
-                               exception-handler
-                               cur-eh
-                               (lambda () (cur-eh exc)))))
-                     (set! returned? #t)
-                     res))
-                 (lambda ()
-                   (set! in-eh? prev-in-eh?)
-                   (let ((cur-tc (%get-tc)))
-                     (if (and (not returned?)
-                              (not suspended?)
-                              (not (%tc-rewind-suspending? cur-tc)))
-                         (begin
-                           (if guard-frame (%mc-pop-guard! guard-frame))
-                           (%nursery-record-error! n exc)
-                           (%nursery-teardown! n joined-box)))))))))
-        (lambda ()
-          (call-with-values
-           (lambda () (proc n))
-           (lambda vals
-             (if guard-frame (%mc-pop-guard! guard-frame))
-             (%nursery-teardown! n joined-box)
-             (if (%nursery-has-err? n)
-                 (raise (%nursery-first-err n))
-                 (apply values vals))))))))))
+       (let* ((in-eh? #f)
+              (suspended? #f)
+              (guard-frame
+               (if tc
+                   (let ((gf (%make-unwind-guard-frame-fast
+                              tc
+                              (lambda (phase)
+                                (cond
+                                  ((eq? phase 'unwind)
+                                   (if (not in-eh?)
+                                       (begin
+                                         (%fxatom-cas-seq! (%nursery-cancelled n) 0 1)
+                                         (%nursery-close-cancel-ch-fast! n)
+                                         (%nursery-teardown! n joined-box))))
+                                  ((eq? phase 'suspend)
+                                   (set! suspended? #t))
+                                  ((eq? phase 'restore)
+                                   (set! suspended? #f)))))))
+                     (%tc-mc-set-fast! tc (cons gf (%tc-mc-fast tc)))
+                     gf)
+                   #f))
+              (res (macro-dynamic-bind
+                    exception-handler
+                    (lambda (exc)
+                      (if (and guard-frame (%mc-trampoline-escaping? cur-eh))
+                          (cur-eh exc)
+                          (let ((returned? #f)
+                                (prev-in-eh? in-eh?)
+                                (eh-tc (%get-tc)))
+                            (if eh-tc (%tc-rewind-escape-set-fast! eh-tc #f))
+                            (set! in-eh? #t)
+                            (dynamic-wind
+                             (lambda () #!void)
+                             (lambda ()
+                               (let ((r (macro-dynamic-bind
+                                         exception-handler
+                                         cur-eh
+                                         (lambda () (cur-eh exc)))))
+                                 (set! returned? #t)
+                                 r))
+                             (lambda ()
+                               (set! in-eh? prev-in-eh?)
+                               (let ((cur-tc (%get-tc)))
+                                 (if (and (not returned?)
+                                          (not suspended?)
+                                          (not (%tc-rewind-suspending? cur-tc)))
+                                     (begin
+                                       (if guard-frame (%mc-pop-guard-fast! guard-frame))
+                                       (%nursery-record-error! n exc)
+                                       (%nursery-teardown! n joined-box)))))))))
+                    (lambda () (proc n)))))
+         (if guard-frame (%mc-pop-guard-fast! guard-frame))
+         (%nursery-teardown! n joined-box)
+         (if (%nursery-has-err? n)
+             (raise (%nursery-first-err n))
+             res))))))
