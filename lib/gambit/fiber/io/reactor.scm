@@ -322,7 +322,9 @@
 ;; Cooperative in-band poll: runs trylock non-blocking kevent(0)/epoll_wait(0)
 ;; on the carrier's home shard (and optionally free sibling shards) using its
 ;; private scratch s32vector. Dispatches all ready events quietly and issues
-;; ONE trailing wake_n call accounting for whether the carrier was already busy.
+;; an amortized batch wakeup of ceil(surplus / 4) peers (waking 1 peer for
+;; small IPC batches 1..4 to avoid thundering-herd cross-core stack contention,
+;; while scaling smoothly on large 16..32-event RPC bursts).
 (define (%io-poll-ready! ior ctx scan-all?)
   (let* ((pvec (%ior-ptr-vec ior))
          (wid (%wctx-wid ctx))
@@ -339,7 +341,8 @@
                                 (s32vector-ref buf (fx+ i %IO-EVENT-BATCH)))))
                 (let ((surplus (if was-busy? woken (fx- woken 1))))
                   (if (fx> surplus 0)
-                      (%parker-wake-n! (%wctx-sched ctx) surplus)))))))))
+                      (%parker-wake-n! (%wctx-sched ctx)
+                                       (fxarithmetic-shift-right (fx+ surplus 3) 2))))))))))
 
 ;; Sharded blocking driver park called from %worker-dispatch when a carrier
 ;; goes idle. Yields to any ready green thread on the same VM processor
@@ -377,7 +380,8 @@
                                                   (s32vector-ref buf i)
                                                   (s32vector-ref buf (fx+ i %IO-EVENT-BATCH)))))
                                   (if (fx> woken 1)
-                                      (%parker-wake-n! sched (fx- woken 1))))))
+                                      (%parker-wake-n! sched
+                                                       (fxarithmetic-shift-right (fx+ woken 2) 2))))))
                         (if (%sched-timer sched)
                             (%timer-poll-all-due! sched))
                         #t))))

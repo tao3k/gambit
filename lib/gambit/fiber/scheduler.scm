@@ -89,8 +89,30 @@
           (%wctx-lifo-set! ctx #f)
           (%wctx-lifo-n-set! ctx #f)
           (%wctx-lifo-streak-set! ctx 0)))
-    ;; 3b. Cooperative sharded in-band I/O & local timer poll on idle miss
-    ;;     (poll-io? = 1 -> home shard fast path; 2 -> scan free sibling shards)
+    ;; 4. Global lock-free wakeup/overflow queue (fast-skipped when pending == 0)
+    (if (not task)
+        (let ((t (%sched-try-dequeue-global! sched)))
+          (if t
+              (begin
+                (%wctx-lifo-streak-set! ctx 0)
+                (%wctx-picked-n-set! ctx #f)
+                ;; Cascade wakeup when additional global tasks remain for parked peers
+                (if (fx> (%fxatom-load-rlx (%sched-global-pending sched)) 0)
+                    (%parker-wake-one! sched))
+                (set! task t)))))
+    ;; 5. Sticky victim-locality FIFO batch work-steal (throttled to max(1, W/2) searchers)
+    ;;    Runs BEFORE in-band kevent(0) so woken thieves grab queued work with 0 I/O syscalls.
+    (if (not task)
+        (let ((stolen (%worker-try-steal ctx
+                                         sched
+                                         (%sched-num-workers sched)
+                                         (%sched-deques sched))))
+          (if stolen
+              (begin
+                (%wctx-lifo-streak-set! ctx 0)
+                (set! task stolen)))))
+    ;; 6. Cooperative sharded in-band I/O & local timer poll only after local, global,
+    ;;    and stealable queues are empty (poll-io? = 1 -> home shard fast path; 2 -> all shards).
     (if (and (not task) poll-io?)
         (begin
           (let ((ior (%sched-io sched)))
@@ -104,27 +126,6 @@
                 (%wctx-lifo-set! ctx #f)
                 (%wctx-lifo-n-set! ctx #f)
                 (%wctx-lifo-streak-set! ctx 0)))))
-    ;; 4. Global lock-free wakeup/overflow queue (fast-skipped when pending == 0)
-    (if (not task)
-        (let ((t (%sched-try-dequeue-global! sched)))
-          (if t
-              (begin
-                (%wctx-lifo-streak-set! ctx 0)
-                (%wctx-picked-n-set! ctx #f)
-                ;; Cascade wakeup when additional global tasks remain for parked peers
-                (if (fx> (%fxatom-load-rlx (%sched-global-pending sched)) 0)
-                    (%parker-wake-one! sched))
-                (set! task t)))))
-    ;; 5. Sticky victim-locality FIFO batch work-steal (throttled to max(1, W/2) searchers)
-    (if (not task)
-        (let ((stolen (%worker-try-steal ctx
-                                         sched
-                                         (%sched-num-workers sched)
-                                         (%sched-deques sched))))
-          (if stolen
-              (begin
-                (%wctx-lifo-streak-set! ctx 0)
-                (set! task stolen)))))
     task))
 
 ;; Direct symmetric coroutine handoff with %fiber-k freelist recycling,
@@ -467,7 +468,7 @@
 
 (define (%worker-dispatch ctx idle-spins)
   (let* ((sched (%wctx-sched ctx))
-         (poll-mode (cond ((fx= idle-spins 0) 2) ((fx= idle-spins 2) 2) (else #f)))
+         (poll-mode (if (fx= idle-spins 0) 2 #f))
          (task (%worker-poll-task ctx poll-mode)))
     (if task
         (%worker-run-task ctx task (%wctx-picked-n ctx))
