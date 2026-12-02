@@ -268,6 +268,10 @@ static void fiber_io_reactor_destroy(fiber_io_reactor_t *r) {
 static inline int fiber_io_poll_one_shard_nowait(fiber_io_reactor_t *r, fiber_io_shard_t *sh,
                                                  int32_t *out_fds, int32_t *out_masks, int max_n) {
   if (__atomic_load_n(&sh->has_armed, __ATOMIC_ACQUIRE) == 0u) return 0;
+  /* Skip redundant kevent(0)/epoll_wait(0) while a blocking driver is already
+   * asleep in the kernel on this shard, avoiding kqueue/epoll lock contention
+   * while still allowing active harvest during blocking-FFI exit & dispatch. */
+  if (__atomic_load_n(&sh->driver_sleeping, __ATOMIC_RELAXED) != 0u) return 0;
   if (__atomic_load_n(&sh->nowait_locked, __ATOMIC_RELAXED) != 0u) return 0;
   uint32_t expected = 0u;
   if (!__atomic_compare_exchange_n(&sh->nowait_locked, &expected, 1u, 0, __ATOMIC_ACQUIRE, __ATOMIC_RELAXED)) {

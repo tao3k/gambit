@@ -510,7 +510,7 @@
                                   (begin
                                     (if (%sched-timer sched)
                                         (%timer-poll-all-due! sched))
-                                    (thread-yield!)
+                                    (if (not ior) (thread-yield!))
                                     (let ((seq (%parker-begin-wait! parker)))
                                       (cond
                                         ((%sched-check-quiescent-or-exit! sched)

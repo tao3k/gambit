@@ -243,9 +243,8 @@
               (fiber-channel-close! ch))
           ch))))
 
-(define (%ftask-park-cont! raw-k task)
-  (let* ((ctx (%current-wctx))
-         (tc (%get-tc))
+(define (%ftask-park-on-sched! ctx raw-k task)
+  (let* ((tc (%get-tc))
          (fk (%alloc-fk! ctx raw-k tc #f))
          (lock (%ftask-lock task))
          (state (%ftask-state task))
@@ -269,6 +268,11 @@
           (%free-fk! ctx fk)
           (if tc (%set-tc! tc))
           (%return-oneshot! raw-k done?)))))
+
+(define (%ftask-park-cont! raw-k task)
+  (let ((ctx (%current-wctx)))
+    (##continuation-graft-no-winding
+     (%wctx-sched-k ctx) %ftask-park-on-sched! ctx raw-k task)))
 
 (define (fiber-await task)
   (if (not (fiber-task? task))
@@ -295,8 +299,9 @@
       ((fx= st 1) (%ftask-val task))
       (else (raise (%ftask-val task))))))
 
-(define (%ftask-park-timeout-cont! raw-k task info)
-  (let* ((ctx (%current-wctx))
+(define (%ftask-park-timeout-on-sched! ctx raw-k args)
+  (let* ((task (car args))
+         (info (cdr args))
          (tc (%get-tc))
          (fk (%alloc-fk! ctx raw-k tc #f))
          (entry (vector-ref info 0))
@@ -342,6 +347,11 @@
                   (%free-fk! ctx fk)
                   (if tc (%set-tc! tc))
                   (%return-oneshot! raw-k (fx= prev 3)))))))))
+
+(define (%ftask-park-timeout-cont! raw-k task info)
+  (let ((ctx (%current-wctx)))
+    (##continuation-graft-no-winding
+     (%wctx-sched-k ctx) %ftask-park-timeout-on-sched! ctx raw-k (cons task info))))
 
 (define (fiber-await-timeout task timeout-secs #!optional (timeout-val #f))
   (if (not (fiber-task? task))
@@ -532,9 +542,8 @@
         #t)
       #f))
 
-(define (%fprom-park-cont! raw-k p)
-  (let* ((ctx (%current-wctx))
-         (tc (%get-tc))
+(define (%fprom-park-on-sched! ctx raw-k p)
+  (let* ((tc (%get-tc))
          (fk (%alloc-fk! ctx raw-k tc #f))
          (lock (%fprom-lock p))
          (state (%fprom-state p))
@@ -558,6 +567,11 @@
           (%free-fk! ctx fk)
           (if tc (%set-tc! tc))
           (%return-oneshot! raw-k done?)))))
+
+(define (%fprom-park-cont! raw-k p)
+  (let ((ctx (%current-wctx)))
+    (##continuation-graft-no-winding
+     (%wctx-sched-k ctx) %fprom-park-on-sched! ctx raw-k p)))
 
 (define (fiber-promise-await p)
   (if (not (fiber-promise? p))
@@ -584,8 +598,9 @@
       ((fx= st 3) (raise (%fprom-val p)))
       (else default))))
 
-(define (%fprom-park-timeout-cont! raw-k p info)
-  (let* ((ctx (%current-wctx))
+(define (%fprom-park-timeout-on-sched! ctx raw-k args)
+  (let* ((p (car args))
+         (info (cdr args))
          (tc (%get-tc))
          (fk (%alloc-fk! ctx raw-k tc #f))
          (entry (vector-ref info 0))
@@ -631,6 +646,11 @@
                   (%free-fk! ctx fk)
                   (if tc (%set-tc! tc))
                   (%return-oneshot! raw-k (fx= prev 3)))))))))
+
+(define (%fprom-park-timeout-cont! raw-k p info)
+  (let ((ctx (%current-wctx)))
+    (##continuation-graft-no-winding
+     (%wctx-sched-k ctx) %fprom-park-timeout-on-sched! ctx raw-k (cons p info))))
 
 (define (fiber-promise-await-timeout p timeout-secs #!optional (timeout-val #f))
   (if (not (fiber-promise? p))

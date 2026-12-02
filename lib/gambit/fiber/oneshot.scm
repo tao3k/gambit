@@ -168,8 +168,9 @@
                 (swake (cdr ss)))))))
   #!void)
 
-(define (%fnot-park-cont! raw-k n info)
-  (let* ((ctx (%current-wctx))
+(define (%fnot-park-on-sched! ctx raw-k args)
+  (let* ((n (car args))
+         (info (cdr args))
          (tc (%get-tc))
          (fk (%alloc-fk! ctx raw-k tc #f))
          (entry (car info))
@@ -223,6 +224,11 @@
                   (%free-fk! ctx fk)
                   (if tc (%set-tc! tc))
                   (%return-oneshot! raw-k (fx= prev 3)))))))))
+
+(define (%fnot-park-cont! raw-k n info)
+  (let ((ctx (%current-wctx)))
+    (##continuation-graft-no-winding
+     (%wctx-sched-k ctx) %fnot-park-on-sched! ctx raw-k (cons n info))))
 
 (define (fiber-notify-wait! n #!optional (timeout-secs #f) (timeout-val #f))
   (if (not (fiber-notify? n))
@@ -569,9 +575,8 @@
            ((fx= s 6) 2)
            (else 3)))))))
 
-(define (%oneshot-park-cont! raw-k os)
-  (let* ((ctx (%current-wctx))
-         (tc (%get-tc))
+(define (%oneshot-park-on-sched! ctx raw-k os)
+  (let* ((tc (%get-tc))
          (fk (%alloc-fk! ctx raw-k tc #f)))
     (%nursery-flush! ctx)
     (if tc (%set-tc! #f))
@@ -591,6 +596,11 @@
          (%free-fk! ctx fk)
          (if tc (%set-tc! tc))
          (%return-oneshot! raw-k %CH-RETRY))))))
+
+(define (%oneshot-park-cont! raw-k os)
+  (let ((ctx (%current-wctx)))
+    (##continuation-graft-no-winding
+     (%wctx-sched-k ctx) %oneshot-park-on-sched! ctx raw-k os)))
 
 ;; Lock-free select registration CAS(0 -> 3 -> 9): publishes 4-state select
 ;; entry in slot[1] with seq_cst visibility so concurrent send!/close! wakes it.
@@ -838,8 +848,9 @@
 
 ;; Dekker timed park continuation: arms timer first, transitions 0->3->4, then
 ;; re-checks tstate with seq_cst fence so early timer firing is never lost.
-(define (%oneshot-park-timeout-cont! raw-k os info)
-  (let* ((ctx (%current-wctx))
+(define (%oneshot-park-timeout-on-sched! ctx raw-k args)
+  (let* ((os (car args))
+         (info (cdr args))
          (tc (%get-tc))
          (fk (%alloc-fk! ctx raw-k tc #f))
          (deadline (vector-ref info 0))
@@ -881,6 +892,11 @@
            (%free-fk! ctx fk)
            (if tc (%set-tc! tc))
            (%return-oneshot! raw-k %CH-RETRY)))))))
+
+(define (%oneshot-park-timeout-cont! raw-k os info)
+  (let ((ctx (%current-wctx)))
+    (##continuation-graft-no-winding
+     (%wctx-sched-k ctx) %oneshot-park-timeout-on-sched! ctx raw-k (cons os info))))
 
 (define (fiber-oneshot-recv-timeout! os timeout-secs #!optional (timeout-val #f))
   (if (not (fiber-oneshot? os))

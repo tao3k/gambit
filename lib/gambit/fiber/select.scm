@@ -503,24 +503,28 @@
    #!void))
 
 ;; Continuation receiver for lock-free single-select-waiter ch4 park.
+;; Runs with interrupts disabled so a fallback switch after publication grafts
+;; onto sched-k with zero ___POLL/GC on raw-k's stack (no dangling break-link).
 (define (%select-ch4-fast-park-cont! raw-k ctx entry c0 c1 c2 c3)
+  (##declare (not interrupts-enabled))
   (let ((res (%select-ch4-park-and-pop-c! ctx entry raw-k c0 c1 c2 c3)))
     (cond
-      ((fx= res 1) (%sched-switch-next! ctx))
+      ((fx= res 1)
+       (##continuation-graft-no-winding (%wctx-sched-k ctx) %sched-switch-next! ctx))
       ((fx= res 2) (%return-oneshot! raw-k 'aborted))
-      ((fx= res 5)
-       (%nursery-flush! ctx)
-       (let ((res2 (%select-ch4-park-and-pop-c! ctx entry raw-k c0 c1 c2 c3)))
-         (cond
-           ((fx= res2 1) (%sched-switch-next! ctx))
-           ((fx= res2 2) (%return-oneshot! raw-k 'aborted))
-           (else (%return-oneshot! raw-k 'fallback)))))
       (else (%return-oneshot! raw-k 'fallback)))))
 
 ;; Direct zero-list 4-state Dekker park continuation for 2..4 verified open
 ;; bounded fiber-channels (fallback when tc != #f or concurrent select occupies sel-rxf).
-(define (%select-ch4-park-cont! raw-k entry c0 c1 c2 c3 d1 d2 d3)
-  (let* ((ctx (%current-wctx))
+(define (%select-ch4-park-on-sched! ctx raw-k args)
+  (let* ((entry (vector-ref args 0))
+         (c0 (vector-ref args 1))
+         (c1 (vector-ref args 2))
+         (c2 (vector-ref args 3))
+         (c3 (vector-ref args 4))
+         (d1 (vector-ref args 5))
+         (d2 (vector-ref args 6))
+         (d3 (vector-ref args 7))
          (tc (%get-tc))
          (fk (%alloc-fk! ctx raw-k tc #f))
          (state (car entry)))
@@ -562,6 +566,12 @@
                                   (if (fx= (%fxatom-cas-seq! state 0 1) 0)
                                       (%sched-switch-next! ctx)
                                       (abort-prefix 4))))))))))))))
+
+(define (%select-ch4-park-cont! raw-k entry c0 c1 c2 c3 d1 d2 d3)
+  (let ((ctx (%current-wctx)))
+    (##continuation-graft-no-winding
+     (%wctx-sched-k ctx) %select-ch4-park-on-sched! ctx raw-k
+     (vector entry c0 c1 c2 c3 d1 d2 d3))))
 
 ;; Direct zero-spinlock fast-park loop for 2..4 verified bounded fiber-channel
 ;; recv arms after `%select-poll-ch4!` returns -2 (all open & empty).
@@ -1206,8 +1216,9 @@
 
 ;; Unbuffered (cap == 0) direct timed send park continuation:
 ;; entry = #(est fk #f val); on handoff returns #t, on close returns %CH-RETRY, on timeout #f.
-(define (%ch-unbuf-park-send-timeout-cont! raw-k ch info)
-  (let* ((ctx (%current-wctx))
+(define (%ch-unbuf-park-send-timeout-on-sched! ctx raw-k args)
+  (let* ((ch (car args))
+         (info (cdr args))
          (tc (%get-tc))
          (fk (%alloc-fk! ctx raw-k tc #f))
          (val (vector-ref info 0))
@@ -1282,10 +1293,16 @@
                           (if (eq? (vector-ref entry 3) %CH-RETRY) %CH-RETRY #t)
                           #f))))))))))
 
+(define (%ch-unbuf-park-send-timeout-cont! raw-k ch info)
+  (let ((ctx (%current-wctx)))
+    (##continuation-graft-no-winding
+     (%wctx-sched-k ctx) %ch-unbuf-park-send-timeout-on-sched! ctx raw-k (cons ch info))))
+
 ;; Unbuffered (cap == 0) direct timed recv park continuation:
 ;; entry = #(est fk %CH-EMPTY #f); on handoff returns payload, on close #!eof, on timeout %CH-EMPTY.
-(define (%ch-unbuf-park-recv-timeout-cont! raw-k ch info)
-  (let* ((ctx (%current-wctx))
+(define (%ch-unbuf-park-recv-timeout-on-sched! ctx raw-k args)
+  (let* ((ch (car args))
+         (info (cdr args))
          (tc (%get-tc))
          (fk (%alloc-fk! ctx raw-k tc #f))
          (entry (vector-ref info 0))
@@ -1361,8 +1378,14 @@
                             (if (eq? v %CH-RETRY) #!eof v))
                           %CH-EMPTY))))))))))
 
-(define (%ch-single-park-timeout-cont! raw-k ch info)
-  (let* ((ctx (%current-wctx))
+(define (%ch-unbuf-park-recv-timeout-cont! raw-k ch info)
+  (let ((ctx (%current-wctx)))
+    (##continuation-graft-no-winding
+     (%wctx-sched-k ctx) %ch-unbuf-park-recv-timeout-on-sched! ctx raw-k (cons ch info))))
+
+(define (%ch-single-park-timeout-on-sched! ctx raw-k args)
+  (let* ((ch (car args))
+         (info (cdr args))
          (tc (%get-tc))
          (fk (%alloc-fk! ctx raw-k tc #f))
          (send? (vector-ref info 0))
@@ -1410,14 +1433,21 @@
                   (if tc (%set-tc! tc))
                   (%return-oneshot! raw-k 'aborted))))))))
 
+(define (%ch-single-park-timeout-cont! raw-k ch info)
+  (let ((ctx (%current-wctx)))
+    (##continuation-graft-no-winding
+     (%wctx-sched-k ctx) %ch-single-park-timeout-on-sched! ctx raw-k (cons ch info))))
+
 ;; Multi-channel Dekker park continuation (4-state protocol):
 ;;   0 = REGISTERING  (registering across channels; wakers transition 0 -> 3 without waking fk)
 ;;   1 = PARKED       (all registrations complete; wakers CAS 1 -> 2 and call %wake-fk!)
 ;;   2 = CLAIMED      (fk woken exactly once)
 ;;   3 = EARLY_SIGNAL (signaled during registration; this fiber aborts & unregisters cleanly)
 ;; `park-info` is either #f (no timeout, no I/O) or #(deadline tnode io-gens).
-(define (%select-park-cont! raw-k regs entry park-info)
-  (let* ((ctx (%current-wctx))
+(define (%select-park-on-sched! ctx raw-k args)
+  (let* ((regs (vector-ref args 0))
+         (entry (vector-ref args 1))
+         (park-info (vector-ref args 2))
          (tc (%get-tc))
          (fk (%alloc-fk! ctx raw-k tc #f))
          (state (car entry))
@@ -1486,6 +1516,12 @@
                  (%return-oneshot! raw-k 'aborted))
                 (else
                  (rchk (cdr rs))))))))))
+
+(define (%select-park-cont! raw-k regs entry park-info)
+  (let ((ctx (%current-wctx)))
+    (##continuation-graft-no-winding
+     (%wctx-sched-k ctx) %select-park-on-sched! ctx raw-k
+     (vector regs entry park-info))))
 
 ;; Fair rotating non-blocking poll across ops vector of length n (0 <= start < n).
 ;; When `io-gens` is non-#f, snapshots each TCP endpoint's C-slab readiness epoch

@@ -1051,25 +1051,33 @@
     ctx send-ch val recv-ch raw-k)
    0))
 
+(define (%send-recv-direct-retry! ctx raw-k)
+  (let ((rk (%wctx-picked-n ctx)))
+    (%wctx-picked-n-set! ctx #f)
+    (%wake-fk! rk)
+    (%return-oneshot! raw-k %CH-RETRY)))
+
+(define (%send-recv-direct-finish-on-sched! ctx res val)
+  (let ((w (%wctx-picked-n ctx)))
+    (if w
+        (begin
+          (%wctx-picked-n-set! ctx #f)
+          (%fk-val-set! w %CH-RETRY)
+          (%wake-fk! w)))
+    (%return-oneshot! res val)))
+
 (define (%send-recv-direct-cont! raw-k send-ch val recv-ch)
+  (##declare (not interrupts-enabled))
   (let* ((ctx (%carrier-wctx))
          (res (%ch-send-recv-direct-c! ctx send-ch val recv-ch raw-k)))
     (cond
       ((eq? res 0)
        (%return-oneshot! raw-k %CH-EXCHANGE-FALLBACK))
       ((eq? res 1)
-       (let ((rk (%wctx-picked-n ctx)))
-         (%wctx-picked-n-set! ctx #f)
-         (%wake-fk! rk)
-         (%return-oneshot! raw-k %CH-RETRY)))
+       (%send-recv-direct-retry! ctx raw-k))
       (else
-       (let ((w (%wctx-picked-n ctx)))
-         (if w
-             (begin
-               (%wctx-picked-n-set! ctx #f)
-               (%fk-val-set! w %CH-RETRY)
-               (%wake-fk! w)))
-         (%return-oneshot! res val))))))
+       (##continuation-graft-no-winding
+        (%wctx-sched-k ctx) %send-recv-direct-finish-on-sched! ctx res val)))))
 
 (define (fiber-send-recv! send-ch val recv-ch)
   (if (not (fiber-channel? send-ch))

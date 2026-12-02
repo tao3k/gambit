@@ -342,41 +342,46 @@
                       (%parker-wake-n! (%wctx-sched ctx) surplus)))))))))
 
 ;; Sharded blocking driver park called from %worker-dispatch when a carrier
-;; goes idle. Claims the carrier's home shard (or any free sibling shard) and
-;; blocks in kevent/epoll_wait inside ___BEGIN_BLOCKING_FFI. Returns #t if a
-;; shard was acquired, #f if all shards are already owned (caller uses parker).
+;; goes idle. Yields to any ready green thread on the same VM processor
+;; (e.g. a caller woken from fiber-runtime-block-on/join!) BEFORE claiming a
+;; shard lease and entering blocking kevent/epoll_wait inside ___BEGIN_BLOCKING_FFI.
+;; Returns #t if work/quiescence appeared or a shard was acquired, #f if all
+;; shards are already owned (caller uses parker).
 (define (%io-park-and-poll-driver! ior ctx sched)
-  (let* ((pvec (%ior-ptr-vec ior))
-         (wid (%wctx-wid ctx))
-         (si (%io-c-try-acquire-driver! pvec wid)))
-    (if (fx>= si 0)
-        (if (or (%sched-check-quiescent-or-exit! sched) (%sched-any-work-visible? sched))
-            (begin
-              (%io-c-abort-driver! pvec si)
-              #t)
-            (let ((wait-us (%timer-earliest-wait-us sched 2000)))
-              (if (fx= wait-us 0)
-                  (begin
-                    (%io-c-abort-driver! pvec si)
-                    (%timer-poll-all-due! sched)
-                    #t)
-                  (let* ((buf (##vector-ref (%ior-poll-bufs ior) wid))
-                         (nev (%io-c-wait-driver-ffi! (u64vector-ref pvec 0) si wait-us)))
-                    (%io-c-finish-driver! pvec si buf nev)
-                    (if (fx> nev 0)
-                        (let lp ((i 0) (woken 0))
-                          (if (fx< i nev)
-                              (lp (fx+ i 1)
-                                  (fx+ woken (%io-dispatch-fd-event!
-                                              ior ctx
-                                              (s32vector-ref buf i)
-                                              (s32vector-ref buf (fx+ i %IO-EVENT-BATCH)))))
-                              (if (fx> woken 1)
-                                  (%parker-wake-n! sched (fx- woken 1))))))
-                    (if (%sched-timer sched)
-                        (%timer-poll-all-due! sched))
-                    #t))))
-        #f)))
+  (thread-yield!)
+  (if (or (%sched-check-quiescent-or-exit! sched) (%sched-any-work-visible? sched))
+      #t
+      (let* ((pvec (%ior-ptr-vec ior))
+             (wid (%wctx-wid ctx))
+             (si (%io-c-try-acquire-driver! pvec wid)))
+        (if (fx>= si 0)
+            (if (or (%sched-check-quiescent-or-exit! sched) (%sched-any-work-visible? sched))
+                (begin
+                  (%io-c-abort-driver! pvec si)
+                  #t)
+                (let ((wait-us (%timer-earliest-wait-us sched 2000)))
+                  (if (fx= wait-us 0)
+                      (begin
+                        (%io-c-abort-driver! pvec si)
+                        (%timer-poll-all-due! sched)
+                        #t)
+                      (let* ((buf (##vector-ref (%ior-poll-bufs ior) wid))
+                             (nev (%io-c-wait-driver-ffi! (u64vector-ref pvec 0) si wait-us)))
+                        (%io-c-finish-driver! pvec si buf nev)
+                        (if (fx> nev 0)
+                            (let lp ((i 0) (woken 0))
+                              (if (fx< i nev)
+                                  (lp (fx+ i 1)
+                                      (fx+ woken (%io-dispatch-fd-event!
+                                                  ior ctx
+                                                  (s32vector-ref buf i)
+                                                  (s32vector-ref buf (fx+ i %IO-EVENT-BATCH)))))
+                                  (if (fx> woken 1)
+                                      (%parker-wake-n! sched (fx- woken 1))))))
+                        (if (%sched-timer sched)
+                            (%timer-poll-all-due! sched))
+                        #t))))
+            #f))))
 
 (define (%sched-ensure-io-reactor! sched)
   (let ((existing (%sched-io sched)))

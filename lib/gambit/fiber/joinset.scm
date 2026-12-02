@@ -327,9 +327,8 @@
               (raise (cdr res))))
         empty-val)))
 
-(define (%fjs-park-cont! raw-k js)
-  (let* ((ctx (%current-wctx))
-         (tc (%get-tc))
+(define (%fjs-park-on-sched! ctx raw-k js)
+  (let* ((tc (%get-tc))
          (fk (%alloc-fk! ctx raw-k tc #f))
          (lock (%fjs-lock js))
          (popped #f)
@@ -361,8 +360,14 @@
           (if tc (%set-tc! tc))
           (%return-oneshot! raw-k (if empty? 'empty (cons 'res (car popped))))))))
 
-(define (%fjs-park-timeout-cont! raw-k js info)
-  (let* ((ctx (%current-wctx))
+(define (%fjs-park-cont! raw-k js)
+  (let ((ctx (%current-wctx)))
+    (##continuation-graft-no-winding
+     (%wctx-sched-k ctx) %fjs-park-on-sched! ctx raw-k js)))
+
+(define (%fjs-park-timeout-on-sched! ctx raw-k args)
+  (let* ((js (car args))
+         (info (cdr args))
          (tc (%get-tc))
          (fk (%alloc-fk! ctx raw-k tc #f))
          (entry (vector-ref info 0))
@@ -411,6 +416,11 @@
                   (%free-fk! ctx fk)
                   (if tc (%set-tc! tc))
                   (%return-oneshot! raw-k (if (fx= prev 3) #t 'timeout)))))))))
+
+(define (%fjs-park-timeout-cont! raw-k js info)
+  (let ((ctx (%current-wctx)))
+    (##continuation-graft-no-winding
+     (%wctx-sched-k ctx) %fjs-park-timeout-on-sched! ctx raw-k (cons js info))))
 
 (define (fiber-join-set-join-next! js #!optional (done-val #!eof))
   (if (not (fiber-join-set? js))

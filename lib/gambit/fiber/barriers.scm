@@ -111,9 +111,8 @@
           (%fk-val-set! wake-fk (vector-ref entry 2))
           (%wake-fk! wake-fk)))))
 
-(define (%bar-park-cont! raw-k bar)
-  (let* ((ctx (%current-wctx))
-         (tc (%get-tc))
+(define (%bar-park-on-sched! ctx raw-k bar)
+  (let* ((tc (%get-tc))
          (fk (%alloc-fk! ctx raw-k tc #f))
          (lock (%fbar-lock bar))
          (rem-box (%fbar-remaining bar))
@@ -140,8 +139,14 @@
             (%spin-unlock! lock)
             (%sched-switch-next! ctx))))))
 
-(define (%bar-park-timeout-cont! raw-k bar info)
-  (let* ((ctx (%current-wctx))
+(define (%bar-park-cont! raw-k bar)
+  (let ((ctx (%current-wctx)))
+    (##continuation-graft-no-winding
+     (%wctx-sched-k ctx) %bar-park-on-sched! ctx raw-k bar)))
+
+(define (%bar-park-timeout-on-sched! ctx raw-k args)
+  (let* ((bar (car args))
+         (info (cdr args))
          (tc (%get-tc))
          (fk (%alloc-fk! ctx raw-k tc #f))
          (entry (vector-ref info 0))
@@ -187,6 +192,11 @@
                   (%free-fk! ctx fk)
                   (if tc (%set-tc! tc))
                   (%return-oneshot! raw-k (if (fx= prev 3) #f 'timeout)))))))))
+
+(define (%bar-park-timeout-cont! raw-k bar info)
+  (let ((ctx (%current-wctx)))
+    (##continuation-graft-no-winding
+     (%wctx-sched-k ctx) %bar-park-timeout-on-sched! ctx raw-k (cons bar info))))
 
 (define (fiber-barrier-wait! bar)
   (if (not (fiber-barrier? bar))
@@ -449,8 +459,10 @@
                (loop)))
           (else #f))))))
 
-(define (%cv-wait-park-cont! raw-k cv mtx info)
-  (let* ((ctx (%current-wctx))
+(define (%cv-wait-park-on-sched! ctx raw-k args)
+  (let* ((cv (vector-ref args 0))
+         (mtx (vector-ref args 1))
+         (info (vector-ref args 2))
          (tc (%get-tc))
          (fk (%alloc-fk! ctx raw-k tc #f))
          (entry (car info))
@@ -477,6 +489,11 @@
             (%free-fk! ctx fk)
             (if tc (%set-tc! tc))
             (##continuation-return raw-k (fx= prev 3)))))))
+
+(define (%cv-wait-park-cont! raw-k cv mtx info)
+  (let ((ctx (%current-wctx)))
+    (##continuation-graft-no-winding
+     (%wctx-sched-k ctx) %cv-wait-park-on-sched! ctx raw-k (vector cv mtx info))))
 
 ;; Atomically release `mtx`, park on `cv` until signaled/broadcast (or optional
 ;; relative `timeout-secs` expires), and re-acquire `mtx` before returning.
@@ -672,8 +689,9 @@
         (else (lp (cdr cur) cur))))
     (%spin-unlock! lock)))
 
-(define (%once-park-timeout-cont! raw-k once info)
-  (let* ((ctx (%current-wctx))
+(define (%once-park-timeout-on-sched! ctx raw-k args)
+  (let* ((once (car args))
+         (info (cdr args))
          (tc (%get-tc))
          (fk (%alloc-fk! ctx raw-k tc #f))
          (entry (vector-ref info 0))
@@ -719,9 +737,13 @@
                   (if tc (%set-tc! tc))
                   (%return-oneshot! raw-k (if (fx= prev 3) 'retry 'timeout)))))))))
 
-(define (%once-park-cont! raw-k once)
-  (let* ((ctx (%current-wctx))
-         (tc (%get-tc))
+(define (%once-park-timeout-cont! raw-k once info)
+  (let ((ctx (%current-wctx)))
+    (##continuation-graft-no-winding
+     (%wctx-sched-k ctx) %once-park-timeout-on-sched! ctx raw-k (cons once info))))
+
+(define (%once-park-on-sched! ctx raw-k once)
+  (let* ((tc (%get-tc))
          (fk (%alloc-fk! ctx raw-k tc #f))
          (state (%fonce-state once))
          (lock (%fonce-lock once))
@@ -750,6 +772,11 @@
           (%free-fk! ctx fk)
           (if tc (%set-tc! tc))
           (%return-oneshot! raw-k 'retry)))))
+
+(define (%once-park-cont! raw-k once)
+  (let ((ctx (%current-wctx)))
+    (##continuation-graft-no-winding
+     (%wctx-sched-k ctx) %once-park-on-sched! ctx raw-k once)))
 
 (define (fiber-once-call! once thunk)
   (if (not (fiber-once? once))
@@ -967,9 +994,8 @@
             #t)
           #f)))
 
-(define (%flatch-park-cont! raw-k latch)
-  (let* ((ctx (%current-wctx))
-         (tc (%get-tc))
+(define (%flatch-park-on-sched! ctx raw-k latch)
+  (let* ((tc (%get-tc))
          (fk (%alloc-fk! ctx raw-k tc #f))
          (lock (%flatch-lock latch))
          (cnt (%flatch-count latch))
@@ -994,8 +1020,14 @@
           (if tc (%set-tc! tc))
           (%return-oneshot! raw-k done?)))))
 
-(define (%flatch-park-timeout-cont! raw-k latch info)
-  (let* ((ctx (%current-wctx))
+(define (%flatch-park-cont! raw-k latch)
+  (let ((ctx (%current-wctx)))
+    (##continuation-graft-no-winding
+     (%wctx-sched-k ctx) %flatch-park-on-sched! ctx raw-k latch)))
+
+(define (%flatch-park-timeout-on-sched! ctx raw-k args)
+  (let* ((latch (car args))
+         (info (cdr args))
          (tc (%get-tc))
          (fk (%alloc-fk! ctx raw-k tc #f))
          (entry (vector-ref info 0))
@@ -1041,6 +1073,11 @@
                   (%free-fk! ctx fk)
                   (if tc (%set-tc! tc))
                   (%return-oneshot! raw-k (fx= prev 3)))))))))
+
+(define (%flatch-park-timeout-cont! raw-k latch info)
+  (let ((ctx (%current-wctx)))
+    (##continuation-graft-no-winding
+     (%wctx-sched-k ctx) %flatch-park-timeout-on-sched! ctx raw-k (cons latch info))))
 
 (define (fiber-latch-wait! latch)
   (if (not (fiber-latch? latch))

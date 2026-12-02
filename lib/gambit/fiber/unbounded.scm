@@ -275,9 +275,8 @@
               #!eof
               default)))))
 
-(define (%uch-park-recv-cont! raw-k ch)
-  (let* ((ctx (%current-wctx))
-         (tc (%get-tc))
+(define (%uch-park-recv-on-sched! ctx raw-k ch)
+  (let* ((tc (%get-tc))
          (fk (%alloc-fk! ctx raw-k tc %UCH-RETRY))
          (lock (%uch-rx-lock ch))
          (st (%uch-state ch))
@@ -319,6 +318,11 @@
           (if tc (%set-tc! tc))
           (%return-oneshot! raw-k direct-val)))))
 
+(define (%uch-park-recv-cont! raw-k ch)
+  (let ((ctx (%current-wctx)))
+    (##continuation-graft-no-winding
+     (%wctx-sched-k ctx) %uch-park-recv-on-sched! ctx raw-k ch)))
+
 (define (fiber-unbounded-recv! ch)
   (if (not (fiber-unbounded-channel? ch))
       (error "fiber-unbounded-recv!: expected fiber-unbounded-channel" ch))
@@ -340,8 +344,9 @@
                         (thread-yield!)
                         (loop))))))))))
 
-(define (%uch-park-recv-timeout-cont! raw-k ch info)
-  (let* ((ctx (%current-wctx))
+(define (%uch-park-recv-timeout-on-sched! ctx raw-k args)
+  (let* ((ch (car args))
+         (info (cdr args))
          (tc (%get-tc))
          (fk (%alloc-fk! ctx raw-k tc %UCH-RETRY))
          (entry (vector-ref info 0))
@@ -400,6 +405,11 @@
                   (%free-fk! ctx fk)
                   (if tc (%set-tc! tc))
                   (%return-oneshot! raw-k (if (fx= prev 3) %UCH-RETRY %UCH-TIMEOUT)))))))))
+
+(define (%uch-park-recv-timeout-cont! raw-k ch info)
+  (let ((ctx (%current-wctx)))
+    (##continuation-graft-no-winding
+     (%wctx-sched-k ctx) %uch-park-recv-timeout-on-sched! ctx raw-k (cons ch info))))
 
 (define (fiber-unbounded-recv-timeout! ch timeout-secs #!optional (timeout-val #f))
   (if (not (fiber-unbounded-channel? ch))
@@ -525,8 +535,9 @@
 ;; recheck under rx-lock into vec[start..start+lim-1], returning a positive
 ;; fixnum count on direct dequeue, #!eof if closed and drained, or %UCH-RETRY
 ;; when woken after parking.
-(define (%uch-park-recv-batch-cont! raw-k ch info)
-  (let* ((ctx (%current-wctx))
+(define (%uch-park-recv-batch-on-sched! ctx raw-k args)
+  (let* ((ch (car args))
+         (info (cdr args))
          (tc (%get-tc))
          (fk (%alloc-fk! ctx raw-k tc %UCH-RETRY))
          (vec (vector-ref info 0))
@@ -571,6 +582,11 @@
           (%free-fk! ctx fk)
           (if tc (%set-tc! tc))
           (%return-oneshot! raw-k direct-res)))))
+
+(define (%uch-park-recv-batch-cont! raw-k ch info)
+  (let ((ctx (%current-wctx)))
+    (##continuation-graft-no-winding
+     (%wctx-sched-k ctx) %uch-park-recv-batch-on-sched! ctx raw-k (cons ch info))))
 
 ;; Blocking batched receive into `vec` starting at `start`: drains 1..lim items
 ;; in one amortized lock-free batch, parking only when empty. Returns fixnum
@@ -617,8 +633,9 @@
                                 (loop)))))))))))))
 
 ;; Timed blocking batched receive park helper using the 5-state timed entry.
-(define (%uch-park-recv-batch-timeout-cont! raw-k ch info)
-  (let* ((ctx (%current-wctx))
+(define (%uch-park-recv-batch-timeout-on-sched! ctx raw-k args)
+  (let* ((ch (car args))
+         (info (cdr args))
          (tc (%get-tc))
          (fk (%alloc-fk! ctx raw-k tc %UCH-RETRY))
          (entry (vector-ref info 0))
@@ -680,6 +697,11 @@
                   (%free-fk! ctx fk)
                   (if tc (%set-tc! tc))
                   (%return-oneshot! raw-k (if (fx= prev 3) %UCH-RETRY %UCH-TIMEOUT)))))))))
+
+(define (%uch-park-recv-batch-timeout-cont! raw-k ch info)
+  (let ((ctx (%current-wctx)))
+    (##continuation-graft-no-winding
+     (%wctx-sched-k ctx) %uch-park-recv-batch-timeout-on-sched! ctx raw-k (cons ch info))))
 
 ;; Timed blocking batched receive into `vec` starting at `start`.
 ;; Returns positive fixnum count (or 0 when lim == 0 and open), #!eof iff closed

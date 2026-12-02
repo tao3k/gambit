@@ -945,9 +945,8 @@
               (loop (if (pair? kids) (append kids rest) rest))))))
   #!void)
 
-(define (%fctok-park-cont! raw-k tok)
-  (let* ((ctx (%current-wctx))
-         (tc (%get-tc))
+(define (%fctok-park-on-sched! ctx raw-k tok)
+  (let* ((tc (%get-tc))
          (fk (%alloc-fk! ctx raw-k tc #f))
          (lock (%fctok-lock tok))
          (canc (%fctok-cancelled tok))
@@ -972,8 +971,14 @@
           (if tc (%set-tc! tc))
           (%return-oneshot! raw-k done?)))))
 
-(define (%fctok-park-timeout-cont! raw-k tok info)
-  (let* ((ctx (%current-wctx))
+(define (%fctok-park-cont! raw-k tok)
+  (let ((ctx (%current-wctx)))
+    (##continuation-graft-no-winding
+     (%wctx-sched-k ctx) %fctok-park-on-sched! ctx raw-k tok)))
+
+(define (%fctok-park-timeout-on-sched! ctx raw-k args)
+  (let* ((tok (car args))
+         (info (cdr args))
          (tc (%get-tc))
          (fk (%alloc-fk! ctx raw-k tc #f))
          (entry (vector-ref info 0))
@@ -1019,6 +1024,11 @@
                   (%free-fk! ctx fk)
                   (if tc (%set-tc! tc))
                   (%return-oneshot! raw-k (fx= prev 3)))))))))
+
+(define (%fctok-park-timeout-cont! raw-k tok info)
+  (let ((ctx (%current-wctx)))
+    (##continuation-graft-no-winding
+     (%wctx-sched-k ctx) %fctok-park-timeout-on-sched! ctx raw-k (cons tok info))))
 
 (define (fiber-cancel-token-wait! tok #!optional (timeout-secs #f) (timeout-val #f))
   (if (not (fiber-cancel-token? tok))
