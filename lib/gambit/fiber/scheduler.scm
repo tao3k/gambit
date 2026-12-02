@@ -296,65 +296,7 @@
                ___WORD *___nf = ___BODY_AS(___next_task, ___tSTRUCTURE);
                ___SCMOBJ ___fk_type = ___BODY_AS(___ARG3, ___tSTRUCTURE)[0];
                if (___nf[0] == ___fk_type && ___nf[2] == ___FAL) {
-                 ___SCMOBJ ___nk = ___nf[1];
-                 ___SCMOBJ ___nval = ___nf[3];
-                 ___WORD ___plen = ___INT(___ctx_f[11]);
-                 ___SCMOBJ ___phead = ___ctx_f[10];
-                 ___UWORD ___nlo = ___CAST(___UWORD, ___ps->mem.alloc_heap_start_);
-                 ___UWORD ___nhi = ___CAST(___UWORD, ___ps->mem.alloc_heap_limit_);
-                 int ___recycled = (___plen < 64 &&
-                                    (___CAST(___UWORD, ___nf) - ___nlo) < (___nhi - ___nlo));
-                 if (___EXPECT_FALSE(___ps->mem.satb_active_ != 0)) {
-                   ___GC_WRITE_BARRIER(___ps, ___next_task, &___nf[1], ___FAL);
-                   ___GC_WRITE_BARRIER(___ps, ___next_task, &___nf[3], ___FAL);
-                 }
-                 ___WORD_STORE_RELAXED(&___nf[1], ___FAL);
-                 ___WORD_STORE_RELAXED(&___nf[3], ___FAL);
-                 if (___recycled) {
-                   if (___phead != ___FAL) {
-                     ___WORD *___phf = ___BODY_AS(___phead, ___tSTRUCTURE);
-                     if (___CAST(___UWORD, ___phf) - ___nlo >= ___nhi - ___nlo) {
-                       ___phead = ___FAL;
-                       ___plen = 0;
-                     }
-                   }
-                   if (___EXPECT_FALSE(___ps->mem.satb_active_ != 0)) {
-                     ___GC_WRITE_BARRIER(___ps, ___next_task, &___nf[4], ___phead);
-                   }
-                   ___WORD_STORE_RELAXED(&___nf[4], ___phead);
-                   ___GC_WRITE_BARRIER(___ps, ___ARG1, &___ctx_f[10], ___next_task);
-                   ___WORD_STORE_RELAXED(&___ctx_f[10], ___next_task);
-                   ___ctx_f[11] = ___FIX(___plen + 1);
-                 }
-                 {
-                   ___WORD ___ra;
-                   ___WORD *___new_fp;
-                   if (___EXT(___try_return_oneshot_fiber_cont)(___ps, ___nk, &___ra, &___new_fp)) {
-                     ___SET_FP(___new_fp)
-                     ___SET_R1(___nval)
-#if ___NB_GVM_REGS > 2
-                     ___SET_R2(___FIX(0L))
-#endif
-#if ___NB_GVM_REGS > 3
-                     ___SET_R3(___FIX(0L))
-#endif
-#if ___NB_GVM_REGS > 4
-                     ___SET_R4(___FIX(0L))
-#endif
-                     ___JUMPEXTPRM(___NOTHING, ___ra)
-                   }
-                 }
-                 if (___recycled) {
-                   ___GC_WRITE_BARRIER(___ps, ___ARG1, &___ctx_f[10], ___phead);
-                   ___WORD_STORE_RELAXED(&___ctx_f[10], ___phead);
-                   ___ctx_f[11] = ___FIX(___plen);
-                 }
-                 ___GC_WRITE_BARRIER(___ps, ___next_task, &___nf[1], ___nk);
-                 ___WORD_STORE_RELAXED(&___nf[1], ___nk);
-                 ___GC_WRITE_BARRIER(___ps, ___next_task, &___nf[3], ___nval);
-                 ___WORD_STORE_RELAXED(&___nf[3], ___nval);
-                 ___GC_WRITE_BARRIER(___ps, ___next_task, &___nf[4], ___FAL);
-                 ___WORD_STORE_RELAXED(&___nf[4], ___FAL);
+                 FIBER_FK_RECYCLE_AND_TRY_ONESHOT_RETURN(___ps, ___ARG1, ___ctx_f, ___next_task, ___nf);
                }
              }
              ___GC_WRITE_BARRIER(___ps, ___ARG1, &___ctx_f[16], ___picked_n);

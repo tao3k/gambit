@@ -167,9 +167,7 @@
               ___RESULT = ___FAL;
             } else {
               ___WORD *___fk_f = ___BODY_AS(___fk, ___tSTRUCTURE);
-              ___UWORD ___lo = ___CAST(___UWORD, ___ps->mem.alloc_heap_start_);
-              ___UWORD ___hi = ___CAST(___UWORD, ___ps->mem.alloc_heap_limit_);
-              if (___CAST(___UWORD, ___fk_f) - ___lo < ___hi - ___lo) {
+              if (!fiber_fk_pool_flush_if_mature(___ps, ___ARG1, ___ctx_f, ___fk_f)) {
                 ___SCMOBJ ___nxt = ___fk_f[4];
                 ___GC_WRITE_BARRIER(___ps, ___ARG1, &___ctx_f[10], ___nxt);
                 ___WORD_STORE_RELAXED(&___ctx_f[10], ___nxt);
@@ -186,11 +184,6 @@
                 ___WORD_STORE_RELAXED(&___fk_f[4], ___FAL);
                 ___RESULT = ___fk;
               } else {
-                if (___EXPECT_FALSE(___ps->mem.satb_active_ != 0)) {
-                  ___GC_WRITE_BARRIER(___ps, ___ARG1, &___ctx_f[10], ___FAL);
-                }
-                ___WORD_STORE_RELAXED(&___ctx_f[10], ___FAL);
-                ___ctx_f[11] = ___FIX(0);
                 ___RESULT = ___FAL;
               }
             }"
@@ -225,14 +218,12 @@
      ___WORD_STORE_RELAXED(&___fk_f[1], ___FAL);
      ___WORD_STORE_RELAXED(&___fk_f[2], ___FAL);
      ___WORD_STORE_RELAXED(&___fk_f[3], ___FAL);
-     ___UWORD ___lo = ___CAST(___UWORD, ___ps->mem.alloc_heap_start_);
-     ___UWORD ___hi = ___CAST(___UWORD, ___ps->mem.alloc_heap_limit_);
      ___WORD ___len = ___INT(___ctx_f[11]);
-     if (___len < 64 && (___CAST(___UWORD, ___fk_f) - ___lo) < (___hi - ___lo)) {
+     if (___len < 64 && FIBER_FK_PTR_IN_NURSERY(___ps, ___fk_f)) {
        ___SCMOBJ ___head = ___ctx_f[10];
        if (___head != ___FAL) {
          ___WORD *___hf = ___BODY_AS(___head, ___tSTRUCTURE);
-         if (___CAST(___UWORD, ___hf) - ___lo >= ___hi - ___lo) {
+         if (!FIBER_FK_PTR_IN_NURSERY(___ps, ___hf)) {
            ___head = ___FAL;
            ___len = 0;
          }

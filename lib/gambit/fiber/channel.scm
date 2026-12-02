@@ -942,6 +942,7 @@
              ___gc_atomic_slot_load(___rrxf_p, 0) == ___FAL) {
            ___WORD *___rk_f = ___BODY_AS(___rk, ___tSTRUCTURE);
            if (___rk_f[5] == ___ctx_f[1] && ___rk_f[2] == ___FAL &&
+               FIBER_FK_PTR_IN_NURSERY(___ps, ___rk_f) &&
                ___gc_atomic_slot_cas(___ps, ___srxw_vec, ___srxf_p, ___rk, ___FAL, 4,
                                      ___EXT(___gc_write_barrier_slow),
                                      ___EXT(___gc_satb_barrier_val)) == ___rk) {

@@ -369,6 +369,12 @@
        ___RESULT = ___FIX(5);
        break;
      }
+     ___SCMOBJ ___fk = ___ctx_f[10];
+     ___WORD *___fk_head_f = ___BODY_AS(___fk, ___tSTRUCTURE);
+     if (fiber_fk_pool_flush_if_mature(___ps, ___ARG1, ___ctx_f, ___fk_head_f)) {
+       ___RESULT = ___FIX(5);
+       break;
+     }
      ___WORD ___ticks0 = ___INT(___ctx_f[8]);
      if ((___ticks0 & 15) == 15) {
        ___RESULT = ___FIX(5);
@@ -387,7 +393,7 @@
          break;
        }
      }
-     ___SCMOBJ ___fk_type0 = ___BODY_AS(___ctx_f[10], ___tSTRUCTURE)[0];
+     ___SCMOBJ ___fk_type0 = ___fk_head_f[0];
      ___SCMOBJ ___lifo0 = ___ctx_f[6];
      ___WORD ___str0 = ___INT(___ctx_f[7]);
      ___WORD *___dq0 = ___BODY_AS(___ctx_f[3], ___tSTRUCTURE);
@@ -412,13 +418,8 @@
        ___RESULT = ___FIX(5);
        break;
      }
-     if (___INT(___ctx_f[14]) > 0) {
-       ___RESULT = ___FIX(3);
-     } else {
-       ___SCMOBJ ___fk = ___ctx_f[10];
-       if (___fk == ___FAL) {
-         ___RESULT = ___FIX(3);
-       } else {
+     {
+       {
          ___WORD ___fdd = ___INT(___ARG4);
          ___WORD ___fd = ___fdd >> 1;
          int ___write = (int)(___fdd & 1);
@@ -591,50 +592,7 @@
                      } else {
                        ___ctx_f[7] = ___FIX(0);
                      }
-                     ___SCMOBJ ___nk = ___lf[1];
-                     ___SCMOBJ ___nval = ___lf[3];
-                     ___SCMOBJ ___phead = ___ctx_f[10];
-                     if (___EXPECT_FALSE(___satb2)) {
-                       ___GC_WRITE_BARRIER(___ps, ___next_fk, &___lf[1], ___FAL);
-                       ___GC_WRITE_BARRIER(___ps, ___next_fk, &___lf[3], ___FAL);
-                       ___GC_WRITE_BARRIER(___ps, ___next_fk, &___lf[4], ___phead);
-                     } else if (___phead != ___FAL) {
-                       ___GC_WRITE_BARRIER(___ps, ___next_fk, &___lf[4], ___phead);
-                     }
-                     ___WORD_STORE_RELAXED(&___lf[1], ___FAL);
-                     ___WORD_STORE_RELAXED(&___lf[3], ___FAL);
-                     ___WORD_STORE_RELAXED(&___lf[4], ___phead);
-                     ___GC_WRITE_BARRIER(___ps, ___ARG1, &___ctx_f[10], ___next_fk);
-                     ___WORD_STORE_RELAXED(&___ctx_f[10], ___next_fk);
-                     ___ctx_f[11] = ___FIX(___INT(___ctx_f[11]) + 1);
-                     {
-                       ___WORD ___ra;
-                       ___WORD *___new_fp;
-                       if (___EXT(___try_return_oneshot_fiber_cont)(___ps, ___nk, &___ra, &___new_fp)) {
-                         ___SET_FP(___new_fp)
-                         ___SET_R1(___nval)
-#if ___NB_GVM_REGS > 2
-                         ___SET_R2(___FIX(0L))
-#endif
-#if ___NB_GVM_REGS > 3
-                         ___SET_R3(___FIX(0L))
-#endif
-#if ___NB_GVM_REGS > 4
-                         ___SET_R4(___FIX(0L))
-#endif
-                         ___JUMPEXTPRM(___NOTHING, ___ra)
-                       }
-                     }
-                     /* Restore if oneshot return declined (put back into lifo or push onto lifo) */
-                     ___GC_WRITE_BARRIER(___ps, ___ARG1, &___ctx_f[10], ___phead);
-                     ___WORD_STORE_RELAXED(&___ctx_f[10], ___phead);
-                     ___ctx_f[11] = ___FIX(___INT(___ctx_f[11]) - 1);
-                     ___GC_WRITE_BARRIER(___ps, ___next_fk, &___lf[1], ___nk);
-                     ___WORD_STORE_RELAXED(&___lf[1], ___nk);
-                     ___GC_WRITE_BARRIER(___ps, ___next_fk, &___lf[3], ___nval);
-                     ___WORD_STORE_RELAXED(&___lf[3], ___nval);
-                     ___GC_WRITE_BARRIER(___ps, ___next_fk, &___lf[4], ___FAL);
-                     ___WORD_STORE_RELAXED(&___lf[4], ___FAL);
+                     FIBER_FK_RECYCLE_AND_TRY_ONESHOT_RETURN(___ps, ___ARG1, ___ctx_f, ___next_fk, ___lf);
                      if (___from_lifo) {
                        ___GC_WRITE_BARRIER(___ps, ___ARG1, &___ctx_f[6], ___next_fk);
                        ___WORD_STORE_RELAXED(&___ctx_f[6], ___next_fk);
@@ -663,7 +621,8 @@
   (macro-if-c-compiled
    (##c-code
     "___WORD *___ctx_f = ___BODY_AS(___ARG1, ___tSTRUCTURE);
-     if (___INT(___ctx_f[14]) > 0 || ___ctx_f[10] == ___FAL) {
+     if (___INT(___ctx_f[14]) > 0 || ___ctx_f[10] == ___FAL ||
+         fiber_fk_pool_flush_if_mature(___ps, ___ARG1, ___ctx_f, ___BODY_AS(___ctx_f[10], ___tSTRUCTURE))) {
        ___RESULT = ___FIX(3);
      } else {
        ___WORD ___fdd = ___INT(___ARG4);

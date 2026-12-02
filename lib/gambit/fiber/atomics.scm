@@ -264,6 +264,102 @@ static inline void fiber_parker_abort_wait_ptr(fiber_os_parker_t *p) {
     }
   }
 }
+
+/* Canonical nursery-only %fiber-k freelist & oneshot-return helpers.
+ * Guarantees across all carrier park/switch sites:
+ *   1. Local nursery residency [alloc_heap_start_, alloc_heap_limit_)
+ *   2. SATB-sound stale mature pool head flushing on pop and push
+ *   3. Strict freelist capacity bound (len < 64)
+ *   4. Unconditional fk[1]/fk[3] -> ___FAL clearing before oneshot stack
+ *      reclamation (even on dropped mature fk) to avoid dangling mature pointers
+ *   5. Exact rollback of pool & fk fields when ___try_return_oneshot_fiber_cont declines.
+ */
+#define FIBER_FK_PTR_IN_NURSERY(ps, ptr) \
+  ((___CAST(___UWORD, (ptr)) - ___CAST(___UWORD, (ps)->mem.alloc_heap_start_)) < \
+   (___CAST(___UWORD, (ps)->mem.alloc_heap_limit_) - ___CAST(___UWORD, (ps)->mem.alloc_heap_start_)))
+
+static inline int fiber_fk_pool_flush_if_mature(
+    ___processor_state ___ps, ___SCMOBJ ___ctx_obj, ___WORD *___ctx_f, ___WORD *___fk_ptr) {
+  if (!FIBER_FK_PTR_IN_NURSERY(___ps, ___fk_ptr)) {
+    if (___EXPECT_FALSE(___ps->mem.satb_active_ != 0)) {
+      ___GC_WRITE_BARRIER(___ps, ___ctx_obj, &___ctx_f[10], ___FAL);
+    }
+    ___WORD_STORE_RELAXED(&___ctx_f[10], ___FAL);
+    ___ctx_f[11] = ___FIX(0);
+    return 1;
+  }
+  return 0;
+}
+
+#if ___NB_GVM_REGS > 4
+#define FIBER_ZERO_EXTRA_GVM_REGS() \
+  ___SET_R2(___FIX(0L)) ___SET_R3(___FIX(0L)) ___SET_R4(___FIX(0L))
+#elif ___NB_GVM_REGS > 3
+#define FIBER_ZERO_EXTRA_GVM_REGS() \
+  ___SET_R2(___FIX(0L)) ___SET_R3(___FIX(0L))
+#elif ___NB_GVM_REGS > 2
+#define FIBER_ZERO_EXTRA_GVM_REGS() \
+  ___SET_R2(___FIX(0L))
+#else
+#define FIBER_ZERO_EXTRA_GVM_REGS()
+#endif
+
+#define FIBER_FK_RECYCLE_AND_TRY_ONESHOT_RETURN(ps, ctx_obj, ctx_f, fk_obj, fk_body) \
+  do { \
+    ___SCMOBJ ___ffk_nk = (fk_body)[1]; \
+    ___SCMOBJ ___ffk_nval = (fk_body)[3]; \
+    ___WORD ___ffk_plen = ___INT((ctx_f)[11]); \
+    ___SCMOBJ ___ffk_phead = (ctx_f)[10]; \
+    int ___ffk_satb = ((ps)->mem.satb_active_ != 0); \
+    int ___ffk_recycled = (___ffk_plen < 64 && FIBER_FK_PTR_IN_NURSERY((ps), (fk_body))); \
+    if (___EXPECT_FALSE(___ffk_satb)) { \
+      ___GC_WRITE_BARRIER((ps), (fk_obj), &(fk_body)[1], ___FAL); \
+      ___GC_WRITE_BARRIER((ps), (fk_obj), &(fk_body)[3], ___FAL); \
+    } \
+    ___WORD_STORE_RELAXED(&(fk_body)[1], ___FAL); \
+    ___WORD_STORE_RELAXED(&(fk_body)[3], ___FAL); \
+    if (___ffk_recycled) { \
+      if (___ffk_phead != ___FAL) { \
+        ___WORD *___ffk_phf = ___BODY_AS(___ffk_phead, ___tSTRUCTURE); \
+        if (!FIBER_FK_PTR_IN_NURSERY((ps), ___ffk_phf)) { \
+          ___ffk_phead = ___FAL; \
+          ___ffk_plen = 0; \
+        } \
+      } \
+      if (___EXPECT_FALSE(___ffk_satb)) { \
+        ___GC_WRITE_BARRIER((ps), (fk_obj), &(fk_body)[4], ___ffk_phead); \
+      } \
+      ___WORD_STORE_RELAXED(&(fk_body)[4], ___ffk_phead); \
+      ___GC_WRITE_BARRIER((ps), (ctx_obj), &(ctx_f)[10], (fk_obj)); \
+      ___WORD_STORE_RELAXED(&(ctx_f)[10], (fk_obj)); \
+      (ctx_f)[11] = ___FIX(___ffk_plen + 1); \
+    } \
+    { \
+      ___WORD ___ffk_ra; \
+      ___WORD *___ffk_new_fp; \
+      if (___EXT(___try_return_oneshot_fiber_cont)((ps), ___ffk_nk, &___ffk_ra, &___ffk_new_fp)) { \
+        ___SET_FP(___ffk_new_fp) \
+        ___SET_R1(___ffk_nval) \
+        FIBER_ZERO_EXTRA_GVM_REGS() \
+        ___JUMPEXTPRM(___NOTHING, ___ffk_ra) \
+      } \
+    } \
+    if (___ffk_recycled) { \
+      ___GC_WRITE_BARRIER((ps), (ctx_obj), &(ctx_f)[10], ___ffk_phead); \
+      ___WORD_STORE_RELAXED(&(ctx_f)[10], ___ffk_phead); \
+      (ctx_f)[11] = ___FIX(___ffk_plen); \
+    } \
+    ___GC_WRITE_BARRIER((ps), (fk_obj), &(fk_body)[1], ___ffk_nk); \
+    ___WORD_STORE_RELAXED(&(fk_body)[1], ___ffk_nk); \
+    if (___EXPECT_FALSE(___ffk_satb) || ___MEM_ALLOCATED(___ffk_nval)) { \
+      ___GC_WRITE_BARRIER((ps), (fk_obj), &(fk_body)[3], ___ffk_nval); \
+    } \
+    ___WORD_STORE_RELAXED(&(fk_body)[3], ___ffk_nval); \
+    if (___EXPECT_FALSE(___ffk_satb)) { \
+      ___GC_WRITE_BARRIER((ps), (fk_obj), &(fk_body)[4], ___FAL); \
+    } \
+    ___WORD_STORE_RELAXED(&(fk_body)[4], ___FAL); \
+  } while (0)
 ")
  (begin))
 

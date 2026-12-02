@@ -265,14 +265,7 @@
          ___RESULT = ___FIX(4);
        } else {
          ___WORD *___fk_f = ___BODY_AS(___fk, ___tSTRUCTURE);
-         ___UWORD ___nlo = ___CAST(___UWORD, ___ps->mem.alloc_heap_start_);
-         ___UWORD ___nhi = ___CAST(___UWORD, ___ps->mem.alloc_heap_limit_);
-         if (___CAST(___UWORD, ___fk_f) - ___nlo >= ___nhi - ___nlo) {
-           if (___EXPECT_FALSE(___ps->mem.satb_active_ != 0)) {
-             ___GC_WRITE_BARRIER(___ps, ___ARG1, &___ctx_f[10], ___FAL);
-           }
-           ___WORD_STORE_RELAXED(&___ctx_f[10], ___FAL);
-           ___ctx_f[11] = ___FIX(0);
+         if (fiber_fk_pool_flush_if_mature(___ps, ___ARG1, ___ctx_f, ___fk_f)) {
            ___RESULT = ___FIX(4);
          } else {
          ___SCMOBJ ___fk_type = ___fk_f[0];
@@ -440,64 +433,8 @@
                    ___WORD_STORE_RELAXED(&___ctx_f[6], ___FAL);
                    ___WORD_STORE_RELAXED(&___ctx_f[15], ___FAL);
                    ___ctx_f[7] = ___FIX(___streak + 1);
-                   ___SCMOBJ ___nk = ___lf[1];
-                   ___SCMOBJ ___nval = ___lf[3];
-                   ___WORD ___plen2 = ___INT(___ctx_f[11]);
-                   ___SCMOBJ ___phead = ___ctx_f[10];
-                   int ___recycled = (___plen2 < 64 &&
-                                      (___CAST(___UWORD, ___lf) - ___nlo) < (___nhi - ___nlo));
-                   if (___EXPECT_FALSE(___satb2)) {
-                     ___GC_WRITE_BARRIER(___ps, ___lifo, &___lf[1], ___FAL);
-                     ___GC_WRITE_BARRIER(___ps, ___lifo, &___lf[3], ___FAL);
-                   }
-                   ___WORD_STORE_RELAXED(&___lf[1], ___FAL);
-                   ___WORD_STORE_RELAXED(&___lf[3], ___FAL);
-                   if (___recycled) {
-                     if (___phead != ___FAL) {
-                       ___WORD *___phf = ___BODY_AS(___phead, ___tSTRUCTURE);
-                       if (___CAST(___UWORD, ___phf) - ___nlo >= ___nhi - ___nlo) {
-                         ___phead = ___FAL;
-                         ___plen2 = 0;
-                       }
-                     }
-                     if (___EXPECT_FALSE(___satb2)) {
-                       ___GC_WRITE_BARRIER(___ps, ___lifo, &___lf[4], ___phead);
-                     }
-                     ___WORD_STORE_RELAXED(&___lf[4], ___phead);
-                     ___GC_WRITE_BARRIER(___ps, ___ARG1, &___ctx_f[10], ___lifo);
-                     ___WORD_STORE_RELAXED(&___ctx_f[10], ___lifo);
-                     ___ctx_f[11] = ___FIX(___plen2 + 1);
-                   }
-                   {
-                     ___WORD ___ra;
-                     ___WORD *___new_fp;
-                     if (___EXT(___try_return_oneshot_fiber_cont)(___ps, ___nk, &___ra, &___new_fp)) {
-                       ___SET_FP(___new_fp)
-                       ___SET_R1(___nval)
-#if ___NB_GVM_REGS > 2
-                       ___SET_R2(___FIX(0L))
-#endif
-#if ___NB_GVM_REGS > 3
-                       ___SET_R3(___FIX(0L))
-#endif
-#if ___NB_GVM_REGS > 4
-                       ___SET_R4(___FIX(0L))
-#endif
-                       ___JUMPEXTPRM(___NOTHING, ___ra)
-                     }
-                   }
-                   /* Restore lifo/pool if oneshot return declined */
-                   if (___recycled) {
-                     ___GC_WRITE_BARRIER(___ps, ___ARG1, &___ctx_f[10], ___phead);
-                     ___WORD_STORE_RELAXED(&___ctx_f[10], ___phead);
-                     ___ctx_f[11] = ___FIX(___plen2);
-                   }
-                   ___GC_WRITE_BARRIER(___ps, ___lifo, &___lf[1], ___nk);
-                   ___WORD_STORE_RELAXED(&___lf[1], ___nk);
-                   ___GC_WRITE_BARRIER(___ps, ___lifo, &___lf[3], ___nval);
-                   ___WORD_STORE_RELAXED(&___lf[3], ___nval);
-                   ___GC_WRITE_BARRIER(___ps, ___lifo, &___lf[4], ___FAL);
-                   ___WORD_STORE_RELAXED(&___lf[4], ___FAL);
+                   FIBER_FK_RECYCLE_AND_TRY_ONESHOT_RETURN(___ps, ___ARG1, ___ctx_f, ___lifo, ___lf);
+                   /* Restore lifo if oneshot return declined */
                    ___GC_WRITE_BARRIER(___ps, ___ARG1, &___ctx_f[6], ___lifo);
                    ___WORD_STORE_RELAXED(&___ctx_f[6], ___lifo);
                  }
