@@ -787,6 +787,93 @@
              (test-equal #t (fiber-pool-closed? pool)))
            (rloop (fx+ round 1)))))
      workers: (max 2 (min 6 (##current-vm-processor-count))))
-    (test-equal 0 (atomic-fxbox-ref bad))))
+    (test-equal 0 (atomic-fxbox-ref bad)))
+
+  ;; --------------------------------------------------------------------------
+  ;; 27. SMP generation-aware spin barrier + timed refund stress
+  ;; --------------------------------------------------------------------------
+  (let* ((parties 6)
+         (rounds 200)
+         (bar (make-fiber-barrier parties))
+         (leaders (make-atomic-fxbox 0))
+         (followers (make-atomic-fxbox 0))
+         (bad (make-atomic-fxbox 0)))
+    (run-fibers
+     (lambda ()
+       ;; Verify timed refund still conserves participants before SMP rounds
+       (let ((b2 (make-fiber-barrier 2)))
+         (test-equal 'to (fiber-barrier-wait-timeout! b2 0.002 'to))
+         (test-equal 0 (fiber-barrier-generation b2)))
+       (with-nursery
+        (lambda (n)
+          (let sp ((p 0))
+            (when (fx< p parties)
+              (fiber-spawn
+               (lambda ()
+                 (let lp ((r 0))
+                   (when (fx< r rounds)
+                     (let ((res (fiber-barrier-wait! bar)))
+                       (cond
+                         ((eq? res #t) (atomic-fxbox+/fetch! leaders 1))
+                         ((eq? res #f) (atomic-fxbox+/fetch! followers 1))
+                         (else (atomic-fxbox+/fetch! bad 1))))
+                     (lp (fx+ r 1)))))
+               n)
+              (sp (fx+ p 1)))))))
+     workers: (max 2 (min 8 (##current-vm-processor-count))))
+    (test-equal 0 (atomic-fxbox-ref bad))
+    (test-equal rounds (fiber-barrier-generation bar))
+    (test-equal rounds (atomic-fxbox-ref leaders))
+    (test-equal (fx* rounds (fx- parties 1)) (atomic-fxbox-ref followers)))
+
+  ;; --------------------------------------------------------------------------
+  ;; 28. SMP unboxed spinlock rate-limiter & TTAS mutex/rwlock contention stress
+  ;; --------------------------------------------------------------------------
+  (let* ((rl (make-fiber-rate-limiter 1000000.0 5000))
+         (acquired (make-atomic-fxbox 0))
+         (mtx (make-fiber-mutex))
+         (m-cnt 0)
+         (rw (make-fiber-rwlock))
+         (rw-val 0)
+         (bad (make-atomic-fxbox 0)))
+    (run-fibers
+     (lambda ()
+       ;; Burst clamp & exact error check on req > burst
+       (test-equal #t (<= (fiber-rate-limiter-available-tokens rl) 5000.0))
+       (test-equal 'exceeded
+                   (with-exception-catcher
+                    (lambda (e) 'exceeded)
+                    (lambda () (fiber-rate-limiter-try-acquire! rl 5001))))
+       (with-nursery
+        (lambda (n)
+          ;; 6 workers hammering rate-limiter, mutex, and writer-fair rwlock
+          (let sp ((k 0))
+            (when (fx< k 6)
+              (fiber-spawn
+               (lambda ()
+                 (let lp ((i 0))
+                   (when (fx< i 400)
+                     (if (fiber-rate-limiter-try-acquire! rl 1)
+                         (atomic-fxbox+/fetch! acquired 1))
+                     (fiber-mutex-lock! mtx)
+                     (set! m-cnt (fx+ m-cnt 1))
+                     (fiber-mutex-unlock! mtx)
+                     (if (fx= (fxand i 7) 0)
+                         (begin
+                           (fiber-rwlock-write-lock! rw)
+                           (set! rw-val (fx+ rw-val 1))
+                           (fiber-rwlock-write-unlock! rw))
+                         (begin
+                           (fiber-rwlock-read-lock! rw)
+                           (if (fx< rw-val 0) (atomic-fxbox+/fetch! bad 1))
+                           (fiber-rwlock-read-unlock! rw)))
+                     (lp (fx+ i 1)))))
+               n)
+              (sp (fx+ k 1)))))))
+     workers: (max 2 (min 8 (##current-vm-processor-count))))
+    (test-equal 0 (atomic-fxbox-ref bad))
+    (test-equal #t (> (atomic-fxbox-ref acquired) 0))
+    (test-equal 2400 m-cnt)
+    (test-equal 300 rw-val)))
 
 ;;;============================================================================

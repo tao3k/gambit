@@ -468,6 +468,7 @@
   %fmtx-tail
   %fmtx-tail-set!
   %fmtx-try-lock-c!
+  %fmtx-spin-lock-c!
   %fmtx-unlock-fast-c!
   %fmtx-unlock-checked!
   %mtx-unlink-entry!
@@ -507,6 +508,9 @@
   %fbar-timed-q-set!
   %bar-complete-locked!
   %bar-timeout-entry!
+  %bar-arrive-spin-c!
+  %bar-park-gen-on-sched!
+  %bar-park-gen-cont!
   %bar-park-cont!
   %bar-park-timeout-cont!
   %make-fiber-condvar
@@ -556,19 +560,19 @@
   %fnot-sel-rx
   %fnot-sel-rx-set!
   %fnot-try-consume-c!
+  %fnot-spin-consume-c!
   %fnot-notify-one-fast-c!
   %fnot-claim-entry!
   %fnot-unlink!
   %fnot-park-cont!
   %make-fiber-rate-limiter
   %frl-mtx
-  %frl-rate
-  %frl-burst
-  %frl-tokens
-  %frl-tokens-set!
-  %frl-last-time
-  %frl-last-time-set!
-  %frl-refill-locked!
+  %frl-state
+  %frl-init-time-c!
+  %frl-try-acquire-c!
+  %frl-try-acquire-locked-c!
+  %frl-refill-need-locked-c!
+  %frl-available-locked-c!
   %OS-TIMEOUT
   %make-fiber-oneshot
   %fos-slot

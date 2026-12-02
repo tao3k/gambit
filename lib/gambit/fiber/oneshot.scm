@@ -48,6 +48,50 @@
     n)
    (fx= (%fxatom-cas-acq! (%fnot-state n) 1 0) 1)))
 
+;; Bounded SMP idle TTAS micro-spin for `fiber-notify-wait!` before parking:
+;; polls `state == 1` relaxed and attempts acquire CAS(1 -> 0) only when
+;; `num_workers > 1` and current worker `lifo`/`dq` are empty.
+(define (%fnot-spin-consume-c! n ctx)
+  (macro-if-c-compiled
+   (##c-code
+    "___WORD *___ctx_f = ___BODY_AS(___ARG2, ___tSTRUCTURE);
+     ___WORD *___sch_f = ___BODY_AS(___ctx_f[1], ___tSTRUCTURE);
+     ___SCMOBJ ___out = ___FAL;
+     if (___INT(___sch_f[1]) > 1 && ___ctx_f[6] == ___FAL) {
+       ___WORD *___dq_f = ___BODY_AS(___ctx_f[3], ___tSTRUCTURE);
+       ___VOLATILE ___WORD *___dh_p = ___CAST(___VOLATILE ___WORD*, ___BODY_AS(___dq_f[2], ___tVECTOR));
+       ___VOLATILE ___WORD *___dt_p = ___CAST(___VOLATILE ___WORD*, ___BODY_AS(___dq_f[3], ___tVECTOR));
+       if (___INT(___atomic_word_load(___dt_p, 0)) <= ___INT(___atomic_word_load(___dh_p, 0))) {
+         ___WORD *___nf = ___BODY_AS(___ARG1, ___tSTRUCTURE);
+         ___VOLATILE ___WORD *___p = ___CAST(___VOLATILE ___WORD*, ___BODY_AS(___nf[1], ___tVECTOR));
+         int ___sp;
+         for (___sp = 0; ___sp < 32; ___sp++) {
+           if (___atomic_word_load(___p, 0) == ___FIX(1)) {
+             if (___atomic_word_cas(___p, ___FIX(1), ___FIX(0), 1) == ___FIX(1)) {
+               ___out = ___TRU;
+               break;
+             }
+           }
+           ___WORD ___pmax = (___sp < 4) ? (((___WORD)1) << ___sp) : 16;
+           ___WORD ___i;
+           for (___i = 0; ___i < ___pmax; ___i++) {
+#if defined(__aarch64__)
+             __asm__ __volatile__(\"yield\");
+#elif defined(__x86_64__) || defined(__i386__)
+             __asm__ __volatile__(\"pause\");
+#endif
+           }
+           if (___ctx_f[6] != ___FAL ||
+               ___INT(___atomic_word_load(___dt_p, 0)) > ___INT(___atomic_word_load(___dh_p, 0))) {
+             break;
+           }
+         }
+       }
+     }
+     ___RESULT = ___out;"
+    n ctx)
+   #f))
+
 (define (%fnot-notify-one-fast-c! n)
   (macro-if-c-compiled
    (##c-code
@@ -239,19 +283,21 @@
     ((%fnot-try-consume-c! n) #t)
     ((and timeout-secs (= timeout-secs 0)) timeout-val)
     ((%worker-ctx? (%carrier-wctx))
-     (let* ((entry (cons (%make-fxatom 0) #f))
-            (timer-info (if timeout-secs (cons (+ (real-time) timeout-secs) #f) #f))
-            (info (cons entry timer-info))
-            (signaled? (##continuation-capture %fnot-park-cont! n info)))
-       (if (and timer-info (cdr timer-info))
-           (begin
-             (%timer-cancel! (cdr timer-info))
-             (set-cdr! timer-info #f)))
-       (if signaled?
-           #t
-           (begin
-             (%fnot-unlink! n entry)
-             timeout-val))))
+     (if (%fnot-spin-consume-c! n (%carrier-wctx))
+         #t
+         (let* ((entry (cons (%make-fxatom 0) #f))
+                (timer-info (if timeout-secs (cons (+ (real-time) timeout-secs) #f) #f))
+                (info (cons entry timer-info))
+                (signaled? (##continuation-capture %fnot-park-cont! n info)))
+           (if (and timer-info (cdr timer-info))
+               (begin
+                 (%timer-cancel! (cdr timer-info))
+                 (set-cdr! timer-info #f)))
+           (if signaled?
+               #t
+               (begin
+                 (%fnot-unlink! n entry)
+                 timeout-val)))))
     (else
      (let ((deadline (if timeout-secs (+ (real-time) timeout-secs) #f)))
        (let loop ()

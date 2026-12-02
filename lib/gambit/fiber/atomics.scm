@@ -28,8 +28,19 @@ extern int __ulock_wake(uint32_t operation, void *addr, uint64_t wake_value);
 #endif
 #if defined(__APPLE__) || defined(__linux__) || defined(__unix__)
 #include <sched.h>
+#include <time.h>
 #include <unistd.h>
 #endif
+
+static inline double fiber_monotonic_secs(void) {
+#if defined(CLOCK_MONOTONIC)
+  struct timespec ts;
+  clock_gettime(CLOCK_MONOTONIC, &ts);
+  return (double)ts.tv_sec + (double)ts.tv_nsec * 1e-9;
+#else
+  return (double)time(NULL);
+#endif
+}
 #if defined(__APPLE__) || defined(__FreeBSD__) || defined(__NetBSD__) || defined(__OpenBSD__)
 #include <sys/event.h>
 #ifdef EVFILT_USER

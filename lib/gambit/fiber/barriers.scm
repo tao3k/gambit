@@ -139,6 +139,121 @@
             (%spin-unlock! lock)
             (%sched-switch-next! ctx))))))
 
+;; Generation-aware SMP idle spin arrival for `fiber-barrier-wait!`:
+;; only engages when `num_workers > 1` and current worker `lifo`/`dq` are empty.
+;; Acquires `bar.lock`:
+;;   - if `remaining == 1`: unlocks and returns `-1` (caller runs leader completion)
+;;   - if `remaining > 1`: decrements `remaining` once, unlocks, spins on `gen != my_gen`
+;;     (bailing immediately if local work arrives):
+;;     * if `gen` advances during spin -> returns `-3` (follower done, zero capture!)
+;;     * if spin expires while `gen == my_gen` -> returns `my_gen >= 0` (caller parks
+;;       via `%bar-park-gen-cont!` WITHOUT decrementing `remaining` again)
+;; Returns `-2` immediately if worker is single-core or has local runnable work.
+(define (%bar-arrive-spin-c! bar ctx)
+  (macro-if-c-compiled
+   (##c-code
+    "___WORD *___ctx_f = ___BODY_AS(___ARG2, ___tSTRUCTURE);
+     ___WORD *___sch_f = ___BODY_AS(___ctx_f[1], ___tSTRUCTURE);
+     ___WORD ___out = -2;
+     if (___INT(___sch_f[1]) > 1 && ___ctx_f[6] == ___FAL) {
+       ___WORD *___dq_f = ___BODY_AS(___ctx_f[3], ___tSTRUCTURE);
+       ___VOLATILE ___WORD *___dh_p = ___CAST(___VOLATILE ___WORD*, ___BODY_AS(___dq_f[2], ___tVECTOR));
+       ___VOLATILE ___WORD *___dt_p = ___CAST(___VOLATILE ___WORD*, ___BODY_AS(___dq_f[3], ___tVECTOR));
+       if (___INT(___atomic_word_load(___dt_p, 0)) <= ___INT(___atomic_word_load(___dh_p, 0))) {
+         ___WORD *___bf = ___BODY_AS(___ARG1, ___tSTRUCTURE);
+         ___VOLATILE ___WORD *___rem_p = ___CAST(___VOLATILE ___WORD*, ___BODY_AS(___bf[2], ___tVECTOR));
+         ___VOLATILE ___WORD *___gen_p = ___CAST(___VOLATILE ___WORD*, ___BODY_AS(___bf[3], ___tVECTOR));
+         ___VOLATILE ___WORD *___lp    = ___CAST(___VOLATILE ___WORD*, ___BODY_AS(___bf[4], ___tVECTOR));
+         /* Bounded try-lock so C code can never block a Gambit GC safepoint
+            held by a Scheme caller allocating under bar.lock. */
+         int ___got_lock = 0;
+         int ___lt;
+         for (___lt = 0; ___lt < 32; ___lt++) {
+           if (___atomic_word_load(___lp, 0) == ___FIX(0)) {
+             if (___atomic_word_cas(___lp, ___FIX(0), ___FIX(1), 1) == ___FIX(0)) {
+               ___got_lock = 1;
+               break;
+             }
+           }
+#if defined(__aarch64__)
+           __asm__ __volatile__(\"yield\");
+#elif defined(__x86_64__) || defined(__i386__)
+           __asm__ __volatile__(\"pause\");
+#endif
+         }
+         if (___got_lock) {
+           ___WORD ___rem = ___INT(___atomic_word_load(___rem_p, 0));
+           if (___rem == 1) {
+             ___atomic_word_store(___lp, ___FIX(0), 2);
+             ___out = -1;
+           } else {
+             ___WORD ___my_gen = ___INT(___atomic_word_load(___gen_p, 0));
+             ___atomic_word_store(___rem_p, ___FIX(___rem - 1), 2);
+             ___atomic_word_store(___lp, ___FIX(0), 2);
+             ___out = ___my_gen;
+             int ___sp;
+             for (___sp = 0; ___sp < 128; ___sp++) {
+               if (___INT(___atomic_word_load(___gen_p, 1)) != ___my_gen) {
+                 ___out = -3;
+                 break;
+               }
+               ___WORD ___pmax = (___sp < 4) ? (((___WORD)1) << ___sp) : 16;
+               ___WORD ___p;
+               for (___p = 0; ___p < ___pmax; ___p++) {
+#if defined(__aarch64__)
+                 __asm__ __volatile__(\"yield\");
+#elif defined(__x86_64__) || defined(__i386__)
+                 __asm__ __volatile__(\"pause\");
+#endif
+               }
+               if (___ctx_f[6] != ___FAL ||
+                   ___INT(___atomic_word_load(___dt_p, 0)) > ___INT(___atomic_word_load(___dh_p, 0))) {
+                 if (___INT(___atomic_word_load(___gen_p, 1)) != ___my_gen) {
+                   ___out = -3;
+                 }
+                 break;
+               }
+             }
+           }
+         }
+       }
+     }
+     ___RESULT = ___FIX(___out);"
+    bar ctx)
+   -2))
+
+;; Bail-to-park helper for a follower that already decremented `remaining` in
+;; `my-gen` via `%bar-arrive-spin-c!`: checks `gen == my-gen` under `bar.lock`
+;; and parks into `wait-q` WITHOUT decrementing `remaining` a second time.
+(define (%bar-park-gen-on-sched! ctx raw-k args)
+  (let* ((bar (car args))
+         (my-gen (cdr args))
+         (tc (%get-tc))
+         (fk (%alloc-fk! ctx raw-k tc #f))
+         (lock (%fbar-lock bar))
+         (gen (%fbar-gen bar))
+         (wq (%fbar-wait-q bar))
+         (parked? #f))
+    (%nursery-flush! ctx)
+    (if tc (%set-tc! #f))
+    (%spin-lock! lock)
+    (if (fx= (%fxatom-load-rlx gen) my-gen)
+        (begin
+          (%wq-push! wq fk)
+          (set! parked? #t)))
+    (%spin-unlock! lock)
+    (if parked?
+        (%sched-switch-next! ctx)
+        (begin
+          (%free-fk! ctx fk)
+          (if tc (%set-tc! tc))
+          (%return-oneshot! raw-k #f)))))
+
+(define (%bar-park-gen-cont! raw-k bar my-gen)
+  (let ((ctx (%current-wctx)))
+    (##continuation-graft-no-winding
+     (%wctx-sched-k ctx) %bar-park-gen-on-sched! ctx raw-k (cons bar my-gen))))
+
 (define (%bar-park-cont! raw-k bar)
   (let ((ctx (%current-wctx)))
     (##continuation-graft-no-winding
@@ -206,30 +321,38 @@
      (%fxatom-add-acqrel! (%fbar-gen bar) 1)
      #t)
     ((%worker-ctx? (%carrier-wctx))
-     ;; Leader zero-capture fast path: when remaining == 1, complete generation
-     ;; directly without continuation capture, fk allocation, or nursery flush.
-     (let ((rem-box (%fbar-remaining bar)))
-       (if (fx= (%fxatom-load-acq rem-box) 1)
-           (let ((lock (%fbar-lock bar))
-                 (leader? #f)
-                 (woken '()))
-             (%spin-lock! lock)
-             (if (fx= (%fxatom-load-rlx rem-box) 1)
-                 (begin
-                   (set! leader? #t)
-                   (set! woken (%bar-complete-locked! bar))))
-             (%spin-unlock! lock)
-             (if leader?
-                 (begin
-                   (let wake ((ws woken))
-                     (if (pair? ws)
-                         (let ((wfk (car ws)))
-                           (%fk-val-set! wfk #f)
-                           (%wake-fk! wfk)
-                           (wake (cdr ws)))))
-                   #t)
-                 (##continuation-capture %bar-park-cont! bar)))
-           (##continuation-capture %bar-park-cont! bar))))
+     ;; Leader zero-capture fast path & generation-aware SMP idle spin arrival:
+     (let ((rem-box (%fbar-remaining bar))
+           (w (%carrier-wctx)))
+       (let ((spin-rc (if (fx= (%fxatom-load-acq rem-box) 1)
+                          -1
+                          (%bar-arrive-spin-c! bar w))))
+         (cond
+           ((fx= spin-rc -3) #f)
+           ((fx= spin-rc -1)
+            (let ((lock (%fbar-lock bar))
+                  (leader? #f)
+                  (woken '()))
+              (%spin-lock! lock)
+              (if (fx= (%fxatom-load-rlx rem-box) 1)
+                  (begin
+                    (set! leader? #t)
+                    (set! woken (%bar-complete-locked! bar))))
+              (%spin-unlock! lock)
+              (if leader?
+                  (begin
+                    (let wake ((ws woken))
+                      (if (pair? ws)
+                          (let ((wfk (car ws)))
+                            (%fk-val-set! wfk #f)
+                            (%wake-fk! wfk)
+                            (wake (cdr ws)))))
+                    #t)
+                  (##continuation-capture %bar-park-cont! bar))))
+           ((fx>= spin-rc 0)
+            (##continuation-capture %bar-park-gen-cont! bar spin-rc))
+           (else
+            (##continuation-capture %bar-park-cont! bar))))))
     (else
      (let ((lock (%fbar-lock bar))
            (rem-box (%fbar-remaining bar))
@@ -474,7 +597,7 @@
     (set-cdr! entry fk)
     ;; Enqueue entry (state=0) BEFORE unlocking mutex so no signal can be lost.
     (%cv-enqueue! cv entry)
-    (fiber-mutex-unlock! mtx)
+    (%fmtx-unlock-fast! mtx)
     (if deadline
         (set-cdr! timer-info (%timer-schedule! (%wctx-sched ctx) deadline 'cv-timeout entry)))
     (let ((prev (%fxatom-cas-seq! state 0 1)))
@@ -488,7 +611,7 @@
             (%cv-unlink! cv entry)
             (%free-fk! ctx fk)
             (if tc (%set-tc! tc))
-            (##continuation-return raw-k (fx= prev 3)))))))
+            (%return-oneshot! raw-k (fx= prev 3)))))))
 
 (define (%cv-wait-park-cont! raw-k cv mtx info)
   (let ((ctx (%current-wctx)))
@@ -524,7 +647,7 @@
              (set-cdr! timer-info #f)))
        (if (not signaled?)
            (%cv-unlink! cv entry))
-       (fiber-mutex-lock! mtx)
+       (%fmtx-lock-fast! mtx)
        signaled?))
     (else
      (let* ((state (%make-fxatom 0))
