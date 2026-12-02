@@ -25,9 +25,21 @@
     (if tc
         (begin
           (%set-tc! #f)
-          (if (not (%wctx-tc-cache ctx))
-              (let ((clean (%tc-wipe-for-recycle! tc)))
-                (if clean (%wctx-tc-cache-set! ctx clean))))))))
+          (if (and (not (%wctx-tc-cache ctx))
+                   (null? (%tc-mc-fast tc))
+                   (null? (%tc-barriers-fast tc)))
+              (begin
+                (%tc-marks-set-fast! tc '())
+                (%tc-handlers-set-fast! tc '())
+                (%tc-rewind-escape-set-fast! tc #f)
+                (%tc-rewind-frame-set-fast! tc #f)
+                (%tc-eh-outer-denv-set-fast! tc #f)
+                (%tc-eh-outer-proc-set-fast! tc #f)
+                (%tc-eh-tramp-denv-set-fast! tc #f)
+                (%tc-eh-tramp-proc-set-fast! tc #f)
+                (%tc-pctx-eh-set-fast! tc #f)
+                (%tc-pctx-dw-set-fast! tc #f)
+                (%wctx-tc-cache-set! ctx tc)))))))
 
 ;; Dynamically remove `guard-frame` from the current thread's metacontinuation
 ;; stack (O(1) pointer compare on top frame; preserves all outer frames).

@@ -501,4 +501,122 @@
       (test-equal (+ ok-cnt abort-cnt) 64)))
   workers: 4)
 
+;; Lock-free seqlock multi-subscriber broadcast overwrite/lag/batch/EOF stress,
+;; inline fiber-local zero-tc-alloc + default-prompt-tag boundary parity, and
+;; top-level zero-with-finally cancel-scope + cached pctx spawn isolation.
+(let ()
+  ;; 1. Inline fiber-local preserves tc == #f on clean fiber and honors SRFI-226
+  ;;    default-continuation-prompt-tag mark boundary while seeing through custom tags.
+  (let ((k (make-fiber-local 'def-k))
+        (custom-pt (make-continuation-prompt-tag 'fl-custom)))
+    (run-fibers
+     (lambda ()
+       (let ((clean-tc (box 'unset))
+             (custom-v (box #f))
+             (default-v (box #f)))
+         (with-nursery
+          (lambda (n)
+            (fiber-spawn
+             (lambda ()
+               (test-equal 'def-k (fiber-local-ref k))
+               (test-equal #f (fiber-cancelled?))
+               (set-box! clean-tc (gambit/fiber/context#%get-tc)))
+             n)))
+         (test-equal #f (unbox clean-tc))
+         (with-fiber-local k 'outer-v
+           (lambda ()
+             (call-with-continuation-prompt
+              (lambda () (set-box! custom-v (fiber-local-ref k)))
+              custom-pt)
+             (call-with-continuation-prompt
+              (lambda () (set-box! default-v (fiber-local-ref k)))
+              (default-continuation-prompt-tag))))
+         (test-equal 'outer-v (unbox custom-v))
+         (test-equal 'def-k (unbox default-v))))
+     workers: 2))
+
+  ;; 2. Top-level & nested with-fiber-cancel-scope multi-value return & cleanup
+  (let ()
+    (define (vals->list th) (call-with-values th list))
+    (run-fibers
+     (lambda ()
+       (test-equal '(10 20)
+         (vals->list (lambda () (with-fiber-cancel-scope (lambda (tok) (values 10 20))))))
+       (let ((captured-par #f))
+         (with-fiber-cancel-scope
+          (lambda (par)
+            (set! captured-par par)
+            (test-equal 'nested-ok
+              (with-fiber-cancel-scope
+               (lambda (ch)
+                 (test-equal #t (eq? (fiber-current-cancel-token) ch))
+                 'nested-ok)))
+            (test-equal #t (eq? (fiber-current-cancel-token) par))))
+         (test-equal #f (fiber-current-cancel-token))))
+     workers: 1))
+
+  ;; 3. Lock-free seqlock broadcast SMP heavy overwrite + lag conservation + batch drain
+  (let* ((bc (make-fiber-broadcast 4))
+         (total 8000)
+         (s-single1 (fiber-broadcast-subscribe bc))
+         (s-single2 (fiber-broadcast-subscribe bc))
+         (s-batch1  (fiber-broadcast-subscribe bc))
+         (s-batch2  (fiber-broadcast-subscribe bc))
+         (bad (make-atomic-fxbox 0))
+         (done-sum (make-atomic-fxbox 0)))
+    (run-fibers
+     (lambda ()
+       (with-nursery
+        (lambda (n)
+          (for-each
+           (lambda (sub)
+             (fiber-spawn
+              (lambda ()
+                (let loop ((prev -1) (cnt 0))
+                  (let ((v (fiber-broadcast-recv! sub)))
+                    (if (eof-object? v)
+                        (begin
+                          (if (not (fx= (fx+ cnt (fiber-broadcast-lagged-count sub)) total))
+                              (atomic-fxbox+/fetch! bad 1))
+                          (atomic-fxbox+/fetch! done-sum 1))
+                        (begin
+                          (if (or (not (pair? v))
+                                  (not (fx= (car v) (cdr v)))
+                                  (fx<= (car v) prev))
+                              (atomic-fxbox+/fetch! bad 1))
+                          (loop (car v) (fx+ cnt 1)))))))
+              n))
+           (list s-single1 s-single2))
+          (for-each
+           (lambda (sub)
+             (fiber-spawn
+              (lambda ()
+                (let ((buf (make-vector 8 #f)))
+                  (let loop ((prev -1) (cnt 0))
+                    (let ((k (fiber-broadcast-recv-batch! sub buf 0 8)))
+                      (if (eof-object? k)
+                          (begin
+                            (if (not (fx= (fx+ cnt (fiber-broadcast-lagged-count sub)) total))
+                                (atomic-fxbox+/fetch! bad 1))
+                            (atomic-fxbox+/fetch! done-sum 1))
+                          (let check ((i 0) (p prev))
+                            (if (fx< i k)
+                                (let ((v (vector-ref buf i)))
+                                  (if (or (not (pair? v))
+                                          (not (fx= (car v) (cdr v)))
+                                          (fx<= (car v) p))
+                                      (atomic-fxbox+/fetch! bad 1))
+                                  (check (fx+ i 1) (car v)))
+                                (loop p (fx+ cnt k)))))))))
+              n))
+           (list s-batch1 s-batch2))
+          (let sloop ((i 0))
+            (when (fx< i total)
+              (fiber-broadcast-send! bc (cons i i))
+              (sloop (fx+ i 1))))
+          (fiber-broadcast-close! bc))))
+     workers: (max 2 (min 6 (##current-vm-processor-count))))
+    (test-equal 0 (atomic-fxbox-ref bad))
+    (test-equal 4 (atomic-fxbox-ref done-sum))))
+
 ;;;============================================================================

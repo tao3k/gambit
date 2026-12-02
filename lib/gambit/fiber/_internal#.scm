@@ -596,6 +596,7 @@
   %fwatch-sel-rx
   %fwatch-sel-rx-set!
   %fwatch-wake-selects!
+  %fwatch-send-fast-c!
   %fwatch-try-recv!
   %fwatch-wait-next-deadline!
   %make-fiber-watch-receiver
@@ -617,6 +618,22 @@
   %fbc-sel-cnt
   %fbc-sel-rx
   %fbc-sel-rx-set!
+  %fbc-seq
+  %fbc-wait-q
+  %fbc-wait-q-set!
+  %FBC-EMPTY
+  %FBC-RETRY
+  %fbc-write-slot-c!
+  %fbc-send-fast-c!
+  %fbc-try-read-lf-c!
+  %fbc-spin-read-lf-c!
+  %fbc-try-read-batch-lf-c!
+  %fbc-spin-read-batch-lf-c!
+  %fbc-unlink-waiter!
+  %fbc-park-on-sched!
+  %fbc-park-cont!
+  %fbc-park-timeout-on-sched!
+  %fbc-park-timeout-cont!
   %fbc-wake-selects!
   %fbc-drain-batch-locked!
   %make-fiber-broadcast-receiver
@@ -648,7 +665,9 @@
   %FLOCAL-MARK-KEY
   %FLOCAL-UNBOUND
   %FCANCEL-LOCAL-KEY
+  %flocal-scan-marks
   %flocal-current-env
+  %flocal-current-cancel-token-fast
 ))
 
 (##namespace ("gambit/fiber/sync#"
@@ -1009,17 +1028,71 @@
 (##define-macro (%tc-marks-fast st)
   `(##unchecked-structure-ref ,st 2 #f #f))
 
+(##define-macro (%tc-marks-set-fast! st val)
+  `(##unchecked-structure-set! ,st ,val 2 #f #f))
+
 (##define-macro (%tc-barriers-fast st)
   `(##unchecked-structure-ref ,st 3 #f #f))
 
 (##define-macro (%tc-handlers-fast st)
   `(##unchecked-structure-ref ,st 4 #f #f))
 
+(##define-macro (%tc-handlers-set-fast! st val)
+  `(##unchecked-structure-set! ,st ,val 4 #f #f))
+
 (##define-macro (%tc-rewind-escape-set-fast! st val)
   `(##unchecked-structure-set! ,st ,val 5 #f #f))
 
+(##define-macro (%tc-rewind-frame-set-fast! st val)
+  `(##unchecked-structure-set! ,st ,val 6 #f #f))
+
+(##define-macro (%tc-eh-outer-denv-set-fast! st val)
+  `(##unchecked-structure-set! ,st ,val 7 #f #f))
+
+(##define-macro (%tc-eh-outer-proc-set-fast! st val)
+  `(##unchecked-structure-set! ,st ,val 8 #f #f))
+
+(##define-macro (%tc-eh-tramp-denv-set-fast! st val)
+  `(##unchecked-structure-set! ,st ,val 9 #f #f))
+
 (##define-macro (%tc-eh-tramp-proc-fast st)
   `(##unchecked-structure-ref ,st 10 #f #f))
+
+(##define-macro (%tc-eh-tramp-proc-set-fast! st val)
+  `(##unchecked-structure-set! ,st ,val 10 #f #f))
+
+(##define-macro (%tc-pctx-eh-set-fast! st val)
+  `(##unchecked-structure-set! ,st ,val 11 #f #f))
+
+(##define-macro (%tc-pctx-dw-set-fast! st val)
+  `(##unchecked-structure-set! ,st ,val 12 #f #f))
+
+(##define-macro (%pf-kind-fast f)
+  `(##unchecked-structure-ref ,f 1 #f #f))
+
+(##define-macro (%fmtx-lock-fast! mtx-expr)
+  `(let ((__m ,mtx-expr))
+     (if (not (macro-if-c-compiled
+               (##c-code
+                "___WORD *___f = ___BODY_AS(___ARG1, ___tSTRUCTURE);
+                 ___VOLATILE ___WORD *___st_p = ___CAST(___VOLATILE ___WORD*, ___BODY_AS(___f[1], ___tVECTOR));
+                 ___RESULT = (___atomic_word_cas(___st_p, ___FIX(0), ___FIX(1), 1) == ___FIX(0))
+                             ? ___TRU : ___FAL;"
+                __m)
+               (%fmtx-try-lock-c! __m)))
+         (fiber-mutex-lock! __m))))
+
+(##define-macro (%fmtx-unlock-fast! mtx-expr)
+  `(let ((__m ,mtx-expr))
+     (if (not (macro-if-c-compiled
+               (##c-code
+                "___WORD *___f = ___BODY_AS(___ARG1, ___tSTRUCTURE);
+                 ___VOLATILE ___WORD *___st_p = ___CAST(___VOLATILE ___WORD*, ___BODY_AS(___f[1], ___tVECTOR));
+                 ___RESULT = (___atomic_word_cas(___st_p, ___FIX(1), ___FIX(0), 2) == ___FIX(1))
+                             ? ___TRU : ___FAL;"
+                __m)
+               (fx= (%fmtx-unlock-fast-c! __m) 0)))
+         (%fmtx-unlock-checked! __m))))
 
 (##define-macro (%make-unwind-guard-frame-fast tc hook)
   `(##structure %mc-frame-type

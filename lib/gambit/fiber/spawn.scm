@@ -693,13 +693,31 @@
       (let ((ctx (macro-thread-specific (##current-thread))))
         (if (not (%worker-ctx? ctx))
             (%outside-run-fibers-error!)
-            (let* ((pctx (if (%get-tc) (%tc-capture-parallel-ctx) #f))
+            (let* ((tc (%get-tc))
+                   (pctx (if tc
+                             (let ((ms (%tc-marks-fast tc))
+                                   (hs (%tc-handlers-fast tc)))
+                               (if (and (null? ms) (null? hs))
+                                   #f
+                                   (cons ms hs)))
+                             #f))
                    (task (if pctx
                              (lambda ()
                                (let* ((wctx (%carrier-wctx))
                                       (ctc (%wctx-tc-cache wctx)))
-                                 (if ctc (%wctx-tc-cache-set! wctx #f))
-                                 (%tc-run-fiber-with-parallel-ctx pctx thunk ctc)))
+                                 (if ctc
+                                     (begin
+                                       (%wctx-tc-cache-set! wctx #f)
+                                       (if (%get-tc)
+                                           (%tc-run-fiber-with-parallel-ctx pctx thunk ctc)
+                                           (let ((cur-denv (macro-thread-denv (##current-thread))))
+                                             (%tc-marks-set-fast! ctc (car pctx))
+                                             (%tc-handlers-set-fast! ctc (cdr pctx))
+                                             (%tc-pctx-eh-set-fast! ctc (##cdr (macro-denv-exception-handler cur-denv)))
+                                             (%tc-pctx-dw-set-fast! ctc (macro-denv-dynwind cur-denv))
+                                             (%set-tc! ctc)
+                                             (thunk))))
+                                     (%tc-run-fiber-with-parallel-ctx pctx thunk #f))))
                              thunk)))
               (if n
                   (if (not (nursery? n))

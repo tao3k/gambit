@@ -43,13 +43,42 @@
 (define %FLOCAL-UNBOUND (list 'gambit-fiber-local-unbound))
 (define %FCANCEL-LOCAL-KEY (%make-fiber-local #f))
 
+(define (%flocal-scan-marks ms)
+  (let loop ((fs ms))
+    (if (null? fs)
+        '()
+        (let ((al (cdar fs)))
+          (if (and (pair? al) (eq? (caar al) %FLOCAL-MARK-KEY))
+              (cdar al)
+              (let ((entry (and (pair? al) (assq %FLOCAL-MARK-KEY (cdr al)))))
+                (if entry (cdr entry) (loop (cdr fs)))))))))
+
 (define (%flocal-current-env)
-  (continuation-mark-set-first #f %FLOCAL-MARK-KEY '()))
+  (let ((tc (%get-tc)))
+    (if (not tc)
+        '()
+        (let ((ms (%tc-marks-fast tc)))
+          (if (null? ms)
+              '()
+              (let ((mc (%tc-mc-fast tc)))
+                (if (or (null? mc)
+                        (and (eq? (%pf-kind-fast (car mc)) 'unwind-guard)
+                             (null? (cdr mc))))
+                    (%flocal-scan-marks ms)
+                    (continuation-mark-set-first #f %FLOCAL-MARK-KEY '()))))))))
+
+(define (%flocal-current-cancel-token-fast)
+  (let ((env (%flocal-current-env)))
+    (if (null? env)
+        #f
+        (let ((pair (assq %FCANCEL-LOCAL-KEY env)))
+          (if pair (cdr pair) #f)))))
 
 (define (fiber-local-ref key #!optional (default-override %FLOCAL-UNBOUND))
   (if (not (fiber-local? key))
       (error "fiber-local-ref: expected fiber-local" key))
-  (let ((pair (assq key (%flocal-current-env))))
+  (let* ((env (%flocal-current-env))
+         (pair (if (null? env) #f (assq key env))))
     (cond
       (pair (cdr pair))
       ((not (eq? default-override %FLOCAL-UNBOUND)) default-override)
@@ -61,14 +90,14 @@
   (if (not (procedure? thunk))
       (error "with-fiber-local: expected procedure" thunk))
   (let ((env (cons (cons key val) (%flocal-current-env))))
-    (with-continuation-mark %FLOCAL-MARK-KEY env (thunk))))
+    (%call-with-continuation-mark %FLOCAL-MARK-KEY env thunk)))
 
 ;; Implicit inherited cancellation context helpers
 (define (fiber-current-cancel-token)
-  (fiber-local-ref %FCANCEL-LOCAL-KEY))
+  (%flocal-current-cancel-token-fast))
 
 (define (fiber-cancelled?)
-  (let ((tok (fiber-local-ref %FCANCEL-LOCAL-KEY)))
+  (let ((tok (%flocal-current-cancel-token-fast)))
     (if (fiber-cancel-token? tok)
         (fiber-cancel-token-cancelled? tok)
         #f)))
@@ -85,18 +114,24 @@
   (if (not (procedure? proc))
       (error "with-fiber-cancel-scope: expected procedure" proc))
   (let* ((par (if (eq? parent %FLOCAL-UNBOUND)
-                  (fiber-current-cancel-token)
+                  (%flocal-current-cancel-token-fast)
                   parent))
          (tok (cond
                 ((not par) (make-fiber-cancel-token))
                 ((fiber-cancel-token? par) (fiber-cancel-token-child par))
                 (else (error "with-fiber-cancel-scope: expected fiber-cancel-token or #f" par)))))
-    (with-finally
-     (lambda ()
-       (with-fiber-local %FCANCEL-LOCAL-KEY tok (lambda () (proc tok))))
-     (lambda ()
-       (if (fiber-cancel-token? par)
-           (%fctok-detach-child! par tok))))))
+    (if (fiber-cancel-token? par)
+        (with-finally
+         (lambda ()
+           (%call-with-continuation-mark
+            %FLOCAL-MARK-KEY
+            (cons (cons %FCANCEL-LOCAL-KEY tok) (%flocal-current-env))
+            (lambda () (proc tok))))
+         (lambda () (%fctok-detach-child! par tok)))
+        (%call-with-continuation-mark
+         %FLOCAL-MARK-KEY
+         (cons (cons %FCANCEL-LOCAL-KEY tok) (%flocal-current-env))
+         (lambda () (proc tok))))))
 
 ;; Interruptible sleep: returns #t if `seconds` elapsed normally, or #f
 ;; immediately when `tok` (defaults to `(fiber-current-cancel-token)`) cancels.
