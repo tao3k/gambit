@@ -408,11 +408,80 @@ static ___WORD ___parse_key_args_slow
   return fnk;
 }
 
-/* Single-pass register-resident keyword argument parser: matches supplied
- * keywords against kdp first (avoiding ___KEYWORDP object-header dereferences
- * on hit), preserves exact left-to-right first-occurrence precedence via a
- * 64-bit seen mask, and fills missing defaults only when omitted.
- * Returns fnk >= 0 on success, or -1 if an unknown keyword is rejected. */
+/* Pure zero-call bounded-arity (1..64) keyword argument parser: matches
+ * supplied keywords against kdp first (avoiding ___KEYWORDP header loads
+ * on hit), preserves left-to-right first-occurrence precedence via a 64-bit
+ * seen mask, and fills omitted defaults via ___conc_ctz_u64.
+ * Caller guarantees 1 <= nb_key <= 64. Returns fnk >= 0 or -1 on unknown key. */
+#if defined(__GNUC__) || defined(__clang__)
+static inline __attribute__((always_inline)) ___WORD ___parse_key_args_small
+#else
+static inline ___WORD ___parse_key_args_small
+#endif
+   (___WORD *fp_cur,
+    ___WORD k,
+    const ___WORD *kdp,
+    ___WORD nb_key,
+    ___SCMOBJ *key_vals,
+    int allow_unknown)
+{
+  ___WORD ___temp;
+  ___U64 seen_mask = 0;
+  ___U64 all_mask = ___conc_key_all_mask(___CAST(unsigned int, nb_key));
+  ___WORD hint = 0;
+  ___WORD idx;
+
+  for (idx = k - 1; idx > 0; idx -= 2)
+    {
+      ___SCMOBJ key = ___FP_STK(fp_cur, -idx);
+      ___WORD j;
+      if (__builtin_expect(key == kdp[hint * 2], 1))
+        {
+          j = hint;
+        }
+      else
+        {
+          for (j = 0; j < nb_key; j++)
+            if (key == kdp[j * 2])
+              break;
+        }
+      if (__builtin_expect(j < nb_key, 1))
+        {
+          ___U64 bit = ___CAST(___U64, 1) << j;
+          if (__builtin_expect((seen_mask & bit) == 0, 1))
+            {
+              seen_mask |= bit;
+              key_vals[j] = ___FP_STK(fp_cur, -idx + 1);
+            }
+          hint = ___CAST(___WORD, ___conc_key_next_hint(___CAST(unsigned int, j),
+                                                        ___CAST(unsigned int, nb_key)));
+        }
+      else
+        {
+          if (!___KEYWORDP(key))
+            break;
+          if (!allow_unknown)
+            return -1;
+        }
+    }
+
+  if (__builtin_expect(seen_mask != all_mask, 0))
+    {
+      ___U64 missing = all_mask & ~seen_mask;
+      while (missing != 0)
+        {
+          unsigned int j = ___conc_ctz_u64(missing);
+          key_vals[j] = kdp[j * 2 + 1];
+          missing &= missing - 1;
+        }
+    }
+
+  return idx + 1;
+}
+
+/* Single-pass register-resident keyword argument parser: dispatches 1..64
+ * keywords to zero-call ___parse_key_args_small and falls back to
+ * ___parse_key_args_slow for unbounded arity. */
 #if defined(__GNUC__) || defined(__clang__)
 static inline __attribute__((always_inline)) ___WORD ___parse_key_args_fast
 #else
@@ -425,61 +494,8 @@ static inline ___WORD ___parse_key_args_fast
     ___SCMOBJ *key_vals,
     int allow_unknown)
 {
-  ___WORD ___temp;
   if (__builtin_expect(nb_key > 0 && nb_key <= 64, 1))
-    {
-      ___U64 seen_mask = 0;
-      ___U64 all_mask = ___conc_key_all_mask(___CAST(unsigned int, nb_key));
-      ___WORD hint = 0;
-      ___WORD idx;
-
-      for (idx = k - 1; idx > 0; idx -= 2)
-        {
-          ___SCMOBJ key = ___FP_STK(fp_cur, -idx);
-          ___WORD j;
-          if (__builtin_expect(key == kdp[hint * 2], 1))
-            {
-              j = hint;
-            }
-          else
-            {
-              for (j = 0; j < nb_key; j++)
-                if (key == kdp[j * 2])
-                  break;
-            }
-          if (__builtin_expect(j < nb_key, 1))
-            {
-              ___U64 bit = ___CAST(___U64, 1) << j;
-              if (__builtin_expect((seen_mask & bit) == 0, 1))
-                {
-                  seen_mask |= bit;
-                  key_vals[j] = ___FP_STK(fp_cur, -idx + 1);
-                }
-              hint = ___CAST(___WORD, ___conc_key_next_hint(___CAST(unsigned int, j),
-                                                            ___CAST(unsigned int, nb_key)));
-            }
-          else
-            {
-              if (!___KEYWORDP(key))
-                break;
-              if (!allow_unknown)
-                return -1;
-            }
-        }
-
-      if (__builtin_expect(seen_mask != all_mask, 0))
-        {
-          ___U64 missing = all_mask & ~seen_mask;
-          while (missing != 0)
-            {
-              unsigned int j = ___conc_ctz_u64(missing);
-              key_vals[j] = kdp[j * 2 + 1];
-              missing &= missing - 1;
-            }
-        }
-
-      return idx + 1;
-    }
+    return ___parse_key_args_small(fp_cur, k, kdp, nb_key, key_vals, allow_unknown);
 
   return ___parse_key_args_slow(fp_cur, k, kdp, nb_key, key_vals, allow_unknown);
 }

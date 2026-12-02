@@ -118,6 +118,11 @@ _t-cpu-backend-x86.scm _t-cpu-backend-arm.scm _t-cpu-backend-riscv.scm \
 _t-cpu.scm \
 _t-c-1.scm _t-c-2.scm _t-c-3.scm \
 _gsclib.scm
+T_C_1_SOURCES = _t-c-1/target-params.scm \
+  _t-c-1/heap-objects.scm \
+  _t-c-1/host-planner.scm \
+  _t-c-1/dump-emit.scm \
+  _t-c-1/c-code-writer.scm
 LIBRARY_MODULES_C = _host.c _utils.c _source.c _parms.c \
 _env.c _ptree1.c _ptree2.c _gvm.c _back.c _front.c \
 _prims.c _assert.c _asm.c _x86.c _arm.c _riscv.c _codegen.c \
@@ -223,7 +228,7 @@ MODULES_SCM = $(LIBRARY_MODULES_SCM) $(EXECUTABLE_MODULES_SCM)
 MODULES_C = $(LIBRARY_MODULES_C) $(EXECUTABLE_MODULES_C)
 OBJECTS = $(LIBRARY_OBJECTS) $(EXECUTABLE_OBJECTS)
 
-RCFILES = makefile.in fixnum.scm generic.scm igsc.scm $(MODULES_SCM) \
+RCFILES = makefile.in fixnum.scm generic.scm igsc.scm $(MODULES_SCM) $(T_C_1_SOURCES) \
 $(LIBRARIES_SCM) _envadt.scm _gvmadt.scm _ptreeadt.scm _sourceadt.scm \
 _univadt.scm _cpuadt.scm runtests.scm _t-x86.scm _gscdebug.scm
 
@@ -310,6 +315,8 @@ $(LINKFILE_O): $(LINKFILE_C)
 
 _gsc@obj@: _gsc.c
 	$(WITNESS_OBJECT) @BUILD_OBJ@
+
+_t-c-1.c: $(T_C_1_SOURCES)
 
 .c@obj@:
 	$(WITNESS_OBJECT) @BUILD_OBJ@ -D___LIBRARY

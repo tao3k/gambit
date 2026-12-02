@@ -503,7 +503,7 @@ ___REST_FAST_INLINE void ___rest_observation_note_body_inline(___processor_state
   if (__builtin_expect(__atomic_load_n(&___rest_hooks_gate, __ATOMIC_RELAXED) != 0, 0))
     (___rest_observation_note_body)(ps);
 }
-___REST_FAST_INLINE ___BOOL ___rest_fast_grant_fits_gated_inline(___processor_state ps,
+___REST_FAST_INLINE ___BOOL ___rest_fast_grant_fits_pure_inline(___processor_state ps,
                                                      ___WORD *hp, ___WORD *fp,
                                                      ___WORD pending, ___WORD np,
                                                      ___WORD stack_slots,
@@ -517,8 +517,11 @@ ___REST_FAST_INLINE ___BOOL ___rest_fast_grant_fits_gated_inline(___processor_st
         (___UWORD)stack_slots <= 2050u,
         1))
     {
-      ___UWORD words = (___UWORD)pending * (___UWORD)(___PAIR_SIZE + ___PAIR_BODY) +
-                       (___UWORD)np + (___UWORD)___VECTOR_BODY;
+      ___UWORD words = ___CAST(___UWORD,
+                         ___conc_rest_grant_words(
+                           ___CAST(int64_t, pending),
+                           ___CAST(int64_t, np),
+                           ___CAST(int64_t, ___VECTOR_BODY)));
       ___UWORD sd = ___CAST(___UWORD, fp) - ps->stack_fast_floor_b;
       ___UWORD hd = ___CAST(___UWORD, hp) - ps->heap_fast_lo_b;
       if (__builtin_expect(
@@ -529,6 +532,18 @@ ___REST_FAST_INLINE ___BOOL ___rest_fast_grant_fits_gated_inline(___processor_st
             1))
         return 1;
     }
+  return 0;
+}
+___REST_FAST_INLINE ___BOOL ___rest_fast_grant_fits_gated_inline(___processor_state ps,
+                                                     ___WORD *hp, ___WORD *fp,
+                                                     ___WORD pending, ___WORD np,
+                                                     ___WORD stack_slots,
+                                                     ___BOOL gate_closed)
+{
+  if (__builtin_expect(
+        ___rest_fast_grant_fits_pure_inline(ps, hp, fp, pending, np, stack_slots, gate_closed),
+        1))
+    return 1;
   if (ps != 0 && ps->context != 0 && gate_closed)
     {
       ps->context->hp = hp;
@@ -574,10 +589,14 @@ ___REST_FAST_INLINE ___BOOL ___rest_fast_grant_fits_inline(___processor_state ps
   ___rest_fast_grant_fits_inline((ps),(hp),(fp),(pending),(np),(slots))
 #define ___rest_fast_grant_fits_gated(ps,hp,fp,pending,np,slots,gate_closed) \
   ___rest_fast_grant_fits_gated_inline((ps),(hp),(fp),(pending),(np),(slots),(gate_closed))
+#define ___rest_fast_grant_fits_pure(ps,hp,fp,pending,np,slots,gate_closed) \
+  ___rest_fast_grant_fits_pure_inline((ps),(hp),(fp),(pending),(np),(slots),(gate_closed))
 #else
 #define ___rest_hooks_gate_closed() (___WORD_LOAD_RELAXED(&___rest_hooks_gate) == 0)
 #define ___rest_fast_grant_fits_gated(ps,hp,fp,pending,np,slots,gate_closed) \
   ___rest_fast_grant_fits((ps),(hp),(fp),(pending),(np),(slots))
+#define ___rest_fast_grant_fits_pure(ps,hp,fp,pending,np,slots,gate_closed) \
+  ((gate_closed) && ___rest_fast_grant_fits((ps),(hp),(fp),(pending),(np),(slots)))
 #endif
 /* Fallible pin, view, domain and phase checks. Does not store a result
  * and does not construct a pair. Call it before the first pair write. */

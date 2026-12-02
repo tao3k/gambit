@@ -27,6 +27,8 @@
      __atomic_compare_exchange_n((p), (exp_p), (des), 0, __ATOMIC_ACQUIRE, __ATOMIC_RELAXED)
 #  define ___CONC_U32_CAS_RELAXED(p, exp_p, des) \
      __atomic_compare_exchange_n((p), (exp_p), (des), 0, __ATOMIC_RELAXED, __ATOMIC_RELAXED)
+#  define ___CONC_U32_FETCH_ADD_SEQ_CST(p, v) __atomic_fetch_add((p), (v), __ATOMIC_SEQ_CST)
+#  define ___CONC_U32_FETCH_SUB_SEQ_CST(p, v) __atomic_fetch_sub((p), (v), __ATOMIC_SEQ_CST)
 #  ifndef ___CONC_MUTEX_SPIN_LIMIT
 #    define ___CONC_MUTEX_SPIN_LIMIT 128u
 #  endif
@@ -535,5 +537,86 @@ static inline int64_t ___conc_ws_steal_batch_count(int64_t avail, int64_t max_n)
     return (want < max_n) ? want : max_n;
   }
 }
+
+/* Lossless packing of (nb_req_opt, dsssl_flag) for fast-to-slow handoff in
+ * handler_get_key_rest: nb_req_opt fits in 12 bits (0..4095) and dsssl_flag
+ * is normalized to 0 or 1. */
+static inline int64_t ___conc_rest_key_pack(int64_t nb_req_opt, int dsssl_flag)
+{
+  return ((int64_t)((uint64_t)nb_req_opt << 1u)) | (dsssl_flag ? 1 : 0);
+}
+
+static inline int64_t ___conc_rest_key_unpack_req(int64_t packed)
+{
+  return (int64_t)((uint64_t)packed >> 1u);
+}
+
+static inline int ___conc_rest_key_unpack_dsssl(int64_t packed)
+{
+  return (int)((uint64_t)packed & UINT64_C(1));
+}
+
+/* ---------------------------------------------------------------------------
+ * 6. Single-Word Dekker Work-Notification Futex Park/Wake Controller
+ *    Low 16 bits: parked_count (0..65535); High 16 bits: work_epoch (mod 2^16).
+ * --------------------------------------------------------------------------- */
+
+#if (defined(___CONC_STANDALONE_MODEL) && \
+     defined(___CONC_U32_FETCH_ADD_SEQ_CST) && \
+     defined(___CONC_U32_FETCH_SUB_SEQ_CST)) || \
+    (!defined(___CONC_STANDALONE_MODEL) && \
+     defined(___LIFECYCLE_H) && \
+     defined(__ATOMIC_SEQ_CST) && defined(__ATOMIC_ACQUIRE))
+
+static inline int ___conc_work_notify_one(___CONC_VOLATILE uint32_t *word)
+{
+  uint32_t old = ___CONC_U32_FETCH_ADD_SEQ_CST(word, 0x10000u);
+  if (___CONC_UNLIKELY((old & 0xffffu) != 0u))
+    {
+      ___CONC_FUTEX_WAKE_ONE_U32(word);
+      return 1;
+    }
+  return 0;
+}
+
+static inline int ___conc_work_notify_all(___CONC_VOLATILE uint32_t *word)
+{
+  uint32_t old = ___CONC_U32_FETCH_ADD_SEQ_CST(word, 0x10000u);
+  if (___CONC_UNLIKELY((old & 0xffffu) != 0u))
+    {
+      ___CONC_FUTEX_WAKE_ALL_U32(word);
+      return 1;
+    }
+  return 0;
+}
+
+static inline uint32_t ___conc_work_park_prepare(___CONC_VOLATILE uint32_t *word)
+{
+  return ___CONC_U32_FETCH_ADD_SEQ_CST(word, 1u) + 1u;
+}
+
+static inline void ___conc_work_park_cancel(___CONC_VOLATILE uint32_t *word)
+{
+  (void)___CONC_U32_FETCH_SUB_SEQ_CST(word, 1u);
+}
+
+static inline int ___conc_work_park_commit(
+    ___CONC_VOLATILE uint32_t *word,
+    uint32_t snap)
+{
+  uint32_t snap_epoch = snap >> 16;
+  uint32_t cur = ___CONC_U32_LOAD_ACQUIRE(word);
+  int waited = 0;
+  while ((cur >> 16) == snap_epoch)
+    {
+      ___CONC_FUTEX_WAIT_U32(word, cur);
+      waited = 1;
+      cur = ___CONC_U32_LOAD_ACQUIRE(word);
+    }
+  (void)___CONC_U32_FETCH_SUB_SEQ_CST(word, 1u);
+  return waited ? 0 : 1;
+}
+
+#endif
 
 #endif /* ___CONC_PRIMITIVES_H */
