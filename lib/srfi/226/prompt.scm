@@ -276,6 +276,26 @@
              (lambda ()
                (##continuation-capture %prompt-cont-scoped! proc tag h))))))))
 
+;; Torn-free lock-free prompt-availability inspection for a continuation cell.
+(define (%cell-prompt-available? tag cell)
+  (let ((st1 (%osc-load-state cell)))
+    (if (fx= st1 %CONT-ONE-SHOT-CONSUMED)
+        #f
+        (if (and (eq? (%osc-kind-fast cell) 'noncomp)
+                 (eq? (%osc-tag-fast cell) tag))
+            #t
+            (let ((prefix (%osc-load-prefix-acq cell)))
+              (if (and (fx= st1 %CONT-ONE-SHOT-LIVE)
+                       (fx= (%osc-load-state-seq cell) %CONT-ONE-SHOT-CONSUMED))
+                  #f
+                  (let loop ((cur prefix))
+                    (cond
+                      ((null? cur) #f)
+                      ((and (eq? (%pf-kind (car cur)) 'prompt)
+                            (eq? (%pf-tag (car cur)) tag))
+                       #t)
+                      (else (loop (cdr cur)))))))))))
+
 (define (continuation-prompt-available? tag #!optional (cont %ABSENT))
   (if (not (or (eq? tag %default-prompt-tag) (continuation-prompt-tag? tag)))
       (error "continuation-prompt-available?: expected continuation-prompt-tag" tag))
@@ -289,25 +309,18 @@
           (else (loop (cdr cur)))))
       (let ((cell (%extract-any-cont-cell cont)))
         (if cell
-            ;; Consumed one-shot continuations have cleared state and no live prompts.
-            (if (and (eq? (##closure-code cont) %one-shot-closure-code)
-                     (fx= (%osc-load-state cell) %CONT-ONE-SHOT-CONSUMED))
-                #f
-                ;; Per SRFI 226, returns #t if `tag` is present in `cont` OR if
-                ;; `cont` is a non-composable continuation delimited by `tag`.
-                (if (and (eq? (%osc-kind-fast cell) 'noncomp)
-                         (eq? (%osc-tag-fast cell) tag))
-                    #t
-                    (let loop ((cur (%osc-prefix-fast cell)))
-                      (cond
-                        ((null? cur) #f)
-                        ((and (eq? (%pf-kind (car cur)) 'prompt)
-                              (eq? (%pf-tag (car cur)) tag))
-                         #t)
-                        (else (loop (cdr cur)))))))
+            (%cell-prompt-available? tag cell)
             (if (##continuation? cont)
                 #f
                 (error "continuation-prompt-available?: expected continuation" cont))))))
+
+(define (one-shot-continuation-prompt-available? tag cont)
+  (if (not (or (eq? tag %default-prompt-tag) (continuation-prompt-tag? tag)))
+      (error "one-shot-continuation-prompt-available?: expected continuation-prompt-tag" tag))
+  (let ((cell (%extract-one-shot-cell cont)))
+    (if (not cell)
+        (error "one-shot-continuation-prompt-available?: expected one-shot continuation" cont)
+        (%cell-prompt-available? tag cell))))
 
 (define (%invoke-abort-handler handler tag a1 a2 a3 more)
   (if (or (eq? handler %DEFAULT-PROMPT-HANDLER)

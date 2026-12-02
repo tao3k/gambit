@@ -333,7 +333,8 @@
     (test-equal '(dw dw) log2)
     (test-equal #t
       (with-exception-catcher
-       (lambda (e) (error-exception? e))
+       (lambda (e) (and (consumed-continuation-error? e)
+                        (eq? (consumed-continuation-error-continuation e) k2)))
        (lambda () (resume-with-exception k2 'again) #f)))
 
     ;; 11c. Promoted multi-shot continuation supports repeated resume-with-exception & resume-with-thunk.

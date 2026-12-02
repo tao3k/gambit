@@ -297,9 +297,22 @@
     ;; Force GC while retaining all 200 consumed effect-continuation handles
     (##gc)
     (test-equal 200 (length escaped-eks))
-    ;; Every retained handle must still report consumed and reject re-invocation
-    (test-equal #t (raises-error? (lambda () (resume (car escaped-eks) 0))))
-    (test-equal #t (raises-error? (lambda () (resume-multishot (car escaped-eks) 0))))))
+    ;; Every retained handle must still report consumed and raise consumed-continuation-error?
+    (test-equal #t
+      (with-exception-catcher
+       (lambda (e) (and (consumed-continuation-error? e)
+                        (eq? (consumed-continuation-error-continuation e) (car escaped-eks))))
+       (lambda () (resume (car escaped-eks) 0) #f)))
+    (test-equal #t
+      (with-exception-catcher
+       (lambda (e) (and (consumed-continuation-error? e)
+                        (eq? (consumed-continuation-error-continuation e) (car escaped-eks))))
+       (lambda () (resume-multishot (car escaped-eks) 0) #f)))
+    (test-equal #t
+      (with-exception-catcher
+       (lambda (e) (and (consumed-continuation-error? e)
+                        (eq? (consumed-continuation-error-continuation e) (car escaped-eks))))
+       (lambda () (resume-with-thunk (car escaped-eks) (lambda () 0)) #f)))))
 
 ;;;============================================================================
 ;;; 8. Lexa OOPSLA '24 / Effekt OOPSLA '23 O(1) Lexical Capability Handles

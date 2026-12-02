@@ -92,6 +92,9 @@
   %osc-denv-delta
   %osc-cas-state!
   %osc-load-state
+  %osc-load-state-seq
+  %osc-load-prefix-acq
+  %osc-load-marks-acq
   %osc-kind-fast
   %osc-sub-k-fast
   %osc-sub-k-set!
@@ -132,6 +135,7 @@
   %pop-barrier-token!
   %prompt-cont!
   %prompt-cont-scoped!
+  %cell-prompt-available?
   %invoke-abort-handler
   %abort-to-pframe!))
 
@@ -190,6 +194,7 @@
   %collect-prompt-stops-live
   %collect-prompt-stops-captured
   %mark-set-frames-for-tag
+  %cell-continuation-marks
   %immediate-mark-dispatch-default-f
   %immediate-mark-dispatch))
 

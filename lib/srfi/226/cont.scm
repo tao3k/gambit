@@ -664,11 +664,11 @@
 ;;;----------------------------------------------------------------------------
 ;;; Lock-Free Atomic One-Shot Continuations & Unforgeable Closure-Code Identity
 
-(define (%invoke-one-shot-cell cell v1 v2 v3 more)
+(define (%invoke-one-shot-cell cell self v1 v2 v3 more)
   (let ((st0 (%osc-load-state cell)))
     (cond
       ((fx= st0 %CONT-ONE-SHOT-CONSUMED)
-       (raise (make-consumed-continuation-error "one-shot continuation already consumed")))
+       (raise (make-consumed-continuation-error "one-shot continuation already consumed" self)))
       ((fx= st0 %CONT-MULTISHOT-COW)
        ;; Promoted multi-shot continuation: never clear shared cell slots!
        (let ((kind (%osc-kind-fast cell)))
@@ -731,11 +731,13 @@
                 (else
                  (%invoke-raw-cell cell v1 v2 v3 more)))))
            (else
-            (raise (make-consumed-continuation-error "one-shot continuation already consumed")))))))))
+            (raise (make-consumed-continuation-error "one-shot continuation already consumed" self)))))))))
 
 (define (%make-one-shot-closure cell)
-  (lambda (#!optional (v1 %ABSENT) (v2 %ABSENT) (v3 %ABSENT) #!rest more)
-    (%invoke-one-shot-cell cell v1 v2 v3 more)))
+  (letrec ((self
+            (lambda (#!optional (v1 %ABSENT) (v2 %ABSENT) (v3 %ABSENT) #!rest more)
+              (%invoke-one-shot-cell cell self v1 v2 v3 more))))
+    self))
 
 (define (%init-one-shot-closure-code)
   (let ()
@@ -766,7 +768,11 @@
   (if (and (##closure? obj)
            (##eq? (##closure-code obj) %one-shot-closure-code))
       (let ((c (##closure-ref obj 1)))
-        (if (%one-shot-cell? c) c #f))
+        (if (%one-shot-cell? c)
+            c
+            (and (fx> (##closure-length obj) 2)
+                 (let ((c2 (##closure-ref obj 2)))
+                   (if (%one-shot-cell? c2) c2 #f)))))
       #f))
 
 ;; O(1) lock-free cell extraction for ANY SRFI-226 continuation closure
@@ -778,7 +784,11 @@
                 (##eq? code %composable-closure-code)
                 (##eq? code %noncomp-closure-code))
             (let ((c (##closure-ref obj 1)))
-              (if (%one-shot-cell? c) c #f))
+              (if (%one-shot-cell? c)
+                  c
+                  (and (fx> (##closure-length obj) 2)
+                       (let ((c2 (##closure-ref obj 2)))
+                         (if (%one-shot-cell? c2) c2 #f)))))
             #f))
       #f))
 
@@ -1370,5 +1380,60 @@
      ((eq? a3 %ABSENT) (lambda () (values a1 a2)))
      ((null? more)     (lambda () (values a1 a2 a3)))
      (else             (lambda () (apply values a1 a2 a3 more))))))
+
+(define (call-in-one-shot-continuation k proc
+                                       #!optional
+                                       (a1 %ABSENT) (a2 %ABSENT) (a3 %ABSENT)
+                                       #!rest more)
+  (if (not (procedure? proc))
+      (error "call-in-one-shot-continuation: expected procedure" proc))
+  (let ((cell (%extract-one-shot-cell k)))
+    (if (not cell)
+        (error "call-in-one-shot-continuation: expected one-shot continuation" k))
+    (%call-in-one-shot-cell
+     cell
+     k
+     (cond
+       ((eq? a1 %ABSENT) proc)
+       ((eq? a2 %ABSENT) (lambda () (proc a1)))
+       ((eq? a3 %ABSENT) (lambda () (proc a1 a2)))
+       ((null? more)     (lambda () (proc a1 a2 a3)))
+       (else             (lambda () (apply proc a1 a2 a3 more)))))))
+
+(define (call-in-one-shot k proc
+                          #!optional
+                          (a1 %ABSENT) (a2 %ABSENT) (a3 %ABSENT)
+                          #!rest more)
+  (if (not (procedure? proc))
+      (error "call-in-one-shot: expected procedure" proc))
+  (let ((cell (%extract-one-shot-cell k)))
+    (if (not (and cell (not (eq? (%osc-kind-fast cell) 'composable))))
+        (error "call-in-one-shot: expected non-composable one-shot continuation" k))
+    (%call-in-one-shot-cell
+     cell
+     k
+     (cond
+       ((eq? a1 %ABSENT) proc)
+       ((eq? a2 %ABSENT) (lambda () (proc a1)))
+       ((eq? a3 %ABSENT) (lambda () (proc a1 a2)))
+       ((null? more)     (lambda () (proc a1 a2 a3)))
+       (else             (lambda () (apply proc a1 a2 a3 more)))))))
+
+(define (return-to-one-shot k
+                            #!optional
+                            (a1 %ABSENT) (a2 %ABSENT) (a3 %ABSENT)
+                            #!rest more)
+  (let ((cell (%extract-one-shot-cell k)))
+    (if (not (and cell (not (eq? (%osc-kind-fast cell) 'composable))))
+        (error "return-to-one-shot: expected non-composable one-shot continuation" k))
+    (%call-in-one-shot-cell
+     cell
+     k
+     (cond
+       ((eq? a1 %ABSENT) (lambda () (values)))
+       ((eq? a2 %ABSENT) (lambda () a1))
+       ((eq? a3 %ABSENT) (lambda () (values a1 a2)))
+       ((null? more)     (lambda () (values a1 a2 a3)))
+       (else             (lambda () (apply values a1 a2 a3 more)))))))
 
 ;;;============================================================================

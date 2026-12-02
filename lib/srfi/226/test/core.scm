@@ -528,11 +528,13 @@
          (call-with-one-shot-non-composable-continuation (lambda (k) k) tb)
          #f)))
     ;; Consuming kc transitions live -> consumed and raises consumed-continuation-error?
+    ;; with the exact consumed continuation attached.
     (test-equal 10 (kc 9))
     (test-equal 'consumed (one-shot-continuation-state kc))
     (test-equal #t
       (with-exception-catcher
-       (lambda (e) (consumed-continuation-error? e))
+       (lambda (e) (and (consumed-continuation-error? e)
+                        (eq? (consumed-continuation-error-continuation e) kc)))
        (lambda () (kc 1) #f)))
     (test-equal #t
       (with-exception-catcher
@@ -541,12 +543,174 @@
        (lambda () (promote-one-shot-continuation! kc) #f)))
     (test-equal '()
       (continuation-mark-set->list (continuation-marks kc ta) 'mk))
+    (test-equal '()
+      (continuation-mark-set->list (one-shot-continuation-marks kc ta) 'mk))
+    (test-equal #f (one-shot-continuation-prompt-available? ta kc))
     ;; Promoting kn transitions live -> promoted
     (test-equal #t (promote-one-shot-continuation! kn))
     (test-equal 'promoted (one-shot-continuation-state kn))
     (test-equal #t (one-shot-continuation-promoted? kn))
     (test-equal #f (one-shot-continuation-consumed? kn))
     (test-equal 55 (call-with-continuation-prompt (lambda () (kn 55)) ta))))
+
+;; Native one-shot tail invocation & inspection procedures
+;; (`call-in-one-shot-continuation`, `call-in-one-shot`, `return-to-one-shot`,
+;; `one-shot-continuation-marks`, `one-shot-continuation-prompt-available?`)
+(let ((t-out (make-continuation-prompt-tag 'os-native-out))
+      (t-in  (make-continuation-prompt-tag 'os-native-in))
+      (kc #f)
+      (kn #f)
+      (km #f))
+  (call-with-continuation-prompt
+   (lambda ()
+     (with-continuation-mark 'k 'outer
+       (call-with-continuation-prompt
+        (lambda ()
+          (with-continuation-mark 'k 'inner
+            (+ 10 (call-with-one-shot-composable-continuation
+                   (lambda (k) (set! kc k) 0)
+                   t-out))))
+        t-in)))
+   t-out)
+  (call-with-continuation-prompt
+   (lambda ()
+     (call-with-one-shot-non-composable-continuation
+      (lambda (k) (set! kn k) 0)
+      t-out))
+   t-out)
+  (call-with-continuation-prompt
+   (lambda ()
+     (call-with-composable-continuation (lambda (k) (set! km k) 0) t-out))
+   t-out)
+  ;; Type checks reject regular multi-shot continuations without consuming anything
+  (test-equal #t (raises-error? (lambda () (call-in-one-shot-continuation km values 1))))
+  (test-equal #t (raises-error? (lambda () (call-in-one-shot km values 1))))
+  (test-equal #t (raises-error? (lambda () (return-to-one-shot km 1))))
+  (test-equal #t (raises-error? (lambda () (one-shot-continuation-marks km t-out))))
+  (test-equal #t (raises-error? (lambda () (one-shot-continuation-prompt-available? t-out km))))
+  ;; Pre-CAS non-destructive rejection of composable one-shot by call-in-one-shot / return-to-one-shot
+  (test-equal #t (raises-error? (lambda () (call-in-one-shot kc values 1))))
+  (test-equal #t (raises-error? (lambda () (return-to-one-shot kc 1))))
+  (test-equal 'live (one-shot-continuation-state kc))
+  ;; Live inspection respects intermediate prompt boundary t-in
+  (test-equal '(inner) (continuation-mark-set->list (one-shot-continuation-marks kc t-in) 'k))
+  (test-equal '(inner outer) (continuation-mark-set->list (one-shot-continuation-marks kc t-out) 'k))
+  (test-equal #t (one-shot-continuation-prompt-available? t-in kc))
+  (test-equal #f (one-shot-continuation-prompt-available? t-out kc))
+  (test-equal #t (one-shot-continuation-prompt-available? t-out kn))
+  ;; Tail-position evaluation consumes kc and kn cleanly
+  (test-equal 52 (call-in-one-shot-continuation kc + 20 22))
+  (test-equal 'consumed (one-shot-continuation-state kc))
+  (test-equal '() (continuation-mark-set->list (one-shot-continuation-marks kc t-in) 'k))
+  (test-equal #f (one-shot-continuation-prompt-available? t-in kc))
+  (test-equal #t
+    (with-exception-catcher
+     (lambda (e) (and (consumed-continuation-error? e)
+                      (eq? (consumed-continuation-error-continuation e) kc)))
+     (lambda () (call-in-one-shot-continuation kc values 1) #f)))
+  (test-equal 99
+    (call-with-continuation-prompt
+     (lambda () (return-to-one-shot kn 99))
+     t-out))
+  (test-equal 'consumed (one-shot-continuation-state kn))
+  (test-equal #f (one-shot-continuation-prompt-available? t-out kn))
+  (test-equal #t
+    (with-exception-catcher
+     (lambda (e) (and (consumed-continuation-error? e)
+                      (eq? (consumed-continuation-error-continuation e) kn)))
+     (lambda () (call-in-one-shot kn values 1) #f))))
+
+;; 12-core SMP torn-free concurrent inspection vs. consumption (nested prompt marks)
+(let ((nthreads (max 4 (##current-vm-processor-count)))
+      (all-ok? #t))
+  (let rloop ((r 0))
+    (if (fx< r 60)
+        (let ((t-out (make-continuation-prompt-tag 'smp-torn-out))
+              (t-in  (make-continuation-prompt-tag 'smp-torn-in))
+              (saved #f)
+              (go    (make-atomic-fxbox 0))
+              (bad   (make-atomic-fxbox 0)))
+          (call-with-continuation-prompt
+           (lambda ()
+             (with-continuation-mark 'k 'outer
+               (call-with-continuation-prompt
+                (lambda ()
+                  (with-continuation-mark 'k 'inner
+                    (begin
+                      (call-with-one-shot-composable-continuation
+                       (lambda (k) (set! saved k) 'cap)
+                       t-out)
+                      'ok)))
+                t-in)))
+           t-out)
+          (let* ((consumer
+                  (make-thread
+                   (lambda ()
+                     (let spin ()
+                       (if (fx= (atomic-fxbox-ref go) 0)
+                           (begin (thread-yield!) (spin))))
+                     (saved))))
+                 (observers
+                  (let loop ((i 0) (acc '()))
+                    (if (fx= i (fx- nthreads 1))
+                        acc
+                        (let ((th (make-thread
+                                   (lambda ()
+                                     (let spin ()
+                                       (if (fx= (atomic-fxbox-ref go) 0)
+                                           (begin (thread-yield!) (spin))))
+                                     (with-exception-catcher
+                                      (lambda (e) (atomic-fxbox+/fetch! bad 1))
+                                      (lambda ()
+                                        (let* ((ms (one-shot-continuation-marks saved t-in))
+                                               (lst (continuation-mark-set->list ms 'k))
+                                               (ms2 (continuation-marks saved t-in))
+                                               (lst2 (continuation-mark-set->list ms2 'k))
+                                               (pa (one-shot-continuation-prompt-available? t-in saved)))
+                                          ;; Must NEVER see torn '(inner outer)!
+                                          (if (not (and (or (equal? lst '(inner)) (null? lst))
+                                                        (or (equal? lst2 '(inner)) (null? lst2))
+                                                        (boolean? pa)))
+                                              (atomic-fxbox+/fetch! bad 1)))))))))
+                          (thread-start! th)
+                          (loop (fx+ i 1) (cons th acc)))))))
+            (thread-start! consumer)
+            (atomic-fxbox-set! go 1)
+            (thread-join! consumer)
+            (for-each thread-join! observers)
+            (if (not (and (fx= (atomic-fxbox-ref bad) 0)
+                          (eq? (one-shot-continuation-state saved) 'consumed)
+                          (null? (continuation-mark-set->list (one-shot-continuation-marks saved t-in) 'k))
+                          (not (one-shot-continuation-prompt-available? t-in saved))))
+                (set! all-ok? #f))
+            (rloop (fx+ r 1))))))
+  (test-equal #t all-ok?))
+
+;; Cross-GC mature prompt-frame & one-shot cell reclaim + SATB stress
+(let ((acc 0)
+      (retained '()))
+  (let loop ((i 0))
+    (if (fx< i 50)
+        (let ((t (make-continuation-prompt-tag 'mature-reclaim))
+              (saved #f))
+          (let ((v (call-with-continuation-prompt
+                    (lambda ()
+                      ;; Promote live prompt frame into mature heap before normal return
+                      (if (fx= (fxmodulo i 5) 0) (##gc))
+                      (fx+ 1 (call-with-one-shot-composable-continuation
+                              (lambda (k) (set! saved k) 0)
+                              t)))
+                    t)))
+            (set! acc (fx+ acc v))
+            ;; Promote live one-shot cell into mature heap before consumption
+            (if (fx= (fxmodulo i 3) 0) (##gc))
+            (set! acc (fx+ acc (saved i)))
+            (set! retained (cons saved retained))
+            (loop (fx+ i 1))))))
+  (##gc)
+  (test-equal 1325 acc)
+  (test-equal 50 (length retained))
+  (test-equal 'consumed (one-shot-continuation-state (car retained))))
 
 ;;;============================================================================
 

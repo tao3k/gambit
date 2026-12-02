@@ -32,6 +32,9 @@ call-with-one-shot-composable-continuation
 call-in-continuation
 call-in
 return-to
+call-in-one-shot-continuation
+call-in-one-shot
+return-to-one-shot
 continuation?
 non-composable-continuation?
 one-shot-continuation?
@@ -41,6 +44,8 @@ one-shot-continuation-state
 one-shot-continuation-consumed?
 one-shot-continuation-promoted?
 promote-one-shot-continuation!
+one-shot-continuation-marks
+one-shot-continuation-prompt-available?
 make-consumed-continuation-error
 consumed-continuation-error?
 consumed-continuation-error-message

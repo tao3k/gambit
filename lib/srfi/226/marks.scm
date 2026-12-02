@@ -245,28 +245,46 @@
               (%make-mark-set all-marks
                               (%collect-prompt-stops-live mc all-marks)))))))
 
+;; Torn-free lock-free mark inspection for a continuation cell (concurrently
+;; linearizable against one-shot consumption clearing).
+(define (%cell-continuation-marks cell tag)
+  (let ((st1 (%osc-load-state cell)))
+    (if (fx= st1 %CONT-ONE-SHOT-CONSUMED)
+        (%make-mark-set '() '())
+        (let* ((marks (%osc-load-marks-acq cell))
+               (prefix (%osc-load-prefix-acq cell)))
+          (if (and (fx= st1 %CONT-ONE-SHOT-LIVE)
+                   (fx= (%osc-load-state-seq cell) %CONT-ONE-SHOT-CONSUMED))
+              (%make-mark-set '() '())
+              (if (null? prefix)
+                  (%make-mark-set marks '())
+                  (let ((found (%mc-find-tail-slow prefix tag)))
+                    (if found
+                        (let ((sliced (%marks-slice-until-stop marks (%pf-marks (cadr found)))))
+                          (%make-mark-set sliced
+                                          (%collect-prompt-stops-captured (car found) sliced)))
+                        (%make-mark-set marks
+                                        (%collect-prompt-stops-captured prefix marks))))))))))
+
 (define (continuation-marks cont #!optional (tag %default-prompt-tag))
   (if (not (or (eq? tag %default-prompt-tag) (continuation-prompt-tag? tag)))
       (error "continuation-marks: expected continuation-prompt-tag" tag))
   (cond
     ((continuation-mark-set? cont) cont)
     ((%extract-any-cont-cell cont)
-     => (lambda (cell)
-          (let* ((marks (%osc-marks-fast cell))
-                 (prefix (%osc-prefix-fast cell)))
-            (if (null? prefix)
-                (%make-mark-set marks '())
-                (let ((found (%mc-find-tail-slow prefix tag)))
-                  (if found
-                      (let ((sliced (%marks-slice-until-stop marks (%pf-marks (cadr found)))))
-                        (%make-mark-set sliced
-                                        (%collect-prompt-stops-captured (car found) sliced)))
-                      (%make-mark-set marks
-                                      (%collect-prompt-stops-captured prefix marks))))))))
+     => (lambda (cell) (%cell-continuation-marks cell tag)))
     ((or (not cont) (##continuation? cont))
      (current-continuation-marks tag))
     (else
      (error "continuation-marks: expected continuation or continuation-mark-set" cont))))
+
+(define (one-shot-continuation-marks cont #!optional (tag %default-prompt-tag))
+  (if (not (or (eq? tag %default-prompt-tag) (continuation-prompt-tag? tag)))
+      (error "one-shot-continuation-marks: expected continuation-prompt-tag" tag))
+  (let ((cell (%extract-one-shot-cell cont)))
+    (if (not cell)
+        (error "one-shot-continuation-marks: expected one-shot continuation" cont)
+        (%cell-continuation-marks cell tag))))
 
 (define (continuation-mark-set->list mark-set key #!optional (tag %default-prompt-tag))
   (if (not (or (eq? tag %default-prompt-tag) (continuation-prompt-tag? tag)))

@@ -207,6 +207,34 @@
     cell)
    (##unchecked-structure-ref cell 1 #f #f)))
 
+(define (%osc-load-state-seq cell)
+  (macro-if-c-compiled
+   (##c-code
+    "___WORD *___f = ___BODY_AS(___ARG1, ___tSTRUCTURE);
+     __atomic_thread_fence(__ATOMIC_SEQ_CST);
+     ___RESULT = ___CAST(___SCMOBJ,
+       __atomic_load_n(&___f[1], __ATOMIC_ACQUIRE));"
+    cell)
+   (##unchecked-structure-ref cell 1 #f #f)))
+
+(define (%osc-load-prefix-acq cell)
+  (macro-if-c-compiled
+   (##c-code
+    "___WORD *___f = ___BODY_AS(___ARG1, ___tSTRUCTURE);
+     ___RESULT = ___CAST(___SCMOBJ,
+       __atomic_load_n(&___f[4], __ATOMIC_ACQUIRE));"
+    cell)
+   (##unchecked-structure-ref cell 4 #f #f)))
+
+(define (%osc-load-marks-acq cell)
+  (macro-if-c-compiled
+   (##c-code
+    "___WORD *___f = ___BODY_AS(___ARG1, ___tSTRUCTURE);
+     ___RESULT = ___CAST(___SCMOBJ,
+       __atomic_load_n(&___f[5], __ATOMIC_ACQUIRE));"
+    cell)
+   (##unchecked-structure-ref cell 5 #f #f)))
+
 (define (%osc-kind-fast c)      (##unchecked-structure-ref c 2 #f #f))
 (define (%osc-sub-k-fast c)     (##unchecked-structure-ref c 3 #f #f))
 (define (%osc-sub-k-set! c v)   (##unchecked-structure-set! c v 3 #f #f))
@@ -223,16 +251,35 @@
 (define (%osc-denv-delta-set! c v) (##unchecked-structure-set! c v 9 #f #f))
 
 ;; Clear captured continuation/frame/mark/handler/denv-delta heap references
-;; from an exclusively consumed one-shot cell so retaining the consumed closure
-;; cannot pin stack frames, marks, or parameter values. Keep the immutable
-;; `barriers` token list intact so concurrent pre-CAS barrier checks remain
-;; lock-free and data-race-free.
+;; from an exclusively consumed one-shot cell with SATB-safe atomic release
+;; stores so retaining the consumed closure cannot pin stack frames, marks, or
+;; parameter values, and concurrent readers observe DRF-0 torn-free snapshots.
+;; Keep the immutable `barriers` token list intact so concurrent pre-CAS
+;; barrier checks remain lock-free and data-race-free.
 (define (%osc-clear-consumed! c)
-  (%osc-sub-k-set! c #f)
-  (%osc-prefix-set! c '())
-  (%osc-marks-set! c '())
-  (%osc-handlers-set! c '())
-  (%osc-denv-delta-set! c #f))
+  (macro-if-c-compiled
+   (##c-code
+    "___WORD *___f = ___BODY_AS(___ARG1, ___tSTRUCTURE);
+     if (___EXPECT_FALSE(___ps->mem.satb_active_ != 0)) {
+       ___GC_WRITE_BARRIER(___ps, ___ARG1, &___f[3], ___FAL);
+       ___GC_WRITE_BARRIER(___ps, ___ARG1, &___f[4], ___NUL);
+       ___GC_WRITE_BARRIER(___ps, ___ARG1, &___f[5], ___NUL);
+       ___GC_WRITE_BARRIER(___ps, ___ARG1, &___f[7], ___NUL);
+       ___GC_WRITE_BARRIER(___ps, ___ARG1, &___f[9], ___FAL);
+     }
+     __atomic_store_n(&___f[3], ___CAST(___WORD, ___FAL), __ATOMIC_RELEASE);
+     __atomic_store_n(&___f[4], ___CAST(___WORD, ___NUL), __ATOMIC_RELEASE);
+     __atomic_store_n(&___f[5], ___CAST(___WORD, ___NUL), __ATOMIC_RELEASE);
+     __atomic_store_n(&___f[7], ___CAST(___WORD, ___NUL), __ATOMIC_RELEASE);
+     __atomic_store_n(&___f[9], ___CAST(___WORD, ___FAL), __ATOMIC_RELEASE);
+     ___RESULT = ___VOID;"
+    c)
+   (begin
+     (%osc-sub-k-set! c #f)
+     (%osc-prefix-set! c '())
+     (%osc-marks-set! c '())
+     (%osc-handlers-set! c '())
+     (%osc-denv-delta-set! c #f))))
 
 ;;;----------------------------------------------------------------------------
 ;;; Delimited Dynamic Environment Relativization & Rebasing
@@ -421,6 +468,11 @@
            (___VECTORREF(___cur_d, ___FIX(1L)) == ___VECTORREF(___cont_d, ___FIX(1L)) &&
             ___VECTORREF(___cur_d, ___FIX(0L)) == ___VECTORREF(___cont_d, ___FIX(0L)) &&
             ___VECTORREF(___cur_d, ___FIX(2L)) == ___VECTORREF(___cont_d, ___FIX(2L)))) {
+         ___WORD *___pf_f = ___BODY_AS(___pf, ___tSTRUCTURE);
+         if (___EXPECT_FALSE(___ps->mem.satb_active_ != 0)) {
+           ___GC_WRITE_BARRIER(___ps, ___pf, &___pf_f[4], ___FAL);
+         }
+         ___WORD_STORE_RELAXED(&___pf_f[4], ___FAL);
          ___WORD ___ra;
          ___WORD *___new_fp;
          if (___EXT(___try_return_oneshot_fiber_cont)(___ps, ___cont, &___ra, &___new_fp)) {
@@ -428,7 +480,6 @@
              ___GC_WRITE_BARRIER(___ps, ___thr, &___THREAD_DENV_FIELD(___thr), ___cont_d);
              ___WORD_STORE_RELAXED(&___THREAD_DENV_FIELD(___thr), ___cont_d);
            }
-           ___BODY_AS(___pf, ___tSTRUCTURE)[4] = ___FAL;
            ___SET_FP(___new_fp)
            ___SET_R1(___val)
 #if ___NB_GVM_REGS > 2
@@ -442,6 +493,8 @@
 #endif
            ___JUMPEXTPRM(___NOTHING, ___ra)
          }
+         ___GC_WRITE_BARRIER(___ps, ___pf, &___pf_f[4], ___cont);
+         ___WORD_STORE_RELAXED(&___pf_f[4], ___cont);
        }
      }
      ___RESULT = ___FAL;"

@@ -312,7 +312,9 @@
   (let ((prev (%ec-cas-state! ek %EC-ONE-SHOT-LIVE %EC-ONE-SHOT-CONSUMED)))
     (if (not (or (fx= prev %EC-ONE-SHOT-LIVE)
                  (fx= prev %EC-MULTISHOT-COW)))
-        (error "one-shot continuation already consumed" ek))
+        (raise (make-consumed-continuation-error
+                "one-shot continuation already consumed"
+                ek)))
     ;; One-shot fast path (1-arg common case, empty prefix/marks/handlers)
     (if (and (fx= prev %EC-ONE-SHOT-LIVE)
              (not (eq? v1 %ABSENT))
@@ -351,7 +353,9 @@
   (let ((prev (%ec-cas-state! ek %EC-ONE-SHOT-LIVE %EC-MULTISHOT-COW)))
     (if (not (or (fx= prev %EC-ONE-SHOT-LIVE)
                  (fx= prev %EC-MULTISHOT-COW)))
-        (error "cannot promote consumed one-shot continuation" ek))
+        (raise (make-consumed-continuation-error
+                "cannot promote consumed one-shot continuation"
+                ek)))
     (%freeze-ec! ek)
     (%resume-checked ek v1 v2 more #f)))
 
@@ -446,7 +450,9 @@
   (let ((prev (%ec-cas-state! ek %EC-ONE-SHOT-LIVE %EC-ONE-SHOT-CONSUMED)))
     (if (not (or (fx= prev %EC-ONE-SHOT-LIVE)
                  (fx= prev %EC-MULTISHOT-COW)))
-        (error "one-shot continuation already consumed" ek))
+        (raise (make-consumed-continuation-error
+                "one-shot continuation already consumed"
+                ek)))
     (if (fx= prev %EC-MULTISHOT-COW)
         (%freeze-ec! ek))
     (%resume-checked-thunk ek thunk (fx= prev %EC-ONE-SHOT-LIVE))))
