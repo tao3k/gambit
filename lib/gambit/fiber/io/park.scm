@@ -356,8 +356,7 @@
        fiber_io_reactor_t *___r0 = (fiber_io_reactor_t *)(uintptr_t)(___CAST(___U64*, ___BODY_AS(___ior0[1], ___tU64VECTOR)))[0];
        fiber_io_fd_state_t *___st0 = ___r0 ? fiber_io_fd_state_get(___r0, (int)___fd0, 0) : 0;
        if (___st0) {
-         uint32_t ___g0 = __atomic_load_n(___wr0 ? &___st0->w_gen : &___st0->r_gen, __ATOMIC_ACQUIRE);
-         if ((___WORD)(___g0 & 0x3fffffffu) != ___INT(___ARG5)) {
+         if (fiber_io_st_gen_acq(___st0, ___wr0) != (int)___INT(___ARG5)) {
            ___RESULT = ___FIX(2);
            break;
          }
@@ -463,16 +462,14 @@
                    fiber_io_reactor_t *___r = (fiber_io_reactor_t *)(uintptr_t)(___CAST(___U64*, ___BODY_AS(___ior_f[1], ___tU64VECTOR)))[0];
                    fiber_io_fd_state_t *___st = fiber_io_fd_state_get(___r, (int)___fd, 0);
                    if (___st) {
-                     /* Dekker Step 1: publish has_waiter bit (seq_cst) */
-                     __atomic_fetch_or(&___st->has_waiter, ___mask, __ATOMIC_SEQ_CST);
-                     /* Dekker Step 2: check monotonic readiness epoch (seq_cst) */
-                     uint32_t ___g = __atomic_load_n(___write ? &___st->w_gen : &___st->r_gen, __ATOMIC_SEQ_CST);
-                     if ((___WORD)(___g & 0x3fffffffu) != ___INT(___ARG5)) {
+                     /* Single-word atomic RMW: publish waiter bit & snapshot linearized gen */
+                     int ___g = fiber_io_st_publish_waiter_and_gen(___st, ___write);
+                     if ((___WORD)___g != ___INT(___ARG5)) {
                        int ___other = ___write
                                       ? (___sf[1] != ___NUL || ___sf[3] != ___NUL)
                                       : (___sf[0] != ___NUL || ___sf[2] != ___NUL || ___sf[8] != ___FAL);
                        if (!___other) {
-                         __atomic_fetch_and(&___st->has_waiter, (uint8_t)(~___mask), __ATOMIC_SEQ_CST);
+                         fiber_io_st_clear_waiter(___st, (int)___mask);
                        }
                        ___out_code = 2;
                      } else {
@@ -671,14 +668,13 @@
                  fiber_io_reactor_t *___r = (fiber_io_reactor_t *)(uintptr_t)(___CAST(___U64*, ___BODY_AS(___ior_f[1], ___tU64VECTOR)))[0];
                  fiber_io_fd_state_t *___st = fiber_io_fd_state_get(___r, (int)___fd, 0);
                  if (___st) {
-                   __atomic_fetch_or(&___st->has_waiter, ___mask, __ATOMIC_SEQ_CST);
-                   uint32_t ___g = __atomic_load_n(___write ? &___st->w_gen : &___st->r_gen, __ATOMIC_SEQ_CST);
-                   if ((___WORD)(___g & 0x3fffffffu) != ___INT(___ARG5)) {
+                   int ___g = fiber_io_st_publish_waiter_and_gen(___st, ___write);
+                   if ((___WORD)___g != ___INT(___ARG5)) {
                      int ___other = ___write
                                     ? (___sf[1] != ___NUL || ___sf[3] != ___NUL)
                                     : (___sf[0] != ___NUL || ___sf[2] != ___NUL || ___sf[8] != ___FAL);
                      if (!___other) {
-                       __atomic_fetch_and(&___st->has_waiter, (uint8_t)(~___mask), __ATOMIC_SEQ_CST);
+                       fiber_io_st_clear_waiter(___st, (int)___mask);
                      }
                      ___out_code = 2;
                    } else {

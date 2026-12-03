@@ -501,4 +501,72 @@
       (test-equal #t
         (with-exception-catcher
          (lambda (e) #t)
-         (lambda () (fiber-runtime-block-on rt (lambda () 1)) #f))))))
+         (lambda () (fiber-runtime-block-on rt (lambda () 1)) #f)))))
+
+  ;; Persistent runtime deep-idle coexistence with plain Gambit threads & direct
+  ;; wake into block-on, external spawn, and immediate shutdown.
+  (let ((rt (make-fiber-runtime workers: 4)))
+    (test-equal 1 (fiber-runtime-block-on rt (lambda () 1)))
+    ;; Let background carriers enter deep-idle native condvar park
+    (thread-sleep! 0.005)
+    ;; Run 8 plain Gambit green threads while runtime is deep-idle
+    (let ((gts (let lp ((i 0) (acc '()))
+                 (if (fx< i 8)
+                     (lp (fx+ i 1)
+                         (cons (thread-start!
+                                (make-thread
+                                 (lambda ()
+                                   (let slp ((k 0) (s 0))
+                                     (if (fx< k 1000) (slp (fx+ k 1) (fx+ s 1)) s)))))
+                               acc))
+                     acc))))
+      (for-each (lambda (t) (test-equal 1000 (thread-join! t))) gts))
+    ;; Wake from deep-idle via borrowed block-on + nursery fan-out
+    (test-equal 32
+      (fiber-runtime-block-on
+       rt
+       (lambda ()
+         (let ((c (make-atomic-fxbox 0)))
+           (with-nursery
+            (lambda (n)
+              (let lp ((i 0))
+                (if (fx< i 32)
+                    (begin
+                      (fiber-spawn (lambda () (atomic-fxbox-fetch-add! c 1)) n)
+                      (lp (fx+ i 1)))))))
+           (atomic-fxbox-ref c)))))
+    ;; Re-enter deep-idle, then wake via external fiber-runtime-spawn
+    (thread-sleep! 0.005)
+    (let ((h (fiber-runtime-spawn rt (lambda () (fiber-sleep! 0.002) 77))))
+      (test-equal 77 (fiber-runtime-join! h)))
+    ;; Re-enter deep-idle, then shut down directly from deep-idle
+    (thread-sleep! 0.005)
+    (fiber-runtime-shutdown! rt)
+    (test-equal #t (fiber-runtime-closed? rt)))
+
+  ;; SWAR 8-byte ASCII & multi-byte UTF-8 line round-trip across boundary lengths
+  (run-fibers
+   (lambda ()
+     (let* ((p (fiber-pipe))
+            (r (make-fiber-fd-stream (car p)))
+            (w (make-fiber-fd-stream (cdr p)))
+            (br (make-fiber-buf-reader r 256))
+            (bw (make-fiber-buf-writer w 256))
+            (cases (list "" "x" "1234567" "12345678" "123456789"
+                         "0123456789abcdef" "0123456789abcdef!"
+                         (make-string 63 #\a) (make-string 64 #\b) (make-string 65 #\c)
+                         "é" "0123456é" "01234567é" "hello-世界-utf8")))
+       (for-each
+        (lambda (s)
+          (fiber-buf-write-string! bw s)
+          (fiber-buf-write-string! bw "\n"))
+        cases)
+       (fiber-buf-flush! bw)
+       (fiber-fd-stream-close! w)
+       (for-each
+        (lambda (expected)
+          (test-equal expected (fiber-buf-read-line! br)))
+        cases)
+       (test-equal #!eof (fiber-buf-read-line! br))
+       (fiber-fd-stream-close! r)))
+   workers: 4))

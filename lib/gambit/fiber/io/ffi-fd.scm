@@ -266,7 +266,7 @@
      if (___ARG1 != ___FAL) {
        fiber_io_reactor_t *___r = (fiber_io_reactor_t *)(uintptr_t)(___CAST(___U64*, ___BODY_AS(___ARG1, ___tU64VECTOR)))[0];
        fiber_io_fd_state_t *___st = fiber_io_fd_state_get(___r, ___fd, 0);
-       if (___st) ___seen = (int)(__atomic_load_n(&___st->r_gen, __ATOMIC_ACQUIRE) & 0x3fffffffu);
+       if (___st) ___seen = fiber_io_st_gen_acq(___st, 0);
      }
      ___U8 *___buf = ___CAST(___U8*, ___BODY_AS(___ARG3, ___tU8VECTOR)) + ___INT(___ARG4);
      size_t ___len = (size_t)(___INT(___ARG5) - ___INT(___ARG4));
@@ -297,7 +297,7 @@
      if (___ARG1 != ___FAL) {
        fiber_io_reactor_t *___r = (fiber_io_reactor_t *)(uintptr_t)(___CAST(___U64*, ___BODY_AS(___ARG1, ___tU64VECTOR)))[0];
        fiber_io_fd_state_t *___st = fiber_io_fd_state_get(___r, ___fd, 0);
-       if (___st) ___seen = (int)(__atomic_load_n(&___st->w_gen, __ATOMIC_ACQUIRE) & 0x3fffffffu);
+       if (___st) ___seen = fiber_io_st_gen_acq(___st, 1);
      }
      const ___U8 *___buf = ___CAST(const ___U8*, ___BODY_AS(___ARG3, ___tU8VECTOR)) + ___INT(___ARG4);
      size_t ___len = (size_t)(___INT(___ARG5) - ___INT(___ARG4));
@@ -335,7 +335,7 @@
      if (___ARG1 != ___FAL) {
        fiber_io_reactor_t *___r = (fiber_io_reactor_t *)(uintptr_t)(___CAST(___U64*, ___BODY_AS(___ARG1, ___tU64VECTOR)))[0];
        fiber_io_fd_state_t *___st = fiber_io_fd_state_get(___r, ___fd, 0);
-       if (___st) ___seen = (int)(__atomic_load_n(&___st->r_gen, __ATOMIC_ACQUIRE) & 0x3fffffffu);
+       if (___st) ___seen = fiber_io_st_gen_acq(___st, 0);
      }
      ___U8 *___base = ___CAST(___U8*, ___BODY_AS(___ARG3, ___tU8VECTOR));
      int ___pos = ___INT(___ARG4);
@@ -379,7 +379,7 @@
      if (___ARG1 != ___FAL) {
        fiber_io_reactor_t *___r = (fiber_io_reactor_t *)(uintptr_t)(___CAST(___U64*, ___BODY_AS(___ARG1, ___tU64VECTOR)))[0];
        fiber_io_fd_state_t *___st = fiber_io_fd_state_get(___r, ___fd, 0);
-       if (___st) ___seen = (int)(__atomic_load_n(&___st->w_gen, __ATOMIC_ACQUIRE) & 0x3fffffffu);
+       if (___st) ___seen = fiber_io_st_gen_acq(___st, 1);
      }
      const ___U8 *___base = ___CAST(const ___U8*, ___BODY_AS(___ARG3, ___tU8VECTOR));
      int ___pos = ___INT(___ARG4);
@@ -453,7 +453,7 @@
      for (int ___iter = 0; ___iter < 16 && ___tot < 1048576 && !___done; ___iter++) {
        if (___rlen > 0) {
          while (___rlen > 0) {
-           if (___dst) ___seen = (int)(__atomic_load_n(&___dst->w_gen, __ATOMIC_ACQUIRE) & 0x3fffffffu);
+           if (___dst) ___seen = fiber_io_st_gen_acq(___dst, 1);
            ssize_t ___wn;
            do {
 #if defined(MSG_NOSIGNAL) && !defined(SO_NOSIGPIPE)
@@ -480,7 +480,7 @@
          if (___done) break;
          ___rpos = 0;
        }
-       if (___sst) ___seen = (int)(__atomic_load_n(&___sst->r_gen, __ATOMIC_ACQUIRE) & 0x3fffffffu);
+       if (___sst) ___seen = fiber_io_st_gen_acq(___sst, 0);
        ssize_t ___rn;
        do {
          ___rn = read(___sfd, ___buf, (size_t)___cap);
@@ -498,7 +498,7 @@
      }
      if (!___done) {
        while (___rlen > 0) {
-         if (___dst) ___seen = (int)(__atomic_load_n(&___dst->w_gen, __ATOMIC_ACQUIRE) & 0x3fffffffu);
+         if (___dst) ___seen = fiber_io_st_gen_acq(___dst, 1);
          ssize_t ___wn;
          do {
 #if defined(MSG_NOSIGNAL) && !defined(SO_NOSIGPIPE)

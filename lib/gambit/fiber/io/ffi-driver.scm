@@ -216,7 +216,7 @@
    (##c-code
     "fiber_io_reactor_t *___r = (fiber_io_reactor_t *)(uintptr_t)(___CAST(___U64*, ___BODY_AS(___ARG1, ___tU64VECTOR)))[0];
      fiber_io_fd_state_t *___st = fiber_io_fd_state_get(___r, ___INT(___ARG2), 1);
-     if (___st) __atomic_fetch_or(&___st->has_waiter, (uint8_t)___INT(___ARG3), __ATOMIC_SEQ_CST);
+     if (___st) fiber_io_st_set_waiter(___st, ___INT(___ARG3));
      ___RESULT = ___VOID;"
     ptr-vec fd mask)
    #!void))
@@ -226,7 +226,7 @@
    (##c-code
     "fiber_io_reactor_t *___r = (fiber_io_reactor_t *)(uintptr_t)(___CAST(___U64*, ___BODY_AS(___ARG1, ___tU64VECTOR)))[0];
      fiber_io_fd_state_t *___st = fiber_io_fd_state_get(___r, ___INT(___ARG2), 0);
-     if (___st) __atomic_fetch_and(&___st->has_waiter, (uint8_t)(~___INT(___ARG3)), __ATOMIC_SEQ_CST);
+     if (___st) fiber_io_st_clear_waiter(___st, ___INT(___ARG3));
      ___RESULT = ___VOID;"
     ptr-vec fd mask)
    #!void))
@@ -240,8 +240,7 @@
      if (!___st || ((__atomic_load_n(&___st->armed, __ATOMIC_ACQUIRE) & (___w ? 2 : 1)) == 0)) {
        ___RESULT = ___FIX(-1);
      } else {
-       uint32_t ___g = __atomic_load_n(___w ? &___st->w_gen : &___st->r_gen, __ATOMIC_ACQUIRE);
-       ___RESULT = ___FIX((int)(___g & 0x3fffffffu));
+       ___RESULT = ___FIX(fiber_io_st_gen_acq(___st, ___w));
      }"
     ptr-vec fd write?)
    -1))
@@ -255,8 +254,7 @@
      if (!___st) {
        ___RESULT = ___FIX(0);
      } else {
-       uint32_t ___g = __atomic_load_n(___w ? &___st->w_gen : &___st->r_gen, __ATOMIC_SEQ_CST);
-       ___RESULT = ___FIX((int)(___g & 0x3fffffffu));
+       ___RESULT = ___FIX(fiber_io_st_gen_seq(___st, ___w));
      }"
     ptr-vec fd write?)
    0))

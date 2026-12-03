@@ -160,7 +160,7 @@
          if (___slot == ___FAL) {
            fiber_io_fd_state_t *___st = fiber_io_fd_state_get(___r, (int)___fd, 0);
            if (___st) {
-             __atomic_fetch_and(&___st->has_waiter, (uint8_t)(~(___mask & 3)), __ATOMIC_SEQ_CST);
+             fiber_io_st_clear_waiter(___st, (int)(___mask & 3));
            }
            ___atomic_word_store(___slk, ___FIX(0), 2);
            ___RESULT = ___FIX(0);
@@ -210,7 +210,7 @@
              }
              fiber_io_fd_state_t *___st = fiber_io_fd_state_get(___r, (int)___fd, 0);
              if (___st) {
-               __atomic_fetch_and(&___st->has_waiter, (uint8_t)(~(___mask & 3)), __ATOMIC_SEQ_CST);
+               fiber_io_st_clear_waiter(___st, (int)(___mask & 3));
              }
              ___atomic_word_store(___slk, ___FIX(0), 2);
              ___SCMOBJ ___rsf_wfk = ___FAL;
@@ -414,7 +414,7 @@
        if (___slot == ___FAL) {
          fiber_io_fd_state_t *___st = fiber_io_fd_state_get(___r, (int)___fd, 0);
          if (___st) {
-           __atomic_fetch_and(&___st->has_waiter, (uint8_t)(~(___mask & 3)), __ATOMIC_SEQ_CST);
+           fiber_io_st_clear_waiter(___st, (int)(___mask & 3));
          }
          ___atomic_word_store(___slk, ___FIX(0), 2);
          continue;
@@ -463,7 +463,7 @@
        }
        fiber_io_fd_state_t *___st = fiber_io_fd_state_get(___r, (int)___fd, 0);
        if (___st) {
-         __atomic_fetch_and(&___st->has_waiter, (uint8_t)(~(___mask & 3)), __ATOMIC_SEQ_CST);
+         fiber_io_st_clear_waiter(___st, (int)(___mask & 3));
        }
        ___atomic_word_store(___slk, ___FIX(0), 2);
        ___SCMOBJ ___rsf_wfk = ___FAL;

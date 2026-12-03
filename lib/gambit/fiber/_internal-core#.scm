@@ -142,6 +142,7 @@
   %sched-caller-done
   %sched-caller-wctx
   %sched-caller-wctx-set!
+  %sched-deep-idle
   %scheduler
   %make-worker-ctx
   %worker-ctx?

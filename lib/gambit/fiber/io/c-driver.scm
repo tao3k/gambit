@@ -59,12 +59,11 @@ extern char **environ;
 #define FIBER_IO_MAX_CHUNKS  1024  /* up to 1,048,576 OS FDs, allocated lazily 1024 at a time */
 
 typedef struct {
-  uint32_t r_gen;
-  uint32_t w_gen;
-  uint8_t  has_waiter; /* bit 0: read waiter/select, bit 1: write waiter/select */
+  uint64_t r_state;    /* packed (r_gen << 1) | r_has_waiter: single-word atomic RMW Dekker */
+  uint64_t w_state;    /* packed (w_gen << 1) | w_has_waiter: single-word atomic RMW Dekker */
   uint8_t  armed;      /* bit 0: read EV_CLEAR armed, bit 1: write EV_CLEAR armed */
   uint8_t  in_kqueue;  /* 0 or 1: whether fd is counted in its shard's armed_count */
-  uint8_t  pad[117];   /* 128B cache-line isolation across adjacent FDs */
+  uint8_t  pad[110];   /* 128B cache-line isolation across adjacent FDs */
 } fiber_io_fd_state_t;
 
 typedef struct {
@@ -117,15 +116,48 @@ static inline fiber_io_fd_state_t *fiber_io_fd_state_get(fiber_io_reactor_t *r, 
   return &chunk[(unsigned int)fd & FIBER_IO_CHUNK_MASK];
 }
 
-/* Lock-free pure-C readiness epoch increment + 2-variable Dekker waiter filter.
-   Zero-waiter edges (e.g. spurious EVFILT_WRITE) are absorbed in C with 0 locks. */
+static inline int fiber_io_st_gen_acq(const fiber_io_fd_state_t *st, int write) {
+  uint64_t s = __atomic_load_n(write ? &st->w_state : &st->r_state, __ATOMIC_ACQUIRE);
+  return (int)((s >> 1) & 0x3fffffffULL);
+}
+
+static inline int fiber_io_st_gen_seq(const fiber_io_fd_state_t *st, int write) {
+  uint64_t s = __atomic_load_n(write ? &st->w_state : &st->r_state, __ATOMIC_SEQ_CST);
+  return (int)((s >> 1) & 0x3fffffffULL);
+}
+
+/* Single-instruction atomic RMW: sets waiter bit 0 and returns linearized old gen. */
+static inline int fiber_io_st_publish_waiter_and_gen(fiber_io_fd_state_t *st, int write) {
+  uint64_t old = __atomic_fetch_or(write ? &st->w_state : &st->r_state, 1ULL, __ATOMIC_SEQ_CST);
+  return (int)((old >> 1) & 0x3fffffffULL);
+}
+
+static inline void fiber_io_st_set_waiter(fiber_io_fd_state_t *st, int mask) {
+  if (mask & 1) __atomic_fetch_or(&st->r_state, 1ULL, __ATOMIC_SEQ_CST);
+  if (mask & 2) __atomic_fetch_or(&st->w_state, 1ULL, __ATOMIC_SEQ_CST);
+}
+
+static inline void fiber_io_st_clear_waiter(fiber_io_fd_state_t *st, int mask) {
+  if (mask & 1) __atomic_fetch_and(&st->r_state, ~1ULL, __ATOMIC_SEQ_CST);
+  if (mask & 2) __atomic_fetch_and(&st->w_state, ~1ULL, __ATOMIC_SEQ_CST);
+}
+
+/* Lock-free pure-C readiness epoch increment + single-word atomic waiter filter.
+   Each direction executes ONE atomic fetch_add(+2, SEQ_CST), returning the
+   linearized waiter bit while zero-waiter spurious edges are absorbed with 0 locks. */
 static inline int fiber_io_slab_bump_and_filter(fiber_io_reactor_t *r, int fd, int mask) {
   fiber_io_fd_state_t *st = fiber_io_fd_state_get(r, fd, 0);
   if (!st) return mask;
-  if (mask & 1) __atomic_fetch_add(&st->r_gen, 1u, __ATOMIC_SEQ_CST);
-  if (mask & 2) __atomic_fetch_add(&st->w_gen, 1u, __ATOMIC_SEQ_CST);
-  uint8_t hw = __atomic_load_n(&st->has_waiter, __ATOMIC_SEQ_CST);
-  return mask & (int)hw;
+  int out = 0;
+  if (mask & 1) {
+    uint64_t old = __atomic_fetch_add(&st->r_state, 2ULL, __ATOMIC_SEQ_CST);
+    if (old & 1ULL) out |= 1;
+  }
+  if (mask & 2) {
+    uint64_t old = __atomic_fetch_add(&st->w_state, 2ULL, __ATOMIC_SEQ_CST);
+    if (old & 1ULL) out |= 2;
+  }
+  return out;
 }
 
 static int fiber_set_nonblock_and_nosigpipe(int fd) {
@@ -811,7 +843,7 @@ static ___WORD fiber_fbr_read_line_fast(fiber_io_reactor_t *r, int fd,
         (hc_p != NULL && ___INT(___atomic_word_load(hc_p, 1)) != 0)) {
       return -2;
     }
-    int seen = st ? (int)(__atomic_load_n(&st->r_gen, __ATOMIC_ACQUIRE) & 0x3fffffffu) : -1;
+    int seen = st ? fiber_io_st_gen_acq(st, 0) : -1;
     ssize_t n;
     do {
       n = read(fd, buf + end, (size_t)(cap - end));
@@ -864,7 +896,7 @@ static ___WORD fiber_fbw_flush_fast(fiber_io_reactor_t *r, int fd,
   int seen = -1;
   int rc = 0;
   while (pos < len) {
-    if (st) seen = (int)(__atomic_load_n(&st->w_gen, __ATOMIC_ACQUIRE) & 0x3fffffffu);
+    if (st) seen = fiber_io_st_gen_acq(st, 1);
     ssize_t n;
     do {
 #if defined(MSG_NOSIGNAL) && !defined(SO_NOSIGPIPE)

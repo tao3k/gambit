@@ -209,7 +209,7 @@
          if (!___st || ((__atomic_load_n(&___st->armed, __ATOMIC_ACQUIRE) & 1) == 0)) {
            ___g[___idx] = -1;
          } else {
-           ___g[___idx] = (___S32)(__atomic_load_n(&___st->r_gen, __ATOMIC_ACQUIRE) & 0x3fffffffu);
+           ___g[___idx] = (___S32)fiber_io_st_gen_acq(___st, 0);
          }
        }
        ssize_t ___n;
@@ -323,11 +323,10 @@
          ___rc = -1;
          break;
        }
-       __atomic_fetch_or(&___st->has_waiter, 1u, __ATOMIC_SEQ_CST);
-       uint32_t ___g = __atomic_load_n(&___st->r_gen, __ATOMIC_SEQ_CST);
-       if ((___WORD)(___g & 0x3fffffffu) != ___seen) {
+       int ___g = fiber_io_st_publish_waiter_and_gen(___st, 0);
+       if ((___WORD)___g != ___seen) {
          if (___sl[6] == ___FAL && ___sl[0] == ___NUL && ___sl[2] == ___NUL) {
-           __atomic_fetch_and(&___st->has_waiter, (uint8_t)(~1u), __ATOMIC_SEQ_CST);
+           fiber_io_st_clear_waiter(___st, 1);
          }
          ___atomic_word_store(___slk, ___FIX(0), 2);
          ___rc = 0;
@@ -370,7 +369,7 @@
              ___WORD_STORE_RELAXED(&___sl[8], ___FAL);
              if (___sl[6] == ___FAL && ___sl[0] == ___NUL && ___sl[2] == ___NUL) {
                fiber_io_fd_state_t *___st = fiber_io_fd_state_get(___r, (int)___fd, 0);
-               if (___st) __atomic_fetch_and(&___st->has_waiter, (uint8_t)(~1u), __ATOMIC_SEQ_CST);
+               if (___st) fiber_io_st_clear_waiter(___st, 1);
              }
            }
          }
@@ -434,7 +433,7 @@
            ___WORD_STORE_RELAXED(&___sl[8], ___FAL);
            if (___sl[6] == ___FAL && ___sl[0] == ___NUL && ___sl[2] == ___NUL) {
              fiber_io_fd_state_t *___st = fiber_io_fd_state_get(___r, (int)___fd, 0);
-             if (___st) __atomic_fetch_and(&___st->has_waiter, (uint8_t)(~1u), __ATOMIC_SEQ_CST);
+             if (___st) fiber_io_st_clear_waiter(___st, 1);
            }
          }
        }
