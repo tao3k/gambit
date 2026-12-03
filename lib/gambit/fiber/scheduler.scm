@@ -463,7 +463,7 @@
                                    (rt-idle? (and (%sched-persistent? sched)
                                                   (fx= (%fxatom-load-rlx (%sched-caller-slot sched)) 0)))
                                    (is-ecore (fx>= (%wctx-wid ctx) (%sched-pcores sched)))
-                                   (pause-limit (if (or single-worker? bp-active? rt-idle?)
+                                   (pause-limit (if (or single-worker? bp-active? rt-idle? (fx= io-st 2))
                                                     0
                                                     (if ior-armed?
                                                         (if is-ecore 0 4)
@@ -517,6 +517,9 @@
                                                        (%parker-wake-all! parker)
                                                        #!void)
                                                       ((%sched-any-work-visible? sched)
+                                                       (%parker-abort-wait! parker)
+                                                       (%worker-dispatch ctx 0))
+                                                      ((and ior (fx= (%io-c-io-status (%ior-ptr-vec ior)) 2))
                                                        (%parker-abort-wait! parker)
                                                        (%worker-dispatch ctx 0))
                                                       ((let ((bp2 (%sched-blocking sched)))

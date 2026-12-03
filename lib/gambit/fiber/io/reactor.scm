@@ -579,7 +579,9 @@
              (let ((woken (%io-dispatch-batch! ior ctx buf rc)))
                (if (fx> woken 1)
                    (%parker-wake-n! sched
-                                    (fxarithmetic-shift-right woken 1))))
+                                    (fxarithmetic-shift-right woken 1)))
+               (if (and (fx>= woken 1) (fx= (%io-c-io-status pvec) 2))
+                   (%parker-wake-sleeper-only! sched)))
              (if (%sched-timer sched)
                  (%timer-poll-all-due! sched))
              #t)
@@ -603,7 +605,9 @@
                                (let ((woken (%io-dispatch-batch! ior ctx buf nev)))
                                  (if (fx> woken 1)
                                      (%parker-wake-n! sched
-                                                      (fxarithmetic-shift-right woken 1)))))
+                                                      (fxarithmetic-shift-right woken 1)))
+                                 (if (and (fx>= woken 1) (fx= (%io-c-io-status pvec) 2))
+                                     (%parker-wake-sleeper-only! sched))))
                            (if (%sched-timer sched)
                                (%timer-poll-all-due! sched))
                            #t))))))

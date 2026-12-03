@@ -105,8 +105,8 @@
     ptr-vec wid)
    #f))
 
-;; Returns 0 if no shard has armed FDs, 1 if armed and at least one armed shard
-;; already has an active driver, or 2 if armed with no active driver.
+;; Returns 0 if no shard has armed FDs, 1 if every armed shard already has an
+;; active driver, or 2 if at least one armed shard has no active driver.
 (define (%io-c-io-status ptr-vec)
   (macro-if-c-compiled
    (##c-code
@@ -115,16 +115,16 @@
        ___RESULT = ___FIX(0);
      } else {
        int ___any_armed = 0;
-       int ___any_driver = 0;
+       int ___any_uncovered = 0;
        for (int ___i = 0; ___i < ___r->num_shards; ___i++) {
-         if (__atomic_load_n(&___r->shards[___i].armed_count, __ATOMIC_RELAXED) > 0) {
+         if (__atomic_load_n(&___r->shards[___i].armed_count, __ATOMIC_SEQ_CST) > 0) {
            ___any_armed = 1;
-           if (__atomic_load_n(&___r->shards[___i].driver_locked, __ATOMIC_RELAXED) != 0u) {
-             ___any_driver = 1;
+           if (__atomic_load_n(&___r->shards[___i].driver_locked, __ATOMIC_SEQ_CST) == 0u) {
+             ___any_uncovered = 1;
            }
          }
        }
-       ___RESULT = ___FIX(___any_armed ? (___any_driver ? 1 : 2) : 0);
+       ___RESULT = ___FIX(___any_armed ? (___any_uncovered ? 2 : 1) : 0);
      }"
     ptr-vec)
    0))
@@ -153,7 +153,7 @@
      int ___si = ___INT(___ARG2);
      if (___r && ___si >= 0 && ___si < ___r->num_shards) {
        __atomic_store_n(&___r->shards[___si].driver_sleeping, 0u, __ATOMIC_RELAXED);
-       __atomic_store_n(&___r->shards[___si].driver_locked, 0u, __ATOMIC_RELEASE);
+       __atomic_store_n(&___r->shards[___si].driver_locked, 0u, __ATOMIC_SEQ_CST);
      }
      ___RESULT = ___VOID;"
     ptr-vec shard-idx)
@@ -173,7 +173,7 @@
          ___b[___i + FIBER_IO_EVENT_BATCH] = ___sh->wait_masks[___i];
        }
        __atomic_store_n(&___sh->driver_sleeping, 0u, __ATOMIC_RELAXED);
-       __atomic_store_n(&___sh->driver_locked, 0u, __ATOMIC_RELEASE);
+       __atomic_store_n(&___sh->driver_locked, 0u, __ATOMIC_SEQ_CST);
      }
      ___RESULT = ___VOID;"
     ptr-vec shard-idx buf nev)

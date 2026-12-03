@@ -504,7 +504,7 @@ static int fiber_io_reactor_acquire_or_poll(fiber_io_reactor_t *r, int wid,
     }
 #endif
     if (n > 0) {
-      __atomic_store_n(&sh->driver_locked, 0u, __ATOMIC_RELEASE);
+      __atomic_store_n(&sh->driver_locked, 0u, __ATOMIC_SEQ_CST);
       return n;
     }
     __atomic_store_n(&sh->driver_sleeping, 1u, __ATOMIC_SEQ_CST);
@@ -585,8 +585,9 @@ static int fiber_io_reactor_arm(fiber_io_reactor_t *r, int fd, int mask) {
   fiber_io_shard_t *sh = &r->shards[fiber_io_fd_shard(r, fd)];
   fiber_io_fd_state_t *st = fiber_io_fd_state_get(r, fd, 1);
   int newly_counted = 0;
+  int32_t prev_armed = 1;
   if (st && __atomic_exchange_n(&st->in_kqueue, 1u, __ATOMIC_SEQ_CST) == 0u) {
-    __atomic_fetch_add(&sh->armed_count, 1, __ATOMIC_SEQ_CST);
+    prev_armed = __atomic_fetch_add(&sh->armed_count, 1, __ATOMIC_SEQ_CST);
     newly_counted = 1;
   }
   int pfd = sh->poll_fd;
@@ -617,25 +618,29 @@ static int fiber_io_reactor_arm(fiber_io_reactor_t *r, int fd, int mask) {
     if (__atomic_exchange_n(&st->in_kqueue, 0u, __ATOMIC_SEQ_CST) == 1u) {
       __atomic_fetch_sub(&sh->armed_count, 1, __ATOMIC_SEQ_CST);
     }
+  } else if (rc >= 0 && newly_counted && prev_armed == 0 &&
+             __atomic_load_n(&sh->driver_locked, __ATOMIC_SEQ_CST) == 0u) {
+    fiber_parker_wake_sleeper_only(r->parker);
   }
   return rc;
 }
 
 static int fiber_io_reactor_arm_edge(fiber_io_reactor_t *r, int fd, int mask) {
   if (!r || fd < 0) return -1;
+  fiber_io_shard_t *sh = &r->shards[fiber_io_fd_shard(r, fd)];
+  fiber_io_fd_state_t *st = fiber_io_fd_state_get(r, fd, 1);
+  int newly_counted = 0;
+  int32_t prev_armed = 1;
+  if (st && __atomic_exchange_n(&st->in_kqueue, 1u, __ATOMIC_SEQ_CST) == 0u) {
+    prev_armed = __atomic_fetch_add(&sh->armed_count, 1, __ATOMIC_SEQ_CST);
+    newly_counted = 1;
+  }
 #ifdef SO_NOSIGPIPE
-  {
+  if (newly_counted) {
     int one = 1;
     (void)setsockopt(fd, SOL_SOCKET, SO_NOSIGPIPE, &one, sizeof(one));
   }
 #endif
-  fiber_io_shard_t *sh = &r->shards[fiber_io_fd_shard(r, fd)];
-  fiber_io_fd_state_t *st = fiber_io_fd_state_get(r, fd, 1);
-  int newly_counted = 0;
-  if (st && __atomic_exchange_n(&st->in_kqueue, 1u, __ATOMIC_SEQ_CST) == 0u) {
-    __atomic_fetch_add(&sh->armed_count, 1, __ATOMIC_SEQ_CST);
-    newly_counted = 1;
-  }
   int pfd = sh->poll_fd;
   int rc = 0;
 #ifdef FIBER_IO_KQUEUE
@@ -664,6 +669,9 @@ static int fiber_io_reactor_arm_edge(fiber_io_reactor_t *r, int fd, int mask) {
     if (__atomic_exchange_n(&st->in_kqueue, 0u, __ATOMIC_SEQ_CST) == 1u) {
       __atomic_fetch_sub(&sh->armed_count, 1, __ATOMIC_SEQ_CST);
     }
+  } else if (rc >= 0 && newly_counted && prev_armed == 0 &&
+             __atomic_load_n(&sh->driver_locked, __ATOMIC_SEQ_CST) == 0u) {
+    fiber_parker_wake_sleeper_only(r->parker);
   }
   return rc;
 }

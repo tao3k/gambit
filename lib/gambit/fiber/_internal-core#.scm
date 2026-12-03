@@ -13,6 +13,7 @@
   %make-parker
   %destroy-parker!
   %parker-wake-one!
+  %parker-wake-sleeper-only!
   %parker-wake-n!
   %parker-wake-all!
   %parker-evict-for-blocking!

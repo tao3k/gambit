@@ -570,4 +570,71 @@
     workers: w))
  '(1 4))
 
+;; Multi-shard driver-liveness & arm 0->1->0->1 handoff SMP stress on persistent runtime
+(let ((bad (make-atomic-fxbox 0))
+      (done (make-atomic-fxbox 0)))
+  (with-fiber-runtime
+   (lambda (rt)
+     (fiber-runtime-block-on rt (lambda () (fiber-yield)))
+     ;; Repeat 4 cycles of shard 0/1 arm 0->1, concurrent multi-pair echo, and full disarm -> 0
+     (let cyc ((k 0))
+       (if (fx< k 4)
+           (begin
+             (fiber-runtime-block-on
+              rt
+              (lambda ()
+                (with-fiber-tcp-listener
+                 "127.0.0.1" 0
+                 (lambda (ln)
+                   (let ((port (fiber-tcp-listener-port ln))
+                         (nconns 16))
+                     (with-nursery
+                      (lambda (nu)
+                        (fiber-spawn
+                         (lambda ()
+                           (with-nursery
+                            (lambda (snu)
+                              (let lp ((i 0))
+                                (if (fx< i nconns)
+                                    (let ((s (fiber-tcp-accept! ln 5.0 #f)))
+                                      (if s
+                                          (fiber-spawn
+                                           (lambda ()
+                                             (with-fiber-tcp-stream
+                                              s
+                                              (lambda (st)
+                                                (let ((b (make-u8vector 16 0)))
+                                                  (if (fx= (fiber-tcp-read-exact! st b 0 16 5.0 #f) 16)
+                                                      (fiber-tcp-write-all! st b 0 16 5.0 #f)
+                                                      (atomic-fxbox+/fetch! bad 1))))))
+                                           snu)
+                                          (atomic-fxbox+/fetch! bad 1))
+                                      (lp (fx+ i 1))))))))
+                         nu)
+                        (let lp ((i 0))
+                          (if (fx< i nconns)
+                              (begin
+                                (fiber-spawn
+                                 (lambda ()
+                                   (let ((c (fiber-tcp-connect! "127.0.0.1" port 5.0 #f)))
+                                     (if c
+                                         (with-fiber-tcp-stream
+                                          c
+                                          (lambda (st)
+                                            (let ((tx (make-u8vector 16 (fxand (fx+ k i) 255)))
+                                                  (rx (make-u8vector 16 0)))
+                                              (fiber-tcp-write-all! st tx 0 16 5.0 #f)
+                                              (if (and (fx= (fiber-tcp-read-exact! st rx 0 16 5.0 #f) 16)
+                                                       (fx= (u8vector-ref rx 0) (fxand (fx+ k i) 255)))
+                                                  (atomic-fxbox+/fetch! done 1)
+                                                  (atomic-fxbox+/fetch! bad 1)))))
+                                         (atomic-fxbox+/fetch! bad 1))))
+                                 nu)
+                                (lp (fx+ i 1)))))))))
+                 64)))
+             (cyc (fx+ k 1))))))
+   workers: (max 8 (##current-vm-processor-count)))
+  (test-equal 64 (atomic-fxbox-ref done))
+  (test-equal 0 (atomic-fxbox-ref bad)))
+
 ;;;============================================================================
