@@ -1887,12 +1887,15 @@ static ___CONC_NOINLINE void ct_fixnum_fill_nonnursery
 
 ;; Single-pass local-nursery allocate-fill-CAS for fixnum fast mode:
 ;; Hashes once, acquire-loads the bucket once, scans with direct-hit elems[0]
-;; + pointer-endpoint fallback, bump-allocates the replacement flat vector
-;; directly in the processor-private nursery (zero cross-module ##make-vector
-;; hop, zero redundant #f fill, zero per-slot write barriers), and publishes via
-;; ACQ_REL ___gc_atomic_slot_cas (preserving parent WB + SATB barrier on cur).
-;; Unbounded fallback (%ct-set-slow!) handles >64-word buckets, full nursery, or
-;; CAS contention.
+;; + pointer-endpoint fallback, checks SATB-inactive & nursery capacity via
+;; ___conc_ct_set_fast_eligible before bumping ___hp, bump-allocates the
+;; replacement flat vector directly in the processor-private nursery (zero
+;; cross-module ##make-vector hop, zero redundant #f fill, zero per-slot write
+;; barriers), and publishes via pure inline ACQ_REL ___atomic_word_cas (0 C
+;; calls). Returns #t when no generational write barrier is needed, a fixnum
+;; bucket index when ___conc_wb_slow_needed requires deferred %ct-set-wb-slow!,
+;; or #f to route SATB-active / >64-word / nursery-full / CAS-loss cases to
+;; %ct-set-slow!.
 (##define-macro (%ct-fixnum-set-fast! ct key val)
   `(macro-if-c-compiled
     (##c-code
@@ -1931,7 +1934,10 @@ static ___CONC_NOINLINE void ct_fixnum_fill_nonnursery
           ___UWORD bytes = total_words * ___WS;
           ___UWORD hp_u = ___CAST(___UWORD, ___hp);
           ___UWORD lim_u = ___CAST(___UWORD, ___ps->heap_limit);
-          if (___EXPECT_TRUE(new_len <= 64 && hp_u < lim_u && (lim_u - hp_u) >= bytes)) {
+          ___UWORD avail_bytes = (hp_u < lim_u) ? (lim_u - hp_u) : 0u;
+          int satb_act = (___ps->mem.satb_active_ != 0) ? 1 : 0;
+          if (___EXPECT_TRUE(___conc_ct_set_fast_eligible(
+                satb_act, (int64_t)new_len, (uint64_t)avail_bytes, (uint64_t)bytes, 64))) {
             ___WORD *raw = ___hp;
             ___WORD *dp = raw + ___VECTOR_BODY;
             ___WORD *s_cur = sp;
@@ -1952,16 +1958,34 @@ static ___CONC_NOINLINE void ct_fixnum_fill_nonnursery
             ___hp = raw + total_words;
             {
               ___SCMOBJ nxt = ___VECTOR_FROM_START(raw);
-              ___SCMOBJ prev = ___gc_atomic_slot_cas(
-                ___ps, buckets, &bvec[idx], cur, nxt, 3,
-                ___EXT(___gc_write_barrier_slow), ___EXT(___gc_satb_barrier_val));
+              ___SCMOBJ prev = ___CAST(___SCMOBJ,
+                ___atomic_word_cas(
+                  ___CAST(___VOLATILE ___WORD*, &bvec[idx]),
+                  ___CAST(___WORD, cur),
+                  ___CAST(___WORD, nxt),
+                  3));
               if (___EXPECT_TRUE(___EQP(prev, cur))) {
                 if (pos < 0) {
                   ___WORD *cntp = ___BODY_AS(ctb[5], ___tVECTOR);
                   (void)___atomic_uword_fetch_add(
                     ___CAST(___VOLATILE ___WORD*, cntp), ___FIX(1), 2);
                 }
+#ifndef ___DISABLE_GENERATIONAL_GC
+                if (___EXPECT_FALSE(___conc_wb_slow_needed(
+                      ___CAST(uintptr_t, &bvec[idx]),
+                      ___CAST(uintptr_t, ___ps->mem.alloc_heap_start_),
+                      ___CAST(uintptr_t, ___ps->mem.alloc_heap_limit_),
+                      ___CAST(uintptr_t, ___ps->mem.wb_last_card_lo_),
+                      ___CAST(uintptr_t, ___GC_CARD_WORDS) * ___WS,
+                      ___CAST(uintptr_t, ___ps->mem.wb_young_lo_),
+                      ___CAST(uintptr_t, ___ps->mem.wb_young_span_)))) {
+                  ___RESULT = ___FIX(idx);
+                } else {
+                  ___RESULT = ___TRU;
+                }
+#else
                 ___RESULT = ___TRU;
+#endif
               } else {
                 ___RESULT = ___FAL;
               }
@@ -1977,13 +2001,38 @@ static ___CONC_NOINLINE void ct_fixnum_fill_nonnursery
      ,ct ,key ,val)
     #f))
 
+;; Outlined cold generational write-barrier tail target for mature/still bucket
+;; tables: executes under (not interrupts-enabled) with zero intervening GC
+;; safepoints so card marks and still-object escape flags remain exact.
+(declare (not inline))
+(define (%ct-set-wb-slow! ct idx val)
+  (declare (not interrupts-enabled))
+  (macro-if-c-compiled
+   (##c-code
+    "#ifndef ___DISABLE_GENERATIONAL_GC
+     {
+       ___WORD *ctb = ___BODY_AS(___ARG1, ___tSTRUCTURE);
+       ___SCMOBJ buckets = ctb[2];
+       ___WORD *bvec = ___BODY_AS(buckets, ___tVECTOR);
+       ___WORD idx = ___INT(___ARG2);
+       ___EXT(___gc_write_barrier_slow)(___ps, buckets, &bvec[idx]);
+     }
+     #endif
+     ___RESULT = ___ARG3;"
+    ct idx val)
+   val))
+(declare (inline))
+
 (define (concurrent-table-set! ct key val)
   (declare (not interrupts-enabled))
   (if (macro-concurrent-table-fast? ct)
       (if (and (macro-concurrent-table-fast-mode ct) (##fixnum? key))
-          (if (%ct-fixnum-set-fast! ct key val)
-              val
-              (%ct-set-slow! ct key val))
+          (let ((r (%ct-fixnum-set-fast! ct key val)))
+            (if (##eq? r #t)
+                val
+                (if r
+                    (%ct-set-wb-slow! ct r val)
+                    (%ct-set-slow! ct key val))))
           (%ct-set-slow! ct key val))
       (%raise-bad-type (macro-type-concurrent-table) concurrent-table-set! ct)))
 

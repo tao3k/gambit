@@ -888,6 +888,46 @@
 (##define-macro (macro-mutex-unlock-no-reschedule! mutex)
   `(macro-mutex-unlock! ,mutex));;TODO: update
 
+;; Fast direct-type predicates (avoid ##structure-instance-of? stack frame on
+;; public fast paths; user subtypes route cleanly to the full slow path).
+(##define-macro (macro-thread-direct? obj)
+  `(and (##structure? ,obj)
+        (##eq? (##type-id (##structure-type ,obj))
+               (##type-id (macro-type-thread)))))
+
+(##define-macro (macro-mutex-direct? obj)
+  `(and (##structure? ,obj)
+        (##eq? (##type-id (##structure-type ,obj))
+               (##type-id (macro-type-mutex)))))
+
+;; Fast anonymous mutex unlock for mailbox and internal anonymously locked
+;; mutexes: handles uncontended non-thread-owned release inline and outlines
+;; waiter handoff (##mutex-unlock-out-of-line!) and defensive thread-owner
+;; cleanup (##mutex-unlock-thread-owner-slow!).
+(##define-macro (macro-mutex-unlock-anonymous! mutex)
+  `(let ((mutex ,mutex))
+     (##declare (not interrupts-enabled))
+     (##check-heap-limit)
+     (macro-lock-mutex! mutex)
+     (macro-mutex-unlock-anonymous-with-acquired-lock! mutex)))
+
+(##define-macro (macro-mutex-unlock-anonymous-with-acquired-lock! mutex)
+  `(let ((mutex ,mutex))
+     (##declare (not interrupts-enabled))
+     (macro-if-btq-next
+      mutex
+      first-thread
+      (##mutex-unlock-out-of-line! mutex first-thread)
+      (let ((owner (macro-btq-owner mutex)))
+        (if (macro-mutex-thread-owner? owner)
+            (##mutex-unlock-thread-owner-slow! mutex owner)
+            (begin
+              (macro-btq-unlink!
+               mutex
+               (macro-mutex-state-not-abandoned))
+              (macro-unlock-mutex! mutex)
+              (##void)))))))
+
 ;;; Representation of condition variables.
 
 (define-type condition-variable

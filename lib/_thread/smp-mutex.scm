@@ -69,11 +69,7 @@
     (macro-check-mutex mutex 1 (mutex-state mutex)
       (##mutex-state mutex))))
 
-(define-prim (mutex-lock!
-              mutex
-              #!optional
-              (absrel-timeout (macro-absent-obj))
-              (thread (macro-absent-obj)))
+(define-prim (##mutex-lock-public-slow! mutex absrel-timeout thread)
 
   (##declare (not interrupts-enabled))
 
@@ -134,11 +130,21 @@
               absrel-timeout
               thread))))))
 
-(define-prim (mutex-unlock!
+(define-prim (mutex-lock!
               mutex
               #!optional
-              (condvar (macro-absent-obj))
-              (absrel-timeout (macro-absent-obj)))
+              (absrel-timeout (macro-absent-obj))
+              (thread (macro-absent-obj)))
+
+  (##declare (not interrupts-enabled))
+
+  (if (##eq? absrel-timeout (macro-absent-obj))
+      (if (macro-mutex-direct? mutex)
+          (macro-mutex-lock! mutex #f (macro-current-thread))
+          (##mutex-lock-public-slow! mutex (macro-absent-obj) (macro-absent-obj)))
+      (##mutex-lock-public-slow! mutex absrel-timeout thread)))
+
+(define-prim (##mutex-unlock-public-slow! mutex condvar absrel-timeout)
 
   (##declare (not interrupts-enabled))
 
@@ -169,6 +175,33 @@
                 mutex
                 condvar
                 absrel-timeout))))))))
+
+(define-prim (mutex-unlock!
+              mutex
+              #!optional
+              (condvar (macro-absent-obj))
+              (absrel-timeout (macro-absent-obj)))
+
+  (##declare (not interrupts-enabled))
+
+  (if (##eq? condvar (macro-absent-obj))
+      (if (macro-mutex-direct? mutex)
+          (macro-mutex-unlock! mutex)
+          (##mutex-unlock-public-slow! mutex (macro-absent-obj) (macro-absent-obj)))
+      (##mutex-unlock-public-slow! mutex condvar absrel-timeout)))
+
+;; Defensive cold helper invoked by macro-mutex-unlock-anonymous! if an
+;; anonymously unlocked mutex unexpectedly carries a thread owner.
+(define-prim (##mutex-unlock-thread-owner-slow! mutex owner)
+
+  (##declare (not interrupts-enabled))
+
+  (macro-lock-thread! owner)
+  (macro-btq-deq-remove! mutex)
+  (macro-btq-unlink! mutex (macro-mutex-state-not-abandoned))
+  (macro-unlock-thread! owner)
+  (macro-unlock-mutex! mutex)
+  (##void))
 
 ;; The call (##mutex-lock-out-of-line! mutex absrel-timeout new-owner)
 ;; causes the current thread to attempt locking the mutex.  The

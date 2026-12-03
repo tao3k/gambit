@@ -770,4 +770,66 @@ static inline int64_t ___conc_fx_ash_right(
   return (x < 0) ? -1 : 0;
 }
 
+/* ---------------------------------------------------------------------------
+ * 9. Pure-Leaf Concurrent-Table Admission, Public Vector-Constructor Fast-Path
+ *    Guard, Public Mutex Fast-Route Classifier, & Anonymous Mailbox Unlock
+ *    Shared by concurrent.scm, _std/_thread fast/slow splits, and CBMC PSO.
+ * --------------------------------------------------------------------------- */
+
+/* Exact fast-path eligibility for single-pass nursery-bump concurrent-table
+ * updates: admits iff concurrent SATB marking is inactive, replacement bucket
+ * length is positive and does not exceed `max_fast_len`, and the local nursery
+ * has at least `need_bytes` contiguous free bytes. */
+static inline int ___conc_ct_set_fast_eligible(
+    int satb_active,
+    int64_t new_len,
+    uint64_t hp_avail_bytes,
+    uint64_t need_bytes,
+    int64_t max_fast_len)
+{
+  return (satb_active == 0 &&
+          new_len > 0 &&
+          new_len <= max_fast_len &&
+          hp_avail_bytes >= need_bytes) ? 1 : 0;
+}
+
+/* Exact fast-path guard for public make-*vector / make-string constructors:
+ * admits iff `k` is a non-negative fixnum and either `fill` is absent (default
+ * fill) or `fill` satisfies the type's fast-path element predicate. */
+static inline int ___conc_vec_make_fast_valid(
+    int k_is_fixnum,
+    int64_t k_val,
+    int fill_absent,
+    int fill_elem_ok)
+{
+  return (k_is_fixnum != 0 &&
+          k_val >= 0 &&
+          (fill_absent != 0 || fill_elem_ok != 0)) ? 1 : 0;
+}
+
+/* Exact 1-argument fast-route guard for public mutex-lock! / mutex-unlock!:
+ * admits the uncontended 1-argument fast path iff arg1 is a mutex and the
+ * first optional argument (timeout or condvar) is absent. */
+static inline int ___conc_mutex_public_fast_route(
+    int is_mutex,
+    int opt1_absent)
+{
+  return (is_mutex != 0 && opt1_absent != 0) ? 1 : 0;
+}
+
+/* Exact unlock-path classifier for anonymously locked mailbox mutexes:
+ *   0 = fast anonymous unlock (no waiter, non-thread owner)
+ *   1 = waiter out-of-line handoff (at least one blocked thread)
+ *   2 = defensive thread-owner slow fallback (invariant violation guard) */
+static inline unsigned int ___conc_mailbox_unlock_kind(
+    int has_waiter,
+    int is_thread_owner)
+{
+  if (has_waiter != 0)
+    return 1u;
+  if (is_thread_owner != 0)
+    return 2u;
+  return 0u;
+}
+
 #endif /* ___CONC_PRIMITIVES_H */
