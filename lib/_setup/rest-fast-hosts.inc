@@ -104,12 +104,13 @@ ___CONC_ALWAYS_INLINE ___WORD *___rest_fast_pop_regs(
   return fp_cur;
 }
 
-___CONC_ALWAYS_INLINE ___SCMOBJ ___rest_fast_build_pairs(
+___CONC_ALWAYS_INLINE ___SCMOBJ ___rest_fast_build_pairs_init(
     ___WORD **hp_io,
     ___WORD **fp_io,
-    ___WORD i)
+    ___WORD i,
+    ___SCMOBJ tail)
 {
-  ___SCMOBJ rest_param_list = ___NUL;
+  ___SCMOBJ rest_param_list = tail;
   if (i > 0)
     {
       ___WORD *hp_cur = *hp_io;
@@ -147,6 +148,14 @@ ___CONC_ALWAYS_INLINE ___SCMOBJ ___rest_fast_build_pairs(
   return rest_param_list;
 }
 
+___CONC_ALWAYS_INLINE ___SCMOBJ ___rest_fast_build_pairs(
+    ___WORD **hp_io,
+    ___WORD **fp_io,
+    ___WORD i)
+{
+  return ___rest_fast_build_pairs_init(hp_io, fp_io, i, ___NUL);
+}
+
 ___CONC_ALWAYS_INLINE ___WORD ___rest_fast_parse_key_small(
     ___WORD *fp_cur,
     ___WORD k,
@@ -171,6 +180,10 @@ ___CONC_ALWAYS_INLINE ___WORD ___rest_fast_parse_key_small(
         }
       else
         {
+          /* Every descriptor entry `kdp[j * 2]` is a keyword; a non-keyword
+           * terminates keyword scanning immediately without scanning `kdp`. */
+          if (!___KEYWORDP(key))
+            break;
           for (j = 0; j < nb_key; j++)
             if (key == kdp[j * 2])
               break;
@@ -188,8 +201,6 @@ ___CONC_ALWAYS_INLINE ___WORD ___rest_fast_parse_key_small(
         }
       else
         {
-          if (!___KEYWORDP(key))
-            break;
           if (!allow_unknown)
             return -1;
         }
@@ -209,36 +220,153 @@ ___CONC_ALWAYS_INLINE ___WORD ___rest_fast_parse_key_small(
   return idx + 1;
 }
 
-static void ___H_fast_handler_get_rest(___processor_state ___ps)
+#if defined(__GNUC__) && !defined(__clang__)
+#define ___REST_FAST_NO_VEC __attribute__((optimize("no-tree-vectorize")))
+#else
+#define ___REST_FAST_NO_VEC
+#endif
+
+static void ___REST_FAST_NO_VEC ___H_fast_handler_get_rest(___processor_state ___ps)
 {
   ___REST_FAST_DECL_CSTACK
   ___execution_context *ctx = ___ps->context;
   ___SCMOBJ target = ___ps->temp1;
   ___WORD np = ___PRD_NBPARMS(___SUBTYPED_HEADER(target));
   ___WORD na = ___ps->na;
+  unsigned int mode = ___conc_rest_direct_mode(
+    ___CAST(int64_t, na), ___CAST(int64_t, np), ___CAST(int64_t, ___NB_ARG_REGS));
 
-  if (__builtin_expect(na >= 0 && na >= np - 1 && ___rest_hooks_gate_closed() && ctx != 0, 1))
+  if (__builtin_expect(mode < 3u && ___rest_hooks_gate_closed() && ctx != 0, 1))
     {
       ___WORD *hp_cur = ctx->hp;
       ___WORD *fp_cur = ctx->fp;
       ___WORD i = na - np + 1;
-      ___WORD pre_slots = ___CAST(___WORD,
-                            ___conc_rest_prepush_slots(
-                              ___CAST(int64_t, na),
-                              ___CAST(int64_t, ___NB_ARG_REGS),
-                              1));
-      if (__builtin_expect(___rest_fast_grant_fits_pure(___ps, hp_cur, fp_cur, i, np, pre_slots, 1), 1))
+#if ___NB_ARG_REGS == 3
+      if (__builtin_expect(mode == 0u, 1))
         {
-          fp_cur = ___rest_fast_push_regs(ctx->r, fp_cur, na);
-          ___SCMOBJ rest_param_list = ___rest_fast_build_pairs(&hp_cur, &fp_cur, i);
-          *--fp_cur = rest_param_list;
-          fp_cur = ___rest_fast_pop_regs(ctx->r, fp_cur, np);
-          ctx->hp = hp_cur;
-          ctx->fp = fp_cur;
-          ___ps->na = -1;
-          ctx->pc = target;
-          ___REST_FAST_EXIT(target, ___ps);
-          return;
+          /* Register-direct tail-3 zero-push path (`i >= 3`, `fp` strictly rises):
+           * skip stack-room checks and avoid pushing/reloading `r[1..3]`. */
+          if (__builtin_expect(
+                hp_cur != 0 && fp_cur != 0 &&
+                (___UWORD)i <= 1024u && (___UWORD)np <= 1024u, 1))
+            {
+              ___UWORD words = ___CAST(___UWORD,
+                                 ___conc_rest_grant_words(
+                                   ___CAST(int64_t, i),
+                                   ___CAST(int64_t, np),
+                                   ___CAST(int64_t, ___VECTOR_BODY)));
+              ___UWORD hd = ___CAST(___UWORD, hp_cur) - ___ps->heap_fast_lo_b;
+              if (__builtin_expect(
+                    hd < ___ps->heap_fast_bytes &&
+                    (___ps->heap_fast_bytes - hd) >= (words << ___LWS), 1))
+                {
+                  ___WORD const pair_hd = ___MAKE_HD_WORDS(___PAIR_SIZE, ___sPAIR);
+                  ___WORD const pw = ___PAIR_SIZE + ___PAIR_BODY;
+                  ___SCMOBJ p0 = ___PAIR_FROM_END(hp_cur + pw);
+                  ___SCMOBJ p1 = ___PAIR_FROM_END(hp_cur + 2 * pw);
+                  ___SCMOBJ p2 = ___PAIR_FROM_END(hp_cur + 3 * pw);
+                  ___SCMOBJ rest_param_list;
+                  hp_cur[0] = pair_hd;
+                  hp_cur[___PAIR_CDR + ___PAIR_BODY] = ___NUL;
+                  hp_cur[___PAIR_CAR + ___PAIR_BODY] = ctx->r[3];
+                  hp_cur[pw] = pair_hd;
+                  hp_cur[pw + ___PAIR_CDR + ___PAIR_BODY] = p0;
+                  hp_cur[pw + ___PAIR_CAR + ___PAIR_BODY] = ctx->r[2];
+                  hp_cur[2 * pw] = pair_hd;
+                  hp_cur[2 * pw + ___PAIR_CDR + ___PAIR_BODY] = p1;
+                  hp_cur[2 * pw + ___PAIR_CAR + ___PAIR_BODY] = ctx->r[1];
+                  hp_cur += 3 * pw;
+                  rest_param_list = ___rest_fast_build_pairs_init(&hp_cur, &fp_cur, i - 3, p2);
+                  if (np >= 3)
+                    {
+                      ctx->r[3] = rest_param_list;
+                      ctx->r[2] = fp_cur[0];
+                      ctx->r[1] = fp_cur[1];
+                      fp_cur += 2;
+                    }
+                  else if (np == 2)
+                    {
+                      ctx->r[2] = rest_param_list;
+                      ctx->r[1] = *fp_cur++;
+                    }
+                  else
+                    {
+                      ctx->r[1] = rest_param_list;
+                    }
+                  ctx->hp = hp_cur;
+                  ctx->fp = fp_cur;
+                  ___ps->na = -1;
+                  ctx->pc = target;
+                  ___REST_FAST_EXIT(target, ___ps);
+                  return;
+                }
+            }
+        }
+      else if (mode == 1u)
+        {
+          /* All-in-registers zero-push path (`na <= 3 && np <= 3 && i < 3`):
+           * `fp` is completely untouched and `r[1..np-1]` remain in place. */
+          if (__builtin_expect(hp_cur != 0, 1))
+            {
+              ___UWORD words = ___CAST(___UWORD,
+                                 ___conc_rest_grant_words(
+                                   ___CAST(int64_t, i),
+                                   ___CAST(int64_t, np),
+                                   ___CAST(int64_t, ___VECTOR_BODY)));
+              ___UWORD hd = ___CAST(___UWORD, hp_cur) - ___ps->heap_fast_lo_b;
+              if (__builtin_expect(
+                    hd < ___ps->heap_fast_bytes &&
+                    (___ps->heap_fast_bytes - hd) >= (words << ___LWS), 1))
+                {
+                  ___SCMOBJ rest_param_list = ___NUL;
+                  if (i > 0)
+                    {
+                      ___WORD const pair_hd = ___MAKE_HD_WORDS(___PAIR_SIZE, ___sPAIR);
+                      ___WORD const pw = ___PAIR_SIZE + ___PAIR_BODY;
+                      hp_cur[0] = pair_hd;
+                      hp_cur[___PAIR_CDR + ___PAIR_BODY] = ___NUL;
+                      hp_cur[___PAIR_CAR + ___PAIR_BODY] = ctx->r[na];
+                      hp_cur += pw;
+                      rest_param_list = ___PAIR_FROM_END(hp_cur);
+                      if (i == 2)
+                        {
+                          hp_cur[0] = pair_hd;
+                          hp_cur[___PAIR_CDR + ___PAIR_BODY] = rest_param_list;
+                          hp_cur[___PAIR_CAR + ___PAIR_BODY] = ctx->r[na - 1];
+                          hp_cur += pw;
+                          rest_param_list = ___PAIR_FROM_END(hp_cur);
+                        }
+                      ctx->hp = hp_cur;
+                    }
+                  ctx->r[np] = rest_param_list;
+                  ___ps->na = -1;
+                  ctx->pc = target;
+                  ___REST_FAST_EXIT(target, ___ps);
+                  return;
+                }
+            }
+        }
+      else
+#endif
+        {
+          ___WORD pre_slots = ___CAST(___WORD,
+                                ___conc_rest_prepush_slots(
+                                  ___CAST(int64_t, na),
+                                  ___CAST(int64_t, ___NB_ARG_REGS),
+                                  1));
+          if (__builtin_expect(___rest_fast_grant_fits_pure(___ps, hp_cur, fp_cur, i, np, pre_slots, 1), 1))
+            {
+              fp_cur = ___rest_fast_push_regs(ctx->r, fp_cur, na);
+              ___SCMOBJ rest_param_list = ___rest_fast_build_pairs(&hp_cur, &fp_cur, i);
+              *--fp_cur = rest_param_list;
+              fp_cur = ___rest_fast_pop_regs(ctx->r, fp_cur, np);
+              ctx->hp = hp_cur;
+              ctx->fp = fp_cur;
+              ___ps->na = -1;
+              ctx->pc = target;
+              ___REST_FAST_EXIT(target, ___ps);
+              return;
+            }
         }
     }
 
@@ -248,12 +376,6 @@ static void ___H_fast_handler_get_rest(___processor_state ___ps)
     ___REST_FAST_EXIT(fb, ___ps);
   }
 }
-
-#if defined(__GNUC__) && !defined(__clang__)
-#define ___REST_FAST_NO_VEC __attribute__((optimize("no-tree-vectorize")))
-#else
-#define ___REST_FAST_NO_VEC
-#endif
 
 static void ___REST_FAST_NO_VEC ___H_fast_handler_get_key(___processor_state ___ps)
 {
@@ -319,19 +441,29 @@ static void ___REST_FAST_NO_VEC ___H_fast_handler_get_key_rest(___processor_stat
   ___WORD k = na - nb_req_opt;
 
   if (__builtin_expect(na >= 0 && k >= 0 && k <= 1024 &&
+                       (___UWORD)np <= 1024u &&
                        nb_key > 0 && nb_key <= ___REST_KEY_SMALL_CAP &&
                        ___rest_hooks_gate_closed() && ctx != 0, 1))
     {
       ___WORD *fp_orig = ctx->fp;
-      ___WORD push_slots = ___CAST(___WORD,
-                             ___conc_rest_prepush_slots(
-                               ___CAST(int64_t, na),
-                               ___CAST(int64_t, ___NB_ARG_REGS),
-                               0));
+      ___WORD *hp_cur = ctx->hp;
+      ___WORD pre_slots = ___CAST(___WORD,
+                            ___conc_rest_prepush_slots(
+                              ___CAST(int64_t, na),
+                              ___CAST(int64_t, ___NB_ARG_REGS),
+                              ___CAST(int64_t, nb_key + 1)));
+      ___UWORD upfront_words = ___CAST(___UWORD,
+                                 ___conc_key_rest_upfront_words(
+                                   ___CAST(int64_t, k),
+                                   ___CAST(int64_t, np),
+                                   ___CAST(int64_t, ___VECTOR_BODY)));
       ___UWORD sd = ___CAST(___UWORD, fp_orig) - ___ps->stack_fast_floor_b;
-      if (__builtin_expect(fp_orig != 0 &&
+      ___UWORD hd = ___CAST(___UWORD, hp_cur) - ___ps->heap_fast_lo_b;
+      if (__builtin_expect(fp_orig != 0 && hp_cur != 0 &&
                            sd < ___ps->stack_fast_limit_b &&
-                           sd >= (___CAST(___UWORD, push_slots) << ___LWS), 1))
+                           sd >= (___CAST(___UWORD, pre_slots) << ___LWS) &&
+                           hd < ___ps->heap_fast_bytes &&
+                           (___ps->heap_fast_bytes - hd) >= (upfront_words << ___LWS), 1))
         {
           ___WORD dsssl_flag = ___ps->temp4;
           ___SCMOBJ *key_vals = ___ps->mem.rest_key_inline_;
@@ -340,51 +472,77 @@ static void ___REST_FAST_NO_VEC ___H_fast_handler_get_key_rest(___processor_stat
           ___WORD fnk = ___rest_fast_parse_key_small(fp_cur, k, kdp, nb_key, key_vals, dsssl_flag != 0);
           if (__builtin_expect(fnk >= 0, 1))
             {
-              ___BOOL dsssl_ok = 1;
               ___WORD i;
               if (!dsssl_flag)
                 i = fnk;
               else
                 {
 #ifdef ___REJECT_ILLEGAL_DSSSL_PARAMETER_LIST
-                  if ((k & 1) != 0 || fnk != 0)
-                    dsssl_ok = 0;
+                  if (__builtin_expect((k & 1) != 0 || fnk != 0, 0))
+                    goto fallback;
 #endif
                   i = k;
                 }
-              if (__builtin_expect(dsssl_ok, 1))
+              {
+                ___WORD j = k - i;
+                ___SCMOBJ rest_param_list = ___rest_fast_build_pairs(&hp_cur, &fp_cur, i);
+                fp_cur += j;
+#if ___NB_ARG_REGS == 3
                 {
-                  ___WORD j = k - i;
-                  ___WORD stack_slots = j + nb_key + 1;
-                  ___WORD *hp_cur = ctx->hp;
-                  if (__builtin_expect(___rest_fast_grant_fits_pure(___ps, hp_cur, fp_cur, i, np, stack_slots, 1), 1))
+                  ___WORD push_keys = ___CAST(___WORD,
+                                        ___conc_key_rest_direct_push_count(
+                                          ___CAST(int64_t, nb_key), 3));
+                  ___WORD idx_k;
+                  for (idx_k = 0; idx_k < push_keys; idx_k++)
+                    *--fp_cur = key_vals[idx_k];
+                  if (__builtin_expect(nb_key >= 2, 1))
                     {
-                      ___SCMOBJ rest_param_list = ___rest_fast_build_pairs(&hp_cur, &fp_cur, i);
-                      ___SCMOBJ *kv = key_vals;
-                      ___WORD rem = nb_key;
-                      fp_cur += j;
-                      do
-                        {
-                          *--fp_cur = *kv++;
-                        }
-                      while (--rem > 0);
-                      *--fp_cur = rest_param_list;
-                      fp_cur = ___rest_fast_pop_regs(ctx->r, fp_cur, np);
-                      {
-                        ___SCMOBJ target = ___ps->temp1;
-                        ctx->hp = hp_cur;
-                        ctx->fp = fp_cur;
-                        ___ps->na = -1;
-                        ctx->pc = target;
-                        ___REST_FAST_EXIT(target, ___ps);
-                        return;
-                      }
+                      ctx->r[1] = key_vals[nb_key - 2];
+                      ctx->r[2] = key_vals[nb_key - 1];
+                      ctx->r[3] = rest_param_list;
+                    }
+                  else if (nb_req_opt == 0)
+                    {
+                      ctx->r[1] = key_vals[0];
+                      ctx->r[2] = rest_param_list;
+                    }
+                  else
+                    {
+                      ctx->r[1] = *fp_cur++;
+                      ctx->r[2] = key_vals[0];
+                      ctx->r[3] = rest_param_list;
                     }
                 }
+#else
+                {
+                  ___SCMOBJ *kv = key_vals;
+                  ___WORD rem = nb_key;
+                  do
+                    {
+                      *--fp_cur = *kv++;
+                    }
+                  while (--rem > 0);
+                  *--fp_cur = rest_param_list;
+                  fp_cur = ___rest_fast_pop_regs(ctx->r, fp_cur, np);
+                }
+#endif
+                {
+                  ___SCMOBJ target = ___ps->temp1;
+                  ctx->hp = hp_cur;
+                  ctx->fp = fp_cur;
+                  ___ps->na = -1;
+                  ctx->pc = target;
+                  ___REST_FAST_EXIT(target, ___ps);
+                  return;
+                }
+              }
             }
         }
     }
 
+#ifdef ___REJECT_ILLEGAL_DSSSL_PARAMETER_LIST
+fallback:
+#endif
   {
     ___SCMOBJ fb = ___fast_rest_fallback_lbl[2];
     ctx->pc = fb;

@@ -1086,4 +1086,90 @@ ___CONC_ALWAYS_INLINE unsigned int ___conc_steal_hop0_kind(
   return 0u;
 }
 
+/* ---------------------------------------------------------------------------
+ * 12. Register-Direct Rest/Key Dispatch, Single-Check Key-Rest Heap Bound,
+ *     Direct-Type Concurrent Routing, & Zero-Double-Fetch Chunk-Scan Queuing
+ *     Shared by _setup/rest-fast-hosts.inc, gambit/concurrent,
+ *     _mem/object-scanning.inc, and direct-include CBMC PSO models.
+ * --------------------------------------------------------------------------- */
+
+/* Classifies register-direct rest-argument marshalling for direct leaf hosts:
+ *   0 = i >= max_arg_regs: build tail `max_arg_regs` pairs directly from
+ *       `ctx->r[1..max_arg_regs]` with zero stack pushes (fp strictly rises)
+ *   1 = na <= max_arg_regs && np <= max_arg_regs && i < max_arg_regs: all
+ *       input and output args live in registers, zero stack pushes/reads
+ *   2 = general push/pop fast path (na > max_arg_regs or np > max_arg_regs
+ *       with i < max_arg_regs)
+ *   3 = invalid or insufficient arguments (delegate to fallback host) */
+___CONC_ALWAYS_INLINE unsigned int ___conc_rest_direct_mode(
+    int64_t na,
+    int64_t np,
+    int64_t max_arg_regs)
+{
+  int64_t i;
+  if (na < 0 || np < 1 || max_arg_regs < 1 || na < np - 1)
+    return 3u;
+  i = na - np + 1;
+  if (i >= max_arg_regs)
+    return 0u;
+  if (na <= max_arg_regs && np <= max_arg_regs)
+    return 1u;
+  return 2u;
+}
+
+/* Conservative upfront heap word demand for single-check key-rest marshalling:
+ * since `0 <= i <= k` always holds, reserving `3 * k + np + vec_body` words
+ * before keyword parsing upper-bounds `___conc_rest_grant_words(i, np, vec_body)`
+ * and eliminates the duplicate post-parse heap/stack grant check. */
+___CONC_ALWAYS_INLINE int64_t ___conc_key_rest_upfront_words(
+    int64_t k,
+    int64_t np,
+    int64_t vec_body)
+{
+  int64_t ck = (k > 0) ? k : 0;
+  int64_t cnp = (np > 0) ? np : 0;
+  int64_t cvb = (vec_body > 0) ? vec_body : 0;
+  return ck * 3 + cnp + cvb;
+}
+
+/* Exact count of leading `key_vals` entries to push onto `fp` when the final
+ * `min(nb_key, max_arg_regs - 1)` keyword values and `rest_param_list` are
+ * placed directly into `ctx->r[1..max_arg_regs]` without bouncing through `fp`. */
+___CONC_ALWAYS_INLINE int64_t ___conc_key_rest_direct_push_count(
+    int64_t nb_key,
+    int64_t max_arg_regs)
+{
+  int64_t direct_keys = (max_arg_regs > 1) ? (max_arg_regs - 1) : 0;
+  if (nb_key <= direct_keys)
+    return 0;
+  return nb_key - direct_keys;
+}
+
+/* Direct-type single-pointer hot-path router for concurrent data structures:
+ *   0 = exact in-module structure type pointer match + fast predicate
+ *   1 = unified outlined slow host (handles cross-module UUID match,
+ *       generic/slow mode, and bad-type exceptions without bloating entry) */
+___CONC_ALWAYS_INLINE unsigned int ___conc_conc_direct_route(
+    int is_struct,
+    int same_type_ptr,
+    int fast_pred)
+{
+  if (is_struct != 0 && same_type_ptr != 0 && fast_pred != 0)
+    return 0u;
+  return 1u;
+}
+
+/* Zero-double-fetch chunk-scan slot decision:
+ *   0 = skip immediate or zero-deref mature-skipped slot
+ *   1 = queue slot directly into `pending_cells` for 4-ahead prefetched
+ *       `mark_cells_slow` without un-prefetched child header dereference */
+___CONC_ALWAYS_INLINE unsigned int ___conc_scan_chunk_queue_kind(
+    int is_mem_alloc,
+    int is_mature_skipped)
+{
+  if (is_mem_alloc == 0 || is_mature_skipped != 0)
+    return 0u;
+  return 1u;
+}
+
 #endif /* ___CONC_PRIMITIVES_H */

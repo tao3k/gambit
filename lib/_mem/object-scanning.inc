@@ -728,24 +728,6 @@ int origin;)
             } \
         } while (0)
 
-#if !defined(___USE_HANDLES) && !defined(___GAMBIT_REST_OBSERVATION)
-#define ___GC_INLINE_HDR_FILTER \
-  if (round_ep != 0) \
-    { \
-      ___WORD shd = load_copy_source_header_fast(single_worker, sbody); \
-      int sht = ___HD_TYP(shd); \
-      if (sht == ___PERM) \
-        queue_slow = 0; \
-      else if (___TESTTYPE(sht, ___FORW) && shd != ___GC_FWD_IN_PROGRESS) \
-        { \
-          *slot_p = ___TAG(___UNTAG_AS(shd, ___FORW), ___TYP(sobj)); \
-          queue_slow = 0; \
-        } \
-    }
-#else
-#define ___GC_INLINE_HDR_FILTER
-#endif
-
 #define ___GC_QUEUE_OBJECT_SLOTS(body_ptr, obj_words_val) \
         do { \
           ___WORD *slot_p = (body_ptr) + 1; \
@@ -760,7 +742,6 @@ int origin;)
                       ___WORD *sbody = ___BODY0(sobj); \
                       ___UWORD hdr_addr = ___CAST(___UWORD, sbody - 1); \
                       int skip_mature = 0; \
-                      int major_cls = 0; \
                       if (__builtin_expect(fast_m_span != 0, 1)) \
                         { \
                           if ((mskip0 != 0 && hdr_addr - mskip0 < half_bytes) || \
@@ -791,24 +772,16 @@ int origin;)
                             } \
                           else \
                             { \
-                              major_cls = scan_major_mature_is_black_cold(vm, hdr_addr); \
+                              int major_cls = scan_major_mature_is_black_cold(vm, hdr_addr); \
                               if (major_cls > 0) \
                                 skip_mature = 1; \
                             } \
                         } \
-                      if (!skip_mature) \
+                      if (___conc_scan_chunk_queue_kind(1, skip_mature) != 0u) \
                         { \
-                          int queue_slow = 1; \
-                          if (major_cls >= 0) \
-                            { \
-                              ___GC_INLINE_HDR_FILTER \
-                            } \
-                          if (queue_slow) \
-                            { \
-                              pending_cells[n_pending++] = slot_p; \
-                              if (__builtin_expect(n_pending == 64, 0)) \
-                                ___GC_FLUSH_PENDING_CELLS(); \
-                            } \
+                          pending_cells[n_pending++] = slot_p; \
+                          if (__builtin_expect(n_pending == 64, 0)) \
+                            ___GC_FLUSH_PENDING_CELLS(); \
                         } \
                     } \
                   slot_p++; \
@@ -924,7 +897,6 @@ int origin;)
 
         ___GC_FLUSH_PENDING_CELLS();
         ___GC_SYNC_MSKIP_TO_WORK();
-#undef ___GC_INLINE_HDR_FILTER
 #undef ___GC_QUEUE_OBJECT_SLOTS
 #undef ___GC_FLUSH_PENDING_CELLS
 #undef ___GC_RELOAD_MSKIP_FROM_WORK

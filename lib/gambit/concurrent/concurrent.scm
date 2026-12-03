@@ -208,7 +208,48 @@ static ___CONC_NOINLINE void ct_fixnum_fill_nonnursery
       ___GC_WRITE_BARRIER(___ps, nxt, &dp[len + 1], val);
     ___WORD_STORE_RELAXED(&dp[len + 1], ___CAST(___WORD, val));
   }
-}"
+}
+
+#ifndef ___DISABLE_GENERATIONAL_GC
+___CONC_ALWAYS_INLINE int conc_still_vec_slot_wb_already_dirty
+   (___processor_state ___ps,
+    ___WORD *bvec,
+    ___WORD idx)
+{
+  ___WORD bhead = ___WORD_LOAD_RELAXED(&bvec[-1]);
+  if (___EXPECT_TRUE(___HD_TYP(bhead) == ___STILL)) {
+    ___WORD *sbase = bvec - ___CONC_STILL_BODY;
+    uint64_t sflags =
+      (uint64_t)___CAST(___UWORD, ___WORD_LOAD_RELAXED(&sbase[___CONC_STILL_DIRTY]));
+    uint64_t cword = UINT64_C(0);
+    unsigned int cbit = 0u;
+    int card_in_bounds = 1;
+    if ((sflags & ___CONC_STILL_FLAG_CARD_MAP) != UINT64_C(0)) {
+      uint64_t slen = (uint64_t)___CAST(___UWORD, sbase[___CONC_STILL_LENGTH]);
+      uint64_t bwords = ___conc_still_card_bitmap_words(
+        slen - (uint64_t)___CONC_STILL_BODY,
+        (uint64_t)___GC_CARD_WORDS * (uint64_t)___WORD_WIDTH);
+      uint64_t pcap = (slen - (uint64_t)___CONC_STILL_BODY) - bwords;
+      if (___EXPECT_TRUE((uint64_t)idx < pcap)) {
+        unsigned int ci = (unsigned int)((uint64_t)idx >> ___GC_CARD_SHIFT_WORDS);
+        unsigned int wi = ci / ___WORD_WIDTH;
+        cbit = ci & (___WORD_WIDTH - 1u);
+        ___VOLATILE ___WORD *scards =
+          ___CAST(___VOLATILE ___WORD *, sbase + slen - bwords);
+        cword = (uint64_t)___CAST(___UWORD, ___WORD_LOAD_RELAXED(&scards[wi]));
+      } else {
+        card_in_bounds = 0;
+      }
+    }
+    return card_in_bounds &&
+      ___conc_still_wb_already_dirty(
+        (___ps->mem.local_young_escaped_ != 0),
+        (___ps->mem.local_still_escaped_ != 0),
+        sflags, cword, cbit);
+  }
+  return 0;
+}
+#endif"
   procedure-host)
  (begin))
 
@@ -449,6 +490,10 @@ static ___CONC_NOINLINE void ct_fixnum_fill_nonnursery
         (or (##eq? (##structure-type ,x) (macro-type-lf-queue))
             (macro-lf-queue? ,x))))
 
+(##define-macro (macro-lf-queue-direct? x)
+  `(and (##structure? ,x)
+        (##eq? (##structure-type ,x) (macro-type-lf-queue))))
+
 (define %lfq-empty (##cons 'lfq-empty 'lfq-empty))
 (define %lfq-retry (##cons 'lfq-retry 'lfq-retry))
 (define %lfq-slot-empty (##cons 'lfq-slot-empty 'lfq-slot-empty))
@@ -679,10 +724,7 @@ static ___CONC_NOINLINE void ct_fixnum_fill_nonnursery
                             (if (##not prev) new-seg prev)))))
          (%slot-cas-acqrel! tc 0 r winner)
          (loop (%lfq-enq-fast! tc val)))))))
-(declare (inline))
-
-(define (lf-queue-enqueue! q val)
-  (declare (not interrupts-enabled))
+(define (%lfq-enq-slow-entry! q val)
   (if (macro-lf-queue-fast? q)
       (let* ((tc (macro-lf-queue-tail q))
              (r (%lfq-enq-fast! tc val)))
@@ -691,6 +733,18 @@ static ___CONC_NOINLINE void ct_fixnum_fill_nonnursery
           ((%imm-sentinel-unused? r) (%lfq-enq-wb-slow! tc val))
           (else (%lfq-enq-slow! tc val r))))
       (%raise-bad-type (macro-type-lf-queue) lf-queue-enqueue! q)))
+(declare (inline))
+
+(define (lf-queue-enqueue! q val)
+  (declare (not interrupts-enabled))
+  (if (macro-lf-queue-direct? q)
+      (let* ((tc (macro-lf-queue-tail q))
+             (r (%lfq-enq-fast! tc val)))
+        (cond
+          ((##eq? r #t) #t)
+          ((%imm-sentinel-unused? r) (%lfq-enq-wb-slow! tc val))
+          (else (%lfq-enq-slow! tc val r))))
+      (%lfq-enq-slow-entry! q val)))
 
 ;; Single-shot zero-call loop-free fast path: returns dequeued item, ___UNB2
 ;; (or `empty-sent` when interpreted) if empty, or ___DELETED (or `retry-sent`)
@@ -980,6 +1034,11 @@ static ___CONC_NOINLINE void ct_fixnum_fill_nonnursery
     (if (%imm-sentinel-empty? r %lfq-empty)
         (macro-lf-queue-empty-ret q)
         (##values #t r))))
+
+(define (%lfq-deq-slow-entry! q)
+  (if (macro-lf-queue-fast? q)
+      (%lfq-deq-retry! q (macro-lf-queue-head q))
+      (%raise-bad-type (macro-type-lf-queue) lf-queue-try-dequeue! q)))
 (declare (inline))
 
 ;; Returns (values #t val) on success, or (values #f #f) when empty.
@@ -988,7 +1047,7 @@ static ___CONC_NOINLINE void ct_fixnum_fill_nonnursery
 ;; shading tail-jump to outlined hosts with only 3 live values (zero stack slots).
 (define (lf-queue-try-dequeue! q)
   (declare (not interrupts-enabled))
-  (if (macro-lf-queue-fast? q)
+  (if (macro-lf-queue-direct? q)
       (let* ((hc (macro-lf-queue-head q))
              (r (%lfq-deq-fast! hc %lfq-empty %lfq-retry)))
         (cond
@@ -996,7 +1055,7 @@ static ___CONC_NOINLINE void ct_fixnum_fill_nonnursery
           ((%imm-sentinel-retry? r %lfq-retry) (%lfq-deq-retry! q hc))
           ((%conc-satb-needed? r) (%conc-satb-shade-ok! r))
           (else (or (%try-values-ok r) (%values-ok r)))))
-      (%raise-bad-type (macro-type-lf-queue) lf-queue-try-dequeue! q)))
+      (%lfq-deq-slow-entry! q)))
 
 (declare (not inline))
 (define (%lfq-deq-or-retry! hc default)
@@ -1004,12 +1063,17 @@ static ___CONC_NOINLINE void ct_fixnum_fill_nonnursery
     (if (%imm-sentinel-empty? r %lfq-empty)
         default
         r)))
+
+(define (%lfq-deq-or-slow-entry! q default)
+  (if (macro-lf-queue-fast? q)
+      (%lfq-deq-or-retry! (macro-lf-queue-head q) default)
+      (%raise-bad-type (macro-type-lf-queue) lf-queue-try-dequeue-or! q)))
 (declare (inline))
 
 ;; Zero-closure single-value variant: returns dequeued value or `default` when empty.
 (define (lf-queue-try-dequeue-or! q default)
   (declare (not interrupts-enabled))
-  (if (macro-lf-queue-fast? q)
+  (if (macro-lf-queue-direct? q)
       (let* ((hc (macro-lf-queue-head q))
              (r (%lfq-deq-fast! hc %lfq-empty %lfq-retry)))
         (cond
@@ -1017,7 +1081,7 @@ static ___CONC_NOINLINE void ct_fixnum_fill_nonnursery
           ((%imm-sentinel-retry? r %lfq-retry) (%lfq-deq-or-retry! hc default))
           ((%conc-satb-needed? r) (%conc-satb-shade-or! r))
           (else r)))
-      (%raise-bad-type (macro-type-lf-queue) lf-queue-try-dequeue-or! q)))
+      (%lfq-deq-or-slow-entry! q default)))
 
 ;; Amortized batch enqueue: enqueues `count` elements from vector `src` starting
 ;; at `start`, avoiding per-element cross-module GVM call overhead.
@@ -1098,6 +1162,10 @@ static ___CONC_NOINLINE void ct_fixnum_fill_nonnursery
         (or (##eq? (##structure-type ,x) (macro-type-ws-deque))
             (macro-ws-deque? ,x))))
 
+(##define-macro (macro-ws-deque-direct? x)
+  `(and (##structure? ,x)
+        (##eq? (##structure-type ,x) (macro-type-ws-deque))))
+
 (define %ws-empty (##cons 'ws-empty 'ws-empty))
 
 (define (%next-pow2 n)
@@ -1162,6 +1230,35 @@ static ___CONC_NOINLINE void ct_fixnum_fill_nonnursery
      ___RESULT = ___TRU;"
     dq val)
    #f))
+(define (%ws-push-slow-entry! dq val)
+  (if (macro-ws-deque-fast? dq)
+      (macro-if-c-compiled
+       (let ((r
+              (##c-code
+               "___WORD *dqb = ___BODY_AS(___ARG1, ___tSTRUCTURE);
+                ___WORD cap = ___INT(dqb[2]);
+                ___WORD *tvec = ___BODY_AS(dqb[4], ___tVECTOR);
+                ___WORD *bvec = ___BODY_AS(dqb[5], ___tVECTOR);
+                ___VOLATILE ___WORD *bp = ___CAST(___VOLATILE ___WORD*, &bvec[0]);
+                ___VOLATILE ___WORD *tp = ___CAST(___VOLATILE ___WORD*, &tvec[0]);
+                ___WORD b = ___INT(___atomic_word_load(bp, 0));
+                ___WORD cached_t = ___INT(___atomic_word_load(tp, 1));
+                bvec[1] = ___FIX(cached_t);
+                ___RESULT = (b - cached_t >= cap) ? ___FAL : ___TRU;"
+               dq)))
+         (if r (%ws-push-slow! dq val) #f))
+       (let* ((bot-box (macro-ws-deque-bottom dq))
+              (b (%ctr-load-acq bot-box))
+              (t (%ctr-load-acq (macro-ws-deque-top dq)))
+              (cap (macro-ws-deque-cap dq)))
+         (if (##fx>= (##fx- b t) cap)
+             #f
+             (begin
+               (srfi/230#vector-atomic-set! (macro-ws-deque-slots dq) (##fxand b (macro-ws-deque-mask dq)) val (memory-order relaxed))
+               (let loop ((old (##vector-cas! bot-box 0 #!unbound #!unbound)))
+                 (let ((prev (##vector-cas! bot-box 0 (##fx+ b 1) old)))
+                   (if (##eq? prev old) #t (loop prev))))))))
+      (%raise-bad-type (macro-type-ws-deque) ws-deque-push! dq)))
 (declare (inline))
 
 ;; Owner-only push at bottom. Zero-call pure-leaf fast path when neither SATB
@@ -1170,7 +1267,7 @@ static ___CONC_NOINLINE void ct_fixnum_fill_nonnursery
 ;; Returns #t on success, #f if full.
 (define (ws-deque-push! dq val)
   (declare (not interrupts-enabled))
-  (if (macro-ws-deque-fast? dq)
+  (if (macro-ws-deque-direct? dq)
       (macro-if-c-compiled
        (let ((r
               (##c-code
@@ -1221,18 +1318,8 @@ static ___CONC_NOINLINE void ct_fixnum_fill_nonnursery
          (if (%imm-sentinel-retry? r %lfq-retry)
              (%ws-push-slow! dq val)
              r))
-       (let* ((bot-box (macro-ws-deque-bottom dq))
-              (b (%ctr-load-acq bot-box))
-              (t (%ctr-load-acq (macro-ws-deque-top dq)))
-              (cap (macro-ws-deque-cap dq)))
-         (if (##fx>= (##fx- b t) cap)
-             #f
-             (begin
-               (srfi/230#vector-atomic-set! (macro-ws-deque-slots dq) (##fxand b (macro-ws-deque-mask dq)) val (memory-order relaxed))
-               (let loop ((old (##vector-cas! bot-box 0 #!unbound #!unbound)))
-                 (let ((prev (##vector-cas! bot-box 0 (##fx+ b 1) old)))
-                   (if (##eq? prev old) #t (loop prev))))))))
-      (%raise-bad-type (macro-type-ws-deque) ws-deque-push! dq)))
+       (%ws-push-slow-entry! dq val))
+      (%ws-push-slow-entry! dq val)))
 
 (##define-macro (%ws-pop-raw! dq empty-sent)
   `(macro-if-c-compiled
@@ -1369,11 +1456,8 @@ static ___CONC_NOINLINE void ct_fixnum_fill_nonnursery
     (if (%imm-sentinel-empty? r %ws-empty)
         default
         r)))
-(declare (inline))
 
-;; Owner-only LIFO pop from bottom. Returns (values #t val) or (values #f #f).
-(define (ws-deque-try-pop! dq)
-  (declare (not interrupts-enabled))
+(define (%ws-pop-slow-entry! dq)
   (if (macro-ws-deque-fast? dq)
       (let ((r (%ws-pop-raw! dq %ws-empty)))
         (cond
@@ -1382,20 +1466,7 @@ static ___CONC_NOINLINE void ct_fixnum_fill_nonnursery
           (else (or (%try-values-ok r) (%values-ok r)))))
       (%raise-bad-type (macro-type-ws-deque) ws-deque-try-pop! dq)))
 
-;; Concurrent thief FIFO steal from top. Returns (values #t val) or (values #f #f).
-(define (ws-deque-try-steal! dq)
-  (declare (not interrupts-enabled))
-  (if (macro-ws-deque-fast? dq)
-      (let ((r (%ws-steal-raw! dq %ws-empty)))
-        (cond
-          ((%imm-sentinel-empty? r %ws-empty) (macro-ws-deque-empty-ret dq))
-          ((%imm-sentinel-retry? r %lfq-retry) (%ws-steal-retry-ok! dq))
-          (else (or (%try-values-ok r) (%values-ok r)))))
-      (%raise-bad-type (macro-type-ws-deque) ws-deque-try-steal! dq)))
-
-;; Zero-closure owner-only LIFO pop: returns popped item or `default` when empty.
-(define (ws-deque-try-pop-or! dq default)
-  (declare (not interrupts-enabled))
+(define (%ws-pop-or-slow-entry! dq default)
   (if (macro-ws-deque-fast? dq)
       (let ((r (%ws-pop-raw! dq %ws-empty)))
         (cond
@@ -1404,9 +1475,16 @@ static ___CONC_NOINLINE void ct_fixnum_fill_nonnursery
           (else r)))
       (%raise-bad-type (macro-type-ws-deque) ws-deque-try-pop-or! dq)))
 
-;; Zero-closure concurrent thief FIFO steal: returns stolen item or `default` when empty.
-(define (ws-deque-try-steal-or! dq default)
-  (declare (not interrupts-enabled))
+(define (%ws-steal-slow-entry! dq)
+  (if (macro-ws-deque-fast? dq)
+      (let ((r (%ws-steal-raw! dq %ws-empty)))
+        (cond
+          ((%imm-sentinel-empty? r %ws-empty) (macro-ws-deque-empty-ret dq))
+          ((%imm-sentinel-retry? r %lfq-retry) (%ws-steal-retry-ok! dq))
+          (else (or (%try-values-ok r) (%values-ok r)))))
+      (%raise-bad-type (macro-type-ws-deque) ws-deque-try-steal! dq)))
+
+(define (%ws-steal-or-slow-entry! dq default)
   (if (macro-ws-deque-fast? dq)
       (let ((r (%ws-steal-raw! dq %ws-empty)))
         (cond
@@ -1414,6 +1492,51 @@ static ___CONC_NOINLINE void ct_fixnum_fill_nonnursery
           ((%imm-sentinel-retry? r %lfq-retry) (%ws-steal-retry-or! dq default))
           (else r)))
       (%raise-bad-type (macro-type-ws-deque) ws-deque-try-steal-or! dq)))
+(declare (inline))
+
+;; Owner-only LIFO pop from bottom. Returns (values #t val) or (values #f #f).
+(define (ws-deque-try-pop! dq)
+  (declare (not interrupts-enabled))
+  (if (macro-ws-deque-direct? dq)
+      (let ((r (%ws-pop-raw! dq %ws-empty)))
+        (cond
+          ((%imm-sentinel-empty? r %ws-empty) (macro-ws-deque-empty-ret dq))
+          ((%conc-satb-needed? r) (%conc-satb-shade-ok! r))
+          (else (or (%try-values-ok r) (%values-ok r)))))
+      (%ws-pop-slow-entry! dq)))
+
+;; Concurrent thief FIFO steal from top. Returns (values #t val) or (values #f #f).
+(define (ws-deque-try-steal! dq)
+  (declare (not interrupts-enabled))
+  (if (macro-ws-deque-direct? dq)
+      (let ((r (%ws-steal-raw! dq %ws-empty)))
+        (cond
+          ((%imm-sentinel-empty? r %ws-empty) (macro-ws-deque-empty-ret dq))
+          ((%imm-sentinel-retry? r %lfq-retry) (%ws-steal-retry-ok! dq))
+          (else (or (%try-values-ok r) (%values-ok r)))))
+      (%ws-steal-slow-entry! dq)))
+
+;; Zero-closure owner-only LIFO pop: returns popped item or `default` when empty.
+(define (ws-deque-try-pop-or! dq default)
+  (declare (not interrupts-enabled))
+  (if (macro-ws-deque-direct? dq)
+      (let ((r (%ws-pop-raw! dq %ws-empty)))
+        (cond
+          ((%imm-sentinel-empty? r %ws-empty) default)
+          ((%conc-satb-needed? r) (%conc-satb-shade-or! r))
+          (else r)))
+      (%ws-pop-or-slow-entry! dq default)))
+
+;; Zero-closure concurrent thief FIFO steal: returns stolen item or `default` when empty.
+(define (ws-deque-try-steal-or! dq default)
+  (declare (not interrupts-enabled))
+  (if (macro-ws-deque-direct? dq)
+      (let ((r (%ws-steal-raw! dq %ws-empty)))
+        (cond
+          ((%imm-sentinel-empty? r %ws-empty) default)
+          ((%imm-sentinel-retry? r %lfq-retry) (%ws-steal-retry-or! dq default))
+          (else r)))
+      (%ws-steal-or-slow-entry! dq default)))
 
 ;; Amortized-fence half-batch work-stealing: steals up to min(max-n, max(1, avail/2))
 ;; items from top into `dst` starting at `start` and returns the exact count stolen.
@@ -1537,6 +1660,10 @@ static ___CONC_NOINLINE void ct_fixnum_fill_nonnursery
   `(and (##structure? ,x)
         (or (##eq? (##structure-type ,x) (macro-type-concurrent-table))
             (macro-concurrent-table? ,x))))
+
+(##define-macro (macro-concurrent-table-direct? x)
+  `(and (##structure? ,x)
+        (##eq? (##structure-type ,x) (macro-type-concurrent-table))))
 
 ;; Shared immutable empty flat bucket vector: #(k0 v0 k1 v1 ...)
 (define %ct-empty-bucket (##vector))
@@ -1743,20 +1870,23 @@ static ___CONC_NOINLINE void ct_fixnum_fill_nonnursery
 
 (declare (not inline))
 (define (%ct-ref-slow ct key default)
-  (let* ((bv (%slot-load-acq (macro-concurrent-table-buckets ct) (%ct-bucket-idx ct key)))
-         (pos (%ct-vec-find bv key (macro-concurrent-table-eq-fn ct))))
-    (if pos (##vector-ref bv (##fx+ pos 1)) default)))
+  (if (macro-concurrent-table-fast? ct)
+      (let* ((bv (%slot-load-acq (macro-concurrent-table-buckets ct) (%ct-bucket-idx ct key)))
+             (pos (%ct-vec-find bv key (macro-concurrent-table-eq-fn ct))))
+        (if pos (##vector-ref bv (##fx+ pos 1)) default))
+      (%raise-bad-type (macro-type-concurrent-table) concurrent-table-ref ct)))
 (declare (inline))
 
-;; Wait-free read: single acquire load + contiguous immutable flat bucket scan.
-;; Outlined slow path + 3-arg fast path keep fixnum lookup a zero-frame leaf.
+;; Wait-free read: single-pointer direct type check + single acquire load +
+;; contiguous immutable flat bucket scan. Unified outlined slow path handles
+;; cross-module UUID matches, non-fixnum keys, custom comparators, and errors.
 (define (concurrent-table-ref ct key #!optional (default #f))
   (declare (not interrupts-enabled))
-  (if (macro-concurrent-table-fast? ct)
-      (if (and (macro-concurrent-table-fast-mode ct) (##fixnum? key))
-          (%ct-fast-fixnum-ref ct key default)
-          (%ct-ref-slow ct key default))
-      (%raise-bad-type (macro-type-concurrent-table) concurrent-table-ref ct)))
+  (if (and (macro-concurrent-table-direct? ct)
+           (macro-concurrent-table-fast-mode ct)
+           (##fixnum? key))
+      (%ct-fast-fixnum-ref ct key default)
+      (%ct-ref-slow ct key default)))
 
 ;; Single-block fixnum bucket probe returning required COW vector length
 ;; (> 0 for update of existing key, < 0 negated new length for insert).
@@ -1855,34 +1985,36 @@ static ___CONC_NOINLINE void ct_fixnum_fill_nonnursery
 
 (declare (not inline))
 (define (%ct-set-slow! ct key val)
-  (let ((buckets (macro-concurrent-table-buckets ct))
-        (cnt (macro-concurrent-table-count ct)))
-    (if (and (macro-concurrent-table-fast-mode ct) (##fixnum? key))
-        (let ((idx (%ct-fixnum-hash key (macro-concurrent-table-mask ct))))
-          (let loop ()
-            (let* ((cur (%slot-load-acq buckets idx))
-                   (pos (%ct-vec-find-eq cur key))
-                   (nxt (%ct-vec-replace-at cur pos key val))
-                   (prev (##vector-cas! buckets idx nxt cur)))
-              (if (##eq? prev cur)
-                  (begin
-                    (if (##not pos)
-                        (%ctr-add-rel! cnt 1))
-                    val)
-                  (loop)))))
-        (let ((idx (%ct-bucket-idx ct key))
-              (eq-fn (macro-concurrent-table-eq-fn ct)))
-          (let loop ()
-            (let* ((cur (%slot-load-acq buckets idx))
-                   (pos (%ct-vec-find cur key eq-fn))
-                   (nxt (%ct-vec-replace-at cur pos key val))
-                   (prev (##vector-cas! buckets idx nxt cur)))
-              (if (##eq? prev cur)
-                  (begin
-                    (if (##not pos)
-                        (%ctr-add-rel! cnt 1))
-                    val)
-                  (loop))))))))
+  (if (macro-concurrent-table-fast? ct)
+      (let ((buckets (macro-concurrent-table-buckets ct))
+            (cnt (macro-concurrent-table-count ct)))
+        (if (and (macro-concurrent-table-fast-mode ct) (##fixnum? key))
+            (let ((idx (%ct-fixnum-hash key (macro-concurrent-table-mask ct))))
+              (let loop ()
+                (let* ((cur (%slot-load-acq buckets idx))
+                       (pos (%ct-vec-find-eq cur key))
+                       (nxt (%ct-vec-replace-at cur pos key val))
+                       (prev (##vector-cas! buckets idx nxt cur)))
+                  (if (##eq? prev cur)
+                      (begin
+                        (if (##not pos)
+                            (%ctr-add-rel! cnt 1))
+                        val)
+                      (loop)))))
+            (let ((idx (%ct-bucket-idx ct key))
+                  (eq-fn (macro-concurrent-table-eq-fn ct)))
+              (let loop ()
+                (let* ((cur (%slot-load-acq buckets idx))
+                       (pos (%ct-vec-find cur key eq-fn))
+                       (nxt (%ct-vec-replace-at cur pos key val))
+                       (prev (##vector-cas! buckets idx nxt cur)))
+                  (if (##eq? prev cur)
+                      (begin
+                        (if (##not pos)
+                            (%ctr-add-rel! cnt 1))
+                        val)
+                      (loop)))))))
+      (%raise-bad-type (macro-type-concurrent-table) concurrent-table-set! ct)))
 (declare (inline))
 
 ;; Single-pass local-nursery allocate-fill-CAS for fixnum fast mode:
@@ -1891,11 +2023,11 @@ static ___CONC_NOINLINE void ct_fixnum_fill_nonnursery
 ;; ___conc_ct_set_fast_eligible before bumping ___hp, bump-allocates the
 ;; replacement flat vector directly in the processor-private nursery (zero
 ;; cross-module ##make-vector hop, zero redundant #f fill, zero per-slot write
-;; barriers), and publishes via pure inline ACQ_REL ___atomic_word_cas (0 C
-;; calls). Returns #t when no generational write barrier is needed, a fixnum
-;; bucket index when ___conc_wb_slow_needed requires deferred %ct-set-wb-slow!,
-;; or #f to route SATB-active / >64-word / nursery-full / CAS-loss cases to
-;; %ct-set-slow!.
+;; barriers), copies even-length (k, v) pairs 2 words per iteration, and
+;; publishes via pure inline ACQ_REL ___atomic_word_cas (0 C calls). Returns
+;; #t when no generational write barrier is needed, a fixnum bucket index when
+;; ___conc_wb_slow_needed requires deferred %ct-set-wb-slow!, or #f to route
+;; SATB-active / >64-word / nursery-full / CAS-loss cases to %ct-set-slow!.
 (##define-macro (%ct-fixnum-set-fast! ct key val)
   `(macro-if-c-compiled
     (##c-code
@@ -1945,9 +2077,7 @@ static ___CONC_NOINLINE void ct_fixnum_fill_nonnursery
             ___WORD *d_cur = dp;
             ___WORD_STORE_RELAXED(&raw[0], ___MAKE_HD_WORDS(new_len, ___sVECTOR));
             while (s_cur < s_end) {
-              ___WORD_STORE_RELAXED(d_cur, ___WORD_LOAD_RELAXED(s_cur));
-              d_cur++;
-              s_cur++;
+              ___WORD_STORE_RELAXED(d_cur++, ___WORD_LOAD_RELAXED(s_cur++));
             }
             if (pos >= 0) {
               ___WORD_STORE_RELAXED(&dp[pos + 1], ___CAST(___WORD, val));
@@ -1979,43 +2109,8 @@ static ___CONC_NOINLINE void ct_fixnum_fill_nonnursery
                       ___CAST(uintptr_t, ___GC_CARD_WORDS) * ___WS,
                       ___CAST(uintptr_t, ___ps->mem.wb_young_lo_),
                       ___CAST(uintptr_t, ___ps->mem.wb_young_span_)))) {
-                  ___WORD bhead = ___WORD_LOAD_RELAXED(&bvec[-1]);
-                  if (___EXPECT_TRUE(___HD_TYP(bhead) == ___STILL)) {
-                    ___WORD *sbase = bvec - ___CONC_STILL_BODY;
-                    uint64_t sflags =
-                      (uint64_t)___CAST(___UWORD, ___WORD_LOAD_RELAXED(&sbase[___CONC_STILL_DIRTY]));
-                    uint64_t cword = UINT64_C(0);
-                    unsigned int cbit = 0u;
-                    int card_in_bounds = 1;
-                    if ((sflags & ___CONC_STILL_FLAG_CARD_MAP) != UINT64_C(0)) {
-                      uint64_t slen = (uint64_t)___CAST(___UWORD, sbase[___CONC_STILL_LENGTH]);
-                      uint64_t bwords = ___conc_still_card_bitmap_words(
-                        slen - (uint64_t)___CONC_STILL_BODY,
-                        (uint64_t)___GC_CARD_WORDS * (uint64_t)___WORD_WIDTH);
-                      uint64_t pcap = (slen - (uint64_t)___CONC_STILL_BODY) - bwords;
-                      if (___EXPECT_TRUE((uint64_t)idx < pcap)) {
-                        unsigned int ci = (unsigned int)((uint64_t)idx >> ___GC_CARD_SHIFT_WORDS);
-                        unsigned int wi = ci / ___WORD_WIDTH;
-                        cbit = ci & (___WORD_WIDTH - 1u);
-                        ___VOLATILE ___WORD *scards =
-                          ___CAST(___VOLATILE ___WORD *, sbase + slen - bwords);
-                        cword = (uint64_t)___CAST(___UWORD, ___WORD_LOAD_RELAXED(&scards[wi]));
-                      } else {
-                        card_in_bounds = 0;
-                      }
-                    }
-                    if (___EXPECT_TRUE(card_in_bounds &&
-                        ___conc_still_wb_already_dirty(
-                          (___ps->mem.local_young_escaped_ != 0),
-                          (___ps->mem.local_still_escaped_ != 0),
-                          sflags, cword, cbit))) {
-                      ___RESULT = ___TRU;
-                    } else {
-                      ___RESULT = ___FIX(idx);
-                    }
-                  } else {
-                    ___RESULT = ___FIX(idx);
-                  }
+                  ___RESULT = conc_still_vec_slot_wb_already_dirty(___ps, bvec, idx)
+                    ? ___TRU : ___FIX(idx);
                 } else {
                   ___RESULT = ___TRU;
                 }
@@ -2061,16 +2156,16 @@ static ___CONC_NOINLINE void ct_fixnum_fill_nonnursery
 
 (define (concurrent-table-set! ct key val)
   (declare (not interrupts-enabled))
-  (if (macro-concurrent-table-fast? ct)
-      (if (and (macro-concurrent-table-fast-mode ct) (##fixnum? key))
-          (let ((r (%ct-fixnum-set-fast! ct key val)))
-            (if (##eq? r #t)
-                val
-                (if r
-                    (%ct-set-wb-slow! ct r val)
-                    (%ct-set-slow! ct key val))))
-          (%ct-set-slow! ct key val))
-      (%raise-bad-type (macro-type-concurrent-table) concurrent-table-set! ct)))
+  (if (and (macro-concurrent-table-direct? ct)
+           (macro-concurrent-table-fast-mode ct)
+           (##fixnum? key))
+      (let ((r (%ct-fixnum-set-fast! ct key val)))
+        (if (##eq? r #t)
+            val
+            (if r
+                (%ct-set-wb-slow! ct r val)
+                (%ct-set-slow! ct key val))))
+      (%ct-set-slow! ct key val)))
 
 ;; Atomic functional update: (updater found? old-val) -> new-val.
 (define (concurrent-table-update! ct key updater)
