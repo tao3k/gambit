@@ -454,16 +454,23 @@
                                 (if bp (%bp-wake-all-carriers! bp)))
                               #!void)
                             (let* ((ior (%sched-io sched))
+                                   (io-st (if ior (%io-c-io-status (%ior-ptr-vec ior)) 0))
+                                   (ior-armed? (fx> io-st 0))
                                    (bp (%sched-blocking sched))
                                    (bp-active? (and bp (fx> (%fxatom-load-rlx (%bp-pending bp)) 0)))
                                    (parker (%sched-parker sched))
                                    (single-worker? (fx= (%sched-num-workers sched) 1))
+                                   (rt-idle? (and (%sched-persistent? sched)
+                                                  (fx= (%fxatom-load-rlx (%sched-caller-slot sched)) 0)))
                                    (is-ecore (fx>= (%wctx-wid ctx) (%sched-pcores sched)))
-                                   (pause-limit (if (or single-worker? bp-active?)
+                                   (pause-limit (if (or single-worker? bp-active? rt-idle?)
                                                     0
-                                                    (if ior 4 (if is-ecore 8 48)))))
+                                                    (if ior-armed?
+                                                        (if is-ecore 0 4)
+                                                        (if is-ecore 8 48)))))
                               (if (and parker (fx>= idle-spins pause-limit))
-                                  (if (and ior
+                                  (if (and ior-armed?
+                                           (or (not is-ecore) (fx= io-st 2))
                                            (%io-park-and-poll-driver! ior ctx sched))
                                       (%worker-dispatch ctx 0)
                                       (if bp-active?
@@ -479,11 +486,10 @@
                                               (begin
                                                 (%bp-carrier-park! bp sched)
                                                 (%worker-dispatch ctx 0)))
-                                          (let ((rt-idle? (and (%sched-persistent? sched)
-                                                               (fx= (%fxatom-load-rlx (%sched-caller-slot sched)) 0))))
+                                          (begin
                                             (if (%sched-timer sched)
                                                 (%timer-poll-all-due! sched))
-                                            (if (or (not ior) rt-idle?) (thread-yield!))
+                                            (if (or (not ior-armed?) rt-idle?) (thread-yield!))
                                             (let ((seq (%parker-begin-wait! parker)))
                                               (cond
                                                 ((%sched-caller0-done? ctx sched)

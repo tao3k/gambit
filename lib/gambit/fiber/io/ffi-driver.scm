@@ -98,11 +98,36 @@
      } else {
        int ___ns = ___r->num_shards;
        int ___si = (___ns <= 1) ? 0 : (int)((unsigned int)___INT(___ARG2) % (unsigned int)___ns);
-       ___RESULT = (__atomic_load_n(&___r->shards[___si].driver_sleeping, __ATOMIC_RELAXED) == 0u &&
+       ___RESULT = (__atomic_load_n(&___r->shards[___si].armed_count, __ATOMIC_RELAXED) > 0 &&
+                    __atomic_load_n(&___r->shards[___si].driver_sleeping, __ATOMIC_RELAXED) == 0u &&
                     __atomic_load_n(&___r->shards[___si].nowait_locked, __ATOMIC_RELAXED) == 0u) ? ___TRU : ___FAL;
      }"
     ptr-vec wid)
    #f))
+
+;; Returns 0 if no shard has armed FDs, 1 if armed and at least one armed shard
+;; already has an active driver, or 2 if armed with no active driver.
+(define (%io-c-io-status ptr-vec)
+  (macro-if-c-compiled
+   (##c-code
+    "fiber_io_reactor_t *___r = (fiber_io_reactor_t *)(uintptr_t)(___CAST(___U64*, ___BODY_AS(___ARG1, ___tU64VECTOR)))[0];
+     if (!___r) {
+       ___RESULT = ___FIX(0);
+     } else {
+       int ___any_armed = 0;
+       int ___any_driver = 0;
+       for (int ___i = 0; ___i < ___r->num_shards; ___i++) {
+         if (__atomic_load_n(&___r->shards[___i].armed_count, __ATOMIC_RELAXED) > 0) {
+           ___any_armed = 1;
+           if (__atomic_load_n(&___r->shards[___i].driver_locked, __ATOMIC_RELAXED) != 0u) {
+             ___any_driver = 1;
+           }
+         }
+       }
+       ___RESULT = ___FIX(___any_armed ? (___any_driver ? 1 : 2) : 0);
+     }"
+    ptr-vec)
+   0))
 
 (define (%io-c-try-acquire-driver! ptr-vec wid)
   (macro-if-c-compiled

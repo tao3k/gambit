@@ -377,4 +377,76 @@
     workers: w))
  '(1 4))
 
+;; Fused single-C-call fiber-buf-read-line! & fiber-buf-flush! edge-case & backpressure stress
+(for-each
+ (lambda (w)
+   (run-fibers
+    (lambda ()
+      (call-with-values
+       (lambda () (fiber-pipe-streams))
+       (lambda (rs ws)
+         (with-fiber-fd-stream
+          rs
+          (lambda (r)
+            (with-fiber-fd-stream
+             ws
+             (lambda (wr)
+               ;; Small buffer cap=16 forces compaction, multi-refill, and growth!
+               (let ((br (make-fiber-buf-reader r 16))
+                     (bw (make-fiber-buf-writer wr 262144)))
+                 (with-nursery
+                  (lambda (n)
+                    (fiber-spawn
+                     (lambda ()
+                       ;; Leading empty line (\n at pos=0), CRLF, compaction across refill,
+                       ;; line longer than cap=16 (triggers buffer growth), and trailing unterminated EOF.
+                       (fiber-buf-write-string! bw "\nfirst\r\nsecond\n")
+                       (fiber-buf-flush! bw)
+                       (fiber-buf-write-string! bw "partA-")
+                       (fiber-buf-flush! bw)
+                       (fiber-yield)
+                       (fiber-buf-write-string! bw "partB-0123456789abcdef\r\n")
+                       (fiber-buf-write-string! bw "tail-no-nl")
+                       (fiber-buf-flush! bw)
+                       (fiber-fd-stream-close! wr))
+                     n)
+                    (test-equal "" (fiber-buf-read-line! br))
+                    (test-equal "first" (fiber-buf-read-line! br))
+                    (test-equal "second" (fiber-buf-read-line! br))
+                    (test-equal "partA-partB-0123456789abcdef" (fiber-buf-read-line! br))
+                    (test-equal "tail-no-nl" (fiber-buf-read-line! br))
+                    (test-equal #t (eof-object? (fiber-buf-read-line! br))))))))))))
+      ;; Partial-write EAGAIN backpressure compaction on pipe (> 64 KiB pipe buffer)
+      (call-with-values
+       (lambda () (fiber-pipe-streams))
+       (lambda (rs ws)
+         (with-fiber-fd-stream
+          rs
+          (lambda (r)
+            (with-fiber-fd-stream
+             ws
+             (lambda (wr)
+               (let* ((total 200000)
+                      (payload (make-u8vector total 0))
+                      (bw (make-fiber-buf-writer wr (fx+ total 16)))
+                      (got (make-u8vector total 0)))
+                 (let fill ((i 0))
+                   (if (fx< i total)
+                       (begin (u8vector-set! payload i (fxand i 255))
+                              (fill (fx+ i 1)))))
+                 (with-nursery
+                  (lambda (n)
+                    (fiber-spawn
+                     (lambda ()
+                       (fiber-buf-write! bw payload 0 total)
+                       (fiber-buf-flush! bw)
+                       (fiber-fd-stream-close! wr))
+                     n)
+                    (test-equal total (fiber-fd-stream-read-exact! r got 0 total))))
+                 (test-equal 0 (u8vector-ref got 0))
+                 (test-equal (fxand (fx- total 1) 255)
+                             (u8vector-ref got (fx- total 1)))))))))))
+    workers: w))
+ '(1 4))
+
 ;;;============================================================================

@@ -63,14 +63,15 @@ typedef struct {
   uint32_t w_gen;
   uint8_t  has_waiter; /* bit 0: read waiter/select, bit 1: write waiter/select */
   uint8_t  armed;      /* bit 0: read EV_CLEAR armed, bit 1: write EV_CLEAR armed */
-  uint8_t  pad[118];   /* 128B cache-line isolation across adjacent FDs */
+  uint8_t  in_kqueue;  /* 0 or 1: whether fd is counted in its shard's armed_count */
+  uint8_t  pad[117];   /* 128B cache-line isolation across adjacent FDs */
 } fiber_io_fd_state_t;
 
 typedef struct {
   int poll_fd;
   int wake_r;
   int wake_w;
-  uint32_t has_armed; /* monotonic 0 -> 1 before first FD ADD on this shard */
+  int32_t armed_count; /* exact count of FDs currently registered on this shard */
   char pad0[112];
   uint32_t driver_locked; /* exclusive blocking driver lease (owns wait_fds/wait_masks) */
   char pad1[124];
@@ -93,7 +94,7 @@ typedef struct {
 
 static inline int fiber_io_fd_shard(const fiber_io_reactor_t *r, int fd) {
   if (!r || r->num_shards <= 1) return 0;
-  return (int)(((unsigned int)fd >> 3) % (unsigned int)r->num_shards);
+  return (int)(((unsigned int)fd >> 1) % (unsigned int)r->num_shards);
 }
 
 static inline fiber_io_fd_state_t *fiber_io_fd_state_get(fiber_io_reactor_t *r, int fd, int create) {
@@ -164,8 +165,9 @@ static void fiber_io_shard_wake(const fiber_io_shard_t *sh) {
 static fiber_io_reactor_t *fiber_io_reactor_create(fiber_os_parker_t *parker, int num_workers) {
   fiber_io_reactor_t *r = (fiber_io_reactor_t *)calloc(1, sizeof(fiber_io_reactor_t));
   if (!r) return NULL;
-  /* Cap at 2 shards: doubles parallel kqueue/epoll harvest while preserving
-   * high event batching and bounding blocking-FFI driver transitions. */
+  /* Cap at 2 shards (paired with pair-aware (fd>>1)%ns sharding and exact
+   * per-shard armed_count gating): doubles parallel kqueue/epoll harvest
+   * without fragmenting event batches or wasting syscalls on empty shards. */
   int ns = (num_workers >= 4) ? 2 : 1;
 #ifdef FIBER_IO_POLL
   ns = 1;
@@ -267,7 +269,7 @@ static void fiber_io_reactor_destroy(fiber_io_reactor_t *r) {
 
 static inline int fiber_io_poll_one_shard_nowait(fiber_io_reactor_t *r, fiber_io_shard_t *sh,
                                                  int32_t *out_fds, int32_t *out_masks, int max_n) {
-  if (__atomic_load_n(&sh->has_armed, __ATOMIC_ACQUIRE) == 0u) return 0;
+  if (__atomic_load_n(&sh->armed_count, __ATOMIC_ACQUIRE) <= 0) return 0;
   /* Skip redundant kevent(0)/epoll_wait(0) while a blocking driver is already
    * asleep in the kernel on this shard, avoiding kqueue/epoll lock contention
    * while still allowing active harvest during blocking-FFI exit & dispatch. */
@@ -366,7 +368,7 @@ static int fiber_io_reactor_try_acquire_shard(fiber_io_reactor_t *r, int wid) {
   for (int k = 0; k < ns; k++) {
     int si = (home + k) % ns;
     fiber_io_shard_t *sh = &r->shards[si];
-    if (__atomic_load_n(&sh->has_armed, __ATOMIC_ACQUIRE) == 0u) continue;
+    if (__atomic_load_n(&sh->armed_count, __ATOMIC_ACQUIRE) <= 0) continue;
     if (__atomic_load_n(&sh->driver_locked, __ATOMIC_RELAXED) != 0u) continue;
     uint32_t expected = 0u;
     if (__atomic_compare_exchange_n(&sh->driver_locked, &expected, 1u, 0, __ATOMIC_SEQ_CST, __ATOMIC_RELAXED)) {
@@ -390,7 +392,7 @@ static int fiber_io_reactor_acquire_or_poll(fiber_io_reactor_t *r, int wid,
   for (int k = 0; k < ns; k++) {
     int si = (home + k) % ns;
     fiber_io_shard_t *sh = &r->shards[si];
-    if (__atomic_load_n(&sh->has_armed, __ATOMIC_ACQUIRE) == 0u) continue;
+    if (__atomic_load_n(&sh->armed_count, __ATOMIC_ACQUIRE) <= 0) continue;
     if (__atomic_load_n(&sh->driver_locked, __ATOMIC_RELAXED) != 0u) continue;
     uint32_t expected = 0u;
     if (!__atomic_compare_exchange_n(&sh->driver_locked, &expected, 1u, 0, __ATOMIC_SEQ_CST, __ATOMIC_RELAXED)) {
@@ -528,10 +530,14 @@ static int fiber_io_reactor_wait_owned(fiber_io_reactor_t *r, int shard_idx, uin
 static int fiber_io_reactor_arm(fiber_io_reactor_t *r, int fd, int mask) {
   if (!r || fd < 0) return -1;
   fiber_io_shard_t *sh = &r->shards[fiber_io_fd_shard(r, fd)];
-  if (__atomic_load_n(&sh->has_armed, __ATOMIC_RELAXED) == 0u) {
-    __atomic_store_n(&sh->has_armed, 1u, __ATOMIC_RELEASE);
+  fiber_io_fd_state_t *st = fiber_io_fd_state_get(r, fd, 1);
+  int newly_counted = 0;
+  if (st && __atomic_exchange_n(&st->in_kqueue, 1u, __ATOMIC_SEQ_CST) == 0u) {
+    __atomic_fetch_add(&sh->armed_count, 1, __ATOMIC_SEQ_CST);
+    newly_counted = 1;
   }
   int pfd = sh->poll_fd;
+  int rc = 0;
 #ifdef FIBER_IO_KQUEUE
   struct kevent evs[2];
   int n = 0;
@@ -541,24 +547,25 @@ static int fiber_io_reactor_arm(fiber_io_reactor_t *r, int fd, int mask) {
   if (mask & 2) {
     EV_SET(&evs[n++], fd, EVFILT_WRITE, EV_ADD | EV_ENABLE | EV_ONESHOT, 0, 0, NULL);
   }
-  if (n == 0) return 0;
-  return kevent(pfd, evs, n, NULL, 0, NULL);
+  if (n > 0) rc = kevent(pfd, evs, n, NULL, 0, NULL);
 #elif defined(FIBER_IO_EPOLL)
   struct epoll_event ev;
   memset(&ev, 0, sizeof(ev));
   ev.data.fd = fd;
   ev.events = EPOLLONESHOT | ((mask & 1) ? EPOLLIN : 0) | ((mask & 2) ? EPOLLOUT : 0);
-  if (epoll_ctl(pfd, EPOLL_CTL_MOD, fd, &ev) < 0) {
-    if (errno == ENOENT) {
-      return epoll_ctl(pfd, EPOLL_CTL_ADD, fd, &ev);
-    }
-    return -1;
+  rc = epoll_ctl(pfd, EPOLL_CTL_MOD, fd, &ev);
+  if (rc < 0 && errno == ENOENT) {
+    rc = epoll_ctl(pfd, EPOLL_CTL_ADD, fd, &ev);
   }
-  return 0;
 #else
   (void)pfd; (void)mask;
-  return 0;
 #endif
+  if (rc < 0 && newly_counted && st) {
+    if (__atomic_exchange_n(&st->in_kqueue, 0u, __ATOMIC_SEQ_CST) == 1u) {
+      __atomic_fetch_sub(&sh->armed_count, 1, __ATOMIC_SEQ_CST);
+    }
+  }
+  return rc;
 }
 
 static int fiber_io_reactor_arm_edge(fiber_io_reactor_t *r, int fd, int mask) {
@@ -570,10 +577,14 @@ static int fiber_io_reactor_arm_edge(fiber_io_reactor_t *r, int fd, int mask) {
   }
 #endif
   fiber_io_shard_t *sh = &r->shards[fiber_io_fd_shard(r, fd)];
-  if (__atomic_load_n(&sh->has_armed, __ATOMIC_RELAXED) == 0u) {
-    __atomic_store_n(&sh->has_armed, 1u, __ATOMIC_RELEASE);
+  fiber_io_fd_state_t *st = fiber_io_fd_state_get(r, fd, 1);
+  int newly_counted = 0;
+  if (st && __atomic_exchange_n(&st->in_kqueue, 1u, __ATOMIC_SEQ_CST) == 0u) {
+    __atomic_fetch_add(&sh->armed_count, 1, __ATOMIC_SEQ_CST);
+    newly_counted = 1;
   }
   int pfd = sh->poll_fd;
+  int rc = 0;
 #ifdef FIBER_IO_KQUEUE
   struct kevent evs[2];
   int n = 0;
@@ -583,29 +594,31 @@ static int fiber_io_reactor_arm_edge(fiber_io_reactor_t *r, int fd, int mask) {
   if (mask & 2) {
     EV_SET(&evs[n++], fd, EVFILT_WRITE, EV_ADD | EV_ENABLE | EV_CLEAR, 0, 0, NULL);
   }
-  if (n == 0) return 0;
-  return kevent(pfd, evs, n, NULL, 0, NULL);
+  if (n > 0) rc = kevent(pfd, evs, n, NULL, 0, NULL);
 #elif defined(FIBER_IO_EPOLL)
   struct epoll_event ev;
   memset(&ev, 0, sizeof(ev));
   ev.data.fd = fd;
   ev.events = EPOLLET | ((mask & 1) ? EPOLLIN : 0) | ((mask & 2) ? EPOLLOUT : 0);
-  if (epoll_ctl(pfd, EPOLL_CTL_MOD, fd, &ev) < 0) {
-    if (errno == ENOENT) {
-      return epoll_ctl(pfd, EPOLL_CTL_ADD, fd, &ev);
-    }
-    return -1;
+  rc = epoll_ctl(pfd, EPOLL_CTL_MOD, fd, &ev);
+  if (rc < 0 && errno == ENOENT) {
+    rc = epoll_ctl(pfd, EPOLL_CTL_ADD, fd, &ev);
   }
-  return 0;
 #else
   (void)pfd; (void)mask;
-  return 0;
 #endif
+  if (rc < 0 && newly_counted && st) {
+    if (__atomic_exchange_n(&st->in_kqueue, 0u, __ATOMIC_SEQ_CST) == 1u) {
+      __atomic_fetch_sub(&sh->armed_count, 1, __ATOMIC_SEQ_CST);
+    }
+  }
+  return rc;
 }
 
 static void fiber_io_reactor_disarm(fiber_io_reactor_t *r, int fd) {
   if (!r || fd < 0) return;
-  int pfd = r->shards[fiber_io_fd_shard(r, fd)].poll_fd;
+  fiber_io_shard_t *sh = &r->shards[fiber_io_fd_shard(r, fd)];
+  int pfd = sh->poll_fd;
 #ifdef FIBER_IO_KQUEUE
   struct kevent evs[2];
   EV_SET(&evs[0], fd, EVFILT_READ, EV_DELETE, 0, 0, NULL);
@@ -616,6 +629,10 @@ static void fiber_io_reactor_disarm(fiber_io_reactor_t *r, int fd) {
 #else
   (void)pfd;
 #endif
+  fiber_io_fd_state_t *st = fiber_io_fd_state_get(r, fd, 0);
+  if (st && __atomic_exchange_n(&st->in_kqueue, 0u, __ATOMIC_SEQ_CST) == 1u) {
+    __atomic_fetch_sub(&sh->armed_count, 1, __ATOMIC_SEQ_CST);
+  }
 }
 
 /* Single source of truth for IPv4 & IPv6 numeric/loopback/wildcard sockaddr parsing.
@@ -756,6 +773,128 @@ static int fiber_proc_watch_open(int pid) {
   (void)pid;
   return -1;
 #endif
+}
+
+/* Out-of-line fused single-call helpers for fiber-buf-reader / fiber-buf-writer
+ * keeping the hot fiber trampoline instruction-cache footprint compact. */
+static ___WORD fiber_fbr_read_line_fast(fiber_io_reactor_t *r, int fd,
+                                        uint8_t *buf, int *pos_io, int *end_io, int cap,
+                                        int maxb, int *seen_out,
+                                        ___VOLATILE ___WORD *fdc_p,
+                                        ___VOLATILE ___WORD *hc_p) {
+  int pos = *pos_io;
+  int end = *end_io;
+  if (pos < end) {
+    void *p = memchr(buf + pos, 10, (size_t)(end - pos));
+    if (p != NULL) {
+      int hit = (int)((uint8_t *)p - buf);
+      int olen = (hit + 1) - pos;
+      if (maxb > 0 && olen > maxb) return -4;
+      int se = (hit > pos && buf[hit - 1] == 13) ? (hit - 1) : hit;
+      int npos = hit + 1;
+      if (npos == end) { *pos_io = 0; *end_io = 0; }
+      else { *pos_io = npos; }
+      return (((___WORD)pos) << 24) | (___WORD)se;
+    }
+  }
+  int avail = end - pos;
+  if (maxb > 0 && avail >= maxb) return -4;
+  if (pos > 0) {
+    if (avail > 0) memmove(buf, buf + pos, (size_t)avail);
+    pos = 0; end = avail;
+    *pos_io = 0; *end_io = avail;
+  }
+  if (end >= cap) return -3;
+  fiber_io_fd_state_t *st = r ? fiber_io_fd_state_get(r, fd, 0) : NULL;
+  for (int rd = 0; rd < 4 && end < cap; rd++) {
+    if (___INT(___atomic_word_load(fdc_p, 1)) != 0 ||
+        (hc_p != NULL && ___INT(___atomic_word_load(hc_p, 1)) != 0)) {
+      return -2;
+    }
+    int seen = st ? (int)(__atomic_load_n(&st->r_gen, __ATOMIC_ACQUIRE) & 0x3fffffffu) : -1;
+    ssize_t n;
+    do {
+      n = read(fd, buf + end, (size_t)(cap - end));
+    } while (n < 0 && errno == EINTR);
+    if (n > 0) {
+      int sfrom = end;
+      end += (int)n;
+      *end_io = end;
+      void *p = memchr(buf + sfrom, 10, (size_t)n);
+      if (p != NULL) {
+        int hit = (int)((uint8_t *)p - buf);
+        int olen = hit + 1;
+        if (maxb > 0 && olen > maxb) return -4;
+        int se = (hit > 0 && buf[hit - 1] == 13) ? (hit - 1) : hit;
+        int npos = hit + 1;
+        if (npos == end) { *pos_io = 0; *end_io = 0; }
+        else { *pos_io = npos; }
+        return (___WORD)se;
+      }
+      if (maxb > 0 && end >= maxb) return -4;
+      if (end >= cap) return -3;
+    } else if (n == 0) {
+      return -2;
+    } else if (errno == EAGAIN || errno == EWOULDBLOCK) {
+      *seen_out = seen;
+      return -1;
+    } else {
+      if (___INT(___atomic_word_load(fdc_p, 1)) != 0 ||
+          (hc_p != NULL && ___INT(___atomic_word_load(hc_p, 1)) != 0)) {
+        return -2;
+      }
+      return -10 - errno;
+    }
+  }
+  return -5;
+}
+
+static ___WORD fiber_fbw_flush_fast(fiber_io_reactor_t *r, int fd,
+                                    uint8_t *buf, int *len_io, int *seen_out,
+                                    ___VOLATILE ___WORD *fdc_p,
+                                    ___VOLATILE ___WORD *hc_p) {
+  int len = *len_io;
+  if (len <= 0) return 0;
+  if (___INT(___atomic_word_load(fdc_p, 1)) != 0 ||
+      (hc_p != NULL && ___INT(___atomic_word_load(hc_p, 1)) != 0)) {
+    return -2;
+  }
+  fiber_io_fd_state_t *st = r ? fiber_io_fd_state_get(r, fd, 0) : NULL;
+  int pos = 0;
+  int seen = -1;
+  int rc = 0;
+  while (pos < len) {
+    if (st) seen = (int)(__atomic_load_n(&st->w_gen, __ATOMIC_ACQUIRE) & 0x3fffffffu);
+    ssize_t n;
+    do {
+#if defined(MSG_NOSIGNAL) && !defined(SO_NOSIGPIPE)
+      n = send(fd, buf + pos, (size_t)(len - pos), MSG_NOSIGNAL);
+      if (n < 0 && errno == ENOTSOCK) {
+        n = write(fd, buf + pos, (size_t)(len - pos));
+      }
+#else
+      n = write(fd, buf + pos, (size_t)(len - pos));
+#endif
+    } while (n < 0 && errno == EINTR);
+    if (n > 0) {
+      pos += (int)n;
+    } else if (n == 0) {
+      rc = -3; break;
+    } else if (errno == EAGAIN || errno == EWOULDBLOCK) {
+      rc = -1; break;
+    } else {
+      rc = -10 - errno; break;
+    }
+  }
+  if (pos >= len) {
+    *len_io = 0;
+    return (___WORD)len;
+  }
+  int rem = len - pos;
+  if (pos > 0) memmove(buf, buf + pos, (size_t)rem);
+  *len_io = rem;
+  if (rc == -1) *seen_out = seen;
+  return (___WORD)rc;
 }
 ")
  (begin))

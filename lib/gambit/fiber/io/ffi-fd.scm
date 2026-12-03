@@ -100,12 +100,14 @@
              ___out[1] = -errno;
              close(___fd);
            } else {
-             int ___one = 1;
-             (void)setsockopt(___fd, IPPROTO_TCP, TCP_NODELAY, &___one, sizeof(___one));
              int ___rc = connect(___fd, (struct sockaddr *)&___ss, ___slen);
              if (___rc == 0) {
+               int ___one = 1;
+               (void)setsockopt(___fd, IPPROTO_TCP, TCP_NODELAY, &___one, sizeof(___one));
                ___out[0] = ___fd; ___out[1] = 0;
              } else if (errno == EINPROGRESS) {
+               int ___one = 1;
+               (void)setsockopt(___fd, IPPROTO_TCP, TCP_NODELAY, &___one, sizeof(___one));
                ___out[0] = ___fd; ___out[1] = 1;
              } else {
                ___out[1] = -errno;

@@ -17,6 +17,7 @@
   %io-c-disarm!
   %io-c-wait-driver-ffi!
   %io-c-driver-free?
+  %io-c-io-status
   %io-c-try-acquire-driver!
   %io-c-acquire-or-poll-driver!
   %io-c-abort-driver!
@@ -194,6 +195,10 @@
   %fbr-end-set!
   %fbr-cap
   %fbr-cap-set!
+  %fbr-fd
+  %fbr-sched
+  %fbr-fdc
+  %fbr-hc
   fiber-buf-reader
   %make-fiber-buf-writer
   %fbw-inner
@@ -201,7 +206,13 @@
   %fbw-len
   %fbw-len-set!
   %fbw-cap
+  %fbw-fd
+  %fbw-sched
+  %fbw-fdc
+  %fbw-hc
   fiber-buf-writer
+  %fbr-read-line-fast-c!
+  %fbw-flush-fast-c!
   %io-any-read!
   %io-any-write!
   %io-any-write-all!
