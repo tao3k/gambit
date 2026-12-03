@@ -1,0 +1,659 @@
+;;;============================================================================
+
+;;; File: "ffi-fd.scm"
+
+;;; Copyright (c) 2026 by Gambit Contributors, All Rights Reserved.
+
+;;;============================================================================
+
+;;; Non-Blocking TCP, Pipe, & File Descriptor C FFI Primitives
+
+;; Non-blocking socket & pipe C primitives (IPv4 & dual-stack IPv6 via fiber_parse_sockaddr)
+(define (%io-c-tcp-listen host port backlog reuseport?)
+  (macro-if-c-compiled
+   (let ((res-vec (make-s32vector 2 -1)))
+     (##c-code
+      "const char *___host = ___CAST(const char*, ___BODY_AS(___ARG1, ___tU8VECTOR));
+       int ___port = ___INT(___ARG2);
+       int ___backlog = ___INT(___ARG3);
+       int ___reusep = (___ARG4 != ___FAL);
+       ___S32 *___out = ___CAST(___S32*, ___BODY_AS(___ARG5, ___tS32VECTOR));
+       ___out[0] = -1; ___out[1] = 0;
+       struct sockaddr_storage ___ss;
+       socklen_t ___slen = 0;
+       int ___fam = AF_INET, ___v6any = 0;
+       if (fiber_parse_sockaddr(___host, ___port, 1, &___ss, &___slen, &___fam, &___v6any)) {
+         int ___fd = socket(___fam, SOCK_STREAM, 0);
+         if (___fd >= 0) {
+           int ___one = 1;
+           (void)setsockopt(___fd, SOL_SOCKET, SO_REUSEADDR, &___one, sizeof(___one));
+#ifdef SO_REUSEPORT
+           if (___reusep) {
+             (void)setsockopt(___fd, SOL_SOCKET, SO_REUSEPORT, &___one, sizeof(___one));
+           }
+#else
+           (void)___reusep;
+#endif
+#ifdef IPV6_V6ONLY
+           if (___v6any) {
+             int ___zero = 0;
+             (void)setsockopt(___fd, IPPROTO_IPV6, IPV6_V6ONLY, &___zero, sizeof(___zero));
+           }
+#endif
+           if (bind(___fd, (struct sockaddr *)&___ss, ___slen) != 0 ||
+               listen(___fd, ___backlog) != 0 ||
+               fiber_set_nonblock_and_nosigpipe(___fd) != 0) {
+             close(___fd);
+           } else {
+             struct sockaddr_storage ___bound;
+             socklen_t ___blen = sizeof(___bound);
+             if (getsockname(___fd, (struct sockaddr *)&___bound, &___blen) == 0) {
+               ___out[0] = ___fd;
+               ___out[1] = fiber_sockaddr_port(&___bound);
+             } else {
+               close(___fd);
+             }
+           }
+         }
+       }
+       ___RESULT = ___VOID;"
+      (%io-string->c-u8 host)
+      port backlog reuseport? res-vec)
+     res-vec)
+   (make-s32vector 2 -1)))
+
+(define (%io-c-tcp-accept-nb listen-fd)
+  (macro-if-c-compiled
+   (##c-code
+    "int ___cfd;
+     do {
+       ___cfd = accept(___INT(___ARG1), NULL, NULL);
+     } while (___cfd < 0 && errno == EINTR);
+     if (___cfd >= 0) {
+       (void)fiber_set_nonblock_and_nosigpipe(___cfd);
+       int ___one = 1;
+       (void)setsockopt(___cfd, IPPROTO_TCP, TCP_NODELAY, &___one, sizeof(___one));
+       ___RESULT = ___FIX(___cfd);
+     } else if (errno == EAGAIN || errno == EWOULDBLOCK) {
+       ___RESULT = ___FIX(-1);
+     } else {
+       ___RESULT = ___FIX(-2 - errno);
+     }"
+    listen-fd)
+   -2))
+
+(define (%io-c-tcp-connect-nb host port)
+  (macro-if-c-compiled
+   (let ((res-vec (make-s32vector 2 -1)))
+     (##c-code
+      "const char *___host = ___CAST(const char*, ___BODY_AS(___ARG1, ___tU8VECTOR));
+       int ___port = ___INT(___ARG2);
+       ___S32 *___out = ___CAST(___S32*, ___BODY_AS(___ARG3, ___tS32VECTOR));
+       ___out[0] = -1; ___out[1] = -EINVAL;
+       struct sockaddr_storage ___ss;
+       socklen_t ___slen = 0;
+       int ___fam = AF_INET;
+       if (fiber_parse_sockaddr(___host, ___port, 0, &___ss, &___slen, &___fam, NULL)) {
+         int ___fd = socket(___fam, SOCK_STREAM, 0);
+         if (___fd >= 0) {
+           if (fiber_set_nonblock_and_nosigpipe(___fd) != 0) {
+             ___out[1] = -errno;
+             close(___fd);
+           } else {
+             int ___one = 1;
+             (void)setsockopt(___fd, IPPROTO_TCP, TCP_NODELAY, &___one, sizeof(___one));
+             int ___rc = connect(___fd, (struct sockaddr *)&___ss, ___slen);
+             if (___rc == 0) {
+               ___out[0] = ___fd; ___out[1] = 0;
+             } else if (errno == EINPROGRESS) {
+               ___out[0] = ___fd; ___out[1] = 1;
+             } else {
+               ___out[1] = -errno;
+               close(___fd);
+             }
+           }
+         } else {
+           ___out[1] = -errno;
+         }
+       }
+       ___RESULT = ___VOID;"
+      (%io-string->c-u8 host)
+      port res-vec)
+     res-vec)
+   (make-s32vector 2 -1)))
+
+(define (%io-c-fd-so-error fd)
+  (macro-if-c-compiled
+   (##c-code
+    "int ___err = 0;
+     socklen_t ___len = sizeof(___err);
+     if (getsockopt(___INT(___ARG1), SOL_SOCKET, SO_ERROR, &___err, &___len) != 0) {
+       ___RESULT = ___FIX(errno);
+     } else {
+       ___RESULT = ___FIX(___err);
+     }"
+    fd)
+   0))
+
+(define (%io-c-fd-read-nb fd u8 start end)
+  (macro-if-c-compiled
+   (##c-code
+    "___U8 *___buf = ___CAST(___U8*, ___BODY_AS(___ARG2, ___tU8VECTOR)) + ___INT(___ARG3);
+     size_t ___len = (size_t)(___INT(___ARG4) - ___INT(___ARG3));
+     ssize_t ___n;
+     do {
+       ___n = read(___INT(___ARG1), ___buf, ___len);
+     } while (___n < 0 && errno == EINTR);
+     if (___n >= 0) {
+       ___RESULT = ___FIX((int)___n);
+     } else if (errno == EAGAIN || errno == EWOULDBLOCK) {
+       ___RESULT = ___FIX(-1);
+     } else {
+       ___RESULT = ___FIX(-2 - errno);
+     }"
+    fd u8 start end)
+   -2))
+
+(define (%io-c-fd-write-nb fd u8 start end)
+  (macro-if-c-compiled
+   (##c-code
+    "const ___U8 *___buf = ___CAST(const ___U8*, ___BODY_AS(___ARG2, ___tU8VECTOR)) + ___INT(___ARG3);
+     size_t ___len = (size_t)(___INT(___ARG4) - ___INT(___ARG3));
+     ssize_t ___n;
+     do {
+#if defined(MSG_NOSIGNAL) && !defined(SO_NOSIGPIPE)
+       ___n = send(___INT(___ARG1), ___buf, ___len, MSG_NOSIGNAL);
+       if (___n < 0 && errno == ENOTSOCK) {
+         ___n = write(___INT(___ARG1), ___buf, ___len);
+       }
+#else
+       ___n = write(___INT(___ARG1), ___buf, ___len);
+#endif
+     } while (___n < 0 && errno == EINTR);
+     if (___n >= 0) {
+       ___RESULT = ___FIX((int)___n);
+     } else if (errno == EAGAIN || errno == EWOULDBLOCK) {
+       ___RESULT = ___FIX(-1);
+     } else {
+       ___RESULT = ___FIX(-2 - errno);
+     }"
+    fd u8 start end)
+   -2))
+
+;; Fused non-blocking C read loop: reads until end, EOF, or EAGAIN.
+;; Returns >0 bytes read, 0 on EOF at 0 bytes, -1 on EAGAIN at 0 bytes, <=-2 on error.
+(define (%io-c-fd-read-exact-nb fd u8 start end)
+  (macro-if-c-compiled
+   (##c-code
+    "int ___fd = ___INT(___ARG1);
+     ___U8 *___base = ___CAST(___U8*, ___BODY_AS(___ARG2, ___tU8VECTOR));
+     int ___pos = ___INT(___ARG3);
+     int ___end = ___INT(___ARG4);
+     int ___tot = 0;
+     int ___rc = 0;
+     while (___pos < ___end) {
+       ssize_t ___n;
+       do {
+         ___n = read(___fd, ___base + ___pos, (size_t)(___end - ___pos));
+       } while (___n < 0 && errno == EINTR);
+       if (___n > 0) {
+         ___pos += (int)___n;
+         ___tot += (int)___n;
+       } else if (___n == 0) {
+         break;
+       } else if (errno == EAGAIN || errno == EWOULDBLOCK) {
+         if (___tot == 0) ___rc = -1;
+         break;
+       } else {
+         if (___tot == 0) ___rc = -2 - errno;
+         break;
+       }
+     }
+     ___RESULT = ___FIX(___tot > 0 ? ___tot : ___rc);"
+    fd u8 start end)
+   -2))
+
+;; Fused non-blocking C write loop: writes until end or EAGAIN.
+;; Returns >0 bytes written, -1 on EAGAIN at 0 bytes, <=-2 on error.
+(define (%io-c-fd-write-all-nb fd u8 start end)
+  (macro-if-c-compiled
+   (##c-code
+    "int ___fd = ___INT(___ARG1);
+     const ___U8 *___base = ___CAST(const ___U8*, ___BODY_AS(___ARG2, ___tU8VECTOR));
+     int ___pos = ___INT(___ARG3);
+     int ___end = ___INT(___ARG4);
+     int ___tot = 0;
+     int ___rc = 0;
+     while (___pos < ___end) {
+       ssize_t ___n;
+       do {
+#if defined(MSG_NOSIGNAL) && !defined(SO_NOSIGPIPE)
+         ___n = send(___fd, ___base + ___pos, (size_t)(___end - ___pos), MSG_NOSIGNAL);
+         if (___n < 0 && errno == ENOTSOCK) {
+           ___n = write(___fd, ___base + ___pos, (size_t)(___end - ___pos));
+         }
+#else
+         ___n = write(___fd, ___base + ___pos, (size_t)(___end - ___pos));
+#endif
+       } while (___n < 0 && errno == EINTR);
+       if (___n > 0) {
+         ___pos += (int)___n;
+         ___tot += (int)___n;
+       } else if (___n == 0) {
+         break;
+       } else if (errno == EAGAIN || errno == EWOULDBLOCK) {
+         if (___tot == 0) ___rc = -1;
+         break;
+       } else {
+         if (___tot == 0) ___rc = -2 - errno;
+         break;
+       }
+     }
+     ___RESULT = ___FIX(___tot > 0 ? ___tot : ___rc);"
+    fd u8 start end)
+   -2))
+
+;; Fused single-C-call Dekker peek_gen(ACQUIRE) + non-blocking read/write.
+;; Snapshots C-slab r_gen/w_gen BEFORE the syscall; stores seen_gen (fixnum)
+;; into ctx.picked-n (slot 16) ONLY on EAGAIN (-1).
+(define (%io-c-fd-read-gen-nb pvec fd u8 start end ctx)
+  (macro-if-c-compiled
+   (##c-code
+    "int ___fd = ___INT(___ARG2);
+     int ___seen = -1;
+     if (___ARG1 != ___FAL) {
+       fiber_io_reactor_t *___r = (fiber_io_reactor_t *)(uintptr_t)(___CAST(___U64*, ___BODY_AS(___ARG1, ___tU64VECTOR)))[0];
+       fiber_io_fd_state_t *___st = fiber_io_fd_state_get(___r, ___fd, 0);
+       if (___st) ___seen = (int)(__atomic_load_n(&___st->r_gen, __ATOMIC_ACQUIRE) & 0x3fffffffu);
+     }
+     ___U8 *___buf = ___CAST(___U8*, ___BODY_AS(___ARG3, ___tU8VECTOR)) + ___INT(___ARG4);
+     size_t ___len = (size_t)(___INT(___ARG5) - ___INT(___ARG4));
+     ssize_t ___n;
+     do {
+       ___n = read(___fd, ___buf, ___len);
+     } while (___n < 0 && errno == EINTR);
+     if (___n >= 0) {
+       ___RESULT = ___FIX((int)___n);
+     } else if (errno == EAGAIN || errno == EWOULDBLOCK) {
+       ___WORD *___cf = ___BODY_AS(___ARG6, ___tSTRUCTURE);
+       if (___EXPECT_FALSE(___ps->mem.satb_active_ != 0)) {
+         ___GC_WRITE_BARRIER(___ps, ___ARG6, &___cf[16], ___FIX(___seen));
+       }
+       ___WORD_STORE_RELAXED(&___cf[16], ___FIX(___seen));
+       ___RESULT = ___FIX(-1);
+     } else {
+       ___RESULT = ___FIX(-2 - errno);
+     }"
+    pvec fd u8 start end ctx)
+   -2))
+
+(define (%io-c-fd-write-gen-nb pvec fd u8 start end ctx)
+  (macro-if-c-compiled
+   (##c-code
+    "int ___fd = ___INT(___ARG2);
+     int ___seen = -1;
+     if (___ARG1 != ___FAL) {
+       fiber_io_reactor_t *___r = (fiber_io_reactor_t *)(uintptr_t)(___CAST(___U64*, ___BODY_AS(___ARG1, ___tU64VECTOR)))[0];
+       fiber_io_fd_state_t *___st = fiber_io_fd_state_get(___r, ___fd, 0);
+       if (___st) ___seen = (int)(__atomic_load_n(&___st->w_gen, __ATOMIC_ACQUIRE) & 0x3fffffffu);
+     }
+     const ___U8 *___buf = ___CAST(const ___U8*, ___BODY_AS(___ARG3, ___tU8VECTOR)) + ___INT(___ARG4);
+     size_t ___len = (size_t)(___INT(___ARG5) - ___INT(___ARG4));
+     ssize_t ___n;
+     do {
+#if defined(MSG_NOSIGNAL) && !defined(SO_NOSIGPIPE)
+       ___n = send(___fd, ___buf, ___len, MSG_NOSIGNAL);
+       if (___n < 0 && errno == ENOTSOCK) {
+         ___n = write(___fd, ___buf, ___len);
+       }
+#else
+       ___n = write(___fd, ___buf, ___len);
+#endif
+     } while (___n < 0 && errno == EINTR);
+     if (___n >= 0) {
+       ___RESULT = ___FIX((int)___n);
+     } else if (errno == EAGAIN || errno == EWOULDBLOCK) {
+       ___WORD *___cf = ___BODY_AS(___ARG6, ___tSTRUCTURE);
+       if (___EXPECT_FALSE(___ps->mem.satb_active_ != 0)) {
+         ___GC_WRITE_BARRIER(___ps, ___ARG6, &___cf[16], ___FIX(___seen));
+       }
+       ___WORD_STORE_RELAXED(&___cf[16], ___FIX(___seen));
+       ___RESULT = ___FIX(-1);
+     } else {
+       ___RESULT = ___FIX(-2 - errno);
+     }"
+    pvec fd u8 start end ctx)
+   -2))
+
+(define (%io-c-fd-read-exact-gen-nb pvec fd u8 start end ctx)
+  (macro-if-c-compiled
+   (##c-code
+    "int ___fd = ___INT(___ARG2);
+     int ___seen = -1;
+     if (___ARG1 != ___FAL) {
+       fiber_io_reactor_t *___r = (fiber_io_reactor_t *)(uintptr_t)(___CAST(___U64*, ___BODY_AS(___ARG1, ___tU64VECTOR)))[0];
+       fiber_io_fd_state_t *___st = fiber_io_fd_state_get(___r, ___fd, 0);
+       if (___st) ___seen = (int)(__atomic_load_n(&___st->r_gen, __ATOMIC_ACQUIRE) & 0x3fffffffu);
+     }
+     ___U8 *___base = ___CAST(___U8*, ___BODY_AS(___ARG3, ___tU8VECTOR));
+     int ___pos = ___INT(___ARG4);
+     int ___end = ___INT(___ARG5);
+     int ___tot = 0;
+     int ___rc = 0;
+     while (___pos < ___end) {
+       ssize_t ___n;
+       do {
+         ___n = read(___fd, ___base + ___pos, (size_t)(___end - ___pos));
+       } while (___n < 0 && errno == EINTR);
+       if (___n > 0) {
+         ___pos += (int)___n;
+         ___tot += (int)___n;
+       } else if (___n == 0) {
+         break;
+       } else if (errno == EAGAIN || errno == EWOULDBLOCK) {
+         if (___tot == 0) ___rc = -1;
+         break;
+       } else {
+         if (___tot == 0) ___rc = -2 - errno;
+         break;
+       }
+     }
+     if (___tot == 0 && ___rc == -1) {
+       ___WORD *___cf = ___BODY_AS(___ARG6, ___tSTRUCTURE);
+       if (___EXPECT_FALSE(___ps->mem.satb_active_ != 0)) {
+         ___GC_WRITE_BARRIER(___ps, ___ARG6, &___cf[16], ___FIX(___seen));
+       }
+       ___WORD_STORE_RELAXED(&___cf[16], ___FIX(___seen));
+     }
+     ___RESULT = ___FIX(___tot > 0 ? ___tot : ___rc);"
+    pvec fd u8 start end ctx)
+   -2))
+
+(define (%io-c-fd-write-all-gen-nb pvec fd u8 start end ctx)
+  (macro-if-c-compiled
+   (##c-code
+    "int ___fd = ___INT(___ARG2);
+     int ___seen = -1;
+     if (___ARG1 != ___FAL) {
+       fiber_io_reactor_t *___r = (fiber_io_reactor_t *)(uintptr_t)(___CAST(___U64*, ___BODY_AS(___ARG1, ___tU64VECTOR)))[0];
+       fiber_io_fd_state_t *___st = fiber_io_fd_state_get(___r, ___fd, 0);
+       if (___st) ___seen = (int)(__atomic_load_n(&___st->w_gen, __ATOMIC_ACQUIRE) & 0x3fffffffu);
+     }
+     const ___U8 *___base = ___CAST(const ___U8*, ___BODY_AS(___ARG3, ___tU8VECTOR));
+     int ___pos = ___INT(___ARG4);
+     int ___end = ___INT(___ARG5);
+     int ___tot = 0;
+     int ___rc = 0;
+     while (___pos < ___end) {
+       ssize_t ___n;
+       do {
+#if defined(MSG_NOSIGNAL) && !defined(SO_NOSIGPIPE)
+         ___n = send(___fd, ___base + ___pos, (size_t)(___end - ___pos), MSG_NOSIGNAL);
+         if (___n < 0 && errno == ENOTSOCK) {
+           ___n = write(___fd, ___base + ___pos, (size_t)(___end - ___pos));
+         }
+#else
+         ___n = write(___fd, ___base + ___pos, (size_t)(___end - ___pos));
+#endif
+       } while (___n < 0 && errno == EINTR);
+       if (___n > 0) {
+         ___pos += (int)___n;
+         ___tot += (int)___n;
+       } else if (___n == 0) {
+         break;
+       } else if (errno == EAGAIN || errno == EWOULDBLOCK) {
+         if (___tot == 0) ___rc = -1;
+         break;
+       } else {
+         if (___tot == 0) ___rc = -2 - errno;
+         break;
+       }
+     }
+     if (___tot == 0 && ___rc == -1) {
+       ___WORD *___cf = ___BODY_AS(___ARG6, ___tSTRUCTURE);
+       if (___EXPECT_FALSE(___ps->mem.satb_active_ != 0)) {
+         ___GC_WRITE_BARRIER(___ps, ___ARG6, &___cf[16], ___FIX(___seen));
+       }
+       ___WORD_STORE_RELAXED(&___cf[16], ___FIX(___seen));
+     }
+     ___RESULT = ___FIX(___tot > 0 ? ___tot : ___rc);"
+    pvec fd u8 start end ctx)
+   -2))
+
+;; Fused single-C-call non-blocking FD-to-FD copy loop with dual-FD Dekker
+;; snapshots and exact partial-write byte conservation.
+;; `state` is an s32vector(3): [0]=rem_pos, [1]=rem_len, [2]=written_this_call.
+;; Returns:
+;;    0       : clean src EOF with rem_len == 0
+;;    1       : chunk budget reached (continue loop)
+;;   -1       : src read EAGAIN (ctx.picked-n holds src seen r_gen)
+;;   -2       : dst write EAGAIN (ctx.picked-n holds dst seen w_gen; rem preserved)
+;;  <=-10     : error (-10 - errno for src read, -10000 - errno for dst write)
+(define (%io-c-fd-copy-nb! pvec src-fd dst-fd u8 cap state ctx)
+  (macro-if-c-compiled
+   (##c-code
+    "fiber_io_reactor_t *___r = (___ARG1 != ___FAL)
+       ? (fiber_io_reactor_t *)(uintptr_t)(___CAST(___U64*, ___BODY_AS(___ARG1, ___tU64VECTOR)))[0]
+       : NULL;
+     int ___sfd = ___INT(___ARG2);
+     int ___dfd = ___INT(___ARG3);
+     ___U8 *___buf = ___CAST(___U8*, ___BODY_AS(___ARG4, ___tU8VECTOR));
+     int ___cap = ___INT(___ARG5);
+     ___S32 *___st = ___CAST(___S32*, ___BODY_AS(___ARG6, ___tS32VECTOR));
+     int ___rpos = (int)___st[0];
+     int ___rlen = (int)___st[1];
+     int ___tot = 0;
+     int ___rc = 1;
+     int ___seen = -1;
+     int ___done = 0;
+     fiber_io_fd_state_t *___sst = ___r ? fiber_io_fd_state_get(___r, ___sfd, 0) : NULL;
+     fiber_io_fd_state_t *___dst = ___r ? fiber_io_fd_state_get(___r, ___dfd, 0) : NULL;
+     for (int ___iter = 0; ___iter < 16 && ___tot < 1048576 && !___done; ___iter++) {
+       if (___rlen > 0) {
+         while (___rlen > 0) {
+           if (___dst) ___seen = (int)(__atomic_load_n(&___dst->w_gen, __ATOMIC_ACQUIRE) & 0x3fffffffu);
+           ssize_t ___wn;
+           do {
+#if defined(MSG_NOSIGNAL) && !defined(SO_NOSIGPIPE)
+             ___wn = send(___dfd, ___buf + ___rpos, (size_t)___rlen, MSG_NOSIGNAL);
+             if (___wn < 0 && errno == ENOTSOCK) {
+               ___wn = write(___dfd, ___buf + ___rpos, (size_t)___rlen);
+             }
+#else
+             ___wn = write(___dfd, ___buf + ___rpos, (size_t)___rlen);
+#endif
+           } while (___wn < 0 && errno == EINTR);
+           if (___wn > 0) {
+             ___rpos += (int)___wn;
+             ___rlen -= (int)___wn;
+             ___tot += (int)___wn;
+           } else if (___wn == 0) {
+             ___rc = -10000; ___done = 1; break;
+           } else if (errno == EAGAIN || errno == EWOULDBLOCK) {
+             ___rc = -2; ___done = 1; break;
+           } else {
+             ___rc = -10000 - errno; ___done = 1; break;
+           }
+         }
+         if (___done) break;
+         ___rpos = 0;
+       }
+       if (___sst) ___seen = (int)(__atomic_load_n(&___sst->r_gen, __ATOMIC_ACQUIRE) & 0x3fffffffu);
+       ssize_t ___rn;
+       do {
+         ___rn = read(___sfd, ___buf, (size_t)___cap);
+       } while (___rn < 0 && errno == EINTR);
+       if (___rn > 0) {
+         ___rpos = 0;
+         ___rlen = (int)___rn;
+       } else if (___rn == 0) {
+         ___rc = 0; ___done = 1; break;
+       } else if (errno == EAGAIN || errno == EWOULDBLOCK) {
+         ___rc = -1; ___done = 1; break;
+       } else {
+         ___rc = -10 - errno; ___done = 1; break;
+       }
+     }
+     if (!___done) {
+       while (___rlen > 0) {
+         if (___dst) ___seen = (int)(__atomic_load_n(&___dst->w_gen, __ATOMIC_ACQUIRE) & 0x3fffffffu);
+         ssize_t ___wn;
+         do {
+#if defined(MSG_NOSIGNAL) && !defined(SO_NOSIGPIPE)
+           ___wn = send(___dfd, ___buf + ___rpos, (size_t)___rlen, MSG_NOSIGNAL);
+           if (___wn < 0 && errno == ENOTSOCK) {
+             ___wn = write(___dfd, ___buf + ___rpos, (size_t)___rlen);
+           }
+#else
+           ___wn = write(___dfd, ___buf + ___rpos, (size_t)___rlen);
+#endif
+         } while (___wn < 0 && errno == EINTR);
+         if (___wn > 0) {
+           ___rpos += (int)___wn;
+           ___rlen -= (int)___wn;
+           ___tot += (int)___wn;
+         } else if (___wn == 0) {
+           ___rc = -10000; break;
+         } else if (errno == EAGAIN || errno == EWOULDBLOCK) {
+           ___rc = -2; break;
+         } else {
+           ___rc = -10000 - errno; break;
+         }
+       }
+       if (___rlen == 0) ___rpos = 0;
+     }
+     ___st[0] = (___S32)___rpos;
+     ___st[1] = (___S32)___rlen;
+     ___st[2] = (___S32)___tot;
+     if (___rc == -1 || ___rc == -2) {
+       ___WORD *___cf = ___BODY_AS(___ARG7, ___tSTRUCTURE);
+       if (___EXPECT_FALSE(___ps->mem.satb_active_ != 0)) {
+         ___GC_WRITE_BARRIER(___ps, ___ARG7, &___cf[16], ___FIX(___seen));
+       }
+       ___WORD_STORE_RELAXED(&___cf[16], ___FIX(___seen));
+     }
+     ___RESULT = ___FIX(___rc);"
+    pvec src-fd dst-fd u8 cap state ctx)
+   -10))
+
+;; Non-blocking POSIX readv(2) scatter read across vecs[idx .. idx + cnt)
+;; with byte offset `first-off` into vecs[idx] (cnt <= 64, 0 heap allocation).
+(define (%io-c-fd-readv-nb fd vecs idx cnt first-off)
+  (macro-if-c-compiled
+   (##c-code
+    "int ___fd = ___INT(___ARG1);
+     int ___idx = ___INT(___ARG3);
+     int ___cnt = ___INT(___ARG4);
+     int ___foff = ___INT(___ARG5);
+     if (___cnt > 64) ___cnt = 64;
+     struct iovec ___iov[64];
+     int ___niov = 0;
+     for (int ___i = 0; ___i < ___cnt; ___i++) {
+       ___SCMOBJ ___u = ___VECTORREF(___ARG2, ___FIX(___idx + ___i));
+       ___WORD ___len = ___U8VECTORLENGTH(___u) >> ___TB;
+       int ___off = (___i == 0) ? ___foff : 0;
+       if (___off < (int)___len) {
+         ___iov[___niov].iov_base = ___CAST(___U8*, ___BODY_AS(___u, ___tU8VECTOR)) + ___off;
+         ___iov[___niov].iov_len = (size_t)((int)___len - ___off);
+         ___niov++;
+       }
+     }
+     if (___niov == 0) {
+       ___RESULT = ___FIX(0);
+     } else {
+       ssize_t ___n;
+       do {
+         ___n = readv(___fd, ___iov, ___niov);
+       } while (___n < 0 && errno == EINTR);
+       if (___n >= 0) ___RESULT = ___FIX((int)___n);
+       else if (errno == EAGAIN || errno == EWOULDBLOCK) ___RESULT = ___FIX(-1);
+       else ___RESULT = ___FIX(-2 - errno);
+     }"
+    fd vecs idx cnt first-off)
+   -2))
+
+;; Non-blocking POSIX writev(2) gather write across vecs[idx .. idx + cnt)
+;; with byte offset `first-off` into vecs[idx] (cnt <= 64, 0 heap allocation).
+(define (%io-c-fd-writev-nb fd vecs idx cnt first-off)
+  (macro-if-c-compiled
+   (##c-code
+    "int ___fd = ___INT(___ARG1);
+     int ___idx = ___INT(___ARG3);
+     int ___cnt = ___INT(___ARG4);
+     int ___foff = ___INT(___ARG5);
+     if (___cnt > 64) ___cnt = 64;
+     struct iovec ___iov[64];
+     int ___niov = 0;
+     for (int ___i = 0; ___i < ___cnt; ___i++) {
+       ___SCMOBJ ___u = ___VECTORREF(___ARG2, ___FIX(___idx + ___i));
+       ___WORD ___len = ___U8VECTORLENGTH(___u) >> ___TB;
+       int ___off = (___i == 0) ? ___foff : 0;
+       if (___off < (int)___len) {
+         ___iov[___niov].iov_base = ___CAST(___U8*, ___BODY_AS(___u, ___tU8VECTOR)) + ___off;
+         ___iov[___niov].iov_len = (size_t)((int)___len - ___off);
+         ___niov++;
+       }
+     }
+     if (___niov == 0) {
+       ___RESULT = ___FIX(0);
+     } else {
+       ssize_t ___n;
+       do {
+         ___n = writev(___fd, ___iov, ___niov);
+       } while (___n < 0 && errno == EINTR);
+       if (___n >= 0) ___RESULT = ___FIX((int)___n);
+       else if (errno == EAGAIN || errno == EWOULDBLOCK) ___RESULT = ___FIX(-1);
+       else ___RESULT = ___FIX(-2 - errno);
+     }"
+    fd vecs idx cnt first-off)
+   -2))
+
+(define (%io-c-fd-close! fd)
+  (macro-if-c-compiled
+   (##c-code "close(___INT(___ARG1)); ___RESULT = ___VOID;" fd)
+   #!void))
+
+(define (%io-c-fd-shutdown! fd how-mask)
+  (macro-if-c-compiled
+   (##c-code
+    "int ___hm = ___INT(___ARG2);
+     int ___how = (___hm == 1) ? SHUT_RD : ((___hm == 2) ? SHUT_WR : SHUT_RDWR);
+     if (shutdown(___INT(___ARG1), ___how) == 0 || errno == ENOTCONN) {
+       ___RESULT = ___FIX(0);
+     } else {
+       ___RESULT = ___FIX(-2 - errno);
+     }"
+    fd how-mask)
+   0))
+
+(define (%io-c-tcp-set-nodelay! fd enable)
+  (macro-if-c-compiled
+   (##c-code
+    "int ___v = ___INT(___ARG2) ? 1 : 0;
+     if (setsockopt(___INT(___ARG1), IPPROTO_TCP, TCP_NODELAY, &___v, sizeof(___v)) == 0) {
+       ___RESULT = ___FIX(0);
+     } else {
+       ___RESULT = ___FIX(-2 - errno);
+     }"
+    fd enable)
+   0))
+
+(define (%io-c-pipe)
+  (macro-if-c-compiled
+   (let ((v (make-s32vector 2 -1)))
+     (##c-code
+      "int ___p[2];
+       ___S32 *___out = ___CAST(___S32*, ___BODY_AS(___ARG1, ___tS32VECTOR));
+       if (pipe(___p) == 0) {
+         (void)fiber_set_nonblock_and_nosigpipe(___p[0]);
+         (void)fiber_set_nonblock_and_nosigpipe(___p[1]);
+         ___out[0] = ___p[0]; ___out[1] = ___p[1];
+       } else {
+         ___out[0] = -1; ___out[1] = -1;
+       }
+       ___RESULT = ___VOID;"
+      v)
+     v)
+   (make-s32vector 2 -1)))
+
+;;;============================================================================

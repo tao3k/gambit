@@ -19,15 +19,27 @@
 ;;;   - channel-ring.scm (gambit/fiber/channel/ring#) waitq, Vyukov ring, fast slots
 ;;;   - channel-send.scm (gambit/fiber/channel/send#) fused & slow-path send parkers
 ;;;   - channel-recv.scm (gambit/fiber/channel/recv#) fused & slow-path recv parkers
-;;;   - channel.scm      (gambit/fiber/channel#)      fast-path dispatch & channel API
+;;;   - channel-fast.scm (gambit/fiber/channel#)      fused C fast-path send/recv
+;;;   - channel.scm      (gambit/fiber/channel#)      channel API, exchange, close, & timeouts
 ;;;   - channel-batch.scm (gambit/fiber/channel#)     batched channel I/O & bulk drain
 ;;;   - unbounded.scm    (gambit/fiber/unbounded#)    lock-free unbounded MPSC/MPMC channel
 ;;;   - timer.scm        (gambit/fiber/timer#)        lazy min-heap timers & fiber-sleep!
-;;;   - select.scm       (gambit/fiber/select#)       multi-channel fair select & timeout:
-;;;   - locks.scm        (gambit/fiber/locks#)        semaphore, mutex, rwlock, rate-limiter
-;;;   - barriers.scm     (gambit/fiber/locks#)        barrier, condvar, once, latch
+;;;   - select-ch4.scm   (gambit/fiber/select#)       fused 1..4 channel select fast path
+;;;   - select-arms.scm  (gambit/fiber/select#)       polymorphic select readiness & registration
+;;;   - select.scm       (gambit/fiber/select#)       multi-channel fair select & timed parking
+;;;   - semaphore.scm    (gambit/fiber/locks#)        lock-free multi-permit semaphore
+;;;   - mutex.scm        (gambit/fiber/locks#)        waiter-bit TTAS mutex & timed lock
+;;;   - rwlock.scm       (gambit/fiber/locks#)        writer-fair read-write lock
+;;;   - rate-limiter.scm (gambit/fiber/locks#)        lazy monotonic token-bucket rate limiter
+;;;   - barrier.scm      (gambit/fiber/locks#)        reusable cyclic barrier
+;;;   - condvar.scm      (gambit/fiber/locks#)        5-state condition variable
+;;;   - once.scm         (gambit/fiber/locks#)        poison-free single-init cell
+;;;   - latch.scm        (gambit/fiber/locks#)        waiter-bit countdown latch
 ;;;   - oneshot.scm      (gambit/fiber/locks#)        lock-free notify & oneshot channel
-;;;   - pubsub.scm       (gambit/fiber/pubsub#)       reactive watch & bounded multi-subscriber broadcast
+;;;   - watch.scm        (gambit/fiber/pubsub#)       reactive single-value watch channel
+;;;   - broadcast-ring.scm (gambit/fiber/pubsub#)     lock-free seqlock broadcast ring & C fast paths
+;;;   - broadcast.scm    (gambit/fiber/pubsub#)       bounded multi-subscriber broadcast API
+;;;   - cancel.scm       (gambit/fiber/pubsub#)       3-state hierarchical cancel token tree
 ;;;   - local.scm        (gambit/fiber/local#)        inherited fiber-local context & implicit cancel scopes
 ;;;   - task.scm         (gambit/fiber/sync#)         structured async tasks, abort & one-shot promises
 ;;;   - combinators.scm  (gambit/fiber/sync#)         timeout scopes, join-all/race/map/for-each & ticker
@@ -35,7 +47,10 @@
 ;;;   - joinset.scm      (gambit/fiber/sync#)         structured dynamic task set
 ;;;   - blocking.scm     (gambit/fiber/blocking#)     lazy bounded OS blocking-offload pool
 ;;;   - io/c-driver.scm  (gambit/fiber/io#)           pure-C single-lease kqueue/epoll/poll driver & FD slab
-;;;   - io/c-ffi.scm     (gambit/fiber/io#)           low-level C FFI bindings & non-blocking POSIX syscalls
+;;;   - io/ffi-driver.scm (gambit/fiber/io#)          reactor driver & FD-slab C FFI bindings
+;;;   - io/ffi-fd.scm    (gambit/fiber/io#)           non-blocking TCP, pipe, & FD C FFI bindings
+;;;   - io/ffi-net.scm   (gambit/fiber/io#)           non-blocking UDP & Unix socket C FFI bindings
+;;;   - io/ffi-proc.scm  (gambit/fiber/io#)           SIMD u8, DNS, & subprocess C FFI bindings
 ;;;   - io/reactor.scm   (gambit/fiber/io#)           64-stripe reactor & 2-level lazy chunked FD directory
 ;;;   - io/park.scm      (gambit/fiber/io#)           Dekker edge/timeout parkers, select hooks & close drain
 ;;;   - io/fd.scm        (gambit/fiber/io#)           public pipe & direct FD async read/write primitives
@@ -111,15 +126,27 @@
 (##include "channel-ring.scm")
 (##include "channel-send.scm")
 (##include "channel-recv.scm")
+(##include "channel-fast.scm")
 (##include "channel.scm")
 (##include "channel-batch.scm")
 (##include "unbounded.scm")
 (##include "timer.scm")
+(##include "select-ch4.scm")
+(##include "select-arms.scm")
 (##include "select.scm")
-(##include "locks.scm")
-(##include "barriers.scm")
+(##include "semaphore.scm")
+(##include "mutex.scm")
+(##include "rwlock.scm")
+(##include "rate-limiter.scm")
+(##include "barrier.scm")
+(##include "condvar.scm")
+(##include "once.scm")
+(##include "latch.scm")
 (##include "oneshot.scm")
-(##include "pubsub.scm")
+(##include "watch.scm")
+(##include "broadcast-ring.scm")
+(##include "broadcast.scm")
+(##include "cancel.scm")
 (##include "local.scm")
 (##include "task.scm")
 (##include "combinators.scm")
@@ -127,7 +154,10 @@
 (##include "joinset.scm")
 (##include "blocking.scm")
 (##include "io/c-driver.scm")
-(##include "io/c-ffi.scm")
+(##include "io/ffi-driver.scm")
+(##include "io/ffi-fd.scm")
+(##include "io/ffi-net.scm")
+(##include "io/ffi-proc.scm")
 (##include "io/reactor.scm")
 (##include "io/park.scm")
 (##include "io/stream.scm")
