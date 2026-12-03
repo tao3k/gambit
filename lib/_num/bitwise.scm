@@ -184,11 +184,14 @@
     (##fxnot x)
     (##bignum.make (##bignum.adigit-length x) x #t)))  ;; don't copy, bitwise invert
 
+(define-prim (##bitwise-not-public-slow x)
+  (##bitwise-not x))
+
 (define-prim (bitwise-not x)
   (macro-force-vars (x)
     (if (##fixnum? x)
         (##fxnot x)
-        (##bitwise-not x))))
+        (##bitwise-not-public-slow x))))
 
 (define-prim (##bitwise-andc1 x y)
 
@@ -436,6 +439,9 @@
             (else
              (overflow))))))
 
+(define-prim (##arithmetic-shift-public-slow x y)
+  (##arithmetic-shift x y))
+
 (define-prim (arithmetic-shift x y)
   (macro-force-vars (x y)
     (if (and (##fixnum? x) (##fixnum? y))
@@ -451,10 +457,10 @@
                (let ((res (##fxarithmetic-shift-left? x y)))
                  (if res
                      res
-                     (##arithmetic-shift x y))))
+                     (##arithmetic-shift-public-slow x y))))
               (else
-               (##arithmetic-shift x y)))
-        (##arithmetic-shift x y))))
+               (##arithmetic-shift-public-slow x y)))
+        (##arithmetic-shift-public-slow x y))))
 
 (define-prim (##bit-count x)
 

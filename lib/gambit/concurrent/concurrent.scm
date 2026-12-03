@@ -31,6 +31,7 @@
  (c-declare
   "#include <stdint.h>
 #include <string.h>
+#include \"../../conc_primitives.h\"
 #if defined(__APPLE__) && defined(__has_include)
 #if __has_include(<os/os_sync_wait_on_address.h>)
 #include <os/os_sync_wait_on_address.h>
@@ -134,39 +135,6 @@ static ___CONC_NOINLINE int32_t conc_wp_park_step
   if (((cur >> 16) & 0xffffu) != exp)
     return (int32_t)((cur >> 16) & 0xffffu);
   return -1;
-}
-
-static ___CONC_NOINLINE ___SCMOBJ lfq_deq_await_slot_slow
-   (___processor_state ___ps, ___WORD *slot_ptr)
-{
-  ___SCMOBJ val;
-  int wspins = 0;
-  do {
-    if (wspins >= 8) ___CPU_RELAX();
-    val = ___CAST(___SCMOBJ,
-      ___atomic_word_load(___CAST(___VOLATILE ___WORD*, slot_ptr), 0));
-    wspins++;
-  } while (val == ___UNB2 && wspins < 16);
-  if (val != ___UNB2 && val != ___DELETED) {
-    val = ___gc_atomic_slot_load(slot_ptr, 1);
-    ___atomic_word_store(___CAST(___VOLATILE ___WORD*, slot_ptr), ___CAST(___WORD, ___DELETED), 0);
-    if (___EXPECT_FALSE(___ps->mem.satb_active_ != 0) && ___MEM_ALLOCATED(val))
-      ___EXT(___gc_satb_barrier_val)(___ps, val);
-    return val;
-  }
-  if (val == ___UNB2) {
-    ___SCMOBJ prev = ___CAST(___SCMOBJ,
-      ___atomic_word_cas(___CAST(___VOLATILE ___WORD*, slot_ptr),
-                         ___CAST(___WORD, ___UNB2),
-                         ___CAST(___WORD, ___DELETED), 3));
-    if (prev != ___UNB2 && prev != ___DELETED) {
-      ___atomic_word_store(___CAST(___VOLATILE ___WORD*, slot_ptr), ___CAST(___WORD, ___DELETED), 0);
-      if (___EXPECT_FALSE(___ps->mem.satb_active_ != 0) && ___MEM_ALLOCATED(prev))
-        ___EXT(___gc_satb_barrier_val)(___ps, prev);
-      return prev;
-    }
-  }
-  return ___DELETED;
 }
 
 static ___CONC_NOINLINE ___SCMOBJ ws_steal_retry_slow
@@ -348,6 +316,43 @@ static ___CONC_NOINLINE void ct_fixnum_fill_nonnursery
   `(macro-if-c-compiled
     (##c-code "___RESULT = (___ARG1 == ___DELETED) ? ___TRU : ___FAL;" ,x)
     (##eq? ,x ,fallback)))
+
+(##define-macro (%imm-sentinel-unused? x)
+  `(macro-if-c-compiled
+    (##c-code "___RESULT = (___ARG1 == ___UNUSED) ? ___TRU : ___FAL;" ,x)
+    #f))
+
+(##define-macro (%conc-satb-needed? x)
+  `(macro-if-c-compiled
+    (##c-code
+     "___RESULT = ___conc_satb_shade_needed((___ps->mem.satb_active_ != 0),
+                                            ___MEM_ALLOCATED(___ARG1))
+                  ? ___TRU : ___FAL;"
+     ,x)
+    #f))
+
+;; Outlined cold SATB shade hosts (not interrupts-enabled, zero pre-barrier
+;; safepoints): keep hot concurrent pop/dequeue hosts pure zero-call leaves.
+(declare (not inline))
+(define (%conc-satb-shade-ok! r)
+  (declare (not interrupts-enabled))
+  (macro-if-c-compiled
+   (##c-code
+    "___EXT(___gc_satb_barrier_val)(___ps, ___ARG1);
+     ___RESULT = ___VOID;"
+    r)
+   (##void))
+  (or (%try-values-ok r) (%values-ok r)))
+
+(define (%conc-satb-shade-or! r)
+  (declare (not interrupts-enabled))
+  (macro-if-c-compiled
+   (##c-code
+    "___EXT(___gc_satb_barrier_val)(___ps, ___ARG1);
+     ___RESULT = ___ARG1;"
+    r)
+   r))
+(declare (inline))
 
 ;;;============================================================================
 ;;; 1. Lock-Free Treiber Stack (GC-managed nodes -> immune to ABA)
@@ -540,9 +545,12 @@ static ___CONC_NOINLINE void ct_fixnum_fill_nonnursery
                (if nxt (loop nxt) #t))))))
       (%raise-bad-type (macro-type-lf-queue) lf-queue-empty? q)))
 
-;; Returns #t if enqueued, #f to retry, or `seg` needing seg[32] allocation.
-;; Single-shot loop-free fast path keeps lf-queue-enqueue! compact (1 acquire load,
-;; zero segment-advance CAS copies), deferring segment closure & linking to %lfq-enq-slow!.
+;; Returns #t if enqueued with zero write barrier required (immediate `val` or
+;; young/nursery tail segment), ___UNUSED if `val` is heap-allocated and the
+;; tail segment is mature (leaving tail ticket and slots untouched so the caller
+;; tail-jumps to %lfq-enq-wb-slow! with GC-rooted `(tc, val)` and zero scratch
+;; processor-state registers), #f to retry on a cancelled slot, or `seg` if
+;; closed (needing seg[32] link).
 (##define-macro (%lfq-enq-fast! tc val)
   `(macro-if-c-compiled
     (##c-code
@@ -551,42 +559,38 @@ static ___CONC_NOINLINE void ct_fixnum_fill_nonnursery
       ___WORD *tseg_p = ___BODY_AS(tc, ___tVECTOR);
       ___SCMOBJ seg = ___gc_atomic_slot_load(tseg_p, 1);
       ___WORD *svec = ___BODY_AS(seg, ___tVECTOR);
-      ___VOLATILE ___WORD *tt_p = ___CAST(___VOLATILE ___WORD*, &svec[16]);
-      ___WORD t = ___INT(___atomic_uword_fetch_add(tt_p, ___FIX(1), 0));
-      if (___EXPECT_TRUE(t < 448)) {
-        ___WORD phys = 48 + ((t & 15) * 28) + (t >> 4);
-        ___WORD *slot_ptr = &svec[phys];
-        /* Exclusively owned FAA slot transitions from immediate ___UNB2 -> val;
-         * performing the release CAS before the cold generational write-barrier
-         * call eliminates caller-saved slot_ptr stack spills on the fast path,
-         * skips the barrier on cancelled slots, and stays GC-safe because no GC
-         * can start before this non-interruptible C block returns and ___UNB2
-         * needs no SATB old-value logging. */
-        ___SCMOBJ prev = ___CAST(___SCMOBJ,
-          ___atomic_word_cas(___CAST(___VOLATILE ___WORD*, slot_ptr),
-                             ___CAST(___WORD, ___UNB2),
-                             ___CAST(___WORD, val), 2));
-        if (___EXPECT_TRUE(prev == ___UNB2)) {
 #ifndef ___DISABLE_GENERATIONAL_GC
-          if (___MEM_ALLOCATED(val)) {
-            ___UWORD a = ___CAST(___UWORD, slot_ptr);
-            ___UWORD lo = ___CAST(___UWORD, ___ps->mem.alloc_heap_start_);
-            ___UWORD hi = ___CAST(___UWORD, ___ps->mem.alloc_heap_limit_);
-            if (___EXPECT_FALSE(
-                  a - lo >= hi - lo &&
-                  a - ___ps->mem.wb_last_card_lo_ >= (___CAST(___UWORD, ___GC_CARD_WORDS) * ___WS) &&
-                  a - ___ps->mem.wb_young_lo_ >= ___ps->mem.wb_young_span_))
-              ___EXT(___gc_write_barrier_slow_val)(___ps, seg, slot_ptr, val);
-          }
+      /* Each 496-word movable segment lives in a single contiguous heap section
+       * (never split across young and mature generations). Checking young/nursery
+       * residency with card_bytes=0 before FAA avoids claiming a ticket when the
+       * rare mature-segment WB slow path is needed, keeping only (tc, val, r) live. */
+      if (___MEM_ALLOCATED(val) &&
+          ___EXPECT_FALSE(___conc_wb_slow_needed(
+            ___CAST(uintptr_t, &svec[48]),
+            ___CAST(uintptr_t, ___ps->mem.alloc_heap_start_),
+            ___CAST(uintptr_t, ___ps->mem.alloc_heap_limit_),
+            0, 0,
+            ___CAST(uintptr_t, ___ps->mem.wb_young_lo_),
+            ___CAST(uintptr_t, ___ps->mem.wb_young_span_)))) {
+        ___RESULT = ___UNUSED;
+      } else
 #endif
-          ___RESULT = ___TRU;
+      {
+        ___VOLATILE ___WORD *tt_p = ___CAST(___VOLATILE ___WORD*, &svec[16]);
+        ___WORD t = ___INT(___atomic_uword_fetch_add(tt_p, ___FIX(1), 0));
+        if (___EXPECT_TRUE(t < 448)) {
+          ___WORD phys = ___CAST(___WORD, ___conc_lfq_phys_slot(t));
+          ___WORD *slot_ptr = &svec[phys];
+          ___SCMOBJ prev = ___CAST(___SCMOBJ,
+            ___atomic_word_cas(___CAST(___VOLATILE ___WORD*, slot_ptr),
+                               ___CAST(___WORD, ___UNB2),
+                               ___CAST(___WORD, val), 2));
+          ___RESULT = (prev == ___UNB2) ? ___TRU : ___FAL;
         } else {
-          ___RESULT = ___FAL;
+          if (t == 448)
+            ___atomic_word_store(___CAST(___VOLATILE ___WORD*, &svec[33]), ___FIX(448), 2);
+          ___RESULT = seg;
         }
-      } else {
-        if (t == 448)
-          ___atomic_word_store(___CAST(___VOLATILE ___WORD*, &svec[33]), ___FIX(448), 2);
-        ___RESULT = seg;
       }"
      ,tc ,val)
     ;; Interpreted fallback
@@ -604,10 +608,46 @@ static ___CONC_NOINLINE void ct_fixnum_fill_nonnursery
                 seg))))))
 
 (declare (not inline))
+;; Outlined mature-segment enqueue host performing pre-CAS generational WB with
+;; GC-rooted `(tc, val)` arguments (keeps lf-queue-enqueue! a pure zero-call leaf
+;; with zero Scheme stack slots and zero processor-state scratch registers).
+(define (%lfq-enq-wb-slow! tc val)
+  (let ((r
+         (macro-if-c-compiled
+          (##c-code
+           "___SCMOBJ tc = ___ARG1;
+            ___SCMOBJ val = ___ARG2;
+            ___WORD *tseg_p = ___BODY_AS(tc, ___tVECTOR);
+            ___SCMOBJ seg = ___gc_atomic_slot_load(tseg_p, 1);
+            ___WORD *svec = ___BODY_AS(seg, ___tVECTOR);
+            ___VOLATILE ___WORD *tt_p = ___CAST(___VOLATILE ___WORD*, &svec[16]);
+            ___WORD t = ___INT(___atomic_uword_fetch_add(tt_p, ___FIX(1), 0));
+            if (___EXPECT_TRUE(t < 448)) {
+              ___WORD phys = ___CAST(___WORD, ___conc_lfq_phys_slot(t));
+              ___WORD *slot_ptr = &svec[phys];
+              if (___MEM_ALLOCATED(val))
+                ___GC_WRITE_BARRIER(___ps, seg, slot_ptr, val);
+              ___SCMOBJ prev = ___CAST(___SCMOBJ,
+                ___atomic_word_cas(___CAST(___VOLATILE ___WORD*, slot_ptr),
+                                   ___CAST(___WORD, ___UNB2),
+                                   ___CAST(___WORD, val), 2));
+              ___RESULT = (prev == ___UNB2) ? ___TRU : ___FAL;
+            } else {
+              if (t == 448)
+                ___atomic_word_store(___CAST(___VOLATILE ___WORD*, &svec[33]), ___FIX(448), 2);
+              ___RESULT = seg;
+            }"
+           tc val)
+          #f)))
+    (if (##eq? r #t)
+        #t
+        (%lfq-enq-slow! tc val r))))
+
 (define (%lfq-enq-slow! tc val first-r)
   (let loop ((r first-r))
     (cond
       ((##eq? r #t) #t)
+      ((%imm-sentinel-unused? r) (%lfq-enq-wb-slow! tc val))
       ((##eq? r #f) (loop (%lfq-enq-fast! tc val)))
       (else
        ;; `r` is the closed tail segment needing a lazily linked successor;
@@ -646,16 +686,17 @@ static ___CONC_NOINLINE void ct_fixnum_fill_nonnursery
   (if (macro-lf-queue-fast? q)
       (let* ((tc (macro-lf-queue-tail q))
              (r (%lfq-enq-fast! tc val)))
-        (if (##eq? r #t)
-            #t
-            (%lfq-enq-slow! tc val r)))
+        (cond
+          ((##eq? r #t) #t)
+          ((%imm-sentinel-unused? r) (%lfq-enq-wb-slow! tc val))
+          (else (%lfq-enq-slow! tc val r))))
       (%raise-bad-type (macro-type-lf-queue) lf-queue-enqueue! q)))
 
-;; Single-shot loop-free fast path: returns dequeued item, ___UNB2 (or
-;; `empty-sent` when interpreted) if empty, or ___DELETED (or `retry-sent`)
+;; Single-shot zero-call loop-free fast path: returns dequeued item, ___UNB2
+;; (or `empty-sent` when interpreted) if empty, or ___DELETED (or `retry-sent`)
 ;; to handle segment advancement, CAS contention, or slot cancellation in
-;; outlined %lfq-deq-slow!. Uses relaxed spin while waiting on a producer slot
-;; followed by one single acquire load once published.
+;; outlined %lfq-deq-slow!. Bounded producer-lag spin and cancellation run
+;; inline with zero C calls; cold SATB shading is deferred to %conc-satb-shade-*.
 (##define-macro (%lfq-deq-fast! hc empty-sent retry-sent)
   `(macro-if-c-compiled
     (##c-code
@@ -717,24 +758,42 @@ static ___CONC_NOINLINE void ct_fixnum_fill_nonnursery
           }
         }
         {
-          ___WORD phys = 48 + ((h & 15) * 28) + (h >> 4);
+          ___WORD phys = ___CAST(___WORD, ___conc_lfq_phys_slot(h));
           ___WORD *slot_ptr = &svec[phys];
           /* Single acquire load establishes release->acquire happens-before
-           * directly on the published fast path without a redundant second load. */
+           * directly on the published fast path; inline call-free producer-lag
+           * spin/cancel avoids both C calls and scratch processor-state slots. */
           ___SCMOBJ val = ___gc_atomic_slot_load(slot_ptr, 1);
           if (___EXPECT_TRUE(val != ___UNB2 && val != ___DELETED)) {
-            /* Clear slot before cold SATB check so slot_ptr dies before the
-             * call boundary (zero stack spill on fast path); safe with
-             * interrupts disabled since no safepoint occurs before shading. */
             ___atomic_word_store(___CAST(___VOLATILE ___WORD*, slot_ptr), ___CAST(___WORD, ___DELETED), 0);
-            if (___EXPECT_FALSE(___ps->mem.satb_active_ != 0) && ___MEM_ALLOCATED(val))
-              ___EXT(___gc_satb_barrier_val)(___ps, val);
             out = val;
             break;
           }
           if (val == ___UNB2) {
-            out = lfq_deq_await_slot_slow(___ps, slot_ptr);
-            break;
+            int wspins = 0;
+            do {
+              if (wspins >= 8) ___CPU_RELAX();
+              val = ___CAST(___SCMOBJ,
+                ___atomic_word_load(___CAST(___VOLATILE ___WORD*, slot_ptr), 0));
+              wspins++;
+            } while (val == ___UNB2 && wspins < 16);
+            if (val != ___UNB2 && val != ___DELETED) {
+              val = ___gc_atomic_slot_load(slot_ptr, 1);
+              ___atomic_word_store(___CAST(___VOLATILE ___WORD*, slot_ptr), ___CAST(___WORD, ___DELETED), 0);
+              out = val;
+              break;
+            }
+            if (val == ___UNB2) {
+              ___SCMOBJ prev = ___CAST(___SCMOBJ,
+                ___atomic_word_cas(___CAST(___VOLATILE ___WORD*, slot_ptr),
+                                   ___CAST(___WORD, ___UNB2),
+                                   ___CAST(___WORD, ___DELETED), 3));
+              if (prev != ___UNB2 && prev != ___DELETED) {
+                ___atomic_word_store(___CAST(___VOLATILE ___WORD*, slot_ptr), ___CAST(___WORD, ___DELETED), 0);
+                out = prev;
+                break;
+              }
+            }
           }
         }
       } while (0);
@@ -924,9 +983,9 @@ static ___CONC_NOINLINE void ct_fixnum_fill_nonnursery
 (declare (inline))
 
 ;; Returns (values #t val) on success, or (values #f #f) when empty.
-;; Single-shot loop-free fast path with (not interrupts-enabled) avoids entry
-;; poll overhead; inline (##values #t r) avoids a second host transition, while
-;; outlined %lfq-deq-retry! and %raise-bad-type keep cold paths out of the hot CFG.
+;; Single-shot zero-call pure-leaf fast path with (not interrupts-enabled):
+;; producer-lag spin runs inline with zero C calls, while cold retries and SATB
+;; shading tail-jump to outlined hosts with only 3 live values (zero stack slots).
 (define (lf-queue-try-dequeue! q)
   (declare (not interrupts-enabled))
   (if (macro-lf-queue-fast? q)
@@ -935,6 +994,7 @@ static ___CONC_NOINLINE void ct_fixnum_fill_nonnursery
         (cond
           ((%imm-sentinel-empty? r %lfq-empty) (macro-lf-queue-empty-ret q))
           ((%imm-sentinel-retry? r %lfq-retry) (%lfq-deq-retry! q hc))
+          ((%conc-satb-needed? r) (%conc-satb-shade-ok! r))
           (else (or (%try-values-ok r) (%values-ok r)))))
       (%raise-bad-type (macro-type-lf-queue) lf-queue-try-dequeue! q)))
 
@@ -955,6 +1015,7 @@ static ___CONC_NOINLINE void ct_fixnum_fill_nonnursery
         (cond
           ((%imm-sentinel-empty? r %lfq-empty) default)
           ((%imm-sentinel-retry? r %lfq-retry) (%lfq-deq-or-retry! hc default))
+          ((%conc-satb-needed? r) (%conc-satb-shade-or! r))
           (else r)))
       (%raise-bad-type (macro-type-lf-queue) lf-queue-try-dequeue-or! q)))
 
@@ -974,8 +1035,10 @@ static ___CONC_NOINLINE void ct_fixnum_fill_nonnursery
           (if (##fx< i end)
               (let* ((v (##vector-ref src i))
                      (r (%lfq-enq-fast! tc v)))
-                (if (##not (##eq? r #t))
-                    (%lfq-enq-slow! tc v r))
+                (cond
+                  ((##eq? r #t) #t)
+                  ((%imm-sentinel-unused? r) (%lfq-enq-wb-slow! tc v))
+                  (else (%lfq-enq-slow! tc v r)))
                 (loop (##fx+ i 1)))
               count)))
       (%raise-bad-type (macro-type-lf-queue) lf-queue-enqueue-batch! q)))
@@ -1005,6 +1068,7 @@ static ___CONC_NOINLINE void ct_fixnum_fill_nonnursery
                            (##vector-set! dst i r2)
                            (loop (##fx+ i 1) (##fx+ got 1))))))
                   (else
+                   (if (%conc-satb-needed? r) (%conc-satb-shade-or! r))
                    (##vector-set! dst i r)
                    (loop (##fx+ i 1) (##fx+ got 1)))))
               got)))
@@ -1071,41 +1135,92 @@ static ___CONC_NOINLINE void ct_fixnum_fill_nonnursery
           (if (##fx> d 0) d 0)))
       (%raise-bad-type (macro-type-ws-deque) ws-deque-size dq)))
 
-;; Owner-only push at bottom. Passes only 2 register args (dq, val) so the C
-;; fast path executes as a zero-frame leaf without GVM stack spills.
-;; Caches a private lower bound on top in bvec[1] to avoid reading the
-;; thief-contended top cache line. Returns #t on success, #f if full.
+;; Outlined cold push host handling SATB old-slot shading and mature generational WB
+;; so ws-deque-push! remains a zero-call pure leaf on fixnum/nursery pushes.
+(declare (not inline))
+(define (%ws-push-slow! dq val)
+  (declare (not interrupts-enabled))
+  (macro-if-c-compiled
+   (##c-code
+    "___WORD *dqb = ___BODY_AS(___ARG1, ___tSTRUCTURE);
+     ___WORD mask = ___INT(dqb[1]);
+     ___SCMOBJ slots = dqb[3];
+     ___WORD *bvec = ___BODY_AS(dqb[5], ___tVECTOR);
+     ___SCMOBJ val = ___ARG2;
+     ___VOLATILE ___WORD *bp = ___CAST(___VOLATILE ___WORD*, &bvec[0]);
+     ___WORD b = ___INT(___atomic_word_load(bp, 0));
+     ___WORD *sp = ___BODY_AS(slots, ___tVECTOR) + (b & mask);
+     if (___EXPECT_FALSE(___ps->mem.satb_active_ != 0)) {
+       ___SCMOBJ old_v = ___CAST(___SCMOBJ, ___WORD_LOAD_RELAXED(sp));
+       if (___MEM_ALLOCATED(old_v))
+         ___EXT(___gc_satb_barrier_val)(___ps, old_v);
+     }
+     if (___MEM_ALLOCATED(val))
+       ___GC_WRITE_BARRIER(___ps, slots, sp, val);
+     ___atomic_word_store(___CAST(___VOLATILE ___WORD*, sp), ___CAST(___WORD, val), 0);
+     ___atomic_word_store(bp, ___FIX(b + 1), 2);
+     ___RESULT = ___TRU;"
+    dq val)
+   #f))
+(declare (inline))
+
+;; Owner-only push at bottom. Zero-call pure-leaf fast path when neither SATB
+;; old-slot shading nor cold generational WB is required; otherwise leaves
+;; sp/bp untouched and tail-jumps to non-interruptible %ws-push-slow!.
+;; Returns #t on success, #f if full.
 (define (ws-deque-push! dq val)
   (declare (not interrupts-enabled))
   (if (macro-ws-deque-fast? dq)
       (macro-if-c-compiled
-       (##c-code
-        "___WORD *dqb = ___BODY_AS(___ARG1, ___tSTRUCTURE);
-         ___WORD mask = ___INT(dqb[1]);
-         ___WORD cap = ___INT(dqb[2]);
-         ___SCMOBJ slots = dqb[3];
-         ___WORD *tvec = ___BODY_AS(dqb[4], ___tVECTOR);
-         ___WORD *bvec = ___BODY_AS(dqb[5], ___tVECTOR);
-         ___SCMOBJ val = ___ARG2;
-         ___VOLATILE ___WORD *bp = ___CAST(___VOLATILE ___WORD*, &bvec[0]);
-         ___VOLATILE ___WORD *tp = ___CAST(___VOLATILE ___WORD*, &tvec[0]);
-         ___WORD b = ___INT(___atomic_word_load(bp, 0));
-         ___WORD cached_t = ___INT(bvec[1]);
-         if (___EXPECT_FALSE(b - cached_t >= cap)) {
-           cached_t = ___INT(___atomic_word_load(tp, 1));
-           bvec[1] = ___FIX(cached_t);
-         }
-         if (___EXPECT_FALSE(b - cached_t >= cap)) {
-           ___RESULT = ___FAL;
-         } else {
-           ___WORD *sp = ___BODY_AS(slots, ___tVECTOR) + (b & mask);
-           if (___MEM_ALLOCATED(val))
-             ___GC_WRITE_BARRIER(___ps, slots, sp, val);
-           ___atomic_word_store(___CAST(___VOLATILE ___WORD*, sp), ___CAST(___WORD, val), 0);
-           ___atomic_word_store(bp, ___FIX(b + 1), 2);
-           ___RESULT = ___TRU;
-         }"
-        dq val)
+       (let ((r
+              (##c-code
+               "___WORD *dqb = ___BODY_AS(___ARG1, ___tSTRUCTURE);
+                ___WORD mask = ___INT(dqb[1]);
+                ___WORD cap = ___INT(dqb[2]);
+                ___SCMOBJ slots = dqb[3];
+                ___WORD *tvec = ___BODY_AS(dqb[4], ___tVECTOR);
+                ___WORD *bvec = ___BODY_AS(dqb[5], ___tVECTOR);
+                ___SCMOBJ val = ___ARG2;
+                ___VOLATILE ___WORD *bp = ___CAST(___VOLATILE ___WORD*, &bvec[0]);
+                ___VOLATILE ___WORD *tp = ___CAST(___VOLATILE ___WORD*, &tvec[0]);
+                ___WORD b = ___INT(___atomic_word_load(bp, 0));
+                ___WORD cached_t = ___INT(bvec[1]);
+                if (___EXPECT_FALSE(b - cached_t >= cap)) {
+                  cached_t = ___INT(___atomic_word_load(tp, 1));
+                  bvec[1] = ___FIX(cached_t);
+                }
+                if (___EXPECT_FALSE(b - cached_t >= cap)) {
+                  ___RESULT = ___FAL;
+                } else {
+                  ___WORD *sp = ___BODY_AS(slots, ___tVECTOR) + (b & mask);
+                  int need_satb = ___conc_satb_shade_needed(
+                    (___ps->mem.satb_active_ != 0),
+                    ___MEM_ALLOCATED(___CAST(___SCMOBJ, ___WORD_LOAD_RELAXED(sp))));
+                  int need_wb = 0;
+#ifndef ___DISABLE_GENERATIONAL_GC
+                  if (___MEM_ALLOCATED(val)) {
+                    need_wb = ___conc_wb_slow_needed(
+                      ___CAST(uintptr_t, sp),
+                      ___CAST(uintptr_t, ___ps->mem.alloc_heap_start_),
+                      ___CAST(uintptr_t, ___ps->mem.alloc_heap_limit_),
+                      ___CAST(uintptr_t, ___ps->mem.wb_last_card_lo_),
+                      ___CAST(uintptr_t, ___GC_CARD_WORDS) * ___WS,
+                      ___CAST(uintptr_t, ___ps->mem.wb_young_lo_),
+                      ___CAST(uintptr_t, ___ps->mem.wb_young_span_));
+                  }
+#endif
+                  if (___EXPECT_FALSE(need_satb || need_wb)) {
+                    ___RESULT = ___DELETED;
+                  } else {
+                    ___atomic_word_store(___CAST(___VOLATILE ___WORD*, sp), ___CAST(___WORD, val), 0);
+                    ___atomic_word_store(bp, ___FIX(b + 1), 2);
+                    ___RESULT = ___TRU;
+                  }
+                }"
+               dq val)))
+         (if (%imm-sentinel-retry? r %lfq-retry)
+             (%ws-push-slow! dq val)
+             r))
        (let* ((bot-box (macro-ws-deque-bottom dq))
               (b (%ctr-load-acq bot-box))
               (t (%ctr-load-acq (macro-ws-deque-top dq)))
@@ -1136,11 +1251,9 @@ static ___CONC_NOINLINE void ct_fixnum_fill_nonnursery
         ___WORD *sp = ___BODY_AS(slots, ___tVECTOR) + (b & mask);
         ___SCMOBJ val = ___gc_atomic_slot_load(sp, 1);
         if (t < b) {
-          /* Dekker exclusive ownership of slot b: clear reference before cold
-           * SATB check so sp dies before the call boundary (zero stack spill). */
+          /* Dekker exclusive ownership of slot b: clear reference; cold SATB
+           * shading is deferred to %conc-satb-shade-* with val live in R1. */
           ___atomic_word_store(___CAST(___VOLATILE ___WORD*, sp), ___CAST(___WORD, ___FAL), 0);
-          if (___EXPECT_FALSE(___ps->mem.satb_active_ != 0) && ___MEM_ALLOCATED(val))
-            ___EXT(___gc_satb_barrier_val)(___ps, val);
         } else {
           if (___atomic_word_cas(tp, ___FIX(t), ___FIX(t + 1), 4) != ___FIX(t)) {
             val = ___UNB2;
@@ -1180,11 +1293,10 @@ static ___CONC_NOINLINE void ct_fixnum_fill_nonnursery
                (if (##not (##eq? prev2 old)) (loop prev2))))
            ,empty-sent))))))
 
-;; Single-arg zero-frame Chase-Lev steal: defers mask/slots loads until after a
-;; relaxed non-empty peek (2 loads vs 4 on empty victims), executes the first
-;; seq_cst Dekker steal inline with zero calls on the hot path, exits immediately
-;; on empty or thin (<= 1 left) CAS losses, and delegates contended multi-thief
-;; retries (<= 3, with exponential backoff) to outlined ws_steal_retry_slow.
+;; Single-arg zero-call pure-leaf Chase-Lev steal: defers mask/slots loads until
+;; after a relaxed non-empty peek, executes the first RCpc/SEQ_CST Dekker steal
+;; inline with zero C calls, exits immediately on empty/thin/storm CAS losses,
+;; and returns ___DELETED to tail-jump to outlined %ws-steal-retry-* hosts.
 (##define-macro (%ws-steal-raw! dq empty-sent)
   `(macro-if-c-compiled
     (##c-code
@@ -1209,9 +1321,8 @@ static ___CONC_NOINLINE void ct_fixnum_fill_nonnursery
                 ___ps->mem.cas_backoff_streak_ > 1u)
               ___ps->mem.cas_backoff_streak_ >>= 1;
             res = val;
-          } else if ((prev_t - t_raw) == ___FIX(1) &&
-                     prev_t < b_raw && (b_raw - prev_t) > ___FIX(1)) {
-            res = ws_steal_retry_slow(___ps, svec, mask, tp, bp);
+          } else if (___conc_ws_steal_retry_eligible(prev_t, t_raw, b_raw, ___FIX(1))) {
+            res = ___DELETED;
           }
         }
       }
@@ -1227,14 +1338,48 @@ static ___CONC_NOINLINE void ct_fixnum_fill_nonnursery
             (if (##fx= prev t) val ,empty-sent))
           ,empty-sent))))
 
+;; Outlined cold Chase-Lev single-peer retry hosts keeping try-steal!/try-steal-or!
+;; pure zero-call leaves.
+(declare (not inline))
+(define (%ws-steal-retry-raw! dq)
+  (declare (not interrupts-enabled))
+  (macro-if-c-compiled
+   (##c-code
+    "___WORD *dqb = ___BODY_AS(___ARG1, ___tSTRUCTURE);
+     ___WORD mask = ___INT(dqb[1]);
+     ___WORD *svec = ___BODY_AS(dqb[3], ___tVECTOR);
+     ___WORD *tvec = ___BODY_AS(dqb[4], ___tVECTOR);
+     ___WORD *bvec = ___BODY_AS(dqb[5], ___tVECTOR);
+     ___VOLATILE ___WORD *tp = ___CAST(___VOLATILE ___WORD*, &tvec[0]);
+     ___VOLATILE ___WORD *bp = ___CAST(___VOLATILE ___WORD*, &bvec[0]);
+     ___RESULT = ws_steal_retry_slow(___ps, svec, mask, tp, bp);"
+    dq)
+   %ws-empty))
+
+(define (%ws-steal-retry-ok! dq)
+  (declare (not interrupts-enabled))
+  (let ((r (%ws-steal-retry-raw! dq)))
+    (if (%imm-sentinel-empty? r %ws-empty)
+        (macro-ws-deque-empty-ret dq)
+        (or (%try-values-ok r) (%values-ok r)))))
+
+(define (%ws-steal-retry-or! dq default)
+  (declare (not interrupts-enabled))
+  (let ((r (%ws-steal-retry-raw! dq)))
+    (if (%imm-sentinel-empty? r %ws-empty)
+        default
+        r)))
+(declare (inline))
+
 ;; Owner-only LIFO pop from bottom. Returns (values #t val) or (values #f #f).
 (define (ws-deque-try-pop! dq)
   (declare (not interrupts-enabled))
   (if (macro-ws-deque-fast? dq)
       (let ((r (%ws-pop-raw! dq %ws-empty)))
-        (if (%imm-sentinel-empty? r %ws-empty)
-            (macro-ws-deque-empty-ret dq)
-            (or (%try-values-ok r) (%values-ok r))))
+        (cond
+          ((%imm-sentinel-empty? r %ws-empty) (macro-ws-deque-empty-ret dq))
+          ((%conc-satb-needed? r) (%conc-satb-shade-ok! r))
+          (else (or (%try-values-ok r) (%values-ok r)))))
       (%raise-bad-type (macro-type-ws-deque) ws-deque-try-pop! dq)))
 
 ;; Concurrent thief FIFO steal from top. Returns (values #t val) or (values #f #f).
@@ -1242,9 +1387,10 @@ static ___CONC_NOINLINE void ct_fixnum_fill_nonnursery
   (declare (not interrupts-enabled))
   (if (macro-ws-deque-fast? dq)
       (let ((r (%ws-steal-raw! dq %ws-empty)))
-        (if (%imm-sentinel-empty? r %ws-empty)
-            (macro-ws-deque-empty-ret dq)
-            (or (%try-values-ok r) (%values-ok r))))
+        (cond
+          ((%imm-sentinel-empty? r %ws-empty) (macro-ws-deque-empty-ret dq))
+          ((%imm-sentinel-retry? r %lfq-retry) (%ws-steal-retry-ok! dq))
+          (else (or (%try-values-ok r) (%values-ok r)))))
       (%raise-bad-type (macro-type-ws-deque) ws-deque-try-steal! dq)))
 
 ;; Zero-closure owner-only LIFO pop: returns popped item or `default` when empty.
@@ -1252,7 +1398,10 @@ static ___CONC_NOINLINE void ct_fixnum_fill_nonnursery
   (declare (not interrupts-enabled))
   (if (macro-ws-deque-fast? dq)
       (let ((r (%ws-pop-raw! dq %ws-empty)))
-        (if (%imm-sentinel-empty? r %ws-empty) default r))
+        (cond
+          ((%imm-sentinel-empty? r %ws-empty) default)
+          ((%conc-satb-needed? r) (%conc-satb-shade-or! r))
+          (else r)))
       (%raise-bad-type (macro-type-ws-deque) ws-deque-try-pop-or! dq)))
 
 ;; Zero-closure concurrent thief FIFO steal: returns stolen item or `default` when empty.
@@ -1260,7 +1409,10 @@ static ___CONC_NOINLINE void ct_fixnum_fill_nonnursery
   (declare (not interrupts-enabled))
   (if (macro-ws-deque-fast? dq)
       (let ((r (%ws-steal-raw! dq %ws-empty)))
-        (if (%imm-sentinel-empty? r %ws-empty) default r))
+        (cond
+          ((%imm-sentinel-empty? r %ws-empty) default)
+          ((%imm-sentinel-retry? r %lfq-retry) (%ws-steal-retry-or! dq default))
+          (else r)))
       (%raise-bad-type (macro-type-ws-deque) ws-deque-try-steal-or! dq)))
 
 ;; Amortized-fence half-batch work-stealing: steals up to min(max-n, max(1, avail/2))

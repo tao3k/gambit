@@ -693,4 +693,81 @@ static inline int ___conc_census_checked_add_u64(
   return 1;
 }
 
+/* ---------------------------------------------------------------------------
+ * 8. Pure-Leaf Concurrent Deferred-Barrier Predicates, RBTree Fast-Path
+ *    Classifier, & Bounded Fixnum Arithmetic Right-Shift Helpers
+ *    Shared by concurrent.scm, _thread rbtree, _num bitwise, and CBMC PSO.
+ * --------------------------------------------------------------------------- */
+
+/* Exact inline generational write-barrier slow-path filter: returns 1 iff
+ * `slot_addr` lies outside the processor-private nursery, last-marked card,
+ * and cached young-object range (requiring the cold generational WB). */
+static inline int ___conc_wb_slow_needed(
+    uintptr_t slot_addr,
+    uintptr_t heap_lo,
+    uintptr_t heap_hi,
+    uintptr_t last_card_lo,
+    uintptr_t card_bytes,
+    uintptr_t young_lo,
+    uintptr_t young_span)
+{
+  return ((slot_addr - heap_lo) >= (heap_hi - heap_lo) &&
+          (slot_addr - last_card_lo) >= card_bytes &&
+          (slot_addr - young_lo) >= young_span) ? 1 : 0;
+}
+
+/* Exact SATB shade guard for overwritten/consumed references on pure-leaf
+ * concurrent operations (0 on normal mutator execution, 1 iff concurrent
+ * major marking is active and the reference is heap-allocated). */
+static inline int ___conc_satb_shade_needed(int satb_active, int val_mem_allocated)
+{
+  return (satb_active != 0 && val_mem_allocated != 0) ? 1 : 0;
+}
+
+/* Exact Chase-Lev single-peer retry eligibility predicate after a failed
+ * steal CAS: returns 1 iff exactly one peer raced ahead (prev_t - t_raw ==
+ * fix_one) and >= 2 items remain (b_raw - prev_t > fix_one), else 0 for
+ * immediate empty/thin/storm exit. */
+static inline int ___conc_ws_steal_retry_eligible(
+    int64_t prev_t,
+    int64_t t_raw,
+    int64_t b_raw,
+    int64_t fix_one)
+{
+  return ((prev_t - t_raw) == fix_one &&
+          prev_t < b_raw &&
+          (b_raw - prev_t) > fix_one) ? 1 : 0;
+}
+
+/* Exact RBTree empty-insert (bit 0) and singleton-remove (bit 1) fast-path
+ * classifier used to outline multi-node rebalance/FP comparison hosts. */
+static inline unsigned int ___conc_rbtree_fast_kind(
+    uint64_t root_id,
+    uint64_t rbtree_id,
+    uint64_t parent_id,
+    uint64_t left_id,
+    uint64_t right_id)
+{
+  unsigned int mask = 0u;
+  if (root_id == rbtree_id)
+    mask |= 1u;
+  if (parent_id == rbtree_id && left_id == rbtree_id && right_id == rbtree_id)
+    mask |= 2u;
+  return mask;
+}
+
+/* Exact Scheme arithmetic right-shift semantics on signed fixnums for
+ * non-negative right-shift amount `shift` and bit width `fx_width`. */
+static inline int64_t ___conc_fx_ash_right(
+    int64_t x,
+    uint32_t shift,
+    uint32_t fx_width)
+{
+  if (shift == 0u)
+    return x;
+  if (shift < fx_width)
+    return x >> shift;
+  return (x < 0) ? -1 : 0;
+}
+
 #endif /* ___CONC_PRIMITIVES_H */

@@ -136,6 +136,12 @@ PRIMS_SOURCES = _prims/prim-table.scm \
   _prims/expanders-chars-and-vectors.scm \
   _prims/expanders-struct-io-misc.scm \
   _prims/simplifiers.scm
+FRONT_SOURCES = _front/options-and-driver.scm \
+  _front/program-and-emit.scm \
+  _front/context-and-liveness.scm \
+  _front/gen-expr-and-cond.scm \
+  _front/join-and-branch.scm \
+  _front/gen-call-let-fut.scm
 LIBRARY_MODULES_C = _host.c _utils.c _source.c _parms.c \
 _env.c _ptree1.c _ptree2.c _gvm.c _back.c _front.c \
 _prims.c _assert.c _asm.c _x86.c _arm.c _riscv.c _codegen.c \
@@ -241,7 +247,7 @@ MODULES_SCM = $(LIBRARY_MODULES_SCM) $(EXECUTABLE_MODULES_SCM)
 MODULES_C = $(LIBRARY_MODULES_C) $(EXECUTABLE_MODULES_C)
 OBJECTS = $(LIBRARY_OBJECTS) $(EXECUTABLE_OBJECTS)
 
-RCFILES = makefile.in fixnum.scm generic.scm igsc.scm $(MODULES_SCM) $(T_C_1_SOURCES) $(T_C_2_SOURCES) $(PRIMS_SOURCES) \
+RCFILES = makefile.in fixnum.scm generic.scm igsc.scm $(MODULES_SCM) $(T_C_1_SOURCES) $(T_C_2_SOURCES) $(PRIMS_SOURCES) $(FRONT_SOURCES) \
 $(LIBRARIES_SCM) _envadt.scm _gvmadt.scm _ptreeadt.scm _sourceadt.scm \
 _univadt.scm _cpuadt.scm runtests.scm _t-x86.scm _gscdebug.scm
 
@@ -333,6 +339,7 @@ _t-c-1.c: $(T_C_1_SOURCES)
 
 _t-c-2.c: $(T_C_2_SOURCES)
 _prims.c: $(PRIMS_SOURCES)
+_front.c: $(FRONT_SOURCES)
 
 .c@obj@:
 	$(WITNESS_OBJECT) @BUILD_OBJ@ -D___LIBRARY

@@ -312,10 +312,16 @@
                  x
                  (loop other-side-x))))))))
 
-  (define (def-insert!)
-    `(define-prim (,insert! rbtree node)
+  (define insert-general!
+    (string->symbol (string-append (symbol->string insert!) "-general")))
 
-       (##declare (not interrupts-enabled))
+  (define remove-general!
+    (string->symbol (string-append (symbol->string remove!) "-general")))
+
+  (define (def-insert-general!)
+    `(define-prim (,insert-general! rbtree node root)
+
+       (##declare (not interrupts-enabled) (not inline))
 
        (define (fixup!)
 
@@ -400,11 +406,33 @@
              (fixup!))
            (insert-below! right-x)))
 
+       ,@(if length
+             `((,length-set! rbtree (##fx+ (,length rbtree) 1)))
+             `())
+
+       ,@(if container-set!
+             `((,container-set! node rbtree))
+             `())
+
+       (,(reden!) node)
+       (,left-set! node rbtree)
+       (,right-set! node rbtree)
+
+       (insert-below! root)
+
+       (if (##not (##eq? (,parent rbtree) rbtree))
+         (,parent-set! rbtree rbtree))))
+
+  (define (def-insert!)
+    `(define-prim (,insert! rbtree node)
+
+       (##declare (not interrupts-enabled))
+
        (let ((root (,left rbtree)))
          (if (##eq? root rbtree)
            (begin
              ;; Empty-tree fast path: install black root directly without
-             ;; redundant reden/blacken, fixup, or sentinel-parent rewrite.
+             ;; multi-node fixup or floating-point key comparisons.
              ,@(if length
                    `((,length-set! rbtree 1))
                    `())
@@ -423,23 +451,131 @@
                    `((,rightmost-set! rbtree node))
                    `())
              (##void))
-           (begin
-             ,@(if length
-                   `((,length-set! rbtree (##fx+ (,length rbtree) 1)))
-                   `())
+           (,insert-general! rbtree node root)))))
 
-             ,@(if container-set!
-                   `((,container-set! node rbtree))
-                   `())
+  (define (def-remove-general!)
+    `(define-prim (,remove-general! rbtree node parent-node left-node right-node)
 
-             (,(reden!) node)
-             (,left-set! node rbtree)
-             (,right-set! node rbtree)
+       (##declare (not interrupts-enabled) (not inline))
 
-             (insert-below! root)
+       (define (fixup! parent-node node)
 
-             (if (##not (##eq? (,parent rbtree) rbtree))
-               (,parent-set! rbtree rbtree)))))))
+         (##define-macro (body side1 rotate-side1! side2 rotate-side2!)
+           `(let ((x
+                   (let ((side2-parent-node (,side2 parent-node)))
+                     (if (,',(red?) side2-parent-node)
+                       (begin
+                         (,',(blacken! 'rbtree) side2-parent-node)
+                         (,',(reden!) parent-node)
+                         (,rotate-side1! parent-node)
+                         (,side2 parent-node))
+                       side2-parent-node))))
+
+              (define (common-case y)
+                (,',(copy-color!) y parent-node)
+                (,',(blacken! 'rbtree) parent-node)
+                (,',(blacken! 'rbtree) (,side2 y))
+                (,rotate-side1! parent-node)
+                (,',(blacken! 'rbtree) (,',left rbtree)))
+
+              (if (,',(red?) (,side2 x))
+                (common-case x)
+                (let ((side1-x (,side1 x)))
+                  (if (,',(black? 'rbtree) side1-x)
+                    (begin
+                      (,',(reden!) x)
+                      (fixup! (,',parent parent-node) parent-node))
+                    (begin
+                      (,',(blacken! 'rbtree) side1-x)
+                      (,',(reden!) x)
+                      (,rotate-side2! x)
+                      (common-case (,side2 parent-node))))))))
+
+         (cond ((or (##eq? parent-node rbtree) (,(red?) node))
+                (if (##not (##eq? node rbtree))
+                  (,(blacken! 'rbtree) node)))
+               ((##eq? node (,left parent-node))
+                (body ,left
+                      ,(rotate-left!)
+                      ,right
+                      ,(rotate-right!)))
+               (else
+                (body ,right
+                      ,(rotate-right!)
+                      ,left
+                      ,(rotate-left!)))))
+
+       (cond ((##eq? left-node rbtree)
+
+              ;; check if leftmost must be updated
+
+              ,@(if leftmost
+                  `((if (##eq? node (,leftmost rbtree))
+                      (,leftmost-set!
+                       rbtree
+                       (if (##eq? right-node rbtree)
+                         parent-node
+                         right-node))))
+                  `())
+
+              (,parent-set! right-node parent-node)
+              (,(update-parent!) parent-node node right-node)
+
+              (if (,(black? 'rbtree) node)
+                (begin
+                  (,(reden!) node) ;; to avoid leaks
+                  (fixup! parent-node right-node))))
+
+             ((##eq? right-node rbtree)
+
+              ;; check if rightmost must be updated
+
+              ,@(if rightmost
+                  `((if (##eq? node (,rightmost rbtree))
+                      (,rightmost-set!
+                       rbtree
+                       left-node)))
+                  `())
+
+              (,parent-set! left-node parent-node)
+              (,(update-parent!) parent-node node left-node)
+
+              ;; At this point we know that the node is black.
+              ;; This is because the right child is nil and the
+              ;; left child is red (if the left child was black
+              ;; the tree would not be balanced)
+
+              (,(reden!) node) ;; to avoid leaks
+              (fixup! parent-node left-node))
+
+             (else
+              (let loop ((x right-node) (parent-x node))
+                (let ((left-x (,left x)))
+                  (if (##eq? left-x rbtree)
+                    (begin
+                      (,(exchange-color!) x node)
+                      (,parent-set! left-node x)
+                      (,left-set! x left-node)
+                      (,parent-set! x parent-node)
+                      (,(update-parent!) parent-node node x)
+                      (if (##eq? x right-node)
+                        (if (,(black? 'rbtree) node)
+                          (begin
+                            (,(reden!) node) ;; to avoid leaks
+                            (fixup! x (,right x))))
+                        (let ((right-x (,right x)))
+                          (,parent-set! right-x parent-x)
+                          (,left-set! parent-x right-x)
+                          (,parent-set! right-node x)
+                          (,right-set! x right-node)
+                          (if (,(black? 'rbtree) node)
+                            (begin
+                              (,(reden!) node) ;; to avoid leaks
+                              (fixup! parent-x right-x))))))
+                    (loop left-x x))))))
+
+       (if (##not (##eq? (,parent rbtree) rbtree))
+         (,parent-set! rbtree rbtree))))
 
   (define (def-remove!)
     `(define-prim (,remove! node)
@@ -447,53 +583,6 @@
        (##declare (not interrupts-enabled))
 
        (let ((rbtree (,node->rbtree node)))
-
-         (define (fixup! parent-node node)
-
-           (##define-macro (body side1 rotate-side1! side2 rotate-side2!)
-             `(let ((x
-                     (let ((side2-parent-node (,side2 parent-node)))
-                       (if (,',(red?) side2-parent-node)
-                         (begin
-                           (,',(blacken! 'rbtree) side2-parent-node)
-                           (,',(reden!) parent-node)
-                           (,rotate-side1! parent-node)
-                           (,side2 parent-node))
-                         side2-parent-node))))
-
-                (define (common-case y)
-                  (,',(copy-color!) y parent-node)
-                  (,',(blacken! 'rbtree) parent-node)
-                  (,',(blacken! 'rbtree) (,side2 y))
-                  (,rotate-side1! parent-node)
-                  (,',(blacken! 'rbtree) (,',left rbtree)))
-
-                (if (,',(red?) (,side2 x))
-                  (common-case x)
-                  (let ((side1-x (,side1 x)))
-                    (if (,',(black? 'rbtree) side1-x)
-                      (begin
-                        (,',(reden!) x)
-                        (fixup! (,',parent parent-node) parent-node))
-                      (begin
-                        (,',(blacken! 'rbtree) side1-x)
-                        (,',(reden!) x)
-                        (,rotate-side2! x)
-                        (common-case (,side2 parent-node))))))))
-
-           (cond ((or (##eq? parent-node rbtree) (,(red?) node))
-                  (if (##not (##eq? node rbtree))
-                    (,(blacken! 'rbtree) node)))
-                 ((##eq? node (,left parent-node))
-                  (body ,left
-                        ,(rotate-left!)
-                        ,right
-                        ,(rotate-right!)))
-                 (else
-                  (body ,right
-                        ,(rotate-right!)
-                        ,left
-                        ,(rotate-left!)))))
 
          ,@(if length
                `((,length-set! rbtree (##fx- (,length rbtree) 1)))
@@ -516,8 +605,7 @@
                     (##eq? right-node rbtree))
              (begin
                ;; Singleton-tree fast path: clear node color to avoid leaks
-               ;; and reset sentinel root/extrema without fixup or redundant
-               ;; sentinel parent/color rewrites.
+               ;; and reset sentinel root/extrema without multi-node fixup.
                (,(reden!) node)
                (,left-set! rbtree rbtree)
                ,@(if leftmost
@@ -527,78 +615,7 @@
                      `((,rightmost-set! rbtree rbtree))
                      `())
                (##void))
-             (begin
-               (cond ((##eq? left-node rbtree)
-
-                      ;; check if leftmost must be updated
-
-                      ,@(if leftmost
-                          `((if (##eq? node (,leftmost rbtree))
-                              (,leftmost-set!
-                               rbtree
-                               (if (##eq? right-node rbtree)
-                                 parent-node
-                                 right-node))))
-                          `())
-
-                      (,parent-set! right-node parent-node)
-                      (,(update-parent!) parent-node node right-node)
-
-                      (if (,(black? 'rbtree) node)
-                        (begin
-                          (,(reden!) node) ;; to avoid leaks
-                          (fixup! parent-node right-node))))
-
-                     ((##eq? right-node rbtree)
-
-                      ;; check if rightmost must be updated
-
-                      ,@(if rightmost
-                          `((if (##eq? node (,rightmost rbtree))
-                              (,rightmost-set!
-                               rbtree
-                               left-node)))
-                          `())
-
-                      (,parent-set! left-node parent-node)
-                      (,(update-parent!) parent-node node left-node)
-
-                      ;; At this point we know that the node is black.
-                      ;; This is because the right child is nil and the
-                      ;; left child is red (if the left child was black
-                      ;; the tree would not be balanced)
-
-                      (,(reden!) node) ;; to avoid leaks
-                      (fixup! parent-node left-node))
-
-                     (else
-                      (let loop ((x right-node) (parent-x node))
-                        (let ((left-x (,left x)))
-                          (if (##eq? left-x rbtree)
-                            (begin
-                              (,(exchange-color!) x node)
-                              (,parent-set! left-node x)
-                              (,left-set! x left-node)
-                              (,parent-set! x parent-node)
-                              (,(update-parent!) parent-node node x)
-                              (if (##eq? x right-node)
-                                (if (,(black? 'rbtree) node)
-                                  (begin
-                                    (,(reden!) node) ;; to avoid leaks
-                                    (fixup! x (,right x))))
-                                (let ((right-x (,right x)))
-                                  (,parent-set! right-x parent-x)
-                                  (,left-set! parent-x right-x)
-                                  (,parent-set! right-node x)
-                                  (,right-set! x right-node)
-                                  (if (,(black? 'rbtree) node)
-                                    (begin
-                                      (,(reden!) node) ;; to avoid leaks
-                                      (fixup! parent-x right-x))))))
-                            (loop left-x x))))))
-
-               (if (##not (##eq? (,parent rbtree) rbtree))
-                 (,parent-set! rbtree rbtree))))))))
+             (,remove-general! rbtree node parent-node left-node right-node))))))
 
   (define (def-reposition!)
     `(define-prim (,reposition! node)
@@ -673,7 +690,9 @@
 
      (##define-macro (,implementer)
        `(begin
+          ,',(def-insert-general!)
           ,',(def-insert!)
+          ,',(def-remove-general!)
           ,',(def-remove!)
           ,',(def-reposition!)))))
 
