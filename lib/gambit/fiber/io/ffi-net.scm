@@ -301,6 +301,33 @@
     pvec fd u8 start end host port ctx)
    -2))
 
+(define (%io-c-udp-send-to-ip4-nb fd u8 start end ip-s32 port)
+  (macro-if-c-compiled
+   (##c-code
+    "int ___fd = ___INT(___ARG1);
+     const ___U8 *___buf = ___CAST(const ___U8*, ___BODY_AS(___ARG2, ___tU8VECTOR)) + ___INT(___ARG3);
+     size_t ___len = (size_t)(___INT(___ARG4) - ___INT(___ARG3));
+     struct sockaddr_in ___s4;
+     memset(&___s4, 0, sizeof(___s4));
+     ___s4.sin_family = AF_INET;
+     ___s4.sin_port = htons((uint16_t)___INT(___ARG6));
+     ___s4.sin_addr.s_addr = (uint32_t)(int32_t)___INT(___ARG5);
+     ssize_t ___n;
+     do {
+#ifdef MSG_NOSIGNAL
+       ___n = sendto(___fd, ___buf, ___len, MSG_NOSIGNAL,
+                     (struct sockaddr *)&___s4, sizeof(___s4));
+#else
+       ___n = sendto(___fd, ___buf, ___len, 0,
+                     (struct sockaddr *)&___s4, sizeof(___s4));
+#endif
+     } while (___n < 0 && errno == EINTR);
+     if (___n >= 0) ___RESULT = ___FIX((int)___n);
+     else if (errno == EAGAIN || errno == EWOULDBLOCK) ___RESULT = ___FIX(-1);
+     else ___RESULT = ___FIX(-2 - errno);"
+    fd u8 start end ip-s32 port)
+   -2))
+
 (define (%io-c-udp-send-to-ip4-gen-nb pvec fd u8 start end ip-s32 port ctx)
   (macro-if-c-compiled
    (##c-code

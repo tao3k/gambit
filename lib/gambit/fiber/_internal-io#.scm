@@ -24,6 +24,8 @@
   %io-c-finish-driver!
   %io-c-poll-nowait!
   %io-c-ensure-fd-state!
+  %io-c-fd-trylock!
+  %io-c-fd-unlock!
   %io-c-set-armed!
   %io-c-set-waiter-bit!
   %io-c-clear-waiter-bit!
@@ -52,6 +54,7 @@
   %io-c-pipe
   %io-c-udp-bind
   %io-c-udp-send-to-nb
+  %io-c-udp-send-to-ip4-nb
   %io-c-udp-send-to-gen-nb
   %io-c-udp-send-to-ip4-gen-nb
   %io-c-udp-recv-from-nb
@@ -88,6 +91,8 @@
   %ior-rx-bufs
   %ior-peer-bufs
   %io-stripe-lock
+  %io-fd-lock!
+  %io-fd-unlock!
   %io-find-slot-locked
   %io-get-slot-locked!
   %io-clear-slot-locked!
@@ -95,6 +100,7 @@
   %io-peek-gen-acq
   %io-prearm-fd-mask!
   %io-prearm-tcp-fd!
+  %io-prearm-tcp-fd-gen!
   %io-dispatch-fast-c!
   %io-dispatch-batch-fast-c!
   %io-dispatch-batch!

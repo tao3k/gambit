@@ -6,16 +6,18 @@
 
 ;;;============================================================================
 
-;;; Scheduler-Owned 64-Stripe Async I/O Reactor & 2-Level Chunked FD Directory
+;;; Scheduler-Owned Per-FD Cache-Line-Isolated Async I/O Reactor & 2-Level Chunked FD Directory
 ;;;
 ;;; Uses a unified 2-level lazy chunked Scheme FD directory (1024 chunks x 1024
 ;;; slots = 1,048,576 FDs) mirroring the C-side FD slab, eliminating hardcoded
-;;; fixed-size FD ceilings and overflow hash-table dual truth.
+;;; fixed-size FD ceilings and overflow hash-table dual truth. On C builds,
+;;; per-FD exclusion lives directly inside each 128-byte fiber_io_fd_state_t
+;;; cache line (zero stripe collisions and zero extra cache misses).
 
 ;; Must match FIBER_IO_EVENT_BATCH in io/c-driver.scm.
 (define %IO-EVENT-BATCH 128)
 
-;; Per-fd waiter slot (9 fields; readiness epochs & waiter bits live in C FD slab):
+;; Per-fd waiter slot (9 fields; lock, readiness epochs & waiter bits live in C FD slab):
 ;;   #(r-waiters w-waiters r-sels w-sels closed? armed-mask r-fast w-fast r-sel-fast)
 (define-type %io-reactor
   id: 8B1F3A70-9C24-4D6B-A5E1-F1B000000031
@@ -23,7 +25,7 @@
   predicate: %io-reactor?
   (ptr-vec   %ior-ptr-vec)
   (lock      %ior-lock)      ;; chunk-directory install spinlock (once per 1024-FD chunk)
-  (stripes   %ior-stripes)   ;; 64 cache-line-padded per-fd lock stripes
+  (stripes   %ior-stripes)   ;; #f on C (uses C-slab per-fd lock); 64 stripes on JS fallback
   (fd-chunks %ior-fd-chunks) ;; 1024-slot directory of lazy 1024-slot FD chunks (1,048,576 FDs)
   (poll-bufs %ior-poll-bufs) ;; per-worker s32vector(2*BATCH) [0..B-1]=fds [B..2B-1]=masks
   (rx-bufs   %ior-rx-bufs)   ;; per-worker reusable 4096B u8vector for select chunk reads
@@ -31,6 +33,22 @@
 
 (define (%io-stripe-lock ior fd)
   (##vector-ref (%ior-stripes ior) (fxand fd 63)))
+
+(define (%io-fd-lock! ior fd)
+  (macro-if-c-compiled
+   (if (and (fx>= fd 0) (fx< (fxarithmetic-shift-right fd 10) 1024))
+       (let ((pvec (%ior-ptr-vec ior)))
+         (let lp ()
+           (if (not (%io-c-fd-trylock! pvec fd))
+               (begin
+                 (thread-yield!)
+                 (lp))))))
+   (%spin-lock! (%io-stripe-lock ior fd))))
+
+(define (%io-fd-unlock! ior fd)
+  (macro-if-c-compiled
+   (%io-c-fd-unlock! (%ior-ptr-vec ior) fd)
+   (%spin-unlock! (%io-stripe-lock ior fd))))
 
 ;; Lock-free chunk-directory lookup under per-fd stripe lock.
 (define (%io-find-slot-locked ior fd)
@@ -101,9 +119,8 @@
 ;; Pre-arm persistent EV_CLEAR / EPOLLET (mask=3 for TCP, mask=1 for pipe read-end).
 (define (%io-prearm-fd-mask! sched fd mask)
   (let* ((ior (%sched-ensure-io-reactor! sched))
-         (pvec (%ior-ptr-vec ior))
-         (slk (%io-stripe-lock ior fd)))
-    (%spin-lock! slk)
+         (pvec (%ior-ptr-vec ior)))
+    (%io-fd-lock! ior fd)
     (let* ((slot (%io-get-slot-locked! ior fd))
            (armed (vector-ref slot 5)))
       (if (not (fx= (fxand armed mask) mask))
@@ -113,15 +130,37 @@
                 (begin
                   (%vec-fx-store-seq! slot 5 new-mask)
                   (%io-c-set-armed! pvec fd new-mask))))))
-    (%spin-unlock! slk)))
+    (%io-fd-unlock! ior fd)))
 
 (define (%io-prearm-tcp-fd! sched fd)
   (%io-prearm-fd-mask! sched fd 3))
 
+;; Pre-arm persistent EV_CLEAR / EPOLLET (mask=3) and return the pre-arm w_gen
+;; epoch snapshotted BEFORE the kernel arm syscall so EINPROGRESS connects park
+;; once with zero-syscall edge Dekker and never re-arm after handshake.
+(define (%io-prearm-tcp-fd-gen! sched fd)
+  (let* ((ior (%sched-ensure-io-reactor! sched))
+         (pvec (%ior-ptr-vec ior))
+         (seen-w 0))
+    (%io-fd-lock! ior fd)
+    (let* ((slot (%io-get-slot-locked! ior fd))
+           (armed (vector-ref slot 5)))
+      (set! seen-w (%io-c-get-gen-seq pvec fd #t))
+      (if (not (fx= (fxand armed 3) 3))
+          (let* ((new-mask (fxior armed 3))
+                 (rc (%io-c-arm-edge! pvec fd new-mask)))
+            (if (fx>= rc 0)
+                (begin
+                  (%vec-fx-store-seq! slot 5 new-mask)
+                  (%io-c-set-armed! pvec fd new-mask))))))
+    (%io-fd-unlock! ior fd)
+    seen-w))
+
 ;; Single-C-block fast path for dispatching a ready (fd, mask) event when only
 ;; direct r-fast/w-fast single waiters are present (no select or slow lists).
-;; Acquires stripe lock, pops r-fast/w-fast, clears C-slab has_waiter bit,
-;; releases stripe lock, and queues woken %fiber-k quietly onto ctx.lifo/ctx.dq.
+;; Acquires per-FD C-slab lock (same 128B cache line as r_state/w_state), pops
+;; r-fast/w-fast, clears C-slab has_waiter bit, releases per-FD lock, and queues
+;; woken %fiber-k quietly onto ctx.lifo/ctx.dq.
 ;; Returns: >=0 locally queued count, or -1 if fallback to %io-dispatch-fd-event! needed.
 (define (%io-dispatch-fast-c! ior ctx fd mask)
   (macro-if-c-compiled
@@ -133,22 +172,9 @@
      if (___fd < 0 || (___fd >> 10) >= 1024) {
        ___RESULT = ___FIX(-1);
      } else {
-       ___WORD *___stripes = ___BODY_AS(___ior_f[3], ___tVECTOR);
-       ___VOLATILE ___WORD *___slk = ___CAST(___VOLATILE ___WORD*, ___BODY_AS(___stripes[___fd & 63], ___tVECTOR));
-       int ___got = 0;
-       int ___sp;
-       for (___sp = 0; ___sp < 64; ___sp++) {
-         if (___atomic_word_cas(___slk, ___FIX(0), ___FIX(1), 1) == ___FIX(0)) {
-           ___got = 1;
-           break;
-         }
-#if defined(__aarch64__)
-         __asm__ __volatile__(\"yield\");
-#elif defined(__x86_64__) || defined(__i386__)
-         __asm__ __volatile__(\"pause\");
-#endif
-       }
-       if (!___got) {
+       fiber_io_reactor_t *___r = (fiber_io_reactor_t *)(uintptr_t)(___CAST(___U64*, ___BODY_AS(___ior_f[1], ___tU64VECTOR)))[0];
+       fiber_io_fd_state_t *___st = fiber_io_fd_state_get(___r, (int)___fd, 0);
+       if (!___st || !fiber_io_fd_trylock(___st)) {
          ___RESULT = ___FIX(-1);
        } else {
          ___WORD *___chunks = ___BODY_AS(___ior_f[4], ___tVECTOR);
@@ -156,13 +182,9 @@
          ___SCMOBJ ___slot = (___chunk != ___FAL)
                              ? ___BODY_AS(___chunk, ___tVECTOR)[___fd & 1023]
                              : ___FAL;
-         fiber_io_reactor_t *___r = (fiber_io_reactor_t *)(uintptr_t)(___CAST(___U64*, ___BODY_AS(___ior_f[1], ___tU64VECTOR)))[0];
          if (___slot == ___FAL) {
-           fiber_io_fd_state_t *___st = fiber_io_fd_state_get(___r, (int)___fd, 0);
-           if (___st) {
-             fiber_io_st_clear_waiter(___st, (int)(___mask & 3));
-           }
-           ___atomic_word_store(___slk, ___FIX(0), 2);
+           fiber_io_st_clear_waiter(___st, (int)(___mask & 3));
+           fiber_io_fd_unlock(___st);
            ___RESULT = ___FIX(0);
          } else {
            ___WORD *___sf = ___BODY_AS(___slot, ___tVECTOR);
@@ -192,7 +214,7 @@
            ___WORD ___dh = ___INT(___atomic_word_load(___dh_p, 1));
            if (!___slow && (___dt - ___dh) >= 4093) ___slow = 1;
            if (___slow) {
-             ___atomic_word_store(___slk, ___FIX(0), 2);
+             fiber_io_fd_unlock(___st);
              ___RESULT = ___FIX(-1);
            } else {
              int ___satb = (___ps->mem.satb_active_ != 0);
@@ -208,11 +230,8 @@
                if (___EXPECT_FALSE(___satb)) ___GC_WRITE_BARRIER(___ps, ___slot, &___sf[8], ___FAL);
                ___WORD_STORE_RELAXED(&___sf[8], ___FAL);
              }
-             fiber_io_fd_state_t *___st = fiber_io_fd_state_get(___r, (int)___fd, 0);
-             if (___st) {
-               fiber_io_st_clear_waiter(___st, (int)(___mask & 3));
-             }
-             ___atomic_word_store(___slk, ___FIX(0), 2);
+             fiber_io_st_clear_waiter(___st, (int)(___mask & 3));
+             fiber_io_fd_unlock(___st);
              ___SCMOBJ ___rsf_wfk = ___FAL;
              if (___rsf != ___FAL) {
                ___VOLATILE ___WORD *___st_p = ___CAST(___VOLATILE ___WORD*, ___BODY_AS(___CAR(___rsf), ___tVECTOR));
@@ -279,21 +298,20 @@
     ior ctx fd mask)
    -1))
 
-;; Dispatch one ready (fd, mask) event under its per-fd lock stripe, waking
-;; direct r-fast/w-fast/r-sel-fast single waiters quietly onto `ctx` (zero
-;; per-event parker syscall storm) and returning count of locally queued tasks.
+;; Dispatch one ready (fd, mask) event under its per-fd lock, waking direct
+;; r-fast/w-fast/r-sel-fast single waiters quietly onto `ctx` (zero per-event
+;; parker syscall storm) and returning count of locally queued tasks.
 (define (%io-dispatch-fd-event! ior ctx fd mask)
   (let ((fast (%io-dispatch-fast-c! ior ctx fd mask)))
     (if (fx>= fast 0)
         fast
         (let ((pvec (%ior-ptr-vec ior))
-              (slk (%io-stripe-lock ior fd))
               (rf #f)
               (wf #f)
               (rsf #f)
               (woken-fk '())
               (woken-sel '()))
-          (%spin-lock! slk)
+          (%io-fd-lock! ior fd)
           (let ((slot (%io-find-slot-locked ior fd)))
             (if slot
                 (begin
@@ -337,7 +355,7 @@
                               (set! woken-sel (append ws woken-sel))))
                         (%io-c-clear-waiter-bit! pvec fd 2))))
                 (%io-c-clear-waiter-bit! pvec fd mask)))
-          (%spin-unlock! slk)
+          (%io-fd-unlock! ior fd)
           (let ((woken 0))
             (if rf
                 (begin
@@ -364,7 +382,6 @@
      ___WORD *___ctx_f = ___BODY_AS(___ARG2, ___tSTRUCTURE);
      ___S32 *___b = ___CAST(___S32*, ___BODY_AS(___ARG3, ___tS32VECTOR));
      int ___nev = ___INT(___ARG4);
-     ___WORD *___stripes = ___BODY_AS(___ior_f[3], ___tVECTOR);
      ___WORD *___chunks  = ___BODY_AS(___ior_f[4], ___tVECTOR);
      fiber_io_reactor_t *___r = (fiber_io_reactor_t *)(uintptr_t)(___CAST(___U64*, ___BODY_AS(___ior_f[1], ___tU64VECTOR)))[0];
      ___SCMOBJ ___sched = ___ctx_f[1];
@@ -388,20 +405,8 @@
          ___slow_n++;
          continue;
        }
-       ___VOLATILE ___WORD *___slk = ___CAST(___VOLATILE ___WORD*, ___BODY_AS(___stripes[___fd & 63], ___tVECTOR));
-       int ___got = 0;
-       for (int ___sp = 0; ___sp < 64; ___sp++) {
-         if (___atomic_word_cas(___slk, ___FIX(0), ___FIX(1), 1) == ___FIX(0)) {
-           ___got = 1;
-           break;
-         }
-#if defined(__aarch64__)
-         __asm__ __volatile__(\"yield\");
-#elif defined(__x86_64__) || defined(__i386__)
-         __asm__ __volatile__(\"pause\");
-#endif
-       }
-       if (!___got) {
+       fiber_io_fd_state_t *___st = fiber_io_fd_state_get(___r, (int)___fd, 0);
+       if (!___st || !fiber_io_fd_trylock(___st)) {
          ___b[___slow_n] = (___S32)___fd;
          ___b[___slow_n + FIBER_IO_EVENT_BATCH] = (___S32)___mask;
          ___slow_n++;
@@ -412,11 +417,8 @@
                            ? ___BODY_AS(___chunk, ___tVECTOR)[___fd & 1023]
                            : ___FAL;
        if (___slot == ___FAL) {
-         fiber_io_fd_state_t *___st = fiber_io_fd_state_get(___r, (int)___fd, 0);
-         if (___st) {
-           fiber_io_st_clear_waiter(___st, (int)(___mask & 3));
-         }
-         ___atomic_word_store(___slk, ___FIX(0), 2);
+         fiber_io_st_clear_waiter(___st, (int)(___mask & 3));
+         fiber_io_fd_unlock(___st);
          continue;
        }
        ___WORD *___sf = ___BODY_AS(___slot, ___tVECTOR);
@@ -443,7 +445,7 @@
          if ((___dt - ___dh) >= 4093) ___slow = 1;
        }
        if (___slow) {
-         ___atomic_word_store(___slk, ___FIX(0), 2);
+         fiber_io_fd_unlock(___st);
          ___b[___slow_n] = (___S32)___fd;
          ___b[___slow_n + FIBER_IO_EVENT_BATCH] = (___S32)___mask;
          ___slow_n++;
@@ -461,11 +463,8 @@
          if (___EXPECT_FALSE(___satb)) ___GC_WRITE_BARRIER(___ps, ___slot, &___sf[8], ___FAL);
          ___WORD_STORE_RELAXED(&___sf[8], ___FAL);
        }
-       fiber_io_fd_state_t *___st = fiber_io_fd_state_get(___r, (int)___fd, 0);
-       if (___st) {
-         fiber_io_st_clear_waiter(___st, (int)(___mask & 3));
-       }
-       ___atomic_word_store(___slk, ___FIX(0), 2);
+       fiber_io_st_clear_waiter(___st, (int)(___mask & 3));
+       fiber_io_fd_unlock(___st);
        ___SCMOBJ ___rsf_wfk = ___FAL;
        if (___rsf != ___FAL) {
          ___VOLATILE ___WORD *___st_p = ___CAST(___VOLATILE ___WORD*, ___BODY_AS(___CAR(___rsf), ___tVECTOR));
@@ -541,7 +540,7 @@
 ;; Cooperative in-band poll: runs trylock non-blocking kevent(0)/epoll_wait(0)
 ;; on the carrier's home shard (and optionally free sibling shards) using its
 ;; private scratch s32vector. Dispatches all ready events in one fused C batch
-;; and issues an amortized wakeup of ceil(surplus / 4) peers.
+;; and issues an amortized wakeup of ceil(surplus / 2) peers.
 (define (%io-poll-ready! ior ctx scan-all?)
   (let* ((pvec (%ior-ptr-vec ior))
          (wid (%wctx-wid ctx))
@@ -553,7 +552,7 @@
                (surplus (if was-busy? woken (fx- woken 1))))
           (if (fx> surplus 0)
               (%parker-wake-n! (%wctx-sched ctx)
-                               (fxarithmetic-shift-right (fx+ surplus 3) 2)))))))
+                               (fxarithmetic-shift-right (fx+ surplus 1) 1)))))))
 
 ;; Sharded blocking driver park called from %worker-dispatch when a carrier
 ;; goes idle. Attempts an opportunistic non-blocking kevent(0)/epoll_wait(0)
@@ -580,7 +579,7 @@
              (let ((woken (%io-dispatch-batch! ior ctx buf rc)))
                (if (fx> woken 1)
                    (%parker-wake-n! sched
-                                    (fxarithmetic-shift-right (fx+ woken 2) 2))))
+                                    (fxarithmetic-shift-right woken 1))))
              (if (%sched-timer sched)
                  (%timer-poll-all-due! sched))
              #t)
@@ -604,7 +603,7 @@
                                (let ((woken (%io-dispatch-batch! ior ctx buf nev)))
                                  (if (fx> woken 1)
                                      (%parker-wake-n! sched
-                                                      (fxarithmetic-shift-right (fx+ woken 2) 2)))))
+                                                      (fxarithmetic-shift-right woken 1)))))
                            (if (%sched-timer sched)
                                (%timer-poll-all-due! sched))
                            #t))))))
@@ -621,12 +620,14 @@
             (if cur
                 (set! res cur)
                 (let* ((w (%sched-num-workers sched))
-                       (stripes (let ((v (make-vector 64 #f)))
-                                  (let lp ((i 0))
-                                    (if (fx< i 64)
-                                        (begin (##vector-set! v i (%make-padded-fxatom 0))
-                                               (lp (fx+ i 1)))))
-                                  v))
+                       (stripes (macro-if-c-compiled
+                                 #f
+                                 (let ((v (make-vector 64 #f)))
+                                   (let lp ((i 0))
+                                     (if (fx< i 64)
+                                         (begin (##vector-set! v i (%make-padded-fxatom 0))
+                                                (lp (fx+ i 1)))))
+                                   v)))
                        (pbufs (let ((v (make-vector w #f))
                                     (blen (fxarithmetic-shift-left %IO-EVENT-BATCH 1)))
                                 (let lp ((i 0))

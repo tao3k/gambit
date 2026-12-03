@@ -201,6 +201,25 @@
     ptr-vec fd)
    #!void))
 
+(define (%io-c-fd-trylock! ptr-vec fd)
+  (macro-if-c-compiled
+   (##c-code
+    "fiber_io_reactor_t *___r = (fiber_io_reactor_t *)(uintptr_t)(___CAST(___U64*, ___BODY_AS(___ARG1, ___tU64VECTOR)))[0];
+     fiber_io_fd_state_t *___st = fiber_io_fd_state_get(___r, ___INT(___ARG2), 1);
+     ___RESULT = fiber_io_fd_trylock(___st) ? ___TRU : ___FAL;"
+    ptr-vec fd)
+   #f))
+
+(define (%io-c-fd-unlock! ptr-vec fd)
+  (macro-if-c-compiled
+   (##c-code
+    "fiber_io_reactor_t *___r = (fiber_io_reactor_t *)(uintptr_t)(___CAST(___U64*, ___BODY_AS(___ARG1, ___tU64VECTOR)))[0];
+     fiber_io_fd_state_t *___st = fiber_io_fd_state_get(___r, ___INT(___ARG2), 0);
+     fiber_io_fd_unlock(___st);
+     ___RESULT = ___VOID;"
+    ptr-vec fd)
+   #!void))
+
 (define (%io-c-set-armed! ptr-vec fd mask)
   (macro-if-c-compiled
    (##c-code

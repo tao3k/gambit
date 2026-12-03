@@ -67,18 +67,27 @@
                       int ___n = ___INT(___ARG3);
                       int ___ok = 1;
                       int ___i = 0;
+#if ___CS == 4
+                      ___UCS_4 *___dst = ___CAST(___UCS_4*, ___BODY_AS(___ARG4, ___tSTRING));
                       for (; ___i + 8 <= ___n; ___i += 8) {
                         uint64_t ___w;
                         memcpy(&___w, ___b + ___i, 8);
                         if (___EXPECT_FALSE((___w & 0x8080808080808080ULL) != 0ULL)) { ___ok = 0; break; }
-                        ___STRINGSET(___ARG4, ___FIX(___i),     ___CHR(___b[___i]));
-                        ___STRINGSET(___ARG4, ___FIX(___i + 1), ___CHR(___b[___i + 1]));
-                        ___STRINGSET(___ARG4, ___FIX(___i + 2), ___CHR(___b[___i + 2]));
-                        ___STRINGSET(___ARG4, ___FIX(___i + 3), ___CHR(___b[___i + 3]));
-                        ___STRINGSET(___ARG4, ___FIX(___i + 4), ___CHR(___b[___i + 4]));
-                        ___STRINGSET(___ARG4, ___FIX(___i + 5), ___CHR(___b[___i + 5]));
-                        ___STRINGSET(___ARG4, ___FIX(___i + 6), ___CHR(___b[___i + 6]));
-                        ___STRINGSET(___ARG4, ___FIX(___i + 7), ___CHR(___b[___i + 7]));
+                        for (int ___k = 0; ___k < 8; ___k++) ___dst[___i + ___k] = (___UCS_4)___b[___i + ___k];
+                      }
+                      if (___ok) {
+                        for (; ___i < ___n; ___i++) {
+                          ___U8 ___c = ___b[___i];
+                          if (___EXPECT_FALSE(___c >= 128)) { ___ok = 0; break; }
+                          ___dst[___i] = (___UCS_4)___c;
+                        }
+                      }
+#else
+                      for (; ___i + 8 <= ___n; ___i += 8) {
+                        uint64_t ___w;
+                        memcpy(&___w, ___b + ___i, 8);
+                        if (___EXPECT_FALSE((___w & 0x8080808080808080ULL) != 0ULL)) { ___ok = 0; break; }
+                        for (int ___k = 0; ___k < 8; ___k++) ___STRINGSET(___ARG4, ___FIX(___i + ___k), ___CHR(___b[___i + ___k]));
                       }
                       if (___ok) {
                         for (; ___i < ___n; ___i++) {
@@ -87,6 +96,7 @@
                           ___STRINGSET(___ARG4, ___FIX(___i), ___CHR(___c));
                         }
                       }
+#endif
                       ___RESULT = ___ok ? ___TRU : ___FAL;"
                      u8 start len s)))
            (if ok s (utf8->string u8 start end)))))
@@ -101,6 +111,27 @@
      int ___n = ___INT(___STRINGLENGTH(___ARG3));
      int ___ok = 1;
      int ___i = 0;
+#if ___CS == 4
+     const ___UCS_4 *___src = ___CAST(const ___UCS_4*, ___BODY_AS(___ARG3, ___tSTRING));
+     for (; ___i + 4 <= ___n; ___i += 4) {
+       ___UCS_4 ___c0 = ___src[___i];
+       ___UCS_4 ___c1 = ___src[___i + 1];
+       ___UCS_4 ___c2 = ___src[___i + 2];
+       ___UCS_4 ___c3 = ___src[___i + 3];
+       if (___EXPECT_FALSE(((___c0 | ___c1 | ___c2 | ___c3) >= 128))) { ___ok = 0; break; }
+       ___d[___i]     = (___U8)___c0;
+       ___d[___i + 1] = (___U8)___c1;
+       ___d[___i + 2] = (___U8)___c2;
+       ___d[___i + 3] = (___U8)___c3;
+     }
+     if (___ok) {
+       for (; ___i < ___n; ___i++) {
+         ___UCS_4 ___ch = ___src[___i];
+         if (___EXPECT_FALSE(___ch >= 128)) { ___ok = 0; break; }
+         ___d[___i] = (___U8)___ch;
+       }
+     }
+#else
      for (; ___i + 4 <= ___n; ___i += 4) {
        ___UCS_4 ___c0 = ___ORD(___STRINGREF(___ARG3, ___FIX(___i)));
        ___UCS_4 ___c1 = ___ORD(___STRINGREF(___ARG3, ___FIX(___i + 1)));
@@ -119,6 +150,7 @@
          ___d[___i] = (___U8)___ch;
        }
      }
+#endif
      ___RESULT = ___ok ? ___TRU : ___FAL;"
     dst dst-off str)
    #f))

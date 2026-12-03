@@ -61,9 +61,10 @@ extern char **environ;
 typedef struct {
   uint64_t r_state;    /* packed (r_gen << 1) | r_has_waiter: single-word atomic RMW Dekker */
   uint64_t w_state;    /* packed (w_gen << 1) | w_has_waiter: single-word atomic RMW Dekker */
+  uint32_t lock;       /* per-FD spinlock co-located in the SAME 128B cache line (0 collisions!) */
   uint8_t  armed;      /* bit 0: read EV_CLEAR armed, bit 1: write EV_CLEAR armed */
   uint8_t  in_kqueue;  /* 0 or 1: whether fd is counted in its shard's armed_count */
-  uint8_t  pad[110];   /* 128B cache-line isolation across adjacent FDs */
+  uint8_t  pad[106];   /* 128B cache-line isolation across adjacent FDs */
 } fiber_io_fd_state_t;
 
 typedef struct {
@@ -114,6 +115,26 @@ static inline fiber_io_fd_state_t *fiber_io_fd_state_get(fiber_io_reactor_t *r, 
     }
   }
   return &chunk[(unsigned int)fd & FIBER_IO_CHUNK_MASK];
+}
+
+static inline int fiber_io_fd_trylock(fiber_io_fd_state_t *st) {
+  if (!st) return 0;
+  for (int sp = 0; sp < 64; sp++) {
+    uint32_t expected = 0u;
+    if (__atomic_compare_exchange_n(&st->lock, &expected, 1u, 0, __ATOMIC_ACQUIRE, __ATOMIC_RELAXED)) {
+      return 1;
+    }
+#if defined(__aarch64__)
+    __asm__ __volatile__(\"yield\");
+#elif defined(__x86_64__) || defined(__i386__)
+    __asm__ __volatile__(\"pause\");
+#endif
+  }
+  return 0;
+}
+
+static inline void fiber_io_fd_unlock(fiber_io_fd_state_t *st) {
+  if (st) __atomic_store_n(&st->lock, 0u, __ATOMIC_RELEASE);
 }
 
 static inline int fiber_io_st_gen_acq(const fiber_io_fd_state_t *st, int write) {

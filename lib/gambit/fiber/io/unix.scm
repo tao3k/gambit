@@ -124,18 +124,17 @@
        (%io-prearm-tcp-fd! sched fd)
        (%make-fiber-unix-stream fd sched (%make-fxatom 0)))
       (else
-       (if (%io-wait-fd! fd #t deadline)
-           (let ((err (%io-c-fd-so-error fd)))
-             (if (fx= err 0)
-                 (begin
-                   (%io-prearm-tcp-fd! sched fd)
-                   (%make-fiber-unix-stream fd sched (%make-fxatom 0)))
-                 (begin
-                   (%io-close-fd! sched fd)
-                   (error "fiber-unix-connect!: async connect failed" path err))))
-           (begin
-             (%io-close-fd! sched fd)
-             timeout-val))))))
+       (let ((seen-w (%io-prearm-tcp-fd-gen! sched fd)))
+         (if (%io-wait-fd-edge! sched fd #t seen-w deadline)
+             (let ((err (%io-c-fd-so-error fd)))
+               (if (fx= err 0)
+                   (%make-fiber-unix-stream fd sched (%make-fxatom 0))
+                   (begin
+                     (%io-close-fd! sched fd)
+                     (error "fiber-unix-connect!: async connect failed" path err))))
+             (begin
+               (%io-close-fd! sched fd)
+               timeout-val)))))))
 
 (define (fiber-unix-stream-closed? stream)
   (if (not (fiber-unix-stream? stream))

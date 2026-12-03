@@ -890,4 +890,93 @@
    workers: (max 8 (##current-vm-processor-count)))
   (test-equal 0 (atomic-fxbox-ref bad)))
 
+;; High-fanout (>64 colliding mod-64 FDs) TCP connect/echo/close + optimistic UDP echo SMP stress
+(let ((bad (make-atomic-fxbox 0))
+      (done (make-atomic-fxbox 0))
+      (nconns 72))
+  (run-fibers
+   (lambda ()
+     (with-fiber-tcp-listener
+      "127.0.0.1" 0
+      (lambda (ln)
+        (let ((port (fiber-tcp-listener-port ln)))
+          (with-nursery
+           (lambda (nu)
+             (fiber-spawn
+              (lambda ()
+                (with-nursery
+                 (lambda (snu)
+                   (let lp ((i 0))
+                     (if (fx< i nconns)
+                         (let ((s (fiber-tcp-accept! ln 5.0 #f)))
+                           (if s
+                               (fiber-spawn
+                                (lambda ()
+                                  (with-fiber-tcp-stream
+                                   s
+                                   (lambda (st)
+                                     (let ((b (make-u8vector 32 0)))
+                                       (if (fx= (fiber-tcp-read-exact! st b 0 32 5.0 #f) 32)
+                                           (fiber-tcp-write-all! st b 0 32 5.0 #f)
+                                           (atomic-fxbox+/fetch! bad 1))))))
+                                snu)
+                               (atomic-fxbox+/fetch! bad 1))
+                           (lp (fx+ i 1))))))))
+              nu)
+             (let lp ((i 0))
+               (if (fx< i nconns)
+                   (begin
+                     (fiber-spawn
+                      (lambda ()
+                        (let ((c (fiber-tcp-connect! "127.0.0.1" port 5.0 #f)))
+                          (if c
+                              (with-fiber-tcp-stream
+                               c
+                               (lambda (st)
+                                 (fiber-tcp-set-nodelay! st #t)
+                                 (let ((tx (make-u8vector 32 (fxand i 255)))
+                                       (rx (make-u8vector 32 0)))
+                                   (fiber-tcp-write-all! st tx 0 32 5.0 #f)
+                                   (if (and (fx= (fiber-tcp-read-exact! st rx 0 32 5.0 #f) 32)
+                                            (fx= (u8vector-ref rx 0) (fxand i 255))
+                                            (fx= (u8vector-ref rx 31) (fxand i 255)))
+                                       (atomic-fxbox+/fetch! done 1)
+                                       (atomic-fxbox+/fetch! bad 1)))))
+                              (atomic-fxbox+/fetch! bad 1))))
+                      nu)
+                     (lp (fx+ i 1)))))))))
+      256)
+     ;; Optimistic zero-touch UDP send-to! & connected send! echo
+     (with-fiber-udp-socket
+      "127.0.0.1" 0
+      (lambda (srv)
+        (with-fiber-udp-socket
+         "127.0.0.1" 0
+         (lambda (cli)
+           (let ((sport (fiber-udp-socket-port srv))
+                 (tx (make-u8vector 48 65))
+                 (rx (make-u8vector 48 0)))
+             (fiber-udp-send-to! cli tx "127.0.0.1" sport)
+             (call-with-values
+              (lambda () (fiber-udp-recv-from! srv rx 0 48 2.0 #f))
+              (lambda (n h p)
+                (if (not (and (fixnum? n) (fx= n 48) (fx= (u8vector-ref rx 0) 65)))
+                    (atomic-fxbox+/fetch! bad 1)
+                    (fiber-udp-send-to! srv rx h p))))
+             (call-with-values
+              (lambda () (fiber-udp-recv-from! cli rx 0 48 2.0 #f))
+              (lambda (n h p)
+                (if (not (and (fixnum? n) (fx= n 48)))
+                    (atomic-fxbox+/fetch! bad 1))))
+             (fiber-udp-connect! cli "127.0.0.1" sport)
+             (fiber-udp-send! cli tx)
+             (call-with-values
+              (lambda () (fiber-udp-recv-from! srv rx 0 48 2.0 #f))
+              (lambda (n h p)
+                (if (not (and (fixnum? n) (fx= n 48)))
+                    (atomic-fxbox+/fetch! bad 1))))))))))
+   workers: (max 8 (##current-vm-processor-count)))
+  (test-equal nconns (atomic-fxbox-ref done))
+  (test-equal 0 (atomic-fxbox-ref bad)))
+
 ;;;============================================================================

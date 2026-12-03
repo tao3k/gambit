@@ -120,19 +120,19 @@
        (%io-prearm-tcp-fd! sched fd)
        (%make-fiber-tcp-stream fd sched (%make-fxatom 0)))
       (else
-       ;; EINPROGRESS: await writable readiness, then verify SO_ERROR == 0
-       (if (%io-wait-fd! fd #t deadline)
-           (let ((err (%io-c-fd-so-error fd)))
-             (if (fx= err 0)
-                 (begin
-                   (%io-prearm-tcp-fd! sched fd)
-                   (%make-fiber-tcp-stream fd sched (%make-fxatom 0)))
-                 (begin
-                   (%io-close-fd! sched fd)
-                   (error "fiber-tcp-connect!: async connect failed" host port err))))
-           (begin
-             (%io-close-fd! sched fd)
-             timeout-val))))))
+       ;; EINPROGRESS: pre-arm persistent EV_CLEAR/EPOLLET once (snapshotting
+       ;; w_gen before arming), await writable edge, then verify SO_ERROR == 0.
+       (let ((seen-w (%io-prearm-tcp-fd-gen! sched fd)))
+         (if (%io-wait-fd-edge! sched fd #t seen-w deadline)
+             (let ((err (%io-c-fd-so-error fd)))
+               (if (fx= err 0)
+                   (%make-fiber-tcp-stream fd sched (%make-fxatom 0))
+                   (begin
+                     (%io-close-fd! sched fd)
+                     (error "fiber-tcp-connect!: async connect failed" host port err))))
+             (begin
+               (%io-close-fd! sched fd)
+               timeout-val)))))))
 
 (define (fiber-tcp-stream-closed? stream)
   (if (not (fiber-tcp-stream? stream))
@@ -253,7 +253,6 @@
   (macro-if-c-compiled
    (##c-code
     "___WORD *___ior_f = ___BODY_AS(___ARG1, ___tSTRUCTURE);
-     ___WORD *___stripes = ___BODY_AS(___ior_f[3], ___tVECTOR);
      ___WORD *___chunks  = ___BODY_AS(___ior_f[4], ___tVECTOR);
      fiber_io_reactor_t *___r = (fiber_io_reactor_t *)(uintptr_t)(___CAST(___U64*, ___BODY_AS(___ior_f[1], ___tU64VECTOR)))[0];
      int ___k = (int)___INT(___ARG3);
@@ -265,6 +264,7 @@
      ___WORD *___gens_p = ___BODY_AS(___ARG8, ___tVECTOR);
      int ___satb = (___ps->mem.satb_active_ != 0);
      int ___reg_fds[4];
+     fiber_io_fd_state_t *___reg_sts[4];
      int ___reg_cnt = 0;
      int ___rc = 1;
      for (int ___i = 0; ___i < ___k; ___i++) {
@@ -280,25 +280,13 @@
          ___rc = 0;
          break;
        }
-       ___VOLATILE ___WORD *___slk = ___CAST(___VOLATILE ___WORD*, ___BODY_AS(___stripes[___fd & 63], ___tVECTOR));
-       int ___got = 0;
-       for (int ___sp = 0; ___sp < 64; ___sp++) {
-         if (___atomic_word_cas(___slk, ___FIX(0), ___FIX(1), 1) == ___FIX(0)) {
-           ___got = 1;
-           break;
-         }
-#if defined(__aarch64__)
-         __asm__ __volatile__(\"yield\");
-#elif defined(__x86_64__) || defined(__i386__)
-         __asm__ __volatile__(\"pause\");
-#endif
-       }
-       if (!___got) {
+       fiber_io_fd_state_t *___st = ___r ? fiber_io_fd_state_get(___r, (int)___fd, 0) : NULL;
+       if (!___st || !fiber_io_fd_trylock(___st)) {
          ___rc = -1;
          break;
        }
        if (___INT(___atomic_word_load(___cl_p, 1)) != 0) {
-         ___atomic_word_store(___slk, ___FIX(0), 2);
+         fiber_io_fd_unlock(___st);
          ___rc = 0;
          break;
        }
@@ -307,19 +295,13 @@
                            ? ___BODY_AS(___chunk, ___tVECTOR)[___fd & 1023]
                            : ___FAL;
        if (___slot == ___FAL) {
-         ___atomic_word_store(___slk, ___FIX(0), 2);
+         fiber_io_fd_unlock(___st);
          ___rc = -1;
          break;
        }
        ___WORD *___sl = ___BODY_AS(___slot, ___tVECTOR);
        if ((___INT(___sl[5]) & 1) == 0 || ___sl[8] != ___FAL) {
-         ___atomic_word_store(___slk, ___FIX(0), 2);
-         ___rc = -1;
-         break;
-       }
-       fiber_io_fd_state_t *___st = fiber_io_fd_state_get(___r, (int)___fd, 0);
-       if (!___st) {
-         ___atomic_word_store(___slk, ___FIX(0), 2);
+         fiber_io_fd_unlock(___st);
          ___rc = -1;
          break;
        }
@@ -328,33 +310,23 @@
          if (___sl[6] == ___FAL && ___sl[0] == ___NUL && ___sl[2] == ___NUL) {
            fiber_io_st_clear_waiter(___st, 1);
          }
-         ___atomic_word_store(___slk, ___FIX(0), 2);
+         fiber_io_fd_unlock(___st);
          ___rc = 0;
          break;
        }
        ___GC_WRITE_BARRIER(___ps, ___slot, &___sl[8], ___ARG2);
        ___WORD_STORE_RELAXED(&___sl[8], ___ARG2);
-       ___atomic_word_store(___slk, ___FIX(0), 2);
-       ___reg_fds[___reg_cnt++] = (int)___fd;
+       fiber_io_fd_unlock(___st);
+       ___reg_fds[___reg_cnt] = (int)___fd;
+       ___reg_sts[___reg_cnt] = ___st;
+       ___reg_cnt++;
      }
      if (___rc != 1 && ___reg_cnt > 0) {
        int ___unreg_fail = 0;
        for (int ___j = 0; ___j < ___reg_cnt; ___j++) {
          ___WORD ___fd = (___WORD)___reg_fds[___j];
-         ___VOLATILE ___WORD *___slk = ___CAST(___VOLATILE ___WORD*, ___BODY_AS(___stripes[___fd & 63], ___tVECTOR));
-         int ___got = 0;
-         for (int ___sp = 0; ___sp < 64; ___sp++) {
-           if (___atomic_word_cas(___slk, ___FIX(0), ___FIX(1), 1) == ___FIX(0)) {
-             ___got = 1;
-             break;
-           }
-#if defined(__aarch64__)
-           __asm__ __volatile__(\"yield\");
-#elif defined(__x86_64__) || defined(__i386__)
-           __asm__ __volatile__(\"pause\");
-#endif
-         }
-         if (!___got) {
+         fiber_io_fd_state_t *___st = ___reg_sts[___j];
+         if (!fiber_io_fd_trylock(___st)) {
            ___unreg_fail = 1;
            continue;
          }
@@ -368,12 +340,11 @@
              if (___EXPECT_FALSE(___satb)) ___GC_WRITE_BARRIER(___ps, ___slot, &___sl[8], ___FAL);
              ___WORD_STORE_RELAXED(&___sl[8], ___FAL);
              if (___sl[6] == ___FAL && ___sl[0] == ___NUL && ___sl[2] == ___NUL) {
-               fiber_io_fd_state_t *___st = fiber_io_fd_state_get(___r, (int)___fd, 0);
-               if (___st) fiber_io_st_clear_waiter(___st, 1);
+               fiber_io_st_clear_waiter(___st, 1);
              }
            }
          }
-         ___atomic_word_store(___slk, ___FIX(0), 2);
+         fiber_io_fd_unlock(___st);
        }
        if (___unreg_fail) {
          ___rc = (___rc == 0 ? 10 : 20) + ___reg_cnt;
@@ -390,7 +361,6 @@
   (macro-if-c-compiled
    (##c-code
     "___WORD *___ior_f = ___BODY_AS(___ARG1, ___tSTRUCTURE);
-     ___WORD *___stripes = ___BODY_AS(___ior_f[3], ___tVECTOR);
      ___WORD *___chunks  = ___BODY_AS(___ior_f[4], ___tVECTOR);
      fiber_io_reactor_t *___r = (fiber_io_reactor_t *)(uintptr_t)(___CAST(___U64*, ___BODY_AS(___ior_f[1], ___tU64VECTOR)))[0];
      int ___k = (int)___INT(___ARG3);
@@ -405,20 +375,9 @@
        ___WORD *___sf = ___BODY_AS(___ss[___i], ___tSTRUCTURE);
        ___WORD ___fd = ___INT(___sf[1]);
        if (___fd < 0 || (___fd >> 10) >= 1024) continue;
-       ___VOLATILE ___WORD *___slk = ___CAST(___VOLATILE ___WORD*, ___BODY_AS(___stripes[___fd & 63], ___tVECTOR));
-       int ___got = 0;
-       for (int ___sp = 0; ___sp < 64; ___sp++) {
-         if (___atomic_word_cas(___slk, ___FIX(0), ___FIX(1), 1) == ___FIX(0)) {
-           ___got = 1;
-           break;
-         }
-#if defined(__aarch64__)
-         __asm__ __volatile__(\"yield\");
-#elif defined(__x86_64__) || defined(__i386__)
-         __asm__ __volatile__(\"pause\");
-#endif
-       }
-       if (!___got) {
+       fiber_io_fd_state_t *___st = ___r ? fiber_io_fd_state_get(___r, (int)___fd, 0) : NULL;
+       if (!___st) continue;
+       if (!fiber_io_fd_trylock(___st)) {
          ___fail |= (1 << ___i);
          continue;
        }
@@ -432,12 +391,11 @@
            if (___EXPECT_FALSE(___satb)) ___GC_WRITE_BARRIER(___ps, ___slot, &___sl[8], ___FAL);
            ___WORD_STORE_RELAXED(&___sl[8], ___FAL);
            if (___sl[6] == ___FAL && ___sl[0] == ___NUL && ___sl[2] == ___NUL) {
-             fiber_io_fd_state_t *___st = fiber_io_fd_state_get(___r, (int)___fd, 0);
-             if (___st) fiber_io_st_clear_waiter(___st, 1);
+             fiber_io_st_clear_waiter(___st, 1);
            }
          }
        }
-       ___atomic_word_store(___slk, ___FIX(0), 2);
+       fiber_io_fd_unlock(___st);
      }
      ___RESULT = ___FIX(___fail);"
     ior entry k s0 s1 s2 s3)
