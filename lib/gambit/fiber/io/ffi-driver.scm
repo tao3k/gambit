@@ -129,6 +129,14 @@
     ptr-vec)
    0))
 
+(define (%io-c-uncovered-count ptr-vec)
+  (macro-if-c-compiled
+   (##c-code
+    "fiber_io_reactor_t *___r = (fiber_io_reactor_t *)(uintptr_t)(___CAST(___U64*, ___BODY_AS(___ARG1, ___tU64VECTOR)))[0];
+     ___RESULT = ___FIX(fiber_io_reactor_uncovered_count(___r));"
+    ptr-vec)
+   0))
+
 (define (%io-c-try-acquire-driver! ptr-vec wid)
   (macro-if-c-compiled
    (##c-code

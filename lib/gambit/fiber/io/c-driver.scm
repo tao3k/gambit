@@ -215,12 +215,24 @@ static void fiber_io_shard_wake(const fiber_io_shard_t *sh) {
   }
 }
 
+static inline int fiber_io_reactor_uncovered_count(const fiber_io_reactor_t *r) {
+  if (!r) return 0;
+  int uncov = 0;
+  for (int i = 0; i < r->num_shards; i++) {
+    if (__atomic_load_n(&r->shards[i].armed_count, __ATOMIC_SEQ_CST) > 0 &&
+        __atomic_load_n(&r->shards[i].driver_locked, __ATOMIC_SEQ_CST) == 0u) {
+      uncov++;
+    }
+  }
+  return uncov;
+}
+
 static fiber_io_reactor_t *fiber_io_reactor_create(fiber_os_parker_t *parker, int num_workers) {
   fiber_io_reactor_t *r = (fiber_io_reactor_t *)calloc(1, sizeof(fiber_io_reactor_t));
   if (!r) return NULL;
-  /* Cap at 2 shards (paired with pair-aware (fd>>1)%ns sharding and exact
-   * per-shard armed_count gating): doubles parallel kqueue/epoll harvest
-   * without fragmenting event batches or wasting syscalls on empty shards. */
+  /* Cap at 2 shards (paired with pair-aware (fd>>1)%ns sharding, exact
+   * per-shard armed_count gating, and non-suppressing uncovered handoff):
+   * preserves large kevent batches while avoiding E-core kqueue fragmentation. */
   int ns = (num_workers >= 4) ? 2 : 1;
 #ifdef FIBER_IO_POLL
   ns = 1;
@@ -620,7 +632,7 @@ static int fiber_io_reactor_arm(fiber_io_reactor_t *r, int fd, int mask) {
     }
   } else if (rc >= 0 && newly_counted && prev_armed == 0 &&
              __atomic_load_n(&sh->driver_locked, __ATOMIC_SEQ_CST) == 0u) {
-    fiber_parker_wake_sleeper_only(r->parker);
+    fiber_parker_wake_sleepers_n(r->parker, fiber_io_reactor_uncovered_count(r));
   }
   return rc;
 }
@@ -671,7 +683,7 @@ static int fiber_io_reactor_arm_edge(fiber_io_reactor_t *r, int fd, int mask) {
     }
   } else if (rc >= 0 && newly_counted && prev_armed == 0 &&
              __atomic_load_n(&sh->driver_locked, __ATOMIC_SEQ_CST) == 0u) {
-    fiber_parker_wake_sleeper_only(r->parker);
+    fiber_parker_wake_sleepers_n(r->parker, fiber_io_reactor_uncovered_count(r));
   }
   return rc;
 }

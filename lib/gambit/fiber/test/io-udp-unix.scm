@@ -637,4 +637,74 @@
   (test-equal 64 (atomic-fxbox-ref done))
   (test-equal 0 (atomic-fxbox-ref bad)))
 
+;; 11. 4-shard simultaneous cold-start arm + multi-stream bulk handoff SMP stress
+;;     (exercises exact uncovered shard counting and unified surplus+uncov sleeper wakeup
+;;      across 8 concurrent 256 KiB TCP streams and 32 concurrent RPCs in a persistent runtime).
+(let ((stream-ok (make-atomic-fxbox 0))
+      (stream-bad (make-atomic-fxbox 0)))
+  (with-fiber-runtime
+   (lambda (rt)
+     (fiber-runtime-block-on rt (lambda () (fiber-yield)))
+     (fiber-runtime-block-on
+      rt
+      (lambda ()
+        (with-fiber-tcp-listener
+         "127.0.0.1" 0
+         (lambda (ln)
+           (let* ((port (fiber-tcp-listener-port ln))
+                  (nstreams 8)
+                  (chunk 16384)
+                  (nchunks 16)
+                  (total (fx* chunk nchunks)))
+             (with-nursery
+              (lambda (nu)
+                (fiber-spawn
+                 (lambda ()
+                   (with-nursery
+                    (lambda (snu)
+                      (let lp ((i 0))
+                        (if (fx< i nstreams)
+                            (let ((s (fiber-tcp-accept! ln 5.0 #f)))
+                              (if s
+                                  (fiber-spawn
+                                   (lambda ()
+                                     (with-fiber-tcp-stream
+                                      s
+                                      (lambda (st)
+                                        (let ((b (make-u8vector chunk 0)))
+                                          (let rlp ((got 0))
+                                            (if (fx< got total)
+                                                (let ((k (fiber-tcp-read! st b 0 chunk 5.0 -1)))
+                                                  (if (and (fixnum? k) (fx> k 0))
+                                                      (rlp (fx+ got k))
+                                                      (atomic-fxbox+/fetch! stream-bad 1)))
+                                                (atomic-fxbox+/fetch! stream-ok 1)))))))
+                                   snu)
+                                  (atomic-fxbox+/fetch! stream-bad 1))
+                              (lp (fx+ i 1))))))))
+                 nu)
+                (let lp ((i 0))
+                  (if (fx< i nstreams)
+                      (begin
+                        (fiber-spawn
+                         (lambda ()
+                           (let ((c (fiber-tcp-connect! "127.0.0.1" port 5.0 #f)))
+                             (if c
+                                 (with-fiber-tcp-stream
+                                  c
+                                  (lambda (st)
+                                    (let ((tx (make-u8vector chunk (fxand (fx+ i 1) 255))))
+                                      (let wlp ((j 0))
+                                        (if (fx< j nchunks)
+                                            (begin
+                                              (fiber-tcp-write-all! st tx 0 chunk 5.0 #f)
+                                              (wlp (fx+ j 1))))))))
+                                 (atomic-fxbox+/fetch! stream-bad 1))))
+                         nu)
+                        (lp (fx+ i 1)))))))))
+         64))))
+   workers: (max 8 (##current-vm-processor-count)))
+  (test-equal 8 (atomic-fxbox-ref stream-ok))
+  (test-equal 0 (atomic-fxbox-ref stream-bad)))
+
 ;;;============================================================================

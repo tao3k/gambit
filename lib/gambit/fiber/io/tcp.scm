@@ -377,6 +377,14 @@
        if (___fd < 0 || (___fd >> 10) >= 1024) continue;
        fiber_io_fd_state_t *___st = ___r ? fiber_io_fd_state_get(___r, (int)___fd, 0) : NULL;
        if (!___st) continue;
+       ___SCMOBJ ___chunk0 = ___gc_atomic_slot_load(___chunks + (___fd >> 10), 1);
+       ___SCMOBJ ___slot0 = (___chunk0 != ___FAL)
+                            ? ___BODY_AS(___chunk0, ___tVECTOR)[___fd & 1023]
+                            : ___FAL;
+       if (___slot0 == ___FAL ||
+           ___gc_atomic_slot_load(___BODY_AS(___slot0, ___tVECTOR) + 8, 1) != ___ARG2) {
+         continue;
+       }
        if (!fiber_io_fd_trylock(___st)) {
          ___fail |= (1 << ___i);
          continue;

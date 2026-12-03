@@ -176,6 +176,37 @@ static inline void fiber_parker_wake_sleeper_only(fiber_os_parker_t *p) {
   }
 }
 
+/* Atomically raises in-flight waking count `k` to `max(k, min(n, w))` for
+ * parked OS sleepers ONLY, never disturbing covered sibling I/O shard drivers. */
+static inline void fiber_parker_wake_sleepers_n(fiber_os_parker_t *p, int n) {
+  if (!p || n <= 0) return;
+  uint64_t cur = __atomic_load_n(&p->park_state, __ATOMIC_SEQ_CST);
+  for (int it = 0; it < 64; it++) {
+    uint32_t w = (uint32_t)(cur >> 32);
+    uint32_t k = (uint32_t)(cur & 0xffffffffu);
+    if (w == 0u) break;
+    uint32_t target = ((uint32_t)n < w) ? (uint32_t)n : w;
+    if (target <= k) break;
+    uint32_t delta = target - k;
+    uint64_t desired = (((uint64_t)w) << 32) | (uint64_t)target;
+    if (__atomic_compare_exchange_n(&p->park_state, &cur, desired, 0, __ATOMIC_SEQ_CST, __ATOMIC_ACQUIRE)) {
+      __atomic_fetch_add(&p->seq, 1u, __ATOMIC_SEQ_CST);
+#ifdef __APPLE__
+      if (target >= w) {
+        (void)__ulock_wake(FIBER_UL_COMPARE_AND_WAIT | FIBER_ULF_WAKE_ALL | FIBER_ULF_NO_ERRNO, &p->seq, 0);
+      } else {
+        for (uint32_t i = 0; i < delta; i++) {
+          (void)__ulock_wake(FIBER_UL_COMPARE_AND_WAIT | FIBER_ULF_NO_ERRNO, &p->seq, 0);
+        }
+      }
+#elif defined(__linux__)
+      (void)syscall(SYS_futex, &p->seq, FUTEX_WAKE_PRIVATE, (int)delta, NULL, NULL, 0);
+#endif
+      break;
+    }
+  }
+}
+
 static inline void fiber_parker_wake_one_uncond_ptr(fiber_os_parker_t *p) {
   if (!p) return;
   uint64_t cur = __atomic_load_n(&p->park_state, __ATOMIC_SEQ_CST);
@@ -474,6 +505,17 @@ static inline int fiber_fk_pool_flush_if_mature(
            fiber_parker_wake_sleeper_only(___p);
            ___RESULT = ___VOID;"
           parker)))
+   #!void))
+
+(define (%parker-wake-sleepers-n! sched n)
+  (macro-if-c-compiled
+   (let ((parker (%sched-parker sched)))
+     (if (and parker (fx> n 0))
+         (##c-code
+          "fiber_os_parker_t *___p = (fiber_os_parker_t *)(uintptr_t)(___CAST(___U64*, ___BODY_AS(___ARG1, ___tU64VECTOR)))[0];
+           fiber_parker_wake_sleepers_n(___p, ___INT(___ARG2));
+           ___RESULT = ___VOID;"
+          parker n)))
    #!void))
 
 (define (%parker-wake-n! sched n)
