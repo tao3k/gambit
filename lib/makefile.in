@@ -483,7 +483,7 @@ _num@obj@: _num.c mem.h conc_primitives.h
 
 _std.c: gambit/boolean/boolean.scm gambit/boolean/boolean\#.scm gambit/symkey/symkey.scm gambit/symkey/symkey\#.scm gambit/list/list.scm gambit/list/list\#.scm gambit/vector/vector.scm gambit/vector/vector\#.scm gambit/string/string.scm gambit/string/string\#.scm gambit/procedure/procedure.scm gambit/procedure/procedure\#.scm gambit/promise/promise.scm gambit/promise/promise\#.scm gambit/parameter/parameter.scm gambit/parameter/parameter\#.scm gambit/char/char.scm gambit/char/char\#.scm gambit/char/CaseFolding.txt gambit/char/PropList.txt gambit/char/SpecialCasing.txt gambit/char/UnicodeData.txt
 _std.c: gambit/char/char-set\#.scm
-_std@obj@: _std.c os.h
+_std@obj@: _std.c os.h conc_primitives.h
 	$(WITNESS_OBJECT) @BUILD_OBJ@ -D___LIBRARY
 
 _eval.c: $(EVAL_SOURCES)

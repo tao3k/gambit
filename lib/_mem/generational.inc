@@ -387,6 +387,7 @@ static inline void still_mark_dirty_slot
 
   if ((flags & ___STILL_FLAG_YOUNG) == 0)
     {
+      int card_already_set = 1;
       if (has_cmap)
         {
           ___SIZE_TS payload_cap = still_card_payload_cap(base);
@@ -395,25 +396,41 @@ static inline void still_mark_dirty_slot
             {
               ___VOLATILE ___WORD *scards = still_card_bits(base);
               unsigned int wi;
-              ___UWORD bit;
+              unsigned int bi;
+              ___UWORD cword;
               ci = ___CAST(unsigned int, off >> ___GC_CARD_SHIFT_WORDS);
               wi = ci / ___WORD_WIDTH;
-              bit = ___CAST(___UWORD, 1) << (ci & (___WORD_WIDTH - 1));
-              if ((___CAST(___UWORD, ___WORD_LOAD_RELAXED(&scards[wi])) & bit) == 0)
-                ___WORD_FETCH_OR_RELEASE(&scards[wi], ___CAST(___WORD, bit));
+              bi = ci & (___WORD_WIDTH - 1);
+              cword = ___CAST(___UWORD, ___WORD_LOAD_RELAXED(&scards[wi]));
+              if (___EXPECT_TRUE(___conc_still_wb_already_dirty(
+                    1, 1, (uint64_t)___CAST(___UWORD, flags), (uint64_t)cword, bi)))
+                {
+                  card_already_set = 1;
+                }
+              else
+                {
+                  ___UWORD bit = ___CAST(___UWORD, 1) << bi;
+                  card_already_set = 0;
+                  if ((cword & bit) == 0)
+                    ___WORD_FETCH_OR_RELEASE(&scards[wi], ___CAST(___WORD, bit));
+                }
             }
           else
             {
+              card_already_set = 0;
               still_mark_card_range(base, -1, -1);
             }
         }
-      if ((flags & ___STILL_FLAG_DIRTY) == 0)
+      if (!card_already_set || (flags & ___STILL_FLAG_DIRTY) == 0)
         {
-          ___WORD prev = ___WORD_FETCH_OR_RELEASE(&base[___STILL_DIRTY], ___STILL_FLAG_DIRTY);
-          if ((prev & ___STILL_FLAG_DIRTY) == 0)
+          if ((flags & ___STILL_FLAG_DIRTY) == 0)
             {
-              ___WORD_STORE_RELEASE(&vm->mem.still_dirty_any_, 1);
-              still_record_dirty_hint(___ps, vm, base);
+              ___WORD prev = ___WORD_FETCH_OR_RELEASE(&base[___STILL_DIRTY], ___STILL_FLAG_DIRTY);
+              if ((prev & ___STILL_FLAG_DIRTY) == 0)
+                {
+                  ___WORD_STORE_RELEASE(&vm->mem.still_dirty_any_, 1);
+                  still_record_dirty_hint(___ps, vm, base);
+                }
             }
         }
     }

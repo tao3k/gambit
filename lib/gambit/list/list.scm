@@ -161,25 +161,78 @@
 
   (gen 0 x))
 
-(define-primitive (length (list proper-list))
-
-  ;; Note: this code enters an infinite loop when given a circular list
-
+(define-prim (##length-prim-slow list)
   (let loop ((x list) (n 0))
     (macro-length-unroll-prim 16 x n loop)))
 
-(define-procedure (length (list proper-list))
-
-  ;; Note: this code enters an infinite loop when given a circular list
-
+(define-prim (##length-public-slow list)
   (letrec ((done
             (lambda (x n)
-              (macro-check-proper-list-null* x list '(1 . list) ((%procedure%) list)
+              (macro-check-proper-list-null* x list '(1 . list) (length list)
                 n)))
            (loop
             (lambda (x n)
               (macro-length-unroll-checked 16 x n loop done))))
     (loop list 0)))
+
+(macro-case-target
+ ((C)
+  (define-prim (##length list)
+    (##declare (not interrupts-enabled))
+    ;; Note: delegates >64-element, improper, promise, or circular lists to the
+    ;; interruptible slow path while keeping short proper lists zero-poll and
+    ;; zero-frame-spill (fixnum tag distinguishes fast count from slow fallback).
+    (if (##fixnum? list)
+        (##length-prim-slow list)
+        (let ((r (##c-code
+                  "___SCMOBJ x = ___ARG1;
+                   int64_t n = 0;
+                   while (n < 64 && ___PAIRP(x)) {
+                     x = ___CDR(x);
+                     n++;
+                   }
+                   ___RESULT = ___conc_list_len_fast_route(___NULLP(x) ? 1 : 0, n, 64)
+                               ? ___FIX((___WORD)n)
+                               : ___ARG1;"
+                  list)))
+          (if (##fixnum? r)
+              r
+              (##length-prim-slow r)))))
+
+  (define-prim (length list)
+    (##declare (not interrupts-enabled))
+    ;; Note: delegates >64-element, improper, promise, or circular lists to the
+    ;; interruptible checked slow path while keeping short proper lists zero-poll
+    ;; and zero-frame-spill (fixnum tag distinguishes fast count from slow fallback).
+    (if (##fixnum? list)
+        (##length-public-slow list)
+        (let ((r (##c-code
+                  "___SCMOBJ x = ___ARG1;
+                   int64_t n = 0;
+                   while (n < 64 && ___PAIRP(x)) {
+                     x = ___CDR(x);
+                     n++;
+                   }
+                   ___RESULT = ___conc_list_len_fast_route(___NULLP(x) ? 1 : 0, n, 64)
+                               ? ___FIX((___WORD)n)
+                               : ___ARG1;"
+                  list)))
+          (if (##fixnum? r)
+              r
+              (##length-public-slow r))))))
+
+ (else
+  (define-primitive (length (list proper-list))
+
+    ;; Note: this code enters an infinite loop when given a circular list
+
+    (##length-prim-slow list))
+
+  (define-procedure (length (list proper-list))
+
+    ;; Note: this code enters an infinite loop when given a circular list
+
+    (##length-public-slow list))))
 
 (define-prim&proc (length+ (clist proper-or-circular-list))
 

@@ -391,14 +391,16 @@
            (##thread-schedule-with-acquired-processor!)))))
 
 
-(define-prim (##mutex-unlock-out-of-line! mutex first-thread)
+(define-prim (##mutex-unlock-toq-remove! thread)
+  (##declare (not interrupts-enabled))
+  ;; Assumes mutex and thread low-level locks are held.
+  (macro-thread-toq-remove-if-in-toq! thread))
+
+(define-prim (##mutex-unlock-out-of-line-general! mutex first-thread)
 
   (##declare (not interrupts-enabled))
 
   ;; Assumes that the low-level lock of the mutex is acquired.
-
-  ;; There is at least one thread waiting on the mutex, and
-  ;; first-thread is the next in line to wake up.
 
   (let* ((new-owner (macro-thread-result first-thread)) ;; fetch saved new owner
          (x (macro-btq-owner mutex)) ;; get current owner if any
@@ -481,6 +483,44 @@
     (macro-unlock-mutex! mutex)
 
     (##void)))
+
+(define-prim (##mutex-unlock-out-of-line! mutex first-thread)
+
+  (##declare (not interrupts-enabled))
+
+  ;; Assumes that the low-level lock of the mutex is acquired.
+
+  ;; There is at least one thread waiting on the mutex, and
+  ;; first-thread is the next in line to wake up.
+
+  (if (##c-code
+       "___RESULT = (___conc_mutex_unlock_handoff_kind(
+                       (___ARG1 != ___FAL) ? 1 : 0,
+                       ___SYMBOLP(___ARG2) ? 0 : 1,
+                       0) == 0u) ? ___TRU : ___FAL;"
+       (macro-thread-result first-thread)
+       (macro-btq-owner mutex))
+      (begin
+        ;; Fast anonymous handoff (mailbox / unowned mutex): lock only
+        ;; first-thread, check timeout-queue membership while locked, unlink
+        ;; mutex directly to not-owned, and enqueue waiter locally.
+        (macro-lock-thread! first-thread)
+        (if (##c-code
+             "___RESULT = (___conc_mutex_unlock_handoff_kind(
+                             0, 0,
+                             (___ARG1 != ___FAL) ? 1 : 0) != 0u) ? ___TRU : ___FAL;"
+             (macro-toq-parent first-thread))
+            (##mutex-unlock-toq-remove! first-thread))
+        (##thread-btq-remove! first-thread)
+        (macro-btq-unlink! mutex (macro-mutex-state-not-owned))
+        (macro-thread-resume-thunk-set!
+         first-thread
+         ##thread-locked-mutex-action!)
+        (macro-add-thread-to-run-queue-of-current-processor-preferably! first-thread)
+        (macro-unlock-thread! first-thread)
+        (macro-unlock-mutex! mutex)
+        (##void))
+      (##mutex-unlock-out-of-line-general! mutex first-thread)))
 
 (define-prim (##mutex-signal! mutex thread abandoned?)
 

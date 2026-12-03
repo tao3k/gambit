@@ -142,6 +142,12 @@ FRONT_SOURCES = _front/options-and-driver.scm \
   _front/gen-expr-and-cond.scm \
   _front/join-and-branch.scm \
   _front/gen-call-let-fut.scm
+PTREE1_SOURCES = _ptree1/adt-and-utils.scm \
+  _ptree1/normalize-and-top.scm \
+  _ptree1/pt-core-and-lambda.scm \
+  _ptree1/pt-body-and-control.scm \
+  _ptree1/syntax-predicates-and-bindings.scm \
+  _ptree1/declarations-and-macros.scm
 PTREE2_SOURCES = _ptree2/expand-prims-and-clone.scm \
   _ptree2/analyze-and-copy.scm \
   _ptree2/beta-reduce.scm \
@@ -253,7 +259,7 @@ MODULES_SCM = $(LIBRARY_MODULES_SCM) $(EXECUTABLE_MODULES_SCM)
 MODULES_C = $(LIBRARY_MODULES_C) $(EXECUTABLE_MODULES_C)
 OBJECTS = $(LIBRARY_OBJECTS) $(EXECUTABLE_OBJECTS)
 
-RCFILES = makefile.in fixnum.scm generic.scm igsc.scm $(MODULES_SCM) $(T_C_1_SOURCES) $(T_C_2_SOURCES) $(PRIMS_SOURCES) $(FRONT_SOURCES) $(PTREE2_SOURCES) \
+RCFILES = makefile.in fixnum.scm generic.scm igsc.scm $(MODULES_SCM) $(T_C_1_SOURCES) $(T_C_2_SOURCES) $(PRIMS_SOURCES) $(FRONT_SOURCES) $(PTREE1_SOURCES) $(PTREE2_SOURCES) \
 $(LIBRARIES_SCM) _envadt.scm _gvmadt.scm _ptreeadt.scm _sourceadt.scm \
 _univadt.scm _cpuadt.scm runtests.scm _t-x86.scm _gscdebug.scm
 
@@ -346,6 +352,8 @@ _t-c-1.c: $(T_C_1_SOURCES)
 _t-c-2.c: $(T_C_2_SOURCES)
 _prims.c: $(PRIMS_SOURCES)
 _front.c: $(FRONT_SOURCES)
+_ptree1.c: $(PTREE1_SOURCES)
+
 _ptree2.c: $(PTREE2_SOURCES)
 
 .c@obj@:

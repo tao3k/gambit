@@ -609,6 +609,20 @@ static inline void amp_drain_reclaimed_still_locked
 }
 #define ___STILL_HANDLE ___STILL_BODY
 #define ___STILL_BODY (5+1)/************/
+#if defined(__STDC_VERSION__) && __STDC_VERSION__ >= 201112L
+_Static_assert(___CONC_STILL_LENGTH == ___STILL_LENGTH,
+               "___CONC_STILL_LENGTH must match ___STILL_LENGTH");
+_Static_assert(___CONC_STILL_DIRTY == ___STILL_DIRTY,
+               "___CONC_STILL_DIRTY must match ___STILL_DIRTY");
+_Static_assert(___CONC_STILL_BODY == ___STILL_BODY,
+               "___CONC_STILL_BODY must match ___STILL_BODY");
+_Static_assert(___CONC_STILL_FLAG_DIRTY == (uint64_t)___STILL_FLAG_DIRTY,
+               "___CONC_STILL_FLAG_DIRTY must match ___STILL_FLAG_DIRTY");
+_Static_assert(___CONC_STILL_FLAG_YOUNG == (uint64_t)___STILL_FLAG_YOUNG,
+               "___CONC_STILL_FLAG_YOUNG must match ___STILL_FLAG_YOUNG");
+_Static_assert(___CONC_STILL_FLAG_CARD_MAP == (uint64_t)___STILL_FLAG_CARD_MAP,
+               "___CONC_STILL_FLAG_CARD_MAP must match ___STILL_FLAG_CARD_MAP");
+#endif
 #endif
 #define ___STILL_HEADER (___STILL_BODY-1)
 
@@ -636,9 +650,9 @@ static inline ___SIZE_TS still_card_bitmap_words_for_payload(___SIZE_TS payload_
 
 static inline ___SIZE_TS still_card_bitmap_words(const ___WORD *base)
 {
-  const ___SIZE_TS k = ___CAST(___SIZE_TS, ___GC_CARD_WORDS) * ___WORD_WIDTH;
-  ___SIZE_TS total = base[___STILL_LENGTH] - ___STILL_BODY;
-  return (total + k - 1) / (k + 1);
+  const uint64_t k = ___CAST(uint64_t, ___GC_CARD_WORDS) * ___CAST(uint64_t, ___WORD_WIDTH);
+  uint64_t total = ___CAST(uint64_t, base[___STILL_LENGTH] - ___STILL_BODY);
+  return ___CAST(___SIZE_TS, ___conc_still_card_bitmap_words(total, k));
 }
 
 static inline ___SIZE_TS still_card_payload_cap(const ___WORD *base)

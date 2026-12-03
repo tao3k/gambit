@@ -663,6 +663,7 @@
         (##fail-check-exact-integer 2 number->string n r))))
 
 (define-prim (number->string n #!optional (r (macro-absent-obj)))
+  (##declare (not interrupts-enabled))
   (macro-force-vars (n r)
     (if (and (##eq? r (macro-absent-obj))
              (##fixnum? n))

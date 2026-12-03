@@ -13,7 +13,9 @@
   ;; foreign functions use the outlined C interface and own no host labels.
   (c-declare "#include \"mem.h\"
 #include \"conc_primitives.h\"
-#if (defined(__STDC_VERSION__) && __STDC_VERSION__ >= 199901L) || defined(__GNUC__) || defined(__clang__)
+#if defined(__GNUC__) || defined(__clang__)
+static inline __attribute__((always_inline)) void ___num_format_fixnum_dec(___WORD *body, unsigned int len, uint64_t u, unsigned int sign_ch)
+#elif defined(__STDC_VERSION__) && __STDC_VERSION__ >= 199901L
 static inline void ___num_format_fixnum_dec(___WORD *body, unsigned int len, uint64_t u, unsigned int sign_ch)
 #else
 static void ___num_format_fixnum_dec(___WORD *body, unsigned int len, uint64_t u, unsigned int sign_ch)

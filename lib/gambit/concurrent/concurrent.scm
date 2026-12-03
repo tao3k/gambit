@@ -1979,7 +1979,43 @@ static ___CONC_NOINLINE void ct_fixnum_fill_nonnursery
                       ___CAST(uintptr_t, ___GC_CARD_WORDS) * ___WS,
                       ___CAST(uintptr_t, ___ps->mem.wb_young_lo_),
                       ___CAST(uintptr_t, ___ps->mem.wb_young_span_)))) {
-                  ___RESULT = ___FIX(idx);
+                  ___WORD bhead = ___WORD_LOAD_RELAXED(&bvec[-1]);
+                  if (___EXPECT_TRUE(___HD_TYP(bhead) == ___STILL)) {
+                    ___WORD *sbase = bvec - ___CONC_STILL_BODY;
+                    uint64_t sflags =
+                      (uint64_t)___CAST(___UWORD, ___WORD_LOAD_RELAXED(&sbase[___CONC_STILL_DIRTY]));
+                    uint64_t cword = UINT64_C(0);
+                    unsigned int cbit = 0u;
+                    int card_in_bounds = 1;
+                    if ((sflags & ___CONC_STILL_FLAG_CARD_MAP) != UINT64_C(0)) {
+                      uint64_t slen = (uint64_t)___CAST(___UWORD, sbase[___CONC_STILL_LENGTH]);
+                      uint64_t bwords = ___conc_still_card_bitmap_words(
+                        slen - (uint64_t)___CONC_STILL_BODY,
+                        (uint64_t)___GC_CARD_WORDS * (uint64_t)___WORD_WIDTH);
+                      uint64_t pcap = (slen - (uint64_t)___CONC_STILL_BODY) - bwords;
+                      if (___EXPECT_TRUE((uint64_t)idx < pcap)) {
+                        unsigned int ci = (unsigned int)((uint64_t)idx >> ___GC_CARD_SHIFT_WORDS);
+                        unsigned int wi = ci / ___WORD_WIDTH;
+                        cbit = ci & (___WORD_WIDTH - 1u);
+                        ___VOLATILE ___WORD *scards =
+                          ___CAST(___VOLATILE ___WORD *, sbase + slen - bwords);
+                        cword = (uint64_t)___CAST(___UWORD, ___WORD_LOAD_RELAXED(&scards[wi]));
+                      } else {
+                        card_in_bounds = 0;
+                      }
+                    }
+                    if (___EXPECT_TRUE(card_in_bounds &&
+                        ___conc_still_wb_already_dirty(
+                          (___ps->mem.local_young_escaped_ != 0),
+                          (___ps->mem.local_still_escaped_ != 0),
+                          sflags, cword, cbit))) {
+                      ___RESULT = ___TRU;
+                    } else {
+                      ___RESULT = ___FIX(idx);
+                    }
+                  } else {
+                    ___RESULT = ___FIX(idx);
+                  }
                 } else {
                   ___RESULT = ___TRU;
                 }

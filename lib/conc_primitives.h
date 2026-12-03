@@ -37,6 +37,12 @@
 #  endif
 #endif
 
+#if !defined(___CONC_STANDALONE_MODEL) && (defined(__GNUC__) || defined(__clang__))
+#  define ___CONC_ALWAYS_INLINE static inline __attribute__((always_inline))
+#else
+#  define ___CONC_ALWAYS_INLINE static inline
+#endif
+
 /* ---------------------------------------------------------------------------
  * 1. 3-State Futex Mutex (0 = unlocked, 1 = locked uncontended, 2 = contended)
  *    and Generation + Bit-0 Waiter-Bit Futex Condition Variable.
@@ -320,14 +326,45 @@ static inline const uint8_t *___conc_dec_pairs_table(void)
   return pairs;
 }
 
+/* Exact division-free reciprocal u / 100 for all u < 10000 (exact up to 43698):
+ * eliminates 64-bit udiv latency on 3- and 4-digit decimal fixnum formatting. */
+___CONC_ALWAYS_INLINE uint32_t ___conc_u32_div100_fast(uint32_t u)
+{
+  return (u * 5243u) >> 19u;
+}
+
 /* Direct backwards base-10 formatting into destination string bodies (zero
  * intermediate stack buffer and zero secondary copy loop). Precondition:
  * len == ___conc_u64_digits10(u) + (sign_ch != 0u ? 1u : 0u). Returns 0u. */
-static inline unsigned int ___conc_format_u64_dec_u32(
+___CONC_ALWAYS_INLINE unsigned int ___conc_format_u64_dec_u32(
     uint32_t *dst, unsigned int len, uint64_t u, uint32_t sign_ch)
 {
   const uint8_t *pairs = ___conc_dec_pairs_table();
   unsigned int pos = len;
+  if (___CONC_LIKELY(u < UINT64_C(10000)))
+    {
+      uint32_t v = (uint32_t)u;
+      if (v >= 100u)
+        {
+          uint32_t q = ___conc_u32_div100_fast(v);
+          uint32_t r = v - q * 100u;
+          pos -= 2u;
+          dst[pos] = (uint32_t)pairs[r * 2u];
+          dst[pos + 1u] = (uint32_t)pairs[r * 2u + 1u];
+          v = q;
+        }
+      if (v >= 10u)
+        {
+          pos -= 2u;
+          dst[pos] = (uint32_t)pairs[v * 2u];
+          dst[pos + 1u] = (uint32_t)pairs[v * 2u + 1u];
+        }
+      else
+        dst[--pos] = (uint32_t)('0' + v);
+      if (sign_ch != 0u)
+        dst[--pos] = sign_ch;
+      return pos;
+    }
   while (u >= UINT64_C(100))
     {
       uint64_t q = u / UINT64_C(100);
@@ -351,11 +388,35 @@ static inline unsigned int ___conc_format_u64_dec_u32(
   return pos;
 }
 
-static inline unsigned int ___conc_format_u64_dec_u16(
+___CONC_ALWAYS_INLINE unsigned int ___conc_format_u64_dec_u16(
     uint16_t *dst, unsigned int len, uint64_t u, uint16_t sign_ch)
 {
   const uint8_t *pairs = ___conc_dec_pairs_table();
   unsigned int pos = len;
+  if (___CONC_LIKELY(u < UINT64_C(10000)))
+    {
+      uint32_t v = (uint32_t)u;
+      if (v >= 100u)
+        {
+          uint32_t q = ___conc_u32_div100_fast(v);
+          uint32_t r = v - q * 100u;
+          pos -= 2u;
+          dst[pos] = (uint16_t)pairs[r * 2u];
+          dst[pos + 1u] = (uint16_t)pairs[r * 2u + 1u];
+          v = q;
+        }
+      if (v >= 10u)
+        {
+          pos -= 2u;
+          dst[pos] = (uint16_t)pairs[v * 2u];
+          dst[pos + 1u] = (uint16_t)pairs[v * 2u + 1u];
+        }
+      else
+        dst[--pos] = (uint16_t)('0' + v);
+      if (sign_ch != 0u)
+        dst[--pos] = sign_ch;
+      return pos;
+    }
   while (u >= UINT64_C(100))
     {
       uint64_t q = u / UINT64_C(100);
@@ -379,11 +440,35 @@ static inline unsigned int ___conc_format_u64_dec_u16(
   return pos;
 }
 
-static inline unsigned int ___conc_format_u64_dec_u8(
+___CONC_ALWAYS_INLINE unsigned int ___conc_format_u64_dec_u8(
     uint8_t *dst, unsigned int len, uint64_t u, uint8_t sign_ch)
 {
   const uint8_t *pairs = ___conc_dec_pairs_table();
   unsigned int pos = len;
+  if (___CONC_LIKELY(u < UINT64_C(10000)))
+    {
+      uint32_t v = (uint32_t)u;
+      if (v >= 100u)
+        {
+          uint32_t q = ___conc_u32_div100_fast(v);
+          uint32_t r = v - q * 100u;
+          pos -= 2u;
+          dst[pos] = pairs[r * 2u];
+          dst[pos + 1u] = pairs[r * 2u + 1u];
+          v = q;
+        }
+      if (v >= 10u)
+        {
+          pos -= 2u;
+          dst[pos] = pairs[v * 2u];
+          dst[pos + 1u] = pairs[v * 2u + 1u];
+        }
+      else
+        dst[--pos] = (uint8_t)('0' + v);
+      if (sign_ch != 0u)
+        dst[--pos] = sign_ch;
+      return pos;
+    }
   while (u >= UINT64_C(100))
     {
       uint64_t q = u / UINT64_C(100);
@@ -830,6 +915,80 @@ static inline unsigned int ___conc_mailbox_unlock_kind(
   if (is_thread_owner != 0)
     return 2u;
   return 0u;
+}
+
+/* ---------------------------------------------------------------------------
+ * 10. Multi-Card Still Write-Barrier Already-Dirty Filter, Bounded List-Length
+ *     Fast Route, & Contended Anonymous Mutex-Unlock Handoff Classifier
+ *     Shared by concurrent.scm, _mem/generational.inc, list.scm, _thread, CBMC.
+ * --------------------------------------------------------------------------- */
+
+#define ___CONC_STILL_LENGTH        2
+#define ___CONC_STILL_DIRTY         4
+#define ___CONC_STILL_BODY          6
+#define ___CONC_STILL_FLAG_DIRTY    UINT64_C(1)
+#define ___CONC_STILL_FLAG_YOUNG    UINT64_C(2)
+#define ___CONC_STILL_FLAG_CARD_MAP UINT64_C(32)
+
+/* Exact bijective trailing card-bitmap word count for pointer-array still
+ * objects: given L = base[___STILL_LENGTH] - ___STILL_BODY = orig_payload + b
+ * and K = ___GC_CARD_WORDS * ___WORD_WIDTH, returns b = (L + K - 1) / (K + 1). */
+___CONC_ALWAYS_INLINE uint64_t ___conc_still_card_bitmap_words(
+    uint64_t still_len_minus_body,
+    uint64_t cards_per_word_span)
+{
+  if (cards_per_word_span == UINT64_C(0))
+    return UINT64_C(0);
+  return (still_len_minus_body + cards_per_word_span - UINT64_C(1)) /
+         (cards_per_word_span + UINT64_C(1));
+}
+
+/* Exact already-dirty still-object write-barrier fast-exit predicate:
+ * returns 1 iff this processor has already latched both local young & still
+ * escape flags and either the still object is young, or it is already marked
+ * dirty and (lacks a card map or its target card bit is already set).
+ * Never mutates wb_young_lo_ / wb_young_span_, preserving full SATB isolation. */
+___CONC_ALWAYS_INLINE int ___conc_still_wb_already_dirty(
+    int local_young_esc,
+    int local_still_esc,
+    uint64_t still_flags,
+    uint64_t card_word,
+    unsigned int card_bit_idx)
+{
+  if (local_young_esc == 0 || local_still_esc == 0)
+    return 0;
+  if ((still_flags & ___CONC_STILL_FLAG_YOUNG) != UINT64_C(0))
+    return 1;
+  if ((still_flags & ___CONC_STILL_FLAG_DIRTY) == UINT64_C(0))
+    return 0;
+  if ((still_flags & ___CONC_STILL_FLAG_CARD_MAP) == UINT64_C(0))
+    return 1;
+  if (card_bit_idx >= 64u)
+    return 0;
+  return ((card_word >> card_bit_idx) & UINT64_C(1)) != UINT64_C(0) ? 1 : 0;
+}
+
+/* Bounded fast-path admission for list length: returns 1 iff the inline
+ * pointer-chasing scan reached the empty list (`is_null != 0`) within
+ * `max_steps`, else 0 to delegate long/improper/promise/cyclic lists to the
+ * interruptible checked slow host. */
+___CONC_ALWAYS_INLINE int ___conc_list_len_fast_route(
+    int is_null,
+    int64_t steps,
+    int64_t max_steps)
+{
+  return (is_null != 0 && steps >= 0 && steps <= max_steps) ? 1 : 0;
+}
+
+/* Contended mutex-unlock waiter handoff classifier:
+ *   0 = fast anonymous non-timed handoff (no new_owner, no cur_owner, not in toq)
+ *   1 = general handoff (thread owner, explicit new_owner, or timeout-queue waiter) */
+___CONC_ALWAYS_INLINE unsigned int ___conc_mutex_unlock_handoff_kind(
+    int has_new_owner,
+    int has_cur_owner,
+    int in_toq)
+{
+  return (has_new_owner == 0 && has_cur_owner == 0 && in_toq == 0) ? 0u : 1u;
 }
 
 #endif /* ___CONC_PRIMITIVES_H */
