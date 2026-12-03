@@ -602,6 +602,9 @@
                        ___WORD_STORE_RELAXED(&___ctx_f[16], ___next_fk);
                        ___out_code = 6;
                      }
+                   } else if (___lifo == ___FAL && ___dq_empty) {
+                     /* Both lifo and dq are empty: graft directly to %worker-dispatch (skip redundant %sched-switch-next!) */
+                     ___out_code = 7;
                    }
                  }
                }
@@ -800,6 +803,8 @@
   (##declare (not interrupts-enabled))
   (let ((fast-rc (%io-park-edge-and-pop-c! ctx ior raw-k fd-dir seen-gen closed-atom)))
     (cond
+      ((fx= fast-rc 7)
+       (##continuation-graft-no-winding (%wctx-sched-k ctx) %worker-dispatch ctx 0))
       ((fx= fast-rc 1)
        (##continuation-graft-no-winding (%wctx-sched-k ctx) %sched-switch-next! ctx))
       ((fx= fast-rc 6)
@@ -907,13 +912,14 @@
 (define (%io-wait-fd-edge! sched fd write? seen-gen deadline #!optional (closed-atom #f))
   (let ((ior (%sched-ensure-io-reactor! sched)))
     (if deadline
-        (let ((rem (- deadline (real-time))))
-          (if (<= rem 0.0)
-              #f
-              (eq? (##continuation-capture
-                    %io-park-edge-timeout-cont!
-                    ior (vector fd write? seen-gen deadline closed-atom))
-                   #t)))
+        (if (if (fixnum? deadline)
+                (fx<= (fx- deadline (%timer-now-us)) 0)
+                (<= (- deadline (real-time)) 0.0))
+            #f
+            (eq? (##continuation-capture
+                  %io-park-edge-timeout-cont!
+                  ior (vector fd write? seen-gen deadline closed-atom))
+                 #t))
         (let* ((ctx (%carrier-wctx))
                (fd-dir (fxior (fxarithmetic-shift-left fd 1) (if write? 1 0))))
           (if (and (%worker-ctx? ctx) (not (%wctx-fk-pool ctx)))
@@ -929,12 +935,13 @@
          (sched (%wctx-sched ctx))
          (ior (%sched-ensure-io-reactor! sched)))
     (if deadline
-        (let ((rem (- deadline (real-time))))
-          (if (<= rem 0.0)
-              #f
-              (let ((r (##continuation-capture
-                        %io-park-timeout-cont! ior (vector fd write? deadline closed-atom))))
-                (eq? r #t))))
+        (if (if (fixnum? deadline)
+                (fx<= (fx- deadline (%timer-now-us)) 0)
+                (<= (- deadline (real-time)) 0.0))
+            #f
+            (let ((r (##continuation-capture
+                      %io-park-timeout-cont! ior (vector fd write? deadline closed-atom))))
+              (eq? r #t)))
         (eq? (##continuation-capture %io-park-cont! ior (vector fd write? closed-atom)) #t))))
 
 ;;;============================================================================

@@ -112,6 +112,15 @@
     ptr-vec wid)
    -1))
 
+(define (%io-c-acquire-or-poll-driver! ptr-vec wid buf)
+  (macro-if-c-compiled
+   (##c-code
+    "fiber_io_reactor_t *___r = (fiber_io_reactor_t *)(uintptr_t)(___CAST(___U64*, ___BODY_AS(___ARG1, ___tU64VECTOR)))[0];
+     ___S32 *___b = ___CAST(___S32*, ___BODY_AS(___ARG3, ___tS32VECTOR));
+     ___RESULT = ___FIX(fiber_io_reactor_acquire_or_poll(___r, ___INT(___ARG2), ___b, ___b + FIBER_IO_EVENT_BATCH, FIBER_IO_EVENT_BATCH));"
+    ptr-vec wid buf)
+   0))
+
 (define (%io-c-abort-driver! ptr-vec shard-idx)
   (macro-if-c-compiled
    (##c-code

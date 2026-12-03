@@ -63,7 +63,7 @@ typedef struct {
   uint32_t w_gen;
   uint8_t  has_waiter; /* bit 0: read waiter/select, bit 1: write waiter/select */
   uint8_t  armed;      /* bit 0: read EV_CLEAR armed, bit 1: write EV_CLEAR armed */
-  uint8_t  pad[2];
+  uint8_t  pad[118];   /* 128B cache-line isolation across adjacent FDs */
 } fiber_io_fd_state_t;
 
 typedef struct {
@@ -375,6 +375,87 @@ static int fiber_io_reactor_try_acquire_shard(fiber_io_reactor_t *r, int wid) {
     }
   }
   return -1;
+}
+
+/* Pre-park shard acquire with opportunistic non-blocking kevent(0)/epoll_wait(0):
+ *   > 0 : harvested `rc` ready events directly into out_fds/out_masks, lease released (0 blocking FFI!)
+ *   < 0 : no events ready; published driver_sleeping=1 (SEQ_CST) on shard `si = (-rc) - 1`
+ *  == 0 : no armed shard available (all locked or unarmed) */
+static int fiber_io_reactor_acquire_or_poll(fiber_io_reactor_t *r, int wid,
+                                            int32_t *out_fds, int32_t *out_masks, int max_n) {
+  if (!r || max_n <= 0 || __atomic_load_n(&r->stop, __ATOMIC_ACQUIRE) != 0) return 0;
+  if (max_n > FIBER_IO_EVENT_BATCH) max_n = FIBER_IO_EVENT_BATCH;
+  int ns = r->num_shards;
+  int home = (ns <= 1) ? 0 : (int)((unsigned int)wid % (unsigned int)ns);
+  for (int k = 0; k < ns; k++) {
+    int si = (home + k) % ns;
+    fiber_io_shard_t *sh = &r->shards[si];
+    if (__atomic_load_n(&sh->has_armed, __ATOMIC_ACQUIRE) == 0u) continue;
+    if (__atomic_load_n(&sh->driver_locked, __ATOMIC_RELAXED) != 0u) continue;
+    uint32_t expected = 0u;
+    if (!__atomic_compare_exchange_n(&sh->driver_locked, &expected, 1u, 0, __ATOMIC_SEQ_CST, __ATOMIC_RELAXED)) {
+      continue;
+    }
+    int n = 0;
+#ifdef FIBER_IO_KQUEUE
+    struct kevent evs[FIBER_IO_EVENT_BATCH];
+    struct timespec zts;
+    zts.tv_sec = 0;
+    zts.tv_nsec = 0;
+    int nev = kevent(sh->poll_fd, NULL, 0, evs, max_n, &zts);
+    for (int i = 0; i < nev; i++) {
+#ifdef EVFILT_USER
+      if (evs[i].filter == EVFILT_USER) continue;
+#endif
+      int fd = (int)evs[i].ident;
+      if (sh->wake_r >= 0 && fd == sh->wake_r) {
+        char drain_buf[64];
+        while (read(sh->wake_r, drain_buf, sizeof(drain_buf)) > 0) {}
+        continue;
+      }
+      int m = 0;
+      if (evs[i].filter == EVFILT_READ) m = 1;
+      else if (evs[i].filter == EVFILT_WRITE) m = 2;
+      if (m) {
+        m = fiber_io_slab_bump_and_filter(r, fd, m);
+        if (m && n < max_n) {
+          out_fds[n] = (int32_t)fd;
+          out_masks[n] = (int32_t)m;
+          n++;
+        }
+      }
+    }
+#elif defined(FIBER_IO_EPOLL)
+    struct epoll_event evs[FIBER_IO_EVENT_BATCH];
+    int nev = epoll_wait(sh->poll_fd, evs, max_n, 0);
+    for (int i = 0; i < nev; i++) {
+      int fd = evs[i].data.fd;
+      if (fd == sh->wake_r) {
+        char drain_buf[64];
+        while (read(sh->wake_r, drain_buf, sizeof(drain_buf)) > 0) {}
+        continue;
+      }
+      int m = 0;
+      if (evs[i].events & (EPOLLIN | EPOLLHUP | EPOLLERR)) m |= 1;
+      if (evs[i].events & (EPOLLOUT | EPOLLHUP | EPOLLERR)) m |= 2;
+      if (m) {
+        m = fiber_io_slab_bump_and_filter(r, fd, m);
+        if (m && n < max_n) {
+          out_fds[n] = (int32_t)fd;
+          out_masks[n] = (int32_t)m;
+          n++;
+        }
+      }
+    }
+#endif
+    if (n > 0) {
+      __atomic_store_n(&sh->driver_locked, 0u, __ATOMIC_RELEASE);
+      return n;
+    }
+    __atomic_store_n(&sh->driver_sleeping, 1u, __ATOMIC_SEQ_CST);
+    return -(si + 1);
+  }
+  return 0;
 }
 
 /* Blocking per-shard wait called inside ___BEGIN_BLOCKING_FFI when a carrier parks */

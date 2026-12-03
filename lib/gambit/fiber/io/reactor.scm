@@ -319,73 +319,222 @@
             (if (pair? woken-sel) (%wake-select-list! woken-sel))
             woken)))))
 
+;; Fused single-C-call batch event dispatch over `buf[0..nev)` / `buf[BATCH..BATCH+nev)`.
+;; Dispatches all fast-path r-fast/w-fast single waiters in one tight C loop
+;; (amortizing pointer reloads and Scheme<->C crossings) and compacts any slow,
+;; select, or contended events in-place into `buf[0..slow_n)`.
+;; Returns packed fixnum `(woken << 10) | slow_n` (`0 <= slow_n <= 128 < 1024`).
+(define (%io-dispatch-batch-fast-c! ior ctx buf nev)
+  (macro-if-c-compiled
+   (##c-code
+    "___WORD *___ior_f = ___BODY_AS(___ARG1, ___tSTRUCTURE);
+     ___WORD *___ctx_f = ___BODY_AS(___ARG2, ___tSTRUCTURE);
+     ___S32 *___b = ___CAST(___S32*, ___BODY_AS(___ARG3, ___tS32VECTOR));
+     int ___nev = ___INT(___ARG4);
+     ___WORD *___stripes = ___BODY_AS(___ior_f[3], ___tVECTOR);
+     ___WORD *___chunks  = ___BODY_AS(___ior_f[4], ___tVECTOR);
+     fiber_io_reactor_t *___r = (fiber_io_reactor_t *)(uintptr_t)(___CAST(___U64*, ___BODY_AS(___ior_f[1], ___tU64VECTOR)))[0];
+     ___SCMOBJ ___sched = ___ctx_f[1];
+     ___WORD *___dq_f = ___BODY_AS(___ctx_f[3], ___tSTRUCTURE);
+     ___VOLATILE ___WORD *___dh_p = ___CAST(___VOLATILE ___WORD*, ___BODY_AS(___dq_f[2], ___tVECTOR));
+     ___VOLATILE ___WORD *___dt_p = ___CAST(___VOLATILE ___WORD*, ___BODY_AS(___dq_f[3], ___tVECTOR));
+     ___SCMOBJ ___dq_buf  = ___dq_f[1];
+     ___SCMOBJ ___dq_nbuf = ___dq_f[4];
+     ___WORD *___dq_buf_p  = ___BODY_AS(___dq_buf, ___tVECTOR);
+     ___WORD *___dq_nbuf_p = ___BODY_AS(___dq_nbuf, ___tVECTOR);
+     int ___satb = (___ps->mem.satb_active_ != 0);
+     ___WORD ___dt = ___INT(___atomic_word_load(___dt_p, 0));
+     ___WORD ___woken = 0;
+     int ___slow_n = 0;
+     for (int ___i = 0; ___i < ___nev; ___i++) {
+       ___WORD ___fd = (___WORD)___b[___i];
+       ___WORD ___mask = (___WORD)___b[___i + FIBER_IO_EVENT_BATCH];
+       if (___fd < 0 || (___fd >> 10) >= 1024) {
+         ___b[___slow_n] = (___S32)___fd;
+         ___b[___slow_n + FIBER_IO_EVENT_BATCH] = (___S32)___mask;
+         ___slow_n++;
+         continue;
+       }
+       ___VOLATILE ___WORD *___slk = ___CAST(___VOLATILE ___WORD*, ___BODY_AS(___stripes[___fd & 63], ___tVECTOR));
+       int ___got = 0;
+       for (int ___sp = 0; ___sp < 64; ___sp++) {
+         if (___atomic_word_cas(___slk, ___FIX(0), ___FIX(1), 1) == ___FIX(0)) {
+           ___got = 1;
+           break;
+         }
+#if defined(__aarch64__)
+         __asm__ __volatile__(\"yield\");
+#elif defined(__x86_64__) || defined(__i386__)
+         __asm__ __volatile__(\"pause\");
+#endif
+       }
+       if (!___got) {
+         ___b[___slow_n] = (___S32)___fd;
+         ___b[___slow_n + FIBER_IO_EVENT_BATCH] = (___S32)___mask;
+         ___slow_n++;
+         continue;
+       }
+       ___SCMOBJ ___chunk = ___gc_atomic_slot_load(___chunks + (___fd >> 10), 1);
+       ___SCMOBJ ___slot = (___chunk != ___FAL)
+                           ? ___BODY_AS(___chunk, ___tVECTOR)[___fd & 1023]
+                           : ___FAL;
+       if (___slot == ___FAL) {
+         fiber_io_fd_state_t *___st = fiber_io_fd_state_get(___r, (int)___fd, 0);
+         if (___st) {
+           __atomic_fetch_and(&___st->has_waiter, (uint8_t)(~(___mask & 3)), __ATOMIC_SEQ_CST);
+         }
+         ___atomic_word_store(___slk, ___FIX(0), 2);
+         continue;
+       }
+       ___WORD *___sf = ___BODY_AS(___slot, ___tVECTOR);
+       int ___slow = 0;
+       if ((___mask & 1) && (___sf[0] != ___NUL || ___sf[2] != ___NUL || ___sf[8] != ___FAL)) ___slow = 1;
+       if ((___mask & 2) && (___sf[1] != ___NUL || ___sf[3] != ___NUL)) ___slow = 1;
+       ___SCMOBJ ___rf = (___mask & 1) ? ___sf[6] : ___FAL;
+       ___SCMOBJ ___wf = (___mask & 2) ? ___sf[7] : ___FAL;
+       if (!___slow) {
+         if (___rf != ___FAL && ___BODY_AS(___rf, ___tSTRUCTURE)[5] != ___sched) ___slow = 1;
+         if (___wf != ___FAL && ___BODY_AS(___wf, ___tSTRUCTURE)[5] != ___sched) ___slow = 1;
+       }
+       if (!___slow && (___rf != ___FAL || ___wf != ___FAL)) {
+         ___WORD ___dh = ___INT(___atomic_word_load(___dh_p, 1));
+         if ((___dt - ___dh) >= 4094) ___slow = 1;
+       }
+       if (___slow) {
+         ___atomic_word_store(___slk, ___FIX(0), 2);
+         ___b[___slow_n] = (___S32)___fd;
+         ___b[___slow_n + FIBER_IO_EVENT_BATCH] = (___S32)___mask;
+         ___slow_n++;
+         continue;
+       }
+       if (___rf != ___FAL) {
+         if (___EXPECT_FALSE(___satb)) ___GC_WRITE_BARRIER(___ps, ___slot, &___sf[6], ___FAL);
+         ___WORD_STORE_RELAXED(&___sf[6], ___FAL);
+       }
+       if (___wf != ___FAL) {
+         if (___EXPECT_FALSE(___satb)) ___GC_WRITE_BARRIER(___ps, ___slot, &___sf[7], ___FAL);
+         ___WORD_STORE_RELAXED(&___sf[7], ___FAL);
+       }
+       fiber_io_fd_state_t *___st = fiber_io_fd_state_get(___r, (int)___fd, 0);
+       if (___st) {
+         __atomic_fetch_and(&___st->has_waiter, (uint8_t)(~(___mask & 3)), __ATOMIC_SEQ_CST);
+       }
+       ___atomic_word_store(___slk, ___FIX(0), 2);
+       ___SCMOBJ ___fks[2];
+       ___fks[0] = ___rf;
+       ___fks[1] = ___wf;
+       for (int ___k = 0; ___k < 2; ___k++) {
+         ___SCMOBJ ___fk = ___fks[___k];
+         if (___fk == ___FAL) continue;
+         ___WORD *___fk_f = ___BODY_AS(___fk, ___tSTRUCTURE);
+         if (___EXPECT_FALSE(___satb)) ___GC_WRITE_BARRIER(___ps, ___fk, &___fk_f[3], ___TRU);
+         ___WORD_STORE_RELAXED(&___fk_f[3], ___TRU);
+         ___SCMOBJ ___prev = ___ctx_f[6];
+         ___SCMOBJ ___prev_n = ___ctx_f[15];
+         ___GC_WRITE_BARRIER(___ps, ___ARG2, &___ctx_f[6], ___fk);
+         ___WORD_STORE_RELAXED(&___ctx_f[6], ___fk);
+         if (___EXPECT_FALSE(___satb) && ___prev_n != ___FAL) {
+           ___GC_WRITE_BARRIER(___ps, ___ARG2, &___ctx_f[15], ___FAL);
+         }
+         ___WORD_STORE_RELAXED(&___ctx_f[15], ___FAL);
+         if (___prev != ___FAL) {
+           ___WORD ___idx = ___dt & 4095;
+           ___WORD *___s  = ___dq_buf_p + ___idx;
+           ___WORD *___ns = ___dq_nbuf_p + ___idx;
+           ___GC_WRITE_BARRIER(___ps, ___dq_buf, ___s, ___prev);
+           ___atomic_word_store(___CAST(___VOLATILE ___WORD*, ___s), ___CAST(___WORD, ___prev), 0);
+           if (___EXPECT_FALSE(___satb) || ___prev_n != ___FAL) {
+             ___GC_WRITE_BARRIER(___ps, ___dq_nbuf, ___ns, ___prev_n);
+           }
+           ___atomic_word_store(___CAST(___VOLATILE ___WORD*, ___ns), ___CAST(___WORD, ___prev_n), 0);
+           ___dt++;
+           ___atomic_word_store(___dt_p, ___FIX(___dt), 2);
+         }
+         ___woken++;
+       }
+     }
+     ___RESULT = ___FIX((___woken << 10) | ___slow_n);"
+    ior ctx buf nev)
+   nev))
+
+(define (%io-dispatch-batch! ior ctx buf nev)
+  (let* ((packed (%io-dispatch-batch-fast-c! ior ctx buf nev))
+         (woken (fxarithmetic-shift-right packed 10))
+         (slow-n (fxand packed 1023)))
+    (if (fx= slow-n 0)
+        woken
+        (let lp ((i 0) (w woken))
+          (if (fx< i slow-n)
+              (lp (fx+ i 1)
+                  (fx+ w (%io-dispatch-fd-event!
+                          ior ctx
+                          (s32vector-ref buf i)
+                          (s32vector-ref buf (fx+ i %IO-EVENT-BATCH)))))
+              w)))))
+
 ;; Cooperative in-band poll: runs trylock non-blocking kevent(0)/epoll_wait(0)
 ;; on the carrier's home shard (and optionally free sibling shards) using its
-;; private scratch s32vector. Dispatches all ready events quietly and issues
-;; an amortized batch wakeup of ceil(surplus / 4) peers (waking 1 peer for
-;; small IPC batches 1..4 to avoid thundering-herd cross-core stack contention,
-;; while scaling smoothly on large 16..32-event RPC bursts).
+;; private scratch s32vector. Dispatches all ready events in one fused C batch
+;; and issues an amortized wakeup of ceil(surplus / 4) peers.
 (define (%io-poll-ready! ior ctx scan-all?)
   (let* ((pvec (%ior-ptr-vec ior))
          (wid (%wctx-wid ctx))
          (buf (##vector-ref (%ior-poll-bufs ior) wid))
          (nev (%io-c-poll-nowait! pvec wid scan-all? buf)))
     (if (fx> nev 0)
-        (let ((was-busy? (or (%wctx-lifo ctx) (not (%dq-empty-rlx? (%wctx-dq ctx))))))
-          (let lp ((i 0) (woken 0))
-            (if (fx< i nev)
-                (lp (fx+ i 1)
-                    (fx+ woken (%io-dispatch-fd-event!
-                                ior ctx
-                                (s32vector-ref buf i)
-                                (s32vector-ref buf (fx+ i %IO-EVENT-BATCH)))))
-                (let ((surplus (if was-busy? woken (fx- woken 1))))
-                  (if (fx> surplus 0)
-                      (%parker-wake-n! (%wctx-sched ctx)
-                                       (fxarithmetic-shift-right (fx+ surplus 3) 2))))))))))
+        (let* ((was-busy? (or (%wctx-lifo ctx) (not (%dq-empty-rlx? (%wctx-dq ctx)))))
+               (woken (%io-dispatch-batch! ior ctx buf nev))
+               (surplus (if was-busy? woken (fx- woken 1))))
+          (if (fx> surplus 0)
+              (%parker-wake-n! (%wctx-sched ctx)
+                               (fxarithmetic-shift-right (fx+ surplus 3) 2)))))))
 
 ;; Sharded blocking driver park called from %worker-dispatch when a carrier
-;; goes idle. Yields to any ready green thread on the same VM processor
-;; (e.g. a caller woken from fiber-runtime-block-on/join!) BEFORE claiming a
-;; shard lease and entering blocking kevent/epoll_wait inside ___BEGIN_BLOCKING_FFI.
-;; Returns #t if work/quiescence appeared or a shard was acquired, #f if all
-;; shards are already owned (caller uses parker).
+;; goes idle. Attempts an opportunistic non-blocking kevent(0)/epoll_wait(0)
+;; under the acquired shard lease BEFORE entering blocking FFI, avoiding VM
+;; processor detach/re-attach whenever kernel events are already ready.
+;; Returns #t if work/quiescence appeared or a shard was polled/acquired, #f if
+;; all shards are already owned (caller uses parker).
 (define (%io-park-and-poll-driver! ior ctx sched)
-  (thread-yield!)
+  (if (%sched-persistent? sched) (thread-yield!))
   (if (or (%sched-check-quiescent-or-exit! sched) (%sched-any-work-visible? sched))
       #t
       (let* ((pvec (%ior-ptr-vec ior))
              (wid (%wctx-wid ctx))
-             (si (%io-c-try-acquire-driver! pvec wid)))
-        (if (fx>= si 0)
-            (if (or (%sched-check-quiescent-or-exit! sched) (%sched-any-work-visible? sched))
-                (begin
-                  (%io-c-abort-driver! pvec si)
-                  #t)
-                (let ((wait-us (%timer-earliest-wait-us sched 2000)))
-                  (if (fx= wait-us 0)
-                      (begin
-                        (%io-c-abort-driver! pvec si)
-                        (%timer-poll-all-due! sched)
-                        #t)
-                      (let* ((buf (##vector-ref (%ior-poll-bufs ior) wid))
-                             (nev (%io-c-wait-driver-ffi! (u64vector-ref pvec 0) si wait-us)))
-                        (%io-c-finish-driver! pvec si buf nev)
-                        (if (fx> nev 0)
-                            (let lp ((i 0) (woken 0))
-                              (if (fx< i nev)
-                                  (lp (fx+ i 1)
-                                      (fx+ woken (%io-dispatch-fd-event!
-                                                  ior ctx
-                                                  (s32vector-ref buf i)
-                                                  (s32vector-ref buf (fx+ i %IO-EVENT-BATCH)))))
-                                  (if (fx> woken 1)
-                                      (%parker-wake-n! sched
-                                                       (fxarithmetic-shift-right (fx+ woken 2) 2))))))
-                        (if (%sched-timer sched)
-                            (%timer-poll-all-due! sched))
-                        #t))))
-            #f))))
+             (buf (##vector-ref (%ior-poll-bufs ior) wid))
+             (rc (%io-c-acquire-or-poll-driver! pvec wid buf)))
+        (cond
+          ((fx> rc 0)
+           (let ((woken (%io-dispatch-batch! ior ctx buf rc)))
+             (if (fx> woken 1)
+                 (%parker-wake-n! sched
+                                  (fxarithmetic-shift-right (fx+ woken 2) 2))))
+           (if (%sched-timer sched)
+               (%timer-poll-all-due! sched))
+           #t)
+          ((fx< rc 0)
+           (let ((si (fx- (fx- 0 rc) 1)))
+             (if (or (%sched-check-quiescent-or-exit! sched) (%sched-any-work-visible? sched))
+                 (begin
+                   (%io-c-abort-driver! pvec si)
+                   #t)
+                 (let ((wait-us (%timer-earliest-wait-us sched 2000)))
+                   (if (fx= wait-us 0)
+                       (begin
+                         (%io-c-abort-driver! pvec si)
+                         (%timer-poll-all-due! sched)
+                         #t)
+                       (let ((nev (%io-c-wait-driver-ffi! (u64vector-ref pvec 0) si wait-us)))
+                         (%io-c-finish-driver! pvec si buf nev)
+                         (if (fx> nev 0)
+                             (let ((woken (%io-dispatch-batch! ior ctx buf nev)))
+                               (if (fx> woken 1)
+                                   (%parker-wake-n! sched
+                                                    (fxarithmetic-shift-right (fx+ woken 2) 2)))))
+                         (if (%sched-timer sched)
+                             (%timer-poll-all-due! sched))
+                         #t))))))
+          (else #f)))))
 
 (define (%sched-ensure-io-reactor! sched)
   (let ((existing (%sched-io sched)))

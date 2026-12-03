@@ -18,6 +18,7 @@
   %io-c-wait-driver-ffi!
   %io-c-driver-free?
   %io-c-try-acquire-driver!
+  %io-c-acquire-or-poll-driver!
   %io-c-abort-driver!
   %io-c-finish-driver!
   %io-c-poll-nowait!
@@ -94,6 +95,8 @@
   %io-prearm-fd-mask!
   %io-prearm-tcp-fd!
   %io-dispatch-fast-c!
+  %io-dispatch-batch-fast-c!
+  %io-dispatch-batch!
   %io-dispatch-fd-event!
   %io-poll-ready!
   %io-park-and-poll-driver!

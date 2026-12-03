@@ -687,4 +687,101 @@
     workers: w))
  '(1 4))
 
+;; 8b. Pre-park non-blocking poll, 128B FD slab isolation, direct empty-queue
+;;     edge park, mixed fast+select batch compaction, & monotonic I/O timeout
+(let ((bad (make-atomic-fxbox 0)))
+  (run-fibers
+   (lambda ()
+     ;; (a) 8 concurrent pipe ping-pong lanes x 60 rounds (exercises pre-park hit & batch dispatch)
+     (with-nursery
+      (lambda (nu)
+        (let lp ((lane 0))
+          (when (fx< lane 8)
+            (fiber-spawn
+             (lambda ()
+               (let* ((p1 (fiber-pipe))
+                      (p2 (fiber-pipe))
+                      (r1 (car p1)) (w1 (cdr p1))
+                      (r2 (car p2)) (w2 (cdr p2)))
+                 (with-finally
+                  (lambda ()
+                    (with-nursery
+                     (lambda (pn)
+                       (fiber-spawn
+                        (lambda ()
+                          (let ((b (make-u8vector 16 0)))
+                            (let rlp ((i 0))
+                              (when (fx< i 60)
+                                (if (not (fx= 16 (fiber-fd-read-exact! r1 b 0 16 2.0 'to)))
+                                    (atomic-fxbox+/fetch! bad 1))
+                                (u8vector-set! b 0 (fxand (fx+ (u8vector-ref b 0) 1) 255))
+                                (fiber-fd-write-all! w2 b 0 16 2.0 'to)
+                                (rlp (fx+ i 1))))))
+                        pn)
+                       (let ((tx (make-u8vector 16 lane))
+                             (rx (make-u8vector 16 0)))
+                         (let ilp ((i 0))
+                           (when (fx< i 60)
+                             (u8vector-set! tx 0 (fxand i 255))
+                             (fiber-fd-write-all! w1 tx 0 16 2.0 'to)
+                             (let ((k (fiber-fd-read-exact! r2 rx 0 16 2.0 'to)))
+                               (if (or (not (fx= k 16))
+                                       (not (fx= (u8vector-ref rx 0) (fxand (fx+ i 1) 255))))
+                                   (atomic-fxbox+/fetch! bad 1)))
+                             (ilp (fx+ i 1))))))))
+                  (lambda ()
+                    (fiber-fd-close! r1) (fiber-fd-close! w1)
+                    (fiber-fd-close! r2) (fiber-fd-close! w2)))))
+             nu)
+            (lp (fx+ lane 1))))))
+     ;; (b) Mixed direct r-fast + fiber-select r-sel-fast simultaneous batch compaction
+     (with-fiber-tcp-listener
+      "127.0.0.1" 0
+      (lambda (ln)
+        (let* ((port (fiber-tcp-listener-port ln))
+               (got-direct (make-atomic-fxbox 0))
+               (got-sel (make-atomic-fxbox 0))
+               (gate (make-fiber-latch 1)))
+          (with-nursery
+           (lambda (nu)
+             ;; 4 direct-read pairs + 4 select-read pairs woken together
+             (let sp ((i 0))
+               (when (fx< i 8)
+                 (let ((is-sel? (fx= (fxand i 1) 1)))
+                   (fiber-spawn
+                    (lambda ()
+                      (with-fiber-tcp-stream
+                       (fiber-tcp-connect! "127.0.0.1" port 2.0 'to)
+                       (lambda (c)
+                         (fiber-latch-wait! gate)
+                         (let ((msg (make-u8vector 8 (fx+ i 10))))
+                           (fiber-tcp-write-all! c msg 0 8 2.0 'to)))))
+                    nu)
+                   (let ((srv (fiber-tcp-accept! ln 2.0 'to)))
+                     (fiber-spawn
+                      (lambda ()
+                        (with-fiber-tcp-stream
+                         srv
+                         (lambda (s)
+                           (if is-sel?
+                               (let ((r (fiber-select (recv: s (v) v) (timeout: 2.0 'to))))
+                                 (if (and (u8vector? r) (fx> (u8vector-length r) 0)
+                                          (fx= (u8vector-ref r 0) (fx+ i 10)))
+                                     (atomic-fxbox+/fetch! got-sel 1)
+                                     (atomic-fxbox+/fetch! bad 1)))
+                               (let ((b (make-u8vector 8 0)))
+                                 (if (and (fx= 8 (fiber-tcp-read-exact! s b 0 8 2.0 'to))
+                                          (fx= (u8vector-ref b 0) (fx+ i 10)))
+                                     (atomic-fxbox+/fetch! got-direct 1)
+                                     (atomic-fxbox+/fetch! bad 1)))))))
+                      nu)))
+                 (sp (fx+ i 1))))
+             (fiber-sleep! 0.003)
+             (fiber-latch-count-down! gate 1)))
+          (test-equal 4 (atomic-fxbox-ref got-direct))
+          (test-equal 4 (atomic-fxbox-ref got-sel))))
+      64))
+   workers: (max 2 (min 8 (##current-vm-processor-count))))
+  (test-equal 0 (atomic-fxbox-ref bad)))
+
 ;;;============================================================================
