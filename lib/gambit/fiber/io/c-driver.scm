@@ -469,10 +469,8 @@ static int fiber_io_reactor_wait_owned(fiber_io_reactor_t *r, int shard_idx, uin
   struct timespec ts;
   ts.tv_sec = (time_t)(timeout_us / 1000000u);
   ts.tv_nsec = (long)((timeout_us % 1000000u) * 1000u);
-  int nev;
-  do {
-    nev = kevent(sh->poll_fd, NULL, 0, evs, FIBER_IO_EVENT_BATCH, &ts);
-  } while (nev < 0 && errno == EINTR);
+  int nev = kevent(sh->poll_fd, NULL, 0, evs, FIBER_IO_EVENT_BATCH, &ts);
+  if (nev < 0) nev = 0;
   for (int i = 0; i < nev; i++) {
 #ifdef EVFILT_USER
     if (evs[i].filter == EVFILT_USER) continue;
@@ -499,10 +497,8 @@ static int fiber_io_reactor_wait_owned(fiber_io_reactor_t *r, int shard_idx, uin
   struct epoll_event evs[FIBER_IO_EVENT_BATCH];
   int ms = (int)((timeout_us + 999u) / 1000u);
   if (ms < 1) ms = 1;
-  int nev;
-  do {
-    nev = epoll_wait(sh->poll_fd, evs, FIBER_IO_EVENT_BATCH, ms);
-  } while (nev < 0 && errno == EINTR);
+  int nev = epoll_wait(sh->poll_fd, evs, FIBER_IO_EVENT_BATCH, ms);
+  if (nev < 0) nev = 0;
   for (int i = 0; i < nev; i++) {
     int fd = evs[i].data.fd;
     if (fd == sh->wake_r) {

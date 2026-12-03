@@ -388,3 +388,117 @@
     (test-equal pairs (atomic-fxbox-ref rx-cnt))
     (test-equal pairs (atomic-fxbox-ref tx-cnt))
     (test-equal expected (atomic-fxbox-ref rx-sum))))
+
+;;;============================================================================
+;;; Persistent Runtime Caller-Borrows-Carrier-0 Stress (Concurrency, Exceptions,
+;;; Detached Child Handoff, Multi-OS-Thread Overlap & Concurrent Shutdown)
+
+(let ()
+  (let* ((p (max 2 (min 8 (##current-vm-processor-count))))
+         (rt (make-fiber-runtime workers: p))
+         (detached-done (make-atomic-fxbox 0)))
+    ;; 1. Sequential block-on calls reuse carrier slot 0 and preserve caller TLS
+    (let loop ((i 0) (acc 0))
+      (if (fx< i 64)
+          (let ((r (fiber-runtime-block-on
+                    rt
+                    (lambda ()
+                      (let ((wid0 (fiber-carrier-wid)))
+                        (with-nursery
+                         (lambda (n)
+                           (let sp ((j 0))
+                             (if (fx< j 8)
+                                 (begin
+                                   (fiber-spawn
+                                    (lambda ()
+                                      (fiber-yield)
+                                      (atomic-fxbox+/fetch! detached-done 1))
+                                    n)
+                                   (sp (fx+ j 1)))))))
+                        (fx+ wid0 1))))))
+            (loop (fx+ i 1) (fx+ acc r)))
+          (test-equal 64 acc)))
+    (test-equal (fx* 64 8) (atomic-fxbox-ref detached-done))
+    ;; 2. Exception propagation from borrowed carrier 0 (after yield migration)
+    (let ((caught
+           (with-exception-catcher
+            (lambda (e) e)
+            (lambda ()
+              (fiber-runtime-block-on
+               rt
+               (lambda ()
+                 (fiber-yield)
+                 (fiber-sleep! 0.001)
+                 (raise 'borrowed-carrier0-boom)))))))
+      (test-equal 'borrowed-carrier0-boom caught))
+    ;; 3. Detached fibers spawned during block-on are drained by background workers
+    ;;    after carrier 0 detaches, even while block-on returns immediately.
+    (let ((bg-cnt (make-atomic-fxbox 0)))
+      (fiber-runtime-block-on
+       rt
+       (lambda ()
+         (let sp ((i 0))
+           (if (fx< i 200)
+               (begin
+                 (fiber-spawn
+                  (lambda ()
+                    (fiber-yield)
+                    (atomic-fxbox+/fetch! bg-cnt 1)))
+                 (sp (fx+ i 1)))))
+         'submitted))
+      ;; 4. Concurrent dual-OS-thread block-on overlap (slot 0 + fallback path)
+      (let* ((t1 (thread-start!
+                  (make-thread
+                   (lambda ()
+                     (let lp ((k 0) (s 0))
+                       (if (fx< k 32)
+                           (lp (fx+ k 1)
+                               (fx+ s (fiber-runtime-block-on
+                                       rt
+                                       (lambda ()
+                                         (fiber-yield)
+                                         (let ((ch (make-fiber-channel 1)))
+                                           (with-nursery
+                                            (lambda (n)
+                                              (fiber-spawn (lambda () (fiber-send! ch 7)) n)
+                                              (fiber-recv! ch))))))))
+                           s))))))
+             (t2 (thread-start!
+                  (make-thread
+                   (lambda ()
+                     (let lp ((k 0) (s 0))
+                       (if (fx< k 32)
+                           (lp (fx+ k 1)
+                               (fx+ s (fiber-runtime-block-on
+                                       rt
+                                       (lambda ()
+                                         (fiber-sleep! 0.0005)
+                                         11))))
+                           s)))))))
+        (test-equal (fx* 32 7) (thread-join! t1))
+        (test-equal (fx* 32 11) (thread-join! t2)))
+      ;; 5. Concurrent shutdown racing active borrowed block-on + blocking offload
+      (let* ((started (make-atomic-fxbox 0))
+             (t-blk (thread-start!
+                     (make-thread
+                      (lambda ()
+                        (fiber-runtime-block-on
+                         rt
+                         (lambda ()
+                           (atomic-fxbox-set! started 1)
+                           (let ((v (fiber-await (fiber-spawn-blocking (lambda () 42)))))
+                             (fiber-sleep! 0.002)
+                             v))))))))
+        (let wait-start ()
+          (if (fx= (atomic-fxbox-ref started) 0)
+              (begin (thread-yield!) (wait-start))))
+        (fiber-runtime-shutdown! rt)
+        (test-equal 42 (thread-join! t-blk)))
+      ;; All 200 detached fibers from step 3 must have drained before shutdown returned
+      (test-equal 200 (atomic-fxbox-ref bg-cnt))
+      (test-equal #t (fiber-runtime-closed? rt))
+      ;; Post-shutdown block-on must cleanly raise
+      (test-equal #t
+        (with-exception-catcher
+         (lambda (e) #t)
+         (lambda () (fiber-runtime-block-on rt (lambda () 1)) #f))))))

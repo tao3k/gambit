@@ -67,7 +67,8 @@
     (%fxatom-add-acqrel! cw 1)
     (%fxatom-set-seq! (%bp-car-woken bp) 0)
     (%seq-cst-fence!)
-    (if (or (%sched-check-quiescent-or-exit! sched)
+    (if (or (%sched-caller0-done? (%carrier-wctx) sched)
+            (%sched-check-quiescent-or-exit! sched)
             (%sched-any-work-visible? sched)
             (fx= (%fxatom-load-acq (%bp-pending bp)) 0))
         (begin

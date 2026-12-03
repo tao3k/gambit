@@ -138,6 +138,10 @@
   %sched-draining
   %sched-drain-done
   %sched-ep-ref
+  %sched-caller-slot
+  %sched-caller-done
+  %sched-caller-wctx
+  %sched-caller-wctx-set!
   %scheduler
   %make-worker-ctx
   %worker-ctx?

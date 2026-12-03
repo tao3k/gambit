@@ -110,7 +110,10 @@
   (epoch-parker   %sched-epoch-parker)   ;; dedicated OS parker waking join!/block-on/shutdown waiters
   (draining       %sched-draining)       ;; fxatom (0=NORMAL, 1=DRAINING_TASKS during shutdown)
   (drain-done     %sched-drain-done)     ;; fxatom (0=PENDING, 1=ALL_TASKS_DRAINED)
-  (ep-ref         %sched-ep-ref))        ;; fxatom: bit 0=EP_DESTROYED, bits 1..=active join! ep users
+  (ep-ref         %sched-ep-ref)         ;; fxatom: bit 0=EP_DESTROYED, bits 1..=active join! ep users
+  (caller-slot    %sched-caller-slot)    ;; fxatom: 0=FREE, 1=BORROWED (carrier 0 for persistent w>=2)
+  (caller-done    %sched-caller-done)    ;; fxatom: 0=RUNNING, 1=OK, 2=ERR for borrowed block-on
+  (caller-wctx    %sched-caller-wctx %sched-caller-wctx-set!)) ;; pre-allocated wid=0 %worker-ctx or #f
 
 (define-type %worker-ctx
   id: 8B1F3A70-9C24-4D6B-A5E1-F1B000000002

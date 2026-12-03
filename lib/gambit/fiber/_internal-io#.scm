@@ -241,11 +241,14 @@
   %sched-any-work-visible?
   %ep-wake-all!
   %ep-wait!
+  %sched-caller0-done?
   %sched-check-quiescent-or-exit!
   %worker-dispatch
   %worker-loop
   %create-scheduler
   %start-scheduler-threads
+  %start-persistent-threads
+  %frt-block-on-borrowed!
   %make-fiber-runtime
   %frt-sched
   %frt-threads
