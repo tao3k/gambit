@@ -784,4 +784,110 @@
    workers: (max 2 (min 8 (##current-vm-processor-count))))
   (test-equal 0 (atomic-fxbox-ref bad)))
 
+;; 8c. Fused r-sel-fast batch dispatch, 1..4 all-TCP fiber-select-ops fused C
+;;     poll/reg/unreg fast path (hit/EOF/closed/blocking), & UDP monotonic timeout
+(let ((bad (make-atomic-fxbox 0)))
+  (run-fibers
+   (lambda ()
+     ;; (a) 4 parallel 4-stream TCP mux lanes (exercises fused r-sel-fast + tcp4 poll/reg/unreg)
+     (with-fiber-tcp-listener
+      "127.0.0.1" 0
+      (lambda (ln)
+        (let ((port (fiber-tcp-listener-port ln))
+              (done (make-atomic-fxbox 0)))
+          (with-nursery
+           (lambda (nu)
+             (let lane-lp ((lane 0))
+               (when (fx< lane 4)
+                 (fiber-spawn
+                  (lambda ()
+                    (with-nursery
+                     (lambda (wn)
+                       (let wlp ((j 0))
+                         (when (fx< j 4)
+                           (fiber-spawn
+                            (lambda ()
+                              (with-fiber-tcp-stream
+                               (fiber-tcp-connect! "127.0.0.1" port 5.0 'to)
+                               (lambda (c)
+                                 (let ((msg (make-u8vector 24 (fx+ (fx* lane 4) j))))
+                                   (let mlp ((m 0))
+                                     (when (fx< m 20)
+                                       (fiber-tcp-write-all! c msg 0 24 5.0 'to)
+                                       (if (fx= (fxand m 3) 0) (fiber-yield))
+                                       (mlp (fx+ m 1))))))))
+                            wn)
+                           (wlp (fx+ j 1)))))
+                     ))
+                  nu)
+                 (lane-lp (fx+ lane 1))))
+             ;; Accept all 16 server sockets and multiplex in 4 groups of 4 via no-timeout fiber-select-ops
+             (let acc-lp ((grp 0))
+               (when (fx< grp 4)
+                 (let* ((s0 (fiber-tcp-accept! ln 5.0 'to))
+                        (s1 (fiber-tcp-accept! ln 5.0 'to))
+                        (s2 (fiber-tcp-accept! ln 5.0 'to))
+                        (s3 (fiber-tcp-accept! ln 5.0 'to)))
+                   (fiber-spawn
+                    (lambda ()
+                      (with-finally
+                       (lambda ()
+                         (let rlp ((got 0)
+                                   (ops (list (cons 'recv s0) (cons 'recv s1)
+                                              (cons 'recv s2) (cons 'recv s3))))
+                           (if (pair? ops)
+                               (call-with-values
+                                (lambda () (fiber-select-ops ops))
+                                (lambda (idx v)
+                                  (if (eof-object? v)
+                                      (let rm ((xs ops) (k 0) (acc '()))
+                                        (if (null? xs)
+                                            (rlp got (reverse acc))
+                                            (if (fx= k idx)
+                                                (rm (cdr xs) (fx+ k 1) acc)
+                                                (rm (cdr xs) (fx+ k 1) (cons (car xs) acc)))))
+                                      (rlp (fx+ got (u8vector-length v)) ops))))
+                               (if (fx= got (fx* 4 (fx* 20 24)))
+                                   (atomic-fxbox+/fetch! done 1)
+                                   (atomic-fxbox+/fetch! bad 1)))))
+                       (lambda ()
+                         (fiber-tcp-close! s0) (fiber-tcp-close! s1)
+                         (fiber-tcp-close! s2) (fiber-tcp-close! s3))))
+                    nu))
+                 (acc-lp (fx+ grp 1))))))
+          (test-equal 4 (atomic-fxbox-ref done))))
+      128)
+     ;; (b) Already-closed TCP stream in 1-arm and 2-arm tcp4 fast path returns #!eof immediately
+     (with-fiber-tcp-listener
+      "127.0.0.1" 0
+      (lambda (ln)
+        (let* ((port (fiber-tcp-listener-port ln))
+               (c (fiber-tcp-connect! "127.0.0.1" port 2.0 'to))
+               (s (fiber-tcp-accept! ln 2.0 'to)))
+          (fiber-tcp-close! c)
+          (call-with-values
+           (lambda () (fiber-select-ops (list (cons 'recv c))))
+           (lambda (idx v)
+             (if (not (and (fx= idx 0) (eof-object? v)))
+                 (atomic-fxbox+/fetch! bad 1))))
+          (call-with-values
+           (lambda () (fiber-select-ops (list (cons 'recv s) (cons 'recv c))))
+           (lambda (idx v)
+             (if (not (and (or (fx= idx 0) (fx= idx 1)) (eof-object? v)))
+                 (atomic-fxbox+/fetch! bad 1))))
+          (fiber-tcp-close! s)))
+      16)
+     ;; (c) UDP monotonic timeout on recv-from! & connected recv!
+     (with-fiber-udp-socket
+      "127.0.0.1" 0
+      (lambda (u)
+        (let ((b (make-u8vector 16 0)))
+          (if (not (eq? 'udp-to (fiber-udp-recv-from! u b 0 16 0.005 'udp-to)))
+              (atomic-fxbox+/fetch! bad 1))
+          (fiber-udp-connect! u "127.0.0.1" (fiber-udp-socket-port u))
+          (if (not (eq? 'udp-to2 (fiber-udp-recv! u b 0 16 0.005 'udp-to2)))
+              (atomic-fxbox+/fetch! bad 1))))))
+   workers: (max 8 (##current-vm-processor-count)))
+  (test-equal 0 (atomic-fxbox-ref bad)))
+
 ;;;============================================================================

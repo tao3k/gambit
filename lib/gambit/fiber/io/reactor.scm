@@ -167,21 +167,30 @@
          } else {
            ___WORD *___sf = ___BODY_AS(___slot, ___tVECTOR);
            int ___slow = 0;
-           if ((___mask & 1) && (___sf[0] != ___NUL || ___sf[2] != ___NUL || ___sf[8] != ___FAL)) ___slow = 1;
+           if ((___mask & 1) && (___sf[0] != ___NUL || ___sf[2] != ___NUL)) ___slow = 1;
            if ((___mask & 2) && (___sf[1] != ___NUL || ___sf[3] != ___NUL)) ___slow = 1;
            ___SCMOBJ ___rf = (___mask & 1) ? ___sf[6] : ___FAL;
            ___SCMOBJ ___wf = (___mask & 2) ? ___sf[7] : ___FAL;
+           ___SCMOBJ ___rsf = (___mask & 1) ? ___sf[8] : ___FAL;
            ___SCMOBJ ___sched = ___ctx_f[1];
            if (!___slow) {
              if (___rf != ___FAL && ___BODY_AS(___rf, ___tSTRUCTURE)[5] != ___sched) ___slow = 1;
              if (___wf != ___FAL && ___BODY_AS(___wf, ___tSTRUCTURE)[5] != ___sched) ___slow = 1;
+             if (___rsf != ___FAL) {
+               if (!___PAIRP(___rsf)) {
+                 ___slow = 1;
+               } else {
+                 ___SCMOBJ ___rfk = ___CDR(___rsf);
+                 if (___rfk == ___FAL || ___BODY_AS(___rfk, ___tSTRUCTURE)[5] != ___sched) ___slow = 1;
+               }
+             }
            }
            ___WORD *___dq_f = ___BODY_AS(___ctx_f[3], ___tSTRUCTURE);
            ___VOLATILE ___WORD *___dh_p = ___CAST(___VOLATILE ___WORD*, ___BODY_AS(___dq_f[2], ___tVECTOR));
            ___VOLATILE ___WORD *___dt_p = ___CAST(___VOLATILE ___WORD*, ___BODY_AS(___dq_f[3], ___tVECTOR));
            ___WORD ___dt = ___INT(___atomic_word_load(___dt_p, 0));
            ___WORD ___dh = ___INT(___atomic_word_load(___dh_p, 1));
-           if (!___slow && (___dt - ___dh) >= 4094) ___slow = 1;
+           if (!___slow && (___dt - ___dh) >= 4093) ___slow = 1;
            if (___slow) {
              ___atomic_word_store(___slk, ___FIX(0), 2);
              ___RESULT = ___FIX(-1);
@@ -195,21 +204,45 @@
                if (___EXPECT_FALSE(___satb)) ___GC_WRITE_BARRIER(___ps, ___slot, &___sf[7], ___FAL);
                ___WORD_STORE_RELAXED(&___sf[7], ___FAL);
              }
+             if (___rsf != ___FAL) {
+               if (___EXPECT_FALSE(___satb)) ___GC_WRITE_BARRIER(___ps, ___slot, &___sf[8], ___FAL);
+               ___WORD_STORE_RELAXED(&___sf[8], ___FAL);
+             }
              fiber_io_fd_state_t *___st = fiber_io_fd_state_get(___r, (int)___fd, 0);
              if (___st) {
                __atomic_fetch_and(&___st->has_waiter, (uint8_t)(~(___mask & 3)), __ATOMIC_SEQ_CST);
              }
              ___atomic_word_store(___slk, ___FIX(0), 2);
+             ___SCMOBJ ___rsf_wfk = ___FAL;
+             if (___rsf != ___FAL) {
+               ___VOLATILE ___WORD *___st_p = ___CAST(___VOLATILE ___WORD*, ___BODY_AS(___CAR(___rsf), ___tVECTOR));
+               for (int ___try = 0; ___try < 4; ___try++) {
+                 ___WORD ___cur = ___INT(___atomic_word_load(___st_p, 4));
+                 if (___cur == 1) {
+                   if (___atomic_word_cas(___st_p, ___FIX(1), ___FIX(2), 4) == ___FIX(1)) {
+                     ___rsf_wfk = ___CDR(___rsf);
+                     break;
+                   }
+                 } else if (___cur == 0) {
+                   if (___atomic_word_cas(___st_p, ___FIX(0), ___FIX(3), 4) == ___FIX(0)) {
+                     break;
+                   }
+                 } else {
+                   break;
+                 }
+               }
+             }
              ___WORD ___woken = 0;
-             ___SCMOBJ ___fks[2];
+             ___SCMOBJ ___fks[3];
              ___fks[0] = ___rf;
              ___fks[1] = ___wf;
+             ___fks[2] = ___rsf_wfk;
              ___SCMOBJ ___buf  = ___dq_f[1];
              ___SCMOBJ ___nbuf = ___dq_f[4];
              ___WORD *___buf_p  = ___BODY_AS(___buf, ___tVECTOR);
              ___WORD *___nbuf_p = ___BODY_AS(___nbuf, ___tVECTOR);
              int ___k;
-             for (___k = 0; ___k < 2; ___k++) {
+             for (___k = 0; ___k < 3; ___k++) {
                ___SCMOBJ ___fk = ___fks[___k];
                if (___fk == ___FAL) continue;
                ___WORD *___fk_f = ___BODY_AS(___fk, ___tSTRUCTURE);
@@ -388,17 +421,26 @@
        }
        ___WORD *___sf = ___BODY_AS(___slot, ___tVECTOR);
        int ___slow = 0;
-       if ((___mask & 1) && (___sf[0] != ___NUL || ___sf[2] != ___NUL || ___sf[8] != ___FAL)) ___slow = 1;
+       if ((___mask & 1) && (___sf[0] != ___NUL || ___sf[2] != ___NUL)) ___slow = 1;
        if ((___mask & 2) && (___sf[1] != ___NUL || ___sf[3] != ___NUL)) ___slow = 1;
        ___SCMOBJ ___rf = (___mask & 1) ? ___sf[6] : ___FAL;
        ___SCMOBJ ___wf = (___mask & 2) ? ___sf[7] : ___FAL;
+       ___SCMOBJ ___rsf = (___mask & 1) ? ___sf[8] : ___FAL;
        if (!___slow) {
          if (___rf != ___FAL && ___BODY_AS(___rf, ___tSTRUCTURE)[5] != ___sched) ___slow = 1;
          if (___wf != ___FAL && ___BODY_AS(___wf, ___tSTRUCTURE)[5] != ___sched) ___slow = 1;
+         if (___rsf != ___FAL) {
+           if (!___PAIRP(___rsf)) {
+             ___slow = 1;
+           } else {
+             ___SCMOBJ ___rfk = ___CDR(___rsf);
+             if (___rfk == ___FAL || ___BODY_AS(___rfk, ___tSTRUCTURE)[5] != ___sched) ___slow = 1;
+           }
+         }
        }
-       if (!___slow && (___rf != ___FAL || ___wf != ___FAL)) {
+       if (!___slow && (___rf != ___FAL || ___wf != ___FAL || ___rsf != ___FAL)) {
          ___WORD ___dh = ___INT(___atomic_word_load(___dh_p, 1));
-         if ((___dt - ___dh) >= 4094) ___slow = 1;
+         if ((___dt - ___dh) >= 4093) ___slow = 1;
        }
        if (___slow) {
          ___atomic_word_store(___slk, ___FIX(0), 2);
@@ -415,15 +457,39 @@
          if (___EXPECT_FALSE(___satb)) ___GC_WRITE_BARRIER(___ps, ___slot, &___sf[7], ___FAL);
          ___WORD_STORE_RELAXED(&___sf[7], ___FAL);
        }
+       if (___rsf != ___FAL) {
+         if (___EXPECT_FALSE(___satb)) ___GC_WRITE_BARRIER(___ps, ___slot, &___sf[8], ___FAL);
+         ___WORD_STORE_RELAXED(&___sf[8], ___FAL);
+       }
        fiber_io_fd_state_t *___st = fiber_io_fd_state_get(___r, (int)___fd, 0);
        if (___st) {
          __atomic_fetch_and(&___st->has_waiter, (uint8_t)(~(___mask & 3)), __ATOMIC_SEQ_CST);
        }
        ___atomic_word_store(___slk, ___FIX(0), 2);
-       ___SCMOBJ ___fks[2];
+       ___SCMOBJ ___rsf_wfk = ___FAL;
+       if (___rsf != ___FAL) {
+         ___VOLATILE ___WORD *___st_p = ___CAST(___VOLATILE ___WORD*, ___BODY_AS(___CAR(___rsf), ___tVECTOR));
+         for (int ___try = 0; ___try < 4; ___try++) {
+           ___WORD ___cur = ___INT(___atomic_word_load(___st_p, 4));
+           if (___cur == 1) {
+             if (___atomic_word_cas(___st_p, ___FIX(1), ___FIX(2), 4) == ___FIX(1)) {
+               ___rsf_wfk = ___CDR(___rsf);
+               break;
+             }
+           } else if (___cur == 0) {
+             if (___atomic_word_cas(___st_p, ___FIX(0), ___FIX(3), 4) == ___FIX(0)) {
+               break;
+             }
+           } else {
+             break;
+           }
+         }
+       }
+       ___SCMOBJ ___fks[3];
        ___fks[0] = ___rf;
        ___fks[1] = ___wf;
-       for (int ___k = 0; ___k < 2; ___k++) {
+       ___fks[2] = ___rsf_wfk;
+       for (int ___k = 0; ___k < 3; ___k++) {
          ___SCMOBJ ___fk = ___fks[___k];
          if (___fk == ___FAL) continue;
          ___WORD *___fk_f = ___BODY_AS(___fk, ___tSTRUCTURE);

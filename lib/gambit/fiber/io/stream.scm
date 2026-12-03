@@ -219,7 +219,7 @@
       ((fx= nvec 0) 0)
       ((not (fx= (%fxatom-load-acq closed) 0)) 0)
       (else
-       (let ((deadline (if timeout-secs (+ (real-time) timeout-secs) #f)))
+       (let ((deadline (if timeout-secs (%timer-deadline-us timeout-secs) #f)))
          (let lp ((idx 0) (off 0) (tot 0))
            (if (fx>= idx nvec)
                tot
@@ -258,7 +258,7 @@
       ((not (fx= (%fxatom-load-acq closed) 0))
        (error (string-append who ": stream is closed") stream))
       (else
-       (let ((deadline (if timeout-secs (+ (real-time) timeout-secs) #f)))
+       (let ((deadline (if timeout-secs (%timer-deadline-us timeout-secs) #f)))
          (let lp ((idx 0) (off 0) (tot 0))
            (if (fx>= idx nvec)
                tot

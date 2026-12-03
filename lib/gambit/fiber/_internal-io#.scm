@@ -116,6 +116,9 @@
   %io-wait-fd-edge!
   %io-wait-fd!
   %io-stream-try-read-chunk!
+  %io-select-tcp4-poll-c!
+  %io-sel-reg-tcp4-c!
+  %io-sel-unreg-tcp4-c!
   %io-stream-read!
   %io-stream-write!
   %io-stream-read-exact!
