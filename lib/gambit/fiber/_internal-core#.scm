@@ -40,6 +40,9 @@
   %fxatom-inc-owner-rel!
   %vec-fx-load-acq
   %vec-fx-store-seq!
+  %vec-slot-store-seq!
+  %vec-slot-xchg-seq!
+  %vec-slot-cas-seq!
   %dq-slot-load-acq
   %dq-slot-store-rlx!
   %objbox-load-acq

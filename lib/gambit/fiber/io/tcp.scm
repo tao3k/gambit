@@ -262,9 +262,7 @@
      ___ss[2] = ___ARG6;
      ___ss[3] = ___ARG7;
      ___WORD *___gens_p = ___BODY_AS(___ARG8, ___tVECTOR);
-     int ___satb = (___ps->mem.satb_active_ != 0);
-     int ___reg_fds[4];
-     fiber_io_fd_state_t *___reg_sts[4];
+     ___SCMOBJ ___reg_slots[4];
      int ___reg_cnt = 0;
      int ___rc = 1;
      for (int ___i = 0; ___i < ___k; ___i++) {
@@ -281,131 +279,81 @@
          break;
        }
        fiber_io_fd_state_t *___st = ___r ? fiber_io_fd_state_get(___r, (int)___fd, 0) : NULL;
-       if (!___st || !fiber_io_fd_trylock(___st)) {
+       if (!___st || ((__atomic_load_n(&___st->armed, __ATOMIC_ACQUIRE) & 1u) == 0u)) {
          ___rc = -1;
          break;
        }
-       if (___INT(___atomic_word_load(___cl_p, 1)) != 0) {
-         fiber_io_fd_unlock(___st);
+       if ((___WORD)fiber_io_st_gen_acq(___st, 0) != ___seen) {
          ___rc = 0;
          break;
        }
        ___SCMOBJ ___chunk = ___gc_atomic_slot_load(___chunks + (___fd >> 10), 1);
        ___SCMOBJ ___slot = (___chunk != ___FAL)
-                           ? ___BODY_AS(___chunk, ___tVECTOR)[___fd & 1023]
+                           ? ___gc_atomic_slot_load(___BODY_AS(___chunk, ___tVECTOR) + (___fd & 1023), 1)
                            : ___FAL;
        if (___slot == ___FAL) {
-         fiber_io_fd_unlock(___st);
          ___rc = -1;
          break;
        }
        ___WORD *___sl = ___BODY_AS(___slot, ___tVECTOR);
-       if ((___INT(___sl[5]) & 1) == 0 || ___sl[8] != ___FAL) {
-         fiber_io_fd_unlock(___st);
+       if (___gc_atomic_slot_load(&___sl[8], 0) != ___FAL ||
+           ___gc_atomic_slot_cas(___ps, ___slot, &___sl[8], ___FAL, ___ARG2, 4,
+                                 ___EXT(___gc_write_barrier_slow), ___EXT(___gc_satb_barrier_val)) != ___FAL) {
          ___rc = -1;
          break;
        }
        int ___g = fiber_io_st_publish_waiter_and_gen(___st, 0);
-       if ((___WORD)___g != ___seen) {
-         if (___sl[6] == ___FAL && ___sl[0] == ___NUL && ___sl[2] == ___NUL) {
-           fiber_io_st_clear_waiter(___st, 1);
-         }
-         fiber_io_fd_unlock(___st);
-         ___rc = 0;
+       int ___cl = (___INT(___atomic_word_load(___cl_p, 4)) != 0);
+       uint8_t ___arm = __atomic_load_n(&___st->armed, __ATOMIC_SEQ_CST);
+       if ((___WORD)___g != ___seen || ___cl || (___arm & 1u) == 0u) {
+         (void)___gc_atomic_slot_cas(___ps, ___slot, &___sl[8], ___ARG2, ___FAL, 4,
+                                     ___EXT(___gc_write_barrier_slow), ___EXT(___gc_satb_barrier_val));
+         ___rc = (___cl || (___WORD)___g != ___seen) ? 0 : -1;
          break;
        }
-       ___GC_WRITE_BARRIER(___ps, ___slot, &___sl[8], ___ARG2);
-       ___WORD_STORE_RELAXED(&___sl[8], ___ARG2);
-       fiber_io_fd_unlock(___st);
-       ___reg_fds[___reg_cnt] = (int)___fd;
-       ___reg_sts[___reg_cnt] = ___st;
-       ___reg_cnt++;
+       ___reg_slots[___reg_cnt++] = ___slot;
      }
      if (___rc != 1 && ___reg_cnt > 0) {
-       int ___unreg_fail = 0;
        for (int ___j = 0; ___j < ___reg_cnt; ___j++) {
-         ___WORD ___fd = (___WORD)___reg_fds[___j];
-         fiber_io_fd_state_t *___st = ___reg_sts[___j];
-         if (!fiber_io_fd_trylock(___st)) {
-           ___unreg_fail = 1;
-           continue;
-         }
-         ___SCMOBJ ___chunk = ___gc_atomic_slot_load(___chunks + (___fd >> 10), 1);
-         ___SCMOBJ ___slot = (___chunk != ___FAL)
-                             ? ___BODY_AS(___chunk, ___tVECTOR)[___fd & 1023]
-                             : ___FAL;
-         if (___slot != ___FAL) {
-           ___WORD *___sl = ___BODY_AS(___slot, ___tVECTOR);
-           if (___sl[8] == ___ARG2) {
-             if (___EXPECT_FALSE(___satb)) ___GC_WRITE_BARRIER(___ps, ___slot, &___sl[8], ___FAL);
-             ___WORD_STORE_RELAXED(&___sl[8], ___FAL);
-             if (___sl[6] == ___FAL && ___sl[0] == ___NUL && ___sl[2] == ___NUL) {
-               fiber_io_st_clear_waiter(___st, 1);
-             }
-           }
-         }
-         fiber_io_fd_unlock(___st);
-       }
-       if (___unreg_fail) {
-         ___rc = (___rc == 0 ? 10 : 20) + ___reg_cnt;
+         ___SCMOBJ ___slot = ___reg_slots[___j];
+         ___WORD *___sl = ___BODY_AS(___slot, ___tVECTOR);
+         (void)___gc_atomic_slot_cas(___ps, ___slot, &___sl[8], ___ARG2, ___FAL, 4,
+                                     ___EXT(___gc_write_barrier_slow), ___EXT(___gc_satb_barrier_val));
        }
      }
      ___RESULT = ___FIX(___rc);"
     ior entry k s0 s1 s2 s3 io-gens)
    -1))
 
-;; Single-C-call fused unregistration of 1..4 fiber-tcp-stream arms from `slot[8]`
-;; preserving co-resident `has_waiter`. Returns bitmask of FDs needing Scheme
-;; unregister fallback (0 when all succeeded).
+;; Lock-free single-C-call fused unregistration of 1..4 fiber-tcp-stream arms
+;; from `slot[8]` via atomic CAS (0 per-FD spinlocks, 0 fallbacks).
 (define (%io-sel-unreg-tcp4-c! ior entry k s0 s1 s2 s3)
   (macro-if-c-compiled
    (##c-code
     "___WORD *___ior_f = ___BODY_AS(___ARG1, ___tSTRUCTURE);
      ___WORD *___chunks  = ___BODY_AS(___ior_f[4], ___tVECTOR);
-     fiber_io_reactor_t *___r = (fiber_io_reactor_t *)(uintptr_t)(___CAST(___U64*, ___BODY_AS(___ior_f[1], ___tU64VECTOR)))[0];
      int ___k = (int)___INT(___ARG3);
      ___SCMOBJ ___ss[4];
      ___ss[0] = ___ARG4;
      ___ss[1] = ___ARG5;
      ___ss[2] = ___ARG6;
      ___ss[3] = ___ARG7;
-     int ___satb = (___ps->mem.satb_active_ != 0);
-     int ___fail = 0;
      for (int ___i = 0; ___i < ___k; ___i++) {
        ___WORD *___sf = ___BODY_AS(___ss[___i], ___tSTRUCTURE);
        ___WORD ___fd = ___INT(___sf[1]);
        if (___fd < 0 || (___fd >> 10) >= 1024) continue;
-       fiber_io_fd_state_t *___st = ___r ? fiber_io_fd_state_get(___r, (int)___fd, 0) : NULL;
-       if (!___st) continue;
-       ___SCMOBJ ___chunk0 = ___gc_atomic_slot_load(___chunks + (___fd >> 10), 1);
-       ___SCMOBJ ___slot0 = (___chunk0 != ___FAL)
-                            ? ___BODY_AS(___chunk0, ___tVECTOR)[___fd & 1023]
-                            : ___FAL;
-       if (___slot0 == ___FAL ||
-           ___gc_atomic_slot_load(___BODY_AS(___slot0, ___tVECTOR) + 8, 1) != ___ARG2) {
-         continue;
-       }
-       if (!fiber_io_fd_trylock(___st)) {
-         ___fail |= (1 << ___i);
-         continue;
-       }
        ___SCMOBJ ___chunk = ___gc_atomic_slot_load(___chunks + (___fd >> 10), 1);
        ___SCMOBJ ___slot = (___chunk != ___FAL)
-                           ? ___BODY_AS(___chunk, ___tVECTOR)[___fd & 1023]
+                           ? ___gc_atomic_slot_load(___BODY_AS(___chunk, ___tVECTOR) + (___fd & 1023), 1)
                            : ___FAL;
-       if (___slot != ___FAL) {
-         ___WORD *___sl = ___BODY_AS(___slot, ___tVECTOR);
-         if (___sl[8] == ___ARG2) {
-           if (___EXPECT_FALSE(___satb)) ___GC_WRITE_BARRIER(___ps, ___slot, &___sl[8], ___FAL);
-           ___WORD_STORE_RELAXED(&___sl[8], ___FAL);
-           if (___sl[6] == ___FAL && ___sl[0] == ___NUL && ___sl[2] == ___NUL) {
-             fiber_io_st_clear_waiter(___st, 1);
-           }
-         }
+       if (___slot == ___FAL) continue;
+       ___WORD *___sl = ___BODY_AS(___slot, ___tVECTOR);
+       if (___gc_atomic_slot_load(&___sl[8], 1) == ___ARG2) {
+         (void)___gc_atomic_slot_cas(___ps, ___slot, &___sl[8], ___ARG2, ___FAL, 4,
+                                     ___EXT(___gc_write_barrier_slow), ___EXT(___gc_satb_barrier_val));
        }
-       fiber_io_fd_unlock(___st);
      }
-     ___RESULT = ___FIX(___fail);"
+     ___RESULT = ___FIX(0);"
     ior entry k s0 s1 s2 s3)
    15))
 

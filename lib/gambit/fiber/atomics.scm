@@ -772,7 +772,40 @@ static inline int fiber_fk_pool_flush_if_mature(
      (let ((prev (##vector-cas! vec idx val old)))
        (if (##eq? prev old) (##void) (loop prev))))))
 
-;; GC/SATB-safe atomic object-slot load/store for inline Chase-Lev deque
+;; GC/SATB-safe atomic object-slot load/store/exchange/CAS
+(define (%vec-slot-store-seq! vec idx val)
+  (macro-if-c-compiled
+   (##c-code
+    "___WORD *___s = ___FXINDX_WORD(___BODY_AS(___ARG1, ___tVECTOR), ___ARG2);
+     ___gc_atomic_slot_exchange(
+       ___ps, ___ARG1, ___s, ___ARG3, 4,
+       ___EXT(___gc_write_barrier_slow), ___EXT(___gc_satb_barrier_val));
+     ___RESULT = ___VOID;"
+    vec idx val)
+   (##vector-set! vec idx val)))
+
+(define (%vec-slot-xchg-seq! vec idx val)
+  (macro-if-c-compiled
+   (##c-code
+    "___WORD *___s = ___FXINDX_WORD(___BODY_AS(___ARG1, ___tVECTOR), ___ARG2);
+     ___RESULT = ___gc_atomic_slot_exchange(
+       ___ps, ___ARG1, ___s, ___ARG3, 4,
+       ___EXT(___gc_write_barrier_slow), ___EXT(___gc_satb_barrier_val));"
+    vec idx val)
+   (let loop ((old (##vector-cas! vec idx #!unbound #!unbound)))
+     (let ((prev (##vector-cas! vec idx val old)))
+       (if (##eq? prev old) old (loop prev))))))
+
+(define (%vec-slot-cas-seq! vec idx expected desired)
+  (macro-if-c-compiled
+   (##c-code
+    "___WORD *___s = ___FXINDX_WORD(___BODY_AS(___ARG1, ___tVECTOR), ___ARG2);
+     ___RESULT = ___gc_atomic_slot_cas(
+       ___ps, ___ARG1, ___s, ___ARG3, ___ARG4, 4,
+       ___EXT(___gc_write_barrier_slow), ___EXT(___gc_satb_barrier_val));"
+    vec idx expected desired)
+   (##vector-cas! vec idx desired expected)))
+
 (define (%dq-slot-load-acq vec idx)
   (macro-if-c-compiled
    (##c-code

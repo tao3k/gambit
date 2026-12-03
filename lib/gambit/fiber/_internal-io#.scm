@@ -30,6 +30,7 @@
   %io-c-set-armed!
   %io-c-set-waiter-bit!
   %io-c-clear-waiter-bit!
+  %io-c-publish-waiter-and-gen!
   %io-c-peek-gen-acq
   %io-c-get-gen-seq
   %io-string->c-u8
@@ -116,6 +117,7 @@
   %io-set-nodelay-fd!
   %io-sel-register!
   %io-sel-unregister!
+  %io-list-remove!
   %io-unlink-waiter!
   %io-park-cont!
   %io-park-timeout-cont!

@@ -707,4 +707,118 @@
   (test-equal 8 (atomic-fxbox-ref stream-ok))
   (test-equal 0 (atomic-fxbox-ref stream-bad)))
 
+;; Lock-free single-waiter park-vs-close & 64-connection high-fanout SMP stress
+(let ((close-ok (make-atomic-fxbox 0))
+      (fanout-ok (make-atomic-fxbox 0))
+      (fanout-bad (make-atomic-fxbox 0)))
+  (run-fibers
+   (lambda ()
+     ;; 1. Concurrent lock-free read-park vs close (64 rounds)
+     (with-fiber-tcp-listener
+      "127.0.0.1" 0
+      (lambda (ln)
+        (let ((port (fiber-tcp-listener-port ln)))
+          (with-nursery
+           (lambda (nu)
+             (fiber-spawn
+              (lambda ()
+                (let lp ((i 0))
+                  (if (fx< i 64)
+                      (let ((s (fiber-tcp-accept! ln 5.0 #f)))
+                        (if s
+                            (begin
+                              (if (fx= (fxand i 1) 1)
+                                  (fiber-spawn
+                                   (lambda ()
+                                     (fiber-yield)
+                                     (fiber-tcp-close! s))
+                                   nu))
+                              (fiber-spawn
+                               (lambda ()
+                                 (let ((b (make-u8vector 64 0)))
+                                   (with-exception-catcher
+                                    (lambda (e) #!void)
+                                    (lambda () (fiber-tcp-read! s b 0 64))))
+                                 (fiber-tcp-close! s)
+                                 (atomic-fxbox+/fetch! close-ok 1))
+                               nu)))
+                        (lp (fx+ i 1))))))
+              nu)
+             (let lp ((i 0))
+               (if (fx< i 64)
+                   (begin
+                     (fiber-spawn
+                      (lambda ()
+                        (let ((c (fiber-tcp-connect! "127.0.0.1" port 5.0 #f)))
+                          (if c
+                              (begin
+                                (if (fx= (fxand i 1) 0) (fiber-yield))
+                                (fiber-tcp-close! c)))))
+                      nu)
+                     (lp (fx+ i 1)))))))))
+      128)
+     ;; 2. 64-connection simultaneous bidirectional echo (128 active FDs)
+     (with-fiber-tcp-listener
+      "127.0.0.1" 0
+      (lambda (ln)
+        (let ((port (fiber-tcp-listener-port ln))
+              (nconn 64)
+              (iters 16))
+          (with-nursery
+           (lambda (nu)
+             (fiber-spawn
+              (lambda ()
+                (let lp ((i 0))
+                  (if (fx< i nconn)
+                      (let ((s (fiber-tcp-accept! ln 5.0 #f)))
+                        (if s
+                            (fiber-spawn
+                             (lambda ()
+                               (with-fiber-tcp-stream
+                                s
+                                (lambda (st)
+                                  (let ((b (make-u8vector 64 0)))
+                                    (let elp ()
+                                      (let ((k (fiber-tcp-read! st b 0 64 5.0 -1)))
+                                        (if (and (fixnum? k) (fx> k 0))
+                                            (begin
+                                              (fiber-tcp-write-all! st b 0 k 5.0 #f)
+                                              (elp)))))))))
+                             nu)
+                            (atomic-fxbox+/fetch! fanout-bad 1))
+                        (lp (fx+ i 1))))))
+              nu)
+             (let lp ((i 0))
+               (if (fx< i nconn)
+                   (begin
+                     (fiber-spawn
+                      (lambda ()
+                        (let ((c (fiber-tcp-connect! "127.0.0.1" port 5.0 #f)))
+                          (if c
+                              (with-fiber-tcp-stream
+                               c
+                               (lambda (st)
+                                 (let ((tx (make-u8vector 64 (fxand (fx+ i 17) 255)))
+                                       (rx (make-u8vector 64 0)))
+                                   (let ilp ((j 0) (ok? #t))
+                                     (if (and ok? (fx< j iters))
+                                         (begin
+                                           (fiber-tcp-write-all! st tx 0 64 5.0 #f)
+                                           (let ((k (fiber-tcp-read-exact! st rx 0 64 5.0 -1)))
+                                             (ilp (fx+ j 1)
+                                                  (and (fx= k 64)
+                                                       (fx= (u8vector-ref rx 0) (u8vector-ref tx 0))
+                                                       (fx= (u8vector-ref rx 63) (u8vector-ref tx 63))))))
+                                         (if ok?
+                                             (atomic-fxbox+/fetch! fanout-ok 1)
+                                             (atomic-fxbox+/fetch! fanout-bad 1)))))))
+                              (atomic-fxbox+/fetch! fanout-bad 1))))
+                      nu)
+                     (lp (fx+ i 1)))))))))
+      128))
+   workers: (max 8 (##current-vm-processor-count)))
+  (test-equal 64 (atomic-fxbox-ref close-ok))
+  (test-equal 64 (atomic-fxbox-ref fanout-ok))
+  (test-equal 0 (atomic-fxbox-ref fanout-bad)))
+
 ;;;============================================================================

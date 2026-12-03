@@ -163,22 +163,30 @@ static inline void fiber_io_st_clear_waiter(fiber_io_fd_state_t *st, int mask) {
   if (mask & 2) __atomic_fetch_and(&st->w_state, ~1ULL, __ATOMIC_SEQ_CST);
 }
 
-/* Lock-free pure-C readiness epoch increment + single-word atomic waiter filter.
-   Each direction executes ONE atomic fetch_add(+2, SEQ_CST), returning the
-   linearized waiter bit while zero-waiter spurious edges are absorbed with 0 locks. */
-static inline int fiber_io_slab_bump_and_filter(fiber_io_reactor_t *r, int fd, int mask) {
-  fiber_io_fd_state_t *st = fiber_io_fd_state_get(r, fd, 0);
+/* Single-atomic bump (gen += 1) and clear waiter bit 0; returns old waiter bit. */
+static inline int fiber_io_st_bump_and_clear(uint64_t *sp) {
+  uint64_t cur = __atomic_load_n(sp, __ATOMIC_RELAXED);
+  for (;;) {
+    uint64_t next = (cur + 2ULL) & ~1ULL;
+    if (__atomic_compare_exchange_n(sp, &cur, next, 0, __ATOMIC_SEQ_CST, __ATOMIC_RELAXED)) {
+      return (int)(cur & 1ULL);
+    }
+  }
+}
+
+/* Lock-free pure-C readiness epoch increment + atomic waiter-bit clear & filter.
+   Takes a direct slab pointer (from kevent.udata or chunk lookup) so dispatch
+   never needs to clear waiter bits or acquire per-FD spinlocks. */
+static inline int fiber_io_slab_bump_and_filter_st(fiber_io_fd_state_t *st, int mask) {
   if (!st) return mask;
   int out = 0;
-  if (mask & 1) {
-    uint64_t old = __atomic_fetch_add(&st->r_state, 2ULL, __ATOMIC_SEQ_CST);
-    if (old & 1ULL) out |= 1;
-  }
-  if (mask & 2) {
-    uint64_t old = __atomic_fetch_add(&st->w_state, 2ULL, __ATOMIC_SEQ_CST);
-    if (old & 1ULL) out |= 2;
-  }
+  if ((mask & 1) && fiber_io_st_bump_and_clear(&st->r_state)) out |= 1;
+  if ((mask & 2) && fiber_io_st_bump_and_clear(&st->w_state)) out |= 2;
   return out;
+}
+
+static inline int fiber_io_slab_bump_and_filter(fiber_io_reactor_t *r, int fd, int mask) {
+  return fiber_io_slab_bump_and_filter_st(fiber_io_fd_state_get(r, fd, 0), mask);
 }
 
 static int fiber_set_nonblock_and_nosigpipe(int fd) {
@@ -370,7 +378,8 @@ static inline int fiber_io_poll_one_shard_nowait(fiber_io_reactor_t *r, fiber_io
     if (evs[i].filter == EVFILT_READ) m = 1;
     else if (evs[i].filter == EVFILT_WRITE) m = 2;
     if (m) {
-      m = fiber_io_slab_bump_and_filter(r, fd, m);
+      fiber_io_fd_state_t *st = (fiber_io_fd_state_t *)evs[i].udata;
+      m = fiber_io_slab_bump_and_filter_st(st ? st : fiber_io_fd_state_get(r, fd, 0), m);
       if (m && n < max_n) {
         out_fds[n] = (int32_t)fd;
         out_masks[n] = (int32_t)m;
@@ -484,7 +493,8 @@ static int fiber_io_reactor_acquire_or_poll(fiber_io_reactor_t *r, int wid,
       if (evs[i].filter == EVFILT_READ) m = 1;
       else if (evs[i].filter == EVFILT_WRITE) m = 2;
       if (m) {
-        m = fiber_io_slab_bump_and_filter(r, fd, m);
+        fiber_io_fd_state_t *st = (fiber_io_fd_state_t *)evs[i].udata;
+        m = fiber_io_slab_bump_and_filter_st(st ? st : fiber_io_fd_state_get(r, fd, 0), m);
         if (m && n < max_n) {
           out_fds[n] = (int32_t)fd;
           out_masks[n] = (int32_t)m;
@@ -552,7 +562,8 @@ static int fiber_io_reactor_wait_owned(fiber_io_reactor_t *r, int shard_idx, uin
     if (evs[i].filter == EVFILT_READ) m = 1;
     else if (evs[i].filter == EVFILT_WRITE) m = 2;
     if (m) {
-      m = fiber_io_slab_bump_and_filter(r, fd, m);
+      fiber_io_fd_state_t *st = (fiber_io_fd_state_t *)evs[i].udata;
+      m = fiber_io_slab_bump_and_filter_st(st ? st : fiber_io_fd_state_get(r, fd, 0), m);
       if (m && n < FIBER_IO_EVENT_BATCH) {
         sh->wait_fds[n] = (int32_t)fd;
         sh->wait_masks[n] = (int32_t)m;
@@ -608,10 +619,10 @@ static int fiber_io_reactor_arm(fiber_io_reactor_t *r, int fd, int mask) {
   struct kevent evs[2];
   int n = 0;
   if (mask & 1) {
-    EV_SET(&evs[n++], fd, EVFILT_READ, EV_ADD | EV_ENABLE | EV_ONESHOT, 0, 0, NULL);
+    EV_SET(&evs[n++], fd, EVFILT_READ, EV_ADD | EV_ENABLE | EV_ONESHOT, 0, 0, (void *)st);
   }
   if (mask & 2) {
-    EV_SET(&evs[n++], fd, EVFILT_WRITE, EV_ADD | EV_ENABLE | EV_ONESHOT, 0, 0, NULL);
+    EV_SET(&evs[n++], fd, EVFILT_WRITE, EV_ADD | EV_ENABLE | EV_ONESHOT, 0, 0, (void *)st);
   }
   if (n > 0) rc = kevent(pfd, evs, n, NULL, 0, NULL);
 #elif defined(FIBER_IO_EPOLL)
@@ -659,10 +670,10 @@ static int fiber_io_reactor_arm_edge(fiber_io_reactor_t *r, int fd, int mask) {
   struct kevent evs[2];
   int n = 0;
   if (mask & 1) {
-    EV_SET(&evs[n++], fd, EVFILT_READ, EV_ADD | EV_ENABLE | EV_CLEAR, 0, 0, NULL);
+    EV_SET(&evs[n++], fd, EVFILT_READ, EV_ADD | EV_ENABLE | EV_CLEAR, 0, 0, (void *)st);
   }
   if (mask & 2) {
-    EV_SET(&evs[n++], fd, EVFILT_WRITE, EV_ADD | EV_ENABLE | EV_CLEAR, 0, 0, NULL);
+    EV_SET(&evs[n++], fd, EVFILT_WRITE, EV_ADD | EV_ENABLE | EV_CLEAR, 0, 0, (void *)st);
   }
   if (n > 0) rc = kevent(pfd, evs, n, NULL, 0, NULL);
 #elif defined(FIBER_IO_EPOLL)

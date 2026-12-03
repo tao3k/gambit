@@ -258,6 +258,15 @@
     ptr-vec fd mask)
    #!void))
 
+(define (%io-c-publish-waiter-and-gen! ptr-vec fd write?)
+  (macro-if-c-compiled
+   (##c-code
+    "fiber_io_reactor_t *___r = (fiber_io_reactor_t *)(uintptr_t)(___CAST(___U64*, ___BODY_AS(___ARG1, ___tU64VECTOR)))[0];
+     fiber_io_fd_state_t *___st = fiber_io_fd_state_get(___r, ___INT(___ARG2), 1);
+     ___RESULT = ___FIX(___st ? fiber_io_st_publish_waiter_and_gen(___st, ___ARG3 != ___FAL) : 0);"
+    ptr-vec fd write?)
+   0))
+
 (define (%io-c-peek-gen-acq ptr-vec fd write?)
   (macro-if-c-compiled
    (##c-code
