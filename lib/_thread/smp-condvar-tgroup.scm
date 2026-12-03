@@ -55,7 +55,8 @@
         ##thread-signaled-condvar-action!)
 
        (##thread-btq-remove! next-thread)
-       (macro-thread-toq-remove-if-in-toq! next-thread)
+       (if (macro-toq-parent next-thread)
+           (##mutex-unlock-toq-remove! next-thread))
 
        (macro-add-thread-to-run-queue-of-some-processor! next-thread)
 

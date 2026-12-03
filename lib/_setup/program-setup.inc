@@ -402,6 +402,8 @@ ___HIDDEN ___SCMOBJ setup_kernel_handlers ___PVOID
   ___KERNEL_ROLES(___PUBLISH_KERNEL_ROLE)
 #undef ___PUBLISH_KERNEL_ROLE
 
+  ___setup_rest_fast_hosts(labels);
+
   return ___FIX(___NO_ERR);
 }
 

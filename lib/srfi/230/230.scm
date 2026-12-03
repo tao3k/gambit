@@ -82,26 +82,29 @@
          (else (bad-memory-order ,order ,proc))))
 
 (##define-macro (macro-dispatch-load-order order proc op . args)
-  `(cond ((##eq? ,order (macro-absent-obj)) (,op ,@args 4))
-         ((##eq? ,order 'acquire) (,op ,@args 1))
+  `(cond ((##eq? ,order 'acquire) (,op ,@args 1))
          ((##eq? ,order 'relaxed) (,op ,@args 0))
-         ((##eq? ,order 'sequentially-consistent) (,op ,@args 4))
+         ((or (##eq? ,order (macro-absent-obj))
+              (##eq? ,order 'sequentially-consistent))
+          (,op ,@args 4))
          (else (bad-memory-order ,order ,proc))))
 
 (##define-macro (macro-dispatch-store-order order proc op . args)
-  `(cond ((##eq? ,order (macro-absent-obj)) (,op ,@args 4))
-         ((##eq? ,order 'release) (,op ,@args 2))
+  `(cond ((##eq? ,order 'release) (,op ,@args 2))
          ((##eq? ,order 'relaxed) (,op ,@args 0))
-         ((##eq? ,order 'sequentially-consistent) (,op ,@args 4))
+         ((or (##eq? ,order (macro-absent-obj))
+              (##eq? ,order 'sequentially-consistent))
+          (,op ,@args 4))
          (else (bad-memory-order ,order ,proc))))
 
 (##define-macro (macro-dispatch-rmw-order order proc op . args)
-  `(cond ((##eq? ,order (macro-absent-obj)) (,op ,@args 4))
+  `(cond ((##eq? ,order 'release) (,op ,@args 2))
          ((##eq? ,order 'acquire) (,op ,@args 1))
          ((##eq? ,order 'relaxed) (,op ,@args 0))
-         ((##eq? ,order 'release) (,op ,@args 2))
-         ((##eq? ,order 'sequentially-consistent) (,op ,@args 4))
          ((##eq? ,order 'acquire-release) (,op ,@args 3))
+         ((or (##eq? ,order (macro-absent-obj))
+              (##eq? ,order 'sequentially-consistent))
+          (,op ,@args 4))
          (else (bad-memory-order ,order ,proc))))
 
 ;;;============================================================================
@@ -902,21 +905,55 @@
 (define (atomic-fxbox? obj)
   (macro-atomic-fxbox-fast? obj))
 
-(define (atomic-fxbox-ref fxbox #!optional (order (macro-absent-obj)))
-  (declare (not interrupts-enabled))
-  (if (macro-atomic-fxbox-fast? fxbox)
+(##define-macro (macro-atomic-fxbox-direct? x)
+  `(and (##structure? ,x)
+        (##eq? (##structure-type ,x) (macro-type-atomic-fxbox))))
+
+(declare (not inline))
+(define (%atomic-fxbox-ref-slow fxbox order)
+  (if (macro-atomic-fxbox? fxbox)
       (macro-dispatch-load-order order atomic-fxbox-ref
                                  macro-raw-struct-fx-load fxbox)
       (%bad-atomic-fxbox atomic-fxbox-ref fxbox)))
 
-(define (atomic-fxbox-set! fxbox fx #!optional (order (macro-absent-obj)))
-  (declare (not interrupts-enabled))
-  (if (macro-atomic-fxbox-fast? fxbox)
+(define (%atomic-fxbox-set-slow! fxbox fx order)
+  (if (macro-atomic-fxbox? fxbox)
       (if (##fixnum? fx)
           (macro-dispatch-store-order order atomic-fxbox-set!
                                       macro-raw-struct-fx-store! fxbox fx)
           (%bad-fx2 atomic-fxbox-set! fx))
       (%bad-atomic-fxbox atomic-fxbox-set! fxbox)))
+
+(define (%atomic-fxbox-fetch-add-slow! fxbox fx order)
+  (if (macro-atomic-fxbox? fxbox)
+      (if (##fixnum? fx)
+          (macro-dispatch-rmw-order order atomic-fxbox-fetch-add!
+                                    macro-raw-struct-fx-fetch-add! fxbox fx)
+          (%bad-fx2 atomic-fxbox-fetch-add! fx))
+      (%bad-atomic-fxbox atomic-fxbox-fetch-add! fxbox)))
+
+(define (%atomic-fxbox-fetch-sub-slow! fxbox fx order)
+  (if (macro-atomic-fxbox? fxbox)
+      (if (##fixnum? fx)
+          (macro-dispatch-rmw-order order atomic-fxbox-fetch-sub!
+                                    macro-raw-struct-fx-fetch-sub! fxbox fx)
+          (%bad-fx2 atomic-fxbox-fetch-sub! fx))
+      (%bad-atomic-fxbox atomic-fxbox-fetch-sub! fxbox)))
+(declare (inline))
+
+(define (atomic-fxbox-ref fxbox #!optional (order (macro-absent-obj)))
+  (declare (not interrupts-enabled))
+  (if (macro-atomic-fxbox-direct? fxbox)
+      (macro-dispatch-load-order order atomic-fxbox-ref
+                                 macro-raw-struct-fx-load fxbox)
+      (%atomic-fxbox-ref-slow fxbox order)))
+
+(define (atomic-fxbox-set! fxbox fx #!optional (order (macro-absent-obj)))
+  (declare (not interrupts-enabled))
+  (if (and (macro-atomic-fxbox-direct? fxbox) (##fixnum? fx))
+      (macro-dispatch-store-order order atomic-fxbox-set!
+                                  macro-raw-struct-fx-store! fxbox fx)
+      (%atomic-fxbox-set-slow! fxbox fx order)))
 
 (define (atomic-fxbox-swap! fxbox fx #!optional (order (macro-absent-obj)))
   (declare (not interrupts-enabled))
@@ -941,21 +978,17 @@
 
 (define (atomic-fxbox-fetch-add! fxbox fx #!optional (order (macro-absent-obj)))
   (declare (not interrupts-enabled))
-  (if (macro-atomic-fxbox-fast? fxbox)
-      (if (##fixnum? fx)
-          (macro-dispatch-rmw-order order atomic-fxbox-fetch-add!
-                                    macro-raw-struct-fx-fetch-add! fxbox fx)
-          (%bad-fx2 atomic-fxbox-fetch-add! fx))
-      (%bad-atomic-fxbox atomic-fxbox-fetch-add! fxbox)))
+  (if (and (macro-atomic-fxbox-direct? fxbox) (##fixnum? fx))
+      (macro-dispatch-rmw-order order atomic-fxbox-fetch-add!
+                                macro-raw-struct-fx-fetch-add! fxbox fx)
+      (%atomic-fxbox-fetch-add-slow! fxbox fx order)))
 
 (define (atomic-fxbox-fetch-sub! fxbox fx #!optional (order (macro-absent-obj)))
   (declare (not interrupts-enabled))
-  (if (macro-atomic-fxbox-fast? fxbox)
-      (if (##fixnum? fx)
-          (macro-dispatch-rmw-order order atomic-fxbox-fetch-sub!
-                                    macro-raw-struct-fx-fetch-sub! fxbox fx)
-          (%bad-fx2 atomic-fxbox-fetch-sub! fx))
-      (%bad-atomic-fxbox atomic-fxbox-fetch-sub! fxbox)))
+  (if (and (macro-atomic-fxbox-direct? fxbox) (##fixnum? fx))
+      (macro-dispatch-rmw-order order atomic-fxbox-fetch-sub!
+                                macro-raw-struct-fx-fetch-sub! fxbox fx)
+      (%atomic-fxbox-fetch-sub-slow! fxbox fx order)))
 
 (define (atomic-fxbox-fetch-and! fxbox fx #!optional (order (macro-absent-obj)))
   (declare (not interrupts-enabled))

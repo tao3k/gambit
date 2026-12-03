@@ -991,4 +991,99 @@ ___CONC_ALWAYS_INLINE unsigned int ___conc_mutex_unlock_handoff_kind(
   return (has_new_owner == 0 && has_cur_owner == 0 && in_toq == 0) ? 0u : 1u;
 }
 
+/* ---------------------------------------------------------------------------
+ * 11. Pre-Push Rest/Key Leaf-Host Stack Guard, Single-Spinlock Mailbox Fast
+ *     Classifiers, Adaptive Non-Oversubscribed OS-Hint Escalation, & Hop-0
+ *     Work-Stealing Classifier
+ *     Shared by _setup/rest-fast-hosts.inc, _thread/smp-{mailbox,thread-ops},
+ *     and direct-include CBMC PSO models.
+ * --------------------------------------------------------------------------- */
+
+/* Exact pre-push stack slot demand for direct leaf rest/key hosts: computes
+ * min(max(na, 0), max(max_arg_regs, 0)) + max(post_slots, 0) so bounds can be
+ * verified before mutating `ctx->fp` or `ctx->r[]`, preserving zero-mutation
+ * slow-path delegation on any failure. */
+___CONC_ALWAYS_INLINE int64_t ___conc_rest_prepush_slots(
+    int64_t na,
+    int64_t max_arg_regs,
+    int64_t post_slots)
+{
+  int64_t clamped_na = (na > 0) ? na : 0;
+  int64_t clamped_regs = (max_arg_regs > 0) ? max_arg_regs : 0;
+  int64_t pushed = (clamped_na <= clamped_regs) ? clamped_na : clamped_regs;
+  int64_t extra = (post_slots > 0) ? post_slots : 0;
+  return pushed + extra;
+}
+
+/* Single-spinlock linearizable mailbox-send classifier:
+ *   0 = fast single-lock FIFO link + void return (no condvar waiter)
+ *   1 = fast single-lock FIFO link + tail-call condvar signal (waiter present)
+ *   2 = slow fallback (uninitialized mailbox, lock contention, active owner,
+ *       or queued mutex waiter) */
+___CONC_ALWAYS_INLINE unsigned int ___conc_mailbox_send_fast_kind(
+    int has_mb,
+    int trylock_ok,
+    int owner_not_abandoned,
+    int btq_empty,
+    int need_signal)
+{
+  if (has_mb == 0 || trylock_ok == 0 || owner_not_abandoned == 0 || btq_empty == 0)
+    return 2u;
+  return (need_signal != 0) ? 1u : 0u;
+}
+
+/* Single-spinlock linearizable mailbox-receive classifier:
+ *   0 = fast single-lock FIFO pop + direct return (non-empty mailbox)
+ *   1 = fast empty handoff (claim logical ownership & tail-call wait loop)
+ *   2 = slow fallback (uninitialized mailbox, lock contention, active owner,
+ *       or queued mutex waiter) */
+___CONC_ALWAYS_INLINE unsigned int ___conc_mailbox_recv_fast_kind(
+    int has_mb,
+    int trylock_ok,
+    int owner_not_abandoned,
+    int btq_empty,
+    int has_elem)
+{
+  if (has_mb == 0 || trylock_ok == 0 || owner_not_abandoned == 0 || btq_empty == 0)
+    return 2u;
+  return (has_elem != 0) ? 0u : 1u;
+}
+
+/* Adaptive OS-scheduler yield escalation for outlined ##thread-yield-os-hint!:
+ * returns 1 to invoke the OS scheduler yield (`___gc_yield_os_hint`) whenever
+ * the VM is oversubscribed (`np > host_cpus`), `host_cpus <= 0`, `period <= 1`,
+ * or the consecutive non-progress OS-hint burst count reaches `period`;
+ * returns 0 otherwise so non-oversubscribed idle workers issue bounded
+ * user-space relax hints instead of hammering Mach `swtch_pri`. */
+___CONC_ALWAYS_INLINE int ___conc_os_hint_escalate(
+    unsigned int burst,
+    int64_t np,
+    int64_t host_cpus,
+    unsigned int non_oversub_period)
+{
+  if (host_cpus <= 0 || np > host_cpus || non_oversub_period <= 1u)
+    return 1;
+  return (burst >= non_oversub_period) ? 1 : 0;
+}
+
+/* Hop-0 work-stealing classifier for ##thread-yield-steal!:
+ *   0 = immediate hop-0 steal + tail-call ##thread-yield-steal-switch!
+ *   1 = victim trylock failed (unlock local processor & thread, return void)
+ *   2 = victim queue empty (clear runq-nonempty bit, unlock all, return void)
+ *   3 = hop-0 candidate pinned or locked (tail-call multi-hop scan helper) */
+___CONC_ALWAYS_INLINE unsigned int ___conc_steal_hop0_kind(
+    int trylock_victim_ok,
+    int cand_is_victim,
+    int cand_pinned,
+    int trylock_cand_ok)
+{
+  if (trylock_victim_ok == 0)
+    return 1u;
+  if (cand_is_victim != 0)
+    return 2u;
+  if (cand_pinned != 0 || trylock_cand_ok == 0)
+    return 3u;
+  return 0u;
+}
+
 #endif /* ___CONC_PRIMITIVES_H */

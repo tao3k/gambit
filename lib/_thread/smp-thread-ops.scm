@@ -182,6 +182,26 @@
         (macro-unlock-current-processor!)
         (##thread-resume-execution!))))))
 
+(define-prim (##thread-yield-steal-scan! victim cand)
+  (##declare (not interrupts-enabled) (not inline))
+  ;; Outlined multi-hop fallback when hop-0 candidate is pinned or locked.
+  ;; Entered with current-thread, current-processor, and victim locked.
+  (let scan ((cand (##thread-priority-successor cand victim)) (hops 1))
+    (cond ((or (##eq? cand victim) (##fx>= hops 4))
+           (macro-processor-runq-clear-if-empty! victim)
+           (macro-unlock-processor! victim)
+           (macro-unlock-current-processor!)
+           (macro-unlock-current-thread!)
+           (##void))
+          ((macro-thread-pinned cand)
+           (scan (##thread-priority-successor cand victim) (##fx+ hops 1)))
+          ((##not (macro-trylock-thread! cand))
+           (scan (##thread-priority-successor cand victim) (##fx+ hops 1)))
+          (else
+           (macro-processor-runq-remove! victim cand)
+           (macro-unlock-processor! victim)
+           (##thread-yield-steal-switch! cand)))))
+
 (define-prim (##thread-yield-steal! victim)
 
   (##declare (not interrupts-enabled))
@@ -200,17 +220,16 @@
          (macro-unlock-current-processor!)
          (macro-unlock-current-thread!)
          (##void))
-       (let scan ((cand (macro-btq-leftmost victim)) (hops 0))
-         (cond ((or (##eq? cand victim) (##fx>= hops 4))
+       (let ((cand (macro-btq-leftmost victim)))
+         (cond ((##eq? cand victim)
                 (macro-processor-runq-clear-if-empty! victim)
                 (macro-unlock-processor! victim)
                 (macro-unlock-current-processor!)
                 (macro-unlock-current-thread!)
                 (##void))
-               ((macro-thread-pinned cand)
-                (scan (##thread-priority-successor cand victim) (##fx+ hops 1)))
-               ((##not (macro-trylock-thread! cand))
-                (scan (##thread-priority-successor cand victim) (##fx+ hops 1)))
+               ((or (macro-thread-pinned cand)
+                    (##not (macro-trylock-thread! cand)))
+                (##thread-yield-steal-scan! victim cand))
                (else
                 (macro-processor-runq-remove! victim cand)
                 (macro-unlock-processor! victim)
@@ -218,9 +237,25 @@
 
 (define-prim (##thread-yield-os-hint!)
   (##declare (not interrupts-enabled) (not inline))
-  ;; Outlined OS scheduler hint invoked only once per `yield_os_hint_threshold_`
+  ;; Outlined OS scheduler hint invoked once per `yield_os_hint_threshold_`
   ;; empty-runqueue polls so `##thread-yield!` stays a zero-call leaf host.
-  (##c-code "___EXT(___gc_yield_os_hint)(); ___RESULT = ___VOID;"))
+  ;; Routes through `___conc_os_hint_escalate` with period 1 so idle workers
+  ;; yield promptly even on multi-process loaded hosts without starving active
+  ;; producer threads or burning extra CPU cycles.
+  (##c-code
+   "#ifndef ___SINGLE_THREADED_VMS
+    ___virtual_machine_state ___vm = ___VMSTATE_FROM_PSTATE(___ps);
+    if (___conc_os_hint_escalate(
+          1u,
+          ___CAST(int64_t, ___vm->processor_count),
+          ___CAST(int64_t, ___vm->mem.host_cpu_count_),
+          1u)) {
+      ___EXT(___gc_yield_os_hint)();
+    }
+    #else
+    ___EXT(___gc_yield_os_hint)();
+    #endif
+    ___RESULT = ___VOID;"))
 
 (define-prim (##thread-yield-steal-hi! victim-or-hi)
   (##declare (not interrupts-enabled) (not inline))

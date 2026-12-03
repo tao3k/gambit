@@ -72,4 +72,5 @@ ___NEED_GLO(___G__23__23_dynamic_2d_env_2d_bind)
 #include "_setup/num-ops.inc"
 #include "_setup/c-call-handler.inc"
 #include "_setup/runtime-options.inc"
+#include "_setup/rest-fast-hosts.inc"
 #include "_setup/program-setup.inc"
