@@ -876,6 +876,74 @@
                 %io-park-edge-cont! fd-dir seen-gen closed-atom)
                #t)))))
 
+;; Park current fiber until EITHER `(fd1, w1)` OR `(fd2, w2)` becomes ready
+;; using the 4-state select claim protocol (0=REG, 1=PARKED, 2=CLAIMED, 3=EARLY).
+;; Used by single-fiber bidirectional copy when both directions hit EAGAIN.
+(define (%io-wait-2fd-on-sched! ctx raw-k info)
+  (let* ((sched (%wctx-sched ctx))
+         (fd1 (vector-ref info 0))
+         (w1 (vector-ref info 1))
+         (seen1 (vector-ref info 2))
+         (cl1 (vector-ref info 3))
+         (fd2 (vector-ref info 4))
+         (w2 (vector-ref info 5))
+         (seen2 (vector-ref info 6))
+         (cl2 (vector-ref info 7))
+         (ebox (vector-ref info 8))
+         (tc (%get-tc))
+         (fk (%alloc-fk! ctx raw-k tc #f))
+         (est (%make-fxatom 0))
+         (entry (cons est fk)))
+    (vector-set! ebox 0 entry)
+    (if (fx> (%wctx-nursery-batch ctx) 0) (%nursery-flush! ctx))
+    (if tc (%set-tc! #f))
+    (if (not (%io-sel-register! sched fd1 w1 seen1 cl1 entry))
+        (begin
+          (vector-set! ebox 0 #f)
+          (if tc (%set-tc! tc))
+          (%free-fk! ctx fk)
+          (%return-oneshot! raw-k #t))
+        (if (not (%io-sel-register! sched fd2 w2 seen2 cl2 entry))
+            (begin
+              (vector-set! ebox 0 #f)
+              (%io-sel-unregister! sched fd1 w1 entry)
+              (if tc (%set-tc! tc))
+              (%free-fk! ctx fk)
+              (%return-oneshot! raw-k #t))
+            (if (fx= (%fxatom-cas-seq! est 0 1) 0)
+                (if (and (not (%wctx-lifo ctx))
+                         (%dq-empty-rlx? (%wctx-dq ctx))
+                         (not (fx= (fxand (%wctx-ticks ctx) 15) 15)))
+                    (%worker-dispatch ctx 0)
+                    (%sched-switch-next! ctx))
+                (begin
+                  (vector-set! ebox 0 #f)
+                  (%io-sel-unregister! sched fd1 w1 entry)
+                  (%io-sel-unregister! sched fd2 w2 entry)
+                  (if tc (%set-tc! tc))
+                  (%free-fk! ctx fk)
+                  (%return-oneshot! raw-k #t)))))))
+
+(define (%io-wait-2fd-cont! raw-k info)
+  (let ((ctx (%current-wctx)))
+    (##continuation-graft-no-winding
+     (%wctx-sched-k ctx) %io-wait-2fd-on-sched! ctx raw-k info)))
+
+(define (%io-wait-2fd-edge! sched fd1 w1 seen1 cl1 fd2 w2 seen2 cl2)
+  (if (and (fx= fd1 fd2) (eq? w1 w2))
+      (%io-wait-fd-edge! sched fd1 w1 seen1 #f cl1)
+      (let ((ebox (vector #f)))
+        (%sched-ensure-io-reactor! sched)
+        (##continuation-capture
+         %io-wait-2fd-cont!
+         (vector fd1 w1 seen1 cl1 fd2 w2 seen2 cl2 ebox))
+        (let ((entry (vector-ref ebox 0)))
+          (if entry
+              (begin
+                (%io-sel-unregister! sched fd1 w1 entry)
+                (%io-sel-unregister! sched fd2 w2 entry))))
+        #t)))
+
 ;; Park current fiber until `fd` is readable (`write? = #f`) or writable (`write? = #t`),
 ;; or until `deadline` expires. Returns #t if ready, #f if timed out / closed.
 (define (%io-wait-fd! fd write? deadline #!optional (closed-atom #f))

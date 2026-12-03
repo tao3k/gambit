@@ -449,4 +449,128 @@
     workers: w))
  '(1 4))
 
+;; Full-duplex simultaneous bidirectional copy SMP stress (forces 2-FD simultaneous EAGAIN)
+(let ((bad (make-atomic-fxbox 0))
+      (done (make-atomic-fxbox 0))
+      (lanes 6)
+      (nbytes (* 256 1024)))
+  (run-fibers
+   (lambda ()
+     (with-fiber-tcp-listener
+      "127.0.0.1" 0
+      (lambda (be-ln)
+        (with-fiber-tcp-listener
+         "127.0.0.1" 0
+         (lambda (px-ln)
+           (let ((bport (fiber-tcp-listener-port be-ln))
+                 (pport (fiber-tcp-listener-port px-ln)))
+             (with-nursery
+              (lambda (nu)
+                ;; Backend: simultaneously writes 256 KiB and reads 256 KiB on split halves
+                (fiber-spawn
+                 (lambda ()
+                   (with-nursery
+                    (lambda (bnu)
+                      (let lp ((i 0))
+                        (if (fx< i lanes)
+                            (let ((s (fiber-tcp-accept! be-ln 5.0 #f)))
+                              (fiber-spawn
+                               (lambda ()
+                                 (call-with-values
+                                  (lambda () (fiber-tcp-split s))
+                                  (lambda (rd wr)
+                                    (with-nursery
+                                     (lambda (hnu)
+                                       (fiber-spawn
+                                        (lambda ()
+                                          (with-finally
+                                           (lambda ()
+                                             (let ((tx (make-u8vector 4096 77)))
+                                               (let wl ((sent 0))
+                                                 (if (fx< sent nbytes)
+                                                     (begin
+                                                       (fiber-stream-write-all! wr tx 0 4096 5.0 #f)
+                                                       (wl (fx+ sent 4096)))))))
+                                           (lambda () (fiber-stream-writer-close! wr))))
+                                        hnu)
+                                       (with-finally
+                                        (lambda ()
+                                          (let ((rx (make-u8vector 4096 0)))
+                                            (let rl ((got 0))
+                                              (let ((k (fiber-stream-read! rd rx 0 4096 5.0 #f)))
+                                                (if (and (fixnum? k) (fx> k 0))
+                                                    (rl (fx+ got k))
+                                                    (if (not (fx= got nbytes))
+                                                        (atomic-fxbox+/fetch! bad 1)))))))
+                                        (lambda () (fiber-stream-reader-close! rd))))))))
+                               bnu)
+                              (lp (fx+ i 1))))))))
+                 nu)
+                ;; Proxy: single-fiber fiber-io-copy-bidirectional! with 4 KiB buffers
+                (fiber-spawn
+                 (lambda ()
+                   (with-nursery
+                    (lambda (pnu)
+                      (let lp ((i 0))
+                        (if (fx< i lanes)
+                            (let ((cs (fiber-tcp-accept! px-ln 5.0 #f)))
+                              (fiber-spawn
+                               (lambda ()
+                                 (with-fiber-tcp-stream
+                                  cs
+                                  (lambda (c)
+                                    (with-fiber-tcp-stream
+                                     (fiber-tcp-connect! "127.0.0.1" bport 5.0 #f)
+                                     (lambda (b)
+                                       (call-with-values
+                                        (lambda () (fiber-io-copy-bidirectional! c b 4096))
+                                        (lambda (nab nba)
+                                          (if (and (fx= nab nbytes) (fx= nba nbytes))
+                                              (atomic-fxbox+/fetch! done 1)
+                                              (atomic-fxbox+/fetch! bad 1)))))))))
+                               pnu)
+                              (lp (fx+ i 1))))))))
+                 nu)
+                ;; Clients: simultaneously write 256 KiB and read 256 KiB on split halves
+                (let lp ((i 0))
+                  (if (fx< i lanes)
+                      (begin
+                        (fiber-spawn
+                         (lambda ()
+                           (let ((s (fiber-tcp-connect! "127.0.0.1" pport 5.0 #f)))
+                             (call-with-values
+                              (lambda () (fiber-tcp-split s))
+                              (lambda (rd wr)
+                                (with-nursery
+                                 (lambda (hnu)
+                                   (fiber-spawn
+                                    (lambda ()
+                                      (with-finally
+                                       (lambda ()
+                                         (let ((tx (make-u8vector 4096 33)))
+                                           (let wl ((sent 0))
+                                             (if (fx< sent nbytes)
+                                                 (begin
+                                                   (fiber-stream-write-all! wr tx 0 4096 5.0 #f)
+                                                   (wl (fx+ sent 4096)))))))
+                                       (lambda () (fiber-stream-writer-close! wr))))
+                                    hnu)
+                                   (with-finally
+                                    (lambda ()
+                                      (let ((rx (make-u8vector 4096 0)))
+                                        (let rl ((got 0))
+                                          (let ((k (fiber-stream-read! rd rx 0 4096 5.0 #f)))
+                                            (if (and (fixnum? k) (fx> k 0))
+                                                (rl (fx+ got k))
+                                                (if (not (fx= got nbytes))
+                                                    (atomic-fxbox+/fetch! bad 1)))))))
+                                    (lambda () (fiber-stream-reader-close! rd)))))))))
+                         nu)
+                        (lp (fx+ i 1)))))))))
+         64))
+      64))
+   workers: (max 8 (##current-vm-processor-count)))
+  (test-equal lanes (atomic-fxbox-ref done))
+  (test-equal 0 (atomic-fxbox-ref bad)))
+
 ;;;============================================================================

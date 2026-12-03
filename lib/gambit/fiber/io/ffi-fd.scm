@@ -658,4 +658,218 @@
      v)
    (make-s32vector 2 -1)))
 
+;; Out-of-line single-fiber dual-direction non-blocking copy engine.
+;; State s32vector(12):
+;;   [0]=ab_rpos [1]=ab_rlen [2]=ba_rpos [3]=ba_rlen
+;;   [4]=ab_done(0=act,1=need_shut,2=done) [5]=ba_done(0=act,1=need_shut,2=done)
+;;   [6]=ab_delta [7]=ba_delta
+;;   [8]=w1_fd_dir [9]=w1_seen [10]=w2_fd_dir [11]=w2_seen
+;; Returns: 0=both done, 1=budget hit, 2=ab EOF(shutdown b), 3=ba EOF(shutdown a),
+;;          4=wait 1 FD ([8..9]), 5=wait 2 FDs ([8..11]), <=-1000 read/write error.
+(macro-if-c-compiled
+ (c-declare "
+static inline ssize_t fiber_io_write_raw_nb(int fd, const uint8_t *buf, size_t len) {
+  ssize_t n;
+  do {
+#if defined(MSG_NOSIGNAL) && !defined(SO_NOSIGPIPE)
+    n = send(fd, buf, len, MSG_NOSIGNAL);
+    if (n < 0 && errno == ENOTSOCK) n = write(fd, buf, len);
+#else
+    n = write(fd, buf, len);
+#endif
+  } while (n < 0 && errno == EINTR);
+  return n;
+}
+
+static int fiber_io_bidir_step_c(fiber_io_reactor_t *r, int fda, int fdb,
+                                 uint8_t *buf_ab, uint8_t *buf_ba, int cap,
+                                 int32_t *st) {
+  int ab_rpos = (int)st[0], ab_rlen = (int)st[1];
+  int ba_rpos = (int)st[2], ba_rlen = (int)st[3];
+  int ab_done = (int)st[4], ba_done = (int)st[5];
+  int ab_tot = 0, ba_tot = 0;
+  fiber_io_fd_state_t *sta = NULL;
+  fiber_io_fd_state_t *stb = NULL;
+  int rc = 1;
+  int w1_fd = -1, w1_wr = 0, w1_seen = -1;
+  int w2_fd = -1, w2_wr = 0, w2_seen = -1;
+  int ab_skip = 0, ba_skip = 0;
+  for (int iter = 0; iter < 16 && (ab_tot + ba_tot) < 1048576; iter++) {
+    int progress = 0;
+    if (ab_done == 0 && !ab_skip) {
+      if (ab_rlen == 0) {
+        ssize_t rn;
+        do { rn = read(fda, buf_ab, (size_t)cap); } while (rn < 0 && errno == EINTR);
+        if (rn > 0) {
+          ab_rpos = 0; ab_rlen = (int)rn; progress = 1;
+        } else if (rn == 0) {
+          ab_done = 1; rc = 2; goto out;
+        } else if (errno == EAGAIN || errno == EWOULDBLOCK) {
+          ab_skip = 1;
+        } else {
+          rc = -1000 - errno; goto out;
+        }
+      }
+      while (ab_rlen > 0) {
+        ssize_t wn = fiber_io_write_raw_nb(fdb, buf_ab + ab_rpos, (size_t)ab_rlen);
+        if (wn > 0) {
+          ab_rpos += (int)wn; ab_rlen -= (int)wn; ab_tot += (int)wn; progress = 1;
+        } else if (wn == 0) {
+          rc = -10000; goto out;
+        } else if (errno == EAGAIN || errno == EWOULDBLOCK) {
+          ab_skip = 1; break;
+        } else {
+          rc = -10000 - errno; goto out;
+        }
+      }
+      if (ab_rlen == 0) ab_rpos = 0;
+    }
+    if (ba_done == 0 && !ba_skip) {
+      if (ba_rlen == 0) {
+        ssize_t rn;
+        do { rn = read(fdb, buf_ba, (size_t)cap); } while (rn < 0 && errno == EINTR);
+        if (rn > 0) {
+          ba_rpos = 0; ba_rlen = (int)rn; progress = 1;
+        } else if (rn == 0) {
+          ba_done = 1; rc = 3; goto out;
+        } else if (errno == EAGAIN || errno == EWOULDBLOCK) {
+          ba_skip = 1;
+        } else {
+          rc = -2000 - errno; goto out;
+        }
+      }
+      while (ba_rlen > 0) {
+        ssize_t wn = fiber_io_write_raw_nb(fda, buf_ba + ba_rpos, (size_t)ba_rlen);
+        if (wn > 0) {
+          ba_rpos += (int)wn; ba_rlen -= (int)wn; ba_tot += (int)wn; progress = 1;
+        } else if (wn == 0) {
+          rc = -20000; goto out;
+        } else if (errno == EAGAIN || errno == EWOULDBLOCK) {
+          ba_skip = 1; break;
+        } else {
+          rc = -20000 - errno; goto out;
+        }
+      }
+      if (ba_rlen == 0) ba_rpos = 0;
+    }
+    if (ab_done == 2 && ba_done == 2) { rc = 0; goto out; }
+    if (!progress) {
+      /* Both active directions stalled: perform ONE Dekker-confirmed poll
+       * (gen_acq strictly BEFORE syscall) per active direction before parking. */
+      int ab_blk = 0, ba_blk = 0;
+      int ab_wfd = -1, ab_wwr = 0, ab_wseen = -1;
+      int ba_wfd = -1, ba_wwr = 0, ba_wseen = -1;
+      if (ab_done == 0) {
+        if (ab_rlen == 0) {
+          if (!sta && r) sta = fiber_io_fd_state_get(r, fda, 0);
+          int s = sta ? fiber_io_st_gen_acq(sta, 0) : -1;
+          ssize_t rn;
+          do { rn = read(fda, buf_ab, (size_t)cap); } while (rn < 0 && errno == EINTR);
+          if (rn > 0) {
+            ab_rpos = 0; ab_rlen = (int)rn; progress = 1;
+          } else if (rn == 0) {
+            ab_done = 1; rc = 2; goto out;
+          } else if (errno == EAGAIN || errno == EWOULDBLOCK) {
+            ab_blk = 1; ab_wfd = fda; ab_wwr = 0; ab_wseen = s;
+          } else {
+            rc = -1000 - errno; goto out;
+          }
+        } else {
+          if (!stb && r) stb = fiber_io_fd_state_get(r, fdb, 0);
+          int s = stb ? fiber_io_st_gen_acq(stb, 1) : -1;
+          ssize_t wn = fiber_io_write_raw_nb(fdb, buf_ab + ab_rpos, (size_t)ab_rlen);
+          if (wn > 0) {
+            ab_rpos += (int)wn; ab_rlen -= (int)wn; ab_tot += (int)wn;
+            if (ab_rlen == 0) ab_rpos = 0;
+            progress = 1;
+          } else if (wn == 0) {
+            rc = -10000; goto out;
+          } else if (errno == EAGAIN || errno == EWOULDBLOCK) {
+            ab_blk = 1; ab_wfd = fdb; ab_wwr = 1; ab_wseen = s;
+          } else {
+            rc = -10000 - errno; goto out;
+          }
+        }
+      }
+      if (!progress && ba_done == 0) {
+        if (ba_rlen == 0) {
+          if (!stb && r) stb = fiber_io_fd_state_get(r, fdb, 0);
+          int s = stb ? fiber_io_st_gen_acq(stb, 0) : -1;
+          ssize_t rn;
+          do { rn = read(fdb, buf_ba, (size_t)cap); } while (rn < 0 && errno == EINTR);
+          if (rn > 0) {
+            ba_rpos = 0; ba_rlen = (int)rn; progress = 1;
+          } else if (rn == 0) {
+            ba_done = 1; rc = 3; goto out;
+          } else if (errno == EAGAIN || errno == EWOULDBLOCK) {
+            ba_blk = 1; ba_wfd = fdb; ba_wwr = 0; ba_wseen = s;
+          } else {
+            rc = -2000 - errno; goto out;
+          }
+        } else {
+          if (!sta && r) sta = fiber_io_fd_state_get(r, fda, 0);
+          int s = sta ? fiber_io_st_gen_acq(sta, 1) : -1;
+          ssize_t wn = fiber_io_write_raw_nb(fda, buf_ba + ba_rpos, (size_t)ba_rlen);
+          if (wn > 0) {
+            ba_rpos += (int)wn; ba_rlen -= (int)wn; ba_tot += (int)wn;
+            if (ba_rlen == 0) ba_rpos = 0;
+            progress = 1;
+          } else if (wn == 0) {
+            rc = -20000; goto out;
+          } else if (errno == EAGAIN || errno == EWOULDBLOCK) {
+            ba_blk = 1; ba_wfd = fda; ba_wwr = 1; ba_wseen = s;
+          } else {
+            rc = -20000 - errno; goto out;
+          }
+        }
+      }
+      if (progress) {
+        ab_skip = 0; ba_skip = 0;
+        continue;
+      }
+      if (ab_blk && ba_blk) {
+        w1_fd = ab_wfd; w1_wr = ab_wwr; w1_seen = ab_wseen;
+        w2_fd = ba_wfd; w2_wr = ba_wwr; w2_seen = ba_wseen;
+        rc = 5;
+      } else if (ab_blk) {
+        w1_fd = ab_wfd; w1_wr = ab_wwr; w1_seen = ab_wseen;
+        rc = 4;
+      } else if (ba_blk) {
+        w1_fd = ba_wfd; w1_wr = ba_wwr; w1_seen = ba_wseen;
+        rc = 4;
+      } else {
+        rc = 0;
+      }
+      goto out;
+    }
+  }
+out:
+  st[0] = (int32_t)ab_rpos; st[1] = (int32_t)ab_rlen;
+  st[2] = (int32_t)ba_rpos; st[3] = (int32_t)ba_rlen;
+  st[4] = (int32_t)ab_done; st[5] = (int32_t)ba_done;
+  st[6] = (int32_t)ab_tot;  st[7] = (int32_t)ba_tot;
+  st[8]  = (w1_fd >= 0) ? (int32_t)((w1_fd << 1) | w1_wr) : -1;
+  st[9]  = (int32_t)w1_seen;
+  st[10] = (w2_fd >= 0) ? (int32_t)((w2_fd << 1) | w2_wr) : -1;
+  st[11] = (int32_t)w2_seen;
+  return rc;
+}
+") #!void)
+
+(define (%io-c-fd-bidir-step! pvec fda fdb buf-ab buf-ba cap state)
+  (macro-if-c-compiled
+   (##c-code
+    "fiber_io_reactor_t *___r = (___ARG1 != ___FAL)
+       ? (fiber_io_reactor_t *)(uintptr_t)(___CAST(___U64*, ___BODY_AS(___ARG1, ___tU64VECTOR)))[0]
+       : NULL;
+     int ___rc = fiber_io_bidir_step_c(
+       ___r, ___INT(___ARG2), ___INT(___ARG3),
+       ___CAST(uint8_t*, ___BODY_AS(___ARG4, ___tU8VECTOR)),
+       ___CAST(uint8_t*, ___BODY_AS(___ARG5, ___tU8VECTOR)),
+       ___INT(___ARG6),
+       ___CAST(int32_t*, ___BODY_AS(___ARG7, ___tS32VECTOR)));
+     ___RESULT = ___FIX(___rc);"
+    pvec fda fdb buf-ab buf-ba cap state)
+   -1))
+
 ;;;============================================================================

@@ -46,6 +46,7 @@
   %io-c-fd-read-exact-gen-nb
   %io-c-fd-write-all-gen-nb
   %io-c-fd-copy-nb!
+  %io-c-fd-bidir-step!
   %io-c-fd-readv-nb
   %io-c-fd-writev-nb
   %io-c-fd-close!
@@ -121,6 +122,7 @@
   %io-park-edge-cont!
   %io-park-edge-timeout-cont!
   %io-wait-fd-edge!
+  %io-wait-2fd-edge!
   %io-wait-fd!
   %io-stream-try-read-chunk!
   %io-select-tcp4-poll-c!
