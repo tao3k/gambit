@@ -994,6 +994,166 @@
                       (atomic-fxbox+/fetch! bad 1)))
                 (lp (fx+ i 1))))))))
      workers: (max 2 (min 8 (##current-vm-processor-count))))
+    (test-equal 0 (atomic-fxbox-ref bad)))
+
+  ;; --------------------------------------------------------------------------
+  ;; 31. SMP 5-state waiter-bit fiber-promise deliver/fail/await/select races
+  ;; --------------------------------------------------------------------------
+  (let ((bad (make-atomic-fxbox 0))
+        (ok-wins (make-atomic-fxbox 0))
+        (err-wins (make-atomic-fxbox 0)))
+    (run-fibers
+     (lambda ()
+       ;; Uncontended lock-free deliver & fail fast paths
+       (let ((p1 (make-fiber-promise))
+             (p2 (make-fiber-promise)))
+         (test-equal #f (fiber-promise-fulfilled? p1))
+         (test-equal 'miss (fiber-promise-try-await p1 'miss))
+         (test-equal #t (fiber-promise-deliver! p1 1234))
+         (test-equal #f (fiber-promise-deliver! p1 9999))
+         (test-equal #f (fiber-promise-fail! p1 'late-err))
+         (test-equal #t (fiber-promise-fulfilled? p1))
+         (test-equal 1234 (fiber-promise-await p1))
+         (test-equal 1234 (fiber-promise-await-timeout p1 1.0 'to))
+         (test-equal 1234 (fiber-select (recv: p1 (v) v)))
+         (test-equal #t (fiber-promise-fail! p2 'boom))
+         (test-equal #f (fiber-promise-deliver! p2 0))
+         (test-equal #t (fiber-promise-fulfilled? p2))
+         (let ((caught #f))
+           (with-exception-catcher
+            (lambda (e) (set! caught (eq? e 'boom)))
+            (lambda () (fiber-promise-await p2)))
+           (test-equal #t caught)))
+       ;; 60 SMP rounds: concurrent deliver vs fail vs single-waiter await,
+       ;; timed await, multi-waiter channel, and fiber-select registration
+       (let rloop ((r 0))
+         (when (fx< r 60)
+           (let ((p (make-fiber-promise))
+                 (winners (make-atomic-fxbox 0)))
+             (with-nursery
+              (lambda (n)
+                (fiber-spawn
+                 (lambda ()
+                   (if (fx= (fxand r 1) 0) (fiber-yield))
+                   (if (fiber-promise-deliver! p (fx+ r 100))
+                       (begin
+                         (atomic-fxbox+/fetch! winners 1)
+                         (atomic-fxbox+/fetch! ok-wins 1))))
+                 n)
+                (fiber-spawn
+                 (lambda ()
+                   (if (fx= (fxand r 1) 1) (fiber-yield))
+                   (if (fiber-promise-fail! p (cons 'perr r))
+                       (begin
+                         (atomic-fxbox+/fetch! winners 1)
+                         (atomic-fxbox+/fetch! err-wins 1))))
+                 n)
+                (fiber-spawn
+                 (lambda ()
+                   (with-exception-catcher
+                    (lambda (e)
+                      (if (not (and (pair? e) (eq? (car e) 'perr) (fx= (cdr e) r)))
+                          (atomic-fxbox+/fetch! bad 1)))
+                    (lambda ()
+                      (let ((v (fiber-promise-await-timeout p 5.0 'to)))
+                        (if (not (fx= v (fx+ r 100)))
+                            (atomic-fxbox+/fetch! bad 1))))))
+                 n)
+                (fiber-spawn
+                 (lambda ()
+                   (with-exception-catcher
+                    (lambda (e)
+                      (if (not (and (pair? e) (eq? (car e) 'perr) (fx= (cdr e) r)))
+                          (atomic-fxbox+/fetch! bad 1)))
+                    (lambda ()
+                      (let ((v (fiber-select (recv: p (x) x) (timeout: 5.0 'to))))
+                        (if (not (fx= v (fx+ r 100)))
+                            (atomic-fxbox+/fetch! bad 1))))))
+                 n)))
+             (if (not (fx= (atomic-fxbox-ref winners) 1))
+                 (atomic-fxbox+/fetch! bad 1)))
+           (rloop (fx+ r 1)))))
+     workers: (max 2 (min 8 (##current-vm-processor-count))))
+    (test-equal 0 (atomic-fxbox-ref bad))
+    (test-equal 60 (fx+ (atomic-fxbox-ref ok-wins) (atomic-fxbox-ref err-wins))))
+
+  ;; --------------------------------------------------------------------------
+  ;; 32. SMP 3-state waiter/child-bit fiber-cancel-token & timer grace-window
+  ;; --------------------------------------------------------------------------
+  (let ((bad (make-atomic-fxbox 0)))
+    (run-fibers
+     (lambda ()
+       ;; Unwatched lock-free cancel + zero-second scoped cancel timeout
+       (let ((t0 (make-fiber-cancel-token)))
+         (test-equal #f (fiber-cancel-token-cancelled? t0))
+         (fiber-cancel-token-cancel! t0)
+         (test-equal #t (fiber-cancel-token-cancelled? t0))
+         (fiber-cancel-token-cancel! t0)
+         (test-equal #t (fiber-cancel-token-cancelled? t0))
+         (let ((c-late (fiber-cancel-token-child t0)))
+           (test-equal #t (fiber-cancel-token-cancelled? c-late))))
+       (test-equal #t (with-fiber-cancel-timeout 0 (lambda (tok) (fiber-cancel-token-cancelled? tok))))
+       ;; 60 SMP rounds: concurrent child-attach + select + timed-wait vs fast-cancel
+       (let rloop ((r 0))
+         (when (fx< r 60)
+           (let ((parent (make-fiber-cancel-token))
+                 (child-box (box #f)))
+             (with-nursery
+              (lambda (n)
+                (fiber-spawn
+                 (lambda ()
+                   (if (fx= (fxand r 1) 0) (fiber-yield))
+                   (fiber-cancel-token-cancel! parent))
+                 n)
+                (fiber-spawn
+                 (lambda ()
+                   (let ((c (fiber-cancel-token-child parent)))
+                     (set-box! child-box c)
+                     (if (not (eq? #t (fiber-cancel-token-wait! c 5.0 'to)))
+                         (atomic-fxbox+/fetch! bad 1))))
+                 n)
+                (fiber-spawn
+                 (lambda ()
+                   (if (not (eq? #t (fiber-select (recv: parent (v) v) (timeout: 5.0 'to))))
+                       (atomic-fxbox+/fetch! bad 1)))
+                 n)))
+             (if (not (fiber-cancel-token-cancelled? parent))
+                 (atomic-fxbox+/fetch! bad 1))
+             (let ((c (unbox child-box)))
+               (if (or (not c) (not (fiber-cancel-token-cancelled? c)))
+                   (atomic-fxbox+/fetch! bad 1))))
+           (rloop (fx+ r 1))))
+       ;; Timer grace-window hysteresis stress: burst of fast-cancelled long
+       ;; timers interleaved with a genuinely short timer that must fire promptly
+       (let ((ch (make-fiber-channel 1))
+             (mtx (make-fiber-mutex))
+             (sem (make-fiber-semaphore 1)))
+         (let lp ((i 0))
+           (when (fx< i 200)
+             (fiber-send! ch i)
+             (if (not (fx= i (fiber-recv-timeout! ch 1.0 'to)))
+                 (atomic-fxbox+/fetch! bad 1))
+             (fiber-mutex-lock-timeout! mtx 1.0)
+             (fiber-mutex-unlock! mtx)
+             (fiber-semaphore-acquire-timeout! sem 1.0)
+             (fiber-semaphore-release! sem)
+             (lp (fx+ i 1))))
+         ;; Now arm a short 5ms timer while shard is in 5ms grace window
+         (let ((t0 (real-time))
+               (res (fiber-recv-timeout! ch 0.005 'timed-out)))
+           (if (not (eq? res 'timed-out))
+               (atomic-fxbox+/fetch! bad 1))
+           (if (> (- (real-time) t0) 1.0)
+               (atomic-fxbox+/fetch! bad 1)))
+         ;; Wait >10ms so shard transitions to 0%-CPU idle, then verify fresh short timer fires
+         (fiber-sleep! 0.012)
+         (let ((t1 (real-time))
+               (res2 (fiber-select (recv: ch (v) v) (timeout: 0.005 'sel-to))))
+           (if (not (eq? res2 'sel-to))
+               (atomic-fxbox+/fetch! bad 1))
+           (if (> (- (real-time) t1) 1.0)
+               (atomic-fxbox+/fetch! bad 1)))))
+     workers: (max 2 (min 8 (##current-vm-processor-count))))
     (test-equal 0 (atomic-fxbox-ref bad))))
 
 ;;;============================================================================

@@ -378,7 +378,7 @@
       ((%worker-ctx? (%carrier-wctx))
        (let* ((entry (vector (%make-fxatom 0) count #f))
               (tbox (cons #f #f))
-              (info (vector count entry (+ (real-time) timeout-secs) tbox))
+              (info (vector count entry (%timer-deadline-us timeout-secs) tbox))
               (got? (##continuation-capture %sem-park-timeout-cont! sem info)))
          (if (car tbox)
              (begin
@@ -747,7 +747,7 @@
     ((%worker-ctx? (%carrier-wctx))
      (let* ((entry (vector (%make-fxatom 0) #f #f))
             (tbox (cons #f #f))
-            (info (vector entry (+ (real-time) timeout-secs) tbox))
+            (info (vector entry (%timer-deadline-us timeout-secs) tbox))
             (got? (##continuation-capture %mtx-park-timeout-cont! mtx info)))
        (if (car tbox)
            (begin
@@ -1325,7 +1325,7 @@
     ((%worker-ctx? (%carrier-wctx))
      (let* ((entry (vector (%make-fxatom 0) #f #f))
             (tbox (cons #f #f))
-            (info (vector entry (+ (real-time) timeout-secs) tbox))
+            (info (vector entry (%timer-deadline-us timeout-secs) tbox))
             (got? (##continuation-capture %rw-read-park-timeout-cont! rw info)))
        (if (car tbox)
            (begin
@@ -1371,7 +1371,7 @@
     ((%worker-ctx? (%carrier-wctx))
      (let* ((entry (vector (%make-fxatom 0) #f #f))
             (tbox (cons #f #f))
-            (info (vector entry (+ (real-time) timeout-secs) tbox))
+            (info (vector entry (%timer-deadline-us timeout-secs) tbox))
             (got? (##continuation-capture %rw-write-park-timeout-cont! rw info)))
        (if (car tbox)
            (begin

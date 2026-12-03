@@ -1223,7 +1223,7 @@
     ((and (fx= (%ch-cap ch) 0) (%worker-ctx? (%carrier-wctx)))
      (let* ((entry (vector (%make-fxatom 0) #f #f val))
             (tbox (cons #f #f))
-            (info (vector val entry (+ (real-time) timeout-secs) tbox))
+            (info (vector val entry (%timer-deadline-us timeout-secs) tbox))
             (res (##continuation-capture %ch-unbuf-park-send-timeout-cont! ch info)))
        (if (car tbox)
            (begin
@@ -1237,7 +1237,7 @@
           (%ch-single-unregister! ch #t entry)
           timeout-val))))
     (else
-     (let ((deadline (+ (real-time) timeout-secs)))
+     (let ((dl-us (%timer-deadline-us timeout-secs)))
        (let loop ((first? #t))
          (cond
            ((%ch-closed-seq? ch)
@@ -1245,11 +1245,11 @@
            ((and (not first?) (fiber-try-send! ch val)) #t)
            ((%ch-closed-seq? ch)
             (error "fiber-send-timeout!: cannot send to closed channel" ch))
-           ((and (not first?) (<= (- deadline (real-time)) 0.0)) timeout-val)
+           ((and (not first?) (fx>= (%timer-now-us) dl-us)) timeout-val)
            ((%worker-ctx? (%carrier-wctx))
             (let* ((entry (cons (%make-fxatom 0) #f))
                    (tbox (cons #f #f))
-                   (info (vector #t entry deadline tbox)))
+                   (info (vector #t entry dl-us tbox)))
               (##continuation-capture %ch-single-park-timeout-cont! ch info)
               (if (car tbox)
                   (begin
@@ -1277,7 +1277,7 @@
           ((and (fx= (%ch-cap ch) 0) (%worker-ctx? (%carrier-wctx)))
            (let* ((entry (vector (%make-fxatom 0) #f %CH-EMPTY #f))
                   (tbox (cons #f #f))
-                  (info (vector entry (+ (real-time) timeout-secs) tbox))
+                  (info (vector entry (%timer-deadline-us timeout-secs) tbox))
                   (res (##continuation-capture %ch-unbuf-park-recv-timeout-cont! ch info)))
              (if (car tbox)
                  (begin
@@ -1290,16 +1290,16 @@
                ((eq? res %CH-RETRY) #!eof)
                (else res))))
           (else
-           (let ((deadline (+ (real-time) timeout-secs)))
+           (let ((dl-us (%timer-deadline-us timeout-secs)))
              (let loop ((first? #t))
                (let ((v2 (if first? %CH-EMPTY (fiber-try-recv! ch %CH-EMPTY))))
                  (cond
                    ((not (eq? v2 %CH-EMPTY)) v2)
-                   ((and (not first?) (<= (- deadline (real-time)) 0.0)) timeout-val)
+                   ((and (not first?) (fx>= (%timer-now-us) dl-us)) timeout-val)
                    ((%worker-ctx? (%carrier-wctx))
                     (let* ((entry (cons (%make-fxatom 0) #f))
                            (tbox (cons #f #f))
-                           (info (vector #f entry deadline tbox)))
+                           (info (vector #f entry dl-us tbox)))
                       (##continuation-capture %ch-single-park-timeout-cont! ch info)
                       (if (car tbox)
                           (begin

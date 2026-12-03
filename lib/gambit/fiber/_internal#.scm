@@ -377,6 +377,9 @@
   %timer-wheel
   %timer-now-us
   %timer-rel-us-c
+  %timer-deadline-us
+  %timer-node-state-rlx
+  %timer-node-claim-c!
   %tw-update-next-dl!
   %tw-drain-locked!
   %timer-poll-shard!
@@ -391,6 +394,7 @@
   %sched-init-timer-shard!
   %sched-ensure-timer-shard!
   %timer-schedule-us!
+  %timer-schedule-dl-us!
   %timer-schedule-rel!
   %timer-schedule!
   %timer-cancel!
@@ -672,6 +676,8 @@
   %fctok-done-ch-set!
   %fctok-sel-rx
   %fctok-sel-rx-set!
+  %fctok-mark-watched!
+  %fctok-cancel-fast-c!
   %fctok-park-cont!
   %fctok-park-timeout-cont!
   %fctok-detach-child!
@@ -722,6 +728,8 @@
   %fprom-done-ch-set!
   %fprom-sel-rx
   %fprom-sel-rx-set!
+  %fprom-complete-fast-c!
+  %fprom-mark-waiters!
   %fprom-complete!
   %fprom-park-cont!
   %fprom-park-timeout-cont!

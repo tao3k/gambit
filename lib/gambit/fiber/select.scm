@@ -661,7 +661,7 @@
     ((fiber-watch-receiver? ch) (%fwatch-try-recv! ch empty))
     ((fiber-broadcast-receiver? ch) (fiber-broadcast-try-recv! ch empty))
     ((fiber-cancel-token? ch)
-     (if (not (fx= (%fxatom-load-acq (%fctok-cancelled ch)) 0)) #t empty))
+     (if (fx= (%fxatom-load-acq (%fctok-cancelled ch)) 2) #t empty))
     ((fiber-task? ch)
      (let ((s (%fxatom-load-acq (%ftask-state ch))))
        (cond
@@ -671,8 +671,8 @@
     ((fiber-promise? ch)
      (let ((s (%fxatom-load-acq (%fprom-state ch))))
        (cond
-         ((fx= s 2) (%fprom-val ch))
-         ((fx= s 3) (raise (%fprom-val ch)))
+         ((fx= s 3) (%fprom-val ch))
+         ((fx= s 4) (raise (%fprom-val ch)))
          (else empty))))
     ((fiber-latch? ch)
      (if (fx< (%fxatom-load-acq (%flatch-count ch)) 2) #t empty))
@@ -741,11 +741,11 @@
        (or (fx< (%fbcrx-next ch) t)
            (fx= (fxand s 1) 1))))
     ((fiber-cancel-token? ch)
-     (not (fx= (%fxatom-load-seq (%fctok-cancelled ch)) 0)))
+     (fx= (%fxatom-load-seq (%fctok-cancelled ch)) 2))
     ((fiber-task? ch)
      (fx>= (%fxatom-load-seq (%ftask-state ch)) 3))
     ((fiber-promise? ch)
-     (fx>= (%fxatom-load-seq (%fprom-state ch)) 2))
+     (fx>= (%fxatom-load-seq (%fprom-state ch)) 3))
     ((fiber-latch? ch)
      (fx< (%fxatom-load-seq (%flatch-count ch)) 2))
     ((fiber-join-set? ch)
@@ -851,6 +851,7 @@
              (let ((lock (%fctok-lock ch)))
                (%spin-lock! lock)
                (%fctok-sel-rx-set! ch (cons entry (%fctok-sel-rx ch)))
+               (%fctok-mark-watched! ch)
                (%spin-unlock! lock))
              (loop (cdr rs) (cons reg done)))
             ((fiber-task? ch)
@@ -864,6 +865,7 @@
              (let ((lock (%fprom-lock ch)))
                (%spin-lock! lock)
                (%fprom-sel-rx-set! ch (cons entry (%fprom-sel-rx ch)))
+               (%fprom-mark-waiters! ch)
                (%spin-unlock! lock))
              (loop (cdr rs) (cons reg done)))
             ((fiber-latch? ch)
@@ -1455,7 +1457,7 @@
             (let rchk ((rs regs))
               (cond
                 ((null? rs)
-                 (if (and deadline (>= (real-time) deadline))
+                 (if (and deadline (fx>= (%timer-now-us) deadline))
                      (begin
                        (%fxatom-set-seq! state 3)
                        (let ((tn (vector-ref park-info 1)))
@@ -1663,7 +1665,7 @@
                                    (spin (fx+ sp 1))))))
                           ;; Blocking path: lazily build deduplicated regs and park across endpoints
                           (let ((regs (%select-build-regs ops-vec n))
-                                (deadline (if timeout-secs (+ (real-time) timeout-secs) #f)))
+                                (deadline (if timeout-secs (%timer-deadline-us timeout-secs) #f)))
                             (let ploop ((round 1) (aborts 0))
                               (let ((rstart (if biased? 0 (fxremainder (fx+ start round) n))))
                                 (if (%worker-ctx? (%carrier-wctx))
@@ -1683,7 +1685,7 @@
                                        (lambda (idx2 val2)
                                          (cond
                                            ((fx>= idx2 0) (values idx2 val2))
-                                           ((and deadline (>= (real-time) deadline))
+                                           ((and deadline (fx>= (%timer-now-us) deadline))
                                             (if timeout-thunk (timeout-thunk) (values -2 #f)))
                                            (else
                                             (let ((next-aborts (if (eq? res 'aborted) (fx+ aborts 1) 0)))
@@ -1699,7 +1701,7 @@
                                        (lambda (idx2 val2)
                                          (cond
                                            ((fx>= idx2 0) (values idx2 val2))
-                                           ((and deadline (>= (real-time) deadline))
+                                           ((and deadline (fx>= (%timer-now-us) deadline))
                                             (if timeout-thunk (timeout-thunk) (values -2 #f)))
                                            (else
                                             (ploop (fx+ round 1) 0)))))))))))))))))))))
