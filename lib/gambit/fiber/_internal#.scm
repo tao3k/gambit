@@ -376,6 +376,7 @@
   %tw-next-dl-us
   %timer-wheel
   %timer-now-us
+  %timer-rel-us-c
   %tw-update-next-dl!
   %tw-drain-locked!
   %timer-poll-shard!
@@ -548,6 +549,7 @@
   %flatch-sel-rx
   %flatch-sel-rx-set!
   %flatch-countdown-c!
+  %flatch-mark-waiters!
   %flatch-park-cont!
   %flatch-park-timeout-cont!
   %make-fiber-notify
@@ -702,6 +704,10 @@
   %ftask-sel-rx-set!
   %ftask-cancel-tok
   %ftask-cancel-tok-set!
+  %FTASK-ERR-WRAP
+  %ftask-complete-fast-c!
+  %ftask-mark-waiters!
+  %ftask-spin-wait-c!
   %ftask-complete!
   %ftask-park-cont!
   %ftask-park-timeout-cont!

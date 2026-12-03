@@ -35,8 +35,31 @@
 ;; Monotonic microsecond clock (always >= 1 so 0 unambiguously denotes empty).
 (define (%timer-now-us)
   (macro-if-c-compiled
-   (fx+ (fxquotient (##current-time-nanoseconds) 1000) 1)
+   (##c-code "___RESULT = ___FIX((___WORD)fiber_monotonic_us());")
    (fx+ (inexact->exact (floor (* (real-time) 1000000.0))) 1)))
+
+;; Convert non-negative relative seconds (fixnum or flonum) to clamped
+;; microseconds fixnum in [0, 31536000000000] without boxing flonums.
+(define (%timer-rel-us-c secs)
+  (macro-if-c-compiled
+   (##c-code
+    "double ___s = ___FIXNUMP(___ARG1) ? (double)___INT(___ARG1) : ___F64UNBOX(___ARG1);
+     ___WORD ___u = 0;
+     if (___s > 0.0) {
+       double ___us = ___s * 1000000.0;
+       if (___us >= 31536000000000.0) {
+         ___u = (___WORD)31536000000000LL;
+       } else {
+         ___WORD ___fl = (___WORD)___us;
+         ___u = ((double)___fl < ___us) ? (___fl + 1) : ___fl;
+       }
+     }
+     ___RESULT = ___FIX(___u);"
+    secs)
+   (if (<= secs 0.0)
+       0
+       (let ((u (inexact->exact (ceiling (* secs 1000000.0)))))
+         (if (> u 31536000000000) 31536000000000 u)))))
 
 ;; Timer node layout: #(deadline-us kind state-fxatom payload tw)
 ;;   kind: 'sleep (payload = fk), 'select (payload = sel-entry),
@@ -431,10 +454,8 @@
     node))
 
 (define (%timer-schedule-rel! sched secs kind payload)
-  (let* ((raw-us (if (<= secs 0.0)
-                     0
-                     (let ((u (inexact->exact (ceiling (* secs 1000000.0)))))
-                       (if (> u 31536000000000) 31536000000000 u))))
+  (let* ((s (if (or (fixnum? secs) (flonum? secs)) secs (exact->inexact secs)))
+         (raw-us (%timer-rel-us-c s))
          (dl-us (fx+ (%timer-now-us) raw-us)))
     (%timer-schedule-us! sched dl-us raw-us kind payload)))
 

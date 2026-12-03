@@ -41,6 +41,16 @@ static inline double fiber_monotonic_secs(void) {
   return (double)time(NULL);
 #endif
 }
+
+static inline int64_t fiber_monotonic_us(void) {
+#if defined(CLOCK_MONOTONIC)
+  struct timespec ts;
+  clock_gettime(CLOCK_MONOTONIC, &ts);
+  return (int64_t)ts.tv_sec * 1000000LL + (int64_t)(ts.tv_nsec / 1000L) + 1LL;
+#else
+  return (int64_t)time(NULL) * 1000000LL + 1LL;
+#endif
+}
 #if defined(__APPLE__) || defined(__FreeBSD__) || defined(__NetBSD__) || defined(__OpenBSD__)
 #include <sys/event.h>
 #ifdef EVFILT_USER

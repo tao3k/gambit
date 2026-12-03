@@ -128,7 +128,7 @@
                               (%io-c-process-reap-nohang pid))
                             0)))
               (%spin-unlock! lock)
-              (%ftask-complete! wtask 1 code)))
+              (%ftask-complete! wtask 3 code)))
           (lambda ()
             (if (fx>= wfd 0)
                 (%io-close-fd! sched wfd))))))

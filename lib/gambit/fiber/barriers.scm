@@ -1007,7 +1007,7 @@
   id: 8B1F3A70-9C24-4D6B-A5E1-F1B000000010
   constructor: %make-fiber-latch
   predicate: fiber-latch?
-  (count     %flatch-count)                             ;; 128B-padded fxatom >= 0
+  (count     %flatch-count)                             ;; 128B-padded fxatom: (remaining << 1) | has_waiters
   (lock      %flatch-lock)                              ;; fxatom spinlock for waiter-fk / done-ch / sel-rx
   (waiter-fk %flatch-waiter-fk %flatch-waiter-fk-set!)  ;; single parked %fiber-k or #f
   (done-ch   %flatch-done-ch   %flatch-done-ch-set!)    ;; lazily created broadcast channel or #f
@@ -1016,12 +1016,27 @@
 (define (make-fiber-latch initial-count)
   (if (or (not (fixnum? initial-count)) (fx< initial-count 0))
       (error "make-fiber-latch: expected non-negative fixnum count" initial-count))
-  (%make-fiber-latch (%make-padded-fxatom initial-count) (%make-fxatom 0) #f #f '()))
+  (%make-fiber-latch
+   (%make-padded-fxatom (fxarithmetic-shift-left initial-count 1))
+   (%make-fxatom 0) #f #f '()))
 
 (define (fiber-latch-count latch)
   (if (not (fiber-latch? latch))
       (error "fiber-latch-count: expected fiber-latch" latch))
-  (%fxatom-load-acq (%flatch-count latch)))
+  (fxarithmetic-shift-right (%fxatom-load-acq (%flatch-count latch)) 1))
+
+;; Must be called under `(%flatch-lock latch)`.
+;; Sets bit 0 (`has_waiters`) via seq_cst CAS while `remaining > 0` (`w >= 2`);
+;; returns #t if waiter bit is active while remaining > 0, or #f if already 0.
+(define (%flatch-mark-waiters! latch)
+  (let ((cnt (%flatch-count latch)))
+    (let loop ()
+      (let ((w (%fxatom-load-seq cnt)))
+        (cond
+          ((fx< w 2) #f)
+          ((not (fx= (fxand w 1) 0)) #t)
+          ((fx= (%fxatom-cas-seq! cnt w (fxior w 1)) w) #t)
+          (else (loop)))))))
 
 (define (fiber-latch-channel latch)
   (if (not (fiber-latch? latch))
@@ -1035,7 +1050,7 @@
         ch
         (let ((fresh (make-fiber-channel 0))
               (done? #f))
-          (if (fx= (%fxatom-load-acq (%flatch-count latch)) 0)
+          (if (fx< (%fxatom-load-acq (%flatch-count latch)) 2)
               (fiber-channel-close! fresh))
           (%spin-lock! lock)
           (let ((cur (%flatch-done-ch latch)))
@@ -1044,14 +1059,18 @@
                 (begin
                   (set! ch fresh)
                   (%flatch-done-ch-set! latch fresh))))
-          (set! done? (fx= (%fxatom-load-acq (%flatch-count latch)) 0))
+          (set! done? (not (%flatch-mark-waiters! latch)))
           (%spin-unlock! lock)
           (if done?
               (fiber-channel-close! ch))
           ch))))
 
-;; Atomically decrements latch count by delta (clamped at 0).
-;; Returns 1 iff this call uniquely crossed >0 -> 0, else 0.
+;; Atomically decrements packed latch `(remaining << 1) | has_waiters` by delta
+;; (clamped at 0) while preserving bit 0 (`has_waiters`).
+;; Returns:
+;;   0 = did not cross >0 -> 0
+;;   1 = uniquely crossed >0 -> 0 with has_waiters == 0 (zero lock needed!)
+;;   2 = uniquely crossed >0 -> 0 with has_waiters == 1 (wake waiters under lock)
 (define (%flatch-countdown-c! latch delta)
   (macro-if-c-compiled
    (##c-code
@@ -1060,22 +1079,31 @@
      ___WORD ___d = ___INT(___ARG2);
      ___WORD ___cur = ___atomic_word_load(___p, 1);
      for (;;) {
-       ___WORD ___c = ___INT(___cur);
-       if (___c <= 0) { ___RESULT = ___FIX(0); break; }
-       ___WORD ___nxt = (___c <= ___d) ? 0 : (___c - ___d);
-       ___WORD ___old = ___atomic_word_cas(___p, ___cur, ___FIX(___nxt), (___nxt == 0) ? 4 : 2);
-       if (___old == ___cur) { ___RESULT = (___nxt == 0) ? ___FIX(1) : ___FIX(0); break; }
+       ___WORD ___w = ___INT(___cur);
+       ___WORD ___rem = ___w >> 1;
+       if (___rem <= 0) { ___RESULT = ___FIX(0); break; }
+       ___WORD ___wb = ___w & 1;
+       ___WORD ___nxt_rem = (___rem <= ___d) ? 0 : (___rem - ___d);
+       ___WORD ___nxt = (___nxt_rem << 1) | ___wb;
+       ___WORD ___old = ___atomic_word_cas(___p, ___cur, ___FIX(___nxt), (___nxt_rem == 0) ? 4 : 2);
+       if (___old == ___cur) {
+         ___RESULT = (___nxt_rem == 0) ? ___FIX(___wb ? 2 : 1) : ___FIX(0);
+         break;
+       }
        ___cur = ___old;
      }"
     latch delta)
    (let ((cnt (%flatch-count latch)))
      (let loop ()
-       (let ((cur (%fxatom-load-acq cnt)))
-         (if (fx<= cur 0)
+       (let* ((w (%fxatom-load-acq cnt))
+              (rem (fxarithmetic-shift-right w 1)))
+         (if (fx<= rem 0)
              0
-             (let ((nxt (if (fx<= cur delta) 0 (fx- cur delta))))
-               (if (fx= (%fxatom-cas-seq! cnt cur nxt) cur)
-                   (if (fx= nxt 0) 1 0)
+             (let* ((wb (fxand w 1))
+                    (nxt-rem (if (fx<= rem delta) 0 (fx- rem delta)))
+                    (nxt (fxior (fxarithmetic-shift-left nxt-rem 1) wb)))
+               (if (fx= (%fxatom-cas-seq! cnt w nxt) w)
+                   (if (fx= nxt-rem 0) (if (fx= wb 0) 1 2) 0)
                    (loop)))))))))
 
 (define (fiber-latch-count-down! latch #!optional (delta 1))
@@ -1085,50 +1113,52 @@
       (error "fiber-latch-count-down!: expected non-negative fixnum delta" delta))
   (if (fx= delta 0)
       #f
-      (if (fx= (%flatch-countdown-c! latch delta) 1)
-          (let ((lock (%flatch-lock latch))
-                (wfk #f)
-                (ch #f)
-                (sels '()))
-            (%spin-lock! lock)
-            (set! wfk (%flatch-waiter-fk latch))
-            (if wfk (%flatch-waiter-fk-set! latch #f))
-            (set! ch (%flatch-done-ch latch))
-            (set! sels (%flatch-sel-rx latch))
-            (if (pair? sels) (%flatch-sel-rx-set! latch '()))
-            (%spin-unlock! lock)
-            (if wfk
-                (if (%fiber-k? wfk)
-                    (begin
-                      (%fk-val-set! wfk #t)
-                      (%wake-fk! wfk))
-                    (let ((c (%timed-entry-claim! wfk)))
-                      (if (%fiber-k? c)
-                          (begin
-                            (%fk-val-set! c #t)
-                            (%wake-fk! c))))))
-            (if ch
-                (fiber-channel-close! ch))
-            (let swake ((ss sels))
-              (if (pair? ss)
-                  (begin
-                    (%ch-sel-wake-entry! (car ss))
-                    (swake (cdr ss)))))
-            #t)
-          #f)))
+      (let ((rc (%flatch-countdown-c! latch delta)))
+        (cond
+          ((fx= rc 0) #f)
+          ((fx= rc 1) #t)
+          (else
+           (let ((lock (%flatch-lock latch))
+                 (wfk #f)
+                 (ch #f)
+                 (sels '()))
+             (%spin-lock! lock)
+             (set! wfk (%flatch-waiter-fk latch))
+             (if wfk (%flatch-waiter-fk-set! latch #f))
+             (set! ch (%flatch-done-ch latch))
+             (set! sels (%flatch-sel-rx latch))
+             (if (pair? sels) (%flatch-sel-rx-set! latch '()))
+             (%spin-unlock! lock)
+             (if wfk
+                 (if (%fiber-k? wfk)
+                     (begin
+                       (%fk-val-set! wfk #t)
+                       (%wake-fk! wfk))
+                     (let ((c (%timed-entry-claim! wfk)))
+                       (if (%fiber-k? c)
+                           (begin
+                             (%fk-val-set! c #t)
+                             (%wake-fk! c))))))
+             (if ch
+                 (fiber-channel-close! ch))
+             (let swake ((ss sels))
+               (if (pair? ss)
+                   (begin
+                     (%ch-sel-wake-entry! (car ss))
+                     (swake (cdr ss)))))
+             #t))))))
 
 (define (%flatch-park-on-sched! ctx raw-k latch)
   (let* ((tc (%get-tc))
          (fk (%alloc-fk! ctx raw-k tc #f))
          (lock (%flatch-lock latch))
-         (cnt (%flatch-count latch))
          (parked? #f)
          (done? #f))
     (%nursery-flush! ctx)
     (if tc (%set-tc! #f))
     (%spin-lock! lock)
     (cond
-      ((fx= (%fxatom-load-acq cnt) 0)
+      ((not (%flatch-mark-waiters! latch))
        (set! done? #t))
       ((and (not (%flatch-waiter-fk latch))
             (not (%flatch-done-ch latch)))
@@ -1158,7 +1188,6 @@
          (tbox (vector-ref info 2))
          (est (vector-ref entry 0))
          (lock (%flatch-lock latch))
-         (cnt (%flatch-count latch))
          (parked? #f)
          (status 'fallback))
     (%nursery-flush! ctx)
@@ -1166,7 +1195,7 @@
     (vector-set! entry 1 fk)
     (%spin-lock! lock)
     (cond
-      ((fx= (%fxatom-load-acq cnt) 0)
+      ((not (%flatch-mark-waiters! latch))
        (set! status #t))
       ((and (not (%flatch-waiter-fk latch))
             (not (%flatch-done-ch latch)))
@@ -1205,7 +1234,7 @@
 (define (fiber-latch-wait! latch)
   (if (not (fiber-latch? latch))
       (error "fiber-latch-wait!: expected fiber-latch" latch))
-  (if (fx> (%fxatom-load-acq (%flatch-count latch)) 0)
+  (if (fx>= (%fxatom-load-acq (%flatch-count latch)) 2)
       (if (%worker-ctx? (%carrier-wctx))
           (let ((already-done? (##continuation-capture %flatch-park-cont! latch)))
             (if (not already-done?)
@@ -1219,7 +1248,7 @@
   (if (or (not (real? timeout-secs)) (< timeout-secs 0))
       (error "fiber-latch-wait-timeout!: expected non-negative real timeout" timeout-secs))
   (cond
-    ((fx= (%fxatom-load-acq (%flatch-count latch)) 0) #t)
+    ((fx< (%fxatom-load-acq (%flatch-count latch)) 2) #t)
     ((= timeout-secs 0) timeout-val)
     ((%worker-ctx? (%carrier-wctx))
      (let* ((deadline (+ (real-time) timeout-secs))
@@ -1241,7 +1270,7 @@
             (%spin-unlock! lock))
           timeout-val)
          (else
-          (if (fx= (%fxatom-load-acq (%flatch-count latch)) 0)
+          (if (fx< (%fxatom-load-acq (%flatch-count latch)) 2)
               #t
               (let ((rem (- deadline (real-time))))
                 (if (<= rem 0.0)

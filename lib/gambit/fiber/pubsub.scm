@@ -2177,12 +2177,17 @@
              (tok (if parent (fiber-cancel-token-child parent) (make-fiber-cancel-token))))
         (if (fiber-cancel-token-cancelled? tok)
             (proc tok)
-            (let ((tnode (%timer-schedule! (%wctx-sched ctx)
-                                           (+ (real-time) seconds)
-                                           'cancel-token
-                                           tok)))
-              (with-finally
-               (lambda () (proc tok))
-               (lambda ()
-                 (%timer-cancel! tnode)
-                 (if parent (%fctok-detach-child! parent tok)))))))))
+            (let ((tnode (%timer-schedule-rel! (%wctx-sched ctx)
+                                               seconds
+                                               'cancel-token
+                                               tok)))
+              (if parent
+                  (with-finally
+                   (lambda () (proc tok))
+                   (lambda ()
+                     (%timer-cancel! tnode)
+                     (%fctok-detach-child! parent tok)))
+                  (%with-finally-1
+                   (lambda () (proc tok))
+                   %timer-cancel!
+                   tnode)))))))

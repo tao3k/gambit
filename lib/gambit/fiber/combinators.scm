@@ -27,10 +27,10 @@
         (lambda (n)
           (if (= seconds 0)
               (nursery-cancel! n)
-              (set! tnode (%timer-schedule! (%nursery-sched n)
-                                            (+ (real-time) seconds)
-                                            'cancel
-                                            n)))
+              (set! tnode (%timer-schedule-rel! (%nursery-sched n)
+                                                seconds
+                                                'cancel
+                                                n)))
           (proc n))))
      (lambda ()
        (if tnode (%timer-cancel! tnode))))))

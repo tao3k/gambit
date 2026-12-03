@@ -86,14 +86,14 @@
         (out #f))
     (with-exception-catcher
      (lambda (e)
-       (%ftask-complete! task 2 e)
+       (%ftask-complete! task 4 e)
        (if nursery
            (%nursery-record-error! nursery e)))
      (lambda ()
        (set! out (thunk))
        (set! ok? #t)))
     (if ok?
-        (%ftask-complete! task 1 out))
+        (%ftask-complete! task 3 out))
     (if nursery
         (%nursery-sub-active! nursery 1))
     (let ((new-pend (fx- (%fxatom-sub-acqrel! (%bp-pending bp) 1) 1)))
