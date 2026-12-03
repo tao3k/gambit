@@ -295,6 +295,158 @@ static inline void ___init_f32_fill(___F32 *body, ___SIZE_TS limit, ___F32 f)
     body[i] = f;
 }
 
+static inline void ___init_u64_fill(___U64 *body, ___SIZE_TS limit, ___U64 f)
+{
+  ___SIZE_TS i = 0;
+#if defined(__aarch64__) && defined(__ARM_NEON)
+  uint64x2_t vf = vdupq_n_u64(f);
+  for (; limit - i >= 8; i += 8)
+    {
+      vst1q_u64(body + i,     vf);
+      vst1q_u64(body + i + 2, vf);
+      vst1q_u64(body + i + 4, vf);
+      vst1q_u64(body + i + 6, vf);
+    }
+#else
+  for (; limit - i >= 8; i += 8)
+    {
+      body[i]   = f; body[i+1] = f; body[i+2] = f; body[i+3] = f;
+      body[i+4] = f; body[i+5] = f; body[i+6] = f; body[i+7] = f;
+    }
+#endif
+  for (; i < limit; i++)
+    body[i] = f;
+}
+
+static inline void ___init_u32_fill(___U32 *body, ___SIZE_TS limit, ___U32 f)
+{
+  ___SIZE_TS i = 0;
+#if defined(__aarch64__) && defined(__ARM_NEON)
+  uint32x4_t vf = vdupq_n_u32(f);
+  for (; limit - i >= 16; i += 16)
+    {
+      vst1q_u32(body + i,      vf);
+      vst1q_u32(body + i + 4,  vf);
+      vst1q_u32(body + i + 8,  vf);
+      vst1q_u32(body + i + 12, vf);
+    }
+#else
+  for (; limit - i >= 8; i += 8)
+    {
+      body[i]   = f; body[i+1] = f; body[i+2] = f; body[i+3] = f;
+      body[i+4] = f; body[i+5] = f; body[i+6] = f; body[i+7] = f;
+    }
+#endif
+  for (; i < limit; i++)
+    body[i] = f;
+}
+
+static inline void ___init_u16_fill(___U16 *body, ___SIZE_TS limit, ___U16 f)
+{
+  ___SIZE_TS i = 0;
+#if defined(__aarch64__) && defined(__ARM_NEON)
+  uint16x8_t vf = vdupq_n_u16(f);
+  for (; limit - i >= 32; i += 32)
+    {
+      vst1q_u16(body + i,      vf);
+      vst1q_u16(body + i + 8,  vf);
+      vst1q_u16(body + i + 16, vf);
+      vst1q_u16(body + i + 24, vf);
+    }
+#else
+  for (; limit - i >= 8; i += 8)
+    {
+      body[i]   = f; body[i+1] = f; body[i+2] = f; body[i+3] = f;
+      body[i+4] = f; body[i+5] = f; body[i+6] = f; body[i+7] = f;
+    }
+#endif
+  for (; i < limit; i++)
+    body[i] = f;
+}
+
+static inline void ___init_u8_fill(___U8 *body, ___SIZE_TS limit, ___U8 f)
+{
+  ___SIZE_TS i = 0;
+#if defined(__aarch64__) && defined(__ARM_NEON)
+  uint8x16_t vf = vdupq_n_u8(f);
+  for (; limit - i >= 64; i += 64)
+    {
+      vst1q_u8(body + i,      vf);
+      vst1q_u8(body + i + 16, vf);
+      vst1q_u8(body + i + 32, vf);
+      vst1q_u8(body + i + 48, vf);
+    }
+#else
+  for (; limit - i >= 8; i += 8)
+    {
+      body[i]   = f; body[i+1] = f; body[i+2] = f; body[i+3] = f;
+      body[i+4] = f; body[i+5] = f; body[i+6] = f; body[i+7] = f;
+    }
+#endif
+  for (; i < limit; i++)
+    body[i] = f;
+}
+
+static inline void ___init_word_fill(___WORD *body, ___SIZE_TS limit, ___WORD f)
+{
+#if ___WS == 8
+  ___init_u64_fill(___CAST(___U64*, body), limit, ___CAST(___U64, f));
+#else
+  ___init_u32_fill(___CAST(___U32*, body), limit, ___CAST(___U32, f));
+#endif
+}
+
+static inline void ___init_char_fill(___C *body, ___SIZE_TS limit, ___C f)
+{
+#if ___CS == 4
+  ___init_u32_fill(___CAST(___U32*, body), limit, ___CAST(___U32, f));
+#elif ___CS == 2
+  ___init_u16_fill(___CAST(___U16*, body), limit, ___CAST(___U16, f));
+#else
+  ___init_u8_fill(___CAST(___U8*, body), limit, ___CAST(___U8, f));
+#endif
+}
+
+/* Zero-call movable nursery allocation fast path: allocates directly from ___hp
+ * when words <= ___MSECTION_BIGGEST and ___hp <= ___ps->heap_limit, otherwise
+ * leaves `result = ___FAL` for the outlined slow host (still alloc, GC, probes,
+ * or heap overflow). */
+#ifdef ___GAMBIT_DEV_RESTORE_PROBE
+#define ___ALLOC_SCMOBJ_FAST_ONLY(type, elem_type, nb_elems, align64) \
+do { \
+  result = ___FAL; \
+} while (0)
+#else
+#define ___ALLOC_SCMOBJ_FAST_ONLY(type, elem_type, nb_elems, align64) \
+do { \
+  uint64_t ___fast_words = ___conc_alloc_fast_words( \
+    ___CAST(int64_t, (nb_elems)), \
+    ___CAST(uint64_t, sizeof (elem_type)), \
+    ___CAST(uint64_t, ___WS), \
+    ___CAST(uint64_t, ___SUBTYPED_BODY), \
+    (align64), \
+    ___CAST(uint64_t, ___LMASK >> ___LF), \
+    ___CAST(uint64_t, ___MSECTION_BIGGEST)); \
+  if (__builtin_expect(___fast_words != 0u && ___hp <= ___ps->heap_limit, 1)) \
+    { \
+      ___SIZE_TS ___bytes = (nb_elems) * sizeof (elem_type); \
+      ___SIZE_TS ___words = ___CAST(___SIZE_TS, ___fast_words); \
+      if (___WS == 4 && (align64)) \
+        { \
+          ___hp = ___CAST(___WORD*, \
+                          ___CAST(___WORD, ___hp + (___SUBTYPED_BODY + 1)) & ~7) \
+                  - ___SUBTYPED_BODY; \
+          ___words--; \
+        } \
+      ___hp[___SUBTYPED_BODY-1] = ___MAKE_HD_BYTES(___bytes, ___s ## type); \
+      result = ___TAG(&___hp[___SUBTYPED_BODY-1], ___t ## type); \
+      ___hp += ___words; \
+    } \
+  else \
+    result = ___FAL; \
+} while (0)
+#endif
+
 static inline int ___f64_is_pos_zero(___F64 f)
 {
   ___U64 bits;

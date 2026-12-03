@@ -140,103 +140,334 @@ static inline void census_enqueue(___collector_worker *work, ___SCMOBJ value)
   census_enqueue_grow(work, value);
 }
 
+#if defined(__GNUC__) && !defined(CBMC)
+static __attribute__((noinline, cold)) int census_claim_section_miss_cold
+#else
+static int census_claim_section_miss_cold
+#endif
+   (___collector_worker *work, ___WORD *source, ___SIZE_TS epoch)
+{
+  ___processor_state ___ps = work->carrier;
+  ___msection *section = ___gc_find_msection_cached(work, the_msections, source);
+  if (__builtin_expect(!section, 0))
+    return -1;
+  if (___COLLECTION(work->vm).is_minor &&
+      section->region_age == ___GC_REGION_MATURE && !section->gc_evacuating)
+    return 0;
+  work->census_section_ = section;
+  work->census_base_ = section->base;
+  work->census_offset_ = section->gc_src_offset;
+  work->census_epoch_ = epoch;
+  return 1;
+}
+
+#if defined(__GNUC__) && !defined(CBMC)
+static __attribute__((noinline, cold)) int census_claim_multiword_cold
+#else
+static int census_claim_multiword_cold
+#endif
+   (___WORD *bits, ___SIZE_TS w, unsigned int off, ___SIZE_TS span, ___UWORD head_val)
+{
+  const ___SIZE_TS spw = ___WORD_WIDTH / 2;
+  const ___UWORD ones = (~___CAST(___UWORD, 0)) / 3;
+  unsigned int shift = 2 * off;
+  ___SIZE_TS first_take = spw - off;
+  ___UWORD cur = ___CAST(___UWORD, bits[w]);
+  ___UWORD first_mask = (first_take == spw)
+    ? ~___CAST(___UWORD, 0)
+    : (((___CAST(___UWORD, 1) << (2 * first_take)) - 1) << shift);
+  ___UWORD first_pat = ((ones & first_mask) & ~(___CAST(___UWORD, 3) << shift)) | (head_val << shift);
+  ___SIZE_TS rem = span - first_take;
+  ___SIZE_TS full_words = rem / spw;
+  ___SIZE_TS tail_take = rem & (spw - 1);
+  ___UWORD tail_mask = tail_take
+    ? ((___CAST(___UWORD, 1) << (2 * tail_take)) - 1)
+    : 0;
+  ___SIZE_TS j;
+  if (__builtin_expect((cur & first_mask) != 0, 0))
+    return 0;
+  for (j = 0; j < full_words; j++)
+    if (bits[w + 1 + j] != 0)
+      return 0;
+  if (tail_take && (___CAST(___UWORD, bits[w + 1 + full_words]) & tail_mask))
+    return 0;
+  bits[w] = ___CAST(___WORD, cur | first_pat);
+  for (j = 0; j < full_words; j++)
+    bits[w + 1 + j] = ___CAST(___WORD, ones);
+  if (tail_take)
+    bits[w + 1 + full_words] |= ___CAST(___WORD, ones & tail_mask);
+  return 1;
+}
+
 ___HIDDEN void census_array(___collector_worker *work, ___WORD *start, ___WORD n)
 {
-  ___gc_census *c=work->census;
-  ___virtual_machine_state vm=work->vm;
-  const int is_minor=___COLLECTION(vm).is_minor;
+  ___gc_census *c = work->census;
+  ___virtual_machine_state vm = work->vm;
+  if (__builtin_expect(c->failed || n <= 0, 0))
+    return;
+  const int is_minor = ___COLLECTION(vm).is_minor;
+  const ___SIZE_TS epoch = ___COLLECTION(vm).epoch;
+  const ___SIZE_TS half = ___MSECTION_SIZE >> 1;
+  const ___UWORD half_bytes = ___CAST(___UWORD, half) * ___WS;
+  const ___SIZE_TS small_limit = half - ___MSECTION_FUDGE - 3;
+  const int64_t max_fix = ___CAST(int64_t, ___MAX_FIX);
+  const unsigned int spw = ___WORD_WIDTH / 2;
 #ifndef ENABLE_CONSISTENCY_CHECKS
-  const ___UWORD half_bytes=___CAST(___UWORD,___MSECTION_SIZE>>1)*___WS;
-  const ___UWORD m_lo=is_minor?vm->mem.mature_addr_lo_:0;
-  const ___UWORD m_span=is_minor?vm->mem.mature_addr_span_:0;
-  ___UWORD mskip0=(m_span!=0)?work->mature_skip_bases_[0]:0;
-  ___UWORD mskip1=(m_span!=0)?work->mature_skip_bases_[1]:0;
-  const ___UWORD init_mskip0=mskip0;
-  const ___UWORD init_mskip1=mskip1;
-  ___UWORD census_lo=
-    (work->census_section_ && work->census_epoch_==___COLLECTION(vm).epoch)
-      ? ___CAST(___UWORD,work->census_base_+work->census_offset_)
-      : 0;
+  const ___UWORD m_lo = is_minor ? vm->mem.mature_addr_lo_ : 0;
+  const ___UWORD m_span = is_minor ? vm->mem.mature_addr_span_ : 0;
+  ___UWORD mskip0 = (m_span != 0) ? work->mature_skip_bases_[0] : 0;
+  ___UWORD mskip1 = (m_span != 0) ? work->mature_skip_bases_[1] : 0;
+  const ___UWORD init_mskip0 = mskip0;
+  const ___UWORD init_mskip1 = mskip1;
 #endif
-  while(n-->0 && !c->failed) {
-    ___SCMOBJ value=*start++;
-    ___WORD *body,head;
-    ___SIZE_TS request;
-    int type;
+  ___UWORD census_lo = 0;
+  ___WORD *census_bits = 0;
+  if (work->census_section_ && work->census_epoch_ == epoch)
+    {
+      census_lo = ___CAST(___UWORD, work->census_base_ + work->census_offset_);
+      census_bits = work->census_base_ + ___MSECTION_SIZE;
+    }
+
+  int64_t src_w = ___CAST(int64_t, c->source_words);
+  int64_t dst_w = ___CAST(int64_t, c->destination_words);
+  int64_t small_w = ___CAST(int64_t, c->small_words);
+  ___SIZE_TS small_max = c->small_max;
+  ___SIZE_TS largest_req = c->largest_request;
+  ___SIZE_TS large_cnt = c->large_count;
+  ___SIZE_TS objs = c->objects;
+  ___SIZE_TS still_cnt = c->still;
+  ___SCMOBJ *q_buf = c->queue;
+  ___SIZE_T q_cnt = c->count;
+  ___SIZE_T q_cap = c->capacity;
+  int failed = 0;
+
+  while (n-- > 0)
+    {
+      ___SCMOBJ value = *start++;
+      ___WORD *body, head;
+      ___SIZE_TS span, request, at, w;
+      ___UWORD hdr_addr;
+      unsigned int off;
+      int type;
 #if defined(__GNUC__) || defined(__clang__)
-    if(n>=4) {
-      ___SCMOBJ pf=start[3];
-      if(___MEM_ALLOCATED(pf)) {
+      if (n >= 4)
+        {
+          ___SCMOBJ pf = start[3];
+          if (___MEM_ALLOCATED(pf))
+            {
 #ifndef ENABLE_CONSISTENCY_CHECKS
-        ___UWORD pf_hdr=___CAST(___UWORD,___BODY0(pf)-1);
-        if(!((mskip0!=0 && pf_hdr-mskip0<half_bytes) ||
-             (mskip1!=0 && pf_hdr-mskip1<half_bytes)))
-          __builtin_prefetch(___CAST(const void*,pf_hdr), 0, 3);
+              ___UWORD pf_hdr = ___CAST(___UWORD, ___BODY0(pf) - 1);
+              if (!((mskip0 != 0 && pf_hdr - mskip0 < half_bytes) ||
+                    (mskip1 != 0 && pf_hdr - mskip1 < half_bytes)))
+                __builtin_prefetch(___CAST(const void*, pf_hdr), 0, 3);
 #else
-        __builtin_prefetch(___BODY0(pf)-1, 0, 3);
+              __builtin_prefetch(___BODY0(pf) - 1, 0, 3);
 #endif
-      }
-    }
-#endif
-    if(!___MEM_ALLOCATED(value))continue;
-    body=___BODY0(value);
-#ifndef ENABLE_CONSISTENCY_CHECKS
-    /* O(1) minor-GC 2-entry MRU mature-skip front-cache + read-only radix check:
-     * bypasses cold mature header loads and section lookups for non-evacuating
-     * mature references during remembered-set and young-graph census traversal. */
-    if(__builtin_expect(m_span!=0, 1)) {
-      ___UWORD hdr_addr=___CAST(___UWORD,body-1);
-      if((mskip0!=0 && hdr_addr-mskip0<half_bytes) ||
-         (mskip1!=0 && hdr_addr-mskip1<half_bytes))
-        continue;
-      if(hdr_addr-census_lo>=half_bytes && hdr_addr-m_lo<m_span) {
-        ___msection *msec=mature_radix_lookup_ro(vm, hdr_addr);
-        if(msec!=0 && !msec->gc_evacuating) {
-          mskip1=mskip0;
-          mskip0=___CAST(___UWORD,msec->base+msec->active_offset);
-          continue;
+            }
         }
-      }
-    }
 #endif
-    head=body[-1];type=___HD_TYP(head);
-    if(type==___PERM)continue;
-    if(type==___STILL) {
-#ifndef ___USE_HANDLES
-      if(is_minor &&
-         (body[___STILL_DIRTY-___STILL_BODY] & ___STILL_FLAG_YOUNG)==0)
+      if (!___MEM_ALLOCATED(value))
         continue;
+      body = ___BODY0(value);
+      hdr_addr = ___CAST(___UWORD, body - 1);
+#ifndef ENABLE_CONSISTENCY_CHECKS
+      /* O(1) minor-GC 2-entry MRU mature-skip front-cache + read-only radix check:
+       * bypasses cold mature header loads and section lookups for non-evacuating
+       * mature references during remembered-set and young-graph census traversal. */
+      if (__builtin_expect(m_span != 0, 1))
+        {
+          if ((mskip0 != 0 && hdr_addr - mskip0 < half_bytes) ||
+              (mskip1 != 0 && hdr_addr - mskip1 < half_bytes))
+            continue;
+          if ((census_bits == 0 || hdr_addr - census_lo >= half_bytes) &&
+              hdr_addr - m_lo < m_span)
+            {
+              ___msection *msec = mature_radix_lookup_ro(vm, hdr_addr);
+              if (msec != 0 && !msec->gc_evacuating)
+                {
+                  mskip1 = mskip0;
+                  mskip0 = ___CAST(___UWORD, msec->base + msec->active_offset);
+                  continue;
+                }
+            }
+        }
+#endif
+      head = body[-1];
+      type = ___HD_TYP(head);
+      if (type == ___PERM)
+        continue;
+      if (__builtin_expect(type != ___MOVABLE0, 0))
+        {
+          if (type == ___STILL)
+            {
+#ifndef ___USE_HANDLES
+              if (is_minor &&
+                  (body[___STILL_DIRTY - ___STILL_BODY] & ___STILL_FLAG_YOUNG) == 0)
+                continue;
 #else
-      if(is_minor) continue;
+              if (is_minor)
+                continue;
 #endif
-      ___WORD *mark=body+___STILL_MARK-___STILL_BODY;
-      if(*mark)continue;
-      *mark=1;++c->still;
-      if(still_subtype_has_pointers(___HD_SUBTYPE(head)))
-        census_enqueue(work,value);
-      continue;
+              ___WORD *mark = body + ___STILL_MARK - ___STILL_BODY;
+              if (*mark)
+                continue;
+              *mark = 1;
+              ++still_cnt;
+              if (still_subtype_has_pointers(___HD_SUBTYPE(head)))
+                {
+                  if (__builtin_expect(q_cnt < q_cap, 1))
+                    q_buf[q_cnt++] = value;
+                  else
+                    {
+                      c->count = q_cnt;
+                      census_enqueue_grow(work, value);
+                      q_buf = c->queue;
+                      q_cnt = c->count;
+                      q_cap = c->capacity;
+                      if (c->failed)
+                        {
+                          failed = 1;
+                          break;
+                        }
+                    }
+                }
+              continue;
+            }
+          failed = 1;
+          break;
+        }
+
+      /* Fast single-word 2-bit occupancy claim on register-cached census section. */
+      if (__builtin_expect(census_bits == 0 || hdr_addr - census_lo >= half_bytes, 0))
+        {
+          int rc = census_claim_section_miss_cold(work, body - 1, epoch);
+          if (rc == 0)
+            continue;
+          if (__builtin_expect(rc < 0, 0))
+            {
+              failed = 1;
+              break;
+            }
+          census_lo = ___CAST(___UWORD, work->census_base_ + work->census_offset_);
+          census_bits = work->census_base_ + ___MSECTION_SIZE;
+          if (__builtin_expect(hdr_addr < census_lo || hdr_addr - census_lo >= half_bytes, 0))
+            {
+              failed = 1;
+              break;
+            }
+        }
+      if (__builtin_expect(((hdr_addr - census_lo) & (___WS - 1)) != 0, 0))
+        {
+          failed = 1;
+          break;
+        }
+      at = (hdr_addr - census_lo) / ___WS;
+      span = ___HD_WORDS(head) + 1;
+      request = span;
+#if ___WS == 4
+      if (___HD_SUBTYPE(head) >= ___sS64VECTOR)
+        request++;
+#endif
+      if (__builtin_expect(span < 1 || span > half - at || request > half - 3, 0))
+        {
+          failed = 1;
+          break;
+        }
+      w = at / spw;
+      off = ___CAST(unsigned int, at & (spw - 1));
+      {
+        ___UWORD cur = ___CAST(___UWORD, census_bits[w]);
+        int old = ___CAST(int, (cur >> (2u * off)) & 3u);
+        if (old == 3)
+          continue;
+        if (__builtin_expect(old != 0, 0))
+          {
+            failed = 1;
+            break;
+          }
+        if (__builtin_expect(span <= ___CAST(___SIZE_TS, spw - off), 1))
+          {
+            uint64_t mask = ___conc_census_single_word_mask(off, ___CAST(uint64_t, span), spw);
+            if (__builtin_expect((cur & ___CAST(___UWORD, mask)) != 0, 0))
+              {
+                failed = 1;
+                break;
+              }
+            {
+              uint64_t pat = ___conc_census_single_word_pat(off, ___CAST(uint64_t, span), spw, 3u);
+              census_bits[w] = ___CAST(___WORD, cur | ___CAST(___UWORD, pat));
+            }
+          }
+        else if (__builtin_expect(!census_claim_multiword_cold(census_bits, w, off, span, 3u), 0))
+          {
+            failed = 1;
+            break;
+          }
+      }
+
+      if (__builtin_expect(
+            !___conc_census_checked_add_u64(&src_w, ___CAST(int64_t, span), max_fix) ||
+            !___conc_census_checked_add_u64(&dst_w, ___CAST(int64_t, request), max_fix), 0))
+        {
+          failed = 1;
+          break;
+        }
+      if (request > largest_req)
+        largest_req = request;
+      if (__builtin_expect(request > small_limit, 0))
+        ++large_cnt;
+      else
+        {
+          if (__builtin_expect(
+                !___conc_census_checked_add_u64(&small_w, ___CAST(int64_t, request), max_fix), 0))
+            {
+              failed = 1;
+              break;
+            }
+          if (request > small_max)
+            small_max = request;
+        }
+      ++objs;
+
+      /* Pointer-free leaf movable subtypes (>= ___sFOREIGN: strings, numeric/byte
+       * vectors, flonums, bignums) emit zero edges under scan() and skip enqueue. */
+      if (___HD_SUBTYPE(head) < ___sFOREIGN)
+        {
+          if (__builtin_expect(q_cnt < q_cap, 1))
+            q_buf[q_cnt++] = value;
+          else
+            {
+              c->count = q_cnt;
+              census_enqueue_grow(work, value);
+              q_buf = c->queue;
+              q_cnt = c->count;
+              q_cap = c->capacity;
+              if (c->failed)
+                {
+                  failed = 1;
+                  break;
+                }
+            }
+        }
     }
-    if(type!=___MOVABLE0) {c->failed=1;break;}
-    request=___HD_WORDS(head)+1;
-#if ___WS==4
-    if(___HD_SUBTYPE(head)>=___sS64VECTOR)request++;
-#endif
-    /* Claim source extent and destination words; pointer-free leaf movable
-     * subtypes (>= ___sFOREIGN: strings, numeric/byte vectors, flonums,
-     * bignums) emit zero edges under scan() and skip census_enqueue. */
-    if(census_claim(work,body-1,___HD_WORDS(head)+1,request,0) &&
-       ___HD_SUBTYPE(head)<___sFOREIGN)
-      census_enqueue(work,value);
+
+  c->source_words = ___CAST(___SIZE_TS, src_w);
+  c->destination_words = ___CAST(___SIZE_TS, dst_w);
+  c->small_words = ___CAST(___SIZE_TS, small_w);
+  c->small_max = small_max;
+  c->largest_request = largest_req;
+  c->large_count = large_cnt;
+  c->objects = objs;
+  c->still = still_cnt;
+  c->count = q_cnt;
+  if (__builtin_expect(failed, 0))
+    c->failed = 1;
 #ifndef ENABLE_CONSISTENCY_CHECKS
-    if(work->census_section_)
-      census_lo=___CAST(___UWORD,work->census_base_+work->census_offset_);
-#endif
-  }
-#ifndef ENABLE_CONSISTENCY_CHECKS
-  if(mskip0!=init_mskip0 || mskip1!=init_mskip1) {
-    work->mature_skip_bases_[0]=mskip0;
-    work->mature_skip_bases_[1]=mskip1;
-  }
+  if (mskip0 != init_mskip0 || mskip1 != init_mskip1)
+    {
+      work->mature_skip_bases_[0] = mskip0;
+      work->mature_skip_bases_[1] = mskip1;
+    }
 #endif
 }
 

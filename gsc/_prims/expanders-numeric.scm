@@ -1,0 +1,1763 @@
+(define (setup-numeric-primitives)
+
+  (define **real?-sym     (string->canonical-symbol "##real?"))
+  (define **rational?-sym (string->canonical-symbol "##rational?"))
+  (define **integer?-sym  (string->canonical-symbol "##integer?"))
+  (define **exact?-sym    (string->canonical-symbol "##exact?"))
+  (define **inexact?-sym  (string->canonical-symbol "##inexact?"))
+  (define exact?-sym      (string->canonical-symbol "exact?"))
+  (define inexact?-sym    (string->canonical-symbol "inexact?"))
+
+  (define **fx=-sym (string->canonical-symbol "##fx="))
+  (define **fx<-sym (string->canonical-symbol "##fx<"))
+  (define **fx>-sym (string->canonical-symbol "##fx>"))
+  (define **fx<=-sym (string->canonical-symbol "##fx<="))
+  (define **fx>=-sym (string->canonical-symbol "##fx>="))
+
+  (define **fxzero?-sym (string->canonical-symbol "##fxzero?"))
+  (define **fxpositive?-sym (string->canonical-symbol "##fxpositive?"))
+  (define **fxnegative?-sym (string->canonical-symbol "##fxnegative?"))
+
+  (define **fxodd?-sym (string->canonical-symbol "##fxodd?"))
+  (define **fxeven?-sym (string->canonical-symbol "##fxeven?"))
+
+  (define **fxmax-sym (string->canonical-symbol "##fxmax"))
+  (define **fxmin-sym (string->canonical-symbol "##fxmin"))
+
+  (define **fxwrap+-sym (string->canonical-symbol "##fxwrap+"))
+  (define **fx+-sym (string->canonical-symbol "##fx+"))
+  (define **fx+?-sym (string->canonical-symbol "##fx+?"))
+  (define **fxwrap*-sym (string->canonical-symbol "##fxwrap*"))
+  (define **fx*-sym (string->canonical-symbol "##fx*"))
+  (define **fx*?-sym (string->canonical-symbol "##fx*?"))
+  (define **fxwrap--sym (string->canonical-symbol "##fxwrap-"))
+  (define **fx--sym (string->canonical-symbol "##fx-"))
+  (define **fx-?-sym (string->canonical-symbol "##fx-?"))
+  (define **fxwrapquotient-sym (string->canonical-symbol "##fxwrapquotient"))
+  (define **fxquotient-sym (string->canonical-symbol "##fxquotient"))
+  (define **fxremainder-sym (string->canonical-symbol "##fxremainder"))
+  (define **fxmodulo-sym (string->canonical-symbol "##fxmodulo"))
+
+  (define **fxwrapabs-sym (string->canonical-symbol "##fxwrapabs"))
+  (define **fxabs-sym (string->canonical-symbol "##fxabs"))
+  (define **fxabs?-sym (string->canonical-symbol "##fxabs?"))
+
+  (define **fxwrapsquare-sym (string->canonical-symbol "##fxwrapsquare"))
+  (define **fxsquare-sym (string->canonical-symbol "##fxsquare"))
+  (define **fxsquare?-sym (string->canonical-symbol "##fxsquare?"))
+
+  (define **fxand-sym   (string->canonical-symbol "##fxand"))
+  (define **fxandc1-sym (string->canonical-symbol "##fxandc1"))
+  (define **fxandc2-sym (string->canonical-symbol "##fxandc2"))
+  (define **fxeqv-sym   (string->canonical-symbol "##fxeqv"))
+  (define **fxior-sym   (string->canonical-symbol "##fxior"))
+  (define **fxnand-sym  (string->canonical-symbol "##fxnand"))
+  (define **fxnor-sym   (string->canonical-symbol "##fxnor"))
+  (define **fxnot-sym   (string->canonical-symbol "##fxnot"))
+  (define **fxorc1-sym  (string->canonical-symbol "##fxorc1"))
+  (define **fxorc2-sym  (string->canonical-symbol "##fxorc2"))
+  (define **fxxor-sym   (string->canonical-symbol "##fxxor"))
+
+  (define bitwise-and-sym   (string->canonical-symbol "bitwise-and"))
+  (define bitwise-andc1-sym (string->canonical-symbol "bitwise-andc1"))
+  (define bitwise-andc2-sym (string->canonical-symbol "bitwise-andc2"))
+  (define bitwise-eqv-sym   (string->canonical-symbol "bitwise-eqv"))
+  (define bitwise-ior-sym   (string->canonical-symbol "bitwise-ior"))
+  (define bitwise-nand-sym  (string->canonical-symbol "bitwise-nand"))
+  (define bitwise-nor-sym   (string->canonical-symbol "bitwise-nor"))
+  (define bitwise-not-sym   (string->canonical-symbol "bitwise-not"))
+  (define bitwise-orc1-sym  (string->canonical-symbol "bitwise-orc1"))
+  (define bitwise-orc2-sym  (string->canonical-symbol "bitwise-orc2"))
+  (define bitwise-xor-sym   (string->canonical-symbol "bitwise-xor"))
+
+  (define **fxwraparithmetic-shift-sym
+    (string->canonical-symbol "##fxwraparithmetic-shift"))
+  (define **fxwraparithmetic-shift?-sym
+    (string->canonical-symbol "##fxwraparithmetic-shift?"))
+  (define **fxarithmetic-shift?-sym
+    (string->canonical-symbol "##fxarithmetic-shift?"))
+  (define **fxwraparithmetic-shift-left-sym
+    (string->canonical-symbol "##fxwraparithmetic-shift-left"))
+  (define **fxwraparithmetic-shift-left?-sym
+    (string->canonical-symbol "##fxwraparithmetic-shift-left?"))
+  (define **fxarithmetic-shift-left?-sym
+    (string->canonical-symbol "##fxarithmetic-shift-left?"))
+  (define **fxarithmetic-shift-right?-sym
+    (string->canonical-symbol "##fxarithmetic-shift-right?"))
+  (define **fxwraplogical-shift-right?-sym
+    (string->canonical-symbol "##fxwraplogical-shift-right?"))
+
+  (define **flonum?-sym (string->canonical-symbol "##flonum?"))
+  (define **iflonum?-sym (string->canonical-symbol "##iflonum?"))
+
+  (define **fl=-sym (string->canonical-symbol "##fl="))
+  (define **ifl=-sym (string->canonical-symbol "##ifl="))
+  (define **fl<-sym (string->canonical-symbol "##fl<"))
+  (define **ifl<-sym (string->canonical-symbol "##ifl<"))
+  (define **fl>-sym (string->canonical-symbol "##fl>"))
+  (define **ifl>-sym (string->canonical-symbol "##ifl>"))
+  (define **fl<=-sym (string->canonical-symbol "##fl<="))
+  (define **ifl<=-sym (string->canonical-symbol "##ifl<="))
+  (define **fl>=-sym (string->canonical-symbol "##fl>="))
+  (define **ifl>=-sym (string->canonical-symbol "##ifl>="))
+
+  (define **flinteger?-sym (string->canonical-symbol "##flinteger?"))
+  (define **iflinteger?-sym (string->canonical-symbol "##iflinteger?"))
+  (define **flzero?-sym (string->canonical-symbol "##flzero?"))
+  (define **iflzero?-sym (string->canonical-symbol "##iflzero?"))
+  (define **flpositive?-sym (string->canonical-symbol "##flpositive?"))
+  (define **iflpositive?-sym (string->canonical-symbol "##iflpositive?"))
+  (define **flnegative?-sym (string->canonical-symbol "##flnegative?"))
+  (define **iflnegative?-sym (string->canonical-symbol "##iflnegative?"))
+  (define **flodd?-sym (string->canonical-symbol "##flodd?"))
+  (define **iflodd?-sym (string->canonical-symbol "##iflodd?"))
+  (define **fleven?-sym (string->canonical-symbol "##fleven?"))
+  (define **ifleven?-sym (string->canonical-symbol "##ifleven?"))
+  (define **flfinite?-sym (string->canonical-symbol "##flfinite?"))
+  (define **iflfinite?-sym (string->canonical-symbol "##iflfinite?"))
+  (define **flinfinite?-sym (string->canonical-symbol "##flinfinite?"))
+  (define **iflinfinite?-sym (string->canonical-symbol "##iflinfinite?"))
+  (define **flnan?-sym (string->canonical-symbol "##flnan?"))
+  (define **iflnan?-sym (string->canonical-symbol "##iflnan?"))
+  (define **flmax-sym (string->canonical-symbol "##flmax"))
+  (define **iflmax-sym (string->canonical-symbol "##iflmax"))
+  (define **flmin-sym (string->canonical-symbol "##flmin"))
+  (define **iflmin-sym (string->canonical-symbol "##iflmin"))
+  (define **fl+-sym (string->canonical-symbol "##fl+"))
+  (define **ifl+-sym (string->canonical-symbol "##ifl+"))
+  (define **fl*-sym (string->canonical-symbol "##fl*"))
+  (define **ifl*-sym (string->canonical-symbol "##ifl*"))
+  (define **fl--sym (string->canonical-symbol "##fl-"))
+  (define **ifl--sym (string->canonical-symbol "##ifl-"))
+  (define **fl/-sym (string->canonical-symbol "##fl/"))
+  (define **ifl/-sym (string->canonical-symbol "##ifl/"))
+  (define **flabs-sym (string->canonical-symbol "##flabs"))
+  (define **iflabs-sym (string->canonical-symbol "##iflabs"))
+  (define **flsquare-sym (string->canonical-symbol "##flsquare"))
+  (define **iflsquare-sym (string->canonical-symbol "##iflsquare"))
+  (define **flfloor-sym (string->canonical-symbol "##flfloor"))
+  (define **iflfloor-sym (string->canonical-symbol "##iflfloor"))
+  (define **flceiling-sym (string->canonical-symbol "##flceiling"))
+  (define **iflceiling-sym (string->canonical-symbol "##iflceiling"))
+  (define **fltruncate-sym (string->canonical-symbol "##fltruncate"))
+  (define **ifltruncate-sym (string->canonical-symbol "##ifltruncate"))
+  (define **flround-sym (string->canonical-symbol "##flround"))
+  (define **iflround-sym (string->canonical-symbol "##iflround"))
+  (define **flexp-sym (string->canonical-symbol "##flexp"))
+  (define **iflexp-sym (string->canonical-symbol "##iflexp"))
+  (define **fllog-sym (string->canonical-symbol "##fllog"))
+  (define **ifllog-sym (string->canonical-symbol "##ifllog"))
+  (define **flsin-sym (string->canonical-symbol "##flsin"))
+  (define **iflsin-sym (string->canonical-symbol "##iflsin"))
+  (define **flcos-sym (string->canonical-symbol "##flcos"))
+  (define **iflcos-sym (string->canonical-symbol "##iflcos"))
+  (define **fltan-sym (string->canonical-symbol "##fltan"))
+  (define **ifltan-sym (string->canonical-symbol "##ifltan"))
+  (define **flatan-sym (string->canonical-symbol "##flatan"))
+  (define **iflatan-sym (string->canonical-symbol "##iflatan"))
+  (define **flasin-sym (string->canonical-symbol "##flasin"))
+  (define **iflasin-sym (string->canonical-symbol "##iflasin"))
+  (define **flacos-sym (string->canonical-symbol "##flacos"))
+  (define **iflacos-sym (string->canonical-symbol "##iflacos"))
+  (define **flsinh-sym (string->canonical-symbol "##flsinh"))
+  (define **iflsinh-sym (string->canonical-symbol "##iflsinh"))
+  (define **flcosh-sym (string->canonical-symbol "##flcosh"))
+  (define **iflcosh-sym (string->canonical-symbol "##iflcosh"))
+  (define **fltanh-sym (string->canonical-symbol "##fltanh"))
+  (define **ifltanh-sym (string->canonical-symbol "##ifltanh"))
+  (define **flasinh-sym (string->canonical-symbol "##flasinh"))
+  (define **iflasinh-sym (string->canonical-symbol "##iflasinh"))
+  (define **flacosh-sym (string->canonical-symbol "##flacosh"))
+  (define **iflacosh-sym (string->canonical-symbol "##iflacosh"))
+  (define **flatanh-sym (string->canonical-symbol "##flatanh"))
+  (define **iflatanh-sym (string->canonical-symbol "##iflatanh"))
+  (define **flhypot-sym (string->canonical-symbol "##flhypot"))
+  (define **iflhypot-sym (string->canonical-symbol "##iflhypot"))
+  (define **flexpt-sym (string->canonical-symbol "##flexpt"))
+  (define **iflexpt-sym (string->canonical-symbol "##iflexpt"))
+  (define **flsqrt-sym (string->canonical-symbol "##flsqrt"))
+  (define **iflsqrt-sym (string->canonical-symbol "##iflsqrt"))
+  (define **flcopysign-sym (string->canonical-symbol "##flcopysign"))
+  (define **iflcopysign-sym (string->canonical-symbol "##iflcopysign"))
+
+  (define **fixnum->flonum-sym (string->canonical-symbol "##fixnum->flonum"))
+
+  (define **possibly-eqv?-sym (string->canonical-symbol "##possibly-eqv?"))
+  (define **possibly-equal?-sym (string->canonical-symbol "##possibly-equal?"))
+
+  (define **ratnum?-sym (string->canonical-symbol "##ratnum?"))
+  (define **ratnum-numerator-sym (string->canonical-symbol "##ratnum-numerator"))
+  (define **ratnum-denominator-sym (string->canonical-symbol "##ratnum-denominator"))
+
+  (define **cpxnum?-sym (string->canonical-symbol "##cpxnum?"))
+  (define **cpxnum-real-sym (string->canonical-symbol "##cpxnum-real"))
+  (define **cpxnum-imag-sym (string->canonical-symbol "##cpxnum-imag"))
+
+  (define (gen-fixnum-case gen)
+    (gen-validating-case (list **fixnum?-sym) gen))
+
+  (define (gen-fixnum-division-case gen)
+    (lambda (source
+             env
+             vars
+             check-run-time-binding
+             out-of-line
+             fail)
+      (gen-type-checks
+       source
+       env
+       vars
+       check-run-time-binding
+       (list **fixnum?-sym)
+       (gen-call-prim-notsafe source env
+         **not-sym
+         (list (gen-call-prim-notsafe source env
+                 **eqv?-sym
+                 (list (new-ref source env
+                         (cadr vars))
+                       (new-cst source env
+                         0)))))
+       (lambda ()
+         (gen source env vars out-of-line))
+       fail)))
+
+  (define (gen-flonum-case gen)
+    (gen-validating-case (list **flonum?-sym) gen))
+
+  (define (gen-iflonum-case gen)
+    (gen-validating-case (list **iflonum?-sym) gen))
+
+  (define (gen-log-flonum-case gen flo?)
+    (lambda (source
+             env
+             vars
+             check-run-time-binding
+             out-of-line
+             fail)
+      (gen-type-checks
+       source
+       env
+       vars
+       check-run-time-binding
+       (list
+        (case flo?
+          ((iflonum) **iflonum?-sym)
+          (else      **flonum?-sym)))
+       (new-disj source env
+         (gen-call-prim-vars-notsafe source env
+           (case flo?
+             ((iflonum) **iflnan?-sym)
+             (else      **flnan?-sym))
+           vars)
+         (gen-call-prim-notsafe source env
+           **not-sym
+           (list (gen-call-prim-notsafe source env
+                   **iflnegative?-sym ;; result is +1.0 or -1.0
+                   (list (gen-call-prim-notsafe source env
+                           (case flo?
+                             ((iflonum) **iflcopysign-sym)
+                             (else      **flcopysign-sym))
+                           (list (new-cst source env
+                                   (macro-inexact-+1))
+                                 (new-ref source env
+                                   (car vars)))))))))
+       (lambda ()
+         (gen source env vars out-of-line))
+       fail)))
+
+  (define (gen-expt-flonum-case gen flo?)
+    (lambda (source
+             env
+             vars
+             check-run-time-binding
+             out-of-line
+             fail)
+      (gen-type-checks
+       source
+       env
+       vars
+       check-run-time-binding
+       (list
+        (case flo?
+          ((iflonum) **iflonum?-sym)
+          (else      **flonum?-sym)))
+       (new-disj source env
+         (gen-call-prim-notsafe source env
+           **not-sym
+           (list (gen-call-prim-vars-notsafe source env
+                   (case flo?
+                     ((iflonum) **iflnegative?-sym)
+                     (else      **flnegative?-sym))
+                   (list (car vars)))))
+         (gen-call-prim-vars-notsafe source env
+           (case flo?
+             ((iflonum) **iflinteger?-sym)
+             (else      **flinteger?-sym))
+           (list (cadr vars))))
+       (lambda ()
+         (gen source env vars out-of-line))
+       fail)))
+
+  (define (gen-sqrt-flonum-case gen flo?)
+    (lambda (source
+             env
+             vars
+             check-run-time-binding
+             out-of-line
+             fail)
+      (gen-type-checks
+       source
+       env
+       vars
+       check-run-time-binding
+       (list
+        (case flo?
+          ((iflonum) **iflonum?-sym)
+          (else      **flonum?-sym)))
+       (gen-call-prim-notsafe source env
+         **not-sym
+         (list (gen-call-prim-vars-notsafe source env
+                 (case flo?
+                   ((iflonum) **iflnegative?-sym)
+                   (else      **flnegative?-sym))
+                 vars)))
+       (lambda ()
+         (gen source env vars out-of-line))
+       fail)))
+
+  (define (gen-finite-flonum-case gen flo?)
+    (lambda (source
+             env
+             vars
+             check-run-time-binding
+             out-of-line
+             fail)
+      (gen-type-checks
+       source
+       env
+       vars
+       check-run-time-binding
+       (list
+        (case flo?
+          ((iflonum) **iflonum?-sym)
+          (else      **flonum?-sym)))
+       (gen-call-prim-vars-notsafe source env
+         (case flo?
+           ((iflonum) **iflfinite?-sym)
+           (else      **flfinite?-sym))
+         vars)
+       (lambda ()
+         (gen source env vars out-of-line))
+       fail)))
+
+  (define (gen-asin-acos-atanh-flonum-case gen flo?)
+    (lambda (source
+             env
+             vars
+             check-run-time-binding
+             out-of-line
+             fail)
+      (gen-type-checks
+       source
+       env
+       vars
+       check-run-time-binding
+       (list
+        (case flo?
+          ((iflonum) **iflonum?-sym)
+          (else      **flonum?-sym)))
+       (and (= (length vars) 1)
+            (new-conj source env
+              (gen-call-prim-notsafe source env
+                **not-sym
+                (list (gen-call-prim-notsafe source env
+                        (case flo?
+                          ((iflonum) **ifl<-sym)
+                          (else      **fl<-sym))
+                        (list (new-cst source env
+                                (macro-inexact-+1))
+                              (new-ref source env
+                                (car vars))))))
+              (gen-call-prim-notsafe source env
+                **not-sym
+                (list (gen-call-prim-notsafe source env
+                        (case flo?
+                          ((iflonum) **ifl<-sym)
+                          (else      **fl<-sym))
+                        (list (new-ref source env
+                                (car vars))
+                              (new-cst source env
+                                (macro-inexact--1))))))))
+       (lambda ()
+         (gen source env vars out-of-line))
+       fail)))
+
+  (define (gen-acosh-flonum-case gen flo?)
+    (lambda (source
+             env
+             vars
+             check-run-time-binding
+             out-of-line
+             fail)
+      (gen-type-checks
+       source
+       env
+       vars
+       check-run-time-binding
+       (list
+        (case flo?
+          ((iflonum) **iflonum?-sym)
+          (else      **flonum?-sym)))
+       (gen-call-prim-notsafe source env
+         **not-sym
+         (list (gen-call-prim-notsafe source env
+                 (case flo?
+                   ((iflonum) **ifl<-sym)
+                   (else      **fl<-sym))
+                 (list (new-ref source env
+                                (car vars))
+                       (new-cst source env
+                         (macro-inexact-+1))))))
+       (lambda ()
+         (gen source env vars out-of-line))
+       fail)))
+
+  (define (gen-odd-even-flonum-case tests gen)
+    (lambda (source
+             env
+             vars
+             check-run-time-binding
+             out-of-line
+             fail)
+      (gen-type-checks
+       source
+       env
+       vars
+       check-run-time-binding
+       tests
+       (gen-call-prim-vars-notsafe source env
+         **flinteger?-sym
+         vars)
+       (lambda ()
+         (gen source env vars out-of-line))
+       fail)))
+
+  (define (no-case source
+                   env
+                   vars
+                   check-run-time-binding
+                   out-of-line
+                   fail)
+    (fail))
+
+  (define (make-fixflo-expander fixnum-case flonum-case iflonum-case)
+    (lambda (ptree oper args generate-call check-run-time-binding)
+      (let* ((source
+              (node-source ptree))
+             (env
+              (node-env ptree))
+             (mostly-arith
+              (mostly-arith-implementation (var-name (ref-var oper)) env))
+             (cases
+              (cond ((eq? mostly-arith mostly-fixnum-sym)
+                     (cons fixnum-case
+                           no-case))
+                    ((eq? mostly-arith mostly-flonum-sym)
+                     (cons flonum-case
+                           no-case))
+                    ((eq? mostly-arith mostly-iflonum-sym)
+                     (cons (or iflonum-case flonum-case)
+                           no-case))
+                    ((eq? mostly-arith mostly-fixnum-flonum-sym)
+                     (cons fixnum-case
+                           flonum-case))
+                    ((eq? mostly-arith mostly-fixnum-iflonum-sym)
+                     (cons fixnum-case
+                           (or iflonum-case flonum-case)))
+                    ((eq? mostly-arith mostly-flonum-fixnum-sym)
+                     (cons flonum-case
+                           fixnum-case))
+                    ((eq? mostly-arith mostly-iflonum-fixnum-sym)
+                     (cons (or iflonum-case flonum-case)
+                           fixnum-case))
+                    (else
+                     (cons no-case
+                           no-case)))))
+        (if (and (eq? (car cases) no-case)
+                 (eq? (cdr cases) no-case))
+          #f
+          (let ((vars (gen-temp-vars source args)))
+            (gen-prc source env
+              vars
+              (let* ((generic-call
+                      (lambda ()
+                        (generate-call vars #f))) ;; handle other cases
+                     (cases-expansion
+                      ((car cases) source env
+                       vars
+                       (and (eq? (cdr cases) no-case)
+                            check-run-time-binding)
+                       generic-call
+                       (lambda ()
+                         ((cdr cases) source env
+                          vars
+                          (and (eq? (car cases) no-case)
+                               check-run-time-binding)
+                          generic-call
+                          generic-call)))))
+                (if (and check-run-time-binding
+                         (not (eq? (car cases) no-case))
+                         (not (eq? (cdr cases) no-case)))
+                  (new-tst source env
+                    (check-run-time-binding)
+                    cases-expansion
+                    (generic-call))
+                  cases-expansion))))))))
+
+  (define (make-fixnum-division-expander gen-case)
+    (lambda (ptree oper args generate-call check-run-time-binding)
+      (let* ((source
+              (node-source ptree))
+             (env
+              (node-env ptree))
+             (mostly-arith
+              (mostly-arith-implementation (var-name (ref-var oper)) env)))
+        (and (or (eq? mostly-arith mostly-fixnum-sym)
+                 (eq? mostly-arith mostly-fixnum-flonum-sym)
+                 (eq? mostly-arith mostly-fixnum-iflonum-sym)
+                 (eq? mostly-arith mostly-flonum-fixnum-sym)
+                 (eq? mostly-arith mostly-iflonum-fixnum-sym))
+             (let ((vars
+                    (gen-temp-vars source args)))
+               (gen-prc source env
+                 vars
+                 (let ((generic-call
+                        (lambda ()
+                          (generate-call vars #f)))) ;; handle other cases
+                   (gen-case source env
+                     vars
+                     check-run-time-binding
+                     generic-call
+                     generic-call))))))))
+
+  (define (make-prim-generator prim)
+    (lambda (source env vars out-of-line)
+      (gen-call-prim-vars-notsafe source env prim vars)))
+
+  (define (make-prim-generator-flonum flonum-prim iflonum-prim)
+    (lambda (source env vars out-of-line)
+      (gen-call-prim-vars-notsafe source env flonum-prim vars)))
+
+  (define gen-fixnum-0
+    (lambda (source env vars out-of-line)
+      (new-cst source env
+        0)))
+
+  (define gen-fixnum-1
+    (lambda (source env vars out-of-line)
+      (new-cst source env
+        1)))
+
+  (define gen-flonum-0
+    (lambda (source env vars out-of-line)
+      (new-cst source env
+        (macro-inexact-+0))))
+
+  (define gen-flonum-1
+    (lambda (source env vars out-of-line)
+      (new-cst source env
+        (macro-inexact-+1))))
+
+  (define gen-first-arg
+    (lambda (source env vars out-of-line)
+      (new-ref source env
+        (car vars))))
+
+  (let ()
+
+    (define case-fx=
+      (gen-simple-case-fixnum **fx=-sym))
+
+    (define case-fx<
+      (gen-simple-case-fixnum **fx<-sym))
+
+    (define case-fx>
+      (gen-simple-case-fixnum **fx>-sym))
+
+    (define case-fx<=
+      (gen-simple-case-fixnum **fx<=-sym))
+
+    (define case-fx>=
+      (gen-simple-case-fixnum **fx>=-sym))
+
+    (define case-fxzero?
+      (gen-simple-case-fixnum **fxzero?-sym))
+
+    (define case-fxpositive?
+      (gen-simple-case-fixnum **fxpositive?-sym))
+
+    (define case-fxnegative?
+      (gen-simple-case-fixnum **fxnegative?-sym))
+
+    (define case-fxodd?
+      (gen-simple-case-fixnum **fxodd?-sym))
+
+    (define case-fxeven?
+      (gen-simple-case-fixnum **fxeven?-sym))
+
+    (define case-fxmax
+      (gen-fixnum-case
+       (make-nary-generator
+        gen-fixnum-0 ; ignored
+        gen-first-arg
+        (make-fold-generator **fxmax-sym))))
+
+    (define case-fxmin
+      (gen-fixnum-case
+       (make-nary-generator
+        gen-fixnum-0 ; ignored
+        gen-first-arg
+        (make-fold-generator **fxmin-sym))))
+
+    (define case-fxwrap+
+      (gen-fixnum-case
+       (make-nary-generator
+        gen-fixnum-0
+        gen-first-arg
+        (make-fold-generator **fxwrap+-sym))))
+
+    (define case-fx+
+      (gen-fixnum-case
+       (make-nary-generator
+        gen-fixnum-0
+        gen-first-arg
+        (make-conditional-fold-generator **fx+?-sym))))
+
+    (define case-fxwrap*
+      (gen-fixnum-case
+       (make-nary-generator
+        gen-fixnum-1
+        gen-first-arg
+        (make-fold-generator **fxwrap*-sym))))
+
+    (define case-fx*
+      (gen-fixnum-case
+       (make-nary-generator
+        gen-fixnum-1
+        gen-first-arg
+        (make-conditional-fold-generator **fx*?-sym))))
+
+    (define case-fxwrap-
+      (gen-fixnum-case
+       (make-nary-generator
+        gen-fixnum-0 ; ignored
+        (make-prim-generator **fxwrap--sym)
+        (make-fold-generator **fxwrap--sym))))
+
+    (define case-fx-
+      (gen-fixnum-case
+       (make-nary-generator
+        gen-fixnum-0 ; ignored
+        (make-conditional-fixed-arity-generator **fx-?-sym)
+        (lambda (source env vars out-of-line)
+          (gen-conditional-fold source env
+            vars
+            out-of-line
+            (lambda (source env var1 var2)
+              (gen-call-prim-vars-notsafe source env
+                **fx-?-sym
+                (list var1 var2))))))))
+
+    (define case-fxwrapquotient
+      (gen-fixnum-division-case
+       (lambda (source env vars out-of-line)
+         (gen-call-prim-vars-notsafe source env
+           **fxwrapquotient-sym
+           vars))))
+
+    (define case-fxquotient
+      (gen-fixnum-division-case
+       (lambda (source env vars out-of-line)
+         (new-tst source env
+           (gen-call-prim-notsafe source env
+             **eqv?-sym
+             (list (new-ref source env
+                     (cadr vars))
+                   (new-cst source env
+                     -1)))
+           (new-disj source env
+             (gen-call-prim-vars-notsafe source env
+               **fx-?-sym
+               (list (car vars)))
+             (out-of-line))
+           (gen-call-prim-vars-notsafe source env
+             **fxquotient-sym
+             vars)))))
+
+    (define case-fixnum/
+      (gen-fixnum-case
+       (make-nary-generator
+        gen-fixnum-0 ; ignored
+        (lambda (source env vars out-of-line)
+          ;; call / to compute inverse
+          (out-of-line))
+        (lambda (source env vars out-of-line)
+          (new-tst source env
+            (gen-disj-multi source env
+              (map (lambda (var)
+                     (gen-call-prim-notsafe source env
+                       **fx<=-sym
+                       (list (new-cst source env
+                               -1)
+                             (new-ref source env
+                               var)
+                             (new-cst source env
+                               0))))
+                   (reverse (cdr vars))))
+            (out-of-line)
+            (let ()
+
+              (define (fold-quotient accu-var rest-vars)
+                (if (null? rest-vars)
+                    (new-ref source env
+                      accu-var)
+                    (let* ((rest-var1 (car rest-vars))
+                           (q-var (new-temp-variable source 'quotient))
+                           (r-var (new-temp-variable source 'remainder)))
+                      (new-call source env
+                        (new-prc source env
+                          #f
+                          #f
+                          (list q-var r-var)
+                          '()
+                          #f
+                          #f
+                          (new-tst source env
+                            (gen-call-prim-notsafe source env
+                              **fx=-sym
+                              (list (new-ref source env
+                                      r-var)
+                                    (new-cst source env
+                                      0)))
+                            (fold-quotient q-var (cdr rest-vars))
+                            (out-of-line)))
+                        (list (gen-call-prim-notsafe source env
+                                **fxquotient-sym
+                                (list (new-ref source env
+                                        accu-var)
+                                      (new-ref source env
+                                        rest-var1)))
+                              (gen-call-prim-notsafe source env
+                                **fxremainder-sym
+                                (list (new-ref source env
+                                        accu-var)
+                                      (new-ref source env
+                                        rest-var1))))))))
+
+              (fold-quotient (car vars) (cdr vars))))))))
+
+    (define case-fxremainder
+      (gen-fixnum-division-case
+       (make-prim-generator **fxremainder-sym)))
+
+    (define case-fxmodulo
+      (gen-fixnum-division-case
+       (make-prim-generator **fxmodulo-sym)))
+
+    (define case-fxwrapabs
+      (gen-simple-case-fixnum **fxwrapabs-sym))
+
+    (define case-fxabs
+      (gen-fixnum-case
+       (make-conditional-fixed-arity-generator **fxabs?-sym)))
+
+    (define case-fxwrapsquare
+      (gen-simple-case-fixnum **fxwrapsquare-sym))
+
+    (define case-fxsquare
+      (gen-fixnum-case
+       (make-conditional-fixed-arity-generator **fxsquare?-sym)))
+
+    (define case-fxand
+      (gen-simple-case-fixnum **fxand-sym))
+
+    (define case-fxandc1
+      (gen-simple-case-fixnum **fxandc1-sym))
+
+    (define case-fxandc2
+      (gen-simple-case-fixnum **fxandc2-sym))
+
+    (define case-fxeqv
+      (gen-simple-case-fixnum **fxeqv-sym))
+
+    (define case-fxior
+      (gen-simple-case-fixnum **fxior-sym))
+
+    (define case-fxnand
+      (gen-simple-case-fixnum **fxnand-sym))
+
+    (define case-fxnor
+      (gen-simple-case-fixnum **fxnor-sym))
+
+    (define case-fxnot
+      (gen-simple-case-fixnum **fxnot-sym))
+
+    (define case-fxorc1
+      (gen-simple-case-fixnum **fxorc1-sym))
+
+    (define case-fxorc2
+      (gen-simple-case-fixnum **fxorc2-sym))
+
+    (define case-fxxor
+      (gen-simple-case-fixnum **fxxor-sym))
+
+    (define case-fxwraparithmetic-shift
+      (gen-fixnum-case
+       (make-conditional-fixed-arity-generator
+        **fxwraparithmetic-shift?-sym)))
+
+    (define case-fxarithmetic-shift
+      (gen-fixnum-case
+       (make-conditional-fixed-arity-generator
+        **fxarithmetic-shift?-sym)))
+
+    (define case-fxwraparithmetic-shift-left
+      (gen-fixnum-case
+       (make-conditional-fixed-arity-generator
+        **fxwraparithmetic-shift-left?-sym)))
+
+    (define case-fxarithmetic-shift-left
+      (gen-fixnum-case
+       (make-conditional-fixed-arity-generator
+        **fxarithmetic-shift-left?-sym)))
+
+    (define case-fxarithmetic-shift-right
+      (gen-fixnum-case
+       (make-conditional-fixed-arity-generator
+        **fxarithmetic-shift-right?-sym)))
+
+    (define case-fxwraplogical-shift-right
+      (gen-fixnum-case
+       (make-conditional-fixed-arity-generator
+        **fxwraplogical-shift-right?-sym)))
+
+    (define case-fixnum->flonum
+      (gen-fixnum-case
+       (make-prim-generator **fixnum->flonum-sym)))
+
+    (define case-fixnum-exact->inexact
+      (gen-fixnum-case
+       (make-prim-generator **fixnum->flonum-sym)))
+
+    (define case-fixnum-inexact->exact
+      (gen-fixnum-case
+       gen-first-arg))
+
+    (define case-fl=
+      (gen-simple-case-flonum **fl=-sym))
+
+    (define case-ifl=
+      (gen-simple-case-iflonum **ifl=-sym))
+
+    (define case-fl<
+      (gen-simple-case-flonum **fl<-sym))
+
+    (define case-ifl<
+      (gen-simple-case-iflonum **ifl<-sym))
+
+    (define case-fl>
+      (gen-simple-case-flonum **fl>-sym))
+
+    (define case-ifl>
+      (gen-simple-case-iflonum **ifl>-sym))
+
+    (define case-fl<=
+      (gen-simple-case-flonum **fl<=-sym))
+
+    (define case-ifl<=
+      (gen-simple-case-iflonum **ifl<=-sym))
+
+    (define case-fl>=
+      (gen-simple-case-flonum **fl>=-sym))
+
+    (define case-ifl>=
+      (gen-simple-case-iflonum **ifl>=-sym))
+
+    (define case-flinteger?
+      (gen-simple-case-flonum **flinteger?-sym))
+
+    (define case-iflinteger?
+      (gen-simple-case-iflonum **iflinteger?-sym))
+
+    (define case-flzero?
+      (gen-simple-case-flonum **flzero?-sym))
+
+    (define case-iflzero?
+      (gen-simple-case-iflonum **iflzero?-sym))
+
+    (define case-flpositive?
+      (gen-simple-case-flonum **flpositive?-sym))
+
+    (define case-iflpositive?
+      (gen-simple-case-iflonum **iflpositive?-sym))
+
+    (define case-flnegative?
+      (gen-simple-case-flonum **flnegative?-sym))
+
+    (define case-iflnegative?
+      (gen-simple-case-iflonum **iflnegative?-sym))
+
+    (define case-flodd?
+      (gen-odd-even-flonum-case
+       (list **flonum?-sym)
+       (make-prim-generator **flodd?-sym)))
+
+    (define case-iflodd?
+      (gen-odd-even-flonum-case
+       (list **iflonum?-sym)
+       (make-prim-generator **iflodd?-sym)))
+
+    (define case-fleven?
+      (gen-odd-even-flonum-case
+       (list **flonum?-sym)
+       (make-prim-generator **fleven?-sym)))
+
+    (define case-ifleven?
+      (gen-odd-even-flonum-case
+       (list **iflonum?-sym)
+       (make-prim-generator **ifleven?-sym)))
+
+    (define case-flfinite?
+      (gen-simple-case-flonum **flfinite?-sym))
+
+    (define case-iflfinite?
+      (gen-simple-case-iflonum **iflfinite?-sym))
+
+    (define case-flinfinite?
+      (gen-simple-case-flonum **flinfinite?-sym))
+
+    (define case-iflinfinite?
+      (gen-simple-case-iflonum **iflinfinite?-sym))
+
+    (define case-flnan?
+      (gen-simple-case-flonum **flnan?-sym))
+
+    (define case-iflnan?
+      (gen-simple-case-iflonum **iflnan?-sym))
+
+    (define case-flmax
+      (gen-flonum-case
+       (make-nary-generator
+        gen-flonum-0 ; ignored
+        gen-first-arg
+        (make-fold-generator **flmax-sym))))
+
+    (define case-iflmax
+      (gen-iflonum-case
+       (make-nary-generator
+        gen-flonum-0 ; ignored
+        gen-first-arg
+        (make-fold-generator **iflmax-sym))))
+
+    (define case-flmin
+      (gen-flonum-case
+       (make-nary-generator
+        gen-flonum-0 ; ignored
+        gen-first-arg
+        (make-fold-generator **flmin-sym))))
+
+    (define case-iflmin
+      (gen-iflonum-case
+       (make-nary-generator
+        gen-flonum-0 ; ignored
+        gen-first-arg
+        (make-fold-generator **iflmin-sym))))
+
+    (define case-fl+
+      (gen-flonum-case
+       (make-nary-generator
+        gen-flonum-0
+        gen-first-arg
+        (make-fold-generator **fl+-sym))))
+
+    (define case-ifl+
+      (gen-iflonum-case
+       (make-nary-generator
+        gen-flonum-0
+        gen-first-arg
+        (make-fold-generator **ifl+-sym))))
+
+    (define case-fl*
+      (gen-flonum-case
+       (make-nary-generator
+        gen-flonum-1
+        gen-first-arg
+        (make-fold-generator **fl*-sym))))
+
+    (define case-ifl*
+      (gen-iflonum-case
+       (make-nary-generator
+        gen-flonum-1
+        gen-first-arg
+        (make-fold-generator **ifl*-sym))))
+
+    (define case-fl-
+      (gen-flonum-case
+       (make-nary-generator
+        gen-flonum-0 ; ignored
+        (make-prim-generator **fl--sym)
+        (make-fold-generator **fl--sym))))
+
+    (define case-ifl-
+      (gen-iflonum-case
+       (make-nary-generator
+        gen-flonum-0 ; ignored
+        (make-prim-generator **ifl--sym)
+        (make-fold-generator **ifl--sym))))
+
+    (define case-fl/
+      (gen-flonum-case
+       (make-nary-generator
+        gen-flonum-0 ; ignored
+        (make-prim-generator **fl/-sym)
+        (make-fold-generator **fl/-sym))))
+
+    (define case-ifl/
+      (gen-iflonum-case
+       (make-nary-generator
+        gen-flonum-0 ; ignored
+        (make-prim-generator **ifl/-sym)
+        (make-fold-generator **ifl/-sym))))
+
+    (define case-flabs
+      (gen-simple-case-flonum **flabs-sym))
+
+    (define case-iflabs
+      (gen-simple-case-iflonum **iflabs-sym))
+
+    (define case-flsquare
+      (gen-simple-case-flonum **flsquare-sym))
+
+    (define case-iflsquare
+      (gen-simple-case-iflonum **iflsquare-sym))
+
+    (define case-flfloor
+      (gen-finite-flonum-case
+       (make-prim-generator **flfloor-sym)
+       'flonum))
+
+    (define case-iflfloor
+      (gen-finite-flonum-case
+       (make-prim-generator **iflfloor-sym)
+       'iflonum))
+
+    (define case-flceiling
+      (gen-finite-flonum-case
+       (make-prim-generator **flceiling-sym)
+       'flonum))
+
+    (define case-iflceiling
+      (gen-finite-flonum-case
+       (make-prim-generator **iflceiling-sym)
+       'iflonum))
+
+    (define case-fltruncate
+      (gen-finite-flonum-case
+       (make-prim-generator **fltruncate-sym)
+       'flonum))
+
+    (define case-ifltruncate
+      (gen-finite-flonum-case
+       (make-prim-generator **ifltruncate-sym)
+       'iflonum))
+
+    (define case-flround
+      (gen-finite-flonum-case
+       (make-prim-generator **flround-sym)
+       'flonum))
+
+    (define case-iflround
+      (gen-finite-flonum-case
+       (make-prim-generator **iflround-sym)
+       'iflonum))
+
+    (define case-flexp
+      (gen-simple-case-flonum **flexp-sym))
+
+    (define case-iflexp
+      (gen-simple-case-iflonum **iflexp-sym))
+
+    (define case-fllog
+      (gen-simple-case-flonum **fllog-sym))
+
+    (define case-ifllog
+      (gen-simple-case-iflonum **ifllog-sym))
+
+    (define case-log-flonum
+      (gen-log-flonum-case
+       (make-prim-generator **fllog-sym)
+       'flonum))
+
+    (define case-log-iflonum
+      (gen-log-flonum-case
+       (make-prim-generator **ifllog-sym)
+       'iflonum))
+
+    (define case-flsin
+      (gen-simple-case-flonum **flsin-sym))
+
+    (define case-iflsin
+      (gen-simple-case-iflonum **iflsin-sym))
+
+    (define case-flcos
+      (gen-simple-case-flonum **flcos-sym))
+
+    (define case-iflcos
+      (gen-simple-case-iflonum **iflcos-sym))
+
+    (define case-fltan
+      (gen-simple-case-flonum **fltan-sym))
+
+    (define case-ifltan
+      (gen-simple-case-iflonum **ifltan-sym))
+
+    (define case-flasin
+      (gen-simple-case-flonum **flasin-sym))
+
+    (define case-iflasin
+      (gen-simple-case-iflonum **iflasin-sym))
+
+    (define case-asin-flonum
+      (gen-asin-acos-atanh-flonum-case
+       (make-prim-generator **flasin-sym)
+       'flonum))
+
+    (define case-asin-iflonum
+      (gen-asin-acos-atanh-flonum-case
+       (make-prim-generator **flasin-sym)
+       'iflonum))
+
+    (define case-flacos
+      (gen-simple-case-flonum **flacos-sym))
+
+    (define case-acos-flonum
+      (gen-asin-acos-atanh-flonum-case
+       (make-prim-generator **flacos-sym)
+       'flonum))
+
+    (define case-acos-iflonum
+      (gen-asin-acos-atanh-flonum-case
+       (make-prim-generator **iflacos-sym)
+       'iflonum))
+
+    (define case-flatan
+      (gen-simple-case-flonum **flatan-sym))
+
+    (define case-iflatan
+      (gen-simple-case-iflonum **iflatan-sym))
+
+    (define case-flsinh
+      (gen-simple-case-flonum **flsinh-sym))
+
+    (define case-iflsinh
+      (gen-simple-case-iflonum **iflsinh-sym))
+
+    (define case-flcosh
+      (gen-simple-case-flonum **flcosh-sym))
+
+    (define case-iflcosh
+      (gen-simple-case-iflonum **iflcosh-sym))
+
+    (define case-fltanh
+      (gen-simple-case-flonum **fltanh-sym))
+
+    (define case-ifltanh
+      (gen-simple-case-iflonum **ifltanh-sym))
+
+    (define case-flasinh
+      (gen-simple-case-flonum **flasinh-sym))
+
+    (define case-iflasinh
+      (gen-simple-case-iflonum **iflasinh-sym))
+
+    (define case-flacosh
+      (gen-simple-case-flonum **flacosh-sym))
+
+    (define case-iflacosh
+      (gen-simple-case-iflonum **iflacosh-sym))
+
+    (define case-acosh-flonum
+      (gen-acosh-flonum-case
+       (make-prim-generator **flacosh-sym)
+       'flonum))
+
+    (define case-acosh-iflonum
+      (gen-acosh-flonum-case
+       (make-prim-generator **iflacosh-sym)
+       'iflonum))
+
+    (define case-flatanh
+      (gen-simple-case-flonum **flatanh-sym))
+
+    (define case-iflatanh
+      (gen-simple-case-iflonum **iflatanh-sym))
+
+    (define case-atanh-flonum
+      (gen-asin-acos-atanh-flonum-case
+       (make-prim-generator **flatanh-sym)
+       'flonum))
+
+    (define case-atanh-iflonum
+      (gen-asin-acos-atanh-flonum-case
+       (make-prim-generator **iflatanh-sym)
+       'iflonum))
+
+    (define case-flhypot
+      (gen-simple-case-flonum **flhypot-sym))
+
+    (define case-iflhypot
+      (gen-simple-case-iflonum **iflhypot-sym))
+
+    (define case-flexpt
+      (gen-simple-case-flonum **flexpt-sym))
+
+    (define case-iflexpt
+      (gen-simple-case-iflonum **iflexpt-sym))
+
+    (define case-expt-flonum
+      (gen-expt-flonum-case
+       (make-prim-generator **flexpt-sym)
+       'flonum))
+
+    (define case-expt-iflonum
+      (gen-expt-flonum-case
+       (make-prim-generator **iflexpt-sym)
+       'iflonum))
+
+    (define case-flsqrt
+      (gen-simple-case-flonum **flsqrt-sym))
+
+    (define case-iflsqrt
+      (gen-simple-case-iflonum **iflsqrt-sym))
+
+    (define case-sqrt-flonum
+      (gen-sqrt-flonum-case
+       (make-prim-generator **flsqrt-sym)
+       'flonum))
+
+    (define case-sqrt-iflonum
+      (gen-sqrt-flonum-case
+       (make-prim-generator **iflsqrt-sym)
+       'iflonum))
+
+    (define case-flonum-exact->inexact
+      (gen-flonum-case
+       gen-first-arg))
+
+    (define case-iflonum-exact->inexact
+      (gen-iflonum-case
+       gen-first-arg))
+
+    (define case-flonum-inexact->exact
+      no-case)
+
+    (define case-iflonum-inexact->exact
+      no-case)
+
+    (define (case-eqv?-or-equal? prim)
+      (lambda (source
+               env
+               vars
+               check-run-time-binding
+               out-of-line
+               fail)
+        (gen-check-run-time-binding
+         check-run-time-binding
+         source
+         env
+         (lambda ()
+           (let ((var1 (car vars))
+                 (var2 (cadr vars)))
+             (new-disj source env
+               (gen-call-prim-notsafe source env
+                 **eq?-sym
+                 (list (new-ref source env
+                         var1)
+                       (new-ref source env
+                         var2)))
+               (new-conj source env
+                 (gen-call-prim-notsafe source env
+                   prim
+                   (list (new-ref source env
+                           var1)
+                         (new-ref source env
+                           var2)))
+                 (out-of-line)))))
+         fail)))
+
+    (define case-real?
+      (lambda (source
+               env
+               vars
+               check-run-time-binding
+               out-of-line
+               fail)
+        (gen-check-run-time-binding
+         check-run-time-binding
+         source
+         env
+         (lambda ()
+           (new-disj source env
+             (gen-call-prim-vars-notsafe source env **fixnum?-sym vars)
+             (new-disj source env
+               (gen-call-prim-vars-notsafe source env **flonum?-sym vars)
+               (gen-call-prim-vars-notsafe source env **real?-sym vars))))
+         fail)))
+
+    (define case-rational?
+      (lambda (source
+               env
+               vars
+               check-run-time-binding
+               out-of-line
+               fail)
+        (gen-check-run-time-binding
+         check-run-time-binding
+         source
+         env
+         (lambda ()
+           (new-disj source env
+             (gen-call-prim-vars-notsafe source env **fixnum?-sym vars)
+             (new-tst source env
+               (gen-call-prim-vars-notsafe source env **flonum?-sym vars)
+               (gen-call-prim-vars-notsafe source env **flfinite?-sym vars)
+               (gen-call-prim-vars-notsafe source env **rational?-sym vars))))
+         fail)))
+
+    (define case-integer?
+      (lambda (source
+               env
+               vars
+               check-run-time-binding
+               out-of-line
+               fail)
+        (gen-check-run-time-binding
+         check-run-time-binding
+         source
+         env
+         (lambda ()
+           (new-disj source env
+             (gen-call-prim-vars-notsafe source env **fixnum?-sym vars)
+             (gen-call-prim-vars-notsafe source env **integer?-sym vars)))
+         fail)))
+
+    (define (case-exact? fallback)
+      (lambda (source
+               env
+               vars
+               check-run-time-binding
+               out-of-line
+               fail)
+        (gen-check-run-time-binding
+         check-run-time-binding
+         source
+         env
+         (lambda ()
+           (new-disj source env
+             (gen-call-prim-vars-notsafe source env **fixnum?-sym vars)
+             (new-conj source env
+               (gen-call-prim-notsafe source env
+                 **not-sym
+                 (list (gen-call-prim-vars-notsafe source env **flonum?-sym vars)))
+               (gen-call-prim-vars source env fallback vars))))
+         fail)))
+
+    (define (case-inexact? fallback)
+      (lambda (source
+               env
+               vars
+               check-run-time-binding
+               out-of-line
+               fail)
+        (gen-check-run-time-binding
+         check-run-time-binding
+         source
+         env
+         (lambda ()
+           (new-conj source env
+             (gen-call-prim-notsafe source env
+               **not-sym
+               (list (gen-call-prim-vars-notsafe source env **fixnum?-sym vars)))
+             (new-disj source env
+               (gen-call-prim-vars-notsafe source env **flonum?-sym vars)
+               (gen-call-prim-vars source env fallback vars))))
+         fail)))
+
+    (def-exp "##real?"     (make-simple-expander case-real?))
+    (def-exp "##rational?" (make-simple-expander case-rational?))
+    (def-exp "##integer?"  (make-simple-expander case-integer?))
+    (def-exp "##exact?"    (make-simple-expander (case-exact? **exact?-sym)))
+    (def-exp "##inexact?"  (make-simple-expander (case-inexact? **inexact?-sym)))
+
+    (def-exp "exact?"      (make-simple-expander (case-exact? exact?-sym)))
+    (def-exp "inexact?"    (make-simple-expander (case-inexact? inexact?-sym)))
+
+    (def-exp "fx=" (make-simple-expander case-fx=))
+    (def-exp "fl=" (make-simple-expander case-fl=))
+    (def-exp2"="   (make-fixflo-expander case-fx=
+                                         case-fl=
+                                         case-ifl=))
+
+    (def-exp "fx<" (make-simple-expander case-fx<))
+    (def-exp "fl<" (make-simple-expander case-fl<))
+    (def-exp2"<"   (make-fixflo-expander case-fx<
+                                         case-fl<
+                                         case-ifl<))
+
+    (def-exp "fx>" (make-simple-expander case-fx>))
+    (def-exp "fl>" (make-simple-expander case-fl>))
+    (def-exp2">"   (make-fixflo-expander case-fx>
+                                         case-fl>
+                                         case-ifl>))
+
+    (def-exp "fx<=" (make-simple-expander case-fx<=))
+    (def-exp "fl<=" (make-simple-expander case-fl<=))
+    (def-exp2"<="   (make-fixflo-expander case-fx<=
+                                          case-fl<=
+                                          case-ifl<=))
+
+    (def-exp "fx>=" (make-simple-expander case-fx>=))
+    (def-exp "fl>=" (make-simple-expander case-fl>=))
+    (def-exp2">="   (make-fixflo-expander case-fx>=
+                                          case-fl>=
+                                          case-ifl>=))
+
+    (def-exp "flinteger?" (make-simple-expander case-flinteger?))
+
+    (def-exp "fxzero?" (make-simple-expander case-fxzero?))
+    (def-exp "flzero?" (make-simple-expander case-flzero?))
+    (def-exp2"zero?"   (make-fixflo-expander case-fxzero?
+                                             case-flzero?
+                                             case-iflzero?))
+
+    (def-exp "fxpositive?" (make-simple-expander case-fxpositive?))
+    (def-exp "flpositive?" (make-simple-expander case-flpositive?))
+    (def-exp2"positive?"   (make-fixflo-expander case-fxpositive?
+                                                 case-flpositive?
+                                                 case-iflpositive?))
+
+    (def-exp "fxnegative?" (make-simple-expander case-fxnegative?))
+    (def-exp "flnegative?" (make-simple-expander case-flnegative?))
+    (def-exp2"negative?"   (make-fixflo-expander case-fxnegative?
+                                                 case-flnegative?
+                                                 case-iflnegative?))
+
+    (def-exp "fxodd?" (make-simple-expander case-fxodd?))
+    (def-exp "flodd?" (make-simple-expander case-flodd?))
+    (def-exp2"odd?"   (make-fixflo-expander case-fxodd?
+                                            case-flodd?
+                                            case-iflodd?))
+
+    (def-exp "fxeven?" (make-simple-expander case-fxeven?))
+    (def-exp "fleven?" (make-simple-expander case-fleven?))
+    (def-exp2"even?"   (make-fixflo-expander case-fxeven?
+                                             case-fleven?
+                                             case-ifleven?))
+
+    (def-exp "flfinite?" (make-simple-expander case-flfinite?))
+    (def-exp2"finite?"   (make-fixflo-expander no-case
+                                               case-flfinite?
+                                               case-iflfinite?))
+
+    (def-exp "flinfinite?" (make-simple-expander case-flinfinite?))
+    (def-exp2"infinite?"   (make-fixflo-expander no-case
+                                                 case-flinfinite?
+                                                 case-iflinfinite?))
+
+    (def-exp "flnan?" (make-simple-expander case-flnan?))
+    (def-exp2"nan?"   (make-fixflo-expander no-case
+                                            case-flnan?
+                                            case-iflnan?))
+
+    (def-exp "fxmax" (make-simple-expander case-fxmax))
+    (def-exp "flmax" (make-simple-expander case-flmax))
+    (def-exp2"max"   (make-fixflo-expander case-fxmax
+                                           case-flmax
+                                           case-iflmax))
+
+    (def-exp "fxmin" (make-simple-expander case-fxmin))
+    (def-exp "flmin" (make-simple-expander case-flmin))
+    (def-exp2"min"   (make-fixflo-expander case-fxmin
+                                           case-flmin
+                                           case-iflmin))
+
+    (def-exp "fxwrap+" (make-simple-expander case-fxwrap+))
+    (def-exp "fx+"     (make-simple-expander case-fx+))
+    (def-exp "fl+"     (make-simple-expander case-fl+))
+    (def-exp2"+"       (make-fixflo-expander
+                         case-fx+
+                         (gen-flonum-case
+                          (make-nary-generator
+                           gen-fixnum-0
+                           gen-first-arg
+                           (make-fold-generator **fl+-sym)))
+                         (gen-iflonum-case
+                          (make-nary-generator
+                           gen-fixnum-0
+                           gen-first-arg
+                           (make-fold-generator **ifl+-sym)))))
+
+    (def-exp "fxwrap*" (make-simple-expander case-fxwrap*))
+    (def-exp "fx*"     (make-simple-expander case-fx*))
+    (def-exp "fl*"     (make-simple-expander case-fl*))
+    (def-exp2"*"       (make-fixflo-expander
+                         case-fx*
+                         (gen-flonum-case
+                          (make-nary-generator
+                           gen-fixnum-1
+                           gen-first-arg
+                           (make-fold-generator **fl*-sym)))
+                         (gen-iflonum-case
+                          (make-nary-generator
+                           gen-fixnum-1
+                           gen-first-arg
+                           (make-fold-generator **ifl*-sym)))))
+
+    (def-exp "fxwrap-" (make-simple-expander case-fxwrap-))
+    (def-exp "fx-"     (make-simple-expander case-fx-))
+    (def-exp "fl-"     (make-simple-expander case-fl-))
+    (def-exp2"-"       (make-fixflo-expander case-fx-
+                                             case-fl-
+                                             case-ifl-))
+
+    (def-exp "fl/"     (make-simple-expander case-fl/))
+    (def-exp2"/"       (make-fixflo-expander case-fixnum/
+                                             case-fl/
+                                             case-ifl/))
+
+    (def-exp "fxwrapquotient" (make-simple-expander case-fxwrapquotient))
+    (def-exp "fxquotient"     (make-simple-expander case-fxquotient))
+    (def-exp2"quotient"       (make-fixnum-division-expander case-fxquotient))
+
+    (def-exp "fxremainder" (make-simple-expander case-fxremainder))
+    (def-exp2"remainder"   (make-fixnum-division-expander case-fxremainder))
+
+    (def-exp "fxmodulo" (make-simple-expander case-fxmodulo))
+    (def-exp2"modulo"   (make-fixnum-division-expander case-fxmodulo))
+
+    (def-exp "fxand"   (make-simple-expander case-fxand))
+    (def-exp "fxandc1" (make-simple-expander case-fxandc1))
+    (def-exp "fxandc2" (make-simple-expander case-fxandc2))
+    (def-exp "fxeqv"   (make-simple-expander case-fxeqv))
+    (def-exp "fxior"   (make-simple-expander case-fxior))
+    (def-exp "fxnand"  (make-simple-expander case-fxnand))
+    (def-exp "fxnor"   (make-simple-expander case-fxnor))
+    (def-exp "fxnot"   (make-simple-expander case-fxnot))
+    (def-exp "fxorc1"  (make-simple-expander case-fxorc1))
+    (def-exp "fxorc2"  (make-simple-expander case-fxorc2))
+    (def-exp "fxxor"   (make-simple-expander case-fxxor))
+
+    (def-exp2"bitwise-and"   (make-simple-expander case-fxand))
+    (def-exp2"bitwise-andc1" (make-simple-expander case-fxandc1))
+    (def-exp2"bitwise-andc2" (make-simple-expander case-fxandc2))
+    (def-exp2"bitwise-eqv"   (make-simple-expander case-fxeqv))
+    (def-exp2"bitwise-ior"   (make-simple-expander case-fxior))
+    (def-exp2"bitwise-nand"  (make-simple-expander case-fxnand))
+    (def-exp2"bitwise-nor"   (make-simple-expander case-fxnor))
+    (def-exp2"bitwise-not"   (make-simple-expander case-fxnot))
+    (def-exp2"bitwise-orc1"  (make-simple-expander case-fxorc1))
+    (def-exp2"bitwise-orc2"  (make-simple-expander case-fxorc2))
+    (def-exp2"bitwise-xor"   (make-simple-expander case-fxxor))
+
+    (def-exp "fxwraparithmetic-shift"
+      (make-simple-expander case-fxwraparithmetic-shift))
+    (def-exp "fxarithmetic-shift"
+      (make-simple-expander case-fxarithmetic-shift))
+    (def-exp "fxwraparithmetic-shift-left"
+      (make-simple-expander case-fxwraparithmetic-shift-left))
+    (def-exp "fxarithmetic-shift-left"
+      (make-simple-expander case-fxarithmetic-shift-left))
+    (def-exp "fxarithmetic-shift-right"
+      (make-simple-expander case-fxarithmetic-shift-right))
+    (def-exp "fxwraplogical-shift-right"
+      (make-simple-expander case-fxwraplogical-shift-right))
+
+    (def-exp "fxwrapabs" (make-simple-expander case-fxwrapabs))
+    (def-exp "fxabs" (make-simple-expander case-fxabs))
+    (def-exp "flabs" (make-simple-expander case-flabs))
+    (def-exp2"abs"   (make-fixflo-expander case-fxabs
+                                           case-flabs
+                                           case-iflabs))
+
+    (def-exp "fxwrapsquare" (make-simple-expander case-fxwrapsquare))
+    (def-exp "fxsquare" (make-simple-expander case-fxsquare))
+    (def-exp "flsquare" (make-simple-expander case-flsquare))
+    (def-exp2"square"   (make-fixflo-expander case-fxsquare
+                                              case-flsquare
+                                              case-iflsquare))
+
+    (def-exp "flfloor" (make-simple-expander case-flfloor))
+    (def-exp2"floor"   (make-fixflo-expander no-case
+                                             case-flfloor
+                                             case-iflfloor))
+
+    (def-exp "flceiling" (make-simple-expander case-flceiling))
+    (def-exp2"ceiling"   (make-fixflo-expander no-case
+                                               case-flceiling
+                                               case-iflceiling))
+
+    (def-exp "fltruncate" (make-simple-expander case-fltruncate))
+    (def-exp2"truncate"   (make-fixflo-expander no-case
+                                                case-fltruncate
+                                                case-ifltruncate))
+
+    (def-exp "flround" (make-simple-expander case-flround))
+    (def-exp2"round"   (make-fixflo-expander no-case
+                                             case-flround
+                                             case-iflround))
+
+    (def-exp "flexp" (make-simple-expander case-flexp))
+    (def-exp2"exp"   (make-fixflo-expander no-case
+                                           case-flexp
+                                           case-iflexp))
+
+    (def-exp "fllog" (make-simple-expander case-fllog))
+    (def-exp2"log"   (make-fixflo-expander no-case
+                                           case-log-flonum
+                                           case-log-iflonum))
+
+    (def-exp "flsin" (make-simple-expander case-flsin))
+    (def-exp2"sin"   (make-fixflo-expander no-case
+                                           case-flsin
+                                           case-iflsin))
+
+    (def-exp "flcos" (make-simple-expander case-flcos))
+    (def-exp2"cos"   (make-fixflo-expander no-case
+                                           case-flcos
+                                           case-iflcos))
+
+    (def-exp "fltan" (make-simple-expander case-fltan))
+    (def-exp2"tan"   (make-fixflo-expander no-case
+                                           case-fltan
+                                           case-ifltan))
+
+    (def-exp "flasin" (make-simple-expander case-flasin))
+    (def-exp2"asin"   (make-fixflo-expander no-case
+                                            case-asin-flonum
+                                            case-asin-iflonum))
+
+    (def-exp "flacos" (make-simple-expander case-flacos))
+    (def-exp2"acos"   (make-fixflo-expander no-case
+                                            case-acos-flonum
+                                            case-acos-iflonum))
+
+    (def-exp "flatan" (make-simple-expander case-flatan))
+    (def-exp2"atan"   (make-fixflo-expander no-case
+                                            case-flatan
+                                            case-iflatan))
+
+    (def-exp "flsinh" (make-simple-expander case-flsinh))
+    (def-exp2"sinh"   (make-fixflo-expander no-case
+                                            case-flsinh
+                                            case-iflsinh))
+
+    (def-exp "flcosh" (make-simple-expander case-flcosh))
+    (def-exp2"cosh"   (make-fixflo-expander no-case
+                                            case-flcosh
+                                            case-iflcosh))
+
+    (def-exp "fltanh" (make-simple-expander case-fltanh))
+    (def-exp2"tanh"   (make-fixflo-expander no-case
+                                            case-fltanh
+                                            case-ifltanh))
+
+    (def-exp "flasinh" (make-simple-expander case-flasinh))
+    (def-exp2"asinh"   (make-fixflo-expander no-case
+                                             case-flasinh
+                                             case-iflasinh))
+
+    (def-exp "flacosh" (make-simple-expander case-flacosh))
+    (def-exp2"acosh"   (make-fixflo-expander no-case
+                                             case-acosh-flonum
+                                             case-acosh-iflonum))
+
+    (def-exp "flatanh" (make-simple-expander case-flatanh))
+    (def-exp2"atanh"   (make-fixflo-expander no-case
+                                             case-atanh-flonum
+                                             case-atanh-iflonum))
+
+    (def-exp "flhypot" (make-simple-expander case-flhypot))
+    ;; There is no hypot function.
+
+    (def-exp "flexpt" (make-simple-expander case-flexpt))
+    (def-exp2"expt"   (make-fixflo-expander no-case
+                                            case-expt-flonum
+                                            case-expt-iflonum))
+
+    (def-exp "flsqrt" (make-simple-expander case-flsqrt))
+    (def-exp2"sqrt"   (make-fixflo-expander no-case
+                                            case-sqrt-flonum
+                                            case-sqrt-iflonum))
+
+    (def-exp "fixnum->flonum" (make-simple-expander case-fixnum->flonum))
+
+    (def-exp2
+     "exact->inexact"
+     (make-fixflo-expander
+      case-fixnum-exact->inexact
+      case-flonum-exact->inexact
+      case-iflonum-exact->inexact))
+
+    (def-exp2
+     "inexact->exact"
+     (make-fixflo-expander
+      case-fixnum-inexact->exact
+      case-flonum-inexact->exact
+      case-iflonum-inexact->exact))
+
+    (def-exp2
+     "inexact"
+     (make-fixflo-expander
+      case-fixnum-exact->inexact
+      case-flonum-exact->inexact
+      case-iflonum-exact->inexact))
+
+    (def-exp2
+     "exact"
+     (make-fixflo-expander
+      case-fixnum-inexact->exact
+      case-flonum-inexact->exact
+      case-iflonum-inexact->exact))
+
+    (def-exp2
+     "numerator"
+     (make-simple-expander
+      (gen-simple-case-ratnum **ratnum-numerator-sym)))
+
+    (def-exp2
+     "denominator"
+     (make-simple-expander
+      (gen-simple-case-ratnum **ratnum-denominator-sym)))
+
+    (def-exp2
+     "real-part"
+     (make-simple-expander
+      (gen-simple-case-cpxnum **cpxnum-real-sym)))
+
+    (def-exp2
+     "imag-part"
+     (make-simple-expander
+      (gen-simple-case-cpxnum **cpxnum-imag-sym)))
+
+    (if (eq? (target-name targ) 'C)
+        (begin
+
+          (def-exp2
+            "eqv?"
+            (make-simple-expander (case-eqv?-or-equal? **possibly-eqv?-sym)))
+
+          (def-exp
+            "equal?"
+            (make-simple-expander (case-eqv?-or-equal? **possibly-equal?-sym)))))
+))
+

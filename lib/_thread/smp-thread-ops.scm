@@ -216,10 +216,17 @@
                 (macro-unlock-processor! victim)
                 (##thread-yield-steal-switch! cand)))))))
 
-(define-prim (##thread-yield-steal-hi! np victim-or-hi)
+(define-prim (##thread-yield-os-hint!)
+  (##declare (not interrupts-enabled) (not inline))
+  ;; Outlined OS scheduler hint invoked only once per `yield_os_hint_threshold_`
+  ;; empty-runqueue polls so `##thread-yield!` stays a zero-call leaf host.
+  (##c-code "___EXT(___gc_yield_os_hint)(); ___RESULT = ___VOID;"))
+
+(define-prim (##thread-yield-steal-hi! victim-or-hi)
   (##declare (not interrupts-enabled) (not inline))
   ;; Unbounded overflow scan for processor ids >= word bits.
-  (let* ((word-bits (##c-code "___RESULT = ___FIX(___WORD_WIDTH);"))
+  (let* ((np (##current-vm-processor-count))
+         (word-bits (##c-code "___RESULT = ___FIX(___WORD_WIDTH);"))
          (hi-span (##fx- np word-bits))
          (limit (if (##fx< hi-span 4) hi-span 4))
          (cursor (##fx- -1 victim-or-hi))
@@ -303,57 +310,54 @@
 
   (##declare (not interrupts-enabled))
 
-  ;; Fast path: lock-free acquire peek of current processor's run-queue
-  ;; leftmost entry. When locally empty, gate remote stealing on the VM's
-  ;; wait-free runq_nonempty_mask_ (and runq_nonempty_hi_ for id >= word bits);
-  ;; slow local context-switch and >word-width scan paths are outlined so the
-  ;; empty-runqueue poll stays compact in L1 I-cache.
+  ;; Zero-call leaf fast path: lock-free acquire peek of current processor's
+  ;; run-queue leftmost entry; when locally empty, read processor_count and
+  ;; processor id directly from VM/processor state (avoiding cross-module FFI
+  ;; calls and stack frame allocation), dispatch rare OS hints / remote steals
+  ;; via tail calls to outlined cold hosts.
   (let ((p (macro-current-processor)))
     (if (##eq? (macro-btq-leftmost-atomic-ref p) p)
-        (let ((np (##current-vm-processor-count)))
-          (let ((victim-or-hi
-                 (##c-code
-                  "if (___hp != ___ps->mem.last_empty_yield_hp_) {
-                     ___ps->mem.empty_yield_streak_ = 0u;
-                     ___ps->mem.last_empty_yield_hp_ = ___hp;
-                   }
-                   unsigned int ___s = ++___ps->mem.empty_yield_streak_;
-                   ___virtual_machine_state ___vm = ___VMSTATE_FROM_PSTATE(___ps);
-                   unsigned int ___thr =
-                     ___CAST(unsigned int,
-                       ___WORD_LOAD_RELAXED(&___vm->mem.yield_os_hint_threshold_));
-                   ___WORD ___np = ___INT(___ARG1);
-                   ___WORD ___sid = ___INT(___ARG2);
-                   uint64_t ___mask = 0u;
-                   int64_t ___hi = 0;
-                   if (___np > 1 && (___s == 1u || (___s & 7u) == 0u)) {
-                     ___mask = ___CAST(uint64_t, ___CAST(___UWORD, ___WORD_LOAD_RELAXED(&___vm->mem.runq_nonempty_mask_)));
-                     if (___np > ___WORD_WIDTH)
-                       ___hi = ___CAST(int64_t, ___WORD_LOAD_RELAXED(&___vm->mem.runq_nonempty_hi_));
-                   }
-                   ___conc_yield_decision ___d = ___conc_yield_decide(
-                     ___s, ___thr, ___CAST(int64_t, ___np), ___CAST(int64_t, ___sid),
-                     ___CAST(unsigned int, ___WORD_WIDTH), ___mask, ___hi);
-                   ___ps->mem.empty_yield_streak_ = ___d.next_streak;
-                   if (___d.kind == ___CONC_YIELD_STEAL_LO || ___d.kind == ___CONC_YIELD_STEAL_HI) {
-                     ___RESULT = ___FIX(___CAST(___WORD, ___d.target));
-                   } else {
-                     if (___d.kind == ___CONC_YIELD_OS_HINT) {
-                       ___EXT(___gc_yield_os_hint)();
-                     } else {
-                       unsigned int ___k;
-                       for (___k = 0u; ___k < ___d.relax_n; ___k++) ___CPU_RELAX();
-                     }
-                     ___RESULT = ___FAL;
-                   }"
-                  np
-                  (##current-processor-id))))
-            (cond ((##not victim-or-hi)
-                   (##void))
-                  ((##fx>= victim-or-hi 0)
-                   (##thread-yield-steal! (##processor victim-or-hi)))
-                  (else
-                   (##thread-yield-steal-hi! np victim-or-hi)))))
+        (let ((action
+               (##c-code
+                "if (___hp != ___ps->mem.last_empty_yield_hp_) {
+                   ___ps->mem.empty_yield_streak_ = 0u;
+                   ___ps->mem.last_empty_yield_hp_ = ___hp;
+                 }
+                 unsigned int ___s = ++___ps->mem.empty_yield_streak_;
+                 ___virtual_machine_state ___vm = ___VMSTATE_FROM_PSTATE(___ps);
+                 unsigned int ___thr =
+                   ___CAST(unsigned int,
+                     ___WORD_LOAD_RELAXED(&___vm->mem.yield_os_hint_threshold_));
+                 ___WORD ___np = ___CAST(___WORD, ___vm->processor_count);
+                 ___WORD ___sid = ___CAST(___WORD, ___PROCESSOR_ID(___ps, ___vm));
+                 uint64_t ___mask = 0u;
+                 int64_t ___hi = 0;
+                 if (___np > 1 && (___s == 1u || (___s & 7u) == 0u)) {
+                   ___mask = ___CAST(uint64_t, ___CAST(___UWORD, ___WORD_LOAD_RELAXED(&___vm->mem.runq_nonempty_mask_)));
+                   if (___np > ___WORD_WIDTH)
+                     ___hi = ___CAST(int64_t, ___WORD_LOAD_RELAXED(&___vm->mem.runq_nonempty_hi_));
+                 }
+                 ___conc_yield_decision ___d = ___conc_yield_decide(
+                   ___s, ___thr, ___CAST(int64_t, ___np), ___CAST(int64_t, ___sid),
+                   ___CAST(unsigned int, ___WORD_WIDTH), ___mask, ___hi);
+                 ___ps->mem.empty_yield_streak_ = ___d.next_streak;
+                 if (___d.kind == ___CONC_YIELD_STEAL_LO || ___d.kind == ___CONC_YIELD_STEAL_HI) {
+                   ___RESULT = ___FIX(___CAST(___WORD, ___d.target));
+                 } else if (___d.kind == ___CONC_YIELD_OS_HINT) {
+                   ___RESULT = ___TRU;
+                 } else {
+                   unsigned int ___k;
+                   for (___k = 0u; ___k < ___d.relax_n; ___k++) ___CPU_RELAX();
+                   ___RESULT = ___FAL;
+                 }")))
+          (cond ((##not action)
+                 (##void))
+                ((##eq? action #t)
+                 (##thread-yield-os-hint!))
+                ((##fx>= action 0)
+                 (##thread-yield-steal! (##processor action)))
+                (else
+                 (##thread-yield-steal-hi! action))))
         (##thread-yield-local-switch!))))
 
 ;;;----------------------------------------------------------------------------

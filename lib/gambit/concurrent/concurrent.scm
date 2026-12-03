@@ -2003,32 +2003,33 @@ static ___CONC_NOINLINE void ct_fixnum_fill_nonnursery
          #t))
       (%raise-bad-type (macro-type-work-parker) work-parker-notify-all! wp)))
 
-(define (%wp-park-step-raw! raw expected-epoch np)
-  (declare (not inline))
+;; Must be a `c-lambda` (not `##c-code`) so Gambit emits ___BEGIN_CFUN_CTX /
+;; ___END_CFUN_CTX (___W_ALL / ___R_ALL) around ___BEGIN_BLOCKING_FFI_PS; this
+;; flushes fp/hp/registers before parking and reloads fp/hp after STW GC stack
+;; relocation. `raw` is a non-moving ___STILL u32vector rooted by `wp` in the
+;; caller's continuation frame.
+(define %wp-park-step-raw!
   (macro-if-c-compiled
-   (##c-code
-    "___VOLATILE uint32_t *w =
-       ___CAST(___VOLATILE uint32_t*, ___BODY_AS(___ARG1, ___tSUBTYPED));
-     int32_t r = conc_wp_park_step(
-       ___ps, w,
-       ___CAST(uint32_t, ___INT(___ARG2)),
-       ___CAST(uint32_t, ___INT(___ARG3)));
-     ___RESULT = (r >= 0) ? ___FIX(r) : ___FAL;"
-    raw
-    expected-epoch
-    np)
-   (let ((m (##vector-ref raw 0))
-         (cv (##vector-ref raw 1))
-         (exp (##fxand expected-epoch #xffff)))
-     (mutex-lock! m)
-     (let ((cur (##vector-ref raw 2)))
-       (if (##fx= cur exp)
-           (begin
-             (mutex-unlock! m cv)
-             #f)
-           (begin
-             (mutex-unlock! m)
-             cur))))))
+   (c-lambda (scheme-object int int) int
+     "___VOLATILE uint32_t *w =
+        ___CAST(___VOLATILE uint32_t*, ___BODY_AS(___arg1, ___tSUBTYPED));
+      ___return(conc_wp_park_step(
+        ___PSTATE, w,
+        ___CAST(uint32_t, ___arg2),
+        ___CAST(uint32_t, ___arg3)));")
+   (lambda (raw expected-epoch np)
+     (let ((m (##vector-ref raw 0))
+           (cv (##vector-ref raw 1))
+           (exp (##fxand expected-epoch #xffff)))
+       (mutex-lock! m)
+       (let ((cur (##vector-ref raw 2)))
+         (if (##fx= cur exp)
+             (begin
+               (mutex-unlock! m cv)
+               -1)
+             (begin
+               (mutex-unlock! m)
+               cur)))))))
 
 (define (work-parker-park! wp expected-epoch)
   (if (and (macro-work-parker-fast? wp)
@@ -2038,7 +2039,7 @@ static ___CONC_NOINLINE void ct_fixnum_fill_nonnursery
         (let loop ()
           (let* ((np (##current-vm-processor-count))
                  (ep (%wp-park-step-raw! raw exp np)))
-            (if ep
+            (if (##fx>= ep 0)
                 ;; Keep `wp` live in this continuation frame across blocking-FFI park.
                 (##first-argument ep wp)
                 (begin

@@ -621,4 +621,76 @@ static inline int ___conc_work_park_commit(
 
 #endif
 
+/* ---------------------------------------------------------------------------
+ * 7. Fast-Path Movable Allocator Admission & Single-Word GC Census Helpers
+ *    Pure integer arithmetic shared by kernel allocators, GC census, and
+ *    formal models (zero shift UB, zero external calls).
+ * --------------------------------------------------------------------------- */
+
+/* Return exact movable allocation word count in [subtyped_body, msection_biggest]
+ * when a vector/string allocation qualifies for the zero-call nursery fast path,
+ * or 0 if it must take the slow path (negative/overflow count or still object). */
+static inline uint64_t ___conc_alloc_fast_words(
+    int64_t nb_elems,
+    uint64_t elem_size,
+    uint64_t word_size,
+    uint64_t subtyped_body,
+    int align64,
+    uint64_t max_bytes,
+    uint64_t msection_biggest)
+{
+  if (nb_elems < 0 || elem_size == 0u || word_size == 0u)
+    return 0u;
+  if ((uint64_t)nb_elems > max_bytes / elem_size)
+    return 0u;
+  uint64_t bytes = (uint64_t)nb_elems * elem_size;
+  uint64_t words = ((bytes + (word_size - 1u)) / word_size) + subtyped_body;
+  if (word_size == 4u && align64)
+    words++;
+  if (words > msection_biggest)
+    return 0u;
+  return words;
+}
+
+/* Compute exact 2-bit-per-word occupancy mask for a single-word census span
+ * starting at slot `off` (0 <= off < spw) with `1 <= span <= spw - off`
+ * (spw = 32 on 64-bit, 16 on 32-bit), avoiding shift-width UB when span == spw. */
+static inline uint64_t ___conc_census_single_word_mask(
+    unsigned int off,
+    uint64_t span,
+    unsigned int spw)
+{
+  if (span >= (uint64_t)spw)
+    return ~UINT64_C(0);
+  unsigned int shift = 2u * off;
+  return ((UINT64_C(1) << (unsigned int)(2u * span)) - UINT64_C(1)) << shift;
+}
+
+/* Compute exact 2-bit-per-word occupancy pattern for a single-word census span:
+ * slot `off` receives `head_val` (2 = frame, 3 = object), trailing `span - 1`
+ * interior slots receive `1` (occupied body word). */
+static inline uint64_t ___conc_census_single_word_pat(
+    unsigned int off,
+    uint64_t span,
+    unsigned int spw,
+    uint64_t head_val)
+{
+  const uint64_t ones = (~UINT64_C(0)) / UINT64_C(3);
+  uint64_t mask = ___conc_census_single_word_mask(off, span, spw);
+  unsigned int shift = 2u * off;
+  return ((ones & mask) & ~(UINT64_C(3) << shift)) | ((head_val & UINT64_C(3)) << shift);
+}
+
+/* Overflow-safe non-negative counter addition bounded by `max_fix`. */
+static inline int ___conc_census_checked_add_u64(
+    int64_t *sum,
+    int64_t value,
+    int64_t max_fix)
+{
+  if (value < 0 || *sum > max_fix - value)
+    return 0;
+  *sum += value;
+  return 1;
+}
+
 #endif /* ___CONC_PRIMITIVES_H */

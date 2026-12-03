@@ -538,13 +538,8 @@ end-of-code
                 (begin (##thread-yield!) (wait))
                 status))))))
 
-(define ##current-vm-processor-count
-  (c-lambda ()
-            scheme-object
-     #<<end-of-code
-
-     ___return(___FIX(___VMSTATE_FROM_PSTATE(___ps)->processor_count));
-
-end-of-code
-))
+(define-prim (##current-vm-processor-count)
+  (##declare (not interrupts-enabled))
+  (##c-code
+   "___RESULT = ___FIX(___VMSTATE_FROM_PSTATE(___ps)->processor_count);"))
 
