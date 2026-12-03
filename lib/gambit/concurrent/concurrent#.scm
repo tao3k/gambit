@@ -39,6 +39,13 @@ concurrent-table-update!
 concurrent-table-delete!
 concurrent-table-size
 
+make-work-parker
+work-parker?
+work-parker-epoch
+work-parker-notify-one!
+work-parker-notify-all!
+work-parker-park!
+
 ))
 
 ;;;============================================================================

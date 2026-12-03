@@ -45,7 +45,15 @@
     concurrent-table-set!
     concurrent-table-update!
     concurrent-table-delete!
-    concurrent-table-size)
+    concurrent-table-size
+
+    ;; Single-word 32-bit Dekker work-notification futex parker
+    make-work-parker
+    work-parker?
+    work-parker-epoch
+    work-parker-notify-one!
+    work-parker-notify-all!
+    work-parker-park!)
 
   (include "concurrent.scm"))
 

@@ -596,6 +596,19 @@ ___HIDDEN ___WORD wait_forw_in_progress_slow(___WORD *body)
 }
 #endif
 
+#ifdef ___SINGLE_THREADED_VMS
+#define ___WORD_FETCH_OR_RELEASE_OR_PLAIN(out, cell, bits) \
+  do { \
+    (out) = ___CAST(___UWORD, *(cell)); \
+    *(cell) = ___CAST(___WORD, (out) | (bits)); \
+  } while (0)
+#else
+#define ___WORD_FETCH_OR_RELEASE_OR_PLAIN(out, cell, bits) \
+  do { \
+    (out) = ___CAST(___UWORD, ___WORD_FETCH_OR_RELEASE((cell), ___CAST(___WORD, (bits)))); \
+  } while (0)
+#endif
+
 #if (___WS == 8) && !defined(___GC_COPY_CONTROL_ACTIVE) && !defined(ENABLE_CONSISTENCY_CHECKS)
 #define ___GC_FUSED_ARENA_COPY 1
 typedef struct ___gc_arena_fast_state_struct
@@ -618,44 +631,32 @@ static inline ___SIZE_TS compute_private_scan_word_lo
   return (___CAST(___SIZE_TS, first_pos - 1) / spw) + 1;
 }
 
-static inline void load_arena_fast_state
-   (___collector_worker *work, ___gc_arena_fast_state *fs)
+static inline ___gc_arena_fast_state load_arena_fast_state
+   (___collector_worker *work)
 {
+  ___gc_arena_fast_state fs;
   ___msection *sec = work->arena.section;
-  fs->limit = work->arena.limit;
-  fs->chunk_limit = work->alloc_heap_chunk_limit_;
-  fs->last_card = ~0u;
+  fs.limit = work->arena.limit;
+  fs.chunk_limit = work->alloc_heap_chunk_limit_;
+  fs.last_card = ~0u;
   if (__builtin_expect(
         sec != 0 && !work->arena.handed_off && work->arena.pending == 0 &&
         work->copy_request.state == 0 && work->copy_begin_ == 0, 1))
     {
       ___WORD *base = sec->base;
       ___WORD *dbase = base + sec->gc_dest_offset;
-      fs->sec_base = base;
-      fs->dest_base = dbase;
-      fs->private_scan_word_lo =
+      fs.sec_base = base;
+      fs.dest_base = dbase;
+      fs.private_scan_word_lo =
         compute_private_scan_word_lo(work->alloc_heap_chunk_start_, dbase);
     }
   else
     {
-      fs->sec_base = 0;
-      fs->dest_base = 0;
-      fs->private_scan_word_lo = ___MSECTION_SIZE;
+      fs.sec_base = 0;
+      fs.dest_base = 0;
+      fs.private_scan_word_lo = ___MSECTION_SIZE;
     }
-}
-
-#if defined(__GNUC__) && !defined(CBMC)
-static __attribute__((noinline, cold)) void publish_boundary_scan_ready_cold
-#else
-___HIDDEN void publish_boundary_scan_ready_cold
-#endif
-   (___WORD *scell, int sshift, ___UWORD smask)
-{
-  if (__builtin_expect(
-        change_object_scan_state_at_ex(0, scell, sshift, ___CAST(___WORD, smask),
-                                       GC_SCAN_UNPUBLISHED, GC_SCAN_READY)
-        != GC_SCAN_UNPUBLISHED, 0))
-    gc_copy_fatal_cold("GC object initialized more than once");
+  return fs;
 }
 
 #if defined(__GNUC__) && !defined(CBMC)
@@ -754,7 +755,7 @@ ___HIDDEN ___WORD *copy_movable_slow
       start_heap_chunk(work);
       alloc = work->arena.cursor;
     }
-  load_arena_fast_state(work, afs);
+  *afs = load_arena_fast_state(work);
   {
     ___SIZE_TS cdest = work->round_census_dest_words_;
     ___SIZE_TS rwords = work->copy_reserved_words_;
@@ -840,12 +841,11 @@ ___HIDDEN void mark_array_slow
   ___SIZE_TS tail_count = 0;
   ___SIZE_TS local_copied_words = 0;
 #ifdef ___GC_FUSED_ARENA_COPY
-  ___gc_arena_fast_state afs;
+  ___gc_arena_fast_state afs = load_arena_fast_state(work);
   ___SIZE_TS census_rem =
     (work->round_census_dest_words_ >= work->copy_reserved_words_)
       ? (work->round_census_dest_words_ - work->copy_reserved_words_)
       : 0;
-  load_arena_fast_state(work, &afs);
 #endif
 
 #ifdef ENABLE_CONSISTENCY_CHECKS
@@ -957,7 +957,12 @@ ___HIDDEN void mark_array_slow
                               *scell = ___CAST(___WORD, sold | (___CAST(___UWORD, GC_SCAN_READY) << sshift)); \
                             } \
                           else \
-                            publish_boundary_scan_ready_cold(scell, sshift, smask); \
+                            { \
+                              ___UWORD sold; \
+                              ___WORD_FETCH_OR_RELEASE_OR_PLAIN(sold, scell, ___CAST(___UWORD, GC_SCAN_READY) << sshift); \
+                              if (__builtin_expect((sold & smask) != 0, 0)) \
+                                gc_copy_fatal_cold("GC object initialized more than once"); \
+                            } \
                         } \
                       } \
                       if (__builtin_expect(local_copied_words > census_rem, 0)) \
@@ -979,9 +984,19 @@ ___HIDDEN void mark_array_slow
                     } \
                   else \
                     { \
-                      alloc = copy_movable_slow(work, ___ps, source_section, cell, obj, body, head, \
-                                                single_worker, alloc, &cell, &tail_count, \
-                                                &local_copied_words, &afs, &census_rem); \
+                      ___WORD *tmp_cell = cell; \
+                      ___SIZE_TS tmp_tail = tail_count; \
+                      ___SIZE_TS tmp_copied = local_copied_words; \
+                      ___gc_arena_fast_state tmp_afs = afs; \
+                      ___SIZE_TS tmp_crem = census_rem; \
+                      alloc = copy_movable_slow(work, ___ps, source_section, tmp_cell, obj, body, head, \
+                                                single_worker, alloc, &tmp_cell, &tmp_tail, \
+                                                &tmp_copied, &tmp_afs, &tmp_crem); \
+                      cell = tmp_cell; \
+                      tail_count = tmp_tail; \
+                      local_copied_words = tmp_copied; \
+                      afs = tmp_afs; \
+                      census_rem = tmp_crem; \
                     } \
                   if (cell != 0) goto again; \
                 }
@@ -1296,12 +1311,11 @@ ___HIDDEN void mark_cells_slow
   ___SIZE_TS tail_count = 0;
   ___SIZE_TS local_copied_words = 0;
 #ifdef ___GC_FUSED_ARENA_COPY
-  ___gc_arena_fast_state afs;
+  ___gc_arena_fast_state afs = load_arena_fast_state(work);
   ___SIZE_TS census_rem =
     (work->round_census_dest_words_ >= work->copy_reserved_words_)
       ? (work->round_census_dest_words_ - work->copy_reserved_words_)
       : 0;
-  load_arena_fast_state(work, &afs);
 #endif
 
   while (n-- > 0)

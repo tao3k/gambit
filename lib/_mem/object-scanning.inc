@@ -570,14 +570,17 @@ ___collector_worker *work;)
  * loop inside scan_complete_heap_chunk strictly register-resident (zero stack
  * spills) while still skipping BLACK mature pointers without header derefs
  * whenever concurrent major marking is active. */
+/* Tri-state major-marking mature filter: returns 1 if non-evacuating mature &
+ * already black (skip), -1 if non-evacuating mature & white (queue slow without
+ * re-filtering header), or 0 if not mature / evacuating. Avoiding an out-pointer
+ * keeps the hot scan_complete_heap_chunk inner loop free of stack stores. */
 #if defined(__GNUC__) && !defined(CBMC)
 static __attribute__((noinline)) int scan_major_mature_is_black_cold
 #else
 ___HIDDEN int scan_major_mature_is_black_cold
 #endif
    (___virtual_machine_state vm,
-    ___UWORD hdr_addr,
-    int *white_mature_out)
+    ___UWORD hdr_addr)
 {
   ___msection *msec = mature_radix_lookup_ro(vm, hdr_addr);
   if (msec != 0 && !msec->gc_evacuating)
@@ -585,7 +588,7 @@ ___HIDDEN int scan_major_mature_is_black_cold
       ___UWORD mbase = ___CAST(___UWORD, msec->base + msec->active_offset);
       if (major_mature_already_black_ro(msec, mbase, hdr_addr, vm->mem.major_epoch_))
         return 1;
-      *white_mature_out = 1;
+      return -1;
     }
   return 0;
 }
@@ -757,7 +760,7 @@ int origin;)
                       ___WORD *sbody = ___BODY0(sobj); \
                       ___UWORD hdr_addr = ___CAST(___UWORD, sbody - 1); \
                       int skip_mature = 0; \
-                      int white_mature = 0; \
+                      int major_cls = 0; \
                       if (__builtin_expect(fast_m_span != 0, 1)) \
                         { \
                           if ((mskip0 != 0 && hdr_addr - mskip0 < half_bytes) || \
@@ -786,13 +789,17 @@ int origin;)
                               if (msec != 0 && !msec->gc_evacuating) \
                                 skip_mature = 1; \
                             } \
-                          else if (scan_major_mature_is_black_cold(vm, hdr_addr, &white_mature)) \
-                            skip_mature = 1; \
+                          else \
+                            { \
+                              major_cls = scan_major_mature_is_black_cold(vm, hdr_addr); \
+                              if (major_cls > 0) \
+                                skip_mature = 1; \
+                            } \
                         } \
                       if (!skip_mature) \
                         { \
                           int queue_slow = 1; \
-                          if (!white_mature) \
+                          if (major_cls >= 0) \
                             { \
                               ___GC_INLINE_HDR_FILTER \
                             } \

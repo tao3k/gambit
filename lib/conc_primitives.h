@@ -157,13 +157,15 @@ static inline unsigned int ___conc_ctz_u64(uint64_t bits)
 #endif
 }
 
+/* Capped 3-tier empty-yield relax budget (max 4): on Apple Silicon / ARM64
+ * each ISB flushes the fetch/ROB pipeline (~40-60 cycles), so capping at 4
+ * avoids multi-hundred-cycle stalls before peer/work rechecks while keeping
+ * OS-hint cadence controlled by `thr`. */
 static inline unsigned int ___conc_yield_relax_iters(unsigned int streak)
 {
   if (streak < 8u) return 1u;
   if (streak < 24u) return 2u;
-  if (streak < 48u) return 4u;
-  if (streak < 80u) return 8u;
-  return 16u;
+  return 4u;
 }
 
 /* Compute next empty-runqueue yield action given:

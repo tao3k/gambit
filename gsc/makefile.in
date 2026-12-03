@@ -123,6 +123,12 @@ T_C_1_SOURCES = _t-c-1/target-params.scm \
   _t-c-1/host-planner.scm \
   _t-c-1/dump-emit.scm \
   _t-c-1/c-code-writer.scm
+T_C_2_SOURCES = _t-c-2/proc-scan.scm \
+  _t-c-2/code-emit-state.scm \
+  _t-c-2/gvm-lower.scm \
+  _t-c-2/operands-and-fp-cache.scm \
+  _t-c-2/prim-generators.scm \
+  _t-c-2/inlinable-tables.scm
 LIBRARY_MODULES_C = _host.c _utils.c _source.c _parms.c \
 _env.c _ptree1.c _ptree2.c _gvm.c _back.c _front.c \
 _prims.c _assert.c _asm.c _x86.c _arm.c _riscv.c _codegen.c \
@@ -228,7 +234,7 @@ MODULES_SCM = $(LIBRARY_MODULES_SCM) $(EXECUTABLE_MODULES_SCM)
 MODULES_C = $(LIBRARY_MODULES_C) $(EXECUTABLE_MODULES_C)
 OBJECTS = $(LIBRARY_OBJECTS) $(EXECUTABLE_OBJECTS)
 
-RCFILES = makefile.in fixnum.scm generic.scm igsc.scm $(MODULES_SCM) $(T_C_1_SOURCES) \
+RCFILES = makefile.in fixnum.scm generic.scm igsc.scm $(MODULES_SCM) $(T_C_1_SOURCES) $(T_C_2_SOURCES) \
 $(LIBRARIES_SCM) _envadt.scm _gvmadt.scm _ptreeadt.scm _sourceadt.scm \
 _univadt.scm _cpuadt.scm runtests.scm _t-x86.scm _gscdebug.scm
 
@@ -317,6 +323,8 @@ _gsc@obj@: _gsc.c
 	$(WITNESS_OBJECT) @BUILD_OBJ@
 
 _t-c-1.c: $(T_C_1_SOURCES)
+
+_t-c-2.c: $(T_C_2_SOURCES)
 
 .c@obj@:
 	$(WITNESS_OBJECT) @BUILD_OBJ@ -D___LIBRARY

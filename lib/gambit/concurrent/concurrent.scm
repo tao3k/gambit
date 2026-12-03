@@ -29,11 +29,112 @@
 
 (macro-if-c-compiled
  (c-declare
-  "#if defined(__GNUC__) || defined(__clang__)
+  "#include <stdint.h>
+#include <string.h>
+#if defined(__APPLE__) && defined(__has_include)
+#if __has_include(<os/os_sync_wait_on_address.h>)
+#include <os/os_sync_wait_on_address.h>
+#define ___CONC_WP_DARWIN_FUTEX 1
+#endif
+#elif defined(__linux__)
+#include <limits.h>
+#include <linux/futex.h>
+#include <sys/syscall.h>
+#include <unistd.h>
+#define ___CONC_WP_LINUX_FUTEX 1
+#endif
+
+#if defined(__GNUC__) || defined(__clang__)
 #define ___CONC_NOINLINE __attribute__((noinline))
 #else
 #define ___CONC_NOINLINE
 #endif
+
+static inline void conc_wp_futex_wait_u32(___VOLATILE uint32_t *addr, uint32_t expected)
+{
+#if defined(___CONC_WP_DARWIN_FUTEX)
+  (void)os_sync_wait_on_address_with_timeout(
+    ___CAST(void*, ___CAST(uintptr_t, addr)),
+    ___CAST(uint64_t, expected),
+    sizeof(uint32_t),
+    OS_SYNC_WAIT_ON_ADDRESS_NONE,
+    OS_CLOCK_MACH_ABSOLUTE_TIME,
+    UINT64_C(5000000));
+#elif defined(___CONC_WP_LINUX_FUTEX)
+  struct timespec ts;
+  ts.tv_sec = 0;
+  ts.tv_nsec = 5000000;
+  (void)syscall(SYS_futex, ___CAST(void*, ___CAST(uintptr_t, addr)),
+                FUTEX_WAIT_PRIVATE, expected, &ts, 0, 0);
+#else
+  (void)addr; (void)expected;
+  ___THREAD_YIELD();
+#endif
+}
+
+static inline void conc_wp_futex_wake_one_u32(___VOLATILE uint32_t *addr)
+{
+#if defined(___CONC_WP_DARWIN_FUTEX)
+  (void)os_sync_wake_by_address_any(
+    ___CAST(void*, ___CAST(uintptr_t, addr)),
+    sizeof(uint32_t),
+    OS_SYNC_WAKE_BY_ADDRESS_NONE);
+#elif defined(___CONC_WP_LINUX_FUTEX)
+  (void)syscall(SYS_futex, ___CAST(void*, ___CAST(uintptr_t, addr)),
+                FUTEX_WAKE_PRIVATE, 1, 0, 0, 0);
+#else
+  (void)addr;
+#endif
+}
+
+static inline void conc_wp_futex_wake_all_u32(___VOLATILE uint32_t *addr)
+{
+#if defined(___CONC_WP_DARWIN_FUTEX)
+  (void)os_sync_wake_by_address_all(
+    ___CAST(void*, ___CAST(uintptr_t, addr)),
+    sizeof(uint32_t),
+    OS_SYNC_WAKE_BY_ADDRESS_NONE);
+#elif defined(___CONC_WP_LINUX_FUTEX)
+  (void)syscall(SYS_futex, ___CAST(void*, ___CAST(uintptr_t, addr)),
+                FUTEX_WAKE_PRIVATE, INT_MAX, 0, 0, 0);
+#else
+  (void)addr;
+#endif
+}
+
+/* Single-step M:N-safe Dekker park: returns the new epoch [0..65535] if epoch
+ * advanced, or -1 if the caller should cooperatively yield (when np <= 1,
+ * parked_count >= np so at least one OS processor stays awake for green threads,
+ * or after the bounded 5ms OS futex slice). */
+static ___CONC_NOINLINE int32_t conc_wp_park_step
+   (___processor_state ___ps,
+    ___VOLATILE uint32_t *word,
+    uint32_t expected_epoch,
+    uint32_t np)
+{
+  uint32_t exp = expected_epoch & 0xffffu;
+  uint32_t snap = __atomic_fetch_add(word, 1u, __ATOMIC_SEQ_CST);
+  uint32_t cur = snap + 1u;
+  if (((cur >> 16) & 0xffffu) != exp) {
+    __atomic_fetch_sub(word, 1u, __ATOMIC_SEQ_CST);
+    return (int32_t)((cur >> 16) & 0xffffu);
+  }
+  if (np <= 1u || (cur & 0xffffu) >= np) {
+    __atomic_fetch_sub(word, 1u, __ATOMIC_SEQ_CST);
+    return -1;
+  }
+  ___BEGIN_BLOCKING_FFI_PS(___ps);
+  cur = __atomic_load_n(word, __ATOMIC_ACQUIRE);
+  if (((cur >> 16) & 0xffffu) == exp) {
+    conc_wp_futex_wait_u32(word, cur);
+    cur = __atomic_load_n(word, __ATOMIC_ACQUIRE);
+  }
+  ___END_BLOCKING_FFI_PS(___ps);
+  __atomic_fetch_sub(word, 1u, __ATOMIC_SEQ_CST);
+  if (((cur >> 16) & 0xffffu) != exp)
+    return (int32_t)((cur >> 16) & 0xffffu);
+  return -1;
+}
 
 static ___CONC_NOINLINE ___SCMOBJ lfq_deq_await_slot_slow
    (___processor_state ___ps, ___WORD *slot_ptr)
@@ -89,8 +190,8 @@ static ___CONC_NOINLINE ___SCMOBJ ws_steal_retry_slow
     if (___atomic_word_load(tp, 0) >= ___atomic_word_load(bp, 0))
       return ___UNB2;
     {
-      ___WORD t = ___INT(___atomic_word_load(tp, 4));
-      ___WORD b = ___INT(___atomic_word_load(bp, 4));
+      ___WORD t = ___INT(___atomic_word_load(tp, 1));
+      ___WORD b = ___INT(___atomic_word_load(bp, 1));
       if (t >= b) return ___UNB2;
       {
         ___SCMOBJ val = ___gc_atomic_slot_load(&svec[t & mask], 0);
@@ -103,7 +204,7 @@ static ___CONC_NOINLINE ___SCMOBJ ws_steal_retry_slow
         }
         {
           ___WORD pt = ___INT(prev_t);
-          if (pt >= b || (b - pt) <= 1)
+          if (pt >= b || (b - pt) <= 1 || (pt - t) > 1)
             return ___UNB2;
         }
       }
@@ -1096,8 +1197,8 @@ static ___CONC_NOINLINE void ct_fixnum_fill_nonnursery
       ___WORD t_peek = ___atomic_word_load(tp, 0);
       ___WORD b_peek = ___atomic_word_load(bp, 0);
       if (t_peek < b_peek) {
-        ___WORD t_raw = ___atomic_word_load(tp, 4);
-        ___WORD b_raw = ___atomic_word_load(bp, 4);
+        ___WORD t_raw = ___atomic_word_load(tp, 1);
+        ___WORD b_raw = ___atomic_word_load(bp, 1);
         if (t_raw < b_raw) {
           ___WORD mask = ___INT(dqb[1]);
           ___WORD *svec = ___BODY_AS(dqb[3], ___tVECTOR);
@@ -1108,7 +1209,8 @@ static ___CONC_NOINLINE void ct_fixnum_fill_nonnursery
                 ___ps->mem.cas_backoff_streak_ > 1u)
               ___ps->mem.cas_backoff_streak_ >>= 1;
             res = val;
-          } else if (prev_t < b_raw && (b_raw - prev_t) > ___FIX(1)) {
+          } else if ((prev_t - t_raw) == ___FIX(1) &&
+                     prev_t < b_raw && (b_raw - prev_t) > ___FIX(1)) {
             res = ws_steal_retry_slow(___ps, svec, mask, tp, bp);
           }
         }
@@ -1194,8 +1296,8 @@ static ___CONC_NOINLINE void ct_fixnum_fill_nonnursery
                ___WORD *dvec = ___BODY_AS(dst, ___tVECTOR);
                int attempt;
                for (attempt = 0; attempt < 3 && got == 0; attempt++) {
-                 ___WORD t = ___INT(___atomic_word_load(tp, 4));
-                 ___WORD b = ___INT(___atomic_word_load(bp, 4));
+                 ___WORD t = ___INT(___atomic_word_load(tp, 1));
+                 ___WORD b = ___INT(___atomic_word_load(bp, 1));
                  if (t >= b) break;
                  {
                    ___WORD avail = b - t;
@@ -1204,7 +1306,7 @@ static ___CONC_NOINLINE void ct_fixnum_fill_nonnursery
                    if (target > max_n) target = max_n;
                    while (got < target) {
                      if (got > 0) {
-                       b = ___INT(___atomic_word_load(bp, 4));
+                       b = ___INT(___atomic_word_load(bp, 1));
                        if (t >= b) break;
                      }
                      {
@@ -1788,5 +1890,162 @@ static ___CONC_NOINLINE void ct_fixnum_fill_nonnursery
                         #t)
                       (loop)))))))
       (%raise-bad-type (macro-type-concurrent-table) concurrent-table-delete! ct)))
+
+;;;============================================================================
+;;; 5. Single-Word 32-Bit Dekker Work-Notification Futex Parker
+;;;
+;;; Split 32-bit word layout in a 128-byte non-moving ___STILL u32vector:
+;;;   bits [15..0]  : parked_count (waiters currently preparing or blocked)
+;;;   bits [31..16] : work_epoch   (monotonically advances mod 65536 on notify)
+;;; Zero OS futex syscall on notify when parked_count == 0; blocking-FFI park
+;;; keeps STW GC non-blocking while the caller's continuation frame roots `wp`.
+
+(##define-type work-parker
+  id: D4A8C301-7B2E-4E19-9F60-202604090005
+  type-exhibitor: macro-type-work-parker
+  constructor: macro-make-work-parker
+  implementer: implement-type-work-parker
+  macros:
+  prefix: macro-
+  opaque:
+  (raw unprintable: read-only:))
+
+(implement-type-work-parker)
+
+(##define-macro (macro-work-parker-fast? x)
+  `(and (##structure? ,x)
+        (or (##eq? (##structure-type ,x) (macro-type-work-parker))
+            (macro-work-parker? ,x))))
+
+(define (work-parker? obj)
+  (macro-work-parker-fast? obj))
+
+(define (make-work-parker)
+  (macro-if-c-compiled
+   (let ((raw
+          (##c-code
+           "___SCMOBJ obj = ___EXT(___alloc_scmobj)(___ps, ___sU32VECTOR, 128);
+            if (!___FIXNUMP(obj)) {
+              memset(___BODY_AS(obj, ___tSUBTYPED), 0, 128);
+              ___EXT(___still_obj_refcount_dec)(obj);
+            }
+            ___RESULT = obj;")))
+     (if (##fixnum? raw)
+         (error "make-work-parker: allocation failed" raw)
+         (macro-make-work-parker raw)))
+   (macro-make-work-parker (##vector (make-mutex) (make-condition-variable) 0))))
+
+(define (work-parker-epoch wp)
+  (declare (not interrupts-enabled))
+  (if (macro-work-parker-fast? wp)
+      (macro-if-c-compiled
+       (##c-code
+        "___VOLATILE uint32_t *w =
+           ___CAST(___VOLATILE uint32_t*, ___BODY_AS(___ARG1, ___tSUBTYPED));
+         uint32_t cur = __atomic_load_n(w, __ATOMIC_ACQUIRE);
+         ___RESULT = ___FIX((cur >> 16) & 0xffffu);"
+        (macro-work-parker-raw wp))
+       (let* ((st (macro-work-parker-raw wp))
+              (m (##vector-ref st 0)))
+         (mutex-lock! m)
+         (let ((ep (##vector-ref st 2)))
+           (mutex-unlock! m)
+           ep)))
+      (%raise-bad-type (macro-type-work-parker) work-parker-epoch wp)))
+
+(define (work-parker-notify-one! wp)
+  (declare (not interrupts-enabled))
+  (if (macro-work-parker-fast? wp)
+      (macro-if-c-compiled
+       (##c-code
+        "___VOLATILE uint32_t *w =
+           ___CAST(___VOLATILE uint32_t*, ___BODY_AS(___ARG1, ___tSUBTYPED));
+         uint32_t prev = __atomic_fetch_add(w, 0x10000u, __ATOMIC_SEQ_CST);
+         if (___EXPECT_FALSE((prev & 0xffffu) != 0u)) {
+           conc_wp_futex_wake_one_u32(w);
+           ___RESULT = ___TRU;
+         } else {
+           ___RESULT = ___FAL;
+         }"
+        (macro-work-parker-raw wp))
+       (let* ((st (macro-work-parker-raw wp))
+              (m (##vector-ref st 0))
+              (cv (##vector-ref st 1)))
+         (mutex-lock! m)
+         (##vector-set! st 2 (##fxand (##fx+ (##vector-ref st 2) 1) #xffff))
+         (condition-variable-signal! cv)
+         (mutex-unlock! m)
+         #t))
+      (%raise-bad-type (macro-type-work-parker) work-parker-notify-one! wp)))
+
+(define (work-parker-notify-all! wp)
+  (declare (not interrupts-enabled))
+  (if (macro-work-parker-fast? wp)
+      (macro-if-c-compiled
+       (##c-code
+        "___VOLATILE uint32_t *w =
+           ___CAST(___VOLATILE uint32_t*, ___BODY_AS(___ARG1, ___tSUBTYPED));
+         uint32_t prev = __atomic_fetch_add(w, 0x10000u, __ATOMIC_SEQ_CST);
+         if (___EXPECT_FALSE((prev & 0xffffu) != 0u)) {
+           conc_wp_futex_wake_all_u32(w);
+           ___RESULT = ___TRU;
+         } else {
+           ___RESULT = ___FAL;
+         }"
+        (macro-work-parker-raw wp))
+       (let* ((st (macro-work-parker-raw wp))
+              (m (##vector-ref st 0))
+              (cv (##vector-ref st 1)))
+         (mutex-lock! m)
+         (##vector-set! st 2 (##fxand (##fx+ (##vector-ref st 2) 1) #xffff))
+         (condition-variable-broadcast! cv)
+         (mutex-unlock! m)
+         #t))
+      (%raise-bad-type (macro-type-work-parker) work-parker-notify-all! wp)))
+
+(define (%wp-park-step-raw! raw expected-epoch np)
+  (declare (not inline))
+  (macro-if-c-compiled
+   (##c-code
+    "___VOLATILE uint32_t *w =
+       ___CAST(___VOLATILE uint32_t*, ___BODY_AS(___ARG1, ___tSUBTYPED));
+     int32_t r = conc_wp_park_step(
+       ___ps, w,
+       ___CAST(uint32_t, ___INT(___ARG2)),
+       ___CAST(uint32_t, ___INT(___ARG3)));
+     ___RESULT = (r >= 0) ? ___FIX(r) : ___FAL;"
+    raw
+    expected-epoch
+    np)
+   (let ((m (##vector-ref raw 0))
+         (cv (##vector-ref raw 1))
+         (exp (##fxand expected-epoch #xffff)))
+     (mutex-lock! m)
+     (let ((cur (##vector-ref raw 2)))
+       (if (##fx= cur exp)
+           (begin
+             (mutex-unlock! m cv)
+             #f)
+           (begin
+             (mutex-unlock! m)
+             cur))))))
+
+(define (work-parker-park! wp expected-epoch)
+  (if (and (macro-work-parker-fast? wp)
+           (##fixnum? expected-epoch))
+      (let ((raw (macro-work-parker-raw wp))
+            (exp (##fxand expected-epoch #xffff)))
+        (let loop ()
+          (let* ((np (##current-vm-processor-count))
+                 (ep (%wp-park-step-raw! raw exp np)))
+            (if ep
+                ;; Keep `wp` live in this continuation frame across blocking-FFI park.
+                (##first-argument ep wp)
+                (begin
+                  (##thread-yield!)
+                  (loop))))))
+      (if (macro-work-parker-fast? wp)
+          (error "work-parker-park!: expected fixnum epoch" expected-epoch)
+          (%raise-bad-type (macro-type-work-parker) work-parker-park! wp))))
 
 ;;;============================================================================
