@@ -145,13 +145,17 @@
     ptr-vec wid)
    -1))
 
-(define (%io-c-acquire-or-poll-driver! ptr-vec wid buf)
+(define (%io-c-acquire-or-poll-driver! ptr-vec wid buf allow-spin? gp-atom cd-atom)
   (macro-if-c-compiled
    (##c-code
     "fiber_io_reactor_t *___r = (fiber_io_reactor_t *)(uintptr_t)(___CAST(___U64*, ___BODY_AS(___ARG1, ___tU64VECTOR)))[0];
      ___S32 *___b = ___CAST(___S32*, ___BODY_AS(___ARG3, ___tS32VECTOR));
-     ___RESULT = ___FIX(fiber_io_reactor_acquire_or_poll(___r, ___INT(___ARG2), ___b, ___b + FIBER_IO_EVENT_BATCH, FIBER_IO_EVENT_BATCH));"
-    ptr-vec wid buf)
+     ___VOLATILE ___WORD *___gp = (___ARG5 != ___FAL) ? ___CAST(___VOLATILE ___WORD*, ___BODY_AS(___ARG5, ___tVECTOR)) : NULL;
+     ___VOLATILE ___WORD *___cd = (___ARG6 != ___FAL) ? ___CAST(___VOLATILE ___WORD*, ___BODY_AS(___ARG6, ___tVECTOR)) : NULL;
+     ___RESULT = ___FIX(fiber_io_reactor_acquire_or_poll(
+       ___r, ___INT(___ARG2), ___b, ___b + FIBER_IO_EVENT_BATCH, FIBER_IO_EVENT_BATCH,
+       (___ARG4 != ___FAL) ? 1 : 0, ___gp, ___cd));"
+    ptr-vec wid buf allow-spin? gp-atom cd-atom)
    0))
 
 (define (%io-c-abort-driver! ptr-vec shard-idx)

@@ -821,4 +821,86 @@
   (test-equal 64 (atomic-fxbox-ref fanout-ok))
   (test-equal 0 (atomic-fxbox-ref fanout-bad)))
 
+;; Inline park-harvest direct-switch & mixed fast+slow multi-waiter SMP stress
+(let ((pipe-ok (make-atomic-fxbox 0))
+      (multi-ok (make-atomic-fxbox 0)))
+  (run-fibers
+   (lambda ()
+     ;; 1. 12-lane rapid pipe ping-pong exercising inline park->harvest->jump
+     (with-nursery
+      (lambda (nu)
+        (let lp ((lane 0))
+          (if (fx< lane 12)
+              (begin
+                (fiber-spawn
+                 (lambda ()
+                   (let* ((p1 (fiber-pipe))
+                          (p2 (fiber-pipe))
+                          (r1 (car p1)) (w1 (cdr p1))
+                          (r2 (car p2)) (w2 (cdr p2)))
+                     (with-finally
+                      (lambda ()
+                        (with-nursery
+                         (lambda (pn)
+                           (fiber-spawn
+                            (lambda ()
+                              (let ((b (make-u8vector 16 0)))
+                                (let rlp ((k 0))
+                                  (if (fx< k 64)
+                                      (let ((n (fiber-fd-read! r1 b 0 16 5.0 -1)))
+                                        (if (and (fixnum? n) (fx> n 0))
+                                            (begin
+                                              (fiber-fd-write! w2 b 0 n 5.0 #f)
+                                              (rlp (fx+ k 1)))))))))
+                            pn)
+                           (fiber-spawn
+                            (lambda ()
+                              (let ((tx (make-u8vector 16 (fxand (fx+ lane 3) 255)))
+                                    (rx (make-u8vector 16 0)))
+                                (let ilp ((k 0) (ok? #t))
+                                  (if (and ok? (fx< k 64))
+                                      (begin
+                                        (fiber-fd-write! w1 tx 0 16 5.0 #f)
+                                        (let ((n (fiber-fd-read! r2 rx 0 16 5.0 -1)))
+                                          (ilp (fx+ k 1)
+                                               (and (fixnum? n) (fx= n 16)
+                                                    (fx= (u8vector-ref rx 0) (u8vector-ref tx 0))))))
+                                      (if ok? (atomic-fxbox+/fetch! pipe-ok 1))))))
+                            pn))))
+                      (lambda ()
+                        (fiber-fd-close! r1) (fiber-fd-close! w1)
+                        (fiber-fd-close! r2) (fiber-fd-close! w2)))))
+                 nu)
+                (lp (fx+ lane 1)))))))
+     ;; 2. Multi-waiter (4 readers on 1 pipe) verifying slow_n > 0 never skipped on inline harvest
+     (let* ((p (fiber-pipe))
+            (rfd (car p))
+            (wfd (cdr p)))
+       (with-finally
+        (lambda ()
+          (with-nursery
+           (lambda (nu)
+             (let lp ((i 0))
+               (if (fx< i 4)
+                   (begin
+                     (fiber-spawn
+                      (lambda ()
+                        (let ((b (make-u8vector 1 0)))
+                          (let ((n (fiber-fd-read! rfd b 0 1 5.0 -1)))
+                            (if (and (fixnum? n) (fx= n 1))
+                                (atomic-fxbox+/fetch! multi-ok 1)))))
+                      nu)
+                     (lp (fx+ i 1)))))
+             (fiber-spawn
+              (lambda ()
+                (fiber-sleep! 0.01)
+                (fiber-fd-write! wfd (make-u8vector 4 77) 0 4 5.0 #f))
+              nu))))
+        (lambda ()
+          (fiber-fd-close! rfd)
+          (fiber-fd-close! wfd)))))
+   workers: (max 8 (##current-vm-processor-count)))
+  (test-equal 12 (atomic-fxbox-ref pipe-ok))
+  (test-equal 4 (atomic-fxbox-ref multi-ok)))
+
 ;;;============================================================================
