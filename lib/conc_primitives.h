@@ -279,8 +279,9 @@ static inline uint64_t ___conc_i64_abs_u64(int64_t x)
     : (uint64_t)x;
 }
 
-/* Exact decimal digit count in [1..20] for any uint64_t in O(1) without loops. */
-static inline unsigned int ___conc_u64_digits10(uint64_t u)
+/* Exact decimal digit count in [1..20] for any uint64_t in O(1) without loops.
+ * Small values (< 10000) resolve via register compares with zero table load. */
+___CONC_ALWAYS_INLINE unsigned int ___conc_u64_digits10(uint64_t u)
 {
   static const uint64_t pow10[20] = {
     UINT64_C(0),
@@ -304,9 +305,17 @@ static inline unsigned int ___conc_u64_digits10(uint64_t u)
     UINT64_C(1000000000000000000),
     UINT64_C(10000000000000000000)
   };
-  unsigned int bit = 63u - ___conc_clz_u64(u | UINT64_C(1));
-  unsigned int t = ((bit + 1u) * 1233u) >> 12u;
-  return t + (unsigned int)(u >= pow10[t]);
+  if (___CONC_LIKELY(u < UINT64_C(10000)))
+    {
+      if (u < UINT64_C(100))
+        return (u < UINT64_C(10)) ? 1u : 2u;
+      return (u < UINT64_C(1000)) ? 3u : 4u;
+    }
+  {
+    unsigned int bit = 63u - ___conc_clz_u64(u | UINT64_C(1));
+    unsigned int t = ((bit + 1u) * 1233u) >> 12u;
+    return t + (unsigned int)(u >= pow10[t]);
+  }
 }
 
 static inline const uint8_t *___conc_dec_pairs_table(void)
@@ -326,11 +335,38 @@ static inline const uint8_t *___conc_dec_pairs_table(void)
   return pairs;
 }
 
+/* Pre-widened UTF-32 two-digit table enabling paired 32-bit (64-bit) loads and
+ * stores directly into Gambit UTF-32 string bodies without byte widening. */
+static inline const uint32_t (*___conc_dec_pairs_u32_table(void))[2]
+{
+  static const uint32_t pairs_u32[100][2] = {
+    {'0','0'},{'0','1'},{'0','2'},{'0','3'},{'0','4'},{'0','5'},{'0','6'},{'0','7'},{'0','8'},{'0','9'},
+    {'1','0'},{'1','1'},{'1','2'},{'1','3'},{'1','4'},{'1','5'},{'1','6'},{'1','7'},{'1','8'},{'1','9'},
+    {'2','0'},{'2','1'},{'2','2'},{'2','3'},{'2','4'},{'2','5'},{'2','6'},{'2','7'},{'2','8'},{'2','9'},
+    {'3','0'},{'3','1'},{'3','2'},{'3','3'},{'3','4'},{'3','5'},{'3','6'},{'3','7'},{'3','8'},{'3','9'},
+    {'4','0'},{'4','1'},{'4','2'},{'4','3'},{'4','4'},{'4','5'},{'4','6'},{'4','7'},{'4','8'},{'4','9'},
+    {'5','0'},{'5','1'},{'5','2'},{'5','3'},{'5','4'},{'5','5'},{'5','6'},{'5','7'},{'5','8'},{'5','9'},
+    {'6','0'},{'6','1'},{'6','2'},{'6','3'},{'6','4'},{'6','5'},{'6','6'},{'6','7'},{'6','8'},{'6','9'},
+    {'7','0'},{'7','1'},{'7','2'},{'7','3'},{'7','4'},{'7','5'},{'7','6'},{'7','7'},{'7','8'},{'7','9'},
+    {'8','0'},{'8','1'},{'8','2'},{'8','3'},{'8','4'},{'8','5'},{'8','6'},{'8','7'},{'8','8'},{'8','9'},
+    {'9','0'},{'9','1'},{'9','2'},{'9','3'},{'9','4'},{'9','5'},{'9','6'},{'9','7'},{'9','8'},{'9','9'}
+  };
+  return pairs_u32;
+}
+
 /* Exact division-free reciprocal u / 100 for all u < 10000 (exact up to 43698):
  * eliminates 64-bit udiv latency on 3- and 4-digit decimal fixnum formatting. */
 ___CONC_ALWAYS_INLINE uint32_t ___conc_u32_div100_fast(uint32_t u)
 {
   return (u * 5243u) >> 19u;
+}
+
+/* Exact division-free reciprocal u / 10000 for all u < 100000000 (exact up to
+ * 301236061): splits 5..8-digit decimal values into two <10000 chunks without
+ * entering the 64-bit general division loop. */
+___CONC_ALWAYS_INLINE uint32_t ___conc_u32_div10000_fast(uint32_t u)
+{
+  return (uint32_t)(((uint64_t)u * UINT64_C(3518437209)) >> 45u);
 }
 
 /* Direct backwards base-10 formatting into destination string bodies (zero
@@ -339,7 +375,7 @@ ___CONC_ALWAYS_INLINE uint32_t ___conc_u32_div100_fast(uint32_t u)
 ___CONC_ALWAYS_INLINE unsigned int ___conc_format_u64_dec_u32(
     uint32_t *dst, unsigned int len, uint64_t u, uint32_t sign_ch)
 {
-  const uint8_t *pairs = ___conc_dec_pairs_table();
+  const uint32_t (*pairs)[2] = ___conc_dec_pairs_u32_table();
   unsigned int pos = len;
   if (___CONC_LIKELY(u < UINT64_C(10000)))
     {
@@ -349,18 +385,52 @@ ___CONC_ALWAYS_INLINE unsigned int ___conc_format_u64_dec_u32(
           uint32_t q = ___conc_u32_div100_fast(v);
           uint32_t r = v - q * 100u;
           pos -= 2u;
-          dst[pos] = (uint32_t)pairs[r * 2u];
-          dst[pos + 1u] = (uint32_t)pairs[r * 2u + 1u];
+          dst[pos] = pairs[r][0];
+          dst[pos + 1u] = pairs[r][1];
           v = q;
         }
       if (v >= 10u)
         {
           pos -= 2u;
-          dst[pos] = (uint32_t)pairs[v * 2u];
-          dst[pos + 1u] = (uint32_t)pairs[v * 2u + 1u];
+          dst[pos] = pairs[v][0];
+          dst[pos + 1u] = pairs[v][1];
         }
       else
         dst[--pos] = (uint32_t)('0' + v);
+      if (sign_ch != 0u)
+        dst[--pos] = sign_ch;
+      return pos;
+    }
+  if (___CONC_LIKELY(u < UINT64_C(100000000)))
+    {
+      uint32_t v = (uint32_t)u;
+      uint32_t hi = ___conc_u32_div10000_fast(v);
+      uint32_t lo = v - hi * 10000u;
+      uint32_t lo_q = ___conc_u32_div100_fast(lo);
+      uint32_t lo_r = lo - lo_q * 100u;
+      pos -= 2u;
+      dst[pos] = pairs[lo_r][0];
+      dst[pos + 1u] = pairs[lo_r][1];
+      pos -= 2u;
+      dst[pos] = pairs[lo_q][0];
+      dst[pos + 1u] = pairs[lo_q][1];
+      if (hi >= 100u)
+        {
+          uint32_t q = ___conc_u32_div100_fast(hi);
+          uint32_t r = hi - q * 100u;
+          pos -= 2u;
+          dst[pos] = pairs[r][0];
+          dst[pos + 1u] = pairs[r][1];
+          hi = q;
+        }
+      if (hi >= 10u)
+        {
+          pos -= 2u;
+          dst[pos] = pairs[hi][0];
+          dst[pos + 1u] = pairs[hi][1];
+        }
+      else
+        dst[--pos] = (uint32_t)('0' + hi);
       if (sign_ch != 0u)
         dst[--pos] = sign_ch;
       return pos;
@@ -371,15 +441,15 @@ ___CONC_ALWAYS_INLINE unsigned int ___conc_format_u64_dec_u32(
       unsigned int r = (unsigned int)(u - q * UINT64_C(100));
       u = q;
       pos -= 2u;
-      dst[pos] = (uint32_t)pairs[r * 2u];
-      dst[pos + 1u] = (uint32_t)pairs[r * 2u + 1u];
+      dst[pos] = pairs[r][0];
+      dst[pos + 1u] = pairs[r][1];
     }
   if (u >= UINT64_C(10))
     {
       unsigned int r = (unsigned int)u;
       pos -= 2u;
-      dst[pos] = (uint32_t)pairs[r * 2u];
-      dst[pos + 1u] = (uint32_t)pairs[r * 2u + 1u];
+      dst[pos] = pairs[r][0];
+      dst[pos + 1u] = pairs[r][1];
     }
   else
     dst[--pos] = (uint32_t)('0' + (unsigned int)u);
@@ -1170,6 +1240,77 @@ ___CONC_ALWAYS_INLINE unsigned int ___conc_scan_chunk_queue_kind(
   if (is_mem_alloc == 0 || is_mature_skipped != 0)
     return 0u;
   return 1u;
+}
+
+/* ---------------------------------------------------------------------------
+ * 13. Batched Chunk-Scan Pending Capacity & Quad-Immediate Fast-Skip,
+ *     Storm-Bounded Chase-Lev Steal Retry, & Fast 8-Digit Decimal Formatting
+ *     Shared by _mem/object-scanning.inc, gambit/concurrent, _num/c-decls.scm,
+ *     and direct-include CBMC PSO models.
+ * --------------------------------------------------------------------------- */
+
+#define ___CONC_SCAN_PENDING_CAP 256
+#define ___CONC_SCAN_INLINE_MAX_WORDS 64
+
+/* Exact 4-word non-heap immediate fast-skip test: in Gambit's bit-0 heap tag
+ * encoding (even tags for fixnum/special immediates, odd tags for heap-allocated
+ * subtyped/pair objects), bitwise OR of 4 adjacent slots has bit 0 == 0 iff all
+ * 4 words are non-heap immediates requiring zero GC marking or mature-skip work. */
+___CONC_ALWAYS_INLINE int ___conc_scan_quad_all_imm(
+    uint64_t w0,
+    uint64_t w1,
+    uint64_t w2,
+    uint64_t w3)
+{
+  return (((w0 | w1 | w2 | w3) & UINT64_C(1)) == UINT64_C(0)) ? 1 : 0;
+}
+
+/* Pending-cell batch flush predicate keeping index strictly within [0, cap). */
+___CONC_ALWAYS_INLINE int ___conc_scan_pending_flush_needed(
+    int n_pending,
+    int cap)
+{
+  return (cap > 0 && n_pending >= cap) ? 1 : 0;
+}
+
+/* Admits movable objects up to ___CONC_SCAN_INLINE_MAX_WORDS remaining slots
+ * into the batched quad-skip + pending_cells[256] scanner before falling back
+ * to mark_array for large vectors. */
+___CONC_ALWAYS_INLINE int ___conc_scan_inline_admit(uint64_t rem_w)
+{
+  return (rem_w <= (uint64_t)___CONC_SCAN_INLINE_MAX_WORDS) ? 1 : 0;
+}
+
+/* Bounded retry attempt budget for outlined Chase-Lev steal retry: drops to 1
+ * attempt under sustained multi-thief contention (streak >= 6) while keeping 2
+ * attempts across light-to-moderate bursts so thieves spread before rotating. */
+___CONC_ALWAYS_INLINE int ___conc_ws_retry_max_attempts(unsigned int streak)
+{
+  return (streak >= 6u) ? 1 : 2;
+}
+
+/* Post-backoff relaxed empty/thin abort guard for Chase-Lev steal retry: returns
+ * 1 to abort without issuing serializing acquire/CAS barriers when the deque has
+ * drained (t_cur >= b_cur) or thinned to <= step items (owner-pop contention). */
+___CONC_ALWAYS_INLINE int ___conc_ws_retry_precheck_abort(
+    int64_t t_cur,
+    int64_t b_cur,
+    int64_t step)
+{
+  if (step <= 0 || t_cur >= b_cur || (b_cur - t_cur) <= step)
+    return 1;
+  return 0;
+}
+
+/* Bounded exponential jitter spin count for Chase-Lev steal retry: effective
+ * streak is clamped to [2..7] so spins stay strictly in [4..131], preserving
+ * full multi-core MESI cache-line spreading while preventing unbounded stalls. */
+___CONC_ALWAYS_INLINE unsigned int ___conc_ws_retry_backoff_spins(
+    unsigned int streak,
+    unsigned int rng)
+{
+  unsigned int s = (streak > 7u) ? 7u : ((streak < 2u) ? 2u : streak);
+  return 4u + (rng & ((1u << s) - 1u));
 }
 
 #endif /* ___CONC_PRIMITIVES_H */

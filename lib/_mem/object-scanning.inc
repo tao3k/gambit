@@ -4,6 +4,11 @@ _Static_assert(___sVECTOR == 0 && ___sBOXVALUES == 5 && ___sJAZZ == 7 &&
                ___sSYMBOL == 8 && ___sFOREIGN == 18 && ___sBIGNUM == 31 &&
                ___sRETURN < ___sFOREIGN,
                "Ordinary and leaf object subtypes must remain contiguous");
+#if !defined(___NAN_BOXING) && (!defined(___FLONUM_SELF_TAGGING_TAGS) || ___FLONUM_SELF_TAGGING_TAGS <= 2)
+_Static_assert((___tFIXNUM & 1) == 0 && (___tSPECIAL & 1) == 0 &&
+               (___tSUBTYPED & 1) == 1 && (___tPAIR & 1) == 1,
+               "Heap-tag bit 0 must distinguish heap-allocated words");
+#endif
 #endif
 
 #if defined(__GNUC__) && !defined(CBMC)
@@ -626,9 +631,49 @@ ___HIDDEN void scan_word_batch_validate_partial
   if (single_worker)
     scan_bits[w] = ___CAST(___WORD, prev | commit_mask);
 }
+#if defined(__GNUC__) && !defined(CBMC)
+static __attribute__((noinline)) int scan_flush_pending_cells
+#else
+___HIDDEN int scan_flush_pending_cells
+#endif
+   (___collector_worker *work,
+    ___WORD **pending_cells,
+    int n_pending,
+    ___UWORD fast_m_span,
+    ___SIZE_TS round_ep,
+    ___UWORD *mskip0_p,
+    ___UWORD *mskip1_p,
+    ___UWORD *init_mskip0_p,
+    ___UWORD *init_mskip1_p)
+{
+  if (fast_m_span != 0 &&
+      (*mskip0_p != *init_mskip0_p || *mskip1_p != *init_mskip1_p))
+    {
+      work->mature_skip_bases_[0] = *mskip0_p;
+      work->mature_skip_bases_[1] = *mskip1_p;
+      work->mature_skip_epoch_ = round_ep;
+      *init_mskip0_p = *mskip0_p;
+      *init_mskip1_p = *mskip1_p;
+    }
+  work->active_scan_object_ = pending_cells[0];
+  mark_cells_slow(work, pending_cells, n_pending);
+  work->active_scan_object_ = 0;
+  if (fast_m_span != 0 && work->mature_skip_epoch_ == round_ep)
+    {
+      *mskip0_p = work->mature_skip_bases_[0];
+      *mskip1_p = work->mature_skip_bases_[1];
+      *init_mskip0_p = *mskip0_p;
+      *init_mskip1_p = *mskip1_p;
+    }
+  return 0;
+}
 #endif
 
+#if defined(__GNUC__) && !defined(__clang__) && !defined(CBMC)
+___HIDDEN __attribute__((optimize("no-tree-vectorize"))) void scan_complete_heap_chunk
+#else
 ___HIDDEN void scan_complete_heap_chunk
+#endif
    ___P((___collector_worker *work,
          ___WORD *start,
          int origin),
@@ -689,7 +734,7 @@ int origin;)
             : 0;
         ___UWORD init_mskip0 = mskip0;
         ___UWORD init_mskip1 = mskip1;
-        ___WORD *pending_cells[64];
+        ___WORD *pending_cells[___CONC_SCAN_PENDING_CAP];
         int n_pending = 0;
 
 #define ___GC_SYNC_MSKIP_TO_WORK() \
@@ -718,22 +763,34 @@ int origin;)
 #define ___GC_FLUSH_PENDING_CELLS() \
         do { \
           if (n_pending > 0) \
-            { \
-              ___GC_SYNC_MSKIP_TO_WORK(); \
-              work->active_scan_object_ = pending_cells[0]; \
-              mark_cells_slow(work, pending_cells, n_pending); \
-              work->active_scan_object_ = 0; \
-              n_pending = 0; \
-              ___GC_RELOAD_MSKIP_FROM_WORK(); \
-            } \
+            n_pending = scan_flush_pending_cells( \
+              work, pending_cells, n_pending, fast_m_span, round_ep, \
+              &mskip0, &mskip1, &init_mskip0, &init_mskip1); \
         } while (0)
+
+#if !defined(___NAN_BOXING) && (!defined(___FLONUM_SELF_TAGGING_TAGS) || ___FLONUM_SELF_TAGGING_TAGS <= 2)
+#define ___GC_SCAN_QUAD_IMM_SKIP(slot_p, rem_w) \
+        while ((rem_w) >= 4 && \
+               ___conc_scan_quad_all_imm( \
+                 (uint64_t)___CAST(___UWORD, (slot_p)[0]), \
+                 (uint64_t)___CAST(___UWORD, (slot_p)[1]), \
+                 (uint64_t)___CAST(___UWORD, (slot_p)[2]), \
+                 (uint64_t)___CAST(___UWORD, (slot_p)[3]))) \
+          { \
+            (slot_p) += 4; \
+            (rem_w) -= 4; \
+          }
+#else
+#define ___GC_SCAN_QUAD_IMM_SKIP(slot_p, rem_w) do {} while (0)
+#endif
 
 #define ___GC_QUEUE_OBJECT_SLOTS(body_ptr, obj_words_val) \
         do { \
           ___WORD *slot_p = (body_ptr) + 1; \
           ___SIZE_TS rem_w = (obj_words_val) - 1; \
-          if (__builtin_expect(rem_w <= 32, 1)) \
+          if (__builtin_expect(___conc_scan_inline_admit((uint64_t)rem_w), 1)) \
             { \
+              ___GC_SCAN_QUAD_IMM_SKIP(slot_p, rem_w); \
               while (rem_w-- > 0) \
                 { \
                   ___WORD sobj = *slot_p; \
@@ -780,7 +837,8 @@ int origin;)
                       if (___conc_scan_chunk_queue_kind(1, skip_mature) != 0u) \
                         { \
                           pending_cells[n_pending++] = slot_p; \
-                          if (__builtin_expect(n_pending == 64, 0)) \
+                          if (__builtin_expect( \
+                                ___conc_scan_pending_flush_needed(n_pending, ___CONC_SCAN_PENDING_CAP), 0)) \
                             ___GC_FLUSH_PENDING_CELLS(); \
                         } \
                     } \
@@ -898,6 +956,7 @@ int origin;)
         ___GC_FLUSH_PENDING_CELLS();
         ___GC_SYNC_MSKIP_TO_WORK();
 #undef ___GC_QUEUE_OBJECT_SLOTS
+#undef ___GC_SCAN_QUAD_IMM_SKIP
 #undef ___GC_FLUSH_PENDING_CELLS
 #undef ___GC_RELOAD_MSKIP_FROM_WORK
 #undef ___GC_SYNC_MSKIP_TO_WORK

@@ -144,18 +144,46 @@ static ___CONC_NOINLINE ___SCMOBJ ws_steal_retry_slow
     ___VOLATILE ___WORD *tp,
     ___VOLATILE ___WORD *bp)
 {
-  /* ___gc_cas_contention_backoff caps cas_backoff_streak_ at 7u, so checking
-   * >= 6u trims high-contention thieves to 1 retry while preserving full
-   * exponential jitter across multi-core bursts. */
-  int max_retries =
-    (___ps->mem.cas_backoff_slot_ == tp &&
-     ___ps->mem.cas_backoff_streak_ >= 6u) ? 1 : 2;
+  /* Backoff-first storm-bounded Chase-Lev steal retry: apply inline zero-call
+   * exponential jitter in [4..131] (streak capped at 7 with periodic 1/8 reset
+   * to 4) BEFORE touching tp/bp so the winning peer retains exclusive cache-line
+   * ownership, keep 2 retries until streak >= 6, then relaxed-abort if the deque
+   * drained or thinned to <= 2 items so thieves rotate instead of slamming CAS. */
+  unsigned int streak =
+    (___ps->mem.cas_backoff_slot_ == tp) ? ___ps->mem.cas_backoff_streak_ : 0u;
+  int max_retries = ___conc_ws_retry_max_attempts(streak);
   int retry;
   for (retry = 0; retry < max_retries; retry++) {
-    ___gc_cas_contention_backoff(___ps, tp, 1);
-    /* Relaxed empty pre-filter avoids two serializing seq_cst ldar barriers
-     * when the victim deque drained during backoff. */
-    if (___atomic_word_load(tp, 0) >= ___atomic_word_load(bp, 0))
+    {
+      unsigned int r = ___ps->mem.cas_backoff_rng_;
+      unsigned int nspins;
+      unsigned int k;
+      if (r == 0u)
+        r = ___CAST(unsigned int, ___CAST(___UWORD, ___ps) >> 4) ^ 0x9e3779b9u;
+      r ^= r << 13;
+      r ^= r >> 17;
+      r ^= r << 5;
+      ___ps->mem.cas_backoff_rng_ = r;
+      if (___ps->mem.cas_backoff_slot_ == tp) {
+        if (streak < 7u)
+          streak++;
+        else if ((r & 7u) == 0u)
+          streak = 4u;
+      } else {
+        ___ps->mem.cas_backoff_slot_ = tp;
+        streak = 2u;
+      }
+      ___ps->mem.cas_backoff_streak_ = streak;
+      nspins = ___conc_ws_retry_backoff_spins(streak, r);
+      for (k = 0u; k < nspins; k++)
+        ___CPU_RELAX();
+    }
+    /* Relaxed post-backoff empty/thin pre-filter avoids serializing acquire
+     * loads and CAS traffic when the victim deque drained to <= 2 items. */
+    if (___conc_ws_retry_precheck_abort(
+          ___INT(___atomic_word_load(tp, 0)),
+          ___INT(___atomic_word_load(bp, 0)),
+          2))
       return ___UNB2;
     {
       ___WORD t = ___INT(___atomic_word_load(tp, 1));
