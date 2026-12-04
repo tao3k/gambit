@@ -371,19 +371,17 @@
              break;
            }
          }
-         /* Pop fk from private freelist and populate */
+         /* Defer ctx.fk_pool pop across push+pop so direct switch uses single-barrier pool swap */
          ___SCMOBJ ___pool_nxt = ___fk_f[4];
+         ___WORD ___saved_plen = ___INT(___ctx_f[11]);
          int ___satb = (___ps->mem.satb_active_ != 0);
-         ___GC_WRITE_BARRIER(___ps, ___ARG1, &___ctx_f[10], ___pool_nxt);
-         ___WORD_STORE_RELAXED(&___ctx_f[10], ___pool_nxt);
-         ___ctx_f[11] = ___FIX(___INT(___ctx_f[11]) - 1);
-         ___GC_WRITE_BARRIER(___ps, ___fk, &___fk_f[1], ___ARG2);
-         ___WORD_STORE_RELAXED(&___fk_f[1], ___ARG2);
          if (___EXPECT_FALSE(___satb)) {
+           ___GC_WRITE_BARRIER(___ps, ___fk, &___fk_f[1], ___ARG2);
            ___GC_WRITE_BARRIER(___ps, ___fk, &___fk_f[2], ___FAL);
            ___GC_WRITE_BARRIER(___ps, ___fk, &___fk_f[3], ___VOID);
            ___GC_WRITE_BARRIER(___ps, ___fk, &___fk_f[4], ___FAL);
          }
+         ___WORD_STORE_RELAXED(&___fk_f[1], ___ARG2);
          ___WORD_STORE_RELAXED(&___fk_f[2], ___FAL);
          ___WORD_STORE_RELAXED(&___fk_f[3], ___VOID);
          ___WORD_STORE_RELAXED(&___fk_f[4], ___FAL);
@@ -403,6 +401,9 @@
          ___atomic_word_store(___tail_p, ___FIX(___t + 1), 2);
          /* Check tick boundaries (nursery flush every 16 ticks, global poll every 32 ticks) */
          if (((___ticks & 15) == 15 && ___INT(___ctx_f[14]) > 0)) {
+           ___GC_WRITE_BARRIER(___ps, ___ARG1, &___ctx_f[10], ___pool_nxt);
+           ___WORD_STORE_RELAXED(&___ctx_f[10], ___pool_nxt);
+           ___ctx_f[11] = ___FIX(___saved_plen - 1);
            ___RESULT = ___FIX(1);
          } else {
            int ___need_global = 0;
@@ -412,6 +413,9 @@
              if (___INT(___atomic_word_load(___gp_p, 0)) > 0) ___need_global = 1;
            }
            if (___need_global) {
+             ___GC_WRITE_BARRIER(___ps, ___ARG1, &___ctx_f[10], ___pool_nxt);
+             ___WORD_STORE_RELAXED(&___ctx_f[10], ___pool_nxt);
+             ___ctx_f[11] = ___FIX(___saved_plen - 1);
              ___RESULT = ___FIX(1);
            } else {
              ___SCMOBJ ___next_task = ___FIX(1);
@@ -426,10 +430,12 @@
                }
                ___WORD_STORE_RELAXED(&___ctx_f[6], ___FAL);
                ___WORD_STORE_RELAXED(&___ctx_f[15], ___FAL);
-               if (___EXPECT_FALSE(___satb) || ___MEM_ALLOCATED(___lifo_n)) {
-                 ___GC_WRITE_BARRIER(___ps, ___ARG1, &___ctx_f[16], ___lifo_n);
+               if (___ctx_f[16] != ___lifo_n) {
+                 if (___EXPECT_FALSE(___satb) || ___MEM_ALLOCATED(___lifo_n)) {
+                   ___GC_WRITE_BARRIER(___ps, ___ARG1, &___ctx_f[16], ___lifo_n);
+                 }
+                 ___WORD_STORE_RELAXED(&___ctx_f[16], ___lifo_n);
                }
-               ___WORD_STORE_RELAXED(&___ctx_f[16], ___lifo_n);
                ___ctx_f[7] = ___FIX(___streak + 1);
                ___next_task = ___lifo;
              } else {
@@ -458,17 +464,26 @@
                    break;
                  }
                }
-               if (___EXPECT_FALSE(___satb) || ___MEM_ALLOCATED(___picked_n)) {
-                 ___GC_WRITE_BARRIER(___ps, ___ARG1, &___ctx_f[16], ___picked_n);
+               if (___ctx_f[16] != ___picked_n) {
+                 if (___EXPECT_FALSE(___satb) || ___MEM_ALLOCATED(___picked_n)) {
+                   ___GC_WRITE_BARRIER(___ps, ___ARG1, &___ctx_f[16], ___picked_n);
+                 }
+                 ___WORD_STORE_RELAXED(&___ctx_f[16], ___picked_n);
                }
-               ___WORD_STORE_RELAXED(&___ctx_f[16], ___picked_n);
              }
-             /* Direct zero-hop switch when next_task is a %fiber-k with tc == #f */
+             /* Direct zero-hop switch with fused single-barrier pool swap */
+             int ___pool_committed = 0;
              if (___STRUCTUREP(___next_task)) {
                ___WORD *___nf = ___BODY_AS(___next_task, ___tSTRUCTURE);
                if (___nf[0] == ___fk_type && ___nf[2] == ___FAL) {
-                 FIBER_FK_RECYCLE_AND_TRY_ONESHOT_RETURN(___ps, ___ARG1, ___ctx_f, ___next_task, ___nf);
+                 ___pool_committed = 1;
+                 FIBER_FK_SWAP_POOL_AND_TRY_ONESHOT_RETURN(___ps, ___ARG1, ___ctx_f, ___next_task, ___nf, ___pool_nxt, ___saved_plen - 1);
                }
+             }
+             if (!___pool_committed) {
+               ___GC_WRITE_BARRIER(___ps, ___ARG1, &___ctx_f[10], ___pool_nxt);
+               ___WORD_STORE_RELAXED(&___ctx_f[10], ___pool_nxt);
+               ___ctx_f[11] = ___FIX(___saved_plen - 1);
              }
              ___RESULT = ___next_task;
            }
@@ -599,10 +614,15 @@
        ___atomic_word_store(___sp_p, ___FIX(___cur_sp + 1), 0);
        ___SCMOBJ ___prev   = ___ctx_f[6];
        ___SCMOBJ ___prev_n = ___ctx_f[15];
+       int ___satb = (___ps->mem.satb_active_ != 0);
        ___GC_WRITE_BARRIER(___ps, ___ARG1, &___ctx_f[6], ___ARG2);
        ___WORD_STORE_RELAXED(&___ctx_f[6], ___ARG2);
-       ___GC_WRITE_BARRIER(___ps, ___ARG1, &___ctx_f[15], ___ARG3);
-       ___WORD_STORE_RELAXED(&___ctx_f[15], ___ARG3);
+       if (___prev_n != ___ARG3) {
+         if (___EXPECT_FALSE(___satb) || ___ARG3 != ___FAL) {
+           ___GC_WRITE_BARRIER(___ps, ___ARG1, &___ctx_f[15], ___ARG3);
+         }
+         ___WORD_STORE_RELAXED(&___ctx_f[15], ___ARG3);
+       }
        if (___prev == ___FAL) {
          ___RESULT = ___FAL;
        } else {
@@ -614,8 +634,12 @@
          ___WORD ___t = ___INT(___atomic_word_load(___tail_p, 0));
          ___WORD ___h = ___INT(___atomic_word_load(___head_p, 1));
          if (___t - ___h >= 4096) {
-           ___GC_WRITE_BARRIER(___ps, ___ARG1, &___ctx_f[16], ___prev_n);
-           ___WORD_STORE_RELAXED(&___ctx_f[16], ___prev_n);
+           if (___ctx_f[16] != ___prev_n) {
+             if (___EXPECT_FALSE(___satb) || ___prev_n != ___FAL) {
+               ___GC_WRITE_BARRIER(___ps, ___ARG1, &___ctx_f[16], ___prev_n);
+             }
+             ___WORD_STORE_RELAXED(&___ctx_f[16], ___prev_n);
+           }
            ___RESULT = ___prev;
          } else {
            ___WORD ___idx = ___t & 4095;
@@ -623,7 +647,9 @@
            ___WORD *___ns = ___BODY_AS(___nbuf, ___tVECTOR) + ___idx;
            ___GC_WRITE_BARRIER(___ps, ___buf, ___s, ___prev);
            ___atomic_word_store(___CAST(___VOLATILE ___WORD*, ___s), ___CAST(___WORD, ___prev), 0);
-           ___GC_WRITE_BARRIER(___ps, ___nbuf, ___ns, ___prev_n);
+           if (___EXPECT_FALSE(___satb) || ___prev_n != ___FAL) {
+             ___GC_WRITE_BARRIER(___ps, ___nbuf, ___ns, ___prev_n);
+           }
            ___atomic_word_store(___CAST(___VOLATILE ___WORD*, ___ns), ___CAST(___WORD, ___prev_n), 0);
            ___atomic_word_store(___tail_p, ___FIX(___t + 1), 2);
            {

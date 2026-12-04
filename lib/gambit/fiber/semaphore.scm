@@ -142,30 +142,48 @@
 (define (fiber-semaphore-try-acquire! sem #!optional (count 1))
   (if (not (fiber-semaphore? sem))
       (error "fiber-semaphore-try-acquire!: expected fiber-semaphore" sem))
-  (if (or (not (fixnum? count)) (fx< count 0))
-      (error "fiber-semaphore-try-acquire!: expected non-negative fixnum count" count))
-  (macro-if-c-compiled
-   (##c-code
-    "___WORD *___f = ___BODY_AS(___ARG1, ___tSTRUCTURE);
-     ___VOLATILE ___WORD *___p = ___CAST(___VOLATILE ___WORD*, ___BODY_AS(___f[1], ___tVECTOR));
-     ___WORD ___need = ___INT(___ARG2) << 2;
-     if (___need == 0) {
-       ___WORD ___w0 = ___INT(___atomic_word_load(___p, 1));
-       ___RESULT = ((___w0 & 2) != 0) ? ___FAL : ___TRU;
-     } else {
-       ___WORD ___cur = ___atomic_word_load(___p, 0);
-       ___SCMOBJ ___out = ___FAL;
-       for (int ___i = 0; ___i < 64; ___i++) {
-         ___WORD ___w = ___INT(___cur);
-         if ((___w & 3) != 0 || ___w < ___need) break;
-         ___WORD ___old = ___atomic_word_cas(___p, ___cur, ___FIX(___w - ___need), 1);
-         if (___old == ___cur) { ___out = ___TRU; break; }
-         ___cur = ___old;
-       }
-       ___RESULT = ___out;
-     }"
-    sem count)
-   (fx= (%fsem-try-acquire-status-c! sem count) 1)))
+  (if (eq? count 1)
+      (macro-if-c-compiled
+       (##c-code
+        "___WORD *___f = ___BODY_AS(___ARG1, ___tSTRUCTURE);
+         ___VOLATILE ___WORD *___p = ___CAST(___VOLATILE ___WORD*, ___BODY_AS(___f[1], ___tVECTOR));
+         ___WORD ___cur = ___atomic_word_load(___p, 0);
+         ___SCMOBJ ___out = ___FAL;
+         for (int ___i = 0; ___i < 64; ___i++) {
+           ___WORD ___w = ___INT(___cur);
+           if ((___w & 3) != 0 || ___w < 4) break;
+           ___WORD ___old = ___atomic_word_cas(___p, ___cur, ___FIX(___w - 4), 1);
+           if (___old == ___cur) { ___out = ___TRU; break; }
+           ___cur = ___old;
+         }
+         ___RESULT = ___out;"
+        sem)
+       (fx= (%fsem-try-acquire-status-c! sem 1) 1))
+      (begin
+        (if (or (not (fixnum? count)) (fx< count 0))
+            (error "fiber-semaphore-try-acquire!: expected non-negative fixnum count" count))
+        (macro-if-c-compiled
+         (##c-code
+          "___WORD *___f = ___BODY_AS(___ARG1, ___tSTRUCTURE);
+           ___VOLATILE ___WORD *___p = ___CAST(___VOLATILE ___WORD*, ___BODY_AS(___f[1], ___tVECTOR));
+           ___WORD ___need = ___INT(___ARG2) << 2;
+           if (___need == 0) {
+             ___WORD ___w0 = ___INT(___atomic_word_load(___p, 1));
+             ___RESULT = ((___w0 & 2) != 0) ? ___FAL : ___TRU;
+           } else {
+             ___WORD ___cur = ___atomic_word_load(___p, 0);
+             ___SCMOBJ ___out = ___FAL;
+             for (int ___i = 0; ___i < 64; ___i++) {
+               ___WORD ___w = ___INT(___cur);
+               if ((___w & 3) != 0 || ___w < ___need) break;
+               ___WORD ___old = ___atomic_word_cas(___p, ___cur, ___FIX(___w - ___need), 1);
+               if (___old == ___cur) { ___out = ___TRU; break; }
+               ___cur = ___old;
+             }
+             ___RESULT = ___out;
+           }"
+          sem count)
+         (fx= (%fsem-try-acquire-status-c! sem count) 1)))))
 
 ;; Timed semaphore entry layout: #(est-fxatom need fk)
 ;;   est: 0=ARMING, 1=PARKED, 2=WOKEN, 3=EARLY_WOKEN, 4=TIMED_OUT
@@ -470,9 +488,10 @@
 (define (fiber-semaphore-release! sem #!optional (count 1))
   (if (not (fiber-semaphore? sem))
       (error "fiber-semaphore-release!: expected fiber-semaphore" sem))
-  (if (or (not (fixnum? count)) (fx< count 0))
-      (error "fiber-semaphore-release!: expected non-negative fixnum count" count))
-  (if (fx> count 0)
+  (if (not (eq? count 1))
+      (if (or (not (fixnum? count)) (fx< count 0))
+          (error "fiber-semaphore-release!: expected non-negative fixnum count" count)))
+  (if (or (eq? count 1) (fx> count 0))
       (if (not (macro-if-c-compiled
                 (##c-code
                  "___WORD *___f = ___BODY_AS(___ARG1, ___tSTRUCTURE);

@@ -309,8 +309,10 @@
                  FIBER_FK_RECYCLE_AND_TRY_ONESHOT_RETURN(___ps, ___ARG1, ___ctx_f, ___next_task, ___nf);
                }
              }
-             ___GC_WRITE_BARRIER(___ps, ___ARG1, &___ctx_f[16], ___picked_n);
-             ___WORD_STORE_RELAXED(&___ctx_f[16], ___picked_n);
+             if (___ctx_f[16] != ___picked_n) {
+               if (___EXPECT_FALSE(___ps->mem.satb_active_ != 0) || ___picked_n != ___FAL) ___GC_WRITE_BARRIER(___ps, ___ARG1, &___ctx_f[16], ___picked_n);
+               ___WORD_STORE_RELAXED(&___ctx_f[16], ___picked_n);
+             }
            }
            ___RESULT = ___next_task;
          }

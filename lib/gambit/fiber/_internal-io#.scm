@@ -106,7 +106,8 @@
   %io-prearm-fd-mask!
   %io-prearm-tcp-fd!
   %io-prearm-tcp-fd-gen!
-  %io-dispatch-fast-c!
+  %io-driver-dispatch-fast-c!
+  %io-driver-finish-batch!
   %io-dispatch-batch-fast-c!
   %io-dispatch-batch!
   %io-dispatch-fd-event!

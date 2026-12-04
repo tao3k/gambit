@@ -186,22 +186,32 @@
            ___batch_n[___k] = ___gc_atomic_slot_load(___vnbuf_p + ___vi, 1);
          }
          if (___atomic_word_cas(___vhead_p, ___FIX(___vh), ___FIX(___vh + ___n), 3) == ___FIX(___vh)) {
+           int ___satb = (___ps->mem.satb_active_ != 0);
            if (___n > 1) {
              ___WORD *___lbuf_p  = ___BODY_AS(___lbuf, ___tVECTOR);
              ___WORD *___lnbuf_p = ___BODY_AS(___lnbuf, ___tVECTOR);
+             /* Split contiguous card-coalesced loops so wb_last_card_lo_ stays hot */
              for (___k = 1; ___k < ___n; ___k++) {
-               ___WORD ___li = (___lt + ___k - 1) & 4095;
-               ___WORD *___ls  = ___lbuf_p + ___li;
-               ___WORD *___lns = ___lnbuf_p + ___li;
+               ___WORD *___ls = ___lbuf_p + ((___lt + ___k - 1) & 4095);
                ___GC_WRITE_BARRIER(___ps, ___lbuf, ___ls, ___batch_t[___k]);
                ___atomic_word_store(___CAST(___VOLATILE ___WORD*, ___ls), ___CAST(___WORD, ___batch_t[___k]), 0);
-               ___GC_WRITE_BARRIER(___ps, ___lnbuf, ___lns, ___batch_n[___k]);
-               ___atomic_word_store(___CAST(___VOLATILE ___WORD*, ___lns), ___CAST(___WORD, ___batch_n[___k]), 0);
+             }
+             for (___k = 1; ___k < ___n; ___k++) {
+               ___WORD *___lns = ___lnbuf_p + ((___lt + ___k - 1) & 4095);
+               ___SCMOBJ ___bn = ___batch_n[___k];
+               if (___EXPECT_FALSE(___satb) || ___bn != ___FAL) {
+                 ___GC_WRITE_BARRIER(___ps, ___lnbuf, ___lns, ___bn);
+               }
+               ___atomic_word_store(___CAST(___VOLATILE ___WORD*, ___lns), ___CAST(___WORD, ___bn), 0);
              }
              ___atomic_word_store(___ltail_p, ___FIX(___lt + ___n - 1), 2);
            }
-           ___GC_WRITE_BARRIER(___ps, ___ARG2, &___ctx_f[16], ___batch_n[0]);
-           ___WORD_STORE_RELAXED(&___ctx_f[16], ___batch_n[0]);
+           if (___ctx_f[16] != ___batch_n[0]) {
+             if (___EXPECT_FALSE(___satb) || ___batch_n[0] != ___FAL) {
+               ___GC_WRITE_BARRIER(___ps, ___ARG2, &___ctx_f[16], ___batch_n[0]);
+             }
+             ___WORD_STORE_RELAXED(&___ctx_f[16], ___batch_n[0]);
+           }
            ___RESULT = ___batch_t[0];
          } else {
            ___RESULT = ___FAL;
