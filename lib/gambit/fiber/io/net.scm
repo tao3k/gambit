@@ -39,6 +39,8 @@
                       (if (member entry acc) acc (cons entry acc))))
                 (lp (fx+ end 1) acc)))))))
 
+(define %DNS-TO-TAG (list 'dns-to))
+
 ;; Resolve `host` without blocking any fiber carrier thread.
 ;; `family`: 'any (default), 'ipv4, or 'ipv6.
 ;; Returns a list of `(ip-string . family)` pairs, or `timeout-val` on timeout.
@@ -52,18 +54,17 @@
               (else (error "fiber-resolve-host!: expected family 'any, 'ipv4, or 'ipv6" family)))))
     (if (and timeout-secs (or (not (real? timeout-secs)) (< timeout-secs 0)))
         (error "fiber-resolve-host!: expected non-negative real timeout or #f" timeout-secs))
-    (let* ((to-tag (list 'dns-to))
-           (work (lambda ()
-                   (let* ((buf (make-u8vector 4096 0))
+    (let* ((work (lambda ()
+                   (let* ((buf (make-u8vector 1024 0))
                           (n (%io-c-resolve-host-blocking host fc buf)))
                      (if (fx< n 0)
                          #f
                          (%io-parse-dns-records buf n)))))
            (res (if timeout-secs
-                    (fiber-blocking-call-timeout work timeout-secs to-tag)
+                    (fiber-blocking-call-timeout work timeout-secs %DNS-TO-TAG)
                     (fiber-blocking-call work))))
       (cond
-        ((eq? res to-tag) timeout-val)
+        ((eq? res %DNS-TO-TAG) timeout-val)
         ((not res) (error "fiber-resolve-host!: resolution failed" host family))
         (else res)))))
 

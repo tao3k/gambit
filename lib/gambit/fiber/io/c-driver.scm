@@ -190,14 +190,18 @@ static inline int fiber_io_slab_bump_and_filter(fiber_io_reactor_t *r, int fd, i
   return fiber_io_slab_bump_and_filter_st(fiber_io_fd_state_get(r, fd, 0), mask);
 }
 
-static int fiber_set_nonblock_and_nosigpipe(int fd) {
+static int fiber_set_nonblock_cloexec(int fd) {
   int fl = fcntl(fd, F_GETFL, 0);
   if (fl < 0) return -1;
   if (fcntl(fd, F_SETFL, fl | O_NONBLOCK) < 0) return -1;
 #ifdef FD_CLOEXEC
-  int cfl = fcntl(fd, F_GETFD, 0);
-  if (cfl >= 0) (void)fcntl(fd, F_SETFD, cfl | FD_CLOEXEC);
+  (void)fcntl(fd, F_SETFD, FD_CLOEXEC);
 #endif
+  return 0;
+}
+
+static int fiber_set_nonblock_and_nosigpipe(int fd) {
+  if (fiber_set_nonblock_cloexec(fd) < 0) return -1;
 #ifdef SO_NOSIGPIPE
   int one = 1;
   (void)setsockopt(fd, SOL_SOCKET, SO_NOSIGPIPE, &one, sizeof(one));
@@ -260,7 +264,7 @@ static fiber_io_reactor_t *fiber_io_reactor_create(fiber_os_parker_t *parker, in
 #if defined(FIBER_IO_KQUEUE) && defined(EVFILT_USER)
     sh->poll_fd = kqueue();
     if (sh->poll_fd < 0) { ok = 0; break; }
-    (void)fiber_set_nonblock_and_nosigpipe(sh->poll_fd);
+    (void)fiber_set_nonblock_cloexec(sh->poll_fd);
     struct kevent ev;
     EV_SET(&ev, 1, EVFILT_USER, EV_ADD | EV_ENABLE | EV_CLEAR, 0, 0, NULL);
     (void)kevent(sh->poll_fd, &ev, 1, NULL, 0, NULL);
@@ -269,8 +273,8 @@ static fiber_io_reactor_t *fiber_io_reactor_create(fiber_os_parker_t *parker, in
     int p[2];
     if (pipe(p) != 0) { ok = 0; break; }
     sh->wake_r = p[0]; sh->wake_w = p[1];
-    (void)fiber_set_nonblock_and_nosigpipe(sh->wake_r);
-    (void)fiber_set_nonblock_and_nosigpipe(sh->wake_w);
+    (void)fiber_set_nonblock_cloexec(sh->wake_r);
+    (void)fiber_set_nonblock_cloexec(sh->wake_w);
     sh->poll_fd = kqueue();
     if (sh->poll_fd < 0) { ok = 0; break; }
     struct kevent ev;
@@ -280,8 +284,8 @@ static fiber_io_reactor_t *fiber_io_reactor_create(fiber_os_parker_t *parker, in
     int p[2];
     if (pipe(p) != 0) { ok = 0; break; }
     sh->wake_r = p[0]; sh->wake_w = p[1];
-    (void)fiber_set_nonblock_and_nosigpipe(sh->wake_r);
-    (void)fiber_set_nonblock_and_nosigpipe(sh->wake_w);
+    (void)fiber_set_nonblock_cloexec(sh->wake_r);
+    (void)fiber_set_nonblock_cloexec(sh->wake_w);
     sh->poll_fd = epoll_create1(EPOLL_CLOEXEC);
     if (sh->poll_fd < 0) { ok = 0; break; }
     struct epoll_event ev;
@@ -506,10 +510,14 @@ static int fiber_io_reactor_acquire_or_poll(fiber_io_reactor_t *r, int wid,
 #endif
         }
       }
-      int n = fiber_io_harvest_once(r, sh, out_fds, out_masks, max_n, 0u, NULL);
-      if (n > 0) {
-        __atomic_store_n(&sh->driver_locked, 0u, __ATOMIC_SEQ_CST);
-        return n;
+      uint32_t nw_exp = 0u;
+      if (__atomic_compare_exchange_n(&sh->nowait_locked, &nw_exp, 1u, 0, __ATOMIC_ACQUIRE, __ATOMIC_RELAXED)) {
+        int n = fiber_io_harvest_once(r, sh, out_fds, out_masks, max_n, 0u, NULL);
+        __atomic_store_n(&sh->nowait_locked, 0u, __ATOMIC_RELEASE);
+        if (n > 0) {
+          __atomic_store_n(&sh->driver_locked, 0u, __ATOMIC_SEQ_CST);
+          return n;
+        }
       }
     }
     __atomic_store_n(&sh->driver_sleeping, 1u, __ATOMIC_SEQ_CST);
@@ -735,8 +743,11 @@ static int fiber_sockaddr_port(const struct sockaddr_storage *ss) {
 }
 
 static void fiber_set_cloexec(int fd) {
-  int fl = fcntl(fd, F_GETFD, 0);
-  if (fl >= 0) (void)fcntl(fd, F_SETFD, fl | FD_CLOEXEC);
+#ifdef FD_CLOEXEC
+  (void)fcntl(fd, F_SETFD, FD_CLOEXEC);
+#else
+  (void)fd;
+#endif
 }
 
 /* Spawn child process via posix_spawn/posix_spawnp with piped stdin/stdout/stderr.
@@ -782,9 +793,9 @@ static int fiber_posix_spawn_piped(char *const *argv, int out[4]) {
     (void)posix_spawn_file_actions_destroy(&fa);
     if (rc == 0 && pid > 0) {
       close(in_p[0]); close(out_p[1]); close(err_p[1]);
-      (void)fiber_set_nonblock_and_nosigpipe(in_p[1]);
-      (void)fiber_set_nonblock_and_nosigpipe(out_p[0]);
-      (void)fiber_set_nonblock_and_nosigpipe(err_p[0]);
+      (void)fiber_set_nonblock_cloexec(in_p[1]);
+      (void)fiber_set_nonblock_cloexec(out_p[0]);
+      (void)fiber_set_nonblock_cloexec(err_p[0]);
       out[0] = (int)pid;
       out[1] = in_p[1];
       out[2] = out_p[0];

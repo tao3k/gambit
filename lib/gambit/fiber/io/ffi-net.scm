@@ -13,15 +13,26 @@
   (macro-if-c-compiled
    (let ((res-vec (make-s32vector 2 -1)))
      (##c-code
-      "const char *___host = ___CAST(const char*, ___BODY_AS(___ARG1, ___tU8VECTOR));
+      "___WORD ___hlen = ___INT(___STRINGLENGTH(___ARG1));
        int ___port = ___INT(___ARG2);
        int ___reusep = (___ARG3 != ___FAL);
        ___S32 *___out = ___CAST(___S32*, ___BODY_AS(___ARG4, ___tS32VECTOR));
        ___out[0] = -1; ___out[1] = 0;
        struct sockaddr_storage ___ss;
        socklen_t ___slen = 0;
-       int ___fam = AF_INET, ___v6any = 0;
-       if (fiber_parse_sockaddr(___host, ___port, 1, &___ss, &___slen, &___fam, &___v6any)) {
+       int ___fam = AF_INET, ___v6any = 0, ___ok = 0;
+       if (___hlen >= 0 && ___hlen < 64) {
+         char ___hbuf[64];
+         int ___ascii = 1;
+         for (___WORD ___i = 0; ___i < ___hlen; ___i++) {
+           ___WORD ___ch = ___ORD(___STRINGREF(___ARG1, ___FIX(___i)));
+           if (___ch == 0 || ___ch >= 128) { ___ascii = 0; break; }
+           ___hbuf[___i] = (char)___ch;
+         }
+         ___hbuf[___hlen] = '\\0';
+         if (___ascii) ___ok = fiber_parse_sockaddr(___hbuf, ___port, 1, &___ss, &___slen, &___fam, &___v6any);
+       }
+       if (___ok) {
          int ___fd = socket(___fam, SOCK_DGRAM, 0);
          if (___fd >= 0) {
            int ___one = 1;
@@ -55,7 +66,7 @@
          }
        }
        ___RESULT = ___VOID;"
-      (%io-string->c-u8 host) port reuseport? res-vec)
+      host port reuseport? res-vec)
      res-vec)
    (make-s32vector 2 -1)))
 

@@ -114,7 +114,16 @@
       ((not (fx= (%fxatom-load-acq closed) 0))
        (error (string-append who ": stream is closed") stream))
       (else
-       (let ((first (%io-c-fd-write-nb fd u8 start e)))
+       (let ((first (macro-if-c-compiled
+                     (##c-code
+                      "const ___U8 *___buf = ___CAST(const ___U8*, ___BODY_AS(___ARG2, ___tU8VECTOR)) + ___INT(___ARG3);
+                       size_t ___len = (size_t)(___INT(___ARG4) - ___INT(___ARG3));
+                       ssize_t ___n = fiber_io_write_raw_nb(___INT(___ARG1), ___buf, ___len);
+                       if (___n >= 0) ___RESULT = ___FIX((int)___n);
+                       else if (errno == EAGAIN || errno == EWOULDBLOCK) ___RESULT = ___FIX(-1);
+                       else ___RESULT = ___FIX(-2 - errno);"
+                      fd u8 start e)
+                     (%io-c-fd-write-nb fd u8 start e))))
          (cond
            ((fx>= first 0) first)
            ((fx< first -1)
@@ -161,52 +170,79 @@
                (fx- pos start)
                (if (not (fx= (%fxatom-load-acq closed) 0))
                    (fx- pos start)
-                   (let ((n (macro-if-c-compiled
-                             (##c-code
-                              "int ___fd = ___INT(___ARG2);
-                               int ___seen = -1;
-                               if (___ARG1 != ___FAL) {
-                                 fiber_io_reactor_t *___r = (fiber_io_reactor_t *)(uintptr_t)(___CAST(___U64*, ___BODY_AS(___ARG1, ___tU64VECTOR)))[0];
-                                 fiber_io_fd_state_t *___st = fiber_io_fd_state_get(___r, ___fd, 0);
-                                 if (___st) ___seen = fiber_io_st_gen_acq(___st, 0);
-                               }
-                               ___U8 *___base = ___CAST(___U8*, ___BODY_AS(___ARG3, ___tU8VECTOR));
-                               int ___pos = ___INT(___ARG4), ___end = ___INT(___ARG5), ___tot = 0, ___rc = 0;
-                               while (___pos < ___end) {
-                                 ssize_t ___n;
-                                 do { ___n = read(___fd, ___base + ___pos, (size_t)(___end - ___pos)); } while (___n < 0 && errno == EINTR);
-                                 if (___n > 0) { ___pos += (int)___n; ___tot += (int)___n; }
-                                 else if (___n == 0) { break; }
-                                 else if (errno == EAGAIN || errno == EWOULDBLOCK) { if (___tot == 0) ___rc = -1; break; }
-                                 else { if (___tot == 0) ___rc = -2 - errno; break; }
-                               }
-                               if (___tot == 0 && ___rc == -1) {
-                                 ___WORD *___cf = ___BODY_AS(___ARG6, ___tSTRUCTURE);
-                                 if (___EXPECT_FALSE(___ps->mem.satb_active_ != 0)) {
-                                   ___GC_WRITE_BARRIER(___ps, ___ARG6, &___cf[16], ___FIX(___seen));
-                                 }
-                                 ___WORD_STORE_RELAXED(&___cf[16], ___FIX(___seen));
-                               }
-                               ___RESULT = ___FIX(___tot > 0 ? ___tot : ___rc);"
-                              pvec fd u8 pos e cur-ctx)
-                             (%io-c-fd-read-exact-gen-nb pvec fd u8 pos e cur-ctx))))
-                     (cond
-                       ((fx> n 0) (lp (fx+ pos n) cur-ctx pvec))
-                       ((fx= n 0) (fx- pos start))
-                       ((fx= n -1)
-                        (let ((seen-gen (%wctx-picked-n cur-ctx)))
-                          (%wctx-picked-n-set! cur-ctx #f)
-                          (if (%io-wait-fd-edge! sched fd #f seen-gen deadline closed)
-                              (let* ((nctx (%current-wctx))
-                                     (npvec (if pvec pvec (let ((i2 (%sched-io sched))) (if i2 (%ior-ptr-vec i2) #f)))))
-                                (lp pos nctx npvec))
-                              (if (not (fx= (%fxatom-load-acq closed) 0))
-                                  (fx- pos start)
-                                  timeout-val))))
-                       (else
-                        (if (not (fx= (%fxatom-load-acq closed) 0))
-                            (fx- pos start)
-                            (error (string-append who ": read failed") (fx- -2 n))))))))))))))
+                   (macro-if-c-compiled
+                    (let ((rc (##c-code
+                               "int ___fd = ___INT(___ARG2);
+                                fiber_io_fd_state_t *___st = NULL;
+                                if (___ARG1 != ___FAL) {
+                                  fiber_io_reactor_t *___r = (fiber_io_reactor_t *)(uintptr_t)(___CAST(___U64*, ___BODY_AS(___ARG1, ___tU64VECTOR)))[0];
+                                  ___st = fiber_io_fd_state_get(___r, ___fd, 0);
+                                }
+                                ___U8 *___base = ___CAST(___U8*, ___BODY_AS(___ARG3, ___tU8VECTOR));
+                                int ___pos = ___INT(___ARG4), ___end = ___INT(___ARG5), ___rc = 0, ___seen = -1;
+                                while (___pos < ___end) {
+                                  ___seen = ___st ? fiber_io_st_gen_acq(___st, 0) : -1;
+                                  ssize_t ___n;
+                                  do { ___n = read(___fd, ___base + ___pos, (size_t)(___end - ___pos)); } while (___n < 0 && errno == EINTR);
+                                  if (___n > 0) { ___pos += (int)___n; }
+                                  else if (___n == 0) { ___rc = -1; break; }
+                                  else if (errno == EAGAIN || errno == EWOULDBLOCK) { ___rc = ___pos + 1; break; }
+                                  else { ___rc = -2 - errno; break; }
+                                }
+                                if (___rc > 0) {
+                                  ___WORD *___cf = ___BODY_AS(___ARG6, ___tSTRUCTURE);
+                                  if (___EXPECT_FALSE(___ps->mem.satb_active_ != 0)) {
+                                    ___GC_WRITE_BARRIER(___ps, ___ARG6, &___cf[16], ___FIX(___seen));
+                                  }
+                                  ___WORD_STORE_RELAXED(&___cf[16], ___FIX(___seen));
+                                } else if (___rc == -1) {
+                                  ___WORD *___cf = ___BODY_AS(___ARG6, ___tSTRUCTURE);
+                                  if (___EXPECT_FALSE(___ps->mem.satb_active_ != 0)) {
+                                    ___GC_WRITE_BARRIER(___ps, ___ARG6, &___cf[16], ___FIX(___pos));
+                                  }
+                                  ___WORD_STORE_RELAXED(&___cf[16], ___FIX(___pos));
+                                }
+                                ___RESULT = ___FIX(___rc);"
+                               pvec fd u8 pos e cur-ctx)))
+                      (cond
+                        ((fx= rc 0) (fx- e start))
+                        ((fx> rc 0)
+                         (let ((new-pos (fx- rc 1))
+                               (seen-gen (%wctx-picked-n cur-ctx)))
+                           (%wctx-picked-n-set! cur-ctx #f)
+                           (if (%io-wait-fd-edge! sched fd #f seen-gen deadline closed)
+                               (let* ((nctx (%current-wctx))
+                                      (npvec (if pvec pvec (let ((i2 (%sched-io sched))) (if i2 (%ior-ptr-vec i2) #f)))))
+                                 (lp new-pos nctx npvec))
+                               (if (not (fx= (%fxatom-load-acq closed) 0))
+                                   (fx- new-pos start)
+                                   timeout-val))))
+                        ((fx= rc -1)
+                         (let ((new-pos (%wctx-picked-n cur-ctx)))
+                           (%wctx-picked-n-set! cur-ctx #f)
+                           (fx- new-pos start)))
+                        (else
+                         (if (not (fx= (%fxatom-load-acq closed) 0))
+                             (fx- pos start)
+                             (error (string-append who ": read failed") (fx- -2 rc))))))
+                    (let ((n (%io-c-fd-read-exact-gen-nb pvec fd u8 pos e cur-ctx)))
+                      (cond
+                        ((fx> n 0) (lp (fx+ pos n) cur-ctx pvec))
+                        ((fx= n 0) (fx- pos start))
+                        ((fx= n -1)
+                         (let ((seen-gen (%wctx-picked-n cur-ctx)))
+                           (%wctx-picked-n-set! cur-ctx #f)
+                           (if (%io-wait-fd-edge! sched fd #f seen-gen deadline closed)
+                               (let* ((nctx (%current-wctx))
+                                      (npvec (if pvec pvec (let ((i2 (%sched-io sched))) (if i2 (%ior-ptr-vec i2) #f)))))
+                                 (lp pos nctx npvec))
+                               (if (not (fx= (%fxatom-load-acq closed) 0))
+                                   (fx- pos start)
+                                   timeout-val))))
+                        (else
+                         (if (not (fx= (%fxatom-load-acq closed) 0))
+                             (fx- pos start)
+                             (error (string-append who ": read failed") (fx- -2 n)))))))))))))))
 
 (define (%io-stream-write-all! sched fd closed u8 start end timeout-secs timeout-val who stream)
   (if (not (u8vector? u8))
@@ -250,21 +286,63 @@
                     (fx- e start)
                     (if (not (fx= (%fxatom-load-acq closed) 0))
                         (error (string-append who ": stream is closed") stream)
-                        (let ((n (%io-c-fd-write-all-gen-nb pvec fd u8 pos e cur-ctx)))
-                          (cond
-                            ((fx> n 0) (lp (fx+ pos n) cur-ctx pvec))
-                            ((fx= n -1)
-                             (let ((seen-gen (%wctx-picked-n cur-ctx)))
-                               (%wctx-picked-n-set! cur-ctx #f)
-                               (if (%io-wait-fd-edge! sched fd #t seen-gen deadline closed)
-                                   (let* ((nctx (%current-wctx))
-                                          (npvec (if pvec pvec (let ((i2 (%sched-io sched))) (if i2 (%ior-ptr-vec i2) #f)))))
-                                     (lp pos nctx npvec))
-                                   timeout-val)))
-                            ((fx= n 0)
-                             (error (string-append who ": short zero write") stream))
-                            (else
-                             (error (string-append who ": write failed") (fx- -2 n))))))))))))))))
+                        (macro-if-c-compiled
+                         (let ((rc (##c-code
+                                    "int ___fd = ___INT(___ARG2);
+                                     fiber_io_fd_state_t *___st = NULL;
+                                     if (___ARG1 != ___FAL) {
+                                       fiber_io_reactor_t *___r = (fiber_io_reactor_t *)(uintptr_t)(___CAST(___U64*, ___BODY_AS(___ARG1, ___tU64VECTOR)))[0];
+                                       ___st = fiber_io_fd_state_get(___r, ___fd, 0);
+                                     }
+                                     const ___U8 *___base = ___CAST(const ___U8*, ___BODY_AS(___ARG3, ___tU8VECTOR));
+                                     int ___pos = ___INT(___ARG4), ___end = ___INT(___ARG5), ___rc = 0, ___seen = -1;
+                                     while (___pos < ___end) {
+                                       ___seen = ___st ? fiber_io_st_gen_acq(___st, 1) : -1;
+                                       ssize_t ___n = fiber_io_write_raw_nb(___fd, ___base + ___pos, (size_t)(___end - ___pos));
+                                       if (___n > 0) { ___pos += (int)___n; }
+                                       else if (___n == 0) { ___rc = -1; break; }
+                                       else if (errno == EAGAIN || errno == EWOULDBLOCK) { ___rc = ___pos + 1; break; }
+                                       else { ___rc = -2 - errno; break; }
+                                     }
+                                     if (___rc > 0) {
+                                       ___WORD *___cf = ___BODY_AS(___ARG6, ___tSTRUCTURE);
+                                       if (___EXPECT_FALSE(___ps->mem.satb_active_ != 0)) {
+                                         ___GC_WRITE_BARRIER(___ps, ___ARG6, &___cf[16], ___FIX(___seen));
+                                       }
+                                       ___WORD_STORE_RELAXED(&___cf[16], ___FIX(___seen));
+                                     }
+                                     ___RESULT = ___FIX(___rc);"
+                                    pvec fd u8 pos e cur-ctx)))
+                           (cond
+                             ((fx= rc 0) (fx- e start))
+                             ((fx> rc 0)
+                              (let ((new-pos (fx- rc 1))
+                                    (seen-gen (%wctx-picked-n cur-ctx)))
+                                (%wctx-picked-n-set! cur-ctx #f)
+                                (if (%io-wait-fd-edge! sched fd #t seen-gen deadline closed)
+                                    (let* ((nctx (%current-wctx))
+                                           (npvec (if pvec pvec (let ((i2 (%sched-io sched))) (if i2 (%ior-ptr-vec i2) #f)))))
+                                      (lp new-pos nctx npvec))
+                                    timeout-val)))
+                             ((fx= rc -1)
+                              (error (string-append who ": short zero write") stream))
+                             (else
+                              (error (string-append who ": write failed") (fx- -2 rc)))))
+                         (let ((n (%io-c-fd-write-all-gen-nb pvec fd u8 pos e cur-ctx)))
+                           (cond
+                             ((fx> n 0) (lp (fx+ pos n) cur-ctx pvec))
+                             ((fx= n -1)
+                              (let ((seen-gen (%wctx-picked-n cur-ctx)))
+                                (%wctx-picked-n-set! cur-ctx #f)
+                                (if (%io-wait-fd-edge! sched fd #t seen-gen deadline closed)
+                                    (let* ((nctx (%current-wctx))
+                                           (npvec (if pvec pvec (let ((i2 (%sched-io sched))) (if i2 (%ior-ptr-vec i2) #f)))))
+                                      (lp pos nctx npvec))
+                                    timeout-val)))
+                             ((fx= n 0)
+                              (error (string-append who ": short zero write") stream))
+                             (else
+                              (error (string-append who ": write failed") (fx- -2 n)))))))))))))))))
 
 ;; Helper normalizing a list or vector of u8vectors for POSIX readv/writev.
 (define (%io-normalize-u8vecs who bufs)

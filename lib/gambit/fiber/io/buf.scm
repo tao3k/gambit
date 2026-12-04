@@ -601,7 +601,15 @@
                 (if (%io-raw-closed? fdc hc)
                     (error "fiber-buf-flush!: stream is closed" bw))
                 (let* ((buf (%fbw-buf bw))
-                       (first (%io-c-fd-write-nb fd buf 0 len)))
+                       (first (macro-if-c-compiled
+                               (##c-code
+                                "const ___U8 *___buf = ___CAST(const ___U8*, ___BODY_AS(___ARG2, ___tU8VECTOR));
+                                 ssize_t ___n = fiber_io_write_raw_nb(___INT(___ARG1), ___buf, (size_t)___INT(___ARG3));
+                                 if (___n >= 0) ___RESULT = ___FIX((int)___n);
+                                 else if (errno == EAGAIN || errno == EWOULDBLOCK) ___RESULT = ___FIX(-1);
+                                 else ___RESULT = ___FIX(-2 - errno);"
+                                fd buf len)
+                               (%io-c-fd-write-nb fd buf 0 len))))
                   (cond
                     ((fx= first len)
                      (%fbw-len-set! bw 0)

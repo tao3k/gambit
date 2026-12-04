@@ -155,52 +155,131 @@
     dst dst-off str)
    #f))
 
+;; Out-of-line blocking DNS resolution helper (kept noinline to avoid bloating
+;; the monolithic fiber module's hot instruction cache). Handles numeric IPv4
+;; and IPv6 literals directly via POSIX inet_pton(3) before calling getaddrinfo(3).
+(macro-if-c-compiled
+ (c-declare "
+#if defined(__GNUC__) || defined(__clang__)
+static __attribute__((noinline))
+#else
+static
+#endif
+int fiber_resolve_host_raw(const char *host, int fc, char *out, int cap) {
+  if (!host || host[0] == '\\0' || !out || cap < 4) return -1;
+  {
+    struct in_addr a4;
+    if (inet_pton(AF_INET, host, &a4) == 1) {
+      if (fc == 0 || fc == 4) {
+        char ip[INET_ADDRSTRLEN];
+        if (inet_ntop(AF_INET, &a4, ip, sizeof(ip)) != NULL) {
+          int iplen = (int)strlen(ip);
+          int need = iplen + 3;
+          if (need <= cap) {
+            out[0] = '4';
+            out[1] = ':';
+            memcpy(out + 2, ip, (size_t)iplen);
+            out[2 + iplen] = '\\n';
+            return need;
+          }
+          return 0;
+        }
+      }
+    }
+    struct in6_addr a6;
+    if (inet_pton(AF_INET6, host, &a6) == 1) {
+      if (fc == 0 || fc == 6) {
+        char ip[INET6_ADDRSTRLEN];
+        if (inet_ntop(AF_INET6, &a6, ip, sizeof(ip)) != NULL) {
+          int iplen = (int)strlen(ip);
+          int need = iplen + 3;
+          if (need <= cap) {
+            out[0] = '6';
+            out[1] = ':';
+            memcpy(out + 2, ip, (size_t)iplen);
+            out[2 + iplen] = '\\n';
+            return need;
+          }
+          return 0;
+        }
+      }
+    }
+  }
+  struct addrinfo hints;
+  memset(&hints, 0, sizeof(hints));
+  hints.ai_family = (fc == 4) ? AF_INET : ((fc == 6) ? AF_INET6 : AF_UNSPEC);
+  hints.ai_socktype = SOCK_STREAM;
+  struct addrinfo *res = NULL;
+  int rc = getaddrinfo(host, NULL, &hints, &res);
+  if (rc != 0) return -1;
+  int pos = 0;
+  for (struct addrinfo *p = res; p != NULL; p = p->ai_next) {
+    char ip[INET6_ADDRSTRLEN];
+    int af = 0;
+    if (p->ai_family == AF_INET) {
+      const struct sockaddr_in *s4 = (const struct sockaddr_in *)p->ai_addr;
+      if (inet_ntop(AF_INET, &s4->sin_addr, ip, sizeof(ip)) != NULL) af = 4;
+    } else if (p->ai_family == AF_INET6) {
+      const struct sockaddr_in6 *s6 = (const struct sockaddr_in6 *)p->ai_addr;
+      if (inet_ntop(AF_INET6, &s6->sin6_addr, ip, sizeof(ip)) != NULL) af = 6;
+    }
+    if (af != 0) {
+      int iplen = (int)strlen(ip);
+      int need = iplen + 3;
+      if (pos + need <= cap) {
+        out[pos++] = (af == 6) ? '6' : '4';
+        out[pos++] = ':';
+        memcpy(out + pos, ip, (size_t)iplen);
+        pos += iplen;
+        out[pos++] = '\\n';
+      }
+    }
+  }
+  freeaddrinfo(res);
+  return pos;
+}
+")
+ (begin))
+
 ;; Blocking DNS resolution helper (intended to run inside `fiber-spawn-blocking`).
 ;; family-code: 0=AF_UNSPEC, 4=AF_INET, 6=AF_INET6.
 ;; Writes newline-separated entries `4:<ip>` / `6:<ip>` into `out-u8`; returns byte length >= 0 or < 0 on error.
 (define (%io-c-resolve-host-blocking host family-code out-u8)
   (macro-if-c-compiled
-   (##c-code
-    "const char *___host = ___CAST(const char*, ___BODY_AS(___ARG1, ___tU8VECTOR));
-     int ___fc = ___INT(___ARG2);
-     char *___out = ___CAST(char*, ___BODY_AS(___ARG3, ___tU8VECTOR));
-     int ___cap = (int)(___U8VECTORLENGTH(___ARG3) >> ___TB);
-     struct addrinfo ___hints;
-     memset(&___hints, 0, sizeof(___hints));
-     ___hints.ai_family = (___fc == 4) ? AF_INET : ((___fc == 6) ? AF_INET6 : AF_UNSPEC);
-     ___hints.ai_socktype = SOCK_STREAM;
-     struct addrinfo *___res = NULL;
-     int ___rc = getaddrinfo(___host, NULL, &___hints, &___res);
-     if (___rc != 0) {
-       ___RESULT = ___FIX(-1);
-     } else {
-       int ___pos = 0;
-       for (struct addrinfo *___p = ___res; ___p != NULL; ___p = ___p->ai_next) {
-         char ___ip[INET6_ADDRSTRLEN];
-         int ___af = 0;
-         if (___p->ai_family == AF_INET) {
-           const struct sockaddr_in *___s4 = (const struct sockaddr_in *)___p->ai_addr;
-           if (inet_ntop(AF_INET, &___s4->sin_addr, ___ip, sizeof(___ip)) != NULL) ___af = 4;
-         } else if (___p->ai_family == AF_INET6) {
-           const struct sockaddr_in6 *___s6 = (const struct sockaddr_in6 *)___p->ai_addr;
-           if (inet_ntop(AF_INET6, &___s6->sin6_addr, ___ip, sizeof(___ip)) != NULL) ___af = 6;
-         }
-         if (___af != 0) {
-           int ___iplen = (int)strlen(___ip);
-           int ___need = ___iplen + 3;
-           if (___pos + ___need <= ___cap) {
-             ___out[___pos++] = (___af == 6) ? '6' : '4';
-             ___out[___pos++] = ':';
-             memcpy(___out + ___pos, ___ip, (size_t)___iplen);
-             ___pos += ___iplen;
-             ___out[___pos++] = '\\n';
-           }
-         }
-       }
-       freeaddrinfo(___res);
-       ___RESULT = ___FIX(___pos);
-     }"
-    (%io-string->c-u8 host) family-code out-u8)
+   (let ((hlen (string-length host)))
+     (if (fx< hlen 256)
+         (let ((rc (##c-code
+                    "___WORD ___hlen = ___INT(___STRINGLENGTH(___ARG1));
+                     char ___hbuf[256];
+                     int ___ascii = 1;
+                     for (___WORD ___i = 0; ___i < ___hlen; ___i++) {
+                       ___WORD ___ch = ___ORD(___STRINGREF(___ARG1, ___FIX(___i)));
+                       if (___ch == 0 || ___ch >= 128) { ___ascii = 0; break; }
+                       ___hbuf[___i] = (char)___ch;
+                     }
+                     ___hbuf[___hlen] = '\\0';
+                     if (!___ascii) {
+                       ___RESULT = ___FIX(-2);
+                     } else {
+                       char *___out = ___CAST(char*, ___BODY_AS(___ARG3, ___tU8VECTOR));
+                       int ___cap = (int)(___U8VECTORLENGTH(___ARG3) >> ___TB);
+                       ___RESULT = ___FIX(fiber_resolve_host_raw(___hbuf, ___INT(___ARG2), ___out, ___cap));
+                     }"
+                    host family-code out-u8)))
+           (if (fx= rc -2)
+               (##c-code
+                "const char *___host = ___CAST(const char*, ___BODY_AS(___ARG1, ___tU8VECTOR));
+                 char *___out = ___CAST(char*, ___BODY_AS(___ARG3, ___tU8VECTOR));
+                 int ___cap = (int)(___U8VECTORLENGTH(___ARG3) >> ___TB);
+                 ___RESULT = ___FIX(fiber_resolve_host_raw(___host, ___INT(___ARG2), ___out, ___cap));"
+                (%io-string->c-u8 host) family-code out-u8)
+               rc))
+         (##c-code
+          "const char *___host = ___CAST(const char*, ___BODY_AS(___ARG1, ___tU8VECTOR));
+           char *___out = ___CAST(char*, ___BODY_AS(___ARG3, ___tU8VECTOR));
+           int ___cap = (int)(___U8VECTORLENGTH(___ARG3) >> ___TB);
+           ___RESULT = ___FIX(fiber_resolve_host_raw(___host, ___INT(___ARG2), ___out, ___cap));"
+          (%io-string->c-u8 host) family-code out-u8)))
    -1))
 
 ;; Spawn child process with piped stdin/stdout/stderr from NUL-delimited packed argv u8vector.

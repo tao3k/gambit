@@ -309,10 +309,18 @@
       ;; 13c. Non-blocking DNS resolution (offloaded via fiber-spawn-blocking)
       (let ((v4s (fiber-resolve-host! "localhost" 'ipv4 5.0 'to))
             (v6s (fiber-resolve-host! "localhost" 'ipv6 5.0 'to))
-            (any-s (fiber-resolve-host! "localhost" 'any 5.0 'to)))
+            (any-s (fiber-resolve-host! "localhost" 'any 5.0 'to))
+            (num4 (fiber-resolve-host! "127.0.0.1" 'any 5.0 'to))
+            (num4-only (fiber-resolve-host! "127.0.0.1" 'ipv4 5.0 'to))
+            (num6 (fiber-resolve-host! "::1" 'any 5.0 'to))
+            (num6-only (fiber-resolve-host! "::1" 'ipv6 5.0 'to)))
         (test-equal #t (and (pair? v4s) (member '("127.0.0.1" . ipv4) v4s) #t))
         (test-equal #t (and (pair? v6s) (member '("::1" . ipv6) v6s) #t))
-        (test-equal #t (pair? any-s)))
+        (test-equal #t (pair? any-s))
+        (test-equal '(("127.0.0.1" . ipv4)) num4)
+        (test-equal '(("127.0.0.1" . ipv4)) num4-only)
+        (test-equal '(("::1" . ipv6)) num6)
+        (test-equal '(("::1" . ipv6)) num6-only))
 
       ;; 13d. Async posix_spawn subprocess with piped fiber-fd-stream stdio,
       ;;      fiber-buf-reader/writer composition, exit code, stderr, and ABA-safe kill!
