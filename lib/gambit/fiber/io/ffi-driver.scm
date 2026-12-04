@@ -64,6 +64,15 @@
     ptr-vec fd mask)
    0))
 
+(define (%io-c-arm-connect-einprogress! ptr-vec fd)
+  (macro-if-c-compiled
+   (##c-code
+    "fiber_io_reactor_t *___r = (fiber_io_reactor_t *)(uintptr_t)(___CAST(___U64*, ___BODY_AS(___ARG1, ___tU64VECTOR)))[0];
+     int ___rc = fiber_io_reactor_arm_connect_einprogress(___r, ___INT(___ARG2));
+     ___RESULT = ___FIX(___rc);"
+    ptr-vec fd)
+   3))
+
 (define (%io-c-disarm! ptr-vec fd)
   (macro-if-c-compiled
    (##c-code

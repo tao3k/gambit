@@ -63,7 +63,7 @@
          (bport (s32vector-ref res 1)))
     (if (fx< fd 0)
         (error "fiber-udp-bind: failed to bind UDP socket" host port))
-    (%io-prearm-fd-mask! sched fd 3)
+    (%io-prearm-fd-mask! sched fd 1)
     (%make-fiber-udp-socket fd bport sched (%make-fxatom 0) (vector #f))))
 
 (define (fiber-udp-socket-port sock)

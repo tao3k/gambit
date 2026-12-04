@@ -19,6 +19,7 @@
               (rf #f)
               (wf #f)
               (rsf #f)
+              (wsf #f)
               (woken-fk '())
               (woken-sel '()))
           (%io-fd-lock! ior fd)
@@ -31,6 +32,7 @@
                   (let ((f0 (%vec-slot-xchg-seq! slot 6 #f))
                         (f1 (%vec-slot-xchg-seq! slot 7 #f))
                         (sf0 (%vec-slot-xchg-seq! slot 8 #f))
+                        (sf1 (%vec-slot-xchg-seq! slot 9 #f))
                         (rw (vector-ref slot 0))
                         (ww (vector-ref slot 1))
                         (rs (vector-ref slot 2))
@@ -42,6 +44,7 @@
                     (set! rf f0)
                     (set! wf f1)
                     (set! rsf sf0)
+                    (set! wsf sf1)
                     (set! woken-fk (%drain-mixed-waiters! rw woken-fk))
                     (set! woken-fk (%drain-mixed-waiters! ww woken-fk))
                     (set! woken-sel (append rs ws)))
@@ -53,6 +56,7 @@
           (if rf (begin (%fk-val-set! rf #f) (%wake-fk! rf)))
           (if wf (begin (%fk-val-set! wf #f) (%wake-fk! wf)))
           (if rsf (%ch-sel-wake-entry! rsf))
+          (if wsf (%ch-sel-wake-entry! wsf))
           (if (pair? woken-fk) (%wake-waiter-list! woken-fk #f))
           (if (pair? woken-sel) (%wake-select-list! woken-sel)))
         (%io-c-fd-close! fd))))
@@ -68,6 +72,7 @@
               (rf #f)
               (wf #f)
               (rsf #f)
+              (wsf #f)
               (woken-fk '())
               (woken-sel '()))
           (%io-fd-lock! ior fd)
@@ -94,9 +99,11 @@
                                     (set! woken-sel (append rs woken-sel))))))
                         (if (not (fx= (fxand how-mask 2) 0))
                             (let ((f1 (%vec-slot-xchg-seq! slot 7 #f))
+                                  (sf1 (%vec-slot-xchg-seq! slot 9 #f))
                                   (ww (vector-ref slot 1))
                                   (ws (vector-ref slot 3)))
                               (if f1 (set! wf f1))
+                              (if sf1 (set! wsf sf1))
                               (if (pair? ww)
                                   (begin
                                     (%vec-slot-store-seq! slot 1 '())
@@ -109,6 +116,7 @@
           (if rf (begin (%fk-val-set! rf #t) (%wake-fk! rf)))
           (if wf (begin (%fk-val-set! wf #t) (%wake-fk! wf)))
           (if rsf (%ch-sel-wake-entry! rsf))
+          (if wsf (%ch-sel-wake-entry! wsf))
           (if (pair? woken-fk) (%wake-waiter-list! woken-fk #t))
           (if (pair? woken-sel) (%wake-select-list! woken-sel))
           (if (fx< rc 0)
@@ -162,33 +170,34 @@
                       (%vec-fx-store-seq! slot 5 new-mask)
                       (%io-c-set-armed! pvec fd new-mask)))
                 (set! ok? #f))
-              (if (and (not write?) (not (%vec-slot-cas-seq! slot 8 #f entry)))
-                  (let ((g (%io-c-publish-waiter-and-gen! pvec fd #f)))
-                    (if (fx= g seen-gen)
-                        (set! ok? #t)
-                        (begin
-                          (%vec-slot-cas-seq! slot 8 entry #f)
-                          (set! ok? #f))))
-                  (begin
-                    (%vec-slot-store-seq! slot idx (cons entry (vector-ref slot idx)))
+              (let ((fast-sel-idx (if write? 9 8)))
+                (if (not (%vec-slot-cas-seq! slot fast-sel-idx #f entry))
                     (let ((g (%io-c-publish-waiter-and-gen! pvec fd write?)))
                       (if (fx= g seen-gen)
                           (set! ok? #t)
                           (begin
-                            (%io-list-remove! slot idx entry)
-                            (set! ok? #f)))))))))
+                            (%vec-slot-cas-seq! slot fast-sel-idx entry #f)
+                            (set! ok? #f))))
+                    (begin
+                      (%vec-slot-store-seq! slot idx (cons entry (vector-ref slot idx)))
+                      (let ((g (%io-c-publish-waiter-and-gen! pvec fd write?)))
+                        (if (fx= g seen-gen)
+                            (set! ok? #t)
+                            (begin
+                              (%io-list-remove! slot idx entry)
+                              (set! ok? #f))))))))))
     (%io-fd-unlock! ior fd)
     ok?))
 
 (define (%io-sel-unregister! sched fd write? entry)
   (let ((ior (%sched-io sched)))
     (if ior
-        (let ((idx (if write? 3 2)))
+        (let ((idx (if write? 3 2))
+              (fast-sel-idx (if write? 9 8)))
           (%io-fd-lock! ior fd)
           (let ((slot (%io-find-slot-locked ior fd)))
             (if slot
-                (if (not (and (not write?)
-                              (eq? (%vec-slot-cas-seq! slot 8 entry #f) entry)))
+                (if (not (eq? (%vec-slot-cas-seq! slot fast-sel-idx entry #f) entry))
                     (%io-list-remove! slot idx entry))))
           (%io-fd-unlock! ior fd)))))
 
@@ -685,6 +694,7 @@
          (seen-gen (vector-ref info 2))
          (deadline (vector-ref info 3))
          (closed-atom (vector-ref info 4))
+         (oneshot? (and (fx> (vector-length info) 5) (vector-ref info 5)))
          (idx (if write? 1 0))
          (mask (if write? 2 1))
          (pvec (%ior-ptr-vec ior))
@@ -698,7 +708,7 @@
         (set! action 2)
         (let* ((slot (%io-get-slot-locked! ior fd))
                (armed (vector-ref slot 5)))
-          (if (fx= (fxand armed mask) 0)
+          (if (and (not oneshot?) (fx= (fxand armed mask) 0))
               (let* ((new-mask (fxior armed mask))
                      (rc (%io-c-arm-edge! pvec fd new-mask)))
                 (if (fx< rc 0)
@@ -747,6 +757,73 @@
   (let ((ctx (%current-wctx)))
     (##continuation-graft-no-winding
      (%wctx-sched-k ctx) %io-park-edge-timeout-on-sched! ctx raw-k info)))
+
+;; One-shot EINPROGRESS connect write waiter: parks on slot[7]/slot[1] with
+;; Dekker check against `seen-w` without promoting persistent EVFILT_WRITE so
+;; post-connect RPC sockets remain read-only armed on kqueue.
+(define (%io-park-connect-on-sched! ctx raw-k info)
+  (let* ((ior (%sched-io (%wctx-sched ctx)))
+         (fd (vector-ref info 0))
+         (seen-w (vector-ref info 1))
+         (pvec (%ior-ptr-vec ior))
+         (action 0)) ;; 0=parked, 1=ready(#t)
+    (if (fx> (%wctx-nursery-batch ctx) 0) (%nursery-flush! ctx))
+    (%io-fd-lock! ior fd)
+    (let ((slot (%io-find-slot-locked ior fd)))
+      (if (not slot)
+          (set! action 1)
+          (let* ((tc (%get-tc))
+                 (fk (%alloc-fk! ctx raw-k tc #f)))
+            (if tc (%set-tc! #f))
+            (if (not (%vec-slot-cas-seq! slot 7 #f fk))
+                (let ((g (%io-c-publish-waiter-and-gen! pvec fd #t)))
+                  (if (not (fx= g seen-w))
+                      (if (eq? (%vec-slot-cas-seq! slot 7 fk #f) fk)
+                          (begin
+                            (if tc (%set-tc! tc))
+                            (%free-fk! ctx fk)
+                            (set! action 1)))))
+                (begin
+                  (%vec-slot-store-seq! slot 1 (cons fk (vector-ref slot 1)))
+                  (let ((g (%io-c-publish-waiter-and-gen! pvec fd #t)))
+                    (if (not (fx= g seen-w))
+                        (begin
+                          (%io-list-remove! slot 1 fk)
+                          (if tc (%set-tc! tc))
+                          (%free-fk! ctx fk)
+                          (set! action 1)))))))))
+    (%io-fd-unlock! ior fd)
+    (if (fx= action 1)
+        (%return-oneshot! raw-k #t)
+        (%sched-switch-next! ctx))))
+
+(define (%io-park-connect-cont! raw-k info)
+  (let ((ctx (%current-wctx)))
+    (##continuation-graft-no-winding
+     (%wctx-sched-k ctx) %io-park-connect-on-sched! ctx raw-k info)))
+
+(define (%io-wait-connect-write! sched fd seen-w deadline)
+  (if (fx< seen-w 0)
+      #f
+      (let* ((ior (%sched-ensure-io-reactor! sched))
+             (pvec (%ior-ptr-vec ior)))
+        (if (not (fx= (%io-c-get-gen-seq pvec fd #t) seen-w))
+            #t
+            (if (fx>= (%io-c-peek-gen-acq pvec fd #t) 0)
+                (%io-wait-fd-edge! sched fd #t seen-w deadline)
+                (if deadline
+                    (if (if (fixnum? deadline)
+                            (fx<= (fx- deadline (%timer-now-us)) 0)
+                            (<= (- deadline (real-time)) 0.0))
+                        #f
+                        (eq? (##continuation-capture
+                              %io-park-edge-timeout-cont!
+                              ior (vector fd #t seen-w deadline #f #t))
+                             #t))
+                    (eq? (##continuation-capture
+                          %io-park-connect-cont!
+                          (vector fd seen-w))
+                         #t)))))))
 
 ;; Park current fiber using persistent edge-triggered EV_CLEAR / EPOLLET with
 ;; monotonic readiness epoch `seen-gen` snapshotted before the EAGAIN syscall.

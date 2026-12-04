@@ -17,8 +17,8 @@
 ;; Must match FIBER_IO_EVENT_BATCH in io/c-driver.scm.
 (define %IO-EVENT-BATCH 128)
 
-;; Per-fd waiter slot (9 fields; lock, readiness epochs & waiter bits live in C FD slab):
-;;   #(r-waiters w-waiters r-sels w-sels closed? armed-mask r-fast w-fast r-sel-fast)
+;; Per-fd waiter slot (10 fields; lock, readiness epochs & waiter bits live in C FD slab):
+;;   #(r-waiters w-waiters r-sels w-sels closed? armed-mask r-fast w-fast r-sel-fast w-sel-fast)
 (define-type %io-reactor
   id: 8B1F3A70-9C24-4D6B-A5E1-F1B000000031
   constructor: %make-io-reactor
@@ -83,7 +83,7 @@
            (slot (##vector-ref chunk off)))
       (if slot
           slot
-          (let ((ns (vector '() '() '() '() #f 0 #f #f #f)))
+          (let ((ns (vector '() '() '() '() #f 0 #f #f #f #f)))
             (%io-c-ensure-fd-state! (%ior-ptr-vec ior) fd)
             (%vec-slot-store-seq! chunk off ns)
             ns)))))
@@ -100,6 +100,7 @@
 (define (%io-slot-has-waiters? slot write?)
   (if write?
       (or (vector-ref slot 7)
+          (vector-ref slot 9)
           (pair? (vector-ref slot 1))
           (pair? (vector-ref slot 3)))
       (or (vector-ref slot 6)
@@ -131,27 +132,28 @@
                   (%io-c-set-armed! pvec fd new-mask))))))
     (%io-fd-unlock! ior fd)))
 
+;; Pre-arm connected TCP/Unix sockets READ-ONLY (mask=1): eliminates spurious
+;; EVFILT_WRITE wakeups on every RPC ACK while preserving lazy write promotion
+;; (armed: 1 -> 3) on the first bulk write EAGAIN.
 (define (%io-prearm-tcp-fd! sched fd)
-  (%io-prearm-fd-mask! sched fd 3))
+  (%io-prearm-fd-mask! sched fd 1))
 
-;; Pre-arm persistent EV_CLEAR / EPOLLET (mask=3) and return the pre-arm w_gen
-;; epoch snapshotted BEFORE the kernel arm syscall so EINPROGRESS connects park
-;; once with zero-syscall edge Dekker and never re-arm after handshake.
+;; Arm EINPROGRESS connect in one syscall (read persistent + write one-shot on
+;; kqueue, returning persistent mask 1; edge mask 3 on epoll) and return the
+;; pre-arm w_gen epoch snapshotted BEFORE the kernel arm syscall (or -1 on error).
 (define (%io-prearm-tcp-fd-gen! sched fd)
   (let* ((ior (%sched-ensure-io-reactor! sched))
          (pvec (%ior-ptr-vec ior))
          (seen-w 0))
     (%io-fd-lock! ior fd)
-    (let* ((slot (%io-get-slot-locked! ior fd))
-           (armed (vector-ref slot 5)))
+    (let ((slot (%io-get-slot-locked! ior fd)))
       (set! seen-w (%io-c-get-gen-seq pvec fd #t))
-      (if (not (fx= (fxand armed 3) 3))
-          (let* ((new-mask (fxior armed 3))
-                 (rc (%io-c-arm-edge! pvec fd new-mask)))
-            (if (fx>= rc 0)
-                (begin
-                  (%vec-fx-store-seq! slot 5 new-mask)
-                  (%io-c-set-armed! pvec fd new-mask))))))
+      (let ((armed-out (%io-c-arm-connect-einprogress! pvec fd)))
+        (if (fx> armed-out 0)
+            (begin
+              (%vec-fx-store-seq! slot 5 armed-out)
+              (%io-c-set-armed! pvec fd armed-out))
+            (set! seen-w -1))))
     (%io-fd-unlock! ior fd)
     seen-w))
 
@@ -186,6 +188,7 @@
          ___SCMOBJ ___rf = (___mask & 1) ? ___gc_atomic_slot_load(&___sf[6], 1) : ___FAL;
          ___SCMOBJ ___wf = (___mask & 2) ? ___gc_atomic_slot_load(&___sf[7], 1) : ___FAL;
          ___SCMOBJ ___rsf = (___mask & 1) ? ___gc_atomic_slot_load(&___sf[8], 1) : ___FAL;
+         ___SCMOBJ ___wsf = (___mask & 2) ? ___gc_atomic_slot_load(&___sf[9], 1) : ___FAL;
          ___SCMOBJ ___sched = ___ctx_f[1];
          if (!___slow) {
            if (___rf != ___FAL && ___BODY_AS(___rf, ___tSTRUCTURE)[5] != ___sched) ___slow = 1;
@@ -198,13 +201,21 @@
                if (___rfk == ___FAL || ___BODY_AS(___rfk, ___tSTRUCTURE)[5] != ___sched) ___slow = 1;
              }
            }
+           if (___wsf != ___FAL) {
+             if (!___PAIRP(___wsf)) {
+               ___slow = 1;
+             } else {
+               ___SCMOBJ ___wfk = ___CDR(___wsf);
+               if (___wfk == ___FAL || ___BODY_AS(___wfk, ___tSTRUCTURE)[5] != ___sched) ___slow = 1;
+             }
+           }
          }
          ___WORD *___dq_f = ___BODY_AS(___ctx_f[3], ___tSTRUCTURE);
          ___VOLATILE ___WORD *___dh_p = ___CAST(___VOLATILE ___WORD*, ___BODY_AS(___dq_f[2], ___tVECTOR));
          ___VOLATILE ___WORD *___dt_p = ___CAST(___VOLATILE ___WORD*, ___BODY_AS(___dq_f[3], ___tVECTOR));
          ___WORD ___dt = ___INT(___atomic_word_load(___dt_p, 0));
          ___WORD ___dh = ___INT(___atomic_word_load(___dh_p, 1));
-         if (!___slow && (___dt - ___dh) >= 4093) ___slow = 1;
+         if (!___slow && (___dt - ___dh) >= 4092) ___slow = 1;
          if (___slow) {
            ___RESULT = ___FIX(-1);
          } else {
@@ -223,6 +234,11 @@
              ___SCMOBJ ___p = ___gc_atomic_slot_cas(___ps, ___slot, &___sf[8], ___rsf, ___FAL, 4,
                                                     ___EXT(___gc_write_barrier_slow), ___EXT(___gc_satb_barrier_val));
              if (___p != ___rsf) ___rsf = ___FAL;
+           }
+           if (___wsf != ___FAL) {
+             ___SCMOBJ ___p = ___gc_atomic_slot_cas(___ps, ___slot, &___sf[9], ___wsf, ___FAL, 4,
+                                                    ___EXT(___gc_write_barrier_slow), ___EXT(___gc_satb_barrier_val));
+             if (___p != ___wsf) ___wsf = ___FAL;
            }
            ___SCMOBJ ___rsf_wfk = ___FAL;
            if (___rsf != ___FAL) {
@@ -243,17 +259,37 @@
                }
              }
            }
+           ___SCMOBJ ___wsf_wfk = ___FAL;
+           if (___wsf != ___FAL) {
+             ___VOLATILE ___WORD *___st_p = ___CAST(___VOLATILE ___WORD*, ___BODY_AS(___CAR(___wsf), ___tVECTOR));
+             for (int ___try = 0; ___try < 4; ___try++) {
+               ___WORD ___cur = ___INT(___atomic_word_load(___st_p, 4));
+               if (___cur == 1) {
+                 if (___atomic_word_cas(___st_p, ___FIX(1), ___FIX(2), 4) == ___FIX(1)) {
+                   ___wsf_wfk = ___CDR(___wsf);
+                   break;
+                 }
+               } else if (___cur == 0) {
+                 if (___atomic_word_cas(___st_p, ___FIX(0), ___FIX(3), 4) == ___FIX(0)) {
+                   break;
+                 }
+               } else {
+                 break;
+               }
+             }
+           }
            ___WORD ___woken = 0;
-           ___SCMOBJ ___fks[3];
+           ___SCMOBJ ___fks[4];
            ___fks[0] = ___rf;
            ___fks[1] = ___wf;
            ___fks[2] = ___rsf_wfk;
+           ___fks[3] = ___wsf_wfk;
            ___SCMOBJ ___buf  = ___dq_f[1];
            ___SCMOBJ ___nbuf = ___dq_f[4];
            ___WORD *___buf_p  = ___BODY_AS(___buf, ___tVECTOR);
            ___WORD *___nbuf_p = ___BODY_AS(___nbuf, ___tVECTOR);
            int ___k;
-           for (___k = 0; ___k < 3; ___k++) {
+           for (___k = 0; ___k < 4; ___k++) {
              ___SCMOBJ ___fk = ___fks[___k];
              if (___fk == ___FAL) continue;
              ___WORD *___fk_f = ___BODY_AS(___fk, ___tSTRUCTURE);
@@ -299,6 +335,7 @@
         (let ((rf #f)
               (wf #f)
               (rsf #f)
+              (wsf #f)
               (woken-fk '())
               (woken-sel '()))
           (%io-fd-lock! ior fd)
@@ -322,9 +359,11 @@
                               (set! woken-sel (append rs woken-sel))))))
                   (if (not (fx= (fxand mask 2) 0))
                       (let ((f1 (%vec-slot-xchg-seq! slot 7 #f))
+                            (sf1 (%vec-slot-xchg-seq! slot 9 #f))
                             (ww (vector-ref slot 1))
                             (ws (vector-ref slot 3)))
                         (if f1 (set! wf f1))
+                        (if sf1 (set! wsf sf1))
                         (if (pair? ww)
                             (begin
                               (%vec-slot-store-seq! slot 1 '())
@@ -344,6 +383,7 @@
                   (%fk-val-set! wf #t)
                   (set! woken (fx+ woken (%wake-fk-quiet! ctx wf)))))
             (if rsf (%ch-sel-wake-entry! rsf))
+            (if wsf (%ch-sel-wake-entry! wsf))
             (if (pair? woken-fk) (%wake-waiter-list! woken-fk #t))
             (if (pair? woken-sel) (%wake-select-list! woken-sel))
             woken)))))
@@ -397,6 +437,7 @@ static inline ___WORD fiber_io_dispatch_batch_inline(___processor_state ___ps,
     ___SCMOBJ ___rf = (___mask & 1) ? ___gc_atomic_slot_load(&___sf[6], 1) : ___FAL;
     ___SCMOBJ ___wf = (___mask & 2) ? ___gc_atomic_slot_load(&___sf[7], 1) : ___FAL;
     ___SCMOBJ ___rsf = (___mask & 1) ? ___gc_atomic_slot_load(&___sf[8], 1) : ___FAL;
+    ___SCMOBJ ___wsf = (___mask & 2) ? ___gc_atomic_slot_load(&___sf[9], 1) : ___FAL;
     if (!___slow) {
       if (___rf != ___FAL && ___BODY_AS(___rf, ___tSTRUCTURE)[5] != ___sched) ___slow = 1;
       if (___wf != ___FAL && ___BODY_AS(___wf, ___tSTRUCTURE)[5] != ___sched) ___slow = 1;
@@ -408,10 +449,18 @@ static inline ___WORD fiber_io_dispatch_batch_inline(___processor_state ___ps,
           if (___rfk == ___FAL || ___BODY_AS(___rfk, ___tSTRUCTURE)[5] != ___sched) ___slow = 1;
         }
       }
+      if (___wsf != ___FAL) {
+        if (!___PAIRP(___wsf)) {
+          ___slow = 1;
+        } else {
+          ___SCMOBJ ___wfk = ___CDR(___wsf);
+          if (___wfk == ___FAL || ___BODY_AS(___wfk, ___tSTRUCTURE)[5] != ___sched) ___slow = 1;
+        }
+      }
     }
-    if (!___slow && (___rf != ___FAL || ___wf != ___FAL || ___rsf != ___FAL)) {
+    if (!___slow && (___rf != ___FAL || ___wf != ___FAL || ___rsf != ___FAL || ___wsf != ___FAL)) {
       ___WORD ___dh = ___INT(___atomic_word_load(___dh_p, 1));
-      if ((___dt - ___dh) >= 4093) ___slow = 1;
+      if ((___dt - ___dh) >= 4092) ___slow = 1;
     }
     if (___slow) {
       ___b[___slow_n] = (___S32)___fd;
@@ -435,6 +484,11 @@ static inline ___WORD fiber_io_dispatch_batch_inline(___processor_state ___ps,
                                              ___EXT(___gc_write_barrier_slow), ___EXT(___gc_satb_barrier_val));
       if (___p != ___rsf) { ___rsf = ___FAL; if (___p != ___FAL) ___retry_slow = 1; }
     }
+    if (___wsf != ___FAL) {
+      ___SCMOBJ ___p = ___gc_atomic_slot_cas(___ps, ___slot, &___sf[9], ___wsf, ___FAL, 4,
+                                             ___EXT(___gc_write_barrier_slow), ___EXT(___gc_satb_barrier_val));
+      if (___p != ___wsf) { ___wsf = ___FAL; if (___p != ___FAL) ___retry_slow = 1; }
+    }
     if (___retry_slow) {
       ___b[___slow_n] = (___S32)___fd;
       ___b[___slow_n + FIBER_IO_EVENT_BATCH] = (___S32)___mask;
@@ -457,9 +511,26 @@ static inline ___WORD fiber_io_dispatch_batch_inline(___processor_state ___ps,
         }
       }
     }
-    ___SCMOBJ ___fks[3];
-    ___fks[0] = ___rf; ___fks[1] = ___wf; ___fks[2] = ___rsf_wfk;
-    for (int ___k = 0; ___k < 3; ___k++) {
+    ___SCMOBJ ___wsf_wfk = ___FAL;
+    if (___wsf != ___FAL) {
+      ___VOLATILE ___WORD *___st_p = ___CAST(___VOLATILE ___WORD*, ___BODY_AS(___CAR(___wsf), ___tVECTOR));
+      for (int ___try = 0; ___try < 4; ___try++) {
+        ___WORD ___cur = ___INT(___atomic_word_load(___st_p, 4));
+        if (___cur == 1) {
+          if (___atomic_word_cas(___st_p, ___FIX(1), ___FIX(2), 4) == ___FIX(1)) {
+            ___wsf_wfk = ___CDR(___wsf);
+            break;
+          }
+        } else if (___cur == 0) {
+          if (___atomic_word_cas(___st_p, ___FIX(0), ___FIX(3), 4) == ___FIX(0)) break;
+        } else {
+          break;
+        }
+      }
+    }
+    ___SCMOBJ ___fks[4];
+    ___fks[0] = ___rf; ___fks[1] = ___wf; ___fks[2] = ___rsf_wfk; ___fks[3] = ___wsf_wfk;
+    for (int ___k = 0; ___k < 4; ___k++) {
       ___SCMOBJ ___fk = ___fks[___k];
       if (___fk == ___FAL) continue;
       ___WORD *___fk_f = ___BODY_AS(___fk, ___tSTRUCTURE);

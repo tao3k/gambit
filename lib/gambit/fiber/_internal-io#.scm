@@ -14,6 +14,7 @@
   %io-c-wake!
   %io-c-arm!
   %io-c-arm-edge!
+  %io-c-arm-connect-einprogress!
   %io-c-disarm!
   %io-c-wait-driver-ffi!
   %io-c-driver-free?
@@ -124,6 +125,9 @@
   %io-park-edge-and-pop-c!
   %io-park-edge-cont!
   %io-park-edge-timeout-cont!
+  %io-park-connect-on-sched!
+  %io-park-connect-cont!
+  %io-wait-connect-write!
   %io-wait-fd-edge!
   %io-wait-2fd-edge!
   %io-wait-fd!

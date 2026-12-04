@@ -125,7 +125,7 @@
        (%make-fiber-unix-stream fd sched (%make-fxatom 0)))
       (else
        (let ((seen-w (%io-prearm-tcp-fd-gen! sched fd)))
-         (if (%io-wait-fd-edge! sched fd #t seen-w deadline)
+         (if (%io-wait-connect-write! sched fd seen-w deadline)
              (let ((err (%io-c-fd-so-error fd)))
                (if (fx= err 0)
                    (%make-fiber-unix-stream fd sched (%make-fxatom 0))

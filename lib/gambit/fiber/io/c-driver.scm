@@ -240,7 +240,7 @@ static fiber_io_reactor_t *fiber_io_reactor_create(fiber_os_parker_t *parker, in
   if (!r) return NULL;
   /* Cap at 2 shards (paired with pair-aware (fd>>1)%ns sharding, exact
    * per-shard armed_count gating, and non-suppressing uncovered handoff):
-   * preserves large kevent batches while avoiding E-core kqueue fragmentation. */
+   * avoids single-kqueue preemption stalls while preserving large batches. */
   int ns = (num_workers >= 4) ? 2 : 1;
 #ifdef FIBER_IO_POLL
   ns = 1;
@@ -582,12 +582,6 @@ static int fiber_io_reactor_arm_edge(fiber_io_reactor_t *r, int fd, int mask) {
     prev_armed = __atomic_fetch_add(&sh->armed_count, 1, __ATOMIC_SEQ_CST);
     newly_counted = 1;
   }
-#ifdef SO_NOSIGPIPE
-  if (newly_counted) {
-    int one = 1;
-    (void)setsockopt(fd, SOL_SOCKET, SO_NOSIGPIPE, &one, sizeof(one));
-  }
-#endif
   int pfd = sh->poll_fd;
   int rc = 0;
 #ifdef FIBER_IO_KQUEUE
@@ -621,6 +615,45 @@ static int fiber_io_reactor_arm_edge(fiber_io_reactor_t *r, int fd, int mask) {
     fiber_parker_wake_sleepers_n(r->parker, fiber_io_reactor_uncovered_count(r));
   }
   return rc;
+}
+
+/* Single-syscall EINPROGRESS connect registration:
+ * - On kqueue: adds persistent EVFILT_READ|EV_CLEAR + one-shot EVFILT_WRITE|EV_ONESHOT
+ *   in one kevent call and returns persistent mask 1 (read-only), eliminating all
+ *   spurious EVFILT_WRITE traffic after connect completion while keeping lazy write
+ *   promotion available if a bulk write later hits EAGAIN.
+ * - On epoll/poll: arms persistent edge mask 3 and returns 3. */
+static int fiber_io_reactor_arm_connect_einprogress(fiber_io_reactor_t *r, int fd) {
+  if (!r || fd < 0) return -1;
+#ifdef FIBER_IO_KQUEUE
+  fiber_io_shard_t *sh = &r->shards[fiber_io_fd_shard(r, fd)];
+  fiber_io_fd_state_t *st = fiber_io_fd_state_get(r, fd, 1);
+  int newly_counted = 0;
+  int32_t prev_armed = 1;
+  if (st && __atomic_exchange_n(&st->in_kqueue, 1u, __ATOMIC_SEQ_CST) == 0u) {
+    prev_armed = __atomic_fetch_add(&sh->armed_count, 1, __ATOMIC_SEQ_CST);
+    newly_counted = 1;
+  }
+  struct kevent evs[2];
+  EV_SET(&evs[0], fd, EVFILT_READ,  EV_ADD | EV_ENABLE | EV_CLEAR,   0, 0, (void *)st);
+  EV_SET(&evs[1], fd, EVFILT_WRITE, EV_ADD | EV_ENABLE | EV_ONESHOT, 0, 0, (void *)st);
+  int rc = kevent(sh->poll_fd, evs, 2, NULL, 0, NULL);
+  if (rc < 0) {
+    if (newly_counted && st &&
+        __atomic_exchange_n(&st->in_kqueue, 0u, __ATOMIC_SEQ_CST) == 1u) {
+      __atomic_fetch_sub(&sh->armed_count, 1, __ATOMIC_SEQ_CST);
+    }
+    return -1;
+  }
+  if (newly_counted && prev_armed == 0 &&
+      __atomic_load_n(&sh->driver_locked, __ATOMIC_SEQ_CST) == 0u) {
+    fiber_parker_wake_sleepers_n(r->parker, fiber_io_reactor_uncovered_count(r));
+  }
+  return 1;
+#else
+  int rc = fiber_io_reactor_arm_edge(r, fd, 3);
+  return (rc < 0) ? -1 : 3;
+#endif
 }
 
 static void fiber_io_reactor_disarm(fiber_io_reactor_t *r, int fd) {

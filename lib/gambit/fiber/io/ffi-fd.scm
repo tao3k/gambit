@@ -688,16 +688,19 @@ static int fiber_io_bidir_step_c(fiber_io_reactor_t *r, int fda, int fdb,
   int ba_rpos = (int)st[2], ba_rlen = (int)st[3];
   int ab_done = (int)st[4], ba_done = (int)st[5];
   int ab_tot = 0, ba_tot = 0;
-  fiber_io_fd_state_t *sta = NULL;
-  fiber_io_fd_state_t *stb = NULL;
+  fiber_io_fd_state_t *sta = r ? fiber_io_fd_state_get(r, fda, 0) : NULL;
+  fiber_io_fd_state_t *stb = r ? fiber_io_fd_state_get(r, fdb, 0) : NULL;
   int rc = 1;
   int w1_fd = -1, w1_wr = 0, w1_seen = -1;
   int w2_fd = -1, w2_wr = 0, w2_seen = -1;
   int ab_skip = 0, ba_skip = 0;
+  int ab_wfd = -1, ab_wwr = 0, ab_wseen = -1;
+  int ba_wfd = -1, ba_wwr = 0, ba_wseen = -1;
   for (int iter = 0; iter < 16 && (ab_tot + ba_tot) < 1048576; iter++) {
     int progress = 0;
     if (ab_done == 0 && !ab_skip) {
       if (ab_rlen == 0) {
+        int s = sta ? fiber_io_st_gen_acq(sta, 0) : -1;
         ssize_t rn;
         do { rn = read(fda, buf_ab, (size_t)cap); } while (rn < 0 && errno == EINTR);
         if (rn > 0) {
@@ -705,19 +708,20 @@ static int fiber_io_bidir_step_c(fiber_io_reactor_t *r, int fda, int fdb,
         } else if (rn == 0) {
           ab_done = 1; rc = 2; goto out;
         } else if (errno == EAGAIN || errno == EWOULDBLOCK) {
-          ab_skip = 1;
+          ab_skip = 1; ab_wfd = fda; ab_wwr = 0; ab_wseen = s;
         } else {
           rc = -1000 - errno; goto out;
         }
       }
       while (ab_rlen > 0) {
+        int s = stb ? fiber_io_st_gen_acq(stb, 1) : -1;
         ssize_t wn = fiber_io_write_raw_nb(fdb, buf_ab + ab_rpos, (size_t)ab_rlen);
         if (wn > 0) {
           ab_rpos += (int)wn; ab_rlen -= (int)wn; ab_tot += (int)wn; progress = 1;
         } else if (wn == 0) {
           rc = -10000; goto out;
         } else if (errno == EAGAIN || errno == EWOULDBLOCK) {
-          ab_skip = 1; break;
+          ab_skip = 1; ab_wfd = fdb; ab_wwr = 1; ab_wseen = s; break;
         } else {
           rc = -10000 - errno; goto out;
         }
@@ -726,6 +730,7 @@ static int fiber_io_bidir_step_c(fiber_io_reactor_t *r, int fda, int fdb,
     }
     if (ba_done == 0 && !ba_skip) {
       if (ba_rlen == 0) {
+        int s = stb ? fiber_io_st_gen_acq(stb, 0) : -1;
         ssize_t rn;
         do { rn = read(fdb, buf_ba, (size_t)cap); } while (rn < 0 && errno == EINTR);
         if (rn > 0) {
@@ -733,19 +738,20 @@ static int fiber_io_bidir_step_c(fiber_io_reactor_t *r, int fda, int fdb,
         } else if (rn == 0) {
           ba_done = 1; rc = 3; goto out;
         } else if (errno == EAGAIN || errno == EWOULDBLOCK) {
-          ba_skip = 1;
+          ba_skip = 1; ba_wfd = fdb; ba_wwr = 0; ba_wseen = s;
         } else {
           rc = -2000 - errno; goto out;
         }
       }
       while (ba_rlen > 0) {
+        int s = sta ? fiber_io_st_gen_acq(sta, 1) : -1;
         ssize_t wn = fiber_io_write_raw_nb(fda, buf_ba + ba_rpos, (size_t)ba_rlen);
         if (wn > 0) {
           ba_rpos += (int)wn; ba_rlen -= (int)wn; ba_tot += (int)wn; progress = 1;
         } else if (wn == 0) {
           rc = -20000; goto out;
         } else if (errno == EAGAIN || errno == EWOULDBLOCK) {
-          ba_skip = 1; break;
+          ba_skip = 1; ba_wfd = fda; ba_wwr = 1; ba_wseen = s; break;
         } else {
           rc = -20000 - errno; goto out;
         }
@@ -754,79 +760,10 @@ static int fiber_io_bidir_step_c(fiber_io_reactor_t *r, int fda, int fdb,
     }
     if (ab_done == 2 && ba_done == 2) { rc = 0; goto out; }
     if (!progress) {
-      /* Both active directions stalled: perform ONE Dekker-confirmed poll
-       * (gen_acq strictly BEFORE syscall) per active direction before parking. */
-      int ab_blk = 0, ba_blk = 0;
-      int ab_wfd = -1, ab_wwr = 0, ab_wseen = -1;
-      int ba_wfd = -1, ba_wwr = 0, ba_wseen = -1;
-      if (ab_done == 0) {
-        if (ab_rlen == 0) {
-          if (!sta && r) sta = fiber_io_fd_state_get(r, fda, 0);
-          int s = sta ? fiber_io_st_gen_acq(sta, 0) : -1;
-          ssize_t rn;
-          do { rn = read(fda, buf_ab, (size_t)cap); } while (rn < 0 && errno == EINTR);
-          if (rn > 0) {
-            ab_rpos = 0; ab_rlen = (int)rn; progress = 1;
-          } else if (rn == 0) {
-            ab_done = 1; rc = 2; goto out;
-          } else if (errno == EAGAIN || errno == EWOULDBLOCK) {
-            ab_blk = 1; ab_wfd = fda; ab_wwr = 0; ab_wseen = s;
-          } else {
-            rc = -1000 - errno; goto out;
-          }
-        } else {
-          if (!stb && r) stb = fiber_io_fd_state_get(r, fdb, 0);
-          int s = stb ? fiber_io_st_gen_acq(stb, 1) : -1;
-          ssize_t wn = fiber_io_write_raw_nb(fdb, buf_ab + ab_rpos, (size_t)ab_rlen);
-          if (wn > 0) {
-            ab_rpos += (int)wn; ab_rlen -= (int)wn; ab_tot += (int)wn;
-            if (ab_rlen == 0) ab_rpos = 0;
-            progress = 1;
-          } else if (wn == 0) {
-            rc = -10000; goto out;
-          } else if (errno == EAGAIN || errno == EWOULDBLOCK) {
-            ab_blk = 1; ab_wfd = fdb; ab_wwr = 1; ab_wseen = s;
-          } else {
-            rc = -10000 - errno; goto out;
-          }
-        }
-      }
-      if (!progress && ba_done == 0) {
-        if (ba_rlen == 0) {
-          if (!stb && r) stb = fiber_io_fd_state_get(r, fdb, 0);
-          int s = stb ? fiber_io_st_gen_acq(stb, 0) : -1;
-          ssize_t rn;
-          do { rn = read(fdb, buf_ba, (size_t)cap); } while (rn < 0 && errno == EINTR);
-          if (rn > 0) {
-            ba_rpos = 0; ba_rlen = (int)rn; progress = 1;
-          } else if (rn == 0) {
-            ba_done = 1; rc = 3; goto out;
-          } else if (errno == EAGAIN || errno == EWOULDBLOCK) {
-            ba_blk = 1; ba_wfd = fdb; ba_wwr = 0; ba_wseen = s;
-          } else {
-            rc = -2000 - errno; goto out;
-          }
-        } else {
-          if (!sta && r) sta = fiber_io_fd_state_get(r, fda, 0);
-          int s = sta ? fiber_io_st_gen_acq(sta, 1) : -1;
-          ssize_t wn = fiber_io_write_raw_nb(fda, buf_ba + ba_rpos, (size_t)ba_rlen);
-          if (wn > 0) {
-            ba_rpos += (int)wn; ba_rlen -= (int)wn; ba_tot += (int)wn;
-            if (ba_rlen == 0) ba_rpos = 0;
-            progress = 1;
-          } else if (wn == 0) {
-            rc = -20000; goto out;
-          } else if (errno == EAGAIN || errno == EWOULDBLOCK) {
-            ba_blk = 1; ba_wfd = fda; ba_wwr = 1; ba_wseen = s;
-          } else {
-            rc = -20000 - errno; goto out;
-          }
-        }
-      }
-      if (progress) {
-        ab_skip = 0; ba_skip = 0;
-        continue;
-      }
+      /* Every stalled direction already snapshotted gen_acq strictly before its
+       * EAGAIN syscall: return immediately with zero redundant EAGAIN syscalls. */
+      int ab_blk = (ab_done == 0 && ab_skip && ab_wfd >= 0);
+      int ba_blk = (ba_done == 0 && ba_skip && ba_wfd >= 0);
       if (ab_blk && ba_blk) {
         w1_fd = ab_wfd; w1_wr = ab_wwr; w1_seen = ab_wseen;
         w2_fd = ba_wfd; w2_wr = ba_wwr; w2_seen = ba_wseen;

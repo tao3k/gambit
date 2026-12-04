@@ -120,10 +120,10 @@
        (%io-prearm-tcp-fd! sched fd)
        (%make-fiber-tcp-stream fd sched (%make-fxatom 0)))
       (else
-       ;; EINPROGRESS: pre-arm persistent EV_CLEAR/EPOLLET once (snapshotting
-       ;; w_gen before arming), await writable edge, then verify SO_ERROR == 0.
+       ;; EINPROGRESS: arm persistent read + one-shot write (snapshotting w_gen
+       ;; before arming), await writable edge, then verify SO_ERROR == 0.
        (let ((seen-w (%io-prearm-tcp-fd-gen! sched fd)))
-         (if (%io-wait-fd-edge! sched fd #t seen-w deadline)
+         (if (%io-wait-connect-write! sched fd seen-w deadline)
              (let ((err (%io-c-fd-so-error fd)))
                (if (fx= err 0)
                    (%make-fiber-tcp-stream fd sched (%make-fxatom 0))

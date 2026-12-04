@@ -573,4 +573,132 @@
   (test-equal lanes (atomic-fxbox-ref done))
   (test-equal 0 (atomic-fxbox-ref bad)))
 
+;; 7. SMP stress: rapid EINPROGRESS connect + lazy write promotion (2 MiB bulk) +
+;;    concurrent bidirectional copy write-select + concurrent close drain
+(let ((conn-ok (make-atomic-fxbox 0))
+      (bulk-ok (make-atomic-fxbox 0))
+      (bidir-ok (make-atomic-fxbox 0))
+      (bad (make-atomic-fxbox 0))
+      (n-conns 64)
+      (bulk-bytes (* 2 1024 1024)))
+  (run-fibers
+   (lambda ()
+     (with-fiber-tcp-listener
+      "127.0.0.1" 0
+      (lambda (ln)
+        (let ((port (fiber-tcp-listener-port ln)))
+          (with-nursery
+           (lambda (nu)
+             ;; Part A: 64 concurrent TCP connects (mix of timed & untimed) + small RPC echo
+             (fiber-spawn
+              (lambda ()
+                (with-nursery
+                 (lambda (snu)
+                   (let lp ((i 0))
+                     (if (fx< i n-conns)
+                         (let ((s (fiber-tcp-accept! ln 5.0 #f)))
+                           (fiber-spawn
+                            (lambda ()
+                              (with-fiber-tcp-stream
+                               s
+                               (lambda (cs)
+                                 (let ((b (make-u8vector 64 0)))
+                                   (let ((n (fiber-tcp-read-exact! cs b 0 64 5.0 #f)))
+                                     (if (fx= n 64)
+                                         (fiber-tcp-write-all! cs b 0 64 5.0 #f)
+                                         (atomic-fxbox+/fetch! bad 1)))))))
+                            snu)
+                           (lp (fx+ i 1))))))))
+              nu)
+             (let lp ((i 0))
+               (if (fx< i n-conns)
+                   (begin
+                     (fiber-spawn
+                      (lambda ()
+                        (let ((s (if (fx= (fxand i 1) 0)
+                                     (fiber-tcp-connect! "127.0.0.1" port)
+                                     (fiber-tcp-connect! "127.0.0.1" port 5.0 #f))))
+                          (with-fiber-tcp-stream
+                           s
+                           (lambda (cs)
+                             (let ((tx (make-u8vector 64 (fxand i 255)))
+                                   (rx (make-u8vector 64 0)))
+                               (fiber-tcp-write-all! cs tx 0 64 5.0 #f)
+                               (let ((n (fiber-tcp-read-exact! cs rx 0 64 5.0 #f)))
+                                 (if (and (fx= n 64) (fx= (u8vector-ref rx 0) (fxand i 255)))
+                                     (atomic-fxbox+/fetch! conn-ok 1)
+                                     (atomic-fxbox+/fetch! bad 1))))))))
+                      nu)
+                     (lp (fx+ i 1)))))))
+          ;; Part B: Lazy write promotion on a 2 MiB single-connection stream
+          (with-nursery
+           (lambda (nu)
+             (fiber-spawn
+              (lambda ()
+                (let ((s (fiber-tcp-accept! ln 5.0 #f)))
+                  (with-fiber-tcp-stream
+                   s
+                   (lambda (cs)
+                     (let ((buf (make-u8vector 65536 0)))
+                       (let rl ((got 0))
+                         (let ((k (fiber-tcp-read! cs buf 0 65536 5.0 #f)))
+                           (if (and (fixnum? k) (fx> k 0))
+                               (rl (fx+ got k))
+                               (if (fx= got bulk-bytes)
+                                   (atomic-fxbox+/fetch! bulk-ok 1)
+                                   (atomic-fxbox+/fetch! bad 1))))))))))
+              nu)
+             (let ((c (fiber-tcp-connect! "127.0.0.1" port)))
+               (with-fiber-tcp-stream
+                c
+                (lambda (cs)
+                  (let ((tx (make-u8vector 65536 77)))
+                    (let wl ((sent 0))
+                      (if (fx< sent bulk-bytes)
+                          (begin
+                            (fiber-tcp-write-all! cs tx 0 65536)
+                            (wl (fx+ sent 65536)))))))))))
+          ;; Part C: Bidirectional copy write-select + concurrent peer close race
+          (with-nursery
+           (lambda (nu)
+             (fiber-spawn
+              (lambda ()
+                (let ((s1 (fiber-tcp-accept! ln 5.0 #f))
+                      (s2 (fiber-tcp-accept! ln 5.0 #f)))
+                  (with-fiber-tcp-stream
+                   s1
+                   (lambda (a)
+                     (with-fiber-tcp-stream
+                      s2
+                      (lambda (b)
+                        (with-exception-catcher
+                         (lambda (e) (atomic-fxbox+/fetch! bidir-ok 1))
+                         (lambda ()
+                           (fiber-io-copy-bidirectional! a b 16384)
+                           (atomic-fxbox+/fetch! bidir-ok 1)))))))))
+              nu)
+             (let ((c1 (fiber-tcp-connect! "127.0.0.1" port))
+                   (c2 (fiber-tcp-connect! "127.0.0.1" port)))
+               (fiber-spawn
+                (lambda ()
+                  (let ((tx (make-u8vector 65536 55)))
+                    (with-exception-catcher
+                     (lambda (e) #!void)
+                     (lambda ()
+                       (let lp ((k 0))
+                         (if (fx< k 16)
+                             (begin
+                               (fiber-tcp-write-all! c1 tx 0 65536 1.0 #f)
+                               (lp (fx+ k 1))))))))
+                  (fiber-tcp-close! c1))
+                nu)
+               (fiber-sleep! 0.01)
+               (fiber-tcp-close! c2))))))
+      64))
+   workers: (max 8 (##current-vm-processor-count)))
+  (test-equal n-conns (atomic-fxbox-ref conn-ok))
+  (test-equal 1 (atomic-fxbox-ref bulk-ok))
+  (test-equal 1 (atomic-fxbox-ref bidir-ok))
+  (test-equal 0 (atomic-fxbox-ref bad)))
+
 ;;;============================================================================
