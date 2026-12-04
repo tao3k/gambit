@@ -764,6 +764,36 @@ ___HIDDEN ___WORD *copy_movable_slow
   return alloc;
 }
 
+#if defined(__GNUC__) && !defined(__clang__) && !defined(CBMC)
+static __attribute__((noinline, optimize("no-tree-vectorize"))) void gc_copy_quads_prefetch_large
+#elif defined(__GNUC__) && !defined(CBMC)
+static __attribute__((noinline)) void gc_copy_quads_prefetch_large
+#else
+static void gc_copy_quads_prefetch_large
+#endif
+   (___WORD * ___CONC_RESTRICT dst,
+    const ___WORD * ___CONC_RESTRICT src,
+    ___SIZE_TS quads)
+{
+  while (quads > 0)
+    {
+      ___WORD w0, w1, w2, w3;
+      if (___conc_gc_copy_prefetch_valid(___CAST(uint64_t, quads), 4u))
+        __builtin_prefetch(src + 16, 0, 3);
+      w0 = src[0];
+      w1 = src[1];
+      w2 = src[2];
+      w3 = src[3];
+      dst[0] = w0;
+      dst[1] = w1;
+      dst[2] = w2;
+      dst[3] = w3;
+      src += 4;
+      dst += 4;
+      quads--;
+    }
+}
+
 #if defined(__GNUC__) && !defined(CBMC)
 static __attribute__((noinline, cold)) ___WORD *gc_mark_rollover_chunk_cold
 #else
@@ -958,23 +988,35 @@ ___HIDDEN void mark_array_slow
                           ___SIZE_TS quads = ___CAST(___SIZE_TS, \
                             ___conc_gc_copy_quads(___CAST(uint64_t, words))); \
                           unsigned int tail = ___conc_gc_copy_tail(___CAST(uint64_t, words)); \
-                          while (quads-- > 0) \
+                          ___WORD * ___CONC_RESTRICT dst = alloc; \
+                          const ___WORD * ___CONC_RESTRICT src = body; \
+                          if (__builtin_expect( \
+                                ___conc_gc_copy_prefetch_valid(___CAST(uint64_t, quads), 4u), 0)) \
                             { \
-                              ___WORD w0 = body[0]; \
-                              ___WORD w1 = body[1]; \
-                              ___WORD w2 = body[2]; \
-                              ___WORD w3 = body[3]; \
-                              alloc[0] = w0; \
-                              alloc[1] = w1; \
-                              alloc[2] = w2; \
-                              alloc[3] = w3; \
-                              body += 4; \
-                              alloc += 4; \
+                              gc_copy_quads_prefetch_large(dst, src, quads); \
+                              src += quads * 4; \
+                              dst += quads * 4; \
                             } \
-                          if (tail >= 1u) alloc[0] = body[0]; \
-                          if (tail >= 2u) alloc[1] = body[1]; \
-                          if (tail >= 3u) alloc[2] = body[2]; \
-                          alloc += tail; \
+                          else \
+                            { \
+                              while (quads-- > 0) \
+                                { \
+                                  ___WORD w0 = src[0]; \
+                                  ___WORD w1 = src[1]; \
+                                  ___WORD w2 = src[2]; \
+                                  ___WORD w3 = src[3]; \
+                                  dst[0] = w0; \
+                                  dst[1] = w1; \
+                                  dst[2] = w2; \
+                                  dst[3] = w3; \
+                                  src += 4; \
+                                  dst += 4; \
+                                } \
+                            } \
+                          if (tail >= 1u) dst[0] = src[0]; \
+                          if (tail >= 2u) dst[1] = src[1]; \
+                          if (tail >= 3u) dst[2] = src[2]; \
+                          alloc = dst + tail; \
                         } \
                       { \
                         ___SIZE_TS coff = copy_header - afs.sec_base; \

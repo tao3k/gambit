@@ -36,7 +36,10 @@ ___collector_worker *work;)
   int has_hi = (np > ___WORD_WIDTH);
   int rot = (id + 1 < ___WORD_WIDTH) ? (id + 1) : 0;
   int host_cpus = ___vms->mem.host_cpu_count_;
-  int base_spin_cap = (host_cpus > 0 && np <= host_cpus) ? 2048 : 256;
+  unsigned int yield_thr = ___CAST(unsigned int,
+    ___WORD_LOAD_RELAXED(&___vms->mem.yield_os_hint_threshold_));
+  int base_spin_cap = ___CAST(int,
+    ___conc_sync_spin_budget(2048u, 256u, np, host_cpus, yield_thr));
   if (id < ___WORD_WIDTH)
     valid_mask &= ~((___UWORD)1 << id);
 

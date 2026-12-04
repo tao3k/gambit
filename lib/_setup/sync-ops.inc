@@ -34,13 +34,21 @@
 #define SYNC_IS_OVERSUBSCRIBED(vms, nproc) \
   ((nproc) > ((vms)->mem.host_cpu_count_))
 #define SYNC_GET_MSG_SPIN_TIMEOUT_FOR(vms, nproc) \
-  (!SYNC_IS_OVERSUBSCRIBED((vms), (nproc)) \
-     ? SYNC_GET_MSG_SPIN_TIMEOUT_DEDICATED \
-     : SYNC_GET_MSG_SPIN_TIMEOUT_OVERSUB)
+  ___CAST(int, ___conc_sync_spin_budget( \
+    SYNC_GET_MSG_SPIN_TIMEOUT_DEDICATED, \
+    SYNC_GET_MSG_SPIN_TIMEOUT_OVERSUB, \
+    (nproc), \
+    (vms)->mem.host_cpu_count_, \
+    ___CAST(unsigned int, \
+      ___WORD_LOAD_RELAXED(&(vms)->mem.yield_os_hint_threshold_))))
 #define SYNC_NOOP_BARRIER_SPIN_FOR(vms, nproc) \
-  (!SYNC_IS_OVERSUBSCRIBED((vms), (nproc)) \
-     ? SYNC_NOOP_BARRIER_SPIN_DEDICATED \
-     : SYNC_NOOP_BARRIER_SPIN_OVERSUB)
+  ___CAST(int, ___conc_sync_spin_budget( \
+    SYNC_NOOP_BARRIER_SPIN_DEDICATED, \
+    SYNC_NOOP_BARRIER_SPIN_OVERSUB, \
+    (nproc), \
+    (vms)->mem.host_cpu_count_, \
+    ___CAST(unsigned int, \
+      ___WORD_LOAD_RELAXED(&(vms)->mem.yield_os_hint_threshold_))))
 
 #define SYNC_GET_MSG(var, field, nproc) \
 do { \
@@ -461,12 +469,17 @@ int allow_spin_mark;)
       else
         {
           unsigned int spins = 0;
+          int active_cnt = life->sync_active_count;
+          unsigned int yield_thr = ___CAST(unsigned int,
+            ___WORD_LOAD_RELAXED(&___vms->mem.yield_os_hint_threshold_));
+          unsigned int spin_limit = ___conc_sync_spin_budget(
+            2048u, 256u, active_cnt, ___vms->mem.host_cpu_count_, yield_thr);
           uint32_t expected_base = my_gen << 1;
           uint32_t waiter_word = expected_base | 1u;
           SYNC_BAR_UNLOCK(life);
           while ((__atomic_load_n(&life->sync_bar_gen, __ATOMIC_ACQUIRE) >> 1) == my_gen)
             {
-              if (spins < 2048u)
+              if (spins < spin_limit)
                 {
                   ___CPU_RELAX();
                   spins++;
@@ -702,6 +715,47 @@ ___sync_op_struct *sop_ptr;)
 }
 
 
+#if !defined(___SINGLE_THREADED_VMS) && defined(__ATOMIC_ACQ_REL) && defined(__ATOMIC_ACQUIRE) && defined(__ATOMIC_RELEASE)
+#if defined(__GNUC__)
+static __attribute__((noinline, cold)) void barrier_noop_park_cold
+#else
+static void barrier_noop_park_cold
+#endif
+   (___virtual_machine_state ___vms,
+    ___vm_lifecycle *life,
+    uint32_t expected_base,
+    uint32_t waiter_word,
+    int target)
+{
+  uint32_t expected = expected_base;
+  if (__atomic_compare_exchange_n(&life->fast_bar_gen,
+                                  &expected,
+                                  waiter_word,
+                                  0,
+                                  __ATOMIC_ACQ_REL,
+                                  __ATOMIC_ACQUIRE) ||
+      expected == waiter_word)
+    {
+      ___U64 park_t0 = ___time_get_monotonic_ns();
+      while (__atomic_load_n(&life->fast_bar_gen, __ATOMIC_ACQUIRE) == waiter_word)
+        ___gc_futex_wait_u32(&life->fast_bar_gen, waiter_word);
+      {
+        ___U64 park_t1 = ___time_get_monotonic_ns();
+        uint64_t wait_dt = (park_t1 >= park_t0)
+          ? ___CAST(uint64_t, park_t1 - park_t0) : UINT64_C(0);
+        unsigned int cur_thr = ___CAST(unsigned int,
+          ___WORD_LOAD_RELAXED(&___vms->mem.yield_os_hint_threshold_));
+        unsigned int nxt_thr = ___conc_barrier_adapt_on_park(
+          cur_thr, wait_dt, target, ___vms->mem.host_cpu_count_);
+        if (___EXPECT_FALSE(nxt_thr != cur_thr))
+          ___WORD_STORE_RELAXED(&___vms->mem.yield_os_hint_threshold_,
+                                ___CAST(___WORD, nxt_thr));
+      }
+    }
+}
+#endif
+
+
 void barrier_sync_noop
    ___P((___PSDNC),
         (___PSVNC)
@@ -731,6 +785,16 @@ ___PSDKR)
               old_word = __atomic_exchange_n(&life->fast_bar_gen, next_word, __ATOMIC_ACQ_REL);
               if (old_word & 1u)
                 ___gc_futex_wake_all_u32(&life->fast_bar_gen);
+              else
+                {
+                  unsigned int cur_thr = ___CAST(unsigned int,
+                    ___WORD_LOAD_RELAXED(&___vms->mem.yield_os_hint_threshold_));
+                  unsigned int nxt_thr = ___conc_barrier_recover_on_clean(
+                    cur_thr, target, ___vms->mem.host_cpu_count_);
+                  if (___EXPECT_FALSE(nxt_thr != cur_thr))
+                    ___WORD_STORE_RELAXED(&___vms->mem.yield_os_hint_threshold_,
+                                          ___CAST(___WORD, nxt_thr));
+                }
             }
           else
             {
@@ -747,18 +811,7 @@ ___PSDKR)
                     }
                   else
                     {
-                      uint32_t expected = expected_base;
-                      if (__atomic_compare_exchange_n(&life->fast_bar_gen,
-                                                      &expected,
-                                                      waiter_word,
-                                                      0,
-                                                      __ATOMIC_ACQ_REL,
-                                                      __ATOMIC_ACQUIRE) ||
-                          expected == waiter_word)
-                        {
-                          while (__atomic_load_n(&life->fast_bar_gen, __ATOMIC_ACQUIRE) == waiter_word)
-                            ___gc_futex_wait_u32(&life->fast_bar_gen, waiter_word);
-                        }
+                      barrier_noop_park_cold(___vms, life, expected_base, waiter_word, target);
                       break;
                     }
                 }

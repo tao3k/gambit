@@ -151,7 +151,10 @@ static ___CONC_NOINLINE ___SCMOBJ ws_steal_retry_slow
    * drained or thinned to <= 2 items so thieves rotate instead of slamming CAS. */
   unsigned int streak =
     (___ps->mem.cas_backoff_slot_ == tp) ? ___ps->mem.cas_backoff_streak_ : 0u;
-  int max_retries = ___conc_ws_retry_max_attempts(streak);
+  unsigned int yield_thr = ___CAST(unsigned int,
+    ___WORD_LOAD_RELAXED(&___VMSTATE_FROM_PSTATE(___ps)->mem.yield_os_hint_threshold_));
+  int max_retries = ___conc_ws_retry_max_attempts_adaptive(
+    ___conc_ws_retry_max_attempts(streak), yield_thr);
   int retry;
   for (retry = 0; retry < max_retries; retry++) {
     {

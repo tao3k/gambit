@@ -203,6 +203,21 @@ SOURCE_SOURCES = _source/source-objects-and-locat.scm \
   _source/reader-errors-and-numbers.scm \
   _source/strings-and-delimiters.scm \
   _source/readtable-and-dispatch.scm
+HOST_SOURCES = _host/r4rs-compat-reference.scm \
+  _host/keywords-and-symbols.scm \
+  _host/chars-and-platform-ops.scm
+ASM_SOURCES = _asm/code-block-and-listing.scm \
+  _asm/origins-and-fixups.scm \
+  _asm/assembly-and-u8vector.scm
+T_CPU_BACKEND_ARM_SOURCES = _t-cpu-backend-arm/target-and-moves.scm \
+  _t-cpu-backend-arm/arith-and-logic-instrs.scm \
+  _t-cpu-backend-arm/primitives-and-table.scm
+T_CPU_BACKEND_RISCV_SOURCES = _t-cpu-backend-riscv/target-and-moves.scm \
+  _t-cpu-backend-riscv/arith-and-logic-instrs.scm \
+  _t-cpu-backend-riscv/primitives-and-table.scm
+RISCV_SOURCES = _riscv/arch-operands-and-alu.scm \
+  _riscv/jumps-and-branches.scm \
+  _riscv/loads-stores-and-encoding.scm
 LIBRARY_MODULES_C = _host.c _utils.c _source.c _parms.c \
 _env.c _ptree1.c _ptree2.c _gvm.c _back.c _front.c \
 _prims.c _assert.c _asm.c _x86.c _arm.c _riscv.c _codegen.c \
@@ -308,7 +323,7 @@ MODULES_SCM = $(LIBRARY_MODULES_SCM) $(EXECUTABLE_MODULES_SCM)
 MODULES_C = $(LIBRARY_MODULES_C) $(EXECUTABLE_MODULES_C)
 OBJECTS = $(LIBRARY_OBJECTS) $(EXECUTABLE_OBJECTS)
 
-RCFILES = makefile.in fixnum.scm generic.scm igsc.scm $(MODULES_SCM) $(T_C_1_SOURCES) $(T_C_2_SOURCES) $(PRIMS_SOURCES) $(FRONT_SOURCES) $(PTREE1_SOURCES) $(PTREE2_SOURCES) $(GVM_SOURCES) $(T_UNIV_1_SOURCES) $(T_UNIV_3_SOURCES) $(T_UNIV_4_SOURCES) $(ARM_SOURCES) $(X86_SOURCES) $(T_CPU_BACKEND_X86_SOURCES) $(T_CPU_ABSTRACT_MACHINE_SOURCES) $(SOURCE_SOURCES) \
+RCFILES = makefile.in fixnum.scm generic.scm igsc.scm $(MODULES_SCM) $(T_C_1_SOURCES) $(T_C_2_SOURCES) $(PRIMS_SOURCES) $(FRONT_SOURCES) $(PTREE1_SOURCES) $(PTREE2_SOURCES) $(GVM_SOURCES) $(T_UNIV_1_SOURCES) $(T_UNIV_3_SOURCES) $(T_UNIV_4_SOURCES) $(ARM_SOURCES) $(X86_SOURCES) $(T_CPU_BACKEND_X86_SOURCES) $(T_CPU_ABSTRACT_MACHINE_SOURCES) $(SOURCE_SOURCES) $(HOST_SOURCES) $(ASM_SOURCES) $(T_CPU_BACKEND_ARM_SOURCES) $(T_CPU_BACKEND_RISCV_SOURCES) $(RISCV_SOURCES) \
 $(LIBRARIES_SCM) _envadt.scm _gvmadt.scm _ptreeadt.scm _sourceadt.scm \
 _univadt.scm _cpuadt.scm runtests.scm _t-x86.scm _gscdebug.scm
 
@@ -414,6 +429,11 @@ _x86.c: $(X86_SOURCES)
 _t-cpu-backend-x86.c: $(T_CPU_BACKEND_X86_SOURCES)
 _t-cpu-abstract-machine.c: $(T_CPU_ABSTRACT_MACHINE_SOURCES)
 _source.c: $(SOURCE_SOURCES)
+_host.c: $(HOST_SOURCES)
+_asm.c: $(ASM_SOURCES)
+_t-cpu-backend-arm.c: $(T_CPU_BACKEND_ARM_SOURCES)
+_t-cpu-backend-riscv.c: $(T_CPU_BACKEND_RISCV_SOURCES)
+_riscv.c: $(RISCV_SOURCES)
 
 _t-univ-3.c: $(T_UNIV_3_SOURCES)
 

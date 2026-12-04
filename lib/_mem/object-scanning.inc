@@ -564,7 +564,7 @@ ___collector_worker *work;)
   while ((base = ___CAST(___WORD*,still_objs_to_scan)) != 0)
     {
       ___WORD *body = base + ___STILL_BODY;
-      still_objs_to_scan = base[___STILL_MARK];
+      still_objs_to_scan = ___WORD_LOAD_RELAXED(&base[___STILL_MARK]);
       scan (work, body, body[-1]);
     }
 }
@@ -884,6 +884,10 @@ int origin;)
 
                 if (word_end > dest_end)
                   word_end = dest_end;
+                else if (___conc_scan_span_prefetch_valid(
+                           ___CAST(uint64_t, word_end - dest_base),
+                           ___CAST(uint64_t, dest_end - dest_base)))
+                  __builtin_prefetch(word_end, 0, 3);
 
                 for (;;)
                   {

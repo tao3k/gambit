@@ -1601,4 +1601,124 @@ ___CONC_ALWAYS_INLINE int64_t ___conc_key_rest_zeropush_stk_words(
   return (nb_arg_regs >= 0 && k >= nb_arg_regs) ? (k - nb_arg_regs) : 0;
 }
 
+/* ---------------------------------------------------------------------------
+ * 17. Live Preemption-Aware Barrier & GC Tail-Wait Spin Budgets, Self-Healing
+ *     Barrier Threshold Feedback, Restricted-Alias Copy Prefetch Bounds, &
+ *     Adaptive Chase-Lev Retry Bound
+ *     Shared by sync-ops.inc, collection-round.inc, copy-reservations.inc,
+ *     object-scanning.inc, concurrent.scm, and direct-include CBMC PSO checks.
+ * --------------------------------------------------------------------------- */
+
+#if defined(__STDC_VERSION__) && __STDC_VERSION__ >= 199901L && !defined(__cplusplus)
+#define ___CONC_RESTRICT restrict
+#elif defined(__GNUC__) || defined(__clang__)
+#define ___CONC_RESTRICT __restrict__
+#else
+#define ___CONC_RESTRICT
+#endif
+
+/* Unified overflow-free spin budget combining static topology oversubscription
+ * (`nproc > host_cpus`) with the live per-VM AIMD preemption sensor
+ * (`yield_thr` in [32, 256]).
+ *   - Quiet dedicated host (`yield_thr >= 256`, `nproc <= host_cpus`): returns
+ *     `dedicated_cap` unchanged.
+ *   - Static oversubscription or heavy external preemption (`yield_thr <= 64`):
+ *     returns `min(oversub_cap, dedicated_cap)`.
+ *   - Intermediate preemption (`64 < yield_thr < 256`): shift-only linear
+ *     scaling `(dedicated_cap * yield_thr) >> 8`, clamped below at `lo`. */
+___CONC_ALWAYS_INLINE unsigned int ___conc_sync_spin_budget(
+    unsigned int dedicated_cap,
+    unsigned int oversub_cap,
+    int nproc,
+    int host_cpus,
+    unsigned int yield_thr)
+{
+  unsigned int lo = (oversub_cap <= dedicated_cap) ? oversub_cap : dedicated_cap;
+  if (host_cpus <= 0 || nproc > host_cpus || yield_thr <= 64u)
+    return lo;
+  if (yield_thr >= 256u)
+    return dedicated_cap;
+  {
+    uint64_t scaled = ((uint64_t)dedicated_cap * (uint64_t)yield_thr) >> 8u;
+    return (scaled < (uint64_t)lo) ? lo : (unsigned int)scaled;
+  }
+}
+
+/* Cold-path AIMD decrease invoked only when a thread enters the OS futex park
+ * path of a noop STW barrier. A wait >= 50 us indicates OS preemption of a
+ * peer worker even on workloads that never call `thread-yield!`. */
+___CONC_ALWAYS_INLINE unsigned int ___conc_barrier_adapt_on_park(
+    unsigned int cur_thr,
+    uint64_t wait_dt_ns,
+    int nproc,
+    int host_cpus)
+{
+  unsigned int min_thr = 32u;
+  unsigned int max_thr = (host_cpus > 0 && nproc <= host_cpus) ? 256u : 32u;
+  unsigned int clamped = cur_thr;
+  if (clamped < min_thr)
+    clamped = min_thr;
+  if (clamped > max_thr)
+    clamped = max_thr;
+  if (wait_dt_ns >= UINT64_C(50000))
+    {
+      unsigned int halved = clamped >> 1u;
+      return (halved < min_thr) ? min_thr : halved;
+    }
+  return clamped;
+}
+
+/* Additive recovery invoked by the last arriver of a zero-park noop STW
+ * barrier so spin budgets smoothly return to `max_thr` once external host
+ * contention subsides (no store when `cur_thr == max_thr`). */
+___CONC_ALWAYS_INLINE unsigned int ___conc_barrier_recover_on_clean(
+    unsigned int cur_thr,
+    int nproc,
+    int host_cpus)
+{
+  unsigned int min_thr = 32u;
+  unsigned int max_thr = (host_cpus > 0 && nproc <= host_cpus) ? 256u : 32u;
+  unsigned int clamped;
+  unsigned int inc;
+  if (cur_thr == max_thr)
+    return max_thr;
+  clamped = cur_thr;
+  if (clamped < min_thr)
+    clamped = min_thr;
+  if (clamped > max_thr)
+    clamped = max_thr;
+  inc = clamped + 16u;
+  return (inc > max_thr) ? max_thr : inc;
+}
+
+/* Strictly in-bounds read-only source prefetch guard for quad-unrolled GC
+ * payload copying: returns 1 iff quad `lookahead_quads` (`4 * lookahead_quads`
+ * words ahead of current `src`) lies strictly inside the remaining payload. */
+___CONC_ALWAYS_INLINE int ___conc_gc_copy_prefetch_valid(
+    uint64_t rem_quads,
+    uint64_t lookahead_quads)
+{
+  return (lookahead_quads >= UINT64_C(1) && rem_quads > lookahead_quads) ? 1 : 0;
+}
+
+/* Strictly in-bounds destination-half lookahead guard for chunk scanning. */
+___CONC_ALWAYS_INLINE int ___conc_scan_span_prefetch_valid(
+    uint64_t word_end_off,
+    uint64_t dest_end_off)
+{
+  return (word_end_off < dest_end_off) ? 1 : 0;
+}
+
+/* Preemption-aware wrapper around `___conc_ws_retry_max_attempts`: preserves
+ * full retry budget on calm hosts (`yield_thr > 64`) and caps retries to 1
+ * when live AIMD feedback signals external OS preemption (`yield_thr <= 64`). */
+___CONC_ALWAYS_INLINE int ___conc_ws_retry_max_attempts_adaptive(
+    int base_attempts,
+    unsigned int yield_thr)
+{
+  if (base_attempts <= 1)
+    return base_attempts;
+  return (yield_thr <= 64u) ? 1 : base_attempts;
+}
+
 #endif /* ___CONC_PRIMITIVES_H */
