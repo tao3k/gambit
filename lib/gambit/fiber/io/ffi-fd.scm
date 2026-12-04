@@ -137,6 +137,34 @@
     fd)
    0))
 
+;; Verifies non-blocking TCP connect completion:
+;;   0  : truly connected (SO_ERROR == 0 and getpeername succeeded)
+;;  -1  : still connecting (SO_ERROR == 0 but getpeername returned ENOTCONN/EINPROGRESS)
+;;  >0  : connect failed with errno
+(define (%io-c-fd-connect-status fd)
+  (macro-if-c-compiled
+   (##c-code
+    "int ___fd = ___INT(___ARG1);
+     int ___err = 0;
+     socklen_t ___len = sizeof(___err);
+     if (getsockopt(___fd, SOL_SOCKET, SO_ERROR, &___err, &___len) != 0) {
+       ___RESULT = ___FIX(errno);
+     } else if (___err != 0) {
+       ___RESULT = ___FIX(___err);
+     } else {
+       struct sockaddr_storage ___peer;
+       socklen_t ___plen = sizeof(___peer);
+       if (getpeername(___fd, (struct sockaddr *)&___peer, &___plen) == 0) {
+         ___RESULT = ___FIX(0);
+       } else if (errno == ENOTCONN || errno == EINPROGRESS) {
+         ___RESULT = ___FIX(-1);
+       } else {
+         ___RESULT = ___FIX(errno);
+       }
+     }"
+    fd)
+   0))
+
 (define (%io-c-fd-read-nb fd u8 start end)
   (macro-if-c-compiled
    (##c-code

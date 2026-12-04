@@ -144,7 +144,28 @@
       (error "fiber-semaphore-try-acquire!: expected fiber-semaphore" sem))
   (if (or (not (fixnum? count)) (fx< count 0))
       (error "fiber-semaphore-try-acquire!: expected non-negative fixnum count" count))
-  (fx= (%fsem-try-acquire-status-c! sem count) 1))
+  (macro-if-c-compiled
+   (##c-code
+    "___WORD *___f = ___BODY_AS(___ARG1, ___tSTRUCTURE);
+     ___VOLATILE ___WORD *___p = ___CAST(___VOLATILE ___WORD*, ___BODY_AS(___f[1], ___tVECTOR));
+     ___WORD ___need = ___INT(___ARG2) << 2;
+     if (___need == 0) {
+       ___WORD ___w0 = ___INT(___atomic_word_load(___p, 1));
+       ___RESULT = ((___w0 & 2) != 0) ? ___FAL : ___TRU;
+     } else {
+       ___WORD ___cur = ___atomic_word_load(___p, 0);
+       ___SCMOBJ ___out = ___FAL;
+       for (int ___i = 0; ___i < 64; ___i++) {
+         ___WORD ___w = ___INT(___cur);
+         if ((___w & 3) != 0 || ___w < ___need) break;
+         ___WORD ___old = ___atomic_word_cas(___p, ___cur, ___FIX(___w - ___need), 1);
+         if (___old == ___cur) { ___out = ___TRU; break; }
+         ___cur = ___old;
+       }
+       ___RESULT = ___out;
+     }"
+    sem count)
+   (fx= (%fsem-try-acquire-status-c! sem count) 1)))
 
 ;; Timed semaphore entry layout: #(est-fxatom need fk)
 ;;   est: 0=ARMING, 1=PARKED, 2=WOKEN, 3=EARLY_WOKEN, 4=TIMED_OUT
@@ -347,7 +368,29 @@
       (error "fiber-semaphore-acquire!: expected fiber-semaphore" sem))
   (if (or (not (fixnum? count)) (fx< count 0))
       (error "fiber-semaphore-acquire!: expected non-negative fixnum count" count))
-  (let ((st (%fsem-try-acquire-status-c! sem count)))
+  (let ((st (macro-if-c-compiled
+             (##c-code
+              "___WORD *___f = ___BODY_AS(___ARG1, ___tSTRUCTURE);
+               ___VOLATILE ___WORD *___p = ___CAST(___VOLATILE ___WORD*, ___BODY_AS(___f[1], ___tVECTOR));
+               ___WORD ___need = ___INT(___ARG2) << 2;
+               if (___need == 0) {
+                 ___WORD ___w0 = ___INT(___atomic_word_load(___p, 1));
+                 ___RESULT = ((___w0 & 2) != 0) ? ___FIX(2) : ___FIX(1);
+               } else {
+                 ___WORD ___cur = ___atomic_word_load(___p, 0);
+                 ___SCMOBJ ___out = ___FIX(0);
+                 for (int ___i = 0; ___i < 64; ___i++) {
+                   ___WORD ___w = ___INT(___cur);
+                   if ((___w & 2) != 0) { ___out = ___FIX(2); break; }
+                   if ((___w & 1) != 0 || ___w < ___need) break;
+                   ___WORD ___old = ___atomic_word_cas(___p, ___cur, ___FIX(___w - ___need), 1);
+                   if (___old == ___cur) { ___out = ___FIX(1); break; }
+                   ___cur = ___old;
+                 }
+                 ___RESULT = ___out;
+               }"
+              sem count)
+             (%fsem-try-acquire-status-c! sem count))))
     (cond
       ((fx= st 1) #t)
       ((fx= st 2)
@@ -430,7 +473,23 @@
   (if (or (not (fixnum? count)) (fx< count 0))
       (error "fiber-semaphore-release!: expected non-negative fixnum count" count))
   (if (fx> count 0)
-      (if (not (%fsem-release-fast-c! sem count))
+      (if (not (macro-if-c-compiled
+                (##c-code
+                 "___WORD *___f = ___BODY_AS(___ARG1, ___tSTRUCTURE);
+                  ___VOLATILE ___WORD *___p = ___CAST(___VOLATILE ___WORD*, ___BODY_AS(___f[1], ___tVECTOR));
+                  ___WORD ___add = ___INT(___ARG2) << 2;
+                  ___WORD ___cur = ___atomic_word_load(___p, 0);
+                  ___SCMOBJ ___out = ___FAL;
+                  for (int ___i = 0; ___i < 64; ___i++) {
+                    ___WORD ___w = ___INT(___cur);
+                    if ((___w & 3) != 0) break;
+                    ___WORD ___old = ___atomic_word_cas(___p, ___cur, ___FIX(___w + ___add), 2);
+                    if (___old == ___cur) { ___out = ___TRU; break; }
+                    ___cur = ___old;
+                  }
+                  ___RESULT = ___out;"
+                 sem count)
+                (%fsem-release-fast-c! sem count)))
           ;; Contended or closed path: FIFO multi-permit grant from banked pool under sem.lock
           (let ((perm (%fsem-permits sem))
                 (lock (%fsem-lock sem))

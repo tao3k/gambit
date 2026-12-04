@@ -40,6 +40,7 @@
   %io-c-tcp-accept-nb
   %io-c-tcp-connect-nb
   %io-c-fd-so-error
+  %io-c-fd-connect-status
   %io-c-fd-read-nb
   %io-c-fd-write-nb
   %io-c-fd-read-exact-nb

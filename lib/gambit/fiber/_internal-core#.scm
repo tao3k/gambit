@@ -15,6 +15,7 @@
   %parker-wake-one!
   %parker-wake-sleeper-only!
   %parker-wake-sleepers-n!
+  %parker-wake-sleepers-io!
   %parker-wake-n!
   %parker-wake-all!
   %parker-evict-for-blocking!

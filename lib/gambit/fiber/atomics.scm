@@ -176,16 +176,30 @@ static inline void fiber_parker_wake_sleeper_only(fiber_os_parker_t *p) {
   }
 }
 
-/* Atomically raises in-flight waking count `k` to `max(k, min(n, w))` for
- * parked OS sleepers ONLY, never disturbing covered sibling I/O shard drivers. */
-static inline void fiber_parker_wake_sleepers_n(fiber_os_parker_t *p, int n) {
-  if (!p || n <= 0) return;
+/* Atomically raises in-flight waking count `k` for parked OS sleepers ONLY
+ * (never disturbing covered sibling I/O shard drivers), guaranteeing at least
+ * `surplus` task thieves plus `uncovered` replacement shard driver(s) without
+ * snowballing `k` beyond `surplus + uncovered + 1`. */
+static inline void fiber_parker_wake_sleepers_io(fiber_os_parker_t *p, int surplus, int uncovered) {
+  if (!p) return;
+  if (surplus < 0) surplus = 0;
+  if (uncovered < 0) uncovered = 0;
+  if (surplus == 0 && uncovered == 0) return;
   uint64_t cur = __atomic_load_n(&p->park_state, __ATOMIC_SEQ_CST);
   for (int it = 0; it < 64; it++) {
     uint32_t w = (uint32_t)(cur >> 32);
     uint32_t k = (uint32_t)(cur & 0xffffffffu);
     if (w == 0u) break;
-    uint32_t target = ((uint32_t)n < w) ? (uint32_t)n : w;
+    uint32_t want;
+    if (uncovered > 0) {
+      uint32_t base = ((uint32_t)surplus > k) ? (uint32_t)surplus : k;
+      want = base + (uint32_t)uncovered;
+      uint32_t cap = (uint32_t)(surplus + uncovered + 1);
+      if (want > cap) want = cap;
+    } else {
+      want = (uint32_t)surplus;
+    }
+    uint32_t target = (want < w) ? want : w;
     if (target <= k) break;
     uint32_t delta = target - k;
     uint64_t desired = (((uint64_t)w) << 32) | (uint64_t)target;
@@ -205,6 +219,10 @@ static inline void fiber_parker_wake_sleepers_n(fiber_os_parker_t *p, int n) {
       break;
     }
   }
+}
+
+static inline void fiber_parker_wake_sleepers_n(fiber_os_parker_t *p, int n) {
+  fiber_parker_wake_sleepers_io(p, n, 0);
 }
 
 static inline void fiber_parker_wake_one_uncond_ptr(fiber_os_parker_t *p) {
@@ -516,6 +534,17 @@ static inline int fiber_fk_pool_flush_if_mature(
            fiber_parker_wake_sleepers_n(___p, ___INT(___ARG2));
            ___RESULT = ___VOID;"
           parker n)))
+   #!void))
+
+(define (%parker-wake-sleepers-io! sched surplus uncovered)
+  (macro-if-c-compiled
+   (let ((parker (%sched-parker sched)))
+     (if (and parker (or (fx> surplus 0) (fx> uncovered 0)))
+         (##c-code
+          "fiber_os_parker_t *___p = (fiber_os_parker_t *)(uintptr_t)(___CAST(___U64*, ___BODY_AS(___ARG1, ___tU64VECTOR)))[0];
+           fiber_parker_wake_sleepers_io(___p, ___INT(___ARG2), ___INT(___ARG3));
+           ___RESULT = ___VOID;"
+          parker surplus uncovered)))
    #!void))
 
 (define (%parker-wake-n! sched n)

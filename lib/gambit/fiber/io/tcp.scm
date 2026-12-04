@@ -121,15 +121,19 @@
        (%make-fiber-tcp-stream fd sched (%make-fxatom 0)))
       (else
        ;; EINPROGRESS: arm persistent read + one-shot write (snapshotting w_gen
-       ;; before arming), await writable edge, then verify SO_ERROR == 0.
-       (let ((seen-w (%io-prearm-tcp-fd-gen! sched fd)))
+       ;; before arming), await writable edge, then verify SO_ERROR == 0 AND
+       ;; getpeername() == 0 (guards against stale recycled-FD w_gen bumps).
+       (let clp ((seen-w (%io-prearm-tcp-fd-gen! sched fd)))
          (if (%io-wait-connect-write! sched fd seen-w deadline)
-             (let ((err (%io-c-fd-so-error fd)))
-               (if (fx= err 0)
-                   (%make-fiber-tcp-stream fd sched (%make-fxatom 0))
-                   (begin
-                     (%io-close-fd! sched fd)
-                     (error "fiber-tcp-connect!: async connect failed" host port err))))
+             (let ((cst (%io-c-fd-connect-status fd)))
+               (cond
+                 ((fx= cst 0)
+                  (%make-fiber-tcp-stream fd sched (%make-fxatom 0)))
+                 ((fx= cst -1)
+                  (clp (%io-prearm-tcp-fd-gen! sched fd)))
+                 (else
+                  (%io-close-fd! sched fd)
+                  (error "fiber-tcp-connect!: async connect failed" host port cst))))
              (begin
                (%io-close-fd! sched fd)
                timeout-val)))))))
