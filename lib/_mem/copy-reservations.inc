@@ -763,6 +763,24 @@ ___HIDDEN ___WORD *copy_movable_slow
   }
   return alloc;
 }
+
+#if defined(__GNUC__) && !defined(CBMC)
+static __attribute__((noinline, cold)) ___WORD *gc_mark_rollover_chunk_cold
+#else
+static ___WORD *gc_mark_rollover_chunk_cold
+#endif
+   (___collector_worker *work,
+    ___WORD *alloc,
+    ___gc_arena_fast_state *afs)
+{
+  work->arena.cursor = alloc;
+  end_heap_chunk(work);
+  start_heap_chunk(work);
+  afs->chunk_limit = work->alloc_heap_chunk_limit_;
+  afs->private_scan_word_lo =
+    compute_private_scan_word_lo(work->alloc_heap_chunk_start_, afs->dest_base);
+  return work->arena.cursor;
+}
 #endif
 
 #if defined(__GNUC__) && !defined(CBMC)
@@ -794,7 +812,9 @@ int line;)
 
 #else
 
-#if defined(__GNUC__) && !defined(CBMC)
+#if defined(__GNUC__) && !defined(__clang__) && !defined(CBMC)
+static __attribute__((noinline, optimize("no-tree-vectorize"))) void mark_array_slow
+#elif defined(__GNUC__) && !defined(CBMC)
 static __attribute__((noinline)) void mark_array_slow
 #else
 ___HIDDEN void mark_array_slow
@@ -852,8 +872,22 @@ ___HIDDEN void mark_array_slow
   mark_array_call_line = line;
 #endif
 
-  while (n-- > 0)
+  while (n > 0)
     {
+#if !defined(___NAN_BOXING) && (!defined(___FLONUM_SELF_TAGGING_TAGS) || ___FLONUM_SELF_TAGGING_TAGS <= 2)
+      while (n >= 4 && ___conc_scan_quad_all_imm(
+                         ___CAST(uint64_t, ___CAST(___UWORD, start[0])),
+                         ___CAST(uint64_t, ___CAST(___UWORD, start[1])),
+                         ___CAST(uint64_t, ___CAST(___UWORD, start[2])),
+                         ___CAST(uint64_t, ___CAST(___UWORD, start[3]))))
+        {
+          start += 4;
+          n -= 4;
+        }
+      if (n <= 0)
+        break;
+#endif
+      --n;
       ___WORD *cell = start++;
 #if defined(__GNUC__) || defined(__clang__)
       if (n >= 4)
@@ -919,11 +953,26 @@ ___HIDDEN void mark_array_slow
                         } \
                       else \
                         { \
-                          while (words > 0) \
+                          ___SIZE_TS quads = ___CAST(___SIZE_TS, \
+                            ___conc_gc_copy_quads(___CAST(uint64_t, words))); \
+                          unsigned int tail = ___conc_gc_copy_tail(___CAST(uint64_t, words)); \
+                          while (quads-- > 0) \
                             { \
-                              *alloc++ = *body++; \
-                              words--; \
+                              ___WORD w0 = body[0]; \
+                              ___WORD w1 = body[1]; \
+                              ___WORD w2 = body[2]; \
+                              ___WORD w3 = body[3]; \
+                              alloc[0] = w0; \
+                              alloc[1] = w1; \
+                              alloc[2] = w2; \
+                              alloc[3] = w3; \
+                              body += 4; \
+                              alloc += 4; \
                             } \
+                          if (tail >= 1u) alloc[0] = body[0]; \
+                          if (tail >= 2u) alloc[1] = body[1]; \
+                          if (tail >= 3u) alloc[2] = body[2]; \
+                          alloc += tail; \
                         } \
                       { \
                         ___SIZE_TS coff = copy_header - afs.sec_base; \
@@ -973,13 +1022,9 @@ ___HIDDEN void mark_array_slow
                         } \
                       if (__builtin_expect(alloc >= afs.chunk_limit, 0)) \
                         { \
-                          work->arena.cursor = alloc; \
-                          end_heap_chunk (work); \
-                          start_heap_chunk (work); \
-                          alloc = work->arena.cursor; \
-                          afs.chunk_limit = work->alloc_heap_chunk_limit_; \
-                          afs.private_scan_word_lo = \
-                            compute_private_scan_word_lo(work->alloc_heap_chunk_start_, afs.dest_base); \
+                          ___gc_arena_fast_state tmp_afs = afs; \
+                          alloc = gc_mark_rollover_chunk_cold(work, alloc, &tmp_afs); \
+                          afs = tmp_afs; \
                         } \
                     } \
                   else \
@@ -1277,7 +1322,7 @@ ___HIDDEN void mark_array_slow
  * in a sealed complete chunk under a single prologue/epilogue and cursor
  * residency window, executing the identical three-state forwarding core. */
 #if defined(__GNUC__) && !defined(__clang__) && !defined(CBMC)
-static __attribute__((noinline, noclone)) void mark_cells_slow
+static __attribute__((noinline, noclone, optimize("no-tree-vectorize"))) void mark_cells_slow
 #elif defined(__GNUC__) && !defined(CBMC)
 static __attribute__((noinline)) void mark_cells_slow
 #else
@@ -1391,6 +1436,17 @@ static inline void mark_array
 #if !defined(___USE_HANDLES) && !defined(___GAMBIT_REST_OBSERVATION)
       const int single_worker = work->round_single_worker_;
 #endif
+#if !defined(___NAN_BOXING) && (!defined(___FLONUM_SELF_TAGGING_TAGS) || ___FLONUM_SELF_TAGGING_TAGS <= 2)
+      while (n >= 4 && ___conc_scan_quad_all_imm(
+                         ___CAST(uint64_t, ___CAST(___UWORD, start[0])),
+                         ___CAST(uint64_t, ___CAST(___UWORD, start[1])),
+                         ___CAST(uint64_t, ___CAST(___UWORD, start[2])),
+                         ___CAST(uint64_t, ___CAST(___UWORD, start[3]))))
+        {
+          start += 4;
+          n -= 4;
+        }
+#endif
       while (n > 0)
         {
           ___WORD obj = *start;
@@ -1431,6 +1487,18 @@ static inline void mark_array
         }
       if (n == 0)
         return;
+#if !defined(___NAN_BOXING) && (!defined(___FLONUM_SELF_TAGGING_TAGS) || ___FLONUM_SELF_TAGGING_TAGS <= 2)
+      while (n >= 4 && ___conc_scan_quad_all_imm(
+                         ___CAST(uint64_t, ___CAST(___UWORD, start[n - 4])),
+                         ___CAST(uint64_t, ___CAST(___UWORD, start[n - 3])),
+                         ___CAST(uint64_t, ___CAST(___UWORD, start[n - 2])),
+                         ___CAST(uint64_t, ___CAST(___UWORD, start[n - 1]))))
+        {
+          n -= 4;
+        }
+      if (n == 0)
+        return;
+#endif
       while (n > 1)
         {
           ___WORD obj = start[n - 1];

@@ -199,7 +199,11 @@ static int census_claim_multiword_cold
   return 1;
 }
 
+#if defined(__GNUC__) && !defined(__clang__) && !defined(CBMC)
+___HIDDEN __attribute__((optimize("no-tree-vectorize"))) void census_array(___collector_worker *work, ___WORD *start, ___WORD n)
+#else
 ___HIDDEN void census_array(___collector_worker *work, ___WORD *start, ___WORD n)
+#endif
 {
   ___gc_census *c = work->census;
   ___virtual_machine_state vm = work->vm;
@@ -241,8 +245,22 @@ ___HIDDEN void census_array(___collector_worker *work, ___WORD *start, ___WORD n
   ___SIZE_T q_cap = c->capacity;
   int failed = 0;
 
-  while (n-- > 0)
+  while (n > 0)
     {
+#if !defined(___NAN_BOXING) && (!defined(___FLONUM_SELF_TAGGING_TAGS) || ___FLONUM_SELF_TAGGING_TAGS <= 2)
+      while (n >= 4 && ___conc_scan_quad_all_imm(
+                         ___CAST(uint64_t, ___CAST(___UWORD, start[0])),
+                         ___CAST(uint64_t, ___CAST(___UWORD, start[1])),
+                         ___CAST(uint64_t, ___CAST(___UWORD, start[2])),
+                         ___CAST(uint64_t, ___CAST(___UWORD, start[3]))))
+        {
+          start += 4;
+          n -= 4;
+        }
+      if (n <= 0)
+        break;
+#endif
+      --n;
       ___SCMOBJ value = *start++;
       ___WORD *body, head;
       ___SIZE_TS span, request, at, w;
@@ -397,6 +415,21 @@ ___HIDDEN void census_array(___collector_worker *work, ___WORD *start, ___WORD n
               uint64_t pat = ___conc_census_single_word_pat(off, ___CAST(uint64_t, span), spw, 3u);
               census_bits[w] = ___CAST(___WORD, cur | ___CAST(___UWORD, pat));
             }
+          }
+        else if (__builtin_expect(___conc_census_two_word_eligible(off, ___CAST(uint64_t, span), spw), 1))
+          {
+            uint64_t m0 = ___conc_census_two_word_first_mask(off, spw);
+            uint64_t m1 = ___conc_census_two_word_second_mask(off, ___CAST(uint64_t, span), spw);
+            ___UWORD cur1 = ___CAST(___UWORD, census_bits[w + 1]);
+            if (__builtin_expect(((cur & ___CAST(___UWORD, m0)) | (cur1 & ___CAST(___UWORD, m1))) != 0, 0))
+              {
+                failed = 1;
+                break;
+              }
+            census_bits[w] =
+              ___CAST(___WORD, cur | ___CAST(___UWORD, ___conc_census_two_word_first_pat(off, spw, 3u)));
+            census_bits[w + 1] =
+              ___CAST(___WORD, cur1 | ___CAST(___UWORD, ___conc_census_two_word_second_pat(off, ___CAST(uint64_t, span), spw)));
           }
         else if (__builtin_expect(!census_claim_multiword_cold(census_bits, w, off, span, 3u), 0))
           {

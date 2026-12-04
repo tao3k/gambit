@@ -1313,4 +1313,107 @@ ___CONC_ALWAYS_INLINE unsigned int ___conc_ws_retry_backoff_spins(
   return 4u + (rng & ((1u << s) - 1u));
 }
 
+/* ---------------------------------------------------------------------------
+ * 14. Two-Word Boundary-Crossing Census Occupancy Helpers, Quad-Unrolled GC
+ *     Object Copy Partition, & Small-Arity Register Keyword Fast-Path Guard
+ *     Shared by copy-planning.inc, copy-reservations.inc, rest-fast-hosts.inc,
+ *     and direct-include CBMC PSO verification.
+ * --------------------------------------------------------------------------- */
+
+/* Returns 1 iff a 2-bit-per-word census occupancy span starting at `off`
+ * (< spw) crosses strictly one bitmap word boundary (words w and w + 1),
+ * avoiding out-of-line multiword spills for ordinary boundary-straddling
+ * movable objects. */
+___CONC_ALWAYS_INLINE int ___conc_census_two_word_eligible(
+    unsigned int off,
+    uint64_t span,
+    unsigned int spw)
+{
+  if (spw == 0u || off >= spw)
+    return 0;
+  uint64_t first_take = (uint64_t)(spw - off);
+  return (span > first_take && span <= first_take + (uint64_t)spw) ? 1 : 0;
+}
+
+/* Exact first-word (bits[w]) 2-bit occupancy mask covering slots [off, spw).
+ * Explicit zero-offset branch avoids undefined 64-bit left shifts when spw=32. */
+___CONC_ALWAYS_INLINE uint64_t ___conc_census_two_word_first_mask(
+    unsigned int off,
+    unsigned int spw)
+{
+  if (spw == 0u || off >= spw)
+    return UINT64_C(0);
+  if (off == 0u)
+    return (spw >= 32u) ? ~UINT64_C(0) : ((UINT64_C(1) << (2u * spw)) - UINT64_C(1));
+  {
+    unsigned int first_take = spw - off;
+    return ((UINT64_C(1) << (2u * first_take)) - UINT64_C(1)) << (2u * off);
+  }
+}
+
+/* Exact first-word (bits[w]) 2-bit occupancy pattern: slot `off` receives
+ * `head_val` (2 = frame, 3 = object); interior slots [off + 1, spw) receive 1. */
+___CONC_ALWAYS_INLINE uint64_t ___conc_census_two_word_first_pat(
+    unsigned int off,
+    unsigned int spw,
+    uint64_t head_val)
+{
+  if (spw == 0u || off >= spw)
+    return UINT64_C(0);
+  {
+    const uint64_t ones = (~UINT64_C(0)) / UINT64_C(3);
+    uint64_t mask = ___conc_census_two_word_first_mask(off, spw);
+    unsigned int shift = 2u * off;
+    return ((ones & mask) & ~(UINT64_C(3) << shift)) | ((head_val & UINT64_C(3)) << shift);
+  }
+}
+
+/* Exact second-word (bits[w + 1]) 2-bit occupancy mask covering tail slots
+ * [0, span - (spw - off)). Explicit full-word branch avoids shifting by 64. */
+___CONC_ALWAYS_INLINE uint64_t ___conc_census_two_word_second_mask(
+    unsigned int off,
+    uint64_t span,
+    unsigned int spw)
+{
+  if (!___conc_census_two_word_eligible(off, span, spw))
+    return UINT64_C(0);
+  {
+    uint64_t rem = span - (uint64_t)(spw - off);
+    if (rem >= (uint64_t)spw && spw >= 32u)
+      return ~UINT64_C(0);
+    return (UINT64_C(1) << (unsigned int)(2u * rem)) - UINT64_C(1);
+  }
+}
+
+/* Exact second-word (bits[w + 1]) 2-bit occupancy pattern: every tail slot in
+ * [0, span - (spw - off)) is an interior occupied body word (value 1). */
+___CONC_ALWAYS_INLINE uint64_t ___conc_census_two_word_second_pat(
+    unsigned int off,
+    uint64_t span,
+    unsigned int spw)
+{
+  const uint64_t ones = (~UINT64_C(0)) / UINT64_C(3);
+  return ones & ___conc_census_two_word_second_mask(off, span, spw);
+}
+
+/* Exact 4-word (quad) partition helpers for unrolled movable GC object copy. */
+___CONC_ALWAYS_INLINE uint64_t ___conc_gc_copy_quads(uint64_t words)
+{
+  return words >> 2u;
+}
+
+___CONC_ALWAYS_INLINE unsigned int ___conc_gc_copy_tail(uint64_t words)
+{
+  return (unsigned int)(words & UINT64_C(3));
+}
+
+/* Register-only 1..2 keyword fast-path guard for direct key+rest entry host:
+ * retains parsed keyword values in CPU registers without touching scratch memory. */
+___CONC_ALWAYS_INLINE int ___conc_key_rest_reg2_eligible(
+    int64_t nb_key,
+    int64_t k)
+{
+  return (nb_key >= 1 && nb_key <= 2 && k >= 0) ? 1 : 0;
+}
+
 #endif /* ___CONC_PRIMITIVES_H */
