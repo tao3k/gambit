@@ -975,49 +975,67 @@ ___HIDDEN void mark_array_slow
                         } \
                       else \
                         cell = 0; \
-                      if (words <= 4) \
-                        { \
-                          if (words >= 1) alloc[0] = body[0]; \
-                          if (words >= 2) alloc[1] = body[1]; \
-                          if (words >= 3) alloc[2] = body[2]; \
-                          if (words >= 4) alloc[3] = body[3]; \
-                          alloc += words; \
-                        } \
-                      else \
-                        { \
-                          ___SIZE_TS quads = ___CAST(___SIZE_TS, \
-                            ___conc_gc_copy_quads(___CAST(uint64_t, words))); \
-                          unsigned int tail = ___conc_gc_copy_tail(___CAST(uint64_t, words)); \
-                          ___WORD * ___CONC_RESTRICT dst = alloc; \
-                          const ___WORD * ___CONC_RESTRICT src = body; \
-                          if (__builtin_expect( \
-                                ___conc_gc_copy_prefetch_valid(___CAST(uint64_t, quads), 4u), 0)) \
-                            { \
-                              gc_copy_quads_prefetch_large(dst, src, quads); \
-                              src += quads * 4; \
-                              dst += quads * 4; \
-                            } \
-                          else \
-                            { \
-                              while (quads-- > 0) \
-                                { \
-                                  ___WORD w0 = src[0]; \
-                                  ___WORD w1 = src[1]; \
-                                  ___WORD w2 = src[2]; \
-                                  ___WORD w3 = src[3]; \
-                                  dst[0] = w0; \
-                                  dst[1] = w1; \
-                                  dst[2] = w2; \
-                                  dst[3] = w3; \
-                                  src += 4; \
-                                  dst += 4; \
-                                } \
-                            } \
-                          if (tail >= 1u) dst[0] = src[0]; \
-                          if (tail >= 2u) dst[1] = src[1]; \
-                          if (tail >= 3u) dst[2] = src[2]; \
-                          alloc = dst + tail; \
-                        } \
+                      { \
+                        unsigned int small_cls = ___conc_gc_copy_small_class(___CAST(uint64_t, words)); \
+                        if (small_cls <= 4u) \
+                          { \
+                            ___WORD * ___CONC_RESTRICT sdst = alloc; \
+                            const ___WORD * ___CONC_RESTRICT ssrc = body; \
+                            if (small_cls >= 2u) \
+                              { \
+                                sdst[0] = ssrc[0]; \
+                                sdst[1] = ssrc[1]; \
+                                if (small_cls > 2u) \
+                                  { \
+                                    if (small_cls == 4u) \
+                                      { \
+                                        sdst[2] = ssrc[2]; \
+                                        sdst[3] = ssrc[3]; \
+                                      } \
+                                    else \
+                                      sdst[2] = ssrc[2]; \
+                                  } \
+                              } \
+                            else if (small_cls == 1u) \
+                              sdst[0] = ssrc[0]; \
+                            alloc = sdst + small_cls; \
+                          } \
+                        else \
+                          { \
+                            ___SIZE_TS quads = ___CAST(___SIZE_TS, \
+                              ___conc_gc_copy_quads(___CAST(uint64_t, words))); \
+                            unsigned int tail = ___conc_gc_copy_tail(___CAST(uint64_t, words)); \
+                            ___WORD * ___CONC_RESTRICT dst = alloc; \
+                            const ___WORD * ___CONC_RESTRICT src = body; \
+                            if (__builtin_expect( \
+                                  ___conc_gc_copy_prefetch_valid(___CAST(uint64_t, quads), 4u), 0)) \
+                              { \
+                                gc_copy_quads_prefetch_large(dst, src, quads); \
+                                src += quads * 4; \
+                                dst += quads * 4; \
+                              } \
+                            else \
+                              { \
+                                while (quads-- > 0) \
+                                  { \
+                                    ___WORD w0 = src[0]; \
+                                    ___WORD w1 = src[1]; \
+                                    ___WORD w2 = src[2]; \
+                                    ___WORD w3 = src[3]; \
+                                    dst[0] = w0; \
+                                    dst[1] = w1; \
+                                    dst[2] = w2; \
+                                    dst[3] = w3; \
+                                    src += 4; \
+                                    dst += 4; \
+                                  } \
+                              } \
+                            if (tail >= 1u) dst[0] = src[0]; \
+                            if (tail >= 2u) dst[1] = src[1]; \
+                            if (tail >= 3u) dst[2] = src[2]; \
+                            alloc = dst + tail; \
+                          } \
+                      } \
                       { \
                         ___SIZE_TS coff = copy_header - afs.sec_base; \
                         unsigned int card = ___CAST(unsigned int, coff >> ___GC_CARD_SHIFT_WORDS); \

@@ -457,7 +457,7 @@
                    ___CAST(unsigned int,
                      ___WORD_LOAD_RELAXED(&___vm->mem.yield_os_hint_threshold_));
                  if (__builtin_expect(___conc_yield_fast_relax_due(___s, ___thr), 1)) {
-                   unsigned int ___rn = ___conc_yield_relax_iters(___s);
+                   unsigned int ___rn = ___conc_yield_relax_iters_adaptive(___s, ___thr);
                    unsigned int ___k;
                    ___ps->mem.empty_yield_streak_ = ___s;
                    for (___k = 0u; ___k < ___rn; ___k++) ___CPU_RELAX();
@@ -481,8 +481,9 @@
                    } else if (___d.kind == ___CONC_YIELD_OS_HINT) {
                      ___RESULT = ___TRU;
                    } else {
+                     unsigned int ___rn = ___conc_yield_relax_iters_adaptive(___s, ___thr);
                      unsigned int ___k;
-                     for (___k = 0u; ___k < ___d.relax_n; ___k++) ___CPU_RELAX();
+                     for (___k = 0u; ___k < ___rn; ___k++) ___CPU_RELAX();
                      ___RESULT = ___FAL;
                    }
                  }")))

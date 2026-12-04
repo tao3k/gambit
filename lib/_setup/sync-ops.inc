@@ -728,29 +728,37 @@ static void barrier_noop_park_cold
     int target)
 {
   uint32_t expected = expected_base;
-  if (__atomic_compare_exchange_n(&life->fast_bar_gen,
-                                  &expected,
-                                  waiter_word,
-                                  0,
-                                  __ATOMIC_ACQ_REL,
-                                  __ATOMIC_ACQUIRE) ||
-      expected == waiter_word)
+  int is_first_waiter = __atomic_compare_exchange_n(&life->fast_bar_gen,
+                                                    &expected,
+                                                    waiter_word,
+                                                    0,
+                                                    __ATOMIC_ACQ_REL,
+                                                    __ATOMIC_ACQUIRE);
+  if (is_first_waiter || expected == waiter_word)
     {
-      ___U64 park_t0 = ___time_get_monotonic_ns();
-      while (__atomic_load_n(&life->fast_bar_gen, __ATOMIC_ACQUIRE) == waiter_word)
-        ___gc_futex_wait_u32(&life->fast_bar_gen, waiter_word);
-      {
-        ___U64 park_t1 = ___time_get_monotonic_ns();
-        uint64_t wait_dt = (park_t1 >= park_t0)
-          ? ___CAST(uint64_t, park_t1 - park_t0) : UINT64_C(0);
-        unsigned int cur_thr = ___CAST(unsigned int,
-          ___WORD_LOAD_RELAXED(&___vms->mem.yield_os_hint_threshold_));
-        unsigned int nxt_thr = ___conc_barrier_adapt_on_park(
-          cur_thr, wait_dt, target, ___vms->mem.host_cpu_count_);
-        if (___EXPECT_FALSE(nxt_thr != cur_thr))
-          ___WORD_STORE_RELAXED(&___vms->mem.yield_os_hint_threshold_,
-                                ___CAST(___WORD, nxt_thr));
-      }
+      if (is_first_waiter)
+        {
+          ___U64 park_t0 = ___time_get_monotonic_ns();
+          while (__atomic_load_n(&life->fast_bar_gen, __ATOMIC_ACQUIRE) == waiter_word)
+            ___gc_futex_wait_u32(&life->fast_bar_gen, waiter_word);
+          {
+            ___U64 park_t1 = ___time_get_monotonic_ns();
+            uint64_t wait_dt = (park_t1 >= park_t0)
+              ? ___CAST(uint64_t, park_t1 - park_t0) : UINT64_C(0);
+            unsigned int cur_thr = ___CAST(unsigned int,
+              ___WORD_LOAD_RELAXED(&___vms->mem.yield_os_hint_threshold_));
+            unsigned int nxt_thr = ___conc_barrier_adapt_on_park_hyst(
+              cur_thr, wait_dt, target, ___vms->mem.host_cpu_count_, 1);
+            if (___EXPECT_FALSE(nxt_thr != cur_thr))
+              ___WORD_STORE_RELAXED(&___vms->mem.yield_os_hint_threshold_,
+                                    ___CAST(___WORD, nxt_thr));
+          }
+        }
+      else
+        {
+          while (__atomic_load_n(&life->fast_bar_gen, __ATOMIC_ACQUIRE) == waiter_word)
+            ___gc_futex_wait_u32(&life->fast_bar_gen, waiter_word);
+        }
     }
 }
 #endif

@@ -177,7 +177,8 @@ static ___CONC_NOINLINE ___SCMOBJ ws_steal_retry_slow
         streak = 2u;
       }
       ___ps->mem.cas_backoff_streak_ = streak;
-      nspins = ___conc_ws_retry_backoff_spins(streak, r);
+      nspins = ___conc_ws_retry_backoff_spins_adaptive(
+        ___conc_ws_retry_backoff_spins(streak, r), yield_thr);
       for (k = 0u; k < nspins; k++)
         ___CPU_RELAX();
     }

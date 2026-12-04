@@ -631,41 +631,43 @@ ___HIDDEN void scan_word_batch_validate_partial
   if (single_worker)
     scan_bits[w] = ___CAST(___WORD, prev | commit_mask);
 }
+typedef struct scan_mskip_pair_struct {
+  ___UWORD m0;
+  ___UWORD m1;
+} scan_mskip_pair;
+
 #if defined(__GNUC__) && !defined(CBMC)
-static __attribute__((noinline)) int scan_flush_pending_cells
+static __attribute__((noinline)) scan_mskip_pair scan_flush_pending_cells
 #else
-___HIDDEN int scan_flush_pending_cells
+___HIDDEN scan_mskip_pair scan_flush_pending_cells
 #endif
    (___collector_worker *work,
     ___WORD **pending_cells,
     int n_pending,
     ___UWORD fast_m_span,
     ___SIZE_TS round_ep,
-    ___UWORD *mskip0_p,
-    ___UWORD *mskip1_p,
-    ___UWORD *init_mskip0_p,
-    ___UWORD *init_mskip1_p)
+    ___UWORD m0,
+    ___UWORD m1,
+    int dirty)
 {
-  if (fast_m_span != 0 &&
-      (*mskip0_p != *init_mskip0_p || *mskip1_p != *init_mskip1_p))
+  scan_mskip_pair out;
+  out.m0 = m0;
+  out.m1 = m1;
+  if (fast_m_span != 0 && dirty)
     {
-      work->mature_skip_bases_[0] = *mskip0_p;
-      work->mature_skip_bases_[1] = *mskip1_p;
+      work->mature_skip_bases_[0] = m0;
+      work->mature_skip_bases_[1] = m1;
       work->mature_skip_epoch_ = round_ep;
-      *init_mskip0_p = *mskip0_p;
-      *init_mskip1_p = *mskip1_p;
     }
   work->active_scan_object_ = pending_cells[0];
   mark_cells_slow(work, pending_cells, n_pending);
   work->active_scan_object_ = 0;
   if (fast_m_span != 0 && work->mature_skip_epoch_ == round_ep)
     {
-      *mskip0_p = work->mature_skip_bases_[0];
-      *mskip1_p = work->mature_skip_bases_[1];
-      *init_mskip0_p = *mskip0_p;
-      *init_mskip1_p = *mskip1_p;
+      out.m0 = work->mature_skip_bases_[0];
+      out.m1 = work->mature_skip_bases_[1];
     }
-  return 0;
+  return out;
 }
 #endif
 
@@ -763,9 +765,16 @@ int origin;)
 #define ___GC_FLUSH_PENDING_CELLS() \
         do { \
           if (n_pending > 0) \
-            n_pending = scan_flush_pending_cells( \
-              work, pending_cells, n_pending, fast_m_span, round_ep, \
-              &mskip0, &mskip1, &init_mskip0, &init_mskip1); \
+            { \
+              scan_mskip_pair _mp = scan_flush_pending_cells( \
+                work, pending_cells, n_pending, fast_m_span, round_ep, \
+                mskip0, mskip1, (mskip0 != init_mskip0 || mskip1 != init_mskip1)); \
+              mskip0 = _mp.m0; \
+              mskip1 = _mp.m1; \
+              init_mskip0 = _mp.m0; \
+              init_mskip1 = _mp.m1; \
+              n_pending = 0; \
+            } \
         } while (0)
 
 #if !defined(___NAN_BOXING) && (!defined(___FLONUM_SELF_TAGGING_TAGS) || ___FLONUM_SELF_TAGGING_TAGS <= 2)
@@ -790,15 +799,24 @@ int origin;)
           ___SIZE_TS rem_w = (obj_words_val) - 1; \
           if (__builtin_expect(___conc_scan_inline_admit((uint64_t)rem_w), 1)) \
             { \
-              ___GC_SCAN_QUAD_IMM_SKIP(slot_p, rem_w); \
-              while (rem_w-- > 0) \
+              int prev_imm = 1; \
+              while (rem_w > 0) \
                 { \
-                  ___WORD sobj = *slot_p; \
+                  ___WORD sobj; \
+                  if (___conc_scan_quad_reenter(prev_imm, ___CAST(uint64_t, rem_w))) \
+                    { \
+                      ___GC_SCAN_QUAD_IMM_SKIP(slot_p, rem_w); \
+                      if (rem_w == 0) \
+                        break; \
+                    } \
+                  rem_w--; \
+                  sobj = *slot_p; \
                   if (___MEM_ALLOCATED(sobj)) \
                     { \
                       ___WORD *sbody = ___BODY0(sobj); \
                       ___UWORD hdr_addr = ___CAST(___UWORD, sbody - 1); \
                       int skip_mature = 0; \
+                      prev_imm = 0; \
                       if (__builtin_expect(fast_m_span != 0, 1)) \
                         { \
                           if ((mskip0 != 0 && hdr_addr - mskip0 < half_bytes) || \
@@ -842,6 +860,8 @@ int origin;)
                             ___GC_FLUSH_PENDING_CELLS(); \
                         } \
                     } \
+                  else \
+                    prev_imm = 1; \
                   slot_p++; \
                 } \
             } \

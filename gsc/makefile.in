@@ -218,6 +218,21 @@ T_CPU_BACKEND_RISCV_SOURCES = _t-cpu-backend-riscv/target-and-moves.scm \
 RISCV_SOURCES = _riscv/arch-operands-and-alu.scm \
   _riscv/jumps-and-branches.scm \
   _riscv/loads-stores-and-encoding.scm
+GSCLIB_SOURCES = _gsclib/options-and-compile-target.scm \
+  _gsclib/compile-file-and-module.scm \
+  _gsclib/link-and-build-exec.scm
+BACK_SOURCES = _back/target-record-and-accessors.scm \
+  _back/target-registry-and-select.scm \
+  _back/target-state-and-dispatch.scm
+T_CPU_PRIMITIVES_SOURCES = _t-cpu-primitives/prim-obj-and-boolean-return.scm \
+  _t-cpu-primitives/cond-return-and-foldl.scm \
+  _t-cpu-primitives/boolean-fold-and-opnds.scm
+PARMS_SOURCES = _parms/core-and-c-symbols.scm \
+  _parms/scheme-to-c-notation.scm \
+  _parms/version-and-c-config.scm
+T_C_3_SOURCES = _t-c-3/numeric-and-float-encoding.scm \
+  _t-c-3/object-type-and-subtype.scm \
+  _t-c-3/tags-and-target-layout.scm
 LIBRARY_MODULES_C = _host.c _utils.c _source.c _parms.c \
 _env.c _ptree1.c _ptree2.c _gvm.c _back.c _front.c \
 _prims.c _assert.c _asm.c _x86.c _arm.c _riscv.c _codegen.c \
@@ -323,7 +338,7 @@ MODULES_SCM = $(LIBRARY_MODULES_SCM) $(EXECUTABLE_MODULES_SCM)
 MODULES_C = $(LIBRARY_MODULES_C) $(EXECUTABLE_MODULES_C)
 OBJECTS = $(LIBRARY_OBJECTS) $(EXECUTABLE_OBJECTS)
 
-RCFILES = makefile.in fixnum.scm generic.scm igsc.scm $(MODULES_SCM) $(T_C_1_SOURCES) $(T_C_2_SOURCES) $(PRIMS_SOURCES) $(FRONT_SOURCES) $(PTREE1_SOURCES) $(PTREE2_SOURCES) $(GVM_SOURCES) $(T_UNIV_1_SOURCES) $(T_UNIV_3_SOURCES) $(T_UNIV_4_SOURCES) $(ARM_SOURCES) $(X86_SOURCES) $(T_CPU_BACKEND_X86_SOURCES) $(T_CPU_ABSTRACT_MACHINE_SOURCES) $(SOURCE_SOURCES) $(HOST_SOURCES) $(ASM_SOURCES) $(T_CPU_BACKEND_ARM_SOURCES) $(T_CPU_BACKEND_RISCV_SOURCES) $(RISCV_SOURCES) \
+RCFILES = makefile.in fixnum.scm generic.scm igsc.scm $(MODULES_SCM) $(T_C_1_SOURCES) $(T_C_2_SOURCES) $(PRIMS_SOURCES) $(FRONT_SOURCES) $(PTREE1_SOURCES) $(PTREE2_SOURCES) $(GVM_SOURCES) $(T_UNIV_1_SOURCES) $(T_UNIV_3_SOURCES) $(T_UNIV_4_SOURCES) $(ARM_SOURCES) $(X86_SOURCES) $(T_CPU_BACKEND_X86_SOURCES) $(T_CPU_ABSTRACT_MACHINE_SOURCES) $(SOURCE_SOURCES) $(HOST_SOURCES) $(ASM_SOURCES) $(T_CPU_BACKEND_ARM_SOURCES) $(T_CPU_BACKEND_RISCV_SOURCES) $(RISCV_SOURCES) $(GSCLIB_SOURCES) $(BACK_SOURCES) $(T_CPU_PRIMITIVES_SOURCES) $(PARMS_SOURCES) $(T_C_3_SOURCES) \
 $(LIBRARIES_SCM) _envadt.scm _gvmadt.scm _ptreeadt.scm _sourceadt.scm \
 _univadt.scm _cpuadt.scm runtests.scm _t-x86.scm _gscdebug.scm
 
@@ -434,6 +449,11 @@ _asm.c: $(ASM_SOURCES)
 _t-cpu-backend-arm.c: $(T_CPU_BACKEND_ARM_SOURCES)
 _t-cpu-backend-riscv.c: $(T_CPU_BACKEND_RISCV_SOURCES)
 _riscv.c: $(RISCV_SOURCES)
+_gsclib.c: $(GSCLIB_SOURCES)
+_back.c: $(BACK_SOURCES)
+_t-cpu-primitives.c: $(T_CPU_PRIMITIVES_SOURCES)
+_parms.c: $(PARMS_SOURCES)
+_t-c-3.c: $(T_C_3_SOURCES)
 
 _t-univ-3.c: $(T_UNIV_3_SOURCES)
 

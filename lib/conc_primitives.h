@@ -1721,4 +1721,95 @@ ___CONC_ALWAYS_INLINE int ___conc_ws_retry_max_attempts_adaptive(
   return (yield_thr <= 64u) ? 1 : base_attempts;
 }
 
+/* ---------------------------------------------------------------------------
+ * 18. Single-Waiter Two-Tier Barrier Park Hysteresis, Preemption-Capped
+ *     Yield & Chase-Lev Relax Iterations, Small-Object Copy Classifier, &
+ *     Mixed-Object Quad Immediate-Skip Re-Entry
+ *     Shared by sync-ops.inc, smp-thread-ops.scm, copy-reservations.inc,
+ *     object-scanning.inc, concurrent.scm, and direct-include CBMC PSO checks.
+ * --------------------------------------------------------------------------- */
+
+/* Single-waiter two-tier barrier park hysteresis:
+ *   - Only the single CAS winner (`is_first_waiter != 0`) that flips the
+ *     barrier waiter bit adapts `yield_os_hint_threshold_`, eliminating
+ *     N-way wake-storm cascades and follower monotonic-clock queries.
+ *   - `wait_dt_ns < 150000` (150 us): normal multi-core GC arrival skew ->
+ *     hold clamped threshold steady (no false-positive decay).
+ *   - `150000 <= wait_dt_ns < 500000` (150..500 us): moderate external delay
+ *     -> gentle 3/4 decay `clamped - (clamped >> 2)`, clamped at 32.
+ *   - `wait_dt_ns >= 500000` (500 us): severe OS preemption slice -> halve
+ *     `clamped >> 1`, clamped at 32. */
+___CONC_ALWAYS_INLINE unsigned int ___conc_barrier_adapt_on_park_hyst(
+    unsigned int cur_thr,
+    uint64_t wait_dt_ns,
+    int nproc,
+    int host_cpus,
+    int is_first_waiter)
+{
+  unsigned int min_thr = 32u;
+  unsigned int max_thr = (host_cpus > 0 && nproc <= host_cpus) ? 256u : 32u;
+  unsigned int clamped;
+  if (is_first_waiter == 0)
+    return cur_thr;
+  clamped = cur_thr;
+  if (clamped < min_thr)
+    clamped = min_thr;
+  if (clamped > max_thr)
+    clamped = max_thr;
+  if (wait_dt_ns >= UINT64_C(500000))
+    {
+      unsigned int halved = clamped >> 1u;
+      return (halved < min_thr) ? min_thr : halved;
+    }
+  if (wait_dt_ns >= UINT64_C(150000))
+    {
+      unsigned int decayed = clamped - (clamped >> 2u);
+      return (decayed < min_thr) ? min_thr : decayed;
+    }
+  return clamped;
+}
+
+/* Preemption-aware inline relax iteration count for empty-runqueue yields:
+ * preserves progressive 1/2/4 `___CPU_RELAX()` on calm hosts (`yield_thr > 64`)
+ * and caps to 1 under live OS preemption (`yield_thr <= 64`) so waiting loops
+ * reach the OS scheduler yield without burning 4x pipeline-flush cycles. */
+___CONC_ALWAYS_INLINE unsigned int ___conc_yield_relax_iters_adaptive(
+    unsigned int streak,
+    unsigned int yield_thr)
+{
+  if (yield_thr <= 64u)
+    return 1u;
+  return ___conc_yield_relax_iters(streak);
+}
+
+/* Preemption-aware cap on Chase-Lev retry backoff spins: keeps full jitter
+ * `[4..131]` on calm hosts (`yield_thr > 64`) and caps at 4 when external OS
+ * preemption is active (`yield_thr <= 64`) so thieves rotate promptly. */
+___CONC_ALWAYS_INLINE unsigned int ___conc_ws_retry_backoff_spins_adaptive(
+    unsigned int base_spins,
+    unsigned int yield_thr)
+{
+  if (yield_thr <= 64u && base_spins > 4u)
+    return 4u;
+  return base_spins;
+}
+
+/* Exact branch-minimal small movable object copy classifier: returns exact
+ * word count in `{0,1,2,3,4}` for pair/box/4-slot fast paths, or `5` for the
+ * quad-unrolled copy path (`words > 4`). */
+___CONC_ALWAYS_INLINE unsigned int ___conc_gc_copy_small_class(uint64_t words)
+{
+  return (words <= UINT64_C(4)) ? (unsigned int)words : 5u;
+}
+
+/* Strictly in-bounds re-entry guard for mid-object 4-word immediate skipping
+ * during chunk scanning: returns 1 iff the preceding slot was non-allocated
+ * (`slot_is_imm != 0`) and at least 4 unread words remain (`rem_w >= 4`). */
+___CONC_ALWAYS_INLINE int ___conc_scan_quad_reenter(
+    int slot_is_imm,
+    uint64_t rem_w)
+{
+  return (slot_is_imm != 0 && rem_w >= UINT64_C(4)) ? 1 : 0;
+}
+
 #endif /* ___CONC_PRIMITIVES_H */
