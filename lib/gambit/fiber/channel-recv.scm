@@ -498,8 +498,134 @@
   (%os-sched-yield!)
   (%sched-switch-next! ctx))
 
+;; Out-of-line lock-free single-waiter rx-fast Dekker park on already-grafted
+;; `sched-k` trampoline (keeps hot trampoline I-cache compact, 0 spinlocks,
+;; exact 3-way ABA-free exchange cancel).
+(macro-if-c-compiled
+ (c-declare "
+static int fiber_ch_park_recv_sched(___processor_state ___ps,
+                                    ___SCMOBJ ___ctx,
+                                    ___SCMOBJ ___ch,
+                                    ___SCMOBJ ___raw_k) {
+  ___SCMOBJ ___temp;
+  (void)___temp;
+  ___WORD *___ctx_f = ___BODY_AS(___ctx, ___tSTRUCTURE);
+  if (___INT(___ctx_f[14]) > 0) return 4;
+  ___SCMOBJ ___fk = ___ctx_f[10];
+  if (___fk == ___FAL) return 4;
+  ___WORD *___fk_f = ___BODY_AS(___fk, ___tSTRUCTURE);
+  if (fiber_fk_pool_flush_if_mature(___ps, ___ctx, ___ctx_f, ___fk_f)) return 4;
+  ___WORD *___f = ___BODY_AS(___ch, ___tSTRUCTURE);
+  ___SCMOBJ ___rxw_vec = ___f[7];
+  ___WORD *___rxf_p = ___BODY_AS(___rxw_vec, ___tVECTOR) + 1;
+  ___WORD *___txw_base = ___BODY_AS(___f[8], ___tVECTOR);
+  ___VOLATILE ___WORD *___txw_p = ___CAST(___VOLATILE ___WORD*, ___txw_base);
+  ___WORD *___txf_p = ___txw_base + 1;
+  ___VOLATILE ___WORD *___tail_p = ___CAST(___VOLATILE ___WORD*, ___BODY_AS(___f[5], ___tVECTOR));
+  ___VOLATILE ___WORD *___head_p = ___CAST(___VOLATILE ___WORD*, ___BODY_AS(___f[6], ___tVECTOR));
+  ___WORD ___rt0 = ___INT(___atomic_word_load(___tail_p, 0));
+  ___WORD ___rh0 = ___INT(___atomic_word_load(___head_p, 0));
+  if ((___rt0 & 1) != 0 || (___rt0 >> 2) != (___rh0 >> 1) ||
+      ___gc_atomic_slot_load(___rxf_p, 0) != ___FAL) {
+    return 4;
+  }
+  ___SCMOBJ ___pool_nxt = ___fk_f[4];
+  int ___satb = (___ps->mem.satb_active_ != 0);
+  ___GC_WRITE_BARRIER(___ps, ___fk, &___fk_f[1], ___raw_k);
+  ___WORD_STORE_RELAXED(&___fk_f[1], ___raw_k);
+  if (___EXPECT_FALSE(___satb)) {
+    ___GC_WRITE_BARRIER(___ps, ___fk, &___fk_f[2], ___FAL);
+    ___GC_WRITE_BARRIER(___ps, ___fk, &___fk_f[3], ___FAL);
+    ___GC_WRITE_BARRIER(___ps, ___fk, &___fk_f[4], ___FAL);
+  }
+  ___WORD_STORE_RELAXED(&___fk_f[2], ___FAL);
+  ___WORD_STORE_RELAXED(&___fk_f[3], ___FAL);
+  ___WORD_STORE_RELAXED(&___fk_f[4], ___FAL);
+  if (___gc_atomic_slot_cas(___ps, ___rxw_vec, ___rxf_p, ___FAL, ___fk, 4,
+                            ___EXT(___gc_write_barrier_slow),
+                            ___EXT(___gc_satb_barrier_val)) != ___FAL) {
+    if (___EXPECT_FALSE(___satb)) ___GC_WRITE_BARRIER(___ps, ___fk, &___fk_f[1], ___FAL);
+    ___WORD_STORE_RELAXED(&___fk_f[1], ___FAL);
+    ___GC_WRITE_BARRIER(___ps, ___fk, &___fk_f[4], ___pool_nxt);
+    ___WORD_STORE_RELAXED(&___fk_f[4], ___pool_nxt);
+    return 4;
+  }
+  ___GC_WRITE_BARRIER(___ps, ___ctx, &___ctx_f[10], ___pool_nxt);
+  ___WORD_STORE_RELAXED(&___ctx_f[10], ___pool_nxt);
+  ___ctx_f[11] = ___FIX(___INT(___ctx_f[11]) - 1);
+  int ___ok_park = 0;
+  for (;;) {
+    ___WORD ___rt = ___INT(___atomic_word_load(___tail_p, 4));
+    ___WORD ___rh = ___INT(___atomic_word_load(___head_p, 4));
+    if ((___rt & 1) != 0 || (___rt >> 2) != (___rh >> 1)) break;
+    if (!(___rt & 2)) {
+      if (___atomic_word_cas(___tail_p, ___FIX(___rt), ___FIX(___rt | 2), 4) != ___FIX(___rt)) {
+        continue;
+      }
+      ___rh = ___INT(___atomic_word_load(___head_p, 4));
+      ___rt = ___INT(___atomic_word_load(___tail_p, 4));
+      if ((___rt & 1) != 0 || (___rt >> 2) != (___rh >> 1)) break;
+    }
+    if ((___rh & 1) != 0 &&
+        (___gc_atomic_slot_load(___txf_p, 4) != ___FAL ||
+         ___INT(___atomic_word_load(___txw_p, 4)) > 0)) {
+      break;
+    }
+    ___ok_park = 1;
+    break;
+  }
+  if (!___ok_park) {
+    ___SCMOBJ ___prev = ___gc_atomic_slot_exchange(
+      ___ps, ___rxw_vec, ___rxf_p, ___FAL, 4,
+      ___EXT(___gc_write_barrier_slow),
+      ___EXT(___gc_satb_barrier_val));
+    if (___prev == ___fk) {
+      if (___EXPECT_FALSE(___satb)) ___GC_WRITE_BARRIER(___ps, ___fk, &___fk_f[1], ___FAL);
+      ___WORD_STORE_RELAXED(&___fk_f[1], ___FAL);
+      ___SCMOBJ ___ph = ___ctx_f[10];
+      ___GC_WRITE_BARRIER(___ps, ___fk, &___fk_f[4], ___ph);
+      ___WORD_STORE_RELAXED(&___fk_f[4], ___ph);
+      ___GC_WRITE_BARRIER(___ps, ___ctx, &___ctx_f[10], ___fk);
+      ___WORD_STORE_RELAXED(&___ctx_f[10], ___fk);
+      ___ctx_f[11] = ___FIX(___INT(___ctx_f[11]) + 1);
+      return 2;
+    } else if (___prev != ___FAL) {
+      ___GC_WRITE_BARRIER(___ps, ___ctx, &___ctx_f[16], ___prev);
+      ___WORD_STORE_RELAXED(&___ctx_f[16], ___prev);
+      return 6;
+    }
+  }
+  ___WORD ___ticks = ___INT(___ctx_f[8]);
+  ___WORD *___dq_f = ___BODY_AS(___ctx_f[3], ___tSTRUCTURE);
+  ___VOLATILE ___WORD *___dh_p = ___CAST(___VOLATILE ___WORD*, ___BODY_AS(___dq_f[2], ___tVECTOR));
+  ___VOLATILE ___WORD *___dt_p = ___CAST(___VOLATILE ___WORD*, ___BODY_AS(___dq_f[3], ___tVECTOR));
+  if (___ctx_f[6] == ___FAL &&
+      ___INT(___atomic_word_load(___dt_p, 0)) <= ___INT(___atomic_word_load(___dh_p, 0)) &&
+      (___ticks & 15) != 15) {
+    return 8;
+  }
+  return 1;
+}
+")
+ (begin))
+
+(define (%ch-park-recv-sched-c! ctx ch raw-k)
+  (macro-if-c-compiled
+   (##c-code
+    "___RESULT = ___FIX(fiber_ch_park_recv_sched(___ps, ___ARG1, ___ARG2, ___ARG3));"
+    ctx ch raw-k)
+   4))
+
 (define (%park-recv-buf-slow4-on-sched! ctx raw-k ch)
-  (%park-recv-buf-slow! ctx raw-k #f ch 4))
+  (if (not (%wctx-fk-pool ctx))
+      (%free-fk! ctx (%make-fiber-k #f #f #f #f (%wctx-sched ctx))))
+  (let ((rc (%ch-park-recv-sched-c! ctx ch raw-k)))
+    (cond
+      ((fx= rc 8) (%worker-dispatch ctx 0))
+      ((fx= rc 1) (%sched-switch-next! ctx))
+      ((fx= rc 2) (%return-oneshot! raw-k %CH-RETRY))
+      ((fx= rc 6) (%park-buf-cancel-on-sched! ctx))
+      (else (%park-recv-buf-slow! ctx raw-k #f ch 4)))))
 
 (define (%park-recv-buf-slow-on-sched! ctx raw-k ch)
   (let ((tc (%get-tc))

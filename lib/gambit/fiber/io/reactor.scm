@@ -631,6 +631,115 @@ static inline int fiber_io_try_park_fast_inline(___processor_state ___ps,
   ___ctx_f[11] = ___FIX(___INT(___ctx_f[11]) - 1);
   return 1;
 }
+
+/* Out-of-line fused empty-queue sched-k inline sticky-victim steal + home-shard
+ * I/O harvest (strictly Steal-Before-IoPoll, 0 searching-counter RMW).
+ * Returns:
+ *   5  : lifo/dq non-empty or tick&15==15 (caller runs %sched-switch-next!)
+ *   1  : global/caller0/batch-steal/empty-home fallback (caller runs %worker-dispatch ctx 0)
+ *   8  : slow_n > 0 residual events (packed stored in ctx.picked-n)
+ *   10 : single ready task in *next_fk_out (caller jumps directly if oneshot %fiber-k) */
+static int fiber_io_sched_empty_harvest(___processor_state ___ps,
+                                        ___SCMOBJ ___ctx,
+                                        ___SCMOBJ ___ior,
+                                        ___WORD *___ctx_f,
+                                        ___WORD *___ior_f,
+                                        fiber_io_reactor_t *___r,
+                                        ___SCMOBJ ___fk_type,
+                                        ___SCMOBJ *___next_fk_out) {
+  ___SCMOBJ ___temp;
+  (void)___temp;
+  ___WORD ___ticks = ___INT(___ctx_f[8]);
+  ___WORD *___dq_f = ___BODY_AS(___ctx_f[3], ___tSTRUCTURE);
+  ___VOLATILE ___WORD *___dh_p = ___CAST(___VOLATILE ___WORD*, ___BODY_AS(___dq_f[2], ___tVECTOR));
+  ___VOLATILE ___WORD *___dt_p = ___CAST(___VOLATILE ___WORD*, ___BODY_AS(___dq_f[3], ___tVECTOR));
+  int ___dq_empty = (___INT(___atomic_word_load(___dt_p, 0)) <= ___INT(___atomic_word_load(___dh_p, 0)));
+  if (___ctx_f[6] != ___FAL || !___dq_empty || (___ticks & 15) == 15) {
+    return 5;
+  }
+  ___WORD *___sch_f = ___BODY_AS(___ctx_f[1], ___tSTRUCTURE);
+  int ___wid = (int)___INT(___ctx_f[2]);
+  if (___wid == 0 && ___sch_f[20] != ___FAL) {
+    ___VOLATILE ___WORD *___cd_p = ___CAST(___VOLATILE ___WORD*, ___BODY_AS(___sch_f[28], ___tVECTOR));
+    if (___INT(___atomic_word_load(___cd_p, 0)) != 0) return 1;
+  }
+  ___VOLATILE ___WORD *___gp_p = ___CAST(___VOLATILE ___WORD*, ___BODY_AS(___sch_f[4], ___tVECTOR));
+  if (___INT(___atomic_word_load(___gp_p, 0)) > 0) return 1;
+  /* Step 1 (Steal-Before-IoPoll): sticky-victim direct 1-task %fiber-k steal */
+  int ___nw = (int)___INT(___sch_f[1]);
+  if (___nw > 1) {
+    ___WORD *___dqs = ___BODY_AS(___sch_f[2], ___tVECTOR);
+    int ___start = (int)___INT(___ctx_f[12]);
+    if (___start < 0 || ___start >= ___nw) ___start = (___wid + 1) % ___nw;
+    int ___v = ___start;
+    for (int ___tried = 1; ___tried < ___nw; ___tried++) {
+      if (___v == ___wid) {
+        ___v++;
+        if (___v >= ___nw) ___v = 0;
+      }
+      ___WORD *___pdq = ___BODY_AS(___dqs[___v], ___tSTRUCTURE);
+      ___VOLATILE ___WORD *___ph = ___CAST(___VOLATILE ___WORD*, ___BODY_AS(___pdq[2], ___tVECTOR));
+      ___VOLATILE ___WORD *___pt = ___CAST(___VOLATILE ___WORD*, ___BODY_AS(___pdq[3], ___tVECTOR));
+      ___WORD ___vh = ___INT(___atomic_word_load(___ph, 1));
+      ___WORD ___vt = ___INT(___atomic_word_load(___pt, 1));
+      ___WORD ___avail = ___vt - ___vh;
+      if (___avail > 0) {
+        if (___avail <= 12) {
+          ___WORD *___vbuf_p = ___BODY_AS(___pdq[1], ___tVECTOR);
+          ___SCMOBJ ___item = ___gc_atomic_slot_load(___vbuf_p + (___vh & 4095), 1);
+          if (___STRUCTUREP(___item)) {
+            ___WORD *___if = ___BODY_AS(___item, ___tSTRUCTURE);
+            if (___if[0] == ___fk_type && ___if[2] == ___FAL &&
+                ___atomic_word_cas(___ph, ___FIX(___vh), ___FIX(___vh + 1), 3) == ___FIX(___vh)) {
+              ___ctx_f[12] = ___FIX(___v);
+              {
+                ___SCMOBJ ___pk = ___sch_f[11];
+                if (___pk != ___FAL) {
+                  fiber_os_parker_t *___pp = (fiber_os_parker_t *)(uintptr_t)(___CAST(___U64*, ___BODY_AS(___pk, ___tU64VECTOR)))[0];
+                  fiber_parker_wake_sleeper_only(___pp);
+                }
+              }
+              *___next_fk_out = ___item;
+              return 10;
+            }
+          }
+        }
+        return 1;
+      }
+      ___v++;
+      if (___v >= ___nw) ___v = 0;
+    }
+    ___ctx_f[12] = ___FIX((___start * 5 + 1) % ___nw);
+  }
+  /* Step 2: All peer deques empty -> home-shard non-blocking kevent(0) harvest */
+  ___SCMOBJ ___pbuf = ___BODY_AS(___ior_f[5], ___tVECTOR)[___wid];
+  ___S32 *___b = ___CAST(___S32*, ___BODY_AS(___pbuf, ___tS32VECTOR));
+  int ___nev = fiber_io_reactor_poll_nowait(___r, ___wid, 0, ___b, ___b + FIBER_IO_EVENT_BATCH, FIBER_IO_EVENT_BATCH);
+  if (___nev <= 0) return 1;
+  ___WORD ___packed = fiber_io_dispatch_batch_inline(___ps, ___ior, ___ctx, ___b, ___nev);
+  ___WORD ___woken = ___packed >> 10;
+  ___WORD ___slow_n = ___packed & 1023;
+  if (___slow_n > 0) {
+    if (___EXPECT_FALSE(___ps->mem.satb_active_ != 0)) {
+      ___GC_WRITE_BARRIER(___ps, ___ctx, &___ctx_f[16], ___FIX(___packed));
+    }
+    ___WORD_STORE_RELAXED(&___ctx_f[16], ___FIX(___packed));
+    return 8;
+  }
+  if (___woken > 1) {
+    ___SCMOBJ ___pk = ___sch_f[11];
+    if (___pk != ___FAL) {
+      fiber_os_parker_t *___pp = (fiber_os_parker_t *)(uintptr_t)(___CAST(___U64*, ___BODY_AS(___pk, ___tU64VECTOR)))[0];
+      fiber_parker_wake_sleepers_n(___pp, (int)(___woken >> 1));
+    }
+  }
+  ___SCMOBJ ___nxt = ___ctx_f[6];
+  if (___nxt != ___FAL) {
+    *___next_fk_out = ___nxt;
+    return 10;
+  }
+  return 1;
+}
 ")
  (begin))
 

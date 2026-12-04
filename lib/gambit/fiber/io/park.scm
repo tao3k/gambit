@@ -526,9 +526,19 @@
     ctx ior raw-k fd-dir seen-gen closed-atom)
    3))
 
-;; Lock-free C park on already-grafted `sched-k` trampoline (preserves Steal-Before-IoPoll).
-;; Returns 1 (parked), 2 (retry), 3 (slow), or 4 (closed).
+;; Lock-free C park on already-grafted `sched-k` trampoline with fused read-only
+;; Steal-Before-IoPoll scan + in-band kevent(0) harvest + zero-hop direct switch.
+;; Returns:
+;;   (never returns on inline zero-hop %fiber-k direct jump)
+;;   1 : parked cleanly, peer/global work visible (caller runs %worker-dispatch ctx 0)
+;;   2 : epoch already advanced (caller retries syscall immediately)
+;;   3 : slow path needed
+;;   4 : fd/stream closed
+;;   5 : parked cleanly, lifo/dq/tick15 due (caller runs %sched-switch-next! ctx)
+;;   8 : harvested with slow_n > 0 residual in ctx.picked-n
+;;   9 : harvested 0 woken events (caller runs %worker-dispatch ctx 1)
 (define (%io-park-edge-c-sched! ctx ior raw-k fd-dir seen-gen closed-atom)
+  (##declare (not interrupts-enabled))
   (macro-if-c-compiled
    (##c-code
     "___WORD *___ctx_f = ___BODY_AS(___ARG1, ___tSTRUCTURE);
@@ -554,8 +564,38 @@
          } else if ((___WORD)fiber_io_st_gen_acq(___st, ___write) != ___INT(___ARG5)) {
            ___RESULT = ___FIX(2);
          } else {
+           ___SCMOBJ ___fk_type = ___BODY_AS(___ctx_f[10], ___tSTRUCTURE)[0];
            int ___out_code = fiber_io_try_park_fast_inline(
              ___ps, ___ARG1, ___ctx_f, ___ior_f, ___ARG3, ___st, ___fd, ___write, ___INT(___ARG5), ___ARG6);
+           if (___out_code == 1) {
+             ___SCMOBJ ___nxt = ___FAL;
+             int ___hr = fiber_io_sched_empty_harvest(
+               ___ps, ___ARG1, ___ARG2, ___ctx_f, ___ior_f, ___r, ___fk_type, &___nxt);
+             if (___hr == 10) {
+               if (___STRUCTUREP(___nxt)) {
+                 ___WORD *___nf = ___BODY_AS(___nxt, ___tSTRUCTURE);
+                 if (___nf[0] == ___fk_type && ___nf[2] == ___FAL) {
+                   int ___satb2 = (___ps->mem.satb_active_ != 0);
+                   ___ctx_f[8] = ___FIX(___INT(___ctx_f[8]) + 1);
+                   ___ctx_f[7] = ___FIX(0);
+                   if (___ctx_f[6] == ___nxt) {
+                     if (___EXPECT_FALSE(___satb2)) {
+                       ___GC_WRITE_BARRIER(___ps, ___ARG1, &___ctx_f[6], ___FAL);
+                       ___GC_WRITE_BARRIER(___ps, ___ARG1, &___ctx_f[15], ___FAL);
+                     }
+                     ___WORD_STORE_RELAXED(&___ctx_f[6], ___FAL);
+                     ___WORD_STORE_RELAXED(&___ctx_f[15], ___FAL);
+                   }
+                   FIBER_FK_RECYCLE_AND_TRY_ONESHOT_RETURN(___ps, ___ARG1, ___ctx_f, ___nxt, ___nf);
+                   ___GC_WRITE_BARRIER(___ps, ___ARG1, &___ctx_f[6], ___nxt);
+                   ___WORD_STORE_RELAXED(&___ctx_f[6], ___nxt);
+                 }
+               }
+               ___out_code = 5;
+             } else {
+               ___out_code = ___hr;
+             }
+           }
            ___RESULT = ___FIX(___out_code);
          }
        }
@@ -630,12 +670,26 @@
                     (%io-park-edge-c-sched! ctx ior raw-k fd-dir seen-gen closed-atom)
                     3)))
         (cond
-          ((fx= rc 1)
-           (if (and (not (%wctx-lifo ctx))
-                    (%dq-empty-rlx? (%wctx-dq ctx))
-                    (not (fx= (fxand (%wctx-ticks ctx) 15) 15)))
-               (%worker-dispatch ctx 0)
-               (%sched-switch-next! ctx)))
+          ((fx= rc 1) (%worker-dispatch ctx 0))
+          ((fx= rc 5) (%sched-switch-next! ctx))
+          ((fx= rc 8)
+           (let* ((packed (%wctx-picked-n ctx))
+                  (w0 (fxarithmetic-shift-right packed 10))
+                  (slow-n (fxand packed 1023))
+                  (buf (##vector-ref (%ior-poll-bufs ior) (%wctx-wid ctx))))
+             (%wctx-picked-n-set! ctx #f)
+             (let lp ((i 0) (w w0))
+               (if (fx< i slow-n)
+                   (lp (fx+ i 1)
+                       (fx+ w (%io-dispatch-fd-event!
+                               ior ctx
+                               (s32vector-ref buf i)
+                               (s32vector-ref buf (fx+ i %IO-EVENT-BATCH)))))
+                   (begin
+                     (if (fx> w 1)
+                         (%parker-wake-sleepers-n! (%wctx-sched ctx)
+                                                   (fxarithmetic-shift-right w 1)))
+                     (%sched-switch-next! ctx))))))
           ((fx= rc 2) (%return-oneshot! raw-k #t))
           ((fx= rc 4) (%return-oneshot! raw-k #f))
           (else (%io-park-edge-slow-body! ctx ior raw-k fd-dir seen-gen closed-atom)))))))
