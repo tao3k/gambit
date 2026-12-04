@@ -1938,4 +1938,110 @@ ___CONC_ALWAYS_INLINE unsigned int ___conc_lfq_lag_spin_limit(
   return (yield_thr <= 64u) ? 4u : 16u;
 }
 
+/* ---------------------------------------------------------------------------
+ * 20. Batched Prefetched Census Drain, Mature-Skip Mark Prefetch Filter, &
+ *     Severe-Preemption Mutator Yield Threshold Floor (16)
+ *     Shared by copy-planning.inc, copy-reservations.inc, smp-thread-ops.scm,
+ *     and direct-include CBMC PSO weak-memory verification models.
+ * --------------------------------------------------------------------------- */
+
+/* Overflow-safe read-only lookahead guard for census BFS queue prefetching:
+ * returns 1 iff `next_idx + lookahead < count` without uint64_t wraparound. */
+___CONC_ALWAYS_INLINE int ___conc_census_queue_prefetch_valid(
+    uint64_t next_idx,
+    uint64_t count,
+    uint64_t lookahead)
+{
+  return (count > next_idx && (count - next_idx) > lookahead) ? 1 : 0;
+}
+
+/* Exact read-only census drain subtype/size classifier:
+ *   0 = empty or non-pointer leaf (`subtype >= min_leaf_subtype || words == 0`)
+ *   1 = small plain pointer object (`subtype <= max_plain_subtype && words <= max_batch_words`)
+ *   2 = large plain pointer object (`subtype <= max_plain_subtype && words > max_batch_words`)
+ *   3 = special subtype requiring full `scan()` dispatch */
+___CONC_ALWAYS_INLINE unsigned int ___conc_census_drain_dispatch(
+    unsigned int subtype,
+    uint64_t words,
+    unsigned int max_plain_subtype,
+    unsigned int min_leaf_subtype,
+    uint64_t max_batch_words)
+{
+  if (words == UINT64_C(0) || subtype >= min_leaf_subtype)
+    return 0u;
+  if (subtype <= max_plain_subtype)
+    return (words <= max_batch_words) ? 1u : 2u;
+  return 3u;
+}
+
+/* Overflow-safe stack-batch flush predicate before appending up to `add_words`
+ * candidate pointers into a fixed buffer of capacity `cap`. */
+___CONC_ALWAYS_INLINE int ___conc_census_batch_flush_needed(
+    unsigned int bcnt,
+    unsigned int add_words,
+    unsigned int cap)
+{
+  return (bcnt > 0u && (add_words > cap || bcnt > cap - add_words)) ? 1 : 0;
+}
+
+/* Exact termination predicate for batched census BFS drain: traversal must
+ * continue while not failed and either queued objects or buffered child
+ * pointers remain (flushing the tail batch can enqueue new descendants). */
+___CONC_ALWAYS_INLINE int ___conc_census_drain_must_continue(
+    uint64_t next_idx,
+    uint64_t count,
+    unsigned int bcnt,
+    int failed)
+{
+  return (failed == 0 && (next_idx < count || bcnt > 0u)) ? 1 : 0;
+}
+
+/* Suppress wasted read-only header prefetches during Minor GC cell marking
+ * when `pf_hdr` lies inside the MRU skipped non-evacuating mature half. */
+___CONC_ALWAYS_INLINE int ___conc_mark_prefetch_useful(
+    uint64_t pf_hdr,
+    uint64_t mskip_lo,
+    uint64_t half_bytes)
+{
+  return (mskip_lo != UINT64_C(0) && (pf_hdr - mskip_lo) < half_bytes) ? 0 : 1;
+}
+
+/* AIMD mutator yield threshold update with a severe-preemption floor of 16:
+ *   - Calm/moderate (`dt_ns < 250000`) matches [32, max_thr] when `cur >= 32`.
+ *   - Severe OS preemption (`dt_ns >= 250000`, 250 us yield stall) allows one
+ *     extra halving notch `32 -> 16` so spinning workers yield twice as early
+ *     to preempted peers on heavily oversubscribed hosts.
+ *   - Recovers +16 smoothly (`16 -> 32 -> ... -> max_thr`) when `dt_ns <= 10 us`. */
+___CONC_ALWAYS_INLINE unsigned int ___conc_yield_adapt_threshold_severe(
+    unsigned int cur_thr,
+    uint64_t dt_ns,
+    int64_t np,
+    int64_t host_cpus)
+{
+  const unsigned int severe_min = 16u;
+  const unsigned int normal_min = 32u;
+  unsigned int max_thr = (host_cpus > 0 && np <= host_cpus) ? 256u : 32u;
+  unsigned int clamped = (cur_thr < severe_min) ? severe_min
+                       : ((cur_thr > max_thr) ? max_thr : cur_thr);
+  if (dt_ns >= UINT64_C(250000))
+    {
+      unsigned int halved = clamped >> 1u;
+      return (halved < severe_min) ? severe_min : halved;
+    }
+  if (dt_ns >= UINT64_C(25000))
+    {
+      unsigned int halved;
+      if (clamped < normal_min)
+        return severe_min;
+      halved = clamped >> 1u;
+      return (halved < normal_min) ? normal_min : halved;
+    }
+  if (dt_ns <= UINT64_C(10000))
+    {
+      unsigned int inc = clamped + 16u;
+      return (inc > max_thr) ? max_thr : inc;
+    }
+  return clamped;
+}
+
 #endif /* ___CONC_PRIMITIVES_H */

@@ -166,6 +166,10 @@ T_UNIV_1_SOURCES = _t-univ-1/options-and-decls.scm \
   _t-univ-1/objs-and-gvm-compile.scm \
   _t-univ-1/labels-and-ctx.scm \
   _t-univ-1/opnds-and-literals.scm
+T_UNIV_2_SOURCES = _t-univ-2/macros-and-class-helpers.scm \
+  _t-univ-2/rtlib-features.scm \
+  _t-univ-2/old-rtlib-features.scm \
+  _t-univ-2/module-hooks-and-gen.scm
 T_UNIV_3_SOURCES = _t-univ-3/defs-and-decls.scm \
   _t-univ-3/classes-and-returns.scm \
   _t-univ-3/types-and-pairs.scm \
@@ -353,7 +357,7 @@ MODULES_SCM = $(LIBRARY_MODULES_SCM) $(EXECUTABLE_MODULES_SCM)
 MODULES_C = $(LIBRARY_MODULES_C) $(EXECUTABLE_MODULES_C)
 OBJECTS = $(LIBRARY_OBJECTS) $(EXECUTABLE_OBJECTS)
 
-RCFILES = makefile.in fixnum.scm generic.scm igsc.scm $(MODULES_SCM) $(T_C_1_SOURCES) $(T_C_2_SOURCES) $(PRIMS_SOURCES) $(FRONT_SOURCES) $(PTREE1_SOURCES) $(PTREE2_SOURCES) $(GVM_SOURCES) $(T_UNIV_1_SOURCES) $(T_UNIV_3_SOURCES) $(T_UNIV_4_SOURCES) $(ARM_SOURCES) $(X86_SOURCES) $(T_CPU_BACKEND_X86_SOURCES) $(T_CPU_ABSTRACT_MACHINE_SOURCES) $(SOURCE_SOURCES) $(HOST_SOURCES) $(ASM_SOURCES) $(T_CPU_BACKEND_ARM_SOURCES) $(T_CPU_BACKEND_RISCV_SOURCES) $(RISCV_SOURCES) $(GSCLIB_SOURCES) $(BACK_SOURCES) $(T_CPU_PRIMITIVES_SOURCES) $(PARMS_SOURCES) $(T_C_3_SOURCES) $(UTILS_SOURCES) $(ENV_SOURCES) $(T_CPU_OBJECT_DESC_SOURCES) $(CODEGEN_SOURCES) $(T_CPU_SOURCES) \
+RCFILES = makefile.in fixnum.scm generic.scm igsc.scm $(MODULES_SCM) $(T_C_1_SOURCES) $(T_C_2_SOURCES) $(PRIMS_SOURCES) $(FRONT_SOURCES) $(PTREE1_SOURCES) $(PTREE2_SOURCES) $(GVM_SOURCES) $(T_UNIV_1_SOURCES) $(T_UNIV_2_SOURCES) $(T_UNIV_3_SOURCES) $(T_UNIV_4_SOURCES) $(ARM_SOURCES) $(X86_SOURCES) $(T_CPU_BACKEND_X86_SOURCES) $(T_CPU_ABSTRACT_MACHINE_SOURCES) $(SOURCE_SOURCES) $(HOST_SOURCES) $(ASM_SOURCES) $(T_CPU_BACKEND_ARM_SOURCES) $(T_CPU_BACKEND_RISCV_SOURCES) $(RISCV_SOURCES) $(GSCLIB_SOURCES) $(BACK_SOURCES) $(T_CPU_PRIMITIVES_SOURCES) $(PARMS_SOURCES) $(T_C_3_SOURCES) $(UTILS_SOURCES) $(ENV_SOURCES) $(T_CPU_OBJECT_DESC_SOURCES) $(CODEGEN_SOURCES) $(T_CPU_SOURCES) \
 $(LIBRARIES_SCM) _envadt.scm _gvmadt.scm _ptreeadt.scm _sourceadt.scm \
 _univadt.scm _cpuadt.scm runtests.scm _t-x86.scm _gscdebug.scm
 
@@ -453,6 +457,7 @@ _ptree2.c: $(PTREE2_SOURCES)
 _gvm.c: $(GVM_SOURCES)
 
 _t-univ-1.c: $(T_UNIV_1_SOURCES)
+_t-univ-2.c: $(T_UNIV_2_SOURCES)
 _t-univ-4.c: $(T_UNIV_4_SOURCES)
 _arm.c: $(ARM_SOURCES)
 _x86.c: $(X86_SOURCES)

@@ -638,10 +638,85 @@ ___HIDDEN void census_continuation(___collector_worker *work, ___root_member *me
 ___HIDDEN void census_drain(___collector_worker *work)
 {
   ___gc_census *c=work->census;
+#ifdef ENABLE_CONSISTENCY_CHECKS
   while(c->next<c->count && !c->failed) {
     ___WORD *body=___BODY0(c->queue[c->next++]);
     scan(work,body,body[-1]);
   }
+#else
+  /* Batch small plain pointer-only objects (___sVECTOR..___sJAZZ, 1..16 words)
+   * into an L1-resident 64-slot stack buffer with 8-ahead BFS queue prefetch.
+   * This eliminates per-node scan/scan_ex/mark_array_slow dispatch and 16-field
+   * census_array reloads while enabling census_array's 6-ahead header prefetch.
+   * Re-checks `next < count || bcnt > 0` after tail flush because flushing the
+   * final batch can enqueue newly discovered transitive descendants. */
+  ___SCMOBJ batch[64];
+  unsigned int bcnt = 0u;
+  while (___conc_census_drain_must_continue(
+           ___CAST(uint64_t, c->next),
+           ___CAST(uint64_t, c->count),
+           bcnt,
+           c->failed ? 1 : 0))
+    {
+      while (c->next < c->count && !c->failed)
+        {
+#if defined(__GNUC__) || defined(__clang__)
+          if (___conc_census_queue_prefetch_valid(
+                ___CAST(uint64_t, c->next),
+                ___CAST(uint64_t, c->count),
+                UINT64_C(8)))
+            __builtin_prefetch(___BODY0(c->queue[c->next + 8]) - 1, 0, 3);
+#endif
+          ___WORD *body = ___BODY0(c->queue[c->next++]);
+          ___WORD head = body[-1];
+          unsigned int subtype = ___CAST(unsigned int, ___HD_SUBTYPE(head));
+          ___SIZE_TS words = ___HD_WORDS(head);
+          unsigned int kind = ___conc_census_drain_dispatch(
+            subtype,
+            ___CAST(uint64_t, words),
+            ___CAST(unsigned int, ___sJAZZ),
+            ___CAST(unsigned int, ___sFOREIGN),
+            UINT64_C(16));
+          if (kind == 0u)
+            continue;
+          if (kind == 1u)
+            {
+              ___SIZE_TS i;
+              if (___conc_census_batch_flush_needed(
+                    bcnt, ___CAST(unsigned int, words), 64u))
+                {
+                  census_array(work, batch, ___CAST(___WORD, bcnt));
+                  bcnt = 0u;
+                  if (__builtin_expect(c->failed, 0))
+                    break;
+                }
+              for (i = 0; i < words; i++)
+                {
+                  ___SCMOBJ v = body[i];
+                  if (___MEM_ALLOCATED(v))
+                    batch[bcnt++] = v;
+                }
+              continue;
+            }
+          if (bcnt > 0u)
+            {
+              census_array(work, batch, ___CAST(___WORD, bcnt));
+              bcnt = 0u;
+              if (__builtin_expect(c->failed, 0))
+                break;
+            }
+          if (kind == 2u)
+            census_array(work, body, ___CAST(___WORD, words));
+          else
+            scan(work, body, head);
+        }
+      if (bcnt > 0u && !c->failed)
+        {
+          census_array(work, batch, ___CAST(___WORD, bcnt));
+          bcnt = 0u;
+        }
+    }
+#endif
 }
 
 /* Validate a bounded raw continuation break chain starting at `cf` without

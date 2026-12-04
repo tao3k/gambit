@@ -794,24 +794,26 @@ static void gc_copy_quads_prefetch_large
     }
 }
 
+typedef struct {
+  ___WORD *alloc;
+  ___WORD *chunk_limit;
+} gc_rollover_pair;
+
 #if defined(__GNUC__) && !defined(CBMC)
-static __attribute__((noinline, cold)) ___WORD *gc_mark_rollover_chunk_cold
+static __attribute__((noinline, cold)) gc_rollover_pair gc_mark_rollover_chunk_cold
 #else
-static ___WORD *gc_mark_rollover_chunk_cold
+static gc_rollover_pair gc_mark_rollover_chunk_cold
 #endif
    (___collector_worker *work,
-    ___WORD *alloc,
-    ___WORD *dest_base,
-    ___WORD **chunk_limit_out,
-    ___SIZE_TS *priv_lo_out)
+    ___WORD *alloc)
 {
+  gc_rollover_pair res;
   work->arena.cursor = alloc;
   end_heap_chunk(work);
   start_heap_chunk(work);
-  *chunk_limit_out = work->alloc_heap_chunk_limit_;
-  *priv_lo_out =
-    compute_private_scan_word_lo(work->alloc_heap_chunk_start_, dest_base);
-  return work->arena.cursor;
+  res.alloc = work->arena.cursor;
+  res.chunk_limit = work->alloc_heap_chunk_limit_;
+  return res;
 }
 #endif
 
@@ -1069,12 +1071,11 @@ ___HIDDEN void mark_array_slow
                         } \
                       if (__builtin_expect(alloc >= afs.chunk_limit, 0)) \
                         { \
-                          ___WORD *tmp_cl = afs.chunk_limit; \
-                          ___SIZE_TS tmp_pl = afs.private_scan_word_lo; \
-                          alloc = gc_mark_rollover_chunk_cold( \
-                            work, alloc, afs.dest_base, &tmp_cl, &tmp_pl); \
-                          afs.chunk_limit = tmp_cl; \
-                          afs.private_scan_word_lo = tmp_pl; \
+                          gc_rollover_pair rp = gc_mark_rollover_chunk_cold(work, alloc); \
+                          alloc = rp.alloc; \
+                          afs.chunk_limit = rp.chunk_limit; \
+                          afs.private_scan_word_lo = \
+                            compute_private_scan_word_lo(work->alloc_heap_chunk_start_, afs.dest_base); \
                         } \
                     } \
                   else \
@@ -1423,7 +1424,14 @@ ___HIDDEN void mark_cells_slow
         {
           ___WORD pf_obj = *cells[4];
           if (___MEM_ALLOCATED(pf_obj))
-            __builtin_prefetch(___BODY0(pf_obj) - 1, 0, 3);
+            {
+              ___UWORD pf_hdr = ___CAST(___UWORD, ___BODY0(pf_obj) - 1);
+              if (___conc_mark_prefetch_useful(
+                    ___CAST(uint64_t, pf_hdr),
+                    ___CAST(uint64_t, mskip_lo),
+                    ___CAST(uint64_t, half_bytes)))
+                __builtin_prefetch(___CAST(const void*, pf_hdr), 0, 3);
+            }
         }
 #endif
       ___GC_MARK_ONE_CELL_BODY
