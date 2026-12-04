@@ -760,6 +760,7 @@ ___virtual_machine_state ___vms;)
   ___vms->mem.major_still_lo_ = 0;
   ___vms->mem.major_still_span_ = 0;
   ___vms->mem.major_evacuate_count_ = 0;
+  ___vms->mem.max_heap_thrash_streak_ = 0;
   ___vms->mem.major_last_reclaimed_sections_ = 0;
 #ifdef ___USE_HANDLES
   ___vms->mem.concurrent_major_enabled_ = 0;

@@ -759,6 +759,7 @@ ___SIZE_TS major_still_bases_cap_;
 ___UWORD major_still_lo_;
 ___UWORD major_still_span_;
 int major_evacuate_count_;
+int max_heap_thrash_streak_;
 ___SIZE_TS major_last_reclaimed_sections_;
 int concurrent_major_enabled_;
 ___F64 nb_concurrent_major_cycles_;

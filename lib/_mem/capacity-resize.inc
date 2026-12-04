@@ -459,32 +459,74 @@ ___SIZE_TS requested_words_still;)
 
       free_space = compute_free_heap_space_in_msections(target_nb_sections);
 
-      if (target_nb_sections > upper_bound_nb_sections || free_space < overflow_reserve)
-        {
-          /*
-           * Trigger a recoverable heap overflow.
-           */
+      /* AdaptiveHeapScalingRefinement.lean#Part7 & max_heap_gc_livelock_guard.qnt:
+       * Fail-fast circuit breaker against unbounded max_heap GC-thrashing livelock.
+       * When explicit max_heap > 0 pins target_nb_sections at upper_bound_nb_sections
+       * and 4 consecutive full collections (!is_minor || REMARK) all leave less than
+       * 6.25% (1/16) usable headroom (strictly above legacy overflow_reserve so small
+       * heaps are untouched), raise recoverable Heap overflow cleanly instead of
+       * spinning indefinitely in back-to-back full GCs. Minor GCs preserve streak. */
+      {
+        int thrash_overflow = 0;
+        if (___GSTATE->setup_params.max_heap > 0)
+          {
+            int is_full_gc = (!___COLLECTION(___vms).is_minor ||
+                              ___COLLECTION(___vms).major_action == 3);
+            if (is_full_gc)
+              {
+                int usable_secs = (upper_bound_nb_sections > nb_msections_stacks)
+                                    ? (upper_bound_nb_sections - nb_msections_stacks)
+                                    : 0;
+                ___SIZE_TS usable_max_words = compute_msection_space(usable_secs);
+                ___SIZE_TS thrash_headroom = usable_max_words >> 4;
+                if (target_nb_sections >= upper_bound_nb_sections &&
+                    thrash_headroom > overflow_reserve &&
+                    free_space < thrash_headroom)
+                  {
+                    ___vms->mem.max_heap_thrash_streak_++;
+                    if (___vms->mem.max_heap_thrash_streak_ >= 4)
+                      {
+                        ___vms->mem.max_heap_thrash_streak_ = 0;
+                        thrash_overflow = 1;
+                      }
+                  }
+                else
+                  ___vms->mem.max_heap_thrash_streak_ = 0;
+              }
+          }
+        else
+          ___vms->mem.max_heap_thrash_streak_ = 0;
 
-          overflow = 1;
+        if (target_nb_sections > upper_bound_nb_sections ||
+            free_space < overflow_reserve ||
+            thrash_overflow)
+          {
+            /*
+             * Trigger a recoverable heap overflow.
+             */
 
-          /*
-           * Get space from overflow reserve to handle heap overflow.
-           */
+            ___vms->mem.max_heap_thrash_streak_ = 0;
+            overflow = 1;
 
-          overflow_reserve >>= 1; /* make 50% of reserve usable */
+            /*
+             * Get space from overflow reserve to handle heap overflow.
+             */
 
-          if (overflow_reserve < (normal_overflow_reserve>>2))
-            fatal_heap_overflow ();
+            overflow_reserve >>= 1; /* make 50% of reserve usable */
 
-          /*
-           * Stop pretending requested space is live.
-           */
+            if (overflow_reserve < (normal_overflow_reserve>>2))
+              fatal_heap_overflow ();
 
-          occupied_words_still -= requested_words_still;
-          requested_words_still = 0;
-        }
-      else
-        break;
+            /*
+             * Stop pretending requested space is live.
+             */
+
+            occupied_words_still -= requested_words_still;
+            requested_words_still = 0;
+          }
+        else
+          break;
+      }
     }
 
   {

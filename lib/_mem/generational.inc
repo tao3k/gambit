@@ -1646,21 +1646,33 @@ ___HIDDEN void prepare_generational_round
       int need_compact = (vm->mem.major_evacuate_count_ >= 4 &&
                           vm->mem.major_evacuate_count_ * 3 >= vm->mem.nb_msections_mature_);
 
+      ___SIZE_TS max_heap_cap_secs = 0;
+
       if (___GSTATE->setup_params.max_heap > 0)
         {
-          ___SIZE_TS cap_secs =
+          max_heap_cap_secs =
             (___GSTATE->setup_params.max_heap >> ___LWS) / ___MSECTION_SIZE;
-          if (___CAST(___SIZE_TS, vm->mem.nb_msections_mature_ + 2 * np + 2) > cap_secs)
+          if (___CAST(___SIZE_TS, vm->mem.nb_msections_mature_ + 2 * np + 2) > max_heap_cap_secs)
             ok = 0;
         }
 
       if (ok && phase == ___GC_MAJOR_MARKING)
         {
           int mark_finished = !major_has_pending_mark_work(vm);
+          ___SIZE_TS emerg_margin = max_heap_cap_secs >> 4;
+          if (emerg_margin < ___CAST(___SIZE_TS, 2 * np + 8))
+            emerg_margin = ___CAST(___SIZE_TS, 2 * np + 8);
+          /* TLC-verified max_heap emergency Remark guard (max_heap_gc_livelock_guard.qnt):
+           * finish in-place Concurrent Immix Remark BEFORE promotions cross
+           * cap_secs and abort into STW copying. */
+          int max_heap_near_cliff =
+            (max_heap_cap_secs > 0 &&
+             ___CAST(___SIZE_TS, vm->mem.nb_msections_mature_) + emerg_margin >= max_heap_cap_secs);
           int limit_hit =
             (vm->mem.nb_msections_mature_ >= vm->mem.major_trigger_sections_ * 2 ||
              vm->mem.mature_still_words_ >= vm->mem.major_trigger_still_words_ * 2 ||
-             phantom_emergency);
+             phantom_emergency ||
+             max_heap_near_cliff);
           g->is_minor = 1;
           if (mark_finished ||
               req_start == 2 ||

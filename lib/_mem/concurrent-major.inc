@@ -3154,6 +3154,28 @@ ___HIDDEN void gc_update_major_triggers(___virtual_machine_state vm)
         }
       if (trig64 < ___CAST(___SIZE_TS, mcnt) + 8)
         trig64 = ___CAST(___SIZE_TS, mcnt) + 8;
+      /* Slice 2 v3 P2-4 (Slice2V3MemoryEndgameRefinement.lean#Part5,
+       * max_heap_gc_livelock_guard.qnt): under explicit max_heap > 0, cap
+       * major_trigger_sections_ below cap_secs with a concurrent-marking
+       * runway so Concurrent SATB Immix Major GC sweeps dead mature sections
+       * in-place BEFORE hitting the ok=0 STW-copying fallback cliff. */
+      if (___GSTATE->setup_params.max_heap > 0)
+        {
+          ___SIZE_TS cap_secs =
+            (___GSTATE->setup_params.max_heap >> ___LWS) / ___MSECTION_SIZE;
+          ___SIZE_TS runway = cap_secs >> 3;
+          ___SIZE_TS min_runway = ___CAST(___SIZE_TS, 2 * vm->processor_count + 16);
+          if (runway < min_runway)
+            runway = min_runway;
+          if (cap_secs > runway)
+            {
+              ___SIZE_TS cap_trig = cap_secs - runway;
+              if (cap_trig < ___CAST(___SIZE_TS, mcnt) + 8)
+                cap_trig = ___CAST(___SIZE_TS, mcnt) + 8;
+              if (trig64 > cap_trig)
+                trig64 = cap_trig;
+            }
+        }
       trig = (trig64 > 1000000000) ? 1000000000 : ___CAST(int, trig64);
     }
 
@@ -3188,6 +3210,15 @@ ___HIDDEN void gc_update_major_triggers(___virtual_machine_state vm)
         }
       if (still_trig < 2 * ___MSECTION_SIZE)
         still_trig = 2 * ___MSECTION_SIZE;
+      if (___GSTATE->setup_params.max_heap > 0)
+        {
+          ___SIZE_TS cap_words = ___GSTATE->setup_params.max_heap >> ___LWS;
+          ___SIZE_TS cap_still = cap_words - (cap_words >> 3);
+          if (cap_still < mstill + 2 * ___MSECTION_SIZE)
+            cap_still = mstill + 2 * ___MSECTION_SIZE;
+          if (still_trig > cap_still)
+            still_trig = cap_still;
+        }
     }
 
   if (ph_live <= 0)
