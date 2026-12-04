@@ -289,9 +289,9 @@
   (##declare (not interrupts-enabled) (not inline))
   ;; Outlined OS scheduler hint invoked once per `yield_os_hint_threshold_`
   ;; empty-runqueue polls so `##thread-yield!` stays a zero-call leaf host.
-  ;; Routes through `___conc_os_hint_escalate` with period 1 so idle workers
-  ;; yield promptly even on multi-process loaded hosts without starving active
-  ;; producer threads or burning extra CPU cycles.
+  ;; Measures actual OS yield latency via monotonic clock and adapts
+  ;; `yield_os_hint_threshold_` with AIMD feedback (halving toward 32 when
+  ;; kernel preemption is detected, recovering +16 toward 256 when quiet).
   (##c-code
    "#ifndef ___SINGLE_THREADED_VMS
     ___virtual_machine_state ___vm = ___VMSTATE_FROM_PSTATE(___ps);
@@ -300,7 +300,19 @@
           ___CAST(int64_t, ___vm->processor_count),
           ___CAST(int64_t, ___vm->mem.host_cpu_count_),
           1u)) {
+      ___U64 ___t0 = ___EXT(___time_get_monotonic_ns)();
       ___EXT(___gc_yield_os_hint)();
+      ___U64 ___t1 = ___EXT(___time_get_monotonic_ns)();
+      uint64_t ___dt = (___t1 >= ___t0) ? ___CAST(uint64_t, ___t1 - ___t0) : UINT64_C(0);
+      unsigned int ___cur =
+        ___CAST(unsigned int,
+          ___WORD_LOAD_RELAXED(&___vm->mem.yield_os_hint_threshold_));
+      unsigned int ___nxt = ___conc_yield_adapt_threshold(
+        ___cur, ___dt,
+        ___CAST(int64_t, ___vm->processor_count),
+        ___CAST(int64_t, ___vm->mem.host_cpu_count_));
+      if (___nxt != ___cur)
+        ___WORD_STORE_RELAXED(&___vm->mem.yield_os_hint_threshold_, ___CAST(___WORD, ___nxt));
     }
     #else
     ___EXT(___gc_yield_os_hint)();
@@ -332,7 +344,38 @@
 
 (define-prim (##thread-yield-local-switch!)
   (##declare (not interrupts-enabled) (not inline))
-  (##c-code "___ps->mem.empty_yield_streak_ = 0u; ___RESULT = ___VOID;")
+  ;; Cooperative spin-yield convoy guard: execute any OS scheduler hint
+  ;; strictly BEFORE acquiring thread/processor ticket locks so lock holders
+  ;; are never preempted, while pure zero-allocation spinning run queues yield
+  ;; periodically to preempted peer processors on oversubscribed hosts.
+  (##c-code
+   "#ifndef ___SINGLE_THREADED_VMS
+    int ___same_hp = (___hp == ___ps->mem.last_empty_yield_hp_);
+    if (!___same_hp)
+      ___ps->mem.last_empty_yield_hp_ = ___hp;
+    ___virtual_machine_state ___vm = ___VMSTATE_FROM_PSTATE(___ps);
+    unsigned int ___thr =
+      ___CAST(unsigned int,
+        ___WORD_LOAD_RELAXED(&___vm->mem.yield_os_hint_threshold_));
+    ___conc_local_switch_decision ___ld = ___conc_yield_local_switch_os_hint(
+      ___same_hp, ___ps->mem.empty_yield_streak_, ___thr);
+    ___ps->mem.empty_yield_streak_ = ___ld.next_streak;
+    if (__builtin_expect(___ld.emit_os_hint != 0, 0)) {
+      ___U64 ___t0 = ___EXT(___time_get_monotonic_ns)();
+      ___EXT(___gc_yield_os_hint)();
+      ___U64 ___t1 = ___EXT(___time_get_monotonic_ns)();
+      uint64_t ___dt = (___t1 >= ___t0) ? ___CAST(uint64_t, ___t1 - ___t0) : UINT64_C(0);
+      unsigned int ___nxt = ___conc_yield_adapt_threshold(
+        ___thr, ___dt,
+        ___CAST(int64_t, ___vm->processor_count),
+        ___CAST(int64_t, ___vm->mem.host_cpu_count_));
+      if (___nxt != ___thr)
+        ___WORD_STORE_RELAXED(&___vm->mem.yield_os_hint_threshold_, ___CAST(___WORD, ___nxt));
+    }
+    #else
+    ___ps->mem.empty_yield_streak_ = 0u;
+    #endif
+    ___RESULT = ___VOID;")
   ;; acquire low-level lock of the thread
   (macro-lock-current-thread!)
 

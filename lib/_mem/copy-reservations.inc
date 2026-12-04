@@ -771,14 +771,16 @@ static ___WORD *gc_mark_rollover_chunk_cold
 #endif
    (___collector_worker *work,
     ___WORD *alloc,
-    ___gc_arena_fast_state *afs)
+    ___WORD *dest_base,
+    ___WORD **chunk_limit_out,
+    ___SIZE_TS *priv_lo_out)
 {
   work->arena.cursor = alloc;
   end_heap_chunk(work);
   start_heap_chunk(work);
-  afs->chunk_limit = work->alloc_heap_chunk_limit_;
-  afs->private_scan_word_lo =
-    compute_private_scan_word_lo(work->alloc_heap_chunk_start_, afs->dest_base);
+  *chunk_limit_out = work->alloc_heap_chunk_limit_;
+  *priv_lo_out =
+    compute_private_scan_word_lo(work->alloc_heap_chunk_start_, dest_base);
   return work->arena.cursor;
 }
 #endif
@@ -1022,9 +1024,12 @@ ___HIDDEN void mark_array_slow
                         } \
                       if (__builtin_expect(alloc >= afs.chunk_limit, 0)) \
                         { \
-                          ___gc_arena_fast_state tmp_afs = afs; \
-                          alloc = gc_mark_rollover_chunk_cold(work, alloc, &tmp_afs); \
-                          afs = tmp_afs; \
+                          ___WORD *tmp_cl = afs.chunk_limit; \
+                          ___SIZE_TS tmp_pl = afs.private_scan_word_lo; \
+                          alloc = gc_mark_rollover_chunk_cold( \
+                            work, alloc, afs.dest_base, &tmp_cl, &tmp_pl); \
+                          afs.chunk_limit = tmp_cl; \
+                          afs.private_scan_word_lo = tmp_pl; \
                         } \
                     } \
                   else \

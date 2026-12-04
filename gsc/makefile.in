@@ -189,6 +189,20 @@ X86_SOURCES = _x86/arch-operands-and-listing.scm \
   _x86/control-stack-and-shifts.scm \
   _x86/unary-mul-and-extend.scm \
   _x86/bitops-cmov-and-io.scm
+T_CPU_BACKEND_X86_SOURCES = _t-cpu-backend-x86/targets-and-abi.scm \
+  _t-cpu-backend-x86/type-and-arith-prims.scm \
+  _t-cpu-backend-x86/bitwise-and-shift-prims.scm \
+  _t-cpu-backend-x86/alloc-fields-and-table.scm
+T_CPU_ABSTRACT_MACHINE_SOURCES = _t-cpu-abstract-machine/registers-and-frames.scm \
+  _t-cpu-abstract-machine/operands-and-moves.scm \
+  _t-cpu-abstract-machine/calls-and-entry.scm \
+  _t-cpu-abstract-machine/gvm-proc-and-labels.scm \
+  _t-cpu-abstract-machine/jumps-closures-and-fields.scm
+SOURCE_SOURCES = _source/source-objects-and-locat.scm \
+  _source/include-and-char-tables.scm \
+  _source/reader-errors-and-numbers.scm \
+  _source/strings-and-delimiters.scm \
+  _source/readtable-and-dispatch.scm
 LIBRARY_MODULES_C = _host.c _utils.c _source.c _parms.c \
 _env.c _ptree1.c _ptree2.c _gvm.c _back.c _front.c \
 _prims.c _assert.c _asm.c _x86.c _arm.c _riscv.c _codegen.c \
@@ -294,7 +308,7 @@ MODULES_SCM = $(LIBRARY_MODULES_SCM) $(EXECUTABLE_MODULES_SCM)
 MODULES_C = $(LIBRARY_MODULES_C) $(EXECUTABLE_MODULES_C)
 OBJECTS = $(LIBRARY_OBJECTS) $(EXECUTABLE_OBJECTS)
 
-RCFILES = makefile.in fixnum.scm generic.scm igsc.scm $(MODULES_SCM) $(T_C_1_SOURCES) $(T_C_2_SOURCES) $(PRIMS_SOURCES) $(FRONT_SOURCES) $(PTREE1_SOURCES) $(PTREE2_SOURCES) $(GVM_SOURCES) $(T_UNIV_1_SOURCES) $(T_UNIV_3_SOURCES) $(T_UNIV_4_SOURCES) $(ARM_SOURCES) $(X86_SOURCES) \
+RCFILES = makefile.in fixnum.scm generic.scm igsc.scm $(MODULES_SCM) $(T_C_1_SOURCES) $(T_C_2_SOURCES) $(PRIMS_SOURCES) $(FRONT_SOURCES) $(PTREE1_SOURCES) $(PTREE2_SOURCES) $(GVM_SOURCES) $(T_UNIV_1_SOURCES) $(T_UNIV_3_SOURCES) $(T_UNIV_4_SOURCES) $(ARM_SOURCES) $(X86_SOURCES) $(T_CPU_BACKEND_X86_SOURCES) $(T_CPU_ABSTRACT_MACHINE_SOURCES) $(SOURCE_SOURCES) \
 $(LIBRARIES_SCM) _envadt.scm _gvmadt.scm _ptreeadt.scm _sourceadt.scm \
 _univadt.scm _cpuadt.scm runtests.scm _t-x86.scm _gscdebug.scm
 
@@ -397,6 +411,9 @@ _t-univ-1.c: $(T_UNIV_1_SOURCES)
 _t-univ-4.c: $(T_UNIV_4_SOURCES)
 _arm.c: $(ARM_SOURCES)
 _x86.c: $(X86_SOURCES)
+_t-cpu-backend-x86.c: $(T_CPU_BACKEND_X86_SOURCES)
+_t-cpu-abstract-machine.c: $(T_CPU_ABSTRACT_MACHINE_SOURCES)
+_source.c: $(SOURCE_SOURCES)
 
 _t-univ-3.c: $(T_UNIV_3_SOURCES)
 

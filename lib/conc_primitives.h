@@ -1502,4 +1502,103 @@ ___CONC_ALWAYS_INLINE int ___conc_gc_prefetch_stage_valid(
   return (distance >= 1 && remaining >= distance) ? 1 : 0;
 }
 
+/* ---------------------------------------------------------------------------
+ * 16. Zero-Alloc Local-Switch Convoy Escalation, AIMD OS-Yield Contention
+ *     Threshold Adaptation, & Register-Direct Zero-Push Key-Rest Partition
+ *     Shared by smp-thread-ops.scm, rest-fast-hosts.inc, and direct-include
+ *     CBMC PSO verification.
+ * --------------------------------------------------------------------------- */
+
+typedef struct ___conc_local_switch_decision_struct {
+  int emit_os_hint;
+  unsigned int next_streak;
+} ___conc_local_switch_decision;
+
+/* Cooperative local-switch convoy guard: when local run queues are non-empty,
+ * processors switching strictly among zero-allocation spinning threads
+ * (`hp_unchanged != 0`) still escalate to an unlocked OS scheduler yield every
+ * `eff_thr = max(thr, 16)` consecutive switches so preempted peer processors
+ * holding turn/producer state are not starved on oversubscribed hosts.
+ * Returns `emit_os_hint = 1` when an OS hint should execute BEFORE acquiring
+ * local locks, along with the updated `next_streak`. */
+___CONC_ALWAYS_INLINE ___conc_local_switch_decision ___conc_yield_local_switch_os_hint(
+    int hp_unchanged,
+    unsigned int cur_streak,
+    unsigned int thr)
+{
+  ___conc_local_switch_decision d;
+  if (!hp_unchanged)
+    {
+      d.emit_os_hint = 0;
+      d.next_streak = 0u;
+      return d;
+    }
+  {
+    unsigned int eff_thr = (thr < 16u) ? 16u : thr;
+    unsigned int next_s = cur_streak + 1u;
+    if (next_s >= eff_thr)
+      {
+        d.emit_os_hint = 1;
+        d.next_streak = 0u;
+        return d;
+      }
+    d.emit_os_hint = 0;
+    d.next_streak = next_s;
+    return d;
+  }
+}
+
+/* AIMD self-measuring OS-yield threshold controller driven by the wall latency
+ * `dt_ns` of `___gc_yield_os_hint()` (sched_yield):
+ *   - `dt_ns >= 25000` (25 us): kernel descheduled this core for a competing
+ *     runnable thread (live oversubscription) -> halve threshold down to 32.
+ *   - `dt_ns <= 10000` (10 us): quiet dedicated host -> add +16 up to max_thr
+ *     (256 when np <= host_cpus, else 32).
+ *   - (10000, 25000): hysteresis deadband -> hold current clamped threshold. */
+___CONC_ALWAYS_INLINE unsigned int ___conc_yield_adapt_threshold(
+    unsigned int cur_thr,
+    uint64_t dt_ns,
+    int64_t np,
+    int64_t host_cpus)
+{
+  const unsigned int min_thr = 32u;
+  unsigned int max_thr = (host_cpus > 0 && np <= host_cpus) ? 256u : 32u;
+  unsigned int clamped = (cur_thr < min_thr) ? min_thr
+                       : ((cur_thr > max_thr) ? max_thr : cur_thr);
+  if (dt_ns >= UINT64_C(25000))
+    {
+      unsigned int halved = clamped >> 1u;
+      return (halved < min_thr) ? min_thr : halved;
+    }
+  if (dt_ns <= UINT64_C(10000))
+    {
+      unsigned int inc = clamped + 16u;
+      return (inc > max_thr) ? max_thr : inc;
+    }
+  return clamped;
+}
+
+/* Eligibility predicate for register-direct zero-push 1..2 keyword+rest host:
+ * when `nb_arg_regs == 3`, `nb_key in {1,2}`, `k >= 3`, and `dsssl_flag == 0`,
+ * `fp` strictly rises by `k - 3` (zero writes below `fp`, zero stack-limit
+ * check, and zero store-to-load forwarding stalls on `r[1..3]`). */
+___CONC_ALWAYS_INLINE int ___conc_key_rest_zeropush_eligible(
+    int64_t nb_key,
+    int64_t k,
+    int64_t dsssl_flag,
+    int64_t nb_arg_regs)
+{
+  return (nb_arg_regs == 3 && nb_key >= 1 && nb_key <= 2 &&
+          k >= 3 && dsssl_flag == 0) ? 1 : 0;
+}
+
+/* Exact count of candidate keyword/rest words already resident on the stack
+ * (`fp_cur[0 .. m-1]`) before the trailing `nb_arg_regs` register arguments. */
+___CONC_ALWAYS_INLINE int64_t ___conc_key_rest_zeropush_stk_words(
+    int64_t k,
+    int64_t nb_arg_regs)
+{
+  return (nb_arg_regs >= 0 && k >= nb_arg_regs) ? (k - nb_arg_regs) : 0;
+}
+
 #endif /* ___CONC_PRIMITIVES_H */

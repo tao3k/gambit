@@ -567,88 +567,219 @@ static void ___REST_FAST_NO_VEC ___H_fast_handler_get_key_rest(___processor_stat
                              ___CAST(int64_t, nb_key),
                              ___CAST(int64_t, k)), 1))
         {
-          ___WORD *fp_cur = ctx->fp;
-          ___WORD *hp_cur = ctx->hp;
-          ___WORD pre_slots = ___CAST(___WORD,
-                                ___conc_rest_prepush_slots(
-                                  ___CAST(int64_t, na), 3,
-                                  ___CAST(int64_t, nb_key + 1)));
-          ___UWORD upfront_words = ___CAST(___UWORD,
-                                     ___conc_key_rest_upfront_words(
-                                       ___CAST(int64_t, k),
-                                       ___CAST(int64_t, np),
-                                       ___CAST(int64_t, ___VECTOR_BODY)));
-          ___UWORD sd = ___CAST(___UWORD, fp_cur) - ___ps->stack_fast_floor_b;
-          ___UWORD hd = ___CAST(___UWORD, hp_cur) - ___ps->heap_fast_lo_b;
-          if (__builtin_expect(fp_cur != 0 && hp_cur != 0 &&
-                               sd < ___ps->stack_fast_limit_b &&
-                               sd >= (___CAST(___UWORD, pre_slots) << ___LWS) &&
-                               hd < ___ps->heap_fast_bytes &&
-                               (___ps->heap_fast_bytes - hd) >= (upfront_words << ___LWS), 1))
+          ___WORD dsssl_flag = ___ps->temp4;
+          if (__builtin_expect(___conc_key_rest_zeropush_eligible(
+                                 ___CAST(int64_t, nb_key),
+                                 ___CAST(int64_t, k),
+                                 ___CAST(int64_t, dsssl_flag),
+                                 3), 1))
             {
-              ___WORD ___temp;
-              const ___WORD *kdp = ___BODY_AS(___ps->temp3, ___tVECTOR);
-              ___SCMOBJ kw0 = kdp[0];
-              ___SCMOBJ kw1 = (nb_key == 2) ? kdp[2] : kw0;
-              ___SCMOBJ kv0 = ___FAL;
-              ___SCMOBJ kv1 = ___FAL;
-              unsigned int seen_mask = 0u;
-              ___WORD dsssl_flag = ___ps->temp4;
-              ___WORD *scan;
-              fp_cur = ___rest_fast_push_regs(ctx->r, fp_cur, na);
-              scan = fp_cur + k;
-              while (scan - fp_cur >= 2)
+              /* Register-direct zero-push path (`nb_key in {1,2}`, `k >= 3`,
+               * `dsssl_flag == 0`): `fp` strictly rises by `m = k - 3`, so no
+               * stack-limit check or push/reload of `r[1..3]` is required. */
+              ___WORD *fp_cur = ctx->fp;
+              ___WORD *hp_cur = ctx->hp;
+              ___UWORD upfront_words = ___CAST(___UWORD,
+                                         ___conc_key_rest_upfront_words(
+                                           ___CAST(int64_t, k),
+                                           ___CAST(int64_t, np),
+                                           ___CAST(int64_t, ___VECTOR_BODY)));
+              ___UWORD hd = ___CAST(___UWORD, hp_cur) - ___ps->heap_fast_lo_b;
+              if (__builtin_expect(fp_cur != 0 && hp_cur != 0 &&
+                                   hd < ___ps->heap_fast_bytes &&
+                                   (___ps->heap_fast_bytes - hd) >= (upfront_words << ___LWS), 1))
                 {
-                  ___SCMOBJ key = scan[-1];
-                  int slot = ___conc_key_rest_reg2_match_sentinel(
-                               ___CAST(uint64_t, ___CAST(___UWORD, key)),
-                               ___CAST(uint64_t, ___CAST(___UWORD, kw0)),
-                               ___CAST(uint64_t, ___CAST(___UWORD, kw1)));
-                  if (slot == 0)
+                  ___WORD ___temp;
+                  const ___WORD *kdp = ___BODY_AS(___ps->temp3, ___tVECTOR);
+                  ___SCMOBJ kw0 = kdp[0];
+                  ___SCMOBJ kw1 = (nb_key == 2) ? kdp[2] : kw0;
+                  ___SCMOBJ kv0 = ___FAL;
+                  ___SCMOBJ kv1 = ___FAL;
+                  unsigned int seen_mask = 0u;
+                  ___WORD m = ___CAST(___WORD,
+                                ___conc_key_rest_zeropush_stk_words(
+                                  ___CAST(int64_t, k), 3));
+                  ___WORD *scan = fp_cur + m;
+                  ___WORD const pair_hd = ___MAKE_HD_WORDS(___PAIR_SIZE, ___sPAIR);
+                  ___WORD const pw = ___PAIR_SIZE + ___PAIR_BODY;
+                  ___SCMOBJ rest_param_list;
+                  ___WORD rem_stk;
+
+                  while (scan - fp_cur >= 2)
                     {
-                      if (__builtin_expect((seen_mask & 1u) == 0u, 1))
+                      ___SCMOBJ key = scan[-1];
+                      int slot = ___conc_key_rest_reg2_match_sentinel(
+                                   ___CAST(uint64_t, ___CAST(___UWORD, key)),
+                                   ___CAST(uint64_t, ___CAST(___UWORD, kw0)),
+                                   ___CAST(uint64_t, ___CAST(___UWORD, kw1)));
+                      if (slot == 0)
                         {
-                          seen_mask |= 1u;
-                          kv0 = scan[-2];
+                          if (__builtin_expect((seen_mask & 1u) == 0u, 1))
+                            {
+                              seen_mask |= 1u;
+                              kv0 = scan[-2];
+                            }
                         }
+                      else if (slot == 1)
+                        {
+                          if (__builtin_expect((seen_mask & 2u) == 0u, 1))
+                            {
+                              seen_mask |= 2u;
+                              kv1 = scan[-2];
+                            }
+                        }
+                      else
+                        {
+                          if (!___KEYWORDP(key))
+                            {
+                              rem_stk = ___CAST(___WORD, scan - fp_cur);
+                              goto build_tail3_zp;
+                            }
+                          goto fallback;
+                        }
+                      scan -= 2;
                     }
-                  else if (slot == 1)
+
+                  if (scan != fp_cur)
                     {
-                      if (__builtin_expect((seen_mask & 2u) == 0u, 1))
+                      /* Odd m (even k >= 4): straddle pair (fp_cur[0], r1). */
+                      ___SCMOBJ skey = fp_cur[0];
+                      ___SCMOBJ r2;
+                      int sslot = ___conc_key_rest_reg2_match_sentinel(
+                                    ___CAST(uint64_t, ___CAST(___UWORD, skey)),
+                                    ___CAST(uint64_t, ___CAST(___UWORD, kw0)),
+                                    ___CAST(uint64_t, ___CAST(___UWORD, kw1)));
+                      if (sslot == 0)
                         {
-                          seen_mask |= 2u;
-                          kv1 = scan[-2];
+                          if (__builtin_expect((seen_mask & 1u) == 0u, 1))
+                            {
+                              seen_mask |= 1u;
+                              kv0 = ctx->r[1];
+                            }
                         }
+                      else if (sslot == 1)
+                        {
+                          if (__builtin_expect((seen_mask & 2u) == 0u, 1))
+                            {
+                              seen_mask |= 2u;
+                              kv1 = ctx->r[1];
+                            }
+                        }
+                      else if (!___KEYWORDP(skey))
+                        {
+                          rem_stk = 1;
+                          goto build_tail3_zp;
+                        }
+                      else
+                        goto fallback;
+
+                      /* Final register pair (r2, r3). */
+                      r2 = ctx->r[2];
+                      {
+                        int rslot = ___conc_key_rest_reg2_match_sentinel(
+                                      ___CAST(uint64_t, ___CAST(___UWORD, r2)),
+                                      ___CAST(uint64_t, ___CAST(___UWORD, kw0)),
+                                      ___CAST(uint64_t, ___CAST(___UWORD, kw1)));
+                        if (rslot == 0)
+                          {
+                            if (__builtin_expect((seen_mask & 1u) == 0u, 1))
+                              {
+                                seen_mask |= 1u;
+                                kv0 = ctx->r[3];
+                              }
+                            rest_param_list = ___NUL;
+                          }
+                        else if (rslot == 1)
+                          {
+                            if (__builtin_expect((seen_mask & 2u) == 0u, 1))
+                              {
+                                seen_mask |= 2u;
+                                kv1 = ctx->r[3];
+                              }
+                            rest_param_list = ___NUL;
+                          }
+                        else if (!___KEYWORDP(r2))
+                          {
+                            ___SCMOBJ p0 = ___PAIR_FROM_END(hp_cur + pw);
+                            ___SCMOBJ p1 = ___PAIR_FROM_END(hp_cur + 2 * pw);
+                            hp_cur[0] = pair_hd;
+                            hp_cur[___PAIR_CDR + ___PAIR_BODY] = ___NUL;
+                            hp_cur[___PAIR_CAR + ___PAIR_BODY] = ctx->r[3];
+                            hp_cur[pw] = pair_hd;
+                            hp_cur[pw + ___PAIR_CDR + ___PAIR_BODY] = p0;
+                            hp_cur[pw + ___PAIR_CAR + ___PAIR_BODY] = r2;
+                            hp_cur += 2 * pw;
+                            rest_param_list = p1;
+                          }
+                        else
+                          goto fallback;
+                      }
+                      fp_cur += m;
                     }
                   else
                     {
-                      if (!___KEYWORDP(key))
-                        break;
-                      if (!dsssl_flag)
+                      /* Even m (odd k >= 3): register pair (r1, r2) + trailing r3. */
+                      ___SCMOBJ r1 = ctx->r[1];
+                      int rslot = ___conc_key_rest_reg2_match_sentinel(
+                                    ___CAST(uint64_t, ___CAST(___UWORD, r1)),
+                                    ___CAST(uint64_t, ___CAST(___UWORD, kw0)),
+                                    ___CAST(uint64_t, ___CAST(___UWORD, kw1)));
+                      if (rslot == 0)
+                        {
+                          if (__builtin_expect((seen_mask & 1u) == 0u, 1))
+                            {
+                              seen_mask |= 1u;
+                              kv0 = ctx->r[2];
+                            }
+                        }
+                      else if (rslot == 1)
+                        {
+                          if (__builtin_expect((seen_mask & 2u) == 0u, 1))
+                            {
+                              seen_mask |= 2u;
+                              kv1 = ctx->r[2];
+                            }
+                        }
+                      else if (!___KEYWORDP(r1))
+                        {
+                          rem_stk = 0;
+                          goto build_tail3_zp;
+                        }
+                      else
                         goto fallback;
+                      hp_cur[0] = pair_hd;
+                      hp_cur[___PAIR_CDR + ___PAIR_BODY] = ___NUL;
+                      hp_cur[___PAIR_CAR + ___PAIR_BODY] = ctx->r[3];
+                      hp_cur += pw;
+                      rest_param_list = ___PAIR_FROM_END(hp_cur);
+                      fp_cur += m;
                     }
-                  scan -= 2;
-                }
-              {
-                ___WORD fnk = ___CAST(___WORD, scan - fp_cur);
-                ___WORD i;
-                if (!dsssl_flag)
-                  i = fnk;
-                else
+                  goto finish_zp;
+
+build_tail3_zp:
                   {
-#ifdef ___REJECT_ILLEGAL_DSSSL_PARAMETER_LIST
-                    if (__builtin_expect((k & 1) != 0 || fnk != 0, 0))
-                      goto fallback;
-#endif
-                    i = k;
+                    ___SCMOBJ p0 = ___PAIR_FROM_END(hp_cur + pw);
+                    ___SCMOBJ p1 = ___PAIR_FROM_END(hp_cur + 2 * pw);
+                    ___SCMOBJ p2 = ___PAIR_FROM_END(hp_cur + 3 * pw);
+                    hp_cur[0] = pair_hd;
+                    hp_cur[___PAIR_CDR + ___PAIR_BODY] = ___NUL;
+                    hp_cur[___PAIR_CAR + ___PAIR_BODY] = ctx->r[3];
+                    hp_cur[pw] = pair_hd;
+                    hp_cur[pw + ___PAIR_CDR + ___PAIR_BODY] = p0;
+                    hp_cur[pw + ___PAIR_CAR + ___PAIR_BODY] = ctx->r[2];
+                    hp_cur[2 * pw] = pair_hd;
+                    hp_cur[2 * pw + ___PAIR_CDR + ___PAIR_BODY] = p1;
+                    hp_cur[2 * pw + ___PAIR_CAR + ___PAIR_BODY] = ctx->r[1];
+                    hp_cur += 3 * pw;
+                    rest_param_list = ___rest_fast_build_pairs_init(&hp_cur, &fp_cur, rem_stk, p2);
+                    fp_cur += (m - rem_stk);
                   }
-                if (__builtin_expect((seen_mask & 1u) == 0u, 0))
-                  kv0 = kdp[1];
-                if (nb_key == 2 && __builtin_expect((seen_mask & 2u) == 0u, 0))
-                  kv1 = kdp[3];
-                {
-                  ___SCMOBJ rest_param_list = ___rest_fast_build_pairs(&hp_cur, &fp_cur, i);
-                  fp_cur += (k - i);
+
+finish_zp:
+                  if (__builtin_expect((seen_mask & 1u) == 0u, 0))
+                    kv0 = kdp[1];
+                  if (nb_key == 2 && __builtin_expect((seen_mask & 2u) == 0u, 0))
+                    kv1 = kdp[3];
                   if (__builtin_expect(nb_key == 2, 1))
                     {
                       ctx->r[1] = kv0;
@@ -676,9 +807,8 @@ static void ___REST_FAST_NO_VEC ___H_fast_handler_get_key_rest(___processor_stat
                     return;
                   }
                 }
-              }
+              goto fallback;
             }
-          goto fallback;
         }
 #endif
       ___rest_fast_get_key_rest_wide(___ps);
