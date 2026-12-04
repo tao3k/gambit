@@ -572,7 +572,8 @@ ___virtual_machine_state ___vms;)
         ___PSTATE_FROM_PROCESSOR_ID(source,___vms)->mem.last_empty_yield_hp_ = 0;
       }
   }
-  ___vms->mem.yield_os_hint_threshold_ = 256;
+  ___vms->mem.yield_os_hint_threshold_ =
+    ___CAST(___WORD, ___conc_pack_dual_thr(256u, 256u));
   if (___vms->mem.host_cpu_count_ < 2)
     ___vms->mem.host_cpu_count_ = 2;
   ___vms->mem.runq_nonempty_mask_ = 0;

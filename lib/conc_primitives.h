@@ -1812,4 +1812,130 @@ ___CONC_ALWAYS_INLINE int ___conc_scan_quad_reenter(
   return (slot_is_imm != 0 && rem_w >= UINT64_C(4)) ? 1 : 0;
 }
 
+/* ---------------------------------------------------------------------------
+ * 19. Dual-Sensor 16-Bit Threshold Packing, Decoupled Barrier Park Hysteresis
+ *     (75 us / 250 us), Capped Calm Yield Relax, Balanced Chase-Lev Steal
+ *     Backoff Cap, & Preemption-Aware Lock-Free Queue Lag Spin Limit
+ *     Shared by sync-ops.inc, collection-round.inc, memory-lifecycle.inc,
+ *     runtime-options.inc, smp-thread-ops.scm, concurrent.scm, and CBMC PSO.
+ * --------------------------------------------------------------------------- */
+
+/* Pack independent 16-bit mutator `yield_thr` (low 16 bits) and STW
+ * `barrier_thr` (high 16 bits) into the existing single-word
+ * `yield_os_hint_threshold_` slot without changing VM struct ABI layout.
+ * For values in [32, 256], the packed word fits cleanly in positive 32-bit
+ * signed words (max 0x01000100). */
+___CONC_ALWAYS_INLINE uint64_t ___conc_pack_dual_thr(
+    unsigned int yield_thr,
+    unsigned int barrier_thr)
+{
+  return ((uint64_t)(barrier_thr & 0xFFFFu) << 16u) |
+         (uint64_t)(yield_thr & 0xFFFFu);
+}
+
+/* Extract the low 16-bit mutator yield threshold (defaulting 0 -> 256). */
+___CONC_ALWAYS_INLINE unsigned int ___conc_unpack_yield_thr(uint64_t packed)
+{
+  unsigned int lo = (unsigned int)(packed & UINT64_C(0xFFFF));
+  return (lo == 0u) ? 256u : lo;
+}
+
+/* Extract the high 16-bit STW barrier threshold (defaulting 0 -> 256 for
+ * backward compatibility with legacy unshifted 256 initialization). */
+___CONC_ALWAYS_INLINE unsigned int ___conc_unpack_barrier_thr(uint64_t packed)
+{
+  unsigned int hi = (unsigned int)((packed >> 16u) & UINT64_C(0xFFFF));
+  return (hi == 0u) ? 256u : hi;
+}
+
+/* Replace only the low 16-bit mutator yield threshold, preserving the high
+ * 16-bit STW barrier threshold verbatim. */
+___CONC_ALWAYS_INLINE uint64_t ___conc_replace_yield_thr(
+    uint64_t packed,
+    unsigned int new_yield_thr)
+{
+  return ___conc_pack_dual_thr(new_yield_thr, ___conc_unpack_barrier_thr(packed));
+}
+
+/* Replace only the high 16-bit STW barrier threshold, preserving the low
+ * 16-bit mutator yield threshold verbatim. */
+___CONC_ALWAYS_INLINE uint64_t ___conc_replace_barrier_thr(
+    uint64_t packed,
+    unsigned int new_barrier_thr)
+{
+  return ___conc_pack_dual_thr(___conc_unpack_yield_thr(packed), new_barrier_thr);
+}
+
+/* Decoupled single-waiter two-tier STW barrier park hysteresis:
+ * Because `barrier_thr` lives in its own 16-bit half independent of mutator
+ * `yield_thr`, moderate delays react promptly without triggering excess
+ * mutator spin relax flushes:
+ *   - follower (`is_first_waiter == 0`): unchanged `cur_bthr` (no clock read).
+ *   - `wait_dt_ns < 75000` (75 us): normal multi-core arrival skew -> steady.
+ *   - `75000 <= wait_dt_ns < 250000`: moderate preemption -> 3/4 decay (>= 32).
+ *   - `wait_dt_ns >= 250000`: severe preemption -> halve (>= 32). */
+___CONC_ALWAYS_INLINE unsigned int ___conc_barrier_adapt_on_park_v2(
+    unsigned int cur_bthr,
+    uint64_t wait_dt_ns,
+    int nproc,
+    int host_cpus,
+    int is_first_waiter)
+{
+  unsigned int min_thr = 32u;
+  unsigned int max_thr = (host_cpus > 0 && nproc <= host_cpus) ? 256u : 32u;
+  unsigned int clamped;
+  if (is_first_waiter == 0)
+    return cur_bthr;
+  clamped = cur_bthr;
+  if (clamped < min_thr)
+    clamped = min_thr;
+  if (clamped > max_thr)
+    clamped = max_thr;
+  if (wait_dt_ns >= UINT64_C(250000))
+    {
+      unsigned int halved = clamped >> 1u;
+      return (halved < min_thr) ? min_thr : halved;
+    }
+  if (wait_dt_ns >= UINT64_C(75000))
+    {
+      unsigned int decayed = clamped - (clamped >> 2u);
+      return (decayed < min_thr) ? min_thr : decayed;
+    }
+  return clamped;
+}
+
+/* Capped dual-sensor empty-runqueue relax iterations: returns 1 when preempted
+ * (`yield_thr <= 64`) or early in a streak (`streak < 16`), and caps calm
+ * high-streak relax at 2 (halving pipeline-flush burn versus 4). */
+___CONC_ALWAYS_INLINE unsigned int ___conc_yield_relax_iters_dual(
+    unsigned int streak,
+    unsigned int yield_thr)
+{
+  if (yield_thr <= 64u || streak < 16u)
+    return 1u;
+  return 2u;
+}
+
+/* Balanced preemption-aware cap on Chase-Lev steal retry backoff spins: keeps
+ * full jitter [4..131] on calm hosts (`yield_thr > 64`) and caps at 16 under
+ * OS preemption (`yield_thr <= 64`) so thieves avoid both long stalls and
+ * aggressive victim cache-line re-bouncing. */
+___CONC_ALWAYS_INLINE unsigned int ___conc_ws_retry_backoff_spins_balanced(
+    unsigned int base_spins,
+    unsigned int yield_thr)
+{
+  if (yield_thr <= 64u && base_spins > 16u)
+    return 16u;
+  return base_spins;
+}
+
+/* Preemption-aware producer-lag spin cap inside lock-free queue dequeue:
+ * polls 16 times on calm hosts (`yield_thr > 64`) and cuts to 4 tight polls
+ * (no inline relax flush) when external OS preemption is signaled. */
+___CONC_ALWAYS_INLINE unsigned int ___conc_lfq_lag_spin_limit(
+    unsigned int yield_thr)
+{
+  return (yield_thr <= 64u) ? 4u : 16u;
+}
+
 #endif /* ___CONC_PRIMITIVES_H */

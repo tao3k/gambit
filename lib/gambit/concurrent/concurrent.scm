@@ -151,8 +151,9 @@ static ___CONC_NOINLINE ___SCMOBJ ws_steal_retry_slow
    * drained or thinned to <= 2 items so thieves rotate instead of slamming CAS. */
   unsigned int streak =
     (___ps->mem.cas_backoff_slot_ == tp) ? ___ps->mem.cas_backoff_streak_ : 0u;
-  unsigned int yield_thr = ___CAST(unsigned int,
-    ___WORD_LOAD_RELAXED(&___VMSTATE_FROM_PSTATE(___ps)->mem.yield_os_hint_threshold_));
+  unsigned int yield_thr = ___conc_unpack_yield_thr(
+    ___CAST(uint64_t, ___CAST(___UWORD,
+      ___WORD_LOAD_RELAXED(&___VMSTATE_FROM_PSTATE(___ps)->mem.yield_os_hint_threshold_))));
   int max_retries = ___conc_ws_retry_max_attempts_adaptive(
     ___conc_ws_retry_max_attempts(streak), yield_thr);
   int retry;
@@ -177,7 +178,7 @@ static ___CONC_NOINLINE ___SCMOBJ ws_steal_retry_slow
         streak = 2u;
       }
       ___ps->mem.cas_backoff_streak_ = streak;
-      nspins = ___conc_ws_retry_backoff_spins_adaptive(
+      nspins = ___conc_ws_retry_backoff_spins_balanced(
         ___conc_ws_retry_backoff_spins(streak, r), yield_thr);
       for (k = 0u; k < nspins; k++)
         ___CPU_RELAX();
@@ -856,13 +857,17 @@ ___CONC_ALWAYS_INLINE int conc_still_vec_slot_wb_already_dirty
             break;
           }
           if (val == ___UNB2) {
+            unsigned int ythr = ___conc_unpack_yield_thr(
+              ___CAST(uint64_t, ___CAST(___UWORD,
+                ___WORD_LOAD_RELAXED(&___VMSTATE_FROM_PSTATE(___ps)->mem.yield_os_hint_threshold_))));
+            int lag_lim = ___CAST(int, ___conc_lfq_lag_spin_limit(ythr));
             int wspins = 0;
             do {
               if (wspins >= 8) ___CPU_RELAX();
               val = ___CAST(___SCMOBJ,
                 ___atomic_word_load(___CAST(___VOLATILE ___WORD*, slot_ptr), 0));
               wspins++;
-            } while (val == ___UNB2 && wspins < 16);
+            } while (val == ___UNB2 && wspins < lag_lim);
             if (val != ___UNB2 && val != ___DELETED) {
               val = ___gc_atomic_slot_load(slot_ptr, 1);
               ___atomic_word_store(___CAST(___VOLATILE ___WORD*, slot_ptr), ___CAST(___WORD, ___DELETED), 0);

@@ -39,16 +39,18 @@
     SYNC_GET_MSG_SPIN_TIMEOUT_OVERSUB, \
     (nproc), \
     (vms)->mem.host_cpu_count_, \
-    ___CAST(unsigned int, \
-      ___WORD_LOAD_RELAXED(&(vms)->mem.yield_os_hint_threshold_))))
+    ___conc_unpack_barrier_thr( \
+      ___CAST(uint64_t, ___CAST(___UWORD, \
+        ___WORD_LOAD_RELAXED(&(vms)->mem.yield_os_hint_threshold_))))))
 #define SYNC_NOOP_BARRIER_SPIN_FOR(vms, nproc) \
   ___CAST(int, ___conc_sync_spin_budget( \
     SYNC_NOOP_BARRIER_SPIN_DEDICATED, \
     SYNC_NOOP_BARRIER_SPIN_OVERSUB, \
     (nproc), \
     (vms)->mem.host_cpu_count_, \
-    ___CAST(unsigned int, \
-      ___WORD_LOAD_RELAXED(&(vms)->mem.yield_os_hint_threshold_))))
+    ___conc_unpack_barrier_thr( \
+      ___CAST(uint64_t, ___CAST(___UWORD, \
+        ___WORD_LOAD_RELAXED(&(vms)->mem.yield_os_hint_threshold_))))))
 
 #define SYNC_GET_MSG(var, field, nproc) \
 do { \
@@ -470,10 +472,11 @@ int allow_spin_mark;)
         {
           unsigned int spins = 0;
           int active_cnt = life->sync_active_count;
-          unsigned int yield_thr = ___CAST(unsigned int,
-            ___WORD_LOAD_RELAXED(&___vms->mem.yield_os_hint_threshold_));
+          unsigned int barrier_thr = ___conc_unpack_barrier_thr(
+            ___CAST(uint64_t, ___CAST(___UWORD,
+              ___WORD_LOAD_RELAXED(&___vms->mem.yield_os_hint_threshold_))));
           unsigned int spin_limit = ___conc_sync_spin_budget(
-            2048u, 256u, active_cnt, ___vms->mem.host_cpu_count_, yield_thr);
+            2048u, 256u, active_cnt, ___vms->mem.host_cpu_count_, barrier_thr);
           uint32_t expected_base = my_gen << 1;
           uint32_t waiter_word = expected_base | 1u;
           SYNC_BAR_UNLOCK(life);
@@ -627,9 +630,12 @@ int allow_spin_mark;)
               SYNC_PART_UNLOCK(r);
               ___MUTEX_LOCK(r->gate);
               ___vms->processor_count = new_n;
-              ___WORD_STORE_RELEASE(
-                &___vms->mem.yield_os_hint_threshold_,
-                (new_n <= ___vms->mem.host_cpu_count_) ? 256 : 32);
+              {
+                unsigned int init_thr = (new_n <= ___vms->mem.host_cpu_count_) ? 256u : 32u;
+                ___WORD_STORE_RELEASE(
+                  &___vms->mem.yield_os_hint_threshold_,
+                  ___CAST(___WORD, ___conc_pack_dual_thr(init_thr, init_thr)));
+              }
               ++r->membership_epoch;
               if (r->resize_phase==___RESIZE_PREPARING) {
                 int i;
@@ -642,9 +648,12 @@ int allow_spin_mark;)
           else
             {
               ___vms->processor_count = sop.arg[0];
-              ___WORD_STORE_RELEASE(
-                &___vms->mem.yield_os_hint_threshold_,
-                (sop.arg[0] <= ___vms->mem.host_cpu_count_) ? 256 : 32);
+              {
+                unsigned int init_thr = (sop.arg[0] <= ___vms->mem.host_cpu_count_) ? 256u : 32u;
+                ___WORD_STORE_RELEASE(
+                  &___vms->mem.yield_os_hint_threshold_,
+                  ___CAST(___WORD, ___conc_pack_dual_thr(init_thr, init_thr)));
+              }
             }
         }
     }
@@ -745,13 +754,27 @@ static void barrier_noop_park_cold
             ___U64 park_t1 = ___time_get_monotonic_ns();
             uint64_t wait_dt = (park_t1 >= park_t0)
               ? ___CAST(uint64_t, park_t1 - park_t0) : UINT64_C(0);
-            unsigned int cur_thr = ___CAST(unsigned int,
-              ___WORD_LOAD_RELAXED(&___vms->mem.yield_os_hint_threshold_));
-            unsigned int nxt_thr = ___conc_barrier_adapt_on_park_hyst(
-              cur_thr, wait_dt, target, ___vms->mem.host_cpu_count_, 1);
-            if (___EXPECT_FALSE(nxt_thr != cur_thr))
-              ___WORD_STORE_RELAXED(&___vms->mem.yield_os_hint_threshold_,
-                                    ___CAST(___WORD, nxt_thr));
+            ___WORD raw_cur = ___WORD_LOAD_RELAXED(&___vms->mem.yield_os_hint_threshold_);
+            unsigned int cur_bthr = ___conc_unpack_barrier_thr(
+              ___CAST(uint64_t, ___CAST(___UWORD, raw_cur)));
+            unsigned int nxt_bthr = ___conc_barrier_adapt_on_park_v2(
+              cur_bthr, wait_dt, target, ___vms->mem.host_cpu_count_, 1);
+            if (___EXPECT_FALSE(nxt_bthr != cur_bthr))
+              {
+                int cas_try;
+                for (cas_try = 0; cas_try < 4; cas_try++)
+                  {
+                    ___WORD raw_nxt = ___CAST(___WORD,
+                      ___conc_replace_barrier_thr(
+                        ___CAST(uint64_t, ___CAST(___UWORD, raw_cur)),
+                        nxt_bthr));
+                    if (__atomic_compare_exchange_n(
+                          &___vms->mem.yield_os_hint_threshold_,
+                          &raw_cur, raw_nxt, 0,
+                          __ATOMIC_RELAXED, __ATOMIC_RELAXED))
+                      break;
+                  }
+              }
           }
         }
       else
@@ -795,13 +818,22 @@ ___PSDKR)
                 ___gc_futex_wake_all_u32(&life->fast_bar_gen);
               else
                 {
-                  unsigned int cur_thr = ___CAST(unsigned int,
-                    ___WORD_LOAD_RELAXED(&___vms->mem.yield_os_hint_threshold_));
-                  unsigned int nxt_thr = ___conc_barrier_recover_on_clean(
-                    cur_thr, target, ___vms->mem.host_cpu_count_);
-                  if (___EXPECT_FALSE(nxt_thr != cur_thr))
-                    ___WORD_STORE_RELAXED(&___vms->mem.yield_os_hint_threshold_,
-                                          ___CAST(___WORD, nxt_thr));
+                  ___WORD raw_cur = ___WORD_LOAD_RELAXED(&___vms->mem.yield_os_hint_threshold_);
+                  unsigned int cur_bthr = ___conc_unpack_barrier_thr(
+                    ___CAST(uint64_t, ___CAST(___UWORD, raw_cur)));
+                  unsigned int nxt_bthr = ___conc_barrier_recover_on_clean(
+                    cur_bthr, target, ___vms->mem.host_cpu_count_);
+                  if (___EXPECT_FALSE(nxt_bthr != cur_bthr))
+                    {
+                      ___WORD raw_nxt = ___CAST(___WORD,
+                        ___conc_replace_barrier_thr(
+                          ___CAST(uint64_t, ___CAST(___UWORD, raw_cur)),
+                          nxt_bthr));
+                      (void)__atomic_compare_exchange_n(
+                        &___vms->mem.yield_os_hint_threshold_,
+                        &raw_cur, raw_nxt, 0,
+                        __ATOMIC_RELAXED, __ATOMIC_RELAXED);
+                    }
                 }
             }
           else

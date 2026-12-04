@@ -979,26 +979,11 @@ ___HIDDEN void mark_array_slow
                         unsigned int small_cls = ___conc_gc_copy_small_class(___CAST(uint64_t, words)); \
                         if (small_cls <= 4u) \
                           { \
-                            ___WORD * ___CONC_RESTRICT sdst = alloc; \
-                            const ___WORD * ___CONC_RESTRICT ssrc = body; \
-                            if (small_cls >= 2u) \
-                              { \
-                                sdst[0] = ssrc[0]; \
-                                sdst[1] = ssrc[1]; \
-                                if (small_cls > 2u) \
-                                  { \
-                                    if (small_cls == 4u) \
-                                      { \
-                                        sdst[2] = ssrc[2]; \
-                                        sdst[3] = ssrc[3]; \
-                                      } \
-                                    else \
-                                      sdst[2] = ssrc[2]; \
-                                  } \
-                              } \
-                            else if (small_cls == 1u) \
-                              sdst[0] = ssrc[0]; \
-                            alloc = sdst + small_cls; \
+                            if (small_cls >= 1u) alloc[0] = body[0]; \
+                            if (small_cls >= 2u) alloc[1] = body[1]; \
+                            if (small_cls >= 3u) alloc[2] = body[2]; \
+                            if (small_cls == 4u) alloc[3] = body[3]; \
+                            alloc += small_cls; \
                           } \
                         else \
                           { \

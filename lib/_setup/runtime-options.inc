@@ -307,7 +307,9 @@ ___virtual_machine_state ___vms;)
   }
   ___vms->processor_count = 1;
   ___vms->mem.target_processor_count_ = 1;
-  ___WORD_STORE_RELEASE(&___vms->mem.yield_os_hint_threshold_, 256);
+  ___WORD_STORE_RELEASE(
+    &___vms->mem.yield_os_hint_threshold_,
+    ___CAST(___WORD, ___conc_pack_dual_thr(256u, 256u)));
 
   /*
    * Setup ticket lock debugging.

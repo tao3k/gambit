@@ -304,15 +304,33 @@
       ___EXT(___gc_yield_os_hint)();
       ___U64 ___t1 = ___EXT(___time_get_monotonic_ns)();
       uint64_t ___dt = (___t1 >= ___t0) ? ___CAST(uint64_t, ___t1 - ___t0) : UINT64_C(0);
-      unsigned int ___cur =
-        ___CAST(unsigned int,
-          ___WORD_LOAD_RELAXED(&___vm->mem.yield_os_hint_threshold_));
+      ___WORD ___raw = ___WORD_LOAD_RELAXED(&___vm->mem.yield_os_hint_threshold_);
+      unsigned int ___cur = ___conc_unpack_yield_thr(
+        ___CAST(uint64_t, ___CAST(___UWORD, ___raw)));
       unsigned int ___nxt = ___conc_yield_adapt_threshold(
         ___cur, ___dt,
         ___CAST(int64_t, ___vm->processor_count),
         ___CAST(int64_t, ___vm->mem.host_cpu_count_));
-      if (___nxt != ___cur)
-        ___WORD_STORE_RELAXED(&___vm->mem.yield_os_hint_threshold_, ___CAST(___WORD, ___nxt));
+      if (___nxt != ___cur) {
+        int ___ct;
+        for (___ct = 0; ___ct < 4; ___ct++) {
+          ___WORD ___rnxt = ___CAST(___WORD,
+            ___conc_replace_yield_thr(
+              ___CAST(uint64_t, ___CAST(___UWORD, ___raw)), ___nxt));
+          #if defined(__ATOMIC_RELAXED)
+          if (__atomic_compare_exchange_n(
+                &___vm->mem.yield_os_hint_threshold_,
+                &___raw, ___rnxt, 0, __ATOMIC_RELAXED, __ATOMIC_RELAXED))
+            break;
+          #else
+          ___WORD ___got = ___COMPARE_AND_SWAP_WORD(
+            &___vm->mem.yield_os_hint_threshold_, ___raw, ___rnxt);
+          if (___got == ___raw)
+            break;
+          ___raw = ___got;
+          #endif
+        }
+      }
     }
     #else
     ___EXT(___gc_yield_os_hint)();
@@ -354,9 +372,9 @@
     if (!___same_hp)
       ___ps->mem.last_empty_yield_hp_ = ___hp;
     ___virtual_machine_state ___vm = ___VMSTATE_FROM_PSTATE(___ps);
-    unsigned int ___thr =
-      ___CAST(unsigned int,
-        ___WORD_LOAD_RELAXED(&___vm->mem.yield_os_hint_threshold_));
+    ___WORD ___raw = ___WORD_LOAD_RELAXED(&___vm->mem.yield_os_hint_threshold_);
+    unsigned int ___thr = ___conc_unpack_yield_thr(
+      ___CAST(uint64_t, ___CAST(___UWORD, ___raw)));
     ___conc_local_switch_decision ___ld = ___conc_yield_local_switch_os_hint(
       ___same_hp, ___ps->mem.empty_yield_streak_, ___thr);
     ___ps->mem.empty_yield_streak_ = ___ld.next_streak;
@@ -369,8 +387,27 @@
         ___thr, ___dt,
         ___CAST(int64_t, ___vm->processor_count),
         ___CAST(int64_t, ___vm->mem.host_cpu_count_));
-      if (___nxt != ___thr)
-        ___WORD_STORE_RELAXED(&___vm->mem.yield_os_hint_threshold_, ___CAST(___WORD, ___nxt));
+      if (___nxt != ___thr) {
+        int ___ct;
+        ___raw = ___WORD_LOAD_RELAXED(&___vm->mem.yield_os_hint_threshold_);
+        for (___ct = 0; ___ct < 4; ___ct++) {
+          ___WORD ___rnxt = ___CAST(___WORD,
+            ___conc_replace_yield_thr(
+              ___CAST(uint64_t, ___CAST(___UWORD, ___raw)), ___nxt));
+          #if defined(__ATOMIC_RELAXED)
+          if (__atomic_compare_exchange_n(
+                &___vm->mem.yield_os_hint_threshold_,
+                &___raw, ___rnxt, 0, __ATOMIC_RELAXED, __ATOMIC_RELAXED))
+            break;
+          #else
+          ___WORD ___got = ___COMPARE_AND_SWAP_WORD(
+            &___vm->mem.yield_os_hint_threshold_, ___raw, ___rnxt);
+          if (___got == ___raw)
+            break;
+          ___raw = ___got;
+          #endif
+        }
+      }
     }
     #else
     ___ps->mem.empty_yield_streak_ = 0u;
@@ -453,11 +490,11 @@
                  }
                  unsigned int ___s = ___ps->mem.empty_yield_streak_ + 1u;
                  ___virtual_machine_state ___vm = ___VMSTATE_FROM_PSTATE(___ps);
-                 unsigned int ___thr =
-                   ___CAST(unsigned int,
-                     ___WORD_LOAD_RELAXED(&___vm->mem.yield_os_hint_threshold_));
+                 unsigned int ___thr = ___conc_unpack_yield_thr(
+                   ___CAST(uint64_t, ___CAST(___UWORD,
+                     ___WORD_LOAD_RELAXED(&___vm->mem.yield_os_hint_threshold_))));
                  if (__builtin_expect(___conc_yield_fast_relax_due(___s, ___thr), 1)) {
-                   unsigned int ___rn = ___conc_yield_relax_iters_adaptive(___s, ___thr);
+                   unsigned int ___rn = ___conc_yield_relax_iters_dual(___s, ___thr);
                    unsigned int ___k;
                    ___ps->mem.empty_yield_streak_ = ___s;
                    for (___k = 0u; ___k < ___rn; ___k++) ___CPU_RELAX();
@@ -481,7 +518,7 @@
                    } else if (___d.kind == ___CONC_YIELD_OS_HINT) {
                      ___RESULT = ___TRU;
                    } else {
-                     unsigned int ___rn = ___conc_yield_relax_iters_adaptive(___s, ___thr);
+                     unsigned int ___rn = ___conc_yield_relax_iters_dual(___s, ___thr);
                      unsigned int ___k;
                      for (___k = 0u; ___k < ___rn; ___k++) ___CPU_RELAX();
                      ___RESULT = ___FAL;
