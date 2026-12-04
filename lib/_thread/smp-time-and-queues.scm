@@ -512,8 +512,8 @@
       "___WORD id = ___INT(___ARG1);
        ___virtual_machine_state vm = ___VMSTATE_FROM_PSTATE(___ps);
        ___processor_state tps = ___PSTATE_FROM_PROCESSOR_ID(id, vm);
-       if (tps->mem.runq_bit_active_ == 0) {
-         tps->mem.runq_bit_active_ = 1;
+       if (___WORD_LOAD_RELAXED(&tps->mem.runq_bit_active_) == 0) {
+         ___WORD_STORE_RELAXED(&tps->mem.runq_bit_active_, 1);
          if (id >= 0 && id < ___WORD_WIDTH)
            ___WORD_FETCH_OR_RELEASE(
              &vm->mem.runq_nonempty_mask_,
@@ -534,8 +534,8 @@
           "___WORD id = ___INT(___ARG1);
            ___virtual_machine_state vm = ___VMSTATE_FROM_PSTATE(___ps);
            ___processor_state tps = ___PSTATE_FROM_PROCESSOR_ID(id, vm);
-           if (tps->mem.runq_bit_active_ != 0) {
-             tps->mem.runq_bit_active_ = 0;
+           if (___WORD_LOAD_RELAXED(&tps->mem.runq_bit_active_) != 0) {
+             ___WORD_STORE_RELAXED(&tps->mem.runq_bit_active_, 0);
              if (id >= 0 && id < ___WORD_WIDTH)
                ___WORD_FETCH_AND_RELEASE(
                  &vm->mem.runq_nonempty_mask_,

@@ -178,6 +178,17 @@ T_UNIV_4_SOURCES = _t-univ-4/types-and-fixnums.scm \
   _t-univ-4/strings-tables-and-symbols.scm \
   _t-univ-4/ctrlpt-and-continuations.scm \
   _t-univ-4/bignums-and-host-inline.scm
+ARM_SOURCES = _arm/arch-operands-and-branches.scm \
+  _arm/shifts-and-alu.scm \
+  _arm/compare-move-and-mul.scm \
+  _arm/load-store.scm \
+  _arm/encoding-and-thumb.scm
+X86_SOURCES = _x86/arch-operands-and-listing.scm \
+  _x86/encoding-and-pseudo.scm \
+  _x86/alu-and-system.scm \
+  _x86/control-stack-and-shifts.scm \
+  _x86/unary-mul-and-extend.scm \
+  _x86/bitops-cmov-and-io.scm
 LIBRARY_MODULES_C = _host.c _utils.c _source.c _parms.c \
 _env.c _ptree1.c _ptree2.c _gvm.c _back.c _front.c \
 _prims.c _assert.c _asm.c _x86.c _arm.c _riscv.c _codegen.c \
@@ -283,7 +294,7 @@ MODULES_SCM = $(LIBRARY_MODULES_SCM) $(EXECUTABLE_MODULES_SCM)
 MODULES_C = $(LIBRARY_MODULES_C) $(EXECUTABLE_MODULES_C)
 OBJECTS = $(LIBRARY_OBJECTS) $(EXECUTABLE_OBJECTS)
 
-RCFILES = makefile.in fixnum.scm generic.scm igsc.scm $(MODULES_SCM) $(T_C_1_SOURCES) $(T_C_2_SOURCES) $(PRIMS_SOURCES) $(FRONT_SOURCES) $(PTREE1_SOURCES) $(PTREE2_SOURCES) $(GVM_SOURCES) $(T_UNIV_1_SOURCES) $(T_UNIV_3_SOURCES) $(T_UNIV_4_SOURCES) \
+RCFILES = makefile.in fixnum.scm generic.scm igsc.scm $(MODULES_SCM) $(T_C_1_SOURCES) $(T_C_2_SOURCES) $(PRIMS_SOURCES) $(FRONT_SOURCES) $(PTREE1_SOURCES) $(PTREE2_SOURCES) $(GVM_SOURCES) $(T_UNIV_1_SOURCES) $(T_UNIV_3_SOURCES) $(T_UNIV_4_SOURCES) $(ARM_SOURCES) $(X86_SOURCES) \
 $(LIBRARIES_SCM) _envadt.scm _gvmadt.scm _ptreeadt.scm _sourceadt.scm \
 _univadt.scm _cpuadt.scm runtests.scm _t-x86.scm _gscdebug.scm
 
@@ -384,6 +395,8 @@ _gvm.c: $(GVM_SOURCES)
 
 _t-univ-1.c: $(T_UNIV_1_SOURCES)
 _t-univ-4.c: $(T_UNIV_4_SOURCES)
+_arm.c: $(ARM_SOURCES)
+_x86.c: $(X86_SOURCES)
 
 _t-univ-3.c: $(T_UNIV_3_SOURCES)
 

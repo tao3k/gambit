@@ -1416,4 +1416,90 @@ ___CONC_ALWAYS_INLINE int ___conc_key_rest_reg2_eligible(
   return (nb_key >= 1 && nb_key <= 2 && k >= 0) ? 1 : 0;
 }
 
+/* ---------------------------------------------------------------------------
+ * 15. Lock-Free Work-Stealing Preflight Gate, Fast Empty-Yield Relax Guard,
+ *     Sentinel-Eliminated Reg-2 Keyword Matching, & Two-Stage GC Prefetch
+ *     Shared by smp-thread-ops.scm, rest-fast-hosts.inc, copy-reservations.inc,
+ *     copy-planning.inc, and direct-include CBMC PSO verification.
+ * --------------------------------------------------------------------------- */
+
+typedef enum ___conc_steal_preflight_kind_enum {
+  ___CONC_STEAL_PREFLIGHT_SKIP = 0,
+  ___CONC_STEAL_PREFLIGHT_CLEAR_BIT = 1,
+  ___CONC_STEAL_PREFLIGHT_ATTEMPT = 2
+} ___conc_steal_preflight_kind;
+
+/* Lock-free pre-flight gate for remote processor run-queue stealing:
+ *   - SKIP when victim's ticket lock is already held/contended (next != cur),
+ *     avoiding two SEQ_CST local locks and a failing victim CAS.
+ *   - CLEAR_BIT when victim is unlocked and lock-free empty, yet its lazy
+ *     run-queue summary bit is still active: caller may trylock only victim
+ *     and re-verify emptiness under victim's lock to clear the stale bit.
+ *   - ATTEMPT when victim is unlocked and lock-free non-empty. */
+___CONC_ALWAYS_INLINE ___conc_steal_preflight_kind ___conc_steal_preflight(
+    int victim_nonempty,
+    uint64_t next_ticket,
+    uint64_t cur_ticket,
+    int bit_active)
+{
+  if (next_ticket != cur_ticket)
+    return ___CONC_STEAL_PREFLIGHT_SKIP;
+  if (victim_nonempty)
+    return ___CONC_STEAL_PREFLIGHT_ATTEMPT;
+  if (bit_active)
+    return ___CONC_STEAL_PREFLIGHT_CLEAR_BIT;
+  return ___CONC_STEAL_PREFLIGHT_SKIP;
+}
+
+/* Fast-skip guard for empty-runqueue yield polls: when true (7 of every 8
+ * iterations strictly below `thr`), peer bitmap polling is inactive and
+ * ___conc_yield_decide always returns ___CONC_YIELD_RELAX with unchanged
+ * streak, so callers skip loading processor_count and computing processor id. */
+___CONC_ALWAYS_INLINE int ___conc_yield_fast_relax_due(
+    unsigned int streak,
+    unsigned int thr)
+{
+  return (streak > 1u && (streak & 7u) != 0u && streak < thr) ? 1 : 0;
+}
+
+/* Algebraic sentinel match for 1..2 keyword fast path: caller sets
+ * `kw1_sentinel = (nb_key == 2) ? kdp[2] : kw0`. Returns 0 for slot 0
+ * (`key == kw0`), 1 for slot 1 (`key != kw0 && key == kw1_sentinel`, which is
+ * algebraically unreachable when `nb_key == 1`), or -1 otherwise. */
+___CONC_ALWAYS_INLINE int ___conc_key_rest_reg2_match_sentinel(
+    uint64_t key,
+    uint64_t kw0,
+    uint64_t kw1_sentinel)
+{
+  if (key == kw0)
+    return 0;
+  if (key == kw1_sentinel)
+    return 1;
+  return -1;
+}
+
+/* Exact overflow-free remaining argument count for descending pair-pointer
+ * keyword scanning after `consumed_pairs` pairs from `k` candidate slots. */
+___CONC_ALWAYS_INLINE int64_t ___conc_key_rest_pair_rem(
+    int64_t k,
+    int64_t consumed_pairs)
+{
+  if (k <= 0)
+    return 0;
+  if (consumed_pairs <= 0)
+    return k;
+  if (consumed_pairs > (k >> 1))
+    return k & 1;
+  return k - (consumed_pairs * 2);
+}
+
+/* Bounds predicate for multi-stage read-only GC prefetch lookahead:
+ * guarantees `0 <= distance - 1 < remaining` before reading `buf[distance - 1]`. */
+___CONC_ALWAYS_INLINE int ___conc_gc_prefetch_stage_valid(
+    int64_t remaining,
+    int64_t distance)
+{
+  return (distance >= 1 && remaining >= distance) ? 1 : 0;
+}
+
 #endif /* ___CONC_PRIMITIVES_H */

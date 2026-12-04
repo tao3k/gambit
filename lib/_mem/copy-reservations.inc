@@ -1367,9 +1367,11 @@ ___HIDDEN void mark_cells_slow
     {
       ___WORD *cell = *cells++;
 #if defined(__GNUC__) || defined(__clang__)
-      if (n >= 4)
+      if (___conc_gc_prefetch_stage_valid(___CAST(int64_t, n), 8))
+        __builtin_prefetch(cells[7], 0, 3);
+      if (___conc_gc_prefetch_stage_valid(___CAST(int64_t, n), 5))
         {
-          ___WORD pf_obj = *cells[3];
+          ___WORD pf_obj = *cells[4];
           if (___MEM_ALLOCATED(pf_obj))
             __builtin_prefetch(___BODY0(pf_obj) - 1, 0, 3);
         }

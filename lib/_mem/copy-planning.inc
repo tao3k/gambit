@@ -268,9 +268,9 @@ ___HIDDEN void census_array(___collector_worker *work, ___WORD *start, ___WORD n
       unsigned int off;
       int type;
 #if defined(__GNUC__) || defined(__clang__)
-      if (n >= 4)
+      if (___conc_gc_prefetch_stage_valid(___CAST(int64_t, n), 6))
         {
-          ___SCMOBJ pf = start[3];
+          ___SCMOBJ pf = start[5];
           if (___MEM_ALLOCATED(pf))
             {
 #ifndef ENABLE_CONSISTENCY_CHECKS
@@ -374,12 +374,15 @@ ___HIDDEN void census_array(___collector_worker *work, ___WORD *start, ___WORD n
               break;
             }
         }
-      if (__builtin_expect(((hdr_addr - census_lo) & (___WS - 1)) != 0, 0))
-        {
-          failed = 1;
-          break;
-        }
-      at = (hdr_addr - census_lo) / ___WS;
+      {
+        ___UWORD rel = hdr_addr - census_lo;
+        if (__builtin_expect((rel & (___WS - 1)) != 0, 0))
+          {
+            failed = 1;
+            break;
+          }
+        at = rel / ___WS;
+      }
       span = ___HD_WORDS(head) + 1;
       request = span;
 #if ___WS == 4

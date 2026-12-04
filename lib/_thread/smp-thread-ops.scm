@@ -202,38 +202,88 @@
            (macro-unlock-processor! victim)
            (##thread-yield-steal-switch! cand)))))
 
+(define-prim (##thread-yield-steal-clear-stale! victim)
+  (##declare (not interrupts-enabled) (not inline))
+  ;; Outlined single-lock stale summary-bit clearer invoked when lock-free
+  ;; pre-flight observes an unlocked empty victim with an active bitmap bit.
+  (if (macro-trylock-processor! victim)
+      (begin
+        (macro-processor-runq-clear-if-empty! victim)
+        (macro-unlock-processor! victim)))
+  (##void))
+
 (define-prim (##thread-yield-steal! victim)
 
   (##declare (not interrupts-enabled))
 
-  (macro-lock-current-thread!)
-  (macro-lock-current-processor!)
+  ;; Lock-free pre-flight gate: avoid acquiring two SEQ_CST local ticket locks
+  ;; (current thread and current processor) and issuing a failing victim CAS
+  ;; when victim's lock is already held or its run queue is empty. When victim
+  ;; is unlocked and empty with a stale summary bit, tail-call the outlined
+  ;; single-lock clearer that re-verifies emptiness under victim's lock.
+  (let ((preflight
+         (##c-code
+          "#ifndef ___SINGLE_THREADED_VMS
+           ___SCMOBJ ___v = ___ARG1;
+           ___WORD *___vb = ___BODY_AS(___v, ___tSTRUCTURE);
+           ___WORD ___nxt = ___WORD_LOAD_RELAXED(___vb + 1);
+           ___WORD ___cur = ___WORD_LOAD_RELAXED(___vb + 9);
+           int ___vne = 0;
+           int ___ba = 0;
+           if (___nxt == ___cur) {
+             ___WORD ___lm = ___gc_atomic_slot_load(___vb + 7, 1);
+             ___vne = (___lm != ___v);
+             if (!___vne) {
+               ___WORD ___vid = ___INT(___ARG2);
+               ___virtual_machine_state ___vm = ___VMSTATE_FROM_PSTATE(___ps);
+               ___processor_state ___vps = ___PSTATE_FROM_PROCESSOR_ID(___vid, ___vm);
+               ___ba = (___WORD_LOAD_RELAXED(&___vps->mem.runq_bit_active_) != 0);
+             }
+           }
+           ___RESULT = ___FIX(___CAST(___WORD,
+             ___conc_steal_preflight(
+               ___vne,
+               ___CAST(uint64_t, ___CAST(___UWORD, ___nxt)),
+               ___CAST(uint64_t, ___CAST(___UWORD, ___cur)),
+               ___ba)));
+           #else
+           ___RESULT = ___FIX(___CONC_STEAL_PREFLIGHT_SKIP);
+           #endif"
+          victim
+          (macro-processor-id victim))))
+    (cond ((##fx= preflight 0)
+           (##void))
+          ((##fx= preflight 1)
+           (##thread-yield-steal-clear-stale! victim))
+          (else
+           (macro-lock-current-thread!)
+           (macro-lock-current-processor!)
 
-  (macro-if-btq-next
-   (macro-current-processor)
-   next-thread
+           (macro-if-btq-next
+            (macro-current-processor)
+            next-thread
 
-   (##thread-yield-steal-local-switch!)
+            (##thread-yield-steal-local-switch!)
 
-   (if (##not (macro-trylock-processor! victim))
-       (begin
-         (macro-unlock-current-processor!)
-         (macro-unlock-current-thread!)
-         (##void))
-       (let ((cand (macro-btq-leftmost victim)))
-         (cond ((##eq? cand victim)
-                (macro-processor-runq-clear-if-empty! victim)
-                (macro-unlock-processor! victim)
-                (macro-unlock-current-processor!)
-                (macro-unlock-current-thread!)
-                (##void))
-               ((or (macro-thread-pinned cand)
-                    (##not (macro-trylock-thread! cand)))
-                (##thread-yield-steal-scan! victim cand))
-               (else
-                (macro-processor-runq-remove! victim cand)
-                (macro-unlock-processor! victim)
-                (##thread-yield-steal-switch! cand)))))))
+            (if (##not (macro-trylock-processor! victim))
+                (begin
+                  (macro-unlock-current-processor!)
+                  (macro-unlock-current-thread!)
+                  (##void))
+                (let ((cand (macro-btq-leftmost victim)))
+                  (cond ((##eq? cand victim)
+                         (macro-processor-runq-clear-if-empty! victim)
+                         (macro-unlock-processor! victim)
+                         (macro-unlock-current-processor!)
+                         (macro-unlock-current-thread!)
+                         (##void))
+                        ((or (macro-thread-pinned cand)
+                             (##not (macro-trylock-thread! cand)))
+                         (##thread-yield-steal-scan! victim cand))
+                        (else
+                         (macro-processor-runq-remove! victim cand)
+                         (macro-unlock-processor! victim)
+                         (##thread-yield-steal-switch! cand))))))))))
 
 (define-prim (##thread-yield-os-hint!)
   (##declare (not interrupts-enabled) (not inline))
@@ -358,32 +408,40 @@
                    ___ps->mem.empty_yield_streak_ = 0u;
                    ___ps->mem.last_empty_yield_hp_ = ___hp;
                  }
-                 unsigned int ___s = ++___ps->mem.empty_yield_streak_;
+                 unsigned int ___s = ___ps->mem.empty_yield_streak_ + 1u;
                  ___virtual_machine_state ___vm = ___VMSTATE_FROM_PSTATE(___ps);
                  unsigned int ___thr =
                    ___CAST(unsigned int,
                      ___WORD_LOAD_RELAXED(&___vm->mem.yield_os_hint_threshold_));
-                 ___WORD ___np = ___CAST(___WORD, ___vm->processor_count);
-                 ___WORD ___sid = ___CAST(___WORD, ___PROCESSOR_ID(___ps, ___vm));
-                 uint64_t ___mask = 0u;
-                 int64_t ___hi = 0;
-                 if (___np > 1 && (___s == 1u || (___s & 7u) == 0u)) {
-                   ___mask = ___CAST(uint64_t, ___CAST(___UWORD, ___WORD_LOAD_RELAXED(&___vm->mem.runq_nonempty_mask_)));
-                   if (___np > ___WORD_WIDTH)
-                     ___hi = ___CAST(int64_t, ___WORD_LOAD_RELAXED(&___vm->mem.runq_nonempty_hi_));
-                 }
-                 ___conc_yield_decision ___d = ___conc_yield_decide(
-                   ___s, ___thr, ___CAST(int64_t, ___np), ___CAST(int64_t, ___sid),
-                   ___CAST(unsigned int, ___WORD_WIDTH), ___mask, ___hi);
-                 ___ps->mem.empty_yield_streak_ = ___d.next_streak;
-                 if (___d.kind == ___CONC_YIELD_STEAL_LO || ___d.kind == ___CONC_YIELD_STEAL_HI) {
-                   ___RESULT = ___FIX(___CAST(___WORD, ___d.target));
-                 } else if (___d.kind == ___CONC_YIELD_OS_HINT) {
-                   ___RESULT = ___TRU;
-                 } else {
+                 if (__builtin_expect(___conc_yield_fast_relax_due(___s, ___thr), 1)) {
+                   unsigned int ___rn = ___conc_yield_relax_iters(___s);
                    unsigned int ___k;
-                   for (___k = 0u; ___k < ___d.relax_n; ___k++) ___CPU_RELAX();
+                   ___ps->mem.empty_yield_streak_ = ___s;
+                   for (___k = 0u; ___k < ___rn; ___k++) ___CPU_RELAX();
                    ___RESULT = ___FAL;
+                 } else {
+                   ___WORD ___np = ___CAST(___WORD, ___vm->processor_count);
+                   ___WORD ___sid = ___CAST(___WORD, ___PROCESSOR_ID(___ps, ___vm));
+                   uint64_t ___mask = 0u;
+                   int64_t ___hi = 0;
+                   if (___np > 1 && (___s == 1u || (___s & 7u) == 0u)) {
+                     ___mask = ___CAST(uint64_t, ___CAST(___UWORD, ___WORD_LOAD_RELAXED(&___vm->mem.runq_nonempty_mask_)));
+                     if (___np > ___WORD_WIDTH)
+                       ___hi = ___CAST(int64_t, ___WORD_LOAD_RELAXED(&___vm->mem.runq_nonempty_hi_));
+                   }
+                   ___conc_yield_decision ___d = ___conc_yield_decide(
+                     ___s, ___thr, ___CAST(int64_t, ___np), ___CAST(int64_t, ___sid),
+                     ___CAST(unsigned int, ___WORD_WIDTH), ___mask, ___hi);
+                   ___ps->mem.empty_yield_streak_ = ___d.next_streak;
+                   if (___d.kind == ___CONC_YIELD_STEAL_LO || ___d.kind == ___CONC_YIELD_STEAL_HI) {
+                     ___RESULT = ___FIX(___CAST(___WORD, ___d.target));
+                   } else if (___d.kind == ___CONC_YIELD_OS_HINT) {
+                     ___RESULT = ___TRU;
+                   } else {
+                     unsigned int ___k;
+                     for (___k = 0u; ___k < ___d.relax_n; ___k++) ___CPU_RELAX();
+                     ___RESULT = ___FAL;
+                   }
                  }")))
           (cond ((##not action)
                  (##void))

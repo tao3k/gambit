@@ -594,25 +594,30 @@ static void ___REST_FAST_NO_VEC ___H_fast_handler_get_key_rest(___processor_stat
               ___SCMOBJ kv1 = ___FAL;
               unsigned int seen_mask = 0u;
               ___WORD dsssl_flag = ___ps->temp4;
-              ___WORD idx;
+              ___WORD *scan;
               fp_cur = ___rest_fast_push_regs(ctx->r, fp_cur, na);
-              for (idx = k - 1; idx > 0; idx -= 2)
+              scan = fp_cur + k;
+              while (scan - fp_cur >= 2)
                 {
-                  ___SCMOBJ key = fp_cur[idx];
-                  if (key == kw0)
+                  ___SCMOBJ key = scan[-1];
+                  int slot = ___conc_key_rest_reg2_match_sentinel(
+                               ___CAST(uint64_t, ___CAST(___UWORD, key)),
+                               ___CAST(uint64_t, ___CAST(___UWORD, kw0)),
+                               ___CAST(uint64_t, ___CAST(___UWORD, kw1)));
+                  if (slot == 0)
                     {
                       if (__builtin_expect((seen_mask & 1u) == 0u, 1))
                         {
                           seen_mask |= 1u;
-                          kv0 = fp_cur[idx - 1];
+                          kv0 = scan[-2];
                         }
                     }
-                  else if (nb_key == 2 && key == kw1)
+                  else if (slot == 1)
                     {
                       if (__builtin_expect((seen_mask & 2u) == 0u, 1))
                         {
                           seen_mask |= 2u;
-                          kv1 = fp_cur[idx - 1];
+                          kv1 = scan[-2];
                         }
                     }
                   else
@@ -622,9 +627,10 @@ static void ___REST_FAST_NO_VEC ___H_fast_handler_get_key_rest(___processor_stat
                       if (!dsssl_flag)
                         goto fallback;
                     }
+                  scan -= 2;
                 }
               {
-                ___WORD fnk = idx + 1;
+                ___WORD fnk = ___CAST(___WORD, scan - fp_cur);
                 ___WORD i;
                 if (!dsssl_flag)
                   i = fnk;
