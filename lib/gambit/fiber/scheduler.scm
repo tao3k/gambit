@@ -116,7 +116,7 @@
     (if (and (not task) poll-io?)
         (begin
           (let ((ior (%sched-io sched)))
-            (if ior (%io-poll-ready! ior ctx (eq? poll-io? 2))))
+            (if ior (%io-poll-ready! ior ctx poll-io?)))
           (if (%sched-timer sched)
               (%timer-poll-local! ctx))
           (if (%wctx-lifo ctx)
@@ -153,7 +153,11 @@
            (need-global (and (fx= (fxand ticks 31) 31)
                              (fx> (%fxatom-load-rlx (%sched-global-pending (%wctx-sched ctx))) 0))))
       (if (not dq-empty?)
-          (%parker-wake-one! (%wctx-sched ctx)))
+          (let ((sched (%wctx-sched ctx)))
+            (if (%sched-io sched)
+                (if (fx= (%fxatom-load-seq (%sched-searching sched)) 0)
+                    (%parker-wake-sleepers-n! sched 1))
+                (%parker-wake-one! sched))))
       (if (and lifo
                (not need-global)
                (or (fx< streak %MAX-LIFO-STREAK) dq-empty?))
@@ -437,7 +441,8 @@
   (let ((sched (%wctx-sched ctx)))
     (if (%sched-caller0-done? ctx sched)
         #!void
-        (let* ((poll-mode (if (fx= idle-spins 0) 2 #f))
+        (let* ((poll-mode (if (fx= idle-spins 0) 2 (if (fx= idle-spins -1) 3 #f)))
+               (idle-spins (if (fx< idle-spins 0) 0 idle-spins))
                (task (%worker-poll-task ctx poll-mode)))
           (if task
               (%worker-run-task ctx task (%wctx-picked-n ctx))
@@ -472,7 +477,21 @@
                                   (if (and ior-armed?
                                            (or (not is-ecore) (fx= io-st 2))
                                            (%io-park-and-poll-driver! ior ctx sched))
-                                      (%worker-dispatch ctx 0)
+                                      (let ((t (%wctx-lifo ctx)))
+                                        (if (and t
+                                                 (%fiber-k? t)
+                                                 (not (%sched-caller0-done? ctx sched)))
+                                            (let ((raw-k (%fk-raw-k t))
+                                                  (tc (%fk-tc t))
+                                                  (val (%fk-val t)))
+                                              (%wctx-lifo-set! ctx #f)
+                                              (%wctx-lifo-n-set! ctx #f)
+                                              (%wctx-lifo-streak-set! ctx 0)
+                                              (%wctx-ticks-set! ctx (fx+ (%wctx-ticks ctx) 1))
+                                              (%free-fk! ctx t)
+                                              (if tc (%set-tc! tc))
+                                              (%return-oneshot! raw-k val))
+                                            (%worker-dispatch ctx 0)))
                                       (if bp-active?
                                           (if (and (not single-worker?)
                                                    (fx= (%wctx-wid ctx) 0)

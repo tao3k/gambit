@@ -109,6 +109,10 @@
   %io-dispatch-batch-fast-c!
   %io-dispatch-batch!
   %io-dispatch-fd-event!
+  %io-sched-empty-harvest-c!
+  %io-sched-finish-harvest!
+  %io-sel-reg-2fd-c!
+  %io-sel-unreg-2fd-c!
   %io-poll-ready!
   %io-park-and-poll-driver!
   %sched-ensure-io-reactor!

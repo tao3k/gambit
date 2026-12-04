@@ -50,37 +50,29 @@
       ((fx= start e) 0)
       ((not (fx= (%fxatom-load-acq closed) 0)) 0)
       (else
-       (let ((first (if (fx>= (fx- e start) 4096) (%io-c-fd-read-nb fd u8 start e) -1)))
-         (cond
-           ((fx>= first 0) first)
-           ((fx< first -1)
-            (if (not (fx= (%fxatom-load-acq closed) 0))
-                0
-                (error (string-append who ": read failed") (fx- -2 first))))
-           (else
-            (let* ((deadline (if timeout-secs (%timer-deadline-us timeout-secs) #f))
-                   (ctx0 (%current-wctx))
-                   (ior0 (%sched-io sched)))
-              (let lp ((cur-ctx ctx0) (pvec (if ior0 (%ior-ptr-vec ior0) #f)))
-                (if (not (fx= (%fxatom-load-acq closed) 0))
-                    0
-                    (let ((n (%io-c-fd-read-gen-nb pvec fd u8 start e cur-ctx)))
-                      (cond
-                        ((fx>= n 0) n)
-                        ((fx= n -1)
-                         (let ((seen-gen (%wctx-picked-n cur-ctx)))
-                           (%wctx-picked-n-set! cur-ctx #f)
-                           (if (%io-wait-fd-edge! sched fd #f seen-gen deadline closed)
-                               (let* ((nctx (%current-wctx))
-                                      (npvec (if pvec pvec (let ((i2 (%sched-io sched))) (if i2 (%ior-ptr-vec i2) #f)))))
-                                 (lp nctx npvec))
-                               (if (not (fx= (%fxatom-load-acq closed) 0))
-                                   0
-                                   timeout-val))))
-                        (else
-                         (if (not (fx= (%fxatom-load-acq closed) 0))
-                             0
-                             (error (string-append who ": read failed") (fx- -2 n))))))))))))))))
+       (let* ((deadline (if timeout-secs (%timer-deadline-us timeout-secs) #f))
+              (ctx0 (%current-wctx))
+              (ior0 (%sched-io sched)))
+         (let lp ((cur-ctx ctx0) (pvec (if ior0 (%ior-ptr-vec ior0) #f)))
+           (if (not (fx= (%fxatom-load-acq closed) 0))
+               0
+               (let ((n (%io-c-fd-read-gen-nb pvec fd u8 start e cur-ctx)))
+                 (cond
+                   ((fx>= n 0) n)
+                   ((fx= n -1)
+                    (let ((seen-gen (%wctx-picked-n cur-ctx)))
+                      (%wctx-picked-n-set! cur-ctx #f)
+                      (if (%io-wait-fd-edge! sched fd #f seen-gen deadline closed)
+                          (let* ((nctx (%current-wctx))
+                                 (npvec (if pvec pvec (let ((i2 (%sched-io sched))) (if i2 (%ior-ptr-vec i2) #f)))))
+                            (lp nctx npvec))
+                          (if (not (fx= (%fxatom-load-acq closed) 0))
+                              0
+                              timeout-val))))
+                   (else
+                    (if (not (fx= (%fxatom-load-acq closed) 0))
+                        0
+                        (error (string-append who ": read failed") (fx- -2 n)))))))))))))
 
 (define (%io-stream-write! sched fd closed u8 start end timeout-secs timeout-val who stream)
   (if (not (u8vector? u8))
@@ -176,7 +168,7 @@
       ((not (fx= (%fxatom-load-acq closed) 0))
        (error (string-append who ": stream is closed") stream))
       (else
-       (let ((first (%io-c-fd-write-nb fd u8 start e)))
+       (let ((first (if (fx< (fx- e start) 4096) (%io-c-fd-write-nb fd u8 start e) -1)))
          (cond
            ((fx= first (fx- e start)) first)
            ((fx= first 0)

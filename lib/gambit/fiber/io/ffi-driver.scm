@@ -308,6 +308,99 @@
     ptr-vec fd write?)
    0))
 
+;; Lock-free 2-FD select registration/unregistration into slot[8]/slot[9] with rollback.
+(macro-if-c-compiled
+ (c-declare "
+static int fiber_io_sel_reg_2fd(___processor_state ___ps, ___SCMOBJ ___ior, ___SCMOBJ ___entry,
+                                ___WORD ___fd1, int ___w1, ___WORD ___s1, ___SCMOBJ ___cl1,
+                                ___WORD ___fd2, int ___w2, ___WORD ___s2, ___SCMOBJ ___cl2) {
+  ___WORD *___ior_f = ___BODY_AS(___ior, ___tSTRUCTURE);
+  ___WORD *___chunks = ___BODY_AS(___ior_f[4], ___tVECTOR);
+  fiber_io_reactor_t *___r = (fiber_io_reactor_t *)(uintptr_t)(___CAST(___U64*, ___BODY_AS(___ior_f[1], ___tU64VECTOR)))[0];
+  ___WORD ___fds[2] = {___fd1, ___fd2}, ___seens[2] = {___s1, ___s2};
+  int ___ws[2] = {___w1, ___w2};
+  ___SCMOBJ ___cls[2] = {___cl1, ___cl2}, ___rslot = ___FAL;
+  int ___ridx = 0, ___rc = 1;
+  for (int ___i = 0; ___i < 2; ___i++) {
+    ___WORD ___fd = ___fds[___i], ___seen = ___seens[___i];
+    int ___wr = ___ws[___i];
+    uint8_t ___mask = ___wr ? 2u : 1u;
+    ___SCMOBJ ___cl = ___cls[___i];
+    if (___fd < 0 || (___fd >> 10) >= 1024 || ___seen < 0) { ___rc = -1; break; }
+    if (___cl != ___FAL && ___INT(___atomic_word_load(___CAST(___VOLATILE ___WORD*, ___BODY_AS(___cl, ___tVECTOR)), 1)) != 0) { ___rc = 0; break; }
+    fiber_io_fd_state_t *___st = ___r ? fiber_io_fd_state_get(___r, (int)___fd, 0) : NULL;
+    if (!___st || ((__atomic_load_n(&___st->armed, __ATOMIC_ACQUIRE) & ___mask) == 0u)) { ___rc = -1; break; }
+    if ((___WORD)fiber_io_st_gen_acq(___st, ___wr) != ___seen) { ___rc = 0; break; }
+    ___SCMOBJ ___chunk = ___gc_atomic_slot_load(___chunks + (___fd >> 10), 1);
+    ___SCMOBJ ___slot = (___chunk != ___FAL) ? ___gc_atomic_slot_load(___BODY_AS(___chunk, ___tVECTOR) + (___fd & 1023), 1) : ___FAL;
+    if (___slot == ___FAL) { ___rc = -1; break; }
+    ___WORD *___sl = ___BODY_AS(___slot, ___tVECTOR);
+    int ___idx = ___wr ? 9 : 8;
+    if (___gc_atomic_slot_load(&___sl[___idx], 0) != ___FAL ||
+        ___gc_atomic_slot_cas(___ps, ___slot, &___sl[___idx], ___FAL, ___entry, 4,
+                              ___EXT(___gc_write_barrier_slow), ___EXT(___gc_satb_barrier_val)) != ___FAL) { ___rc = -1; break; }
+    int ___g = fiber_io_st_publish_waiter_and_gen(___st, ___wr);
+    int ___cl2 = (___cl != ___FAL && ___INT(___atomic_word_load(___CAST(___VOLATILE ___WORD*, ___BODY_AS(___cl, ___tVECTOR)), 4)) != 0);
+    uint8_t ___arm = __atomic_load_n(&___st->armed, __ATOMIC_SEQ_CST);
+    if ((___WORD)___g != ___seen || ___cl2 || (___arm & ___mask) == 0u) {
+      (void)___gc_atomic_slot_cas(___ps, ___slot, &___sl[___idx], ___entry, ___FAL, 4,
+                                  ___EXT(___gc_write_barrier_slow), ___EXT(___gc_satb_barrier_val));
+      ___rc = (___cl2 || (___WORD)___g != ___seen) ? 0 : -1;
+      break;
+    }
+    if (___i == 0) { ___rslot = ___slot; ___ridx = ___idx; }
+  }
+  if (___rc != 1 && ___rslot != ___FAL) {
+    ___WORD *___sl = ___BODY_AS(___rslot, ___tVECTOR);
+    if (___gc_atomic_slot_cas(___ps, ___rslot, &___sl[___ridx], ___entry, ___FAL, 4,
+                              ___EXT(___gc_write_barrier_slow), ___EXT(___gc_satb_barrier_val)) != ___entry) {
+      ___rc = 0;
+    }
+  }
+  return ___rc;
+}
+
+static void fiber_io_sel_unreg_2fd(___processor_state ___ps, ___SCMOBJ ___ior, ___SCMOBJ ___entry,
+                                   ___WORD ___fd1, int ___w1, ___WORD ___fd2, int ___w2) {
+  ___WORD *___ior_f = ___BODY_AS(___ior, ___tSTRUCTURE);
+  ___WORD *___chunks = ___BODY_AS(___ior_f[4], ___tVECTOR);
+  ___WORD ___fds[2] = {___fd1, ___fd2};
+  int ___ws[2] = {___w1, ___w2};
+  for (int ___i = 0; ___i < 2; ___i++) {
+    ___WORD ___fd = ___fds[___i];
+    if (___fd < 0 || (___fd >> 10) >= 1024) continue;
+    ___SCMOBJ ___chunk = ___gc_atomic_slot_load(___chunks + (___fd >> 10), 1);
+    ___SCMOBJ ___slot = (___chunk != ___FAL) ? ___gc_atomic_slot_load(___BODY_AS(___chunk, ___tVECTOR) + (___fd & 1023), 1) : ___FAL;
+    if (___slot == ___FAL) continue;
+    ___WORD *___sl = ___BODY_AS(___slot, ___tVECTOR);
+    int ___idx = ___ws[___i] ? 9 : 8;
+    if (___gc_atomic_slot_load(&___sl[___idx], 1) == ___entry) {
+      (void)___gc_atomic_slot_cas(___ps, ___slot, &___sl[___idx], ___entry, ___FAL, 4,
+                                  ___EXT(___gc_write_barrier_slow), ___EXT(___gc_satb_barrier_val));
+    }
+  }
+}
+")
+ (begin))
+
+(define (%io-sel-reg-2fd-c! ior entry fd1 w1 s1 cl1 fd2 w2 s2 cl2)
+  (macro-if-c-compiled
+   (##c-code
+    "___RESULT = ___FIX(fiber_io_sel_reg_2fd(___ps, ___ARG1, ___ARG2,
+       ___INT(___ARG3), (___ARG4 != ___FAL), ___INT(___ARG5), ___ARG6,
+       ___INT(___ARG7), (___ARG8 != ___FAL), ___INT(___ARG9), ___ARG10));"
+    ior entry fd1 w1 s1 cl1 fd2 w2 s2 cl2)
+   -1))
+
+(define (%io-sel-unreg-2fd-c! ior entry fd1 w1 fd2 w2)
+  (macro-if-c-compiled
+   (##c-code
+    "fiber_io_sel_unreg_2fd(___ps, ___ARG1, ___ARG2,
+       ___INT(___ARG3), (___ARG4 != ___FAL), ___INT(___ARG5), (___ARG6 != ___FAL));
+     ___RESULT = ___VOID;"
+    ior entry fd1 w1 fd2 w2)
+   #!void))
+
 (define (%io-string->c-u8 str)
   (let* ((len (string-length str))
          (u8 (make-u8vector (fx+ len 1) 0)))

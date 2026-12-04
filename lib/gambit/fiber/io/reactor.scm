@@ -711,11 +711,14 @@ static int fiber_io_sched_empty_harvest(___processor_state ___ps,
     }
     ___ctx_f[12] = ___FIX((___start * 5 + 1) % ___nw);
   }
-  /* Step 2: All peer deques empty -> home-shard non-blocking kevent(0) harvest */
+  /* Step 2: All peer deques empty -> balanced home-shard non-blocking kevent(0)
+   * harvest (strictly 1 shard, respects driver_sleeping == 0, 0 extra kq_lock churn).
+   * Returns 9 on empty harvest so caller enters %worker-dispatch with idle-spins=-1
+   * (poll-mode=3), polling only the sibling shard without re-polling home. */
   ___SCMOBJ ___pbuf = ___BODY_AS(___ior_f[5], ___tVECTOR)[___wid];
   ___S32 *___b = ___CAST(___S32*, ___BODY_AS(___pbuf, ___tS32VECTOR));
   int ___nev = fiber_io_reactor_poll_nowait(___r, ___wid, 0, ___b, ___b + FIBER_IO_EVENT_BATCH, FIBER_IO_EVENT_BATCH);
-  if (___nev <= 0) return 1;
+  if (___nev <= 0) return 9;
   ___WORD ___packed = fiber_io_dispatch_batch_inline(___ps, ___ior, ___ctx, ___b, ___nev);
   ___WORD ___woken = ___packed >> 10;
   ___WORD ___slow_n = ___packed & 1023;
@@ -738,10 +741,70 @@ static int fiber_io_sched_empty_harvest(___processor_state ___ps,
     *___next_fk_out = ___nxt;
     return 10;
   }
-  return 1;
+  return 9;
 }
 ")
  (begin))
+
+(define (%io-sched-empty-harvest-c! ctx ior fk-proto)
+  (##declare (not interrupts-enabled))
+  (macro-if-c-compiled
+   (##c-code
+    "___WORD *___ctx_f = ___BODY_AS(___ARG1, ___tSTRUCTURE);
+     ___WORD *___ior_f = ___BODY_AS(___ARG2, ___tSTRUCTURE);
+     fiber_io_reactor_t *___r = (fiber_io_reactor_t *)(uintptr_t)(___CAST(___U64*, ___BODY_AS(___ior_f[1], ___tU64VECTOR)))[0];
+     ___SCMOBJ ___fk_type = ___BODY_AS(___ARG3, ___tSTRUCTURE)[0];
+     ___SCMOBJ ___nxt = ___FAL;
+     int ___hr = fiber_io_sched_empty_harvest(___ps, ___ARG1, ___ARG2, ___ctx_f, ___ior_f, ___r, ___fk_type, &___nxt);
+     if (___hr == 10) {
+       if (___STRUCTUREP(___nxt)) {
+         ___WORD *___nf = ___BODY_AS(___nxt, ___tSTRUCTURE);
+         if (___nf[0] == ___fk_type && ___nf[2] == ___FAL) {
+           int ___satb2 = (___ps->mem.satb_active_ != 0);
+           ___ctx_f[8] = ___FIX(___INT(___ctx_f[8]) + 1);
+           ___ctx_f[7] = ___FIX(0);
+           if (___ctx_f[6] == ___nxt) {
+             if (___EXPECT_FALSE(___satb2)) {
+               ___GC_WRITE_BARRIER(___ps, ___ARG1, &___ctx_f[6], ___FAL);
+               ___GC_WRITE_BARRIER(___ps, ___ARG1, &___ctx_f[15], ___FAL);
+             }
+             ___WORD_STORE_RELAXED(&___ctx_f[6], ___FAL);
+             ___WORD_STORE_RELAXED(&___ctx_f[15], ___FAL);
+           }
+           FIBER_FK_RECYCLE_AND_TRY_ONESHOT_RETURN(___ps, ___ARG1, ___ctx_f, ___nxt, ___nf);
+           ___GC_WRITE_BARRIER(___ps, ___ARG1, &___ctx_f[6], ___nxt);
+           ___WORD_STORE_RELAXED(&___ctx_f[6], ___nxt);
+         }
+       }
+       ___hr = 5;
+     }
+     ___RESULT = ___FIX(___hr);"
+    ctx ior fk-proto)
+   1))
+
+(define (%io-sched-finish-harvest! ctx ior rc)
+  (cond
+    ((fx= rc 1) (%worker-dispatch ctx 0))
+    ((fx= rc 9) (%worker-dispatch ctx -1))
+    ((fx= rc 5) (%sched-switch-next! ctx))
+    (else
+     (let* ((packed (%wctx-picked-n ctx))
+            (w0 (fxarithmetic-shift-right packed 10))
+            (slow-n (fxand packed 1023))
+            (buf (##vector-ref (%ior-poll-bufs ior) (%wctx-wid ctx))))
+       (%wctx-picked-n-set! ctx #f)
+       (let lp ((i 0) (w w0))
+         (if (fx< i slow-n)
+             (lp (fx+ i 1)
+                 (fx+ w (%io-dispatch-fd-event!
+                         ior ctx
+                         (s32vector-ref buf i)
+                         (s32vector-ref buf (fx+ i %IO-EVENT-BATCH)))))
+             (begin
+               (if (fx> w 1)
+                   (%parker-wake-sleepers-n! (%wctx-sched ctx)
+                                             (fxarithmetic-shift-right w 1)))
+               (%sched-switch-next! ctx))))))))
 
 (define (%io-dispatch-batch-fast-c! ior ctx buf nev)
   (macro-if-c-compiled
@@ -770,18 +833,23 @@ static int fiber_io_sched_empty_harvest(___processor_state ___ps,
 ;; on the carrier's home shard (and optionally free sibling shards) using its
 ;; private scratch s32vector. Dispatches all ready events in one fused C batch
 ;; and issues an amortized wakeup of ceil(surplus / 2) peers.
-(define (%io-poll-ready! ior ctx scan-all?)
-  (let* ((pvec (%ior-ptr-vec ior))
+(define (%io-poll-ready! ior ctx poll-mode)
+  (let* ((sched (%wctx-sched ctx))
          (wid (%wctx-wid ctx))
-         (buf (##vector-ref (%ior-poll-bufs ior) wid))
-         (nev (%io-c-poll-nowait! pvec wid scan-all? buf)))
-    (if (fx> nev 0)
-        (let* ((was-busy? (or (%wctx-lifo ctx) (not (%dq-empty-rlx? (%wctx-dq ctx)))))
-               (woken (%io-dispatch-batch! ior ctx buf nev))
-               (surplus (if was-busy? woken (fx- woken 1))))
-          (if (fx> surplus 0)
-              (%parker-wake-sleepers-n! (%wctx-sched ctx)
-                                        (fxarithmetic-shift-right (fx+ surplus 1) 1)))))))
+         (sib? (eq? poll-mode 3)))
+    (if (not (and sib? (fx< (%sched-num-workers sched) 4)))
+        (let* ((pvec (%ior-ptr-vec ior))
+               (buf (##vector-ref (%ior-poll-bufs ior) wid))
+               (pwid (if sib? (fx+ wid 1) wid))
+               (scan-all? (and (not sib?) (if (boolean? poll-mode) poll-mode (eq? poll-mode 2))))
+               (nev (%io-c-poll-nowait! pvec pwid scan-all? buf)))
+          (if (fx> nev 0)
+              (let* ((was-busy? (or (%wctx-lifo ctx) (not (%dq-empty-rlx? (%wctx-dq ctx)))))
+                     (woken (%io-dispatch-batch! ior ctx buf nev))
+                     (surplus (if was-busy? woken (fx- woken 1))))
+                (if (fx> surplus 0)
+                    (%parker-wake-sleepers-n! sched
+                                              (fxarithmetic-shift-right (fx+ surplus 1) 1)))))))))
 
 ;; Sharded blocking driver park called from %worker-dispatch when a carrier
 ;; goes idle. Attempts an opportunistic non-blocking kevent(0)/epoll_wait(0)

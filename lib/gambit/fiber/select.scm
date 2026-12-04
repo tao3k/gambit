@@ -482,10 +482,9 @@
       (cond
         ((fx= rc 1)
          (if (fx= (%fxatom-cas-seq! state 0 1) 0)
-             (if (and (not (%wctx-lifo ctx))
-                      (%dq-empty-rlx? (%wctx-dq ctx))
-                      (not (fx= (fxand (%wctx-ticks ctx) 15) 15)))
-                 (%worker-dispatch ctx 0)
+             (if (not tc)
+                 (%io-sched-finish-harvest!
+                  ctx ior (%io-sched-empty-harvest-c! ctx ior %FK-TYPE-PROTO))
                  (%sched-switch-next! ctx))
              (begin
                (%select-tcp4-unreg! ior sched entry k s0 s1 s2 s3)
