@@ -428,22 +428,46 @@
       (error "fiber-buf-read-line!: expected positive fixnum max-bytes or #f" max-bytes))
   (if (and timeout-secs (or (not (real? timeout-secs)) (< timeout-secs 0)))
       (error "fiber-buf-read-line!: expected non-negative real timeout or #f" timeout-secs))
-  (let* ((pos0 (%fbr-pos br))
-         (end0 (%fbr-end br))
-         (buf0 (%fbr-buf br))
-         (hit0 (if (fx< pos0 end0) (%io-c-u8-memchr buf0 pos0 end0 10) -1)))
-    (if (fx>= hit0 0)
-        (let ((olen (fx- (fx+ hit0 1) pos0)))
-          (if (and max-bytes (fx> olen max-bytes))
-              (error "fiber-buf-read-line!: line exceeded max-bytes limit" max-bytes))
-          (let* ((se (if (and (fx> hit0 pos0) (fx= (u8vector-ref buf0 (fx- hit0 1)) 13))
-                         (fx- hit0 1)
-                         hit0))
-                 (npos (fx+ hit0 1)))
-            (if (fx= npos end0)
-                (begin (%fbr-pos-set! br 0) (%fbr-end-set! br 0))
-                (%fbr-pos-set! br npos))
-            (%io-c-u8-slice->string buf0 pos0 se)))
+  (let ((fast (macro-if-c-compiled
+               (##c-code
+                "___WORD *___br = ___BODY_AS(___ARG1, ___tSTRUCTURE);
+                 int ___pos = (int)___INT(___br[3]);
+                 int ___end = (int)___INT(___br[4]);
+                 if (___pos >= ___end) {
+                   ___RESULT = ___FIX(-1);
+                 } else {
+                   const uint8_t *___b = ___CAST(const uint8_t*, ___BODY_AS(___br[2], ___tU8VECTOR));
+                   const uint8_t *___nl = (const uint8_t *)memchr(___b + ___pos, 10, (size_t)(___end - ___pos));
+                   if (!___nl) {
+                     ___RESULT = ___FIX(-1);
+                   } else {
+                     int ___hit = (int)(___nl - ___b);
+                     int ___olen = ___hit + 1 - ___pos;
+                     if (___ARG2 != ___FAL && ___olen > (int)___INT(___ARG2)) {
+                       ___RESULT = ___FIX(-4);
+                     } else {
+                       int ___se = (___hit > ___pos && ___b[___hit - 1] == 13) ? (___hit - 1) : ___hit;
+                       int ___npos = ___hit + 1;
+                       if (___npos == ___end) {
+                         ___br[3] = ___FIX(0);
+                         ___br[4] = ___FIX(0);
+                       } else {
+                         ___br[3] = ___FIX(___npos);
+                       }
+                       ___RESULT = ___FIX((((___WORD)___pos) << 24) | (___WORD)___se);
+                     }
+                   }
+                 }"
+                br max-bytes)
+               -1)))
+    (cond
+      ((fx>= fast 0)
+       (%io-c-u8-slice->string (%fbr-buf br)
+                               (fxarithmetic-shift-right fast 24)
+                               (fxand fast #xffffff)))
+      ((fx= fast -4)
+       (error "fiber-buf-read-line!: line exceeded max-bytes limit" max-bytes))
+      (else
         (let ((fd (%fbr-fd br)))
           (if (and fd (fx< (%fbr-cap br) 16777216))
               (let* ((sched (%fbr-sched br))
@@ -496,7 +520,7 @@
                                          timeout-val))
                       (else
                        (error "fiber-buf-read!: read failed" (fx- -10 rc)))))))
-              (%fbr-read-delim! br 10 #t max-bytes timeout-secs timeout-val))))))
+              (%fbr-read-delim! br 10 #t max-bytes timeout-secs timeout-val)))))))
 
 ;;;----------------------------------------------------------------------------
 ;;; fiber-buf-writer
@@ -704,7 +728,36 @@
                           1)
                         (let ((u8 (string->utf8 str)))
                           (fiber-buf-write! bw u8 0 (u8vector-length u8) timeout-secs timeout-val))))
-                  (if (%io-c-string-ascii-into-u8! (%fbw-buf bw) len str)
+                  (if (macro-if-c-compiled
+                       (##c-code
+                        "___U8 *___d = ___CAST(___U8*, ___BODY_AS(___ARG1, ___tU8VECTOR)) + ___INT(___ARG2);
+                         int ___n = ___INT(___STRINGLENGTH(___ARG3));
+                         int ___ok = 1;
+                         int ___i = 0;
+#if ___CS == 4
+                         const ___UCS_4 *___src = ___CAST(const ___UCS_4*, ___BODY_AS(___ARG3, ___tSTRING));
+                         for (; ___i + 4 <= ___n; ___i += 4) {
+                           ___UCS_4 ___c0 = ___src[___i], ___c1 = ___src[___i + 1], ___c2 = ___src[___i + 2], ___c3 = ___src[___i + 3];
+                           if (___EXPECT_FALSE((___c0 | ___c1 | ___c2 | ___c3) >= 128)) { ___ok = 0; break; }
+                           ___d[___i] = (___U8)___c0; ___d[___i + 1] = (___U8)___c1; ___d[___i + 2] = (___U8)___c2; ___d[___i + 3] = (___U8)___c3;
+                         }
+                         if (___ok) {
+                           for (; ___i < ___n; ___i++) {
+                             ___UCS_4 ___ch = ___src[___i];
+                             if (___EXPECT_FALSE(___ch >= 128)) { ___ok = 0; break; }
+                             ___d[___i] = (___U8)___ch;
+                           }
+                         }
+#else
+                         for (; ___i < ___n; ___i++) {
+                           int ___ch = (int)___ORD(___STRINGREF(___ARG3, ___FIX(___i)));
+                           if (___EXPECT_FALSE(___ch >= 128)) { ___ok = 0; break; }
+                           ___d[___i] = (___U8)___ch;
+                         }
+#endif
+                         ___RESULT = ___ok ? ___TRU : ___FAL;"
+                        (%fbw-buf bw) len str)
+                       (%io-c-string-ascii-into-u8! (%fbw-buf bw) len str))
                       (begin
                         (%fbw-len-set! bw (fx+ len slen))
                         slen)

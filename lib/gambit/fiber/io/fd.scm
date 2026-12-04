@@ -79,7 +79,16 @@
         (error "fiber-fd-write!: expected non-negative real timeout or #f" timeout-secs))
     (if (fx= start e)
         0
-        (let ((first (%io-c-fd-write-nb fd u8 start e)))
+        (let ((first (macro-if-c-compiled
+                      (##c-code
+                       "const ___U8 *___buf = ___CAST(const ___U8*, ___BODY_AS(___ARG2, ___tU8VECTOR)) + ___INT(___ARG3);
+                        size_t ___len = (size_t)(___INT(___ARG4) - ___INT(___ARG3));
+                        ssize_t ___n = fiber_io_write_raw_nb(___INT(___ARG1), ___buf, ___len);
+                        if (___n >= 0) ___RESULT = ___FIX((int)___n);
+                        else if (errno == EAGAIN || errno == EWOULDBLOCK) ___RESULT = ___FIX(-1);
+                        else ___RESULT = ___FIX(-2 - errno);"
+                       fd u8 start e)
+                      (%io-c-fd-write-nb fd u8 start e))))
           (cond
             ((fx>= first 0) first)
             ((fx< first -1)
@@ -124,7 +133,35 @@
           (let lp ((pos start) (cur-ctx ctx0) (pvec (if ior0 (%ior-ptr-vec ior0) #f)))
             (if (fx>= pos e)
                 (fx- pos start)
-                (let ((n (%io-c-fd-read-exact-gen-nb pvec fd u8 pos e cur-ctx)))
+                (let ((n (macro-if-c-compiled
+                          (##c-code
+                           "int ___fd = ___INT(___ARG2);
+                            int ___seen = -1;
+                            if (___ARG1 != ___FAL) {
+                              fiber_io_reactor_t *___r = (fiber_io_reactor_t *)(uintptr_t)(___CAST(___U64*, ___BODY_AS(___ARG1, ___tU64VECTOR)))[0];
+                              fiber_io_fd_state_t *___st = fiber_io_fd_state_get(___r, ___fd, 0);
+                              if (___st) ___seen = fiber_io_st_gen_acq(___st, 0);
+                            }
+                            ___U8 *___base = ___CAST(___U8*, ___BODY_AS(___ARG3, ___tU8VECTOR));
+                            int ___pos = ___INT(___ARG4), ___end = ___INT(___ARG5), ___tot = 0, ___rc = 0;
+                            while (___pos < ___end) {
+                              ssize_t ___n;
+                              do { ___n = read(___fd, ___base + ___pos, (size_t)(___end - ___pos)); } while (___n < 0 && errno == EINTR);
+                              if (___n > 0) { ___pos += (int)___n; ___tot += (int)___n; }
+                              else if (___n == 0) { break; }
+                              else if (errno == EAGAIN || errno == EWOULDBLOCK) { if (___tot == 0) ___rc = -1; break; }
+                              else { if (___tot == 0) ___rc = -2 - errno; break; }
+                            }
+                            if (___tot == 0 && ___rc == -1) {
+                              ___WORD *___cf = ___BODY_AS(___ARG6, ___tSTRUCTURE);
+                              if (___EXPECT_FALSE(___ps->mem.satb_active_ != 0)) {
+                                ___GC_WRITE_BARRIER(___ps, ___ARG6, &___cf[16], ___FIX(___seen));
+                              }
+                              ___WORD_STORE_RELAXED(&___cf[16], ___FIX(___seen));
+                            }
+                            ___RESULT = ___FIX(___tot > 0 ? ___tot : ___rc);"
+                           pvec fd u8 pos e cur-ctx)
+                          (%io-c-fd-read-exact-gen-nb pvec fd u8 pos e cur-ctx))))
                   (cond
                     ((fx> n 0) (lp (fx+ pos n) cur-ctx pvec))
                     ((fx= n 0) (fx- pos start))
@@ -152,7 +189,16 @@
         (error "fiber-fd-write-all!: expected non-negative real timeout or #f" timeout-secs))
     (if (fx= start e)
         0
-        (let ((first (%io-c-fd-write-nb fd u8 start e)))
+        (let ((first (macro-if-c-compiled
+                      (##c-code
+                       "const ___U8 *___buf = ___CAST(const ___U8*, ___BODY_AS(___ARG2, ___tU8VECTOR)) + ___INT(___ARG3);
+                        size_t ___len = (size_t)(___INT(___ARG4) - ___INT(___ARG3));
+                        ssize_t ___n = fiber_io_write_raw_nb(___INT(___ARG1), ___buf, ___len);
+                        if (___n >= 0) ___RESULT = ___FIX((int)___n);
+                        else if (errno == EAGAIN || errno == EWOULDBLOCK) ___RESULT = ___FIX(-1);
+                        else ___RESULT = ___FIX(-2 - errno);"
+                       fd u8 start e)
+                      (%io-c-fd-write-nb fd u8 start e))))
           (cond
             ((fx= first (fx- e start)) first)
             ((fx= first 0)

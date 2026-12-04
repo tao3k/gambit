@@ -112,6 +112,7 @@
   %io-dispatch-fd-event!
   %io-sched-empty-harvest-c!
   %io-sched-finish-harvest!
+  %io-sel-precheck-2fd-c
   %io-sel-reg-2fd-c!
   %io-sel-unreg-2fd-c!
   %io-poll-ready!

@@ -64,7 +64,8 @@ typedef struct {
   uint32_t lock;       /* per-FD spinlock co-located in the SAME 128B cache line (0 collisions!) */
   uint8_t  armed;      /* bit 0: read EV_CLEAR armed, bit 1: write EV_CLEAR armed */
   uint8_t  in_kqueue;  /* 0 or 1: whether fd is counted in its shard's armed_count */
-  uint8_t  pad[106];   /* 128B cache-line isolation across adjacent FDs */
+  uint8_t  kq_mask;    /* bit 0: EVFILT_READ ever added, bit 1: EVFILT_WRITE ever added */
+  uint8_t  pad[105];   /* 128B cache-line isolation across adjacent FDs */
 } fiber_io_fd_state_t;
 
 typedef struct {
@@ -565,9 +566,12 @@ static int fiber_io_reactor_arm(fiber_io_reactor_t *r, int fd, int mask) {
     if (__atomic_exchange_n(&st->in_kqueue, 0u, __ATOMIC_SEQ_CST) == 1u) {
       __atomic_fetch_sub(&sh->armed_count, 1, __ATOMIC_SEQ_CST);
     }
-  } else if (rc >= 0 && newly_counted && prev_armed == 0 &&
-             __atomic_load_n(&sh->driver_locked, __ATOMIC_SEQ_CST) == 0u) {
-    fiber_parker_wake_sleepers_n(r->parker, fiber_io_reactor_uncovered_count(r));
+  } else if (rc >= 0) {
+    if (st) __atomic_fetch_or(&st->kq_mask, (uint8_t)(mask & 3), __ATOMIC_RELEASE);
+    if (newly_counted && prev_armed == 0 &&
+        __atomic_load_n(&sh->driver_locked, __ATOMIC_SEQ_CST) == 0u) {
+      fiber_parker_wake_sleepers_n(r->parker, fiber_io_reactor_uncovered_count(r));
+    }
   }
   return rc;
 }
@@ -610,9 +614,12 @@ static int fiber_io_reactor_arm_edge(fiber_io_reactor_t *r, int fd, int mask) {
     if (__atomic_exchange_n(&st->in_kqueue, 0u, __ATOMIC_SEQ_CST) == 1u) {
       __atomic_fetch_sub(&sh->armed_count, 1, __ATOMIC_SEQ_CST);
     }
-  } else if (rc >= 0 && newly_counted && prev_armed == 0 &&
-             __atomic_load_n(&sh->driver_locked, __ATOMIC_SEQ_CST) == 0u) {
-    fiber_parker_wake_sleepers_n(r->parker, fiber_io_reactor_uncovered_count(r));
+  } else if (rc >= 0) {
+    if (st) __atomic_fetch_or(&st->kq_mask, (uint8_t)(mask & 3), __ATOMIC_RELEASE);
+    if (newly_counted && prev_armed == 0 &&
+        __atomic_load_n(&sh->driver_locked, __ATOMIC_SEQ_CST) == 0u) {
+      fiber_parker_wake_sleepers_n(r->parker, fiber_io_reactor_uncovered_count(r));
+    }
   }
   return rc;
 }
@@ -645,6 +652,7 @@ static int fiber_io_reactor_arm_connect_einprogress(fiber_io_reactor_t *r, int f
     }
     return -1;
   }
+  if (st) __atomic_fetch_or(&st->kq_mask, 3u, __ATOMIC_RELEASE);
   if (newly_counted && prev_armed == 0 &&
       __atomic_load_n(&sh->driver_locked, __ATOMIC_SEQ_CST) == 0u) {
     fiber_parker_wake_sleepers_n(r->parker, fiber_io_reactor_uncovered_count(r));
@@ -658,22 +666,26 @@ static int fiber_io_reactor_arm_connect_einprogress(fiber_io_reactor_t *r, int f
 
 static void fiber_io_reactor_disarm(fiber_io_reactor_t *r, int fd) {
   if (!r || fd < 0) return;
+  fiber_io_fd_state_t *st = fiber_io_fd_state_get(r, fd, 0);
+  if (!st || __atomic_exchange_n(&st->in_kqueue, 0u, __ATOMIC_SEQ_CST) == 0u) {
+    return;
+  }
+  uint8_t km = __atomic_exchange_n(&st->kq_mask, 0u, __ATOMIC_SEQ_CST);
   fiber_io_shard_t *sh = &r->shards[fiber_io_fd_shard(r, fd)];
   int pfd = sh->poll_fd;
 #ifdef FIBER_IO_KQUEUE
   struct kevent evs[2];
-  EV_SET(&evs[0], fd, EVFILT_READ, EV_DELETE, 0, 0, NULL);
-  EV_SET(&evs[1], fd, EVFILT_WRITE, EV_DELETE, 0, 0, NULL);
-  (void)kevent(pfd, evs, 2, NULL, 0, NULL);
+  int n = 0;
+  if (km & 1u) EV_SET(&evs[n++], fd, EVFILT_READ,  EV_DELETE, 0, 0, NULL);
+  if (km & 2u) EV_SET(&evs[n++], fd, EVFILT_WRITE, EV_DELETE, 0, 0, NULL);
+  if (n > 0) (void)kevent(pfd, evs, n, NULL, 0, NULL);
 #elif defined(FIBER_IO_EPOLL)
+  (void)km;
   (void)epoll_ctl(pfd, EPOLL_CTL_DEL, fd, NULL);
 #else
-  (void)pfd;
+  (void)pfd; (void)km;
 #endif
-  fiber_io_fd_state_t *st = fiber_io_fd_state_get(r, fd, 0);
-  if (st && __atomic_exchange_n(&st->in_kqueue, 0u, __ATOMIC_SEQ_CST) == 1u) {
-    __atomic_fetch_sub(&sh->armed_count, 1, __ATOMIC_SEQ_CST);
-  }
+  __atomic_fetch_sub(&sh->armed_count, 1, __ATOMIC_SEQ_CST);
 }
 
 /* Single source of truth for IPv4 & IPv6 numeric/loopback/wildcard sockaddr parsing.

@@ -383,6 +383,32 @@ static void fiber_io_sel_unreg_2fd(___processor_state ___ps, ___SCMOBJ ___ior, _
 ")
  (begin))
 
+(define (%io-sel-precheck-2fd-c ior fd1 w1 s1 cl1 fd2 w2 s2 cl2)
+  (macro-if-c-compiled
+   (##c-code
+    "___WORD *___ior_f = ___BODY_AS(___ARG1, ___tSTRUCTURE);
+     fiber_io_reactor_t *___r = (fiber_io_reactor_t *)(uintptr_t)(___CAST(___U64*, ___BODY_AS(___ior_f[1], ___tU64VECTOR)))[0];
+     ___WORD ___fds[2] = {___INT(___ARG2), ___INT(___ARG6)};
+     int ___ws[2] = {(___ARG3 != ___FAL), (___ARG7 != ___FAL)};
+     ___WORD ___seens[2] = {___INT(___ARG4), ___INT(___ARG8)};
+     ___SCMOBJ ___cls[2] = {___ARG5, ___ARG9};
+     ___SCMOBJ ___ready = ___FAL;
+     for (int ___i = 0; ___i < 2; ___i++) {
+       if (___cls[___i] != ___FAL &&
+           ___INT(___atomic_word_load(___CAST(___VOLATILE ___WORD*, ___BODY_AS(___cls[___i], ___tVECTOR)), 1)) != 0) {
+         ___ready = ___TRU; break;
+       }
+       if (___seens[___i] >= 0 && ___r) {
+         fiber_io_fd_state_t *___st = fiber_io_fd_state_get(___r, (int)___fds[___i], 0);
+         if (___st && (___WORD)fiber_io_st_gen_acq(___st, ___ws[___i]) != ___seens[___i]) {
+           ___ready = ___TRU; break;
+         }
+       }
+     }
+     ___RESULT = ___ready;"
+    ior fd1 w1 s1 cl1 fd2 w2 s2 cl2)
+   #f))
+
 (define (%io-sel-reg-2fd-c! ior entry fd1 w1 s1 cl1 fd2 w2 s2 cl2)
   (macro-if-c-compiled
    (##c-code

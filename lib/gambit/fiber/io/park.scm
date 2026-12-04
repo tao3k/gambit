@@ -961,19 +961,21 @@
 (define (%io-wait-2fd-edge! sched fd1 w1 seen1 cl1 fd2 w2 seen2 cl2)
   (if (and (fx= fd1 fd2) (eq? w1 w2))
       (%io-wait-fd-edge! sched fd1 w1 seen1 #f cl1)
-      (let ((ebox (vector #f #f))
-            (ior (%sched-ensure-io-reactor! sched)))
-        (##continuation-capture
-         %io-wait-2fd-cont!
-         (vector fd1 w1 seen1 cl1 fd2 w2 seen2 cl2 ebox))
-        (let ((entry (vector-ref ebox 0)))
-          (if entry
-              (if (vector-ref ebox 1)
-                  (%io-sel-unreg-2fd-c! ior entry fd1 w1 fd2 w2)
-                  (begin
-                    (%io-sel-unregister! sched fd1 w1 entry)
-                    (%io-sel-unregister! sched fd2 w2 entry)))))
-        #t)))
+      (let ((ior (%sched-ensure-io-reactor! sched)))
+        (if (%io-sel-precheck-2fd-c ior fd1 w1 seen1 cl1 fd2 w2 seen2 cl2)
+            #t
+            (let ((ebox (vector #f #f)))
+              (##continuation-capture
+               %io-wait-2fd-cont!
+               (vector fd1 w1 seen1 cl1 fd2 w2 seen2 cl2 ebox))
+              (let ((entry (vector-ref ebox 0)))
+                (if entry
+                    (if (vector-ref ebox 1)
+                        (%io-sel-unreg-2fd-c! ior entry fd1 w1 fd2 w2)
+                        (begin
+                          (%io-sel-unregister! sched fd1 w1 entry)
+                          (%io-sel-unregister! sched fd2 w2 entry)))))
+              #t)))))
 
 ;; Park current fiber until `fd` is readable (`write? = #f`) or writable (`write? = #t`),
 ;; or until `deadline` expires. Returns #t if ready, #f if timed out / closed.
