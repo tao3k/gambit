@@ -173,6 +173,9 @@
          ___VOLATILE ___WORD *___head_p = ___CAST(___VOLATILE ___WORD*, ___BODY_AS(___f[6], ___tVECTOR));
          int ___parked = 0;
          int ___canceled = 0;
+         int ___pool_popped = 0;
+         ___SCMOBJ ___saved_pnxt = ___fk_head_f[4];
+         ___WORD ___saved_plen = ___INT(___ctx_f[11]);
          /* Fast path: lock-free single-waiter rx-fast slot + rx_wait bit in ch.tail (0 spinlocks!) */
          ___WORD ___rt0 = ___INT(___atomic_word_load(___tail_p, 0));
          ___WORD ___rh0 = ___INT(___atomic_word_load(___head_p, 0));
@@ -180,25 +183,21 @@
              (___rt0 >> 2) == (___rh0 >> 1) &&
              ___gc_atomic_slot_load(___rxf_p, 0) == ___FAL) {
            ___WORD *___fk_f = ___fk_head_f;
-           ___SCMOBJ ___pool_nxt = ___fk_f[4];
+           ___SCMOBJ ___pool_nxt = ___saved_pnxt;
            int ___satb = (___ps->mem.satb_active_ != 0);
-           ___GC_WRITE_BARRIER(___ps, ___fk, &___fk_f[1], ___ARG3);
-           ___WORD_STORE_RELAXED(&___fk_f[1], ___ARG3);
            if (___EXPECT_FALSE(___satb)) {
+             ___GC_WRITE_BARRIER(___ps, ___fk, &___fk_f[1], ___ARG3);
              ___GC_WRITE_BARRIER(___ps, ___fk, &___fk_f[2], ___FAL);
              ___GC_WRITE_BARRIER(___ps, ___fk, &___fk_f[3], ___FAL);
              ___GC_WRITE_BARRIER(___ps, ___fk, &___fk_f[4], ___FAL);
            }
+           ___WORD_STORE_RELAXED(&___fk_f[1], ___ARG3);
            ___WORD_STORE_RELAXED(&___fk_f[2], ___FAL);
            ___WORD_STORE_RELAXED(&___fk_f[3], ___FAL);
            ___WORD_STORE_RELAXED(&___fk_f[4], ___FAL);
            if (___gc_atomic_slot_cas(___ps, ___rxw_vec, ___rxf_p, ___FAL, ___fk, 4,
                                      ___EXT(___gc_write_barrier_slow),
                                      ___EXT(___gc_satb_barrier_val)) == ___FAL) {
-             /* Commit private freelist pop */
-             ___GC_WRITE_BARRIER(___ps, ___ARG1, &___ctx_f[10], ___pool_nxt);
-             ___WORD_STORE_RELAXED(&___ctx_f[10], ___pool_nxt);
-             ___ctx_f[11] = ___FIX(___INT(___ctx_f[11]) - 1);
              /* Single-word CAS publication/reuse of rx_wait bit (bit 1) in ch.tail
                 with zero-cache-line reciprocal tx_wait check (Dekker seq_cst ordered) */
              int ___ok_park = 0;
@@ -229,6 +228,11 @@
              if (___ok_park) {
                ___parked = 1;
              } else {
+               /* Commit deferred freelist pop before cancel exchange */
+               ___GC_WRITE_BARRIER(___ps, ___ARG1, &___ctx_f[10], ___pool_nxt);
+               ___WORD_STORE_RELAXED(&___ctx_f[10], ___pool_nxt);
+               ___ctx_f[11] = ___FIX(___saved_plen - 1);
+               ___pool_popped = 1;
                /* Race: ABA-free exchange cancel (never recycle or clear raw_k on prev!) */
                ___SCMOBJ ___prev = ___gc_atomic_slot_exchange(
                  ___ps, ___rxw_vec, ___rxf_p, ___FAL, 4,
@@ -245,9 +249,11 @@
              }
            } else {
              /* Initial CAS lost (another receiver occupies rx-fast): restore fk in pool */
-             ___GC_WRITE_BARRIER(___ps, ___fk, &___fk_f[1], ___FAL);
+             if (___EXPECT_FALSE(___satb)) {
+               ___GC_WRITE_BARRIER(___ps, ___fk, &___fk_f[1], ___FAL);
+               ___GC_WRITE_BARRIER(___ps, ___fk, &___fk_f[4], ___pool_nxt);
+             }
              ___WORD_STORE_RELAXED(&___fk_f[1], ___FAL);
-             ___GC_WRITE_BARRIER(___ps, ___fk, &___fk_f[4], ___pool_nxt);
              ___WORD_STORE_RELAXED(&___fk_f[4], ___pool_nxt);
            }
          }
@@ -323,6 +329,7 @@
                  ___WORD_STORE_RELAXED(&___rwq_f[2], ___fk);
                }
                ___atomic_word_store(___lock_p, ___FIX(0), 2);
+               ___pool_popped = 1;
                ___parked = 1;
              } else {
                ___atomic_word_store(___rxw_p, ___FIX(___cur_rxw), 4);
@@ -332,97 +339,35 @@
            }
          }
          if (___parked) {
-           /* Fused LIFO direct-switch candidate check + straggler spill + zero-hop jump */
-           ___SCMOBJ ___lifo = ___ctx_f[6];
-           if (___lifo != ___FAL && ___STRUCTUREP(___lifo)) {
-             ___WORD ___ticks = ___INT(___ctx_f[8]);
-             ___WORD *___sch_f = ___BODY_AS(___ctx_f[1], ___tSTRUCTURE);
-             /* Idle-searcher-aware E-core straggler spill: expose private LIFO to idle P-cores */
-             if ((___ticks & 63) == 63 && ___INT(___ctx_f[2]) >= ___INT(___sch_f[12])) {
-               ___VOLATILE ___WORD *___srch_p = ___CAST(___VOLATILE ___WORD*, ___BODY_AS(___sch_f[9], ___tVECTOR));
-               ___SCMOBJ ___pk = ___sch_f[11];
-               fiber_os_parker_t *___pp = (___pk != ___FAL) ? (fiber_os_parker_t *)(uintptr_t)(___CAST(___U64*, ___BODY_AS(___pk, ___tU64VECTOR)))[0] : 0;
-               int ___idle_peer = (___INT(___atomic_word_load(___srch_p, 0)) > 0 ||
-                                   (___pp != 0 && (__atomic_load_n(&___pp->park_state, __ATOMIC_RELAXED) >> 32) > 0u));
-               if (___idle_peer) {
-                 ___WORD *___dq_f = ___BODY_AS(___ctx_f[3], ___tSTRUCTURE);
-                 ___VOLATILE ___WORD *___dh_p = ___CAST(___VOLATILE ___WORD*, ___BODY_AS(___dq_f[2], ___tVECTOR));
-                 ___VOLATILE ___WORD *___dt_p = ___CAST(___VOLATILE ___WORD*, ___BODY_AS(___dq_f[3], ___tVECTOR));
-                 ___WORD ___dt = ___INT(___atomic_word_load(___dt_p, 0));
-                 ___WORD ___dh = ___INT(___atomic_word_load(___dh_p, 1));
-                 if (___dt - ___dh < 4096) {
-                   ___SCMOBJ ___lbuf = ___dq_f[1];
-                   ___SCMOBJ ___lnbuf = ___dq_f[4];
-                   ___WORD ___didx = ___dt & 4095;
-                   ___WORD *___ds = ___BODY_AS(___lbuf, ___tVECTOR) + ___didx;
-                   ___WORD *___dns = ___BODY_AS(___lnbuf, ___tVECTOR) + ___didx;
-                   ___GC_WRITE_BARRIER(___ps, ___lbuf, ___ds, ___lifo);
-                   ___atomic_word_store(___CAST(___VOLATILE ___WORD*, ___ds), ___CAST(___WORD, ___lifo), 0);
-                   ___GC_WRITE_BARRIER(___ps, ___lnbuf, ___dns, ___FAL);
-                   ___atomic_word_store(___CAST(___VOLATILE ___WORD*, ___dns), ___CAST(___WORD, ___FAL), 0);
-                   ___atomic_word_store(___dt_p, ___FIX(___dt + 1), 2);
-                   fiber_parker_wake_one_ptr(___pp, ___srch_p);
-                   ___GC_WRITE_BARRIER(___ps, ___ARG1, &___ctx_f[6], ___FAL);
-                   ___WORD_STORE_RELAXED(&___ctx_f[6], ___FAL);
-                   ___GC_WRITE_BARRIER(___ps, ___ARG1, &___ctx_f[15], ___FAL);
-                   ___WORD_STORE_RELAXED(&___ctx_f[15], ___FAL);
-                   ___ctx_f[8] = ___FIX(___ticks + 1);
-                   ___ctx_f[7] = ___FIX(0);
-                   ___RESULT = ___FIX(7);
-                   ___parked = 0;
-                 }
-               }
+           /* Pre-checks already verified lifo0, lf0, tick fairness, global_pending,
+            * and streak/dq eligibility. Execute zero-hop switch with fused pool swap. */
+           ___WORD ___streak = ___INT(___ctx_f[7]);
+           ___WORD *___dq_f = ___BODY_AS(___ctx_f[3], ___tSTRUCTURE);
+           ___VOLATILE ___WORD *___dh_p = ___CAST(___VOLATILE ___WORD*, ___BODY_AS(___dq_f[2], ___tVECTOR));
+           ___VOLATILE ___WORD *___dt_p = ___CAST(___VOLATILE ___WORD*, ___BODY_AS(___dq_f[3], ___tVECTOR));
+           if (___INT(___atomic_word_load(___dt_p, 0)) > ___INT(___atomic_word_load(___dh_p, 0))) {
+             ___SCMOBJ ___pk2 = ___sch0[11];
+             if (___pk2 != ___FAL) {
+               fiber_os_parker_t *___pp2 = (fiber_os_parker_t *)(uintptr_t)(___CAST(___U64*, ___BODY_AS(___pk2, ___tU64VECTOR)))[0];
+               ___VOLATILE ___WORD *___srch_p2 = ___CAST(___VOLATILE ___WORD*, ___BODY_AS(___sch0[9], ___tVECTOR));
+               fiber_parker_wake_one_ptr(___pp2, ___srch_p2);
              }
-             if (___parked) {
-               int ___need_global = 0;
-               if ((___ticks & 31) == 31) {
-                 ___VOLATILE ___WORD *___gp_p = ___CAST(___VOLATILE ___WORD*, ___BODY_AS(___sch_f[4], ___tVECTOR));
-                 if (___INT(___atomic_word_load(___gp_p, 0)) > 0) ___need_global = 1;
-               }
-               if (!___need_global) {
-                 ___WORD ___streak = ___INT(___ctx_f[7]);
-                 ___WORD *___dq_f = ___BODY_AS(___ctx_f[3], ___tSTRUCTURE);
-                 ___VOLATILE ___WORD *___dh_p = ___CAST(___VOLATILE ___WORD*, ___BODY_AS(___dq_f[2], ___tVECTOR));
-                 ___VOLATILE ___WORD *___dt_p = ___CAST(___VOLATILE ___WORD*, ___BODY_AS(___dq_f[3], ___tVECTOR));
-                 int ___dq_empty = (___INT(___atomic_word_load(___dt_p, 0)) <= ___INT(___atomic_word_load(___dh_p, 0)));
-                 if (!___dq_empty) {
-                   ___SCMOBJ ___pk2 = ___sch_f[11];
-                   if (___pk2 != ___FAL) {
-                     fiber_os_parker_t *___pp2 = (fiber_os_parker_t *)(uintptr_t)(___CAST(___U64*, ___BODY_AS(___pk2, ___tU64VECTOR)))[0];
-                     ___VOLATILE ___WORD *___srch_p2 = ___CAST(___VOLATILE ___WORD*, ___BODY_AS(___sch_f[9], ___tVECTOR));
-                     fiber_parker_wake_one_ptr(___pp2, ___srch_p2);
-                   }
-                 }
-                 int ___ok_lifo = (___streak < 8);
-                 if (!___ok_lifo && ___dq_empty) {
-                   ___ok_lifo = 1;
-                   ___streak = 0;
-                 }
-                 if (___ok_lifo) {
-                   int ___satb2 = (___ps->mem.satb_active_ != 0);
-                   ___ctx_f[8] = ___FIX(___ticks + 1);
-                   if (___EXPECT_FALSE(___satb2)) {
-                     ___GC_WRITE_BARRIER(___ps, ___ARG1, &___ctx_f[6], ___FAL);
-                     ___GC_WRITE_BARRIER(___ps, ___ARG1, &___ctx_f[15], ___FAL);
-                   }
-                   ___WORD_STORE_RELAXED(&___ctx_f[6], ___FAL);
-                   ___WORD_STORE_RELAXED(&___ctx_f[15], ___FAL);
-                   ___ctx_f[7] = ___FIX(___streak + 1);
-                   ___WORD *___lf = ___BODY_AS(___lifo, ___tSTRUCTURE);
-                   if (___lf[0] == ___fk_type && ___lf[2] == ___FAL) {
-                     FIBER_FK_RECYCLE_AND_TRY_ONESHOT_RETURN(___ps, ___ARG1, ___ctx_f, ___lifo, ___lf);
-                   }
-                   ___RESULT = ___lifo;
-                 } else {
-                   ___RESULT = ___FIX(1);
-                 }
-               } else {
-                 ___RESULT = ___FIX(1);
-               }
-             }
-           } else {
-             ___RESULT = ___FIX(1);
            }
+           int ___satb2 = (___ps->mem.satb_active_ != 0);
+           ___ctx_f[8] = ___FIX(___ticks0 + 1);
+           if (___EXPECT_FALSE(___satb2)) {
+             ___GC_WRITE_BARRIER(___ps, ___ARG1, &___ctx_f[6], ___FAL);
+             ___GC_WRITE_BARRIER(___ps, ___ARG1, &___ctx_f[15], ___FAL);
+           }
+           ___WORD_STORE_RELAXED(&___ctx_f[6], ___FAL);
+           ___WORD_STORE_RELAXED(&___ctx_f[15], ___FAL);
+           ___ctx_f[7] = ___FIX((___streak < 8) ? (___streak + 1) : 1);
+           if (!___pool_popped) {
+             FIBER_FK_SWAP_POOL_AND_TRY_ONESHOT_RETURN(___ps, ___ARG1, ___ctx_f, ___lifo0, ___lf0, ___saved_pnxt, ___saved_plen - 1);
+           } else {
+             FIBER_FK_RECYCLE_AND_TRY_ONESHOT_RETURN(___ps, ___ARG1, ___ctx_f, ___lifo0, ___lf0);
+           }
+           ___RESULT = ___lifo0;
          }
        }
      }
@@ -531,22 +476,24 @@ static int fiber_ch_park_recv_sched(___processor_state ___ps,
   }
   ___SCMOBJ ___pool_nxt = ___fk_f[4];
   int ___satb = (___ps->mem.satb_active_ != 0);
-  ___GC_WRITE_BARRIER(___ps, ___fk, &___fk_f[1], ___raw_k);
-  ___WORD_STORE_RELAXED(&___fk_f[1], ___raw_k);
   if (___EXPECT_FALSE(___satb)) {
+    ___GC_WRITE_BARRIER(___ps, ___fk, &___fk_f[1], ___raw_k);
     ___GC_WRITE_BARRIER(___ps, ___fk, &___fk_f[2], ___FAL);
     ___GC_WRITE_BARRIER(___ps, ___fk, &___fk_f[3], ___FAL);
     ___GC_WRITE_BARRIER(___ps, ___fk, &___fk_f[4], ___FAL);
   }
+  ___WORD_STORE_RELAXED(&___fk_f[1], ___raw_k);
   ___WORD_STORE_RELAXED(&___fk_f[2], ___FAL);
   ___WORD_STORE_RELAXED(&___fk_f[3], ___FAL);
   ___WORD_STORE_RELAXED(&___fk_f[4], ___FAL);
   if (___gc_atomic_slot_cas(___ps, ___rxw_vec, ___rxf_p, ___FAL, ___fk, 4,
                             ___EXT(___gc_write_barrier_slow),
                             ___EXT(___gc_satb_barrier_val)) != ___FAL) {
-    if (___EXPECT_FALSE(___satb)) ___GC_WRITE_BARRIER(___ps, ___fk, &___fk_f[1], ___FAL);
+    if (___EXPECT_FALSE(___satb)) {
+      ___GC_WRITE_BARRIER(___ps, ___fk, &___fk_f[1], ___FAL);
+      ___GC_WRITE_BARRIER(___ps, ___fk, &___fk_f[4], ___pool_nxt);
+    }
     ___WORD_STORE_RELAXED(&___fk_f[1], ___FAL);
-    ___GC_WRITE_BARRIER(___ps, ___fk, &___fk_f[4], ___pool_nxt);
     ___WORD_STORE_RELAXED(&___fk_f[4], ___pool_nxt);
     return 4;
   }

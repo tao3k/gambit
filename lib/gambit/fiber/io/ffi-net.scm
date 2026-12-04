@@ -8,6 +8,68 @@
 
 ;;; Non-Blocking UDP & Unix Domain Socket C FFI Primitives
 
+(macro-if-c-compiled
+ (c-declare "
+static __attribute__((noinline)) int fiber_udp_send_to_ip4_raw(
+    int fd, const uint8_t *buf, size_t len, uint32_t ip_addr, int port) {
+  struct sockaddr_in s4;
+  memset(&s4, 0, sizeof(s4));
+  s4.sin_family = AF_INET;
+  s4.sin_port = htons((uint16_t)port);
+  s4.sin_addr.s_addr = ip_addr;
+  ssize_t n;
+  do {
+#ifdef MSG_NOSIGNAL
+    n = sendto(fd, buf, len, MSG_NOSIGNAL, (struct sockaddr *)&s4, sizeof(s4));
+#else
+    n = sendto(fd, buf, len, 0, (struct sockaddr *)&s4, sizeof(s4));
+#endif
+  } while (n < 0 && errno == EINTR);
+  if (n >= 0) return (int)n;
+  if (errno == EAGAIN || errno == EWOULDBLOCK) return -1;
+  return -2 - errno;
+}
+
+static __attribute__((noinline)) int fiber_udp_recv_from_raw(
+    fiber_io_reactor_t *r, int fd, uint8_t *buf, size_t len,
+    int32_t *meta, int *seen_out) {
+  int seen = -1;
+  if (r) {
+    fiber_io_fd_state_t *st = fiber_io_fd_state_get(r, fd, 0);
+    if (st) seen = fiber_io_st_gen_acq(st, 0);
+  }
+  struct sockaddr_storage src;
+  socklen_t slen = sizeof(src);
+  ssize_t n;
+  do {
+    n = recvfrom(fd, buf, len, 0, (struct sockaddr *)&src, &slen);
+  } while (n < 0 && errno == EINTR);
+  if (n >= 0) {
+    if (src.ss_family == AF_INET6) {
+      const struct sockaddr_in6 *s6 = (const struct sockaddr_in6 *)&src;
+      uint32_t w[4];
+      memcpy(w, &s6->sin6_addr, 16);
+      meta[0] = 6;
+      meta[1] = (int32_t)ntohs(s6->sin6_port);
+      meta[2] = (int32_t)w[0]; meta[3] = (int32_t)w[1];
+      meta[4] = (int32_t)w[2]; meta[5] = (int32_t)w[3];
+    } else {
+      const struct sockaddr_in *s4 = (const struct sockaddr_in *)&src;
+      meta[0] = 4;
+      meta[1] = (int32_t)ntohs(s4->sin_port);
+      meta[2] = (int32_t)s4->sin_addr.s_addr;
+    }
+    return (int)n;
+  }
+  if (errno == EAGAIN || errno == EWOULDBLOCK) {
+    if (seen_out) *seen_out = seen;
+    return -1;
+  }
+  return -2 - errno;
+}
+")
+ (begin))
+
 ;; Non-blocking UDP socket C primitives (IPv4 & dual-stack IPv6)
 (define (%io-c-udp-bind host port reuseport?)
   (macro-if-c-compiled

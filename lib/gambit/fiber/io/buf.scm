@@ -387,38 +387,6 @@
 ;;   -3     : buffer full without '\n' (fallback to slow grow path)
 ;;   -4     : max-bytes limit exceeded
 ;;   -5     : partial refill budget reached without '\n' (retry loop)
-;;  <=-10   : read error (-10 - errno)
-(define (%fbr-read-line-fast-c! br pvec ctx max-bytes)
-  (macro-if-c-compiled
-   (##c-code
-    "___WORD *___br = ___BODY_AS(___ARG1, ___tSTRUCTURE);
-     fiber_io_reactor_t *___r = (___ARG2 != ___FAL)
-       ? (fiber_io_reactor_t *)(uintptr_t)(___CAST(___U64*, ___BODY_AS(___ARG2, ___tU64VECTOR)))[0]
-       : NULL;
-     int ___pos = (int)___INT(___br[3]);
-     int ___end = (int)___INT(___br[4]);
-     int ___seen = -1;
-     ___SCMOBJ ___hc = ___br[9];
-     ___WORD ___rc = fiber_fbr_read_line_fast(
-       ___r, (int)___INT(___br[6]),
-       ___CAST(uint8_t*, ___BODY_AS(___br[2], ___tU8VECTOR)),
-       &___pos, &___end, (int)___INT(___br[5]),
-       (___ARG4 != ___FAL) ? (int)___INT(___ARG4) : 0, &___seen,
-       ___CAST(___VOLATILE ___WORD*, ___BODY_AS(___br[8], ___tVECTOR)),
-       (___hc != ___FAL) ? ___CAST(___VOLATILE ___WORD*, ___BODY_AS(___hc, ___tVECTOR)) : NULL);
-     ___br[3] = ___FIX(___pos);
-     ___br[4] = ___FIX(___end);
-     if (___rc == -1) {
-       ___WORD *___cf = ___BODY_AS(___ARG3, ___tSTRUCTURE);
-       if (___EXPECT_FALSE(___ps->mem.satb_active_ != 0)) {
-         ___GC_WRITE_BARRIER(___ps, ___ARG3, &___cf[16], ___FIX(___seen));
-       }
-       ___WORD_STORE_RELAXED(&___cf[16], ___FIX(___seen));
-     }
-     ___RESULT = ___FIX(___rc);"
-    br pvec ctx max-bytes)
-   -3))
-
 ;; Read one line delimited by `\n` (stripping trailing `\n` and optional `\r\n`).
 ;; Returns Scheme string, `#!eof` at clean EOF, or `timeout-val` on timeout.
 (define (fiber-buf-read-line! br #!optional (max-bytes #f) (timeout-secs #f) (timeout-val #f))
@@ -428,38 +396,36 @@
       (error "fiber-buf-read-line!: expected positive fixnum max-bytes or #f" max-bytes))
   (if (and timeout-secs (or (not (real? timeout-secs)) (< timeout-secs 0)))
       (error "fiber-buf-read-line!: expected non-negative real timeout or #f" timeout-secs))
-  (let ((fast (macro-if-c-compiled
-               (##c-code
-                "___WORD *___br = ___BODY_AS(___ARG1, ___tSTRUCTURE);
-                 int ___pos = (int)___INT(___br[3]);
-                 int ___end = (int)___INT(___br[4]);
-                 if (___pos >= ___end) {
-                   ___RESULT = ___FIX(-1);
-                 } else {
-                   const uint8_t *___b = ___CAST(const uint8_t*, ___BODY_AS(___br[2], ___tU8VECTOR));
-                   const uint8_t *___nl = (const uint8_t *)memchr(___b + ___pos, 10, (size_t)(___end - ___pos));
-                   if (!___nl) {
-                     ___RESULT = ___FIX(-1);
-                   } else {
-                     int ___hit = (int)(___nl - ___b);
-                     int ___olen = ___hit + 1 - ___pos;
-                     if (___ARG2 != ___FAL && ___olen > (int)___INT(___ARG2)) {
-                       ___RESULT = ___FIX(-4);
+  (let ((fast (if (fx< (%fbr-pos br) (%fbr-end br))
+                  (macro-if-c-compiled
+                   (##c-code
+                    "___WORD *___br = ___BODY_AS(___ARG1, ___tSTRUCTURE);
+                     int ___pos = (int)___INT(___br[3]);
+                     int ___end = (int)___INT(___br[4]);
+                     const uint8_t *___b = ___CAST(const uint8_t*, ___BODY_AS(___br[2], ___tU8VECTOR));
+                     const uint8_t *___nl = (const uint8_t *)memchr(___b + ___pos, 10, (size_t)(___end - ___pos));
+                     if (!___nl) {
+                       ___RESULT = ___FIX(-1);
                      } else {
-                       int ___se = (___hit > ___pos && ___b[___hit - 1] == 13) ? (___hit - 1) : ___hit;
-                       int ___npos = ___hit + 1;
-                       if (___npos == ___end) {
-                         ___br[3] = ___FIX(0);
-                         ___br[4] = ___FIX(0);
+                       int ___hit = (int)(___nl - ___b);
+                       int ___olen = ___hit + 1 - ___pos;
+                       if (___ARG2 != ___FAL && ___olen > (int)___INT(___ARG2)) {
+                         ___RESULT = ___FIX(-4);
                        } else {
-                         ___br[3] = ___FIX(___npos);
+                         int ___se = (___hit > ___pos && ___b[___hit - 1] == 13) ? (___hit - 1) : ___hit;
+                         int ___npos = ___hit + 1;
+                         if (___npos == ___end) {
+                           ___br[3] = ___FIX(0);
+                           ___br[4] = ___FIX(0);
+                         } else {
+                           ___br[3] = ___FIX(___npos);
+                         }
+                         ___RESULT = ___FIX((((___WORD)___pos) << 24) | (___WORD)___se);
                        }
-                       ___RESULT = ___FIX((((___WORD)___pos) << 24) | (___WORD)___se);
-                     }
-                   }
-                 }"
-                br max-bytes)
-               -1)))
+                     }"
+                    br max-bytes)
+                   -1)
+                  -1)))
     (cond
       ((fx>= fast 0)
        (%io-c-u8-slice->string (%fbr-buf br)
@@ -478,7 +444,35 @@
                      (ctx0 (%current-wctx))
                      (ior0 (%sched-io sched)))
                 (let lp ((cur-ctx ctx0) (pvec (if ior0 (%ior-ptr-vec ior0) #f)))
-                  (let ((rc (%fbr-read-line-fast-c! br pvec cur-ctx max-bytes)))
+                  (let ((rc (macro-if-c-compiled
+                             (##c-code
+                              "___WORD *___br = ___BODY_AS(___ARG1, ___tSTRUCTURE);
+                               fiber_io_reactor_t *___r = (___ARG2 != ___FAL)
+                                 ? (fiber_io_reactor_t *)(uintptr_t)(___CAST(___U64*, ___BODY_AS(___ARG2, ___tU64VECTOR)))[0]
+                                 : NULL;
+                               int ___pos = (int)___INT(___br[3]);
+                               int ___end = (int)___INT(___br[4]);
+                               int ___seen = -1;
+                               ___SCMOBJ ___hc = ___br[9];
+                               ___WORD ___rc = fiber_fbr_read_line_fast(
+                                 ___r, (int)___INT(___br[6]),
+                                 ___CAST(uint8_t*, ___BODY_AS(___br[2], ___tU8VECTOR)),
+                                 &___pos, &___end, (int)___INT(___br[5]),
+                                 (___ARG4 != ___FAL) ? (int)___INT(___ARG4) : 0, &___seen,
+                                 ___CAST(___VOLATILE ___WORD*, ___BODY_AS(___br[8], ___tVECTOR)),
+                                 (___hc != ___FAL) ? ___CAST(___VOLATILE ___WORD*, ___BODY_AS(___hc, ___tVECTOR)) : NULL);
+                               ___br[3] = ___FIX(___pos);
+                               ___br[4] = ___FIX(___end);
+                               if (___rc == -1) {
+                                 ___WORD *___cf = ___BODY_AS(___ARG3, ___tSTRUCTURE);
+                                 if (___EXPECT_FALSE(___ps->mem.satb_active_ != 0)) {
+                                   ___GC_WRITE_BARRIER(___ps, ___ARG3, &___cf[16], ___FIX(___seen));
+                                 }
+                                 ___WORD_STORE_RELAXED(&___cf[16], ___FIX(___seen));
+                               }
+                               ___RESULT = ___FIX(___rc);"
+                              br pvec cur-ctx max-bytes)
+                             -3)))
                     (cond
                       ((fx>= rc 0)
                        (%io-c-u8-slice->string (%fbr-buf br)

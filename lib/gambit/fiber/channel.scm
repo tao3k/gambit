@@ -145,16 +145,14 @@
   item)
 
 (define (%fiber-recv-park! ch ctx)
-  (if (%ch-closed-rlx? ch)
-      (%ch-drain-closed-or-eof! ch)
-      (if ctx
-          (let ((res (##continuation-capture %park-recv-buf-cont! ch ctx)))
-            (if (eq? res %CH-RETRY)
-                (fiber-recv! ch)
-                res))
-          (begin
-            (thread-yield!)
-            (fiber-recv! ch)))))
+  (if ctx
+      (let ((res (##continuation-capture %park-recv-buf-cont! ch ctx)))
+        (if (eq? res %CH-RETRY)
+            (fiber-recv! ch)
+            res))
+      (begin
+        (thread-yield!)
+        (fiber-recv! ch))))
 
 (define (%fiber-recv-slow! ch)
   (if (fx> (%ch-cap ch) 0)
@@ -199,6 +197,10 @@
              (item (%ch-recv-fast-c! ch %CH-EMPTY %CH-RETRY %CH-WAKE-TX %CH-WAKE-RX ctx %CH-CLOSED-EMPTY)))
         (cond
           ((eq? item %CH-EMPTY) (%fiber-recv-park! ch ctx))
+          ((not (pair? item))
+           (if (and (not ctx) (%ch-tx-any-waiters-seq? ch))
+               (%fiber-recv-wake-and-ret! ch item)
+               item))
           ((eq? item %CH-CLOSED-EMPTY) (%ch-drain-closed-or-eof! ch))
           ((eq? item %CH-RETRY) (%fiber-recv-slow! ch))
           ((eq? item %CH-WAKE-TX)

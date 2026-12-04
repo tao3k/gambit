@@ -134,7 +134,15 @@
                                  (let ((ch (vector-ref cached0 2)))
                                    (or (eq? host ch) (string=? host ch)))
                                  (fixnum? (vector-ref cached0 1)))
-                            (%io-c-udp-send-to-ip4-nb fd u8 start e (vector-ref cached0 1) port)
+                            (macro-if-c-compiled
+                             (##c-code
+                              "const uint8_t *___buf = ___CAST(const uint8_t*, ___BODY_AS(___ARG2, ___tU8VECTOR)) + ___INT(___ARG3);
+                               size_t ___len = (size_t)(___INT(___ARG4) - ___INT(___ARG3));
+                               ___RESULT = ___FIX(fiber_udp_send_to_ip4_raw(
+                                 ___INT(___ARG1), ___buf, ___len,
+                                 (uint32_t)(int32_t)___INT(___ARG5), ___INT(___ARG6)));"
+                              fd u8 start e (vector-ref cached0 1) port)
+                             (%io-c-udp-send-to-ip4-nb fd u8 start e (vector-ref cached0 1) port))
                             (%io-c-udp-send-to-nb fd u8 start e host port))))
             (cond
               ((fx>= first 0) first)
@@ -276,30 +284,70 @@
                  (fd (%fudp-fd sock))
                  (ctx0 (%current-wctx))
                  (ior0 (%sched-io sched)))
-            (let lp ((cur-ctx ctx0) (ior ior0))
-              (if (not (fx= (%fxatom-load-acq closed) 0))
-                  #!eof
-                  (let* ((pvec (if ior (%ior-ptr-vec ior) #f))
-                         (peer-meta (if (and ior (eq? (%wctx-sched cur-ctx) sched))
-                                        (##vector-ref (%ior-peer-bufs ior) (%wctx-wid cur-ctx))
-                                        (make-s32vector 6 0)))
-                         (n (%io-c-udp-recv-from-gen-nb pvec fd u8 start e peer-meta cur-ctx)))
-                    (cond
-                      ((fx>= n 0)
-                       (let ((pport (s32vector-ref peer-meta 1)))
-                         (values n (%fudp-resolve-peer-host! sock peer-meta) pport)))
-                      ((fx= n -1)
-                       (let ((seen-gen (%wctx-picked-n cur-ctx)))
-                         (%wctx-picked-n-set! cur-ctx #f)
-                         (if (%io-wait-fd-edge! sched fd #f seen-gen deadline closed)
-                             (lp (%current-wctx) (if ior ior (%sched-io sched)))
-                             (if (not (fx= (%fxatom-load-acq closed) 0))
-                                 #!eof
-                                 timeout-val))))
-                      (else
-                       (if (not (fx= (%fxatom-load-acq closed) 0))
-                           #!eof
-                           (error "fiber-udp-recv-from!: recvfrom failed" (fx- -2 n)))))))))))))
+            (let ((pbox (%fudp-peer-cache sock)))
+              (let lp ((cur-ctx ctx0) (ior ior0))
+                (if (not (fx= (%fxatom-load-acq closed) 0))
+                    #!eof
+                    (let* ((pvec (if ior (%ior-ptr-vec ior) #f))
+                           (peer-meta (if (and ior (eq? (%wctx-sched cur-ctx) sched))
+                                          (##vector-ref (%ior-peer-bufs ior) (%wctx-wid cur-ctx))
+                                          (make-s32vector 6 0)))
+                           (n (macro-if-c-compiled
+                               (##c-code
+                                "fiber_io_reactor_t *___r = (___ARG1 != ___FAL)
+                                   ? (fiber_io_reactor_t *)(uintptr_t)(___CAST(___U64*, ___BODY_AS(___ARG1, ___tU64VECTOR)))[0]
+                                   : NULL;
+                                 uint8_t *___buf = ___CAST(uint8_t*, ___BODY_AS(___ARG3, ___tU8VECTOR)) + ___INT(___ARG4);
+                                 size_t ___len = (size_t)(___INT(___ARG5) - ___INT(___ARG4));
+                                 int32_t *___meta = ___CAST(int32_t*, ___BODY_AS(___ARG6, ___tS32VECTOR));
+                                 int ___seen = -1;
+                                 int ___rc = fiber_udp_recv_from_raw(___r, ___INT(___ARG2), ___buf, ___len, ___meta, &___seen);
+                                 ___WORD *___cf = ___BODY_AS(___ARG7, ___tSTRUCTURE);
+                                 if (___rc >= 0) {
+                                   ___SCMOBJ ___hit = ___FAL;
+                                   if (___meta[0] == 4) {
+                                     ___SCMOBJ ___c = ___gc_atomic_slot_load(___BODY_AS(___ARG8, ___tVECTOR), 1);
+                                     if (___c != ___FAL) {
+                                       ___WORD *___cv = ___BODY_AS(___c, ___tVECTOR);
+                                       if (___cv[0] == ___FIX(4) && ___FIXNUMP(___cv[1]) && (int32_t)___INT(___cv[1]) == ___meta[2]) {
+                                         ___hit = ___cv[2];
+                                       }
+                                     }
+                                   }
+                                   if (___EXPECT_FALSE(___ps->mem.satb_active_ != 0) || ___MEM_ALLOCATED(___hit)) {
+                                     ___GC_WRITE_BARRIER(___ps, ___ARG7, &___cf[16], ___hit);
+                                   }
+                                   ___WORD_STORE_RELAXED(&___cf[16], ___hit);
+                                 } else if (___rc == -1) {
+                                   if (___EXPECT_FALSE(___ps->mem.satb_active_ != 0)) {
+                                     ___GC_WRITE_BARRIER(___ps, ___ARG7, &___cf[16], ___FIX(___seen));
+                                   }
+                                   ___WORD_STORE_RELAXED(&___cf[16], ___FIX(___seen));
+                                 }
+                                 ___RESULT = ___FIX(___rc);"
+                                pvec fd u8 start e peer-meta cur-ctx pbox)
+                               (%io-c-udp-recv-from-gen-nb pvec fd u8 start e peer-meta cur-ctx))))
+                      (cond
+                        ((fx>= n 0)
+                         (let ((pport (s32vector-ref peer-meta 1))
+                               (chost (macro-if-c-compiled
+                                       (let ((h (%wctx-picked-n cur-ctx)))
+                                         (%wctx-picked-n-set! cur-ctx #f)
+                                         h)
+                                       #f)))
+                           (values n (if chost chost (%fudp-resolve-peer-host! sock peer-meta)) pport)))
+                        ((fx= n -1)
+                         (let ((seen-gen (%wctx-picked-n cur-ctx)))
+                           (%wctx-picked-n-set! cur-ctx #f)
+                           (if (%io-wait-fd-edge! sched fd #f seen-gen deadline closed)
+                               (lp (%current-wctx) (if ior ior (%sched-io sched)))
+                               (if (not (fx= (%fxatom-load-acq closed) 0))
+                                   #!eof
+                                   timeout-val))))
+                        (else
+                         (if (not (fx= (%fxatom-load-acq closed) 0))
+                             #!eof
+                             (error "fiber-udp-recv-from!: recvfrom failed" (fx- -2 n))))))))))))))
 
 ;; Non-blocking UDP packet poll for `fiber-select`: returns `#(u8 host port)`
 ;; (including 0-byte u8vector for valid 0-byte datagrams), `#!eof` iff closed,
