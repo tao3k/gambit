@@ -52,7 +52,33 @@
                (sched (%wctx-sched ctx0))
                (ior0 (%sched-io sched)))
           (let lp ((cur-ctx ctx0) (pvec (if ior0 (%ior-ptr-vec ior0) #f)))
-            (let ((n (%io-c-fd-read-gen-nb pvec fd u8 start e cur-ctx)))
+            (let ((n (macro-if-c-compiled
+                      (##c-code
+                       "int ___fd = ___INT(___ARG2);
+                        int ___seen = -1;
+                        if (___ARG1 != ___FAL) {
+                          fiber_io_reactor_t *___r = (fiber_io_reactor_t *)(uintptr_t)(___CAST(___U64*, ___BODY_AS(___ARG1, ___tU64VECTOR)))[0];
+                          fiber_io_fd_state_t *___st = fiber_io_fd_state_get(___r, ___fd, 0);
+                          if (___st) ___seen = fiber_io_st_gen_acq(___st, 0);
+                        }
+                        ___U8 *___buf = ___CAST(___U8*, ___BODY_AS(___ARG3, ___tU8VECTOR)) + ___INT(___ARG4);
+                        size_t ___len = (size_t)(___INT(___ARG5) - ___INT(___ARG4));
+                        ssize_t ___n;
+                        do { ___n = read(___fd, ___buf, ___len); } while (___n < 0 && errno == EINTR);
+                        if (___n >= 0) {
+                          ___RESULT = ___FIX((int)___n);
+                        } else if (errno == EAGAIN || errno == EWOULDBLOCK) {
+                          ___WORD *___cf = ___BODY_AS(___ARG6, ___tSTRUCTURE);
+                          if (___EXPECT_FALSE(___ps->mem.satb_active_ != 0)) {
+                            ___GC_WRITE_BARRIER(___ps, ___ARG6, &___cf[16], ___FIX(___seen));
+                          }
+                          ___WORD_STORE_RELAXED(&___cf[16], ___FIX(___seen));
+                          ___RESULT = ___FIX(-1);
+                        } else {
+                          ___RESULT = ___FIX(-2 - errno);
+                        }"
+                       pvec fd u8 start e cur-ctx)
+                      (%io-c-fd-read-gen-nb pvec fd u8 start e cur-ctx))))
               (cond
                 ((fx>= n 0) n)
                 ((fx= n -1)

@@ -317,7 +317,17 @@
        }
        ___reg_slots[___reg_cnt++] = ___slot;
      }
-     if (___rc != 1 && ___reg_cnt > 0) {
+     if (___rc == 1) {
+       /* Fused 4-state commit (0 -> 1 PARKED): if an event already set EARLY_SIGNAL(3),
+        * roll back all registered slot[8] entries in-place with zero extra slot lookups. */
+       ___VOLATILE ___WORD *___st_p = ___CAST(___VOLATILE ___WORD*, ___BODY_AS(___CAR(___ARG2), ___tVECTOR));
+       if (___atomic_word_cas(___st_p, ___FIX(0), ___FIX(1), 4) != ___FIX(0)) {
+         ___rc = 0;
+       }
+     }
+     if (___rc != 1) {
+       ___VOLATILE ___WORD *___st_p = ___CAST(___VOLATILE ___WORD*, ___BODY_AS(___CAR(___ARG2), ___tVECTOR));
+       ___atomic_word_store(___st_p, ___FIX(3), 4);
        for (int ___j = 0; ___j < ___reg_cnt; ___j++) {
          ___SCMOBJ ___slot = ___reg_slots[___j];
          ___WORD *___sl = ___BODY_AS(___slot, ___tVECTOR);

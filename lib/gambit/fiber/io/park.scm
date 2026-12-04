@@ -411,11 +411,14 @@
        break;
      }
      {
+       ___SCMOBJ ___saved_pnxt = ___FAL;
+       ___WORD ___saved_plen = 0;
        int ___out_code = fiber_io_try_park_fast_inline(
-         ___ps, ___ARG1, ___ctx_f, ___ior_f, ___ARG3, ___st0, ___fd0, ___wr0, ___INT(___ARG5), ___ARG6);
+         ___ps, ___ARG1, ___ctx_f, ___ior_f, ___ARG3, ___st0, ___fd0, ___wr0, ___INT(___ARG5), ___ARG6,
+         &___saved_pnxt, &___saved_plen);
        if (___out_code == 1) {
          /* Parked cleanly: pre-checks already verified tick&15!=15, no global_pending,
-          * and lifo/dq eligibility. Directly switch with zero duplicate checks. */
+          * and lifo/dq eligibility. Directly switch with fused single-barrier pool swap. */
          ___WORD ___dq_empty = (___t0 <= ___h0);
          ___SCMOBJ ___next_fk = ___FAL;
          int ___from_lifo = 0;
@@ -482,7 +485,7 @@
            } else {
              ___ctx_f[7] = ___FIX(0);
            }
-           FIBER_FK_RECYCLE_AND_TRY_ONESHOT_RETURN(___ps, ___ARG1, ___ctx_f, ___next_fk, ___lf);
+           FIBER_FK_SWAP_POOL_AND_TRY_ONESHOT_RETURN(___ps, ___ARG1, ___ctx_f, ___next_fk, ___lf, ___saved_pnxt, ___saved_plen - 1);
            if (___from_lifo) {
              ___GC_WRITE_BARRIER(___ps, ___ARG1, &___ctx_f[6], ___next_fk);
              ___WORD_STORE_RELAXED(&___ctx_f[6], ___next_fk);
@@ -491,8 +494,13 @@
              ___WORD_STORE_RELAXED(&___ctx_f[16], ___next_fk);
              ___out_code = 6;
            }
-         } else if (___lifo0 == ___FAL && ___INT(___atomic_word_load(___dh0, 1)) >= ___t0) {
-           ___out_code = 7;
+         } else {
+           ___GC_WRITE_BARRIER(___ps, ___ARG1, &___ctx_f[10], ___saved_pnxt);
+           ___WORD_STORE_RELAXED(&___ctx_f[10], ___saved_pnxt);
+           ___ctx_f[11] = ___FIX(___saved_plen - 1);
+           if (___lifo0 == ___FAL && ___INT(___atomic_word_load(___dh0, 1)) >= ___t0) {
+             ___out_code = 7;
+           }
          }
        }
        ___RESULT = ___FIX(___out_code);
@@ -540,26 +548,43 @@
            ___RESULT = ___FIX(2);
          } else {
            ___SCMOBJ ___fk_type = ___BODY_AS(___ctx_f[10], ___tSTRUCTURE)[0];
+           ___SCMOBJ ___saved_pnxt = ___FAL;
+           ___WORD ___saved_plen = 0;
            int ___out_code = fiber_io_try_park_fast_inline(
-             ___ps, ___ARG1, ___ctx_f, ___ior_f, ___ARG3, ___st, ___fd, ___write, ___INT(___ARG5), ___ARG6);
+             ___ps, ___ARG1, ___ctx_f, ___ior_f, ___ARG3, ___st, ___fd, ___write, ___INT(___ARG5), ___ARG6,
+             &___saved_pnxt, &___saved_plen);
            if (___out_code == 1) {
              ___SCMOBJ ___nxt = ___FAL;
              int ___hr = fiber_io_sched_empty_harvest(
                ___ps, ___ARG1, ___ARG2, ___ctx_f, ___ior_f, ___r, ___fk_type, &___nxt);
-             if (___hr == 10) {
-               if (___STRUCTUREP(___nxt)) {
-                 ___WORD *___nf = ___BODY_AS(___nxt, ___tSTRUCTURE);
-                 if (___nf[0] == ___fk_type && ___nf[2] == ___FAL) {
-                   ___ctx_f[8] = ___FIX(___INT(___ctx_f[8]) + 1);
-                   ___ctx_f[7] = ___FIX(0);
-                   FIBER_FK_RECYCLE_AND_TRY_ONESHOT_RETURN(___ps, ___ARG1, ___ctx_f, ___nxt, ___nf);
-                   ___GC_WRITE_BARRIER(___ps, ___ARG1, &___ctx_f[6], ___nxt);
-                   ___WORD_STORE_RELAXED(&___ctx_f[6], ___nxt);
-                 }
+             if (___hr == 10 && ___STRUCTUREP(___nxt)) {
+               ___WORD *___nf = ___BODY_AS(___nxt, ___tSTRUCTURE);
+               if (___nf[0] == ___fk_type && ___nf[2] == ___FAL) {
+                 ___ctx_f[8] = ___FIX(___INT(___ctx_f[8]) + 1);
+                 ___ctx_f[7] = ___FIX(0);
+                 FIBER_FK_SWAP_POOL_AND_TRY_ONESHOT_RETURN(___ps, ___ARG1, ___ctx_f, ___nxt, ___nf, ___saved_pnxt, ___saved_plen - 1);
+                 ___GC_WRITE_BARRIER(___ps, ___ARG1, &___ctx_f[6], ___nxt);
+                 ___WORD_STORE_RELAXED(&___ctx_f[6], ___nxt);
+                 ___out_code = 5;
+               } else {
+                 ___GC_WRITE_BARRIER(___ps, ___ARG1, &___ctx_f[10], ___saved_pnxt);
+                 ___WORD_STORE_RELAXED(&___ctx_f[10], ___saved_pnxt);
+                 ___ctx_f[11] = ___FIX(___saved_plen - 1);
+                 ___GC_WRITE_BARRIER(___ps, ___ARG1, &___ctx_f[6], ___nxt);
+                 ___WORD_STORE_RELAXED(&___ctx_f[6], ___nxt);
+                 ___out_code = 5;
                }
-               ___out_code = 5;
              } else {
-               ___out_code = ___hr;
+               ___GC_WRITE_BARRIER(___ps, ___ARG1, &___ctx_f[10], ___saved_pnxt);
+               ___WORD_STORE_RELAXED(&___ctx_f[10], ___saved_pnxt);
+               ___ctx_f[11] = ___FIX(___saved_plen - 1);
+               if (___hr == 10 && ___nxt != ___FAL) {
+                 ___GC_WRITE_BARRIER(___ps, ___ARG1, &___ctx_f[6], ___nxt);
+                 ___WORD_STORE_RELAXED(&___ctx_f[6], ___nxt);
+                 ___out_code = 5;
+               } else {
+                 ___out_code = ___hr;
+               }
              }
            }
            ___RESULT = ___FIX(___out_code);
@@ -830,7 +855,7 @@
 ;; Park current fiber using persistent edge-triggered EV_CLEAR / EPOLLET with
 ;; monotonic readiness epoch `seen-gen` snapshotted before the EAGAIN syscall.
 (define (%io-wait-fd-edge! sched fd write? seen-gen deadline #!optional (closed-atom #f))
-  (let ((ior (%sched-ensure-io-reactor! sched)))
+  (let ((ior (or (%sched-io sched) (%sched-ensure-io-reactor! sched))))
     (if deadline
         (if (if (fixnum? deadline)
                 (fx<= (fx- deadline (%timer-now-us)) 0)
@@ -927,7 +952,7 @@
 (define (%io-wait-2fd-edge! sched fd1 w1 seen1 cl1 fd2 w2 seen2 cl2)
   (if (and (fx= fd1 fd2) (eq? w1 w2))
       (%io-wait-fd-edge! sched fd1 w1 seen1 #f cl1)
-      (let ((ior (%sched-ensure-io-reactor! sched)))
+      (let ((ior (or (%sched-io sched) (%sched-ensure-io-reactor! sched))))
         (if (%io-sel-precheck-2fd-c ior fd1 w1 seen1 cl1 fd2 w2 seen2 cl2)
             #t
             (let ((ebox (vector #f #f)))

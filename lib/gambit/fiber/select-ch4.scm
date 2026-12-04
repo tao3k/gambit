@@ -272,18 +272,16 @@
          } else {
          ___SCMOBJ ___fk_type = ___fk_f[0];
          ___SCMOBJ ___pool_nxt = ___fk_f[4];
+         ___WORD ___saved_plen = ___INT(___ctx_f[11]);
          int ___satb = (___ps->mem.satb_active_ != 0);
-         /* Commit private freelist pop and populate fk */
-         ___GC_WRITE_BARRIER(___ps, ___ARG1, &___ctx_f[10], ___pool_nxt);
-         ___WORD_STORE_RELAXED(&___ctx_f[10], ___pool_nxt);
-         ___ctx_f[11] = ___FIX(___INT(___ctx_f[11]) - 1);
-         ___GC_WRITE_BARRIER(___ps, ___fk, &___fk_f[1], ___ARG3);
-         ___WORD_STORE_RELAXED(&___fk_f[1], ___ARG3);
+         /* Populate nursery-proven fk with deferred ctx.fk_pool pop */
          if (___EXPECT_FALSE(___satb)) {
+           ___GC_WRITE_BARRIER(___ps, ___fk, &___fk_f[1], ___ARG3);
            ___GC_WRITE_BARRIER(___ps, ___fk, &___fk_f[2], ___FAL);
            ___GC_WRITE_BARRIER(___ps, ___fk, &___fk_f[3], ___FAL);
            ___GC_WRITE_BARRIER(___ps, ___fk, &___fk_f[4], ___FAL);
          }
+         ___WORD_STORE_RELAXED(&___fk_f[1], ___ARG3);
          ___WORD_STORE_RELAXED(&___fk_f[2], ___FAL);
          ___WORD_STORE_RELAXED(&___fk_f[3], ___FAL);
          ___WORD_STORE_RELAXED(&___fk_f[4], ___FAL);
@@ -338,32 +336,19 @@
 
          int ___parked = 0;
          if (!___aborted && !___fallback) {
-           /* Final seq_cst Dekker re-check across all armed channels */
-           for (___i = 0; ___i < 4; ___i++) {
-             if (!(___armed & (1 << ___i))) continue;
-             ___WORD *___cf = ___BODY_AS(___chs[___i], ___tSTRUCTURE);
-             ___VOLATILE ___WORD *___tp = ___CAST(___VOLATILE ___WORD*, ___BODY_AS(___cf[5], ___tVECTOR));
-             ___VOLATILE ___WORD *___hp = ___CAST(___VOLATILE ___WORD*, ___BODY_AS(___cf[6], ___tVECTOR));
-             ___WORD ___rt = ___INT(___atomic_word_load(___tp, 4));
-             ___WORD ___rh = ___INT(___atomic_word_load(___hp, 4));
-             if ((___rt & 1) != 0 || (___rt >> 2) > (___rh >> 1)) {
-               ___aborted = 1;
-               break;
-             }
-           }
-           if (!___aborted) {
-             ___ep[2] = ___FIX(___armed);
-             ___VOLATILE ___WORD *___st_p = ___CAST(___VOLATILE ___WORD*, ___ep);
-             if (___atomic_word_cas(___st_p, ___FIX(0), ___FIX(1), 4) == ___FIX(0)) {
-               ___parked = 1;
-             } else {
-               ___aborted = 1;
-             }
+           /* Each armed channel already passed seq_cst sel_rxf CAS + rx_wait + tail/head
+            * check; any post-registration send sets entry.state 0->3 (EARLY_SIGNAL). */
+           ___ep[2] = ___FIX(___armed);
+           ___VOLATILE ___WORD *___st_p = ___CAST(___VOLATILE ___WORD*, ___ep);
+           if (___atomic_word_cas(___st_p, ___FIX(0), ___FIX(1), 4) == ___FIX(0)) {
+             ___parked = 1;
+           } else {
+             ___aborted = 1;
            }
          }
 
          if (!___parked) {
-           /* Rollback: entry never reached PARKED(1), so fk is still exclusively ours */
+           /* Rollback: entry never reached PARKED(1), fk & ctx.fk_pool untouched */
            ___VOLATILE ___WORD *___st_p = ___CAST(___VOLATILE ___WORD*, ___ep);
            ___atomic_word_store(___st_p, ___FIX(3), 4);
            for (___i = 0; ___i < 4; ___i++) {
@@ -379,22 +364,17 @@
            }
            if (___EXPECT_FALSE(___satb)) {
              ___GC_WRITE_BARRIER(___ps, ___entry, &___ep[1], ___FAL);
+             ___GC_WRITE_BARRIER(___ps, ___fk, &___fk_f[1], ___FAL);
+             ___GC_WRITE_BARRIER(___ps, ___fk, &___fk_f[4], ___pool_nxt);
            }
            ___WORD_STORE_RELAXED(&___ep[1], ___FAL);
            ___ep[2] = ___FIX(0);
-           /* Restore fk to private freelist */
-           if (___EXPECT_FALSE(___satb)) {
-             ___GC_WRITE_BARRIER(___ps, ___fk, &___fk_f[1], ___FAL);
-           }
            ___WORD_STORE_RELAXED(&___fk_f[1], ___FAL);
-           ___GC_WRITE_BARRIER(___ps, ___fk, &___fk_f[4], ___pool_nxt);
            ___WORD_STORE_RELAXED(&___fk_f[4], ___pool_nxt);
-           ___GC_WRITE_BARRIER(___ps, ___ARG1, &___ctx_f[10], ___fk);
-           ___WORD_STORE_RELAXED(&___ctx_f[10], ___fk);
-           ___ctx_f[11] = ___FIX(___INT(___ctx_f[11]) + 1);
            ___RESULT = ___FIX(___fallback ? 3 : 2);
          } else {
-           /* Parked cleanly: try inline LIFO zero-hop direct switch */
+           /* Parked cleanly: fused single-barrier pool swap on inline LIFO zero-hop switch */
+           int ___pool_committed = 0;
            ___SCMOBJ ___lifo = ___ctx_f[6];
            if (___lifo != ___FAL && ___STRUCTUREP(___lifo)) {
              ___WORD ___ticks = ___INT(___ctx_f[8]);
@@ -435,13 +415,19 @@
                    ___WORD_STORE_RELAXED(&___ctx_f[6], ___FAL);
                    ___WORD_STORE_RELAXED(&___ctx_f[15], ___FAL);
                    ___ctx_f[7] = ___FIX(___streak + 1);
-                   FIBER_FK_RECYCLE_AND_TRY_ONESHOT_RETURN(___ps, ___ARG1, ___ctx_f, ___lifo, ___lf);
-                   /* Restore lifo if oneshot return declined */
+                   ___pool_committed = 1;
+                   FIBER_FK_SWAP_POOL_AND_TRY_ONESHOT_RETURN(___ps, ___ARG1, ___ctx_f, ___lifo, ___lf, ___pool_nxt, ___saved_plen - 1);
+                   /* Restore lifo if oneshot return declined (pool already committed to pool_nxt) */
                    ___GC_WRITE_BARRIER(___ps, ___ARG1, &___ctx_f[6], ___lifo);
                    ___WORD_STORE_RELAXED(&___ctx_f[6], ___lifo);
                  }
                }
              }
+           }
+           if (!___pool_committed) {
+             ___GC_WRITE_BARRIER(___ps, ___ARG1, &___ctx_f[10], ___pool_nxt);
+             ___WORD_STORE_RELAXED(&___ctx_f[10], ___pool_nxt);
+             ___ctx_f[11] = ___FIX(___saved_plen - 1);
            }
            ___RESULT = ___FIX(1);
          }

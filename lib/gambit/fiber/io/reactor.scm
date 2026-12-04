@@ -574,7 +574,9 @@ static inline ___WORD fiber_io_dispatch_batch_inline(___processor_state ___ps,
   return (___woken << 10) | (___WORD)___slow_n;
 }
 
-/* Shared lock-free single-waiter edge park helper (returns 1=parked, 2=retry, 3=slow, 4=closed). */
+/* Shared lock-free single-waiter edge park helper (returns 1=parked, 2=retry, 3=slow, 4=closed).
+ * When pnxt_out != NULL, defers committing ctx_f[10..11] pop on rc==1 so the caller
+ * can perform a single-barrier FIBER_FK_SWAP_POOL_AND_TRY_ONESHOT_RETURN (or commit on fallback). */
 static inline int fiber_io_try_park_fast_inline(___processor_state ___ps,
                                                 ___SCMOBJ ___ctx,
                                                 ___WORD *___ctx_f,
@@ -584,7 +586,9 @@ static inline int fiber_io_try_park_fast_inline(___processor_state ___ps,
                                                 ___WORD ___fd,
                                                 int ___write,
                                                 ___WORD ___seen_gen,
-                                                ___SCMOBJ ___closed_atom) {
+                                                ___SCMOBJ ___closed_atom,
+                                                ___SCMOBJ *___pnxt_out,
+                                                ___WORD *___plen_out) {
   uint8_t ___mask = ___write ? 2u : 1u;
   int ___fast_idx = ___write ? 7 : 6;
   if ((__atomic_load_n(&___st->armed, __ATOMIC_ACQUIRE) & ___mask) == 0u) return 3;
@@ -599,6 +603,7 @@ static inline int fiber_io_try_park_fast_inline(___processor_state ___ps,
   ___SCMOBJ ___fk = ___ctx_f[10];
   ___WORD *___fk_f = ___BODY_AS(___fk, ___tSTRUCTURE);
   ___SCMOBJ ___pool_nxt = ___fk_f[4];
+  ___WORD ___plen = ___INT(___ctx_f[11]);
   int ___satb = (___ps->mem.satb_active_ != 0);
   if (___EXPECT_FALSE(___satb)) {
     ___GC_WRITE_BARRIER(___ps, ___fk, &___fk_f[1], ___raw_k);
@@ -625,9 +630,14 @@ static inline int fiber_io_try_park_fast_inline(___processor_state ___ps,
                ___INT(___atomic_word_load(___CAST(___VOLATILE ___WORD*, ___BODY_AS(___closed_atom, ___tVECTOR)), 4)) != 0);
   uint8_t ___arm = __atomic_load_n(&___st->armed, __ATOMIC_SEQ_CST);
   if ((___WORD)___g == ___seen_gen && !___cl && (___arm & ___mask) != 0u) {
-    ___GC_WRITE_BARRIER(___ps, ___ctx, &___ctx_f[10], ___pool_nxt);
-    ___WORD_STORE_RELAXED(&___ctx_f[10], ___pool_nxt);
-    ___ctx_f[11] = ___FIX(___INT(___ctx_f[11]) - 1);
+    if (___pnxt_out != NULL) {
+      *___pnxt_out = ___pool_nxt;
+      *___plen_out = ___plen;
+    } else {
+      ___GC_WRITE_BARRIER(___ps, ___ctx, &___ctx_f[10], ___pool_nxt);
+      ___WORD_STORE_RELAXED(&___ctx_f[10], ___pool_nxt);
+      ___ctx_f[11] = ___FIX(___plen - 1);
+    }
     return 1;
   }
   ___SCMOBJ ___prev = ___gc_atomic_slot_cas(___ps, ___slot, &___sf[___fast_idx], ___fk, ___FAL, 4,
@@ -641,9 +651,14 @@ static inline int fiber_io_try_park_fast_inline(___processor_state ___ps,
     ___WORD_STORE_RELAXED(&___fk_f[4], ___pool_nxt);
     return ___cl ? 4 : (((___arm & ___mask) == 0u) ? 3 : 2);
   }
-  ___GC_WRITE_BARRIER(___ps, ___ctx, &___ctx_f[10], ___pool_nxt);
-  ___WORD_STORE_RELAXED(&___ctx_f[10], ___pool_nxt);
-  ___ctx_f[11] = ___FIX(___INT(___ctx_f[11]) - 1);
+  if (___pnxt_out != NULL) {
+    *___pnxt_out = ___pool_nxt;
+    *___plen_out = ___plen;
+  } else {
+    ___GC_WRITE_BARRIER(___ps, ___ctx, &___ctx_f[10], ___pool_nxt);
+    ___WORD_STORE_RELAXED(&___ctx_f[10], ___pool_nxt);
+    ___ctx_f[11] = ___FIX(___plen - 1);
+  }
   return 1;
 }
 
