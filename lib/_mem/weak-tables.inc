@@ -260,8 +260,9 @@ ___collector_worker *work;)
 {
   ___processor_state ___ps = work->carrier;
   ___WORD curr = reached_gc_hash_tables;
+  reached_gc_hash_tables = ___GCHASHTABLE_LIST_END;
 
-  while (curr != ___TAG(0,0))
+  while (curr != ___GCHASHTABLE_LIST_END && curr != ___TAG(0,0))
     {
       ___WORD* body = ___CAST(___WORD*,curr);
       ___SIZE_TS words = ___HD_WORDS(body[-1]);
@@ -270,7 +271,7 @@ ___collector_worker *work;)
 
       curr = body[___GCHASHTABLE_NEXT];
 
-      body[___GCHASHTABLE_NEXT] = ___FIX(0);
+      ___WORD_STORE_RELAXED(&body[___GCHASHTABLE_NEXT], ___FIX(0));
 
       if (((___GCHASHTABLE_FLAG_WEAK_KEYS | ___GCHASHTABLE_FLAG_MEM_ALLOC_KEYS)
            & flags) ==

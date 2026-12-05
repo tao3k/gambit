@@ -11,6 +11,41 @@ _Static_assert((___tFIXNUM & 1) == 0 && (___tSPECIAL & 1) == 0 &&
 #endif
 #endif
 
+#if defined(__STDC_VERSION__) && __STDC_VERSION__ >= 201112L
+_Static_assert(___GCHASHTABLE_LIST_END != ___FIX(0),
+               "reached_gc_hash_tables sentinel must differ from idle ___FIX(0)");
+#if !defined(___NAN_BOXING)
+_Static_assert((___CAST(___UWORD, ___GCHASHTABLE_LIST_END) & (___WS - 1)) != 0,
+               "reached_gc_hash_tables sentinel must not alias any word-aligned body");
+#endif
+#endif
+
+/* Idempotently link a reached GC hash table onto the worker's private
+ * intrusive cleanup list using a non-zero sentinel so a duplicate scan can
+ * never form a self-loop or sever previously linked tables. */
+static inline void enqueue_reached_gc_hash_table
+   (___collector_worker *work,
+    ___WORD *body)
+{
+  ___VOLATILE ___WORD *next_slot =
+    ___CAST(___VOLATILE ___WORD*, &body[___GCHASHTABLE_NEXT]);
+  ___WORD expected = ___FIX(0);
+  ___WORD head = reached_gc_hash_tables;
+  if (___EXPECT_TRUE(___WORD_CAS_ACQUIRE(next_slot, expected, head)))
+    {
+      reached_gc_hash_tables = ___CAST(___WORD, body);
+      if (___WORD_LOAD_RELAXED(&___COLLECTION(work->vm).has_reached_gc_hash_tables) == 0)
+        ___WORD_STORE_RELEASE(&___COLLECTION(work->vm).has_reached_gc_hash_tables, 1);
+    }
+#ifdef ENABLE_CONSISTENCY_CHECKS
+  else
+    {
+      static char *msgs[] = { "GC hash table reached more than once in one round", NULL };
+      ___fatal_error(msgs);
+    }
+#endif
+}
+
 #if defined(__GNUC__) && !defined(CBMC)
 static __attribute__((noinline)) ___SIZE_TS scan_ex
 #else
@@ -151,10 +186,7 @@ ___HIDDEN ___SIZE_TS scan_ex
             }
 
           if(work->census==0) {
-            body[0] = reached_gc_hash_tables;
-            reached_gc_hash_tables = ___CAST(___WORD,body);
-            if (___WORD_LOAD_RELAXED(&___COLLECTION(work->vm).has_reached_gc_hash_tables) == 0)
-              ___WORD_STORE_RELEASE(&___COLLECTION(work->vm).has_reached_gc_hash_tables, 1);
+            enqueue_reached_gc_hash_table(work, body);
             if (___EXPECT_FALSE(
                   ___COLLECTION(work->vm).is_minor &&
                   ___WORD_LOAD_RELAXED(&work->vm->mem.major_phase_) == ___GC_MAJOR_MARKING &&
@@ -354,10 +386,7 @@ ___HIDDEN void scan_mature_object
 
           if (work->census == 0)
             {
-              body[0] = reached_gc_hash_tables;
-              reached_gc_hash_tables = ___CAST(___WORD, body);
-              if (___WORD_LOAD_RELAXED(&___COLLECTION(work->vm).has_reached_gc_hash_tables) == 0)
-                ___WORD_STORE_RELEASE(&___COLLECTION(work->vm).has_reached_gc_hash_tables, 1);
+              enqueue_reached_gc_hash_table(work, body);
               if (___EXPECT_FALSE(
                     ___COLLECTION(work->vm).is_minor &&
                     ___WORD_LOAD_RELAXED(&work->vm->mem.major_phase_) == ___GC_MAJOR_MARKING &&

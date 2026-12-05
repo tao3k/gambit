@@ -290,6 +290,12 @@
 #define nonexecutable_wills     ___PSTATE_MEM(nonexecutable_wills_)
 #define executable_wills        ___PSTATE_MEM(executable_wills_)
 #define reached_gc_hash_tables  work->reached_gc_hash_tables_
+/* Non-zero special-tagged sentinel terminating per-worker intrusive
+ * reached_gc_hash_tables lists. Strictly distinct from idle
+ * body[___GCHASHTABLE_NEXT] == ___FIX(0) AND from every word-aligned body*
+ * (even when ___TB == 3 makes ___FIX(1) == 8), so atomic CAS(0 -> head)
+ * prevents duplicate enqueue even for the tail table. */
+#define ___GCHASHTABLE_LIST_END ___FAL
 #define words_prev_msections    ___PSTATE_MEM(words_prev_msections_)
 #define stack_fudge_used        ___PSTATE_MEM(stack_fudge_used_)
 #define heap_fudge_used         ___PSTATE_MEM(heap_fudge_used_)

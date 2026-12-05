@@ -2291,16 +2291,6 @@ ___HIDDEN void scan_mature_card_list_with_state
   *last_scanned_end_p = last_scanned_end;
 }
 
-___HIDDEN void scan_mature_card_list
-   (___collector_worker *work,
-    ___msection *sec,
-    const unsigned int *cards,
-    int ncards)
-{
-  ___WORD *last_scanned_end = 0;
-  scan_mature_card_list_with_state(work, sec, cards, ncards, &last_scanned_end);
-}
-
 #ifndef ___USE_HANDLES
 static inline void scan_mature_still_card_strip
    (___collector_worker *work,
@@ -2387,6 +2377,7 @@ static inline void scan_mature_section_overflow_cards
   unsigned int w_lo = half_card_lo / ___WORD_WIDTH;
   unsigned int w_hi = (half_card_hi + ___WORD_WIDTH - 1) / ___WORD_WIDTH;
   unsigned int cards[64];
+  ___WORD *last_scanned_end = 0;
   int ncards = 0;
   unsigned int wi;
   for (wi = w_lo; wi < w_hi; wi++)
@@ -2407,13 +2398,16 @@ static inline void scan_mature_section_overflow_cards
           cards[ncards++] = wi * ___WORD_WIDTH + bit;
           if (ncards == 64)
             {
-              scan_mature_card_list(work, sec, cards, ncards);
+              /* Carry last_scanned_end across 64-card chunks so multi-card
+               * non-clipped mature objects (___sWEAK GC hash tables, wills,
+               * frames) straddling cards[63]/cards[64] are scanned once. */
+              scan_mature_card_list_with_state(work, sec, cards, ncards, &last_scanned_end);
               ncards = 0;
             }
         }
     }
   if (ncards > 0)
-    scan_mature_card_list(work, sec, cards, ncards);
+    scan_mature_card_list_with_state(work, sec, cards, ncards, &last_scanned_end);
 }
 
 ___HIDDEN void scan_remembered_set(___collector_worker *work)

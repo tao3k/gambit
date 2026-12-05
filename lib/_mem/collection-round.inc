@@ -295,7 +295,7 @@ ___UWORD rc_epoch;)
 
   init_worker_round_cache(work);
 
-  reached_gc_hash_tables = 0;
+  reached_gc_hash_tables = ___GCHASHTABLE_LIST_END;
 
   traverse_weak_refs = 0; /* don't traverse weak references in this phase */
 
