@@ -1,0 +1,2047 @@
+/* File: "conc_primitives.h" */
+
+/* Shared C23 concurrency primitives for Gambit SMP runtime and formal
+ * bounded model checking. When compiled inside the Gambit runtime, this
+ * header adapts directly to Gambit's atomic, futex, and CPU-relax hooks.
+ * When compiled standalone with -D___CONC_STANDALONE_MODEL, callers supply
+ * those hooks so bounded model checkers verify the exact production C logic. */
+
+#ifndef ___CONC_PRIMITIVES_H
+#define ___CONC_PRIMITIVES_H
+
+#include <stdint.h>
+
+#ifndef ___CONC_STANDALONE_MODEL
+#  define ___CONC_VOLATILE ___VOLATILE
+#  define ___CONC_LIKELY(x) __builtin_expect(!!(x), 1)
+#  define ___CONC_UNLIKELY(x) __builtin_expect(!!(x), 0)
+#  define ___CONC_CPU_RELAX() ___CPU_RELAX()
+#  define ___CONC_FUTEX_WAIT_U32(addr, expected) ___gc_futex_wait_u32((addr), (expected))
+#  define ___CONC_FUTEX_WAKE_ONE_U32(addr) ___gc_futex_wake_one_u32((addr))
+#  define ___CONC_FUTEX_WAKE_ALL_U32(addr) ___gc_futex_wake_all_u32((addr))
+#  define ___CONC_U32_LOAD_RELAXED(p) __atomic_load_n((p), __ATOMIC_RELAXED)
+#  define ___CONC_U32_LOAD_ACQUIRE(p) __atomic_load_n((p), __ATOMIC_ACQUIRE)
+#  define ___CONC_U32_STORE_RELEASE(p, v) __atomic_store_n((p), (v), __ATOMIC_RELEASE)
+#  define ___CONC_U32_XCHG_RELEASE(p, v) __atomic_exchange_n((p), (v), __ATOMIC_RELEASE)
+#  define ___CONC_U32_CAS_ACQ(p, exp_p, des) \
+     __atomic_compare_exchange_n((p), (exp_p), (des), 0, __ATOMIC_ACQUIRE, __ATOMIC_RELAXED)
+#  define ___CONC_U32_CAS_RELAXED(p, exp_p, des) \
+     __atomic_compare_exchange_n((p), (exp_p), (des), 0, __ATOMIC_RELAXED, __ATOMIC_RELAXED)
+#  define ___CONC_U32_FETCH_ADD_SEQ_CST(p, v) __atomic_fetch_add((p), (v), __ATOMIC_SEQ_CST)
+#  define ___CONC_U32_FETCH_SUB_SEQ_CST(p, v) __atomic_fetch_sub((p), (v), __ATOMIC_SEQ_CST)
+#  ifndef ___CONC_MUTEX_SPIN_LIMIT
+#    define ___CONC_MUTEX_SPIN_LIMIT 128u
+#  endif
+#  ifndef ___CONC_COND_SPIN_LIMIT
+#    define ___CONC_COND_SPIN_LIMIT 64u
+#  endif
+#endif
+
+#if !defined(___CONC_STANDALONE_MODEL) && (defined(__GNUC__) || defined(__clang__))
+#  define ___CONC_ALWAYS_INLINE static inline __attribute__((always_inline))
+#else
+#  define ___CONC_ALWAYS_INLINE static inline
+#endif
+
+/* ---------------------------------------------------------------------------
+ * 1. 3-State Futex Mutex (0 = unlocked, 1 = locked uncontended, 2 = contended)
+ *    and Generation + Bit-0 Waiter-Bit Futex Condition Variable.
+ * --------------------------------------------------------------------------- */
+
+#if defined(___CONC_STANDALONE_MODEL) || \
+    (defined(___LIFECYCLE_H) && \
+     defined(__ATOMIC_ACQ_REL) && defined(__ATOMIC_ACQUIRE) && defined(__ATOMIC_RELEASE))
+
+static inline void ___conc_futex_mutex_lock(___CONC_VOLATILE uint32_t *state)
+{
+  uint32_t c = 0u;
+  if (___CONC_LIKELY(___CONC_U32_CAS_ACQ(state, &c, 1u)))
+    return;
+  for (;;)
+    {
+      unsigned int spins = 0u;
+      while (___CONC_U32_LOAD_RELAXED(state) != 0u &&
+             spins < ___CONC_MUTEX_SPIN_LIMIT)
+        {
+          ___CONC_CPU_RELAX();
+          spins++;
+        }
+      c = 0u;
+      if (___CONC_U32_CAS_ACQ(state, &c, 2u))
+        return;
+      if (c == 1u)
+        {
+          if (!___CONC_U32_CAS_RELAXED(state, &c, 2u))
+            continue;
+        }
+      ___CONC_FUTEX_WAIT_U32(state, 2u);
+    }
+}
+
+static inline void ___conc_futex_mutex_unlock(___CONC_VOLATILE uint32_t *state)
+{
+  if (___CONC_UNLIKELY(___CONC_U32_XCHG_RELEASE(state, 0u) == 2u))
+    ___CONC_FUTEX_WAKE_ONE_U32(state);
+}
+
+/* Generation + waiter-bit OS-futex condition variable paired with
+ * ___conc_futex_mutex. Bit 0 records whether at least one waiter is parked
+ * on the current generation; bits 31..1 hold the monotonic generation counter.
+ * Broadcasters bump under the mutex and issue wake_all strictly after
+ * unlocking to avoid mutex-held thundering herds. */
+
+static inline void ___conc_futex_cond_wait(___CONC_VOLATILE uint32_t *cv_seq,
+                                           ___CONC_VOLATILE uint32_t *mtx_state)
+{
+  uint32_t seq = ___CONC_U32_LOAD_RELAXED(cv_seq);
+  uint32_t wait_val = seq | 1u;
+  if ((seq & 1u) == 0u)
+    ___CONC_U32_STORE_RELEASE(cv_seq, wait_val);
+  ___conc_futex_mutex_unlock(mtx_state);
+  {
+    unsigned int spins = 0u;
+    while (___CONC_U32_LOAD_ACQUIRE(cv_seq) == wait_val &&
+           spins < ___CONC_COND_SPIN_LIMIT)
+      {
+        ___CONC_CPU_RELAX();
+        spins++;
+      }
+    if (___CONC_U32_LOAD_ACQUIRE(cv_seq) == wait_val)
+      ___CONC_FUTEX_WAIT_U32(cv_seq, wait_val);
+  }
+  ___conc_futex_mutex_lock(mtx_state);
+}
+
+static inline uint32_t ___conc_futex_cond_bump_locked(___CONC_VOLATILE uint32_t *cv_seq)
+{
+  uint32_t cur = ___CONC_U32_LOAD_RELAXED(cv_seq);
+  uint32_t next = (cur + 2u) & ~1u;
+  ___CONC_U32_STORE_RELEASE(cv_seq, next);
+  return cur;
+}
+
+static inline void ___conc_futex_cond_wake_all_unlocked(___CONC_VOLATILE uint32_t *cv_seq,
+                                                        uint32_t prev_seq)
+{
+  if (prev_seq & 1u)
+    ___CONC_FUTEX_WAKE_ALL_U32(cv_seq);
+}
+
+#endif
+
+/* ---------------------------------------------------------------------------
+ * 2. Adaptive Empty-Runqueue Peer-Steal Selection & Relax-Budget Shaping
+ * --------------------------------------------------------------------------- */
+
+typedef enum ___conc_yield_kind_enum {
+  ___CONC_YIELD_RELAX = 0,
+  ___CONC_YIELD_OS_HINT = 1,
+  ___CONC_YIELD_STEAL_LO = 2,
+  ___CONC_YIELD_STEAL_HI = 3
+} ___conc_yield_kind;
+
+typedef struct ___conc_yield_decision_struct {
+  ___conc_yield_kind kind;
+  int64_t target;         /* victim id (>= 0) for STEAL_LO, encoded hi offset (< 0) for STEAL_HI */
+  unsigned int relax_n;   /* CPU_RELAX iterations in [1..16] when kind == RELAX */
+  unsigned int next_streak;
+} ___conc_yield_decision;
+
+static inline unsigned int ___conc_ctz_u64(uint64_t bits)
+{
+#if (defined(__GNUC__) || defined(__clang__)) && !defined(___CONC_STANDALONE_MODEL)
+  return (unsigned int)__builtin_ctzll((unsigned long long)bits);
+#else
+  unsigned int bit = 0u;
+  if ((bits & UINT64_C(0xffffffff)) == 0u) { bit += 32u; bits >>= 32u; }
+  if ((bits & UINT64_C(0x0000ffff)) == 0u) { bit += 16u; bits >>= 16u; }
+  if ((bits & UINT64_C(0x000000ff)) == 0u) { bit += 8u;  bits >>= 8u;  }
+  if ((bits & UINT64_C(0x0000000f)) == 0u) { bit += 4u;  bits >>= 4u;  }
+  if ((bits & UINT64_C(0x00000003)) == 0u) { bit += 2u;  bits >>= 2u;  }
+  if ((bits & UINT64_C(0x00000001)) == 0u) { bit += 1u; }
+  return bit;
+#endif
+}
+
+/* Capped 3-tier empty-yield relax budget (max 4): on Apple Silicon / ARM64
+ * each ISB flushes the fetch/ROB pipeline (~40-60 cycles), so capping at 4
+ * avoids multi-hundred-cycle stalls before peer/work rechecks while keeping
+ * OS-hint cadence controlled by `thr`. */
+static inline unsigned int ___conc_yield_relax_iters(unsigned int streak)
+{
+  if (streak < 8u) return 1u;
+  if (streak < 24u) return 2u;
+  return 4u;
+}
+
+/* Compute next empty-runqueue yield action given:
+ *   streak      : already-incremented empty-yield streak (>= 1)
+ *   thr         : OS-hint yield threshold (>= 1)
+ *   np          : active VM processor count (>= 1)
+ *   sid         : caller processor id (0 <= sid < np)
+ *   word_width  : bit width of runq_nonempty_mask_ (32 or 64)
+ *   runq_mask   : low-bank nonempty peer bitmap
+ *   runq_hi     : count of nonempty peers with id >= word_width */
+static inline ___conc_yield_decision ___conc_yield_decide(
+    unsigned int streak,
+    unsigned int thr,
+    int64_t np,
+    int64_t sid,
+    unsigned int word_width,
+    uint64_t runq_mask,
+    int64_t runq_hi)
+{
+  ___conc_yield_decision d;
+  d.kind = ___CONC_YIELD_RELAX;
+  d.target = 0;
+  d.relax_n = 0u;
+  d.next_streak = streak;
+
+  if (np > 1 && (streak == 1u || (streak & 7u) == 0u))
+    {
+      uint64_t valid;
+      uint64_t peers;
+      if (word_width >= 64u)
+        {
+          valid = (np >= 64) ? ~UINT64_C(0) : ((UINT64_C(1) << (unsigned int)np) - UINT64_C(1));
+        }
+      else
+        {
+          uint64_t full = (UINT64_C(1) << word_width) - UINT64_C(1);
+          valid = (np >= (int64_t)word_width) ? full : ((UINT64_C(1) << (unsigned int)np) - UINT64_C(1));
+        }
+      peers = runq_mask & valid;
+      if (sid >= 0 && sid < (int64_t)word_width)
+        peers &= ~(UINT64_C(1) << (unsigned int)sid);
+
+      if (peers != 0u)
+        {
+          int64_t lo_n = (np < (int64_t)word_width) ? np : (int64_t)word_width;
+          uint64_t sid_u = (sid >= 0) ? (uint64_t)sid : UINT64_C(0);
+          unsigned int rot = (unsigned int)((sid_u + UINT64_C(1) + (uint64_t)(streak >> 2u)) % (uint64_t)lo_n);
+          uint64_t hi_bits = (rot < 64u) ? (peers >> rot) : 0u;
+          uint64_t bits = (hi_bits != 0u) ? hi_bits : peers;
+          int64_t off = (hi_bits != 0u) ? (int64_t)rot : 0;
+          unsigned int bit = ___conc_ctz_u64(bits);
+          if (streak >= thr)
+            d.next_streak = 0u;
+          d.kind = ___CONC_YIELD_STEAL_LO;
+          d.target = off + (int64_t)bit;
+          return d;
+        }
+      else if (np > (int64_t)word_width && runq_hi > 0)
+        {
+          if (streak >= thr)
+            d.next_streak = 0u;
+          d.kind = ___CONC_YIELD_STEAL_HI;
+          d.target = -1 - (int64_t)((streak >> 2u) & 0x3fffu);
+          return d;
+        }
+    }
+
+  if (streak >= thr)
+    {
+      d.kind = ___CONC_YIELD_OS_HINT;
+      d.next_streak = 0u;
+    }
+  else
+    {
+      d.kind = ___CONC_YIELD_RELAX;
+      d.relax_n = ___conc_yield_relax_iters(streak);
+    }
+  return d;
+}
+
+/* ---------------------------------------------------------------------------
+ * 3. O(1) Unsigned 64-Bit Base-10 Length & Direct-to-String Decimal Formatter
+ * --------------------------------------------------------------------------- */
+
+static inline unsigned int ___conc_clz_u64(uint64_t bits)
+{
+#if (defined(__GNUC__) || defined(__clang__)) && !defined(___CONC_STANDALONE_MODEL)
+  return (unsigned int)__builtin_clzll((unsigned long long)bits);
+#else
+  unsigned int n = 0u;
+  if ((bits & UINT64_C(0xffffffff00000000)) == 0u) { n += 32u; bits <<= 32u; }
+  if ((bits & UINT64_C(0xffff000000000000)) == 0u) { n += 16u; bits <<= 16u; }
+  if ((bits & UINT64_C(0xff00000000000000)) == 0u) { n += 8u;  bits <<= 8u;  }
+  if ((bits & UINT64_C(0xf000000000000000)) == 0u) { n += 4u;  bits <<= 4u;  }
+  if ((bits & UINT64_C(0xc000000000000000)) == 0u) { n += 2u;  bits <<= 2u;  }
+  if ((bits & UINT64_C(0x8000000000000000)) == 0u) { n += 1u; }
+  return n;
+#endif
+}
+
+static inline uint64_t ___conc_i64_abs_u64(int64_t x)
+{
+  return (x < 0)
+    ? ((uint64_t)(-(x + 1)) + UINT64_C(1))
+    : (uint64_t)x;
+}
+
+/* Exact decimal digit count in [1..20] for any uint64_t in O(1) without loops.
+ * Small values (< 10000) resolve via register compares with zero table load. */
+___CONC_ALWAYS_INLINE unsigned int ___conc_u64_digits10(uint64_t u)
+{
+  static const uint64_t pow10[20] = {
+    UINT64_C(0),
+    UINT64_C(10),
+    UINT64_C(100),
+    UINT64_C(1000),
+    UINT64_C(10000),
+    UINT64_C(100000),
+    UINT64_C(1000000),
+    UINT64_C(10000000),
+    UINT64_C(100000000),
+    UINT64_C(1000000000),
+    UINT64_C(10000000000),
+    UINT64_C(100000000000),
+    UINT64_C(1000000000000),
+    UINT64_C(10000000000000),
+    UINT64_C(100000000000000),
+    UINT64_C(1000000000000000),
+    UINT64_C(10000000000000000),
+    UINT64_C(100000000000000000),
+    UINT64_C(1000000000000000000),
+    UINT64_C(10000000000000000000)
+  };
+  if (___CONC_LIKELY(u < UINT64_C(10000)))
+    {
+      if (u < UINT64_C(100))
+        return (u < UINT64_C(10)) ? 1u : 2u;
+      return (u < UINT64_C(1000)) ? 3u : 4u;
+    }
+  {
+    unsigned int bit = 63u - ___conc_clz_u64(u | UINT64_C(1));
+    unsigned int t = ((bit + 1u) * 1233u) >> 12u;
+    return t + (unsigned int)(u >= pow10[t]);
+  }
+}
+
+static inline const uint8_t *___conc_dec_pairs_table(void)
+{
+  static const uint8_t pairs[200] = {
+    '0','0','0','1','0','2','0','3','0','4','0','5','0','6','0','7','0','8','0','9',
+    '1','0','1','1','1','2','1','3','1','4','1','5','1','6','1','7','1','8','1','9',
+    '2','0','2','1','2','2','2','3','2','4','2','5','2','6','2','7','2','8','2','9',
+    '3','0','3','1','3','2','3','3','3','4','3','5','3','6','3','7','3','8','3','9',
+    '4','0','4','1','4','2','4','3','4','4','4','5','4','6','4','7','4','8','4','9',
+    '5','0','5','1','5','2','5','3','5','4','5','5','5','6','5','7','5','8','5','9',
+    '6','0','6','1','6','2','6','3','6','4','6','5','6','6','6','7','6','8','6','9',
+    '7','0','7','1','7','2','7','3','7','4','7','5','7','6','7','7','7','8','7','9',
+    '8','0','8','1','8','2','8','3','8','4','8','5','8','6','8','7','8','8','8','9',
+    '9','0','9','1','9','2','9','3','9','4','9','5','9','6','9','7','9','8','9','9'
+  };
+  return pairs;
+}
+
+/* Pre-widened UTF-32 two-digit table enabling paired 32-bit (64-bit) loads and
+ * stores directly into Gambit UTF-32 string bodies without byte widening. */
+static inline const uint32_t (*___conc_dec_pairs_u32_table(void))[2]
+{
+  static const uint32_t pairs_u32[100][2] = {
+    {'0','0'},{'0','1'},{'0','2'},{'0','3'},{'0','4'},{'0','5'},{'0','6'},{'0','7'},{'0','8'},{'0','9'},
+    {'1','0'},{'1','1'},{'1','2'},{'1','3'},{'1','4'},{'1','5'},{'1','6'},{'1','7'},{'1','8'},{'1','9'},
+    {'2','0'},{'2','1'},{'2','2'},{'2','3'},{'2','4'},{'2','5'},{'2','6'},{'2','7'},{'2','8'},{'2','9'},
+    {'3','0'},{'3','1'},{'3','2'},{'3','3'},{'3','4'},{'3','5'},{'3','6'},{'3','7'},{'3','8'},{'3','9'},
+    {'4','0'},{'4','1'},{'4','2'},{'4','3'},{'4','4'},{'4','5'},{'4','6'},{'4','7'},{'4','8'},{'4','9'},
+    {'5','0'},{'5','1'},{'5','2'},{'5','3'},{'5','4'},{'5','5'},{'5','6'},{'5','7'},{'5','8'},{'5','9'},
+    {'6','0'},{'6','1'},{'6','2'},{'6','3'},{'6','4'},{'6','5'},{'6','6'},{'6','7'},{'6','8'},{'6','9'},
+    {'7','0'},{'7','1'},{'7','2'},{'7','3'},{'7','4'},{'7','5'},{'7','6'},{'7','7'},{'7','8'},{'7','9'},
+    {'8','0'},{'8','1'},{'8','2'},{'8','3'},{'8','4'},{'8','5'},{'8','6'},{'8','7'},{'8','8'},{'8','9'},
+    {'9','0'},{'9','1'},{'9','2'},{'9','3'},{'9','4'},{'9','5'},{'9','6'},{'9','7'},{'9','8'},{'9','9'}
+  };
+  return pairs_u32;
+}
+
+/* Exact division-free reciprocal u / 100 for all u < 10000 (exact up to 43698):
+ * eliminates 64-bit udiv latency on 3- and 4-digit decimal fixnum formatting. */
+___CONC_ALWAYS_INLINE uint32_t ___conc_u32_div100_fast(uint32_t u)
+{
+  return (u * 5243u) >> 19u;
+}
+
+/* Exact division-free reciprocal u / 10000 for all u < 100000000 (exact up to
+ * 301236061): splits 5..8-digit decimal values into two <10000 chunks without
+ * entering the 64-bit general division loop. */
+___CONC_ALWAYS_INLINE uint32_t ___conc_u32_div10000_fast(uint32_t u)
+{
+  return (uint32_t)(((uint64_t)u * UINT64_C(3518437209)) >> 45u);
+}
+
+/* Direct backwards base-10 formatting into destination string bodies (zero
+ * intermediate stack buffer and zero secondary copy loop). Precondition:
+ * len == ___conc_u64_digits10(u) + (sign_ch != 0u ? 1u : 0u). Returns 0u. */
+___CONC_ALWAYS_INLINE unsigned int ___conc_format_u64_dec_u32(
+    uint32_t *dst, unsigned int len, uint64_t u, uint32_t sign_ch)
+{
+  const uint32_t (*pairs)[2] = ___conc_dec_pairs_u32_table();
+  unsigned int pos = len;
+  if (___CONC_LIKELY(u < UINT64_C(10000)))
+    {
+      uint32_t v = (uint32_t)u;
+      if (v >= 100u)
+        {
+          uint32_t q = ___conc_u32_div100_fast(v);
+          uint32_t r = v - q * 100u;
+          pos -= 2u;
+          dst[pos] = pairs[r][0];
+          dst[pos + 1u] = pairs[r][1];
+          v = q;
+        }
+      if (v >= 10u)
+        {
+          pos -= 2u;
+          dst[pos] = pairs[v][0];
+          dst[pos + 1u] = pairs[v][1];
+        }
+      else
+        dst[--pos] = (uint32_t)('0' + v);
+      if (sign_ch != 0u)
+        dst[--pos] = sign_ch;
+      return pos;
+    }
+  if (___CONC_LIKELY(u < UINT64_C(100000000)))
+    {
+      uint32_t v = (uint32_t)u;
+      uint32_t hi = ___conc_u32_div10000_fast(v);
+      uint32_t lo = v - hi * 10000u;
+      uint32_t lo_q = ___conc_u32_div100_fast(lo);
+      uint32_t lo_r = lo - lo_q * 100u;
+      pos -= 2u;
+      dst[pos] = pairs[lo_r][0];
+      dst[pos + 1u] = pairs[lo_r][1];
+      pos -= 2u;
+      dst[pos] = pairs[lo_q][0];
+      dst[pos + 1u] = pairs[lo_q][1];
+      if (hi >= 100u)
+        {
+          uint32_t q = ___conc_u32_div100_fast(hi);
+          uint32_t r = hi - q * 100u;
+          pos -= 2u;
+          dst[pos] = pairs[r][0];
+          dst[pos + 1u] = pairs[r][1];
+          hi = q;
+        }
+      if (hi >= 10u)
+        {
+          pos -= 2u;
+          dst[pos] = pairs[hi][0];
+          dst[pos + 1u] = pairs[hi][1];
+        }
+      else
+        dst[--pos] = (uint32_t)('0' + hi);
+      if (sign_ch != 0u)
+        dst[--pos] = sign_ch;
+      return pos;
+    }
+  while (u >= UINT64_C(100))
+    {
+      uint64_t q = u / UINT64_C(100);
+      unsigned int r = (unsigned int)(u - q * UINT64_C(100));
+      u = q;
+      pos -= 2u;
+      dst[pos] = pairs[r][0];
+      dst[pos + 1u] = pairs[r][1];
+    }
+  if (u >= UINT64_C(10))
+    {
+      unsigned int r = (unsigned int)u;
+      pos -= 2u;
+      dst[pos] = pairs[r][0];
+      dst[pos + 1u] = pairs[r][1];
+    }
+  else
+    dst[--pos] = (uint32_t)('0' + (unsigned int)u);
+  if (sign_ch != 0u)
+    dst[--pos] = sign_ch;
+  return pos;
+}
+
+___CONC_ALWAYS_INLINE unsigned int ___conc_format_u64_dec_u16(
+    uint16_t *dst, unsigned int len, uint64_t u, uint16_t sign_ch)
+{
+  const uint8_t *pairs = ___conc_dec_pairs_table();
+  unsigned int pos = len;
+  if (___CONC_LIKELY(u < UINT64_C(10000)))
+    {
+      uint32_t v = (uint32_t)u;
+      if (v >= 100u)
+        {
+          uint32_t q = ___conc_u32_div100_fast(v);
+          uint32_t r = v - q * 100u;
+          pos -= 2u;
+          dst[pos] = (uint16_t)pairs[r * 2u];
+          dst[pos + 1u] = (uint16_t)pairs[r * 2u + 1u];
+          v = q;
+        }
+      if (v >= 10u)
+        {
+          pos -= 2u;
+          dst[pos] = (uint16_t)pairs[v * 2u];
+          dst[pos + 1u] = (uint16_t)pairs[v * 2u + 1u];
+        }
+      else
+        dst[--pos] = (uint16_t)('0' + v);
+      if (sign_ch != 0u)
+        dst[--pos] = sign_ch;
+      return pos;
+    }
+  while (u >= UINT64_C(100))
+    {
+      uint64_t q = u / UINT64_C(100);
+      unsigned int r = (unsigned int)(u - q * UINT64_C(100));
+      u = q;
+      pos -= 2u;
+      dst[pos] = (uint16_t)pairs[r * 2u];
+      dst[pos + 1u] = (uint16_t)pairs[r * 2u + 1u];
+    }
+  if (u >= UINT64_C(10))
+    {
+      unsigned int r = (unsigned int)u;
+      pos -= 2u;
+      dst[pos] = (uint16_t)pairs[r * 2u];
+      dst[pos + 1u] = (uint16_t)pairs[r * 2u + 1u];
+    }
+  else
+    dst[--pos] = (uint16_t)('0' + (unsigned int)u);
+  if (sign_ch != 0u)
+    dst[--pos] = sign_ch;
+  return pos;
+}
+
+___CONC_ALWAYS_INLINE unsigned int ___conc_format_u64_dec_u8(
+    uint8_t *dst, unsigned int len, uint64_t u, uint8_t sign_ch)
+{
+  const uint8_t *pairs = ___conc_dec_pairs_table();
+  unsigned int pos = len;
+  if (___CONC_LIKELY(u < UINT64_C(10000)))
+    {
+      uint32_t v = (uint32_t)u;
+      if (v >= 100u)
+        {
+          uint32_t q = ___conc_u32_div100_fast(v);
+          uint32_t r = v - q * 100u;
+          pos -= 2u;
+          dst[pos] = pairs[r * 2u];
+          dst[pos + 1u] = pairs[r * 2u + 1u];
+          v = q;
+        }
+      if (v >= 10u)
+        {
+          pos -= 2u;
+          dst[pos] = pairs[v * 2u];
+          dst[pos + 1u] = pairs[v * 2u + 1u];
+        }
+      else
+        dst[--pos] = (uint8_t)('0' + v);
+      if (sign_ch != 0u)
+        dst[--pos] = sign_ch;
+      return pos;
+    }
+  while (u >= UINT64_C(100))
+    {
+      uint64_t q = u / UINT64_C(100);
+      unsigned int r = (unsigned int)(u - q * UINT64_C(100));
+      u = q;
+      pos -= 2u;
+      dst[pos] = pairs[r * 2u];
+      dst[pos + 1u] = pairs[r * 2u + 1u];
+    }
+  if (u >= UINT64_C(10))
+    {
+      unsigned int r = (unsigned int)u;
+      pos -= 2u;
+      dst[pos] = pairs[r * 2u];
+      dst[pos + 1u] = pairs[r * 2u + 1u];
+    }
+  else
+    dst[--pos] = (uint8_t)('0' + (unsigned int)u);
+  if (sign_ch != 0u)
+    dst[--pos] = sign_ch;
+  return pos;
+}
+
+/* ---------------------------------------------------------------------------
+ * 4. 16-Way Striped Lock-Free Queue Slot Bijection & Dequeue Decision Logic
+ * --------------------------------------------------------------------------- */
+
+#define ___CONC_LFQ_SEG_SLOTS    448
+#define ___CONC_LFQ_HEADER_SLOTS  48
+#define ___CONC_LFQ_STRIPES       16
+#define ___CONC_LFQ_STRIPE_LEN    28
+
+/* Bijection [0, 448) <-> [48, 496) separating any 16 consecutive tickets by
+ * at least 27 words (>= 216 B on 64-bit, exceeding 128 B cache lines). */
+static inline int64_t ___conc_lfq_phys_slot(int64_t idx)
+{
+  return (int64_t)___CONC_LFQ_HEADER_SLOTS
+       + ((idx & 15) * (int64_t)___CONC_LFQ_STRIPE_LEN)
+       + (idx >> 4);
+}
+
+typedef enum ___conc_lfq_deq_action_enum {
+  ___CONC_LFQ_DEQ_CLOSED_FAA = 0,
+  ___CONC_LFQ_DEQ_ADVANCE = 1,
+  ___CONC_LFQ_DEQ_EMPTY = 2,
+  ___CONC_LFQ_DEQ_SHALLOW_CAS = 3,
+  ___CONC_LFQ_DEQ_DEEP_FAA = 4
+} ___conc_lfq_deq_action;
+
+typedef struct ___conc_lfq_deq_decision_struct {
+  ___conc_lfq_deq_action action;
+  int64_t t_eff;
+  unsigned int cache_store;
+  int64_t cache_val;
+} ___conc_lfq_deq_decision;
+
+/* Consumer dequeue action selection with monotonic closed-segment tail-cache
+ * latch and shallow-CAS hysteresis (preventing FAA overshoot when depth <= 2). */
+static inline ___conc_lfq_deq_decision ___conc_lfq_deq_decide(
+    int64_t t0, int64_t h0, int64_t t_live)
+{
+  ___conc_lfq_deq_decision d;
+  d.t_eff = t0;
+  d.cache_store = 0u;
+  d.cache_val = t0;
+
+  if (t0 >= ___CONC_LFQ_SEG_SLOTS)
+    {
+      d.action = ___CONC_LFQ_DEQ_CLOSED_FAA;
+      d.t_eff = ___CONC_LFQ_SEG_SLOTS;
+      d.cache_val = ___CONC_LFQ_SEG_SLOTS;
+      return d;
+    }
+
+  if (h0 >= ___CONC_LFQ_SEG_SLOTS)
+    {
+      d.action = ___CONC_LFQ_DEQ_ADVANCE;
+      return d;
+    }
+
+  if (h0 + 2 >= t0)
+    {
+      if (t_live > t0)
+        {
+          if (t_live >= ___CONC_LFQ_SEG_SLOTS)
+            {
+              d.cache_store = 1u;
+              d.cache_val = ___CONC_LFQ_SEG_SLOTS;
+              d.t_eff = ___CONC_LFQ_SEG_SLOTS;
+            }
+          else
+            {
+              if (t_live >= t0 + 16 && (t_live - h0) >= 16)
+                {
+                  d.cache_store = 1u;
+                  d.cache_val = t_live;
+                }
+              d.t_eff = t_live;
+            }
+        }
+      if (h0 >= d.t_eff)
+        {
+          d.action = ___CONC_LFQ_DEQ_EMPTY;
+          return d;
+        }
+    }
+
+  if (d.t_eff > h0 && (d.t_eff - h0) <= 2)
+    d.action = ___CONC_LFQ_DEQ_SHALLOW_CAS;
+  else
+    d.action = ___CONC_LFQ_DEQ_DEEP_FAA;
+  return d;
+}
+
+/* ---------------------------------------------------------------------------
+ * 5. Keyword-Mask & Rest-Grant Admission + Half-Batch Work-Stealing Sizing
+ * --------------------------------------------------------------------------- */
+
+/* Full bitmask covering nb_key in [1..64] keyword parameters without shift UB. */
+static inline uint64_t ___conc_key_all_mask(unsigned int nb_key)
+{
+  if (nb_key == 0u)
+    return UINT64_C(0);
+  if (nb_key >= 64u)
+    return ~UINT64_C(0);
+  return (UINT64_C(1) << nb_key) - UINT64_C(1);
+}
+
+/* Cyclic next-keyword prediction index in [0..nb_key-1] for nb_key >= 1. */
+static inline unsigned int ___conc_key_next_hint(unsigned int j, unsigned int nb_key)
+{
+  return (j + 1u < nb_key) ? (j + 1u) : 0u;
+}
+
+/* Total nursery + frame word demand for building rest_pairs cons cells (3 words
+ * each on Gambit's boxed-pair layout) plus np parameter slots and extra_words. */
+static inline int64_t ___conc_rest_grant_words(
+    int64_t rest_pairs, int64_t np, int64_t extra_words)
+{
+  int64_t pairs_n = (rest_pairs > 0) ? rest_pairs : 0;
+  return pairs_n * 3 + np + extra_words;
+}
+
+/* Amortized-fence half-batch work-stealing count: min(max_n, max(1, avail/2))
+ * when avail > 0 and max_n > 0, else 0. */
+static inline int64_t ___conc_ws_steal_batch_count(int64_t avail, int64_t max_n)
+{
+  if (avail <= 0 || max_n <= 0)
+    return 0;
+  {
+    int64_t half = avail >> 1;
+    int64_t want = (half > 1) ? half : 1;
+    return (want < max_n) ? want : max_n;
+  }
+}
+
+/* Lossless packing of (nb_req_opt, dsssl_flag) for fast-to-slow handoff in
+ * handler_get_key_rest: nb_req_opt fits in 12 bits (0..4095) and dsssl_flag
+ * is normalized to 0 or 1. */
+static inline int64_t ___conc_rest_key_pack(int64_t nb_req_opt, int dsssl_flag)
+{
+  return ((int64_t)((uint64_t)nb_req_opt << 1u)) | (dsssl_flag ? 1 : 0);
+}
+
+static inline int64_t ___conc_rest_key_unpack_req(int64_t packed)
+{
+  return (int64_t)((uint64_t)packed >> 1u);
+}
+
+static inline int ___conc_rest_key_unpack_dsssl(int64_t packed)
+{
+  return (int)((uint64_t)packed & UINT64_C(1));
+}
+
+/* ---------------------------------------------------------------------------
+ * 6. Single-Word Dekker Work-Notification Futex Park/Wake Controller
+ *    Low 16 bits: parked_count (0..65535); High 16 bits: work_epoch (mod 2^16).
+ * --------------------------------------------------------------------------- */
+
+#if (defined(___CONC_STANDALONE_MODEL) && \
+     defined(___CONC_U32_FETCH_ADD_SEQ_CST) && \
+     defined(___CONC_U32_FETCH_SUB_SEQ_CST)) || \
+    (!defined(___CONC_STANDALONE_MODEL) && \
+     defined(___LIFECYCLE_H) && \
+     defined(__ATOMIC_SEQ_CST) && defined(__ATOMIC_ACQUIRE))
+
+static inline int ___conc_work_notify_one(___CONC_VOLATILE uint32_t *word)
+{
+  uint32_t old = ___CONC_U32_FETCH_ADD_SEQ_CST(word, 0x10000u);
+  if (___CONC_UNLIKELY((old & 0xffffu) != 0u))
+    {
+      ___CONC_FUTEX_WAKE_ONE_U32(word);
+      return 1;
+    }
+  return 0;
+}
+
+static inline int ___conc_work_notify_all(___CONC_VOLATILE uint32_t *word)
+{
+  uint32_t old = ___CONC_U32_FETCH_ADD_SEQ_CST(word, 0x10000u);
+  if (___CONC_UNLIKELY((old & 0xffffu) != 0u))
+    {
+      ___CONC_FUTEX_WAKE_ALL_U32(word);
+      return 1;
+    }
+  return 0;
+}
+
+static inline uint32_t ___conc_work_park_prepare(___CONC_VOLATILE uint32_t *word)
+{
+  return ___CONC_U32_FETCH_ADD_SEQ_CST(word, 1u) + 1u;
+}
+
+static inline void ___conc_work_park_cancel(___CONC_VOLATILE uint32_t *word)
+{
+  (void)___CONC_U32_FETCH_SUB_SEQ_CST(word, 1u);
+}
+
+static inline int ___conc_work_park_commit(
+    ___CONC_VOLATILE uint32_t *word,
+    uint32_t snap)
+{
+  uint32_t snap_epoch = snap >> 16;
+  uint32_t cur = ___CONC_U32_LOAD_ACQUIRE(word);
+  int waited = 0;
+  while ((cur >> 16) == snap_epoch)
+    {
+      ___CONC_FUTEX_WAIT_U32(word, cur);
+      waited = 1;
+      cur = ___CONC_U32_LOAD_ACQUIRE(word);
+    }
+  (void)___CONC_U32_FETCH_SUB_SEQ_CST(word, 1u);
+  return waited ? 0 : 1;
+}
+
+#endif
+
+/* ---------------------------------------------------------------------------
+ * 7. Fast-Path Movable Allocator Admission & Single-Word GC Census Helpers
+ *    Pure integer arithmetic shared by kernel allocators, GC census, and
+ *    formal models (zero shift UB, zero external calls).
+ * --------------------------------------------------------------------------- */
+
+/* Return exact movable allocation word count in [subtyped_body, msection_biggest]
+ * when a vector/string allocation qualifies for the zero-call nursery fast path,
+ * or 0 if it must take the slow path (negative/overflow count or still object). */
+static inline uint64_t ___conc_alloc_fast_words(
+    int64_t nb_elems,
+    uint64_t elem_size,
+    uint64_t word_size,
+    uint64_t subtyped_body,
+    int align64,
+    uint64_t max_bytes,
+    uint64_t msection_biggest)
+{
+  if (nb_elems < 0 || elem_size == 0u || word_size == 0u)
+    return 0u;
+  if ((uint64_t)nb_elems > max_bytes / elem_size)
+    return 0u;
+  uint64_t bytes = (uint64_t)nb_elems * elem_size;
+  uint64_t words = ((bytes + (word_size - 1u)) / word_size) + subtyped_body;
+  if (word_size == 4u && align64)
+    words++;
+  if (words > msection_biggest)
+    return 0u;
+  return words;
+}
+
+/* Compute exact 2-bit-per-word occupancy mask for a single-word census span
+ * starting at slot `off` (0 <= off < spw) with `1 <= span <= spw - off`
+ * (spw = 32 on 64-bit, 16 on 32-bit), avoiding shift-width UB when span == spw. */
+static inline uint64_t ___conc_census_single_word_mask(
+    unsigned int off,
+    uint64_t span,
+    unsigned int spw)
+{
+  if (span >= (uint64_t)spw)
+    return ~UINT64_C(0);
+  unsigned int shift = 2u * off;
+  return ((UINT64_C(1) << (unsigned int)(2u * span)) - UINT64_C(1)) << shift;
+}
+
+/* Compute exact 2-bit-per-word occupancy pattern for a single-word census span:
+ * slot `off` receives `head_val` (2 = frame, 3 = object), trailing `span - 1`
+ * interior slots receive `1` (occupied body word). */
+static inline uint64_t ___conc_census_single_word_pat(
+    unsigned int off,
+    uint64_t span,
+    unsigned int spw,
+    uint64_t head_val)
+{
+  const uint64_t ones = (~UINT64_C(0)) / UINT64_C(3);
+  uint64_t mask = ___conc_census_single_word_mask(off, span, spw);
+  unsigned int shift = 2u * off;
+  return ((ones & mask) & ~(UINT64_C(3) << shift)) | ((head_val & UINT64_C(3)) << shift);
+}
+
+/* Overflow-safe non-negative counter addition bounded by `max_fix`. */
+static inline int ___conc_census_checked_add_u64(
+    int64_t *sum,
+    int64_t value,
+    int64_t max_fix)
+{
+  if (value < 0 || *sum > max_fix - value)
+    return 0;
+  *sum += value;
+  return 1;
+}
+
+/* ---------------------------------------------------------------------------
+ * 8. Pure-Leaf Concurrent Deferred-Barrier Predicates, RBTree Fast-Path
+ *    Classifier, & Bounded Fixnum Arithmetic Right-Shift Helpers
+ *    Shared by concurrent.scm, _thread rbtree, _num bitwise, and CBMC PSO.
+ * --------------------------------------------------------------------------- */
+
+/* Exact inline generational write-barrier slow-path filter: returns 1 iff
+ * `slot_addr` lies outside the processor-private nursery, last-marked card,
+ * and cached young-object range (requiring the cold generational WB). */
+static inline int ___conc_wb_slow_needed(
+    uintptr_t slot_addr,
+    uintptr_t heap_lo,
+    uintptr_t heap_hi,
+    uintptr_t last_card_lo,
+    uintptr_t card_bytes,
+    uintptr_t young_lo,
+    uintptr_t young_span)
+{
+  return ((slot_addr - heap_lo) >= (heap_hi - heap_lo) &&
+          (slot_addr - last_card_lo) >= card_bytes &&
+          (slot_addr - young_lo) >= young_span) ? 1 : 0;
+}
+
+/* Exact SATB shade guard for overwritten/consumed references on pure-leaf
+ * concurrent operations (0 on normal mutator execution, 1 iff concurrent
+ * major marking is active and the reference is heap-allocated). */
+static inline int ___conc_satb_shade_needed(int satb_active, int val_mem_allocated)
+{
+  return (satb_active != 0 && val_mem_allocated != 0) ? 1 : 0;
+}
+
+/* Exact Chase-Lev single-peer retry eligibility predicate after a failed
+ * steal CAS: returns 1 iff exactly one peer raced ahead (prev_t - t_raw ==
+ * fix_one) and >= 2 items remain (b_raw - prev_t > fix_one), else 0 for
+ * immediate empty/thin/storm exit. */
+static inline int ___conc_ws_steal_retry_eligible(
+    int64_t prev_t,
+    int64_t t_raw,
+    int64_t b_raw,
+    int64_t fix_one)
+{
+  return ((prev_t - t_raw) == fix_one &&
+          prev_t < b_raw &&
+          (b_raw - prev_t) > fix_one) ? 1 : 0;
+}
+
+/* Exact RBTree empty-insert (bit 0) and singleton-remove (bit 1) fast-path
+ * classifier used to outline multi-node rebalance/FP comparison hosts. */
+static inline unsigned int ___conc_rbtree_fast_kind(
+    uint64_t root_id,
+    uint64_t rbtree_id,
+    uint64_t parent_id,
+    uint64_t left_id,
+    uint64_t right_id)
+{
+  unsigned int mask = 0u;
+  if (root_id == rbtree_id)
+    mask |= 1u;
+  if (parent_id == rbtree_id && left_id == rbtree_id && right_id == rbtree_id)
+    mask |= 2u;
+  return mask;
+}
+
+/* Exact Scheme arithmetic right-shift semantics on signed fixnums for
+ * non-negative right-shift amount `shift` and bit width `fx_width`. */
+static inline int64_t ___conc_fx_ash_right(
+    int64_t x,
+    uint32_t shift,
+    uint32_t fx_width)
+{
+  if (shift == 0u)
+    return x;
+  if (shift < fx_width)
+    return x >> shift;
+  return (x < 0) ? -1 : 0;
+}
+
+/* ---------------------------------------------------------------------------
+ * 9. Pure-Leaf Concurrent-Table Admission, Public Vector-Constructor Fast-Path
+ *    Guard, Public Mutex Fast-Route Classifier, & Anonymous Mailbox Unlock
+ *    Shared by concurrent.scm, _std/_thread fast/slow splits, and CBMC PSO.
+ * --------------------------------------------------------------------------- */
+
+/* Exact fast-path eligibility for single-pass nursery-bump concurrent-table
+ * updates: admits iff concurrent SATB marking is inactive, replacement bucket
+ * length is positive and does not exceed `max_fast_len`, and the local nursery
+ * has at least `need_bytes` contiguous free bytes. */
+static inline int ___conc_ct_set_fast_eligible(
+    int satb_active,
+    int64_t new_len,
+    uint64_t hp_avail_bytes,
+    uint64_t need_bytes,
+    int64_t max_fast_len)
+{
+  return (satb_active == 0 &&
+          new_len > 0 &&
+          new_len <= max_fast_len &&
+          hp_avail_bytes >= need_bytes) ? 1 : 0;
+}
+
+/* Exact fast-path guard for public make-*vector / make-string constructors:
+ * admits iff `k` is a non-negative fixnum and either `fill` is absent (default
+ * fill) or `fill` satisfies the type's fast-path element predicate. */
+static inline int ___conc_vec_make_fast_valid(
+    int k_is_fixnum,
+    int64_t k_val,
+    int fill_absent,
+    int fill_elem_ok)
+{
+  return (k_is_fixnum != 0 &&
+          k_val >= 0 &&
+          (fill_absent != 0 || fill_elem_ok != 0)) ? 1 : 0;
+}
+
+/* Exact 1-argument fast-route guard for public mutex-lock! / mutex-unlock!:
+ * admits the uncontended 1-argument fast path iff arg1 is a mutex and the
+ * first optional argument (timeout or condvar) is absent. */
+static inline int ___conc_mutex_public_fast_route(
+    int is_mutex,
+    int opt1_absent)
+{
+  return (is_mutex != 0 && opt1_absent != 0) ? 1 : 0;
+}
+
+/* Exact unlock-path classifier for anonymously locked mailbox mutexes:
+ *   0 = fast anonymous unlock (no waiter, non-thread owner)
+ *   1 = waiter out-of-line handoff (at least one blocked thread)
+ *   2 = defensive thread-owner slow fallback (invariant violation guard) */
+static inline unsigned int ___conc_mailbox_unlock_kind(
+    int has_waiter,
+    int is_thread_owner)
+{
+  if (has_waiter != 0)
+    return 1u;
+  if (is_thread_owner != 0)
+    return 2u;
+  return 0u;
+}
+
+/* ---------------------------------------------------------------------------
+ * 10. Multi-Card Still Write-Barrier Already-Dirty Filter, Bounded List-Length
+ *     Fast Route, & Contended Anonymous Mutex-Unlock Handoff Classifier
+ *     Shared by concurrent.scm, _mem/generational.inc, list.scm, _thread, CBMC.
+ * --------------------------------------------------------------------------- */
+
+#define ___CONC_STILL_LENGTH        2
+#define ___CONC_STILL_DIRTY         4
+#define ___CONC_STILL_BODY          6
+#define ___CONC_STILL_FLAG_DIRTY    UINT64_C(1)
+#define ___CONC_STILL_FLAG_YOUNG    UINT64_C(2)
+#define ___CONC_STILL_FLAG_CARD_MAP UINT64_C(32)
+
+/* Exact bijective trailing card-bitmap word count for pointer-array still
+ * objects: given L = base[___STILL_LENGTH] - ___STILL_BODY = orig_payload + b
+ * and K = ___GC_CARD_WORDS * ___WORD_WIDTH, returns b = (L + K - 1) / (K + 1). */
+___CONC_ALWAYS_INLINE uint64_t ___conc_still_card_bitmap_words(
+    uint64_t still_len_minus_body,
+    uint64_t cards_per_word_span)
+{
+  if (cards_per_word_span == UINT64_C(0))
+    return UINT64_C(0);
+  return (still_len_minus_body + cards_per_word_span - UINT64_C(1)) /
+         (cards_per_word_span + UINT64_C(1));
+}
+
+/* Exact already-dirty still-object write-barrier fast-exit predicate:
+ * returns 1 iff this processor has already latched both local young & still
+ * escape flags and either the still object is young, or it is already marked
+ * dirty and (lacks a card map or its target card bit is already set).
+ * Never mutates wb_young_lo_ / wb_young_span_, preserving full SATB isolation. */
+___CONC_ALWAYS_INLINE int ___conc_still_wb_already_dirty(
+    int local_young_esc,
+    int local_still_esc,
+    uint64_t still_flags,
+    uint64_t card_word,
+    unsigned int card_bit_idx)
+{
+  if (local_young_esc == 0 || local_still_esc == 0)
+    return 0;
+  if ((still_flags & ___CONC_STILL_FLAG_YOUNG) != UINT64_C(0))
+    return 1;
+  if ((still_flags & ___CONC_STILL_FLAG_DIRTY) == UINT64_C(0))
+    return 0;
+  if ((still_flags & ___CONC_STILL_FLAG_CARD_MAP) == UINT64_C(0))
+    return 1;
+  if (card_bit_idx >= 64u)
+    return 0;
+  return ((card_word >> card_bit_idx) & UINT64_C(1)) != UINT64_C(0) ? 1 : 0;
+}
+
+/* Bounded fast-path admission for list length: returns 1 iff the inline
+ * pointer-chasing scan reached the empty list (`is_null != 0`) within
+ * `max_steps`, else 0 to delegate long/improper/promise/cyclic lists to the
+ * interruptible checked slow host. */
+___CONC_ALWAYS_INLINE int ___conc_list_len_fast_route(
+    int is_null,
+    int64_t steps,
+    int64_t max_steps)
+{
+  return (is_null != 0 && steps >= 0 && steps <= max_steps) ? 1 : 0;
+}
+
+/* Contended mutex-unlock waiter handoff classifier:
+ *   0 = fast anonymous non-timed handoff (no new_owner, no cur_owner, not in toq)
+ *   1 = general handoff (thread owner, explicit new_owner, or timeout-queue waiter) */
+___CONC_ALWAYS_INLINE unsigned int ___conc_mutex_unlock_handoff_kind(
+    int has_new_owner,
+    int has_cur_owner,
+    int in_toq)
+{
+  return (has_new_owner == 0 && has_cur_owner == 0 && in_toq == 0) ? 0u : 1u;
+}
+
+/* ---------------------------------------------------------------------------
+ * 11. Pre-Push Rest/Key Leaf-Host Stack Guard, Single-Spinlock Mailbox Fast
+ *     Classifiers, Adaptive Non-Oversubscribed OS-Hint Escalation, & Hop-0
+ *     Work-Stealing Classifier
+ *     Shared by _setup/rest-fast-hosts.inc, _thread/smp-{mailbox,thread-ops},
+ *     and direct-include CBMC PSO models.
+ * --------------------------------------------------------------------------- */
+
+/* Exact pre-push stack slot demand for direct leaf rest/key hosts: computes
+ * min(max(na, 0), max(max_arg_regs, 0)) + max(post_slots, 0) so bounds can be
+ * verified before mutating `ctx->fp` or `ctx->r[]`, preserving zero-mutation
+ * slow-path delegation on any failure. */
+___CONC_ALWAYS_INLINE int64_t ___conc_rest_prepush_slots(
+    int64_t na,
+    int64_t max_arg_regs,
+    int64_t post_slots)
+{
+  int64_t clamped_na = (na > 0) ? na : 0;
+  int64_t clamped_regs = (max_arg_regs > 0) ? max_arg_regs : 0;
+  int64_t pushed = (clamped_na <= clamped_regs) ? clamped_na : clamped_regs;
+  int64_t extra = (post_slots > 0) ? post_slots : 0;
+  return pushed + extra;
+}
+
+/* Single-spinlock linearizable mailbox-send classifier:
+ *   0 = fast single-lock FIFO link + void return (no condvar waiter)
+ *   1 = fast single-lock FIFO link + tail-call condvar signal (waiter present)
+ *   2 = slow fallback (uninitialized mailbox, lock contention, active owner,
+ *       or queued mutex waiter) */
+___CONC_ALWAYS_INLINE unsigned int ___conc_mailbox_send_fast_kind(
+    int has_mb,
+    int trylock_ok,
+    int owner_not_abandoned,
+    int btq_empty,
+    int need_signal)
+{
+  if (has_mb == 0 || trylock_ok == 0 || owner_not_abandoned == 0 || btq_empty == 0)
+    return 2u;
+  return (need_signal != 0) ? 1u : 0u;
+}
+
+/* Single-spinlock linearizable mailbox-receive classifier:
+ *   0 = fast single-lock FIFO pop + direct return (non-empty mailbox)
+ *   1 = fast empty handoff (claim logical ownership & tail-call wait loop)
+ *   2 = slow fallback (uninitialized mailbox, lock contention, active owner,
+ *       or queued mutex waiter) */
+___CONC_ALWAYS_INLINE unsigned int ___conc_mailbox_recv_fast_kind(
+    int has_mb,
+    int trylock_ok,
+    int owner_not_abandoned,
+    int btq_empty,
+    int has_elem)
+{
+  if (has_mb == 0 || trylock_ok == 0 || owner_not_abandoned == 0 || btq_empty == 0)
+    return 2u;
+  return (has_elem != 0) ? 0u : 1u;
+}
+
+/* Adaptive OS-scheduler yield escalation for outlined ##thread-yield-os-hint!:
+ * returns 1 to invoke the OS scheduler yield (`___gc_yield_os_hint`) whenever
+ * the VM is oversubscribed (`np > host_cpus`), `host_cpus <= 0`, `period <= 1`,
+ * or the consecutive non-progress OS-hint burst count reaches `period`;
+ * returns 0 otherwise so non-oversubscribed idle workers issue bounded
+ * user-space relax hints instead of hammering Mach `swtch_pri`. */
+___CONC_ALWAYS_INLINE int ___conc_os_hint_escalate(
+    unsigned int burst,
+    int64_t np,
+    int64_t host_cpus,
+    unsigned int non_oversub_period)
+{
+  if (host_cpus <= 0 || np > host_cpus || non_oversub_period <= 1u)
+    return 1;
+  return (burst >= non_oversub_period) ? 1 : 0;
+}
+
+/* Hop-0 work-stealing classifier for ##thread-yield-steal!:
+ *   0 = immediate hop-0 steal + tail-call ##thread-yield-steal-switch!
+ *   1 = victim trylock failed (unlock local processor & thread, return void)
+ *   2 = victim queue empty (clear runq-nonempty bit, unlock all, return void)
+ *   3 = hop-0 candidate pinned or locked (tail-call multi-hop scan helper) */
+___CONC_ALWAYS_INLINE unsigned int ___conc_steal_hop0_kind(
+    int trylock_victim_ok,
+    int cand_is_victim,
+    int cand_pinned,
+    int trylock_cand_ok)
+{
+  if (trylock_victim_ok == 0)
+    return 1u;
+  if (cand_is_victim != 0)
+    return 2u;
+  if (cand_pinned != 0 || trylock_cand_ok == 0)
+    return 3u;
+  return 0u;
+}
+
+/* ---------------------------------------------------------------------------
+ * 12. Register-Direct Rest/Key Dispatch, Single-Check Key-Rest Heap Bound,
+ *     Direct-Type Concurrent Routing, & Zero-Double-Fetch Chunk-Scan Queuing
+ *     Shared by _setup/rest-fast-hosts.inc, gambit/concurrent,
+ *     _mem/object-scanning.inc, and direct-include CBMC PSO models.
+ * --------------------------------------------------------------------------- */
+
+/* Classifies register-direct rest-argument marshalling for direct leaf hosts:
+ *   0 = i >= max_arg_regs: build tail `max_arg_regs` pairs directly from
+ *       `ctx->r[1..max_arg_regs]` with zero stack pushes (fp strictly rises)
+ *   1 = na <= max_arg_regs && np <= max_arg_regs && i < max_arg_regs: all
+ *       input and output args live in registers, zero stack pushes/reads
+ *   2 = general push/pop fast path (na > max_arg_regs or np > max_arg_regs
+ *       with i < max_arg_regs)
+ *   3 = invalid or insufficient arguments (delegate to fallback host) */
+___CONC_ALWAYS_INLINE unsigned int ___conc_rest_direct_mode(
+    int64_t na,
+    int64_t np,
+    int64_t max_arg_regs)
+{
+  int64_t i;
+  if (na < 0 || np < 1 || max_arg_regs < 1 || na < np - 1)
+    return 3u;
+  i = na - np + 1;
+  if (i >= max_arg_regs)
+    return 0u;
+  if (na <= max_arg_regs && np <= max_arg_regs)
+    return 1u;
+  return 2u;
+}
+
+/* Conservative upfront heap word demand for single-check key-rest marshalling:
+ * since `0 <= i <= k` always holds, reserving `3 * k + np + vec_body` words
+ * before keyword parsing upper-bounds `___conc_rest_grant_words(i, np, vec_body)`
+ * and eliminates the duplicate post-parse heap/stack grant check. */
+___CONC_ALWAYS_INLINE int64_t ___conc_key_rest_upfront_words(
+    int64_t k,
+    int64_t np,
+    int64_t vec_body)
+{
+  int64_t ck = (k > 0) ? k : 0;
+  int64_t cnp = (np > 0) ? np : 0;
+  int64_t cvb = (vec_body > 0) ? vec_body : 0;
+  return ck * 3 + cnp + cvb;
+}
+
+/* Exact count of leading `key_vals` entries to push onto `fp` when the final
+ * `min(nb_key, max_arg_regs - 1)` keyword values and `rest_param_list` are
+ * placed directly into `ctx->r[1..max_arg_regs]` without bouncing through `fp`. */
+___CONC_ALWAYS_INLINE int64_t ___conc_key_rest_direct_push_count(
+    int64_t nb_key,
+    int64_t max_arg_regs)
+{
+  int64_t direct_keys = (max_arg_regs > 1) ? (max_arg_regs - 1) : 0;
+  if (nb_key <= direct_keys)
+    return 0;
+  return nb_key - direct_keys;
+}
+
+/* Direct-type single-pointer hot-path router for concurrent data structures:
+ *   0 = exact in-module structure type pointer match + fast predicate
+ *   1 = unified outlined slow host (handles cross-module UUID match,
+ *       generic/slow mode, and bad-type exceptions without bloating entry) */
+___CONC_ALWAYS_INLINE unsigned int ___conc_conc_direct_route(
+    int is_struct,
+    int same_type_ptr,
+    int fast_pred)
+{
+  if (is_struct != 0 && same_type_ptr != 0 && fast_pred != 0)
+    return 0u;
+  return 1u;
+}
+
+/* Zero-double-fetch chunk-scan slot decision:
+ *   0 = skip immediate or zero-deref mature-skipped slot
+ *   1 = queue slot directly into `pending_cells` for 4-ahead prefetched
+ *       `mark_cells_slow` without un-prefetched child header dereference */
+___CONC_ALWAYS_INLINE unsigned int ___conc_scan_chunk_queue_kind(
+    int is_mem_alloc,
+    int is_mature_skipped)
+{
+  if (is_mem_alloc == 0 || is_mature_skipped != 0)
+    return 0u;
+  return 1u;
+}
+
+/* ---------------------------------------------------------------------------
+ * 13. Batched Chunk-Scan Pending Capacity & Quad-Immediate Fast-Skip,
+ *     Storm-Bounded Chase-Lev Steal Retry, & Fast 8-Digit Decimal Formatting
+ *     Shared by _mem/object-scanning.inc, gambit/concurrent, _num/c-decls.scm,
+ *     and direct-include CBMC PSO models.
+ * --------------------------------------------------------------------------- */
+
+#define ___CONC_SCAN_PENDING_CAP 256
+#define ___CONC_SCAN_INLINE_MAX_WORDS 64
+
+/* Exact 4-word non-heap immediate fast-skip test: in Gambit's bit-0 heap tag
+ * encoding (even tags for fixnum/special immediates, odd tags for heap-allocated
+ * subtyped/pair objects), bitwise OR of 4 adjacent slots has bit 0 == 0 iff all
+ * 4 words are non-heap immediates requiring zero GC marking or mature-skip work. */
+___CONC_ALWAYS_INLINE int ___conc_scan_quad_all_imm(
+    uint64_t w0,
+    uint64_t w1,
+    uint64_t w2,
+    uint64_t w3)
+{
+  return (((w0 | w1 | w2 | w3) & UINT64_C(1)) == UINT64_C(0)) ? 1 : 0;
+}
+
+/* Pending-cell batch flush predicate keeping index strictly within [0, cap). */
+___CONC_ALWAYS_INLINE int ___conc_scan_pending_flush_needed(
+    int n_pending,
+    int cap)
+{
+  return (cap > 0 && n_pending >= cap) ? 1 : 0;
+}
+
+/* Admits movable objects up to ___CONC_SCAN_INLINE_MAX_WORDS remaining slots
+ * into the batched quad-skip + pending_cells[256] scanner before falling back
+ * to mark_array for large vectors. */
+___CONC_ALWAYS_INLINE int ___conc_scan_inline_admit(uint64_t rem_w)
+{
+  return (rem_w <= (uint64_t)___CONC_SCAN_INLINE_MAX_WORDS) ? 1 : 0;
+}
+
+/* Bounded retry attempt budget for outlined Chase-Lev steal retry: drops to 1
+ * attempt under sustained multi-thief contention (streak >= 6) while keeping 2
+ * attempts across light-to-moderate bursts so thieves spread before rotating. */
+___CONC_ALWAYS_INLINE int ___conc_ws_retry_max_attempts(unsigned int streak)
+{
+  return (streak >= 6u) ? 1 : 2;
+}
+
+/* Post-backoff relaxed empty/thin abort guard for Chase-Lev steal retry: returns
+ * 1 to abort without issuing serializing acquire/CAS barriers when the deque has
+ * drained (t_cur >= b_cur) or thinned to <= step items (owner-pop contention). */
+___CONC_ALWAYS_INLINE int ___conc_ws_retry_precheck_abort(
+    int64_t t_cur,
+    int64_t b_cur,
+    int64_t step)
+{
+  if (step <= 0 || t_cur >= b_cur || (b_cur - t_cur) <= step)
+    return 1;
+  return 0;
+}
+
+/* Bounded exponential jitter spin count for Chase-Lev steal retry: effective
+ * streak is clamped to [2..7] so spins stay strictly in [4..131], preserving
+ * full multi-core MESI cache-line spreading while preventing unbounded stalls. */
+___CONC_ALWAYS_INLINE unsigned int ___conc_ws_retry_backoff_spins(
+    unsigned int streak,
+    unsigned int rng)
+{
+  unsigned int s = (streak > 7u) ? 7u : ((streak < 2u) ? 2u : streak);
+  return 4u + (rng & ((1u << s) - 1u));
+}
+
+/* ---------------------------------------------------------------------------
+ * 14. Two-Word Boundary-Crossing Census Occupancy Helpers, Quad-Unrolled GC
+ *     Object Copy Partition, & Small-Arity Register Keyword Fast-Path Guard
+ *     Shared by copy-planning.inc, copy-reservations.inc, rest-fast-hosts.inc,
+ *     and direct-include CBMC PSO verification.
+ * --------------------------------------------------------------------------- */
+
+/* Returns 1 iff a 2-bit-per-word census occupancy span starting at `off`
+ * (< spw) crosses strictly one bitmap word boundary (words w and w + 1),
+ * avoiding out-of-line multiword spills for ordinary boundary-straddling
+ * movable objects. */
+___CONC_ALWAYS_INLINE int ___conc_census_two_word_eligible(
+    unsigned int off,
+    uint64_t span,
+    unsigned int spw)
+{
+  if (spw == 0u || off >= spw)
+    return 0;
+  uint64_t first_take = (uint64_t)(spw - off);
+  return (span > first_take && span <= first_take + (uint64_t)spw) ? 1 : 0;
+}
+
+/* Exact first-word (bits[w]) 2-bit occupancy mask covering slots [off, spw).
+ * Explicit zero-offset branch avoids undefined 64-bit left shifts when spw=32. */
+___CONC_ALWAYS_INLINE uint64_t ___conc_census_two_word_first_mask(
+    unsigned int off,
+    unsigned int spw)
+{
+  if (spw == 0u || off >= spw)
+    return UINT64_C(0);
+  if (off == 0u)
+    return (spw >= 32u) ? ~UINT64_C(0) : ((UINT64_C(1) << (2u * spw)) - UINT64_C(1));
+  {
+    unsigned int first_take = spw - off;
+    return ((UINT64_C(1) << (2u * first_take)) - UINT64_C(1)) << (2u * off);
+  }
+}
+
+/* Exact first-word (bits[w]) 2-bit occupancy pattern: slot `off` receives
+ * `head_val` (2 = frame, 3 = object); interior slots [off + 1, spw) receive 1. */
+___CONC_ALWAYS_INLINE uint64_t ___conc_census_two_word_first_pat(
+    unsigned int off,
+    unsigned int spw,
+    uint64_t head_val)
+{
+  if (spw == 0u || off >= spw)
+    return UINT64_C(0);
+  {
+    const uint64_t ones = (~UINT64_C(0)) / UINT64_C(3);
+    uint64_t mask = ___conc_census_two_word_first_mask(off, spw);
+    unsigned int shift = 2u * off;
+    return ((ones & mask) & ~(UINT64_C(3) << shift)) | ((head_val & UINT64_C(3)) << shift);
+  }
+}
+
+/* Exact second-word (bits[w + 1]) 2-bit occupancy mask covering tail slots
+ * [0, span - (spw - off)). Explicit full-word branch avoids shifting by 64. */
+___CONC_ALWAYS_INLINE uint64_t ___conc_census_two_word_second_mask(
+    unsigned int off,
+    uint64_t span,
+    unsigned int spw)
+{
+  if (!___conc_census_two_word_eligible(off, span, spw))
+    return UINT64_C(0);
+  {
+    uint64_t rem = span - (uint64_t)(spw - off);
+    if (rem >= (uint64_t)spw && spw >= 32u)
+      return ~UINT64_C(0);
+    return (UINT64_C(1) << (unsigned int)(2u * rem)) - UINT64_C(1);
+  }
+}
+
+/* Exact second-word (bits[w + 1]) 2-bit occupancy pattern: every tail slot in
+ * [0, span - (spw - off)) is an interior occupied body word (value 1). */
+___CONC_ALWAYS_INLINE uint64_t ___conc_census_two_word_second_pat(
+    unsigned int off,
+    uint64_t span,
+    unsigned int spw)
+{
+  const uint64_t ones = (~UINT64_C(0)) / UINT64_C(3);
+  return ones & ___conc_census_two_word_second_mask(off, span, spw);
+}
+
+/* Exact 4-word (quad) partition helpers for unrolled movable GC object copy. */
+___CONC_ALWAYS_INLINE uint64_t ___conc_gc_copy_quads(uint64_t words)
+{
+  return words >> 2u;
+}
+
+___CONC_ALWAYS_INLINE unsigned int ___conc_gc_copy_tail(uint64_t words)
+{
+  return (unsigned int)(words & UINT64_C(3));
+}
+
+/* Register-only 1..2 keyword fast-path guard for direct key+rest entry host:
+ * retains parsed keyword values in CPU registers without touching scratch memory. */
+___CONC_ALWAYS_INLINE int ___conc_key_rest_reg2_eligible(
+    int64_t nb_key,
+    int64_t k)
+{
+  return (nb_key >= 1 && nb_key <= 2 && k >= 0) ? 1 : 0;
+}
+
+/* ---------------------------------------------------------------------------
+ * 15. Lock-Free Work-Stealing Preflight Gate, Fast Empty-Yield Relax Guard,
+ *     Sentinel-Eliminated Reg-2 Keyword Matching, & Two-Stage GC Prefetch
+ *     Shared by smp-thread-ops.scm, rest-fast-hosts.inc, copy-reservations.inc,
+ *     copy-planning.inc, and direct-include CBMC PSO verification.
+ * --------------------------------------------------------------------------- */
+
+typedef enum ___conc_steal_preflight_kind_enum {
+  ___CONC_STEAL_PREFLIGHT_SKIP = 0,
+  ___CONC_STEAL_PREFLIGHT_CLEAR_BIT = 1,
+  ___CONC_STEAL_PREFLIGHT_ATTEMPT = 2
+} ___conc_steal_preflight_kind;
+
+/* Lock-free pre-flight gate for remote processor run-queue stealing:
+ *   - SKIP when victim's ticket lock is already held/contended (next != cur),
+ *     avoiding two SEQ_CST local locks and a failing victim CAS.
+ *   - CLEAR_BIT when victim is unlocked and lock-free empty, yet its lazy
+ *     run-queue summary bit is still active: caller may trylock only victim
+ *     and re-verify emptiness under victim's lock to clear the stale bit.
+ *   - ATTEMPT when victim is unlocked and lock-free non-empty. */
+___CONC_ALWAYS_INLINE ___conc_steal_preflight_kind ___conc_steal_preflight(
+    int victim_nonempty,
+    uint64_t next_ticket,
+    uint64_t cur_ticket,
+    int bit_active)
+{
+  if (next_ticket != cur_ticket)
+    return ___CONC_STEAL_PREFLIGHT_SKIP;
+  if (victim_nonempty)
+    return ___CONC_STEAL_PREFLIGHT_ATTEMPT;
+  if (bit_active)
+    return ___CONC_STEAL_PREFLIGHT_CLEAR_BIT;
+  return ___CONC_STEAL_PREFLIGHT_SKIP;
+}
+
+/* Fast-skip guard for empty-runqueue yield polls: when true (7 of every 8
+ * iterations strictly below `thr`), peer bitmap polling is inactive and
+ * ___conc_yield_decide always returns ___CONC_YIELD_RELAX with unchanged
+ * streak, so callers skip loading processor_count and computing processor id. */
+___CONC_ALWAYS_INLINE int ___conc_yield_fast_relax_due(
+    unsigned int streak,
+    unsigned int thr)
+{
+  return (streak > 1u && (streak & 7u) != 0u && streak < thr) ? 1 : 0;
+}
+
+/* Algebraic sentinel match for 1..2 keyword fast path: caller sets
+ * `kw1_sentinel = (nb_key == 2) ? kdp[2] : kw0`. Returns 0 for slot 0
+ * (`key == kw0`), 1 for slot 1 (`key != kw0 && key == kw1_sentinel`, which is
+ * algebraically unreachable when `nb_key == 1`), or -1 otherwise. */
+___CONC_ALWAYS_INLINE int ___conc_key_rest_reg2_match_sentinel(
+    uint64_t key,
+    uint64_t kw0,
+    uint64_t kw1_sentinel)
+{
+  if (key == kw0)
+    return 0;
+  if (key == kw1_sentinel)
+    return 1;
+  return -1;
+}
+
+/* Exact overflow-free remaining argument count for descending pair-pointer
+ * keyword scanning after `consumed_pairs` pairs from `k` candidate slots. */
+___CONC_ALWAYS_INLINE int64_t ___conc_key_rest_pair_rem(
+    int64_t k,
+    int64_t consumed_pairs)
+{
+  if (k <= 0)
+    return 0;
+  if (consumed_pairs <= 0)
+    return k;
+  if (consumed_pairs > (k >> 1))
+    return k & 1;
+  return k - (consumed_pairs * 2);
+}
+
+/* Bounds predicate for multi-stage read-only GC prefetch lookahead:
+ * guarantees `0 <= distance - 1 < remaining` before reading `buf[distance - 1]`. */
+___CONC_ALWAYS_INLINE int ___conc_gc_prefetch_stage_valid(
+    int64_t remaining,
+    int64_t distance)
+{
+  return (distance >= 1 && remaining >= distance) ? 1 : 0;
+}
+
+/* ---------------------------------------------------------------------------
+ * 16. Zero-Alloc Local-Switch Convoy Escalation, AIMD OS-Yield Contention
+ *     Threshold Adaptation, & Register-Direct Zero-Push Key-Rest Partition
+ *     Shared by smp-thread-ops.scm, rest-fast-hosts.inc, and direct-include
+ *     CBMC PSO verification.
+ * --------------------------------------------------------------------------- */
+
+typedef struct ___conc_local_switch_decision_struct {
+  int emit_os_hint;
+  unsigned int next_streak;
+} ___conc_local_switch_decision;
+
+/* Cooperative local-switch convoy guard: when local run queues are non-empty,
+ * processors switching strictly among zero-allocation spinning threads
+ * (`hp_unchanged != 0`) still escalate to an unlocked OS scheduler yield every
+ * `eff_thr = max(thr, 16)` consecutive switches so preempted peer processors
+ * holding turn/producer state are not starved on oversubscribed hosts.
+ * Returns `emit_os_hint = 1` when an OS hint should execute BEFORE acquiring
+ * local locks, along with the updated `next_streak`. */
+___CONC_ALWAYS_INLINE ___conc_local_switch_decision ___conc_yield_local_switch_os_hint(
+    int hp_unchanged,
+    unsigned int cur_streak,
+    unsigned int thr)
+{
+  ___conc_local_switch_decision d;
+  if (!hp_unchanged)
+    {
+      d.emit_os_hint = 0;
+      d.next_streak = 0u;
+      return d;
+    }
+  {
+    unsigned int eff_thr = (thr < 16u) ? 16u : thr;
+    unsigned int next_s = cur_streak + 1u;
+    if (next_s >= eff_thr)
+      {
+        d.emit_os_hint = 1;
+        d.next_streak = 0u;
+        return d;
+      }
+    d.emit_os_hint = 0;
+    d.next_streak = next_s;
+    return d;
+  }
+}
+
+/* AIMD self-measuring OS-yield threshold controller driven by the wall latency
+ * `dt_ns` of `___gc_yield_os_hint()` (sched_yield):
+ *   - `dt_ns >= 25000` (25 us): kernel descheduled this core for a competing
+ *     runnable thread (live oversubscription) -> halve threshold down to 32.
+ *   - `dt_ns <= 10000` (10 us): quiet dedicated host -> add +16 up to max_thr
+ *     (256 when np <= host_cpus, else 32).
+ *   - (10000, 25000): hysteresis deadband -> hold current clamped threshold. */
+___CONC_ALWAYS_INLINE unsigned int ___conc_yield_adapt_threshold(
+    unsigned int cur_thr,
+    uint64_t dt_ns,
+    int64_t np,
+    int64_t host_cpus)
+{
+  const unsigned int min_thr = 32u;
+  unsigned int max_thr = (host_cpus > 0 && np <= host_cpus) ? 256u : 32u;
+  unsigned int clamped = (cur_thr < min_thr) ? min_thr
+                       : ((cur_thr > max_thr) ? max_thr : cur_thr);
+  if (dt_ns >= UINT64_C(25000))
+    {
+      unsigned int halved = clamped >> 1u;
+      return (halved < min_thr) ? min_thr : halved;
+    }
+  if (dt_ns <= UINT64_C(10000))
+    {
+      unsigned int inc = clamped + 16u;
+      return (inc > max_thr) ? max_thr : inc;
+    }
+  return clamped;
+}
+
+/* Eligibility predicate for register-direct zero-push 1..2 keyword+rest host:
+ * when `nb_arg_regs == 3`, `nb_key in {1,2}`, `k >= 3`, and `dsssl_flag == 0`,
+ * `fp` strictly rises by `k - 3` (zero writes below `fp`, zero stack-limit
+ * check, and zero store-to-load forwarding stalls on `r[1..3]`). */
+___CONC_ALWAYS_INLINE int ___conc_key_rest_zeropush_eligible(
+    int64_t nb_key,
+    int64_t k,
+    int64_t dsssl_flag,
+    int64_t nb_arg_regs)
+{
+  return (nb_arg_regs == 3 && nb_key >= 1 && nb_key <= 2 &&
+          k >= 3 && dsssl_flag == 0) ? 1 : 0;
+}
+
+/* Exact count of candidate keyword/rest words already resident on the stack
+ * (`fp_cur[0 .. m-1]`) before the trailing `nb_arg_regs` register arguments. */
+___CONC_ALWAYS_INLINE int64_t ___conc_key_rest_zeropush_stk_words(
+    int64_t k,
+    int64_t nb_arg_regs)
+{
+  return (nb_arg_regs >= 0 && k >= nb_arg_regs) ? (k - nb_arg_regs) : 0;
+}
+
+/* ---------------------------------------------------------------------------
+ * 17. Live Preemption-Aware Barrier & GC Tail-Wait Spin Budgets, Self-Healing
+ *     Barrier Threshold Feedback, Restricted-Alias Copy Prefetch Bounds, &
+ *     Adaptive Chase-Lev Retry Bound
+ *     Shared by sync-ops.inc, collection-round.inc, copy-reservations.inc,
+ *     object-scanning.inc, concurrent.scm, and direct-include CBMC PSO checks.
+ * --------------------------------------------------------------------------- */
+
+#if defined(__STDC_VERSION__) && __STDC_VERSION__ >= 199901L && !defined(__cplusplus)
+#define ___CONC_RESTRICT restrict
+#elif defined(__GNUC__) || defined(__clang__)
+#define ___CONC_RESTRICT __restrict__
+#else
+#define ___CONC_RESTRICT
+#endif
+
+/* Unified overflow-free spin budget combining static topology oversubscription
+ * (`nproc > host_cpus`) with the live per-VM AIMD preemption sensor
+ * (`yield_thr` in [32, 256]).
+ *   - Quiet dedicated host (`yield_thr >= 256`, `nproc <= host_cpus`): returns
+ *     `dedicated_cap` unchanged.
+ *   - Static oversubscription or heavy external preemption (`yield_thr <= 64`):
+ *     returns `min(oversub_cap, dedicated_cap)`.
+ *   - Intermediate preemption (`64 < yield_thr < 256`): shift-only linear
+ *     scaling `(dedicated_cap * yield_thr) >> 8`, clamped below at `lo`. */
+___CONC_ALWAYS_INLINE unsigned int ___conc_sync_spin_budget(
+    unsigned int dedicated_cap,
+    unsigned int oversub_cap,
+    int nproc,
+    int host_cpus,
+    unsigned int yield_thr)
+{
+  unsigned int lo = (oversub_cap <= dedicated_cap) ? oversub_cap : dedicated_cap;
+  if (host_cpus <= 0 || nproc > host_cpus || yield_thr <= 64u)
+    return lo;
+  if (yield_thr >= 256u)
+    return dedicated_cap;
+  {
+    uint64_t scaled = ((uint64_t)dedicated_cap * (uint64_t)yield_thr) >> 8u;
+    return (scaled < (uint64_t)lo) ? lo : (unsigned int)scaled;
+  }
+}
+
+/* Cold-path AIMD decrease invoked only when a thread enters the OS futex park
+ * path of a noop STW barrier. A wait >= 50 us indicates OS preemption of a
+ * peer worker even on workloads that never call `thread-yield!`. */
+___CONC_ALWAYS_INLINE unsigned int ___conc_barrier_adapt_on_park(
+    unsigned int cur_thr,
+    uint64_t wait_dt_ns,
+    int nproc,
+    int host_cpus)
+{
+  unsigned int min_thr = 32u;
+  unsigned int max_thr = (host_cpus > 0 && nproc <= host_cpus) ? 256u : 32u;
+  unsigned int clamped = cur_thr;
+  if (clamped < min_thr)
+    clamped = min_thr;
+  if (clamped > max_thr)
+    clamped = max_thr;
+  if (wait_dt_ns >= UINT64_C(50000))
+    {
+      unsigned int halved = clamped >> 1u;
+      return (halved < min_thr) ? min_thr : halved;
+    }
+  return clamped;
+}
+
+/* Additive recovery invoked by the last arriver of a zero-park noop STW
+ * barrier so spin budgets smoothly return to `max_thr` once external host
+ * contention subsides (no store when `cur_thr == max_thr`). */
+___CONC_ALWAYS_INLINE unsigned int ___conc_barrier_recover_on_clean(
+    unsigned int cur_thr,
+    int nproc,
+    int host_cpus)
+{
+  unsigned int min_thr = 32u;
+  unsigned int max_thr = (host_cpus > 0 && nproc <= host_cpus) ? 256u : 32u;
+  unsigned int clamped;
+  unsigned int inc;
+  if (cur_thr == max_thr)
+    return max_thr;
+  clamped = cur_thr;
+  if (clamped < min_thr)
+    clamped = min_thr;
+  if (clamped > max_thr)
+    clamped = max_thr;
+  inc = clamped + 16u;
+  return (inc > max_thr) ? max_thr : inc;
+}
+
+/* Strictly in-bounds read-only source prefetch guard for quad-unrolled GC
+ * payload copying: returns 1 iff quad `lookahead_quads` (`4 * lookahead_quads`
+ * words ahead of current `src`) lies strictly inside the remaining payload. */
+___CONC_ALWAYS_INLINE int ___conc_gc_copy_prefetch_valid(
+    uint64_t rem_quads,
+    uint64_t lookahead_quads)
+{
+  return (lookahead_quads >= UINT64_C(1) && rem_quads > lookahead_quads) ? 1 : 0;
+}
+
+/* Strictly in-bounds destination-half lookahead guard for chunk scanning. */
+___CONC_ALWAYS_INLINE int ___conc_scan_span_prefetch_valid(
+    uint64_t word_end_off,
+    uint64_t dest_end_off)
+{
+  return (word_end_off < dest_end_off) ? 1 : 0;
+}
+
+/* Preemption-aware wrapper around `___conc_ws_retry_max_attempts`: preserves
+ * full retry budget on calm hosts (`yield_thr > 64`) and caps retries to 1
+ * when live AIMD feedback signals external OS preemption (`yield_thr <= 64`). */
+___CONC_ALWAYS_INLINE int ___conc_ws_retry_max_attempts_adaptive(
+    int base_attempts,
+    unsigned int yield_thr)
+{
+  if (base_attempts <= 1)
+    return base_attempts;
+  return (yield_thr <= 64u) ? 1 : base_attempts;
+}
+
+/* ---------------------------------------------------------------------------
+ * 18. Single-Waiter Two-Tier Barrier Park Hysteresis, Preemption-Capped
+ *     Yield & Chase-Lev Relax Iterations, Small-Object Copy Classifier, &
+ *     Mixed-Object Quad Immediate-Skip Re-Entry
+ *     Shared by sync-ops.inc, smp-thread-ops.scm, copy-reservations.inc,
+ *     object-scanning.inc, concurrent.scm, and direct-include CBMC PSO checks.
+ * --------------------------------------------------------------------------- */
+
+/* Single-waiter two-tier barrier park hysteresis:
+ *   - Only the single CAS winner (`is_first_waiter != 0`) that flips the
+ *     barrier waiter bit adapts `yield_os_hint_threshold_`, eliminating
+ *     N-way wake-storm cascades and follower monotonic-clock queries.
+ *   - `wait_dt_ns < 150000` (150 us): normal multi-core GC arrival skew ->
+ *     hold clamped threshold steady (no false-positive decay).
+ *   - `150000 <= wait_dt_ns < 500000` (150..500 us): moderate external delay
+ *     -> gentle 3/4 decay `clamped - (clamped >> 2)`, clamped at 32.
+ *   - `wait_dt_ns >= 500000` (500 us): severe OS preemption slice -> halve
+ *     `clamped >> 1`, clamped at 32. */
+___CONC_ALWAYS_INLINE unsigned int ___conc_barrier_adapt_on_park_hyst(
+    unsigned int cur_thr,
+    uint64_t wait_dt_ns,
+    int nproc,
+    int host_cpus,
+    int is_first_waiter)
+{
+  unsigned int min_thr = 32u;
+  unsigned int max_thr = (host_cpus > 0 && nproc <= host_cpus) ? 256u : 32u;
+  unsigned int clamped;
+  if (is_first_waiter == 0)
+    return cur_thr;
+  clamped = cur_thr;
+  if (clamped < min_thr)
+    clamped = min_thr;
+  if (clamped > max_thr)
+    clamped = max_thr;
+  if (wait_dt_ns >= UINT64_C(500000))
+    {
+      unsigned int halved = clamped >> 1u;
+      return (halved < min_thr) ? min_thr : halved;
+    }
+  if (wait_dt_ns >= UINT64_C(150000))
+    {
+      unsigned int decayed = clamped - (clamped >> 2u);
+      return (decayed < min_thr) ? min_thr : decayed;
+    }
+  return clamped;
+}
+
+/* Preemption-aware inline relax iteration count for empty-runqueue yields:
+ * preserves progressive 1/2/4 `___CPU_RELAX()` on calm hosts (`yield_thr > 64`)
+ * and caps to 1 under live OS preemption (`yield_thr <= 64`) so waiting loops
+ * reach the OS scheduler yield without burning 4x pipeline-flush cycles. */
+___CONC_ALWAYS_INLINE unsigned int ___conc_yield_relax_iters_adaptive(
+    unsigned int streak,
+    unsigned int yield_thr)
+{
+  if (yield_thr <= 64u)
+    return 1u;
+  return ___conc_yield_relax_iters(streak);
+}
+
+/* Preemption-aware cap on Chase-Lev retry backoff spins: keeps full jitter
+ * `[4..131]` on calm hosts (`yield_thr > 64`) and caps at 4 when external OS
+ * preemption is active (`yield_thr <= 64`) so thieves rotate promptly. */
+___CONC_ALWAYS_INLINE unsigned int ___conc_ws_retry_backoff_spins_adaptive(
+    unsigned int base_spins,
+    unsigned int yield_thr)
+{
+  if (yield_thr <= 64u && base_spins > 4u)
+    return 4u;
+  return base_spins;
+}
+
+/* Exact branch-minimal small movable object copy classifier: returns exact
+ * word count in `{0,1,2,3,4}` for pair/box/4-slot fast paths, or `5` for the
+ * quad-unrolled copy path (`words > 4`). */
+___CONC_ALWAYS_INLINE unsigned int ___conc_gc_copy_small_class(uint64_t words)
+{
+  return (words <= UINT64_C(4)) ? (unsigned int)words : 5u;
+}
+
+/* Strictly in-bounds re-entry guard for mid-object 4-word immediate skipping
+ * during chunk scanning: returns 1 iff the preceding slot was non-allocated
+ * (`slot_is_imm != 0`) and at least 4 unread words remain (`rem_w >= 4`). */
+___CONC_ALWAYS_INLINE int ___conc_scan_quad_reenter(
+    int slot_is_imm,
+    uint64_t rem_w)
+{
+  return (slot_is_imm != 0 && rem_w >= UINT64_C(4)) ? 1 : 0;
+}
+
+/* ---------------------------------------------------------------------------
+ * 19. Dual-Sensor 16-Bit Threshold Packing, Decoupled Barrier Park Hysteresis
+ *     (75 us / 250 us), Capped Calm Yield Relax, Balanced Chase-Lev Steal
+ *     Backoff Cap, & Preemption-Aware Lock-Free Queue Lag Spin Limit
+ *     Shared by sync-ops.inc, collection-round.inc, memory-lifecycle.inc,
+ *     runtime-options.inc, smp-thread-ops.scm, concurrent.scm, and CBMC PSO.
+ * --------------------------------------------------------------------------- */
+
+/* Pack independent 16-bit mutator `yield_thr` (low 16 bits) and STW
+ * `barrier_thr` (high 16 bits) into the existing single-word
+ * `yield_os_hint_threshold_` slot without changing VM struct ABI layout.
+ * For values in [32, 256], the packed word fits cleanly in positive 32-bit
+ * signed words (max 0x01000100). */
+___CONC_ALWAYS_INLINE uint64_t ___conc_pack_dual_thr(
+    unsigned int yield_thr,
+    unsigned int barrier_thr)
+{
+  return ((uint64_t)(barrier_thr & 0xFFFFu) << 16u) |
+         (uint64_t)(yield_thr & 0xFFFFu);
+}
+
+/* Extract the low 16-bit mutator yield threshold (defaulting 0 -> 256). */
+___CONC_ALWAYS_INLINE unsigned int ___conc_unpack_yield_thr(uint64_t packed)
+{
+  unsigned int lo = (unsigned int)(packed & UINT64_C(0xFFFF));
+  return (lo == 0u) ? 256u : lo;
+}
+
+/* Extract the high 16-bit STW barrier threshold (defaulting 0 -> 256 for
+ * backward compatibility with legacy unshifted 256 initialization). */
+___CONC_ALWAYS_INLINE unsigned int ___conc_unpack_barrier_thr(uint64_t packed)
+{
+  unsigned int hi = (unsigned int)((packed >> 16u) & UINT64_C(0xFFFF));
+  return (hi == 0u) ? 256u : hi;
+}
+
+/* Replace only the low 16-bit mutator yield threshold, preserving the high
+ * 16-bit STW barrier threshold verbatim. */
+___CONC_ALWAYS_INLINE uint64_t ___conc_replace_yield_thr(
+    uint64_t packed,
+    unsigned int new_yield_thr)
+{
+  return ___conc_pack_dual_thr(new_yield_thr, ___conc_unpack_barrier_thr(packed));
+}
+
+/* Replace only the high 16-bit STW barrier threshold, preserving the low
+ * 16-bit mutator yield threshold verbatim. */
+___CONC_ALWAYS_INLINE uint64_t ___conc_replace_barrier_thr(
+    uint64_t packed,
+    unsigned int new_barrier_thr)
+{
+  return ___conc_pack_dual_thr(___conc_unpack_yield_thr(packed), new_barrier_thr);
+}
+
+/* Decoupled single-waiter two-tier STW barrier park hysteresis:
+ * Because `barrier_thr` lives in its own 16-bit half independent of mutator
+ * `yield_thr`, moderate delays react promptly without triggering excess
+ * mutator spin relax flushes:
+ *   - follower (`is_first_waiter == 0`): unchanged `cur_bthr` (no clock read).
+ *   - `wait_dt_ns < 75000` (75 us): normal multi-core arrival skew -> steady.
+ *   - `75000 <= wait_dt_ns < 250000`: moderate preemption -> 3/4 decay (>= 32).
+ *   - `wait_dt_ns >= 250000`: severe preemption -> halve (>= 32). */
+___CONC_ALWAYS_INLINE unsigned int ___conc_barrier_adapt_on_park_v2(
+    unsigned int cur_bthr,
+    uint64_t wait_dt_ns,
+    int nproc,
+    int host_cpus,
+    int is_first_waiter)
+{
+  unsigned int min_thr = 32u;
+  unsigned int max_thr = (host_cpus > 0 && nproc <= host_cpus) ? 256u : 32u;
+  unsigned int clamped;
+  if (is_first_waiter == 0)
+    return cur_bthr;
+  clamped = cur_bthr;
+  if (clamped < min_thr)
+    clamped = min_thr;
+  if (clamped > max_thr)
+    clamped = max_thr;
+  if (wait_dt_ns >= UINT64_C(250000))
+    {
+      unsigned int halved = clamped >> 1u;
+      return (halved < min_thr) ? min_thr : halved;
+    }
+  if (wait_dt_ns >= UINT64_C(75000))
+    {
+      unsigned int decayed = clamped - (clamped >> 2u);
+      return (decayed < min_thr) ? min_thr : decayed;
+    }
+  return clamped;
+}
+
+/* Capped dual-sensor empty-runqueue relax iterations: returns 1 when preempted
+ * (`yield_thr <= 64`) or early in a streak (`streak < 16`), and caps calm
+ * high-streak relax at 2 (halving pipeline-flush burn versus 4). */
+___CONC_ALWAYS_INLINE unsigned int ___conc_yield_relax_iters_dual(
+    unsigned int streak,
+    unsigned int yield_thr)
+{
+  if (yield_thr <= 64u || streak < 16u)
+    return 1u;
+  return 2u;
+}
+
+/* Balanced preemption-aware cap on Chase-Lev steal retry backoff spins: keeps
+ * full jitter [4..131] on calm hosts (`yield_thr > 64`) and caps at 16 under
+ * OS preemption (`yield_thr <= 64`) so thieves avoid both long stalls and
+ * aggressive victim cache-line re-bouncing. */
+___CONC_ALWAYS_INLINE unsigned int ___conc_ws_retry_backoff_spins_balanced(
+    unsigned int base_spins,
+    unsigned int yield_thr)
+{
+  if (yield_thr <= 64u && base_spins > 16u)
+    return 16u;
+  return base_spins;
+}
+
+/* Preemption-aware producer-lag spin cap inside lock-free queue dequeue:
+ * polls 16 times on calm hosts (`yield_thr > 64`) and cuts to 4 tight polls
+ * (no inline relax flush) when external OS preemption is signaled. */
+___CONC_ALWAYS_INLINE unsigned int ___conc_lfq_lag_spin_limit(
+    unsigned int yield_thr)
+{
+  return (yield_thr <= 64u) ? 4u : 16u;
+}
+
+/* ---------------------------------------------------------------------------
+ * 20. Batched Prefetched Census Drain, Mature-Skip Mark Prefetch Filter, &
+ *     Severe-Preemption Mutator Yield Threshold Floor (16)
+ *     Shared by copy-planning.inc, copy-reservations.inc, smp-thread-ops.scm,
+ *     and direct-include CBMC PSO weak-memory verification models.
+ * --------------------------------------------------------------------------- */
+
+/* Overflow-safe read-only lookahead guard for census BFS queue prefetching:
+ * returns 1 iff `next_idx + lookahead < count` without uint64_t wraparound. */
+___CONC_ALWAYS_INLINE int ___conc_census_queue_prefetch_valid(
+    uint64_t next_idx,
+    uint64_t count,
+    uint64_t lookahead)
+{
+  return (count > next_idx && (count - next_idx) > lookahead) ? 1 : 0;
+}
+
+/* Exact read-only census drain subtype/size classifier:
+ *   0 = empty or non-pointer leaf (`subtype >= min_leaf_subtype || words == 0`)
+ *   1 = small plain pointer object (`subtype <= max_plain_subtype && words <= max_batch_words`)
+ *   2 = large plain pointer object (`subtype <= max_plain_subtype && words > max_batch_words`)
+ *   3 = special subtype requiring full `scan()` dispatch */
+___CONC_ALWAYS_INLINE unsigned int ___conc_census_drain_dispatch(
+    unsigned int subtype,
+    uint64_t words,
+    unsigned int max_plain_subtype,
+    unsigned int min_leaf_subtype,
+    uint64_t max_batch_words)
+{
+  if (words == UINT64_C(0) || subtype >= min_leaf_subtype)
+    return 0u;
+  if (subtype <= max_plain_subtype)
+    return (words <= max_batch_words) ? 1u : 2u;
+  return 3u;
+}
+
+/* Overflow-safe stack-batch flush predicate before appending up to `add_words`
+ * candidate pointers into a fixed buffer of capacity `cap`. */
+___CONC_ALWAYS_INLINE int ___conc_census_batch_flush_needed(
+    unsigned int bcnt,
+    unsigned int add_words,
+    unsigned int cap)
+{
+  return (bcnt > 0u && (add_words > cap || bcnt > cap - add_words)) ? 1 : 0;
+}
+
+/* Exact termination predicate for batched census BFS drain: traversal must
+ * continue while not failed and either queued objects or buffered child
+ * pointers remain (flushing the tail batch can enqueue new descendants). */
+___CONC_ALWAYS_INLINE int ___conc_census_drain_must_continue(
+    uint64_t next_idx,
+    uint64_t count,
+    unsigned int bcnt,
+    int failed)
+{
+  return (failed == 0 && (next_idx < count || bcnt > 0u)) ? 1 : 0;
+}
+
+/* Suppress wasted read-only header prefetches during Minor GC cell marking
+ * when `pf_hdr` lies inside the MRU skipped non-evacuating mature half. */
+___CONC_ALWAYS_INLINE int ___conc_mark_prefetch_useful(
+    uint64_t pf_hdr,
+    uint64_t mskip_lo,
+    uint64_t half_bytes)
+{
+  return (mskip_lo != UINT64_C(0) && (pf_hdr - mskip_lo) < half_bytes) ? 0 : 1;
+}
+
+/* AIMD mutator yield threshold update with a severe-preemption floor of 16:
+ *   - Calm/moderate (`dt_ns < 250000`) matches [32, max_thr] when `cur >= 32`.
+ *   - Severe OS preemption (`dt_ns >= 250000`, 250 us yield stall) allows one
+ *     extra halving notch `32 -> 16` so spinning workers yield twice as early
+ *     to preempted peers on heavily oversubscribed hosts.
+ *   - Recovers +16 smoothly (`16 -> 32 -> ... -> max_thr`) when `dt_ns <= 10 us`. */
+___CONC_ALWAYS_INLINE unsigned int ___conc_yield_adapt_threshold_severe(
+    unsigned int cur_thr,
+    uint64_t dt_ns,
+    int64_t np,
+    int64_t host_cpus)
+{
+  const unsigned int severe_min = 16u;
+  const unsigned int normal_min = 32u;
+  unsigned int max_thr = (host_cpus > 0 && np <= host_cpus) ? 256u : 32u;
+  unsigned int clamped = (cur_thr < severe_min) ? severe_min
+                       : ((cur_thr > max_thr) ? max_thr : cur_thr);
+  if (dt_ns >= UINT64_C(250000))
+    {
+      unsigned int halved = clamped >> 1u;
+      return (halved < severe_min) ? severe_min : halved;
+    }
+  if (dt_ns >= UINT64_C(25000))
+    {
+      unsigned int halved;
+      if (clamped < normal_min)
+        return severe_min;
+      halved = clamped >> 1u;
+      return (halved < normal_min) ? normal_min : halved;
+    }
+  if (dt_ns <= UINT64_C(10000))
+    {
+      unsigned int inc = clamped + 16u;
+      return (inc > max_thr) ? max_thr : inc;
+    }
+  return clamped;
+}
+
+#endif /* ___CONC_PRIMITIVES_H */

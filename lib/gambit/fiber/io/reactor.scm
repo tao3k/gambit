@@ -1,0 +1,890 @@
+;;;============================================================================
+
+;;; File: "io/reactor.scm"
+
+;;; Copyright (c) 2026 by Gambit Contributors, All Rights Reserved.
+
+;;;============================================================================
+
+;;; Scheduler-Owned Per-FD Cache-Line-Isolated Async I/O Reactor & 2-Level Chunked FD Directory
+;;;
+;;; Uses a unified 2-level lazy chunked Scheme FD directory (1024 chunks x 1024
+;;; slots = 1,048,576 FDs) mirroring the C-side FD slab, eliminating hardcoded
+;;; fixed-size FD ceilings and overflow hash-table dual truth. On C builds,
+;;; per-FD exclusion lives directly inside each 128-byte fiber_io_fd_state_t
+;;; cache line (zero stripe collisions and zero extra cache misses).
+
+;; Must match FIBER_IO_EVENT_BATCH in io/c-driver.scm.
+(define %IO-EVENT-BATCH 128)
+
+;; Per-fd waiter slot (10 fields; lock, readiness epochs & waiter bits live in C FD slab):
+;;   #(r-waiters w-waiters r-sels w-sels closed? armed-mask r-fast w-fast r-sel-fast w-sel-fast)
+(define-type %io-reactor
+  id: 8B1F3A70-9C24-4D6B-A5E1-F1B000000031
+  constructor: %make-io-reactor
+  predicate: %io-reactor?
+  (ptr-vec   %ior-ptr-vec)
+  (lock      %ior-lock)      ;; chunk-directory install spinlock (once per 1024-FD chunk)
+  (stripes   %ior-stripes)   ;; #f on C (uses C-slab per-fd lock); 64 stripes on JS fallback
+  (fd-chunks %ior-fd-chunks) ;; 1024-slot directory of lazy 1024-slot FD chunks (1,048,576 FDs)
+  (poll-bufs %ior-poll-bufs) ;; per-worker s32vector(2*BATCH) [0..B-1]=fds [B..2B-1]=masks
+  (rx-bufs   %ior-rx-bufs)   ;; per-worker reusable 4096B u8vector for select chunk reads
+  (peer-bufs %ior-peer-bufs));; per-worker reusable s32vector(6) [af(4|6), port, w0..w3] for zero-alloc IPv4/IPv6 UDP recv
+
+(define (%io-stripe-lock ior fd)
+  (##vector-ref (%ior-stripes ior) (fxand fd 63)))
+
+(define (%io-fd-lock! ior fd)
+  (macro-if-c-compiled
+   (if (and (fx>= fd 0) (fx< (fxarithmetic-shift-right fd 10) 1024))
+       (let ((pvec (%ior-ptr-vec ior)))
+         (let lp ()
+           (if (not (%io-c-fd-trylock! pvec fd))
+               (begin
+                 (thread-yield!)
+                 (lp))))))
+   (%spin-lock! (%io-stripe-lock ior fd))))
+
+(define (%io-fd-unlock! ior fd)
+  (macro-if-c-compiled
+   (%io-c-fd-unlock! (%ior-ptr-vec ior) fd)
+   (%spin-unlock! (%io-stripe-lock ior fd))))
+
+;; Lock-free chunk-directory lookup under per-fd stripe lock.
+(define (%io-find-slot-locked ior fd)
+  (let ((ci (fxarithmetic-shift-right fd 10)))
+    (if (or (fx< fd 0) (fx>= ci 1024))
+        #f
+        (let ((chunk (%dq-slot-load-acq (%ior-fd-chunks ior) ci)))
+          (if chunk
+              (##vector-ref chunk (fxand fd 1023))
+              #f)))))
+
+;; Get or lazily allocate the 8-field waiter slot for `fd` under its stripe lock.
+(define (%io-get-slot-locked! ior fd)
+  (let ((ci (fxarithmetic-shift-right fd 10)))
+    (if (or (fx< fd 0) (fx>= ci 1024))
+        (error "fiber async I/O: fd exceeds chunk directory capacity" fd))
+    (let* ((chunks (%ior-fd-chunks ior))
+           (chunk (let ((c (%dq-slot-load-acq chunks ci)))
+                    (if c
+                        c
+                        (let ((tl (%ior-lock ior)))
+                          (%spin-lock! tl)
+                          (let ((c2 (##vector-ref chunks ci)))
+                            (if c2
+                                (begin (%spin-unlock! tl) c2)
+                                (let ((fresh (make-vector 1024 #f)))
+                                  (%seq-cst-fence!)
+                                  (##vector-set! chunks ci fresh)
+                                  (%spin-unlock! tl)
+                                  fresh)))))))
+           (off (fxand fd 1023))
+           (slot (##vector-ref chunk off)))
+      (if slot
+          slot
+          (let ((ns (vector '() '() '() '() #f 0 #f #f #f #f)))
+            (%io-c-ensure-fd-state! (%ior-ptr-vec ior) fd)
+            (%vec-slot-store-seq! chunk off ns)
+            ns)))))
+
+(define (%io-clear-slot-locked! ior fd)
+  (let ((ci (fxarithmetic-shift-right fd 10)))
+    (if (and (fx>= fd 0) (fx< ci 1024))
+        (let ((chunk (%dq-slot-load-acq (%ior-fd-chunks ior) ci)))
+          (if chunk
+              (%vec-slot-store-seq! chunk (fxand fd 1023) #f))))))
+
+;; Single source of truth for whether any direct or select waiter remains parked
+;; on `slot` in direction `write?` (guards conditional C-slab has_waiter clearing).
+(define (%io-slot-has-waiters? slot write?)
+  (if write?
+      (or (vector-ref slot 7)
+          (vector-ref slot 9)
+          (pair? (vector-ref slot 1))
+          (pair? (vector-ref slot 3)))
+      (or (vector-ref slot 6)
+          (vector-ref slot 8)
+          (pair? (vector-ref slot 0))
+          (pair? (vector-ref slot 2)))))
+
+;; Lock-free acquire snapshot of the per-fd readiness epoch directly from the
+;; dynamic C-side chunked FD slab (0 Scheme vector hops, works for all OS FDs).
+(define (%io-peek-gen-acq sched fd write?)
+  (let ((ior (%sched-io sched)))
+    (if ior
+        (%io-c-peek-gen-acq (%ior-ptr-vec ior) fd write?)
+        -1)))
+
+;; Pre-arm persistent EV_CLEAR / EPOLLET (mask=3 for TCP, mask=1 for pipe read-end).
+(define (%io-prearm-fd-mask! sched fd mask)
+  (let* ((ior (%sched-ensure-io-reactor! sched))
+         (pvec (%ior-ptr-vec ior)))
+    (%io-fd-lock! ior fd)
+    (let* ((slot (%io-get-slot-locked! ior fd))
+           (armed (vector-ref slot 5)))
+      (if (not (fx= (fxand armed mask) mask))
+          (let* ((new-mask (fxior armed mask))
+                 (rc (%io-c-arm-edge! pvec fd new-mask)))
+            (if (fx>= rc 0)
+                (begin
+                  (%vec-fx-store-seq! slot 5 new-mask)
+                  (%io-c-set-armed! pvec fd new-mask))))))
+    (%io-fd-unlock! ior fd)))
+
+;; Pre-arm connected TCP/Unix sockets READ-ONLY (mask=1): eliminates spurious
+;; EVFILT_WRITE wakeups on every RPC ACK while preserving lazy write promotion
+;; (armed: 1 -> 3) on the first bulk write EAGAIN.
+(define (%io-prearm-tcp-fd! sched fd)
+  (%io-prearm-fd-mask! sched fd 1))
+
+;; Arm EINPROGRESS connect in one syscall (read persistent + write one-shot on
+;; kqueue, returning persistent mask 1; edge mask 3 on epoll) and return the
+;; pre-arm w_gen epoch snapshotted BEFORE the kernel arm syscall (or -1 on error).
+(define (%io-prearm-tcp-fd-gen! sched fd)
+  (let* ((ior (%sched-ensure-io-reactor! sched))
+         (pvec (%ior-ptr-vec ior))
+         (seen-w 0))
+    (%io-fd-lock! ior fd)
+    (let ((slot (%io-get-slot-locked! ior fd)))
+      (set! seen-w (%io-c-get-gen-seq pvec fd #t))
+      (let ((armed-out (%io-c-arm-connect-einprogress! pvec fd)))
+        (if (fx> armed-out 0)
+            (begin
+              (%vec-fx-store-seq! slot 5 armed-out)
+              (%io-c-set-armed! pvec fd armed-out))
+            (set! seen-w -1))))
+    (%io-fd-unlock! ior fd)
+    seen-w))
+
+;; Dispatch one ready (fd, mask) residual event under its per-fd lock, waking
+;; direct r-fast/w-fast/r-sel-fast single waiters quietly onto `ctx` (zero
+;; per-event parker syscall storm) and returning count of locally queued tasks.
+;; Fast-path single-waiter events are handled up front by fiber_io_dispatch_batch_inline.
+(define (%io-dispatch-fd-event! ior ctx fd mask)
+  (let ((rf #f)
+        (wf #f)
+        (rsf #f)
+        (wsf #f)
+        (woken-fk '())
+        (woken-sel '()))
+    (%io-fd-lock! ior fd)
+    (let ((slot (%io-find-slot-locked ior fd)))
+      (if slot
+          (begin
+            (if (not (fx= (fxand mask 1) 0))
+                (let ((f0 (%vec-slot-xchg-seq! slot 6 #f))
+                      (sf0 (%vec-slot-xchg-seq! slot 8 #f))
+                      (rw (vector-ref slot 0))
+                      (rs (vector-ref slot 2)))
+                  (if f0 (set! rf f0))
+                  (if sf0 (set! rsf sf0))
+                  (if (pair? rw)
+                      (begin
+                        (%vec-slot-store-seq! slot 0 '())
+                        (set! woken-fk (%drain-mixed-waiters! rw woken-fk))))
+                  (if (pair? rs)
+                      (begin
+                        (%vec-slot-store-seq! slot 2 '())
+                        (set! woken-sel (append rs woken-sel))))))
+            (if (not (fx= (fxand mask 2) 0))
+                (let ((f1 (%vec-slot-xchg-seq! slot 7 #f))
+                      (sf1 (%vec-slot-xchg-seq! slot 9 #f))
+                      (ww (vector-ref slot 1))
+                      (ws (vector-ref slot 3)))
+                  (if f1 (set! wf f1))
+                  (if sf1 (set! wsf sf1))
+                  (if (pair? ww)
+                      (begin
+                        (%vec-slot-store-seq! slot 1 '())
+                        (set! woken-fk (%drain-mixed-waiters! ww woken-fk))))
+                  (if (pair? ws)
+                      (begin
+                        (%vec-slot-store-seq! slot 3 '())
+                        (set! woken-sel (append ws woken-sel)))))))))
+    (%io-fd-unlock! ior fd)
+    (let ((woken 0))
+      (if rf
+          (begin
+            (%fk-val-set! rf #t)
+            (set! woken (fx+ woken (%wake-fk-quiet! ctx rf)))))
+      (if wf
+          (begin
+            (%fk-val-set! wf #t)
+            (set! woken (fx+ woken (%wake-fk-quiet! ctx wf)))))
+      (if rsf (%ch-sel-wake-entry! rsf))
+      (if wsf (%ch-sel-wake-entry! wsf))
+      (if (pair? woken-fk) (%wake-waiter-list! woken-fk #t))
+      (if (pair? woken-sel) (%wake-select-list! woken-sel))
+      woken)))
+
+;; Shared C inline lock-free batch dispatcher (used by both %io-dispatch-batch-fast-c!
+;; and %io-park-edge-c-sched! inline harvest). Returns packed `(woken << 10) | slow_n`.
+(macro-if-c-compiled
+ (c-declare "
+static inline ___WORD fiber_io_dispatch_batch_inline(___processor_state ___ps,
+                                                     ___SCMOBJ ___ior,
+                                                     ___SCMOBJ ___ctx,
+                                                     ___S32 *___b,
+                                                     int ___nev,
+                                                     ___SCMOBJ *___direct_out) {
+  ___SCMOBJ ___temp;
+  (void)___temp;
+  ___WORD *___ior_f = ___BODY_AS(___ior, ___tSTRUCTURE);
+  ___WORD *___ctx_f = ___BODY_AS(___ctx, ___tSTRUCTURE);
+  ___WORD *___chunks = ___BODY_AS(___ior_f[4], ___tVECTOR);
+  ___SCMOBJ ___sched = ___ctx_f[1];
+  ___WORD *___dq_f = ___BODY_AS(___ctx_f[3], ___tSTRUCTURE);
+  ___VOLATILE ___WORD *___dh_p = ___CAST(___VOLATILE ___WORD*, ___BODY_AS(___dq_f[2], ___tVECTOR));
+  ___VOLATILE ___WORD *___dt_p = ___CAST(___VOLATILE ___WORD*, ___BODY_AS(___dq_f[3], ___tVECTOR));
+  ___SCMOBJ ___dq_buf  = ___dq_f[1];
+  ___SCMOBJ ___dq_nbuf = ___dq_f[4];
+  ___WORD *___dq_buf_p  = ___BODY_AS(___dq_buf, ___tVECTOR);
+  ___WORD *___dq_nbuf_p = ___BODY_AS(___dq_nbuf, ___tVECTOR);
+  int ___satb = (___ps->mem.satb_active_ != 0);
+  ___WORD ___dt_orig = ___INT(___atomic_word_load(___dt_p, 0));
+  ___WORD ___dt = ___dt_orig;
+  ___SCMOBJ ___orig_lifo = ___ctx_f[6];
+  ___SCMOBJ ___cur_lifo = ___orig_lifo;
+  ___SCMOBJ ___cur_lifo_n = ___ctx_f[15];
+  ___WORD ___woken = 0;
+  int ___slow_n = 0;
+  for (int ___i = 0; ___i < ___nev; ___i++) {
+    ___WORD ___fd = (___WORD)___b[___i];
+    ___WORD ___mask = (___WORD)___b[___i + FIBER_IO_EVENT_BATCH];
+    if (___fd < 0 || (___fd >> 10) >= 1024) {
+      ___b[___slow_n] = (___S32)___fd;
+      ___b[___slow_n + FIBER_IO_EVENT_BATCH] = (___S32)___mask;
+      ___slow_n++;
+      continue;
+    }
+    ___SCMOBJ ___chunk = ___gc_atomic_slot_load(___chunks + (___fd >> 10), 1);
+    ___SCMOBJ ___slot = (___chunk != ___FAL)
+                        ? ___gc_atomic_slot_load(___BODY_AS(___chunk, ___tVECTOR) + (___fd & 1023), 1)
+                        : ___FAL;
+    if (___slot == ___FAL) continue;
+    ___WORD *___sf = ___BODY_AS(___slot, ___tVECTOR);
+    int ___slow = 0;
+    if ((___mask & 1) && (___gc_atomic_slot_load(&___sf[0], 1) != ___NUL ||
+                          ___gc_atomic_slot_load(&___sf[2], 1) != ___NUL)) ___slow = 1;
+    if ((___mask & 2) && (___gc_atomic_slot_load(&___sf[1], 1) != ___NUL ||
+                          ___gc_atomic_slot_load(&___sf[3], 1) != ___NUL)) ___slow = 1;
+    ___SCMOBJ ___rf = (___mask & 1) ? ___gc_atomic_slot_load(&___sf[6], 1) : ___FAL;
+    ___SCMOBJ ___wf = (___mask & 2) ? ___gc_atomic_slot_load(&___sf[7], 1) : ___FAL;
+    ___SCMOBJ ___rsf = (___mask & 1) ? ___gc_atomic_slot_load(&___sf[8], 1) : ___FAL;
+    ___SCMOBJ ___wsf = (___mask & 2) ? ___gc_atomic_slot_load(&___sf[9], 1) : ___FAL;
+    if (!___slow) {
+      if (___rf != ___FAL && ___BODY_AS(___rf, ___tSTRUCTURE)[5] != ___sched) ___slow = 1;
+      if (___wf != ___FAL && ___BODY_AS(___wf, ___tSTRUCTURE)[5] != ___sched) ___slow = 1;
+      if (___rsf != ___FAL) {
+        if (!___PAIRP(___rsf)) {
+          ___slow = 1;
+        } else {
+          ___SCMOBJ ___rfk = ___CDR(___rsf);
+          if (___rfk == ___FAL || ___BODY_AS(___rfk, ___tSTRUCTURE)[5] != ___sched) ___slow = 1;
+        }
+      }
+      if (___wsf != ___FAL) {
+        if (!___PAIRP(___wsf)) {
+          ___slow = 1;
+        } else {
+          ___SCMOBJ ___wfk = ___CDR(___wsf);
+          if (___wfk == ___FAL || ___BODY_AS(___wfk, ___tSTRUCTURE)[5] != ___sched) ___slow = 1;
+        }
+      }
+    }
+    if (!___slow && (___rf != ___FAL || ___wf != ___FAL || ___rsf != ___FAL || ___wsf != ___FAL)) {
+      ___WORD ___dh = ___INT(___atomic_word_load(___dh_p, 1));
+      if ((___dt - ___dh) >= 4092) ___slow = 1;
+    }
+    if (___slow) {
+      ___b[___slow_n] = (___S32)___fd;
+      ___b[___slow_n + FIBER_IO_EVENT_BATCH] = (___S32)___mask;
+      ___slow_n++;
+      continue;
+    }
+    int ___retry_slow = 0;
+    if (___rf != ___FAL) {
+      ___SCMOBJ ___p = ___gc_atomic_slot_cas(___ps, ___slot, &___sf[6], ___rf, ___FAL, 4,
+                                             ___EXT(___gc_write_barrier_slow), ___EXT(___gc_satb_barrier_val));
+      if (___p != ___rf) { ___rf = ___FAL; if (___p != ___FAL) ___retry_slow = 1; }
+    }
+    if (___wf != ___FAL) {
+      ___SCMOBJ ___p = ___gc_atomic_slot_cas(___ps, ___slot, &___sf[7], ___wf, ___FAL, 4,
+                                             ___EXT(___gc_write_barrier_slow), ___EXT(___gc_satb_barrier_val));
+      if (___p != ___wf) { ___wf = ___FAL; if (___p != ___FAL) ___retry_slow = 1; }
+    }
+    if (___rsf != ___FAL) {
+      ___SCMOBJ ___p = ___gc_atomic_slot_cas(___ps, ___slot, &___sf[8], ___rsf, ___FAL, 4,
+                                             ___EXT(___gc_write_barrier_slow), ___EXT(___gc_satb_barrier_val));
+      if (___p != ___rsf) { ___rsf = ___FAL; if (___p != ___FAL) ___retry_slow = 1; }
+    }
+    if (___wsf != ___FAL) {
+      ___SCMOBJ ___p = ___gc_atomic_slot_cas(___ps, ___slot, &___sf[9], ___wsf, ___FAL, 4,
+                                             ___EXT(___gc_write_barrier_slow), ___EXT(___gc_satb_barrier_val));
+      if (___p != ___wsf) { ___wsf = ___FAL; if (___p != ___FAL) ___retry_slow = 1; }
+    }
+    if (___retry_slow) {
+      ___b[___slow_n] = (___S32)___fd;
+      ___b[___slow_n + FIBER_IO_EVENT_BATCH] = (___S32)___mask;
+      ___slow_n++;
+    }
+    ___SCMOBJ ___rsf_wfk = ___FAL;
+    if (___rsf != ___FAL) {
+      ___VOLATILE ___WORD *___st_p = ___CAST(___VOLATILE ___WORD*, ___BODY_AS(___CAR(___rsf), ___tVECTOR));
+      for (int ___try = 0; ___try < 4; ___try++) {
+        ___WORD ___cur = ___INT(___atomic_word_load(___st_p, 4));
+        if (___cur == 1) {
+          if (___atomic_word_cas(___st_p, ___FIX(1), ___FIX(2), 4) == ___FIX(1)) {
+            ___rsf_wfk = ___CDR(___rsf);
+            break;
+          }
+        } else if (___cur == 0) {
+          if (___atomic_word_cas(___st_p, ___FIX(0), ___FIX(3), 4) == ___FIX(0)) break;
+        } else {
+          break;
+        }
+      }
+    }
+    ___SCMOBJ ___wsf_wfk = ___FAL;
+    if (___wsf != ___FAL) {
+      ___VOLATILE ___WORD *___st_p = ___CAST(___VOLATILE ___WORD*, ___BODY_AS(___CAR(___wsf), ___tVECTOR));
+      for (int ___try = 0; ___try < 4; ___try++) {
+        ___WORD ___cur = ___INT(___atomic_word_load(___st_p, 4));
+        if (___cur == 1) {
+          if (___atomic_word_cas(___st_p, ___FIX(1), ___FIX(2), 4) == ___FIX(1)) {
+            ___wsf_wfk = ___CDR(___wsf);
+            break;
+          }
+        } else if (___cur == 0) {
+          if (___atomic_word_cas(___st_p, ___FIX(0), ___FIX(3), 4) == ___FIX(0)) break;
+        } else {
+          break;
+        }
+      }
+    }
+    ___SCMOBJ ___fks[4];
+    ___fks[0] = ___rf; ___fks[1] = ___wf; ___fks[2] = ___rsf_wfk; ___fks[3] = ___wsf_wfk;
+    for (int ___k = 0; ___k < 4; ___k++) {
+      ___SCMOBJ ___fk = ___fks[___k];
+      if (___fk == ___FAL) continue;
+      ___WORD *___fk_f = ___BODY_AS(___fk, ___tSTRUCTURE);
+      if (___EXPECT_FALSE(___satb)) ___GC_WRITE_BARRIER(___ps, ___fk, &___fk_f[3], ___TRU);
+      ___WORD_STORE_RELAXED(&___fk_f[3], ___TRU);
+      if (___cur_lifo != ___FAL) {
+        ___WORD ___idx = ___dt & 4095;
+        ___WORD *___s  = ___dq_buf_p + ___idx;
+        ___WORD *___ns = ___dq_nbuf_p + ___idx;
+        ___GC_WRITE_BARRIER(___ps, ___dq_buf, ___s, ___cur_lifo);
+        ___atomic_word_store(___CAST(___VOLATILE ___WORD*, ___s), ___CAST(___WORD, ___cur_lifo), 0);
+        if (___EXPECT_FALSE(___satb) || ___cur_lifo_n != ___FAL) {
+          ___GC_WRITE_BARRIER(___ps, ___dq_nbuf, ___ns, ___cur_lifo_n);
+        }
+        ___atomic_word_store(___CAST(___VOLATILE ___WORD*, ___ns), ___CAST(___WORD, ___cur_lifo_n), 0);
+        ___dt++;
+      }
+      ___cur_lifo = ___fk;
+      ___cur_lifo_n = ___FAL;
+      ___woken++;
+    }
+  }
+  if (___dt != ___dt_orig) {
+    ___atomic_word_store(___dt_p, ___FIX(___dt), 2);
+  }
+  if (___direct_out != NULL && ___slow_n == 0 && ___orig_lifo == ___FAL && ___cur_lifo != ___FAL) {
+    *___direct_out = ___cur_lifo;
+  } else if (___cur_lifo != ___orig_lifo) {
+    ___GC_WRITE_BARRIER(___ps, ___ctx, &___ctx_f[6], ___cur_lifo);
+    ___WORD_STORE_RELAXED(&___ctx_f[6], ___cur_lifo);
+    if (___EXPECT_FALSE(___satb) && ___ctx_f[15] != ___FAL) {
+      ___GC_WRITE_BARRIER(___ps, ___ctx, &___ctx_f[15], ___FAL);
+    }
+    ___WORD_STORE_RELAXED(&___ctx_f[15], ___FAL);
+  }
+  return (___woken << 10) | (___WORD)___slow_n;
+}
+
+/* Shared lock-free single-waiter edge park helper (returns 1=parked, 2=retry, 3=slow, 4=closed).
+ * When pnxt_out != NULL, defers committing ctx_f[10..11] pop on rc==1 so the caller
+ * can perform a single-barrier FIBER_FK_SWAP_POOL_AND_TRY_ONESHOT_RETURN (or commit on fallback). */
+static inline int fiber_io_try_park_fast_inline(___processor_state ___ps,
+                                                ___SCMOBJ ___ctx,
+                                                ___WORD *___ctx_f,
+                                                ___WORD *___ior_f,
+                                                ___SCMOBJ ___raw_k,
+                                                fiber_io_fd_state_t *___st,
+                                                ___WORD ___fd,
+                                                int ___write,
+                                                ___WORD ___seen_gen,
+                                                ___SCMOBJ ___closed_atom,
+                                                ___SCMOBJ *___pnxt_out,
+                                                ___WORD *___plen_out) {
+  uint8_t ___mask = ___write ? 2u : 1u;
+  int ___fast_idx = ___write ? 7 : 6;
+  if ((__atomic_load_n(&___st->armed, __ATOMIC_ACQUIRE) & ___mask) == 0u) return 3;
+  ___WORD *___chunks = ___BODY_AS(___ior_f[4], ___tVECTOR);
+  ___SCMOBJ ___chunk = ___gc_atomic_slot_load(___chunks + (___fd >> 10), 1);
+  ___SCMOBJ ___slot = (___chunk != ___FAL)
+                      ? ___gc_atomic_slot_load(___BODY_AS(___chunk, ___tVECTOR) + (___fd & 1023), 1)
+                      : ___FAL;
+  if (___slot == ___FAL) return 3;
+  ___WORD *___sf = ___BODY_AS(___slot, ___tVECTOR);
+  if (___gc_atomic_slot_load(&___sf[___fast_idx], 0) != ___FAL) return 3;
+  ___SCMOBJ ___fk = ___ctx_f[10];
+  ___WORD *___fk_f = ___BODY_AS(___fk, ___tSTRUCTURE);
+  ___SCMOBJ ___pool_nxt = ___fk_f[4];
+  ___WORD ___plen = ___INT(___ctx_f[11]);
+  int ___satb = (___ps->mem.satb_active_ != 0);
+  if (___EXPECT_FALSE(___satb)) {
+    ___GC_WRITE_BARRIER(___ps, ___fk, &___fk_f[1], ___raw_k);
+    ___GC_WRITE_BARRIER(___ps, ___fk, &___fk_f[2], ___FAL);
+    ___GC_WRITE_BARRIER(___ps, ___fk, &___fk_f[3], ___FAL);
+    ___GC_WRITE_BARRIER(___ps, ___fk, &___fk_f[4], ___FAL);
+  }
+  ___WORD_STORE_RELAXED(&___fk_f[1], ___raw_k);
+  ___WORD_STORE_RELAXED(&___fk_f[2], ___FAL);
+  ___WORD_STORE_RELAXED(&___fk_f[3], ___FAL);
+  ___WORD_STORE_RELAXED(&___fk_f[4], ___FAL);
+  if (___gc_atomic_slot_cas(___ps, ___slot, &___sf[___fast_idx], ___FAL, ___fk, 4,
+                            ___EXT(___gc_write_barrier_slow), ___EXT(___gc_satb_barrier_val)) != ___FAL) {
+    if (___EXPECT_FALSE(___satb)) {
+      ___GC_WRITE_BARRIER(___ps, ___fk, &___fk_f[1], ___FAL);
+      ___GC_WRITE_BARRIER(___ps, ___fk, &___fk_f[4], ___pool_nxt);
+    }
+    ___WORD_STORE_RELAXED(&___fk_f[1], ___FAL);
+    ___WORD_STORE_RELAXED(&___fk_f[4], ___pool_nxt);
+    return 3;
+  }
+  int ___g = fiber_io_st_publish_waiter_and_gen(___st, ___write);
+  int ___cl = (___closed_atom != ___FAL &&
+               ___INT(___atomic_word_load(___CAST(___VOLATILE ___WORD*, ___BODY_AS(___closed_atom, ___tVECTOR)), 4)) != 0);
+  uint8_t ___arm = __atomic_load_n(&___st->armed, __ATOMIC_SEQ_CST);
+  if ((___WORD)___g == ___seen_gen && !___cl && (___arm & ___mask) != 0u) {
+    if (___pnxt_out != NULL) {
+      *___pnxt_out = ___pool_nxt;
+      *___plen_out = ___plen;
+    } else {
+      ___GC_WRITE_BARRIER(___ps, ___ctx, &___ctx_f[10], ___pool_nxt);
+      ___WORD_STORE_RELAXED(&___ctx_f[10], ___pool_nxt);
+      ___ctx_f[11] = ___FIX(___plen - 1);
+    }
+    return 1;
+  }
+  ___SCMOBJ ___prev = ___gc_atomic_slot_cas(___ps, ___slot, &___sf[___fast_idx], ___fk, ___FAL, 4,
+                                            ___EXT(___gc_write_barrier_slow), ___EXT(___gc_satb_barrier_val));
+  if (___prev == ___fk) {
+    if (___EXPECT_FALSE(___satb)) {
+      ___GC_WRITE_BARRIER(___ps, ___fk, &___fk_f[1], ___FAL);
+      ___GC_WRITE_BARRIER(___ps, ___fk, &___fk_f[4], ___pool_nxt);
+    }
+    ___WORD_STORE_RELAXED(&___fk_f[1], ___FAL);
+    ___WORD_STORE_RELAXED(&___fk_f[4], ___pool_nxt);
+    return ___cl ? 4 : (((___arm & ___mask) == 0u) ? 3 : 2);
+  }
+  if (___pnxt_out != NULL) {
+    *___pnxt_out = ___pool_nxt;
+    *___plen_out = ___plen;
+  } else {
+    ___GC_WRITE_BARRIER(___ps, ___ctx, &___ctx_f[10], ___pool_nxt);
+    ___WORD_STORE_RELAXED(&___ctx_f[10], ___pool_nxt);
+    ___ctx_f[11] = ___FIX(___plen - 1);
+  }
+  return 1;
+}
+
+/* Out-of-line fused empty-queue sched-k inline sticky-victim steal + home-shard
+ * I/O harvest (strictly Steal-Before-IoPoll, 0 searching-counter RMW).
+ * Returns:
+ *   5  : lifo/dq non-empty or tick&15==15 (caller runs %sched-switch-next!)
+ *   1  : global/caller0/batch-steal/empty-home fallback (caller runs %worker-dispatch ctx 0)
+ *   8  : slow_n > 0 residual events (packed stored in ctx.picked-n)
+ *   10 : single ready task in *next_fk_out (caller jumps directly if oneshot %fiber-k) */
+static int fiber_io_sched_empty_harvest(___processor_state ___ps,
+                                        ___SCMOBJ ___ctx,
+                                        ___SCMOBJ ___ior,
+                                        ___WORD *___ctx_f,
+                                        ___WORD *___ior_f,
+                                        fiber_io_reactor_t *___r,
+                                        ___SCMOBJ ___fk_type,
+                                        ___SCMOBJ *___next_fk_out) {
+  ___SCMOBJ ___temp;
+  (void)___temp;
+  ___WORD ___ticks = ___INT(___ctx_f[8]);
+  ___WORD *___dq_f = ___BODY_AS(___ctx_f[3], ___tSTRUCTURE);
+  ___VOLATILE ___WORD *___dh_p = ___CAST(___VOLATILE ___WORD*, ___BODY_AS(___dq_f[2], ___tVECTOR));
+  ___VOLATILE ___WORD *___dt_p = ___CAST(___VOLATILE ___WORD*, ___BODY_AS(___dq_f[3], ___tVECTOR));
+  int ___dq_empty = (___INT(___atomic_word_load(___dt_p, 0)) <= ___INT(___atomic_word_load(___dh_p, 0)));
+  if (___ctx_f[6] != ___FAL || !___dq_empty || (___ticks & 15) == 15) {
+    return 5;
+  }
+  ___WORD *___sch_f = ___BODY_AS(___ctx_f[1], ___tSTRUCTURE);
+  int ___wid = (int)___INT(___ctx_f[2]);
+  if (___wid == 0 && ___sch_f[20] != ___FAL) {
+    ___VOLATILE ___WORD *___cd_p = ___CAST(___VOLATILE ___WORD*, ___BODY_AS(___sch_f[28], ___tVECTOR));
+    if (___INT(___atomic_word_load(___cd_p, 0)) != 0) return 1;
+  }
+  ___VOLATILE ___WORD *___gp_p = ___CAST(___VOLATILE ___WORD*, ___BODY_AS(___sch_f[4], ___tVECTOR));
+  if (___INT(___atomic_word_load(___gp_p, 0)) > 0) return 1;
+  /* Step 1 (Steal-Before-IoPoll): sticky-victim direct 1-task %fiber-k steal */
+  int ___nw = (int)___INT(___sch_f[1]);
+  if (___nw > 1) {
+    ___WORD *___dqs = ___BODY_AS(___sch_f[2], ___tVECTOR);
+    int ___start = (int)___INT(___ctx_f[12]);
+    if (___start < 0 || ___start >= ___nw) ___start = (___wid + 1) % ___nw;
+    int ___v = ___start;
+    for (int ___tried = 1; ___tried < ___nw; ___tried++) {
+      if (___v == ___wid) {
+        ___v++;
+        if (___v >= ___nw) ___v = 0;
+      }
+      ___WORD *___pdq = ___BODY_AS(___dqs[___v], ___tSTRUCTURE);
+      ___VOLATILE ___WORD *___ph = ___CAST(___VOLATILE ___WORD*, ___BODY_AS(___pdq[2], ___tVECTOR));
+      ___VOLATILE ___WORD *___pt = ___CAST(___VOLATILE ___WORD*, ___BODY_AS(___pdq[3], ___tVECTOR));
+      ___WORD ___vh = ___INT(___atomic_word_load(___ph, 1));
+      ___WORD ___vt = ___INT(___atomic_word_load(___pt, 1));
+      ___WORD ___avail = ___vt - ___vh;
+      if (___avail > 0) {
+        if (___avail <= 12) {
+          ___WORD *___vbuf_p = ___BODY_AS(___pdq[1], ___tVECTOR);
+          ___SCMOBJ ___item = ___gc_atomic_slot_load(___vbuf_p + (___vh & 4095), 1);
+          if (___STRUCTUREP(___item)) {
+            ___WORD *___if = ___BODY_AS(___item, ___tSTRUCTURE);
+            if (___if[0] == ___fk_type && ___if[2] == ___FAL &&
+                ___atomic_word_cas(___ph, ___FIX(___vh), ___FIX(___vh + 1), 3) == ___FIX(___vh)) {
+              ___ctx_f[12] = ___FIX(___v);
+              if (___avail > 1) {
+                ___SCMOBJ ___pk = ___sch_f[11];
+                if (___pk != ___FAL) {
+                  fiber_os_parker_t *___pp = (fiber_os_parker_t *)(uintptr_t)(___CAST(___U64*, ___BODY_AS(___pk, ___tU64VECTOR)))[0];
+                  ___VOLATILE ___WORD *___srch_p = ___CAST(___VOLATILE ___WORD*, ___BODY_AS(___sch_f[9], ___tVECTOR));
+                  if (___INT(___atomic_word_load(___srch_p, 4)) == 0) {
+                    fiber_parker_wake_sleeper_only(___pp);
+                  }
+                }
+              }
+              *___next_fk_out = ___item;
+              return 10;
+            }
+          }
+        }
+        return 1;
+      }
+      ___v++;
+      if (___v >= ___nw) ___v = 0;
+    }
+    ___ctx_f[12] = ___FIX((___start * 5 + 1) % ___nw);
+  }
+  /* Step 2: All peer deques empty -> balanced home-shard non-blocking kevent(0)
+   * harvest (strictly 1 shard, respects driver_sleeping == 0, 0 extra kq_lock churn).
+   * Returns 9 on empty harvest so caller enters %worker-dispatch with idle-spins=-1
+   * (poll-mode=3), polling only the sibling shard without re-polling home. */
+  ___SCMOBJ ___pbuf = ___BODY_AS(___ior_f[5], ___tVECTOR)[___wid];
+  ___S32 *___b = ___CAST(___S32*, ___BODY_AS(___pbuf, ___tS32VECTOR));
+  int ___nev = fiber_io_reactor_poll_nowait(___r, ___wid, 0, ___b, ___b + FIBER_IO_EVENT_BATCH, FIBER_IO_EVENT_BATCH);
+  if (___nev <= 0) return 9;
+  ___SCMOBJ ___direct_fk = ___FAL;
+  ___WORD ___packed = fiber_io_dispatch_batch_inline(___ps, ___ior, ___ctx, ___b, ___nev, &___direct_fk);
+  ___WORD ___woken = ___packed >> 10;
+  ___WORD ___slow_n = ___packed & 1023;
+  if (___slow_n > 0) {
+    if (___EXPECT_FALSE(___ps->mem.satb_active_ != 0)) {
+      ___GC_WRITE_BARRIER(___ps, ___ctx, &___ctx_f[16], ___FIX(___packed));
+    }
+    ___WORD_STORE_RELAXED(&___ctx_f[16], ___FIX(___packed));
+    return 8;
+  }
+  if (___woken > 1) {
+    ___SCMOBJ ___pk = ___sch_f[11];
+    if (___pk != ___FAL) {
+      fiber_os_parker_t *___pp = (fiber_os_parker_t *)(uintptr_t)(___CAST(___U64*, ___BODY_AS(___pk, ___tU64VECTOR)))[0];
+      fiber_parker_wake_sleepers_n(___pp, (int)(___woken >> 1));
+    }
+  }
+  if (___direct_fk != ___FAL) {
+    *___next_fk_out = ___direct_fk;
+    return 10;
+  }
+  return 9;
+}
+")
+ (begin))
+
+(define (%io-sched-empty-harvest-c! ctx ior fk-proto)
+  (##declare (not interrupts-enabled))
+  (macro-if-c-compiled
+   (##c-code
+    "___WORD *___ctx_f = ___BODY_AS(___ARG1, ___tSTRUCTURE);
+     ___WORD *___ior_f = ___BODY_AS(___ARG2, ___tSTRUCTURE);
+     fiber_io_reactor_t *___r = (fiber_io_reactor_t *)(uintptr_t)(___CAST(___U64*, ___BODY_AS(___ior_f[1], ___tU64VECTOR)))[0];
+     ___SCMOBJ ___fk_type = ___BODY_AS(___ARG3, ___tSTRUCTURE)[0];
+     ___SCMOBJ ___nxt = ___FAL;
+     int ___hr = fiber_io_sched_empty_harvest(___ps, ___ARG1, ___ARG2, ___ctx_f, ___ior_f, ___r, ___fk_type, &___nxt);
+     if (___hr == 10) {
+       if (___STRUCTUREP(___nxt)) {
+         ___WORD *___nf = ___BODY_AS(___nxt, ___tSTRUCTURE);
+         if (___nf[0] == ___fk_type && ___nf[2] == ___FAL) {
+           ___ctx_f[8] = ___FIX(___INT(___ctx_f[8]) + 1);
+           ___ctx_f[7] = ___FIX(0);
+           FIBER_FK_RECYCLE_AND_TRY_ONESHOT_RETURN(___ps, ___ARG1, ___ctx_f, ___nxt, ___nf);
+           ___GC_WRITE_BARRIER(___ps, ___ARG1, &___ctx_f[6], ___nxt);
+           ___WORD_STORE_RELAXED(&___ctx_f[6], ___nxt);
+         }
+       }
+       ___hr = 5;
+     }
+     ___RESULT = ___FIX(___hr);"
+    ctx ior fk-proto)
+   1))
+
+(define (%io-sched-finish-harvest! ctx ior rc)
+  (cond
+    ((fx= rc 1) (%worker-dispatch ctx 0))
+    ((fx= rc 9) (%worker-dispatch ctx -1))
+    ((fx= rc 5) (%sched-switch-next! ctx))
+    (else
+     (let* ((packed (%wctx-picked-n ctx))
+            (w0 (fxarithmetic-shift-right packed 10))
+            (slow-n (fxand packed 1023))
+            (buf (##vector-ref (%ior-poll-bufs ior) (%wctx-wid ctx))))
+       (%wctx-picked-n-set! ctx #f)
+       (let lp ((i 0) (w w0))
+         (if (fx< i slow-n)
+             (lp (fx+ i 1)
+                 (fx+ w (%io-dispatch-fd-event!
+                         ior ctx
+                         (s32vector-ref buf i)
+                         (s32vector-ref buf (fx+ i %IO-EVENT-BATCH)))))
+             (begin
+               (if (fx> w 1)
+                   (%parker-wake-sleepers-n! (%wctx-sched ctx)
+                                             (fxarithmetic-shift-right w 1)))
+               (%sched-switch-next! ctx))))))))
+
+(define (%io-dispatch-batch-fast-c! ior ctx buf nev)
+  (macro-if-c-compiled
+   (##c-code
+    "___S32 *___b = ___CAST(___S32*, ___BODY_AS(___ARG3, ___tS32VECTOR));
+     ___RESULT = ___FIX(fiber_io_dispatch_batch_inline(___ps, ___ARG1, ___ARG2, ___b, ___INT(___ARG4), NULL));"
+    ior ctx buf nev)
+   nev))
+
+(define (%io-dispatch-batch! ior ctx buf nev)
+  (let* ((packed (%io-dispatch-batch-fast-c! ior ctx buf nev))
+         (woken (fxarithmetic-shift-right packed 10))
+         (slow-n (fxand packed 1023)))
+    (if (fx= slow-n 0)
+        woken
+        (let lp ((i 0) (w woken))
+          (if (fx< i slow-n)
+              (lp (fx+ i 1)
+                  (fx+ w (%io-dispatch-fd-event!
+                          ior ctx
+                          (s32vector-ref buf i)
+                          (s32vector-ref buf (fx+ i %IO-EVENT-BATCH)))))
+              w)))))
+
+;; Cooperative in-band poll: runs trylock non-blocking kevent(0)/epoll_wait(0)
+;; on the carrier's home shard (and optionally free sibling shards) using its
+;; private scratch s32vector. Dispatches all ready events in one fused C batch
+;; and issues an amortized wakeup of ceil(surplus / 2) peers.
+(define (%io-poll-ready! ior ctx poll-mode)
+  (let* ((sched (%wctx-sched ctx))
+         (wid (%wctx-wid ctx))
+         (sib? (eq? poll-mode 3)))
+    (if (not (and sib? (fx< (%sched-num-workers sched) 4)))
+        (let* ((pvec (%ior-ptr-vec ior))
+               (buf (##vector-ref (%ior-poll-bufs ior) wid))
+               (pwid (if sib? (fx+ wid 1) wid))
+               (scan-all? (and (not sib?) (if (boolean? poll-mode) poll-mode (eq? poll-mode 2))))
+               (nev (%io-c-poll-nowait! pvec pwid scan-all? buf)))
+          (if (fx> nev 0)
+              (let* ((was-busy? (or (%wctx-lifo ctx) (not (%dq-empty-rlx? (%wctx-dq ctx)))))
+                     (woken (%io-dispatch-batch! ior ctx buf nev))
+                     (surplus (if was-busy? woken (fx- woken 1))))
+                (if (fx> surplus 0)
+                    (%parker-wake-sleepers-n! sched
+                                              (fxarithmetic-shift-right (fx+ surplus 1) 1)))))))))
+
+;; Leaf C-inline driver wakeup dispatch, surplus/uncovered sleeper wake, and
+;; zero-hop direct oneshot jump (zero ctx.lifo write/clear when slow_n == 0).
+(define (%io-driver-dispatch-fast-c! ior ctx sched pvec buf nev fk-proto)
+  (##declare (not interrupts-enabled))
+  (macro-if-c-compiled
+   (##c-code
+    "___WORD *___ctx_f = ___BODY_AS(___ARG2, ___tSTRUCTURE);
+     ___WORD *___sch_f = ___BODY_AS(___ARG3, ___tSTRUCTURE);
+     fiber_io_reactor_t *___r = (fiber_io_reactor_t *)(uintptr_t)(___CAST(___U64*, ___BODY_AS(___ARG4, ___tU64VECTOR)))[0];
+     ___S32 *___b = ___CAST(___S32*, ___BODY_AS(___ARG5, ___tS32VECTOR));
+     ___SCMOBJ ___direct_fk = ___FAL;
+     ___WORD ___packed = fiber_io_dispatch_batch_inline(___ps, ___ARG1, ___ARG2, ___b, ___INT(___ARG6), &___direct_fk);
+     ___WORD ___woken = ___packed >> 10, ___sn = ___packed & 1023;
+     if (___sn == 0) {
+       int ___surplus = (___woken > 1) ? (int)(___woken >> 1) : 0;
+       int ___uncov = (___woken >= 1) ? fiber_io_reactor_uncovered_count(___r) : 0;
+       if (___surplus > 0 || ___uncov > 0) {
+         ___SCMOBJ ___pk = ___sch_f[11];
+         if (___pk != ___FAL) {
+           fiber_parker_wake_sleepers_io(
+             (fiber_os_parker_t *)(uintptr_t)(___CAST(___U64*, ___BODY_AS(___pk, ___tU64VECTOR)))[0],
+             ___surplus, ___uncov);
+         }
+       }
+       if (___direct_fk != ___FAL) {
+         int ___cd = (___INT(___ctx_f[2]) == 0 && ___sch_f[20] != ___FAL &&
+                      ___INT(___atomic_word_load(___CAST(___VOLATILE ___WORD*, ___BODY_AS(___sch_f[28], ___tVECTOR)), 4)) != 0);
+         if (!___cd && ___STRUCTUREP(___direct_fk)) {
+           ___WORD *___nf = ___BODY_AS(___direct_fk, ___tSTRUCTURE);
+           ___SCMOBJ ___fk_type = ___BODY_AS(___ARG7, ___tSTRUCTURE)[0];
+           if (___nf[0] == ___fk_type && ___nf[2] == ___FAL) {
+             ___ctx_f[7] = ___FIX(0);
+             ___ctx_f[8] = ___FIX(___INT(___ctx_f[8]) + 1);
+             FIBER_FK_RECYCLE_AND_TRY_ONESHOT_RETURN(___ps, ___ARG2, ___ctx_f, ___direct_fk, ___nf);
+           }
+         }
+         ___GC_WRITE_BARRIER(___ps, ___ARG2, &___ctx_f[6], ___direct_fk);
+         ___WORD_STORE_RELAXED(&___ctx_f[6], ___direct_fk);
+       }
+       ___RESULT = ___FIX(0);
+     } else {
+       ___RESULT = ___FIX(___packed);
+     }"
+    ior ctx sched pvec buf nev fk-proto)
+   -1))
+
+;; Fused driver wakeup dispatch, surplus/uncovered sleeper wake, and zero-hop
+;; C-inline oneshot jump (falls back cleanly when slow_n > 0 or timers active).
+(define (%io-driver-finish-batch! ior ctx sched pvec buf nev)
+  (if (not (%sched-timer sched))
+      (let ((rem (%io-driver-dispatch-fast-c! ior ctx sched pvec buf nev %FK-TYPE-PROTO)))
+        (if (not (fx= rem 0))
+            (let* ((woken (if (fx> rem 0)
+                              (let ((w0 (fxarithmetic-shift-right rem 10))
+                                    (sn (fxand rem 1023)))
+                                (let lp ((i 0) (w w0))
+                                  (if (fx< i sn)
+                                      (lp (fx+ i 1)
+                                          (fx+ w (%io-dispatch-fd-event!
+                                                  ior ctx
+                                                  (s32vector-ref buf i)
+                                                  (s32vector-ref buf (fx+ i %IO-EVENT-BATCH)))))
+                                      w)))
+                              (%io-dispatch-batch! ior ctx buf nev)))
+                   (surplus (if (fx> woken 1) (fxarithmetic-shift-right woken 1) 0))
+                   (uncov (if (fx>= woken 1) (%io-c-uncovered-count pvec) 0)))
+              (if (or (fx> surplus 0) (fx> uncov 0))
+                  (%parker-wake-sleepers-io! sched surplus uncov)))))
+      (let* ((woken (%io-dispatch-batch! ior ctx buf nev))
+             (surplus (if (fx> woken 1) (fxarithmetic-shift-right woken 1) 0))
+             (uncov (if (fx>= woken 1) (%io-c-uncovered-count pvec) 0)))
+        (if (or (fx> surplus 0) (fx> uncov 0))
+            (%parker-wake-sleepers-io! sched surplus uncov))
+        (%timer-poll-all-due! sched))))
+
+;; Sharded blocking driver park called from %worker-dispatch when a carrier
+;; goes idle. Attempts an opportunistic non-blocking kevent(0)/epoll_wait(0)
+;; under the acquired shard lease BEFORE entering blocking FFI, avoiding VM
+;; processor detach/re-attach whenever kernel events are already ready.
+;; Returns #t if work/quiescence appeared or a shard was polled/acquired, #f if
+;; all shards are already owned (caller uses parker).
+(define (%io-park-and-poll-driver! ior ctx sched)
+  (let ((rt-idle? (and (%sched-persistent? sched)
+                       (or (fx<= (%sched-num-workers sched) 1)
+                           (fx= (%fxatom-load-rlx (%sched-caller-slot sched)) 0)
+                           (fx> (%sched-num-workers sched) (##current-vm-processor-count))))))
+    (if rt-idle? (thread-yield!))
+    (if (or (%sched-caller0-done? ctx sched)
+            (%sched-check-quiescent-or-exit! sched)
+            (%sched-any-work-visible? sched))
+        #t
+        (let* ((pvec (%ior-ptr-vec ior))
+               (wid (%wctx-wid ctx))
+               (buf (##vector-ref (%ior-poll-bufs ior) wid))
+               (allow-spin? (and (not rt-idle?)
+                                 (fx>= (%sched-num-workers sched) 2)
+                                 (fx< wid (%sched-pcores sched))))
+               (cd-atom (if (and (%sched-persistent? sched) (fx= wid 0))
+                            (%sched-caller-done sched)
+                            #f))
+               (rc (%io-c-acquire-or-poll-driver! pvec wid buf allow-spin?
+                                                  (%sched-global-pending sched)
+                                                  cd-atom)))
+          (cond
+            ((fx> rc 0)
+             (%io-driver-finish-batch! ior ctx sched pvec buf rc)
+             #t)
+            ((fx< rc 0)
+             (let ((si (fx- (fx- 0 rc) 1)))
+               (if (or (%sched-caller0-done? ctx sched)
+                       (%sched-check-quiescent-or-exit! sched)
+                       (%sched-any-work-visible? sched))
+                   (begin
+                     (%io-c-abort-driver! pvec si)
+                     #t)
+                   (let ((wait-us (%timer-earliest-wait-us sched 2000)))
+                     (if (fx= wait-us 0)
+                         (begin
+                           (%io-c-abort-driver! pvec si)
+                           (%timer-poll-all-due! sched)
+                           #t)
+                         (let ((nev (%io-c-wait-driver-ffi! (u64vector-ref pvec 0) si wait-us)))
+                           (%io-c-finish-driver! pvec si buf nev)
+                           (if (fx> nev 0)
+                               (%io-driver-finish-batch! ior ctx sched pvec buf nev)
+                               (if (%sched-timer sched)
+                                   (%timer-poll-all-due! sched)))
+                           #t))))))
+            (else #f))))))
+
+(define (%sched-ensure-io-reactor! sched)
+  (let ((existing (%sched-io sched)))
+    (if existing
+        existing
+        (let ((lock (%sched-io-lock sched))
+              (res #f))
+          (%spin-lock! lock)
+          (let ((cur (%sched-io sched)))
+            (if cur
+                (set! res cur)
+                (let* ((w (%sched-num-workers sched))
+                       (stripes (macro-if-c-compiled
+                                 #f
+                                 (let ((v (make-vector 64 #f)))
+                                   (let lp ((i 0))
+                                     (if (fx< i 64)
+                                         (begin (##vector-set! v i (%make-padded-fxatom 0))
+                                                (lp (fx+ i 1)))))
+                                   v)))
+                       (pbufs (let ((v (make-vector w #f))
+                                    (blen (fxarithmetic-shift-left %IO-EVENT-BATCH 1)))
+                                (let lp ((i 0))
+                                  (if (fx< i w)
+                                      (begin (##vector-set! v i (make-s32vector blen 0))
+                                             (lp (fx+ i 1)))))
+                                v))
+                       (rxbufs (let ((v (make-vector w #f)))
+                                 (let lp ((i 0))
+                                   (if (fx< i w)
+                                       (begin (##vector-set! v i (make-u8vector 4096 0))
+                                              (lp (fx+ i 1)))))
+                                 v))
+                       (peerbufs (let ((v (make-vector w #f)))
+                                   (let lp ((i 0))
+                                     (if (fx< i w)
+                                         (begin (##vector-set! v i (make-s32vector 6 0))
+                                                (lp (fx+ i 1)))))
+                                   v))
+                       (pvec (%io-c-create (%sched-parker sched) w))
+                       (ior (%make-io-reactor pvec (%make-fxatom 0) stripes
+                                              (make-vector 1024 #f) pbufs rxbufs peerbufs)))
+                  (%seq-cst-fence!)
+                  (%sched-io-set! sched ior)
+                  (set! res ior))))
+          (%spin-unlock! lock)
+          res))))
+
+(define (%io-shutdown! sched)
+  (let ((ior (%sched-io sched)))
+    (if ior
+        (%io-c-destroy! (%ior-ptr-vec ior)))))
+
+;;;============================================================================
