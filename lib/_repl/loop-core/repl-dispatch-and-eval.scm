@@ -329,6 +329,28 @@
         (else
          "ERROR")))
 
+(define-prim (##alloc-slow-helper->public-proc proc)
+  (let ((pub-name
+         (case (##procedure-name proc)
+           ((##make-vector-slow)    '##make-vector)
+           ((##make-string-slow)    '##make-string)
+           ((##make-u8vector-slow)  '##make-u8vector)
+           ((##make-s8vector-slow)  '##make-s8vector)
+           ((##make-u16vector-slow) '##make-u16vector)
+           ((##make-s16vector-slow) '##make-s16vector)
+           ((##make-u32vector-slow) '##make-u32vector)
+           ((##make-s32vector-slow) '##make-s32vector)
+           ((##make-u64vector-slow) '##make-u64vector)
+           ((##make-s64vector-slow) '##make-s64vector)
+           ((##make-f32vector-slow) '##make-f32vector)
+           ((##make-f64vector-slow) '##make-f64vector)
+           ((##make-values-slow)    '##make-values)
+           (else #f))))
+    (if pub-name
+        (let ((val (##global-var-ref (##make-global-var pub-name))))
+          (if (##procedure? val) val proc))
+        proc)))
+
 (define-prim (##exception->procedure exc cont)
   (cond ((macro-expression-parsing-exception? exc)
          #f)
@@ -339,6 +361,8 @@
          (##extract-container
           (macro-nonprocedure-operator-exception-code exc)
           (macro-nonprocedure-operator-exception-rte exc)))
+        ((macro-heap-overflow-exception? exc)
+         (##alloc-slow-helper->public-proc (##continuation-creator cont)))
         (else
          (##continuation-creator cont))))
 
