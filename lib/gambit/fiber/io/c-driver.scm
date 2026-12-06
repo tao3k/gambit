@@ -508,37 +508,41 @@ static int fiber_io_reactor_try_acquire_shard(fiber_io_reactor_t *r, int wid) {
   return -1;
 }
 
-/* Pre-park shard acquire with opportunistic non-blocking kevent(0)/epoll_wait(0)
- * and bounded P-core adaptive micro-poll before blocking FFI:
- *   > 0 : harvested `rc` ready events directly into out_fds/out_masks, lease released
- *   < 0 : no events ready; published driver_sleeping=1 (SEQ_CST) on shard `si = (-rc) - 1`
- *  == 0 : no armed shard available or early abort (stop / caller_done / global_pending) */
+/* Pre-park shard acquire: >0 harvested events, <0 driver_sleeping=1 on (-rc)-1, 0 none/aborted. */
 static int fiber_io_reactor_acquire_or_poll(fiber_io_reactor_t *r, int wid,
                                             int32_t *out_fds, int32_t *out_masks, int max_n,
-                                            int allow_spin,
-                                            ___VOLATILE ___WORD *gp_p,
-                                            ___VOLATILE ___WORD *cd_p) {
+                                            int allow_spin, ___VOLATILE ___WORD *gp_p, ___VOLATILE ___WORD *cd_p) {
   if (!r || max_n <= 0 || __atomic_load_n(&r->stop, __ATOMIC_ACQUIRE) != 0) return 0;
   if (max_n > FIBER_IO_EVENT_BATCH) max_n = FIBER_IO_EVENT_BATCH;
-  int ns = r->num_shards;
-  int home = (ns <= 1) ? 0 : (int)((unsigned int)wid % (unsigned int)ns);
-  (void)allow_spin; (void)gp_p; (void)cd_p;
+  int ns = r->num_shards, home = (ns <= 1) ? 0 : (int)((unsigned int)wid % (unsigned int)ns);
   for (int k = 0; k < ns; k++) {
     int si = (home + k) % ns;
     fiber_io_shard_t *sh = &r->shards[si];
     if (__atomic_load_n(&sh->armed_count, __ATOMIC_ACQUIRE) <= 0) continue;
     if (__atomic_load_n(&sh->driver_locked, __ATOMIC_RELAXED) != 0u) continue;
     uint32_t expected = 0u;
-    if (!__atomic_compare_exchange_n(&sh->driver_locked, &expected, 1u, 0, __ATOMIC_SEQ_CST, __ATOMIC_RELAXED)) {
-      continue;
-    }
-    uint32_t nw_exp = 0u;
-    if (__atomic_compare_exchange_n(&sh->nowait_locked, &nw_exp, 1u, 0, __ATOMIC_ACQUIRE, __ATOMIC_RELAXED)) {
-      int n = fiber_io_harvest_once(r, sh, out_fds, out_masks, max_n, 0u, NULL);
-      __atomic_store_n(&sh->nowait_locked, 0u, __ATOMIC_RELEASE);
-      if (n > 0) {
-        __atomic_store_n(&sh->driver_locked, 0u, __ATOMIC_SEQ_CST);
-        return n;
+    if (!__atomic_compare_exchange_n(&sh->driver_locked, &expected, 1u, 0, __ATOMIC_SEQ_CST, __ATOMIC_RELAXED)) continue;
+    int rounds = allow_spin ? 3 : 1;
+    for (int rp = 0; rp < rounds; rp++) {
+      if (rp > 0) {
+        if (__atomic_load_n(&r->stop, __ATOMIC_ACQUIRE) != 0 ||
+            (gp_p && ___INT(___atomic_word_load(gp_p, 0)) > 0) ||
+            (cd_p && ___INT(___atomic_word_load(cd_p, 0)) != 0) ||
+            (r->parker && wid >= 0 && wid < FIBER_MAX_DIRECT_WORKERS &&
+             __atomic_load_n(&r->parker->workers[wid].inbox_count, __ATOMIC_RELAXED) > 0)) {
+          __atomic_store_n(&sh->driver_locked, 0u, __ATOMIC_SEQ_CST); return 0;
+        }
+#if defined(__aarch64__)
+        for (int p = 0; p < (rp << 4); p++) __asm__ __volatile__(\"yield\");
+#elif defined(__x86_64__) || defined(__i386__)
+        for (int p = 0; p < (rp << 4); p++) __asm__ __volatile__(\"pause\");
+#endif
+      }
+      uint32_t nw_exp = 0u;
+      if (__atomic_compare_exchange_n(&sh->nowait_locked, &nw_exp, 1u, 0, __ATOMIC_ACQUIRE, __ATOMIC_RELAXED)) {
+        int n = fiber_io_harvest_once(r, sh, out_fds, out_masks, max_n, 0u, NULL);
+        __atomic_store_n(&sh->nowait_locked, 0u, __ATOMIC_RELEASE);
+        if (n > 0) { __atomic_store_n(&sh->driver_locked, 0u, __ATOMIC_SEQ_CST); return n; }
       }
     }
     fiber_io_driver_mark_sleeping(r, sh, wid);

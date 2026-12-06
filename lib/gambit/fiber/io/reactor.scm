@@ -878,7 +878,7 @@ static int fiber_io_sched_empty_harvest(___processor_state ___ps,
                           (begin
                             (if from-wev? (%io-c-finish-driver! pvec (%wctx-wid ctx) buf nev))
                             (%io-dispatch-batch! ior ctx buf nev))))
-               (surplus (if (fx>= woken 3) 1 0))
+               (surplus (if (fx>= woken 16) 3 (if (fx>= woken 8) 2 (if (fx>= woken 3) 1 0))))
                (uncov (if (fx>= woken 1) (%io-c-uncovered-count pvec) 0)))
           (if (or (fx> surplus 0) (fx> uncov 0))
               (%parker-wake-sleepers-io! sched surplus uncov))))))

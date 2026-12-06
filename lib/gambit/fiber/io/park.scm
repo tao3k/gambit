@@ -393,16 +393,17 @@
      ___VOLATILE ___WORD *___dt0 = ___CAST(___VOLATILE ___WORD*, ___BODY_AS(___dq0[3], ___tVECTOR));
      ___WORD ___h0 = ___INT(___atomic_word_load(___dh0, 1));
      ___WORD ___t0 = ___INT(___atomic_word_load(___dt0, 0));
-     int ___can_lifo0 = 0;
-     if (___lifo0 != ___FAL && ___STRUCTUREP(___lifo0) && (___str0 < 8 || ___t0 <= ___h0)) {
-       ___WORD *___lf0 = ___BODY_AS(___lifo0, ___tSTRUCTURE);
-       if (___lf0[0] == ___fk_type0 && ___lf0[2] == ___FAL) ___can_lifo0 = 1;
-     }
      fiber_os_parker_t *___pp0 = (___sch0[11] != ___FAL)
        ? (fiber_os_parker_t *)(uintptr_t)(___CAST(___U64*, ___BODY_AS(___sch0[11], ___tU64VECTOR)))[0] : NULL;
      int ___wid0 = (int)___INT(___ctx_f[2]);
-     int ___can_ib0 = (!___can_lifo0 && ___pp0 != NULL && ___wid0 < FIBER_MAX_DIRECT_WORKERS &&
+     int ___has_ib0 = (___pp0 != NULL && ___wid0 < FIBER_MAX_DIRECT_WORKERS &&
                        __atomic_load_n(&___pp0->workers[___wid0].inbox_count, __ATOMIC_ACQUIRE) > 0);
+     int ___can_lifo0 = 0;
+     if (___lifo0 != ___FAL && ___STRUCTUREP(___lifo0) && (___str0 < 8 || (___t0 <= ___h0 && !___has_ib0))) {
+       ___WORD *___lf0 = ___BODY_AS(___lifo0, ___tSTRUCTURE);
+       if (___lf0[0] == ___fk_type0 && ___lf0[2] == ___FAL) ___can_lifo0 = 1;
+     }
+     int ___can_ib0 = (!___can_lifo0 && ___has_ib0);
      int ___can_dq0 = 0;
      if (!___can_lifo0 && !___can_ib0 && ___h0 < ___t0) {
        ___SCMOBJ ___peek0 = ___gc_atomic_slot_load(___BODY_AS(___dq0[1], ___tVECTOR) + (___h0 & 4095), 1);
