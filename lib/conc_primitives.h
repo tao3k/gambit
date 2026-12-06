@@ -2107,4 +2107,79 @@ ___CONC_ALWAYS_INLINE unsigned int ___conc_ws_retry_backoff_spins_dual(
   return (base_spins > cap) ? cap : base_spins;
 }
 
+/* ---------------------------------------------------------------------------
+ * 22. Aligned BFS Queue-Tail Write-Intent Prefetch, Quad Census Arity &
+ *     Immediate Skip, & Uniform Mask-First Three-Tier Chase-Lev Backoff
+ *     Shared by copy-planning.inc, concurrent.scm, and direct-include CBMC
+ *     PSO weak-memory verification models.
+ * --------------------------------------------------------------------------- */
+
+/* Overflow-safe cache-line-aligned write-intent prefetch guard for the census
+ * BFS queue tail: returns 1 iff `q_cnt` is aligned to `(stride_mask + 1)`
+ * elements (e.g. `stride_mask = 15` = one prefetch per 128-byte cache line)
+ * and `q_cnt + ahead < q_cap` without uint64_t wraparound. */
+___CONC_ALWAYS_INLINE int ___conc_census_queue_store_prefetch_valid(
+    uint64_t q_cnt,
+    uint64_t q_cap,
+    uint64_t ahead,
+    uint64_t stride_mask)
+{
+  return ((q_cnt & stride_mask) == UINT64_C(0) &&
+          q_cap > q_cnt &&
+          (q_cap - q_cnt) > ahead) ? 1 : 0;
+}
+
+/* Classify small plain pointer-only census objects for inline branch-minimal
+ * unrolling: 2 = pair/2-word, 3 = 3-word, 4 = 4-word vector/record, 0 = loop. */
+___CONC_ALWAYS_INLINE unsigned int ___conc_census_drain_fast_arity_v2(
+    uint64_t words)
+{
+  if (words == UINT64_C(2))
+    return 2u;
+  if (words == UINT64_C(3))
+    return 3u;
+  if (words == UINT64_C(4))
+    return 4u;
+  return 0u;
+}
+
+/* Overflow-safe bounds guard for 4-wide immediate-word skip inside the
+ * generic small-object census drain loop (`idx + 4 <= words`). */
+___CONC_ALWAYS_INLINE int ___conc_census_drain_quad_skip_valid(
+    uint64_t idx,
+    uint64_t words)
+{
+  return (words > idx && (words - idx) >= UINT64_C(4)) ? 1 : 0;
+}
+
+/* Three-tier maximum backoff shift for mask-first uniform Chase-Lev steal
+ * retry backoff (avoids clamping probability-mass pile-up at the upper bound):
+ *   - severe preemption   (`yield_thr <= 32`): shift 4 -> uniform [4..19] (16 slots)
+ *   - moderate preemption (`yield_thr <= 64`): shift 5 -> uniform [4..35] (32 slots)
+ *   - calm host           (`yield_thr >  64`): shift 6 -> uniform [4..67] (64 slots) */
+___CONC_ALWAYS_INLINE unsigned int ___conc_ws_retry_backoff_max_shift(
+    unsigned int yield_thr)
+{
+  if (yield_thr <= 32u)
+    return 4u;
+  if (yield_thr <= 64u)
+    return 5u;
+  return 6u;
+}
+
+/* Mask-first uniform three-tier Chase-Lev steal retry backoff spins:
+ * clamps effective shift `eff_s` into `[2..max_shift(yield_thr)]` BEFORE
+ * masking `rng`, so all `2^eff_s` spin counts in `[4, 4 + 2^eff_s - 1]` are
+ * strictly equiprobable with zero convoy pile-up at the tier ceiling. */
+___CONC_ALWAYS_INLINE unsigned int ___conc_ws_retry_backoff_spins_uniform(
+    unsigned int streak,
+    unsigned int rng,
+    unsigned int yield_thr)
+{
+  unsigned int s = (streak < 2u) ? 2u : ((streak > 7u) ? 7u : streak);
+  unsigned int max_s = ___conc_ws_retry_backoff_max_shift(yield_thr);
+  unsigned int eff_s = (s > max_s) ? max_s : s;
+  return 4u + (rng & ((1u << eff_s) - 1u));
+}
+
 #endif /* ___CONC_PRIMITIVES_H */

@@ -485,7 +485,18 @@ ___HIDDEN void census_array(___collector_worker *work, ___WORD *start, ___WORD n
       if (___HD_SUBTYPE(head) < ___sFOREIGN)
         {
           if (__builtin_expect(q_cnt < q_cap, 1))
-            q_buf[q_cnt++] = value;
+            {
+#if defined(__GNUC__) || defined(__clang__)
+              if (__builtin_expect(
+                    ___conc_census_queue_store_prefetch_valid(
+                      ___CAST(uint64_t, q_cnt),
+                      ___CAST(uint64_t, q_cap),
+                      UINT64_C(32),
+                      UINT64_C(15)), 0))
+                __builtin_prefetch(___CAST(void*, &q_buf[q_cnt + 32]), 1, 3);
+#endif
+              q_buf[q_cnt++] = value;
+            }
           else
             {
               c->count = q_cnt;
@@ -706,7 +717,7 @@ ___HIDDEN void census_drain(___collector_worker *work)
                     break;
                 }
               {
-                unsigned int arity = ___conc_census_drain_fast_arity(___CAST(uint64_t, words));
+                unsigned int arity = ___conc_census_drain_fast_arity_v2(___CAST(uint64_t, words));
                 if (arity == 2u)
                   {
                     ___SCMOBJ v0 = body[0];
@@ -723,9 +734,31 @@ ___HIDDEN void census_drain(___collector_worker *work)
                     if (___MEM_ALLOCATED(v1)) batch[bcnt++] = v1;
                     if (___MEM_ALLOCATED(v2)) batch[bcnt++] = v2;
                   }
+                else if (arity == 4u)
+                  {
+                    ___SCMOBJ v0 = body[0];
+                    ___SCMOBJ v1 = body[1];
+                    ___SCMOBJ v2 = body[2];
+                    ___SCMOBJ v3 = body[3];
+                    if (___MEM_ALLOCATED(v0)) batch[bcnt++] = v0;
+                    if (___MEM_ALLOCATED(v1)) batch[bcnt++] = v1;
+                    if (___MEM_ALLOCATED(v2)) batch[bcnt++] = v2;
+                    if (___MEM_ALLOCATED(v3)) batch[bcnt++] = v3;
+                  }
                 else
                   {
-                    for (i = 0; i < words; i++)
+                    i = 0;
+#if !defined(___NAN_BOXING) && (!defined(___FLONUM_SELF_TAGGING_TAGS) || ___FLONUM_SELF_TAGGING_TAGS <= 2)
+                    while (___conc_census_drain_quad_skip_valid(
+                             ___CAST(uint64_t, i), ___CAST(uint64_t, words)) &&
+                           ___conc_scan_quad_all_imm(
+                             ___CAST(uint64_t, ___CAST(___UWORD, body[i])),
+                             ___CAST(uint64_t, ___CAST(___UWORD, body[i + 1])),
+                             ___CAST(uint64_t, ___CAST(___UWORD, body[i + 2])),
+                             ___CAST(uint64_t, ___CAST(___UWORD, body[i + 3]))))
+                      i += 4;
+#endif
+                    for (; i < words; i++)
                       {
                         ___SCMOBJ v = body[i];
                         if (___MEM_ALLOCATED(v))

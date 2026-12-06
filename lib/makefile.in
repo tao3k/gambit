@@ -215,6 +215,12 @@ IO_SOURCES = _io/exceptions-env.scm \
   _io/device-ports.scm \
   _io/vector-ports.scm \
   _io/generic-ports.scm \
+  _io/generic-ports/object-ports-core.scm \
+  _io/generic-ports/object-ports-wait-and-sub.scm \
+  _io/generic-ports/char-ports-core.scm \
+  _io/generic-ports/char-ports-strings-and-lines.scm \
+  _io/generic-ports/byte-ports-input.scm \
+  _io/generic-ports/byte-ports-output.scm \
   _io/tty-process-net.scm \
   _io/dir-event-open.scm \
   _io/writer.scm \

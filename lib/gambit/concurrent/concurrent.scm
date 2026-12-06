@@ -145,10 +145,11 @@ static ___CONC_NOINLINE ___SCMOBJ ws_steal_retry_slow
     ___VOLATILE ___WORD *bp)
 {
   /* Backoff-first storm-bounded Chase-Lev steal retry: apply inline zero-call
-   * exponential jitter in [4..131] (streak capped at 7 with periodic 1/8 reset
-   * to 4) BEFORE touching tp/bp so the winning peer retains exclusive cache-line
-   * ownership, keep 2 retries until streak >= 6, then relaxed-abort if the deque
-   * drained or thinned to <= 2 items so thieves rotate instead of slamming CAS. */
+   * uniform mask-first three-tier exponential jitter ([4..19] severe, [4..35]
+   * moderate, [4..67] calm; streak capped at 7 with periodic 1/8 reset to 4)
+   * BEFORE touching tp/bp so the winning peer retains exclusive cache-line
+   * ownership without ceiling pile-up convoys, keep 2 retries until streak >= 6,
+   * then relaxed-abort if the deque drained or thinned to <= 2 items. */
   unsigned int streak =
     (___ps->mem.cas_backoff_slot_ == tp) ? ___ps->mem.cas_backoff_streak_ : 0u;
   unsigned int yield_thr = ___conc_unpack_yield_thr(
@@ -178,8 +179,7 @@ static ___CONC_NOINLINE ___SCMOBJ ws_steal_retry_slow
         streak = 2u;
       }
       ___ps->mem.cas_backoff_streak_ = streak;
-      nspins = ___conc_ws_retry_backoff_spins_dual(
-        ___conc_ws_retry_backoff_spins(streak, r), yield_thr);
+      nspins = ___conc_ws_retry_backoff_spins_uniform(streak, r, yield_thr);
       for (k = 0u; k < nspins; k++)
         ___CPU_RELAX();
     }
