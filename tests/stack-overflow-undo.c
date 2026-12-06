@@ -77,6 +77,7 @@ GAMBIT_TEST_MAIN
           r0 = state.handler_break;
           r1 = 0;
           ___CURRENTTHREADSET(owner)
+          ___THREAD_DENV_FIELD(owner) = denv;
           ___CONTINUATION_FRAME_FIELD(input_cont) = ___CAST(___SCMOBJ,saved + 48);
           ___CONTINUATION_DENV_FIELD(input_cont) = denv;
           ___FP_SET_STK(first,-___FIRST_BREAK_FRAME_STACK_MSECTION,eligible ? 123 : 0)
@@ -101,8 +102,11 @@ GAMBIT_TEST_MAIN
               CHECK (___FP_STK(context.stack_break,-___BREAK_FRAME_NEXT) == frame);
               break;
             case 3:
+              ___THREAD_DENV_FIELD(owner) = 0;
+              ___THREAD_DENV_CACHE1_FIELD(owner) = 0;
               ___CONTINUATION_GRAFT_NO_WINDING
               CHECK (___FP_STK(active,-___BREAK_FRAME_NEXT) == ___CAST(___WORD,saved + 48));
+              CHECK (___THREAD_DENV_FIELD(owner) == denv);
               CHECK (___THREAD_DENV_CACHE1_FIELD(owner) == ___FIX(9));
               break;
             case 4:

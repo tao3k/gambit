@@ -4,6 +4,7 @@
 #define ___COLLECTOR_H
 #include "gambit.h"
 #include <limits.h>
+#include <stdint.h>
 #define ___gc_atomic_load(p) ___WORD_LOAD_ACQUIRE(p)
 typedef struct ___gc_resume_space_struct
   {
