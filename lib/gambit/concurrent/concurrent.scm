@@ -663,10 +663,24 @@ ___CONC_ALWAYS_INLINE int conc_still_vec_slot_wb_already_dirty
             ___atomic_word_cas(___CAST(___VOLATILE ___WORD*, slot_ptr),
                                ___CAST(___WORD, ___UNB2),
                                ___CAST(___WORD, val), 2));
+          if (___EXPECT_FALSE(t == 447)) {
+            ___VOLATILE ___WORD *ct_p = ___CAST(___VOLATILE ___WORD*, &svec[33]);
+            if (___conc_lfq_enq_ct_seal_needed(
+                  INT64_C(447),
+                  ___CAST(int64_t, ___INT(___atomic_word_load(ct_p, 0))),
+                  INT64_C(448)))
+              ___atomic_word_store(ct_p, ___FIX(448), 2);
+          }
           ___RESULT = (prev == ___UNB2) ? ___TRU : ___FAL;
         } else {
-          if (t == 448)
-            ___atomic_word_store(___CAST(___VOLATILE ___WORD*, &svec[33]), ___FIX(448), 2);
+          if (t == 448) {
+            ___VOLATILE ___WORD *ct_p = ___CAST(___VOLATILE ___WORD*, &svec[33]);
+            if (___conc_lfq_enq_ct_seal_needed(
+                  INT64_C(448),
+                  ___CAST(int64_t, ___INT(___atomic_word_load(ct_p, 0))),
+                  INT64_C(448)))
+              ___atomic_word_store(ct_p, ___FIX(448), 2);
+          }
           ___RESULT = seg;
         }
       }"
@@ -709,10 +723,24 @@ ___CONC_ALWAYS_INLINE int conc_still_vec_slot_wb_already_dirty
                 ___atomic_word_cas(___CAST(___VOLATILE ___WORD*, slot_ptr),
                                    ___CAST(___WORD, ___UNB2),
                                    ___CAST(___WORD, val), 2));
+              if (___EXPECT_FALSE(t == 447)) {
+                ___VOLATILE ___WORD *ct_p = ___CAST(___VOLATILE ___WORD*, &svec[33]);
+                if (___conc_lfq_enq_ct_seal_needed(
+                      INT64_C(447),
+                      ___CAST(int64_t, ___INT(___atomic_word_load(ct_p, 0))),
+                      INT64_C(448)))
+                  ___atomic_word_store(ct_p, ___FIX(448), 2);
+              }
               ___RESULT = (prev == ___UNB2) ? ___TRU : ___FAL;
             } else {
-              if (t == 448)
-                ___atomic_word_store(___CAST(___VOLATILE ___WORD*, &svec[33]), ___FIX(448), 2);
+              if (t == 448) {
+                ___VOLATILE ___WORD *ct_p = ___CAST(___VOLATILE ___WORD*, &svec[33]);
+                if (___conc_lfq_enq_ct_seal_needed(
+                      INT64_C(448),
+                      ___CAST(int64_t, ___INT(___atomic_word_load(ct_p, 0))),
+                      INT64_C(448)))
+                  ___atomic_word_store(ct_p, ___FIX(448), 2);
+              }
               ___RESULT = seg;
             }"
            tc val)
@@ -828,7 +856,11 @@ ___CONC_ALWAYS_INLINE int conc_still_vec_slot_wb_already_dirty
               ___WORD t_live = ___INT(___atomic_word_load(tt_p, 0));
               if (t_live > t0) {
                 if (t_live >= 448) {
-                  ___atomic_word_store(ct_p, ___FIX(448), 0);
+                  if (___conc_lfq_enq_ct_seal_needed(
+                        INT64_C(448),
+                        ___CAST(int64_t, ___INT(___atomic_word_load(ct_p, 0))),
+                        INT64_C(448)))
+                    ___atomic_word_store(ct_p, ___FIX(448), 0);
                   t0 = 448;
                 } else {
                   if (t_live >= t0 + 16 && t_live - h0 >= 16)

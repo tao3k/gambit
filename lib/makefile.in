@@ -201,6 +201,9 @@ NUM_SOURCES = _num/c-decls.scm \
   _num/arithmetic/division-and-r4rs-ops.scm \
   _num/gcd-round.scm \
   _num/trig-hyperbolic.scm \
+  _num/trig-hyperbolic/complex-elementary.scm \
+  _num/trig-hyperbolic/exp-log-and-trig.scm \
+  _num/trig-hyperbolic/inverse-and-hyperbolic.scm \
   _num/sqrt-expt-exact.scm \
   _num/string-conversion.scm \
   _num/bitwise.scm \
@@ -219,6 +222,9 @@ NUM_SOURCES = _num/c-decls.scm \
 IO_SOURCES = _io/exceptions-env.scm \
   _io/psettings.scm \
   _io/device-ports.scm \
+  _io/device-ports/predicates-and-buffers.scm \
+  _io/device-ports/constructors-and-lifecycle.scm \
+  _io/device-ports/positions-and-drain.scm \
   _io/vector-ports.scm \
   _io/generic-ports.scm \
   _io/generic-ports/object-ports-core.scm \
@@ -308,6 +314,9 @@ THREAD_SOURCES = _thread/smp-exceptions.scm \
   _thread/smp-thread-lifecycle.scm \
   _thread/smp-thread-ops.scm \
   _thread/smp-scheduler.scm \
+  _thread/smp-scheduler/queues-and-timeouts.scm \
+  _thread/smp-scheduler/dispatch-and-retry.scm \
+  _thread/smp-scheduler/errors-and-interrupts.scm \
   _thread/smp-mailbox.scm \
   _thread/smp-mutex.scm \
   _thread/smp-condvar-tgroup.scm \

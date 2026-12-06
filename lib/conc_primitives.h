@@ -2692,4 +2692,95 @@ ___CONC_ALWAYS_INLINE unsigned int ___conc_lfq_ct_state(
   return 2u;
 }
 
+/* ---------------------------------------------------------------------------
+ * 29. Outlined Mark Source-Miss Dispatch, Unified MRU2 Tail-Child Prefetch,
+ *     MRU2-Aware Mature Radix Filter, Monotone Card-Start Minimum, & Guarded
+ *     Early Lock-Free Queue Tail-Seal Trigger
+ *     Shared by copy-reservations.inc, lib/gambit/concurrent/concurrent.scm,
+ *     and direct-include CBMC PSO weak-memory verification models.
+ * --------------------------------------------------------------------------- */
+
+/* Deterministic four-way outcome classifier for cold GC mark source-section
+ * lookup misses (`ymru == 0`):
+ *   1 = non-evacuating mature section skip (strictly dominates)
+ *   0 = active young/evacuating from-space source hit
+ *   2 = destination-half revisit skip
+ *   3 = fallback to `require_fromspace_copy_source`. */
+___CONC_ALWAYS_INLINE unsigned int ___conc_mark_resolve_miss_action(
+    int is_mature_skip,
+    int in_src,
+    int in_dest)
+{
+  if (is_mature_skip != 0)
+    return 1u;
+  if (in_src != 0)
+    return 0u;
+  if (in_dest != 0)
+    return 2u;
+  return 3u;
+}
+
+/* Unified two-entry young-MRU tail-child header prefetch classifier for fused
+ * movable object copying:
+ *   0 = skip (not tail-eligible, immediate child, null header, or mature-skip)
+ *   1 = read-only prefetch (`pldl1keep`, outside both `census_lo` and `census_lo_prev`)
+ *   2 = write-intent prefetch (`pstl1keep`, inside `census_lo` or `census_lo_prev`).
+ * Mature-skip (`mskip_lo`) strictly dominates write-intent promotion. */
+___CONC_ALWAYS_INLINE unsigned int ___conc_mark_tail_child_prefetch_kind_mru2(
+    int eligible,
+    int tc_mem,
+    uint64_t tc_hdr,
+    uint64_t mskip_lo,
+    uint64_t census_lo,
+    uint64_t census_lo_prev,
+    uint64_t half_bytes)
+{
+  if (eligible == 0 || tc_mem == 0)
+    return 0u;
+  return ___conc_mark_dual_prefetch_kind_mru2(
+    tc_hdr, mskip_lo, census_lo, census_lo_prev, half_bytes);
+}
+
+/* Two-entry young-MRU filter gating minor-GC read-only mature radix lookups:
+ * returns 1 iff `fast_m_span != 0`, `hdr_addr` misses both cached young
+ * from-space halves (`census_lo`, `census_lo_prev`), and `(hdr_addr - m_lo) < fast_m_span`. */
+___CONC_ALWAYS_INLINE int ___conc_mark_mature_radix_needed(
+    uint64_t hdr_addr,
+    uint64_t census_lo,
+    uint64_t census_lo_prev,
+    uint64_t half_bytes,
+    uint64_t m_lo,
+    uint64_t fast_m_span)
+{
+  if (fast_m_span == UINT64_C(0))
+    return 0;
+  if (___conc_mark_young_mru2_hit(hdr_addr, census_lo, census_lo_prev, half_bytes) != 0u)
+    return 0;
+  return ((hdr_addr - m_lo) < fast_m_span) ? 1 : 0;
+}
+
+/* Monotone idempotent minimum update for per-card first-object start offsets. */
+___CONC_ALWAYS_INLINE unsigned int ___conc_gc_card_min_start(
+    unsigned int cur_start,
+    unsigned int in_card)
+{
+  return (in_card < cur_start) ? in_card : cur_start;
+}
+
+/* Guarded early lock-free queue segment tail-seal trigger (`svec[33]`):
+ * returns 1 iff `seg_cap > 0`, `ticket` is either the final fillable ticket
+ * (`seg_cap - 1`) or the first overflow ticket (`seg_cap`), and the observed
+ * cached tail `cur_ct` is still strictly open (`cur_ct < seg_cap`), avoiding
+ * unnecessary writes over an already sealed (`seg_cap`) or head-drained
+ * (`seg_cap + 1`) latch. */
+___CONC_ALWAYS_INLINE int ___conc_lfq_enq_ct_seal_needed(
+    int64_t ticket,
+    int64_t cur_ct,
+    int64_t seg_cap)
+{
+  if (seg_cap <= INT64_C(0) || cur_ct >= seg_cap)
+    return 0;
+  return (ticket == (seg_cap - INT64_C(1)) || ticket == seg_cap) ? 1 : 0;
+}
+
 #endif /* ___CONC_PRIMITIVES_H */

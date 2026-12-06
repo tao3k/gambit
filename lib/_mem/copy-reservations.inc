@@ -815,7 +815,120 @@ static gc_rollover_pair gc_mark_rollover_chunk_cold
   res.chunk_limit = work->alloc_heap_chunk_limit_;
   return res;
 }
+
+#if defined(__GNUC__) && !defined(CBMC)
+static __attribute__((noinline, cold)) void gc_record_card_start_cold
+#else
+static void gc_record_card_start_cold
 #endif
+   (___WORD *sec_base,
+    ___SIZE_TS coff,
+    unsigned int card)
+{
+  unsigned char *cstarts = ___CAST(unsigned char*,
+    ___CAST(char*, sec_base + ___MSECTION_SIZE +
+                   ___msection_scan_words(___MSECTION_SIZE)) +
+    SECTION_CARD_BYTES + SECTION_CLAIM_TAIL_BYTES);
+  unsigned int in_card = ___CAST(unsigned int, coff & (___GC_CARD_WORDS - 1));
+  unsigned int cur = ___CAST(unsigned int, cstarts[card]);
+  unsigned int nxt = ___conc_gc_card_min_start(cur, in_card);
+  if (nxt != cur)
+    cstarts[card] = ___CAST(unsigned char, nxt);
+}
+#endif
+
+#if defined(__ATOMIC_ACQUIRE)
+#define ___GC_SEC_IS_DEST_ACQ(sec) __atomic_load_n(&(sec)->gc_is_dest, __ATOMIC_ACQUIRE)
+#else
+#define ___GC_SEC_IS_DEST_ACQ(sec) ((sec)->gc_is_dest)
+#endif
+
+typedef struct {
+  ___msection *sec;
+  ___UWORD sbase;
+} gc_mark_source_miss_res;
+
+#if defined(__GNUC__) && !defined(CBMC)
+static __attribute__((noinline, cold)) gc_mark_source_miss_res gc_mark_resolve_source_miss_cold
+#else
+static gc_mark_source_miss_res gc_mark_resolve_source_miss_cold
+#endif
+   (___collector_worker *work,
+    ___processor_state ___ps,
+    ___WORD *cell,
+    ___WORD *body,
+    ___WORD head)
+{
+  gc_mark_source_miss_res res;
+  ___WORD *header = body - 1;
+  ___UWORD addr = ___CAST(___UWORD, header);
+  const ___SIZE_TS half_bytes = (___MSECTION_SIZE >> 1) * ___WS;
+  const int is_minor = work->round_is_minor_;
+  const int major_marking = work->round_major_marking_;
+  const ___SIZE_TS epoch = work->round_epoch_;
+  const ___UWORD m_lo = work->round_m_lo_;
+  const ___UWORD m_span = work->round_m_span_;
+  res.sec = 0;
+  res.sbase = 0;
+  if (is_minor && m_span != 0 && addr - m_lo < m_span)
+    {
+      ___msection *msec = mature_radix_lookup_ro(work->vm, addr);
+      if (msec != 0 && !msec->gc_evacuating)
+        {
+          if (___EXPECT_FALSE(major_marking && !traverse_weak_refs) &&
+              !major_mature_already_black_ro(
+                 msec,
+                 ___CAST(___UWORD, msec->base + msec->active_offset),
+                 addr, work->vm->mem.major_epoch_))
+            major_shade_mature_movable_ps(work->vm, ___ps, msec, header, head);
+          return res;
+        }
+    }
+  {
+    ___msection *sec = ___gc_find_msection_cached(work, the_msections, header);
+    if (__builtin_expect(sec != 0, 1))
+      {
+        int is_mat_skip =
+          (is_minor && sec->region_age == ___GC_REGION_MATURE && !sec->gc_evacuating) ? 1 : 0;
+        ___SIZE_TS s_off = sec->gc_src_offset;
+        ___UWORD sbase = ___CAST(___UWORD, sec->base + s_off);
+        int in_src = (!is_mat_skip && (addr - sbase < half_bytes)) ? 1 : 0;
+        int in_dest = (!is_mat_skip && !in_src &&
+                       ___GC_SEC_IS_DEST_ACQ(sec) &&
+                       (addr - ___CAST(___UWORD, sec->base + sec->gc_dest_offset) < half_bytes))
+                        ? 1 : 0;
+        unsigned int act = ___conc_mark_resolve_miss_action(is_mat_skip, in_src, in_dest);
+        if (act == 1u)
+          {
+            if (___EXPECT_FALSE(major_marking && !traverse_weak_refs) &&
+                !major_mature_already_black_ro(
+                   sec,
+                   ___CAST(___UWORD, sec->base + sec->active_offset),
+                   addr, work->vm->mem.major_epoch_))
+              major_shade_mature_movable_ps(work->vm, ___ps, sec, header, head);
+            return res;
+          }
+        if (act == 0u)
+          {
+            work->census_section_ = sec;
+            work->census_base_ = sec->base;
+            work->census_offset_ = s_off;
+            work->census_epoch_ = epoch;
+            res.sec = sec;
+            res.sbase = sbase;
+            return res;
+          }
+        if (act == 2u)
+          {
+            work->destination_revisits++;
+            return res;
+          }
+      }
+  }
+  res.sec = require_fromspace_copy_source(work, cell, body);
+  res.sbase = ___CAST(___UWORD, res.sec->base + res.sec->gc_src_offset);
+  return res;
+}
 
 #if defined(__GNUC__) && !defined(CBMC)
 static __attribute__((noinline, cold)) void init_worker_round_cache_cold(___collector_worker *work)
@@ -876,20 +989,17 @@ ___HIDDEN void mark_array_slow
   ___processor_state ___ps = work->carrier;
   ___WORD *alloc = work->arena.cursor;
   const int single_worker = work->round_single_worker_;
-  const int is_minor = work->round_is_minor_;
-  const int major_marking = work->round_major_marking_;
   const ___SIZE_TS half_bytes = (___MSECTION_SIZE>>1) * ___WS;
-  const ___SIZE_TS epoch = work->round_epoch_;
+  const ___SIZE_TS init_epoch = work->round_epoch_;
   const ___UWORD m_lo = work->round_m_lo_;
-  const ___UWORD m_span = work->round_m_span_;
   const ___UWORD fast_m_span = work->round_fast_m_span_;
   ___UWORD census_lo =
-    (work->census_section_ && work->census_epoch_ == epoch)
+    (work->census_section_ && work->census_epoch_ == init_epoch)
       ? ___CAST(___UWORD, work->census_base_ + work->census_offset_)
       : 0;
   ___UWORD census_lo_prev = 0;
   const ___UWORD init_mskip_lo =
-    (fast_m_span != 0 && work->mature_skip_epoch_ == epoch)
+    (fast_m_span != 0 && work->mature_skip_epoch_ == init_epoch)
       ? work->mature_skip_bases_[0]
       : 0;
   ___UWORD mskip_lo = init_mskip_lo;
@@ -991,17 +1101,12 @@ ___HIDDEN void mark_array_slow
                           uint64_t tc_hdr = tc_mem \
                             ? ___CAST(uint64_t, ___CAST(___UWORD, ___BODY0(tc_obj) - 1)) \
                             : UINT64_C(0); \
-                          unsigned int tc_kind = ___conc_mark_tail_child_prefetch_kind( \
+                          unsigned int tc_kind = ___conc_mark_tail_child_prefetch_kind_mru2( \
                             1, tc_mem, tc_hdr, \
                             ___CAST(uint64_t, mskip_lo), \
                             ___CAST(uint64_t, census_lo), \
+                            ___CAST(uint64_t, census_lo_prev), \
                             ___CAST(uint64_t, half_bytes)); \
-                          if (tc_kind == 1u && \
-                              ___conc_mark_prefetch_write_intent( \
-                                tc_hdr, \
-                                ___CAST(uint64_t, census_lo_prev), \
-                                ___CAST(uint64_t, half_bytes))) \
-                            tc_kind = 2u; \
                           if (tc_kind == 2u) \
                             __builtin_prefetch(___CAST(void*, ___CAST(___UWORD, tc_hdr)), 1, 3); \
                           else if (tc_kind == 1u) \
@@ -1074,14 +1179,8 @@ ___HIDDEN void mark_array_slow
                         unsigned int card = ___CAST(unsigned int, coff >> ___GC_CARD_SHIFT_WORDS); \
                         if (__builtin_expect(card != afs.last_card, 0)) \
                           { \
-                            unsigned char *cstarts = ___CAST(unsigned char*, \
-                              ___CAST(char*, afs.sec_base + ___MSECTION_SIZE + \
-                                             ___msection_scan_words(___MSECTION_SIZE)) + \
-                              SECTION_CARD_BYTES + SECTION_CLAIM_TAIL_BYTES); \
-                            unsigned int in_card = ___CAST(unsigned int, coff & (___GC_CARD_WORDS - 1)); \
                             afs.last_card = card; \
-                            if (in_card < cstarts[card]) \
-                              cstarts[card] = ___CAST(unsigned char, in_card); \
+                            gc_record_card_start_cold(afs.sec_base, coff, card); \
                           } \
                       } \
                       { \
@@ -1138,7 +1237,7 @@ ___HIDDEN void mark_array_slow
                       if (source_section == 0 && source_sbase != census_lo) \
                         { \
                           source_section = require_fromspace_copy_source (work, cell, body); \
-                          if (work->census_section_ && work->census_epoch_ == epoch) \
+                          if (work->census_section_ && work->census_epoch_ == work->round_epoch_) \
                             { \
                               ___UWORD nbase = ___CAST(___UWORD, work->census_base_ + work->census_offset_); \
                               if (nbase != census_lo) \
@@ -1170,7 +1269,7 @@ ___HIDDEN void mark_array_slow
                       if (source_sbase != census_lo) \
                         { \
                           source_section = require_fromspace_copy_source (work, cell, body); \
-                          if (work->census_section_ && work->census_epoch_ == epoch) \
+                          if (work->census_section_ && work->census_epoch_ == work->round_epoch_) \
                             { \
                               ___UWORD nbase = ___CAST(___UWORD, work->census_base_ + work->census_offset_); \
                               if (nbase != census_lo) \
@@ -1296,74 +1395,21 @@ ___HIDDEN void mark_array_slow
                   } \
                 else \
                   { \
-                    if (is_minor && m_span != 0 && addr - m_lo < m_span) \
+                    gc_mark_source_miss_res mr = \
+                      gc_mark_resolve_source_miss_cold(work, ___ps, cell, body, head); \
+                    if (mr.sec == 0) \
+                      continue; \
+                    source_section = mr.sec; \
+                    source_sbase = mr.sbase; \
+                    if (work->census_section_ && work->census_epoch_ == work->round_epoch_) \
                       { \
-                        ___msection *msec = mature_radix_lookup_ro(work->vm, addr); \
-                        if (msec != 0 && !msec->gc_evacuating) \
+                        ___UWORD nbase = ___CAST(___UWORD, work->census_base_ + work->census_offset_); \
+                        if (nbase != census_lo) \
                           { \
-                            if (___EXPECT_FALSE(major_marking && !traverse_weak_refs) && \
-                                !major_mature_already_black_ro( \
-                                   msec, \
-                                   ___CAST(___UWORD, msec->base + msec->active_offset), \
-                                   addr, work->vm->mem.major_epoch_)) \
-                              major_shade_mature_movable_ps(work->vm, ___ps, msec, header, head); \
-                            continue; \
+                            census_lo_prev = census_lo; \
+                            census_lo = nbase; \
                           } \
                       } \
-                    { \
-                      ___msection *sec = ___gc_find_msection_cached(work, the_msections, header); \
-                      if (__builtin_expect(sec != 0, 1)) \
-                        { \
-                          if (is_minor && sec->region_age == ___GC_REGION_MATURE && !sec->gc_evacuating) \
-                            { \
-                              if (___EXPECT_FALSE(major_marking && !traverse_weak_refs) && \
-                                  !major_mature_already_black_ro( \
-                                     sec, \
-                                     ___CAST(___UWORD, sec->base + sec->active_offset), \
-                                     addr, work->vm->mem.major_epoch_)) \
-                                major_shade_mature_movable_ps(work->vm, ___ps, sec, header, head); \
-                              continue; \
-                            } \
-                          { \
-                            ___SIZE_TS s_off = sec->gc_src_offset; \
-                            ___UWORD sbase = ___CAST(___UWORD, sec->base + s_off); \
-                            if (addr - sbase < half_bytes) \
-                              { \
-                                work->census_section_ = sec; \
-                                work->census_base_ = sec->base; \
-                                work->census_offset_ = s_off; \
-                                work->census_epoch_ = epoch; \
-                                if (sbase != census_lo) \
-                                  { \
-                                    census_lo_prev = census_lo; \
-                                    census_lo = sbase; \
-                                  } \
-                                source_section = sec; \
-                                source_sbase = sbase; \
-                              } \
-                            else if (___GC_SEC_IS_DEST_ACQ(sec) && \
-                                     addr - ___CAST(___UWORD, sec->base + sec->gc_dest_offset) < half_bytes) \
-                              { \
-                                work->destination_revisits++; \
-                                continue; \
-                              } \
-                          } \
-                        } \
-                      if (__builtin_expect(source_section == 0, 0)) \
-                        { \
-                          source_section = require_fromspace_copy_source (work, cell, body); \
-                          source_sbase = ___CAST(___UWORD, source_section->base + source_section->gc_src_offset); \
-                          if (work->census_section_ && work->census_epoch_ == epoch) \
-                            { \
-                              ___UWORD nbase = ___CAST(___UWORD, work->census_base_ + work->census_offset_); \
-                              if (nbase != census_lo) \
-                                { \
-                                  census_lo_prev = census_lo; \
-                                  census_lo = nbase; \
-                                } \
-                            } \
-                        } \
-                    } \
                   } \
  \
                 ___GC_MARK_COPY_MOVABLE \
@@ -1401,8 +1447,13 @@ ___HIDDEN void mark_array_slow
       ___UWORD hdr_addr = ___CAST(___UWORD, body - 1); \
       if (mskip_lo != 0 && hdr_addr - mskip_lo < half_bytes) \
         continue; \
-      if (hdr_addr - census_lo >= half_bytes && \
-          hdr_addr - m_lo < fast_m_span) \
+      if (___conc_mark_mature_radix_needed( \
+            ___CAST(uint64_t, hdr_addr), \
+            ___CAST(uint64_t, census_lo), \
+            ___CAST(uint64_t, census_lo_prev), \
+            ___CAST(uint64_t, half_bytes), \
+            ___CAST(uint64_t, m_lo), \
+            ___CAST(uint64_t, fast_m_span))) \
         { \
           ___msection *msec = mature_radix_lookup_ro(work->vm, hdr_addr); \
           if (msec != 0 && !msec->gc_evacuating) \
@@ -1413,12 +1464,6 @@ ___HIDDEN void mark_array_slow
         } \
     }
 #define ___GC_MARK_CONSISTENCY_ELSE
-#endif
-
-#if defined(__ATOMIC_ACQUIRE)
-#define ___GC_SEC_IS_DEST_ACQ(sec) __atomic_load_n(&(sec)->gc_is_dest, __ATOMIC_ACQUIRE)
-#else
-#define ___GC_SEC_IS_DEST_ACQ(sec) ((sec)->gc_is_dest)
 #endif
 
 #ifdef ___SINGLE_THREADED_VMS
@@ -1447,7 +1492,7 @@ ___HIDDEN void mark_array_slow
     {
       work->mature_skip_bases_[1] = init_mskip_lo;
       work->mature_skip_bases_[0] = mskip_lo;
-      work->mature_skip_epoch_ = epoch;
+      work->mature_skip_epoch_ = work->round_epoch_;
     }
   if (tail_count != 0)
     {
@@ -1539,20 +1584,17 @@ ___HIDDEN void mark_cells_slow
   ___processor_state ___ps = work->carrier;
   ___WORD *alloc = work->arena.cursor;
   const int single_worker = work->round_single_worker_;
-  const int is_minor = work->round_is_minor_;
-  const int major_marking = work->round_major_marking_;
   const ___SIZE_TS half_bytes = (___MSECTION_SIZE >> 1) * ___WS;
-  const ___SIZE_TS epoch = work->round_epoch_;
+  const ___SIZE_TS init_epoch = work->round_epoch_;
   const ___UWORD m_lo = work->round_m_lo_;
-  const ___UWORD m_span = work->round_m_span_;
   const ___UWORD fast_m_span = work->round_fast_m_span_;
   ___UWORD census_lo =
-    (work->census_section_ && work->census_epoch_ == epoch)
+    (work->census_section_ && work->census_epoch_ == init_epoch)
       ? ___CAST(___UWORD, work->census_base_ + work->census_offset_)
       : 0;
   ___UWORD census_lo_prev = 0;
   const ___UWORD init_mskip_lo =
-    (fast_m_span != 0 && work->mature_skip_epoch_ == epoch)
+    (fast_m_span != 0 && work->mature_skip_epoch_ == init_epoch)
       ? work->mature_skip_bases_[0]
       : 0;
   ___UWORD mskip_lo = init_mskip_lo;
@@ -1598,7 +1640,7 @@ ___HIDDEN void mark_cells_slow
     {
       work->mature_skip_bases_[1] = init_mskip_lo;
       work->mature_skip_bases_[0] = mskip_lo;
-      work->mature_skip_epoch_ = epoch;
+      work->mature_skip_epoch_ = work->round_epoch_;
     }
   if (tail_count != 0)
     {
