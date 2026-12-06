@@ -58,9 +58,7 @@
             (if (and (fx= (fxand ticks 63) 63) ior (%io-c-driver-free? (%ior-ptr-vec ior) (%wctx-wid ctx)))
                 (%io-poll-ready! ior ctx #f)))
           (if (%sched-timer sched)
-              (if (fx= (fxand ticks 63) 63)
-                  (%timer-poll-all-due! sched)
-                  (%timer-poll-local! ctx)))
+              (%timer-poll-all-due! sched))
           (if (fx= (fxand ticks 31) 31)
               (let ((t (%sched-try-dequeue-global! sched)))
                 (if t
@@ -154,9 +152,7 @@
             (if (and (fx= (fxand ticks 63) 63) ior (%io-c-driver-free? (%ior-ptr-vec ior) (%wctx-wid ctx)))
                 (%io-poll-ready! ior ctx #f)))
           (if (%sched-timer sched)
-              (if (fx= (fxand ticks 63) 63)
-                  (%timer-poll-all-due! sched)
-                  (%timer-poll-local! ctx)))))
+              (%timer-poll-all-due! sched))))
     (let* ((lifo (%wctx-lifo ctx))
            (streak (%wctx-lifo-streak ctx))
            (dq (%wctx-dq ctx))
@@ -187,9 +183,11 @@
                   (%return-oneshot! raw-k val))
                 (##continuation-graft-no-winding
                  (%wctx-sched-k ctx) %worker-run-task ctx lifo lifo-n)))
-          (if (and (not need-global)
-                   (not (%dq-empty-rlx? dq)))
-              (let ((t (%dq-pop! ctx)))
+          (if (not need-global)
+              (let* ((ib (%sched-inbox-pop-local! ctx (%wctx-sched ctx)))
+                     (t (if ib
+                            (begin (%wctx-picked-n-set! ctx #f) ib)
+                            (and (not (%dq-empty-rlx? dq)) (%dq-pop! ctx)))))
                 (if t
                     (begin
                       (%wctx-ticks-set! ctx (fx+ ticks 1))

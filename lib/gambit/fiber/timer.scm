@@ -503,7 +503,15 @@
       (if tightened?
           (begin
             (if (fx< rem-us 2000)
-                (%parker-wake-one! sched))
+                (macro-if-c-compiled
+                 (let ((pk (%sched-parker sched)))
+                   (if pk
+                       (##c-code
+                        "fiber_os_parker_t *___p = (fiber_os_parker_t *)(uintptr_t)(___CAST(___U64*, ___BODY_AS(___ARG1, ___tU64VECTOR)))[0];
+                         fiber_parker_wake_one_uncond_ptr(___p);
+                         ___RESULT = ___VOID;"
+                        pk)))
+                 (%parker-wake-one! sched)))
             (let ((bp (%sched-blocking sched)))
               (if (and bp (fx> (%fxatom-load-seq (%bp-car-waiters bp)) 0))
                   (%bp-wake-all-carriers! bp))))))
