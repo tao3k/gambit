@@ -240,12 +240,29 @@ static inline int fiber_io_reactor_uncovered_count(const fiber_io_reactor_t *r) 
   return uncov;
 }
 
+/* Ensure an armed shard has an active or waking driver whenever parked P-cores
+ * exist and no P-core wake is already in flight (zero thundering herd). */
+static inline void fiber_io_ensure_shard_covered(fiber_io_reactor_t *r, fiber_io_shard_t *sh) {
+  if (r && sh && r->parker &&
+      __atomic_load_n(&sh->driver_locked, __ATOMIC_SEQ_CST) == 0u) {
+    uint64_t pb = __atomic_load_n(&r->parker->p_bits, __ATOMIC_RELAXED);
+    if ((pb >> 32) == 0ULL && (pb & 0xffffffffULL) != 0ULL) {
+      fiber_parker_wake_sleepers_io(r->parker, 0, 1);
+    } else if ((pb & 0xffffffffULL) == 0ULL) {
+      uint64_t eb = __atomic_load_n(&r->parker->e_bits, __ATOMIC_RELAXED);
+      if ((eb >> 32) == 0ULL && (eb & 0xffffffffULL) != 0ULL) {
+        fiber_parker_wake_sleepers_io(r->parker, 0, 1);
+      }
+    }
+  }
+}
+
 static fiber_io_reactor_t *fiber_io_reactor_create(fiber_os_parker_t *parker, int num_workers) {
   fiber_io_reactor_t *r = (fiber_io_reactor_t *)calloc(1, sizeof(fiber_io_reactor_t));
   if (!r) return NULL;
   /* Cap at 2 shards (paired with pair-aware (fd>>1)%ns sharding, exact
-   * per-shard armed_count gating, and non-suppressing uncovered handoff):
-   * avoids single-kqueue preemption stalls while preserving large batches. */
+   * per-shard armed_count gating, and wake-gated coverage): avoids single-kqueue
+   * preemption stalls while preserving dense batch harvests. */
   int ns = (num_workers >= 4) ? 2 : 1;
 #ifdef FIBER_IO_POLL
   ns = 1;
@@ -576,10 +593,8 @@ static int fiber_io_reactor_arm(fiber_io_reactor_t *r, int fd, int mask) {
     }
   } else if (rc >= 0) {
     if (st) __atomic_fetch_or(&st->kq_mask, (uint8_t)(mask & 3), __ATOMIC_RELEASE);
-    if (newly_counted && prev_armed == 0 &&
-        __atomic_load_n(&sh->driver_locked, __ATOMIC_SEQ_CST) == 0u) {
-      fiber_parker_wake_sleepers_n(r->parker, fiber_io_reactor_uncovered_count(r));
-    }
+    (void)prev_armed;
+    fiber_io_ensure_shard_covered(r, sh);
   }
   return rc;
 }
@@ -625,10 +640,8 @@ static int fiber_io_reactor_arm_edge(fiber_io_reactor_t *r, int fd, int mask) {
     }
   } else if (rc >= 0) {
     if (st) __atomic_fetch_or(&st->kq_mask, (uint8_t)(mask & 3), __ATOMIC_RELEASE);
-    if (newly_counted && prev_armed == 0 &&
-        __atomic_load_n(&sh->driver_locked, __ATOMIC_SEQ_CST) == 0u) {
-      fiber_parker_wake_sleepers_n(r->parker, fiber_io_reactor_uncovered_count(r));
-    }
+    (void)prev_armed;
+    fiber_io_ensure_shard_covered(r, sh);
   }
   return rc;
 }
@@ -662,10 +675,8 @@ static int fiber_io_reactor_arm_connect_einprogress(fiber_io_reactor_t *r, int f
     return -1;
   }
   if (st) __atomic_fetch_or(&st->kq_mask, 3u, __ATOMIC_RELEASE);
-  if (newly_counted && prev_armed == 0 &&
-      __atomic_load_n(&sh->driver_locked, __ATOMIC_SEQ_CST) == 0u) {
-    fiber_parker_wake_sleepers_n(r->parker, fiber_io_reactor_uncovered_count(r));
-  }
+  (void)prev_armed;
+  fiber_io_ensure_shard_covered(r, sh);
   return 1;
 #else
   int rc = fiber_io_reactor_arm_edge(r, fd, 3);

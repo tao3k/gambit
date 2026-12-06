@@ -417,7 +417,12 @@
          ___ps, ___ARG1, ___ctx_f, ___ior_f, ___ARG3, ___st0, ___fd0, ___wr0, ___INT(___ARG5), ___ARG6,
          &___saved_pnxt, &___saved_plen);
        if (___out_code == 1) {
-         /* Parked cleanly: pre-checks already verified tick&15!=15, no global_pending,
+         /* Parked cleanly: ensure shard has a driver before inline-switching away. */
+         fiber_io_shard_t *___sh0 = &___r0->shards[fiber_io_fd_shard(___r0, (int)___fd0)];
+         if (___EXPECT_FALSE(__atomic_load_n(&___sh0->driver_locked, __ATOMIC_RELAXED) == 0u)) {
+           fiber_io_ensure_shard_covered(___r0, ___sh0);
+         }
+         /* Pre-checks already verified tick&15!=15, no global_pending,
           * and lifo/dq eligibility. Directly switch with fused single-barrier pool swap. */
          ___WORD ___dq_empty = (___t0 <= ___h0);
          ___SCMOBJ ___next_fk = ___FAL;

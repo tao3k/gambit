@@ -243,7 +243,8 @@ static inline ___WORD fiber_io_dispatch_batch_inline(___processor_state ___ps,
   fiber_os_parker_t *___pp = (___pk_obj != ___FAL)
                              ? (fiber_os_parker_t *)(uintptr_t)(___CAST(___U64*, ___BODY_AS(___pk_obj, ___tU64VECTOR)))[0]
                              : NULL;
-  uint64_t ___pm_snap = ___pp ? (uint64_t)(uint32_t)__atomic_load_n(&___pp->p_bits, __ATOMIC_RELAXED) : 0ULL;
+  uint64_t ___self_bit = (___wid >= 0 && ___wid < FIBER_MAX_DIRECT_WORKERS) ? (1ULL << (unsigned int)___wid) : 0ULL;
+  uint64_t ___pm_free = (___pp ? (uint64_t)(uint32_t)__atomic_load_n(&___pp->p_bits, __ATOMIC_RELAXED) : 0ULL) & ~___self_bit;
   uint64_t ___routed_mask = 0ULL;
   ___WORD *___dq_f = ___BODY_AS(___ctx_f[3], ___tSTRUCTURE);
   ___VOLATILE ___WORD *___dh_p = ___CAST(___VOLATILE ___WORD*, ___BODY_AS(___dq_f[2], ___tVECTOR));
@@ -384,33 +385,44 @@ static inline ___WORD fiber_io_dispatch_batch_inline(___processor_state ___ps,
       ___WORD_STORE_RELAXED(&___fk_f[3], ___TRU);
       if (___cur_lifo != ___FAL && ___nw > 1 && ___pp != NULL && ___FIXNUMP(___fk_f[6])) {
         int ___own = (int)___INT(___fk_f[6]);
-        if (___own >= 0 && ___own < ___pc && ___own < ___nw && ___own != ___wid &&
-            ___own < FIBER_MAX_DIRECT_WORKERS &&
-            (((___pm_snap & (1ULL << (unsigned int)___own)) != 0ULL) ||
-             __atomic_load_n(&___pp->workers[___own].inbox_count, __ATOMIC_RELAXED) < 2) &&
-            fiber_inbox_try_push(___ps, ___inboxes, ___pp, ___own, ___fk)) {
-          ___routed_mask |= (1ULL << (unsigned int)___own);
-          continue;
+        int ___own_ok = (___own >= 0 && ___own < ___pc && ___own < ___nw &&
+                         ___own != ___wid && ___own < FIBER_MAX_DIRECT_WORKERS);
+        int ___tgt = -1;
+        if (___own_ok &&
+            (((___pm_free & (1ULL << (unsigned int)___own)) != 0ULL) ||
+             __atomic_load_n(&___pp->workers[___own].inbox_count, __ATOMIC_RELAXED) < 2)) {
+          ___tgt = ___own;
+        } else if (___own != ___wid && ___pm_free != 0ULL) {
+          ___tgt = __builtin_ctzll(___pm_free);
         }
-        if (___own >= ___pc && ___pm_snap != 0ULL && ___pc > 0) {
-          int ___pwid = __builtin_ctzll(___pm_snap);
-          if (___pwid < ___pc && ___pwid < ___nw && ___pwid != ___wid &&
-              ___pwid < FIBER_MAX_DIRECT_WORKERS &&
-              fiber_inbox_try_push(___ps, ___inboxes, ___pp, ___pwid, ___fk)) {
-            ___routed_mask |= (1ULL << (unsigned int)___pwid);
-            continue;
-          }
+        if (___tgt >= 0 && ___tgt < ___pc && ___tgt < ___nw && ___tgt != ___wid &&
+            ___tgt < FIBER_MAX_DIRECT_WORKERS &&
+            fiber_inbox_try_push(___ps, ___inboxes, ___pp, ___tgt, ___fk)) {
+          uint64_t ___tbit = (1ULL << (unsigned int)___tgt);
+          ___pm_free &= ~___tbit;
+          ___routed_mask |= ___tbit;
+          continue;
         }
         if (___own == ___wid && ___cur_lifo_n == ___FAL && ___STRUCTUREP(___cur_lifo)) {
           ___WORD *___cl_f = ___BODY_AS(___cur_lifo, ___tSTRUCTURE);
           if (___cl_f[0] == ___fk_f[0] && ___FIXNUMP(___cl_f[6])) {
             int ___cown = (int)___INT(___cl_f[6]);
-            if (___cown >= 0 && ___cown < ___pc && ___cown < ___nw && ___cown != ___wid &&
-                ___cown < FIBER_MAX_DIRECT_WORKERS &&
-                (((___pm_snap & (1ULL << (unsigned int)___cown)) != 0ULL) ||
-                 __atomic_load_n(&___pp->workers[___cown].inbox_count, __ATOMIC_RELAXED) < 2) &&
-                fiber_inbox_try_push(___ps, ___inboxes, ___pp, ___cown, ___cur_lifo)) {
-              ___routed_mask |= (1ULL << (unsigned int)___cown);
+            int ___cown_ok = (___cown >= 0 && ___cown < ___pc && ___cown < ___nw &&
+                              ___cown != ___wid && ___cown < FIBER_MAX_DIRECT_WORKERS);
+            int ___ctgt = -1;
+            if (___cown_ok &&
+                (((___pm_free & (1ULL << (unsigned int)___cown)) != 0ULL) ||
+                 __atomic_load_n(&___pp->workers[___cown].inbox_count, __ATOMIC_RELAXED) < 2)) {
+              ___ctgt = ___cown;
+            } else if (___pm_free != 0ULL) {
+              ___ctgt = __builtin_ctzll(___pm_free);
+            }
+            if (___ctgt >= 0 && ___ctgt < ___pc && ___ctgt < ___nw && ___ctgt != ___wid &&
+                ___ctgt < FIBER_MAX_DIRECT_WORKERS &&
+                fiber_inbox_try_push(___ps, ___inboxes, ___pp, ___ctgt, ___cur_lifo)) {
+              uint64_t ___cbit = (1ULL << (unsigned int)___ctgt);
+              ___pm_free &= ~___cbit;
+              ___routed_mask |= ___cbit;
               ___cur_lifo = ___fk;
               continue;
             }
