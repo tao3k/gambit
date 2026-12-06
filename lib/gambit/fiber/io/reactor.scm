@@ -233,8 +233,10 @@ static inline void fiber_io_wake_sleeper_elastic(fiber_os_parker_t *pp,
   if (!pp || backlog <= 0) return;
   if (backlog < 3) {
     int half_p = (pc > 1) ? ((pc + 1) >> 1) : 1;
-    uint32_t pm = (uint32_t)__atomic_load_n(&pp->p_bits, __ATOMIC_RELAXED);
-    int active_p = pc - __builtin_popcount(pm);
+    uint64_t pm = (uint64_t)(uint32_t)__atomic_load_n(&pp->p_bits, __ATOMIC_RELAXED);
+    uint64_t io_drv = __atomic_load_n(&pp->io_driver_bits, __ATOMIC_RELAXED);
+    uint64_t pmask = (pc >= 64) ? ~0ULL : ((1ULL << (unsigned int)pc) - 1ULL);
+    int active_p = pc - __builtin_popcountll((pm | io_drv) & pmask);
     if (active_p >= half_p) return;
   }
   if (___INT(___atomic_word_load(srch_p, 4)) == 0) {
@@ -265,9 +267,12 @@ static inline ___WORD fiber_io_dispatch_batch_inline(___processor_state ___ps,
                              : NULL;
   uint64_t ___self_bit = (___wid >= 0 && ___wid < FIBER_MAX_DIRECT_WORKERS) ? (1ULL << (unsigned int)___wid) : 0ULL;
   uint64_t ___pm_all = ___pp ? (uint64_t)(uint32_t)__atomic_load_n(&___pp->p_bits, __ATOMIC_RELAXED) : 0ULL;
+  uint64_t ___io_drv = ___pp ? __atomic_load_n(&___pp->io_driver_bits, __ATOMIC_RELAXED) : 0ULL;
   uint64_t ___pm_free = ___pm_all & ~___self_bit;
+  uint64_t ___away_mask = ___pm_free | ___io_drv;
+  uint64_t ___pcore_mask = (___pc >= 64) ? ~0ULL : ((1ULL << (unsigned int)___pc) - 1ULL);
   int ___half_p = (___pc > 1) ? ((___pc + 1) >> 1) : 1;
-  int ___active_p = ___pc - __builtin_popcount((uint32_t)___pm_all);
+  int ___active_p = ___pc - __builtin_popcountll((___pm_all | ___io_drv) & ___pcore_mask);
   if (___active_p < 1) ___active_p = 1;
   uint64_t ___routed_mask = 0ULL;
   ___WORD *___dq_f = ___BODY_AS(___ctx_f[3], ___tSTRUCTURE);
@@ -419,7 +424,7 @@ static inline ___WORD fiber_io_dispatch_batch_inline(___processor_state ___ps,
          *     owner or idle P-core to saturate the XNU sweet spot without delay.
          *  3) Above half_p: route only to already-awake owners (inbox < 2); leave
          *     surplus events on local deque so 5..12 cores wake only on real backlog. */
-        if (___own_ok && (___pm_free & (1ULL << (unsigned int)___own)) == 0ULL &&
+        if (___own_ok && (___away_mask & (1ULL << (unsigned int)___own)) == 0ULL &&
             __atomic_load_n(&___pp->workers[___own].inbox_count, __ATOMIC_RELAXED) == 0) {
           ___tgt = ___own;
         } else if (___active_p < ___half_p && ___pm_free != 0ULL) {
@@ -429,7 +434,7 @@ static inline ___WORD fiber_io_dispatch_batch_inline(___processor_state ___ps,
             ___tgt = __builtin_ctzll(___pm_free);
           }
           ___waking_new = 1;
-        } else if (___own_ok && (___pm_free & (1ULL << (unsigned int)___own)) == 0ULL &&
+        } else if (___own_ok && (___away_mask & (1ULL << (unsigned int)___own)) == 0ULL &&
                    __atomic_load_n(&___pp->workers[___own].inbox_count, __ATOMIC_RELAXED) < 2) {
           ___tgt = ___own;
         }
@@ -449,7 +454,7 @@ static inline ___WORD fiber_io_dispatch_batch_inline(___processor_state ___ps,
                               ___cown != ___wid && ___cown < FIBER_MAX_DIRECT_WORKERS);
             int ___ctgt = -1;
             int ___cwaking = 0;
-            if (___cown_ok && (___pm_free & (1ULL << (unsigned int)___cown)) == 0ULL &&
+            if (___cown_ok && (___away_mask & (1ULL << (unsigned int)___cown)) == 0ULL &&
                 __atomic_load_n(&___pp->workers[___cown].inbox_count, __ATOMIC_RELAXED) == 0) {
               ___ctgt = ___cown;
             } else if (___active_p < ___half_p && ___pm_free != 0ULL) {
@@ -459,7 +464,7 @@ static inline ___WORD fiber_io_dispatch_batch_inline(___processor_state ___ps,
                 ___ctgt = __builtin_ctzll(___pm_free);
               }
               ___cwaking = 1;
-            } else if (___cown_ok && (___pm_free & (1ULL << (unsigned int)___cown)) == 0ULL &&
+            } else if (___cown_ok && (___away_mask & (1ULL << (unsigned int)___cown)) == 0ULL &&
                        __atomic_load_n(&___pp->workers[___cown].inbox_count, __ATOMIC_RELAXED) < 2) {
               ___ctgt = ___cown;
             }
@@ -495,9 +500,9 @@ static inline ___WORD fiber_io_dispatch_batch_inline(___processor_state ___ps,
   if (___routed_mask != 0ULL) {
     uint64_t ___pm_post = (uint64_t)(uint32_t)__atomic_load_n(&___pp->p_bits, __ATOMIC_SEQ_CST);
     uint64_t ___to_wake = ___routed_mask & ___pm_post;
-    if (___to_wake != 0ULL) {
-      fiber_parker_wake_mask(___pp, ___to_wake);
-    }
+    if (___to_wake != 0ULL) fiber_parker_wake_mask(___pp, ___to_wake);
+    if ((___routed_mask & __atomic_load_n(&___pp->io_driver_bits, __ATOMIC_SEQ_CST)) != 0ULL)
+      fiber_parker_wake_io_driver_once(___pp);
   }
   if (___dt != ___dt_orig) {
     ___atomic_word_store(___dt_p, ___FIX(___dt), 2);
@@ -746,7 +751,7 @@ static int fiber_io_sched_empty_harvest(___processor_state ___ps,
                          (s32vector-ref buf (fx+ i %IO-EVENT-BATCH)))))
              (begin
                (if (fx> w 1)
-                   (%parker-wake-sleepers-n! (%wctx-sched ctx) 1))
+                   (%parker-wake-sleepers-n! (%wctx-sched ctx) (if (fx>= w 16) 3 (if (fx>= w 8) 2 1))))
                (%sched-switch-next! ctx))))))))
 
 (define (%io-dispatch-batch-fast-c! ior ctx buf nev)
@@ -813,7 +818,7 @@ static int fiber_io_sched_empty_harvest(___processor_state ___ps,
      ___WORD ___packed = fiber_io_dispatch_batch_inline(___ps, ___ARG1, ___ARG2, ___b, ___INT(___ARG6), &___direct_fk);
      ___WORD ___woken = ___packed >> 10, ___sn = ___packed & 1023;
      if (___sn == 0) {
-       int ___surplus = (___woken >= 3) ? 1 : 0;
+       int ___surplus = (___woken >= 16) ? 3 : ((___woken >= 8) ? 2 : ((___woken >= 3) ? 1 : 0));
        int ___uncov = (___woken >= 1) ? fiber_io_reactor_uncovered_count(___r) : 0;
        if (___surplus > 0 || ___uncov > 0) {
          ___SCMOBJ ___pk = ___sch_f[11];

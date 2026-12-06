@@ -175,7 +175,7 @@
     "fiber_io_reactor_t *___r = (fiber_io_reactor_t *)(uintptr_t)(___CAST(___U64*, ___BODY_AS(___ARG1, ___tU64VECTOR)))[0];
      int ___si = ___INT(___ARG2);
      if (___r && ___si >= 0 && ___si < ___r->num_shards) {
-       __atomic_store_n(&___r->shards[___si].driver_sleeping, 0u, __ATOMIC_RELAXED);
+       fiber_io_driver_clear_sleeping(___r, &___r->shards[___si]);
        __atomic_store_n(&___r->shards[___si].driver_locked, 0u, __ATOMIC_SEQ_CST);
      }
      ___RESULT = ___VOID;"

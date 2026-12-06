@@ -503,17 +503,10 @@
                  if (___pp != NULL && ___own < ___pc && ___own < ___nw && ___own != ___wid &&
                      __atomic_load_n(&___pp->workers[___own].inbox_count, __ATOMIC_RELAXED) == 0) {
                    uint64_t ___obit = (1ULL << (unsigned int)___own);
-                   int ___was_parked = ((__atomic_load_n(&___pp->p_bits, __ATOMIC_RELAXED) & ___obit) != 0ULL);
-                   int ___io_slp = 0;
-                   if (!___was_parked) {
-                     int ___ns = __atomic_load_n(&___pp->io_num_shards, __ATOMIC_ACQUIRE);
-                     for (int ___k = 0; ___k < ___ns; ___k++) {
-                       uint32_t *___sp = ___pp->io_sleeping_arr[___k];
-                       if (___sp && __atomic_load_n(___sp, __ATOMIC_RELAXED) == 1u) { ___io_slp = 1; break; }
-                     }
-                   }
-                   if (!___io_slp && fiber_inbox_try_push(___ps, ___sch_f[31], ___pp, ___own, ___ARG2)) {
-                     if (!fiber_parker_wake_worker(___pp, ___own) && !___was_parked) {
+                   int ___own_in_io = ((__atomic_load_n(&___pp->io_driver_bits, __ATOMIC_RELAXED) & ___obit) != 0ULL);
+                   if (!___own_in_io && fiber_inbox_try_push(___ps, ___sch_f[31], ___pp, ___own, ___ARG2)) {
+                     if (!fiber_parker_wake_worker(___pp, ___own) &&
+                         (__atomic_load_n(&___pp->io_driver_bits, __ATOMIC_SEQ_CST) & ___obit) != 0ULL) {
                        fiber_parker_wake_io_driver_once(___pp);
                      }
                      ___ok = ___TRU;

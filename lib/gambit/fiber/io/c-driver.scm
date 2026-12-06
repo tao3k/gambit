@@ -7,16 +7,9 @@
 ;;;============================================================================
 
 ;;; Pure-C Single-Lease Cooperative OS I/O Driver (kqueue / epoll / poll)
-;;;
-;;; Drives non-blocking sockets, pipes, and raw file descriptors without ever
-;;; spawning background pthreads or blocking M:N fiber carrier threads:
-;;;   - Active carriers run non-blocking trylock kevent(0)/epoll_wait(0)
-;;;     in-band; at most one idle carrier sleeps in blocking kevent/epoll_wait
-;;;     inside ___BEGIN_BLOCKING_FFI so it releases its VM processor.
-;;;   - Dynamic 2-level lazy C FD slab (1024 x 1024 = 1,048,576 FDs) tracks
-;;;     monotonic per-fd readiness epochs and 2-variable Dekker waiter bits,
-;;;     absorbing zero-waiter spurious edges purely in C with zero locks.
-;;;   - Compiles cleanly on both C and JS targets via `macro-if-c-compiled`.
+;;; Drives non-blocking sockets, pipes, and FDs without background pthreads:
+;;; in-band kevent(0)/epoll_wait(0), ___BEGIN_BLOCKING_FFI blocking driver,
+;;; and a 1024x1024 lazy FD slab tracking per-fd readiness & Dekker waiter bits.
 
 (macro-if-c-compiled
  (c-declare "
@@ -79,7 +72,8 @@ typedef struct {
   uint32_t nowait_locked; /* decoupled non-blocking kevent(0)/epoll_wait(0) lease */
   char pad1b[124];
   uint32_t driver_sleeping;
-  char pad2[124];
+  int driver_wid;
+  char pad2[120];
 } fiber_io_shard_t;
 
 typedef struct {
@@ -285,6 +279,7 @@ static fiber_io_reactor_t *fiber_io_reactor_create(fiber_os_parker_t *parker, in
     r->shards[i].poll_fd = -1;
     r->shards[i].wake_r = -1;
     r->shards[i].wake_w = -1;
+    r->shards[i].driver_wid = -1;
   }
   int is_kq_wake = 0;
   int ok = 1;
@@ -357,6 +352,7 @@ static void fiber_io_reactor_destroy(fiber_io_reactor_t *r) {
   __atomic_store_n(&r->stop, 1, __ATOMIC_SEQ_CST);
   if (r->parker) {
     __atomic_store_n(&r->parker->io_num_shards, 0, __ATOMIC_SEQ_CST);
+    __atomic_store_n(&r->parker->io_driver_bits, 0ULL, __ATOMIC_SEQ_CST);
     for (int i = 0; i < FIBER_IO_MAX_SHARDS; i++) {
       r->parker->io_sleeping_arr[i] = NULL;
       r->parker->io_wake_fd_arr[i] = -1;
@@ -484,6 +480,16 @@ static int fiber_io_reactor_poll_nowait(fiber_io_reactor_t *r, int wid, int scan
   return 0;
 }
 
+static inline void fiber_io_driver_mark_sleeping(fiber_io_reactor_t *r, fiber_io_shard_t *sh, int wid) {
+  sh->driver_wid = wid;
+  __atomic_store_n(&sh->driver_sleeping, 1u, __ATOMIC_SEQ_CST);
+  if (r->parker && wid >= 0 && wid < FIBER_MAX_DIRECT_WORKERS) __atomic_fetch_or(&r->parker->io_driver_bits, (1ULL << (unsigned int)wid), __ATOMIC_SEQ_CST);
+}
+static inline void fiber_io_driver_clear_sleeping(fiber_io_reactor_t *r, fiber_io_shard_t *sh) {
+  int wid = sh->driver_wid; sh->driver_wid = -1;
+  if (r->parker && wid >= 0 && wid < FIBER_MAX_DIRECT_WORKERS) __atomic_fetch_and(&r->parker->io_driver_bits, ~(1ULL << (unsigned int)wid), __ATOMIC_RELEASE);
+  __atomic_store_n(&sh->driver_sleeping, 0u, __ATOMIC_RELAXED);
+}
 static int fiber_io_reactor_try_acquire_shard(fiber_io_reactor_t *r, int wid) {
   if (!r || __atomic_load_n(&r->stop, __ATOMIC_ACQUIRE) != 0) return -1;
   int ns = r->num_shards;
@@ -495,7 +501,7 @@ static int fiber_io_reactor_try_acquire_shard(fiber_io_reactor_t *r, int wid) {
     if (__atomic_load_n(&sh->driver_locked, __ATOMIC_RELAXED) != 0u) continue;
     uint32_t expected = 0u;
     if (__atomic_compare_exchange_n(&sh->driver_locked, &expected, 1u, 0, __ATOMIC_SEQ_CST, __ATOMIC_RELAXED)) {
-      __atomic_store_n(&sh->driver_sleeping, 1u, __ATOMIC_SEQ_CST);
+      fiber_io_driver_mark_sleeping(r, sh, wid);
       return si;
     }
   }
@@ -535,7 +541,7 @@ static int fiber_io_reactor_acquire_or_poll(fiber_io_reactor_t *r, int wid,
         return n;
       }
     }
-    __atomic_store_n(&sh->driver_sleeping, 1u, __ATOMIC_SEQ_CST);
+    fiber_io_driver_mark_sleeping(r, sh, wid);
     return -(si + 1);
   }
   return 0;
@@ -553,7 +559,7 @@ static int fiber_io_reactor_wait_owned(fiber_io_reactor_t *r, int shard_idx, int
     int32_t *wbuf = r->worker_evs + ((size_t)wid * (2u * FIBER_IO_EVENT_BATCH));
     n = fiber_io_harvest_once(r, sh, wbuf, wbuf + FIBER_IO_EVENT_BATCH, FIBER_IO_EVENT_BATCH, timeout_us, NULL);
   }
-  __atomic_store_n(&sh->driver_sleeping, 0u, __ATOMIC_RELAXED);
+  fiber_io_driver_clear_sleeping(r, sh);
   __atomic_store_n(&sh->driver_locked, 0u, __ATOMIC_SEQ_CST);
   return n;
 }
