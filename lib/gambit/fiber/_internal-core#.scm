@@ -104,6 +104,7 @@
   %sched-push-lifo-quiet!
   %sched-wake!
   %wake-fk!
+  %wake-fk-affinity!
   %wake-fk-quiet!
   %sched-quiescent?
   %sched-try-acquire-search!

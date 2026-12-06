@@ -222,7 +222,7 @@
         (cond
           ((eq? kind 'sleep)
            (%fk-val-set! payload #!void)
-           (%wake-fk! payload))
+           (%wake-fk-affinity! payload))
           ((eq? kind 'cancel)
            (nursery-cancel! payload))
           ((eq? kind 'cancel-token)
@@ -322,37 +322,76 @@
                 (if (fx> ndl 0)
                     (%timer-poll-shard! sched tw (%timer-now-us)))))))))
 
+;; Fast C pre-scan returning the first shard index with an expired deadline
+;; (or -1 if no shard is due), reading the monotonic clock at most once.
+(define (%timer-first-due-c shards)
+  (macro-if-c-compiled
+   (##c-code
+    "___WORD *___sv = ___BODY_AS(___ARG1, ___tVECTOR);
+     ___WORD ___n = ___INT(___VECTORLENGTH(___ARG1));
+     ___WORD ___now = 0;
+     ___WORD ___found = -1;
+     for (___WORD ___i = 0; ___i < ___n; ___i++) {
+       ___SCMOBJ ___tw = ___sv[___i];
+       if (___tw != ___FAL) {
+         ___WORD *___tf = ___BODY_AS(___tw, ___tSTRUCTURE);
+         ___VOLATILE ___WORD *___np = ___CAST(___VOLATILE ___WORD*, ___BODY_AS(___tf[10], ___tVECTOR));
+         ___WORD ___ndl = ___INT(___atomic_word_load(___np, 0));
+         if (___ndl > 0) {
+           if (___now == 0) ___now = (___WORD)fiber_monotonic_us();
+           if (___ndl <= ___now) { ___found = ___i; break; }
+         }
+       }
+     }
+     ___RESULT = ___FIX(___found);"
+    shards)
+   0))
+
 ;; Poll all active timer shards for expired timers (called on carrier idle/wake).
 (define (%timer-poll-all-due! sched)
   (let ((shards (%sched-timer sched)))
     (if shards
-        (let ((n (vector-length shards))
-              (now-us #f))
-          (let lp ((i 0))
-            (if (fx< i n)
-                (let ((tw (##vector-ref shards i)))
-                  (if tw
-                      (let ((ndl (%fxatom-load-rlx (%tw-next-dl-us tw))))
-                        (if (fx> ndl 0)
-                            (begin
-                              (if (not now-us) (set! now-us (%timer-now-us)))
-                              (if (fx<= ndl now-us)
-                                  (%timer-poll-shard! sched tw now-us))))))
-                  (lp (fx+ i 1)))))))))
+        (let ((start (%timer-first-due-c shards)))
+          (if (fx>= start 0)
+              (let ((n (vector-length shards))
+                    (now-us (%timer-now-us)))
+                (let lp ((i start))
+                  (if (fx< i n)
+                      (let ((tw (##vector-ref shards i)))
+                        (if tw
+                            (let ((ndl (%fxatom-load-rlx (%tw-next-dl-us tw))))
+                              (if (and (fx> ndl 0) (fx<= ndl now-us))
+                                  (%timer-poll-shard! sched tw now-us))))
+                        (lp (fx+ i 1)))))))))))
 
 ;; Fast O(W) check whether any timer shard currently has a pending deadline.
 (define (%timer-any-pending? sched)
   (let ((shards (%sched-timer sched)))
     (if (not shards)
         #f
-        (let ((n (vector-length shards)))
-          (let lp ((i 0))
-            (if (fx< i n)
-                (let ((tw (##vector-ref shards i)))
-                  (if (and tw (fx> (%fxatom-load-acq (%tw-next-dl-us tw)) 0))
-                      #t
-                      (lp (fx+ i 1))))
-                #f))))))
+        (macro-if-c-compiled
+         (##c-code
+          "___WORD *___sv = ___BODY_AS(___ARG1, ___tVECTOR);
+           ___WORD ___n = ___INT(___VECTORLENGTH(___ARG1));
+           ___SCMOBJ ___res = ___FAL;
+           for (___WORD ___i = 0; ___i < ___n; ___i++) {
+             ___SCMOBJ ___tw = ___sv[___i];
+             if (___tw != ___FAL) {
+               ___WORD *___tf = ___BODY_AS(___tw, ___tSTRUCTURE);
+               ___VOLATILE ___WORD *___np = ___CAST(___VOLATILE ___WORD*, ___BODY_AS(___tf[10], ___tVECTOR));
+               if (___INT(___atomic_word_load(___np, 1)) > 0) { ___res = ___TRU; break; }
+             }
+           }
+           ___RESULT = ___res;"
+          shards)
+         (let ((n (vector-length shards)))
+           (let lp ((i 0))
+             (if (fx< i n)
+                 (let ((tw (##vector-ref shards i)))
+                   (if (and tw (fx> (%fxatom-load-acq (%tw-next-dl-us tw)) 0))
+                       #t
+                       (lp (fx+ i 1))))
+                 #f)))))))
 
 ;; Compute earliest remaining wait in microseconds across all active timer
 ;; shards, clamped to [25, max-us], or 0 if a timer is already expired.
@@ -360,24 +399,49 @@
   (let ((shards (%sched-timer sched)))
     (if (not shards)
         max-us
-        (let ((n (vector-length shards))
-              (min-dl 0))
-          (let lp ((i 0))
-            (if (fx< i n)
-                (let ((tw (##vector-ref shards i)))
-                  (if tw
-                      (let ((ndl (%fxatom-load-rlx (%tw-next-dl-us tw))))
-                        (if (and (fx> ndl 0) (or (fx= min-dl 0) (fx< ndl min-dl)))
-                            (set! min-dl ndl))))
-                  (lp (fx+ i 1)))))
-          (if (fx= min-dl 0)
-              max-us
-              (let ((rem (fx- min-dl (%timer-now-us))))
-                (cond
-                  ((fx<= rem 0) 0)
-                  ((fx>= rem max-us) max-us)
-                  ((fx< rem 25) 25)
-                  (else rem))))))))
+        (macro-if-c-compiled
+         (##c-code
+          "___WORD *___sv = ___BODY_AS(___ARG1, ___tVECTOR);
+           ___WORD ___n = ___INT(___VECTORLENGTH(___ARG1));
+           ___WORD ___maxu = ___INT(___ARG2);
+           ___WORD ___min_dl = 0;
+           for (___WORD ___i = 0; ___i < ___n; ___i++) {
+             ___SCMOBJ ___tw = ___sv[___i];
+             if (___tw != ___FAL) {
+               ___WORD *___tf = ___BODY_AS(___tw, ___tSTRUCTURE);
+               ___VOLATILE ___WORD *___np = ___CAST(___VOLATILE ___WORD*, ___BODY_AS(___tf[10], ___tVECTOR));
+               ___WORD ___ndl = ___INT(___atomic_word_load(___np, 0));
+               if (___ndl > 0 && (___min_dl == 0 || ___ndl < ___min_dl)) ___min_dl = ___ndl;
+             }
+           }
+           if (___min_dl == 0) {
+             ___RESULT = ___ARG2;
+           } else {
+             ___WORD ___rem = ___min_dl - (___WORD)fiber_monotonic_us();
+             if (___rem <= 0) ___RESULT = ___FIX(0);
+             else if (___rem >= ___maxu) ___RESULT = ___ARG2;
+             else if (___rem < 25) ___RESULT = ___FIX(25);
+             else ___RESULT = ___FIX(___rem);
+           }"
+          shards max-us)
+         (let ((n (vector-length shards))
+               (min-dl 0))
+           (let lp ((i 0))
+             (if (fx< i n)
+                 (let ((tw (##vector-ref shards i)))
+                   (if tw
+                       (let ((ndl (%fxatom-load-rlx (%tw-next-dl-us tw))))
+                         (if (and (fx> ndl 0) (or (fx= min-dl 0) (fx< ndl min-dl)))
+                             (set! min-dl ndl))))
+                   (lp (fx+ i 1)))))
+           (if (fx= min-dl 0)
+               max-us
+               (let ((rem (fx- min-dl (%timer-now-us))))
+                 (cond
+                   ((fx<= rem 0) 0)
+                   ((fx>= rem max-us) max-us)
+                   ((fx< rem 25) 25)
+                   (else rem)))))))))
 
 (define (%timer-loop sched tw)
   (let ((in-lock (%tw-in-lock tw))

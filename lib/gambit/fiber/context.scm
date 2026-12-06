@@ -476,6 +476,57 @@
         (%sched-push-lifo! ctx fk)
         (%sched-enqueue-global! target-sched fk))))
 
+;; Owner-affinity wake for a parked `%fiber-k` (used by cross-worker timer expiry):
+;; routes directly to the continuation's owning P-core inbox only when its inbox
+;; is empty (0 queueing delay) and either the owner is parked in p_bits or no
+;; I/O shard is sleeping in kevent (preventing spurious EVFILT_USER wakes while
+;; preserving Dekker SEQ_CST zero-lost-wakeup guarantees).
+(define (%wake-fk-affinity! fk)
+  (let ((ctx (macro-thread-specific (##current-thread)))
+        (target-sched (%fk-sched fk)))
+    (if (and (%worker-ctx? ctx) (eq? (%wctx-sched ctx) target-sched))
+        (if (macro-if-c-compiled
+             (##c-code
+              "___WORD *___ctx_f = ___BODY_AS(___ARG1, ___tSTRUCTURE);
+               ___WORD *___fk_f  = ___BODY_AS(___ARG2, ___tSTRUCTURE);
+               ___SCMOBJ ___ok   = ___FAL;
+               int ___own = ___FIXNUMP(___fk_f[6]) ? (int)___INT(___fk_f[6]) : -1;
+               if (___own >= 0 && ___own < FIBER_MAX_DIRECT_WORKERS) {
+                 ___WORD *___sch_f = ___BODY_AS(___ctx_f[1], ___tSTRUCTURE);
+                 int ___nw  = (int)___INT(___sch_f[1]);
+                 int ___pc  = (int)___INT(___sch_f[12]);
+                 int ___wid = (int)___INT(___ctx_f[2]);
+                 ___SCMOBJ ___pk_obj = ___sch_f[11];
+                 fiber_os_parker_t *___pp = (___pk_obj != ___FAL)
+                   ? (fiber_os_parker_t *)(uintptr_t)(___CAST(___U64*, ___BODY_AS(___pk_obj, ___tU64VECTOR)))[0]
+                   : NULL;
+                 if (___pp != NULL && ___own < ___pc && ___own < ___nw && ___own != ___wid &&
+                     __atomic_load_n(&___pp->workers[___own].inbox_count, __ATOMIC_RELAXED) == 0) {
+                   uint64_t ___obit = (1ULL << (unsigned int)___own);
+                   int ___was_parked = ((__atomic_load_n(&___pp->p_bits, __ATOMIC_RELAXED) & ___obit) != 0ULL);
+                   int ___io_slp = 0;
+                   if (!___was_parked) {
+                     int ___ns = __atomic_load_n(&___pp->io_num_shards, __ATOMIC_ACQUIRE);
+                     for (int ___k = 0; ___k < ___ns; ___k++) {
+                       uint32_t *___sp = ___pp->io_sleeping_arr[___k];
+                       if (___sp && __atomic_load_n(___sp, __ATOMIC_RELAXED) == 1u) { ___io_slp = 1; break; }
+                     }
+                   }
+                   if (!___io_slp && fiber_inbox_try_push(___ps, ___sch_f[31], ___pp, ___own, ___ARG2)) {
+                     if (!fiber_parker_wake_worker(___pp, ___own) && !___was_parked) {
+                       fiber_parker_wake_io_driver_once(___pp);
+                     }
+                     ___ok = ___TRU;
+                   }
+                 }
+               }
+               ___RESULT = ___ok;"
+              ctx fk)
+             #f)
+            #!void
+            (%sched-push-lifo! ctx fk))
+        (%sched-enqueue-global! target-sched fk))))
+
 ;; Batched quiet wake from carrier I/O harvest: pushes locally without per-event
 ;; parker wakes and returns 1 if queued locally (0 if routed externally).
 (define (%wake-fk-quiet! ctx fk)
