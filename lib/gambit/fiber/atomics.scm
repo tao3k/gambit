@@ -59,16 +59,24 @@ static inline int64_t fiber_monotonic_us(void) {
 #endif
 
 #define FIBER_IO_MAX_SHARDS 8
+#define FIBER_MAX_DIRECT_WORKERS 32
+#define FIBER_INBOX_SLOTS 8
 
 typedef struct {
-  uint32_t seq;
-  char pad1[124];
-  uint64_t park_state; /* packed: (waiters << 32) | waking */
-  char pad2[120];
-} fiber_parker_tier_t;
+  uint32_t seq;         /* per-worker __ulock_wait / futex address */
+  int32_t  inbox_count; /* exact conservation count for inboxes[wid] */
+  char pad[120];        /* 128B cache-line isolation */
+} fiber_worker_park_t;
 
 typedef struct {
-  fiber_parker_tier_t tiers[2]; /* 0 = P-core tier (primary), 1 = E-core tier (overflow) */
+  uint64_t p_bits;      /* low32: parked P-core mask, high32: in-flight waking P-core mask */
+  char pad_pm[120];
+  uint64_t e_bits;      /* low32: parked E-core mask, high32: in-flight waking E-core mask */
+  char pad_em[120];
+  uint32_t overflow_seq;     /* fallback for wid >= 32 */
+  uint32_t overflow_waiters;
+  char pad_ov[120];
+  fiber_worker_park_t workers[FIBER_MAX_DIRECT_WORKERS];
   int io_num_shards;
   int io_wake_is_kqueue;
   uint32_t *io_sleeping_arr[FIBER_IO_MAX_SHARDS];
@@ -128,98 +136,109 @@ static inline void fiber_parker_wake_all_io_drivers(fiber_os_parker_t *p) {
   }
 }
 
-static inline void fiber_tier_signal_os(fiber_parker_tier_t *t, uint32_t delta, int wake_all) {
-  __atomic_fetch_add(&t->seq, 1u, __ATOMIC_SEQ_CST);
+static inline void fiber_worker_signal_os(fiber_worker_park_t *wp) {
+  __atomic_fetch_add(&wp->seq, 1u, __ATOMIC_SEQ_CST);
 #ifdef __APPLE__
-  if (wake_all) {
-    (void)__ulock_wake(FIBER_UL_COMPARE_AND_WAIT | FIBER_ULF_WAKE_ALL | FIBER_ULF_NO_ERRNO, &t->seq, 0);
-  } else {
-    for (uint32_t i = 0; i < delta; i++) {
-      (void)__ulock_wake(FIBER_UL_COMPARE_AND_WAIT | FIBER_ULF_NO_ERRNO, &t->seq, 0);
-    }
-  }
+  (void)__ulock_wake(FIBER_UL_COMPARE_AND_WAIT | FIBER_ULF_NO_ERRNO, &wp->seq, 0);
 #elif defined(__linux__)
-  (void)syscall(SYS_futex, &t->seq, FUTEX_WAKE_PRIVATE, wake_all ? 0x7fffffff : (int)delta, NULL, NULL, 0);
-#else
-  (void)delta; (void)wake_all;
+  (void)syscall(SYS_futex, &wp->seq, FUTEX_WAKE_PRIVATE, 1, NULL, NULL, 0);
 #endif
 }
 
-/* Returns 1 iff tier `t` had w > 0 (and now has k >= 1), 0 iff tier is empty. */
-static inline int fiber_tier_wake_one(fiber_parker_tier_t *t) {
-  uint64_t cur = __atomic_load_n(&t->park_state, __ATOMIC_SEQ_CST);
+static inline int fiber_overflow_wake(fiber_os_parker_t *p, int wake_all) {
+  if (__atomic_load_n(&p->overflow_waiters, __ATOMIC_SEQ_CST) == 0u) return 0;
+  __atomic_fetch_add(&p->overflow_seq, 1u, __ATOMIC_SEQ_CST);
+#ifdef __APPLE__
+  (void)__ulock_wake(FIBER_UL_COMPARE_AND_WAIT | (wake_all ? FIBER_ULF_WAKE_ALL : 0u) | FIBER_ULF_NO_ERRNO, &p->overflow_seq, 0);
+#elif defined(__linux__)
+  (void)syscall(SYS_futex, &p->overflow_seq, FUTEX_WAKE_PRIVATE, wake_all ? 0x7fffffff : 1, NULL, NULL, 0);
+#else
+  (void)wake_all;
+#endif
+  return 1;
+}
+
+/* Atomically moves up to `want` bits from low32 (parked) to high32 (waking)
+ * honoring existing in-flight `k = popcount(high32)` so bursts never over-wake.
+ * Returns total covered demand (existing k + newly claimed) in this tier (`<= w + k`). */
+static inline int fiber_bits_wake_one(uint64_t *bp, fiber_worker_park_t *ws) {
+  uint64_t cur = __atomic_load_n(bp, __ATOMIC_SEQ_CST);
   for (int it = 0; it < 64; it++) {
-    uint32_t w = (uint32_t)(cur >> 32);
-    uint32_t k = (uint32_t)(cur & 0xffffffffu);
-    if (w == 0u) return 0;
-    if (k > 0u) return 1;
-    uint64_t desired = (((uint64_t)w) << 32) | 1u;
-    if (__atomic_compare_exchange_n(&t->park_state, &cur, desired, 0, __ATOMIC_SEQ_CST, __ATOMIC_ACQUIRE)) {
-      fiber_tier_signal_os(t, 1u, 0);
+    uint32_t pm = (uint32_t)cur;
+    uint32_t km = (uint32_t)(cur >> 32);
+    if (km != 0u) return 1;
+    if (pm == 0u) return 0;
+    int wid = __builtin_ctz(pm);
+    uint32_t bit = 1u << (unsigned int)wid;
+    uint64_t desired = (((uint64_t)(km | bit)) << 32) | (uint64_t)(pm & ~bit);
+    if (__atomic_compare_exchange_n(bp, &cur, desired, 0, __ATOMIC_SEQ_CST, __ATOMIC_ACQUIRE)) {
+      fiber_worker_signal_os(&ws[wid]);
       return 1;
     }
   }
   return 1;
 }
 
-/* Wakes up to `want` sleepers in tier `t` (with uncovered boost when uncovered > 0).
- * Returns how much total demand was covered by this tier (`<= w`). */
-static inline uint32_t fiber_tier_wake_io(fiber_parker_tier_t *t, int surplus, int uncovered) {
-  uint64_t cur = __atomic_load_n(&t->park_state, __ATOMIC_SEQ_CST);
+static inline int fiber_bits_wake_io(uint64_t *bp, fiber_worker_park_t *ws, int surplus, int uncovered) {
+  uint64_t cur = __atomic_load_n(bp, __ATOMIC_SEQ_CST);
   for (int it = 0; it < 64; it++) {
-    uint32_t w = (uint32_t)(cur >> 32);
-    uint32_t k = (uint32_t)(cur & 0xffffffffu);
-    if (w == 0u) return 0u;
-    uint32_t want;
+    uint32_t pm = (uint32_t)cur;
+    uint32_t km = (uint32_t)(cur >> 32);
+    int k = __builtin_popcount(km);
+    if (pm == 0u) return k;
+    int want;
     if (uncovered > 0) {
-      uint32_t base = ((uint32_t)surplus > k) ? (uint32_t)surplus : k;
-      want = base + (uint32_t)uncovered;
-      uint32_t cap = (uint32_t)(surplus + uncovered + 1);
+      int base = (surplus > k) ? surplus : k;
+      want = base + uncovered;
+      int cap = surplus + uncovered + 1;
       if (want > cap) want = cap;
     } else {
-      want = (uint32_t)surplus;
+      want = surplus;
     }
-    uint32_t target = (want < w) ? want : w;
-    if (target <= k) return target;
-    uint32_t delta = target - k;
-    uint64_t desired = (((uint64_t)w) << 32) | (uint64_t)target;
-    if (__atomic_compare_exchange_n(&t->park_state, &cur, desired, 0, __ATOMIC_SEQ_CST, __ATOMIC_ACQUIRE)) {
-      fiber_tier_signal_os(t, delta, target >= w);
-      return target;
+    int delta = want - k;
+    if (delta <= 0) return k;
+    uint32_t rem_pm = pm;
+    uint32_t claim = 0u;
+    int claimed = 0;
+    while (claimed < delta && rem_pm != 0u) {
+      uint32_t lsb = rem_pm & (~rem_pm + 1u);
+      claim |= lsb;
+      rem_pm &= ~lsb;
+      claimed++;
+    }
+    uint64_t desired = (((uint64_t)(km | claim)) << 32) | (uint64_t)(pm & ~claim);
+    if (__atomic_compare_exchange_n(bp, &cur, desired, 0, __ATOMIC_SEQ_CST, __ATOMIC_ACQUIRE)) {
+      uint32_t sig = claim;
+      while (sig != 0u) {
+        int wid = __builtin_ctz(sig);
+        sig &= (sig - 1u);
+        fiber_worker_signal_os(&ws[wid]);
+      }
+      return k + claimed;
     }
   }
-  return 0u;
+  return 0;
 }
 
-static inline void fiber_tier_wake_all(fiber_parker_tier_t *t, int only_if_waiters) {
-  uint64_t cur = __atomic_load_n(&t->park_state, __ATOMIC_SEQ_CST);
-  if (only_if_waiters && (uint32_t)(cur >> 32) == 0u) return;
-  for (;;) {
-    uint32_t w = (uint32_t)(cur >> 32);
-    if (only_if_waiters && w == 0u) return;
-    uint64_t desired = (((uint64_t)w) << 32) | (uint64_t)w;
-    if (cur == desired ||
-        __atomic_compare_exchange_n(&t->park_state, &cur, desired, 0, __ATOMIC_SEQ_CST, __ATOMIC_ACQUIRE)) {
-      break;
+static inline int fiber_parker_wake_worker_bits(uint64_t *bp, fiber_worker_park_t *ws, int wid) {
+  uint32_t bit = 1u << (unsigned int)wid;
+  uint64_t cur = __atomic_load_n(bp, __ATOMIC_SEQ_CST);
+  while ((uint32_t)cur & bit) {
+    uint32_t pm = (uint32_t)cur;
+    uint32_t km = (uint32_t)(cur >> 32);
+    uint64_t desired = (((uint64_t)(km | bit)) << 32) | (uint64_t)(pm & ~bit);
+    if (__atomic_compare_exchange_n(bp, &cur, desired, 0, __ATOMIC_SEQ_CST, __ATOMIC_ACQUIRE)) {
+      fiber_worker_signal_os(&ws[wid]);
+      return 1;
     }
   }
-  fiber_tier_signal_os(t, 0u, 1);
+  return 0;
 }
 
-static inline void fiber_tier_leave_wait(fiber_parker_tier_t *t) {
-  uint64_t cur = __atomic_load_n(&t->park_state, __ATOMIC_ACQUIRE);
-  for (;;) {
-    uint32_t w = (uint32_t)(cur >> 32);
-    uint32_t k = (uint32_t)(cur & 0xffffffffu);
-    if (w == 0u) break;
-    uint32_t nw = w - 1u;
-    uint32_t nk = (k > 0u) ? (k - 1u) : 0u;
-    if (nk > nw) nk = nw;
-    uint64_t desired = (((uint64_t)nw) << 32) | (uint64_t)nk;
-    if (__atomic_compare_exchange_n(&t->park_state, &cur, desired, 0, __ATOMIC_SEQ_CST, __ATOMIC_ACQUIRE)) {
-      break;
-    }
-  }
+static inline int fiber_parker_wake_worker(fiber_os_parker_t *p, int wid) {
+  if (!p || wid < 0 || wid >= FIBER_MAX_DIRECT_WORKERS) return 0;
+  return fiber_parker_wake_worker_bits(&p->p_bits, p->workers, wid) ||
+         fiber_parker_wake_worker_bits(&p->e_bits, p->workers, wid);
 }
 
 static inline void fiber_parker_wake_one_ptr(fiber_os_parker_t *p, ___VOLATILE ___WORD *searching_p) {
@@ -228,7 +247,9 @@ static inline void fiber_parker_wake_one_ptr(fiber_os_parker_t *p, ___VOLATILE _
   __atomic_thread_fence(__ATOMIC_SEQ_CST);
 #endif
   if (!searching_p || ___INT(___atomic_word_load(searching_p, 4)) == 0) {
-    if (!fiber_tier_wake_one(&p->tiers[0]) && !fiber_tier_wake_one(&p->tiers[1])) {
+    if (!fiber_bits_wake_one(&p->p_bits, p->workers) &&
+        !fiber_bits_wake_one(&p->e_bits, p->workers) &&
+        !fiber_overflow_wake(p, 0)) {
       fiber_parker_wake_io_driver_once(p);
     }
   }
@@ -236,26 +257,34 @@ static inline void fiber_parker_wake_one_ptr(fiber_os_parker_t *p, ___VOLATILE _
 
 static inline void fiber_parker_wake_sleeper_only(fiber_os_parker_t *p) {
   if (!p) return;
-  if (!fiber_tier_wake_one(&p->tiers[0])) {
-    (void)fiber_tier_wake_one(&p->tiers[1]);
+  if (!fiber_bits_wake_one(&p->p_bits, p->workers) &&
+      !fiber_bits_wake_one(&p->e_bits, p->workers)) {
+    (void)fiber_overflow_wake(p, 0);
   }
 }
 
-/* Heterogeneous P-core-first sleeper wakeup: drains P-core tier 0 first and
- * overflows strictly remaining demand to E-core tier 1 only when all P-cores
- * are already awake or waking, never disturbing covered I/O shard drivers. */
+static inline void fiber_parker_wake_mask(fiber_os_parker_t *p, uint64_t mask) {
+  if (!p || mask == 0ULL) return;
+  while (mask != 0ULL) {
+    int wid = __builtin_ctzll(mask);
+    mask &= (mask - 1ULL);
+    (void)fiber_parker_wake_worker(p, wid);
+  }
+}
+
 static inline void fiber_parker_wake_sleepers_io(fiber_os_parker_t *p, int surplus, int uncovered) {
   if (!p) return;
   if (surplus < 0) surplus = 0;
   if (uncovered < 0) uncovered = 0;
-  if (surplus == 0 && uncovered == 0) return;
-  uint32_t p_cov = fiber_tier_wake_io(&p->tiers[0], surplus, uncovered);
-  uint32_t tot = (uint32_t)surplus + (uint32_t)uncovered;
-  if (tot > p_cov) {
-    uint32_t rem = tot - p_cov;
-    int rem_s = (surplus > (int)p_cov) ? (surplus - (int)p_cov) : 0;
-    int rem_u = (int)rem - rem_s;
-    (void)fiber_tier_wake_io(&p->tiers[1], rem_s, rem_u);
+  int want = surplus + uncovered;
+  if (want <= 0) return;
+  int p_cov = fiber_bits_wake_io(&p->p_bits, p->workers, surplus, uncovered);
+  if (p_cov < want) {
+    int rem = want - p_cov;
+    int rs = (surplus > p_cov) ? (surplus - p_cov) : 0;
+    int ru = rem - rs;
+    int e_cov = fiber_bits_wake_io(&p->e_bits, p->workers, rs, ru);
+    if (p_cov + e_cov < want) (void)fiber_overflow_wake(p, 1);
   }
 }
 
@@ -265,39 +294,107 @@ static inline void fiber_parker_wake_sleepers_n(fiber_os_parker_t *p, int n) {
 
 static inline void fiber_parker_wake_one_uncond_ptr(fiber_os_parker_t *p) {
   if (!p) return;
-  if (!fiber_tier_wake_one(&p->tiers[0]) && !fiber_tier_wake_one(&p->tiers[1])) {
+  if (!fiber_bits_wake_one(&p->p_bits, p->workers) &&
+      !fiber_bits_wake_one(&p->e_bits, p->workers) &&
+      !fiber_overflow_wake(p, 0)) {
     fiber_parker_wake_io_driver_once(p);
   }
 }
 
 static inline void fiber_parker_wake_n_ptr(fiber_os_parker_t *p, int n) {
   if (!p || n <= 0) return;
-  uint32_t p_cov = fiber_tier_wake_io(&p->tiers[0], n, 0);
-  uint32_t e_cov = ((uint32_t)n > p_cov) ? fiber_tier_wake_io(&p->tiers[1], n - (int)p_cov, 0) : 0u;
-  if (p_cov == 0u && e_cov == 0u) {
-    fiber_parker_wake_io_driver_once(p);
+  int cov = fiber_bits_wake_io(&p->p_bits, p->workers, n, 0);
+  if (cov < n) cov += fiber_bits_wake_io(&p->e_bits, p->workers, n - cov, 0);
+  if (cov < n) cov += fiber_overflow_wake(p, 1);
+  if (cov == 0) fiber_parker_wake_io_driver_once(p);
+}
+
+static inline void fiber_parker_wake_all_tier_bits(uint64_t *bp, fiber_worker_park_t *ws) {
+  uint64_t cur = __atomic_load_n(bp, __ATOMIC_SEQ_CST);
+  for (;;) {
+    uint32_t pm = (uint32_t)cur;
+    if (pm == 0u) return;
+    uint32_t km = (uint32_t)(cur >> 32);
+    uint64_t desired = ((uint64_t)(km | pm)) << 32;
+    if (__atomic_compare_exchange_n(bp, &cur, desired, 0, __ATOMIC_SEQ_CST, __ATOMIC_ACQUIRE)) {
+      while (pm != 0u) {
+        int wid = __builtin_ctz(pm);
+        pm &= (pm - 1u);
+        fiber_worker_signal_os(&ws[wid]);
+      }
+      return;
+    }
   }
 }
 
 static inline void fiber_parker_wake_all_ptr(fiber_os_parker_t *p) {
   if (!p) return;
   fiber_parker_wake_all_io_drivers(p);
-  fiber_tier_wake_all(&p->tiers[0], 0);
-  fiber_tier_wake_all(&p->tiers[1], 0);
+  fiber_parker_wake_all_tier_bits(&p->p_bits, p->workers);
+  fiber_parker_wake_all_tier_bits(&p->e_bits, p->workers);
+  (void)fiber_overflow_wake(p, 1);
 }
 
 static inline void fiber_parker_evict_waiters_ptr(fiber_os_parker_t *p) {
   if (!p) return;
-  fiber_tier_wake_all(&p->tiers[0], 1);
-  fiber_tier_wake_all(&p->tiers[1], 1);
+  fiber_parker_wake_all_tier_bits(&p->p_bits, p->workers);
+  fiber_parker_wake_all_tier_bits(&p->e_bits, p->workers);
+  (void)fiber_overflow_wake(p, 1);
 }
 
-static inline void fiber_parker_finish_wait_post(fiber_os_parker_t *p, int tier) {
-  fiber_tier_leave_wait(&p->tiers[tier ? 1 : 0]);
+static inline void fiber_parker_leave_wait_ptr(fiber_os_parker_t *p, int tier, int wid) {
+  if (wid >= 0 && wid < FIBER_MAX_DIRECT_WORKERS) {
+    uint64_t *bp = tier ? &p->e_bits : &p->p_bits;
+    uint64_t both = (1ULL << (unsigned int)wid) | (1ULL << (unsigned int)(wid + 32));
+    if (__atomic_load_n(bp, __ATOMIC_RELAXED) & both) {
+      __atomic_fetch_and(bp, ~both, __ATOMIC_SEQ_CST);
+    }
+  } else {
+    __atomic_fetch_sub(&p->overflow_waiters, 1u, __ATOMIC_SEQ_CST);
+  }
 }
 
-static inline void fiber_parker_abort_wait_ptr(fiber_os_parker_t *p, int tier) {
-  fiber_tier_leave_wait(&p->tiers[tier ? 1 : 0]);
+static inline int fiber_inbox_try_push(___processor_state ___ps, ___SCMOBJ ___inboxes,
+                                       fiber_os_parker_t *___p, int ___tw, ___SCMOBJ ___fk) {
+  if (!___p || ___tw < 0 || ___tw >= FIBER_MAX_DIRECT_WORKERS || ___inboxes == ___FAL) return 0;
+  ___SCMOBJ ___ib = ___BODY_AS(___inboxes, ___tVECTOR)[___tw];
+  ___WORD *___slots = ___BODY_AS(___ib, ___tVECTOR);
+  for (int ___i = 0; ___i < FIBER_INBOX_SLOTS; ___i++) {
+    if (___gc_atomic_slot_load(&___slots[___i], 0) == ___FAL &&
+        ___gc_atomic_slot_cas(___ps, ___ib, &___slots[___i], ___FAL, ___fk, 4,
+                              ___EXT(___gc_write_barrier_slow), ___EXT(___gc_satb_barrier_val)) == ___FAL) {
+      __atomic_fetch_add(&___p->workers[___tw].inbox_count, 1, __ATOMIC_SEQ_CST);
+      return 1;
+    }
+  }
+  return 0;
+}
+
+static inline ___SCMOBJ fiber_inbox_try_pop(___processor_state ___ps, ___SCMOBJ ___inboxes,
+                                            fiber_os_parker_t *___p, int ___wid) {
+  if (!___p || ___wid < 0 || ___wid >= FIBER_MAX_DIRECT_WORKERS || ___inboxes == ___FAL) return ___FAL;
+  if (__atomic_load_n(&___p->workers[___wid].inbox_count, __ATOMIC_ACQUIRE) <= 0) return ___FAL;
+  ___SCMOBJ ___ib = ___BODY_AS(___inboxes, ___tVECTOR)[___wid];
+  ___WORD *___slots = ___BODY_AS(___ib, ___tVECTOR);
+  for (int ___i = 0; ___i < FIBER_INBOX_SLOTS; ___i++) {
+    ___SCMOBJ ___fk = ___gc_atomic_slot_load(&___slots[___i], 1);
+    if (___fk != ___FAL &&
+        ___gc_atomic_slot_cas(___ps, ___ib, &___slots[___i], ___fk, ___FAL, 4,
+                              ___EXT(___gc_write_barrier_slow), ___EXT(___gc_satb_barrier_val)) == ___fk) {
+      __atomic_fetch_sub(&___p->workers[___wid].inbox_count, 1, __ATOMIC_SEQ_CST);
+      return ___fk;
+    }
+  }
+  return ___FAL;
+}
+
+static inline int fiber_inbox_any_nonempty(fiber_os_parker_t *___p, int ___nw) {
+  if (!___p) return 0;
+  int ___lim = (___nw < FIBER_MAX_DIRECT_WORKERS) ? ___nw : FIBER_MAX_DIRECT_WORKERS;
+  for (int ___i = 0; ___i < ___lim; ___i++) {
+    if (__atomic_load_n(&___p->workers[___i].inbox_count, __ATOMIC_SEQ_CST) > 0) return 1;
+  }
+  return 0;
 }
 
 /* Canonical nursery-only %fiber-k freelist & oneshot-return helpers.
@@ -445,28 +542,28 @@ static inline int fiber_fk_pool_flush_if_mature(
 
 (define %parker-finish-wait-ffi!
   (macro-if-c-compiled
-   (c-lambda (unsigned-int64 unsigned-int32 unsigned-int32 int) void
+   (c-lambda (unsigned-int64 unsigned-int32 unsigned-int32 int int) void
      "fiber_os_parker_t *p = (fiber_os_parker_t *)(uintptr_t)___arg1;
-      uint32_t seq = ___arg2;
-      uint32_t timeout_us = ___arg3;
-      int tier = ___arg4 ? 1 : 0;
+      uint32_t seq = ___arg2, timeout_us = ___arg3;
+      int tier = ___arg4 ? 1 : 0, wid = ___arg5;
       if (p) {
-        fiber_parker_tier_t *t = &p->tiers[tier];
+        uint32_t *seq_p = (wid >= 0 && wid < FIBER_MAX_DIRECT_WORKERS)
+                          ? &p->workers[wid].seq : &p->overflow_seq;
         ___BEGIN_BLOCKING_FFI;
 #ifdef __APPLE__
-        (void)__ulock_wait(FIBER_UL_COMPARE_AND_WAIT | FIBER_ULF_NO_ERRNO, &t->seq, seq, timeout_us);
+        (void)__ulock_wait(FIBER_UL_COMPARE_AND_WAIT | FIBER_ULF_NO_ERRNO, seq_p, seq, timeout_us);
 #elif defined(__linux__)
         struct timespec ts;
         ts.tv_sec = (time_t)(timeout_us / 1000000u);
         ts.tv_nsec = (long)(timeout_us % 1000000u) * 1000L;
-        (void)syscall(SYS_futex, &t->seq, FUTEX_WAIT_PRIVATE, seq, &ts, NULL, 0);
+        (void)syscall(SYS_futex, seq_p, FUTEX_WAIT_PRIVATE, seq, &ts, NULL, 0);
 #else
         sched_yield();
 #endif
         ___END_BLOCKING_FFI;
-        fiber_parker_finish_wait_post(p, tier);
+        fiber_parker_leave_wait_ptr(p, tier, wid);
       }")
-   (lambda (addr seq timeout-us tier) (thread-yield!))))
+   (lambda (addr seq timeout-us tier wid) (thread-yield!))))
 
 (define (%make-parker)
   (macro-if-c-compiled
@@ -494,110 +591,38 @@ static inline int fiber_fk_pool_flush_if_mature(
         parker))
    #!void))
 
-(define (%parker-wake-one! sched)
-  (macro-if-c-compiled
-   (let ((parker (%sched-parker sched)))
-     (if parker
-         (##c-code
-          "fiber_os_parker_t *___p = (fiber_os_parker_t *)(uintptr_t)(___CAST(___U64*, ___BODY_AS(___ARG1, ___tU64VECTOR)))[0];
-           ___VOLATILE ___WORD *___sp = ___CAST(___VOLATILE ___WORD*, ___BODY_AS(___ARG2, ___tVECTOR));
-           fiber_parker_wake_one_ptr(___p, ___sp);
-           ___RESULT = ___VOID;"
-          parker (%sched-searching sched))))
-   #!void))
-
-(define (%parker-wake-sleeper-only! sched)
-  (macro-if-c-compiled
-   (let ((parker (%sched-parker sched)))
-     (if parker
-         (##c-code
-          "fiber_os_parker_t *___p = (fiber_os_parker_t *)(uintptr_t)(___CAST(___U64*, ___BODY_AS(___ARG1, ___tU64VECTOR)))[0];
-           fiber_parker_wake_sleeper_only(___p);
-           ___RESULT = ___VOID;"
-          parker)))
-   #!void))
-
-(define (%parker-wake-sleepers-n! sched n)
-  (macro-if-c-compiled
-   (let ((parker (%sched-parker sched)))
-     (if (and parker (fx> n 0))
-         (##c-code
-          "fiber_os_parker_t *___p = (fiber_os_parker_t *)(uintptr_t)(___CAST(___U64*, ___BODY_AS(___ARG1, ___tU64VECTOR)))[0];
-           fiber_parker_wake_sleepers_n(___p, ___INT(___ARG2));
-           ___RESULT = ___VOID;"
-          parker n)))
-   #!void))
-
-(define (%parker-wake-sleepers-io! sched surplus uncovered)
-  (macro-if-c-compiled
-   (let ((parker (%sched-parker sched)))
-     (if (and parker (or (fx> surplus 0) (fx> uncovered 0)))
-         (##c-code
-          "fiber_os_parker_t *___p = (fiber_os_parker_t *)(uintptr_t)(___CAST(___U64*, ___BODY_AS(___ARG1, ___tU64VECTOR)))[0];
-           fiber_parker_wake_sleepers_io(___p, ___INT(___ARG2), ___INT(___ARG3));
-           ___RESULT = ___VOID;"
-          parker surplus uncovered)))
-   #!void))
-
-(define (%parker-wake-n! sched n)
-  (macro-if-c-compiled
-   (let ((parker (%sched-parker sched)))
-     (if (and parker (fx> n 0))
-         (##c-code
-          "fiber_os_parker_t *___p = (fiber_os_parker_t *)(uintptr_t)(___CAST(___U64*, ___BODY_AS(___ARG1, ___tU64VECTOR)))[0];
-           fiber_parker_wake_n_ptr(___p, ___INT(___ARG2));
-           ___RESULT = ___VOID;"
-          parker n)))
-   #!void))
-
-(define (%parker-wake-all! parker)
-  (macro-if-c-compiled
-   (if parker
-       (##c-code
-        "fiber_os_parker_t *___p = (fiber_os_parker_t *)(uintptr_t)(___CAST(___U64*, ___BODY_AS(___ARG1, ___tU64VECTOR)))[0];
-         fiber_parker_wake_all_ptr(___p);
-         ___RESULT = ___VOID;"
-        parker))
-   #!void))
-
-(define (%parker-evict-for-blocking! sched)
-  (macro-if-c-compiled
-   (let ((parker (%sched-parker sched)))
-     (if parker
-         (##c-code
-          "fiber_os_parker_t *___p = (fiber_os_parker_t *)(uintptr_t)(___CAST(___U64*, ___BODY_AS(___ARG1, ___tU64VECTOR)))[0];
-           fiber_parker_evict_waiters_ptr(___p);
-           ___RESULT = ___VOID;"
-          parker)))
-   #!void))
-
-(define (%parker-begin-wait! parker #!optional (tier 0))
+(define (%parker-begin-wait! parker #!optional (tier 0) (wid -1))
   (macro-if-c-compiled
    (##c-code
     "fiber_os_parker_t *___p = (fiber_os_parker_t *)(uintptr_t)(___CAST(___U64*, ___BODY_AS(___ARG1, ___tU64VECTOR)))[0];
-     int ___ti = (___INT(___ARG2) != 0) ? 1 : 0;
+     int ___ti = (___INT(___ARG2) != 0) ? 1 : 0, ___w = (int)___INT(___ARG3);
      uint32_t ___s = 0;
      if (___p) {
-       fiber_parker_tier_t *___t = &___p->tiers[___ti];
-       ___s = __atomic_load_n(&___t->seq, __ATOMIC_ACQUIRE);
-       __atomic_fetch_add(&___t->park_state, ((uint64_t)1u) << 32, __ATOMIC_SEQ_CST);
+       if (___w >= 0 && ___w < FIBER_MAX_DIRECT_WORKERS) {
+         ___s = __atomic_load_n(&___p->workers[___w].seq, __ATOMIC_ACQUIRE);
+         __atomic_fetch_or(___ti ? &___p->e_bits : &___p->p_bits,
+                           1ULL << (unsigned int)___w, __ATOMIC_SEQ_CST);
+       } else {
+         ___s = __atomic_load_n(&___p->overflow_seq, __ATOMIC_ACQUIRE);
+         __atomic_fetch_add(&___p->overflow_waiters, 1u, __ATOMIC_SEQ_CST);
+       }
      }
      ___RESULT = ___FIX(___s);"
-    parker tier)
+    parker tier wid)
    0))
 
-(define (%parker-abort-wait! parker #!optional (tier 0))
+(define (%parker-abort-wait! parker #!optional (tier 0) (wid -1))
   (macro-if-c-compiled
    (##c-code
     "fiber_os_parker_t *___p = (fiber_os_parker_t *)(uintptr_t)(___CAST(___U64*, ___BODY_AS(___ARG1, ___tU64VECTOR)))[0];
-     if (___p) fiber_parker_abort_wait_ptr(___p, ___INT(___ARG2));
+     if (___p) fiber_parker_leave_wait_ptr(___p, ___INT(___ARG2), (int)___INT(___ARG3));
      ___RESULT = ___VOID;"
-    parker tier)
+    parker tier wid)
    #!void))
 
-(define (%parker-finish-wait! parker seq #!optional (timeout-us 2000) (tier 0))
+(define (%parker-finish-wait! parker seq #!optional (timeout-us 2000) (tier 0) (wid -1))
   (macro-if-c-compiled
-   (%parker-finish-wait-ffi! (u64vector-ref parker 0) seq timeout-us tier)
+   (%parker-finish-wait-ffi! (u64vector-ref parker 0) seq timeout-us tier wid)
    (thread-yield!)))
 
 (define (%parker-tier0-waiters? parker)
@@ -605,7 +630,7 @@ static inline int fiber_fk_pool_flush_if_mature(
    (if parker
        (##c-code
         "fiber_os_parker_t *___p = (fiber_os_parker_t *)(uintptr_t)(___CAST(___U64*, ___BODY_AS(___ARG1, ___tU64VECTOR)))[0];
-         ___RESULT = (___p && ((uint32_t)(__atomic_load_n(&___p->tiers[0].park_state, __ATOMIC_ACQUIRE) >> 32) > 0u)) ? ___TRU : ___FAL;"
+         ___RESULT = (___p && ((uint32_t)__atomic_load_n(&___p->p_bits, __ATOMIC_ACQUIRE) != 0u)) ? ___TRU : ___FAL;"
         parker)
        #f)
    #f))

@@ -567,7 +567,7 @@
                          (if (fx> (%wctx-nursery-batch ctx) 0)
                              (%nursery-flush! ctx))
                          (if (not (%wctx-fk-pool ctx))
-                             (%free-fk! ctx (%make-fiber-k #f #f #f #f (%wctx-sched ctx))))
+                             (%free-fk! ctx (%make-fiber-k #f #f #f #f (%wctx-sched ctx) -1)))
                          (let* ((fentry (vector 0 #f dmask c0 c1 c2 c3))
                                 (fres (##continuation-capture
                                        %select-ch4-fast-park-cont! ctx fentry)))

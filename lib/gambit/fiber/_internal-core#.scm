@@ -23,6 +23,9 @@
   %parker-abort-wait!
   %parker-finish-wait!
   %parker-tier0-waiters?
+  %parker-any-inbox?
+  %sched-inbox-pop-local!
+  %sched-steal-peer-inbox!
   %set-carrier-qos!
   %os-sched-yield!
   %make-fxatom
@@ -113,6 +116,8 @@
   %fk-val
   %fk-val-set!
   %fk-sched
+  %fk-owner
+  %fk-owner-set!
   %fiber-k
   %make-scheduler
   %scheduler?
@@ -150,6 +155,7 @@
   %sched-caller-wctx
   %sched-caller-wctx-set!
   %sched-deep-idle
+  %sched-inboxes
   %scheduler
   %make-worker-ctx
   %worker-ctx?

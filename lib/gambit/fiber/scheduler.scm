@@ -30,13 +30,16 @@
                            (let ((n (fx+ victim 1)))
                              (if (fx>= n num-workers) 0 n))
                            victim)))
-                (let ((task (%dq-steal-batch! (##vector-ref deques v) ctx)))
+                (let* ((vdq (##vector-ref deques v))
+                       (task (%dq-steal-batch! vdq ctx)))
                   (if task
                       (begin
                         (%wctx-steal-cursor-set! ctx v)
                         (%sched-release-search! sched)
-                        ;; Unconditional steal-cascade wakeup when last searcher transitions 1 -> 0
-                        (%parker-wake-one! sched)
+                        (if (not (%dq-empty-rlx? vdq))
+                            (if (%sched-io sched)
+                                (%parker-wake-sleeper-only! sched)
+                                (%parker-wake-one! sched)))
                         task)
                       (let ((nxt (fx+ v 1)))
                         (loop (fx+ tried 1)
@@ -76,6 +79,10 @@
           (%wctx-lifo-set! ctx #f)
           (%wctx-lifo-n-set! ctx #f)
           (%wctx-lifo-streak-set! ctx (fx+ (%wctx-lifo-streak ctx) 1))))
+    ;; 1.5. Home-carrier stack-affinity inbox (O(1) fast skip when empty)
+    (if (not task)
+        (let ((t (%sched-inbox-pop-local! ctx sched)))
+          (if t (begin (%wctx-lifo-streak-set! ctx 0) (set! task t)))))
     ;; 2. Local inline work-stealing deque (populates ctx.picked-n)
     (if (not task)
         (let ((t (%dq-pop! ctx)))
@@ -323,7 +330,7 @@
     ctx n fk-proto)
    2))
 
-(define %FK-TYPE-PROTO (%make-fiber-k #f #f #f #f #f))
+(define %FK-TYPE-PROTO (%make-fiber-k #f #f #f #f #f -1))
 
 (define (%worker-run-nursery-loop n first-task)
   (let loop ((t first-task))
@@ -382,16 +389,15 @@
        (%sched-switch-next! cur-ctx)))))
 
 (define (%sched-any-work-visible? sched)
-  (if (fx> (%fxatom-load-seq (%sched-global-pending sched)) 0)
-      #t
-      (let ((w (%sched-num-workers sched))
-            (deques (%sched-deques sched)))
-        (let loop ((i 0))
-          (if (fx< i w)
-              (if (%dq-nonempty-seq? (##vector-ref deques i))
-                  #t
-                  (loop (fx+ i 1)))
-              #f)))))
+  (let ((w (%sched-num-workers sched)))
+    (if (or (fx> (%fxatom-load-seq (%sched-global-pending sched)) 0)
+            (%parker-any-inbox? (%sched-parker sched) w))
+        #t
+        (let ((deques (%sched-deques sched)))
+          (let loop ((i 0))
+            (if (fx< i w)
+                (if (%dq-nonempty-seq? (##vector-ref deques i)) #t (loop (fx+ i 1)))
+                #f))))))
 
 ;; Green-thread epoch condvar helpers for persistent fiber-runtime join!/shutdown!
 (define (%ep-wake-all! ep)
@@ -471,9 +477,12 @@
                                                         (if is-ecore 0 4)
                                                         (if is-ecore 8 48)))))
                               (if (and parker (fx>= idle-spins pause-limit))
-                                  (if (and ior-armed?
-                                           (or (not is-ecore) (fx= io-st 2))
-                                           (%io-park-and-poll-driver! ior ctx sched))
+                                  (let ((stolen-ib (%sched-steal-peer-inbox! ctx sched)))
+                                    (if stolen-ib
+                                        (%worker-run-task ctx stolen-ib #f)
+                                        (if (and ior-armed?
+                                                 (or (not is-ecore) (fx= io-st 2))
+                                                 (%io-park-and-poll-driver! ior ctx sched))
                                       (let ((t (%wctx-lifo ctx)))
                                         (if (and t
                                                  (%fiber-k? t)
@@ -521,42 +530,38 @@
                                                       (%timer-poll-all-due! sched))
                                                   (if (or (not ior-armed?) rt-idle?) (thread-yield!))
                                                   (let* ((ptier (if is-ecore 1 0))
-                                                         (seq (%parker-begin-wait! parker ptier)))
+                                                         (pwid (%wctx-wid ctx))
+                                                         (seq (%parker-begin-wait! parker ptier pwid)))
                                                     (cond
                                                       ((%sched-caller0-done? ctx sched)
-                                                       (%parker-abort-wait! parker ptier)
-                                                       #!void)
+                                                       (%parker-abort-wait! parker ptier pwid) #!void)
                                                       ((%sched-check-quiescent-or-exit! sched)
-                                                       (%parker-abort-wait! parker ptier)
-                                                       (%parker-wake-all! parker)
-                                                       #!void)
+                                                       (%parker-abort-wait! parker ptier pwid)
+                                                       (%parker-wake-all! parker) #!void)
                                                       ((%sched-any-work-visible? sched)
-                                                       (%parker-abort-wait! parker ptier)
+                                                       (%parker-abort-wait! parker ptier pwid)
                                                        (%worker-dispatch ctx 0))
                                                       ((and ior (fx= (%io-c-io-status (%ior-ptr-vec ior)) 2))
-                                                       (%parker-abort-wait! parker ptier)
+                                                       (%parker-abort-wait! parker ptier pwid)
                                                        (%worker-dispatch ctx 0))
                                                       ((let ((bp2 (%sched-blocking sched)))
                                                          (and bp2
                                                               (fx> (%fxatom-load-acq (%bp-pending bp2)) 0)
-                                                              (not (and (fx= (%wctx-wid ctx) 0)
-                                                                        (%timer-any-pending? sched)))))
-                                                       (%parker-abort-wait! parker ptier)
+                                                              (not (and (fx= pwid 0) (%timer-any-pending? sched)))))
+                                                       (%parker-abort-wait! parker ptier pwid)
                                                        (%bp-carrier-park! (%sched-blocking sched) sched)
                                                        (%worker-dispatch ctx 0))
                                                       (else
                                                        (let* ((ecore-defer? (and is-ecore (%parker-tier0-waiters? parker)))
                                                               (wait-us (if ecore-defer? 10000 (%timer-earliest-wait-us sched 2000))))
                                                          (if (fx= wait-us 0)
-                                                             (begin
-                                                               (%parker-abort-wait! parker ptier)
-                                                               (%timer-poll-all-due! sched)
-                                                               (%worker-dispatch ctx 0))
-                                                             (begin
-                                                               (%parker-finish-wait! parker seq wait-us ptier)
-                                                               (if (and (%sched-timer sched) (not ecore-defer?))
-                                                                   (%timer-poll-all-due! sched))
-                                                               (%worker-dispatch ctx 0))))))))))))
+                                                             (begin (%parker-abort-wait! parker ptier pwid)
+                                                                    (%timer-poll-all-due! sched)
+                                                                    (%worker-dispatch ctx 0))
+                                                             (begin (%parker-finish-wait! parker seq wait-us ptier pwid)
+                                                                    (if (and (%sched-timer sched) (not ecore-defer?))
+                                                                        (%timer-poll-all-due! sched))
+                                                                    (%worker-dispatch ctx 0))))))))))))))
                                   (if (fx< idle-spins pause-limit)
                                       (begin
                                         (%idle-pause-c! idle-spins)
@@ -585,26 +590,17 @@
        (%wctx-sched-k-set! ctx base-k)
        (%worker-dispatch ctx 0)))))
 
+(define (%make-w-vec w mk)
+  (let ((v (make-vector w #f)))
+    (let loop ((i 0))
+      (if (fx< i w) (begin (##vector-set! v i (mk)) (loop (fx+ i 1)))))
+    v))
+
 (define (%create-scheduler w persistent?)
   (let* ((pcores (fiber-performance-core-count))
-         (deques (let ((v (make-vector w #f)))
-                   (let loop ((i 0))
-                     (if (fx< i w)
-                         (begin (##vector-set! v i (%make-local-dq))
-                                (loop (fx+ i 1)))))
-                   v))
-         (spawned-vec (let ((v (make-vector w #f)))
-                        (let loop ((i 0))
-                          (if (fx< i w)
-                              (begin (##vector-set! v i (%make-padded-fxatom 0))
-                                     (loop (fx+ i 1)))))
-                        v))
-         (completed-vec (let ((v (make-vector w #f)))
-                          (let loop ((i 0))
-                            (if (fx< i w)
-                                (begin (##vector-set! v i (%make-padded-fxatom 0))
-                                       (loop (fx+ i 1)))))
-                          v))
+         (deques (%make-w-vec w %make-local-dq))
+         (spawned-vec (%make-w-vec w (lambda () (%make-padded-fxatom 0))))
+         (completed-vec (%make-w-vec w (lambda () (%make-padded-fxatom 0))))
          (global-q (make-lf-queue))
          (global-pending (%make-padded-fxatom 0))
          (root-done (%make-fxatom (if persistent? 1 0)))
@@ -626,6 +622,7 @@
          (deep-idle (if persistent?
                         (vector (make-mutex) (make-condition-variable) (%make-padded-fxatom 0))
                         #f))
+         (inboxes (%make-w-vec w (lambda () (make-vector 8 #f))))
          (sched
           (%make-scheduler w deques global-q global-pending
                            spawned-vec completed-vec root-done root-box
@@ -635,7 +632,7 @@
                            (%make-fxatom 0) #f
                            ext-spawned persistent? shutdown rt-admit epoch-parker
                            draining drain-done ep-ref
-                           caller-slot caller-done #f deep-idle)))
+                           caller-slot caller-done #f deep-idle inboxes)))
     (if (and persistent? (fx>= w 2))
         (%sched-caller-wctx-set!
          sched

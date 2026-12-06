@@ -565,7 +565,7 @@ static int fiber_ch_park_recv_sched(___processor_state ___ps,
 
 (define (%park-recv-buf-slow4-on-sched! ctx raw-k ch)
   (if (not (%wctx-fk-pool ctx))
-      (%free-fk! ctx (%make-fiber-k #f #f #f #f (%wctx-sched ctx))))
+      (%free-fk! ctx (%make-fiber-k #f #f #f #f (%wctx-sched ctx) -1)))
   (let ((rc (%ch-park-recv-sched-c! ctx ch raw-k)))
     (cond
       ((fx= rc 8) (%worker-dispatch ctx 0))

@@ -79,7 +79,8 @@
   (tc    %fk-tc    %fk-tc-set!)     ;; saved per-fiber thread control-state
   (val   %fk-val   %fk-val-set!)    ;; intrusive resume/send payload
   (next  %fk-next  %fk-next-set!)   ;; intrusive wait-queue / freelist link
-  (sched %fk-sched))                ;; immutable owning %scheduler (for safe cross-thread wake)
+  (sched %fk-sched)                 ;; immutable owning %scheduler (for safe cross-thread wake)
+  (owner %fk-owner %fk-owner-set!)) ;; capturing carrier wid (fixnum) for stack-affinity resume
 
 (define-type %scheduler
   id: 8B1F3A70-9C24-4D6B-A5E1-F1B000000001
@@ -114,7 +115,8 @@
   (caller-slot    %sched-caller-slot)    ;; fxatom: 0=FREE, 1=BORROWED (carrier 0 for persistent w>=2)
   (caller-done    %sched-caller-done)    ;; fxatom: 0=RUNNING, 1=OK, 2=ERR for borrowed block-on
   (caller-wctx    %sched-caller-wctx %sched-caller-wctx-set!) ;; pre-allocated wid=0 %worker-ctx or #f
-  (deep-idle      %sched-deep-idle))     ;; native green-thread #(mtx cv sleepers) for deep-idle park or #f
+  (deep-idle      %sched-deep-idle)     ;; native green-thread #(mtx cv sleepers) for deep-idle park or #f
+  (inboxes        %sched-inboxes))      ;; vector of W 8-slot lock-free affinity inboxes
 
 (define-type %worker-ctx
   id: 8B1F3A70-9C24-4D6B-A5E1-F1B000000002
@@ -171,6 +173,123 @@
 (define (%carrier-wctx)
   (macro-thread-specific (##current-thread)))
 
+(define (%parker-wake-one! sched)
+  (macro-if-c-compiled
+   (let ((parker (%sched-parker sched)))
+     (if parker
+         (##c-code
+          "fiber_os_parker_t *___p = (fiber_os_parker_t *)(uintptr_t)(___CAST(___U64*, ___BODY_AS(___ARG1, ___tU64VECTOR)))[0];
+           ___VOLATILE ___WORD *___sp = ___CAST(___VOLATILE ___WORD*, ___BODY_AS(___ARG2, ___tVECTOR));
+           fiber_parker_wake_one_ptr(___p, ___sp);
+           ___RESULT = ___VOID;"
+          parker (%sched-searching sched))))
+   #!void))
+
+(define (%parker-wake-sleeper-only! sched)
+  (macro-if-c-compiled
+   (let ((parker (%sched-parker sched)))
+     (if parker
+         (##c-code
+          "fiber_os_parker_t *___p = (fiber_os_parker_t *)(uintptr_t)(___CAST(___U64*, ___BODY_AS(___ARG1, ___tU64VECTOR)))[0];
+           fiber_parker_wake_sleeper_only(___p);
+           ___RESULT = ___VOID;"
+          parker)))
+   #!void))
+
+(define (%parker-wake-sleepers-n! sched n)
+  (macro-if-c-compiled
+   (let ((parker (%sched-parker sched)))
+     (if (and parker (fx> n 0))
+         (##c-code
+          "fiber_os_parker_t *___p = (fiber_os_parker_t *)(uintptr_t)(___CAST(___U64*, ___BODY_AS(___ARG1, ___tU64VECTOR)))[0];
+           fiber_parker_wake_sleepers_n(___p, ___INT(___ARG2));
+           ___RESULT = ___VOID;"
+          parker n)))
+   #!void))
+
+(define (%parker-wake-sleepers-io! sched surplus uncovered)
+  (macro-if-c-compiled
+   (let ((parker (%sched-parker sched)))
+     (if (and parker (or (fx> surplus 0) (fx> uncovered 0)))
+         (##c-code
+          "fiber_os_parker_t *___p = (fiber_os_parker_t *)(uintptr_t)(___CAST(___U64*, ___BODY_AS(___ARG1, ___tU64VECTOR)))[0];
+           fiber_parker_wake_sleepers_io(___p, ___INT(___ARG2), ___INT(___ARG3));
+           ___RESULT = ___VOID;"
+          parker surplus uncovered)))
+   #!void))
+
+(define (%parker-wake-n! sched n)
+  (macro-if-c-compiled
+   (let ((parker (%sched-parker sched)))
+     (if (and parker (fx> n 0))
+         (##c-code
+          "fiber_os_parker_t *___p = (fiber_os_parker_t *)(uintptr_t)(___CAST(___U64*, ___BODY_AS(___ARG1, ___tU64VECTOR)))[0];
+           fiber_parker_wake_n_ptr(___p, ___INT(___ARG2));
+           ___RESULT = ___VOID;"
+          parker n)))
+   #!void))
+
+(define (%parker-wake-all! parker)
+  (macro-if-c-compiled
+   (if parker
+       (##c-code
+        "fiber_os_parker_t *___p = (fiber_os_parker_t *)(uintptr_t)(___CAST(___U64*, ___BODY_AS(___ARG1, ___tU64VECTOR)))[0];
+         fiber_parker_wake_all_ptr(___p);
+         ___RESULT = ___VOID;"
+        parker))
+   #!void))
+
+(define (%parker-evict-for-blocking! sched)
+  (macro-if-c-compiled
+   (let ((parker (%sched-parker sched)))
+     (if parker
+         (##c-code
+          "fiber_os_parker_t *___p = (fiber_os_parker_t *)(uintptr_t)(___CAST(___U64*, ___BODY_AS(___ARG1, ___tU64VECTOR)))[0];
+           fiber_parker_evict_waiters_ptr(___p);
+           ___RESULT = ___VOID;"
+          parker)))
+   #!void))
+
+(define (%parker-any-inbox? parker nw)
+  (macro-if-c-compiled
+   (if parker
+       (##c-code
+        "fiber_os_parker_t *___p = (fiber_os_parker_t *)(uintptr_t)(___CAST(___U64*, ___BODY_AS(___ARG1, ___tU64VECTOR)))[0];
+         ___RESULT = fiber_inbox_any_nonempty(___p, (int)___INT(___ARG2)) ? ___TRU : ___FAL;"
+        parker nw)
+       #f)
+   #f))
+
+(define (%sched-inbox-pop-local! ctx sched)
+  (macro-if-c-compiled
+   (let ((parker (%sched-parker sched)))
+     (if parker
+         (##c-code
+          "fiber_os_parker_t *___p = (fiber_os_parker_t *)(uintptr_t)(___CAST(___U64*, ___BODY_AS(___ARG1, ___tU64VECTOR)))[0];
+           ___RESULT = fiber_inbox_try_pop(___ps, ___ARG2, ___p, (int)___INT(___ARG3));"
+          parker (%sched-inboxes sched) (%wctx-wid ctx))
+         #f))
+   #f))
+
+(define (%sched-steal-peer-inbox! ctx sched)
+  (macro-if-c-compiled
+   (let ((parker (%sched-parker sched)))
+     (if parker
+         (##c-code
+          "fiber_os_parker_t *___p = (fiber_os_parker_t *)(uintptr_t)(___CAST(___U64*, ___BODY_AS(___ARG1, ___tU64VECTOR)))[0];
+           int ___wid = (int)___INT(___ARG3), ___nw = (int)___INT(___ARG4);
+           int ___lim = (___nw < FIBER_MAX_DIRECT_WORKERS) ? ___nw : FIBER_MAX_DIRECT_WORKERS;
+           ___SCMOBJ ___res = ___FAL;
+           for (int ___k = 0; ___k < ___lim; ___k++) {
+             int ___v = (___wid + ___k) % ___lim;
+             ___res = fiber_inbox_try_pop(___ps, ___ARG2, ___p, ___v);
+             if (___res != ___FAL) break;
+           }
+           ___RESULT = ___res;"
+          parker (%sched-inboxes sched) (%wctx-wid ctx) (%sched-num-workers sched))
+         #f))
+   #f))
+
 ;; Zero-allocation per-carrier nursery-resident %fiber-k pop/recycle
 ;; (0 atomics, 0 mature->young write barriers, 0 GC retention).
 (define (%alloc-fk! ctx raw-k tc val)
@@ -198,6 +317,7 @@
                   ___GC_WRITE_BARRIER(___ps, ___fk, &___fk_f[4], ___FAL);
                 }
                 ___WORD_STORE_RELAXED(&___fk_f[4], ___FAL);
+                ___fk_f[6] = ___ctx_f[2];
                 ___RESULT = ___fk;
               } else {
                 ___RESULT = ___FAL;
@@ -213,9 +333,10 @@
                   (%fk-tc-set! f tc)
                   (%fk-val-set! f val)
                   (%fk-next-set! f #f)
+                  (%fk-owner-set! f (%wctx-wid ctx))
                   f)
                 #f)))))
-    (if fk fk (%make-fiber-k raw-k tc val #f (%wctx-sched ctx)))))
+    (if fk fk (%make-fiber-k raw-k tc val #f (%wctx-sched ctx) (%wctx-wid ctx)))))
 
 ;; Single-C-block inline nursery-only %fiber-k recycle: always clears GC-retained
 ;; fields (preventing stale mature->young pointers to reclaimed oneshot stacks)

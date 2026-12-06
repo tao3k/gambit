@@ -868,7 +868,7 @@
         (let* ((ctx (%carrier-wctx))
                (fd-dir (fxior (fxarithmetic-shift-left fd 1) (if write? 1 0))))
           (if (and (%worker-ctx? ctx) (not (%wctx-fk-pool ctx)))
-              (%free-fk! ctx (%make-fiber-k #f #f #f #f sched)))
+              (%free-fk! ctx (%make-fiber-k #f #f #f #f sched -1)))
           (eq? (##continuation-capture
                 %io-park-edge-cont! fd-dir seen-gen closed-atom)
                #t)))))
