@@ -739,6 +739,7 @@ dist-pre dist-devel-pre:
 	@echo "  Copying distribution files:"
 	@for file in $(DISTFILES); do \
 	  echo "    $(herefromroot)/$$file"; \
+	  case "$$file" in */*) d=`dirname "$$file"`; mkdir -p "$(rootfromhere)/$(PACKAGE_TARNAME)/$(herefromroot)/$$d";; esac; \
 	  ln $(srcdirpfx)$$file $(rootfromhere)/$(PACKAGE_TARNAME)/$(herefromroot)/$$file 2> /dev/null \
 	    || cp -p $(srcdirpfx)$$file $(rootfromhere)/$(PACKAGE_TARNAME)/$(herefromroot)/$$file; \
 	done

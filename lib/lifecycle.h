@@ -14,6 +14,14 @@
 #include <linux/futex.h>
 #include <sys/syscall.h>
 #include <unistd.h>
+#if (defined(__GLIBC__) && !defined(__USE_MISC)) || \
+    (!defined(__GLIBC__) && !defined(_GNU_SOURCE) && !defined(_DEFAULT_SOURCE) && !defined(_BSD_SOURCE))
+#ifdef __cplusplus
+extern "C" long syscall(long, ...);
+#else
+extern long syscall(long, ...);
+#endif
+#endif
 #define ___GC_HAVE_LINUX_FUTEX 1
 #endif
 

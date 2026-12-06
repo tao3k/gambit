@@ -163,7 +163,7 @@ boot-most-recent-release-gsc-boot: fake_target
 boot-wip-compiler: fake_target
 	@if test -x "boot/gsc/gsc@exe@" && \
 	    test "`boot/gsc/gsc@exe@ -v | sed -e 's/ .*//'`" = "$(PACKAGE_VERSION)" && \
-	    test "`find gsc/makefile.in gsc/*.scm -exec diff -q \{\} boot/\{\} \; 2>&1`" = ""; then \
+	    test "`find gsc -path gsc/tests -prune -o \( -name 'makefile.in' -o -name '*.scm' \) -exec diff -q \{\} boot/\{\} \; 2>&1`" = ""; then \
 	  echo "*** boot/gsc/gsc@exe@ doesn't need to be rebuilt"; \
 	else \
 	  $(MAKE) boot-wip-compiler-gsc-gsc && $(MAKE) bootclean; \
@@ -174,6 +174,7 @@ boot-wip-compiler-gsc-gsc: boot-most-recent-release
 	cd boot && \
 	rm -f gsc/makefile && \
 	cp ../gsc/makefile.in ../gsc/*.scm gsc && \
+	for d in ../gsc/_*; do if test -d "$$d"; then b=`basename "$$d"`; rm -rf "gsc/$$b" && cp -R "$$d" gsc; fi; done && \
 	./configure $(BOOTSTRAP_CONFIGURE_FLAGS) CC='$(C_COMPILER)' && \
 	for i in lib gsi gsc ; do (cd $$i ; $(MAKE) all) ; done
 
