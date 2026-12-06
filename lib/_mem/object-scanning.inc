@@ -740,6 +740,7 @@ int origin;)
     {
       const ___SIZE_TS spw = ___WORD_WIDTH / 2;
       const ___SIZE_TS half = ___MSECTION_SIZE >> 1;
+      const ___SIZE_TS total_scan_words = half / spw;
       int tmp_shift = 0;
       ___WORD tmp_mask = 0;
       /* Resolve chunk destination section once: a sealed complete chunk is
@@ -934,9 +935,22 @@ int origin;)
                 if (word_end > dest_end)
                   word_end = dest_end;
                 else if (___conc_scan_span_prefetch_valid(
+                           ___CAST(uint64_t, (word_end - dest_base) + spw),
+                           ___CAST(uint64_t, dest_end - dest_base)))
+                  __builtin_prefetch(word_end + spw, 0, 3);
+                else if (___conc_scan_span_prefetch_valid(
                            ___CAST(uint64_t, word_end - dest_base),
                            ___CAST(uint64_t, dest_end - dest_base)))
                   __builtin_prefetch(word_end, 0, 3);
+#if defined(__GNUC__) || defined(__clang__)
+                if (__builtin_expect(
+                      ___conc_scan_bits_prefetch_valid(
+                        ___CAST(uint64_t, w),
+                        ___CAST(uint64_t, total_scan_words),
+                        UINT64_C(16),
+                        UINT64_C(15)), 0))
+                  __builtin_prefetch(___CAST(void*, &scan_bits[w + 16]), 1, 3);
+#endif
 
                 for (;;)
                   {

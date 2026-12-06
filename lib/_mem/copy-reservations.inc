@@ -887,6 +887,7 @@ ___HIDDEN void mark_array_slow
     (work->census_section_ && work->census_epoch_ == epoch)
       ? ___CAST(___UWORD, work->census_base_ + work->census_offset_)
       : 0;
+  ___UWORD census_lo_prev = 0;
   const ___UWORD init_mskip_lo =
     (fast_m_span != 0 && work->mature_skip_epoch_ == epoch)
       ? work->mature_skip_bases_[0]
@@ -924,53 +925,27 @@ ___HIDDEN void mark_array_slow
       --n;
       ___WORD *cell = start++;
 #if defined(__GNUC__) || defined(__clang__)
-      if (n >= 8)
+      if (n >= 2)
         {
-          ___WORD pf_obj = start[7];
+          ___WORD pf_obj =
+            (n >= 12) ? start[11]
+            : (n >= 8) ? start[7]
+            : (n >= 4) ? start[3]
+            : start[1];
           if (___MEM_ALLOCATED(pf_obj))
             {
               ___UWORD pf_hdr = ___CAST(___UWORD, ___BODY0(pf_obj) - 1);
-              if (___conc_mark_prefetch_useful(
-                    ___CAST(uint64_t, pf_hdr),
-                    ___CAST(uint64_t, mskip_lo),
-                    ___CAST(uint64_t, half_bytes)))
-                {
-                  if (___conc_mark_prefetch_write_intent(
-                        ___CAST(uint64_t, pf_hdr),
-                        ___CAST(uint64_t, census_lo),
-                        ___CAST(uint64_t, half_bytes)))
-                    __builtin_prefetch(___CAST(void*, pf_hdr), 1, 3);
-                  else
-                    __builtin_prefetch(___CAST(const void*, pf_hdr), 0, 3);
-                }
+              unsigned int pf_kind = ___conc_mark_dual_prefetch_kind_mru2(
+                ___CAST(uint64_t, pf_hdr),
+                ___CAST(uint64_t, mskip_lo),
+                ___CAST(uint64_t, census_lo),
+                ___CAST(uint64_t, census_lo_prev),
+                ___CAST(uint64_t, half_bytes));
+              if (pf_kind == 2u)
+                __builtin_prefetch(___CAST(void*, pf_hdr), 1, 3);
+              else if (pf_kind == 1u)
+                __builtin_prefetch(___CAST(const void*, pf_hdr), 0, 3);
             }
-        }
-      else if (n >= 4)
-        {
-          ___WORD pf_obj = start[3];
-          if (___MEM_ALLOCATED(pf_obj))
-            {
-              ___UWORD pf_hdr = ___CAST(___UWORD, ___BODY0(pf_obj) - 1);
-              if (___conc_mark_prefetch_useful(
-                    ___CAST(uint64_t, pf_hdr),
-                    ___CAST(uint64_t, mskip_lo),
-                    ___CAST(uint64_t, half_bytes)))
-                {
-                  if (___conc_mark_prefetch_write_intent(
-                        ___CAST(uint64_t, pf_hdr),
-                        ___CAST(uint64_t, census_lo),
-                        ___CAST(uint64_t, half_bytes)))
-                    __builtin_prefetch(___CAST(void*, pf_hdr), 1, 3);
-                  else
-                    __builtin_prefetch(___CAST(const void*, pf_hdr), 0, 3);
-                }
-            }
-        }
-      else if (n >= 2)
-        {
-          ___WORD pf_obj = start[1];
-          if (___MEM_ALLOCATED(pf_obj))
-            __builtin_prefetch(___BODY0(pf_obj) - 1, 0, 3);
         }
 #endif
 
@@ -1021,6 +996,12 @@ ___HIDDEN void mark_array_slow
                             ___CAST(uint64_t, mskip_lo), \
                             ___CAST(uint64_t, census_lo), \
                             ___CAST(uint64_t, half_bytes)); \
+                          if (tc_kind == 1u && \
+                              ___conc_mark_prefetch_write_intent( \
+                                tc_hdr, \
+                                ___CAST(uint64_t, census_lo_prev), \
+                                ___CAST(uint64_t, half_bytes))) \
+                            tc_kind = 2u; \
                           if (tc_kind == 2u) \
                             __builtin_prefetch(___CAST(void*, ___CAST(___UWORD, tc_hdr)), 1, 3); \
                           else if (tc_kind == 1u) \
@@ -1151,6 +1132,19 @@ ___HIDDEN void mark_array_slow
                       ___SIZE_TS tmp_copied = local_copied_words; \
                       ___gc_arena_fast_state tmp_afs = afs; \
                       ___SIZE_TS tmp_crem = census_rem; \
+                      if (source_section == 0 && source_sbase != census_lo) \
+                        { \
+                          source_section = require_fromspace_copy_source (work, cell, body); \
+                          if (work->census_section_ && work->census_epoch_ == epoch) \
+                            { \
+                              ___UWORD nbase = ___CAST(___UWORD, work->census_base_ + work->census_offset_); \
+                              if (nbase != census_lo) \
+                                { \
+                                  census_lo_prev = census_lo; \
+                                  census_lo = nbase; \
+                                } \
+                            } \
+                        } \
                       alloc = copy_movable_slow(work, ___ps, source_section, tmp_cell, obj, body, head, \
                                                 single_worker, alloc, &tmp_cell, &tmp_tail, \
                                                 &tmp_copied, &tmp_afs, &tmp_crem); \
@@ -1169,7 +1163,23 @@ ___HIDDEN void mark_array_slow
                   ___WORD *copy_header; \
                   ___copy_reservation grant; \
                   if (source_section == 0) \
-                    source_section = work->census_section_; \
+                    { \
+                      if (source_sbase != census_lo) \
+                        { \
+                          source_section = require_fromspace_copy_source (work, cell, body); \
+                          if (work->census_section_ && work->census_epoch_ == epoch) \
+                            { \
+                              ___UWORD nbase = ___CAST(___UWORD, work->census_base_ + work->census_offset_); \
+                              if (nbase != census_lo) \
+                                { \
+                                  census_lo_prev = census_lo; \
+                                  census_lo = nbase; \
+                                } \
+                            } \
+                        } \
+                      else \
+                        source_section = work->census_section_; \
+                    } \
                   subtype = ___HD_SUBTYPE(head); \
                   if (single_worker) \
                     { \
@@ -1268,10 +1278,18 @@ ___HIDDEN void mark_array_slow
                 ___msection *source_section = 0; \
                 ___UWORD source_sbase = 0; \
  \
-                if (__builtin_expect( \
-                      census_lo != 0 && addr - census_lo < half_bytes, 1)) \
+                unsigned int ymru = ___conc_mark_young_mru2_hit( \
+                  ___CAST(uint64_t, addr), \
+                  ___CAST(uint64_t, census_lo), \
+                  ___CAST(uint64_t, census_lo_prev), \
+                  ___CAST(uint64_t, half_bytes)); \
+                if (__builtin_expect(ymru == 1u, 1)) \
                   { \
                     source_sbase = census_lo; \
+                  } \
+                else if (ymru == 2u) \
+                  { \
+                    source_sbase = census_lo_prev; \
                   } \
                 else \
                   { \
@@ -1312,7 +1330,11 @@ ___HIDDEN void mark_array_slow
                                 work->census_base_ = sec->base; \
                                 work->census_offset_ = s_off; \
                                 work->census_epoch_ = epoch; \
-                                census_lo = sbase; \
+                                if (sbase != census_lo) \
+                                  { \
+                                    census_lo_prev = census_lo; \
+                                    census_lo = sbase; \
+                                  } \
                                 source_section = sec; \
                                 source_sbase = sbase; \
                               } \
@@ -1329,7 +1351,14 @@ ___HIDDEN void mark_array_slow
                           source_section = require_fromspace_copy_source (work, cell, body); \
                           source_sbase = ___CAST(___UWORD, source_section->base + source_section->gc_src_offset); \
                           if (work->census_section_ && work->census_epoch_ == epoch) \
-                            census_lo = ___CAST(___UWORD, work->census_base_ + work->census_offset_); \
+                            { \
+                              ___UWORD nbase = ___CAST(___UWORD, work->census_base_ + work->census_offset_); \
+                              if (nbase != census_lo) \
+                                { \
+                                  census_lo_prev = census_lo; \
+                                  census_lo = nbase; \
+                                } \
+                            } \
                         } \
                     } \
                   } \
@@ -1465,6 +1494,7 @@ ___HIDDEN void mark_cells_slow
     (work->census_section_ && work->census_epoch_ == epoch)
       ? ___CAST(___UWORD, work->census_base_ + work->census_offset_)
       : 0;
+  ___UWORD census_lo_prev = 0;
   const ___UWORD init_mskip_lo =
     (fast_m_span != 0 && work->mature_skip_epoch_ == epoch)
       ? work->mature_skip_bases_[0]
@@ -1480,6 +1510,33 @@ ___HIDDEN void mark_cells_slow
       : 0;
 #endif
 
+#if defined(__GNUC__) || defined(__clang__)
+  {
+    int64_t prime_n = ___conc_mark_cells_prime_count(___CAST(int64_t, n), INT64_C(4));
+    int64_t pi;
+#if defined(__GNUC__) && !defined(__clang__)
+#pragma GCC unroll 1
+#endif
+    for (pi = 0; pi < prime_n; pi++)
+      {
+        ___WORD pf_obj = *cells[pi];
+        if (___MEM_ALLOCATED(pf_obj))
+          {
+            ___UWORD pf_hdr = ___CAST(___UWORD, ___BODY0(pf_obj) - 1);
+            unsigned int pf_kind = ___conc_mark_dual_prefetch_kind(
+              ___CAST(uint64_t, pf_hdr),
+              ___CAST(uint64_t, mskip_lo),
+              ___CAST(uint64_t, census_lo),
+              ___CAST(uint64_t, half_bytes));
+            if (pf_kind == 2u)
+              __builtin_prefetch(___CAST(void*, pf_hdr), 1, 3);
+            else if (pf_kind == 1u)
+              __builtin_prefetch(___CAST(const void*, pf_hdr), 0, 3);
+          }
+      }
+  }
+#endif
+
   while (n-- > 0)
     {
       ___WORD *cell = *cells++;
@@ -1492,10 +1549,11 @@ ___HIDDEN void mark_cells_slow
           if (___MEM_ALLOCATED(pf_obj))
             {
               ___UWORD pf_hdr = ___CAST(___UWORD, ___BODY0(pf_obj) - 1);
-              unsigned int pf_kind = ___conc_mark_dual_prefetch_kind(
+              unsigned int pf_kind = ___conc_mark_dual_prefetch_kind_mru2(
                 ___CAST(uint64_t, pf_hdr),
                 ___CAST(uint64_t, mskip_lo),
                 ___CAST(uint64_t, census_lo),
+                ___CAST(uint64_t, census_lo_prev),
                 ___CAST(uint64_t, half_bytes));
               if (pf_kind == 2u)
                 __builtin_prefetch(___CAST(void*, pf_hdr), 1, 3);

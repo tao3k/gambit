@@ -2484,4 +2484,99 @@ ___CONC_ALWAYS_INLINE int ___conc_scan_word_is_private(
   return (single_worker != 0 || sword >= private_lo) ? 1 : 0;
 }
 
+/* ---------------------------------------------------------------------------
+ * 27. Two-Entry Young From-Space MRU, Destination Scan-Bitmap Line Prefetch,
+ *     Mark-Cells Cold-Start Priming, & Two-Tier Census Queue Store Stride
+ *     Shared by copy-reservations.inc, object-scanning.inc, copy-planning.inc,
+ *     and direct-include CBMC PSO verification models.
+ * --------------------------------------------------------------------------- */
+
+/* Two-entry MRU hit classifier for cached evacuating young from-space halves:
+ *   1 = primary hit (`y0 != 0 && half_bytes != 0 && hdr_addr - y0 < half_bytes`)
+ *   2 = secondary hit (`y1 != 0 && half_bytes != 0 && hdr_addr - y1 < half_bytes`)
+ *   0 = miss (neither cached young from-space half contains `hdr_addr`). */
+___CONC_ALWAYS_INLINE unsigned int ___conc_mark_young_mru2_hit(
+    uint64_t hdr_addr,
+    uint64_t y0,
+    uint64_t y1,
+    uint64_t half_bytes)
+{
+  if (___conc_mark_prefetch_write_intent(hdr_addr, y0, half_bytes))
+    return 1u;
+  if (___conc_mark_prefetch_write_intent(hdr_addr, y1, half_bytes))
+    return 2u;
+  return 0u;
+}
+
+/* Three-way source header prefetch classifier using a two-entry young MRU:
+ *   0 = skip (null header or non-evacuating mature-skip region hit)
+ *   1 = read-only prefetch (`pldl1keep`, outside both cached evac halves)
+ *   2 = write-intent prefetch (`pstl1keep`, inside `y0` or `y1`)
+ * Mature-skip filtering strictly dominates write-intent promotion for both
+ * primary (`y0`) and secondary (`y1`) entries. */
+___CONC_ALWAYS_INLINE unsigned int ___conc_mark_dual_prefetch_kind_mru2(
+    uint64_t hdr_addr,
+    uint64_t mskip_lo,
+    uint64_t y0,
+    uint64_t y1,
+    uint64_t half_bytes)
+{
+  if (hdr_addr == UINT64_C(0) ||
+      !___conc_mark_prefetch_useful(hdr_addr, mskip_lo, half_bytes))
+    return 0u;
+  return (___conc_mark_young_mru2_hit(hdr_addr, y0, y1, half_bytes) != 0u)
+           ? 2u
+           : 1u;
+}
+
+/* Overflow-safe cache-line-strided write-intent prefetch guard for the
+ * destination scan-state bitmap (`scan_bits[word_idx + lookahead]`).
+ * Returns 1 iff `(word_idx & stride_mask) == 0`, `lookahead > 0`, and
+ * `word_idx + lookahead < total_words` without 64-bit wraparound. */
+___CONC_ALWAYS_INLINE int ___conc_scan_bits_prefetch_valid(
+    uint64_t word_idx,
+    uint64_t total_words,
+    uint64_t lookahead,
+    uint64_t stride_mask)
+{
+  if ((word_idx & stride_mask) != UINT64_C(0))
+    return 0;
+  if (lookahead == UINT64_C(0) || word_idx >= total_words)
+    return 0;
+  return ((total_words - word_idx) > lookahead) ? 1 : 0;
+}
+
+/* Bounded prologue cold-start prefetch count for batched `mark_cells_slow`:
+ * returns `0` when `n <= 0 || cap <= 0`, otherwise `min(n, cap)`. */
+___CONC_ALWAYS_INLINE int64_t ___conc_mark_cells_prime_count(
+    int64_t n,
+    int64_t cap)
+{
+  if (n <= INT64_C(0) || cap <= INT64_C(0))
+    return INT64_C(0);
+  return (n < cap) ? n : cap;
+}
+
+/* Overflow-safe two-tier streaming store prefetch offset for the census BFS
+ * queue (`q_buf[count + stride]`). Returns `far_dist` when `far_dist > near_dist`
+ * and `count + far_dist < cap`, else `near_dist` when `near_dist > 0` and
+ * `count + near_dist < cap`, else `0`. Fires only when `(count & stride_mask) == 0`. */
+___CONC_ALWAYS_INLINE uint64_t ___conc_census_queue_store_stride(
+    uint64_t count,
+    uint64_t cap,
+    uint64_t near_dist,
+    uint64_t far_dist,
+    uint64_t stride_mask)
+{
+  uint64_t rem;
+  if ((count & stride_mask) != UINT64_C(0) || count >= cap)
+    return UINT64_C(0);
+  rem = cap - count;
+  if (far_dist > near_dist && rem > far_dist)
+    return far_dist;
+  if (near_dist > UINT64_C(0) && rem > near_dist)
+    return near_dist;
+  return UINT64_C(0);
+}
+
 #endif /* ___CONC_PRIMITIVES_H */

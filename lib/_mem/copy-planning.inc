@@ -562,13 +562,16 @@ ___HIDDEN void census_array(___collector_worker *work, ___WORD *start, ___WORD n
                   ___CAST(uint64_t, q_cnt), ___CAST(uint64_t, q_cap)), 1))
             {
 #if defined(__GNUC__) || defined(__clang__)
-              if (__builtin_expect(
-                    ___conc_census_queue_store_prefetch_valid(
-                      ___CAST(uint64_t, q_cnt),
-                      ___CAST(uint64_t, q_cap),
-                      UINT64_C(64),
-                      UINT64_C(15)), 0))
-                __builtin_prefetch(___CAST(void*, &q_buf[q_cnt + 64]), 1, 0);
+              {
+                uint64_t q_stride = ___conc_census_queue_store_stride(
+                  ___CAST(uint64_t, q_cnt),
+                  ___CAST(uint64_t, q_cap),
+                  UINT64_C(64),
+                  UINT64_C(128),
+                  UINT64_C(15));
+                if (__builtin_expect(q_stride != UINT64_C(0), 0))
+                  __builtin_prefetch(___CAST(void*, &q_buf[q_cnt + q_stride]), 1, 0);
+              }
 #endif
               q_buf[q_cnt++] = value;
             }
@@ -762,14 +765,14 @@ ___HIDDEN void census_drain(___collector_worker *work)
                 ___conc_census_queue_slot_prefetch_valid(
                   ___CAST(uint64_t, c->next),
                   ___CAST(uint64_t, c->count),
-                  UINT64_C(48),
+                  UINT64_C(64),
                   UINT64_C(15)), 0))
-            __builtin_prefetch(___CAST(const void*, &c->queue[c->next + 48]), 0, 1);
+            __builtin_prefetch(___CAST(const void*, &c->queue[c->next + 64]), 0, 1);
           if (___conc_census_queue_prefetch_valid(
                 ___CAST(uint64_t, c->next),
                 ___CAST(uint64_t, c->count),
-                UINT64_C(24)))
-            __builtin_prefetch(___BODY0(c->queue[c->next + 24]) - 1, 0, 3);
+                UINT64_C(32)))
+            __builtin_prefetch(___BODY0(c->queue[c->next + 32]) - 1, 0, 3);
 #endif
           ___WORD *body = ___BODY0(c->queue[c->next++]);
           ___WORD head = body[-1];

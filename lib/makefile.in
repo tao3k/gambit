@@ -228,6 +228,9 @@ IO_SOURCES = _io/exceptions-env.scm \
   _io/tty-process-net/tcp-server-ports.scm \
   _io/tty-process-net/udp-ports.scm \
   _io/dir-event-open.scm \
+  _io/dir-event-open/dir-and-event-ports.scm \
+  _io/dir-event-open/event-queue-and-raw-device.scm \
+  _io/dir-event-open/predefined-and-standard-ports.scm \
   _io/writer.scm \
   _io/writer/writeenv-and-symbol-escape.scm \
   _io/writer/pairs-vectors-and-strings.scm \
@@ -247,7 +250,13 @@ EVAL_SOURCES = _eval/code-source.scm \
   _eval/utilities.scm \
   _eval/context-top.scm \
   _eval/comp-aux.scm \
+  _eval/comp-aux/cte-and-extract-params.scm \
+  _eval/comp-aux/body-and-case-dispatch.scm \
+  _eval/comp-aux/case-clauses-and-core-forms.scm \
   _eval/cprc-core.scm \
+  _eval/cprc-core/literals-and-control.scm \
+  _eval/cprc-core/cond-case-and-bindings.scm \
+  _eval/cprc-core/let-values-and-macro-gens.scm \
   _eval/cprc-procs.scm \
   _eval/cprc-procs/cprc-lambda-and-opt.scm \
   _eval/cprc-procs/cprc-rest-and-app0-3.scm \
