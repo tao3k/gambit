@@ -392,6 +392,15 @@ static inline ___WORD fiber_io_dispatch_batch_inline(___processor_state ___ps,
           ___routed_mask |= (1ULL << (unsigned int)___own);
           continue;
         }
+        if (___own >= ___pc && ___pm_snap != 0ULL && ___pc > 0) {
+          int ___pwid = __builtin_ctzll(___pm_snap);
+          if (___pwid < ___pc && ___pwid < ___nw && ___pwid != ___wid &&
+              ___pwid < FIBER_MAX_DIRECT_WORKERS &&
+              fiber_inbox_try_push(___ps, ___inboxes, ___pp, ___pwid, ___fk)) {
+            ___routed_mask |= (1ULL << (unsigned int)___pwid);
+            continue;
+          }
+        }
         if (___own == ___wid && ___cur_lifo_n == ___FAL && ___STRUCTUREP(___cur_lifo)) {
           ___WORD *___cl_f = ___BODY_AS(___cur_lifo, ___tSTRUCTURE);
           if (___cl_f[0] == ___fk_f[0] && ___FIXNUMP(___cl_f[6])) {
@@ -564,13 +573,11 @@ static int fiber_io_sched_empty_harvest(___processor_state ___ps,
   }
   ___WORD *___sch_f = ___BODY_AS(___ctx_f[1], ___tSTRUCTURE);
   int ___wid = (int)___INT(___ctx_f[2]);
-  if (___sch_f[11] != ___FAL) {
-    fiber_os_parker_t *___pph = (fiber_os_parker_t *)(uintptr_t)(___CAST(___U64*, ___BODY_AS(___sch_f[11], ___tU64VECTOR)))[0];
+  fiber_os_parker_t *___pph = (___sch_f[11] != ___FAL)
+    ? (fiber_os_parker_t *)(uintptr_t)(___CAST(___U64*, ___BODY_AS(___sch_f[11], ___tU64VECTOR)))[0] : NULL;
+  if (___pph != NULL) {
     ___SCMOBJ ___ib_fk = fiber_inbox_try_pop(___ps, ___sch_f[31], ___pph, ___wid);
-    if (___ib_fk != ___FAL) {
-      *___next_fk_out = ___ib_fk;
-      return 10;
-    }
+    if (___ib_fk != ___FAL) { *___next_fk_out = ___ib_fk; return 10; }
   }
   if (___wid == 0 && ___sch_f[20] != ___FAL) {
     ___VOLATILE ___WORD *___cd_p = ___CAST(___VOLATILE ___WORD*, ___BODY_AS(___sch_f[28], ___tVECTOR));

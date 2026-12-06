@@ -362,7 +362,6 @@
     (if (fx< rfd 0)
         (error "fiber-pipe-streams: failed to create pipe"))
     (%io-prearm-fd-mask! sched rfd 1)
-    (%io-prearm-fd-mask! sched wfd 2)
     (values (%make-fiber-fd-stream rfd sched (%make-fxatom 0))
             (%make-fiber-fd-stream wfd sched (%make-fxatom 0)))))
 

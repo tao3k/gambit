@@ -599,10 +599,11 @@ static int fiber_io_reactor_arm_edge(fiber_io_reactor_t *r, int fd, int mask) {
 #ifdef FIBER_IO_KQUEUE
   struct kevent evs[2];
   int n = 0;
-  if (mask & 1) {
+  uint8_t old_arm = st ? __atomic_load_n(&st->armed, __ATOMIC_ACQUIRE) : 0u;
+  if ((mask & 1) && !(old_arm & 1u)) {
     EV_SET(&evs[n++], fd, EVFILT_READ, EV_ADD | EV_ENABLE | EV_CLEAR, 0, 0, (void *)st);
   }
-  if (mask & 2) {
+  if ((mask & 2) && !(old_arm & 2u)) {
     EV_SET(&evs[n++], fd, EVFILT_WRITE, EV_ADD | EV_ENABLE | EV_CLEAR, 0, 0, (void *)st);
   }
   if (n > 0) rc = kevent(pfd, evs, n, NULL, 0, NULL);

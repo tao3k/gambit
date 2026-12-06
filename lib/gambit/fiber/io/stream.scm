@@ -258,18 +258,16 @@
       ((not (fx= (%fxatom-load-acq closed) 0))
        (error (string-append who ": stream is closed") stream))
       (else
-       (let ((first (if (fx< (fx- e start) 4096)
-                        (macro-if-c-compiled
-                         (##c-code
-                          "const ___U8 *___buf = ___CAST(const ___U8*, ___BODY_AS(___ARG2, ___tU8VECTOR)) + ___INT(___ARG3);
-                           size_t ___len = (size_t)(___INT(___ARG4) - ___INT(___ARG3));
-                           ssize_t ___n = fiber_io_write_raw_nb(___INT(___ARG1), ___buf, ___len);
-                           if (___n >= 0) ___RESULT = ___FIX((int)___n);
-                           else if (errno == EAGAIN || errno == EWOULDBLOCK) ___RESULT = ___FIX(-1);
-                           else ___RESULT = ___FIX(-2 - errno);"
-                          fd u8 start e)
-                         (%io-c-fd-write-nb fd u8 start e))
-                        -1)))
+       (let ((first (macro-if-c-compiled
+                     (##c-code
+                      "const ___U8 *___buf = ___CAST(const ___U8*, ___BODY_AS(___ARG2, ___tU8VECTOR)) + ___INT(___ARG3);
+                       size_t ___len = (size_t)(___INT(___ARG4) - ___INT(___ARG3));
+                       ssize_t ___n = fiber_io_write_raw_nb(___INT(___ARG1), ___buf, ___len);
+                       if (___n >= 0) ___RESULT = ___FIX((int)___n);
+                       else if (errno == EAGAIN || errno == EWOULDBLOCK) ___RESULT = ___FIX(-1);
+                       else ___RESULT = ___FIX(-2 - errno);"
+                      fd u8 start e)
+                     (%io-c-fd-write-nb fd u8 start e))))
          (cond
            ((fx= first (fx- e start)) first)
            ((fx= first 0)

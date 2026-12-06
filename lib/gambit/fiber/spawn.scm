@@ -334,6 +334,15 @@
              break;
            }
          } else {
+           ___WORD *___sch_ib = ___BODY_AS(___ctx_f[1], ___tSTRUCTURE);
+           int ___wid_ib = (int)___INT(___ctx_f[2]);
+           if (___sch_ib[11] != ___FAL && ___wid_ib < FIBER_MAX_DIRECT_WORKERS) {
+             fiber_os_parker_t *___pp_ib = (fiber_os_parker_t *)(uintptr_t)(___CAST(___U64*, ___BODY_AS(___sch_ib[11], ___tU64VECTOR)))[0];
+             if (___pp_ib && __atomic_load_n(&___pp_ib->workers[___wid_ib].inbox_count, __ATOMIC_ACQUIRE) > 0) {
+               ___RESULT = ___FIX(2);
+               break;
+             }
+           }
            if (___h >= ___t) {
              /* No other local work: fast in-place self-rewind without publishing raw-k!
               * Avoids unnecessary dq publication, sched-k graft, and stack growth when a
@@ -385,6 +394,7 @@
          ___WORD_STORE_RELAXED(&___fk_f[2], ___FAL);
          ___WORD_STORE_RELAXED(&___fk_f[3], ___VOID);
          ___WORD_STORE_RELAXED(&___fk_f[4], ___FAL);
+         ___fk_f[6] = ___ctx_f[2];
          /* Push fk onto local runqueue (with nbuf = #f) and release tail */
          ___SCMOBJ ___nbuf = ___dq_f[4];
          ___WORD *___buf_p  = ___BODY_AS(___buf, ___tVECTOR);
