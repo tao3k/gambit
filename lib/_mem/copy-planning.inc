@@ -199,6 +199,82 @@ static int census_claim_multiword_cold
   return 1;
 }
 
+#if defined(__GNUC__) || defined(__clang__)
+static __attribute__((noinline, cold)) int census_record_still_cold
+#else
+static int census_record_still_cold
+#endif
+   (___collector_worker *work,
+    ___gc_census *c,
+    ___WORD *body,
+    ___WORD head,
+    ___SCMOBJ value,
+    int is_minor,
+    ___SCMOBJ **q_buf_io,
+    ___SIZE_T *q_cnt_io,
+    ___SIZE_T *q_cap_io)
+{
+#ifndef ___USE_HANDLES
+  int is_young = ((body[___STILL_DIRTY - ___STILL_BODY] & ___STILL_FLAG_YOUNG) != 0) ? 1 : 0;
+#else
+  int is_young = 0;
+#endif
+  ___WORD *mark = body + ___STILL_MARK - ___STILL_BODY;
+  unsigned int act = ___conc_census_still_action(
+    is_minor,
+    is_young,
+    (*mark != 0) ? 1 : 0,
+    still_subtype_has_pointers(___HD_SUBTYPE(head)) ? 1 : 0);
+  if (act == 0u)
+    return 0;
+  *mark = 1;
+  ++c->still;
+  if (act == 2u)
+    {
+      ___SIZE_T qc = *q_cnt_io;
+      if (__builtin_expect(qc < *q_cap_io, 1))
+        {
+          (*q_buf_io)[qc] = value;
+          *q_cnt_io = qc + 1;
+        }
+      else
+        {
+          c->count = qc;
+          census_enqueue_grow(work, value);
+          *q_buf_io = c->queue;
+          *q_cnt_io = c->count;
+          *q_cap_io = c->capacity;
+          if (c->failed)
+            return -1;
+        }
+    }
+  return 0;
+}
+
+#if defined(__GNUC__) || defined(__clang__)
+static __attribute__((noinline, cold)) ___SIZE_TS census_update_peaks_cold
+#else
+static ___SIZE_TS census_update_peaks_cold
+#endif
+   (___gc_census *c,
+    ___SIZE_TS request,
+    ___SIZE_TS small_limit)
+{
+  if (___conc_census_max_update_needed(
+        ___CAST(uint64_t, request), ___CAST(uint64_t, c->largest_request)))
+    c->largest_request = request;
+  if (request > small_limit)
+    ++c->large_count;
+  else if (___conc_census_max_update_needed(
+             ___CAST(uint64_t, request), ___CAST(uint64_t, c->small_max)))
+    c->small_max = request;
+  return ___CAST(___SIZE_TS,
+           ___conc_census_fast_peak_init(
+             ___CAST(uint64_t, c->small_max),
+             ___CAST(uint64_t, c->largest_request),
+             ___CAST(uint64_t, small_limit)));
+}
+
 #if defined(__GNUC__) && !defined(__clang__) && !defined(CBMC)
 ___HIDDEN __attribute__((optimize("no-tree-vectorize"))) void census_array(___collector_worker *work, ___WORD *start, ___WORD n)
 #else
@@ -235,6 +311,11 @@ ___HIDDEN void census_array(___collector_worker *work, ___WORD *start, ___WORD n
   int64_t src_w = ___CAST(int64_t, c->source_words);
   int64_t dst_w = ___CAST(int64_t, c->destination_words);
   int64_t small_w = ___CAST(int64_t, c->small_words);
+  ___SIZE_TS fast_peak = ___CAST(___SIZE_TS,
+                           ___conc_census_fast_peak_init(
+                             ___CAST(uint64_t, c->small_max),
+                             ___CAST(uint64_t, c->largest_request),
+                             ___CAST(uint64_t, small_limit)));
   ___SIZE_TS objs = c->objects;
   ___SCMOBJ *q_buf = c->queue;
   ___SIZE_T q_cnt = c->count;
@@ -329,36 +410,13 @@ ___HIDDEN void census_array(___collector_worker *work, ___WORD *start, ___WORD n
         {
           if (type == ___STILL)
             {
-#ifndef ___USE_HANDLES
-              if (is_minor &&
-                  (body[___STILL_DIRTY - ___STILL_BODY] & ___STILL_FLAG_YOUNG) == 0)
-                continue;
-#else
-              if (is_minor)
-                continue;
-#endif
-              ___WORD *mark = body + ___STILL_MARK - ___STILL_BODY;
-              if (*mark)
-                continue;
-              *mark = 1;
-              ++c->still;
-              if (still_subtype_has_pointers(___HD_SUBTYPE(head)))
+              if (__builtin_expect(
+                    census_record_still_cold(
+                      work, c, body, head, value, is_minor,
+                      &q_buf, &q_cnt, &q_cap) < 0, 0))
                 {
-                  if (__builtin_expect(q_cnt < q_cap, 1))
-                    q_buf[q_cnt++] = value;
-                  else
-                    {
-                      c->count = q_cnt;
-                      census_enqueue_grow(work, value);
-                      q_buf = c->queue;
-                      q_cnt = c->count;
-                      q_cap = c->capacity;
-                      if (c->failed)
-                        {
-                          failed = 1;
-                          break;
-                        }
-                    }
+                  failed = 1;
+                  break;
                 }
               continue;
             }
@@ -460,12 +518,8 @@ ___HIDDEN void census_array(___collector_worker *work, ___WORD *start, ___WORD n
           break;
         }
       if (__builtin_expect(
-            ___conc_census_max_update_needed(
-              ___CAST(uint64_t, request), ___CAST(uint64_t, c->largest_request)), 0))
-        c->largest_request = request;
-      if (__builtin_expect(request > small_limit, 0))
-        ++c->large_count;
-      else
+            ___conc_census_peak_fast_skip(
+              ___CAST(uint64_t, request), ___CAST(uint64_t, fast_peak)), 1))
         {
           if (__builtin_expect(
                 !___conc_census_checked_add_u64(&small_w, ___CAST(int64_t, request), max_fix), 0))
@@ -473,10 +527,17 @@ ___HIDDEN void census_array(___collector_worker *work, ___WORD *start, ___WORD n
               failed = 1;
               break;
             }
-          if (__builtin_expect(
-                ___conc_census_max_update_needed(
-                  ___CAST(uint64_t, request), ___CAST(uint64_t, c->small_max)), 0))
-            c->small_max = request;
+        }
+      else
+        {
+          fast_peak = census_update_peaks_cold(c, request, small_limit);
+          if (request <= small_limit &&
+              __builtin_expect(
+                !___conc_census_checked_add_u64(&small_w, ___CAST(int64_t, request), max_fix), 0))
+            {
+              failed = 1;
+              break;
+            }
         }
       ++objs;
 

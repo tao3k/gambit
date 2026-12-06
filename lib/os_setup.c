@@ -45,6 +45,24 @@
 #include "setup.h"
 #include "mem.h"
 #include "c_intf.h"
+#include "conc_primitives.h"
+
+/* Strict-C23 unaligned pointer load for libc hostent/servent/protoent tables
+ * whose h_aliases/h_addr_list arrays may be byte-packed right after strings. */
+static char *___os_load_unaligned_cptr(const void *base, int idx)
+{
+  char *ptr = 0;
+  if (base == 0 || idx < 0 ||
+      !___conc_unaligned_ptr_elem_offset_valid(
+         ___CAST(uint64_t, idx),
+         ___CAST(uint64_t, sizeof(char*)),
+         ___CAST(uint64_t, ~(size_t)0)))
+    return 0;
+  memcpy(&ptr,
+         ___CAST(const unsigned char*, base) + ___CAST(size_t, idx) * sizeof(char*),
+         sizeof(ptr));
+  return ptr;
+}
 
 
 /*---------------------------------------------------------------------------*/

@@ -122,14 +122,14 @@
   /* convert h_aliases to strings */
 
   i = 0;
-  while (he->h_aliases[i] != 0)
+  while (___os_load_unaligned_cptr (he->h_aliases, i) != 0)
     i++;
 
   lst = ___NUL;
   while (i-- > 0)
     {
       if ((result = ___CHARSTRING_to_SCMOBJ (___ps,
-                                             ___CAST(char*,he->h_aliases[i]),
+                                             ___os_load_unaligned_cptr (he->h_aliases, i),
                                              &x,
                                              ___RETURN_POS))
           != ___FIX(___NO_ERR))
@@ -158,18 +158,21 @@
   /* convert h_addr_list to u8/u16vectors */
 
   i = 0;
-  while (he->h_addr_list[i] != 0)
+  while (___os_load_unaligned_cptr (he->h_addr_list, i) != 0)
     i++;
 
   lst = ___NUL;
   while (i-- > 0)
     {
+      char *raw_addr = ___os_load_unaligned_cptr (he->h_addr_list, i);
       switch (he->h_addrtype)
         {
         case AF_INET:
           {
+            struct in_addr ia_aligned;
+            memcpy (&ia_aligned, raw_addr, sizeof (ia_aligned));
             x = ___in_addr_to_SCMOBJ
-                  (___CAST(struct in_addr*,he->h_addr_list[i]),
+                  (&ia_aligned,
                    ___RETURN_POS);
             break;
           }
@@ -177,8 +180,10 @@
 #ifdef USE_IPV6
         case AF_INET6:
           {
+            struct in6_addr ia6_aligned;
+            memcpy (&ia6_aligned, raw_addr, sizeof (ia6_aligned));
             x = ___in6_addr_to_SCMOBJ
-                  (___CAST(struct in6_addr*,he->h_addr_list[i]),
+                  (&ia6_aligned,
                    ___RETURN_POS);
             break;
           }
@@ -379,14 +384,14 @@ ___SCMOBJ protocol;)
   /* convert s_aliases to strings */
 
   i = 0;
-  while (se->s_aliases[i] != 0)
+  while (___os_load_unaligned_cptr (se->s_aliases, i) != 0)
     i++;
 
   lst = ___NUL;
   while (i-- > 0)
     {
       if ((result = ___CHARSTRING_to_SCMOBJ (___ps,
-                                             se->s_aliases[i],
+                                             ___os_load_unaligned_cptr (se->s_aliases, i),
                                              &x,
                                              ___RETURN_POS))
           != ___FIX(___NO_ERR))
@@ -537,14 +542,14 @@ ___SCMOBJ protocol;)
   /* convert p_aliases to strings */
 
   i = 0;
-  while (pe->p_aliases[i] != 0)
+  while (___os_load_unaligned_cptr (pe->p_aliases, i) != 0)
     i++;
 
   lst = ___NUL;
   while (i-- > 0)
     {
       if ((result = ___CHARSTRING_to_SCMOBJ (___ps,
-                                             pe->p_aliases[i],
+                                             ___os_load_unaligned_cptr (pe->p_aliases, i),
                                              &x,
                                              ___RETURN_POS))
           != ___FIX(___NO_ERR))

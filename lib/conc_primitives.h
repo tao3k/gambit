@@ -2250,4 +2250,79 @@ ___CONC_ALWAYS_INLINE int ___conc_list_len_quad_step_valid(
   return (steps >= 0 && max_steps >= 4 && steps <= max_steps - 4) ? 1 : 0;
 }
 
+/* ---------------------------------------------------------------------------
+ * 24. Unconditional Three-in-One Census Peak Fast-Skip, Outlined Still-Object
+ *     Classifier, Unaligned Pointer-Array Offset Guard, & Fused Tail-3 Rest Gate
+ *     Shared by copy-planning.inc, network-host-and-services.inc,
+ *     rest-fast-hosts.inc, and direct-include CBMC PSO verification models.
+ * --------------------------------------------------------------------------- */
+
+/* Computes `min(min(small_max, largest_req), small_limit)` so any object with
+ * `request <= fast_peak` unconditionally satisfies all three bounds without
+ * relying on external struct invariants or reloading `c->` peak fields. */
+___CONC_ALWAYS_INLINE uint64_t ___conc_census_fast_peak_init(
+    uint64_t small_max,
+    uint64_t largest_req,
+    uint64_t small_limit)
+{
+  uint64_t m = (small_max < largest_req) ? small_max : largest_req;
+  return (m < small_limit) ? m : small_limit;
+}
+
+/* Single-compare three-in-one fast skip: returns 1 iff `request <= fast_peak`,
+ * guaranteeing `request <= small_limit`, `request <= small_max`, and
+ * `request <= largest_req` simultaneously. */
+___CONC_ALWAYS_INLINE int ___conc_census_peak_fast_skip(
+    uint64_t request,
+    uint64_t fast_peak)
+{
+  return (request <= fast_peak) ? 1 : 0;
+}
+
+/* Exact classifier for outlined still-object census recording:
+ *   0 = skip (unmarked non-young under minor GC, or already marked)
+ *   1 = mark and increment still counter only (leaf subtype)
+ *   2 = mark, increment still counter, and enqueue into BFS queue */
+___CONC_ALWAYS_INLINE unsigned int ___conc_census_still_action(
+    int is_minor,
+    int is_young,
+    int already_marked,
+    int has_ptrs)
+{
+  if ((is_minor != 0 && is_young == 0) || already_marked != 0)
+    return 0u;
+  return (has_ptrs != 0) ? 2u : 1u;
+}
+
+/* Overflow-safe byte-offset guard for reading element `idx` of size `elem_size`
+ * via strict-C23 `memcpy` from a potentially unaligned pointer/record array
+ * within a buffer cap `max_bytes`. */
+___CONC_ALWAYS_INLINE int ___conc_unaligned_ptr_elem_offset_valid(
+    uint64_t idx,
+    uint64_t elem_size,
+    uint64_t max_bytes)
+{
+  if (elem_size == UINT64_C(0) || max_bytes < elem_size)
+    return 0;
+  return (idx <= (max_bytes - elem_size) / elem_size) ? 1 : 0;
+}
+
+/* Fused hot tail-3 rest-argument entry gate: returns 1 iff `np >= 1`,
+ * `max_arg_regs >= 1`, `na >= np - 1`, `i = na - np + 1 >= max_arg_regs`,
+ * and `((uint64_t)i | (uint64_t)np) <= mask` (for power-of-two-minus-one mask). */
+___CONC_ALWAYS_INLINE int ___conc_rest_tail3_fast_eligible(
+    int64_t na,
+    int64_t np,
+    int64_t max_arg_regs,
+    uint64_t mask)
+{
+  int64_t i;
+  if (na < 0 || np < 1 || max_arg_regs < 1 || na < np - 1)
+    return 0;
+  i = na - np + 1;
+  if (i < max_arg_regs)
+    return 0;
+  return ((((uint64_t)i | (uint64_t)np) <= mask)) ? 1 : 0;
+}
+
 #endif /* ___CONC_PRIMITIVES_H */

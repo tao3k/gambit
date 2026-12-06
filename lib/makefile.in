@@ -248,6 +248,10 @@ REPL_SOURCES = _repl/decompile.scm \
   _repl/trace-step.scm \
   _repl/channels.scm \
   _repl/loop-core.scm \
+  _repl/loop-core/repl-state-and-commands.scm \
+  _repl/loop-core/repl-dispatch-and-eval.scm \
+  _repl/loop-core/exception-display-and-backtrace.scm \
+  _repl/loop-core/value-format-and-debug-io.scm \
   _repl/tools-server.scm
 SYSTEM_SOURCES = _system/types-quasiquote.scm \
   _system/equality.scm \
