@@ -309,6 +309,12 @@
                  break;
                }
              }
+             if (___next_task == ___FIX(1) && ___BODY_AS(___ctx_f[1], ___tSTRUCTURE)[11] != ___FAL) {
+               ___WORD *___sf1 = ___BODY_AS(___ctx_f[1], ___tSTRUCTURE);
+               fiber_os_parker_t *___pp1 = (fiber_os_parker_t *)(uintptr_t)(___CAST(___U64*, ___BODY_AS(___sf1[11], ___tU64VECTOR)))[0];
+               ___SCMOBJ ___ib1 = fiber_inbox_try_pop(___ps, ___sf1[31], ___pp1, (int)___INT(___ctx_f[2]));
+               if (___ib1 != ___FAL) { ___ctx_f[8] = ___FIX(___ticks + 1); ___ctx_f[7] = ___FIX(0); ___next_task = ___ib1; }
+             }
            }
            if (___next_task != ___FIX(1)) {
              if (___STRUCTUREP(___next_task)) {
