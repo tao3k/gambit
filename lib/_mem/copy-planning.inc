@@ -277,7 +277,22 @@ ___HIDDEN void census_array(___collector_worker *work, ___WORD *start, ___WORD n
               ___UWORD pf_hdr = ___CAST(___UWORD, ___BODY0(pf) - 1);
               if (!((mskip0 != 0 && pf_hdr - mskip0 < half_bytes) ||
                     (mskip1 != 0 && pf_hdr - mskip1 < half_bytes)))
-                __builtin_prefetch(___CAST(const void*, pf_hdr), 0, 3);
+                {
+                  __builtin_prefetch(___CAST(const void*, pf_hdr), 0, 3);
+                  if (___conc_census_bitmap_prefetch_valid(
+                        ___CAST(uint64_t, pf_hdr),
+                        ___CAST(uint64_t, census_lo),
+                        ___CAST(uint64_t, half_bytes),
+                        census_bits != 0 ? 1 : 0))
+                    {
+                      ___SIZE_TS pf_w = ___CAST(___SIZE_TS,
+                        ___conc_census_bitmap_word_index(
+                          ___CAST(uint64_t, pf_hdr - census_lo),
+                          ___CAST(unsigned int, ___LWS),
+                          spw));
+                      __builtin_prefetch(___CAST(const void*, &census_bits[pf_w]), 0, 3);
+                    }
+                }
 #else
               __builtin_prefetch(___BODY0(pf) - 1, 0, 3);
 #endif
@@ -664,8 +679,8 @@ ___HIDDEN void census_drain(___collector_worker *work)
           if (___conc_census_queue_prefetch_valid(
                 ___CAST(uint64_t, c->next),
                 ___CAST(uint64_t, c->count),
-                UINT64_C(8)))
-            __builtin_prefetch(___BODY0(c->queue[c->next + 8]) - 1, 0, 3);
+                UINT64_C(16)))
+            __builtin_prefetch(___BODY0(c->queue[c->next + 16]) - 1, 0, 3);
 #endif
           ___WORD *body = ___BODY0(c->queue[c->next++]);
           ___WORD head = body[-1];
@@ -690,12 +705,34 @@ ___HIDDEN void census_drain(___collector_worker *work)
                   if (__builtin_expect(c->failed, 0))
                     break;
                 }
-              for (i = 0; i < words; i++)
-                {
-                  ___SCMOBJ v = body[i];
-                  if (___MEM_ALLOCATED(v))
-                    batch[bcnt++] = v;
-                }
+              {
+                unsigned int arity = ___conc_census_drain_fast_arity(___CAST(uint64_t, words));
+                if (arity == 2u)
+                  {
+                    ___SCMOBJ v0 = body[0];
+                    ___SCMOBJ v1 = body[1];
+                    if (___MEM_ALLOCATED(v0)) batch[bcnt++] = v0;
+                    if (___MEM_ALLOCATED(v1)) batch[bcnt++] = v1;
+                  }
+                else if (arity == 3u)
+                  {
+                    ___SCMOBJ v0 = body[0];
+                    ___SCMOBJ v1 = body[1];
+                    ___SCMOBJ v2 = body[2];
+                    if (___MEM_ALLOCATED(v0)) batch[bcnt++] = v0;
+                    if (___MEM_ALLOCATED(v1)) batch[bcnt++] = v1;
+                    if (___MEM_ALLOCATED(v2)) batch[bcnt++] = v2;
+                  }
+                else
+                  {
+                    for (i = 0; i < words; i++)
+                      {
+                        ___SCMOBJ v = body[i];
+                        if (___MEM_ALLOCATED(v))
+                          batch[bcnt++] = v;
+                      }
+                  }
+              }
               continue;
             }
           if (bcnt > 0u)

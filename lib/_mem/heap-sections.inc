@@ -642,9 +642,15 @@ ___collector_worker *owner;)
       work->chunks_claimed_++;
       return node+1;
     }
-  /* Read-only acquire pre-check avoids contended CAS/XCHG on empty queues. */
-  if (___WORD_LOAD_ACQUIRE(&owner->chunks_queued_) == 0)
-    return 0;
+  /* Read-only acquire queue check + relaxed TTAS gate pre-peek avoid futile
+   * bus-invalidating CAS traffic when the queue is empty or the gate is held. */
+  {
+    ___WORD q_now = ___WORD_LOAD_ACQUIRE(&owner->chunks_queued_);
+    if (!___conc_chunk_trylock_eligible(
+          ___CAST(int64_t, q_now),
+          ___CAST(uint64_t, ___CAST(___UWORD, ___WORD_LOAD_RELAXED(&owner->chunk_gate_)))))
+      return 0;
+  }
   if (___COMPARE_AND_SWAP_WORD(&owner->chunk_gate_,0,1) != 0)
     return 0;
 #endif

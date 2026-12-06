@@ -2044,4 +2044,67 @@ ___CONC_ALWAYS_INLINE unsigned int ___conc_yield_adapt_threshold_severe(
   return clamped;
 }
 
+/* ---------------------------------------------------------------------------
+ * 21. Dual-Target Census Bitmap Prefetch, Unrolled Pair/Triple Census Arity,
+ *     TTAS Chunk-FIFO Trylock Pre-Peek, & Dual-Tier Chase-Lev Backoff Cap
+ *     Shared by copy-planning.inc, heap-sections.inc, concurrent.scm, and
+ *     direct-include CBMC PSO weak-memory verification models.
+ * --------------------------------------------------------------------------- */
+
+/* Strictly in-bounds check before computing and prefetching the 2-bit-per-word
+ * census occupancy bitmap line corresponding to header address `pf_hdr`. */
+___CONC_ALWAYS_INLINE int ___conc_census_bitmap_prefetch_valid(
+    uint64_t pf_hdr,
+    uint64_t census_lo,
+    uint64_t half_bytes,
+    int has_bits)
+{
+  return (has_bits != 0 && (pf_hdr - census_lo) < half_bytes) ? 1 : 0;
+}
+
+/* Exact bitmap word index `((rel_bytes >> word_shift) / spw)` for a valid
+ * section-relative byte offset `rel_bytes < half_bytes` (returns 0 if spw=0). */
+___CONC_ALWAYS_INLINE uint64_t ___conc_census_bitmap_word_index(
+    uint64_t rel_bytes,
+    unsigned int word_shift,
+    unsigned int spw)
+{
+  if (spw == 0u || word_shift >= 64u)
+    return UINT64_C(0);
+  return (rel_bytes >> word_shift) / (uint64_t)spw;
+}
+
+/* Classify small plain pointer-only census objects for inline branch-minimal
+ * unrolling: 2 = pair/2-word, 3 = binary-tree/3-word, 0 = generic loop. */
+___CONC_ALWAYS_INLINE unsigned int ___conc_census_drain_fast_arity(uint64_t words)
+{
+  if (words == UINT64_C(2))
+    return 2u;
+  if (words == UINT64_C(3))
+    return 3u;
+  return 0u;
+}
+
+/* Read-only TTAS pre-peek eligibility before attempting a CAS trylock on a
+ * GC worker's chunk-FIFO gate: skips futile bus-invalidating CAS instructions
+ * when the queue is empty (`queued <= 0`) or the gate is held (`gate != 0`). */
+___CONC_ALWAYS_INLINE int ___conc_chunk_trylock_eligible(
+    int64_t queued,
+    uint64_t gate_val)
+{
+  return (queued > 0 && gate_val == UINT64_C(0)) ? 1 : 0;
+}
+
+/* Dual-tier calm/preempted cap on Chase-Lev steal retry backoff spins:
+ *   - preempted (`yield_thr <= 64`): cap at 16 spins
+ *   - calm (`yield_thr > 64`): cap at 32 spins (eliminating ~700 ns 131-isb
+ *     pipeline stalls while still covering L2 cache-line handoff latency). */
+___CONC_ALWAYS_INLINE unsigned int ___conc_ws_retry_backoff_spins_dual(
+    unsigned int base_spins,
+    unsigned int yield_thr)
+{
+  unsigned int cap = (yield_thr <= 64u) ? 16u : 32u;
+  return (base_spins > cap) ? cap : base_spins;
+}
+
 #endif /* ___CONC_PRIMITIVES_H */
