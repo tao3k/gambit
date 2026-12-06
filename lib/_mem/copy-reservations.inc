@@ -1006,8 +1006,25 @@ ___HIDDEN void mark_array_slow
                       local_copied_words += required; \
                       *cell = ___TAG(alloc - ___REFERENCE_TO_BODY, ___TYP(obj)); \
                       REST_OBS_REPAIR(___ps,cell,obj,*cell,work->arena.epoch); \
-                      if (words > 0 && subtype <= ___sBOXVALUES) \
+                      if (___conc_gc_tail_mark_eligible( \
+                            ___CAST(uint64_t, words), \
+                            ___CAST(unsigned int, subtype), \
+                            ___CAST(unsigned int, ___sBOXVALUES))) \
                         { \
+                          ___WORD tc_obj = body[0]; \
+                          int tc_mem = ___MEM_ALLOCATED(tc_obj) ? 1 : 0; \
+                          uint64_t tc_hdr = tc_mem \
+                            ? ___CAST(uint64_t, ___CAST(___UWORD, ___BODY0(tc_obj) - 1)) \
+                            : UINT64_C(0); \
+                          unsigned int tc_kind = ___conc_mark_tail_child_prefetch_kind( \
+                            1, tc_mem, tc_hdr, \
+                            ___CAST(uint64_t, mskip_lo), \
+                            ___CAST(uint64_t, census_lo), \
+                            ___CAST(uint64_t, half_bytes)); \
+                          if (tc_kind == 2u) \
+                            __builtin_prefetch(___CAST(void*, ___CAST(___UWORD, tc_hdr)), 1, 3); \
+                          else if (tc_kind == 1u) \
+                            __builtin_prefetch(___CAST(const void*, ___CAST(___UWORD, tc_hdr)), 0, 3); \
                           cell = alloc; \
                           tail_count++; \
                         } \
@@ -1092,7 +1109,11 @@ ___HIDDEN void mark_array_slow
                           int sshift = 2 * (int)(spos & ((___WORD_WIDTH / 2) - 1)); \
                           ___UWORD smask = ___CAST(___UWORD, 3) << sshift; \
                           ___WORD *scell = afs.sec_base + ___MSECTION_SIZE + sword; \
-                          if (__builtin_expect(single_worker || sword >= afs.private_scan_word_lo, 1)) \
+                          if (__builtin_expect( \
+                                ___conc_scan_word_is_private( \
+                                  single_worker, \
+                                  ___CAST(uint64_t, sword), \
+                                  ___CAST(uint64_t, afs.private_scan_word_lo)), 1)) \
                             { \
                               ___UWORD sold = ___CAST(___UWORD, *scell); \
                               if (__builtin_expect((sold & smask) != 0, 0)) \

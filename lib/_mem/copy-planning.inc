@@ -209,10 +209,7 @@ static int census_record_still_cold
     ___WORD *body,
     ___WORD head,
     ___SCMOBJ value,
-    int is_minor,
-    ___SCMOBJ **q_buf_io,
-    ___SIZE_T *q_cnt_io,
-    ___SIZE_T *q_cap_io)
+    int is_minor)
 {
 #ifndef ___USE_HANDLES
   int is_young = ((body[___STILL_DIRTY - ___STILL_BODY] & ___STILL_FLAG_YOUNG) != 0) ? 1 : 0;
@@ -229,24 +226,23 @@ static int census_record_still_cold
     return 0;
   *mark = 1;
   ++c->still;
-  if (act == 2u)
+  if (___conc_census_queue_sync_needed(act))
     {
-      ___SIZE_T qc = *q_cnt_io;
-      if (__builtin_expect(qc < *q_cap_io, 1))
+      ___SIZE_T qc = c->count;
+      if (__builtin_expect(
+            ___conc_census_queue_has_room(
+              ___CAST(uint64_t, qc), ___CAST(uint64_t, c->capacity)), 1))
         {
-          (*q_buf_io)[qc] = value;
-          *q_cnt_io = qc + 1;
+          c->queue[qc] = value;
+          c->count = qc + 1;
         }
       else
         {
-          c->count = qc;
           census_enqueue_grow(work, value);
-          *q_buf_io = c->queue;
-          *q_cnt_io = c->count;
-          *q_cap_io = c->capacity;
           if (c->failed)
             return -1;
         }
+      return 1;
     }
   return 0;
 }
@@ -419,13 +415,19 @@ ___HIDDEN void census_array(___collector_worker *work, ___WORD *start, ___WORD n
               continue;
             if (hdr_act == 2u)
               {
-                if (__builtin_expect(
-                      census_record_still_cold(
-                        work, c, body, head, value, is_minor,
-                        &q_buf, &q_cnt, &q_cap) < 0, 0))
+                int sr;
+                c->count = q_cnt;
+                sr = census_record_still_cold(work, c, body, head, value, is_minor);
+                if (__builtin_expect(sr < 0, 0))
                   {
                     failed = 1;
                     break;
+                  }
+                if (sr > 0)
+                  {
+                    q_buf = c->queue;
+                    q_cnt = c->count;
+                    q_cap = c->capacity;
                   }
                 continue;
               }
@@ -555,7 +557,9 @@ ___HIDDEN void census_array(___collector_worker *work, ___WORD *start, ___WORD n
        * vectors, flonums, bignums) emit zero edges under scan() and skip enqueue. */
       if (___HD_SUBTYPE(head) < ___sFOREIGN)
         {
-          if (__builtin_expect(q_cnt < q_cap, 1))
+          if (__builtin_expect(
+                ___conc_census_queue_has_room(
+                  ___CAST(uint64_t, q_cnt), ___CAST(uint64_t, q_cap)), 1))
             {
 #if defined(__GNUC__) || defined(__clang__)
               if (__builtin_expect(

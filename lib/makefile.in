@@ -229,6 +229,10 @@ IO_SOURCES = _io/exceptions-env.scm \
   _io/tty-process-net/udp-ports.scm \
   _io/dir-event-open.scm \
   _io/writer.scm \
+  _io/writer/writeenv-and-symbol-escape.scm \
+  _io/writer/pairs-vectors-and-strings.scm \
+  _io/writer/escaped-strings-and-serialize.scm \
+  _io/writer/homovectors-and-ports-write.scm \
   _io/reader.scm \
   _io/reader/readenv-and-datum-core.scm \
   _io/reader/lists-vectors-and-escapes.scm \
@@ -245,6 +249,10 @@ EVAL_SOURCES = _eval/code-source.scm \
   _eval/comp-aux.scm \
   _eval/cprc-core.scm \
   _eval/cprc-procs.scm \
+  _eval/cprc-procs/cprc-lambda-and-opt.scm \
+  _eval/cprc-procs/cprc-rest-and-app0-3.scm \
+  _eval/cprc-procs/cprc-app4-and-eval-core.scm \
+  _eval/cprc-procs/eval-environments-and-load.scm \
   _eval/interaction-env.scm
 MODULE_SOURCES = _module/modref-and-parse.scm \
   _module/search-and-build-path.scm \

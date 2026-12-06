@@ -2419,4 +2419,69 @@ ___CONC_ALWAYS_INLINE int ___conc_census_bitmap_prefetch_rw(int is_exclusive)
   return (is_exclusive != 0) ? 1 : 0;
 }
 
+/* ---------------------------------------------------------------------------
+ * 26. Tail-Marked Spine Child Prefetch, Zero-Escape Census Queue Helpers,
+ *     & Private vs Shared Destination Scan-Bitmap Write Policy
+ *     Shared by copy-reservations.inc, copy-planning.inc, and direct-include
+ *     CBMC PSO verification models.
+ * --------------------------------------------------------------------------- */
+
+/* Returns 1 iff a newly copied object is eligible for inline tail-marking
+ * of its first slot (`body[0]`): non-empty payload (`words > 0`) and pointer-
+ * bearing subtype (`subtype <= boxvalues_max`). */
+___CONC_ALWAYS_INLINE int ___conc_gc_tail_mark_eligible(
+    uint64_t words,
+    unsigned int subtype,
+    unsigned int boxvalues_max)
+{
+  return (words > UINT64_C(0) && subtype <= boxvalues_max) ? 1 : 0;
+}
+
+/* Three-way prefetch polarity for the first slot (`body[0]`) that will be
+ * visited immediately on tail-mark `goto again;`:
+ *   0 = skip (not tail-marked, immediate child, null hdr, or mature-skip hit)
+ *   1 = read-only `pldl1keep` (outside cached evacuating from-space half)
+ *   2 = write-intent `pstl1keep` (inside cached evacuating from-space half) */
+___CONC_ALWAYS_INLINE unsigned int ___conc_mark_tail_child_prefetch_kind(
+    int is_tail,
+    int child_mem_alloc,
+    uint64_t child_hdr_addr,
+    uint64_t mskip_lo,
+    uint64_t census_lo,
+    uint64_t half_bytes)
+{
+  if (is_tail == 0 || child_mem_alloc == 0)
+    return 0u;
+  return ___conc_mark_dual_prefetch_kind(
+           child_hdr_addr, mskip_lo, census_lo, half_bytes);
+}
+
+/* Returns 1 iff the census BFS queue has space for one more append (`count < cap`). */
+___CONC_ALWAYS_INLINE int ___conc_census_queue_has_room(
+    uint64_t count,
+    uint64_t cap)
+{
+  return (count < cap) ? 1 : 0;
+}
+
+/* Returns 1 iff an outlined still-object census action (`___conc_census_still_action`)
+ * enqueues into the BFS queue (`still_action == 2u`) and therefore requires
+ * syncing/reloading caller-pinned `q_buf`, `q_cnt`, `q_cap`. */
+___CONC_ALWAYS_INLINE int ___conc_census_queue_sync_needed(
+    unsigned int still_action)
+{
+  return (still_action == 2u) ? 1 : 0;
+}
+
+/* Returns 1 iff writing a destination scan-bitmap word `sword` can use a plain
+ * non-atomic load-or-store (`single_worker != 0` or `sword >= private_lo`),
+ * versus 0 when multi-worker boundary overlap requires atomic release fetch-or. */
+___CONC_ALWAYS_INLINE int ___conc_scan_word_is_private(
+    int single_worker,
+    uint64_t sword,
+    uint64_t private_lo)
+{
+  return (single_worker != 0 || sword >= private_lo) ? 1 : 0;
+}
+
 #endif /* ___CONC_PRIMITIVES_H */

@@ -1,0 +1,274 @@
+
+(define-prim (interaction-environment)
+  'interaction-environment)
+
+(define-prim (null-environment)
+  'null-environment)
+
+(define-prim (scheme-report-environment n)
+  n)
+
+;;;============================================================================
+
+(define (##wrap-datum re x)
+  (if (##source? x) ;; avoid adding source location on #.expr when expr returns a source object
+      x
+      (##make-source x (##readenv->locat re))))
+
+(define (##unwrap-datum re x)
+  (##source-code x))
+
+(define (##read-expr-from-port port)
+  (let ((re
+         (##make-readenv port
+                         (macro-character-port-input-readtable port)
+                         ##wrap-datum
+                         ##unwrap-datum
+                         #f
+                         '()
+                         #f)))
+    (##read-datum-or-eof re)))
+
+(define (##load
+         path-or-settings
+         script-callback
+         clone-cte?
+         raise-os-exception?
+         linker-name
+         quiet?)
+
+  (define (raise-os-exception-if-needed x)
+    (if (and (##fixnum? x)
+             raise-os-exception?)
+        (##raise-os-exception #f x load path-or-settings)
+        x))
+
+  (define (load-source psettings source-path)
+    (macro-psettings-path-set! psettings source-path)
+    (let ((x
+           (##read-all-as-a-begin-expr-from-psettings
+            psettings
+            path-or-settings
+            (##current-readtable)
+            ##wrap-datum
+            ##unwrap-datum
+            '())))
+      (if (##fixnum? x)
+          x
+          (begin
+            (script-callback (##vector-ref x 0) (##vector-ref x 2))
+            (##eval-module (##vector-ref x 1)
+                           (if clone-cte?
+                               (##top-cte-clone ##interaction-cte)
+                               ##interaction-cte))
+            (##vector-ref x 2)))))
+
+  (define (load-binary abs-path)
+    (let* ((linker-name
+            (or linker-name
+                (##path-strip-directory abs-path)))
+           (result
+            (##load-object-file abs-path linker-name #t)))
+
+      (define (raise-error code)
+        (if (##fixnum? code)
+            (##raise-os-exception #f code load path-or-settings)
+            (##raise-os-exception code #f load path-or-settings)))
+
+      (cond ((##not (##vector? result))
+             (raise-error result))
+            ((##fx= 2 (##vector-length result))
+             (if (##not quiet?)
+                 (##repl
+                  (lambda (first port)
+                    (##write-string "*** WARNING -- Could not find object file entry point " port)
+                    (##write (##vector-ref result 1) port)
+                    (##newline port)
+                    #t)))
+             (raise-error (##vector-ref result 0)))
+            (else
+             (let ((module-descrs (##vector-ref result 0))
+                   (undefined (##vector-ref result 1))
+                   (script-line (##vector-ref result 2)))
+               (script-callback script-line abs-path)
+               (##register-module-descrs module-descrs)
+               ;; Load demanded dependency modules before reporting undefined
+               ;; globals so bindings supplied via (import ...) / (##demand-module ...)
+               ;; do not emit spurious warnings when loading compiled .o1 files.
+               (let ((deps
+                      (let loop1 ((i 0) (acc '()))
+                        (if (##fx< i (##vector-length module-descrs))
+                            (let ((d (macro-module-descr-demand-modules
+                                      (##vector-ref module-descrs i))))
+                              (let loop2 ((j 0) (a acc))
+                                (if (##fx< j (##vector-length d))
+                                    (loop2 (##fx+ j 1)
+                                           (##cons (##vector-ref d j) a))
+                                    (loop1 (##fx+ i 1) a))))
+                            (##reverse! acc)))))
+                 (if (##pair? deps)
+                     (##load-modules deps)))
+               (if (##not quiet?)
+                   (let loop ((lst (##reverse undefined)))
+                     (if (##pair? lst)
+                         (let* ((var-module (##car lst))
+                                (name (##car var-module))
+                                (sym (if (##string? name)
+                                         (##string->symbol name)
+                                         name)))
+                           (if (##unbound?
+                                (##global-var-ref (##make-global-var sym)))
+                               (##repl
+                                (lambda (first port)
+                                  (##write-string "*** WARNING -- Variable " port)
+                                  (##write name port)
+                                  (##write-string " used in module " port)
+                                  (##write (##cdr var-module) port)
+                                  (##write-string " is undefined" port)
+                                  (##newline port)
+                                  #t)))
+                           (loop (##cdr lst))))))
+               (##load-modules
+                (##map (lambda (md)
+                         (##vector-last
+                          (macro-module-descr-supply-modules md)))
+                       (##vector->list module-descrs)))
+               (##path-unresolve abs-path))))))
+
+  (define (load-no-ext psettings path)
+    (let ((result (load-source psettings path)))
+      (if (##not (##fixnum? result))
+          result
+          (let loop1 ((version 1)
+                      (last-obj-file-path #f)
+                      (last-obj-file-info #f))
+            (let* ((resolved-path
+                    (##path-resolve
+                     (##string-append path
+                                      ".o"
+                                      (##number->string version 10))))
+                   (resolved-info
+                    (##file-info-aux resolved-path))
+                   (resolved-path-exists?
+                    (##not (##fixnum? resolved-info))))
+              (if resolved-path-exists?
+                  (loop1 (##fx+ version 1)
+                         resolved-path
+                         resolved-info)
+                  (if (and last-obj-file-path
+                           (##not ##load-source-if-more-recent))
+                      (load-binary last-obj-file-path)
+                      (let loop2 ((lst ##scheme-file-extensions))
+                        (if (##pair? lst)
+                            (let* ((src-file-path
+                                    (##string-append path (##caar lst)))
+                                   (src-file-info
+                                    (if (##string? src-file-path)
+                                        (##file-info-aux src-file-path)
+                                        0))
+                                   (src-file-path-exists?
+                                    (##not (##fixnum? src-file-info))))
+                              (if (##not src-file-path-exists?)
+                                  (loop2 (##cdr lst))
+                                  (if (or (##not last-obj-file-path)
+                                          (##fl<
+                                           (macro-time-point
+                                            (macro-file-info-last-modification-time
+                                             last-obj-file-info))
+                                           (macro-time-point
+                                            (macro-file-info-last-modification-time
+                                             src-file-info))))
+                                      (let ((x (load-source psettings src-file-path)))
+                                        (if (##fixnum? x)
+                                            (raise-os-exception-if-needed result)
+                                            x))
+                                      (load-binary last-obj-file-path))))
+                            (if last-obj-file-path
+                                (load-binary last-obj-file-path)
+                                (raise-os-exception-if-needed result)))))))))))
+
+  (define (binary-extension? ext)
+    (let ((len (##string-length ext)))
+      (and (##fx< 2 len)
+           (##char=? (##string-ref ext 0) #\.)
+           (##char=? (##string-ref ext 1) #\o)
+           (let ((c (##string-ref ext 2)))
+             (and (##char>=? c #\1) (##char<=? c #\9)
+                  (let loop ((i (##fx- len 1)))
+                    (if (##fx< i 3)
+                        #t
+                        (let ((c (##string-ref ext i)))
+                          (and (##char>=? c #\0) (##char<=? c #\9)
+                               (loop (##fx- i 1)))))))))))
+
+  (define (fail)
+    (##fail-check-string-or-settings 1 load path-or-settings))
+
+  (##make-input-path-psettings
+   (if (##string? path-or-settings)
+       (##list 'path: path-or-settings
+               'eol-encoding: 'cr-lf)
+       path-or-settings)
+   fail
+   (lambda (psettings)
+     (let ((path (macro-psettings-path psettings)))
+       (if (##not path)
+           (fail)
+           (let ((ext (##path-extension path)))
+             (cond ((##string=? ext "")
+                    (load-no-ext psettings path))
+                   ((binary-extension? ext)
+                    (let ((resolved-path (##path-resolve path)))
+                      (load-binary resolved-path)))
+                   (else
+                    (raise-os-exception-if-needed
+                     (load-source psettings path))))))))))
+
+(define ##load-source-if-more-recent #t)
+
+(define-prim (##load-source-if-more-recent-set! x)
+  (set! ##load-source-if-more-recent x))
+
+(define-prim (##load-object-file abs-path linker-name quiet?)
+  (let ((result
+         (##os-load-object-file abs-path linker-name)))
+    (cond ((##not (##vector? result))
+           result)
+          ((##fx= 2 (##vector-length result))
+           (if (##not quiet?)
+               (##repl
+                (lambda (first port)
+                  (##write-string "*** WARNING -- Could not find object file entry point " port)
+                  (##write (##vector-ref result 1) port)
+                  (##newline port)
+                  #t)))
+           result)
+          (else
+           (let ((exec-vector (##vector-ref result 0))
+                 (script-line (##vector-ref result 2)))
+             (if (##not quiet?)
+                 (let ((undefined (##vector-ref result 1)))
+                   (let loop ((lst (##reverse undefined)))
+                     (if (##pair? lst)
+                         (let ((var-module (##car lst)))
+                           (##repl
+                            (lambda (first port)
+                              (##write-string "*** WARNING -- Variable " port)
+                              (##write (##car var-module) port)
+                              (##write-string " used in module " port)
+                              (##write (##cdr var-module) port)
+                              (##write-string " is undefined" port)
+                              (##newline port)
+                              #t))
+                           (loop (##cdr lst)))))))
+             result)))))
+
+(define (load path-or-settings)
+  (macro-force-vars (path-or-settings)
+    (##load path-or-settings
+            (lambda (script-line script-path) #f)
+            #t
+            #t
+            #f
+            #f)))
+
