@@ -30,7 +30,7 @@
 #define ___REST_FAST_EXIT(pc, ps) \
   do { \
     ___IF_C_STACK_TRIPPED(___c_stack_ptr) \
-      ___EXT(___unwind_c_stack_to_trampoline)((ps)); \
+      ___EXT(___unwind_c_stack_to_trampoline)(___PSANC((ps))); \
     ___TAIL_CALL_VOID(___CALL_LABEL_HOST((pc), (ps))); \
   } while (0)
 #else
