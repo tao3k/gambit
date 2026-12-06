@@ -369,6 +369,8 @@ static fiber_io_reactor_t *fiber_io_reactor_create(fiber_os_parker_t *parker, in
     for (int i = 0; i < ns; i++) {
       parker->io_sleeping_arr[i] = &r->shards[i].driver_sleeping;
       parker->io_wake_fd_arr[i] = is_kq_wake ? r->shards[i].poll_fd : r->shards[i].wake_w;
+      parker->io_armed_arr[i] = &r->shards[i].armed_count;
+      parker->io_nowait_arr[i] = &r->shards[i].nowait_locked;
     }
     __atomic_store_n(&parker->io_wake_is_kqueue, is_kq_wake, __ATOMIC_RELAXED);
     __atomic_store_n(&parker->io_num_shards, ns, __ATOMIC_RELEASE);
@@ -392,6 +394,8 @@ static void fiber_io_reactor_destroy(fiber_io_reactor_t *r) {
     for (int i = 0; i < FIBER_IO_MAX_SHARDS; i++) {
       r->parker->io_sleeping_arr[i] = NULL;
       r->parker->io_wake_fd_arr[i] = -1;
+      r->parker->io_armed_arr[i] = NULL;
+      r->parker->io_nowait_arr[i] = NULL;
     }
   }
   fiber_io_reactor_wake(r);

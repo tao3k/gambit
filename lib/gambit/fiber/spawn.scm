@@ -304,7 +304,8 @@
          ___WORD ___ticks = ___INT(___ctx_f[8]);
          /* Never publish raw-k to deque while still on raw-k's stack unless
           * an inline zero-hop %fiber-k switch is eligible with stack headroom. */
-         if ((___ticks & 15) == 15) {
+         ___WORD *___sch0 = ___BODY_AS(___ctx_f[1], ___tSTRUCTURE);
+         if (fiber_tick_needs_sched(___ctx_f, ___sch0, ___ticks, 1)) {
            ___RESULT = ___FIX(2);
            break;
          }
@@ -312,14 +313,6 @@
              ___ps->context->stack_break <= ___ps->mem.alloc_stack_limit_ + 768) {
            ___RESULT = ___FIX(2);
            break;
-         }
-         if ((___ticks & 31) == 31) {
-           ___WORD *___sch0 = ___BODY_AS(___ctx_f[1], ___tSTRUCTURE);
-           ___VOLATILE ___WORD *___gp0 = ___CAST(___VOLATILE ___WORD*, ___BODY_AS(___sch0[4], ___tVECTOR));
-           if (___INT(___atomic_word_load(___gp0, 0)) > 0) {
-             ___RESULT = ___FIX(2);
-             break;
-           }
          }
          ___SCMOBJ ___lifo0 = ___ctx_f[6];
          ___WORD ___str0 = ___INT(___ctx_f[7]);
@@ -409,28 +402,9 @@
          }
          ___atomic_word_store(___CAST(___VOLATILE ___WORD*, ___pnslot), ___CAST(___WORD, ___FAL), 0);
          ___atomic_word_store(___tail_p, ___FIX(___t + 1), 2);
-         /* Check tick boundaries: nursery flush, active timers, periodic I/O poll,
-          * borrowed Carrier-0 exit (every 16/64 ticks), and global queue (every 32 ticks). */
-         ___WORD *___sch_f = ___BODY_AS(___ctx_f[1], ___tSTRUCTURE);
-         int ___need_sched = 0;
-         if ((___ticks & 15) == 15) {
-           if (___INT(___ctx_f[14]) > 0 || ___sch_f[14] != ___FAL ||
-               ((___ticks & 63) == 63 && ___sch_f[18] != ___FAL) ||
-               (___INT(___ctx_f[2]) == 0 && ___sch_f[20] != ___FAL &&
-                ___INT(___atomic_word_load(___CAST(___VOLATILE ___WORD*, ___BODY_AS(___sch_f[28], ___tVECTOR)), 4)) != 0)) {
-             ___need_sched = 1;
-           }
-         }
-         if (!___need_sched && (___ticks & 31) == 31) {
-           ___VOLATILE ___WORD *___gp_p = ___CAST(___VOLATILE ___WORD*, ___BODY_AS(___sch_f[4], ___tVECTOR));
-           if (___INT(___atomic_word_load(___gp_p, 0)) > 0) ___need_sched = 1;
-         }
-         if (___need_sched) {
-           ___GC_WRITE_BARRIER(___ps, ___ARG1, &___ctx_f[10], ___pool_nxt);
-           ___WORD_STORE_RELAXED(&___ctx_f[10], ___pool_nxt);
-           ___ctx_f[11] = ___FIX(___saved_plen - 1);
-           ___RESULT = ___FIX(1);
-         } else {
+         /* Tick-gate already verified before publishing raw-k; claim next runnable task directly. */
+         ___WORD *___sch_f = ___sch0;
+         {
            ___SCMOBJ ___next_task = ___FIX(1);
            ___SCMOBJ ___lifo = ___ctx_f[6];
            ___WORD ___streak = ___INT(___ctx_f[7]);
@@ -500,7 +474,17 @@
                ___WORD_STORE_RELAXED(&___ctx_f[16], ___picked_n);
              }
            }
-           /* Direct zero-hop switch with fused single-barrier pool swap */
+           /* Direct zero-hop switch with fused single-barrier pool swap; wake
+            * an idle sleeper when local deque holds surplus work so peers steal. */
+           if ((___ticks & 15) == 15 && ___t > ___h && ___sch_f[11] != ___FAL) {
+             fiber_os_parker_t *___ppw = (fiber_os_parker_t *)(uintptr_t)(___CAST(___U64*, ___BODY_AS(___sch_f[11], ___tU64VECTOR)))[0];
+             ___VOLATILE ___WORD *___srch_pw = ___CAST(___VOLATILE ___WORD*, ___BODY_AS(___sch_f[9], ___tVECTOR));
+             if (___sch_f[18] != ___FAL) {
+               if (___INT(___atomic_word_load(___srch_pw, 4)) == 0) fiber_parker_wake_sleeper_only(___ppw);
+             } else {
+               fiber_parker_wake_one_ptr(___ppw, ___srch_pw);
+             }
+           }
            int ___pool_committed = 0;
            if (___STRUCTUREP(___next_task)) {
              ___WORD *___nf = ___BODY_AS(___next_task, ___tSTRUCTURE);

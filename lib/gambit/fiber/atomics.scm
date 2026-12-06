@@ -81,8 +81,10 @@ typedef struct {
   int io_wake_is_kqueue;
   uint32_t *io_sleeping_arr[FIBER_IO_MAX_SHARDS];
   int io_wake_fd_arr[FIBER_IO_MAX_SHARDS];
+  int *io_armed_arr[FIBER_IO_MAX_SHARDS];
+  uint32_t *io_nowait_arr[FIBER_IO_MAX_SHARDS];
   uint64_t io_driver_bits;   /* bitmask of direct wids sleeping in kevent/epoll_wait */
-  char pad3[16];
+  uint64_t timer_state;      /* packed [63:48]=publish_epoch | [47:0]=min_dl_us (0=none) */
 } fiber_os_parker_t;
 
 static inline void fiber_parker_trigger_io_fd(int wfd, int is_kq) {

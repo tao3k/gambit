@@ -347,22 +347,73 @@
     shards)
    0))
 
+;; Packed 64-bit lock-free republish of `parker->timer_state` across all
+;; timer shards after draining expired timers. Never overwrites a concurrent
+;; schedule because every schedule atomically advances the top 16-bit epoch.
+(define (%timer-republish-global-min-c! parker shards)
+  (macro-if-c-compiled
+   (if parker
+       (##c-code
+        "fiber_os_parker_t *___p = (fiber_os_parker_t *)(uintptr_t)(___CAST(___U64*, ___BODY_AS(___ARG1, ___tU64VECTOR)))[0];
+         if (___p) {
+           uint64_t ___old_st = __atomic_load_n(&___p->timer_state, __ATOMIC_SEQ_CST);
+           ___WORD *___sv = ___BODY_AS(___ARG2, ___tVECTOR);
+           ___WORD ___n = ___INT(___VECTORLENGTH(___ARG2));
+           uint64_t ___min_dl = 0ULL;
+           for (___WORD ___i = 0; ___i < ___n; ___i++) {
+             ___SCMOBJ ___tw = ___sv[___i];
+             if (___tw != ___FAL) {
+               ___WORD *___tf = ___BODY_AS(___tw, ___tSTRUCTURE);
+               ___VOLATILE ___WORD *___np = ___CAST(___VOLATILE ___WORD*, ___BODY_AS(___tf[10], ___tVECTOR));
+               ___WORD ___ndl = ___INT(___atomic_word_load(___np, 4));
+               if (___ndl > 0) {
+                 uint64_t ___u = (uint64_t)___ndl;
+                 if (___min_dl == 0ULL || ___u < ___min_dl) ___min_dl = ___u;
+               }
+             }
+           }
+           fiber_timer_republish_global_min(___p, ___old_st, ___min_dl);
+         }
+         ___RESULT = ___VOID;"
+        parker shards))
+   #!void))
+
+;; Fast O(1) check whether `parker->timer_state` min_dl is currently due.
+(define (%timer-global-due-c? parker)
+  (macro-if-c-compiled
+   (if parker
+       (##c-code
+        "fiber_os_parker_t *___p = (fiber_os_parker_t *)(uintptr_t)(___CAST(___U64*, ___BODY_AS(___ARG1, ___tU64VECTOR)))[0];
+         if (!___p) {
+           ___RESULT = ___TRU;
+         } else {
+           uint64_t ___mdl = __atomic_load_n(&___p->timer_state, __ATOMIC_ACQUIRE) & FIBER_TIMER_DL_MASK;
+           ___RESULT = (___mdl != 0ULL && ___mdl <= fiber_monotonic_us()) ? ___TRU : ___FAL;
+         }"
+        parker)
+       #t)
+   #t))
+
 ;; Poll all active timer shards for expired timers (called on carrier idle/wake).
+;; O(1) fast-skip via `parker->timer_min_dl_us` when no timer across any shard is due.
 (define (%timer-poll-all-due! sched)
   (let ((shards (%sched-timer sched)))
     (if shards
-        (let ((start (%timer-first-due-c shards)))
-          (if (fx>= start 0)
-              (let ((n (vector-length shards))
-                    (now-us (%timer-now-us)))
-                (let lp ((i start))
-                  (if (fx< i n)
-                      (let ((tw (##vector-ref shards i)))
-                        (if tw
-                            (let ((ndl (%fxatom-load-rlx (%tw-next-dl-us tw))))
-                              (if (and (fx> ndl 0) (fx<= ndl now-us))
-                                  (%timer-poll-shard! sched tw now-us))))
-                        (lp (fx+ i 1)))))))))))
+        (let ((parker (%sched-parker sched)))
+          (if (%timer-global-due-c? parker)
+              (let ((start (%timer-first-due-c shards)))
+                (if (fx>= start 0)
+                    (let ((n (vector-length shards))
+                          (now-us (%timer-now-us)))
+                      (let lp ((i start))
+                        (if (fx< i n)
+                            (let ((tw (##vector-ref shards i)))
+                              (if tw
+                                  (let ((ndl (%fxatom-load-rlx (%tw-next-dl-us tw))))
+                                    (if (and (fx> ndl 0) (fx<= ndl now-us))
+                                        (%timer-poll-shard! sched tw now-us))))
+                              (lp (fx+ i 1)))))))
+                (%timer-republish-global-min-c! parker shards)))))))
 
 ;; Fast O(W) check whether any timer shard currently has a pending deadline.
 (define (%timer-any-pending? sched)
@@ -395,53 +446,48 @@
 
 ;; Compute earliest remaining wait in microseconds across all active timer
 ;; shards, clamped to [25, max-us], or 0 if a timer is already expired.
+;; O(1) fast path via `parker->timer_min_dl_us` on native builds.
 (define (%timer-earliest-wait-us sched max-us)
   (let ((shards (%sched-timer sched)))
     (if (not shards)
         max-us
-        (macro-if-c-compiled
-         (##c-code
-          "___WORD *___sv = ___BODY_AS(___ARG1, ___tVECTOR);
-           ___WORD ___n = ___INT(___VECTORLENGTH(___ARG1));
-           ___WORD ___maxu = ___INT(___ARG2);
-           ___WORD ___min_dl = 0;
-           for (___WORD ___i = 0; ___i < ___n; ___i++) {
-             ___SCMOBJ ___tw = ___sv[___i];
-             if (___tw != ___FAL) {
-               ___WORD *___tf = ___BODY_AS(___tw, ___tSTRUCTURE);
-               ___VOLATILE ___WORD *___np = ___CAST(___VOLATILE ___WORD*, ___BODY_AS(___tf[10], ___tVECTOR));
-               ___WORD ___ndl = ___INT(___atomic_word_load(___np, 0));
-               if (___ndl > 0 && (___min_dl == 0 || ___ndl < ___min_dl)) ___min_dl = ___ndl;
-             }
-           }
-           if (___min_dl == 0) {
-             ___RESULT = ___ARG2;
-           } else {
-             ___WORD ___rem = ___min_dl - (___WORD)fiber_monotonic_us();
-             if (___rem <= 0) ___RESULT = ___FIX(0);
-             else if (___rem >= ___maxu) ___RESULT = ___ARG2;
-             else if (___rem < 25) ___RESULT = ___FIX(25);
-             else ___RESULT = ___FIX(___rem);
-           }"
-          shards max-us)
-         (let ((n (vector-length shards))
-               (min-dl 0))
-           (let lp ((i 0))
-             (if (fx< i n)
-                 (let ((tw (##vector-ref shards i)))
-                   (if tw
-                       (let ((ndl (%fxatom-load-rlx (%tw-next-dl-us tw))))
-                         (if (and (fx> ndl 0) (or (fx= min-dl 0) (fx< ndl min-dl)))
-                             (set! min-dl ndl))))
-                   (lp (fx+ i 1)))))
-           (if (fx= min-dl 0)
-               max-us
-               (let ((rem (fx- min-dl (%timer-now-us))))
-                 (cond
-                   ((fx<= rem 0) 0)
-                   ((fx>= rem max-us) max-us)
-                   ((fx< rem 25) 25)
-                   (else rem)))))))))
+        (let ((parker (macro-if-c-compiled (%sched-parker sched) #f)))
+          (if parker
+              (macro-if-c-compiled
+               (##c-code
+                "fiber_os_parker_t *___p = (fiber_os_parker_t *)(uintptr_t)(___CAST(___U64*, ___BODY_AS(___ARG1, ___tU64VECTOR)))[0];
+                 ___WORD ___maxu = ___INT(___ARG2);
+                 uint64_t ___min_dl = ___p ? (__atomic_load_n(&___p->timer_state, __ATOMIC_ACQUIRE) & FIBER_TIMER_DL_MASK) : 0ULL;
+                 if (___min_dl == 0ULL) {
+                   ___RESULT = ___ARG2;
+                 } else {
+                   uint64_t ___now = fiber_monotonic_us();
+                   if (___min_dl <= ___now) ___RESULT = ___FIX(0);
+                   else {
+                     uint64_t ___rem = ___min_dl - ___now;
+                     ___RESULT = (___rem >= (uint64_t)___maxu) ? ___ARG2 : ((___rem < 25ULL) ? ___FIX(25) : ___FIX((___WORD)___rem));
+                   }
+                 }"
+                parker max-us)
+               max-us)
+              (let ((n (vector-length shards))
+                    (min-dl 0))
+                (let lp ((i 0))
+                  (if (fx< i n)
+                      (let ((tw (##vector-ref shards i)))
+                        (if tw
+                            (let ((ndl (%fxatom-load-rlx (%tw-next-dl-us tw))))
+                              (if (and (fx> ndl 0) (or (fx= min-dl 0) (fx< ndl min-dl)))
+                                  (set! min-dl ndl))))
+                        (lp (fx+ i 1)))))
+                (if (fx= min-dl 0)
+                    max-us
+                    (let ((rem (fx- min-dl (%timer-now-us))))
+                      (cond
+                        ((fx<= rem 0) 0)
+                        ((fx>= rem max-us) max-us)
+                        ((fx< rem 25) 25)
+                        (else rem))))))))))
 
 (define (%timer-loop sched tw)
   (let ((in-lock (%tw-in-lock tw))
@@ -541,44 +587,43 @@
           (if tw tw (%sched-init-timer-shard! sched wid)))
         (%sched-init-timer-shard! sched wid))))
 
-(define (%timer-schedule-us! sched dl-us rem-us kind payload)
-  (let* ((raw-ctx (%carrier-wctx))
-         (wid (if (%worker-ctx? raw-ctx) (%wctx-wid raw-ctx) 0))
-         (tw (%sched-ensure-timer-shard! sched wid))
-         (in-lock (%tw-in-lock tw))
-         (node (vector dl-us kind 0 payload tw))
-         (wake? #f))
+(define (%timer-enqueue-cell! sched tw dl-us rem-us cell)
+  (let ((in-lock (%tw-in-lock tw))
+        (wake? #f))
     (%spin-lock! in-lock)
-    (%tw-inbox-set! tw (cons node (%tw-inbox tw)))
+    (set-cdr! cell (%tw-inbox tw))
+    (%tw-inbox-set! tw cell)
     (let ((wdl (%tw-wake-dl tw)))
       (if (or (fx= wdl 0) (and (fx> wdl 0) (fx< dl-us wdl)))
-          (begin
-            (%tw-wake-dl-set! tw -1)
-            (set! wake? #t))))
+          (begin (%tw-wake-dl-set! tw -1) (set! wake? #t))))
     (%spin-unlock! in-lock)
     (let ((tightened? (%tw-update-next-dl! tw dl-us)))
       (if wake?
           (let ((thr (%tw-thread tw)))
             (if thr (thread-send thr #t))))
-      ;; Smart wake: only wake a sleeping OS parker/driver when `dl-us` actually
-      ;; tightened the shard's earliest deadline below the 2ms park ceiling, and
-      ;; wake carriers parked on blocking-pool condvar via Dekker handshake so
-      ;; Carrier 0 transitions to the timed parker for exact timeout firing.
-      (if tightened?
-          (begin
-            (if (fx< rem-us 2000)
-                (macro-if-c-compiled
-                 (let ((pk (%sched-parker sched)))
-                   (if pk
-                       (##c-code
-                        "fiber_os_parker_t *___p = (fiber_os_parker_t *)(uintptr_t)(___CAST(___U64*, ___BODY_AS(___ARG1, ___tU64VECTOR)))[0];
-                         fiber_parker_wake_one_uncond_ptr(___p);
-                         ___RESULT = ___VOID;"
-                        pk)))
-                 (%parker-wake-one! sched)))
+      (let ((global-tightened?
+             (macro-if-c-compiled
+              (let ((pk (%sched-parker sched)))
+                (if pk
+                    (##c-code
+                     "fiber_os_parker_t *___p = (fiber_os_parker_t *)(uintptr_t)(___CAST(___U64*, ___BODY_AS(___ARG1, ___tU64VECTOR)))[0];
+                      int ___gt = fiber_timer_tighten_global_min(___p, (uint64_t)___INT(___ARG2));
+                      if (___gt && ___INT(___ARG3) < 2000) fiber_parker_wake_one_uncond_ptr(___p);
+                      ___RESULT = ___gt ? ___TRU : ___FAL;"
+                     pk dl-us rem-us)
+                    (begin (if (and tightened? (fx< rem-us 2000)) (%parker-wake-one! sched)) tightened?)))
+              (begin (if (and tightened? (fx< rem-us 2000)) (%parker-wake-one! sched)) tightened?))))
+        (if (or tightened? global-tightened?)
             (let ((bp (%sched-blocking sched)))
               (if (and bp (fx> (%fxatom-load-seq (%bp-car-waiters bp)) 0))
-                  (%bp-wake-all-carriers! bp))))))
+                  (%bp-wake-all-carriers! bp))))))))
+
+(define (%timer-schedule-us! sched dl-us rem-us kind payload)
+  (let* ((raw-ctx (%carrier-wctx))
+         (wid (if (%worker-ctx? raw-ctx) (%wctx-wid raw-ctx) 0))
+         (tw (%sched-ensure-timer-shard! sched wid))
+         (node (vector dl-us kind 0 payload tw)))
+    (%timer-enqueue-cell! sched tw dl-us rem-us (cons node '()))
     node))
 
 (define (%timer-schedule-dl-us! sched dl-us kind payload)
@@ -631,6 +676,281 @@
                         (if thr (thread-join! thr))))
                   (jlp (fx+ i 1)))))))))
 
+;; Single-C-block fused zero-graft `fiber-sleep!` park + timer-shard enqueue +
+;; epoch-guarded global min-deadline update + direct oneshot continuation switch.
+;; Never publishes `raw-k` while still on `raw-k`'s stack unless an inline
+;; zero-hop %fiber-k switch (from private lifo, affinity inbox, or local dq)
+;; is eligible with stack headroom.
+;; Returns:
+;;   (never returns on inline zero-hop %fiber-k switch)
+;;   1 : sleep scheduled cleanly, inline switch fell through; caller grafts to sched-k & calls %sched-switch-next!
+;;   5 : pre-check declined or in-lock contended BEFORE publishing raw-k; caller grafts to sched-k & schedules cleanly
+;;   6 : sleep scheduled cleanly, popped slow/non-oneshot task in ctx.picked-n; caller grafts to sched-k & runs it
+(define (%sleep-park-and-pop-c! ctx raw-k rem-us cell)
+  (##declare (not interrupts-enabled))
+  (macro-if-c-compiled
+   (##c-code
+    "do {
+     ___WORD *___ctx_f = ___BODY_AS(___ARG1, ___tSTRUCTURE);
+     if (___INT(___ctx_f[14]) > 0 || ___ctx_f[10] == ___FAL) {
+       ___RESULT = ___FIX(5);
+       break;
+     }
+     ___SCMOBJ ___fk = ___ctx_f[10];
+     ___WORD *___fk_head_f = ___BODY_AS(___fk, ___tSTRUCTURE);
+     if (fiber_fk_pool_flush_if_mature(___ps, ___ARG1, ___ctx_f, ___fk_head_f)) {
+       ___RESULT = ___FIX(5);
+       break;
+     }
+     ___WORD ___ticks0 = ___INT(___ctx_f[8]);
+     ___WORD *___sch0 = ___BODY_AS(___ctx_f[1], ___tSTRUCTURE);
+     if (___sch0[11] == ___FAL || ___sch0[16] != ___FAL ||
+         fiber_tick_needs_sched(___ctx_f, ___sch0, ___ticks0, 1)) {
+       ___RESULT = ___FIX(5);
+       break;
+     }
+     if (!___ps->context || !___ps->context->stack_break || !___ps->mem.alloc_stack_limit_ ||
+         ___ps->context->stack_break <= ___ps->mem.alloc_stack_limit_ + 768) {
+       ___RESULT = ___FIX(5);
+       break;
+     }
+     ___SCMOBJ ___fk_type0 = ___fk_head_f[0];
+     ___SCMOBJ ___lifo0 = ___ctx_f[6];
+     ___WORD ___str0 = ___INT(___ctx_f[7]);
+     ___WORD *___dq0 = ___BODY_AS(___ctx_f[3], ___tSTRUCTURE);
+     ___VOLATILE ___WORD *___dh0 = ___CAST(___VOLATILE ___WORD*, ___BODY_AS(___dq0[2], ___tVECTOR));
+     ___VOLATILE ___WORD *___dt0 = ___CAST(___VOLATILE ___WORD*, ___BODY_AS(___dq0[3], ___tVECTOR));
+     ___WORD ___h0 = ___INT(___atomic_word_load(___dh0, 1));
+     ___WORD ___t0 = ___INT(___atomic_word_load(___dt0, 0));
+     fiber_os_parker_t *___pp0 = (fiber_os_parker_t *)(uintptr_t)(___CAST(___U64*, ___BODY_AS(___sch0[11], ___tU64VECTOR)))[0];
+     if (!___pp0) { ___RESULT = ___FIX(5); break; }
+     int ___wid0 = (int)___INT(___ctx_f[2]);
+     int ___has_ib0 = (___wid0 >= 0 && ___wid0 < FIBER_MAX_DIRECT_WORKERS &&
+                       __atomic_load_n(&___pp0->workers[___wid0].inbox_count, __ATOMIC_ACQUIRE) > 0);
+     int ___can_lifo0 = 0;
+     if (___lifo0 != ___FAL && ___STRUCTUREP(___lifo0) && (___str0 < 8 || (___t0 <= ___h0 && !___has_ib0))) {
+       ___WORD *___lf0 = ___BODY_AS(___lifo0, ___tSTRUCTURE);
+       if (___lf0[0] == ___fk_type0 && ___lf0[2] == ___FAL) ___can_lifo0 = 1;
+     }
+     int ___can_ib0 = (!___can_lifo0 && ___has_ib0);
+     int ___can_dq0 = 0;
+     if (!___can_lifo0 && !___can_ib0 && ___h0 < ___t0) {
+       ___SCMOBJ ___peek0 = ___gc_atomic_slot_load(___BODY_AS(___dq0[1], ___tVECTOR) + (___h0 & 4095), 1);
+       if (___STRUCTUREP(___peek0) && ___BODY_AS(___peek0, ___tSTRUCTURE)[0] == ___fk_type0 &&
+           ___BODY_AS(___peek0, ___tSTRUCTURE)[2] == ___FAL) ___can_dq0 = 1;
+     }
+     if (!___can_lifo0 && !___can_ib0 && !___can_dq0) { ___RESULT = ___FIX(5); break; }
+     ___SCMOBJ ___cell = ___ARG4;
+     ___SCMOBJ ___node = ___CAR(___cell);
+     ___WORD *___node_p = ___BODY_AS(___node, ___tVECTOR);
+     ___WORD ___dl_us = ___INT(___node_p[0]);
+     /* If this sleep strictly tightens a sub-2ms global min, take the clean
+      * sched-k slow path so no OS wake syscall runs on raw-k's stack. */
+     uint64_t ___mdl0 = __atomic_load_n(&___pp0->timer_state, __ATOMIC_RELAXED) & FIBER_TIMER_DL_MASK;
+     if (___INT(___ARG3) < 2000 && (___mdl0 == 0ULL || (uint64_t)___dl_us < ___mdl0)) {
+       ___RESULT = ___FIX(5);
+       break;
+     }
+     /* Claim next_fk BEFORE publishing raw-k so a thief stealing dq.head can
+      * never force a return to Scheme on raw-k's stack after publication! */
+     ___SCMOBJ ___next_fk = ___FAL;
+     int ___from_lifo = 0;
+     int ___satb = (___ps->mem.satb_active_ != 0);
+     if (___can_lifo0) {
+       ___next_fk = ___lifo0; ___from_lifo = 1;
+     } else {
+       if (___can_ib0) {
+         ___SCMOBJ ___ib_fk = fiber_inbox_try_pop(___ps, ___sch0[31], ___pp0, ___wid0);
+         if (___ib_fk != ___FAL) {
+           if (___STRUCTUREP(___ib_fk) && ___BODY_AS(___ib_fk, ___tSTRUCTURE)[0] == ___fk_type0 &&
+               ___BODY_AS(___ib_fk, ___tSTRUCTURE)[2] == ___FAL) {
+             ___next_fk = ___ib_fk;
+           } else {
+             /* Put non-oneshot inbox task into lifo (if empty) or picked-n, bail before publish */
+             if (___ctx_f[6] == ___FAL) {
+               ___GC_WRITE_BARRIER(___ps, ___ARG1, &___ctx_f[6], ___ib_fk);
+               ___WORD_STORE_RELAXED(&___ctx_f[6], ___ib_fk);
+               if (___ctx_f[15] != ___FAL) {
+                 ___GC_WRITE_BARRIER(___ps, ___ARG1, &___ctx_f[15], ___FAL);
+                 ___WORD_STORE_RELAXED(&___ctx_f[15], ___FAL);
+               }
+             } else {
+               ___GC_WRITE_BARRIER(___ps, ___ARG1, &___ctx_f[16], ___ib_fk);
+               ___WORD_STORE_RELAXED(&___ctx_f[16], ___ib_fk);
+               ___RESULT = ___FIX(6);
+               break;
+             }
+             ___RESULT = ___FIX(5);
+             break;
+           }
+         }
+       }
+       if (___next_fk == ___FAL && ___h0 < ___t0) {
+         ___SCMOBJ ___buf = ___dq0[1], ___nbuf = ___dq0[4];
+         ___WORD *___buf_p = ___BODY_AS(___buf, ___tVECTOR), *___nbuf_p = ___BODY_AS(___nbuf, ___tVECTOR);
+         for (int ___tries = 0; ___tries < 16; ___tries++) {
+           ___WORD ___ch = ___INT(___atomic_word_load(___dh0, 1));
+           if (___ch >= ___t0) break;
+           ___WORD ___cidx = ___ch & 4095, *___s = ___buf_p + ___cidx, *___ns = ___nbuf_p + ___cidx;
+           ___SCMOBJ ___item = ___gc_atomic_slot_load(___s, 1);
+           if (!___STRUCTUREP(___item)) break;
+           ___WORD *___if = ___BODY_AS(___item, ___tSTRUCTURE);
+           if (___if[0] != ___fk_type0 || ___if[2] != ___FAL) break;
+           if (___atomic_word_cas(___dh0, ___FIX(___ch), ___FIX(___ch + 1), 3) == ___FIX(___ch)) {
+             if (___EXPECT_FALSE(___satb)) {
+               ___GC_WRITE_BARRIER(___ps, ___buf, ___s, ___FAL); ___GC_WRITE_BARRIER(___ps, ___nbuf, ___ns, ___FAL);
+             }
+             ___atomic_word_store(___CAST(___VOLATILE ___WORD*, ___s), ___CAST(___WORD, ___FAL), 0);
+             ___atomic_word_store(___CAST(___VOLATILE ___WORD*, ___ns), ___CAST(___WORD, ___FAL), 0);
+             ___next_fk = ___item;
+             break;
+           }
+         }
+       }
+     }
+     if (___next_fk == ___FAL) { ___RESULT = ___FIX(5); break; }
+     ___SCMOBJ ___tw = ___node_p[4];
+     ___WORD *___tw_f = ___BODY_AS(___tw, ___tSTRUCTURE);
+     ___VOLATILE ___WORD *___ilock_p = ___CAST(___VOLATILE ___WORD*, ___BODY_AS(___tw_f[6], ___tVECTOR));
+     int ___got = 0;
+     for (int ___i = 0; ___i < 64; ___i++) {
+       if (___atomic_word_cas(___ilock_p, ___FIX(0), ___FIX(1), 1) == ___FIX(0)) { ___got = 1; break; }
+#if defined(__aarch64__)
+       __asm__ __volatile__(\"yield\");
+#elif defined(__x86_64__) || defined(__i386__)
+       __asm__ __volatile__(\"pause\");
+#endif
+     }
+     if (!___got) {
+       if (!___from_lifo) {
+         if (___ctx_f[6] == ___FAL) {
+           ___GC_WRITE_BARRIER(___ps, ___ARG1, &___ctx_f[6], ___next_fk);
+           ___WORD_STORE_RELAXED(&___ctx_f[6], ___next_fk);
+           if (___ctx_f[15] != ___FAL) {
+             ___GC_WRITE_BARRIER(___ps, ___ARG1, &___ctx_f[15], ___FAL);
+             ___WORD_STORE_RELAXED(&___ctx_f[15], ___FAL);
+           }
+         } else {
+           ___GC_WRITE_BARRIER(___ps, ___ARG1, &___ctx_f[16], ___next_fk);
+           ___WORD_STORE_RELAXED(&___ctx_f[16], ___next_fk);
+           ___RESULT = ___FIX(6);
+           break;
+         }
+       }
+       ___RESULT = ___FIX(5);
+       break;
+     }
+     ___SCMOBJ ___saved_pnxt = ___fk_head_f[4];
+     ___WORD ___saved_plen = ___INT(___ctx_f[11]);
+     if (___EXPECT_FALSE(___satb)) {
+       ___GC_WRITE_BARRIER(___ps, ___fk, &___fk_head_f[1], ___ARG2);
+       ___GC_WRITE_BARRIER(___ps, ___fk, &___fk_head_f[2], ___FAL);
+       ___GC_WRITE_BARRIER(___ps, ___fk, &___fk_head_f[3], ___VOID);
+       ___GC_WRITE_BARRIER(___ps, ___fk, &___fk_head_f[4], ___FAL);
+     }
+     ___WORD_STORE_RELAXED(&___fk_head_f[1], ___ARG2);
+     ___WORD_STORE_RELAXED(&___fk_head_f[2], ___FAL);
+     ___WORD_STORE_RELAXED(&___fk_head_f[3], ___VOID);
+     ___WORD_STORE_RELAXED(&___fk_head_f[4], ___FAL);
+     ___fk_head_f[6] = ___ctx_f[2];
+     ___GC_WRITE_BARRIER(___ps, ___node, &___node_p[3], ___fk);
+     ___WORD_STORE_RELAXED(&___node_p[3], ___fk);
+     ___SCMOBJ ___old_ib = ___tw_f[7];
+     ___GC_WRITE_BARRIER(___ps, ___cell, &___CDR(___cell), ___old_ib);
+     ___CDR(___cell) = ___old_ib;
+     ___GC_WRITE_BARRIER(___ps, ___tw, &___tw_f[7], ___cell);
+     ___WORD_STORE_RELAXED(&___tw_f[7], ___cell);
+     ___WORD ___wdl = ___INT(___tw_f[8]);
+     if (___wdl == 0 || (___wdl > 0 && ___dl_us < ___wdl)) ___tw_f[8] = ___FIX(-1);
+     ___atomic_word_store(___ilock_p, ___FIX(0), 2);
+     /* Tighten per-shard next_dl_us (SEQ_CST), bump publish epoch, and tighten global min. */
+     ___VOLATILE ___WORD *___ndl_p = ___CAST(___VOLATILE ___WORD*, ___BODY_AS(___tw_f[10], ___tVECTOR));
+     for (;;) {
+       ___WORD ___cur_d = ___INT(___atomic_word_load(___ndl_p, 0));
+       if (___cur_d != 0 && ___cur_d <= ___dl_us) break;
+       if (___atomic_word_cas(___ndl_p, ___FIX(___cur_d), ___FIX(___dl_us), 4) == ___FIX(___cur_d)) break;
+     }
+     if (fiber_timer_tighten_global_min(___pp0, (uint64_t)___dl_us) && ___INT(___ARG3) < 2000) {
+       fiber_parker_wake_one_uncond_ptr(___pp0);
+     }
+     if (___t0 > ___h0 + (___from_lifo ? 0 : 1)) {
+       ___VOLATILE ___WORD *___srch_p = ___CAST(___VOLATILE ___WORD*, ___BODY_AS(___sch0[9], ___tVECTOR));
+       if (___sch0[18] != ___FAL) {
+         if (___INT(___atomic_word_load(___srch_p, 4)) == 0) fiber_parker_wake_sleeper_only(___pp0);
+       } else {
+         fiber_parker_wake_one_ptr(___pp0, ___srch_p);
+       }
+     }
+     ___WORD *___lf = ___BODY_AS(___next_fk, ___tSTRUCTURE);
+     ___ctx_f[8] = ___FIX(___ticks0 + 1);
+     if (___from_lifo) {
+       if (___EXPECT_FALSE(___satb)) {
+         ___GC_WRITE_BARRIER(___ps, ___ARG1, &___ctx_f[6], ___FAL);
+         ___GC_WRITE_BARRIER(___ps, ___ARG1, &___ctx_f[15], ___FAL);
+       }
+       ___WORD_STORE_RELAXED(&___ctx_f[6], ___FAL);
+       ___WORD_STORE_RELAXED(&___ctx_f[15], ___FAL);
+       ___ctx_f[7] = ___FIX((___str0 < 8) ? (___str0 + 1) : 1);
+     } else {
+       ___ctx_f[7] = ___FIX(0);
+     }
+     FIBER_FK_SWAP_POOL_AND_TRY_ONESHOT_RETURN(___ps, ___ARG1, ___ctx_f, ___next_fk, ___lf, ___saved_pnxt, ___saved_plen - 1);
+     if (___from_lifo) {
+       ___GC_WRITE_BARRIER(___ps, ___ARG1, &___ctx_f[6], ___next_fk);
+       ___WORD_STORE_RELAXED(&___ctx_f[6], ___next_fk);
+       ___RESULT = ___FIX(1);
+     } else {
+       ___GC_WRITE_BARRIER(___ps, ___ARG1, &___ctx_f[16], ___next_fk);
+       ___WORD_STORE_RELAXED(&___ctx_f[16], ___next_fk);
+       ___RESULT = ___FIX(7);
+     }
+    } while (0);"
+    ctx raw-k rem-us cell)
+   5))
+
+(define (%sleep-park-prealloc-publish! ctx raw-k cell)
+  (let* ((sched (%wctx-sched ctx))
+         (node (car cell))
+         (dl-us (vector-ref node 0))
+         (rem0 (fx- dl-us (%timer-now-us)))
+         (tc (%get-tc))
+         (fk (%alloc-fk! ctx raw-k tc #!void)))
+    (%nursery-flush! ctx)
+    (if tc (%set-tc! #f))
+    (vector-set! node 3 fk)
+    (%timer-enqueue-cell! sched (vector-ref node 4) dl-us (if (fx<= rem0 0) 0 rem0) cell)))
+
+(define (%sleep-park-prealloc-on-sched! ctx raw-k cell)
+  (%sleep-park-prealloc-publish! ctx raw-k cell)
+  (%sched-switch-next! ctx))
+
+(define (%sleep-park-prealloc-with-picked-on-sched! ctx raw-k cell)
+  (let ((picked (%wctx-picked-n ctx)))
+    (%wctx-picked-n-set! ctx #f)
+    (%sleep-park-prealloc-publish! ctx raw-k cell)
+    (%worker-run-task ctx picked #f)))
+
+(define (%sleep-park-run-picked! ctx)
+  (let ((t (%wctx-picked-n ctx)))
+    (%wctx-picked-n-set! ctx #f)
+    (%worker-run-task ctx t #f)))
+
+(define (%sleep-park-fast-cont! raw-k ctx rem-us cell)
+  (let ((rc (%sleep-park-and-pop-c! ctx raw-k rem-us cell)))
+    (cond
+      ((fx= rc 5)
+       (##continuation-graft-no-winding
+        (%wctx-sched-k ctx) %sleep-park-prealloc-on-sched! ctx raw-k cell))
+      ((fx= rc 6)
+       (##continuation-graft-no-winding
+        (%wctx-sched-k ctx) %sleep-park-prealloc-with-picked-on-sched! ctx raw-k cell))
+      ((fx= rc 7)
+       (##continuation-graft-no-winding
+        (%wctx-sched-k ctx) %sleep-park-run-picked! ctx))
+      (else
+       (##continuation-graft-no-winding
+        (%wctx-sched-k ctx) %sched-switch-next! ctx)))))
+
 (define (%sleep-park-on-sched! ctx raw-k seconds)
   (let* ((sched (%wctx-sched ctx))
          (tc (%get-tc))
@@ -656,7 +976,19 @@
        (if (%worker-ctx? ctx) (fiber-yield) (thread-yield!))
        #!void)
       ((%worker-ctx? ctx)
-       (##continuation-capture %sleep-park-cont! seconds)
+       (let* ((sched (%wctx-sched ctx))
+              (s (if (or (fixnum? seconds) (flonum? seconds)) seconds (exact->inexact seconds)))
+              (rem-us (%timer-rel-us-c s)))
+         (if (fx<= rem-us 0)
+             (fiber-yield)
+             (let* ((dl-us (fx+ (%timer-now-us) rem-us))
+                    (tw (%sched-ensure-timer-shard! sched (%wctx-wid ctx))))
+               (if (and (not (%get-tc))
+                        (not (%tw-thread tw)))
+                   (let* ((node (vector dl-us 'sleep 0 #f tw))
+                          (cell (cons node '())))
+                     (##continuation-capture %sleep-park-fast-cont! ctx rem-us cell))
+                   (##continuation-capture %sleep-park-cont! seconds)))))
        #!void)
       (else
        (thread-sleep! seconds)

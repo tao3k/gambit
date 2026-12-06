@@ -580,3 +580,86 @@
 
 (define (%sched-release-search! sched)
   (%fxatom-sub-seq! (%sched-searching sched) 1))
+
+;; Pure-C epoch-guarded global timer minimum deadline & unified tick-gate
+;; predicate shared by yield, channel, I/O, sleep, and nursery fast paths.
+(macro-if-c-compiled
+ (c-declare "
+#define FIBER_TIMER_DL_MASK 0x0000FFFFFFFFFFFFULL
+
+static inline int fiber_timer_tighten_global_min(fiber_os_parker_t *p, uint64_t dl_us) {
+  if (!p || dl_us == 0ULL) return 0;
+  if (dl_us > FIBER_TIMER_DL_MASK) dl_us = FIBER_TIMER_DL_MASK;
+  uint64_t cur = __atomic_load_n(&p->timer_state, __ATOMIC_SEQ_CST);
+  for (;;) {
+    uint64_t cur_ep = cur >> 48;
+    uint64_t cur_dl = cur & FIBER_TIMER_DL_MASK;
+    uint64_t next_ep = (cur_ep + 1ULL) & 0xFFFFULL;
+    int tighten = (cur_dl == 0ULL || dl_us < cur_dl);
+    uint64_t next_dl = tighten ? dl_us : cur_dl;
+    uint64_t desired = (next_ep << 48) | next_dl;
+    if (__atomic_compare_exchange_n(&p->timer_state, &cur, desired, 0,
+                                    __ATOMIC_SEQ_CST, __ATOMIC_SEQ_CST)) {
+      return tighten;
+    }
+  }
+}
+
+static inline void fiber_timer_republish_global_min(fiber_os_parker_t *p,
+                                                    uint64_t old_state,
+                                                    uint64_t new_min) {
+  if (!p || (old_state & FIBER_TIMER_DL_MASK) == 0ULL) return;
+  if (new_min > FIBER_TIMER_DL_MASK) new_min = FIBER_TIMER_DL_MASK;
+  uint64_t expected = old_state;
+  uint64_t desired = (old_state & ~FIBER_TIMER_DL_MASK) | new_min;
+  if (__atomic_compare_exchange_n(&p->timer_state, &expected, desired, 0,
+                                  __ATOMIC_SEQ_CST, __ATOMIC_SEQ_CST) &&
+      new_min != 0ULL) {
+    uint64_t now = fiber_monotonic_us();
+    if (new_min <= now || (new_min - now) < 2000ULL) {
+      fiber_parker_wake_sleeper_only(p);
+    }
+  }
+}
+
+static inline int fiber_tick_needs_sched(___WORD *ctx_f, ___WORD *sch_f,
+                                         ___WORD ticks, int check_batch) {
+  if ((ticks & 15) == 15) {
+    if (check_batch && ___INT(ctx_f[14]) > 0) return 1;
+    if (___INT(ctx_f[2]) == 0 && sch_f[20] != ___FAL &&
+        ___INT(___atomic_word_load(___CAST(___VOLATILE ___WORD*, ___BODY_AS(sch_f[28], ___tVECTOR)), 0)) != 0) {
+      return 1;
+    }
+    fiber_os_parker_t *pp = (sch_f[11] != ___FAL)
+      ? (fiber_os_parker_t *)(uintptr_t)(___CAST(___U64*, ___BODY_AS(sch_f[11], ___tU64VECTOR)))[0]
+      : NULL;
+    if (sch_f[14] != ___FAL) {
+      if (!pp) return 1;
+      uint64_t mdl = __atomic_load_n(&pp->timer_state, __ATOMIC_RELAXED) & FIBER_TIMER_DL_MASK;
+      if (mdl != 0ULL && mdl <= fiber_monotonic_us()) return 1;
+    }
+    if ((ticks & 63) == 63 && sch_f[18] != ___FAL) {
+      if (!pp) return 1;
+      int ns = __atomic_load_n(&pp->io_num_shards, __ATOMIC_ACQUIRE);
+      if (ns > 0) {
+        int si = (ns <= 1) ? 0 : (int)((unsigned int)___INT(ctx_f[2]) % (unsigned int)ns);
+        int *ap = pp->io_armed_arr[si];
+        uint32_t *sp = pp->io_sleeping_arr[si];
+        uint32_t *np = pp->io_nowait_arr[si];
+        if (ap && sp && np &&
+            __atomic_load_n(ap, __ATOMIC_RELAXED) > 0 &&
+            __atomic_load_n(sp, __ATOMIC_RELAXED) == 0u &&
+            __atomic_load_n(np, __ATOMIC_RELAXED) == 0u) {
+          return 1;
+        }
+      }
+    }
+  }
+  if ((ticks & 31) == 31) {
+    ___VOLATILE ___WORD *gp = ___CAST(___VOLATILE ___WORD*, ___BODY_AS(sch_f[4], ___tVECTOR));
+    if (___INT(___atomic_word_load(gp, 0)) > 0) return 1;
+  }
+  return 0;
+}
+")
+ #!void)
