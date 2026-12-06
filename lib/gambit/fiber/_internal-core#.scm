@@ -22,6 +22,7 @@
   %parker-begin-wait!
   %parker-abort-wait!
   %parker-finish-wait!
+  %parker-tier0-waiters?
   %set-carrier-qos!
   %os-sched-yield!
   %make-fxatom

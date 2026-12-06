@@ -166,8 +166,11 @@
      if (___avail <= 0) {
        ___RESULT = ___FAL;
      } else {
+       ___WORD ___wid = ___INT(___ctx_f[2]);
+       ___WORD ___pc  = ___INT(___BODY_AS(___ctx_f[1], ___tSTRUCTURE)[12]);
+       ___WORD ___cap = (___wid >= ___pc) ? 8 : 16;
        ___WORD ___n = (___avail <= 12) ? 1 : ((___avail + 1) >> 1);
-       if (___n > 16) ___n = 16;
+       if (___n > ___cap) ___n = ___cap;
        ___WORD ___lt = ___INT(___atomic_word_load(___ltail_p, 0));
        ___WORD ___lh = ___INT(___atomic_word_load(___lhead_p, 1));
        ___WORD ___lroom = 4096 - (___lt - ___lh);
