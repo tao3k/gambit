@@ -2325,4 +2325,98 @@ ___CONC_ALWAYS_INLINE int ___conc_rest_tail3_fast_eligible(
   return ((((uint64_t)i | (uint64_t)np) <= mask)) ? 1 : 0;
 }
 
+/* ---------------------------------------------------------------------------
+ * 25. Source-Aware Mark Forwarding Write-Intent Prefetch, Exact Cache-Line
+ *     Crossing Arena Store Prefetch, Hot-First Census Header Classifier, &
+ *     Exclusive Bitmap Write-Intent Policy
+ *     Shared by copy-reservations.inc, copy-planning.inc, and direct-include
+ *     CBMC PSO verification models.
+ * --------------------------------------------------------------------------- */
+
+/* Returns 1 iff `hdr_addr` lies inside the worker's currently cached
+ * evacuating from-space msection half `[census_lo, census_lo + half_bytes)`
+ * (mod 2^64 unsigned difference, with non-zero base and span). Only such
+ * headers are eligible for write-intent forwarding prefetch (`pstl1keep`),
+ * preventing MESI S->M steals on shared permanent or read-only mature lines. */
+___CONC_ALWAYS_INLINE int ___conc_mark_prefetch_write_intent(
+    uint64_t hdr_addr,
+    uint64_t census_lo,
+    uint64_t half_bytes)
+{
+  return (census_lo != UINT64_C(0) &&
+          half_bytes != UINT64_C(0) &&
+          (hdr_addr - census_lo) < half_bytes)
+           ? 1
+           : 0;
+}
+
+/* Three-way source header prefetch classifier for batched GC marking:
+ *   0 = skip (null header or non-evacuating mature-skip region hit)
+ *   1 = read-only prefetch (`pldl1keep`, useful outside cached evac section)
+ *   2 = write-intent prefetch (`pstl1keep`, useful inside cached evac section)
+ * Mature-skip filtering strictly dominates write-intent promotion. */
+___CONC_ALWAYS_INLINE unsigned int ___conc_mark_dual_prefetch_kind(
+    uint64_t hdr_addr,
+    uint64_t mskip_lo,
+    uint64_t census_lo,
+    uint64_t half_bytes)
+{
+  if (hdr_addr == UINT64_C(0) ||
+      !___conc_mark_prefetch_useful(hdr_addr, mskip_lo, half_bytes))
+    return 0u;
+  return ___conc_mark_prefetch_write_intent(hdr_addr, census_lo, half_bytes)
+           ? 2u
+           : 1u;
+}
+
+/* Exact cache-line-crossing guard for variable-sized bump-allocated GC copy
+ * destinations. Returns 1 iff advancing from `prev_addr` to `next_addr`
+ * crosses a `2^line_shift`-byte boundary (`line_shift` in `[4, 12]`) and
+ * `next_addr + lead_bytes <= limit_addr` without 64-bit wraparound. */
+___CONC_ALWAYS_INLINE int ___conc_gc_arena_store_prefetch_valid(
+    uint64_t prev_addr,
+    uint64_t next_addr,
+    uint64_t limit_addr,
+    uint64_t lead_bytes,
+    unsigned int line_shift)
+{
+  if (line_shift < 4u || line_shift > 12u)
+    return 0;
+  if (next_addr <= prev_addr)
+    return 0;
+  if ((prev_addr >> line_shift) == (next_addr >> line_shift))
+    return 0;
+  if (lead_bytes > limit_addr)
+    return 0;
+  return (next_addr <= limit_addr - lead_bytes) ? 1 : 0;
+}
+
+/* Hot-first header-type classifier for census traversal:
+ *   0 = movable0 (common fast path, evaluated first)
+ *   1 = permanent object (skip)
+ *   2 = still object (cold outline)
+ *   3 = unexpected / failure tag */
+___CONC_ALWAYS_INLINE unsigned int ___conc_census_header_type_action(
+    unsigned int hd_typ,
+    unsigned int movable0_tag,
+    unsigned int perm_tag,
+    unsigned int still_tag)
+{
+  if (hd_typ == movable0_tag)
+    return 0u;
+  if (hd_typ == perm_tag)
+    return 1u;
+  if (hd_typ == still_tag)
+    return 2u;
+  return 3u;
+}
+
+/* Returns write-intent prefetch polarity (1 = `pstl1keep`) iff the census
+ * occupancy bitmap is owned exclusively by the traversing worker; returns
+ * read-only (0 = `pldl1keep`) otherwise. */
+___CONC_ALWAYS_INLINE int ___conc_census_bitmap_prefetch_rw(int is_exclusive)
+{
+  return (is_exclusive != 0) ? 1 : 0;
+}
+
 #endif /* ___CONC_PRIMITIVES_H */

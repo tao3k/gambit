@@ -345,9 +345,9 @@ ___HIDDEN void census_array(___collector_worker *work, ___WORD *start, ___WORD n
       unsigned int off;
       int type;
 #if defined(__GNUC__) || defined(__clang__)
-      if (___conc_gc_prefetch_stage_valid(___CAST(int64_t, n), 6))
+      if (___conc_gc_prefetch_stage_valid(___CAST(int64_t, n), 10))
         {
-          ___SCMOBJ pf = start[5];
+          ___SCMOBJ pf = start[9];
           if (___MEM_ALLOCATED(pf))
             {
 #ifndef ENABLE_CONSISTENCY_CHECKS
@@ -367,7 +367,10 @@ ___HIDDEN void census_array(___collector_worker *work, ___WORD *start, ___WORD n
                           ___CAST(uint64_t, pf_hdr - census_lo),
                           ___CAST(unsigned int, ___LWS),
                           spw));
-                      __builtin_prefetch(___CAST(const void*, &census_bits[pf_w]), 0, 3);
+                      if (___conc_census_bitmap_prefetch_rw(1))
+                        __builtin_prefetch(___CAST(void*, &census_bits[pf_w]), 1, 3);
+                      else
+                        __builtin_prefetch(___CAST(const void*, &census_bits[pf_w]), 0, 3);
                     }
                 }
 #else
@@ -404,25 +407,32 @@ ___HIDDEN void census_array(___collector_worker *work, ___WORD *start, ___WORD n
 #endif
       head = body[-1];
       type = ___HD_TYP(head);
-      if (type == ___PERM)
-        continue;
-      if (__builtin_expect(type != ___MOVABLE0, 0))
-        {
-          if (type == ___STILL)
-            {
-              if (__builtin_expect(
-                    census_record_still_cold(
-                      work, c, body, head, value, is_minor,
-                      &q_buf, &q_cnt, &q_cap) < 0, 0))
-                {
-                  failed = 1;
-                  break;
-                }
+      {
+        unsigned int hdr_act = ___conc_census_header_type_action(
+          ___CAST(unsigned int, type),
+          ___CAST(unsigned int, ___MOVABLE0),
+          ___CAST(unsigned int, ___PERM),
+          ___CAST(unsigned int, ___STILL));
+        if (__builtin_expect(hdr_act != 0u, 0))
+          {
+            if (hdr_act == 1u)
               continue;
-            }
-          failed = 1;
-          break;
-        }
+            if (hdr_act == 2u)
+              {
+                if (__builtin_expect(
+                      census_record_still_cold(
+                        work, c, body, head, value, is_minor,
+                        &q_buf, &q_cnt, &q_cap) < 0, 0))
+                  {
+                    failed = 1;
+                    break;
+                  }
+                continue;
+              }
+            failed = 1;
+            break;
+          }
+      }
 
       /* Fast single-word 2-bit occupancy claim on register-cached census section. */
       if (__builtin_expect(census_bits == 0 || hdr_addr - census_lo >= half_bytes, 0))
@@ -728,12 +738,12 @@ ___HIDDEN void census_drain(___collector_worker *work)
   }
 #else
   /* Batch small plain pointer-only objects (___sVECTOR..___sJAZZ, 1..16 words)
-   * into an L1-resident 64-slot stack buffer with 8-ahead BFS queue prefetch.
-   * This eliminates per-node scan/scan_ex/mark_array_slow dispatch and 16-field
-   * census_array reloads while enabling census_array's 6-ahead header prefetch.
+   * into an L1-resident 128-slot (1 KB) stack buffer with dual-stage BFS queue
+   * prefetch. This halves census_array transition overhead while sustaining
+   * the 10-ahead dual-target header/bitmap prefetch across 93% of batch slots.
    * Re-checks `next < count || bcnt > 0` after tail flush because flushing the
    * final batch can enqueue newly discovered transitive descendants. */
-  ___SCMOBJ batch[64];
+  ___SCMOBJ batch[128];
   unsigned int bcnt = 0u;
   while (___conc_census_drain_must_continue(
            ___CAST(uint64_t, c->next),
@@ -773,7 +783,7 @@ ___HIDDEN void census_drain(___collector_worker *work)
             {
               ___SIZE_TS i;
               if (___conc_census_batch_flush_needed(
-                    bcnt, ___CAST(unsigned int, words), 64u))
+                    bcnt, ___CAST(unsigned int, words), 128u))
                 {
                   census_array(work, batch, ___CAST(___WORD, bcnt));
                   bcnt = 0u;

@@ -924,11 +924,47 @@ ___HIDDEN void mark_array_slow
       --n;
       ___WORD *cell = start++;
 #if defined(__GNUC__) || defined(__clang__)
-      if (n >= 4)
+      if (n >= 8)
+        {
+          ___WORD pf_obj = start[7];
+          if (___MEM_ALLOCATED(pf_obj))
+            {
+              ___UWORD pf_hdr = ___CAST(___UWORD, ___BODY0(pf_obj) - 1);
+              if (___conc_mark_prefetch_useful(
+                    ___CAST(uint64_t, pf_hdr),
+                    ___CAST(uint64_t, mskip_lo),
+                    ___CAST(uint64_t, half_bytes)))
+                {
+                  if (___conc_mark_prefetch_write_intent(
+                        ___CAST(uint64_t, pf_hdr),
+                        ___CAST(uint64_t, census_lo),
+                        ___CAST(uint64_t, half_bytes)))
+                    __builtin_prefetch(___CAST(void*, pf_hdr), 1, 3);
+                  else
+                    __builtin_prefetch(___CAST(const void*, pf_hdr), 0, 3);
+                }
+            }
+        }
+      else if (n >= 4)
         {
           ___WORD pf_obj = start[3];
           if (___MEM_ALLOCATED(pf_obj))
-            __builtin_prefetch(___BODY0(pf_obj) - 1, 0, 3);
+            {
+              ___UWORD pf_hdr = ___CAST(___UWORD, ___BODY0(pf_obj) - 1);
+              if (___conc_mark_prefetch_useful(
+                    ___CAST(uint64_t, pf_hdr),
+                    ___CAST(uint64_t, mskip_lo),
+                    ___CAST(uint64_t, half_bytes)))
+                {
+                  if (___conc_mark_prefetch_write_intent(
+                        ___CAST(uint64_t, pf_hdr),
+                        ___CAST(uint64_t, census_lo),
+                        ___CAST(uint64_t, half_bytes)))
+                    __builtin_prefetch(___CAST(void*, pf_hdr), 1, 3);
+                  else
+                    __builtin_prefetch(___CAST(const void*, pf_hdr), 0, 3);
+                }
+            }
         }
       else if (n >= 2)
         {
@@ -1023,6 +1059,15 @@ ___HIDDEN void mark_array_slow
                             alloc = dst + tail; \
                           } \
                       } \
+                      if (__builtin_expect( \
+                            ___conc_gc_arena_store_prefetch_valid( \
+                              ___CAST(uint64_t, ___CAST(___UWORD, copy_header)), \
+                              ___CAST(uint64_t, ___CAST(___UWORD, alloc)), \
+                              ___CAST(uint64_t, ___CAST(___UWORD, afs.limit)), \
+                              UINT64_C(256), \
+                              7u), 0)) \
+                        __builtin_prefetch( \
+                          ___CAST(void*, ___CAST(char*, alloc) + 256), 1, 3); \
                       { \
                         ___SIZE_TS coff = copy_header - afs.sec_base; \
                         unsigned int card = ___CAST(unsigned int, coff >> ___GC_CARD_SHIFT_WORDS); \
@@ -1418,18 +1463,22 @@ ___HIDDEN void mark_cells_slow
     {
       ___WORD *cell = *cells++;
 #if defined(__GNUC__) || defined(__clang__)
+      if (___conc_gc_prefetch_stage_valid(___CAST(int64_t, n), 12))
+        __builtin_prefetch(cells[11], 0, 3);
       if (___conc_gc_prefetch_stage_valid(___CAST(int64_t, n), 8))
-        __builtin_prefetch(cells[7], 0, 3);
-      if (___conc_gc_prefetch_stage_valid(___CAST(int64_t, n), 5))
         {
-          ___WORD pf_obj = *cells[4];
+          ___WORD pf_obj = *cells[7];
           if (___MEM_ALLOCATED(pf_obj))
             {
               ___UWORD pf_hdr = ___CAST(___UWORD, ___BODY0(pf_obj) - 1);
-              if (___conc_mark_prefetch_useful(
-                    ___CAST(uint64_t, pf_hdr),
-                    ___CAST(uint64_t, mskip_lo),
-                    ___CAST(uint64_t, half_bytes)))
+              unsigned int pf_kind = ___conc_mark_dual_prefetch_kind(
+                ___CAST(uint64_t, pf_hdr),
+                ___CAST(uint64_t, mskip_lo),
+                ___CAST(uint64_t, census_lo),
+                ___CAST(uint64_t, half_bytes));
+              if (pf_kind == 2u)
+                __builtin_prefetch(___CAST(void*, pf_hdr), 1, 3);
+              else if (pf_kind == 1u)
                 __builtin_prefetch(___CAST(const void*, pf_hdr), 0, 3);
             }
         }

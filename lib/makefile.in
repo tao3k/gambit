@@ -229,7 +229,15 @@ IO_SOURCES = _io/exceptions-env.scm \
   _io/tty-process-net/udp-ports.scm \
   _io/dir-event-open.scm \
   _io/writer.scm \
-  _io/reader.scm
+  _io/reader.scm \
+  _io/reader/readenv-and-datum-core.scm \
+  _io/reader/lists-vectors-and-escapes.scm \
+  _io/reader/strings-symbols-and-sharp-basic.scm \
+  _io/reader/sharp-numeric-labels-and-six-entry.scm \
+  _io/reader/six-tokens-and-expr-parser.scm \
+  _io/reader/six-stmt-and-compound-parser.scm \
+  _io/reader/six-lexer-and-entry.scm \
+  _io/reader/readtable-setup.scm
 EVAL_SOURCES = _eval/code-source.scm \
   _eval/cte.scm \
   _eval/utilities.scm \
