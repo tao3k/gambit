@@ -404,33 +404,41 @@
   (macro-if-c-compiled
    (##c-code
     "int ___fd = ___INT(___ARG2);
-     int ___seen = -1;
+     int ___seen = -1, ___ready = 1;
+     fiber_io_fd_state_t *___st = NULL;
      if (___ARG1 != ___FAL) {
        fiber_io_reactor_t *___r = (fiber_io_reactor_t *)(uintptr_t)(___CAST(___U64*, ___BODY_AS(___ARG1, ___tU64VECTOR)))[0];
-       fiber_io_fd_state_t *___st = fiber_io_fd_state_get(___r, ___fd, 0);
-       if (___st) ___seen = fiber_io_st_gen_acq(___st, 0);
+       ___st = fiber_io_fd_state_get(___r, ___fd, 0);
+       if (___st) ___ready = fiber_io_st_peek_ready_acq(___st, 0, &___seen);
      }
-     ___U8 *___base = ___CAST(___U8*, ___BODY_AS(___ARG3, ___tU8VECTOR));
-     int ___pos = ___INT(___ARG4);
-     int ___end = ___INT(___ARG5);
      int ___tot = 0;
      int ___rc = 0;
-     while (___pos < ___end) {
-       ssize_t ___n;
-       do {
-         ___n = read(___fd, ___base + ___pos, (size_t)(___end - ___pos));
-       } while (___n < 0 && errno == EINTR);
-       if (___n > 0) {
-         ___pos += (int)___n;
-         ___tot += (int)___n;
-       } else if (___n == 0) {
-         break;
-       } else if (errno == EAGAIN || errno == EWOULDBLOCK) {
-         if (___tot == 0) ___rc = -1;
-         break;
-       } else {
-         if (___tot == 0) ___rc = -2 - errno;
-         break;
+     if (!___ready) {
+       ___rc = -1;
+     } else {
+       ___U8 *___base = ___CAST(___U8*, ___BODY_AS(___ARG3, ___tU8VECTOR));
+       int ___pos = ___INT(___ARG4);
+       int ___end = ___INT(___ARG5);
+       while (___pos < ___end) {
+         if (___tot > 0 && ___st && !fiber_io_st_peek_ready_acq(___st, 0, &___seen)) break;
+         ssize_t ___n;
+         do {
+           ___n = read(___fd, ___base + ___pos, (size_t)(___end - ___pos));
+         } while (___n < 0 && errno == EINTR);
+         if (___n > 0) {
+           if (___st && ___seen >= 0) fiber_io_st_consume_read(___st, ___seen, ___n);
+           ___pos += (int)___n;
+           ___tot += (int)___n;
+         } else if (___n == 0) {
+           break;
+         } else if (errno == EAGAIN || errno == EWOULDBLOCK) {
+           if (___st && ___seen >= 0) fiber_io_st_clear_ready_at(___st, 0, ___seen);
+           if (___tot == 0) ___rc = -1;
+           break;
+         } else {
+           if (___tot == 0) ___rc = -2 - errno;
+           break;
+         }
        }
      }
      if (___tot == 0 && ___rc == -1) {
@@ -448,40 +456,47 @@
   (macro-if-c-compiled
    (##c-code
     "int ___fd = ___INT(___ARG2);
-     int ___seen = -1;
+     int ___seen = -1, ___ready = 1;
+     fiber_io_fd_state_t *___st = NULL;
      if (___ARG1 != ___FAL) {
        fiber_io_reactor_t *___r = (fiber_io_reactor_t *)(uintptr_t)(___CAST(___U64*, ___BODY_AS(___ARG1, ___tU64VECTOR)))[0];
-       fiber_io_fd_state_t *___st = fiber_io_fd_state_get(___r, ___fd, 0);
-       if (___st) ___seen = fiber_io_st_gen_acq(___st, 1);
+       ___st = fiber_io_fd_state_get(___r, ___fd, 0);
+       if (___st) ___ready = fiber_io_st_peek_ready_acq(___st, 1, &___seen);
      }
-     const ___U8 *___base = ___CAST(const ___U8*, ___BODY_AS(___ARG3, ___tU8VECTOR));
-     int ___pos = ___INT(___ARG4);
-     int ___end = ___INT(___ARG5);
      int ___tot = 0;
      int ___rc = 0;
-     while (___pos < ___end) {
-       ssize_t ___n;
-       do {
+     if (!___ready) {
+       ___rc = -1;
+     } else {
+       const ___U8 *___base = ___CAST(const ___U8*, ___BODY_AS(___ARG3, ___tU8VECTOR));
+       int ___pos = ___INT(___ARG4);
+       int ___end = ___INT(___ARG5);
+       while (___pos < ___end) {
+         if (___tot > 0 && ___st && !fiber_io_st_peek_ready_acq(___st, 1, &___seen)) break;
+         ssize_t ___n;
+         do {
 #if defined(MSG_NOSIGNAL) && !defined(SO_NOSIGPIPE)
-         ___n = send(___fd, ___base + ___pos, (size_t)(___end - ___pos), MSG_NOSIGNAL);
-         if (___n < 0 && errno == ENOTSOCK) {
-           ___n = write(___fd, ___base + ___pos, (size_t)(___end - ___pos));
-         }
+           ___n = send(___fd, ___base + ___pos, (size_t)(___end - ___pos), MSG_NOSIGNAL);
+           if (___n < 0 && errno == ENOTSOCK) {
+             ___n = write(___fd, ___base + ___pos, (size_t)(___end - ___pos));
+           }
 #else
-         ___n = write(___fd, ___base + ___pos, (size_t)(___end - ___pos));
+           ___n = write(___fd, ___base + ___pos, (size_t)(___end - ___pos));
 #endif
-       } while (___n < 0 && errno == EINTR);
-       if (___n > 0) {
-         ___pos += (int)___n;
-         ___tot += (int)___n;
-       } else if (___n == 0) {
-         break;
-       } else if (errno == EAGAIN || errno == EWOULDBLOCK) {
-         if (___tot == 0) ___rc = -1;
-         break;
-       } else {
-         if (___tot == 0) ___rc = -2 - errno;
-         break;
+         } while (___n < 0 && errno == EINTR);
+         if (___n > 0) {
+           ___pos += (int)___n;
+           ___tot += (int)___n;
+         } else if (___n == 0) {
+           break;
+         } else if (errno == EAGAIN || errno == EWOULDBLOCK) {
+           if (___st && ___seen >= 0) fiber_io_st_clear_ready_at(___st, 1, ___seen);
+           if (___tot == 0) ___rc = -1;
+           break;
+         } else {
+           if (___tot == 0) ___rc = -2 - errno;
+           break;
+         }
        }
      }
      if (___tot == 0 && ___rc == -1) {
@@ -578,7 +593,9 @@
       }
      if (!___done) {
        while (___rlen > 0) {
-         if (___dst) ___seen = fiber_io_st_gen_acq(___dst, 1);
+         if (___dst && !fiber_io_st_peek_ready_acq(___dst, 1, &___seen)) {
+           ___rc = -2; break;
+         }
          ssize_t ___wn;
          do {
 #if defined(MSG_NOSIGNAL) && !defined(SO_NOSIGPIPE)
@@ -597,6 +614,7 @@
          } else if (___wn == 0) {
            ___rc = -10000; break;
          } else if (errno == EAGAIN || errno == EWOULDBLOCK) {
+           if (___dst && ___seen >= 0) fiber_io_st_clear_ready_at(___dst, 1, ___seen);
            ___rc = -2; break;
          } else {
            ___rc = -10000 - errno; break;
@@ -859,7 +877,25 @@ static int fiber_io_bidir_step_c(fiber_io_reactor_t *r, int fda, int fdb,
       if (ba_rlen == 0) ba_rpos = 0;
     }
     if (ab_done == 2 && ba_done == 2) { rc = 0; goto out; }
-    if (!progress) {
+    if (progress) {
+      /* If the opposite direction made progress, opportunistically re-check a
+       * stalled direction's readiness bit (1 atomic load, 0 syscalls) so full-duplex
+       * pipelining resumes immediately without leaving C or parking. */
+      if (ab_skip && ab_done == 0) {
+        fiber_io_fd_state_t *wst = ab_wwr ? stb : sta;
+        int ns = -1;
+        if (wst && ((__atomic_load_n(&wst->armed, __ATOMIC_ACQUIRE) & (ab_wwr ? 2u : 1u)) != 0u) &&
+            fiber_io_st_peek_ready_acq(wst, ab_wwr, &ns)) { ab_skip = 0; ab_wfd = -1; }
+      }
+      if (ba_skip && ba_done == 0) {
+        fiber_io_fd_state_t *wst = ba_wwr ? sta : stb;
+        int ns = -1;
+        if (wst && ((__atomic_load_n(&wst->armed, __ATOMIC_ACQUIRE) & (ba_wwr ? 2u : 1u)) != 0u) &&
+            fiber_io_st_peek_ready_acq(wst, ba_wwr, &ns)) { ba_skip = 0; ba_wfd = -1; }
+      }
+      continue;
+    }
+    {
       /* Every stalled direction already snapshotted gen_acq strictly before its
        * EAGAIN syscall: return immediately with zero redundant EAGAIN syscalls. */
       int ab_blk = (ab_done == 0 && ab_skip && ab_wfd >= 0);

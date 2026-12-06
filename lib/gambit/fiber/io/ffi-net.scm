@@ -34,9 +34,10 @@ static __attribute__((noinline)) int fiber_udp_recv_from_raw(
     fiber_io_reactor_t *r, int fd, uint8_t *buf, size_t len,
     int32_t *meta, int *seen_out) {
   int seen = -1;
-  if (r) {
-    fiber_io_fd_state_t *st = fiber_io_fd_state_get(r, fd, 0);
-    if (st) seen = fiber_io_st_gen_acq(st, 0);
+  fiber_io_fd_state_t *st = r ? fiber_io_fd_state_get(r, fd, 0) : NULL;
+  if (st && !fiber_io_st_peek_ready_acq(st, 0, &seen)) {
+    if (seen_out) *seen_out = seen;
+    return -1;
   }
   struct sockaddr_storage src;
   socklen_t slen = sizeof(src);
@@ -62,6 +63,7 @@ static __attribute__((noinline)) int fiber_udp_recv_from_raw(
     return (int)n;
   }
   if (errno == EAGAIN || errno == EWOULDBLOCK) {
+    if (st && seen >= 0) fiber_io_st_clear_ready_at(st, 0, seen);
     if (seen_out) *seen_out = seen;
     return -1;
   }
@@ -483,20 +485,12 @@ static __attribute__((noinline)) int fiber_udp_recv_from_raw(
    (##c-code
     "int ___fd = ___INT(___ARG2);
      int ___seen = -1;
+     fiber_io_fd_state_t *___st = NULL;
      if (___ARG1 != ___FAL) {
        fiber_io_reactor_t *___r = (fiber_io_reactor_t *)(uintptr_t)(___CAST(___U64*, ___BODY_AS(___ARG1, ___tU64VECTOR)))[0];
-       fiber_io_fd_state_t *___st = fiber_io_fd_state_get(___r, ___fd, 0);
-       if (___st) ___seen = fiber_io_st_gen_acq(___st, 0);
+       ___st = fiber_io_fd_state_get(___r, ___fd, 0);
      }
-     ___U8 *___buf = ___CAST(___U8*, ___BODY_AS(___ARG3, ___tU8VECTOR)) + ___INT(___ARG4);
-     size_t ___len = (size_t)(___INT(___ARG5) - ___INT(___ARG4));
-     ssize_t ___n;
-     do {
-       ___n = recv(___fd, ___buf, ___len, 0);
-     } while (___n < 0 && errno == EINTR);
-     if (___n >= 0) {
-       ___RESULT = ___FIX((int)___n);
-     } else if (errno == EAGAIN || errno == EWOULDBLOCK) {
+     if (___st && !fiber_io_st_peek_ready_acq(___st, 0, &___seen)) {
        ___WORD *___cf = ___BODY_AS(___ARG6, ___tSTRUCTURE);
        if (___EXPECT_FALSE(___ps->mem.satb_active_ != 0)) {
          ___GC_WRITE_BARRIER(___ps, ___ARG6, &___cf[16], ___FIX(___seen));
@@ -504,7 +498,25 @@ static __attribute__((noinline)) int fiber_udp_recv_from_raw(
        ___WORD_STORE_RELAXED(&___cf[16], ___FIX(___seen));
        ___RESULT = ___FIX(-1);
      } else {
-       ___RESULT = ___FIX(-2 - errno);
+       ___U8 *___buf = ___CAST(___U8*, ___BODY_AS(___ARG3, ___tU8VECTOR)) + ___INT(___ARG4);
+       size_t ___len = (size_t)(___INT(___ARG5) - ___INT(___ARG4));
+       ssize_t ___n;
+       do {
+         ___n = recv(___fd, ___buf, ___len, 0);
+       } while (___n < 0 && errno == EINTR);
+       if (___n >= 0) {
+         ___RESULT = ___FIX((int)___n);
+       } else if (errno == EAGAIN || errno == EWOULDBLOCK) {
+         if (___st && ___seen >= 0) fiber_io_st_clear_ready_at(___st, 0, ___seen);
+         ___WORD *___cf = ___BODY_AS(___ARG6, ___tSTRUCTURE);
+         if (___EXPECT_FALSE(___ps->mem.satb_active_ != 0)) {
+           ___GC_WRITE_BARRIER(___ps, ___ARG6, &___cf[16], ___FIX(___seen));
+         }
+         ___WORD_STORE_RELAXED(&___cf[16], ___FIX(___seen));
+         ___RESULT = ___FIX(-1);
+       } else {
+         ___RESULT = ___FIX(-2 - errno);
+       }
      }"
     pvec fd u8 start end ctx)
    -2))
@@ -514,40 +526,12 @@ static __attribute__((noinline)) int fiber_udp_recv_from_raw(
    (##c-code
     "int ___fd = ___INT(___ARG2);
      int ___seen = -1;
+     fiber_io_fd_state_t *___st = NULL;
      if (___ARG1 != ___FAL) {
        fiber_io_reactor_t *___r = (fiber_io_reactor_t *)(uintptr_t)(___CAST(___U64*, ___BODY_AS(___ARG1, ___tU64VECTOR)))[0];
-       fiber_io_fd_state_t *___st = fiber_io_fd_state_get(___r, ___fd, 0);
-       if (___st) ___seen = fiber_io_st_gen_acq(___st, 0);
+       ___st = fiber_io_fd_state_get(___r, ___fd, 0);
      }
-     ___U8 *___buf = ___CAST(___U8*, ___BODY_AS(___ARG3, ___tU8VECTOR)) + ___INT(___ARG4);
-     size_t ___len = (size_t)(___INT(___ARG5) - ___INT(___ARG4));
-     ___S32 *___meta = ___CAST(___S32*, ___BODY_AS(___ARG6, ___tS32VECTOR));
-     struct sockaddr_storage ___src;
-     socklen_t ___slen = sizeof(___src);
-     ssize_t ___n;
-     do {
-       ___n = recvfrom(___fd, ___buf, ___len, 0,
-                       (struct sockaddr *)&___src, &___slen);
-     } while (___n < 0 && errno == EINTR);
-     if (___n >= 0) {
-       if (___src.ss_family == AF_INET6) {
-         const struct sockaddr_in6 *___s6 = (const struct sockaddr_in6 *)&___src;
-         uint32_t ___w[4];
-         memcpy(___w, &___s6->sin6_addr, 16);
-         ___meta[0] = 6;
-         ___meta[1] = (___S32)ntohs(___s6->sin6_port);
-         ___meta[2] = (___S32)___w[0];
-         ___meta[3] = (___S32)___w[1];
-         ___meta[4] = (___S32)___w[2];
-         ___meta[5] = (___S32)___w[3];
-       } else {
-         const struct sockaddr_in *___s4 = (const struct sockaddr_in *)&___src;
-         ___meta[0] = 4;
-         ___meta[1] = (___S32)ntohs(___s4->sin_port);
-         ___meta[2] = (___S32)___s4->sin_addr.s_addr;
-       }
-       ___RESULT = ___FIX((int)___n);
-     } else if (errno == EAGAIN || errno == EWOULDBLOCK) {
+     if (___st && !fiber_io_st_peek_ready_acq(___st, 0, &___seen)) {
        ___WORD *___cf = ___BODY_AS(___ARG7, ___tSTRUCTURE);
        if (___EXPECT_FALSE(___ps->mem.satb_active_ != 0)) {
          ___GC_WRITE_BARRIER(___ps, ___ARG7, &___cf[16], ___FIX(___seen));
@@ -555,7 +539,45 @@ static __attribute__((noinline)) int fiber_udp_recv_from_raw(
        ___WORD_STORE_RELAXED(&___cf[16], ___FIX(___seen));
        ___RESULT = ___FIX(-1);
      } else {
-       ___RESULT = ___FIX(-2 - errno);
+       ___U8 *___buf = ___CAST(___U8*, ___BODY_AS(___ARG3, ___tU8VECTOR)) + ___INT(___ARG4);
+       size_t ___len = (size_t)(___INT(___ARG5) - ___INT(___ARG4));
+       ___S32 *___meta = ___CAST(___S32*, ___BODY_AS(___ARG6, ___tS32VECTOR));
+       struct sockaddr_storage ___src;
+       socklen_t ___slen = sizeof(___src);
+       ssize_t ___n;
+       do {
+         ___n = recvfrom(___fd, ___buf, ___len, 0,
+                         (struct sockaddr *)&___src, &___slen);
+       } while (___n < 0 && errno == EINTR);
+       if (___n >= 0) {
+         if (___src.ss_family == AF_INET6) {
+           const struct sockaddr_in6 *___s6 = (const struct sockaddr_in6 *)&___src;
+           uint32_t ___w[4];
+           memcpy(___w, &___s6->sin6_addr, 16);
+           ___meta[0] = 6;
+           ___meta[1] = (___S32)ntohs(___s6->sin6_port);
+           ___meta[2] = (___S32)___w[0];
+           ___meta[3] = (___S32)___w[1];
+           ___meta[4] = (___S32)___w[2];
+           ___meta[5] = (___S32)___w[3];
+         } else {
+           const struct sockaddr_in *___s4 = (const struct sockaddr_in *)&___src;
+           ___meta[0] = 4;
+           ___meta[1] = (___S32)ntohs(___s4->sin_port);
+           ___meta[2] = (___S32)___s4->sin_addr.s_addr;
+         }
+         ___RESULT = ___FIX((int)___n);
+       } else if (errno == EAGAIN || errno == EWOULDBLOCK) {
+         if (___st && ___seen >= 0) fiber_io_st_clear_ready_at(___st, 0, ___seen);
+         ___WORD *___cf = ___BODY_AS(___ARG7, ___tSTRUCTURE);
+         if (___EXPECT_FALSE(___ps->mem.satb_active_ != 0)) {
+           ___GC_WRITE_BARRIER(___ps, ___ARG7, &___cf[16], ___FIX(___seen));
+         }
+         ___WORD_STORE_RELAXED(&___cf[16], ___FIX(___seen));
+         ___RESULT = ___FIX(-1);
+       } else {
+         ___RESULT = ___FIX(-2 - errno);
+       }
      }"
     pvec fd u8 start end peer-meta ctx)
    -2))
