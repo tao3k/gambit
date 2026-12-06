@@ -116,27 +116,28 @@
         (%io-c-peek-gen-acq (%ior-ptr-vec ior) fd write?)
         -1)))
 
-;; Pre-arm persistent EV_CLEAR / EPOLLET (mask=3 for TCP, mask=1 for pipe read-end).
+;; Pre-arm persistent EV_CLEAR / EPOLLET (bits 0..1=r/w mask; bit 2=byte-stream credit-eligible).
 (define (%io-prearm-fd-mask! sched fd mask)
   (let* ((ior (%sched-ensure-io-reactor! sched))
-         (pvec (%ior-ptr-vec ior)))
+         (pvec (%ior-ptr-vec ior))
+         (eff-mask (fxand mask 3)))
     (%io-fd-lock! ior fd)
     (let* ((slot (%io-get-slot-locked! ior fd))
            (armed (vector-ref slot 5)))
-      (if (not (fx= (fxand armed mask) mask))
-          (let* ((new-mask (fxior armed mask))
-                 (rc (%io-c-arm-edge! pvec fd new-mask)))
+      (if (not (fx= (fxand armed eff-mask) eff-mask))
+          (let* ((new-mask (fxior armed eff-mask))
+                 (rc (%io-c-arm-edge! pvec fd (fxior new-mask (fxand mask 4)))))
             (if (fx>= rc 0)
                 (begin
                   (%vec-fx-store-seq! slot 5 new-mask)
                   (%io-c-set-armed! pvec fd new-mask))))))
     (%io-fd-unlock! ior fd)))
 
-;; Pre-arm connected TCP/Unix sockets READ-ONLY (mask=1): eliminates spurious
-;; EVFILT_WRITE wakeups on every RPC ACK while preserving lazy write promotion
-;; (armed: 1 -> 3) on the first bulk write EAGAIN.
+;; Pre-arm connected TCP/Unix sockets READ-ONLY + byte-stream credit-eligible (mask=5):
+;; eliminates spurious EVFILT_WRITE wakeups on every RPC ACK while preserving lazy write
+;; promotion (armed: 1 -> 3) on the first bulk write EAGAIN.
 (define (%io-prearm-tcp-fd! sched fd)
-  (%io-prearm-fd-mask! sched fd 1))
+  (%io-prearm-fd-mask! sched fd 5))
 
 ;; Arm EINPROGRESS connect in one syscall (read persistent + write one-shot on
 ;; kqueue, returning persistent mask 1; edge mask 3 on epoll) and return the

@@ -310,21 +310,14 @@
   (macro-if-c-compiled
    (##c-code
     "int ___fd = ___INT(___ARG2);
-     int ___seen = -1;
+     int ___seen = -1, ___ready = 1;
+     fiber_io_fd_state_t *___st = NULL;
      if (___ARG1 != ___FAL) {
        fiber_io_reactor_t *___r = (fiber_io_reactor_t *)(uintptr_t)(___CAST(___U64*, ___BODY_AS(___ARG1, ___tU64VECTOR)))[0];
-       fiber_io_fd_state_t *___st = fiber_io_fd_state_get(___r, ___fd, 0);
-       if (___st) ___seen = fiber_io_st_gen_acq(___st, 0);
+       ___st = fiber_io_fd_state_get(___r, ___fd, 0);
+       if (___st) ___ready = fiber_io_st_peek_ready_acq(___st, 0, &___seen);
      }
-     ___U8 *___buf = ___CAST(___U8*, ___BODY_AS(___ARG3, ___tU8VECTOR)) + ___INT(___ARG4);
-     size_t ___len = (size_t)(___INT(___ARG5) - ___INT(___ARG4));
-     ssize_t ___n;
-     do {
-       ___n = read(___fd, ___buf, ___len);
-     } while (___n < 0 && errno == EINTR);
-     if (___n >= 0) {
-       ___RESULT = ___FIX((int)___n);
-     } else if (errno == EAGAIN || errno == EWOULDBLOCK) {
+     if (!___ready) {
        ___WORD *___cf = ___BODY_AS(___ARG6, ___tSTRUCTURE);
        if (___EXPECT_FALSE(___ps->mem.satb_active_ != 0)) {
          ___GC_WRITE_BARRIER(___ps, ___ARG6, &___cf[16], ___FIX(___seen));
@@ -332,7 +325,28 @@
        ___WORD_STORE_RELAXED(&___cf[16], ___FIX(___seen));
        ___RESULT = ___FIX(-1);
      } else {
-       ___RESULT = ___FIX(-2 - errno);
+       ___U8 *___buf = ___CAST(___U8*, ___BODY_AS(___ARG3, ___tU8VECTOR)) + ___INT(___ARG4);
+       size_t ___len = (size_t)(___INT(___ARG5) - ___INT(___ARG4));
+       ssize_t ___n;
+       do {
+         ___n = read(___fd, ___buf, ___len);
+       } while (___n < 0 && errno == EINTR);
+       if (___n > 0) {
+         if (___st && ___seen >= 0) fiber_io_st_consume_read(___st, ___seen, ___n);
+         ___RESULT = ___FIX((int)___n);
+       } else if (___n == 0) {
+         ___RESULT = ___FIX(0);
+       } else if (errno == EAGAIN || errno == EWOULDBLOCK) {
+         if (___st && ___seen >= 0) fiber_io_st_clear_ready_at(___st, 0, ___seen);
+         ___WORD *___cf = ___BODY_AS(___ARG6, ___tSTRUCTURE);
+         if (___EXPECT_FALSE(___ps->mem.satb_active_ != 0)) {
+           ___GC_WRITE_BARRIER(___ps, ___ARG6, &___cf[16], ___FIX(___seen));
+         }
+         ___WORD_STORE_RELAXED(&___cf[16], ___FIX(___seen));
+         ___RESULT = ___FIX(-1);
+       } else {
+         ___RESULT = ___FIX(-2 - errno);
+       }
      }"
     pvec fd u8 start end ctx)
    -2))
@@ -341,28 +355,14 @@
   (macro-if-c-compiled
    (##c-code
     "int ___fd = ___INT(___ARG2);
-     int ___seen = -1;
+     int ___seen = -1, ___ready = 1;
+     fiber_io_fd_state_t *___st = NULL;
      if (___ARG1 != ___FAL) {
        fiber_io_reactor_t *___r = (fiber_io_reactor_t *)(uintptr_t)(___CAST(___U64*, ___BODY_AS(___ARG1, ___tU64VECTOR)))[0];
-       fiber_io_fd_state_t *___st = fiber_io_fd_state_get(___r, ___fd, 0);
-       if (___st) ___seen = fiber_io_st_gen_acq(___st, 1);
+       ___st = fiber_io_fd_state_get(___r, ___fd, 0);
+       if (___st) ___ready = fiber_io_st_peek_ready_acq(___st, 1, &___seen);
      }
-     const ___U8 *___buf = ___CAST(const ___U8*, ___BODY_AS(___ARG3, ___tU8VECTOR)) + ___INT(___ARG4);
-     size_t ___len = (size_t)(___INT(___ARG5) - ___INT(___ARG4));
-     ssize_t ___n;
-     do {
-#if defined(MSG_NOSIGNAL) && !defined(SO_NOSIGPIPE)
-       ___n = send(___fd, ___buf, ___len, MSG_NOSIGNAL);
-       if (___n < 0 && errno == ENOTSOCK) {
-         ___n = write(___fd, ___buf, ___len);
-       }
-#else
-       ___n = write(___fd, ___buf, ___len);
-#endif
-     } while (___n < 0 && errno == EINTR);
-     if (___n >= 0) {
-       ___RESULT = ___FIX((int)___n);
-     } else if (errno == EAGAIN || errno == EWOULDBLOCK) {
+     if (!___ready) {
        ___WORD *___cf = ___BODY_AS(___ARG6, ___tSTRUCTURE);
        if (___EXPECT_FALSE(___ps->mem.satb_active_ != 0)) {
          ___GC_WRITE_BARRIER(___ps, ___ARG6, &___cf[16], ___FIX(___seen));
@@ -370,7 +370,32 @@
        ___WORD_STORE_RELAXED(&___cf[16], ___FIX(___seen));
        ___RESULT = ___FIX(-1);
      } else {
-       ___RESULT = ___FIX(-2 - errno);
+       const ___U8 *___buf = ___CAST(const ___U8*, ___BODY_AS(___ARG3, ___tU8VECTOR)) + ___INT(___ARG4);
+       size_t ___len = (size_t)(___INT(___ARG5) - ___INT(___ARG4));
+       ssize_t ___n;
+       do {
+#if defined(MSG_NOSIGNAL) && !defined(SO_NOSIGPIPE)
+         ___n = send(___fd, ___buf, ___len, MSG_NOSIGNAL);
+         if (___n < 0 && errno == ENOTSOCK) {
+           ___n = write(___fd, ___buf, ___len);
+         }
+#else
+         ___n = write(___fd, ___buf, ___len);
+#endif
+       } while (___n < 0 && errno == EINTR);
+       if (___n >= 0) {
+         ___RESULT = ___FIX((int)___n);
+       } else if (errno == EAGAIN || errno == EWOULDBLOCK) {
+         if (___st && ___seen >= 0) fiber_io_st_clear_ready_at(___st, 1, ___seen);
+         ___WORD *___cf = ___BODY_AS(___ARG6, ___tSTRUCTURE);
+         if (___EXPECT_FALSE(___ps->mem.satb_active_ != 0)) {
+           ___GC_WRITE_BARRIER(___ps, ___ARG6, &___cf[16], ___FIX(___seen));
+         }
+         ___WORD_STORE_RELAXED(&___cf[16], ___FIX(___seen));
+         ___RESULT = ___FIX(-1);
+       } else {
+         ___RESULT = ___FIX(-2 - errno);
+       }
      }"
     pvec fd u8 start end ctx)
    -2))
@@ -498,52 +523,59 @@
      int ___done = 0;
      fiber_io_fd_state_t *___sst = ___r ? fiber_io_fd_state_get(___r, ___sfd, 0) : NULL;
      fiber_io_fd_state_t *___dst = ___r ? fiber_io_fd_state_get(___r, ___dfd, 0) : NULL;
-     for (int ___iter = 0; ___iter < 16 && ___tot < 1048576 && !___done; ___iter++) {
-       if (___rlen > 0) {
-         while (___rlen > 0) {
-           if (___dst) ___seen = fiber_io_st_gen_acq(___dst, 1);
-           ssize_t ___wn;
-           do {
+      for (int ___iter = 0; ___iter < 16 && ___tot < 1048576 && !___done; ___iter++) {
+        if (___rlen > 0) {
+          while (___rlen > 0) {
+            if (___dst && !fiber_io_st_peek_ready_acq(___dst, 1, &___seen)) {
+              ___rc = -2; ___done = 1; break;
+            }
+            ssize_t ___wn;
+            do {
 #if defined(MSG_NOSIGNAL) && !defined(SO_NOSIGPIPE)
-             ___wn = send(___dfd, ___buf + ___rpos, (size_t)___rlen, MSG_NOSIGNAL);
-             if (___wn < 0 && errno == ENOTSOCK) {
-               ___wn = write(___dfd, ___buf + ___rpos, (size_t)___rlen);
-             }
+              ___wn = send(___dfd, ___buf + ___rpos, (size_t)___rlen, MSG_NOSIGNAL);
+              if (___wn < 0 && errno == ENOTSOCK) {
+                ___wn = write(___dfd, ___buf + ___rpos, (size_t)___rlen);
+              }
 #else
-             ___wn = write(___dfd, ___buf + ___rpos, (size_t)___rlen);
+              ___wn = write(___dfd, ___buf + ___rpos, (size_t)___rlen);
 #endif
-           } while (___wn < 0 && errno == EINTR);
-           if (___wn > 0) {
-             ___rpos += (int)___wn;
-             ___rlen -= (int)___wn;
-             ___tot += (int)___wn;
-           } else if (___wn == 0) {
-             ___rc = -10000; ___done = 1; break;
-           } else if (errno == EAGAIN || errno == EWOULDBLOCK) {
-             ___rc = -2; ___done = 1; break;
-           } else {
-             ___rc = -10000 - errno; ___done = 1; break;
-           }
-         }
-         if (___done) break;
-         ___rpos = 0;
-       }
-       if (___sst) ___seen = fiber_io_st_gen_acq(___sst, 0);
-       ssize_t ___rn;
-       do {
-         ___rn = read(___sfd, ___buf, (size_t)___cap);
-       } while (___rn < 0 && errno == EINTR);
-       if (___rn > 0) {
-         ___rpos = 0;
-         ___rlen = (int)___rn;
-       } else if (___rn == 0) {
-         ___rc = 0; ___done = 1; break;
-       } else if (errno == EAGAIN || errno == EWOULDBLOCK) {
-         ___rc = -1; ___done = 1; break;
-       } else {
-         ___rc = -10 - errno; ___done = 1; break;
-       }
-     }
+            } while (___wn < 0 && errno == EINTR);
+            if (___wn > 0) {
+              ___rpos += (int)___wn;
+              ___rlen -= (int)___wn;
+              ___tot += (int)___wn;
+            } else if (___wn == 0) {
+              ___rc = -10000; ___done = 1; break;
+            } else if (errno == EAGAIN || errno == EWOULDBLOCK) {
+              if (___dst && ___seen >= 0) fiber_io_st_clear_ready_at(___dst, 1, ___seen);
+              ___rc = -2; ___done = 1; break;
+            } else {
+              ___rc = -10000 - errno; ___done = 1; break;
+            }
+          }
+          if (___done) break;
+          ___rpos = 0;
+        }
+        if (___sst && !fiber_io_st_peek_ready_acq(___sst, 0, &___seen)) {
+          ___rc = -1; ___done = 1; break;
+        }
+        ssize_t ___rn;
+        do {
+          ___rn = read(___sfd, ___buf, (size_t)___cap);
+        } while (___rn < 0 && errno == EINTR);
+        if (___rn > 0) {
+          if (___sst && ___seen >= 0) fiber_io_st_consume_read(___sst, ___seen, ___rn);
+          ___rpos = 0;
+          ___rlen = (int)___rn;
+        } else if (___rn == 0) {
+          ___rc = 0; ___done = 1; break;
+        } else if (errno == EAGAIN || errno == EWOULDBLOCK) {
+          if (___sst && ___seen >= 0) fiber_io_st_clear_ready_at(___sst, 0, ___seen);
+          ___rc = -1; ___done = 1; break;
+        } else {
+          ___rc = -10 - errno; ___done = 1; break;
+        }
+      }
      if (!___done) {
        while (___rlen > 0) {
          if (___dst) ___seen = fiber_io_st_gen_acq(___dst, 1);
@@ -755,6 +787,7 @@ static int fiber_io_bidir_step_c(fiber_io_reactor_t *r, int fda, int fdb,
           ssize_t rn;
           do { rn = read(fda, buf_ab, (size_t)cap); } while (rn < 0 && errno == EINTR);
           if (rn > 0) {
+            if (sta && s >= 0) fiber_io_st_consume_read(sta, s, rn);
             ab_rpos = 0; ab_rlen = (int)rn; progress = 1;
           } else if (rn == 0) {
             ab_done = 1; rc = 2; goto out;
@@ -794,6 +827,7 @@ static int fiber_io_bidir_step_c(fiber_io_reactor_t *r, int fda, int fdb,
           ssize_t rn;
           do { rn = read(fdb, buf_ba, (size_t)cap); } while (rn < 0 && errno == EINTR);
           if (rn > 0) {
+            if (stb && s >= 0) fiber_io_st_consume_read(stb, s, rn);
             ba_rpos = 0; ba_rlen = (int)rn; progress = 1;
           } else if (rn == 0) {
             ba_done = 1; rc = 3; goto out;

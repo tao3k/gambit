@@ -50,15 +50,19 @@ extern char **environ;
 #define FIBER_IO_CHUNK_SIZE  (1 << FIBER_IO_CHUNK_BITS)
 #define FIBER_IO_CHUNK_MASK  (FIBER_IO_CHUNK_SIZE - 1)
 #define FIBER_IO_MAX_CHUNKS  1024  /* up to 1,048,576 OS FDs, allocated lazily 1024 at a time */
+#define FIBER_IO_AVAIL_UNKNOWN  0xFFFFFFFFu
+#define FIBER_IO_FD_BYTE_STREAM 1u
+#define FIBER_IO_FD_EOF_SEEN    2u
 
 typedef struct {
-  uint64_t r_state;    /* packed (r_gen << 2) | (r_ready << 1) | r_has_waiter */
+  uint64_t r_state;    /* [63:32]=avail_bytes (0xFFFFFFFF=unknown) | [31:2]=r_gen | [1]=r_ready | [0]=r_has_waiter */
   uint64_t w_state;    /* packed (w_gen << 2) | (w_ready << 1) | w_has_waiter */
   uint32_t lock;       /* per-FD spinlock co-located in the SAME 128B cache line (0 collisions!) */
   uint8_t  armed;      /* bit 0: read EV_CLEAR armed, bit 1: write EV_CLEAR armed */
   uint8_t  in_kqueue;  /* 0 or 1: whether fd is counted in its shard's armed_count */
   uint8_t  kq_mask;    /* bit 0: EVFILT_READ ever added, bit 1: EVFILT_WRITE ever added */
-  uint8_t  pad[105];   /* 128B cache-line isolation across adjacent FDs */
+  uint8_t  fd_flags;   /* bit 0: byte-stream credit-eligible, bit 1: EV_EOF sticky */
+  uint8_t  pad[104];   /* 128B cache-line isolation across adjacent FDs */
 } fiber_io_fd_state_t;
 
 typedef struct {
@@ -162,13 +166,45 @@ static inline void fiber_io_st_clear_ready_at(fiber_io_fd_state_t *st, int write
   uint64_t *sp = write ? &st->w_state : &st->r_state;
   uint64_t cur = __atomic_load_n(sp, __ATOMIC_RELAXED);
   while (((int)((cur >> 2) & 0x3fffffffULL)) == seen_gen && (cur & 2ULL) != 0ULL) {
-    if (__atomic_compare_exchange_n(sp, &cur, cur & ~2ULL, 0, __ATOMIC_RELEASE, __ATOMIC_RELAXED)) return;
+    uint64_t next = (cur & 0xFFFFFFFFULL) & ~2ULL;
+    if (__atomic_compare_exchange_n(sp, &cur, next, 0, __ATOMIC_RELEASE, __ATOMIC_RELAXED)) return;
+  }
+}
+static inline void fiber_io_st_consume_read(fiber_io_fd_state_t *st, int seen_gen, ssize_t n) {
+  if (!st || seen_gen < 0 || n <= 0) return;
+  uint64_t *sp = &st->r_state;
+  uint64_t cur = __atomic_load_n(sp, __ATOMIC_RELAXED);
+  for (;;) {
+    if (((int)((cur >> 2) & 0x3fffffffULL)) != seen_gen) return;
+    uint32_t av = (uint32_t)(cur >> 32);
+    if (av == FIBER_IO_AVAIL_UNKNOWN || av == 0u) return;
+    uint64_t next;
+    if ((uint64_t)n >= (uint64_t)av) {
+      next = (cur & 0xFFFFFFFFULL) & ~2ULL;
+    } else {
+      uint32_t rem = av - (uint32_t)n;
+      next = (((uint64_t)rem) << 32) | (cur & 0xFFFFFFFFULL);
+    }
+    if (__atomic_compare_exchange_n(sp, &cur, next, 0, __ATOMIC_RELEASE, __ATOMIC_RELAXED)) return;
   }
 }
 static inline int fiber_io_st_bump_and_clear(uint64_t *sp) {
   uint64_t cur = __atomic_load_n(sp, __ATOMIC_RELAXED);
   for (;;) {
-    uint64_t next = ((cur + 4ULL) & ~1ULL) | 2ULL;
+    uint32_t low = (uint32_t)cur;
+    uint64_t next = (uint64_t)(((low + 4u) & ~1u) | 2u);
+    if (__atomic_compare_exchange_n(sp, &cur, next, 0, __ATOMIC_SEQ_CST, __ATOMIC_RELAXED)) {
+      return (int)(cur & 1ULL);
+    }
+  }
+}
+static inline int fiber_io_st_bump_and_clear_read(fiber_io_fd_state_t *st, uint32_t new_avail) {
+  uint64_t *sp = &st->r_state;
+  uint64_t cur = __atomic_load_n(sp, __ATOMIC_RELAXED);
+  for (;;) {
+    uint32_t low = (uint32_t)cur;
+    uint32_t next_low = ((low + 4u) & ~1u) | 2u;
+    uint64_t next = (((uint64_t)new_avail) << 32) | (uint64_t)next_low;
     if (__atomic_compare_exchange_n(sp, &cur, next, 0, __ATOMIC_SEQ_CST, __ATOMIC_RELAXED)) {
       return (int)(cur & 1ULL);
     }
@@ -181,7 +217,7 @@ static inline int fiber_io_st_bump_and_clear(uint64_t *sp) {
 static inline int fiber_io_slab_bump_and_filter_st(fiber_io_fd_state_t *st, int mask) {
   if (!st) return mask;
   int out = 0;
-  if ((mask & 1) && fiber_io_st_bump_and_clear(&st->r_state)) out |= 1;
+  if ((mask & 1) && fiber_io_st_bump_and_clear_read(st, FIBER_IO_AVAIL_UNKNOWN)) out |= 1;
   if ((mask & 2) && fiber_io_st_bump_and_clear(&st->w_state)) out |= 2;
   return out;
 }
@@ -403,7 +439,25 @@ static inline int fiber_io_harvest_once(fiber_io_reactor_t *r, fiber_io_shard_t 
     else if (evs[i].filter == EVFILT_WRITE) m = 2;
     if (m) {
       fiber_io_fd_state_t *st = (fiber_io_fd_state_t *)evs[i].udata;
-      m = fiber_io_slab_bump_and_filter_st(st ? st : fiber_io_fd_state_get(r, fd, 0), m);
+      if (!st) st = fiber_io_fd_state_get(r, fd, 0);
+      if (m == 1) {
+        if (st) {
+          uint32_t avail = FIBER_IO_AVAIL_UNKNOWN;
+          if ((evs[i].flags & (EV_EOF | EV_ERROR)) != 0) {
+            __atomic_fetch_or(&st->fd_flags, FIBER_IO_FD_EOF_SEEN, __ATOMIC_RELEASE);
+          } else {
+            uint8_t fl = __atomic_load_n(&st->fd_flags, __ATOMIC_ACQUIRE);
+            int64_t kd = (int64_t)evs[i].data;
+            if ((fl & (FIBER_IO_FD_BYTE_STREAM | FIBER_IO_FD_EOF_SEEN)) == FIBER_IO_FD_BYTE_STREAM &&
+                kd > 0 && kd < (int64_t)0xFFFFFFFELL) {
+              avail = (uint32_t)kd;
+            }
+          }
+          m = fiber_io_st_bump_and_clear_read(st, avail) ? 1 : 0;
+        }
+      } else if (st) {
+        m = fiber_io_st_bump_and_clear(&st->w_state) ? 2 : 0;
+      }
       if (m && n < max_n) {
         out_fds[n] = (int32_t)fd;
         out_masks[n] = (int32_t)m;
@@ -608,7 +662,7 @@ static int fiber_io_reactor_arm(fiber_io_reactor_t *r, int fd, int mask) {
     }
   } else if (rc >= 0) {
     if (st) {
-      if (mask & 1) __atomic_fetch_or(&st->r_state, 2ULL, __ATOMIC_RELEASE);
+      if (mask & 1) __atomic_fetch_or(&st->r_state, (((uint64_t)FIBER_IO_AVAIL_UNKNOWN) << 32) | 2ULL, __ATOMIC_RELEASE);
       if (mask & 2) __atomic_fetch_or(&st->w_state, 2ULL, __ATOMIC_RELEASE);
       __atomic_fetch_or(&st->kq_mask, (uint8_t)(mask & 3), __ATOMIC_RELEASE);
     }
@@ -620,6 +674,7 @@ static int fiber_io_reactor_arm(fiber_io_reactor_t *r, int fd, int mask) {
 
 static int fiber_io_reactor_arm_edge(fiber_io_reactor_t *r, int fd, int mask) {
   if (!r || fd < 0) return -1;
+  int eff_mask = mask & 3;
   fiber_io_shard_t *sh = &r->shards[fiber_io_fd_shard(r, fd)];
   fiber_io_fd_state_t *st = fiber_io_fd_state_get(r, fd, 1);
   int newly_counted = 0;
@@ -633,26 +688,29 @@ static int fiber_io_reactor_arm_edge(fiber_io_reactor_t *r, int fd, int mask) {
 #ifdef FIBER_IO_KQUEUE
   struct kevent evs[2];
   int n = 0;
-  if ((mask & 1) && !(old_arm & 1u)) EV_SET(&evs[n++], fd, EVFILT_READ, EV_ADD | EV_ENABLE | EV_CLEAR, 0, 0, (void *)st);
-  if ((mask & 2) && !(old_arm & 2u)) EV_SET(&evs[n++], fd, EVFILT_WRITE, EV_ADD | EV_ENABLE | EV_CLEAR, 0, 0, (void *)st);
+  if ((eff_mask & 1) && !(old_arm & 1u)) EV_SET(&evs[n++], fd, EVFILT_READ, EV_ADD | EV_ENABLE | EV_CLEAR, 0, 0, (void *)st);
+  if ((eff_mask & 2) && !(old_arm & 2u)) EV_SET(&evs[n++], fd, EVFILT_WRITE, EV_ADD | EV_ENABLE | EV_CLEAR, 0, 0, (void *)st);
   if (n > 0) rc = kevent(pfd, evs, n, NULL, 0, NULL);
 #elif defined(FIBER_IO_EPOLL)
   struct epoll_event ev;
   memset(&ev, 0, sizeof(ev));
   ev.data.fd = fd;
-  ev.events = EPOLLET | ((mask & 1) ? EPOLLIN : 0) | ((mask & 2) ? EPOLLOUT : 0);
+  ev.events = EPOLLET | ((eff_mask & 1) ? EPOLLIN : 0) | ((eff_mask & 2) ? EPOLLOUT : 0);
   rc = epoll_ctl(pfd, EPOLL_CTL_MOD, fd, &ev);
   if (rc < 0 && errno == ENOENT) rc = epoll_ctl(pfd, EPOLL_CTL_ADD, fd, &ev);
 #else
-  (void)pfd; (void)mask;
+  (void)pfd; (void)eff_mask;
 #endif
   if (rc < 0 && newly_counted && st) {
     if (__atomic_exchange_n(&st->in_kqueue, 0u, __ATOMIC_SEQ_CST) == 1u) __atomic_fetch_sub(&sh->armed_count, 1, __ATOMIC_SEQ_CST);
   } else if (rc >= 0) {
     if (st) {
-      if ((mask & 1) && !(old_arm & 1u)) __atomic_fetch_or(&st->r_state, 2ULL, __ATOMIC_RELEASE);
-      if ((mask & 2) && !(old_arm & 2u)) __atomic_fetch_or(&st->w_state, 2ULL, __ATOMIC_RELEASE);
-      __atomic_fetch_or(&st->kq_mask, (uint8_t)(mask & 3), __ATOMIC_RELEASE);
+      if (mask & 4) __atomic_fetch_or(&st->fd_flags, FIBER_IO_FD_BYTE_STREAM, __ATOMIC_RELEASE);
+      if ((eff_mask & 1) && !(old_arm & 1u)) {
+        __atomic_fetch_or(&st->r_state, (((uint64_t)FIBER_IO_AVAIL_UNKNOWN) << 32) | 2ULL, __ATOMIC_RELEASE);
+      }
+      if ((eff_mask & 2) && !(old_arm & 2u)) __atomic_fetch_or(&st->w_state, 2ULL, __ATOMIC_RELEASE);
+      __atomic_fetch_or(&st->kq_mask, (uint8_t)eff_mask, __ATOMIC_RELEASE);
     }
     (void)prev_armed;
     fiber_io_ensure_shard_covered(r, sh);
@@ -689,7 +747,8 @@ static int fiber_io_reactor_arm_connect_einprogress(fiber_io_reactor_t *r, int f
     return -1;
   }
   if (st) {
-    __atomic_fetch_or(&st->r_state, 2ULL, __ATOMIC_RELEASE);
+    __atomic_fetch_or(&st->fd_flags, FIBER_IO_FD_BYTE_STREAM, __ATOMIC_RELEASE);
+    __atomic_fetch_or(&st->r_state, (((uint64_t)FIBER_IO_AVAIL_UNKNOWN) << 32) | 2ULL, __ATOMIC_RELEASE);
     __atomic_fetch_or(&st->w_state, 2ULL, __ATOMIC_RELEASE);
     __atomic_fetch_or(&st->kq_mask, 3u, __ATOMIC_RELEASE);
   }
@@ -697,7 +756,7 @@ static int fiber_io_reactor_arm_connect_einprogress(fiber_io_reactor_t *r, int f
   fiber_io_ensure_shard_covered(r, sh);
   return 1;
 #else
-  int rc = fiber_io_reactor_arm_edge(r, fd, 3);
+  int rc = fiber_io_reactor_arm_edge(r, fd, 7);
   return (rc < 0) ? -1 : 3;
 #endif
 }
@@ -709,7 +768,8 @@ static void fiber_io_reactor_disarm(fiber_io_reactor_t *r, int fd) {
     return;
   }
   uint8_t km = __atomic_exchange_n(&st->kq_mask, 0u, __ATOMIC_SEQ_CST);
-  __atomic_fetch_or(&st->r_state, 2ULL, __ATOMIC_RELEASE);
+  __atomic_store_n(&st->fd_flags, 0u, __ATOMIC_RELEASE);
+  __atomic_fetch_or(&st->r_state, (((uint64_t)FIBER_IO_AVAIL_UNKNOWN) << 32) | 2ULL, __ATOMIC_RELEASE);
   __atomic_fetch_or(&st->w_state, 2ULL, __ATOMIC_RELEASE);
   fiber_io_shard_t *sh = &r->shards[fiber_io_fd_shard(r, fd)];
   int pfd = sh->poll_fd;
@@ -871,127 +931,6 @@ static int fiber_proc_watch_open(int pid) {
 #endif
 }
 
-/* Out-of-line fused single-call helpers for fiber-buf-reader / fiber-buf-writer
- * keeping the hot fiber trampoline instruction-cache footprint compact. */
-static ___WORD fiber_fbr_read_line_fast(fiber_io_reactor_t *r, int fd,
-                                        uint8_t *buf, int *pos_io, int *end_io, int cap,
-                                        int maxb, int *seen_out,
-                                        ___VOLATILE ___WORD *fdc_p,
-                                        ___VOLATILE ___WORD *hc_p) {
-  int pos = *pos_io;
-  int end = *end_io;
-  if (pos < end) {
-    void *p = memchr(buf + pos, 10, (size_t)(end - pos));
-    if (p != NULL) {
-      int hit = (int)((uint8_t *)p - buf);
-      int olen = (hit + 1) - pos;
-      if (maxb > 0 && olen > maxb) return -4;
-      int se = (hit > pos && buf[hit - 1] == 13) ? (hit - 1) : hit;
-      int npos = hit + 1;
-      if (npos == end) { *pos_io = 0; *end_io = 0; }
-      else { *pos_io = npos; }
-      return (((___WORD)pos) << 24) | (___WORD)se;
-    }
-  }
-  int avail = end - pos;
-  if (maxb > 0 && avail >= maxb) return -4;
-  if (pos > 0) {
-    if (avail > 0) memmove(buf, buf + pos, (size_t)avail);
-    pos = 0; end = avail;
-    *pos_io = 0; *end_io = avail;
-  }
-  if (end >= cap) return -3;
-  fiber_io_fd_state_t *st = r ? fiber_io_fd_state_get(r, fd, 0) : NULL;
-  for (int rd = 0; rd < 4 && end < cap; rd++) {
-    if (___INT(___atomic_word_load(fdc_p, 1)) != 0 ||
-        (hc_p != NULL && ___INT(___atomic_word_load(hc_p, 1)) != 0)) {
-      return -2;
-    }
-    int seen = st ? fiber_io_st_gen_acq(st, 0) : -1;
-    ssize_t n;
-    do {
-      n = read(fd, buf + end, (size_t)(cap - end));
-    } while (n < 0 && errno == EINTR);
-    if (n > 0) {
-      int sfrom = end;
-      end += (int)n;
-      *end_io = end;
-      void *p = memchr(buf + sfrom, 10, (size_t)n);
-      if (p != NULL) {
-        int hit = (int)((uint8_t *)p - buf);
-        int olen = hit + 1;
-        if (maxb > 0 && olen > maxb) return -4;
-        int se = (hit > 0 && buf[hit - 1] == 13) ? (hit - 1) : hit;
-        int npos = hit + 1;
-        if (npos == end) { *pos_io = 0; *end_io = 0; }
-        else { *pos_io = npos; }
-        return (___WORD)se;
-      }
-      if (maxb > 0 && end >= maxb) return -4;
-      if (end >= cap) return -3;
-    } else if (n == 0) {
-      return -2;
-    } else if (errno == EAGAIN || errno == EWOULDBLOCK) {
-      *seen_out = seen;
-      return -1;
-    } else {
-      if (___INT(___atomic_word_load(fdc_p, 1)) != 0 ||
-          (hc_p != NULL && ___INT(___atomic_word_load(hc_p, 1)) != 0)) {
-        return -2;
-      }
-      return -10 - errno;
-    }
-  }
-  return -5;
-}
-
-static ___WORD fiber_fbw_flush_fast(fiber_io_reactor_t *r, int fd,
-                                    uint8_t *buf, int *len_io, int *seen_out,
-                                    ___VOLATILE ___WORD *fdc_p,
-                                    ___VOLATILE ___WORD *hc_p) {
-  int len = *len_io;
-  if (len <= 0) return 0;
-  if (___INT(___atomic_word_load(fdc_p, 1)) != 0 ||
-      (hc_p != NULL && ___INT(___atomic_word_load(hc_p, 1)) != 0)) {
-    return -2;
-  }
-  fiber_io_fd_state_t *st = r ? fiber_io_fd_state_get(r, fd, 0) : NULL;
-  int pos = 0;
-  int seen = -1;
-  int rc = 0;
-  while (pos < len) {
-    if (st) seen = fiber_io_st_gen_acq(st, 1);
-    ssize_t n;
-    do {
-#if defined(MSG_NOSIGNAL) && !defined(SO_NOSIGPIPE)
-      n = send(fd, buf + pos, (size_t)(len - pos), MSG_NOSIGNAL);
-      if (n < 0 && errno == ENOTSOCK) {
-        n = write(fd, buf + pos, (size_t)(len - pos));
-      }
-#else
-      n = write(fd, buf + pos, (size_t)(len - pos));
-#endif
-    } while (n < 0 && errno == EINTR);
-    if (n > 0) {
-      pos += (int)n;
-    } else if (n == 0) {
-      rc = -3; break;
-    } else if (errno == EAGAIN || errno == EWOULDBLOCK) {
-      rc = -1; break;
-    } else {
-      rc = -10 - errno; break;
-    }
-  }
-  if (pos >= len) {
-    *len_io = 0;
-    return (___WORD)len;
-  }
-  int rem = len - pos;
-  if (pos > 0) memmove(buf, buf + pos, (size_t)rem);
-  *len_io = rem;
-  if (rc == -1) *seen_out = seen;
-  return (___WORD)rc;
-}
 ")
  (begin))
 

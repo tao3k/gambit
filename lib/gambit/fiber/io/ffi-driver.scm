@@ -444,4 +444,139 @@ static void fiber_io_sel_unreg_2fd(___processor_state ___ps, ___SCMOBJ ___ior, _
             (lp (fx+ i 1)))))
     s))
 
+(macro-if-c-compiled
+ (c-declare "
+/* Out-of-line fused single-call helpers for fiber-buf-reader / fiber-buf-writer
+ * with readiness-gated zero-EAGAIN byte-credit consumption. */
+static ___WORD fiber_fbr_read_line_fast(fiber_io_reactor_t *r, int fd,
+                                        uint8_t *buf, int *pos_io, int *end_io, int cap,
+                                        int maxb, int *seen_out,
+                                        ___VOLATILE ___WORD *fdc_p,
+                                        ___VOLATILE ___WORD *hc_p) {
+  int pos = *pos_io;
+  int end = *end_io;
+  if (pos < end) {
+    void *p = memchr(buf + pos, 10, (size_t)(end - pos));
+    if (p != NULL) {
+      int hit = (int)((uint8_t *)p - buf);
+      int olen = (hit + 1) - pos;
+      if (maxb > 0 && olen > maxb) return -4;
+      int se = (hit > pos && buf[hit - 1] == 13) ? (hit - 1) : hit;
+      int npos = hit + 1;
+      if (npos == end) { *pos_io = 0; *end_io = 0; }
+      else { *pos_io = npos; }
+      return (((___WORD)pos) << 24) | (___WORD)se;
+    }
+  }
+  int avail = end - pos;
+  if (maxb > 0 && avail >= maxb) return -4;
+  if (pos > 0) {
+    if (avail > 0) memmove(buf, buf + pos, (size_t)avail);
+    pos = 0; end = avail;
+    *pos_io = 0; *end_io = avail;
+  }
+  if (end >= cap) return -3;
+  fiber_io_fd_state_t *st = r ? fiber_io_fd_state_get(r, fd, 0) : NULL;
+  for (int rd = 0; rd < 4 && end < cap; rd++) {
+    if (___INT(___atomic_word_load(fdc_p, 1)) != 0 ||
+        (hc_p != NULL && ___INT(___atomic_word_load(hc_p, 1)) != 0)) {
+      return -2;
+    }
+    int seen = -1;
+    if (st && !fiber_io_st_peek_ready_acq(st, 0, &seen)) {
+      *seen_out = seen;
+      return -1;
+    }
+    ssize_t n;
+    do {
+      n = read(fd, buf + end, (size_t)(cap - end));
+    } while (n < 0 && errno == EINTR);
+    if (n > 0) {
+      if (st && seen >= 0) fiber_io_st_consume_read(st, seen, n);
+      int sfrom = end;
+      end += (int)n;
+      *end_io = end;
+      void *p = memchr(buf + sfrom, 10, (size_t)n);
+      if (p != NULL) {
+        int hit = (int)((uint8_t *)p - buf);
+        int olen = hit + 1;
+        if (maxb > 0 && olen > maxb) return -4;
+        int se = (hit > 0 && buf[hit - 1] == 13) ? (hit - 1) : hit;
+        int npos = hit + 1;
+        if (npos == end) { *pos_io = 0; *end_io = 0; }
+        else { *pos_io = npos; }
+        return (___WORD)se;
+      }
+      if (maxb > 0 && end >= maxb) return -4;
+      if (end >= cap) return -3;
+    } else if (n == 0) {
+      return -2;
+    } else if (errno == EAGAIN || errno == EWOULDBLOCK) {
+      if (st && seen >= 0) fiber_io_st_clear_ready_at(st, 0, seen);
+      *seen_out = seen;
+      return -1;
+    } else {
+      if (___INT(___atomic_word_load(fdc_p, 1)) != 0 ||
+          (hc_p != NULL && ___INT(___atomic_word_load(hc_p, 1)) != 0)) {
+        return -2;
+      }
+      return -10 - errno;
+    }
+  }
+  return -5;
+}
+
+static ___WORD fiber_fbw_flush_fast(fiber_io_reactor_t *r, int fd,
+                                    uint8_t *buf, int *len_io, int *seen_out,
+                                    ___VOLATILE ___WORD *fdc_p,
+                                    ___VOLATILE ___WORD *hc_p) {
+  int len = *len_io;
+  if (len <= 0) return 0;
+  if (___INT(___atomic_word_load(fdc_p, 1)) != 0 ||
+      (hc_p != NULL && ___INT(___atomic_word_load(hc_p, 1)) != 0)) {
+    return -2;
+  }
+  fiber_io_fd_state_t *st = r ? fiber_io_fd_state_get(r, fd, 0) : NULL;
+  int pos = 0;
+  int seen = -1;
+  int rc = 0;
+  while (pos < len) {
+    if (st && !fiber_io_st_peek_ready_acq(st, 1, &seen)) {
+      rc = -1; break;
+    }
+    ssize_t n;
+    do {
+#if defined(MSG_NOSIGNAL) && !defined(SO_NOSIGPIPE)
+      n = send(fd, buf + pos, (size_t)(len - pos), MSG_NOSIGNAL);
+      if (n < 0 && errno == ENOTSOCK) {
+        n = write(fd, buf + pos, (size_t)(len - pos));
+      }
+#else
+      n = write(fd, buf + pos, (size_t)(len - pos));
+#endif
+    } while (n < 0 && errno == EINTR);
+    if (n > 0) {
+      pos += (int)n;
+    } else if (n == 0) {
+      rc = -3; break;
+    } else if (errno == EAGAIN || errno == EWOULDBLOCK) {
+      if (st && seen >= 0) fiber_io_st_clear_ready_at(st, 1, seen);
+      rc = -1; break;
+    } else {
+      rc = -10 - errno; break;
+    }
+  }
+  if (pos >= len) {
+    *len_io = 0;
+    return (___WORD)len;
+  }
+  int rem = len - pos;
+  if (pos > 0) memmove(buf, buf + pos, (size_t)rem);
+  *len_io = rem;
+  if (rc == -1) *seen_out = seen;
+  return (___WORD)rc;
+}
+")
+ (begin))
+
 ;;;============================================================================

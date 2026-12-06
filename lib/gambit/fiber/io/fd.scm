@@ -31,7 +31,7 @@
          (wfd (s32vector-ref v 1)))
     (if (fx< rfd 0)
         (error "fiber-pipe: failed to create pipe"))
-    (%io-prearm-fd-mask! sched rfd 1)
+    (%io-prearm-fd-mask! sched rfd 5)
     (cons rfd wfd)))
 
 (define (fiber-fd-read! fd u8 #!optional (start 0) (end #f) (timeout-secs #f) (timeout-val #f))
@@ -55,19 +55,14 @@
             (let ((n (macro-if-c-compiled
                       (##c-code
                        "int ___fd = ___INT(___ARG2);
-                        int ___seen = -1;
+                        int ___seen = -1, ___ready = 1;
+                        fiber_io_fd_state_t *___st = NULL;
                         if (___ARG1 != ___FAL) {
                           fiber_io_reactor_t *___r = (fiber_io_reactor_t *)(uintptr_t)(___CAST(___U64*, ___BODY_AS(___ARG1, ___tU64VECTOR)))[0];
-                          fiber_io_fd_state_t *___st = fiber_io_fd_state_get(___r, ___fd, 0);
-                          if (___st) ___seen = fiber_io_st_gen_acq(___st, 0);
+                          ___st = fiber_io_fd_state_get(___r, ___fd, 0);
+                          if (___st) ___ready = fiber_io_st_peek_ready_acq(___st, 0, &___seen);
                         }
-                        ___U8 *___buf = ___CAST(___U8*, ___BODY_AS(___ARG3, ___tU8VECTOR)) + ___INT(___ARG4);
-                        size_t ___len = (size_t)(___INT(___ARG5) - ___INT(___ARG4));
-                        ssize_t ___n;
-                        do { ___n = read(___fd, ___buf, ___len); } while (___n < 0 && errno == EINTR);
-                        if (___n >= 0) {
-                          ___RESULT = ___FIX((int)___n);
-                        } else if (errno == EAGAIN || errno == EWOULDBLOCK) {
+                        if (!___ready) {
                           ___WORD *___cf = ___BODY_AS(___ARG6, ___tSTRUCTURE);
                           if (___EXPECT_FALSE(___ps->mem.satb_active_ != 0)) {
                             ___GC_WRITE_BARRIER(___ps, ___ARG6, &___cf[16], ___FIX(___seen));
@@ -75,7 +70,26 @@
                           ___WORD_STORE_RELAXED(&___cf[16], ___FIX(___seen));
                           ___RESULT = ___FIX(-1);
                         } else {
-                          ___RESULT = ___FIX(-2 - errno);
+                          ___U8 *___buf = ___CAST(___U8*, ___BODY_AS(___ARG3, ___tU8VECTOR)) + ___INT(___ARG4);
+                          size_t ___len = (size_t)(___INT(___ARG5) - ___INT(___ARG4));
+                          ssize_t ___n;
+                          do { ___n = read(___fd, ___buf, ___len); } while (___n < 0 && errno == EINTR);
+                          if (___n > 0) {
+                            if (___st && ___seen >= 0) fiber_io_st_consume_read(___st, ___seen, ___n);
+                            ___RESULT = ___FIX((int)___n);
+                          } else if (___n == 0) {
+                            ___RESULT = ___FIX(0);
+                          } else if (errno == EAGAIN || errno == EWOULDBLOCK) {
+                            if (___st && ___seen >= 0) fiber_io_st_clear_ready_at(___st, 0, ___seen);
+                            ___WORD *___cf = ___BODY_AS(___ARG6, ___tSTRUCTURE);
+                            if (___EXPECT_FALSE(___ps->mem.satb_active_ != 0)) {
+                              ___GC_WRITE_BARRIER(___ps, ___ARG6, &___cf[16], ___FIX(___seen));
+                            }
+                            ___WORD_STORE_RELAXED(&___cf[16], ___FIX(___seen));
+                            ___RESULT = ___FIX(-1);
+                          } else {
+                            ___RESULT = ___FIX(-2 - errno);
+                          }
                         }"
                        pvec fd u8 start e cur-ctx)
                       (%io-c-fd-read-gen-nb pvec fd u8 start e cur-ctx))))
@@ -170,12 +184,19 @@
                              ___U8 *___base = ___CAST(___U8*, ___BODY_AS(___ARG3, ___tU8VECTOR));
                              int ___pos = ___INT(___ARG4), ___end = ___INT(___ARG5), ___rc = 0, ___seen = -1;
                              while (___pos < ___end) {
-                               ___seen = ___st ? fiber_io_st_gen_acq(___st, 0) : -1;
+                               ___seen = -1;
+                               if (___st && !fiber_io_st_peek_ready_acq(___st, 0, &___seen)) { ___rc = ___pos + 1; break; }
                                ssize_t ___n;
                                do { ___n = read(___fd, ___base + ___pos, (size_t)(___end - ___pos)); } while (___n < 0 && errno == EINTR);
-                               if (___n > 0) { ___pos += (int)___n; }
+                               if (___n > 0) {
+                                 if (___st && ___seen >= 0) fiber_io_st_consume_read(___st, ___seen, ___n);
+                                 ___pos += (int)___n;
+                               }
                                else if (___n == 0) { ___rc = -1; break; }
-                               else if (errno == EAGAIN || errno == EWOULDBLOCK) { ___rc = ___pos + 1; break; }
+                               else if (errno == EAGAIN || errno == EWOULDBLOCK) {
+                                 if (___st && ___seen >= 0) fiber_io_st_clear_ready_at(___st, 0, ___seen);
+                                 ___rc = ___pos + 1; break;
+                               }
                                else { ___rc = -2 - errno; break; }
                              }
                              if (___rc > 0) {
@@ -274,11 +295,15 @@
                                   const ___U8 *___base = ___CAST(const ___U8*, ___BODY_AS(___ARG3, ___tU8VECTOR));
                                   int ___pos = ___INT(___ARG4), ___end = ___INT(___ARG5), ___rc = 0, ___seen = -1;
                                   while (___pos < ___end) {
-                                    ___seen = ___st ? fiber_io_st_gen_acq(___st, 1) : -1;
+                                    ___seen = -1;
+                                    if (___st && !fiber_io_st_peek_ready_acq(___st, 1, &___seen)) { ___rc = ___pos + 1; break; }
                                     ssize_t ___n = fiber_io_write_raw_nb(___fd, ___base + ___pos, (size_t)(___end - ___pos));
                                     if (___n > 0) { ___pos += (int)___n; }
                                     else if (___n == 0) { ___rc = -1; break; }
-                                    else if (errno == EAGAIN || errno == EWOULDBLOCK) { ___rc = ___pos + 1; break; }
+                                    else if (errno == EAGAIN || errno == EWOULDBLOCK) {
+                                      if (___st && ___seen >= 0) fiber_io_st_clear_ready_at(___st, 1, ___seen);
+                                      ___rc = ___pos + 1; break;
+                                    }
                                     else { ___rc = -2 - errno; break; }
                                   }
                                   if (___rc > 0) {
@@ -359,7 +384,7 @@
          (wfd (s32vector-ref v 1)))
     (if (fx< rfd 0)
         (error "fiber-pipe-streams: failed to create pipe"))
-    (%io-prearm-fd-mask! sched rfd 1)
+    (%io-prearm-fd-mask! sched rfd 5)
     (values (%make-fiber-fd-stream rfd sched (%make-fxatom 0))
             (%make-fiber-fd-stream wfd sched (%make-fxatom 0)))))
 
