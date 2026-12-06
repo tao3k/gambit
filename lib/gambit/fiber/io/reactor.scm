@@ -222,6 +222,26 @@
 ;; and %io-park-edge-c-sched! inline harvest). Returns packed `(woken << 10) | slow_n`.
 (macro-if-c-compiled
  (c-declare "
+/* Elastic demand-driven sleeper wakeup for I/O queues:
+ * below half_p active P-cores wakes on any backlog >= 1; at/above half_p wakes
+ * only when backlog >= 3, avoiding XNU multi-core lock collapse on micro-RPCs
+ * while scaling smoothly to full 12-core parallelism under fanout/saturation. */
+static inline void fiber_io_wake_sleeper_elastic(fiber_os_parker_t *pp,
+                                                 ___VOLATILE ___WORD *srch_p,
+                                                 int pc,
+                                                 ___WORD backlog) {
+  if (!pp || backlog <= 0) return;
+  if (backlog < 3) {
+    int half_p = (pc > 1) ? ((pc + 1) >> 1) : 1;
+    uint32_t pm = (uint32_t)__atomic_load_n(&pp->p_bits, __ATOMIC_RELAXED);
+    int active_p = pc - __builtin_popcount(pm);
+    if (active_p >= half_p) return;
+  }
+  if (___INT(___atomic_word_load(srch_p, 4)) == 0) {
+    fiber_parker_wake_sleeper_only(pp);
+  }
+}
+
 static inline ___WORD fiber_io_dispatch_batch_inline(___processor_state ___ps,
                                                      ___SCMOBJ ___ior,
                                                      ___SCMOBJ ___ctx,
@@ -244,7 +264,11 @@ static inline ___WORD fiber_io_dispatch_batch_inline(___processor_state ___ps,
                              ? (fiber_os_parker_t *)(uintptr_t)(___CAST(___U64*, ___BODY_AS(___pk_obj, ___tU64VECTOR)))[0]
                              : NULL;
   uint64_t ___self_bit = (___wid >= 0 && ___wid < FIBER_MAX_DIRECT_WORKERS) ? (1ULL << (unsigned int)___wid) : 0ULL;
-  uint64_t ___pm_free = (___pp ? (uint64_t)(uint32_t)__atomic_load_n(&___pp->p_bits, __ATOMIC_RELAXED) : 0ULL) & ~___self_bit;
+  uint64_t ___pm_all = ___pp ? (uint64_t)(uint32_t)__atomic_load_n(&___pp->p_bits, __ATOMIC_RELAXED) : 0ULL;
+  uint64_t ___pm_free = ___pm_all & ~___self_bit;
+  int ___half_p = (___pc > 1) ? ((___pc + 1) >> 1) : 1;
+  int ___active_p = ___pc - __builtin_popcount((uint32_t)___pm_all);
+  if (___active_p < 1) ___active_p = 1;
   uint64_t ___routed_mask = 0ULL;
   ___WORD *___dq_f = ___BODY_AS(___ctx_f[3], ___tSTRUCTURE);
   ___VOLATILE ___WORD *___dh_p = ___CAST(___VOLATILE ___WORD*, ___BODY_AS(___dq_f[2], ___tVECTOR));
@@ -388,13 +412,24 @@ static inline ___WORD fiber_io_dispatch_batch_inline(___processor_state ___ps,
         int ___own_ok = (___own >= 0 && ___own < ___pc && ___own < ___nw &&
                          ___own != ___wid && ___own < FIBER_MAX_DIRECT_WORKERS);
         int ___tgt = -1;
-        if (___own_ok &&
-            (((___pm_free & (1ULL << (unsigned int)___own)) != 0ULL) ||
-             __atomic_load_n(&___pp->workers[___own].inbox_count, __ATOMIC_RELAXED) == 0)) {
+        int ___waking_new = 0;
+        /* Elastic demand-driven I/O concurrency:
+         *  1) Awake owner with empty inbox (0 wakes, 0 cross-core stack lock).
+         *  2) While active_p < half_p (4 on 8-P-core): ramp immediately to idle
+         *     owner or idle P-core to saturate the XNU sweet spot without delay.
+         *  3) Above half_p: route only to already-awake owners (inbox < 2); leave
+         *     surplus events on local deque so 5..12 cores wake only on real backlog. */
+        if (___own_ok && (___pm_free & (1ULL << (unsigned int)___own)) == 0ULL &&
+            __atomic_load_n(&___pp->workers[___own].inbox_count, __ATOMIC_RELAXED) == 0) {
           ___tgt = ___own;
-        } else if (___pm_free != 0ULL) {
-          ___tgt = __builtin_ctzll(___pm_free);
-        } else if (___own_ok &&
+        } else if (___active_p < ___half_p && ___pm_free != 0ULL) {
+          if (___own_ok && (___pm_free & (1ULL << (unsigned int)___own)) != 0ULL) {
+            ___tgt = ___own;
+          } else {
+            ___tgt = __builtin_ctzll(___pm_free);
+          }
+          ___waking_new = 1;
+        } else if (___own_ok && (___pm_free & (1ULL << (unsigned int)___own)) == 0ULL &&
                    __atomic_load_n(&___pp->workers[___own].inbox_count, __ATOMIC_RELAXED) < 2) {
           ___tgt = ___own;
         }
@@ -402,7 +437,7 @@ static inline ___WORD fiber_io_dispatch_batch_inline(___processor_state ___ps,
             ___tgt < FIBER_MAX_DIRECT_WORKERS &&
             fiber_inbox_try_push(___ps, ___inboxes, ___pp, ___tgt, ___fk)) {
           uint64_t ___tbit = (1ULL << (unsigned int)___tgt);
-          ___pm_free &= ~___tbit;
+          if (___waking_new) { ___pm_free &= ~___tbit; ___active_p++; }
           ___routed_mask |= ___tbit;
           continue;
         }
@@ -413,13 +448,18 @@ static inline ___WORD fiber_io_dispatch_batch_inline(___processor_state ___ps,
             int ___cown_ok = (___cown >= 0 && ___cown < ___pc && ___cown < ___nw &&
                               ___cown != ___wid && ___cown < FIBER_MAX_DIRECT_WORKERS);
             int ___ctgt = -1;
-            if (___cown_ok &&
-                (((___pm_free & (1ULL << (unsigned int)___cown)) != 0ULL) ||
-                 __atomic_load_n(&___pp->workers[___cown].inbox_count, __ATOMIC_RELAXED) == 0)) {
+            int ___cwaking = 0;
+            if (___cown_ok && (___pm_free & (1ULL << (unsigned int)___cown)) == 0ULL &&
+                __atomic_load_n(&___pp->workers[___cown].inbox_count, __ATOMIC_RELAXED) == 0) {
               ___ctgt = ___cown;
-            } else if (___pm_free != 0ULL) {
-              ___ctgt = __builtin_ctzll(___pm_free);
-            } else if (___cown_ok &&
+            } else if (___active_p < ___half_p && ___pm_free != 0ULL) {
+              if (___cown_ok && (___pm_free & (1ULL << (unsigned int)___cown)) != 0ULL) {
+                ___ctgt = ___cown;
+              } else {
+                ___ctgt = __builtin_ctzll(___pm_free);
+              }
+              ___cwaking = 1;
+            } else if (___cown_ok && (___pm_free & (1ULL << (unsigned int)___cown)) == 0ULL &&
                        __atomic_load_n(&___pp->workers[___cown].inbox_count, __ATOMIC_RELAXED) < 2) {
               ___ctgt = ___cown;
             }
@@ -427,7 +467,7 @@ static inline ___WORD fiber_io_dispatch_batch_inline(___processor_state ___ps,
                 ___ctgt < FIBER_MAX_DIRECT_WORKERS &&
                 fiber_inbox_try_push(___ps, ___inboxes, ___pp, ___ctgt, ___cur_lifo)) {
               uint64_t ___cbit = (1ULL << (unsigned int)___ctgt);
-              ___pm_free &= ~___cbit;
+              if (___cwaking) { ___pm_free &= ~___cbit; ___active_p++; }
               ___routed_mask |= ___cbit;
               ___cur_lifo = ___fk;
               continue;
@@ -635,9 +675,7 @@ static int fiber_io_sched_empty_harvest(___processor_state ___ps,
                 if (___pk != ___FAL) {
                   fiber_os_parker_t *___pp = (fiber_os_parker_t *)(uintptr_t)(___CAST(___U64*, ___BODY_AS(___pk, ___tU64VECTOR)))[0];
                   ___VOLATILE ___WORD *___srch_p = ___CAST(___VOLATILE ___WORD*, ___BODY_AS(___sch_f[9], ___tVECTOR));
-                  if (___INT(___atomic_word_load(___srch_p, 4)) == 0) {
-                    fiber_parker_wake_sleeper_only(___pp);
-                  }
+                  fiber_io_wake_sleeper_elastic(___pp, ___srch_p, (int)___INT(___sch_f[12]), ___avail - 1);
                 }
               }
               *___next_fk_out = ___item;
@@ -708,8 +746,7 @@ static int fiber_io_sched_empty_harvest(___processor_state ___ps,
                          (s32vector-ref buf (fx+ i %IO-EVENT-BATCH)))))
              (begin
                (if (fx> w 1)
-                   (%parker-wake-sleepers-n! (%wctx-sched ctx)
-                                             (fxarithmetic-shift-right w 1)))
+                   (%parker-wake-sleepers-n! (%wctx-sched ctx) 1))
                (%sched-switch-next! ctx))))))))
 
 (define (%io-dispatch-batch-fast-c! ior ctx buf nev)
@@ -754,8 +791,7 @@ static int fiber_io_sched_empty_harvest(___processor_state ___ps,
                      (woken (%io-dispatch-batch! ior ctx buf nev))
                      (surplus (if was-busy? woken (fx- woken 1))))
                 (if (fx> surplus 0)
-                    (%parker-wake-sleepers-n! sched
-                                              (fxarithmetic-shift-right (fx+ surplus 1) 1)))))))))
+                    (%parker-wake-sleepers-n! sched 1))))))))
 
 ;; Leaf C-inline driver wakeup dispatch, surplus/uncovered sleeper wake, and
 ;; zero-hop direct oneshot jump (reads directly from worker_evs when from-wev?
@@ -777,7 +813,7 @@ static int fiber_io_sched_empty_harvest(___processor_state ___ps,
      ___WORD ___packed = fiber_io_dispatch_batch_inline(___ps, ___ARG1, ___ARG2, ___b, ___INT(___ARG6), &___direct_fk);
      ___WORD ___woken = ___packed >> 10, ___sn = ___packed & 1023;
      if (___sn == 0) {
-       int ___surplus = (___woken > 1) ? (int)(___woken >> 1) : 0;
+       int ___surplus = (___woken >= 3) ? 1 : 0;
        int ___uncov = (___woken >= 1) ? fiber_io_reactor_uncovered_count(___r) : 0;
        if (___surplus > 0 || ___uncov > 0) {
          ___SCMOBJ ___pk = ___sch_f[11];
@@ -837,7 +873,7 @@ static int fiber_io_sched_empty_harvest(___processor_state ___ps,
                           (begin
                             (if from-wev? (%io-c-finish-driver! pvec (%wctx-wid ctx) buf nev))
                             (%io-dispatch-batch! ior ctx buf nev))))
-               (surplus (if (fx> woken 1) (fxarithmetic-shift-right woken 1) 0))
+               (surplus (if (fx>= woken 3) 1 0))
                (uncov (if (fx>= woken 1) (%io-c-uncovered-count pvec) 0)))
           (if (or (fx> surplus 0) (fx> uncov 0))
               (%parker-wake-sleepers-io! sched surplus uncov))))))
