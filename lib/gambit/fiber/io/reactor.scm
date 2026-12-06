@@ -752,33 +752,31 @@ static int fiber_io_sched_empty_harvest(___processor_state ___ps,
    -1))
 
 ;; Fused driver wakeup dispatch, surplus/uncovered sleeper wake, and zero-hop
-;; C-inline oneshot jump (falls back cleanly when slow_n > 0 or timers active).
+;; C-inline oneshot jump (active even when timers are installed as long as no
+;; due timer populated ctx.lifo).
 (define (%io-driver-finish-batch! ior ctx sched pvec buf nev)
-  (if (not (%sched-timer sched))
-      (let ((rem (%io-driver-dispatch-fast-c! ior ctx sched pvec buf nev %FK-TYPE-PROTO)))
-        (if (not (fx= rem 0))
-            (let* ((woken (if (fx> rem 0)
-                              (let ((w0 (fxarithmetic-shift-right rem 10))
-                                    (sn (fxand rem 1023)))
-                                (let lp ((i 0) (w w0))
-                                  (if (fx< i sn)
-                                      (lp (fx+ i 1)
-                                          (fx+ w (%io-dispatch-fd-event!
-                                                  ior ctx
-                                                  (s32vector-ref buf i)
-                                                  (s32vector-ref buf (fx+ i %IO-EVENT-BATCH)))))
-                                      w)))
-                              (%io-dispatch-batch! ior ctx buf nev)))
-                   (surplus (if (fx> woken 1) (fxarithmetic-shift-right woken 1) 0))
-                   (uncov (if (fx>= woken 1) (%io-c-uncovered-count pvec) 0)))
-              (if (or (fx> surplus 0) (fx> uncov 0))
-                  (%parker-wake-sleepers-io! sched surplus uncov)))))
-      (let* ((woken (%io-dispatch-batch! ior ctx buf nev))
-             (surplus (if (fx> woken 1) (fxarithmetic-shift-right woken 1) 0))
-             (uncov (if (fx>= woken 1) (%io-c-uncovered-count pvec) 0)))
-        (if (or (fx> surplus 0) (fx> uncov 0))
-            (%parker-wake-sleepers-io! sched surplus uncov))
-        (%timer-poll-all-due! sched))))
+  (if (%sched-timer sched)
+      (%timer-poll-all-due! sched))
+  (let ((rem (if (not (%wctx-lifo ctx))
+                 (%io-driver-dispatch-fast-c! ior ctx sched pvec buf nev %FK-TYPE-PROTO)
+                 -1)))
+    (if (not (fx= rem 0))
+        (let* ((woken (if (fx> rem 0)
+                          (let ((w0 (fxarithmetic-shift-right rem 10))
+                                (sn (fxand rem 1023)))
+                            (let lp ((i 0) (w w0))
+                              (if (fx< i sn)
+                                  (lp (fx+ i 1)
+                                      (fx+ w (%io-dispatch-fd-event!
+                                              ior ctx
+                                              (s32vector-ref buf i)
+                                              (s32vector-ref buf (fx+ i %IO-EVENT-BATCH)))))
+                                  w)))
+                          (%io-dispatch-batch! ior ctx buf nev)))
+               (surplus (if (fx> woken 1) (fxarithmetic-shift-right woken 1) 0))
+               (uncov (if (fx>= woken 1) (%io-c-uncovered-count pvec) 0)))
+          (if (or (fx> surplus 0) (fx> uncov 0))
+              (%parker-wake-sleepers-io! sched surplus uncov))))))
 
 ;; Sharded blocking driver park called from %worker-dispatch when a carrier
 ;; goes idle. Attempts an opportunistic non-blocking kevent(0)/epoll_wait(0)

@@ -6,16 +6,15 @@
 
 ;;;============================================================================
 
-;;; Sharded Per-Worker Lazy Min-Heap Timer Wheels & In-Band Carrier Fast-Fire
+;;; Sharded Per-Worker Lazy Min-Heap Timer Wheels & Driver-Integrated Firing
 ;;;
-;;; Lazily spawns at most ONE lightweight timer shard per worker that schedules
-;;; timers (0 threads when timers are unused). Each shard uses a monotonic
-;;; microsecond fixnum min-heap protected by a non-blocking `heap-lock` so
-;;; active fiber carriers can poll and fire expired timers in-band with zero
-;;; thread-switch latency, while the background shard thread guarantees
-;;; progress when all carriers are busy or idle. Fast-cancelled timers skip
-;;; the min-heap completely, live heaps self-compact in O(K) Floyd time, and
-;;; all shards join cleanly before `run-fibers` returns.
+;;; Lazily initializes per-worker monotonic microsecond min-heap timer shards
+;;; on first timer use. On native builds with an OS parker, zero background
+;;; timer threads are spawned: carriers poll expired timers in-band and arm
+;;; exact microsecond deadlines directly in kqueue/epoll/ulock waits. On
+;;; targets without an OS parker, a fallback shard thread guarantees progress.
+;;; Fast-cancelled timers skip the min-heap completely, live heaps self-compact
+;;; in O(K) Floyd time, and any fallback shards join cleanly on shutdown.
 
 (define-type %timer-wheel
   id: 8B1F3A70-9C24-4D6B-A5E1-F1B000000007
@@ -99,13 +98,16 @@
 ;; %timed-entry-timeout!, %timed-entry-park!) is provided by waiter.scm.
 
 ;; Atomically lower `next-dl-us` to `dl-us` when earlier than current earliest.
+;; Returns #t iff `dl-us` actually tightened `next-dl-us` (0 -> dl or dl < cur).
 (define (%tw-update-next-dl! tw dl-us)
   (let ((atom (%tw-next-dl-us tw)))
     (let loop ()
       (let ((cur (%fxatom-load-rlx atom)))
         (if (or (fx= cur 0) (fx< dl-us cur))
-            (if (not (fx= (%fxatom-cas-seq! atom cur dl-us) cur))
-                (loop)))))))
+            (if (fx= (%fxatom-cas-seq! atom cur dl-us) cur)
+                #t
+                (loop))
+            #f)))))
 
 ;; In-place O(K) Floyd heap compaction under heap-lock: drops all
 ;; cancelled/fired entries (state != 0), releases dead references for GC,
@@ -338,6 +340,20 @@
                                   (%timer-poll-shard! sched tw now-us))))))
                   (lp (fx+ i 1)))))))))
 
+;; Fast O(W) check whether any timer shard currently has a pending deadline.
+(define (%timer-any-pending? sched)
+  (let ((shards (%sched-timer sched)))
+    (if (not shards)
+        #f
+        (let ((n (vector-length shards)))
+          (let lp ((i 0))
+            (if (fx< i n)
+                (let ((tw (##vector-ref shards i)))
+                  (if (and tw (fx> (%fxatom-load-acq (%tw-next-dl-us tw)) 0))
+                      #t
+                      (lp (fx+ i 1))))
+                #f))))))
+
 ;; Compute earliest remaining wait in microseconds across all active timer
 ;; shards, clamped to [25, max-us], or 0 if a timer is already expired.
 (define (%timer-earliest-wait-us sched max-us)
@@ -442,7 +458,9 @@
                          -1
                          (%make-fxatom 0)
                          (%make-fxatom 0)))
-                   (thr (make-thread (lambda () (%timer-loop sched ntw)))))
+                   (thr (if (%sched-parker sched)
+                            #f
+                            (make-thread (lambda () (%timer-loop sched ntw))))))
               (%tw-thread-set! ntw thr)
               (%seq-cst-fence!)
               (##vector-set! shards wid ntw)
@@ -474,14 +492,21 @@
             (%tw-wake-dl-set! tw -1)
             (set! wake? #t))))
     (%spin-unlock! in-lock)
-    (%tw-update-next-dl! tw dl-us)
-    (if wake?
-        (let ((thr (%tw-thread tw)))
-          (if thr (thread-send thr #t))))
-    ;; Wake sleeping I/O driver when a sub-2ms timer arrives so kevent/epoll
-    ;; re-arms with the tighter deadline for low-jitter in-band firing.
-    (if (and (fx< rem-us 2000) (%sched-io sched))
-        (%parker-wake-one! sched))
+    (let ((tightened? (%tw-update-next-dl! tw dl-us)))
+      (if wake?
+          (let ((thr (%tw-thread tw)))
+            (if thr (thread-send thr #t))))
+      ;; Smart wake: only wake a sleeping OS parker/driver when `dl-us` actually
+      ;; tightened the shard's earliest deadline below the 2ms park ceiling, and
+      ;; wake carriers parked on blocking-pool condvar via Dekker handshake so
+      ;; Carrier 0 transitions to the timed parker for exact timeout firing.
+      (if tightened?
+          (begin
+            (if (fx< rem-us 2000)
+                (%parker-wake-one! sched))
+            (let ((bp (%sched-blocking sched)))
+              (if (and bp (fx> (%fxatom-load-seq (%bp-car-waiters bp)) 0))
+                  (%bp-wake-all-carriers! bp))))))
     node))
 
 (define (%timer-schedule-dl-us! sched dl-us kind payload)

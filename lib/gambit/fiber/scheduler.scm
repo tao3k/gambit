@@ -55,7 +55,9 @@
             (if (and ior (%io-c-driver-free? (%ior-ptr-vec ior) (%wctx-wid ctx)))
                 (%io-poll-ready! ior ctx #f)))
           (if (%sched-timer sched)
-              (%timer-poll-local! ctx))
+              (if (fx= (fxand ticks 63) 63)
+                  (%timer-poll-all-due! sched)
+                  (%timer-poll-local! ctx)))
           (if (fx= (fxand ticks 31) 31)
               (let ((t (%sched-try-dequeue-global! sched)))
                 (if t
@@ -145,7 +147,9 @@
             (if (and ior (%io-c-driver-free? (%ior-ptr-vec ior) (%wctx-wid ctx)))
                 (%io-poll-ready! ior ctx #f)))
           (if (%sched-timer sched)
-              (%timer-poll-local! ctx))))
+              (if (fx= (fxand ticks 63) 63)
+                  (%timer-poll-all-due! sched)
+                  (%timer-poll-local! ctx)))))
     (let* ((lifo (%wctx-lifo ctx))
            (streak (%wctx-lifo-streak ctx))
            (dq (%wctx-dq ctx))
@@ -195,10 +199,8 @@
                     (##continuation-graft-no-winding (%wctx-sched-k ctx) %worker-dispatch ctx 0)))
               (##continuation-graft-no-winding (%wctx-sched-k ctx) %worker-dispatch ctx 0))))))
 
-;; Executed on the clean carrier trampoline AFTER ##continuation-graft has
-;; completed all dynamic-wind after-thunks of a faulting detached fiber so
-;; the carrier OS worker survives, control state stays isolated, and
-;; quiescence (completed == spawned) always converges.
+;; Executed on the clean carrier trampoline after dynamic-wind teardown of a
+;; faulting detached fiber so carriers survive and quiescence converges.
 (define (%detached-fiber-abort! exc)
   (let ((cur-ctx (%current-wctx)))
     (%nursery-flush! cur-ctx)
@@ -391,9 +393,7 @@
                   (loop (fx+ i 1)))
               #f)))))
 
-;; Green-thread epoch condvar helpers for persistent fiber-runtime join! and
-;; shutdown!: releases the caller's Gambit VM processor immediately (0us, 0% CPU)
-;; instead of occupying an OS VM processor inside blocking-FFI __ulock_wait.
+;; Green-thread epoch condvar helpers for persistent fiber-runtime join!/shutdown!
 (define (%ep-wake-all! ep)
   (if (and ep (fx> (%fxatom-load-seq (##vector-ref ep 2)) 0))
       (let ((mtx (##vector-ref ep 0)))
@@ -416,18 +416,13 @@
           (mutex-unlock! mtx cv)
           (%fxatom-sub-acqrel! waiters 1)))))
 
-;; Returns #t when the caller thread currently borrowing carrier slot 0 of a
-;; persistent runtime has observed its root block-on thunk finish on any worker.
+;; Returns #t when persistent runtime caller slot 0 observes root thunk completion.
 (define (%sched-caller0-done? ctx sched)
   (and (%sched-persistent? sched)
        (fx= (%wctx-wid ctx) 0)
        (not (fx= (%fxatom-load-seq (%sched-caller-done sched)) 0))))
 
-;; Returns #t if this carrier should exit its dispatch loop.
-;; For one-shot run-fibers: exits once (%sched-quiescent? sched) is true.
-;; For persistent fiber-runtime: when draining == 1, checks global quiescence
-;; (completed == ext-spawned + sum(spawned)) and signals drain-done -> 1 on
-;; green epoch condvar; exits once shutdown == 1.
+;; Returns #t if this carrier should exit its dispatch loop (one-shot or persistent).
 (define (%sched-check-quiescent-or-exit! sched)
   (if (%sched-persistent? sched)
       (begin
@@ -494,21 +489,17 @@
                                               (if tc (%set-tc! tc))
                                               (%return-oneshot! raw-k val))
                                             (%worker-dispatch ctx 0)))
-                                      (if bp-active?
+                                      (if (and bp-active?
+                                               (not (and (fx= (%wctx-wid ctx) 0)
+                                                         (%timer-any-pending? sched))))
                                           (if (and (not single-worker?)
                                                    (fx= (%wctx-wid ctx) 0)
                                                    (fx< (fx- (%timer-now-us) (%fxatom-load-rlx (%bp-busy-since bp))) 25))
-                                              ;; Short micro-burst (<25us): keep carrier 0 warm while
-                                              ;; peer idle carriers immediately release VM processors.
-                                              (begin
-                                                (%idle-pause-c! 1)
-                                                (%worker-dispatch ctx 0))
-                                              ;; Immediately release VM processor to blocking workers at 0% idle CPU.
-                                              (begin
-                                                (%bp-carrier-park! bp sched)
-                                                (%worker-dispatch ctx 0)))
+                                              (begin (%idle-pause-c! 1) (%worker-dispatch ctx 0))
+                                              (begin (%bp-carrier-park! bp sched) (%worker-dispatch ctx 0)))
                                           (let ((di (%sched-deep-idle sched)))
                                             (if (and di rt-idle? (not ior-armed?)
+                                                     (not (%timer-any-pending? sched))
                                                      (fx= (%fxatom-load-seq (%sched-rt-admit sched)) 0)
                                                      (fx= (%fxatom-load-seq (%sched-draining sched)) 0)
                                                      (fx= (%fxatom-load-seq (%sched-shutdown sched)) 0)
@@ -544,7 +535,10 @@
                                                        (%parker-abort-wait! parker)
                                                        (%worker-dispatch ctx 0))
                                                       ((let ((bp2 (%sched-blocking sched)))
-                                                         (and bp2 (fx> (%fxatom-load-acq (%bp-pending bp2)) 0)))
+                                                         (and bp2
+                                                              (fx> (%fxatom-load-acq (%bp-pending bp2)) 0)
+                                                              (not (and (fx= (%wctx-wid ctx) 0)
+                                                                        (%timer-any-pending? sched)))))
                                                        (%parker-abort-wait! parker)
                                                        (%bp-carrier-park! (%sched-blocking sched) sched)
                                                        (%worker-dispatch ctx 0))

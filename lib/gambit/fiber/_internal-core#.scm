@@ -393,6 +393,7 @@
   %timer-poll-shard!
   %timer-poll-local!
   %timer-poll-all-due!
+  %timer-any-pending?
   %timer-earliest-wait-us
   %th-compact!
   %th-push!

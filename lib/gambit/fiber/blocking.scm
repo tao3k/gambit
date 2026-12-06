@@ -62,22 +62,24 @@
 (define (%bp-carrier-park! bp sched)
   (let ((cmtx (%bp-car-mtx bp))
         (ccv (%bp-car-cv bp))
-        (cw (%bp-car-waiters bp)))
+        (cw (%bp-car-waiters bp))
+        (ctx (%carrier-wctx)))
     (mutex-lock! cmtx)
     (%fxatom-add-acqrel! cw 1)
     (%fxatom-set-seq! (%bp-car-woken bp) 0)
     (%seq-cst-fence!)
-    (if (or (%sched-caller0-done? (%carrier-wctx) sched)
+    (if (or (%sched-caller0-done? ctx sched)
             (%sched-check-quiescent-or-exit! sched)
             (%sched-any-work-visible? sched)
-            (fx= (%fxatom-load-acq (%bp-pending bp)) 0))
+            (fx= (%fxatom-load-acq (%bp-pending bp)) 0)
+            (and (fx= (%wctx-wid ctx) 0) (%timer-any-pending? sched)))
         (begin
           (%fxatom-sub-acqrel! cw 1)
           (mutex-unlock! cmtx))
         (begin
           (mutex-unlock! cmtx ccv)
           (%fxatom-sub-acqrel! cw 1)
-          (%fxatom-set-rlx! (%bp-car-woken bp) 0)))))
+          (%fxatom-set-seq! (%bp-car-woken bp) 0)))))
 
 (define (%bp-run-job! bp job)
   (let ((thunk (vector-ref job 0))
@@ -98,11 +100,11 @@
     (if nursery
         (%nursery-sub-active! nursery 1))
     (let ((new-pend (fx- (%fxatom-sub-acqrel! (%bp-pending bp) 1) 1)))
-      (if (fx<= new-pend 0)
-          (begin
-            (%seq-cst-fence!)
-            (if (fx> (%fxatom-load-rlx (%bp-car-waiters bp)) 0)
-                (%bp-wake-all-carriers! bp)))))))
+      (%seq-cst-fence!)
+      (if (fx> (%fxatom-load-rlx (%bp-car-waiters bp)) 0)
+          (if (fx<= new-pend 0)
+              (%bp-wake-all-carriers! bp)
+              (%bp-wake-one-carrier! bp))))))
 
 (define (%bp-worker-loop bp)
   (let ((q (%bp-q bp))
@@ -151,19 +153,17 @@
                            #!void)
                           (else
                            (mutex-unlock! mtx cv)
-                           (mutex-lock! mtx)
                            (%fxatom-sub-acqrel! idle 1)
                            (let ((j4 (lf-queue-try-dequeue-or! q #f)))
                              (cond
                                (j4
-                                (mutex-unlock! mtx)
                                 (%fxatom-add-acqrel! busy 1)
                                 (%bp-run-job! bp j4)
                                 (drain))
                                ((not (fx= (%fxatom-load-acq closed) 0))
-                                (mutex-unlock! mtx)
                                 #!void)
                                (else
+                                (mutex-lock! mtx)
                                 (park-loop))))))))))))))))
 
 (define (%sched-ensure-blocking-pool! sched)
