@@ -59,8 +59,8 @@ extern char **environ;
 #define FIBER_IO_MAX_CHUNKS  1024  /* up to 1,048,576 OS FDs, allocated lazily 1024 at a time */
 
 typedef struct {
-  uint64_t r_state;    /* packed (r_gen << 1) | r_has_waiter: single-word atomic RMW Dekker */
-  uint64_t w_state;    /* packed (w_gen << 1) | w_has_waiter: single-word atomic RMW Dekker */
+  uint64_t r_state;    /* packed (r_gen << 2) | (r_ready << 1) | r_has_waiter */
+  uint64_t w_state;    /* packed (w_gen << 2) | (w_ready << 1) | w_has_waiter */
   uint32_t lock;       /* per-FD spinlock co-located in the SAME 128B cache line (0 collisions!) */
   uint8_t  armed;      /* bit 0: read EV_CLEAR armed, bit 1: write EV_CLEAR armed */
   uint8_t  in_kqueue;  /* 0 or 1: whether fd is counted in its shard's armed_count */
@@ -140,35 +140,41 @@ static inline void fiber_io_fd_unlock(fiber_io_fd_state_t *st) {
 
 static inline int fiber_io_st_gen_acq(const fiber_io_fd_state_t *st, int write) {
   uint64_t s = __atomic_load_n(write ? &st->w_state : &st->r_state, __ATOMIC_ACQUIRE);
-  return (int)((s >> 1) & 0x3fffffffULL);
+  return (int)((s >> 2) & 0x3fffffffULL);
 }
-
 static inline int fiber_io_st_gen_seq(const fiber_io_fd_state_t *st, int write) {
   uint64_t s = __atomic_load_n(write ? &st->w_state : &st->r_state, __ATOMIC_SEQ_CST);
-  return (int)((s >> 1) & 0x3fffffffULL);
+  return (int)((s >> 2) & 0x3fffffffULL);
 }
-
-/* Single-instruction atomic RMW: sets waiter bit 0 and returns linearized old gen. */
 static inline int fiber_io_st_publish_waiter_and_gen(fiber_io_fd_state_t *st, int write) {
   uint64_t old = __atomic_fetch_or(write ? &st->w_state : &st->r_state, 1ULL, __ATOMIC_SEQ_CST);
-  return (int)((old >> 1) & 0x3fffffffULL);
+  return (int)((old >> 2) & 0x3fffffffULL);
 }
-
 static inline void fiber_io_st_set_waiter(fiber_io_fd_state_t *st, int mask) {
   if (mask & 1) __atomic_fetch_or(&st->r_state, 1ULL, __ATOMIC_SEQ_CST);
   if (mask & 2) __atomic_fetch_or(&st->w_state, 1ULL, __ATOMIC_SEQ_CST);
 }
-
 static inline void fiber_io_st_clear_waiter(fiber_io_fd_state_t *st, int mask) {
   if (mask & 1) __atomic_fetch_and(&st->r_state, ~1ULL, __ATOMIC_SEQ_CST);
   if (mask & 2) __atomic_fetch_and(&st->w_state, ~1ULL, __ATOMIC_SEQ_CST);
 }
-
-/* Single-atomic bump (gen += 1) and clear waiter bit 0; returns old waiter bit. */
+static inline int fiber_io_st_peek_ready_acq(const fiber_io_fd_state_t *st, int write, int *seen_out) {
+  uint64_t s = __atomic_load_n(write ? &st->w_state : &st->r_state, __ATOMIC_ACQUIRE);
+  *seen_out = (int)((s >> 2) & 0x3fffffffULL);
+  if ((__atomic_load_n(&st->armed, __ATOMIC_ACQUIRE) & (write ? 2u : 1u)) == 0u) return 1;
+  return (int)((s >> 1) & 1ULL);
+}
+static inline void fiber_io_st_clear_ready_at(fiber_io_fd_state_t *st, int write, int seen_gen) {
+  uint64_t *sp = write ? &st->w_state : &st->r_state;
+  uint64_t cur = __atomic_load_n(sp, __ATOMIC_RELAXED);
+  while (((int)((cur >> 2) & 0x3fffffffULL)) == seen_gen && (cur & 2ULL) != 0ULL) {
+    if (__atomic_compare_exchange_n(sp, &cur, cur & ~2ULL, 0, __ATOMIC_RELEASE, __ATOMIC_RELAXED)) return;
+  }
+}
 static inline int fiber_io_st_bump_and_clear(uint64_t *sp) {
   uint64_t cur = __atomic_load_n(sp, __ATOMIC_RELAXED);
   for (;;) {
-    uint64_t next = (cur + 2ULL) & ~1ULL;
+    uint64_t next = ((cur + 4ULL) & ~1ULL) | 2ULL;
     if (__atomic_compare_exchange_n(sp, &cur, next, 0, __ATOMIC_SEQ_CST, __ATOMIC_RELAXED)) {
       return (int)(cur & 1ULL);
     }
@@ -591,7 +597,11 @@ static int fiber_io_reactor_arm(fiber_io_reactor_t *r, int fd, int mask) {
       __atomic_fetch_sub(&sh->armed_count, 1, __ATOMIC_SEQ_CST);
     }
   } else if (rc >= 0) {
-    if (st) __atomic_fetch_or(&st->kq_mask, (uint8_t)(mask & 3), __ATOMIC_RELEASE);
+    if (st) {
+      if (mask & 1) __atomic_fetch_or(&st->r_state, 2ULL, __ATOMIC_RELEASE);
+      if (mask & 2) __atomic_fetch_or(&st->w_state, 2ULL, __ATOMIC_RELEASE);
+      __atomic_fetch_or(&st->kq_mask, (uint8_t)(mask & 3), __ATOMIC_RELEASE);
+    }
     (void)prev_armed;
     fiber_io_ensure_shard_covered(r, sh);
   }
@@ -608,18 +618,13 @@ static int fiber_io_reactor_arm_edge(fiber_io_reactor_t *r, int fd, int mask) {
     prev_armed = __atomic_fetch_add(&sh->armed_count, 1, __ATOMIC_SEQ_CST);
     newly_counted = 1;
   }
-  int pfd = sh->poll_fd;
-  int rc = 0;
+  int pfd = sh->poll_fd, rc = 0;
+  uint8_t old_arm = st ? __atomic_load_n(&st->armed, __ATOMIC_ACQUIRE) : 0u;
 #ifdef FIBER_IO_KQUEUE
   struct kevent evs[2];
   int n = 0;
-  uint8_t old_arm = st ? __atomic_load_n(&st->armed, __ATOMIC_ACQUIRE) : 0u;
-  if ((mask & 1) && !(old_arm & 1u)) {
-    EV_SET(&evs[n++], fd, EVFILT_READ, EV_ADD | EV_ENABLE | EV_CLEAR, 0, 0, (void *)st);
-  }
-  if ((mask & 2) && !(old_arm & 2u)) {
-    EV_SET(&evs[n++], fd, EVFILT_WRITE, EV_ADD | EV_ENABLE | EV_CLEAR, 0, 0, (void *)st);
-  }
+  if ((mask & 1) && !(old_arm & 1u)) EV_SET(&evs[n++], fd, EVFILT_READ, EV_ADD | EV_ENABLE | EV_CLEAR, 0, 0, (void *)st);
+  if ((mask & 2) && !(old_arm & 2u)) EV_SET(&evs[n++], fd, EVFILT_WRITE, EV_ADD | EV_ENABLE | EV_CLEAR, 0, 0, (void *)st);
   if (n > 0) rc = kevent(pfd, evs, n, NULL, 0, NULL);
 #elif defined(FIBER_IO_EPOLL)
   struct epoll_event ev;
@@ -627,18 +632,18 @@ static int fiber_io_reactor_arm_edge(fiber_io_reactor_t *r, int fd, int mask) {
   ev.data.fd = fd;
   ev.events = EPOLLET | ((mask & 1) ? EPOLLIN : 0) | ((mask & 2) ? EPOLLOUT : 0);
   rc = epoll_ctl(pfd, EPOLL_CTL_MOD, fd, &ev);
-  if (rc < 0 && errno == ENOENT) {
-    rc = epoll_ctl(pfd, EPOLL_CTL_ADD, fd, &ev);
-  }
+  if (rc < 0 && errno == ENOENT) rc = epoll_ctl(pfd, EPOLL_CTL_ADD, fd, &ev);
 #else
   (void)pfd; (void)mask;
 #endif
   if (rc < 0 && newly_counted && st) {
-    if (__atomic_exchange_n(&st->in_kqueue, 0u, __ATOMIC_SEQ_CST) == 1u) {
-      __atomic_fetch_sub(&sh->armed_count, 1, __ATOMIC_SEQ_CST);
-    }
+    if (__atomic_exchange_n(&st->in_kqueue, 0u, __ATOMIC_SEQ_CST) == 1u) __atomic_fetch_sub(&sh->armed_count, 1, __ATOMIC_SEQ_CST);
   } else if (rc >= 0) {
-    if (st) __atomic_fetch_or(&st->kq_mask, (uint8_t)(mask & 3), __ATOMIC_RELEASE);
+    if (st) {
+      if ((mask & 1) && !(old_arm & 1u)) __atomic_fetch_or(&st->r_state, 2ULL, __ATOMIC_RELEASE);
+      if ((mask & 2) && !(old_arm & 2u)) __atomic_fetch_or(&st->w_state, 2ULL, __ATOMIC_RELEASE);
+      __atomic_fetch_or(&st->kq_mask, (uint8_t)(mask & 3), __ATOMIC_RELEASE);
+    }
     (void)prev_armed;
     fiber_io_ensure_shard_covered(r, sh);
   }
@@ -673,7 +678,11 @@ static int fiber_io_reactor_arm_connect_einprogress(fiber_io_reactor_t *r, int f
     }
     return -1;
   }
-  if (st) __atomic_fetch_or(&st->kq_mask, 3u, __ATOMIC_RELEASE);
+  if (st) {
+    __atomic_fetch_or(&st->r_state, 2ULL, __ATOMIC_RELEASE);
+    __atomic_fetch_or(&st->w_state, 2ULL, __ATOMIC_RELEASE);
+    __atomic_fetch_or(&st->kq_mask, 3u, __ATOMIC_RELEASE);
+  }
   (void)prev_armed;
   fiber_io_ensure_shard_covered(r, sh);
   return 1;
@@ -690,6 +699,8 @@ static void fiber_io_reactor_disarm(fiber_io_reactor_t *r, int fd) {
     return;
   }
   uint8_t km = __atomic_exchange_n(&st->kq_mask, 0u, __ATOMIC_SEQ_CST);
+  __atomic_fetch_or(&st->r_state, 2ULL, __ATOMIC_RELEASE);
+  __atomic_fetch_or(&st->w_state, 2ULL, __ATOMIC_RELEASE);
   fiber_io_shard_t *sh = &r->shards[fiber_io_fd_shard(r, fd)];
   int pfd = sh->poll_fd;
 #ifdef FIBER_IO_KQUEUE

@@ -748,27 +748,36 @@ static int fiber_io_bidir_step_c(fiber_io_reactor_t *r, int fda, int fdb,
     int progress = 0;
     if (ab_done == 0 && !ab_skip) {
       if (ab_rlen == 0) {
-        int s = sta ? fiber_io_st_gen_acq(sta, 0) : -1;
-        ssize_t rn;
-        do { rn = read(fda, buf_ab, (size_t)cap); } while (rn < 0 && errno == EINTR);
-        if (rn > 0) {
-          ab_rpos = 0; ab_rlen = (int)rn; progress = 1;
-        } else if (rn == 0) {
-          ab_done = 1; rc = 2; goto out;
-        } else if (errno == EAGAIN || errno == EWOULDBLOCK) {
+        int s = -1;
+        if (sta && !fiber_io_st_peek_ready_acq(sta, 0, &s)) {
           ab_skip = 1; ab_wfd = fda; ab_wwr = 0; ab_wseen = s;
         } else {
-          rc = -1000 - errno; goto out;
+          ssize_t rn;
+          do { rn = read(fda, buf_ab, (size_t)cap); } while (rn < 0 && errno == EINTR);
+          if (rn > 0) {
+            ab_rpos = 0; ab_rlen = (int)rn; progress = 1;
+          } else if (rn == 0) {
+            ab_done = 1; rc = 2; goto out;
+          } else if (errno == EAGAIN || errno == EWOULDBLOCK) {
+            if (sta) fiber_io_st_clear_ready_at(sta, 0, s);
+            ab_skip = 1; ab_wfd = fda; ab_wwr = 0; ab_wseen = s;
+          } else {
+            rc = -1000 - errno; goto out;
+          }
         }
       }
       while (ab_rlen > 0) {
-        int s = stb ? fiber_io_st_gen_acq(stb, 1) : -1;
+        int s = -1;
+        if (stb && !fiber_io_st_peek_ready_acq(stb, 1, &s)) {
+          ab_skip = 1; ab_wfd = fdb; ab_wwr = 1; ab_wseen = s; break;
+        }
         ssize_t wn = fiber_io_write_raw_nb(fdb, buf_ab + ab_rpos, (size_t)ab_rlen);
         if (wn > 0) {
           ab_rpos += (int)wn; ab_rlen -= (int)wn; ab_tot += (int)wn; progress = 1;
         } else if (wn == 0) {
           rc = -10000; goto out;
         } else if (errno == EAGAIN || errno == EWOULDBLOCK) {
+          if (stb) fiber_io_st_clear_ready_at(stb, 1, s);
           ab_skip = 1; ab_wfd = fdb; ab_wwr = 1; ab_wseen = s; break;
         } else {
           rc = -10000 - errno; goto out;
@@ -778,27 +787,36 @@ static int fiber_io_bidir_step_c(fiber_io_reactor_t *r, int fda, int fdb,
     }
     if (ba_done == 0 && !ba_skip) {
       if (ba_rlen == 0) {
-        int s = stb ? fiber_io_st_gen_acq(stb, 0) : -1;
-        ssize_t rn;
-        do { rn = read(fdb, buf_ba, (size_t)cap); } while (rn < 0 && errno == EINTR);
-        if (rn > 0) {
-          ba_rpos = 0; ba_rlen = (int)rn; progress = 1;
-        } else if (rn == 0) {
-          ba_done = 1; rc = 3; goto out;
-        } else if (errno == EAGAIN || errno == EWOULDBLOCK) {
+        int s = -1;
+        if (stb && !fiber_io_st_peek_ready_acq(stb, 0, &s)) {
           ba_skip = 1; ba_wfd = fdb; ba_wwr = 0; ba_wseen = s;
         } else {
-          rc = -2000 - errno; goto out;
+          ssize_t rn;
+          do { rn = read(fdb, buf_ba, (size_t)cap); } while (rn < 0 && errno == EINTR);
+          if (rn > 0) {
+            ba_rpos = 0; ba_rlen = (int)rn; progress = 1;
+          } else if (rn == 0) {
+            ba_done = 1; rc = 3; goto out;
+          } else if (errno == EAGAIN || errno == EWOULDBLOCK) {
+            if (stb) fiber_io_st_clear_ready_at(stb, 0, s);
+            ba_skip = 1; ba_wfd = fdb; ba_wwr = 0; ba_wseen = s;
+          } else {
+            rc = -2000 - errno; goto out;
+          }
         }
       }
       while (ba_rlen > 0) {
-        int s = sta ? fiber_io_st_gen_acq(sta, 1) : -1;
+        int s = -1;
+        if (sta && !fiber_io_st_peek_ready_acq(sta, 1, &s)) {
+          ba_skip = 1; ba_wfd = fda; ba_wwr = 1; ba_wseen = s; break;
+        }
         ssize_t wn = fiber_io_write_raw_nb(fda, buf_ba + ba_rpos, (size_t)ba_rlen);
         if (wn > 0) {
           ba_rpos += (int)wn; ba_rlen -= (int)wn; ba_tot += (int)wn; progress = 1;
         } else if (wn == 0) {
           rc = -20000; goto out;
         } else if (errno == EAGAIN || errno == EWOULDBLOCK) {
+          if (sta) fiber_io_st_clear_ready_at(sta, 1, s);
           ba_skip = 1; ba_wfd = fda; ba_wwr = 1; ba_wseen = s; break;
         } else {
           rc = -20000 - errno; goto out;

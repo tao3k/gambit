@@ -208,12 +208,15 @@
          ___rc = -((___WORD)(___idx + 1));
          break;
        }
+       fiber_io_fd_state_t *___st = ___r ? fiber_io_fd_state_get(___r, ___fd, 0) : NULL;
+       int ___seen = -1;
        if (___g) {
-         fiber_io_fd_state_t *___st = ___r ? fiber_io_fd_state_get(___r, ___fd, 0) : NULL;
          if (!___st || ((__atomic_load_n(&___st->armed, __ATOMIC_ACQUIRE) & 1) == 0)) {
            ___g[___idx] = -1;
          } else {
-           ___g[___idx] = (___S32)fiber_io_st_gen_acq(___st, 0);
+           int ___rdy = fiber_io_st_peek_ready_acq(___st, 0, &___seen);
+           ___g[___idx] = (___S32)___seen;
+           if (!___rdy) continue;
          }
        }
        ssize_t ___n;
@@ -227,6 +230,7 @@
          ___rc = -((___WORD)(___idx + 1));
          break;
        } else if (errno == EAGAIN || errno == EWOULDBLOCK) {
+         if (___st && ___seen >= 0) fiber_io_st_clear_ready_at(___st, 0, ___seen);
          if (___INT(___atomic_word_load(___cl_p, 1)) != 0) {
            ___rc = -((___WORD)(___idx + 1));
            break;
