@@ -2182,4 +2182,72 @@ ___CONC_ALWAYS_INLINE unsigned int ___conc_ws_retry_backoff_spins_uniform(
   return 4u + (rng & ((1u << eff_s) - 1u));
 }
 
+/* ---------------------------------------------------------------------------
+ * 23. Cold-Stat Census Max Update Guard, Dual-Stage Queue-Slot Read Prefetch,
+ *     Fused Power-of-Two Rest Bounds & Single-Sub Heap Window Check, &
+ *     Quad-Unrolled Short-List Length Step Guard
+ *     Shared by copy-planning.inc, rest-fast-hosts.inc,
+ *     predicates-accessors-and-length.scm, and direct-include CBMC PSO models.
+ * --------------------------------------------------------------------------- */
+
+/* Returns 1 strictly when a newly observed request exceeds the monotonic peak
+ * `cur_max`, allowing cold peak fields to live in the census struct without
+ * occupying callee-saved registers across the hot enqueue loop. */
+___CONC_ALWAYS_INLINE int ___conc_census_max_update_needed(
+    uint64_t request,
+    uint64_t cur_max)
+{
+  return (request > cur_max) ? 1 : 0;
+}
+
+/* Overflow-safe cache-line-aligned read prefetch guard for the census BFS
+ * queue pointer array itself (`&c->queue[next_idx + ahead]` once per
+ * `stride_mask + 1` popped items, strictly verifying `next_idx + ahead < count`). */
+___CONC_ALWAYS_INLINE int ___conc_census_queue_slot_prefetch_valid(
+    uint64_t next_idx,
+    uint64_t count,
+    uint64_t ahead,
+    uint64_t stride_mask)
+{
+  return ((next_idx & stride_mask) == UINT64_C(0) &&
+          count > next_idx &&
+          (count - next_idx) > ahead) ? 1 : 0;
+}
+
+/* Fused non-negative pair upper-bound check for a power-of-two-minus-one mask
+ * (`mask = (1ULL << k) - 1`, e.g. 1023): evaluates `0 <= a <= mask && 0 <= b <= mask`
+ * in a single bitwise OR and unsigned compare when `mask` has contiguous low 1-bits. */
+___CONC_ALWAYS_INLINE int ___conc_rest_pow2_pair_in_range(
+    int64_t a,
+    int64_t b,
+    uint64_t mask)
+{
+  return (a >= 0 && b >= 0 &&
+          (((uint64_t)a | (uint64_t)b) <= mask)) ? 1 : 0;
+}
+
+/* Single-subtraction overflow-safe fast nursery window check for positive
+ * allocation requests (`need_bytes > 0`): returns 1 iff `hp_addr != 0`,
+ * `need_bytes <= span_bytes`, and `(hp_addr - lo_addr) <= span_bytes - need_bytes`
+ * (which implies `(hp_addr - lo_addr) < span_bytes` whenever `need_bytes > 0`). */
+___CONC_ALWAYS_INLINE int ___conc_rest_heap_window_ok(
+    uint64_t hp_addr,
+    uint64_t lo_addr,
+    uint64_t span_bytes,
+    uint64_t need_bytes)
+{
+  if (hp_addr == UINT64_C(0) || need_bytes == UINT64_C(0) || need_bytes > span_bytes)
+    return 0;
+  return ((hp_addr - lo_addr) <= (span_bytes - need_bytes)) ? 1 : 0;
+}
+
+/* Overflow-safe guard for taking a 4-pair unrolled step inside bounded
+ * short-list `length` / `##length` (`0 <= steps && steps + 4 <= max_steps`). */
+___CONC_ALWAYS_INLINE int ___conc_list_len_quad_step_valid(
+    int64_t steps,
+    int64_t max_steps)
+{
+  return (steps >= 0 && max_steps >= 4 && steps <= max_steps - 4) ? 1 : 0;
+}
+
 #endif /* ___CONC_PRIMITIVES_H */

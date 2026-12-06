@@ -222,6 +222,11 @@ IO_SOURCES = _io/exceptions-env.scm \
   _io/generic-ports/byte-ports-input.scm \
   _io/generic-ports/byte-ports-output.scm \
   _io/tty-process-net.scm \
+  _io/tty-process-net/tty-and-process-ports.scm \
+  _io/tty-process-net/net-info-and-tls.scm \
+  _io/tty-process-net/tcp-client-ports.scm \
+  _io/tty-process-net/tcp-server-ports.scm \
+  _io/tty-process-net/udp-ports.scm \
   _io/dir-event-open.scm \
   _io/writer.scm \
   _io/reader.scm

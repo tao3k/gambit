@@ -235,11 +235,7 @@ ___HIDDEN void census_array(___collector_worker *work, ___WORD *start, ___WORD n
   int64_t src_w = ___CAST(int64_t, c->source_words);
   int64_t dst_w = ___CAST(int64_t, c->destination_words);
   int64_t small_w = ___CAST(int64_t, c->small_words);
-  ___SIZE_TS small_max = c->small_max;
-  ___SIZE_TS largest_req = c->largest_request;
-  ___SIZE_TS large_cnt = c->large_count;
   ___SIZE_TS objs = c->objects;
-  ___SIZE_TS still_cnt = c->still;
   ___SCMOBJ *q_buf = c->queue;
   ___SIZE_T q_cnt = c->count;
   ___SIZE_T q_cap = c->capacity;
@@ -345,7 +341,7 @@ ___HIDDEN void census_array(___collector_worker *work, ___WORD *start, ___WORD n
               if (*mark)
                 continue;
               *mark = 1;
-              ++still_cnt;
+              ++c->still;
               if (still_subtype_has_pointers(___HD_SUBTYPE(head)))
                 {
                   if (__builtin_expect(q_cnt < q_cap, 1))
@@ -463,10 +459,12 @@ ___HIDDEN void census_array(___collector_worker *work, ___WORD *start, ___WORD n
           failed = 1;
           break;
         }
-      if (request > largest_req)
-        largest_req = request;
+      if (__builtin_expect(
+            ___conc_census_max_update_needed(
+              ___CAST(uint64_t, request), ___CAST(uint64_t, c->largest_request)), 0))
+        c->largest_request = request;
       if (__builtin_expect(request > small_limit, 0))
-        ++large_cnt;
+        ++c->large_count;
       else
         {
           if (__builtin_expect(
@@ -475,8 +473,10 @@ ___HIDDEN void census_array(___collector_worker *work, ___WORD *start, ___WORD n
               failed = 1;
               break;
             }
-          if (request > small_max)
-            small_max = request;
+          if (__builtin_expect(
+                ___conc_census_max_update_needed(
+                  ___CAST(uint64_t, request), ___CAST(uint64_t, c->small_max)), 0))
+            c->small_max = request;
         }
       ++objs;
 
@@ -491,9 +491,9 @@ ___HIDDEN void census_array(___collector_worker *work, ___WORD *start, ___WORD n
                     ___conc_census_queue_store_prefetch_valid(
                       ___CAST(uint64_t, q_cnt),
                       ___CAST(uint64_t, q_cap),
-                      UINT64_C(32),
+                      UINT64_C(64),
                       UINT64_C(15)), 0))
-                __builtin_prefetch(___CAST(void*, &q_buf[q_cnt + 32]), 1, 3);
+                __builtin_prefetch(___CAST(void*, &q_buf[q_cnt + 64]), 1, 0);
 #endif
               q_buf[q_cnt++] = value;
             }
@@ -516,11 +516,7 @@ ___HIDDEN void census_array(___collector_worker *work, ___WORD *start, ___WORD n
   c->source_words = ___CAST(___SIZE_TS, src_w);
   c->destination_words = ___CAST(___SIZE_TS, dst_w);
   c->small_words = ___CAST(___SIZE_TS, small_w);
-  c->small_max = small_max;
-  c->largest_request = largest_req;
-  c->large_count = large_cnt;
   c->objects = objs;
-  c->still = still_cnt;
   c->count = q_cnt;
   if (__builtin_expect(failed, 0))
     c->failed = 1;
@@ -687,11 +683,18 @@ ___HIDDEN void census_drain(___collector_worker *work)
       while (c->next < c->count && !c->failed)
         {
 #if defined(__GNUC__) || defined(__clang__)
+          if (__builtin_expect(
+                ___conc_census_queue_slot_prefetch_valid(
+                  ___CAST(uint64_t, c->next),
+                  ___CAST(uint64_t, c->count),
+                  UINT64_C(48),
+                  UINT64_C(15)), 0))
+            __builtin_prefetch(___CAST(const void*, &c->queue[c->next + 48]), 0, 1);
           if (___conc_census_queue_prefetch_valid(
                 ___CAST(uint64_t, c->next),
                 ___CAST(uint64_t, c->count),
-                UINT64_C(16)))
-            __builtin_prefetch(___BODY0(c->queue[c->next + 16]) - 1, 0, 3);
+                UINT64_C(24)))
+            __builtin_prefetch(___BODY0(c->queue[c->next + 24]) - 1, 0, 3);
 #endif
           ___WORD *body = ___BODY0(c->queue[c->next++]);
           ___WORD head = body[-1];

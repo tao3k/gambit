@@ -247,18 +247,21 @@ static void ___REST_FAST_NO_VEC ___H_fast_handler_get_rest(___processor_state __
           /* Register-direct tail-3 zero-push path (`i >= 3`, `fp` strictly rises):
            * skip stack-room checks and avoid pushing/reloading `r[1..3]`. */
           if (__builtin_expect(
-                hp_cur != 0 && fp_cur != 0 &&
-                (___UWORD)i <= 1024u && (___UWORD)np <= 1024u, 1))
+                fp_cur != 0 &&
+                ___conc_rest_pow2_pair_in_range(
+                  ___CAST(int64_t, i), ___CAST(int64_t, np), UINT64_C(1023)), 1))
             {
               ___UWORD words = ___CAST(___UWORD,
                                  ___conc_rest_grant_words(
                                    ___CAST(int64_t, i),
                                    ___CAST(int64_t, np),
                                    ___CAST(int64_t, ___VECTOR_BODY)));
-              ___UWORD hd = ___CAST(___UWORD, hp_cur) - ___ps->heap_fast_lo_b;
               if (__builtin_expect(
-                    hd < ___ps->heap_fast_bytes &&
-                    (___ps->heap_fast_bytes - hd) >= (words << ___LWS), 1))
+                    ___conc_rest_heap_window_ok(
+                      ___CAST(uint64_t, ___CAST(___UWORD, hp_cur)),
+                      ___CAST(uint64_t, ___ps->heap_fast_lo_b),
+                      ___CAST(uint64_t, ___ps->heap_fast_bytes),
+                      ___CAST(uint64_t, words << ___LWS)), 1))
                 {
                   ___WORD const pair_hd = ___MAKE_HD_WORDS(___PAIR_SIZE, ___sPAIR);
                   ___WORD const pw = ___PAIR_SIZE + ___PAIR_BODY;
@@ -557,8 +560,9 @@ static void ___REST_FAST_NO_VEC ___H_fast_handler_get_key_rest(___processor_stat
   ___WORD nb_key = (np - 1) - nb_req_opt;
   ___WORD k = na - nb_req_opt;
 
-  if (__builtin_expect(na >= 0 && k >= 0 && k <= 1024 &&
-                       (___UWORD)np <= 1024u &&
+  if (__builtin_expect(na >= 0 &&
+                       ___conc_rest_pow2_pair_in_range(
+                         ___CAST(int64_t, k), ___CAST(int64_t, np), UINT64_C(1023)) &&
                        nb_key > 0 && nb_key <= ___REST_KEY_SMALL_CAP &&
                        ___rest_hooks_gate_closed() && ctx != 0, 1))
     {
@@ -584,10 +588,13 @@ static void ___REST_FAST_NO_VEC ___H_fast_handler_get_key_rest(___processor_stat
                                            ___CAST(int64_t, k),
                                            ___CAST(int64_t, np),
                                            ___CAST(int64_t, ___VECTOR_BODY)));
-              ___UWORD hd = ___CAST(___UWORD, hp_cur) - ___ps->heap_fast_lo_b;
-              if (__builtin_expect(fp_cur != 0 && hp_cur != 0 &&
-                                   hd < ___ps->heap_fast_bytes &&
-                                   (___ps->heap_fast_bytes - hd) >= (upfront_words << ___LWS), 1))
+              if (__builtin_expect(
+                    fp_cur != 0 &&
+                    ___conc_rest_heap_window_ok(
+                      ___CAST(uint64_t, ___CAST(___UWORD, hp_cur)),
+                      ___CAST(uint64_t, ___ps->heap_fast_lo_b),
+                      ___CAST(uint64_t, ___ps->heap_fast_bytes),
+                      ___CAST(uint64_t, upfront_words << ___LWS)), 1))
                 {
                   ___WORD ___temp;
                   const ___WORD *kdp = ___BODY_AS(___ps->temp3, ___tVECTOR);

@@ -173,9 +173,14 @@
         (let ((r (##c-code
                   "___SCMOBJ x = ___ARG1;
                    int64_t n = 0;
-                   while (n < 64 && ___PAIRP(x)) {
-                     x = ___CDR(x);
-                     n++;
+                   while (___conc_list_len_quad_step_valid(n, 64) && ___PAIRP(x)) {
+                     x = ___CDR(x); n++;
+                     if (!___PAIRP(x)) break;
+                     x = ___CDR(x); n++;
+                     if (!___PAIRP(x)) break;
+                     x = ___CDR(x); n++;
+                     if (!___PAIRP(x)) break;
+                     x = ___CDR(x); n++;
                    }
                    ___RESULT = ___conc_list_len_fast_route(___NULLP(x) ? 1 : 0, n, 64)
                                ? ___FIX((___WORD)n)
@@ -195,9 +200,14 @@
         (let ((r (##c-code
                   "___SCMOBJ x = ___ARG1;
                    int64_t n = 0;
-                   while (n < 64 && ___PAIRP(x)) {
-                     x = ___CDR(x);
-                     n++;
+                   while (___conc_list_len_quad_step_valid(n, 64) && ___PAIRP(x)) {
+                     x = ___CDR(x); n++;
+                     if (!___PAIRP(x)) break;
+                     x = ___CDR(x); n++;
+                     if (!___PAIRP(x)) break;
+                     x = ___CDR(x); n++;
+                     if (!___PAIRP(x)) break;
+                     x = ___CDR(x); n++;
                    }
                    ___RESULT = ___conc_list_len_fast_route(___NULLP(x) ? 1 : 0, n, 64)
                                ? ___FIX((___WORD)n)
