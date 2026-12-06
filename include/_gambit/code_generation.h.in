@@ -29,6 +29,12 @@
 #endif
 #endif
 
+#if !defined(__GNUC__) && !defined(__clang__)
+#ifndef __builtin_prefetch
+#define __builtin_prefetch(addr, ...) ((void)(addr))
+#endif
+#endif
+
 /*---------------------------------------------------------------------------*/
 
 #ifdef __GNUC__
