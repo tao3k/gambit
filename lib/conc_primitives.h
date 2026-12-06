@@ -2579,4 +2579,117 @@ ___CONC_ALWAYS_INLINE uint64_t ___conc_census_queue_store_stride(
   return UINT64_C(0);
 }
 
+/* ---------------------------------------------------------------------------
+ * 28. Gated Mark-Cells Cold-Start Priming Window, Two-Tier Arena & Scan-Bits
+ *     Write-Intent Prefetch Offsets, Fused Census Triple-Add Overflow Guard,
+ *     & Three-State Lock-Free Queue Cached-Tail Sentinel Decoder
+ *     Shared by copy-reservations.inc, object-scanning.inc, copy-planning.inc,
+ *     lib/gambit/concurrent/concurrent.scm, and direct-include CBMC PSO models.
+ * --------------------------------------------------------------------------- */
+
+/* Gated cold-start prologue prefetch count for batched `mark_cells_slow`:
+ * returns `0` when `n <= 0`, `min_n <= 0`, `cap <= 0`, or `n < min_n` so tiny
+ * chunk tails pay zero priming call overhead; otherwise returns `min(n, cap)`. */
+___CONC_ALWAYS_INLINE int64_t ___conc_mark_cells_prime_window(
+    int64_t n,
+    int64_t min_n,
+    int64_t cap)
+{
+  if (n <= INT64_C(0) || min_n <= INT64_C(0) || cap <= INT64_C(0) || n < min_n)
+    return INT64_C(0);
+  return (n < cap) ? n : cap;
+}
+
+/* Overflow-safe two-tier write-intent prefetch byte offset emitted only when a
+ * destination arena allocation crosses a `(1 << line_shift)`-byte cache-line
+ * boundary (`prev_addr -> next_addr` within `limit_addr`).
+ * Returns `far_bytes` when `far_bytes > near_bytes && next_addr + far_bytes < limit_addr`,
+ * else `near_bytes` when `near_bytes > 0 && next_addr + near_bytes < limit_addr`,
+ * else `0`. */
+___CONC_ALWAYS_INLINE uint64_t ___conc_gc_arena_store_prefetch_offset(
+    uint64_t prev_addr,
+    uint64_t next_addr,
+    uint64_t limit_addr,
+    uint64_t near_bytes,
+    uint64_t far_bytes,
+    unsigned int line_shift)
+{
+  uint64_t rem;
+  if (next_addr <= prev_addr || line_shift >= 63u)
+    return UINT64_C(0);
+  if ((prev_addr >> line_shift) == (next_addr >> line_shift))
+    return UINT64_C(0);
+  if (next_addr >= limit_addr)
+    return UINT64_C(0);
+  rem = limit_addr - next_addr;
+  if (far_bytes > near_bytes && rem > far_bytes)
+    return far_bytes;
+  if (near_bytes > UINT64_C(0) && rem > near_bytes)
+    return near_bytes;
+  return UINT64_C(0);
+}
+
+/* Overflow-safe two-tier cache-line-strided write-intent prefetch lookahead
+ * (in bitmap words) for the destination scan-state bitmap (`scan_bits`).
+ * Fires only when `(word_idx & stride_mask) == 0` and `word_idx < total_words`.
+ * Returns `far_lookahead` when `far_lookahead > near_lookahead` and
+ * `word_idx + far_lookahead < total_words`, else `near_lookahead` when
+ * `near_lookahead > 0 && word_idx + near_lookahead < total_words`, else `0`. */
+___CONC_ALWAYS_INLINE uint64_t ___conc_scan_bits_prefetch_offset(
+    uint64_t word_idx,
+    uint64_t total_words,
+    uint64_t near_lookahead,
+    uint64_t far_lookahead,
+    uint64_t stride_mask)
+{
+  uint64_t rem;
+  if ((word_idx & stride_mask) != UINT64_C(0) || word_idx >= total_words)
+    return UINT64_C(0);
+  rem = total_words - word_idx;
+  if (far_lookahead > near_lookahead && rem > far_lookahead)
+    return far_lookahead;
+  if (near_lookahead > UINT64_C(0) && rem > near_lookahead)
+    return near_lookahead;
+  return UINT64_C(0);
+}
+
+/* Single-branch overflow guard for equal-increment 64-bit census accounting
+ * (`src_w`, `dst_w`, `small_w` all incremented by `add_w`): returns 1 iff all
+ * operands are non-negative, `add_w <= max_fix`, and
+ * `max(src_w, dst_w, small_w) <= max_fix - add_w`. */
+___CONC_ALWAYS_INLINE int ___conc_census_triple_add_safe(
+    int64_t src_w,
+    int64_t dst_w,
+    int64_t small_w,
+    int64_t add_w,
+    int64_t max_fix)
+{
+  int64_t hi;
+  if (add_w < INT64_C(0) || max_fix < INT64_C(0) ||
+      src_w < INT64_C(0) || dst_w < INT64_C(0) || small_w < INT64_C(0) ||
+      add_w > max_fix)
+    return 0;
+  hi = (src_w >= dst_w) ? src_w : dst_w;
+  if (small_w > hi)
+    hi = small_w;
+  return (hi <= (max_fix - add_w)) ? 1 : 0;
+}
+
+/* Three-state decoder for a lock-free queue segment's cached consumer tail
+ * slot (`svec[33]` on cache line 2, segment capacity `seg_cap = 448`):
+ *   0 = open (`t0 < seg_cap`, dynamic producer tail lower bound)
+ *   1 = tail-sealed (`t0 == seg_cap`, all producer tickets issued; direct FAA)
+ *   2 = head-drained (`t0 > seg_cap`, all consumer tickets `0..seg_cap-1`
+ *       already claimed; skip head-ticket FAA and advance segment). */
+___CONC_ALWAYS_INLINE unsigned int ___conc_lfq_ct_state(
+    int64_t t0,
+    int64_t seg_cap)
+{
+  if (t0 < seg_cap)
+    return 0u;
+  if (t0 == seg_cap)
+    return 1u;
+  return 2u;
+}
+
 #endif /* ___CONC_PRIMITIVES_H */

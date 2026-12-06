@@ -1057,15 +1057,18 @@ ___HIDDEN void mark_array_slow
                             alloc = dst + tail; \
                           } \
                       } \
-                      if (__builtin_expect( \
-                            ___conc_gc_arena_store_prefetch_valid( \
-                              ___CAST(uint64_t, ___CAST(___UWORD, copy_header)), \
-                              ___CAST(uint64_t, ___CAST(___UWORD, alloc)), \
-                              ___CAST(uint64_t, ___CAST(___UWORD, afs.limit)), \
-                              UINT64_C(256), \
-                              7u), 0)) \
-                        __builtin_prefetch( \
-                          ___CAST(void*, ___CAST(char*, alloc) + 256), 1, 3); \
+                      { \
+                        uint64_t arena_pf_off = ___conc_gc_arena_store_prefetch_offset( \
+                          ___CAST(uint64_t, ___CAST(___UWORD, copy_header)), \
+                          ___CAST(uint64_t, ___CAST(___UWORD, alloc)), \
+                          ___CAST(uint64_t, ___CAST(___UWORD, afs.limit)), \
+                          UINT64_C(256), \
+                          UINT64_C(512), \
+                          7u); \
+                        if (__builtin_expect(arena_pf_off != UINT64_C(0), 0)) \
+                          __builtin_prefetch( \
+                            ___CAST(void*, ___CAST(char*, alloc) + arena_pf_off), 1, 3); \
+                      } \
                       { \
                         ___SIZE_TS coff = copy_header - afs.sec_base; \
                         unsigned int card = ___CAST(unsigned int, coff >> ___GC_CARD_SHIFT_WORDS); \
@@ -1463,10 +1466,55 @@ ___HIDDEN void mark_array_slow
 }
 
 #ifndef ENABLE_CONSISTENCY_CHECKS
-/* Batched indirect-slot sibling of mark_array_slow: drains up to 64
- * pre-filtered copy-needed slot addresses collected across multiple objects
- * in a sealed complete chunk under a single prologue/epilogue and cursor
- * residency window, executing the identical three-state forwarding core. */
+#if defined(__GNUC__) || defined(__clang__)
+/* Outlined cold-start header priming helper called at most once per batch
+ * when `n >= 8`, passing only `(work, cells, prime_n)` before hot-loop state
+ * residency is loaded inside `mark_cells_slow`, keeping live registers across
+ * the call at 3 and eliminating prologue instruction bloat and stack spills. */
+static __attribute__((noinline, cold)) void mark_cells_prime_headers
+   (___collector_worker *work,
+    ___WORD **cells,
+    int64_t prime_n)
+{
+  const ___SIZE_TS half_bytes = (___MSECTION_SIZE >> 1) * ___WS;
+  const ___SIZE_TS epoch = work->round_epoch_;
+  const ___UWORD fast_m_span = work->round_fast_m_span_;
+  const ___UWORD census_lo =
+    (work->census_section_ && work->census_epoch_ == epoch)
+      ? ___CAST(___UWORD, work->census_base_ + work->census_offset_)
+      : 0;
+  const ___UWORD mskip_lo =
+    (fast_m_span != 0 && work->mature_skip_epoch_ == epoch)
+      ? work->mature_skip_bases_[0]
+      : 0;
+  int64_t pi;
+#if defined(__GNUC__) && !defined(__clang__)
+#pragma GCC unroll 1
+#endif
+  for (pi = 0; pi < prime_n; pi++)
+    {
+      ___WORD pf_obj = *cells[pi];
+      if (___MEM_ALLOCATED(pf_obj))
+        {
+          ___UWORD pf_hdr = ___CAST(___UWORD, ___BODY0(pf_obj) - 1);
+          unsigned int pf_kind = ___conc_mark_dual_prefetch_kind(
+            ___CAST(uint64_t, pf_hdr),
+            ___CAST(uint64_t, mskip_lo),
+            ___CAST(uint64_t, census_lo),
+            ___CAST(uint64_t, half_bytes));
+          if (pf_kind == 2u)
+            __builtin_prefetch(___CAST(void*, pf_hdr), 1, 3);
+          else if (pf_kind == 1u)
+            __builtin_prefetch(___CAST(const void*, pf_hdr), 0, 3);
+        }
+    }
+}
+#endif
+
+/* Batched indirect-slot sibling of mark_array_slow: drains pre-filtered
+ * copy-needed slot addresses collected across multiple objects in a sealed
+ * complete chunk under a single prologue/epilogue and cursor residency window,
+ * executing the identical three-state forwarding core. */
 #if defined(__GNUC__) && !defined(__clang__) && !defined(CBMC)
 static __attribute__((noinline, noclone, optimize("no-tree-vectorize"))) void mark_cells_slow
 #elif defined(__GNUC__) && !defined(CBMC)
@@ -1480,6 +1528,14 @@ ___HIDDEN void mark_cells_slow
 {
   if (__builtin_expect(work->round_epoch_ == 0, 0))
     init_worker_round_cache_cold(work);
+#if defined(__GNUC__) || defined(__clang__)
+  {
+    int64_t prime_n = ___conc_mark_cells_prime_window(
+      ___CAST(int64_t, n), INT64_C(8), INT64_C(4));
+    if (__builtin_expect(prime_n > 0, 0))
+      mark_cells_prime_headers(work, cells, prime_n);
+  }
+#endif
   ___processor_state ___ps = work->carrier;
   ___WORD *alloc = work->arena.cursor;
   const int single_worker = work->round_single_worker_;
@@ -1508,33 +1564,6 @@ ___HIDDEN void mark_cells_slow
     (work->round_census_dest_words_ >= work->copy_reserved_words_)
       ? (work->round_census_dest_words_ - work->copy_reserved_words_)
       : 0;
-#endif
-
-#if defined(__GNUC__) || defined(__clang__)
-  {
-    int64_t prime_n = ___conc_mark_cells_prime_count(___CAST(int64_t, n), INT64_C(4));
-    int64_t pi;
-#if defined(__GNUC__) && !defined(__clang__)
-#pragma GCC unroll 1
-#endif
-    for (pi = 0; pi < prime_n; pi++)
-      {
-        ___WORD pf_obj = *cells[pi];
-        if (___MEM_ALLOCATED(pf_obj))
-          {
-            ___UWORD pf_hdr = ___CAST(___UWORD, ___BODY0(pf_obj) - 1);
-            unsigned int pf_kind = ___conc_mark_dual_prefetch_kind(
-              ___CAST(uint64_t, pf_hdr),
-              ___CAST(uint64_t, mskip_lo),
-              ___CAST(uint64_t, census_lo),
-              ___CAST(uint64_t, half_bytes));
-            if (pf_kind == 2u)
-              __builtin_prefetch(___CAST(void*, pf_hdr), 1, 3);
-            else if (pf_kind == 1u)
-              __builtin_prefetch(___CAST(const void*, pf_hdr), 0, 3);
-          }
-      }
-  }
 #endif
 
   while (n-- > 0)

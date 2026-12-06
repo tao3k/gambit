@@ -796,22 +796,32 @@ ___CONC_ALWAYS_INLINE int conc_still_vec_slot_wb_already_dirty
       ___VOLATILE ___WORD *tt_p = ___CAST(___VOLATILE ___WORD*, &svec[16]);
       ___SCMOBJ out = ___DELETED;
       do {
-        /* Consumer-local monotonic tail lower bound on CL2 (svec[33], decoupled
-         * from CL0 ht_p FAA traffic): once latched at 448 (all producer tickets
-         * issued), execute a single direct FAA on ht_p without a preceding
-         * shared load that would downgrade M -> S across consumer cores. */
+        /* Consumer-local 3-state cached tail on CL2 (svec[33], decoupled from
+         * CL0 ht_p FAA traffic):
+         *   < 448 : open (monotonic tail lower bound)
+         *   == 448: tail-sealed (single direct FAA on ht_p)
+         *   > 448 : head-drained (all 0..447 claimed; skip ht_p FAA completely). */
         ___WORD t0_raw = ___atomic_word_load(ct_p, 0);
         ___WORD h;
         if (t0_raw >= ___FIX(448)) {
-          ___WORD h_raw = ___atomic_uword_fetch_add(ht_p, ___FIX(1), 0);
-          if (___EXPECT_FALSE(h_raw >= ___FIX(448)))
+          if (___EXPECT_FALSE(___conc_lfq_ct_state(
+                ___CAST(int64_t, ___INT(t0_raw)), INT64_C(448)) == 2u))
             break;
+          ___WORD h_raw = ___atomic_uword_fetch_add(ht_p, ___FIX(1), 0);
+          if (___EXPECT_FALSE(h_raw >= ___FIX(448))) {
+            ___atomic_word_store(ct_p, ___FIX(449), 0);
+            break;
+          }
           h = ___INT(h_raw);
+          if (___EXPECT_FALSE(h == 447))
+            ___atomic_word_store(ct_p, ___FIX(449), 0);
         } else {
           ___WORD t0 = ___INT(t0_raw);
           ___WORD h0_raw = ___atomic_word_load(ht_p, 0);
-          if (___EXPECT_FALSE(h0_raw >= ___FIX(448)))
+          if (___EXPECT_FALSE(h0_raw >= ___FIX(448))) {
+            ___atomic_word_store(ct_p, ___FIX(449), 0);
             break;
+          }
           {
             ___WORD h0 = ___INT(h0_raw);
             if (h0 + 2 >= t0) {
@@ -838,10 +848,14 @@ ___CONC_ALWAYS_INLINE int conc_still_vec_slot_wb_already_dirty
               h = h0;
             } else {
               ___WORD h_raw = ___atomic_uword_fetch_add(ht_p, ___FIX(1), 0);
-              if (___EXPECT_FALSE(h_raw >= ___FIX(448)))
+              if (___EXPECT_FALSE(h_raw >= ___FIX(448))) {
+                ___atomic_word_store(ct_p, ___FIX(449), 0);
                 break;
+              }
               h = ___INT(h_raw);
             }
+            if (___EXPECT_FALSE(h == 447))
+              ___atomic_word_store(ct_p, ___FIX(449), 0);
           }
         }
         {
@@ -948,8 +962,12 @@ ___CONC_ALWAYS_INLINE int conc_still_vec_slot_wb_already_dirty
                   ___VOLATILE ___WORD *ht_p = ___CAST(___VOLATILE ___WORD*, &svec[0]);
                   ___VOLATILE ___WORD *ct_p = ___CAST(___VOLATILE ___WORD*, &svec[33]);
                   ___VOLATILE ___WORD *tt_p = ___CAST(___VOLATILE ___WORD*, &svec[16]);
-                  ___WORD h0 = ___INT(___atomic_word_load(ht_p, 0));
+                  ___WORD t0 = ___INT(___atomic_word_load(ct_p, 0));
+                  unsigned int ct_st = ___conc_lfq_ct_state(___CAST(int64_t, t0), INT64_C(448));
+                  ___WORD h0 = (ct_st == 2u) ? 448 : ___INT(___atomic_word_load(ht_p, 0));
                   if (h0 >= 448) {
+                    if (ct_st != 2u)
+                      ___atomic_word_store(ct_p, ___FIX(449), 0);
                     ___SCMOBJ nxt = ___gc_atomic_slot_load(&svec[32], 1);
                     if (nxt == ___FAL) {
                       ___RESULT = ___UNB2;
@@ -962,13 +980,13 @@ ___CONC_ALWAYS_INLINE int conc_still_vec_slot_wb_already_dirty
                     continue;
                   }
                   {
-                    ___WORD t0 = ___INT(___atomic_word_load(ct_p, 0));
-                    if (h0 + 2 >= t0) {
+                    if (ct_st == 0u && h0 + 2 >= t0) {
                       ___WORD t_live = ___INT(___atomic_word_load(tt_p, 0));
                       if (t_live > t0) {
                         if (t_live >= 448) {
                           ___atomic_word_store(ct_p, ___FIX(448), 0);
                           t0 = 448;
+                          ct_st = 1u;
                         } else {
                           if (t_live >= t0 + 16 && t_live - h0 >= 16)
                             ___atomic_word_store(ct_p, ___FIX(t_live), 0);
@@ -994,6 +1012,7 @@ ___CONC_ALWAYS_INLINE int conc_still_vec_slot_wb_already_dirty
                         h = ___INT(___atomic_uword_fetch_add(ht_p, ___FIX(1), 0));
                       }
                       if (h >= 448) {
+                        ___atomic_word_store(ct_p, ___FIX(449), 0);
                         ___SCMOBJ nxt = ___gc_atomic_slot_load(&svec[32], 1);
                         if (nxt == ___FAL) {
                           ___RESULT = ___UNB2;
@@ -1005,6 +1024,8 @@ ___CONC_ALWAYS_INLINE int conc_still_vec_slot_wb_already_dirty
                         if (++tries >= 64) { ___RESULT = ___DELETED; break; }
                         continue;
                       }
+                      if (h == 447)
+                        ___atomic_word_store(ct_p, ___FIX(449), 0);
                       {
                         ___WORD phys = 48 + ((h & 15) * 28) + (h >> 4);
                         ___WORD *slot_ptr = &svec[phys];
@@ -1048,8 +1069,10 @@ ___CONC_ALWAYS_INLINE int conc_still_vec_slot_wb_already_dirty
                         }
                         {
                           ___WORD t_now = ___INT(___atomic_word_load(tt_p, 1));
-                          if (t_now >= t0 + 16 && (t_now - h - 1) >= 16)
-                            ___atomic_word_store(ct_p, ___FIX(t_now), 0);
+                          if (ct_st == 0u && h < 447 && t_now >= t0 + 16 && (t_now - h - 1) >= 16) {
+                            ___WORD t_clamped = (t_now >= 448) ? 448 : t_now;
+                            ___atomic_word_store(ct_p, ___FIX(t_clamped), 0);
+                          }
                           if (h + 1 >= t_now && ___gc_atomic_slot_load(&svec[32], 1) == ___FAL) {
                             ___RESULT = ___UNB2;
                             break;

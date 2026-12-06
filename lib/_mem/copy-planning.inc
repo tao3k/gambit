@@ -522,6 +522,41 @@ ___HIDDEN void census_array(___collector_worker *work, ___WORD *start, ___WORD n
           }
       }
 
+#if ___WS == 8
+      if (__builtin_expect(
+            ___conc_census_peak_fast_skip(
+              ___CAST(uint64_t, request), ___CAST(uint64_t, fast_peak)), 1))
+        {
+          int64_t add_w = ___CAST(int64_t, span);
+          if (__builtin_expect(
+                !___conc_census_triple_add_safe(src_w, dst_w, small_w, add_w, max_fix), 0))
+            {
+              failed = 1;
+              break;
+            }
+          src_w += add_w;
+          dst_w += add_w;
+          small_w += add_w;
+        }
+      else
+        {
+          if (__builtin_expect(
+                !___conc_census_checked_add_u64(&src_w, ___CAST(int64_t, span), max_fix) ||
+                !___conc_census_checked_add_u64(&dst_w, ___CAST(int64_t, request), max_fix), 0))
+            {
+              failed = 1;
+              break;
+            }
+          fast_peak = census_update_peaks_cold(c, request, small_limit);
+          if (request <= small_limit &&
+              __builtin_expect(
+                !___conc_census_checked_add_u64(&small_w, ___CAST(int64_t, request), max_fix), 0))
+            {
+              failed = 1;
+              break;
+            }
+        }
+#else
       if (__builtin_expect(
             !___conc_census_checked_add_u64(&src_w, ___CAST(int64_t, span), max_fix) ||
             !___conc_census_checked_add_u64(&dst_w, ___CAST(int64_t, request), max_fix), 0))
@@ -551,6 +586,7 @@ ___HIDDEN void census_array(___collector_worker *work, ___WORD *start, ___WORD n
               break;
             }
         }
+#endif
       ++objs;
 
       /* Pointer-free leaf movable subtypes (>= ___sFOREIGN: strings, numeric/byte

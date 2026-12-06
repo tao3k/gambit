@@ -196,6 +196,9 @@ KERNEL_SOURCES = _kernel/c-decls.scm \
 NUM_SOURCES = _num/c-decls.scm \
   _num/exceptions-predicates.scm \
   _num/arithmetic.scm \
+  _num/arithmetic/addition-and-negation.scm \
+  _num/arithmetic/subtraction-mul-and-abs.scm \
+  _num/arithmetic/division-and-r4rs-ops.scm \
   _num/gcd-round.scm \
   _num/trig-hyperbolic.scm \
   _num/sqrt-expt-exact.scm \
@@ -209,6 +212,9 @@ NUM_SOURCES = _num/c-decls.scm \
   _num/exact-int-ops.scm \
   _num/ratnum-ops.scm \
   _num/flonum-ops.scm \
+  _num/flonum-ops/macros-and-basic-ops.scm \
+  _num/flonum-ops/fused-round-and-predicates.scm \
+  _num/flonum-ops/conversions-and-ieee754.scm \
   _num/cpxnum-ops.scm
 IO_SOURCES = _io/exceptions-env.scm \
   _io/psettings.scm \
@@ -270,6 +276,9 @@ MODULE_SOURCES = _module/modref-and-parse.scm \
 REPL_SOURCES = _repl/decompile.scm \
   _repl/inspection.scm \
   _repl/commands.scm \
+  _repl/commands/help-and-backtrace.scm \
+  _repl/commands/source-highlight-and-frames.scm \
+  _repl/commands/env-display-and-stepping.scm \
   _repl/trace-step.scm \
   _repl/channels.scm \
   _repl/loop-core.scm \

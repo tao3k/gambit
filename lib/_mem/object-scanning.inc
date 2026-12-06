@@ -830,7 +830,7 @@ int origin;)
           if (__builtin_expect(___conc_scan_inline_admit((uint64_t)rem_w), 1)) \
             { \
               int prev_imm = 1; \
-              while (rem_w > 0) \
+              do \
                 { \
                   ___WORD sobj; \
                   if (___conc_scan_quad_reenter(prev_imm, ___CAST(uint64_t, rem_w))) \
@@ -894,6 +894,7 @@ int origin;)
                     prev_imm = 1; \
                   slot_p++; \
                 } \
+              while (rem_w > 0); \
             } \
           else \
             { \
@@ -943,13 +944,16 @@ int origin;)
                            ___CAST(uint64_t, dest_end - dest_base)))
                   __builtin_prefetch(word_end, 0, 3);
 #if defined(__GNUC__) || defined(__clang__)
-                if (__builtin_expect(
-                      ___conc_scan_bits_prefetch_valid(
-                        ___CAST(uint64_t, w),
-                        ___CAST(uint64_t, total_scan_words),
-                        UINT64_C(16),
-                        UINT64_C(15)), 0))
-                  __builtin_prefetch(___CAST(void*, &scan_bits[w + 16]), 1, 3);
+                {
+                  uint64_t sb_off = ___conc_scan_bits_prefetch_offset(
+                    ___CAST(uint64_t, w),
+                    ___CAST(uint64_t, total_scan_words),
+                    UINT64_C(16),
+                    UINT64_C(32),
+                    UINT64_C(15));
+                  if (__builtin_expect(sb_off != UINT64_C(0), 0))
+                    __builtin_prefetch(___CAST(void*, &scan_bits[w + sb_off]), 1, 3);
+                }
 #endif
 
                 for (;;)
