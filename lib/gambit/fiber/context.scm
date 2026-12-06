@@ -260,6 +260,19 @@
        #f)
    #f))
 
+(define (%parker-own-inbox? parker wid)
+  (macro-if-c-compiled
+   (if parker
+       (##c-code
+        "fiber_os_parker_t *___p = (fiber_os_parker_t *)(uintptr_t)(___CAST(___U64*, ___BODY_AS(___ARG1, ___tU64VECTOR)))[0];
+         int ___w = (int)___INT(___ARG2);
+         ___RESULT = (___p && ___w >= 0 && ___w < FIBER_MAX_DIRECT_WORKERS &&
+                      __atomic_load_n(&___p->workers[___w].inbox_count, __ATOMIC_SEQ_CST) > 0)
+                     ? ___TRU : ___FAL;"
+        parker wid)
+       #f)
+   #f))
+
 (define (%sched-inbox-pop-local! ctx sched)
   (macro-if-c-compiled
    (let ((parker (%sched-parker sched)))
@@ -277,16 +290,18 @@
      (if parker
          (##c-code
           "fiber_os_parker_t *___p = (fiber_os_parker_t *)(uintptr_t)(___CAST(___U64*, ___BODY_AS(___ARG1, ___tU64VECTOR)))[0];
-           int ___wid = (int)___INT(___ARG3), ___nw = (int)___INT(___ARG4);
+           int ___wid = (int)___INT(___ARG3), ___nw = (int)___INT(___ARG4), ___pc = (int)___INT(___ARG5);
            int ___lim = (___nw < FIBER_MAX_DIRECT_WORKERS) ? ___nw : FIBER_MAX_DIRECT_WORKERS;
            ___SCMOBJ ___res = ___FAL;
            for (int ___k = 0; ___k < ___lim; ___k++) {
              int ___v = (___wid + ___k) % ___lim;
+             if (___wid >= ___pc && ___v < ___pc &&
+                 __atomic_load_n(&___p->workers[___v].inbox_count, __ATOMIC_RELAXED) < 2) continue;
              ___res = fiber_inbox_try_pop(___ps, ___ARG2, ___p, ___v);
              if (___res != ___FAL) break;
            }
            ___RESULT = ___res;"
-          parker (%sched-inboxes sched) (%wctx-wid ctx) (%sched-num-workers sched))
+          parker (%sched-inboxes sched) (%wctx-wid ctx) (%sched-num-workers sched) (%sched-pcores sched))
          #f))
    #f))
 

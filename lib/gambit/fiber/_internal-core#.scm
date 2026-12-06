@@ -24,6 +24,7 @@
   %parker-finish-wait!
   %parker-tier0-waiters?
   %parker-any-inbox?
+  %parker-own-inbox?
   %sched-inbox-pop-local!
   %sched-steal-peer-inbox!
   %set-carrier-qos!

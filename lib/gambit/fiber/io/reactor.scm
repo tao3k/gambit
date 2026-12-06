@@ -646,37 +646,11 @@ static int fiber_io_sched_empty_harvest(___processor_state ___ps,
     }
     ___ctx_f[12] = ___FIX((___start * 5 + 1) % ___nw);
   }
-  /* Step 2: All peer deques empty -> balanced home-shard non-blocking kevent(0)
-   * harvest (strictly 1 shard, respects driver_sleeping == 0, 0 extra kq_lock churn).
-   * Returns 9 on empty harvest so caller enters %worker-dispatch with idle-spins=-1
-   * (poll-mode=3), polling only the sibling shard without re-polling home. */
-  ___SCMOBJ ___pbuf = ___BODY_AS(___ior_f[5], ___tVECTOR)[___wid];
-  ___S32 *___b = ___CAST(___S32*, ___BODY_AS(___pbuf, ___tS32VECTOR));
-  int ___nev = fiber_io_reactor_poll_nowait(___r, ___wid, 0, ___b, ___b + FIBER_IO_EVENT_BATCH, FIBER_IO_EVENT_BATCH);
-  if (___nev <= 0) return 9;
-  ___SCMOBJ ___direct_fk = ___FAL;
-  ___WORD ___packed = fiber_io_dispatch_batch_inline(___ps, ___ior, ___ctx, ___b, ___nev, &___direct_fk);
-  ___WORD ___woken = ___packed >> 10;
-  ___WORD ___slow_n = ___packed & 1023;
-  if (___slow_n > 0) {
-    if (___EXPECT_FALSE(___ps->mem.satb_active_ != 0)) {
-      ___GC_WRITE_BARRIER(___ps, ___ctx, &___ctx_f[16], ___FIX(___packed));
-    }
-    ___WORD_STORE_RELAXED(&___ctx_f[16], ___FIX(___packed));
-    return 8;
-  }
-  if (___woken > 1) {
-    ___SCMOBJ ___pk = ___sch_f[11];
-    if (___pk != ___FAL) {
-      fiber_os_parker_t *___pp = (fiber_os_parker_t *)(uintptr_t)(___CAST(___U64*, ___BODY_AS(___pk, ___tU64VECTOR)))[0];
-      fiber_parker_wake_sleepers_n(___pp, (int)(___woken >> 1));
-    }
-  }
-  if (___direct_fk != ___FAL) {
-    *___next_fk_out = ___direct_fk;
-    return 10;
-  }
-  return 9;
+  /* Step 2: All local/global/peer queues empty -> defer kevent(0) to single-entry
+   * %io-park-and-poll-driver! under driver_locked (eliminates duplicate kevent(0)
+   * churn and XNU kq_lock contention across concurrent carriers). */
+  (void)___ior; (void)___ior_f; (void)___r;
+  return 1;
 }
 ")
  (begin))

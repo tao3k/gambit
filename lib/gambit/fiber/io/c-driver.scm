@@ -437,6 +437,7 @@ static inline int fiber_io_harvest_once(fiber_io_reactor_t *r, fiber_io_shard_t 
 static inline int fiber_io_poll_one_shard_nowait(fiber_io_reactor_t *r, fiber_io_shard_t *sh,
                                                  int32_t *out_fds, int32_t *out_masks, int max_n) {
   if (__atomic_load_n(&sh->armed_count, __ATOMIC_ACQUIRE) <= 0) return 0;
+  if (__atomic_load_n(&sh->driver_locked, __ATOMIC_RELAXED) != 0u) return 0;
   if (__atomic_load_n(&sh->driver_sleeping, __ATOMIC_RELAXED) != 0u) return 0;
   if (__atomic_load_n(&sh->nowait_locked, __ATOMIC_RELAXED) != 0u) return 0;
   uint32_t expected = 0u;
@@ -501,7 +502,7 @@ static int fiber_io_reactor_acquire_or_poll(fiber_io_reactor_t *r, int wid,
   if (max_n > FIBER_IO_EVENT_BATCH) max_n = FIBER_IO_EVENT_BATCH;
   int ns = r->num_shards;
   int home = (ns <= 1) ? 0 : (int)((unsigned int)wid % (unsigned int)ns);
-  int max_polls = allow_spin ? 2 : 1;
+  (void)allow_spin; (void)gp_p; (void)cd_p;
   for (int k = 0; k < ns; k++) {
     int si = (home + k) % ns;
     fiber_io_shard_t *sh = &r->shards[si];
@@ -511,30 +512,13 @@ static int fiber_io_reactor_acquire_or_poll(fiber_io_reactor_t *r, int wid,
     if (!__atomic_compare_exchange_n(&sh->driver_locked, &expected, 1u, 0, __ATOMIC_SEQ_CST, __ATOMIC_RELAXED)) {
       continue;
     }
-    for (int poll_i = 0; poll_i < max_polls; poll_i++) {
-      if (poll_i > 0) {
-        if (__atomic_load_n(&r->stop, __ATOMIC_ACQUIRE) != 0 ||
-            (gp_p && ___INT(___atomic_word_load(gp_p, 0)) > 0) ||
-            (cd_p && ___INT(___atomic_word_load(cd_p, 0)) != 0)) {
-          __atomic_store_n(&sh->driver_locked, 0u, __ATOMIC_SEQ_CST);
-          return 0;
-        }
-        for (int yi = 0; yi < 32; yi++) {
-#if defined(__aarch64__)
-          __asm__ __volatile__(\"yield\");
-#elif defined(__x86_64__) || defined(__i386__)
-          __asm__ __volatile__(\"pause\");
-#endif
-        }
-      }
-      uint32_t nw_exp = 0u;
-      if (__atomic_compare_exchange_n(&sh->nowait_locked, &nw_exp, 1u, 0, __ATOMIC_ACQUIRE, __ATOMIC_RELAXED)) {
-        int n = fiber_io_harvest_once(r, sh, out_fds, out_masks, max_n, 0u, NULL);
-        __atomic_store_n(&sh->nowait_locked, 0u, __ATOMIC_RELEASE);
-        if (n > 0) {
-          __atomic_store_n(&sh->driver_locked, 0u, __ATOMIC_SEQ_CST);
-          return n;
-        }
+    uint32_t nw_exp = 0u;
+    if (__atomic_compare_exchange_n(&sh->nowait_locked, &nw_exp, 1u, 0, __ATOMIC_ACQUIRE, __ATOMIC_RELAXED)) {
+      int n = fiber_io_harvest_once(r, sh, out_fds, out_masks, max_n, 0u, NULL);
+      __atomic_store_n(&sh->nowait_locked, 0u, __ATOMIC_RELEASE);
+      if (n > 0) {
+        __atomic_store_n(&sh->driver_locked, 0u, __ATOMIC_SEQ_CST);
+        return n;
       }
     }
     __atomic_store_n(&sh->driver_sleeping, 1u, __ATOMIC_SEQ_CST);
