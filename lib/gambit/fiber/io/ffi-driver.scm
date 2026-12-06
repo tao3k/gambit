@@ -82,21 +82,23 @@
     ptr-vec fd)
    #!void))
 
-;; Sharded blocking wait FFI (releases Gambit VM processor during kevent/epoll_wait)
+;; Sharded blocking wait FFI (releases Gambit VM processor during kevent/epoll_wait
+;; and releases driver_locked BEFORE ___END_BLOCKING_FFI using private worker_evs).
 (define %io-c-wait-driver-ffi!
   (macro-if-c-compiled
-   (c-lambda (unsigned-int64 int unsigned-int32) int
+   (c-lambda (unsigned-int64 int int unsigned-int32) int
      "fiber_io_reactor_t *r = (fiber_io_reactor_t *)(uintptr_t)___arg1;
       int shard_idx = ___arg2;
-      uint32_t timeout_us = ___arg3;
+      int wid = ___arg3;
+      uint32_t timeout_us = ___arg4;
       int nev = 0;
       if (r) {
         ___BEGIN_BLOCKING_FFI;
-        nev = fiber_io_reactor_wait_owned(r, shard_idx, timeout_us);
+        nev = fiber_io_reactor_wait_owned(r, shard_idx, wid, timeout_us);
         ___END_BLOCKING_FFI;
       }
       ___return(nev);")
-   (lambda (addr shard-idx timeout-us) (thread-yield!) 0)))
+   (lambda (addr shard-idx wid timeout-us) (thread-yield!) 0)))
 
 (define (%io-c-driver-free? ptr-vec wid)
   (macro-if-c-compiled
@@ -180,24 +182,20 @@
     ptr-vec shard-idx)
    #!void))
 
-(define (%io-c-finish-driver! ptr-vec shard-idx buf nev)
+(define (%io-c-finish-driver! ptr-vec wid buf nev)
   (macro-if-c-compiled
    (##c-code
     "fiber_io_reactor_t *___r = (fiber_io_reactor_t *)(uintptr_t)(___CAST(___U64*, ___BODY_AS(___ARG1, ___tU64VECTOR)))[0];
-     int ___si = ___INT(___ARG2);
+     int ___wid = ___INT(___ARG2);
      ___S32 *___b = ___CAST(___S32*, ___BODY_AS(___ARG3, ___tS32VECTOR));
      int ___n = ___INT(___ARG4);
-     if (___r && ___si >= 0 && ___si < ___r->num_shards) {
-       fiber_io_shard_t *___sh = &___r->shards[___si];
-       for (int ___i = 0; ___i < ___n; ___i++) {
-         ___b[___i] = ___sh->wait_fds[___i];
-         ___b[___i + FIBER_IO_EVENT_BATCH] = ___sh->wait_masks[___i];
-       }
-       __atomic_store_n(&___sh->driver_sleeping, 0u, __ATOMIC_RELAXED);
-       __atomic_store_n(&___sh->driver_locked, 0u, __ATOMIC_SEQ_CST);
+     if (___r && ___r->worker_evs && ___wid >= 0 && ___wid < ___r->num_workers && ___n > 0) {
+       int32_t *___wbuf = ___r->worker_evs + ((size_t)___wid * (2u * FIBER_IO_EVENT_BATCH));
+       memcpy(___b, ___wbuf, (size_t)___n * sizeof(int32_t));
+       memcpy(___b + FIBER_IO_EVENT_BATCH, ___wbuf + FIBER_IO_EVENT_BATCH, (size_t)___n * sizeof(int32_t));
      }
      ___RESULT = ___VOID;"
-    ptr-vec shard-idx buf nev)
+    ptr-vec wid buf nev)
    #!void))
 
 ;; Sharded cooperative in-band non-blocking kevent(0)/epoll_wait(0) into caller-private

@@ -145,40 +145,53 @@
       ((not (fx= (%fxatom-load-acq closed) 0))
        (error (string-append who ": stream is closed") stream))
       (else
-       (let ((first (macro-if-c-compiled
-                     (##c-code
-                      "const ___U8 *___buf = ___CAST(const ___U8*, ___BODY_AS(___ARG2, ___tU8VECTOR)) + ___INT(___ARG3);
-                       size_t ___len = (size_t)(___INT(___ARG4) - ___INT(___ARG3));
-                       ssize_t ___n = fiber_io_write_raw_nb(___INT(___ARG1), ___buf, ___len);
-                       if (___n >= 0) ___RESULT = ___FIX((int)___n);
-                       else if (errno == EAGAIN || errno == EWOULDBLOCK) ___RESULT = ___FIX(-1);
-                       else ___RESULT = ___FIX(-2 - errno);"
-                      fd u8 start e)
-                     (%io-c-fd-write-nb fd u8 start e))))
+       (let* ((ior0 (%sched-io sched))
+              (first (macro-if-c-compiled
+                      (##c-code
+                       "int ___fd = ___INT(___ARG2);
+                        int ___seen = -1;
+                        if (___ARG1 != ___FAL) {
+                          ___SCMOBJ ___pv = ___BODY_AS(___ARG1, ___tSTRUCTURE)[1];
+                          fiber_io_reactor_t *___r = (fiber_io_reactor_t *)(uintptr_t)(___CAST(___U64*, ___BODY_AS(___pv, ___tU64VECTOR)))[0];
+                          fiber_io_fd_state_t *___st = fiber_io_fd_state_get(___r, ___fd, 0);
+                          if (___st) ___seen = fiber_io_st_gen_acq(___st, 1);
+                        }
+                        const ___U8 *___buf = ___CAST(const ___U8*, ___BODY_AS(___ARG3, ___tU8VECTOR)) + ___INT(___ARG4);
+                        size_t ___len = (size_t)(___INT(___ARG5) - ___INT(___ARG4));
+                        ssize_t ___n = fiber_io_write_raw_nb(___fd, ___buf, ___len);
+                        if (___n >= 0) ___RESULT = ___FIX((int)___n);
+                        else if (errno == EAGAIN || errno == EWOULDBLOCK) {
+                          ___RESULT = (___seen >= -1 && ___seen < 100000000) ? ___FIX(-1000000 - (___seen + 1)) : ___FIX(-1);
+                        } else ___RESULT = ___FIX(-2 - errno);"
+                       ior0 fd u8 start e)
+                      (%io-c-fd-write-nb fd u8 start e))))
          (cond
            ((fx>= first 0) first)
-           ((fx< first -1)
+           ((and (fx< first -1) (fx> first -1000000))
             (error (string-append who ": write failed") (fx- -2 first)))
            (else
-            (let* ((deadline (if timeout-secs (%timer-deadline-us timeout-secs) #f))
-                   (ctx0 (%current-wctx))
-                   (ior0 (%sched-io sched)))
-              (let lp ((cur-ctx ctx0) (pvec (if ior0 (%ior-ptr-vec ior0) #f)))
-                (if (not (fx= (%fxatom-load-acq closed) 0))
-                    (error (string-append who ": stream is closed") stream)
-                    (let ((n (%io-c-fd-write-gen-nb pvec fd u8 start e cur-ctx)))
-                      (cond
-                        ((fx>= n 0) n)
-                        ((fx= n -1)
-                         (let ((seen-gen (%wctx-picked-n cur-ctx)))
-                           (%wctx-picked-n-set! cur-ctx #f)
-                           (if (%io-wait-fd-edge! sched fd #t seen-gen deadline closed)
-                               (let* ((nctx (%current-wctx))
-                                      (npvec (if pvec pvec (let ((i2 (%sched-io sched))) (if i2 (%ior-ptr-vec i2) #f)))))
-                                 (lp nctx npvec))
-                               timeout-val)))
-                        (else
-                         (error (string-append who ": write failed") (fx- -2 n)))))))))))))))
+            (let ((deadline (if timeout-secs (%timer-deadline-us timeout-secs) #f)))
+              (if (and (fx<= first -1000000)
+                       (not (%io-wait-fd-edge! sched fd #t (fx- (fx- -1000000 first) 1) deadline closed)))
+                  timeout-val
+                  (let* ((ctx0 (%current-wctx))
+                         (ior1 (if ior0 ior0 (%sched-io sched))))
+                    (let lp ((cur-ctx ctx0) (pvec (if ior1 (%ior-ptr-vec ior1) #f)))
+                      (if (not (fx= (%fxatom-load-acq closed) 0))
+                          (error (string-append who ": stream is closed") stream)
+                          (let ((n (%io-c-fd-write-gen-nb pvec fd u8 start e cur-ctx)))
+                            (cond
+                              ((fx>= n 0) n)
+                              ((fx= n -1)
+                               (let ((seen-gen (%wctx-picked-n cur-ctx)))
+                                 (%wctx-picked-n-set! cur-ctx #f)
+                                 (if (%io-wait-fd-edge! sched fd #t seen-gen deadline closed)
+                                     (let* ((nctx (%current-wctx))
+                                            (npvec (if pvec pvec (let ((i2 (%sched-io sched))) (if i2 (%ior-ptr-vec i2) #f)))))
+                                       (lp nctx npvec))
+                                     timeout-val)))
+                              (else
+                               (error (string-append who ": write failed") (fx- -2 n)))))))))))))))))
 
 (define (%io-stream-read-exact! sched fd closed u8 start end timeout-secs timeout-val who)
   (if (not (u8vector? u8))
@@ -289,28 +302,41 @@
       ((not (fx= (%fxatom-load-acq closed) 0))
        (error (string-append who ": stream is closed") stream))
       (else
-       (let ((first (macro-if-c-compiled
-                     (##c-code
-                      "const ___U8 *___buf = ___CAST(const ___U8*, ___BODY_AS(___ARG2, ___tU8VECTOR)) + ___INT(___ARG3);
-                       size_t ___len = (size_t)(___INT(___ARG4) - ___INT(___ARG3));
-                       ssize_t ___n = fiber_io_write_raw_nb(___INT(___ARG1), ___buf, ___len);
-                       if (___n >= 0) ___RESULT = ___FIX((int)___n);
-                       else if (errno == EAGAIN || errno == EWOULDBLOCK) ___RESULT = ___FIX(-1);
-                       else ___RESULT = ___FIX(-2 - errno);"
-                      fd u8 start e)
-                     (%io-c-fd-write-nb fd u8 start e))))
+       (let* ((ior0 (%sched-io sched))
+              (first (macro-if-c-compiled
+                      (##c-code
+                       "int ___fd = ___INT(___ARG2);
+                        int ___seen = -1;
+                        if (___ARG1 != ___FAL) {
+                          ___SCMOBJ ___pv = ___BODY_AS(___ARG1, ___tSTRUCTURE)[1];
+                          fiber_io_reactor_t *___r = (fiber_io_reactor_t *)(uintptr_t)(___CAST(___U64*, ___BODY_AS(___pv, ___tU64VECTOR)))[0];
+                          fiber_io_fd_state_t *___st = fiber_io_fd_state_get(___r, ___fd, 0);
+                          if (___st) ___seen = fiber_io_st_gen_acq(___st, 1);
+                        }
+                        const ___U8 *___buf = ___CAST(const ___U8*, ___BODY_AS(___ARG3, ___tU8VECTOR)) + ___INT(___ARG4);
+                        size_t ___len = (size_t)(___INT(___ARG5) - ___INT(___ARG4));
+                        ssize_t ___n = fiber_io_write_raw_nb(___fd, ___buf, ___len);
+                        if (___n >= 0) ___RESULT = ___FIX((int)___n);
+                        else if (errno == EAGAIN || errno == EWOULDBLOCK) {
+                          ___RESULT = (___seen >= -1 && ___seen < 100000000) ? ___FIX(-1000000 - (___seen + 1)) : ___FIX(-1);
+                        } else ___RESULT = ___FIX(-2 - errno);"
+                       ior0 fd u8 start e)
+                      (%io-c-fd-write-nb fd u8 start e))))
          (cond
            ((fx= first (fx- e start)) first)
            ((fx= first 0)
             (error (string-append who ": short zero write") stream))
-           ((fx< first -1)
+           ((and (fx< first -1) (fx> first -1000000))
             (error (string-append who ": write failed") (fx- -2 first)))
            (else
-            (let* ((start2 (if (fx> first 0) (fx+ start first) start))
-                   (deadline (if timeout-secs (%timer-deadline-us timeout-secs) #f))
-                   (ctx0 (%current-wctx))
-                   (ior0 (%sched-io sched)))
-              (let lp ((pos start2) (cur-ctx ctx0) (pvec (if ior0 (%ior-ptr-vec ior0) #f)))
+            (let ((deadline (if timeout-secs (%timer-deadline-us timeout-secs) #f)))
+              (if (and (fx<= first -1000000)
+                       (not (%io-wait-fd-edge! sched fd #t (fx- (fx- -1000000 first) 1) deadline closed)))
+                  timeout-val
+                  (let* ((start2 (if (fx> first 0) (fx+ start first) start))
+                         (ctx0 (%current-wctx))
+                         (ior1 (if ior0 ior0 (%sched-io sched))))
+                    (let lp ((pos start2) (cur-ctx ctx0) (pvec (if ior1 (%ior-ptr-vec ior1) #f)))
                 (if (fx>= pos e)
                     (fx- e start)
                     (if (not (fx= (%fxatom-load-acq closed) 0))
@@ -371,7 +397,7 @@
                              ((fx= n 0)
                               (error (string-append who ": short zero write") stream))
                              (else
-                              (error (string-append who ": write failed") (fx- -2 n)))))))))))))))))
+                              (error (string-append who ": write failed") (fx- -2 n)))))))))))))))))))
 
 ;; Helper normalizing a list or vector of u8vectors for POSIX readv/writev.
 (define (%io-normalize-u8vecs who bufs)

@@ -74,21 +74,21 @@ typedef struct {
   int wake_w;
   int32_t armed_count; /* exact count of FDs currently registered on this shard */
   char pad0[112];
-  uint32_t driver_locked; /* exclusive blocking driver lease (owns wait_fds/wait_masks) */
+  uint32_t driver_locked; /* exclusive blocking driver lease */
   char pad1[124];
   uint32_t nowait_locked; /* decoupled non-blocking kevent(0)/epoll_wait(0) lease */
   char pad1b[124];
   uint32_t driver_sleeping;
   char pad2[124];
-  int32_t wait_fds[FIBER_IO_EVENT_BATCH];
-  int32_t wait_masks[FIBER_IO_EVENT_BATCH];
 } fiber_io_shard_t;
 
 typedef struct {
   int num_shards;
+  int num_workers;
   int stop;
   fiber_os_parker_t *parker;
-  char pad0[112];
+  int32_t *worker_evs; /* pinned per-worker [wid * 2 * BATCH]: fds then masks */
+  char pad0[96];
   fiber_io_shard_t shards[FIBER_IO_MAX_SHARDS];
   fiber_io_fd_state_t *fd_chunks[FIBER_IO_MAX_CHUNKS];
 } fiber_io_reactor_t;
@@ -268,7 +268,13 @@ static fiber_io_reactor_t *fiber_io_reactor_create(fiber_os_parker_t *parker, in
   ns = 1;
 #endif
   r->num_shards = ns;
+  r->num_workers = (num_workers > 0) ? num_workers : 1;
   r->parker = parker;
+  r->worker_evs = (int32_t *)calloc((size_t)r->num_workers * 2u * FIBER_IO_EVENT_BATCH, sizeof(int32_t));
+  if (!r->worker_evs) {
+    free(r);
+    return NULL;
+  }
   for (int i = 0; i < FIBER_IO_MAX_SHARDS; i++) {
     r->shards[i].poll_fd = -1;
     r->shards[i].wake_r = -1;
@@ -318,6 +324,7 @@ static fiber_io_reactor_t *fiber_io_reactor_create(fiber_os_parker_t *parker, in
       if (r->shards[i].wake_r >= 0) close(r->shards[i].wake_r);
       if (r->shards[i].wake_w >= 0) close(r->shards[i].wake_w);
     }
+    free(r->worker_evs);
     free(r);
     return NULL;
   }
@@ -359,6 +366,7 @@ static void fiber_io_reactor_destroy(fiber_io_reactor_t *r) {
     fiber_io_fd_state_t *c = r->fd_chunks[i];
     if (c) free(c);
   }
+  if (r->worker_evs) free(r->worker_evs);
   free(r);
 }
 
@@ -527,13 +535,20 @@ static int fiber_io_reactor_acquire_or_poll(fiber_io_reactor_t *r, int wid,
   return 0;
 }
 
-/* Blocking per-shard wait called inside ___BEGIN_BLOCKING_FFI when a carrier parks */
-static int fiber_io_reactor_wait_owned(fiber_io_reactor_t *r, int shard_idx, uint32_t timeout_us) {
-  if (!r || shard_idx < 0 || shard_idx >= r->num_shards ||
-      __atomic_load_n(&r->stop, __ATOMIC_ACQUIRE) != 0) return 0;
+/* Blocking per-shard wait called inside ___BEGIN_BLOCKING_FFI: harvests into
+ * the caller's GC-pinned private worker_evs slot and releases driver_locked
+ * BEFORE ___END_BLOCKING_FFI so VM processor re-attachment never stalls the shard. */
+static int fiber_io_reactor_wait_owned(fiber_io_reactor_t *r, int shard_idx, int wid, uint32_t timeout_us) {
+  if (!r || shard_idx < 0 || shard_idx >= r->num_shards) return 0;
   fiber_io_shard_t *sh = &r->shards[shard_idx];
-  int n = fiber_io_harvest_once(r, sh, sh->wait_fds, sh->wait_masks, FIBER_IO_EVENT_BATCH, timeout_us, NULL);
-  __atomic_store_n(&sh->driver_sleeping, 0u, __ATOMIC_SEQ_CST);
+  int n = 0;
+  if (__atomic_load_n(&r->stop, __ATOMIC_ACQUIRE) == 0 &&
+      r->worker_evs != NULL && wid >= 0 && wid < r->num_workers) {
+    int32_t *wbuf = r->worker_evs + ((size_t)wid * (2u * FIBER_IO_EVENT_BATCH));
+    n = fiber_io_harvest_once(r, sh, wbuf, wbuf + FIBER_IO_EVENT_BATCH, FIBER_IO_EVENT_BATCH, timeout_us, NULL);
+  }
+  __atomic_store_n(&sh->driver_sleeping, 0u, __ATOMIC_RELAXED);
+  __atomic_store_n(&sh->driver_locked, 0u, __ATOMIC_SEQ_CST);
   return n;
 }
 

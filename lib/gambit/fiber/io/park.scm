@@ -562,6 +562,12 @@
              ___SCMOBJ ___nxt = ___FAL;
              int ___hr = fiber_io_sched_empty_harvest(
                ___ps, ___ARG1, ___ARG2, ___ctx_f, ___ior_f, ___r, ___fk_type, &___nxt);
+             if (___hr == 10 || ___hr == 5) {
+               fiber_io_shard_t *___sh = &___r->shards[fiber_io_fd_shard(___r, (int)___fd)];
+               if (___EXPECT_FALSE(__atomic_load_n(&___sh->driver_locked, __ATOMIC_RELAXED) == 0u)) {
+                 fiber_io_ensure_shard_covered(___r, ___sh);
+               }
+             }
              if (___hr == 10 && ___STRUCTUREP(___nxt)) {
                ___WORD *___nf = ___BODY_AS(___nxt, ___tSTRUCTURE);
                if (___nf[0] == ___fk_type && ___nf[2] == ___FAL) {

@@ -390,10 +390,13 @@ static inline ___WORD fiber_io_dispatch_batch_inline(___processor_state ___ps,
         int ___tgt = -1;
         if (___own_ok &&
             (((___pm_free & (1ULL << (unsigned int)___own)) != 0ULL) ||
-             __atomic_load_n(&___pp->workers[___own].inbox_count, __ATOMIC_RELAXED) < 2)) {
+             __atomic_load_n(&___pp->workers[___own].inbox_count, __ATOMIC_RELAXED) == 0)) {
           ___tgt = ___own;
-        } else if (___own != ___wid && ___pm_free != 0ULL) {
+        } else if (___pm_free != 0ULL) {
           ___tgt = __builtin_ctzll(___pm_free);
+        } else if (___own_ok &&
+                   __atomic_load_n(&___pp->workers[___own].inbox_count, __ATOMIC_RELAXED) < 2) {
+          ___tgt = ___own;
         }
         if (___tgt >= 0 && ___tgt < ___pc && ___tgt < ___nw && ___tgt != ___wid &&
             ___tgt < FIBER_MAX_DIRECT_WORKERS &&
@@ -412,10 +415,13 @@ static inline ___WORD fiber_io_dispatch_batch_inline(___processor_state ___ps,
             int ___ctgt = -1;
             if (___cown_ok &&
                 (((___pm_free & (1ULL << (unsigned int)___cown)) != 0ULL) ||
-                 __atomic_load_n(&___pp->workers[___cown].inbox_count, __ATOMIC_RELAXED) < 2)) {
+                 __atomic_load_n(&___pp->workers[___cown].inbox_count, __ATOMIC_RELAXED) == 0)) {
               ___ctgt = ___cown;
             } else if (___pm_free != 0ULL) {
               ___ctgt = __builtin_ctzll(___pm_free);
+            } else if (___cown_ok &&
+                       __atomic_load_n(&___pp->workers[___cown].inbox_count, __ATOMIC_RELAXED) < 2) {
+              ___ctgt = ___cown;
             }
             if (___ctgt >= 0 && ___ctgt < ___pc && ___ctgt < ___nw && ___ctgt != ___wid &&
                 ___ctgt < FIBER_MAX_DIRECT_WORKERS &&
@@ -752,15 +758,21 @@ static int fiber_io_sched_empty_harvest(___processor_state ___ps,
                                               (fxarithmetic-shift-right (fx+ surplus 1) 1)))))))))
 
 ;; Leaf C-inline driver wakeup dispatch, surplus/uncovered sleeper wake, and
-;; zero-hop direct oneshot jump (zero ctx.lifo write/clear when slow_n == 0).
-(define (%io-driver-dispatch-fast-c! ior ctx sched pvec buf nev fk-proto)
+;; zero-hop direct oneshot jump (reads directly from worker_evs when from-wev?
+;; is #t, copying only rare slow_n residual events into `buf`).
+(define (%io-driver-dispatch-fast-c! ior ctx sched pvec buf nev fk-proto from-wev?)
   (##declare (not interrupts-enabled))
   (macro-if-c-compiled
    (##c-code
     "___WORD *___ctx_f = ___BODY_AS(___ARG2, ___tSTRUCTURE);
      ___WORD *___sch_f = ___BODY_AS(___ARG3, ___tSTRUCTURE);
      fiber_io_reactor_t *___r = (fiber_io_reactor_t *)(uintptr_t)(___CAST(___U64*, ___BODY_AS(___ARG4, ___tU64VECTOR)))[0];
-     ___S32 *___b = ___CAST(___S32*, ___BODY_AS(___ARG5, ___tS32VECTOR));
+     ___S32 *___sbuf = ___CAST(___S32*, ___BODY_AS(___ARG5, ___tS32VECTOR));
+     int ___use_wev = (___ARG8 != ___FAL && ___r && ___r->worker_evs);
+     int ___wid = (int)___INT(___ctx_f[2]);
+     ___S32 *___b = (___use_wev && ___wid >= 0 && ___wid < ___r->num_workers)
+                    ? (___S32 *)(___r->worker_evs + ((size_t)___wid * (2u * FIBER_IO_EVENT_BATCH)))
+                    : ___sbuf;
      ___SCMOBJ ___direct_fk = ___FAL;
      ___WORD ___packed = fiber_io_dispatch_batch_inline(___ps, ___ARG1, ___ARG2, ___b, ___INT(___ARG6), &___direct_fk);
      ___WORD ___woken = ___packed >> 10, ___sn = ___packed & 1023;
@@ -792,19 +804,23 @@ static int fiber_io_sched_empty_harvest(___processor_state ___ps,
        }
        ___RESULT = ___FIX(0);
      } else {
+       if (___b != ___sbuf && ___sn > 0) {
+         memcpy(___sbuf, ___b, (size_t)___sn * sizeof(int32_t));
+         memcpy(___sbuf + FIBER_IO_EVENT_BATCH, ___b + FIBER_IO_EVENT_BATCH, (size_t)___sn * sizeof(int32_t));
+       }
        ___RESULT = ___FIX(___packed);
      }"
-    ior ctx sched pvec buf nev fk-proto)
+    ior ctx sched pvec buf nev fk-proto from-wev?)
    -1))
 
 ;; Fused driver wakeup dispatch, surplus/uncovered sleeper wake, and zero-hop
 ;; C-inline oneshot jump (active even when timers are installed as long as no
 ;; due timer populated ctx.lifo).
-(define (%io-driver-finish-batch! ior ctx sched pvec buf nev)
+(define (%io-driver-finish-batch! ior ctx sched pvec buf nev from-wev?)
   (if (%sched-timer sched)
       (%timer-poll-all-due! sched))
   (let ((rem (if (not (%wctx-lifo ctx))
-                 (%io-driver-dispatch-fast-c! ior ctx sched pvec buf nev %FK-TYPE-PROTO)
+                 (%io-driver-dispatch-fast-c! ior ctx sched pvec buf nev %FK-TYPE-PROTO from-wev?)
                  -1)))
     (if (not (fx= rem 0))
         (let* ((woken (if (fx> rem 0)
@@ -818,7 +834,9 @@ static int fiber_io_sched_empty_harvest(___processor_state ___ps,
                                               (s32vector-ref buf i)
                                               (s32vector-ref buf (fx+ i %IO-EVENT-BATCH)))))
                                   w)))
-                          (%io-dispatch-batch! ior ctx buf nev)))
+                          (begin
+                            (if from-wev? (%io-c-finish-driver! pvec (%wctx-wid ctx) buf nev))
+                            (%io-dispatch-batch! ior ctx buf nev))))
                (surplus (if (fx> woken 1) (fxarithmetic-shift-right woken 1) 0))
                (uncov (if (fx>= woken 1) (%io-c-uncovered-count pvec) 0)))
           (if (or (fx> surplus 0) (fx> uncov 0))
@@ -854,7 +872,7 @@ static int fiber_io_sched_empty_harvest(___processor_state ___ps,
                                                   cd-atom)))
           (cond
             ((fx> rc 0)
-             (%io-driver-finish-batch! ior ctx sched pvec buf rc)
+             (%io-driver-finish-batch! ior ctx sched pvec buf rc #f)
              #t)
             ((fx< rc 0)
              (let ((si (fx- (fx- 0 rc) 1)))
@@ -870,10 +888,9 @@ static int fiber_io_sched_empty_harvest(___processor_state ___ps,
                            (%io-c-abort-driver! pvec si)
                            (%timer-poll-all-due! sched)
                            #t)
-                         (let ((nev (%io-c-wait-driver-ffi! (u64vector-ref pvec 0) si wait-us)))
-                           (%io-c-finish-driver! pvec si buf nev)
+                         (let ((nev (%io-c-wait-driver-ffi! (u64vector-ref pvec 0) si wid wait-us)))
                            (if (fx> nev 0)
-                               (%io-driver-finish-batch! ior ctx sched pvec buf nev)
+                               (%io-driver-finish-batch! ior ctx sched pvec buf nev #t)
                                (if (%sched-timer sched)
                                    (%timer-poll-all-due! sched)))
                            #t))))))
