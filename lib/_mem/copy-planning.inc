@@ -271,6 +271,24 @@ static ___SIZE_TS census_update_peaks_cold
              ___CAST(uint64_t, small_limit)));
 }
 
+#ifndef ENABLE_CONSISTENCY_CHECKS
+/* Out-of-line cold minor-GC read-only mature radix probe: prevents inlining
+ * radix traversal into the hot `census_array` loop. */
+#if defined(__GNUC__) && !defined(CBMC)
+static __attribute__((noinline, cold)) ___UWORD census_resolve_mature_miss_cold
+#else
+___HIDDEN ___UWORD census_resolve_mature_miss_cold
+#endif
+   (___virtual_machine_state vm,
+    ___UWORD hdr_addr)
+{
+  ___msection *msec = mature_radix_lookup_ro(vm, hdr_addr);
+  if (msec != 0 && !msec->gc_evacuating)
+    return ___CAST(___UWORD, msec->base + msec->active_offset);
+  return 0;
+}
+#endif
+
 #if defined(__GNUC__) && !defined(__clang__) && !defined(CBMC)
 ___HIDDEN __attribute__((optimize("no-tree-vectorize"))) void census_array(___collector_worker *work, ___WORD *start, ___WORD n)
 #else
@@ -388,14 +406,20 @@ ___HIDDEN void census_array(___collector_worker *work, ___WORD *start, ___WORD n
           if ((mskip0 != 0 && hdr_addr - mskip0 < half_bytes) ||
               (mskip1 != 0 && hdr_addr - mskip1 < half_bytes))
             continue;
-          if ((census_bits == 0 || hdr_addr - census_lo >= half_bytes) &&
-              hdr_addr - m_lo < m_span)
+          if (__builtin_expect(
+                ___conc_census_mature_radix_needed(
+                  ___CAST(uint64_t, hdr_addr),
+                  ___CAST(uint64_t, census_lo),
+                  ___CAST(uint64_t, half_bytes),
+                  census_bits != 0 ? 1 : 0,
+                  ___CAST(uint64_t, m_lo),
+                  ___CAST(uint64_t, m_span)), 0))
             {
-              ___msection *msec = mature_radix_lookup_ro(vm, hdr_addr);
-              if (msec != 0 && !msec->gc_evacuating)
+              ___UWORD mbase = census_resolve_mature_miss_cold(vm, hdr_addr);
+              if (mbase != 0)
                 {
                   mskip1 = mskip0;
-                  mskip0 = ___CAST(___UWORD, msec->base + msec->active_offset);
+                  mskip0 = mbase;
                   continue;
                 }
             }
@@ -541,20 +565,21 @@ ___HIDDEN void census_array(___collector_worker *work, ___WORD *start, ___WORD n
       else
         {
           if (__builtin_expect(
-                !___conc_census_checked_add_u64(&src_w, ___CAST(int64_t, span), max_fix) ||
-                !___conc_census_checked_add_u64(&dst_w, ___CAST(int64_t, request), max_fix), 0))
+                !___conc_census_slow_add_safe(
+                  src_w, dst_w, small_w,
+                  ___CAST(int64_t, span),
+                  ___CAST(int64_t, request),
+                  ___CAST(int64_t, small_limit),
+                  max_fix), 0))
             {
               failed = 1;
               break;
             }
+          src_w += ___CAST(int64_t, span);
+          dst_w += ___CAST(int64_t, request);
           fast_peak = census_update_peaks_cold(c, request, small_limit);
-          if (request <= small_limit &&
-              __builtin_expect(
-                !___conc_census_checked_add_u64(&small_w, ___CAST(int64_t, request), max_fix), 0))
-            {
-              failed = 1;
-              break;
-            }
+          if (request <= small_limit)
+            small_w += ___CAST(int64_t, request);
         }
 #else
       if (__builtin_expect(

@@ -2783,4 +2783,113 @@ ___CONC_ALWAYS_INLINE int ___conc_lfq_enq_ct_seal_needed(
   return (ticket == (seg_cap - INT64_C(1)) || ticket == seg_cap) ? 1 : 0;
 }
 
+/* ---------------------------------------------------------------------------
+ * 30. Outlined Scan/Census Mature-Radix Dispatch, Value-Only Census Slow-Add
+ *     Overflow Guard, Lock-Free Queue Single-Allocator Election Wait Budget,
+ *     & Monotone Cached-Tail Advance Guard
+ *     Shared by object-scanning.inc, copy-planning.inc,
+ *     lib/gambit/concurrent/concurrent.scm, and direct-include CBMC PSO
+ *     weak-memory verification models.
+ * --------------------------------------------------------------------------- */
+
+/* Deterministic three-way dispatch for cold mature-radix miss resolution inside
+ * complete-chunk scanning after both two-entry minor MRU bases miss:
+ *   1 = minor-GC read-only mature radix probe (fast_minor != 0 && in_minor_span != 0)
+ *   2 = concurrent major-marking probe (fast_minor == 0 && major_marking != 0 && in_major_span != 0)
+ *   0 = no lookup needed.
+ * Active minor-GC fast mode (`fast_minor != 0`) strictly masks major mode. */
+___CONC_ALWAYS_INLINE unsigned int ___conc_scan_mature_miss_action(
+    int fast_minor,
+    int in_minor_span,
+    int major_marking,
+    int in_major_span)
+{
+  if (fast_minor != 0)
+    return (in_minor_span != 0) ? 1u : 0u;
+  if (major_marking != 0 && in_major_span != 0)
+    return 2u;
+  return 0u;
+}
+
+/* Overflow-safe single-subtraction minor-GC mature-radix lookup gate inside
+ * `census_array`: returns 1 iff `m_span != 0`, `hdr_addr` lies outside the
+ * active cached young from-space half `[census_lo, census_lo + half_bytes)`
+ * (when `has_census_bits != 0 && half_bytes != 0`), and
+ * `(hdr_addr - m_lo) < m_span`. */
+___CONC_ALWAYS_INLINE int ___conc_census_mature_radix_needed(
+    uint64_t hdr_addr,
+    uint64_t census_lo,
+    uint64_t half_bytes,
+    int has_census_bits,
+    uint64_t m_lo,
+    uint64_t m_span)
+{
+  if (m_span == UINT64_C(0))
+    return 0;
+  if (has_census_bits != 0 && half_bytes != UINT64_C(0) &&
+      (hdr_addr - census_lo) < half_bytes)
+    return 0;
+  return ((hdr_addr - m_lo) < m_span) ? 1 : 0;
+}
+
+/* Pure by-value overflow check for the rare 64-bit `census_array` peak-update
+ * path (`request > fast_peak`), avoiding address-taken counter locals so hot
+ * totals stay register-resident. Returns 1 iff all inputs are non-negative,
+ * `src_w + span <= max_fix`, `dst_w + request <= max_fix`, and (whenever
+ * `request <= small_limit`) `small_w + request <= max_fix`. */
+___CONC_ALWAYS_INLINE int ___conc_census_slow_add_safe(
+    int64_t src_w,
+    int64_t dst_w,
+    int64_t small_w,
+    int64_t span,
+    int64_t request,
+    int64_t small_limit,
+    int64_t max_fix)
+{
+  if (src_w < INT64_C(0) || dst_w < INT64_C(0) || small_w < INT64_C(0) ||
+      span < INT64_C(0) || request < INT64_C(0) || max_fix < INT64_C(0))
+    return 0;
+  if (span > max_fix || request > max_fix)
+    return 0;
+  if (src_w > max_fix - span || dst_w > max_fix - request)
+    return 0;
+  if (request <= small_limit && small_w > max_fix - request)
+    return 0;
+  return 1;
+}
+
+/* Preemption-aware bounded spin budget for lock-free queue successor-segment
+ * linking (`svec[34]` TTAS `#f -> #t` single-allocator election):
+ *   - `elected != 0`      -> 0 spins (winner allocates immediately)
+ *   - `yield_thr <= 32u`  -> 8 spins (severe OS preemption)
+ *   - `yield_thr <= 64u`  -> 16 spins (moderate OS preemption)
+ *   - `yield_thr >  64u`  -> 24 spins (calm host, avoids stalling under oversubscription).
+ * Waiters always fall back to lock-free CAS on `svec[32]` upon expiration. */
+___CONC_ALWAYS_INLINE unsigned int ___conc_lfq_link_wait_spins(
+    int elected,
+    unsigned int yield_thr)
+{
+  if (elected != 0)
+    return 0u;
+  if (yield_thr <= 32u)
+    return 8u;
+  if (yield_thr <= 64u)
+    return 16u;
+  return 24u;
+}
+
+/* Strictly monotone latch-preserving guard for lock-free queue cached-tail
+ * (`svec[33]`) updates: returns 1 iff `seg_cap > 0`, `cur_ct < seg_cap`
+ * (never clobbers sealed `seg_cap` or consumer-latched head-drained
+ * `seg_cap + 1`), `next_ct > cur_ct`, and `next_ct <= seg_cap`. */
+___CONC_ALWAYS_INLINE int ___conc_lfq_ct_monotone_advance_needed(
+    int64_t cur_ct,
+    int64_t next_ct,
+    int64_t seg_cap)
+{
+  if (seg_cap <= INT64_C(0) || cur_ct >= seg_cap)
+    return 0;
+  return (next_ct > cur_ct && next_ct <= seg_cap) ? 1 : 0;
+}
+
 #endif /* ___CONC_PRIMITIVES_H */

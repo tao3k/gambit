@@ -190,11 +190,17 @@ KERNEL_SOURCES = _kernel/c-decls.scm \
   _kernel/alloc-c.scm \
   _kernel/alloc-univ.scm \
   _kernel/closures-and-cont.scm \
+  _kernel/closures-and-cont/code-and-cont-access.scm \
+  _kernel/closures-and-cont/frame-accessors.scm \
+  _kernel/closures-and-cont/frame-construct-and-call.scm \
   _kernel/symbols-foreign-env.scm \
   _kernel/io-primitives.scm \
   _kernel/runtime-structures.scm
 NUM_SOURCES = _num/c-decls.scm \
   _num/exceptions-predicates.scm \
+  _num/exceptions-predicates/exceptions-and-equality.scm \
+  _num/exceptions-predicates/comparisons-and-signs.scm \
+  _num/exceptions-predicates/parity-and-extrema.scm \
   _num/arithmetic.scm \
   _num/arithmetic/addition-and-negation.scm \
   _num/arithmetic/subtraction-mul-and-abs.scm \
@@ -209,6 +215,9 @@ NUM_SOURCES = _num/c-decls.scm \
   _num/bitwise.scm \
   _num/fixnum-ops.scm \
   _num/bignum-core.scm \
+  _num/bignum-core/adigit-primitives.scm \
+  _num/bignum-core/bitwise-and-allocation.scm \
+  _num/bignum-core/copy-and-normalization.scm \
   _num/bignum-mul.scm \
   _num/bignum-fft.scm \
   _num/bignum-div.scm \
@@ -312,6 +321,9 @@ NONSTD_SOURCES = _nonstd/exceptions-and-checks.scm \
 THREAD_SOURCES = _thread/smp-exceptions.scm \
   _thread/smp-time-and-queues.scm \
   _thread/smp-thread-lifecycle.scm \
+  _thread/smp-thread-lifecycle/locks-and-root-thread.scm \
+  _thread/smp-thread-lifecycle/init-and-interrupts.scm \
+  _thread/smp-thread-lifecycle/signals-and-abandon.scm \
   _thread/smp-thread-ops.scm \
   _thread/smp-scheduler.scm \
   _thread/smp-scheduler/queues-and-timeouts.scm \

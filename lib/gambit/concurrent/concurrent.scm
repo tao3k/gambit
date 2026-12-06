@@ -757,22 +757,38 @@ ___CONC_ALWAYS_INLINE int conc_still_vec_slot_wb_already_dirty
       ((##eq? r #f) (loop (%lfq-enq-fast! tc val)))
       (else
        ;; `r` is the closed tail segment needing a lazily linked successor;
-       ;; lagging producers briefly poll r[32] so the single t == 448 winner
-       ;; links one successor without multi-producer garbage segment bursts.
+       ;; elect a single allocator via immediate CAS on svec[34] (#f -> #t) so
+       ;; the winner allocates with zero spin while lagging producers briefly
+       ;; poll r[32] with a preemption-aware bounded budget before falling back
+       ;; to lock-free allocation + CAS on r[32].
        (let* ((existing
                (macro-if-c-compiled
                 (##c-code
                  "___WORD *svec = ___BODY_AS(___ARG1, ___tVECTOR);
                   ___SCMOBJ nxt = ___gc_atomic_slot_load(&svec[32], 1);
                   if (nxt == ___FAL) {
-                    ___WORD t = ___INT(___atomic_word_load(___CAST(___VOLATILE ___WORD*, &svec[16]), 0));
-                    if (t > 449) {
-                      int lspins;
-                      for (lspins = 0; lspins < 32; lspins++) {
-                        ___CPU_RELAX();
+                    ___VOLATILE ___WORD *cl_p = ___CAST(___VOLATILE ___WORD*, &svec[34]);
+                    int elected = 0;
+                    if (___CAST(___SCMOBJ, ___atomic_word_load(cl_p, 0)) == ___FAL) {
+                      ___SCMOBJ prev_claim = ___CAST(___SCMOBJ,
+                        ___atomic_word_cas(cl_p,
+                                           ___CAST(___WORD, ___FAL),
+                                           ___CAST(___WORD, ___TRU), 0));
+                      elected = (prev_claim == ___FAL) ? 1 : 0;
+                    }
+                    if (!elected) {
+                      unsigned int ythr = ___conc_unpack_yield_thr(
+                        ___CAST(uint64_t, ___CAST(___UWORD,
+                          ___WORD_LOAD_RELAXED(&___VMSTATE_FROM_PSTATE(___ps)->mem.yield_os_hint_threshold_))));
+                      unsigned int wait_lim = ___conc_lfq_link_wait_spins(0, ythr);
+                      unsigned int lspins;
+                      for (lspins = 0u; lspins < wait_lim; lspins++) {
+                        if (lspins >= 8u) ___CPU_RELAX();
                         nxt = ___gc_atomic_slot_load(&svec[32], 1);
                         if (nxt != ___FAL) break;
                       }
+                    } else {
+                      (void)___conc_lfq_link_wait_spins(1, 0u);
                     }
                   }
                   ___RESULT = nxt;"
@@ -1016,11 +1032,17 @@ ___CONC_ALWAYS_INLINE int conc_still_vec_slot_wb_already_dirty
                       ___WORD t_live = ___INT(___atomic_word_load(tt_p, 0));
                       if (t_live > t0) {
                         if (t_live >= 448) {
-                          ___atomic_word_store(ct_p, ___FIX(448), 0);
+                          if (___conc_lfq_ct_monotone_advance_needed(
+                                ___CAST(int64_t, ___INT(___atomic_word_load(ct_p, 0))),
+                                INT64_C(448), INT64_C(448)))
+                            ___atomic_word_store(ct_p, ___FIX(448), 0);
                           t0 = 448;
                           ct_st = 1u;
                         } else {
-                          if (t_live >= t0 + 16 && t_live - h0 >= 16)
+                          if (t_live >= t0 + 16 && t_live - h0 >= 16 &&
+                              ___conc_lfq_ct_monotone_advance_needed(
+                                ___CAST(int64_t, ___INT(___atomic_word_load(ct_p, 0))),
+                                ___CAST(int64_t, t_live), INT64_C(448)))
                             ___atomic_word_store(ct_p, ___FIX(t_live), 0);
                           t0 = t_live;
                         }
@@ -1103,7 +1125,10 @@ ___CONC_ALWAYS_INLINE int conc_still_vec_slot_wb_already_dirty
                           ___WORD t_now = ___INT(___atomic_word_load(tt_p, 1));
                           if (ct_st == 0u && h < 447 && t_now >= t0 + 16 && (t_now - h - 1) >= 16) {
                             ___WORD t_clamped = (t_now >= 448) ? 448 : t_now;
-                            ___atomic_word_store(ct_p, ___FIX(t_clamped), 0);
+                            if (___conc_lfq_ct_monotone_advance_needed(
+                                  ___CAST(int64_t, ___INT(___atomic_word_load(ct_p, 0))),
+                                  ___CAST(int64_t, t_clamped), INT64_C(448)))
+                              ___atomic_word_store(ct_p, ___FIX(t_clamped), 0);
                           }
                           if (h + 1 >= t_now && ___gc_atomic_slot_load(&svec[32], 1) == ___FAL) {
                             ___RESULT = ___UNB2;

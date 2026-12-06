@@ -698,6 +698,122 @@ ___HIDDEN scan_mskip_pair scan_flush_pending_cells
     }
   return out;
 }
+
+typedef struct scan_mature_miss_res_struct {
+  ___UWORD mbase;
+  ___WORD skip;
+} scan_mature_miss_res;
+
+/* Cold unified minor/major read-only mature radix probe returning a 16-byte
+ * register pair (mbase, skip) so the hot complete-chunk slot loop stays free
+ * of inline radix walks and major-marking branches. */
+#if defined(__GNUC__) && !defined(CBMC)
+static __attribute__((noinline, cold)) scan_mature_miss_res scan_resolve_mature_miss_cold
+#else
+___HIDDEN scan_mature_miss_res scan_resolve_mature_miss_cold
+#endif
+   (___collector_worker *work,
+    ___UWORD hdr_addr,
+    unsigned int act)
+{
+  ___virtual_machine_state vm = work->vm;
+  scan_mature_miss_res res;
+  res.mbase = 0;
+  res.skip = 0;
+  if (act == 1u)
+    {
+      ___msection *msec = mature_radix_lookup_ro(vm, hdr_addr);
+      if (msec != 0 && !msec->gc_evacuating)
+        {
+          res.mbase = ___CAST(___UWORD, msec->base + msec->active_offset);
+          res.skip = 1;
+        }
+    }
+  else if (act == 2u)
+    {
+      if (traverse_weak_refs)
+        {
+          ___msection *msec = mature_radix_lookup_ro(vm, hdr_addr);
+          if (msec != 0 && !msec->gc_evacuating)
+            res.skip = 1;
+        }
+      else if (scan_major_mature_is_black_cold(vm, hdr_addr) > 0)
+        res.skip = 1;
+    }
+  return res;
+}
+
+/* Cold large-object slot marking fallback (8 register arguments, 16-byte pair return). */
+#if defined(__GNUC__) && !defined(CBMC)
+static __attribute__((noinline, cold)) scan_mskip_pair scan_large_object_cold
+#else
+___HIDDEN scan_mskip_pair scan_large_object_cold
+#endif
+   (___collector_worker *work,
+    ___WORD **pending_cells,
+    int n_pending,
+    ___WORD *body_ptr,
+    ___SIZE_TS rem_w,
+    ___UWORD m0,
+    ___UWORD m1,
+    int dirty)
+{
+  const ___UWORD fast_m_span = work->round_fast_m_span_;
+  const ___SIZE_TS round_ep = work->round_epoch_;
+  scan_mskip_pair out;
+  if (n_pending > 0)
+    {
+      out = scan_flush_pending_cells(
+        work, pending_cells, n_pending, fast_m_span, round_ep, m0, m1, dirty);
+    }
+  else
+    {
+      out.m0 = m0;
+      out.m1 = m1;
+      if (fast_m_span != 0 && dirty)
+        {
+          work->mature_skip_bases_[0] = m0;
+          work->mature_skip_bases_[1] = m1;
+          work->mature_skip_epoch_ = round_ep;
+        }
+    }
+  work->active_scan_object_ = body_ptr;
+  mark_array(work, body_ptr + 1, rem_w);
+  work->active_scan_object_ = 0;
+  if (fast_m_span != 0 && work->mature_skip_epoch_ == round_ep)
+    {
+      out.m0 = work->mature_skip_bases_[0];
+      out.m1 = work->mature_skip_bases_[1];
+    }
+  return out;
+}
+
+/* Cold non-MOVABLE0 / special-subtype fallback for complete-chunk scanning. */
+#if defined(__GNUC__) && !defined(CBMC)
+static __attribute__((noinline, cold)) ___SIZE_TS scan_special_object_cold
+#else
+___HIDDEN ___SIZE_TS scan_special_object_cold
+#endif
+   (___collector_worker *work,
+    ___WORD **pending_cells,
+    int n_pending,
+    ___WORD *ptr,
+    ___WORD head,
+    int single_worker,
+    ___SIZE_TS epoch)
+{
+  ___SIZE_TS adv;
+  if (n_pending > 0)
+    {
+      work->active_scan_object_ = pending_cells[0];
+      mark_cells_slow(work, pending_cells, n_pending);
+      work->active_scan_object_ = 0;
+    }
+  work->active_scan_object_ = ptr + 1;
+  adv = scan_ex(work, ptr + 1, head, single_worker, epoch) + 1;
+  work->active_scan_object_ = 0;
+  return adv;
+}
 #endif
 
 #if defined(__GNUC__) && !defined(__clang__) && !defined(CBMC)
@@ -751,7 +867,6 @@ int origin;)
         ___WORD *dest_base = work->scan_state_base_ + work->scan_state_offset_;
         ___WORD *dest_end = dest_base + half;
         ___WORD *scan_bits = sec->base + ___MSECTION_SIZE;
-        ___virtual_machine_state vm = work->vm;
         const ___UWORD fast_m_span = work->round_fast_m_span_;
         const ___UWORD fast_m_lo = (fast_m_span != 0) ? work->round_m_lo_ : 0;
         const ___SIZE_TS round_ep = work->round_epoch_;
@@ -847,39 +962,31 @@ int origin;)
                       ___UWORD hdr_addr = ___CAST(___UWORD, sbody - 1); \
                       int skip_mature = 0; \
                       prev_imm = 0; \
-                      if (__builtin_expect(fast_m_span != 0, 1)) \
+                      if (__builtin_expect(fast_m_span != 0, 1) && \
+                          ((mskip0 != 0 && hdr_addr - mskip0 < half_bytes) || \
+                           (mskip1 != 0 && hdr_addr - mskip1 < half_bytes))) \
+                        skip_mature = 1; \
+                      else \
                         { \
-                          if ((mskip0 != 0 && hdr_addr - mskip0 < half_bytes) || \
-                              (mskip1 != 0 && hdr_addr - mskip1 < half_bytes)) \
-                            skip_mature = 1; \
-                          else if (hdr_addr - fast_m_lo < fast_m_span) \
+                          unsigned int miss_act = ___conc_scan_mature_miss_action( \
+                            fast_m_span != 0 ? 1 : 0, \
+                            (fast_m_span != 0 && hdr_addr - fast_m_lo < fast_m_span) ? 1 : 0, \
+                            (fast_m_span == 0 && work->round_major_marking_) ? 1 : 0, \
+                            (fast_m_span == 0 && work->round_m_span_ != 0 && \
+                             hdr_addr - work->round_m_lo_ < work->round_m_span_) ? 1 : 0); \
+                          if (__builtin_expect(miss_act != 0u, 0)) \
                             { \
-                              ___msection *msec = mature_radix_lookup_ro(vm, hdr_addr); \
-                              if (msec != 0 && !msec->gc_evacuating) \
+                              scan_mature_miss_res _mr = \
+                                scan_resolve_mature_miss_cold(work, hdr_addr, miss_act); \
+                              if (_mr.skip != 0) \
                                 { \
-                                  ___UWORD mbase = ___CAST(___UWORD, msec->base + msec->active_offset); \
-                                  mskip1 = mskip0; \
-                                  mskip0 = mbase; \
+                                  if (_mr.mbase != 0) \
+                                    { \
+                                      mskip1 = mskip0; \
+                                      mskip0 = _mr.mbase; \
+                                    } \
                                   skip_mature = 1; \
                                 } \
-                            } \
-                        } \
-                      else if (__builtin_expect( \
-                                 work->round_major_marking_ && \
-                                 work->round_m_span_ != 0 && \
-                                 hdr_addr - work->round_m_lo_ < work->round_m_span_, 0)) \
-                        { \
-                          if (traverse_weak_refs) \
-                            { \
-                              ___msection *msec = mature_radix_lookup_ro(vm, hdr_addr); \
-                              if (msec != 0 && !msec->gc_evacuating) \
-                                skip_mature = 1; \
-                            } \
-                          else \
-                            { \
-                              int major_cls = scan_major_mature_is_black_cold(vm, hdr_addr); \
-                              if (major_cls > 0) \
-                                skip_mature = 1; \
                             } \
                         } \
                       if (___conc_scan_chunk_queue_kind(1, skip_mature) != 0u) \
@@ -898,12 +1005,14 @@ int origin;)
             } \
           else \
             { \
-              ___GC_FLUSH_PENDING_CELLS(); \
-              ___GC_SYNC_MSKIP_TO_WORK(); \
-              work->active_scan_object_ = (body_ptr); \
-              mark_array(work, slot_p, rem_w); \
-              work->active_scan_object_ = 0; \
-              ___GC_RELOAD_MSKIP_FROM_WORK(); \
+              scan_mskip_pair _mp = scan_large_object_cold( \
+                work, pending_cells, n_pending, (body_ptr), rem_w, \
+                mskip0, mskip1, (mskip0 != init_mskip0 || mskip1 != init_mskip1)); \
+              mskip0 = _mp.m0; \
+              mskip1 = _mp.m1; \
+              init_mskip0 = _mp.m0; \
+              init_mskip1 = _mp.m1; \
+              n_pending = 0; \
             } \
         } while (0)
 
@@ -1015,11 +1124,10 @@ int origin;)
               }
             else
               {
-                ___GC_FLUSH_PENDING_CELLS();
                 ___GC_SYNC_MSKIP_TO_WORK();
-                work->active_scan_object_ = ptr + 1;
-                ptr += scan_ex(work, ptr + 1, head, single_worker, epoch) + 1;
-                work->active_scan_object_ = 0;
+                ptr += scan_special_object_cold(
+                  work, pending_cells, n_pending, ptr, head, single_worker, epoch);
+                n_pending = 0;
                 ___GC_RELOAD_MSKIP_FROM_WORK();
               }
           }
