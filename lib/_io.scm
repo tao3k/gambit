@@ -10621,6 +10621,9 @@
    (macro-language-start-syntax language))
   (##readtable-setup-for-standard-level! rt))
 
+(define-prim (##readtable-setup-for-language-set! proc)
+  (set! ##readtable-setup-for-language! proc))
+
 (define-prim (##readtable-setup-for-standard-level! rt)
   (let ((standard-level (##get-standard-level)))
 
