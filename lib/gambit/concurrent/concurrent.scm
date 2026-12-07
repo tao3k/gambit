@@ -1032,14 +1032,7 @@ static ___CONC_NOINLINE int conc_still_vec_slot_wb_already_dirty
           if (___EXPECT_FALSE(___conc_lfq_ct_state(
                 ___CAST(int64_t, ___INT(t0_raw)), INT64_C(448)) == 2u))
             break;
-          ___WORD h_raw = ___atomic_uword_fetch_add(ht_p, ___FIX(1), 0);
-          if (___EXPECT_FALSE(h_raw >= ___FIX(448))) {
-            ___atomic_word_store(ct_p, ___FIX(449), 0);
-            break;
-          }
-          h = ___INT(h_raw);
-          if (___EXPECT_FALSE(h == 447))
-            ___atomic_word_store(ct_p, ___FIX(449), 0);
+          goto do_faa;
         } else {
           ___WORD t0 = ___INT(t0_raw);
           ___WORD h0_raw = ___atomic_word_load(ht_p, 0);
@@ -1049,7 +1042,7 @@ static ___CONC_NOINLINE int conc_still_vec_slot_wb_already_dirty
           }
           {
             ___WORD h0 = ___INT(h0_raw);
-            if (h0 + 2 >= t0) {
+            if (___EXPECT_FALSE(h0 + 2 >= t0)) {
               ___WORD t_live = ___INT(___atomic_word_load(___CAST(___VOLATILE ___WORD*, &svec[16]), 0));
               if (t_live > t0) {
                 unsigned int ract = ___conc_lfq_ct_refresh_needed(
@@ -1074,7 +1067,7 @@ static ___CONC_NOINLINE int conc_still_vec_slot_wb_already_dirty
                 break;
               }
             }
-            if (t0 > h0 && (t0 - h0) <= 2) {
+            if (___EXPECT_FALSE(t0 > h0 && (t0 - h0) <= 2)) {
               ___WORD prev_h = ___atomic_word_cas(ht_p, h0_raw, h0_raw + ___FIX(1), 0);
               unsigned int cas_o = ___conc_lfq_deq_shallow_cas_outcome(
                 ___CAST(int64_t, ___INT(prev_h)),
@@ -1093,12 +1086,15 @@ static ___CONC_NOINLINE int conc_still_vec_slot_wb_already_dirty
               }
               h = h0;
             } else {
-              ___WORD h_raw = ___atomic_uword_fetch_add(ht_p, ___FIX(1), 0);
-              if (___EXPECT_FALSE(h_raw >= ___FIX(448))) {
-                ___atomic_word_store(ct_p, ___FIX(449), 0);
-                break;
+do_faa:
+              {
+                ___WORD h_raw = ___atomic_uword_fetch_add(ht_p, ___FIX(1), 0);
+                if (___EXPECT_FALSE(h_raw >= ___FIX(448))) {
+                  ___atomic_word_store(ct_p, ___FIX(449), 0);
+                  break;
+                }
+                h = ___INT(h_raw);
               }
-              h = ___INT(h_raw);
             }
             if (___EXPECT_FALSE(h == 447))
               ___atomic_word_store(ct_p, ___FIX(449), 0);
@@ -1109,15 +1105,20 @@ static ___CONC_NOINLINE int conc_still_vec_slot_wb_already_dirty
           ___WORD *slot_ptr = &svec[phys];
           /* Single acquire load establishes release->acquire happens-before
            * directly on the published fast path; inline call-free producer-lag
-           * spin/cancel avoids both C calls and scratch processor-state slots. */
+           * spin/cancel stays off the hot fallthrough with one shared clear exit. */
           ___SCMOBJ val = ___gc_atomic_slot_load(slot_ptr, 1);
-          if (___EXPECT_TRUE(val != ___UNB2 && val != ___DELETED)) {
+          unsigned int sst = ___conc_lfq_slot_state(
+            ___CAST(uint64_t, ___CAST(___UWORD, val)),
+            ___CAST(uint64_t, ___CAST(___UWORD, ___UNB2)),
+            ___CAST(uint64_t, ___CAST(___UWORD, ___DELETED)));
+          if (___EXPECT_TRUE(sst == 2u)) {
+finish_val:
             if (___conc_lfq_slot_clear_needed(___MEM_ALLOCATED(val)))
               ___atomic_word_store(___CAST(___VOLATILE ___WORD*, slot_ptr), ___CAST(___WORD, ___DELETED), 0);
             out = val;
             break;
           }
-          if (val == ___UNB2) {
+          if (___EXPECT_FALSE(sst == 0u)) {
             unsigned int ythr = ___conc_unpack_yield_thr(
               ___CAST(uint64_t, ___CAST(___UWORD,
                 ___WORD_LOAD_RELAXED(&___VMSTATE_FROM_PSTATE(___ps)->mem.yield_os_hint_threshold_))));
@@ -1129,24 +1130,24 @@ static ___CONC_NOINLINE int conc_still_vec_slot_wb_already_dirty
                 ___atomic_word_load(___CAST(___VOLATILE ___WORD*, slot_ptr), 0));
               wspins++;
             } while (val == ___UNB2 && wspins < lag_lim);
-            if (val != ___UNB2 && val != ___DELETED) {
+            sst = ___conc_lfq_slot_state(
+              ___CAST(uint64_t, ___CAST(___UWORD, val)),
+              ___CAST(uint64_t, ___CAST(___UWORD, ___UNB2)),
+              ___CAST(uint64_t, ___CAST(___UWORD, ___DELETED)));
+            if (sst == 2u) {
               val = ___gc_atomic_slot_load(slot_ptr, 1);
-              if (___conc_lfq_slot_clear_needed(___MEM_ALLOCATED(val)))
-                ___atomic_word_store(___CAST(___VOLATILE ___WORD*, slot_ptr), ___CAST(___WORD, ___DELETED), 0);
-              out = val;
-              break;
+              goto finish_val;
             }
-            if (val == ___UNB2) {
-              ___SCMOBJ prev = ___CAST(___SCMOBJ,
+            if (sst == 0u) {
+              val = ___CAST(___SCMOBJ,
                 ___atomic_word_cas(___CAST(___VOLATILE ___WORD*, slot_ptr),
                                    ___CAST(___WORD, ___UNB2),
                                    ___CAST(___WORD, ___DELETED), 3));
-              if (prev != ___UNB2 && prev != ___DELETED) {
-                if (___conc_lfq_slot_clear_needed(___MEM_ALLOCATED(prev)))
-                  ___atomic_word_store(___CAST(___VOLATILE ___WORD*, slot_ptr), ___CAST(___WORD, ___DELETED), 0);
-                out = prev;
-                break;
-              }
+              if (___conc_lfq_slot_state(
+                    ___CAST(uint64_t, ___CAST(___UWORD, val)),
+                    ___CAST(uint64_t, ___CAST(___UWORD, ___UNB2)),
+                    ___CAST(uint64_t, ___CAST(___UWORD, ___DELETED))) == 2u)
+                goto finish_val;
             }
           }
         }

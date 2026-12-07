@@ -256,12 +256,12 @@ IO_SOURCES = _io/exceptions-env.scm \
   _io/generic-ports.scm \
   _io/generic-ports/object-ports-core.scm \
   _io/generic-ports/object-ports-wait-and-sub.scm \
-  _io/generic-ports/char-ports-core.scm \
+  _io/generic-ports/char-ports-core.scm _io/generic-ports/char-ports-core/char-buf-and-peek1.scm _io/generic-ports/char-ports-core/char-peek-and-read-prim.scm _io/generic-ports/char-ports-core/char-read-and-substring.scm \
   _io/generic-ports/char-ports-strings-and-lines.scm \
-  _io/generic-ports/byte-ports-input.scm \
+  _io/generic-ports/byte-ports-input.scm _io/generic-ports/byte-ports-input/u8-lock-and-read.scm _io/generic-ports/byte-ports-input/u8-peek-and-subu8-prim.scm _io/generic-ports/byte-ports-input/u8-subu8-and-bytevector.scm \
   _io/generic-ports/byte-ports-output.scm \
   _io/tty-process-net.scm \
-  _io/tty-process-net/tty-and-process-ports.scm \
+  _io/tty-process-net/tty-and-process-ports.scm _io/tty-process-net/tty-and-process-ports/tty-port-mode.scm _io/tty-process-net/tty-and-process-ports/tty-reset-and-open-proc.scm _io/tty-process-net/tty-and-process-ports/process-api-and-status.scm \
   _io/tty-process-net/net-info-and-tls.scm \
   _io/tty-process-net/tcp-client-ports.scm \
   _io/tty-process-net/tcp-server-ports.scm \
@@ -278,7 +278,7 @@ IO_SOURCES = _io/exceptions-env.scm \
   _io/reader.scm \
   _io/reader/readenv-and-datum-core.scm \
   _io/reader/lists-vectors-and-escapes.scm \
-  _io/reader/strings-symbols-and-sharp-basic.scm \
+  _io/reader/strings-symbols-and-sharp-basic.scm _io/reader/strings-symbols-and-sharp-basic/escaped-strings-and-macros.scm _io/reader/strings-symbols-and-sharp-basic/block-comments-and-chars.scm _io/reader/strings-symbols-and-sharp-basic/sharp-dispatch-basic.scm \
   _io/reader/sharp-numeric-labels-and-six-entry.scm \
   _io/reader/six-tokens-and-expr-parser.scm \
   _io/reader/six-stmt-and-compound-parser.scm \
@@ -336,10 +336,10 @@ REPL_SOURCES = _repl/decompile.scm \
   _repl/channels/channel-dispatch.scm \
   _repl/channels/channel-ports.scm \
   _repl/loop-core.scm \
-  _repl/loop-core/repl-state-and-commands.scm \
-  _repl/loop-core/repl-dispatch-and-eval.scm \
+  _repl/loop-core/repl-state-and-commands.scm _repl/loop-core/repl-state-and-commands/context-type-and-exec.scm _repl/loop-core/repl-state-and-commands/prompt-and-exc-wrap.scm _repl/loop-core/repl-state-and-commands/return-and-step-cmds.scm \
+  _repl/loop-core/repl-dispatch-and-eval.scm _repl/loop-core/repl-dispatch-and-eval/cmds-no-args.scm _repl/loop-core/repl-dispatch-and-eval/cmds-one-arg-and-alloc.scm _repl/loop-core/repl-dispatch-and-eval/exc-proc-and-locat.scm \
   _repl/loop-core/exception-display-and-backtrace.scm \
-  _repl/loop-core/value-format-and-debug-io.scm \
+  _repl/loop-core/value-format-and-debug-io.scm _repl/loop-core/value-format-and-debug-io/value-to-string-and-exc.scm _repl/loop-core/value-format-and-debug-io/exc-handlers-and-names.scm _repl/loop-core/value-format-and-debug-io/exc-name-setters.scm \
   _repl/tools-server.scm \
   _repl/tools-server/help-and-gambdoc.scm \
   _repl/tools-server/apropos-and-stats.scm \

@@ -3403,4 +3403,143 @@ ___CONC_ALWAYS_INLINE unsigned int ___conc_cas_list_retry_action(
   return (cas_matched != 0) ? 1u : 2u;
 }
 
+/* ============================================================================
+ * Section 36: Packed arena fast-state metadata, keyword-rest finish/meta
+ * packing, atomic memory-order fast dispatch, and LFQ slot-state partition
+ * ============================================================================ */
+
+/* Pack fused-copy arena metadata into one 64-bit word to shrink live register
+ * pressure inside moving collector loops:
+ *   bits [15:0]  : last_card (0..65534, clamped sentinel 0xFFFF = uninitialized)
+ *   bits [31:16] : private_scan_word_lo (0..65534, clamped sentinel 0xFFFF)
+ *   bits [62:32] : gc_dest_offset in words (masked to 31 bits)
+ *   bit  [63]    : single_worker flag (0 or 1).
+ * For any card < 0xFFFF and sword < 0xFFFF, 16-bit saturation preserves exact
+ * equality (card == last_card) and threshold (sword >= priv_lo) semantics. */
+___CONC_ALWAYS_INLINE uint64_t ___conc_afs_meta_pack(
+    uint32_t last_card,
+    uint64_t priv_lo,
+    uint64_t dest_off,
+    int single_worker)
+{
+  uint64_t lc = (last_card >= 0xFFFFu) ? UINT64_C(0xFFFF) : (uint64_t)last_card;
+  uint64_t pl = (priv_lo >= UINT64_C(0xFFFF)) ? UINT64_C(0xFFFF) : priv_lo;
+  uint64_t df = dest_off & UINT64_C(0x7FFFFFFF);
+  uint64_t sw = (single_worker != 0) ? (UINT64_C(1) << 63) : UINT64_C(0);
+  return lc | (pl << 16) | (df << 32) | sw;
+}
+
+___CONC_ALWAYS_INLINE unsigned int ___conc_afs_meta_last_card(uint64_t meta)
+{
+  return (unsigned int)(meta & UINT64_C(0xFFFF));
+}
+
+___CONC_ALWAYS_INLINE uint64_t ___conc_afs_meta_set_last_card(
+    uint64_t meta,
+    uint32_t card)
+{
+  uint64_t lc = (card >= 0xFFFFu) ? UINT64_C(0xFFFF) : (uint64_t)card;
+  return (meta & ~UINT64_C(0xFFFF)) | lc;
+}
+
+___CONC_ALWAYS_INLINE uint64_t ___conc_afs_meta_priv_lo(uint64_t meta)
+{
+  return (meta >> 16) & UINT64_C(0xFFFF);
+}
+
+___CONC_ALWAYS_INLINE uint64_t ___conc_afs_meta_set_priv_lo(
+    uint64_t meta,
+    uint64_t priv_lo)
+{
+  uint64_t pl = (priv_lo >= UINT64_C(0xFFFF)) ? UINT64_C(0xFFFF) : priv_lo;
+  return (meta & ~(UINT64_C(0xFFFF) << 16)) | (pl << 16);
+}
+
+___CONC_ALWAYS_INLINE uint64_t ___conc_afs_meta_dest_off(uint64_t meta)
+{
+  return (meta >> 32) & UINT64_C(0x7FFFFFFF);
+}
+
+___CONC_ALWAYS_INLINE int ___conc_afs_meta_single_worker(uint64_t meta)
+{
+  return (int)(meta >> 63);
+}
+
+/* Fused exit predicate for register-direct 2-keyword + rest fast handler:
+ * returns 1 iff nb_key == 2 and both keyword arguments were supplied so
+ * neither default reload nor 1-keyword layout dispatch is required. */
+___CONC_ALWAYS_INLINE int ___conc_key_rest_fast2_complete(
+    unsigned int seen_mask,
+    int64_t nb_key)
+{
+  return (nb_key == INT64_C(2) && (seen_mask & 3u) == 3u) ? 1 : 0;
+}
+
+/* Compact packing of (m, seen_mask, nb_key in {1,2}) into one 64-bit word so
+ * outlined zero-push tail-3 rest builders fit strictly within register args:
+ *   bits [1:0]  : seen_mask & 3
+ *   bit  [2]    : 1 iff nb_key == 2 (0 encodes nb_key == 1)
+ *   bits [19:4] : m & 0xFFFF (for m > 0, else 0). */
+___CONC_ALWAYS_INLINE uint64_t ___conc_key_rest_pack_meta(
+    int64_t m,
+    unsigned int seen_mask,
+    int64_t nb_key)
+{
+  uint64_t mm = (m > INT64_C(0)) ? ((uint64_t)m & UINT64_C(0xFFFF)) : UINT64_C(0);
+  uint64_t sm = (uint64_t)(seen_mask & 3u);
+  uint64_t k2 = (nb_key == INT64_C(2)) ? UINT64_C(4) : UINT64_C(0);
+  return (mm << 4) | k2 | sm;
+}
+
+___CONC_ALWAYS_INLINE int64_t ___conc_key_rest_meta_m(uint64_t meta)
+{
+  return (int64_t)((meta >> 4) & UINT64_C(0xFFFF));
+}
+
+___CONC_ALWAYS_INLINE unsigned int ___conc_key_rest_meta_seen(uint64_t meta)
+{
+  return (unsigned int)(meta & UINT64_C(3));
+}
+
+___CONC_ALWAYS_INLINE int64_t ___conc_key_rest_meta_nb_key(uint64_t meta)
+{
+  return ((meta & UINT64_C(4)) != UINT64_C(0)) ? INT64_C(2) : INT64_C(1);
+}
+
+/* Unified fast-path memory-order code classifier matching two hot order
+ * symbols plus omitted absent sentinel (-> 4, seq-cst), returning -1 for cold
+ * or invalid order objects so callers merge all fast arms into one return. */
+___CONC_ALWAYS_INLINE int ___conc_atomic_order_fast_code(
+    uint64_t order,
+    uint64_t sym0,
+    uint64_t sym1,
+    uint64_t absent_obj,
+    int code0,
+    int code1)
+{
+  if (order == sym0)
+    return code0;
+  if (order == sym1)
+    return code1;
+  if (order == absent_obj)
+    return 4;
+  return -1;
+}
+
+/* Exact trichotomy of a lock-free queue segment slot word:
+ *   0 = empty (producer lag or unclaimed)
+ *   1 = deleted (consumed or cancelled)
+ *   2 = published payload value. */
+___CONC_ALWAYS_INLINE unsigned int ___conc_lfq_slot_state(
+    uint64_t val,
+    uint64_t empty_sent,
+    uint64_t del_sent)
+{
+  if (val == empty_sent)
+    return 0u;
+  if (val == del_sent)
+    return 1u;
+  return 2u;
+}
+
 #endif /* ___CONC_PRIMITIVES_H */

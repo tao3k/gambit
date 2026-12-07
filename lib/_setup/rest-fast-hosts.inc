@@ -596,6 +596,152 @@ fallback:
   }
 }
 
+#if ___NB_ARG_REGS == 3
+/* Outlined cold finish tail-helper for register-direct zero-push key+rest:
+ * handles default keyword reload (miss_mask != 0) and nb_key == 1 register
+ * layout via an 8-register tail-branch so ___H_fast_handler_get_key_rest
+ * stays a compact zero-call, zero-spill fast host. */
+#if defined(__GNUC__) || defined(__clang__)
+static __attribute__((noinline)) void ___REST_FAST_NO_VEC ___rest_fast_key_rest_finish_cold
+#else
+static void ___REST_FAST_NO_VEC ___rest_fast_key_rest_finish_cold
+#endif
+   (___processor_state ___ps,
+    ___WORD *hp_cur,
+    ___WORD *fp_cur,
+    ___SCMOBJ kv0,
+    ___SCMOBJ kv1,
+    ___SCMOBJ rest_param_list,
+    unsigned int seen_mask,
+    ___WORD nb_key)
+{
+  ___REST_FAST_DECL_CSTACK
+  ___execution_context *ctx = ___ps->context;
+  unsigned int miss_mask = ___conc_key_rest_default_reload_mask(
+    seen_mask, ___CAST(int64_t, nb_key));
+  if (miss_mask != 0u)
+    {
+      const ___WORD *kdp_def = ___BODY_AS(
+        ___CAST(___SCMOBJ, ___WORD_LOAD_RELAXED(&___ps->temp3)),
+        ___tVECTOR);
+      if ((miss_mask & 1u) != 0u)
+        kv0 = kdp_def[1];
+      if ((miss_mask & 2u) != 0u)
+        kv1 = kdp_def[3];
+    }
+  if (nb_key == 2)
+    {
+      ctx->r[1] = kv0;
+      ctx->r[2] = kv1;
+      ctx->r[3] = rest_param_list;
+    }
+  else
+    {
+      ___WORD req_opt_cold = ___WORD_LOAD_RELAXED(&___ps->temp2);
+      unsigned int layout = ___conc_key_rest_finish_layout(
+        ___CAST(int64_t, nb_key),
+        ___CAST(int64_t, req_opt_cold));
+      if (layout == 1u)
+        {
+          ctx->r[1] = kv0;
+          ctx->r[2] = rest_param_list;
+        }
+      else
+        {
+          ctx->r[1] = *fp_cur++;
+          ctx->r[2] = kv0;
+          ctx->r[3] = rest_param_list;
+        }
+    }
+  {
+    ___SCMOBJ target = ___ps->temp1;
+    ctx->hp = hp_cur;
+    ctx->fp = fp_cur;
+    ___ps->na = -1;
+    ctx->pc = target;
+    ___REST_FAST_EXIT(target, ___ps);
+  }
+}
+
+/* Outlined zero-push tail-3 pair-builder for early positional termination in
+ * ___H_fast_handler_get_key_rest (7 register args via packed meta). Uses
+ * decoupled tagged pair addresses for aligned 16-byte stores and tail-branches
+ * to ___rest_fast_key_rest_finish_cold when defaults or nb_key == 1 apply. */
+#if defined(__GNUC__) || defined(__clang__)
+static __attribute__((noinline)) void ___REST_FAST_NO_VEC ___rest_fast_key_rest_tail3_cold
+#else
+static void ___REST_FAST_NO_VEC ___rest_fast_key_rest_tail3_cold
+#endif
+   (___processor_state ___ps,
+    ___WORD *hp_cur,
+    ___WORD *fp_cur,
+    ___SCMOBJ kv0,
+    ___SCMOBJ kv1,
+    ___WORD rem_stk,
+    uint64_t meta)
+{
+  ___REST_FAST_DECL_CSTACK
+  ___execution_context *ctx = ___ps->context;
+  ___WORD const pair_hd = ___MAKE_HD_WORDS(___PAIR_SIZE, ___sPAIR);
+  ___WORD const pw = ___PAIR_SIZE + ___PAIR_BODY;
+  const uint64_t ref_off_b =
+    ___CAST(uint64_t, (___REFERENCE_TO_BODY + ___PAIR_SIZE) * ___WS);
+  const uint64_t pw_b = ___CAST(uint64_t, pw * ___WS);
+  uint64_t hp_u = ___CAST(uint64_t, ___CAST(___UWORD, hp_cur));
+  uint64_t p0_u = ___conc_rest_pair_tag_addr(
+    hp_u + pw_b, ref_off_b, ___CAST(uint64_t, ___tPAIR));
+  uint64_t p1_u = ___conc_rest_pair_tag_addr(
+    hp_u + (pw_b << 1), ref_off_b, ___CAST(uint64_t, ___tPAIR));
+  uint64_t p2_u = ___conc_rest_pair_tag_addr(
+    hp_u + pw_b * UINT64_C(3), ref_off_b, ___CAST(uint64_t, ___tPAIR));
+  ___SCMOBJ const r1 = ctx->r[1];
+  ___SCMOBJ const r2 = ctx->r[2];
+  ___SCMOBJ const r3 = ctx->r[3];
+#if (defined(__GNUC__) || defined(__clang__)) && !defined(CBMC)
+  __asm__("" : "+r"(p0_u), "+r"(p1_u), "+r"(p2_u));
+#endif
+  ___SCMOBJ const p0 = ___CAST(___SCMOBJ, ___CAST(___UWORD, p0_u));
+  ___SCMOBJ const p1 = ___CAST(___SCMOBJ, ___CAST(___UWORD, p1_u));
+  ___SCMOBJ const p2 = ___CAST(___SCMOBJ, ___CAST(___UWORD, p2_u));
+  ___WORD m = ___CAST(___WORD, ___conc_key_rest_meta_m(meta));
+  unsigned int seen_mask = ___conc_key_rest_meta_seen(meta);
+  ___WORD nb_key = ___CAST(___WORD, ___conc_key_rest_meta_nb_key(meta));
+  ___SCMOBJ rest_param_list;
+
+  hp_cur[0] = pair_hd;
+  hp_cur[___PAIR_CDR + ___PAIR_BODY] = ___NUL;
+  hp_cur[___PAIR_CAR + ___PAIR_BODY] = r3;
+  hp_cur[pw] = pair_hd;
+  hp_cur[pw + ___PAIR_CDR + ___PAIR_BODY] = p0;
+  hp_cur[pw + ___PAIR_CAR + ___PAIR_BODY] = r2;
+  hp_cur[2 * pw] = pair_hd;
+  hp_cur[2 * pw + ___PAIR_CDR + ___PAIR_BODY] = p1;
+  hp_cur[2 * pw + ___PAIR_CAR + ___PAIR_BODY] = r1;
+  hp_cur += 3 * pw;
+  rest_param_list = ___rest_fast_build_pairs_init(&hp_cur, &fp_cur, rem_stk, p2);
+  fp_cur += (m - rem_stk);
+
+  if (__builtin_expect(!___conc_key_rest_fast2_complete(
+                         seen_mask, ___CAST(int64_t, nb_key)), 1))
+    {
+      ___rest_fast_key_rest_finish_cold(
+        ___ps, hp_cur, fp_cur, kv0, kv1, rest_param_list, seen_mask, nb_key);
+      return;
+    }
+  {
+    ___SCMOBJ target = ___ps->temp1;
+    ctx->r[1] = kv0;
+    ctx->r[2] = kv1;
+    ctx->r[3] = rest_param_list;
+    ctx->hp = hp_cur;
+    ctx->fp = fp_cur;
+    ___ps->na = -1;
+    ctx->pc = target;
+    ___REST_FAST_EXIT(target, ___ps);
+  }
+}
+#endif
+
 static void ___REST_FAST_NO_VEC ___H_fast_handler_get_key_rest(___processor_state ___ps)
 {
   ___REST_FAST_DECL_CSTACK
@@ -829,65 +975,27 @@ static void ___REST_FAST_NO_VEC ___H_fast_handler_get_key_rest(___processor_stat
                   goto finish_zp;
 
 build_tail3_zp:
-                  {
-                    ___SCMOBJ p0 = ___PAIR_FROM_END(hp_cur + pw);
-                    ___SCMOBJ p1 = ___PAIR_FROM_END(hp_cur + 2 * pw);
-                    ___SCMOBJ p2 = ___PAIR_FROM_END(hp_cur + 3 * pw);
-                    hp_cur[0] = pair_hd;
-                    hp_cur[___PAIR_CDR + ___PAIR_BODY] = ___NUL;
-                    hp_cur[___PAIR_CAR + ___PAIR_BODY] = ctx->r[3];
-                    hp_cur[pw] = pair_hd;
-                    hp_cur[pw + ___PAIR_CDR + ___PAIR_BODY] = p0;
-                    hp_cur[pw + ___PAIR_CAR + ___PAIR_BODY] = ctx->r[2];
-                    hp_cur[2 * pw] = pair_hd;
-                    hp_cur[2 * pw + ___PAIR_CDR + ___PAIR_BODY] = p1;
-                    hp_cur[2 * pw + ___PAIR_CAR + ___PAIR_BODY] = ctx->r[1];
-                    hp_cur += 3 * pw;
-                    rest_param_list = ___rest_fast_build_pairs_init(&hp_cur, &fp_cur, rem_stk, p2);
-                    fp_cur += (m - rem_stk);
-                  }
+                  ___rest_fast_key_rest_tail3_cold(
+                    ___ps, hp_cur, fp_cur, kv0, kv1, rem_stk,
+                    ___conc_key_rest_pack_meta(
+                      ___CAST(int64_t, m), seen_mask, ___CAST(int64_t, nb_key)));
+                  return;
 
 finish_zp:
-                  {
-                    unsigned int miss_mask = ___conc_key_rest_default_reload_mask(
-                      seen_mask, ___CAST(int64_t, nb_key));
-                    if (__builtin_expect(miss_mask != 0u, 0))
-                      {
-                        const ___WORD *kdp_def = ___BODY_AS(
-                          ___CAST(___SCMOBJ, ___WORD_LOAD_RELAXED(&___ps->temp3)),
-                          ___tVECTOR);
-                        if ((miss_mask & 1u) != 0u)
-                          kv0 = kdp_def[1];
-                        if ((miss_mask & 2u) != 0u)
-                          kv1 = kdp_def[3];
-                      }
-                  }
-                  if (__builtin_expect(nb_key == 2, 1))
+                  if (__builtin_expect(
+                        !___conc_key_rest_fast2_complete(
+                          seen_mask, ___CAST(int64_t, nb_key)), 0))
                     {
-                      ctx->r[1] = kv0;
-                      ctx->r[2] = kv1;
-                      ctx->r[3] = rest_param_list;
-                    }
-                  else
-                    {
-                      ___WORD req_opt_cold = ___WORD_LOAD_RELAXED(&___ps->temp2);
-                      unsigned int layout = ___conc_key_rest_finish_layout(
-                        ___CAST(int64_t, nb_key),
-                        ___CAST(int64_t, req_opt_cold));
-                      if (layout == 1u)
-                        {
-                          ctx->r[1] = kv0;
-                          ctx->r[2] = rest_param_list;
-                        }
-                      else
-                        {
-                          ctx->r[1] = *fp_cur++;
-                          ctx->r[2] = kv0;
-                          ctx->r[3] = rest_param_list;
-                        }
+                      ___rest_fast_key_rest_finish_cold(
+                        ___ps, hp_cur, fp_cur, kv0, kv1, rest_param_list,
+                        seen_mask, nb_key);
+                      return;
                     }
                   {
                     ___SCMOBJ target = ___ps->temp1;
+                    ctx->r[1] = kv0;
+                    ctx->r[2] = kv1;
+                    ctx->r[3] = rest_param_list;
                     ctx->hp = hp_cur;
                     ctx->fp = fp_cur;
                     ___ps->na = -1;

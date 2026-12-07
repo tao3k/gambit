@@ -37,6 +37,12 @@
         then-expr
         else-expr)))
 
+(macro-if-c-compiled
+ (c-declare
+  "#include <stdint.h>
+#include \"../../conc_primitives.h\"")
+ (begin))
+
 ;;;============================================================================
 ;;; Memory Order Encoding
 ;;;   0 = relaxed
@@ -944,15 +950,60 @@
 (define (atomic-fxbox-ref fxbox #!optional (order (macro-absent-obj)))
   (declare (not interrupts-enabled))
   (if (macro-atomic-fxbox-direct? fxbox)
-      (macro-dispatch-load-order order atomic-fxbox-ref
-                                 macro-raw-struct-fx-load fxbox)
+      (macro-if-c-compiled
+       (let ((r (##c-code
+                 "___WORD *___s = &___BODY_AS(___ARG1, ___tSTRUCTURE)[1];
+                  int ___c = ___conc_atomic_order_fast_code(
+                    ___CAST(uint64_t, ___CAST(___UWORD, ___ARG2)),
+                    ___CAST(uint64_t, ___CAST(___UWORD, ___ARG3)),
+                    ___CAST(uint64_t, ___CAST(___UWORD, ___ARG4)),
+                    ___CAST(uint64_t, ___CAST(___UWORD, ___ABSENT)),
+                    1, 0);
+                  if (___c == 1)
+                    ___RESULT = ___CAST(___SCMOBJ, ___atomic_word_load(___CAST(___VOLATILE ___WORD*, ___s), 1));
+                  else if (___c == 0)
+                    ___RESULT = ___CAST(___SCMOBJ, ___atomic_word_load(___CAST(___VOLATILE ___WORD*, ___s), 0));
+                  else if (___c == 4)
+                    ___RESULT = ___CAST(___SCMOBJ, ___atomic_word_load(___CAST(___VOLATILE ___WORD*, ___s), 4));
+                  else
+                    ___RESULT = ___UNB2;"
+                 fxbox order 'acquire 'relaxed)))
+         (if (##eq? r #!unbound2)
+             (%atomic-fxbox-ref-slow fxbox order)
+             r))
+       (macro-dispatch-load-order order atomic-fxbox-ref
+                                  macro-raw-struct-fx-load fxbox))
       (%atomic-fxbox-ref-slow fxbox order)))
 
 (define (atomic-fxbox-set! fxbox fx #!optional (order (macro-absent-obj)))
   (declare (not interrupts-enabled))
   (if (and (macro-atomic-fxbox-direct? fxbox) (##fixnum? fx))
-      (macro-dispatch-store-order order atomic-fxbox-set!
-                                  macro-raw-struct-fx-store! fxbox fx)
+      (macro-if-c-compiled
+       (let ((r (##c-code
+                 "___WORD *___s = &___BODY_AS(___ARG1, ___tSTRUCTURE)[1];
+                  int ___c = ___conc_atomic_order_fast_code(
+                    ___CAST(uint64_t, ___CAST(___UWORD, ___ARG3)),
+                    ___CAST(uint64_t, ___CAST(___UWORD, ___ARG4)),
+                    ___CAST(uint64_t, ___CAST(___UWORD, ___ARG5)),
+                    ___CAST(uint64_t, ___CAST(___UWORD, ___ABSENT)),
+                    2, 0);
+                  if (___c == 2) {
+                    ___atomic_word_store(___CAST(___VOLATILE ___WORD*, ___s), ___CAST(___WORD, ___ARG2), 2);
+                    ___RESULT = ___VOID;
+                  } else if (___c == 0) {
+                    ___atomic_word_store(___CAST(___VOLATILE ___WORD*, ___s), ___CAST(___WORD, ___ARG2), 0);
+                    ___RESULT = ___VOID;
+                  } else if (___c == 4) {
+                    ___atomic_word_store(___CAST(___VOLATILE ___WORD*, ___s), ___CAST(___WORD, ___ARG2), 4);
+                    ___RESULT = ___VOID;
+                  } else
+                    ___RESULT = ___UNB2;"
+                 fxbox fx order 'release 'relaxed)))
+         (if (##eq? r #!unbound2)
+             (%atomic-fxbox-set-slow! fxbox fx order)
+             r))
+       (macro-dispatch-store-order order atomic-fxbox-set!
+                                   macro-raw-struct-fx-store! fxbox fx))
       (%atomic-fxbox-set-slow! fxbox fx order)))
 
 (define (atomic-fxbox-swap! fxbox fx #!optional (order (macro-absent-obj)))
@@ -979,15 +1030,57 @@
 (define (atomic-fxbox-fetch-add! fxbox fx #!optional (order (macro-absent-obj)))
   (declare (not interrupts-enabled))
   (if (and (macro-atomic-fxbox-direct? fxbox) (##fixnum? fx))
-      (macro-dispatch-rmw-order order atomic-fxbox-fetch-add!
-                                macro-raw-struct-fx-fetch-add! fxbox fx)
+      (macro-if-c-compiled
+       (let ((r (##c-code
+                 "___WORD *___s = &___BODY_AS(___ARG1, ___tSTRUCTURE)[1];
+                  int ___c = ___conc_atomic_order_fast_code(
+                    ___CAST(uint64_t, ___CAST(___UWORD, ___ARG3)),
+                    ___CAST(uint64_t, ___CAST(___UWORD, ___ARG4)),
+                    ___CAST(uint64_t, ___CAST(___UWORD, ___ARG5)),
+                    ___CAST(uint64_t, ___CAST(___UWORD, ___ABSENT)),
+                    2, 0);
+                  if (___c == 2)
+                    ___RESULT = ___CAST(___SCMOBJ, ___atomic_uword_fetch_add(___CAST(___VOLATILE ___WORD*, ___s), ___CAST(___WORD, ___ARG2), 2));
+                  else if (___c == 0)
+                    ___RESULT = ___CAST(___SCMOBJ, ___atomic_uword_fetch_add(___CAST(___VOLATILE ___WORD*, ___s), ___CAST(___WORD, ___ARG2), 0));
+                  else if (___c == 4)
+                    ___RESULT = ___CAST(___SCMOBJ, ___atomic_uword_fetch_add(___CAST(___VOLATILE ___WORD*, ___s), ___CAST(___WORD, ___ARG2), 4));
+                  else
+                    ___RESULT = ___UNB2;"
+                 fxbox fx order 'release 'relaxed)))
+         (if (##eq? r #!unbound2)
+             (%atomic-fxbox-fetch-add-slow! fxbox fx order)
+             r))
+       (macro-dispatch-rmw-order order atomic-fxbox-fetch-add!
+                                 macro-raw-struct-fx-fetch-add! fxbox fx))
       (%atomic-fxbox-fetch-add-slow! fxbox fx order)))
 
 (define (atomic-fxbox-fetch-sub! fxbox fx #!optional (order (macro-absent-obj)))
   (declare (not interrupts-enabled))
   (if (and (macro-atomic-fxbox-direct? fxbox) (##fixnum? fx))
-      (macro-dispatch-rmw-order order atomic-fxbox-fetch-sub!
-                                macro-raw-struct-fx-fetch-sub! fxbox fx)
+      (macro-if-c-compiled
+       (let ((r (##c-code
+                 "___WORD *___s = &___BODY_AS(___ARG1, ___tSTRUCTURE)[1];
+                  int ___c = ___conc_atomic_order_fast_code(
+                    ___CAST(uint64_t, ___CAST(___UWORD, ___ARG3)),
+                    ___CAST(uint64_t, ___CAST(___UWORD, ___ARG4)),
+                    ___CAST(uint64_t, ___CAST(___UWORD, ___ARG5)),
+                    ___CAST(uint64_t, ___CAST(___UWORD, ___ABSENT)),
+                    2, 0);
+                  if (___c == 2)
+                    ___RESULT = ___CAST(___SCMOBJ, ___atomic_uword_fetch_sub(___CAST(___VOLATILE ___WORD*, ___s), ___CAST(___WORD, ___ARG2), 2));
+                  else if (___c == 0)
+                    ___RESULT = ___CAST(___SCMOBJ, ___atomic_uword_fetch_sub(___CAST(___VOLATILE ___WORD*, ___s), ___CAST(___WORD, ___ARG2), 0));
+                  else if (___c == 4)
+                    ___RESULT = ___CAST(___SCMOBJ, ___atomic_uword_fetch_sub(___CAST(___VOLATILE ___WORD*, ___s), ___CAST(___WORD, ___ARG2), 4));
+                  else
+                    ___RESULT = ___UNB2;"
+                 fxbox fx order 'release 'relaxed)))
+         (if (##eq? r #!unbound2)
+             (%atomic-fxbox-fetch-sub-slow! fxbox fx order)
+             r))
+       (macro-dispatch-rmw-order order atomic-fxbox-fetch-sub!
+                                 macro-raw-struct-fx-fetch-sub! fxbox fx))
       (%atomic-fxbox-fetch-sub-slow! fxbox fx order)))
 
 (define (atomic-fxbox-fetch-and! fxbox fx #!optional (order (macro-absent-obj)))

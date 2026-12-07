@@ -614,11 +614,9 @@ ___HIDDEN ___WORD wait_forw_in_progress_slow(___WORD *body)
 typedef struct ___gc_arena_fast_state_struct
   {
     ___WORD *sec_base;   /* non-null iff arena is settled for fused fast copy */
-    ___WORD *dest_base;
     ___WORD *limit;
     ___WORD *chunk_limit;
-    ___SIZE_TS private_scan_word_lo; /* scan_bits[w] for w >= lo is private to active chunk */
-    unsigned int last_card;          /* monotonic card-start elision sentinel */
+    uint64_t meta;       /* packed [15:0]=last_card [31:16]=priv_lo [62:32]=dest_off [63]=single_worker */
   } ___gc_arena_fast_state;
 
 static inline ___SIZE_TS compute_private_scan_word_lo
@@ -636,25 +634,28 @@ static inline ___gc_arena_fast_state load_arena_fast_state
 {
   ___gc_arena_fast_state fs;
   ___msection *sec = work->arena.section;
+  const int sw = work->round_single_worker_;
   fs.limit = work->arena.limit;
   fs.chunk_limit = work->alloc_heap_chunk_limit_;
-  fs.last_card = ~0u;
   if (__builtin_expect(
         sec != 0 && !work->arena.handed_off && work->arena.pending == 0 &&
-        work->copy_request.state == 0 && work->copy_begin_ == 0, 1))
+        work->copy_request.state == 0 && work->copy_begin_ == 0 &&
+        ((___MSECTION_SIZE >> 1) / (___WORD_WIDTH / 2)) < 0xFFFFu &&
+        ___CAST(uint64_t, sec->gc_dest_offset) <= UINT64_C(0x7FFFFFFF), 1))
     {
       ___WORD *base = sec->base;
-      ___WORD *dbase = base + sec->gc_dest_offset;
+      ___SIZE_TS doff = sec->gc_dest_offset;
+      ___SIZE_TS priv_lo =
+        compute_private_scan_word_lo(work->alloc_heap_chunk_start_, base + doff);
       fs.sec_base = base;
-      fs.dest_base = dbase;
-      fs.private_scan_word_lo =
-        compute_private_scan_word_lo(work->alloc_heap_chunk_start_, dbase);
+      fs.meta = ___conc_afs_meta_pack(
+        ~0u, ___CAST(uint64_t, priv_lo), ___CAST(uint64_t, doff), sw);
     }
   else
     {
       fs.sec_base = 0;
-      fs.dest_base = 0;
-      fs.private_scan_word_lo = ___MSECTION_SIZE;
+      fs.meta = ___conc_afs_meta_pack(
+        ~0u, ___CAST(uint64_t, ___MSECTION_SIZE), UINT64_C(0), sw);
     }
   return fs;
 }
@@ -1084,7 +1085,6 @@ ___HIDDEN void mark_array_slow
   if (__builtin_expect(work->round_epoch_ == 0, 0))
     init_worker_round_cache_cold(work);
   ___WORD *alloc = work->arena.cursor;
-  const int single_worker = work->round_single_worker_;
   const ___SIZE_TS half_bytes = (___MSECTION_SIZE>>1) * ___WS;
   const ___SIZE_TS init_epoch = work->round_epoch_;
   const ___UWORD fast_m_span = work->round_fast_m_span_;
@@ -1103,8 +1103,11 @@ ___HIDDEN void mark_array_slow
   ___SIZE_TS census_rem = ___CAST(___SIZE_TS, ___conc_mark_budget_init(
     ___CAST(uint64_t, work->round_census_dest_words_),
     ___CAST(uint64_t, work->copy_reserved_words_)));
+#define ___GC_MARK_SINGLE_WORKER ___conc_afs_meta_single_worker(afs.meta)
 #else
+  const int single_worker = work->round_single_worker_;
   ___SIZE_TS local_copied_words = 0;
+#define ___GC_MARK_SINGLE_WORKER single_worker
 #endif
 
 #ifdef ENABLE_CONSISTENCY_CHECKS
@@ -1161,7 +1164,7 @@ ___HIDDEN void mark_array_slow
                   ___SIZE_TS required = words + 1; \
                   ___WORD *copy_header; \
                   subtype = ___HD_SUBTYPE(head); \
-                  if (!single_worker) \
+                  if (!___GC_MARK_SINGLE_WORKER) \
                     { \
                       ___GC_CAS_CLAIM_OR_RETRY \
                     } \
@@ -1178,7 +1181,7 @@ ___HIDDEN void mark_array_slow
                         gc_copy_fatal_cold("GC copy request lacks bounded source interval"); \
                       copy_header = alloc; \
                       *alloc++ = head; \
-                      if (single_worker) \
+                      if (___GC_MARK_SINGLE_WORKER) \
                         body[-1] = ___TAG(alloc - ___REFERENCE_TO_BODY, ___FORW); \
                       else \
                         { ___GC_STORE_FINAL_FORW } \
@@ -1270,39 +1273,40 @@ ___HIDDEN void mark_array_slow
                       { \
                         ___SIZE_TS coff = copy_header - afs.sec_base; \
                         unsigned int card = ___CAST(unsigned int, coff >> ___GC_CARD_SHIFT_WORDS); \
-                        if (__builtin_expect(card != afs.last_card, 0)) \
+                        if (__builtin_expect(card != ___conc_afs_meta_last_card(afs.meta), 0)) \
                           { \
-                            afs.last_card = card; \
+                            afs.meta = ___conc_afs_meta_set_last_card(afs.meta, card); \
                             gc_record_card_start_cold(afs.sec_base, coff, card); \
                           } \
-                      } \
-                      { \
-                        ___PTRDIFF_T spos = copy_header - afs.dest_base; \
-                        if (__builtin_expect(spos < 0 || spos >= half_words, 0)) \
-                          gc_copy_fatal_cold("GC scan identity outside destination"); \
                         { \
-                          ___SIZE_TS sword = ___CAST(___SIZE_TS, spos) / (___WORD_WIDTH / 2); \
-                          int sshift = 2 * (int)(spos & ((___WORD_WIDTH / 2) - 1)); \
-                          ___UWORD smask = ___CAST(___UWORD, 3) << sshift; \
-                          ___WORD *scell = afs.sec_base + ___MSECTION_SIZE + sword; \
-                          if (__builtin_expect( \
-                                ___conc_scan_word_is_private( \
-                                  single_worker, \
-                                  ___CAST(uint64_t, sword), \
-                                  ___CAST(uint64_t, afs.private_scan_word_lo)), 1)) \
-                            { \
-                              ___UWORD sold = ___CAST(___UWORD, *scell); \
-                              if (__builtin_expect((sold & smask) != 0, 0)) \
-                                gc_copy_fatal_cold("GC object initialized more than once"); \
-                              *scell = ___CAST(___WORD, sold | (___CAST(___UWORD, GC_SCAN_READY) << sshift)); \
-                            } \
-                          else \
-                            { \
-                              ___UWORD sold; \
-                              ___WORD_FETCH_OR_RELEASE_OR_PLAIN(sold, scell, ___CAST(___UWORD, GC_SCAN_READY) << sshift); \
-                              if (__builtin_expect((sold & smask) != 0, 0)) \
-                                gc_copy_fatal_cold("GC object initialized more than once"); \
-                            } \
+                          ___PTRDIFF_T spos = ___CAST(___PTRDIFF_T, coff) - \
+                            ___CAST(___PTRDIFF_T, ___conc_afs_meta_dest_off(afs.meta)); \
+                          if (__builtin_expect(spos < 0 || spos >= half_words, 0)) \
+                            gc_copy_fatal_cold("GC scan identity outside destination"); \
+                          { \
+                            ___SIZE_TS sword = ___CAST(___SIZE_TS, spos) / (___WORD_WIDTH / 2); \
+                            int sshift = 2 * (int)(spos & ((___WORD_WIDTH / 2) - 1)); \
+                            ___UWORD smask = ___CAST(___UWORD, 3) << sshift; \
+                            ___WORD *scell = afs.sec_base + ___MSECTION_SIZE + sword; \
+                            if (__builtin_expect( \
+                                  ___conc_scan_word_is_private( \
+                                    ___GC_MARK_SINGLE_WORKER, \
+                                    ___CAST(uint64_t, sword), \
+                                    ___conc_afs_meta_priv_lo(afs.meta)), 1)) \
+                              { \
+                                ___UWORD sold = ___CAST(___UWORD, *scell); \
+                                if (__builtin_expect((sold & smask) != 0, 0)) \
+                                  gc_copy_fatal_cold("GC object initialized more than once"); \
+                                *scell = ___CAST(___WORD, sold | (___CAST(___UWORD, GC_SCAN_READY) << sshift)); \
+                              } \
+                            else \
+                              { \
+                                ___UWORD sold; \
+                                ___WORD_FETCH_OR_RELEASE_OR_PLAIN(sold, scell, ___CAST(___UWORD, GC_SCAN_READY) << sshift); \
+                                if (__builtin_expect((sold & smask) != 0, 0)) \
+                                  gc_copy_fatal_cold("GC object initialized more than once"); \
+                              } \
+                          } \
                         } \
                       } \
                       if (__builtin_expect( \
@@ -1316,8 +1320,11 @@ ___HIDDEN void mark_array_slow
                           gc_rollover_pair rp = gc_mark_rollover_chunk_cold(work, alloc); \
                           alloc = rp.alloc; \
                           afs.chunk_limit = rp.chunk_limit; \
-                          afs.private_scan_word_lo = \
-                            compute_private_scan_word_lo(work->alloc_heap_chunk_start_, afs.dest_base); \
+                          afs.meta = ___conc_afs_meta_set_priv_lo( \
+                            afs.meta, \
+                            ___CAST(uint64_t, compute_private_scan_word_lo( \
+                              work->alloc_heap_chunk_start_, \
+                              afs.sec_base + ___conc_afs_meta_dest_off(afs.meta)))); \
                         } \
                     } \
                   else \
@@ -1454,7 +1461,7 @@ ___HIDDEN void mark_array_slow
             body = ___BODY0(obj); \
             ___GC_MARK_VALIDATE_OLD_OBJ \
             ___GC_MARK_MATURE_SKIP_FAST \
-            head = load_copy_source_header_fast(single_worker, body); \
+            head = load_copy_source_header_fast(___GC_MARK_SINGLE_WORKER, body); \
             head_typ = ___HD_TYP(head); \
  \
             if (head_typ == ___MOVABLE0) \
@@ -1661,7 +1668,6 @@ ___HIDDEN void mark_cells_slow
   }
 #endif
   ___WORD *alloc = work->arena.cursor;
-  const int single_worker = work->round_single_worker_;
   const ___SIZE_TS half_bytes = (___MSECTION_SIZE >> 1) * ___WS;
   const ___SIZE_TS init_epoch = work->round_epoch_;
   const ___UWORD fast_m_span = work->round_fast_m_span_;
@@ -1681,6 +1687,7 @@ ___HIDDEN void mark_cells_slow
     ___CAST(uint64_t, work->round_census_dest_words_),
     ___CAST(uint64_t, work->copy_reserved_words_)));
 #else
+  const int single_worker = work->round_single_worker_;
   ___SIZE_TS local_copied_words = 0;
 #endif
 
@@ -1730,6 +1737,7 @@ ___HIDDEN void mark_cells_slow
 }
 #endif
 
+#undef ___GC_MARK_SINGLE_WORKER
 #undef ___GC_WAIT_FORW_IN_PROGRESS
 #undef ___GC_STORE_FINAL_FORW
 #undef ___GC_CAS_CLAIM_OR_RETRY
