@@ -2988,4 +2988,97 @@ ___CONC_ALWAYS_INLINE unsigned int ___conc_key_rest_default_reload_mask(
   return (~seen_mask) & 3u;
 }
 
+/* ---------------------------------------------------------------------------
+ * 32. Still-Object Pointer-Subtype Scrub Gate, Two-Arg Mark Secondary-Base
+ *     Dispatch, Key-Rest Epilogue Register Layout, Tagged Pair-End Address,
+ *     & Depth-Matched Work-Stealing Single-Peer Retry Gate
+ *     Shared by object-allocation.inc, copy-reservations.inc,
+ *     rest-fast-hosts.inc, lib/gambit/concurrent/concurrent.scm, and
+ *     direct-include CBMC PSO weak-memory verification models.
+ * --------------------------------------------------------------------------- */
+
+/* Returns 1 iff a newly allocated still object of `subtype` can contain
+ * GC-traced Scheme references (`subtype < foreign_subtype`, covering
+ * `___sVECTOR..___sRETURN`) and must have its payload zero-scrubbed to
+ * immediate fixnum 0 before being linked onto `young_still_objs_`.
+ * Leaf subtypes (`>= foreign_subtype`: foreign, strings, numeric/byte
+ * vectors, flonums, bignums) carry zero traced edges and skip scrubbing. */
+___CONC_ALWAYS_INLINE int ___conc_still_subtype_needs_scrub(
+    unsigned int subtype,
+    unsigned int foreign_subtype)
+{
+  return (subtype < foreign_subtype) ? 1 : 0;
+}
+
+/* Cold two-argument mark mature-miss classifier invoked strictly after the
+ * inline primary cached base (`m0`) check missed:
+ *   0 = invalid geometry (`half_bytes == 0`)
+ *   1 = secondary cached mature base hit (`epoch_match != 0 && sec_m1 != 0 &&
+ *       (hdr_addr - sec_m1) < half_bytes`; promote `sec_m1` without radix walk)
+ *   2 = secondary missed or stale epoch; probe read-only mature radix table. */
+___CONC_ALWAYS_INLINE unsigned int ___conc_mark_mskip_sec_action(
+    int epoch_match,
+    uint64_t hdr_addr,
+    uint64_t sec_m1,
+    uint64_t half_bytes)
+{
+  if (half_bytes == UINT64_C(0))
+    return 0u;
+  if (epoch_match != 0 && sec_m1 != UINT64_C(0) &&
+      (hdr_addr - sec_m1) < half_bytes)
+    return 1u;
+  return 2u;
+}
+
+/* Epilogue register-placement layout for zero-push 1- or 2-keyword rest
+ * handlers so `nb_req_opt` reload stays strictly off the hot `nb_key == 2`
+ * path:
+ *   0 = two-keyword (`nb_key >= 2`: `r[1]=kv0, r[2]=kv1, r[3]=rest`)
+ *   1 = one-keyword, zero req/opt (`nb_key == 1 && nb_req_opt == 0`)
+ *   2 = one-keyword, nonzero req/opt (`nb_key == 1 && nb_req_opt != 0`)
+ *   3 = out-of-domain (`nb_key <= 0`). */
+___CONC_ALWAYS_INLINE unsigned int ___conc_key_rest_finish_layout(
+    int64_t nb_key,
+    int64_t nb_req_opt)
+{
+  if (nb_key <= INT64_C(0))
+    return 3u;
+  if (nb_key >= INT64_C(2))
+    return 0u;
+  return (nb_req_opt == INT64_C(0)) ? 1u : 2u;
+}
+
+/* Algebraic pair-from-end tagging matching `___PAIR_FROM_END(end)`:
+ * computes `(end_addr - ref_offset_bytes) + pair_tag` in wrap-safe unsigned
+ * 64-bit arithmetic so pair pointer tagging preserves exact alignment tags
+ * without coupling raw heap-cursor stores to tagged-pointer IV bases. */
+___CONC_ALWAYS_INLINE uint64_t ___conc_rest_pair_tag_addr(
+    uint64_t end_addr,
+    uint64_t ref_offset_bytes,
+    uint64_t pair_tag)
+{
+  return (end_addr - ref_offset_bytes) + pair_tag;
+}
+
+/* Depth-matched single-peer Chase-Lev steal retry gate aligning the inline
+ * fast steal abort floor with `ws_steal_retry_slow`'s post-backoff threshold:
+ * returns 1 iff `prev_t > t` by exactly 1 step (`prev_t - t == 1`, rejecting
+ * multi-peer CAS storms), `prev_t < b`, and remaining depth satisfies
+ * `(uint64_t)b - (uint64_t)prev_t > (uint64_t)min_after_loss` (or any
+ * positive remaining depth when `min_after_loss <= 0`). */
+___CONC_ALWAYS_INLINE int ___conc_ws_steal_retry_depth_ok(
+    int64_t prev_t,
+    int64_t t,
+    int64_t b,
+    int64_t min_after_loss)
+{
+  if (prev_t <= t || prev_t >= b)
+    return 0;
+  if (((uint64_t)prev_t - (uint64_t)t) != UINT64_C(1))
+    return 0;
+  if (min_after_loss <= INT64_C(0))
+    return 1;
+  return (((uint64_t)b - (uint64_t)prev_t) > (uint64_t)min_after_loss) ? 1 : 0;
+}
+
 #endif /* ___CONC_PRIMITIVES_H */

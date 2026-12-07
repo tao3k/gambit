@@ -965,31 +965,39 @@ static __attribute__((noinline, cold)) ___UWORD mark_resolve_mature_miss_cold
 ___HIDDEN ___UWORD mark_resolve_mature_miss_cold
 #endif
    (___collector_worker *work,
-    ___UWORD hdr_addr,
-    ___UWORD mskip_lo,
-    ___SIZE_TS half_bytes)
+    ___UWORD hdr_addr)
 {
-  ___UWORD sec_m1 =
-    (work->mature_skip_epoch_ == work->round_epoch_)
-      ? work->mature_skip_bases_[1]
-      : 0;
-  unsigned int act = ___conc_mark_mskip_resolve_action(
-    1,
+  const ___SIZE_TS ep = work->round_epoch_;
+  const int epoch_match = (work->mature_skip_epoch_ == ep) ? 1 : 0;
+  const ___UWORD sec_m1 = epoch_match ? work->mature_skip_bases_[1] : 0;
+  const ___UWORD half_bytes = (___MSECTION_SIZE >> 1) * ___WS;
+  unsigned int act = ___conc_mark_mskip_sec_action(
+    epoch_match,
     ___CAST(uint64_t, hdr_addr),
-    ___CAST(uint64_t, mskip_lo),
     ___CAST(uint64_t, sec_m1),
     ___CAST(uint64_t, half_bytes));
+  ___UWORD resolved = 0;
   if (act == 1u)
-    return mskip_lo;
-  if (act == 2u)
-    return sec_m1;
-  if (act == 3u)
+    {
+      resolved = sec_m1;
+    }
+  else if (act == 2u)
     {
       ___msection *msec = mature_radix_lookup_ro(work->vm, hdr_addr);
       if (msec != 0 && !msec->gc_evacuating)
-        return ___CAST(___UWORD, msec->base + msec->active_offset);
+        resolved = ___CAST(___UWORD, msec->base + msec->active_offset);
     }
-  return 0;
+  if (resolved != 0)
+    {
+      ___UWORD prev_m0 = epoch_match ? work->mature_skip_bases_[0] : 0;
+      if (resolved != prev_m0)
+        {
+          work->mature_skip_bases_[1] = prev_m0;
+          work->mature_skip_bases_[0] = resolved;
+          work->mature_skip_epoch_ = ep;
+        }
+    }
+  return resolved;
 }
 
 #if defined(__GNUC__) && !defined(__clang__) && !defined(CBMC)
@@ -1024,18 +1032,16 @@ ___HIDDEN void mark_array_slow
   const int single_worker = work->round_single_worker_;
   const ___SIZE_TS half_bytes = (___MSECTION_SIZE>>1) * ___WS;
   const ___SIZE_TS init_epoch = work->round_epoch_;
-  const ___UWORD m_lo = work->round_m_lo_;
   const ___UWORD fast_m_span = work->round_fast_m_span_;
   ___UWORD census_lo =
     (work->census_section_ && work->census_epoch_ == init_epoch)
       ? ___CAST(___UWORD, work->census_base_ + work->census_offset_)
       : 0;
   ___UWORD census_lo_prev = 0;
-  const ___UWORD init_mskip_lo =
+  ___UWORD mskip_lo =
     (fast_m_span != 0 && work->mature_skip_epoch_ == init_epoch)
       ? work->mature_skip_bases_[0]
       : 0;
-  ___UWORD mskip_lo = init_mskip_lo;
   ___SIZE_TS tail_count = 0;
   ___SIZE_TS local_copied_words = 0;
 #ifdef ___GC_FUSED_ARENA_COPY
@@ -1485,10 +1491,10 @@ ___HIDDEN void mark_array_slow
             ___CAST(uint64_t, census_lo), \
             ___CAST(uint64_t, census_lo_prev), \
             ___CAST(uint64_t, half_bytes), \
-            ___CAST(uint64_t, m_lo), \
+            ___CAST(uint64_t, ___WORD_LOAD_RELAXED(&work->round_m_lo_)), \
             ___CAST(uint64_t, fast_m_span))) \
         { \
-          ___UWORD _resolved = mark_resolve_mature_miss_cold(work, hdr_addr, mskip_lo, half_bytes); \
+          ___UWORD _resolved = mark_resolve_mature_miss_cold(work, hdr_addr); \
           if (_resolved != 0) \
             { \
               mskip_lo = _resolved; \
@@ -1521,12 +1527,6 @@ ___HIDDEN void mark_array_slow
       ___GC_MARK_ONE_CELL_BODY
     }
 
-  if (mskip_lo != init_mskip_lo)
-    {
-      work->mature_skip_bases_[1] = init_mskip_lo;
-      work->mature_skip_bases_[0] = mskip_lo;
-      work->mature_skip_epoch_ = work->round_epoch_;
-    }
   if (tail_count != 0)
     {
       work->tail_started_ += tail_count;
@@ -1619,18 +1619,16 @@ ___HIDDEN void mark_cells_slow
   const int single_worker = work->round_single_worker_;
   const ___SIZE_TS half_bytes = (___MSECTION_SIZE >> 1) * ___WS;
   const ___SIZE_TS init_epoch = work->round_epoch_;
-  const ___UWORD m_lo = work->round_m_lo_;
   const ___UWORD fast_m_span = work->round_fast_m_span_;
   ___UWORD census_lo =
     (work->census_section_ && work->census_epoch_ == init_epoch)
       ? ___CAST(___UWORD, work->census_base_ + work->census_offset_)
       : 0;
   ___UWORD census_lo_prev = 0;
-  const ___UWORD init_mskip_lo =
+  ___UWORD mskip_lo =
     (fast_m_span != 0 && work->mature_skip_epoch_ == init_epoch)
       ? work->mature_skip_bases_[0]
       : 0;
-  ___UWORD mskip_lo = init_mskip_lo;
   ___SIZE_TS tail_count = 0;
   ___SIZE_TS local_copied_words = 0;
 #ifdef ___GC_FUSED_ARENA_COPY
@@ -1669,12 +1667,6 @@ ___HIDDEN void mark_cells_slow
       ___GC_MARK_ONE_CELL_BODY
     }
 
-  if (mskip_lo != init_mskip_lo)
-    {
-      work->mature_skip_bases_[1] = init_mskip_lo;
-      work->mature_skip_bases_[0] = mskip_lo;
-      work->mature_skip_epoch_ = work->round_epoch_;
-    }
   if (tail_count != 0)
     {
       work->tail_started_ += tail_count;

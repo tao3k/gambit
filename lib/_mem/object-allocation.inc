@@ -333,37 +333,41 @@ init_still_obj_now:
   base = ___CAST(___WORD*,ptr);
   body = base + ___STILL_BODY;
 
-#ifdef ___USE_HANDLES
-  base[___STILL_LINK] = still_objs;
-  still_objs = ___CAST(___WORD,base);
-  base[___STILL_REFCOUNT] = 1;
-  base[___STILL_LENGTH] = words;
-  base[___STILL_MARK] = 0;
-  base[___STILL_HANDLE] = ___CAST(___WORD,body);
-#else
-  base[___STILL_LINK] = young_still_objs;
-  young_still_objs = ___CAST(___WORD,base);
-  base[___STILL_REFCOUNT] = 1;
-  base[___STILL_LENGTH] = words;
-  base[___STILL_MARK] = 0;
-  base[___STILL_DIRTY] = ___STILL_FLAG_YOUNG | (card_words > 0 ? ___STILL_FLAG_CARD_MAP : 0);
-  if (card_words > 0)
-    memset(base + words - card_words, 0, ___CAST(___SIZE_T, card_words) * ___WS);
-#endif
-  words_still_objs_young += words;
+  {
+    int has_ptrs = ___conc_still_subtype_needs_scrub(
+      ___CAST(unsigned int, subtype),
+      ___CAST(unsigned int, ___sFOREIGN));
+    /* Zero-scrub pointer-bearing still payloads to immediate fixnum 0 before
+     * publishing the header and linking onto the still list so a concurrent
+     * GC safepoint can never observe stale reused heap words in any slot. */
+    if (has_ptrs && payload_words > 0)
+      memset(body, 0, ___CAST(___SIZE_T, payload_words) * ___WS);
 
-  /* If young_still_objs_ are escaped (not scanned by movable-only local GC),
-   * allocating a pointer-bearing still object that C callers may populate
-   * directly conservatively flags the current movable nursery as escaped. */
-  if (___ps->mem.local_still_escaped_ != 0 &&
-      !(subtype == ___sFOREIGN || subtype == ___sSTRING ||
-        subtype == ___sS8VECTOR || subtype == ___sU8VECTOR ||
-        subtype == ___sS16VECTOR || subtype == ___sU16VECTOR ||
-        subtype == ___sS32VECTOR || subtype == ___sU32VECTOR ||
-        subtype == ___sS64VECTOR || subtype == ___sU64VECTOR ||
-        subtype == ___sF32VECTOR || subtype == ___sF64VECTOR ||
-        subtype == ___sFLONUM || subtype == ___sBIGNUM))
-    ___ps->mem.local_young_escaped_ = 1;
+#ifdef ___USE_HANDLES
+    base[___STILL_LINK] = still_objs;
+    still_objs = ___CAST(___WORD,base);
+    base[___STILL_REFCOUNT] = 1;
+    base[___STILL_LENGTH] = words;
+    base[___STILL_MARK] = 0;
+    base[___STILL_HANDLE] = ___CAST(___WORD,body);
+#else
+    base[___STILL_LINK] = young_still_objs;
+    young_still_objs = ___CAST(___WORD,base);
+    base[___STILL_REFCOUNT] = 1;
+    base[___STILL_LENGTH] = words;
+    base[___STILL_MARK] = 0;
+    base[___STILL_DIRTY] = ___STILL_FLAG_YOUNG | (card_words > 0 ? ___STILL_FLAG_CARD_MAP : 0);
+    if (card_words > 0)
+      memset(base + words - card_words, 0, ___CAST(___SIZE_T, card_words) * ___WS);
+#endif
+    words_still_objs_young += words;
+
+    /* If young_still_objs_ are escaped (not scanned by movable-only local GC),
+     * allocating a pointer-bearing still object that C callers may populate
+     * directly conservatively flags the current movable nursery as escaped. */
+    if (___ps->mem.local_still_escaped_ != 0 && has_ptrs)
+      ___ps->mem.local_young_escaped_ = 1;
+  }
 
   base[___STILL_HEADER] = ___MAKE_HD(bytes, subtype, ___STILL);
 

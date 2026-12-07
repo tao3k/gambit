@@ -398,7 +398,8 @@ int arg_num;)
   if (___FIXNUMP(result))
     return ___FIX(___CTOS_HEAP_OVERFLOW_ERR+arg_num);
 
-  /* guard against dangling references */
+  /* guard against dangling references (including structure type slot 0) */
+  ___FIELD(STRUCTURE,result,0) = ___FAL;
   ___SOCKET_INFO_FAMILY_FIELD(result) = ___FAL;
   ___SOCKET_INFO_PORT_NUMBER_FIELD(result) = ___FAL;
   ___SOCKET_INFO_ADDRESS_FIELD(result) = ___FAL;
@@ -666,6 +667,8 @@ ___SCMOBJ protocol;)
               return ___FIX(___CTOS_HEAP_OVERFLOW_ERR+___RETURN_POS);
             }
 
+          /* guard against dangling references before type setup in Scheme */
+          ___FIELD(STRUCTURE,info,0) = ___FAL;
           ___ADDRESS_INFO_FAMILY_FIELD(info) =
             network_family_encode (res->ai_family);
           ___ADDRESS_INFO_SOCKET_TYPE_FIELD(info) =

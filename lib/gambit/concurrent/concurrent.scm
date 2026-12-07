@@ -1530,7 +1530,11 @@ ___CONC_ALWAYS_INLINE int conc_still_vec_slot_wb_already_dirty
               ___ps->mem.cas_backoff_streak_ > 1u)
             ___ps->mem.cas_backoff_streak_ >>= 1;
           res = val;
-        } else if (___conc_ws_steal_retry_eligible(prev_t, t_raw, b_raw, ___FIX(1))) {
+        } else if (___conc_ws_steal_retry_depth_ok(
+                     ___CAST(int64_t, ___INT(prev_t)),
+                     ___CAST(int64_t, ___INT(t_raw)),
+                     ___CAST(int64_t, ___INT(b_raw)),
+                     INT64_C(2))) {
           res = ___DELETED;
         }
       }

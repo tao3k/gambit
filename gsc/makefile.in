@@ -122,6 +122,10 @@ T_C_1_SOURCES = _t-c-1/target-params.scm \
   _t-c-1/heap-objects.scm \
   _t-c-1/host-planner.scm \
   _t-c-1/dump-emit.scm \
+  _t-c-1/dump-emit/constants-and-pairs.scm \
+  _t-c-1/dump-emit/subtyped-objects.scm \
+  _t-c-1/dump-emit/procedures-and-decls.scm \
+  _t-c-1/dump-emit/code-blocks.scm \
   _t-c-1/c-code-writer.scm
 T_C_2_SOURCES = _t-c-2/proc-scan.scm \
   _t-c-2/code-emit-state.scm \

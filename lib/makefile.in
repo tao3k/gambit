@@ -186,6 +186,9 @@ _eval.scm _module.scm _io.scm _nonstd.scm _thread.scm _repl.scm
 KERNEL_SOURCES = _kernel/c-decls.scm \
   _kernel/handlers.scm \
   _kernel/interrupts-exceptions.scm \
+  _kernel/interrupts-exceptions/interrupt-vectors-and-handlers.scm \
+  _kernel/interrupts-exceptions/argument-list-and-exceptions.scm \
+  _kernel/interrupts-exceptions/cfun-and-conversion-errors.scm \
   _kernel/gc-and-vm.scm \
   _kernel/alloc-c.scm \
   _kernel/alloc-univ.scm \
@@ -316,6 +319,9 @@ REPL_SOURCES = _repl/decompile.scm \
   _repl/tools-server.scm
 SYSTEM_SOURCES = _system/types-quasiquote.scm \
   _system/equality.scm \
+  _system/equality/predicates-and-fail-checks.scm \
+  _system/equality/macro-equal-objs.scm \
+  _system/equality/public-equal-and-eqv.scm \
   _system/hashing.scm \
   _system/tables.scm \
   _system/serial.scm \
@@ -328,8 +334,15 @@ NONSTD_SOURCES = _nonstd/exceptions-and-checks.scm \
   _nonstd/runtime-utilities.scm \
   _nonstd/file-and-os-info.scm \
   _nonstd/pathnames.scm \
+  _nonstd/pathnames/uri-and-expand-entry.scm \
+  _nonstd/pathnames/default-path-expand.scm \
+  _nonstd/pathnames/normalize-core.scm \
+  _nonstd/pathnames/normalize-and-components.scm \
   _nonstd/filesystem.scm \
-  _nonstd/six-and-codec.scm
+  _nonstd/six-and-codec.scm \
+  _nonstd/six-and-codec/infix-lvalue-and-access.scm \
+  _nonstd/six-and-codec/infix-statement-macros.scm \
+  _nonstd/six-and-codec/compound-and-codec.scm
 THREAD_SOURCES = _thread/smp-exceptions.scm \
   _thread/smp-time-and-queues.scm \
   _thread/smp-thread-lifecycle.scm \

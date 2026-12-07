@@ -120,18 +120,31 @@ ___CONC_ALWAYS_INLINE ___SCMOBJ ___rest_fast_build_pairs_init(
       ___WORD *const hp_end = hp_cur + pairs2 * (2 * (___PAIR_SIZE + ___PAIR_BODY));
       while (hp_cur < hp_end)
         {
+          const uint64_t ref_off_b =
+            ___CAST(uint64_t, (___REFERENCE_TO_BODY + ___PAIR_SIZE) * ___WS);
+          const uint64_t pw_b =
+            ___CAST(uint64_t, (___PAIR_SIZE + ___PAIR_BODY) * ___WS);
           ___SCMOBJ const car0 = *fp_cur++;
           ___SCMOBJ const car1 = *fp_cur++;
-          ___SCMOBJ const p0 = ___PAIR_FROM_END(hp_cur + (___PAIR_SIZE + ___PAIR_BODY));
-          ___WORD *const hp_next = hp_cur + 2 * (___PAIR_SIZE + ___PAIR_BODY);
+          uint64_t hp_u = ___CAST(uint64_t, ___CAST(___UWORD, hp_cur));
+          uint64_t p0_u = ___conc_rest_pair_tag_addr(
+            hp_u + pw_b, ref_off_b, ___CAST(uint64_t, ___tPAIR));
+          uint64_t p1_u = ___conc_rest_pair_tag_addr(
+            hp_u + (pw_b << 1), ref_off_b, ___CAST(uint64_t, ___tPAIR));
+#if (defined(__GNUC__) || defined(__clang__)) && !defined(CBMC)
+          /* Keep tagged pair pointers decoupled from the raw heap-cursor IV so
+           * ARM64 codegen emits 3 aligned 16-byte stp stores per 2-pair step. */
+          __asm__("" : "+r"(p0_u), "+r"(p1_u));
+#endif
+          ___SCMOBJ const p0 = ___CAST(___SCMOBJ, ___CAST(___UWORD, p0_u));
           hp_cur[0] = pair_hd;
           hp_cur[___PAIR_CDR + ___PAIR_BODY] = rest_param_list;
           hp_cur[___PAIR_CAR + ___PAIR_BODY] = car0;
           hp_cur[___PAIR_SIZE + ___PAIR_BODY] = pair_hd;
           hp_cur[___PAIR_SIZE + ___PAIR_BODY + ___PAIR_CDR + ___PAIR_BODY] = p0;
           hp_cur[___PAIR_SIZE + ___PAIR_BODY + ___PAIR_CAR + ___PAIR_BODY] = car1;
-          hp_cur = hp_next;
-          rest_param_list = ___PAIR_FROM_END(hp_next);
+          hp_cur += 2 * (___PAIR_SIZE + ___PAIR_BODY);
+          rest_param_list = ___CAST(___SCMOBJ, ___CAST(___UWORD, p1_u));
         }
       if (i & 1)
         {
@@ -813,16 +826,23 @@ finish_zp:
                       ctx->r[2] = kv1;
                       ctx->r[3] = rest_param_list;
                     }
-                  else if (nb_req_opt == 0)
-                    {
-                      ctx->r[1] = kv0;
-                      ctx->r[2] = rest_param_list;
-                    }
                   else
                     {
-                      ctx->r[1] = *fp_cur++;
-                      ctx->r[2] = kv0;
-                      ctx->r[3] = rest_param_list;
+                      ___WORD req_opt_cold = ___WORD_LOAD_RELAXED(&___ps->temp2);
+                      unsigned int layout = ___conc_key_rest_finish_layout(
+                        ___CAST(int64_t, nb_key),
+                        ___CAST(int64_t, req_opt_cold));
+                      if (layout == 1u)
+                        {
+                          ctx->r[1] = kv0;
+                          ctx->r[2] = rest_param_list;
+                        }
+                      else
+                        {
+                          ctx->r[1] = *fp_cur++;
+                          ctx->r[2] = kv0;
+                          ctx->r[3] = rest_param_list;
+                        }
                     }
                   {
                     ___SCMOBJ target = ___ps->temp1;
