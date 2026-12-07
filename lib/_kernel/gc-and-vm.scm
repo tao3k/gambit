@@ -139,6 +139,20 @@ end-of-code
 
 (define ##gc-finalizing-threads (##vector '()))
 
+(macro-case-target
+
+ ((C)
+
+  (define-prim (##gc-finalizing-threads-load)
+    (##c-code
+     "___RESULT = ___WORD_LOAD_ACQUIRE(___CAST(___VOLATILE ___WORD*, ___FXINDX_WORD(___BODY_AS(___ARG1, ___tVECTOR), ___FIX(0))));"
+     ##gc-finalizing-threads)))
+
+ (else
+
+  (define-prim (##gc-finalizing-threads-load)
+    (##vector-ref ##gc-finalizing-threads 0))))
+
 (define-prim (##gc-finalizing-member? self lst)
   (let loop ((x lst))
     (and (##pair? x)
@@ -151,28 +165,30 @@ end-of-code
         (else (##cons (##car lst) (##gc-finalizing-remq self (##cdr lst))))))
 
 (define-prim (##gc-finalizing-enter! self)
+  ;; Acquire load pairs with ##vector-cas! publication so freshly allocated
+  ;; cons cells are fully initialized before any concurrent reader traverses
+  ;; car/cdr; failed CAS reuses the acquire-loaded prior head directly.
   (##declare (not interrupts-enabled))
   (if (##not self)
       #t
-      (let loop ()
-        (let ((cur (##vector-ref ##gc-finalizing-threads 0)))
-          (if (##gc-finalizing-member? self cur)
-              #f
-              (if (##eq? (##vector-cas! ##gc-finalizing-threads 0 (##cons self cur) cur) cur)
+      (let loop ((cur (##gc-finalizing-threads-load)))
+        (if (##gc-finalizing-member? self cur)
+            #f
+            (let ((prev (##vector-cas! ##gc-finalizing-threads 0 (##cons self cur) cur)))
+              (if (##eq? prev cur)
                   #t
-                  (loop)))))))
+                  (loop prev)))))))
 
 (define-prim (##gc-finalizing-leave! self)
   (##declare (not interrupts-enabled))
   (if self
-      (let loop ()
-        (let ((cur (##vector-ref ##gc-finalizing-threads 0)))
-          (if (##gc-finalizing-member? self cur)
-              (if (##not (##eq? (##vector-cas! ##gc-finalizing-threads 0
-                                               (##gc-finalizing-remq self cur)
-                                               cur)
-                                cur))
-                  (loop)))))))
+      (let loop ((cur (##gc-finalizing-threads-load)))
+        (if (##gc-finalizing-member? self cur)
+            (let ((prev (##vector-cas! ##gc-finalizing-threads 0
+                                       (##gc-finalizing-remq self cur)
+                                       cur)))
+              (if (##not (##eq? prev cur))
+                  (loop prev)))))))
 
 (define-prim (##gc-pop-executable-will!)
   (##declare (not interrupts-enabled))
@@ -227,7 +243,7 @@ end-of-code
     ;; non-reentrant SRFI-18 mutex), skip nested finalization; the outer loop
     ;; below will drain all newly executable wills once the current action ends.
     (if (##not (and self
-                    (##gc-finalizing-member? self (##vector-ref ##gc-finalizing-threads 0))))
+                    (##gc-finalizing-member? self (##gc-finalizing-threads-load))))
         (let ((first-will (##gc-pop-executable-will!)))
           (if first-will
               (if (##gc-finalizing-enter! self)
@@ -258,25 +274,40 @@ end-of-code
           (action testator))
       (##void))))
 
-;; Lock-free SMP-safe final-will registry (1-slot vector updated via ##vector-cas!)
+;; Lock-free SMP-safe final-will registry (1-slot vector updated via ##vector-cas!
+;; paired with acquire loads for release->acquire publication of cons cells).
 (define ##final-will-registry (##vector '()))
+
+(macro-case-target
+
+ ((C)
+
+  (define-prim (##final-will-registry-load)
+    (##c-code
+     "___RESULT = ___WORD_LOAD_ACQUIRE(___CAST(___VOLATILE ___WORD*, ___FXINDX_WORD(___BODY_AS(___ARG1, ___tVECTOR), ___FIX(0))));"
+     ##final-will-registry)))
+
+ (else
+
+  (define-prim (##final-will-registry-load)
+    (##vector-ref ##final-will-registry 0))))
 
 (define-prim (##final-will-registry-push! will)
   (##declare (not interrupts-enabled))
-  (let loop ()
-    (let ((cur (##vector-ref ##final-will-registry 0)))
-      (if (##not (##eq? (##vector-cas! ##final-will-registry 0 (##cons will cur) cur) cur))
-          (loop)))))
+  (let loop ((cur (##final-will-registry-load)))
+    (let ((prev (##vector-cas! ##final-will-registry 0 (##cons will cur) cur)))
+      (if (##not (##eq? prev cur))
+          (loop prev)))))
 
 (define-prim (##final-will-registry-take-all!)
   (##declare (not interrupts-enabled))
-  (let loop ()
-    (let ((cur (##vector-ref ##final-will-registry 0)))
-      (if (##null? cur)
-          '()
-          (if (##eq? (##vector-cas! ##final-will-registry 0 '() cur) cur)
+  (let loop ((cur (##final-will-registry-load)))
+    (if (##null? cur)
+        '()
+        (let ((prev (##vector-cas! ##final-will-registry 0 '() cur)))
+          (if (##eq? prev cur)
               cur
-              (loop))))))
+              (loop prev))))))
 
 (define-prim (##execute-final-wills!)
   (##declare (not interrupts-enabled))

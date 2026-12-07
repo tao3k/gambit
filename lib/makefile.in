@@ -314,6 +314,9 @@ EVAL_SOURCES = _eval/code-source.scm \
 MODULE_SOURCES = _module/modref-and-parse.scm \
   _module/search-and-build-path.scm \
   _module/compile-install-load.scm \
+  _module/compile-install-load/compile-mod.scm \
+  _module/compile-install-load/build-and-install.scm \
+  _module/compile-install-load/search-load-trace.scm \
   _module/aliases-and-syntax.scm
 REPL_SOURCES = _repl/decompile.scm \
   _repl/decompile/containers-and-case.scm \
@@ -337,7 +340,10 @@ REPL_SOURCES = _repl/decompile.scm \
   _repl/loop-core/repl-dispatch-and-eval.scm \
   _repl/loop-core/exception-display-and-backtrace.scm \
   _repl/loop-core/value-format-and-debug-io.scm \
-  _repl/tools-server.scm
+  _repl/tools-server.scm \
+  _repl/tools-server/help-and-gambdoc.scm \
+  _repl/tools-server/apropos-and-stats.scm \
+  _repl/tools-server/time-and-server.scm
 SYSTEM_SOURCES = _system/types-quasiquote.scm \
   _system/equality.scm \
   _system/equality/predicates-and-fail-checks.scm \
@@ -366,6 +372,9 @@ NONSTD_SOURCES = _nonstd/exceptions-and-checks.scm \
   _nonstd/pathnames/normalize-core.scm \
   _nonstd/pathnames/normalize-and-components.scm \
   _nonstd/filesystem.scm \
+  _nonstd/filesystem/dirs-and-fifos.scm \
+  _nonstd/filesystem/links-and-delete.scm \
+  _nonstd/filesystem/tree-and-c-ids.scm \
   _nonstd/six-and-codec.scm \
   _nonstd/six-and-codec/infix-lvalue-and-access.scm \
   _nonstd/six-and-codec/infix-statement-macros.scm \

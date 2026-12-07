@@ -627,8 +627,9 @@ ___HIDDEN int scan_major_mature_is_black_cold
   return 0;
 }
 
-/* Cold validator for partial/duplicate word-batch scan claims so the hot loop
- * inside scan_complete_heap_chunk maintains a single inline expansion. */
+/* Cold bitwise validator for partial/duplicate word-batch scan claims so the
+ * hot loop inside scan_complete_heap_chunk maintains a single inline expansion
+ * without per-object `all_shift[]` / `b_shift[]` stack arrays. */
 #if defined(__GNUC__) && !defined(CBMC)
 static __attribute__((noinline, cold)) void scan_word_batch_validate_partial
 #else
@@ -639,26 +640,28 @@ ___HIDDEN void scan_word_batch_validate_partial
     ___SIZE_TS w,
     int single_worker,
     ___UWORD prev,
-    const unsigned char *all_shift,
-    int nall)
+    ___UWORD ready_mask)
 {
-  int ai;
-  ___UWORD commit_mask = 0;
-  for (ai = 0; ai < nall; ai++)
+  const uint64_t pm = ___CAST(uint64_t, prev);
+  const uint64_t rm = ___CAST(uint64_t, ready_mask);
+  uint64_t dup;
+  if (___conc_scan_batch_unpub_mask(pm, rm) != UINT64_C(0))
     {
-      int st = (int)((prev >> all_shift[ai]) & 3u);
-      if (st == GC_SCAN_UNPUBLISHED)
-        {
-          static char *msgs[] = { "GC scan before object initialization", NULL };
-          ___fatal_error(msgs);
-        }
-      if (st == GC_SCAN_READY)
-        commit_mask |= ___CAST(___UWORD, 2) << all_shift[ai];
-      else
-        work->duplicate_scans++;
+      static char *msgs[] = { "GC scan before object initialization", NULL };
+      ___fatal_error(msgs);
+    }
+  dup = ___conc_scan_batch_dup_mask(pm, rm);
+  while (dup != UINT64_C(0))
+    {
+      work->duplicate_scans++;
+      dup &= dup - UINT64_C(1);
     }
   if (single_worker)
-    scan_bits[w] = ___CAST(___WORD, prev | commit_mask);
+    {
+      ___UWORD commit_mask =
+        ___CAST(___UWORD, ___conc_scan_batch_commit_mask(pm, rm));
+      scan_bits[w] = ___CAST(___WORD, prev | commit_mask);
+    }
 }
 typedef struct scan_mskip_pair_struct {
   ___UWORD m0;
@@ -1046,14 +1049,11 @@ int origin;)
                 ___WORD *word_end = dest_base + (w + 1) * spw;
                 ___WORD *b_body[___WORD_WIDTH / 2];
                 ___SIZE_TS b_words[___WORD_WIDTH / 2];
-                unsigned char b_shift[___WORD_WIDTH / 2];
-                unsigned char all_shift[___WORD_WIDTH / 2];
                 int nb = 0;
-                int nall = 0;
                 ___UWORD ready_mask = 0;
-                ___UWORD done_mask = 0;
+                ___UWORD done_mask;
                 ___UWORD prev;
-                int all_ready;
+                unsigned int all_ready;
                 int bi;
 
                 if (word_end > dest_end)
@@ -1090,13 +1090,10 @@ int origin;)
                       break;
                     sh = 2 * (int)((ptr - dest_base) & (spw - 1));
                     ready_mask |= ___CAST(___UWORD, GC_SCAN_READY) << sh;
-                    done_mask |= ___CAST(___UWORD, 2) << sh;
-                    all_shift[nall++] = (unsigned char)sh;
                     if (obj_sub <= ___sBOXVALUES && obj_words > 1)
                       {
                         b_body[nb] = ptr + 1;
                         b_words[nb] = obj_words;
-                        b_shift[nb] = (unsigned char)sh;
                         nb++;
                       }
                     ptr += obj_words + 1;
@@ -1107,10 +1104,16 @@ int origin;)
                       break;
                   }
 
+                done_mask = ___CAST(___UWORD,
+                  ___conc_scan_batch_done_mask(___CAST(uint64_t, ready_mask)));
+
                 if (single_worker)
                   {
                     prev = ___CAST(___UWORD, scan_bits[w]);
-                    if (__builtin_expect((prev & (ready_mask | done_mask)) == ready_mask, 1))
+                    if (__builtin_expect(
+                          ___conc_scan_batch_all_ready(
+                            ___CAST(uint64_t, prev),
+                            ___CAST(uint64_t, ready_mask)) != 0u, 1))
                       scan_bits[w] = ___CAST(___WORD, prev | done_mask);
                   }
                 else
@@ -1120,19 +1123,24 @@ int origin;)
                       ___WORD_FETCH_OR_ACQ_REL(&scan_bits[w], ___CAST(___WORD, done_mask)));
 #else
                     prev = ___CAST(___UWORD, scan_bits[w]);
-                    if (__builtin_expect((prev & (ready_mask | done_mask)) == ready_mask, 1))
+                    if (__builtin_expect(
+                          ___conc_scan_batch_all_ready(
+                            ___CAST(uint64_t, prev),
+                            ___CAST(uint64_t, ready_mask)) != 0u, 1))
                       scan_bits[w] = ___CAST(___WORD, prev | done_mask);
 #endif
                   }
 
-                all_ready = ((prev & (ready_mask | done_mask)) == ready_mask);
-                if (__builtin_expect(!all_ready, 0))
+                all_ready = ___conc_scan_batch_all_ready(
+                  ___CAST(uint64_t, prev), ___CAST(uint64_t, ready_mask));
+                if (__builtin_expect(all_ready == 0u, 0))
                   scan_word_batch_validate_partial(work, scan_bits, w, single_worker,
-                                                   prev, all_shift, nall);
+                                                   prev, ready_mask);
                 for (bi = 0; bi < nb; bi++)
                   {
                     if (__builtin_expect(
-                          all_ready || (((prev >> b_shift[bi]) & 3u) == GC_SCAN_READY), 1))
+                          all_ready != 0u ||
+                          (((prev >> (2 * (int)(((b_body[bi] - 1) - dest_base) & (spw - 1)))) & 3u) == GC_SCAN_READY), 1))
                       ___GC_QUEUE_OBJECT_SLOTS(b_body[bi], b_words[bi]);
                   }
               }

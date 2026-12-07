@@ -239,7 +239,13 @@ ___CONC_ALWAYS_INLINE ___WORD ___rest_fast_parse_key_small(
 #define ___REST_FAST_NO_VEC
 #endif
 
-static void ___REST_FAST_NO_VEC ___H_fast_handler_get_rest(___processor_state ___ps)
+/* Outlined slow/small rest-parameter handler so `___H_fast_handler_get_rest`
+ * stays a compact straight-line zero-spill leaf on the hot `tail3` path. */
+#if defined(__GNUC__) && !defined(CBMC)
+static __attribute__((noinline)) void ___REST_FAST_NO_VEC ___rest_fast_get_rest_slow(___processor_state ___ps)
+#else
+static void ___REST_FAST_NO_VEC ___rest_fast_get_rest_slow(___processor_state ___ps)
+#endif
 {
   ___REST_FAST_DECL_CSTACK
   ___execution_context *ctx = ___ps->context;
@@ -248,69 +254,6 @@ static void ___REST_FAST_NO_VEC ___H_fast_handler_get_rest(___processor_state __
   ___WORD *hp_cur = __builtin_expect(ctx != 0, 1) ? ctx->hp : 0;
   ___WORD *fp_cur = __builtin_expect(ctx != 0, 1) ? ctx->fp : 0;
   ___WORD np = ___PRD_NBPARMS(___SUBTYPED_HEADER(target));
-
-#if ___NB_ARG_REGS == 3
-  if (__builtin_expect(
-        ___conc_rest_tail3_fast_eligible(
-          ___CAST(int64_t, na), ___CAST(int64_t, np), 3, UINT64_C(1023)) &&
-        ___rest_hooks_gate_closed() && fp_cur != 0, 1))
-    {
-      ___WORD i = na - np + 1;
-      ___UWORD words = ___CAST(___UWORD,
-                         ___conc_rest_grant_words(
-                           ___CAST(int64_t, i),
-                           ___CAST(int64_t, np),
-                           ___CAST(int64_t, ___VECTOR_BODY)));
-      if (__builtin_expect(
-            ___conc_rest_heap_window_ok(
-              ___CAST(uint64_t, ___CAST(___UWORD, hp_cur)),
-              ___CAST(uint64_t, ___ps->heap_fast_lo_b),
-              ___CAST(uint64_t, ___ps->heap_fast_bytes),
-              ___CAST(uint64_t, words << ___LWS)), 1))
-        {
-          ___WORD const pair_hd = ___MAKE_HD_WORDS(___PAIR_SIZE, ___sPAIR);
-          ___WORD const pw = ___PAIR_SIZE + ___PAIR_BODY;
-          ___SCMOBJ p0 = ___PAIR_FROM_END(hp_cur + pw);
-          ___SCMOBJ p1 = ___PAIR_FROM_END(hp_cur + 2 * pw);
-          ___SCMOBJ p2 = ___PAIR_FROM_END(hp_cur + 3 * pw);
-          ___SCMOBJ rest_param_list;
-          hp_cur[0] = pair_hd;
-          hp_cur[___PAIR_CDR + ___PAIR_BODY] = ___NUL;
-          hp_cur[___PAIR_CAR + ___PAIR_BODY] = ctx->r[3];
-          hp_cur[pw] = pair_hd;
-          hp_cur[pw + ___PAIR_CDR + ___PAIR_BODY] = p0;
-          hp_cur[pw + ___PAIR_CAR + ___PAIR_BODY] = ctx->r[2];
-          hp_cur[2 * pw] = pair_hd;
-          hp_cur[2 * pw + ___PAIR_CDR + ___PAIR_BODY] = p1;
-          hp_cur[2 * pw + ___PAIR_CAR + ___PAIR_BODY] = ctx->r[1];
-          hp_cur += 3 * pw;
-          rest_param_list = ___rest_fast_build_pairs_init(&hp_cur, &fp_cur, i - 3, p2);
-          if (np >= 3)
-            {
-              ctx->r[3] = rest_param_list;
-              ctx->r[2] = fp_cur[0];
-              ctx->r[1] = fp_cur[1];
-              fp_cur += 2;
-            }
-          else if (np == 2)
-            {
-              ctx->r[2] = rest_param_list;
-              ctx->r[1] = *fp_cur++;
-            }
-          else
-            {
-              ctx->r[1] = rest_param_list;
-            }
-          ctx->hp = hp_cur;
-          ctx->fp = fp_cur;
-          ___ps->na = -1;
-          ctx->pc = target;
-          ___REST_FAST_EXIT(target, ___ps);
-          return;
-        }
-    }
-#endif
-
   unsigned int mode = ___conc_rest_direct_mode(
     ___CAST(int64_t, na), ___CAST(int64_t, np), ___CAST(int64_t, ___NB_ARG_REGS));
 
@@ -318,10 +261,7 @@ static void ___REST_FAST_NO_VEC ___H_fast_handler_get_rest(___processor_state __
     {
       ___WORD i = na - np + 1;
 #if ___NB_ARG_REGS == 3
-      if (0)
-        {
-        }
-      else if (mode == 1u)
+      if (mode == 1u)
         {
           /* All-in-registers zero-push path (`na <= 3 && np <= 3 && i < 3`):
            * `fp` is completely untouched and `r[1..np-1]` remain in place. */
@@ -394,6 +334,96 @@ static void ___REST_FAST_NO_VEC ___H_fast_handler_get_rest(___processor_state __
     ctx->pc = fb;
     ___REST_FAST_EXIT(fb, ___ps);
   }
+}
+
+static void ___REST_FAST_NO_VEC ___H_fast_handler_get_rest(___processor_state ___ps)
+{
+#if ___NB_ARG_REGS == 3
+  ___REST_FAST_DECL_CSTACK
+  ___execution_context *ctx = ___ps->context;
+  ___SCMOBJ target = ___ps->temp1;
+  ___WORD na = ___ps->na;
+  ___WORD *hp_cur = __builtin_expect(ctx != 0, 1) ? ctx->hp : 0;
+  ___WORD *fp_cur = __builtin_expect(ctx != 0, 1) ? ctx->fp : 0;
+  ___WORD np = ___PRD_NBPARMS(___SUBTYPED_HEADER(target));
+
+  if (__builtin_expect(
+        ___conc_rest_tail3_fast_eligible(
+          ___CAST(int64_t, na), ___CAST(int64_t, np), 3, UINT64_C(1023)) &&
+        ___rest_hooks_gate_closed() && fp_cur != 0, 1))
+    {
+      ___WORD i = na - np + 1;
+      ___UWORD words = ___CAST(___UWORD,
+                         ___conc_rest_grant_words(
+                           ___CAST(int64_t, i),
+                           ___CAST(int64_t, np),
+                           ___CAST(int64_t, ___VECTOR_BODY)));
+      if (__builtin_expect(
+            ___conc_rest_heap_window_ok(
+              ___CAST(uint64_t, ___CAST(___UWORD, hp_cur)),
+              ___CAST(uint64_t, ___ps->heap_fast_lo_b),
+              ___CAST(uint64_t, ___ps->heap_fast_bytes),
+              ___CAST(uint64_t, words << ___LWS)), 1))
+        {
+          ___WORD const pair_hd = ___MAKE_HD_WORDS(___PAIR_SIZE, ___sPAIR);
+          ___WORD const pw = ___PAIR_SIZE + ___PAIR_BODY;
+          const uint64_t ref_off_b =
+            ___CAST(uint64_t, (___REFERENCE_TO_BODY + ___PAIR_SIZE) * ___WS);
+          const uint64_t pw_b = ___CAST(uint64_t, pw * ___WS);
+          uint64_t hp_u = ___CAST(uint64_t, ___CAST(___UWORD, hp_cur));
+          uint64_t p0_u = ___conc_rest_pair_tag_addr(
+            hp_u + pw_b, ref_off_b, ___CAST(uint64_t, ___tPAIR));
+          uint64_t p1_u = ___conc_rest_pair_tag_addr(
+            hp_u + (pw_b << 1), ref_off_b, ___CAST(uint64_t, ___tPAIR));
+          uint64_t p2_u = ___conc_rest_pair_tag_addr(
+            hp_u + pw_b * UINT64_C(3), ref_off_b, ___CAST(uint64_t, ___tPAIR));
+          ___SCMOBJ const r1 = ctx->r[1];
+          ___SCMOBJ const r2 = ctx->r[2];
+          ___SCMOBJ const r3 = ctx->r[3];
+#if (defined(__GNUC__) || defined(__clang__)) && !defined(CBMC)
+          __asm__("" : "+r"(p0_u), "+r"(p1_u), "+r"(p2_u));
+#endif
+          ___SCMOBJ const p0 = ___CAST(___SCMOBJ, ___CAST(___UWORD, p0_u));
+          ___SCMOBJ const p1 = ___CAST(___SCMOBJ, ___CAST(___UWORD, p1_u));
+          ___SCMOBJ const p2 = ___CAST(___SCMOBJ, ___CAST(___UWORD, p2_u));
+          ___SCMOBJ rest_param_list;
+          hp_cur[0] = pair_hd;
+          hp_cur[___PAIR_CDR + ___PAIR_BODY] = ___NUL;
+          hp_cur[___PAIR_CAR + ___PAIR_BODY] = r3;
+          hp_cur[pw] = pair_hd;
+          hp_cur[pw + ___PAIR_CDR + ___PAIR_BODY] = p0;
+          hp_cur[pw + ___PAIR_CAR + ___PAIR_BODY] = r2;
+          hp_cur[2 * pw] = pair_hd;
+          hp_cur[2 * pw + ___PAIR_CDR + ___PAIR_BODY] = p1;
+          hp_cur[2 * pw + ___PAIR_CAR + ___PAIR_BODY] = r1;
+          hp_cur += 3 * pw;
+          rest_param_list = ___rest_fast_build_pairs_init(&hp_cur, &fp_cur, i - 3, p2);
+          if (np >= 3)
+            {
+              ctx->r[3] = rest_param_list;
+              ctx->r[2] = fp_cur[0];
+              ctx->r[1] = fp_cur[1];
+              fp_cur += 2;
+            }
+          else if (np == 2)
+            {
+              ctx->r[2] = rest_param_list;
+              ctx->r[1] = *fp_cur++;
+            }
+          else
+            {
+              ctx->r[1] = rest_param_list;
+            }
+          ctx->hp = hp_cur;
+          ctx->fp = fp_cur;
+          ___ps->na = -1;
+          ctx->pc = target;
+          ___REST_FAST_EXIT(target, ___ps);
+          return;
+        }
+    }
+#endif
+  ___rest_fast_get_rest_slow(___ps);
 }
 
 static void ___REST_FAST_NO_VEC ___H_fast_handler_get_key(___processor_state ___ps)
@@ -730,11 +760,23 @@ static void ___REST_FAST_NO_VEC ___H_fast_handler_get_key_rest(___processor_stat
                           }
                         else if (!___KEYWORDP(r2))
                           {
-                            ___SCMOBJ p0 = ___PAIR_FROM_END(hp_cur + pw);
-                            ___SCMOBJ p1 = ___PAIR_FROM_END(hp_cur + 2 * pw);
+                            const uint64_t ref_off_b =
+                              ___CAST(uint64_t, (___REFERENCE_TO_BODY + ___PAIR_SIZE) * ___WS);
+                            const uint64_t pw_b = ___CAST(uint64_t, pw * ___WS);
+                            uint64_t hp_u = ___CAST(uint64_t, ___CAST(___UWORD, hp_cur));
+                            uint64_t p0_u = ___conc_rest_pair_tag_addr(
+                              hp_u + pw_b, ref_off_b, ___CAST(uint64_t, ___tPAIR));
+                            uint64_t p1_u = ___conc_rest_pair_tag_addr(
+                              hp_u + (pw_b << 1), ref_off_b, ___CAST(uint64_t, ___tPAIR));
+                            ___SCMOBJ const r3 = ctx->r[3];
+#if (defined(__GNUC__) || defined(__clang__)) && !defined(CBMC)
+                            __asm__("" : "+r"(p0_u), "+r"(p1_u));
+#endif
+                            ___SCMOBJ const p0 = ___CAST(___SCMOBJ, ___CAST(___UWORD, p0_u));
+                            ___SCMOBJ const p1 = ___CAST(___SCMOBJ, ___CAST(___UWORD, p1_u));
                             hp_cur[0] = pair_hd;
                             hp_cur[___PAIR_CDR + ___PAIR_BODY] = ___NUL;
-                            hp_cur[___PAIR_CAR + ___PAIR_BODY] = ctx->r[3];
+                            hp_cur[___PAIR_CAR + ___PAIR_BODY] = r3;
                             hp_cur[pw] = pair_hd;
                             hp_cur[pw + ___PAIR_CDR + ___PAIR_BODY] = p0;
                             hp_cur[pw + ___PAIR_CAR + ___PAIR_BODY] = r2;

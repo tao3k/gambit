@@ -3304,4 +3304,103 @@ ___CONC_ALWAYS_INLINE int64_t ___conc_lfq_ct_refresh_store_val(
   return INT64_C(-1);
 }
 
+/* ---------------------------------------------------------------------------
+ * 35. Bitwise Word-Batch Scan Validation, LFQ Segment-Advance Step Resolver,
+ *     and Lock-Free Persistent List CAS Retry Action Classifier
+ *     Shared by object-scanning.inc, concurrent.scm, gc-and-vm.scm protocol
+ *     proofs, and direct-include CBMC PSO weak-memory verification models.
+ * --------------------------------------------------------------------------- */
+
+/* Odd-bit done mask derived from an even-bit `GC_SCAN_READY` (1) lane mask
+ * (`(ready_mask & 0xAAAAAAAAAAAAAAAAULL) == 0`). Eliminates per-object
+ * `done_mask` accumulation inside hot word-batch scan loops. */
+___CONC_ALWAYS_INLINE uint64_t ___conc_scan_batch_done_mask(
+    uint64_t ready_mask)
+{
+  return ready_mask << 1;
+}
+
+/* Returns 1 iff every even-bit lane selected by `ready_mask` holds state
+ * `GC_SCAN_READY` (0b01) in `prev`, and 0 if any selected lane is unpublished
+ * (0b00) or already claimed/done (0b10/0b11). */
+___CONC_ALWAYS_INLINE unsigned int ___conc_scan_batch_all_ready(
+    uint64_t prev,
+    uint64_t ready_mask)
+{
+  return ((prev & (ready_mask | (ready_mask << 1))) == ready_mask) ? 1u : 0u;
+}
+
+/* Even-bit mask of lanes in `ready_mask` whose 2-bit state in `prev` is
+ * `GC_SCAN_UNPUBLISHED` (0b00). Non-zero triggers fatal scan-before-init. */
+___CONC_ALWAYS_INLINE uint64_t ___conc_scan_batch_unpub_mask(
+    uint64_t prev,
+    uint64_t ready_mask)
+{
+  return ready_mask & ~(prev | (prev >> 1));
+}
+
+/* Odd-bit commit mask (`2 << sh`) for lanes in `ready_mask` whose 2-bit state
+ * in `prev` is `GC_SCAN_READY` (0b01), used on cold partial single-worker
+ * commits without maintaining an `all_shift[]` stack array. */
+___CONC_ALWAYS_INLINE uint64_t ___conc_scan_batch_commit_mask(
+    uint64_t prev,
+    uint64_t ready_mask)
+{
+  return (ready_mask & prev & ~(prev >> 1)) << 1;
+}
+
+/* Even-bit mask of lanes in `ready_mask` whose 2-bit state in `prev` is
+ * already claimed (`GC_SCAN_OWNED` 0b10 or `GC_SCAN_DONE` 0b11). Popcount
+ * equals the exact duplicate-scan increment for the word batch. */
+___CONC_ALWAYS_INLINE uint64_t ___conc_scan_batch_dup_mask(
+    uint64_t prev,
+    uint64_t ready_mask)
+{
+  return ready_mask & (prev >> 1);
+}
+
+/* Segment-transition step resolver for outlined lock-free queue dequeue loops:
+ *   0 = stay in current segment (`cap > 0 && 0 <= h0 < cap`)
+ *   1 = queue empty (`cap <= 0 || (h0 >= cap && !has_next)`)
+ *   2 = CAS matched: advance directly to already-acquired `nxt` without
+ *       reloading `hc[0]`
+ *   3 = CAS missed (`h0 >= cap && has_next && !cas_matched`) or negative `h0`:
+ *       reload `hc[0]` with acquire ordering before retrying. */
+___CONC_ALWAYS_INLINE unsigned int ___conc_lfq_seg_advance_action(
+    int64_t h0,
+    int64_t cap,
+    int has_next,
+    int cas_matched)
+{
+  if (cap <= INT64_C(0))
+    return 1u;
+  if (h0 < INT64_C(0))
+    return 3u;
+  if (h0 < cap)
+    return 0u;
+  if (!has_next)
+    return 1u;
+  return cas_matched ? 2u : 3u;
+}
+
+/* Non-reentrant persistent-list CAS retry classifier for acquire-loaded
+ * 1-slot kernel registries (e.g., finalizing threads and final-will lists):
+ *   0 = no-op exit (enter when already present, or leave when absent)
+ *   1 = committed exit (CAS matched the acquire-loaded head)
+ *   2 = retry with the acquire-loaded `prev` head returned by failed CAS. */
+___CONC_ALWAYS_INLINE unsigned int ___conc_cas_list_retry_action(
+    int is_enter,
+    int member_found,
+    int cas_matched)
+{
+  if (is_enter != 0) {
+    if (member_found != 0)
+      return 0u;
+    return (cas_matched != 0) ? 1u : 2u;
+  }
+  if (member_found == 0)
+    return 0u;
+  return (cas_matched != 0) ? 1u : 2u;
+}
+
 #endif /* ___CONC_PRIMITIVES_H */

@@ -119,14 +119,26 @@ _t-cpu.scm \
 _t-c-1.scm _t-c-2.scm _t-c-3.scm \
 _gsclib.scm
 T_C_1_SOURCES = _t-c-1/target-params.scm \
+  _t-c-1/target-params/abi-and-limits.scm \
+  _t-c-1/target-params/target-state-and-opts.scm \
   _t-c-1/heap-objects.scm \
+  _t-c-1/heap-objects/rsrc-tables.scm \
+  _t-c-1/heap-objects/rsrc-validation.scm \
+  _t-c-1/heap-objects/proc-and-link-info.scm \
+  _t-c-1/heap-objects/module-linking.scm \
   _t-c-1/host-planner.scm \
+  _t-c-1/host-planner/host-limits.scm \
+  _t-c-1/host-planner/cfg-host-plan.scm \
+  _t-c-1/host-planner/proc-host-and-scope.scm \
+  _t-c-1/host-planner/linkfile-dump.scm \
   _t-c-1/dump-emit.scm \
   _t-c-1/dump-emit/constants-and-pairs.scm \
   _t-c-1/dump-emit/subtyped-objects.scm \
   _t-c-1/dump-emit/procedures-and-decls.scm \
   _t-c-1/dump-emit/code-blocks.scm \
-  _t-c-1/c-code-writer.scm
+  _t-c-1/c-code-writer.scm \
+  _t-c-1/c-code-writer/tags-and-macros.scm \
+  _t-c-1/c-code-writer/literals-and-ids.scm
 T_C_2_SOURCES = _t-c-2/proc-scan.scm \
   _t-c-2/code-emit-state.scm \
   _t-c-2/code-emit-state/state-and-ssb-reserve.scm \
