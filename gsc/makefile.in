@@ -129,9 +129,20 @@ T_C_1_SOURCES = _t-c-1/target-params.scm \
   _t-c-1/c-code-writer.scm
 T_C_2_SOURCES = _t-c-2/proc-scan.scm \
   _t-c-2/code-emit-state.scm \
+  _t-c-2/code-emit-state/state-and-ssb-reserve.scm \
+  _t-c-2/code-emit-state/ssb-prealloc-and-admission.scm \
+  _t-c-2/code-emit-state/pending-writes-and-emit.scm \
   _t-c-2/gvm-lower.scm \
+  _t-c-2/gvm-lower/labels-and-entry.scm \
+  _t-c-2/gvm-lower/returns-and-copy.scm \
+  _t-c-2/gvm-lower/closures-and-block-checks.scm \
+  _t-c-2/gvm-lower/switches-and-jumps.scm \
   _t-c-2/operands-and-fp-cache.scm \
   _t-c-2/prim-generators.scm \
+  _t-c-2/prim-generators/alloc-and-vector-prims.scm \
+  _t-c-2/prim-generators/small-alloc-and-simp.scm \
+  _t-c-2/prim-generators/fold-and-ifjump.scm \
+  _t-c-2/prim-generators/test-and-dispatch-prims.scm \
   _t-c-2/inlinable-tables.scm
 PRIMS_SOURCES = _prims/prim-table.scm \
   _prims/specializers.scm \

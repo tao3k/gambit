@@ -197,6 +197,9 @@ KERNEL_SOURCES = _kernel/c-decls.scm \
   _kernel/closures-and-cont/frame-accessors.scm \
   _kernel/closures-and-cont/frame-construct-and-call.scm \
   _kernel/symbols-foreign-env.scm \
+  _kernel/symbols-foreign-env/symbols-and-foreign-core.scm \
+  _kernel/symbols-foreign-env/foreign-release-and-stats.scm \
+  _kernel/symbols-foreign-env/times-env-and-command-line.scm \
   _kernel/io-primitives.scm \
   _kernel/runtime-structures.scm \
   _kernel/runtime-structures/exit-and-type-root.scm \
@@ -223,6 +226,9 @@ NUM_SOURCES = _num/c-decls.scm \
   _num/string-conversion.scm \
   _num/bitwise.scm \
   _num/fixnum-ops.scm \
+  _num/fixnum-ops/comparisons-and-internal-add.scm \
+  _num/fixnum-ops/arithmetic-and-bitwise-nary.scm \
+  _num/fixnum-ops/shifts-bits-and-modular.scm \
   _num/bignum-core.scm \
   _num/bignum-core/adigit-primitives.scm \
   _num/bignum-core/bitwise-and-allocation.scm \

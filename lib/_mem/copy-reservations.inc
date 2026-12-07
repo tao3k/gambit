@@ -659,26 +659,30 @@ static inline ___gc_arena_fast_state load_arena_fast_state
   return fs;
 }
 
+typedef struct {
+  ___WORD *alloc;
+  ___WORD *cell;
+  ___SIZE_TS tail_count;
+  ___gc_arena_fast_state afs;
+  ___SIZE_TS census_rem;
+} gc_mark_slow_copy_ctx;
+
 #if defined(__GNUC__) && !defined(CBMC)
-static __attribute__((noinline, cold)) ___WORD *copy_movable_slow
+static __attribute__((noinline, cold)) void copy_movable_slow
 #else
-___HIDDEN ___WORD *copy_movable_slow
+___HIDDEN void copy_movable_slow
 #endif
    (___collector_worker *work,
-    ___processor_state ___ps,
     ___msection *source_section,
-    ___WORD *cell,
     ___WORD obj,
     ___WORD *body,
     ___WORD head,
-    int single_worker,
-    ___WORD *alloc,
-    ___WORD **tail_cell_out,
-    ___SIZE_TS *tail_count_io,
-    ___SIZE_TS *local_copied_io,
-    ___gc_arena_fast_state *afs,
-    ___SIZE_TS *census_rem_out)
+    gc_mark_slow_copy_ctx *ctx)
 {
+  ___processor_state ___ps = work->carrier;
+  const int single_worker = work->round_single_worker_;
+  ___WORD *cell = ctx->cell;
+  ___WORD *alloc = ctx->alloc;
   ___WORD *header = body - 1;
   ___SIZE_TS words = ___HD_WORDS(head);
   ___SIZE_TS required = words + 1;
@@ -688,13 +692,21 @@ ___HIDDEN ___WORD *copy_movable_slow
 
   if (source_section == 0)
     source_section = work->census_section_;
-  if (*local_copied_io != 0)
-    {
-      work->copied_words += *local_copied_io;
-      work->copied_source_words += *local_copied_io;
-      work->copy_reserved_words_ += *local_copied_io;
-      *local_copied_io = 0;
-    }
+  {
+    ___SIZE_TS init_rem =
+      (work->round_census_dest_words_ >= work->copy_reserved_words_)
+        ? (work->round_census_dest_words_ - work->copy_reserved_words_)
+        : 0;
+    ___SIZE_TS used = ___CAST(___SIZE_TS, ___conc_mark_budget_used(
+      ___CAST(uint64_t, init_rem),
+      ___CAST(uint64_t, ctx->census_rem)));
+    if (used != 0)
+      {
+        work->copied_words += used;
+        work->copied_source_words += used;
+        work->copy_reserved_words_ += used;
+      }
+  }
   work->arena.cursor = alloc;
   prepare_copy_request(work, source_section, header, required,
                        words, subtype >= ___sS64VECTOR, 0);
@@ -718,11 +730,11 @@ ___HIDDEN ___WORD *copy_movable_slow
   REST_OBS_REPAIR(___ps, cell, obj, *cell, work->arena.epoch);
   if (words > 0 && subtype <= ___sBOXVALUES)
     {
-      *tail_cell_out = alloc;
-      (*tail_count_io)++;
+      ctx->cell = alloc;
+      ctx->tail_count++;
     }
   else
-    *tail_cell_out = 0;
+    ctx->cell = 0;
   if (words <= 4)
     {
       if (words >= 1) alloc[0] = body[0];
@@ -755,13 +767,13 @@ ___HIDDEN ___WORD *copy_movable_slow
       start_heap_chunk(work);
       alloc = work->arena.cursor;
     }
-  *afs = load_arena_fast_state(work);
+  ctx->afs = load_arena_fast_state(work);
   {
     ___SIZE_TS cdest = work->round_census_dest_words_;
     ___SIZE_TS rwords = work->copy_reserved_words_;
-    *census_rem_out = (cdest >= rwords) ? (cdest - rwords) : 0;
+    ctx->census_rem = (cdest >= rwords) ? (cdest - rwords) : 0;
   }
-  return alloc;
+  ctx->alloc = alloc;
 }
 
 #if defined(__GNUC__) && !defined(__clang__) && !defined(CBMC)
@@ -1027,7 +1039,6 @@ ___HIDDEN void mark_array_slow
   }
   if (__builtin_expect(work->round_epoch_ == 0, 0))
     init_worker_round_cache_cold(work);
-  ___processor_state ___ps = work->carrier;
   ___WORD *alloc = work->arena.cursor;
   const int single_worker = work->round_single_worker_;
   const ___SIZE_TS half_bytes = (___MSECTION_SIZE>>1) * ___WS;
@@ -1043,13 +1054,14 @@ ___HIDDEN void mark_array_slow
       ? work->mature_skip_bases_[0]
       : 0;
   ___SIZE_TS tail_count = 0;
-  ___SIZE_TS local_copied_words = 0;
 #ifdef ___GC_FUSED_ARENA_COPY
   ___gc_arena_fast_state afs = load_arena_fast_state(work);
   ___SIZE_TS census_rem =
     (work->round_census_dest_words_ >= work->copy_reserved_words_)
       ? (work->round_census_dest_words_ - work->copy_reserved_words_)
       : 0;
+#else
+  ___SIZE_TS local_copied_words = 0;
 #endif
 
 #ifdef ENABLE_CONSISTENCY_CHECKS
@@ -1127,9 +1139,8 @@ ___HIDDEN void mark_array_slow
                         body[-1] = ___TAG(alloc - ___REFERENCE_TO_BODY, ___FORW); \
                       else \
                         { ___GC_STORE_FINAL_FORW } \
-                      local_copied_words += required; \
                       *cell = ___TAG(alloc - ___REFERENCE_TO_BODY, ___TYP(obj)); \
-                      REST_OBS_REPAIR(___ps,cell,obj,*cell,work->arena.epoch); \
+                      REST_OBS_REPAIR(work->carrier,cell,obj,*cell,work->arena.epoch); \
                       if (___conc_gc_tail_mark_eligible( \
                             ___CAST(uint64_t, words), \
                             ___CAST(unsigned int, subtype), \
@@ -1251,12 +1262,23 @@ ___HIDDEN void mark_array_slow
                             } \
                         } \
                       } \
-                      if (__builtin_expect(local_copied_words > census_rem, 0)) \
+                      if (__builtin_expect( \
+                            !___conc_mark_budget_fits( \
+                              ___CAST(uint64_t, census_rem), \
+                              ___CAST(uint64_t, required)), 0)) \
                         { \
+                          ___SIZE_TS _init_rem = \
+                            (work->round_census_dest_words_ >= work->copy_reserved_words_) \
+                              ? (work->round_census_dest_words_ - work->copy_reserved_words_) \
+                              : 0; \
+                          ___SIZE_TS _used = ___CAST(___SIZE_TS, ___conc_mark_budget_used( \
+                            ___CAST(uint64_t, _init_rem), \
+                            ___CAST(uint64_t, census_rem))); \
                           work->arena.cursor = alloc; \
-                          work->copy_reserved_words_ += local_copied_words; \
+                          work->copy_reserved_words_ += _used + required; \
                           commit_copy_census_exceeded_cold(); \
                         } \
+                      census_rem -= required; \
                       if (__builtin_expect(alloc >= afs.chunk_limit, 0)) \
                         { \
                           gc_rollover_pair rp = gc_mark_rollover_chunk_cold(work, alloc); \
@@ -1268,11 +1290,12 @@ ___HIDDEN void mark_array_slow
                     } \
                   else \
                     { \
-                      ___WORD *tmp_cell = cell; \
-                      ___SIZE_TS tmp_tail = tail_count; \
-                      ___SIZE_TS tmp_copied = local_copied_words; \
-                      ___gc_arena_fast_state tmp_afs = afs; \
-                      ___SIZE_TS tmp_crem = census_rem; \
+                      gc_mark_slow_copy_ctx _sctx; \
+                      _sctx.alloc = alloc; \
+                      _sctx.cell = cell; \
+                      _sctx.tail_count = tail_count; \
+                      _sctx.afs = afs; \
+                      _sctx.census_rem = census_rem; \
                       if (source_section == 0 && source_sbase != census_lo) \
                         { \
                           source_section = require_fromspace_copy_source (work, cell, body); \
@@ -1286,14 +1309,12 @@ ___HIDDEN void mark_array_slow
                                 } \
                             } \
                         } \
-                      alloc = copy_movable_slow(work, ___ps, source_section, tmp_cell, obj, body, head, \
-                                                single_worker, alloc, &tmp_cell, &tmp_tail, \
-                                                &tmp_copied, &tmp_afs, &tmp_crem); \
-                      cell = tmp_cell; \
-                      tail_count = tmp_tail; \
-                      local_copied_words = tmp_copied; \
-                      afs = tmp_afs; \
-                      census_rem = tmp_crem; \
+                      copy_movable_slow(work, source_section, obj, body, head, &_sctx); \
+                      alloc = _sctx.alloc; \
+                      cell = _sctx.cell; \
+                      tail_count = _sctx.tail_count; \
+                      afs = _sctx.afs; \
+                      census_rem = _sctx.census_rem; \
                     } \
                   if (cell != 0) goto again; \
                 }
@@ -1349,7 +1370,7 @@ ___HIDDEN void mark_array_slow
                     } \
                   local_copied_words += words+1; \
                   *cell = ___TAG(alloc - ___REFERENCE_TO_BODY, ___TYP(obj)); \
-                  REST_OBS_REPAIR(___ps,cell,obj,*cell,work->arena.epoch); \
+                  REST_OBS_REPAIR(work->carrier,cell,obj,*cell,work->arena.epoch); \
                   if (words > 0 && subtype <= ___sBOXVALUES) \
                     { \
                       cell = alloc; \
@@ -1435,7 +1456,7 @@ ___HIDDEN void mark_array_slow
                 else \
                   { \
                     gc_mark_source_miss_res mr = \
-                      gc_mark_resolve_source_miss_cold(work, ___ps, cell, body, head); \
+                      gc_mark_resolve_source_miss_cold(work, work->carrier, cell, body, head); \
                     if (mr.sec == 0) \
                       continue; \
                     source_section = mr.sec; \
@@ -1455,13 +1476,13 @@ ___HIDDEN void mark_array_slow
               } \
             else if (head_typ == ___STILL) \
               { \
-                mark_still_obj_slow(work, ___ps, body, head); \
+                mark_still_obj_slow(work, work->carrier, body, head); \
               } \
             else if (___TESTTYPE(head_typ, ___FORW)) \
               { \
                 ___GC_WAIT_FORW_IN_PROGRESS \
                 *cell = ___TAG(___UNTAG_AS(head, ___FORW), ___TYP(obj)); \
-                REST_OBS_REPAIR(___ps,cell,obj,*cell,work->arena.epoch); \
+                REST_OBS_REPAIR(work->carrier,cell,obj,*cell,work->arena.epoch); \
               } \
             ___GC_MARK_CONSISTENCY_ELSE \
           } \
@@ -1532,14 +1553,29 @@ ___HIDDEN void mark_array_slow
       work->tail_started_ += tail_count;
       work->tail_completed_ += tail_count;
     }
+#ifdef ___GC_FUSED_ARENA_COPY
+  {
+    ___SIZE_TS _init_rem =
+      (work->round_census_dest_words_ >= work->copy_reserved_words_)
+        ? (work->round_census_dest_words_ - work->copy_reserved_words_)
+        : 0;
+    ___SIZE_TS _used = ___CAST(___SIZE_TS, ___conc_mark_budget_used(
+      ___CAST(uint64_t, _init_rem),
+      ___CAST(uint64_t, census_rem)));
+    if (_used != 0)
+      {
+        work->copied_words += _used;
+        work->copied_source_words += _used;
+        work->copy_reserved_words_ += _used;
+      }
+  }
+#else
   if (local_copied_words != 0)
     {
       work->copied_words += local_copied_words;
       work->copied_source_words += local_copied_words;
-#ifdef ___GC_FUSED_ARENA_COPY
-      work->copy_reserved_words_ += local_copied_words;
-#endif
     }
+#endif
   work->arena.cursor = alloc;
 }
 
@@ -1614,7 +1650,6 @@ ___HIDDEN void mark_cells_slow
       mark_cells_prime_headers(work, cells, prime_n);
   }
 #endif
-  ___processor_state ___ps = work->carrier;
   ___WORD *alloc = work->arena.cursor;
   const int single_worker = work->round_single_worker_;
   const ___SIZE_TS half_bytes = (___MSECTION_SIZE >> 1) * ___WS;
@@ -1630,13 +1665,14 @@ ___HIDDEN void mark_cells_slow
       ? work->mature_skip_bases_[0]
       : 0;
   ___SIZE_TS tail_count = 0;
-  ___SIZE_TS local_copied_words = 0;
 #ifdef ___GC_FUSED_ARENA_COPY
   ___gc_arena_fast_state afs = load_arena_fast_state(work);
   ___SIZE_TS census_rem =
     (work->round_census_dest_words_ >= work->copy_reserved_words_)
       ? (work->round_census_dest_words_ - work->copy_reserved_words_)
       : 0;
+#else
+  ___SIZE_TS local_copied_words = 0;
 #endif
 
   while (n-- > 0)
@@ -1672,14 +1708,29 @@ ___HIDDEN void mark_cells_slow
       work->tail_started_ += tail_count;
       work->tail_completed_ += tail_count;
     }
+#ifdef ___GC_FUSED_ARENA_COPY
+  {
+    ___SIZE_TS _init_rem =
+      (work->round_census_dest_words_ >= work->copy_reserved_words_)
+        ? (work->round_census_dest_words_ - work->copy_reserved_words_)
+        : 0;
+    ___SIZE_TS _used = ___CAST(___SIZE_TS, ___conc_mark_budget_used(
+      ___CAST(uint64_t, _init_rem),
+      ___CAST(uint64_t, census_rem)));
+    if (_used != 0)
+      {
+        work->copied_words += _used;
+        work->copied_source_words += _used;
+        work->copy_reserved_words_ += _used;
+      }
+  }
+#else
   if (local_copied_words != 0)
     {
       work->copied_words += local_copied_words;
       work->copied_source_words += local_copied_words;
-#ifdef ___GC_FUSED_ARENA_COPY
-      work->copy_reserved_words_ += local_copied_words;
-#endif
     }
+#endif
   work->arena.cursor = alloc;
 }
 #endif

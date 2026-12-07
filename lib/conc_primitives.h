@@ -3081,4 +3081,114 @@ ___CONC_ALWAYS_INLINE int ___conc_ws_steal_retry_depth_ok(
   return (((uint64_t)b - (uint64_t)prev_t) > (uint64_t)min_after_loss) ? 1 : 0;
 }
 
+/* ---------------------------------------------------------------------------
+ * 33. Single-Register Mark Census Budget Countdown, Chase-Lev Retry-Loop
+ *     Continuation Guard, Lock-Free Queue Cached-Tail Refresh Classifier,
+ *     Linearizable Shallow-Tail CAS Outcome, & Flat Bucket Pair-Copy Count
+ *     Shared by copy-reservations.inc, lib/gambit/concurrent/concurrent.scm,
+ *     and direct-include CBMC PSO weak-memory verification models.
+ * --------------------------------------------------------------------------- */
+
+/* Returns 1 iff `required` words fit within the remaining copy-census budget
+ * `rem` (`required <= rem`), enabling single-register countdown tracking in
+ * mark loops without holding both copied-word sum and remaining limit live. */
+___CONC_ALWAYS_INLINE int ___conc_mark_budget_fits(
+    uint64_t rem,
+    uint64_t required)
+{
+  return (required <= rem) ? 1 : 0;
+}
+
+/* Recovers exact words copied during a mark window from the initial census
+ * headroom `init_rem` and current countdown `cur_rem` (saturating at 0 when
+ * `cur_rem >= init_rem` so unsigned underflow is impossible). */
+___CONC_ALWAYS_INLINE uint64_t ___conc_mark_budget_used(
+    uint64_t init_rem,
+    uint64_t cur_rem)
+{
+  return (init_rem > cur_rem) ? (init_rem - cur_rem) : UINT64_C(0);
+}
+
+/* Post-CAS-loss continuation guard inside `ws_steal_retry_slow`: returns 1 iff
+ * another retry iteration remains (`retry_idx >= 0 && max_retries > 0 &&
+ * retry_idx < max_retries - 1`, overflow-safe) AND the observed steal-CAS
+ * witness still satisfies `___conc_ws_steal_retry_depth_ok` with the same
+ * `min_after_loss` floor enforced at loop entry (eliminating redundant backoff
+ * when `b - prev_t == min_after_loss`). */
+___CONC_ALWAYS_INLINE int ___conc_ws_steal_retry_continue(
+    int retry_idx,
+    int max_retries,
+    int64_t prev_t,
+    int64_t t,
+    int64_t b,
+    int64_t min_after_loss)
+{
+  if (retry_idx < 0 || max_retries <= 0 || retry_idx >= max_retries - 1)
+    return 0;
+  return ___conc_ws_steal_retry_depth_ok(prev_t, t, b, min_after_loss);
+}
+
+/* Classifies whether consumer cached tail `ct_p` should be refreshed after
+ * observing live producer tail `t_live`:
+ *   0 = no update (invalid domain, `t_live <= t0`, or sub-stride open depth)
+ *   1 = open monotone advance (`t_live < cap`, `(t_live - t0) >= min_stride`,
+ *       `t_live > h0`, and `(t_live - h0) >= min_stride`)
+ *   2 = tail-seal candidate (`t_live >= cap`; caller still checks `cur_ct < cap`). */
+___CONC_ALWAYS_INLINE unsigned int ___conc_lfq_ct_refresh_needed(
+    int64_t t0,
+    int64_t h0,
+    int64_t t_live,
+    int64_t min_stride,
+    int64_t cap)
+{
+  if (cap <= INT64_C(0) || min_stride <= INT64_C(0) ||
+      t0 < INT64_C(0) || h0 < INT64_C(0) ||
+      t0 >= cap || t_live <= t0)
+    return 0u;
+  if (t_live >= cap)
+    return 2u;
+  if ((t_live - t0) >= min_stride &&
+      t_live > h0 &&
+      (t_live - h0) >= min_stride)
+    return 1u;
+  return 0u;
+}
+
+/* Classifies the result `prev_h` of a shallow-tail head CAS (`h0 -> h0 + 1`):
+ *   0 = CAS won (`prev_h == h0` and `0 <= h0 < cap`)
+ *   1 = head-drained (`cap <= 0 || prev_h >= cap`; caller seals `ct_p = cap + 1`)
+ *   2 = candidate-empty (`prev_h != h0`, `0 <= prev_h < cap`, `t0 < cap`, and
+ *       `prev_h >= t0`; caller re-reads live `t_now` strictly after the failed
+ *       CAS and returns empty iff `prev_h >= t_now` for strict linearizability)
+ *   3 = contended-nonempty (route to outlined slow dequeue retry path). */
+___CONC_ALWAYS_INLINE unsigned int ___conc_lfq_deq_shallow_cas_outcome(
+    int64_t prev_h,
+    int64_t h0,
+    int64_t t0,
+    int64_t cap)
+{
+  if (cap <= INT64_C(0) || prev_h >= cap)
+    return 1u;
+  if (h0 < INT64_C(0) || h0 >= cap || prev_h < INT64_C(0))
+    return 3u;
+  if (prev_h == h0)
+    return 0u;
+  if (t0 < cap && prev_h >= t0)
+    return 2u;
+  return 3u;
+}
+
+/* Validates even-length flat `(key, val)` bucket-vector layout and returns the
+ * pair count `len / 2` iff `0 <= len <= max_len` and `(len & 1) == 0`, or `-1`
+ * if negative, out of bounds, or odd. */
+___CONC_ALWAYS_INLINE int64_t ___conc_ct_set_pair_copy_count(
+    int64_t len,
+    int64_t max_len)
+{
+  if (len < INT64_C(0) || max_len < INT64_C(0) ||
+      len > max_len || (len & INT64_C(1)) != INT64_C(0))
+    return INT64_C(-1);
+  return len >> 1;
+}
+
 #endif /* ___CONC_PRIMITIVES_H */
