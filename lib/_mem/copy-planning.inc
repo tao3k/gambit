@@ -317,20 +317,57 @@ static int census_account_slow_cold
 #endif
 
 #ifndef ENABLE_CONSISTENCY_CHECKS
-/* Out-of-line cold minor-GC read-only mature radix probe: prevents inlining
- * radix traversal into the hot `census_array` loop. */
+/* Out-of-line cold minor-GC 4-entry mature-skip probe & read-only radix lookup:
+ * checks secondary `mature_skip_bases_[2..3]` before radix traversal and keeps
+ * `[0..3]` duplicate-free and epoch-tagged to pre-warm mark/scan with zero
+ * additional register pressure inside the hot `census_array` loop. */
 #if defined(__GNUC__) && !defined(CBMC)
 static __attribute__((noinline, cold)) ___UWORD census_resolve_mature_miss_cold
 #else
 ___HIDDEN ___UWORD census_resolve_mature_miss_cold
 #endif
-   (___virtual_machine_state vm,
+   (___collector_worker *work,
     ___UWORD hdr_addr)
 {
-  ___msection *msec = mature_radix_lookup_ro(vm, hdr_addr);
-  if (msec != 0 && !msec->gc_evacuating)
-    return ___CAST(___UWORD, msec->base + msec->active_offset);
-  return 0;
+  const ___SIZE_TS epoch = ___COLLECTION(work->vm).epoch;
+  const int epoch_match = (work->mature_skip_epoch_ == epoch) ? 1 : 0;
+  const ___UWORD mskip0 = work->mature_skip_bases_[0];
+  const ___UWORD mskip1 = work->mature_skip_bases_[1];
+  const ___UWORD sec_m2 = epoch_match ? work->mature_skip_bases_[2] : 0;
+  const ___UWORD sec_m3 = epoch_match ? work->mature_skip_bases_[3] : 0;
+  const ___UWORD half_bytes = (___MSECTION_SIZE >> 1) * ___WS;
+  ___UWORD resolved = ___CAST(___UWORD,
+    ___conc_mskip_ext2_hit_base(
+      ___CAST(uint64_t, hdr_addr),
+      ___CAST(uint64_t, sec_m2),
+      ___CAST(uint64_t, sec_m3),
+      ___CAST(uint64_t, half_bytes)));
+  if (resolved == 0)
+    {
+      ___msection *msec = mature_radix_lookup_ro(work->vm, hdr_addr);
+      if (msec != 0 && !msec->gc_evacuating)
+        resolved = ___CAST(___UWORD, msec->base + msec->active_offset);
+    }
+  if (resolved != 0 && resolved != mskip0)
+    {
+      work->mature_skip_bases_[3] = ___CAST(___UWORD,
+        ___conc_scan_mskip_ext_next_m3(
+          epoch_match,
+          ___CAST(uint64_t, mskip1),
+          ___CAST(uint64_t, sec_m2),
+          ___CAST(uint64_t, sec_m3),
+          ___CAST(uint64_t, resolved)));
+      work->mature_skip_bases_[2] = ___CAST(___UWORD,
+        ___conc_scan_mskip_ext_next_m2(
+          epoch_match,
+          ___CAST(uint64_t, mskip1),
+          ___CAST(uint64_t, sec_m2),
+          ___CAST(uint64_t, resolved)));
+      work->mature_skip_bases_[1] = mskip0;
+      work->mature_skip_bases_[0] = resolved;
+      work->mature_skip_epoch_ = epoch;
+    }
+  return resolved;
 }
 #endif
 
@@ -469,7 +506,9 @@ ___HIDDEN void census_array(___collector_worker *work, ___WORD *start, ___WORD n
                   ___CAST(uint64_t, m_lo),
                   ___CAST(uint64_t, m_span)), 0))
             {
-              ___UWORD mbase = census_resolve_mature_miss_cold(vm, hdr_addr);
+              work->mature_skip_bases_[0] = mskip0;
+              work->mature_skip_bases_[1] = mskip1;
+              ___UWORD mbase = census_resolve_mature_miss_cold(work, hdr_addr);
               if (mbase != 0)
                 {
                   mskip1 = mskip0;

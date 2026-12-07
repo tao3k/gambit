@@ -307,7 +307,7 @@
       ___WORD ___raw = ___WORD_LOAD_RELAXED(&___vm->mem.yield_os_hint_threshold_);
       unsigned int ___cur = ___conc_unpack_yield_thr(
         ___CAST(uint64_t, ___CAST(___UWORD, ___raw)));
-      unsigned int ___nxt = ___conc_yield_adapt_threshold_severe(
+      unsigned int ___nxt = ___conc_yield_adapt_threshold_fast_recover(
         ___cur, ___dt,
         ___CAST(int64_t, ___vm->processor_count),
         ___CAST(int64_t, ___vm->mem.host_cpu_count_));

@@ -850,28 +850,24 @@ static void ___REST_FAST_NO_VEC ___H_fast_handler_get_key_rest(___processor_stat
   ___WORD *fp_early = __builtin_expect(ctx != 0, 1) ? ctx->fp : 0;
   ___WORD *hp_early = __builtin_expect(ctx != 0, 1) ? ctx->hp : 0;
   ___WORD np = ___PRD_NBPARMS(___SUBTYPED_HEADER(target));
-  ___WORD nb_key = (np - 1) - nb_req_opt;
-  ___WORD k = na - nb_req_opt;
+  ___WORD dsssl_flag = ___ps->temp4;
+  unsigned int dmode = ___conc_key_rest_dispatch_mode(
+    ___CAST(int64_t, na),
+    ___CAST(int64_t, nb_req_opt),
+    ___CAST(int64_t, np),
+    ___CAST(int64_t, dsssl_flag),
+    ___CAST(int64_t, ___REST_KEY_SMALL_CAP),
+    UINT64_C(1023));
 
-  if (__builtin_expect(na >= 0 &&
-                       ___conc_rest_pow2_pair_in_range(
-                         ___CAST(int64_t, k), ___CAST(int64_t, np), UINT64_C(1023)) &&
-                       nb_key > 0 && nb_key <= ___REST_KEY_SMALL_CAP &&
-                       ___rest_hooks_gate_closed() && ctx != 0, 1))
+  if (__builtin_expect(dmode != 0u && ___rest_hooks_gate_closed() && ctx != 0, 1))
     {
 #if ___NB_ARG_REGS == 3
-      if (__builtin_expect(___conc_key_rest_reg2_eligible(
-                             ___CAST(int64_t, nb_key),
-                             ___CAST(int64_t, k)), 1))
+      if (__builtin_expect(dmode == 2u, 1))
         {
-          ___WORD dsssl_flag = ___ps->temp4;
-          if (__builtin_expect(___conc_key_rest_zeropush_eligible(
-                                 ___CAST(int64_t, nb_key),
-                                 ___CAST(int64_t, k),
-                                 ___CAST(int64_t, dsssl_flag),
-                                 3), 1))
-            {
-              /* Register-direct zero-push path (`nb_key in {1,2}`, `k >= 3`,
+          ___WORD nb_key = (np - 1) - nb_req_opt;
+          ___WORD k = na - nb_req_opt;
+          {
+            /* Register-direct zero-push path (`nb_key in {1,2}`, `k >= 3`,
                * `dsssl_flag == 0`): `fp` strictly rises by `m = k - 3`, so no
                * stack-limit check or push/reload of `r[1..3]` is required. */
               ___WORD *fp_cur = fp_early;
@@ -903,15 +899,14 @@ static void ___REST_FAST_NO_VEC ___H_fast_handler_get_key_rest(___processor_stat
                   ___WORD m = ___CAST(___WORD,
                                 ___conc_key_rest_zeropush_stk_words(
                                   ___CAST(int64_t, k), 3));
-                  ___WORD *scan = fp_cur + m;
+                  ___WORD rem_stk = m;
                   ___WORD const pair_hd = ___MAKE_HD_WORDS(___PAIR_SIZE, ___sPAIR);
                   ___WORD const pw = ___PAIR_SIZE + ___PAIR_BODY;
                   ___SCMOBJ rest_param_list;
-                  ___WORD rem_stk;
 
-                  while (scan - fp_cur >= 2)
+                  while (rem_stk >= 2)
                     {
-                      ___SCMOBJ key = scan[-1];
+                      ___SCMOBJ key = fp_cur[rem_stk - 1];
                       int slot = ___conc_key_rest_reg2_match_sentinel(
                                    ___CAST(uint64_t, ___CAST(___UWORD, key)),
                                    ___CAST(uint64_t, ___CAST(___UWORD, kw0)),
@@ -921,7 +916,7 @@ static void ___REST_FAST_NO_VEC ___H_fast_handler_get_key_rest(___processor_stat
                           if (__builtin_expect((seen_mask & 1u) == 0u, 1))
                             {
                               seen_mask |= 1u;
-                              kv0 = scan[-2];
+                              kv0 = fp_cur[rem_stk - 2];
                             }
                         }
                       else if (slot == 1)
@@ -929,23 +924,20 @@ static void ___REST_FAST_NO_VEC ___H_fast_handler_get_key_rest(___processor_stat
                           if (__builtin_expect((seen_mask & 2u) == 0u, 1))
                             {
                               seen_mask |= 2u;
-                              kv1 = scan[-2];
+                              kv1 = fp_cur[rem_stk - 2];
                             }
                         }
                       else
                         {
                           if (!___KEYWORDP(key))
-                            {
-                              rem_stk = ___CAST(___WORD, scan - fp_cur);
-                              goto build_tail3_zp;
-                            }
+                            goto build_tail3_zp;
                           goto fallback;
                         }
-                      scan -= 2;
+                      rem_stk -= 2;
                     }
 
                   if (__builtin_expect(
-                        !___conc_key_rest_is_odd_stk(___CAST(int64_t, scan - fp_cur)), 0))
+                        !___conc_key_rest_is_odd_stk(___CAST(int64_t, rem_stk)), 0))
                     {
                       ___rest_fast_key_rest_even_cold(
                         ___ps, hp_cur, fp_cur, kv0, kv1, kw0, kw1,
@@ -1064,7 +1056,6 @@ finish_zp:
                       return;
                     }
                   {
-                    ___SCMOBJ target = ___ps->temp1;
                     ctx->r[1] = kv0;
                     ctx->r[2] = kv1;
                     ctx->r[3] = rest_param_list;

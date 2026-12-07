@@ -166,56 +166,58 @@
   (define-prim (##length list)
     (##declare (not interrupts-enabled))
     ;; Note: delegates >64-element, improper, promise, or circular lists to the
-    ;; interruptible slow path while keeping short proper lists zero-poll and
-    ;; zero-frame-spill (fixnum tag distinguishes fast count from slow fallback).
-    (if (##fixnum? list)
-        (##length-prim-slow list)
-        (let ((r (##c-code
-                  "___SCMOBJ x = ___ARG1;
-                   int64_t n = 0;
-                   while (___conc_list_len_quad_step_valid(n, 64) && ___PAIRP(x)) {
-                     x = ___CDR(x); n++;
-                     if (!___PAIRP(x)) break;
-                     x = ___CDR(x); n++;
-                     if (!___PAIRP(x)) break;
-                     x = ___CDR(x); n++;
-                     if (!___PAIRP(x)) break;
-                     x = ___CDR(x); n++;
-                   }
-                   ___RESULT = ___conc_list_len_fast_route(___NULLP(x) ? 1 : 0, n, 64)
-                               ? ___FIX((___WORD)n)
-                               : ___ARG1;"
-                  list)))
-          (if (##fixnum? r)
-              r
-              (##length-prim-slow r)))))
+    ;; interruptible slow path while counting directly in tagged fixnum steps
+    ;; and returning #f on slow fallback (eliminating pre-loop fixnum? & shift).
+    (let ((r (##c-code
+              "___SCMOBJ x = ___ARG1;
+               uint64_t n_raw = UINT64_C(0);
+               const uint64_t step1 = (uint64_t)___CAST(___UWORD, ___FIX(1));
+               const uint64_t step4 = (uint64_t)___CAST(___UWORD, ___FIX(4));
+               const uint64_t cap = (uint64_t)___CAST(___UWORD, ___FIX(64));
+               while (___conc_list_len_tagged_step_ok(n_raw, cap, step4) && ___PAIRP(x)) {
+                 x = ___CDR(x); n_raw += step1;
+                 if (!___PAIRP(x)) break;
+                 x = ___CDR(x); n_raw += step1;
+                 if (!___PAIRP(x)) break;
+                 x = ___CDR(x); n_raw += step1;
+                 if (!___PAIRP(x)) break;
+                 x = ___CDR(x); n_raw += step1;
+               }
+               ___RESULT = ___conc_list_len_tagged_fast_ok(___NULLP(x) ? 1 : 0, n_raw, cap)
+                           ? ___CAST(___SCMOBJ, ___CAST(___UWORD, n_raw))
+                           : ___FAL;"
+              list)))
+      (if r
+          r
+          (##length-prim-slow list))))
 
   (define-prim (length list)
     (##declare (not interrupts-enabled))
     ;; Note: delegates >64-element, improper, promise, or circular lists to the
-    ;; interruptible checked slow path while keeping short proper lists zero-poll
-    ;; and zero-frame-spill (fixnum tag distinguishes fast count from slow fallback).
-    (if (##fixnum? list)
-        (##length-public-slow list)
-        (let ((r (##c-code
-                  "___SCMOBJ x = ___ARG1;
-                   int64_t n = 0;
-                   while (___conc_list_len_quad_step_valid(n, 64) && ___PAIRP(x)) {
-                     x = ___CDR(x); n++;
-                     if (!___PAIRP(x)) break;
-                     x = ___CDR(x); n++;
-                     if (!___PAIRP(x)) break;
-                     x = ___CDR(x); n++;
-                     if (!___PAIRP(x)) break;
-                     x = ___CDR(x); n++;
-                   }
-                   ___RESULT = ___conc_list_len_fast_route(___NULLP(x) ? 1 : 0, n, 64)
-                               ? ___FIX((___WORD)n)
-                               : ___ARG1;"
-                  list)))
-          (if (##fixnum? r)
-              r
-              (##length-public-slow r))))))
+    ;; interruptible checked slow path while counting directly in tagged fixnum
+    ;; steps and returning #f on slow fallback (eliminating pre-loop fixnum? & shift).
+    (let ((r (##c-code
+              "___SCMOBJ x = ___ARG1;
+               uint64_t n_raw = UINT64_C(0);
+               const uint64_t step1 = (uint64_t)___CAST(___UWORD, ___FIX(1));
+               const uint64_t step4 = (uint64_t)___CAST(___UWORD, ___FIX(4));
+               const uint64_t cap = (uint64_t)___CAST(___UWORD, ___FIX(64));
+               while (___conc_list_len_tagged_step_ok(n_raw, cap, step4) && ___PAIRP(x)) {
+                 x = ___CDR(x); n_raw += step1;
+                 if (!___PAIRP(x)) break;
+                 x = ___CDR(x); n_raw += step1;
+                 if (!___PAIRP(x)) break;
+                 x = ___CDR(x); n_raw += step1;
+                 if (!___PAIRP(x)) break;
+                 x = ___CDR(x); n_raw += step1;
+               }
+               ___RESULT = ___conc_list_len_tagged_fast_ok(___NULLP(x) ? 1 : 0, n_raw, cap)
+                           ? ___CAST(___SCMOBJ, ___CAST(___UWORD, n_raw))
+                           : ___FAL;"
+              list)))
+      (if r
+          r
+          (##length-public-slow list)))))
 
  (else
   (define-primitive (length (list proper-list))

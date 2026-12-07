@@ -3896,4 +3896,232 @@ ___CONC_ALWAYS_INLINE uint64_t ___conc_vec_fill_tail8(uint64_t limit)
   return limit & UINT64_C(7);
 }
 
+/* ---------------------------------------------------------------------------
+ * 39. Small-Domain 28-Stripe LFQ Reciprocal & Tiered Lag-Spin, Zero-Spill
+ *     Pre-Hoisted WS Retry & Fast Yield Recovery, Fused Key+Rest Dispatch,
+ *     Tagged List Length, 16-Lane Cache-Line Fill, Tagged-Mask Hash Offset,
+ *     and Compact Extended Mature-Skip Base Resolution
+ *     Shared by concurrent.scm, smp-thread-ops.scm, rest-fast-hosts.inc,
+ *     predicates-accessors-and-length.scm, _kernel/c-decls.scm,
+ *     copy-planning.inc, copy-reservations.inc, and CBMC PSO models.
+ * --------------------------------------------------------------------------- */
+
+#define ___CONC_LFQ_CL28_RECIP 73u
+#define ___CONC_LFQ_CL28_RSHIFT 9u
+
+/* Exact small-domain 28-stripe cache-line-spread bijection `[0, 448) -> [48, 496)`.
+ * Uses `within = (((u >> 2) + 1) * 73) >> 9`, which equals `u / 28` exactly for
+ * all `0 <= u < 2072` (covering `[0, 448)`), replacing 64-bit magic `umull`. */
+___CONC_ALWAYS_INLINE int64_t ___conc_lfq_phys_slot_cl28_fast(int64_t idx)
+{
+  uint32_t u = (uint32_t)idx;
+  uint32_t within = (((u >> 2u) + 1u) * ___CONC_LFQ_CL28_RECIP) >> ___CONC_LFQ_CL28_RSHIFT;
+  uint32_t stripe = u - (within * ___CONC_LFQ_CL28_STRIPES);
+  return (int64_t)___CONC_LFQ_HEADER_SLOTS
+       + (int64_t)(stripe << 4u)
+       + (int64_t)within;
+}
+
+/* Three-tier preemption-aware producer-lag spin cap inside LFQ dequeue:
+ * aborts fast (4 polls) under severe OS preemption (`yield_thr <= 16`), polls
+ * 12 tight cycles under moderate contention (`<= 64`) to ride out cross-core
+ * L2 transfers without premature slot cancellation, and caps calm polls at 24. */
+___CONC_ALWAYS_INLINE unsigned int ___conc_lfq_lag_spin_limit_tiered(
+    unsigned int yield_thr)
+{
+  if (yield_thr <= 16u)
+    return 4u;
+  if (yield_thr <= 64u)
+    return 12u;
+  return 24u;
+}
+
+/* Returns 1 to emit a polite CPU relax during calm producer-lag polling once
+ * `wspins >= 12`, avoiding pipeline-flush stalls on short tight polls. */
+___CONC_ALWAYS_INLINE int ___conc_lfq_lag_relax_due(
+    unsigned int wspins,
+    unsigned int yield_thr)
+{
+  return (yield_thr > 64u && wspins >= 12u) ? 1 : 0;
+}
+
+/* Overflow-safe tagged-fixnum near-tail predicate: equivalent to
+ * `h0 + margin >= t0` for zero-tagged signed fixnums (`x_raw = x << 3`)
+ * when `margin_raw >= 0`, skipping two arithmetic right shifts on deep polls. */
+___CONC_ALWAYS_INLINE int ___conc_lfq_raw_near_tail(
+    int64_t h0_raw,
+    int64_t t0_raw,
+    int64_t margin_raw)
+{
+  if (t0_raw <= h0_raw)
+    return 1;
+  if (margin_raw < INT64_C(0))
+    return 0;
+  return (((uint64_t)t0_raw - (uint64_t)h0_raw) <= (uint64_t)margin_raw) ? 1 : 0;
+}
+
+/* Pre-hoisted Chase-Lev steal-retry exponent ceiling derived from `yield_thr`
+ * (`4` severe `<= 32`, `5` moderate `<= 64`, `6` calm `> 64`), freeing the
+ * `yield_thr` register before entering the retry loop. */
+___CONC_ALWAYS_INLINE unsigned int ___conc_ws_retry_base_max(
+    unsigned int yield_thr)
+{
+  return (yield_thr <= 32u) ? 4u : ((yield_thr <= 64u) ? 5u : 6u);
+}
+
+/* Unified Chase-Lev steal-retry jitter spins using pre-hoisted `base_max`.
+ * Algebraically equal to `___conc_ws_steal_retry_spins_unified(streak, rng, yield_thr)`
+ * whenever `base_max == ___conc_ws_retry_base_max(yield_thr)`. */
+___CONC_ALWAYS_INLINE unsigned int ___conc_ws_steal_retry_spins_premax(
+    unsigned int streak,
+    unsigned int rng,
+    unsigned int base_max)
+{
+  unsigned int s = (streak < 2u) ? 2u : ((streak > 7u) ? 7u : streak);
+  unsigned int light = (streak <= 3u) ? 1u : 0u;
+  unsigned int bmax = (base_max < 1u) ? 1u : ((base_max > 6u) ? 6u : base_max);
+  unsigned int max_s = bmax - light;
+  unsigned int eff_s = (s > max_s) ? max_s : s;
+  unsigned int base_spins = 4u - (light << 1u);
+  return base_spins + (rng & ((1u << eff_s) - 1u));
+}
+
+/* Overflow-safe tagged-fixnum Chase-Lev depth guard: equivalent to
+ * `___conc_ws_steal_bounds_state(t, b, min_depth) == 2u` for zero-tagged
+ * signed fixnums (`x_raw = x << 3`) when `min_raw >= 0`. */
+___CONC_ALWAYS_INLINE int ___conc_ws_steal_raw_deep(
+    int64_t t_raw,
+    int64_t b_raw,
+    int64_t min_raw)
+{
+  if (b_raw <= t_raw)
+    return 0;
+  if (min_raw < INT64_C(0))
+    return 1;
+  return (((uint64_t)b_raw - (uint64_t)t_raw) > (uint64_t)min_raw) ? 1 : 0;
+}
+
+/* AIMD mutator yield threshold update preserving identical severe/normal
+ * halving floors (16 at >= 250 us, 32 at >= 25 us) and oversubscription cap
+ * (32 when `np > host_cpus` or `host_cpus <= 0`), while doubling calm recovery
+ * (`+32` when `dt_ns <= 10 us`) so idle threads exit transient traps faster. */
+___CONC_ALWAYS_INLINE unsigned int ___conc_yield_adapt_threshold_fast_recover(
+    unsigned int cur_thr,
+    uint64_t dt_ns,
+    int64_t np,
+    int64_t host_cpus)
+{
+  const unsigned int severe_min = 16u;
+  const unsigned int normal_min = 32u;
+  unsigned int max_thr = (host_cpus > 0 && np <= host_cpus) ? 256u : 32u;
+  unsigned int clamped = (cur_thr < severe_min) ? severe_min
+                       : ((cur_thr > max_thr) ? max_thr : cur_thr);
+  if (dt_ns >= UINT64_C(250000))
+    {
+      unsigned int halved = clamped >> 1u;
+      return (halved < severe_min) ? severe_min : halved;
+    }
+  if (dt_ns >= UINT64_C(25000))
+    {
+      unsigned int halved;
+      if (clamped < normal_min)
+        return severe_min;
+      halved = clamped >> 1u;
+      return (halved < normal_min) ? normal_min : halved;
+    }
+  if (dt_ns <= UINT64_C(10000))
+    {
+      unsigned int inc = clamped + 32u;
+      return (inc > max_thr) ? max_thr : inc;
+    }
+  return clamped;
+}
+
+/* Single-pass overflow-free key+rest entry dispatch classifier:
+ *   0 = invalid / out-of-range (delegate to kernel fallback)
+ *   1 = valid general wide fast path (`___rest_fast_get_key_rest_wide`)
+ *   2 = register-direct zero-push path (`nb_key in {1,2}`, `k >= 3`, `dsssl_flag == 0`). */
+___CONC_ALWAYS_INLINE unsigned int ___conc_key_rest_dispatch_mode(
+    int64_t na,
+    int64_t nb_req_opt,
+    int64_t np,
+    int64_t dsssl_flag,
+    int64_t small_cap,
+    uint64_t mask)
+{
+  uint64_t k_u;
+  uint64_t nb_key_u;
+  if (na < INT64_C(0) || nb_req_opt < INT64_C(0) ||
+      np < INT64_C(2) || small_cap < INT64_C(1))
+    return 0u;
+  if (na < nb_req_opt || nb_req_opt >= np - INT64_C(1))
+    return 0u;
+  k_u = (uint64_t)na - (uint64_t)nb_req_opt;
+  nb_key_u = (uint64_t)(np - INT64_C(1)) - (uint64_t)nb_req_opt;
+  if ((k_u | (uint64_t)np) > mask || nb_key_u > (uint64_t)small_cap)
+    return 0u;
+  if (nb_key_u <= UINT64_C(2) && k_u >= UINT64_C(3) && dsssl_flag == INT64_C(0))
+    return 2u;
+  return 1u;
+}
+
+/* Overflow-free tagged-fixnum list-length multi-step loop guard (`n_raw + step_raw <= cap_raw`). */
+___CONC_ALWAYS_INLINE int ___conc_list_len_tagged_step_ok(
+    uint64_t n_raw,
+    uint64_t cap_raw,
+    uint64_t step_raw)
+{
+  return (cap_raw >= step_raw && n_raw <= cap_raw - step_raw) ? 1 : 0;
+}
+
+/* Direct tagged-fixnum list-length fast-return guard (`is_null && n_raw <= cap_raw`). */
+___CONC_ALWAYS_INLINE int ___conc_list_len_tagged_fast_ok(
+    int is_null,
+    uint64_t n_raw,
+    uint64_t cap_raw)
+{
+  return (is_null != 0 && n_raw <= cap_raw) ? 1 : 0;
+}
+
+/* Exact 16-element (128-byte cache-line) SIMD fill chunk count (`limit / 16`). */
+___CONC_ALWAYS_INLINE uint64_t ___conc_vec_fill_chunks16(uint64_t limit)
+{
+  return limit >> 4u;
+}
+
+/* Returns 1 iff a single 8-element SIMD middle chunk remains after 16-element chunks. */
+___CONC_ALWAYS_INLINE uint64_t ___conc_vec_fill_has_chunk8(uint64_t limit)
+{
+  return (limit >> 3u) & UINT64_C(1);
+}
+
+/* Zero-shift tagged-mask concurrent-table bucket byte offset: equals
+ * `((hash64 >> 32) & mask) << tag_bits` whenever `mask_tagged == mask << tag_bits`
+ * with `mask < 2^32` and `tag_bits < 32`. */
+___CONC_ALWAYS_INLINE uint64_t ___conc_ct_hash_byte_off(
+    uint64_t hash64,
+    uint64_t mask_tagged,
+    unsigned int tag_bits)
+{
+  if (tag_bits >= 32u)
+    return UINT64_C(0);
+  return (hash64 >> (32u - tag_bits)) & mask_tagged;
+}
+
+/* Compact secondary 2-slot mature-skip base resolver: returns `m2` on slot-2
+ * hit, `m3` on slot-3 hit, or `0` on miss (unifying mark and census cold probes). */
+___CONC_ALWAYS_INLINE uint64_t ___conc_mskip_ext2_hit_base(
+    uint64_t hdr_addr,
+    uint64_t m2,
+    uint64_t m3,
+    uint64_t half_bytes)
+{
+  unsigned int hit = ___conc_scan_mskip_ext2_lookup(hdr_addr, m2, m3, half_bytes);
+  if (hit == 1u)
+    return m2;
+  if (hit == 2u)
+    return m3;
+  return UINT64_C(0);
+}
+
 #endif /* ___CONC_PRIMITIVES_H */

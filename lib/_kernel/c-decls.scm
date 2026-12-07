@@ -251,33 +251,60 @@ do { \
 
 static inline void ___init_f64_fill(___F64 *body, ___SIZE_TS limit, ___F64 f)
 {
-  ___SIZE_TS q = ___CAST(___SIZE_TS, ___conc_vec_fill_chunks8(___CAST(uint64_t, limit)));
-  ___SIZE_TS rem = ___CAST(___SIZE_TS, ___conc_vec_fill_tail8(___CAST(uint64_t, limit)));
-  if (q > 0)
-    {
+  uint64_t lim_u = ___CAST(uint64_t, limit);
+  ___SIZE_TS q16 = ___CAST(___SIZE_TS, ___conc_vec_fill_chunks16(lim_u));
 #if defined(__aarch64__) && defined(__ARM_NEON)
+  if (q16 > 0)
+    {
       float64x2_t vf = vdupq_n_f64(f);
       do
         {
-          vst1q_f64(body,     vf);
-          vst1q_f64(body + 2, vf);
-          vst1q_f64(body + 4, vf);
-          vst1q_f64(body + 6, vf);
-          body += 8;
+          vst1q_f64(body,      vf);
+          vst1q_f64(body + 2,  vf);
+          vst1q_f64(body + 4,  vf);
+          vst1q_f64(body + 6,  vf);
+          vst1q_f64(body + 8,  vf);
+          vst1q_f64(body + 10, vf);
+          vst1q_f64(body + 12, vf);
+          vst1q_f64(body + 14, vf);
+          body += 16;
         }
-      while (--q > 0);
+      while (--q16 > 0);
+    }
+  if (___conc_vec_fill_has_chunk8(lim_u) != UINT64_C(0))
+    {
+      float64x2_t vf = vdupq_n_f64(f);
+      vst1q_f64(body,     vf);
+      vst1q_f64(body + 2, vf);
+      vst1q_f64(body + 4, vf);
+      vst1q_f64(body + 6, vf);
+      body += 8;
+    }
 #else
+  if (q16 > 0)
+    {
       do
         {
-          body[0] = f; body[1] = f; body[2] = f; body[3] = f;
-          body[4] = f; body[5] = f; body[6] = f; body[7] = f;
-          body += 8;
+          body[0] = f;  body[1] = f;  body[2] = f;  body[3] = f;
+          body[4] = f;  body[5] = f;  body[6] = f;  body[7] = f;
+          body[8] = f;  body[9] = f;  body[10] = f; body[11] = f;
+          body[12] = f; body[13] = f; body[14] = f; body[15] = f;
+          body += 16;
         }
-      while (--q > 0);
-#endif
+      while (--q16 > 0);
     }
-  while (rem-- > 0)
-    *body++ = f;
+  if (___conc_vec_fill_has_chunk8(lim_u) != UINT64_C(0))
+    {
+      body[0] = f; body[1] = f; body[2] = f; body[3] = f;
+      body[4] = f; body[5] = f; body[6] = f; body[7] = f;
+      body += 8;
+    }
+#endif
+  {
+    ___SIZE_TS rem = ___CAST(___SIZE_TS, ___conc_vec_fill_tail8(lim_u));
+    while (rem-- > 0)
+      *body++ = f;
+  }
 }
 
 static inline void ___init_f32_fill(___F32 *body, ___SIZE_TS limit, ___F32 f)

@@ -1042,20 +1042,13 @@ ___HIDDEN ___UWORD mark_resolve_mature_miss_cold
     }
   else if (act == 2u)
     {
-      unsigned int ehit = ___conc_scan_mskip_ext2_lookup(
-        ___CAST(uint64_t, hdr_addr),
-        ___CAST(uint64_t, sec_m2),
-        ___CAST(uint64_t, sec_m3),
-        ___CAST(uint64_t, half_bytes));
-      if (ehit == 1u)
-        {
-          resolved = sec_m2;
-        }
-      else if (ehit == 2u)
-        {
-          resolved = sec_m3;
-        }
-      else
+      resolved = ___CAST(___UWORD,
+        ___conc_mskip_ext2_hit_base(
+          ___CAST(uint64_t, hdr_addr),
+          ___CAST(uint64_t, sec_m2),
+          ___CAST(uint64_t, sec_m3),
+          ___CAST(uint64_t, half_bytes)));
+      if (resolved == 0)
         {
           ___msection *msec = mature_radix_lookup_ro(work->vm, hdr_addr);
           if (msec != 0 && !msec->gc_evacuating)

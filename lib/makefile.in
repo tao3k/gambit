@@ -243,8 +243,14 @@ NUM_SOURCES = _num/c-decls.scm \
   _num/ratnum-ops.scm \
   _num/flonum-ops.scm \
   _num/flonum-ops/macros-and-basic-ops.scm \
+  _num/flonum-ops/macros-and-basic-ops/define-prim-flonum-and-eqv.scm \
+  _num/flonum-ops/macros-and-basic-ops/fl-predicates-int-and-zero.scm \
+  _num/flonum-ops/macros-and-basic-ops/fl-basic-arith-and-minmax.scm \
   _num/flonum-ops/fused-round-and-predicates.scm \
   _num/flonum-ops/conversions-and-ieee754.scm \
+  _num/flonum-ops/conversions-and-ieee754/ratnum-and-exact-int-to-fl.scm \
+  _num/flonum-ops/conversions-and-ieee754/fl-exponential-format.scm \
+  _num/flonum-ops/conversions-and-ieee754/ieee754-32-and-64-codec.scm \
   _num/cpxnum-ops.scm
 IO_SOURCES = _io/exceptions-env.scm \
   _io/psettings.scm \
@@ -288,10 +294,19 @@ IO_SOURCES = _io/exceptions-env.scm \
   _io/dir-event-open/event-queue-and-raw-device/open-input-and-with-input-port.scm \
   _io/dir-event-open/event-queue-and-raw-device/with-output-and-raw-device.scm \
   _io/dir-event-open/predefined-and-standard-ports.scm \
+  _io/dir-event-open/predefined-and-standard-ports/open-predefined-and-std-ports.scm \
+  _io/dir-event-open/predefined-and-standard-ports/readtable-sharing-and-eval.scm \
+  _io/dir-event-open/predefined-and-standard-ports/language-specs-and-constituents.scm \
   _io/writer.scm \
   _io/writer/writeenv-and-symbol-escape.scm \
+  _io/writer/writeenv-and-symbol-escape/default-wr-and-wr-str.scm \
+  _io/writer/writeenv-and-symbol-escape/wr-indent-margin-and-sn.scm \
+  _io/writer/writeenv-and-symbol-escape/wr-stamp-symbol-and-escape.scm \
   _io/writer/pairs-vectors-and-strings.scm \
   _io/writer/escaped-strings-and-serialize.scm \
+  _io/writer/escaped-strings-and-serialize/escaped-string-and-open-close.scm \
+  _io/writer/escaped-strings-and-serialize/vector-and-foreign-writers.scm \
+  _io/writer/escaped-strings-and-serialize/frame-cont-and-proc-serialize.scm \
   _io/writer/homovectors-and-ports-write.scm \
   _io/reader.scm \
   _io/reader/readenv-and-datum-core.scm \
@@ -299,6 +314,9 @@ IO_SOURCES = _io/exceptions-env.scm \
   _io/reader/readenv-and-datum-core/readtable-limits-and-handlers.scm \
   _io/reader/readenv-and-datum-core/readtable-sharp-and-read-datum.scm \
   _io/reader/lists-vectors-and-escapes.scm \
+  _io/reader/lists-vectors-and-escapes/datum-markers-and-list-read.scm \
+  _io/reader/lists-vectors-and-escapes/vector-and-homovector-build.scm \
+  _io/reader/lists-vectors-and-escapes/delimited-string-and-symkey.scm \
   _io/reader/strings-symbols-and-sharp-basic.scm _io/reader/strings-symbols-and-sharp-basic/escaped-strings-and-macros.scm _io/reader/strings-symbols-and-sharp-basic/block-comments-and-chars.scm _io/reader/strings-symbols-and-sharp-basic/sharp-dispatch-basic.scm \
   _io/reader/sharp-numeric-labels-and-six-entry.scm \
   _io/reader/sharp-numeric-labels-and-six-entry/sharp-less-digit-and-wrap.scm \
@@ -327,6 +345,9 @@ EVAL_SOURCES = _eval/code-source.scm \
   _eval/comp-aux/cte-and-extract-params/list-template-and-lambda.scm \
   _eval/comp-aux/cte-and-extract-params/extract-parameters.scm \
   _eval/comp-aux/body-and-case-dispatch.scm \
+  _eval/comp-aux/body-and-case-dispatch/source-parms-and-comp-body.scm \
+  _eval/comp-aux/body-and-case-dispatch/definition-name-value-extract.scm \
+  _eval/comp-aux/body-and-case-dispatch/comp-cond-guard-and-clauses.scm \
   _eval/comp-aux/case-clauses-and-core-forms.scm \
   _eval/comp-aux/case-clauses-and-core-forms/case-clauses-and-let-forms.scm \
   _eval/comp-aux/case-clauses-and-core-forms/vals-and-extract-bindings.scm \
@@ -372,6 +393,9 @@ REPL_SOURCES = _repl/decompile.scm \
   _repl/commands/help-and-backtrace.scm \
   _repl/commands/source-highlight-and-frames.scm \
   _repl/commands/env-display-and-stepping.scm \
+  _repl/commands/env-display-and-stepping/location-origin-and-inverse-eval.scm \
+  _repl/commands/env-display-and-stepping/continuation-env-display.scm \
+  _repl/commands/env-display-and-stepping/thread-state-and-timeout-display.scm \
   _repl/trace-step.scm \
   _repl/trace-step/entry-hooks.scm \
   _repl/trace-step/step-and-trace.scm \
