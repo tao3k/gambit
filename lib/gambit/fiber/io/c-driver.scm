@@ -397,6 +397,7 @@ static fiber_io_reactor_t *fiber_io_reactor_create(fiber_os_parker_t *parker, in
       parker->io_nowait_arr[i] = &r->shards[i].nowait_locked;
       parker->io_driver_locked_arr[i] = &r->shards[i].driver_locked;
       parker->io_cover_waking_arr[i] = &r->shards[i].cover_waking;
+      parker->io_driver_wid_arr[i] = &r->shards[i].driver_wid;
     }
     __atomic_store_n(&parker->io_wake_is_kqueue, is_kq_wake, __ATOMIC_RELAXED);
     __atomic_store_n(&parker->io_num_shards, ns, __ATOMIC_RELEASE);
@@ -424,6 +425,7 @@ static void fiber_io_reactor_destroy(fiber_io_reactor_t *r) {
       r->parker->io_nowait_arr[i] = NULL;
       r->parker->io_driver_locked_arr[i] = NULL;
       r->parker->io_cover_waking_arr[i] = NULL;
+      r->parker->io_driver_wid_arr[i] = NULL;
     }
   }
   fiber_io_reactor_wake(r);
@@ -567,14 +569,15 @@ static int fiber_io_reactor_poll_nowait(fiber_io_reactor_t *r, int wid, int scan
 }
 
 static inline void fiber_io_driver_mark_sleeping(fiber_io_reactor_t *r, fiber_io_shard_t *sh, int wid) {
-  sh->driver_wid = wid;
+  __atomic_store_n(&sh->driver_wid, wid, __ATOMIC_RELEASE);
   __atomic_store_n(&sh->driver_sleeping, 1u, __ATOMIC_SEQ_CST);
   if (r->parker && wid >= 0 && wid < FIBER_MAX_DIRECT_WORKERS) __atomic_fetch_or(&r->parker->io_driver_bits, (1ULL << (unsigned int)wid), __ATOMIC_SEQ_CST);
 }
 static inline void fiber_io_driver_clear_sleeping(fiber_io_reactor_t *r, fiber_io_shard_t *sh) {
-  int wid = sh->driver_wid; sh->driver_wid = -1;
+  int wid = __atomic_load_n(&sh->driver_wid, __ATOMIC_RELAXED);
+  __atomic_store_n(&sh->driver_sleeping, 0u, __ATOMIC_SEQ_CST);
   if (r->parker && wid >= 0 && wid < FIBER_MAX_DIRECT_WORKERS) __atomic_fetch_and(&r->parker->io_driver_bits, ~(1ULL << (unsigned int)wid), __ATOMIC_RELEASE);
-  __atomic_store_n(&sh->driver_sleeping, 0u, __ATOMIC_RELAXED);
+  __atomic_store_n(&sh->driver_wid, -1, __ATOMIC_RELEASE);
 }
 static int fiber_io_reactor_try_acquire_shard(fiber_io_reactor_t *r, int wid) {
   if (!r || __atomic_load_n(&r->stop, __ATOMIC_ACQUIRE) != 0) return -1;

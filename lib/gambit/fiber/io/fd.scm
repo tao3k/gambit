@@ -47,10 +47,9 @@
         (error "fiber-fd-read!: expected non-negative real timeout or #f" timeout-secs))
     (if (fx= start e)
         0
-        (let* ((ctx0 (%current-wctx))
-               (sched (%wctx-sched ctx0))
-               (ior0 (%sched-io sched))
-               (first (macro-if-c-compiled
+        (let ((sched (%wctx-sched (%current-wctx))))
+          (let lp ((ior (%sched-io sched)) (deadline #f))
+            (let ((rc (macro-if-c-compiled
                        (##c-code
                         "int ___fd = ___INT(___ARG2);
                          int ___seen = -1, ___ready = 1;
@@ -78,73 +77,33 @@
                              ___RESULT = (___seen >= -1 && ___seen < 100000000) ? ___FIX(-1000000 - (___seen + 1)) : ___FIX(-1);
                            } else ___RESULT = ___FIX(-2 - errno);
                          }"
-                        ior0 fd u8 start e)
+                        ior fd u8 start e)
                        -1)))
-          (cond
-            ((fx>= first 0) first)
-            ((and (fx< first -1) (fx> first -1000000))
-             (error "fiber-fd-read!: I/O error" (fx- -2 first)))
-            (else
-             (let ((deadline (if timeout-secs (%timer-deadline-us timeout-secs) #f)))
-               (if (and (fx<= first -1000000)
-                        (not (%io-wait-fd-edge! sched fd #f (fx- (fx- -1000000 first) 1) deadline)))
-                   timeout-val
-                   (let* ((ctx1 (if (fx<= first -1000000) (%current-wctx) ctx0))
-                          (ior1 (if ior0 ior0 (%sched-io sched))))
-                     (let lp ((cur-ctx ctx1) (pvec (if ior1 (%ior-ptr-vec ior1) #f)))
-            (let ((n (macro-if-c-compiled
-                      (##c-code
-                       "int ___fd = ___INT(___ARG2);
-                        int ___seen = -1, ___ready = 1;
-                        fiber_io_fd_state_t *___st = NULL;
-                        if (___ARG1 != ___FAL) {
-                          fiber_io_reactor_t *___r = (fiber_io_reactor_t *)(uintptr_t)(___CAST(___U64*, ___BODY_AS(___ARG1, ___tU64VECTOR)))[0];
-                          ___st = fiber_io_fd_state_get(___r, ___fd, 0);
-                          if (___st) ___ready = fiber_io_st_peek_ready_acq(___st, 0, &___seen);
-                        }
-                        if (!___ready) {
-                          ___WORD *___cf = ___BODY_AS(___ARG6, ___tSTRUCTURE);
-                          if (___EXPECT_FALSE(___ps->mem.satb_active_ != 0)) {
-                            ___GC_WRITE_BARRIER(___ps, ___ARG6, &___cf[16], ___FIX(___seen));
-                          }
-                          ___WORD_STORE_RELAXED(&___cf[16], ___FIX(___seen));
-                          ___RESULT = ___FIX(-1);
-                        } else {
-                          ___U8 *___buf = ___CAST(___U8*, ___BODY_AS(___ARG3, ___tU8VECTOR)) + ___INT(___ARG4);
-                          size_t ___len = (size_t)(___INT(___ARG5) - ___INT(___ARG4));
-                          ssize_t ___n;
-                          do { ___n = read(___fd, ___buf, ___len); } while (___n < 0 && errno == EINTR);
-                          if (___n > 0) {
-                            if (___st && ___seen >= 0) fiber_io_st_consume_read(___st, ___seen, ___n, ___len);
-                            ___RESULT = ___FIX((int)___n);
-                          } else if (___n == 0) {
-                            ___RESULT = ___FIX(0);
-                          } else if (errno == EAGAIN || errno == EWOULDBLOCK) {
-                            if (___st && ___seen >= 0) fiber_io_st_clear_ready_at(___st, 0, ___seen);
-                            ___WORD *___cf = ___BODY_AS(___ARG6, ___tSTRUCTURE);
-                            if (___EXPECT_FALSE(___ps->mem.satb_active_ != 0)) {
-                              ___GC_WRITE_BARRIER(___ps, ___ARG6, &___cf[16], ___FIX(___seen));
-                            }
-                            ___WORD_STORE_RELAXED(&___cf[16], ___FIX(___seen));
-                            ___RESULT = ___FIX(-1);
-                          } else {
-                            ___RESULT = ___FIX(-2 - errno);
-                          }
-                        }"
-                       pvec fd u8 start e cur-ctx)
-                      (%io-c-fd-read-gen-nb pvec fd u8 start e cur-ctx))))
               (cond
-                ((fx>= n 0) n)
-                ((fx= n -1)
-                 (let ((seen-gen (%wctx-picked-n cur-ctx)))
-                   (%wctx-picked-n-set! cur-ctx #f)
-                   (if (%io-wait-fd-edge! sched fd #f seen-gen deadline)
-                       (let* ((nctx (%current-wctx))
-                              (npvec (if pvec pvec (let ((i2 (%sched-io sched))) (if i2 (%ior-ptr-vec i2) #f)))))
-                         (lp nctx npvec))
+                ((fx>= rc 0) rc)
+                ((fx<= rc -1000000)
+                 (let ((dl (if deadline deadline (if timeout-secs (%timer-deadline-us timeout-secs) #f))))
+                   (if (%io-wait-fd-edge! sched fd #f (fx- (fx- -1000000 rc) 1) dl)
+                       (lp (if ior ior (%sched-io sched)) dl)
                        timeout-val)))
+                ((fx= rc -1)
+                 (let* ((dl (if deadline deadline (if timeout-secs (%timer-deadline-us timeout-secs) #f)))
+                        (ctx (%current-wctx))
+                        (ior1 (if ior ior (%sched-io sched)))
+                        (pvec (if ior1 (%ior-ptr-vec ior1) #f))
+                        (n (%io-c-fd-read-gen-nb pvec fd u8 start e ctx)))
+                   (cond
+                     ((fx>= n 0) n)
+                     ((fx= n -1)
+                      (let ((seen-gen (%wctx-picked-n ctx)))
+                        (%wctx-picked-n-set! ctx #f)
+                        (if (%io-wait-fd-edge! sched fd #f seen-gen dl)
+                            (lp (if ior1 ior1 (%sched-io sched)) dl)
+                            timeout-val)))
+                     (else
+                      (error "fiber-fd-read!: I/O error" (fx- -2 n))))))
                 (else
-                 (error "fiber-fd-read!: I/O error" (fx- -2 n)))))))))))))))
+                 (error "fiber-fd-read!: I/O error" (fx- -2 rc))))))))))
 
 (define (fiber-fd-write! fd u8 #!optional (start 0) (end #f) (timeout-secs #f) (timeout-val #f))
   (if (or (not (fixnum? fd)) (fx< fd 0))
@@ -206,140 +165,83 @@
         (error "fiber-fd-read-exact!: expected non-negative real timeout or #f" timeout-secs))
     (if (fx= start e)
         0
-        (let* ((ctx0 (%current-wctx))
-               (sched (%wctx-sched ctx0))
-               (ior0 (%sched-io sched))
-               (first (if (fx< (fx- e start) 100000000)
-                          (macro-if-c-compiled
-                           (##c-code
-                            "int ___fd = ___INT(___ARG2);
-                             fiber_io_fd_state_t *___st = NULL;
-                             if (___ARG1 != ___FAL) {
-                               ___SCMOBJ ___pv = ___BODY_AS(___ARG1, ___tSTRUCTURE)[1];
-                               fiber_io_reactor_t *___r = (fiber_io_reactor_t *)(uintptr_t)(___CAST(___U64*, ___BODY_AS(___pv, ___tU64VECTOR)))[0];
-                               ___st = fiber_io_fd_state_get(___r, ___fd, 0);
-                             }
-                             ___U8 *___base = ___CAST(___U8*, ___BODY_AS(___ARG3, ___tU8VECTOR));
-                             int ___st0 = ___INT(___ARG4), ___pos = ___st0, ___end = ___INT(___ARG5), ___seen = -1;
-                             ___WORD ___rc = 0;
-                             while (___pos < ___end) {
-                               ___seen = -1;
-                               if (___st && !fiber_io_st_peek_ready_acq(___st, 0, &___seen)) {
-                                 ___rc = (___pos == ___st0 && ___seen >= -1 && ___seen < 100000000)
-                                         ? (-1000000 - (___seen + 1)) : -1;
-                                 break;
-                               }
-                               ssize_t ___n;
-                               do { ___n = read(___fd, ___base + ___pos, (size_t)(___end - ___pos)); } while (___n < 0 && errno == EINTR);
-                               if (___n > 0) {
-                                 if (___st && ___seen >= 0) fiber_io_st_consume_read(___st, ___seen, ___n, (size_t)(___end - ___pos));
-                                 ___pos += (int)___n;
-                               } else if (___n == 0) {
-                                 ___rc = ___pos - ___st0;
-                                 break;
-                               } else if (errno == EAGAIN || errno == EWOULDBLOCK) {
-                                 if (___st && ___seen >= 0) fiber_io_st_clear_ready_at(___st, 0, ___seen);
-                                 ___rc = (___pos == ___st0 && ___seen >= -1 && ___seen < 100000000)
-                                         ? (-1000000 - (___seen + 1)) : -1;
-                                 break;
-                               } else {
-                                 ___rc = -2 - errno;
-                                 break;
-                               }
-                             }
-                             if (___pos >= ___end) ___RESULT = ___FIX(___end - ___st0);
-                             else if (___rc == -1 && ___pos > ___st0) ___RESULT = ___FIX(100000000 + (___pos - ___st0));
-                             else ___RESULT = ___FIX(___rc);"
-                            ior0 fd u8 start e)
-                           -1)
-                          -1)))
-          (cond
-            ((and (fx>= first 0) (fx< first 100000000)) first)
-            ((and (fx< first -1) (fx> first -1000000))
-             (error "fiber-fd-read-exact!: I/O error" (fx- -2 first)))
-            (else
-             (let ((deadline (if timeout-secs (%timer-deadline-us timeout-secs) #f)))
-               (if (and (fx<= first -1000000)
-                        (not (%io-wait-fd-edge! sched fd #f (fx- (fx- -1000000 first) 1) deadline)))
-                   timeout-val
-                   (let* ((start2 (if (fx>= first 100000000) (fx+ start (fx- first 100000000)) start))
-                          (ctx1 (if (fx<= first -1000000) (%current-wctx) ctx0))
-                          (ior1 (if ior0 ior0 (%sched-io sched))))
-                     (let lp ((pos start2) (cur-ctx ctx1) (pvec (if ior1 (%ior-ptr-vec ior1) #f)))
+        (let ((sched (%wctx-sched (%current-wctx))))
+          (let lp ((pos start) (ior (%sched-io sched)) (deadline #f))
             (if (fx>= pos e)
                 (fx- pos start)
-                (macro-if-c-compiled
-                 (let ((rc (##c-code
-                            "int ___fd = ___INT(___ARG2);
-                             fiber_io_fd_state_t *___st = NULL;
-                             if (___ARG1 != ___FAL) {
-                               fiber_io_reactor_t *___r = (fiber_io_reactor_t *)(uintptr_t)(___CAST(___U64*, ___BODY_AS(___ARG1, ___tU64VECTOR)))[0];
-                               ___st = fiber_io_fd_state_get(___r, ___fd, 0);
-                             }
-                             ___U8 *___base = ___CAST(___U8*, ___BODY_AS(___ARG3, ___tU8VECTOR));
-                             int ___pos = ___INT(___ARG4), ___end = ___INT(___ARG5), ___rc = 0, ___seen = -1;
-                             while (___pos < ___end) {
-                               ___seen = -1;
-                               if (___st && !fiber_io_st_peek_ready_acq(___st, 0, &___seen)) { ___rc = ___pos + 1; break; }
-                               ssize_t ___n;
-                               do { ___n = read(___fd, ___base + ___pos, (size_t)(___end - ___pos)); } while (___n < 0 && errno == EINTR);
-                               if (___n > 0) {
-                                 if (___st && ___seen >= 0) fiber_io_st_consume_read(___st, ___seen, ___n, (size_t)(___end - ___pos));
-                                 ___pos += (int)___n;
-                               }
-                               else if (___n == 0) { ___rc = -1; break; }
-                               else if (errno == EAGAIN || errno == EWOULDBLOCK) {
-                                 if (___st && ___seen >= 0) fiber_io_st_clear_ready_at(___st, 0, ___seen);
-                                 ___rc = ___pos + 1; break;
-                               }
-                               else { ___rc = -2 - errno; break; }
-                             }
-                             if (___rc > 0) {
-                               ___WORD *___cf = ___BODY_AS(___ARG6, ___tSTRUCTURE);
-                               if (___EXPECT_FALSE(___ps->mem.satb_active_ != 0)) {
-                                 ___GC_WRITE_BARRIER(___ps, ___ARG6, &___cf[16], ___FIX(___seen));
-                               }
-                               ___WORD_STORE_RELAXED(&___cf[16], ___FIX(___seen));
-                             } else if (___rc == -1) {
-                               ___WORD *___cf = ___BODY_AS(___ARG6, ___tSTRUCTURE);
-                               if (___EXPECT_FALSE(___ps->mem.satb_active_ != 0)) {
-                                 ___GC_WRITE_BARRIER(___ps, ___ARG6, &___cf[16], ___FIX(___pos));
-                               }
-                               ___WORD_STORE_RELAXED(&___cf[16], ___FIX(___pos));
-                             }
-                             ___RESULT = ___FIX(___rc);"
-                            pvec fd u8 pos e cur-ctx)))
-                   (cond
-                     ((fx= rc 0) (fx- e start))
-                     ((fx> rc 0)
-                      (let ((new-pos (fx- rc 1))
-                            (seen-gen (%wctx-picked-n cur-ctx)))
-                        (%wctx-picked-n-set! cur-ctx #f)
-                        (if (%io-wait-fd-edge! sched fd #f seen-gen deadline)
-                            (let* ((nctx (%current-wctx))
-                                   (npvec (if pvec pvec (let ((i2 (%sched-io sched))) (if i2 (%ior-ptr-vec i2) #f)))))
-                              (lp new-pos nctx npvec))
-                            timeout-val)))
-                     ((fx= rc -1)
-                      (let ((new-pos (%wctx-picked-n cur-ctx)))
-                        (%wctx-picked-n-set! cur-ctx #f)
-                        (fx- new-pos start)))
-                     (else
-                      (error "fiber-fd-read-exact!: I/O error" (fx- -2 rc)))))
-                 (let ((n (%io-c-fd-read-exact-gen-nb pvec fd u8 pos e cur-ctx)))
-                   (cond
-                     ((fx> n 0) (lp (fx+ pos n) cur-ctx pvec))
-                     ((fx= n 0) (fx- pos start))
-                     ((fx= n -1)
-                      (let ((seen-gen (%wctx-picked-n cur-ctx)))
-                        (%wctx-picked-n-set! cur-ctx #f)
-                        (if (%io-wait-fd-edge! sched fd #f seen-gen deadline)
-                            (let* ((nctx (%current-wctx))
-                                   (npvec (if pvec pvec (let ((i2 (%sched-io sched))) (if i2 (%ior-ptr-vec i2) #f)))))
-                              (lp pos nctx npvec))
-                            timeout-val)))
-                     (else
-                      (error "fiber-fd-read-exact!: I/O error" (fx- -2 n)))))))))))))))))
+                (let ((rc (if (fx< (fx- e pos) 100000000)
+                              (macro-if-c-compiled
+                               (##c-code
+                                "int ___fd = ___INT(___ARG2);
+                                 fiber_io_fd_state_t *___st = NULL;
+                                 if (___ARG1 != ___FAL) {
+                                   ___SCMOBJ ___pv = ___BODY_AS(___ARG1, ___tSTRUCTURE)[1];
+                                   fiber_io_reactor_t *___r = (fiber_io_reactor_t *)(uintptr_t)(___CAST(___U64*, ___BODY_AS(___pv, ___tU64VECTOR)))[0];
+                                   ___st = fiber_io_fd_state_get(___r, ___fd, 0);
+                                 }
+                                 ___U8 *___base = ___CAST(___U8*, ___BODY_AS(___ARG3, ___tU8VECTOR));
+                                 int ___st0 = ___INT(___ARG4), ___pos = ___st0, ___end = ___INT(___ARG5), ___seen = -1;
+                                 ___WORD ___rc = 0;
+                                 while (___pos < ___end) {
+                                   ___seen = -1;
+                                   if (___st && !fiber_io_st_peek_ready_acq(___st, 0, &___seen)) {
+                                     ___rc = (___pos == ___st0 && ___seen >= -1 && ___seen < 100000000)
+                                             ? (-1000000 - (___seen + 1)) : -1;
+                                     break;
+                                   }
+                                   ssize_t ___n;
+                                   do { ___n = read(___fd, ___base + ___pos, (size_t)(___end - ___pos)); } while (___n < 0 && errno == EINTR);
+                                   if (___n > 0) {
+                                     if (___st && ___seen >= 0) fiber_io_st_consume_read(___st, ___seen, ___n, (size_t)(___end - ___pos));
+                                     ___pos += (int)___n;
+                                   } else if (___n == 0) {
+                                     ___rc = ___pos - ___st0;
+                                     break;
+                                   } else if (errno == EAGAIN || errno == EWOULDBLOCK) {
+                                     if (___st && ___seen >= 0) fiber_io_st_clear_ready_at(___st, 0, ___seen);
+                                     ___rc = (___pos == ___st0 && ___seen >= -1 && ___seen < 100000000)
+                                             ? (-1000000 - (___seen + 1)) : -1;
+                                     break;
+                                   } else {
+                                     ___rc = -2 - errno;
+                                     break;
+                                   }
+                                 }
+                                 if (___pos >= ___end) ___RESULT = ___FIX(___end - ___st0);
+                                 else if (___rc == -1 && ___pos > ___st0) ___RESULT = ___FIX(100000000 + (___pos - ___st0));
+                                 else ___RESULT = ___FIX(___rc);"
+                                ior fd u8 pos e)
+                               -1)
+                              -1)))
+                  (cond
+                    ((and (fx>= rc 0) (fx< rc 100000000))
+                     (fx- (fx+ pos rc) start))
+                    ((fx>= rc 100000000)
+                     (lp (fx+ pos (fx- rc 100000000)) ior deadline))
+                    ((fx<= rc -1000000)
+                     (let ((dl (if deadline deadline (if timeout-secs (%timer-deadline-us timeout-secs) #f))))
+                       (if (%io-wait-fd-edge! sched fd #f (fx- (fx- -1000000 rc) 1) dl)
+                           (lp pos (if ior ior (%sched-io sched)) dl)
+                           timeout-val)))
+                    ((fx= rc -1)
+                     (let* ((dl (if deadline deadline (if timeout-secs (%timer-deadline-us timeout-secs) #f)))
+                            (ctx (%current-wctx))
+                            (ior1 (if ior ior (%sched-io sched)))
+                            (pvec (if ior1 (%ior-ptr-vec ior1) #f))
+                            (n (%io-c-fd-read-exact-gen-nb pvec fd u8 pos e ctx)))
+                       (cond
+                         ((fx> n 0) (lp (fx+ pos n) ior1 dl))
+                         ((fx= n 0) (fx- pos start))
+                         ((fx= n -1)
+                          (let ((seen-gen (%wctx-picked-n ctx)))
+                            (%wctx-picked-n-set! ctx #f)
+                            (if (%io-wait-fd-edge! sched fd #f seen-gen dl)
+                                (lp pos (if ior1 ior1 (%sched-io sched)) dl)
+                                timeout-val)))
+                         (else
+                          (error "fiber-fd-read-exact!: I/O error" (fx- -2 n))))))
+                    (else
+                     (error "fiber-fd-read-exact!: I/O error" (fx- -2 rc)))))))))))
 
 (define (fiber-fd-write-all! fd u8 #!optional (start 0) (end #f) (timeout-secs #f) (timeout-val #f))
   (if (or (not (fixnum? fd)) (fx< fd 0))

@@ -601,7 +601,7 @@
                    if (!___own_in_io && fiber_inbox_try_push(___ps, ___sch_f[31], ___pp, ___own, ___ARG2)) {
                      if (!fiber_parker_wake_worker(___pp, ___own) &&
                          (__atomic_load_n(&___pp->io_driver_bits, __ATOMIC_SEQ_CST) & ___obit) != 0ULL) {
-                       fiber_parker_wake_io_driver_once(___pp);
+                       fiber_parker_wake_io_drivers_for_mask(___pp, ___obit);
                      }
                      ___ok = ___TRU;
                    }

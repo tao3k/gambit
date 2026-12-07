@@ -85,6 +85,7 @@ typedef struct {
   uint32_t *io_nowait_arr[FIBER_IO_MAX_SHARDS];
   uint32_t *io_driver_locked_arr[FIBER_IO_MAX_SHARDS];
   uint32_t *io_cover_waking_arr[FIBER_IO_MAX_SHARDS];
+  int *io_driver_wid_arr[FIBER_IO_MAX_SHARDS];
   uint64_t io_driver_bits;   /* bitmask of direct wids sleeping in kevent/epoll_wait */
   uint64_t timer_state;      /* packed [63:48]=publish_epoch | [47:0]=min_dl_us (0=none) */
 } fiber_os_parker_t;
@@ -108,38 +109,30 @@ static inline void fiber_parker_trigger_io_fd(int wfd, int is_kq) {
 #endif
 }
 
-static inline void fiber_parker_wake_io_driver_once(fiber_os_parker_t *p) {
+static inline void fiber_parker_wake_io_shards(fiber_os_parker_t *p, uint64_t hit_mask, int stop_first) {
   if (!p) return;
   int ns = __atomic_load_n(&p->io_num_shards, __ATOMIC_ACQUIRE);
   if (ns <= 0) return;
   int is_kq = __atomic_load_n(&p->io_wake_is_kqueue, __ATOMIC_RELAXED);
   for (int i = 0; i < ns; i++) {
     uint32_t *sp = p->io_sleeping_arr[i];
-    if (sp && __atomic_load_n(sp, __ATOMIC_SEQ_CST) == 1u) {
-      uint32_t expected = 1u;
-      if (__atomic_compare_exchange_n(sp, &expected, 2u, 0, __ATOMIC_SEQ_CST, __ATOMIC_RELAXED)) {
-        fiber_parker_trigger_io_fd(p->io_wake_fd_arr[i], is_kq);
-        return;
-      }
+    if (!sp) continue;
+    if (hit_mask != ~0ULL) {
+      int *wp = p->io_driver_wid_arr[i];
+      int dw = wp ? __atomic_load_n(wp, __ATOMIC_ACQUIRE) : -1;
+      if (dw < 0 || dw >= FIBER_MAX_DIRECT_WORKERS || (hit_mask & (1ULL << (unsigned int)dw)) == 0ULL) continue;
+    }
+    uint32_t expected = 1u;
+    if (__atomic_load_n(sp, __ATOMIC_SEQ_CST) == 1u &&
+        __atomic_compare_exchange_n(sp, &expected, 2u, 0, __ATOMIC_SEQ_CST, __ATOMIC_RELAXED)) {
+      fiber_parker_trigger_io_fd(p->io_wake_fd_arr[i], is_kq);
+      if (stop_first) return;
     }
   }
 }
-
-static inline void fiber_parker_wake_all_io_drivers(fiber_os_parker_t *p) {
-  if (!p) return;
-  int ns = __atomic_load_n(&p->io_num_shards, __ATOMIC_ACQUIRE);
-  if (ns <= 0) return;
-  int is_kq = __atomic_load_n(&p->io_wake_is_kqueue, __ATOMIC_RELAXED);
-  for (int i = 0; i < ns; i++) {
-    uint32_t *sp = p->io_sleeping_arr[i];
-    if (sp && __atomic_load_n(sp, __ATOMIC_SEQ_CST) == 1u) {
-      uint32_t expected = 1u;
-      if (__atomic_compare_exchange_n(sp, &expected, 2u, 0, __ATOMIC_SEQ_CST, __ATOMIC_RELAXED)) {
-        fiber_parker_trigger_io_fd(p->io_wake_fd_arr[i], is_kq);
-      }
-    }
-  }
-}
+static inline void fiber_parker_wake_io_driver_once(fiber_os_parker_t *p) { fiber_parker_wake_io_shards(p, ~0ULL, 1); }
+static inline void fiber_parker_wake_all_io_drivers(fiber_os_parker_t *p) { fiber_parker_wake_io_shards(p, ~0ULL, 0); }
+static inline void fiber_parker_wake_io_drivers_for_mask(fiber_os_parker_t *p, uint64_t m) { if (m) fiber_parker_wake_io_shards(p, m, 0); }
 
 static inline void fiber_worker_signal_os(fiber_worker_park_t *wp) {
   __atomic_fetch_add(&wp->seq, 1u, __ATOMIC_SEQ_CST);

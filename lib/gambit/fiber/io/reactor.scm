@@ -503,8 +503,8 @@ static inline ___WORD fiber_io_dispatch_batch_inline(___processor_state ___ps,
     uint64_t ___pm_post = (uint64_t)(uint32_t)__atomic_load_n(&___pp->p_bits, __ATOMIC_SEQ_CST);
     uint64_t ___to_wake = ___routed_mask & ___pm_post;
     if (___to_wake != 0ULL) fiber_parker_wake_mask(___pp, ___to_wake);
-    if ((___routed_mask & __atomic_load_n(&___pp->io_driver_bits, __ATOMIC_SEQ_CST)) != 0ULL)
-      fiber_parker_wake_io_driver_once(___pp);
+    uint64_t ___io_hit = ___routed_mask & __atomic_load_n(&___pp->io_driver_bits, __ATOMIC_SEQ_CST);
+    if (___io_hit != 0ULL) fiber_parker_wake_io_drivers_for_mask(___pp, ___io_hit);
   }
   if (___dt != ___dt_orig) {
     ___atomic_word_store(___dt_p, ___FIX(___dt), 2);
@@ -920,7 +920,7 @@ static int fiber_io_sched_empty_harvest(___processor_state ___ps,
                (if (or (%sched-caller0-done? ctx sched)
                        (%sched-check-quiescent-or-exit! sched)
                        (if force-cover?
-                           (or (%wctx-lifo ctx) (not (%dq-empty-rlx? (%wctx-dq ctx))))
+                           (or (%wctx-lifo ctx) (not (%dq-empty-rlx? (%wctx-dq ctx))) (%parker-own-inbox? (%sched-parker sched) wid))
                            (%sched-any-work-visible? sched)))
                    (begin
                      (%io-c-abort-driver! pvec si)
