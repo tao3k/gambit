@@ -665,7 +665,49 @@ typedef struct {
   ___SIZE_TS tail_count;
   ___gc_arena_fast_state afs;
   ___SIZE_TS census_rem;
+  ___UWORD source_sbase;
+  ___UWORD census_lo;
+  ___UWORD census_lo_prev;
 } gc_mark_slow_copy_ctx;
+
+static inline void gc_mark_budget_flush
+   (___collector_worker *work,
+    ___SIZE_TS census_rem)
+{
+  ___SIZE_TS init_rem = ___CAST(___SIZE_TS, ___conc_mark_budget_init(
+    ___CAST(uint64_t, work->round_census_dest_words_),
+    ___CAST(uint64_t, work->copy_reserved_words_)));
+  ___SIZE_TS used = ___CAST(___SIZE_TS, ___conc_mark_budget_used(
+    ___CAST(uint64_t, init_rem),
+    ___CAST(uint64_t, census_rem)));
+  if (used != 0)
+    {
+      work->copied_words += used;
+      work->copied_source_words += used;
+      work->copy_reserved_words_ += used;
+    }
+}
+
+#if defined(__GNUC__) && !defined(CBMC)
+static __attribute__((noinline, cold)) void gc_mark_budget_exceeded_cold
+#else
+___HIDDEN void gc_mark_budget_exceeded_cold
+#endif
+   (___collector_worker *work,
+    ___WORD *alloc,
+    ___SIZE_TS census_rem,
+    ___SIZE_TS required)
+{
+  ___SIZE_TS init_rem = ___CAST(___SIZE_TS, ___conc_mark_budget_init(
+    ___CAST(uint64_t, work->round_census_dest_words_),
+    ___CAST(uint64_t, work->copy_reserved_words_)));
+  ___SIZE_TS used = ___CAST(___SIZE_TS, ___conc_mark_budget_used(
+    ___CAST(uint64_t, init_rem),
+    ___CAST(uint64_t, census_rem)));
+  work->arena.cursor = alloc;
+  work->copy_reserved_words_ += used + required;
+  commit_copy_census_exceeded_cold();
+}
 
 #if defined(__GNUC__) && !defined(CBMC)
 static __attribute__((noinline, cold)) void copy_movable_slow
@@ -691,22 +733,26 @@ ___HIDDEN void copy_movable_slow
   ___copy_reservation grant;
 
   if (source_section == 0)
-    source_section = work->census_section_;
-  {
-    ___SIZE_TS init_rem =
-      (work->round_census_dest_words_ >= work->copy_reserved_words_)
-        ? (work->round_census_dest_words_ - work->copy_reserved_words_)
-        : 0;
-    ___SIZE_TS used = ___CAST(___SIZE_TS, ___conc_mark_budget_used(
-      ___CAST(uint64_t, init_rem),
-      ___CAST(uint64_t, ctx->census_rem)));
-    if (used != 0)
-      {
-        work->copied_words += used;
-        work->copied_source_words += used;
-        work->copy_reserved_words_ += used;
-      }
-  }
+    {
+      if (ctx->source_sbase != ctx->census_lo)
+        {
+          source_section = require_fromspace_copy_source (work, cell, body);
+          if (work->census_section_ && work->census_epoch_ == work->round_epoch_)
+            {
+              ___UWORD nbase = ___CAST(___UWORD, work->census_base_ + work->census_offset_);
+              if (___conc_mark_census_mru_shift_needed(
+                    ___CAST(uint64_t, ctx->census_lo),
+                    ___CAST(uint64_t, nbase)))
+                {
+                  ctx->census_lo_prev = ctx->census_lo;
+                  ctx->census_lo = nbase;
+                }
+            }
+        }
+      else
+        source_section = work->census_section_;
+    }
+  gc_mark_budget_flush(work, ctx->census_rem);
   work->arena.cursor = alloc;
   prepare_copy_request(work, source_section, header, required,
                        words, subtype >= ___sS64VECTOR, 0);
@@ -768,11 +814,9 @@ ___HIDDEN void copy_movable_slow
       alloc = work->arena.cursor;
     }
   ctx->afs = load_arena_fast_state(work);
-  {
-    ___SIZE_TS cdest = work->round_census_dest_words_;
-    ___SIZE_TS rwords = work->copy_reserved_words_;
-    ctx->census_rem = (cdest >= rwords) ? (cdest - rwords) : 0;
-  }
+  ctx->census_rem = ___CAST(___SIZE_TS, ___conc_mark_budget_init(
+    ___CAST(uint64_t, work->round_census_dest_words_),
+    ___CAST(uint64_t, work->copy_reserved_words_)));
   ctx->alloc = alloc;
 }
 
@@ -1056,10 +1100,9 @@ ___HIDDEN void mark_array_slow
   ___SIZE_TS tail_count = 0;
 #ifdef ___GC_FUSED_ARENA_COPY
   ___gc_arena_fast_state afs = load_arena_fast_state(work);
-  ___SIZE_TS census_rem =
-    (work->round_census_dest_words_ >= work->copy_reserved_words_)
-      ? (work->round_census_dest_words_ - work->copy_reserved_words_)
-      : 0;
+  ___SIZE_TS census_rem = ___CAST(___SIZE_TS, ___conc_mark_budget_init(
+    ___CAST(uint64_t, work->round_census_dest_words_),
+    ___CAST(uint64_t, work->copy_reserved_words_)));
 #else
   ___SIZE_TS local_copied_words = 0;
 #endif
@@ -1266,18 +1309,7 @@ ___HIDDEN void mark_array_slow
                             !___conc_mark_budget_fits( \
                               ___CAST(uint64_t, census_rem), \
                               ___CAST(uint64_t, required)), 0)) \
-                        { \
-                          ___SIZE_TS _init_rem = \
-                            (work->round_census_dest_words_ >= work->copy_reserved_words_) \
-                              ? (work->round_census_dest_words_ - work->copy_reserved_words_) \
-                              : 0; \
-                          ___SIZE_TS _used = ___CAST(___SIZE_TS, ___conc_mark_budget_used( \
-                            ___CAST(uint64_t, _init_rem), \
-                            ___CAST(uint64_t, census_rem))); \
-                          work->arena.cursor = alloc; \
-                          work->copy_reserved_words_ += _used + required; \
-                          commit_copy_census_exceeded_cold(); \
-                        } \
+                        gc_mark_budget_exceeded_cold(work, alloc, census_rem, required); \
                       census_rem -= required; \
                       if (__builtin_expect(alloc >= afs.chunk_limit, 0)) \
                         { \
@@ -1296,25 +1328,17 @@ ___HIDDEN void mark_array_slow
                       _sctx.tail_count = tail_count; \
                       _sctx.afs = afs; \
                       _sctx.census_rem = census_rem; \
-                      if (source_section == 0 && source_sbase != census_lo) \
-                        { \
-                          source_section = require_fromspace_copy_source (work, cell, body); \
-                          if (work->census_section_ && work->census_epoch_ == work->round_epoch_) \
-                            { \
-                              ___UWORD nbase = ___CAST(___UWORD, work->census_base_ + work->census_offset_); \
-                              if (nbase != census_lo) \
-                                { \
-                                  census_lo_prev = census_lo; \
-                                  census_lo = nbase; \
-                                } \
-                            } \
-                        } \
+                      _sctx.source_sbase = source_sbase; \
+                      _sctx.census_lo = census_lo; \
+                      _sctx.census_lo_prev = census_lo_prev; \
                       copy_movable_slow(work, source_section, obj, body, head, &_sctx); \
                       alloc = _sctx.alloc; \
                       cell = _sctx.cell; \
                       tail_count = _sctx.tail_count; \
                       afs = _sctx.afs; \
                       census_rem = _sctx.census_rem; \
+                      census_lo = _sctx.census_lo; \
+                      census_lo_prev = _sctx.census_lo_prev; \
                     } \
                   if (cell != 0) goto again; \
                 }
@@ -1554,21 +1578,7 @@ ___HIDDEN void mark_array_slow
       work->tail_completed_ += tail_count;
     }
 #ifdef ___GC_FUSED_ARENA_COPY
-  {
-    ___SIZE_TS _init_rem =
-      (work->round_census_dest_words_ >= work->copy_reserved_words_)
-        ? (work->round_census_dest_words_ - work->copy_reserved_words_)
-        : 0;
-    ___SIZE_TS _used = ___CAST(___SIZE_TS, ___conc_mark_budget_used(
-      ___CAST(uint64_t, _init_rem),
-      ___CAST(uint64_t, census_rem)));
-    if (_used != 0)
-      {
-        work->copied_words += _used;
-        work->copied_source_words += _used;
-        work->copy_reserved_words_ += _used;
-      }
-  }
+  gc_mark_budget_flush(work, census_rem);
 #else
   if (local_copied_words != 0)
     {
@@ -1667,10 +1677,9 @@ ___HIDDEN void mark_cells_slow
   ___SIZE_TS tail_count = 0;
 #ifdef ___GC_FUSED_ARENA_COPY
   ___gc_arena_fast_state afs = load_arena_fast_state(work);
-  ___SIZE_TS census_rem =
-    (work->round_census_dest_words_ >= work->copy_reserved_words_)
-      ? (work->round_census_dest_words_ - work->copy_reserved_words_)
-      : 0;
+  ___SIZE_TS census_rem = ___CAST(___SIZE_TS, ___conc_mark_budget_init(
+    ___CAST(uint64_t, work->round_census_dest_words_),
+    ___CAST(uint64_t, work->copy_reserved_words_)));
 #else
   ___SIZE_TS local_copied_words = 0;
 #endif
@@ -1709,21 +1718,7 @@ ___HIDDEN void mark_cells_slow
       work->tail_completed_ += tail_count;
     }
 #ifdef ___GC_FUSED_ARENA_COPY
-  {
-    ___SIZE_TS _init_rem =
-      (work->round_census_dest_words_ >= work->copy_reserved_words_)
-        ? (work->round_census_dest_words_ - work->copy_reserved_words_)
-        : 0;
-    ___SIZE_TS _used = ___CAST(___SIZE_TS, ___conc_mark_budget_used(
-      ___CAST(uint64_t, _init_rem),
-      ___CAST(uint64_t, census_rem)));
-    if (_used != 0)
-      {
-        work->copied_words += _used;
-        work->copied_source_words += _used;
-        work->copy_reserved_words_ += _used;
-      }
-  }
+  gc_mark_budget_flush(work, census_rem);
 #else
   if (local_copied_words != 0)
     {

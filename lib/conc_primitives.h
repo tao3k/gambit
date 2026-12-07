@@ -3191,4 +3191,117 @@ ___CONC_ALWAYS_INLINE int64_t ___conc_ct_set_pair_copy_count(
   return len >> 1;
 }
 
+/* ---------------------------------------------------------------------------
+ * 34. Saturating Mark Budget Headroom, Census 2-Entry MRU Shift Guard,
+ *     Tight Three-Tier Uniform Chase-Lev Backoff, Tiered Steal-Retry Depth,
+ *     & Unified Lock-Free Queue Cached-Tail Refresh Store Resolver
+ *     Shared by copy-reservations.inc, lib/gambit/concurrent/concurrent.scm,
+ *     and direct-include CBMC PSO weak-memory verification models.
+ * --------------------------------------------------------------------------- */
+
+/* Saturating initial copy-census headroom (`dest_words - reserved_words`,
+ * clamped to 0 when `dest_words <= reserved_words` so unsigned underflow is
+ * impossible). Exact complement of `___conc_mark_budget_used`. */
+___CONC_ALWAYS_INLINE uint64_t ___conc_mark_budget_init(
+    uint64_t dest_words,
+    uint64_t reserved_words)
+{
+  return (dest_words > reserved_words) ? (dest_words - reserved_words) : UINT64_C(0);
+}
+
+/* Returns 1 iff a newly observed active census section base `new_lo` is
+ * non-zero and distinct from the current MRU head `cur_lo`, guarding 2-entry
+ * `(census_lo, census_lo_prev)` shift inside outlined slow copy paths. */
+___CONC_ALWAYS_INLINE int ___conc_mark_census_mru_shift_needed(
+    uint64_t cur_lo,
+    uint64_t new_lo)
+{
+  return (new_lo != UINT64_C(0) && new_lo != cur_lo) ? 1 : 0;
+}
+
+/* Tightened three-tier maximum backoff shift for mask-first uniform Chase-Lev
+ * steal retries (1 shift step below `___conc_ws_retry_backoff_max_shift`,
+ * halving dead pipeline-flush spin latency on short parallel task waves while
+ * preserving uniform multi-core cache-line spreading):
+ *   - severe preemption   (`yield_thr <= 32`): shift 3 -> uniform [2..9]  (8 slots)
+ *   - moderate preemption (`yield_thr <= 64`): shift 4 -> uniform [2..17] (16 slots)
+ *   - calm host           (`yield_thr >  64`): shift 5 -> uniform [2..33] (32 slots) */
+___CONC_ALWAYS_INLINE unsigned int ___conc_ws_steal_retry_backoff_shift_tight(
+    unsigned int yield_thr)
+{
+  if (yield_thr <= 32u)
+    return 3u;
+  if (yield_thr <= 64u)
+    return 4u;
+  return 5u;
+}
+
+/* Mask-first uniform tightened three-tier Chase-Lev steal retry backoff spins:
+ * clamps effective shift `eff_s` into `[2..shift_tight(yield_thr)]` BEFORE
+ * masking `rng`, so all `2^eff_s` spin counts in `[2, 2 + 2^eff_s - 1]` are
+ * strictly equiprobable with zero convoy pile-up at the tier ceiling. */
+___CONC_ALWAYS_INLINE unsigned int ___conc_ws_steal_retry_spins_tight(
+    unsigned int streak,
+    unsigned int rng,
+    unsigned int yield_thr)
+{
+  unsigned int s = (streak < 2u) ? 2u : ((streak > 7u) ? 7u : streak);
+  unsigned int max_s = ___conc_ws_steal_retry_backoff_shift_tight(yield_thr);
+  unsigned int eff_s = (s > max_s) ? max_s : s;
+  return 2u + (rng & ((1u << eff_s) - 1u));
+}
+
+/* Overflow-safe tiered Chase-Lev steal-CAS loss retry classifier:
+ *   0 = abort immediately (empty/thin deque, `prev_t <= t`, `prev_t >= b`,
+ *       or 3+-peer CAS storm `prev_t - t >= 3`)
+ *   1 = single-peer race (`prev_t - t == 1` and remaining depth `> min_single`,
+ *       or any positive depth when `min_single <= 0`)
+ *   2 = deep two-peer race (`prev_t - t == 2`, `min_dual >= 0`, and remaining
+ *       depth `> min_dual`), steering the second runner-up into jittered
+ *       backoff instead of an immediate zero-backoff CAS collision. */
+___CONC_ALWAYS_INLINE unsigned int ___conc_ws_steal_retry_depth_tiered(
+    int64_t prev_t,
+    int64_t t,
+    int64_t b,
+    int64_t min_single,
+    int64_t min_dual)
+{
+  uint64_t diff;
+  uint64_t rem;
+  if (prev_t <= t || prev_t >= b)
+    return 0u;
+  diff = (uint64_t)prev_t - (uint64_t)t;
+  rem = (uint64_t)b - (uint64_t)prev_t;
+  if (diff == UINT64_C(1)) {
+    if (min_single <= INT64_C(0))
+      return 1u;
+    return (rem > (uint64_t)min_single) ? 1u : 0u;
+  }
+  if (diff == UINT64_C(2) && min_dual >= INT64_C(0))
+    return (rem > (uint64_t)min_dual) ? 2u : 0u;
+  return 0u;
+}
+
+/* Unified strictly monotone target resolver for lock-free queue cached-tail
+ * `ct_p` updates after `ract = ___conc_lfq_ct_refresh_needed(...)`:
+ *   - returns `-1` when no store is permitted (invalid `cap`, negative or
+ *     already sealed/head-drained `cur_ct >= cap`, `ract == 0`, unknown
+ *     `ract > 2`, or non-advancing `t_live`)
+ *   - returns `cap` when `ract == 2` and `0 <= cur_ct < cap` (monotone seal)
+ *   - returns `t_live` when `ract == 1` and `0 <= cur_ct < t_live < cap`. */
+___CONC_ALWAYS_INLINE int64_t ___conc_lfq_ct_refresh_store_val(
+    int64_t cur_ct,
+    int64_t t_live,
+    unsigned int ract,
+    int64_t cap)
+{
+  if (cap <= INT64_C(0) || cur_ct < INT64_C(0) || cur_ct >= cap || ract == 0u)
+    return INT64_C(-1);
+  if (ract == 2u)
+    return cap;
+  if (ract == 1u && t_live > cur_ct && t_live < cap)
+    return t_live;
+  return INT64_C(-1);
+}
+
 #endif /* ___CONC_PRIMITIVES_H */

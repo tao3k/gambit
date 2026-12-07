@@ -145,11 +145,12 @@ static ___CONC_NOINLINE ___SCMOBJ ws_steal_retry_slow
     ___VOLATILE ___WORD *bp)
 {
   /* Backoff-first storm-bounded Chase-Lev steal retry: apply inline zero-call
-   * uniform mask-first three-tier exponential jitter ([4..19] severe, [4..35]
-   * moderate, [4..67] calm; streak capped at 7 with periodic 1/8 reset to 4)
-   * BEFORE touching tp/bp so the winning peer retains exclusive cache-line
-   * ownership without ceiling pile-up convoys, keep 2 retries until streak >= 6,
-   * then relaxed-abort if the deque drained or thinned to <= 2 items. */
+   * tightened uniform mask-first three-tier exponential jitter ([2..9] severe,
+   * [2..17] moderate, [2..33] calm; streak capped at 7 with periodic 1/8 reset
+   * to 4) BEFORE touching tp/bp so the winning peer retains exclusive
+   * cache-line ownership without ceiling pile-up convoys or excessive pipeline
+   * flush stalls, keep 2 retries until streak >= 6, then abort if drained or
+   * thinned to <= 2 items (or if a 2+-peer race is observed on retry). */
   unsigned int streak =
     (___ps->mem.cas_backoff_slot_ == tp) ? ___ps->mem.cas_backoff_streak_ : 0u;
   unsigned int yield_thr = ___conc_unpack_yield_thr(
@@ -179,22 +180,27 @@ static ___CONC_NOINLINE ___SCMOBJ ws_steal_retry_slow
         streak = 2u;
       }
       ___ps->mem.cas_backoff_streak_ = streak;
-      nspins = ___conc_ws_retry_backoff_spins_uniform(streak, r, yield_thr);
+      nspins = (streak <= 3u)
+        ? ___conc_ws_steal_retry_spins_tight(streak, r, yield_thr)
+        : ___conc_ws_retry_backoff_spins_uniform(streak, r, yield_thr);
       for (k = 0u; k < nspins; k++)
         ___CPU_RELAX();
     }
     /* Single-pass acquire empty/thin pre-filter eliminates redundant relaxed
-     * double-loads while preserving Chase-Lev acquire ordering when > 2 items. */
+     * double-loads while preserving Chase-Lev acquire ordering when > 2 items;
+     * pass tagged t_raw directly to CAS to avoid redundant shift-back insns. */
     {
-      ___WORD t = ___INT(___atomic_word_load(tp, 1));
-      ___WORD b = ___INT(___atomic_word_load(bp, 1));
+      ___WORD t_raw = ___atomic_word_load(tp, 1);
+      ___WORD b_raw = ___atomic_word_load(bp, 1);
+      ___WORD t = ___INT(t_raw);
+      ___WORD b = ___INT(b_raw);
       if (___conc_ws_steal_bounds_state(
             ___CAST(int64_t, t), ___CAST(int64_t, b), INT64_C(2)) != 2u)
         return ___UNB2;
       {
         ___SCMOBJ val = ___gc_atomic_slot_load(&svec[t & mask], 0);
-        ___WORD prev_t = ___atomic_word_cas(tp, ___FIX(t), ___FIX(t + 1), 4);
-        if (prev_t == ___FIX(t)) {
+        ___WORD prev_t = ___atomic_word_cas(tp, t_raw, t_raw + ___FIX(1), 4);
+        if (prev_t == t_raw) {
           if (___ps->mem.cas_backoff_slot_ == tp &&
               ___ps->mem.cas_backoff_streak_ > 1u)
             ___ps->mem.cas_backoff_streak_ >>= 1;
@@ -876,24 +882,18 @@ static ___CONC_NOINLINE int conc_still_vec_slot_wb_already_dirty
                   ___CAST(int64_t, t0),
                   ___CAST(int64_t, h0),
                   ___CAST(int64_t, t_live),
-                  INT64_C(8),
+                  INT64_C(4),
                   INT64_C(448));
-                if (ract == 2u) {
-                  if (___conc_lfq_enq_ct_seal_needed(
-                        INT64_C(448),
-                        ___CAST(int64_t, ___INT(___atomic_word_load(ct_p, 0))),
-                        INT64_C(448)))
-                    ___atomic_word_store(ct_p, ___FIX(448), 0);
-                  t0 = 448;
-                } else {
-                  if (ract == 1u &&
-                      ___conc_lfq_ct_monotone_advance_needed(
-                        ___CAST(int64_t, ___INT(___atomic_word_load(ct_p, 0))),
-                        ___CAST(int64_t, t_live),
-                        INT64_C(448)))
-                    ___atomic_word_store(ct_p, ___FIX(t_live), 0);
-                  t0 = t_live;
+                if (ract != 0u) {
+                  int64_t store_ct = ___conc_lfq_ct_refresh_store_val(
+                    ___CAST(int64_t, ___INT(___atomic_word_load(ct_p, 0))),
+                    ___CAST(int64_t, t_live),
+                    ract,
+                    INT64_C(448));
+                  if (store_ct >= INT64_C(0))
+                    ___atomic_word_store(ct_p, ___FIX(___CAST(___WORD, store_ct)), 0);
                 }
+                t0 = (ract == 2u) ? 448 : t_live;
               }
               if (h0 >= t0) {
                 out = ___UNB2;
@@ -1062,21 +1062,21 @@ static ___CONC_NOINLINE int conc_still_vec_slot_wb_already_dirty
                           ___CAST(int64_t, t0),
                           ___CAST(int64_t, h0),
                           ___CAST(int64_t, t_live),
-                          INT64_C(8),
+                          INT64_C(4),
                           INT64_C(448));
+                        if (ract != 0u) {
+                          int64_t store_ct = ___conc_lfq_ct_refresh_store_val(
+                            ___CAST(int64_t, ___INT(___atomic_word_load(ct_p, 0))),
+                            ___CAST(int64_t, t_live),
+                            ract,
+                            INT64_C(448));
+                          if (store_ct >= INT64_C(0))
+                            ___atomic_word_store(ct_p, ___FIX(___CAST(___WORD, store_ct)), 0);
+                        }
                         if (ract == 2u) {
-                          if (___conc_lfq_ct_monotone_advance_needed(
-                                ___CAST(int64_t, ___INT(___atomic_word_load(ct_p, 0))),
-                                INT64_C(448), INT64_C(448)))
-                            ___atomic_word_store(ct_p, ___FIX(448), 0);
                           t0 = 448;
                           ct_st = 1u;
                         } else {
-                          if (ract == 1u &&
-                              ___conc_lfq_ct_monotone_advance_needed(
-                                ___CAST(int64_t, ___INT(___atomic_word_load(ct_p, 0))),
-                                ___CAST(int64_t, t_live), INT64_C(448)))
-                            ___atomic_word_store(ct_p, ___FIX(t_live), 0);
                           t0 = t_live;
                         }
                       }
@@ -1158,12 +1158,22 @@ static ___CONC_NOINLINE int conc_still_vec_slot_wb_already_dirty
                         }
                         {
                           ___WORD t_now = ___INT(___atomic_word_load(tt_p, 1));
-                          if (ct_st == 0u && h < 447 && t_now >= t0 + 16 && (t_now - h - 1) >= 16) {
-                            ___WORD t_clamped = (t_now >= 448) ? 448 : t_now;
-                            if (___conc_lfq_ct_monotone_advance_needed(
-                                  ___CAST(int64_t, ___INT(___atomic_word_load(ct_p, 0))),
-                                  ___CAST(int64_t, t_clamped), INT64_C(448)))
-                              ___atomic_word_store(ct_p, ___FIX(t_clamped), 0);
+                          if (ct_st == 0u && h < 447) {
+                            unsigned int ract2 = ___conc_lfq_ct_refresh_needed(
+                              ___CAST(int64_t, t0),
+                              ___CAST(int64_t, h + 1),
+                              ___CAST(int64_t, t_now),
+                              INT64_C(4),
+                              INT64_C(448));
+                            if (ract2 != 0u) {
+                              int64_t store_ct2 = ___conc_lfq_ct_refresh_store_val(
+                                ___CAST(int64_t, ___INT(___atomic_word_load(ct_p, 0))),
+                                ___CAST(int64_t, t_now),
+                                ract2,
+                                INT64_C(448));
+                              if (store_ct2 >= INT64_C(0))
+                                ___atomic_word_store(ct_p, ___FIX(___CAST(___WORD, store_ct2)), 0);
+                            }
                           }
                           if (h + 1 >= t_now && ___gc_atomic_slot_load(&svec[32], 1) == ___FAL) {
                             ___RESULT = ___UNB2;
@@ -1185,7 +1195,7 @@ static ___CONC_NOINLINE int conc_still_vec_slot_wb_already_dirty
   (let ((r (%lfq-deq-slow! hc)))
     (if (%imm-sentinel-empty? r %lfq-empty)
         (macro-lf-queue-empty-ret q)
-        (##values #t r))))
+        (or (%try-values-ok r) (%values-ok r)))))
 
 (define (%lfq-deq-slow-entry! q)
   (if (macro-lf-queue-fast? q)
@@ -1560,11 +1570,12 @@ static ___CONC_NOINLINE int conc_still_vec_slot_wb_already_dirty
               ___ps->mem.cas_backoff_streak_ > 1u)
             ___ps->mem.cas_backoff_streak_ >>= 1;
           res = val;
-        } else if (___conc_ws_steal_retry_depth_ok(
+        } else if (___conc_ws_steal_retry_depth_tiered(
                      ___CAST(int64_t, ___INT(prev_t)),
                      ___CAST(int64_t, ___INT(t_raw)),
                      ___CAST(int64_t, ___INT(b_raw)),
-                     INT64_C(2))) {
+                     INT64_C(2),
+                     INT64_C(-1)) != 0u) {
           res = ___DELETED;
         }
       }
@@ -1580,34 +1591,39 @@ static ___CONC_NOINLINE int conc_still_vec_slot_wb_already_dirty
             (if (##fx= prev t) val ,empty-sent))
           ,empty-sent))))
 
-;; Outlined cold Chase-Lev single-peer retry hosts keeping try-steal!/try-steal-or!
-;; pure zero-call leaves.
+;; Inline macro expands `ws_steal_retry_slow` call directly inside outlined
+;; `%ws-steal-retry-ok!` / `%ws-steal-retry-or!`, eliminating an extra non-tail
+;; Scheme continuation frame on every steal retry while keeping `try-steal!`
+;; and `try-steal-or!` pure zero-call leaves.
+(##define-macro (%ws-steal-retry-raw-inline! dq)
+  `(macro-if-c-compiled
+    (##c-code
+     "___WORD *dqb = ___BODY_AS(___ARG1, ___tSTRUCTURE);
+      ___WORD mask = ___INT(dqb[1]);
+      ___WORD *svec = ___BODY_AS(dqb[3], ___tVECTOR);
+      ___WORD *tvec = ___BODY_AS(dqb[4], ___tVECTOR);
+      ___WORD *bvec = ___BODY_AS(dqb[5], ___tVECTOR);
+      ___VOLATILE ___WORD *tp = ___CAST(___VOLATILE ___WORD*, &tvec[0]);
+      ___VOLATILE ___WORD *bp = ___CAST(___VOLATILE ___WORD*, &bvec[0]);
+      ___RESULT = ws_steal_retry_slow(___ps, svec, mask, tp, bp);"
+     ,dq)
+    %ws-empty))
+
 (declare (not inline))
 (define (%ws-steal-retry-raw! dq)
   (declare (not interrupts-enabled))
-  (macro-if-c-compiled
-   (##c-code
-    "___WORD *dqb = ___BODY_AS(___ARG1, ___tSTRUCTURE);
-     ___WORD mask = ___INT(dqb[1]);
-     ___WORD *svec = ___BODY_AS(dqb[3], ___tVECTOR);
-     ___WORD *tvec = ___BODY_AS(dqb[4], ___tVECTOR);
-     ___WORD *bvec = ___BODY_AS(dqb[5], ___tVECTOR);
-     ___VOLATILE ___WORD *tp = ___CAST(___VOLATILE ___WORD*, &tvec[0]);
-     ___VOLATILE ___WORD *bp = ___CAST(___VOLATILE ___WORD*, &bvec[0]);
-     ___RESULT = ws_steal_retry_slow(___ps, svec, mask, tp, bp);"
-    dq)
-   %ws-empty))
+  (%ws-steal-retry-raw-inline! dq))
 
 (define (%ws-steal-retry-ok! dq)
   (declare (not interrupts-enabled))
-  (let ((r (%ws-steal-retry-raw! dq)))
+  (let ((r (%ws-steal-retry-raw-inline! dq)))
     (if (%imm-sentinel-empty? r %ws-empty)
         (macro-ws-deque-empty-ret dq)
         (or (%try-values-ok r) (%values-ok r)))))
 
 (define (%ws-steal-retry-or! dq default)
   (declare (not interrupts-enabled))
-  (let ((r (%ws-steal-retry-raw! dq)))
+  (let ((r (%ws-steal-retry-raw-inline! dq)))
     (if (%imm-sentinel-empty? r %ws-empty)
         default
         r)))

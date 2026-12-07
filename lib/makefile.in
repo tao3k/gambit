@@ -201,6 +201,9 @@ KERNEL_SOURCES = _kernel/c-decls.scm \
   _kernel/symbols-foreign-env/foreign-release-and-stats.scm \
   _kernel/symbols-foreign-env/times-env-and-command-line.scm \
   _kernel/io-primitives.scm \
+  _kernel/io-primitives/device-stream-ops.scm \
+  _kernel/io-primitives/device-udp-and-net.scm \
+  _kernel/io-primitives/port-codec-and-file.scm \
   _kernel/runtime-structures.scm \
   _kernel/runtime-structures/exit-and-type-root.scm \
   _kernel/runtime-structures/type-accessors-and-main.scm \
@@ -282,12 +285,18 @@ IO_SOURCES = _io/exceptions-env.scm \
   _io/reader/six-lexer-and-entry.scm \
   _io/reader/readtable-setup.scm
 EVAL_SOURCES = _eval/code-source.scm \
+  _eval/code-source/exceptions-and-code.scm \
+  _eval/code-source/source-objects.scm \
+  _eval/code-source/desourcify-and-locat.scm \
   _eval/cte.scm \
   _eval/cte/constructors-and-macro-tables.scm \
   _eval/cte/relink-add-and-clone.scm \
   _eval/cte/lookup-and-tail-call.scm \
   _eval/utilities.scm \
   _eval/context-top.scm \
+  _eval/context-top/scope-and-ctx.scm \
+  _eval/context-top/module-and-top.scm \
+  _eval/context-top/namespace-and-expr.scm \
   _eval/comp-aux.scm \
   _eval/comp-aux/cte-and-extract-params.scm \
   _eval/comp-aux/body-and-case-dispatch.scm \
@@ -316,7 +325,13 @@ REPL_SOURCES = _repl/decompile.scm \
   _repl/commands/source-highlight-and-frames.scm \
   _repl/commands/env-display-and-stepping.scm \
   _repl/trace-step.scm \
+  _repl/trace-step/entry-hooks.scm \
+  _repl/trace-step/step-and-trace.scm \
+  _repl/trace-step/handlers-and-settings.scm \
   _repl/channels.scm \
+  _repl/channels/thread-repl-channels.scm \
+  _repl/channels/channel-dispatch.scm \
+  _repl/channels/channel-ports.scm \
   _repl/loop-core.scm \
   _repl/loop-core/repl-state-and-commands.scm \
   _repl/loop-core/repl-dispatch-and-eval.scm \
@@ -335,10 +350,16 @@ SYSTEM_SOURCES = _system/types-quasiquote.scm \
   _system/deserialize.scm
 NONSTD_SOURCES = _nonstd/exceptions-and-checks.scm \
   _nonstd/syntax-and-errors.scm \
+  _nonstd/syntax-and-errors/templates-and-errors.scm \
+  _nonstd/syntax-and-errors/parameterize-build.scm \
+  _nonstd/syntax-and-errors/cond-expand-build.scm \
   _nonstd/control-and-macros.scm \
   _nonstd/records-and-types.scm \
   _nonstd/runtime-utilities.scm \
   _nonstd/file-and-os-info.scm \
+  _nonstd/file-and-os-info/file-info-core.scm \
+  _nonstd/file-and-os-info/file-info-accessors.scm \
+  _nonstd/file-and-os-info/user-and-group-info.scm \
   _nonstd/pathnames.scm \
   _nonstd/pathnames/uri-and-expand-entry.scm \
   _nonstd/pathnames/default-path-expand.scm \
