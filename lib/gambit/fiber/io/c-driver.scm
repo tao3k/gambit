@@ -610,7 +610,7 @@ static int fiber_io_reactor_acquire_or_poll(fiber_io_reactor_t *r, int wid,
     uint32_t expected = 0u;
     if (!__atomic_compare_exchange_n(&sh->driver_locked, &expected, 1u, 0, __ATOMIC_SEQ_CST, __ATOMIC_RELAXED)) continue;
     __atomic_store_n(&sh->cover_waking, 0u, __ATOMIC_RELEASE);
-    int rounds = allow_spin ? 3 : 1;
+    int rounds = allow_spin ? 2 : 1;
     for (int rp = 0; rp < rounds; rp++) {
       if (rp > 0) {
         if (__atomic_load_n(&r->stop, __ATOMIC_ACQUIRE) != 0 ||
@@ -618,7 +618,9 @@ static int fiber_io_reactor_acquire_or_poll(fiber_io_reactor_t *r, int wid,
             (cd_p && ___INT(___atomic_word_load(cd_p, 0)) != 0) ||
             (r->parker && wid >= 0 && wid < FIBER_MAX_DIRECT_WORKERS &&
              __atomic_load_n(&r->parker->workers[wid].inbox_count, __ATOMIC_RELAXED) > 0)) {
-          __atomic_store_n(&sh->driver_locked, 0u, __ATOMIC_SEQ_CST); return 0;
+          __atomic_store_n(&sh->driver_locked, 0u, __ATOMIC_SEQ_CST);
+          fiber_io_ensure_shard_covered(r, sh);
+          return 0;
         }
 #if defined(__aarch64__)
         for (int p = 0; p < (rp << 4); p++) __asm__ __volatile__(\"yield\");

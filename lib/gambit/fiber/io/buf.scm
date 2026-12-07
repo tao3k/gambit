@@ -463,15 +463,16 @@
                      (hc (%fbr-hc br))
                      (park-closed (if hc hc fdc))
                      (deadline (if timeout-secs (%timer-deadline-us timeout-secs) #f))
-                     (ctx0 (%current-wctx))
                      (ior0 (%sched-io sched)))
-                (let lp ((cur-ctx ctx0) (pvec (if ior0 (%ior-ptr-vec ior0) #f)))
+                (let lp ((ior ior0))
                   (let ((rc (macro-if-c-compiled
                              (##c-code
                               "___WORD *___br = ___BODY_AS(___ARG1, ___tSTRUCTURE);
-                               fiber_io_reactor_t *___r = (___ARG2 != ___FAL)
-                                 ? (fiber_io_reactor_t *)(uintptr_t)(___CAST(___U64*, ___BODY_AS(___ARG2, ___tU64VECTOR)))[0]
-                                 : NULL;
+                               fiber_io_reactor_t *___r = NULL;
+                               if (___ARG2 != ___FAL) {
+                                 ___SCMOBJ ___pv = ___BODY_AS(___ARG2, ___tSTRUCTURE)[1];
+                                 ___r = (fiber_io_reactor_t *)(uintptr_t)(___CAST(___U64*, ___BODY_AS(___pv, ___tU64VECTOR)))[0];
+                               }
                                int ___pos = (int)___INT(___br[3]);
                                int ___end = (int)___INT(___br[4]);
                                int ___seen = -1;
@@ -480,33 +481,27 @@
                                  ___r, (int)___INT(___br[6]),
                                  ___CAST(uint8_t*, ___BODY_AS(___br[2], ___tU8VECTOR)),
                                  &___pos, &___end, (int)___INT(___br[5]),
-                                 (___ARG4 != ___FAL) ? (int)___INT(___ARG4) : 0, &___seen,
+                                 (___ARG3 != ___FAL) ? (int)___INT(___ARG3) : 0, &___seen,
                                  ___CAST(___VOLATILE ___WORD*, ___BODY_AS(___br[8], ___tVECTOR)),
                                  (___hc != ___FAL) ? ___CAST(___VOLATILE ___WORD*, ___BODY_AS(___hc, ___tVECTOR)) : NULL);
                                ___br[3] = ___FIX(___pos);
                                ___br[4] = ___FIX(___end);
-                               if (___rc == -1) {
-                                 ___WORD *___cf = ___BODY_AS(___ARG3, ___tSTRUCTURE);
-                                 if (___EXPECT_FALSE(___ps->mem.satb_active_ != 0)) {
-                                   ___GC_WRITE_BARRIER(___ps, ___ARG3, &___cf[16], ___FIX(___seen));
-                                 }
-                                 ___WORD_STORE_RELAXED(&___cf[16], ___FIX(___seen));
-                               }
-                               ___RESULT = ___FIX(___rc);"
-                              br pvec cur-ctx max-bytes)
+                               if (___rc == -1 && ___seen >= -1 && ___seen < 100000000) {
+                                 ___RESULT = ___FIX(-1000000 - (___seen + 1));
+                               } else {
+                                 ___RESULT = ___FIX(___rc);
+                               }"
+                              br ior max-bytes)
                              -3)))
                     (cond
                       ((fx>= rc 0)
                        (%fbr-line-slice->string (%fbr-buf br)
                                                 (fxarithmetic-shift-right rc 24)
                                                 (fxand rc #xffffff)))
-                      ((fx= rc -1)
-                       (let ((seen-gen (%wctx-picked-n cur-ctx)))
-                         (%wctx-picked-n-set! cur-ctx #f)
+                      ((or (fx<= rc -1000000) (fx= rc -1))
+                       (let ((seen-gen (if (fx<= rc -1000000) (fx- (fx- -1000000 rc) 1) -1)))
                          (if (%io-wait-fd-edge! sched fd #f seen-gen deadline park-closed)
-                             (let* ((nctx (%current-wctx))
-                                    (npvec (if pvec pvec (let ((i2 (%sched-io sched))) (if i2 (%ior-ptr-vec i2) #f)))))
-                               (lp nctx npvec))
+                             (lp (if ior ior (%sched-io sched)))
                              (if (%io-raw-closed? fdc hc)
                                  (let ((cur-end (%fbr-end br)))
                                    (if (fx= cur-end 0)
@@ -524,7 +519,7 @@
                                (%fbr-pos-set! br 0)
                                (%fbr-end-set! br 0)
                                out))))
-                      ((fx= rc -5) (lp cur-ctx pvec))
+                      ((fx= rc -5) (lp ior))
                       ((fx= rc -4)
                        (error "fiber-buf-read-line!: line exceeded max-bytes limit" max-bytes))
                       ((fx= rc -3)
@@ -614,22 +609,27 @@
           (if (and (not timeout-secs) fd)
               (let ((fdc (%fbw-fdc bw))
                     (hc (%fbw-hc bw)))
-                (if (%io-raw-closed? fdc hc)
-                    (error "fiber-buf-flush!: stream is closed" bw))
                 (let* ((buf (%fbw-buf bw))
                        (first (macro-if-c-compiled
                                (##c-code
-                                "const ___U8 *___buf = ___CAST(const ___U8*, ___BODY_AS(___ARG2, ___tU8VECTOR));
-                                 ssize_t ___n = fiber_io_write_raw_nb(___INT(___ARG1), ___buf, (size_t)___INT(___ARG3));
-                                 if (___n >= 0) ___RESULT = ___FIX((int)___n);
-                                 else if (errno == EAGAIN || errno == EWOULDBLOCK) ___RESULT = ___FIX(-1);
-                                 else ___RESULT = ___FIX(-2 - errno);"
-                                fd buf len)
-                               (%io-c-fd-write-nb fd buf 0 len))))
+                                "if (___INT(___atomic_word_load(___CAST(___VOLATILE ___WORD*, ___BODY_AS(___ARG4, ___tVECTOR)), 1)) != 0 ||
+                                     (___ARG5 != ___FAL && ___INT(___atomic_word_load(___CAST(___VOLATILE ___WORD*, ___BODY_AS(___ARG5, ___tVECTOR)), 1)) != 0)) {
+                                   ___RESULT = ___FIX(-1000000);
+                                 } else {
+                                   const ___U8 *___buf = ___CAST(const ___U8*, ___BODY_AS(___ARG2, ___tU8VECTOR));
+                                   ssize_t ___n = fiber_io_write_raw_nb(___INT(___ARG1), ___buf, (size_t)___INT(___ARG3));
+                                   if (___n >= 0) ___RESULT = ___FIX((int)___n);
+                                   else if (errno == EAGAIN || errno == EWOULDBLOCK) ___RESULT = ___FIX(-1);
+                                   else ___RESULT = ___FIX(-2 - errno);
+                                 }"
+                                fd buf len fdc hc)
+                               (if (%io-raw-closed? fdc hc) -1000000 (%io-c-fd-write-nb fd buf 0 len)))))
                   (cond
                     ((fx= first len)
                      (%fbw-len-set! bw 0)
                      len)
+                    ((fx= first -1000000)
+                     (error "fiber-buf-flush!: stream is closed" bw))
                     ((fx= first 0)
                      (error "fiber-buf-flush!: short zero write" bw))
                     ((fx< first -1)
@@ -737,58 +737,54 @@
       (error "fiber-buf-write-string!: expected fiber-buf-writer" bw))
   (if (not (string? str))
       (error "fiber-buf-write-string!: expected string" str))
-  (let ((slen (string-length str)))
-    (if (fx= slen 0)
-        0
-        (let ((len (%fbw-len bw))
-              (cap (%fbw-cap bw)))
-          (if (fx<= slen (fx- cap len))
-              (if (fx= slen 1)
-                  (let ((code (char->integer (string-ref str 0))))
-                    (if (fx< code 128)
-                        (begin
-                          (u8vector-set! (%fbw-buf bw) len code)
-                          (%fbw-len-set! bw (fx+ len 1))
-                          1)
-                        (let ((u8 (string->utf8 str)))
-                          (fiber-buf-write! bw u8 0 (u8vector-length u8) timeout-secs timeout-val))))
-                  (if (macro-if-c-compiled
-                       (##c-code
-                        "___U8 *___d = ___CAST(___U8*, ___BODY_AS(___ARG1, ___tU8VECTOR)) + ___INT(___ARG2);
-                         int ___n = ___INT(___STRINGLENGTH(___ARG3));
-                         int ___ok = 1;
-                         int ___i = 0;
+  (let ((rc (macro-if-c-compiled
+             (##c-code
+              "___WORD *___bw = ___BODY_AS(___ARG1, ___tSTRUCTURE);
+               int ___n = (int)___INT(___STRINGLENGTH(___ARG2));
+               int ___len = (int)___INT(___bw[3]);
+               int ___cap = (int)___INT(___bw[4]);
+               if (___n == 0) {
+                 ___RESULT = ___FIX(0);
+               } else if (___n > ___cap - ___len) {
+                 ___RESULT = ___FIX(-1);
+               } else {
+                 ___U8 *___d = ___CAST(___U8*, ___BODY_AS(___bw[2], ___tU8VECTOR)) + ___len;
+                 int ___ok = 1, ___i = 0;
 #if ___CS == 4
-                         const ___UCS_4 *___src = ___CAST(const ___UCS_4*, ___BODY_AS(___ARG3, ___tSTRING));
-                         for (; ___i + 4 <= ___n; ___i += 4) {
-                           ___UCS_4 ___c0 = ___src[___i], ___c1 = ___src[___i + 1], ___c2 = ___src[___i + 2], ___c3 = ___src[___i + 3];
-                           if (___EXPECT_FALSE((___c0 | ___c1 | ___c2 | ___c3) >= 128)) { ___ok = 0; break; }
-                           ___d[___i] = (___U8)___c0; ___d[___i + 1] = (___U8)___c1; ___d[___i + 2] = (___U8)___c2; ___d[___i + 3] = (___U8)___c3;
-                         }
-                         if (___ok) {
-                           for (; ___i < ___n; ___i++) {
-                             ___UCS_4 ___ch = ___src[___i];
-                             if (___EXPECT_FALSE(___ch >= 128)) { ___ok = 0; break; }
-                             ___d[___i] = (___U8)___ch;
-                           }
-                         }
+                 const ___UCS_4 *___src = ___CAST(const ___UCS_4*, ___BODY_AS(___ARG2, ___tSTRING));
+                 for (; ___i + 4 <= ___n; ___i += 4) {
+                   ___UCS_4 ___c0 = ___src[___i], ___c1 = ___src[___i + 1], ___c2 = ___src[___i + 2], ___c3 = ___src[___i + 3];
+                   if (___EXPECT_FALSE((___c0 | ___c1 | ___c2 | ___c3) >= 128)) { ___ok = 0; break; }
+                   ___d[___i] = (___U8)___c0; ___d[___i + 1] = (___U8)___c1; ___d[___i + 2] = (___U8)___c2; ___d[___i + 3] = (___U8)___c3;
+                 }
+                 if (___ok) for (; ___i < ___n; ___i++) {
+                   ___UCS_4 ___ch = ___src[___i];
+                   if (___EXPECT_FALSE(___ch >= 128)) { ___ok = 0; break; }
+                   ___d[___i] = (___U8)___ch;
+                 }
 #else
-                         for (; ___i < ___n; ___i++) {
-                           int ___ch = (int)___ORD(___STRINGREF(___ARG3, ___FIX(___i)));
-                           if (___EXPECT_FALSE(___ch >= 128)) { ___ok = 0; break; }
-                           ___d[___i] = (___U8)___ch;
-                         }
+                 for (; ___i < ___n; ___i++) {
+                   int ___ch = (int)___ORD(___STRINGREF(___ARG2, ___FIX(___i)));
+                   if (___EXPECT_FALSE(___ch >= 128)) { ___ok = 0; break; }
+                   ___d[___i] = (___U8)___ch;
+                 }
 #endif
-                         ___RESULT = ___ok ? ___TRU : ___FAL;"
-                        (%fbw-buf bw) len str)
-                       (%io-c-string-ascii-into-u8! (%fbw-buf bw) len str))
-                      (begin
-                        (%fbw-len-set! bw (fx+ len slen))
-                        slen)
-                      (let ((u8 (string->utf8 str)))
-                        (fiber-buf-write! bw u8 0 (u8vector-length u8) timeout-secs timeout-val))))
-              (let ((u8 (string->utf8 str)))
-                (fiber-buf-write! bw u8 0 (u8vector-length u8) timeout-secs timeout-val)))))))
+                 if (___ok) { ___bw[3] = ___FIX(___len + ___n); ___RESULT = ___FIX(___n); }
+                 else { ___RESULT = ___FIX(-1); }
+               }"
+              bw str)
+             (let ((slen (string-length str))
+                   (len (%fbw-len bw)))
+               (if (fx= slen 0)
+                   0
+                   (if (and (fx<= slen (fx- (%fbw-cap bw) len))
+                            (%io-c-string-ascii-into-u8! (%fbw-buf bw) len str))
+                       (begin (%fbw-len-set! bw (fx+ len slen)) slen)
+                       -1))))))
+    (if (fx>= rc 0)
+        rc
+        (let ((u8 (string->utf8 str)))
+          (fiber-buf-write! bw u8 0 (u8vector-length u8) timeout-secs timeout-val)))))
 
 (define (with-fiber-buf-writer stream proc #!optional (cap 8192))
   (if (not (procedure? proc))
