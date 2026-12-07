@@ -70,7 +70,7 @@
                           ssize_t ___n;
                           do { ___n = read(___fd, ___buf, ___len); } while (___n < 0 && errno == EINTR);
                           if (___n > 0) {
-                            if (___st && ___seen >= 0) fiber_io_st_consume_read(___st, ___seen, ___n);
+                            if (___st && ___seen >= 0) fiber_io_st_consume_read(___st, ___seen, ___n, ___len);
                             ___RESULT = ___FIX((int)___n);
                           } else if (___n == 0) {
                             ___RESULT = ___FIX(0);
@@ -120,7 +120,7 @@
                                         ssize_t ___n;
                                         do { ___n = read(___fd, ___buf, ___len); } while (___n < 0 && errno == EINTR);
                                         if (___n > 0) {
-                                          if (___st && ___seen >= 0) fiber_io_st_consume_read(___st, ___seen, ___n);
+                                          if (___st && ___seen >= 0) fiber_io_st_consume_read(___st, ___seen, ___n, ___len);
                                           ___RESULT = ___FIX((int)___n);
                                         } else if (___n == 0) {
                                           ___RESULT = ___FIX(0);
@@ -260,7 +260,7 @@
                                   ssize_t ___n;
                                   do { ___n = read(___fd, ___base + ___pos, (size_t)(___end - ___pos)); } while (___n < 0 && errno == EINTR);
                                   if (___n > 0) {
-                                    if (___st && ___seen >= 0) fiber_io_st_consume_read(___st, ___seen, ___n);
+                                    if (___st && ___seen >= 0) fiber_io_st_consume_read(___st, ___seen, ___n, (size_t)(___end - ___pos));
                                     ___pos += (int)___n;
                                   }
                                   else if (___n == 0) { ___rc = -1; break; }

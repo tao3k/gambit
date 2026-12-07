@@ -224,7 +224,7 @@
          ___n = read(___fd, ___rx, 4096);
        } while (___n < 0 && errno == EINTR);
        if (___n > 0) {
-         if (___st && ___seen >= 0) fiber_io_st_consume_read(___st, ___seen, ___n);
+         if (___st && ___seen >= 0) fiber_io_st_consume_read(___st, ___seen, ___n, 4096u);
          ___rc = (((___WORD)___idx) << 20) | (___WORD)___n;
          break;
        } else if (___n == 0) {

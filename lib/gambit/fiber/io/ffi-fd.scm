@@ -332,7 +332,7 @@
          ___n = read(___fd, ___buf, ___len);
        } while (___n < 0 && errno == EINTR);
        if (___n > 0) {
-         if (___st && ___seen >= 0) fiber_io_st_consume_read(___st, ___seen, ___n);
+         if (___st && ___seen >= 0) fiber_io_st_consume_read(___st, ___seen, ___n, ___len);
          ___RESULT = ___FIX((int)___n);
        } else if (___n == 0) {
          ___RESULT = ___FIX(0);
@@ -426,7 +426,7 @@
            ___n = read(___fd, ___base + ___pos, (size_t)(___end - ___pos));
          } while (___n < 0 && errno == EINTR);
          if (___n > 0) {
-           if (___st && ___seen >= 0) fiber_io_st_consume_read(___st, ___seen, ___n);
+           if (___st && ___seen >= 0) fiber_io_st_consume_read(___st, ___seen, ___n, (size_t)(___end - ___pos));
            ___pos += (int)___n;
            ___tot += (int)___n;
          } else if (___n == 0) {
@@ -579,7 +579,7 @@
           ___rn = read(___sfd, ___buf, (size_t)___cap);
         } while (___rn < 0 && errno == EINTR);
         if (___rn > 0) {
-          if (___sst && ___seen >= 0) fiber_io_st_consume_read(___sst, ___seen, ___rn);
+          if (___sst && ___seen >= 0) fiber_io_st_consume_read(___sst, ___seen, ___rn, (size_t)___cap);
           ___rpos = 0;
           ___rlen = (int)___rn;
         } else if (___rn == 0) {
@@ -805,7 +805,7 @@ static int fiber_io_bidir_step_c(fiber_io_reactor_t *r, int fda, int fdb,
           ssize_t rn;
           do { rn = read(fda, buf_ab, (size_t)cap); } while (rn < 0 && errno == EINTR);
           if (rn > 0) {
-            if (sta && s >= 0) fiber_io_st_consume_read(sta, s, rn);
+            if (sta && s >= 0) fiber_io_st_consume_read(sta, s, rn, (size_t)cap);
             ab_rpos = 0; ab_rlen = (int)rn; progress = 1;
           } else if (rn == 0) {
             ab_done = 1; rc = 2; goto out;
@@ -845,7 +845,7 @@ static int fiber_io_bidir_step_c(fiber_io_reactor_t *r, int fda, int fdb,
           ssize_t rn;
           do { rn = read(fdb, buf_ba, (size_t)cap); } while (rn < 0 && errno == EINTR);
           if (rn > 0) {
-            if (stb && s >= 0) fiber_io_st_consume_read(stb, s, rn);
+            if (stb && s >= 0) fiber_io_st_consume_read(stb, s, rn, (size_t)cap);
             ba_rpos = 0; ba_rlen = (int)rn; progress = 1;
           } else if (rn == 0) {
             ba_done = 1; rc = 3; goto out;

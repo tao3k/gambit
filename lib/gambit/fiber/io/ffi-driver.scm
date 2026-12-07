@@ -104,17 +104,30 @@
   (macro-if-c-compiled
    (##c-code
     "fiber_io_reactor_t *___r = (fiber_io_reactor_t *)(uintptr_t)(___CAST(___U64*, ___BODY_AS(___ARG1, ___tU64VECTOR)))[0];
-     if (!___r) {
-       ___RESULT = ___FAL;
-     } else {
+     ___SCMOBJ ___free = ___FAL;
+     if (___r) {
        int ___ns = ___r->num_shards;
-       int ___si = (___ns <= 1) ? 0 : (int)((unsigned int)___INT(___ARG2) % (unsigned int)___ns);
-       ___RESULT = (__atomic_load_n(&___r->shards[___si].armed_count, __ATOMIC_RELAXED) > 0 &&
-                    __atomic_load_n(&___r->shards[___si].driver_sleeping, __ATOMIC_RELAXED) == 0u &&
-                    __atomic_load_n(&___r->shards[___si].nowait_locked, __ATOMIC_RELAXED) == 0u) ? ___TRU : ___FAL;
-     }"
+       for (int ___si = 0; ___si < ___ns; ___si++) {
+         if (__atomic_load_n(&___r->shards[___si].armed_count, __ATOMIC_RELAXED) > 0 &&
+             __atomic_load_n(&___r->shards[___si].driver_locked, __ATOMIC_RELAXED) == 0u &&
+             __atomic_load_n(&___r->shards[___si].nowait_locked, __ATOMIC_RELAXED) == 0u) {
+           ___free = ___TRU;
+           break;
+         }
+       }
+     }
+     ___RESULT = ___free;"
     ptr-vec wid)
    #f))
+
+(define (%io-c-ensure-covered! ptr-vec)
+  (macro-if-c-compiled
+   (##c-code
+    "fiber_io_reactor_t *___r = (fiber_io_reactor_t *)(uintptr_t)(___CAST(___U64*, ___BODY_AS(___ARG1, ___tU64VECTOR)))[0];
+     fiber_io_ensure_all_shards_covered(___r);
+     ___RESULT = ___VOID;"
+    ptr-vec)
+   #!void))
 
 ;; Returns 0 if no shard has armed FDs, 1 if every armed shard already has an
 ;; active driver, or 2 if at least one armed shard has no active driver.
@@ -492,7 +505,7 @@ static ___WORD fiber_fbr_read_line_fast(fiber_io_reactor_t *r, int fd,
       n = read(fd, buf + end, (size_t)(cap - end));
     } while (n < 0 && errno == EINTR);
     if (n > 0) {
-      if (st && seen >= 0) fiber_io_st_consume_read(st, seen, n);
+      if (st && seen >= 0) fiber_io_st_consume_read(st, seen, n, (size_t)(cap - end));
       int sfrom = end;
       end += (int)n;
       *end_io = end;

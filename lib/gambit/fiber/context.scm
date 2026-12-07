@@ -638,17 +638,16 @@ static inline int fiber_tick_needs_sched(___WORD *ctx_f, ___WORD *sch_f,
       uint64_t mdl = __atomic_load_n(&pp->timer_state, __ATOMIC_RELAXED) & FIBER_TIMER_DL_MASK;
       if (mdl != 0ULL && mdl <= fiber_monotonic_us()) return 1;
     }
-    if ((ticks & 63) == 63 && sch_f[18] != ___FAL) {
+    if ((ticks & 31) == 31 && sch_f[18] != ___FAL) {
       if (!pp) return 1;
       int ns = __atomic_load_n(&pp->io_num_shards, __ATOMIC_ACQUIRE);
-      if (ns > 0) {
-        int si = (ns <= 1) ? 0 : (int)((unsigned int)___INT(ctx_f[2]) % (unsigned int)ns);
+      for (int si = 0; si < ns; si++) {
         int *ap = pp->io_armed_arr[si];
-        uint32_t *sp = pp->io_sleeping_arr[si];
+        uint32_t *dp = pp->io_driver_locked_arr[si];
         uint32_t *np = pp->io_nowait_arr[si];
-        if (ap && sp && np &&
+        if (ap && dp && np &&
             __atomic_load_n(ap, __ATOMIC_RELAXED) > 0 &&
-            __atomic_load_n(sp, __ATOMIC_RELAXED) == 0u &&
+            __atomic_load_n(dp, __ATOMIC_RELAXED) == 0u &&
             __atomic_load_n(np, __ATOMIC_RELAXED) == 0u) {
           return 1;
         }

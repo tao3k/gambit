@@ -20,6 +20,7 @@
   %io-c-driver-free?
   %io-c-io-status
   %io-c-uncovered-count
+  %io-c-ensure-covered!
   %io-c-try-acquire-driver!
   %io-c-acquire-or-poll-driver!
   %io-c-abort-driver!
