@@ -491,7 +491,7 @@ static inline int fiber_io_harvest_once(fiber_io_reactor_t *r, fiber_io_shard_t 
           }
           int had = fiber_io_st_bump_and_clear_read(st, avail, 0);
           if (had) cleared_w++;
-          m = had ? 1 : 0;
+          m = had ? ((avail != FIBER_IO_AVAIL_UNKNOWN && avail >= 4096u) ? 5 : 1) : 0;
         }
       } else if (st) {
         int had = fiber_io_st_bump_and_clear_write(st, 0);

@@ -698,8 +698,8 @@
            ___atomic_word_store(___tail_p, ___FIX(___t + 1), 2);
            {
              ___WORD ___qlen = ___t - ___h + 1;
-             int ___batch_wake = (___qlen == 4 || ___qlen == 8 || ___qlen == 11 || (___qlen >= 16 && (___t & 15) == 0));
-             if (___batch_wake || ___qlen <= 16) {
+             int ___batch_wake = ((___qlen >= 2 && ___qlen <= 16) || (___qlen > 16 && (___t & 15) == 0));
+             if (___batch_wake || ___qlen == 1) {
                ___WORD *___sch_f = ___BODY_AS(___ctx_f[1], ___tSTRUCTURE);
                ___SCMOBJ ___pk = ___sch_f[11];
                if (___pk != ___FAL) {

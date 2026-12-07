@@ -276,9 +276,10 @@ static inline ___WORD fiber_io_dispatch_batch_inline(___processor_state ___ps,
   int ___eff_pc = (___nw < ___pc) ? ___nw : ___pc;
   uint64_t ___pcore_mask = (___eff_pc >= 64) ? ~0ULL : ((1ULL << (unsigned int)___eff_pc) - 1ULL);
   int ___half_p = (___eff_pc > 1) ? ((___eff_pc + 1) >> 1) : 1;
-  int ___has_wr = 0;
-  for (int ___wi = 0; ___wi < ___nev; ___wi++) { if ((___b[___wi + FIBER_IO_EVENT_BATCH] & 2) != 0) { ___has_wr = 1; break; } }
-  int ___target_p = (___has_wr || ___nev >= 4) ? ___eff_pc : ___half_p;
+  int ___has_bulk = 0;
+  for (int ___wi = 0; ___wi < ___nev; ___wi++) { if ((___b[___wi + FIBER_IO_EVENT_BATCH] & 6) != 0) { ___has_bulk = 1; break; } }
+  int ___spread_p = ___has_bulk;
+  int ___target_p = (___has_bulk || ___nev >= 4) ? ___eff_pc : ___half_p;
   int ___active_p = ___eff_pc - __builtin_popcountll((___pm_all | ___io_drv) & ___pcore_mask);
   if (___active_p < 1) ___active_p = 1;
   uint64_t ___routed_mask = 0ULL;
@@ -299,7 +300,7 @@ static inline ___WORD fiber_io_dispatch_batch_inline(___processor_state ___ps,
   int ___slow_n = 0;
   for (int ___i = 0; ___i < ___nev; ___i++) {
     ___WORD ___fd = (___WORD)___b[___i];
-    ___WORD ___mask = (___WORD)___b[___i + FIBER_IO_EVENT_BATCH];
+    ___WORD ___mask = (___WORD)(___b[___i + FIBER_IO_EVENT_BATCH] & 3);
     if (___fd < 0 || (___fd >> 10) >= 1024) {
       ___b[___slow_n] = (___S32)___fd;
       ___b[___slow_n + FIBER_IO_EVENT_BATCH] = (___S32)___mask;
@@ -425,21 +426,16 @@ static inline ___WORD fiber_io_dispatch_batch_inline(___processor_state ___ps,
                          ___own != ___wid && ___own < FIBER_MAX_DIRECT_WORKERS);
         int ___tgt = -1;
         int ___waking_new = 0;
-        /* Elastic demand-driven I/O concurrency:
-         *  1) Awake owner with empty inbox (0 wakes, 0 cross-core stack lock).
-         *  2) While active_p < half_p (4 on 8-P-core): ramp immediately to idle
-         *     owner or idle P-core to saturate the XNU sweet spot without delay.
-         *  3) Above half_p: route only to already-awake owners (inbox < 2); leave
-         *     surplus events on local deque so 5..12 cores wake only on real backlog. */
-        if (___own_ok && (___away_mask & (1ULL << (unsigned int)___own)) == 0ULL &&
-            __atomic_load_n(&___pp->workers[___own].inbox_count, __ATOMIC_RELAXED) == 0) {
+        /* Elastic I/O routing: bulk/high-batch widens onto idle P-cores first;
+         * micro-RPCs preserve awake-owner cache affinity within the half_p sweet spot. */
+        if (___spread_p && ___active_p < ___target_p && ___pm_free != 0ULL) {
+          ___tgt = (___own_ok && (___pm_free & (1ULL << (unsigned int)___own)) != 0ULL) ? ___own : __builtin_ctzll(___pm_free);
+          ___waking_new = 1;
+        } else if (___own_ok && (___away_mask & (1ULL << (unsigned int)___own)) == 0ULL &&
+                   __atomic_load_n(&___pp->workers[___own].inbox_count, __ATOMIC_RELAXED) == 0) {
           ___tgt = ___own;
         } else if (___active_p < ___target_p && ___pm_free != 0ULL) {
-          if (___own_ok && (___pm_free & (1ULL << (unsigned int)___own)) != 0ULL) {
-            ___tgt = ___own;
-          } else {
-            ___tgt = __builtin_ctzll(___pm_free);
-          }
+          ___tgt = (___own_ok && (___pm_free & (1ULL << (unsigned int)___own)) != 0ULL) ? ___own : __builtin_ctzll(___pm_free);
           ___waking_new = 1;
         } else if (___own_ok && (___away_mask & (1ULL << (unsigned int)___own)) == 0ULL &&
                    __atomic_load_n(&___pp->workers[___own].inbox_count, __ATOMIC_RELAXED) < 2) {
@@ -461,15 +457,14 @@ static inline ___WORD fiber_io_dispatch_batch_inline(___processor_state ___ps,
                               ___cown != ___wid && ___cown < FIBER_MAX_DIRECT_WORKERS);
             int ___ctgt = -1;
             int ___cwaking = 0;
-            if (___cown_ok && (___away_mask & (1ULL << (unsigned int)___cown)) == 0ULL &&
-                __atomic_load_n(&___pp->workers[___cown].inbox_count, __ATOMIC_RELAXED) == 0) {
+            if (___spread_p && ___active_p < ___target_p && ___pm_free != 0ULL) {
+              ___ctgt = (___cown_ok && (___pm_free & (1ULL << (unsigned int)___cown)) != 0ULL) ? ___cown : __builtin_ctzll(___pm_free);
+              ___cwaking = 1;
+            } else if (___cown_ok && (___away_mask & (1ULL << (unsigned int)___cown)) == 0ULL &&
+                       __atomic_load_n(&___pp->workers[___cown].inbox_count, __ATOMIC_RELAXED) == 0) {
               ___ctgt = ___cown;
             } else if (___active_p < ___target_p && ___pm_free != 0ULL) {
-              if (___cown_ok && (___pm_free & (1ULL << (unsigned int)___cown)) != 0ULL) {
-                ___ctgt = ___cown;
-              } else {
-                ___ctgt = __builtin_ctzll(___pm_free);
-              }
+              ___ctgt = (___cown_ok && (___pm_free & (1ULL << (unsigned int)___cown)) != 0ULL) ? ___cown : __builtin_ctzll(___pm_free);
               ___cwaking = 1;
             } else if (___cown_ok && (___away_mask & (1ULL << (unsigned int)___cown)) == 0ULL &&
                        __atomic_load_n(&___pp->workers[___cown].inbox_count, __ATOMIC_RELAXED) < 2) {

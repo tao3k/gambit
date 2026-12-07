@@ -36,10 +36,13 @@
                       (begin
                         (%wctx-steal-cursor-set! ctx v)
                         (%sched-release-search! sched)
-                        (if (not (%dq-empty-rlx? vdq))
-                            (if (%sched-io sched)
-                                (%parker-wake-sleeper-only! sched)
-                                (%parker-wake-one! sched)))
+                        (let* ((vrem (%dq-len-rlx vdq)) (orem (%dq-len-rlx (%wctx-dq ctx)))
+                               (rem (if (fx> vrem orem) vrem orem)))
+                          (if (fx> rem 0)
+                              (if (%sched-io sched)
+                                  (%parker-wake-sleeper-only! sched)
+                                  (if (fx>= rem 2) (%parker-wake-n! sched (if (fx> rem 8) 8 rem))
+                                      (%parker-wake-one! sched)))))
                         task)
                       (let ((nxt (fx+ v 1)))
                         (loop (fx+ tried 1)
@@ -107,8 +110,7 @@
                 (if (fx> (%fxatom-load-rlx (%sched-global-pending sched)) 0)
                     (%parker-wake-one! sched))
                 (set! task t)))))
-    ;; 5. Sticky victim-locality FIFO batch work-steal (throttled to max(1, W/2) searchers)
-    ;;    Runs BEFORE in-band kevent(0) so woken thieves grab queued work with 0 I/O syscalls.
+    ;; 5. Sticky victim-locality FIFO batch work-steal (before in-band kevent(0)).
     (if (not task)
         (let ((stolen (%worker-try-steal ctx
                                          sched
@@ -118,8 +120,7 @@
               (begin
                 (%wctx-lifo-streak-set! ctx 0)
                 (set! task stolen)))))
-    ;; 6. Cooperative sharded in-band I/O & local timer poll only after local, global,
-    ;;    and stealable queues are empty (poll-io? = 1 -> home shard fast path; 2 -> all shards).
+    ;; 6. Cooperative sharded in-band I/O & timer poll when queues are empty.
     (if (and (not task) poll-io?)
         (begin
           (let ((ior (%sched-io sched)))
@@ -135,9 +136,7 @@
                 (%wctx-lifo-streak-set! ctx 0)))))
     task))
 
-;; Direct symmetric coroutine handoff with %fiber-k freelist recycling,
-;; global-pending-guarded 32-tick fairness skip, empty-deque LIFO-streak bypass,
-;; direct %dq-pop! switch, and lazy #f control-state restore.
+;; Direct coroutine handoff with %fiber-k recycling and 32-tick global fairness.
 (define (%sched-switch-next! ctx)
   (let ((ticks (%wctx-ticks ctx)))
     (if (fx= (fxand ticks 15) 15)
@@ -204,8 +203,7 @@
                     (##continuation-graft-no-winding (%wctx-sched-k ctx) %worker-dispatch ctx 0)))
               (##continuation-graft-no-winding (%wctx-sched-k ctx) %worker-dispatch ctx 0))))))
 
-;; Executed on the clean carrier trampoline after dynamic-wind teardown of a
-;; faulting detached fiber so carriers survive and quiescence converges.
+;; Detached fiber exception handler & trampoline abort.
 (define (%detached-fiber-abort! exc)
   (let ((cur-ctx (%current-wctx)))
     (%nursery-flush! cur-ctx)
@@ -220,13 +218,7 @@
 
 (%mc-register-escaping-eh-code! %detached-err-handler)
 
-;; Single-C-block fused nursery child completion + next-task pop + zero-hop
-;; %fiber-k jump. Eliminates per-fiber ##with-exception-handler allocation and
-;; ##continuation-graft-no-winding when running bursts of same-nursery fibers.
-;; Returns:
-;;   next-task : next runnable task (with ctx.picked-n set; never returns if direct %fiber-k jump succeeded)
-;;   1         : completed accounted; caller dispatches via %sched-switch-next!
-;;   2         : nursery batch flush or nursery switch needed; caller runs slow completion + switch
+;; Fused nursery child completion + next-task pop + zero-hop %fiber-k jump.
 (define (%worker-finish-nursery-and-next-c! ctx n fk-proto)
   (##declare (not interrupts-enabled))
   (macro-if-c-compiled
@@ -304,6 +296,17 @@
                  ___ctx_f[7] = ___FIX(0);
                  ___next_task = ___item;
                  ___picked_n = ___item_n;
+                 if (___dt - (___ch + 1) > 0) {
+                   ___WORD *___sw = ___BODY_AS(___ctx_f[1], ___tSTRUCTURE);
+                   if (___sw[11] != ___FAL) {
+                     fiber_os_parker_t *___ppw = (fiber_os_parker_t *)(uintptr_t)(___CAST(___U64*, ___BODY_AS(___sw[11], ___tU64VECTOR)))[0];
+                     if (((uint32_t)__atomic_load_n(&___ppw->p_bits, __ATOMIC_RELAXED) | (uint32_t)__atomic_load_n(&___ppw->e_bits, __ATOMIC_RELAXED)) != 0u) {
+                       ___WORD ___rem = ___dt - (___ch + 1);
+                       if (___sw[14] == ___FAL) fiber_parker_wake_n_ptr(___ppw, (___rem > 8) ? 8 : (int)___rem);
+                       else fiber_io_wake_sleeper_elastic(___ppw, ___CAST(___VOLATILE ___WORD*, ___BODY_AS(___sw[9], ___tVECTOR)), (int)___INT(___sw[12]), ___rem);
+                     }
+                   }
+                 }
                  break;
                }
              }
@@ -384,8 +387,7 @@
                    (nxt (cdr handoff)))
                (%worker-run-task cur-ctx nxt (%wctx-picked-n cur-ctx)))))))
     (else
-     ;; Detached fiber thunk: isolate uncaught exceptions so carrier OS workers
-     ;; stay alive, cleanups run, and scheduler quiescence always converges.
+     ;; Detached fiber thunk: isolate exceptions so carriers survive.
      (##with-exception-handler %detached-err-handler task)
      (let ((cur-ctx (%carrier-wctx)))
        (if (%get-tc) (%release-tc! cur-ctx))
@@ -450,7 +452,8 @@
   (let ((sched (%wctx-sched ctx)))
     (if (%sched-caller0-done? ctx sched)
         #!void
-        (let* ((poll-mode (if (and (not (%sched-parker sched)) (fx= idle-spins 0)) 2 #f))
+        (let* ((deep-idle-ready? (fx= idle-spins -2))
+               (poll-mode (if (and (not (%sched-parker sched)) (fx= idle-spins 0)) 2 #f))
                (idle-spins (if (fx< idle-spins 0) 0 idle-spins))
                (task (%worker-poll-task ctx poll-mode)))
           (if task
@@ -513,7 +516,7 @@
                                               (begin (%idle-pause-c! 1) (%worker-dispatch ctx 0))
                                               (begin (%bp-carrier-park! bp sched) (%worker-dispatch ctx 0)))
                                           (let ((di (%sched-deep-idle sched)))
-                                            (if (and di rt-idle? (not ior-armed?)
+                                            (if (and di rt-idle? deep-idle-ready? (not ior-armed?)
                                                      (not (%timer-any-pending? sched))
                                                      (fx= (%fxatom-load-seq (%sched-rt-admit sched)) 0)
                                                      (fx= (%fxatom-load-seq (%sched-draining sched)) 0)
@@ -567,7 +570,7 @@
                                                                    (%timer-poll-all-due! sched))
                                                                (if (and (not (fx= cov 0)) ior)
                                                                    (%io-park-and-poll-driver! ior ctx sched #t))
-                                                               (%worker-dispatch ctx 0))))))))))))))
+                                                               (%worker-dispatch ctx (if rt-idle? -2 0)))))))))))))))
                                   (if (fx< idle-spins pause-limit)
                                       (begin
                                         (%idle-pause-c! idle-spins)
@@ -660,10 +663,7 @@
                         (lambda () (%worker-loop sched i))))
                       acc))))))
 
-;; For persistent fiber-runtime with w >= 2, spawn only w - 1 background
-;; carriers (wid = 1..w-1) and reserve carrier slot 0 for the caller thread of
-;; fiber-runtime-block-on so total runnable green threads match w (zero
-;; oversubscription). For w == 1, spawn background carrier 0 as usual.
+;; Persistent runtime (w >= 2) spawns w - 1 background carriers (1..w-1); slot 0 is borrowed.
 (define (%start-persistent-threads sched)
   (let* ((w (%sched-num-workers sched))
          (start (if (fx>= w 2) 1 0)))
@@ -752,8 +752,7 @@
       (error "fiber-runtime-closed?: expected fiber-runtime" rt))
   (not (fx= (fxand (%fxatom-load-acq (%sched-rt-admit (%frt-sched rt))) 1) 0)))
 
-;; Lock-free admission-counted external task submission (zero mutex contention;
-;; safe concurrently from any number of OS threads or active fiber carriers).
+;; Lock-free admission-counted external task submission.
 (define (%frt-spawn! rt thunk who)
   (let* ((sched (%frt-sched rt))
          (admit (%sched-rt-admit sched))
@@ -822,11 +821,7 @@
         (%frh-val handle)
         (raise (%frh-val handle)))))
 
-;; Zero-oversubscription caller-borrows-carrier-0 fast path for persistent
-;; runtimes (w >= 2): pins rt-admit for the entire borrowed execution so
-;; concurrent shutdown cannot tear down runtime subsystems, executes thunk
-;; directly on the caller's own VM processor as carrier 0, and cleanly flushes
-;; any leftover local tasks to background workers before detaching.
+;; Zero-oversubscription caller-borrows-carrier-0 fast path for persistent runtimes.
 (define (%frt-block-on-borrowed! rt sched ctx0 thunk)
   (let* ((admit (%sched-rt-admit sched))
          (ep (%sched-epoch-parker sched))

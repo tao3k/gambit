@@ -132,6 +132,18 @@
     dq)
    (fx<= (%fxatom-load-rlx (%dq-bot dq)) (%fxatom-load-rlx (%dq-top dq)))))
 
+(define (%dq-len-rlx dq)
+  (macro-if-c-compiled
+   (##c-code
+    "___WORD *___f = ___BODY_AS(___ARG1, ___tSTRUCTURE);
+     ___VOLATILE ___WORD *___head_p = ___CAST(___VOLATILE ___WORD*, ___BODY_AS(___f[2], ___tVECTOR));
+     ___VOLATILE ___WORD *___tail_p = ___CAST(___VOLATILE ___WORD*, ___BODY_AS(___f[3], ___tVECTOR));
+     ___WORD ___d = ___INT(___atomic_word_load(___tail_p, 0)) - ___INT(___atomic_word_load(___head_p, 0));
+     ___RESULT = ___FIX((___d > 0) ? ___d : 0);"
+    dq)
+   (let ((d (fx- (%fxatom-load-rlx (%dq-bot dq)) (%fxatom-load-rlx (%dq-top dq)))))
+     (if (fx> d 0) d 0))))
+
 (define (%dq-nonempty-seq? dq)
   (macro-if-c-compiled
    (##c-code
