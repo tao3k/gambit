@@ -241,7 +241,9 @@ static inline void fiber_io_wake_sleeper_elastic(fiber_os_parker_t *pp,
     if (active_p >= half_p) return;
   }
   if (___INT(___atomic_word_load(srch_p, 4)) == 0) {
-    fiber_parker_wake_sleeper_only(pp);
+    if (!fiber_bits_wake_one(&pp->p_bits, pp->workers) && backlog >= 4) {
+      if (!fiber_bits_wake_one(&pp->e_bits, pp->workers)) (void)fiber_overflow_wake(pp, 0);
+    }
   }
 }
 
@@ -274,6 +276,9 @@ static inline ___WORD fiber_io_dispatch_batch_inline(___processor_state ___ps,
   int ___eff_pc = (___nw < ___pc) ? ___nw : ___pc;
   uint64_t ___pcore_mask = (___eff_pc >= 64) ? ~0ULL : ((1ULL << (unsigned int)___eff_pc) - 1ULL);
   int ___half_p = (___eff_pc > 1) ? ((___eff_pc + 1) >> 1) : 1;
+  int ___has_wr = 0;
+  for (int ___wi = 0; ___wi < ___nev; ___wi++) { if ((___b[___wi + FIBER_IO_EVENT_BATCH] & 2) != 0) { ___has_wr = 1; break; } }
+  int ___target_p = (___has_wr || ___nev >= 4) ? ___eff_pc : ___half_p;
   int ___active_p = ___eff_pc - __builtin_popcountll((___pm_all | ___io_drv) & ___pcore_mask);
   if (___active_p < 1) ___active_p = 1;
   uint64_t ___routed_mask = 0ULL;
@@ -429,7 +434,7 @@ static inline ___WORD fiber_io_dispatch_batch_inline(___processor_state ___ps,
         if (___own_ok && (___away_mask & (1ULL << (unsigned int)___own)) == 0ULL &&
             __atomic_load_n(&___pp->workers[___own].inbox_count, __ATOMIC_RELAXED) == 0) {
           ___tgt = ___own;
-        } else if (___active_p < ___half_p && ___pm_free != 0ULL) {
+        } else if (___active_p < ___target_p && ___pm_free != 0ULL) {
           if (___own_ok && (___pm_free & (1ULL << (unsigned int)___own)) != 0ULL) {
             ___tgt = ___own;
           } else {
@@ -459,7 +464,7 @@ static inline ___WORD fiber_io_dispatch_batch_inline(___processor_state ___ps,
             if (___cown_ok && (___away_mask & (1ULL << (unsigned int)___cown)) == 0ULL &&
                 __atomic_load_n(&___pp->workers[___cown].inbox_count, __ATOMIC_RELAXED) == 0) {
               ___ctgt = ___cown;
-            } else if (___active_p < ___half_p && ___pm_free != 0ULL) {
+            } else if (___active_p < ___target_p && ___pm_free != 0ULL) {
               if (___cown_ok && (___pm_free & (1ULL << (unsigned int)___cown)) != 0ULL) {
                 ___ctgt = ___cown;
               } else {
@@ -592,6 +597,7 @@ static inline int fiber_io_try_park_fast_inline(___processor_state ___ps,
   ___SCMOBJ ___prev = ___gc_atomic_slot_cas(___ps, ___slot, &___sf[___fast_idx], ___fk, ___FAL, 4,
                                             ___EXT(___gc_write_barrier_slow), ___EXT(___gc_satb_barrier_val));
   if (___prev == ___fk) {
+    fiber_io_st_clear_waiter(___st, ___mask);
     if (___EXPECT_FALSE(___satb)) {
       ___GC_WRITE_BARRIER(___ps, ___fk, &___fk_f[1], ___FAL);
       ___GC_WRITE_BARRIER(___ps, ___fk, &___fk_f[4], ___pool_nxt);
@@ -820,19 +826,13 @@ static int fiber_io_sched_empty_harvest(___processor_state ___ps,
      ___WORD ___packed = fiber_io_dispatch_batch_inline(___ps, ___ARG1, ___ARG2, ___b, ___INT(___ARG6), &___direct_fk);
      ___WORD ___woken = ___packed >> 10, ___sn = ___packed & 1023;
      if (___sn == 0) {
-       int ___surplus = (___woken >= 16) ? 3 : ((___woken >= 8) ? 2 : ((___woken >= 3) ? 1 : 0));
+       int ___surplus = (___woken >= 12) ? 4 : ((___woken >= 6) ? 2 : ((___woken >= 3) ? 1 : 0));
        fiber_os_parker_t *___ppd = (___sch_f[11] != ___FAL)
          ? (fiber_os_parker_t *)(uintptr_t)(___CAST(___U64*, ___BODY_AS(___sch_f[11], ___tU64VECTOR)))[0] : NULL;
-       int ___need_cov = (___woken >= 2 || ___INT(___ARG6) >= 2);
-       if (!___need_cov && ___woken >= 1 && ___ppd) {
-         int ___epc = ((int)___INT(___sch_f[1]) < (int)___INT(___sch_f[12])) ? (int)___INT(___sch_f[1]) : (int)___INT(___sch_f[12]);
-         uint64_t ___pmk = (___epc >= 64) ? ~0ULL : ((1ULL << (unsigned int)___epc) - 1ULL);
-         uint64_t ___ab = ((uint64_t)(uint32_t)__atomic_load_n(&___ppd->p_bits, __ATOMIC_RELAXED) |
-                           __atomic_load_n(&___ppd->io_driver_bits, __ATOMIC_RELAXED)) & ___pmk;
-         if (___epc - __builtin_popcountll(___ab) < ((___epc > 1) ? ((___epc + 1) >> 1) : 1)) ___need_cov = 1;
-       }
        if (___surplus > 0 && ___ppd) fiber_parker_wake_sleepers_io(___ppd, ___surplus, 0);
-       if (___need_cov) fiber_io_ensure_all_shards_covered(___r);
+       if (___ppd && (uint32_t)__atomic_load_n(&___ppd->p_bits, __ATOMIC_ACQUIRE) != 0u) {
+         fiber_io_ensure_all_shards_covered_ex(___r, 0);
+       }
        if (___direct_fk != ___FAL) {
          int ___cd = (___INT(___ctx_f[2]) == 0 && ___sch_f[20] != ___FAL &&
                       ___INT(___atomic_word_load(___CAST(___VOLATILE ___WORD*, ___BODY_AS(___sch_f[28], ___tVECTOR)), 4)) != 0);
@@ -885,7 +885,7 @@ static int fiber_io_sched_empty_harvest(___processor_state ___ps,
                             (%io-dispatch-batch! ior ctx buf nev))))
                (surplus (if (fx>= woken 16) 3 (if (fx>= woken 8) 2 (if (fx>= woken 3) 1 0)))))
           (if (fx> surplus 0) (%parker-wake-sleepers-io! sched surplus 0))
-          (if (fx>= woken 1) (%io-c-ensure-covered! pvec))))))
+          (%io-c-ensure-covered! pvec)))))
 
 ;; Sharded blocking driver park called from %worker-dispatch when a carrier
 ;; goes idle or holds a dedicated cover token (`force-cover? = #t`).
@@ -922,19 +922,12 @@ static int fiber_io_sched_empty_harvest(___processor_state ___ps,
                        (if force-cover?
                            (or (%wctx-lifo ctx) (not (%dq-empty-rlx? (%wctx-dq ctx))) (%parker-own-inbox? (%sched-parker sched) wid))
                            (%sched-any-work-visible? sched)))
-                   (begin
-                     (%io-c-abort-driver! pvec si)
-                     (if (and force-cover?
-                              (not (%sched-caller0-done? ctx sched))
-                              (not (%sched-check-quiescent-or-exit! sched)))
-                         (%io-c-ensure-covered! pvec))
-                     #t)
+                   (begin (%io-c-abort-driver! pvec si) #t)
                    (let ((wait-us (%timer-earliest-wait-us sched 2000)))
                      (if (fx= wait-us 0)
                          (begin
                            (%io-c-abort-driver! pvec si)
                            (%timer-poll-all-due! sched)
-                           (%io-c-ensure-covered! pvec)
                            #t)
                          (let ((nev (%io-c-wait-driver-ffi! (u64vector-ref pvec 0) si wid wait-us)))
                            (if (fx> nev 0)

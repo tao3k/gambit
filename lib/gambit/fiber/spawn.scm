@@ -566,9 +566,41 @@
         (%yield-fast-dispatch! ctx raw-k))))
 
 (define (fiber-yield)
-  (if (not (%worker-ctx? (%carrier-wctx)))
-      (%outside-run-fibers-error!)
-      (##continuation-capture %yield-cont!)))
+  (let ((ctx (%carrier-wctx)))
+    (if (not (%worker-ctx? ctx))
+        (%outside-run-fibers-error!)
+        (if (macro-if-c-compiled
+             (##c-code
+              "___WORD *___ctx_f = ___BODY_AS(___ARG1, ___tSTRUCTURE);
+               ___SCMOBJ ___out = ___FAL;
+               if (___ARG2 == ___FAL && ___ctx_f[6] == ___FAL) {
+                 ___WORD *___dq_f = ___BODY_AS(___ctx_f[3], ___tSTRUCTURE);
+                 ___WORD ___h = ___INT(___atomic_word_load(___CAST(___VOLATILE ___WORD*, ___BODY_AS(___dq_f[2], ___tVECTOR)), 1));
+                 ___WORD ___t = ___INT(___atomic_word_load(___CAST(___VOLATILE ___WORD*, ___BODY_AS(___dq_f[3], ___tVECTOR)), 0));
+                 if (___h >= ___t) {
+                   ___WORD ___ticks = ___INT(___ctx_f[8]);
+                   ___WORD *___sch_f = ___BODY_AS(___ctx_f[1], ___tSTRUCTURE);
+                   int ___wid = (int)___INT(___ctx_f[2]);
+                   fiber_os_parker_t *___pp = (___sch_f[11] != ___FAL)
+                     ? (fiber_os_parker_t *)(uintptr_t)(___CAST(___U64*, ___BODY_AS(___sch_f[11], ___tU64VECTOR)))[0] : NULL;
+                   int ___has_ib = (___pp && ___wid < FIBER_MAX_DIRECT_WORKERS &&
+                                    __atomic_load_n(&___pp->workers[___wid].inbox_count, __ATOMIC_ACQUIRE) > 0);
+                   if (!___has_ib && !fiber_tick_needs_sched(___ctx_f, ___sch_f, ___ticks, 1)) {
+                     ___ctx_f[8] = ___FIX(___ticks + 1);
+#if defined(__aarch64__)
+                     for (int ___p = 0; ___p < 4; ___p++) __asm__ __volatile__(\"yield\");
+#elif defined(__x86_64__) || defined(__i386__)
+                     for (int ___p = 0; ___p < 4; ___p++) __asm__ __volatile__(\"pause\");
+#endif
+                     ___out = ___TRU;
+                   }
+                 }
+               }
+               ___RESULT = ___out;"
+              ctx (%get-tc))
+             #f)
+            #!void
+            (##continuation-capture %yield-cont!)))))
 
 ;; Single-C-block fused zero-cons fiber-spawn with pre-reserved +32 nursery credits:
 ;; - Consumes 1 pre-reserved credit (0 atomics!) when ctx.nursery-cur == n && credit >= 1.

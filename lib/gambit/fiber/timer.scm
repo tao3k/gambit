@@ -346,32 +346,28 @@
     shards)
    0))
 
-;; Packed 64-bit lock-free republish of `parker->timer_state` across all
-;; timer shards after draining expired timers. Never overwrites a concurrent
-;; schedule because every schedule atomically advances the top 16-bit epoch.
 (define (%timer-republish-global-min-c! parker shards)
   (macro-if-c-compiled
    (if parker
        (##c-code
         "fiber_os_parker_t *___p = (fiber_os_parker_t *)(uintptr_t)(___CAST(___U64*, ___BODY_AS(___ARG1, ___tU64VECTOR)))[0];
          if (___p) {
-           uint64_t ___old_st = __atomic_load_n(&___p->timer_state, __ATOMIC_SEQ_CST);
-           ___WORD *___sv = ___BODY_AS(___ARG2, ___tVECTOR);
-           ___WORD ___n = ___INT(___VECTORLENGTH(___ARG2));
-           uint64_t ___min_dl = 0ULL;
-           for (___WORD ___i = 0; ___i < ___n; ___i++) {
-             ___SCMOBJ ___tw = ___sv[___i];
-             if (___tw != ___FAL) {
-               ___WORD *___tf = ___BODY_AS(___tw, ___tSTRUCTURE);
-               ___VOLATILE ___WORD *___np = ___CAST(___VOLATILE ___WORD*, ___BODY_AS(___tf[10], ___tVECTOR));
-               ___WORD ___ndl = ___INT(___atomic_word_load(___np, 4));
-               if (___ndl > 0) {
-                 uint64_t ___u = (uint64_t)___ndl;
-                 if (___min_dl == 0ULL || ___u < ___min_dl) ___min_dl = ___u;
+           ___WORD *___sv = ___BODY_AS(___ARG2, ___tVECTOR), ___n = ___INT(___VECTORLENGTH(___ARG2));
+           for (int ___att = 0; ___att < 4; ___att++) {
+             uint64_t ___cur = __atomic_load_n(&___p->timer_state, __ATOMIC_SEQ_CST), ___cdl = ___cur & FIBER_TIMER_DL_MASK;
+             if (___cdl == 0ULL || (___cdl > (uint64_t)fiber_monotonic_us() && (___cur & FIBER_TIMER_SCAN_BIT) == 0ULL)) break;
+             uint64_t ___old_st = __atomic_fetch_or(&___p->timer_state, FIBER_TIMER_SCAN_BIT, __ATOMIC_SEQ_CST) | FIBER_TIMER_SCAN_BIT;
+             uint64_t ___min_dl = 0ULL;
+             for (___WORD ___i = 0; ___i < ___n; ___i++) {
+               ___SCMOBJ ___tw = ___sv[___i];
+               if (___tw != ___FAL) {
+                 ___WORD ___ndl = ___INT(___atomic_word_load(___CAST(___VOLATILE ___WORD*, ___BODY_AS(___BODY_AS(___tw, ___tSTRUCTURE)[10], ___tVECTOR)), 4));
+                 if (___ndl > 0 && (___min_dl == 0ULL || (uint64_t)___ndl < ___min_dl)) ___min_dl = (uint64_t)___ndl;
                }
              }
+             if (fiber_timer_republish_cas(___p, ___old_st, ___min_dl)) break;
+             if (___att == 3) { __atomic_fetch_and(&___p->timer_state, ~FIBER_TIMER_SCAN_BIT, __ATOMIC_SEQ_CST); if (___min_dl != 0ULL) fiber_timer_tighten_global_min(___p, ___min_dl); }
            }
-           fiber_timer_republish_global_min(___p, ___old_st, ___min_dl);
          }
          ___RESULT = ___VOID;"
         parker shards))

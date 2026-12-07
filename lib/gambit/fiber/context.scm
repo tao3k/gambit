@@ -679,19 +679,22 @@
 ;; predicate shared by yield, channel, I/O, sleep, and nursery fast paths.
 (macro-if-c-compiled
  (c-declare "
-#define FIBER_TIMER_DL_MASK 0x0000FFFFFFFFFFFFULL
+#define FIBER_TIMER_DL_MASK  0x0000FFFFFFFFFFFFULL
+#define FIBER_TIMER_SCAN_BIT (1ULL << 48)
 
 static inline int fiber_timer_tighten_global_min(fiber_os_parker_t *p, uint64_t dl_us) {
   if (!p || dl_us == 0ULL) return 0;
   if (dl_us > FIBER_TIMER_DL_MASK) dl_us = FIBER_TIMER_DL_MASK;
   uint64_t cur = __atomic_load_n(&p->timer_state, __ATOMIC_SEQ_CST);
   for (;;) {
-    uint64_t cur_ep = cur >> 48;
     uint64_t cur_dl = cur & FIBER_TIMER_DL_MASK;
-    uint64_t next_ep = (cur_ep + 1ULL) & 0xFFFFULL;
+    int scanning = (cur & FIBER_TIMER_SCAN_BIT) != 0ULL;
+    if (cur_dl != 0ULL && dl_us >= cur_dl && !scanning) return 0;
+    uint64_t cur_ep = cur >> 49;
+    uint64_t next_ep = (cur_ep + 1ULL) & 0x7FFFULL;
     int tighten = (cur_dl == 0ULL || dl_us < cur_dl);
     uint64_t next_dl = tighten ? dl_us : cur_dl;
-    uint64_t desired = (next_ep << 48) | next_dl;
+    uint64_t desired = (next_ep << 49) | (cur & FIBER_TIMER_SCAN_BIT) | next_dl;
     if (__atomic_compare_exchange_n(&p->timer_state, &cur, desired, 0,
                                     __ATOMIC_SEQ_CST, __ATOMIC_SEQ_CST)) {
       return tighten;
@@ -699,21 +702,25 @@ static inline int fiber_timer_tighten_global_min(fiber_os_parker_t *p, uint64_t 
   }
 }
 
-static inline void fiber_timer_republish_global_min(fiber_os_parker_t *p,
-                                                    uint64_t old_state,
-                                                    uint64_t new_min) {
-  if (!p || (old_state & FIBER_TIMER_DL_MASK) == 0ULL) return;
+static inline int fiber_timer_republish_cas(fiber_os_parker_t *p,
+                                            uint64_t old_state,
+                                            uint64_t new_min) {
+  if (!p) return 1;
   if (new_min > FIBER_TIMER_DL_MASK) new_min = FIBER_TIMER_DL_MASK;
   uint64_t expected = old_state;
-  uint64_t desired = (old_state & ~FIBER_TIMER_DL_MASK) | new_min;
+  uint64_t next_ep = ((old_state >> 49) + 1ULL) & 0x7FFFULL;
+  uint64_t desired = (next_ep << 49) | new_min;
   if (__atomic_compare_exchange_n(&p->timer_state, &expected, desired, 0,
-                                  __ATOMIC_SEQ_CST, __ATOMIC_SEQ_CST) &&
-      new_min != 0ULL) {
-    uint64_t now = fiber_monotonic_us();
-    if (new_min <= now || (new_min - now) < 2000ULL) {
-      fiber_parker_wake_sleeper_only(p);
+                                  __ATOMIC_SEQ_CST, __ATOMIC_SEQ_CST)) {
+    if (new_min != 0ULL) {
+      uint64_t now = (uint64_t)fiber_monotonic_us();
+      if (new_min <= now || (new_min - now) < 2000ULL) {
+        fiber_parker_wake_sleeper_only(p);
+      }
     }
+    return 1;
   }
+  return 0;
 }
 
 static inline int fiber_tick_needs_sched(___WORD *ctx_f, ___WORD *sch_f,

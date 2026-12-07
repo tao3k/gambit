@@ -65,7 +65,8 @@ static inline int64_t fiber_monotonic_us(void) {
 typedef struct {
   uint32_t seq;         /* per-worker __ulock_wait / futex address */
   int32_t  inbox_count; /* exact conservation count for inboxes[wid] */
-  char pad[120];        /* 128B cache-line isolation */
+  int32_t  cover_shard; /* 0=none, s+1=dedicated cover shard owned by wid */
+  char pad[116];        /* 128B cache-line isolation */
 } fiber_worker_park_t;
 
 typedef struct {
@@ -230,6 +231,10 @@ static inline int fiber_parker_wake_worker_bits(uint64_t *bp, fiber_worker_park_
       return 1;
     }
   }
+  if (((uint32_t)(cur >> 32) & bit) != 0u) {
+    fiber_worker_signal_os(&ws[wid]);
+    return 1;
+  }
   return 0;
 }
 
@@ -359,14 +364,15 @@ static inline int fiber_parker_leave_wait_ptr(fiber_os_parker_t *p, int tier, in
     uint64_t *bp = tier ? &p->e_bits : &p->p_bits;
     uint64_t both = (1ULL << (unsigned int)wid) | (1ULL << (unsigned int)(wid + 32));
     if (__atomic_load_n(bp, __ATOMIC_RELAXED) & both) __atomic_fetch_and(bp, ~both, __ATOMIC_SEQ_CST);
-    int ns = __atomic_load_n(&p->io_num_shards, __ATOMIC_ACQUIRE);
-    uint32_t mine = (uint32_t)(wid + 2);
-    for (int i = 0; i < ns; i++) {
-      uint32_t *cw = p->io_cover_waking_arr[i];
-      if (cw && __atomic_load_n(cw, __ATOMIC_SEQ_CST) == mine) {
-        uint32_t e = mine;
-        if (__atomic_compare_exchange_n(cw, &e, 0u, 0, __ATOMIC_SEQ_CST, __ATOMIC_RELAXED)) got_cover = 1;
+    int32_t cs = __atomic_exchange_n(&p->workers[wid].cover_shard, 0, __ATOMIC_SEQ_CST);
+    if (cs > 0) {
+      int si = cs - 1;
+      if (si < __atomic_load_n(&p->io_num_shards, __ATOMIC_ACQUIRE)) {
+        uint32_t *cw = p->io_cover_waking_arr[si];
+        uint32_t e = (uint32_t)(wid + 2);
+        if (cw) (void)__atomic_compare_exchange_n(cw, &e, 0u, 0, __ATOMIC_SEQ_CST, __ATOMIC_RELAXED);
       }
+      got_cover = cs;
     }
   } else {
     __atomic_fetch_sub(&p->overflow_waiters, 1u, __ATOMIC_SEQ_CST);

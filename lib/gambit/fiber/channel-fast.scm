@@ -209,6 +209,7 @@
            /* Fast inline wakeup of lock-free single-select-waiter slot (rx-waiters[2])
               when ring push committed with rx_wait set (0 spinlocks, 0 Scheme slow bounce!) */
            if (___out == ___FIX(1)) {
+             __atomic_thread_fence(__ATOMIC_SEQ_CST);
              ___SCMOBJ ___rxw_vec2 = ___f[7];
              ___WORD *___rxw_base2 = ___BODY_AS(___rxw_vec2, ___tVECTOR);
              ___WORD *___self_p = ___rxw_base2 + 2;
@@ -404,12 +405,28 @@
        if (___popped) {
          /* Only touch txw/txf cache line when tx_wait bit (bit 0 of head) is set! */
          if (___pop_raw_h & 1) {
+           __atomic_thread_fence(__ATOMIC_SEQ_CST);
            ___SCMOBJ ___txw_vec = ___f[8];
            ___WORD *___txw_base = ___BODY_AS(___txw_vec, ___tVECTOR);
            ___VOLATILE ___WORD *___txw_p = ___CAST(___VOLATILE ___WORD*, ___txw_base);
            ___WORD *___txf_p = ___txw_base + 1;
            ___SCMOBJ ___txf = ___gc_atomic_slot_load(___txf_p, 1);
            ___WORD ___txw = ___INT(___atomic_word_load(___txw_p, 1));
+           if (___txf == ___FAL && ___txw == 0) {
+             ___WORD ___ch0 = ___INT(___atomic_word_load(___head_p, 4));
+             if ((___ch0 & 1) &&
+                 ___atomic_word_cas(___head_p, ___FIX(___ch0), ___FIX(___ch0 & ~1), 4) == ___FIX(___ch0)) {
+               ___txf = ___gc_atomic_slot_load(___txf_p, 4);
+               ___txw = ___INT(___atomic_word_load(___txw_p, 4));
+               if (___txf != ___FAL || ___txw != 0) {
+                 ___WORD ___rh2 = ___INT(___atomic_word_load(___head_p, 4));
+                 while ((___rh2 & 1) == 0) {
+                   if (___atomic_word_cas(___head_p, ___FIX(___rh2), ___FIX(___rh2 | 1), 4) == ___FIX(___rh2)) break;
+                   ___rh2 = ___INT(___atomic_word_load(___head_p, 4));
+                 }
+               }
+             }
+           }
            if (___ARG6 != ___FAL) {
              ___WORD *___ctx_f = ___BODY_AS(___ARG6, ___tSTRUCTURE);
              int ___refilled_inline = 0;

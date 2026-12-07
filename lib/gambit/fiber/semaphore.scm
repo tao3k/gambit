@@ -514,29 +514,48 @@
   (##declare (not interrupts-enabled))
   (if (not (fiber-semaphore? sem))
       (error "fiber-semaphore-release!: expected fiber-semaphore" sem)
-      (if (and (not (eq? count 1)) (or (not (fixnum? count)) (fx< count 0)))
-          (error "fiber-semaphore-release!: expected non-negative fixnum count" count)
-          (if (or (eq? count 1) (fx> count 0))
-              (macro-if-c-compiled
-               (if (##c-code
-                    "___WORD *___f = ___BODY_AS(___ARG1, ___tSTRUCTURE);
-                     ___WORD *___p = ___CAST(___WORD*, ___BODY_AS(___f[1], ___tVECTOR));
-                     ___WORD ___add = ___INT(___ARG2) << 2;
-                     ___WORD ___cur = __atomic_load_n(___p, __ATOMIC_RELAXED);
-                     ___SCMOBJ ___out = ___FAL;
-                     for (int ___i = 0; ___i < 64; ___i++) {
-                       ___WORD ___w = ___INT(___cur);
-                       if ((___w & 3) != 0) break;
-                       if (__atomic_compare_exchange_n(___p, &___cur, ___FIX(___w + ___add), 1, __ATOMIC_RELEASE, __ATOMIC_RELAXED)) {
-                         ___out = ___TRU; break;
-                       }
-                     }
-                     ___RESULT = ___out;"
-                    sem count)
-                   #!void
-                   (%fsem-release-slow! sem count))
-               (%fsem-release-js! sem count))
-              #!void))))
+      (if (eq? count 1)
+          (macro-if-c-compiled
+           (if (##c-code
+                "___WORD *___f = ___BODY_AS(___ARG1, ___tSTRUCTURE);
+                 ___WORD *___p = ___CAST(___WORD*, ___BODY_AS(___f[1], ___tVECTOR));
+                 ___WORD ___cur = __atomic_load_n(___p, __ATOMIC_RELAXED);
+                 ___SCMOBJ ___out = ___FAL;
+                 for (int ___i = 0; ___i < 64; ___i++) {
+                   ___WORD ___w = ___INT(___cur);
+                   if ((___w & 3) != 0) break;
+                   if (__atomic_compare_exchange_n(___p, &___cur, ___FIX(___w + 4), 1, __ATOMIC_RELEASE, __ATOMIC_RELAXED)) {
+                     ___out = ___TRU; break;
+                   }
+                 }
+                 ___RESULT = ___out;"
+                sem)
+               #!void
+               (%fsem-release-slow! sem 1))
+           (%fsem-release-js! sem 1))
+          (if (or (not (fixnum? count)) (fx< count 0))
+              (error "fiber-semaphore-release!: expected non-negative fixnum count" count)
+              (if (fx> count 0)
+                  (macro-if-c-compiled
+                   (if (##c-code
+                        "___WORD *___f = ___BODY_AS(___ARG1, ___tSTRUCTURE);
+                         ___WORD *___p = ___CAST(___WORD*, ___BODY_AS(___f[1], ___tVECTOR));
+                         ___WORD ___add = ___INT(___ARG2) << 2;
+                         ___WORD ___cur = __atomic_load_n(___p, __ATOMIC_RELAXED);
+                         ___SCMOBJ ___out = ___FAL;
+                         for (int ___i = 0; ___i < 64; ___i++) {
+                           ___WORD ___w = ___INT(___cur);
+                           if ((___w & 3) != 0) break;
+                           if (__atomic_compare_exchange_n(___p, &___cur, ___FIX(___w + ___add), 1, __ATOMIC_RELEASE, __ATOMIC_RELAXED)) {
+                             ___out = ___TRU; break;
+                           }
+                         }
+                         ___RESULT = ___out;"
+                        sem count)
+                       #!void
+                       (%fsem-release-slow! sem count))
+                   (%fsem-release-js! sem count))
+                  #!void)))))
 
 ;; Tokio-parity alias for adding permits to an open semaphore (safe no-op if closed).
 (define (fiber-semaphore-add-permits! sem count)

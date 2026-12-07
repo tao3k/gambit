@@ -135,10 +135,6 @@
          }
          ___WORD ___ticks0 = ___INT(___ctx_f[8]);
          ___WORD *___sch0 = ___BODY_AS(___ctx_f[1], ___tSTRUCTURE);
-         if ((___ticks0 & 63) == 63 && ___INT(___ctx_f[2]) >= ___INT(___sch0[12])) {
-           ___RESULT = ___FIX(4);
-           break;
-         }
          if ((___ticks0 & 31) == 31) {
            ___VOLATILE ___WORD *___gp0 = ___CAST(___VOLATILE ___WORD*, ___BODY_AS(___sch0[4], ___tVECTOR));
            if (___INT(___atomic_word_load(___gp0, 0)) > 0) {

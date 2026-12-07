@@ -316,8 +316,11 @@
        int ___cl = (___INT(___atomic_word_load(___cl_p, 4)) != 0);
        uint8_t ___arm = __atomic_load_n(&___st->armed, __ATOMIC_SEQ_CST);
        if ((___WORD)___g != ___seen || ___cl || (___arm & 1u) == 0u) {
-         (void)___gc_atomic_slot_cas(___ps, ___slot, &___sl[8], ___ARG2, ___FAL, 4,
-                                     ___EXT(___gc_write_barrier_slow), ___EXT(___gc_satb_barrier_val));
+         if (___gc_atomic_slot_cas(___ps, ___slot, &___sl[8], ___ARG2, ___FAL, 4,
+                                   ___EXT(___gc_write_barrier_slow), ___EXT(___gc_satb_barrier_val)) == ___ARG2 &&
+             ___gc_atomic_slot_load(&___sl[6], 1) == ___FAL) {
+           fiber_io_st_clear_waiter(___st, 1);
+         }
          ___rc = (___cl || (___WORD)___g != ___seen) ? 0 : -1;
          break;
        }
@@ -333,7 +336,7 @@
        } else if (___r) {
          for (int ___s = 0; ___s < ___r->num_shards; ___s++) {
            if ((___smask & (1u << (unsigned int)___s)) != 0u &&
-               ___EXPECT_FALSE(__atomic_load_n(&___r->shards[___s].driver_locked, __ATOMIC_RELAXED) == 0u)) {
+               ___EXPECT_FALSE(__atomic_load_n(&___r->shards[___s].driver_locked, __ATOMIC_SEQ_CST) == 0u)) {
              fiber_io_ensure_shard_covered(___r, &___r->shards[___s]);
            }
          }

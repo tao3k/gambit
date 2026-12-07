@@ -419,7 +419,7 @@
          &___saved_pnxt, &___saved_plen);
        if (___out_code == 1) {
          fiber_io_shard_t *___sh0 = &___r0->shards[fiber_io_fd_shard(___r0, (int)___fd0)];
-         if (___EXPECT_FALSE(__atomic_load_n(&___sh0->driver_locked, __ATOMIC_RELAXED) == 0u)) {
+         if (___EXPECT_FALSE(__atomic_load_n(&___sh0->driver_locked, __ATOMIC_SEQ_CST) == 0u)) {
            fiber_io_ensure_shard_covered(___r0, ___sh0);
          }
          ___WORD ___dq_empty = (___t0 <= ___h0);
@@ -559,7 +559,7 @@
                ___ps, ___ARG1, ___ARG2, ___ctx_f, ___ior_f, ___r, ___fk_type, &___nxt);
              if (___hr == 10 || ___hr == 5) {
                fiber_io_shard_t *___sh = &___r->shards[fiber_io_fd_shard(___r, (int)___fd)];
-               if (___EXPECT_FALSE(__atomic_load_n(&___sh->driver_locked, __ATOMIC_RELAXED) == 0u)) {
+               if (___EXPECT_FALSE(__atomic_load_n(&___sh->driver_locked, __ATOMIC_SEQ_CST) == 0u)) {
                  fiber_io_ensure_shard_covered(___r, ___sh);
                }
              }

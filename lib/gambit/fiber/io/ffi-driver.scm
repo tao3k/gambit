@@ -190,6 +190,9 @@
      if (___r && ___si >= 0 && ___si < ___r->num_shards) {
        fiber_io_driver_clear_sleeping(___r, &___r->shards[___si]);
        __atomic_store_n(&___r->shards[___si].driver_locked, 0u, __ATOMIC_SEQ_CST);
+       if (__atomic_load_n(&___r->stop, __ATOMIC_ACQUIRE) == 0) {
+         fiber_io_ensure_shard_covered(___r, &___r->shards[___si]);
+       }
      }
      ___RESULT = ___VOID;"
     ptr-vec shard-idx)
@@ -355,8 +358,11 @@ static int fiber_io_sel_reg_2fd(___processor_state ___ps, ___SCMOBJ ___ior, ___S
     int ___cl2 = (___cl != ___FAL && ___INT(___atomic_word_load(___CAST(___VOLATILE ___WORD*, ___BODY_AS(___cl, ___tVECTOR)), 4)) != 0);
     uint8_t ___arm = __atomic_load_n(&___st->armed, __ATOMIC_SEQ_CST);
     if ((___WORD)___g != ___seen || ___cl2 || (___arm & ___mask) == 0u) {
-      (void)___gc_atomic_slot_cas(___ps, ___slot, &___sl[___idx], ___entry, ___FAL, 4,
-                                  ___EXT(___gc_write_barrier_slow), ___EXT(___gc_satb_barrier_val));
+      if (___gc_atomic_slot_cas(___ps, ___slot, &___sl[___idx], ___entry, ___FAL, 4,
+                                ___EXT(___gc_write_barrier_slow), ___EXT(___gc_satb_barrier_val)) == ___entry &&
+          ___gc_atomic_slot_load(&___sl[___wr ? 7 : 6], 1) == ___FAL) {
+        fiber_io_st_clear_waiter(___st, ___mask);
+      }
       ___rc = (___cl2 || (___WORD)___g != ___seen) ? 0 : -1;
       break;
     }
@@ -372,7 +378,7 @@ static int fiber_io_sel_reg_2fd(___processor_state ___ps, ___SCMOBJ ___ior, ___S
     } else if (___r) {
       for (int ___s = 0; ___s < ___r->num_shards; ___s++) {
         if ((___smask & (1u << (unsigned int)___s)) != 0u &&
-            ___EXPECT_FALSE(__atomic_load_n(&___r->shards[___s].driver_locked, __ATOMIC_RELAXED) == 0u)) {
+            ___EXPECT_FALSE(__atomic_load_n(&___r->shards[___s].driver_locked, __ATOMIC_SEQ_CST) == 0u)) {
           fiber_io_ensure_shard_covered(___r, &___r->shards[___s]);
         }
       }
