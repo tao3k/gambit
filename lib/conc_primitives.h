@@ -2892,4 +2892,100 @@ ___CONC_ALWAYS_INLINE int ___conc_lfq_ct_monotone_advance_needed(
   return (next_ct > cur_ct && next_ct <= seg_cap) ? 1 : 0;
 }
 
+/* ---------------------------------------------------------------------------
+ * 31. Scan 2-Way LRU Mature-Skip Lookup, Mark Cold Secondary-Base Dispatch,
+ *     Single-Pass RCpc Work-Stealing Bounds State, Single-Use LFQ Immediate
+ *     Slot-Clear Gate, & Deferred Keyword-Default Descriptor Reload Mask
+ *     Shared by object-scanning.inc, copy-reservations.inc,
+ *     lib/gambit/concurrent/concurrent.scm, rest-fast-hosts.inc, and
+ *     direct-include CBMC PSO weak-memory verification models.
+ * --------------------------------------------------------------------------- */
+
+/* Two-entry LRU mature-skip probe for complete-chunk scanning using wrap-safe
+ * unsigned half-section subtraction (`half_bytes != 0`, zero base = empty):
+ *   1 = primary MRU hit (`m0`, no swap required)
+ *   2 = secondary hit (`m1`, caller swap-promotes `m1 <-> m0` for true LRU)
+ *   0 = miss on both cached half bases. */
+___CONC_ALWAYS_INLINE unsigned int ___conc_scan_mskip_mru2_lookup(
+    uint64_t hdr_addr,
+    uint64_t m0,
+    uint64_t m1,
+    uint64_t half_bytes)
+{
+  if (half_bytes == UINT64_C(0))
+    return 0u;
+  if (m0 != UINT64_C(0) && (hdr_addr - m0) < half_bytes)
+    return 1u;
+  if (m1 != UINT64_C(0) && (hdr_addr - m1) < half_bytes)
+    return 2u;
+  return 0u;
+}
+
+/* Cold mature-miss dispatch shared by outlined mark-loop resolution helpers
+ * (`mark_array_slow` and `mark_cells_slow`):
+ *   0 = minor fast-skip disabled (`fast_minor == 0 || half_bytes == 0`)
+ *   1 = primary cached mature base hit (`m0`)
+ *   2 = secondary cached mature base hit (`m1`, skip two-level radix walk)
+ *   3 = both cached bases missed; probe read-only mature radix table. */
+___CONC_ALWAYS_INLINE unsigned int ___conc_mark_mskip_resolve_action(
+    int fast_minor,
+    uint64_t hdr_addr,
+    uint64_t m0,
+    uint64_t m1,
+    uint64_t half_bytes)
+{
+  if (fast_minor == 0 || half_bytes == UINT64_C(0))
+    return 0u;
+  if (m0 != UINT64_C(0) && (hdr_addr - m0) < half_bytes)
+    return 1u;
+  if (m1 != UINT64_C(0) && (hdr_addr - m1) < half_bytes)
+    return 2u;
+  return 3u;
+}
+
+/* Overflow-safe single-pass Chase-Lev steal bounds classifier (eliminates
+ * redundant relaxed peek loads prior to acquire reads):
+ *   0 = empty (`t >= b`)
+ *   1 = thin (`t < b` and `min_avail > 0` and unsigned `(b - t) <= min_avail`)
+ *   2 = eligible (`t < b` and either `min_avail <= 0` or `(b - t) > min_avail`). */
+___CONC_ALWAYS_INLINE unsigned int ___conc_ws_steal_bounds_state(
+    int64_t t,
+    int64_t b,
+    int64_t min_avail)
+{
+  uint64_t avail;
+  if (t >= b)
+    return 0u;
+  if (min_avail <= INT64_C(0))
+    return 2u;
+  avail = (uint64_t)b - (uint64_t)t;
+  return (avail <= (uint64_t)min_avail) ? 1u : 2u;
+}
+
+/* Single-use monotonic-ticket LFQ slot clearing gate: heap-allocated dequeued
+ * values (`is_mem_allocated != 0`) must overwrite the consumed slot with the
+ * deleted sentinel to avoid retaining dead objects until segment retirement;
+ * immediate values retain no heap references and safely skip the RFO store. */
+___CONC_ALWAYS_INLINE int ___conc_lfq_slot_clear_needed(
+    int is_mem_allocated)
+{
+  return (is_mem_allocated != 0) ? 1 : 0;
+}
+
+/* Missing-default bitmask for zero-push 1- or 2-keyword rest handlers:
+ *   - `nb_key <= 0` -> 0
+ *   - `nb_key == 1` -> bit 0 set iff `(seen_mask & 1u) == 0u`
+ *   - `nb_key >= 2` -> `(~seen_mask) & 3u` (bits 0..1 for missing kw0/kw1).
+ * Returning 0 keeps the descriptor pointer reload strictly off the hot path. */
+___CONC_ALWAYS_INLINE unsigned int ___conc_key_rest_default_reload_mask(
+    unsigned int seen_mask,
+    int64_t nb_key)
+{
+  if (nb_key <= INT64_C(0))
+    return 0u;
+  if (nb_key == INT64_C(1))
+    return ((seen_mask & 1u) == 0u) ? 1u : 0u;
+  return (~seen_mask) & 3u;
+}
+
 #endif /* ___CONC_PRIMITIVES_H */

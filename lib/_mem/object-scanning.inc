@@ -962,11 +962,25 @@ int origin;)
                       ___UWORD hdr_addr = ___CAST(___UWORD, sbody - 1); \
                       int skip_mature = 0; \
                       prev_imm = 0; \
-                      if (__builtin_expect(fast_m_span != 0, 1) && \
-                          ((mskip0 != 0 && hdr_addr - mskip0 < half_bytes) || \
-                           (mskip1 != 0 && hdr_addr - mskip1 < half_bytes))) \
-                        skip_mature = 1; \
-                      else \
+                      if (__builtin_expect(fast_m_span != 0, 1)) \
+                        { \
+                          unsigned int _mhit = ___conc_scan_mskip_mru2_lookup( \
+                            ___CAST(uint64_t, hdr_addr), \
+                            ___CAST(uint64_t, mskip0), \
+                            ___CAST(uint64_t, mskip1), \
+                            ___CAST(uint64_t, half_bytes)); \
+                          if (_mhit != 0u) \
+                            { \
+                              if (_mhit == 2u) \
+                                { \
+                                  ___UWORD _mtmp = mskip0; \
+                                  mskip0 = mskip1; \
+                                  mskip1 = _mtmp; \
+                                } \
+                              skip_mature = 1; \
+                            } \
+                        } \
+                      if (skip_mature == 0) \
                         { \
                           unsigned int miss_act = ___conc_scan_mature_miss_action( \
                             fast_m_span != 0 ? 1 : 0, \

@@ -195,7 +195,10 @@ KERNEL_SOURCES = _kernel/c-decls.scm \
   _kernel/closures-and-cont/frame-construct-and-call.scm \
   _kernel/symbols-foreign-env.scm \
   _kernel/io-primitives.scm \
-  _kernel/runtime-structures.scm
+  _kernel/runtime-structures.scm \
+  _kernel/runtime-structures/exit-and-type-root.scm \
+  _kernel/runtime-structures/type-accessors-and-main.scm \
+  _kernel/runtime-structures/module-registry-and-load.scm
 NUM_SOURCES = _num/c-decls.scm \
   _num/exceptions-predicates.scm \
   _num/exceptions-predicates/exceptions-and-equality.scm \
@@ -211,6 +214,9 @@ NUM_SOURCES = _num/c-decls.scm \
   _num/trig-hyperbolic/exp-log-and-trig.scm \
   _num/trig-hyperbolic/inverse-and-hyperbolic.scm \
   _num/sqrt-expt-exact.scm \
+  _num/sqrt-expt-exact/sqrt-and-pow2.scm \
+  _num/sqrt-expt-exact/internal-expt.scm \
+  _num/sqrt-expt-exact/public-expt-and-exact.scm \
   _num/string-conversion.scm \
   _num/bitwise.scm \
   _num/fixnum-ops.scm \
@@ -268,6 +274,9 @@ IO_SOURCES = _io/exceptions-env.scm \
   _io/reader/readtable-setup.scm
 EVAL_SOURCES = _eval/code-source.scm \
   _eval/cte.scm \
+  _eval/cte/constructors-and-macro-tables.scm \
+  _eval/cte/relink-add-and-clone.scm \
+  _eval/cte/lookup-and-tail-call.scm \
   _eval/utilities.scm \
   _eval/context-top.scm \
   _eval/comp-aux.scm \
@@ -289,6 +298,9 @@ MODULE_SOURCES = _module/modref-and-parse.scm \
   _module/compile-install-load.scm \
   _module/aliases-and-syntax.scm
 REPL_SOURCES = _repl/decompile.scm \
+  _repl/decompile/containers-and-case.scm \
+  _repl/decompile/bindings-and-calls.scm \
+  _repl/decompile/async-and-subprocedures.scm \
   _repl/inspection.scm \
   _repl/commands.scm \
   _repl/commands/help-and-backtrace.scm \
@@ -333,6 +345,9 @@ THREAD_SOURCES = _thread/smp-exceptions.scm \
   _thread/smp-mutex.scm \
   _thread/smp-condvar-tgroup.scm \
   _thread/smp-exception-handlers.scm \
+  _thread/smp-exception-handlers/handlers-and-internal-values.scm \
+  _thread/smp-exception-handlers/values-and-return.scm \
+  _thread/smp-exception-handlers/wind-graft-and-apply.scm \
   _thread/smp-tcp-service.scm \
   _thread/nonsmp-core.scm \
   _thread/nonsmp-threads.scm \

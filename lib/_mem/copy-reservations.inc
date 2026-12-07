@@ -959,6 +959,39 @@ int line;)
 
 #else
 
+#if defined(__GNUC__) && !defined(CBMC)
+static __attribute__((noinline, cold)) ___UWORD mark_resolve_mature_miss_cold
+#else
+___HIDDEN ___UWORD mark_resolve_mature_miss_cold
+#endif
+   (___collector_worker *work,
+    ___UWORD hdr_addr,
+    ___UWORD mskip_lo,
+    ___SIZE_TS half_bytes)
+{
+  ___UWORD sec_m1 =
+    (work->mature_skip_epoch_ == work->round_epoch_)
+      ? work->mature_skip_bases_[1]
+      : 0;
+  unsigned int act = ___conc_mark_mskip_resolve_action(
+    1,
+    ___CAST(uint64_t, hdr_addr),
+    ___CAST(uint64_t, mskip_lo),
+    ___CAST(uint64_t, sec_m1),
+    ___CAST(uint64_t, half_bytes));
+  if (act == 1u)
+    return mskip_lo;
+  if (act == 2u)
+    return sec_m1;
+  if (act == 3u)
+    {
+      ___msection *msec = mature_radix_lookup_ro(work->vm, hdr_addr);
+      if (msec != 0 && !msec->gc_evacuating)
+        return ___CAST(___UWORD, msec->base + msec->active_offset);
+    }
+  return 0;
+}
+
 #if defined(__GNUC__) && !defined(__clang__) && !defined(CBMC)
 static __attribute__((noinline, optimize("no-tree-vectorize"))) void mark_array_slow
 #elif defined(__GNUC__) && !defined(CBMC)
@@ -1455,10 +1488,10 @@ ___HIDDEN void mark_array_slow
             ___CAST(uint64_t, m_lo), \
             ___CAST(uint64_t, fast_m_span))) \
         { \
-          ___msection *msec = mature_radix_lookup_ro(work->vm, hdr_addr); \
-          if (msec != 0 && !msec->gc_evacuating) \
+          ___UWORD _resolved = mark_resolve_mature_miss_cold(work, hdr_addr, mskip_lo, half_bytes); \
+          if (_resolved != 0) \
             { \
-              mskip_lo = ___CAST(___UWORD, msec->base + msec->active_offset); \
+              mskip_lo = _resolved; \
               continue; \
             } \
         } \

@@ -603,9 +603,13 @@ static void ___REST_FAST_NO_VEC ___H_fast_handler_get_key_rest(___processor_stat
                       ___CAST(uint64_t, upfront_words << ___LWS)), 1))
                 {
                   ___WORD ___temp;
-                  const ___WORD *kdp = ___BODY_AS(___ps->temp3, ___tVECTOR);
-                  ___SCMOBJ kw0 = kdp[0];
-                  ___SCMOBJ kw1 = (nb_key == 2) ? kdp[2] : kw0;
+                  ___SCMOBJ kw0;
+                  ___SCMOBJ kw1;
+                  {
+                    const ___WORD *kdp_init = ___BODY_AS(___ps->temp3, ___tVECTOR);
+                    kw0 = kdp_init[0];
+                    kw1 = (nb_key == 2) ? kdp_init[2] : kw0;
+                  }
                   ___SCMOBJ kv0 = ___FAL;
                   ___SCMOBJ kv1 = ___FAL;
                   unsigned int seen_mask = 0u;
@@ -789,10 +793,20 @@ build_tail3_zp:
                   }
 
 finish_zp:
-                  if (__builtin_expect((seen_mask & 1u) == 0u, 0))
-                    kv0 = kdp[1];
-                  if (nb_key == 2 && __builtin_expect((seen_mask & 2u) == 0u, 0))
-                    kv1 = kdp[3];
+                  {
+                    unsigned int miss_mask = ___conc_key_rest_default_reload_mask(
+                      seen_mask, ___CAST(int64_t, nb_key));
+                    if (__builtin_expect(miss_mask != 0u, 0))
+                      {
+                        const ___WORD *kdp_def = ___BODY_AS(
+                          ___CAST(___SCMOBJ, ___WORD_LOAD_RELAXED(&___ps->temp3)),
+                          ___tVECTOR);
+                        if ((miss_mask & 1u) != 0u)
+                          kv0 = kdp_def[1];
+                        if ((miss_mask & 2u) != 0u)
+                          kv1 = kdp_def[3];
+                      }
+                  }
                   if (__builtin_expect(nb_key == 2, 1))
                     {
                       ctx->r[1] = kv0;
