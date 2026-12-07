@@ -4372,4 +4372,194 @@ ___CONC_ALWAYS_INLINE int ___conc_key_rest_non_subtyped_tag(
   return ((raw_obj & tag_mask) != subtyped_tag) ? 1 : 0;
 }
 
+/* ---------------------------------------------------------------------------
+ * 41. Bi-Monotone Calm-512 Yield Hysteresis, Preemption-Adaptive LFQ Refresh
+ *     Stride, Split-Branch Enqueue Seal-Edge Predicates, Bounded Lag-Spin
+ *     Relax Period, and Byte-Domain Concurrent-Table Pair & Update Helpers
+ *     Shared by smp-thread-ops.scm, concurrent.scm, and CBMC PSO models.
+ * --------------------------------------------------------------------------- */
+
+#define ___CONC_LFQ_CT_REFRESH_STRIDE_LOW 4
+
+/* Bi-monotone (non-decreasing in `cur_thr`, non-increasing in `dt_ns`) AIMD
+ * mutator yield threshold update with deep-calm hysteresis above 256:
+ *   - dedicated host (`host_cpus > 0 && np <= host_cpus`): ceiling 512,
+ *     mid-ceiling 256; oversubscribed host: ceiling 32 (matches prior cap).
+ *   - severe (`dt_ns >= 250 us`): `max(16, min(128, clamped >> 1))`
+ *     (collapses 512 -> 128 in one step).
+ *   - moderate (`25 us <= dt_ns < 250 us`): `16` if `< 32`, else
+ *     `max(32, min(128, clamped >> 1))` (collapses 512 -> 128 in one step).
+ *   - warm (`10 us < dt_ns < 25 us`): bleeds `> 256` down by `-32` toward 256;
+ *     holds `<= 256`.
+ *   - normal calm (`5 us < dt_ns <= 10 us`): climbs `+32/+64` up to `mid_cap`
+ *     (256 dedicated, 32 oversubscribed); holds `>= 256`.
+ *   - deep calm (`dt_ns <= 5 us`): climbs `+32/+64` up to `mid_cap`, and `+32`
+ *     above 256 up to `max_thr` (512). */
+___CONC_ALWAYS_INLINE unsigned int ___conc_yield_adapt_threshold_calm512_hyst(
+    unsigned int cur_thr,
+    uint64_t dt_ns,
+    int64_t np,
+    int64_t host_cpus)
+{
+  const unsigned int severe_min = 16u;
+  const unsigned int normal_min = 32u;
+  unsigned int max_thr = (host_cpus > 0 && np <= host_cpus) ? 512u : 32u;
+  unsigned int mid_cap = (max_thr < 256u) ? max_thr : 256u;
+  unsigned int clamped = (cur_thr < severe_min) ? severe_min
+                       : ((cur_thr > max_thr) ? max_thr : cur_thr);
+  if (dt_ns >= UINT64_C(250000))
+    {
+      unsigned int halved = clamped >> 1u;
+      if (halved > 128u)
+        halved = 128u;
+      return (halved < severe_min) ? severe_min : halved;
+    }
+  if (dt_ns >= UINT64_C(25000))
+    {
+      unsigned int halved;
+      if (clamped < normal_min)
+        return severe_min;
+      halved = clamped >> 1u;
+      if (halved > 128u)
+        halved = 128u;
+      return (halved < normal_min) ? normal_min : halved;
+    }
+  if (dt_ns > UINT64_C(10000))
+    {
+      if (clamped > mid_cap)
+        {
+          unsigned int dec = clamped - 32u;
+          return (dec < mid_cap) ? mid_cap : dec;
+        }
+      return clamped;
+    }
+  if (dt_ns > UINT64_C(5000))
+    {
+      unsigned int step;
+      unsigned int inc;
+      if (clamped >= mid_cap)
+        return clamped;
+      step = (clamped >= 128u) ? 64u : 32u;
+      inc = clamped + step;
+      return (inc > mid_cap) ? mid_cap : inc;
+    }
+  if (clamped >= mid_cap)
+    {
+      unsigned int inc = clamped + 32u;
+      return (inc > max_thr) ? max_thr : inc;
+    }
+  {
+    unsigned int step = (clamped >= 128u) ? 64u : 32u;
+    unsigned int inc = clamped + step;
+    return (inc > mid_cap) ? mid_cap : inc;
+  }
+}
+
+/* Preemption-adaptive consumer cached-tail refresh stride (tagged or untagged):
+ * returns `stride_low_raw` under host contention (`yield_thr <= 64`) so
+ * consumers avoid repeating cross-line live-tail reads, and `stride_hi_raw`
+ * on calm hosts (`yield_thr > 64`) to coalesce CL2 writes. */
+___CONC_ALWAYS_INLINE int64_t ___conc_lfq_ct_refresh_stride_raw_adaptive(
+    unsigned int yield_thr,
+    int64_t stride_low_raw,
+    int64_t stride_hi_raw)
+{
+  return (yield_thr <= 64u) ? stride_low_raw : stride_hi_raw;
+}
+
+/* Open-branch LFQ enqueue seal-edge predicate: returns 1 iff `cap > 0` and
+ * `t == cap - 1` (final live slot). Safe against signed overflow because
+ * `cap > 0` implies `cap - 1 >= 0`. */
+___CONC_ALWAYS_INLINE int ___conc_lfq_enq_open_ticket_is_last(
+    int64_t t,
+    int64_t cap)
+{
+  return (cap > INT64_C(0) && t == (cap - INT64_C(1))) ? 1 : 0;
+}
+
+/* Closed-branch LFQ enqueue seal-edge predicate: returns 1 iff `cap > 0` and
+ * `t == cap` (first closed ticket). Together with the open-branch predicate,
+ * exactly partitions `___conc_lfq_enq_ticket_is_seal_edge`. */
+___CONC_ALWAYS_INLINE int ___conc_lfq_enq_closed_ticket_is_first(
+    int64_t t,
+    int64_t cap)
+{
+  return (cap > INT64_C(0) && t == cap) ? 1 : 0;
+}
+
+/* Tagged-fixnum open-branch LFQ enqueue seal-edge predicate (`t_raw == last_raw`
+ * when `cap_raw > 0 && last_raw < cap_raw`). */
+___CONC_ALWAYS_INLINE int ___conc_lfq_enq_open_ticket_is_last_raw(
+    int64_t t_raw,
+    int64_t last_raw,
+    int64_t cap_raw)
+{
+  return (cap_raw > INT64_C(0) && last_raw < cap_raw && t_raw == last_raw) ? 1 : 0;
+}
+
+/* Tagged-fixnum closed-branch LFQ enqueue seal-edge predicate (`t_raw == cap_raw`
+ * when `cap_raw > 0`). */
+___CONC_ALWAYS_INLINE int ___conc_lfq_enq_closed_ticket_is_first_raw(
+    int64_t t_raw,
+    int64_t cap_raw)
+{
+  return (cap_raw > INT64_C(0) && t_raw == cap_raw) ? 1 : 0;
+}
+
+/* Saturating relax-cadence period (`4 * lag_lim`) for bounded producer-lag
+ * dequeue waiting, preventing unsigned shift overflow on large inputs. */
+___CONC_ALWAYS_INLINE unsigned int ___conc_lfq_lag_spin_relax_period(
+    unsigned int lag_lim)
+{
+  const unsigned int umax = ~0u;
+  return (lag_lim > (umax >> 2u)) ? umax : (lag_lim << 2u);
+}
+
+/* Overflow-free byte-domain predicate verifying that a `(key, val)` pair of
+ * size `pair_bytes` starting at `off_bytes` fits inside a bucket vector of
+ * length `bbytes`. */
+___CONC_ALWAYS_INLINE int ___conc_ct_bucket_has_pair_at(
+    uint64_t bbytes,
+    uint64_t off_bytes,
+    uint64_t pair_bytes)
+{
+  return (pair_bytes != UINT64_C(0) &&
+          off_bytes <= bbytes &&
+          pair_bytes <= (bbytes - off_bytes)) ? 1 : 0;
+}
+
+/* Overflow-free byte-domain predicate certifying that `pos_bytes` denotes an
+ * aligned, in-bounds existing `(key, val)` pair inside `cur_bytes`. */
+___CONC_ALWAYS_INLINE int ___conc_ct_update_found_valid(
+    uint64_t pos_bytes,
+    uint64_t cur_bytes,
+    uint64_t pair_bytes)
+{
+  return (pair_bytes != UINT64_C(0) &&
+          pos_bytes < cur_bytes &&
+          (pos_bytes % pair_bytes) == UINT64_C(0) &&
+          pair_bytes <= (cur_bytes - pos_bytes)) ? 1 : 0;
+}
+
+/* Overflow-free byte-domain eligibility check for update-only inline
+ * copy-on-write concurrent-table writes (existing key; vector length stays
+ * equal to `cur_bytes`). Strictly isomorphic to `___conc_ct_set_fast_bytes_ok`
+ * with `is_insert == 0`. */
+___CONC_ALWAYS_INLINE int ___conc_ct_update_fast_bytes_ok(
+    int satb_act,
+    uint64_t cur_bytes,
+    uint64_t avail_bytes,
+    uint64_t hdr_bytes,
+    uint64_t pair_bytes,
+    uint64_t max_bytes)
+{
+  if (satb_act != 0 || pair_bytes == UINT64_C(0) ||
+      cur_bytes == UINT64_C(0) || cur_bytes > max_bytes ||
+      (cur_bytes % pair_bytes) != UINT64_C(0))
+    return 0;
+  if (avail_bytes < hdr_bytes || cur_bytes > (avail_bytes - hdr_bytes))
+    return 0;
+  return 1;
+}
+
 #endif /* ___CONC_PRIMITIVES_H */
