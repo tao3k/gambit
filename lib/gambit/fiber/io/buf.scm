@@ -387,8 +387,30 @@
 ;;   -3     : buffer full without '\n' (fallback to slow grow path)
 ;;   -4     : max-bytes limit exceeded
 ;;   -5     : partial refill budget reached without '\n' (retry loop)
-;; Read one line delimited by `\n` (stripping trailing `\n` and optional `\r\n`).
-;; Returns Scheme string, `#!eof` at clean EOF, or `timeout-val` on timeout.
+(define (%fbr-line-slice->string buf pos se)
+  (let ((len (fx- se pos)))
+    (if (fx= len 0) ""
+        (macro-if-c-compiled
+         (let* ((s (make-string len))
+                (ok (##c-code
+                     "const ___U8 *___b = ___CAST(const ___U8*, ___BODY_AS(___ARG1, ___tU8VECTOR)) + ___INT(___ARG2);
+                      int ___n = ___INT(___ARG3), ___ok = 1, ___i = 0;
+#if ___CS == 4
+                      ___UCS_4 *___d = ___CAST(___UCS_4*, ___BODY_AS(___ARG4, ___tSTRING));
+                      for (; ___i + 8 <= ___n; ___i += 8) {
+                        uint64_t ___w; memcpy(&___w, ___b + ___i, 8);
+                        if (___EXPECT_FALSE((___w & 0x8080808080808080ULL) != 0ULL)) { ___ok = 0; break; }
+                        for (int ___k = 0; ___k < 8; ___k++) ___d[___i + ___k] = (___UCS_4)___b[___i + ___k];
+                      }
+                      if (___ok) for (; ___i < ___n; ___i++) { ___U8 ___c = ___b[___i]; if (___EXPECT_FALSE(___c >= 128)) { ___ok = 0; break; } ___d[___i] = (___UCS_4)___c; }
+#else
+                      for (; ___i < ___n; ___i++) { ___U8 ___c = ___b[___i]; if (___EXPECT_FALSE(___c >= 128)) { ___ok = 0; break; } ___STRINGSET(___ARG4, ___FIX(___i), ___CHR(___c)); }
+#endif
+                      ___RESULT = ___ok ? ___TRU : ___FAL;"
+                     buf pos len s)))
+           (if ok s (%io-c-u8-slice->string buf pos se)))
+         (%io-c-u8-slice->string buf pos se)))))
+
 (define (fiber-buf-read-line! br #!optional (max-bytes #f) (timeout-secs #f) (timeout-val #f))
   (if (not (fiber-buf-reader? br))
       (error "fiber-buf-read-line!: expected fiber-buf-reader" br))
@@ -428,9 +450,9 @@
                   -1)))
     (cond
       ((fx>= fast 0)
-       (%io-c-u8-slice->string (%fbr-buf br)
-                               (fxarithmetic-shift-right fast 24)
-                               (fxand fast #xffffff)))
+       (%fbr-line-slice->string (%fbr-buf br)
+                                (fxarithmetic-shift-right fast 24)
+                                (fxand fast #xffffff)))
       ((fx= fast -4)
        (error "fiber-buf-read-line!: line exceeded max-bytes limit" max-bytes))
       (else
@@ -475,9 +497,9 @@
                              -3)))
                     (cond
                       ((fx>= rc 0)
-                       (%io-c-u8-slice->string (%fbr-buf br)
-                                               (fxarithmetic-shift-right rc 24)
-                                               (fxand rc #xffffff)))
+                       (%fbr-line-slice->string (%fbr-buf br)
+                                                (fxarithmetic-shift-right rc 24)
+                                                (fxand rc #xffffff)))
                       ((fx= rc -1)
                        (let ((seen-gen (%wctx-picked-n cur-ctx)))
                          (%wctx-picked-n-set! cur-ctx #f)

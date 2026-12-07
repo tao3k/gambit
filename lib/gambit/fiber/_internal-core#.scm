@@ -95,6 +95,8 @@
   %carrier-wctx
   %alloc-fk!
   %free-fk!
+  %alloc-sleep-node!
+  %free-sleep-node!
   %sched-enqueue-global!
   %sched-try-dequeue-global!
   %sched-push-dq-pair!
@@ -192,6 +194,10 @@
   %wctx-carrier-tls-set!
   %wctx-tc-cache
   %wctx-tc-cache-set!
+  %wctx-sleep-pool
+  %wctx-sleep-pool-set!
+  %wctx-sleep-pool-len
+  %wctx-sleep-pool-len-set!
   %worker-ctx
 ))
 
@@ -391,6 +397,8 @@
   %tw-wake-dl-set!
   %tw-heap-lock
   %tw-next-dl-us
+  %tw-had-work?
+  %tw-had-work?-set!
   %timer-wheel
   %timer-now-us
   %timer-rel-us-c

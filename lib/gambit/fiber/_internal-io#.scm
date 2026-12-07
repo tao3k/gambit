@@ -78,6 +78,7 @@
   %io-c-u8-memchr
   %io-c-u8-memmove!
   %io-c-u8-slice->string
+  %fbr-line-slice->string
   %io-c-string-ascii-into-u8!
   %io-c-resolve-host-blocking
   %io-c-process-spawn

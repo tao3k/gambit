@@ -139,7 +139,9 @@
   (lifo-n        %wctx-lifo-n        %wctx-lifo-n-set!)        ;; nursery associated with lifo slot
   (picked-n      %wctx-picked-n      %wctx-picked-n-set!)      ;; nursery of last popped/stolen task
   (carrier-tls   %wctx-carrier-tls   %wctx-carrier-tls-set!)   ;; lock-free per-carrier user/actor TLS
-  (tc-cache      %wctx-tc-cache      %wctx-tc-cache-set!))     ;; single-slot recycled clean %tc-state
+  (tc-cache      %wctx-tc-cache      %wctx-tc-cache-set!)      ;; single-slot recycled clean %tc-state
+  (sleep-pool    %wctx-sleep-pool    %wctx-sleep-pool-set!)    ;; nursery-resident intrusive sleep-node pool
+  (sleep-pool-len %wctx-sleep-pool-len %wctx-sleep-pool-len-set!))
 
 (define (%outside-run-fibers-error!)
   (error "fiber operation called outside run-fibers"))
@@ -406,6 +408,98 @@
              (%wctx-fk-pool-set! ctx fk)
              (%wctx-fk-pool-len-set! ctx (fx+ len 1)))
            (%fk-next-set! fk #f))))))
+
+;; Zero-allocation nursery-resident intrusive sleep-node pop/recycle.
+(define (%alloc-sleep-node! ctx dl-us tw)
+  (let ((nd
+         (macro-if-c-compiled
+          (##c-code
+           "___WORD *___ctx_f = ___BODY_AS(___ARG1, ___tSTRUCTURE);
+            ___SCMOBJ ___nd = ___ctx_f[19];
+            if (___nd == ___FAL) {
+              ___RESULT = ___FAL;
+            } else {
+              ___WORD *___nf = ___BODY_AS(___nd, ___tVECTOR);
+              if (FIBER_FK_PTR_IN_NURSERY(___ps, ___nf)) {
+                ___SCMOBJ ___nxt = ___nf[5];
+                ___GC_WRITE_BARRIER(___ps, ___ARG1, &___ctx_f[19], ___nxt);
+                ___WORD_STORE_RELAXED(&___ctx_f[19], ___nxt);
+                ___ctx_f[20] = ___FIX(___INT(___ctx_f[20]) - 1);
+                ___nf[0] = ___ARG2;
+                ___nf[2] = ___FIX(0);
+                if (___EXPECT_FALSE(___ps->mem.satb_active_ != 0)) {
+                  ___GC_WRITE_BARRIER(___ps, ___nd, &___nf[3], ___FAL);
+                  ___GC_WRITE_BARRIER(___ps, ___nd, &___nf[5], ___FAL);
+                }
+                ___WORD_STORE_RELAXED(&___nf[3], ___FAL);
+                ___GC_WRITE_BARRIER(___ps, ___nd, &___nf[4], ___ARG3);
+                ___WORD_STORE_RELAXED(&___nf[4], ___ARG3);
+                ___WORD_STORE_RELAXED(&___nf[5], ___FAL);
+                ___RESULT = ___nd;
+              } else {
+                if (___EXPECT_FALSE(___ps->mem.satb_active_ != 0)) {
+                  ___GC_WRITE_BARRIER(___ps, ___ARG1, &___ctx_f[19], ___FAL);
+                }
+                ___WORD_STORE_RELAXED(&___ctx_f[19], ___FAL);
+                ___ctx_f[20] = ___FIX(0);
+                ___RESULT = ___FAL;
+              }
+            }"
+           ctx dl-us tw)
+          (let ((h (%wctx-sleep-pool ctx)))
+            (if h
+                (begin
+                  (%wctx-sleep-pool-set! ctx (##vector-ref h 5))
+                  (%wctx-sleep-pool-len-set! ctx (fx- (%wctx-sleep-pool-len ctx) 1))
+                  (##vector-set! h 0 dl-us)
+                  (##vector-set! h 2 0)
+                  (##vector-set! h 3 #f)
+                  (##vector-set! h 4 tw)
+                  (##vector-set! h 5 #f)
+                  h)
+                #f)))))
+    (if nd nd (vector dl-us 'sleep 0 #f tw #f))))
+
+(define (%free-sleep-node! ctx nd)
+  (macro-if-c-compiled
+   (##c-code
+    "___WORD *___ctx_f = ___BODY_AS(___ARG1, ___tSTRUCTURE);
+     ___WORD *___nf = ___BODY_AS(___ARG2, ___tVECTOR);
+     int ___satb = (___ps->mem.satb_active_ != 0);
+     if (___EXPECT_FALSE(___satb)) {
+       ___GC_WRITE_BARRIER(___ps, ___ARG2, &___nf[3], ___FAL);
+       ___GC_WRITE_BARRIER(___ps, ___ARG2, &___nf[4], ___FAL);
+     }
+     ___WORD_STORE_RELAXED(&___nf[3], ___FAL);
+     ___WORD_STORE_RELAXED(&___nf[4], ___FAL);
+     ___WORD ___len = ___INT(___ctx_f[20]);
+     if (___len < 64 && FIBER_FK_PTR_IN_NURSERY(___ps, ___nf)) {
+       ___SCMOBJ ___head = ___ctx_f[19];
+       if (___head != ___FAL && !FIBER_FK_PTR_IN_NURSERY(___ps, ___BODY_AS(___head, ___tVECTOR))) {
+         ___head = ___FAL;
+         ___len = 0;
+       }
+       if (___EXPECT_FALSE(___satb)) ___GC_WRITE_BARRIER(___ps, ___ARG2, &___nf[5], ___head);
+       ___WORD_STORE_RELAXED(&___nf[5], ___head);
+       ___GC_WRITE_BARRIER(___ps, ___ARG1, &___ctx_f[19], ___ARG2);
+       ___WORD_STORE_RELAXED(&___ctx_f[19], ___ARG2);
+       ___ctx_f[20] = ___FIX(___len + 1);
+     } else {
+       if (___EXPECT_FALSE(___satb)) ___GC_WRITE_BARRIER(___ps, ___ARG2, &___nf[5], ___FAL);
+       ___WORD_STORE_RELAXED(&___nf[5], ___FAL);
+     }
+     ___RESULT = ___VOID;"
+    ctx nd)
+   (begin
+     (##vector-set! nd 3 #f)
+     (##vector-set! nd 4 #f)
+     (let ((len (%wctx-sleep-pool-len ctx)))
+       (if (fx< len %MAX-FK-POOL)
+           (begin
+             (##vector-set! nd 5 (%wctx-sleep-pool ctx))
+             (%wctx-sleep-pool-set! ctx nd)
+             (%wctx-sleep-pool-len-set! ctx (fx+ len 1)))
+           (##vector-set! nd 5 #f))))))
 
 ;; Global queue enqueue/dequeue maintaining global-pending >= global-q length.
 (define (%sched-enqueue-global! sched task)

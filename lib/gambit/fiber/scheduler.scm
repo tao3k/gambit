@@ -580,7 +580,7 @@
                           (let ((n (fx+ wid 1))) (if (fx>= n w) 0 n))
                           0))
          (ctx (%make-worker-ctx sched wid local-dq spawned completed
-                                #f 0 0 #f #f 0 init-victim #f 0 #f #f #f #f)))
+                                #f 0 0 #f #f 0 init-victim #f 0 #f #f #f #f #f 0)))
     (%set-carrier-qos!)
     (macro-thread-specific-set! (##current-thread) ctx)
     (if (%get-tc) (%set-tc! #f))
@@ -640,7 +640,7 @@
                            (##vector-ref deques 0)
                            (##vector-ref spawned-vec 0)
                            (##vector-ref completed-vec 0)
-                           #f 0 0 #f #f 0 1 #f 0 #f #f #f #f)))
+                           #f 0 0 #f #f 0 1 #f 0 #f #f #f #f #f 0)))
     sched))
 
 (define (%start-scheduler-threads sched)

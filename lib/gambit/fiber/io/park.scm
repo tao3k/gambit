@@ -418,17 +418,13 @@
          ___ps, ___ARG1, ___ctx_f, ___ior_f, ___ARG3, ___st0, ___fd0, ___wr0, ___INT(___ARG5), ___ARG6,
          &___saved_pnxt, &___saved_plen);
        if (___out_code == 1) {
-         /* Parked cleanly: ensure shard has a driver before inline-switching away. */
          fiber_io_shard_t *___sh0 = &___r0->shards[fiber_io_fd_shard(___r0, (int)___fd0)];
          if (___EXPECT_FALSE(__atomic_load_n(&___sh0->driver_locked, __ATOMIC_RELAXED) == 0u)) {
            fiber_io_ensure_shard_covered(___r0, ___sh0);
          }
-         /* Pre-checks already verified tick&15!=15, no global_pending,
-          * and lifo/dq eligibility. Directly switch with fused single-barrier pool swap. */
          ___WORD ___dq_empty = (___t0 <= ___h0);
          ___SCMOBJ ___next_fk = ___FAL;
-         int ___from_lifo = 0;
-         int ___ib_slow = 0;
+         int ___from_lifo = 0, ___ib_slow = 0;
          if (___can_lifo0) {
            ___next_fk = ___lifo0; ___from_lifo = 1;
            if (!___dq_empty && ___pp0 != NULL) {
@@ -504,9 +500,7 @@
            ___GC_WRITE_BARRIER(___ps, ___ARG1, &___ctx_f[10], ___saved_pnxt);
            ___WORD_STORE_RELAXED(&___ctx_f[10], ___saved_pnxt);
            ___ctx_f[11] = ___FIX(___saved_plen - 1);
-           if (___lifo0 == ___FAL && ___INT(___atomic_word_load(___dh0, 1)) >= ___t0) {
-             ___out_code = 7;
-           }
+           if (___lifo0 == ___FAL && ___INT(___atomic_word_load(___dh0, 1)) >= ___t0) ___out_code = 7;
          }
        }
        ___RESULT = ___FIX(___out_code);
@@ -658,11 +652,8 @@
 ;; Precomputed 64-bit fixnum width predicate (avoids nontail call inside not interrupts-enabled)
 (define %IO-FX-64BIT? (fx>= (##fixnum-width) 56))
 
-;; Zero-allocation trampoline park on sched-k: unpacks (fd-dir, seen-gen) from
-;; a single 64-bit fixnum (or vector fallback on 32-bit) and closed-atom from
-;; carrier-private ctx.picked-n, then executes the fused C fast-path!
-;; Because we are ALREADY on `sched-k`, dispatches directly to `%worker-dispatch`
-;; when both `lifo` and `dq` are empty (eliminating a redundant second graft!).
+;; Zero-allocation trampoline park on sched-k: unpacks (fd-dir, seen-gen) and
+;; closed-atom from ctx.picked-n, then executes the fused C fast-path.
 (define (%io-park-edge-slow-on-sched! ctx raw-k packed)
   (let* ((ior (%sched-io (%wctx-sched ctx)))
          (closed-atom (%wctx-picked-n ctx)))
@@ -684,11 +675,7 @@
     (%wctx-picked-n-set! ctx #f)
     (%worker-run-task ctx t #f)))
 
-;; No-poll dispatch around %io-park-edge-and-pop-c! when running on raw-k's stack:
-;; if fast-rc == 1 or 6 (inline switch declined after publish), grafts directly
-;; onto sched-k with interrupts disabled (3-arg primitive, zero ___POLL/GC below raw-k).
-;; Otherwise (fast-rc == 3 or 5, raw-k not yet published), packs args with zero
-;; heap allocation on 64-bit and grafts onto sched-k with 5-arg primitive!
+;; No-poll dispatch around %io-park-edge-and-pop-c! on raw-k's stack.
 (define (%io-park-edge-fast-dispatch! ctx ior raw-k fd-dir seen-gen closed-atom)
   (##declare (not interrupts-enabled))
   (let ((fast-rc (%io-park-edge-and-pop-c! ctx ior raw-k fd-dir seen-gen closed-atom)))
@@ -709,9 +696,7 @@
          (##continuation-graft-no-winding
           (%wctx-sched-k ctx) %io-park-edge-slow-on-sched! ctx raw-k packed))))))
 
-;; Zero-allocation edge-triggered park continuation with striped FD locking,
-;; 2-variable Dekker (has_waiter + C-side monotonic readiness epoch), and direct
-;; r-fast/w-fast single-waiter slots.
+;; Zero-allocation edge-triggered park continuation with striped FD locking.
 (define (%io-park-edge-cont! raw-k fd-dir seen-gen closed-atom)
   (let* ((ctx (%carrier-wctx))
          (ior (%sched-io (%wctx-sched ctx))))
@@ -881,9 +866,8 @@
                (fd-dir (fxior (fxarithmetic-shift-left fd 1) (if write? 1 0))))
           (if (and (%worker-ctx? ctx) (not (%wctx-fk-pool ctx)))
               (%free-fk! ctx (%make-fiber-k #f #f #f #f sched -1)))
-          (eq? (##continuation-capture
-                %io-park-edge-cont! fd-dir seen-gen closed-atom)
-               #t)))))
+          (##continuation-capture
+           %io-park-edge-cont! fd-dir seen-gen closed-atom)))))
 
 ;; Park current fiber until EITHER `(fd1, w1)` OR `(fd2, w2)` becomes ready
 ;; using the 4-state select claim protocol (0=REG, 1=PARKED, 2=CLAIMED, 3=EARLY).
