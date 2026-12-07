@@ -868,36 +868,139 @@
 (define (atomic-box? obj)
   (macro-atomic-box-fast? obj))
 
-(define (atomic-box-ref box #!optional (order (macro-absent-obj)))
-  (declare (not interrupts-enabled))
-  (if (macro-atomic-box-fast? box)
+(##define-macro (macro-atomic-box-direct? x)
+  `(and (##structure? ,x)
+        (##eq? (##structure-type ,x) (macro-type-atomic-box))))
+
+(declare (not inline))
+(define (%atomic-box-ref-slow box order)
+  (if (macro-atomic-box? box)
       (macro-dispatch-load-order order atomic-box-ref
                                  macro-raw-struct-slot-load box)
       (%bad-atomic-box atomic-box-ref box)))
+
+(define (%atomic-box-set-slow! box obj order)
+  (if (macro-atomic-box? box)
+      (macro-dispatch-store-order order atomic-box-set!
+                                  macro-raw-struct-slot-store-void! box obj)
+      (%bad-atomic-box atomic-box-set! box)))
+
+(define (%atomic-box-swap-slow! box obj order)
+  (if (macro-atomic-box? box)
+      (macro-dispatch-rmw-order order atomic-box-swap!
+                                macro-raw-struct-slot-exchange! box obj)
+      (%bad-atomic-box atomic-box-swap! box)))
+
+(define (%atomic-box-cas-slow! box expected desired order)
+  (if (macro-atomic-box? box)
+      (macro-dispatch-rmw-order order atomic-box-compare-and-swap!
+                                macro-raw-struct-slot-cas! box expected desired)
+      (%bad-atomic-box atomic-box-compare-and-swap! box)))
+(declare (inline))
+
+(define (atomic-box-ref box #!optional (order (macro-absent-obj)))
+  (declare (not interrupts-enabled))
+  (if (macro-atomic-box-direct? box)
+      (macro-if-c-compiled
+       (let ((c (##c-code
+                 "___RESULT = ___FIX(___conc_atomic_order_fast_code(
+                    ___CAST(uint64_t, ___CAST(___UWORD, ___ARG1)),
+                    ___CAST(uint64_t, ___CAST(___UWORD, ___ARG2)),
+                    ___CAST(uint64_t, ___CAST(___UWORD, ___ARG3)),
+                    ___CAST(uint64_t, ___CAST(___UWORD, ___ABSENT)),
+                    1, 0));"
+                 order 'acquire 'relaxed)))
+         (if (##fx>= c 0)
+             (##c-code
+              "___WORD *___s = &___BODY_AS(___ARG1, ___tSTRUCTURE)[1];
+               int ___c = (int)___INT(___ARG2);
+               if (___c == 1)
+                 ___RESULT = ___gc_atomic_slot_load(___s, 1);
+               else if (___c == 0)
+                 ___RESULT = ___gc_atomic_slot_load(___s, 0);
+               else
+                 ___RESULT = ___gc_atomic_slot_load(___s, 4);"
+              box c)
+             (%atomic-box-ref-slow box order)))
+       (macro-dispatch-load-order order atomic-box-ref
+                                  macro-raw-struct-slot-load box))
+      (%atomic-box-ref-slow box order)))
 
 (define (atomic-box-set! box obj #!optional (order (macro-absent-obj)))
   (declare (not interrupts-enabled))
   ;; Uses atomic_exchange (never load+shade+store) so concurrent writers can
   ;; never lose an overwritten mature pointer during Concurrent SATB Major GC.
-  (if (macro-atomic-box-fast? box)
-      (macro-dispatch-store-order order atomic-box-set!
-                                  macro-raw-struct-slot-store-void! box obj)
-      (%bad-atomic-box atomic-box-set! box)))
+  (if (macro-atomic-box-direct? box)
+      (macro-if-c-compiled
+       (let ((c (##c-code
+                 "___RESULT = ___FIX(___conc_atomic_order_fast_code(
+                    ___CAST(uint64_t, ___CAST(___UWORD, ___ARG1)),
+                    ___CAST(uint64_t, ___CAST(___UWORD, ___ARG2)),
+                    ___CAST(uint64_t, ___CAST(___UWORD, ___ARG3)),
+                    ___CAST(uint64_t, ___CAST(___UWORD, ___ABSENT)),
+                    2, 0));"
+                 order 'release 'relaxed)))
+         (if (##fx>= c 0)
+             (##c-code
+              "___WORD *___s = &___BODY_AS(___ARG1, ___tSTRUCTURE)[1];
+               ___gc_atomic_slot_exchange(
+                 ___ps, ___ARG1, ___s, ___ARG2, (int)___INT(___ARG3),
+                 ___EXT(___gc_write_barrier_slow), ___EXT(___gc_satb_barrier_val));
+               ___RESULT = ___VOID;"
+              box obj c)
+             (%atomic-box-set-slow! box obj order)))
+       (macro-dispatch-store-order order atomic-box-set!
+                                   macro-raw-struct-slot-store-void! box obj))
+      (%atomic-box-set-slow! box obj order)))
 
 (define (atomic-box-swap! box obj #!optional (order (macro-absent-obj)))
   (declare (not interrupts-enabled))
-  (if (macro-atomic-box-fast? box)
-      (macro-dispatch-rmw-order order atomic-box-swap!
-                                macro-raw-struct-slot-exchange! box obj)
-      (%bad-atomic-box atomic-box-swap! box)))
+  (if (macro-atomic-box-direct? box)
+      (macro-if-c-compiled
+       (let ((c (##c-code
+                 "___RESULT = ___FIX(___conc_atomic_rmw_order_fast_code(
+                    ___CAST(uint64_t, ___CAST(___UWORD, ___ARG1)),
+                    ___CAST(uint64_t, ___CAST(___UWORD, ___ARG2)),
+                    ___CAST(uint64_t, ___CAST(___UWORD, ___ARG3)),
+                    ___CAST(uint64_t, ___CAST(___UWORD, ___ARG4)),
+                    ___CAST(uint64_t, ___CAST(___UWORD, ___ABSENT))));"
+                 order 'acquire-release 'release 'relaxed)))
+         (if (##fx>= c 0)
+             (##c-code
+              "___WORD *___s = &___BODY_AS(___ARG1, ___tSTRUCTURE)[1];
+               ___RESULT = ___gc_atomic_slot_exchange(
+                 ___ps, ___ARG1, ___s, ___ARG2, (int)___INT(___ARG3),
+                 ___EXT(___gc_write_barrier_slow), ___EXT(___gc_satb_barrier_val));"
+              box obj c)
+             (%atomic-box-swap-slow! box obj order)))
+       (macro-dispatch-rmw-order order atomic-box-swap!
+                                 macro-raw-struct-slot-exchange! box obj))
+      (%atomic-box-swap-slow! box obj order)))
 
 (define (atomic-box-compare-and-swap! box expected desired
                                       #!optional (order (macro-absent-obj)))
   (declare (not interrupts-enabled))
-  (if (macro-atomic-box-fast? box)
-      (macro-dispatch-rmw-order order atomic-box-compare-and-swap!
-                                macro-raw-struct-slot-cas! box expected desired)
-      (%bad-atomic-box atomic-box-compare-and-swap! box)))
+  (if (macro-atomic-box-direct? box)
+      (macro-if-c-compiled
+       (let ((c (##c-code
+                 "___RESULT = ___FIX(___conc_atomic_rmw_order_fast_code(
+                    ___CAST(uint64_t, ___CAST(___UWORD, ___ARG1)),
+                    ___CAST(uint64_t, ___CAST(___UWORD, ___ARG2)),
+                    ___CAST(uint64_t, ___CAST(___UWORD, ___ARG3)),
+                    ___CAST(uint64_t, ___CAST(___UWORD, ___ARG4)),
+                    ___CAST(uint64_t, ___CAST(___UWORD, ___ABSENT))));"
+                 order 'acquire-release 'release 'relaxed)))
+         (if (##fx>= c 0)
+             (##c-code
+              "___WORD *___s = &___BODY_AS(___ARG1, ___tSTRUCTURE)[1];
+               ___RESULT = ___gc_atomic_slot_cas(
+                 ___ps, ___ARG1, ___s, ___ARG2, ___ARG3, (int)___INT(___ARG4),
+                 ___EXT(___gc_write_barrier_slow), ___EXT(___gc_satb_barrier_val));"
+              box expected desired c)
+             (%atomic-box-cas-slow! box expected desired order)))
+       (macro-dispatch-rmw-order order atomic-box-compare-and-swap!
+                                 macro-raw-struct-slot-cas! box expected desired))
+      (%atomic-box-cas-slow! box expected desired order)))
 
 ;;;============================================================================
 ;;; Atomic Fixnum Boxes (Zero-Barrier Hardware Atomic RMW, 00-Tag Preserving)
@@ -945,6 +1048,48 @@
                                     macro-raw-struct-fx-fetch-sub! fxbox fx)
           (%bad-fx2 atomic-fxbox-fetch-sub! fx))
       (%bad-atomic-fxbox atomic-fxbox-fetch-sub! fxbox)))
+
+(define (%atomic-fxbox-swap-slow! fxbox fx order)
+  (if (macro-atomic-fxbox? fxbox)
+      (if (##fixnum? fx)
+          (macro-dispatch-rmw-order order atomic-fxbox-swap!
+                                    macro-raw-struct-fx-exchange! fxbox fx)
+          (%bad-fx2 atomic-fxbox-swap! fx))
+      (%bad-atomic-fxbox atomic-fxbox-swap! fxbox)))
+
+(define (%atomic-fxbox-cas-slow! fxbox expected desired order)
+  (if (macro-atomic-fxbox? fxbox)
+      (if (##fixnum? expected)
+          (if (##fixnum? desired)
+              (macro-dispatch-rmw-order order atomic-fxbox-compare-and-swap!
+                                        macro-raw-struct-fx-cas! fxbox expected desired)
+              (%bad-fx3 atomic-fxbox-compare-and-swap! desired))
+          (%bad-fx2 atomic-fxbox-compare-and-swap! expected))
+      (%bad-atomic-fxbox atomic-fxbox-compare-and-swap! fxbox)))
+
+(define (%atomic-fxbox-fetch-and-slow! fxbox fx order)
+  (if (macro-atomic-fxbox? fxbox)
+      (if (##fixnum? fx)
+          (macro-dispatch-rmw-order order atomic-fxbox-fetch-and!
+                                    macro-raw-struct-fx-fetch-and! fxbox fx)
+          (%bad-fx2 atomic-fxbox-fetch-and! fx))
+      (%bad-atomic-fxbox atomic-fxbox-fetch-and! fxbox)))
+
+(define (%atomic-fxbox-fetch-ior-slow! fxbox fx order)
+  (if (macro-atomic-fxbox? fxbox)
+      (if (##fixnum? fx)
+          (macro-dispatch-rmw-order order atomic-fxbox-fetch-ior!
+                                    macro-raw-struct-fx-fetch-ior! fxbox fx)
+          (%bad-fx2 atomic-fxbox-fetch-ior! fx))
+      (%bad-atomic-fxbox atomic-fxbox-fetch-ior! fxbox)))
+
+(define (%atomic-fxbox-fetch-xor-slow! fxbox fx order)
+  (if (macro-atomic-fxbox? fxbox)
+      (if (##fixnum? fx)
+          (macro-dispatch-rmw-order order atomic-fxbox-fetch-xor!
+                                    macro-raw-struct-fx-fetch-xor! fxbox fx)
+          (%bad-fx2 atomic-fxbox-fetch-xor! fx))
+      (%bad-atomic-fxbox atomic-fxbox-fetch-xor! fxbox)))
 (declare (inline))
 
 (define (atomic-fxbox-ref fxbox #!optional (order (macro-absent-obj)))
@@ -1008,24 +1153,66 @@
 
 (define (atomic-fxbox-swap! fxbox fx #!optional (order (macro-absent-obj)))
   (declare (not interrupts-enabled))
-  (if (macro-atomic-fxbox-fast? fxbox)
-      (if (##fixnum? fx)
-          (macro-dispatch-rmw-order order atomic-fxbox-swap!
-                                    macro-raw-struct-fx-exchange! fxbox fx)
-          (%bad-fx2 atomic-fxbox-swap! fx))
-      (%bad-atomic-fxbox atomic-fxbox-swap! fxbox)))
+  (if (and (macro-atomic-fxbox-direct? fxbox) (##fixnum? fx))
+      (macro-if-c-compiled
+       (let ((r (##c-code
+                 "___WORD *___s = &___BODY_AS(___ARG1, ___tSTRUCTURE)[1];
+                  int ___c = ___conc_atomic_rmw_order_fast_code(
+                    ___CAST(uint64_t, ___CAST(___UWORD, ___ARG3)),
+                    ___CAST(uint64_t, ___CAST(___UWORD, ___ARG4)),
+                    ___CAST(uint64_t, ___CAST(___UWORD, ___ARG5)),
+                    ___CAST(uint64_t, ___CAST(___UWORD, ___ARG6)),
+                    ___CAST(uint64_t, ___CAST(___UWORD, ___ABSENT)));
+                  if (___c == 3)
+                    ___RESULT = ___CAST(___SCMOBJ, ___atomic_word_exchange(___CAST(___VOLATILE ___WORD*, ___s), ___CAST(___WORD, ___ARG2), 3));
+                  else if (___c == 2)
+                    ___RESULT = ___CAST(___SCMOBJ, ___atomic_word_exchange(___CAST(___VOLATILE ___WORD*, ___s), ___CAST(___WORD, ___ARG2), 2));
+                  else if (___c == 0)
+                    ___RESULT = ___CAST(___SCMOBJ, ___atomic_word_exchange(___CAST(___VOLATILE ___WORD*, ___s), ___CAST(___WORD, ___ARG2), 0));
+                  else if (___c == 4)
+                    ___RESULT = ___CAST(___SCMOBJ, ___atomic_word_exchange(___CAST(___VOLATILE ___WORD*, ___s), ___CAST(___WORD, ___ARG2), 4));
+                  else
+                    ___RESULT = ___UNB2;"
+                 fxbox fx order 'acquire-release 'release 'relaxed)))
+         (if (##eq? r #!unbound2)
+             (%atomic-fxbox-swap-slow! fxbox fx order)
+             r))
+       (macro-dispatch-rmw-order order atomic-fxbox-swap!
+                                 macro-raw-struct-fx-exchange! fxbox fx))
+      (%atomic-fxbox-swap-slow! fxbox fx order)))
 
 (define (atomic-fxbox-compare-and-swap! fxbox expected desired
                                         #!optional (order (macro-absent-obj)))
   (declare (not interrupts-enabled))
-  (if (macro-atomic-fxbox-fast? fxbox)
-      (if (##fixnum? expected)
-          (if (##fixnum? desired)
-              (macro-dispatch-rmw-order order atomic-fxbox-compare-and-swap!
-                                        macro-raw-struct-fx-cas! fxbox expected desired)
-              (%bad-fx3 atomic-fxbox-compare-and-swap! desired))
-          (%bad-fx2 atomic-fxbox-compare-and-swap! expected))
-      (%bad-atomic-fxbox atomic-fxbox-compare-and-swap! fxbox)))
+  (if (and (macro-atomic-fxbox-direct? fxbox)
+           (##fixnum? expected)
+           (##fixnum? desired))
+      (macro-if-c-compiled
+       (let ((r (##c-code
+                 "___WORD *___s = &___BODY_AS(___ARG1, ___tSTRUCTURE)[1];
+                  int ___c = ___conc_atomic_rmw_order_fast_code(
+                    ___CAST(uint64_t, ___CAST(___UWORD, ___ARG4)),
+                    ___CAST(uint64_t, ___CAST(___UWORD, ___ARG5)),
+                    ___CAST(uint64_t, ___CAST(___UWORD, ___ARG6)),
+                    ___CAST(uint64_t, ___CAST(___UWORD, ___ARG7)),
+                    ___CAST(uint64_t, ___CAST(___UWORD, ___ABSENT)));
+                  if (___c == 3)
+                    ___RESULT = ___CAST(___SCMOBJ, ___atomic_word_cas(___CAST(___VOLATILE ___WORD*, ___s), ___CAST(___WORD, ___ARG2), ___CAST(___WORD, ___ARG3), 3));
+                  else if (___c == 2)
+                    ___RESULT = ___CAST(___SCMOBJ, ___atomic_word_cas(___CAST(___VOLATILE ___WORD*, ___s), ___CAST(___WORD, ___ARG2), ___CAST(___WORD, ___ARG3), 2));
+                  else if (___c == 0)
+                    ___RESULT = ___CAST(___SCMOBJ, ___atomic_word_cas(___CAST(___VOLATILE ___WORD*, ___s), ___CAST(___WORD, ___ARG2), ___CAST(___WORD, ___ARG3), 0));
+                  else if (___c == 4)
+                    ___RESULT = ___CAST(___SCMOBJ, ___atomic_word_cas(___CAST(___VOLATILE ___WORD*, ___s), ___CAST(___WORD, ___ARG2), ___CAST(___WORD, ___ARG3), 4));
+                  else
+                    ___RESULT = ___UNB2;"
+                 fxbox expected desired order 'acquire-release 'release 'relaxed)))
+         (if (##eq? r #!unbound2)
+             (%atomic-fxbox-cas-slow! fxbox expected desired order)
+             r))
+       (macro-dispatch-rmw-order order atomic-fxbox-compare-and-swap!
+                                 macro-raw-struct-fx-cas! fxbox expected desired))
+      (%atomic-fxbox-cas-slow! fxbox expected desired order)))
 
 (define (atomic-fxbox-fetch-add! fxbox fx #!optional (order (macro-absent-obj)))
   (declare (not interrupts-enabled))
@@ -1085,30 +1272,93 @@
 
 (define (atomic-fxbox-fetch-and! fxbox fx #!optional (order (macro-absent-obj)))
   (declare (not interrupts-enabled))
-  (if (macro-atomic-fxbox-fast? fxbox)
-      (if (##fixnum? fx)
-          (macro-dispatch-rmw-order order atomic-fxbox-fetch-and!
-                                    macro-raw-struct-fx-fetch-and! fxbox fx)
-          (%bad-fx2 atomic-fxbox-fetch-and! fx))
-      (%bad-atomic-fxbox atomic-fxbox-fetch-and! fxbox)))
+  (if (and (macro-atomic-fxbox-direct? fxbox) (##fixnum? fx))
+      (macro-if-c-compiled
+       (let ((r (##c-code
+                 "___WORD *___s = &___BODY_AS(___ARG1, ___tSTRUCTURE)[1];
+                  int ___c = ___conc_atomic_rmw_order_fast_code(
+                    ___CAST(uint64_t, ___CAST(___UWORD, ___ARG3)),
+                    ___CAST(uint64_t, ___CAST(___UWORD, ___ARG4)),
+                    ___CAST(uint64_t, ___CAST(___UWORD, ___ARG5)),
+                    ___CAST(uint64_t, ___CAST(___UWORD, ___ARG6)),
+                    ___CAST(uint64_t, ___CAST(___UWORD, ___ABSENT)));
+                  if (___c == 3)
+                    ___RESULT = ___CAST(___SCMOBJ, ___atomic_uword_fetch_and(___CAST(___VOLATILE ___WORD*, ___s), ___CAST(___WORD, ___ARG2), 3));
+                  else if (___c == 2)
+                    ___RESULT = ___CAST(___SCMOBJ, ___atomic_uword_fetch_and(___CAST(___VOLATILE ___WORD*, ___s), ___CAST(___WORD, ___ARG2), 2));
+                  else if (___c == 0)
+                    ___RESULT = ___CAST(___SCMOBJ, ___atomic_uword_fetch_and(___CAST(___VOLATILE ___WORD*, ___s), ___CAST(___WORD, ___ARG2), 0));
+                  else if (___c == 4)
+                    ___RESULT = ___CAST(___SCMOBJ, ___atomic_uword_fetch_and(___CAST(___VOLATILE ___WORD*, ___s), ___CAST(___WORD, ___ARG2), 4));
+                  else
+                    ___RESULT = ___UNB2;"
+                 fxbox fx order 'acquire-release 'release 'relaxed)))
+         (if (##eq? r #!unbound2)
+             (%atomic-fxbox-fetch-and-slow! fxbox fx order)
+             r))
+       (macro-dispatch-rmw-order order atomic-fxbox-fetch-and!
+                                 macro-raw-struct-fx-fetch-and! fxbox fx))
+      (%atomic-fxbox-fetch-and-slow! fxbox fx order)))
 
 (define (atomic-fxbox-fetch-ior! fxbox fx #!optional (order (macro-absent-obj)))
   (declare (not interrupts-enabled))
-  (if (macro-atomic-fxbox-fast? fxbox)
-      (if (##fixnum? fx)
-          (macro-dispatch-rmw-order order atomic-fxbox-fetch-ior!
-                                    macro-raw-struct-fx-fetch-ior! fxbox fx)
-          (%bad-fx2 atomic-fxbox-fetch-ior! fx))
-      (%bad-atomic-fxbox atomic-fxbox-fetch-ior! fxbox)))
+  (if (and (macro-atomic-fxbox-direct? fxbox) (##fixnum? fx))
+      (macro-if-c-compiled
+       (let ((r (##c-code
+                 "___WORD *___s = &___BODY_AS(___ARG1, ___tSTRUCTURE)[1];
+                  int ___c = ___conc_atomic_rmw_order_fast_code(
+                    ___CAST(uint64_t, ___CAST(___UWORD, ___ARG3)),
+                    ___CAST(uint64_t, ___CAST(___UWORD, ___ARG4)),
+                    ___CAST(uint64_t, ___CAST(___UWORD, ___ARG5)),
+                    ___CAST(uint64_t, ___CAST(___UWORD, ___ARG6)),
+                    ___CAST(uint64_t, ___CAST(___UWORD, ___ABSENT)));
+                  if (___c == 3)
+                    ___RESULT = ___CAST(___SCMOBJ, ___atomic_uword_fetch_ior(___CAST(___VOLATILE ___WORD*, ___s), ___CAST(___WORD, ___ARG2), 3));
+                  else if (___c == 2)
+                    ___RESULT = ___CAST(___SCMOBJ, ___atomic_uword_fetch_ior(___CAST(___VOLATILE ___WORD*, ___s), ___CAST(___WORD, ___ARG2), 2));
+                  else if (___c == 0)
+                    ___RESULT = ___CAST(___SCMOBJ, ___atomic_uword_fetch_ior(___CAST(___VOLATILE ___WORD*, ___s), ___CAST(___WORD, ___ARG2), 0));
+                  else if (___c == 4)
+                    ___RESULT = ___CAST(___SCMOBJ, ___atomic_uword_fetch_ior(___CAST(___VOLATILE ___WORD*, ___s), ___CAST(___WORD, ___ARG2), 4));
+                  else
+                    ___RESULT = ___UNB2;"
+                 fxbox fx order 'acquire-release 'release 'relaxed)))
+         (if (##eq? r #!unbound2)
+             (%atomic-fxbox-fetch-ior-slow! fxbox fx order)
+             r))
+       (macro-dispatch-rmw-order order atomic-fxbox-fetch-ior!
+                                 macro-raw-struct-fx-fetch-ior! fxbox fx))
+      (%atomic-fxbox-fetch-ior-slow! fxbox fx order)))
 
 (define (atomic-fxbox-fetch-xor! fxbox fx #!optional (order (macro-absent-obj)))
   (declare (not interrupts-enabled))
-  (if (macro-atomic-fxbox-fast? fxbox)
-      (if (##fixnum? fx)
-          (macro-dispatch-rmw-order order atomic-fxbox-fetch-xor!
-                                    macro-raw-struct-fx-fetch-xor! fxbox fx)
-          (%bad-fx2 atomic-fxbox-fetch-xor! fx))
-      (%bad-atomic-fxbox atomic-fxbox-fetch-xor! fxbox)))
+  (if (and (macro-atomic-fxbox-direct? fxbox) (##fixnum? fx))
+      (macro-if-c-compiled
+       (let ((r (##c-code
+                 "___WORD *___s = &___BODY_AS(___ARG1, ___tSTRUCTURE)[1];
+                  int ___c = ___conc_atomic_rmw_order_fast_code(
+                    ___CAST(uint64_t, ___CAST(___UWORD, ___ARG3)),
+                    ___CAST(uint64_t, ___CAST(___UWORD, ___ARG4)),
+                    ___CAST(uint64_t, ___CAST(___UWORD, ___ARG5)),
+                    ___CAST(uint64_t, ___CAST(___UWORD, ___ARG6)),
+                    ___CAST(uint64_t, ___CAST(___UWORD, ___ABSENT)));
+                  if (___c == 3)
+                    ___RESULT = ___CAST(___SCMOBJ, ___atomic_uword_fetch_xor(___CAST(___VOLATILE ___WORD*, ___s), ___CAST(___WORD, ___ARG2), 3));
+                  else if (___c == 2)
+                    ___RESULT = ___CAST(___SCMOBJ, ___atomic_uword_fetch_xor(___CAST(___VOLATILE ___WORD*, ___s), ___CAST(___WORD, ___ARG2), 2));
+                  else if (___c == 0)
+                    ___RESULT = ___CAST(___SCMOBJ, ___atomic_uword_fetch_xor(___CAST(___VOLATILE ___WORD*, ___s), ___CAST(___WORD, ___ARG2), 0));
+                  else if (___c == 4)
+                    ___RESULT = ___CAST(___SCMOBJ, ___atomic_uword_fetch_xor(___CAST(___VOLATILE ___WORD*, ___s), ___CAST(___WORD, ___ARG2), 4));
+                  else
+                    ___RESULT = ___UNB2;"
+                 fxbox fx order 'acquire-release 'release 'relaxed)))
+         (if (##eq? r #!unbound2)
+             (%atomic-fxbox-fetch-xor-slow! fxbox fx order)
+             r))
+       (macro-dispatch-rmw-order order atomic-fxbox-fetch-xor!
+                                 macro-raw-struct-fx-fetch-xor! fxbox fx))
+      (%atomic-fxbox-fetch-xor-slow! fxbox fx order)))
 
 ;;;============================================================================
 ;;; Atomic Pairs (Lock-Free Immutable Cons-Cell Replacement: Zero Tear!)

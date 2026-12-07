@@ -3542,4 +3542,155 @@ ___CONC_ALWAYS_INLINE unsigned int ___conc_lfq_slot_state(
   return 2u;
 }
 
+/* ============================================================================
+ * Section 37: Still-vector card-map bounds/indexing, LFQ enqueue seal edge,
+ * key-rest parity/slot bit, unified census triple budget, 64-bit circular
+ * scan-steal rotate, and 3-symbol RMW memory-order fast dispatch
+ * ============================================================================ */
+
+/* Underflow-free card-map index bounds check for non-moving still vectors:
+ * returns 1 iff slen >= still_body + bwords and idx < slen - still_body - bwords. */
+___CONC_ALWAYS_INLINE int ___conc_still_card_in_bounds(
+    uint64_t idx,
+    uint64_t slen,
+    uint64_t still_body,
+    uint64_t bwords)
+{
+  if (slen < still_body)
+    return 0;
+  uint64_t avail = slen - still_body;
+  if (avail < bwords)
+    return 0;
+  return (idx < (avail - bwords)) ? 1 : 0;
+}
+
+/* Word offset inside a still-vector trailing card bitmap via combined shift. */
+___CONC_ALWAYS_INLINE uint64_t ___conc_still_card_word_index(
+    uint64_t idx,
+    unsigned int card_shift,
+    unsigned int word_shift)
+{
+  unsigned int sh = card_shift + word_shift;
+  return (sh >= 64u) ? UINT64_C(0) : (idx >> sh);
+}
+
+/* Bit offset inside the selected card-bitmap word (power-of-two word_bits). */
+___CONC_ALWAYS_INLINE unsigned int ___conc_still_card_bit_index(
+    uint64_t idx,
+    unsigned int card_shift,
+    unsigned int word_bits)
+{
+  if (card_shift >= 64u || word_bits == 0u)
+    return 0u;
+  return (unsigned int)((idx >> card_shift) & (uint64_t)(word_bits - 1u));
+}
+
+/* Single unsigned range predicate identifying the two segment enqueue tickets
+ * that trigger a cached-tail seal (t == cap - 1 or t == cap, for cap >= 1). */
+___CONC_ALWAYS_INLINE int ___conc_lfq_enq_ticket_is_seal_edge(
+    int64_t t,
+    int64_t cap)
+{
+  if (cap <= INT64_C(0) || t < cap - INT64_C(1))
+    return 0;
+  return (((uint64_t)t - (uint64_t)(cap - INT64_C(1))) <= UINT64_C(1)) ? 1 : 0;
+}
+
+/* Positive odd remainder check for zero-push key-rest stack scanning. */
+___CONC_ALWAYS_INLINE int ___conc_key_rest_is_odd_stk(int64_t rem_words)
+{
+  return (rem_words > INT64_C(0) &&
+          (((uint64_t)rem_words & UINT64_C(1)) != UINT64_C(0))) ? 1 : 0;
+}
+
+/* First-seen keyword slot bit (1 or 2) when slot is in {0, 1} and unseen; else 0. */
+___CONC_ALWAYS_INLINE unsigned int ___conc_key_rest_slot_first_bit(
+    unsigned int seen_mask,
+    int slot)
+{
+  if (slot != 0 && slot != 1)
+    return 0u;
+  unsigned int bit = 1u << (unsigned int)slot;
+  return ((seen_mask & bit) == 0u) ? bit : 0u;
+}
+
+/* Unified remaining capacity across (source_words, destination_words, small_words)
+ * relative to max_fix: returns -1 on negative/out-of-range inputs, else
+ * max_fix - max(src_w, dst_w, small_w) >= 0 so 64-bit census fast paths track
+ * one scalar decrement instead of three parallel overflow checks and live regs. */
+___CONC_ALWAYS_INLINE int64_t ___conc_census_triple_budget(
+    int64_t src_w,
+    int64_t dst_w,
+    int64_t small_w,
+    int64_t max_fix)
+{
+  if (max_fix < INT64_C(0) ||
+      src_w < INT64_C(0) || src_w > max_fix ||
+      dst_w < INT64_C(0) || dst_w > max_fix ||
+      small_w < INT64_C(0) || small_w > max_fix)
+    return INT64_C(-1);
+  int64_t hi = (src_w >= dst_w) ? src_w : dst_w;
+  if (small_w > hi)
+    hi = small_w;
+  return max_fix - hi;
+}
+
+/* Exact fast-path triple addition guard using remaining budget. */
+___CONC_ALWAYS_INLINE int ___conc_census_budget_fits(
+    int64_t add_w,
+    int64_t rem)
+{
+  return (add_w >= INT64_C(0) && rem >= INT64_C(0) && add_w <= rem) ? 1 : 0;
+}
+
+/* Non-negative delta consumed between initial and current census budget. */
+___CONC_ALWAYS_INLINE int64_t ___conc_census_budget_used(
+    int64_t init_rem,
+    int64_t cur_rem)
+{
+  return (init_rem >= INT64_C(0) && cur_rem >= INT64_C(0) && init_rem >= cur_rem)
+    ? (init_rem - cur_rem)
+    : INT64_C(0);
+}
+
+/* 64-bit circular rotate-right of non-empty GC worker steal bitmask so cyclic
+ * probing starting at `rot` reduces from two loops (hi/lo) to one ctz loop. */
+___CONC_ALWAYS_INLINE uint64_t ___conc_scan_steal_ror64(
+    uint64_t mask,
+    unsigned int rot)
+{
+  unsigned int r = rot & 63u;
+  return (r == 0u) ? mask : ((mask >> r) | (mask << (64u - r)));
+}
+
+/* Inverse victim worker index (mod 64) for trailing-zero position `tz` in a
+ * mask rotated right by `rot`. */
+___CONC_ALWAYS_INLINE unsigned int ___conc_scan_steal_victim64(
+    unsigned int rot,
+    unsigned int tz)
+{
+  return (rot + tz) & 63u;
+}
+
+/* Fast-path memory-order classifier for atomic RMW operations matching the
+ * three common explicit orders (acquire-release, release, relaxed) plus the
+ * omitted absent sentinel (-> 4, seq-cst), returning -1 otherwise. */
+___CONC_ALWAYS_INLINE int ___conc_atomic_rmw_order_fast_code(
+    uint64_t order,
+    uint64_t sym_acqrel,
+    uint64_t sym_rel,
+    uint64_t sym_rlx,
+    uint64_t absent_obj)
+{
+  if (order == sym_acqrel)
+    return 3;
+  if (order == sym_rel)
+    return 2;
+  if (order == sym_rlx)
+    return 0;
+  if (order == absent_obj)
+    return 4;
+  return -1;
+}
+
 #endif /* ___CONC_PRIMITIVES_H */

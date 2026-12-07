@@ -271,6 +271,51 @@ static ___SIZE_TS census_update_peaks_cold
              ___CAST(uint64_t, small_limit)));
 }
 
+#if ___WS == 8
+#if defined(__GNUC__) || defined(__clang__)
+static __attribute__((noinline, cold)) int census_account_slow_cold
+#else
+static int census_account_slow_cold
+#endif
+   (___gc_census *c,
+    int64_t delta,
+    ___SIZE_TS span,
+    ___SIZE_TS request,
+    ___SIZE_TS small_limit,
+    int64_t max_fix,
+    ___SIZE_TS *fast_peak_out,
+    int64_t *rem_out)
+{
+  int64_t src_w = ___CAST(int64_t, c->source_words) + delta;
+  int64_t dst_w = ___CAST(int64_t, c->destination_words) + delta;
+  int64_t small_w = ___CAST(int64_t, c->small_words) + delta;
+  if (__builtin_expect(
+        !___conc_census_slow_add_safe(
+          src_w, dst_w, small_w,
+          ___CAST(int64_t, span),
+          ___CAST(int64_t, request),
+          ___CAST(int64_t, small_limit),
+          max_fix), 0))
+    {
+      c->source_words = ___CAST(___SIZE_TS, src_w);
+      c->destination_words = ___CAST(___SIZE_TS, dst_w);
+      c->small_words = ___CAST(___SIZE_TS, small_w);
+      *rem_out = INT64_C(-1);
+      return 0;
+    }
+  src_w += ___CAST(int64_t, span);
+  dst_w += ___CAST(int64_t, request);
+  if (request <= small_limit)
+    small_w += ___CAST(int64_t, request);
+  c->source_words = ___CAST(___SIZE_TS, src_w);
+  c->destination_words = ___CAST(___SIZE_TS, dst_w);
+  c->small_words = ___CAST(___SIZE_TS, small_w);
+  *fast_peak_out = census_update_peaks_cold(c, request, small_limit);
+  *rem_out = ___conc_census_triple_budget(src_w, dst_w, small_w, max_fix);
+  return 1;
+}
+#endif
+
 #ifndef ENABLE_CONSISTENCY_CHECKS
 /* Out-of-line cold minor-GC read-only mature radix probe: prevents inlining
  * radix traversal into the hot `census_array` loop. */
@@ -322,9 +367,18 @@ ___HIDDEN void census_array(___collector_worker *work, ___WORD *start, ___WORD n
       census_bits = work->census_base_ + ___MSECTION_SIZE;
     }
 
+#if ___WS == 8
+  int64_t init_rem = ___conc_census_triple_budget(
+    ___CAST(int64_t, c->source_words),
+    ___CAST(int64_t, c->destination_words),
+    ___CAST(int64_t, c->small_words),
+    max_fix);
+  int64_t fast_rem = init_rem;
+#else
   int64_t src_w = ___CAST(int64_t, c->source_words);
   int64_t dst_w = ___CAST(int64_t, c->destination_words);
   int64_t small_w = ___CAST(int64_t, c->small_words);
+#endif
   ___SIZE_TS fast_peak = ___CAST(___SIZE_TS,
                            ___conc_census_fast_peak_init(
                              ___CAST(uint64_t, c->small_max),
@@ -552,34 +606,26 @@ ___HIDDEN void census_array(___collector_worker *work, ___WORD *start, ___WORD n
               ___CAST(uint64_t, request), ___CAST(uint64_t, fast_peak)), 1))
         {
           int64_t add_w = ___CAST(int64_t, span);
-          if (__builtin_expect(
-                !___conc_census_triple_add_safe(src_w, dst_w, small_w, add_w, max_fix), 0))
+          if (__builtin_expect(!___conc_census_budget_fits(add_w, fast_rem), 0))
             {
               failed = 1;
               break;
             }
-          src_w += add_w;
-          dst_w += add_w;
-          small_w += add_w;
+          fast_rem -= add_w;
         }
       else
         {
+          int64_t delta = ___conc_census_budget_used(init_rem, fast_rem);
           if (__builtin_expect(
-                !___conc_census_slow_add_safe(
-                  src_w, dst_w, small_w,
-                  ___CAST(int64_t, span),
-                  ___CAST(int64_t, request),
-                  ___CAST(int64_t, small_limit),
-                  max_fix), 0))
+                !census_account_slow_cold(
+                  c, delta, span, request, small_limit, max_fix,
+                  &fast_peak, &init_rem), 0))
             {
+              fast_rem = init_rem;
               failed = 1;
               break;
             }
-          src_w += ___CAST(int64_t, span);
-          dst_w += ___CAST(int64_t, request);
-          fast_peak = census_update_peaks_cold(c, request, small_limit);
-          if (request <= small_limit)
-            small_w += ___CAST(int64_t, request);
+          fast_rem = init_rem;
         }
 #else
       if (__builtin_expect(
@@ -652,9 +698,21 @@ ___HIDDEN void census_array(___collector_worker *work, ___WORD *start, ___WORD n
         }
     }
 
+#if ___WS == 8
+  {
+    int64_t delta = ___conc_census_budget_used(init_rem, fast_rem);
+    if (delta > 0)
+      {
+        c->source_words += ___CAST(___SIZE_TS, delta);
+        c->destination_words += ___CAST(___SIZE_TS, delta);
+        c->small_words += ___CAST(___SIZE_TS, delta);
+      }
+  }
+#else
   c->source_words = ___CAST(___SIZE_TS, src_w);
   c->destination_words = ___CAST(___SIZE_TS, dst_w);
   c->small_words = ___CAST(___SIZE_TS, small_w);
+#endif
   c->objects = objs;
   c->count = q_cnt;
   if (__builtin_expect(failed, 0))

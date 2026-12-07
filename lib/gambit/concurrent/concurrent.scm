@@ -426,7 +426,7 @@ static ___CONC_NOINLINE void ct_fixnum_fill_nonnursery
 }
 
 #ifndef ___DISABLE_GENERATIONAL_GC
-static ___CONC_NOINLINE int conc_still_vec_slot_wb_already_dirty
+static inline int conc_still_vec_slot_wb_already_dirty
    (___processor_state ___ps,
     ___WORD *bvec,
     ___WORD idx)
@@ -444,11 +444,13 @@ static ___CONC_NOINLINE int conc_still_vec_slot_wb_already_dirty
       uint64_t bwords = ___conc_still_card_bitmap_words(
         slen - (uint64_t)___CONC_STILL_BODY,
         (uint64_t)___GC_CARD_WORDS * (uint64_t)___WORD_WIDTH);
-      uint64_t pcap = (slen - (uint64_t)___CONC_STILL_BODY) - bwords;
-      if (___EXPECT_TRUE((uint64_t)idx < pcap)) {
-        unsigned int ci = (unsigned int)((uint64_t)idx >> ___GC_CARD_SHIFT_WORDS);
-        unsigned int wi = ci / ___WORD_WIDTH;
-        cbit = ci & (___WORD_WIDTH - 1u);
+      if (___EXPECT_TRUE(___conc_still_card_in_bounds(
+            (uint64_t)idx, slen, (uint64_t)___CONC_STILL_BODY, bwords))) {
+        unsigned int wshift = (___WORD_WIDTH == 64) ? 6u : 5u;
+        uint64_t wi = ___conc_still_card_word_index(
+          (uint64_t)idx, (unsigned int)___GC_CARD_SHIFT_WORDS, wshift);
+        cbit = ___conc_still_card_bit_index(
+          (uint64_t)idx, (unsigned int)___GC_CARD_SHIFT_WORDS, (unsigned int)___WORD_WIDTH);
         ___VOLATILE ___WORD *scards =
           ___CAST(___VOLATILE ___WORD *, sbase + slen - bwords);
         cword = (uint64_t)___CAST(___UWORD, ___WORD_LOAD_RELAXED(&scards[wi]));
@@ -838,6 +840,7 @@ static ___CONC_NOINLINE int conc_still_vec_slot_wb_already_dirty
       {
         ___VOLATILE ___WORD *tt_p = ___CAST(___VOLATILE ___WORD*, &svec[16]);
         ___WORD t = ___INT(___atomic_uword_fetch_add(tt_p, ___FIX(1), 0));
+        ___SCMOBJ enq_res;
         if (___EXPECT_TRUE(t < 448)) {
           ___WORD phys = ___CAST(___WORD, ___conc_lfq_phys_slot(t));
           ___WORD *slot_ptr = &svec[phys];
@@ -845,26 +848,20 @@ static ___CONC_NOINLINE int conc_still_vec_slot_wb_already_dirty
             ___atomic_word_cas(___CAST(___VOLATILE ___WORD*, slot_ptr),
                                ___CAST(___WORD, ___UNB2),
                                ___CAST(___WORD, val), 2));
-          if (___EXPECT_FALSE(t == 447)) {
-            ___VOLATILE ___WORD *ct_p = ___CAST(___VOLATILE ___WORD*, &svec[33]);
-            if (___conc_lfq_enq_ct_seal_needed(
-                  INT64_C(447),
-                  ___CAST(int64_t, ___INT(___atomic_word_load(ct_p, 0))),
-                  INT64_C(448)))
-              ___atomic_word_store(ct_p, ___FIX(448), 2);
-          }
-          ___RESULT = (prev == ___UNB2) ? ___TRU : ___FAL;
+          enq_res = (prev == ___UNB2) ? ___TRU : ___FAL;
         } else {
-          if (t == 448) {
-            ___VOLATILE ___WORD *ct_p = ___CAST(___VOLATILE ___WORD*, &svec[33]);
-            if (___conc_lfq_enq_ct_seal_needed(
-                  INT64_C(448),
-                  ___CAST(int64_t, ___INT(___atomic_word_load(ct_p, 0))),
-                  INT64_C(448)))
-              ___atomic_word_store(ct_p, ___FIX(448), 2);
-          }
-          ___RESULT = seg;
+          enq_res = seg;
         }
+        if (___EXPECT_FALSE(___conc_lfq_enq_ticket_is_seal_edge(
+              ___CAST(int64_t, t), INT64_C(448)))) {
+          ___VOLATILE ___WORD *ct_p = ___CAST(___VOLATILE ___WORD*, &svec[33]);
+          if (___conc_lfq_enq_ct_seal_needed(
+                ___CAST(int64_t, t),
+                ___CAST(int64_t, ___INT(___atomic_word_load(ct_p, 0))),
+                INT64_C(448)))
+            ___atomic_word_store(ct_p, ___FIX(448), 2);
+        }
+        ___RESULT = enq_res;
       }"
      ,tc ,val)
     ;; Interpreted fallback
@@ -896,6 +893,7 @@ static ___CONC_NOINLINE int conc_still_vec_slot_wb_already_dirty
             ___WORD *svec = ___BODY_AS(seg, ___tVECTOR);
             ___VOLATILE ___WORD *tt_p = ___CAST(___VOLATILE ___WORD*, &svec[16]);
             ___WORD t = ___INT(___atomic_uword_fetch_add(tt_p, ___FIX(1), 0));
+            ___SCMOBJ enq_res;
             if (___EXPECT_TRUE(t < 448)) {
               ___WORD phys = ___CAST(___WORD, ___conc_lfq_phys_slot(t));
               ___WORD *slot_ptr = &svec[phys];
@@ -905,26 +903,20 @@ static ___CONC_NOINLINE int conc_still_vec_slot_wb_already_dirty
                 ___atomic_word_cas(___CAST(___VOLATILE ___WORD*, slot_ptr),
                                    ___CAST(___WORD, ___UNB2),
                                    ___CAST(___WORD, val), 2));
-              if (___EXPECT_FALSE(t == 447)) {
-                ___VOLATILE ___WORD *ct_p = ___CAST(___VOLATILE ___WORD*, &svec[33]);
-                if (___conc_lfq_enq_ct_seal_needed(
-                      INT64_C(447),
-                      ___CAST(int64_t, ___INT(___atomic_word_load(ct_p, 0))),
-                      INT64_C(448)))
-                  ___atomic_word_store(ct_p, ___FIX(448), 2);
-              }
-              ___RESULT = (prev == ___UNB2) ? ___TRU : ___FAL;
+              enq_res = (prev == ___UNB2) ? ___TRU : ___FAL;
             } else {
-              if (t == 448) {
-                ___VOLATILE ___WORD *ct_p = ___CAST(___VOLATILE ___WORD*, &svec[33]);
-                if (___conc_lfq_enq_ct_seal_needed(
-                      INT64_C(448),
-                      ___CAST(int64_t, ___INT(___atomic_word_load(ct_p, 0))),
-                      INT64_C(448)))
-                  ___atomic_word_store(ct_p, ___FIX(448), 2);
-              }
-              ___RESULT = seg;
-            }"
+              enq_res = seg;
+            }
+            if (___EXPECT_FALSE(___conc_lfq_enq_ticket_is_seal_edge(
+                  ___CAST(int64_t, t), INT64_C(448)))) {
+              ___VOLATILE ___WORD *ct_p = ___CAST(___VOLATILE ___WORD*, &svec[33]);
+              if (___conc_lfq_enq_ct_seal_needed(
+                    ___CAST(int64_t, t),
+                    ___CAST(int64_t, ___INT(___atomic_word_load(ct_p, 0))),
+                    INT64_C(448)))
+                ___atomic_word_store(ct_p, ___FIX(448), 2);
+            }
+            ___RESULT = enq_res;"
            tc val)
           #f)))
     (if (##eq? r #t)
@@ -2307,8 +2299,7 @@ finish_val:
                       ___CAST(uintptr_t, ___GC_CARD_WORDS) * ___WS,
                       ___CAST(uintptr_t, ___ps->mem.wb_young_lo_),
                       ___CAST(uintptr_t, ___ps->mem.wb_young_span_)))) {
-                  ___RESULT = conc_still_vec_slot_wb_already_dirty(___ps, bvec, idx)
-                    ? ___TRU : ___FIX(idx);
+                  ___RESULT = ___FIX(idx);
                 } else {
                   ___RESULT = ___TRU;
                 }
@@ -2330,11 +2321,12 @@ finish_val:
      ,ct ,key ,val)
     #f))
 
-;; Outlined cold generational write-barrier tail target for mature/still bucket
-;; tables: executes under (not interrupts-enabled) with zero intervening GC
-;; safepoints so card marks and still-object escape flags remain exact.
+;; Outlined cold generational write-barrier tail targets for mature/still bucket
+;; tables: `%ct-set-wb-slow!` is a pure zero-call leaf that checks the still
+;; card bitmap inline and tail-jumps to `%ct-set-wb-barrier-slow!` only when a
+;; card or escape flag must actually be marked (all under not interrupts-enabled).
 (declare (not inline))
-(define (%ct-set-wb-slow! ct idx val)
+(define (%ct-set-wb-barrier-slow! ct idx val)
   (declare (not interrupts-enabled))
   (macro-if-c-compiled
    (##c-code
@@ -2350,6 +2342,26 @@ finish_val:
      ___RESULT = ___ARG3;"
     ct idx val)
    val))
+
+(define (%ct-set-wb-slow! ct idx val)
+  (declare (not interrupts-enabled))
+  (if (macro-if-c-compiled
+       (##c-code
+        "#ifndef ___DISABLE_GENERATIONAL_GC
+         {
+           ___WORD *ctb = ___BODY_AS(___ARG1, ___tSTRUCTURE);
+           ___WORD *bvec = ___BODY_AS(ctb[2], ___tVECTOR);
+           ___WORD idx = ___INT(___ARG2);
+           ___RESULT = conc_still_vec_slot_wb_already_dirty(___ps, bvec, idx)
+             ? ___TRU : ___FAL;
+         }
+         #else
+         ___RESULT = ___TRU;
+         #endif"
+        ct idx)
+       #t)
+      val
+      (%ct-set-wb-barrier-slow! ct idx val)))
 (declare (inline))
 
 (define (concurrent-table-set! ct key val)

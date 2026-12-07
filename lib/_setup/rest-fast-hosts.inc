@@ -740,6 +740,104 @@ static void ___REST_FAST_NO_VEC ___rest_fast_key_rest_tail3_cold
     ___REST_FAST_EXIT(target, ___ps);
   }
 }
+
+/* Outlined even-m (odd k >= 3) register-pair (r1, r2) + trailing single-pair
+ * r3 handler for ___H_fast_handler_get_key_rest (8 register args via packed
+ * meta), keeping the hot odd-m fallthrough straight-line and zero-spill. */
+#if defined(__GNUC__) || defined(__clang__)
+static __attribute__((noinline)) void ___REST_FAST_NO_VEC ___rest_fast_key_rest_even_cold
+#else
+static void ___REST_FAST_NO_VEC ___rest_fast_key_rest_even_cold
+#endif
+   (___processor_state ___ps,
+    ___WORD *hp_cur,
+    ___WORD *fp_cur,
+    ___SCMOBJ kv0,
+    ___SCMOBJ kv1,
+    ___SCMOBJ kw0,
+    ___SCMOBJ kw1,
+    uint64_t meta)
+{
+  ___REST_FAST_DECL_CSTACK
+  ___WORD ___temp;
+  ___execution_context *ctx = ___ps->context;
+  ___WORD m = ___CAST(___WORD, ___conc_key_rest_meta_m(meta));
+  unsigned int seen_mask = ___conc_key_rest_meta_seen(meta);
+  ___WORD nb_key = ___CAST(___WORD, ___conc_key_rest_meta_nb_key(meta));
+  ___SCMOBJ r1 = ctx->r[1];
+  int rslot = ___conc_key_rest_reg2_match_sentinel(
+                ___CAST(uint64_t, ___CAST(___UWORD, r1)),
+                ___CAST(uint64_t, ___CAST(___UWORD, kw0)),
+                ___CAST(uint64_t, ___CAST(___UWORD, kw1)));
+  if (rslot == 0)
+    {
+      unsigned int fbit = ___conc_key_rest_slot_first_bit(seen_mask, 0);
+      if (__builtin_expect(fbit != 0u, 1))
+        {
+          seen_mask |= fbit;
+          kv0 = ctx->r[2];
+        }
+    }
+  else if (rslot == 1)
+    {
+      unsigned int fbit = ___conc_key_rest_slot_first_bit(seen_mask, 1);
+      if (__builtin_expect(fbit != 0u, 1))
+        {
+          seen_mask |= fbit;
+          kv1 = ctx->r[2];
+        }
+    }
+  else if (!___KEYWORDP(r1))
+    {
+      ___rest_fast_key_rest_tail3_cold(___ps, hp_cur, fp_cur, kv0, kv1, 0, meta);
+      return;
+    }
+  else
+    {
+      ___SCMOBJ fb = ___fast_rest_fallback_lbl[2];
+      ctx->pc = fb;
+      ___REST_FAST_EXIT(fb, ___ps);
+      return;
+    }
+  {
+    ___WORD const pair_hd = ___MAKE_HD_WORDS(___PAIR_SIZE, ___sPAIR);
+    ___WORD const pw = ___PAIR_SIZE + ___PAIR_BODY;
+    const uint64_t ref_off_b =
+      ___CAST(uint64_t, (___REFERENCE_TO_BODY + ___PAIR_SIZE) * ___WS);
+    const uint64_t pw_b = ___CAST(uint64_t, pw * ___WS);
+    uint64_t hp_u = ___CAST(uint64_t, ___CAST(___UWORD, hp_cur));
+    uint64_t p0_u = ___conc_rest_pair_tag_addr(
+      hp_u + pw_b, ref_off_b, ___CAST(uint64_t, ___tPAIR));
+    ___SCMOBJ const r3 = ctx->r[3];
+#if (defined(__GNUC__) || defined(__clang__)) && !defined(CBMC)
+    __asm__("" : "+r"(p0_u));
+#endif
+    ___SCMOBJ const rest_param_list = ___CAST(___SCMOBJ, ___CAST(___UWORD, p0_u));
+    hp_cur[0] = pair_hd;
+    hp_cur[___PAIR_CDR + ___PAIR_BODY] = ___NUL;
+    hp_cur[___PAIR_CAR + ___PAIR_BODY] = r3;
+    hp_cur += pw;
+    fp_cur += m;
+    if (__builtin_expect(!___conc_key_rest_fast2_complete(
+                           seen_mask, ___CAST(int64_t, nb_key)), 0))
+      {
+        ___rest_fast_key_rest_finish_cold(
+          ___ps, hp_cur, fp_cur, kv0, kv1, rest_param_list, seen_mask, nb_key);
+        return;
+      }
+    {
+      ___SCMOBJ target = ___ps->temp1;
+      ctx->r[1] = kv0;
+      ctx->r[2] = kv1;
+      ctx->r[3] = rest_param_list;
+      ctx->hp = hp_cur;
+      ctx->fp = fp_cur;
+      ___ps->na = -1;
+      ctx->pc = target;
+      ___REST_FAST_EXIT(target, ___ps);
+    }
+  }
+}
 #endif
 
 static void ___REST_FAST_NO_VEC ___H_fast_handler_get_key_rest(___processor_state ___ps)
@@ -846,132 +944,106 @@ static void ___REST_FAST_NO_VEC ___H_fast_handler_get_key_rest(___processor_stat
                       scan -= 2;
                     }
 
-                  if (scan != fp_cur)
+                  if (__builtin_expect(
+                        !___conc_key_rest_is_odd_stk(___CAST(int64_t, scan - fp_cur)), 0))
                     {
-                      /* Odd m (even k >= 4): straddle pair (fp_cur[0], r1). */
-                      ___SCMOBJ skey = fp_cur[0];
-                      ___SCMOBJ r2;
-                      int sslot = ___conc_key_rest_reg2_match_sentinel(
-                                    ___CAST(uint64_t, ___CAST(___UWORD, skey)),
-                                    ___CAST(uint64_t, ___CAST(___UWORD, kw0)),
-                                    ___CAST(uint64_t, ___CAST(___UWORD, kw1)));
-                      if (sslot == 0)
-                        {
-                          if (__builtin_expect((seen_mask & 1u) == 0u, 1))
-                            {
-                              seen_mask |= 1u;
-                              kv0 = ctx->r[1];
-                            }
-                        }
-                      else if (sslot == 1)
-                        {
-                          if (__builtin_expect((seen_mask & 2u) == 0u, 1))
-                            {
-                              seen_mask |= 2u;
-                              kv1 = ctx->r[1];
-                            }
-                        }
-                      else if (!___KEYWORDP(skey))
-                        {
-                          rem_stk = 1;
-                          goto build_tail3_zp;
-                        }
-                      else
-                        goto fallback;
-
-                      /* Final register pair (r2, r3). */
-                      r2 = ctx->r[2];
-                      {
-                        int rslot = ___conc_key_rest_reg2_match_sentinel(
-                                      ___CAST(uint64_t, ___CAST(___UWORD, r2)),
-                                      ___CAST(uint64_t, ___CAST(___UWORD, kw0)),
-                                      ___CAST(uint64_t, ___CAST(___UWORD, kw1)));
-                        if (rslot == 0)
-                          {
-                            if (__builtin_expect((seen_mask & 1u) == 0u, 1))
-                              {
-                                seen_mask |= 1u;
-                                kv0 = ctx->r[3];
-                              }
-                            rest_param_list = ___NUL;
-                          }
-                        else if (rslot == 1)
-                          {
-                            if (__builtin_expect((seen_mask & 2u) == 0u, 1))
-                              {
-                                seen_mask |= 2u;
-                                kv1 = ctx->r[3];
-                              }
-                            rest_param_list = ___NUL;
-                          }
-                        else if (!___KEYWORDP(r2))
-                          {
-                            const uint64_t ref_off_b =
-                              ___CAST(uint64_t, (___REFERENCE_TO_BODY + ___PAIR_SIZE) * ___WS);
-                            const uint64_t pw_b = ___CAST(uint64_t, pw * ___WS);
-                            uint64_t hp_u = ___CAST(uint64_t, ___CAST(___UWORD, hp_cur));
-                            uint64_t p0_u = ___conc_rest_pair_tag_addr(
-                              hp_u + pw_b, ref_off_b, ___CAST(uint64_t, ___tPAIR));
-                            uint64_t p1_u = ___conc_rest_pair_tag_addr(
-                              hp_u + (pw_b << 1), ref_off_b, ___CAST(uint64_t, ___tPAIR));
-                            ___SCMOBJ const r3 = ctx->r[3];
-#if (defined(__GNUC__) || defined(__clang__)) && !defined(CBMC)
-                            __asm__("" : "+r"(p0_u), "+r"(p1_u));
-#endif
-                            ___SCMOBJ const p0 = ___CAST(___SCMOBJ, ___CAST(___UWORD, p0_u));
-                            ___SCMOBJ const p1 = ___CAST(___SCMOBJ, ___CAST(___UWORD, p1_u));
-                            hp_cur[0] = pair_hd;
-                            hp_cur[___PAIR_CDR + ___PAIR_BODY] = ___NUL;
-                            hp_cur[___PAIR_CAR + ___PAIR_BODY] = r3;
-                            hp_cur[pw] = pair_hd;
-                            hp_cur[pw + ___PAIR_CDR + ___PAIR_BODY] = p0;
-                            hp_cur[pw + ___PAIR_CAR + ___PAIR_BODY] = r2;
-                            hp_cur += 2 * pw;
-                            rest_param_list = p1;
-                          }
-                        else
-                          goto fallback;
-                      }
-                      fp_cur += m;
+                      ___rest_fast_key_rest_even_cold(
+                        ___ps, hp_cur, fp_cur, kv0, kv1, kw0, kw1,
+                        ___conc_key_rest_pack_meta(
+                          ___CAST(int64_t, m), seen_mask, ___CAST(int64_t, nb_key)));
+                      return;
                     }
-                  else
+                  {
+                    /* Odd m (even k >= 4): straddle pair (fp_cur[0], r1). */
+                    ___SCMOBJ skey = fp_cur[0];
+                    ___SCMOBJ r2;
+                    int sslot = ___conc_key_rest_reg2_match_sentinel(
+                                  ___CAST(uint64_t, ___CAST(___UWORD, skey)),
+                                  ___CAST(uint64_t, ___CAST(___UWORD, kw0)),
+                                  ___CAST(uint64_t, ___CAST(___UWORD, kw1)));
+                    if (sslot == 0)
+                      {
+                        unsigned int fbit = ___conc_key_rest_slot_first_bit(seen_mask, 0);
+                        if (__builtin_expect(fbit != 0u, 1))
+                          {
+                            seen_mask |= fbit;
+                            kv0 = ctx->r[1];
+                          }
+                      }
+                    else if (sslot == 1)
+                      {
+                        unsigned int fbit = ___conc_key_rest_slot_first_bit(seen_mask, 1);
+                        if (__builtin_expect(fbit != 0u, 1))
+                          {
+                            seen_mask |= fbit;
+                            kv1 = ctx->r[1];
+                          }
+                      }
+                    else if (!___KEYWORDP(skey))
+                      {
+                        rem_stk = 1;
+                        goto build_tail3_zp;
+                      }
+                    else
+                      goto fallback;
+
+                    /* Final register pair (r2, r3). */
+                    r2 = ctx->r[2];
                     {
-                      /* Even m (odd k >= 3): register pair (r1, r2) + trailing r3. */
-                      ___SCMOBJ r1 = ctx->r[1];
                       int rslot = ___conc_key_rest_reg2_match_sentinel(
-                                    ___CAST(uint64_t, ___CAST(___UWORD, r1)),
+                                    ___CAST(uint64_t, ___CAST(___UWORD, r2)),
                                     ___CAST(uint64_t, ___CAST(___UWORD, kw0)),
                                     ___CAST(uint64_t, ___CAST(___UWORD, kw1)));
                       if (rslot == 0)
                         {
-                          if (__builtin_expect((seen_mask & 1u) == 0u, 1))
+                          unsigned int fbit = ___conc_key_rest_slot_first_bit(seen_mask, 0);
+                          if (__builtin_expect(fbit != 0u, 1))
                             {
-                              seen_mask |= 1u;
-                              kv0 = ctx->r[2];
+                              seen_mask |= fbit;
+                              kv0 = ctx->r[3];
                             }
+                          rest_param_list = ___NUL;
                         }
                       else if (rslot == 1)
                         {
-                          if (__builtin_expect((seen_mask & 2u) == 0u, 1))
+                          unsigned int fbit = ___conc_key_rest_slot_first_bit(seen_mask, 1);
+                          if (__builtin_expect(fbit != 0u, 1))
                             {
-                              seen_mask |= 2u;
-                              kv1 = ctx->r[2];
+                              seen_mask |= fbit;
+                              kv1 = ctx->r[3];
                             }
+                          rest_param_list = ___NUL;
                         }
-                      else if (!___KEYWORDP(r1))
+                      else if (!___KEYWORDP(r2))
                         {
-                          rem_stk = 0;
-                          goto build_tail3_zp;
+                          const uint64_t ref_off_b =
+                            ___CAST(uint64_t, (___REFERENCE_TO_BODY + ___PAIR_SIZE) * ___WS);
+                          const uint64_t pw_b = ___CAST(uint64_t, pw * ___WS);
+                          uint64_t hp_u = ___CAST(uint64_t, ___CAST(___UWORD, hp_cur));
+                          uint64_t p0_u = ___conc_rest_pair_tag_addr(
+                            hp_u + pw_b, ref_off_b, ___CAST(uint64_t, ___tPAIR));
+                          uint64_t p1_u = ___conc_rest_pair_tag_addr(
+                            hp_u + (pw_b << 1), ref_off_b, ___CAST(uint64_t, ___tPAIR));
+                          ___SCMOBJ const r3 = ctx->r[3];
+#if (defined(__GNUC__) || defined(__clang__)) && !defined(CBMC)
+                          __asm__("" : "+r"(p0_u), "+r"(p1_u));
+#endif
+                          ___SCMOBJ const p0 = ___CAST(___SCMOBJ, ___CAST(___UWORD, p0_u));
+                          ___SCMOBJ const p1 = ___CAST(___SCMOBJ, ___CAST(___UWORD, p1_u));
+                          hp_cur[0] = pair_hd;
+                          hp_cur[___PAIR_CDR + ___PAIR_BODY] = ___NUL;
+                          hp_cur[___PAIR_CAR + ___PAIR_BODY] = r3;
+                          hp_cur[pw] = pair_hd;
+                          hp_cur[pw + ___PAIR_CDR + ___PAIR_BODY] = p0;
+                          hp_cur[pw + ___PAIR_CAR + ___PAIR_BODY] = r2;
+                          hp_cur += 2 * pw;
+                          rest_param_list = p1;
                         }
                       else
                         goto fallback;
-                      hp_cur[0] = pair_hd;
-                      hp_cur[___PAIR_CDR + ___PAIR_BODY] = ___NUL;
-                      hp_cur[___PAIR_CAR + ___PAIR_BODY] = ctx->r[3];
-                      hp_cur += pw;
-                      rest_param_list = ___PAIR_FROM_END(hp_cur);
-                      fp_cur += m;
                     }
+                    fp_cur += m;
+                  }
                   goto finish_zp;
 
 build_tail3_zp:

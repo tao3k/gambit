@@ -92,6 +92,24 @@ ___collector_worker *work;)
           empty_polls = 0;
           if (m != 0)
             {
+#if ___WORD_WIDTH == 64
+              uint64_t rmask = ___conc_scan_steal_ror64(
+                ___CAST(uint64_t, m), ___CAST(unsigned int, rot));
+              while (rmask != UINT64_C(0))
+                {
+                  unsigned int tz = ___CAST(unsigned int,
+                    ___gc_ctz_uword(___CAST(___UWORD, rmask)));
+                  int v = ___CAST(int,
+                    ___conc_scan_steal_victim64(___CAST(unsigned int, rot), tz));
+                  ___WORD *ptr = take_heap_chunk(work, &___COLLECTORS(___vms)[v]);
+                  if (ptr != 0)
+                    {
+                      scan_complete_heap_chunk (work, ptr, 3);
+                      goto continue_local_scan;
+                    }
+                  rmask &= rmask - UINT64_C(1);
+                }
+#else
               ___UWORD hi_bits = (rot == 0) ? m : (m >> rot);
               ___UWORD lo_bits = (rot == 0) ? 0 : (m & ((((___UWORD)1) << rot) - 1));
               while (hi_bits != 0)
@@ -116,6 +134,7 @@ ___collector_worker *work;)
                     }
                   lo_bits &= lo_bits - 1;
                 }
+#endif
             }
           if (hi > 0)
             {
