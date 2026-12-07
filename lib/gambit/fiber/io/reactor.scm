@@ -939,8 +939,7 @@ static int fiber_io_sched_empty_harvest(___processor_state ___ps,
                          (let ((nev (%io-c-wait-driver-ffi! (u64vector-ref pvec 0) si wid wait-us)))
                            (if (fx> nev 0)
                                (%io-driver-finish-batch! ior ctx sched pvec buf nev #t)
-                               (if (%sched-timer sched)
-                                   (%timer-poll-all-due! sched)))
+                               (if (%sched-timer sched) (begin (%timer-poll-all-due! sched) (if (%wctx-lifo ctx) (%io-c-ensure-covered! pvec)))))
                            #t))))))
             (else #f))))))
 

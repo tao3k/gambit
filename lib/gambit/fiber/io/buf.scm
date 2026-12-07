@@ -607,34 +607,40 @@
         0
         (let ((fd (%fbw-fd bw)))
           (if (and (not timeout-secs) fd)
-              (let ((fdc (%fbw-fdc bw))
-                    (hc (%fbw-hc bw)))
-                (let* ((buf (%fbw-buf bw))
-                       (first (macro-if-c-compiled
-                               (##c-code
-                                "if (___INT(___atomic_word_load(___CAST(___VOLATILE ___WORD*, ___BODY_AS(___ARG4, ___tVECTOR)), 1)) != 0 ||
-                                     (___ARG5 != ___FAL && ___INT(___atomic_word_load(___CAST(___VOLATILE ___WORD*, ___BODY_AS(___ARG5, ___tVECTOR)), 1)) != 0)) {
-                                   ___RESULT = ___FIX(-1000000);
-                                 } else {
-                                   const ___U8 *___buf = ___CAST(const ___U8*, ___BODY_AS(___ARG2, ___tU8VECTOR));
-                                   ssize_t ___n = fiber_io_write_raw_nb(___INT(___ARG1), ___buf, (size_t)___INT(___ARG3));
-                                   if (___n >= 0) ___RESULT = ___FIX((int)___n);
-                                   else if (errno == EAGAIN || errno == EWOULDBLOCK) ___RESULT = ___FIX(-1);
-                                   else ___RESULT = ___FIX(-2 - errno);
-                                 }"
-                                fd buf len fdc hc)
-                               (if (%io-raw-closed? fdc hc) -1000000 (%io-c-fd-write-nb fd buf 0 len)))))
-                  (cond
-                    ((fx= first len)
-                     (%fbw-len-set! bw 0)
-                     len)
-                    ((fx= first -1000000)
-                     (error "fiber-buf-flush!: stream is closed" bw))
-                    ((fx= first 0)
-                     (error "fiber-buf-flush!: short zero write" bw))
-                    ((fx< first -1)
-                     (error "fiber-buf-flush!: write failed" (fx- -2 first)))
-                    (else
+              (let ((first (macro-if-c-compiled
+                            (##c-code
+                             "___WORD *___bw = ___BODY_AS(___ARG1, ___tSTRUCTURE);
+                              ___SCMOBJ ___hc = ___bw[8];
+                              if (___INT(___atomic_word_load(___CAST(___VOLATILE ___WORD*, ___BODY_AS(___bw[7], ___tVECTOR)), 1)) != 0 ||
+                                  (___hc != ___FAL && ___INT(___atomic_word_load(___CAST(___VOLATILE ___WORD*, ___BODY_AS(___hc, ___tVECTOR)), 1)) != 0)) {
+                                ___RESULT = ___FIX(-1000000);
+                              } else {
+                                int ___len = (int)___INT(___bw[3]);
+                                const ___U8 *___buf = ___CAST(const ___U8*, ___BODY_AS(___bw[2], ___tU8VECTOR));
+                                ssize_t ___n = fiber_io_write_raw_nb((int)___INT(___bw[5]), ___buf, (size_t)___len);
+                                if (___n == (ssize_t)___len) { ___bw[3] = ___FIX(0); ___RESULT = ___FIX(___len); }
+                                else if (___n >= 0) ___RESULT = ___FIX((int)___n);
+                                else if (errno == EAGAIN || errno == EWOULDBLOCK) ___RESULT = ___FIX(-1);
+                                else ___RESULT = ___FIX(-2 - errno);
+                              }"
+                             bw)
+                            (if (%io-raw-closed? (%fbw-fdc bw) (%fbw-hc bw))
+                                -1000000
+                                (let ((n (%io-c-fd-write-nb fd (%fbw-buf bw) 0 len)))
+                                  (if (fx= n len) (%fbw-len-set! bw 0))
+                                  n)))))
+                (cond
+                  ((fx= first len) len)
+                  ((fx= first -1000000)
+                   (error "fiber-buf-flush!: stream is closed" bw))
+                  ((fx= first 0)
+                   (error "fiber-buf-flush!: short zero write" bw))
+                  ((fx< first -1)
+                   (error "fiber-buf-flush!: write failed" (fx- -2 first)))
+                  (else
+                   (let ((buf (%fbw-buf bw))
+                         (fdc (%fbw-fdc bw))
+                         (hc (%fbw-hc bw)))
                      (if (fx> first 0)
                          (let ((rem (fx- len first)))
                            (%io-c-u8-memmove! buf 0 buf first rem)

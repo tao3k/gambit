@@ -647,17 +647,20 @@ static int fiber_io_reactor_acquire_or_poll(fiber_io_reactor_t *r, int wid,
 static int fiber_io_reactor_wait_owned(fiber_io_reactor_t *r, int shard_idx, int wid, uint32_t timeout_us) {
   if (!r || shard_idx < 0 || shard_idx >= r->num_shards) return 0;
   fiber_io_shard_t *sh = &r->shards[shard_idx];
-  int n = 0;
+  int n = 0, saw_wake = 0;
   if (__atomic_load_n(&r->stop, __ATOMIC_ACQUIRE) == 0 &&
       r->worker_evs != NULL && wid >= 0 && wid < r->num_workers) {
     for (int j = 0; j < r->num_shards; j++) {
       if (j != shard_idx) fiber_io_ensure_shard_covered(r, &r->shards[j]);
     }
     int32_t *wbuf = r->worker_evs + ((size_t)wid * (2u * FIBER_IO_EVENT_BATCH));
-    n = fiber_io_harvest_once(r, sh, wbuf, wbuf + FIBER_IO_EVENT_BATCH, FIBER_IO_EVENT_BATCH, timeout_us, NULL);
+    n = fiber_io_harvest_once(r, sh, wbuf, wbuf + FIBER_IO_EVENT_BATCH, FIBER_IO_EVENT_BATCH, timeout_us, &saw_wake);
   }
   fiber_io_driver_clear_sleeping(r, sh);
   __atomic_store_n(&sh->driver_locked, 0u, __ATOMIC_SEQ_CST);
+  if (n == 0 && saw_wake && __atomic_load_n(&r->stop, __ATOMIC_ACQUIRE) == 0) {
+    fiber_io_ensure_shard_covered(r, sh);
+  }
   return n;
 }
 
