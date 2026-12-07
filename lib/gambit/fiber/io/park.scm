@@ -645,7 +645,7 @@
                               (set! action 1))))))))))
     (%io-fd-unlock! ior fd)
     (cond
-      ((fx= action 0) (%sched-switch-next! ctx))
+      ((fx= action 0) (%io-c-ensure-covered! pvec) (%sched-switch-next! ctx))
       ((fx= action 1) (%return-oneshot! raw-k #t))
       (else (%return-oneshot! raw-k #f)))))
 
@@ -765,6 +765,7 @@
        (let ((st (%timed-entry-park! entry)))
          (cond
            ((eq? st 'parked)
+            (%io-c-ensure-covered! pvec)
             (%sched-switch-next! ctx))
            ((eq? st 'early)
             (%timer-cancel! tnode)
@@ -819,7 +820,7 @@
     (%io-fd-unlock! ior fd)
     (if (fx= action 1)
         (%return-oneshot! raw-k #t)
-        (%sched-switch-next! ctx))))
+        (begin (%io-c-ensure-covered! pvec) (%sched-switch-next! ctx)))))
 
 (define (%io-park-connect-cont! raw-k info)
   (let ((ctx (%current-wctx)))
@@ -895,17 +896,10 @@
         ((fx= frc 1)
          (vector-set! ebox 0 entry)
          (vector-set! ebox 1 #t)
-         (if (fx= (%fxatom-cas-seq! est 0 1) 0)
-             (if (not tc)
-                 (%io-sched-finish-harvest!
-                  ctx ior (%io-sched-empty-harvest-c! ctx ior %FK-TYPE-PROTO))
-                 (%sched-switch-next! ctx))
-             (begin
-               (vector-set! ebox 0 #f)
-               (%io-sel-unreg-2fd-c! ior entry fd1 w1 fd2 w2)
-               (if tc (%set-tc! tc))
-               (%free-fk! ctx fk)
-               (%return-oneshot! raw-k #t))))
+         (if (not tc)
+             (%io-sched-finish-harvest!
+              ctx ior (%io-sched-empty-harvest-c! ctx ior %FK-TYPE-PROTO))
+             (%sched-switch-next! ctx)))
         ((fx= frc 0)
          (vector-set! ebox 0 #f)
          (if tc (%set-tc! tc))
@@ -928,10 +922,12 @@
                    (%free-fk! ctx fk)
                    (%return-oneshot! raw-k #t))
                  (if (fx= (%fxatom-cas-seq! est 0 1) 0)
-                     (if (not tc)
-                         (%io-sched-finish-harvest!
-                          ctx ior (%io-sched-empty-harvest-c! ctx ior %FK-TYPE-PROTO))
-                         (%sched-switch-next! ctx))
+                     (begin
+                       (%io-c-ensure-covered! (%ior-ptr-vec ior))
+                       (if (not tc)
+                           (%io-sched-finish-harvest!
+                            ctx ior (%io-sched-empty-harvest-c! ctx ior %FK-TYPE-PROTO))
+                           (%sched-switch-next! ctx)))
                      (begin
                        (vector-set! ebox 0 #f)
                        (%io-sel-unregister! sched fd1 w1 entry)

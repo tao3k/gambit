@@ -888,12 +888,8 @@ static int fiber_io_sched_empty_harvest(___processor_state ___ps,
           (if (fx>= woken 1) (%io-c-ensure-covered! pvec))))))
 
 ;; Sharded blocking driver park called from %worker-dispatch when a carrier
-;; goes idle. Attempts an opportunistic non-blocking kevent(0)/epoll_wait(0)
-;; under the acquired shard lease BEFORE entering blocking FFI, avoiding VM
-;; processor detach/re-attach whenever kernel events are already ready.
-;; Returns #t if work/quiescence appeared or a shard was polled/acquired, #f if
-;; all shards are already owned (caller uses parker).
-(define (%io-park-and-poll-driver! ior ctx sched)
+;; goes idle or holds a dedicated cover token (`force-cover? = #t`).
+(define (%io-park-and-poll-driver! ior ctx sched #!optional (force-cover? #f))
   (let ((rt-idle? (and (%sched-persistent? sched)
                        (or (fx<= (%sched-num-workers sched) 1)
                            (fx= (%fxatom-load-rlx (%sched-caller-slot sched)) 0)
@@ -901,7 +897,7 @@ static int fiber_io_sched_empty_harvest(___processor_state ___ps,
     (if rt-idle? (thread-yield!))
     (if (or (%sched-caller0-done? ctx sched)
             (%sched-check-quiescent-or-exit! sched)
-            (%sched-any-work-visible? sched))
+            (and (not force-cover?) (%sched-any-work-visible? sched)))
         #t
         (let* ((pvec (%ior-ptr-vec ior))
                (wid (%wctx-wid ctx))
@@ -923,15 +919,22 @@ static int fiber_io_sched_empty_harvest(___processor_state ___ps,
              (let ((si (fx- (fx- 0 rc) 1)))
                (if (or (%sched-caller0-done? ctx sched)
                        (%sched-check-quiescent-or-exit! sched)
-                       (%sched-any-work-visible? sched))
+                       (if force-cover?
+                           (or (%wctx-lifo ctx) (not (%dq-empty-rlx? (%wctx-dq ctx))))
+                           (%sched-any-work-visible? sched)))
                    (begin
                      (%io-c-abort-driver! pvec si)
+                     (if (and force-cover?
+                              (not (%sched-caller0-done? ctx sched))
+                              (not (%sched-check-quiescent-or-exit! sched)))
+                         (%io-c-ensure-covered! pvec))
                      #t)
                    (let ((wait-us (%timer-earliest-wait-us sched 2000)))
                      (if (fx= wait-us 0)
                          (begin
                            (%io-c-abort-driver! pvec si)
                            (%timer-poll-all-due! sched)
+                           (%io-c-ensure-covered! pvec)
                            #t)
                          (let ((nev (%io-c-wait-driver-ffi! (u64vector-ref pvec 0) si wid wait-us)))
                            (if (fx> nev 0)

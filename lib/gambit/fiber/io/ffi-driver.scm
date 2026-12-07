@@ -330,8 +330,9 @@ static int fiber_io_sel_reg_2fd(___processor_state ___ps, ___SCMOBJ ___ior, ___S
   fiber_io_reactor_t *___r = (fiber_io_reactor_t *)(uintptr_t)(___CAST(___U64*, ___BODY_AS(___ior_f[1], ___tU64VECTOR)))[0];
   ___WORD ___fds[2] = {___fd1, ___fd2}, ___seens[2] = {___s1, ___s2};
   int ___ws[2] = {___w1, ___w2};
-  ___SCMOBJ ___cls[2] = {___cl1, ___cl2}, ___rslot = ___FAL;
-  int ___ridx = 0, ___rc = 1;
+  ___SCMOBJ ___cls[2] = {___cl1, ___cl2}, ___rslots[2] = {___FAL, ___FAL};
+  int ___ridxs[2] = {0, 0}, ___reg_cnt = 0, ___rc = 1;
+  uint32_t ___smask = 0u;
   for (int ___i = 0; ___i < 2; ___i++) {
     ___WORD ___fd = ___fds[___i], ___seen = ___seens[___i];
     int ___wr = ___ws[___i];
@@ -359,13 +360,37 @@ static int fiber_io_sel_reg_2fd(___processor_state ___ps, ___SCMOBJ ___ior, ___S
       ___rc = (___cl2 || (___WORD)___g != ___seen) ? 0 : -1;
       break;
     }
-    if (___i == 0) { ___rslot = ___slot; ___ridx = ___idx; }
+    ___rslots[___reg_cnt] = ___slot;
+    ___ridxs[___reg_cnt] = ___idx;
+    ___reg_cnt++;
+    if (___r) ___smask |= (1u << (unsigned int)fiber_io_fd_shard(___r, (int)___fd));
   }
-  if (___rc != 1 && ___rslot != ___FAL) {
-    ___WORD *___sl = ___BODY_AS(___rslot, ___tVECTOR);
-    if (___gc_atomic_slot_cas(___ps, ___rslot, &___sl[___ridx], ___entry, ___FAL, 4,
-                              ___EXT(___gc_write_barrier_slow), ___EXT(___gc_satb_barrier_val)) != ___entry) {
+  if (___rc == 1) {
+    ___VOLATILE ___WORD *___st_p = ___CAST(___VOLATILE ___WORD*, ___BODY_AS(___CAR(___entry), ___tVECTOR));
+    if (___atomic_word_cas(___st_p, ___FIX(0), ___FIX(1), 4) != ___FIX(0)) {
       ___rc = 0;
+    } else if (___r) {
+      for (int ___s = 0; ___s < ___r->num_shards; ___s++) {
+        if ((___smask & (1u << (unsigned int)___s)) != 0u &&
+            ___EXPECT_FALSE(__atomic_load_n(&___r->shards[___s].driver_locked, __ATOMIC_RELAXED) == 0u)) {
+          fiber_io_ensure_shard_covered(___r, &___r->shards[___s]);
+        }
+      }
+    }
+  }
+  if (___rc != 1) {
+    if (___reg_cnt > 0) {
+      ___VOLATILE ___WORD *___st_p = ___CAST(___VOLATILE ___WORD*, ___BODY_AS(___CAR(___entry), ___tVECTOR));
+      ___atomic_word_store(___st_p, ___FIX(3), 4);
+      for (int ___j = 0; ___j < ___reg_cnt; ___j++) {
+        ___SCMOBJ ___slot = ___rslots[___j];
+        ___WORD *___sl = ___BODY_AS(___slot, ___tVECTOR);
+        if (___gc_atomic_slot_cas(___ps, ___slot, &___sl[___ridxs[___j]], ___entry, ___FAL, 4,
+                                  ___EXT(___gc_write_barrier_slow), ___EXT(___gc_satb_barrier_val)) != ___entry) {
+          ___rc = 0;
+        }
+      }
+      if (___rc == -1) ___atomic_word_store(___st_p, ___FIX(0), 4);
     }
   }
   return ___rc;

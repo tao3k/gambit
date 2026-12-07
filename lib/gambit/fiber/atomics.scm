@@ -643,10 +643,9 @@ static inline int fiber_fk_pool_flush_if_mature(
   (macro-if-c-compiled
    (##c-code
     "fiber_os_parker_t *___p = (fiber_os_parker_t *)(uintptr_t)(___CAST(___U64*, ___BODY_AS(___ARG1, ___tU64VECTOR)))[0];
-     if (___p) fiber_parker_leave_wait_ptr(___p, ___INT(___ARG2), (int)___INT(___ARG3));
-     ___RESULT = ___VOID;"
+     ___RESULT = ___FIX(___p ? fiber_parker_leave_wait_ptr(___p, ___INT(___ARG2), (int)___INT(___ARG3)) : 0);"
     parker tier wid)
-   #!void))
+   0))
 
 (define (%parker-finish-wait! parker seq #!optional (timeout-us 2000) (tier 0) (wid -1))
   (macro-if-c-compiled

@@ -273,6 +273,7 @@
      ___WORD *___gens_p = ___BODY_AS(___ARG8, ___tVECTOR);
      ___SCMOBJ ___reg_slots[4];
      int ___reg_cnt = 0;
+     uint32_t ___smask = 0u;
      int ___rc = 1;
      for (int ___i = 0; ___i < ___k; ___i++) {
        ___WORD *___sf = ___BODY_AS(___ss[___i], ___tSTRUCTURE);
@@ -321,6 +322,7 @@
          break;
        }
        ___reg_slots[___reg_cnt++] = ___slot;
+       ___smask |= (1u << (unsigned int)fiber_io_fd_shard(___r, (int)___fd));
      }
      if (___rc == 1) {
        /* Fused 4-state commit (0 -> 1 PARKED): if an event already set EARLY_SIGNAL(3),
@@ -328,6 +330,13 @@
        ___VOLATILE ___WORD *___st_p = ___CAST(___VOLATILE ___WORD*, ___BODY_AS(___CAR(___ARG2), ___tVECTOR));
        if (___atomic_word_cas(___st_p, ___FIX(0), ___FIX(1), 4) != ___FIX(0)) {
          ___rc = 0;
+       } else if (___r) {
+         for (int ___s = 0; ___s < ___r->num_shards; ___s++) {
+           if ((___smask & (1u << (unsigned int)___s)) != 0u &&
+               ___EXPECT_FALSE(__atomic_load_n(&___r->shards[___s].driver_locked, __ATOMIC_RELAXED) == 0u)) {
+             fiber_io_ensure_shard_covered(___r, &___r->shards[___s]);
+           }
+         }
        }
      }
      if (___rc != 1) {
