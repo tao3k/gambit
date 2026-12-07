@@ -290,8 +290,9 @@
   ;; Outlined OS scheduler hint invoked once per `yield_os_hint_threshold_`
   ;; empty-runqueue polls so `##thread-yield!` stays a zero-call leaf host.
   ;; Measures actual OS yield latency via monotonic clock and adapts
-  ;; `yield_os_hint_threshold_` with AIMD feedback (halving toward 32 when
-  ;; kernel preemption is detected, recovering +16 toward 256 when quiet).
+  ;; `yield_os_hint_threshold_` with AIMD feedback (halving toward 16/32 when
+  ;; kernel preemption is detected, recovering +32/+64 toward 512 when quiet
+  ;; on non-oversubscribed hosts, capped at 32 when oversubscribed).
   (##c-code
    "#ifndef ___SINGLE_THREADED_VMS
     ___virtual_machine_state ___vm = ___VMSTATE_FROM_PSTATE(___ps);
@@ -307,7 +308,7 @@
       ___WORD ___raw = ___WORD_LOAD_RELAXED(&___vm->mem.yield_os_hint_threshold_);
       unsigned int ___cur = ___conc_unpack_yield_thr(
         ___CAST(uint64_t, ___CAST(___UWORD, ___raw)));
-      unsigned int ___nxt = ___conc_yield_adapt_threshold_fast_recover(
+      unsigned int ___nxt = ___conc_yield_adapt_threshold_calm512(
         ___cur, ___dt,
         ___CAST(int64_t, ___vm->processor_count),
         ___CAST(int64_t, ___vm->mem.host_cpu_count_));
@@ -383,7 +384,7 @@
       ___EXT(___gc_yield_os_hint)();
       ___U64 ___t1 = ___EXT(___time_get_monotonic_ns)();
       uint64_t ___dt = (___t1 >= ___t0) ? ___CAST(uint64_t, ___t1 - ___t0) : UINT64_C(0);
-      unsigned int ___nxt = ___conc_yield_adapt_threshold_severe(
+      unsigned int ___nxt = ___conc_yield_adapt_threshold_calm512(
         ___thr, ___dt,
         ___CAST(int64_t, ___vm->processor_count),
         ___CAST(int64_t, ___vm->mem.host_cpu_count_));

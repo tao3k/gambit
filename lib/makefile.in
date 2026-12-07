@@ -211,10 +211,19 @@ KERNEL_SOURCES = _kernel/c-decls.scm \
 NUM_SOURCES = _num/c-decls.scm \
   _num/exceptions-predicates.scm \
   _num/exceptions-predicates/exceptions-and-equality.scm \
+  _num/exceptions-predicates/exceptions-and-equality/type-fail-checks-core.scm \
+  _num/exceptions-predicates/exceptions-and-equality/integer-and-eq-checks.scm \
+  _num/exceptions-predicates/exceptions-and-equality/inexact-and-num-preds.scm \
   _num/exceptions-predicates/comparisons-and-signs.scm \
   _num/exceptions-predicates/parity-and-extrema.scm \
+  _num/exceptions-predicates/parity-and-extrema/odd-even-and-finite.scm \
+  _num/exceptions-predicates/parity-and-extrema/infinite-nan-and-zero.scm \
+  _num/exceptions-predicates/parity-and-extrema/nary-max-and-min.scm \
   _num/arithmetic.scm \
   _num/arithmetic/addition-and-negation.scm \
+  _num/arithmetic/addition-and-negation/add-sub-and-negate.scm \
+  _num/arithmetic/addition-and-negation/mul2-dispatch-and-exact.scm \
+  _num/arithmetic/addition-and-negation/nary-mul-and-square.scm \
   _num/arithmetic/subtraction-mul-and-abs.scm \
   _num/arithmetic/division-and-r4rs-ops.scm \
   _num/gcd-round.scm \
@@ -222,6 +231,9 @@ NUM_SOURCES = _num/c-decls.scm \
   _num/trig-hyperbolic/complex-elementary.scm \
   _num/trig-hyperbolic/exp-log-and-trig.scm \
   _num/trig-hyperbolic/inverse-and-hyperbolic.scm \
+  _num/trig-hyperbolic/inverse-and-hyperbolic/asin-acos-and-atan1.scm \
+  _num/trig-hyperbolic/inverse-and-hyperbolic/atan2-and-sinh.scm \
+  _num/trig-hyperbolic/inverse-and-hyperbolic/cosh-tanh-and-inverse.scm \
   _num/sqrt-expt-exact.scm \
   _num/sqrt-expt-exact/sqrt-and-pow2.scm \
   _num/sqrt-expt-exact/internal-expt.scm \
@@ -234,12 +246,18 @@ NUM_SOURCES = _num/c-decls.scm \
   _num/fixnum-ops/shifts-bits-and-modular.scm \
   _num/bignum-core.scm \
   _num/bignum-core/adigit-primitives.scm \
+  _num/bignum-core/adigit-primitives/mdigit-and-adigit-defs.scm \
+  _num/bignum-core/adigit-primitives/minus-base-and-inc.scm \
+  _num/bignum-core/adigit-primitives/dec-add-sub-and-mul.scm \
   _num/bignum-core/bitwise-and-allocation.scm \
   _num/bignum-core/copy-and-normalization.scm \
   _num/bignum-mul.scm \
   _num/bignum-fft.scm \
   _num/bignum-div.scm \
   _num/exact-int-ops.scm \
+  _num/exact-int-ops/gcd-lcm-and-expt.scm \
+  _num/exact-int-ops/nth-root-exact-int.scm \
+  _num/exact-int-ops/sqrt-and-bit-ops.scm \
   _num/ratnum-ops.scm \
   _num/flonum-ops.scm \
   _num/flonum-ops/macros-and-basic-ops.scm \
@@ -247,6 +265,9 @@ NUM_SOURCES = _num/c-decls.scm \
   _num/flonum-ops/macros-and-basic-ops/fl-predicates-int-and-zero.scm \
   _num/flonum-ops/macros-and-basic-ops/fl-basic-arith-and-minmax.scm \
   _num/flonum-ops/fused-round-and-predicates.scm \
+  _num/flonum-ops/fused-round-and-predicates/fma-round-and-preds.scm \
+  _num/flonum-ops/fused-round-and-predicates/expm1-log1p-and-trig.scm \
+  _num/flonum-ops/fused-round-and-predicates/atanh-and-hyp-prims.scm \
   _num/flonum-ops/conversions-and-ieee754.scm \
   _num/flonum-ops/conversions-and-ieee754/ratnum-and-exact-int-to-fl.scm \
   _num/flonum-ops/conversions-and-ieee754/fl-exponential-format.scm \
@@ -335,6 +356,9 @@ EVAL_SOURCES = _eval/code-source.scm \
   _eval/cte/relink-add-and-clone.scm \
   _eval/cte/lookup-and-tail-call.scm \
   _eval/utilities.scm \
+  _eval/utilities/source-and-expr-helpers.scm \
+  _eval/utilities/read-all-from-path.scm \
+  _eval/utilities/read-all-from-string.scm \
   _eval/context-top.scm \
   _eval/context-top/scope-and-ctx.scm \
   _eval/context-top/module-and-top.scm \
@@ -386,9 +410,15 @@ MODULE_SOURCES = _module/modref-and-parse.scm \
   _module/aliases-and-syntax.scm
 REPL_SOURCES = _repl/decompile.scm \
   _repl/decompile/containers-and-case.scm \
+  _repl/decompile/containers-and-case/container-decompile.scm \
+  _repl/decompile/containers-and-case/loc-ref-and-case.scm \
+  _repl/decompile/containers-and-case/quasi-optimize-and-list.scm \
   _repl/decompile/bindings-and-calls.scm \
   _repl/decompile/async-and-subprocedures.scm \
   _repl/inspection.scm \
+  _repl/inspection/continuation-core-access.scm \
+  _repl/inspection/continuation-parent-chain.scm \
+  _repl/inspection/continuation-next-frame.scm \
   _repl/commands.scm \
   _repl/commands/help-and-backtrace.scm \
   _repl/commands/source-highlight-and-frames.scm \

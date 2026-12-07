@@ -4124,4 +4124,252 @@ ___CONC_ALWAYS_INLINE uint64_t ___conc_mskip_ext2_hit_base(
   return UINT64_C(0);
 }
 
+/* ---------------------------------------------------------------------------
+ * 40. Dedicated-Host Calm-512 AIMD Yield Ceiling, Tight Zero-Spill Chase-Lev
+ *     Retry Control, Full Tagged-Fixnum LFQ Tail-Cache & Coalesced Stride-8,
+ *     Byte-Domain Concurrent-Table Fast Eligibility, Single-Counter SIMD Fill,
+ *     Short-List 0..3 Length Peel, and Non-Subtyped Keyword-Rest Tag Fast Exit
+ *     Shared by smp-thread-ops.scm, concurrent.scm, _kernel/c-decls.scm,
+ *     predicates-accessors-and-length.scm, rest-fast-hosts.inc, and CBMC PSO.
+ * --------------------------------------------------------------------------- */
+
+#define ___CONC_LFQ_CT_REFRESH_STRIDE 8
+
+/* AIMD mutator yield threshold update raising the calm dedicated-host ceiling
+ * to 512 (still fitting inside the low 16-bit field of the dual threshold word)
+ * with two-slope quiet recovery (+32 below 128, +64 at/above 128 when
+ * `dt_ns <= 10 us`), while preserving exact severe/moderate halving floors
+ * (16 at >= 250 us, 32 at >= 25 us) and the oversubscription cap (32 when
+ * `np > host_cpus` or `host_cpus <= 0`). */
+___CONC_ALWAYS_INLINE unsigned int ___conc_yield_adapt_threshold_calm512(
+    unsigned int cur_thr,
+    uint64_t dt_ns,
+    int64_t np,
+    int64_t host_cpus)
+{
+  const unsigned int severe_min = 16u;
+  const unsigned int normal_min = 32u;
+  unsigned int max_thr = (host_cpus > 0 && np <= host_cpus) ? 512u : 32u;
+  unsigned int clamped = (cur_thr < severe_min) ? severe_min
+                       : ((cur_thr > max_thr) ? max_thr : cur_thr);
+  if (dt_ns >= UINT64_C(250000))
+    {
+      unsigned int halved = clamped >> 1u;
+      return (halved < severe_min) ? severe_min : halved;
+    }
+  if (dt_ns >= UINT64_C(25000))
+    {
+      unsigned int halved;
+      if (clamped < normal_min)
+        return severe_min;
+      halved = clamped >> 1u;
+      return (halved < normal_min) ? normal_min : halved;
+    }
+  if (dt_ns <= UINT64_C(10000))
+    {
+      unsigned int step = (clamped >= 128u) ? 64u : 32u;
+      unsigned int inc = clamped + step;
+      return (inc > max_thr) ? max_thr : inc;
+    }
+  return clamped;
+}
+
+/* Tightened three-tier Chase-Lev steal-retry exponent ceiling (`3` severe
+ * `<= 32`, `4` moderate `<= 64`, `5` calm `> 64`), bounding pipeline-flush
+ * backoff inside `[2..11]` severe, `[2..19]` moderate, and `[2..35]` calm. */
+___CONC_ALWAYS_INLINE unsigned int ___conc_ws_retry_base_max_tight(
+    unsigned int yield_thr)
+{
+  return (yield_thr <= 32u) ? 3u : ((yield_thr <= 64u) ? 4u : 5u);
+}
+
+/* Pure Chase-Lev steal-retry per-slot streak update with periodic 1/8 decay
+ * from ceiling 7 back to 4 (always yielding a value in `[1, 7]`). */
+___CONC_ALWAYS_INLINE unsigned int ___conc_ws_retry_next_streak(
+    int same_slot,
+    unsigned int cur_streak,
+    unsigned int rng)
+{
+  if (same_slot == 0)
+    return 2u;
+  if (cur_streak < 7u)
+    return cur_streak + 1u;
+  return ((rng & 7u) == 0u) ? 4u : 7u;
+}
+
+/* Overflow-safe tagged-fixnum Chase-Lev retry continuation predicate using a
+ * single countdown (`rem_after = rem_retries - 1`) and explicit tagged unit
+ * `step_raw` (`___FIX(1)`), avoiding three right-shifts and one live counter. */
+___CONC_ALWAYS_INLINE int ___conc_ws_steal_retry_raw_continue(
+    int rem_after,
+    int64_t prev_t_raw,
+    int64_t t_raw,
+    int64_t b_raw,
+    int64_t step_raw,
+    int64_t min_raw)
+{
+  if (rem_after <= 0 || step_raw <= INT64_C(0) ||
+      prev_t_raw <= t_raw || b_raw <= prev_t_raw)
+    return 0;
+  if (((uint64_t)prev_t_raw - (uint64_t)t_raw) != (uint64_t)step_raw)
+    return 0;
+  if (min_raw < INT64_C(0))
+    return 1;
+  return (((uint64_t)b_raw - (uint64_t)prev_t_raw) > (uint64_t)min_raw) ? 1 : 0;
+}
+
+/* Tagged-fixnum 3-state consumer cached tail classifier:
+ *   0 = open (`t0_raw < cap_raw`)
+ *   1 = tail-sealed (`t0_raw == cap_raw`)
+ *   2 = head-drained (`t0_raw > cap_raw`). */
+___CONC_ALWAYS_INLINE unsigned int ___conc_lfq_ct_raw_state(
+    int64_t t0_raw,
+    int64_t cap_raw)
+{
+  if (t0_raw < cap_raw)
+    return 0u;
+  if (t0_raw == cap_raw)
+    return 1u;
+  return 2u;
+}
+
+/* Overflow-safe tagged-fixnum consumer cached tail refresh classifier,
+ * algebraically isomorphic to `___conc_lfq_ct_refresh_needed` when scaled by
+ * `1 << TB`:
+ *   0 = skip write
+ *   1 = open monotone advance (`t_live_raw < cap_raw`, advance >= stride_raw)
+ *   2 = monotone seal at `cap_raw` (`t_live_raw >= cap_raw`). */
+___CONC_ALWAYS_INLINE unsigned int ___conc_lfq_ct_refresh_raw_needed(
+    int64_t t0_raw,
+    int64_t h0_raw,
+    int64_t t_live_raw,
+    int64_t stride_raw,
+    int64_t cap_raw)
+{
+  if (cap_raw <= INT64_C(0) || stride_raw <= INT64_C(0) ||
+      t0_raw < INT64_C(0) || h0_raw < INT64_C(0) ||
+      t0_raw >= cap_raw || t_live_raw <= t0_raw)
+    return 0u;
+  if (t_live_raw >= cap_raw)
+    return 2u;
+  if (((uint64_t)t_live_raw - (uint64_t)t0_raw) >= (uint64_t)stride_raw &&
+      t_live_raw > h0_raw &&
+      ((uint64_t)t_live_raw - (uint64_t)h0_raw) >= (uint64_t)stride_raw)
+    return 1u;
+  return 0u;
+}
+
+/* Tagged-fixnum monotone consumer cached tail store value resolver: returns
+ * `-1` when no write is allowed (strictly preserving sealed `== cap_raw` and
+ * head-drained `> cap_raw` sentinels), `cap_raw` on seal (`ract == 2`), or
+ * `t_live_raw` on open monotone advance (`ract == 1`, `cur_ct_raw < t_live_raw < cap_raw`). */
+___CONC_ALWAYS_INLINE int64_t ___conc_lfq_ct_refresh_raw_store(
+    int64_t cur_ct_raw,
+    int64_t t_live_raw,
+    unsigned int ract,
+    int64_t cap_raw)
+{
+  if (cap_raw <= INT64_C(0) || cur_ct_raw < INT64_C(0) ||
+      cur_ct_raw >= cap_raw || ract == 0u)
+    return INT64_C(-1);
+  if (ract == 2u)
+    return cap_raw;
+  if (ract == 1u && t_live_raw > cur_ct_raw && t_live_raw < cap_raw)
+    return t_live_raw;
+  return INT64_C(-1);
+}
+
+/* Tagged-fixnum shallow dequeue CAS outcome classifier, algebraically
+ * isomorphic to `___conc_lfq_deq_shallow_cas_outcome`:
+ *   0 = won CAS (`prev_h_raw == h0_raw`)
+ *   1 = segment closed (`cap_raw <= 0` or `prev_h_raw >= cap_raw`)
+ *   2 = lost CAS at/past open cached tail (`t0_raw < cap_raw && prev_h_raw >= t0_raw`)
+ *   3 = lost CAS below cached tail or invalid negative index (retry). */
+___CONC_ALWAYS_INLINE unsigned int ___conc_lfq_deq_shallow_cas_raw_outcome(
+    int64_t prev_h_raw,
+    int64_t h0_raw,
+    int64_t t0_raw,
+    int64_t cap_raw)
+{
+  if (cap_raw <= INT64_C(0) || prev_h_raw >= cap_raw)
+    return 1u;
+  if (h0_raw < INT64_C(0) || h0_raw >= cap_raw || prev_h_raw < INT64_C(0))
+    return 3u;
+  if (prev_h_raw == h0_raw)
+    return 0u;
+  if (t0_raw < cap_raw && prev_h_raw >= t0_raw)
+    return 2u;
+  return 3u;
+}
+
+/* Direct tagged-fixnum LFQ enqueue seal-edge predicate: returns 1 iff `t_raw`
+ * equals the final live slot `last_raw` (`___FIX(cap - 1)`) or the first
+ * closed ticket `cap_raw` (`___FIX(cap)`), skipping a shift on non-edge tickets. */
+___CONC_ALWAYS_INLINE int ___conc_lfq_enq_ticket_raw_seal_edge(
+    int64_t t_raw,
+    int64_t last_raw,
+    int64_t cap_raw)
+{
+  if (cap_raw <= INT64_C(0) || last_raw >= cap_raw)
+    return 0;
+  return (t_raw == last_raw || t_raw == cap_raw) ? 1 : 0;
+}
+
+/* Overflow-free byte-domain eligibility check for inline copy-on-write
+ * concurrent-table fast updates, eliminating parallel word/pair counters. */
+___CONC_ALWAYS_INLINE int ___conc_ct_set_fast_bytes_ok(
+    int satb_act,
+    uint64_t cur_bytes,
+    int is_insert,
+    uint64_t avail_bytes,
+    uint64_t hdr_bytes,
+    uint64_t pair_bytes,
+    uint64_t max_bytes)
+{
+  uint64_t add_b;
+  uint64_t new_b;
+  if (satb_act != 0 || pair_bytes == UINT64_C(0) ||
+      (cur_bytes % pair_bytes) != UINT64_C(0))
+    return 0;
+  add_b = (is_insert != 0) ? pair_bytes : UINT64_C(0);
+  if (cur_bytes > max_bytes || add_b > max_bytes - cur_bytes)
+    return 0;
+  new_b = cur_bytes + add_b;
+  if (new_b == UINT64_C(0) || avail_bytes < hdr_bytes ||
+      new_b > avail_bytes - hdr_bytes)
+    return 0;
+  return 1;
+}
+
+/* Single-counter SIMD fill step predicate for 16-element (128-byte) chunks. */
+___CONC_ALWAYS_INLINE int ___conc_vec_fill_has_chunk16(uint64_t rem)
+{
+  return (rem >= UINT64_C(16)) ? 1 : 0;
+}
+
+/* Single-counter SIMD fill predicate for a trailing 8-element middle chunk. */
+___CONC_ALWAYS_INLINE int ___conc_vec_fill_has_chunk8_rem(uint64_t rem)
+{
+  return (rem >= UINT64_C(8)) ? 1 : 0;
+}
+
+/* Direct short-list peel fast-return predicate (`is_null && peeled_len <= cap_len`). */
+___CONC_ALWAYS_INLINE int ___conc_list_len_peel_ok(
+    int is_null,
+    uint64_t peeled_len,
+    uint64_t cap_len)
+{
+  return (is_null != 0 && peeled_len <= cap_len) ? 1 : 0;
+}
+
+/* Low-tag non-subtyped fast classifier: returns 1 iff `(raw_obj & tag_mask) !=
+ * subtyped_tag`, proving `raw_obj` cannot be a subtyped keyword object. */
+___CONC_ALWAYS_INLINE int ___conc_key_rest_non_subtyped_tag(
+    uint64_t raw_obj,
+    uint64_t tag_mask,
+    uint64_t subtyped_tag)
+{
+  return ((raw_obj & tag_mask) != subtyped_tag) ? 1 : 0;
+}
+
 #endif /* ___CONC_PRIMITIVES_H */

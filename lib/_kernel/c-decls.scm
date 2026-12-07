@@ -251,13 +251,12 @@ do { \
 
 static inline void ___init_f64_fill(___F64 *body, ___SIZE_TS limit, ___F64 f)
 {
-  uint64_t lim_u = ___CAST(uint64_t, limit);
-  ___SIZE_TS q16 = ___CAST(___SIZE_TS, ___conc_vec_fill_chunks16(lim_u));
+  uint64_t rem = ___CAST(uint64_t, limit);
 #if defined(__aarch64__) && defined(__ARM_NEON)
-  if (q16 > 0)
+  if (___conc_vec_fill_has_chunk8_rem(rem))
     {
       float64x2_t vf = vdupq_n_f64(f);
-      do
+      while (___conc_vec_fill_has_chunk16(rem))
         {
           vst1q_f64(body,      vf);
           vst1q_f64(body + 2,  vf);
@@ -268,43 +267,38 @@ static inline void ___init_f64_fill(___F64 *body, ___SIZE_TS limit, ___F64 f)
           vst1q_f64(body + 12, vf);
           vst1q_f64(body + 14, vf);
           body += 16;
+          rem -= UINT64_C(16);
         }
-      while (--q16 > 0);
-    }
-  if (___conc_vec_fill_has_chunk8(lim_u) != UINT64_C(0))
-    {
-      float64x2_t vf = vdupq_n_f64(f);
-      vst1q_f64(body,     vf);
-      vst1q_f64(body + 2, vf);
-      vst1q_f64(body + 4, vf);
-      vst1q_f64(body + 6, vf);
-      body += 8;
+      if (___conc_vec_fill_has_chunk8_rem(rem))
+        {
+          vst1q_f64(body,     vf);
+          vst1q_f64(body + 2, vf);
+          vst1q_f64(body + 4, vf);
+          vst1q_f64(body + 6, vf);
+          body += 8;
+          rem -= UINT64_C(8);
+        }
     }
 #else
-  if (q16 > 0)
+  while (___conc_vec_fill_has_chunk16(rem))
     {
-      do
-        {
-          body[0] = f;  body[1] = f;  body[2] = f;  body[3] = f;
-          body[4] = f;  body[5] = f;  body[6] = f;  body[7] = f;
-          body[8] = f;  body[9] = f;  body[10] = f; body[11] = f;
-          body[12] = f; body[13] = f; body[14] = f; body[15] = f;
-          body += 16;
-        }
-      while (--q16 > 0);
+      body[0] = f;  body[1] = f;  body[2] = f;  body[3] = f;
+      body[4] = f;  body[5] = f;  body[6] = f;  body[7] = f;
+      body[8] = f;  body[9] = f;  body[10] = f; body[11] = f;
+      body[12] = f; body[13] = f; body[14] = f; body[15] = f;
+      body += 16;
+      rem -= UINT64_C(16);
     }
-  if (___conc_vec_fill_has_chunk8(lim_u) != UINT64_C(0))
+  if (___conc_vec_fill_has_chunk8_rem(rem))
     {
       body[0] = f; body[1] = f; body[2] = f; body[3] = f;
       body[4] = f; body[5] = f; body[6] = f; body[7] = f;
       body += 8;
+      rem -= UINT64_C(8);
     }
 #endif
-  {
-    ___SIZE_TS rem = ___CAST(___SIZE_TS, ___conc_vec_fill_tail8(lim_u));
-    while (rem-- > 0)
-      *body++ = f;
-  }
+  while (rem-- > UINT64_C(0))
+    *body++ = f;
 }
 
 static inline void ___init_f32_fill(___F32 *body, ___SIZE_TS limit, ___F32 f)

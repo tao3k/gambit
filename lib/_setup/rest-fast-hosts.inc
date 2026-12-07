@@ -979,8 +979,15 @@ static void ___REST_FAST_NO_VEC ___H_fast_handler_get_key_rest(___processor_stat
                     else
                       goto fallback;
 
-                    /* Final register pair (r2, r3). */
+                    /* Final register pair (r2, r3): non-subtyped low tags cannot
+                     * match subtyped keyword descriptors or any keyword object,
+                     * skipping both kw compares and header load on rest tails. */
                     r2 = ctx->r[2];
+                    if (___conc_key_rest_non_subtyped_tag(
+                          (uint64_t)___CAST(___UWORD, r2),
+                          (uint64_t)((___CAST(___UWORD, 1) << ___TB) - ___CAST(___UWORD, 1)),
+                          (uint64_t)___tSUBTYPED))
+                      goto build_pair2_r2_r3_zp;
                     {
                       int rslot = ___conc_key_rest_reg2_match_sentinel(
                                     ___CAST(uint64_t, ___CAST(___UWORD, r2)),
@@ -1008,28 +1015,31 @@ static void ___REST_FAST_NO_VEC ___H_fast_handler_get_key_rest(___processor_stat
                         }
                       else if (!___KEYWORDP(r2))
                         {
-                          const uint64_t ref_off_b =
-                            ___CAST(uint64_t, (___REFERENCE_TO_BODY + ___PAIR_SIZE) * ___WS);
-                          const uint64_t pw_b = ___CAST(uint64_t, pw * ___WS);
-                          uint64_t hp_u = ___CAST(uint64_t, ___CAST(___UWORD, hp_cur));
-                          uint64_t p0_u = ___conc_rest_pair_tag_addr(
-                            hp_u + pw_b, ref_off_b, ___CAST(uint64_t, ___tPAIR));
-                          uint64_t p1_u = ___conc_rest_pair_tag_addr(
-                            hp_u + (pw_b << 1), ref_off_b, ___CAST(uint64_t, ___tPAIR));
-                          ___SCMOBJ const r3 = ctx->r[3];
+build_pair2_r2_r3_zp:
+                          {
+                            const uint64_t ref_off_b =
+                              ___CAST(uint64_t, (___REFERENCE_TO_BODY + ___PAIR_SIZE) * ___WS);
+                            const uint64_t pw_b = ___CAST(uint64_t, pw * ___WS);
+                            uint64_t hp_u = ___CAST(uint64_t, ___CAST(___UWORD, hp_cur));
+                            uint64_t p0_u = ___conc_rest_pair_tag_addr(
+                              hp_u + pw_b, ref_off_b, ___CAST(uint64_t, ___tPAIR));
+                            uint64_t p1_u = ___conc_rest_pair_tag_addr(
+                              hp_u + (pw_b << 1), ref_off_b, ___CAST(uint64_t, ___tPAIR));
+                            ___SCMOBJ const r3 = ctx->r[3];
 #if (defined(__GNUC__) || defined(__clang__)) && !defined(CBMC)
-                          __asm__("" : "+r"(p0_u), "+r"(p1_u));
+                            __asm__("" : "+r"(p0_u), "+r"(p1_u));
 #endif
-                          ___SCMOBJ const p0 = ___CAST(___SCMOBJ, ___CAST(___UWORD, p0_u));
-                          ___SCMOBJ const p1 = ___CAST(___SCMOBJ, ___CAST(___UWORD, p1_u));
-                          hp_cur[0] = pair_hd;
-                          hp_cur[___PAIR_CDR + ___PAIR_BODY] = ___NUL;
-                          hp_cur[___PAIR_CAR + ___PAIR_BODY] = r3;
-                          hp_cur[pw] = pair_hd;
-                          hp_cur[pw + ___PAIR_CDR + ___PAIR_BODY] = p0;
-                          hp_cur[pw + ___PAIR_CAR + ___PAIR_BODY] = r2;
-                          hp_cur += 2 * pw;
-                          rest_param_list = p1;
+                            ___SCMOBJ const p0 = ___CAST(___SCMOBJ, ___CAST(___UWORD, p0_u));
+                            ___SCMOBJ const p1 = ___CAST(___SCMOBJ, ___CAST(___UWORD, p1_u));
+                            hp_cur[0] = pair_hd;
+                            hp_cur[___PAIR_CDR + ___PAIR_BODY] = ___NUL;
+                            hp_cur[___PAIR_CAR + ___PAIR_BODY] = r3;
+                            hp_cur[pw] = pair_hd;
+                            hp_cur[pw + ___PAIR_CDR + ___PAIR_BODY] = p0;
+                            hp_cur[pw + ___PAIR_CAR + ___PAIR_BODY] = r2;
+                            hp_cur += 2 * pw;
+                            rest_param_list = p1;
+                          }
                         }
                       else
                         goto fallback;

@@ -165,27 +165,42 @@
  ((C)
   (define-prim (##length list)
     (##declare (not interrupts-enabled))
-    ;; Note: delegates >64-element, improper, promise, or circular lists to the
-    ;; interruptible slow path while counting directly in tagged fixnum steps
-    ;; and returning #f on slow fallback (eliminating pre-loop fixnum? & shift).
+    ;; Note: peels 0..3-element lists directly before the 4x tagged-fixnum loop
+    ;; and delegates >64-element, improper, promise, or circular lists to the
+    ;; interruptible slow path via #f fallback.
     (let ((r (##c-code
               "___SCMOBJ x = ___ARG1;
-               uint64_t n_raw = UINT64_C(0);
-               const uint64_t step1 = (uint64_t)___CAST(___UWORD, ___FIX(1));
-               const uint64_t step4 = (uint64_t)___CAST(___UWORD, ___FIX(4));
-               const uint64_t cap = (uint64_t)___CAST(___UWORD, ___FIX(64));
-               while (___conc_list_len_tagged_step_ok(n_raw, cap, step4) && ___PAIRP(x)) {
-                 x = ___CDR(x); n_raw += step1;
-                 if (!___PAIRP(x)) break;
-                 x = ___CDR(x); n_raw += step1;
-                 if (!___PAIRP(x)) break;
-                 x = ___CDR(x); n_raw += step1;
-                 if (!___PAIRP(x)) break;
-                 x = ___CDR(x); n_raw += step1;
-               }
-               ___RESULT = ___conc_list_len_tagged_fast_ok(___NULLP(x) ? 1 : 0, n_raw, cap)
-                           ? ___CAST(___SCMOBJ, ___CAST(___UWORD, n_raw))
-                           : ___FAL;"
+               if (!___PAIRP(x)) {
+                 ___RESULT = ___conc_list_len_peel_ok(___NULLP(x) ? 1 : 0, UINT64_C(0), UINT64_C(64))
+                             ? ___FIX(0) : ___FAL;
+               } else if (x = ___CDR(x), !___PAIRP(x)) {
+                 ___RESULT = ___conc_list_len_peel_ok(___NULLP(x) ? 1 : 0, UINT64_C(1), UINT64_C(64))
+                             ? ___FIX(1) : ___FAL;
+               } else if (x = ___CDR(x), !___PAIRP(x)) {
+                 ___RESULT = ___conc_list_len_peel_ok(___NULLP(x) ? 1 : 0, UINT64_C(2), UINT64_C(64))
+                             ? ___FIX(2) : ___FAL;
+               } else if (x = ___CDR(x), !___PAIRP(x)) {
+                 ___RESULT = ___conc_list_len_peel_ok(___NULLP(x) ? 1 : 0, UINT64_C(3), UINT64_C(64))
+                             ? ___FIX(3) : ___FAL;
+               } else {
+                 const uint64_t step1 = (uint64_t)___CAST(___UWORD, ___FIX(1));
+                 const uint64_t step4 = (uint64_t)___CAST(___UWORD, ___FIX(4));
+                 const uint64_t cap = (uint64_t)___CAST(___UWORD, ___FIX(64));
+                 uint64_t n_raw = step4;
+                 x = ___CDR(x);
+                 while (___conc_list_len_tagged_step_ok(n_raw, cap, step4) && ___PAIRP(x)) {
+                   x = ___CDR(x); n_raw += step1;
+                   if (!___PAIRP(x)) break;
+                   x = ___CDR(x); n_raw += step1;
+                   if (!___PAIRP(x)) break;
+                   x = ___CDR(x); n_raw += step1;
+                   if (!___PAIRP(x)) break;
+                   x = ___CDR(x); n_raw += step1;
+                 }
+                 ___RESULT = ___conc_list_len_tagged_fast_ok(___NULLP(x) ? 1 : 0, n_raw, cap)
+                             ? ___CAST(___SCMOBJ, ___CAST(___UWORD, n_raw))
+                             : ___FAL;
+               }"
               list)))
       (if r
           r
@@ -193,27 +208,42 @@
 
   (define-prim (length list)
     (##declare (not interrupts-enabled))
-    ;; Note: delegates >64-element, improper, promise, or circular lists to the
-    ;; interruptible checked slow path while counting directly in tagged fixnum
-    ;; steps and returning #f on slow fallback (eliminating pre-loop fixnum? & shift).
+    ;; Note: peels 0..3-element lists directly before the 4x tagged-fixnum loop
+    ;; and delegates >64-element, improper, promise, or circular lists to the
+    ;; interruptible checked slow path via #f fallback.
     (let ((r (##c-code
               "___SCMOBJ x = ___ARG1;
-               uint64_t n_raw = UINT64_C(0);
-               const uint64_t step1 = (uint64_t)___CAST(___UWORD, ___FIX(1));
-               const uint64_t step4 = (uint64_t)___CAST(___UWORD, ___FIX(4));
-               const uint64_t cap = (uint64_t)___CAST(___UWORD, ___FIX(64));
-               while (___conc_list_len_tagged_step_ok(n_raw, cap, step4) && ___PAIRP(x)) {
-                 x = ___CDR(x); n_raw += step1;
-                 if (!___PAIRP(x)) break;
-                 x = ___CDR(x); n_raw += step1;
-                 if (!___PAIRP(x)) break;
-                 x = ___CDR(x); n_raw += step1;
-                 if (!___PAIRP(x)) break;
-                 x = ___CDR(x); n_raw += step1;
-               }
-               ___RESULT = ___conc_list_len_tagged_fast_ok(___NULLP(x) ? 1 : 0, n_raw, cap)
-                           ? ___CAST(___SCMOBJ, ___CAST(___UWORD, n_raw))
-                           : ___FAL;"
+               if (!___PAIRP(x)) {
+                 ___RESULT = ___conc_list_len_peel_ok(___NULLP(x) ? 1 : 0, UINT64_C(0), UINT64_C(64))
+                             ? ___FIX(0) : ___FAL;
+               } else if (x = ___CDR(x), !___PAIRP(x)) {
+                 ___RESULT = ___conc_list_len_peel_ok(___NULLP(x) ? 1 : 0, UINT64_C(1), UINT64_C(64))
+                             ? ___FIX(1) : ___FAL;
+               } else if (x = ___CDR(x), !___PAIRP(x)) {
+                 ___RESULT = ___conc_list_len_peel_ok(___NULLP(x) ? 1 : 0, UINT64_C(2), UINT64_C(64))
+                             ? ___FIX(2) : ___FAL;
+               } else if (x = ___CDR(x), !___PAIRP(x)) {
+                 ___RESULT = ___conc_list_len_peel_ok(___NULLP(x) ? 1 : 0, UINT64_C(3), UINT64_C(64))
+                             ? ___FIX(3) : ___FAL;
+               } else {
+                 const uint64_t step1 = (uint64_t)___CAST(___UWORD, ___FIX(1));
+                 const uint64_t step4 = (uint64_t)___CAST(___UWORD, ___FIX(4));
+                 const uint64_t cap = (uint64_t)___CAST(___UWORD, ___FIX(64));
+                 uint64_t n_raw = step4;
+                 x = ___CDR(x);
+                 while (___conc_list_len_tagged_step_ok(n_raw, cap, step4) && ___PAIRP(x)) {
+                   x = ___CDR(x); n_raw += step1;
+                   if (!___PAIRP(x)) break;
+                   x = ___CDR(x); n_raw += step1;
+                   if (!___PAIRP(x)) break;
+                   x = ___CDR(x); n_raw += step1;
+                   if (!___PAIRP(x)) break;
+                   x = ___CDR(x); n_raw += step1;
+                 }
+                 ___RESULT = ___conc_list_len_tagged_fast_ok(___NULLP(x) ? 1 : 0, n_raw, cap)
+                             ? ___CAST(___SCMOBJ, ___CAST(___UWORD, n_raw))
+                             : ___FAL;
+               }"
               list)))
       (if r
           r
