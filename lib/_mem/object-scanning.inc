@@ -687,6 +687,11 @@ ___HIDDEN scan_mskip_pair scan_flush_pending_cells
   out.m1 = m1;
   if (fast_m_span != 0 && dirty)
     {
+      if (work->mature_skip_epoch_ != round_ep)
+        {
+          work->mature_skip_bases_[2] = 0;
+          work->mature_skip_bases_[3] = 0;
+        }
       work->mature_skip_bases_[0] = m0;
       work->mature_skip_bases_[1] = m1;
       work->mature_skip_epoch_ = round_ep;
@@ -717,7 +722,9 @@ ___HIDDEN scan_mature_miss_res scan_resolve_mature_miss_cold
 #endif
    (___collector_worker *work,
     ___UWORD hdr_addr,
-    unsigned int act)
+    unsigned int act,
+    ___UWORD mskip0,
+    ___UWORD mskip1)
 {
   ___virtual_machine_state vm = work->vm;
   scan_mature_miss_res res;
@@ -728,7 +735,23 @@ ___HIDDEN scan_mature_miss_res scan_resolve_mature_miss_cold
       ___msection *msec = mature_radix_lookup_ro(vm, hdr_addr);
       if (msec != 0 && !msec->gc_evacuating)
         {
-          res.mbase = ___CAST(___UWORD, msec->base + msec->active_offset);
+          ___UWORD mb = ___CAST(___UWORD, msec->base + msec->active_offset);
+          ___SIZE_TS ep = work->round_epoch_;
+          int ep_ok = (work->mature_skip_epoch_ == ep) ? 1 : 0;
+          ___UWORD pm2 = ep_ok ? work->mature_skip_bases_[2] : 0;
+          ___UWORD pm3 = ep_ok ? work->mature_skip_bases_[3] : 0;
+          work->mature_skip_bases_[3] = ___CAST(___UWORD,
+            ___conc_scan_mskip_ext_next_m3(
+              ep_ok, ___CAST(uint64_t, mskip1), ___CAST(uint64_t, pm2),
+              ___CAST(uint64_t, pm3), ___CAST(uint64_t, mb)));
+          work->mature_skip_bases_[2] = ___CAST(___UWORD,
+            ___conc_scan_mskip_ext_next_m2(
+              ep_ok, ___CAST(uint64_t, mskip1), ___CAST(uint64_t, pm2),
+              ___CAST(uint64_t, mb)));
+          work->mature_skip_bases_[1] = mskip0;
+          work->mature_skip_bases_[0] = mb;
+          work->mature_skip_epoch_ = ep;
+          res.mbase = mb;
           res.skip = 1;
         }
     }
@@ -775,6 +798,11 @@ ___HIDDEN scan_mskip_pair scan_large_object_cold
       out.m1 = m1;
       if (fast_m_span != 0 && dirty)
         {
+          if (work->mature_skip_epoch_ != round_ep)
+            {
+              work->mature_skip_bases_[2] = 0;
+              work->mature_skip_bases_[3] = 0;
+            }
           work->mature_skip_bases_[0] = m0;
           work->mature_skip_bases_[1] = m1;
           work->mature_skip_epoch_ = round_ep;
@@ -891,6 +919,11 @@ int origin;)
         do { \
           if (fast_m_span != 0 && (mskip0 != init_mskip0 || mskip1 != init_mskip1)) \
             { \
+              if (work->mature_skip_epoch_ != round_ep) \
+                { \
+                  work->mature_skip_bases_[2] = 0; \
+                  work->mature_skip_bases_[3] = 0; \
+                } \
               work->mature_skip_bases_[0] = mskip0; \
               work->mature_skip_bases_[1] = mskip1; \
               work->mature_skip_epoch_ = round_ep; \
@@ -983,6 +1016,16 @@ int origin;)
                               skip_mature = 1; \
                             } \
                         } \
+                      if (skip_mature == 0 && fast_m_span != 0 && \
+                          work->mature_skip_epoch_ == round_ep && \
+                          ___conc_scan_mskip_ext2_lookup( \
+                            ___CAST(uint64_t, hdr_addr), \
+                            ___CAST(uint64_t, work->mature_skip_bases_[2]), \
+                            ___CAST(uint64_t, work->mature_skip_bases_[3]), \
+                            ___CAST(uint64_t, half_bytes)) != 0u) \
+                        { \
+                          skip_mature = 1; \
+                        } \
                       if (skip_mature == 0) \
                         { \
                           unsigned int miss_act = ___conc_scan_mature_miss_action( \
@@ -994,13 +1037,15 @@ int origin;)
                           if (__builtin_expect(miss_act != 0u, 0)) \
                             { \
                               scan_mature_miss_res _mr = \
-                                scan_resolve_mature_miss_cold(work, hdr_addr, miss_act); \
+                                scan_resolve_mature_miss_cold(work, hdr_addr, miss_act, mskip0, mskip1); \
                               if (_mr.skip != 0) \
                                 { \
                                   if (_mr.mbase != 0) \
                                     { \
                                       mskip1 = mskip0; \
                                       mskip0 = _mr.mbase; \
+                                      init_mskip0 = mskip0; \
+                                      init_mskip1 = mskip1; \
                                     } \
                                   skip_mature = 1; \
                                 } \

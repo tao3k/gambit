@@ -348,8 +348,8 @@ static void ___REST_FAST_NO_VEC ___H_fast_handler_get_rest(___processor_state __
   ___WORD np = ___PRD_NBPARMS(___SUBTYPED_HEADER(target));
 
   if (__builtin_expect(
-        ___conc_rest_tail3_fast_eligible(
-          ___CAST(int64_t, na), ___CAST(int64_t, np), 3, UINT64_C(1023)) &&
+        ___conc_rest_tail3_fast_eligible_tight(
+          ___CAST(int64_t, na), ___CAST(int64_t, np), UINT64_C(1023)) &&
         ___rest_hooks_gate_closed() && fp_cur != 0, 1))
     {
       ___WORD i = na - np + 1;

@@ -541,6 +541,7 @@
 #define ___STILL_FLAG_MAJOR_MARK1 8
 #define ___STILL_FLAG_GLOBAL 16
 #define ___STILL_FLAG_CARD_MAP 32
+#define ___STILL_FLAG_ALL_CARDS_DIRTY 64
 #define ___STILL_CARD_MIN_WORDS 512
 #define ___STILL_MAJOR_COLOR_MASK 0xCC
 #define ___STILL_MAJOR_MARK_BIT(epoch) \
@@ -628,6 +629,8 @@ _Static_assert(___CONC_STILL_FLAG_YOUNG == (uint64_t)___STILL_FLAG_YOUNG,
                "___CONC_STILL_FLAG_YOUNG must match ___STILL_FLAG_YOUNG");
 _Static_assert(___CONC_STILL_FLAG_CARD_MAP == (uint64_t)___STILL_FLAG_CARD_MAP,
                "___CONC_STILL_FLAG_CARD_MAP must match ___STILL_FLAG_CARD_MAP");
+_Static_assert(___CONC_STILL_FLAG_ALL_CARDS_DIRTY == (uint64_t)___STILL_FLAG_ALL_CARDS_DIRTY,
+               "___CONC_STILL_FLAG_ALL_CARDS_DIRTY must match ___STILL_FLAG_ALL_CARDS_DIRTY");
 #endif
 #endif
 #define ___STILL_HEADER (___STILL_BODY-1)

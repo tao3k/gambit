@@ -3693,4 +3693,207 @@ ___CONC_ALWAYS_INLINE int ___conc_atomic_rmw_order_fast_code(
   return -1;
 }
 
+/* ---------------------------------------------------------------------------
+ * 38. All-Cards-Dirty Still-Object WB Elision, 4-Entry Mature-Skip MRU,
+ *     28-Stripe Full-Cache-Line LFQ Bijection, Unified Steal Retry Spins,
+ *     Tight Tail-3 Rest Eligibility, & Down-Counted NEON Fill Chunks
+ *     Shared by generational.inc, object-scanning.inc, copy-reservations.inc,
+ *     rest-fast-hosts.inc, c-decls.scm, concurrent.scm, and direct-include
+ *     CBMC PSO weak-memory verification models.
+ * --------------------------------------------------------------------------- */
+
+#define ___CONC_STILL_FLAG_ALL_CARDS_DIRTY UINT64_C(64)
+#define ___CONC_LFQ_CL28_STRIPES           28u
+#define ___CONC_LFQ_CL28_WORDS             16u
+
+/* Overflow- and shift-UB-safe full-bitmap mask for single-word card-map still
+ * objects (`1 <= ceil(payload_cap / 2^card_shift_words) <= word_bits`).
+ * Returns 0 on invalid arguments or multi-word bitmaps so callers stay on the
+ * exact per-card bitmap path. */
+___CONC_ALWAYS_INLINE uint64_t ___conc_still_card_full_mask_w1(
+    uint64_t payload_cap,
+    unsigned int card_shift_words,
+    unsigned int word_bits)
+{
+  uint64_t num_cards;
+  if (payload_cap == UINT64_C(0) || card_shift_words >= 63u ||
+      word_bits == 0u || word_bits > 64u)
+    return UINT64_C(0);
+  num_cards = ((payload_cap - UINT64_C(1)) >> card_shift_words) + UINT64_C(1);
+  if (num_cards > (uint64_t)word_bits)
+    return UINT64_C(0);
+  if (num_cards == UINT64_C(64))
+    return ~UINT64_C(0);
+  return (UINT64_C(1) << (unsigned int)num_cards) - UINT64_C(1);
+}
+
+/* Returns 1 iff single-word still card bitmap word 0 has every valid card bit
+ * `[0, num_cards)` already set to 1. */
+___CONC_ALWAYS_INLINE int ___conc_still_card_word0_all_dirty(
+    uint64_t cword,
+    uint64_t payload_cap,
+    unsigned int card_shift_words,
+    unsigned int word_bits)
+{
+  uint64_t mask = ___conc_still_card_full_mask_w1(
+    payload_cap, card_shift_words, word_bits);
+  return (mask != UINT64_C(0) && (cword & mask) == mask) ? 1 : 0;
+}
+
+/* Fast-path generational write-barrier elision predicate for mature still
+ * objects requiring no trailing card-bitmap read: both per-processor escape
+ * flags are already raised, the still object is mature and dirty, and either
+ * has no card bitmap or has every valid card already marked dirty. */
+___CONC_ALWAYS_INLINE int ___conc_still_wb_all_cards_dirty_fast(
+    int local_young_escaped,
+    int local_still_escaped,
+    uint64_t sflags)
+{
+  if (local_young_escaped == 0 || local_still_escaped == 0)
+    return 0;
+  if ((sflags & ___CONC_STILL_FLAG_YOUNG) != UINT64_C(0))
+    return 0;
+  if ((sflags & ___CONC_STILL_FLAG_DIRTY) == UINT64_C(0))
+    return 0;
+  return ((sflags & ___CONC_STILL_FLAG_CARD_MAP) == UINT64_C(0) ||
+          (sflags & ___CONC_STILL_FLAG_ALL_CARDS_DIRTY) != UINT64_C(0))
+    ? 1
+    : 0;
+}
+
+/* Extended secondary 2-slot lookup over `mature_skip_bases_[2..3]` during
+ * Minor GC scanning/marking: returns 1 on m2 hit, 2 on m3 hit, or 0 on miss. */
+___CONC_ALWAYS_INLINE unsigned int ___conc_scan_mskip_ext2_lookup(
+    uint64_t hdr_addr,
+    uint64_t m2,
+    uint64_t m3,
+    uint64_t half_bytes)
+{
+  if (half_bytes == UINT64_C(0))
+    return 0u;
+  if (m2 != UINT64_C(0) && (hdr_addr - m2) < half_bytes)
+    return 1u;
+  if (m3 != UINT64_C(0) && (hdr_addr - m3) < half_bytes)
+    return 2u;
+  return 0u;
+}
+
+/* Updated `mature_skip_bases_[2]` when promoting `resolved` into slot `[0]`
+ * (and prior `[0]` into slot `[1]`): clears on epoch change and prevents
+ * duplicate entries matching `resolved`. */
+___CONC_ALWAYS_INLINE uint64_t ___conc_scan_mskip_ext_next_m2(
+    int epoch_match,
+    uint64_t prev_m1,
+    uint64_t prev_m2,
+    uint64_t resolved)
+{
+  if (epoch_match == 0)
+    return UINT64_C(0);
+  if (prev_m1 != UINT64_C(0) && prev_m1 != resolved)
+    return prev_m1;
+  return (prev_m2 != resolved) ? prev_m2 : UINT64_C(0);
+}
+
+/* Updated `mature_skip_bases_[3]` paired with `___conc_scan_mskip_ext_next_m2`:
+ * clears on epoch change and keeps exact duplicate-free 4-entry LRU rotation. */
+___CONC_ALWAYS_INLINE uint64_t ___conc_scan_mskip_ext_next_m3(
+    int epoch_match,
+    uint64_t prev_m1,
+    uint64_t prev_m2,
+    uint64_t prev_m3,
+    uint64_t resolved)
+{
+  if (epoch_match == 0)
+    return UINT64_C(0);
+  if (prev_m1 != UINT64_C(0) && prev_m1 != resolved)
+    {
+      if (prev_m2 != UINT64_C(0) && prev_m2 != resolved && prev_m2 != prev_m1)
+        return prev_m2;
+      return (prev_m3 != resolved && prev_m3 != prev_m1) ? prev_m3 : UINT64_C(0);
+    }
+  return (prev_m3 != resolved && prev_m3 != prev_m2) ? prev_m3 : UINT64_C(0);
+}
+
+/* Bijection `[0, 448) <-> [48, 496)` arranging 448 slots as 28 stripes of
+ * 16 words (128 bytes per stripe on 64-bit) so any 28 consecutive tickets land
+ * on 28 distinct 128-byte cache lines (+75% separation over 16x28). */
+___CONC_ALWAYS_INLINE int64_t ___conc_lfq_phys_slot_cl28(int64_t idx)
+{
+  uint32_t u = (uint32_t)idx;
+  uint32_t stripe = u % ___CONC_LFQ_CL28_STRIPES;
+  uint32_t within = u / ___CONC_LFQ_CL28_STRIPES;
+  return (int64_t)___CONC_LFQ_HEADER_SLOTS
+       + (int64_t)(stripe << 4u)
+       + (int64_t)within;
+}
+
+/* Exact inverse of `___conc_lfq_phys_slot_cl28` mapping `[48, 496) -> [0, 448)`,
+ * returning -1 for out-of-range physical indices. */
+___CONC_ALWAYS_INLINE int64_t ___conc_lfq_phys_slot_cl28_inv(int64_t phys)
+{
+  uint32_t off;
+  if (phys < (int64_t)___CONC_LFQ_HEADER_SLOTS ||
+      phys >= (int64_t)(___CONC_LFQ_HEADER_SLOTS + ___CONC_LFQ_SEG_SLOTS))
+    return INT64_C(-1);
+  off = (uint32_t)(phys - (int64_t)___CONC_LFQ_HEADER_SLOTS);
+  return (int64_t)((off & 15u) * ___CONC_LFQ_CL28_STRIPES + (off >> 4u));
+}
+
+/* Unified single-path Chase-Lev steal retry backoff spins algebraically equal
+ * to `(streak <= 3) ? spins_tight : spins_uniform` for all inputs, eliminating
+ * duplicated clamp/shift/mask branches while keeping sustained backoff intact. */
+___CONC_ALWAYS_INLINE unsigned int ___conc_ws_steal_retry_spins_unified(
+    unsigned int streak,
+    unsigned int rng,
+    unsigned int yield_thr)
+{
+  unsigned int s = (streak < 2u) ? 2u : ((streak > 7u) ? 7u : streak);
+  unsigned int light = (streak <= 3u) ? 1u : 0u;
+  unsigned int base_max = (yield_thr <= 32u) ? 4u : ((yield_thr <= 64u) ? 5u : 6u);
+  unsigned int max_s = base_max - light;
+  unsigned int eff_s = (s > max_s) ? max_s : s;
+  unsigned int base_spins = 4u - (light << 1u);
+  return base_spins + (rng & ((1u << eff_s) - 1u));
+}
+
+/* Order-preserving tagged fixnum non-empty check (`t_raw < b_raw` iff `t < b`
+ * for zero-tagged signed fixnums), skipping two arithmetic shifts on empty polls. */
+___CONC_ALWAYS_INLINE int ___conc_ws_steal_raw_nonempty(
+    int64_t t_raw,
+    int64_t b_raw)
+{
+  return (t_raw < b_raw) ? 1 : 0;
+}
+
+/* Overflow-free tight tail-3 rest-parameter fast-path predicate algebraically
+ * equivalent to `___conc_rest_tail3_fast_eligible(na, np, 3, mask)` without
+ * redundant `na < 0` or `na < np - 1` sequential branches. */
+___CONC_ALWAYS_INLINE int ___conc_rest_tail3_fast_eligible_tight(
+    int64_t na,
+    int64_t np,
+    uint64_t mask)
+{
+  uint64_t diff;
+  uint64_t i_u;
+  if (np < INT64_C(1) || na <= np)
+    return 0;
+  diff = (uint64_t)na - (uint64_t)np;
+  if (diff < UINT64_C(2))
+    return 0;
+  i_u = diff + UINT64_C(1);
+  return ((((uint64_t)np | i_u) <= mask)) ? 1 : 0;
+}
+
+/* Exact 8-element SIMD fill chunk count (`limit / 8`) for down-counted loops. */
+___CONC_ALWAYS_INLINE uint64_t ___conc_vec_fill_chunks8(uint64_t limit)
+{
+  return limit >> 3u;
+}
+
+/* Exact scalar remainder element count (`limit % 8`) after 8-element chunks. */
+___CONC_ALWAYS_INLINE uint64_t ___conc_vec_fill_tail8(uint64_t limit)
+{
+  return limit & UINT64_C(7);
+}
+
 #endif /* ___CONC_PRIMITIVES_H */

@@ -388,7 +388,10 @@ static inline void still_mark_dirty_slot
   if ((flags & ___STILL_FLAG_YOUNG) == 0)
     {
       int card_already_set = 1;
-      if (has_cmap)
+      int all_dirty_now = 0;
+      if (has_cmap &&
+          (flags & (___STILL_FLAG_DIRTY | ___STILL_FLAG_ALL_CARDS_DIRTY)) !=
+            (___STILL_FLAG_DIRTY | ___STILL_FLAG_ALL_CARDS_DIRTY))
         {
           ___SIZE_TS payload_cap = still_card_payload_cap(base);
           ___SIZE_TS off = ___CAST(___SIZE_TS, slot_ptr - body);
@@ -406,19 +409,40 @@ static inline void still_mark_dirty_slot
                     1, 1, (uint64_t)___CAST(___UWORD, flags), (uint64_t)cword, bi)))
                 {
                   card_already_set = 1;
+                  if (wi == 0 &&
+                      (flags & ___STILL_FLAG_ALL_CARDS_DIRTY) == 0 &&
+                      ___conc_still_card_word0_all_dirty(
+                        (uint64_t)cword,
+                        (uint64_t)payload_cap,
+                        (unsigned int)___GC_CARD_SHIFT_WORDS,
+                        (unsigned int)___WORD_WIDTH))
+                    all_dirty_now = 1;
                 }
               else
                 {
                   ___UWORD bit = ___CAST(___UWORD, 1) << bi;
+                  ___UWORD new_w = cword | bit;
                   card_already_set = 0;
                   if ((cword & bit) == 0)
-                    ___WORD_FETCH_OR_RELEASE(&scards[wi], ___CAST(___WORD, bit));
+                    {
+                      ___UWORD prev_w = ___CAST(___UWORD,
+                        ___WORD_FETCH_OR_RELEASE(&scards[wi], ___CAST(___WORD, bit)));
+                      new_w = prev_w | bit;
+                    }
+                  if (wi == 0 &&
+                      ___conc_still_card_word0_all_dirty(
+                        (uint64_t)new_w,
+                        (uint64_t)payload_cap,
+                        (unsigned int)___GC_CARD_SHIFT_WORDS,
+                        (unsigned int)___WORD_WIDTH))
+                    all_dirty_now = 1;
                 }
             }
           else
             {
               card_already_set = 0;
               still_mark_card_range(base, -1, -1);
+              all_dirty_now = 1;
             }
         }
       if (!card_already_set || (flags & ___STILL_FLAG_DIRTY) == 0)
@@ -433,6 +457,8 @@ static inline void still_mark_dirty_slot
                 }
             }
         }
+      if (all_dirty_now && (flags & ___STILL_FLAG_ALL_CARDS_DIRTY) == 0)
+        ___WORD_FETCH_OR_RELEASE(&base[___STILL_DIRTY], ___STILL_FLAG_ALL_CARDS_DIRTY);
     }
 
   if (cache_last_card && ___ps != 0)
@@ -873,6 +899,9 @@ ___SIZE_TS words;)
       ___WORD flags = ___WORD_LOAD_RELAXED(&base[___STILL_DIRTY]);
       if ((flags & ___STILL_FLAG_YOUNG) == 0)
         {
+          if ((flags & (___STILL_FLAG_DIRTY | ___STILL_FLAG_ALL_CARDS_DIRTY)) ==
+              (___STILL_FLAG_DIRTY | ___STILL_FLAG_ALL_CARDS_DIRTY))
+            return;
           if ((flags & ___STILL_FLAG_CARD_MAP) != 0)
             {
               ___SIZE_TS first_off = ___CAST(___SIZE_TS, start_ptr - body);
@@ -2854,7 +2883,7 @@ ___HIDDEN void finalize_gc_sections(___virtual_machine_state vm)
                         still_card_clear_all(base);
                       ___WORD_FETCH_AND_RELEASE(
                         &base[___STILL_DIRTY],
-                        ~___CAST(___WORD, ___STILL_FLAG_DIRTY));
+                        ~___CAST(___WORD, ___STILL_FLAG_DIRTY | ___STILL_FLAG_ALL_CARDS_DIRTY));
                     }
                 }
             }
@@ -2871,7 +2900,7 @@ ___HIDDEN void finalize_gc_sections(___virtual_machine_state vm)
                             still_card_clear_all(base);
                           ___WORD_FETCH_AND_RELEASE(
                             &base[___STILL_DIRTY],
-                            ~___CAST(___WORD, ___STILL_FLAG_DIRTY));
+                            ~___CAST(___WORD, ___STILL_FLAG_DIRTY | ___STILL_FLAG_ALL_CARDS_DIRTY));
                         }
                       base = ___CAST(___WORD*, base[___STILL_LINK]);
                     }

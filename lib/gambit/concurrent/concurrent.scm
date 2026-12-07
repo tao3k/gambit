@@ -180,9 +180,7 @@ static ___CONC_NOINLINE ___SCMOBJ ws_steal_retry_slow
         streak = 2u;
       }
       ___ps->mem.cas_backoff_streak_ = streak;
-      nspins = (streak <= 3u)
-        ? ___conc_ws_steal_retry_spins_tight(streak, r, yield_thr)
-        : ___conc_ws_retry_backoff_spins_uniform(streak, r, yield_thr);
+      nspins = ___conc_ws_steal_retry_spins_unified(streak, r, yield_thr);
       for (k = 0u; k < nspins; k++)
         ___CPU_RELAX();
     }
@@ -326,7 +324,7 @@ static ___CONC_NOINLINE ___SCMOBJ lfq_deq_slow_step
       if (h == 447)
         ___atomic_word_store(ct_p, ___FIX(449), 0);
       {
-        ___WORD phys = ___CAST(___WORD, ___conc_lfq_phys_slot(h));
+        ___WORD phys = ___CAST(___WORD, ___conc_lfq_phys_slot_cl28(h));
         ___WORD *slot_ptr = &svec[phys];
         ___SCMOBJ val = ___CAST(___SCMOBJ,
           ___atomic_word_load(___CAST(___VOLATILE ___WORD*, slot_ptr), 0));
@@ -436,9 +434,13 @@ static inline int conc_still_vec_slot_wb_already_dirty
     ___WORD *sbase = bvec - ___CONC_STILL_BODY;
     uint64_t sflags =
       (uint64_t)___CAST(___UWORD, ___WORD_LOAD_RELAXED(&sbase[___CONC_STILL_DIRTY]));
+    int young_esc = (___ps->mem.local_young_escaped_ != 0);
+    int still_esc = (___ps->mem.local_still_escaped_ != 0);
     uint64_t cword = UINT64_C(0);
     unsigned int cbit = 0u;
     int card_in_bounds = 1;
+    if (___EXPECT_TRUE(___conc_still_wb_all_cards_dirty_fast(young_esc, still_esc, sflags)))
+      return 1;
     if ((sflags & ___CONC_STILL_FLAG_CARD_MAP) != UINT64_C(0)) {
       uint64_t slen = (uint64_t)___CAST(___UWORD, sbase[___CONC_STILL_LENGTH]);
       uint64_t bwords = ___conc_still_card_bitmap_words(
@@ -460,9 +462,7 @@ static inline int conc_still_vec_slot_wb_already_dirty
     }
     return card_in_bounds &&
       ___conc_still_wb_already_dirty(
-        (___ps->mem.local_young_escaped_ != 0),
-        (___ps->mem.local_still_escaped_ != 0),
-        sflags, cword, cbit);
+        young_esc, still_esc, sflags, cword, cbit);
   }
   return 0;
 }
@@ -842,7 +842,7 @@ static inline int conc_still_vec_slot_wb_already_dirty
         ___WORD t = ___INT(___atomic_uword_fetch_add(tt_p, ___FIX(1), 0));
         ___SCMOBJ enq_res;
         if (___EXPECT_TRUE(t < 448)) {
-          ___WORD phys = ___CAST(___WORD, ___conc_lfq_phys_slot(t));
+          ___WORD phys = ___CAST(___WORD, ___conc_lfq_phys_slot_cl28(t));
           ___WORD *slot_ptr = &svec[phys];
           ___SCMOBJ prev = ___CAST(___SCMOBJ,
             ___atomic_word_cas(___CAST(___VOLATILE ___WORD*, slot_ptr),
@@ -869,8 +869,8 @@ static inline int conc_still_vec_slot_wb_already_dirty
            (t (##vector-inc! seg 16 1)))
       (if (##fx< t 448)
           (let* ((phys (##fx+ 48
-                              (##fx+ (##fx* (##fxand t 15) 28)
-                                     (##fxarithmetic-shift-right t 4))))
+                              (##fx+ (##fxarithmetic-shift-left (##fxremainder t 28) 4)
+                                     (##fxquotient t 28))))
                  (prev (##vector-cas! seg phys ,val %lfq-slot-empty)))
             (##eq? prev %lfq-slot-empty))
           (let ((nxt (%slot-load-acq seg 32)))
@@ -895,7 +895,7 @@ static inline int conc_still_vec_slot_wb_already_dirty
             ___WORD t = ___INT(___atomic_uword_fetch_add(tt_p, ___FIX(1), 0));
             ___SCMOBJ enq_res;
             if (___EXPECT_TRUE(t < 448)) {
-              ___WORD phys = ___CAST(___WORD, ___conc_lfq_phys_slot(t));
+              ___WORD phys = ___CAST(___WORD, ___conc_lfq_phys_slot_cl28(t));
               ___WORD *slot_ptr = &svec[phys];
               if (___MEM_ALLOCATED(val))
                 ___GC_WRITE_BARRIER(___ps, seg, slot_ptr, val);
@@ -1093,7 +1093,7 @@ do_faa:
           }
         }
         {
-          ___WORD phys = ___CAST(___WORD, ___conc_lfq_phys_slot(h));
+          ___WORD phys = ___CAST(___WORD, ___conc_lfq_phys_slot_cl28(h));
           ___WORD *slot_ptr = &svec[phys];
           /* Single acquire load establishes release->acquire happens-before
            * directly on the published fast path; inline call-free producer-lag
@@ -1168,8 +1168,8 @@ finish_val:
                      (begin (%slot-cas-acqrel! ,hc 0 seg nxt) ,retry-sent)
                      ,empty-sent))
                (let* ((phys (##fx+ 48
-                                   (##fx+ (##fx* (##fxand h 15) 28)
-                                          (##fxarithmetic-shift-right h 4))))
+                                   (##fx+ (##fxarithmetic-shift-left (##fxremainder h 28) 4)
+                                          (##fxquotient h 28))))
                       (v (%slot-load-acq seg phys)))
                  (if (and (##not (##eq? v %lfq-slot-empty))
                           (##not (##eq? v %lfq-slot-cancelled)))
@@ -1573,10 +1573,9 @@ finish_val:
       ___SCMOBJ res = ___UNB2;
       ___WORD t_raw = ___atomic_word_load(tp, 1);
       ___WORD b_raw = ___atomic_word_load(bp, 1);
-      if (___conc_ws_steal_bounds_state(
-            ___CAST(int64_t, ___INT(t_raw)),
-            ___CAST(int64_t, ___INT(b_raw)),
-            INT64_C(0)) == 2u) {
+      if (___conc_ws_steal_raw_nonempty(
+            ___CAST(int64_t, t_raw),
+            ___CAST(int64_t, b_raw))) {
         ___WORD mask = ___INT(dqb[1]);
         ___WORD *svec = ___BODY_AS(dqb[3], ___tVECTOR);
         ___SCMOBJ val = ___gc_atomic_slot_load(&svec[___INT(t_raw) & mask], 0);
@@ -2299,7 +2298,17 @@ finish_val:
                       ___CAST(uintptr_t, ___GC_CARD_WORDS) * ___WS,
                       ___CAST(uintptr_t, ___ps->mem.wb_young_lo_),
                       ___CAST(uintptr_t, ___ps->mem.wb_young_span_)))) {
-                  ___RESULT = ___FIX(idx);
+                  ___WORD _bh = ___WORD_LOAD_RELAXED(&bvec[-1]);
+                  if (___EXPECT_TRUE(___HD_TYP(_bh) == ___STILL &&
+                        ___conc_still_wb_all_cards_dirty_fast(
+                          (___ps->mem.local_young_escaped_ != 0),
+                          (___ps->mem.local_still_escaped_ != 0),
+                          (uint64_t)___CAST(___UWORD, ___WORD_LOAD_RELAXED(
+                            &(bvec - ___CONC_STILL_BODY)[___CONC_STILL_DIRTY]))))) {
+                    ___RESULT = ___TRU;
+                  } else {
+                    ___RESULT = ___FIX(idx);
+                  }
                 } else {
                   ___RESULT = ___TRU;
                 }

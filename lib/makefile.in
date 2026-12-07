@@ -258,12 +258,18 @@ IO_SOURCES = _io/exceptions-env.scm \
   _io/vector-ports.scm \
   _io/generic-ports.scm \
   _io/generic-ports/object-ports-core.scm \
+  _io/generic-ports/object-ports-core/port-kind-and-write-generic.scm \
+  _io/generic-ports/object-ports-core/write-pretty-print-and-aux.scm \
+  _io/generic-ports/object-ports-core/print-println-and-flush.scm \
   _io/generic-ports/object-ports-wait-and-sub.scm \
   _io/generic-ports/object-ports-wait-and-sub/wait-and-input-timeout-prim.scm \
   _io/generic-ports/object-ports-wait-and-sub/timeout-and-output-column-prim.scm \
   _io/generic-ports/object-ports-wait-and-sub/output-column-and-string-limit.scm \
   _io/generic-ports/char-ports-core.scm _io/generic-ports/char-ports-core/char-buf-and-peek1.scm _io/generic-ports/char-ports-core/char-peek-and-read-prim.scm _io/generic-ports/char-ports-core/char-read-and-substring.scm \
   _io/generic-ports/char-ports-strings-and-lines.scm \
+  _io/generic-ports/char-ports-strings-and-lines/read-string-line-and-all.scm \
+  _io/generic-ports/char-ports-strings-and-lines/read-all-and-write-char-prims.scm \
+  _io/generic-ports/char-ports-strings-and-lines/write-char-substring-and-string.scm \
   _io/generic-ports/byte-ports-input.scm _io/generic-ports/byte-ports-input/u8-lock-and-read.scm _io/generic-ports/byte-ports-input/u8-peek-and-subu8-prim.scm _io/generic-ports/byte-ports-input/u8-subu8-and-bytevector.scm \
   _io/generic-ports/byte-ports-output.scm \
   _io/generic-ports/byte-ports-output/write-u8-and-subu8-prim.scm \
@@ -278,6 +284,9 @@ IO_SOURCES = _io/exceptions-env.scm \
   _io/dir-event-open.scm \
   _io/dir-event-open/dir-and-event-ports.scm \
   _io/dir-event-open/event-queue-and-raw-device.scm \
+  _io/dir-event-open/event-queue-and-raw-device/event-queue-and-open-file.scm \
+  _io/dir-event-open/event-queue-and-raw-device/open-input-and-with-input-port.scm \
+  _io/dir-event-open/event-queue-and-raw-device/with-output-and-raw-device.scm \
   _io/dir-event-open/predefined-and-standard-ports.scm \
   _io/writer.scm \
   _io/writer/writeenv-and-symbol-escape.scm \
@@ -286,9 +295,15 @@ IO_SOURCES = _io/exceptions-env.scm \
   _io/writer/homovectors-and-ports-write.scm \
   _io/reader.scm \
   _io/reader/readenv-and-datum-core.scm \
+  _io/reader/readenv-and-datum-core/transcript-and-pp-formats.scm \
+  _io/reader/readenv-and-datum-core/readtable-limits-and-handlers.scm \
+  _io/reader/readenv-and-datum-core/readtable-sharp-and-read-datum.scm \
   _io/reader/lists-vectors-and-escapes.scm \
   _io/reader/strings-symbols-and-sharp-basic.scm _io/reader/strings-symbols-and-sharp-basic/escaped-strings-and-macros.scm _io/reader/strings-symbols-and-sharp-basic/block-comments-and-chars.scm _io/reader/strings-symbols-and-sharp-basic/sharp-dispatch-basic.scm \
   _io/reader/sharp-numeric-labels-and-six-entry.scm \
+  _io/reader/sharp-numeric-labels-and-six-entry/sharp-less-digit-and-wrap.scm \
+  _io/reader/sharp-numeric-labels-and-six-entry/sharp-other-comments-and-quote.scm \
+  _io/reader/sharp-numeric-labels-and-six-entry/closing-paren-lists-and-six.scm \
   _io/reader/six-tokens-and-expr-parser.scm \
   _io/reader/six-stmt-and-compound-parser.scm \
   _io/reader/six-lexer-and-entry.scm \
@@ -326,9 +341,18 @@ EVAL_SOURCES = _eval/code-source.scm \
   _eval/cprc-core/cond-case-and-bindings/case-and-let-gens.scm \
   _eval/cprc-core/cond-case-and-bindings/let-values-cprc.scm \
   _eval/cprc-core/let-values-and-macro-gens.scm \
+  _eval/cprc-core/let-values-and-macro-gens/gen-let-values-and-var-ref.scm \
+  _eval/cprc-core/let-values-and-macro-gens/countdown-and-req0-fast-plan.scm \
+  _eval/cprc-core/let-values-and-macro-gens/req1-and-app2-sub-fast-plan.scm \
   _eval/cprc-procs.scm \
   _eval/cprc-procs/cprc-lambda-and-opt.scm \
+  _eval/cprc-procs/cprc-lambda-and-opt/cprc-prc-req0-and-req1.scm \
+  _eval/cprc-procs/cprc-lambda-and-opt/cprc-prc-req2-and-req3.scm \
+  _eval/cprc-procs/cprc-lambda-and-opt/cprc-prc-req-and-rest-entry.scm \
   _eval/cprc-procs/cprc-rest-and-app0-3.scm \
+  _eval/cprc-procs/cprc-rest-and-app0-3/gen-prc-rest-and-cprc-prc.scm \
+  _eval/cprc-procs/cprc-rest-and-app0-3/gen-prc-and-app0-4-red.scm \
+  _eval/cprc-procs/cprc-rest-and-app0-3/cprc-app-red-and-app0-3-sub.scm \
   _eval/cprc-procs/cprc-app4-and-eval-core.scm \
   _eval/cprc-procs/eval-environments-and-load.scm \
   _eval/interaction-env.scm

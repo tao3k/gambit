@@ -1027,6 +1027,8 @@ ___HIDDEN ___UWORD mark_resolve_mature_miss_cold
   const ___SIZE_TS ep = work->round_epoch_;
   const int epoch_match = (work->mature_skip_epoch_ == ep) ? 1 : 0;
   const ___UWORD sec_m1 = epoch_match ? work->mature_skip_bases_[1] : 0;
+  const ___UWORD sec_m2 = epoch_match ? work->mature_skip_bases_[2] : 0;
+  const ___UWORD sec_m3 = epoch_match ? work->mature_skip_bases_[3] : 0;
   const ___UWORD half_bytes = (___MSECTION_SIZE >> 1) * ___WS;
   unsigned int act = ___conc_mark_mskip_sec_action(
     epoch_match,
@@ -1040,15 +1042,44 @@ ___HIDDEN ___UWORD mark_resolve_mature_miss_cold
     }
   else if (act == 2u)
     {
-      ___msection *msec = mature_radix_lookup_ro(work->vm, hdr_addr);
-      if (msec != 0 && !msec->gc_evacuating)
-        resolved = ___CAST(___UWORD, msec->base + msec->active_offset);
+      unsigned int ehit = ___conc_scan_mskip_ext2_lookup(
+        ___CAST(uint64_t, hdr_addr),
+        ___CAST(uint64_t, sec_m2),
+        ___CAST(uint64_t, sec_m3),
+        ___CAST(uint64_t, half_bytes));
+      if (ehit == 1u)
+        {
+          resolved = sec_m2;
+        }
+      else if (ehit == 2u)
+        {
+          resolved = sec_m3;
+        }
+      else
+        {
+          ___msection *msec = mature_radix_lookup_ro(work->vm, hdr_addr);
+          if (msec != 0 && !msec->gc_evacuating)
+            resolved = ___CAST(___UWORD, msec->base + msec->active_offset);
+        }
     }
   if (resolved != 0)
     {
       ___UWORD prev_m0 = epoch_match ? work->mature_skip_bases_[0] : 0;
       if (resolved != prev_m0)
         {
+          work->mature_skip_bases_[3] = ___CAST(___UWORD,
+            ___conc_scan_mskip_ext_next_m3(
+              epoch_match,
+              ___CAST(uint64_t, sec_m1),
+              ___CAST(uint64_t, sec_m2),
+              ___CAST(uint64_t, sec_m3),
+              ___CAST(uint64_t, resolved)));
+          work->mature_skip_bases_[2] = ___CAST(___UWORD,
+            ___conc_scan_mskip_ext_next_m2(
+              epoch_match,
+              ___CAST(uint64_t, sec_m1),
+              ___CAST(uint64_t, sec_m2),
+              ___CAST(uint64_t, resolved)));
           work->mature_skip_bases_[1] = prev_m0;
           work->mature_skip_bases_[0] = resolved;
           work->mature_skip_epoch_ = ep;

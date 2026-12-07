@@ -1647,7 +1647,7 @@ ___HIDDEN int plan_copy_round(___processor_state ps, ___SIZE_TS requested_words_
 
   work->sec_cache_epoch_=0;work->sec_cache_nb_sections_=-1;
   work->census_section_=0;work->census_epoch_=0;
-  work->mature_skip_bases_[0]=0;work->mature_skip_bases_[1]=0;work->mature_skip_epoch_=0;
+  work->mature_skip_bases_[0]=0;work->mature_skip_bases_[1]=0;work->mature_skip_bases_[2]=0;work->mature_skip_bases_[3]=0;work->mature_skip_epoch_=0;
   work->census=c;ps->collector=work;work->traverse_weak_refs_=1;
   mark_vm_scmobj(work, vm);mark_symkey_tables(___PSP ___GSTATE);
   for(i=0;i<n && !c->failed;i++) {
