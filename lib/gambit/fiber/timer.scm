@@ -116,16 +116,16 @@
 (define (%th-compact! tw)
   (let* ((heap (%tw-heap tw))
          (len (%tw-len tw))
-         (k 0))
-    (let scan ((i 0))
-      (if (fx< i len)
-          (let ((node (vector-ref heap i)))
-            (if (fx= (%timer-node-state-rlx node) 0)
-                (begin
-                  (if (not (fx= k i))
-                      (vector-set! heap k node))
-                  (set! k (fx+ k 1))))
-            (scan (fx+ i 1)))))
+         (k (let scan ((i 0) (k 0))
+              (if (fx< i len)
+                  (let ((node (vector-ref heap i)))
+                    (if (fx= (%timer-node-state-rlx node) 0)
+                        (begin
+                          (if (not (fx= k i))
+                              (vector-set! heap k node))
+                          (scan (fx+ i 1) (fx+ k 1)))
+                        (scan (fx+ i 1) k)))
+                  k))))
     (let clr ((i k))
       (if (fx< i len)
           (begin
@@ -155,24 +155,25 @@
             (build (fx- i 1)))))))
 
 (define (%th-push! tw node)
-  (let* ((heap (%tw-heap tw))
+  (let ((len0 (%tw-len tw))
+        (cap0 (vector-length (%tw-heap tw))))
+    (if (or (fx= len0 cap0)
+            (and (fx>= len0 32)
+                 (fx>= (fx* (%fxatom-load-rlx (%tw-dead tw)) 2) len0)))
+        (%th-compact! tw)))
+  (let* ((heap0 (%tw-heap tw))
          (len (%tw-len tw))
-         (cap (vector-length heap)))
-    (if (or (fx= len cap)
-            (and (fx>= len 32)
-                 (fx>= (fx* (%fxatom-load-rlx (%tw-dead tw)) 2) len)))
-        (begin
-          (%th-compact! tw)
-          (set! len (%tw-len tw))))
-    (if (fx= len cap)
-        (let ((nheap (make-vector (fx* cap 2) #f)))
-          (let cp ((i 0))
-            (if (fx< i len)
-                (begin
-                  (vector-set! nheap i (vector-ref heap i))
-                  (cp (fx+ i 1)))))
-          (%tw-heap-set! tw nheap)
-          (set! heap nheap)))
+         (cap (vector-length heap0))
+         (heap (if (fx= len cap)
+                   (let ((nheap (make-vector (fx* cap 2) #f)))
+                     (let cp ((i 0))
+                       (if (fx< i len)
+                           (begin
+                             (vector-set! nheap i (vector-ref heap0 i))
+                             (cp (fx+ i 1)))))
+                     (%tw-heap-set! tw nheap)
+                     nheap)
+                   heap0)))
     (vector-set! heap len node)
     (%tw-len-set! tw (fx+ len 1))
     ;; Sift up by monotonic microsecond deadline (index 0)
@@ -247,54 +248,52 @@
 ;; caller-held `heap-lock`. Returns intrusive `#f`-terminated `to-fire` list
 ;; (linked via node[5]) or `'stop`; records `had-work?` in `tw` with 0 conses.
 (define (%tw-drain-locked! tw now-us set-awake?)
-  (let ((in-lock (%tw-in-lock tw))
-        (batch #f)
-        (stop? #f))
+  (let ((in-lock (%tw-in-lock tw)))
     (%spin-lock! in-lock)
-    (set! batch (%tw-inbox tw))
-    (%tw-inbox-set! tw #f)
-    (set! stop? (%tw-stop? tw))
-    (if set-awake? (%tw-wake-dl-set! tw -1))
-    (%spin-unlock! in-lock)
-    (if (and set-awake? stop?)
-        'stop
-        (begin
-          (let ing ((nd batch))
-            (if nd
-                (let ((nxt (##vector-ref nd 5)))
-                  (##vector-set! nd 5 #f)
-                  (if (fx= (%timer-node-state-rlx nd) 0) (%th-push! tw nd))
-                  (ing nxt))))
-          (let ((to-fire #f))
-            (let drain ()
-              (if (fx> (%tw-len tw) 0)
-                  (let ((root (vector-ref (%tw-heap tw) 0)))
-                    (cond
-                      ((not (fx= (%timer-node-state-rlx root) 0))
-                       (%th-pop! tw)
-                       (drain))
-                      ((fx<= (vector-ref root 0) now-us)
-                       (let ((nd (%th-pop! tw)))
-                         (##vector-set! nd 5 to-fire)
-                         (set! to-fire nd)
-                         (drain)))
-                      (else #!void)))))
-            (let ((heap-dl (if (fx> (%tw-len tw) 0)
-                               (vector-ref (vector-ref (%tw-heap tw) 0) 0)
-                               0)))
-              (if (fx= heap-dl 0) (%fxatom-set-rlx! (%tw-dead tw) 0))
-              (%spin-lock! in-lock)
-              (let ((min-dl
-                     (let scan ((nd (%tw-inbox tw)) (m heap-dl))
-                       (if nd
-                           (let ((d (vector-ref nd 0)))
-                             (scan (##vector-ref nd 5)
-                                   (if (or (fx= m 0) (fx< d m)) d m)))
-                           m))))
-                (%fxatom-set-seq! (%tw-next-dl-us tw) min-dl))
-              (%spin-unlock! in-lock))
-            (%tw-had-work?-set! tw (if (or batch to-fire) #t #f))
-            to-fire)))))
+    (let ((batch (%tw-inbox tw))
+          (stop? (%tw-stop? tw)))
+      (%tw-inbox-set! tw #f)
+      (if set-awake? (%tw-wake-dl-set! tw -1))
+      (%spin-unlock! in-lock)
+      (if (and set-awake? stop?)
+          'stop
+          (begin
+            (let ing ((nd batch))
+              (if nd
+                  (let ((nxt (##vector-ref nd 5)))
+                    (##vector-set! nd 5 #f)
+                    (if (fx= (%timer-node-state-rlx nd) 0) (%th-push! tw nd))
+                    (ing nxt))))
+            (let ((to-fire
+                   (let drain ((acc #f))
+                     (if (fx> (%tw-len tw) 0)
+                         (let ((root (vector-ref (%tw-heap tw) 0)))
+                           (cond
+                             ((not (fx= (%timer-node-state-rlx root) 0))
+                              (%th-pop! tw)
+                              (drain acc))
+                             ((fx<= (vector-ref root 0) now-us)
+                              (let ((nd (%th-pop! tw)))
+                                (##vector-set! nd 5 acc)
+                                (drain nd)))
+                             (else acc)))
+                         acc))))
+              (let ((heap-dl (if (fx> (%tw-len tw) 0)
+                                 (vector-ref (vector-ref (%tw-heap tw) 0) 0)
+                                 0)))
+                (if (fx= heap-dl 0) (%fxatom-set-rlx! (%tw-dead tw) 0))
+                (%spin-lock! in-lock)
+                (let ((min-dl
+                       (let scan ((nd (%tw-inbox tw)) (m heap-dl))
+                         (if nd
+                             (let ((d (vector-ref nd 0)))
+                               (scan (##vector-ref nd 5)
+                                     (if (or (fx= m 0) (fx< d m)) d m)))
+                             m))))
+                  (%fxatom-set-seq! (%tw-next-dl-us tw) min-dl))
+                (%spin-unlock! in-lock))
+              (%tw-had-work?-set! tw (if (or batch to-fire) #t #f))
+              to-fire))))))
 
 (define (%timer-poll-shard! sched tw now-us)
   (let ((ndl (%fxatom-load-rlx (%tw-next-dl-us tw))))
@@ -465,16 +464,17 @@
                  }"
                 parker max-us)
                max-us)
-              (let ((n (vector-length shards))
-                    (min-dl 0))
-                (let lp ((i 0))
-                  (if (fx< i n)
-                      (let ((tw (##vector-ref shards i)))
-                        (if tw
-                            (let ((ndl (%fxatom-load-rlx (%tw-next-dl-us tw))))
-                              (if (and (fx> ndl 0) (or (fx= min-dl 0) (fx< ndl min-dl)))
-                                  (set! min-dl ndl))))
-                        (lp (fx+ i 1)))))
+              (let* ((n (vector-length shards))
+                     (min-dl
+                      (let lp ((i 0) (m 0))
+                        (if (fx< i n)
+                            (let ((tw (##vector-ref shards i)))
+                              (lp (fx+ i 1)
+                                  (if tw
+                                      (let ((ndl (%fxatom-load-rlx (%tw-next-dl-us tw))))
+                                        (if (and (fx> ndl 0) (or (fx= m 0) (fx< ndl m))) ndl m))
+                                      m)))
+                            m))))
                 (if (fx= min-dl 0)
                     max-us
                     (let ((rem (fx- min-dl (%timer-now-us))))
@@ -581,35 +581,35 @@
         (%sched-init-timer-shard! sched wid))))
 
 (define (%timer-enqueue-cell! sched tw dl-us rem-us node)
-  (let ((in-lock (%tw-in-lock tw))
-        (wake? #f))
+  (let ((in-lock (%tw-in-lock tw)))
     (%spin-lock! in-lock)
     (##vector-set! node 5 (%tw-inbox tw))
     (%tw-inbox-set! tw node)
-    (let ((wdl (%tw-wake-dl tw)))
-      (if (or (fx= wdl 0) (and (fx> wdl 0) (fx< dl-us wdl)))
-          (begin (%tw-wake-dl-set! tw -1) (set! wake? #t))))
-    (%spin-unlock! in-lock)
-    (let ((tightened? (%tw-update-next-dl! tw dl-us)))
-      (if wake?
-          (let ((thr (%tw-thread tw)))
-            (if thr (thread-send thr #t))))
-      (let ((global-tightened?
-             (macro-if-c-compiled
-              (let ((pk (%sched-parker sched)))
-                (if pk
-                    (##c-code
-                     "fiber_os_parker_t *___p = (fiber_os_parker_t *)(uintptr_t)(___CAST(___U64*, ___BODY_AS(___ARG1, ___tU64VECTOR)))[0];
-                      int ___gt = fiber_timer_tighten_global_min(___p, (uint64_t)___INT(___ARG2));
-                      if (___gt && ___INT(___ARG3) < 2000) fiber_parker_wake_one_uncond_ptr(___p);
-                      ___RESULT = ___gt ? ___TRU : ___FAL;"
-                     pk dl-us rem-us)
-                    (begin (if (and tightened? (fx< rem-us 2000)) (%parker-wake-one! sched)) tightened?)))
-              (begin (if (and tightened? (fx< rem-us 2000)) (%parker-wake-one! sched)) tightened?))))
-        (if (or tightened? global-tightened?)
-            (let ((bp (%sched-blocking sched)))
-              (if (and bp (fx> (%fxatom-load-seq (%bp-car-waiters bp)) 0))
-                  (%bp-wake-all-carriers! bp))))))))
+    (let* ((wdl (%tw-wake-dl tw))
+           (wake? (if (or (fx= wdl 0) (and (fx> wdl 0) (fx< dl-us wdl)))
+                      (begin (%tw-wake-dl-set! tw -1) #t)
+                      #f)))
+      (%spin-unlock! in-lock)
+      (let ((tightened? (%tw-update-next-dl! tw dl-us)))
+        (if wake?
+            (let ((thr (%tw-thread tw)))
+              (if thr (thread-send thr #t))))
+        (let ((global-tightened?
+               (macro-if-c-compiled
+                (let ((pk (%sched-parker sched)))
+                  (if pk
+                      (##c-code
+                       "fiber_os_parker_t *___p = (fiber_os_parker_t *)(uintptr_t)(___CAST(___U64*, ___BODY_AS(___ARG1, ___tU64VECTOR)))[0];
+                        int ___gt = fiber_timer_tighten_global_min(___p, (uint64_t)___INT(___ARG2));
+                        if (___gt && ___INT(___ARG3) < 2000) fiber_parker_wake_one_uncond_ptr(___p);
+                        ___RESULT = ___gt ? ___TRU : ___FAL;"
+                       pk dl-us rem-us)
+                      (begin (if (and tightened? (fx< rem-us 2000)) (%parker-wake-one! sched)) tightened?)))
+                (begin (if (and tightened? (fx< rem-us 2000)) (%parker-wake-one! sched)) tightened?))))
+          (if (or tightened? global-tightened?)
+              (let ((bp (%sched-blocking sched)))
+                (if (and bp (fx> (%fxatom-load-seq (%bp-car-waiters bp)) 0))
+                    (%bp-wake-all-carriers! bp)))))))))
 
 (define (%timer-schedule-us! sched dl-us rem-us kind payload)
   (let* ((raw-ctx (%carrier-wctx))

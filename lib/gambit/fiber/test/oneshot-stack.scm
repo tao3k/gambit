@@ -634,3 +634,212 @@
    workers: p)
   (test-equal n-fibers (atomic-fxbox-ref ok))
   (test-equal 0 (atomic-fxbox-ref bad)))
+
+;; 14m. Deep nested with-finally (2x nested = 7+ frames, > 5-frame old cap)
+;;      circular stack wrap-around & zero-GC steady-state verification:
+;;      4 fibers wrapped in 2x with-finally yielding 40,000 times must complete
+;;      with exact cleanup counts, zero corrupted frames, and 0 Minor GCs.
+(##gc)
+(let* ((cleanups (make-atomic-fxbox 0))
+       (done (make-atomic-fxbox 0))
+       (s0 (##process-statistics)))
+  (run-fibers
+   (lambda ()
+     (with-nursery
+      (lambda (nu)
+        (let lp ((c 0))
+          (if (fx< c 4)
+              (begin
+                (fiber-spawn
+                 (lambda ()
+                   (with-finally
+                    (lambda ()
+                      (with-finally
+                       (lambda ()
+                         (let ylp ((i 0) (acc 0))
+                           (if (fx< i 10000)
+                               (begin
+                                 (fiber-yield)
+                                 (ylp (fx+ i 1) (fx+ acc 1)))
+                               (if (fx= acc 10000)
+                                   (atomic-fxbox+/fetch! done 1)))))
+                       (lambda () (atomic-fxbox+/fetch! cleanups 1))))
+                    (lambda () (atomic-fxbox+/fetch! cleanups 1))))
+                 nu)
+                (lp (fx+ c 1))))))))
+   workers: 1)
+  (let* ((s1 (##process-statistics))
+         (gcs (inexact->exact (round (- (f64vector-ref s1 6) (f64vector-ref s0 6))))))
+    (test-equal 4 (atomic-fxbox-ref done))
+    (test-equal 8 (atomic-fxbox-ref cleanups))
+    (test-equal 0 gcs)))
+
+;; 14n. Cross-carrier active stack floor reclaim & expanded circular wrap stress:
+;;      24 fibers wrapped in with-finally + 10-frame non-tail helper recursion
+;;      performing channel ping-pong and short sleeps across all carriers, forcing
+;;      repeated circular wraps, remote work-stealing span reclaims, and
+;;      cross-carrier alloc_stack_limit floor lowering back to sec_base.
+(let* ((p (max 4 (##current-vm-processor-count)))
+       (n-pairs 12)
+       (ok (make-atomic-fxbox 0))
+       (cleanups (make-atomic-fxbox 0))
+       (bad (make-atomic-fxbox 0)))
+  (define (deep-hop depth ch-out ch-in val)
+    (if (fx= depth 0)
+        (begin
+          (fiber-send! ch-out val)
+          (let ((got (fiber-recv! ch-in)))
+            (if (fx= (fxand val 15) 0) (fiber-sleep! 0.0001))
+            got))
+        (fx+ 1 (deep-hop (fx- depth 1) ch-out ch-in val))))
+  (run-fibers
+   (lambda ()
+     (with-nursery
+      (lambda (nu)
+        (let lp ((k 0))
+          (if (fx< k n-pairs)
+              (let ((c1 (make-fiber-channel 4))
+                    (c2 (make-fiber-channel 4)))
+                (fiber-spawn
+                 (lambda ()
+                   (with-finally
+                    (lambda ()
+                      (let rlp ((i 0))
+                        (if (fx< i 300)
+                            (let ((v (fiber-recv! c1)))
+                              (fiber-send! c2 (fx+ v 7))
+                              (rlp (fx+ i 1))))))
+                    (lambda () (atomic-fxbox+/fetch! cleanups 1))))
+                 nu)
+                (fiber-spawn
+                 (lambda ()
+                   (with-finally
+                    (lambda ()
+                      (let clp ((i 0) (good #t))
+                        (if (fx< i 300)
+                            (let ((res (deep-hop 10 c1 c2 i)))
+                              (clp (fx+ i 1) (and good (fx= res (fx+ i 17)))))
+                            (if good
+                                (atomic-fxbox+/fetch! ok 1)
+                                (atomic-fxbox+/fetch! bad 1)))))
+                    (lambda () (atomic-fxbox+/fetch! cleanups 1))))
+                 nu)
+                (lp (fx+ k 1))))))))
+   workers: p)
+  (test-equal n-pairs (atomic-fxbox-ref ok))
+  (test-equal (fx* 2 n-pairs) (atomic-fxbox-ref cleanups))
+  (test-equal 0 (atomic-fxbox-ref bad)))
+
+;; 14o. Deep stack overflow (> 32 frames / > 384 words) fallback preservation:
+;;      fibers recursing 60 non-tail frames deep inside with-finally while
+;;      yielding, parking on channels, and triggering GC verify transferred_all=0
+;;      fallback and stack-overflow undo preserve exact return sums and cleanup.
+(let* ((p (max 2 (min 8 (##current-vm-processor-count))))
+       (n-fibers 8)
+       (ok (make-atomic-fxbox 0))
+       (cleanups (make-atomic-fxbox 0)))
+  (define (deep-sum depth ch)
+    (if (fx= depth 0)
+        (begin
+          (fiber-yield)
+          (fiber-send! ch 1)
+          (fiber-recv! ch))
+        (let ((a (fx+ depth 3))
+              (b (fx* depth 2)))
+          (let ((sub (deep-sum (fx- depth 1) ch)))
+            (fx+ sub (fx- b a))))))
+  (run-fibers
+   (lambda ()
+     (with-nursery
+      (lambda (nu)
+        (let lp ((k 0))
+          (if (fx< k n-fibers)
+              (let ((ch (make-fiber-channel 2)))
+                (fiber-spawn
+                 (lambda ()
+                   (with-finally
+                    (lambda ()
+                      (let rlp ((r 0) (good #t))
+                        (if (fx< r 40)
+                            (begin
+                              (if (and (fx= k 0) (fx= (fxand r 7) 7)) (##gc))
+                              ;; sum_{d=1..60} (2d - (d+3)) = sum_{d=1..60}(d - 3) = 1830 - 180 = 1650; + 1 = 1651
+                              (let ((got (deep-sum 60 ch)))
+                                (rlp (fx+ r 1) (and good (fx= got 1651)))))
+                            (if good (atomic-fxbox+/fetch! ok 1)))))
+                    (lambda () (atomic-fxbox+/fetch! cleanups 1))))
+                 nu)
+                (lp (fx+ k 1))))))))
+   workers: p)
+  (test-equal n-fibers (atomic-fxbox-ref ok))
+  (test-equal n-fibers (atomic-fxbox-ref cleanups)))
+
+;; 14p. Cross-carrier young %fiber-k & sleep-node pool recycling across Minor &
+;;      Major GC promotion boundaries: 16 TCP RPC fibers + short sleeps across
+;;      all carriers while periodic (##gc) promotes live pool nodes into mature
+;;      sections, verifying exact RPC/sleep integrity and zero stale mature reuse.
+(let* ((p (max 4 (##current-vm-processor-count)))
+       (conns 8)
+       (rounds 120)
+       (ok (make-atomic-fxbox 0))
+       (bad (make-atomic-fxbox 0)))
+  (run-fibers
+   (lambda ()
+     (with-fiber-tcp-listener
+      "127.0.0.1" 0
+      (lambda (ln)
+        (let ((port (fiber-tcp-listener-port ln)))
+          (with-nursery
+           (lambda (nu)
+             (fiber-spawn
+              (lambda ()
+                (with-nursery
+                 (lambda (sn)
+                   (let alp ((i 0))
+                     (if (fx< i conns)
+                         (let ((s (fiber-tcp-accept! ln)))
+                           (fiber-spawn
+                            (lambda ()
+                              (with-fiber-tcp-stream
+                               s
+                               (lambda (st)
+                                 (let ((buf (make-u8vector 64 0)))
+                                   (let elp ()
+                                     (if (fx= (fiber-tcp-read-exact! st buf 0 64) 64)
+                                         (begin
+                                           (fiber-tcp-write-all! st buf 0 64)
+                                           (elp))))))))
+                            sn)
+                           (alp (fx+ i 1))))))))
+              nu)
+             (let clp ((cid 0))
+               (if (fx< cid conns)
+                   (begin
+                     (fiber-spawn
+                      (lambda ()
+                        (with-fiber-tcp-stream
+                         (fiber-tcp-connect! "127.0.0.1" port)
+                         (lambda (s)
+                           (let ((tx (make-u8vector 64 (fxand (fx+ cid 11) 255)))
+                                 (rx (make-u8vector 64 0)))
+                             (let rlp ((r 0) (good #t))
+                               (if (fx< r rounds)
+                                   (begin
+                                     (if (fx= (fxand r 15) 0) (fiber-sleep! 0.0001))
+                                     (if (and (fx= cid 0) (fx= (fxand r 31) 31)) (##gc))
+                                     (u8vector-set! tx 0 (fxand r 255))
+                                     (fiber-tcp-write-all! s tx 0 64)
+                                     (let ((n (fiber-tcp-read-exact! s rx 0 64)))
+                                       (rlp (fx+ r 1)
+                                            (and good
+                                                 (fx= n 64)
+                                                 (fx= (u8vector-ref rx 0) (fxand r 255))))))
+                                   (if good
+                                       (atomic-fxbox+/fetch! ok 1)
+                                       (atomic-fxbox+/fetch! bad 1))))))))
+                      nu)
+                     (clp (fx+ cid 1)))))))))
+      64))
+   workers: p)
+  (test-equal conns (atomic-fxbox-ref ok))
+  (test-equal 0 (atomic-fxbox-ref bad)))

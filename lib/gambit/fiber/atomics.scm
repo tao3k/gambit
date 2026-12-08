@@ -426,51 +426,49 @@ static inline int fiber_inbox_any_nonempty(fiber_os_parker_t *___p, int ___nw) {
   return 0;
 }
 
-/* Canonical nursery-only %fiber-k freelist & oneshot-return helpers.
- * Guarantees across all carrier park/switch sites:
- *   1. Local nursery residency [alloc_heap_start_, alloc_heap_limit_)
- *   2. SATB-sound stale mature pool head flushing on pop and push
- *   3. Strict freelist capacity bound (len < 64)
- *   4. Unconditional fk[1]/fk[3] -> ___FAL clearing before oneshot stack
- *      reclamation (even on dropped mature fk) to avoid dangling mature pointers
- *   5. Exact rollback of pool & fk fields when ___try_return_oneshot_fiber_cont declines.
- */
-#define FIBER_FK_PTR_IN_NURSERY(ps, ptr) \
-  ((___CAST(___UWORD, (ptr)) - ___CAST(___UWORD, (ps)->mem.alloc_heap_start_)) < \
-   (___CAST(___UWORD, (ps)->mem.alloc_heap_limit_) - ___CAST(___UWORD, (ps)->mem.alloc_heap_start_)))
-
+/* Cross-carrier young-nursery check via read-only sorted mature_sections_ snapshot. */
+static inline int fiber_fk_ptr_is_young(___processor_state ps, const void *ptr) {
+  ___UWORD a = ___CAST(___UWORD, ptr), hs = ___CAST(___UWORD, ps->mem.alloc_heap_start_);
+  if ((a - hs) < (___CAST(___UWORD, ps->mem.alloc_heap_limit_) - hs)) return 1;
+  ___virtual_machine_state vm = ___VMSTATE_FROM_PSTATE(ps);
+  int nm = vm->mem.nb_msections_mature_;
+  ___UWORD span = vm->mem.mature_addr_span_;
+  if (nm <= 0 || span == 0 || (a - vm->mem.mature_addr_lo_) >= span) return 1;
+  ___msection **secs = vm->mem.mature_sections_;
+  if (!secs) return 0;
+  int lo = 0, hi = nm - 1, cand = -1;
+  while (lo <= hi) {
+    int mid = (lo + hi) >> 1;
+    if (___CAST(___UWORD, secs[mid]->base) <= a) { cand = mid; lo = mid + 1; } else hi = mid - 1;
+  }
+  if (cand < 0) return 1;
+  ___msection *s = secs[cand];
+  ___UWORD mlo = ___CAST(___UWORD, s->base + s->active_offset);
+  return !(a >= mlo && a < ___CAST(___UWORD, s->base + s->active_offset + s->mature_words));
+}
+#define FIBER_FK_PTR_IN_NURSERY(ps, ptr) fiber_fk_ptr_is_young((ps), (ptr))
 static inline int fiber_fk_pool_flush_if_mature(
     ___processor_state ___ps, ___SCMOBJ ___ctx_obj, ___WORD *___ctx_f, ___WORD *___fk_ptr) {
   if (!FIBER_FK_PTR_IN_NURSERY(___ps, ___fk_ptr)) {
-    if (___EXPECT_FALSE(___ps->mem.satb_active_ != 0)) {
-      ___GC_WRITE_BARRIER(___ps, ___ctx_obj, &___ctx_f[10], ___FAL);
-    }
-    ___WORD_STORE_RELAXED(&___ctx_f[10], ___FAL);
-    ___ctx_f[11] = ___FIX(0);
+    if (___EXPECT_FALSE(___ps->mem.satb_active_ != 0)) ___GC_WRITE_BARRIER(___ps, ___ctx_obj, &___ctx_f[10], ___FAL);
+    ___WORD_STORE_RELAXED(&___ctx_f[10], ___FAL); ___ctx_f[11] = ___FIX(0);
     return 1;
   }
   return 0;
 }
-
 #if ___NB_GVM_REGS > 4
-#define FIBER_ZERO_EXTRA_GVM_REGS() \
-  ___SET_R2(___FIX(0L)) ___SET_R3(___FIX(0L)) ___SET_R4(___FIX(0L))
+#define FIBER_ZERO_EXTRA_GVM_REGS() ___SET_R2(___FIX(0L)) ___SET_R3(___FIX(0L)) ___SET_R4(___FIX(0L))
 #elif ___NB_GVM_REGS > 3
-#define FIBER_ZERO_EXTRA_GVM_REGS() \
-  ___SET_R2(___FIX(0L)) ___SET_R3(___FIX(0L))
+#define FIBER_ZERO_EXTRA_GVM_REGS() ___SET_R2(___FIX(0L)) ___SET_R3(___FIX(0L))
 #elif ___NB_GVM_REGS > 2
-#define FIBER_ZERO_EXTRA_GVM_REGS() \
-  ___SET_R2(___FIX(0L))
+#define FIBER_ZERO_EXTRA_GVM_REGS() ___SET_R2(___FIX(0L))
 #else
 #define FIBER_ZERO_EXTRA_GVM_REGS()
 #endif
-
 #define FIBER_FK_RECYCLE_AND_TRY_ONESHOT_RETURN(ps, ctx_obj, ctx_f, fk_obj, fk_body) \
   do { \
-    ___SCMOBJ ___ffk_nk = (fk_body)[1]; \
-    ___SCMOBJ ___ffk_nval = (fk_body)[3]; \
+    ___SCMOBJ ___ffk_nk = (fk_body)[1], ___ffk_nval = (fk_body)[3], ___ffk_phead = (ctx_f)[10]; \
     ___WORD ___ffk_plen = ___INT((ctx_f)[11]); \
-    ___SCMOBJ ___ffk_phead = (ctx_f)[10]; \
     int ___ffk_satb = ((ps)->mem.satb_active_ != 0); \
     int ___ffk_recycled = (___ffk_plen < 64 && FIBER_FK_PTR_IN_NURSERY((ps), (fk_body))); \
     if (___EXPECT_FALSE(___ffk_satb)) { \

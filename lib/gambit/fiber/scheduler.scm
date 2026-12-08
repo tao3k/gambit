@@ -44,91 +44,89 @@
 
 (define (%worker-poll-task ctx poll-io?)
   (let* ((sched (%wctx-sched ctx))
-         (ticks (%wctx-ticks ctx))
-         (task #f))
+         (ticks (%wctx-ticks ctx)))
     (%wctx-ticks-set! ctx (fx+ ticks 1))
     (%wctx-picked-n-set! ctx #f)
-    ;; 0. Every 16 ticks poll home I/O shard (if free) & local timer shard; every 32 ticks poll global-q
-    (if (fx= (fxand ticks 15) 15)
-        (begin
-          (let ((ior (%sched-io sched)))
-            (if (and (fx= (fxand ticks 31) 31) ior (%io-c-driver-free? (%ior-ptr-vec ior) (%wctx-wid ctx)))
-                (%io-poll-ready! ior ctx #t)))
-          (if (%sched-timer sched)
-              (%timer-poll-all-due! sched))
-          (if (fx= (fxand ticks 31) 31)
-              (let ((t (%sched-try-dequeue-global! sched)))
-                (if t
-                    (begin
-                      (%wctx-lifo-streak-set! ctx 0)
-                      (if (fx> (%fxatom-load-rlx (%sched-global-pending sched)) 0)
-                          (%parker-wake-one! sched))
-                      (set! task t)))))))
-    ;; 1. Fastest path: private LIFO slot (0 atomics, 0 fences!) if streak < 8
-    (if (and (not task)
-             (%wctx-lifo ctx)
-             (fx< (%wctx-lifo-streak ctx) %MAX-LIFO-STREAK))
-        (begin
-          (set! task (%wctx-lifo ctx))
-          (%wctx-picked-n-set! ctx (%wctx-lifo-n ctx))
-          (%wctx-lifo-set! ctx #f)
-          (%wctx-lifo-n-set! ctx #f)
-          (%wctx-lifo-streak-set! ctx (fx+ (%wctx-lifo-streak ctx) 1))))
-    ;; 1.5. Home-carrier stack-affinity inbox (O(1) fast skip when empty)
-    (if (not task)
-        (let ((t (%sched-inbox-pop-local! ctx sched)))
-          (if t (begin (%wctx-lifo-streak-set! ctx 0) (set! task t)))))
-    ;; 2. Local inline work-stealing deque (populates ctx.picked-n)
-    (if (not task)
-        (let ((t (%dq-pop! ctx)))
-          (if t
-              (begin
-                (%wctx-lifo-streak-set! ctx 0)
-                (set! task t)))))
-    ;; 3. Fallback to LIFO slot if streak hit limit but local-dq was empty
-    (if (and (not task) (%wctx-lifo ctx))
-        (begin
-          (set! task (%wctx-lifo ctx))
-          (%wctx-picked-n-set! ctx (%wctx-lifo-n ctx))
-          (%wctx-lifo-set! ctx #f)
-          (%wctx-lifo-n-set! ctx #f)
-          (%wctx-lifo-streak-set! ctx 0)))
-    ;; 4. Global lock-free wakeup/overflow queue (fast-skipped when pending == 0)
-    (if (not task)
-        (let ((t (%sched-try-dequeue-global! sched)))
-          (if t
-              (begin
-                (%wctx-lifo-streak-set! ctx 0)
-                (%wctx-picked-n-set! ctx #f)
-                ;; Cascade wakeup when additional global tasks remain for parked peers
-                (if (fx> (%fxatom-load-rlx (%sched-global-pending sched)) 0)
-                    (%parker-wake-one! sched))
-                (set! task t)))))
-    ;; 5. Sticky victim-locality FIFO batch work-steal (before in-band kevent(0)).
-    (if (not task)
-        (let ((stolen (%worker-try-steal ctx
-                                         sched
-                                         (%sched-num-workers sched)
-                                         (%sched-deques sched))))
-          (if stolen
-              (begin
-                (%wctx-lifo-streak-set! ctx 0)
-                (set! task stolen)))))
-    ;; 6. Cooperative sharded in-band I/O & timer poll when queues are empty.
-    (if (and (not task) poll-io?)
-        (begin
-          (let ((ior (%sched-io sched)))
-            (if ior (%io-poll-ready! ior ctx poll-io?)))
-          (if (%sched-timer sched)
-              (%timer-poll-local! ctx))
-          (if (%wctx-lifo ctx)
-              (begin
-                (set! task (%wctx-lifo ctx))
-                (%wctx-picked-n-set! ctx (%wctx-lifo-n ctx))
-                (%wctx-lifo-set! ctx #f)
-                (%wctx-lifo-n-set! ctx #f)
-                (%wctx-lifo-streak-set! ctx 0)))))
-    task))
+    (or
+      ;; 0. Every 16 ticks poll home I/O shard (if free) & timer shards; every 32 ticks poll global-q
+      (if (fx= (fxand ticks 15) 15)
+          (begin
+            (let ((ior (%sched-io sched)))
+              (if (and (fx= (fxand ticks 31) 31) ior (%io-c-driver-free? (%ior-ptr-vec ior) (%wctx-wid ctx)))
+                  (%io-poll-ready! ior ctx #t)))
+            (if (%sched-timer sched)
+                (%timer-poll-all-due! sched))
+            (if (fx= (fxand ticks 31) 31)
+                (let ((t (%sched-try-dequeue-global! sched)))
+                  (if t
+                      (begin
+                        (%wctx-lifo-streak-set! ctx 0)
+                        (if (fx> (%fxatom-load-rlx (%sched-global-pending sched)) 0)
+                            (%parker-wake-one! sched))
+                        t)
+                      #f))
+                #f))
+          #f)
+      ;; 1. Fastest path: private LIFO slot (0 atomics, 0 fences!) if streak < 8
+      (let ((lifo (%wctx-lifo ctx)))
+        (if (and lifo (fx< (%wctx-lifo-streak ctx) %MAX-LIFO-STREAK))
+            (begin
+              (%wctx-picked-n-set! ctx (%wctx-lifo-n ctx))
+              (%wctx-lifo-set! ctx #f)
+              (%wctx-lifo-n-set! ctx #f)
+              (%wctx-lifo-streak-set! ctx (fx+ (%wctx-lifo-streak ctx) 1))
+              lifo)
+            #f))
+      ;; 1.5. Home-carrier stack-affinity inbox (O(1) fast skip when empty)
+      (let ((t (%sched-inbox-pop-local! ctx sched)))
+        (if t (begin (%wctx-lifo-streak-set! ctx 0) t) #f))
+      ;; 2. Local inline work-stealing deque (populates ctx.picked-n)
+      (let ((t (%dq-pop! ctx)))
+        (if t (begin (%wctx-lifo-streak-set! ctx 0) t) #f))
+      ;; 3. Fallback to LIFO slot if streak hit limit but local-dq was empty
+      (let ((lifo (%wctx-lifo ctx)))
+        (if lifo
+            (begin
+              (%wctx-picked-n-set! ctx (%wctx-lifo-n ctx))
+              (%wctx-lifo-set! ctx #f)
+              (%wctx-lifo-n-set! ctx #f)
+              (%wctx-lifo-streak-set! ctx 0)
+              lifo)
+            #f))
+      ;; 4. Global lock-free wakeup/overflow queue (fast-skipped when pending == 0)
+      (let ((t (%sched-try-dequeue-global! sched)))
+        (if t
+            (begin
+              (%wctx-lifo-streak-set! ctx 0)
+              (%wctx-picked-n-set! ctx #f)
+              ;; Cascade wakeup when additional global tasks remain for parked peers
+              (if (fx> (%fxatom-load-rlx (%sched-global-pending sched)) 0)
+                  (%parker-wake-one! sched))
+              t)
+            #f))
+      ;; 5. Sticky victim-locality FIFO batch work-steal (before in-band kevent(0)).
+      (let ((stolen (%worker-try-steal ctx
+                                       sched
+                                       (%sched-num-workers sched)
+                                       (%sched-deques sched))))
+        (if stolen (begin (%wctx-lifo-streak-set! ctx 0) stolen) #f))
+      ;; 6. Cooperative sharded in-band I/O & timer poll when queues are empty.
+      (if poll-io?
+          (begin
+            (let ((ior (%sched-io sched)))
+              (if ior (%io-poll-ready! ior ctx poll-io?)))
+            (if (%sched-timer sched)
+                (%timer-poll-local! ctx))
+            (let ((lifo (%wctx-lifo ctx)))
+              (if lifo
+                  (begin
+                    (%wctx-picked-n-set! ctx (%wctx-lifo-n ctx))
+                    (%wctx-lifo-set! ctx #f)
+                    (%wctx-lifo-n-set! ctx #f)
+                    (%wctx-lifo-streak-set! ctx 0)
+                    lifo)
+                  #f)))
+          #f))))
 
 ;; Direct coroutine handoff with %fiber-k recycling and 32-tick global fairness.
 (define (%sched-switch-next! ctx)
@@ -470,7 +468,9 @@
                                    (rt-idle? (and (%sched-persistent? sched)
                                                   (fx= (%fxatom-load-rlx (%sched-caller-slot sched)) 0)))
                                    (is-ecore (fx>= (%wctx-wid ctx) (%sched-pcores sched)))
-                                   (eff-pc (min (%sched-num-workers sched) (%sched-pcores sched)))
+                                   (eff-pc (let ((nw (%sched-num-workers sched))
+                                                 (pc (%sched-pcores sched)))
+                                             (if (fx< nw pc) nw pc)))
                                    (is-c1-or-e (fx>= (%wctx-wid ctx) (if (fx> eff-pc 1) (fxarithmetic-shift-right (fx+ eff-pc 1) 1) 1)))
                                    (pause-limit (if (or single-worker? bp-active? rt-idle? (fx= io-st 2))
                                                     0

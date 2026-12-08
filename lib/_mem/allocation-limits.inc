@@ -62,6 +62,7 @@ ___PSDKR)
        * There isn't enough free space in the current stack msection.
        */
 
+      enum { STACK_WRAP_MAX_FRAMES = 32, STACK_WRAP_MAX_WORDS = 384 };
       ___msection *prev_stack_msection = stack_msection;
       ___WORD *prev_alloc_stack_limit = alloc_stack_limit;
       ___WORD *prev_alloc_stack_start = alloc_stack_start;
@@ -71,6 +72,42 @@ ___PSDKR)
       int frame_count;
       int words;
       int transferred_all = 0;
+
+      /* Cross-carrier active stack floor reclaim: when a prior wrap-around
+       * raised alloc_stack_limit above sec_base and remote work-stealing has
+       * since reclaimed all raw continuation spans below that floor, lower
+       * alloc_stack_limit back to sec_base under copy_gate with zero frame
+       * copies and zero new msections. */
+      if (prev_stack_msection != 0 &&
+          prev_stack_msection != heap_msection &&
+          (tospace_offset == 0 || tospace_offset == (___MSECTION_SIZE >> 1)))
+        {
+          ___WORD *sec_base = start_of_tospace(prev_stack_msection);
+          if (prev_alloc_stack_limit > sec_base)
+            {
+              section_claim *rclaim = section_claim_at(prev_stack_msection, tospace_offset);
+              ___gc_copy_acquire(&prev_stack_msection->copy_gate);
+              if (rclaim->stack_owner == ___ps &&
+                  rclaim->stack_state == STACK_ACTIVE &&
+                  !rclaim->heap_used &&
+                  ___SECTION_PIN_LOAD_ACQ(&rclaim->source_pins) == 0 &&
+                  (rclaim->raw_marks == 0 || rclaim->raw_live_spans == 0 ||
+                   (rclaim->raw_low >= prev_alloc_stack_limit &&
+                    prev_stack_break < rclaim->raw_low)))
+                {
+                  alloc_stack_limit = sec_base;
+                  prev_alloc_stack_limit = sec_base;
+                  ___ps->context->stack_limit = sec_base + ___MSECTION_FUDGE;
+                  rclaim->raw_wrap_low = (rclaim->raw_live_spans > 0) ? rclaim->raw_low : 0;
+                  if (alloc_stack_ptr >= sec_base + stack_reserve)
+                    {
+                      ___gc_copy_release(&prev_stack_msection->copy_gate);
+                      goto stack_wrapped_in_place;
+                    }
+                }
+              ___gc_copy_release(&prev_stack_msection->copy_gate);
+            }
+        }
 
       /* Single-section circular stack wrap-around: when the dedicated active
        * stack section has ample unmarked headroom above its highest live raw
@@ -92,7 +129,7 @@ ___PSDKR)
               int wlink = 0;
               int wwords = 0;
               int reached_brk = 0;
-              while (wfc < 5)
+              while (wfc < STACK_WRAP_MAX_FRAMES)
                 {
                   int wfs;
                   ___WORD wra2;
@@ -114,11 +151,11 @@ ___PSDKR)
                       reached_brk = 1;
                       break;
                     }
-                  if (wwords >= 100)
+                  if (wwords >= STACK_WRAP_MAX_WORDS)
                     break;
                   wra = wra2;
                 }
-              if (reached_brk && wwords > 0 && wwords <= 100)
+              if (reached_brk && wwords > 0 && wwords <= STACK_WRAP_MAX_WORDS)
                 {
                   ___WORD *sec_base = start_of_tospace(prev_stack_msection);
                   section_claim *wclaim = section_claim_at(prev_stack_msection, tospace_offset);
@@ -328,7 +365,9 @@ ___PSDKR)
             {
               /* reached the break frame */
 
-              if (words > 0 && words <= 100 && prev_stack_msection != heap_msection)
+              if (words > 0 && words <= STACK_WRAP_MAX_WORDS &&
+                  words < (int)(___MSECTION_SIZE >> 3) &&
+                  prev_stack_msection != heap_msection)
                 {
                   /* Transfer the short unpublished active suffix directly so
                    * prev_stack_msection retains no parked active frames and
@@ -373,7 +412,7 @@ ___PSDKR)
 
           words = fp - prev_alloc_stack_ptr;
 
-          if (frame_count >= 5 || words >= 100)
+          if (frame_count >= STACK_WRAP_MAX_FRAMES || words >= STACK_WRAP_MAX_WORDS)
             {
               /* reached max frame count or max volume */
 
