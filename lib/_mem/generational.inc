@@ -580,31 +580,61 @@ ___SCMOBJ tc;)
   ___WORD *tcf, *sb;
   ___SCMOBJ slots, sp_obj;
   ___WORD sp;
-  ___SIZE_TS nwords, slen, step, off;
+  ___SIZE_TS tc_words, nwords, slen, step, off;
   if (___ps == 0 || !___TESTTYPE(tc, ___tSTRUCTURE))
     return;
   tcf = ___BODY0_AS(tc, ___tSUBTYPED);
-  if (___HD_WORDS(___WORD_LOAD_RELAXED(&tcf[-1])) < ___TC_STATE_MIN_WORDS)
+  tc_words = ___HD_WORDS(___WORD_LOAD_RELAXED(&tcf[-1]));
+  if (tc_words < ___TC_STATE_MIN_WORDS)
     return;
-  sp_obj = tcf[___TC_WIN_SP_FIELD];
-  if (!___FIXNUMP(sp_obj))
-    return;
-  sp = ___INT(sp_obj);
-  if (sp <= 0)
-    return;
-  slots = tcf[___TC_WIN_SLOTS_FIELD];
-  if (!___TESTTYPE(slots, ___tVECTOR))
-    return;
-  slen = ___HD_WORDS(___WORD_LOAD_RELAXED(&___BODY0(slots)[-1]));
-  nwords = ___CAST(___SIZE_TS, sp) * ___TC_WIN_FRAME_STRIDE;
-  if (nwords > slen) nwords = slen;
-  if (nwords == 0)
-    return;
-  sb = ___BODY0_AS(slots, ___tVECTOR);
   step = ___CAST(___SIZE_TS, 1) << ___GC_CARD_SHIFT_WORDS;
-  for (off = 0; off < nwords; off += step)
-    ___gc_write_barrier_slow(___ps, slots, &sb[off]);
-  ___gc_write_barrier_slow(___ps, slots, &sb[nwords - 1]);
+  sp_obj = tcf[___TC_WIN_SP_FIELD];
+  if (___FIXNUMP(sp_obj))
+    {
+      sp = ___INT(sp_obj);
+      if (sp > 0)
+        {
+          slots = tcf[___TC_WIN_SLOTS_FIELD];
+          if (___TESTTYPE(slots, ___tVECTOR))
+            {
+              slen = ___HD_WORDS(___WORD_LOAD_RELAXED(&___BODY0(slots)[-1]));
+              nwords = ___CAST(___SIZE_TS, sp) * ___TC_WIN_FRAME_STRIDE;
+              if (nwords > slen) nwords = slen;
+              if (nwords > 0)
+                {
+                  sb = ___BODY0_AS(slots, ___tVECTOR);
+                  for (off = 0; off < nwords; off += step)
+                    ___gc_write_barrier_slow(___ps, slots, &sb[off]);
+                  ___gc_write_barrier_slow(___ps, slots, &sb[nwords - 1]);
+                }
+            }
+        }
+    }
+  if (tc_words >= ___TC_STATE_MARK_WORDS)
+    {
+      sp_obj = tcf[___TC_MARK_SP_FIELD];
+      if (___FIXNUMP(sp_obj))
+        {
+          sp = ___INT(sp_obj);
+          if (sp > 0)
+            {
+              slots = tcf[___TC_MARK_SLOTS_FIELD];
+              if (___TESTTYPE(slots, ___tVECTOR))
+                {
+                  slen = ___HD_WORDS(___WORD_LOAD_RELAXED(&___BODY0(slots)[-1]));
+                  nwords = ___CAST(___SIZE_TS, sp) * ___TC_MARK_FRAME_STRIDE;
+                  if (nwords > slen) nwords = slen;
+                  if (nwords > 0)
+                    {
+                      sb = ___BODY0_AS(slots, ___tVECTOR);
+                      for (off = 0; off < nwords; off += step)
+                        ___gc_write_barrier_slow(___ps, slots, &sb[off]);
+                      ___gc_write_barrier_slow(___ps, slots, &sb[nwords - 1]);
+                    }
+                }
+            }
+        }
+    }
 }
 
 ___EXP_FUNC(void,___gc_write_barrier_slow_val)

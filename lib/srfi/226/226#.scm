@@ -87,6 +87,10 @@ shift-at
 %tc-win-sp
 %tc-win-slots
 %tc-shaded-epoch
+%tc-freeze-marks!
+%tc-clear-marks!
+%tc-mark-sp
+%tc-mark-slots
 %tc-marks
 %tc-marks-set!
 %tc-barriers

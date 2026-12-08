@@ -15,5 +15,6 @@
 (include "lca-and-prefix.scm")
 (include "winding-and-barriers.scm")
 (include "shadow-stack-gc.scm")
+(include "shadow-mark-stack-gc.scm")
 
 ;;;============================================================================

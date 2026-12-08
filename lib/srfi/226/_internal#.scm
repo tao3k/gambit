@@ -37,10 +37,14 @@
   %tc-state?
   %tc-mc-raw
   %tc-mc-raw-set!
+  %tc-marks-raw
+  %tc-marks-raw-set!
   %tc-win-sp-set!
   %tc-shaded-epoch-set!
+  %tc-mark-sp-set!
   %tc-current-satb-epoch
   %mc-win-spill-half!
+  %mc-win-prepare-push!
   %mc-win-push-prompt!
   %mc-win-push-guard!
   %mc-win-pop-top-guard!
@@ -48,6 +52,13 @@
   %mc-win-pop-vals-raw!
   %mc-win-find-prompt-idx
   %mc-win-abort-at-idx!
+  %mark-win-spill-half!
+  %mark-win-push-raw!
+  %mark-win-pop-raw!
+  %mark-win-replace-top!
+  %mark-win-replace-top-many!
+  %mark-win-find-first
+  %mark-win-lookup-top
   %tc-eh-outer-denv
   %tc-eh-outer-denv-set!
   %tc-eh-outer-proc
@@ -220,8 +231,9 @@
   %alist-replace-many
   %pop-mark-frame-by-id
   %mark-pop-frame
-  %mark-push-and-run!
+  %mark-run-thunk-and-pop!
   %mark-dispatch
+  %mark-dispatch-pair
   %marks-dispatch
   %marks-tail-matches-prefix?
   %marks-slice-until-stop
@@ -231,6 +243,7 @@
   %collect-prompt-stops-captured
   %mark-set-frames-for-tag
   %cell-continuation-marks
+  %immediate-mark-dispatch-3
   %immediate-mark-dispatch-default-f
   %immediate-mark-dispatch))
 
@@ -256,8 +269,23 @@
        (if (##fx> (%st-win-sp ,s) 0)
            (%tc-clear-window! ,s))
        (%st-mc-tail-set! ,s ,val))))
-(##define-macro (%st-marks st)                `(##unchecked-structure-ref ,st 2 #f #f))
-(##define-macro (%st-marks-set! st v)         `(##unchecked-structure-set! ,st ,v 2 #f #f))
+(##define-macro (%st-mark-tail st)            `(##unchecked-structure-ref ,st 2 #f #f))
+(##define-macro (%st-mark-tail-set! st v)     `(##unchecked-structure-set! ,st ,v 2 #f #f))
+(##define-macro (%st-mark-slots st)           `(##unchecked-structure-ref ,st 16 #f #f))
+(##define-macro (%st-mark-sp st)              `(##unchecked-structure-ref ,st 17 #f #f))
+(##define-macro (%st-mark-sp-set! st v)       `(##unchecked-structure-set! ,st ,v 17 #f #f))
+(##define-macro (%st-marks st)
+  (let ((s (##gensym)))
+    `(let ((,s ,st))
+       (if (##fx> (%st-mark-sp ,s) 0)
+           (%tc-freeze-marks! ,s)
+           (%st-mark-tail ,s)))))
+(##define-macro (%st-marks-set! st v)
+  (let ((s (##gensym)) (val (##gensym)))
+    `(let ((,s ,st) (,val ,v))
+       (if (##fx> (%st-mark-sp ,s) 0)
+           (%tc-clear-marks! ,s))
+       (%st-mark-tail-set! ,s ,val))))
 (##define-macro (%st-barriers st)             `(##unchecked-structure-ref ,st 3 #f #f))
 (##define-macro (%st-barriers-set! st v)      `(##unchecked-structure-set! ,st ,v 3 #f #f))
 (##define-macro (%st-handlers st)             `(##unchecked-structure-ref ,st 4 #f #f))
@@ -339,7 +367,8 @@
 (##define-macro (%st-restore-mbh! st m b h)
   (let ((s (##gensym)) (mv (##gensym)) (bv (##gensym)) (hv (##gensym)))
     `(let ((,s ,st) (,mv ,m) (,bv ,b) (,hv ,h))
-       (if (not (eq? (%st-marks ,s) ,mv)) (%st-marks-set! ,s ,mv))
+       (if (##fx> (%st-mark-sp ,s) 0) (%tc-clear-marks! ,s))
+       (if (not (eq? (%st-mark-tail ,s) ,mv)) (%st-mark-tail-set! ,s ,mv))
        (if (not (eq? (%st-barriers ,s) ,bv)) (%st-barriers-set! ,s ,bv))
        (if (not (eq? (%st-handlers ,s) ,hv)) (%st-handlers-set! ,s ,hv)))))
 

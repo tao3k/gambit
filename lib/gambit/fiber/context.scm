@@ -40,6 +40,7 @@
           (%set-tc! #f)
           (if (and (not (%wctx-tc-cache ctx))
                    (fx= (%tc-win-sp-fast tc) 0)
+                   (fx= (%tc-mark-sp-fast tc) 0)
                    (null? (%tc-mc-tail-fast tc))
                    (null? (%tc-barriers-fast tc)))
               (begin

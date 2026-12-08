@@ -208,10 +208,11 @@
 ;;; Compile-Time Inline Slot Accessor Macros
 ;;;
 ;;; Matches srfi/226/state.scm layout:
-;;;   %tc-state: 1=mc-tail, 2=marks, 3=barriers, 4=handlers, 5=rewind-escape,
+;;;   %tc-state: 1=mc-tail, 2=mark-tail, 3=barriers, 4=handlers, 5=rewind-escape,
 ;;;              6=rewind-frame, 7=eh-outer-denv, 8=eh-outer-proc,
 ;;;              9=eh-tramp-denv, 10=eh-tramp-proc, 11=pctx-eh, 12=pctx-dw,
-;;;              13=win-slots, 14=win-sp, 15=shaded-epoch
+;;;              13=win-slots, 14=win-sp, 15=shaded-epoch,
+;;;              16=mark-slots, 17=mark-sp
 ;;;   %mc-frame: 1=kind, 2=tag, 3=handler, 4=escape-k, 5=marks, 6=barriers,
 ;;;              7=handlers, 8=eh-scope, 9=unwind-hook
 
@@ -225,8 +226,16 @@
      (if (##fx> (##unchecked-structure-ref __st 14 #f #f) 0)
          (srfi/226#%tc-clear-window! __st))
      (##unchecked-structure-set! __st ,v 1 #f #f)))
-(##define-macro (%st-marks st)               `(##unchecked-structure-ref ,st 2 #f #f))
-(##define-macro (%st-marks-set! st v)        `(##unchecked-structure-set! ,st ,v 2 #f #f))
+(##define-macro (%st-marks st)
+  `(let ((__st ,st))
+     (if (##fx> (##unchecked-structure-ref __st 17 #f #f) 0)
+         (srfi/226#%tc-freeze-marks! __st)
+         (##unchecked-structure-ref __st 2 #f #f))))
+(##define-macro (%st-marks-set! st v)
+  `(let ((__st ,st))
+     (if (##fx> (##unchecked-structure-ref __st 17 #f #f) 0)
+         (srfi/226#%tc-clear-marks! __st))
+     (##unchecked-structure-set! __st ,v 2 #f #f)))
 (##define-macro (%st-barriers st)            `(##unchecked-structure-ref ,st 3 #f #f))
 (##define-macro (%st-barriers-set! st v)     `(##unchecked-structure-set! ,st ,v 3 #f #f))
 (##define-macro (%st-handlers st)            `(##unchecked-structure-ref ,st 4 #f #f))
@@ -384,7 +393,10 @@
 (##define-macro (%st-restore-mbh! st m b h)
   (let ((s (##gensym)) (mv (##gensym)) (bv (##gensym)) (hv (##gensym)))
     `(let ((,s ,st) (,mv ,m) (,bv ,b) (,hv ,h))
-       (if (not (eq? (%st-marks ,s) ,mv)) (%st-marks-set! ,s ,mv))
+       (if (##fx> (##unchecked-structure-ref ,s 17 #f #f) 0)
+           (srfi/226#%tc-clear-marks! ,s))
+       (if (not (eq? (##unchecked-structure-ref ,s 2 #f #f) ,mv))
+           (##unchecked-structure-set! ,s ,mv 2 #f #f))
        (if (not (eq? (%st-barriers ,s) ,bv)) (%st-barriers-set! ,s ,bv))
        (if (not (eq? (%st-handlers ,s) ,hv)) (%st-handlers-set! ,s ,hv)))))
 

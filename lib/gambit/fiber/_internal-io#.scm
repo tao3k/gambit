@@ -324,11 +324,22 @@
            (srfi/226#%tc-clear-window! ,s))
        (##unchecked-structure-set! ,s ,v 1 #f #f))))
 
+(##define-macro (%tc-mark-sp-fast st)
+  `(##unchecked-structure-ref ,st 17 #f #f))
+
 (##define-macro (%tc-marks-fast st)
-  `(##unchecked-structure-ref ,st 2 #f #f))
+  (let ((s (##gensym)))
+    `(let ((,s ,st))
+       (if (##fx> (%tc-mark-sp-fast ,s) 0)
+           (srfi/226#%tc-freeze-marks! ,s)
+           (##unchecked-structure-ref ,s 2 #f #f)))))
 
 (##define-macro (%tc-marks-set-fast! st val)
-  `(##unchecked-structure-set! ,st ,val 2 #f #f))
+  (let ((s (##gensym)) (v (##gensym)))
+    `(let ((,s ,st) (,v ,val))
+       (if (##fx> (%tc-mark-sp-fast ,s) 0)
+           (srfi/226#%tc-clear-marks! ,s))
+       (##unchecked-structure-set! ,s ,v 2 #f #f))))
 
 (##define-macro (%tc-barriers-fast st)
   `(##unchecked-structure-ref ,st 3 #f #f))

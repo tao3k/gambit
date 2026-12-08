@@ -96,7 +96,7 @@
   constructor: %make-tc-state
   predicate: %tc-state?
   (mc            %tc-mc-raw        %tc-mc-raw-set!)
-  (marks         %tc-marks         %tc-marks-set!)
+  (marks         %tc-marks-raw     %tc-marks-raw-set!)
   (barriers      %tc-barriers      %tc-barriers-set!)
   (handlers      %tc-handlers      %tc-handlers-set!)
   (rewind-escape %tc-rewind-escape %tc-rewind-escape-set!)
@@ -109,7 +109,9 @@
   (pctx-dw       %tc-pctx-dw       %tc-pctx-dw-set!)
   (win-slots     %tc-win-slots)
   (win-sp        %tc-win-sp        %tc-win-sp-set!)
-  (shaded-epoch  %tc-shaded-epoch  %tc-shaded-epoch-set!))
+  (shaded-epoch  %tc-shaded-epoch  %tc-shaded-epoch-set!)
+  (mark-slots    %tc-mark-slots)
+  (mark-sp       %tc-mark-sp       %tc-mark-sp-set!))
 
 (define (%tc-current-satb-epoch)
   (macro-if-c-compiled
@@ -122,9 +124,196 @@
 (define (%tc-alloc-slow!)
   (declare (not inline))
   (let ((fresh (%make-tc-state '() '() '() '() #f #f #f #f #f #f #f #f
-                               (make-vector 144 #f) 0 (%tc-current-satb-epoch))))
+                               (make-vector 144 #f) 0 (%tc-current-satb-epoch)
+                               (make-vector 48 #f) 0)))
     (macro-thread-control-state-set! (macro-current-thread) fresh)
     fresh))
+
+;; Barrier-free raw clear of the mutable shadow mark window `mark-slots[0..mark_sp*3-1]`
+;; to `___FAL` (zero SATB barriers, zero zombie references).
+(define (%tc-clear-marks! st)
+  (let ((sp (%st-mark-sp st)))
+    (if (fx> sp 0)
+        (macro-if-c-compiled
+         (##c-code
+          "___WORD *___tcf = ___BODY_AS(___ARG1, ___tSTRUCTURE);
+           ___WORD ___sp = ___INT(___tcf[17]);
+           if (___sp > 0) {
+             ___WORD *___sb = ___BODY_AS(___tcf[16], ___tVECTOR);
+             ___WORD ___nw = ___sp * 3;
+             ___tcf[17] = ___FIX(0);
+             for (___WORD ___i = 0; ___i < ___nw; ___i++)
+               ___WORD_STORE_RELAXED(&___sb[___i], ___FAL);
+           }
+           ___RESULT = ___VOID;"
+          st)
+         (let ((slots (%st-mark-slots st))
+               (nw (fx* sp 3)))
+           (%st-mark-sp-set! st 0)
+           (let lp ((i 0))
+             (if (fx< i nw)
+                 (begin (##vector-set! slots i #f) (lp (fx+ i 1))))))))))
+
+;; Materialize the private mutable shadow mark window `mark-slots[0..mark_sp-1]`
+;; into immutable `(fid . alist)` entries prepended onto `st.marks` (`mark-tail`),
+;; barrier-free raw-clear `mark-slots` to `#f`, and reset `mark_sp = 0`.
+(define (%tc-freeze-marks! st)
+  (declare (not inline))
+  (let ((sp (%st-mark-sp st)))
+    (if (fx<= sp 0)
+        (%st-mark-tail st)
+        (let ((slots (%st-mark-slots st)))
+          (let lp ((i 0) (tail (%st-mark-tail st)))
+            (if (fx< i sp)
+                (let* ((b (fx* i 3))
+                       (kv (cons (##vector-ref slots b)
+                                 (##vector-ref slots (fx+ b 1))))
+                       (ex (##vector-ref slots (fx+ b 2)))
+                       (al (if (null? ex) (list kv) (cons kv ex))))
+                  (lp (fx+ i 1) (cons (cons kv al) tail)))
+                (begin
+                  (%st-mark-tail-set! st tail)
+                  (%tc-clear-marks! st)
+                  tail)))))))
+
+;; Half-window hysteresis spill (`CAP=16, HALF=8, STRIDE=3`): materialize only
+;; the bottom cold half `mark-slots[0..7]` onto immutable `mark-tail`, shift
+;; the hot top half `[8..15]` down to `[0..7]`, raw-clear `[8..15]` to `#f`,
+;; and set `mark_sp = 8`.
+(define (%mark-win-spill-half! st)
+  (declare (not inline))
+  (let ((slots (%st-mark-slots st)))
+    (let lp ((i 0) (tail (%st-mark-tail st)))
+      (if (fx< i 8)
+          (let* ((b (fx* i 3))
+                 (kv (cons (##vector-ref slots b)
+                           (##vector-ref slots (fx+ b 1))))
+                 (ex (##vector-ref slots (fx+ b 2)))
+                 (al (if (null? ex) (list kv) (cons kv ex))))
+            (lp (fx+ i 1) (cons (cons kv al) tail)))
+          (begin
+            (%st-mark-tail-set! st tail)
+            (macro-if-c-compiled
+             (##c-code
+              "___WORD *___tcf = ___BODY_AS(___ARG1, ___tSTRUCTURE);
+               ___WORD *___sb = ___BODY_AS(___tcf[16], ___tVECTOR);
+               for (int ___k = 0; ___k < 24; ___k++) {
+                 ___WORD_STORE_RELAXED(&___sb[___k], ___sb[___k + 24]);
+                 ___WORD_STORE_RELAXED(&___sb[___k + 24], ___FAL);
+               }
+               ___tcf[17] = ___FIX(8);
+               ___RESULT = ___VOID;"
+              st)
+             (begin
+               (let slp ((k 0))
+                 (if (fx< k 24)
+                     (begin
+                       (##vector-set! slots k (##vector-ref slots (fx+ k 24)))
+                       (##vector-set! slots (fx+ k 24) #f)
+                       (slp (fx+ k 1)))))
+               (%st-mark-sp-set! st 8))))))))
+
+;; Barrier-free, zero-allocation mark frame push onto the mounted shadow mark window.
+(define (%mark-win-push-raw! st key val extra)
+  (if (fx>= (%st-mark-sp st) 16)
+      (%mark-win-spill-half! st))
+  (macro-if-c-compiled
+   (##c-code
+    "___WORD *___tcf = ___BODY_AS(___ARG1, ___tSTRUCTURE);
+     ___WORD ___sp = ___INT(___tcf[17]);
+     ___WORD *___sb = ___BODY_AS(___tcf[16], ___tVECTOR) + (___sp * 3);
+     ___WORD_STORE_RELAXED(&___sb[0], ___ARG2);
+     ___WORD_STORE_RELAXED(&___sb[1], ___ARG3);
+     ___WORD_STORE_RELAXED(&___sb[2], ___ARG4);
+     ___tcf[17] = ___FIX(___sp + 1);
+     ___RESULT = ___VOID;"
+    st key val extra)
+   (let* ((sp (%st-mark-sp st))
+          (slots (%st-mark-slots st))
+          (b (fx* sp 3)))
+     (##vector-set! slots b key)
+     (##vector-set! slots (fx+ b 1) val)
+     (##vector-set! slots (fx+ b 2) extra)
+     (%st-mark-sp-set! st (fx+ sp 1)))))
+
+;; Barrier-free, zero-allocation mark frame pop with immediate `___FAL` clear.
+(define (%mark-win-pop-raw! st)
+  (macro-if-c-compiled
+   (##c-code
+    "___WORD *___tcf = ___BODY_AS(___ARG1, ___tSTRUCTURE);
+     ___WORD ___sp = ___INT(___tcf[17]) - 1;
+     ___WORD *___sb = ___BODY_AS(___tcf[16], ___tVECTOR) + (___sp * 3);
+     ___tcf[17] = ___FIX(___sp);
+     ___WORD_STORE_RELAXED(&___sb[0], ___FAL);
+     ___WORD_STORE_RELAXED(&___sb[1], ___FAL);
+     ___WORD_STORE_RELAXED(&___sb[2], ___FAL);
+     ___RESULT = ___VOID;"
+    st)
+   (let* ((sp (fx- (%st-mark-sp st) 1))
+          (slots (%st-mark-slots st))
+          (b (fx* sp 3)))
+     (%st-mark-sp-set! st sp)
+     (##vector-set! slots b #f)
+     (##vector-set! slots (fx+ b 1) #f)
+     (##vector-set! slots (fx+ b 2) #f))))
+
+;; O(1) barrier-free in-place tail-call mark replacement on top of `mark-slots`:
+;; 0 B on same-key replacement; updates disjoint `extra` alist for distinct keys.
+(define (%mark-win-replace-top! st key val)
+  (let* ((sp (%st-mark-sp st))
+         (slots (%st-mark-slots st))
+         (b (fx* (fx- sp 1) 3)))
+    (if (eq? (##vector-ref slots b) key)
+        (macro-if-c-compiled
+         (##c-code
+          "___WORD *___sb = ___BODY_AS(___ARG1, ___tVECTOR) + ___INT(___ARG2);
+           ___WORD_STORE_RELAXED(&___sb[1], ___ARG3);
+           ___RESULT = ___VOID;"
+          slots b val)
+         (##vector-set! slots (fx+ b 1) val))
+        (let ((new-ex (%alist-replace (##vector-ref slots (fx+ b 2)) key val)))
+          (macro-if-c-compiled
+           (##c-code
+            "___WORD *___sb = ___BODY_AS(___ARG1, ___tVECTOR) + ___INT(___ARG2);
+             ___WORD_STORE_RELAXED(&___sb[2], ___ARG3);
+             ___RESULT = ___VOID;"
+            slots b new-ex)
+           (##vector-set! slots (fx+ b 2) new-ex))))))
+
+(define (%mark-win-replace-top-many! st kvs)
+  (let loop ((xs kvs))
+    (if (pair? xs)
+        (let ((kv (car xs)))
+          (%mark-win-replace-top! st (car kv) (cdr kv))
+          (loop (cdr xs))))))
+
+;; Zero-freeze, zero-allocation reverse L1 scan of `mark-slots[mark_sp-1..0]`
+;; for `key`. Returns the bound value or `%ABSENT` on miss.
+(define (%mark-win-find-first st key)
+  (let ((slots (%st-mark-slots st)))
+    (let lp ((i (fx- (%st-mark-sp st) 1)))
+      (if (fx< i 0)
+          %ABSENT
+          (let ((b (fx* i 3)))
+            (if (eq? (##vector-ref slots b) key)
+                (##vector-ref slots (fx+ b 1))
+                (let ((ex (##vector-ref slots (fx+ b 2))))
+                  (if (pair? ex)
+                      (let ((hit (assq key ex)))
+                        (if hit (cdr hit) (lp (fx- i 1))))
+                      (lp (fx- i 1))))))))))
+
+;; Zero-freeze, zero-allocation lookup on the top frame `mark-slots[mark_sp-1]`.
+(define (%mark-win-lookup-top st key default)
+  (let* ((slots (%st-mark-slots st))
+         (b (fx* (fx- (%st-mark-sp st) 1) 3)))
+    (if (eq? (##vector-ref slots b) key)
+        (##vector-ref slots (fx+ b 1))
+        (let ((ex (##vector-ref slots (fx+ b 2))))
+          (if (pair? ex)
+              (let ((hit (assq key ex)))
+                (if hit (cdr hit) default))
+              default)))))
 
 (define (%tc-clear-window! st)
   (let ((sp (%st-win-sp st)))
@@ -220,77 +409,103 @@
                        (slp (fx+ k 1)))))
                (%st-win-sp-set! st 8))))))))
 
+;; Cold-path helper invoked before pushing onto `win-slots` only when either
+;; `mark-sp > 0` (enforce Invariant I-STOP) or `win-sp >= 16` (half-window spill).
+;; Keeping this single cold call keeps `%mc-win-push-prompt!` compact & inlinable.
+(define (%mc-win-prepare-push! st)
+  (declare (not inline))
+  (if (fx> (%st-mark-sp st) 0)
+      (%tc-freeze-marks! st))
+  (if (fx>= (%st-win-sp st) 16)
+      (%mc-win-spill-half! st)))
+
 ;; Barrier-free, zero-allocation prompt frame push onto the mounted shadow
 ;; window. Copies current `(marks, barriers, handlers)` directly from `st`.
 (define (%mc-win-push-prompt! st kind tag handler ek eh-scope)
-  (if (fx>= (%st-win-sp st) 16)
-      (%mc-win-spill-half! st))
   (macro-if-c-compiled
-   (##c-code
-    "___WORD *___tcf = ___BODY_AS(___ARG1, ___tSTRUCTURE);
-     ___WORD ___sp = ___INT(___tcf[14]);
-     ___WORD *___sb = ___BODY_AS(___tcf[13], ___tVECTOR) + (___sp * 9);
-     ___WORD_STORE_RELAXED(&___sb[0], ___ARG2);
-     ___WORD_STORE_RELAXED(&___sb[1], ___ARG3);
-     ___WORD_STORE_RELAXED(&___sb[2], ___ARG4);
-     ___WORD_STORE_RELAXED(&___sb[3], ___ARG5);
-     ___WORD_STORE_RELAXED(&___sb[4], ___tcf[2]);
-     ___WORD_STORE_RELAXED(&___sb[5], ___tcf[3]);
-     ___WORD_STORE_RELAXED(&___sb[6], ___tcf[4]);
-     ___WORD_STORE_RELAXED(&___sb[7], ___ARG6);
-     ___WORD_STORE_RELAXED(&___sb[8], ___FAL);
-     ___tcf[14] = ___FIX(___sp + 1);
-     ___RESULT = ___VOID;"
-    st kind tag handler ek eh-scope)
-   (let* ((sp (%st-win-sp st))
-          (slots (%st-win-slots st))
-          (b (fx* sp 9)))
-     (##vector-set! slots b kind)
-     (##vector-set! slots (fx+ b 1) tag)
-     (##vector-set! slots (fx+ b 2) handler)
-     (##vector-set! slots (fx+ b 3) ek)
-     (##vector-set! slots (fx+ b 4) (%st-marks st))
-     (##vector-set! slots (fx+ b 5) (%st-barriers st))
-     (##vector-set! slots (fx+ b 6) (%st-handlers st))
-     (##vector-set! slots (fx+ b 7) eh-scope)
-     (##vector-set! slots (fx+ b 8) #f)
-     (%st-win-sp-set! st (fx+ sp 1)))))
+   (if (##c-code
+        "___WORD *___tcf = ___BODY_AS(___ARG1, ___tSTRUCTURE);
+         ___WORD ___sp = ___INT(___tcf[14]);
+         if (___EXPECT_FALSE(___tcf[17] != ___FIX(0) || ___sp >= 16)) {
+           ___RESULT = ___TRU;
+         } else {
+           ___WORD *___sb = ___BODY_AS(___tcf[13], ___tVECTOR) + (___sp * 9);
+           ___WORD_STORE_RELAXED(&___sb[0], ___ARG2);
+           ___WORD_STORE_RELAXED(&___sb[1], ___ARG3);
+           ___WORD_STORE_RELAXED(&___sb[2], ___ARG4);
+           ___WORD_STORE_RELAXED(&___sb[3], ___ARG5);
+           ___WORD_STORE_RELAXED(&___sb[4], ___tcf[2]);
+           ___WORD_STORE_RELAXED(&___sb[5], ___tcf[3]);
+           ___WORD_STORE_RELAXED(&___sb[6], ___tcf[4]);
+           ___WORD_STORE_RELAXED(&___sb[7], ___ARG6);
+           ___WORD_STORE_RELAXED(&___sb[8], ___FAL);
+           ___tcf[14] = ___FIX(___sp + 1);
+           ___RESULT = ___FAL;
+         }"
+        st kind tag handler ek eh-scope)
+       (begin
+         (%mc-win-prepare-push! st)
+         (%mc-win-push-prompt! st kind tag handler ek eh-scope)))
+   (begin
+     (if (or (fx> (%st-mark-sp st) 0) (fx>= (%st-win-sp st) 16))
+         (%mc-win-prepare-push! st))
+     (let* ((sp (%st-win-sp st))
+            (slots (%st-win-slots st))
+            (b (fx* sp 9)))
+       (##vector-set! slots b kind)
+       (##vector-set! slots (fx+ b 1) tag)
+       (##vector-set! slots (fx+ b 2) handler)
+       (##vector-set! slots (fx+ b 3) ek)
+       (##vector-set! slots (fx+ b 4) (%st-mark-tail st))
+       (##vector-set! slots (fx+ b 5) (%st-barriers st))
+       (##vector-set! slots (fx+ b 6) (%st-handlers st))
+       (##vector-set! slots (fx+ b 7) eh-scope)
+       (##vector-set! slots (fx+ b 8) #f)
+       (%st-win-sp-set! st (fx+ sp 1))))))
 
 ;; Barrier-free, zero-allocation top-level unwind-guard push for
 ;; `with-continuation-mark` / `call-with-continuation-barrier`.
 (define (%mc-win-push-guard! st kind entry-dw saved-barriers tramp)
-  (if (fx>= (%st-win-sp st) 16)
-      (%mc-win-spill-half! st))
   (macro-if-c-compiled
-   (##c-code
-    "___WORD *___tcf = ___BODY_AS(___ARG1, ___tSTRUCTURE);
-     ___WORD ___sp = ___INT(___tcf[14]);
-     ___WORD *___sb = ___BODY_AS(___tcf[13], ___tVECTOR) + (___sp * 9);
-     ___WORD_STORE_RELAXED(&___sb[0], ___ARG2);
-     ___WORD_STORE_RELAXED(&___sb[1], ___ARG3);
-     ___WORD_STORE_RELAXED(&___sb[2], ___TRU);
-     ___WORD_STORE_RELAXED(&___sb[3], ___FAL);
-     ___WORD_STORE_RELAXED(&___sb[4], ___tcf[2]);
-     ___WORD_STORE_RELAXED(&___sb[5], ___ARG4);
-     ___WORD_STORE_RELAXED(&___sb[6], ___tcf[4]);
-     ___WORD_STORE_RELAXED(&___sb[7], ___ARG5);
-     ___WORD_STORE_RELAXED(&___sb[8], ___FAL);
-     ___tcf[14] = ___FIX(___sp + 1);
-     ___RESULT = ___VOID;"
-    st kind entry-dw saved-barriers tramp)
-   (let* ((sp (%st-win-sp st))
-          (slots (%st-win-slots st))
-          (b (fx* sp 9)))
-     (##vector-set! slots b kind)
-     (##vector-set! slots (fx+ b 1) entry-dw)
-     (##vector-set! slots (fx+ b 2) #t)
-     (##vector-set! slots (fx+ b 3) #f)
-     (##vector-set! slots (fx+ b 4) (%st-marks st))
-     (##vector-set! slots (fx+ b 5) saved-barriers)
-     (##vector-set! slots (fx+ b 6) (%st-handlers st))
-     (##vector-set! slots (fx+ b 7) tramp)
-     (##vector-set! slots (fx+ b 8) #f)
-     (%st-win-sp-set! st (fx+ sp 1)))))
+   (if (##c-code
+        "___WORD *___tcf = ___BODY_AS(___ARG1, ___tSTRUCTURE);
+         ___WORD ___sp = ___INT(___tcf[14]);
+         if (___EXPECT_FALSE(___tcf[17] != ___FIX(0) || ___sp >= 16)) {
+           ___RESULT = ___TRU;
+         } else {
+           ___WORD *___sb = ___BODY_AS(___tcf[13], ___tVECTOR) + (___sp * 9);
+           ___WORD_STORE_RELAXED(&___sb[0], ___ARG2);
+           ___WORD_STORE_RELAXED(&___sb[1], ___ARG3);
+           ___WORD_STORE_RELAXED(&___sb[2], ___TRU);
+           ___WORD_STORE_RELAXED(&___sb[3], ___FAL);
+           ___WORD_STORE_RELAXED(&___sb[4], ___tcf[2]);
+           ___WORD_STORE_RELAXED(&___sb[5], ___ARG4);
+           ___WORD_STORE_RELAXED(&___sb[6], ___tcf[4]);
+           ___WORD_STORE_RELAXED(&___sb[7], ___ARG5);
+           ___WORD_STORE_RELAXED(&___sb[8], ___FAL);
+           ___tcf[14] = ___FIX(___sp + 1);
+           ___RESULT = ___FAL;
+         }"
+        st kind entry-dw saved-barriers tramp)
+       (begin
+         (%mc-win-prepare-push! st)
+         (%mc-win-push-guard! st kind entry-dw saved-barriers tramp)))
+   (begin
+     (if (or (fx> (%st-mark-sp st) 0) (fx>= (%st-win-sp st) 16))
+         (%mc-win-prepare-push! st))
+     (let* ((sp (%st-win-sp st))
+            (slots (%st-win-slots st))
+            (b (fx* sp 9)))
+       (##vector-set! slots b kind)
+       (##vector-set! slots (fx+ b 1) entry-dw)
+       (##vector-set! slots (fx+ b 2) #t)
+       (##vector-set! slots (fx+ b 3) #f)
+       (##vector-set! slots (fx+ b 4) (%st-mark-tail st))
+       (##vector-set! slots (fx+ b 5) saved-barriers)
+       (##vector-set! slots (fx+ b 6) (%st-handlers st))
+       (##vector-set! slots (fx+ b 7) tramp)
+       (##vector-set! slots (fx+ b 8) #f)
+       (%st-win-sp-set! st (fx+ sp 1))))))
 
 ;; Barrier-free pop of a top-level unwind-guard from the shadow window;
 ;; returns `#t` if popped cleanly from top of window, `#f` if the window
@@ -377,6 +592,13 @@
        if (___EXPECT_FALSE(___tcf[5] != ___FAL)) {
          ___GC_WRITE_BARRIER(___ps, ___st, &___tcf[5], ___FAL);
          ___WORD_STORE_RELAXED(&___tcf[5], ___FAL);
+       }
+       if (___EXPECT_FALSE(___tcf[17] != ___FIX(0))) {
+         ___WORD ___msp = ___INT(___tcf[17]);
+         ___WORD *___msb = ___BODY_AS(___tcf[16], ___tVECTOR);
+         ___tcf[17] = ___FIX(0);
+         for (___WORD ___mk = 0; ___mk < ___msp * 3; ___mk++)
+           ___WORD_STORE_RELAXED(&___msb[___mk], ___FAL);
        }
        if (___EXPECT_FALSE(___tcf[2] != ___m)) {
          ___GC_WRITE_BARRIER(___ps, ___st, &___tcf[2], ___m);
@@ -473,6 +695,13 @@
        if (___EXPECT_FALSE(___tcf[5] != ___FAL)) {
          ___GC_WRITE_BARRIER(___ps, ___st, &___tcf[5], ___FAL);
          ___WORD_STORE_RELAXED(&___tcf[5], ___FAL);
+       }
+       if (___EXPECT_FALSE(___tcf[17] != ___FIX(0))) {
+         ___WORD ___msp = ___INT(___tcf[17]);
+         ___WORD *___msb = ___BODY_AS(___tcf[16], ___tVECTOR);
+         ___tcf[17] = ___FIX(0);
+         for (___WORD ___mk = 0; ___mk < ___msp * 3; ___mk++)
+           ___WORD_STORE_RELAXED(&___msb[___mk], ___FAL);
        }
        if (___EXPECT_FALSE(___tcf[2] != ___m)) {
          ___GC_WRITE_BARRIER(___ps, ___st, &___tcf[2], ___m);
@@ -599,6 +828,16 @@
   (if (fx> (%st-win-sp st) 0)
       (%tc-clear-window! st))
   (%st-mc-tail-set! st v))
+
+(define (%tc-marks st)
+  (if (fx> (%st-mark-sp st) 0)
+      (%tc-freeze-marks! st)
+      (%st-mark-tail st)))
+
+(define (%tc-marks-set! st v)
+  (if (fx> (%st-mark-sp st) 0)
+      (%tc-clear-marks! st))
+  (%st-mark-tail-set! st v))
 
 (define (%tc-current)
   (%tc-fast))

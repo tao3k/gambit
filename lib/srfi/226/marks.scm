@@ -53,36 +53,52 @@
               (else (loop (cdr cur))))))))
 
 (define (%mark-pop-frame res)
-  (let* ((st (%tc-fast))
-         (ms (%st-marks st)))
-    (if (pair? ms)
-        (%st-marks-set! st (cdr ms)))
+  (let ((st (%tc-fast)))
+    (if (fx> (%st-mark-sp st) 0)
+        (%mark-win-pop-raw! st)
+        (let ((mt (%st-mark-tail st)))
+          (if (pair? mt)
+              (%st-mark-tail-set! st (cdr mt)))))
     res))
 
-(define (%mark-push-and-run! st ms fid alist thunk)
+;; Single canonical return site for all `with-continuation-mark(s)` entries so
+;; `%mark-pop-ra` is shared across fast shadow-window, top-level unwind-guard,
+;; and slow non-trampoline exception-handler paths.
+(define (%mark-run-thunk-and-pop! thunk)
   (##declare (not inline))
-  (%st-marks-set! st (cons (cons fid alist) ms))
   (%mark-pop-frame (thunk)))
 
-(define (%mark-dispatch caller-r0 kv thunk)
-  (let* ((st (%tc-fast))
-         (ms (%st-marks st))
-         (key (car kv))
-         (val (cdr kv)))
-    (if (and %mark-pop-ra (eq? caller-r0 %mark-pop-ra) (pair? ms))
-        (let ((top (car ms)))
-          (%st-marks-set!
-           st
-           (cons (cons (car top) (%alist-replace (cdr top) key val))
-                 (cdr ms)))
-          (thunk))
+(define (%mark-dispatch caller-r0 key val thunk)
+  (let ((st (%tc-fast)))
+    (if (and %mark-pop-ra (eq? caller-r0 %mark-pop-ra))
+        (cond
+          ((fx> (%st-mark-sp st) 0)
+           (%mark-win-replace-top! st key val)
+           (thunk))
+          ((pair? (%st-mark-tail st))
+           (let* ((ms (%st-mark-tail st))
+                  (top (car ms)))
+             (%st-mark-tail-set!
+              st
+              (cons (cons (car top) (%alist-replace (cdr top) key val))
+                    (cdr ms)))
+             (thunk)))
+          (else
+           (let ((cur-eh (macro-current-exception-handler)))
+             (if (%mc-eh-trampoline-fast? cur-eh)
+                 (begin
+                   (%mark-win-push-raw! st key val '())
+                   (let () (declare (inlining-limit 0)) (%mark-run-thunk-and-pop! thunk)))
+                 (%mark-dispatch #f key val thunk)))))
         (let ((cur-eh (macro-current-exception-handler)))
           (cond
             ((%mc-eh-trampoline-fast? cur-eh)
-             (let () (declare (inlining-limit 0)) (%mark-push-and-run! st ms kv (list kv) thunk)))
+             (%mark-win-push-raw! st key val '())
+             (let () (declare (inlining-limit 0)) (%mark-run-thunk-and-pop! thunk)))
             ((and (fx= (%st-win-sp st) 0) (null? (%st-mc-tail st)))
-             ;; Zero-closure direct scoped top-level mark entry (0 ##dynamic-env-bind,
-             ;; 0 denv-cache1/2/3 writes, preserves tail-call %mark-pop-ra).
+             ;; Zero-closure, zero-allocation scoped top-level mark entry:
+             ;; pushes an unwind-guard onto `win-slots` (enforcing I-STOP),
+             ;; pushes the mark onto `mark-slots`, and pops both barrier-free.
              (let* ((thr (macro-current-thread))
                     (cur-denv (macro-thread-denv thr))
                     (entry-dw (macro-denv-dynwind cur-denv))
@@ -90,8 +106,9 @@
                     (tramp (%st-eh-tramp-proc st)))
                (macro-thread-denv-set! thr tdenv)
                (%mc-win-push-guard! st 'unwind-guard entry-dw (%st-barriers st) tramp)
+               (%mark-win-push-raw! st key val '())
                (let ((res (let () (declare (inlining-limit 0))
-                            (%mark-push-and-run! st ms kv (list kv) thunk))))
+                            (%mark-run-thunk-and-pop! thunk))))
                  (let ((cst (%tc-fast)))
                    (if (not (%mc-win-pop-top-guard! cst 'unwind-guard entry-dw tramp))
                        (let ((mc (%st-mc cst)))
@@ -107,7 +124,8 @@
                        (macro-thread-denv-set! thr2 (macro-denv-set d2 exception-handler cur-eh))))
                  res)))
             (else
-             (let ((entry-dw (macro-denv-dynwind (macro-thread-denv (macro-current-thread)))))
+             (let ((entry-dw (macro-denv-dynwind (macro-thread-denv (macro-current-thread))))
+                   (kv (cons key val)))
                (macro-dynamic-bind
                 exception-handler
                 (%mc-make-cleanup-eh
@@ -122,25 +140,39 @@
                  (lambda (saved)
                    (%st-marks-set! (%tc-fast) saved)))
                 (lambda ()
-                  (let () (declare (inlining-limit 0)) (%mark-push-and-run! st ms kv (list kv) thunk)))))))))))
+                  (let* ((cst (%tc-fast))
+                         (ms (%st-marks cst)))
+                    (%st-mark-tail-set! cst (cons (cons kv (list kv)) ms))
+                    (let () (declare (inlining-limit 0)) (%mark-run-thunk-and-pop! thunk))))))))))))
+
+(define (%mark-dispatch-pair caller-r0 kv thunk)
+  (%mark-dispatch caller-r0 (car kv) (cdr kv) thunk))
 
 (define (%marks-dispatch caller-r0 kvs thunk)
   (if (null? kvs)
       (thunk)
-      (let* ((st (%tc-fast))
-             (ms (%st-marks st)))
-        (if (and %mark-pop-ra (eq? caller-r0 %mark-pop-ra) (pair? ms))
-            (let ((top (car ms)))
-              (%st-marks-set!
-               st
-               (cons (cons (car top) (%alist-replace-many (cdr top) kvs))
-                     (cdr ms)))
-              (thunk))
+      (let ((st (%tc-fast)))
+        (if (and %mark-pop-ra (eq? caller-r0 %mark-pop-ra))
+            (cond
+              ((fx> (%st-mark-sp st) 0)
+               (%mark-win-replace-top-many! st kvs)
+               (thunk))
+              ((pair? (%st-mark-tail st))
+               (let* ((ms (%st-mark-tail st))
+                      (top (car ms)))
+                 (%st-mark-tail-set!
+                  st
+                  (cons (cons (car top) (%alist-replace-many (cdr top) kvs))
+                        (cdr ms)))
+                 (thunk)))
+              (else
+               (%marks-dispatch #f kvs thunk)))
             (let ((cur-eh (macro-current-exception-handler))
                   (merged (%alist-replace-many '() kvs)))
               (cond
                 ((%mc-eh-trampoline-fast? cur-eh)
-                 (let () (declare (inlining-limit 0)) (%mark-push-and-run! st ms kvs merged thunk)))
+                 (%mark-win-push-raw! st (caar merged) (cdar merged) (cdr merged))
+                 (let () (declare (inlining-limit 0)) (%mark-run-thunk-and-pop! thunk)))
                 ((and (fx= (%st-win-sp st) 0) (null? (%st-mc-tail st)))
                  (let* ((thr (macro-current-thread))
                         (cur-denv (macro-thread-denv thr))
@@ -149,8 +181,9 @@
                         (tramp (%st-eh-tramp-proc st)))
                    (macro-thread-denv-set! thr tdenv)
                    (%mc-win-push-guard! st 'unwind-guard entry-dw (%st-barriers st) tramp)
+                   (%mark-win-push-raw! st (caar merged) (cdar merged) (cdr merged))
                    (let ((res (let () (declare (inlining-limit 0))
-                                (%mark-push-and-run! st ms kvs merged thunk))))
+                                (%mark-run-thunk-and-pop! thunk))))
                      (let ((cst (%tc-fast)))
                        (if (not (%mc-win-pop-top-guard! cst 'unwind-guard entry-dw tramp))
                            (let ((mc (%st-mc cst)))
@@ -181,13 +214,26 @@
                      (lambda (saved)
                        (%st-marks-set! (%tc-fast) saved)))
                     (lambda ()
-                      (let () (declare (inlining-limit 0)) (%mark-push-and-run! st ms kvs merged thunk))))))))))))
+                      (let* ((cst (%tc-fast))
+                             (ms (%st-marks cst)))
+                        (%st-mark-tail-set! cst (cons (cons kvs merged) ms))
+                        (let () (declare (inlining-limit 0)) (%mark-run-thunk-and-pop! thunk)))))))))))))
 
 (define (%call-with-continuation-mark key val thunk)
-  (##tail-call-with-r0 %mark-dispatch (cons key val) thunk))
+  (##declare (not inline))
+  (macro-if-c-compiled
+   (let ()
+     (##declare (not interrupts-enabled))
+     (%mark-dispatch (##c-code "___RESULT = ___R0;") key val thunk))
+   (##tail-call-with-r0 %mark-dispatch-pair (cons key val) thunk)))
 
 (define (%call-with-continuation-marks kvs thunk)
-  (##tail-call-with-r0 %marks-dispatch kvs thunk))
+  (##declare (not inline))
+  (macro-if-c-compiled
+   (let ()
+     (##declare (not interrupts-enabled))
+     (%marks-dispatch (##c-code "___RESULT = ___R0;") kvs thunk))
+   (##tail-call-with-r0 %marks-dispatch kvs thunk)))
 
 ;; Capture the exact Gambit C return label of `(thunk)` inside `%mark-push-and-run!`
 ;; once at module load time so tail-recursive `with-continuation-mark` and
@@ -450,32 +496,47 @@
       (error "continuation-mark-set-first: expected continuation-prompt-tag" tag))
   (cond
     ((not mark-set)
-     ;; Zero-allocation read-only live-stack scan up to the nearest `tag` prompt
-     ;; without freezing the shadow window.
+     ;; Zero-allocation, zero-freeze live-stack scan: by Invariant I-STOP every
+     ;; frame in `mark-slots[0..mark_sp-1]` is strictly innermost to every prompt
+     ;; in `win-slots` and `mc_tail`, so an L1 hit returns immediately without
+     ;; even searching for `tag`; on miss, scan `mark-tail` down to `stop`.
      (let* ((st (%tc-fast))
-            (sp (%st-win-sp st))
-            (widx (if (fx> sp 0) (%mc-win-find-prompt-idx st 'prompt tag) -1))
-            (stop (if (fx>= widx 0)
-                      (##vector-ref (%st-win-slots st) (fx+ (fx* widx 9) 4))
-                      (let ((mc (%st-mc-tail st)))
-                        (cond
-                          ((or (null? mc)
-                               (and (eq? (%pf-kind (car mc)) 'unwind-guard) (null? (cdr mc))))
-                           '())
-                          ((and (eq? (%pf-kind (car mc)) 'prompt)
-                                (eq? (%pf-tag (car mc)) tag))
-                           (%pf-marks (car mc)))
-                          (else
-                           (let ((found (%mc-find-tail-slow mc tag)))
-                             (if found (%pf-marks (cadr found)) '()))))))))
-       (let loop ((fs (%st-marks st)))
-         (if (or (null? fs) (eq? fs stop))
-             none-v
-             (let ((al (cdar fs)))
-               (if (and (pair? al) (eq? (caar al) key))
-                   (cdar al)
-                   (let ((entry (and (pair? al) (assq key (cdr al)))))
-                     (if entry (cdr entry) (loop (cdr fs))))))))))
+            (msp (%st-mark-sp st))
+            (wh (if (fx> msp 0)
+                    (let* ((mslots (%st-mark-slots st))
+                           (top-b (fx* (fx- msp 1) 3)))
+                      (if (eq? (##vector-ref mslots top-b) key)
+                          (##vector-ref mslots (fx+ top-b 1))
+                          (%mark-win-find-first st key)))
+                    %ABSENT)))
+       (if (not (eq? wh %ABSENT))
+           wh
+           (let ((mt (%st-mark-tail st)))
+             (if (null? mt)
+                 none-v
+                 (let* ((sp (%st-win-sp st))
+                        (widx (if (fx> sp 0) (%mc-win-find-prompt-idx st 'prompt tag) -1))
+                        (stop (if (fx>= widx 0)
+                                  (##vector-ref (%st-win-slots st) (fx+ (fx* widx 9) 4))
+                                  (let ((mc (%st-mc-tail st)))
+                                    (cond
+                                      ((or (null? mc)
+                                           (and (eq? (%pf-kind (car mc)) 'unwind-guard) (null? (cdr mc))))
+                                       '())
+                                      ((and (eq? (%pf-kind (car mc)) 'prompt)
+                                            (eq? (%pf-tag (car mc)) tag))
+                                       (%pf-marks (car mc)))
+                                      (else
+                                       (let ((found (%mc-find-tail-slow mc tag)))
+                                         (if found (%pf-marks (cadr found)) '()))))))))
+                   (let loop ((fs mt))
+                     (if (or (null? fs) (eq? fs stop))
+                         none-v
+                         (let ((al (cdar fs)))
+                           (if (and (pair? al) (eq? (caar al) key))
+                               (cdar al)
+                               (let ((entry (and (pair? al) (assq key (cdr al)))))
+                                 (if entry (cdr entry) (loop (cdr fs))))))))))))))
     ((continuation-mark-set? mark-set)
      (let ((frames (if (null? (%ms-prompts-fast mark-set))
                        (%ms-frames-fast mark-set)
@@ -499,35 +560,40 @@
                    (let ((entry (and (pair? al) (assq key (cdr al)))))
                      (if entry (cdr entry) (loop (cdr fs))))))))))))
 
-(define (%immediate-mark-dispatch-default-f caller-r0 key proc)
-  (let* ((st (%tc-fast))
-         (ms (%st-marks st)))
-    (if (and %mark-pop-ra (eq? caller-r0 %mark-pop-ra) (pair? ms))
-        (let ((al (cdar ms)))
-          (if (and (pair? al) (eq? (caar al) key))
-              (proc (cdar al))
-              (let ((entry (and (pair? al) (assq key (cdr al)))))
-                (proc (if entry (cdr entry) #f)))))
-        (proc #f))))
-
-(define (%immediate-mark-dispatch caller-r0 kd proc)
-  (let* ((st (%tc-fast))
-         (ms (%st-marks st))
-         (key (car kd))
-         (default (cdr kd)))
-    (if (and %mark-pop-ra (eq? caller-r0 %mark-pop-ra) (pair? ms))
-        (let ((al (cdar ms)))
-          (if (and (pair? al) (eq? (caar al) key))
-              (proc (cdar al))
-              (let ((entry (and (pair? al) (assq key (cdr al)))))
-                (proc (if entry (cdr entry) default)))))
-        (proc default))))
-
-(define (call-with-immediate-continuation-mark key proc #!optional (default #f))
+(define (%immediate-mark-dispatch-3 caller-r0 key default proc)
   (if (not (procedure? proc))
       (error "call-with-immediate-continuation-mark: expected procedure" proc))
-  (if (eq? default #f)
-      (##tail-call-with-r0 %immediate-mark-dispatch-default-f key proc)
-      (##tail-call-with-r0 %immediate-mark-dispatch (cons key default) proc)))
+  (if (and %mark-pop-ra (eq? caller-r0 %mark-pop-ra))
+      (let ((st (%tc-fast)))
+        (if (fx> (%st-mark-sp st) 0)
+            (proc (%mark-win-lookup-top st key default))
+            (let ((mt (%st-mark-tail st)))
+              (if (pair? mt)
+                  (let ((al (cdar mt)))
+                    (if (and (pair? al) (eq? (caar al) key))
+                        (proc (cdar al))
+                        (let ((entry (and (pair? al) (assq key (cdr al)))))
+                          (proc (if entry (cdr entry) default)))))
+                  (proc default)))))
+      (proc default)))
+
+(define (%immediate-mark-dispatch-default-f caller-r0 key proc)
+  (%immediate-mark-dispatch-3 caller-r0 key #f proc))
+
+(define (%immediate-mark-dispatch caller-r0 kd proc)
+  (%immediate-mark-dispatch-3 caller-r0 (car kd) (cdr kd) proc))
+
+(define (call-with-immediate-continuation-mark key proc #!optional (default #f))
+  (##declare (not inline))
+  (macro-if-c-compiled
+   (let ()
+     (##declare (not interrupts-enabled))
+     (%immediate-mark-dispatch-3 (##c-code "___RESULT = ___R0;") key default proc))
+   (begin
+     (if (not (procedure? proc))
+         (error "call-with-immediate-continuation-mark: expected procedure" proc))
+     (if (eq? default #f)
+         (##tail-call-with-r0 %immediate-mark-dispatch-default-f key proc)
+         (##tail-call-with-r0 %immediate-mark-dispatch (cons key default) proc)))))
 
 ;;;============================================================================

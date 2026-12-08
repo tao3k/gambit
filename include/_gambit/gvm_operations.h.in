@@ -2778,9 +2778,14 @@ ___FIELD(STRUCTURE,condvar,___CONDVAR_NAME)
 #define ___TC_WIN_SLOTS_FIELD    13
 #define ___TC_WIN_SP_FIELD       14
 #define ___TC_SHADED_EPOCH_FIELD 15
+#define ___TC_MARK_SLOTS_FIELD   16
+#define ___TC_MARK_SP_FIELD      17
 #define ___TC_WIN_FRAME_STRIDE   9
 #define ___TC_WIN_FRAME_CAP      16
+#define ___TC_MARK_FRAME_STRIDE  3
+#define ___TC_MARK_FRAME_CAP     16
 #define ___TC_STATE_MIN_WORDS    16
+#define ___TC_STATE_MARK_WORDS   18
 
 #define ___TC_MOUNT_BARRIER(ps, tc) \
 do { \

@@ -549,6 +549,30 @@ ___SIZE_TS requested_words_still;)
        * the decision barrier. No forwarding or parity flip has started. */
       ___GC_SLOT_TEST_FROZEN(___ps,rc_epoch);
 #endif
+      /* Dirty mature shadow windows (`win_slots` and `mark_slots`) on every
+       * mounted carrier BEFORE copy planning/census and remembered-set task
+       * construction, while all objects remain frozen in from-space (eliminates
+       * any parallel to-space half-copy dereference or duplicate-slot race). */
+      {
+        int k;
+        int np = ___vms->processor_count;
+        for (k = 0; k < np; k++)
+          {
+            ___processor_state pps = ___PSTATE_FROM_PROCESSOR_ID(k, ___vms);
+            ___SCMOBJ proc = ___SUBTYPED_FROM_START(___ALIGNUP(pps->context->processor_scmobj, ___WS));
+            ___SCMOBJ thr = ___BODY0_AS(proc, ___tSUBTYPED)[___PROCESSOR_CURRENT_THREAD];
+            if (___TESTTYPE(thr, ___tSTRUCTURE))
+              {
+                ___WORD *tb = ___BODY0_AS(thr, ___tSUBTYPED);
+                if (___HD_WORDS(___WORD_LOAD_RELAXED(&tb[-1])) > ___THREAD_CONTROL_STATE)
+                  {
+                    ___SCMOBJ tc = tb[___THREAD_CONTROL_STATE];
+                    if (tc != ___FAL)
+                      ___tc_suspend_dirty(___ps, tc);
+                  }
+              }
+          }
+      }
       ___COLLECTION(___vms).decision=plan_copy_round(___ps, requested_words_still);
       if (___COLLECTION(___vms).decision == 1)
         {

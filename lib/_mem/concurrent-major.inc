@@ -1114,11 +1114,12 @@ ___SCMOBJ tc;)
   ___WORD *tcf;
   ___SCMOBJ ep_fix, slots, sp_obj;
   ___WORD sp;
-  ___SIZE_TS nwords, slen;
+  ___SIZE_TS tc_words, nwords, slen;
   if (___ps == 0 || ___ps->mem.satb_active_ == 0 || !___TESTTYPE(tc, ___tSTRUCTURE))
     return;
   tcf = ___BODY0_AS(tc, ___tSUBTYPED);
-  if (___HD_WORDS(___WORD_LOAD_RELAXED(&tcf[-1])) < ___TC_STATE_MIN_WORDS)
+  tc_words = ___HD_WORDS(___WORD_LOAD_RELAXED(&tcf[-1]));
+  if (tc_words < ___TC_STATE_MIN_WORDS)
     return;
   ep_fix = ___FIX(___CAST(___WORD, ___ps->mem.stack_watermark_epoch_ & ___CAST(___UWORD, ___MAX_FIX)));
   if (___WORD_LOAD_RELAXED(&tcf[___TC_SHADED_EPOCH_FIELD]) == ep_fix)
@@ -1136,6 +1137,23 @@ ___SCMOBJ tc;)
           nwords = ___CAST(___SIZE_TS, sp) * ___TC_WIN_FRAME_STRIDE;
           if (nwords > slen) nwords = slen;
           ___gc_satb_barrier_range(___ps, ___BODY0_AS(slots, ___tVECTOR), nwords);
+        }
+    }
+  if (tc_words >= ___TC_STATE_MARK_WORDS)
+    {
+      slots = tcf[___TC_MARK_SLOTS_FIELD];
+      sp_obj = tcf[___TC_MARK_SP_FIELD];
+      if (___TESTTYPE(slots, ___tVECTOR) && ___FIXNUMP(sp_obj))
+        {
+          gc_satb_barrier_val_leaf(___ps, slots);
+          sp = ___INT(sp_obj);
+          if (sp > 0)
+            {
+              slen = ___HD_WORDS(___WORD_LOAD_RELAXED(&___BODY0(slots)[-1]));
+              nwords = ___CAST(___SIZE_TS, sp) * ___TC_MARK_FRAME_STRIDE;
+              if (nwords > slen) nwords = slen;
+              ___gc_satb_barrier_range(___ps, ___BODY0_AS(slots, ___tVECTOR), nwords);
+            }
         }
     }
   ___WORD_STORE_RELAXED(&tcf[___TC_SHADED_EPOCH_FIELD], ep_fix);
@@ -1862,14 +1880,15 @@ ___HIDDEN void major_initial_mark_seed_mounted_tc(___virtual_machine_state vm)
       ___WORD *thr_body, *tcf, *sb;
       ___SCMOBJ tc, slots, sp_obj;
       ___WORD sp;
-      ___SIZE_TS i, nwords, slen;
+      ___SIZE_TS tc_words, i, nwords, slen;
       if (!___TESTTYPE(thr, ___tSTRUCTURE)) continue;
       thr_body = ___BODY0_AS(thr, ___tSUBTYPED);
       if (___HD_WORDS(___WORD_LOAD_RELAXED(&thr_body[-1])) <= ___THREAD_CONTROL_STATE) continue;
       tc = thr_body[___THREAD_CONTROL_STATE];
       if (!___TESTTYPE(tc, ___tSTRUCTURE)) continue;
       tcf = ___BODY0_AS(tc, ___tSUBTYPED);
-      if (___HD_WORDS(___WORD_LOAD_RELAXED(&tcf[-1])) < ___TC_STATE_MIN_WORDS) continue;
+      tc_words = ___HD_WORDS(___WORD_LOAD_RELAXED(&tcf[-1]));
+      if (tc_words < ___TC_STATE_MIN_WORDS) continue;
       major_shade_obj_ex(vm, tc, 1);
       slots = tcf[___TC_WIN_SLOTS_FIELD];
       sp_obj = tcf[___TC_WIN_SP_FIELD];
@@ -1886,6 +1905,26 @@ ___HIDDEN void major_initial_mark_seed_mounted_tc(___virtual_machine_state vm)
               for (i = 0; i < nwords; i++)
                 if (___MEM_ALLOCATED(sb[i]))
                   major_shade_obj_ex(vm, sb[i], 1);
+            }
+        }
+      if (tc_words >= ___TC_STATE_MARK_WORDS)
+        {
+          slots = tcf[___TC_MARK_SLOTS_FIELD];
+          sp_obj = tcf[___TC_MARK_SP_FIELD];
+          if (___TESTTYPE(slots, ___tVECTOR) && ___FIXNUMP(sp_obj))
+            {
+              major_shade_obj_ex(vm, slots, 1);
+              sp = ___INT(sp_obj);
+              if (sp > 0)
+                {
+                  slen = ___HD_WORDS(___WORD_LOAD_RELAXED(&___BODY0(slots)[-1]));
+                  nwords = ___CAST(___SIZE_TS, sp) * ___TC_MARK_FRAME_STRIDE;
+                  if (nwords > slen) nwords = slen;
+                  sb = ___BODY0_AS(slots, ___tVECTOR);
+                  for (i = 0; i < nwords; i++)
+                    if (___MEM_ALLOCATED(sb[i]))
+                      major_shade_obj_ex(vm, sb[i], 1);
+                }
             }
         }
       ___WORD_STORE_RELAXED(&tcf[___TC_SHADED_EPOCH_FIELD], ep_fix);

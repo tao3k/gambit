@@ -497,9 +497,12 @@
 ;; cross-fiber contamination. Refuses to recycle if `mc` or `barriers` is
 ;; non-empty (returns `#f`).
 (define (%tc-wipe-for-recycle! st)
-  (if (and (fx= (%st-win-sp st) 0) (null? (%st-mc-tail st)) (null? (%st-barriers st)))
+  (if (and (fx= (%st-win-sp st) 0)
+           (fx= (%st-mark-sp st) 0)
+           (null? (%st-mc-tail st))
+           (null? (%st-barriers st)))
       (begin
-        (%st-marks-set! st '())
+        (%st-mark-tail-set! st '())
         (%st-handlers-set! st '())
         (%tc-rewind-escape-set! st #f)
         (%tc-rewind-frame-set! st #f)
@@ -538,7 +541,8 @@
                            (%make-tc-state '() (car pctx) '() (cdr pctx)
                                            #f #f #f #f #f #f
                                            cur-eh cur-dw
-                                           (make-vector 144 #f) 0 (%tc-current-satb-epoch)))))
+                                           (make-vector 144 #f) 0 (%tc-current-satb-epoch)
+                                           (make-vector 48 #f) 0))))
               (macro-thread-control-state-set! (macro-current-thread) st)
               (thunk))))))
 

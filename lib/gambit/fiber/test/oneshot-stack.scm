@@ -562,3 +562,75 @@
    workers: p)
   (test-equal n-fibers (atomic-fxbox-ref ok))
   (test-equal 0 (atomic-fxbox-ref bad)))
+
+;; 14l. 12-core SMP cross-carrier migration of mature SRFI-226 shadow mark-slot
+;;      stacks (`mark-slots`, depth 19 > CAP=16, `win_sp == 0` and `win_sp > 0`)
+;;      with young mark values, channel parks, concurrent GC, and zero-zombie
+;;      `%wctx-tc-cache` recycling.
+(let* ((p (##current-vm-processor-count))
+       (n-fibers (fx* p 4))
+       (ok (make-atomic-fxbox 0))
+       (bad (make-atomic-fxbox 0))
+       (ch (make-fiber-channel 16)))
+  (run-fibers
+   (lambda ()
+     (with-nursery
+      (lambda (nu)
+        (let ((gc-stop (make-atomic-fxbox 0)))
+          (fiber-spawn
+           (lambda ()
+             (let lp ((k 0))
+               (if (and (fx< k 24) (fx= (atomic-fxbox-ref gc-stop) 0))
+                   (begin
+                     (##gc)
+                     (fiber-yield)
+                     (lp (fx+ k 1))))))
+           nu)
+          (let spawn-lp ((fid 0))
+            (if (fx< fid n-fibers)
+                (begin
+                  (fiber-spawn
+                   (lambda ()
+                     (let ((k-base (make-continuation-mark-key 'k-base))
+                           (k-mid  (make-continuation-mark-key 'k-mid)))
+                       ;; Warm & promote fiber %tc-state + mark-slots across yield/GC
+                       (with-continuation-mark k-base 0 (fiber-yield))
+                       (let round ((r 0))
+                         (if (fx< r 12)
+                             (let* ((expect (fx+ (fx* fid 131) r))
+                                    (young-v (vector 'mark-mig expect (list fid r)))
+                                    (got
+                                     (let dive ((d 0))
+                                       (if (fx= d 19)
+                                           (begin
+                                             ;; Park & migrate across carriers mid-mark-window!
+                                             (fiber-send! ch expect)
+                                             (let ((_ (fiber-recv! ch)))
+                                               (fiber-yield)
+                                               (let ((v0 (continuation-mark-set-first #f k-base #f))
+                                                     (v7 (continuation-mark-set-first #f k-mid #f)))
+                                                 (if (and (vector? v0) (vector? v7)
+                                                          (fx= (vector-ref v0 1) expect)
+                                                          (fx= (vector-ref v7 1) (fx+ expect 7)))
+                                                     (vector-ref v0 1)
+                                                     -1))))
+                                           (with-continuation-mark
+                                               (cond ((fx= d 0) k-base)
+                                                     ((fx= d 7) k-mid)
+                                                     (else (make-continuation-mark-key d)))
+                                               (if (fx= d 0) young-v (vector 'm (fx+ expect d)))
+                                             (dive (fx+ d 1)))))))
+                               (if (not (fx= got expect))
+                                   (atomic-fxbox+/fetch! bad 1))
+                               (round (fx+ r 1)))))
+                       ;; Verify zero-zombie mark-slots before %release-tc! recycling
+                       (let ((st (srfi/226#%tc-current)))
+                         (if (and (fx= (srfi/226#%tc-mark-sp st) 0)
+                                  (fx= (srfi/226#%tc-win-sp st) 0))
+                             (atomic-fxbox+/fetch! ok 1)
+                             (atomic-fxbox+/fetch! bad 1)))))
+                   nu)
+                  (spawn-lp (fx+ fid 1)))))))))
+   workers: p)
+  (test-equal n-fibers (atomic-fxbox-ref ok))
+  (test-equal 0 (atomic-fxbox-ref bad)))
