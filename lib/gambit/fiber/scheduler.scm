@@ -527,7 +527,7 @@
                                                   (%worker-dispatch ctx 0))
                                                 (begin
                                                   (if (and (%sched-timer sched)
-                                                           (or (not is-ecore) (not (%parker-tier0-waiters? parker))))
+                                                           (not (and is-ecore (fx> eff-pc 0) (or ior-armed? (%parker-tier0-waiters? parker)))))
                                                       (%timer-poll-all-due! sched))
                                                   (if (or (not ior-armed?) rt-idle?) (thread-yield!))
                                                   (let* ((ptier (if is-ecore 1 0)) (pwid (%wctx-wid ctx))
@@ -551,7 +551,7 @@
                                                            (%io-c-ensure-covered! (%ior-ptr-vec ior)))
                                                        (%bp-carrier-park! (%sched-blocking sched) sched) (%worker-dispatch ctx 0))
                                                       (else
-                                                       (let* ((ecore-defer? (and is-ecore (%parker-tier0-waiters? parker)))
+                                                       (let* ((ecore-defer? (and is-ecore (fx> eff-pc 0) (or ior-armed? (%parker-tier0-waiters? parker))))
                                                               (wait-us (if ecore-defer? 10000 (%timer-earliest-wait-us sched 2000))))
                                                          (if (fx= wait-us 0)
                                                              (begin (if (and (not (fx= (%parker-abort-wait! parker ptier pwid) 0)) ior)

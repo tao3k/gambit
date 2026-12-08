@@ -78,8 +78,7 @@ typedef struct {
   uint32_t overflow_waiters;
   char pad_ov[120];
   fiber_worker_park_t workers[FIBER_MAX_DIRECT_WORKERS];
-  int io_num_shards;
-  int io_wake_is_kqueue;
+  int io_num_shards, io_wake_is_kqueue, io_bulk_fds;
   uint32_t *io_sleeping_arr[FIBER_IO_MAX_SHARDS];
   int io_wake_fd_arr[FIBER_IO_MAX_SHARDS];
   int *io_armed_arr[FIBER_IO_MAX_SHARDS];
@@ -301,6 +300,9 @@ static inline int fiber_parker_io_armed(const fiber_os_parker_t *p) {
   int ns = __atomic_load_n(&p->io_num_shards, __ATOMIC_ACQUIRE);
   for (int i = 0; i < ns; i++) { if (p->io_armed_arr[i] && __atomic_load_n(p->io_armed_arr[i], __ATOMIC_RELAXED) > 0) return 1; }
   return 0;
+}
+static inline int fiber_parker_io_bulk(const fiber_os_parker_t *p) {
+  return (p != NULL && __atomic_load_n(&p->io_bulk_fds, __ATOMIC_ACQUIRE) > 0);
 }
 static inline void fiber_parker_wake_p_only_n_ptr(fiber_os_parker_t *p, int n) {
   if (p && n > 0) (void)fiber_bits_wake_io(&p->p_bits, p->workers, n, 0);

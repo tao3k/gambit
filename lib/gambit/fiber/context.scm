@@ -325,11 +325,22 @@
           "fiber_os_parker_t *___p = (fiber_os_parker_t *)(uintptr_t)(___CAST(___U64*, ___BODY_AS(___ARG1, ___tU64VECTOR)))[0];
            int ___wid = (int)___INT(___ARG3), ___nw = (int)___INT(___ARG4), ___pc = (int)___INT(___ARG5);
            int ___lim = (___nw < FIBER_MAX_DIRECT_WORKERS) ? ___nw : FIBER_MAX_DIRECT_WORKERS;
+           int ___eff_pc = (___nw < ___pc) ? ___nw : ___pc;
+           int ___io_live = fiber_parker_io_armed(___p);
+           uint64_t ___pmask = (___eff_pc >= 64) ? ~0ULL : ((1ULL << (unsigned int)___eff_pc) - 1ULL);
            ___SCMOBJ ___res = ___FAL;
            for (int ___k = 0; ___k < ___lim; ___k++) {
              int ___v = (___wid + ___k) % ___lim;
-             if (___wid >= ___pc && ___v < ___pc &&
-                 __atomic_load_n(&___p->workers[___v].inbox_count, __ATOMIC_RELAXED) < 2) continue;
+             int ___ic = __atomic_load_n(&___p->workers[___v].inbox_count, __ATOMIC_RELAXED);
+             if (___ic <= 0) continue;
+             if (___wid >= ___eff_pc && ___v < ___eff_pc) {
+               if (___io_live) {
+                 uint64_t ___pm = (uint64_t)(uint32_t)__atomic_load_n(&___p->p_bits, __ATOMIC_ACQUIRE);
+                 if ((___pm & ___pmask) != 0ULL) { (void)fiber_bits_wake_one(&___p->p_bits, ___p->workers); continue; }
+                 uint64_t ___dr = __atomic_load_n(&___p->io_driver_bits, __ATOMIC_ACQUIRE);
+                 if (___eff_pc - __builtin_popcountll((___pm | ___dr) & ___pmask) > 0) continue;
+               } else if (___ic < 2) continue;
+             }
              ___res = fiber_inbox_try_pop(___ps, ___ARG2, ___p, ___v);
              if (___res != ___FAL) break;
            }

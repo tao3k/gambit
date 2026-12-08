@@ -254,10 +254,12 @@ static inline ___WORD fiber_io_dispatch_batch_inline(___processor_state ___ps,
   int ___half_p = (___eff_pc > 1) ? ((___eff_pc + 1) >> 1) : 1;
   int ___has_bulk = 0;
   for (int ___wi = 0; ___wi < ___nev; ___wi++) { if ((___b[___wi + FIBER_IO_EVENT_BATCH] & 6) != 0) { ___has_bulk = 1; break; } }
-  int ___spread_p = ___has_bulk;
-  int ___target_p = (___has_bulk || ___nev >= 16) ? ___eff_pc : ___half_p;
-  int ___poller_route_all = (!___has_bulk && ___nev < 16 && ___wid >= ___half_p && ___eff_pc > ___half_p);
+  int ___is_bulk = (___has_bulk || (___pp != NULL && fiber_parker_io_bulk(___pp)));
   uint64_t ___c0_mask = (___half_p >= 64) ? ~0ULL : ((1ULL << (unsigned int)___half_p) - 1ULL);
+  int ___ecore_poller = (___wid >= ___eff_pc && ___eff_pc > 0);
+  int ___spread_p = ___is_bulk;
+  int ___target_p = (___is_bulk || ___nev >= 16) ? ___eff_pc : ___half_p;
+  int ___poller_route_all = ___ecore_poller || (!___is_bulk && ___nev < 16 && ___wid >= ___half_p && ___eff_pc > ___half_p);
   int ___active_p = ___eff_pc - __builtin_popcountll((___pm_all | ___io_drv) & ___pcore_mask);
   if (___active_p < 1) ___active_p = 1;
   uint64_t ___routed_mask = 0ULL;
@@ -400,12 +402,12 @@ static inline ___WORD fiber_io_dispatch_batch_inline(___processor_state ___ps,
       ___WORD_STORE_RELAXED(&___fk_f[3], ___TRU);
       if ((___cur_lifo != ___FAL || ___poller_route_all) && ___nw > 1 && ___pp != NULL && ___FIXNUMP(___fk_f[6])) {
         int ___own = (int)___INT(___fk_f[6]);
-        int ___lim_p = ___poller_route_all ? ___half_p : ___pc;
+        int ___c0_only = (!___ecore_poller && ___poller_route_all);
+        int ___lim_p = ___c0_only ? ___half_p : ___eff_pc;
         int ___own_ok = (___own >= 0 && ___own < ___lim_p && ___own < ___nw &&
                          ___own != ___wid && ___own < FIBER_MAX_DIRECT_WORKERS);
-        uint64_t ___pfree = ___poller_route_all ? (___pm_free & ___c0_mask) : ___pm_free;
-        int ___tgt = -1;
-        int ___waking_new = 0;
+        uint64_t ___pfree = ___c0_only ? (___pm_free & ___c0_mask) : ___pm_free;
+        int ___tgt = -1, ___waking_new = 0;
         if (___spread_p && ___active_p < ___target_p && ___pfree != 0ULL) {
           ___tgt = (___own_ok && (___pfree & (1ULL << (unsigned int)___own)) != 0ULL) ? ___own : __builtin_ctzll(___pfree);
           ___waking_new = 1;
@@ -418,6 +420,24 @@ static inline ___WORD fiber_io_dispatch_batch_inline(___processor_state ___ps,
         } else if (___own_ok && (___away_mask & (1ULL << (unsigned int)___own)) == 0ULL &&
                    __atomic_load_n(&___pp->workers[___own].inbox_count, __ATOMIC_RELAXED) < 2) {
           ___tgt = ___own;
+        } else if (___is_bulk || ___ecore_poller) {
+          int ___rlim = (___ecore_poller && ___target_p < ___eff_pc) ? ___target_p : ___eff_pc;
+          int ___best = -1, ___best_ic = ___ecore_poller ? FIBER_INBOX_SLOTS : 2;
+          for (int ___ci = 0; ___ci < ___rlim; ___ci++) {
+            int ___cand = (___wid + 1 + ___i + ___ci) % ___rlim;
+            if (___cand == ___wid || ___cand >= FIBER_MAX_DIRECT_WORKERS) continue;
+            if (!___ecore_poller && (___away_mask & (1ULL << (unsigned int)___cand)) != 0ULL) continue;
+            int ___ic = __atomic_load_n(&___pp->workers[___cand].inbox_count, __ATOMIC_RELAXED);
+            if (___ic < ___best_ic) { ___best_ic = ___ic; ___best = ___cand; if (___ic == 0) break; }
+          }
+          if (___best < 0 && ___ecore_poller && ___rlim < ___eff_pc) {
+            for (int ___ci = ___rlim; ___ci < ___eff_pc; ___ci++) {
+              int ___ic = __atomic_load_n(&___pp->workers[___ci].inbox_count, __ATOMIC_RELAXED);
+              if (___ic < ___best_ic) { ___best_ic = ___ic; ___best = ___ci; if (___ic == 0) break; }
+            }
+          }
+          ___tgt = ___best;
+          if (___tgt >= 0 && (___pm_free & (1ULL << (unsigned int)___tgt)) != 0ULL) ___waking_new = 1;
         } else if (___poller_route_all) {
           for (int ___ci = 0; ___ci < ___half_p; ___ci++) {
             if ((___away_mask & (1ULL << (unsigned int)___ci)) == 0ULL &&
@@ -819,9 +839,10 @@ static int fiber_io_sched_empty_harvest(___processor_state ___ps,
        fiber_os_parker_t *___ppd = (___sch_f[11] != ___FAL)
          ? (fiber_os_parker_t *)(uintptr_t)(___CAST(___U64*, ___BODY_AS(___sch_f[11], ___tU64VECTOR)))[0] : NULL;
        if (___surplus > 0 && ___ppd) fiber_parker_wake_sleepers_io(___ppd, ___surplus, 0);
+       int ___allow_e = (___has_bulk || (___ppd && fiber_parker_io_bulk(___ppd)));
        if (___direct_fk != ___FAL && ___ppd &&
-           ((uint32_t)__atomic_load_n(&___ppd->p_bits, __ATOMIC_ACQUIRE) != 0u || ___has_bulk)) {
-         fiber_io_ensure_all_shards_covered_ex(___r, ___has_bulk);
+           ((uint32_t)__atomic_load_n(&___ppd->p_bits, __ATOMIC_ACQUIRE) != 0u || ___allow_e)) {
+         fiber_io_ensure_all_shards_covered_ex(___r, ___allow_e);
        }
        if (___direct_fk != ___FAL) {
          int ___cd = (___INT(___ctx_f[2]) == 0 && ___sch_f[20] != ___FAL &&
