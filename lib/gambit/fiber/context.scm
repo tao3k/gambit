@@ -786,7 +786,8 @@ static inline int fiber_timer_republish_cas(fiber_os_parker_t *p,
 }
 
 static inline int fiber_tick_needs_sched(___WORD *ctx_f, ___WORD *sch_f,
-                                         ___WORD ticks, int check_batch) {
+                                         ___WORD ticks, int check_batch,
+                                         uint64_t io_empty_throttle_us) {
   if ((ticks & 15) == 15) {
     if (check_batch && ___INT(ctx_f[14]) > 0) return 1;
     if (___INT(ctx_f[2]) == 0 && sch_f[20] != ___FAL &&
@@ -805,14 +806,19 @@ static inline int fiber_tick_needs_sched(___WORD *ctx_f, ___WORD *sch_f,
       if (!pp) return 1;
       int ns = __atomic_load_n(&pp->io_num_shards, __ATOMIC_ACQUIRE);
       for (int si = 0; si < ns; si++) {
-        int *ap = pp->io_armed_arr[si];
+        int32_t *wp = pp->io_waiters_arr[si];
         uint32_t *dp = pp->io_driver_locked_arr[si];
         uint32_t *np = pp->io_nowait_arr[si];
-        if (ap && dp && np &&
-            __atomic_load_n(ap, __ATOMIC_RELAXED) > 0 &&
+        uint64_t *ep = pp->io_last_empty_arr[si];
+        if (wp && dp && np &&
+            __atomic_load_n(wp, __ATOMIC_RELAXED) > 0 &&
             __atomic_load_n(dp, __ATOMIC_RELAXED) == 0u &&
             __atomic_load_n(np, __ATOMIC_RELAXED) == 0u) {
-          return 1;
+          if (io_empty_throttle_us == 0ULL) return 1;
+          uint64_t last_e = ep ? __atomic_load_n(ep, __ATOMIC_RELAXED) : 0ULL;
+          if (last_e == 0ULL) return 1;
+          uint64_t now_u = fiber_monotonic_us();
+          if (now_u >= last_e && (now_u - last_e) >= io_empty_throttle_us) return 1;
         }
       }
     }

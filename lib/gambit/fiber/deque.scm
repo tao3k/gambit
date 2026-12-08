@@ -14,11 +14,159 @@
 
 (macro-if-c-compiled
  (c-declare "
+/* Inline carrier %tc-state mount/unmount with generational suspend-dirtying
+ * and Yuasa SATB mount-boundary eager shading. */
+static inline void fiber_set_tc_inline(___processor_state ___ps, ___SCMOBJ ___val) {
+  ___SCMOBJ ___temp;
+  (void)___temp;
+  ___SCMOBJ ___thr = ___CURRENTTHREAD;
+  ___SCMOBJ ___old = ___THREAD_CONTROL_STATE_FIELD(___thr);
+  if (___old != ___val) {
+    if (___old != ___FAL) ___TC_SUSPEND_DIRTY(___ps, ___old);
+    ___GC_WRITE_BARRIER(___ps, ___thr, &___THREAD_CONTROL_STATE_FIELD(___thr), ___val);
+    ___WORD_STORE_RELAXED(&___THREAD_CONTROL_STATE_FIELD(___thr), ___val);
+    if (___val != ___FAL) ___TC_MOUNT_BARRIER(___ps, ___val);
+  }
+}
+
+/* Detach the current carrier's %tc-state BEFORE publishing a continuation handle
+ * so exclusive single-carrier ownership holds across concurrent steals/wakeups. */
+static inline ___SCMOBJ fiber_detach_tc_inline(___processor_state ___ps) {
+  ___SCMOBJ ___temp;
+  (void)___temp;
+  ___SCMOBJ ___thr = ___CURRENTTHREAD;
+  ___SCMOBJ ___old = ___THREAD_CONTROL_STATE_FIELD(___thr);
+  if (___old != ___FAL) {
+    ___TC_SUSPEND_DIRTY(___ps, ___old);
+    if (___EXPECT_FALSE(___ps->mem.satb_active_ != 0)) {
+      ___GC_WRITE_BARRIER(___ps, ___thr, &___THREAD_CONTROL_STATE_FIELD(___thr), ___FAL);
+    }
+    ___WORD_STORE_RELAXED(&___THREAD_CONTROL_STATE_FIELD(___thr), ___FAL);
+  }
+  return ___old;
+}
+
+/* Recycle a claimed %fiber-k (clearing raw_k, tc, val for zero zombie retention)
+ * and attempt direct oneshot continuation return, mounting next_tc only after
+ * oneshot return succeeds. */
+#define FIBER_FK_RECYCLE_AND_TRY_ONESHOT_RETURN(ps, ctx_obj, ctx_f, fk_obj, fk_body) \
+  do { \
+    ___SCMOBJ ___ffk_nk = (fk_body)[1], ___ffk_ntc = (fk_body)[2], ___ffk_nval = (fk_body)[3], ___ffk_phead = (ctx_f)[10]; \
+    ___WORD ___ffk_plen = ___INT((ctx_f)[11]); \
+    int ___ffk_satb = ((ps)->mem.satb_active_ != 0); \
+    int ___ffk_recycled = (___ffk_plen < 64 && FIBER_FK_PTR_IN_NURSERY((ps), (fk_body))); \
+    if (___EXPECT_FALSE(___ffk_satb)) { \
+      ___GC_WRITE_BARRIER((ps), (fk_obj), &(fk_body)[1], ___FAL); \
+      if (___ffk_ntc != ___FAL) ___GC_WRITE_BARRIER((ps), (fk_obj), &(fk_body)[2], ___FAL); \
+      ___GC_WRITE_BARRIER((ps), (fk_obj), &(fk_body)[3], ___FAL); \
+    } \
+    ___WORD_STORE_RELAXED(&(fk_body)[1], ___FAL); \
+    ___WORD_STORE_RELAXED(&(fk_body)[2], ___FAL); \
+    ___WORD_STORE_RELAXED(&(fk_body)[3], ___FAL); \
+    if (___ffk_recycled) { \
+      if (___ffk_phead != ___FAL) { \
+        ___WORD *___ffk_phf = ___BODY_AS(___ffk_phead, ___tSTRUCTURE); \
+        if (!FIBER_FK_PTR_IN_NURSERY((ps), ___ffk_phf)) { \
+          ___ffk_phead = ___FAL; \
+          ___ffk_plen = 0; \
+        } \
+      } \
+      if (___EXPECT_FALSE(___ffk_satb)) { \
+        ___GC_WRITE_BARRIER((ps), (fk_obj), &(fk_body)[4], ___ffk_phead); \
+      } \
+      ___WORD_STORE_RELAXED(&(fk_body)[4], ___ffk_phead); \
+      ___GC_WRITE_BARRIER((ps), (ctx_obj), &(ctx_f)[10], (fk_obj)); \
+      ___WORD_STORE_RELAXED(&(ctx_f)[10], (fk_obj)); \
+      (ctx_f)[11] = ___FIX(___ffk_plen + 1); \
+    } \
+    { \
+      ___WORD ___ffk_ra; \
+      ___WORD *___ffk_new_fp; \
+      if (___EXT(___try_return_oneshot_fiber_cont)((ps), ___ffk_nk, &___ffk_ra, &___ffk_new_fp)) { \
+        if (___ffk_ntc != ___FAL) fiber_set_tc_inline((ps), ___ffk_ntc); \
+        ___SET_FP(___ffk_new_fp) \
+        ___SET_R1(___ffk_nval) \
+        FIBER_ZERO_EXTRA_GVM_REGS() \
+        ___JUMPEXTPRM(___NOTHING, ___ffk_ra) \
+      } \
+    } \
+    if (___ffk_recycled) { \
+      ___GC_WRITE_BARRIER((ps), (ctx_obj), &(ctx_f)[10], ___ffk_phead); \
+      ___WORD_STORE_RELAXED(&(ctx_f)[10], ___ffk_phead); \
+      (ctx_f)[11] = ___FIX(___ffk_plen); \
+    } \
+    ___GC_WRITE_BARRIER((ps), (fk_obj), &(fk_body)[1], ___ffk_nk); \
+    ___WORD_STORE_RELAXED(&(fk_body)[1], ___ffk_nk); \
+    if (___EXPECT_FALSE(___ffk_satb) || ___MEM_ALLOCATED(___ffk_ntc)) { \
+      ___GC_WRITE_BARRIER((ps), (fk_obj), &(fk_body)[2], ___ffk_ntc); \
+    } \
+    ___WORD_STORE_RELAXED(&(fk_body)[2], ___ffk_ntc); \
+    if (___EXPECT_FALSE(___ffk_satb) || ___MEM_ALLOCATED(___ffk_nval)) { \
+      ___GC_WRITE_BARRIER((ps), (fk_obj), &(fk_body)[3], ___ffk_nval); \
+    } \
+    ___WORD_STORE_RELAXED(&(fk_body)[3], ___ffk_nval); \
+    if (___EXPECT_FALSE(___ffk_satb)) { \
+      ___GC_WRITE_BARRIER((ps), (fk_obj), &(fk_body)[4], ___FAL); \
+    } \
+    ___WORD_STORE_RELAXED(&(fk_body)[4], ___FAL); \
+  } while (0)
+
+/* Fused single-barrier freelist head swap for lock-free park-and-switch with
+ * tc-aware direct oneshot return. */
+#define FIBER_FK_SWAP_POOL_AND_TRY_ONESHOT_RETURN(ps, ctx_obj, ctx_f, fk_obj, fk_body, pool_nxt, rem_len) \
+  do { \
+    ___SCMOBJ ___ffk_nk = (fk_body)[1], ___ffk_ntc = (fk_body)[2], ___ffk_nval = (fk_body)[3], ___ffk_phead = (pool_nxt); \
+    ___WORD ___ffk_plen = (rem_len); \
+    int ___ffk_satb = ((ps)->mem.satb_active_ != 0); \
+    int ___ffk_recycled = (___ffk_plen < 64 && FIBER_FK_PTR_IN_NURSERY((ps), (fk_body))); \
+    if (___EXPECT_FALSE(___ffk_satb)) { \
+      ___GC_WRITE_BARRIER((ps), (fk_obj), &(fk_body)[1], ___FAL); \
+      if (___ffk_ntc != ___FAL) ___GC_WRITE_BARRIER((ps), (fk_obj), &(fk_body)[2], ___FAL); \
+      ___GC_WRITE_BARRIER((ps), (fk_obj), &(fk_body)[3], ___FAL); \
+    } \
+    ___WORD_STORE_RELAXED(&(fk_body)[1], ___FAL); ___WORD_STORE_RELAXED(&(fk_body)[2], ___FAL); ___WORD_STORE_RELAXED(&(fk_body)[3], ___FAL); \
+    if (___ffk_recycled) { \
+      if (___ffk_phead != ___FAL && !FIBER_FK_PTR_IN_NURSERY((ps), ___BODY_AS(___ffk_phead, ___tSTRUCTURE))) { \
+        ___ffk_phead = ___FAL; ___ffk_plen = 0; \
+      } \
+      if (___EXPECT_FALSE(___ffk_satb)) ___GC_WRITE_BARRIER((ps), (fk_obj), &(fk_body)[4], ___ffk_phead); \
+      ___WORD_STORE_RELAXED(&(fk_body)[4], ___ffk_phead); \
+      ___GC_WRITE_BARRIER((ps), (ctx_obj), &(ctx_f)[10], (fk_obj)); \
+      ___WORD_STORE_RELAXED(&(ctx_f)[10], (fk_obj)); \
+      (ctx_f)[11] = ___FIX(___ffk_plen + 1); \
+    } else { \
+      ___GC_WRITE_BARRIER((ps), (ctx_obj), &(ctx_f)[10], ___ffk_phead); \
+      ___WORD_STORE_RELAXED(&(ctx_f)[10], ___ffk_phead); \
+      (ctx_f)[11] = ___FIX(___ffk_plen); \
+    } \
+    { ___WORD ___ffk_ra; ___WORD *___ffk_new_fp; \
+      if (___EXT(___try_return_oneshot_fiber_cont)((ps), ___ffk_nk, &___ffk_ra, &___ffk_new_fp)) { \
+        if (___ffk_ntc != ___FAL) fiber_set_tc_inline((ps), ___ffk_ntc); \
+        ___SET_FP(___ffk_new_fp) ___SET_R1(___ffk_nval) FIBER_ZERO_EXTRA_GVM_REGS() ___JUMPEXTPRM(___NOTHING, ___ffk_ra) \
+      } \
+    } \
+    if (___ffk_recycled) { \
+      ___GC_WRITE_BARRIER((ps), (ctx_obj), &(ctx_f)[10], ___ffk_phead); \
+      ___WORD_STORE_RELAXED(&(ctx_f)[10], ___ffk_phead); \
+      (ctx_f)[11] = ___FIX(___ffk_plen); \
+    } \
+    ___GC_WRITE_BARRIER((ps), (fk_obj), &(fk_body)[1], ___ffk_nk); \
+    ___WORD_STORE_RELAXED(&(fk_body)[1], ___ffk_nk); \
+    if (___EXPECT_FALSE(___ffk_satb) || ___MEM_ALLOCATED(___ffk_ntc)) \
+      ___GC_WRITE_BARRIER((ps), (fk_obj), &(fk_body)[2], ___ffk_ntc); \
+    ___WORD_STORE_RELAXED(&(fk_body)[2], ___ffk_ntc); \
+    if (___EXPECT_FALSE(___ffk_satb) || ___MEM_ALLOCATED(___ffk_nval)) \
+      ___GC_WRITE_BARRIER((ps), (fk_obj), &(fk_body)[3], ___ffk_nval); \
+    ___WORD_STORE_RELAXED(&(fk_body)[3], ___ffk_nval); \
+    if (___EXPECT_FALSE(___ffk_satb)) ___GC_WRITE_BARRIER((ps), (fk_obj), &(fk_body)[4], ___FAL); \
+    ___WORD_STORE_RELAXED(&(fk_body)[4], ___FAL); \
+  } while (0)
+
 /* Dual-regime elastic demand-driven I/O wakeup:
  * - Bulk write-backpressured streams (io_bulk_fds > 0): widen across all eff_pc P-cores.
- * - Small-message RPC: keep low/medium backlog (< 8) inside Cluster-0 (half_p P-cores),
- *   widen to Cluster-1 on backlog >= 8, and only wake E-cores on active_p == 0
- *   (deadlock fallback) while I/O is actively armed. */
+ * - Small-message RPC: keep low/medium backlog inside Cluster-0 (half_p P-cores) while
+ *   Cluster-0 has spare capacity; widen immediately to Cluster-1 once Cluster-0 is 100%
+ *   saturated (c0_sat && backlog >= 2) or on backlog >= 8; wake E-cores only on active_p == 0. */
 static inline void fiber_io_wake_sleeper_elastic(fiber_os_parker_t *pp,
                                                  ___VOLATILE ___WORD *srch_p,
                                                  int pc, int nw,
@@ -29,8 +177,10 @@ static inline void fiber_io_wake_sleeper_elastic(fiber_os_parker_t *pp,
   uint64_t pm = (uint64_t)(uint32_t)__atomic_load_n(&pp->p_bits, __ATOMIC_RELAXED);
   uint64_t io_drv = __atomic_load_n(&pp->io_driver_bits, __ATOMIC_RELAXED);
   uint64_t pmask = (eff_pc >= 64) ? ~0ULL : ((1ULL << (unsigned int)eff_pc) - 1ULL);
+  uint64_t c0mask = (half_p >= 64) ? ~0ULL : ((1ULL << (unsigned int)half_p) - 1ULL);
   int active_p = eff_pc - __builtin_popcountll((pm | io_drv) & pmask);
-  int widen_c1 = fiber_parker_io_bulk(pp) || (backlog >= 8);
+  int c0_no_idle = ((pm & c0mask) == 0ULL);
+  int widen_c1 = fiber_parker_io_bulk(pp) || (backlog >= 8) || (c0_no_idle && backlog >= 2);
   if (!widen_c1 && active_p >= half_p) return;
   if (___INT(___atomic_word_load(srch_p, 4)) == 0) {
     if (!fiber_bits_wake_one(&pp->p_bits, pp->workers)) {
@@ -55,10 +205,13 @@ static inline void fiber_io_spawn_wake_elastic(fiber_os_parker_t *pp,
     uint64_t pm = (uint64_t)(uint32_t)__atomic_load_n(&pp->p_bits, __ATOMIC_RELAXED);
     uint64_t io_drv = __atomic_load_n(&pp->io_driver_bits, __ATOMIC_RELAXED);
     uint64_t pmask = (eff_pc >= 64) ? ~0ULL : ((1ULL << (unsigned int)eff_pc) - 1ULL);
-    int active_p = eff_pc - __builtin_popcountll((pm | io_drv) & pmask);
-    int need = half_p - active_p;
-    if (need <= 0) return;
-    if (want > need) want = need;
+    uint64_t c0mask = (half_p >= 64) ? ~0ULL : ((1ULL << (unsigned int)half_p) - 1ULL);
+    if (!((pm & c0mask) == 0ULL && qlen >= 4)) {
+      int active_p = eff_pc - __builtin_popcountll((pm | io_drv) & pmask);
+      int need = half_p - active_p;
+      if (need <= 0) return;
+      if (want > need) want = need;
+    }
   }
   fiber_parker_wake_p_only_n_ptr(pp, want);
 }
@@ -86,8 +239,8 @@ static inline int fiber_io_steal_skip(fiber_os_parker_t *p, int wid,
     int act_p = eff_pc - __builtin_popcountll((pm | dr) & pmask);
     return (act_p > 0) ? 1 : 0;
   }
-  if (fiber_parker_io_bulk(p) || avail >= 6) return 0;
   uint64_t c0mask = (half_p >= 64) ? ~0ULL : ((1ULL << (unsigned int)half_p) - 1ULL);
+  if (fiber_parker_io_bulk(p) || avail >= 6 || ((pm & c0mask) == 0ULL && avail >= 2)) return 0;
   if ((pm & c0mask) != 0ULL) {
     if (avail > 0) (void)fiber_bits_wake_one(&p->p_bits, p->workers);
     return 1;

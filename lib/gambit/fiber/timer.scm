@@ -698,7 +698,7 @@
      ___WORD ___ticks0 = ___INT(___ctx_f[8]);
      ___WORD *___sch0 = ___BODY_AS(___ctx_f[1], ___tSTRUCTURE);
      if (___sch0[11] == ___FAL || ___sch0[16] != ___FAL ||
-         fiber_tick_needs_sched(___ctx_f, ___sch0, ___ticks0, 1)) {
+         fiber_tick_needs_sched(___ctx_f, ___sch0, ___ticks0, 1, 0ULL)) {
        ___RESULT = ___FIX(5);
        break;
      }
@@ -723,14 +723,13 @@
      int ___can_lifo0 = 0;
      if (___lifo0 != ___FAL && ___STRUCTUREP(___lifo0) && (___str0 < 8 || (___t0 <= ___h0 && !___has_ib0))) {
        ___WORD *___lf0 = ___BODY_AS(___lifo0, ___tSTRUCTURE);
-       if (___lf0[0] == ___fk_type0 && ___lf0[2] == ___FAL) ___can_lifo0 = 1;
+       if (___lf0[0] == ___fk_type0) ___can_lifo0 = 1;
      }
      int ___can_ib0 = (!___can_lifo0 && ___has_ib0);
      int ___can_dq0 = 0;
      if (!___can_lifo0 && !___can_ib0 && ___h0 < ___t0) {
        ___SCMOBJ ___peek0 = ___gc_atomic_slot_load(___BODY_AS(___dq0[1], ___tVECTOR) + (___h0 & 4095), 1);
-       if (___STRUCTUREP(___peek0) && ___BODY_AS(___peek0, ___tSTRUCTURE)[0] == ___fk_type0 &&
-           ___BODY_AS(___peek0, ___tSTRUCTURE)[2] == ___FAL) ___can_dq0 = 1;
+       if (___STRUCTUREP(___peek0) && ___BODY_AS(___peek0, ___tSTRUCTURE)[0] == ___fk_type0) ___can_dq0 = 1;
      }
      if (!___can_lifo0 && !___can_ib0 && !___can_dq0) { ___RESULT = ___FIX(5); break; }
      ___SCMOBJ ___node = ___ARG4;
@@ -752,8 +751,7 @@
        if (___can_ib0) {
          ___SCMOBJ ___ib_fk = fiber_inbox_try_pop(___ps, ___sch0[31], ___pp0, ___wid0);
          if (___ib_fk != ___FAL) {
-           if (___STRUCTUREP(___ib_fk) && ___BODY_AS(___ib_fk, ___tSTRUCTURE)[0] == ___fk_type0 &&
-               ___BODY_AS(___ib_fk, ___tSTRUCTURE)[2] == ___FAL) {
+           if (___STRUCTUREP(___ib_fk) && ___BODY_AS(___ib_fk, ___tSTRUCTURE)[0] == ___fk_type0) {
              ___next_fk = ___ib_fk;
            } else {
              /* Put non-oneshot inbox task into lifo (if empty) or picked-n, bail before publish */
@@ -785,7 +783,7 @@
            ___SCMOBJ ___item = ___gc_atomic_slot_load(___s, 1);
            if (!___STRUCTUREP(___item)) break;
            ___WORD *___if = ___BODY_AS(___item, ___tSTRUCTURE);
-           if (___if[0] != ___fk_type0 || ___if[2] != ___FAL) break;
+           if (___if[0] != ___fk_type0) break;
            if (___atomic_word_cas(___dh0, ___FIX(___ch), ___FIX(___ch + 1), 3) == ___FIX(___ch)) {
              if (___EXPECT_FALSE(___satb)) {
                ___GC_WRITE_BARRIER(___ps, ___buf, ___s, ___FAL); ___GC_WRITE_BARRIER(___ps, ___nbuf, ___ns, ___FAL);
@@ -832,14 +830,17 @@
      }
      ___SCMOBJ ___saved_pnxt = ___fk_head_f[4];
      ___WORD ___saved_plen = ___INT(___ctx_f[11]);
+     ___SCMOBJ ___cur_tc = fiber_detach_tc_inline(___ps);
      if (___EXPECT_FALSE(___satb)) {
        ___GC_WRITE_BARRIER(___ps, ___fk, &___fk_head_f[1], ___ARG2);
-       ___GC_WRITE_BARRIER(___ps, ___fk, &___fk_head_f[2], ___FAL);
+       ___GC_WRITE_BARRIER(___ps, ___fk, &___fk_head_f[2], ___cur_tc);
        ___GC_WRITE_BARRIER(___ps, ___fk, &___fk_head_f[3], ___VOID);
        ___GC_WRITE_BARRIER(___ps, ___fk, &___fk_head_f[4], ___FAL);
+     } else if (___MEM_ALLOCATED(___cur_tc)) {
+       ___GC_WRITE_BARRIER(___ps, ___fk, &___fk_head_f[2], ___cur_tc);
      }
      ___WORD_STORE_RELAXED(&___fk_head_f[1], ___ARG2);
-     ___WORD_STORE_RELAXED(&___fk_head_f[2], ___FAL);
+     ___WORD_STORE_RELAXED(&___fk_head_f[2], ___cur_tc);
      ___WORD_STORE_RELAXED(&___fk_head_f[3], ___VOID);
      ___WORD_STORE_RELAXED(&___fk_head_f[4], ___FAL);
      ___fk_head_f[6] = ___ctx_f[2];
@@ -972,8 +973,7 @@
              (begin (fiber-yield) #!void)
              (let* ((dl-us (fx+ (%timer-now-us) rem-us))
                     (tw (%sched-ensure-timer-shard! sched (%wctx-wid ctx))))
-               (if (and (not (%get-tc))
-                        (not (%tw-thread tw)))
+               (if (not (%tw-thread tw))
                    (begin
                      (if (not (%wctx-fk-pool ctx))
                          (%free-fk! ctx (%make-fiber-k #f #f #f #f sched -1)))

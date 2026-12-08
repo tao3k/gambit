@@ -305,7 +305,7 @@
          /* Never publish raw-k to deque while still on raw-k's stack unless
           * an inline zero-hop %fiber-k switch is eligible with stack headroom. */
          ___WORD *___sch0 = ___BODY_AS(___ctx_f[1], ___tSTRUCTURE);
-         if (fiber_tick_needs_sched(___ctx_f, ___sch0, ___ticks, 1)) {
+         if (fiber_tick_needs_sched(___ctx_f, ___sch0, ___ticks, 1, 10ULL)) {
            ___RESULT = ___FIX(2);
            break;
          }
@@ -322,7 +322,7 @@
              break;
            }
            ___WORD *___lf0 = ___BODY_AS(___lifo0, ___tSTRUCTURE);
-           if (___lf0[0] != ___fk_type || ___lf0[2] != ___FAL) {
+           if (___lf0[0] != ___fk_type) {
              ___RESULT = ___FIX(2);
              break;
            }
@@ -368,7 +368,7 @@
              break;
            }
            ___WORD *___pf0 = ___BODY_AS(___peek, ___tSTRUCTURE);
-           if (___pf0[0] != ___fk_type || ___pf0[2] != ___FAL) {
+           if (___pf0[0] != ___fk_type) {
              ___RESULT = ___FIX(2);
              break;
            }
@@ -377,14 +377,17 @@
          ___SCMOBJ ___pool_nxt = ___fk_f[4];
          ___WORD ___saved_plen = ___INT(___ctx_f[11]);
          int ___satb = (___ps->mem.satb_active_ != 0);
+         ___SCMOBJ ___cur_tc = fiber_detach_tc_inline(___ps);
          if (___EXPECT_FALSE(___satb)) {
            ___GC_WRITE_BARRIER(___ps, ___fk, &___fk_f[1], ___ARG2);
-           ___GC_WRITE_BARRIER(___ps, ___fk, &___fk_f[2], ___FAL);
+           ___GC_WRITE_BARRIER(___ps, ___fk, &___fk_f[2], ___cur_tc);
            ___GC_WRITE_BARRIER(___ps, ___fk, &___fk_f[3], ___VOID);
            ___GC_WRITE_BARRIER(___ps, ___fk, &___fk_f[4], ___FAL);
+         } else if (___MEM_ALLOCATED(___cur_tc)) {
+           ___GC_WRITE_BARRIER(___ps, ___fk, &___fk_f[2], ___cur_tc);
          }
          ___WORD_STORE_RELAXED(&___fk_f[1], ___ARG2);
-         ___WORD_STORE_RELAXED(&___fk_f[2], ___FAL);
+         ___WORD_STORE_RELAXED(&___fk_f[2], ___cur_tc);
          ___WORD_STORE_RELAXED(&___fk_f[3], ___VOID);
          ___WORD_STORE_RELAXED(&___fk_f[4], ___FAL);
          ___fk_f[6] = ___ctx_f[2];
@@ -488,7 +491,7 @@
            int ___pool_committed = 0;
            if (___STRUCTUREP(___next_task)) {
              ___WORD *___nf = ___BODY_AS(___next_task, ___tSTRUCTURE);
-             if (___nf[0] == ___fk_type && ___nf[2] == ___FAL) {
+             if (___nf[0] == ___fk_type) {
                ___pool_committed = 1;
                FIBER_FK_SWAP_POOL_AND_TRY_ONESHOT_RETURN(___ps, ___ARG1, ___ctx_f, ___next_task, ___nf, ___pool_nxt, ___saved_plen - 1);
              }
@@ -507,9 +510,11 @@
    2))
 
 (define (%yield-slow! ctx raw-k tc)
-  (let ((fk (%alloc-fk! ctx raw-k tc #!void)))
-    (%sched-push-dq! ctx fk)
-    (%sched-switch-next! ctx)))
+  (let ((cur-tc (or tc (%get-tc))))
+    (if (and (not tc) cur-tc) (%set-tc! #f))
+    (let ((fk (%alloc-fk! ctx raw-k cur-tc #!void)))
+      (%sched-push-dq! ctx fk)
+      (%sched-switch-next! ctx))))
 
 ;; Direct linear one-shot fiber continuation return with zero-copy in-place
 ;; rewind or full-span reclamation. Falls back to ##continuation-return-no-winding
@@ -557,13 +562,7 @@
 
 ;; Zero-closure multi-arg continuation receiver for fiber-yield.
 (define (%yield-cont! raw-k)
-  (let ((ctx (%carrier-wctx))
-        (tc (%get-tc)))
-    (if tc
-        (begin
-          (%set-tc! #f)
-          (##continuation-graft-no-winding (%wctx-sched-k ctx) %yield-slow! ctx raw-k tc))
-        (%yield-fast-dispatch! ctx raw-k))))
+  (%yield-fast-dispatch! (%carrier-wctx) raw-k))
 
 (define (fiber-yield)
   (let ((ctx (%carrier-wctx)))
@@ -573,7 +572,7 @@
              (##c-code
               "___WORD *___ctx_f = ___BODY_AS(___ARG1, ___tSTRUCTURE);
                ___SCMOBJ ___out = ___FAL;
-               if (___ARG2 == ___FAL && ___ctx_f[6] == ___FAL) {
+               if (___ctx_f[6] == ___FAL) {
                  ___WORD *___dq_f = ___BODY_AS(___ctx_f[3], ___tSTRUCTURE);
                  ___WORD ___h = ___INT(___atomic_word_load(___CAST(___VOLATILE ___WORD*, ___BODY_AS(___dq_f[2], ___tVECTOR)), 1));
                  ___WORD ___t = ___INT(___atomic_word_load(___CAST(___VOLATILE ___WORD*, ___BODY_AS(___dq_f[3], ___tVECTOR)), 0));
@@ -585,7 +584,7 @@
                      ? (fiber_os_parker_t *)(uintptr_t)(___CAST(___U64*, ___BODY_AS(___sch_f[11], ___tU64VECTOR)))[0] : NULL;
                    int ___has_ib = (___pp && ___wid < FIBER_MAX_DIRECT_WORKERS &&
                                     __atomic_load_n(&___pp->workers[___wid].inbox_count, __ATOMIC_ACQUIRE) > 0);
-                   if (!___has_ib && !fiber_tick_needs_sched(___ctx_f, ___sch_f, ___ticks, 1)) {
+                   if (!___has_ib && !fiber_tick_needs_sched(___ctx_f, ___sch_f, ___ticks, 1, 10ULL)) {
                      ___ctx_f[8] = ___FIX(___ticks + 1);
 #if defined(__aarch64__)
                      for (int ___p = 0; ___p < 4; ___p++) __asm__ __volatile__(\"yield\");
@@ -597,7 +596,7 @@
                  }
                }
                ___RESULT = ___out;"
-              ctx (%get-tc))
+              ctx)
              #f)
             #!void
             (##continuation-capture %yield-cont!)))))

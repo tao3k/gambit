@@ -309,7 +309,7 @@
              if (___STRUCTUREP(___next_task)) {
                ___WORD *___nf = ___BODY_AS(___next_task, ___tSTRUCTURE);
                ___SCMOBJ ___fk_type = ___BODY_AS(___ARG3, ___tSTRUCTURE)[0];
-               if (___nf[0] == ___fk_type && ___nf[2] == ___FAL) {
+               if (___nf[0] == ___fk_type) {
                  FIBER_FK_RECYCLE_AND_TRY_ONESHOT_RETURN(___ps, ___ARG1, ___ctx_f, ___next_task, ___nf);
                }
              }

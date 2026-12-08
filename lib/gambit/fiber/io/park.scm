@@ -401,14 +401,13 @@
      int ___can_lifo0 = 0;
      if (___lifo0 != ___FAL && ___STRUCTUREP(___lifo0) && (___str0 < 8 || (___t0 <= ___h0 && !___has_ib0))) {
        ___WORD *___lf0 = ___BODY_AS(___lifo0, ___tSTRUCTURE);
-       if (___lf0[0] == ___fk_type0 && ___lf0[2] == ___FAL) ___can_lifo0 = 1;
+       if (___lf0[0] == ___fk_type0) ___can_lifo0 = 1;
      }
      int ___can_ib0 = (!___can_lifo0 && ___has_ib0);
      int ___can_dq0 = 0;
      if (!___can_lifo0 && !___can_ib0 && ___h0 < ___t0) {
        ___SCMOBJ ___peek0 = ___gc_atomic_slot_load(___BODY_AS(___dq0[1], ___tVECTOR) + (___h0 & 4095), 1);
-       if (___STRUCTUREP(___peek0) && ___BODY_AS(___peek0, ___tSTRUCTURE)[0] == ___fk_type0 &&
-           ___BODY_AS(___peek0, ___tSTRUCTURE)[2] == ___FAL) ___can_dq0 = 1;
+       if (___STRUCTUREP(___peek0) && ___BODY_AS(___peek0, ___tSTRUCTURE)[0] == ___fk_type0) ___can_dq0 = 1;
      }
      if (!___can_lifo0 && !___can_ib0 && !___can_dq0) { ___RESULT = ___FIX(5); break; }
      {
@@ -437,8 +436,7 @@
              ___SCMOBJ ___ib_fk = fiber_inbox_try_pop(___ps, ___sch0[31], ___pp0, ___wid0);
              if (___ib_fk != ___FAL) {
                ___next_fk = ___ib_fk;
-               if (!___STRUCTUREP(___ib_fk) || ___BODY_AS(___ib_fk, ___tSTRUCTURE)[0] != ___fk_type0 ||
-                   ___BODY_AS(___ib_fk, ___tSTRUCTURE)[2] != ___FAL) ___ib_slow = 1;
+               if (!___STRUCTUREP(___ib_fk) || ___BODY_AS(___ib_fk, ___tSTRUCTURE)[0] != ___fk_type0) ___ib_slow = 1;
              }
            }
            if (___next_fk == ___FAL && ___h0 < ___t0) {
@@ -451,7 +449,7 @@
                ___SCMOBJ ___item = ___gc_atomic_slot_load(___s, 1);
                if (!___STRUCTUREP(___item)) break;
                ___WORD *___if = ___BODY_AS(___item, ___tSTRUCTURE);
-               if (___if[0] != ___fk_type0 || ___if[2] != ___FAL) break;
+               if (___if[0] != ___fk_type0) break;
                if (___atomic_word_cas(___dh0, ___FIX(___ch), ___FIX(___ch + 1), 3) == ___FIX(___ch)) {
                  if (___EXPECT_FALSE(___ps->mem.satb_active_ != 0)) {
                    ___GC_WRITE_BARRIER(___ps, ___buf, ___s, ___FAL); ___GC_WRITE_BARRIER(___ps, ___nbuf, ___ns, ___FAL);
@@ -568,7 +566,7 @@
              }
              if (___hr == 10 && ___STRUCTUREP(___nxt)) {
                ___WORD *___nf = ___BODY_AS(___nxt, ___tSTRUCTURE);
-               if (___nf[0] == ___fk_type && ___nf[2] == ___FAL) {
+               if (___nf[0] == ___fk_type) {
                  ___ctx_f[8] = ___FIX(___INT(___ctx_f[8]) + 1);
                  ___ctx_f[7] = ___FIX(0);
                  FIBER_FK_SWAP_POOL_AND_TRY_ONESHOT_RETURN(___ps, ___ARG1, ___ctx_f, ___nxt, ___nf, ___saved_pnxt, ___saved_plen - 1);
@@ -663,9 +661,7 @@
     (%wctx-picked-n-set! ctx #f)
     (let ((fd-dir (if (fixnum? packed) (fxarithmetic-shift-right packed 30) (vector-ref packed 0)))
           (seen-gen (if (fixnum? packed) (fxand packed #x3fffffff) (vector-ref packed 1))))
-      (let ((rc (if (not (%get-tc))
-                    (%io-park-edge-c-sched! ctx ior raw-k fd-dir seen-gen closed-atom)
-                    3)))
+      (let ((rc (%io-park-edge-c-sched! ctx ior raw-k fd-dir seen-gen closed-atom)))
         (cond
           ((or (fx= rc 1) (fx= rc 5) (fx= rc 8) (fx= rc 9))
            (%io-sched-finish-harvest! ctx ior rc))
@@ -703,15 +699,7 @@
 (define (%io-park-edge-cont! raw-k fd-dir seen-gen closed-atom)
   (let* ((ctx (%carrier-wctx))
          (ior (%sched-io (%wctx-sched ctx))))
-    (if (not (%get-tc))
-        (%io-park-edge-fast-dispatch! ctx ior raw-k fd-dir seen-gen closed-atom)
-        (begin
-          (%wctx-picked-n-set! ctx closed-atom)
-          (let ((packed (if (and %IO-FX-64BIT? (fx< fd-dir 1048576))
-                            (fxior (fxarithmetic-shift-left fd-dir 30) (fxand seen-gen #x3fffffff))
-                            (vector fd-dir seen-gen))))
-            (##continuation-graft-no-winding
-             (%wctx-sched-k ctx) %io-park-edge-slow-on-sched! ctx raw-k packed))))))
+    (%io-park-edge-fast-dispatch! ctx ior raw-k fd-dir seen-gen closed-atom)))
 
 (define (%io-park-edge-timeout-on-sched! ctx raw-k info)
   (let* ((sched (%wctx-sched ctx))

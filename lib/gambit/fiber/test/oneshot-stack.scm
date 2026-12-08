@@ -843,3 +843,308 @@
    workers: p)
   (test-equal conns (atomic-fxbox-ref ok))
   (test-equal 0 (atomic-fxbox-ref bad)))
+
+;; 14q. Unified tc-aware zero-hop fiber-yield & fiber-sleep! across carriers:
+;;      fibers holding active with-finally + SRFI-226 continuation marks and
+;;      prompts exercise inline yield, sub-ms sleep, and concurrent (##gc),
+;;      verifying exclusive tc ownership, exact mark visibility, and cleanup.
+(let* ((p (max 2 (min 12 (##current-vm-processor-count))))
+       (n-fibers (fx* p 4))
+       (mk (make-continuation-mark-key 'tc-fast-mk))
+       (pt (make-continuation-prompt-tag 'tc-fast-pt))
+       (ok (make-atomic-fxbox 0))
+       (bad (make-atomic-fxbox 0))
+       (cleanups (make-atomic-fxbox 0)))
+  (run-fibers
+   (lambda ()
+     (with-nursery
+      (lambda (nu)
+        (let lp ((fid 0))
+          (if (fx< fid n-fibers)
+              (begin
+                (fiber-spawn
+                 (lambda ()
+                   (with-finally
+                    (lambda ()
+                      (let ((tag-val (fx+ (fx* fid 1009) 7)))
+                        (call-with-continuation-prompt
+                         (lambda ()
+                           (with-continuation-mark mk tag-val
+                             (let rlp ((r 0) (good #t))
+                               (if (fx< r 80)
+                                   (begin
+                                     (fiber-yield)
+                                     (if (fx= (fxand r 15) 7) (fiber-sleep! 0.00005))
+                                     (if (and (fx= fid 0) (fx= (fxand r 31) 31)) (##gc))
+                                     (let ((cur (current-continuation-marks pt)))
+                                       (let ((vals (continuation-mark-set->list cur mk)))
+                                         (rlp (fx+ r 1)
+                                              (and good
+                                                   (pair? vals)
+                                                   (fx= (car vals) tag-val))))))
+                                   (if good
+                                       (atomic-fxbox+/fetch! ok 1)
+                                       (atomic-fxbox+/fetch! bad 1))))))
+                         pt)))
+                    (lambda () (atomic-fxbox+/fetch! cleanups 1))))
+                 nu)
+                (lp (fx+ fid 1))))))))
+   workers: p)
+  (test-equal n-fibers (atomic-fxbox-ref ok))
+  (test-equal 0 (atomic-fxbox-ref bad))
+  (test-equal n-fibers (atomic-fxbox-ref cleanups)))
+
+;; 14r. Unified tc-aware zero-hop async TCP EAGAIN park + concurrent close &
+;;      Dekker reclaim under with-fiber-tcp-stream + live continuation marks +
+;;      concurrent GC: verifies zero dual-mount, zero lost wakeups, and exact
+;;      mark/cleanup integrity across normal echo and abrupt peer close.
+(let* ((p (max 2 (min 12 (##current-vm-processor-count))))
+       (conns 16)
+       (mk (make-continuation-mark-key 'tc-io-mk))
+       (ok (make-atomic-fxbox 0))
+       (bad (make-atomic-fxbox 0))
+       (cleanups (make-atomic-fxbox 0)))
+  (run-fibers
+   (lambda ()
+     (with-fiber-tcp-listener
+      "127.0.0.1" 0
+      (lambda (ln)
+        (let ((port (fiber-tcp-listener-port ln)))
+          (with-nursery
+           (lambda (nu)
+             (fiber-spawn
+              (lambda ()
+                (with-nursery
+                 (lambda (sn)
+                   (let alp ((i 0))
+                     (if (fx< i conns)
+                         (let ((s (fiber-tcp-accept! ln)))
+                           (fiber-spawn
+                            (lambda ()
+                              (with-finally
+                               (lambda ()
+                                 (with-continuation-mark mk (fx+ 5000 i)
+                                   (let ((buf (make-u8vector 64 0)))
+                                     (let elp ((k 0))
+                                       (let ((n (fiber-tcp-read-exact! s buf 0 64)))
+                                         (if (fx= n 64)
+                                             (begin
+                                               (if (not (fx= (car (continuation-mark-set->list (current-continuation-marks) mk))
+                                                             (fx+ 5000 i)))
+                                                   (atomic-fxbox+/fetch! bad 1))
+                                               (if (and (fx= (fxand i 1) 1) (fx= k 15))
+                                                   (fiber-tcp-close! s)
+                                                   (begin
+                                                     (fiber-tcp-write-all! s buf 0 64)
+                                                     (elp (fx+ k 1)))))))))))
+                               (lambda ()
+                                 (fiber-tcp-close! s)
+                                 (atomic-fxbox+/fetch! cleanups 1))))
+                            sn)
+                           (alp (fx+ i 1))))))))
+              nu)
+             (let clp ((cid 0))
+               (if (fx< cid conns)
+                   (begin
+                     (fiber-spawn
+                      (lambda ()
+                        (with-finally
+                         (lambda ()
+                           (with-continuation-mark mk (fx+ 9000 cid)
+                             (begin
+                               (with-fiber-tcp-stream
+                                (fiber-tcp-connect! "127.0.0.1" port)
+                                (lambda (s)
+                                  (let ((tx (make-u8vector 64 (fxand cid 255)))
+                                        (rx (make-u8vector 64 0)))
+                                    (let rlp ((r 0))
+                                      (if (fx< r 40)
+                                          (begin
+                                            (if (and (fx= cid 0) (fx= (fxand r 15) 15)) (##gc))
+                                            (let ((n (with-exception-catcher (lambda (e) 0)
+                                                       (lambda ()
+                                                         (fiber-tcp-write-all! s tx 0 64)
+                                                         (fiber-tcp-read-exact! s rx 0 64)))))
+                                              (if (fx= n 64)
+                                                  (if (fx= (car (continuation-mark-set->list (current-continuation-marks) mk))
+                                                           (fx+ 9000 cid))
+                                                      (rlp (fx+ r 1))
+                                                      (atomic-fxbox+/fetch! bad 1))))))))))
+                               (atomic-fxbox+/fetch! ok 1))))
+                         (lambda () (atomic-fxbox+/fetch! cleanups 1))))
+                      nu)
+                     (clp (fx+ cid 1)))))))))
+      64))
+   workers: p)
+  (test-equal conns (atomic-fxbox-ref ok))
+  (test-equal 0 (atomic-fxbox-ref bad))
+  (test-equal (fx* 2 conns) (atomic-fxbox-ref cleanups)))
+
+;; 14s. Saturation-aware Cluster-1 widening stress: 32 concurrent with-finally
+;;      TCP RPC connections interleaving fiber-yield and short sleeps across
+;;      all carriers without stalling or losing frames.
+(let* ((p (max 4 (min 12 (##current-vm-processor-count))))
+       (conns 32)
+       (rounds 40)
+       (ok (make-atomic-fxbox 0))
+       (bad (make-atomic-fxbox 0)))
+  (run-fibers
+   (lambda ()
+     (with-fiber-tcp-listener
+      "127.0.0.1" 0
+      (lambda (ln)
+        (let ((port (fiber-tcp-listener-port ln)))
+          (with-nursery
+           (lambda (nu)
+             (fiber-spawn
+              (lambda ()
+                (with-nursery
+                 (lambda (sn)
+                   (let alp ((i 0))
+                     (if (fx< i conns)
+                         (let ((s (fiber-tcp-accept! ln)))
+                           (fiber-spawn
+                            (lambda ()
+                              (with-finally
+                               (lambda ()
+                                 (let ((buf (make-u8vector 64 0)))
+                                   (let elp ()
+                                     (if (fx= (fiber-tcp-read-exact! s buf 0 64) 64)
+                                         (begin (fiber-tcp-write-all! s buf 0 64) (elp))))))
+                               (lambda () (fiber-tcp-close! s))))
+                            sn)
+                           (alp (fx+ i 1))))))))
+              nu)
+             (let clp ((cid 0))
+               (if (fx< cid conns)
+                   (begin
+                     (fiber-spawn
+                      (lambda ()
+                        (with-finally
+                         (lambda ()
+                           (with-fiber-tcp-stream
+                            (fiber-tcp-connect! "127.0.0.1" port)
+                            (lambda (s)
+                              (let ((tx (make-u8vector 64 (fxand cid 255)))
+                                    (rx (make-u8vector 64 0)))
+                                (let rlp ((r 0) (good #t))
+                                  (if (fx< r rounds)
+                                      (begin
+                                        (fiber-yield)
+                                        (if (fx= (fxand r 7) 0) (fiber-sleep! 0.00005))
+                                        (u8vector-set! tx 0 (fxand (fx+ cid r) 255))
+                                        (fiber-tcp-write-all! s tx 0 64)
+                                        (let ((n (fiber-tcp-read-exact! s rx 0 64)))
+                                          (rlp (fx+ r 1)
+                                               (and good
+                                                    (fx= n 64)
+                                                    (fx= (u8vector-ref rx 0) (fxand (fx+ cid r) 255))))))
+                                      (if good
+                                          (atomic-fxbox+/fetch! ok 1)
+                                          (atomic-fxbox+/fetch! bad 1))))))))
+                         (lambda () #!void)))
+                      nu)
+                     (clp (fx+ cid 1)))))))))
+      64))
+   workers: p)
+  (test-equal conns (atomic-fxbox-ref ok))
+  (test-equal 0 (atomic-fxbox-ref bad)))
+
+;; 14t. Yield-spin cooperative I/O & timer liveness under empty-poll throttling:
+;;      spinners saturating all carriers via tight fiber-yield loops run alongside
+;;      concurrent TCP echo RPCs and sub-ms timers, proving zero starvation and
+;;      zero lost I/O or timer wakeups while mid-slice empty polls are throttled.
+(let* ((p (max 2 (min 12 (##current-vm-processor-count))))
+       (conns 8)
+       (rounds 30)
+       (stop-flag (make-atomic-fxbox 0))
+       (io-ok (make-atomic-fxbox 0))
+       (tm-ok (make-atomic-fxbox 0))
+       (bad (make-atomic-fxbox 0)))
+  (run-fibers
+   (lambda ()
+     (with-fiber-tcp-listener
+      "127.0.0.1" 0
+      (lambda (ln)
+        (let ((port (fiber-tcp-listener-port ln)))
+          (with-nursery
+           (lambda (nu)
+             ;; Tight yield spinners across all carriers
+             (let sp ((i 0))
+               (if (fx< i p)
+                   (begin
+                     (fiber-spawn
+                      (lambda ()
+                        (let lp ()
+                          (if (fx= (atomic-fxbox-ref stop-flag) 0)
+                              (begin (fiber-yield) (lp)))))
+                      nu)
+                     (sp (fx+ i 1)))))
+             ;; Sub-ms timer fibers contending with yield spinners
+             (let tp ((i 0))
+               (if (fx< i 4)
+                   (begin
+                     (fiber-spawn
+                      (lambda ()
+                        (let lp ((k 0))
+                          (if (fx< k 15)
+                              (begin (fiber-sleep! 0.0001) (lp (fx+ k 1)))
+                              (atomic-fxbox+/fetch! tm-ok 1))))
+                      nu)
+                     (tp (fx+ i 1)))))
+             ;; TCP echo clients + servers
+             (fiber-spawn
+              (lambda ()
+                (with-nursery
+                 (lambda (sn)
+                   (let alp ((i 0))
+                     (if (fx< i conns)
+                         (let ((s (fiber-tcp-accept! ln)))
+                           (fiber-spawn
+                            (lambda ()
+                              (with-fiber-tcp-stream
+                               s
+                               (lambda (st)
+                                 (let ((buf (make-u8vector 64 0)))
+                                   (let elp ()
+                                     (if (fx= (fiber-tcp-read-exact! st buf 0 64) 64)
+                                         (begin (fiber-tcp-write-all! st buf 0 64) (elp))))))))
+                            sn)
+                           (alp (fx+ i 1))))))))
+              nu)
+             (fiber-spawn
+              (lambda ()
+                (with-nursery
+                 (lambda (cn)
+                   (let clp ((cid 0))
+                     (if (fx< cid conns)
+                         (begin
+                           (fiber-spawn
+                            (lambda ()
+                              (with-fiber-tcp-stream
+                               (fiber-tcp-connect! "127.0.0.1" port)
+                               (lambda (s)
+                                 (let ((tx (make-u8vector 64 (fxand cid 255)))
+                                       (rx (make-u8vector 64 0)))
+                                   (let rlp ((r 0) (good #t))
+                                     (if (fx< r rounds)
+                                         (begin
+                                           (u8vector-set! tx 0 (fxand (fx+ cid r) 255))
+                                           (fiber-tcp-write-all! s tx 0 64)
+                                           (let ((n (fiber-tcp-read-exact! s rx 0 64)))
+                                             (rlp (fx+ r 1)
+                                                  (and good
+                                                       (fx= n 64)
+                                                       (fx= (u8vector-ref rx 0) (fxand (fx+ cid r) 255))))))
+                                         (if good
+                                             (atomic-fxbox+/fetch! io-ok 1)
+                                             (atomic-fxbox+/fetch! bad 1))))))))
+                            cn)
+                           (clp (fx+ cid 1)))))))
+                (atomic-fxbox-set! stop-flag 1))
+              nu)))))
+      64))
+   workers: p)
+  (test-equal conns (atomic-fxbox-ref io-ok))
+  (test-equal 4 (atomic-fxbox-ref tm-ok))
+  (test-equal 0 (atomic-fxbox-ref bad)))

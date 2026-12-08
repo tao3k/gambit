@@ -79,7 +79,8 @@ typedef struct {
   uint32_t cover_waking;  /* 0=idle, 1=claiming, wid+2=dedicated cover sleeper */
   char pad1[120];
   uint32_t nowait_locked; /* decoupled non-blocking kevent(0)/epoll_wait(0) lease */
-  char pad1b[124];
+  uint64_t last_nowait_empty_us; /* monotonic us of last 0-event non-blocking poll */
+  char pad1b[112];
   uint32_t driver_sleeping;
   int driver_wid;
   char pad2[120];
@@ -396,7 +397,9 @@ static fiber_io_reactor_t *fiber_io_reactor_create(fiber_os_parker_t *parker, in
       parker->io_sleeping_arr[i] = &r->shards[i].driver_sleeping;
       parker->io_wake_fd_arr[i] = is_kq_wake ? r->shards[i].poll_fd : r->shards[i].wake_w;
       parker->io_armed_arr[i] = &r->shards[i].armed_count;
+      parker->io_waiters_arr[i] = &r->shards[i].waiters_count;
       parker->io_nowait_arr[i] = &r->shards[i].nowait_locked;
+      parker->io_last_empty_arr[i] = &r->shards[i].last_nowait_empty_us;
       parker->io_driver_locked_arr[i] = &r->shards[i].driver_locked;
       parker->io_cover_waking_arr[i] = &r->shards[i].cover_waking;
       parker->io_driver_wid_arr[i] = &r->shards[i].driver_wid;
@@ -425,7 +428,9 @@ static void fiber_io_reactor_destroy(fiber_io_reactor_t *r) {
       r->parker->io_sleeping_arr[i] = NULL;
       r->parker->io_wake_fd_arr[i] = -1;
       r->parker->io_armed_arr[i] = NULL;
+      r->parker->io_waiters_arr[i] = NULL;
       r->parker->io_nowait_arr[i] = NULL;
+      r->parker->io_last_empty_arr[i] = NULL;
       r->parker->io_driver_locked_arr[i] = NULL;
       r->parker->io_cover_waking_arr[i] = NULL;
       r->parker->io_driver_wid_arr[i] = NULL;
@@ -553,6 +558,7 @@ static inline int fiber_io_poll_one_shard_nowait(fiber_io_reactor_t *r, fiber_io
   }
   int saw_wake = 0;
   int n = fiber_io_harvest_once(r, sh, out_fds, out_masks, max_n, 0u, &saw_wake);
+  __atomic_store_n(&sh->last_nowait_empty_us, (n == 0) ? (uint64_t)fiber_monotonic_us() : 0ULL, __ATOMIC_RELEASE);
   if (saw_wake && __atomic_load_n(&sh->driver_sleeping, __ATOMIC_SEQ_CST) != 0u) {
     fiber_io_shard_wake(sh);
   }
