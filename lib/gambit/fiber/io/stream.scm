@@ -65,6 +65,7 @@
                           if (___st) ___ready = fiber_io_st_peek_ready_acq(___st, 0, &___seen);
                         }
                         if (!___ready) {
+                          if (___st) __atomic_store_n(&___st->r_coop, 0u, __ATOMIC_RELAXED);
                           ___RESULT = (___seen >= -1 && ___seen < 100000000) ? ___FIX(-1000000 - (___seen + 1)) : ___FIX(-1);
                         } else {
                           ___U8 *___buf = ___CAST(___U8*, ___BODY_AS(___ARG3, ___tU8VECTOR)) + ___INT(___ARG4);
@@ -73,11 +74,25 @@
                           do { ___n = read(___fd, ___buf, ___len); } while (___n < 0 && errno == EINTR);
                           if (___n > 0) {
                             if (___st && ___seen >= 0) fiber_io_st_consume_read(___st, ___seen, ___n, ___len);
-                            ___RESULT = ___FIX((int)___n);
+                            if (___st && (size_t)___n >= FIBER_IO_COOP_MIN_BYTES && ___n < 100000000) {
+                              uint8_t ___co = (uint8_t)(__atomic_load_n(&___st->r_coop, __ATOMIC_RELAXED) + 1u);
+                              if (___co >= FIBER_IO_COOP_BUDGET) {
+                                __atomic_store_n(&___st->r_coop, 0u, __ATOMIC_RELAXED);
+                                ___RESULT = ___FIX(200000000 + (int)___n);
+                              } else {
+                                __atomic_store_n(&___st->r_coop, ___co, __ATOMIC_RELAXED);
+                                ___RESULT = ___FIX((int)___n);
+                              }
+                            } else {
+                              ___RESULT = ___FIX((int)___n);
+                            }
                           } else if (___n == 0) {
                             ___RESULT = ___FIX(0);
                           } else if (errno == EAGAIN || errno == EWOULDBLOCK) {
-                            if (___st && ___seen >= 0) fiber_io_st_clear_ready_at(___st, 0, ___seen);
+                            if (___st) {
+                              __atomic_store_n(&___st->r_coop, 0u, __ATOMIC_RELAXED);
+                              if (___seen >= 0) fiber_io_st_clear_ready_at(___st, 0, ___seen);
+                            }
                             ___RESULT = (___seen >= -1 && ___seen < 100000000) ? ___FIX(-1000000 - (___seen + 1)) : ___FIX(-1);
                           } else ___RESULT = ___FIX(-2 - errno);
                         }
@@ -85,6 +100,7 @@
                      ior fd u8 start e closed)
                     (if (not (fx= (%fxatom-load-acq closed) 0)) 0 -1))))
            (cond
+             ((fx>= rc 200000000) (fiber-yield) (fx- rc 200000000))
              ((fx>= rc 0) rc)
              ((fx<= rc -1000000)
               (let ((dl (if deadline deadline (if timeout-secs (%timer-deadline-us timeout-secs) #f))))
@@ -142,14 +158,30 @@
                           if (___st) ___ready = fiber_io_st_peek_ready_acq(___st, 1, &___seen);
                         }
                         if (!___ready) {
+                          if (___st) __atomic_store_n(&___st->w_coop, 0u, __ATOMIC_RELAXED);
                           ___RESULT = (___seen >= -1 && ___seen < 100000000) ? ___FIX(-1000000 - (___seen + 1)) : ___FIX(-1);
                         } else {
                           const ___U8 *___buf = ___CAST(const ___U8*, ___BODY_AS(___ARG3, ___tU8VECTOR)) + ___INT(___ARG4);
                           size_t ___len = (size_t)(___INT(___ARG5) - ___INT(___ARG4));
                           ssize_t ___n = fiber_io_write_raw_nb(___fd, ___buf, ___len);
-                          if (___n >= 0) ___RESULT = ___FIX((int)___n);
-                          else if (errno == EAGAIN || errno == EWOULDBLOCK) {
-                            if (___st && ___seen >= 0) fiber_io_st_clear_ready_at(___st, 1, ___seen);
+                          if (___n >= 0) {
+                            if (___st && (size_t)___n >= FIBER_IO_COOP_MIN_BYTES && ___n < 100000000) {
+                              uint8_t ___co = (uint8_t)(__atomic_load_n(&___st->w_coop, __ATOMIC_RELAXED) + 1u);
+                              if (___co >= FIBER_IO_COOP_BUDGET) {
+                                __atomic_store_n(&___st->w_coop, 0u, __ATOMIC_RELAXED);
+                                ___RESULT = ___FIX(200000000 + (int)___n);
+                              } else {
+                                __atomic_store_n(&___st->w_coop, ___co, __ATOMIC_RELAXED);
+                                ___RESULT = ___FIX((int)___n);
+                              }
+                            } else {
+                              ___RESULT = ___FIX((int)___n);
+                            }
+                          } else if (errno == EAGAIN || errno == EWOULDBLOCK) {
+                            if (___st) {
+                              __atomic_store_n(&___st->w_coop, 0u, __ATOMIC_RELAXED);
+                              if (___seen >= 0) fiber_io_st_clear_ready_at(___st, 1, ___seen);
+                            }
                             ___RESULT = (___seen >= -1 && ___seen < 100000000) ? ___FIX(-1000000 - (___seen + 1)) : ___FIX(-1);
                           } else ___RESULT = ___FIX(-2 - errno);
                         }
@@ -157,6 +189,7 @@
                      ior fd u8 start e closed)
                     (if (not (fx= (%fxatom-load-acq closed) 0)) -999999 (%io-c-fd-write-nb fd u8 start e)))))
            (cond
+             ((fx>= rc 200000000) (fiber-yield) (fx- rc 200000000))
              ((fx>= rc 0) rc)
              ((fx= rc -999999)
               (error (string-append who ": stream is closed") stream))
@@ -218,6 +251,7 @@
                                 while (___pos < ___end) {
                                   ___seen = -1;
                                   if (___st && !fiber_io_st_peek_ready_acq(___st, 0, &___seen)) {
+                                    __atomic_store_n(&___st->r_coop, 0u, __ATOMIC_RELAXED);
                                     ___rc = (___pos == ___st0 && ___seen >= -1 && ___seen < 100000000)
                                             ? (-1000000 - (___seen + 1)) : -1;
                                     break;
@@ -231,7 +265,10 @@
                                     ___rc = ___pos - ___st0;
                                     break;
                                   } else if (errno == EAGAIN || errno == EWOULDBLOCK) {
-                                    if (___st && ___seen >= 0) fiber_io_st_clear_ready_at(___st, 0, ___seen);
+                                    if (___st) {
+                                      __atomic_store_n(&___st->r_coop, 0u, __ATOMIC_RELAXED);
+                                      if (___seen >= 0) fiber_io_st_clear_ready_at(___st, 0, ___seen);
+                                    }
                                     ___rc = (___pos == ___st0 && ___seen >= -1 && ___seen < 100000000)
                                             ? (-1000000 - (___seen + 1)) : -1;
                                     break;
@@ -240,7 +277,21 @@
                                     break;
                                   }
                                 }
-                                if (___pos >= ___end) ___RESULT = ___FIX(___end - ___st0);
+                                if (___pos >= ___end) {
+                                  int ___got = ___end - ___st0;
+                                  if (___st && (size_t)___got >= FIBER_IO_COOP_MIN_BYTES && ___got < 100000000) {
+                                    uint8_t ___co = (uint8_t)(__atomic_load_n(&___st->r_coop, __ATOMIC_RELAXED) + 1u);
+                                    if (___co >= FIBER_IO_COOP_BUDGET) {
+                                      __atomic_store_n(&___st->r_coop, 0u, __ATOMIC_RELAXED);
+                                      ___RESULT = ___FIX(200000000 + ___got);
+                                    } else {
+                                      __atomic_store_n(&___st->r_coop, ___co, __ATOMIC_RELAXED);
+                                      ___RESULT = ___FIX(___got);
+                                    }
+                                  } else {
+                                    ___RESULT = ___FIX(___got);
+                                  }
+                                }
                                 else if (___rc == -1 && ___pos > ___st0) ___RESULT = ___FIX(100000000 + (___pos - ___st0));
                                 else ___RESULT = ___FIX(___rc);
                               }"
@@ -248,6 +299,9 @@
                             (if (not (fx= (%fxatom-load-acq closed) 0)) 0 -1))
                            (if (not (fx= (%fxatom-load-acq closed) 0)) 0 -1))))
                (cond
+                 ((fx>= rc 200000000)
+                  (fiber-yield)
+                  (fx- (fx+ pos (fx- rc 200000000)) start))
                  ((and (fx>= rc 0) (fx< rc 100000000))
                   (fx- (fx+ pos rc) start))
                  ((fx>= rc 100000000)
@@ -315,6 +369,7 @@
                                 while (___pos < ___end) {
                                   ___seen = -1;
                                   if (___st && !fiber_io_st_peek_ready_acq(___st, 1, &___seen)) {
+                                    __atomic_store_n(&___st->w_coop, 0u, __ATOMIC_RELAXED);
                                     ___rc = (___pos == ___st0 && ___seen >= -1 && ___seen < 100000000)
                                             ? (-1000000 - (___seen + 1)) : -1;
                                     break;
@@ -326,7 +381,10 @@
                                     ___rc = 0;
                                     break;
                                   } else if (errno == EAGAIN || errno == EWOULDBLOCK) {
-                                    if (___st && ___seen >= 0) fiber_io_st_clear_ready_at(___st, 1, ___seen);
+                                    if (___st) {
+                                      __atomic_store_n(&___st->w_coop, 0u, __ATOMIC_RELAXED);
+                                      if (___seen >= 0) fiber_io_st_clear_ready_at(___st, 1, ___seen);
+                                    }
                                     ___rc = (___pos == ___st0 && ___seen >= -1 && ___seen < 100000000)
                                             ? (-1000000 - (___seen + 1)) : -1;
                                     break;
@@ -335,7 +393,21 @@
                                     break;
                                   }
                                 }
-                                if (___pos >= ___end) ___RESULT = ___FIX(___end - ___st0);
+                                if (___pos >= ___end) {
+                                  int ___wrote = ___end - ___st0;
+                                  if (___st && (size_t)___wrote >= FIBER_IO_COOP_MIN_BYTES && ___wrote < 100000000) {
+                                    uint8_t ___co = (uint8_t)(__atomic_load_n(&___st->w_coop, __ATOMIC_RELAXED) + 1u);
+                                    if (___co >= FIBER_IO_COOP_BUDGET) {
+                                      __atomic_store_n(&___st->w_coop, 0u, __ATOMIC_RELAXED);
+                                      ___RESULT = ___FIX(200000000 + ___wrote);
+                                    } else {
+                                      __atomic_store_n(&___st->w_coop, ___co, __ATOMIC_RELAXED);
+                                      ___RESULT = ___FIX(___wrote);
+                                    }
+                                  } else {
+                                    ___RESULT = ___FIX(___wrote);
+                                  }
+                                }
                                 else if (___rc == -1 && ___pos > ___st0) ___RESULT = ___FIX(100000000 + (___pos - ___st0));
                                 else ___RESULT = ___FIX(___rc);
                               }"
@@ -343,6 +415,9 @@
                             (if (not (fx= (%fxatom-load-acq closed) 0)) -999999 -1))
                            (if (not (fx= (%fxatom-load-acq closed) 0)) -999999 -1))))
                (cond
+                 ((fx>= rc 200000000)
+                  (fiber-yield)
+                  (fx- e start))
                  ((and (fx> rc 0) (fx< rc 100000000))
                   (fx- e start))
                  ((fx>= rc 100000000)

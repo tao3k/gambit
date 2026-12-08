@@ -297,11 +297,19 @@ static inline void fiber_parker_wake_one_uncond_ptr(fiber_os_parker_t *p) {
   }
 }
 
-static inline int fiber_parker_io_armed(const fiber_os_parker_t *p) {
+#define FIBER_IO_HIGH_FANOUT_FDS 48
+
+static inline int fiber_parker_io_armed_count(const fiber_os_parker_t *p) {
   if (!p) return 0;
   int ns = __atomic_load_n(&p->io_num_shards, __ATOMIC_ACQUIRE);
-  for (int i = 0; i < ns; i++) { if (p->io_armed_arr[i] && __atomic_load_n(p->io_armed_arr[i], __ATOMIC_RELAXED) > 0) return 1; }
-  return 0;
+  int tot = 0;
+  for (int i = 0; i < ns; i++) {
+    if (p->io_armed_arr[i]) tot += __atomic_load_n(p->io_armed_arr[i], __ATOMIC_RELAXED);
+  }
+  return tot;
+}
+static inline int fiber_parker_io_armed(const fiber_os_parker_t *p) {
+  return (fiber_parker_io_armed_count(p) > 0);
 }
 static inline int fiber_parker_io_bulk(const fiber_os_parker_t *p) {
   return (p != NULL && __atomic_load_n(&p->io_bulk_fds, __ATOMIC_ACQUIRE) > 0);

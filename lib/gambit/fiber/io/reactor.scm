@@ -239,7 +239,9 @@ static inline ___WORD fiber_io_dispatch_batch_inline(___processor_state ___ps,
   int ___ecore_poller = (___wid >= ___eff_pc && ___eff_pc > 0);
   int ___spread_p = ___is_bulk;
   int ___c0_no_idle = ((___pm_all & ___c0_mask) == 0ULL);
-  int ___target_p = (___is_bulk || ___nev >= 16 || (___c0_no_idle && ___nev >= 4)) ? ___eff_pc : ___half_p;
+  int ___c0_spill = (!___is_bulk && ___c0_no_idle && ___pp != NULL &&
+                     fiber_parker_io_armed_count(___pp) >= FIBER_IO_HIGH_FANOUT_FDS);
+  int ___target_p = (___is_bulk || ___c0_spill || ___nev >= 16 || (___c0_no_idle && ___nev >= 4)) ? ___eff_pc : ___half_p;
   int ___poller_route_all = ___ecore_poller || (!___is_bulk && ___target_p == ___half_p && ___wid >= ___half_p && ___eff_pc > ___half_p);
   int ___active_p = ___eff_pc - __builtin_popcountll((___pm_all | ___io_drv) & ___pcore_mask);
   if (___active_p < 1) ___active_p = 1;

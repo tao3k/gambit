@@ -54,6 +54,8 @@ extern char **environ;
 #define FIBER_IO_FD_BYTE_STREAM 1u
 #define FIBER_IO_FD_EOF_SEEN    2u
 #define FIBER_IO_FD_BULK_WRITE  4u
+#define FIBER_IO_COOP_MIN_BYTES 4096u
+#define FIBER_IO_COOP_BUDGET    6u
 
 typedef struct {
   uint64_t r_state;    /* [63:32]=avail_bytes (0xFFFFFFFF=unknown) | [31:2]=r_gen | [1]=r_ready | [0]=r_has_waiter */
@@ -64,7 +66,9 @@ typedef struct {
   uint8_t  in_kqueue;  /* 0 or 1: whether fd is counted in its shard's armed_count */
   uint8_t  kq_mask;    /* bit 0: EVFILT_READ ever added, bit 1: EVFILT_WRITE ever added */
   uint8_t  fd_flags;   /* bit 0: byte-stream credit-eligible, bit 1: EV_EOF sticky */
-  uint8_t  pad[96];    /* 128B cache-line isolation across adjacent FDs */
+  uint8_t  r_coop;     /* cooperative bulk-read burst counter (reset on EAGAIN/disarm) */
+  uint8_t  w_coop;     /* cooperative bulk-write burst counter (reset on EAGAIN/disarm) */
+  uint8_t  pad[94];    /* 128B cache-line isolation across adjacent FDs */
 } fiber_io_fd_state_t;
 
 typedef struct {
@@ -750,6 +754,8 @@ static int fiber_io_reactor_arm_edge(fiber_io_reactor_t *r, int fd, int mask) {
     if (st) {
       if (mask & 4) __atomic_fetch_or(&st->fd_flags, FIBER_IO_FD_BYTE_STREAM, __ATOMIC_RELEASE);
       if ((eff_mask & 1) && !(old_arm & 1u)) {
+        __atomic_store_n(&st->r_coop, 0u, __ATOMIC_RELAXED);
+        __atomic_store_n(&st->w_coop, 0u, __ATOMIC_RELAXED);
         __atomic_fetch_or(&st->r_state, (((uint64_t)FIBER_IO_AVAIL_UNKNOWN) << 32) | 2ULL, __ATOMIC_RELEASE);
       }
       if ((eff_mask & 2) && !(old_arm & 2u)) {
@@ -790,6 +796,8 @@ static int fiber_io_reactor_arm_connect_einprogress(fiber_io_reactor_t *r, int f
   }
   if (st) {
     __atomic_fetch_or(&st->fd_flags, FIBER_IO_FD_BYTE_STREAM, __ATOMIC_RELEASE);
+    __atomic_store_n(&st->r_coop, 0u, __ATOMIC_RELAXED);
+    __atomic_store_n(&st->w_coop, 0u, __ATOMIC_RELAXED);
     __atomic_fetch_or(&st->r_state, (((uint64_t)FIBER_IO_AVAIL_UNKNOWN) << 32) | 2ULL, __ATOMIC_RELEASE);
     __atomic_fetch_or(&st->w_state, 2ULL, __ATOMIC_RELEASE);
     __atomic_fetch_or(&st->kq_mask, 3u, __ATOMIC_RELEASE);
@@ -813,6 +821,8 @@ static void fiber_io_reactor_disarm(fiber_io_reactor_t *r, int fd) {
   if ((__atomic_exchange_n(&st->fd_flags, 0u, __ATOMIC_SEQ_CST) & FIBER_IO_FD_BULK_WRITE) != 0u && r->parker) {
     __atomic_fetch_sub(&r->parker->io_bulk_fds, 1, __ATOMIC_SEQ_CST);
   }
+  __atomic_store_n(&st->r_coop, 0u, __ATOMIC_RELAXED);
+  __atomic_store_n(&st->w_coop, 0u, __ATOMIC_RELAXED);
   __atomic_fetch_or(&st->r_state, (((uint64_t)FIBER_IO_AVAIL_UNKNOWN) << 32) | 2ULL, __ATOMIC_RELEASE);
   __atomic_fetch_or(&st->w_state, 2ULL, __ATOMIC_RELEASE);
   fiber_io_shard_t *sh = &r->shards[fiber_io_fd_shard(r, fd)];
