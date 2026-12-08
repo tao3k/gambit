@@ -32,23 +32,13 @@
                            victim)))
                 (let* ((vdq (##vector-ref deques v))
                        (vlen (%dq-len-rlx vdq))
-                       (e-skip? (and (fx>= wid (%sched-pcores sched)) (%sched-parker sched)
-                                     (macro-if-c-compiled
-                                      (##c-code
-                                       "fiber_os_parker_t *___p = (fiber_os_parker_t *)(uintptr_t)(___CAST(___U64*, ___BODY_AS(___ARG1, ___tU64VECTOR)))[0];
-                                        ___RESULT = fiber_ecore_io_steal_skip(___p, (int)___INT(___ARG2), (int)___INT(___ARG3)) ? ___TRU : ___FAL;"
-                                       (%sched-parker sched) (%sched-pcores sched) vlen)
-                                      #f)))
-                       (task (if e-skip? #f (%dq-steal-batch! vdq ctx))))
+                       (task (if (%io-steal-skip? sched wid num-workers vlen) #f (%dq-steal-batch! vdq ctx))))
                   (if task
                       (begin
                         (%wctx-steal-cursor-set! ctx v) (%sched-release-search! sched)
                         (let* ((vrem (%dq-len-rlx vdq)) (orem (%dq-len-rlx (%wctx-dq ctx)))
                                (rem (if (fx> vrem orem) vrem orem)))
-                          (if (fx> rem 0)
-                              (if (and (%sched-io sched) (fx> (%io-c-io-status (%ior-ptr-vec (%sched-io sched))) 0))
-                                  (%parker-wake-sleeper-only! sched)
-                                  (if (fx>= rem 2) (%parker-wake-n! sched (if (fx> rem 8) 8 rem)) (%parker-wake-one! sched)))))
+                          (if (fx> rem 0) (%parker-wake-elastic! sched rem #t)))
                         task)
                       (let ((nxt (fx+ v 1))) (loop (fx+ tried 1) (if (fx>= nxt num-workers) 0 nxt)))))))))))
 
@@ -162,12 +152,8 @@
            (dq-empty? (%dq-empty-rlx? dq))
            (need-global (and (fx= (fxand ticks 31) 31)
                              (fx> (%fxatom-load-rlx (%sched-global-pending (%wctx-sched ctx))) 0))))
-      (if (not dq-empty?)
-          (let ((sched (%wctx-sched ctx)))
-            (if (%sched-io sched)
-                (if (fx= (%fxatom-load-seq (%sched-searching sched)) 0)
-                    (%parker-wake-sleepers-n! sched 1))
-                (%parker-wake-one! sched))))
+      (let ((dq-len (%dq-len-rlx dq)))
+        (if (fx> dq-len 0) (%parker-wake-elastic! (%wctx-sched ctx) dq-len #f)))
       (if (and lifo
                (not need-global)
                (or (fx< streak %MAX-LIFO-STREAK) dq-empty?))
@@ -307,7 +293,7 @@
                      if (((uint32_t)__atomic_load_n(&___ppw->p_bits, __ATOMIC_RELAXED) | (uint32_t)__atomic_load_n(&___ppw->e_bits, __ATOMIC_RELAXED)) != 0u) {
                        ___WORD ___rem = ___dt - (___ch + 1);
                        if (!fiber_parker_io_armed(___ppw)) fiber_parker_wake_n_ptr(___ppw, (___rem > 8) ? 8 : (int)___rem);
-                       else fiber_io_wake_sleeper_elastic(___ppw, ___CAST(___VOLATILE ___WORD*, ___BODY_AS(___sw[9], ___tVECTOR)), (int)___INT(___sw[12]), ___rem);
+                       else fiber_io_wake_sleeper_elastic(___ppw, ___CAST(___VOLATILE ___WORD*, ___BODY_AS(___sw[9], ___tVECTOR)), (int)___INT(___sw[12]), (int)___INT(___sw[1]), ___rem);
                      }
                    }
                  }
@@ -484,10 +470,12 @@
                                    (rt-idle? (and (%sched-persistent? sched)
                                                   (fx= (%fxatom-load-rlx (%sched-caller-slot sched)) 0)))
                                    (is-ecore (fx>= (%wctx-wid ctx) (%sched-pcores sched)))
+                                   (eff-pc (min (%sched-num-workers sched) (%sched-pcores sched)))
+                                   (is-c1-or-e (fx>= (%wctx-wid ctx) (if (fx> eff-pc 1) (fxarithmetic-shift-right (fx+ eff-pc 1) 1) 1)))
                                    (pause-limit (if (or single-worker? bp-active? rt-idle? (fx= io-st 2))
                                                     0
                                                     (if ior-armed?
-                                                        (if is-ecore 0 4)
+                                                        (if is-c1-or-e 0 4)
                                                         (if is-ecore 8 48)))))
                               (if (and parker (fx>= idle-spins pause-limit))
                                   (let ((stolen-ib (%sched-steal-peer-inbox! ctx sched)))

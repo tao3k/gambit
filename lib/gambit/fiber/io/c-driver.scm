@@ -279,19 +279,6 @@ static void fiber_io_shard_wake(const fiber_io_shard_t *sh) {
   }
 }
 
-static inline int fiber_ecore_io_steal_skip(fiber_os_parker_t *p, int pc, int avail) {
-  if (!p || !fiber_parker_io_armed(p)) return 0;
-  uint64_t pm = (uint64_t)(uint32_t)__atomic_load_n(&p->p_bits, __ATOMIC_ACQUIRE);
-  if (pm != 0ULL) {
-    if (avail > 0) (void)fiber_bits_wake_one(&p->p_bits, p->workers);
-    return 1;
-  }
-  uint64_t dr = __atomic_load_n(&p->io_driver_bits, __ATOMIC_ACQUIRE);
-  uint64_t pmask = (pc >= 64) ? ~0ULL : ((1ULL << (unsigned int)pc) - 1ULL);
-  int act_p = pc - __builtin_popcountll((pm | dr) & pmask);
-  return (act_p > 0 && avail < 8) ? 1 : 0;
-}
-
 static inline int fiber_io_reactor_uncovered_count(const fiber_io_reactor_t *r) {
   if (!r) return 0;
   int uncov = 0;

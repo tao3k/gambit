@@ -187,6 +187,37 @@
           parker (%sched-searching sched))))
    #!void))
 
+(define (%parker-wake-elastic! sched rem multi?)
+  (macro-if-c-compiled
+   (let ((parker (%sched-parker sched)))
+     (if (and parker (fx> rem 0))
+         (##c-code
+          "fiber_os_parker_t *___p = (fiber_os_parker_t *)(uintptr_t)(___CAST(___U64*, ___BODY_AS(___ARG1, ___tU64VECTOR)))[0];
+           ___VOLATILE ___WORD *___sp = ___CAST(___VOLATILE ___WORD*, ___BODY_AS(___ARG2, ___tVECTOR));
+           ___WORD ___r = ___INT(___ARG5);
+           if (fiber_parker_io_armed(___p)) {
+             fiber_io_wake_sleeper_elastic(___p, ___sp, (int)___INT(___ARG3), (int)___INT(___ARG4), ___r);
+           } else if (___ARG6 != ___FAL && ___r >= 2) {
+             fiber_parker_wake_n_ptr(___p, (___r > 8) ? 8 : (int)___r);
+           } else {
+             fiber_parker_wake_one_ptr(___p, ___sp);
+           }
+           ___RESULT = ___VOID;"
+          parker (%sched-searching sched) (%sched-pcores sched) (%sched-num-workers sched) rem multi?)))
+   (if (and multi? (fx>= rem 2))
+       (%parker-wake-n! sched (if (fx> rem 8) 8 rem))
+       (%parker-wake-one! sched))))
+
+(define (%io-steal-skip? sched wid num-workers vlen)
+  (macro-if-c-compiled
+   (let ((parker (%sched-parker sched)))
+     (and parker (fx> vlen 0)
+          (##c-code
+           "fiber_os_parker_t *___p = (fiber_os_parker_t *)(uintptr_t)(___CAST(___U64*, ___BODY_AS(___ARG1, ___tU64VECTOR)))[0];
+            ___RESULT = fiber_io_steal_skip(___p, (int)___INT(___ARG2), (int)___INT(___ARG3), (int)___INT(___ARG4), (int)___INT(___ARG5)) ? ___TRU : ___FAL;"
+           parker wid (%sched-pcores sched) num-workers vlen)))
+   #f))
+
 (define (%parker-wake-sleeper-only! sched)
   (macro-if-c-compiled
    (let ((parker (%sched-parker sched)))

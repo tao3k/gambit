@@ -12,6 +12,89 @@
 ;;; Inline 4096-Slot 128B-Padded Work-Stealing Runqueue (SPSC Push, MPMC FIFO
 ;;; CAS(head) Pop & Tokio/Go-Style Half-Deque Batch Work-Stealing)
 
+(macro-if-c-compiled
+ (c-declare "
+/* Unified elastic demand-driven I/O wakeup: keeps micro-backlog (< 8) inside
+ * Cluster-0 (half_p P-cores) while active_p >= half_p, widens to Cluster-1 on
+ * backlog >= 8, and only wakes E-cores on active_p == 0 (deadlock fallback) or
+ * heavy burst (backlog >= 16). Non-I/O callers bypass this helper entirely. */
+static inline void fiber_io_wake_sleeper_elastic(fiber_os_parker_t *pp,
+                                                 ___VOLATILE ___WORD *srch_p,
+                                                 int pc, int nw,
+                                                 ___WORD backlog) {
+  if (!pp || backlog <= 0) return;
+  int eff_pc = (nw < pc) ? nw : pc;
+  int half_p = (eff_pc > 1) ? ((eff_pc + 1) >> 1) : 1;
+  uint64_t pm = (uint64_t)(uint32_t)__atomic_load_n(&pp->p_bits, __ATOMIC_RELAXED);
+  uint64_t io_drv = __atomic_load_n(&pp->io_driver_bits, __ATOMIC_RELAXED);
+  uint64_t pmask = (eff_pc >= 64) ? ~0ULL : ((1ULL << (unsigned int)eff_pc) - 1ULL);
+  int active_p = eff_pc - __builtin_popcountll((pm | io_drv) & pmask);
+  if (backlog < 8 && active_p >= half_p) return;
+  if (___INT(___atomic_word_load(srch_p, 4)) == 0) {
+    if (!fiber_bits_wake_one(&pp->p_bits, pp->workers)) {
+      if (active_p <= 0 || backlog >= 16) {
+        if (!fiber_bits_wake_one(&pp->e_bits, pp->workers)) (void)fiber_overflow_wake(pp, 0);
+      }
+    }
+  }
+}
+
+/* Cluster-aware batch spawn wake while I/O is actively armed: caps wakes at
+ * Cluster-0 (half_p) for small spawns (qlen < 16), widening to full eff_pc
+ * for larger connection/worker fanouts (16 <= qlen < 64). */
+static inline void fiber_io_spawn_wake_elastic(fiber_os_parker_t *pp,
+                                               int pc, int nw, int qlen) {
+  if (!pp || qlen <= 0) return;
+  int want = (qlen > 16) ? 16 : qlen;
+  if (qlen < 16) {
+    int eff_pc = (nw < pc) ? nw : pc;
+    int half_p = (eff_pc > 1) ? ((eff_pc + 1) >> 1) : 1;
+    uint64_t pm = (uint64_t)(uint32_t)__atomic_load_n(&pp->p_bits, __ATOMIC_RELAXED);
+    uint64_t io_drv = __atomic_load_n(&pp->io_driver_bits, __ATOMIC_RELAXED);
+    uint64_t pmask = (eff_pc >= 64) ? ~0ULL : ((1ULL << (unsigned int)eff_pc) - 1ULL);
+    int active_p = eff_pc - __builtin_popcountll((pm | io_drv) & pmask);
+    int need = half_p - active_p;
+    if (need <= 0) return;
+    if (want > need) want = need;
+  }
+  fiber_parker_wake_p_only_n_ptr(pp, want);
+}
+
+/* Two-tier I/O steal abstention (deadlock-free):
+ * - Non-I/O (armed == 0) or Cluster-0 (wid < half_p): never skips.
+ * - Cluster-1 (half_p <= wid < eff_pc): skips avail < 6 if parked C0 exists
+ *   (waking one) or active_c0 > 0; falls back to stealing if active_c0 == 0.
+ * - E-core (wid >= eff_pc): skips avail < 16 if parked P exists (waking one)
+ *   or active_p > 0; falls back to stealing if active_p == 0. */
+static inline int fiber_io_steal_skip(fiber_os_parker_t *p, int wid,
+                                      int pc, int nw, int avail) {
+  if (!p || !fiber_parker_io_armed(p)) return 0;
+  int eff_pc = (nw < pc) ? nw : pc;
+  int half_p = (eff_pc > 1) ? ((eff_pc + 1) >> 1) : 1;
+  if (wid < half_p) return 0;
+  uint64_t pm = (uint64_t)(uint32_t)__atomic_load_n(&p->p_bits, __ATOMIC_ACQUIRE);
+  uint64_t dr = __atomic_load_n(&p->io_driver_bits, __ATOMIC_ACQUIRE);
+  uint64_t pmask = (eff_pc >= 64) ? ~0ULL : ((1ULL << (unsigned int)eff_pc) - 1ULL);
+  if (wid >= eff_pc) {
+    if (avail >= 16) return 0;
+    if ((pm & pmask) != 0ULL) {
+      if (avail > 0) (void)fiber_bits_wake_one(&p->p_bits, p->workers);
+      return 1;
+    }
+    int act_p = eff_pc - __builtin_popcountll((pm | dr) & pmask);
+    return (act_p > 0) ? 1 : 0;
+  }
+  if (avail >= 6) return 0;
+  uint64_t c0mask = (half_p >= 64) ? ~0ULL : ((1ULL << (unsigned int)half_p) - 1ULL);
+  if ((pm & c0mask) != 0ULL) {
+    if (avail > 0) (void)fiber_bits_wake_one(&p->p_bits, p->workers);
+    return 1;
+  }
+  int act_c0 = half_p - __builtin_popcountll((pm | dr) & c0mask);
+  return (act_c0 > 0) ? 1 : 0;
+}
+") #!void)
+
 (define %DQ-CAP 4096)
 (define %DQ-MASK 4095)
 (define %MAX-STEAL-BATCH 16)

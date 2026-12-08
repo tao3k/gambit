@@ -479,8 +479,8 @@
            if ((___ticks & 15) == 15 && ___t > ___h && ___sch_f[11] != ___FAL) {
              fiber_os_parker_t *___ppw = (fiber_os_parker_t *)(uintptr_t)(___CAST(___U64*, ___BODY_AS(___sch_f[11], ___tU64VECTOR)))[0];
              ___VOLATILE ___WORD *___srch_pw = ___CAST(___VOLATILE ___WORD*, ___BODY_AS(___sch_f[9], ___tVECTOR));
-             if (___sch_f[18] != ___FAL) {
-               if (___INT(___atomic_word_load(___srch_pw, 4)) == 0) fiber_parker_wake_sleeper_only(___ppw);
+             if (fiber_parker_io_armed(___ppw)) {
+               fiber_io_wake_sleeper_elastic(___ppw, ___srch_pw, (int)___INT(___sch_f[12]), (int)___INT(___sch_f[1]), ___t - ___h);
              } else {
                fiber_parker_wake_one_ptr(___ppw, ___srch_pw);
              }
@@ -707,12 +707,12 @@
                  int ___io_live = fiber_parker_io_armed(___pp);
                  if (___batch_wake) {
                    int ___want = (___qlen > 16) ? 16 : (int)___qlen;
-                   if (___io_live && ___qlen < 64) fiber_parker_wake_p_only_n_ptr(___pp, ___want);
+                   if (___io_live && ___qlen < 64) fiber_io_spawn_wake_elastic(___pp, (int)___INT(___sch_f[12]), (int)___INT(___sch_f[1]), (int)___qlen);
                    else fiber_parker_wake_n_ptr(___pp, ___want);
                  } else {
                    ___VOLATILE ___WORD *___srch_p = ___CAST(___VOLATILE ___WORD*, ___BODY_AS(___sch_f[9], ___tVECTOR));
                    if (___io_live) {
-                     if (___INT(___atomic_word_load(___srch_p, 4)) == 0) (void)fiber_bits_wake_one(&___pp->p_bits, ___pp->workers);
+                     fiber_io_wake_sleeper_elastic(___pp, ___srch_p, (int)___INT(___sch_f[12]), (int)___INT(___sch_f[1]), 1);
                    } else {
                      fiber_parker_wake_one_ptr(___pp, ___srch_p);
                    }

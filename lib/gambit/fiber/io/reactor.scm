@@ -223,30 +223,6 @@
 ;; and %io-park-edge-c-sched! inline harvest). Returns packed `(woken << 10) | slow_n`.
 (macro-if-c-compiled
  (c-declare "
-/* Elastic demand-driven sleeper wakeup for I/O queues:
- * below half_p active P-cores wakes on any backlog >= 1; at/above half_p wakes
- * only when backlog >= 3, avoiding XNU multi-core lock collapse on micro-RPCs
- * while scaling smoothly to full 12-core parallelism under fanout/saturation. */
-static inline void fiber_io_wake_sleeper_elastic(fiber_os_parker_t *pp,
-                                                 ___VOLATILE ___WORD *srch_p,
-                                                 int pc,
-                                                 ___WORD backlog) {
-  if (!pp || backlog <= 0) return;
-  if (backlog < 3) {
-    int half_p = (pc > 1) ? ((pc + 1) >> 1) : 1;
-    uint64_t pm = (uint64_t)(uint32_t)__atomic_load_n(&pp->p_bits, __ATOMIC_RELAXED);
-    uint64_t io_drv = __atomic_load_n(&pp->io_driver_bits, __ATOMIC_RELAXED);
-    uint64_t pmask = (pc >= 64) ? ~0ULL : ((1ULL << (unsigned int)pc) - 1ULL);
-    int active_p = pc - __builtin_popcountll((pm | io_drv) & pmask);
-    if (active_p >= half_p) return;
-  }
-  if (___INT(___atomic_word_load(srch_p, 4)) == 0) {
-    if (!fiber_bits_wake_one(&pp->p_bits, pp->workers) && backlog >= 4) {
-      if (!fiber_bits_wake_one(&pp->e_bits, pp->workers)) (void)fiber_overflow_wake(pp, 0);
-    }
-  }
-}
-
 static inline ___WORD fiber_io_dispatch_batch_inline(___processor_state ___ps,
                                                      ___SCMOBJ ___ior,
                                                      ___SCMOBJ ___ctx,
@@ -662,7 +638,9 @@ static int fiber_io_sched_empty_harvest(___processor_state ___ps,
   /* Step 1 (Steal-Before-IoPoll): sticky-victim direct 1-task %fiber-k steal */
   int ___nw = (int)___INT(___sch_f[1]);
   int ___pc = (int)___INT(___sch_f[12]);
-  int ___e_io = (___wid >= ___pc && ___pph != NULL && fiber_parker_io_armed(___pph));
+  int ___eff_pc = (___nw < ___pc) ? ___nw : ___pc;
+  int ___half_p = (___eff_pc > 1) ? ((___eff_pc + 1) >> 1) : 1;
+  int ___tier_io = (___wid >= ___half_p && ___pph != NULL && fiber_parker_io_armed(___pph));
   if (___nw > 1) {
     ___WORD *___dqs = ___BODY_AS(___sch_f[2], ___tVECTOR);
     int ___start = (int)___INT(___ctx_f[12]);
@@ -680,8 +658,8 @@ static int fiber_io_sched_empty_harvest(___processor_state ___ps,
       ___WORD ___vt = ___INT(___atomic_word_load(___pt, 1));
       ___WORD ___avail = ___vt - ___vh;
       if (___avail > 0) {
-        if (___e_io && fiber_ecore_io_steal_skip(___pph, ___pc, (int)___avail)) {
-          if ((uint32_t)__atomic_load_n(&___pph->p_bits, __ATOMIC_RELAXED) != 0u) return 1;
+        if (___tier_io && fiber_io_steal_skip(___pph, ___wid, ___pc, ___nw, (int)___avail)) {
+          if (___wid >= ___eff_pc && (uint32_t)__atomic_load_n(&___pph->p_bits, __ATOMIC_RELAXED) != 0u) return 1;
           ___v++; if (___v >= ___nw) ___v = 0; continue;
         }
         if (___avail <= 12) {
@@ -697,7 +675,7 @@ static int fiber_io_sched_empty_harvest(___processor_state ___ps,
                 if (___pk != ___FAL) {
                   fiber_os_parker_t *___pp = (fiber_os_parker_t *)(uintptr_t)(___CAST(___U64*, ___BODY_AS(___pk, ___tU64VECTOR)))[0];
                   ___VOLATILE ___WORD *___srch_p = ___CAST(___VOLATILE ___WORD*, ___BODY_AS(___sch_f[9], ___tVECTOR));
-                  fiber_io_wake_sleeper_elastic(___pp, ___srch_p, (int)___INT(___sch_f[12]), ___avail - 1);
+                  fiber_io_wake_sleeper_elastic(___pp, ___srch_p, ___pc, ___nw, ___avail - 1);
                 }
               }
               *___next_fk_out = ___item;
