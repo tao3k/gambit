@@ -279,7 +279,9 @@ static inline ___WORD fiber_io_dispatch_batch_inline(___processor_state ___ps,
   int ___has_bulk = 0;
   for (int ___wi = 0; ___wi < ___nev; ___wi++) { if ((___b[___wi + FIBER_IO_EVENT_BATCH] & 6) != 0) { ___has_bulk = 1; break; } }
   int ___spread_p = ___has_bulk;
-  int ___target_p = (___has_bulk || ___nev >= 4) ? ___eff_pc : ___half_p;
+  int ___target_p = (___has_bulk || ___nev >= 16) ? ___eff_pc : ___half_p;
+  int ___poller_route_all = (!___has_bulk && ___nev < 16 && ___wid >= ___half_p && ___eff_pc > ___half_p);
+  uint64_t ___c0_mask = (___half_p >= 64) ? ~0ULL : ((1ULL << (unsigned int)___half_p) - 1ULL);
   int ___active_p = ___eff_pc - __builtin_popcountll((___pm_all | ___io_drv) & ___pcore_mask);
   if (___active_p < 1) ___active_p = 1;
   uint64_t ___routed_mask = 0ULL;
@@ -420,26 +422,32 @@ static inline ___WORD fiber_io_dispatch_batch_inline(___processor_state ___ps,
       ___WORD *___fk_f = ___BODY_AS(___fk, ___tSTRUCTURE);
       if (___EXPECT_FALSE(___satb)) ___GC_WRITE_BARRIER(___ps, ___fk, &___fk_f[3], ___TRU);
       ___WORD_STORE_RELAXED(&___fk_f[3], ___TRU);
-      if (___cur_lifo != ___FAL && ___nw > 1 && ___pp != NULL && ___FIXNUMP(___fk_f[6])) {
+      if ((___cur_lifo != ___FAL || ___poller_route_all) && ___nw > 1 && ___pp != NULL && ___FIXNUMP(___fk_f[6])) {
         int ___own = (int)___INT(___fk_f[6]);
-        int ___own_ok = (___own >= 0 && ___own < ___pc && ___own < ___nw &&
+        int ___lim_p = ___poller_route_all ? ___half_p : ___pc;
+        int ___own_ok = (___own >= 0 && ___own < ___lim_p && ___own < ___nw &&
                          ___own != ___wid && ___own < FIBER_MAX_DIRECT_WORKERS);
+        uint64_t ___pfree = ___poller_route_all ? (___pm_free & ___c0_mask) : ___pm_free;
         int ___tgt = -1;
         int ___waking_new = 0;
-        /* Elastic I/O routing: bulk/high-batch widens onto idle P-cores first;
-         * micro-RPCs preserve awake-owner cache affinity within the half_p sweet spot. */
-        if (___spread_p && ___active_p < ___target_p && ___pm_free != 0ULL) {
-          ___tgt = (___own_ok && (___pm_free & (1ULL << (unsigned int)___own)) != 0ULL) ? ___own : __builtin_ctzll(___pm_free);
+        if (___spread_p && ___active_p < ___target_p && ___pfree != 0ULL) {
+          ___tgt = (___own_ok && (___pfree & (1ULL << (unsigned int)___own)) != 0ULL) ? ___own : __builtin_ctzll(___pfree);
           ___waking_new = 1;
         } else if (___own_ok && (___away_mask & (1ULL << (unsigned int)___own)) == 0ULL &&
                    __atomic_load_n(&___pp->workers[___own].inbox_count, __ATOMIC_RELAXED) == 0) {
           ___tgt = ___own;
-        } else if (___active_p < ___target_p && ___pm_free != 0ULL) {
-          ___tgt = (___own_ok && (___pm_free & (1ULL << (unsigned int)___own)) != 0ULL) ? ___own : __builtin_ctzll(___pm_free);
+        } else if (___active_p < ___target_p && ___pfree != 0ULL) {
+          ___tgt = (___own_ok && (___pfree & (1ULL << (unsigned int)___own)) != 0ULL) ? ___own : __builtin_ctzll(___pfree);
           ___waking_new = 1;
         } else if (___own_ok && (___away_mask & (1ULL << (unsigned int)___own)) == 0ULL &&
                    __atomic_load_n(&___pp->workers[___own].inbox_count, __ATOMIC_RELAXED) < 2) {
           ___tgt = ___own;
+        } else if (___poller_route_all) {
+          for (int ___ci = 0; ___ci < ___half_p; ___ci++) {
+            if ((___away_mask & (1ULL << (unsigned int)___ci)) == 0ULL &&
+                __atomic_load_n(&___pp->workers[___ci].inbox_count, __ATOMIC_RELAXED) < 2) { ___tgt = ___ci; break; }
+          }
+          if (___tgt < 0 && ___pfree != 0ULL) { ___tgt = __builtin_ctzll(___pfree); ___waking_new = 1; }
         }
         if (___tgt >= 0 && ___tgt < ___pc && ___tgt < ___nw && ___tgt != ___wid &&
             ___tgt < FIBER_MAX_DIRECT_WORKERS &&
@@ -653,6 +661,8 @@ static int fiber_io_sched_empty_harvest(___processor_state ___ps,
   if (___INT(___atomic_word_load(___gp_p, 0)) > 0) return 1;
   /* Step 1 (Steal-Before-IoPoll): sticky-victim direct 1-task %fiber-k steal */
   int ___nw = (int)___INT(___sch_f[1]);
+  int ___pc = (int)___INT(___sch_f[12]);
+  int ___e_io = (___wid >= ___pc && ___pph != NULL && fiber_parker_io_armed(___pph));
   if (___nw > 1) {
     ___WORD *___dqs = ___BODY_AS(___sch_f[2], ___tVECTOR);
     int ___start = (int)___INT(___ctx_f[12]);
@@ -670,6 +680,10 @@ static int fiber_io_sched_empty_harvest(___processor_state ___ps,
       ___WORD ___vt = ___INT(___atomic_word_load(___pt, 1));
       ___WORD ___avail = ___vt - ___vh;
       if (___avail > 0) {
+        if (___e_io && fiber_ecore_io_steal_skip(___pph, ___pc, (int)___avail)) {
+          if ((uint32_t)__atomic_load_n(&___pph->p_bits, __ATOMIC_RELAXED) != 0u) return 1;
+          ___v++; if (___v >= ___nw) ___v = 0; continue;
+        }
         if (___avail <= 12) {
           ___WORD *___vbuf_p = ___BODY_AS(___pdq[1], ___tVECTOR);
           ___SCMOBJ ___item = ___gc_atomic_slot_load(___vbuf_p + (___vh & 4095), 1);
@@ -817,16 +831,19 @@ static int fiber_io_sched_empty_harvest(___processor_state ___ps,
      ___S32 *___b = (___use_wev && ___wid >= 0 && ___wid < ___r->num_workers)
                     ? (___S32 *)(___r->worker_evs + ((size_t)___wid * (2u * FIBER_IO_EVENT_BATCH)))
                     : ___sbuf;
+     int ___nev_in = (int)___INT(___ARG6), ___has_bulk = 0;
+     for (int ___bi = 0; ___bi < ___nev_in; ___bi++) { if ((___b[___bi + FIBER_IO_EVENT_BATCH] & 6) != 0) { ___has_bulk = 1; break; } }
      ___SCMOBJ ___direct_fk = ___FAL;
-     ___WORD ___packed = fiber_io_dispatch_batch_inline(___ps, ___ARG1, ___ARG2, ___b, ___INT(___ARG6), &___direct_fk);
+     ___WORD ___packed = fiber_io_dispatch_batch_inline(___ps, ___ARG1, ___ARG2, ___b, ___nev_in, &___direct_fk);
      ___WORD ___woken = ___packed >> 10, ___sn = ___packed & 1023;
      if (___sn == 0) {
        int ___surplus = (___woken >= 12) ? 4 : ((___woken >= 6) ? 2 : ((___woken >= 3) ? 1 : 0));
        fiber_os_parker_t *___ppd = (___sch_f[11] != ___FAL)
          ? (fiber_os_parker_t *)(uintptr_t)(___CAST(___U64*, ___BODY_AS(___sch_f[11], ___tU64VECTOR)))[0] : NULL;
        if (___surplus > 0 && ___ppd) fiber_parker_wake_sleepers_io(___ppd, ___surplus, 0);
-       if (___ppd && (uint32_t)__atomic_load_n(&___ppd->p_bits, __ATOMIC_ACQUIRE) != 0u) {
-         fiber_io_ensure_all_shards_covered_ex(___r, 0);
+       if (___direct_fk != ___FAL && ___ppd &&
+           ((uint32_t)__atomic_load_n(&___ppd->p_bits, __ATOMIC_ACQUIRE) != 0u || ___has_bulk)) {
+         fiber_io_ensure_all_shards_covered_ex(___r, ___has_bulk);
        }
        if (___direct_fk != ___FAL) {
          int ___cd = (___INT(___ctx_f[2]) == 0 && ___sch_f[20] != ___FAL &&
@@ -884,7 +901,7 @@ static int fiber_io_sched_empty_harvest(___processor_state ___ps,
 
 ;; Sharded blocking driver park called from %worker-dispatch when a carrier
 ;; goes idle or holds a dedicated cover token (`force-cover? = #t`).
-(define (%io-park-and-poll-driver! ior ctx sched #!optional (force-cover? #f))
+(define (%io-park-and-poll-driver! ior ctx sched #!optional (force-cover? #f) (target-shard -1))
   (let ((rt-idle? (and (%sched-persistent? sched)
                        (or (fx<= (%sched-num-workers sched) 1)
                            (fx= (%fxatom-load-rlx (%sched-caller-slot sched)) 0)
@@ -897,13 +914,10 @@ static int fiber_io_sched_empty_harvest(___processor_state ___ps,
         (let* ((pvec (%ior-ptr-vec ior))
                (wid (%wctx-wid ctx))
                (buf (##vector-ref (%ior-poll-bufs ior) wid))
-               (allow-spin? (and (not rt-idle?)
-                                 (fx>= (%sched-num-workers sched) 2)
-                                 (fx< wid (%sched-pcores sched))))
                (cd-atom (if (and (%sched-persistent? sched) (fx= wid 0))
                             (%sched-caller-done sched)
                             #f))
-               (rc (%io-c-acquire-or-poll-driver! pvec wid buf allow-spin?
+               (rc (%io-c-acquire-or-poll-driver! pvec wid buf target-shard
                                                   (%sched-global-pending sched)
                                                   cd-atom)))
           (cond
@@ -926,52 +940,36 @@ static int fiber_io_sched_empty_harvest(___processor_state ___ps,
                            #t)
                          (let ((nev (%io-c-wait-driver-ffi! (u64vector-ref pvec 0) si wid wait-us)))
                            (if (fx> nev 0)
-                               (%io-driver-finish-batch! ior ctx sched pvec buf nev #t)
-                               (if (%sched-timer sched) (begin (%timer-poll-all-due! sched) (if (%wctx-lifo ctx) (%io-c-ensure-covered! pvec)))))
-                           #t))))))
+                               (begin
+                                 (%io-driver-finish-batch! ior ctx sched pvec buf nev #t)
+                                 (if (and (not (%wctx-lifo ctx)) (%dq-empty-rlx? (%wctx-dq ctx))
+                                          (not (%parker-own-inbox? (%sched-parker sched) wid)))
+                                     (%io-park-and-poll-driver! ior ctx sched force-cover? si)
+                                     #t))
+                               (begin
+                                 (if (%sched-timer sched) (begin (%timer-poll-all-due! sched) (if (%wctx-lifo ctx) (%io-c-ensure-covered! pvec))))
+                                 #t))))))))
             (else #f))))))
 
 (define (%sched-ensure-io-reactor! sched)
   (let ((existing (%sched-io sched)))
-    (if existing
-        existing
-        (let ((lock (%sched-io-lock sched))
-              (res #f))
+    (if existing existing
+        (let ((lock (%sched-io-lock sched)) (res #f))
           (%spin-lock! lock)
           (let ((cur (%sched-io sched)))
-            (if cur
-                (set! res cur)
+            (if cur (set! res cur)
                 (let* ((w (%sched-num-workers sched))
-                       (stripes (macro-if-c-compiled
-                                 #f
-                                 (let ((v (make-vector 64 #f)))
-                                   (let lp ((i 0))
-                                     (if (fx< i 64)
-                                         (begin (##vector-set! v i (%make-padded-fxatom 0))
-                                                (lp (fx+ i 1)))))
-                                   v)))
-                       (pbufs (let ((v (make-vector w #f))
-                                    (blen (fxarithmetic-shift-left %IO-EVENT-BATCH 1)))
-                                (let lp ((i 0))
-                                  (if (fx< i w)
-                                      (begin (##vector-set! v i (make-s32vector blen 0))
-                                             (lp (fx+ i 1)))))
-                                v))
+                       (stripes (macro-if-c-compiled #f
+                                  (let ((v (make-vector 64 #f)))
+                                    (let lp ((i 0)) (if (fx< i 64) (begin (##vector-set! v i (%make-padded-fxatom 0)) (lp (fx+ i 1))))) v)))
+                       (pbufs (let ((v (make-vector w #f)) (blen (fxarithmetic-shift-left %IO-EVENT-BATCH 1)))
+                                (let lp ((i 0)) (if (fx< i w) (begin (##vector-set! v i (make-s32vector blen 0)) (lp (fx+ i 1))))) v))
                        (rxbufs (let ((v (make-vector w #f)))
-                                 (let lp ((i 0))
-                                   (if (fx< i w)
-                                       (begin (##vector-set! v i (make-u8vector 4096 0))
-                                              (lp (fx+ i 1)))))
-                                 v))
+                                 (let lp ((i 0)) (if (fx< i w) (begin (##vector-set! v i (make-u8vector 4096 0)) (lp (fx+ i 1))))) v))
                        (peerbufs (let ((v (make-vector w #f)))
-                                   (let lp ((i 0))
-                                     (if (fx< i w)
-                                         (begin (##vector-set! v i (make-s32vector 6 0))
-                                                (lp (fx+ i 1)))))
-                                   v))
+                                   (let lp ((i 0)) (if (fx< i w) (begin (##vector-set! v i (make-s32vector 6 0)) (lp (fx+ i 1))))) v))
                        (pvec (%io-c-create (%sched-parker sched) w))
-                       (ior (%make-io-reactor pvec (%make-fxatom 0) stripes
-                                              (make-vector 1024 #f) pbufs rxbufs peerbufs)))
+                       (ior (%make-io-reactor pvec (%make-fxatom 0) stripes (make-vector 1024 #f) pbufs rxbufs peerbufs)))
                   (%seq-cst-fence!)
                   (%sched-io-set! sched ior)
                   (set! res ior))))

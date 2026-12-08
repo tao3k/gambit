@@ -704,12 +704,18 @@
                ___SCMOBJ ___pk = ___sch_f[11];
                if (___pk != ___FAL) {
                  fiber_os_parker_t *___pp = (fiber_os_parker_t *)(uintptr_t)(___CAST(___U64*, ___BODY_AS(___pk, ___tU64VECTOR)))[0];
+                 int ___io_live = fiber_parker_io_armed(___pp);
                  if (___batch_wake) {
                    int ___want = (___qlen > 16) ? 16 : (int)___qlen;
-                   fiber_parker_wake_n_ptr(___pp, ___want);
+                   if (___io_live && ___qlen < 64) fiber_parker_wake_p_only_n_ptr(___pp, ___want);
+                   else fiber_parker_wake_n_ptr(___pp, ___want);
                  } else {
                    ___VOLATILE ___WORD *___srch_p = ___CAST(___VOLATILE ___WORD*, ___BODY_AS(___sch_f[9], ___tVECTOR));
-                   fiber_parker_wake_one_ptr(___pp, ___srch_p);
+                   if (___io_live) {
+                     if (___INT(___atomic_word_load(___srch_p, 4)) == 0) (void)fiber_bits_wake_one(&___pp->p_bits, ___pp->workers);
+                   } else {
+                     fiber_parker_wake_one_ptr(___pp, ___srch_p);
+                   }
                  }
                }
              }

@@ -259,20 +259,12 @@ static inline void fiber_parker_wake_one_ptr(fiber_os_parker_t *p, ___VOLATILE _
 }
 
 static inline void fiber_parker_wake_sleeper_only(fiber_os_parker_t *p) {
-  if (!p) return;
-  if (!fiber_bits_wake_one(&p->p_bits, p->workers) &&
-      !fiber_bits_wake_one(&p->e_bits, p->workers)) {
+  if (p && !fiber_bits_wake_one(&p->p_bits, p->workers) && !fiber_bits_wake_one(&p->e_bits, p->workers))
     (void)fiber_overflow_wake(p, 0);
-  }
 }
-
 static inline void fiber_parker_wake_mask(fiber_os_parker_t *p, uint64_t mask) {
   if (!p || mask == 0ULL) return;
-  while (mask != 0ULL) {
-    int wid = __builtin_ctzll(mask);
-    mask &= (mask - 1ULL);
-    (void)fiber_parker_wake_worker(p, wid);
-  }
+  while (mask != 0ULL) { int wid = __builtin_ctzll(mask); mask &= (mask - 1ULL); (void)fiber_parker_wake_worker(p, wid); }
 }
 
 static inline void fiber_parker_wake_sleepers_io(fiber_os_parker_t *p, int surplus, int uncovered) {
@@ -304,6 +296,15 @@ static inline void fiber_parker_wake_one_uncond_ptr(fiber_os_parker_t *p) {
   }
 }
 
+static inline int fiber_parker_io_armed(const fiber_os_parker_t *p) {
+  if (!p) return 0;
+  int ns = __atomic_load_n(&p->io_num_shards, __ATOMIC_ACQUIRE);
+  for (int i = 0; i < ns; i++) { if (p->io_armed_arr[i] && __atomic_load_n(p->io_armed_arr[i], __ATOMIC_RELAXED) > 0) return 1; }
+  return 0;
+}
+static inline void fiber_parker_wake_p_only_n_ptr(fiber_os_parker_t *p, int n) {
+  if (p && n > 0) (void)fiber_bits_wake_io(&p->p_bits, p->workers, n, 0);
+}
 static inline void fiber_parker_wake_n_ptr(fiber_os_parker_t *p, int n) {
   if (!p || n <= 0) return;
   int cov = fiber_bits_wake_io(&p->p_bits, p->workers, n, 0);
