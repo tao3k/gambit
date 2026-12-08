@@ -48,8 +48,9 @@ static inline void fiber_io_spawn_wake_elastic(fiber_os_parker_t *pp,
                                                int pc, int nw, int qlen) {
   if (!pp || qlen <= 0) return;
   int want = (qlen > 16) ? 16 : qlen;
+  int eff_pc = (nw < pc) ? nw : pc;
+  if (eff_pc <= 0) { fiber_parker_wake_n_ptr(pp, want); return; }
   if (qlen < 16 && !fiber_parker_io_bulk(pp)) {
-    int eff_pc = (nw < pc) ? nw : pc;
     int half_p = (eff_pc > 1) ? ((eff_pc + 1) >> 1) : 1;
     uint64_t pm = (uint64_t)(uint32_t)__atomic_load_n(&pp->p_bits, __ATOMIC_RELAXED);
     uint64_t io_drv = __atomic_load_n(&pp->io_driver_bits, __ATOMIC_RELAXED);

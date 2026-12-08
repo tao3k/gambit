@@ -223,6 +223,13 @@
 ;; and %io-park-edge-c-sched! inline harvest). Returns packed `(woken << 10) | slow_n`.
 (macro-if-c-compiled
  (c-declare "
+static inline int fiber_pick_pfree_rr(uint64_t m, int start, int lim) {
+  if (m == 0ULL) return -1;
+  int s = (lim > 0) ? (int)((unsigned int)start % (unsigned int)lim) : 0;
+  if (s >= 64) s = 0;
+  uint64_t hi = m & (~0ULL << (unsigned int)s);
+  return (hi != 0ULL) ? __builtin_ctzll(hi) : __builtin_ctzll(m);
+}
 static inline ___WORD fiber_io_dispatch_batch_inline(___processor_state ___ps,
                                                      ___SCMOBJ ___ior,
                                                      ___SCMOBJ ___ctx,
@@ -409,13 +416,13 @@ static inline ___WORD fiber_io_dispatch_batch_inline(___processor_state ___ps,
         uint64_t ___pfree = ___c0_only ? (___pm_free & ___c0_mask) : ___pm_free;
         int ___tgt = -1, ___waking_new = 0;
         if (___spread_p && ___active_p < ___target_p && ___pfree != 0ULL) {
-          ___tgt = (___own_ok && (___pfree & (1ULL << (unsigned int)___own)) != 0ULL) ? ___own : __builtin_ctzll(___pfree);
+          ___tgt = (___own_ok && (___pfree & (1ULL << (unsigned int)___own)) != 0ULL) ? ___own : fiber_pick_pfree_rr(___pfree, ___wid + 1 + ___i, ___eff_pc);
           ___waking_new = 1;
         } else if (___own_ok && (___away_mask & (1ULL << (unsigned int)___own)) == 0ULL &&
                    __atomic_load_n(&___pp->workers[___own].inbox_count, __ATOMIC_RELAXED) == 0) {
           ___tgt = ___own;
         } else if (___active_p < ___target_p && ___pfree != 0ULL) {
-          ___tgt = (___own_ok && (___pfree & (1ULL << (unsigned int)___own)) != 0ULL) ? ___own : __builtin_ctzll(___pfree);
+          ___tgt = (___own_ok && (___pfree & (1ULL << (unsigned int)___own)) != 0ULL) ? ___own : (___spread_p ? fiber_pick_pfree_rr(___pfree, ___wid + 1 + ___i, ___eff_pc) : __builtin_ctzll(___pfree));
           ___waking_new = 1;
         } else if (___own_ok && (___away_mask & (1ULL << (unsigned int)___own)) == 0ULL &&
                    __atomic_load_n(&___pp->workers[___own].inbox_count, __ATOMIC_RELAXED) < 2) {
@@ -462,13 +469,13 @@ static inline ___WORD fiber_io_dispatch_batch_inline(___processor_state ___ps,
             int ___ctgt = -1;
             int ___cwaking = 0;
             if (___spread_p && ___active_p < ___target_p && ___pm_free != 0ULL) {
-              ___ctgt = (___cown_ok && (___pm_free & (1ULL << (unsigned int)___cown)) != 0ULL) ? ___cown : __builtin_ctzll(___pm_free);
+              ___ctgt = (___cown_ok && (___pm_free & (1ULL << (unsigned int)___cown)) != 0ULL) ? ___cown : fiber_pick_pfree_rr(___pm_free, ___wid + 1 + ___i, ___eff_pc);
               ___cwaking = 1;
             } else if (___cown_ok && (___away_mask & (1ULL << (unsigned int)___cown)) == 0ULL &&
                        __atomic_load_n(&___pp->workers[___cown].inbox_count, __ATOMIC_RELAXED) == 0) {
               ___ctgt = ___cown;
             } else if (___active_p < ___target_p && ___pm_free != 0ULL) {
-              ___ctgt = (___cown_ok && (___pm_free & (1ULL << (unsigned int)___cown)) != 0ULL) ? ___cown : __builtin_ctzll(___pm_free);
+              ___ctgt = (___cown_ok && (___pm_free & (1ULL << (unsigned int)___cown)) != 0ULL) ? ___cown : (___spread_p ? fiber_pick_pfree_rr(___pm_free, ___wid + 1 + ___i, ___eff_pc) : __builtin_ctzll(___pm_free));
               ___cwaking = 1;
             } else if (___cown_ok && (___away_mask & (1ULL << (unsigned int)___cown)) == 0ULL &&
                        __atomic_load_n(&___pp->workers[___cown].inbox_count, __ATOMIC_RELAXED) < 2) {
@@ -838,8 +845,9 @@ static int fiber_io_sched_empty_harvest(___processor_state ___ps,
        int ___surplus = (___woken >= 12) ? 4 : ((___woken >= 6) ? 2 : ((___woken >= 3) ? 1 : 0));
        fiber_os_parker_t *___ppd = (___sch_f[11] != ___FAL)
          ? (fiber_os_parker_t *)(uintptr_t)(___CAST(___U64*, ___BODY_AS(___sch_f[11], ___tU64VECTOR)))[0] : NULL;
-       if (___surplus > 0 && ___ppd) fiber_parker_wake_sleepers_io(___ppd, ___surplus, 0);
-       int ___allow_e = (___has_bulk || (___ppd && fiber_parker_io_bulk(___ppd)));
+       int ___epd = ((int)___INT(___sch_f[1]) < (int)___INT(___sch_f[12])) ? (int)___INT(___sch_f[1]) : (int)___INT(___sch_f[12]);
+       if (___surplus > 0 && ___ppd) { if (___epd > 0) fiber_parker_wake_p_only_n_ptr(___ppd, ___surplus); else fiber_parker_wake_sleepers_io(___ppd, ___surplus, 0); }
+       int ___allow_e = (___epd <= 0 || ___has_bulk || (___ppd && fiber_parker_io_bulk(___ppd)));
        if (___direct_fk != ___FAL && ___ppd &&
            ((uint32_t)__atomic_load_n(&___ppd->p_bits, __ATOMIC_ACQUIRE) != 0u || ___allow_e)) {
          fiber_io_ensure_all_shards_covered_ex(___r, ___allow_e);

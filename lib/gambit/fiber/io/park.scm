@@ -420,7 +420,8 @@
        if (___out_code == 1) {
          fiber_io_shard_t *___sh0 = &___r0->shards[fiber_io_fd_shard(___r0, (int)___fd0)];
          if (___EXPECT_FALSE(__atomic_load_n(&___sh0->driver_locked, __ATOMIC_SEQ_CST) == 0u)) {
-           fiber_io_ensure_shard_covered(___r0, ___sh0);
+           int ___ep0 = ((int)___INT(___sch0[1]) < (int)___INT(___sch0[12])) ? (int)___INT(___sch0[1]) : (int)___INT(___sch0[12]);
+           fiber_io_ensure_shard_covered_ex(___r0, ___sh0, (___ep0 <= 0 || (___pp0 != NULL && fiber_parker_io_bulk(___pp0))));
          }
          ___WORD ___dq_empty = (___t0 <= ___h0);
          ___SCMOBJ ___next_fk = ___FAL;
@@ -560,7 +561,9 @@
              if (___hr == 10 || ___hr == 5) {
                fiber_io_shard_t *___sh = &___r->shards[fiber_io_fd_shard(___r, (int)___fd)];
                if (___EXPECT_FALSE(__atomic_load_n(&___sh->driver_locked, __ATOMIC_SEQ_CST) == 0u)) {
-                 fiber_io_ensure_shard_covered(___r, ___sh);
+                 ___WORD *___sc = ___BODY_AS(___ctx_f[1], ___tSTRUCTURE);
+                 int ___ep = ((int)___INT(___sc[1]) < (int)___INT(___sc[12])) ? (int)___INT(___sc[1]) : (int)___INT(___sc[12]);
+                 fiber_io_ensure_shard_covered_ex(___r, ___sh, (___ep <= 0 || (___r->parker != NULL && fiber_parker_io_bulk(___r->parker))));
                }
              }
              if (___hr == 10 && ___STRUCTUREP(___nxt)) {

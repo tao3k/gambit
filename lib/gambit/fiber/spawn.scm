@@ -707,7 +707,7 @@
                  int ___io_live = fiber_parker_io_armed(___pp);
                  if (___batch_wake) {
                    int ___want = (___qlen > 16) ? 16 : (int)___qlen;
-                   if (___io_live && ___qlen < 64) fiber_io_spawn_wake_elastic(___pp, (int)___INT(___sch_f[12]), (int)___INT(___sch_f[1]), (int)___qlen);
+                   if (___io_live) fiber_io_spawn_wake_elastic(___pp, (int)___INT(___sch_f[12]), (int)___INT(___sch_f[1]), (int)___qlen);
                    else fiber_parker_wake_n_ptr(___pp, ___want);
                  } else {
                    ___VOLATILE ___WORD *___srch_p = ___CAST(___VOLATILE ___WORD*, ___BODY_AS(___sch_f[9], ___tVECTOR));
