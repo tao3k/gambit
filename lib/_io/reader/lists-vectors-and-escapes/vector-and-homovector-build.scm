@@ -1,0 +1,148 @@
+
+(define (##read-next-char-expecting re c) ;; only accepts c as the next char
+  (let ((next (macro-peek-next-char-or-eof re)))
+    (if (char? next)
+        (if (char=? next c)
+            (macro-read-next-char-or-eof re)
+            (##raise-datum-parsing-exception 'incomplete-form re))
+        (##raise-datum-parsing-exception 'incomplete-form-eof-reached re))))
+
+;;; - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+
+;;; Procedure to read a vector or byte vector.
+
+(define (##build-vector re kind start-pos close)
+
+  (define (exact-integer-check n lo hi)
+    (and (integer? n)
+         (exact? n)
+         (in-integer-range? n lo hi)))
+
+  (define (inexact-real-check n)
+    (and (real? n)
+         (not (exact? n))))
+
+  (let loop ((i 0))
+    (macro-readenv-filepos-set! re start-pos) ;; restore pos
+    (let ((x (##read-datum-or-label-or-none re)))
+      (if (eq? x (##none-marker))
+          (begin
+            (##read-next-char-expecting re close)
+            (cond ((##eq? kind 'u8vector)
+                   (make-u8vect i))
+                  ((macro-if-s8vector (##eq? kind 's8vector) #f)
+                   (make-s8vect i))
+                  ((macro-if-u16vector (##eq? kind 'u16vector) #f)
+                   (make-u16vect i))
+                  ((macro-if-s16vector (##eq? kind 's16vector) #f)
+                   (make-s16vect i))
+                  ((macro-if-u32vector (##eq? kind 'u32vector) #f)
+                   (make-u32vect i))
+                  ((macro-if-s32vector (##eq? kind 's32vector) #f)
+                   (make-s32vect i))
+                  ((macro-if-u64vector (##eq? kind 'u64vector) #f)
+                   (make-u64vect i))
+                  ((macro-if-s64vector (##eq? kind 's64vector) #f)
+                   (make-s64vect i))
+                  ((macro-if-f32vector (##eq? kind 'f32vector) #f)
+                   (make-f32vect i))
+                  ((##eq? kind 'f64vector)
+                   (make-f64vect i))
+                  (else
+                   (make-vector i))))
+          (if (or (eq? kind 'deserialize)
+                  (eq? kind 'vector))
+              (let ((vect (loop (+ i 1))))
+                (vector-set! vect i x)
+                (if (and (##not (eq? kind 'deserialize))
+                         (##label-marker? x))
+                    (##label-marker-fixup-handler-add!
+                     re;;;;;;;;;;;;;;;;;;;;;;;;
+                     x
+                     (lambda (resolved-obj)
+                       (vector-set! vect i resolved-obj))))
+                vect)
+              (let ((ux
+                     (and (not (##label-marker? x))
+                          (macro-readenv-unwrap re x))))
+                (cond
+                 ((##eq? kind 'u8vector)
+                  (if (exact-integer-check ux 0 255)
+                      (let ((vect (loop (+ i 1))))
+                        (u8vect-set! vect i ux)
+                        vect)
+                      (begin
+                        (##raise-datum-parsing-exception 'u8-expected re)
+                        (loop i))))
+                 ((macro-if-s8vector (##eq? kind 's8vector) #f)
+                  (if (exact-integer-check ux -128 127)
+                      (let ((vect (loop (+ i 1))))
+                        (s8vect-set! vect i ux)
+                        vect)
+                      (begin
+                        (##raise-datum-parsing-exception 's8-expected re)
+                        (loop i))))
+                 ((macro-if-u16vector (##eq? kind 'u16vector) #f)
+                  (if (exact-integer-check ux 0 65535)
+                      (let ((vect (loop (+ i 1))))
+                        (u16vect-set! vect i ux)
+                        vect)
+                      (begin
+                        (##raise-datum-parsing-exception 'u16-expected re)
+                        (loop i))))
+                 ((macro-if-s16vector (##eq? kind 's16vector) #f)
+                  (if (exact-integer-check ux -32768 32767)
+                      (let ((vect (loop (+ i 1))))
+                        (s16vect-set! vect i ux)
+                        vect)
+                      (begin
+                        (##raise-datum-parsing-exception 's16-expected re)
+                        (loop i))))
+                 ((macro-if-u32vector (##eq? kind 'u32vector) #f)
+                  (if (exact-integer-check ux 0 4294967295)
+                      (let ((vect (loop (+ i 1))))
+                        (u32vect-set! vect i ux)
+                        vect)
+                      (begin
+                        (##raise-datum-parsing-exception 'u32-expected re)
+                        (loop i))))
+                 ((macro-if-s32vector (##eq? kind 's32vector) #f)
+                  (if (exact-integer-check ux -2147483648 2147483647)
+                      (let ((vect (loop (+ i 1))))
+                        (s32vect-set! vect i ux)
+                        vect)
+                      (begin
+                        (##raise-datum-parsing-exception 's32-expected re)
+                        (loop i))))
+                 ((macro-if-u64vector (##eq? kind 'u64vector) #f)
+                  (if (exact-integer-check ux 0 18446744073709551615)
+                      (let ((vect (loop (+ i 1))))
+                        (u64vect-set! vect i ux)
+                        vect)
+                      (begin
+                        (##raise-datum-parsing-exception 'u64-expected re)
+                        (loop i))))
+                 ((macro-if-s64vector (##eq? kind 's64vector) #f)
+                  (if (exact-integer-check ux -9223372036854775808 9223372036854775807)
+                      (let ((vect (loop (+ i 1))))
+                        (s64vect-set! vect i ux)
+                        vect)
+                      (begin
+                        (##raise-datum-parsing-exception 's64-expected re)
+                        (loop i))))
+                 ((macro-if-f32vector (##eq? kind 'f32vector) #f)
+                  (if (inexact-real-check ux)
+                      (let ((vect (loop (+ i 1))))
+                        (f32vect-set! vect i ux)
+                        vect)
+                      (begin
+                        (##raise-datum-parsing-exception 'inexact-real-expected re)
+                        (loop i))))
+                 ((##eq? kind 'f64vector)
+                  (if (inexact-real-check ux)
+                      (let ((vect (loop (+ i 1))))
+                        (f64vect-set! vect i ux)
+                        vect)
+                      (begin
+                        (##raise-datum-parsing-exception 'inexact-real-expected re)
+                        (loop i)))))))))))

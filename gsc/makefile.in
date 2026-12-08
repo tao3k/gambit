@@ -4,6 +4,14 @@
 
 herefromroot = gsc
 rootfromhere = ..
+
+# Optional witness supplied by the managed native build.
+GAMBIT_WITNESS_PASS ?= 1
+WITNESS_EMIT = $(if $(GAMBIT_BUILD_WITNESS),$(GAMBIT_BUILD_WITNESS) $(GAMBIT_WITNESS_PASS) emit "$@" $^ --)
+WITNESS_OBJECT = $(if $(GAMBIT_BUILD_WITNESS),$(GAMBIT_BUILD_WITNESS) $(GAMBIT_WITNESS_PASS) object "$@" $(BUILD_OBJ_INPUT_FILENAMES_PARAM) $^ --)
+WITNESS_LINK = $(if $(GAMBIT_BUILD_WITNESS),$(GAMBIT_BUILD_WITNESS) $(GAMBIT_WITNESS_PASS) link "$@" $^ --)
+WITNESS_ARCHIVE = $(if $(GAMBIT_BUILD_WITNESS),$(GAMBIT_BUILD_WITNESS) $(GAMBIT_WITNESS_PASS) archive "$@" $(LIBRARY_OBJECTS) --)
+WITNESS_INDEX = $(if $(GAMBIT_BUILD_WITNESS),$(GAMBIT_BUILD_WITNESS) $(GAMBIT_WITNESS_PASS) index "$@" --)
 SUBDIRS =
 
 PACKAGE_SHORTNAME = @PACKAGE_SHORTNAME@
@@ -110,6 +118,167 @@ _t-cpu-backend-x86.scm _t-cpu-backend-arm.scm _t-cpu-backend-riscv.scm \
 _t-cpu.scm \
 _t-c-1.scm _t-c-2.scm _t-c-3.scm \
 _gsclib.scm
+T_C_1_SOURCES = _t-c-1/target-params.scm \
+  _t-c-1/target-params/abi-and-limits.scm \
+  _t-c-1/target-params/target-state-and-opts.scm \
+  _t-c-1/heap-objects.scm \
+  _t-c-1/heap-objects/rsrc-tables.scm \
+  _t-c-1/heap-objects/rsrc-validation.scm \
+  _t-c-1/heap-objects/proc-and-link-info.scm \
+  _t-c-1/heap-objects/module-linking.scm \
+  _t-c-1/host-planner.scm \
+  _t-c-1/host-planner/host-limits.scm \
+  _t-c-1/host-planner/cfg-host-plan.scm \
+  _t-c-1/host-planner/proc-host-and-scope.scm \
+  _t-c-1/host-planner/linkfile-dump.scm \
+  _t-c-1/dump-emit.scm \
+  _t-c-1/dump-emit/constants-and-pairs.scm \
+  _t-c-1/dump-emit/subtyped-objects.scm \
+  _t-c-1/dump-emit/procedures-and-decls.scm \
+  _t-c-1/dump-emit/code-blocks.scm \
+  _t-c-1/c-code-writer.scm \
+  _t-c-1/c-code-writer/tags-and-macros.scm \
+  _t-c-1/c-code-writer/literals-and-ids.scm
+T_C_2_SOURCES = _t-c-2/proc-scan.scm \
+  _t-c-2/code-emit-state.scm \
+  _t-c-2/code-emit-state/state-and-ssb-reserve.scm \
+  _t-c-2/code-emit-state/ssb-prealloc-and-admission.scm \
+  _t-c-2/code-emit-state/pending-writes-and-emit.scm \
+  _t-c-2/gvm-lower.scm \
+  _t-c-2/gvm-lower/labels-and-entry.scm \
+  _t-c-2/gvm-lower/returns-and-copy.scm \
+  _t-c-2/gvm-lower/closures-and-block-checks.scm \
+  _t-c-2/gvm-lower/switches-and-jumps.scm \
+  _t-c-2/operands-and-fp-cache.scm \
+  _t-c-2/prim-generators.scm \
+  _t-c-2/prim-generators/alloc-and-vector-prims.scm \
+  _t-c-2/prim-generators/small-alloc-and-simp.scm \
+  _t-c-2/prim-generators/fold-and-ifjump.scm \
+  _t-c-2/prim-generators/test-and-dispatch-prims.scm \
+  _t-c-2/inlinable-tables.scm
+PRIMS_SOURCES = _prims/prim-table.scm \
+  _prims/specializers.scm \
+  _prims/expanders-core-and-lists.scm \
+  _prims/expanders-numeric.scm \
+  _prims/expanders-chars-and-vectors.scm \
+  _prims/expanders-struct-io-misc.scm \
+  _prims/simplifiers.scm
+FRONT_SOURCES = _front/options-and-driver.scm \
+  _front/program-and-emit.scm \
+  _front/context-and-liveness.scm \
+  _front/gen-expr-and-cond.scm \
+  _front/join-and-branch.scm \
+  _front/gen-call-let-fut.scm
+PTREE1_SOURCES = _ptree1/adt-and-utils.scm \
+  _ptree1/normalize-and-top.scm \
+  _ptree1/pt-core-and-lambda.scm \
+  _ptree1/pt-body-and-control.scm \
+  _ptree1/syntax-predicates-and-bindings.scm \
+  _ptree1/declarations-and-macros.scm
+PTREE2_SOURCES = _ptree2/expand-prims-and-clone.scm \
+  _ptree2/analyze-and-copy.scm \
+  _ptree2/beta-reduce.scm \
+  _ptree2/lambda-lift.scm \
+  _ptree2/debug-and-c-intf-types.scm \
+  _ptree2/c-interface-codegen.scm
+GVM_SOURCES = _gvm/opnds-and-bbs.scm \
+  _gvm/bbs-purify-and-reach.scm \
+  _gvm/bbs-common-code.scm \
+  _gvm/sequentialize.scm \
+  _gvm/write-bb-and-dot.scm \
+  _gvm/format-and-debug-info.scm
+T_UNIV_1_SOURCES = _t-univ-1/options-and-decls.scm \
+  _t-univ-1/statements-and-rts.scm \
+  _t-univ-1/exprs-and-linking.scm \
+  _t-univ-1/objs-and-gvm-compile.scm \
+  _t-univ-1/labels-and-ctx.scm \
+  _t-univ-1/opnds-and-literals.scm
+T_UNIV_2_SOURCES = _t-univ-2/macros-and-class-helpers.scm \
+  _t-univ-2/rtlib-features.scm \
+  _t-univ-2/old-rtlib-features.scm \
+  _t-univ-2/module-hooks-and-gen.scm
+T_UNIV_3_SOURCES = _t-univ-3/defs-and-decls.scm \
+  _t-univ-3/classes-and-returns.scm \
+  _t-univ-3/types-and-pairs.scm \
+  _t-univ-3/floats-and-numbers.scm \
+  _t-univ-3/boxes-vectors-and-structs.scm \
+  _t-univ-3/strings-symbols-calls-and-prims.scm
+T_UNIV_4_SOURCES = _t-univ-4/types-and-fixnums.scm \
+  _t-univ-4/flonums.scm \
+  _t-univ-4/pairs-boxes-and-vectors.scm \
+  _t-univ-4/strings-tables-and-symbols.scm \
+  _t-univ-4/ctrlpt-and-continuations.scm \
+  _t-univ-4/bignums-and-host-inline.scm
+ARM_SOURCES = _arm/arch-operands-and-branches.scm \
+  _arm/shifts-and-alu.scm \
+  _arm/compare-move-and-mul.scm \
+  _arm/load-store.scm \
+  _arm/encoding-and-thumb.scm
+X86_SOURCES = _x86/arch-operands-and-listing.scm \
+  _x86/encoding-and-pseudo.scm \
+  _x86/alu-and-system.scm \
+  _x86/control-stack-and-shifts.scm \
+  _x86/unary-mul-and-extend.scm \
+  _x86/bitops-cmov-and-io.scm
+T_CPU_BACKEND_X86_SOURCES = _t-cpu-backend-x86/targets-and-abi.scm \
+  _t-cpu-backend-x86/type-and-arith-prims.scm \
+  _t-cpu-backend-x86/bitwise-and-shift-prims.scm \
+  _t-cpu-backend-x86/alloc-fields-and-table.scm
+T_CPU_ABSTRACT_MACHINE_SOURCES = _t-cpu-abstract-machine/registers-and-frames.scm \
+  _t-cpu-abstract-machine/operands-and-moves.scm \
+  _t-cpu-abstract-machine/calls-and-entry.scm \
+  _t-cpu-abstract-machine/gvm-proc-and-labels.scm \
+  _t-cpu-abstract-machine/jumps-closures-and-fields.scm
+SOURCE_SOURCES = _source/source-objects-and-locat.scm \
+  _source/include-and-char-tables.scm \
+  _source/reader-errors-and-numbers.scm \
+  _source/strings-and-delimiters.scm \
+  _source/readtable-and-dispatch.scm
+HOST_SOURCES = _host/r4rs-compat-reference.scm \
+  _host/keywords-and-symbols.scm \
+  _host/chars-and-platform-ops.scm
+ASM_SOURCES = _asm/code-block-and-listing.scm \
+  _asm/origins-and-fixups.scm \
+  _asm/assembly-and-u8vector.scm
+T_CPU_BACKEND_ARM_SOURCES = _t-cpu-backend-arm/target-and-moves.scm \
+  _t-cpu-backend-arm/arith-and-logic-instrs.scm \
+  _t-cpu-backend-arm/primitives-and-table.scm
+T_CPU_BACKEND_RISCV_SOURCES = _t-cpu-backend-riscv/target-and-moves.scm \
+  _t-cpu-backend-riscv/arith-and-logic-instrs.scm \
+  _t-cpu-backend-riscv/primitives-and-table.scm
+RISCV_SOURCES = _riscv/arch-operands-and-alu.scm \
+  _riscv/jumps-and-branches.scm \
+  _riscv/loads-stores-and-encoding.scm
+GSCLIB_SOURCES = _gsclib/options-and-compile-target.scm \
+  _gsclib/compile-file-and-module.scm \
+  _gsclib/link-and-build-exec.scm
+BACK_SOURCES = _back/target-record-and-accessors.scm \
+  _back/target-registry-and-select.scm \
+  _back/target-state-and-dispatch.scm
+T_CPU_PRIMITIVES_SOURCES = _t-cpu-primitives/prim-obj-and-boolean-return.scm \
+  _t-cpu-primitives/cond-return-and-foldl.scm \
+  _t-cpu-primitives/boolean-fold-and-opnds.scm
+PARMS_SOURCES = _parms/core-and-c-symbols.scm \
+  _parms/scheme-to-c-notation.scm \
+  _parms/version-and-c-config.scm
+T_C_3_SOURCES = _t-c-3/numeric-and-float-encoding.scm \
+  _t-c-3/object-type-and-subtype.scm \
+  _t-c-3/tags-and-target-layout.scm
+UTILS_SOURCES = _utils/list-and-stretchable-vector.scm \
+  _utils/vector-and-graph-utils.scm \
+  _utils/topological-sort-and-varsets.scm \
+  _utils/varset-ops-and-encoding.scm
+ENV_SOURCES = _env/var-and-namespace-lookup.scm \
+  _env/namespace-and-decl-ops.scm \
+  _env/name-predicates-and-decls.scm
+T_CPU_OBJECT_DESC_SOURCES = _t-cpu-object-desc/tags-and-header-layout.scm \
+  _t-cpu-object-desc/ref-and-primitive-descs.scm \
+  _t-cpu-object-desc/subtyped-object-descs.scm
+CODEGEN_SOURCES = _codegen/context-and-accessors.scm \
+  _codegen/labels-and-encoding.scm \
+  _codegen/fixups-and-object-table.scm
+T_CPU_SOURCES = _t-cpu/target-config-and-make.scm \
+  _t-cpu/cpu-dump-and-emit.scm
 LIBRARY_MODULES_C = _host.c _utils.c _source.c _parms.c \
 _env.c _ptree1.c _ptree2.c _gvm.c _back.c _front.c \
 _prims.c _assert.c _asm.c _x86.c _arm.c _riscv.c _codegen.c \
@@ -215,7 +384,7 @@ MODULES_SCM = $(LIBRARY_MODULES_SCM) $(EXECUTABLE_MODULES_SCM)
 MODULES_C = $(LIBRARY_MODULES_C) $(EXECUTABLE_MODULES_C)
 OBJECTS = $(LIBRARY_OBJECTS) $(EXECUTABLE_OBJECTS)
 
-RCFILES = makefile.in fixnum.scm generic.scm igsc.scm $(MODULES_SCM) \
+RCFILES = makefile.in fixnum.scm generic.scm igsc.scm $(MODULES_SCM) $(T_C_1_SOURCES) $(T_C_2_SOURCES) $(PRIMS_SOURCES) $(FRONT_SOURCES) $(PTREE1_SOURCES) $(PTREE2_SOURCES) $(GVM_SOURCES) $(T_UNIV_1_SOURCES) $(T_UNIV_2_SOURCES) $(T_UNIV_3_SOURCES) $(T_UNIV_4_SOURCES) $(ARM_SOURCES) $(X86_SOURCES) $(T_CPU_BACKEND_X86_SOURCES) $(T_CPU_ABSTRACT_MACHINE_SOURCES) $(SOURCE_SOURCES) $(HOST_SOURCES) $(ASM_SOURCES) $(T_CPU_BACKEND_ARM_SOURCES) $(T_CPU_BACKEND_RISCV_SOURCES) $(RISCV_SOURCES) $(GSCLIB_SOURCES) $(BACK_SOURCES) $(T_CPU_PRIMITIVES_SOURCES) $(PARMS_SOURCES) $(T_C_3_SOURCES) $(UTILS_SOURCES) $(ENV_SOURCES) $(T_CPU_OBJECT_DESC_SOURCES) $(CODEGEN_SOURCES) $(T_CPU_SOURCES) \
 $(LIBRARIES_SCM) _envadt.scm _gvmadt.scm _ptreeadt.scm _sourceadt.scm \
 _univadt.scm _cpuadt.scm runtests.scm _t-x86.scm _gscdebug.scm
 
@@ -252,6 +421,8 @@ BUILD_EXE_LD_OPTIONS_PRELUDE_PARAM =
 BUILD_EXE_INPUT_FILENAMES_PARAM = $(EXECUTABLE_OBJECTS)
 BUILD_EXE_LD_OPTIONS_PARAM = $(LIBRARY)
 
+# Make owns generation parallelism; each gsc-boot action uses one processor.
+# This does not change the configured target Scheme features.
 PRELUDE_OPT = -prelude "(\#\#namespace(\"c\#\"))(\#\#include\"$(srcdirpfx)../lib/header.scm\")"
 ### TODO: replace with this after bootstrap:
 #PRELUDE_OPT = -prelude "@RTLIB_COND_EXPAND_FEATURES@(\#\#namespace(\"c\#\"))(\#\#include\"$(srcdirpfx)../lib/header.scm\")"
@@ -287,27 +458,66 @@ $(LIBRARY): $(LIBRARY_OBJECTS_IN_COMPILE_ORDER)
 	fi
 
 $(GAMBIT_GSC_LIB_C): $(LIBRARY_MODULES_C_IN_COMPILE_ORDER) $(rootfromhere)/lib/_$(GAMBITLIB).c
-	@SETDLPATHBOOT@ $(rootfromhere)/gsc-boot -:~~bin=$(srcdirpfx)$(rootfromhere)/bin,~~lib=$(srcdirpfx)$(rootfromhere)/lib,~~include=$(srcdirpfx)$(rootfromhere)/include -f @COMPILATION_OPTIONS@ $(PRELUDE_OPT) -warnings -link -l $(srcdirpfx)$(rootfromhere)/lib/_$(GAMBITLIB) -o $@ -preload $(LIBRARY_MODULES_C)
+	@SETDLPATHBOOT@ $(WITNESS_EMIT) $(rootfromhere)/gsc-boot -:p1,~~bin=$(srcdirpfx)$(rootfromhere)/bin,~~lib=$(srcdirpfx)$(rootfromhere)/lib,~~include=$(srcdirpfx)$(rootfromhere)/include -f @COMPILATION_OPTIONS@ $(PRELUDE_OPT) -warnings -link -l $(srcdirpfx)$(rootfromhere)/lib/_$(GAMBITLIB) -o $@ -preload $(LIBRARY_MODULES_C)
 
 $(EXECUTABLE): $(EXECUTABLE_OBJECTS_IN_COMPILE_ORDER) $(LINK_LIBS)
-	@BUILD_EXE@
+	$(WITNESS_LINK) @BUILD_EXE@
 
 $(LINKFILE_C): $(EXECUTABLE_MODULES_C) $(GAMBIT_GSC_LIB_C)
-	@SETDLPATHBOOT@ $(rootfromhere)/gsc-boot -:~~bin=$(srcdirpfx)$(rootfromhere)/bin,~~lib=$(srcdirpfx)$(rootfromhere)/lib,~~include=$(srcdirpfx)$(rootfromhere)/include -f @COMPILATION_OPTIONS@ $(PRELUDE_OPT) -warnings -link -l _$(GAMBITGSCLIB) -o $@ -preload $(EXECUTABLE_MODULES_C)
+	@SETDLPATHBOOT@ $(WITNESS_EMIT) $(rootfromhere)/gsc-boot -:p1,~~bin=$(srcdirpfx)$(rootfromhere)/bin,~~lib=$(srcdirpfx)$(rootfromhere)/lib,~~include=$(srcdirpfx)$(rootfromhere)/include -f @COMPILATION_OPTIONS@ $(PRELUDE_OPT) -warnings -link -l _$(GAMBITGSCLIB) -o $@ -preload $(EXECUTABLE_MODULES_C)
 
 $(LINKFILE_O): $(LINKFILE_C)
-	@BUILD_OBJ@
+	$(WITNESS_OBJECT) @BUILD_OBJ@
 
 _gsc@obj@: _gsc.c
-	@BUILD_OBJ@
+	$(WITNESS_OBJECT) @BUILD_OBJ@
+
+_t-c-1.c: $(T_C_1_SOURCES)
+
+_t-c-2.c: $(T_C_2_SOURCES)
+_prims.c: $(PRIMS_SOURCES)
+_front.c: $(FRONT_SOURCES)
+_ptree1.c: $(PTREE1_SOURCES)
+
+_ptree2.c: $(PTREE2_SOURCES)
+
+_gvm.c: $(GVM_SOURCES)
+
+_t-univ-1.c: $(T_UNIV_1_SOURCES)
+_t-univ-2.c: $(T_UNIV_2_SOURCES)
+_t-univ-4.c: $(T_UNIV_4_SOURCES)
+_arm.c: $(ARM_SOURCES)
+_x86.c: $(X86_SOURCES)
+_t-cpu-backend-x86.c: $(T_CPU_BACKEND_X86_SOURCES)
+_t-cpu-abstract-machine.c: $(T_CPU_ABSTRACT_MACHINE_SOURCES)
+_source.c: $(SOURCE_SOURCES)
+_host.c: $(HOST_SOURCES)
+_asm.c: $(ASM_SOURCES)
+_t-cpu-backend-arm.c: $(T_CPU_BACKEND_ARM_SOURCES)
+_t-cpu-backend-riscv.c: $(T_CPU_BACKEND_RISCV_SOURCES)
+_riscv.c: $(RISCV_SOURCES)
+_gsclib.c: $(GSCLIB_SOURCES)
+_back.c: $(BACK_SOURCES)
+_t-cpu-primitives.c: $(T_CPU_PRIMITIVES_SOURCES)
+_parms.c: $(PARMS_SOURCES)
+_t-c-3.c: $(T_C_3_SOURCES)
+_utils.c: $(UTILS_SOURCES)
+_env.c: $(ENV_SOURCES)
+_t-cpu-object-desc.c: $(T_CPU_OBJECT_DESC_SOURCES)
+_codegen.c: $(CODEGEN_SOURCES)
+_t-cpu.c: $(T_CPU_SOURCES)
+
+_t-univ-3.c: $(T_UNIV_3_SOURCES)
 
 .c@obj@:
-	@BUILD_OBJ@ -D___LIBRARY
+	$(WITNESS_OBJECT) @BUILD_OBJ@ -D___LIBRARY
 
 .scm.c:
-	@SETDLPATHBOOT@ $(rootfromhere)/gsc-boot -:~~bin=$(srcdirpfx)$(rootfromhere)/bin,~~lib=$(srcdirpfx)$(rootfromhere)/lib,~~include=$(srcdirpfx)$(rootfromhere)/include -f @COMPILATION_OPTIONS@ $(PRELUDE_OPT) -warnings -c $(srcdirpfx)$*.scm
+	@SETDLPATHBOOT@ $(WITNESS_EMIT) $(rootfromhere)/gsc-boot -:p1,~~bin=$(srcdirpfx)$(rootfromhere)/bin,~~lib=$(srcdirpfx)$(rootfromhere)/lib,~~include=$(srcdirpfx)$(rootfromhere)/include -f @COMPILATION_OPTIONS@ $(PRELUDE_OPT) -warnings -c $(srcdirpfx)$*.scm
 
 _gsc.c: $(srcdirpfx)$(rootfromhere)/gsi/main.scm
+
+$(MODULES_C): $(srcdirpfx)$(rootfromhere)/include/config.h
 
 $(MODULES_C): \
 $(srcdirpfx)$(rootfromhere)/lib/header.scm \
@@ -350,6 +560,7 @@ bootstrap-pre:
 bootstrap-post:
 	rm -f $(rootfromhere)/gsc-boot@bat@ $(rootfromhere)/gsc-boot@exe@ $(rootfromhere)/gsc-boot
 	cp $(EXECUTABLE) $(rootfromhere)/gsc-boot
+	$(if $(GAMBIT_BUILD_WITNESS),$(GAMBIT_BUILD_WITNESS) $(GAMBIT_WITNESS_PASS) promote "$(rootfromhere)/gsc-boot" "$(EXECUTABLE)")
 	if test "@exe@" != ""; then \
 	  cp $(EXECUTABLE) $(rootfromhere)/gsc-boot@exe@; \
 	fi
@@ -484,8 +695,9 @@ dist-pre dist-devel-pre:
 	@echo "  Copying distribution files:"
 	@for file in $(DISTFILES); do \
 	  echo "    $(herefromroot)/$$file"; \
-	  ln $(srcdirpfx)$$file $(rootfromhere)/$(PACKAGE_TARNAME)/$(herefromroot) 2> /dev/null \
-	    || cp -p $(srcdirpfx)$$file $(rootfromhere)/$(PACKAGE_TARNAME)/$(herefromroot); \
+	  case "$$file" in */*) d=`dirname "$$file"`; mkdir -p "$(rootfromhere)/$(PACKAGE_TARNAME)/$(herefromroot)/$$d";; esac; \
+	  ln $(srcdirpfx)$$file $(rootfromhere)/$(PACKAGE_TARNAME)/$(herefromroot)/$$file 2> /dev/null \
+	    || cp -p $(srcdirpfx)$$file $(rootfromhere)/$(PACKAGE_TARNAME)/$(herefromroot)/$$file; \
 	done
 	@echo "    $(herefromroot)/tests"
 	(cd $(srcdir) ; COPYFILE_DISABLE=1 tar cf - `$(RC) ls-tree -r HEAD --name-only tests`) | (cd $(rootfromhere)/$(PACKAGE_TARNAME)/$(herefromroot) ; tar xf -)

@@ -1,0 +1,185 @@
+;;;----------------------------------------------------------------------------
+;;
+;; Object management
+
+;; These routines are used to keep track of all the Scheme objects and
+;; global variables that the compilation module uses.  These objects and
+;; variables will have to be created before the module is run (either
+;; at compile time, link time or run time).
+
+(define targ-glo-vars #f)  ; table of global variables used
+(define targ-lbl-alloc #f) ; label table allocation pointer
+(define targ-cns-objs #f)  ; ordered table of pair objects
+(define targ-sym-objs #f)  ; table of interned symbol objects
+(define targ-key-objs #f)  ; table of interned keyword objects
+(define targ-num-objs #f)  ; table of numbers that may be subtyped objects
+(define targ-sub-objs #f)  ; ordered table of subtyped objects (vector, ...)
+(define targ-prc-objs #f)  ; queue of procedure objects
+(define targ-prc-objs-seen #f)    ; table of procedure objects seen
+(define targ-prc-objs-to-scan #f) ; queue of procedure objects remaining to scan
+
+(define targ-module-rd-res #f) ; set of resources read from
+(define targ-module-wr-res #f) ; set of resources written to
+
+(define targ-fp-cache #f) ; floating point number cache
+(define targ-fr-cell #f)  ; cell of floating point region start
+
+(define targ-sharing-table #f) ; table for compacting meta-information
+
+(define targ-unique-name-table #f) ; table for generating unique procedure object names
+
+(define (targ-heap-begin!)
+  (set! targ-glo-vars         (make-table 'test: eq?))
+  (set! targ-lbl-alloc        0)
+  (set! targ-cns-objs         (make-ordered-table eq?))
+  (set! targ-sym-objs         (make-table 'test: eq?))
+  (set! targ-key-objs         (make-table 'test: eq?))
+  (set! targ-num-objs         (make-table 'test: eqv?))
+  (set! targ-sub-objs         (make-ordered-table eq?))
+  (set! targ-prc-objs         (queue-empty))
+  (set! targ-prc-objs-seen    (make-table 'test: eq?))
+  (set! targ-prc-objs-to-scan (queue-empty))
+  (set! targ-module-rd-res    (make-stretchable-vector #f))
+  (set! targ-module-wr-res    (make-stretchable-vector #f))
+  (set! targ-fp-cache #f)
+  (set! targ-fr-cell #f)
+  (set! targ-sharing-table    (make-table))
+  (set! targ-unique-name-table (make-table))
+  #f)
+
+(define (targ-heap-end!)
+  (targ-scan-procedure-end!)
+  (set! targ-glo-vars #f)
+  (set! targ-lbl-alloc #f)
+  (set! targ-cns-objs #f)
+  (set! targ-sym-objs #f)
+  (set! targ-key-objs #f)
+  (set! targ-num-objs #f)
+  (set! targ-sub-objs #f)
+  (set! targ-prc-objs #f)
+  (set! targ-prc-objs-seen #f)
+  (set! targ-prc-objs-to-scan #f)
+  (set! targ-module-rd-res #f)
+  (set! targ-module-wr-res #f)
+  (set! targ-fp-cache #f)
+  (set! targ-fr-cell #f)
+  (set! targ-sharing-table #f)
+  (set! targ-unique-name-table #f)
+  (set! targ-port #f)
+  (set! targ-filename #f)
+  (set! targ-current-filename #f)
+  (set! targ-source-filename #f)
+  #f)
+
+;;; - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+
+(define (targ-use-glo glo supply?)
+  (if (symbol-object-interned? glo)
+      (let ((x (table-ref targ-glo-vars glo #f)))
+        (if x
+            (begin
+              (if supply?
+                  (targ-rsrc-suppliers-set! (cdr x) '(""))
+                  (targ-rsrc-demanders-set! (cdr x) '("")))
+              (car x))
+            (let* ((y (targ-make-cell #f))
+                   (name (symbol->string glo))
+                   (r (if supply?
+                          (targ-make-rsrc name '() '(""))
+                          (targ-make-rsrc name '("") '()))))
+              (table-set! targ-glo-vars glo (cons y r))
+              y)))
+      (compiler-error
+       "invalid uninterned global variable" glo)))
+
+(define (targ-glo-rsrc g)
+  (cddr g))
+
+(define (targ-glo-not-supplied? g)
+  (targ-rsrc-not-supplied? (targ-glo-rsrc g)))
+
+(define (targ-glo-supplied? g)
+  (targ-rsrc-supplied? (targ-glo-rsrc g)))
+
+(define (targ-make-rsrc name demanders suppliers)
+  (vector name demanders suppliers))
+
+(define (targ-rsrc-name r)
+  (vector-ref r 0))
+
+(define (targ-rsrc-demanders r)
+  (vector-ref r 1))
+
+(define (targ-rsrc-demanders-set! r demanders)
+  (vector-set! r 1 demanders))
+
+(define (targ-rsrc-suppliers r)
+  (vector-ref r 2))
+
+(define (targ-rsrc-suppliers-set! r suppliers)
+  (vector-set! r 2 suppliers))
+
+(define (targ-rsrc-not-demanded? r)
+  (null? (targ-rsrc-demanders r)))
+
+(define (targ-rsrc-demanded? r)
+  (not (null? (targ-rsrc-demanders r))))
+
+(define (targ-rsrc-not-supplied? r)
+  (null? (targ-rsrc-suppliers r)))
+
+(define (targ-rsrc-supplied? r)
+  (not (null? (targ-rsrc-suppliers r))))
+
+(define (targ-rsrc-supplied-and-demanded? r)
+  (and (targ-rsrc-demanded? r)
+       (targ-rsrc-supplied? r)))
+
+(define (targ-rsrc-supplied-and-not-demanded? r)
+  (and (targ-rsrc-not-demanded? r)
+       (targ-rsrc-supplied? r)))
+
+(define (targ-union-list-of-rsrc list-of-rsrc)
+  (let loop ((lst list-of-rsrc) (table '()))
+    (if (null? lst)
+      table
+      (loop (cdr lst)
+            (targ-union-rsrc (car lst) table)))))
+
+(define (targ-union-rsrc lst1 lst2)
+  (if (null? lst1)
+    lst2
+    (let* ((r1 (car lst1))
+           (r1-name (targ-rsrc-name r1)))
+      (if (null? lst2)
+        (cons r1 (targ-union-rsrc (cdr lst1) lst2))
+        (let* ((r2 (car lst2))
+               (r2-name (targ-rsrc-name r2)))
+          (cond ((string<? r1-name r2-name)
+                 (cons r1 (targ-union-rsrc (cdr lst1) lst2)))
+                ((string>? r1-name r2-name)
+                 (cons r2 (targ-union-rsrc lst1 (cdr lst2))))
+                (else
+                 (cons (targ-make-rsrc
+                         r1-name
+                         (append (targ-rsrc-demanders r1)
+                                 (targ-rsrc-demanders r2))
+                         (append (targ-rsrc-suppliers r1)
+                                 (targ-rsrc-suppliers r2)))
+                       (targ-union-rsrc (cdr lst1) (cdr lst2))))))))))
+
+(define (targ-difference-rsrc lst1 lst2)
+  (if (null? lst1)
+    '()
+    (if (null? lst2)
+      lst1
+      (let* ((r1 (car lst1))
+             (r1-name (targ-rsrc-name r1))
+             (r2 (car lst2))
+             (r2-name (targ-rsrc-name r2)))
+        (cond ((string<? r1-name r2-name)
+               (cons r1 (targ-difference-rsrc (cdr lst1) lst2)))
+              ((string>? r1-name r2-name)
+               (targ-difference-rsrc lst1 (cdr lst2)))
+              (else
+               (targ-difference-rsrc (cdr lst1) (cdr lst2))))))))

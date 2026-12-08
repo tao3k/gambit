@@ -4,6 +4,14 @@
 
 herefromroot = lib
 rootfromhere = ..
+
+# Optional witness supplied by the managed native build.
+GAMBIT_WITNESS_PASS ?= 1
+WITNESS_EMIT = $(if $(GAMBIT_BUILD_WITNESS),$(GAMBIT_BUILD_WITNESS) $(GAMBIT_WITNESS_PASS) emit "$@" $^ --)
+WITNESS_OBJECT = $(if $(GAMBIT_BUILD_WITNESS),$(GAMBIT_BUILD_WITNESS) $(GAMBIT_WITNESS_PASS) object "$@" $(BUILD_OBJ_INPUT_FILENAMES_PARAM) $^ --)
+WITNESS_LINK = $(if $(GAMBIT_BUILD_WITNESS),$(GAMBIT_BUILD_WITNESS) $(GAMBIT_WITNESS_PASS) link "$@" $^ --)
+WITNESS_ARCHIVE = $(if $(GAMBIT_BUILD_WITNESS),$(GAMBIT_BUILD_WITNESS) $(GAMBIT_WITNESS_PASS) archive "$@" $(LIBRARY_OBJECTS) --)
+WITNESS_INDEX = $(if $(GAMBIT_BUILD_WITNESS),$(GAMBIT_BUILD_WITNESS) $(GAMBIT_WITNESS_PASS) index "$@" --)
 SUBDIRS1 = _define-library
 SUBDIRS2 = @RTLIBSUBSYS@ \
 _irregex _base64 _csv _digest _geiser _git _hamt _http _json _match _pkg _six \
@@ -83,12 +91,84 @@ GAMBIT_LIB_C = _$(GAMBITLIB).c
 GAMBIT_LIB_O = _$(GAMBITLIB)@obj@
 
 NORMAL_C = main.c setup.c mem.c os_setup.c os_base.c os_thread.c os_time.c os_shell.c os_files.c os_dyn.c os_tty.c os_io.c c_intf.c actlog.c
+SETUP_SOURCES = _setup/vm-registry.inc _setup/vm-lifecycle.inc \
+  _setup/interrupts.inc _setup/sync-ops.inc _setup/vm-resize.inc \
+  _setup/module-setup.inc _setup/char-ops.inc _setup/num-ops.inc \
+  _setup/c-call-handler.inc _setup/runtime-options.inc \
+  _setup/rest-fast-hosts.inc _setup/program-setup.inc
+C_INTF_SOURCES = _c_intf/sfun-entry.inc \
+  _c_intf/int64-arith.inc _c_intf/char-encoding.inc \
+  _c_intf/scm-to-c-scalars.inc _c_intf/scm-to-c-foreign.inc \
+  _c_intf/scm-to-c-strings.inc _c_intf/c-to-scm-scalars.inc \
+  _c_intf/c-to-scm-foreign.inc _c_intf/c-to-scm-strings.inc
+OS_TTY_SOURCES = _os_tty/extensible-string.inc _os_tty/device-raw-io.inc \
+  _os_tty/lineeditor-input-decoder.inc _os_tty/lineeditor-history.inc \
+  _os_tty/lineeditor-terminal-output.inc _os_tty/lineeditor-cursor-io.inc \
+  _os_tty/lineeditor-editing.inc _os_tty/lineeditor-completion-events.inc \
+  _os_tty/device-lifecycle.inc _os_tty/module-setup.inc
+OS_IO_SOURCES = _os_io/device-groups.inc _os_io/nonblocking-pumps.inc \
+  _os_io/generic-devices.inc _os_io/timer-and-byte-streams.inc \
+  _os_io/serial-and-pipe-streams.inc _os_io/process-and-tls.inc \
+  _os_io/tcp-and-udp.inc _os_io/dir-evqueue-and-files.inc \
+  _os_io/process-spawn.inc _os_io/device-open-core.inc \
+  _os_io/device-open-net-dir.inc _os_io/device-select-and-setup.inc
+OS_SETUP_SOURCES = _os_setup/posix-fd-and-stats.inc \
+  _os_setup/network-address-info.inc _os_setup/network-host-and-services.inc \
+  _os_setup/file-times-and-stat.inc _os_setup/user-group-and-pid.inc \
+  _os_setup/sys-info-and-module-setup.inc
+OS_FILES_SOURCES = _os_files/classic-macos-paths.inc \
+  _os_files/long-path-and-windows.inc _os_files/path-expansion-and-map.inc \
+  _os_files/filesystem-ops.inc _os_files/module-setup.inc
+OS_BASE_SOURCES = _os_base/stdio-and-memory.inc _os_base/program-startup.inc \
+  _os_base/error-numbers.inc _os_base/error-formatting.inc \
+  _os_base/fp-intr-and-setup.inc
+OS_TIME_SOURCES = _os_time/time-ops.inc _os_time/time-setup-and-process.inc \
+  _os_time/heartbeat-interrupt.inc _os_time/module-setup.inc
+OS_SHELL_SOURCES = _os_shell/env-get.inc _os_shell/env-mutate.inc \
+  _os_shell/env-scheme.inc _os_shell/shell-command.inc \
+  _os_shell/module-lifecycle.inc
+OS_DYN_SOURCES = _os_dyn/module-loader.inc _os_dyn/linker-api.inc \
+  _os_dyn/c-closures.inc _os_dyn/module-lifecycle.inc
+OS_THREAD_SOURCES = _os_thread/cpu-topology.inc _os_thread/thread-lifecycle.inc \
+  _os_thread/affinity-pstate.inc _os_thread/module-lifecycle.inc
+ACTLOG_SOURCES = _actlog/lifecycle.inc _actlog/recording.inc _actlog/dump.inc
+MAIN_SOURCES = _main/option-helpers.inc _main/main-entry.inc
+MEMORY_SOURCES = rest-observation.h _mem/rest-observation.inc _mem/configuration.inc \
+  _mem/aligned-allocation.inc \
+  _mem/rc-allocation.inc _mem/global-storage.inc _mem/binding-views.inc _mem/root-tasks.inc \
+  _mem/section-claim.inc _mem/movable-sections.inc \
+  _mem/permanent-allocation.inc \
+  _mem/global-bindings.inc \
+  _mem/still-refcount.inc \
+  _mem/object-allocation.inc \
+  _mem/symbols.inc \
+  _mem/diagnostics.inc \
+  _mem/heap-sections.inc \
+  _mem/startup-reservation.inc \
+  _mem/copy-reservations.inc _mem/copy-planning.inc \
+  _mem/continuation-roots.inc \
+  _mem/rc-roots.inc \
+  _mem/object-scanning.inc \
+  _mem/still-sweep.inc \
+  _mem/memory-lifecycle.inc \
+  _mem/wills.inc \
+  _mem/weak-tables.inc \
+  _mem/hash-table-api.inc \
+  _mem/capacity-resize.inc \
+  _mem/root-origins.inc \
+  _mem/collection-round.inc \
+  _mem/generational.inc \
+  _mem/local-nursery.inc \
+  _mem/lxr-drc.inc \
+  _mem/concurrent-major.inc \
+  _mem/allocation-limits.inc \
+  _mem/allocation-statistics.inc
 NORMAL_CPP =
-NORMAL_H = setup.h mem.h os.h os_setup.h os_base.h os_thread.h os_time.h os_shell.h os_files.h os_dyn.h os_tty.h os_io.h c_intf.h actlog.h dead.h
+NORMAL_H = setup.h mem.h rc.h root.h collector.h lifecycle.h conc_primitives.h os.h os_setup.h os_base.h os_thread.h os_time.h os_shell.h os_files.h os_dyn.h os_tty.h os_io.h c_intf.h actlog.h dead.h
 NORMAL_O = main@obj@ setup@obj@ mem@obj@ c_intf@obj@ actlog@obj@ os_setup@obj@ os_base@obj@ os_thread@obj@ os_time@obj@ os_shell@obj@ os_files@obj@ os_dyn@obj@ os_tty@obj@ os_io@obj@
 NORMAL_O_PLUS = +main@obj@ +setup@obj@ +mem@obj@ +c_intf@obj@ +actlog@obj@ +os_setup@obj@ +os_base@obj@ +os_thread@obj@ +os_time@obj@ +os_shell@obj@ +os_files@obj@ +os_dyn@obj@ +os_tty@obj@ +os_io@obj@
 NORMAL_O_COMMA = main@obj@,setup@obj@,mem@obj@,c_intf@obj@,actlog@obj@,os_setup@obj@,os_base@obj@,os_thread@obj@,os_time@obj@,os_shell@obj@,os_files@obj@,os_dyn@obj@,os_tty@obj@,os_io@obj@
-NORMAL_SOURCES = $(NORMAL_C) $(NORMAL_CPP) $(NORMAL_H)
+NORMAL_SOURCES = $(NORMAL_C) $(NORMAL_CPP) $(NORMAL_H) $(SETUP_SOURCES) $(C_INTF_SOURCES) $(OS_TTY_SOURCES) $(OS_IO_SOURCES) $(OS_SETUP_SOURCES) $(OS_FILES_SOURCES) $(OS_BASE_SOURCES) $(OS_TIME_SOURCES) $(OS_SHELL_SOURCES) $(OS_DYN_SOURCES) $(OS_THREAD_SOURCES) $(ACTLOG_SOURCES) $(MAIN_SOURCES) $(MEMORY_SOURCES)
 
 HEADERS_SCM = "_kernel\#.scm" "_system\#.scm" "_num\#.scm" "_std\#.scm" \
 "_eval\#.scm" "_module\#.scm" "_io\#.scm" "_nonstd\#.scm" "_thread\#.scm" \
@@ -103,6 +183,403 @@ MODULES = _kernel _system _num _std \
 _eval _module _io _nonstd _thread _repl
 MODULES_SCM = _kernel.scm _system.scm _num.scm _std.scm \
 _eval.scm _module.scm _io.scm _nonstd.scm _thread.scm _repl.scm
+KERNEL_SOURCES = _kernel/c-decls.scm \
+  _kernel/handlers.scm \
+  _kernel/interrupts-exceptions.scm \
+  _kernel/interrupts-exceptions/interrupt-vectors-and-handlers.scm \
+  _kernel/interrupts-exceptions/argument-list-and-exceptions.scm \
+  _kernel/interrupts-exceptions/cfun-and-conversion-errors.scm \
+  _kernel/gc-and-vm.scm \
+  _kernel/alloc-c.scm \
+  _kernel/alloc-univ.scm \
+  _kernel/closures-and-cont.scm \
+  _kernel/closures-and-cont/code-and-cont-access.scm \
+  _kernel/closures-and-cont/code-and-cont-access/machine-code-blocks.scm \
+  _kernel/closures-and-cont/code-and-cont-access/apply-and-closure-make.scm \
+  _kernel/closures-and-cont/code-and-cont-access/closure-and-cont-denv.scm \
+  _kernel/closures-and-cont/frame-accessors.scm \
+  _kernel/closures-and-cont/frame-accessors/frame-ret-and-fs.scm \
+  _kernel/closures-and-cont/frame-accessors/frame-link-and-liveness.scm \
+  _kernel/closures-and-cont/frame-accessors/frame-ref-and-set.scm \
+  _kernel/closures-and-cont/frame-construct-and-call.scm \
+  _kernel/symbols-foreign-env.scm \
+  _kernel/symbols-foreign-env/symbols-and-foreign-core.scm \
+  _kernel/symbols-foreign-env/foreign-release-and-stats.scm \
+  _kernel/symbols-foreign-env/times-env-and-command-line.scm \
+  _kernel/io-primitives.scm \
+  _kernel/io-primitives/device-stream-ops.scm \
+  _kernel/io-primitives/device-udp-and-net.scm \
+  _kernel/io-primitives/port-codec-and-file.scm \
+  _kernel/runtime-structures.scm \
+  _kernel/runtime-structures/exit-and-type-root.scm \
+  _kernel/runtime-structures/exit-and-type-root/exit-and-cleanup.scm \
+  _kernel/runtime-structures/exit-and-type-root/type-root-fields.scm \
+  _kernel/runtime-structures/exit-and-type-root/type-descriptor-accessors.scm \
+  _kernel/runtime-structures/type-accessors-and-main.scm \
+  _kernel/runtime-structures/type-accessors-and-main/structure-type-checks.scm \
+  _kernel/runtime-structures/type-accessors-and-main/type-hierarchy-helpers.scm \
+  _kernel/runtime-structures/type-accessors-and-main/kernel-main-and-startup.scm \
+  _kernel/runtime-structures/module-registry-and-load.scm \
+  _kernel/runtime-structures/module-registry-and-load/module-table-and-lookup.scm \
+  _kernel/runtime-structures/module-registry-and-load/module-load-and-register.scm \
+  _kernel/runtime-structures/module-registry-and-load/module-init-and-script.scm
+NUM_SOURCES = _num/c-decls.scm \
+  _num/exceptions-predicates.scm \
+  _num/exceptions-predicates/exceptions-and-equality.scm \
+  _num/exceptions-predicates/exceptions-and-equality/type-fail-checks-core.scm \
+  _num/exceptions-predicates/exceptions-and-equality/integer-and-eq-checks.scm \
+  _num/exceptions-predicates/exceptions-and-equality/inexact-and-num-preds.scm \
+  _num/exceptions-predicates/comparisons-and-signs.scm \
+  _num/exceptions-predicates/comparisons-and-signs/eq-and-lt2-core.scm \
+  _num/exceptions-predicates/comparisons-and-signs/nary-lt-gt-le.scm \
+  _num/exceptions-predicates/comparisons-and-signs/nary-ge-and-sign-preds.scm \
+  _num/exceptions-predicates/parity-and-extrema.scm \
+  _num/exceptions-predicates/parity-and-extrema/odd-even-and-finite.scm \
+  _num/exceptions-predicates/parity-and-extrema/infinite-nan-and-zero.scm \
+  _num/exceptions-predicates/parity-and-extrema/nary-max-and-min.scm \
+  _num/arithmetic.scm \
+  _num/arithmetic/addition-and-negation.scm \
+  _num/arithmetic/addition-and-negation/add-sub-and-negate.scm \
+  _num/arithmetic/addition-and-negation/mul2-dispatch-and-exact.scm \
+  _num/arithmetic/addition-and-negation/nary-mul-and-square.scm \
+  _num/arithmetic/subtraction-mul-and-abs.scm \
+  _num/arithmetic/subtraction-mul-and-abs/sub2-dispatch.scm \
+  _num/arithmetic/subtraction-mul-and-abs/nary-sub-and-inverse.scm \
+  _num/arithmetic/subtraction-mul-and-abs/div2-and-nary-div.scm \
+  _num/arithmetic/division-and-r4rs-ops.scm \
+  _num/gcd-round.scm \
+  _num/trig-hyperbolic.scm \
+  _num/trig-hyperbolic/complex-elementary.scm \
+  _num/trig-hyperbolic/exp-log-and-trig.scm \
+  _num/trig-hyperbolic/exp-log-and-trig/conjugate-and-exp.scm \
+  _num/trig-hyperbolic/exp-log-and-trig/log2-and-log.scm \
+  _num/trig-hyperbolic/exp-log-and-trig/sin-cos-and-trig.scm \
+  _num/trig-hyperbolic/inverse-and-hyperbolic.scm \
+  _num/trig-hyperbolic/inverse-and-hyperbolic/asin-acos-and-atan1.scm \
+  _num/trig-hyperbolic/inverse-and-hyperbolic/atan2-and-sinh.scm \
+  _num/trig-hyperbolic/inverse-and-hyperbolic/cosh-tanh-and-inverse.scm \
+  _num/sqrt-expt-exact.scm \
+  _num/sqrt-expt-exact/sqrt-and-pow2.scm \
+  _num/sqrt-expt-exact/internal-expt.scm \
+  _num/sqrt-expt-exact/public-expt-and-exact.scm \
+  _num/sqrt-expt-exact/public-expt-and-exact/expt-and-rectangular.scm \
+  _num/sqrt-expt-exact/public-expt-and-exact/magnitude-and-angle.scm \
+  _num/sqrt-expt-exact/public-expt-and-exact/exact-inexact-conversions.scm \
+  _num/string-conversion.scm \
+  _num/bitwise.scm \
+  _num/bitwise/ior-xor-and-not-core.scm \
+  _num/bitwise/not-and-complement-ops.scm \
+  _num/bitwise/orc2-and-arithmetic-shift.scm \
+  _num/bitwise/bit-predicates-and-masks.scm \
+  _num/bitwise/bit-field-extract-and-copy.scm \
+  _num/bitwise/bit-count-and-length.scm \
+  _num/bitwise/bit-reverse-and-rotate.scm \
+  _num/fixnum-ops.scm \
+  _num/fixnum-ops/comparisons-and-internal-add.scm \
+  _num/fixnum-ops/arithmetic-and-bitwise-nary.scm \
+  _num/fixnum-ops/shifts-bits-and-modular.scm \
+  _num/bignum-core.scm \
+  _num/bignum-core/adigit-primitives.scm \
+  _num/bignum-core/adigit-primitives/mdigit-and-adigit-defs.scm \
+  _num/bignum-core/adigit-primitives/minus-base-and-inc.scm \
+  _num/bignum-core/adigit-primitives/dec-add-sub-and-mul.scm \
+  _num/bignum-core/bitwise-and-allocation.scm \
+  _num/bignum-core/copy-and-normalization.scm \
+  _num/bignum-core/copy-and-normalization/bignum-copy-and-add.scm \
+  _num/bignum-core/copy-and-normalization/carry-prop-and-fixnum.scm \
+  _num/bignum-core/copy-and-normalization/bignum-normalize.scm \
+  _num/bignum-mul.scm \
+  _num/bignum-fft.scm \
+  _num/bignum-div.scm \
+  _num/exact-int-ops.scm \
+  _num/exact-int-ops/gcd-lcm-and-expt.scm \
+  _num/exact-int-ops/nth-root-exact-int.scm \
+  _num/exact-int-ops/sqrt-and-bit-ops.scm \
+  _num/ratnum-ops.scm \
+  _num/flonum-ops.scm \
+  _num/flonum-ops/macros-and-basic-ops.scm \
+  _num/flonum-ops/macros-and-basic-ops/define-prim-flonum-and-eqv.scm \
+  _num/flonum-ops/macros-and-basic-ops/fl-predicates-int-and-zero.scm \
+  _num/flonum-ops/macros-and-basic-ops/fl-basic-arith-and-minmax.scm \
+  _num/flonum-ops/fused-round-and-predicates.scm \
+  _num/flonum-ops/fused-round-and-predicates/fma-round-and-preds.scm \
+  _num/flonum-ops/fused-round-and-predicates/expm1-log1p-and-trig.scm \
+  _num/flonum-ops/fused-round-and-predicates/atanh-and-hyp-prims.scm \
+  _num/flonum-ops/conversions-and-ieee754.scm \
+  _num/flonum-ops/conversions-and-ieee754/ratnum-and-exact-int-to-fl.scm \
+  _num/flonum-ops/conversions-and-ieee754/fl-exponential-format.scm \
+  _num/flonum-ops/conversions-and-ieee754/ieee754-32-and-64-codec.scm \
+  _num/cpxnum-ops.scm
+IO_SOURCES = _io/exceptions-env.scm \
+  _io/psettings.scm \
+  _io/device-ports.scm \
+  _io/device-ports/predicates-and-buffers.scm \
+  _io/device-ports/constructors-and-lifecycle.scm \
+  _io/device-ports/positions-and-drain.scm \
+  _io/device-ports/positions-and-drain/byte-position-api.scm \
+  _io/device-ports/positions-and-drain/rbuf-fill-char-and-byte.scm \
+  _io/device-ports/positions-and-drain/wbuf-drain-char-and-byte.scm \
+  _io/vector-ports.scm \
+  _io/generic-ports.scm \
+  _io/generic-ports/object-ports-core.scm \
+  _io/generic-ports/object-ports-core/port-kind-and-write-generic.scm \
+  _io/generic-ports/object-ports-core/write-pretty-print-and-aux.scm \
+  _io/generic-ports/object-ports-core/print-println-and-flush.scm \
+  _io/generic-ports/object-ports-wait-and-sub.scm \
+  _io/generic-ports/object-ports-wait-and-sub/wait-and-input-timeout-prim.scm \
+  _io/generic-ports/object-ports-wait-and-sub/timeout-and-output-column-prim.scm \
+  _io/generic-ports/object-ports-wait-and-sub/output-column-and-string-limit.scm \
+  _io/generic-ports/char-ports-core.scm _io/generic-ports/char-ports-core/char-buf-and-peek1.scm _io/generic-ports/char-ports-core/char-peek-and-read-prim.scm _io/generic-ports/char-ports-core/char-read-and-substring.scm \
+  _io/generic-ports/char-ports-strings-and-lines.scm \
+  _io/generic-ports/char-ports-strings-and-lines/read-string-line-and-all.scm \
+  _io/generic-ports/char-ports-strings-and-lines/read-all-and-write-char-prims.scm \
+  _io/generic-ports/char-ports-strings-and-lines/write-char-substring-and-string.scm \
+  _io/generic-ports/byte-ports-input.scm _io/generic-ports/byte-ports-input/u8-lock-and-read.scm _io/generic-ports/byte-ports-input/u8-peek-and-subu8-prim.scm _io/generic-ports/byte-ports-input/u8-subu8-and-bytevector.scm \
+  _io/generic-ports/byte-ports-output.scm \
+  _io/generic-ports/byte-ports-output/write-u8-and-subu8-prim.scm \
+  _io/generic-ports/byte-ports-output/write-subu8-and-options.scm \
+  _io/generic-ports/byte-ports-output/port-settings-api.scm \
+  _io/tty-process-net.scm \
+  _io/tty-process-net/tty-and-process-ports.scm _io/tty-process-net/tty-and-process-ports/tty-port-mode.scm _io/tty-process-net/tty-and-process-ports/tty-reset-and-open-proc.scm _io/tty-process-net/tty-and-process-ports/process-api-and-status.scm \
+  _io/tty-process-net/net-info-and-tls.scm \
+  _io/tty-process-net/tcp-client-ports.scm \
+  _io/tty-process-net/tcp-server-ports.scm \
+  _io/tty-process-net/udp-ports.scm \
+  _io/dir-event-open.scm \
+  _io/dir-event-open/dir-and-event-ports.scm \
+  _io/dir-event-open/dir-and-event-ports/directory-port-core.scm \
+  _io/dir-event-open/dir-and-event-ports/open-directory-entry.scm \
+  _io/dir-event-open/dir-and-event-ports/event-queue-ports.scm \
+  _io/dir-event-open/event-queue-and-raw-device.scm \
+  _io/dir-event-open/event-queue-and-raw-device/event-queue-and-open-file.scm \
+  _io/dir-event-open/event-queue-and-raw-device/open-input-and-with-input-port.scm \
+  _io/dir-event-open/event-queue-and-raw-device/with-output-and-raw-device.scm \
+  _io/dir-event-open/predefined-and-standard-ports.scm \
+  _io/dir-event-open/predefined-and-standard-ports/open-predefined-and-std-ports.scm \
+  _io/dir-event-open/predefined-and-standard-ports/readtable-sharing-and-eval.scm \
+  _io/dir-event-open/predefined-and-standard-ports/language-specs-and-constituents.scm \
+  _io/writer.scm \
+  _io/writer/writeenv-and-symbol-escape.scm \
+  _io/writer/writeenv-and-symbol-escape/default-wr-and-wr-str.scm \
+  _io/writer/writeenv-and-symbol-escape/wr-indent-margin-and-sn.scm \
+  _io/writer/writeenv-and-symbol-escape/wr-stamp-symbol-and-escape.scm \
+  _io/writer/pairs-vectors-and-strings.scm \
+  _io/writer/escaped-strings-and-serialize.scm \
+  _io/writer/escaped-strings-and-serialize/escaped-string-and-open-close.scm \
+  _io/writer/escaped-strings-and-serialize/vector-and-foreign-writers.scm \
+  _io/writer/escaped-strings-and-serialize/frame-cont-and-proc-serialize.scm \
+  _io/writer/homovectors-and-ports-write.scm \
+  _io/reader.scm \
+  _io/reader/readenv-and-datum-core.scm \
+  _io/reader/readenv-and-datum-core/transcript-and-pp-formats.scm \
+  _io/reader/readenv-and-datum-core/readtable-limits-and-handlers.scm \
+  _io/reader/readenv-and-datum-core/readtable-sharp-and-read-datum.scm \
+  _io/reader/lists-vectors-and-escapes.scm \
+  _io/reader/lists-vectors-and-escapes/datum-markers-and-list-read.scm \
+  _io/reader/lists-vectors-and-escapes/vector-and-homovector-build.scm \
+  _io/reader/lists-vectors-and-escapes/delimited-string-and-symkey.scm \
+  _io/reader/strings-symbols-and-sharp-basic.scm _io/reader/strings-symbols-and-sharp-basic/escaped-strings-and-macros.scm _io/reader/strings-symbols-and-sharp-basic/block-comments-and-chars.scm _io/reader/strings-symbols-and-sharp-basic/sharp-dispatch-basic.scm \
+  _io/reader/sharp-numeric-labels-and-six-entry.scm \
+  _io/reader/sharp-numeric-labels-and-six-entry/sharp-less-digit-and-wrap.scm \
+  _io/reader/sharp-numeric-labels-and-six-entry/sharp-other-comments-and-quote.scm \
+  _io/reader/sharp-numeric-labels-and-six-entry/closing-paren-lists-and-six.scm \
+  _io/reader/six-tokens-and-expr-parser.scm \
+  _io/reader/six-stmt-and-compound-parser.scm \
+  _io/reader/six-lexer-and-entry.scm \
+  _io/reader/readtable-setup.scm
+EVAL_SOURCES = _eval/code-source.scm \
+  _eval/code-source/exceptions-and-code.scm \
+  _eval/code-source/source-objects.scm \
+  _eval/code-source/desourcify-and-locat.scm \
+  _eval/cte.scm \
+  _eval/cte/constructors-and-macro-tables.scm \
+  _eval/cte/constructors-and-macro-tables/cte-top-and-var-nodes.scm \
+  _eval/cte/constructors-and-macro-tables/var-accessors-and-table-make.scm \
+  _eval/cte/constructors-and-macro-tables/macro-table-operations.scm \
+  _eval/cte/relink-add-and-clone.scm \
+  _eval/cte/relink-add-and-clone/cte-relink-and-add.scm \
+  _eval/cte/relink-add-and-clone/namespace-and-declare.scm \
+  _eval/cte/relink-add-and-clone/top-cte-access-and-mutate.scm \
+  _eval/cte/lookup-and-tail-call.scm \
+  _eval/cte/lookup-and-tail-call/cte-lookup-and-namespace.scm \
+  _eval/cte/lookup-and-tail-call/namespace-split-and-macros.scm \
+  _eval/cte/lookup-and-tail-call/macro-expand-and-tail-call.scm \
+  _eval/utilities.scm \
+  _eval/utilities/source-and-expr-helpers.scm \
+  _eval/utilities/read-all-from-path.scm \
+  _eval/utilities/read-all-from-string.scm \
+  _eval/context-top.scm \
+  _eval/context-top/scope-and-ctx.scm \
+  _eval/context-top/module-and-top.scm \
+  _eval/context-top/namespace-and-expr.scm \
+  _eval/comp-aux.scm \
+  _eval/comp-aux/cte-and-extract-params.scm \
+  _eval/comp-aux/cte-and-extract-params/cte-and-template-core.scm \
+  _eval/comp-aux/cte-and-extract-params/list-template-and-lambda.scm \
+  _eval/comp-aux/cte-and-extract-params/extract-parameters.scm \
+  _eval/comp-aux/body-and-case-dispatch.scm \
+  _eval/comp-aux/body-and-case-dispatch/source-parms-and-comp-body.scm \
+  _eval/comp-aux/body-and-case-dispatch/definition-name-value-extract.scm \
+  _eval/comp-aux/body-and-case-dispatch/comp-cond-guard-and-clauses.scm \
+  _eval/comp-aux/case-clauses-and-core-forms.scm \
+  _eval/comp-aux/case-clauses-and-core-forms/case-clauses-and-let-forms.scm \
+  _eval/comp-aux/case-clauses-and-core-forms/vals-and-extract-bindings.scm \
+  _eval/comp-aux/case-clauses-and-core-forms/do-and-future-forms.scm \
+  _eval/cprc-core.scm \
+  _eval/cprc-core/literals-and-control.scm \
+  _eval/cprc-core/literals-and-control/top-and-global-ref-cprc.scm \
+  _eval/cprc-core/literals-and-control/global-define-and-set.scm \
+  _eval/cprc-core/literals-and-control/define-values-and-cond-if.scm \
+  _eval/cprc-core/cond-case-and-bindings.scm \
+  _eval/cprc-core/cond-case-and-bindings/cond-or-and-case-cprc.scm \
+  _eval/cprc-core/cond-case-and-bindings/case-and-let-gens.scm \
+  _eval/cprc-core/cond-case-and-bindings/let-values-cprc.scm \
+  _eval/cprc-core/let-values-and-macro-gens.scm \
+  _eval/cprc-core/let-values-and-macro-gens/gen-let-values-and-var-ref.scm \
+  _eval/cprc-core/let-values-and-macro-gens/countdown-and-req0-fast-plan.scm \
+  _eval/cprc-core/let-values-and-macro-gens/req1-and-app2-sub-fast-plan.scm \
+  _eval/cprc-procs.scm \
+  _eval/cprc-procs/cprc-lambda-and-opt.scm \
+  _eval/cprc-procs/cprc-lambda-and-opt/cprc-prc-req0-and-req1.scm \
+  _eval/cprc-procs/cprc-lambda-and-opt/cprc-prc-req2-and-req3.scm \
+  _eval/cprc-procs/cprc-lambda-and-opt/cprc-prc-req-and-rest-entry.scm \
+  _eval/cprc-procs/cprc-rest-and-app0-3.scm \
+  _eval/cprc-procs/cprc-rest-and-app0-3/gen-prc-rest-and-cprc-prc.scm \
+  _eval/cprc-procs/cprc-rest-and-app0-3/gen-prc-and-app0-4-red.scm \
+  _eval/cprc-procs/cprc-rest-and-app0-3/cprc-app-red-and-app0-3-sub.scm \
+  _eval/cprc-procs/cprc-app4-and-eval-core.scm \
+  _eval/cprc-procs/eval-environments-and-load.scm \
+  _eval/interaction-env.scm
+MODULE_SOURCES = _module/modref-and-parse.scm \
+  _module/modref-and-parse/whitelist-and-search-order.scm \
+  _module/modref-and-parse/modref-path-and-host.scm \
+  _module/modref-and-parse/parse-module-ref.scm \
+  _module/search-and-build-path.scm \
+  _module/compile-install-load.scm \
+  _module/compile-install-load/compile-mod.scm \
+  _module/compile-install-load/build-and-install.scm \
+  _module/compile-install-load/search-load-trace.scm \
+  _module/aliases-and-syntax.scm
+REPL_SOURCES = _repl/decompile.scm \
+  _repl/decompile/containers-and-case.scm \
+  _repl/decompile/containers-and-case/container-decompile.scm \
+  _repl/decompile/containers-and-case/loc-ref-and-case.scm \
+  _repl/decompile/containers-and-case/quasi-optimize-and-list.scm \
+  _repl/decompile/bindings-and-calls.scm \
+  _repl/decompile/bindings-and-calls/degen-case-and-let.scm \
+  _repl/decompile/bindings-and-calls/degen-letrec-forms.scm \
+  _repl/decompile/bindings-and-calls/params-and-app-degen.scm \
+  _repl/decompile/async-and-subprocedures.scm \
+  _repl/decompile/async-and-subprocedures/degen-delay-and-future.scm \
+  _repl/decompile/async-and-subprocedures/pp-and-decompile.scm \
+  _repl/decompile/async-and-subprocedures/proc-and-code-locat.scm \
+  _repl/inspection.scm \
+  _repl/inspection/continuation-core-access.scm \
+  _repl/inspection/continuation-parent-chain.scm \
+  _repl/inspection/continuation-next-frame.scm \
+  _repl/commands.scm \
+  _repl/commands/help-and-backtrace.scm \
+  _repl/commands/help-and-backtrace/cmd-help-and-defaults.scm \
+  _repl/commands/help-and-backtrace/display-backtrace.scm \
+  _repl/commands/help-and-backtrace/highlight-defaults.scm \
+  _repl/commands/source-highlight-and-frames.scm \
+  _repl/commands/source-highlight-and-frames/highlight-source-aux.scm \
+  _repl/commands/source-highlight-and-frames/cmd-y-and-frame-display.scm \
+  _repl/commands/source-highlight-and-frames/locat-and-filepos-display.scm \
+  _repl/commands/env-display-and-stepping.scm \
+  _repl/commands/env-display-and-stepping/location-origin-and-inverse-eval.scm \
+  _repl/commands/env-display-and-stepping/continuation-env-display.scm \
+  _repl/commands/env-display-and-stepping/thread-state-and-timeout-display.scm \
+  _repl/trace-step.scm \
+  _repl/trace-step/entry-hooks.scm \
+  _repl/trace-step/step-and-trace.scm \
+  _repl/trace-step/handlers-and-settings.scm \
+  _repl/channels.scm \
+  _repl/channels/thread-repl-channels.scm \
+  _repl/channels/channel-dispatch.scm \
+  _repl/channels/channel-ports.scm \
+  _repl/loop-core.scm \
+  _repl/loop-core/repl-state-and-commands.scm _repl/loop-core/repl-state-and-commands/context-type-and-exec.scm _repl/loop-core/repl-state-and-commands/prompt-and-exc-wrap.scm _repl/loop-core/repl-state-and-commands/return-and-step-cmds.scm \
+  _repl/loop-core/repl-dispatch-and-eval.scm _repl/loop-core/repl-dispatch-and-eval/cmds-no-args.scm _repl/loop-core/repl-dispatch-and-eval/cmds-one-arg-and-alloc.scm _repl/loop-core/repl-dispatch-and-eval/exc-proc-and-locat.scm \
+  _repl/loop-core/exception-display-and-backtrace.scm \
+  _repl/loop-core/value-format-and-debug-io.scm _repl/loop-core/value-format-and-debug-io/value-to-string-and-exc.scm _repl/loop-core/value-format-and-debug-io/exc-handlers-and-names.scm _repl/loop-core/value-format-and-debug-io/exc-name-setters.scm \
+  _repl/tools-server.scm \
+  _repl/tools-server/help-and-gambdoc.scm \
+  _repl/tools-server/apropos-and-stats.scm \
+  _repl/tools-server/time-and-server.scm
+SYSTEM_SOURCES = _system/types-quasiquote.scm \
+  _system/equality.scm \
+  _system/equality/predicates-and-fail-checks.scm \
+  _system/equality/macro-equal-objs.scm \
+  _system/equality/public-equal-and-eqv.scm \
+  _system/hashing.scm \
+  _system/tables.scm \
+  _system/serial.scm \
+  _system/serialize.scm \
+  _system/deserialize.scm
+NONSTD_SOURCES = _nonstd/exceptions-and-checks.scm \
+  _nonstd/syntax-and-errors.scm \
+  _nonstd/syntax-and-errors/templates-and-errors.scm \
+  _nonstd/syntax-and-errors/parameterize-build.scm \
+  _nonstd/syntax-and-errors/cond-expand-build.scm \
+  _nonstd/control-and-macros.scm \
+  _nonstd/records-and-types.scm \
+  _nonstd/runtime-utilities.scm \
+  _nonstd/file-and-os-info.scm \
+  _nonstd/file-and-os-info/file-info-core.scm \
+  _nonstd/file-and-os-info/file-info-accessors.scm \
+  _nonstd/file-and-os-info/user-and-group-info.scm \
+  _nonstd/pathnames.scm \
+  _nonstd/pathnames/uri-and-expand-entry.scm \
+  _nonstd/pathnames/default-path-expand.scm \
+  _nonstd/pathnames/normalize-core.scm \
+  _nonstd/pathnames/normalize-and-components.scm \
+  _nonstd/filesystem.scm \
+  _nonstd/filesystem/dirs-and-fifos.scm \
+  _nonstd/filesystem/links-and-delete.scm \
+  _nonstd/filesystem/tree-and-c-ids.scm \
+  _nonstd/six-and-codec.scm \
+  _nonstd/six-and-codec/infix-lvalue-and-access.scm \
+  _nonstd/six-and-codec/infix-lvalue-and-access/unary-and-shift-ops.scm \
+  _nonstd/six-and-codec/infix-lvalue-and-access/compare-and-address-ops.scm \
+  _nonstd/six-and-codec/infix-lvalue-and-access/lvalue-access-and-assign.scm \
+  _nonstd/six-and-codec/infix-statement-macros.scm \
+  _nonstd/six-and-codec/compound-and-codec.scm \
+  _nonstd/six-and-codec/compound-and-codec/for-and-compound-forms.scm \
+  _nonstd/six-and-codec/compound-and-codec/variable-and-proc-forms.scm \
+  _nonstd/six-and-codec/compound-and-codec/labels-and-object-codec.scm
+THREAD_SOURCES = _thread/smp-exceptions.scm \
+  _thread/smp-time-and-queues.scm \
+  _thread/smp-thread-lifecycle.scm \
+  _thread/smp-thread-lifecycle/locks-and-root-thread.scm \
+  _thread/smp-thread-lifecycle/init-and-interrupts.scm \
+  _thread/smp-thread-lifecycle/signals-and-abandon.scm \
+  _thread/smp-thread-ops.scm \
+  _thread/smp-scheduler.scm \
+  _thread/smp-scheduler/queues-and-timeouts.scm \
+  _thread/smp-scheduler/dispatch-and-retry.scm \
+  _thread/smp-scheduler/errors-and-interrupts.scm \
+  _thread/smp-mailbox.scm \
+  _thread/smp-mutex.scm \
+  _thread/smp-condvar-tgroup.scm \
+  _thread/smp-exception-handlers.scm \
+  _thread/smp-exception-handlers/handlers-and-internal-values.scm \
+  _thread/smp-exception-handlers/values-and-return.scm \
+  _thread/smp-exception-handlers/wind-graft-and-apply.scm \
+  _thread/smp-tcp-service.scm \
+  _thread/nonsmp-core.scm \
+  _thread/nonsmp-threads.scm \
+  _thread/nonsmp-sync.scm \
+  _thread/nonsmp-user-api.scm \
+  _thread/nonsmp-exceptions-tcp.scm
+THREAD_HEADERS_SCM = _thread/hdr-smp-queues.scm \
+  _thread/hdr-smp-env-time.scm \
+  _thread/hdr-smp-objects.scm \
+  _thread/hdr-smp-vm-states.scm \
+  _thread/hdr-nonsmp-queues.scm \
+  _thread/hdr-nonsmp-env-time.scm \
+  _thread/hdr-nonsmp-objects.scm \
+  _thread/hdr-nonsmp-vm-states.scm
 MODULES_C = _kernel.c _system.c _num.c _std.c \
 _eval.c _module.c _io.c _nonstd.c _thread.c _repl.c
 MODULES_O = _kernel@obj@ _system@obj@ _num@obj@ _std@obj@ \
@@ -138,7 +615,7 @@ LIBRARY_LIBS =
 
 OBJECTS = $(LIBRARY_OBJECTS)
 
-RCFILES = makefile.in module-common.mk.in header.scm $(MODULES_SCM) sys.scm \
+RCFILES = _c_intf/sfun-entry.inc _setup/vm-registry.inc _setup/vm-lifecycle.inc makefile.in module-common.mk.in header.scm $(MODULES_SCM) $(KERNEL_SOURCES) $(SYSTEM_SOURCES) $(NUM_SOURCES) $(EVAL_SOURCES) $(MODULE_SOURCES) $(IO_SOURCES) $(NONSTD_SOURCES) $(THREAD_SOURCES) $(THREAD_HEADERS_SCM) $(REPL_SOURCES) sys.scm \
 $(LIBRARIES_SCM) $(NORMAL_SOURCES) check___P check___P.st \
 psyntax69c.pp psyntax69c.ss psyntax73.pp psyntax73.ss \
 syntax-case-build syntax-case-expand-file \
@@ -182,7 +659,7 @@ core-post:
 	$(MAKE) deselect-gen-for-commit-post-nonrec
 
 .scm.c:
-	@SETDLPATHBOOT@ $(rootfromhere)/gsc-boot -:~~bin=$(srcdirpfx)$(rootfromhere)/bin,~~lib=$(srcdirpfx)$(rootfromhere)/lib,~~include=$(srcdirpfx)$(rootfromhere)/include -f -c @COMPILATION_OPTIONS@ $(PRELUDE_OPT) $(srcdirpfx)$*.scm
+	@SETDLPATHBOOT@ $(WITNESS_EMIT) $(rootfromhere)/gsc-boot -:p1,~~bin=$(srcdirpfx)$(rootfromhere)/bin,~~lib=$(srcdirpfx)$(rootfromhere)/lib,~~include=$(srcdirpfx)$(rootfromhere)/include -f -c @COMPILATION_OPTIONS@ $(PRELUDE_OPT) $(srcdirpfx)$*.scm
 
 phase1: $(MODULES_C_IN_COMPILE_ORDER) $(GAMBIT_LIB_C)
 
@@ -210,7 +687,7 @@ univ-libs: $(UNIVLIB) $(MODULES_SCM)
 GAMBIT_LIB_C: $(GAMBIT_LIB_C)
 
 $(GAMBIT_LIB_C): $(MODULES_C)
-	@SETDLPATHBOOT@ $(rootfromhere)/gsc-boot -:~~bin=$(srcdirpfx)$(rootfromhere)/bin,~~lib=$(srcdirpfx)$(rootfromhere)/lib,~~include=$(srcdirpfx)$(rootfromhere)/include -f -warnings -link -flat -o $@ -preload $(MODULES_C)
+	@SETDLPATHBOOT@ $(WITNESS_EMIT) $(rootfromhere)/gsc-boot -:p1,~~bin=$(srcdirpfx)$(rootfromhere)/bin,~~lib=$(srcdirpfx)$(rootfromhere)/lib,~~include=$(srcdirpfx)$(rootfromhere)/include -f -warnings -link -flat -o $@ -preload $(MODULES_C)
 
 GAMBIT_LIB_java: $(GAMBIT_LIB_java)
 
@@ -245,15 +722,24 @@ $(GAMBIT_LIB_go): $(UNIVLIB) $(MODULES_SCM)
 $(GAMBIT_LIB_java) $(GAMBIT_LIB_js) $(GAMBIT_LIB_php) $(GAMBIT_LIB_python) $(GAMBIT_LIB_ruby) $(GAMBIT_LIB_go): \
 $(srcdirpfx)$(rootfromhere)/lib/_univlib.scm \
 $(srcdirpfx)$(rootfromhere)/lib/_kernel.scm \
+$(KERNEL_SOURCES) \
 $(srcdirpfx)$(rootfromhere)/lib/_system.scm \
+$(SYSTEM_SOURCES) \
 $(srcdirpfx)$(rootfromhere)/lib/_num.scm \
+$(NUM_SOURCES) \
 $(srcdirpfx)$(rootfromhere)/lib/_std.scm \
 $(srcdirpfx)$(rootfromhere)/lib/_eval.scm \
+$(EVAL_SOURCES) \
 $(srcdirpfx)$(rootfromhere)/lib/_module.scm \
+$(MODULE_SOURCES) \
 $(srcdirpfx)$(rootfromhere)/lib/_io.scm \
+$(IO_SOURCES) \
 $(srcdirpfx)$(rootfromhere)/lib/_nonstd.scm \
+$(NONSTD_SOURCES) \
 $(srcdirpfx)$(rootfromhere)/lib/_thread.scm \
-$(srcdirpfx)$(rootfromhere)/lib/_repl.scm
+$(THREAD_SOURCES) \
+$(srcdirpfx)$(rootfromhere)/lib/_repl.scm \
+$(REPL_SOURCES)
 
 $(GAMBIT_LIB_java) $(GAMBIT_LIB_js) $(GAMBIT_LIB_php) $(GAMBIT_LIB_python) $(GAMBIT_LIB_ruby) $(GAMBIT_LIB_go) $(MODULES_C): \
 $(srcdirpfx)$(rootfromhere)/lib/header.scm \
@@ -268,6 +754,7 @@ $(srcdirpfx)$(rootfromhere)/lib/_module\#.scm \
 $(srcdirpfx)$(rootfromhere)/lib/_io\#.scm \
 $(srcdirpfx)$(rootfromhere)/lib/_nonstd\#.scm \
 $(srcdirpfx)$(rootfromhere)/lib/_thread\#.scm \
+$(THREAD_HEADERS_SCM) \
 $(srcdirpfx)$(rootfromhere)/lib/_repl\#.scm \
 $(srcdirpfx)$(rootfromhere)/lib/_define-syntax.scm \
 $(srcdirpfx)$(rootfromhere)/lib/_syntax-boot.scm \
@@ -284,86 +771,93 @@ $(srcdirpfx)$(rootfromhere)/lib/_with-syntax-boot.scm
 
 $(MODULES_O) $(NORMAL_O): $(srcdirpfx)$(rootfromhere)/include/gambit.h
 
-_kernel@obj@: _kernel.c $(srcdirpfx)$(rootfromhere)/include/stamp.h os.h os_setup.h os_base.h os_time.h os_shell.h os_files.h os_dyn.h os_tty.h os_io.h setup.h mem.h c_intf.h
-	@BUILD_OBJ@ -D___LIBRARY
+_kernel.c: $(KERNEL_SOURCES)
+_kernel@obj@: _kernel.c $(srcdirpfx)$(rootfromhere)/include/stamp.h os.h os_setup.h os_base.h os_time.h os_shell.h os_files.h os_dyn.h os_tty.h os_io.h setup.h mem.h c_intf.h conc_primitives.h
+	$(WITNESS_OBJECT) @BUILD_OBJ@ -D___LIBRARY
 
-_system.c: gambit/char/char\#.scm gambit/char/CaseFolding.txt gambit/char/PropList.txt gambit/char/SpecialCasing.txt gambit/char/UnicodeData.txt
+_system.c: $(SYSTEM_SOURCES) gambit/char/char-set\#.scm
 
 _system@obj@: _system.c
-	@BUILD_OBJ@ -D___LIBRARY
+	$(WITNESS_OBJECT) @BUILD_OBJ@ -D___LIBRARY
 
-_num.c: gambit/random/random.scm gambit/random/random\#.scm
+_num.c: $(NUM_SOURCES) gambit/random/random.scm gambit/random/random\#.scm
 
-_num@obj@: _num.c mem.h
-	@BUILD_OBJ@ -D___LIBRARY
+_num@obj@: _num.c mem.h conc_primitives.h
+	$(WITNESS_OBJECT) @BUILD_OBJ@ -D___LIBRARY
 
-_std.c: gambit/boolean/boolean.scm gambit/boolean/boolean\#.scm gambit/symkey/symkey.scm gambit/symkey/symkey\#.scm gambit/list/list.scm gambit/list/list\#.scm gambit/vector/vector.scm gambit/vector/vector\#.scm gambit/string/string.scm gambit/string/string\#.scm gambit/procedure/procedure.scm gambit/procedure/procedure\#.scm gambit/promise/promise.scm gambit/promise/promise\#.scm gambit/parameter/parameter.scm gambit/parameter/parameter\#.scm gambit/char/char.scm gambit/char/char\#.scm gambit/char/CaseFolding.txt gambit/char/PropList.txt gambit/char/SpecialCasing.txt gambit/char/UnicodeData.txt
-_std@obj@: _std.c os.h
-	@BUILD_OBJ@ -D___LIBRARY
+_std.c: gambit/boolean/boolean.scm gambit/boolean/boolean\#.scm gambit/symkey/symkey.scm gambit/symkey/symkey\#.scm gambit/list/list.scm gambit/list/list\#.scm gambit/list/parts/predicates-accessors-and-length.scm gambit/list/parts/membership-assoc-and-copy.scm gambit/list/parts/constructors-take-drop-and-append.scm gambit/list/parts/concatenate-reverse-fold-and-any.scm gambit/list/parts/every-filter-partition-and-sets.scm gambit/vector/vector.scm gambit/vector/vector\#.scm gambit/string/string.scm gambit/string/string\#.scm gambit/procedure/procedure.scm gambit/procedure/procedure\#.scm gambit/promise/promise.scm gambit/promise/promise\#.scm gambit/parameter/parameter.scm gambit/parameter/parameter\#.scm gambit/char/char.scm gambit/char/char\#.scm gambit/char/CaseFolding.txt gambit/char/PropList.txt gambit/char/SpecialCasing.txt gambit/char/UnicodeData.txt
+_std.c: gambit/char/char-set\#.scm
+_std@obj@: _std.c os.h conc_primitives.h
+	$(WITNESS_OBJECT) @BUILD_OBJ@ -D___LIBRARY
 
+_eval.c: $(EVAL_SOURCES)
 _eval@obj@: _eval.c
-	@BUILD_OBJ@ -D___LIBRARY
+	$(WITNESS_OBJECT) @BUILD_OBJ@ -D___LIBRARY
 
+_module.c: $(MODULE_SOURCES)
 _module@obj@: _module.c
-	@BUILD_OBJ@ -D___LIBRARY
+	$(WITNESS_OBJECT) @BUILD_OBJ@ -D___LIBRARY
 
+_io.c: $(IO_SOURCES)
 _io@obj@: _io.c
-	@BUILD_OBJ@ -D___LIBRARY
+	$(WITNESS_OBJECT) @BUILD_OBJ@ -D___LIBRARY
 
-_nonstd.c: gambit/env-vars/env-vars.scm gambit/env-vars/env-vars\#.scm gambit/process/process.scm gambit/process/process\#.scm
+_nonstd.c: $(NONSTD_SOURCES) gambit/env-vars/env-vars.scm gambit/env-vars/env-vars\#.scm gambit/process/process.scm gambit/process/process\#.scm
 _nonstd@obj@: _nonstd.c
-	@BUILD_OBJ@ -D___LIBRARY
+	$(WITNESS_OBJECT) @BUILD_OBJ@ -D___LIBRARY
 
-_thread@obj@: _thread.c
-	@BUILD_OBJ@ -D___LIBRARY
+_thread.c: $(THREAD_SOURCES)
+_thread@obj@: _thread.c conc_primitives.h
+	$(WITNESS_OBJECT) @BUILD_OBJ@ -D___LIBRARY
 
+_repl.c: $(REPL_SOURCES)
 _repl@obj@: _repl.c
-	@BUILD_OBJ@ -D___LIBRARY
+	$(WITNESS_OBJECT) @BUILD_OBJ@ -D___LIBRARY
 
 $(GAMBIT_LIB_O): $(GAMBIT_LIB_C)
-	@BUILD_OBJ@ -D___LIBRARY
+	$(WITNESS_OBJECT) @BUILD_OBJ@ -D___LIBRARY
 
-main@obj@: main.c os.h os_setup.h os_base.h os_shell.h setup.h
-	@BUILD_OBJ_RTS@ -D___LIBRARY
+main@obj@: main.c $(MAIN_SOURCES) os.h os_setup.h os_base.h os_shell.h setup.h
+	$(WITNESS_OBJECT) @BUILD_OBJ_RTS@ -D___LIBRARY
 
-setup@obj@: setup.c os.h os_setup.h os_base.h os_files.h os_dyn.h os_thread.h setup.h mem.h c_intf.h
-	@BUILD_OBJ_RTS@ -D___LIBRARY
+setup@obj@: $(SETUP_SOURCES) setup.c os.h os_setup.h os_base.h os_files.h os_dyn.h os_thread.h setup.h mem.h rc.h root.h collector.h lifecycle.h conc_primitives.h c_intf.h
+	$(WITNESS_OBJECT) @BUILD_OBJ_RTS@ -D___LIBRARY
 
-mem@obj@: mem.c os.h os_setup.h os_base.h os_time.h setup.h mem.h c_intf.h actlog.h
-	@BUILD_OBJ_RTS@ -D___LIBRARY
+mem@obj@: mem.c $(MEMORY_SOURCES) os.h os_setup.h os_base.h os_time.h setup.h mem.h rc.h root.h collector.h lifecycle.h conc_primitives.h c_intf.h actlog.h
+	$(WITNESS_OBJECT) @BUILD_OBJ_RTS@ -D___LIBRARY
 
-c_intf@obj@: c_intf.c os.h os_base.h os_dyn.h setup.h mem.h c_intf.h
-	@BUILD_OBJ_RTS@ -D___LIBRARY
+c_intf@obj@: $(C_INTF_SOURCES) c_intf.c os.h os_base.h os_dyn.h setup.h mem.h c_intf.h rc.h root.h collector.h lifecycle.h conc_primitives.h
+	$(WITNESS_OBJECT) @BUILD_OBJ_RTS@ -D___LIBRARY
 
-actlog@obj@: actlog.c os.h os_base.h os_time.h actlog.h
-	@BUILD_OBJ_RTS@ -D___LIBRARY
+actlog@obj@: actlog.c $(ACTLOG_SOURCES) os.h os_base.h os_time.h actlog.h
+	$(WITNESS_OBJECT) @BUILD_OBJ_RTS@ -D___LIBRARY
 
-os_setup@obj@: os_setup.c os.h os_setup.h os_thread.h os_base.h os_time.h os_shell.h os_files.h os_dyn.h os_tty.h os_io.h setup.h mem.h c_intf.h
-	@BUILD_OBJ_RTS@ -D___LIBRARY
+os_setup@obj@: os_setup.c $(OS_SETUP_SOURCES) os.h os_setup.h os_thread.h os_base.h os_time.h os_shell.h os_files.h os_dyn.h os_tty.h os_io.h setup.h mem.h c_intf.h
+	$(WITNESS_OBJECT) @BUILD_OBJ_RTS@ -D___LIBRARY
 
-os_base@obj@: os_base.c os.h os_base.h setup.h
-	@BUILD_OBJ_RTS@ -D___LIBRARY
+os_base@obj@: os_base.c $(OS_BASE_SOURCES) os.h os_base.h setup.h
+	$(WITNESS_OBJECT) @BUILD_OBJ_RTS@ -D___LIBRARY
 
-os_thread@obj@: os_thread.c os.h os_base.h os_thread.h
-	@BUILD_OBJ_RTS@ -D___LIBRARY
+os_thread@obj@: os_thread.c $(OS_THREAD_SOURCES) os.h os_base.h os_thread.h
+	$(WITNESS_OBJECT) @BUILD_OBJ_RTS@ -D___LIBRARY
 
-os_time@obj@: os_time.c os.h os_thread.h os_base.h os_time.h
-	@BUILD_OBJ_RTS@ -D___LIBRARY
+os_time@obj@: os_time.c $(OS_TIME_SOURCES) os.h os_thread.h os_base.h os_time.h
+	$(WITNESS_OBJECT) @BUILD_OBJ_RTS@ -D___LIBRARY
 
-os_shell@obj@: os_shell.c os.h os_setup.h os_base.h os_shell.h os_files.h
-	@BUILD_OBJ_RTS@ -D___LIBRARY
+os_shell@obj@: os_shell.c $(OS_SHELL_SOURCES) os.h os_setup.h os_base.h os_shell.h os_files.h
+	$(WITNESS_OBJECT) @BUILD_OBJ_RTS@ -D___LIBRARY
 
-os_files@obj@: os_files.c os.h os_base.h os_shell.h os_files.h setup.h
-	@BUILD_OBJ_RTS@ -D___LIBRARY
+os_files@obj@: os_files.c $(OS_FILES_SOURCES) os.h os_base.h os_shell.h os_files.h setup.h
+	$(WITNESS_OBJECT) @BUILD_OBJ_RTS@ -D___LIBRARY
 
-os_dyn@obj@: os_dyn.c os.h os_base.h os_shell.h os_files.h os_dyn.h
-	@BUILD_OBJ_RTS@ -D___LIBRARY
+os_dyn@obj@: os_dyn.c $(OS_DYN_SOURCES) os.h os_base.h os_shell.h os_files.h os_dyn.h
+	$(WITNESS_OBJECT) @BUILD_OBJ_RTS@ -D___LIBRARY
 
-os_tty@obj@: os_tty.c os.h os_setup.h os_thread.h os_base.h os_tty.h os_shell.h os_io.h mem.h c_intf.h
-	@BUILD_OBJ_RTS@ -D___LIBRARY
+os_tty@obj@: os_tty.c $(OS_TTY_SOURCES) os.h os_setup.h os_thread.h os_base.h os_tty.h os_shell.h os_io.h mem.h c_intf.h
+	$(WITNESS_OBJECT) @BUILD_OBJ_RTS@ -D___LIBRARY
 
-os_io@obj@: os_io.c os.h os_setup.h os_base.h os_io.h os_tty.h os_shell.h os_files.h setup.h c_intf.h
-	@BUILD_OBJ_RTS@ -D___LIBRARY
+os_io@obj@: os_io.c $(OS_IO_SOURCES) os.h os_setup.h os_base.h os_io.h os_tty.h os_shell.h os_files.h setup.h c_intf.h
+	$(WITNESS_OBJECT) @BUILD_OBJ_RTS@ -D___LIBRARY
 
 bootstrap-pre:
 
@@ -400,6 +894,10 @@ install-post: core
 	for file in $(INSTFILES_LIB_DATA); do \
 	  $(INSTALL_DATA) "$$file" "$$t_libdir/$$file"; \
 	done; \
+	$(srcdirpfx)$(rootfromhere)/mkidirs "$$t_libdir/_thread"; \
+	for file in $(THREAD_HEADERS_SCM); do \
+	  $(INSTALL_DATA) "$(srcdirpfx)$$file" "$$t_libdir/$$file"; \
+	done; \
 	for file in $(GAMBIT_LIBS_UNIV); do \
 	  if test -e "$$file"; then \
 	    $(INSTALL_DATA) "$$file" "$$t_libdir/$$file"; \
@@ -417,6 +915,7 @@ install-post: core
 	  for file in $(INSTFILES_LIB_DATA) $(LIBRARIES); do \
 	    (cd "$$i_libdir" && $(LN_S) "$$r_libdir$$file" "$$file"); \
 	  done; \
+	  (cd "$$i_libdir" && $(LN_S) "$${r_libdir}_thread" "_thread"); \
 	  for file in $(GAMBIT_LIBS_UNIV); do \
 	    if test -e "$$file"; then \
 	      (cd "$$i_libdir" && $(LN_S) "$$r_libdir$$file" "$$file"); \
@@ -433,13 +932,15 @@ uninstall-post:
 	if test "@ENABLE_SYMLINKS@" = "yes"; then \
 	  t_libdir="$$c_libdir"; \
 	fi; \
-	for file in $(INSTFILES_LIB_DATA) $(LIBRARIES) $(LIBRARY)$(LIB_MAJOR_VERSION_SUFFIX) $(LIBRARY); do \
+	for file in $(INSTFILES_LIB_DATA) $(THREAD_HEADERS_SCM) $(LIBRARIES) $(LIBRARY)$(LIB_MAJOR_VERSION_SUFFIX) $(LIBRARY); do \
 	  rm -f "$$t_libdir/$$file"; \
 	done; \
+	rmdir "$$t_libdir/_thread" 2> /dev/null; \
 	if test "$$t_libdir" != "$$i_libdir"; then \
 	  for file in $(INSTFILES_LIB_DATA) $(LIBRARIES) $(LIBRARY)$(LIB_MAJOR_VERSION_SUFFIX) $(LIBRARY); do \
 	    rm -f "$$i_libdir/$$file"; \
 	  done; \
+	  rm -f "$$i_libdir/_thread"; \
 	fi; \
 	rmdir "$$t_libdir" 2> /dev/null; \
 	if test "$$t_libdir" != "$$i_libdir"; then \
@@ -488,11 +989,13 @@ rc-setup-post:
 dist-pre dist-devel-pre:
 	mkdir $(rootfromhere)/$(PACKAGE_TARNAME)/$(herefromroot)
 	chmod 777 $(rootfromhere)/$(PACKAGE_TARNAME)/$(herefromroot)
+	mkdir $(rootfromhere)/$(PACKAGE_TARNAME)/$(herefromroot)/_mem
 	@echo "  Copying distribution files:"
 	@for file in $(DISTFILES); do \
 	  echo "    $(herefromroot)/$$file"; \
-	  ln $(srcdirpfx)$$file $(rootfromhere)/$(PACKAGE_TARNAME)/$(herefromroot) 2> /dev/null \
-	    || cp -p $(srcdirpfx)$$file $(rootfromhere)/$(PACKAGE_TARNAME)/$(herefromroot); \
+	  case "$$file" in */*) d=`dirname "$$file"`; mkdir -p "$(rootfromhere)/$(PACKAGE_TARNAME)/$(herefromroot)/$$d";; esac; \
+	  ln $(srcdirpfx)$$file $(rootfromhere)/$(PACKAGE_TARNAME)/$(herefromroot)/$$file 2> /dev/null \
+	    || cp -p $(srcdirpfx)$$file $(rootfromhere)/$(PACKAGE_TARNAME)/$(herefromroot)/$$file; \
 	done
 	@echo "    $(herefromroot)/guide"
 	(cd $(srcdir) ; COPYFILE_DISABLE=1 tar cf - guide) | (cd $(rootfromhere)/$(PACKAGE_TARNAME)/$(herefromroot) ; tar xf -)
