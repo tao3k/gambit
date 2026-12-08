@@ -78,7 +78,7 @@ typedef struct {
   uint32_t overflow_waiters;
   char pad_ov[120];
   fiber_worker_park_t workers[FIBER_MAX_DIRECT_WORKERS];
-  int io_num_shards, io_wake_is_kqueue, io_bulk_fds;
+  int io_num_shards, io_wake_is_kqueue, io_bulk_fds; uint32_t bulk_rr_cursor;
   uint32_t *io_sleeping_arr[FIBER_IO_MAX_SHARDS];
   int io_wake_fd_arr[FIBER_IO_MAX_SHARDS];
   int *io_armed_arr[FIBER_IO_MAX_SHARDS];

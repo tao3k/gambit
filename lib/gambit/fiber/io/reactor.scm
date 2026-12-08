@@ -223,13 +223,6 @@
 ;; and %io-park-edge-c-sched! inline harvest). Returns packed `(woken << 10) | slow_n`.
 (macro-if-c-compiled
  (c-declare "
-static inline int fiber_pick_pfree_rr(uint64_t m, int start, int lim) {
-  if (m == 0ULL) return -1;
-  int s = (lim > 0) ? (int)((unsigned int)start % (unsigned int)lim) : 0;
-  if (s >= 64) s = 0;
-  uint64_t hi = m & (~0ULL << (unsigned int)s);
-  return (hi != 0ULL) ? __builtin_ctzll(hi) : __builtin_ctzll(m);
-}
 static inline ___WORD fiber_io_dispatch_batch_inline(___processor_state ___ps,
                                                      ___SCMOBJ ___ior,
                                                      ___SCMOBJ ___ctx,
@@ -263,6 +256,7 @@ static inline ___WORD fiber_io_dispatch_batch_inline(___processor_state ___ps,
   for (int ___wi = 0; ___wi < ___nev; ___wi++) { if ((___b[___wi + FIBER_IO_EVENT_BATCH] & 6) != 0) { ___has_bulk = 1; break; } }
   int ___is_bulk = (___has_bulk || (___pp != NULL && fiber_parker_io_bulk(___pp)));
   uint64_t ___c0_mask = (___half_p >= 64) ? ~0ULL : ((1ULL << (unsigned int)___half_p) - 1ULL);
+  uint64_t ___c1_mask = ___pcore_mask & ~___c0_mask;
   int ___ecore_poller = (___wid >= ___eff_pc && ___eff_pc > 0);
   int ___spread_p = ___is_bulk;
   int ___target_p = (___is_bulk || ___nev >= 16) ? ___eff_pc : ___half_p;
@@ -416,13 +410,14 @@ static inline ___WORD fiber_io_dispatch_batch_inline(___processor_state ___ps,
         uint64_t ___pfree = ___c0_only ? (___pm_free & ___c0_mask) : ___pm_free;
         int ___tgt = -1, ___waking_new = 0;
         if (___spread_p && ___active_p < ___target_p && ___pfree != 0ULL) {
-          ___tgt = (___own_ok && (___pfree & (1ULL << (unsigned int)___own)) != 0ULL) ? ___own : fiber_pick_pfree_rr(___pfree, ___wid + 1 + ___i, ___eff_pc);
+          ___tgt = fiber_pick_bulk_pfree(___pp, ___pfree, ___io_drv, ___c0_mask, ___c1_mask, ___own, ___own_ok, ___half_p, ___eff_pc);
           ___waking_new = 1;
         } else if (___own_ok && (___away_mask & (1ULL << (unsigned int)___own)) == 0ULL &&
                    __atomic_load_n(&___pp->workers[___own].inbox_count, __ATOMIC_RELAXED) == 0) {
           ___tgt = ___own;
         } else if (___active_p < ___target_p && ___pfree != 0ULL) {
-          ___tgt = (___own_ok && (___pfree & (1ULL << (unsigned int)___own)) != 0ULL) ? ___own : (___spread_p ? fiber_pick_pfree_rr(___pfree, ___wid + 1 + ___i, ___eff_pc) : __builtin_ctzll(___pfree));
+          ___tgt = (___own_ok && (___pfree & (1ULL << (unsigned int)___own)) != 0ULL) ? ___own
+                   : ((___spread_p || ___target_p > ___half_p) ? fiber_pick_pfree_rr_cursor(___pp, ___pfree, ___eff_pc) : __builtin_ctzll(___pfree));
           ___waking_new = 1;
         } else if (___own_ok && (___away_mask & (1ULL << (unsigned int)___own)) == 0ULL &&
                    __atomic_load_n(&___pp->workers[___own].inbox_count, __ATOMIC_RELAXED) < 2) {
@@ -430,8 +425,11 @@ static inline ___WORD fiber_io_dispatch_batch_inline(___processor_state ___ps,
         } else if (___is_bulk || ___ecore_poller) {
           int ___rlim = (___ecore_poller && ___target_p < ___eff_pc) ? ___target_p : ___eff_pc;
           int ___best = -1, ___best_ic = ___ecore_poller ? FIBER_INBOX_SLOTS : 2;
+          int ___rstart = (___is_bulk && ___rlim > 0)
+            ? (int)(__atomic_fetch_add(&___pp->bulk_rr_cursor, 1u, __ATOMIC_RELAXED) % (uint32_t)___rlim)
+            : (___wid + 1 + ___i);
           for (int ___ci = 0; ___ci < ___rlim; ___ci++) {
-            int ___cand = (___wid + 1 + ___i + ___ci) % ___rlim;
+            int ___cand = (___rstart + ___ci) % ___rlim;
             if (___cand == ___wid || ___cand >= FIBER_MAX_DIRECT_WORKERS) continue;
             if (!___ecore_poller && (___away_mask & (1ULL << (unsigned int)___cand)) != 0ULL) continue;
             int ___ic = __atomic_load_n(&___pp->workers[___cand].inbox_count, __ATOMIC_RELAXED);
@@ -469,13 +467,14 @@ static inline ___WORD fiber_io_dispatch_batch_inline(___processor_state ___ps,
             int ___ctgt = -1;
             int ___cwaking = 0;
             if (___spread_p && ___active_p < ___target_p && ___pm_free != 0ULL) {
-              ___ctgt = (___cown_ok && (___pm_free & (1ULL << (unsigned int)___cown)) != 0ULL) ? ___cown : fiber_pick_pfree_rr(___pm_free, ___wid + 1 + ___i, ___eff_pc);
+              ___ctgt = fiber_pick_bulk_pfree(___pp, ___pm_free, ___io_drv, ___c0_mask, ___c1_mask, ___cown, ___cown_ok, ___half_p, ___eff_pc);
               ___cwaking = 1;
             } else if (___cown_ok && (___away_mask & (1ULL << (unsigned int)___cown)) == 0ULL &&
                        __atomic_load_n(&___pp->workers[___cown].inbox_count, __ATOMIC_RELAXED) == 0) {
               ___ctgt = ___cown;
             } else if (___active_p < ___target_p && ___pm_free != 0ULL) {
-              ___ctgt = (___cown_ok && (___pm_free & (1ULL << (unsigned int)___cown)) != 0ULL) ? ___cown : (___spread_p ? fiber_pick_pfree_rr(___pm_free, ___wid + 1 + ___i, ___eff_pc) : __builtin_ctzll(___pm_free));
+              ___ctgt = (___cown_ok && (___pm_free & (1ULL << (unsigned int)___cown)) != 0ULL) ? ___cown
+                        : ((___spread_p || ___target_p > ___half_p) ? fiber_pick_pfree_rr_cursor(___pp, ___pm_free, ___eff_pc) : __builtin_ctzll(___pm_free));
               ___cwaking = 1;
             } else if (___cown_ok && (___away_mask & (1ULL << (unsigned int)___cown)) == 0ULL &&
                        __atomic_load_n(&___pp->workers[___cown].inbox_count, __ATOMIC_RELAXED) < 2) {

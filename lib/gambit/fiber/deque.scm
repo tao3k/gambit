@@ -95,6 +95,44 @@ static inline int fiber_io_steal_skip(fiber_os_parker_t *p, int wid,
   int act_c0 = half_p - __builtin_popcountll((pm | dr) & c0mask);
   return (act_c0 > 0) ? 1 : 0;
 }
+
+static inline int fiber_pick_pfree_rr(uint64_t m, int start, int lim) {
+  if (m == 0ULL) return -1;
+  int s = (lim > 0) ? (int)((unsigned int)start % (unsigned int)lim) : 0;
+  if (s >= 64) s = 0;
+  uint64_t hi = m & (~0ULL << (unsigned int)s);
+  return (hi != 0ULL) ? __builtin_ctzll(hi) : __builtin_ctzll(m);
+}
+
+static inline int fiber_pick_pfree_rr_cursor(fiber_os_parker_t *pp, uint64_t m, int lim) {
+  if (m == 0ULL || lim <= 0) return -1;
+  uint32_t cur = __atomic_fetch_add(&pp->bulk_rr_cursor, 1u, __ATOMIC_RELAXED);
+  return fiber_pick_pfree_rr(m, (int)(cur % (uint32_t)lim), lim);
+}
+
+/* Cluster-balanced bulk P-core wakeup selection with persistent round-robin:
+ * preserves owner affinity once clusters are balanced (zero ping-pong),
+ * migrates off the busier cluster when the lighter cluster has idle P-cores,
+ * and advances a persistent cursor so single-event batches rotate evenly. */
+static inline int fiber_pick_bulk_pfree(fiber_os_parker_t *pp, uint64_t pfree,
+                                        uint64_t io_drv, uint64_t c0_mask,
+                                        uint64_t c1_mask, int own, int own_ok,
+                                        int half_p, int eff_pc) {
+  if (pfree == 0ULL || eff_pc <= 0) return -1;
+  uint64_t c0_free = pfree & c0_mask;
+  uint64_t c1_free = pfree & c1_mask;
+  int act_c0 = half_p - __builtin_popcountll((pfree | io_drv) & c0_mask);
+  int act_c1 = (eff_pc - half_p) - __builtin_popcountll((pfree | io_drv) & c1_mask);
+  if (own_ok && (pfree & (1ULL << (unsigned int)own)) != 0ULL) {
+    if ((own < half_p && !(act_c0 > act_c1 && c1_free != 0ULL)) ||
+        (own >= half_p && !(act_c1 > act_c0 && c0_free != 0ULL))) {
+      return own;
+    }
+  }
+  uint64_t pref = (act_c0 > act_c1 && c1_free != 0ULL) ? c1_free
+                  : ((act_c1 > act_c0 && c0_free != 0ULL) ? c0_free : pfree);
+  return fiber_pick_pfree_rr_cursor(pp, pref, eff_pc);
+}
 ") #!void)
 
 (define %DQ-CAP 4096)

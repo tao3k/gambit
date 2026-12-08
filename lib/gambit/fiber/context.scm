@@ -244,11 +244,16 @@
   (macro-if-c-compiled
    (let ((parker (%sched-parker sched)))
      (if (and parker (or (fx> surplus 0) (fx> uncovered 0)))
-         (##c-code
-          "fiber_os_parker_t *___p = (fiber_os_parker_t *)(uintptr_t)(___CAST(___U64*, ___BODY_AS(___ARG1, ___tU64VECTOR)))[0];
-           fiber_parker_wake_sleepers_io(___p, ___INT(___ARG2), ___INT(___ARG3));
-           ___RESULT = ___VOID;"
-          parker surplus uncovered)))
+         (let* ((nw (%sched-num-workers sched))
+                (pc (%sched-pcores sched))
+                (eff-pc (if (fx< nw pc) nw pc)))
+           (##c-code
+            "fiber_os_parker_t *___p = (fiber_os_parker_t *)(uintptr_t)(___CAST(___U64*, ___BODY_AS(___ARG1, ___tU64VECTOR)))[0];
+             int ___sur = ___INT(___ARG2), ___unc = ___INT(___ARG3), ___ep = ___INT(___ARG4);
+             if (___unc == 0 && ___ep > 0) fiber_parker_wake_p_only_n_ptr(___p, ___sur);
+             else fiber_parker_wake_sleepers_io(___p, ___sur, ___unc);
+             ___RESULT = ___VOID;"
+            parker surplus uncovered eff-pc))))
    #!void))
 
 (define (%parker-wake-n! sched n)

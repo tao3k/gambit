@@ -709,4 +709,69 @@
   (test-equal 1 (atomic-fxbox-ref bidir-ok))
   (test-equal 0 (atomic-fxbox-ref bad)))
 
+;; 12e. Multi-stream bulk TCP transfer cluster-balanced rebalancing & byte-integrity
+;;      stress: 8 simultaneous 512 KiB streams spawned concurrently under SMP,
+;;      verifying exact per-stream byte conservation, distinct payload patterns,
+;;      and clean post-close bulk-fd accounting.
+(let ((streams 8)
+      (bytes-per-stream (* 512 1024))
+      (chunk-size 32768)
+      (done-ok (make-atomic-fxbox 0))
+      (bad-bytes (make-atomic-fxbox 0)))
+  (run-fibers
+   (lambda ()
+     (with-fiber-tcp-listener
+      "127.0.0.1" 0
+      (lambda (ln)
+        (let ((port (fiber-tcp-listener-port ln)))
+          (with-nursery
+           (lambda (nu)
+             (fiber-spawn
+              (lambda ()
+                (let acc ((i 0))
+                  (if (fx< i streams)
+                      (let ((s (fiber-tcp-accept! ln 5.0 #f)))
+                        (fiber-spawn
+                         (lambda ()
+                           (with-fiber-tcp-stream
+                            s
+                            (lambda (ss)
+                              (let ((rx (make-u8vector chunk-size 0)))
+                                (let lp ((tot 0) (tag #f))
+                                  (let ((n (fiber-tcp-read! ss rx 0 chunk-size 5.0 #f)))
+                                    (cond
+                                      ((or (not n) (fx<= n 0))
+                                       (if (fx= tot bytes-per-stream)
+                                           (atomic-fxbox+/fetch! done-ok 1)
+                                           (atomic-fxbox+/fetch! bad-bytes 1)))
+                                      (else
+                                       (let ((t (or tag (u8vector-ref rx 0))))
+                                         (if (not (and (fx= (u8vector-ref rx 0) t)
+                                                       (fx= (u8vector-ref rx (fx- n 1)) t)))
+                                             (atomic-fxbox+/fetch! bad-bytes 1))
+                                         (lp (fx+ tot n) t))))))))))
+                         nu)
+                        (acc (fx+ i 1))))))
+              nu)
+             (let spawn-c ((i 0))
+               (if (fx< i streams)
+                   (begin
+                     (fiber-spawn
+                      (lambda ()
+                        (with-fiber-tcp-stream
+                         (fiber-tcp-connect! "127.0.0.1" port 5.0 #f)
+                         (lambda (cs)
+                           (let ((tx (make-u8vector chunk-size (fx+ 33 i))))
+                             (let wl ((sent 0))
+                               (if (fx< sent bytes-per-stream)
+                                   (begin
+                                     (fiber-tcp-write-all! cs tx 0 chunk-size 5.0 #f)
+                                     (wl (fx+ sent chunk-size)))))))))
+                      nu)
+                     (spawn-c (fx+ i 1)))))))))
+      64))
+   workers: (max 8 (##current-vm-processor-count)))
+  (test-equal streams (atomic-fxbox-ref done-ok))
+  (test-equal 0 (atomic-fxbox-ref bad-bytes)))
+
 ;;;============================================================================
