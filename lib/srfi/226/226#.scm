@@ -82,6 +82,11 @@ shift-at
 %tc-current
 %tc-mc
 %tc-mc-set!
+%tc-freeze-window!
+%tc-clear-window!
+%tc-win-sp
+%tc-win-slots
+%tc-shaded-epoch
 %tc-marks
 %tc-marks-set!
 %tc-barriers

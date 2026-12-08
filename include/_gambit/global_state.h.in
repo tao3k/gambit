@@ -1658,6 +1658,15 @@ typedef struct ___global_state_struct
 #endif
 #endif
 
+    void (*___tc_mount_barrier_slow)
+       ___P((___processor_state ___ps,
+             ___SCMOBJ tc),
+            ());
+    void (*___tc_suspend_dirty)
+       ___P((___processor_state ___ps,
+             ___SCMOBJ tc),
+            ());
+
 #ifdef ___PSTATE_ALIGN_MULTIPLIER
     /*
      * pad the global state so that it can be aligned to a multiple

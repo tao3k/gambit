@@ -490,3 +490,75 @@
                   (loop (fx+ i 1)))))))))
    workers: p)
   (test-equal n-fibers (atomic-fxbox-ref ok)))
+
+;; 14k. Cross-carrier SMP fiber migration with live mature `%tc-state` shadow
+;;      windows (crossing CAP=16 half-window hysteresis spill), young handler
+;;      closures, Suspend-Dirtying, Mount-Boundary Eager Blackening, and
+;;      `%wctx-tc-cache` zero-zombie recycling under concurrent GC pressure.
+(let* ((p (max 2 (min 12 (##current-vm-processor-count))))
+       (n-fibers (fx* 6 p))
+       (ok (make-atomic-fxbox 0))
+       (bad (make-atomic-fxbox 0)))
+  (run-fibers
+   (lambda ()
+     (let ((ch (make-fiber-channel 8)))
+       (with-nursery
+        (lambda (nu)
+          ;; Background GC/allocation pressure fiber
+          (fiber-spawn
+           (lambda ()
+             (let lp ((k 0))
+               (if (fx< k 12)
+                   (begin
+                     (let churn ((j 0) (acc '()))
+                       (if (fx< j 6000) (churn (fx+ j 1) (vector k j (fx+ k j)))))
+                     (##gc)
+                     (fiber-yield)
+                     (lp (fx+ k 1))))))
+           nu)
+          (let spawn-lp ((fid 0))
+            (if (fx< fid n-fibers)
+                (begin
+                  (fiber-spawn
+                   (lambda ()
+                     (let ((t-base (make-continuation-prompt-tag fid)))
+                       ;; Warm & promote fiber %tc-state across yield/GC
+                       (call-with-continuation-prompt (lambda () (fiber-yield)) t-base)
+                       (let round ((r 0))
+                         (if (fx< r 12)
+                             (let* ((expect (fx+ (fx* fid 97) r))
+                                    (young-box (vector 'mig expect (list fid r)))
+                                    (t-mid (make-continuation-prompt-tag r))
+                                    (got
+                                     (call-with-continuation-prompt
+                                      (lambda ()
+                                        (let dive ((d 0))
+                                          (if (fx= d 19)
+                                              (begin
+                                                ;; Park & migrate across carriers mid-shadow-window!
+                                                (fiber-send! ch expect)
+                                                (let ((v (fiber-recv! ch)))
+                                                  (if (fx= (fxand r 1) 0)
+                                                      (abort-current-continuation t-mid (vector-ref young-box 1))
+                                                      (begin
+                                                        (fiber-yield)
+                                                        (vector-ref young-box 1)))))
+                                              (let ((yh (lambda (x) (fx+ x 0))))
+                                                (call-with-continuation-prompt
+                                                 (lambda () (dive (fx+ d 1)))
+                                                 (if (fx= d 7) t-mid (make-continuation-prompt-tag d))
+                                                 yh)))))
+                                      t-base)))
+                               (if (not (fx= got expect))
+                                   (atomic-fxbox+/fetch! bad 1))
+                               (round (fx+ r 1)))))
+                       ;; Verify clean zero-zombie window before %release-tc! recycling
+                       (let ((st (srfi/226#%tc-current)))
+                         (if (fx= (srfi/226#%tc-win-sp st) 0)
+                             (atomic-fxbox+/fetch! ok 1)
+                             (atomic-fxbox+/fetch! bad 1)))))
+                   nu)
+                  (spawn-lp (fx+ fid 1)))))))))
+   workers: p)
+  (test-equal n-fibers (atomic-fxbox-ref ok))
+  (test-equal 0 (atomic-fxbox-ref bad)))

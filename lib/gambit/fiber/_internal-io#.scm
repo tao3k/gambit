@@ -304,11 +304,25 @@
 ;;; (Slot indices match `(srfi 226)` `%tc-state`: 1=mc, 2=marks, 3=barriers,
 ;;;  4=handlers, 5=rewind-escape, 10=eh-tramp-proc.)
 
-(##define-macro (%tc-mc-fast st)
+(##define-macro (%tc-mc-tail-fast st)
   `(##unchecked-structure-ref ,st 1 #f #f))
 
+(##define-macro (%tc-win-sp-fast st)
+  `(##unchecked-structure-ref ,st 14 #f #f))
+
+(##define-macro (%tc-mc-fast st)
+  (let ((s (##gensym)))
+    `(let ((,s ,st))
+       (if (##fx> (%tc-win-sp-fast ,s) 0)
+           (srfi/226#%tc-freeze-window! ,s)
+           (%tc-mc-tail-fast ,s)))))
+
 (##define-macro (%tc-mc-set-fast! st val)
-  `(##unchecked-structure-set! ,st ,val 1 #f #f))
+  (let ((s (##gensym)) (v (##gensym)))
+    `(let ((,s ,st) (,v ,val))
+       (if (##fx> (%tc-win-sp-fast ,s) 0)
+           (srfi/226#%tc-clear-window! ,s))
+       (##unchecked-structure-set! ,s ,v 1 #f #f))))
 
 (##define-macro (%tc-marks-fast st)
   `(##unchecked-structure-ref ,st 2 #f #f))

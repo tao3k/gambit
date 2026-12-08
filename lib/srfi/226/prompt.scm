@@ -19,26 +19,34 @@
 (define (%mc-return1 val)
   (let loop ()
     (let* ((st (%tc-fast))
-           (mc (%st-mc st)))
-      (if (null? mc)
-          val
-          (let* ((top (car mc))
-                 (rest (cdr mc))
-                 (ek (%pf-escape-k top))
-                 (h (%pf-handler top)))
-            (%st-mc-set! st rest)
-            (if (not ek)
-                (let ((uh (%pf-unwind-hook top)))
-                  (if (procedure? uh) (uh 'unwind))
-                  (loop))
+           (sp (%st-win-sp st)))
+      (if (fx> sp 0)
+          (let ((r (%mc-win-pop-or-return1! st val)))
+            (if (##continuation? r)
+                (##continuation-return r val)
                 (begin
-                  (if (%tc-rewind-escape st) (%tc-rewind-escape-set! st #f))
-                  (%st-restore-mbh! st (%pf-marks top) (%pf-barriers top) (%pf-handlers top))
-                  (if (not h)
+                  (if (procedure? r) (r 'unwind))
+                  (loop))))
+          (let ((mc (%st-mc-tail st)))
+            (if (null? mc)
+                val
+                (let* ((top (car mc))
+                       (rest (cdr mc))
+                       (ek (%pf-escape-k top))
+                       (h (%pf-handler top)))
+                  (%st-mc-tail-set! st rest)
+                  (if (not ek)
+                      (let ((uh (%pf-unwind-hook top)))
+                        (if (procedure? uh) (uh 'unwind))
+                        (loop))
                       (begin
-                        (let () (declare (inlining-limit 0)) (%mc-try-reclaim-return! top ek val))
-                        (##continuation-return ek val))
-                      (##continuation-return ek val)))))))))
+                        (if (%tc-rewind-escape st) (%tc-rewind-escape-set! st #f))
+                        (%st-restore-mbh! st (%pf-marks top) (%pf-barriers top) (%pf-handlers top))
+                        (if (not h)
+                            (begin
+                              (let () (declare (inlining-limit 0)) (%mc-try-reclaim-return! top ek val))
+                              (##continuation-return ek val))
+                            (##continuation-return ek val)))))))))))
 
 ;; Multi-value return through topmost metacontinuation frame (0/1/2/3/N).
 ;; Skips any leading `'unwind-guard` frames (whose `escape-k` is `#f`), invoking
@@ -46,37 +54,56 @@
 (define (%mc-return-vals #!optional (v1 %ABSENT) (v2 %ABSENT) (v3 %ABSENT) #!rest more)
   (let loop ()
     (let* ((st (%tc-fast))
-           (mc (%st-mc st)))
-      (if (null? mc)
-          (cond
-            ((eq? v1 %ABSENT) (values))
-            ((eq? v2 %ABSENT) v1)
-            ((eq? v3 %ABSENT) (values v1 v2))
-            ((null? more) (values v1 v2 v3))
-            (else (apply values v1 v2 v3 more)))
-          (let* ((top (car mc))
-                 (rest (cdr mc))
-                 (k (%pf-escape-k top))
-                 (h (%pf-handler top)))
-            (%st-mc-set! st rest)
-            (if (not k)
-                (let ((uh (%pf-unwind-hook top)))
-                  (if (procedure? uh) (uh 'unwind))
-                  (loop))
-                (begin
-                  (if (%tc-rewind-escape st) (%tc-rewind-escape-set! st #f))
-                  (%st-restore-mbh! st (%pf-marks top) (%pf-barriers top) (%pf-handlers top))
-                  (cond
-                    ((eq? v1 %ABSENT) (##continuation-return k))
-                    ((eq? v2 %ABSENT)
-                     (if (not h)
-                         (begin
-                           (let () (declare (inlining-limit 0)) (%mc-try-reclaim-return! top k v1))
-                           (##continuation-return k v1))
-                         (##continuation-return k v1)))
-                    ((eq? v3 %ABSENT) (##continuation-return k v1 v2))
-                    ((null? more) (##continuation-return k v1 v2 v3))
-                    (else (##apply ##continuation-return k v1 v2 v3 more))))))))))
+           (sp (%st-win-sp st)))
+      (if (fx> sp 0)
+          (if (and (not (eq? v1 %ABSENT)) (eq? v2 %ABSENT))
+              (let ((r (%mc-win-pop-or-return1! st v1)))
+                (if (##continuation? r)
+                    (##continuation-return r v1)
+                    (begin
+                      (if (procedure? r) (r 'unwind))
+                      (loop))))
+              (let ((r (%mc-win-pop-vals-raw! st)))
+                (if (##continuation? r)
+                    (cond
+                      ((eq? v1 %ABSENT) (##continuation-return r))
+                      ((eq? v3 %ABSENT) (##continuation-return r v1 v2))
+                      ((null? more) (##continuation-return r v1 v2 v3))
+                      (else (##apply ##continuation-return r v1 v2 v3 more)))
+                    (begin
+                      (if (procedure? r) (r 'unwind))
+                      (loop)))))
+          (let ((mc (%st-mc-tail st)))
+            (if (null? mc)
+                (cond
+                  ((eq? v1 %ABSENT) (values))
+                  ((eq? v2 %ABSENT) v1)
+                  ((eq? v3 %ABSENT) (values v1 v2))
+                  ((null? more) (values v1 v2 v3))
+                  (else (apply values v1 v2 v3 more)))
+                (let* ((top (car mc))
+                       (rest (cdr mc))
+                       (k (%pf-escape-k top))
+                       (h (%pf-handler top)))
+                  (%st-mc-tail-set! st rest)
+                  (if (not k)
+                      (let ((uh (%pf-unwind-hook top)))
+                        (if (procedure? uh) (uh 'unwind))
+                        (loop))
+                      (begin
+                        (if (%tc-rewind-escape st) (%tc-rewind-escape-set! st #f))
+                        (%st-restore-mbh! st (%pf-marks top) (%pf-barriers top) (%pf-handlers top))
+                        (cond
+                          ((eq? v1 %ABSENT) (##continuation-return k))
+                          ((eq? v2 %ABSENT)
+                           (if (not h)
+                               (begin
+                                 (let () (declare (inlining-limit 0)) (%mc-try-reclaim-return! top k v1))
+                                 (##continuation-return k v1))
+                               (##continuation-return k v1)))
+                          ((eq? v3 %ABSENT) (##continuation-return k v1 v2))
+                          ((null? more) (##continuation-return k v1 v2 v3))
+                          (else (##apply ##continuation-return k v1 v2 v3 more))))))))))))
 
 ;; Split mc at the first prompt frame matching tag.
 (define (%mc-split-at-tag mc tag)
@@ -218,21 +245,8 @@
 ;;; Prompts & Barriers (Zero-Closure <=4-Arg Capture)
 
 (define (%prompt-cont! escape-k proc tag handler)
-  (let* ((st (%tc-fast))
-         (saved-mc (%st-mc st))
-         (saved-marks (%st-marks st))
-         (saved-barriers (%st-barriers st))
-         (saved-handlers (%st-handlers st))
-         (frame (%make-mc-frame-9 'prompt
-                                  tag
-                                  handler
-                                  escape-k
-                                  saved-marks
-                                  saved-barriers
-                                  saved-handlers
-                                  #f
-                                  #f)))
-    (%st-mc-set! st (cons frame saved-mc))
+  (let ((st (%tc-fast)))
+    (%mc-win-push-prompt! st 'prompt tag handler escape-k #f)
     (%mc-return1 (proc))))
 
 ;; Zero-closure direct scoped prompt entry: `escape-k` automatically captures
@@ -247,22 +261,9 @@
          (cur-denv (macro-thread-denv thr))
          (cur-eh (##cdr (macro-denv-exception-handler cur-denv)))
          (tdenv (%mc-ensure-tramp-denv-fast st cur-denv cur-eh))
-         (tramp (%st-eh-tramp-proc st))
-         (saved-mc (%st-mc st))
-         (saved-marks (%st-marks st))
-         (saved-barriers (%st-barriers st))
-         (saved-handlers (%st-handlers st))
-         (frame (%make-mc-frame-9 'prompt
-                                  tag
-                                  handler
-                                  escape-k
-                                  saved-marks
-                                  saved-barriers
-                                  saved-handlers
-                                  tramp
-                                  #f)))
+         (tramp (%st-eh-tramp-proc st)))
     (macro-thread-denv-set! thr tdenv)
-    (%st-mc-set! st (cons frame saved-mc))
+    (%mc-win-push-prompt! st 'prompt tag handler escape-k tramp)
     (%mc-return1 (proc))))
 
 (define (call-with-continuation-prompt proc
@@ -305,13 +306,16 @@
   (if (not (or (eq? tag %default-prompt-tag) (continuation-prompt-tag? tag)))
       (error "continuation-prompt-available?: expected continuation-prompt-tag" tag))
   (if (eq? cont %ABSENT)
-      (let loop ((cur (%st-mc (%tc-current))))
-        (cond
-          ((null? cur) #f)
-          ((and (eq? (%pf-kind (car cur)) 'prompt)
-                (eq? (%pf-tag (car cur)) tag))
-           #t)
-          (else (loop (cdr cur)))))
+      (let ((st (%tc-current)))
+        (if (fx>= (%mc-win-find-prompt-idx st 'prompt tag) 0)
+            #t
+            (let loop ((cur (%st-mc-tail st)))
+              (cond
+                ((null? cur) #f)
+                ((and (eq? (%pf-kind (car cur)) 'prompt)
+                      (eq? (%pf-tag (car cur)) tag))
+                 #t)
+                (else (loop (cdr cur)))))))
       (let ((cell (%extract-any-cont-cell cont)))
         (if cell
             (%cell-prompt-available? tag cell)
@@ -407,16 +411,42 @@
   (if (not (or (eq? tag %default-prompt-tag) (continuation-prompt-tag? tag)))
       (error "abort-current-continuation: expected continuation-prompt-tag" tag))
   (let* ((st (%tc-fast))
-         (mc (%st-mc st)))
-    (if (and (pair? mc)
-             (eq? (%pf-kind (car mc)) 'prompt)
-             (eq? (%pf-tag (car mc)) tag))
-        (%abort-to-pframe! st '() (car mc) (cdr mc) tag a1 a2 a3 more)
-        (let ((found (%mc-find-tail-slow mc tag)))
-          (if (not found)
-              (error "abort-current-continuation: no prompt found for tag" tag)
-              (let ((tail (cdr found)))
-                (%abort-to-pframe! st (car found) (car tail) (cdr tail) tag a1 a2 a3 more)))))))
+         (widx (%mc-win-find-prompt-idx st 'prompt tag)))
+    (if (and (fx>= widx 0)
+             (%mc-same-dynwind-fast? (##vector-ref (%st-win-slots st) (fx+ (fx* widx 9) 3))))
+        (call-with-values
+         (lambda () (%mc-win-abort-at-idx! st widx))
+         (lambda (prefix escape-k handler uh)
+           (if (pair? prefix) (%mc-run-unwind-hooks! prefix 'unwind))
+           (if (procedure? uh) (uh 'unwind))
+           (if (or (eq? handler %DEFAULT-PROMPT-HANDLER)
+                   (eq? handler %FROZEN-DEFAULT-PROMPT-HANDLER))
+               (if (and (not (eq? a1 %ABSENT)) (eq? a2 %ABSENT))
+                   (##continuation-graft escape-k call-with-continuation-prompt a1 tag)
+                   (let ((h (%default-prompt-handler tag)))
+                     (cond
+                       ((eq? a1 %ABSENT) (##continuation-graft escape-k h))
+                       ((eq? a3 %ABSENT) (##continuation-graft escape-k h a1 a2))
+                       ((null? more) (##continuation-graft escape-k h a1 a2 a3))
+                       (else (##continuation-graft escape-k ##apply h
+                                                   (cons a1 (cons a2 (cons a3 more))))))))
+               (cond
+                 ((eq? a1 %ABSENT) (##continuation-graft escape-k handler))
+                 ((eq? a2 %ABSENT) (##continuation-graft escape-k handler a1))
+                 ((eq? a3 %ABSENT) (##continuation-graft escape-k handler a1 a2))
+                 ((null? more) (##continuation-graft escape-k handler a1 a2 a3))
+                 (else (##continuation-graft escape-k ##apply handler
+                                             (cons a1 (cons a2 (cons a3 more)))))))))
+        (let ((mc (%st-mc st)))
+          (if (and (pair? mc)
+                   (eq? (%pf-kind (car mc)) 'prompt)
+                   (eq? (%pf-tag (car mc)) tag))
+              (%abort-to-pframe! st '() (car mc) (cdr mc) tag a1 a2 a3 more)
+              (let ((found (%mc-find-tail-slow mc tag)))
+                (if (not found)
+                    (error "abort-current-continuation: no prompt found for tag" tag)
+                  (let ((tail (cdr found)))
+                    (%abort-to-pframe! st (car found) (car tail) (cdr tail) tag a1 a2 a3 more)))))))))
 
 (define (%pop-barrier-token! st token)
   (let ((bs (%st-barriers st)))
@@ -450,7 +480,7 @@
        (let ((res (thunk)))
          (%pop-barrier-token! (%tc-fast) barrier-token)
          res))
-      ((null? (%st-mc st))
+      ((and (fx= (%st-win-sp st) 0) (null? (%st-mc-tail st)))
        ;; Zero-closure direct scoped top-level barrier entry: installs cached
        ;; trampoline `tdenv` without `##dynamic-env-bind` (preserving `denv.local`
        ;; parameter cache coherence) and records `entry-dw` in `gframe.tag`
@@ -459,22 +489,19 @@
               (cur-denv (macro-thread-denv thr))
               (entry-dw (macro-denv-dynwind cur-denv))
               (tdenv (%mc-ensure-tramp-denv-fast st cur-denv cur-eh))
-              (tramp (%st-eh-tramp-proc st))
-              (gframe (%make-mc-frame-9 'unwind-guard
-                                        entry-dw
-                                        #t
-                                        #f
-                                        (%st-marks st)
-                                        saved-barriers
-                                        (%st-handlers st)
-                                        tramp
-                                        #f)))
+              (tramp (%st-eh-tramp-proc st)))
          (macro-thread-denv-set! thr tdenv)
-         (%st-mc-set! st (cons gframe '()))
+         (%mc-win-push-guard! st 'unwind-guard entry-dw saved-barriers tramp)
          (let ((res (thunk)))
            (let ((cst (%tc-fast)))
              (%pop-barrier-token! cst barrier-token)
-             (%remove-mc-frame! cst gframe))
+             (if (not (%mc-win-pop-top-guard! cst 'unwind-guard entry-dw tramp))
+                 (let ((mc (%st-mc cst)))
+                   (if (and (pair? mc)
+                            (eq? (%pf-kind (car mc)) 'unwind-guard)
+                            (eq? (%pf-tag (car mc)) entry-dw)
+                            (eq? (%pf-eh-scope (car mc)) tramp))
+                       (%st-mc-tail-set! cst (cdr mc))))))
            (let* ((thr2 (macro-current-thread))
                   (d2 (macro-thread-denv thr2)))
              (if (eq? d2 tdenv)

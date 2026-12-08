@@ -655,7 +655,10 @@ ___SIZE_TS requested_words_still;)
       if (active_worker)
         major_initial_mark_seed_static_dirty_parallel(___vms, worker_idx, ___COLLECTION(___vms).worker_count);
       if (is_coord)
-        major_initial_mark_seed_wills(___vms);
+        {
+          major_initial_mark_seed_wills(___vms);
+          major_initial_mark_seed_mounted_tc(___vms);
+        }
       BARRIER();
     }
   if (!___COLLECTION(___vms).is_minor || ___COLLECTION(___vms).has_young_still)

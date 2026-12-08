@@ -15,7 +15,20 @@
   (macro-thread-control-state (##current-thread)))
 
 (define (%set-tc! val)
-  (macro-thread-control-state-set! (##current-thread) val))
+  (macro-if-c-compiled
+   (##c-code
+    "___SCMOBJ ___thr = ___CURRENTTHREAD;
+     ___SCMOBJ ___old = ___THREAD_CONTROL_STATE_FIELD(___thr);
+     ___SCMOBJ ___val = ___ARG1;
+     if (___old != ___val) {
+       if (___old != ___FAL) ___TC_SUSPEND_DIRTY(___ps, ___old);
+       ___GC_WRITE_BARRIER(___ps, ___thr, &___THREAD_CONTROL_STATE_FIELD(___thr), ___val);
+       ___WORD_STORE_RELAXED(&___THREAD_CONTROL_STATE_FIELD(___thr), ___val);
+       if (___val != ___FAL) ___TC_MOUNT_BARRIER(___ps, ___val);
+     }
+     ___RESULT = ___VOID;"
+    val)
+   (macro-thread-control-state-set! (##current-thread) val)))
 
 ;; Clear the carrier thread's control-state on completed/aborted fiber exit and
 ;; recycle a clean, wiped `%tc-state` into the carrier's single-slot cache.
@@ -26,7 +39,8 @@
         (begin
           (%set-tc! #f)
           (if (and (not (%wctx-tc-cache ctx))
-                   (null? (%tc-mc-fast tc))
+                   (fx= (%tc-win-sp-fast tc) 0)
+                   (null? (%tc-mc-tail-fast tc))
                    (null? (%tc-barriers-fast tc)))
               (begin
                 (%tc-marks-set-fast! tc '())

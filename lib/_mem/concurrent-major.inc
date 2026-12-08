@@ -1099,6 +1099,48 @@ ___SIZE_TS words;)
     }
 }
 
+/* Mount-boundary eager child shading for a thread/fiber control-state shadow
+ * frame-slot window during concurrent SATB marking: ensures every live frame
+ * in slots[0 .. win_sp*9 - 1] is shaded in the current epoch so subsequent
+ * mutator push/pop raw-word writes require zero per-frame SATB barriers. */
+___EXP_FUNC(void,___tc_mount_barrier_slow)
+   ___P((___processor_state ___ps,
+         ___SCMOBJ tc),
+        (___ps,
+         tc)
+___processor_state ___ps;
+___SCMOBJ tc;)
+{
+  ___WORD *tcf;
+  ___SCMOBJ ep_fix, slots, sp_obj;
+  ___WORD sp;
+  ___SIZE_TS nwords, slen;
+  if (___ps == 0 || ___ps->mem.satb_active_ == 0 || !___TESTTYPE(tc, ___tSTRUCTURE))
+    return;
+  tcf = ___BODY0_AS(tc, ___tSUBTYPED);
+  if (___HD_WORDS(___WORD_LOAD_RELAXED(&tcf[-1])) < ___TC_STATE_MIN_WORDS)
+    return;
+  ep_fix = ___FIX(___CAST(___WORD, ___ps->mem.stack_watermark_epoch_ & ___CAST(___UWORD, ___MAX_FIX)));
+  if (___WORD_LOAD_RELAXED(&tcf[___TC_SHADED_EPOCH_FIELD]) == ep_fix)
+    return;
+  gc_satb_barrier_val_leaf(___ps, tc);
+  slots = tcf[___TC_WIN_SLOTS_FIELD];
+  sp_obj = tcf[___TC_WIN_SP_FIELD];
+  if (___TESTTYPE(slots, ___tVECTOR) && ___FIXNUMP(sp_obj))
+    {
+      gc_satb_barrier_val_leaf(___ps, slots);
+      sp = ___INT(sp_obj);
+      if (sp > 0)
+        {
+          slen = ___HD_WORDS(___WORD_LOAD_RELAXED(&___BODY0(slots)[-1]));
+          nwords = ___CAST(___SIZE_TS, sp) * ___TC_WIN_FRAME_STRIDE;
+          if (nwords > slen) nwords = slen;
+          ___gc_satb_barrier_range(___ps, ___BODY0_AS(slots, ___tVECTOR), nwords);
+        }
+    }
+  ___WORD_STORE_RELAXED(&tcf[___TC_SHADED_EPOCH_FIELD], ep_fix);
+}
+
 #if defined(__STDC_VERSION__) && __STDC_VERSION__ >= 201112L
 _Static_assert(___sVECTOR == 0 && ___sJAZZ == 7 &&
                ___sSYMBOL == 8 && ___sWEAK == 13 &&
@@ -1802,6 +1844,51 @@ ___HIDDEN void major_initial_mark_begin(___virtual_machine_state vm)
       ps->mem.major_mark_local_count_ = 0;
       ps->mem.stack_watermark_epoch_ = vm->mem.major_epoch_;
       ___WORD_STORE_RELEASE(&ps->mem.satb_active_, 1);
+    }
+}
+
+/* Eagerly shade every mounted carrier's %tc-state shadow window [0..win_sp*9)
+ * at STW Mark-Start and stamp shaded_epoch = major_epoch_. */
+___HIDDEN void major_initial_mark_seed_mounted_tc(___virtual_machine_state vm)
+{
+  int np = vm->processor_count;
+  int p;
+  ___SCMOBJ ep_fix = ___FIX(___CAST(___WORD, vm->mem.major_epoch_ & ___CAST(___UWORD, ___MAX_FIX)));
+  for (p = 0; p < np; p++)
+    {
+      ___processor_state ps = ___PSTATE_FROM_PROCESSOR_ID(p, vm);
+      ___SCMOBJ proc = ___SUBTYPED_FROM_START(___ALIGNUP(ps->context->processor_scmobj, ___WS));
+      ___SCMOBJ thr = ___BODY0_AS(proc, ___tSUBTYPED)[___PROCESSOR_CURRENT_THREAD];
+      ___WORD *thr_body, *tcf, *sb;
+      ___SCMOBJ tc, slots, sp_obj;
+      ___WORD sp;
+      ___SIZE_TS i, nwords, slen;
+      if (!___TESTTYPE(thr, ___tSTRUCTURE)) continue;
+      thr_body = ___BODY0_AS(thr, ___tSUBTYPED);
+      if (___HD_WORDS(___WORD_LOAD_RELAXED(&thr_body[-1])) <= ___THREAD_CONTROL_STATE) continue;
+      tc = thr_body[___THREAD_CONTROL_STATE];
+      if (!___TESTTYPE(tc, ___tSTRUCTURE)) continue;
+      tcf = ___BODY0_AS(tc, ___tSUBTYPED);
+      if (___HD_WORDS(___WORD_LOAD_RELAXED(&tcf[-1])) < ___TC_STATE_MIN_WORDS) continue;
+      major_shade_obj_ex(vm, tc, 1);
+      slots = tcf[___TC_WIN_SLOTS_FIELD];
+      sp_obj = tcf[___TC_WIN_SP_FIELD];
+      if (___TESTTYPE(slots, ___tVECTOR) && ___FIXNUMP(sp_obj))
+        {
+          major_shade_obj_ex(vm, slots, 1);
+          sp = ___INT(sp_obj);
+          if (sp > 0)
+            {
+              slen = ___HD_WORDS(___WORD_LOAD_RELAXED(&___BODY0(slots)[-1]));
+              nwords = ___CAST(___SIZE_TS, sp) * ___TC_WIN_FRAME_STRIDE;
+              if (nwords > slen) nwords = slen;
+              sb = ___BODY0_AS(slots, ___tVECTOR);
+              for (i = 0; i < nwords; i++)
+                if (___MEM_ALLOCATED(sb[i]))
+                  major_shade_obj_ex(vm, sb[i], 1);
+            }
+        }
+      ___WORD_STORE_RELAXED(&tcf[___TC_SHADED_EPOCH_FIELD], ep_fix);
     }
 }
 

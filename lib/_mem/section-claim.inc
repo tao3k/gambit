@@ -21,6 +21,7 @@ typedef struct section_claim
   unsigned raw_live_spans;
   unsigned heap_used;
   unsigned source_pins;
+  unsigned raw_marks_zeroed;
 } section_claim;
 
 /* Two bits per word in each half. The map is initialized on first

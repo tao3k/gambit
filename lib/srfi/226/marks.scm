@@ -80,28 +80,26 @@
           (cond
             ((%mc-eh-trampoline-fast? cur-eh)
              (let () (declare (inlining-limit 0)) (%mark-push-and-run! st ms kv (list kv) thunk)))
-            ((null? (%st-mc st))
+            ((and (fx= (%st-win-sp st) 0) (null? (%st-mc-tail st)))
              ;; Zero-closure direct scoped top-level mark entry (0 ##dynamic-env-bind,
              ;; 0 denv-cache1/2/3 writes, preserves tail-call %mark-pop-ra).
              (let* ((thr (macro-current-thread))
                     (cur-denv (macro-thread-denv thr))
                     (entry-dw (macro-denv-dynwind cur-denv))
                     (tdenv (%mc-ensure-tramp-denv-fast st cur-denv cur-eh))
-                    (tramp (%st-eh-tramp-proc st))
-                    (gframe (%make-mc-frame-9 'unwind-guard
-                                              entry-dw
-                                              #t
-                                              #f
-                                              ms
-                                              (%st-barriers st)
-                                              (%st-handlers st)
-                                              tramp
-                                              #f)))
+                    (tramp (%st-eh-tramp-proc st)))
                (macro-thread-denv-set! thr tdenv)
-               (%st-mc-set! st (cons gframe '()))
+               (%mc-win-push-guard! st 'unwind-guard entry-dw (%st-barriers st) tramp)
                (let ((res (let () (declare (inlining-limit 0))
                             (%mark-push-and-run! st ms kv (list kv) thunk))))
-                 (%remove-mc-frame! (%tc-fast) gframe)
+                 (let ((cst (%tc-fast)))
+                   (if (not (%mc-win-pop-top-guard! cst 'unwind-guard entry-dw tramp))
+                       (let ((mc (%st-mc cst)))
+                         (if (and (pair? mc)
+                                  (eq? (%pf-kind (car mc)) 'unwind-guard)
+                                  (eq? (%pf-tag (car mc)) entry-dw)
+                                  (eq? (%pf-eh-scope (car mc)) tramp))
+                             (%st-mc-tail-set! cst (cdr mc))))))
                  (let* ((thr2 (macro-current-thread))
                         (d2 (macro-thread-denv thr2)))
                    (if (eq? d2 tdenv)
@@ -143,26 +141,24 @@
               (cond
                 ((%mc-eh-trampoline-fast? cur-eh)
                  (let () (declare (inlining-limit 0)) (%mark-push-and-run! st ms kvs merged thunk)))
-                ((null? (%st-mc st))
+                ((and (fx= (%st-win-sp st) 0) (null? (%st-mc-tail st)))
                  (let* ((thr (macro-current-thread))
                         (cur-denv (macro-thread-denv thr))
                         (entry-dw (macro-denv-dynwind cur-denv))
                         (tdenv (%mc-ensure-tramp-denv-fast st cur-denv cur-eh))
-                        (tramp (%st-eh-tramp-proc st))
-                        (gframe (%make-mc-frame-9 'unwind-guard
-                                                  entry-dw
-                                                  #t
-                                                  #f
-                                                  ms
-                                                  (%st-barriers st)
-                                                  (%st-handlers st)
-                                                  tramp
-                                                  #f)))
+                        (tramp (%st-eh-tramp-proc st)))
                    (macro-thread-denv-set! thr tdenv)
-                   (%st-mc-set! st (cons gframe '()))
+                   (%mc-win-push-guard! st 'unwind-guard entry-dw (%st-barriers st) tramp)
                    (let ((res (let () (declare (inlining-limit 0))
                                 (%mark-push-and-run! st ms kvs merged thunk))))
-                     (%remove-mc-frame! (%tc-fast) gframe)
+                     (let ((cst (%tc-fast)))
+                       (if (not (%mc-win-pop-top-guard! cst 'unwind-guard entry-dw tramp))
+                           (let ((mc (%st-mc cst)))
+                             (if (and (pair? mc)
+                                      (eq? (%pf-kind (car mc)) 'unwind-guard)
+                                      (eq? (%pf-tag (car mc)) entry-dw)
+                                      (eq? (%pf-eh-scope (car mc)) tramp))
+                                 (%st-mc-tail-set! cst (cdr mc))))))
                      (let* ((thr2 (macro-current-thread))
                             (d2 (macro-thread-denv thr2)))
                        (if (eq? d2 tdenv)
@@ -286,26 +282,69 @@
               (%take-n-frames frames (cdr hit))
               frames)))))
 
+;; Collect intermediate prompt stops directly from `win-slots[sp-1 .. stop-idx+1]`
+;; without freezing the shadow window.
+(define (%collect-prompt-stops-win slots sp stop-idx all-marks acc)
+  (let loop ((i (fx- sp 1)) (res acc))
+    (if (fx<= i stop-idx)
+        res
+        (let ((b (fx* i 9)))
+          (if (eq? (##vector-ref slots b) 'prompt)
+              (let ((n (%list-prefix-len all-marks (##vector-ref slots (fx+ b 4)))))
+                (loop (fx- i 1)
+                      (if n (cons (cons (##vector-ref slots (fx+ b 1)) n) res) res)))
+              (loop (fx- i 1) res))))))
+
 (define (current-continuation-marks #!optional (tag %default-prompt-tag))
   (if (not (or (eq? tag %default-prompt-tag) (continuation-prompt-tag? tag)))
       (error "current-continuation-marks: expected continuation-prompt-tag" tag))
   (let* ((st (%tc-fast))
-         (mc (%st-mc st))
+         (sp (%st-win-sp st))
+         (tail (%st-mc-tail st))
          (all-marks (%st-marks st)))
-    (cond
-      ((or (null? mc)
-           (and (eq? (%pf-kind (car mc)) 'unwind-guard) (null? (cdr mc))))
-       (%make-mark-set-2 all-marks '()))
-      ((and (eq? (%pf-kind (car mc)) 'prompt)
-            (eq? (%pf-tag (car mc)) tag))
-       (%make-mark-set-2 (%list-prefix-until-fast all-marks (%pf-marks (car mc))) '()))
-      (else
-       (let ((found (%mc-find-tail-slow mc tag)))
-         (if found
-             (%make-mark-set-2 (%list-prefix-until-fast all-marks (%pf-marks (cadr found)))
-                               (%collect-prompt-stops-live (car found) all-marks))
-             (%make-mark-set-2 all-marks
-                               (%collect-prompt-stops-live mc all-marks))))))))
+    (if (fx= sp 0)
+        (cond
+          ((or (null? tail)
+               (and (eq? (%pf-kind (car tail)) 'unwind-guard) (null? (cdr tail))))
+           (%make-mark-set-2 all-marks '()))
+          ((and (eq? (%pf-kind (car tail)) 'prompt)
+                (eq? (%pf-tag (car tail)) tag))
+           (%make-mark-set-2 (%list-prefix-until-fast all-marks (%pf-marks (car tail))) '()))
+          (else
+           (let ((found (%mc-find-tail-slow tail tag)))
+             (if found
+                 (%make-mark-set-2 (%list-prefix-until-fast all-marks (%pf-marks (cadr found)))
+                                   (%collect-prompt-stops-live (car found) all-marks))
+                 (%make-mark-set-2 all-marks
+                                   (%collect-prompt-stops-live tail all-marks))))))
+        (let* ((slots (%st-win-slots st))
+               (top-b (fx* (fx- sp 1) 9))
+               (top-k (##vector-ref slots top-b)))
+          (cond
+            ((and (fx= sp 1) (eq? top-k 'unwind-guard) (null? tail))
+             (%make-mark-set-2 all-marks '()))
+            ((and (eq? top-k 'prompt) (eq? (##vector-ref slots (fx+ top-b 1)) tag))
+             (%make-mark-set-2
+              (%list-prefix-until-fast all-marks (##vector-ref slots (fx+ top-b 4)))
+              '()))
+            (else
+             (let ((widx (%mc-win-find-prompt-idx st 'prompt tag)))
+               (if (fx>= widx 0)
+                   (let* ((wb (fx* widx 9))
+                          (stop-m (##vector-ref slots (fx+ wb 4)))
+                          (stops (reverse (%collect-prompt-stops-win slots sp widx all-marks '()))))
+                     (%make-mark-set-2 (%list-prefix-until-fast all-marks stop-m) stops))
+                   (let ((found (%mc-find-tail-slow tail tag))
+                         (win-rev (%collect-prompt-stops-win slots sp -1 all-marks '())))
+                     (if found
+                         (let ((tail-stops (%collect-prompt-stops-live (car found) all-marks)))
+                           (%make-mark-set-2
+                            (%list-prefix-until-fast all-marks (%pf-marks (cadr found)))
+                            (append (reverse win-rev) tail-stops)))
+                         (let ((tail-stops (%collect-prompt-stops-live tail all-marks)))
+                           (%make-mark-set-2
+                            all-marks
+                            (append (reverse win-rev) tail-stops)))))))))))))
 
 ;; Torn-free lock-free mark inspection for a continuation cell (concurrently
 ;; linearizable against one-shot consumption clearing).
@@ -411,19 +450,24 @@
       (error "continuation-mark-set-first: expected continuation-prompt-tag" tag))
   (cond
     ((not mark-set)
-     ;; Zero-allocation live-stack scan up to the nearest `tag` prompt.
+     ;; Zero-allocation read-only live-stack scan up to the nearest `tag` prompt
+     ;; without freezing the shadow window.
      (let* ((st (%tc-fast))
-            (mc (%st-mc st))
-            (stop (cond
-                    ((or (null? mc)
-                         (and (eq? (%pf-kind (car mc)) 'unwind-guard) (null? (cdr mc))))
-                     '())
-                    ((and (eq? (%pf-kind (car mc)) 'prompt)
-                          (eq? (%pf-tag (car mc)) tag))
-                     (%pf-marks (car mc)))
-                    (else
-                     (let ((found (%mc-find-tail-slow mc tag)))
-                       (if found (%pf-marks (cadr found)) '()))))))
+            (sp (%st-win-sp st))
+            (widx (if (fx> sp 0) (%mc-win-find-prompt-idx st 'prompt tag) -1))
+            (stop (if (fx>= widx 0)
+                      (##vector-ref (%st-win-slots st) (fx+ (fx* widx 9) 4))
+                      (let ((mc (%st-mc-tail st)))
+                        (cond
+                          ((or (null? mc)
+                               (and (eq? (%pf-kind (car mc)) 'unwind-guard) (null? (cdr mc))))
+                           '())
+                          ((and (eq? (%pf-kind (car mc)) 'prompt)
+                                (eq? (%pf-tag (car mc)) tag))
+                           (%pf-marks (car mc)))
+                          (else
+                           (let ((found (%mc-find-tail-slow mc tag)))
+                             (if found (%pf-marks (cadr found)) '()))))))))
        (let loop ((fs (%st-marks st)))
          (if (or (null? fs) (eq? fs stop))
              none-v

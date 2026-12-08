@@ -1101,6 +1101,14 @@ ___IMP_FUNC(void,___gc_satb_barrier_range)
          ___WORD *start_ptr,
          ___SIZE_TS words),
         ());
+___IMP_FUNC(void,___tc_mount_barrier_slow)
+   ___P((___processor_state ___ps,
+         ___SCMOBJ tc),
+        ());
+___IMP_FUNC(void,___tc_suspend_dirty)
+   ___P((___processor_state ___ps,
+         ___SCMOBJ tc),
+        ());
 ___IMP_FUNC(void,___gc_concurrent_major_stats)
    ___P((___processor_state ___ps,
          double *out_stats),
@@ -1198,6 +1206,14 @@ extern void ___gc_satb_barrier_range
    ___P((___processor_state ___ps,
          ___WORD *start_ptr,
          ___SIZE_TS words),
+        ());
+extern void ___tc_mount_barrier_slow
+   ___P((___processor_state ___ps,
+         ___SCMOBJ tc),
+        ());
+extern void ___tc_suspend_dirty
+   ___P((___processor_state ___ps,
+         ___SCMOBJ tc),
         ());
 extern int ___gc_major_mark_idle_slice
    ___P((___processor_state ___ps),

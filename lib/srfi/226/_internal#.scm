@@ -35,6 +35,19 @@
   %tc-state
   %make-tc-state
   %tc-state?
+  %tc-mc-raw
+  %tc-mc-raw-set!
+  %tc-win-sp-set!
+  %tc-shaded-epoch-set!
+  %tc-current-satb-epoch
+  %mc-win-spill-half!
+  %mc-win-push-prompt!
+  %mc-win-push-guard!
+  %mc-win-pop-top-guard!
+  %mc-win-pop-or-return1!
+  %mc-win-pop-vals-raw!
+  %mc-win-find-prompt-idx
+  %mc-win-abort-at-idx!
   %tc-eh-outer-denv
   %tc-eh-outer-denv-set!
   %tc-eh-outer-proc
@@ -224,8 +237,25 @@
 ;; Guaranteed-inline 1-instruction structure slot macros & hot-path guards
 ;; shared across the single `(block)` compilation unit (bypasses Gambit's
 ;; per-caller inlining budget without affecting exported ABI procedures).
-(##define-macro (%st-mc st)                   `(##unchecked-structure-ref ,st 1 #f #f))
-(##define-macro (%st-mc-set! st v)            `(##unchecked-structure-set! ,st ,v 1 #f #f))
+(##define-macro (%st-mc-tail st)              `(##unchecked-structure-ref ,st 1 #f #f))
+(##define-macro (%st-mc-tail-set! st v)       `(##unchecked-structure-set! ,st ,v 1 #f #f))
+(##define-macro (%st-win-slots st)            `(##unchecked-structure-ref ,st 13 #f #f))
+(##define-macro (%st-win-sp st)               `(##unchecked-structure-ref ,st 14 #f #f))
+(##define-macro (%st-win-sp-set! st v)        `(##unchecked-structure-set! ,st ,v 14 #f #f))
+(##define-macro (%st-shaded-epoch st)         `(##unchecked-structure-ref ,st 15 #f #f))
+(##define-macro (%st-shaded-epoch-set! st v)  `(##unchecked-structure-set! ,st ,v 15 #f #f))
+(##define-macro (%st-mc st)
+  (let ((s (##gensym)))
+    `(let ((,s ,st))
+       (if (##fx> (%st-win-sp ,s) 0)
+           (%tc-freeze-window! ,s)
+           (%st-mc-tail ,s)))))
+(##define-macro (%st-mc-set! st v)
+  (let ((s (##gensym)) (val (##gensym)))
+    `(let ((,s ,st) (,val ,v))
+       (if (##fx> (%st-win-sp ,s) 0)
+           (%tc-clear-window! ,s))
+       (%st-mc-tail-set! ,s ,val))))
 (##define-macro (%st-marks st)                `(##unchecked-structure-ref ,st 2 #f #f))
 (##define-macro (%st-marks-set! st v)         `(##unchecked-structure-set! ,st ,v 2 #f #f))
 (##define-macro (%st-barriers st)             `(##unchecked-structure-ref ,st 3 #f #f))

@@ -933,6 +933,8 @@ ___EXP_FUNC(int,___try_return_oneshot_fiber_cont)
         {
           memmove(top_break - total_words, top, total_words * sizeof(___WORD));
           ___FP_SET_STK(top_break, -___BREAK_FRAME_NEXT, next_break_link)
+          raw_stack_clear_mark(claim->raw_marks, top - src_base);
+          raw_stack_clear_mark(claim->raw_marks, known_break - src_base);
           claim->raw_marks = 0;
           claim->raw_low = 0;
           claim->raw_high = 0;

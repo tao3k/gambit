@@ -1169,6 +1169,12 @@ ___HIDDEN void setup_dynamic_linking ___PVOID
   ___GSTATE->___gc_satb_barrier_range
     = ___gc_satb_barrier_range;
 
+  ___GSTATE->___tc_mount_barrier_slow
+    = ___tc_mount_barrier_slow;
+
+  ___GSTATE->___tc_suspend_dirty
+    = ___tc_suspend_dirty;
+
   ___GSTATE->___gc_concurrent_major_stats
     = ___gc_concurrent_major_stats;
 

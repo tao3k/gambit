@@ -14,5 +14,6 @@
 (include "composable-replay.scm")
 (include "lca-and-prefix.scm")
 (include "winding-and-barriers.scm")
+(include "shadow-stack-gc.scm")
 
 ;;;============================================================================

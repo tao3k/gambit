@@ -33,6 +33,58 @@ ___HIDDEN void mark_type_cache(___collector_worker *work, ___execution_context *
 
 
 #line 6503 ___MEM_SOURCE_FILE
+___HIDDEN void mark_mounted_tc_window(___collector_worker *work, ___execution_context *source)
+{
+  ___SCMOBJ proc = ___SUBTYPED_FROM_START(___ALIGNUP(source->processor_scmobj, ___WS));
+  ___SCMOBJ thr = ___BODY0_AS(proc, ___tSUBTYPED)[___PROCESSOR_CURRENT_THREAD];
+  ___WORD *thr_body;
+  ___SCMOBJ tc;
+  ___WORD *tc_body;
+  ___SCMOBJ slots;
+  ___SCMOBJ sp_obj;
+  ___WORD sp;
+  ___SIZE_TS nwords, slen;
+  int readonly = (work != 0 && work->census != 0);
+
+  if (!___TESTTYPE(thr, ___tSTRUCTURE)) return;
+  thr_body = ___BODY0_AS(thr, ___tSUBTYPED);
+  if (___HD_WORDS(___WORD_LOAD_RELAXED(&thr_body[-1])) <= ___THREAD_CONTROL_STATE) return;
+  if (readonly)
+    {
+      tc = thr_body[___THREAD_CONTROL_STATE];
+      if (!___MEM_ALLOCATED(tc)) return;
+      mark_array(work, &tc, 1);
+    }
+  else
+    {
+      mark_array(work, &thr_body[___THREAD_CONTROL_STATE], 1);
+      tc = thr_body[___THREAD_CONTROL_STATE];
+    }
+  if (!___TESTTYPE(tc, ___tSTRUCTURE)) return;
+  tc_body = ___BODY0_AS(tc, ___tSUBTYPED);
+  if (___HD_WORDS(___WORD_LOAD_RELAXED(&tc_body[-1])) < ___TC_STATE_MIN_WORDS) return;
+  sp_obj = tc_body[___TC_WIN_SP_FIELD];
+  if (!___FIXNUMP(sp_obj)) return;
+  sp = ___INT(sp_obj);
+  if (sp <= 0) return;
+  if (readonly)
+    {
+      slots = tc_body[___TC_WIN_SLOTS_FIELD];
+      if (!___MEM_ALLOCATED(slots)) return;
+      mark_array(work, &slots, 1);
+    }
+  else
+    {
+      mark_array(work, &tc_body[___TC_WIN_SLOTS_FIELD], 1);
+      slots = tc_body[___TC_WIN_SLOTS_FIELD];
+    }
+  if (!___TESTTYPE(slots, ___tVECTOR)) return;
+  slen = ___HD_WORDS(___WORD_LOAD_RELAXED(&___BODY0(slots)[-1]));
+  nwords = ___CAST(___SIZE_TS, sp) * ___TC_WIN_FRAME_STRIDE;
+  if (nwords > slen) nwords = slen;
+  mark_array(work, ___BODY0_AS(slots, ___tVECTOR), nwords);
+}
+
 ___HIDDEN void mark_processor_scmobj(___collector_worker *work, ___execution_context *source)
 {
 
@@ -43,6 +95,7 @@ ___HIDDEN void mark_processor_scmobj(___collector_worker *work, ___execution_con
   mark_array (work,
               ___BODY0_AS(___SUBTYPED_FROM_START(___ALIGNUP(source->processor_scmobj,___WS)),___tSUBTYPED),
               ___PROCESSOR_SIZE);
+  mark_mounted_tc_window(work, source);
 }
 
 

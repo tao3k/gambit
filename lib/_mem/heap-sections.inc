@@ -196,6 +196,7 @@ ___HIDDEN void raw_stack_reclaim_span_locked(section_claim *claim,
       else
         {
           claim->raw_marks = 0;
+          claim->raw_marks_zeroed = 0;
           claim->raw_low = 0;
           claim->raw_high = 0;
           claim->raw_wrap_low = 0;
@@ -225,6 +226,7 @@ ___HIDDEN void raw_stack_reclaim_span_locked(section_claim *claim,
       else
         {
           claim->raw_marks = 0;
+          claim->raw_marks_zeroed = 0;
           claim->raw_low = 0;
           claim->raw_high = 0;
           claim->raw_wrap_low = 0;
@@ -291,7 +293,11 @@ ___EXP_FUNC(void,___publish_raw_stack_span)
     {
       claim->raw_marks=___CAST(unsigned char*,section_claim_at(section,0)+2)
         +(tospace_offset ? RAW_STACK_MAP_BYTES : 0);
-      memset(claim->raw_marks,0,RAW_STACK_MAP_BYTES);
+      if (!claim->raw_marks_zeroed)
+        {
+          memset(claim->raw_marks,0,RAW_STACK_MAP_BYTES);
+          claim->raw_marks_zeroed=1;
+        }
       claim->raw_low=top;
       claim->raw_high=brk;
       claim->raw_wrap_low=top;

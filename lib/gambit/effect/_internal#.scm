@@ -208,14 +208,23 @@
 ;;; Compile-Time Inline Slot Accessor Macros
 ;;;
 ;;; Matches srfi/226/state.scm layout:
-;;;   %tc-state: 1=mc, 2=marks, 3=barriers, 4=handlers, 5=rewind-escape,
+;;;   %tc-state: 1=mc-tail, 2=marks, 3=barriers, 4=handlers, 5=rewind-escape,
 ;;;              6=rewind-frame, 7=eh-outer-denv, 8=eh-outer-proc,
-;;;              9=eh-tramp-denv, 10=eh-tramp-proc, 11=pctx-eh, 12=pctx-dw
+;;;              9=eh-tramp-denv, 10=eh-tramp-proc, 11=pctx-eh, 12=pctx-dw,
+;;;              13=win-slots, 14=win-sp, 15=shaded-epoch
 ;;;   %mc-frame: 1=kind, 2=tag, 3=handler, 4=escape-k, 5=marks, 6=barriers,
 ;;;              7=handlers, 8=eh-scope, 9=unwind-hook
 
-(##define-macro (%st-mc st)                  `(##unchecked-structure-ref ,st 1 #f #f))
-(##define-macro (%st-mc-set! st v)           `(##unchecked-structure-set! ,st ,v 1 #f #f))
+(##define-macro (%st-mc st)
+  `(let ((__st ,st))
+     (if (##fx> (##unchecked-structure-ref __st 14 #f #f) 0)
+         (srfi/226#%tc-freeze-window! __st)
+         (##unchecked-structure-ref __st 1 #f #f))))
+(##define-macro (%st-mc-set! st v)
+  `(let ((__st ,st))
+     (if (##fx> (##unchecked-structure-ref __st 14 #f #f) 0)
+         (srfi/226#%tc-clear-window! __st))
+     (##unchecked-structure-set! __st ,v 1 #f #f)))
 (##define-macro (%st-marks st)               `(##unchecked-structure-ref ,st 2 #f #f))
 (##define-macro (%st-marks-set! st v)        `(##unchecked-structure-set! ,st ,v 2 #f #f))
 (##define-macro (%st-barriers st)            `(##unchecked-structure-ref ,st 3 #f #f))
