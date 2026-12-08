@@ -4562,4 +4562,211 @@ ___CONC_ALWAYS_INLINE int ___conc_ct_update_fast_bytes_ok(
   return 1;
 }
 
+/* ---------------------------------------------------------------------------
+ * 42. Two-Tier Calm-512 Yield Decay, Zero-Shift Tagged-Fixnum LFQ/Chase-Lev
+ *     Byte-Domain Addressing & Retry Predicates, Non-Zero Xorshift32 Step,
+ *     and Release-Only CoW Concurrent-Table Publish Order
+ *     Shared by smp-thread-ops.scm, concurrent.scm, and CBMC PSO models.
+ * --------------------------------------------------------------------------- */
+
+/* Two-tier bi-monotone (non-decreasing in `cur_thr`, non-increasing in `dt_ns`)
+ * AIMD mutator yield threshold update:
+ *   - dedicated host (`host_cpus > 0 && np <= host_cpus`): ceiling 512,
+ *     mid-ceiling 256; oversubscribed host: ceiling 32.
+ *   - severe (`dt_ns >= 250 us`): `max(16, min(128, clamped >> 1))`
+ *     (collapses 512 -> 128 in one step under hard OS preemption).
+ *   - moderate (`25 us <= dt_ns < 250 us`): `16` if `< 32`, else
+ *     `max(32, clamped >> 1)` (smooth halving 512 -> 256 -> 128; identical to
+ *     the single-tier variant for all `clamped <= 256`).
+ *   - warm (`10 us < dt_ns < 25 us`): bleeds `> 256` down by `-32` toward 256;
+ *     holds `<= 256`.
+ *   - normal calm (`5 us < dt_ns <= 10 us`): climbs `+32/+64` up to `mid_cap`;
+ *     holds `>= 256`.
+ *   - deep calm (`dt_ns <= 5 us`): climbs `+32/+64` up to `mid_cap`, and `+32`
+ *     above 256 up to `max_thr` (512). */
+___CONC_ALWAYS_INLINE unsigned int ___conc_yield_adapt_threshold_calm512_hyst2(
+    unsigned int cur_thr,
+    uint64_t dt_ns,
+    int64_t np,
+    int64_t host_cpus)
+{
+  const unsigned int severe_min = 16u;
+  const unsigned int normal_min = 32u;
+  unsigned int max_thr = (host_cpus > 0 && np <= host_cpus) ? 512u : 32u;
+  unsigned int mid_cap = (max_thr < 256u) ? max_thr : 256u;
+  unsigned int clamped = (cur_thr < severe_min) ? severe_min
+                       : ((cur_thr > max_thr) ? max_thr : cur_thr);
+  if (dt_ns >= UINT64_C(250000))
+    {
+      unsigned int halved = clamped >> 1u;
+      if (halved > 128u)
+        halved = 128u;
+      return (halved < severe_min) ? severe_min : halved;
+    }
+  if (dt_ns >= UINT64_C(25000))
+    {
+      unsigned int halved;
+      if (clamped < normal_min)
+        return severe_min;
+      halved = clamped >> 1u;
+      return (halved < normal_min) ? normal_min : halved;
+    }
+  if (dt_ns > UINT64_C(10000))
+    {
+      if (clamped > mid_cap)
+        {
+          unsigned int dec = clamped - 32u;
+          return (dec < mid_cap) ? mid_cap : dec;
+        }
+      return clamped;
+    }
+  if (dt_ns > UINT64_C(5000))
+    {
+      unsigned int step;
+      unsigned int inc;
+      if (clamped >= mid_cap)
+        return clamped;
+      step = (clamped >= 128u) ? 64u : 32u;
+      inc = clamped + step;
+      return (inc > mid_cap) ? mid_cap : inc;
+    }
+  if (clamped >= mid_cap)
+    {
+      unsigned int inc = clamped + 32u;
+      return (inc > max_thr) ? max_thr : inc;
+    }
+  {
+    unsigned int step = (clamped >= 128u) ? 64u : 32u;
+    unsigned int inc = clamped + step;
+    return (inc > mid_cap) ? mid_cap : inc;
+  }
+}
+
+/* Exact tagged-fixnum (`tag_bits == 3, word_size == 8`) 28-stripe cache-line-
+ * spread byte-offset bijection `{0, 8, ..., 447*8} -> {48*8, ..., 495*8}`.
+ * Equals `(uint64_t)___conc_lfq_phys_slot_cl28_fast(idx) << 3` for all
+ * `0 <= idx < 448` with `idx_raw == idx << 3`, avoiding both input untag and
+ * output word-index scaling shifts. */
+___CONC_ALWAYS_INLINE uint64_t ___conc_lfq_phys_slot_byte_off_cl28_raw(
+    int64_t idx_raw)
+{
+  uint32_t u_raw = (uint32_t)idx_raw;
+  uint32_t within = (((u_raw >> 5u) + 1u) * ___CONC_LFQ_CL28_RECIP) >> ___CONC_LFQ_CL28_RSHIFT;
+  uint32_t stripe_b = u_raw - (within * (___CONC_LFQ_CL28_STRIPES << 3u));
+  return ((uint64_t)___CONC_LFQ_HEADER_SLOTS << 3u)
+       + ((uint64_t)stripe_b << 4u)
+       + ((uint64_t)within << 3u);
+}
+
+/* Overflow-safe tagged-fixnum open-ticket predicate for LFQ enqueue: returns 1
+ * iff `cap_raw > 0` and `0 <= t_raw < cap_raw`. */
+___CONC_ALWAYS_INLINE int ___conc_lfq_enq_ticket_open_raw(
+    int64_t t_raw,
+    int64_t cap_raw)
+{
+  return (cap_raw > INT64_C(0) && t_raw >= INT64_C(0) && t_raw < cap_raw) ? 1 : 0;
+}
+
+/* Direct LFQ slot value predicate: returns 1 iff `raw_val` is neither
+ * `empty_sent` nor `del_sent` (identical to `___conc_lfq_slot_state == 2u`). */
+___CONC_ALWAYS_INLINE int ___conc_lfq_slot_is_value(
+    uint64_t raw_val,
+    uint64_t empty_sent,
+    uint64_t del_sent)
+{
+  return (raw_val != empty_sent && raw_val != del_sent) ? 1 : 0;
+}
+
+/* Zero-shift tagged-fixnum (`tag_bits == log2(word_size)`) ring-buffer byte
+ * offset for Chase-Lev deques: `(idx << k) & (mask << k) == (idx & mask) << k`
+ * for every non-negative shift width `k` and arbitrary signed `idx`. */
+___CONC_ALWAYS_INLINE uint64_t ___conc_ws_slot_byte_off_raw(
+    int64_t idx_raw,
+    int64_t mask_raw)
+{
+  return (uint64_t)idx_raw & (uint64_t)mask_raw;
+}
+
+/* Overflow-safe zero-shift tagged-fixnum initial Chase-Lev steal retry guard:
+ * strictly isomorphic to `___conc_ws_steal_retry_depth_tiered(prev_t, t, b,
+ * min_single, -1) != 0u` for zero-tagged fixnums (`x_raw = x << k`,
+ * `step_raw = 1 << k`, `min_raw = min_single << k`). */
+___CONC_ALWAYS_INLINE int ___conc_ws_steal_raw_retry_single(
+    int64_t prev_t_raw,
+    int64_t t_raw,
+    int64_t b_raw,
+    int64_t step_raw,
+    int64_t min_raw)
+{
+  uint64_t diff;
+  uint64_t rem;
+  if (step_raw <= INT64_C(0) || prev_t_raw <= t_raw || prev_t_raw >= b_raw)
+    return 0;
+  diff = (uint64_t)prev_t_raw - (uint64_t)t_raw;
+  if (diff != (uint64_t)step_raw)
+    return 0;
+  if (min_raw <= INT64_C(0))
+    return 1;
+  rem = (uint64_t)b_raw - (uint64_t)prev_t_raw;
+  return (rem > (uint64_t)min_raw) ? 1 : 0;
+}
+
+/* Tagged-fixnum three-way Dekker owner-pop classifier for Chase-Lev deques:
+ *   0 = empty (`t_raw > b_raw`)
+ *   1 = single-element last-item CAS race (`t_raw == b_raw`)
+ *   2 = exclusive owner pop (`t_raw < b_raw`). */
+___CONC_ALWAYS_INLINE unsigned int ___conc_ws_pop_raw_state(
+    int64_t t_raw,
+    int64_t b_raw)
+{
+  if (t_raw > b_raw)
+    return 0u;
+  return (t_raw == b_raw) ? 1u : 2u;
+}
+
+/* Overflow-safe tagged-fixnum capacity check for Chase-Lev owner push:
+ * returns 1 iff `cap_raw <= 0` or `b_raw - cached_t_raw >= cap_raw`. */
+___CONC_ALWAYS_INLINE int ___conc_ws_push_raw_full(
+    int64_t b_raw,
+    int64_t cached_t_raw,
+    int64_t cap_raw)
+{
+  if (cap_raw <= INT64_C(0))
+    return 1;
+  if (b_raw < cached_t_raw)
+    return 0;
+  return (((uint64_t)b_raw - (uint64_t)cached_t_raw) >= (uint64_t)cap_raw) ? 1 : 0;
+}
+
+/* Pure non-degenerate xorshift32 backoff PRNG step with zero-state seeding so
+ * callers can hoist RNG state into a local register across retry loops and
+ * never stall at zero (even when `ps_seed == 0x9e3779b9u`). */
+___CONC_ALWAYS_INLINE unsigned int ___conc_ws_retry_rng_step(
+    unsigned int rng,
+    unsigned int ps_seed)
+{
+  uint32_t r = (uint32_t)rng;
+  if (r == UINT32_C(0))
+    {
+      r = (uint32_t)ps_seed ^ UINT32_C(0x9e3779b9);
+      if (r == UINT32_C(0))
+        r = UINT32_C(0x9e3779b9);
+    }
+  r ^= r << 13u;
+  r ^= r >> 17u;
+  r ^= r << 5u;
+  return (unsigned int)r;
+}
+
+/* Atomic memory-order code for copy-on-write concurrent-table bucket
+ * publication CAS when the prior bucket was already acquire-loaded:
+ *   - `need_prev_read == 0`: release (`2`, fail relaxed) when CAS losers
+ *     discard `prev` and reload with acquire on retry.
+ *   - `need_prev_read != 0`: acquire-release (`3`, fail acquire) when a caller
+ *     inspects the returned `prev` bucket directly. */
+___CONC_ALWAYS_INLINE int ___conc_ct_cow_publish_cas_order(int need_prev_read)
+{
+  return (need_prev_read == 0) ? 2 : 3;
+}
+
 #endif /* ___CONC_PRIMITIVES_H */

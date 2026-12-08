@@ -194,7 +194,13 @@ KERNEL_SOURCES = _kernel/c-decls.scm \
   _kernel/alloc-univ.scm \
   _kernel/closures-and-cont.scm \
   _kernel/closures-and-cont/code-and-cont-access.scm \
+  _kernel/closures-and-cont/code-and-cont-access/machine-code-blocks.scm \
+  _kernel/closures-and-cont/code-and-cont-access/apply-and-closure-make.scm \
+  _kernel/closures-and-cont/code-and-cont-access/closure-and-cont-denv.scm \
   _kernel/closures-and-cont/frame-accessors.scm \
+  _kernel/closures-and-cont/frame-accessors/frame-ret-and-fs.scm \
+  _kernel/closures-and-cont/frame-accessors/frame-link-and-liveness.scm \
+  _kernel/closures-and-cont/frame-accessors/frame-ref-and-set.scm \
   _kernel/closures-and-cont/frame-construct-and-call.scm \
   _kernel/symbols-foreign-env.scm \
   _kernel/symbols-foreign-env/symbols-and-foreign-core.scm \
@@ -206,8 +212,17 @@ KERNEL_SOURCES = _kernel/c-decls.scm \
   _kernel/io-primitives/port-codec-and-file.scm \
   _kernel/runtime-structures.scm \
   _kernel/runtime-structures/exit-and-type-root.scm \
+  _kernel/runtime-structures/exit-and-type-root/exit-and-cleanup.scm \
+  _kernel/runtime-structures/exit-and-type-root/type-root-fields.scm \
+  _kernel/runtime-structures/exit-and-type-root/type-descriptor-accessors.scm \
   _kernel/runtime-structures/type-accessors-and-main.scm \
-  _kernel/runtime-structures/module-registry-and-load.scm
+  _kernel/runtime-structures/type-accessors-and-main/structure-type-checks.scm \
+  _kernel/runtime-structures/type-accessors-and-main/type-hierarchy-helpers.scm \
+  _kernel/runtime-structures/type-accessors-and-main/kernel-main-and-startup.scm \
+  _kernel/runtime-structures/module-registry-and-load.scm \
+  _kernel/runtime-structures/module-registry-and-load/module-table-and-lookup.scm \
+  _kernel/runtime-structures/module-registry-and-load/module-load-and-register.scm \
+  _kernel/runtime-structures/module-registry-and-load/module-init-and-script.scm
 NUM_SOURCES = _num/c-decls.scm \
   _num/exceptions-predicates.scm \
   _num/exceptions-predicates/exceptions-and-equality.scm \
@@ -247,8 +262,18 @@ NUM_SOURCES = _num/c-decls.scm \
   _num/sqrt-expt-exact/sqrt-and-pow2.scm \
   _num/sqrt-expt-exact/internal-expt.scm \
   _num/sqrt-expt-exact/public-expt-and-exact.scm \
+  _num/sqrt-expt-exact/public-expt-and-exact/expt-and-rectangular.scm \
+  _num/sqrt-expt-exact/public-expt-and-exact/magnitude-and-angle.scm \
+  _num/sqrt-expt-exact/public-expt-and-exact/exact-inexact-conversions.scm \
   _num/string-conversion.scm \
   _num/bitwise.scm \
+  _num/bitwise/ior-xor-and-not-core.scm \
+  _num/bitwise/not-and-complement-ops.scm \
+  _num/bitwise/orc2-and-arithmetic-shift.scm \
+  _num/bitwise/bit-predicates-and-masks.scm \
+  _num/bitwise/bit-field-extract-and-copy.scm \
+  _num/bitwise/bit-count-and-length.scm \
+  _num/bitwise/bit-reverse-and-rotate.scm \
   _num/fixnum-ops.scm \
   _num/fixnum-ops/comparisons-and-internal-add.scm \
   _num/fixnum-ops/arithmetic-and-bitwise-nary.scm \
@@ -368,11 +393,17 @@ EVAL_SOURCES = _eval/code-source.scm \
   _eval/code-source/desourcify-and-locat.scm \
   _eval/cte.scm \
   _eval/cte/constructors-and-macro-tables.scm \
+  _eval/cte/constructors-and-macro-tables/cte-top-and-var-nodes.scm \
+  _eval/cte/constructors-and-macro-tables/var-accessors-and-table-make.scm \
+  _eval/cte/constructors-and-macro-tables/macro-table-operations.scm \
   _eval/cte/relink-add-and-clone.scm \
   _eval/cte/relink-add-and-clone/cte-relink-and-add.scm \
   _eval/cte/relink-add-and-clone/namespace-and-declare.scm \
   _eval/cte/relink-add-and-clone/top-cte-access-and-mutate.scm \
   _eval/cte/lookup-and-tail-call.scm \
+  _eval/cte/lookup-and-tail-call/cte-lookup-and-namespace.scm \
+  _eval/cte/lookup-and-tail-call/namespace-split-and-macros.scm \
+  _eval/cte/lookup-and-tail-call/macro-expand-and-tail-call.scm \
   _eval/utilities.scm \
   _eval/utilities/source-and-expr-helpers.scm \
   _eval/utilities/read-all-from-path.scm \
@@ -509,8 +540,14 @@ NONSTD_SOURCES = _nonstd/exceptions-and-checks.scm \
   _nonstd/filesystem/tree-and-c-ids.scm \
   _nonstd/six-and-codec.scm \
   _nonstd/six-and-codec/infix-lvalue-and-access.scm \
+  _nonstd/six-and-codec/infix-lvalue-and-access/unary-and-shift-ops.scm \
+  _nonstd/six-and-codec/infix-lvalue-and-access/compare-and-address-ops.scm \
+  _nonstd/six-and-codec/infix-lvalue-and-access/lvalue-access-and-assign.scm \
   _nonstd/six-and-codec/infix-statement-macros.scm \
-  _nonstd/six-and-codec/compound-and-codec.scm
+  _nonstd/six-and-codec/compound-and-codec.scm \
+  _nonstd/six-and-codec/compound-and-codec/for-and-compound-forms.scm \
+  _nonstd/six-and-codec/compound-and-codec/variable-and-proc-forms.scm \
+  _nonstd/six-and-codec/compound-and-codec/labels-and-object-codec.scm
 THREAD_SOURCES = _thread/smp-exceptions.scm \
   _thread/smp-time-and-queues.scm \
   _thread/smp-thread-lifecycle.scm \

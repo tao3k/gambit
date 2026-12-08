@@ -308,7 +308,7 @@
       ___WORD ___raw = ___WORD_LOAD_RELAXED(&___vm->mem.yield_os_hint_threshold_);
       unsigned int ___cur = ___conc_unpack_yield_thr(
         ___CAST(uint64_t, ___CAST(___UWORD, ___raw)));
-      unsigned int ___nxt = ___conc_yield_adapt_threshold_calm512_hyst(
+      unsigned int ___nxt = ___conc_yield_adapt_threshold_calm512_hyst2(
         ___cur, ___dt,
         ___CAST(int64_t, ___vm->processor_count),
         ___CAST(int64_t, ___vm->mem.host_cpu_count_));
@@ -384,7 +384,7 @@
       ___EXT(___gc_yield_os_hint)();
       ___U64 ___t1 = ___EXT(___time_get_monotonic_ns)();
       uint64_t ___dt = (___t1 >= ___t0) ? ___CAST(uint64_t, ___t1 - ___t0) : UINT64_C(0);
-      unsigned int ___nxt = ___conc_yield_adapt_threshold_calm512_hyst(
+      unsigned int ___nxt = ___conc_yield_adapt_threshold_calm512_hyst2(
         ___thr, ___dt,
         ___CAST(int64_t, ___vm->processor_count),
         ___CAST(int64_t, ___vm->mem.host_cpu_count_));

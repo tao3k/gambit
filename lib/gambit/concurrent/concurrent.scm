@@ -50,8 +50,10 @@
 
 #if defined(__GNUC__) || defined(__clang__)
 #define ___CONC_NOINLINE __attribute__((noinline))
+#define ___CONC_COLD __attribute__((cold))
 #else
 #define ___CONC_NOINLINE
+#define ___CONC_COLD
 #endif
 
 static inline void conc_wp_futex_wait_u32(___VOLATILE uint32_t *addr, uint32_t expected)
@@ -143,7 +145,7 @@ static ___CONC_NOINLINE int32_t conc_wp_park_step
 static ___CONC_NOINLINE ___SCMOBJ ws_steal_retry_slow
    (___processor_state ___ps,
     ___WORD *svec,
-    ___WORD mask,
+    ___WORD mask_raw,
     ___VOLATILE ___WORD *tp,
     ___VOLATILE ___WORD *bp)
 {
@@ -151,41 +153,37 @@ static ___CONC_NOINLINE ___SCMOBJ ws_steal_retry_slow
    * uniform mask-first three-tier exponential jitter (base_max 4/5/6 via
    * ___conc_ws_retry_base_max; streak capped at 7 with periodic 1/8 reset
    * to 4) BEFORE touching tp/bp so the winning peer retains exclusive
-   * cache-line ownership without ceiling pile-up convoys or excessive pipeline
-   * flush stalls, hoisting slot ownership once before the countdown loop. */
+   * cache-line ownership. Hoist rng, streak, and slot ownership into locals
+   * across the retry loop and index slots in zero-shift byte domain. */
   int same_slot = (___ps->mem.cas_backoff_slot_ == tp) ? 1 : 0;
   unsigned int streak = same_slot ? ___ps->mem.cas_backoff_streak_ : 0u;
+  unsigned int rng = ___ps->mem.cas_backoff_rng_;
   unsigned int yield_thr = ___conc_unpack_yield_thr(
     ___CAST(uint64_t, ___CAST(___UWORD,
       ___WORD_LOAD_RELAXED(&___VMSTATE_FROM_PSTATE(___ps)->mem.yield_os_hint_threshold_))));
   unsigned int base_max = ___conc_ws_retry_base_max(yield_thr);
   int rem = ___conc_ws_retry_max_attempts_adaptive(
     ___conc_ws_retry_max_attempts(streak), yield_thr);
+  ___SCMOBJ out = ___UNB2;
+  int touched_rng = 0;
   if (!same_slot)
     ___ps->mem.cas_backoff_slot_ = tp;
   while (rem-- > 0) {
     {
-      unsigned int r = ___ps->mem.cas_backoff_rng_;
+      unsigned int ps_seed = ___CAST(unsigned int, ___CAST(___UWORD, ___ps) >> 4);
       unsigned int nspins;
-      if (___EXPECT_FALSE(r == 0u)) {
-        ___UWORD ps_bits = ___CAST(___UWORD, ___ps) >> 4;
-        r = ___CAST(unsigned int, ps_bits) ^ 0x9e3779b9u;
-      }
-      r ^= r << 13;
-      r ^= r >> 17;
-      r ^= r << 5;
-      ___ps->mem.cas_backoff_rng_ = r;
-      streak = ___conc_ws_retry_next_streak(same_slot, streak, r);
+      rng = ___conc_ws_retry_rng_step(rng, ps_seed);
+      touched_rng = 1;
+      streak = ___conc_ws_retry_next_streak(same_slot, streak, rng);
       same_slot = 1;
-      ___ps->mem.cas_backoff_streak_ = streak;
-      nspins = ___conc_ws_steal_retry_spins_premax(streak, r, base_max);
+      nspins = ___conc_ws_steal_retry_spins_premax(streak, rng, base_max);
       do {
         ___CPU_RELAX();
       } while (--nspins > 0u);
     }
     /* Single-pass acquire tagged-fixnum deep pre-filter eliminates redundant
      * arithmetic shifts while preserving Chase-Lev acquire ordering when > 2
-     * items; pass tagged values directly to CAS and continuation predicate. */
+     * items; pass tagged values directly to slot indexing, CAS, and retry guard. */
     {
       ___WORD t_raw = ___atomic_word_load(tp, 1);
       ___WORD b_raw = ___atomic_word_load(bp, 1);
@@ -193,14 +191,22 @@ static ___CONC_NOINLINE ___SCMOBJ ws_steal_retry_slow
             ___CAST(int64_t, t_raw),
             ___CAST(int64_t, b_raw),
             ___CAST(int64_t, ___FIX(2)))))
-        return ___UNB2;
+        break;
       {
-        ___SCMOBJ val = ___gc_atomic_slot_load(&svec[___INT(t_raw) & mask], 0);
+#if ___TB == ___LWS
+        ___WORD *sp = ___CAST(___WORD *,
+          ___CAST(char *, svec) + ___conc_ws_slot_byte_off_raw(
+            ___CAST(int64_t, t_raw), ___CAST(int64_t, mask_raw)));
+#else
+        ___WORD *sp = &svec[___INT(t_raw) & ___INT(mask_raw)];
+#endif
+        ___SCMOBJ val = ___gc_atomic_slot_load(sp, 0);
         ___WORD prev_t = ___atomic_word_cas(tp, t_raw, t_raw + ___FIX(1), 4);
         if (___EXPECT_TRUE(prev_t == t_raw)) {
           if (streak > 1u)
-            ___ps->mem.cas_backoff_streak_ = streak >> 1;
-          return val;
+            streak >>= 1;
+          out = val;
+          break;
         }
         if (___EXPECT_TRUE(!___conc_ws_steal_retry_raw_continue(
               rem,
@@ -209,14 +215,18 @@ static ___CONC_NOINLINE ___SCMOBJ ws_steal_retry_slow
               ___CAST(int64_t, b_raw),
               ___CAST(int64_t, ___FIX(1)),
               ___CAST(int64_t, ___FIX(2)))))
-          return ___UNB2;
+          break;
       }
     }
   }
-  return ___UNB2;
+  if (touched_rng) {
+    ___ps->mem.cas_backoff_rng_ = rng;
+    ___ps->mem.cas_backoff_streak_ = streak;
+  }
+  return out;
 }
 
-static ___CONC_NOINLINE ___SCMOBJ lfq_deq_lag_spin_slow
+static ___CONC_NOINLINE ___CONC_COLD ___SCMOBJ lfq_deq_lag_spin_slow
    (___processor_state ___ps,
     ___WORD *slot_ptr)
 {
@@ -256,7 +266,7 @@ static ___CONC_NOINLINE ___SCMOBJ lfq_deq_lag_spin_slow
   return ___DELETED;
 }
 
-static ___CONC_NOINLINE ___SCMOBJ lfq_deq_slow_step
+static ___CONC_NOINLINE ___CONC_COLD ___SCMOBJ lfq_deq_slow_step
    (___processor_state ___ps,
     ___SCMOBJ hc)
 {
@@ -900,18 +910,27 @@ static inline int conc_still_vec_slot_wb_already_dirty
 #endif
       {
         ___VOLATILE ___WORD *tt_p = ___CAST(___VOLATILE ___WORD*, &svec[16]);
-        ___WORD t = ___INT(___atomic_uword_fetch_add(tt_p, ___FIX(1), 0));
+        ___WORD t_raw = ___atomic_uword_fetch_add(tt_p, ___FIX(1), 0);
         ___SCMOBJ enq_res;
-        if (___EXPECT_TRUE(t < 448)) {
-          ___WORD phys = ___CAST(___WORD, ___conc_lfq_phys_slot_cl28_fast(t));
+        if (___EXPECT_TRUE(___conc_lfq_enq_ticket_open_raw(
+              ___CAST(int64_t, t_raw), ___CAST(int64_t, ___FIX(448))))) {
+#if ___TB == 3 && ___LWS == 3
+          ___WORD *slot_ptr = ___CAST(___WORD *,
+            ___CAST(char *, svec) + ___conc_lfq_phys_slot_byte_off_cl28_raw(
+              ___CAST(int64_t, t_raw)));
+#else
+          ___WORD phys = ___CAST(___WORD, ___conc_lfq_phys_slot_cl28_fast(___INT(t_raw)));
           ___WORD *slot_ptr = &svec[phys];
+#endif
           ___SCMOBJ prev = ___CAST(___SCMOBJ,
             ___atomic_word_cas(___CAST(___VOLATILE ___WORD*, slot_ptr),
                                ___CAST(___WORD, ___UNB2),
                                ___CAST(___WORD, val), 2));
           enq_res = (prev == ___UNB2) ? ___TRU : ___FAL;
-          if (___EXPECT_FALSE(___conc_lfq_enq_open_ticket_is_last(
-                ___CAST(int64_t, t), INT64_C(448)))) {
+          if (___EXPECT_FALSE(___conc_lfq_enq_open_ticket_is_last_raw(
+                ___CAST(int64_t, t_raw),
+                ___CAST(int64_t, ___FIX(447)),
+                ___CAST(int64_t, ___FIX(448))))) {
             ___VOLATILE ___WORD *ct_p = ___CAST(___VOLATILE ___WORD*, &svec[33]);
             if (___conc_lfq_ct_raw_state(
                   ___CAST(int64_t, ___atomic_word_load(ct_p, 0)),
@@ -920,8 +939,8 @@ static inline int conc_still_vec_slot_wb_already_dirty
           }
         } else {
           enq_res = seg;
-          if (___EXPECT_FALSE(___conc_lfq_enq_closed_ticket_is_first(
-                ___CAST(int64_t, t), INT64_C(448)))) {
+          if (___EXPECT_FALSE(___conc_lfq_enq_closed_ticket_is_first_raw(
+                ___CAST(int64_t, t_raw), ___CAST(int64_t, ___FIX(448))))) {
             ___VOLATILE ___WORD *ct_p = ___CAST(___VOLATILE ___WORD*, &svec[33]);
             if (___conc_lfq_ct_raw_state(
                   ___CAST(int64_t, ___atomic_word_load(ct_p, 0)),
@@ -960,11 +979,22 @@ static inline int conc_still_vec_slot_wb_already_dirty
             ___SCMOBJ seg = ___gc_atomic_slot_load(tseg_p, 1);
             ___WORD *svec = ___BODY_AS(seg, ___tVECTOR);
             ___VOLATILE ___WORD *tt_p = ___CAST(___VOLATILE ___WORD*, &svec[16]);
-            ___WORD t = ___INT(___atomic_uword_fetch_add(tt_p, ___FIX(1), 0));
+            ___WORD t_raw = ___atomic_uword_fetch_add(tt_p, ___FIX(1), 0);
             ___SCMOBJ enq_res;
-            if (___EXPECT_TRUE(t < 448)) {
-              ___WORD phys = ___CAST(___WORD, ___conc_lfq_phys_slot_cl28_fast(t));
+            if (___EXPECT_TRUE(___conc_lfq_enq_ticket_open_raw(
+                  ___CAST(int64_t, t_raw), ___CAST(int64_t, ___FIX(448))))) {
+#if ___TB == 3 && ___LWS == 3
+              ___WORD *slot_ptr = ___CAST(___WORD *,
+                ___CAST(char *, svec) + ___conc_lfq_phys_slot_byte_off_cl28_raw(
+                  ___CAST(int64_t, t_raw)));
+#else
+              ___WORD phys = ___CAST(___WORD, ___conc_lfq_phys_slot_cl28_fast(___INT(t_raw)));
               ___WORD *slot_ptr = &svec[phys];
+#endif
+              int wb_is_last = ___conc_lfq_enq_open_ticket_is_last_raw(
+                ___CAST(int64_t, t_raw),
+                ___CAST(int64_t, ___FIX(447)),
+                ___CAST(int64_t, ___FIX(448)));
               if (___MEM_ALLOCATED(val))
                 ___GC_WRITE_BARRIER(___ps, seg, slot_ptr, val);
               ___SCMOBJ prev = ___CAST(___SCMOBJ,
@@ -972,8 +1002,7 @@ static inline int conc_still_vec_slot_wb_already_dirty
                                    ___CAST(___WORD, ___UNB2),
                                    ___CAST(___WORD, val), 2));
               enq_res = (prev == ___UNB2) ? ___TRU : ___FAL;
-              if (___EXPECT_FALSE(___conc_lfq_enq_open_ticket_is_last(
-                    ___CAST(int64_t, t), INT64_C(448)))) {
+              if (___EXPECT_FALSE(wb_is_last)) {
                 ___VOLATILE ___WORD *ct_p = ___CAST(___VOLATILE ___WORD*, &svec[33]);
                 if (___conc_lfq_ct_raw_state(
                       ___CAST(int64_t, ___atomic_word_load(ct_p, 0)),
@@ -982,8 +1011,8 @@ static inline int conc_still_vec_slot_wb_already_dirty
               }
             } else {
               enq_res = seg;
-              if (___EXPECT_FALSE(___conc_lfq_enq_closed_ticket_is_first(
-                    ___CAST(int64_t, t), INT64_C(448)))) {
+              if (___EXPECT_FALSE(___conc_lfq_enq_closed_ticket_is_first_raw(
+                    ___CAST(int64_t, t_raw), ___CAST(int64_t, ___FIX(448))))) {
                 ___VOLATILE ___WORD *ct_p = ___CAST(___VOLATILE ___WORD*, &svec[33]);
                 if (___conc_lfq_ct_raw_state(
                       ___CAST(int64_t, ___atomic_word_load(ct_p, 0)),
@@ -1178,29 +1207,34 @@ check_last_slot:
             ___atomic_word_store(ct_p, ___FIX(449), 0);
         }
         {
+#if ___TB == 3 && ___LWS == 3
+          ___WORD *slot_ptr = ___CAST(___WORD *,
+            ___CAST(char *, svec) + ___conc_lfq_phys_slot_byte_off_cl28_raw(
+              ___CAST(int64_t, h_raw)));
+#else
           ___WORD phys = ___CAST(___WORD, ___conc_lfq_phys_slot_cl28_fast(___INT(h_raw)));
           ___WORD *slot_ptr = &svec[phys];
+#endif
           /* Single acquire load establishes release->acquire happens-before
-           * directly on the published fast path; inline call-free producer-lag
+           * directly on the published fast path; outlined cold producer-lag
            * spin/cancel stays off the hot fallthrough with one shared clear exit. */
           ___SCMOBJ val = ___gc_atomic_slot_load(slot_ptr, 1);
-          unsigned int sst = ___conc_lfq_slot_state(
-            ___CAST(uint64_t, ___CAST(___UWORD, val)),
-            ___CAST(uint64_t, ___CAST(___UWORD, ___UNB2)),
-            ___CAST(uint64_t, ___CAST(___UWORD, ___DELETED)));
-          if (___EXPECT_TRUE(sst == 2u)) {
+          if (___EXPECT_TRUE(___conc_lfq_slot_is_value(
+                ___CAST(uint64_t, ___CAST(___UWORD, val)),
+                ___CAST(uint64_t, ___CAST(___UWORD, ___UNB2)),
+                ___CAST(uint64_t, ___CAST(___UWORD, ___DELETED))))) {
 finish_val:
             if (___conc_lfq_slot_clear_needed(___MEM_ALLOCATED(val)))
               ___atomic_word_store(___CAST(___VOLATILE ___WORD*, slot_ptr), ___CAST(___WORD, ___DELETED), 0);
             out = val;
             break;
           }
-          if (___EXPECT_FALSE(sst == 0u)) {
+          if (___EXPECT_FALSE(val == ___UNB2)) {
             val = lfq_deq_lag_spin_slow(___ps, slot_ptr);
-            if (___conc_lfq_slot_state(
+            if (___conc_lfq_slot_is_value(
                   ___CAST(uint64_t, ___CAST(___UWORD, val)),
                   ___CAST(uint64_t, ___CAST(___UWORD, ___UNB2)),
-                  ___CAST(uint64_t, ___CAST(___UWORD, ___DELETED))) == 2u)
+                  ___CAST(uint64_t, ___CAST(___UWORD, ___DELETED))))
               goto finish_val;
           }
         }
@@ -1511,24 +1545,40 @@ finish_val:
        (let ((r
               (##c-code
                "___WORD *dqb = ___BODY_AS(___ARG1, ___tSTRUCTURE);
-                ___WORD mask = ___INT(dqb[1]);
-                ___WORD cap = ___INT(dqb[2]);
+                ___WORD mask_raw = dqb[1];
+                ___WORD cap_raw = dqb[2];
                 ___SCMOBJ slots = dqb[3];
                 ___WORD *tvec = ___BODY_AS(dqb[4], ___tVECTOR);
                 ___WORD *bvec = ___BODY_AS(dqb[5], ___tVECTOR);
                 ___SCMOBJ val = ___ARG2;
                 ___VOLATILE ___WORD *bp = ___CAST(___VOLATILE ___WORD*, &bvec[0]);
                 ___VOLATILE ___WORD *tp = ___CAST(___VOLATILE ___WORD*, &tvec[0]);
-                ___WORD b = ___INT(___atomic_word_load(bp, 0));
-                ___WORD cached_t = ___INT(bvec[1]);
-                if (___EXPECT_FALSE(b - cached_t >= cap)) {
-                  cached_t = ___INT(___atomic_word_load(tp, 1));
-                  bvec[1] = ___FIX(cached_t);
+                ___WORD b_raw = ___atomic_word_load(bp, 0);
+                ___WORD cached_t_raw = bvec[1];
+                int is_full = 0;
+                if (___EXPECT_FALSE(___conc_ws_push_raw_full(
+                      ___CAST(int64_t, b_raw),
+                      ___CAST(int64_t, cached_t_raw),
+                      ___CAST(int64_t, cap_raw)))) {
+                  cached_t_raw = ___atomic_word_load(tp, 1);
+                  bvec[1] = cached_t_raw;
+                  is_full = ___conc_ws_push_raw_full(
+                    ___CAST(int64_t, b_raw),
+                    ___CAST(int64_t, cached_t_raw),
+                    ___CAST(int64_t, cap_raw));
                 }
-                if (___EXPECT_FALSE(b - cached_t >= cap)) {
+                if (___EXPECT_FALSE(is_full)) {
                   ___RESULT = ___FAL;
                 } else {
-                  ___WORD *sp = ___BODY_AS(slots, ___tVECTOR) + (b & mask);
+#if ___TB == ___LWS
+                  ___WORD *sp = ___CAST(___WORD *,
+                    ___CAST(char *, ___BODY_AS(slots, ___tVECTOR))
+                    + ___conc_ws_slot_byte_off_raw(
+                        ___CAST(int64_t, b_raw), ___CAST(int64_t, mask_raw)));
+#else
+                  ___WORD *sp = ___BODY_AS(slots, ___tVECTOR)
+                    + (___INT(b_raw) & ___INT(mask_raw));
+#endif
                   int need_satb = ___conc_satb_shade_needed(
                     (___ps->mem.satb_active_ != 0),
                     ___MEM_ALLOCATED(___CAST(___SCMOBJ, ___WORD_LOAD_RELAXED(sp))));
@@ -1549,7 +1599,7 @@ finish_val:
                     ___RESULT = ___DELETED;
                   } else {
                     ___atomic_word_store(___CAST(___VOLATILE ___WORD*, sp), ___CAST(___WORD, val), 0);
-                    ___atomic_word_store(bp, ___FIX(b + 1), 2);
+                    ___atomic_word_store(bp, b_raw + ___FIX(1), 2);
                     ___RESULT = ___TRU;
                   }
                 }"
@@ -1564,31 +1614,42 @@ finish_val:
   `(macro-if-c-compiled
     (##c-code
      "___WORD *dqb = ___BODY_AS(___ARG1, ___tSTRUCTURE);
-      ___WORD mask = ___INT(dqb[1]);
+      ___WORD mask_raw = dqb[1];
       ___SCMOBJ slots = dqb[3];
       ___WORD *tvec = ___BODY_AS(dqb[4], ___tVECTOR);
       ___WORD *bvec = ___BODY_AS(dqb[5], ___tVECTOR);
       ___VOLATILE ___WORD *bp = ___CAST(___VOLATILE ___WORD*, &bvec[0]);
       ___VOLATILE ___WORD *tp = ___CAST(___VOLATILE ___WORD*, &tvec[0]);
-      ___WORD b = ___INT(___atomic_word_load(bp, 0)) - 1;
-      ___atomic_word_store(bp, ___FIX(b), 4);
-      ___WORD t = ___INT(___atomic_word_load(tp, 4));
-      if (t <= b) {
-        ___WORD *sp = ___BODY_AS(slots, ___tVECTOR) + (b & mask);
+      ___WORD b_old_raw = ___atomic_word_load(bp, 0);
+      ___WORD b_raw = b_old_raw - ___FIX(1);
+      ___atomic_word_store(bp, b_raw, 4);
+      ___WORD t_raw = ___atomic_word_load(tp, 4);
+      unsigned int pst = ___conc_ws_pop_raw_state(
+        ___CAST(int64_t, t_raw), ___CAST(int64_t, b_raw));
+      if (pst != 0u) {
+#if ___TB == ___LWS
+        ___WORD *sp = ___CAST(___WORD *,
+          ___CAST(char *, ___BODY_AS(slots, ___tVECTOR))
+          + ___conc_ws_slot_byte_off_raw(
+              ___CAST(int64_t, b_raw), ___CAST(int64_t, mask_raw)));
+#else
+        ___WORD *sp = ___BODY_AS(slots, ___tVECTOR)
+          + (___INT(b_raw) & ___INT(mask_raw));
+#endif
         ___SCMOBJ val = ___gc_atomic_slot_load(sp, 1);
-        if (t < b) {
+        if (pst == 2u) {
           /* Dekker exclusive ownership of slot b: clear reference; cold SATB
            * shading is deferred to %conc-satb-shade-* with val live in R1. */
           ___atomic_word_store(___CAST(___VOLATILE ___WORD*, sp), ___CAST(___WORD, ___FAL), 0);
         } else {
-          if (___atomic_word_cas(tp, ___FIX(t), ___FIX(t + 1), 4) != ___FIX(t)) {
+          if (___atomic_word_cas(tp, t_raw, t_raw + ___FIX(1), 4) != t_raw) {
             val = ___UNB2;
           }
-          ___atomic_word_store(bp, ___FIX(b + 1), 0);
+          ___atomic_word_store(bp, b_old_raw, 0);
         }
         ___RESULT = val;
       } else {
-        ___atomic_word_store(bp, ___FIX(b + 1), 0);
+        ___atomic_word_store(bp, b_old_raw, 0);
         ___RESULT = ___UNB2;
       }"
      ,dq)
@@ -1637,21 +1698,28 @@ finish_val:
       if (___conc_ws_steal_raw_nonempty(
             ___CAST(int64_t, t_raw),
             ___CAST(int64_t, b_raw))) {
-        ___WORD mask = ___INT(dqb[1]);
+        ___WORD mask_raw = dqb[1];
         ___WORD *svec = ___BODY_AS(dqb[3], ___tVECTOR);
-        ___SCMOBJ val = ___gc_atomic_slot_load(&svec[___INT(t_raw) & mask], 0);
+#if ___TB == ___LWS
+        ___WORD *sp = ___CAST(___WORD *,
+          ___CAST(char *, svec) + ___conc_ws_slot_byte_off_raw(
+            ___CAST(int64_t, t_raw), ___CAST(int64_t, mask_raw)));
+#else
+        ___WORD *sp = &svec[___INT(t_raw) & ___INT(mask_raw)];
+#endif
+        ___SCMOBJ val = ___gc_atomic_slot_load(sp, 0);
         ___WORD prev_t = ___atomic_word_cas(tp, t_raw, t_raw + ___FIX(1), 4);
         if (___EXPECT_TRUE(prev_t == t_raw)) {
           if (___ps->mem.cas_backoff_slot_ == tp &&
               ___ps->mem.cas_backoff_streak_ > 1u)
             ___ps->mem.cas_backoff_streak_ >>= 1;
           res = val;
-        } else if (___conc_ws_steal_retry_depth_tiered(
-                     ___CAST(int64_t, ___INT(prev_t)),
-                     ___CAST(int64_t, ___INT(t_raw)),
-                     ___CAST(int64_t, ___INT(b_raw)),
-                     INT64_C(2),
-                     INT64_C(-1)) != 0u) {
+        } else if (___conc_ws_steal_raw_retry_single(
+                     ___CAST(int64_t, prev_t),
+                     ___CAST(int64_t, t_raw),
+                     ___CAST(int64_t, b_raw),
+                     ___CAST(int64_t, ___FIX(1)),
+                     ___CAST(int64_t, ___FIX(2)))) {
           res = ___DELETED;
         }
       }
@@ -1675,13 +1743,13 @@ finish_val:
   `(macro-if-c-compiled
     (##c-code
      "___WORD *dqb = ___BODY_AS(___ARG1, ___tSTRUCTURE);
-      ___WORD mask = ___INT(dqb[1]);
+      ___WORD mask_raw = dqb[1];
       ___WORD *svec = ___BODY_AS(dqb[3], ___tVECTOR);
       ___WORD *tvec = ___BODY_AS(dqb[4], ___tVECTOR);
       ___WORD *bvec = ___BODY_AS(dqb[5], ___tVECTOR);
       ___VOLATILE ___WORD *tp = ___CAST(___VOLATILE ___WORD*, &tvec[0]);
       ___VOLATILE ___WORD *bp = ___CAST(___VOLATILE ___WORD*, &bvec[0]);
-      ___RESULT = ws_steal_retry_slow(___ps, svec, mask, tp, bp);"
+      ___RESULT = ws_steal_retry_slow(___ps, svec, mask_raw, tp, bp);"
      ,dq)
     %ws-empty))
 
@@ -2359,7 +2427,7 @@ finish_val:
                     ___CAST(___VOLATILE ___WORD*, slot_p),
                     ___CAST(___WORD, cur),
                     ___CAST(___WORD, ___VECTOR_FROM_START(raw)),
-                    3));
+                    ___conc_ct_cow_publish_cas_order(0)));
                 if (___EXPECT_TRUE(___EQP(prev, cur))) {
 #ifndef ___DISABLE_GENERATIONAL_GC
                   if (___EXPECT_FALSE(___conc_wb_slow_needed(
@@ -2518,7 +2586,7 @@ finish_val:
                         ___CAST(___VOLATILE ___WORD*, slot_p),
                         ___CAST(___WORD, cur),
                         ___CAST(___WORD, ___VECTOR_FROM_START(raw)),
-                        3));
+                        ___conc_ct_cow_publish_cas_order(0)));
                     if (___EXPECT_TRUE(___EQP(prev, cur))) {
                       if (is_ins) {
                         ___WORD *cntp = ___BODY_AS(
