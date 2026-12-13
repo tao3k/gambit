@@ -23,31 +23,34 @@
         (else (rm (cdr cur) cur))))
     (%spin-unlock! slock)))
 
-;; Dekker lock-free fiber parker for broadcast subscribers: never acquires
-;; `bc.mtx` on park or wake, eliminating producer-subscriber mutex convoys.
-(define (%fbc-park-on-sched! ctx raw-k sub)
-  (let* ((tc (%get-tc))
-         (fk (%alloc-fk! ctx raw-k tc #f))
-         (bc (%fbcrx-bc sub))
-         (nxt (%fbcrx-next sub))
-         (slock (%fbc-sel-lock bc))
-         (scnt (%fbc-sel-cnt bc))
-         (st (%fbc-state bc))
-         (parked? #f))
-    (%nursery-flush! ctx)
-    (if tc (%set-tc! #f))
+;; Shared Dekker waiter enqueue under `bc.sel-lock`: increments `sel-cnt`,
+;; executes a seq-cst fence, re-checks `bc.state` against `nxt`, and enqueues
+;; `waiter` iff still open and empty. Returns `#t` if enqueued, `#f` otherwise.
+(define (%fbc-try-enqueue-waiter! bc nxt waiter)
+  (let ((slock (%fbc-sel-lock bc))
+        (scnt (%fbc-sel-cnt bc))
+        (parked? #f))
     (%spin-lock! slock)
     (%fxatom-set-seq! scnt (fx+ (##vector-ref scnt 0) 1))
     (%seq-cst-fence!)
-    (let ((s (%fxatom-load-seq st)))
+    (let ((s (%fxatom-load-seq (%fbc-state bc))))
       (if (or (fx> (fxarithmetic-shift-right s 1) nxt)
               (fx= (fxand s 1) 1))
           (%fxatom-set-seq! scnt (fx- (##vector-ref scnt 0) 1))
           (begin
-            (%fbc-wait-q-set! bc (cons fk (%fbc-wait-q bc)))
+            (%fbc-wait-q-set! bc (cons waiter (%fbc-wait-q bc)))
             (set! parked? #t))))
     (%spin-unlock! slock)
-    (if parked?
+    parked?))
+
+;; Dekker lock-free fiber parker for broadcast subscribers: never acquires
+;; `bc.mtx` on park or wake, eliminating producer-subscriber mutex convoys.
+(define (%fbc-park-on-sched! ctx raw-k sub)
+  (let* ((tc (%get-tc))
+         (fk (%alloc-fk! ctx raw-k tc #f)))
+    (%nursery-flush! ctx)
+    (if tc (%set-tc! #f))
+    (if (%fbc-try-enqueue-waiter! (%fbcrx-bc sub) (%fbcrx-next sub) fk)
         (%sched-switch-next! ctx)
         (begin
           (%free-fk! ctx fk)
@@ -59,58 +62,47 @@
     (##continuation-graft-no-winding
      (%wctx-sched-k ctx) %fbc-park-on-sched! ctx raw-k sub)))
 
-(define (%fbc-park-timeout-on-sched! ctx raw-k args)
-  (let* ((sub (car args))
-         (info (cdr args))
-         (tc (%get-tc))
+;; Cold abort path for timed broadcast park (`prev == 3` early wake, `4` early timeout).
+;; `entry` is 6-slot `#(est fk #f tnode sub deadline)`.
+(define (%fbc-park-timeout-abort! ctx raw-k entry fk tc prev)
+  (let ((tn (vector-ref entry 3)))
+    (if tn
+        (begin
+          (%timer-cancel! tn)
+          (vector-set! entry 3 #f))))
+  (if (not (fx= prev 3))
+      (%fbc-unlink-waiter! (%fbcrx-bc (vector-ref entry 4)) entry))
+  (vector-set! entry 1 #f)
+  (%free-fk! ctx fk)
+  (if tc (%set-tc! tc))
+  (%return-oneshot! raw-k (if (fx= prev 3) #t 'aborted-timeout)))
+
+;; Timed broadcast park using 6-slot entry `#(est fk #f tnode sub deadline)`
+;; with strict pre-publish `entry[1]` / `entry[3]` setup before `est: 0 -> 1` CAS.
+(define (%fbc-park-timeout-on-sched! ctx raw-k entry)
+  (let* ((tc (%get-tc))
          (fk (%alloc-fk! ctx raw-k tc #f))
-         (bc (%fbcrx-bc sub))
-         (nxt (%fbcrx-next sub))
-         (slock (%fbc-sel-lock bc))
-         (scnt (%fbc-sel-cnt bc))
-         (st (%fbc-state bc))
-         (entry (vector-ref info 0))
-         (deadline (vector-ref info 1))
-         (tbox (vector-ref info 2))
-         (est (vector-ref entry 0))
-         (parked? #f))
+         (sub (vector-ref entry 4)))
     (%nursery-flush! ctx)
     (if tc (%set-tc! #f))
     (vector-set! entry 1 fk)
-    (%spin-lock! slock)
-    (%fxatom-set-seq! scnt (fx+ (##vector-ref scnt 0) 1))
-    (%seq-cst-fence!)
-    (let ((s (%fxatom-load-seq st)))
-      (if (or (fx> (fxarithmetic-shift-right s 1) nxt)
-              (fx= (fxand s 1) 1))
-          (%fxatom-set-seq! scnt (fx- (##vector-ref scnt 0) 1))
-          (begin
-            (%fbc-wait-q-set! bc (cons entry (%fbc-wait-q bc)))
-            (set! parked? #t))))
-    (%spin-unlock! slock)
-    (if (not parked?)
+    (if (not (%fbc-try-enqueue-waiter! (%fbcrx-bc sub) (%fbcrx-next sub) entry))
         (begin
+          (vector-set! entry 1 #f)
           (%free-fk! ctx fk)
           (if tc (%set-tc! tc))
           (%return-oneshot! raw-k #t))
-        (let ((tn (%timer-schedule! (%wctx-sched ctx) deadline 'timed-entry entry)))
-          (set-car! tbox tn)
-          (let ((prev (%fxatom-cas-seq! est 0 1)))
+        (let ((tn (%timer-schedule! (%wctx-sched ctx) (vector-ref entry 5) 'timed-entry entry)))
+          (vector-set! entry 3 tn)
+          (let ((prev (%fxatom-cas-seq! (vector-ref entry 0) 0 1)))
             (if (fx= prev 0)
                 (%sched-switch-next! ctx)
-                (begin
-                  (%timer-cancel! tn)
-                  (set-car! tbox #f)
-                  (if (not (fx= prev 3))
-                      (%fbc-unlink-waiter! bc entry))
-                  (%free-fk! ctx fk)
-                  (if tc (%set-tc! tc))
-                  (%return-oneshot! raw-k (fx= prev 3)))))))))
+                (%fbc-park-timeout-abort! ctx raw-k entry fk tc prev)))))))
 
-(define (%fbc-park-timeout-cont! raw-k sub info)
+(define (%fbc-park-timeout-cont! raw-k entry)
   (let ((ctx (%current-wctx)))
     (##continuation-graft-no-winding
-     (%wctx-sched-k ctx) %fbc-park-timeout-on-sched! ctx raw-k (cons sub info))))
+     (%wctx-sched-k ctx) %fbc-park-timeout-on-sched! ctx raw-k entry)))
 
 (define (%fbc-wake-selects! bc)
   (let ((slock (%fbc-sel-lock bc))
@@ -240,6 +232,32 @@
               (%fbc-wake-selects! bc)))))
   #!void)
 
+;; Locked single-item fallback reader: clamps lag, pops one item (or `#!eof` if
+;; closed & empty), or returns `empty-val` if open & empty.
+(define (%fbc-read-one-locked! sub empty-val)
+  (let* ((bc (%fbcrx-bc sub))
+         (mtx (%fbc-mtx bc))
+         (out empty-val))
+    (%fmtx-lock-fast! mtx)
+    (let* ((s (%fxatom-load-rlx (%fbc-state bc)))
+           (t (fxarithmetic-shift-right s 1))
+           (cap (%fbc-cap bc))
+           (oldest (if (fx> t cap) (fx- t cap) 0))
+           (nxt (%fbcrx-next sub)))
+      (if (fx< nxt oldest)
+          (begin
+            (%fbcrx-lagged-set! sub (fx+ (%fbcrx-lagged sub) (fx- oldest nxt)))
+            (set! nxt oldest)
+            (%fbcrx-next-set! sub nxt)))
+      (cond
+        ((fx< nxt t)
+         (set! out (vector-ref (%fbc-buf bc) (fxand nxt (%fbc-mask bc))))
+         (%fbcrx-next-set! sub (fx+ nxt 1)))
+        ((fx= (fxand s 1) 1)
+         (set! out #!eof))))
+    (%fmtx-unlock-fast! mtx)
+    out))
+
 (define (fiber-broadcast-try-recv! sub #!optional (default #f))
   (if (not (fiber-broadcast-receiver? sub))
       (error "fiber-broadcast-try-recv!: expected fiber-broadcast-receiver" sub))
@@ -247,32 +265,118 @@
     (cond
       ((eq? r %FBC-EMPTY) default)
       ((not (eq? r %FBC-RETRY)) r)
-      (else
-       (let* ((bc (%fbcrx-bc sub))
-              (st (%fbc-state bc))
-              (mtx (%fbc-mtx bc))
-              (cap (%fbc-cap bc))
-              (mask (%fbc-mask bc))
-              (buf (%fbc-buf bc))
-              (out default))
-         (%fmtx-lock-fast! mtx)
-         (let* ((s (%fxatom-load-rlx st))
-                (t (fxarithmetic-shift-right s 1))
-                (oldest (if (fx> t cap) (fx- t cap) 0))
-                (nxt (%fbcrx-next sub)))
-           (if (fx< nxt oldest)
-               (begin
-                 (%fbcrx-lagged-set! sub (fx+ (%fbcrx-lagged sub) (fx- oldest nxt)))
-                 (set! nxt oldest)
-                 (%fbcrx-next-set! sub nxt)))
-           (cond
-             ((fx< nxt t)
-              (set! out (vector-ref buf (fxand nxt mask)))
-              (%fbcrx-next-set! sub (fx+ nxt 1)))
-             ((fx= (fxand s 1) 1)
-              (set! out #!eof))))
-         (%fmtx-unlock-fast! mtx)
-         out)))))
+      (else (%fbc-read-one-locked! sub default)))))
+
+;; Zero-OFD no-timeout fiber broadcast receive loop (zero bc.mtx on park/wake).
+(define (%fbc-recv-notimeout! sub cur)
+  (cond
+    ((and (not (eq? cur %FBC-EMPTY)) (not (eq? cur %FBC-RETRY)))
+     cur)
+    ((eq? cur %FBC-RETRY)
+     (let ((v (%fbc-read-one-locked! sub %FBC-EMPTY)))
+       (if (not (eq? v %FBC-EMPTY))
+           v
+           (%fbc-recv-notimeout! sub %FBC-EMPTY))))
+    (else
+     (let ((sr (%fbc-spin-read-lf-c! sub (%carrier-wctx) %FBC-EMPTY %FBC-RETRY)))
+       (cond
+         ((and (not (eq? sr %FBC-EMPTY)) (not (eq? sr %FBC-RETRY)))
+          sr)
+         ((eq? sr %FBC-RETRY)
+          (%fbc-recv-notimeout! sub %FBC-RETRY))
+         (else
+          (##continuation-capture %fbc-park-cont! sub)
+          (%fbc-recv-notimeout! sub (%fbc-try-read-lf-c! sub %FBC-EMPTY %FBC-RETRY))))))))
+
+;; Zero-OFD timed fiber broadcast receive loop using 4-slot `#(est fk #f tnode)`.
+(define (%fbc-recv-timed! sub cur deadline timeout-val)
+  (cond
+    ((and (not (eq? cur %FBC-EMPTY)) (not (eq? cur %FBC-RETRY)))
+     cur)
+    ((eq? cur %FBC-RETRY)
+     (let ((v (%fbc-read-one-locked! sub %FBC-EMPTY)))
+       (if (not (eq? v %FBC-EMPTY))
+           v
+           (%fbc-recv-timed! sub %FBC-EMPTY deadline timeout-val))))
+    (else
+     (let ((sr (%fbc-spin-read-lf-c! sub (%carrier-wctx) %FBC-EMPTY %FBC-RETRY)))
+       (cond
+         ((and (not (eq? sr %FBC-EMPTY)) (not (eq? sr %FBC-RETRY)))
+          sr)
+         ((eq? sr %FBC-RETRY)
+          (%fbc-recv-timed! sub %FBC-RETRY deadline timeout-val))
+         ((<= (- deadline (real-time)) 0.0)
+          timeout-val)
+         (else
+          (let* ((entry (vector (%make-fxatom 0) #f #f #f sub deadline))
+                 (res (##continuation-capture %fbc-park-timeout-cont! entry)))
+            (let ((tn (vector-ref entry 3)))
+              (if tn
+                  (begin
+                    (%timer-cancel! tn)
+                    (vector-set! entry 3 #f))))
+            (cond
+              ((eq? res #t)
+               (vector-set! entry 1 #f)
+               (%fbc-recv-timed! sub (%fbc-try-read-lf-c! sub %FBC-EMPTY %FBC-RETRY)
+                                 deadline timeout-val))
+              ((eq? res 'aborted-timeout)
+               timeout-val)
+              (else
+               (%fbc-unlink-waiter! (%fbcrx-bc sub) entry)
+               (vector-set! entry 1 #f)
+               timeout-val)))))))))
+
+;; Cold OS-thread fallback for `fiber-broadcast-recv!`.
+(define (%fbc-recv-os-thread! sub r timeout-secs timeout-val)
+  (let ((fast-val (if (eq? r %FBC-RETRY)
+                      (%fbc-read-one-locked! sub %FBC-EMPTY)
+                      %FBC-EMPTY)))
+    (if (not (eq? fast-val %FBC-EMPTY))
+        fast-val
+        (let* ((bc (%fbcrx-bc sub))
+               (mtx (%fbc-mtx bc))
+               (cv (%fbc-cv bc))
+               (cap (%fbc-cap bc))
+               (mask (%fbc-mask bc))
+               (buf (%fbc-buf bc))
+               (st (%fbc-state bc))
+               (deadline (if timeout-secs (+ (real-time) timeout-secs) #f)))
+          (with-fiber-mutex
+           mtx
+           (lambda ()
+             (%fbc-waiters-set! bc (fx+ (%fbc-waiters bc) 1))
+             (with-finally
+              (lambda ()
+                (let loop ()
+                  (let* ((s (%fxatom-load-rlx st))
+                         (t (fxarithmetic-shift-right s 1))
+                         (oldest (if (fx> t cap) (fx- t cap) 0))
+                         (nxt (%fbcrx-next sub)))
+                    (if (fx< nxt oldest)
+                        (begin
+                          (%fbcrx-lagged-set! sub (fx+ (%fbcrx-lagged sub) (fx- oldest nxt)))
+                          (set! nxt oldest)
+                          (%fbcrx-next-set! sub nxt)))
+                    (cond
+                      ((fx< nxt t)
+                       (let ((v (vector-ref buf (fxand nxt mask))))
+                         (%fbcrx-next-set! sub (fx+ nxt 1))
+                         v))
+                      ((fx= (fxand s 1) 1)
+                       #!eof)
+                      (deadline
+                       (let ((rem (- deadline (real-time))))
+                         (if (<= rem 0.0)
+                             timeout-val
+                             (begin
+                               (fiber-condvar-wait! cv mtx rem)
+                               (loop)))))
+                      (else
+                       (fiber-condvar-wait! cv mtx)
+                       (loop))))))
+              (lambda ()
+                (%fbc-waiters-set! bc (fx- (%fbc-waiters bc) 1))))))))))
 
 (define (fiber-broadcast-recv! sub #!optional (timeout-secs #f) (timeout-val #f))
   (if (not (fiber-broadcast-receiver? sub))
@@ -283,149 +387,16 @@
     (cond
       ((and (not (eq? r %FBC-EMPTY)) (not (eq? r %FBC-RETRY)))
        r)
-      ((and (eq? r %FBC-EMPTY) timeout-secs (= timeout-secs 0))
-       timeout-val)
+      ((and timeout-secs (= timeout-secs 0))
+       (if (eq? r %FBC-EMPTY)
+           timeout-val
+           (%fbc-read-one-locked! sub timeout-val)))
+      ((%worker-ctx? (%carrier-wctx))
+       (if timeout-secs
+           (%fbc-recv-timed! sub r (+ (real-time) timeout-secs) timeout-val)
+           (%fbc-recv-notimeout! sub r)))
       (else
-       (let ((w (%carrier-wctx)))
-         (if (%worker-ctx? w)
-             ;; Lock-free fiber path: zero bc.mtx on park or wake!
-             (let ((bc (%fbcrx-bc sub))
-                   (deadline (if (and timeout-secs (not (= timeout-secs 0)))
-                                 (+ (real-time) timeout-secs)
-                                 #f)))
-               (let loop ((cur r))
-                 (cond
-                   ((and (not (eq? cur %FBC-EMPTY)) (not (eq? cur %FBC-RETRY)))
-                    cur)
-                   ((eq? cur %FBC-RETRY)
-                    (let* ((mtx (%fbc-mtx bc))
-                           (st (%fbc-state bc))
-                           (cap (%fbc-cap bc))
-                           (mask (%fbc-mask bc))
-                           (buf (%fbc-buf bc))
-                           (got? #f)
-                           (val #f))
-                      (%fmtx-lock-fast! mtx)
-                      (let* ((s (%fxatom-load-rlx st))
-                             (t (fxarithmetic-shift-right s 1))
-                             (oldest (if (fx> t cap) (fx- t cap) 0))
-                             (nxt (%fbcrx-next sub)))
-                        (if (fx< nxt oldest)
-                            (begin
-                              (%fbcrx-lagged-set! sub (fx+ (%fbcrx-lagged sub) (fx- oldest nxt)))
-                              (set! nxt oldest)
-                              (%fbcrx-next-set! sub nxt)))
-                        (cond
-                          ((fx< nxt t)
-                           (set! val (vector-ref buf (fxand nxt mask)))
-                           (%fbcrx-next-set! sub (fx+ nxt 1))
-                           (set! got? #t))
-                          ((fx= (fxand s 1) 1)
-                           (set! val #!eof)
-                           (set! got? #t))))
-                      (%fmtx-unlock-fast! mtx)
-                      (if got?
-                          val
-                          (if (and timeout-secs (= timeout-secs 0))
-                              timeout-val
-                              (loop %FBC-EMPTY)))))
-                   (else
-                    (let ((sr (%fbc-spin-read-lf-c! sub (%carrier-wctx) %FBC-EMPTY %FBC-RETRY)))
-                      (cond
-                        ((and (not (eq? sr %FBC-EMPTY)) (not (eq? sr %FBC-RETRY)))
-                         sr)
-                        ((eq? sr %FBC-RETRY)
-                         (loop %FBC-RETRY))
-                        (deadline
-                         (if (<= (- deadline (real-time)) 0.0)
-                             timeout-val
-                             (let* ((entry (vector (%make-fxatom 0) #f #f))
-                                    (tbox (cons #f #f))
-                                    (info (vector entry deadline tbox))
-                                    (res (##continuation-capture %fbc-park-timeout-cont! sub info)))
-                               (if (car tbox)
-                                   (begin
-                                     (%timer-cancel! (car tbox))
-                                     (set-car! tbox #f)))
-                               (if (eq? res #t)
-                                   (loop (%fbc-try-read-lf-c! sub %FBC-EMPTY %FBC-RETRY))
-                                   (begin
-                                     (%fbc-unlink-waiter! bc entry)
-                                     timeout-val)))))
-                        (else
-                         (##continuation-capture %fbc-park-cont! sub)
-                         (loop (%fbc-try-read-lf-c! sub %FBC-EMPTY %FBC-RETRY)))))))))
-             ;; Non-fiber OS-thread fallback path
-             (let* ((bc (%fbcrx-bc sub))
-                    (mtx (%fbc-mtx bc))
-                    (cv (%fbc-cv bc))
-                    (cap (%fbc-cap bc))
-                    (mask (%fbc-mask bc))
-                    (buf (%fbc-buf bc))
-                    (st (%fbc-state bc))
-                    (got? #f)
-                    (fast-val #f))
-               (if (eq? r %FBC-RETRY)
-                   (begin
-                     (%fmtx-lock-fast! mtx)
-                     (let* ((s (%fxatom-load-rlx st))
-                            (t (fxarithmetic-shift-right s 1))
-                            (oldest (if (fx> t cap) (fx- t cap) 0))
-                            (nxt (%fbcrx-next sub)))
-                       (if (fx< nxt oldest)
-                           (begin
-                             (%fbcrx-lagged-set! sub (fx+ (%fbcrx-lagged sub) (fx- oldest nxt)))
-                             (set! nxt oldest)
-                             (%fbcrx-next-set! sub nxt)))
-                       (cond
-                         ((fx< nxt t)
-                          (set! fast-val (vector-ref buf (fxand nxt mask)))
-                          (%fbcrx-next-set! sub (fx+ nxt 1))
-                          (set! got? #t))
-                         ((fx= (fxand s 1) 1)
-                          (set! fast-val #!eof)
-                          (set! got? #t))))
-                     (%fmtx-unlock-fast! mtx)))
-               (cond
-                 (got? fast-val)
-                 ((and timeout-secs (= timeout-secs 0)) timeout-val)
-                 (else
-                  (let ((deadline (if timeout-secs (+ (real-time) timeout-secs) #f)))
-                    (with-fiber-mutex
-                     mtx
-                     (lambda ()
-                       (%fbc-waiters-set! bc (fx+ (%fbc-waiters bc) 1))
-                       (with-finally
-                        (lambda ()
-                          (let loop ()
-                            (let* ((s (%fxatom-load-rlx st))
-                                   (t (fxarithmetic-shift-right s 1))
-                                   (oldest (if (fx> t cap) (fx- t cap) 0))
-                                   (nxt (%fbcrx-next sub)))
-                              (if (fx< nxt oldest)
-                                  (begin
-                                    (%fbcrx-lagged-set! sub (fx+ (%fbcrx-lagged sub) (fx- oldest nxt)))
-                                    (set! nxt oldest)
-                                    (%fbcrx-next-set! sub nxt)))
-                              (cond
-                                ((fx< nxt t)
-                                 (let ((v (vector-ref buf (fxand nxt mask))))
-                                   (%fbcrx-next-set! sub (fx+ nxt 1))
-                                   v))
-                                ((fx= (fxand s 1) 1)
-                                 #!eof)
-                                (deadline
-                                 (let ((rem (- deadline (real-time))))
-                                   (if (<= rem 0.0)
-                                       timeout-val
-                                       (begin
-                                         (fiber-condvar-wait! cv mtx rem)
-                                         (loop)))))
-                                (else
-                                 (fiber-condvar-wait! cv mtx)
-                                 (loop))))))
-                        (lambda ()
-                          (%fbc-waiters-set! bc (fx- (%fbc-waiters bc) 1))))))))))))))))
+       (%fbc-recv-os-thread! sub r timeout-secs timeout-val)))))
 
 ;; Publish `len` items from `vec[start..start+len)` under a single lock
 ;; acquisition and single broadcast wakeup. Returns `len`.
@@ -504,6 +475,15 @@
          #!eof)
         (else 0)))))
 
+(define (%fbc-drain-batch-one-locked! sub vec start n)
+  (let* ((bc (%fbcrx-bc sub))
+         (mtx (%fbc-mtx bc))
+         (res 0))
+    (%fmtx-lock-fast! mtx)
+    (set! res (%fbc-drain-batch-locked! sub bc vec start n))
+    (%fmtx-unlock-fast! mtx)
+    res))
+
 ;; Non-blocking batched receive into `vec[start..start+len)`. Lock-free per-slot
 ;; seqlock drain on the common path; falls back to locked drain only on retry.
 (define (fiber-broadcast-try-recv-batch! sub vec #!optional (start 0) (len #f))
@@ -523,18 +503,107 @@
           (cond
             ((fx>= r 0) r)
             ((fx= r -2) #!eof)
-            (else
-             (let* ((bc (%fbcrx-bc sub))
-                    (mtx (%fbc-mtx bc))
-                    (res 0))
-               (%fmtx-lock-fast! mtx)
-               (set! res (%fbc-drain-batch-locked! sub bc vec start n))
-               (%fmtx-unlock-fast! mtx)
-               res)))))))
+            (else (%fbc-drain-batch-one-locked! sub vec start n)))))))
+
+;; Zero-OFD no-timeout fiber broadcast batch receive loop.
+(define (%fbc-recv-batch-notimeout! sub vec start n cur)
+  (cond
+    ((fx> cur 0) cur)
+    ((fx= cur -2) #!eof)
+    ((fx= cur -1)
+     (let ((res (%fbc-drain-batch-one-locked! sub vec start n)))
+       (if (not (eq? res 0))
+           res
+           (%fbc-recv-batch-notimeout! sub vec start n 0))))
+    (else
+     (let ((sr (%fbc-spin-read-batch-lf-c! sub (%carrier-wctx) vec start n)))
+       (cond
+         ((fx> sr 0) sr)
+         ((fx= sr -2) #!eof)
+         ((fx= sr -1) (%fbc-recv-batch-notimeout! sub vec start n -1))
+         (else
+          (##continuation-capture %fbc-park-cont! sub)
+          (%fbc-recv-batch-notimeout!
+           sub vec start n (%fbc-try-read-batch-lf-c! sub vec start n))))))))
+
+;; Zero-OFD timed fiber broadcast batch receive loop using lazily packed
+;; `bctx = #(sub vec start n deadline)` and 4-slot `#(est fk #f tnode)`.
+(define (%fbc-recv-batch-timed! bctx cur)
+  (cond
+    ((fx> cur 0) cur)
+    ((fx= cur -2) #!eof)
+    ((fx= cur -1)
+     (let ((res (%fbc-drain-batch-one-locked!
+                 (vector-ref bctx 0) (vector-ref bctx 1)
+                 (vector-ref bctx 2) (vector-ref bctx 3))))
+       (if (not (eq? res 0))
+           res
+           (%fbc-recv-batch-timed! bctx 0))))
+    (else
+     (let ((sr (%fbc-spin-read-batch-lf-c!
+                (vector-ref bctx 0) (%carrier-wctx)
+                (vector-ref bctx 1) (vector-ref bctx 2) (vector-ref bctx 3))))
+       (cond
+         ((fx> sr 0) sr)
+         ((fx= sr -2) #!eof)
+         ((fx= sr -1) (%fbc-recv-batch-timed! bctx -1))
+         ((<= (- (vector-ref bctx 4) (real-time)) 0.0) 0)
+         (else
+          (let* ((entry (vector (%make-fxatom 0) #f #f #f (vector-ref bctx 0) (vector-ref bctx 4)))
+                 (res (##continuation-capture %fbc-park-timeout-cont! entry)))
+            (let ((tn (vector-ref entry 3)))
+              (if tn
+                  (begin
+                    (%timer-cancel! tn)
+                    (vector-set! entry 3 #f))))
+            (cond
+              ((eq? res #t)
+               (vector-set! entry 1 #f)
+               (%fbc-recv-batch-timed!
+                bctx (%fbc-try-read-batch-lf-c!
+                      (vector-ref bctx 0) (vector-ref bctx 1)
+                      (vector-ref bctx 2) (vector-ref bctx 3))))
+              ((eq? res 'aborted-timeout) 0)
+              (else
+               (%fbc-unlink-waiter! (%fbcrx-bc (vector-ref bctx 0)) entry)
+               (vector-set! entry 1 #f)
+               0)))))))))
+
+;; Cold OS-thread fallback for `fiber-broadcast-recv-batch!`.
+(define (%fbc-recv-batch-os-thread! sub vec start n r timeout-secs)
+  (let ((fast-res (if (fx= r -1) (%fbc-drain-batch-one-locked! sub vec start n) 0)))
+    (if (not (eq? fast-res 0))
+        fast-res
+        (let* ((bc (%fbcrx-bc sub))
+               (mtx (%fbc-mtx bc))
+               (cv (%fbc-cv bc))
+               (deadline (if timeout-secs (+ (real-time) timeout-secs) #f)))
+          (with-fiber-mutex
+           mtx
+           (lambda ()
+             (%fbc-waiters-set! bc (fx+ (%fbc-waiters bc) 1))
+             (with-finally
+              (lambda ()
+                (let loop ()
+                  (let ((res (%fbc-drain-batch-locked! sub bc vec start n)))
+                    (cond
+                      ((not (eq? res 0)) res)
+                      (deadline
+                       (let ((rem (- deadline (real-time))))
+                         (if (<= rem 0.0)
+                             0
+                             (begin
+                               (fiber-condvar-wait! cv mtx rem)
+                               (loop)))))
+                      (else
+                       (fiber-condvar-wait! cv mtx)
+                       (loop))))))
+              (lambda ()
+                (%fbc-waiters-set! bc (fx- (%fbc-waiters bc) 1))))))))))
 
 ;; Blocking / timed batched receive into `vec[start..start+len)`: lock-free
 ;; per-slot seqlock drain on fast hit, bounded SMP micro-spin when open & empty,
-;; parking under mutex/condvar only if still empty.
+;; parking only if still empty.
 (define (fiber-broadcast-recv-batch! sub vec #!optional (start 0) (len #f) (timeout-secs #f))
   (if (not (fiber-broadcast-receiver? sub))
       (error "fiber-broadcast-recv-batch!: expected fiber-broadcast-receiver" sub))
@@ -554,91 +623,14 @@
           (cond
             ((fx> r 0) r)
             ((fx= r -2) #!eof)
-            ((and (fx= r 0) timeout-secs (= timeout-secs 0)) 0)
+            ((and timeout-secs (= timeout-secs 0))
+             (if (fx= r 0) 0 (%fbc-drain-batch-one-locked! sub vec start n)))
+            ((%worker-ctx? (%carrier-wctx))
+             (if timeout-secs
+                 (%fbc-recv-batch-timed!
+                  (vector sub vec start n (+ (real-time) timeout-secs)) r)
+                 (%fbc-recv-batch-notimeout! sub vec start n r)))
             (else
-             (let ((w (%carrier-wctx)))
-               (if (%worker-ctx? w)
-                   ;; Lock-free fiber path: zero bc.mtx on park or wake!
-                   (let ((bc (%fbcrx-bc sub))
-                         (deadline (if (and timeout-secs (not (= timeout-secs 0)))
-                                       (+ (real-time) timeout-secs)
-                                       #f)))
-                     (let loop ((cur r))
-                       (cond
-                         ((fx> cur 0) cur)
-                         ((fx= cur -2) #!eof)
-                         ((fx= cur -1)
-                          (let ((mtx (%fbc-mtx bc))
-                                (res 0))
-                            (%fmtx-lock-fast! mtx)
-                            (set! res (%fbc-drain-batch-locked! sub bc vec start n))
-                            (%fmtx-unlock-fast! mtx)
-                            (if (not (eq? res 0))
-                                res
-                                (if (and timeout-secs (= timeout-secs 0))
-                                    0
-                                    (loop 0)))))
-                         (else
-                          (let ((sr (%fbc-spin-read-batch-lf-c! sub (%carrier-wctx) vec start n)))
-                            (cond
-                              ((fx> sr 0) sr)
-                              ((fx= sr -2) #!eof)
-                              ((fx= sr -1) (loop -1))
-                              (deadline
-                               (if (<= (- deadline (real-time)) 0.0)
-                                   0
-                                   (let* ((entry (vector (%make-fxatom 0) #f #f))
-                                          (tbox (cons #f #f))
-                                          (info (vector entry deadline tbox))
-                                          (res (##continuation-capture %fbc-park-timeout-cont! sub info)))
-                                     (if (car tbox)
-                                         (begin
-                                           (%timer-cancel! (car tbox))
-                                           (set-car! tbox #f)))
-                                     (if (eq? res #t)
-                                         (loop (%fbc-try-read-batch-lf-c! sub vec start n))
-                                         (begin
-                                           (%fbc-unlink-waiter! bc entry)
-                                           0)))))
-                              (else
-                               (##continuation-capture %fbc-park-cont! sub)
-                               (loop (%fbc-try-read-batch-lf-c! sub vec start n)))))))))
-                   ;; Non-fiber OS-thread fallback path
-                   (let* ((bc (%fbcrx-bc sub))
-                          (mtx (%fbc-mtx bc))
-                          (cv (%fbc-cv bc))
-                          (fast-res 0))
-                     (if (fx= r -1)
-                         (begin
-                           (%fmtx-lock-fast! mtx)
-                           (set! fast-res (%fbc-drain-batch-locked! sub bc vec start n))
-                           (%fmtx-unlock-fast! mtx)))
-                     (cond
-                       ((not (eq? fast-res 0)) fast-res)
-                       ((and timeout-secs (= timeout-secs 0)) 0)
-                       (else
-                        (let ((deadline (if timeout-secs (+ (real-time) timeout-secs) #f)))
-                          (with-fiber-mutex
-                           mtx
-                           (lambda ()
-                             (%fbc-waiters-set! bc (fx+ (%fbc-waiters bc) 1))
-                             (with-finally
-                              (lambda ()
-                                (let loop ()
-                                  (let ((res (%fbc-drain-batch-locked! sub bc vec start n)))
-                                    (cond
-                                      ((not (eq? res 0)) res)
-                                      (deadline
-                                       (let ((rem (- deadline (real-time))))
-                                         (if (<= rem 0.0)
-                                             0
-                                             (begin
-                                               (fiber-condvar-wait! cv mtx rem)
-                                               (loop)))))
-                                      (else
-                                       (fiber-condvar-wait! cv mtx)
-                                       (loop))))))
-                              (lambda ()
-                                (%fbc-waiters-set! bc (fx- (%fbc-waiters bc) 1))))))))))))))))))
+             (%fbc-recv-batch-os-thread! sub vec start n r timeout-secs)))))))
 
 ;;;============================================================================

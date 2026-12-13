@@ -225,12 +225,22 @@
   %fbc-try-read-batch-lf-c!
   %fbc-spin-read-batch-lf-c!
   %fbc-unlink-waiter!
+  %fbc-try-enqueue-waiter!
   %fbc-park-on-sched!
   %fbc-park-cont!
+  %fbc-park-timeout-abort!
   %fbc-park-timeout-on-sched!
   %fbc-park-timeout-cont!
   %fbc-wake-selects!
+  %fbc-read-one-locked!
+  %fbc-recv-notimeout!
+  %fbc-recv-timed!
+  %fbc-recv-os-thread!
   %fbc-drain-batch-locked!
+  %fbc-drain-batch-one-locked!
+  %fbc-recv-batch-notimeout!
+  %fbc-recv-batch-timed!
+  %fbc-recv-batch-os-thread!
   %make-fiber-broadcast-receiver
   %fbcrx-bc
   %fbcrx-next

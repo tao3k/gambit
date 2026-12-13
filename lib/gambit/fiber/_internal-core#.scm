@@ -445,14 +445,24 @@
   %SEL-EMPTY
   %SEL-CH-TYPE-PROTO
   %select-poll-ch4-c!
+  %select-poll-ch4-entry-c!
+  %select-ch4-finish-wake!
   %select-poll-ch4!
+  %select-poll-ch4-entry!
   %select-take-val!
   %ch-reg-recv!
   %ch-recv-ready-or-closed?
   %select-ch4-park-and-pop-c!
   %select-ch4-unreg-c!
   %select-ch4-fast-park-cont!
+  %select-ch4-fresh-fentry
+  %select-ch4-unreg-locked!
+  %select-ch4-reg-locked!
+  %select-ch4-abort-locked!
+  %select-ch4-park-on-sched!
   %select-ch4-park-cont!
+  %select-ch4-locked-park!
+  %select-wait-ch4-loop!
   %select-wait-ch4!
   %select-rr-cursor
   %select-fast-start
