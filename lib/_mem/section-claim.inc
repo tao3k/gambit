@@ -222,4 +222,38 @@ static inline ___msection *mature_radix_lookup_ro
   return 0;
 }
 
+/* Single-source Bloom-gated read-only mature radix probe for young-heavy cold
+ * filters (SATB, scan mature-miss act 1 & 2, and mark source-miss): rejects
+ * cross-core young nursery addresses in one L1 load before 3-level radix
+ * traversal while keeping mature-hit-dominant callers (`wb_find_mature_section`,
+ * `major_find_mature_section_ro`, `census_array`) zero-overhead. */
+static inline ___msection *mature_radix_lookup_bloom_ro
+   (___virtual_machine_state vm,
+    ___UWORD addr)
+{
+  if (vm->mem.nb_msections_mature_ <= 0)
+    return 0;
+  if (addr - vm->mem.mature_addr_lo_ >= vm->mem.mature_addr_span_)
+    return 0;
+  {
+    int has_tbl = (vm->mem.mature_sections_ != 0 &&
+                   vm->mem.mature_sections_cap_ > 0) ? 1 : 0;
+    uint64_t bword = UINT64_C(0);
+    uint64_t bmask = UINT64_C(0);
+    if (__builtin_expect(has_tbl != 0, 1))
+      {
+        const uint64_t *mbloom = ___CAST(
+          const uint64_t*,
+          vm->mem.mature_sections_ + vm->mem.mature_sections_cap_);
+        uint64_t mbh = ___conc_mature_bloom_hash(
+          ___conc_mature_bloom_block(___CAST(uint64_t, addr)));
+        bword = mbloom[___conc_mature_bloom_word_idx(mbh)];
+        bmask = ___conc_mature_bloom_mask(mbh);
+      }
+    if (!___conc_mature_radix_bloom_gate(has_tbl, bword, bmask))
+      return 0;
+  }
+  return mature_radix_lookup_ro(vm, addr);
+}
+
 #endif

@@ -929,7 +929,7 @@ static gc_mark_source_miss_res gc_mark_resolve_source_miss_cold
   res.sbase = 0;
   if (is_minor && m_span != 0 && addr - m_lo < m_span)
     {
-      ___msection *msec = mature_radix_lookup_ro(work->vm, addr);
+      ___msection *msec = mature_radix_lookup_bloom_ro(work->vm, addr);
       if (msec != 0 && !msec->gc_evacuating)
         {
           if (___EXPECT_FALSE(major_marking && !traverse_weak_refs) &&

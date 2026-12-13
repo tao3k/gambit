@@ -973,27 +973,14 @@ static ___SATB_COLD_NOINLINE void gc_satb_filter_and_record_cold
   ___UWORD ep = vm->mem.major_epoch_;
   ___SCMOBJ *seen = sbuf + ___GC_SATB_BUF_CAP;
   ___msection *sec = 0;
+  ___WORD *sbase = 0;
   int mov_log = 0;
   int still_log = 0;
+  int needs_log;
+  unsigned int seen_act;
   if (vm->mem.nb_msections_mature_ > 0 &&
       hdr_a - vm->mem.mature_addr_lo_ < vm->mem.mature_addr_span_)
-    {
-      int m_may = 1;
-      if (___EXPECT_TRUE(vm->mem.mature_sections_ != 0 &&
-                         vm->mem.mature_sections_cap_ > 0))
-        {
-          const uint64_t *mbloom = ___CAST(
-            const uint64_t*,
-            vm->mem.mature_sections_ + vm->mem.mature_sections_cap_);
-          uint64_t mbh = ___conc_mature_bloom_hash(
-            ___conc_mature_bloom_block(___CAST(uint64_t, hdr_a)));
-          m_may = ___conc_mature_bloom_may_contain(
-            mbloom[___conc_mature_bloom_word_idx(mbh)],
-            ___conc_mature_bloom_mask(mbh));
-        }
-      if (m_may)
-        sec = major_find_mature_section_ro(vm, hdr_a);
-    }
+    sec = mature_radix_lookup_bloom_ro(vm, hdr_a);
   if (sec != 0)
     {
       ___UWORD sec_lo = ___CAST(___UWORD, sec->base + sec->active_offset);
@@ -1022,7 +1009,7 @@ static ___SATB_COLD_NOINLINE void gc_satb_filter_and_record_cold
     }
   else if (vm->mem.major_still_bases_count_ > 0)
     {
-      ___WORD *sbase = major_find_mature_still_base_ro(vm, body - ___STILL_BODY);
+      sbase = major_find_mature_still_base_ro(vm, body - ___STILL_BODY);
       if (sbase != 0)
         {
 #ifndef ___USE_HANDLES
@@ -1038,9 +1025,23 @@ static ___SATB_COLD_NOINLINE void gc_satb_filter_and_record_cold
 #endif
         }
     }
-  if (!___conc_satb_exact_filter_decision((sec != 0) ? 1 : 0, mov_log, still_log))
+  needs_log = ___conc_satb_exact_filter_decision((sec != 0) ? 1 : 0, mov_log, still_log);
+  seen_act = ___conc_satb_seen_cache_action(
+    needs_log,
+    (___ps->mem.satb_seen_epoch_ == ep) ? 1 : 0);
+  if (seen_act == 0u)
+    {
+      /* Memoize settled mature negatives (already-black, static-gen, or
+       * allocate-black promotions) in-place without letting one-shot
+       * cross-core young messages evict mature entries from seen[]. */
+      if ((sec != 0 || sbase != 0) &&
+          ___conc_satb_negative_memo_admissible(1, mov_log, still_log))
+        seen[sidx] = old_val;
+      return;
+    }
+  if (seen_act == 1u)
     return;
-  if (___EXPECT_FALSE(___ps->mem.satb_seen_epoch_ != ep))
+  if (seen_act == 2u)
     {
       gc_satb_reset_seen_and_record_cold(___ps, vm, old_val, seen, sidx, ep);
       return;

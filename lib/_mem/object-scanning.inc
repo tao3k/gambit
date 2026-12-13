@@ -616,7 +616,7 @@ ___HIDDEN int scan_major_mature_is_black_cold
    (___virtual_machine_state vm,
     ___UWORD hdr_addr)
 {
-  ___msection *msec = mature_radix_lookup_ro(vm, hdr_addr);
+  ___msection *msec = mature_radix_lookup_bloom_ro(vm, hdr_addr);
   if (msec != 0 && !msec->gc_evacuating)
     {
       ___UWORD mbase = ___CAST(___UWORD, msec->base + msec->active_offset);
@@ -730,37 +730,23 @@ ___HIDDEN scan_mature_miss_res scan_resolve_mature_miss_cold
   scan_mature_miss_res res;
   res.mbase = 0;
   res.skip = 0;
+  {
+    const ___SIZE_TS half_bytes = (___MSECTION_SIZE >> 1) * ___WS;
+    const ___SIZE_TS ep = work->round_epoch_;
+    const ___UWORD young_lo =
+      (work->census_section_ && work->census_epoch_ == ep)
+        ? ___CAST(___UWORD, work->census_base_ + work->census_offset_)
+        : 0;
+    if (___conc_scan_mature_miss_young_bypass(
+          act,
+          ___CAST(uint64_t, hdr_addr),
+          ___CAST(uint64_t, young_lo),
+          ___CAST(uint64_t, half_bytes)))
+      return res;
+  }
   if (act == 1u)
     {
-      const ___SIZE_TS half_bytes = (___MSECTION_SIZE >> 1) * ___WS;
-      const ___SIZE_TS ep = work->round_epoch_;
-      const ___UWORD young_lo =
-        (work->census_section_ && work->census_epoch_ == ep)
-          ? ___CAST(___UWORD, work->census_base_ + work->census_offset_)
-          : 0;
-      if (___conc_scan_mature_miss_action_with_young(
-            1,
-            ___CAST(uint64_t, hdr_addr),
-            ___CAST(uint64_t, young_lo),
-            ___CAST(uint64_t, half_bytes),
-            ___CAST(uint64_t, work->round_m_lo_),
-            ___CAST(uint64_t, work->round_fast_m_span_),
-            0, 0) == 0u)
-        return res;
-      if (___EXPECT_TRUE(vm->mem.mature_sections_ != 0 &&
-                         vm->mem.mature_sections_cap_ > 0))
-        {
-          const uint64_t *mbloom = ___CAST(
-            const uint64_t*,
-            vm->mem.mature_sections_ + vm->mem.mature_sections_cap_);
-          uint64_t mbh = ___conc_mature_bloom_hash(
-            ___conc_mature_bloom_block(___CAST(uint64_t, hdr_addr)));
-          if (!___conc_mature_bloom_may_contain(
-                mbloom[___conc_mature_bloom_word_idx(mbh)],
-                ___conc_mature_bloom_mask(mbh)))
-            return res;
-        }
-      ___msection *msec = mature_radix_lookup_ro(vm, hdr_addr);
+      ___msection *msec = mature_radix_lookup_bloom_ro(vm, hdr_addr);
       if (msec != 0 && !msec->gc_evacuating)
         {
           ___UWORD mb = ___CAST(___UWORD, msec->base + msec->active_offset);
@@ -787,12 +773,24 @@ ___HIDDEN scan_mature_miss_res scan_resolve_mature_miss_cold
     {
       if (traverse_weak_refs)
         {
-          ___msection *msec = mature_radix_lookup_ro(vm, hdr_addr);
-          if (msec != 0 && !msec->gc_evacuating)
+          ___msection *msec = mature_radix_lookup_bloom_ro(vm, hdr_addr);
+          if (___conc_scan_act2_skip_decision(
+                1,
+                (msec != 0) ? 1 : 0,
+                (msec != 0 && msec->gc_evacuating) ? 1 : 0,
+                0))
             res.skip = 1;
         }
-      else if (scan_major_mature_is_black_cold(vm, hdr_addr) > 0)
-        res.skip = 1;
+      else
+        {
+          int blk_res = scan_major_mature_is_black_cold(vm, hdr_addr);
+          if (___conc_scan_act2_skip_decision(
+                0,
+                (blk_res != 0) ? 1 : 0,
+                0,
+                (blk_res > 0) ? 1 : 0))
+            res.skip = 1;
+        }
     }
   return res;
 }

@@ -229,10 +229,11 @@ static ___CONC_NOINLINE ___SCMOBJ ws_steal_retry_slow
   return out;
 }
 
-/* Outlined cold SATB snapshot-range filter shared by all inline concurrent
- * pop/dequeue hosts so hot loops add zero inline address-range instructions
- * when SATB is inactive, while skipping 160B Scheme shade hosts for young
- * and cross-core young objects during concurrent major GC. */
+/* Outlined cold staged SATB pre-filter shared by all inline concurrent
+ * pop/dequeue hosts: rejects local nursery, cached young, epoch-valid
+ * per-processor seen-table hits, and dual address-only mature/still Bloom
+ * misses sequentially in minimal registers before jumping to Scheme shade
+ * hosts, keeping hot loops zero-spill when SATB is inactive. */
 static ___CONC_NOINLINE ___CONC_COLD int conc_satb_snapshot_needed_cold
    (___processor_state ___ps,
     ___SCMOBJ val)
@@ -243,7 +244,7 @@ static ___CONC_NOINLINE ___CONC_COLD int conc_satb_snapshot_needed_cold
     ___UWORD ___body_a = ___CAST(___UWORD, ___body);
     ___UWORD ___hdr_a = ___CAST(___UWORD, ___body - 1);
     ___UWORD ___still_a = ___CAST(___UWORD, ___body - ___CONC_STILL_BODY);
-    return ___conc_satb_conc_fast_needed(
+    int ___snap = ___conc_satb_conc_fast_needed(
       1, 1,
       ___CAST(uint64_t, ___hdr_a),
       ___CAST(uint64_t, ___body_a),
@@ -258,6 +259,23 @@ static ___CONC_NOINLINE ___CONC_COLD int conc_satb_snapshot_needed_cold
       ___CAST(uint64_t, ___vm->mem.major_still_bases_count_),
       ___CAST(uint64_t, ___vm->mem.major_still_lo_),
       ___CAST(uint64_t, ___vm->mem.major_still_span_));
+    if (!___snap)
+      return 0;
+    {
+      ___SCMOBJ *___sbuf = ___ps->mem.satb_buf_;
+      if (___EXPECT_TRUE(___sbuf != 0)) {
+        unsigned int ___sidx = ___conc_satb_seen_idx(
+          ___CAST(uint64_t, ___body_a), ___GC_SATB_SEEN_CAP - 1u);
+        int ___shit = ___conc_satb_seen_hit(
+          1,
+          ___CAST(uint64_t, ___ps->mem.satb_seen_epoch_),
+          ___CAST(uint64_t, ___vm->mem.major_epoch_),
+          ___CAST(uint64_t, ___CAST(___UWORD, ___sbuf[___GC_SATB_BUF_CAP + ___sidx])),
+          ___CAST(uint64_t, ___CAST(___UWORD, val)));
+        return ___conc_satb_conc_stage_filter(0, 0, ___shit, 1, 1, 0, 0);
+      }
+    }
+    return 1;
   }
   return 1;
 }

@@ -1860,4 +1860,102 @@ ___CONC_ALWAYS_INLINE unsigned int ___conc_gc_card_in_card_off(
   return (unsigned int)(coff & card_words_mask);
 }
 
+/* Single-source mature-radix Bloom gate: returns 0 (skip 3-level radix
+ * traversal) iff the STW-frozen mature-block Bloom table is present and the
+ * address's 256 KiB block misses its two Bloom bits; returns 1 conservatively
+ * whenever the table is absent or the Bloom filter reports a possible hit. */
+___CONC_ALWAYS_INLINE int ___conc_mature_radix_bloom_gate(
+    int has_table,
+    uint64_t bloom_word,
+    uint64_t mask)
+{
+  if (has_table == 0)
+    return 1;
+  return ___conc_mature_bloom_may_contain(bloom_word, mask);
+}
+
+/* Unified young-source MRU bypass for complete-chunk mature-miss resolution:
+ * both act == 1 (pure minor mature-skip) and act == 2 (minor GC while
+ * concurrent major marking is active) can skip radix/black probes whenever
+ * `hdr_addr` lies inside the worker's verified evacuating source half
+ * `[young_lo, young_lo + half_bytes)`, which is strictly disjoint from all
+ * non-evacuating mature sections. */
+___CONC_ALWAYS_INLINE int ___conc_scan_mature_miss_young_bypass(
+    unsigned int act,
+    uint64_t hdr_addr,
+    uint64_t young_lo,
+    uint64_t half_bytes)
+{
+  if ((act != 1u && act != 2u) || young_lo == UINT64_C(0))
+    return 0;
+  return ((hdr_addr - young_lo) < half_bytes) ? 1 : 0;
+}
+
+/* Complete-chunk concurrent-major mature-skip decision (act == 2): returns 1
+ * iff the resolved section is non-evacuating mature and either weak-ref
+ * traversal is active (skipping all non-evacuating mature targets) or the
+ * object is already marked black in the current major epoch. */
+___CONC_ALWAYS_INLINE int ___conc_scan_act2_skip_decision(
+    int traverse_weak,
+    int sec_found,
+    int sec_evacuating,
+    int already_black)
+{
+  if (sec_found == 0 || sec_evacuating != 0)
+    return 0;
+  return (traverse_weak != 0 || already_black != 0) ? 1 : 0;
+}
+
+/* Exact 4-way per-processor SATB seen-table transition:
+ *   0 = negative memoize in-place (needs_log == 0, epoch_match != 0)
+ *   1 = negative reset seen-table + memoize (needs_log == 0, epoch_match == 0)
+ *   2 = positive reset seen-table + log (needs_log != 0, epoch_match == 0)
+ *   3 = positive log + memoize in-place (needs_log != 0, epoch_match != 0)
+ * Memoizing settled negative filter results (already-black mature, static-gen,
+ * post-snapshot allocate-black, or cross-core young) is sound across the full
+ * major epoch because STW GCs reset `satb_seen_epoch_ = 0` on every processor,
+ * mark bits are strictly monotonic (0 -> 1), and peer local nursery GCs only
+ * allocate post-snapshot allocate-black objects. */
+___CONC_ALWAYS_INLINE unsigned int ___conc_satb_seen_cache_action(
+    int needs_log,
+    int epoch_match)
+{
+  if (needs_log == 0)
+    return (epoch_match != 0) ? 0u : 1u;
+  return (epoch_match != 0) ? 3u : 2u;
+}
+
+/* Monotonicity predicate for negative SATB seen-table memoization across
+ * concurrent peer local nursery collections: memoization is admissible iff the
+ * processor shares the current STW major epoch and the address is neither an
+ * unmarked pre-snapshot mature movable object nor an unmarked pre-snapshot
+ * mature still object. */
+___CONC_ALWAYS_INLINE int ___conc_satb_negative_memo_admissible(
+    int stw_epoch_match,
+    int unmarked_mature_movable,
+    int unmarked_mature_still)
+{
+  return (stw_epoch_match != 0 &&
+          unmarked_mature_movable == 0 &&
+          unmarked_mature_still == 0) ? 1 : 0;
+}
+
+/* Sequential staged SATB pre-filter for lock-free concurrent structures:
+ * rejects local young nursery, cached young, and epoch-valid seen-table hits
+ * before evaluating the dual address-only mature/still Bloom conjunction. */
+___CONC_ALWAYS_INLINE int ___conc_satb_conc_stage_filter(
+    int local_young,
+    int wb_young,
+    int seen_hit,
+    int mature_box,
+    int mature_bloom_ok,
+    int still_box,
+    int still_bloom_ok)
+{
+  if (local_young != 0 || wb_young != 0 || seen_hit != 0)
+    return 0;
+  return ___conc_satb_dual_bloom_needed(
+      mature_box, mature_bloom_ok, still_box, still_bloom_ok);
+}
+
 #endif /* ___CONC_GC_MEM_H */

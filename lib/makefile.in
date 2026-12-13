@@ -264,6 +264,8 @@ NUM_SOURCES = _num/c-decls.scm \
   _num/arithmetic/subtraction-mul-and-abs/div2-and-nary-div.scm \
   _num/arithmetic/division-and-r4rs-ops.scm \
   _num/gcd-round.scm \
+  _num/gcd-round/gcd2-core.scm \
+  _num/gcd-round/lcm-and-rounding.scm \
   _num/trig-hyperbolic.scm \
   _num/trig-hyperbolic/complex-elementary.scm \
   _num/trig-hyperbolic/exp-log-and-trig.scm \
@@ -619,6 +621,9 @@ THREAD_SOURCES = _thread/smp-exceptions.scm \
   _thread/smp-thread-lifecycle/init-and-interrupts.scm \
   _thread/smp-thread-lifecycle/signals-and-abandon.scm \
   _thread/smp-thread-ops.scm \
+  _thread/smp-thread-ops/join-and-yield-steal.scm \
+  _thread/smp-thread-ops/yield-sleep-and-state.scm \
+  _thread/smp-thread-ops/priority-and-update.scm \
   _thread/smp-scheduler.scm \
   _thread/smp-scheduler/queues-and-timeouts.scm \
   _thread/smp-scheduler/dispatch-and-retry.scm \
@@ -639,9 +644,15 @@ THREAD_SOURCES = _thread/smp-exceptions.scm \
   _thread/smp-tcp-service.scm \
   _thread/nonsmp-core.scm \
   _thread/nonsmp-threads.scm \
+  _thread/nonsmp-threads/priority-and-queues.scm \
+  _thread/nonsmp-threads/scheduler-and-interrupts.scm \
+  _thread/nonsmp-threads/lifecycle-and-startup.scm \
   _thread/nonsmp-sync.scm \
   _thread/nonsmp-user-api.scm \
-  _thread/nonsmp-exceptions-tcp.scm
+  _thread/nonsmp-exceptions-tcp.scm \
+  _thread/nonsmp-exceptions-tcp/exceptions-and-values.scm \
+  _thread/nonsmp-exceptions-tcp/continuations-and-apply.scm \
+  _thread/nonsmp-exceptions-tcp/tcp-service-and-startup.scm
 THREAD_HEADERS_SCM = _thread/hdr-smp-queues.scm \
   _thread/hdr-smp-queues/exceptions-and-type-checks.scm \
   _thread/hdr-smp-queues/rbtree-macro.scm \
@@ -653,8 +664,13 @@ THREAD_HEADERS_SCM = _thread/hdr-smp-queues.scm \
   _thread/hdr-smp-objects/mutex-condvar-and-tgroup.scm \
   _thread/hdr-smp-vm-states.scm \
   _thread/hdr-nonsmp-queues.scm \
+  _thread/hdr-nonsmp-queues/exceptions-and-checks.scm \
+  _thread/hdr-nonsmp-queues/rbtree-and-deq-macros.scm \
   _thread/hdr-nonsmp-env-time.scm \
   _thread/hdr-nonsmp-objects.scm \
+  _thread/hdr-nonsmp-objects/thread-type-and-accessors.scm \
+  _thread/hdr-nonsmp-objects/thread-ops-and-mailbox.scm \
+  _thread/hdr-nonsmp-objects/mutex-condvar-and-tgroup.scm \
   _thread/hdr-nonsmp-vm-states.scm
 MODULES_C = _kernel.c _system.c _num.c _std.c \
 _eval.c _module.c _io.c _nonstd.c _thread.c _repl.c
@@ -856,7 +872,7 @@ _system.c: $(SYSTEM_SOURCES) gambit/char/char-set\#.scm
 _system@obj@: _system.c
 	$(WITNESS_OBJECT) @BUILD_OBJ@ -D___LIBRARY
 
-_num.c: $(NUM_SOURCES) gambit/random/random.scm gambit/random/random\#.scm
+_num.c: $(NUM_SOURCES) gambit/random/random.scm gambit/random/random\#.scm gambit/random/parts/mrg32k3a-core.scm gambit/random/parts/random-source-api.scm
 
 _num@obj@: _num.c mem.h _conc/prologue.h _conc/std_num.h
 	$(WITNESS_OBJECT) @BUILD_OBJ@ -D___LIBRARY
