@@ -239,9 +239,9 @@ static inline ___WORD fiber_io_dispatch_batch_inline(___processor_state ___ps,
   int ___ecore_poller = (___wid >= ___eff_pc && ___eff_pc > 0);
   int ___spread_p = ___is_bulk;
   int ___c0_no_idle = ((___pm_all & ___c0_mask) == 0ULL);
-  int ___c0_spill = (!___is_bulk && ___c0_no_idle && ___pp != NULL &&
-                     fiber_parker_io_armed_count(___pp) >= FIBER_IO_HIGH_FANOUT_FDS);
-  int ___target_p = (___is_bulk || ___c0_spill || ___nev >= 16 || (___c0_no_idle && ___nev >= 4)) ? ___eff_pc : ___half_p;
+  int ___high_fanout = (!___is_bulk && ___pp != NULL &&
+                        fiber_parker_io_armed_count(___pp) >= FIBER_IO_HIGH_FANOUT_FDS);
+  int ___target_p = (___is_bulk || ___high_fanout || ___nev >= 16 || (___c0_no_idle && ___nev >= 4)) ? ___eff_pc : ___half_p;
   int ___poller_route_all = ___ecore_poller || (!___is_bulk && ___target_p == ___half_p && ___wid >= ___half_p && ___eff_pc > ___half_p);
   int ___active_p = ___eff_pc - __builtin_popcountll((___pm_all | ___io_drv) & ___pcore_mask);
   if (___active_p < 1) ___active_p = 1;
@@ -404,9 +404,9 @@ static inline ___WORD fiber_io_dispatch_batch_inline(___processor_state ___ps,
         } else if (___own_ok && (___away_mask & (1ULL << (unsigned int)___own)) == 0ULL &&
                    __atomic_load_n(&___pp->workers[___own].inbox_count, __ATOMIC_RELAXED) < 2) {
           ___tgt = ___own;
-        } else if (___is_bulk || ___ecore_poller) {
+        } else if (___is_bulk || ___high_fanout || ___ecore_poller) {
           int ___rlim = (___ecore_poller && ___target_p < ___eff_pc) ? ___target_p : ___eff_pc;
-          int ___best = -1, ___best_ic = ___ecore_poller ? FIBER_INBOX_SLOTS : 2;
+          int ___best = -1, ___best_ic = ___ecore_poller ? FIBER_INBOX_SLOTS : (___is_bulk ? 2 : 1);
           int ___rstart = (___is_bulk && ___rlim > 0)
             ? (int)(__atomic_fetch_add(&___pp->bulk_rr_cursor, 1u, __ATOMIC_RELAXED) % (uint32_t)___rlim)
             : (___wid + 1 + ___i);
@@ -763,7 +763,7 @@ static int fiber_io_sched_empty_harvest(___processor_state ___ps,
                          (s32vector-ref buf (fx+ i %IO-EVENT-BATCH)))))
              (begin
                (if (fx> w 1)
-                   (%parker-wake-sleepers-n! (%wctx-sched ctx) (if (fx>= w 16) 3 (if (fx>= w 8) 2 1))))
+                   (%parker-wake-sleepers-io! (%wctx-sched ctx) (if (fx>= w 16) 3 (if (fx>= w 8) 2 1)) 0))
                (%sched-switch-next! ctx))))))))
 
 (define (%io-dispatch-batch-fast-c! ior ctx buf nev)
@@ -808,7 +808,7 @@ static int fiber_io_sched_empty_harvest(___processor_state ___ps,
                      (woken (%io-dispatch-batch! ior ctx buf nev))
                      (surplus (if was-busy? woken (fx- woken 1))))
                 (if (fx> surplus 0)
-                    (%parker-wake-sleepers-n! sched 1))))))))
+                    (%parker-wake-sleepers-io! sched (if (fx>= surplus 8) 3 (if (fx>= surplus 4) 2 1)) 0))))))))
 
 ;; Leaf C-inline driver wakeup dispatch, surplus/uncovered sleeper wake, and
 ;; zero-hop direct oneshot jump (reads directly from worker_evs when from-wev?

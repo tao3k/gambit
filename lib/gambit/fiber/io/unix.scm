@@ -85,6 +85,8 @@
                #!eof
                (error "fiber-unix-accept!: accept failed" (fx- -2 cfd))))))))
 
+(define %UNIX-EAGAIN-TAG (list 'unix-eagain))
+
 (define (fiber-unix-accept! listener #!optional (timeout-secs #f) (timeout-val #f))
   (if (not (fiber-unix-listener? listener))
       (error "fiber-unix-accept!: expected fiber-unix-listener" listener))
@@ -94,7 +96,7 @@
         (sched (%funixl-sched listener))
         (fd (%funixl-fd listener))
         (closed (%funixl-closed listener))
-        (empty-tag (list 'unix-eagain)))
+        (empty-tag %UNIX-EAGAIN-TAG))
     (let lp ()
       (let* ((seen-gen (%io-peek-gen-acq sched fd #f))
              (r (%funix-try-accept! listener empty-tag)))

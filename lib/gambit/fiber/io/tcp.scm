@@ -79,6 +79,8 @@
                #!eof
                (error "fiber-tcp-accept!: accept failed" (fx- -2 cfd))))))))
 
+(define %TCP-EAGAIN-TAG (list 'tcp-eagain))
+
 (define (fiber-tcp-accept! listener #!optional (timeout-secs #f) (timeout-val #f))
   (if (not (fiber-tcp-listener? listener))
       (error "fiber-tcp-accept!: expected fiber-tcp-listener" listener))
@@ -88,7 +90,7 @@
         (sched (%ftcpl-sched listener))
         (fd (%ftcpl-fd listener))
         (closed (%ftcpl-closed listener))
-        (empty-tag (list 'tcp-eagain)))
+        (empty-tag %TCP-EAGAIN-TAG))
     (let lp ()
       (let* ((seen-gen (%io-peek-gen-acq sched fd #f))
              (r (%ftcp-try-accept! listener empty-tag)))
