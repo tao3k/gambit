@@ -2471,6 +2471,26 @@ static inline void scan_mature_still_card_strip
   word = ___CAST(___UWORD, ___WORD_LOAD_ACQUIRE(&scards[wi])) & mask;
   if (word == 0)
     return;
+  /* Full-mask contiguous fast path: when every card in this strip is dirty,
+   * hand the exact clamped `[slo, shi)` range directly to `mark_array()`. */
+  {
+    uint64_t full_slo = ___CAST(uint64_t, card_lo) << ___GC_CARD_SHIFT_WORDS;
+    if (___conc_still_strip_full_mask_valid(
+          ___CAST(uint64_t, word),
+          ___CAST(uint64_t, mask),
+          full_slo,
+          ___CAST(uint64_t, cur_words)))
+      {
+        uint64_t full_shi = ___conc_still_strip_full_end(
+          ___CAST(uint64_t, card_hi),
+          ___GC_CARD_SHIFT_WORDS,
+          ___CAST(uint64_t, cur_words));
+        mark_array(work,
+                   body + ___CAST(___SIZE_TS, full_slo),
+                   ___CAST(___SIZE_TS, full_shi - full_slo));
+        return;
+      }
+  }
   /* Coalesce consecutive dirty card bits in this strip into contiguous
    * >=64-word runs and hand each run directly to mark_array() so large dirty
    * mature still vectors scan linearly with 4-ahead prefetch and zero

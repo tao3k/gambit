@@ -4950,4 +4950,108 @@ ___CONC_ALWAYS_INLINE int ___conc_intr_spin_continue(
   return (step < budget && req_returned == 0 && sync_or_other_intr == UINT64_C(0)) ? 1 : 0;
 }
 
+/* =========================================================================
+ * Section 44: Procedure-Host Eligibility, Direct-Threshold LFQ Lag Spin,
+ * Full-Mask Still Card Strip Shortcut, and Positive-Rest Grant / Non-Null
+ * Mapped Heap Window Fast Check.
+ * ========================================================================= */
+
+/* Certifies that a C-declared module satisfies whole-procedure host layout:
+ * all raw c-declare forms carry `procedure-host`, zero c-initialize blocks,
+ * only file-scope tag/object macros, and zero inline c-procs. */
+___CONC_ALWAYS_INLINE int ___conc_srfi230_proc_host_eligible(
+    int raw_decl_all_certified,
+    int c_inits_empty,
+    int c_objs_all_tag_or_obj,
+    int c_procs_empty)
+{
+  return (raw_decl_all_certified != 0 &&
+          c_inits_empty != 0 &&
+          c_objs_all_tag_or_obj != 0 &&
+          c_procs_empty != 0) ? 1 : 0;
+}
+
+/* Direct preemption-aware relax predicate for LFQ producer-lag polling:
+ * algebraically identical to passing
+ * `___conc_lfq_lag_spin_relax_period(___conc_lfq_lag_spin_limit_tiered(ythr))`
+ * into `___conc_lfq_lag_relax_due`, without the redundant multiply by 4. */
+___CONC_ALWAYS_INLINE int ___conc_lfq_lag_relax_due_direct(
+    unsigned int wspins,
+    unsigned int yield_thr)
+{
+  return (yield_thr > 64u && wspins >= 12u) ? 1 : 0;
+}
+
+/* Bounded loop continuation predicate for LFQ producer-lag polling:
+ * continues strictly while slot holds `empty_sent` and `wspins < lag_lim`. */
+___CONC_ALWAYS_INLINE int ___conc_lfq_lag_spin_leaf_continue(
+    unsigned int wspins,
+    unsigned int lag_lim,
+    uint64_t val_raw,
+    uint64_t empty_sent)
+{
+  return (val_raw == empty_sent && wspins < lag_lim) ? 1 : 0;
+}
+
+/* Returns 1 iff every card in a mature still-object card strip is dirty
+ * (`mask != 0 && word == mask`) and the strip start `slo` lies within `cur_words`,
+ * allowing a single contiguous `mark_array` call without per-bit `ctz` peeling. */
+___CONC_ALWAYS_INLINE int ___conc_still_strip_full_mask_valid(
+    uint64_t word,
+    uint64_t mask,
+    uint64_t slo,
+    uint64_t cur_words)
+{
+  return (mask != UINT64_C(0) && word == mask && slo < cur_words) ? 1 : 0;
+}
+
+/* Overflow-safe clamped end word index `min(card_hi << card_shift_words, cur_words)`
+ * for the contiguous full-mask mature still-object card strip fast path. */
+___CONC_ALWAYS_INLINE uint64_t ___conc_still_strip_full_end(
+    uint64_t card_hi,
+    unsigned int card_shift_words,
+    uint64_t cur_words)
+{
+  if (card_shift_words >= 64u)
+    return cur_words;
+  if (card_hi > (UINT64_MAX >> card_shift_words))
+    return cur_words;
+  {
+    uint64_t shi = card_hi << card_shift_words;
+    return (shi < cur_words) ? shi : cur_words;
+  }
+}
+
+/* Positive-domain rest-list grant bytes `(3 * i + np + vec_body) << word_shift`
+ * for tail3-eligible calls (`i >= 3`, `np >= 1`, `(i | np) <= 1023`), eliminating
+ * the redundant non-negative sign clamp on `i` while remaining identical to
+ * `___conc_rest_grant_words(i, np, vec_body) << word_shift`. */
+___CONC_ALWAYS_INLINE uint64_t ___conc_rest_tail3_grant_bytes(
+    int64_t i,
+    int64_t np,
+    int64_t vec_body,
+    unsigned int word_shift)
+{
+  uint64_t iu = (uint64_t)i;
+  uint64_t npu = (uint64_t)np;
+  uint64_t vbu = (uint64_t)vec_body;
+  return ((iu * UINT64_C(3)) + npu + vbu) << word_shift;
+}
+
+/* Non-wrapping mapped heap-window admission check: for any non-null,
+ * non-wrapping heap window `[fast_lo_b, fast_lo_b + fast_bytes]`
+ * (`0 < fast_lo_b`, `fast_lo_b + fast_bytes <= UINT64_MAX`), `hp_u == 0`
+ * wraps `(0 - fast_lo_b) > fast_bytes >= fast_bytes - req_bytes` and is
+ * automatically rejected without a separate `hp_u != 0` branch. */
+___CONC_ALWAYS_INLINE int ___conc_rest_heap_window_nonnull_ok(
+    uint64_t hp_u,
+    uint64_t fast_lo_b,
+    uint64_t fast_bytes,
+    uint64_t req_bytes)
+{
+  if (req_bytes == UINT64_C(0) || req_bytes > fast_bytes)
+    return 0;
+  return ((hp_u - fast_lo_b) <= (fast_bytes - req_bytes)) ? 1 : 0;
+}
+
 #endif /* ___CONC_PRIMITIVES_H */

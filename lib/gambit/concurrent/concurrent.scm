@@ -236,16 +236,18 @@ static ___CONC_NOINLINE ___CONC_COLD ___SCMOBJ lfq_deq_lag_spin_slow
     ___CAST(uint64_t, ___CAST(___UWORD,
       ___WORD_LOAD_RELAXED(&___VMSTATE_FROM_PSTATE(___ps)->mem.yield_os_hint_threshold_))));
   unsigned int lag_lim = ___conc_lfq_lag_spin_limit_tiered(ythr);
-  unsigned int relax_period = ___conc_lfq_lag_spin_relax_period(lag_lim);
   unsigned int wspins = 0u;
-  ___SCMOBJ val;
+  ___SCMOBJ val = ___UNB2;
   unsigned int sst;
-  do {
-    if (___conc_lfq_lag_relax_due(wspins, relax_period)) ___CPU_RELAX();
+  while (___conc_lfq_lag_spin_leaf_continue(
+           wspins, lag_lim,
+           ___CAST(uint64_t, ___CAST(___UWORD, val)),
+           ___CAST(uint64_t, ___CAST(___UWORD, ___UNB2)))) {
+    if (___conc_lfq_lag_relax_due_direct(wspins, ythr)) ___CPU_RELAX();
     val = ___CAST(___SCMOBJ,
       ___atomic_word_load(___CAST(___VOLATILE ___WORD*, slot_ptr), 0));
     wspins++;
-  } while (val == ___UNB2 && wspins < lag_lim);
+  }
   sst = ___conc_lfq_slot_state(
     ___CAST(uint64_t, ___CAST(___UWORD, val)),
     ___CAST(uint64_t, ___CAST(___UWORD, ___UNB2)),

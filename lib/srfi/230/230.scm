@@ -40,7 +40,8 @@
 (macro-if-c-compiled
  (c-declare
   "#include <stdint.h>
-#include \"../../conc_primitives.h\"")
+#include \"../../conc_primitives.h\""
+  procedure-host)
  (begin))
 
 ;;;============================================================================

@@ -353,17 +353,17 @@ static void ___REST_FAST_NO_VEC ___H_fast_handler_get_rest(___processor_state __
         ___rest_hooks_gate_closed() && fp_cur != 0, 1))
     {
       ___WORD i = na - np + 1;
-      ___UWORD words = ___CAST(___UWORD,
-                         ___conc_rest_grant_words(
-                           ___CAST(int64_t, i),
-                           ___CAST(int64_t, np),
-                           ___CAST(int64_t, ___VECTOR_BODY)));
+      uint64_t req_bytes = ___conc_rest_tail3_grant_bytes(
+        ___CAST(int64_t, i),
+        ___CAST(int64_t, np),
+        ___CAST(int64_t, ___VECTOR_BODY),
+        ___LWS);
       if (__builtin_expect(
-            ___conc_rest_heap_window_ok(
+            ___conc_rest_heap_window_nonnull_ok(
               ___CAST(uint64_t, ___CAST(___UWORD, hp_cur)),
               ___CAST(uint64_t, ___ps->heap_fast_lo_b),
               ___CAST(uint64_t, ___ps->heap_fast_bytes),
-              ___CAST(uint64_t, words << ___LWS)), 1))
+              req_bytes), 1))
         {
           ___WORD const pair_hd = ___MAKE_HD_WORDS(___PAIR_SIZE, ___sPAIR);
           ___WORD const pw = ___PAIR_SIZE + ___PAIR_BODY;
@@ -879,7 +879,7 @@ static void ___REST_FAST_NO_VEC ___H_fast_handler_get_key_rest(___processor_stat
                                            ___CAST(int64_t, ___VECTOR_BODY)));
               if (__builtin_expect(
                     fp_cur != 0 &&
-                    ___conc_rest_heap_window_ok(
+                    ___conc_rest_heap_window_nonnull_ok(
                       ___CAST(uint64_t, ___CAST(___UWORD, hp_cur)),
                       ___CAST(uint64_t, ___ps->heap_fast_lo_b),
                       ___CAST(uint64_t, ___ps->heap_fast_bytes),
