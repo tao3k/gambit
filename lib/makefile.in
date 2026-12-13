@@ -309,6 +309,10 @@ NUM_SOURCES = _num/c-decls.scm \
   _num/bignum-core/copy-and-normalization/bignum-normalize.scm \
   _num/bignum-mul.scm \
   _num/bignum-fft.scm \
+  _num/bignum-fft/low-and-med-lut.scm \
+  _num/bignum-fft/high-and-rac-lut.scm \
+  _num/bignum-fft/fft-recursive-4.scm \
+  _num/bignum-fft/rac-tables-and-conv.scm \
   _num/bignum-div.scm \
   _num/exact-int-ops.scm \
   _num/exact-int-ops/gcd-lcm-and-expt.scm \
@@ -565,7 +569,11 @@ SYSTEM_SOURCES = _system/types-quasiquote.scm \
   _system/tables/non-c-fallback.scm \
   _system/serial.scm \
   _system/serialize.scm \
-  _system/deserialize.scm
+  _system/serialize/tags-and-namespace.scm \
+  _system/serialize/object-to-u8vector.scm \
+  _system/deserialize.scm \
+  _system/deserialize/u8vector-to-object.scm \
+  _system/deserialize/public-and-subproc-lookup.scm
 NONSTD_SOURCES = _nonstd/exceptions-and-checks.scm \
   _nonstd/syntax-and-errors.scm \
   _nonstd/syntax-and-errors/templates-and-errors.scm \
@@ -573,6 +581,9 @@ NONSTD_SOURCES = _nonstd/exceptions-and-checks.scm \
   _nonstd/syntax-and-errors/cond-expand-build.scm \
   _nonstd/control-and-macros.scm \
   _nonstd/records-and-types.scm \
+  _nonstd/records-and-types/define-type-expand.scm \
+  _nonstd/records-and-types/define-type-parser.scm \
+  _nonstd/records-and-types/define-type-macros.scm \
   _nonstd/runtime-utilities.scm \
   _nonstd/file-and-os-info.scm \
   _nonstd/file-and-os-info/file-info-core.scm \
@@ -632,6 +643,9 @@ THREAD_SOURCES = _thread/smp-exceptions.scm \
   _thread/nonsmp-user-api.scm \
   _thread/nonsmp-exceptions-tcp.scm
 THREAD_HEADERS_SCM = _thread/hdr-smp-queues.scm \
+  _thread/hdr-smp-queues/exceptions-and-type-checks.scm \
+  _thread/hdr-smp-queues/rbtree-macro.scm \
+  _thread/hdr-smp-queues/deq-macro.scm \
   _thread/hdr-smp-env-time.scm \
   _thread/hdr-smp-objects.scm \
   _thread/hdr-smp-objects/rbtree-and-thread-type.scm \

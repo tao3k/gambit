@@ -2201,6 +2201,11 @@ static inline void remset_filter_span_to_cells
   const ___UWORD m_span = bf->m_span;
   const int check_major_black = bf->check_major_black;
   const ___UWORD major_ep = bf->major_epoch;
+  const ___SIZE_TS round_ep = bf->work->round_epoch_;
+  ___UWORD young_lo =
+    (bf->work->census_section_ && bf->work->census_epoch_ == round_ep)
+      ? ___CAST(___UWORD, bf->work->census_base_ + bf->work->census_offset_)
+      : 0;
   ___msection *ms0 = bf->mskip_sec0;
   ___UWORD lo0 = bf->mskip_lo0;
   ___msection *ms1 = bf->mskip_sec1;
@@ -2232,6 +2237,13 @@ static inline void remset_filter_span_to_cells
               ms0 = hit_sec;
               lo0 = hit_lo;
             }
+          else if (___conc_remset_young_skip_radix(
+                     ___CAST(uint64_t, hdr_addr),
+                     ___CAST(uint64_t, young_lo),
+                     ___CAST(uint64_t, half_bytes)))
+            {
+              /* Verified evacuating source half is disjoint from non-evacuating mature sections. */
+            }
           else if (hdr_addr - m_lo < m_span)
             {
               ___msection *msec = mature_radix_lookup_ro(bf->vm, hdr_addr);
@@ -2260,6 +2272,8 @@ static inline void remset_filter_span_to_cells
           bf->mskip_lo1 = lo1;
           remset_batch_flush(bf);
           np = 0;
+          if (bf->work->census_section_ && bf->work->census_epoch_ == round_ep)
+            young_lo = ___CAST(___UWORD, bf->work->census_base_ + bf->work->census_offset_);
         }
     }
   bf->n_pending = np;
@@ -2810,6 +2824,11 @@ ___HIDDEN void rebuild_mature_snapshot(___virtual_machine_state vm)
     {
       vm->mem.mature_addr_lo_ = 0;
       vm->mem.mature_addr_span_ = 0;
+      if (vm->mem.mature_sections_ != 0 && vm->mem.mature_sections_cap_ > 0)
+        memset(
+          ___CAST(void*, vm->mem.mature_sections_ + vm->mem.mature_sections_cap_),
+          0,
+          ___CONC_MATURE_BLOOM_WORDS * sizeof(uint64_t));
       mature_radix_rebuild(vm);
       vm->mem.mature_snapshot_epoch_++;
       return;
@@ -2821,7 +2840,11 @@ ___HIDDEN void rebuild_mature_snapshot(___virtual_machine_state vm)
       ___msection **narr;
       while (cap < nm)
         cap *= 2;
-      narr = ___CAST(___msection**, ___ALLOC_MEM(cap * sizeof(___msection*)));
+      /* Pack a 4096-bit (64 x uint64_t) STW-frozen address-only 256 KiB block
+       * Bloom filter inline immediately past mature_sections_[cap]. */
+      narr = ___CAST(___msection**,
+        ___ALLOC_MEM((cap * sizeof(___msection*)) +
+                     (___CONC_MATURE_BLOOM_WORDS * sizeof(uint64_t))));
       if (narr == 0)
         {
           /* Fallback: disable further minor GCs until space frees */
@@ -2849,6 +2872,28 @@ ___HIDDEN void rebuild_mature_snapshot(___virtual_machine_state vm)
 #endif
 
   vm->mem.nb_msections_mature_ = out;
+  if (vm->mem.mature_sections_ != 0 && vm->mem.mature_sections_cap_ > 0)
+    {
+      uint64_t *mbloom = ___CAST(
+        uint64_t*,
+        vm->mem.mature_sections_ + vm->mem.mature_sections_cap_);
+      const ___UWORD half_bytes = ___CAST(___UWORD, ___MSECTION_SIZE >> 1) * ___WS;
+      memset(mbloom, 0, ___CONC_MATURE_BLOOM_WORDS * sizeof(uint64_t));
+      for (i = 0; i < out; i++)
+        {
+          ___msection *sec = vm->mem.mature_sections_[i];
+          ___UWORD sec_lo = ___CAST(___UWORD, sec->base + sec->active_offset);
+          ___UWORD sec_hi = sec_lo + half_bytes - 1;
+          uint64_t b0 = ___conc_mature_bloom_block(___CAST(uint64_t, sec_lo));
+          uint64_t b1 = ___conc_mature_bloom_block(___CAST(uint64_t, sec_hi));
+          uint64_t b;
+          for (b = b0; b <= b1; b++)
+            {
+              uint64_t bh = ___conc_mature_bloom_hash(b);
+              mbloom[___conc_mature_bloom_word_idx(bh)] |= ___conc_mature_bloom_mask(bh);
+            }
+        }
+    }
   if (out > 0)
     {
       ___UWORD lo = ___CAST(___UWORD, vm->mem.mature_sections_[0]->base);

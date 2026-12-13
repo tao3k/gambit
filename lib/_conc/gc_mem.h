@@ -1730,4 +1730,134 @@ ___CONC_ALWAYS_INLINE int ___conc_still_bloom_may_contain(
   return ((bloom_word & mask) == mask) ? 1 : 0;
 }
 
+/* Address-only 4096-bit (64 x 64-bit word) blocked Bloom filter over 256 KiB
+ * virtual address blocks for the STW-frozen mature msection snapshot table.
+ * Each mature active half [sec_lo, sec_lo + half_bytes - 1] inserts every
+ * covering block index b in [sec_lo >> 18, (sec_lo + half_bytes - 1) >> 18],
+ * guaranteeing zero false negatives for any address width or section size
+ * while rejecting cross-core young nursery addresses in one read-only L1 load
+ * with zero header dereferences. */
+#define ___CONC_MATURE_BLOOM_WORDS 64u
+#define ___CONC_MATURE_BLOOM_SHIFT 18u
+
+___CONC_ALWAYS_INLINE uint64_t ___conc_mature_bloom_block(uint64_t addr)
+{
+  return addr >> ___CONC_MATURE_BLOOM_SHIFT;
+}
+
+___CONC_ALWAYS_INLINE uint64_t ___conc_mature_bloom_hash(uint64_t block)
+{
+  return block * UINT64_C(0x9E3779B97F4A7C15);
+}
+
+___CONC_ALWAYS_INLINE unsigned int ___conc_mature_bloom_word_idx(uint64_t h)
+{
+  return (unsigned int)((h >> 58) & UINT64_C(63));
+}
+
+___CONC_ALWAYS_INLINE uint64_t ___conc_mature_bloom_mask(uint64_t h)
+{
+  unsigned int b1 = (unsigned int)((h >> 52) & UINT64_C(63));
+  unsigned int b2 = (unsigned int)((h >> 46) & UINT64_C(63));
+  return (UINT64_C(1) << b1) | (UINT64_C(1) << b2);
+}
+
+___CONC_ALWAYS_INLINE int ___conc_mature_bloom_may_contain(
+    uint64_t bloom_word,
+    uint64_t mask)
+{
+  return ((bloom_word & mask) == mask) ? 1 : 0;
+}
+
+/* Single-source-of-truth per-processor SATB seen-table slot index and epoch-
+ * gated duplicate check shared between the runtime SATB barrier and lock-free
+ * concurrent structure cold filters. */
+___CONC_ALWAYS_INLINE unsigned int ___conc_satb_seen_idx(
+    uint64_t body_a,
+    unsigned int seen_cap_mask)
+{
+  return (unsigned int)(((body_a >> 4) ^ (body_a >> 13)) & (uint64_t)seen_cap_mask);
+}
+
+___CONC_ALWAYS_INLINE int ___conc_satb_seen_hit(
+    int has_buf,
+    uint64_t seen_ep,
+    uint64_t major_ep,
+    uint64_t seen_val,
+    uint64_t obj_val)
+{
+  return (has_buf != 0 && seen_ep == major_ep && seen_val == obj_val) ? 1 : 0;
+}
+
+/* Dual address-only snapshot Bloom conjunction: an address requires exact STW
+ * table lookup iff either (it lies in the mature bounding box AND hits the
+ * mature-block Bloom filter) or (it lies in the still bounding box AND hits
+ * the mature-still Bloom filter). */
+___CONC_ALWAYS_INLINE int ___conc_satb_dual_bloom_needed(
+    int mature_in_box,
+    int mature_bloom_hit,
+    int still_in_box,
+    int still_bloom_hit)
+{
+  if (mature_in_box != 0 && mature_bloom_hit != 0)
+    return 1;
+  if (still_in_box != 0 && still_bloom_hit != 0)
+    return 1;
+  return 0;
+}
+
+/* Complete-chunk mature-miss dispatch with active evacuating young-source MRU
+ * short-circuit: when fast minor mature-skip is active and `hdr_addr` lies
+ * inside the worker's already-verified evacuating source half `[young_lo,
+ * young_lo + half_bytes)`, it is disjoint from all non-evacuating mature
+ * sections and skips the cold radix probe (returns 0). */
+___CONC_ALWAYS_INLINE unsigned int ___conc_scan_mature_miss_action_with_young(
+    int fast_m_active,
+    uint64_t hdr_addr,
+    uint64_t young_lo,
+    uint64_t half_bytes,
+    uint64_t fast_m_lo,
+    uint64_t fast_m_span,
+    int major_marking,
+    int major_in_span)
+{
+  if (fast_m_active != 0)
+    {
+      if (young_lo != UINT64_C(0) && (hdr_addr - young_lo) < half_bytes)
+        return 0u;
+      return ((hdr_addr - fast_m_lo) < fast_m_span) ? 1u : 0u;
+    }
+  return (major_marking != 0 && major_in_span != 0) ? 2u : 0u;
+}
+
+/* Remembered-set young-source MRU short-circuit: skips mature radix probing
+ * when `hdr_addr` falls inside the worker's verified evacuating source half. */
+___CONC_ALWAYS_INLINE int ___conc_remset_young_skip_radix(
+    uint64_t hdr_addr,
+    uint64_t young_lo,
+    uint64_t half_bytes)
+{
+  return (young_lo != UINT64_C(0) && (hdr_addr - young_lo) < half_bytes) ? 1 : 0;
+}
+
+/* Batched pre-filtered cell marking gate: all callers of `mark_cells_slow`
+ * pre-filter non-evacuating mature pointers whenever fast minor mature-skip
+ * is active, so initial batch entries (`is_tail_step == 0`) bypass redundant
+ * mature-skip probing while unfiltered tail-marked children (`is_tail_step
+ * != 0`) retain the full mature-skip filter. */
+___CONC_ALWAYS_INLINE int ___conc_mark_cells_mature_check_needed(
+    int is_tail_step,
+    int fast_m_active)
+{
+  return (is_tail_step != 0 && fast_m_active != 0) ? 1 : 0;
+}
+
+/* In-card word offset extraction for inline monotonic card-start recording. */
+___CONC_ALWAYS_INLINE unsigned int ___conc_gc_card_in_card_off(
+    uint64_t coff,
+    uint64_t card_words_mask)
+{
+  return (unsigned int)(coff & card_words_mask);
+}
+
 #endif /* ___CONC_GC_MEM_H */

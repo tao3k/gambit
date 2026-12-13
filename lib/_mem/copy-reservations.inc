@@ -873,11 +873,10 @@ static gc_rollover_pair gc_mark_rollover_chunk_cold
   return res;
 }
 
-#if defined(__GNUC__) && !defined(CBMC)
-static __attribute__((noinline, cold)) void gc_record_card_start_cold
-#else
-static void gc_record_card_start_cold
-#endif
+/* Inline monotonic card-start offset update: replaces an 8-instruction
+ * out-of-line `.text.unlikely` call that fired every 512 bytes of copied data
+ * with caller-saved register spills around the call site. */
+static inline void gc_record_card_start_inline
    (___WORD *sec_base,
     ___SIZE_TS coff,
     unsigned int card)
@@ -886,7 +885,8 @@ static void gc_record_card_start_cold
     ___CAST(char*, sec_base + ___MSECTION_SIZE +
                    ___msection_scan_words(___MSECTION_SIZE)) +
     SECTION_CARD_BYTES + SECTION_CLAIM_TAIL_BYTES);
-  unsigned int in_card = ___CAST(unsigned int, coff & (___GC_CARD_WORDS - 1));
+  unsigned int in_card = ___conc_gc_card_in_card_off(
+    ___CAST(uint64_t, coff), ___CAST(uint64_t, ___GC_CARD_WORDS - 1));
   unsigned int cur = ___CAST(unsigned int, cstarts[card]);
   unsigned int nxt = ___conc_gc_card_min_start(cur, in_card);
   if (nxt != cur)
@@ -1300,7 +1300,7 @@ ___HIDDEN void mark_array_slow
                         if (__builtin_expect(card != ___conc_afs_meta_last_card(afs.meta), 0)) \
                           { \
                             afs.meta = ___conc_afs_meta_set_last_card(afs.meta, card); \
-                            gc_record_card_start_cold(afs.sec_base, coff, card); \
+                            gc_record_card_start_inline(afs.sec_base, coff, card); \
                           } \
                         { \
                           ___PTRDIFF_T spos = ___CAST(___PTRDIFF_T, coff) - \

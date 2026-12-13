@@ -972,9 +972,28 @@ static ___SATB_COLD_NOINLINE void gc_satb_filter_and_record_cold
   ___UWORD hdr_a = ___CAST(___UWORD, body - 1);
   ___UWORD ep = vm->mem.major_epoch_;
   ___SCMOBJ *seen = sbuf + ___GC_SATB_BUF_CAP;
-  ___msection *sec = major_find_mature_section_ro(vm, hdr_a);
+  ___msection *sec = 0;
   int mov_log = 0;
   int still_log = 0;
+  if (vm->mem.nb_msections_mature_ > 0 &&
+      hdr_a - vm->mem.mature_addr_lo_ < vm->mem.mature_addr_span_)
+    {
+      int m_may = 1;
+      if (___EXPECT_TRUE(vm->mem.mature_sections_ != 0 &&
+                         vm->mem.mature_sections_cap_ > 0))
+        {
+          const uint64_t *mbloom = ___CAST(
+            const uint64_t*,
+            vm->mem.mature_sections_ + vm->mem.mature_sections_cap_);
+          uint64_t mbh = ___conc_mature_bloom_hash(
+            ___conc_mature_bloom_block(___CAST(uint64_t, hdr_a)));
+          m_may = ___conc_mature_bloom_may_contain(
+            mbloom[___conc_mature_bloom_word_idx(mbh)],
+            ___conc_mature_bloom_mask(mbh));
+        }
+      if (m_may)
+        sec = major_find_mature_section_ro(vm, hdr_a);
+    }
   if (sec != 0)
     {
       ___UWORD sec_lo = ___CAST(___UWORD, sec->base + sec->active_offset);
@@ -1076,9 +1095,14 @@ static inline void gc_satb_barrier_val_leaf
         {
           ___UWORD ep = vm->mem.major_epoch_;
           ___SCMOBJ *seen = sbuf + ___GC_SATB_BUF_CAP;
-          unsigned int sidx =
-            ___CAST(unsigned int, ((body_a >> 4) ^ (body_a >> 13)) & (___GC_SATB_SEEN_CAP - 1u));
-          if (___ps->mem.satb_seen_epoch_ == ep && seen[sidx] == old_val)
+          unsigned int sidx = ___conc_satb_seen_idx(
+            ___CAST(uint64_t, body_a), ___GC_SATB_SEEN_CAP - 1u);
+          if (___conc_satb_seen_hit(
+                1,
+                ___CAST(uint64_t, ___ps->mem.satb_seen_epoch_),
+                ___CAST(uint64_t, ep),
+                ___CAST(uint64_t, ___CAST(___UWORD, seen[sidx])),
+                ___CAST(uint64_t, ___CAST(___UWORD, old_val))))
             return;
           gc_satb_filter_and_record_cold(___ps, vm, old_val, body, sbuf, sidx);
           return;
