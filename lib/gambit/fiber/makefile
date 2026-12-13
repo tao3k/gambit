@@ -14,7 +14,7 @@ MODULES_SCM = fiber.scm fiber.sld atomics.scm deque.scm context.scm waiter.scm \
   combinators.scm pool.scm joinset.scm blocking.scm io/c-driver.scm \
   io/ffi-driver.scm io/ffi-fd.scm io/ffi-net.scm io/ffi-proc.scm \
   io/reactor.scm io/park.scm io/fd.scm io/stream.scm io/tcp.scm io/udp.scm \
-  io/unix.scm io/buf.scm io/net.scm io/process.scm scheduler.scm test/test.scm \
+  io/unix.scm io/buf.scm io/copy.scm io/net.scm io/process.scm scheduler.scm test/test.scm \
   test/core.scm test/channels.scm test/channels-batch.scm \
   test/select-basic.scm test/timers-and-select-sync.scm \
   test/select-advanced.scm test/locks.scm test/locks-oneshot-sem.scm \

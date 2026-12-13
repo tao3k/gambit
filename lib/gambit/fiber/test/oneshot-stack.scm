@@ -2313,3 +2313,311 @@
    workers: p)
   (test-equal conns (atomic-fxbox-ref ok))
   (test-equal 0 (atomic-fxbox-ref bad)))
+
+
+;; 14aj. Zero-start no-timeout UDP leaf park (recv-from!/send-to!/recv!/send!)
+;; with 0-byte datagram preservation (n=0 != EOF), non-zero slice fallback,
+;; timeout fallback, mid-flight GC, and SRFI-226 continuation marks across P-cores.
+(let* ((p (max 2 (##current-vm-processor-count)))
+       (pairs 4)
+       (rounds 32)
+       (ok (make-atomic-fxbox 0))
+       (bad (make-atomic-fxbox 0))
+       (mk (make-continuation-mark-key 'udp-leaf-park-mk)))
+  (run-fibers
+   (lambda ()
+     (with-nursery
+      (lambda (nu)
+        (let lp ((i 0))
+          (if (fx< i pairs)
+              (let* ((srv (fiber-udp-bind "127.0.0.1" 0))
+                     (sport (fiber-udp-socket-port srv))
+                     (cli (fiber-udp-bind "127.0.0.1" 0)))
+                ;; Verify timed recv-from! fallback before traffic
+                (if (not (eq? (fiber-udp-recv-from! srv (make-u8vector 16) 0 16 0.002 'udp-to) 'udp-to))
+                    (atomic-fxbox+/fetch! bad 1))
+                (fiber-spawn
+                 (lambda ()
+                   (with-continuation-mark mk (fx+ 100 i)
+                     (with-finally
+                      (lambda ()
+                        (let ((buf (make-u8vector 64 0)))
+                          (let slp ((r 0))
+                            (if (fx< r rounds)
+                                (call-with-values
+                                 (lambda () (fiber-udp-recv-from! srv buf))
+                                 (lambda (n h pt)
+                                   (if (and (fixnum? n) (fx>= n 0) (string=? h "127.0.0.1"))
+                                       (begin
+                                         (if (and (fx= i 1) (fx= r 16)) (##gc))
+                                         (if (not (fx= (continuation-mark-set-first
+                                                        (current-continuation-marks) mk)
+                                                       (fx+ 100 i)))
+                                             (atomic-fxbox+/fetch! bad 1))
+                                         ;; Echo back including 0-byte datagram
+                                         (fiber-udp-send-to! srv buf h pt 0 n)
+                                         (slp (fx+ r 1)))
+                                       (atomic-fxbox+/fetch! bad 1))))))))
+                      (lambda () (fiber-udp-close! srv)))))
+                 nu)
+                (fiber-spawn
+                 (lambda ()
+                   (with-continuation-mark mk (fx+ 200 i)
+                     (with-finally
+                      (lambda ()
+                        (let ((tx (make-u8vector 48 0))
+                              (rx (make-u8vector 64 0))
+                              (empty (make-u8vector 0)))
+                          (let clp ((r 0) (good #t))
+                            (if (fx< r rounds)
+                                (let* ((is-zero? (fx= (fxmodulo r 8) 3))
+                                       (is-slice? (fx= (fxmodulo r 8) 5)))
+                                  (cond
+                                    (is-zero?
+                                     ;; Valid 0-byte datagram must return n=0, NEVER #!eof
+                                     (fiber-udp-send-to! cli empty "127.0.0.1" sport)
+                                     (call-with-values
+                                      (lambda () (fiber-udp-recv-from! cli rx))
+                                      (lambda (n h pt)
+                                        (clp (fx+ r 1)
+                                             (and good (fixnum? n) (fx= n 0)
+                                                  (not (eof-object? n))
+                                                  (fx= pt sport))))))
+                                    (is-slice?
+                                     ;; Non-zero slice forces slow fallback path
+                                     (u8vector-set! tx 4 (fxand (fx+ i r) 255))
+                                     (fiber-udp-send-to! cli tx "127.0.0.1" sport 4 20)
+                                     (call-with-values
+                                      (lambda () (fiber-udp-recv-from! cli rx 4 60))
+                                      (lambda (n h pt)
+                                        (clp (fx+ r 1)
+                                             (and good (fixnum? n) (fx= n 16)
+                                                  (fx= (u8vector-ref rx 4) (fxand (fx+ i r) 255)))))))
+                                    (else
+                                     (u8vector-set! tx 0 (fxand (fx+ i r) 255))
+                                     (fiber-udp-send-to! cli tx "127.0.0.1" sport)
+                                     (call-with-values
+                                      (lambda () (fiber-udp-recv-from! cli rx))
+                                      (lambda (n h pt)
+                                        (if (not (fx= (continuation-mark-set-first
+                                                       (current-continuation-marks) mk)
+                                                      (fx+ 200 i)))
+                                            (atomic-fxbox+/fetch! bad 1))
+                                        (clp (fx+ r 1)
+                                             (and good (fixnum? n) (fx= n 48)
+                                                  (fx= (u8vector-ref rx 0) (fxand (fx+ i r) 255)))))))))
+                                (if good
+                                    (atomic-fxbox+/fetch! ok 1)
+                                    (atomic-fxbox+/fetch! bad 1))))))
+                      (lambda () (fiber-udp-close! cli)))))
+                 nu)
+                (lp (fx+ i 1))))))))
+   workers: p)
+  (test-equal pairs (atomic-fxbox-ref ok))
+  (test-equal 0 (atomic-fxbox-ref bad)))
+
+;; 14ak. Buffered writer flush backpressure leaf park + partial-write conservation
+;; + mid-flight GC + SRFI-226 continuation marks across P-cores.
+(let* ((p (max 2 (##current-vm-processor-count)))
+       (chunks 256)
+       (chunk-sz 4096)
+       (total-bytes (fx* chunks chunk-sz))
+       (ok (make-atomic-fxbox 0))
+       (bad (make-atomic-fxbox 0))
+       (mk (make-continuation-mark-key 'buf-flush-leaf-mk)))
+  (run-fibers
+   (lambda ()
+     (with-fiber-tcp-listener
+      "127.0.0.1" 0
+      (lambda (ln)
+        (let ((port (fiber-tcp-listener-port ln)))
+          (with-nursery
+           (lambda (nu)
+             ;; Slow-ish reader to force writer socket buffer backpressure + EAGAIN parks
+             (fiber-spawn
+              (lambda ()
+                (with-fiber-tcp-stream
+                 (fiber-tcp-accept! ln)
+                 (lambda (s)
+                   (let ((buf (make-u8vector 2048 0)))
+                     (let rlp ((got 0) (good #t))
+                       (let ((n (fiber-tcp-read! s buf 0 2048)))
+                         (if (fx<= n 0)
+                             (if (and good (fx= got total-bytes))
+                                 (atomic-fxbox+/fetch! ok 1)
+                                 (atomic-fxbox+/fetch! bad 1))
+                             (let check ((k 0) (g good))
+                               (if (fx< k n)
+                                   (let* ((idx (fx+ got k))
+                                          (exp (fxand (fxarithmetic-shift-right idx 12) 255)))
+                                     (check (fx+ k 1) (and g (fx= (u8vector-ref buf k) exp))))
+                                   (begin
+                                     (if (fx= (fxand got 65535) 0) (fiber-yield))
+                                     (rlp (fx+ got n) g)))))))))))
+              nu)
+             ;; Writer using small buffered writer flushed every chunk to hit %fbw-flush-notimeout!
+             (fiber-spawn
+              (lambda ()
+                (with-continuation-mark mk 777
+                  (with-fiber-tcp-stream
+                   (fiber-tcp-connect! "127.0.0.1" port)
+                   (lambda (s)
+                     (let ((bw (make-fiber-buf-writer s 8192)))
+                       (let wlp ((c 0))
+                         (if (fx< c chunks)
+                             (let ((blk (make-u8vector chunk-sz (fxand c 255))))
+                               (if (fx= c 128) (##gc))
+                               (fiber-buf-write! bw blk 0 chunk-sz)
+                               (let ((fl (fiber-buf-flush! bw)))
+                                 (if (not (and (fixnum? fl) (fx= fl chunk-sz)))
+                                     (atomic-fxbox+/fetch! bad 1)))
+                               (if (not (fx= (continuation-mark-set-first
+                                              (current-continuation-marks) mk)
+                                             777))
+                                   (atomic-fxbox+/fetch! bad 1))
+                               (wlp (fx+ c 1)))))
+                       ;; Empty flush returns 0
+                       (if (not (fx= (fiber-buf-flush! bw) 0))
+                           (atomic-fxbox+/fetch! bad 1))
+                       (atomic-fxbox+/fetch! ok 1))))))
+              nu)))))))
+   workers: p)
+  (test-equal 2 (atomic-fxbox-ref ok))
+  (test-equal 0 (atomic-fxbox-ref bad)))
+
+;; 14al. Fused unidirectional and bidirectional copy leaf-park stress with
+;; full-duplex backpressure, asymmetric EOF shutdown, and mid-flight GC.
+(let* ((p (max 2 (##current-vm-processor-count)))
+       (payload-sz 262144)
+       (ok (make-atomic-fxbox 0))
+       (bad (make-atomic-fxbox 0)))
+  (run-fibers
+   (lambda ()
+     ;; Part 1: Unidirectional fiber-io-copy! over two fiber pipes (hits %io-fd-copy-fused!)
+     (call-with-values
+      (lambda () (fiber-pipe-streams))
+      (lambda (r1 w1)
+        (call-with-values
+         (lambda () (fiber-pipe-streams))
+         (lambda (r2 w2)
+           (with-nursery
+            (lambda (pnu)
+              (fiber-spawn
+               (lambda ()
+                 (with-finally
+                  (lambda ()
+                    (let ((tx (make-u8vector 4096 42)))
+                      (let lp ((off 0))
+                        (if (fx< off 65536)
+                            (begin
+                              (fiber-fd-stream-write-all! w1 tx 0 4096)
+                              (lp (fx+ off 4096)))))))
+                  (lambda () (fiber-fd-stream-close! w1))))
+               pnu)
+              (fiber-spawn
+               (lambda ()
+                 (with-finally
+                  (lambda ()
+                    (let ((copied (fiber-io-copy! r1 w2 2048)))
+                      (if (fx= copied 65536)
+                          (atomic-fxbox+/fetch! ok 1)
+                          (atomic-fxbox+/fetch! bad 1))))
+                  (lambda ()
+                    (fiber-fd-stream-close! r1)
+                    (fiber-fd-stream-close! w2))))
+               pnu)
+              (fiber-spawn
+               (lambda ()
+                 (with-finally
+                  (lambda ()
+                    (let ((rx (make-u8vector 2048 0)))
+                      (let lp ((got 0) (good #t))
+                        (let ((n (fiber-fd-stream-read! r2 rx 0 2048)))
+                          (if (fx<= n 0)
+                              (if (and good (fx= got 65536))
+                                  (atomic-fxbox+/fetch! ok 1)
+                                  (atomic-fxbox+/fetch! bad 1))
+                              (lp (fx+ got n) (and good (fx= (u8vector-ref rx 0) 42))))))))
+                  (lambda () (fiber-fd-stream-close! r2))))
+               pnu)))))))
+     ;; Part 2: Full-duplex fiber-io-copy-bidirectional! proxy under backpressure + GC
+     (with-fiber-tcp-listener
+      "127.0.0.1" 0
+      (lambda (ln-front)
+        (with-fiber-tcp-listener
+         "127.0.0.1" 0
+         (lambda (ln-back)
+           (let ((p-front (fiber-tcp-listener-port ln-front))
+                 (p-back (fiber-tcp-listener-port ln-back)))
+             (with-nursery
+              (lambda (nu)
+                (fiber-spawn
+                 (lambda ()
+                   (with-fiber-tcp-stream
+                    (fiber-tcp-accept! ln-back)
+                    (lambda (bs)
+                      (let ((buf (make-u8vector 4096 0)))
+                        (let lp ((tot 0))
+                          (let ((n (fiber-tcp-read! bs buf 0 4096)))
+                            (if (fx<= n 0)
+                                (begin
+                                  (fiber-tcp-shutdown! bs 'write)
+                                  (if (fx= tot payload-sz)
+                                      (atomic-fxbox+/fetch! ok 1)
+                                      (atomic-fxbox+/fetch! bad 1)))
+                                (begin
+                                  (if (fx= tot 131072) (##gc))
+                                  (fiber-tcp-write-all! bs buf 0 n)
+                                  (lp (fx+ tot n))))))))))
+                 nu)
+                (fiber-spawn
+                 (lambda ()
+                   (with-fiber-tcp-stream
+                    (fiber-tcp-accept! ln-front)
+                    (lambda (fs)
+                      (with-fiber-tcp-stream
+                       (fiber-tcp-connect! "127.0.0.1" p-back)
+                       (lambda (bs)
+                         (call-with-values
+                          (lambda () (fiber-io-copy-bidirectional! fs bs 4096))
+                          (lambda (ab ba)
+                            (if (and (fx= ab payload-sz) (fx= ba payload-sz))
+                                (atomic-fxbox+/fetch! ok 1)
+                                (atomic-fxbox+/fetch! bad 1)))))))))
+                 nu)
+                (fiber-spawn
+                 (lambda ()
+                   (with-fiber-tcp-stream
+                    (fiber-tcp-connect! "127.0.0.1" p-front)
+                    (lambda (cs)
+                      (call-with-values
+                       (lambda () (fiber-tcp-split cs))
+                       (lambda (rd wr)
+                         (with-nursery
+                          (lambda (cnu)
+                            (fiber-spawn
+                             (lambda ()
+                               (let ((tx (make-u8vector 4096 0)))
+                                 (let slp ((off 0))
+                                   (if (fx< off payload-sz)
+                                       (begin
+                                         (u8vector-set! tx 0 (fxand (fxarithmetic-shift-right off 12) 255))
+                                         (fiber-stream-write-all! wr tx 0 4096)
+                                         (slp (fx+ off 4096)))
+                                       (fiber-stream-writer-shutdown! wr)))))
+                             cnu)
+                            (let ((rx (make-u8vector 4096 0)))
+                              (let rlp ((off 0) (good #t))
+                                (if (fx< off payload-sz)
+                                    (let ((n (fiber-stream-read-exact! rd rx 0 4096)))
+                                      (rlp (fx+ off 4096)
+                                           (and good (fixnum? n) (fx= n 4096)
+                                                (fx= (u8vector-ref rx 0)
+                                                     (fxand (fxarithmetic-shift-right off 12) 255)))))
+                                    (if good
+                                        (atomic-fxbox+/fetch! ok 1)
+                                        (atomic-fxbox+/fetch! bad 1))))))))))))
+                 nu)))))))))
+   workers: p)
+  (test-equal 5 (atomic-fxbox-ref ok))
+  (test-equal 0 (atomic-fxbox-ref bad)))

@@ -194,6 +194,14 @@
   %fudp-closed
   %fudp-peer-cache
   %fudp-resolve-peer-host!
+  %fudp-send-to-0-notimeout!
+  %fudp-send-to-slow!
+  %fudp-send-0-notimeout!
+  %fudp-send-slow!
+  %fudp-recv-0-notimeout!
+  %fudp-recv-slow!
+  %fudp-recv-from-0-notimeout!
+  %fudp-recv-from-slow!
   fiber-udp-socket
   %fudp-try-recv-packet!
   %make-fiber-unix-listener
@@ -237,6 +245,8 @@
   fiber-buf-writer
   %fbr-read-line-fast-c!
   %fbw-flush-fast-c!
+  %fbw-flush-notimeout!
+  %fbw-flush-slow!
   %io-any-read!
   %io-any-write!
   %io-any-write-all!
@@ -248,6 +258,7 @@
   %io-raw-src-read!
   %io-raw-dst-write-all!
   %io-fd-copy-fused!
+  %io-fd-bidir-fused!
   %fbr-read-delim!
   %io-parse-dns-records
   %make-fiber-process
