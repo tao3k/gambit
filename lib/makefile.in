@@ -193,6 +193,10 @@ MODULES_SCM = _kernel.scm _system.scm _num.scm _std.scm \
 _eval.scm _module.scm _io.scm _nonstd.scm _thread.scm _repl.scm
 KERNEL_SOURCES = _kernel/c-decls.scm \
   _kernel/handlers.scm \
+  _kernel/handlers/kernel-handlers-core.scm \
+  _kernel/handlers/rest-and-key-slow.scm \
+  _kernel/handlers/key-rest-slow.scm \
+  _kernel/handlers/fast-handler-entries.scm \
   _kernel/interrupts-exceptions.scm \
   _kernel/interrupts-exceptions/interrupt-vectors-and-handlers.scm \
   _kernel/interrupts-exceptions/argument-list-and-exceptions.scm \
@@ -278,6 +282,9 @@ NUM_SOURCES = _num/c-decls.scm \
   _num/sqrt-expt-exact/public-expt-and-exact/magnitude-and-angle.scm \
   _num/sqrt-expt-exact/public-expt-and-exact/exact-inexact-conversions.scm \
   _num/string-conversion.scm \
+  _num/string-conversion/exact-int-to-string.scm \
+  _num/string-conversion/flonum-and-number-to-string.scm \
+  _num/string-conversion/string-to-number.scm \
   _num/bitwise.scm \
   _num/bitwise/ior-xor-and-not-core.scm \
   _num/bitwise/not-and-complement-ops.scm \
@@ -324,6 +331,9 @@ NUM_SOURCES = _num/c-decls.scm \
   _num/cpxnum-ops.scm
 IO_SOURCES = _io/exceptions-env.scm \
   _io/psettings.scm \
+  _io/psettings/make-psettings.scm \
+  _io/psettings/parse-psettings.scm \
+  _io/psettings/psettings-options.scm \
   _io/device-ports.scm \
   _io/device-ports/predicates-and-buffers.scm \
   _io/device-ports/constructors-and-lifecycle.scm \
@@ -624,6 +634,9 @@ THREAD_SOURCES = _thread/smp-exceptions.scm \
 THREAD_HEADERS_SCM = _thread/hdr-smp-queues.scm \
   _thread/hdr-smp-env-time.scm \
   _thread/hdr-smp-objects.scm \
+  _thread/hdr-smp-objects/rbtree-and-thread-type.scm \
+  _thread/hdr-smp-objects/thread-ops-and-requests.scm \
+  _thread/hdr-smp-objects/mutex-condvar-and-tgroup.scm \
   _thread/hdr-smp-vm-states.scm \
   _thread/hdr-nonsmp-queues.scm \
   _thread/hdr-nonsmp-env-time.scm \
@@ -890,7 +903,7 @@ os_base@obj@: os_base.c $(OS_BASE_SOURCES) os.h os_base.h setup.h
 os_thread@obj@: os_thread.c $(OS_THREAD_SOURCES) os.h os_base.h os_thread.h
 	$(WITNESS_OBJECT) @BUILD_OBJ_RTS@ -D___LIBRARY
 
-os_time@obj@: os_time.c $(OS_TIME_SOURCES) os.h os_thread.h os_base.h os_time.h
+os_time@obj@: os_time.c $(OS_TIME_SOURCES) os.h os_thread.h os_base.h os_time.h _conc/prologue.h _conc/std_num.h
 	$(WITNESS_OBJECT) @BUILD_OBJ_RTS@ -D___LIBRARY
 
 os_shell@obj@: os_shell.c $(OS_SHELL_SOURCES) os.h os_setup.h os_base.h os_shell.h os_files.h

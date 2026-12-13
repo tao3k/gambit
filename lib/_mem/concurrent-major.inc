@@ -306,6 +306,15 @@ static inline ___WORD *major_find_mature_still_base_ro
     return 0;
 
   arr = vm->mem.major_still_bases_;
+  {
+    const uint64_t *bloom =
+      ___CAST(const uint64_t*, arr + vm->mem.major_still_bases_cap_);
+    uint64_t bh = ___conc_still_bloom_hash(___CAST(uint64_t, addr));
+    if (!___conc_still_bloom_may_contain(
+          bloom[___conc_still_bloom_word_idx(bh)],
+          ___conc_still_bloom_mask(bh)))
+      return 0;
+  }
   lo = 0;
   hi = n;
   while (lo < hi)
@@ -946,6 +955,86 @@ static ___SATB_COLD_NOINLINE void gc_satb_reset_seen_and_record_cold
   gc_satb_flush_slow(___ps, vm, old_val, seen, sidx);
 }
 
+/* Outlined exact snapshot-membership & monotone-mark filter + SATB buffer
+ * recording, invoked via sibling tail-call from `gc_satb_barrier_val_leaf` so
+ * `___gc_satb_barrier_val` remains a compact zero-frame, zero-spill leaf on
+ * out-of-snapshot and dedup hits while rejecting cross-core young nursery
+ * objects, allocate-black promotions, static sections, and already-marked
+ * mature objects using strictly read-only STW tables before touching satb_buf_. */
+static ___SATB_COLD_NOINLINE void gc_satb_filter_and_record_cold
+   (___processor_state ___ps,
+    ___virtual_machine_state vm,
+    ___SCMOBJ old_val,
+    ___WORD *body,
+    ___SCMOBJ *sbuf,
+    unsigned int sidx)
+{
+  ___UWORD hdr_a = ___CAST(___UWORD, body - 1);
+  ___UWORD ep = vm->mem.major_epoch_;
+  ___SCMOBJ *seen = sbuf + ___GC_SATB_BUF_CAP;
+  ___msection *sec = major_find_mature_section_ro(vm, hdr_a);
+  int mov_log = 0;
+  int still_log = 0;
+  if (sec != 0)
+    {
+      ___UWORD sec_lo = ___CAST(___UWORD, sec->base + sec->active_offset);
+      ___SIZE_TS off = ___CAST(___SIZE_TS, (hdr_a - sec_lo) >> ___LWS);
+      uint64_t mword = UINT64_C(0);
+      unsigned int mbit = 0u;
+      if (sec->major_static_gen == 0 &&
+          off >= 0 &&
+          off < sec->major_snapshot_words &&
+          sec->major_mark_epoch == ep)
+        {
+          ___VOLATILE ___WORD *mbits = section_major_mark_bits(sec);
+          ___SIZE_TS w = off / ___WORD_WIDTH;
+          mbit = ___CAST(unsigned int, off & (___WORD_WIDTH - 1));
+          mword = ___CAST(uint64_t, ___CAST(___UWORD, ___WORD_LOAD_RELAXED(&mbits[w])));
+        }
+      mov_log = ___conc_satb_movable_needs_log(
+        1,
+        (sec->major_static_gen != 0) ? 1 : 0,
+        ___CAST(uint64_t, (off >= 0) ? off : 0),
+        ___CAST(uint64_t, (sec->major_snapshot_words > 0) ? sec->major_snapshot_words : 0),
+        ___CAST(uint64_t, sec->major_mark_epoch),
+        ___CAST(uint64_t, ep),
+        mword,
+        mbit);
+    }
+  else if (vm->mem.major_still_bases_count_ > 0)
+    {
+      ___WORD *sbase = major_find_mature_still_base_ro(vm, body - ___STILL_BODY);
+      if (sbase != 0)
+        {
+#ifndef ___USE_HANDLES
+          uint64_t sflags = ___CAST(uint64_t, ___CAST(___UWORD,
+            ___WORD_LOAD_RELAXED(&sbase[___STILL_DIRTY])));
+          still_log = ___conc_satb_still_needs_log(
+            1,
+            sflags,
+            ___CAST(uint64_t, ___CAST(___UWORD, ___STILL_FLAG_YOUNG)),
+            ___CAST(uint64_t, ___CAST(___UWORD, ___STILL_MAJOR_MARK_BIT(ep))));
+#else
+          still_log = 1;
+#endif
+        }
+    }
+  if (!___conc_satb_exact_filter_decision((sec != 0) ? 1 : 0, mov_log, still_log))
+    return;
+  if (___EXPECT_FALSE(___ps->mem.satb_seen_epoch_ != ep))
+    {
+      gc_satb_reset_seen_and_record_cold(___ps, vm, old_val, seen, sidx, ep);
+      return;
+    }
+  if (___EXPECT_TRUE(___ps->mem.satb_count_ < ___GC_SATB_BUF_CAP))
+    {
+      sbuf[___ps->mem.satb_count_++] = old_val;
+      seen[sidx] = old_val;
+      return;
+    }
+  gc_satb_flush_slow(___ps, vm, old_val, seen, sidx);
+}
+
 static inline void gc_satb_barrier_val_leaf
    (___processor_state ___ps,
     ___SCMOBJ old_val)
@@ -989,20 +1078,9 @@ static inline void gc_satb_barrier_val_leaf
           ___SCMOBJ *seen = sbuf + ___GC_SATB_BUF_CAP;
           unsigned int sidx =
             ___CAST(unsigned int, ((body_a >> 4) ^ (body_a >> 13)) & (___GC_SATB_SEEN_CAP - 1u));
-          if (___EXPECT_FALSE(___ps->mem.satb_seen_epoch_ != ep))
-            {
-              gc_satb_reset_seen_and_record_cold(___ps, vm, old_val, seen, sidx, ep);
-              return;
-            }
-          if (seen[sidx] == old_val)
+          if (___ps->mem.satb_seen_epoch_ == ep && seen[sidx] == old_val)
             return;
-          if (___EXPECT_TRUE(___ps->mem.satb_count_ < ___GC_SATB_BUF_CAP))
-            {
-              sbuf[___ps->mem.satb_count_++] = old_val;
-              seen[sidx] = old_val;
-              return;
-            }
-          gc_satb_flush_slow(___ps, vm, old_val, seen, sidx);
+          gc_satb_filter_and_record_cold(___ps, vm, old_val, body, sbuf, sidx);
           return;
         }
       gc_satb_flush_slow(___ps, vm, old_val, 0, 0u);
@@ -1767,7 +1845,9 @@ ___HIDDEN void major_initial_mark_begin(___virtual_machine_state vm)
           ___WORD **nbuf;
           while (ncap < still_count)
             ncap *= 2;
-          nbuf = ___CAST(___WORD**, ___ALLOC_MEM(ncap * sizeof(___WORD*)));
+          nbuf = ___CAST(___WORD**,
+            ___ALLOC_MEM((ncap * sizeof(___WORD*)) +
+                         (___CONC_STILL_BLOOM_WORDS * sizeof(uint64_t))));
           if (nbuf != 0)
             {
               if (vm->mem.major_still_bases_ != 0)
@@ -1780,11 +1860,18 @@ ___HIDDEN void major_initial_mark_begin(___virtual_machine_state vm)
           still_count <= vm->mem.major_still_bases_cap_)
         {
           ___SIZE_TS idx = 0;
+          uint64_t *bloom = ___CAST(
+            uint64_t*,
+            vm->mem.major_still_bases_ + vm->mem.major_still_bases_cap_);
+          memset(bloom, 0, ___CONC_STILL_BLOOM_WORDS * sizeof(uint64_t));
           for (p = 0; p < np; p++)
             {
               ___WORD *base = ___CAST(___WORD*, ___PSTATE_FROM_PROCESSOR_ID(p, vm)->mem.still_objs_);
               while (base != 0)
                 {
+                  uint64_t bh = ___conc_still_bloom_hash(
+                    ___CAST(uint64_t, ___CAST(___UWORD, base)));
+                  bloom[___conc_still_bloom_word_idx(bh)] |= ___conc_still_bloom_mask(bh);
                   vm->mem.major_still_bases_[idx++] = base;
 #ifndef ___USE_HANDLES
                   if ((base[___STILL_DIRTY] & (___STILL_FLAG_MAJOR_MARK0 | ___STILL_FLAG_MAJOR_MARK1)) != 0)

@@ -14,6 +14,7 @@
 #include "os_thread.h"
 #include "os_base.h"
 #include "os_time.h"
+#include "_conc/std_num.h"
 
 
 /*---------------------------------------------------------------------------*/

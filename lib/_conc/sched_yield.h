@@ -876,4 +876,102 @@ ___CONC_ALWAYS_INLINE unsigned int ___conc_yield_adapt_threshold_calm512_hyst3(
   }
 }
 
+/* Packed per-processor empty-yield state layout inside `empty_yield_streak_`:
+ *   - low  16 bits [0..15] : empty-runqueue poll streak (`0..65535`)
+ *   - high 16 bits [16..31]: consecutive non-progress OS-hint burst count
+ *                            (`0..65535`).
+ * Both halves clear atomically in one zero store (`0u`) whenever heap
+ * allocation advances (`___hp != last_empty_yield_hp_`) or any processor
+ * interrupt is pending. */
+___CONC_ALWAYS_INLINE unsigned int ___conc_yield_streak_low(uint32_t packed)
+{
+  return (unsigned int)(packed & UINT32_C(0xffff));
+}
+
+___CONC_ALWAYS_INLINE unsigned int ___conc_yield_burst_high(uint32_t packed)
+{
+  return (unsigned int)((packed >> 16u) & UINT32_C(0xffff));
+}
+
+___CONC_ALWAYS_INLINE uint32_t ___conc_yield_pack_state(
+    unsigned int streak,
+    unsigned int burst)
+{
+  uint32_t lo = (streak > 0xffffu) ? UINT32_C(0xffff) : (uint32_t)streak;
+  uint32_t hi = (burst > 0xffffu) ? UINT32_C(0xffff) : (uint32_t)burst;
+  return (hi << 16u) | lo;
+}
+
+/* Update the low 16-bit streak saturating at 65535 while preserving the
+ * caller's high 16-bit OS-hint burst counter verbatim. */
+___CONC_ALWAYS_INLINE uint32_t ___conc_yield_streak_keep_burst(
+    unsigned int next_streak,
+    uint32_t old_packed)
+{
+  return ___conc_yield_pack_state(next_streak, ___conc_yield_burst_high(old_packed));
+}
+
+/* Anti-spiral OS-hint escalation period:
+ *   - oversubscribed VM (`host_cpus <= 0 || np > host_cpus`): period 1
+ *     (immediate OS scheduler yield to prevent spinlock convoys).
+ *   - non-oversubscribed VM with depressed threshold (`yield_thr <= 64`):
+ *     period 8 (compensates for low `yield_thr` so tight spin-waiters do not
+ *     fire OS yield every sub-microsecond and trigger priority-depression
+ *     runaway, while still escalating in bounded finite time).
+ *   - non-oversubscribed calm VM (`yield_thr > 64`): period 4 (absorbs brief
+ *     work-stealing wave barriers in user-space relax before OS yield). */
+___CONC_ALWAYS_INLINE unsigned int ___conc_yield_os_hint_period(
+    int64_t np,
+    int64_t host_cpus,
+    unsigned int yield_thr)
+{
+  if (host_cpus <= INT64_C(0) || np > host_cpus)
+    return 1u;
+  return (yield_thr <= 64u) ? 8u : 4u;
+}
+
+/* Progressive interrupt-checked user-space relax count on non-escalating
+ * OS-hint hits (`8, 16, 24, 32` for `burst = 1, 2, 3, >= 4`). */
+___CONC_ALWAYS_INLINE unsigned int ___conc_yield_os_hint_relax_iters(
+    unsigned int burst)
+{
+  unsigned int b = (burst == 0u) ? 1u : ((burst > 4u) ? 4u : burst);
+  return b << 3u;
+}
+
+typedef struct ___conc_os_hint_step_struct {
+  int call_os_yield;
+  unsigned int relax_iters;
+  uint32_t next_packed;
+} ___conc_os_hint_step;
+
+/* Single-step packed-burst OS-hint escalation controller for
+ * `##thread-yield-os-hint!`. Guarantees bounded finite escalation to an OS
+ * scheduler yield (`<= period <= 8` non-progress hits; `== 1` when
+ * oversubscribed) and resets both halves to `0u` upon OS-yield escalation. */
+___CONC_ALWAYS_INLINE ___conc_os_hint_step ___conc_yield_os_hint_step(
+    uint32_t packed,
+    int64_t np,
+    int64_t host_cpus,
+    unsigned int yield_thr)
+{
+  ___conc_os_hint_step st;
+  unsigned int cur_b = ___conc_yield_burst_high(packed);
+  unsigned int next_b = (cur_b < 0xffffu) ? (cur_b + 1u) : 0xffffu;
+  unsigned int period = ___conc_yield_os_hint_period(np, host_cpus, yield_thr);
+  if (___conc_os_hint_escalate(next_b, np, host_cpus, period) != 0)
+    {
+      st.call_os_yield = 1;
+      st.relax_iters = 0u;
+      st.next_packed = UINT32_C(0);
+    }
+  else
+    {
+      st.call_os_yield = 0;
+      st.relax_iters = ___conc_yield_os_hint_relax_iters(next_b);
+      st.next_packed = ___conc_yield_pack_state(0u, next_b);
+    }
+  return st;
+}
+
 #endif /* ___CONC_SCHED_YIELD_H */

@@ -372,9 +372,27 @@ ___U64 ___time_get_monotonic_time_frequency ___PVOID
 
 ___EXP_FUNC(___F64,___time_get_current_time_seconds) ___PVOID
 {
+#if defined(__APPLE__) && defined(USE_clock_gettime_realtime) && defined(___FLOAT_TIME_REPRESENTATION)
+  struct timeval tv;
+  if (gettimeofday (&tv, NULL) == 0 &&
+      ___conc_time_usec_valid (___CAST(int64_t, tv.tv_usec)))
+    return ___conc_time_sec_usec_to_f64 (
+      ___CAST(int64_t, tv.tv_sec - JAN_1(1970)),
+      ___CAST(int64_t, tv.tv_usec));
+  return ___time_mod.time_neg_infinity;
+#elif defined(USE_clock_gettime_realtime) && defined(___FLOAT_TIME_REPRESENTATION)
+  struct timespec ts;
+  if (clock_gettime (CLOCK_REALTIME, &ts) == 0 &&
+      ___conc_time_nsec_valid (___CAST(int64_t, ts.tv_nsec)))
+    return ___conc_time_sec_nsec_to_f64 (
+      ___CAST(int64_t, ts.tv_sec - JAN_1(1970)),
+      ___CAST(int64_t, ts.tv_nsec));
+  return ___time_mod.time_neg_infinity;
+#else
   ___time tim;
   ___time_get_current_time (&tim);
   return ___time_to_seconds (tim);
+#endif
 }
 
 

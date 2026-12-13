@@ -359,4 +359,31 @@ ___CONC_ALWAYS_INLINE int ___conc_list_len_peel_ok(
   return (is_null != 0 && peeled_len <= cap_len) ? 1 : 0;
 }
 
+/* Normalized sub-second bounds predicates for real-time clock conversions. */
+___CONC_ALWAYS_INLINE int ___conc_time_usec_valid(int64_t usec)
+{
+  return (usec >= INT64_C(0) && usec < INT64_C(1000000)) ? 1 : 0;
+}
+
+___CONC_ALWAYS_INLINE int ___conc_time_nsec_valid(int64_t nsec)
+{
+  return (nsec >= INT64_C(0) && nsec < INT64_C(1000000000)) ? 1 : 0;
+}
+
+/* Direct multiply-add real-time seconds conversion avoiding hardware `fdiv`:
+ * converts `(secs, usec)` or `(secs, nsec)` into IEEE-754 double seconds. */
+___CONC_ALWAYS_INLINE double ___conc_time_sec_usec_to_f64(
+    int64_t secs,
+    int64_t usec)
+{
+  return (double)secs + (double)usec * 1.0e-6;
+}
+
+___CONC_ALWAYS_INLINE double ___conc_time_sec_nsec_to_f64(
+    int64_t secs,
+    int64_t nsec)
+{
+  return (double)secs + (double)nsec * 1.0e-9;
+}
+
 #endif /* ___CONC_STD_NUM_H */

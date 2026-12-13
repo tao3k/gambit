@@ -1643,4 +1643,91 @@ ___CONC_ALWAYS_INLINE int ___conc_symkey_cache_hit(
   return (cand_nonnull != 0 && hash_eq != 0 && name_eq != 0) ? 1 : 0;
 }
 
+/* Exact snapshot-aware movable SATB logging gate: returns 1 iff the object
+ * resides in an active non-static mature section of the current major epoch
+ * strictly below `snapshot_words` (excluding allocate-black post-snapshot
+ * objects) and its monotone mark bit is still 0 (not yet shaded). Rejects
+ * cross-core young movable objects (`sec_found == 0`), static-gen sections,
+ * post-snapshot promotions, stale-epoch sections, and already-marked mature
+ * objects before polluting `satb_buf_`. */
+___CONC_ALWAYS_INLINE int ___conc_satb_movable_needs_log(
+    int sec_found,
+    int sec_static_gen,
+    uint64_t off_words,
+    uint64_t snapshot_words,
+    uint64_t sec_mark_epoch,
+    uint64_t vm_mark_epoch,
+    uint64_t mark_word,
+    unsigned int mark_bit_idx)
+{
+  if (sec_found == 0 || sec_static_gen != 0)
+    return 0;
+  if (off_words >= snapshot_words || sec_mark_epoch != vm_mark_epoch)
+    return 0;
+  if (mark_bit_idx >= 64u)
+    return 1;
+  return ((mark_word & (UINT64_C(1) << mark_bit_idx)) == UINT64_C(0)) ? 1 : 0;
+}
+
+/* Exact snapshot-aware mature-still SATB logging gate: returns 1 iff `still_found`
+ * is non-zero and neither the young flag nor the current epoch's monotone major
+ * mark bit is already set in `still_flags`. */
+___CONC_ALWAYS_INLINE int ___conc_satb_still_needs_log(
+    int still_found,
+    uint64_t still_flags,
+    uint64_t young_flag,
+    uint64_t mark_bit)
+{
+  if (still_found == 0)
+    return 0;
+  return ((still_flags & (young_flag | mark_bit)) == UINT64_C(0)) ? 1 : 0;
+}
+
+/* Disjoint movable-vs-still exact SATB decision: mature movable sections and
+ * still objects occupy strictly disjoint virtual address spaces, so a mature
+ * section hit (`sec_found != 0`) bypasses still-table lookup completely, while
+ * a miss (`sec_found == 0`) requires logging iff it is an unmarked mature still
+ * object (rejecting cross-core young nursery objects with zero false negatives). */
+___CONC_ALWAYS_INLINE int ___conc_satb_exact_filter_decision(
+    int sec_found,
+    int movable_needs_log,
+    int still_needs_log)
+{
+  if (sec_found != 0)
+    return (movable_needs_log != 0) ? 1 : 0;
+  return (still_needs_log != 0) ? 1 : 0;
+}
+
+/* Address-only 4096-bit (64 x 64-bit word) blocked Bloom filter for the frozen
+ * STW mature-still snapshot table. Each pointer hashes to a single 64-bit word
+ * and two bit positions within that word, rejecting non-still addresses (such
+ * as cross-core young nursery objects whose virtual addresses fall inside
+ * [major_still_lo_, major_still_lo_ + major_still_span_)) in one read-only L1
+ * load with zero object-header dereferences and zero false negatives. */
+#define ___CONC_STILL_BLOOM_WORDS 64u
+
+___CONC_ALWAYS_INLINE uint64_t ___conc_still_bloom_hash(uint64_t addr)
+{
+  return (addr >> 3) * UINT64_C(0x9E3779B97F4A7C15);
+}
+
+___CONC_ALWAYS_INLINE unsigned int ___conc_still_bloom_word_idx(uint64_t h)
+{
+  return (unsigned int)((h >> 58) & UINT64_C(63));
+}
+
+___CONC_ALWAYS_INLINE uint64_t ___conc_still_bloom_mask(uint64_t h)
+{
+  unsigned int b1 = (unsigned int)((h >> 52) & UINT64_C(63));
+  unsigned int b2 = (unsigned int)((h >> 46) & UINT64_C(63));
+  return (UINT64_C(1) << b1) | (UINT64_C(1) << b2);
+}
+
+___CONC_ALWAYS_INLINE int ___conc_still_bloom_may_contain(
+    uint64_t bloom_word,
+    uint64_t mask)
+{
+  return ((bloom_word & mask) == mask) ? 1 : 0;
+}
+
 #endif /* ___CONC_GC_MEM_H */
