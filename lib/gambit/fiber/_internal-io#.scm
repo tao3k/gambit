@@ -147,15 +147,30 @@
   %io-wait-fd!
   %io-stream-try-read-chunk!
   %io-select-tcp4-poll-c!
-  %io-sel-reg-tcp4-c!
-  %io-sel-unreg-tcp4-c!
+  %io-select-tcp4-poll-ctx-c!
+  %io-sel-reg-tcp4-ctx-c!
+  %io-sel-unreg-tcp4-ctx-c!
+  %ftcp-read-exact-0-slow!
+  %ftcp-write-all-0-slow!
+  %io-stream-read-notimeout-slow!
+  %io-stream-read-timed!
   %io-stream-read!
+  %io-stream-write-notimeout-slow!
+  %io-stream-write-timed!
   %io-stream-write!
+  %io-stream-read-exact-notimeout-slow!
+  %io-stream-read-exact-timed!
   %io-stream-read-exact!
+  %io-stream-write-all-notimeout-slow!
+  %io-stream-write-all-timed!
   %io-stream-write-all!
   %io-normalize-u8vecs
   %io-iov-advance
+  %io-stream-readv-notimeout!
+  %io-stream-readv-timed!
   %io-stream-readv!
+  %io-stream-writev-notimeout!
+  %io-stream-writev-timed!
   %io-stream-writev!
   %make-fiber-stream-reader
   %fstrr-fd

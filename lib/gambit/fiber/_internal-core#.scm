@@ -468,10 +468,11 @@
   %select-park-cont!
   %select-try-poll!
   %select-build-regs
-  %select-tcp4-unreg-prefix!
-  %select-tcp4-unreg!
   %select-tcp4-park-cont!
+  %select-tcp4-slow-loop!
+  %select-tcp4-park-loop!
   %select-tcp4-fast!
+  %select-ops-generic!
 ))
 
 ;;;============================================================================

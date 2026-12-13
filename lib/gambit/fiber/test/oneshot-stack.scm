@@ -2824,3 +2824,202 @@
    workers: p)
   (test-equal (* 2 lanes) (atomic-fxbox-ref ok))
   (test-equal 0 (atomic-fxbox-ref bad)))
+
+;; 14ao: State-packed TCP4 fiber-select-ops (distinct 4-stream mux + duplicate
+;; arm fallback + mid-flight (##gc) + EOF close + SRFI-226 continuation marks).
+(let ((p (##current-vm-processor-count))
+      (lanes 4)
+      (msgs-per-sock 30)
+      (msg-len 64)
+      (ok (make-atomic-fxbox 0))
+      (bad (make-atomic-fxbox 0))
+      (mk (list 'tcp4-select-mark)))
+  (run-fibers
+   (lambda ()
+     (with-nursery
+      (lambda (nu)
+        (let lp ((lane 0))
+          (if (fx< lane lanes)
+              (let ((lane-id lane))
+                (fiber-spawn
+                 (lambda ()
+                   (with-fiber-tcp-listener
+                    "127.0.0.1" 0
+                    (lambda (ln)
+                      (let ((port (fiber-tcp-listener-port ln))
+                            (target (fx* 4 (fx* msgs-per-sock msg-len))))
+                        (with-nursery
+                         (lambda (lnu)
+                           (let slp ((si 0))
+                             (if (fx< si 4)
+                                 (let ((sidx si))
+                                   (fiber-spawn
+                                    (lambda ()
+                                      (with-fiber-tcp-stream
+                                       (fiber-tcp-connect! "127.0.0.1" port)
+                                       (lambda (cs)
+                                         (let ((tx (make-u8vector msg-len (fxand (fx+ (fx* lane-id 7) sidx) 255))))
+                                           (let wlp ((m 0))
+                                             (if (fx< m msgs-per-sock)
+                                                 (begin
+                                                   (if (fx= (fxand (fx+ m sidx) 7) 3)
+                                                       (fiber-sleep! 0.0002))
+                                                   (fiber-tcp-write-all! cs tx 0 msg-len)
+                                                   (wlp (fx+ m 1)))))))))
+                                    lnu)
+                                   (slp (fx+ si 1)))))
+                           (let* ((a0 (fiber-tcp-accept! ln))
+                                  (a1 (fiber-tcp-accept! ln))
+                                  (a2 (fiber-tcp-accept! ln))
+                                  (a3 (fiber-tcp-accept! ln)))
+                             (dynamic-wind
+                               (lambda () #f)
+                               (lambda ()
+                                 (with-continuation-mark mk lane-id
+                                   (let* ((ops (list (cons 'recv a0) (cons 'recv a1) (cons 'recv a2) (cons 'recv a3)))
+                                          (eof-mask 0)
+                                          (total 0)
+                                          (rounds 0))
+                                     (let rlp ()
+                                       (if (fx< eof-mask 15)
+                                           (begin
+                                             (if (fx= (fxand rounds 31) 17) (##gc))
+                                             ;; Exercise both distinct 4-arm fast path and occasional dup-arm slow path
+                                             (let ((cur-ops (if (and (fx= eof-mask 0) (fx= (fxand rounds 15) 7))
+                                                                (list (cons 'recv a0) (cons 'recv a0) (cons 'recv a1))
+                                                                (let build ((i 0) (xs ops) (acc '()))
+                                                                  (if (null? xs)
+                                                                      (reverse acc)
+                                                                      (build (fx+ i 1) (cdr xs)
+                                                                             (if (fx= (fxand eof-mask (fxarithmetic-shift-left 1 i)) 0)
+                                                                                 (cons (car xs) acc)
+                                                                                 acc)))))))
+                                               (call-with-values
+                                                (lambda () (fiber-select-ops cur-ops))
+                                                (lambda (idx val)
+                                                  (set! rounds (fx+ rounds 1))
+                                                  (cond
+                                                    ((eof-object? val)
+                                                     ;; Map back to original arm bit
+                                                     (let ((s (cdr (list-ref cur-ops idx))))
+                                                       (cond
+                                                         ((eq? s a0) (set! eof-mask (fxior eof-mask 1)))
+                                                         ((eq? s a1) (set! eof-mask (fxior eof-mask 2)))
+                                                         ((eq? s a2) (set! eof-mask (fxior eof-mask 4)))
+                                                         ((eq? s a3) (set! eof-mask (fxior eof-mask 8)))))
+                                                     (rlp))
+                                                    ((u8vector? val)
+                                                     (set! total (fx+ total (u8vector-length val)))
+                                                     (rlp))
+                                                    (else
+                                                     (atomic-fxbox+/fetch! bad 1)))))))
+                                           (if (and (fx= total target)
+                                                    (eq? (continuation-mark-set-first #f mk) lane-id))
+                                               (atomic-fxbox+/fetch! ok 1)
+                                               (atomic-fxbox+/fetch! bad 1)))))))
+                               (lambda ()
+                                 (fiber-tcp-close! a0)
+                                 (fiber-tcp-close! a1)
+                                 (fiber-tcp-close! a2)
+                                 (fiber-tcp-close! a3))))))))))
+                 nu)
+                (lp (fx+ lane 1))))))))
+   workers: p)
+  (test-equal lanes (atomic-fxbox-ref ok))
+  (test-equal 0 (atomic-fxbox-ref bad)))
+
+;; 14ap: Zero-closure no-timeout and timed TCP scatter/gather readv/writev
+;; across heterogeneous buffer vectors under backpressure, (##gc), and marks.
+(let ((p (##current-vm-processor-count))
+      (lanes 4)
+      (rounds 40)
+      (ok (make-atomic-fxbox 0))
+      (bad (make-atomic-fxbox 0))
+      (mk (list 'tcp-iov-mark)))
+  (run-fibers
+   (lambda ()
+     (with-fiber-tcp-listener
+      "127.0.0.1" 0
+      (lambda (ln)
+        (let ((port (fiber-tcp-listener-port ln))
+              (frame-len (+ 13 257 0 1029 4096)))
+          (with-nursery
+           (lambda (nu)
+             (fiber-spawn
+              (lambda ()
+                (with-nursery
+                 (lambda (snu)
+                   (let alp ((i 0))
+                     (if (fx< i lanes)
+                         (let ((s (fiber-tcp-accept! ln))
+                               (lane-id i))
+                           (fiber-spawn
+                            (lambda ()
+                              (with-fiber-tcp-stream
+                               s
+                               (lambda (st)
+                                 (with-continuation-mark mk lane-id
+                                   (let ((b0 (make-u8vector 13 0))
+                                         (b1 (make-u8vector 257 0))
+                                         (b2 (make-u8vector 0 0))
+                                         (b3 (make-u8vector 1029 0))
+                                         (b4 (make-u8vector 4096 0)))
+                                     (let ((vecs (vector b0 b1 b2 b3 b4)))
+                                       (let rlp ((r 0) (good #t))
+                                         (if (fx< r rounds)
+                                             (let ((n (if (fx= (fxand r 7) 5)
+                                                          (fiber-tcp-readv! st vecs 2.0 'to)
+                                                          (fiber-tcp-readv! st vecs))))
+                                               (if (fx= r 20) (##gc))
+                                               (if (fx= (fxand r 7) 2) (fiber-sleep! 0.0002))
+                                               (rlp (fx+ r 1)
+                                                    (and good
+                                                         (fixnum? n)
+                                                         (fx= n frame-len)
+                                                         (fx= (u8vector-ref b0 0) (fxand r 255))
+                                                         (fx= (u8vector-ref b1 256) (fxand (fx+ r 1) 255))
+                                                         (fx= (u8vector-ref b3 1028) (fxand (fx+ r 3) 255))
+                                                         (fx= (u8vector-ref b4 4095) (fxand (fx+ r 4) 255)))))
+                                             (if (and good
+                                                      (fx= (fiber-tcp-readv! st (vector (make-u8vector 16 0))) 0)
+                                                      (eq? (continuation-mark-set-first #f mk) lane-id))
+                                                 (atomic-fxbox+/fetch! ok 1)
+                                                 (atomic-fxbox+/fetch! bad 1))))))))))
+                            snu)
+                           (alp (fx+ i 1))))))))
+              nu)
+             (let clp ((i 0))
+               (if (fx< i lanes)
+                   (let ((lane-id i))
+                     (fiber-spawn
+                      (lambda ()
+                        (with-fiber-tcp-stream
+                         (fiber-tcp-connect! "127.0.0.1" port)
+                         (lambda (st)
+                           (with-continuation-mark mk lane-id
+                             (let ((b0 (make-u8vector 13 0))
+                                   (b1 (make-u8vector 257 0))
+                                   (b2 (make-u8vector 0 0))
+                                   (b3 (make-u8vector 1029 0))
+                                   (b4 (make-u8vector 4096 0)))
+                               (let ((vecs (vector b0 b1 b2 b3 b4)))
+                                 (let wlp ((r 0) (good #t))
+                                   (if (fx< r rounds)
+                                       (begin
+                                         (u8vector-set! b0 0 (fxand r 255))
+                                         (u8vector-set! b1 256 (fxand (fx+ r 1) 255))
+                                         (u8vector-set! b3 1028 (fxand (fx+ r 3) 255))
+                                         (u8vector-set! b4 4095 (fxand (fx+ r 4) 255))
+                                         (let ((n (if (fx= (fxand r 7) 3)
+                                                      (fiber-tcp-writev! st vecs 2.0 'to)
+                                                      (fiber-tcp-writev! st vecs))))
+                                           (if (fx= (fxand r 7) 4) (fiber-sleep! 0.0002))
+                                           (wlp (fx+ r 1) (and good (fixnum? n) (fx= n frame-len)))))
+                                       (if (and good (eq? (continuation-mark-set-first #f mk) lane-id))
+                                           (atomic-fxbox+/fetch! ok 1)
+                                           (atomic-fxbox+/fetch! bad 1))))))))))
+                      nu)
+                     (clp (fx+ i 1)))))))))))
+   workers: p)
+  (test-equal (* 2 lanes) (atomic-fxbox-ref ok))
+  (test-equal 0 (atomic-fxbox-ref bad)))

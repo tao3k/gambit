@@ -175,6 +175,69 @@
 (define (%ftcp-try-read-chunk! stream empty)
   (%io-stream-try-read-chunk! (%ftcps-fd stream) (%ftcps-closed stream) "fiber-tcp-read!" empty))
 
+;; Shared C helper for fused non-blocking poll across 1..4 fiber-tcp-stream recv
+;; arms with pre-read C-slab r_gen snapshotting into either an s32vector (`g_s32`)
+;; or directly as fixnums into `t4ctx[9..12]` (`g_vec`).
+(macro-if-c-compiled
+ (c-declare "
+static inline ___WORD fiber_io_sel_tcp4_poll_impl(
+    fiber_io_reactor_t *r, unsigned char *rx, int start, int k,
+    ___SCMOBJ ss[4], ___S32 *g_s32, ___WORD *g_vec) {
+  ___WORD rc = 0;
+  for (int step = 0; step < k; step++) {
+    int idx = start + step;
+    if (idx >= k) idx -= k;
+    ___WORD *sf = ___BODY_AS(ss[idx], ___tSTRUCTURE);
+    int fd = (int)___INT(sf[1]);
+    ___VOLATILE ___WORD *cl_p = ___CAST(___VOLATILE ___WORD*, ___BODY_AS(sf[3], ___tVECTOR));
+    if (___INT(___atomic_word_load(cl_p, 1)) != 0) {
+      rc = -((___WORD)(idx + 1));
+      break;
+    }
+    fiber_io_fd_state_t *st = r ? fiber_io_fd_state_get(r, fd, 0) : NULL;
+    int seen = -1;
+    if (g_s32 || g_vec) {
+      if (!st || ((__atomic_load_n(&st->armed, __ATOMIC_ACQUIRE) & 1) == 0)) {
+        if (g_s32) g_s32[idx] = -1;
+        if (g_vec) g_vec[idx] = ___FIX(-1);
+      } else {
+        int rdy = fiber_io_st_peek_ready_acq(st, 0, &seen);
+        if (g_s32) g_s32[idx] = (___S32)seen;
+        if (g_vec) g_vec[idx] = ___FIX(seen);
+        if (!rdy) continue;
+      }
+    }
+    ssize_t n;
+    do {
+      n = read(fd, rx, 4096);
+    } while (n < 0 && errno == EINTR);
+    if (n > 0) {
+      if (st && seen >= 0) fiber_io_st_consume_read(st, seen, n, 4096u);
+      rc = (((___WORD)idx) << 20) | (___WORD)n;
+      break;
+    } else if (n == 0) {
+      rc = -((___WORD)(idx + 1));
+      break;
+    } else if (errno == EAGAIN || errno == EWOULDBLOCK) {
+      if (st && seen >= 0) fiber_io_st_clear_ready_at(st, 0, seen);
+      if (___INT(___atomic_word_load(cl_p, 1)) != 0) {
+        rc = -((___WORD)(idx + 1));
+        break;
+      }
+    } else {
+      if (___INT(___atomic_word_load(cl_p, 1)) != 0) {
+        rc = -((___WORD)(idx + 1));
+      } else {
+        rc = -((___WORD)(100 + idx));
+      }
+      break;
+    }
+  }
+  return ___FIX(rc);
+}
+")
+ (begin))
+
 ;; Single-C-call fused non-blocking poll across 1..4 fiber-tcp-stream recv arms
 ;; with pre-read C-slab r_gen snapshotting into `gens-s32`.
 ;; `sk` packs `(start << 3) | k` (`1 <= k <= 4`, `0 <= start < k`).
@@ -191,97 +254,59 @@
        : NULL;
      unsigned char *___rx = ___CAST(unsigned char*, ___BODY_AS(___ARG2, ___tU8VECTOR));
      ___WORD ___sk = ___INT(___ARG3);
-     int ___start = (int)(___sk >> 3);
-     int ___k = (int)(___sk & 7);
      ___SCMOBJ ___ss[4];
-     ___ss[0] = ___ARG4;
-     ___ss[1] = ___ARG5;
-     ___ss[2] = ___ARG6;
-     ___ss[3] = ___ARG7;
+     ___ss[0] = ___ARG4; ___ss[1] = ___ARG5; ___ss[2] = ___ARG6; ___ss[3] = ___ARG7;
      ___S32 *___g = (___ARG8 != ___FAL) ? ___CAST(___S32*, ___BODY_AS(___ARG8, ___tS32VECTOR)) : NULL;
-     ___WORD ___rc = 0;
-     for (int ___step = 0; ___step < ___k; ___step++) {
-       int ___idx = ___start + ___step;
-       if (___idx >= ___k) ___idx -= ___k;
-       ___WORD *___sf = ___BODY_AS(___ss[___idx], ___tSTRUCTURE);
-       int ___fd = (int)___INT(___sf[1]);
-       ___VOLATILE ___WORD *___cl_p = ___CAST(___VOLATILE ___WORD*, ___BODY_AS(___sf[3], ___tVECTOR));
-       if (___INT(___atomic_word_load(___cl_p, 1)) != 0) {
-         ___rc = -((___WORD)(___idx + 1));
-         break;
-       }
-       fiber_io_fd_state_t *___st = ___r ? fiber_io_fd_state_get(___r, ___fd, 0) : NULL;
-       int ___seen = -1;
-       if (___g) {
-         if (!___st || ((__atomic_load_n(&___st->armed, __ATOMIC_ACQUIRE) & 1) == 0)) {
-           ___g[___idx] = -1;
-         } else {
-           int ___rdy = fiber_io_st_peek_ready_acq(___st, 0, &___seen);
-           ___g[___idx] = (___S32)___seen;
-           if (!___rdy) continue;
-         }
-       }
-       ssize_t ___n;
-       do {
-         ___n = read(___fd, ___rx, 4096);
-       } while (___n < 0 && errno == EINTR);
-       if (___n > 0) {
-         if (___st && ___seen >= 0) fiber_io_st_consume_read(___st, ___seen, ___n, 4096u);
-         ___rc = (((___WORD)___idx) << 20) | (___WORD)___n;
-         break;
-       } else if (___n == 0) {
-         ___rc = -((___WORD)(___idx + 1));
-         break;
-       } else if (errno == EAGAIN || errno == EWOULDBLOCK) {
-         if (___st && ___seen >= 0) fiber_io_st_clear_ready_at(___st, 0, ___seen);
-         if (___INT(___atomic_word_load(___cl_p, 1)) != 0) {
-           ___rc = -((___WORD)(___idx + 1));
-           break;
-         }
-       } else {
-         if (___INT(___atomic_word_load(___cl_p, 1)) != 0) {
-           ___rc = -((___WORD)(___idx + 1));
-         } else {
-           ___rc = -((___WORD)(100 + ___idx));
-         }
-         break;
-       }
-     }
-     ___RESULT = ___FIX(___rc);"
+     ___RESULT = fiber_io_sel_tcp4_poll_impl(___r, ___rx, (int)(___sk >> 3), (int)(___sk & 7), ___ss, ___g, NULL);"
     pvec rx-buf sk s0 s1 s2 s3 gens-s32)
    -200))
 
-;; Single-C-call fused Dekker registration of 1..4 distinct pre-armed
-;; fiber-tcp-stream recv arms into `slot[8]` (`r-sel-fast`) with automatic
-;; prefix rollback and co-resident `has_waiter` preservation.
-;; Returns:
-;;   1       : all k streams registered cleanly
-;;   0       : early abort (closed or r_gen advanced), prefix already rolled back
-;;   -1      : slow fallback needed (unarmed, co-resident r-sel-fast, or busy lock), prefix rolled back
-;;   10..13  : early abort, caller must unregister prefix (rc - 10) in Scheme
-;;   20..23  : slow fallback, caller must unregister prefix (rc - 20) in Scheme
-(define (%io-sel-reg-tcp4-c! ior entry k s0 s1 s2 s3 io-gens)
+;; State-packed 3-arg variant of `%io-select-tcp4-poll-c!` reading `pvec`, `k`,
+;; and `s0..s3` directly from `t4ctx` and writing fresh fixnum `r_gen` epochs
+;; straight into `t4ctx[9..12]` (zero `peer-buf` copy, zero write barriers).
+(define (%io-select-tcp4-poll-ctx-c! t4ctx rx-buf rstart)
   (macro-if-c-compiled
    (##c-code
-    "___WORD *___ior_f = ___BODY_AS(___ARG1, ___tSTRUCTURE);
-     ___WORD *___chunks  = ___BODY_AS(___ior_f[4], ___tVECTOR);
-     fiber_io_reactor_t *___r = (fiber_io_reactor_t *)(uintptr_t)(___CAST(___U64*, ___BODY_AS(___ior_f[1], ___tU64VECTOR)))[0];
-     int ___k = (int)___INT(___ARG3);
+    "___WORD *___tc = ___BODY_AS(___ARG1, ___tVECTOR);
+     fiber_io_reactor_t *___r = (___tc[1] != ___FAL)
+       ? (fiber_io_reactor_t *)(uintptr_t)(___CAST(___U64*, ___BODY_AS(___tc[1], ___tU64VECTOR)))[0]
+       : NULL;
+     unsigned char *___rx = ___CAST(unsigned char*, ___BODY_AS(___ARG2, ___tU8VECTOR));
+     int ___k = (int)___INT(___tc[2]);
      ___SCMOBJ ___ss[4];
-     ___ss[0] = ___ARG4;
-     ___ss[1] = ___ARG5;
-     ___ss[2] = ___ARG6;
-     ___ss[3] = ___ARG7;
-     ___WORD *___gens_p = ___BODY_AS(___ARG8, ___tVECTOR);
+     ___ss[0] = ___tc[3]; ___ss[1] = ___tc[4]; ___ss[2] = ___tc[5]; ___ss[3] = ___tc[6];
+     ___RESULT = fiber_io_sel_tcp4_poll_impl(___r, ___rx, (int)___INT(___ARG3), ___k, ___ss, NULL, &___tc[9]);"
+    t4ctx rx-buf rstart)
+   -200))
+
+;; Single-C-call state-packed Dekker registration of 1..4 distinct pre-armed
+;; fiber-tcp-stream recv arms from `t4ctx` into `slot[8]` (`r-sel-fast`) with
+;; lock-free in-place rollback and co-resident `has_waiter` preservation.
+;; Pre-publish invariant: `t4ctx[13]` (`entry`) and `(cdr entry)` (`fk`) are
+;; written strictly BEFORE this call; on return `1` (parked), the parking core
+;; performs zero further reads/writes on `t4ctx` or `entry`.
+;; Returns:
+;;   1  : all k streams registered and `est: 0 -> 1` committed cleanly
+;;   0  : early abort (closed, r_gen advanced, or EARLY_SIGNAL), rolled back
+;;  -1  : slow fallback needed (unarmed or co-resident r-sel-fast), rolled back
+(define (%io-sel-reg-tcp4-ctx-c! t4ctx)
+  (macro-if-c-compiled
+   (##c-code
+    "___WORD *___tc = ___BODY_AS(___ARG1, ___tVECTOR);
+     ___WORD *___ior_f = ___BODY_AS(___tc[0], ___tSTRUCTURE);
+     ___WORD *___chunks = ___BODY_AS(___ior_f[4], ___tVECTOR);
+     fiber_io_reactor_t *___r = (fiber_io_reactor_t *)(uintptr_t)(___CAST(___U64*, ___BODY_AS(___ior_f[1], ___tU64VECTOR)))[0];
+     int ___k = (int)___INT(___tc[2]);
+     ___SCMOBJ ___entry = ___tc[13];
      ___SCMOBJ ___reg_slots[4];
      int ___reg_cnt = 0;
      uint32_t ___smask = 0u;
      int ___rc = 1;
      for (int ___i = 0; ___i < ___k; ___i++) {
-       ___WORD *___sf = ___BODY_AS(___ss[___i], ___tSTRUCTURE);
+       ___WORD *___sf = ___BODY_AS(___tc[3 + ___i], ___tSTRUCTURE);
        ___WORD ___fd = ___INT(___sf[1]);
        ___VOLATILE ___WORD *___cl_p = ___CAST(___VOLATILE ___WORD*, ___BODY_AS(___sf[3], ___tVECTOR));
-       ___WORD ___seen = ___INT(___gens_p[___i]);
+       ___WORD ___seen = ___INT(___tc[9 + ___i]);
        if (___fd < 0 || (___fd >> 10) >= 1024 || ___seen < 0) {
          ___rc = -1;
          break;
@@ -309,7 +334,7 @@
        }
        ___WORD *___sl = ___BODY_AS(___slot, ___tVECTOR);
        if (___gc_atomic_slot_load(&___sl[8], 0) != ___FAL ||
-           ___gc_atomic_slot_cas(___ps, ___slot, &___sl[8], ___FAL, ___ARG2, 4,
+           ___gc_atomic_slot_cas(___ps, ___slot, &___sl[8], ___FAL, ___entry, 4,
                                  ___EXT(___gc_write_barrier_slow), ___EXT(___gc_satb_barrier_val)) != ___FAL) {
          ___rc = -1;
          break;
@@ -318,8 +343,8 @@
        int ___cl = (___INT(___atomic_word_load(___cl_p, 4)) != 0);
        uint8_t ___arm = __atomic_load_n(&___st->armed, __ATOMIC_SEQ_CST);
        if ((___WORD)___g != ___seen || ___cl || (___arm & 1u) == 0u) {
-         if (___gc_atomic_slot_cas(___ps, ___slot, &___sl[8], ___ARG2, ___FAL, 4,
-                                   ___EXT(___gc_write_barrier_slow), ___EXT(___gc_satb_barrier_val)) == ___ARG2 &&
+         if (___gc_atomic_slot_cas(___ps, ___slot, &___sl[8], ___entry, ___FAL, 4,
+                                   ___EXT(___gc_write_barrier_slow), ___EXT(___gc_satb_barrier_val)) == ___entry &&
              ___gc_atomic_slot_load(&___sl[6], 1) == ___FAL) {
            fiber_io_st_clear_waiter(___st, 1);
          }
@@ -330,9 +355,7 @@
        ___smask |= (1u << (unsigned int)fiber_io_fd_shard(___r, (int)___fd));
      }
      if (___rc == 1) {
-       /* Fused 4-state commit (0 -> 1 PARKED): if an event already set EARLY_SIGNAL(3),
-        * roll back all registered slot[8] entries in-place with zero extra slot lookups. */
-       ___VOLATILE ___WORD *___st_p = ___CAST(___VOLATILE ___WORD*, ___BODY_AS(___CAR(___ARG2), ___tVECTOR));
+       ___VOLATILE ___WORD *___st_p = ___CAST(___VOLATILE ___WORD*, ___BODY_AS(___CAR(___entry), ___tVECTOR));
        if (___atomic_word_cas(___st_p, ___FIX(0), ___FIX(1), 4) != ___FIX(0)) {
          ___rc = 0;
        } else if (___r) {
@@ -345,50 +368,54 @@
        }
      }
      if (___rc != 1) {
-       ___VOLATILE ___WORD *___st_p = ___CAST(___VOLATILE ___WORD*, ___BODY_AS(___CAR(___ARG2), ___tVECTOR));
+       ___VOLATILE ___WORD *___st_p = ___CAST(___VOLATILE ___WORD*, ___BODY_AS(___CAR(___entry), ___tVECTOR));
        ___atomic_word_store(___st_p, ___FIX(3), 4);
        for (int ___j = 0; ___j < ___reg_cnt; ___j++) {
          ___SCMOBJ ___slot = ___reg_slots[___j];
          ___WORD *___sl = ___BODY_AS(___slot, ___tVECTOR);
-         (void)___gc_atomic_slot_cas(___ps, ___slot, &___sl[8], ___ARG2, ___FAL, 4,
+         (void)___gc_atomic_slot_cas(___ps, ___slot, &___sl[8], ___entry, ___FAL, 4,
                                      ___EXT(___gc_write_barrier_slow), ___EXT(___gc_satb_barrier_val));
        }
      }
      ___RESULT = ___FIX(___rc);"
-    ior entry k s0 s1 s2 s3 io-gens)
+    t4ctx)
    -1))
 
 ;; Lock-free single-C-call fused unregistration of 1..4 fiber-tcp-stream arms
-;; from `slot[8]` via atomic CAS (0 per-FD spinlocks, 0 fallbacks).
-(define (%io-sel-unreg-tcp4-c! ior entry k s0 s1 s2 s3)
+;; from `slot[8]` via atomic CAS and SATB-safe clearing of `t4ctx[13] = #f`
+;; (zero zombie retention of `entry` or `fk`).
+(define (%io-sel-unreg-tcp4-ctx-c! t4ctx)
   (macro-if-c-compiled
    (##c-code
-    "___WORD *___ior_f = ___BODY_AS(___ARG1, ___tSTRUCTURE);
-     ___WORD *___chunks  = ___BODY_AS(___ior_f[4], ___tVECTOR);
-     int ___k = (int)___INT(___ARG3);
-     ___SCMOBJ ___ss[4];
-     ___ss[0] = ___ARG4;
-     ___ss[1] = ___ARG5;
-     ___ss[2] = ___ARG6;
-     ___ss[3] = ___ARG7;
-     for (int ___i = 0; ___i < ___k; ___i++) {
-       ___WORD *___sf = ___BODY_AS(___ss[___i], ___tSTRUCTURE);
-       ___WORD ___fd = ___INT(___sf[1]);
-       if (___fd < 0 || (___fd >> 10) >= 1024) continue;
-       ___SCMOBJ ___chunk = ___gc_atomic_slot_load(___chunks + (___fd >> 10), 1);
-       ___SCMOBJ ___slot = (___chunk != ___FAL)
-                           ? ___gc_atomic_slot_load(___BODY_AS(___chunk, ___tVECTOR) + (___fd & 1023), 1)
-                           : ___FAL;
-       if (___slot == ___FAL) continue;
-       ___WORD *___sl = ___BODY_AS(___slot, ___tVECTOR);
-       if (___gc_atomic_slot_load(&___sl[8], 1) == ___ARG2) {
-         (void)___gc_atomic_slot_cas(___ps, ___slot, &___sl[8], ___ARG2, ___FAL, 4,
-                                     ___EXT(___gc_write_barrier_slow), ___EXT(___gc_satb_barrier_val));
+    "___WORD *___tc = ___BODY_AS(___ARG1, ___tVECTOR);
+     ___SCMOBJ ___entry = ___tc[13];
+     if (___entry != ___FAL) {
+       ___WORD *___ior_f = ___BODY_AS(___tc[0], ___tSTRUCTURE);
+       ___WORD *___chunks = ___BODY_AS(___ior_f[4], ___tVECTOR);
+       int ___k = (int)___INT(___tc[2]);
+       for (int ___i = 0; ___i < ___k; ___i++) {
+         ___WORD *___sf = ___BODY_AS(___tc[3 + ___i], ___tSTRUCTURE);
+         ___WORD ___fd = ___INT(___sf[1]);
+         if (___fd < 0 || (___fd >> 10) >= 1024) continue;
+         ___SCMOBJ ___chunk = ___gc_atomic_slot_load(___chunks + (___fd >> 10), 1);
+         ___SCMOBJ ___slot = (___chunk != ___FAL)
+                             ? ___gc_atomic_slot_load(___BODY_AS(___chunk, ___tVECTOR) + (___fd & 1023), 1)
+                             : ___FAL;
+         if (___slot == ___FAL) continue;
+         ___WORD *___sl = ___BODY_AS(___slot, ___tVECTOR);
+         if (___gc_atomic_slot_load(&___sl[8], 1) == ___entry) {
+           (void)___gc_atomic_slot_cas(___ps, ___slot, &___sl[8], ___entry, ___FAL, 4,
+                                       ___EXT(___gc_write_barrier_slow), ___EXT(___gc_satb_barrier_val));
+         }
        }
+       if (___EXPECT_FALSE(___ps->mem.satb_active_ != 0)) {
+         ___GC_WRITE_BARRIER(___ps, ___ARG1, &___tc[13], ___FAL);
+       }
+       ___tc[13] = ___FAL;
      }
-     ___RESULT = ___FIX(0);"
-    ior entry k s0 s1 s2 s3)
-   15))
+     ___RESULT = ___VOID;"
+    t4ctx)
+   (begin (##vector-set! t4ctx 13 #f) #!void)))
 
 ;; Frame-minimal 3/4-live-variable zero-start no-timeout TCP leaf loops:
 ;; keep only `stream` (which carries sched/fd/closed), `u8`, `e` (and `pos`)
@@ -411,6 +438,24 @@
         (else
          (if (not (fx= (%fxatom-load-acq (%ftcps-closed stream)) 0)) 0 (error "fiber-tcp-read!: read failed" (fx- -2 rc))))))))
 
+;; Cold fallback/error exits for zero-start TCP read-exact and write-all leaves
+;; (kept out of the hot loops so both leaves compile with 0 ___OFD frames).
+(define (%ftcp-read-exact-0-slow! stream u8 pos e rc)
+  (cond
+    ((fx= rc -1)
+     (fx+ pos (%io-stream-read-exact-notimeout! (%ftcps-sched stream) (%ftcps-fd stream) (%ftcps-closed stream) u8 pos e "fiber-tcp-read-exact!")))
+    ((not (fx= (%fxatom-load-acq (%ftcps-closed stream)) 0)) pos)
+    (else (error "fiber-tcp-read-exact!: read failed" (fx- -2 rc)))))
+
+(define (%ftcp-write-all-0-slow! stream u8 pos e rc)
+  (cond
+    ((fx= rc -1)
+     (%io-stream-write-all-notimeout! (%ftcps-sched stream) (%ftcps-fd stream) (%ftcps-closed stream) u8 pos e "fiber-tcp-write-all!" stream)
+     e)
+    ((fx= rc -999999) (error "fiber-tcp-write-all!: stream is closed" stream))
+    ((fx= rc 0) (error "fiber-tcp-write-all!: short zero write" stream))
+    (else (error "fiber-tcp-write-all!: write failed" (fx- -2 rc)))))
+
 (define (%ftcp-read-exact-0-notimeout! stream u8 e)
   (let lp ((pos 0))
     (if (fx>= pos e)
@@ -429,10 +474,7 @@
              (if (%io-wait-fd-edge-fast! (fxarithmetic-shift-left (%ftcps-fd stream) 1) (fx- (fx- -1000000 rc) 1) (%ftcps-closed stream))
                  (lp pos)
                  pos))
-            ((fx= rc -1)
-             (fx+ pos (%io-stream-read-exact-notimeout! (%ftcps-sched stream) (%ftcps-fd stream) (%ftcps-closed stream) u8 pos e "fiber-tcp-read-exact!")))
-            (else
-             (if (not (fx= (%fxatom-load-acq (%ftcps-closed stream)) 0)) pos (error "fiber-tcp-read-exact!: read failed" (fx- -2 rc)))))))))
+            (else (%ftcp-read-exact-0-slow! stream u8 pos e rc)))))))
 
 (define (%ftcp-write-all-0-notimeout! stream u8 e)
   (let lp ((pos 0))
@@ -448,16 +490,11 @@
             ((fx>= rc 200000000) (fiber-yield) e)
             ((and (fx> rc 0) (fx< rc 100000000)) e)
             ((fx>= rc 100000000) (lp (fx+ pos (fx- rc 100000000))))
-            ((fx= rc -999999) (error "fiber-tcp-write-all!: stream is closed" stream))
-            ((fx= rc 0) (error "fiber-tcp-write-all!: short zero write" stream))
             ((fx<= rc -1000000)
              (if (%io-wait-fd-edge-fast! (fxior (fxarithmetic-shift-left (%ftcps-fd stream) 1) 1) (fx- (fx- -1000000 rc) 1) (%ftcps-closed stream))
                  (lp pos)
-                 (error "fiber-tcp-write-all!: stream is closed" stream)))
-            ((fx= rc -1)
-             (%io-stream-write-all-notimeout! (%ftcps-sched stream) (%ftcps-fd stream) (%ftcps-closed stream) u8 pos e "fiber-tcp-write-all!" stream)
-             e)
-            (else (error "fiber-tcp-write-all!: write failed" (fx- -2 rc))))))))
+                 (%ftcp-write-all-0-slow! stream u8 pos e -999999)))
+            (else (%ftcp-write-all-0-slow! stream u8 pos e rc)))))))
 
 (define (fiber-tcp-read! stream u8 #!optional (start 0) (end #f) (timeout-secs #f) (timeout-val #f))
   (if (not (fiber-tcp-stream? stream))
