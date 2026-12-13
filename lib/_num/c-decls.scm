@@ -12,7 +12,7 @@
   ;; The raw bignum allocator stays inside its Scheme procedure. The five
   ;; foreign functions use the outlined C interface and own no host labels.
   (c-declare "#include \"mem.h\"
-#include \"conc_primitives.h\"
+#include \"_conc/std_num.h\"
 #if defined(__GNUC__) || defined(__clang__)
 static inline __attribute__((always_inline)) void ___num_format_fixnum_dec(___WORD *body, unsigned int len, uint64_t u, unsigned int sign_ch)
 #elif defined(__STDC_VERSION__) && __STDC_VERSION__ >= 199901L

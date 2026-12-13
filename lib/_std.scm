@@ -26,7 +26,7 @@
 (macro-case-target
  ((C)
   (c-declare "#include \"os.h\"
-#include \"conc_primitives.h\"" procedure-host)))
+#include \"_conc/std_num.h\"" procedure-host)))
 
 ;;;----------------------------------------------------------------------------
 

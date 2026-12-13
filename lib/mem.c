@@ -14,6 +14,8 @@
 #include "mem.h"
 #include "rc.h"
 #include "lifecycle.h"
+#include "_conc/sched_yield.h"
+#include "_conc/gc_mem.h"
 #include "c_intf.h"
 #include "actlog.h"
 

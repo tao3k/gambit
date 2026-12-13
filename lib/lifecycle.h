@@ -80,7 +80,8 @@ static inline void ___gc_futex_wake_one_u32(___VOLATILE uint32_t *addr)
 #endif
 }
 
-#include "conc_primitives.h"
+#include "_conc/futex.h"
+#include "_conc/kernel_rest.h"
 
 #if defined(__ATOMIC_ACQ_REL) && defined(__ATOMIC_ACQUIRE) && defined(__ATOMIC_RELEASE)
 static inline void ___gc_futex_mutex_lock(___VOLATILE uint32_t *state)

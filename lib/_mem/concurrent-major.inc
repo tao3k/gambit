@@ -954,8 +954,6 @@ static inline void gc_satb_barrier_val_leaf
   ___WORD *body;
   ___UWORD body_a;
   ___UWORD hdr_a;
-  ___UWORD lo;
-  ___UWORD hi;
   ___SCMOBJ *sbuf;
 
   if (!___MEM_ALLOCATED(old_val))
@@ -965,30 +963,24 @@ static inline void gc_satb_barrier_val_leaf
   body_a = ___CAST(___UWORD, body);
   hdr_a = ___CAST(___UWORD, body - 1);
 
-  /* Fast-skip objects allocated in this processor's active young nursery:
-   * young msections are never part of the immutable mature Initial Mark snapshot. */
-  lo = ___CAST(___UWORD, ___ps->mem.alloc_heap_start_);
-  hi = ___CAST(___UWORD, ___ps->mem.alloc_heap_limit_);
-  if (hdr_a - lo < hi - lo)
-    return;
-
-  /* Fast-skip cached young objects (cleared on every STW / local nursery GC). */
-  if (body_a - ___ps->mem.wb_young_lo_ < ___ps->mem.wb_young_span_)
-    return;
-
   vm = ___VMSTATE_FROM_PSTATE(___ps);
   if (___EXPECT_TRUE(vm != 0))
     {
-      int in_mature = (vm->mem.nb_msections_mature_ > 0) &&
-                      (hdr_a - vm->mem.mature_addr_lo_ < vm->mem.mature_addr_span_);
-      if (!in_mature)
-        {
-          int in_still = (vm->mem.major_still_bases_count_ > 0 && vm->mem.major_still_span_ != 0) &&
-                         (___CAST(___UWORD, body - ___STILL_BODY) - vm->mem.major_still_lo_ <
-                          vm->mem.major_still_span_);
-          if (!in_still)
-            return;
-        }
+      if (!___conc_satb_addr_in_snapshot(
+            ___CAST(uint64_t, hdr_a),
+            ___CAST(uint64_t, body_a),
+            ___CAST(uint64_t, ___CAST(___UWORD, body - ___STILL_BODY)),
+            ___CAST(uint64_t, ___CAST(___UWORD, ___ps->mem.alloc_heap_start_)),
+            ___CAST(uint64_t, ___CAST(___UWORD, ___ps->mem.alloc_heap_limit_)),
+            ___CAST(uint64_t, ___ps->mem.wb_young_lo_),
+            ___CAST(uint64_t, ___ps->mem.wb_young_span_),
+            ___CAST(int64_t, vm->mem.nb_msections_mature_),
+            ___CAST(uint64_t, vm->mem.mature_addr_lo_),
+            ___CAST(uint64_t, vm->mem.mature_addr_span_),
+            ___CAST(uint64_t, vm->mem.major_still_bases_count_),
+            ___CAST(uint64_t, vm->mem.major_still_lo_),
+            ___CAST(uint64_t, vm->mem.major_still_span_)))
+        return;
 
       sbuf = ___ps->mem.satb_buf_;
       if (___EXPECT_TRUE(sbuf != 0))

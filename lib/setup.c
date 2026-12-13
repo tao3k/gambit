@@ -22,6 +22,7 @@
 #include "mem.h"
 #include "rc.h"
 #include "lifecycle.h"
+#include "_conc/sched_yield.h"
 extern ___BOOL ___garbage_collect ___P((___PSD ___SIZE_TS requested_words_still),());
 extern int ___group_demand_enter ___P((___processor_state ps, ___WORD **hp, ___WORD **fp, ___SIZE_TS stack_words, ___SIZE_TS heap_words, ___WORD group_point, ___WORD *attempt_out),());
 extern void ___group_demand_commit ___P((___processor_state ps, ___WORD group_point, ___WORD attempt),());

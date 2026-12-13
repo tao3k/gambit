@@ -1,6 +1,7 @@
 (macro-case-target
  ((C)
-  (c-declare "#include \"conc_primitives.h\"" procedure-host)))
+  (c-declare "#include \"_conc/sched_yield.h\"
+#include \"_conc/kernel_rest.h\"" procedure-host)))
 
 ;;;----------------------------------------------------------------------------
 
@@ -304,7 +305,8 @@
       ___U64 ___t0 = ___EXT(___time_get_monotonic_ns)();
       ___EXT(___gc_yield_os_hint)();
       ___U64 ___t1 = ___EXT(___time_get_monotonic_ns)();
-      uint64_t ___dt = (___t1 >= ___t0) ? ___CAST(uint64_t, ___t1 - ___t0) : UINT64_C(0);
+      uint64_t ___dt = ___conc_monotonic_elapsed_ns(
+        ___CAST(uint64_t, ___t0), ___CAST(uint64_t, ___t1));
       ___WORD ___raw = ___WORD_LOAD_RELAXED(&___vm->mem.yield_os_hint_threshold_);
       unsigned int ___cur = ___conc_unpack_yield_thr(
         ___CAST(uint64_t, ___CAST(___UWORD, ___raw)));
@@ -383,7 +385,8 @@
       ___U64 ___t0 = ___EXT(___time_get_monotonic_ns)();
       ___EXT(___gc_yield_os_hint)();
       ___U64 ___t1 = ___EXT(___time_get_monotonic_ns)();
-      uint64_t ___dt = (___t1 >= ___t0) ? ___CAST(uint64_t, ___t1 - ___t0) : UINT64_C(0);
+      uint64_t ___dt = ___conc_monotonic_elapsed_ns(
+        ___CAST(uint64_t, ___t0), ___CAST(uint64_t, ___t1));
       unsigned int ___nxt = ___conc_yield_adapt_threshold_calm512_hyst2(
         ___thr, ___dt,
         ___CAST(int64_t, ___vm->processor_count),

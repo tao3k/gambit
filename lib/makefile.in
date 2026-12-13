@@ -164,11 +164,19 @@ MEMORY_SOURCES = rest-observation.h _mem/rest-observation.inc _mem/configuration
   _mem/allocation-limits.inc \
   _mem/allocation-statistics.inc
 NORMAL_CPP =
+CONC_HEADERS = \
+  _conc/prologue.h \
+  _conc/futex.h \
+  _conc/std_num.h \
+  _conc/kernel_rest.h \
+  _conc/sched_yield.h \
+  _conc/gc_mem.h \
+  _conc/concurrent_ds.h
 NORMAL_H = setup.h mem.h rc.h root.h collector.h lifecycle.h conc_primitives.h os.h os_setup.h os_base.h os_thread.h os_time.h os_shell.h os_files.h os_dyn.h os_tty.h os_io.h c_intf.h actlog.h dead.h
 NORMAL_O = main@obj@ setup@obj@ mem@obj@ c_intf@obj@ actlog@obj@ os_setup@obj@ os_base@obj@ os_thread@obj@ os_time@obj@ os_shell@obj@ os_files@obj@ os_dyn@obj@ os_tty@obj@ os_io@obj@
 NORMAL_O_PLUS = +main@obj@ +setup@obj@ +mem@obj@ +c_intf@obj@ +actlog@obj@ +os_setup@obj@ +os_base@obj@ +os_thread@obj@ +os_time@obj@ +os_shell@obj@ +os_files@obj@ +os_dyn@obj@ +os_tty@obj@ +os_io@obj@
 NORMAL_O_COMMA = main@obj@,setup@obj@,mem@obj@,c_intf@obj@,actlog@obj@,os_setup@obj@,os_base@obj@,os_thread@obj@,os_time@obj@,os_shell@obj@,os_files@obj@,os_dyn@obj@,os_tty@obj@,os_io@obj@
-NORMAL_SOURCES = $(NORMAL_C) $(NORMAL_CPP) $(NORMAL_H) $(SETUP_SOURCES) $(C_INTF_SOURCES) $(OS_TTY_SOURCES) $(OS_IO_SOURCES) $(OS_SETUP_SOURCES) $(OS_FILES_SOURCES) $(OS_BASE_SOURCES) $(OS_TIME_SOURCES) $(OS_SHELL_SOURCES) $(OS_DYN_SOURCES) $(OS_THREAD_SOURCES) $(ACTLOG_SOURCES) $(MAIN_SOURCES) $(MEMORY_SOURCES)
+NORMAL_SOURCES = $(NORMAL_C) $(NORMAL_CPP) $(NORMAL_H) $(CONC_HEADERS) $(SETUP_SOURCES) $(C_INTF_SOURCES) $(OS_TTY_SOURCES) $(OS_IO_SOURCES) $(OS_SETUP_SOURCES) $(OS_FILES_SOURCES) $(OS_BASE_SOURCES) $(OS_TIME_SOURCES) $(OS_SHELL_SOURCES) $(OS_DYN_SOURCES) $(OS_THREAD_SOURCES) $(ACTLOG_SOURCES) $(MAIN_SOURCES) $(MEMORY_SOURCES)
 
 HEADERS_SCM = "_kernel\#.scm" "_system\#.scm" "_num\#.scm" "_std\#.scm" \
 "_eval\#.scm" "_module\#.scm" "_io\#.scm" "_nonstd\#.scm" "_thread\#.scm" \
@@ -191,6 +199,10 @@ KERNEL_SOURCES = _kernel/c-decls.scm \
   _kernel/interrupts-exceptions/cfun-and-conversion-errors.scm \
   _kernel/gc-and-vm.scm \
   _kernel/alloc-c.scm \
+  _kernel/alloc-c/still-and-core-allocators.scm \
+  _kernel/alloc-c/signed-and-16bit-homovectors.scm \
+  _kernel/alloc-c/32bit-and-64bit-homovectors.scm \
+  _kernel/alloc-c/float-and-values-allocators.scm \
   _kernel/alloc-univ.scm \
   _kernel/closures-and-cont.scm \
   _kernel/closures-and-cont/code-and-cont-access.scm \
@@ -320,6 +332,11 @@ IO_SOURCES = _io/exceptions-env.scm \
   _io/device-ports/positions-and-drain/rbuf-fill-char-and-byte.scm \
   _io/device-ports/positions-and-drain/wbuf-drain-char-and-byte.scm \
   _io/vector-ports.scm \
+  _io/vector-ports/vector-port-macro.scm \
+  _io/vector-ports/vector-port-impl.scm \
+  _io/vector-ports/string-port-impl.scm \
+  _io/vector-ports/u8vector-port-impl.scm \
+  _io/vector-ports/marktables.scm \
   _io/generic-ports.scm \
   _io/generic-ports/object-ports-core.scm \
   _io/generic-ports/object-ports-core/port-kind-and-write-generic.scm \
@@ -459,6 +476,9 @@ EVAL_SOURCES = _eval/code-source.scm \
   _eval/cprc-procs/cprc-rest-and-app0-3/gen-prc-and-app0-4-red.scm \
   _eval/cprc-procs/cprc-rest-and-app0-3/cprc-app-red-and-app0-3-sub.scm \
   _eval/cprc-procs/cprc-app4-and-eval-core.scm \
+  _eval/cprc-procs/cprc-app4-and-eval-core/app-gen-and-tail-calls.scm \
+  _eval/cprc-procs/cprc-app4-and-eval-core/subproblem-apply-delay-future.scm \
+  _eval/cprc-procs/cprc-app4-and-eval-core/eval-entry-and-top.scm \
   _eval/cprc-procs/eval-environments-and-load.scm \
   _eval/interaction-env.scm
 MODULE_SOURCES = _module/modref-and-parse.scm \
@@ -527,6 +547,12 @@ SYSTEM_SOURCES = _system/types-quasiquote.scm \
   _system/hashing/basic-and-eqv-hash.scm \
   _system/hashing/equal-hash.scm \
   _system/tables.scm \
+  _system/tables/gcht-core-and-reconstruction.scm \
+  _system/tables/gcht-prime-alloc-and-cursors.scm \
+  _system/tables/table-make-and-access.scm \
+  _system/tables/table-ref-set-and-iter.scm \
+  _system/tables/table-list-copy-and-merge.scm \
+  _system/tables/non-c-fallback.scm \
   _system/serial.scm \
   _system/serialize.scm \
   _system/deserialize.scm
@@ -795,7 +821,7 @@ $(srcdirpfx)$(rootfromhere)/lib/_with-syntax-boot.scm
 $(MODULES_O) $(NORMAL_O): $(srcdirpfx)$(rootfromhere)/include/gambit.h
 
 _kernel.c: $(KERNEL_SOURCES)
-_kernel@obj@: _kernel.c $(srcdirpfx)$(rootfromhere)/include/stamp.h os.h os_setup.h os_base.h os_time.h os_shell.h os_files.h os_dyn.h os_tty.h os_io.h setup.h mem.h c_intf.h conc_primitives.h
+_kernel@obj@: _kernel.c $(srcdirpfx)$(rootfromhere)/include/stamp.h os.h os_setup.h os_base.h os_time.h os_shell.h os_files.h os_dyn.h os_tty.h os_io.h setup.h mem.h c_intf.h _conc/prologue.h _conc/kernel_rest.h
 	$(WITNESS_OBJECT) @BUILD_OBJ@ -D___LIBRARY
 
 _system.c: $(SYSTEM_SOURCES) gambit/char/char-set\#.scm
@@ -805,12 +831,12 @@ _system@obj@: _system.c
 
 _num.c: $(NUM_SOURCES) gambit/random/random.scm gambit/random/random\#.scm
 
-_num@obj@: _num.c mem.h conc_primitives.h
+_num@obj@: _num.c mem.h _conc/prologue.h _conc/std_num.h
 	$(WITNESS_OBJECT) @BUILD_OBJ@ -D___LIBRARY
 
 _std.c: gambit/boolean/boolean.scm gambit/boolean/boolean\#.scm gambit/symkey/symkey.scm gambit/symkey/symkey\#.scm gambit/list/list.scm gambit/list/list\#.scm gambit/list/parts/predicates-accessors-and-length.scm gambit/list/parts/membership-assoc-and-copy.scm gambit/list/parts/membership-assoc-and-copy/membership-and-filter-core.scm gambit/list/parts/membership-assoc-and-copy/filter-remove-and-map-core.scm gambit/list/parts/membership-assoc-and-copy/map-for-each-and-list-tail.scm gambit/list/parts/constructors-take-drop-and-append.scm gambit/list/parts/constructors-take-drop-and-append/proper-copy-and-take-drop.scm gambit/list/parts/constructors-take-drop-and-append/append-and-concatenate-core.scm gambit/list/parts/constructors-take-drop-and-append/concatenate-public-and-destructive.scm gambit/list/parts/concatenate-reverse-fold-and-any.scm gambit/list/parts/concatenate-reverse-fold-and-any/concatenate-and-fold-core.scm gambit/list/parts/concatenate-reverse-fold-and-any/fold-right-and-nth-pair.scm gambit/list/parts/concatenate-reverse-fold-and-any/nth-and-any-predicates.scm gambit/list/parts/every-filter-partition-and-sets.scm gambit/list/parts/every-filter-partition-and-sets/every-and-zip-core.scm gambit/list/parts/every-filter-partition-and-sets/unzip-accessors-1-to-4.scm gambit/list/parts/every-filter-partition-and-sets/unzip5-and-count-ops.scm gambit/vector/vector.scm gambit/vector/vector\#.scm gambit/vector/parts/prim-vectors-and-atomics.scm gambit/vector/parts/vector-every-and-any.scm gambit/vector/parts/vector-fold-and-fold-right.scm gambit/vector/parts/vector-unfold-and-bytevectors.scm gambit/string/string.scm gambit/string/string\#.scm gambit/string/parts/string-compare-and-case-core.scm gambit/string/parts/string-case-and-copy.scm gambit/string/parts/string-affixes-and-utf8-core.scm gambit/string/parts/string-utf8-codec-public.scm gambit/procedure/procedure.scm gambit/procedure/procedure\#.scm gambit/promise/promise.scm gambit/promise/promise\#.scm gambit/parameter/parameter.scm gambit/parameter/parameter\#.scm gambit/char/char.scm gambit/char/char\#.scm gambit/char/parts/char-predicates-and-case.scm gambit/char/parts/char-set-core-and-salt.scm gambit/char/parts/char-set-constructors.scm gambit/char/parts/char-set-range-combiners.scm gambit/char/parts/char-set-membership-and-complement.scm gambit/char/parts/char-set-algebra-and-presets.scm gambit/char/CaseFolding.txt gambit/char/PropList.txt gambit/char/SpecialCasing.txt gambit/char/UnicodeData.txt
 _std.c: gambit/char/char-set\#.scm
-_std@obj@: _std.c os.h conc_primitives.h
+_std@obj@: _std.c os.h _conc/prologue.h _conc/std_num.h
 	$(WITNESS_OBJECT) @BUILD_OBJ@ -D___LIBRARY
 
 _eval.c: $(EVAL_SOURCES)
@@ -830,7 +856,7 @@ _nonstd@obj@: _nonstd.c
 	$(WITNESS_OBJECT) @BUILD_OBJ@ -D___LIBRARY
 
 _thread.c: $(THREAD_SOURCES)
-_thread@obj@: _thread.c conc_primitives.h
+_thread@obj@: _thread.c _conc/prologue.h _conc/sched_yield.h _conc/kernel_rest.h
 	$(WITNESS_OBJECT) @BUILD_OBJ@ -D___LIBRARY
 
 _repl.c: $(REPL_SOURCES)
@@ -843,19 +869,19 @@ $(GAMBIT_LIB_O): $(GAMBIT_LIB_C)
 main@obj@: main.c $(MAIN_SOURCES) os.h os_setup.h os_base.h os_shell.h setup.h
 	$(WITNESS_OBJECT) @BUILD_OBJ_RTS@ -D___LIBRARY
 
-setup@obj@: $(SETUP_SOURCES) setup.c os.h os_setup.h os_base.h os_files.h os_dyn.h os_thread.h setup.h mem.h rc.h root.h collector.h lifecycle.h conc_primitives.h c_intf.h
+setup@obj@: $(SETUP_SOURCES) setup.c os.h os_setup.h os_base.h os_files.h os_dyn.h os_thread.h setup.h mem.h rc.h root.h collector.h lifecycle.h _conc/prologue.h _conc/futex.h _conc/kernel_rest.h _conc/sched_yield.h c_intf.h
 	$(WITNESS_OBJECT) @BUILD_OBJ_RTS@ -D___LIBRARY
 
-mem@obj@: mem.c $(MEMORY_SOURCES) os.h os_setup.h os_base.h os_time.h setup.h mem.h rc.h root.h collector.h lifecycle.h conc_primitives.h c_intf.h actlog.h
+mem@obj@: mem.c $(MEMORY_SOURCES) os.h os_setup.h os_base.h os_time.h setup.h mem.h rc.h root.h collector.h lifecycle.h _conc/prologue.h _conc/futex.h _conc/kernel_rest.h _conc/sched_yield.h _conc/gc_mem.h c_intf.h actlog.h
 	$(WITNESS_OBJECT) @BUILD_OBJ_RTS@ -D___LIBRARY
 
-c_intf@obj@: $(C_INTF_SOURCES) c_intf.c os.h os_base.h os_dyn.h setup.h mem.h c_intf.h rc.h root.h collector.h lifecycle.h conc_primitives.h
+c_intf@obj@: $(C_INTF_SOURCES) c_intf.c os.h os_base.h os_dyn.h setup.h mem.h c_intf.h rc.h root.h collector.h lifecycle.h _conc/prologue.h _conc/futex.h _conc/kernel_rest.h
 	$(WITNESS_OBJECT) @BUILD_OBJ_RTS@ -D___LIBRARY
 
 actlog@obj@: actlog.c $(ACTLOG_SOURCES) os.h os_base.h os_time.h actlog.h
 	$(WITNESS_OBJECT) @BUILD_OBJ_RTS@ -D___LIBRARY
 
-os_setup@obj@: os_setup.c $(OS_SETUP_SOURCES) os.h os_setup.h os_thread.h os_base.h os_time.h os_shell.h os_files.h os_dyn.h os_tty.h os_io.h setup.h mem.h c_intf.h
+os_setup@obj@: os_setup.c $(OS_SETUP_SOURCES) os.h os_setup.h os_thread.h os_base.h os_time.h os_shell.h os_files.h os_dyn.h os_tty.h os_io.h setup.h mem.h c_intf.h _conc/prologue.h _conc/kernel_rest.h
 	$(WITNESS_OBJECT) @BUILD_OBJ_RTS@ -D___LIBRARY
 
 os_base@obj@: os_base.c $(OS_BASE_SOURCES) os.h os_base.h setup.h

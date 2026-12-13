@@ -15,6 +15,7 @@ from __future__ import annotations
 import argparse
 import ctypes
 import errno
+import hashlib
 import json
 import os
 import platform
@@ -548,9 +549,78 @@ def run_timed(
     }
 
 
+_RUNTIME_FP_CACHE: dict[Path, str] = {}
+_INCLUDE_RE = re.compile(r'\(\s*(?:##)?include\s+"([^"]+)"\s*\)')
+
+
+def _runtime_fingerprint(runtime_dir: Path) -> str:
+    """Compute a content-addressed SHA-256 fingerprint of the built Gambit runtime."""
+    key_dir = runtime_dir.resolve()
+    cached = _RUNTIME_FP_CACHE.get(key_dir)
+    if cached is not None:
+        return cached
+    h = hashlib.sha256()
+    candidates = [
+        "gsc/gsc",
+        "gsi/gsi",
+        "bin/gambuild-C",
+        "include/gambit.h",
+        "lib/libgambit.a",
+        "lib/libgambit.dylib",
+        "lib/libgambit.so",
+        "lib/gambit/concurrent/concurrent.o1",
+        "lib/srfi/230/230.o1",
+    ]
+    for rel in candidates:
+        p = key_dir / rel
+        if p.is_file():
+            h.update(rel.encode("utf-8"))
+            h.update(b"\0")
+            with p.open("rb") as fh:
+                while chunk := fh.read(1 << 20):
+                    h.update(chunk)
+            h.update(b"\0")
+    fp = h.hexdigest()[:24]
+    _RUNTIME_FP_CACHE[key_dir] = fp
+    return fp
+
+
+def _source_tree_hash(src: Path, cwd: Path) -> str:
+    """Hash source bytes plus any local Scheme `(include "...")` files."""
+    h = hashlib.sha256()
+    visited: set[Path] = set()
+
+    def _visit(p: Path) -> None:
+        rp = p.resolve()
+        if rp in visited or not rp.is_file():
+            return
+        visited.add(rp)
+        data = rp.read_bytes()
+        h.update(p.name.encode("utf-8"))
+        h.update(b"\0")
+        h.update(data)
+        h.update(b"\0")
+        text = data.decode("utf-8", errors="ignore")
+        for inc in _INCLUDE_RE.findall(text):
+            for base in (rp.parent, cwd):
+                cand = base / inc
+                if cand.is_file():
+                    _visit(cand)
+                    break
+
+    _visit(src)
+    return h.hexdigest()[:24]
+
+
 def compile_o1(gsc: Path, runtime_dir: Path, src: Path, dest: Path, cwd: Path, env: dict[str, str]) -> Path:
     if dest.exists():
         dest.unlink()
+    cache_dir = runtime_dir.resolve() / ".o1_cache"
+    cache_key = f"{dest.stem}_{_runtime_fingerprint(runtime_dir)}_{_source_tree_hash(src, cwd)}.o1"
+    cached_path = cache_dir / cache_key
+    if cached_path.is_file():
+        shutil.copy2(cached_path, dest)
+        return dest
     proc = subprocess.run(
         [str(gsc), f"-:={runtime_dir}", "-o", str(dest), str(src)],
         cwd=str(cwd),
@@ -561,6 +631,13 @@ def compile_o1(gsc: Path, runtime_dir: Path, src: Path, dest: Path, cwd: Path, e
     )
     if proc.returncode != 0 or not dest.exists():
         raise RuntimeError(f"gsc .o1 compile failed for {src}: rc={proc.returncode}\n{proc.stdout}\n{proc.stderr}")
+    try:
+        cache_dir.mkdir(parents=True, exist_ok=True)
+        tmp_cache = cache_dir / f".tmp_{os.getpid()}_{cache_key}"
+        shutil.copy2(dest, tmp_cache)
+        os.replace(tmp_cache, cached_path)
+    except OSError:
+        pass
     return dest
 
 
@@ -569,6 +646,13 @@ def compile_exe(
 ) -> Path:
     if dest.exists():
         dest.unlink()
+    cache_dir = runtime_dir.resolve() / ".o1_cache"
+    cache_key = f"{dest.stem}_{_runtime_fingerprint(runtime_dir)}_{_source_tree_hash(src, cwd)}.exe"
+    cached_path = cache_dir / cache_key
+    if cached_path.is_file():
+        shutil.copy2(cached_path, dest)
+        dest.chmod(0o755)
+        return dest
     cc_opts = f"-I{runtime_dir}/lib -I{repo_root}/lib -I{runtime_dir}/include"
     proc = subprocess.run(
         [str(gsc), f"-:={runtime_dir}", "-cc-options", cc_opts, "-exe", "-o", str(dest), str(src)],
@@ -580,6 +664,13 @@ def compile_exe(
     )
     if proc.returncode != 0 or not dest.exists():
         raise RuntimeError(f"gsc -exe compile failed for {src}: rc={proc.returncode}\n{proc.stdout}\n{proc.stderr}")
+    try:
+        cache_dir.mkdir(parents=True, exist_ok=True)
+        tmp_cache = cache_dir / f".tmp_{os.getpid()}_{cache_key}"
+        shutil.copy2(dest, tmp_cache)
+        os.replace(tmp_cache, cached_path)
+    except OSError:
+        pass
     return dest
 
 

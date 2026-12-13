@@ -3,9 +3,40 @@
      (macro-update-current-time!)
      (macro-current-time (macro-thread-floats (macro-current-processor)))))
 
+(define-prim (##current-time-point-slow tf)
+  (##declare (not interrupts-enabled) (not inline))
+  (macro-current-time tf))
+
 (define-prim (##current-time-point)
   (##declare (not interrupts-enabled))
-  (macro-current-time-point))
+  (let* ((tf (macro-thread-floats (macro-current-processor)))
+         (r (macro-case-target
+             ((C)
+              (##c-code
+               "___F64 ___t = ___EXT(___time_get_current_time_seconds)();
+                ___F64VECTORSET(___ARG1, ___FIX(0), ___t);
+                #if !defined(___GAMBIT_DEV_RESTORE_PROBE) && !defined(___GAMBIT_REST_OBSERVATION) && !defined(___USE_HANDLES)
+                {
+                  uint64_t ___req = ___conc_f64_fast_alloc_bytes(
+                    ___CAST(uint64_t, ___FLONUM_SIZE), ___CAST(uint64_t, ___WS));
+                  if (___EXPECT_TRUE(___conc_f64_fast_alloc_fits(
+                        ___CAST(uint64_t, ___CAST(___UWORD, ___hp)),
+                        ___CAST(uint64_t, ___CAST(___UWORD, ___ps->heap_limit)),
+                        ___req))) {
+                    ___RESULT = ___F64BOX(___t);
+                  } else {
+                    ___RESULT = ___FAL;
+                  }
+                }
+                #else
+                ___RESULT = ___FAL;
+                #endif"
+               tf))
+             (else
+              (begin
+                (macro-update-current-time!)
+                #f)))))
+    (if r r (##current-time-point-slow tf))))
 
 (define-prim (##current-time-nanoseconds)
   (##declare (not interrupts-enabled))

@@ -45,7 +45,7 @@
 #include "setup.h"
 #include "mem.h"
 #include "c_intf.h"
-#include "conc_primitives.h"
+#include "_conc/kernel_rest.h"
 
 /* Strict-C23 unaligned pointer load for libc hostent/servent/protoent tables
  * whose h_aliases/h_addr_list arrays may be byte-packed right after strings. */

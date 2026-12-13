@@ -34,7 +34,10 @@
 #if defined(__aarch64__) && defined(__ARM_NEON)
 #include <arm_neon.h>
 #endif
-#include \"../../conc_primitives.h\"
+#include \"../../_conc/futex.h\"
+#include \"../../_conc/kernel_rest.h\"
+#include \"../../_conc/gc_mem.h\"
+#include \"../../_conc/concurrent_ds.h\"
 #if defined(__APPLE__) && defined(__has_include)
 #if __has_include(<os/os_sync_wait_on_address.h>)
 #include <os/os_sync_wait_on_address.h>
@@ -224,6 +227,39 @@ static ___CONC_NOINLINE ___SCMOBJ ws_steal_retry_slow
     ___ps->mem.cas_backoff_streak_ = streak;
   }
   return out;
+}
+
+/* Outlined cold SATB snapshot-range filter shared by all inline concurrent
+ * pop/dequeue hosts so hot loops add zero inline address-range instructions
+ * when SATB is inactive, while skipping 160B Scheme shade hosts for young
+ * and cross-core young objects during concurrent major GC. */
+static ___CONC_NOINLINE ___CONC_COLD int conc_satb_snapshot_needed_cold
+   (___processor_state ___ps,
+    ___SCMOBJ val)
+{
+  ___virtual_machine_state ___vm = ___VMSTATE_FROM_PSTATE(___ps);
+  if (___EXPECT_TRUE(___vm != 0)) {
+    ___WORD *___body = ___BODY0(val);
+    ___UWORD ___body_a = ___CAST(___UWORD, ___body);
+    ___UWORD ___hdr_a = ___CAST(___UWORD, ___body - 1);
+    ___UWORD ___still_a = ___CAST(___UWORD, ___body - ___CONC_STILL_BODY);
+    return ___conc_satb_conc_fast_needed(
+      1, 1,
+      ___CAST(uint64_t, ___hdr_a),
+      ___CAST(uint64_t, ___body_a),
+      ___CAST(uint64_t, ___still_a),
+      ___CAST(uint64_t, ___CAST(___UWORD, ___ps->mem.alloc_heap_start_)),
+      ___CAST(uint64_t, ___CAST(___UWORD, ___ps->mem.alloc_heap_limit_)),
+      ___CAST(uint64_t, ___ps->mem.wb_young_lo_),
+      ___CAST(uint64_t, ___ps->mem.wb_young_span_),
+      ___CAST(int64_t, ___vm->mem.nb_msections_mature_),
+      ___CAST(uint64_t, ___vm->mem.mature_addr_lo_),
+      ___CAST(uint64_t, ___vm->mem.mature_addr_span_),
+      ___CAST(uint64_t, ___vm->mem.major_still_bases_count_),
+      ___CAST(uint64_t, ___vm->mem.major_still_lo_),
+      ___CAST(uint64_t, ___vm->mem.major_still_span_));
+  }
+  return 1;
 }
 
 static ___CONC_NOINLINE ___CONC_COLD ___SCMOBJ lfq_deq_lag_spin_slow
@@ -631,8 +667,8 @@ static inline int conc_still_vec_slot_wb_already_dirty
 (##define-macro (%conc-satb-needed? x)
   `(macro-if-c-compiled
     (##c-code
-     "___RESULT = ___conc_satb_shade_needed((___ps->mem.satb_active_ != 0),
-                                            ___MEM_ALLOCATED(___ARG1))
+     "___RESULT = (___EXPECT_FALSE(___ps->mem.satb_active_ != 0 && ___MEM_ALLOCATED(___ARG1)) &&
+                   conc_satb_snapshot_needed_cold(___ps, ___ARG1))
                   ? ___TRU : ___FAL;"
      ,x)
     #f))
