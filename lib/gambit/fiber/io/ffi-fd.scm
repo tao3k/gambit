@@ -927,22 +927,68 @@ out:
   st[11] = (int32_t)w2_seen;
   return rc;
 }
+static inline int fiber_io_raw_closed_c(___SCMOBJ fdc, ___SCMOBJ hc) {
+  if (fdc != ___FAL &&
+      ___INT(___atomic_word_load(___CAST(___VOLATILE ___WORD*, ___BODY_AS(fdc, ___tVECTOR)), 1)) != 0)
+    return 1;
+  if (hc != ___FAL &&
+      ___INT(___atomic_word_load(___CAST(___VOLATILE ___WORD*, ___BODY_AS(hc, ___tVECTOR)), 1)) != 0)
+    return 1;
+  return 0;
+}
 ") #!void)
 
-(define (%io-c-fd-bidir-step! pvec fda fdb buf-ab buf-ba cap state)
+;; Fused state-packed bidirectional step: performs atomic closed precheck, runs
+;; `fiber_io_bidir_step_c`, and on rc==5 populates reusable `w2info[0..7]` in C
+;; with change-guarded GC barriers (zero Scheme vector-set! overhead on steady-state).
+(define (%io-c-fd-bidir-step-ctx! pvec bctx)
   (macro-if-c-compiled
    (##c-code
     "fiber_io_reactor_t *___r = (___ARG1 != ___FAL)
        ? (fiber_io_reactor_t *)(uintptr_t)(___CAST(___U64*, ___BODY_AS(___ARG1, ___tU64VECTOR)))[0]
        : NULL;
-     int ___rc = fiber_io_bidir_step_c(
-       ___r, ___INT(___ARG2), ___INT(___ARG3),
-       ___CAST(uint8_t*, ___BODY_AS(___ARG4, ___tU8VECTOR)),
-       ___CAST(uint8_t*, ___BODY_AS(___ARG5, ___tU8VECTOR)),
-       ___INT(___ARG6),
-       ___CAST(int32_t*, ___BODY_AS(___ARG7, ___tS32VECTOR)));
+     ___WORD *___bc = ___BODY_AS(___ARG2, ___tVECTOR);
+     int32_t *___st = ___CAST(int32_t*, ___BODY_AS(___bc[14], ___tS32VECTOR));
+     ___st[6] = 0; ___st[7] = 0;
+     int ___ac = fiber_io_raw_closed_c(___bc[5], ___bc[6]);
+     int ___bcl = fiber_io_raw_closed_c(___bc[8], ___bc[9]);
+     int ___rc;
+     if (___st[4] == 0 && ___st[1] == 0 && ___ac) {
+       ___rc = 2;
+     } else if (___st[5] == 0 && ___st[3] == 0 && ___bcl) {
+       ___rc = 3;
+     } else if (___st[4] == 2 && ___st[5] == 2) {
+       ___rc = 0;
+     } else if (___st[1] > 0 && ___bcl) {
+       ___rc = -30001;
+     } else if (___st[3] > 0 && ___ac) {
+       ___rc = -30002;
+     } else {
+       ___WORD ___fda = ___INT(___bc[2]);
+       ___rc = fiber_io_bidir_step_c(
+         ___r, (int)___fda, (int)___INT(___bc[3]),
+         ___CAST(uint8_t*, ___BODY_AS(___bc[11], ___tU8VECTOR)),
+         ___CAST(uint8_t*, ___BODY_AS(___bc[12], ___tU8VECTOR)),
+         (int)___INT(___bc[13]), ___st);
+       if (___rc == 5) {
+         ___SCMOBJ ___w2o = ___bc[16];
+         ___WORD *___w2 = ___BODY_AS(___w2o, ___tVECTOR);
+         ___WORD ___d1 = (___WORD)___st[8], ___fd1 = ___d1 >> 1;
+         ___WORD ___d2 = (___WORD)___st[10], ___fd2 = ___d2 >> 1;
+         ___SCMOBJ ___cl1 = (___fd1 == ___fda) ? ___bc[7] : ___bc[10];
+         ___SCMOBJ ___cl2 = (___fd2 == ___fda) ? ___bc[7] : ___bc[10];
+         ___w2[0] = ___FIX(___fd1);
+         ___w2[1] = (___d1 & 1) ? ___TRU : ___FAL;
+         ___w2[2] = ___FIX(___st[9]);
+         if (___w2[3] != ___cl1) { ___GC_WRITE_BARRIER(___ps, ___w2o, &___w2[3], ___cl1); ___w2[3] = ___cl1; }
+         ___w2[4] = ___FIX(___fd2);
+         ___w2[5] = (___d2 & 1) ? ___TRU : ___FAL;
+         ___w2[6] = ___FIX(___st[11]);
+         if (___w2[7] != ___cl2) { ___GC_WRITE_BARRIER(___ps, ___w2o, &___w2[7], ___cl2); ___w2[7] = ___cl2; }
+       }
+     }
      ___RESULT = ___FIX(___rc);"
-    pvec fda fdb buf-ab buf-ba cap state)
+    pvec bctx)
    -1))
 
 ;;;============================================================================

@@ -472,6 +472,54 @@ static void fiber_io_sel_unreg_2fd(___processor_state ___ps, ___SCMOBJ ___ior, _
     ior entry fd1 w1 fd2 w2)
    #!void))
 
+;; Packed 11-slot reusable info-vector variants (slots 0..7 = fd1 w1 s1 cl1 fd2 w2 s2 cl2).
+(define (%io-sel-precheck-2fd-info-c ior info)
+  (macro-if-c-compiled
+   (##c-code
+    "___WORD *___ior_f = ___BODY_AS(___ARG1, ___tSTRUCTURE);
+     ___WORD *___inf = ___BODY_AS(___ARG2, ___tVECTOR);
+     fiber_io_reactor_t *___r = (fiber_io_reactor_t *)(uintptr_t)(___CAST(___U64*, ___BODY_AS(___ior_f[1], ___tU64VECTOR)))[0];
+     ___WORD ___fds[2] = {___INT(___inf[0]), ___INT(___inf[4])};
+     int ___ws[2] = {(___inf[1] != ___FAL), (___inf[5] != ___FAL)};
+     ___WORD ___seens[2] = {___INT(___inf[2]), ___INT(___inf[6])};
+     ___SCMOBJ ___cls[2] = {___inf[3], ___inf[7]};
+     ___SCMOBJ ___ready = ___FAL;
+     for (int ___i = 0; ___i < 2; ___i++) {
+       if (___cls[___i] != ___FAL &&
+           ___INT(___atomic_word_load(___CAST(___VOLATILE ___WORD*, ___BODY_AS(___cls[___i], ___tVECTOR)), 1)) != 0) {
+         ___ready = ___TRU; break;
+       }
+       if (___seens[___i] >= 0 && ___r) {
+         fiber_io_fd_state_t *___st = fiber_io_fd_state_get(___r, (int)___fds[___i], 0);
+         if (___st && (___WORD)fiber_io_st_gen_acq(___st, ___ws[___i]) != ___seens[___i]) {
+           ___ready = ___TRU; break;
+         }
+       }
+     }
+     ___RESULT = ___ready;"
+    ior info)
+   #f))
+
+(define (%io-sel-reg-2fd-info-c! ior entry info)
+  (macro-if-c-compiled
+   (##c-code
+    "___WORD *___inf = ___BODY_AS(___ARG3, ___tVECTOR);
+     ___RESULT = ___FIX(fiber_io_sel_reg_2fd(___ps, ___ARG1, ___ARG2,
+       ___INT(___inf[0]), (___inf[1] != ___FAL), ___INT(___inf[2]), ___inf[3],
+       ___INT(___inf[4]), (___inf[5] != ___FAL), ___INT(___inf[6]), ___inf[7]));"
+    ior entry info)
+   -1))
+
+(define (%io-sel-unreg-2fd-info-c! ior entry info)
+  (macro-if-c-compiled
+   (##c-code
+    "___WORD *___inf = ___BODY_AS(___ARG3, ___tVECTOR);
+     fiber_io_sel_unreg_2fd(___ps, ___ARG1, ___ARG2,
+       ___INT(___inf[0]), (___inf[1] != ___FAL), ___INT(___inf[4]), (___inf[5] != ___FAL));
+     ___RESULT = ___VOID;"
+    ior entry info)
+   #!void))
+
 (define (%io-string->c-u8 str)
   (let* ((len (string-length str))
          (u8 (make-u8vector (fx+ len 1) 0)))

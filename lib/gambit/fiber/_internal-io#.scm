@@ -51,7 +51,7 @@
   %io-c-fd-read-exact-gen-nb
   %io-c-fd-write-all-gen-nb
   %io-c-fd-copy-nb!
-  %io-c-fd-bidir-step!
+  %io-c-fd-bidir-step-ctx!
   %io-c-fd-readv-nb
   %io-c-fd-writev-nb
   %io-c-fd-close!
@@ -116,8 +116,11 @@
   %io-sched-empty-harvest-c!
   %io-sched-finish-harvest!
   %io-sel-precheck-2fd-c
+  %io-sel-precheck-2fd-info-c
   %io-sel-reg-2fd-c!
+  %io-sel-reg-2fd-info-c!
   %io-sel-unreg-2fd-c!
+  %io-sel-unreg-2fd-info-c!
   %io-poll-ready!
   %io-park-and-poll-driver!
   %sched-ensure-io-reactor!
@@ -138,6 +141,8 @@
   %io-park-connect-cont!
   %io-wait-connect-write!
   %io-wait-fd-edge!
+  %io-wait-2fd-fallback-on-sched!
+  %io-wait-2fd-edge-info!
   %io-wait-2fd-edge!
   %io-wait-fd!
   %io-stream-try-read-chunk!
@@ -257,7 +262,11 @@
   %io-raw-closed?
   %io-raw-src-read!
   %io-raw-dst-write-all!
+  %io-fd-copy-loop!
   %io-fd-copy-fused!
+  %io-fd-bidir-wait1!
+  %io-fd-bidir-err!
+  %io-fd-bidir-loop!
   %io-fd-bidir-fused!
   %fbr-read-delim!
   %io-parse-dns-records

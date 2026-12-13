@@ -2621,3 +2621,206 @@
    workers: p)
   (test-equal 5 (atomic-fxbox-ref ok))
   (test-equal 0 (atomic-fxbox-ref bad)))
+
+
+;; 14am: Asymmetric full-duplex state-packed bidirectional copy + reusable 2-FD
+;; park descriptor stress: 4 concurrent TCP proxy lanes with small buffers,
+;; asymmetric A->B vs B->A sizes, staggered bursts forcing repeated 2-FD parks
+;; and descriptor reuse, mid-flight (##gc), and SRFI-226 mark preservation.
+(let ((p (##current-vm-processor-count))
+      (lanes 4)
+      (ab-sz (* 192 1024))
+      (ba-sz (* 64 1024))
+      (ok (make-atomic-fxbox 0))
+      (bad (make-atomic-fxbox 0))
+      (mk (list 'bidir-reuse-mark)))
+  (run-fibers
+   (lambda ()
+     (with-fiber-tcp-listener
+      "127.0.0.1" 0
+      (lambda (ln-front)
+        (with-fiber-tcp-listener
+         "127.0.0.1" 0
+         (lambda (ln-back)
+           (let ((p-front (fiber-tcp-listener-port ln-front))
+                 (p-back (fiber-tcp-listener-port ln-back)))
+             (with-nursery
+              (lambda (nu)
+                ;; Backend lanes: drain ab-sz with tiny pauses to induce 2-FD parks,
+                ;; then send ba-sz back and shutdown write.
+                (fiber-spawn
+                 (lambda ()
+                   (with-nursery
+                    (lambda (bnu)
+                      (let lp ((i 0))
+                        (if (fx< i lanes)
+                            (let ((bs (fiber-tcp-accept! ln-back)))
+                              (fiber-spawn
+                               (lambda ()
+                                 (with-fiber-tcp-stream
+                                  bs
+                                  (lambda (s)
+                                    (let ((rx (make-u8vector 2048 0))
+                                          (tx (make-u8vector 2048 91)))
+                                      (let rlp ((got 0) (step 0))
+                                        (let ((n (fiber-tcp-read! s rx 0 2048)))
+                                          (if (fx<= n 0)
+                                              (if (fx= got ab-sz)
+                                                  (atomic-fxbox+/fetch! ok 1)
+                                                  (atomic-fxbox+/fetch! bad 1))
+                                              (begin
+                                                (if (fx= (fxand step 15) 7) (fiber-sleep! 0.0005))
+                                                (if (fx= step 32) (##gc))
+                                                (rlp (fx+ got n) (fx+ step 1))))))
+                                      (let wlp ((sent 0) (step 0))
+                                        (if (fx< sent ba-sz)
+                                            (let ((k (min 2048 (fx- ba-sz sent))))
+                                              (u8vector-set! tx 0 (fxand step 255))
+                                              (fiber-tcp-write-all! s tx 0 k)
+                                              (if (fx= (fxand step 7) 3) (fiber-sleep! 0.0005))
+                                              (wlp (fx+ sent k) (fx+ step 1)))))
+                                      (fiber-tcp-shutdown! s 'write)))))
+                               bnu)
+                              (lp (fx+ i 1))))))))
+                 nu)
+                ;; Proxy lanes: run fiber-io-copy-bidirectional! with small 1024B buffer
+                ;; under SRFI-226 continuation marks to verify mark survival across 2-FD parks.
+                (fiber-spawn
+                 (lambda ()
+                   (with-nursery
+                    (lambda (pnu)
+                      (let lp ((i 0))
+                        (if (fx< i lanes)
+                            (let ((fs (fiber-tcp-accept! ln-front))
+                                  (lane-id i))
+                              (fiber-spawn
+                               (lambda ()
+                                 (with-continuation-mark mk lane-id
+                                   (with-fiber-tcp-stream
+                                    fs
+                                    (lambda (a)
+                                      (with-fiber-tcp-stream
+                                       (fiber-tcp-connect! "127.0.0.1" p-back)
+                                       (lambda (b)
+                                         (call-with-values
+                                          (lambda () (fiber-io-copy-bidirectional! a b 1024))
+                                          (lambda (ab ba)
+                                            (let ((mv (continuation-mark-set-first #f mk)))
+                                              (if (and (fx= ab ab-sz) (fx= ba ba-sz) (eq? mv lane-id))
+                                                  (atomic-fxbox+/fetch! ok 1)
+                                                  (atomic-fxbox+/fetch! bad 1)))))))))))
+                               pnu)
+                              (lp (fx+ i 1))))))))
+                 nu)
+                ;; Client lanes: send ab-sz with staggered pauses, shutdown write, then verify ba-sz.
+                (let clp ((i 0))
+                  (if (fx< i lanes)
+                      (begin
+                        (fiber-spawn
+                         (lambda ()
+                           (with-fiber-tcp-stream
+                            (fiber-tcp-connect! "127.0.0.1" p-front)
+                            (lambda (cs)
+                              (let ((tx (make-u8vector 2048 77))
+                                    (rx (make-u8vector 2048 0)))
+                                (let slp ((sent 0) (step 0))
+                                  (if (fx< sent ab-sz)
+                                      (let ((k (min 2048 (fx- ab-sz sent))))
+                                        (fiber-tcp-write-all! cs tx 0 k)
+                                        (if (fx= (fxand step 15) 5) (fiber-sleep! 0.0005))
+                                        (slp (fx+ sent k) (fx+ step 1)))))
+                                (fiber-tcp-shutdown! cs 'write)
+                                (let rlp ((got 0) (step 0) (good #t))
+                                  (if (fx< got ba-sz)
+                                      (let ((n (fiber-tcp-read-exact! cs rx 0 2048)))
+                                        (rlp (fx+ got 2048) (fx+ step 1)
+                                             (and good (fixnum? n) (fx= n 2048)
+                                                  (fx= (u8vector-ref rx 0) (fxand step 255)))))
+                                      (if (and good (fx= got ba-sz) (fx= (fiber-tcp-read! cs rx 0 16) 0))
+                                          (atomic-fxbox+/fetch! ok 1)
+                                          (atomic-fxbox+/fetch! bad 1))))))))
+                         nu)
+                        (clp (fx+ i 1)))))))))))))
+   workers: p)
+  (test-equal (* 3 lanes) (atomic-fxbox-ref ok))
+  (test-equal 0 (atomic-fxbox-ref bad)))
+
+;; 14an: Unidirectional state-packed fiber-io-copy! under heavy read/write
+;; backpressure, tiny 512B copy buffer, mid-flight (##gc), and SRFI-226 marks.
+(let ((p (##current-vm-processor-count))
+      (lanes 4)
+      (payload-sz (* 128 1024))
+      (ok (make-atomic-fxbox 0))
+      (bad (make-atomic-fxbox 0))
+      (mk (list 'copy-packed-mark)))
+  (run-fibers
+   (lambda ()
+     (with-nursery
+      (lambda (nu)
+        (let lp ((i 0))
+          (if (fx< i lanes)
+              (let ((lane-id i))
+                (fiber-spawn
+                 (lambda ()
+                   (call-with-values
+                    fiber-pipe-streams
+                    (lambda (r1 w1)
+                      (call-with-values
+                       fiber-pipe-streams
+                       (lambda (r2 w2)
+                         (with-nursery
+                          (lambda (pnu)
+                            (fiber-spawn
+                             (lambda ()
+                               (dynamic-wind
+                                 (lambda () #f)
+                                 (lambda ()
+                                   (let ((tx (make-u8vector 1024 0)))
+                                     (let slp ((off 0) (blk 0))
+                                       (if (fx< off payload-sz)
+                                           (begin
+                                             (u8vector-set! tx 0 (fxand blk 255))
+                                             (u8vector-set! tx 1023 (fxand (fx+ blk lane-id) 255))
+                                             (fiber-fd-stream-write-all! w1 tx 0 1024)
+                                             (if (fx= (fxand blk 31) 11) (fiber-sleep! 0.0003))
+                                             (slp (fx+ off 1024) (fx+ blk 1)))))))
+                                 (lambda () (fiber-fd-stream-close! w1))))
+                             pnu)
+                            (fiber-spawn
+                             (lambda ()
+                               (with-continuation-mark mk lane-id
+                                 (dynamic-wind
+                                   (lambda () #f)
+                                   (lambda ()
+                                     (let ((n (fiber-io-copy! r1 w2 512)))
+                                       (if (and (fx= n payload-sz)
+                                                (eq? (continuation-mark-set-first #f mk) lane-id))
+                                           (atomic-fxbox+/fetch! ok 1)
+                                           (atomic-fxbox+/fetch! bad 1))))
+                                   (lambda ()
+                                     (fiber-fd-stream-close! r1)
+                                     (fiber-fd-stream-close! w2)))))
+                             pnu)
+                            (dynamic-wind
+                              (lambda () #f)
+                              (lambda ()
+                                (let ((rx (make-u8vector 1024 0)))
+                                  (let rlp ((off 0) (blk 0) (good #t))
+                                    (if (fx< off payload-sz)
+                                        (let ((n (fiber-fd-stream-read-exact! r2 rx 0 1024)))
+                                          (if (fx= blk 64) (##gc))
+                                          (if (fx= (fxand blk 31) 19) (fiber-sleep! 0.0003))
+                                          (rlp (fx+ off 1024) (fx+ blk 1)
+                                               (and good (fixnum? n) (fx= n 1024)
+                                                    (fx= (u8vector-ref rx 0) (fxand blk 255))
+                                                    (fx= (u8vector-ref rx 1023)
+                                                         (fxand (fx+ blk lane-id) 255)))))
+                                        (if (and good (fx= (fiber-fd-stream-read! r2 rx 0 16) 0))
+                                            (atomic-fxbox+/fetch! ok 1)
+                                            (atomic-fxbox+/fetch! bad 1))))))
+                              (lambda () (fiber-fd-stream-close! r2))))))))))
+                 nu)
+                (lp (fx+ i 1))))))))
+   workers: p)
+  (test-equal (* 2 lanes) (atomic-fxbox-ref ok))
+  (test-equal 0 (atomic-fxbox-ref bad)))

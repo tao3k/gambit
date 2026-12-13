@@ -875,95 +875,86 @@
           (##continuation-capture
            %io-park-edge-cont! fd-dir seen-gen closed-atom)))))
 
-;; Park current fiber until EITHER `(fd1, w1)` OR `(fd2, w2)` becomes ready
-;; using the 4-state select claim protocol (0=REG, 1=PARKED, 2=CLAIMED, 3=EARLY).
-;; Used by single-fiber bidirectional copy when both directions hit EAGAIN.
+;; 2-FD 4-state select wait (0=REG, 1=PARKED, 2=CLAIMED, 3=EARLY).
+;; Reusable 11-slot `info`: [0..7]=fd1 w1 s1 cl1 fd2 w2 s2 cl2, [8]=entry, [9]=fast?, [10]=sched.
+;; Writing `info[8..9]` BEFORE `est: 0->1` SEQ_CST CAS guarantees visibility to waking cores.
+(define (%io-wait-2fd-fallback-on-sched! ctx raw-k info ior tc fk est entry)
+  (let ((sched (%wctx-sched ctx))
+        (fd1 (vector-ref info 0)) (w1 (vector-ref info 1))
+        (fd2 (vector-ref info 4)) (w2 (vector-ref info 5)))
+    (vector-set! info 8 entry)
+    (vector-set! info 9 #f)
+    (if (not (%io-sel-register! sched fd1 w1 (vector-ref info 2) (vector-ref info 3) entry))
+        (begin (vector-set! info 8 #f) (if tc (%set-tc! tc)) (%free-fk! ctx fk) (%return-oneshot! raw-k #t))
+        (if (not (%io-sel-register! sched fd2 w2 (vector-ref info 6) (vector-ref info 7) entry))
+            (begin (vector-set! info 8 #f) (%io-sel-unregister! sched fd1 w1 entry)
+                   (if tc (%set-tc! tc)) (%free-fk! ctx fk) (%return-oneshot! raw-k #t))
+            (if (fx= (%fxatom-cas-seq! est 0 1) 0)
+                (begin (%io-c-ensure-covered! (%ior-ptr-vec ior))
+                       (if (not tc)
+                           (%io-sched-finish-harvest!
+                            ctx ior (%io-sched-empty-harvest-c! ctx ior %FK-TYPE-PROTO))
+                           (%sched-switch-next! ctx)))
+                (begin (vector-set! info 8 #f)
+                       (%io-sel-unregister! sched fd1 w1 entry)
+                       (%io-sel-unregister! sched fd2 w2 entry)
+                       (if tc (%set-tc! tc)) (%free-fk! ctx fk) (%return-oneshot! raw-k #t)))))))
+
 (define (%io-wait-2fd-on-sched! ctx raw-k info)
   (let* ((sched (%wctx-sched ctx))
          (ior (%sched-io sched))
-         (fd1 (vector-ref info 0))
-         (w1 (vector-ref info 1))
-         (seen1 (vector-ref info 2))
-         (cl1 (vector-ref info 3))
-         (fd2 (vector-ref info 4))
-         (w2 (vector-ref info 5))
-         (seen2 (vector-ref info 6))
-         (cl2 (vector-ref info 7))
-         (ebox (vector-ref info 8))
          (tc (%get-tc))
          (fk (%alloc-fk! ctx raw-k tc #f))
          (est (%make-fxatom 0))
          (entry (cons est fk)))
     (if (fx> (%wctx-nursery-batch ctx) 0) (%nursery-flush! ctx))
     (if tc (%set-tc! #f))
-    (let ((frc (%io-sel-reg-2fd-c! ior entry fd1 w1 seen1 cl1 fd2 w2 seen2 cl2)))
+    (vector-set! info 8 entry)
+    (vector-set! info 9 #t)
+    (let ((frc (%io-sel-reg-2fd-info-c! ior entry info)))
       (cond
         ((fx= frc 1)
-         (vector-set! ebox 0 entry)
-         (vector-set! ebox 1 #t)
          (if (not tc)
              (%io-sched-finish-harvest!
               ctx ior (%io-sched-empty-harvest-c! ctx ior %FK-TYPE-PROTO))
              (%sched-switch-next! ctx)))
         ((fx= frc 0)
-         (vector-set! ebox 0 #f)
-         (if tc (%set-tc! tc))
-         (%free-fk! ctx fk)
-         (%return-oneshot! raw-k #t))
+         (vector-set! info 8 #f)
+         (if tc (%set-tc! tc)) (%free-fk! ctx fk) (%return-oneshot! raw-k #t))
         (else
-         (vector-set! ebox 0 entry)
-         (vector-set! ebox 1 #f)
-         (if (not (%io-sel-register! sched fd1 w1 seen1 cl1 entry))
-             (begin
-               (vector-set! ebox 0 #f)
-               (if tc (%set-tc! tc))
-               (%free-fk! ctx fk)
-               (%return-oneshot! raw-k #t))
-             (if (not (%io-sel-register! sched fd2 w2 seen2 cl2 entry))
-                 (begin
-                   (vector-set! ebox 0 #f)
-                   (%io-sel-unregister! sched fd1 w1 entry)
-                   (if tc (%set-tc! tc))
-                   (%free-fk! ctx fk)
-                   (%return-oneshot! raw-k #t))
-                 (if (fx= (%fxatom-cas-seq! est 0 1) 0)
-                     (begin
-                       (%io-c-ensure-covered! (%ior-ptr-vec ior))
-                       (if (not tc)
-                           (%io-sched-finish-harvest!
-                            ctx ior (%io-sched-empty-harvest-c! ctx ior %FK-TYPE-PROTO))
-                           (%sched-switch-next! ctx)))
-                     (begin
-                       (vector-set! ebox 0 #f)
-                       (%io-sel-unregister! sched fd1 w1 entry)
-                       (%io-sel-unregister! sched fd2 w2 entry)
-                       (if tc (%set-tc! tc))
-                       (%free-fk! ctx fk)
-                       (%return-oneshot! raw-k #t))))))))))
+         (%io-wait-2fd-fallback-on-sched! ctx raw-k info ior tc fk est entry))))))
 
 (define (%io-wait-2fd-cont! raw-k info)
   (let ((ctx (%current-wctx)))
     (##continuation-graft-no-winding
      (%wctx-sched-k ctx) %io-wait-2fd-on-sched! ctx raw-k info)))
 
+(define (%io-wait-2fd-edge-info! info)
+  (let ((fd1 (vector-ref info 0)) (w1 (vector-ref info 1))
+        (fd2 (vector-ref info 4)) (w2 (vector-ref info 5)))
+    (if (and (fx= fd1 fd2) (eq? w1 w2))
+        (%io-wait-fd-edge-fast!
+         (fxior (fxarithmetic-shift-left fd1 1) (if w1 1 0))
+         (vector-ref info 2) (vector-ref info 3))
+        (let* ((sched (vector-ref info 10))
+               (ior (or (%sched-io sched) (%sched-ensure-io-reactor! sched))))
+          (if (%io-sel-precheck-2fd-info-c ior info)
+              #t
+              (begin
+                (##continuation-capture %io-wait-2fd-cont! info)
+                (let ((entry (vector-ref info 8)))
+                  (if entry
+                      (let ((fast? (vector-ref info 9)) (s (vector-ref info 10)))
+                        (vector-set! info 8 #f)
+                        (if fast?
+                            (%io-sel-unreg-2fd-info-c! (%sched-io s) entry info)
+                            (begin
+                              (%io-sel-unregister! s (vector-ref info 0) (vector-ref info 1) entry)
+                              (%io-sel-unregister! s (vector-ref info 4) (vector-ref info 5) entry))))))
+                #t))))))
+
 (define (%io-wait-2fd-edge! sched fd1 w1 seen1 cl1 fd2 w2 seen2 cl2)
-  (if (and (fx= fd1 fd2) (eq? w1 w2))
-      (%io-wait-fd-edge! sched fd1 w1 seen1 #f cl1)
-      (let ((ior (or (%sched-io sched) (%sched-ensure-io-reactor! sched))))
-        (if (%io-sel-precheck-2fd-c ior fd1 w1 seen1 cl1 fd2 w2 seen2 cl2)
-            #t
-            (let ((ebox (vector #f #f)))
-              (##continuation-capture
-               %io-wait-2fd-cont!
-               (vector fd1 w1 seen1 cl1 fd2 w2 seen2 cl2 ebox))
-              (let ((entry (vector-ref ebox 0)))
-                (if entry
-                    (if (vector-ref ebox 1)
-                        (%io-sel-unreg-2fd-c! ior entry fd1 w1 fd2 w2)
-                        (begin
-                          (%io-sel-unregister! sched fd1 w1 entry)
-                          (%io-sel-unregister! sched fd2 w2 entry)))))
-              #t)))))
+  (%io-wait-2fd-edge-info! (vector fd1 w1 seen1 cl1 fd2 w2 seen2 cl2 #f #f sched)))
 
 ;; Park current fiber until `fd` is readable (`write? = #f`) or writable (`write? = #t`),
 ;; or until `deadline` expires. Returns #t if ready, #f if timed out / closed.
