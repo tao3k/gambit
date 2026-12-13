@@ -4769,4 +4769,185 @@ ___CONC_ALWAYS_INLINE int ___conc_ct_cow_publish_cas_order(int need_prev_read)
   return (need_prev_read == 0) ? 2 : 3;
 }
 
+/* =========================================================================
+ * Section 43: STW SATB Active-VM Gate for GCHT Ref, O(M+n) Fast Major GC
+ * Adaptive Worker Sizing, Lock-Free Permanent Symkey Read Cache, Permanent
+ * Write-Barrier Cache Gate, and Interrupt-Aware Yield / Bounded Intr Spin.
+ * ========================================================================= */
+
+/* Exact delta for global active-SATB VM counter across STW phase transitions:
+ *   0 -> 1 (entering ___GC_MAJOR_MARKING): +1
+ *   1 -> 0 (leaving  ___GC_MAJOR_MARKING): -1
+ *   0 -> 0 or 1 -> 1                     :  0 */
+___CONC_ALWAYS_INLINE int ___conc_satb_vm_delta(
+    int prev_marking,
+    int next_marking)
+{
+  int p = (prev_marking != 0) ? 1 : 0;
+  int n = (next_marking != 0) ? 1 : 0;
+  return n - p;
+}
+
+/* Zero-TLS GCHT read-barrier pre-filter: returns 1 iff `result` is heap
+ * allocated AND at least one VM is currently inside STW-synchronized SATB
+ * marking. Immediates and SATB-idle rounds skip ___PSTATE TLS lookup. */
+___CONC_ALWAYS_INLINE int ___conc_gcht_satb_needed(
+    int result_is_mem_alloc,
+    int64_t satb_active_vms)
+{
+  return (result_is_mem_alloc != 0 && satb_active_vms > 0) ? 1 : 0;
+}
+
+/* O(M + n) adaptive copy-worker sizing for census-free fast Major GC:
+ * derives worker demand from bounded section/stack usage and still occupancy
+ * without serial full-graph census, clamping to [min_required_w, w]. */
+___CONC_ALWAYS_INLINE int ___conc_major_fast_target_w(
+    int w,
+    uint64_t upper_small,
+    uint64_t occupied_still,
+    uint64_t half_cap,
+    int min_required_w)
+{
+  uint64_t copy_demand;
+  uint64_t still_demand;
+  uint64_t demand;
+  int target;
+  int floor_w;
+  if (w <= 1)
+    return (w < 1) ? 1 : w;
+  floor_w = (min_required_w < 1) ? 1 : ((min_required_w > w) ? w : min_required_w);
+  copy_demand = UINT64_C(1) + ((half_cap > UINT64_C(0)) ? (upper_small / half_cap) : UINT64_C(0));
+  still_demand = (occupied_still > UINT64_C(0) && half_cap > UINT64_C(0))
+                   ? (UINT64_C(1) + (occupied_still / half_cap))
+                   : UINT64_C(0);
+  demand = (still_demand > copy_demand) ? still_demand : copy_demand;
+  if (demand >= (uint64_t)w)
+    target = w;
+  else
+    target = (int)demand;
+  if (target < floor_w)
+    target = floor_w;
+  return target;
+}
+
+/* Overflow-safe admission predicate for O(M + n) census-free Major GC:
+ * requires fast validation, stack bound, non-negative counts, and
+ * n + want_yh + k_upper <= pool_budget without signed overflow. */
+___CONC_ALWAYS_INLINE int ___conc_major_fast_admit(
+    int n,
+    int want_yh,
+    int k_upper,
+    int pool_budget,
+    int fast_ok,
+    int max_stack_ok)
+{
+  int rem;
+  if (!fast_ok || !max_stack_ok)
+    return 0;
+  if (n < 1 || want_yh < 0 || k_upper < 0 || pool_budget < 0)
+    return 0;
+  if (k_upper > pool_budget)
+    return 0;
+  rem = pool_budget - k_upper;
+  if (n > rem)
+    return 0;
+  rem -= n;
+  return (want_yh <= rem) ? 1 : 0;
+}
+
+/* Lock-free permanent symkey table reader helpers:
+ *   - 2 disjoint tables: 0 = symbol, 1 = keyword
+ *   - Seqlock resize version: even => no resize in progress, odd => resizing
+ *   - Bounded chain walk step limit guarantees termination even if a concurrent
+ *     resize temporarily relinks NEXT pointers mid-walk (falls back to gate)
+ *   - Hit on a published permanent symkey is permanently valid (immutable hash
+ *     and permanent name string; symbols are never uninterned). */
+#define ___CONC_SYMKEY_LF_MAX_STEPS 64u
+
+___CONC_ALWAYS_INLINE unsigned int ___conc_symkey_table_bucket(int is_keyword)
+{
+  return (is_keyword != 0) ? 1u : 0u;
+}
+
+___CONC_ALWAYS_INLINE int ___conc_symkey_seq_readable(uint64_t seq)
+{
+  return ((seq & UINT64_C(1)) == UINT64_C(0)) ? 1 : 0;
+}
+
+___CONC_ALWAYS_INLINE unsigned int ___conc_symkey_chain_bucket_index(
+    uint64_t hash_val,
+    unsigned int num_buckets)
+{
+  if (num_buckets == 0u)
+    return 0u;
+  return (unsigned int)(hash_val % (uint64_t)num_buckets) + 1u;
+}
+
+___CONC_ALWAYS_INLINE int ___conc_symkey_lf_step_allowed(
+    unsigned int step,
+    unsigned int max_steps)
+{
+  return (step < max_steps) ? 1 : 0;
+}
+
+___CONC_ALWAYS_INLINE int ___conc_symkey_cache_hit(
+    int cand_nonnull,
+    int hash_eq,
+    int name_eq)
+{
+  return (cand_nonnull != 0 && hash_eq != 0 && name_eq != 0) ? 1 : 0;
+}
+
+/* Permanent-object write-barrier inline-cache admissibility:
+ * ___PERM objects (such as processor_scmobj and vm_scmobj) never become mature
+ * or still and are always scanned as GC roots, so once both local-nursery
+ * escape flags are latched they may safely occupy wb_young_lo_/wb_young_span_
+ * (SATB pre-store checks execute prior to wb_young_lo_ in the inline macro,
+ * and SATB value filtering already skips permanent objects). */
+___CONC_ALWAYS_INLINE int ___conc_wb_perm_cache_admissible(
+    int is_perm,
+    int local_young_escaped,
+    int local_still_escaped)
+{
+  return (is_perm != 0 && local_young_escaped != 0 && local_still_escaped != 0) ? 1 : 0;
+}
+
+/* Interrupt-aware empty-yield short-circuit:
+ * returns 1 iff any processor interrupt flag (SYNC_OP, TERMINATE, HEARTBEAT,
+ * USER, GC, OTHER) is already pending, allowing ##thread-yield! to reset
+ * empty_yield_streak_ and return immediately without CPU relax or OS yield. */
+___CONC_ALWAYS_INLINE int ___conc_yield_intr_abort_needed(uint64_t pending_intr_or)
+{
+  return (pending_intr_or != UINT64_C(0)) ? 1 : 0;
+}
+
+/* Bounded adaptive spin-wait budget for synchronous ##thread-intr!:
+ * permits up to 256 short relax polls ONLY when running on a multiprocessor VM,
+ * the target thread was just observed executing on a remote processor, and the
+ * caller's local processor run-queue is empty. */
+#define ___CONC_INTR_SPIN_MAX 256u
+
+___CONC_ALWAYS_INLINE unsigned int ___conc_intr_spin_budget(
+    int processor_count,
+    int remote_running,
+    int local_runq_empty)
+{
+  if (processor_count > 1 && remote_running != 0 && local_runq_empty != 0)
+    return ___CONC_INTR_SPIN_MAX;
+  return 0u;
+}
+
+/* Bounded adaptive spin-wait continuation predicate:
+ * stops immediately once step reaches budget, request state reaches returned,
+ * or a SYNC_OP / OTHER interrupt arrives on the caller processor (preserving
+ * GC STW responsiveness and mutual cross-thread interrupt deadlock freedom). */
+___CONC_ALWAYS_INLINE int ___conc_intr_spin_continue(
+    unsigned int step,
+    unsigned int budget,
+    int req_returned,
+    uint64_t sync_or_other_intr)
+{
+  return (step < budget && req_returned == 0 && sync_or_other_intr == UINT64_C(0)) ? 1 : 0;
+}
+
 #endif /* ___CONC_PRIMITIVES_H */

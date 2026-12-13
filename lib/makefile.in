@@ -343,8 +343,17 @@ IO_SOURCES = _io/exceptions-env.scm \
   _io/tty-process-net/tty-and-process-ports.scm _io/tty-process-net/tty-and-process-ports/tty-port-mode.scm _io/tty-process-net/tty-and-process-ports/tty-reset-and-open-proc.scm _io/tty-process-net/tty-and-process-ports/process-api-and-status.scm \
   _io/tty-process-net/net-info-and-tls.scm \
   _io/tty-process-net/tcp-client-ports.scm \
+  _io/tty-process-net/tcp-client-ports/open-tcp-client.scm \
+  _io/tty-process-net/tcp-client-ports/socket-info-and-net-codes.scm \
+  _io/tty-process-net/tcp-client-ports/address-infos.scm \
   _io/tty-process-net/tcp-server-ports.scm \
+  _io/tty-process-net/tcp-server-ports/make-tcp-server-port.scm \
+  _io/tty-process-net/tcp-server-ports/open-tcp-server-and-info.scm \
   _io/tty-process-net/udp-ports.scm \
+  _io/tty-process-net/udp-ports/make-udp-port.scm \
+  _io/tty-process-net/udp-ports/open-udp.scm \
+  _io/tty-process-net/udp-ports/udp-read-and-info.scm \
+  _io/tty-process-net/udp-ports/udp-write-and-dest.scm \
   _io/dir-event-open.scm \
   _io/dir-event-open/dir-and-event-ports.scm \
   _io/dir-event-open/dir-and-event-ports/directory-port-core.scm \
@@ -369,6 +378,8 @@ IO_SOURCES = _io/exceptions-env.scm \
   _io/writer/escaped-strings-and-serialize/vector-and-foreign-writers.scm \
   _io/writer/escaped-strings-and-serialize/frame-cont-and-proc-serialize.scm \
   _io/writer/homovectors-and-ports-write.scm \
+  _io/writer/homovectors-and-ports-write/homovectors-and-structure.scm \
+  _io/writer/homovectors-and-ports-write/objects-and-eof.scm \
   _io/reader.scm \
   _io/reader/readenv-and-datum-core.scm \
   _io/reader/readenv-and-datum-core/transcript-and-pp-formats.scm \
@@ -513,6 +524,8 @@ SYSTEM_SOURCES = _system/types-quasiquote.scm \
   _system/equality/macro-equal-objs.scm \
   _system/equality/public-equal-and-eqv.scm \
   _system/hashing.scm \
+  _system/hashing/basic-and-eqv-hash.scm \
+  _system/hashing/equal-hash.scm \
   _system/tables.scm \
   _system/serial.scm \
   _system/serialize.scm \
@@ -550,6 +563,10 @@ NONSTD_SOURCES = _nonstd/exceptions-and-checks.scm \
   _nonstd/six-and-codec/compound-and-codec/labels-and-object-codec.scm
 THREAD_SOURCES = _thread/smp-exceptions.scm \
   _thread/smp-time-and-queues.scm \
+  _thread/smp-time-and-queues/dynamic-params-and-env.scm \
+  _thread/smp-time-and-queues/dynamic-let-and-timeouts.scm \
+  _thread/smp-time-and-queues/proc-locks-and-runq-macros.scm \
+  _thread/smp-time-and-queues/runq-enqueue-and-lock-remove.scm \
   _thread/smp-thread-lifecycle.scm \
   _thread/smp-thread-lifecycle/locks-and-root-thread.scm \
   _thread/smp-thread-lifecycle/init-and-interrupts.scm \
@@ -561,7 +578,13 @@ THREAD_SOURCES = _thread/smp-exceptions.scm \
   _thread/smp-scheduler/errors-and-interrupts.scm \
   _thread/smp-mailbox.scm \
   _thread/smp-mutex.scm \
+  _thread/smp-mutex/mutex-api-and-public-ops.scm \
+  _thread/smp-mutex/mutex-lock-and-wait.scm \
+  _thread/smp-mutex/mutex-unlock-and-signal.scm \
+  _thread/smp-mutex/condvar-and-io-wait.scm \
   _thread/smp-condvar-tgroup.scm \
+  _thread/smp-condvar-tgroup/condvar-and-tgroup-core.scm \
+  _thread/smp-condvar-tgroup/tgroup-accessors.scm \
   _thread/smp-exception-handlers.scm \
   _thread/smp-exception-handlers/handlers-and-internal-values.scm \
   _thread/smp-exception-handlers/values-and-return.scm \

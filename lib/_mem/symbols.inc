@@ -29,6 +29,76 @@
 /* Both the Scheme count cell and the existing C index operations must fit. */
 #define SYMKEY_COUNT_LIMIT ((___MAX_FIX < INT_MAX) ? ___MAX_FIX : INT_MAX)
 
+/* Lock-free acquire-read publication of the permanent symbol/keyword tables.
+ * Non-resizing insertions prepend an immutable permanent symkey via release
+ * store on the bucket head. Resizes bracket NEXT-pointer relinking with an
+ * odd/even seqlock (symkey_resize_seq_); readers use atomic acquire loads and
+ * a bounded chain-step limit, falling back to global_gate on any miss or resize. */
+___HIDDEN ___VOLATILE ___SCMOBJ symkey_tbl_pub_[2] = { 0, 0 };
+___HIDDEN ___VOLATILE ___WORD symkey_resize_seq_[2] = { 0, 0 };
+
+___HIDDEN void symkey_lf_pub_clear ___PVOID
+{
+  ___WORD_STORE_RELEASE(&symkey_tbl_pub_[0], 0);
+  ___WORD_STORE_RELEASE(&symkey_tbl_pub_[1], 0);
+  ___WORD_STORE_RELEASE(&symkey_resize_seq_[0], 0);
+  ___WORD_STORE_RELEASE(&symkey_resize_seq_[1], 0);
+}
+
+___HIDDEN void symkey_lf_pub_init(unsigned int subtype, ___SCMOBJ tbl)
+{
+  unsigned int b = ___conc_symkey_table_bucket(subtype == ___sKEYWORD);
+  ___WORD_STORE_RELEASE(&symkey_tbl_pub_[b], tbl);
+}
+
+static inline int symkey_string_eq_name(___SCMOBJ str, ___SCMOBJ name)
+{
+  ___SIZE_TS n = ___INT(___STRINGLENGTH(name));
+  if (___INT(___STRINGLENGTH(str)) != n)
+    return 0;
+  return (n == 0 ||
+          memcmp(___BODY_AS(str, ___tSUBTYPED),
+                 ___BODY_AS(name, ___tSUBTYPED),
+                 ___CAST(___SIZE_T, n) << ___LCS) == 0);
+}
+
+static inline ___SCMOBJ symkey_find_string_lockfree
+   (___SCMOBJ str,
+    ___SCMOBJ h,
+    unsigned int subtype)
+{
+  unsigned int b = ___conc_symkey_table_bucket(subtype == ___sKEYWORD);
+  ___WORD seq1 = ___WORD_LOAD_ACQUIRE(&symkey_resize_seq_[b]);
+  ___SCMOBJ tbl;
+  unsigned int nb;
+  unsigned int bidx;
+  ___SCMOBJ probe;
+  unsigned int step = 0u;
+
+  if (!___conc_symkey_seq_readable(___CAST(uint64_t, ___CAST(___UWORD, seq1))))
+    return ___FAL;
+  tbl = ___WORD_LOAD_ACQUIRE(&symkey_tbl_pub_[b]);
+  if (tbl == 0)
+    return ___FAL;
+  nb = ___CAST(unsigned int, ___INT(___VECTORLENGTH(tbl)) - 1);
+  if (nb == 0u)
+    return ___FAL;
+  bidx = ___conc_symkey_chain_bucket_index(___CAST(uint64_t, ___INT(h)), nb);
+  probe = ___WORD_LOAD_ACQUIRE(&___VECTORELEM(tbl, bidx));
+  while (probe != ___NUL &&
+         ___conc_symkey_lf_step_allowed(step, ___CONC_SYMKEY_LF_MAX_STEPS))
+    {
+      if (___conc_symkey_cache_hit(
+            1,
+            ___SYMKEY_HASH_FIELD(probe) == h,
+            symkey_string_eq_name(str, ___SYMKEY_NAME_FIELD(probe))))
+        return probe;
+      probe = ___WORD_LOAD_ACQUIRE(&___SYMKEY_NEXT_FIELD(probe));
+      step++;
+    }
+  return ___FAL;
+}
+
 ___SCMOBJ ___hash_UTF_8_string
    ___P((___UTF_8STRING str),
         (str)
@@ -146,10 +216,12 @@ ___SCMOBJ symkey;)
 
   /*
    * Add symbol/keyword to the appropriate list.
+   * Publish NEXT and bucket head with release semantics so lock-free readers
+   * observe fully initialized immutable permanent NAME and HASH fields.
    */
 
-  ___SYMKEY_NEXT_FIELD(symkey) = ___VECTORELEM(tbl, i);
-  ___VECTORELEM(tbl, i) = symkey;
+  ___WORD_STORE_RELEASE(&___SYMKEY_NEXT_FIELD(symkey), ___VECTORELEM(tbl, i));
+  ___WORD_STORE_RELEASE(&___VECTORELEM(tbl, i), symkey);
 
   ___VECTORELEM(tbl, 0) = ___FIXADD(___VECTORELEM(tbl, 0), ___FIX(1));
 
@@ -166,6 +238,10 @@ ___SCMOBJ symkey;)
 
       if (!___FIXNUMP(newtbl))
         {
+          unsigned int b = ___conc_symkey_table_bucket(subtype == ___sKEYWORD);
+          ___WORD seq = ___WORD_LOAD_RELAXED(&symkey_resize_seq_[b]);
+          ___WORD_STORE_RELEASE(&symkey_resize_seq_[b], seq + 1);
+
           for (i=___INT(___VECTORLENGTH(tbl))-1; i>0; i--)
             {
               ___SCMOBJ probe = ___VECTORELEM(tbl, i);
@@ -176,26 +252,25 @@ ___SCMOBJ symkey;)
                   int j = ___INT(___SYMKEY_HASH_FIELD(symkey))%new_len + 1;
 
                   probe = ___SYMKEY_NEXT_FIELD(symkey);
-                  ___SYMKEY_NEXT_FIELD(symkey) = ___VECTORELEM(newtbl, j);
-                  ___VECTORELEM(newtbl,j) = symkey;
+                  ___WORD_STORE_RELEASE(&___SYMKEY_NEXT_FIELD(symkey), ___VECTORELEM(newtbl, j));
+                  ___WORD_STORE_RELEASE(&___VECTORELEM(newtbl, j), symkey);
                 }
             }
 
           ___VECTORELEM(newtbl, 0) = ___VECTORELEM(tbl, 0);
 
           symkey_table_set (subtype, newtbl);
+          ___WORD_STORE_RELEASE(&symkey_tbl_pub_[b], newtbl);
+          ___WORD_STORE_RELEASE(&symkey_resize_seq_[b], seq + 2);
         }
     }
 }
 
 
-___HIDDEN ___SCMOBJ symkey_new
-   ___P((___SCMOBJ name, /* name must be a permanent object */
-         unsigned int subtype),
-        (name,
-         subtype)
-___SCMOBJ name;
-unsigned int subtype;)
+___HIDDEN ___SCMOBJ symkey_new_hashed
+   (___SCMOBJ name, /* name must be a permanent object */
+    ___SCMOBJ h,
+    unsigned int subtype)
 {
   ___SCMOBJ obj;
   ___SCMOBJ tbl;
@@ -224,7 +299,7 @@ unsigned int subtype;)
   /* object layout is same for ___sSYMBOL and ___sKEYWORD */
 
   ___SYMKEY_NAME_FIELD(obj) = name;
-  ___SYMKEY_HASH_FIELD(obj) = ___hash_scheme_string (name);
+  ___SYMKEY_HASH_FIELD(obj) = h;
 
   if (subtype == ___sSYMBOL)
     ___SYMBOL_GLOBAL_FIELD(obj) = ___CAST(___SCMOBJ,___CAST(___glo_struct*,0));
@@ -232,6 +307,17 @@ unsigned int subtype;)
   symkey_intern (obj);
 
   return obj;
+}
+
+___HIDDEN ___SCMOBJ symkey_new
+   ___P((___SCMOBJ name, /* name must be a permanent object */
+         unsigned int subtype),
+        (name,
+         subtype)
+___SCMOBJ name;
+unsigned int subtype;)
+{
+  return symkey_new_hashed(name, ___hash_scheme_string(name), subtype);
 }
 
 
@@ -275,6 +361,29 @@ unsigned int subtype;)
 }
 
 
+___HIDDEN ___SCMOBJ symkey_find_string_hashed
+   (___SCMOBJ str,
+    ___SCMOBJ h,
+    unsigned int subtype)
+{
+  ___SCMOBJ tbl;
+  ___SCMOBJ probe;
+
+  tbl = symkey_table (subtype);
+  if (!symkey_table_permanent(tbl)) return ___FIX(___HEAP_OVERFLOW_ERR);
+  probe = ___VECTORELEM(tbl, ___INT(h) % (___INT(___VECTORLENGTH(tbl))-1) + 1);
+
+  while (probe != ___NUL)
+    {
+      if (___SYMKEY_HASH_FIELD(probe) == h &&
+          symkey_string_eq_name(str, ___SYMKEY_NAME_FIELD(probe)))
+        return probe;
+      probe = ___SYMKEY_NEXT_FIELD(probe);
+    }
+
+  return ___FAL;
+}
+
 ___HIDDEN ___SCMOBJ symkey_find_string
    ___P((___SCMOBJ str,
          unsigned int subtype),
@@ -283,31 +392,7 @@ ___HIDDEN ___SCMOBJ symkey_find_string
 ___SCMOBJ str;
 unsigned int subtype;)
 {
-  ___SCMOBJ tbl;
-  ___SCMOBJ probe;
-  ___SCMOBJ h = ___hash_scheme_string (str);
-
-  tbl = symkey_table (subtype);
-  if (!symkey_table_permanent(tbl)) return ___FIX(___HEAP_OVERFLOW_ERR);
-  probe = ___VECTORELEM(tbl, ___INT(h) % (___INT(___VECTORLENGTH(tbl))-1) + 1);
-
-  while (probe != ___NUL)
-    {
-      ___SCMOBJ name = ___SYMKEY_NAME_FIELD(probe);
-      ___SIZE_TS i = 0;
-      ___SIZE_TS n = ___INT(___STRINGLENGTH(name));
-      if (___INT(___STRINGLENGTH(str)) == n)
-        {
-          for (i=0; i<n; i++)
-            if (___STRINGREF(str,___FIX(i)) != ___STRINGREF(name,___FIX(i)))
-              goto next;
-          return probe;
-        }
-    next:
-      probe = ___SYMKEY_NEXT_FIELD(probe);
-    }
-
-  return ___FAL;
+  return symkey_find_string_hashed(str, ___hash_scheme_string(str), subtype);
 }
 
 
@@ -341,15 +426,12 @@ unsigned int subtype;)
 }
 
 
-___HIDDEN ___SCMOBJ symkey_make_string
-   ___P((___SCMOBJ str,
-         unsigned int subtype),
-        (str,
-         subtype)
-___SCMOBJ str;
-unsigned int subtype;)
+___HIDDEN ___SCMOBJ symkey_make_string_hashed
+   (___SCMOBJ str,
+    ___SCMOBJ h,
+    unsigned int subtype)
 {
-  ___SCMOBJ obj = symkey_find_string (str, subtype);
+  ___SCMOBJ obj = symkey_find_string_hashed (str, h, subtype);
 
   if (obj == ___FAL)
     {
@@ -363,10 +445,21 @@ unsigned int subtype;)
                ___BODY_AS(str,___tSUBTYPED),
                n<<___LCS);
 
-      obj = symkey_new (name, subtype);
+      obj = symkey_new_hashed (name, h, subtype);
     }
 
   return obj;
+}
+
+___HIDDEN ___SCMOBJ symkey_make_string
+   ___P((___SCMOBJ str,
+         unsigned int subtype),
+        (str,
+         subtype)
+___SCMOBJ str;
+unsigned int subtype;)
+{
+  return symkey_make_string_hashed(str, ___hash_scheme_string(str), subtype);
 }
 
 
@@ -384,9 +477,13 @@ ___SCMOBJ ___find_symkey_from_UTF_8_string(char *str,unsigned int subtype)
 
 ___SCMOBJ ___find_symkey_from_scheme_string(___SCMOBJ str,unsigned int subtype)
 {
+  ___SCMOBJ h = ___hash_scheme_string(str);
+  ___SCMOBJ hit = symkey_find_string_lockfree(str, h, subtype);
   ___SCMOBJ result;
+  if (hit != ___FAL)
+    return hit;
   ___MUTEX_LOCK(___GSTATE->mem.global_gate);
-  result=symkey_find_string(str,subtype);
+  result=symkey_find_string_hashed(str,h,subtype);
   ___MUTEX_UNLOCK(___GSTATE->mem.global_gate);
   return result;
 }
@@ -402,19 +499,24 @@ ___SCMOBJ ___make_symkey_from_UTF_8_string(___UTF_8STRING str,unsigned int subty
 
 ___SCMOBJ ___make_symkey_from_scheme_string(___SCMOBJ str,unsigned int subtype)
 {
+  ___SCMOBJ h = ___hash_scheme_string(str);
+  ___SCMOBJ hit = symkey_find_string_lockfree(str, h, subtype);
   ___SCMOBJ result;
+  if (hit != ___FAL)
+    return hit;
   ___MUTEX_LOCK(___GSTATE->mem.global_gate);
-  result=symkey_make_string(str,subtype);
+  result=symkey_make_string_hashed(str,h,subtype);
   ___MUTEX_UNLOCK(___GSTATE->mem.global_gate);
   return result;
 }
 
 ___SCMOBJ ___new_symkey(___SCMOBJ name,unsigned int subtype)
 {
+  ___SCMOBJ h = ___hash_scheme_string(name);
   ___SCMOBJ result;
   ___MUTEX_LOCK(___GSTATE->mem.global_gate);
-  result=symkey_find_string(name,subtype);
-  if (result==___FAL) result=symkey_new(name,subtype);
+  result=symkey_find_string_hashed(name,h,subtype);
+  if (result==___FAL) result=symkey_new_hashed(name,h,subtype);
   ___MUTEX_UNLOCK(___GSTATE->mem.global_gate);
   return result;
 }

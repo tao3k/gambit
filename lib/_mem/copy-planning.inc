@@ -1283,7 +1283,7 @@ ___HIDDEN int plan_copy_round(___processor_state ps, ___SIZE_TS requested_words_
   ___WORD_STORE_RELAXED(&g->has_reached_gc_hash_tables, 0);
   if (___GSTATE->setup_params.max_heap == 0 &&
       the_msections != 0 &&
-      (g->is_minor || w > 1))
+      (g->is_minor || w >= 1))
     {
       ___SIZE_TS half_words = (___MSECTION_SIZE >> 1);
 #if ___WS == 4
@@ -1634,10 +1634,76 @@ ___HIDDEN int plan_copy_round(___processor_state ps, ___SIZE_TS requested_words_
                         : (___SIZE_TS)16;
                     if (vm->mem.nb_msections_mature_ >= 4 &&
                         actual_words >= (half_words * min_halves) &&
-                        k_upper >= 0 &&
-                        n <= (INT_MAX - k_upper) / 2 &&
-                        (n + want_yh + k_upper) <= pool_budget)
+                        ___conc_major_fast_admit(n, want_yh, k_upper, pool_budget, 1, 1))
                       admit = 1;
+#if !defined(___GAMBIT_DEV_RESTORE_PROBE) && !defined(___GC_SLOT_TEST_FROZEN) && !defined(___GC_COPY_CONTROL_ACTIVE)
+                    else if (k_upper >= 0 && n <= (INT_MAX - k_upper) / 2)
+                      {
+                        int tw = w;
+                        int k_tw = k_upper;
+                        if (___WORD_LOAD_ACQUIRE(&g->requested_workers) == 0 &&
+                            w > 1 && g->worker_proc[0] == g->coordinator_id)
+                          {
+                            ___SIZE_TS half_cap = capacity >> 1;
+                            int min_req = 1;
+                            int wi;
+                            for (wi = w - 1; wi >= 1; wi--)
+                              {
+                                int pid = g->worker_proc[wi];
+                                if (pid < 0 || pid >= n ||
+                                    restore_loan_words(round->resume[pid].source_words) < ___MSECTION_FUDGE + 2)
+                                  {
+                                    min_req = wi + 1;
+                                    break;
+                                  }
+                              }
+                            tw = ___conc_major_fast_target_w(
+                              w,
+                              ___CAST(uint64_t, upper_small),
+                              ___CAST(uint64_t, occupied_words_still > 0 ? occupied_words_still : 0),
+                              ___CAST(uint64_t, half_cap > 0 ? half_cap : 1),
+                              min_req);
+                            if (tw < w)
+                              {
+                                if (!___gc_copy_section_bound(tw, upper_small, max_stack_words, 0,
+                                                              capacity, ___MSECTION_CHUNK, &k_tw))
+                                  k_tw = -1;
+                              }
+                          }
+                        if (___conc_major_fast_admit(n, want_yh, k_tw, pool_budget, 1, 1))
+                          {
+                            if (tw < w)
+                              {
+                                int wi;
+                                for (wi = tw; wi < w; wi++)
+                                  {
+                                    int pid = g->worker_proc[wi];
+                                    if (pid >= 0 && pid < g->slot_capacity)
+                                      g->proc_worker[pid] = -1;
+                                    g->worker_proc[wi] = 0;
+                                  }
+                                g->worker_count = tw;
+                                if (g->promo_tail_count > tw)
+                                  g->promo_tail_count = tw;
+                                for (wi = 0; wi < n; wi++)
+                                  {
+                                    ___root_member *m = &round->members[wi];
+                                    ___processor_state exec = ___PSTATE_FROM_PROCESSOR_ID(
+                                      g->worker_proc[wi % tw], vm);
+                                    m->global_task.executor = exec;
+                                    m->stack_task.executor = exec;
+                                    m->bank_task.executor = exec;
+                                    ___RC_LOCK(m->rc);
+                                    m->rc->task.executor = exec;
+                                    ___RC_UNLOCK(m->rc);
+                                  }
+                                w = tw;
+                              }
+                            k_upper = k_tw;
+                            admit = 1;
+                          }
+                      }
+#endif
                   }
                 }
               if (admit)

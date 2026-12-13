@@ -551,7 +551,10 @@ ___WORD *slot_ptr;)
       return;
     }
 
-  if (htyp == ___MOVABLE0)
+  if (htyp == ___MOVABLE0 ||
+      ___conc_wb_perm_cache_admissible(htyp == ___PERM,
+                                       ___ps->mem.local_young_escaped_ != 0,
+                                       ___ps->mem.local_still_escaped_ != 0))
     {
       ___ps->mem.wb_young_lo_ = ___CAST(___UWORD, ___BODY0(obj));
       ___ps->mem.wb_young_span_ = ___CAST(___UWORD, ___HD_WORDS(head)) * ___WS;
@@ -754,7 +757,57 @@ ___SCMOBJ val;)
   head = ___WORD_LOAD_RELAXED(&___BODY0(obj)[-1]);
   htyp = ___HD_TYP(head);
   if (htyp == ___PERM)
-    return;
+    {
+      /* Permanent objects (e.g. processor_scmobj, vm_scmobj) never become
+       * mature or still and are always scanned as GC roots. Once local-nursery
+       * escape flags are latched, pin the permanent body in wb_young_lo_ so
+       * repeated scheduler writes bypass this slow path inline without
+       * evicting wb_last_card_lo_. */
+      if (__builtin_expect(
+            ___conc_wb_perm_cache_admissible(1,
+                                             ___ps->mem.local_young_escaped_ != 0,
+                                             ___ps->mem.local_still_escaped_ != 0), 1))
+        {
+          ___ps->mem.wb_young_lo_ = ___CAST(___UWORD, ___BODY0(obj));
+          ___ps->mem.wb_young_span_ = ___CAST(___UWORD, ___HD_WORDS(head)) * ___WS;
+          return;
+        }
+      if (___MEM_ALLOCATED(val))
+        {
+          ___UWORD va = ___CAST(___UWORD, ___BODY0(val));
+          ___UWORD lo = ___CAST(___UWORD, ___ps->mem.alloc_heap_start_);
+          ___UWORD hi = ___CAST(___UWORD, ___ps->mem.alloc_heap_limit_);
+          if (va - lo < hi - lo)
+            {
+              ___ps->mem.local_young_escaped_ = 1;
+              ___ps->mem.local_still_escaped_ = 1;
+            }
+          else
+            {
+              ___WORD vhead = ___WORD_LOAD_RELAXED(&___BODY0(val)[-1]);
+              int vtyp = ___HD_TYP(vhead);
+              if (vtyp == ___MOVABLE0 &&
+                  wb_find_mature_section(___ps, vm, ___CAST(___UWORD, ___BODY0(val))) == 0)
+                {
+                  ___ps->mem.local_young_escaped_ = 1;
+                  ___ps->mem.local_still_escaped_ = 1;
+                }
+#ifndef ___USE_HANDLES
+              else if (vtyp == ___STILL &&
+                       (___WORD_LOAD_RELAXED(&(___BODY0(val) - ___STILL_BODY)[___STILL_DIRTY]) & ___STILL_FLAG_YOUNG) != 0)
+                ___ps->mem.local_still_escaped_ = 1;
+#endif
+            }
+        }
+      if (___conc_wb_perm_cache_admissible(1,
+                                           ___ps->mem.local_young_escaped_ != 0,
+                                           ___ps->mem.local_still_escaped_ != 0))
+        {
+          ___ps->mem.wb_young_lo_ = ___CAST(___UWORD, ___BODY0(obj));
+          ___ps->mem.wb_young_span_ = ___CAST(___UWORD, ___HD_WORDS(head)) * ___WS;
+        }
+      return;
+    }
 
   if (htyp == ___MOVABLE0)
     {

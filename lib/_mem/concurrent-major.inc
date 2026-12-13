@@ -23,6 +23,23 @@
 #define ___GC_IMMIX_MIN_HOLE_WORDS    256
 
 #define ___GC_MAJOR_REMOTE_BATCH      32
+
+/* Global count of live VMs currently inside STW-synchronized ___GC_MAJOR_MARKING.
+ * Mutated exclusively at STW transitions (and VM teardown) via major_set_phase_stw,
+ * letting leaf weak-table readers bypass ___PSTATE TLS lookup when SATB is idle. */
+___HIDDEN ___VOLATILE ___WORD gc_satb_active_vms_ = 0;
+
+static inline void major_set_phase_stw
+   (___virtual_machine_state vm,
+    ___WORD new_phase)
+{
+  ___WORD old_phase = ___WORD_LOAD_RELAXED(&vm->mem.major_phase_);
+  int delta = ___conc_satb_vm_delta(old_phase == ___GC_MAJOR_MARKING,
+                                    new_phase == ___GC_MAJOR_MARKING);
+  ___WORD_STORE_RELEASE(&vm->mem.major_phase_, new_phase);
+  if (delta != 0)
+    ___WORD_FETCH_ADD_RELEASE(&gc_satb_active_vms_, ___CAST(___WORD, delta));
+}
 #define ___GC_MAJOR_MAX_STATIC_WORKERS 64
 #define ___GC_MAJOR_PREFETCH_CAP       64u
 #define ___GC_MAJOR_PREFETCH_MASK      (___GC_MAJOR_PREFETCH_CAP - 1u)
@@ -1852,7 +1869,7 @@ ___HIDDEN void major_initial_mark_begin(___virtual_machine_state vm)
     ___WORD_STORE_RELEASE(&vm->mem.phantom_gc_needed_, 0);
   }
   vm->mem.minor_gcs_since_major_ = 0;
-  ___WORD_STORE_RELEASE(&vm->mem.major_phase_, ___GC_MAJOR_MARKING);
+  major_set_phase_stw(vm, ___GC_MAJOR_MARKING);
   for (p = 0; p < np; p++)
     {
       ___processor_state ps = ___PSTATE_FROM_PROCESSOR_ID(p, vm);
@@ -2709,7 +2726,7 @@ ___HIDDEN void major_remark_phase_b_coord(___virtual_machine_state vm)
       }
   }
 
-  ___WORD_STORE_RELEASE(&vm->mem.major_phase_, ___GC_MAJOR_SWEEPING);
+  major_set_phase_stw(vm, ___GC_MAJOR_SWEEPING);
   for (p = 0; p < np; p++)
     {
       ___processor_state ps = ___PSTATE_FROM_PROCESSOR_ID(p, vm);
@@ -3232,7 +3249,7 @@ ___HIDDEN void major_remark_phase_d_coord(___virtual_machine_state vm)
   vm->mem.major_still_span_ = 0;
   ___WORD_STORE_RELEASE(&vm->mem.satb_overflow_, 0);
   ___WORD_STORE_RELEASE(&vm->mem.major_request_start_, 0);
-  ___WORD_STORE_RELEASE(&vm->mem.major_phase_, ___GC_MAJOR_IDLE);
+  major_set_phase_stw(vm, ___GC_MAJOR_IDLE);
 
   major_fold_local_stats_stw(vm);
   lxr_drc_sync_vm_stats(vm);
@@ -3521,7 +3538,7 @@ ___HIDDEN void major_abort_for_full_compacting_gc(___virtual_machine_state vm)
   int np = vm->processor_count;
   int p;
 
-  ___WORD_STORE_RELEASE(&vm->mem.major_phase_, ___GC_MAJOR_IDLE);
+  major_set_phase_stw(vm, ___GC_MAJOR_IDLE);
   ___WORD_STORE_RELEASE(&vm->mem.satb_overflow_, 0);
   ___WORD_STORE_RELEASE(&vm->mem.major_request_start_, 0);
   ___WORD_STORE_RELEASE(&vm->mem.major_mark_stack_count_, 0);

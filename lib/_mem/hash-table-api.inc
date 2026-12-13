@@ -108,10 +108,16 @@ ___SCMOBJ key;)
 
 #ifndef ___DISABLE_GENERATIONAL_GC
   /* Weak-table read-barrier: shade returned heap target during active SATB marking
-   * so weak resurrection into a mutator strong root can never be swept (Mutant 6). */
-  if (___EXPECT_FALSE(___PSTATE->mem.satb_active_ != 0 &&
-                      ___MEM_ALLOCATED(result)))
-    ___gc_satb_barrier_val(___PSTATE, result);
+   * so weak resurrection into a mutator strong root can never be swept (Mutant 6).
+   * Immediate values and SATB-idle rounds bypass ___PSTATE TLS lookup completely. */
+  if (___EXPECT_FALSE(___conc_gcht_satb_needed(
+                        ___MEM_ALLOCATED(result),
+                        ___CAST(int64_t, ___WORD_LOAD_RELAXED(&gc_satb_active_vms_)))))
+    {
+      ___processor_state ___ps = ___PSTATE;
+      if (___ps->mem.satb_active_ != 0)
+        ___gc_satb_barrier_val(___ps, result);
+    }
 #endif
 
   return result;

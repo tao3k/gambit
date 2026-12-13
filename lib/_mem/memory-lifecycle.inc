@@ -931,6 +931,7 @@ ___SCMOBJ ___setup_mem ___PVOID
       { ___cleanup_mem(); return t; }
 
     ___GSTATE->symbol_table = t;
+    symkey_lf_pub_init(___sSYMBOL, t);
   }
 
   {
@@ -940,6 +941,7 @@ ___SCMOBJ ___setup_mem ___PVOID
       { ___cleanup_mem(); return t; }
 
     ___GSTATE->keyword_table = t;
+    symkey_lf_pub_init(___sKEYWORD, t);
   }
 
   return ___FIX(___NO_ERR);
@@ -1028,6 +1030,7 @@ ___virtual_machine_state ___vms;)
 #endif
 
   lxr_drc_free(___vms);
+  major_set_phase_stw(___vms, ___GC_MAJOR_IDLE);
 
   /* An already cleaned or unconstructed processor owns no still/RC state.
    * Failure rollback must not run its cleanup twice or inspect stale fields. */
@@ -1091,6 +1094,7 @@ void ___cleanup_mem ___PVOID
 #endif
   if (___GSTATE->mem.global_snapshots!=0)
     rc_contract_error("global snapshot retained at runtime cleanup");
+  symkey_lf_pub_clear ();
   free_psections ();
   still_slab_purge_empty ();
   ___MUTEX_DESTROY(___GSTATE->mem.permanent_gate);

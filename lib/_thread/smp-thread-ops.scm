@@ -485,44 +485,74 @@
     (if (##eq? (macro-btq-leftmost-atomic-ref p) p)
         (let ((action
                (##c-code
-                "if (___hp != ___ps->mem.last_empty_yield_hp_) {
+                "uint64_t ___intr_or =
+                   ___CAST(uint64_t, ___CAST(___UWORD, ___WORD_LOAD_RELAXED(&___ps->intr_flag[0]))) |
+                   ___CAST(uint64_t, ___CAST(___UWORD, ___WORD_LOAD_RELAXED(&___ps->intr_flag[1]))) |
+                   ___CAST(uint64_t, ___CAST(___UWORD, ___WORD_LOAD_RELAXED(&___ps->intr_flag[2]))) |
+                   ___CAST(uint64_t, ___CAST(___UWORD, ___WORD_LOAD_RELAXED(&___ps->intr_flag[3]))) |
+                   ___CAST(uint64_t, ___CAST(___UWORD, ___WORD_LOAD_RELAXED(&___ps->intr_flag[4]))) |
+                   ___CAST(uint64_t, ___CAST(___UWORD, ___WORD_LOAD_RELAXED(&___ps->intr_flag[5])));
+                 if (___EXPECT_FALSE(___conc_yield_intr_abort_needed(___intr_or))) {
                    ___ps->mem.empty_yield_streak_ = 0u;
-                   ___ps->mem.last_empty_yield_hp_ = ___hp;
-                 }
-                 unsigned int ___s = ___ps->mem.empty_yield_streak_ + 1u;
-                 ___virtual_machine_state ___vm = ___VMSTATE_FROM_PSTATE(___ps);
-                 unsigned int ___thr = ___conc_unpack_yield_thr(
-                   ___CAST(uint64_t, ___CAST(___UWORD,
-                     ___WORD_LOAD_RELAXED(&___vm->mem.yield_os_hint_threshold_))));
-                 if (__builtin_expect(___conc_yield_fast_relax_due(___s, ___thr), 1)) {
-                   unsigned int ___rn = ___conc_yield_relax_iters_dual(___s, ___thr);
-                   unsigned int ___k;
-                   ___ps->mem.empty_yield_streak_ = ___s;
-                   for (___k = 0u; ___k < ___rn; ___k++) ___CPU_RELAX();
                    ___RESULT = ___FAL;
                  } else {
-                   ___WORD ___np = ___CAST(___WORD, ___vm->processor_count);
-                   ___WORD ___sid = ___CAST(___WORD, ___PROCESSOR_ID(___ps, ___vm));
-                   uint64_t ___mask = 0u;
-                   int64_t ___hi = 0;
-                   if (___np > 1 && (___s == 1u || (___s & 7u) == 0u)) {
-                     ___mask = ___CAST(uint64_t, ___CAST(___UWORD, ___WORD_LOAD_RELAXED(&___vm->mem.runq_nonempty_mask_)));
-                     if (___np > ___WORD_WIDTH)
-                       ___hi = ___CAST(int64_t, ___WORD_LOAD_RELAXED(&___vm->mem.runq_nonempty_hi_));
+                   if (___hp != ___ps->mem.last_empty_yield_hp_) {
+                     ___ps->mem.empty_yield_streak_ = 0u;
+                     ___ps->mem.last_empty_yield_hp_ = ___hp;
                    }
-                   ___conc_yield_decision ___d = ___conc_yield_decide(
-                     ___s, ___thr, ___CAST(int64_t, ___np), ___CAST(int64_t, ___sid),
-                     ___CAST(unsigned int, ___WORD_WIDTH), ___mask, ___hi);
-                   ___ps->mem.empty_yield_streak_ = ___d.next_streak;
-                   if (___d.kind == ___CONC_YIELD_STEAL_LO || ___d.kind == ___CONC_YIELD_STEAL_HI) {
-                     ___RESULT = ___FIX(___CAST(___WORD, ___d.target));
-                   } else if (___d.kind == ___CONC_YIELD_OS_HINT) {
-                     ___RESULT = ___TRU;
-                   } else {
+                   unsigned int ___s = ___ps->mem.empty_yield_streak_ + 1u;
+                   ___virtual_machine_state ___vm = ___VMSTATE_FROM_PSTATE(___ps);
+                   unsigned int ___thr = ___conc_unpack_yield_thr(
+                     ___CAST(uint64_t, ___CAST(___UWORD,
+                       ___WORD_LOAD_RELAXED(&___vm->mem.yield_os_hint_threshold_))));
+                   if (__builtin_expect(___conc_yield_fast_relax_due(___s, ___thr), 1)) {
                      unsigned int ___rn = ___conc_yield_relax_iters_dual(___s, ___thr);
                      unsigned int ___k;
-                     for (___k = 0u; ___k < ___rn; ___k++) ___CPU_RELAX();
+                     ___ps->mem.empty_yield_streak_ = ___s;
+                     for (___k = 0u; ___k < ___rn; ___k++) {
+                       ___CPU_RELAX();
+                       if (___EXPECT_FALSE(
+                             ___conc_yield_intr_abort_needed(
+                               ___CAST(uint64_t, ___CAST(___UWORD, ___WORD_LOAD_RELAXED(&___ps->intr_flag[___INTR_OTHER]))) |
+                               ___CAST(uint64_t, ___CAST(___UWORD, ___WORD_LOAD_RELAXED(&___ps->intr_flag[___INTR_SYNC_OP])))))) {
+                         ___ps->mem.empty_yield_streak_ = 0u;
+                         break;
+                       }
+                     }
                      ___RESULT = ___FAL;
+                   } else {
+                     ___WORD ___np = ___CAST(___WORD, ___vm->processor_count);
+                     ___WORD ___sid = ___CAST(___WORD, ___PROCESSOR_ID(___ps, ___vm));
+                     uint64_t ___mask = 0u;
+                     int64_t ___hi = 0;
+                     if (___np > 1 && (___s == 1u || (___s & 7u) == 0u)) {
+                       ___mask = ___CAST(uint64_t, ___CAST(___UWORD, ___WORD_LOAD_RELAXED(&___vm->mem.runq_nonempty_mask_)));
+                       if (___np > ___WORD_WIDTH)
+                         ___hi = ___CAST(int64_t, ___WORD_LOAD_RELAXED(&___vm->mem.runq_nonempty_hi_));
+                     }
+                     ___conc_yield_decision ___d = ___conc_yield_decide(
+                       ___s, ___thr, ___CAST(int64_t, ___np), ___CAST(int64_t, ___sid),
+                       ___CAST(unsigned int, ___WORD_WIDTH), ___mask, ___hi);
+                     ___ps->mem.empty_yield_streak_ = ___d.next_streak;
+                     if (___d.kind == ___CONC_YIELD_STEAL_LO || ___d.kind == ___CONC_YIELD_STEAL_HI) {
+                       ___RESULT = ___FIX(___CAST(___WORD, ___d.target));
+                     } else if (___d.kind == ___CONC_YIELD_OS_HINT) {
+                       ___RESULT = ___TRU;
+                     } else {
+                       unsigned int ___rn = ___conc_yield_relax_iters_dual(___s, ___thr);
+                       unsigned int ___k;
+                       for (___k = 0u; ___k < ___rn; ___k++) {
+                         ___CPU_RELAX();
+                         if (___EXPECT_FALSE(
+                               ___conc_yield_intr_abort_needed(
+                                 ___CAST(uint64_t, ___CAST(___UWORD, ___WORD_LOAD_RELAXED(&___ps->intr_flag[___INTR_OTHER]))) |
+                                 ___CAST(uint64_t, ___CAST(___UWORD, ___WORD_LOAD_RELAXED(&___ps->intr_flag[___INTR_SYNC_OP])))))) {
+                           ___ps->mem.empty_yield_streak_ = 0u;
+                           break;
+                         }
+                       }
+                       ___RESULT = ___FAL;
+                     }
                    }
                  }")))
           (cond ((##not action)
