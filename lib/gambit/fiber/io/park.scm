@@ -841,6 +841,20 @@
                           (vector fd seen-w))
                          #t)))))))
 
+;; Register-only (3-arg, zero stack-spill, no-deadline) edge-triggered park.
+;; Caller guarantees `fd-dir = (fd << 1) | write?` and `seen-gen` was snapshotted
+;; before the EAGAIN syscall; tail-captures directly into %io-park-edge-cont!.
+(define (%io-wait-fd-edge-fast! fd-dir seen-gen closed-atom)
+  (let* ((ctx (%carrier-wctx))
+         (sched (if (%worker-ctx? ctx) (%wctx-sched ctx) #f)))
+    (if sched
+        (begin
+          (if (not (%sched-io sched)) (%sched-ensure-io-reactor! sched))
+          (if (not (%wctx-fk-pool ctx))
+              (%free-fk! ctx (%make-fiber-k #f #f #f #f sched -1)))))
+    (##continuation-capture
+     %io-park-edge-cont! fd-dir seen-gen closed-atom)))
+
 ;; Park current fiber using persistent edge-triggered EV_CLEAR / EPOLLET with
 ;; monotonic readiness epoch `seen-gen` snapshotted before the EAGAIN syscall.
 (define (%io-wait-fd-edge! sched fd write? seen-gen deadline #!optional (closed-atom #f))

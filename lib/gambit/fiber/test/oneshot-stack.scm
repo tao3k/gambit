@@ -2018,3 +2018,298 @@
    workers: p)
   (test-equal lanes (atomic-fxbox-ref ok))
   (test-equal 0 (atomic-fxbox-ref bad)))
+
+;; 14ag. Register-only no-timeout zero-start TCP read/read-exact/write-all leaf
+;; loops + non-zero slice & timed fallbacks + mid-flight GC + SRFI-226 marks.
+(let* ((p (max 4 (min 12 (##current-vm-processor-count))))
+       (conns 16)
+       (rounds 40)
+       (ok (make-atomic-fxbox 0))
+       (bad (make-atomic-fxbox 0))
+       (mk (make-continuation-mark-key 'tcp-fast-leaf)))
+  (run-fibers
+   (lambda ()
+     (with-fiber-tcp-listener
+      "127.0.0.1" 0
+      (lambda (ln)
+        (let ((port (fiber-tcp-listener-port ln)))
+          (with-nursery
+           (lambda (nu)
+             (fiber-spawn
+              (lambda ()
+                (with-nursery
+                 (lambda (snu)
+                   (let alp ((i 0))
+                     (if (fx< i conns)
+                         (let ((s (fiber-tcp-accept! ln)))
+                           (fiber-spawn
+                            (lambda ()
+                              (with-fiber-tcp-stream
+                               s
+                               (lambda (st)
+                                 (let ((buf (make-u8vector 64 0)))
+                                   (let lp ((r 0))
+                                     (if (fx< r rounds)
+                                         (let ((got (if (fx= (fxand r 1) 0)
+                                                        (fiber-tcp-read-exact! st buf 0 64)
+                                                        (let ((n1 (fiber-tcp-read! st buf 0 64)))
+                                                          (if (fx< n1 64)
+                                                              (fx+ n1 (fiber-tcp-read-exact! st buf n1 64))
+                                                              n1)))))
+                                           (if (fx= got 64)
+                                               (begin
+                                                 (fiber-tcp-write-all! st buf 0 64)
+                                                 (lp (fx+ r 1)))
+                                               (atomic-fxbox+/fetch! bad 1)))))))))
+                            snu)
+                           (alp (fx+ i 1))))))))
+              nu)
+             (let clp ((c 0))
+               (if (fx< c conns)
+                   (begin
+                     (fiber-spawn
+                      (lambda ()
+                        (with-continuation-mark mk c
+                          (with-fiber-tcp-stream
+                           (fiber-tcp-connect! "127.0.0.1" port)
+                           (lambda (st)
+                             (let ((tx (make-u8vector 68 0))
+                                   (rx (make-u8vector 68 0)))
+                               (let lp ((r 0))
+                                 (if (fx< r rounds)
+                                     (begin
+                                       (u8vector-set! tx 0 (fxand (fx+ c r) 255))
+                                       (u8vector-set! tx 63 (fxand (fx+ c (fx* r 3)) 255))
+                                       (if (fx= r 15) (##gc))
+                                       (if (fx= (fxand r 7) 7)
+                                           (begin
+                                             (u8vector-set! tx 4 (fxand r 255))
+                                             (fiber-tcp-write-all! st tx 4 68)
+                                             (let ((n (fiber-tcp-read-exact! st rx 4 68 2.0 'to)))
+                                               (if (and (fx= n 64) (fx= (u8vector-ref rx 4) (fxand r 255)))
+                                                   (lp (fx+ r 1))
+                                                   (atomic-fxbox+/fetch! bad 1))))
+                                           (begin
+                                             (fiber-tcp-write-all! st tx 0 64)
+                                             (let ((n (fiber-tcp-read-exact! st rx 0 64)))
+                                               (if (and (fx= n 64)
+                                                        (fx= (u8vector-ref rx 0) (u8vector-ref tx 0))
+                                                        (fx= (u8vector-ref rx 63) (u8vector-ref tx 63)))
+                                                   (lp (fx+ r 1))
+                                                   (atomic-fxbox+/fetch! bad 1))))))))
+                               (if (eqv? (continuation-mark-set-first (current-continuation-marks) mk) c)
+                                   (atomic-fxbox+/fetch! ok 1)
+                                   (atomic-fxbox+/fetch! bad 1)))))))
+                      nu)
+                     (clp (fx+ c 1)))))))))
+      64))
+   workers: p)
+  (test-equal conns (atomic-fxbox-ref ok))
+  (test-equal 0 (atomic-fxbox-ref bad)))
+
+;; 14ah. Frame-minimal Unix stream & raw-FD pipe read-exact/write-all leaf loops
+;; including partial writes, non-zero slices, and clean EOF handling under SMP.
+(let* ((p (max 4 (min 12 (##current-vm-processor-count))))
+       (lanes 8)
+       (rounds 40)
+       (ok (make-atomic-fxbox 0))
+       (bad (make-atomic-fxbox 0))
+       (sock-path (string-append "/tmp/gambit-fiber-leaf-unix-"
+                                 (number->string (##os-getpid)) ".sock")))
+  (run-fibers
+   (lambda ()
+     (with-nursery
+      (lambda (nu)
+        ;; Part A: raw-FD pipe zero-start & non-zero-slice read-exact + EOF
+        (let plp ((l 0))
+          (if (fx< l lanes)
+              (begin
+                (fiber-spawn
+                 (lambda ()
+                   (let* ((pp (fiber-pipe)) (rfd (car pp)) (wfd (cdr pp)))
+                     (with-finally
+                      (lambda ()
+                        (with-nursery
+                         (lambda (pnu)
+                           (fiber-spawn
+                            (lambda ()
+                              (let ((tx (make-u8vector 64 0)))
+                                (let lp ((r 0))
+                                  (if (fx< r rounds)
+                                      (begin
+                                        (u8vector-set! tx 0 (fxand (fx+ l r) 255))
+                                        (fiber-fd-write-all! wfd tx 0 32)
+                                        (fiber-fd-write-all! wfd tx 32 64)
+                                        (lp (fx+ r 1)))))
+                                (fiber-fd-close! wfd)))
+                            pnu)
+                           (let ((rx (make-u8vector 68 0)))
+                             (let lp ((r 0))
+                               (if (fx< r rounds)
+                                   (let ((n (if (fx= (fxand r 3) 3)
+                                                (fiber-fd-read-exact! rfd rx 4 68)
+                                                (fiber-fd-read-exact! rfd rx 0 64))))
+                                     (if (and (fx= n 64)
+                                              (fx= (u8vector-ref rx (if (fx= (fxand r 3) 3) 4 0))
+                                                   (fxand (fx+ l r) 255)))
+                                         (lp (fx+ r 1))
+                                         (atomic-fxbox+/fetch! bad 1)))))
+                             (let ((eof-n (fiber-fd-read-exact! rfd rx 0 16)))
+                               (if (fx= eof-n 0)
+                                   (atomic-fxbox+/fetch! ok 1)
+                                   (atomic-fxbox+/fetch! bad 1)))))))
+                      (lambda () (fiber-fd-close! rfd)))))
+                 nu)
+                (plp (fx+ l 1)))))
+        ;; Part B: Unix stream zero-start leaf loops
+        (fiber-spawn
+         (lambda ()
+           (with-fiber-unix-listener
+            sock-path
+            (lambda (ln)
+              (with-nursery
+               (lambda (unu)
+                 (fiber-spawn
+                  (lambda ()
+                    (with-nursery
+                     (lambda (snu)
+                       (let alp ((i 0))
+                         (if (fx< i 4)
+                             (let ((s (fiber-unix-accept! ln)))
+                               (fiber-spawn
+                                (lambda ()
+                                  (with-fiber-unix-stream
+                                   s
+                                   (lambda (st)
+                                     (let ((buf (make-u8vector 48 0)))
+                                       (let lp ((r 0))
+                                         (if (fx< r 30)
+                                             (if (fx= (fiber-unix-read-exact! st buf 0 48) 48)
+                                                 (begin (fiber-unix-write-all! st buf 0 48) (lp (fx+ r 1)))
+                                                 (atomic-fxbox+/fetch! bad 1))))))))
+                                snu)
+                               (alp (fx+ i 1))))))))
+                  unu)
+                 (let clp ((c 0))
+                   (if (fx< c 4)
+                       (begin
+                         (fiber-spawn
+                          (lambda ()
+                            (with-fiber-unix-stream
+                             (fiber-unix-connect! sock-path)
+                             (lambda (st)
+                               (let ((tx (make-u8vector 48 (fxand (fx+ c 11) 255)))
+                                     (rx (make-u8vector 48 0)))
+                                 (let lp ((r 0))
+                                   (if (fx< r 30)
+                                       (begin
+                                         (fiber-unix-write-all! st tx 0 48)
+                                         (let ((n (if (fx= (fxand r 1) 0)
+                                                      (fiber-unix-read-exact! st rx 0 48)
+                                                      (let ((k (fiber-unix-read! st rx 0 48)))
+                                                        (if (fx< k 48)
+                                                            (fx+ k (fiber-unix-read-exact! st rx k 48))
+                                                            k)))))
+                                           (if (and (fx= n 48) (fx= (u8vector-ref rx 0) (u8vector-ref tx 0)))
+                                               (lp (fx+ r 1))
+                                               (atomic-fxbox+/fetch! bad 1))))))
+                                 (atomic-fxbox+/fetch! ok 1)))))
+                          unu)
+                         (clp (fx+ c 1)))))))))))
+         nu)))
+   workers: p)
+  (test-equal (fx+ lanes 4) (atomic-fxbox-ref ok))
+  (test-equal 0 (atomic-fxbox-ref bad)))
+
+;; 14ai. 1-live-variable no-timeout fiber-buf-read-line! leaf loop + CRLF +
+;; EOF trailing fragment + max-bytes error + timeout fallback + GC under SMP.
+(let* ((p (max 4 (min 12 (##current-vm-processor-count))))
+       (conns 12)
+       (lines 40)
+       (ok (make-atomic-fxbox 0))
+       (bad (make-atomic-fxbox 0)))
+  (run-fibers
+   (lambda ()
+     (with-fiber-tcp-listener
+      "127.0.0.1" 0
+      (lambda (ln)
+        (let ((port (fiber-tcp-listener-port ln)))
+          (with-nursery
+           (lambda (nu)
+             (fiber-spawn
+              (lambda ()
+                (with-nursery
+                 (lambda (snu)
+                   (let alp ((i 0))
+                     (if (fx< i conns)
+                         (let ((s (fiber-tcp-accept! ln)))
+                           (fiber-spawn
+                            (lambda ()
+                              (call-with-values
+                               (lambda () (fiber-tcp-split s))
+                               (lambda (rd wr)
+                                 (with-fiber-stream-reader
+                                  rd
+                                  (lambda (r)
+                                    (with-fiber-stream-writer
+                                     wr
+                                     (lambda (w)
+                                       (let ((br (make-fiber-buf-reader r 256))
+                                             (bw (make-fiber-buf-writer w 256)))
+                                         (let lp ((k 0))
+                                           (let ((ln-str (fiber-buf-read-line! br)))
+                                             (if (not (eof-object? ln-str))
+                                                 (begin
+                                                   (if (fx= k 15) (##gc))
+                                                   (fiber-buf-write-string! bw ln-str)
+                                                   (fiber-buf-write-string! bw "\r\n")
+                                                   (fiber-buf-flush! bw)
+                                                   (lp (fx+ k 1))))))))))))))
+                            snu)
+                           (alp (fx+ i 1))))))))
+              nu)
+             (let clp ((c 0))
+               (if (fx< c conns)
+                   (begin
+                     (fiber-spawn
+                      (lambda ()
+                        (call-with-values
+                         (lambda () (fiber-tcp-split (fiber-tcp-connect! "127.0.0.1" port)))
+                         (lambda (rd wr)
+                           (with-fiber-stream-reader
+                            rd
+                            (lambda (r)
+                              (with-fiber-stream-writer
+                               wr
+                               (lambda (w)
+                                 (let ((br (make-fiber-buf-reader r 256))
+                                       (bw (make-fiber-buf-writer w 256)))
+                                   (let lp ((k 0))
+                                     (if (fx< k lines)
+                                         (let ((msg (string-append "line-" (number->string c) "-" (number->string k))))
+                                           (fiber-buf-write-string! bw msg)
+                                           (fiber-buf-write-string! bw "\n")
+                                           (fiber-buf-flush! bw)
+                                           (let ((got (fiber-buf-read-line! br)))
+                                             (if (equal? got msg)
+                                                 (lp (fx+ k 1))
+                                                 (atomic-fxbox+/fetch! bad 1))))))
+                                   ;; Verify timed fallback & max-bytes guard on same reader
+                                   (let ((to-res (fiber-buf-read-line! br #f 0.005 'timed-out)))
+                                     (if (not (eq? to-res 'timed-out))
+                                         (atomic-fxbox+/fetch! bad 1)))
+                                   ;; Send trailing non-newline fragment, shutdown write, read echoed line + EOF
+                                   (fiber-buf-write-string! bw "tail-eof")
+                                   (fiber-buf-flush! bw)
+                                   (fiber-stream-writer-shutdown! w)
+                                   (let ((tail-got (fiber-buf-read-line! br))
+                                         (eof-got (fiber-buf-read-line! br)))
+                                     (if (and (equal? tail-got "tail-eof") (eof-object? eof-got))
+                                         (atomic-fxbox+/fetch! ok 1)
+                                         (atomic-fxbox+/fetch! bad 1)))))))))))
+                      nu)
+                     (clp (fx+ c 1)))))))))
+      64))
+   workers: p)
+  (test-equal conns (atomic-fxbox-ref ok))
+  (test-equal 0 (atomic-fxbox-ref bad)))

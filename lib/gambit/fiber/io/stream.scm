@@ -37,6 +37,194 @@
                #!eof
                (error (string-append who ": read failed") (fx- -2 n))))))))
 
+;; Single-source-of-truth C fast paths for non-blocking byte-stream I/O.
+;; Shared across no-timeout, timed, and zero-start TCP leaf loops.
+(macro-if-c-compiled
+ (c-declare "
+static inline ___WORD fiber_stream_read_nb_c(___SCMOBJ ior, int fd, ___SCMOBJ u8, int start, int end, ___SCMOBJ closed) {
+  if (___INT(___atomic_word_load(___CAST(___VOLATILE ___WORD*, ___BODY_AS(closed, ___tVECTOR)), 1)) != 0) return ___FIX(0);
+  int seen = -1, ready = 1;
+  fiber_io_fd_state_t *st = NULL;
+  if (ior != ___FAL) {
+    ___SCMOBJ pv = ___BODY_AS(ior, ___tSTRUCTURE)[1];
+    fiber_io_reactor_t *r = (fiber_io_reactor_t *)(uintptr_t)(___CAST(___U64*, ___BODY_AS(pv, ___tU64VECTOR)))[0];
+    st = fiber_io_fd_state_get(r, fd, 0);
+    if (st) ready = fiber_io_st_peek_ready_acq(st, 0, &seen);
+  }
+  if (!ready) {
+    if (st) __atomic_store_n(&st->r_coop, 0u, __ATOMIC_RELAXED);
+    return (seen >= -1 && seen < 100000000) ? ___FIX(-1000000 - (seen + 1)) : ___FIX(-1);
+  }
+  ___U8 *buf = ___CAST(___U8*, ___BODY_AS(u8, ___tU8VECTOR)) + start;
+  size_t len = (size_t)(end - start);
+  ssize_t n;
+  do { n = read(fd, buf, len); } while (n < 0 && errno == EINTR);
+  if (n > 0) {
+    if (st && seen >= 0) fiber_io_st_consume_read(st, seen, n, len);
+    if (st && (size_t)n >= FIBER_IO_COOP_MIN_BYTES && n < 100000000) {
+      uint8_t co = (uint8_t)(__atomic_load_n(&st->r_coop, __ATOMIC_RELAXED) + 1u);
+      if (co >= FIBER_IO_COOP_BUDGET) { __atomic_store_n(&st->r_coop, 0u, __ATOMIC_RELAXED); return ___FIX(200000000 + (int)n); }
+      __atomic_store_n(&st->r_coop, co, __ATOMIC_RELAXED);
+    }
+    return ___FIX((int)n);
+  }
+  if (n == 0) return ___FIX(0);
+  if (errno == EAGAIN || errno == EWOULDBLOCK) {
+    if (st) { __atomic_store_n(&st->r_coop, 0u, __ATOMIC_RELAXED); if (seen >= 0) fiber_io_st_clear_ready_at(st, 0, seen); }
+    return (seen >= -1 && seen < 100000000) ? ___FIX(-1000000 - (seen + 1)) : ___FIX(-1);
+  }
+  return ___FIX(-2 - errno);
+}
+
+static inline ___WORD fiber_stream_write_nb_c(___SCMOBJ ior, int fd, ___SCMOBJ u8, int start, int end, ___SCMOBJ closed) {
+  if (___INT(___atomic_word_load(___CAST(___VOLATILE ___WORD*, ___BODY_AS(closed, ___tVECTOR)), 1)) != 0) return ___FIX(-999999);
+  int seen = -1, ready = 1;
+  fiber_io_fd_state_t *st = NULL;
+  if (ior != ___FAL) {
+    ___SCMOBJ pv = ___BODY_AS(ior, ___tSTRUCTURE)[1];
+    fiber_io_reactor_t *r = (fiber_io_reactor_t *)(uintptr_t)(___CAST(___U64*, ___BODY_AS(pv, ___tU64VECTOR)))[0];
+    st = fiber_io_fd_state_get(r, fd, 0);
+    if (st) ready = fiber_io_st_peek_ready_acq(st, 1, &seen);
+  }
+  if (!ready) {
+    if (st) __atomic_store_n(&st->w_coop, 0u, __ATOMIC_RELAXED);
+    return (seen >= -1 && seen < 100000000) ? ___FIX(-1000000 - (seen + 1)) : ___FIX(-1);
+  }
+  const ___U8 *buf = ___CAST(const ___U8*, ___BODY_AS(u8, ___tU8VECTOR)) + start;
+  size_t len = (size_t)(end - start);
+  ssize_t n = fiber_io_write_raw_nb(fd, buf, len);
+  if (n >= 0) {
+    if (st && (size_t)n >= FIBER_IO_COOP_MIN_BYTES && n < 100000000) {
+      uint8_t co = (uint8_t)(__atomic_load_n(&st->w_coop, __ATOMIC_RELAXED) + 1u);
+      if (co >= FIBER_IO_COOP_BUDGET) { __atomic_store_n(&st->w_coop, 0u, __ATOMIC_RELAXED); return ___FIX(200000000 + (int)n); }
+      __atomic_store_n(&st->w_coop, co, __ATOMIC_RELAXED);
+    }
+    return ___FIX((int)n);
+  }
+  if (errno == EAGAIN || errno == EWOULDBLOCK) {
+    if (st) { __atomic_store_n(&st->w_coop, 0u, __ATOMIC_RELAXED); if (seen >= 0) fiber_io_st_clear_ready_at(st, 1, seen); }
+    return (seen >= -1 && seen < 100000000) ? ___FIX(-1000000 - (seen + 1)) : ___FIX(-1);
+  }
+  return ___FIX(-2 - errno);
+}
+
+static inline ___WORD fiber_stream_read_exact_nb_c(___SCMOBJ ior, int fd, ___SCMOBJ u8, int st0, int end, ___SCMOBJ closed) {
+  if (___INT(___atomic_word_load(___CAST(___VOLATILE ___WORD*, ___BODY_AS(closed, ___tVECTOR)), 1)) != 0) return ___FIX(0);
+  fiber_io_fd_state_t *st = NULL;
+  if (ior != ___FAL) {
+    ___SCMOBJ pv = ___BODY_AS(ior, ___tSTRUCTURE)[1];
+    fiber_io_reactor_t *r = (fiber_io_reactor_t *)(uintptr_t)(___CAST(___U64*, ___BODY_AS(pv, ___tU64VECTOR)))[0];
+    st = fiber_io_fd_state_get(r, fd, 0);
+  }
+  ___U8 *base = ___CAST(___U8*, ___BODY_AS(u8, ___tU8VECTOR));
+  int pos = st0, seen = -1;
+  ___WORD rc = 0;
+  while (pos < end) {
+    seen = -1;
+    if (st && !fiber_io_st_peek_ready_acq(st, 0, &seen)) {
+      __atomic_store_n(&st->r_coop, 0u, __ATOMIC_RELAXED);
+      rc = (pos == st0 && seen >= -1 && seen < 100000000) ? (-1000000 - (seen + 1)) : -1;
+      break;
+    }
+    ssize_t n;
+    do { n = read(fd, base + pos, (size_t)(end - pos)); } while (n < 0 && errno == EINTR);
+    if (n > 0) {
+      if (st && seen >= 0) fiber_io_st_consume_read(st, seen, n, (size_t)(end - pos));
+      pos += (int)n;
+    } else if (n == 0) {
+      rc = pos - st0; break;
+    } else if (errno == EAGAIN || errno == EWOULDBLOCK) {
+      if (st) { __atomic_store_n(&st->r_coop, 0u, __ATOMIC_RELAXED); if (seen >= 0) fiber_io_st_clear_ready_at(st, 0, seen); }
+      rc = (pos == st0 && seen >= -1 && seen < 100000000) ? (-1000000 - (seen + 1)) : -1;
+      break;
+    } else { rc = -2 - errno; break; }
+  }
+  if (pos >= end) {
+    int got = end - st0;
+    if (st && (size_t)got >= FIBER_IO_COOP_MIN_BYTES && got < 100000000) {
+      uint8_t co = (uint8_t)(__atomic_load_n(&st->r_coop, __ATOMIC_RELAXED) + 1u);
+      if (co >= FIBER_IO_COOP_BUDGET) { __atomic_store_n(&st->r_coop, 0u, __ATOMIC_RELAXED); return ___FIX(200000000 + got); }
+      __atomic_store_n(&st->r_coop, co, __ATOMIC_RELAXED);
+    }
+    return ___FIX(got);
+  }
+  if (rc == -1 && pos > st0) return ___FIX(100000000 + (pos - st0));
+  return ___FIX(rc);
+}
+
+static inline ___WORD fiber_stream_write_all_nb_c(___SCMOBJ ior, int fd, ___SCMOBJ u8, int st0, int end, ___SCMOBJ closed) {
+  if (___INT(___atomic_word_load(___CAST(___VOLATILE ___WORD*, ___BODY_AS(closed, ___tVECTOR)), 1)) != 0) return ___FIX(-999999);
+  fiber_io_fd_state_t *st = NULL;
+  if (ior != ___FAL) {
+    ___SCMOBJ pv = ___BODY_AS(ior, ___tSTRUCTURE)[1];
+    fiber_io_reactor_t *r = (fiber_io_reactor_t *)(uintptr_t)(___CAST(___U64*, ___BODY_AS(pv, ___tU64VECTOR)))[0];
+    st = fiber_io_fd_state_get(r, fd, 0);
+  }
+  const ___U8 *base = ___CAST(const ___U8*, ___BODY_AS(u8, ___tU8VECTOR));
+  int pos = st0, seen = -1;
+  ___WORD rc = 0;
+  while (pos < end) {
+    seen = -1;
+    if (st && !fiber_io_st_peek_ready_acq(st, 1, &seen)) {
+      __atomic_store_n(&st->w_coop, 0u, __ATOMIC_RELAXED);
+      rc = (pos == st0 && seen >= -1 && seen < 100000000) ? (-1000000 - (seen + 1)) : -1;
+      break;
+    }
+    ssize_t n = fiber_io_write_raw_nb(fd, base + pos, (size_t)(end - pos));
+    if (n > 0) { pos += (int)n; }
+    else if (n == 0) { rc = 0; break; }
+    else if (errno == EAGAIN || errno == EWOULDBLOCK) {
+      if (st) { __atomic_store_n(&st->w_coop, 0u, __ATOMIC_RELAXED); if (seen >= 0) fiber_io_st_clear_ready_at(st, 1, seen); }
+      rc = (pos == st0 && seen >= -1 && seen < 100000000) ? (-1000000 - (seen + 1)) : -1;
+      break;
+    } else { rc = -2 - errno; break; }
+  }
+  if (pos >= end) {
+    int wrote = end - st0;
+    if (st && (size_t)wrote >= FIBER_IO_COOP_MIN_BYTES && wrote < 100000000) {
+      uint8_t co = (uint8_t)(__atomic_load_n(&st->w_coop, __ATOMIC_RELAXED) + 1u);
+      if (co >= FIBER_IO_COOP_BUDGET) { __atomic_store_n(&st->w_coop, 0u, __ATOMIC_RELAXED); return ___FIX(200000000 + wrote); }
+      __atomic_store_n(&st->w_coop, co, __ATOMIC_RELAXED);
+    }
+    return ___FIX(wrote);
+  }
+  if (rc == -1 && pos > st0) return ___FIX(100000000 + (pos - st0));
+  return ___FIX(rc);
+}
+")
+ (begin))
+
+;; Frame-minimal no-timeout stream read loop.
+(define (%io-stream-read-notimeout! sched fd closed u8 start e who)
+  (let lp ()
+    (let* ((ior (%sched-io sched))
+           (rc (macro-if-c-compiled
+                (##c-code "___RESULT = fiber_stream_read_nb_c(___ARG1, ___INT(___ARG2), ___ARG3, ___INT(___ARG4), ___INT(___ARG5), ___ARG6);"
+                          ior fd u8 start e closed)
+                (if (not (fx= (%fxatom-load-acq closed) 0)) 0 -1))))
+      (cond
+        ((fx>= rc 200000000) (fiber-yield) (fx- rc 200000000))
+        ((fx>= rc 0) rc)
+        ((fx<= rc -1000000)
+         (if (%io-wait-fd-edge-fast! (fxarithmetic-shift-left fd 1) (fx- (fx- -1000000 rc) 1) closed)
+             (lp)
+             0))
+        ((fx= rc -1)
+         (let* ((ctx (%current-wctx))
+                (ior1 (if ior ior (%sched-io sched)))
+                (pvec (if ior1 (%ior-ptr-vec ior1) #f))
+                (n (%io-c-fd-read-gen-nb pvec fd u8 start e ctx)))
+           (cond
+             ((fx>= n 0) n)
+             ((fx= n -1)
+              (let ((seen-gen (%wctx-picked-n ctx)))
+                (%wctx-picked-n-set! ctx #f)
+                (if (%io-wait-fd-edge-fast! (fxarithmetic-shift-left fd 1) seen-gen closed) (lp) 0)))
+             (else
+              (if (not (fx= (%fxatom-load-acq closed) 0)) 0 (error (string-append who ": read failed") (fx- -2 n)))))))
+        (else
+         (if (not (fx= (%fxatom-load-acq closed) 0)) 0 (error (string-append who ": read failed") (fx- -2 rc))))))))
+
 (define (%io-stream-read! sched fd closed u8 start end timeout-secs timeout-val who)
   (if (not (u8vector? u8))
       (error (string-append who ": expected u8vector") u8))
@@ -48,56 +236,13 @@
         (error (string-append who ": expected non-negative real timeout or #f") timeout-secs))
     (cond
       ((fx= start e) 0)
+      ((not timeout-secs)
+       (%io-stream-read-notimeout! sched fd closed u8 start e who))
       (else
        (let lp ((ior (%sched-io sched)) (deadline #f))
          (let ((rc (macro-if-c-compiled
-                    (##c-code
-                     "if (___INT(___atomic_word_load(___CAST(___VOLATILE ___WORD*, ___BODY_AS(___ARG6, ___tVECTOR)), 1)) != 0) {
-                        ___RESULT = ___FIX(0);
-                      } else {
-                        int ___fd = ___INT(___ARG2);
-                        int ___seen = -1, ___ready = 1;
-                        fiber_io_fd_state_t *___st = NULL;
-                        if (___ARG1 != ___FAL) {
-                          ___SCMOBJ ___pv = ___BODY_AS(___ARG1, ___tSTRUCTURE)[1];
-                          fiber_io_reactor_t *___r = (fiber_io_reactor_t *)(uintptr_t)(___CAST(___U64*, ___BODY_AS(___pv, ___tU64VECTOR)))[0];
-                          ___st = fiber_io_fd_state_get(___r, ___fd, 0);
-                          if (___st) ___ready = fiber_io_st_peek_ready_acq(___st, 0, &___seen);
-                        }
-                        if (!___ready) {
-                          if (___st) __atomic_store_n(&___st->r_coop, 0u, __ATOMIC_RELAXED);
-                          ___RESULT = (___seen >= -1 && ___seen < 100000000) ? ___FIX(-1000000 - (___seen + 1)) : ___FIX(-1);
-                        } else {
-                          ___U8 *___buf = ___CAST(___U8*, ___BODY_AS(___ARG3, ___tU8VECTOR)) + ___INT(___ARG4);
-                          size_t ___len = (size_t)(___INT(___ARG5) - ___INT(___ARG4));
-                          ssize_t ___n;
-                          do { ___n = read(___fd, ___buf, ___len); } while (___n < 0 && errno == EINTR);
-                          if (___n > 0) {
-                            if (___st && ___seen >= 0) fiber_io_st_consume_read(___st, ___seen, ___n, ___len);
-                            if (___st && (size_t)___n >= FIBER_IO_COOP_MIN_BYTES && ___n < 100000000) {
-                              uint8_t ___co = (uint8_t)(__atomic_load_n(&___st->r_coop, __ATOMIC_RELAXED) + 1u);
-                              if (___co >= FIBER_IO_COOP_BUDGET) {
-                                __atomic_store_n(&___st->r_coop, 0u, __ATOMIC_RELAXED);
-                                ___RESULT = ___FIX(200000000 + (int)___n);
-                              } else {
-                                __atomic_store_n(&___st->r_coop, ___co, __ATOMIC_RELAXED);
-                                ___RESULT = ___FIX((int)___n);
-                              }
-                            } else {
-                              ___RESULT = ___FIX((int)___n);
-                            }
-                          } else if (___n == 0) {
-                            ___RESULT = ___FIX(0);
-                          } else if (errno == EAGAIN || errno == EWOULDBLOCK) {
-                            if (___st) {
-                              __atomic_store_n(&___st->r_coop, 0u, __ATOMIC_RELAXED);
-                              if (___seen >= 0) fiber_io_st_clear_ready_at(___st, 0, ___seen);
-                            }
-                            ___RESULT = (___seen >= -1 && ___seen < 100000000) ? ___FIX(-1000000 - (___seen + 1)) : ___FIX(-1);
-                          } else ___RESULT = ___FIX(-2 - errno);
-                        }
-                      }"
-                     ior fd u8 start e closed)
+                    (##c-code "___RESULT = fiber_stream_read_nb_c(___ARG1, ___INT(___ARG2), ___ARG3, ___INT(___ARG4), ___INT(___ARG5), ___ARG6);"
+                              ior fd u8 start e closed)
                     (if (not (fx= (%fxatom-load-acq closed) 0)) 0 -1))))
            (cond
              ((fx>= rc 200000000) (fiber-yield) (fx- rc 200000000))
@@ -122,13 +267,41 @@
                          (lp (if ior1 ior1 (%sched-io sched)) dl)
                          (if (not (fx= (%fxatom-load-acq closed) 0)) 0 timeout-val))))
                   (else
-                   (if (not (fx= (%fxatom-load-acq closed) 0))
-                       0
-                       (error (string-append who ": read failed") (fx- -2 n)))))))
+                   (if (not (fx= (%fxatom-load-acq closed) 0)) 0 (error (string-append who ": read failed") (fx- -2 n)))))))
              (else
-              (if (not (fx= (%fxatom-load-acq closed) 0))
-                  0
-                  (error (string-append who ": read failed") (fx- -2 rc)))))))))))
+              (if (not (fx= (%fxatom-load-acq closed) 0)) 0 (error (string-append who ": read failed") (fx- -2 rc)))))))))))
+
+;; Frame-minimal no-timeout stream write loop.
+(define (%io-stream-write-notimeout! sched fd closed u8 start e who stream)
+  (let lp ()
+    (let* ((ior (%sched-io sched))
+           (rc (macro-if-c-compiled
+                (##c-code "___RESULT = fiber_stream_write_nb_c(___ARG1, ___INT(___ARG2), ___ARG3, ___INT(___ARG4), ___INT(___ARG5), ___ARG6);"
+                          ior fd u8 start e closed)
+                (if (not (fx= (%fxatom-load-acq closed) 0)) -999999 (%io-c-fd-write-nb fd u8 start e)))))
+      (cond
+        ((fx>= rc 200000000) (fiber-yield) (fx- rc 200000000))
+        ((fx>= rc 0) rc)
+        ((fx= rc -999999) (error (string-append who ": stream is closed") stream))
+        ((fx<= rc -1000000)
+         (if (%io-wait-fd-edge-fast! (fxior (fxarithmetic-shift-left fd 1) 1) (fx- (fx- -1000000 rc) 1) closed)
+             (lp)
+             (error (string-append who ": stream is closed") stream)))
+        ((fx= rc -1)
+         (let* ((ctx (%current-wctx))
+                (ior1 (if ior ior (%sched-io sched)))
+                (pvec (if ior1 (%ior-ptr-vec ior1) #f))
+                (n (%io-c-fd-write-gen-nb pvec fd u8 start e ctx)))
+           (cond
+             ((fx>= n 0) n)
+             ((fx= n -1)
+              (let ((seen-gen (%wctx-picked-n ctx)))
+                (%wctx-picked-n-set! ctx #f)
+                (if (%io-wait-fd-edge-fast! (fxior (fxarithmetic-shift-left fd 1) 1) seen-gen closed)
+                    (lp)
+                    (error (string-append who ": stream is closed") stream))))
+             (else (error (string-append who ": write failed") (fx- -2 n))))))
+        (else (error (string-append who ": write failed") (fx- -2 rc)))))))
 
 (define (%io-stream-write! sched fd closed u8 start end timeout-secs timeout-val who stream)
   (if (not (u8vector? u8))
@@ -141,58 +314,18 @@
         (error (string-append who ": expected non-negative real timeout or #f") timeout-secs))
     (cond
       ((fx= start e) 0)
+      ((not timeout-secs)
+       (%io-stream-write-notimeout! sched fd closed u8 start e who stream))
       (else
        (let lp ((ior (%sched-io sched)) (deadline #f))
          (let ((rc (macro-if-c-compiled
-                    (##c-code
-                     "if (___INT(___atomic_word_load(___CAST(___VOLATILE ___WORD*, ___BODY_AS(___ARG6, ___tVECTOR)), 1)) != 0) {
-                        ___RESULT = ___FIX(-999999);
-                      } else {
-                        int ___fd = ___INT(___ARG2);
-                        int ___seen = -1, ___ready = 1;
-                        fiber_io_fd_state_t *___st = NULL;
-                        if (___ARG1 != ___FAL) {
-                          ___SCMOBJ ___pv = ___BODY_AS(___ARG1, ___tSTRUCTURE)[1];
-                          fiber_io_reactor_t *___r = (fiber_io_reactor_t *)(uintptr_t)(___CAST(___U64*, ___BODY_AS(___pv, ___tU64VECTOR)))[0];
-                          ___st = fiber_io_fd_state_get(___r, ___fd, 0);
-                          if (___st) ___ready = fiber_io_st_peek_ready_acq(___st, 1, &___seen);
-                        }
-                        if (!___ready) {
-                          if (___st) __atomic_store_n(&___st->w_coop, 0u, __ATOMIC_RELAXED);
-                          ___RESULT = (___seen >= -1 && ___seen < 100000000) ? ___FIX(-1000000 - (___seen + 1)) : ___FIX(-1);
-                        } else {
-                          const ___U8 *___buf = ___CAST(const ___U8*, ___BODY_AS(___ARG3, ___tU8VECTOR)) + ___INT(___ARG4);
-                          size_t ___len = (size_t)(___INT(___ARG5) - ___INT(___ARG4));
-                          ssize_t ___n = fiber_io_write_raw_nb(___fd, ___buf, ___len);
-                          if (___n >= 0) {
-                            if (___st && (size_t)___n >= FIBER_IO_COOP_MIN_BYTES && ___n < 100000000) {
-                              uint8_t ___co = (uint8_t)(__atomic_load_n(&___st->w_coop, __ATOMIC_RELAXED) + 1u);
-                              if (___co >= FIBER_IO_COOP_BUDGET) {
-                                __atomic_store_n(&___st->w_coop, 0u, __ATOMIC_RELAXED);
-                                ___RESULT = ___FIX(200000000 + (int)___n);
-                              } else {
-                                __atomic_store_n(&___st->w_coop, ___co, __ATOMIC_RELAXED);
-                                ___RESULT = ___FIX((int)___n);
-                              }
-                            } else {
-                              ___RESULT = ___FIX((int)___n);
-                            }
-                          } else if (errno == EAGAIN || errno == EWOULDBLOCK) {
-                            if (___st) {
-                              __atomic_store_n(&___st->w_coop, 0u, __ATOMIC_RELAXED);
-                              if (___seen >= 0) fiber_io_st_clear_ready_at(___st, 1, ___seen);
-                            }
-                            ___RESULT = (___seen >= -1 && ___seen < 100000000) ? ___FIX(-1000000 - (___seen + 1)) : ___FIX(-1);
-                          } else ___RESULT = ___FIX(-2 - errno);
-                        }
-                      }"
-                     ior fd u8 start e closed)
+                    (##c-code "___RESULT = fiber_stream_write_nb_c(___ARG1, ___INT(___ARG2), ___ARG3, ___INT(___ARG4), ___INT(___ARG5), ___ARG6);"
+                              ior fd u8 start e closed)
                     (if (not (fx= (%fxatom-load-acq closed) 0)) -999999 (%io-c-fd-write-nb fd u8 start e)))))
            (cond
              ((fx>= rc 200000000) (fiber-yield) (fx- rc 200000000))
              ((fx>= rc 0) rc)
-             ((fx= rc -999999)
-              (error (string-append who ": stream is closed") stream))
+             ((fx= rc -999999) (error (string-append who ": stream is closed") stream))
              ((fx<= rc -1000000)
               (let ((dl (if deadline deadline (if timeout-secs (%timer-deadline-us timeout-secs) #f))))
                 (if (%io-wait-fd-edge! sched fd #t (fx- (fx- -1000000 rc) 1) dl closed)
@@ -212,10 +345,45 @@
                      (if (%io-wait-fd-edge! sched fd #t seen-gen dl closed)
                          (lp (if ior1 ior1 (%sched-io sched)) dl)
                          timeout-val)))
-                  (else
-                   (error (string-append who ": write failed") (fx- -2 n))))))
-             (else
-              (error (string-append who ": write failed") (fx- -2 rc))))))))))
+                  (else (error (string-append who ": write failed") (fx- -2 n))))))
+             (else (error (string-append who ": write failed") (fx- -2 rc))))))))))
+
+;; Frame-minimal no-timeout stream read-exact loop.
+(define (%io-stream-read-exact-notimeout! sched fd closed u8 start e who)
+  (let lp ((pos start))
+    (if (fx>= pos e)
+        (fx- pos start)
+        (let* ((ior (%sched-io sched))
+               (rc (if (fx< (fx- e pos) 100000000)
+                       (macro-if-c-compiled
+                        (##c-code "___RESULT = fiber_stream_read_exact_nb_c(___ARG1, ___INT(___ARG2), ___ARG3, ___INT(___ARG4), ___INT(___ARG5), ___ARG6);"
+                                  ior fd u8 pos e closed)
+                        (if (not (fx= (%fxatom-load-acq closed) 0)) 0 -1))
+                       (if (not (fx= (%fxatom-load-acq closed) 0)) 0 -1))))
+          (cond
+            ((fx>= rc 200000000) (fiber-yield) (fx- (fx+ pos (fx- rc 200000000)) start))
+            ((and (fx>= rc 0) (fx< rc 100000000)) (fx- (fx+ pos rc) start))
+            ((fx>= rc 100000000) (lp (fx+ pos (fx- rc 100000000))))
+            ((fx<= rc -1000000)
+             (if (%io-wait-fd-edge-fast! (fxarithmetic-shift-left fd 1) (fx- (fx- -1000000 rc) 1) closed)
+                 (lp pos)
+                 (fx- pos start)))
+            ((fx= rc -1)
+             (let* ((ctx (%current-wctx))
+                    (ior1 (if ior ior (%sched-io sched)))
+                    (pvec (if ior1 (%ior-ptr-vec ior1) #f))
+                    (n (%io-c-fd-read-exact-gen-nb pvec fd u8 pos e ctx)))
+               (cond
+                 ((fx> n 0) (lp (fx+ pos n)))
+                 ((fx= n 0) (fx- pos start))
+                 ((fx= n -1)
+                  (let ((seen-gen (%wctx-picked-n ctx)))
+                    (%wctx-picked-n-set! ctx #f)
+                    (if (%io-wait-fd-edge-fast! (fxarithmetic-shift-left fd 1) seen-gen closed) (lp pos) (fx- pos start))))
+                 (else
+                  (if (not (fx= (%fxatom-load-acq closed) 0)) (fx- pos start) (error (string-append who ": read failed") (fx- -2 n)))))))
+            (else
+             (if (not (fx= (%fxatom-load-acq closed) 0)) (fx- pos start) (error (string-append who ": read failed") (fx- -2 rc)))))))))
 
 (define (%io-stream-read-exact! sched fd closed u8 start end timeout-secs timeout-val who)
   (if (not (u8vector? u8))
@@ -228,84 +396,22 @@
         (error (string-append who ": expected non-negative real timeout or #f") timeout-secs))
     (cond
       ((fx= start e) 0)
+      ((not timeout-secs)
+       (%io-stream-read-exact-notimeout! sched fd closed u8 start e who))
       (else
        (let lp ((pos start) (ior (%sched-io sched)) (deadline #f))
          (if (fx>= pos e)
              (fx- pos start)
              (let ((rc (if (fx< (fx- e pos) 100000000)
                            (macro-if-c-compiled
-                            (##c-code
-                             "if (___INT(___atomic_word_load(___CAST(___VOLATILE ___WORD*, ___BODY_AS(___ARG6, ___tVECTOR)), 1)) != 0) {
-                                ___RESULT = ___FIX(0);
-                              } else {
-                                int ___fd = ___INT(___ARG2);
-                                fiber_io_fd_state_t *___st = NULL;
-                                if (___ARG1 != ___FAL) {
-                                  ___SCMOBJ ___pv = ___BODY_AS(___ARG1, ___tSTRUCTURE)[1];
-                                  fiber_io_reactor_t *___r = (fiber_io_reactor_t *)(uintptr_t)(___CAST(___U64*, ___BODY_AS(___pv, ___tU64VECTOR)))[0];
-                                  ___st = fiber_io_fd_state_get(___r, ___fd, 0);
-                                }
-                                ___U8 *___base = ___CAST(___U8*, ___BODY_AS(___ARG3, ___tU8VECTOR));
-                                int ___st0 = ___INT(___ARG4), ___pos = ___st0, ___end = ___INT(___ARG5), ___seen = -1;
-                                ___WORD ___rc = 0;
-                                while (___pos < ___end) {
-                                  ___seen = -1;
-                                  if (___st && !fiber_io_st_peek_ready_acq(___st, 0, &___seen)) {
-                                    __atomic_store_n(&___st->r_coop, 0u, __ATOMIC_RELAXED);
-                                    ___rc = (___pos == ___st0 && ___seen >= -1 && ___seen < 100000000)
-                                            ? (-1000000 - (___seen + 1)) : -1;
-                                    break;
-                                  }
-                                  ssize_t ___n;
-                                  do { ___n = read(___fd, ___base + ___pos, (size_t)(___end - ___pos)); } while (___n < 0 && errno == EINTR);
-                                  if (___n > 0) {
-                                    if (___st && ___seen >= 0) fiber_io_st_consume_read(___st, ___seen, ___n, (size_t)(___end - ___pos));
-                                    ___pos += (int)___n;
-                                  } else if (___n == 0) {
-                                    ___rc = ___pos - ___st0;
-                                    break;
-                                  } else if (errno == EAGAIN || errno == EWOULDBLOCK) {
-                                    if (___st) {
-                                      __atomic_store_n(&___st->r_coop, 0u, __ATOMIC_RELAXED);
-                                      if (___seen >= 0) fiber_io_st_clear_ready_at(___st, 0, ___seen);
-                                    }
-                                    ___rc = (___pos == ___st0 && ___seen >= -1 && ___seen < 100000000)
-                                            ? (-1000000 - (___seen + 1)) : -1;
-                                    break;
-                                  } else {
-                                    ___rc = -2 - errno;
-                                    break;
-                                  }
-                                }
-                                if (___pos >= ___end) {
-                                  int ___got = ___end - ___st0;
-                                  if (___st && (size_t)___got >= FIBER_IO_COOP_MIN_BYTES && ___got < 100000000) {
-                                    uint8_t ___co = (uint8_t)(__atomic_load_n(&___st->r_coop, __ATOMIC_RELAXED) + 1u);
-                                    if (___co >= FIBER_IO_COOP_BUDGET) {
-                                      __atomic_store_n(&___st->r_coop, 0u, __ATOMIC_RELAXED);
-                                      ___RESULT = ___FIX(200000000 + ___got);
-                                    } else {
-                                      __atomic_store_n(&___st->r_coop, ___co, __ATOMIC_RELAXED);
-                                      ___RESULT = ___FIX(___got);
-                                    }
-                                  } else {
-                                    ___RESULT = ___FIX(___got);
-                                  }
-                                }
-                                else if (___rc == -1 && ___pos > ___st0) ___RESULT = ___FIX(100000000 + (___pos - ___st0));
-                                else ___RESULT = ___FIX(___rc);
-                              }"
-                             ior fd u8 pos e closed)
+                            (##c-code "___RESULT = fiber_stream_read_exact_nb_c(___ARG1, ___INT(___ARG2), ___ARG3, ___INT(___ARG4), ___INT(___ARG5), ___ARG6);"
+                                      ior fd u8 pos e closed)
                             (if (not (fx= (%fxatom-load-acq closed) 0)) 0 -1))
                            (if (not (fx= (%fxatom-load-acq closed) 0)) 0 -1))))
                (cond
-                 ((fx>= rc 200000000)
-                  (fiber-yield)
-                  (fx- (fx+ pos (fx- rc 200000000)) start))
-                 ((and (fx>= rc 0) (fx< rc 100000000))
-                  (fx- (fx+ pos rc) start))
-                 ((fx>= rc 100000000)
-                  (lp (fx+ pos (fx- rc 100000000)) ior deadline))
+                 ((fx>= rc 200000000) (fiber-yield) (fx- (fx+ pos (fx- rc 200000000)) start))
+                 ((and (fx>= rc 0) (fx< rc 100000000)) (fx- (fx+ pos rc) start))
+                 ((fx>= rc 100000000) (lp (fx+ pos (fx- rc 100000000)) ior deadline))
                  ((fx<= rc -1000000)
                   (let ((dl (if deadline deadline (if timeout-secs (%timer-deadline-us timeout-secs) #f))))
                     (if (%io-wait-fd-edge! sched fd #f (fx- (fx- -1000000 rc) 1) dl closed)
@@ -327,13 +433,48 @@
                              (lp pos (if ior1 ior1 (%sched-io sched)) dl)
                              (if (not (fx= (%fxatom-load-acq closed) 0)) (fx- pos start) timeout-val))))
                       (else
-                       (if (not (fx= (%fxatom-load-acq closed) 0))
-                           (fx- pos start)
-                           (error (string-append who ": read failed") (fx- -2 n)))))))
+                       (if (not (fx= (%fxatom-load-acq closed) 0)) (fx- pos start) (error (string-append who ": read failed") (fx- -2 n)))))))
                  (else
-                  (if (not (fx= (%fxatom-load-acq closed) 0))
-                      (fx- pos start)
-                      (error (string-append who ": read failed") (fx- -2 rc))))))))))))
+                  (if (not (fx= (%fxatom-load-acq closed) 0)) (fx- pos start) (error (string-append who ": read failed") (fx- -2 rc))))))))))))
+
+;; Frame-minimal no-timeout stream write-all loop.
+(define (%io-stream-write-all-notimeout! sched fd closed u8 start e who stream)
+  (let lp ((pos start))
+    (if (fx>= pos e)
+        (fx- e start)
+        (let* ((ior (%sched-io sched))
+               (rc (if (fx< (fx- e pos) 100000000)
+                       (macro-if-c-compiled
+                        (##c-code "___RESULT = fiber_stream_write_all_nb_c(___ARG1, ___INT(___ARG2), ___ARG3, ___INT(___ARG4), ___INT(___ARG5), ___ARG6);"
+                                  ior fd u8 pos e closed)
+                        (if (not (fx= (%fxatom-load-acq closed) 0)) -999999 -1))
+                       (if (not (fx= (%fxatom-load-acq closed) 0)) -999999 -1))))
+          (cond
+            ((fx>= rc 200000000) (fiber-yield) (fx- e start))
+            ((and (fx> rc 0) (fx< rc 100000000)) (fx- e start))
+            ((fx>= rc 100000000) (lp (fx+ pos (fx- rc 100000000))))
+            ((fx= rc -999999) (error (string-append who ": stream is closed") stream))
+            ((fx= rc 0) (error (string-append who ": short zero write") stream))
+            ((fx<= rc -1000000)
+             (if (%io-wait-fd-edge-fast! (fxior (fxarithmetic-shift-left fd 1) 1) (fx- (fx- -1000000 rc) 1) closed)
+                 (lp pos)
+                 (error (string-append who ": stream is closed") stream)))
+            ((fx= rc -1)
+             (let* ((ctx (%current-wctx))
+                    (ior1 (if ior ior (%sched-io sched)))
+                    (pvec (if ior1 (%ior-ptr-vec ior1) #f))
+                    (n (%io-c-fd-write-all-gen-nb pvec fd u8 pos e ctx)))
+               (cond
+                 ((fx> n 0) (lp (fx+ pos n)))
+                 ((fx= n -1)
+                  (let ((seen-gen (%wctx-picked-n ctx)))
+                    (%wctx-picked-n-set! ctx #f)
+                    (if (%io-wait-fd-edge-fast! (fxior (fxarithmetic-shift-left fd 1) 1) seen-gen closed)
+                        (lp pos)
+                        (error (string-append who ": stream is closed") stream))))
+                 ((fx= n 0) (error (string-append who ": short zero write") stream))
+                 (else (error (string-append who ": write failed") (fx- -2 n))))))
+            (else (error (string-append who ": write failed") (fx- -2 rc))))))))
 
 (define (%io-stream-write-all! sched fd closed u8 start end timeout-secs timeout-val who stream)
   (if (not (u8vector? u8))
@@ -346,86 +487,24 @@
         (error (string-append who ": expected non-negative real timeout or #f") timeout-secs))
     (cond
       ((fx= start e) 0)
+      ((not timeout-secs)
+       (%io-stream-write-all-notimeout! sched fd closed u8 start e who stream))
       (else
        (let lp ((pos start) (ior (%sched-io sched)) (deadline #f))
          (if (fx>= pos e)
              (fx- e start)
              (let ((rc (if (fx< (fx- e pos) 100000000)
                            (macro-if-c-compiled
-                            (##c-code
-                             "if (___INT(___atomic_word_load(___CAST(___VOLATILE ___WORD*, ___BODY_AS(___ARG6, ___tVECTOR)), 1)) != 0) {
-                                ___RESULT = ___FIX(-999999);
-                              } else {
-                                int ___fd = ___INT(___ARG2);
-                                fiber_io_fd_state_t *___st = NULL;
-                                if (___ARG1 != ___FAL) {
-                                  ___SCMOBJ ___pv = ___BODY_AS(___ARG1, ___tSTRUCTURE)[1];
-                                  fiber_io_reactor_t *___r = (fiber_io_reactor_t *)(uintptr_t)(___CAST(___U64*, ___BODY_AS(___pv, ___tU64VECTOR)))[0];
-                                  ___st = fiber_io_fd_state_get(___r, ___fd, 0);
-                                }
-                                const ___U8 *___base = ___CAST(const ___U8*, ___BODY_AS(___ARG3, ___tU8VECTOR));
-                                int ___st0 = ___INT(___ARG4), ___pos = ___st0, ___end = ___INT(___ARG5), ___seen = -1;
-                                ___WORD ___rc = 0;
-                                while (___pos < ___end) {
-                                  ___seen = -1;
-                                  if (___st && !fiber_io_st_peek_ready_acq(___st, 1, &___seen)) {
-                                    __atomic_store_n(&___st->w_coop, 0u, __ATOMIC_RELAXED);
-                                    ___rc = (___pos == ___st0 && ___seen >= -1 && ___seen < 100000000)
-                                            ? (-1000000 - (___seen + 1)) : -1;
-                                    break;
-                                  }
-                                  ssize_t ___n = fiber_io_write_raw_nb(___fd, ___base + ___pos, (size_t)(___end - ___pos));
-                                  if (___n > 0) {
-                                    ___pos += (int)___n;
-                                  } else if (___n == 0) {
-                                    ___rc = 0;
-                                    break;
-                                  } else if (errno == EAGAIN || errno == EWOULDBLOCK) {
-                                    if (___st) {
-                                      __atomic_store_n(&___st->w_coop, 0u, __ATOMIC_RELAXED);
-                                      if (___seen >= 0) fiber_io_st_clear_ready_at(___st, 1, ___seen);
-                                    }
-                                    ___rc = (___pos == ___st0 && ___seen >= -1 && ___seen < 100000000)
-                                            ? (-1000000 - (___seen + 1)) : -1;
-                                    break;
-                                  } else {
-                                    ___rc = -2 - errno;
-                                    break;
-                                  }
-                                }
-                                if (___pos >= ___end) {
-                                  int ___wrote = ___end - ___st0;
-                                  if (___st && (size_t)___wrote >= FIBER_IO_COOP_MIN_BYTES && ___wrote < 100000000) {
-                                    uint8_t ___co = (uint8_t)(__atomic_load_n(&___st->w_coop, __ATOMIC_RELAXED) + 1u);
-                                    if (___co >= FIBER_IO_COOP_BUDGET) {
-                                      __atomic_store_n(&___st->w_coop, 0u, __ATOMIC_RELAXED);
-                                      ___RESULT = ___FIX(200000000 + ___wrote);
-                                    } else {
-                                      __atomic_store_n(&___st->w_coop, ___co, __ATOMIC_RELAXED);
-                                      ___RESULT = ___FIX(___wrote);
-                                    }
-                                  } else {
-                                    ___RESULT = ___FIX(___wrote);
-                                  }
-                                }
-                                else if (___rc == -1 && ___pos > ___st0) ___RESULT = ___FIX(100000000 + (___pos - ___st0));
-                                else ___RESULT = ___FIX(___rc);
-                              }"
-                             ior fd u8 pos e closed)
+                            (##c-code "___RESULT = fiber_stream_write_all_nb_c(___ARG1, ___INT(___ARG2), ___ARG3, ___INT(___ARG4), ___INT(___ARG5), ___ARG6);"
+                                      ior fd u8 pos e closed)
                             (if (not (fx= (%fxatom-load-acq closed) 0)) -999999 -1))
                            (if (not (fx= (%fxatom-load-acq closed) 0)) -999999 -1))))
                (cond
-                 ((fx>= rc 200000000)
-                  (fiber-yield)
-                  (fx- e start))
-                 ((and (fx> rc 0) (fx< rc 100000000))
-                  (fx- e start))
-                 ((fx>= rc 100000000)
-                  (lp (fx+ pos (fx- rc 100000000)) ior deadline))
-                 ((fx= rc -999999)
-                  (error (string-append who ": stream is closed") stream))
-                 ((fx= rc 0)
-                  (error (string-append who ": short zero write") stream))
+                 ((fx>= rc 200000000) (fiber-yield) (fx- e start))
+                 ((and (fx> rc 0) (fx< rc 100000000)) (fx- e start))
+                 ((fx>= rc 100000000) (lp (fx+ pos (fx- rc 100000000)) ior deadline))
+                 ((fx= rc -999999) (error (string-append who ": stream is closed") stream))
+                 ((fx= rc 0) (error (string-append who ": short zero write") stream))
                  ((fx<= rc -1000000)
                   (let ((dl (if deadline deadline (if timeout-secs (%timer-deadline-us timeout-secs) #f))))
                     (if (%io-wait-fd-edge! sched fd #t (fx- (fx- -1000000 rc) 1) dl closed)
@@ -445,12 +524,9 @@
                          (if (%io-wait-fd-edge! sched fd #t seen-gen dl closed)
                              (lp pos (if ior1 ior1 (%sched-io sched)) dl)
                              timeout-val)))
-                      ((fx= n 0)
-                       (error (string-append who ": short zero write") stream))
-                      (else
-                       (error (string-append who ": write failed") (fx- -2 n))))))
-                 (else
-                  (error (string-append who ": write failed") (fx- -2 rc)))))))))))
+                      ((fx= n 0) (error (string-append who ": short zero write") stream))
+                      (else (error (string-append who ": write failed") (fx- -2 n))))))
+                 (else (error (string-append who ": write failed") (fx- -2 rc)))))))))))
 
 ;; Helper normalizing a list or vector of u8vectors for POSIX readv/writev.
 (define (%io-normalize-u8vecs who bufs)

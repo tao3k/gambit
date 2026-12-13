@@ -390,11 +390,87 @@
     ior entry k s0 s1 s2 s3)
    15))
 
+;; Frame-minimal 3/4-live-variable zero-start no-timeout TCP leaf loops:
+;; keep only `stream` (which carries sched/fd/closed), `u8`, `e` (and `pos`)
+;; across a single inlined `%io-wait-fd-edge-fast!` capture site.
+(define (%ftcp-read-0-notimeout! stream u8 e)
+  (let lp ()
+    (let ((rc (macro-if-c-compiled
+               (##c-code "___RESULT = fiber_stream_read_nb_c(___ARG1, ___INT(___ARG2), ___ARG3, 0, ___INT(___ARG4), ___ARG5);"
+                         (%sched-io (%ftcps-sched stream)) (%ftcps-fd stream) u8 e (%ftcps-closed stream))
+               -1)))
+      (cond
+        ((fx>= rc 200000000) (fiber-yield) (fx- rc 200000000))
+        ((fx>= rc 0) rc)
+        ((fx<= rc -1000000)
+         (if (%io-wait-fd-edge-fast! (fxarithmetic-shift-left (%ftcps-fd stream) 1) (fx- (fx- -1000000 rc) 1) (%ftcps-closed stream))
+             (lp)
+             0))
+        ((fx= rc -1)
+         (%io-stream-read-notimeout! (%ftcps-sched stream) (%ftcps-fd stream) (%ftcps-closed stream) u8 0 e "fiber-tcp-read!"))
+        (else
+         (if (not (fx= (%fxatom-load-acq (%ftcps-closed stream)) 0)) 0 (error "fiber-tcp-read!: read failed" (fx- -2 rc))))))))
+
+(define (%ftcp-read-exact-0-notimeout! stream u8 e)
+  (let lp ((pos 0))
+    (if (fx>= pos e)
+        pos
+        (let ((rc (if (fx< (fx- e pos) 100000000)
+                      (macro-if-c-compiled
+                       (##c-code "___RESULT = fiber_stream_read_exact_nb_c(___ARG1, ___INT(___ARG2), ___ARG3, ___INT(___ARG4), ___INT(___ARG5), ___ARG6);"
+                                 (%sched-io (%ftcps-sched stream)) (%ftcps-fd stream) u8 pos e (%ftcps-closed stream))
+                       -1)
+                      -1)))
+          (cond
+            ((fx>= rc 200000000) (fiber-yield) (fx+ pos (fx- rc 200000000)))
+            ((and (fx>= rc 0) (fx< rc 100000000)) (fx+ pos rc))
+            ((fx>= rc 100000000) (lp (fx+ pos (fx- rc 100000000))))
+            ((fx<= rc -1000000)
+             (if (%io-wait-fd-edge-fast! (fxarithmetic-shift-left (%ftcps-fd stream) 1) (fx- (fx- -1000000 rc) 1) (%ftcps-closed stream))
+                 (lp pos)
+                 pos))
+            ((fx= rc -1)
+             (fx+ pos (%io-stream-read-exact-notimeout! (%ftcps-sched stream) (%ftcps-fd stream) (%ftcps-closed stream) u8 pos e "fiber-tcp-read-exact!")))
+            (else
+             (if (not (fx= (%fxatom-load-acq (%ftcps-closed stream)) 0)) pos (error "fiber-tcp-read-exact!: read failed" (fx- -2 rc)))))))))
+
+(define (%ftcp-write-all-0-notimeout! stream u8 e)
+  (let lp ((pos 0))
+    (if (fx>= pos e)
+        e
+        (let ((rc (if (fx< (fx- e pos) 100000000)
+                      (macro-if-c-compiled
+                       (##c-code "___RESULT = fiber_stream_write_all_nb_c(___ARG1, ___INT(___ARG2), ___ARG3, ___INT(___ARG4), ___INT(___ARG5), ___ARG6);"
+                                 (%sched-io (%ftcps-sched stream)) (%ftcps-fd stream) u8 pos e (%ftcps-closed stream))
+                       -1)
+                      -1)))
+          (cond
+            ((fx>= rc 200000000) (fiber-yield) e)
+            ((and (fx> rc 0) (fx< rc 100000000)) e)
+            ((fx>= rc 100000000) (lp (fx+ pos (fx- rc 100000000))))
+            ((fx= rc -999999) (error "fiber-tcp-write-all!: stream is closed" stream))
+            ((fx= rc 0) (error "fiber-tcp-write-all!: short zero write" stream))
+            ((fx<= rc -1000000)
+             (if (%io-wait-fd-edge-fast! (fxior (fxarithmetic-shift-left (%ftcps-fd stream) 1) 1) (fx- (fx- -1000000 rc) 1) (%ftcps-closed stream))
+                 (lp pos)
+                 (error "fiber-tcp-write-all!: stream is closed" stream)))
+            ((fx= rc -1)
+             (%io-stream-write-all-notimeout! (%ftcps-sched stream) (%ftcps-fd stream) (%ftcps-closed stream) u8 pos e "fiber-tcp-write-all!" stream)
+             e)
+            (else (error "fiber-tcp-write-all!: write failed" (fx- -2 rc))))))))
+
 (define (fiber-tcp-read! stream u8 #!optional (start 0) (end #f) (timeout-secs #f) (timeout-val #f))
   (if (not (fiber-tcp-stream? stream))
       (error "fiber-tcp-read!: expected fiber-tcp-stream" stream))
-  (%io-stream-read! (%ftcps-sched stream) (%ftcps-fd stream) (%ftcps-closed stream)
-                    u8 start end timeout-secs timeout-val "fiber-tcp-read!"))
+  (if (and (not timeout-secs) (fx= start 0) (u8vector? u8))
+      (let* ((ulen (u8vector-length u8))
+             (e (if end end ulen)))
+        (if (and (fixnum? e) (fx> e 0) (fx<= e ulen))
+            (%ftcp-read-0-notimeout! stream u8 e)
+            (%io-stream-read! (%ftcps-sched stream) (%ftcps-fd stream) (%ftcps-closed stream)
+                              u8 start end timeout-secs timeout-val "fiber-tcp-read!")))
+      (%io-stream-read! (%ftcps-sched stream) (%ftcps-fd stream) (%ftcps-closed stream)
+                        u8 start end timeout-secs timeout-val "fiber-tcp-read!")))
 
 (define (fiber-tcp-write! stream u8 #!optional (start 0) (end #f) (timeout-secs #f) (timeout-val #f))
   (if (not (fiber-tcp-stream? stream))
@@ -405,14 +481,28 @@
 (define (fiber-tcp-read-exact! stream u8 #!optional (start 0) (end #f) (timeout-secs #f) (timeout-val #f))
   (if (not (fiber-tcp-stream? stream))
       (error "fiber-tcp-read-exact!: expected fiber-tcp-stream" stream))
-  (%io-stream-read-exact! (%ftcps-sched stream) (%ftcps-fd stream) (%ftcps-closed stream)
-                          u8 start end timeout-secs timeout-val "fiber-tcp-read-exact!"))
+  (if (and (not timeout-secs) (fx= start 0) (u8vector? u8))
+      (let* ((ulen (u8vector-length u8))
+             (e (if end end ulen)))
+        (if (and (fixnum? e) (fx> e 0) (fx<= e ulen))
+            (%ftcp-read-exact-0-notimeout! stream u8 e)
+            (%io-stream-read-exact! (%ftcps-sched stream) (%ftcps-fd stream) (%ftcps-closed stream)
+                                    u8 start end timeout-secs timeout-val "fiber-tcp-read-exact!")))
+      (%io-stream-read-exact! (%ftcps-sched stream) (%ftcps-fd stream) (%ftcps-closed stream)
+                              u8 start end timeout-secs timeout-val "fiber-tcp-read-exact!")))
 
 (define (fiber-tcp-write-all! stream u8 #!optional (start 0) (end #f) (timeout-secs #f) (timeout-val #f))
   (if (not (fiber-tcp-stream? stream))
       (error "fiber-tcp-write-all!: expected fiber-tcp-stream" stream))
-  (%io-stream-write-all! (%ftcps-sched stream) (%ftcps-fd stream) (%ftcps-closed stream)
-                         u8 start end timeout-secs timeout-val "fiber-tcp-write-all!" stream))
+  (if (and (not timeout-secs) (fx= start 0) (u8vector? u8))
+      (let* ((ulen (u8vector-length u8))
+             (e (if end end ulen)))
+        (if (and (fixnum? e) (fx> e 0) (fx<= e ulen))
+            (%ftcp-write-all-0-notimeout! stream u8 e)
+            (%io-stream-write-all! (%ftcps-sched stream) (%ftcps-fd stream) (%ftcps-closed stream)
+                                   u8 start end timeout-secs timeout-val "fiber-tcp-write-all!" stream)))
+      (%io-stream-write-all! (%ftcps-sched stream) (%ftcps-fd stream) (%ftcps-closed stream)
+                             u8 start end timeout-secs timeout-val "fiber-tcp-write-all!" stream)))
 
 (define (fiber-tcp-readv! stream bufs #!optional (timeout-secs #f) (timeout-val #f))
   (if (not (fiber-tcp-stream? stream))

@@ -152,21 +152,64 @@
                      (else
                       (error "fiber-fd-write!: I/O error" (fx- -2 n)))))))))))))
 
-(define (fiber-fd-read-exact! fd u8 #!optional (start 0) (end #f) (timeout-secs #f) (timeout-val #f))
-  (if (or (not (fixnum? fd)) (fx< fd 0))
-      (error "fiber-fd-read-exact!: expected non-negative fixnum fd" fd))
-  (if (not (u8vector? u8))
-      (error "fiber-fd-read-exact!: expected u8vector" u8))
-  (let* ((ulen (u8vector-length u8))
-         (e (if end end ulen)))
-    (if (or (not (fixnum? start)) (not (fixnum? e)) (fx< start 0) (fx> e ulen) (fx> start e))
-        (error "fiber-fd-read-exact!: invalid slice bounds" start e))
-    (if (and timeout-secs (or (not (real? timeout-secs)) (< timeout-secs 0)))
-        (error "fiber-fd-read-exact!: expected non-negative real timeout or #f" timeout-secs))
-    (if (fx= start e)
-        0
-        (let ((sched (%wctx-sched (%current-wctx))))
-          (let lp ((pos start) (ior (%sched-io sched)) (deadline #f))
+;; Frame-minimal 4-live-variable zero-start no-timeout raw-FD read-exact loop.
+(define (%ffd-read-exact-0-notimeout! fd u8 e)
+  (let lp ((pos 0))
+    (if (fx>= pos e)
+        pos
+        (let* ((ctx (%carrier-wctx))
+               (ior (if (%worker-ctx? ctx) (%sched-io (%wctx-sched ctx)) #f))
+               (rc (if (fx< (fx- e pos) 100000000)
+                       (macro-if-c-compiled
+                        (##c-code
+                         "int ___fd = ___INT(___ARG2);
+                          fiber_io_fd_state_t *___st = NULL;
+                          if (___ARG1 != ___FAL) {
+                            ___SCMOBJ ___pv = ___BODY_AS(___ARG1, ___tSTRUCTURE)[1];
+                            fiber_io_reactor_t *___r = (fiber_io_reactor_t *)(uintptr_t)(___CAST(___U64*, ___BODY_AS(___pv, ___tU64VECTOR)))[0];
+                            ___st = fiber_io_fd_state_get(___r, ___fd, 0);
+                          }
+                          ___U8 *___base = ___CAST(___U8*, ___BODY_AS(___ARG3, ___tU8VECTOR));
+                          int ___st0 = ___INT(___ARG4), ___pos = ___st0, ___end = ___INT(___ARG5), ___seen = -1;
+                          ___WORD ___rc = 0;
+                          while (___pos < ___end) {
+                            ___seen = -1;
+                            if (___st && !fiber_io_st_peek_ready_acq(___st, 0, &___seen)) {
+                              ___rc = (___pos == ___st0 && ___seen >= -1 && ___seen < 100000000) ? (-1000000 - (___seen + 1)) : -1;
+                              break;
+                            }
+                            ssize_t ___n;
+                            do { ___n = read(___fd, ___base + ___pos, (size_t)(___end - ___pos)); } while (___n < 0 && errno == EINTR);
+                            if (___n > 0) {
+                              if (___st && ___seen >= 0) fiber_io_st_consume_read(___st, ___seen, ___n, (size_t)(___end - ___pos));
+                              ___pos += (int)___n;
+                            } else if (___n == 0) { ___rc = ___pos - ___st0; break; }
+                            else if (errno == EAGAIN || errno == EWOULDBLOCK) {
+                              if (___st && ___seen >= 0) fiber_io_st_clear_ready_at(___st, 0, ___seen);
+                              ___rc = (___pos == ___st0 && ___seen >= -1 && ___seen < 100000000) ? (-1000000 - (___seen + 1)) : -1;
+                              break;
+                            } else { ___rc = -2 - errno; break; }
+                          }
+                          if (___pos >= ___end) ___RESULT = ___FIX(___end - ___st0);
+                          else if (___rc == -1 && ___pos > ___st0) ___RESULT = ___FIX(100000000 + (___pos - ___st0));
+                          else ___RESULT = ___FIX(___rc);"
+                         ior fd u8 pos e)
+                        -1)
+                       -1)))
+          (cond
+            ((and (fx>= rc 0) (fx< rc 100000000)) (fx+ pos rc))
+            ((fx>= rc 100000000) (lp (fx+ pos (fx- rc 100000000))))
+            ((fx<= rc -1000000)
+             (if (%io-wait-fd-edge-fast! (fxarithmetic-shift-left fd 1) (fx- (fx- -1000000 rc) 1) #f)
+                 (lp pos)
+                 pos))
+            ((fx= rc -1)
+             (fx+ pos (%ffd-read-exact-slow! fd u8 pos e #f #f)))
+            (else (error "fiber-fd-read-exact!: I/O error" (fx- -2 rc))))))))
+
+(define (%ffd-read-exact-slow! fd u8 start e timeout-secs timeout-val)
+  (let ((sched (%wctx-sched (%current-wctx))))
+    (let lp ((pos start) (ior (%sched-io sched)) (deadline #f))
             (if (fx>= pos e)
                 (fx- pos start)
                 (let ((rc (if (fx< (fx- e pos) 100000000)
@@ -241,7 +284,25 @@
                          (else
                           (error "fiber-fd-read-exact!: I/O error" (fx- -2 n))))))
                     (else
-                     (error "fiber-fd-read-exact!: I/O error" (fx- -2 rc)))))))))))
+                     (error "fiber-fd-read-exact!: I/O error" (fx- -2 rc)))))))))
+
+(define (fiber-fd-read-exact! fd u8 #!optional (start 0) (end #f) (timeout-secs #f) (timeout-val #f))
+  (if (or (not (fixnum? fd)) (fx< fd 0))
+      (error "fiber-fd-read-exact!: expected non-negative fixnum fd" fd))
+  (if (not (u8vector? u8))
+      (error "fiber-fd-read-exact!: expected u8vector" u8))
+  (let* ((ulen (u8vector-length u8))
+         (e (if end end ulen)))
+    (if (or (not (fixnum? start)) (not (fixnum? e)) (fx< start 0) (fx> e ulen) (fx> start e))
+        (error "fiber-fd-read-exact!: invalid slice bounds" start e))
+    (if (and timeout-secs (or (not (real? timeout-secs)) (< timeout-secs 0)))
+        (error "fiber-fd-read-exact!: expected non-negative real timeout or #f" timeout-secs))
+    (cond
+      ((fx= start e) 0)
+      ((and (not timeout-secs) (fx= start 0) (%worker-ctx? (%carrier-wctx)) (macro-if-c-compiled #t #f))
+       (%ffd-read-exact-0-notimeout! fd u8 e))
+      (else
+       (%ffd-read-exact-slow! fd u8 start e timeout-secs timeout-val)))))
 
 (define (fiber-fd-write-all! fd u8 #!optional (start 0) (end #f) (timeout-secs #f) (timeout-val #f))
   (if (or (not (fixnum? fd)) (fx< fd 0))

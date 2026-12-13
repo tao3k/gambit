@@ -411,6 +411,59 @@
            (if ok s (%io-c-u8-slice->string buf pos se)))
          (%io-c-u8-slice->string buf pos se)))))
 
+(define (%fbr-eof-tail! br)
+  (let ((cur-end (%fbr-end br)))
+    (if (fx= cur-end 0)
+        #!eof
+        (let ((out (%io-c-u8-slice->string (%fbr-buf br) 0 cur-end)))
+          (%fbr-pos-set! br 0)
+          (%fbr-end-set! br 0)
+          out))))
+
+(define (%fbr-read-line-c br ior max-bytes)
+  (macro-if-c-compiled
+   (##c-code
+    "___WORD *___br = ___BODY_AS(___ARG1, ___tSTRUCTURE);
+     fiber_io_reactor_t *___r = NULL;
+     if (___ARG2 != ___FAL) {
+       ___SCMOBJ ___pv = ___BODY_AS(___ARG2, ___tSTRUCTURE)[1];
+       ___r = (fiber_io_reactor_t *)(uintptr_t)(___CAST(___U64*, ___BODY_AS(___pv, ___tU64VECTOR)))[0];
+     }
+     int ___pos = (int)___INT(___br[3]), ___end = (int)___INT(___br[4]), ___seen = -1;
+     ___SCMOBJ ___hc = ___br[9];
+     ___WORD ___rc = fiber_fbr_read_line_fast(
+       ___r, (int)___INT(___br[6]),
+       ___CAST(uint8_t*, ___BODY_AS(___br[2], ___tU8VECTOR)),
+       &___pos, &___end, (int)___INT(___br[5]),
+       (___ARG3 != ___FAL) ? (int)___INT(___ARG3) : 0, &___seen,
+       ___CAST(___VOLATILE ___WORD*, ___BODY_AS(___br[8], ___tVECTOR)),
+       (___hc != ___FAL) ? ___CAST(___VOLATILE ___WORD*, ___BODY_AS(___hc, ___tVECTOR)) : NULL);
+     ___br[3] = ___FIX(___pos); ___br[4] = ___FIX(___end);
+     ___RESULT = (___rc == -1 && ___seen >= -1 && ___seen < 100000000) ? ___FIX(-1000000 - (___seen + 1)) : ___FIX(___rc);"
+    br ior max-bytes)
+   -3))
+
+;; 1-live-variable no-timeout/unbounded line-reader loop: only `br` is live
+;; across %io-wait-fd-edge-fast!, shrinking continuation capture frames from
+;; 19 words (OFD) to ~3 words (IFD).
+(define (%fbr-read-line-notimeout! br)
+  (let lp ()
+    (let ((rc (%fbr-read-line-c br (%sched-io (%fbr-sched br)) #f)))
+      (cond
+        ((fx>= rc 0)
+         (%fbr-line-slice->string (%fbr-buf br) (fxarithmetic-shift-right rc 24) (fxand rc #xffffff)))
+        ((or (fx<= rc -1000000) (fx= rc -1))
+         (if (%io-wait-fd-edge-fast!
+              (fxarithmetic-shift-left (%fbr-fd br) 1)
+              (if (fx<= rc -1000000) (fx- (fx- -1000000 rc) 1) -1)
+              (or (%fbr-hc br) (%fbr-fdc br)))
+             (lp)
+             (%fbr-eof-tail! br)))
+        ((fx= rc -2) (%fbr-eof-tail! br))
+        ((fx= rc -5) (lp))
+        ((fx= rc -3) (%fbr-read-delim! br 10 #t #f #f #f))
+        (else (error "fiber-buf-read!: read failed" (fx- -10 rc)))))))
+
 (define (fiber-buf-read-line! br #!optional (max-bytes #f) (timeout-secs #f) (timeout-val #f))
   (if (not (fiber-buf-reader? br))
       (error "fiber-buf-read-line!: expected fiber-buf-reader" br))
@@ -422,26 +475,18 @@
                   (macro-if-c-compiled
                    (##c-code
                     "___WORD *___br = ___BODY_AS(___ARG1, ___tSTRUCTURE);
-                     int ___pos = (int)___INT(___br[3]);
-                     int ___end = (int)___INT(___br[4]);
+                     int ___pos = (int)___INT(___br[3]), ___end = (int)___INT(___br[4]);
                      const uint8_t *___b = ___CAST(const uint8_t*, ___BODY_AS(___br[2], ___tU8VECTOR));
                      const uint8_t *___nl = (const uint8_t *)memchr(___b + ___pos, 10, (size_t)(___end - ___pos));
-                     if (!___nl) {
-                       ___RESULT = ___FIX(-1);
-                     } else {
-                       int ___hit = (int)(___nl - ___b);
-                       int ___olen = ___hit + 1 - ___pos;
-                       if (___ARG2 != ___FAL && ___olen > (int)___INT(___ARG2)) {
-                         ___RESULT = ___FIX(-4);
-                       } else {
+                     if (!___nl) { ___RESULT = ___FIX(-1); }
+                     else {
+                       int ___hit = (int)(___nl - ___b), ___olen = ___hit + 1 - ___pos;
+                       if (___ARG2 != ___FAL && ___olen > (int)___INT(___ARG2)) { ___RESULT = ___FIX(-4); }
+                       else {
                          int ___se = (___hit > ___pos && ___b[___hit - 1] == 13) ? (___hit - 1) : ___hit;
                          int ___npos = ___hit + 1;
-                         if (___npos == ___end) {
-                           ___br[3] = ___FIX(0);
-                           ___br[4] = ___FIX(0);
-                         } else {
-                           ___br[3] = ___FIX(___npos);
-                         }
+                         if (___npos == ___end) { ___br[3] = ___FIX(0); ___br[4] = ___FIX(0); }
+                         else { ___br[3] = ___FIX(___npos); }
                          ___RESULT = ___FIX((((___WORD)___pos) << 24) | (___WORD)___se);
                        }
                      }"
@@ -450,78 +495,29 @@
                   -1)))
     (cond
       ((fx>= fast 0)
-       (%fbr-line-slice->string (%fbr-buf br)
-                                (fxarithmetic-shift-right fast 24)
-                                (fxand fast #xffffff)))
+       (%fbr-line-slice->string (%fbr-buf br) (fxarithmetic-shift-right fast 24) (fxand fast #xffffff)))
       ((fx= fast -4)
        (error "fiber-buf-read-line!: line exceeded max-bytes limit" max-bytes))
+      ((and (not max-bytes) (not timeout-secs) (%fbr-fd br) (fx< (%fbr-cap br) 16777216))
+       (%fbr-read-line-notimeout! br))
       (else
         (let ((fd (%fbr-fd br)))
           (if (and fd (fx< (%fbr-cap br) 16777216))
-              (let* ((sched (%fbr-sched br))
-                     (fdc (%fbr-fdc br))
-                     (hc (%fbr-hc br))
+              (let* ((sched (%fbr-sched br)) (fdc (%fbr-fdc br)) (hc (%fbr-hc br))
                      (park-closed (if hc hc fdc))
-                     (deadline (if timeout-secs (%timer-deadline-us timeout-secs) #f))
-                     (ior0 (%sched-io sched)))
-                (let lp ((ior ior0))
-                  (let ((rc (macro-if-c-compiled
-                             (##c-code
-                              "___WORD *___br = ___BODY_AS(___ARG1, ___tSTRUCTURE);
-                               fiber_io_reactor_t *___r = NULL;
-                               if (___ARG2 != ___FAL) {
-                                 ___SCMOBJ ___pv = ___BODY_AS(___ARG2, ___tSTRUCTURE)[1];
-                                 ___r = (fiber_io_reactor_t *)(uintptr_t)(___CAST(___U64*, ___BODY_AS(___pv, ___tU64VECTOR)))[0];
-                               }
-                               int ___pos = (int)___INT(___br[3]);
-                               int ___end = (int)___INT(___br[4]);
-                               int ___seen = -1;
-                               ___SCMOBJ ___hc = ___br[9];
-                               ___WORD ___rc = fiber_fbr_read_line_fast(
-                                 ___r, (int)___INT(___br[6]),
-                                 ___CAST(uint8_t*, ___BODY_AS(___br[2], ___tU8VECTOR)),
-                                 &___pos, &___end, (int)___INT(___br[5]),
-                                 (___ARG3 != ___FAL) ? (int)___INT(___ARG3) : 0, &___seen,
-                                 ___CAST(___VOLATILE ___WORD*, ___BODY_AS(___br[8], ___tVECTOR)),
-                                 (___hc != ___FAL) ? ___CAST(___VOLATILE ___WORD*, ___BODY_AS(___hc, ___tVECTOR)) : NULL);
-                               ___br[3] = ___FIX(___pos);
-                               ___br[4] = ___FIX(___end);
-                               if (___rc == -1 && ___seen >= -1 && ___seen < 100000000) {
-                                 ___RESULT = ___FIX(-1000000 - (___seen + 1));
-                               } else {
-                                 ___RESULT = ___FIX(___rc);
-                               }"
-                              br ior max-bytes)
-                             -3)))
+                     (deadline (if timeout-secs (%timer-deadline-us timeout-secs) #f)))
+                (let lp ((ior (%sched-io sched)))
+                  (let ((rc (%fbr-read-line-c br ior max-bytes)))
                     (cond
                       ((fx>= rc 0)
-                       (%fbr-line-slice->string (%fbr-buf br)
-                                                (fxarithmetic-shift-right rc 24)
-                                                (fxand rc #xffffff)))
+                       (%fbr-line-slice->string (%fbr-buf br) (fxarithmetic-shift-right rc 24) (fxand rc #xffffff)))
                       ((or (fx<= rc -1000000) (fx= rc -1))
-                       (let ((seen-gen (if (fx<= rc -1000000) (fx- (fx- -1000000 rc) 1) -1)))
-                         (if (%io-wait-fd-edge! sched fd #f seen-gen deadline park-closed)
-                             (lp (if ior ior (%sched-io sched)))
-                             (if (%io-raw-closed? fdc hc)
-                                 (let ((cur-end (%fbr-end br)))
-                                   (if (fx= cur-end 0)
-                                       #!eof
-                                       (let ((out (%io-c-u8-slice->string (%fbr-buf br) 0 cur-end)))
-                                         (%fbr-pos-set! br 0)
-                                         (%fbr-end-set! br 0)
-                                         out)))
-                                 timeout-val))))
-                      ((fx= rc -2)
-                       (let ((cur-end (%fbr-end br)))
-                         (if (fx= cur-end 0)
-                             #!eof
-                             (let ((out (%io-c-u8-slice->string (%fbr-buf br) 0 cur-end)))
-                               (%fbr-pos-set! br 0)
-                               (%fbr-end-set! br 0)
-                               out))))
+                       (if (%io-wait-fd-edge! sched fd #f (if (fx<= rc -1000000) (fx- (fx- -1000000 rc) 1) -1) deadline park-closed)
+                           (lp (if ior ior (%sched-io sched)))
+                           (if (%io-raw-closed? fdc hc) (%fbr-eof-tail! br) timeout-val)))
+                      ((fx= rc -2) (%fbr-eof-tail! br))
                       ((fx= rc -5) (lp ior))
-                      ((fx= rc -4)
-                       (error "fiber-buf-read-line!: line exceeded max-bytes limit" max-bytes))
+                      ((fx= rc -4) (error "fiber-buf-read-line!: line exceeded max-bytes limit" max-bytes))
                       ((fx= rc -3)
                        (%fbr-read-delim! br 10 #t max-bytes
                                          (if deadline
@@ -529,8 +525,7 @@
                                                (if (fx<= rem-us 0) 0.0 (* rem-us 1e-6)))
                                              #f)
                                          timeout-val))
-                      (else
-                       (error "fiber-buf-read!: read failed" (fx- -10 rc)))))))
+                      (else (error "fiber-buf-read!: read failed" (fx- -10 rc)))))))
               (%fbr-read-delim! br 10 #t max-bytes timeout-secs timeout-val)))))))
 
 ;;;----------------------------------------------------------------------------
