@@ -586,9 +586,7 @@ static int fiber_io_reactor_poll_nowait(fiber_io_reactor_t *r, int wid, int scan
       if (pass == 0) {
         if (__atomic_load_n(&r->shards[si].waiters_count, __ATOMIC_RELAXED) <= 0) continue;
         tried |= sbit;
-      } else if ((tried & sbit) != 0u) {
-        continue;
-      }
+      } else if ((tried & sbit) != 0u) continue;
       int n = fiber_io_poll_one_shard_nowait(r, &r->shards[si], out_fds, out_masks, max_n);
       if (n > 0) return n;
     }
@@ -975,22 +973,15 @@ static int fiber_proc_watch_open(int pid) {
   fiber_set_cloexec(pkq);
   struct kevent kev;
   EV_SET(&kev, (uintptr_t)pid, EVFILT_PROC, EV_ADD | EV_ENABLE | EV_ONESHOT, NOTE_EXIT, 0, NULL);
-  if (kevent(pkq, &kev, 1, NULL, 0, NULL) < 0) {
-    int err = errno;
-    close(pkq);
-    return (err == ESRCH) ? -2 : -1;
-  }
+  if (kevent(pkq, &kev, 1, NULL, 0, NULL) < 0) { int err = errno; close(pkq); return (err == ESRCH) ? -2 : -1; }
   return pkq;
 #elif defined(FIBER_IO_EPOLL) && defined(__NR_pidfd_open)
   int pfd = (int)syscall(__NR_pidfd_open, (pid_t)pid, 0u);
-  if (pfd < 0) {
-    return (errno == ESRCH) ? -2 : -1;
-  }
+  if (pfd < 0) return (errno == ESRCH) ? -2 : -1;
   fiber_set_cloexec(pfd);
   return pfd;
 #else
-  (void)pid;
-  return -1;
+  (void)pid; return -1;
 #endif
 }
 

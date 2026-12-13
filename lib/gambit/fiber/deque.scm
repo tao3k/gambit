@@ -180,7 +180,9 @@ static inline void fiber_io_wake_sleeper_elastic(fiber_os_parker_t *pp,
   uint64_t c0mask = (half_p >= 64) ? ~0ULL : ((1ULL << (unsigned int)half_p) - 1ULL);
   int active_p = eff_pc - __builtin_popcountll((pm | io_drv) & pmask);
   int c0_no_idle = ((pm & c0mask) == 0ULL);
-  int widen_c1 = fiber_parker_io_bulk(pp) || (backlog >= 8) || (c0_no_idle && backlog >= 2);
+  int widen_c1 = fiber_parker_io_bulk(pp) ||
+                 (fiber_parker_io_armed_count(pp) >= FIBER_IO_HIGH_FANOUT_FDS) ||
+                 (backlog >= 8) || (c0_no_idle && backlog >= 2);
   if (!widen_c1 && active_p >= half_p) return;
   if (___INT(___atomic_word_load(srch_p, 4)) == 0) {
     if (!fiber_bits_wake_one(&pp->p_bits, pp->workers)) {
@@ -241,7 +243,9 @@ static inline int fiber_io_steal_skip(fiber_os_parker_t *p, int wid,
     return (act_p > 0) ? 1 : 0;
   }
   uint64_t c0mask = (half_p >= 64) ? ~0ULL : ((1ULL << (unsigned int)half_p) - 1ULL);
-  if (fiber_parker_io_bulk(p) || avail >= 6 || ((pm & c0mask) == 0ULL && avail >= 2)) return 0;
+  if (fiber_parker_io_bulk(p) ||
+      (fiber_parker_io_armed_count(p) >= FIBER_IO_HIGH_FANOUT_FDS) ||
+      avail >= 6 || ((pm & c0mask) == 0ULL && avail >= 2)) return 0;
   if ((pm & c0mask) != 0ULL) {
     if (avail > 0) (void)fiber_bits_wake_one(&p->p_bits, p->workers);
     return 1;

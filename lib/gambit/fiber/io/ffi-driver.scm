@@ -100,24 +100,27 @@
       ___return(nev);")
    (lambda (addr shard-idx wid timeout-us) (thread-yield!) 0)))
 
-(define (%io-c-driver-free? ptr-vec wid)
+(define (%io-c-driver-free? ptr-vec wid ticks)
   (macro-if-c-compiled
    (##c-code
     "fiber_io_reactor_t *___r = (fiber_io_reactor_t *)(uintptr_t)(___CAST(___U64*, ___BODY_AS(___ARG1, ___tU64VECTOR)))[0];
-     ___SCMOBJ ___free = ___FAL;
+     int ___half = ((___INT(___ARG3) & 31) != 31);
+     int ___has_free = 0, ___armed_tot = 0;
      if (___r) {
        int ___ns = ___r->num_shards;
        for (int ___si = 0; ___si < ___ns; ___si++) {
-         if (__atomic_load_n(&___r->shards[___si].waiters_count, __ATOMIC_RELAXED) > 0 &&
+         ___armed_tot += __atomic_load_n(&___r->shards[___si].armed_count, __ATOMIC_RELAXED);
+         if (!___has_free &&
+             __atomic_load_n(&___r->shards[___si].waiters_count, __ATOMIC_RELAXED) > 0 &&
              __atomic_load_n(&___r->shards[___si].driver_locked, __ATOMIC_RELAXED) == 0u &&
              __atomic_load_n(&___r->shards[___si].nowait_locked, __ATOMIC_RELAXED) == 0u) {
-           ___free = ___TRU;
-           break;
+           ___has_free = 1;
+           if (!___half) break;
          }
        }
      }
-     ___RESULT = ___free;"
-    ptr-vec wid)
+     ___RESULT = (___has_free && (!___half || ___armed_tot >= FIBER_IO_HIGH_FANOUT_FDS)) ? ___TRU : ___FAL;"
+    ptr-vec wid ticks)
    #f))
 
 (define (%io-c-ensure-covered! ptr-vec)

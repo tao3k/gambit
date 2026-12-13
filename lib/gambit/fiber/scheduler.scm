@@ -48,11 +48,11 @@
     (%wctx-ticks-set! ctx (fx+ ticks 1))
     (%wctx-picked-n-set! ctx #f)
     (or
-      ;; 0. Every 16 ticks poll timer shards; every 32 ticks poll uncovered waiter I/O shards & global-q
+      ;; 0. Every 16 ticks poll timer shards & high-fanout waiter shards; every 32 ticks poll waiter shards & global-q
       (if (fx= (fxand ticks 15) 15)
           (begin
             (let ((ior (%sched-io sched)))
-              (if (and (fx= (fxand ticks 31) 31) ior (%io-c-driver-free? (%ior-ptr-vec ior) (%wctx-wid ctx)))
+              (if (and ior (%io-c-driver-free? (%ior-ptr-vec ior) (%wctx-wid ctx) ticks))
                   (%io-poll-ready! ior ctx #t)))
             (if (%sched-timer sched)
                 (%timer-poll-all-due! sched))
@@ -140,7 +140,7 @@
           (if (fx> (%wctx-nursery-batch ctx) 0)
               (%nursery-flush! ctx))
           (let ((ior (%sched-io sched)))
-            (if (and (fx= (fxand ticks 31) 31) ior (%io-c-driver-free? (%ior-ptr-vec ior) (%wctx-wid ctx)))
+            (if (and ior (%io-c-driver-free? (%ior-ptr-vec ior) (%wctx-wid ctx) ticks))
                 (%io-poll-ready! ior ctx #t)))
           (if (%sched-timer sched)
               (%timer-poll-all-due! sched))))

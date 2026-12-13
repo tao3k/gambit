@@ -12,6 +12,13 @@
   %FSEM-CLOSED
   %make-fiber-semaphore
   %fsem-permits
+  %fsem-p0 %fsem-p1 %fsem-p2 %fsem-p3 %fsem-p4 %fsem-p5 %fsem-p6 %fsem-p7
+  %fsem-p8 %fsem-p9 %fsem-p10 %fsem-p11 %fsem-p12 %fsem-p13 %fsem-p14
+  %fsem-perm-load-acq
+  %fsem-perm-cas-seq!
+  %fsem-perm-set-seq!
+  %fsem-acquire-slow!
+  %fsem-acquire-js!
   %fsem-lock
   %fsem-head
   %fsem-head-set!

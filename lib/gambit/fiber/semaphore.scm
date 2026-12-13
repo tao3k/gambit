@@ -29,59 +29,90 @@
   id: 8B1F3A70-9C24-4D6B-A5E1-F1B000000009
   constructor: %make-fiber-semaphore
   predicate: fiber-semaphore?
-  (permits %fsem-permits)                    ;; 128B-padded fxatom: (count << 2) | (closed << 1) | has_waiters
-  (lock    %fsem-lock)                       ;; fxatom spinlock for wait list & banked
+  (permits %fsem-permits)                    ;; C: inline atomic fixnum word; JS: boxed fxatom
+  (p0 %fsem-p0) (p1 %fsem-p1) (p2 %fsem-p2) (p3 %fsem-p3)
+  (p4 %fsem-p4) (p5 %fsem-p5) (p6 %fsem-p6) (p7 %fsem-p7)
+  (p8 %fsem-p8) (p9 %fsem-p9) (p10 %fsem-p10) (p11 %fsem-p11)
+  (p12 %fsem-p12) (p13 %fsem-p13) (p14 %fsem-p14)
+  (lock    %fsem-lock)                       ;; fxatom spinlock for wait list & banked (128B-isolated)
   (head    %fsem-head   %fsem-head-set!)     ;; FIFO head of (item . next); item = %fiber-k or #(est need fk)
   (tail    %fsem-tail   %fsem-tail-set!)     ;; FIFO tail
   (banked  %fsem-banked %fsem-banked-set!))  ;; fixnum permits banked under lock while queue non-empty
 
+(define (%fsem-perm-load-acq sem)
+  (macro-if-c-compiled
+   (##c-code
+    "___WORD *___p = &___BODY_AS(___ARG1, ___tSTRUCTURE)[1];
+     ___RESULT = __atomic_load_n(___p, __ATOMIC_ACQUIRE);"
+    sem)
+   (%fxatom-load-acq (%fsem-permits sem))))
+
+(define (%fsem-perm-cas-seq! sem expected desired)
+  (macro-if-c-compiled
+   (##c-code
+    "___WORD *___p = &___BODY_AS(___ARG1, ___tSTRUCTURE)[1];
+     ___WORD ___exp = ___ARG2;
+     __atomic_compare_exchange_n(___p, &___exp, ___ARG3, 0, __ATOMIC_SEQ_CST, __ATOMIC_SEQ_CST);
+     ___RESULT = ___exp;"
+    sem expected desired)
+   (%fxatom-cas-seq! (%fsem-permits sem) expected desired)))
+
+(define (%fsem-perm-set-seq! sem val)
+  (macro-if-c-compiled
+   (##c-code
+    "___WORD *___p = &___BODY_AS(___ARG1, ___tSTRUCTURE)[1];
+     __atomic_store_n(___p, ___ARG2, __ATOMIC_SEQ_CST);
+     ___RESULT = ___VOID;"
+    sem val)
+   (%fxatom-set-seq! (%fsem-permits sem) val)))
+
 (define (make-fiber-semaphore initial-permits)
   (if (or (not (fixnum? initial-permits)) (fx< initial-permits 0))
       (error "make-fiber-semaphore: expected non-negative fixnum" initial-permits))
-  (%make-fiber-semaphore
-   (%make-padded-fxatom (fxarithmetic-shift-left initial-permits 2))
-   (%make-fxatom 0)
-   #f
-   #f
-   0))
+  (let ((w (fxarithmetic-shift-left initial-permits 2)))
+    (%make-fiber-semaphore
+     (macro-if-c-compiled w (%make-fxatom w))
+     #f #f #f #f #f #f #f #f #f #f #f #f #f #f #f
+     (%make-fxatom 0)
+     #f
+     #f
+     0)))
 
 (define (fiber-semaphore-closed? sem)
   (if (not (fiber-semaphore? sem))
       (error "fiber-semaphore-closed?: expected fiber-semaphore" sem))
-  (not (fx= (fxand (%fxatom-load-acq (%fsem-permits sem)) 2) 0)))
+  (not (fx= (fxand (%fsem-perm-load-acq sem) 2) 0)))
 
 (define (fiber-semaphore-available-permits sem)
   (if (not (fiber-semaphore? sem))
       (error "fiber-semaphore-available-permits: expected fiber-semaphore" sem))
-  (let ((w (%fxatom-load-acq (%fsem-permits sem))))
+  (let ((w (%fsem-perm-load-acq sem)))
     (if (fx= (fxand w 3) 0)
         (fxarithmetic-shift-right w 2)
         0)))
 
-;; Single-atomic 3-way semaphore fast acquire (relaxed initial load + bounded
-;; acquire CAS so uncontended acquires execute a single barrier instruction):
+;; Single-atomic 3-way semaphore fast acquire (inline atomic permits slot +
+;; shiftless tagged-fixnum CAS so uncontended acquires execute 1 pointer load + 1 CAS):
 ;;   2 = closed ((w & 2) != 0; checked before count == 0)
 ;;   1 = acquired (or count == 0 while open)
 ;;   0 = open but waiters queued ((w & 1) != 0), insufficient permits, or contention
 (define (%fsem-try-acquire-status-c! sem count)
   (macro-if-c-compiled
    (##c-code
-    "___WORD *___f = ___BODY_AS(___ARG1, ___tSTRUCTURE);
-     ___VOLATILE ___WORD *___p = ___CAST(___VOLATILE ___WORD*, ___BODY_AS(___f[1], ___tVECTOR));
-     ___WORD ___need = ___INT(___ARG2) << 2;
+    "___WORD *___p = &___BODY_AS(___ARG1, ___tSTRUCTURE)[1];
+     ___WORD ___need = ___ARG2 << 2;
      if (___need == 0) {
-       ___WORD ___w0 = ___INT(___atomic_word_load(___p, 1));
-       ___RESULT = ((___w0 & 2) != 0) ? ___FIX(2) : ___FIX(1);
+       ___WORD ___w0 = __atomic_load_n(___p, __ATOMIC_ACQUIRE);
+       ___RESULT = ((___w0 & ___FIX(2)) != 0) ? ___FIX(2) : ___FIX(1);
      } else {
-       ___WORD ___cur = ___atomic_word_load(___p, 0);
+       ___WORD ___cur = __atomic_load_n(___p, __ATOMIC_RELAXED);
        ___SCMOBJ ___out = ___FIX(0);
        for (int ___i = 0; ___i < 64; ___i++) {
-         ___WORD ___w = ___INT(___cur);
-         if ((___w & 2) != 0) { ___out = ___FIX(2); break; }
-         if ((___w & 1) != 0 || ___w < ___need) { ___out = ___FIX(0); break; }
-         ___WORD ___old = ___atomic_word_cas(___p, ___cur, ___FIX(___w - ___need), 1);
-         if (___old == ___cur) { ___out = ___FIX(1); break; }
-         ___cur = ___old;
+         if ((___cur & ___FIX(2)) != 0) { ___out = ___FIX(2); break; }
+         if ((___cur & ___FIX(1)) != 0 || ___cur < ___need) { ___out = ___FIX(0); break; }
+         if (__atomic_compare_exchange_n(___p, &___cur, ___cur - ___need, 1, __ATOMIC_ACQUIRE, __ATOMIC_RELAXED)) {
+           ___out = ___FIX(1); break;
+         }
        }
        ___RESULT = ___out;
      }"
@@ -103,17 +134,15 @@
 (define (%fsem-release-fast-c! sem count)
   (macro-if-c-compiled
    (##c-code
-    "___WORD *___f = ___BODY_AS(___ARG1, ___tSTRUCTURE);
-     ___VOLATILE ___WORD *___p = ___CAST(___VOLATILE ___WORD*, ___BODY_AS(___f[1], ___tVECTOR));
-     ___WORD ___add = ___INT(___ARG2) << 2;
-     ___WORD ___cur = ___atomic_word_load(___p, 0);
+    "___WORD *___p = &___BODY_AS(___ARG1, ___tSTRUCTURE)[1];
+     ___WORD ___add = ___ARG2 << 2;
+     ___WORD ___cur = __atomic_load_n(___p, __ATOMIC_RELAXED);
      ___SCMOBJ ___out = ___FAL;
      for (int ___i = 0; ___i < 64; ___i++) {
-       ___WORD ___w = ___INT(___cur);
-       if ((___w & 3) != 0) { ___out = ___FAL; break; }
-       ___WORD ___old = ___atomic_word_cas(___p, ___cur, ___FIX(___w + ___add), 2);
-       if (___old == ___cur) { ___out = ___TRU; break; }
-       ___cur = ___old;
+       if ((___cur & ___FIX(3)) != 0) break;
+       if (__atomic_compare_exchange_n(___p, &___cur, ___cur + ___add, 1, __ATOMIC_RELEASE, __ATOMIC_RELAXED)) {
+         ___out = ___TRU; break;
+       }
      }
      ___RESULT = ___out;"
     sem count)
@@ -127,15 +156,15 @@
                  #t
                  (loop))))))))
 
-;; Atomically steals all exposed permits from `perm` while setting bit 0 (perm = 1).
+;; Atomically steals all exposed permits from `sem.permits` while setting bit 0 (perm = 1).
 ;; Caller holds sem.lock. Returns stolen permit count >= 0, or `'closed` if closed.
-(define (%fsem-steal-to-waitbit! perm)
+(define (%fsem-steal-to-waitbit! sem)
   (let loop ()
-    (let ((w (%fxatom-load-acq perm)))
+    (let ((w (%fsem-perm-load-acq sem)))
       (cond
         ((not (fx= (fxand w 2) 0)) 'closed)
         ((fx= w 1) 0)
-        ((fx= (%fxatom-cas-seq! perm w 1) w)
+        ((fx= (%fsem-perm-cas-seq! sem w 1) w)
          (fxarithmetic-shift-right w 2))
         (else (loop))))))
 
@@ -149,14 +178,12 @@
       (if (eq? count 1)
           (macro-if-c-compiled
            (##c-code
-            "___WORD *___f = ___BODY_AS(___ARG1, ___tSTRUCTURE);
-             ___WORD *___p = ___CAST(___WORD*, ___BODY_AS(___f[1], ___tVECTOR));
+            "___WORD *___p = &___BODY_AS(___ARG1, ___tSTRUCTURE)[1];
              ___WORD ___cur = __atomic_load_n(___p, __ATOMIC_RELAXED);
              ___SCMOBJ ___out = ___FAL;
              for (int ___i = 0; ___i < 64; ___i++) {
-               ___WORD ___w = ___INT(___cur);
-               if ((___w & 3) != 0 || ___w < 4) break;
-               if (__atomic_compare_exchange_n(___p, &___cur, ___FIX(___w - 4), 1, __ATOMIC_ACQUIRE, __ATOMIC_RELAXED)) {
+               if ((___cur & ___FIX(3)) != 0 || ___cur < ___FIX(4)) break;
+               if (__atomic_compare_exchange_n(___p, &___cur, ___cur - ___FIX(4), 1, __ATOMIC_ACQUIRE, __ATOMIC_RELAXED)) {
                  ___out = ___TRU; break;
                }
              }
@@ -167,19 +194,17 @@
               (error "fiber-semaphore-try-acquire!: expected non-negative fixnum count" count)
               (macro-if-c-compiled
                (##c-code
-                "___WORD *___f = ___BODY_AS(___ARG1, ___tSTRUCTURE);
-                 ___WORD *___p = ___CAST(___WORD*, ___BODY_AS(___f[1], ___tVECTOR));
-                 ___WORD ___need = ___INT(___ARG2) << 2;
+                "___WORD *___p = &___BODY_AS(___ARG1, ___tSTRUCTURE)[1];
+                 ___WORD ___need = ___ARG2 << 2;
                  if (___need == 0) {
-                   ___WORD ___w0 = ___INT(__atomic_load_n(___p, __ATOMIC_ACQUIRE));
-                   ___RESULT = ((___w0 & 2) != 0) ? ___FAL : ___TRU;
+                   ___WORD ___w0 = __atomic_load_n(___p, __ATOMIC_ACQUIRE);
+                   ___RESULT = ((___w0 & ___FIX(2)) != 0) ? ___FAL : ___TRU;
                  } else {
                    ___WORD ___cur = __atomic_load_n(___p, __ATOMIC_RELAXED);
                    ___SCMOBJ ___out = ___FAL;
                    for (int ___i = 0; ___i < 64; ___i++) {
-                     ___WORD ___w = ___INT(___cur);
-                     if ((___w & 3) != 0 || ___w < ___need) break;
-                     if (__atomic_compare_exchange_n(___p, &___cur, ___FIX(___w - ___need), 1, __ATOMIC_ACQUIRE, __ATOMIC_RELAXED)) {
+                     if ((___cur & ___FIX(3)) != 0 || ___cur < ___need) break;
+                     if (__atomic_compare_exchange_n(___p, &___cur, ___cur - ___need, 1, __ATOMIC_ACQUIRE, __ATOMIC_RELAXED)) {
                        ___out = ___TRU; break;
                      }
                    }
@@ -202,14 +227,13 @@
 ;; and flushes leftover permits back to exposed `perm` when queue empties.
 ;; Returns list of %fiber-k to wake outside sem.lock.
 (define (%fsem-drain-locked! sem pool)
-  (let ((perm (%fsem-permits sem))
-        (woken '()))
+  (let ((woken '()))
     (let grant ((avail pool))
       (let ((h (%fsem-head sem)))
         (if (not h)
             (begin
               (%fsem-banked-set! sem 0)
-              (%fxatom-set-seq! perm (fxarithmetic-shift-left avail 2))
+              (%fsem-perm-set-seq! sem (fxarithmetic-shift-left avail 2))
               woken)
             (let ((item (car h))
                   (nxt (cdr h)))
@@ -252,8 +276,7 @@
 ;; Unlinks a timed-out entry under sem.lock and immediately runs FIFO cascade
 ;; drain so any queued successors blocked behind it receive banked permits.
 (define (%fsem-unlink-and-cascade! sem entry)
-  (let ((perm (%fsem-permits sem))
-        (lock (%fsem-lock sem))
+  (let ((lock (%fsem-lock sem))
         (woken '()))
     (%spin-lock! lock)
     (let lp ((cur (%fsem-head sem)) (prev #f))
@@ -267,7 +290,7 @@
            (if (not nxt)
                (%fsem-tail-set! sem prev))))
         (else (lp (cdr cur) cur))))
-    (let ((stolen (%fsem-steal-to-waitbit! perm)))
+    (let ((stolen (%fsem-steal-to-waitbit! sem)))
       (if (not (eq? stolen 'closed))
           (let ((pool (fx+ (%fsem-banked sem) stolen)))
             (set! woken (%fsem-drain-locked! sem pool)))))
@@ -284,20 +307,19 @@
          (count (cdr args))
          (tc (%get-tc))
          (fk (%alloc-fk! ctx raw-k tc #f))
-         (perm (%fsem-permits sem))
          (lock (%fsem-lock sem))
          (outcome #f))
     (%nursery-flush! ctx)
     (if tc (%set-tc! #f))
     (%spin-lock! lock)
-    (let ((stolen (%fsem-steal-to-waitbit! perm)))
+    (let ((stolen (%fsem-steal-to-waitbit! sem)))
       (if (eq? stolen 'closed)
           (set! outcome %FSEM-CLOSED)
           (let ((pool (fx+ (%fsem-banked sem) stolen)))
             (if (and (not (%fsem-head sem)) (fx>= pool count))
                 (let ((rem (fx- pool count)))
                   (%fsem-banked-set! sem 0)
-                  (%fxatom-set-seq! perm (fxarithmetic-shift-left rem 2))
+                  (%fsem-perm-set-seq! sem (fxarithmetic-shift-left rem 2))
                   (set! outcome #t))
                 (let ((cell (cons fk #f))
                       (t (%fsem-tail sem)))
@@ -330,21 +352,20 @@
          (deadline (vector-ref info 2))
          (tbox (vector-ref info 3))
          (est (vector-ref entry 0))
-         (perm (%fsem-permits sem))
          (lock (%fsem-lock sem))
          (outcome 'park))
     (%nursery-flush! ctx)
     (if tc (%set-tc! #f))
     (vector-set! entry 2 fk)
     (%spin-lock! lock)
-    (let ((stolen (%fsem-steal-to-waitbit! perm)))
+    (let ((stolen (%fsem-steal-to-waitbit! sem)))
       (if (eq? stolen 'closed)
           (set! outcome %FSEM-CLOSED)
           (let ((pool (fx+ (%fsem-banked sem) stolen)))
             (if (and (not (%fsem-head sem)) (fx>= pool count))
                 (let ((rem (fx- pool count)))
                   (%fsem-banked-set! sem 0)
-                  (%fxatom-set-seq! perm (fxarithmetic-shift-left rem 2))
+                  (%fsem-perm-set-seq! sem (fxarithmetic-shift-left rem 2))
                   (set! outcome #t))
                 (let ((cell (cons entry #f))
                       (t (%fsem-tail sem)))
@@ -384,52 +405,74 @@
     (##continuation-graft-no-winding
      (%wctx-sched-k ctx) %sem-park-timeout-on-sched! ctx raw-k (cons sem info))))
 
+(define (%fsem-acquire-slow! sem count st)
+  (cond
+    ((fx= st 2)
+     (error "fiber-semaphore-acquire!: semaphore is closed" sem))
+    ((%worker-ctx? (%carrier-wctx))
+     (let ((r (##continuation-capture %sem-park-cont! sem count)))
+       (if (eq? r %FSEM-CLOSED)
+           (error "fiber-semaphore-acquire!: semaphore is closed" sem)
+           #t)))
+    (else
+     (let loop ()
+       (thread-yield!)
+       (let ((st2 (%fsem-try-acquire-status-c! sem count)))
+         (cond
+           ((fx= st2 1) #t)
+           ((fx= st2 2)
+            (error "fiber-semaphore-acquire!: semaphore is closed" sem))
+           (else (loop))))))))
+
+(define (%fsem-acquire-js! sem count)
+  (let ((st (%fsem-try-acquire-status-c! sem count)))
+    (if (fx= st 1) #t (%fsem-acquire-slow! sem count st))))
+
 (define (fiber-semaphore-acquire! sem #!optional (count 1))
+  (##declare (not interrupts-enabled))
   (if (not (fiber-semaphore? sem))
-      (error "fiber-semaphore-acquire!: expected fiber-semaphore" sem))
-  (if (or (not (fixnum? count)) (fx< count 0))
-      (error "fiber-semaphore-acquire!: expected non-negative fixnum count" count))
-  (let ((st (macro-if-c-compiled
-             (##c-code
-              "___WORD *___f = ___BODY_AS(___ARG1, ___tSTRUCTURE);
-               ___VOLATILE ___WORD *___p = ___CAST(___VOLATILE ___WORD*, ___BODY_AS(___f[1], ___tVECTOR));
-               ___WORD ___need = ___INT(___ARG2) << 2;
-               if (___need == 0) {
-                 ___WORD ___w0 = ___INT(___atomic_word_load(___p, 1));
-                 ___RESULT = ((___w0 & 2) != 0) ? ___FIX(2) : ___FIX(1);
-               } else {
-                 ___WORD ___cur = ___atomic_word_load(___p, 0);
-                 ___SCMOBJ ___out = ___FIX(0);
-                 for (int ___i = 0; ___i < 64; ___i++) {
-                   ___WORD ___w = ___INT(___cur);
-                   if ((___w & 2) != 0) { ___out = ___FIX(2); break; }
-                   if ((___w & 1) != 0 || ___w < ___need) break;
-                   ___WORD ___old = ___atomic_word_cas(___p, ___cur, ___FIX(___w - ___need), 1);
-                   if (___old == ___cur) { ___out = ___FIX(1); break; }
-                   ___cur = ___old;
-                 }
-                 ___RESULT = ___out;
-               }"
-              sem count)
-             (%fsem-try-acquire-status-c! sem count))))
-    (cond
-      ((fx= st 1) #t)
-      ((fx= st 2)
-       (error "fiber-semaphore-acquire!: semaphore is closed" sem))
-      ((%worker-ctx? (%carrier-wctx))
-       (let ((r (##continuation-capture %sem-park-cont! sem count)))
-         (if (eq? r %FSEM-CLOSED)
-             (error "fiber-semaphore-acquire!: semaphore is closed" sem)
-             #t)))
-      (else
-       (let loop ()
-         (thread-yield!)
-         (let ((st2 (%fsem-try-acquire-status-c! sem count)))
-           (cond
-             ((fx= st2 1) #t)
-             ((fx= st2 2)
-              (error "fiber-semaphore-acquire!: semaphore is closed" sem))
-             (else (loop)))))))))
+      (error "fiber-semaphore-acquire!: expected fiber-semaphore" sem)
+      (if (eq? count 1)
+          (macro-if-c-compiled
+           (let ((st (##c-code
+                      "___WORD *___p = &___BODY_AS(___ARG1, ___tSTRUCTURE)[1];
+                       ___WORD ___cur = __atomic_load_n(___p, __ATOMIC_RELAXED);
+                       ___SCMOBJ ___out = ___FIX(0);
+                       for (int ___i = 0; ___i < 64; ___i++) {
+                         if ((___cur & ___FIX(2)) != 0) { ___out = ___FIX(2); break; }
+                         if ((___cur & ___FIX(1)) != 0 || ___cur < ___FIX(4)) break;
+                         if (__atomic_compare_exchange_n(___p, &___cur, ___cur - ___FIX(4), 1, __ATOMIC_ACQUIRE, __ATOMIC_RELAXED)) {
+                           ___out = ___FIX(1); break;
+                         }
+                       }
+                       ___RESULT = ___out;"
+                      sem)))
+             (if (fx= st 1) #t (%fsem-acquire-slow! sem 1 st)))
+           (%fsem-acquire-js! sem 1))
+          (if (or (not (fixnum? count)) (fx< count 0))
+              (error "fiber-semaphore-acquire!: expected non-negative fixnum count" count)
+              (macro-if-c-compiled
+               (let ((st (##c-code
+                          "___WORD *___p = &___BODY_AS(___ARG1, ___tSTRUCTURE)[1];
+                           ___WORD ___need = ___ARG2 << 2;
+                           if (___need == 0) {
+                             ___WORD ___w0 = __atomic_load_n(___p, __ATOMIC_ACQUIRE);
+                             ___RESULT = ((___w0 & ___FIX(2)) != 0) ? ___FIX(2) : ___FIX(1);
+                           } else {
+                             ___WORD ___cur = __atomic_load_n(___p, __ATOMIC_RELAXED);
+                             ___SCMOBJ ___out = ___FIX(0);
+                             for (int ___i = 0; ___i < 64; ___i++) {
+                               if ((___cur & ___FIX(2)) != 0) { ___out = ___FIX(2); break; }
+                               if ((___cur & ___FIX(1)) != 0 || ___cur < ___need) break;
+                               if (__atomic_compare_exchange_n(___p, &___cur, ___cur - ___need, 1, __ATOMIC_ACQUIRE, __ATOMIC_RELAXED)) {
+                                 ___out = ___FIX(1); break;
+                               }
+                             }
+                             ___RESULT = ___out;
+                           }"
+                          sem count)))
+                 (if (fx= st 1) #t (%fsem-acquire-slow! sem count st)))
+               (%fsem-acquire-js! sem count))))))
 
 (define (fiber-semaphore-acquire-timeout! sem timeout-secs
                                           #!optional (count 1) (timeout-val #f))
@@ -471,11 +514,10 @@
 
 (define (%fsem-release-1-checked! sem)
   (if (not (%fsem-release-fast-c! sem 1))
-      (let ((perm (%fsem-permits sem))
-            (lock (%fsem-lock sem))
+      (let ((lock (%fsem-lock sem))
             (woken '()))
         (%spin-lock! lock)
-        (let ((stolen (%fsem-steal-to-waitbit! perm)))
+        (let ((stolen (%fsem-steal-to-waitbit! sem)))
           (if (not (eq? stolen 'closed))
               (let ((pool (fx+ (fx+ (%fsem-banked sem) stolen) 1)))
                 (set! woken (%fsem-drain-locked! sem pool)))))
@@ -490,11 +532,10 @@
 
 ;; Contended or closed release slow path: FIFO multi-permit grant under sem.lock
 (define (%fsem-release-slow! sem count)
-  (let ((perm (%fsem-permits sem))
-        (lock (%fsem-lock sem))
+  (let ((lock (%fsem-lock sem))
         (woken '()))
     (%spin-lock! lock)
-    (let ((stolen (%fsem-steal-to-waitbit! perm)))
+    (let ((stolen (%fsem-steal-to-waitbit! sem)))
       (if (not (eq? stolen 'closed))
           (let ((pool (fx+ (fx+ (%fsem-banked sem) stolen) count)))
             (set! woken (%fsem-drain-locked! sem pool)))))
@@ -517,14 +558,12 @@
       (if (eq? count 1)
           (macro-if-c-compiled
            (if (##c-code
-                "___WORD *___f = ___BODY_AS(___ARG1, ___tSTRUCTURE);
-                 ___WORD *___p = ___CAST(___WORD*, ___BODY_AS(___f[1], ___tVECTOR));
+                "___WORD *___p = &___BODY_AS(___ARG1, ___tSTRUCTURE)[1];
                  ___WORD ___cur = __atomic_load_n(___p, __ATOMIC_RELAXED);
                  ___SCMOBJ ___out = ___FAL;
                  for (int ___i = 0; ___i < 64; ___i++) {
-                   ___WORD ___w = ___INT(___cur);
-                   if ((___w & 3) != 0) break;
-                   if (__atomic_compare_exchange_n(___p, &___cur, ___FIX(___w + 4), 1, __ATOMIC_RELEASE, __ATOMIC_RELAXED)) {
+                   if ((___cur & ___FIX(3)) != 0) break;
+                   if (__atomic_compare_exchange_n(___p, &___cur, ___cur + ___FIX(4), 1, __ATOMIC_RELEASE, __ATOMIC_RELAXED)) {
                      ___out = ___TRU; break;
                    }
                  }
@@ -538,15 +577,13 @@
               (if (fx> count 0)
                   (macro-if-c-compiled
                    (if (##c-code
-                        "___WORD *___f = ___BODY_AS(___ARG1, ___tSTRUCTURE);
-                         ___WORD *___p = ___CAST(___WORD*, ___BODY_AS(___f[1], ___tVECTOR));
-                         ___WORD ___add = ___INT(___ARG2) << 2;
+                        "___WORD *___p = &___BODY_AS(___ARG1, ___tSTRUCTURE)[1];
+                         ___WORD ___add = ___ARG2 << 2;
                          ___WORD ___cur = __atomic_load_n(___p, __ATOMIC_RELAXED);
                          ___SCMOBJ ___out = ___FAL;
                          for (int ___i = 0; ___i < 64; ___i++) {
-                           ___WORD ___w = ___INT(___cur);
-                           if ((___w & 3) != 0) break;
-                           if (__atomic_compare_exchange_n(___p, &___cur, ___FIX(___w + ___add), 1, __ATOMIC_RELEASE, __ATOMIC_RELAXED)) {
+                           if ((___cur & ___FIX(3)) != 0) break;
+                           if (__atomic_compare_exchange_n(___p, &___cur, ___cur + ___add, 1, __ATOMIC_RELEASE, __ATOMIC_RELAXED)) {
                              ___out = ___TRU; break;
                            }
                          }
@@ -566,11 +603,10 @@
 (define (fiber-semaphore-close! sem)
   (if (not (fiber-semaphore? sem))
       (error "fiber-semaphore-close!: expected fiber-semaphore" sem))
-  (let ((perm (%fsem-permits sem))
-        (lock (%fsem-lock sem))
+  (let ((lock (%fsem-lock sem))
         (woken '()))
     (%spin-lock! lock)
-    (%fxatom-set-seq! perm 2)
+    (%fsem-perm-set-seq! sem 2)
     (%fsem-banked-set! sem 0)
     (let ((h (%fsem-head sem)))
       (%fsem-head-set! sem #f)
