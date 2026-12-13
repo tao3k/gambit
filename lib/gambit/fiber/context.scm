@@ -326,6 +326,19 @@
        #f)
    #f))
 
+(define (%parker-own-inbox-rlx? parker wid)
+  (macro-if-c-compiled
+   (if parker
+       (##c-code
+        "fiber_os_parker_t *___p = (fiber_os_parker_t *)(uintptr_t)(___CAST(___U64*, ___BODY_AS(___ARG1, ___tU64VECTOR)))[0];
+         int ___w = (int)___INT(___ARG2);
+         ___RESULT = (___p && ___w >= 0 && ___w < FIBER_MAX_DIRECT_WORKERS &&
+                      __atomic_load_n(&___p->workers[___w].inbox_count, __ATOMIC_RELAXED) > 0)
+                     ? ___TRU : ___FAL;"
+        parker wid)
+       #f)
+   #f))
+
 (define (%sched-inbox-pop-local! ctx sched)
   (macro-if-c-compiled
    (let ((parker (%sched-parker sched)))

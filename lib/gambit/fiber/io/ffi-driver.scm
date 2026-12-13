@@ -108,7 +108,7 @@
      if (___r) {
        int ___ns = ___r->num_shards;
        for (int ___si = 0; ___si < ___ns; ___si++) {
-         if (__atomic_load_n(&___r->shards[___si].armed_count, __ATOMIC_RELAXED) > 0 &&
+         if (__atomic_load_n(&___r->shards[___si].waiters_count, __ATOMIC_RELAXED) > 0 &&
              __atomic_load_n(&___r->shards[___si].driver_locked, __ATOMIC_RELAXED) == 0u &&
              __atomic_load_n(&___r->shards[___si].nowait_locked, __ATOMIC_RELAXED) == 0u) {
            ___free = ___TRU;

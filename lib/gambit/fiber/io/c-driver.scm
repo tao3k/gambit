@@ -570,19 +570,28 @@ static inline int fiber_io_poll_one_shard_nowait(fiber_io_reactor_t *r, fiber_io
   return n;
 }
 
-/* Sharded cooperative non-blocking harvest: polls home shard first, optionally scans free siblings */
+/* Sharded cooperative non-blocking harvest: visits waiter shards first (at most once each). */
 static int fiber_io_reactor_poll_nowait(fiber_io_reactor_t *r, int wid, int scan_all,
                                         int32_t *out_fds, int32_t *out_masks, int max_n) {
   if (!r || max_n <= 0) return 0;
   if (max_n > FIBER_IO_EVENT_BATCH) max_n = FIBER_IO_EVENT_BATCH;
   if (__atomic_load_n(&r->stop, __ATOMIC_ACQUIRE) != 0) return 0;
-  int ns = r->num_shards;
-  int home = (ns <= 1) ? 0 : (int)((unsigned int)wid % (unsigned int)ns);
+  int ns = r->num_shards, home = (ns <= 1) ? 0 : (int)((unsigned int)wid % (unsigned int)ns);
   int lim = scan_all ? ns : 1;
-  for (int k = 0; k < lim; k++) {
-    int si = (home + k) % ns;
-    int n = fiber_io_poll_one_shard_nowait(r, &r->shards[si], out_fds, out_masks, max_n);
-    if (n > 0) return n;
+  uint32_t tried = 0u;
+  for (int pass = (scan_all && ns > 1) ? 0 : 1; pass < 2; pass++) {
+    for (int k = 0; k < (pass == 0 ? ns : lim); k++) {
+      int si = (home + k) % ns;
+      uint32_t sbit = (si < 32) ? (1u << (unsigned int)si) : 0u;
+      if (pass == 0) {
+        if (__atomic_load_n(&r->shards[si].waiters_count, __ATOMIC_RELAXED) <= 0) continue;
+        tried |= sbit;
+      } else if ((tried & sbit) != 0u) {
+        continue;
+      }
+      int n = fiber_io_poll_one_shard_nowait(r, &r->shards[si], out_fds, out_masks, max_n);
+      if (n > 0) return n;
+    }
   }
   return 0;
 }

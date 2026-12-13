@@ -48,7 +48,7 @@
     (%wctx-ticks-set! ctx (fx+ ticks 1))
     (%wctx-picked-n-set! ctx #f)
     (or
-      ;; 0. Every 16 ticks poll home I/O shard (if free) & timer shards; every 32 ticks poll global-q
+      ;; 0. Every 16 ticks poll timer shards; every 32 ticks poll uncovered waiter I/O shards & global-q
       (if (fx= (fxand ticks 15) 15)
           (begin
             (let ((ior (%sched-io sched)))
@@ -148,13 +148,16 @@
            (streak (%wctx-lifo-streak ctx))
            (dq (%wctx-dq ctx))
            (dq-empty? (%dq-empty-rlx? dq))
+           (sched (%wctx-sched ctx))
            (need-global (and (fx= (fxand ticks 31) 31)
-                             (fx> (%fxatom-load-rlx (%sched-global-pending (%wctx-sched ctx))) 0))))
+                             (fx> (%fxatom-load-rlx (%sched-global-pending sched)) 0))))
       (let ((dq-len (%dq-len-rlx dq)))
-        (if (fx> dq-len 0) (%parker-wake-elastic! (%wctx-sched ctx) dq-len #f)))
+        (if (fx> dq-len 0) (%parker-wake-elastic! sched dq-len #f)))
       (if (and lifo
                (not need-global)
-               (or (fx< streak %MAX-LIFO-STREAK) dq-empty?))
+               (or (fx< streak %MAX-LIFO-STREAK)
+                   (and dq-empty?
+                        (not (%parker-own-inbox-rlx? (%sched-parker sched) (%wctx-wid ctx))))))
           (let ((lifo-n (%wctx-lifo-n ctx)))
             (%wctx-ticks-set! ctx (fx+ ticks 1))
             (%wctx-lifo-set! ctx #f)
