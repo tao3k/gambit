@@ -153,6 +153,65 @@ MODULES = _kernel _system _num _std \
 _eval _module _io _nonstd _thread _repl
 MODULES_SCM = _kernel.scm _system.scm _num.scm _std.scm \
 _eval.scm _module.scm _io.scm _nonstd.scm _thread.scm _repl.scm
+IO_SOURCES = _io/exceptions-and-settings.scm \
+  _io/stream-options-and-device-ports.scm _io/device-close-and-buffers.scm \
+  _io/vector-string-ports-macro.scm _io/vector-and-string-ports.scm \
+  _io/u8vector-ports-and-marktables.scm _io/generic-object-ports.scm \
+  _io/generic-char-ports.scm _io/char-port-readers.scm \
+  _io/generic-byte-ports.scm _io/tty-and-process-ports.scm \
+  _io/network-info.scm _io/tcp-client-ports.scm \
+  _io/tcp-server-ports.scm _io/udp-ports.scm \
+  _io/directory-and-evqueue-ports.scm _io/file-ports.scm \
+  _io/predefined-ports-and-console.scm _io/writer-core.scm \
+  _io/writer-compound.scm _io/writer-structures-and-reader-core.scm \
+  _io/reader-tokens.scm _io/reader-sharp-and-six.scm _io/six-types.scm
+NUM_SOURCES = _num/c-decls-and-predicates.scm _num/arithmetic-basic.scm \
+  _num/arithmetic-div-gcd.scm _num/gcd-lcm-and-round.scm \
+  _num/transcendental-log-trig.scm _num/expt-and-sqrt.scm \
+  _num/number-to-string.scm _num/string-to-number.scm \
+  _num/bitwise-lists-and-vectors.scm _num/bitwise-and-fixnum.scm \
+  _num/bignum-core.scm _num/bignum-mul.scm _num/bignum-shift-and-div.scm \
+  _num/exact-int-and-ratnum.scm _num/flonum-ops.scm \
+  _num/flonum-exact-and-random.scm
+THREAD_SOURCES = _thread/smp-exceptions.scm _thread/smp-time-and-queues.scm \
+  _thread/smp-thread-creation.scm _thread/smp-thread-start-join.scm \
+  _thread/smp-scheduler-yield.scm _thread/smp-btq-and-toq.scm \
+  _thread/smp-thread-execution.scm _thread/smp-mutex.scm \
+  _thread/smp-condvar-and-tgroup.scm _thread/smp-continuations.scm \
+  _thread/smp-apply-and-tcp.scm _thread/nonsmp-exceptions-and-queues.scm \
+  _thread/nonsmp-time-and-scheduler.scm _thread/nonsmp-thread-lifecycle.scm \
+  _thread/nonsmp-mutex-and-condvar.scm _thread/nonsmp-user-api.scm \
+  _thread/nonsmp-exception-handlers.scm _thread/nonsmp-apply-and-tcp.scm
+THREAD_HEADERS_SCM = _thread/hdr-smp-exceptions-and-types.scm \
+  _thread/hdr-smp-queues.scm _thread/hdr-smp-thread-ops.scm \
+  _thread/hdr-smp-processor-vm.scm _thread/hdr-nonsmp-exceptions-and-types.scm \
+  _thread/hdr-nonsmp-queues.scm _thread/hdr-nonsmp-thread-ops.scm \
+  _thread/hdr-nonsmp-processor-vm.scm
+EVAL_SOURCES = _eval/exceptions-and-cte.scm _eval/compiler-core.scm \
+  _eval/compiler-utilities.scm _eval/compiler-top.scm \
+  _eval/compiler-parms-and-lambda.scm _eval/compiler-forms.scm \
+  _eval/cprc-closures.scm _eval/gen-prc.scm \
+  _eval/eval-and-load.scm _eval/support-libraries.scm
+REPL_SOURCES = _repl/decompiler-core.scm _repl/decompiler-dispatch.scm \
+  _repl/debugger-commands.scm _repl/debugger-frames.scm \
+  _repl/debugger-procedures.scm _repl/repl-loop.scm \
+  _repl/exception-display.scm _repl/structure-display.scm \
+  _repl/apropos-and-channels.scm
+KERNEL_SOURCES = _kernel/c-decls.scm _kernel/handlers.scm \
+  _kernel/interrupts-and-dynamic-env.scm _kernel/gc-and-vm-c.scm \
+  _kernel/alloc-c.scm _kernel/alloc-univ.scm \
+  _kernel/code-and-closures-c.scm _kernel/continuations-and-symbols-c.scm \
+  _kernel/os-primitives-c.scm _kernel/startup-and-modules.scm
+SYSTEM_SOURCES = _system/types-and-quasiquote.scm \
+  _system/equality-and-hashing.scm _system/tables-core-c.scm \
+  _system/tables-api-c.scm _system/tables-univ.scm \
+  _system/serial-and-serialize.scm _system/deserialize.scm
+NONSTD_SOURCES = _nonstd/exceptions-and-will.scm _nonstd/define-type-core.scm \
+  _nonstd/define-type-construct.scm _nonstd/filesystem-ops.scm \
+  _nonstd/path-ops.scm _nonstd/c-id-and-process.scm _nonstd/six-infix.scm
+MODULES_SLICE_SCM = $(IO_SOURCES) $(NUM_SOURCES) $(THREAD_SOURCES) \
+  $(EVAL_SOURCES) $(REPL_SOURCES) $(KERNEL_SOURCES) \
+  $(SYSTEM_SOURCES) $(NONSTD_SOURCES)
 MODULES_C = _kernel.c _system.c _num.c _std.c \
 _eval.c _module.c _io.c _nonstd.c _thread.c _repl.c
 MODULES_O = _kernel@obj@ _system@obj@ _num@obj@ _std@obj@ \
@@ -188,7 +247,8 @@ LIBRARY_LIBS =
 
 OBJECTS = $(LIBRARY_OBJECTS)
 
-RCFILES = makefile.in module-common.mk.in header.scm $(MODULES_SCM) sys.scm \
+RCFILES = makefile.in module-common.mk.in header.scm $(MODULES_SCM) \
+$(MODULES_SLICE_SCM) $(THREAD_HEADERS_SCM) sys.scm \
 $(LIBRARIES_SCM) $(NORMAL_SOURCES) check___P check___P.st \
 psyntax69c.pp psyntax69c.ss psyntax73.pp psyntax73.ss \
 syntax-case-build syntax-case-expand-file \
@@ -303,7 +363,8 @@ $(srcdirpfx)$(rootfromhere)/lib/_module.scm \
 $(srcdirpfx)$(rootfromhere)/lib/_io.scm \
 $(srcdirpfx)$(rootfromhere)/lib/_nonstd.scm \
 $(srcdirpfx)$(rootfromhere)/lib/_thread.scm \
-$(srcdirpfx)$(rootfromhere)/lib/_repl.scm
+$(srcdirpfx)$(rootfromhere)/lib/_repl.scm \
+$(addprefix $(srcdirpfx)$(rootfromhere)/lib/,$(MODULES_SLICE_SCM))
 
 $(GAMBIT_LIB_java) $(GAMBIT_LIB_js) $(GAMBIT_LIB_php) $(GAMBIT_LIB_python) $(GAMBIT_LIB_ruby) $(GAMBIT_LIB_go) $(MODULES_C): \
 $(srcdirpfx)$(rootfromhere)/lib/header.scm \
@@ -318,6 +379,7 @@ $(srcdirpfx)$(rootfromhere)/lib/_module\#.scm \
 $(srcdirpfx)$(rootfromhere)/lib/_io\#.scm \
 $(srcdirpfx)$(rootfromhere)/lib/_nonstd\#.scm \
 $(srcdirpfx)$(rootfromhere)/lib/_thread\#.scm \
+$(addprefix $(srcdirpfx)$(rootfromhere)/lib/,$(THREAD_HEADERS_SCM)) \
 $(srcdirpfx)$(rootfromhere)/lib/_repl\#.scm \
 $(srcdirpfx)$(rootfromhere)/lib/_define-syntax.scm \
 $(srcdirpfx)$(rootfromhere)/lib/_syntax-boot.scm \
@@ -334,15 +396,16 @@ $(srcdirpfx)$(rootfromhere)/lib/_with-syntax-boot.scm
 
 $(MODULES_O) $(NORMAL_O): $(srcdirpfx)$(rootfromhere)/include/gambit.h
 
+_kernel.c: $(KERNEL_SOURCES)
 _kernel@obj@: _kernel.c $(srcdirpfx)$(rootfromhere)/include/stamp.h os.h os_setup.h os_base.h os_time.h os_shell.h os_files.h os_dyn.h os_tty.h os_io.h setup.h mem.h c_intf.h
 	@BUILD_OBJ@ -D___LIBRARY
 
-_system.c: gambit/char/char\#.scm gambit/char/CaseFolding.txt gambit/char/PropList.txt gambit/char/SpecialCasing.txt gambit/char/UnicodeData.txt
+_system.c: $(SYSTEM_SOURCES) gambit/char/char\#.scm gambit/char/CaseFolding.txt gambit/char/PropList.txt gambit/char/SpecialCasing.txt gambit/char/UnicodeData.txt
 
 _system@obj@: _system.c
 	@BUILD_OBJ@ -D___LIBRARY
 
-_num.c: gambit/random/random.scm gambit/random/random\#.scm
+_num.c: $(NUM_SOURCES) gambit/random/random.scm gambit/random/random\#.scm
 
 _num@obj@: _num.c mem.h
 	@BUILD_OBJ@ -D___LIBRARY
@@ -351,22 +414,26 @@ _std.c: gambit/boolean/boolean.scm gambit/boolean/boolean\#.scm gambit/symkey/sy
 _std@obj@: _std.c os.h
 	@BUILD_OBJ@ -D___LIBRARY
 
+_eval.c: $(EVAL_SOURCES)
 _eval@obj@: _eval.c
 	@BUILD_OBJ@ -D___LIBRARY
 
 _module@obj@: _module.c
 	@BUILD_OBJ@ -D___LIBRARY
 
+_io.c: $(IO_SOURCES)
 _io@obj@: _io.c
 	@BUILD_OBJ@ -D___LIBRARY
 
-_nonstd.c: gambit/env-vars/env-vars.scm gambit/env-vars/env-vars\#.scm gambit/process/process.scm gambit/process/process\#.scm
+_nonstd.c: $(NONSTD_SOURCES) gambit/env-vars/env-vars.scm gambit/env-vars/env-vars\#.scm gambit/process/process.scm gambit/process/process\#.scm
 _nonstd@obj@: _nonstd.c
 	@BUILD_OBJ@ -D___LIBRARY
 
+_thread.c: $(THREAD_SOURCES)
 _thread@obj@: _thread.c
 	@BUILD_OBJ@ -D___LIBRARY
 
+_repl.c: $(REPL_SOURCES)
 _repl@obj@: _repl.c
 	@BUILD_OBJ@ -D___LIBRARY
 
@@ -450,6 +517,10 @@ install-post: core
 	for file in $(INSTFILES_LIB_DATA); do \
 	  $(INSTALL_DATA) "$$file" "$$t_libdir/$$file"; \
 	done; \
+	$(srcdirpfx)$(rootfromhere)/mkidirs "$$t_libdir/_thread"; \
+	for file in $(THREAD_HEADERS_SCM); do \
+	  $(INSTALL_DATA) "$(srcdirpfx)$$file" "$$t_libdir/$$file"; \
+	done; \
 	for file in $(GAMBIT_LIBS_UNIV); do \
 	  if test -e "$$file"; then \
 	    $(INSTALL_DATA) "$$file" "$$t_libdir/$$file"; \
@@ -467,6 +538,7 @@ install-post: core
 	  for file in $(INSTFILES_LIB_DATA) $(LIBRARIES); do \
 	    (cd "$$i_libdir" && $(LN_S) "$$r_libdir$$file" "$$file"); \
 	  done; \
+	  (cd "$$i_libdir" && $(LN_S) "$${r_libdir}_thread" "_thread"); \
 	  for file in $(GAMBIT_LIBS_UNIV); do \
 	    if test -e "$$file"; then \
 	      (cd "$$i_libdir" && $(LN_S) "$$r_libdir$$file" "$$file"); \
@@ -483,13 +555,15 @@ uninstall-post:
 	if test "@ENABLE_SYMLINKS@" = "yes"; then \
 	  t_libdir="$$c_libdir"; \
 	fi; \
-	for file in $(INSTFILES_LIB_DATA) $(LIBRARIES) $(LIBRARY)$(LIB_MAJOR_VERSION_SUFFIX) $(LIBRARY); do \
+	for file in $(INSTFILES_LIB_DATA) $(THREAD_HEADERS_SCM) $(LIBRARIES) $(LIBRARY)$(LIB_MAJOR_VERSION_SUFFIX) $(LIBRARY); do \
 	  rm -f "$$t_libdir/$$file"; \
 	done; \
+	rmdir "$$t_libdir/_thread" 2> /dev/null; \
 	if test "$$t_libdir" != "$$i_libdir"; then \
 	  for file in $(INSTFILES_LIB_DATA) $(LIBRARIES) $(LIBRARY)$(LIB_MAJOR_VERSION_SUFFIX) $(LIBRARY); do \
 	    rm -f "$$i_libdir/$$file"; \
 	  done; \
+	  rm -f "$$i_libdir/_thread"; \
 	fi; \
 	rmdir "$$t_libdir" 2> /dev/null; \
 	if test "$$t_libdir" != "$$i_libdir"; then \
