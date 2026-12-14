@@ -1,0 +1,686 @@
+#define ___DEF_NEW_SYM_GLO_SUP(prevsym,sym,str,hash,glo) \
+___EXP_DATA(___glo_struct,glo) = {___UNB2, ___FIX(hash), 0}; \
+___EXP_DATA(___symkey_struct,sym)={(___FAKEWORD)prevsym,(___FAKEWORD)str,0,0,(___FAKEWORD)&glo ___PADDING};
+#define ___DEF_NEW_SYM_GLO(prevsym,sym,str,hash,glo) \
+___EXP_DATA(___glo_struct,glo) = {___UNB1, ___FIX(hash), 0}; \
+___EXP_DATA(___symkey_struct,sym)={(___FAKEWORD)prevsym,(___FAKEWORD)str,0,0,(___FAKEWORD)&glo ___PADDING};
+#define ___END_NEW_SYM_GLO(prevsym,prevkey)___LINKFILE_DESCR(prevsym,prevkey)
+
+#define ___DEF_SUB_NSTR(id,n) ___DEF_SUB_STR(id,n)
+#define ___NSTR0 ___STR0
+#define ___NSTR1(a) ___STR1(a)
+#define ___NSTR2(a,b) ___STR2(a,b)
+#define ___NSTR3(a,b,c) ___STR3(a,b,c)
+#define ___NSTR4(a,b,c,d) ___STR4(a,b,c,d)
+#define ___NSTR5(a,b,c,d,e) ___STR5(a,b,c,d,e)
+#define ___NSTR6(a,b,c,d,e,f) ___STR6(a,b,c,d,e,f)
+#define ___NSTR7(a,b,c,d,e,f,g) ___STR7(a,b,c,d,e,f,g)
+#define ___NSTR8(a,b,c,d,e,f,g,h) ___STR8(a,b,c,d,e,f,g,h)
+
+#endif
+
+#define ___BEGIN_CNS \
+___LOCAL ___WORD ___cnstbl[]={
+#define ___DEF_CNS(car,cdr)___MAKE_HD((___PAIR_SIZE<<___LWS),___sPAIR,___PERM),cdr,car
+#define ___END_CNS ___PADDING};
+
+#define ___BEGIN_SUB \
+___LOCAL ___FAKEWORD ___subtbl[]={
+#define ___DEF_SUB(id)___CAST_WORDSTAR_TO_FAKEWORD(id)
+#define ___END_SUB };
+
+#define ___DEF_SUB_VEC(id,n) \
+___LOCAL ___WORD id[]={___MAKE_HD((n<<___LWS),___sVECTOR,___PERM)
+
+#define ___DEF_SUB_STRUCT(id,n) \
+___LOCAL ___WORD id[]={___MAKE_HD((n<<___LWS),___sSTRUCTURE,___PERM)/*****************/
+
+#define ___DEF_SUB_STRUCTURE(id,n) \
+___LOCAL ___WORD id[]={___MAKE_HD((n<<___LWS),___sSTRUCTURE,___PERM)
+
+#define ___DEF_SUB_BOX(id,n) \
+___LOCAL ___WORD id[]={___MAKE_HD((n<<___LWS),___sBOXVALUES,___PERM)
+
+#define ___DEF_SUB_SYM(id,name,hash) \
+___LOCAL ___WORD id[]={___MAKE_HD((___SYMBOL_SIZE<<___LWS),___sSYMBOL,___PERM),name,hash,___FAL,0 ___PADDING};
+
+#define ___DEF_SUB_KEY(id,name,hash) \
+___LOCAL ___WORD id[]={___MAKE_HD((___KEYWORD_SIZE<<___LWS),___sKEYWORD,___PERM),name,hash,___FAL ___PADDING};
+
+#define ___DEF_SUB_STR(id,n) \
+___LOCAL ___WORD id[]={___MAKE_HD((n<<___LCS),___sSTRING,___PERM)
+
+#define ___DEF_SUB_RAT(id,num,den) \
+___LOCAL ___WORD id[]={___MAKE_HD((___RATNUM_SIZE<<___LWS),___sRATNUM,___PERM),num,den ___PADDING};
+
+#define ___DEF_SUB_FLO(id,hi,lo) \
+___LOCAL ___WORD id[]={___MAKE_HD((___FLONUM_SIZE<<___LWS),___sFLONUM,___PERM) \
+___F64VEC1(hi,lo)___F64VEC0
+
+#define ___DEF_SUB_CPX(id,real,imag) \
+___LOCAL ___WORD id[]={___MAKE_HD((___CPXNUM_SIZE<<___LWS),___sCPXNUM,___PERM),real,imag ___PADDING};
+
+#define ___DEF_SUB_S8VEC(id,n) \
+___LOCAL ___WORD id[]={___MAKE_HD(n,___sS8VECTOR,___PERM)
+
+#define ___DEF_SUB_U8VEC(id,n) \
+___LOCAL ___WORD id[]={___MAKE_HD(n,___sU8VECTOR,___PERM)
+
+#define ___DEF_SUB_S16VEC(id,n) \
+___LOCAL ___WORD id[]={___MAKE_HD((n<<1),___sS16VECTOR,___PERM)
+
+#define ___DEF_SUB_U16VEC(id,n) \
+___LOCAL ___WORD id[]={___MAKE_HD((n<<1),___sU16VECTOR,___PERM)
+
+#define ___DEF_SUB_S32VEC(id,n) \
+___LOCAL ___WORD id[]={___MAKE_HD((n<<2),___sS32VECTOR,___PERM)
+
+#define ___DEF_SUB_U32VEC(id,n) \
+___LOCAL ___WORD id[]={___MAKE_HD((n<<2),___sU32VECTOR,___PERM)
+
+#define ___DEF_SUB_S64VEC(id,n) \
+___LOCAL ___WORD id[]={___MAKE_HD((n<<3),___sS64VECTOR,___PERM)
+
+#define ___DEF_SUB_U64VEC(id,n) \
+___LOCAL ___WORD id[]={___MAKE_HD((n<<3),___sU64VECTOR,___PERM)
+
+#define ___DEF_SUB_F32VEC(id,n) \
+___LOCAL ___WORD id[]={___MAKE_HD((n<<2),___sF32VECTOR,___PERM)
+
+#define ___DEF_SUB_F64VEC(id,n) \
+___LOCAL ___WORD id[]={___MAKE_HD((n<<3),___sF64VECTOR,___PERM)
+
+#if ___WORD_WIDTH == 32
+
+#ifdef ___BIG_ENDIAN
+
+#define ___P4U8(a,b,c,d)((((((___UWORD)___CAST_U8(a)<<8)+(___UWORD)___CAST_U8(b))<<8)+(___UWORD)___CAST_U8(c))<<8)+(___WORD)___CAST_U8(d)
+
+#define ___P2U16(a,b)((___UWORD)___CAST_U16(a)<<16)+(___WORD)___CAST_U16(b)
+
+#define ___P1U32(a)a
+
+#define ___P1U64(hi,lo)hi,lo
+
+#else
+
+#define ___P4U8(d,c,b,a)((((((___UWORD)___CAST_U8(a)<<8)+(___UWORD)___CAST_U8(b))<<8)+(___UWORD)___CAST_U8(c))<<8)+(___WORD)___CAST_U8(d)
+
+#define ___P2U16(b,a)((___UWORD)___CAST_U16(a)<<16)+(___WORD)___CAST_U16(b)
+
+#define ___P1U32(a)a
+
+#define ___P1U64(hi,lo)lo,hi
+
+#endif
+
+#define ___S8VEC0 ___PADDING};
+#define ___S8VEC1(a),___P4U8(a,0,0,0) ___PADDING};
+#define ___S8VEC2(a,b),___P4U8(a,b,0,0) ___PADDING};
+#define ___S8VEC3(a,b,c),___P4U8(a,b,c,0) ___PADDING};
+#define ___S8VEC4(a,b,c,d),___P4U8(a,b,c,d) ___PADDING};
+#define ___S8VEC5(a,b,c,d,e),___P4U8(a,b,c,d),___P4U8(e,0,0,0) ___PADDING};
+#define ___S8VEC6(a,b,c,d,e,f),___P4U8(a,b,c,d),___P4U8(e,f,0,0) ___PADDING};
+#define ___S8VEC7(a,b,c,d,e,f,g),___P4U8(a,b,c,d),___P4U8(e,f,g,0) ___PADDING};
+#define ___S8VEC8(a,b,c,d,e,f,g,h),___P4U8(a,b,c,d),___P4U8(e,f,g,h)
+
+#define ___U8VEC0 ___PADDING};
+#define ___U8VEC1(a),___P4U8(a,0,0,0) ___PADDING};
+#define ___U8VEC2(a,b),___P4U8(a,b,0,0) ___PADDING};
+#define ___U8VEC3(a,b,c),___P4U8(a,b,c,0) ___PADDING};
+#define ___U8VEC4(a,b,c,d),___P4U8(a,b,c,d) ___PADDING};
+#define ___U8VEC5(a,b,c,d,e),___P4U8(a,b,c,d),___P4U8(e,0,0,0) ___PADDING};
+#define ___U8VEC6(a,b,c,d,e,f),___P4U8(a,b,c,d),___P4U8(e,f,0,0) ___PADDING};
+#define ___U8VEC7(a,b,c,d,e,f,g),___P4U8(a,b,c,d),___P4U8(e,f,g,0) ___PADDING};
+#define ___U8VEC8(a,b,c,d,e,f,g,h),___P4U8(a,b,c,d),___P4U8(e,f,g,h)
+
+#define ___S16VEC0 ___PADDING};
+#define ___S16VEC1(a),___P2U16(a,0) ___PADDING};
+#define ___S16VEC2(a,b),___P2U16(a,b) ___PADDING};
+#define ___S16VEC3(a,b,c),___P2U16(a,b),___P2U16(c,0) ___PADDING};
+#define ___S16VEC4(a,b,c,d),___P2U16(a,b),___P2U16(c,d)
+
+#define ___U16VEC0 ___PADDING};
+#define ___U16VEC1(a),___P2U16(a,0) ___PADDING};
+#define ___U16VEC2(a,b),___P2U16(a,b) ___PADDING};
+#define ___U16VEC3(a,b,c),___P2U16(a,b),___P2U16(c,0) ___PADDING};
+#define ___U16VEC4(a,b,c,d),___P2U16(a,b),___P2U16(c,d)
+
+#define ___S32VEC0 ___PADDING};
+#define ___S32VEC1(a),___P1U32(a) ___PADDING};
+#define ___S32VEC2(a,b),___P1U32(a),___P1U32(b)
+
+#define ___U32VEC0 ___PADDING};
+#define ___U32VEC1(a),___P1U32(a) ___PADDING};
+#define ___U32VEC2(a,b),___P1U32(a),___P1U32(b)
+
+#else
+
+#ifdef ___BIG_ENDIAN
+
+#define ___P8U8(a,b,c,d,e,f,g,h)___CAST(___WORD,(((((((((((((___CAST(___UWORD,___CAST_U8(a))<<8)+___CAST(___UWORD,___CAST_U8(b)))<<8)+___CAST(___UWORD,___CAST_U8(c)))<<8)+___CAST(___UWORD,___CAST_U8(d)))<<8)+___CAST(___UWORD,___CAST_U8(e)))<<8)+___CAST(___UWORD,___CAST_U8(f)))<<8)+___CAST(___UWORD,___CAST_U8(g)))<<8)+___CAST(___UWORD,___CAST_U8(h)))
+
+#define ___P4U16(a,b,c,d)___CAST(___WORD,(((((___CAST(___UWORD,___CAST_U16(a))<<16)+___CAST(___UWORD,___CAST_U16(b)))<<16)+___CAST(___UWORD,___CAST_U16(c)))<<16)+___CAST(___UWORD,___CAST_U16(d)))
+
+#define ___P2U32(a,b)___CAST(___WORD,(___CAST(___UWORD,___CAST_U32(a))<<32)+___CAST(___UWORD,___CAST_U32(b)))
+
+#else
+
+#define ___P8U8(h,g,f,e,d,c,b,a)___CAST(___WORD,(((((((((((((___CAST(___UWORD,___CAST_U8(a))<<8)+___CAST(___UWORD,___CAST_U8(b)))<<8)+___CAST(___UWORD,___CAST_U8(c)))<<8)+___CAST(___UWORD,___CAST_U8(d)))<<8)+___CAST(___UWORD,___CAST_U8(e)))<<8)+___CAST(___UWORD,___CAST_U8(f)))<<8)+___CAST(___UWORD,___CAST_U8(g)))<<8)+___CAST(___UWORD,___CAST_U8(h)))
+
+#define ___P4U16(d,c,b,a)___CAST(___WORD,(((((___CAST(___UWORD,___CAST_U16(a))<<16)+___CAST(___UWORD,___CAST_U16(b)))<<16)+___CAST(___UWORD,___CAST_U16(c)))<<16)+___CAST(___UWORD,___CAST_U16(d)))
+
+#define ___P2U32(b,a)___CAST(___WORD,(___CAST(___UWORD,___CAST_U32(a))<<32)+___CAST(___UWORD,___CAST_U32(b)))
+
+#endif
+
+#define ___P1U64(hi,lo)___CAST(___WORD,(___CAST(___UWORD,hi)<<32)+___CAST(___UWORD,___CAST_U32(lo)))
+
+#define ___S8VEC0 ___PADDING};
+#define ___S8VEC1(a),___P8U8(a,0,0,0,0,0,0,0) ___PADDING};
+#define ___S8VEC2(a,b),___P8U8(a,b,0,0,0,0,0,0) ___PADDING};
+#define ___S8VEC3(a,b,c),___P8U8(a,b,c,0,0,0,0,0) ___PADDING};
+#define ___S8VEC4(a,b,c,d),___P8U8(a,b,c,d,0,0,0,0) ___PADDING};
+#define ___S8VEC5(a,b,c,d,e),___P8U8(a,b,c,d,e,0,0,0) ___PADDING};
+#define ___S8VEC6(a,b,c,d,e,f),___P8U8(a,b,c,d,e,f,0,0) ___PADDING};
+#define ___S8VEC7(a,b,c,d,e,f,g),___P8U8(a,b,c,d,e,f,g,0) ___PADDING};
+#define ___S8VEC8(a,b,c,d,e,f,g,h),___P8U8(a,b,c,d,e,f,g,h)
+
+#define ___U8VEC0 ___PADDING};
+#define ___U8VEC1(a),___P8U8(a,0,0,0,0,0,0,0) ___PADDING};
+#define ___U8VEC2(a,b),___P8U8(a,b,0,0,0,0,0,0) ___PADDING};
+#define ___U8VEC3(a,b,c),___P8U8(a,b,c,0,0,0,0,0) ___PADDING};
+#define ___U8VEC4(a,b,c,d),___P8U8(a,b,c,d,0,0,0,0) ___PADDING};
+#define ___U8VEC5(a,b,c,d,e),___P8U8(a,b,c,d,e,0,0,0) ___PADDING};
+#define ___U8VEC6(a,b,c,d,e,f),___P8U8(a,b,c,d,e,f,0,0) ___PADDING};
+#define ___U8VEC7(a,b,c,d,e,f,g),___P8U8(a,b,c,d,e,f,g,0) ___PADDING};
+#define ___U8VEC8(a,b,c,d,e,f,g,h),___P8U8(a,b,c,d,e,f,g,h)
+
+#define ___S16VEC0 ___PADDING};
+#define ___S16VEC1(a),___P4U16(a,0,0,0) ___PADDING};
+#define ___S16VEC2(a,b),___P4U16(a,b,0,0) ___PADDING};
+#define ___S16VEC3(a,b,c),___P4U16(a,b,c,0) ___PADDING};
+#define ___S16VEC4(a,b,c,d),___P4U16(a,b,c,d)
+
+#define ___U16VEC0 ___PADDING};
+#define ___U16VEC1(a),___P4U16(a,0,0,0) ___PADDING};
+#define ___U16VEC2(a,b),___P4U16(a,b,0,0) ___PADDING};
+#define ___U16VEC3(a,b,c),___P4U16(a,b,c,0) ___PADDING};
+#define ___U16VEC4(a,b,c,d),___P4U16(a,b,c,d)
+
+#define ___S32VEC0 ___PADDING};
+#define ___S32VEC1(a),___P2U32(a,0) ___PADDING};
+#define ___S32VEC2(a,b),___P2U32(a,b)
+
+#define ___U32VEC0 ___PADDING};
+#define ___U32VEC1(a),___P2U32(a,0) ___PADDING};
+#define ___U32VEC2(a,b),___P2U32(a,b)
+
+#endif
+
+#define ___S64VEC0 ___PADDING_64};
+#define ___S64VEC1(hi,lo),___P1U64(hi,lo)
+
+#define ___U64VEC0 ___PADDING_64};
+#define ___U64VEC1(hi,lo),___P1U64(hi,lo)
+
+#define ___STR0 ___CS_SELECT( \
+___U8VEC0, \
+___U16VEC0, \
+___U32VEC0)
+
+#define ___STR1(a)___CS_SELECT( \
+___U8VEC1(a), \
+___U16VEC1(a), \
+___U32VEC1(a))
+
+#define ___STR2(a,b)___CS_SELECT( \
+___U8VEC2(a,b), \
+___U16VEC2(a,b), \
+___U32VEC2(a,b)___U32VEC0)
+
+#define ___STR3(a,b,c)___CS_SELECT( \
+___U8VEC3(a,b,c), \
+___U16VEC3(a,b,c), \
+___U32VEC2(a,b)___U32VEC1(c))
+
+#define ___STR4(a,b,c,d)___CS_SELECT( \
+___U8VEC4(a,b,c,d), \
+___U16VEC4(a,b,c,d)___U16VEC0, \
+___U32VEC2(a,b)___U32VEC2(c,d)___U32VEC0)
+
+#define ___STR5(a,b,c,d,e)___CS_SELECT( \
+___U8VEC5(a,b,c,d,e), \
+___U16VEC4(a,b,c,d)___U16VEC1(e), \
+___U32VEC2(a,b)___U32VEC2(c,d)___U32VEC1(e))
+
+#define ___STR6(a,b,c,d,e,f)___CS_SELECT( \
+___U8VEC6(a,b,c,d,e,f), \
+___U16VEC4(a,b,c,d)___U16VEC2(e,f), \
+___U32VEC2(a,b)___U32VEC2(c,d)___U32VEC2(e,f)___U32VEC0)
+
+#define ___STR7(a,b,c,d,e,f,g)___CS_SELECT( \
+___U8VEC7(a,b,c,d,e,f,g), \
+___U16VEC4(a,b,c,d)___U16VEC3(e,f,g), \
+___U32VEC2(a,b)___U32VEC2(c,d)___U32VEC2(e,f)___U32VEC1(g))
+
+#define ___STR8(a,b,c,d,e,f,g,h)___CS_SELECT( \
+___U8VEC8(a,b,c,d,e,f,g,h), \
+___U16VEC4(a,b,c,d)___U16VEC4(e,f,g,h), \
+___U32VEC2(a,b)___U32VEC2(c,d)___U32VEC2(e,f)___U32VEC2(g,h))
+
+#if ___BIG_ABASE_WIDTH == 32
+
+#define ___DEF_SUB_BIG(id,n) \
+___LOCAL ___WORD id[]={___MAKE_HD((n<<2),___sBIGNUM,___PERM)
+
+#define ___BIG0 ___U32VEC0
+#define ___BIG1(a)___U32VEC1(a)
+#define ___BIG2(a,b)___U32VEC2(a,b)
+
+#else
+
+#define ___DEF_SUB_BIG(id,n) \
+___LOCAL ___WORD id[]={___MAKE_HD((((n+1)>>1)<<3),___sBIGNUM,___PERM)
+
+#define ___BIG0 ___U64VEC0
+#define ___BIG1(a)___BIG2(a,(___WORD)((a) & -0x80000000)?-1:0)___U64VEC0
+#define ___BIG2(a,b)___U64VEC1(b,a)
+
+#endif
+
+#define ___DEF_SUB_BIGFIX(id,n)___DEF_SUB_BIG(id,n)
+
+#define ___BIGFIX0 ___BIG0
+#define ___BIGFIX1(a)___BIG1(a)
+#define ___BIGFIX2(a,b)___BIG2(a,b)
+
+#define ___F32VEC0 ___U32VEC0
+#define ___F32VEC1(a)___U32VEC1(a)
+#define ___F32VEC2(a,b)___U32VEC2(a,b)
+
+#define ___F64VEC0 ___U64VEC0
+#ifdef ___CRAY_FP_FORMAT
+#define ___F64VEC1(hi,lo)___U64VEC1( \
+((hi&0x7ff00000==0)?hi: \
+((hi&0x80000000)+((hi>>4)&0x7ff0000)+0x3c028000+((hi>>5)&0x7fff))), \
+((hi&0x7ff00000==0)?0: \
+(((hi<<27)&0xf8000000)|((lo>>5)&0x7ffffff))))
+#else
+#define ___F64VEC1(hi,lo)___U64VEC1(hi,lo)
+#endif
+
+#define ___VEC0 ___PADDING};
+#define ___VEC1(a),a
+
+/* Continuation frame structures. */
+
+#define ___IFD_FS_WIDTH 5
+#define ___OFD_FS_WIDTH 14
+#define ___KIND_WIDTH 2
+
+#define ___RETN 1
+#define ___RETI 2
+#define ___RETT 3
+
+#define ___CEILING_DIV(n,m)(((n)+(m)-1)/(m))
+#define ___ROUND_TO_MULT(n,m)(___CEILING_DIV(n,m)*(m))
+#define ___BREAK_FRAME_NEXT 1
+#define ___BREAK_FRAME_SPACE ___ROUND_TO_MULT(2,___FRAME_ALIGN)
+#define ___FIRST_BREAK_FRAME_STACK_MSECTION 2
+#define ___FIRST_BREAK_FRAME_STACK_BREAK    3
+#define ___FIRST_BREAK_FRAME_SPACE ___ROUND_TO_MULT(3,___FRAME_ALIGN)
+
+#define ___FRAME_SPACE(n)___ROUND_TO_MULT((n)+___FRAME_RESERVE,___FRAME_ALIGN)
+#define ___FRAME_RESERVE 3
+#define ___FRAME_ALIGN 4
+
+#ifdef ___OFDCOUNT
+#define ___OFDTBL ___ofdtbl,sizeof(___ofdtbl)/sizeof(___WORD)
+#else
+#define ___OFDCOUNT 0
+#define ___OFDTBL 0,0
+#endif
+
+#define ___BEGIN_OFD \
+___LOCAL ___WORD ___ofdtbl[]={
+#define ___END_OFD ___PADDING};
+
+#define ___DEF_OFD(kind,fs,link)(link<<16)+(fs<<___KIND_WIDTH)+kind
+#define ___OFD_KIND(x)((x)&((1<<___KIND_WIDTH)-1))
+#define ___OFD_FS(x)(((x)>>___KIND_WIDTH)&((1<<___OFD_FS_WIDTH)-1))
+#define ___OFD_LINK(x)(((x)>>(___OFD_FS_WIDTH+___KIND_WIDTH))&((1<<___OFD_FS_WIDTH)-1))
+
+#define ___GCMAP0
+#define ___GCMAP1(a),a
+#if ___WORD_WIDTH == 32
+#define ___GCMAP2(a,b),a,b
+#else
+#define ___GCMAP2(a,b),___CAST(___WORD,(___CAST(___UWORD,b)<<32)+___CAST(___UWORD,___CAST_U32(a)))
+#endif
+
+#define ___IFD(kind,fs,link,gcmap)(gcmap<<(2*___IFD_FS_WIDTH+___KIND_WIDTH))+(link<<(___IFD_FS_WIDTH+___KIND_WIDTH))+(fs<<___KIND_WIDTH)+kind
+#define ___OFD(kind,fs,link,gcmap)___IFD(kind,0,0,0)
+#define ___IS_IFD(x)((x)&((1<<___KIND_WIDTH)-1))
+
+#define ___IFD_KIND(x)((x)&((1<<___KIND_WIDTH)-1))
+#define ___IFD_FS(x)(((x)>>___KIND_WIDTH)&((1<<___IFD_FS_WIDTH)-1))
+#define ___IFD_LINK(x)(((x)>>(___IFD_FS_WIDTH+___KIND_WIDTH))&((1<<___IFD_FS_WIDTH)-1))
+#define ___IFD_GCMAP(x)(((x)>>(2*___IFD_FS_WIDTH+___KIND_WIDTH))&((1<<(32-(2*___IFD_FS_WIDTH+___KIND_WIDTH)))-1))
+
+#define ___RETI_CFS_TO_FS(fs) \
+___ROUND_TO_MULT(fs,___FRAME_ALIGN)+___FRAME_SPACE(___NB_GVM_REGS+1)-___FRAME_RESERVE
+
+#define ___RETI_GET_CFS(ra,fs) \
+{ ___WORD descr = ___LABEL_DESCR_GET(ra); \
+if (___IS_IFD(descr)) \
+fs = ___IFD_FS(descr); \
+else \
+fs = ___OFD_FS(*(___WORD*)descr); }
+
+#define ___RETI_GET_FS(ra,fs) \
+{ ___WORD descr = ___LABEL_DESCR_GET(ra); \
+if (___IS_IFD(descr)) \
+fs = ___RETI_CFS_TO_FS(___IFD_FS(descr)); \
+else \
+fs = ___RETI_CFS_TO_FS(___OFD_FS(*(___WORD*)descr)); }
+
+#define ___RETN_GET_FS(ra,fs) \
+{ ___WORD descr = ___LABEL_DESCR_GET(ra); \
+if (___IS_IFD(descr)) \
+fs = ___IFD_FS(descr); \
+else \
+fs = ___OFD_FS(*(___WORD*)descr); }
+
+#define ___RETI_GET_FS_LINK(ra,fs,link) \
+{ ___WORD descr = ___LABEL_DESCR_GET(ra); \
+if (___IS_IFD(descr)) \
+{ fs = ___RETI_CFS_TO_FS(___IFD_FS(descr)); link = ___IFD_LINK(descr); } \
+else \
+{ descr = *(___WORD*)descr; \
+fs = ___RETI_CFS_TO_FS(___OFD_FS(descr)); link = ___OFD_LINK(descr); } }
+
+#define ___RETN_GET_FS_LINK(ra,fs,link) \
+{ ___WORD descr = ___LABEL_DESCR_GET(ra); \
+if (___IS_IFD(descr)) \
+{ fs = ___IFD_FS(descr); link = ___IFD_LINK(descr); } \
+else \
+{ descr = *(___WORD*)descr; \
+fs = ___OFD_FS(descr); link = ___OFD_LINK(descr); } }
+
+#define ___RETI_GET_FS_LINK_GCMAP(ra,fs,link,firstgcmap,nextgcmap) \
+{ ___WORD descr = ___LABEL_DESCR_GET(ra); \
+if (___IS_IFD(descr)) \
+{ fs = ___RETI_CFS_TO_FS(___IFD_FS(descr)); link = ___IFD_LINK(descr); \
+firstgcmap = ___IFD_GCMAP(descr); } \
+else \
+{ nextgcmap = (___WORD*)descr; descr = *nextgcmap++; firstgcmap = *nextgcmap++; \
+fs = ___RETI_CFS_TO_FS(___OFD_FS(descr)); link = ___OFD_LINK(descr); } }
+
+#define ___RETN_GET_FS_LINK_GCMAP(ra,fs,link,firstgcmap,nextgcmap) \
+{ ___WORD descr = ___LABEL_DESCR_GET(ra); \
+if (___IS_IFD(descr)) \
+{ firstgcmap = ___IFD_GCMAP(descr); \
+fs = ___IFD_FS(descr); link = ___IFD_LINK(descr); } \
+else \
+{ nextgcmap = (___WORD*)descr; descr = *nextgcmap++; firstgcmap = *nextgcmap++; \
+fs = ___OFD_FS(descr); link = ___OFD_LINK(descr); } }
+
+/* Procedure descriptor structures. */
+
+#define ___NBPARMS_WIDTH 12
+
+#define ___PRD(nbparms,nbclosed) \
+___MAKE_HD(((nbclosed+1)<<___NBPARMS_WIDTH)+nbparms,___sPROCEDURE,___PERM)
+#define ___PRD_NBPARMS(x)(((x)>>(___SB+___HTB))&((1<<___NBPARMS_WIDTH)-1))
+#define ___PRD_NBCLOSED(x)((((x)>>(___SB+___HTB+___NBPARMS_WIDTH))&((1<<___NBPARMS_WIDTH)-1))-1)
+
+#ifdef ___GLOCOUNT
+#ifdef ___BIND_LATE
+#define ___GLODECL ___LOCAL ___FAKEWORD ___glotbl[___GLOCOUNT];
+#define ___GLOTBL ___glotbl,___GLOCOUNT,___SUPCOUNT,___glo_names
+#else
+#define ___GLODECL
+#define ___GLOTBL 0,0,0,0
+#endif
+#else
+#define ___GLOCOUNT 0
+#define ___GLODECL
+#define ___GLOTBL 0,0,0,0
+#endif
+
+#ifdef ___SYMCOUNT
+#ifdef ___BIND_LATE
+#define ___SYMDECL ___LOCAL ___FAKEWORD ___symtbl[___SYMCOUNT];
+#define ___SYMTBL ___symtbl,___SYMCOUNT,___sym_names
+#else
+#define ___SYMDECL
+#define ___SYMTBL ___symtbl,___SYMCOUNT,0
+#endif
+#else
+#define ___SYMCOUNT 0
+#define ___SYMDECL
+#define ___SYMTBL 0,0,0
+#endif
+
+#ifdef ___KEYCOUNT
+#ifdef ___BIND_LATE
+#define ___KEYDECL ___LOCAL ___FAKEWORD ___keytbl[___KEYCOUNT];
+#define ___KEYTBL ___keytbl,___KEYCOUNT,___key_names
+#else
+#define ___KEYDECL
+#define ___KEYTBL ___keytbl,___KEYCOUNT,0
+#endif
+#else
+#define ___KEYCOUNT 0
+#define ___KEYDECL
+#define ___KEYTBL 0,0,0
+#endif
+
+#ifdef ___LBLCOUNT
+#define ___LBLTBL &___lp,___lbltbl,___LBLCOUNT
+#else
+#define ___LBLCOUNT 0
+#define ___LBLTBL 0,0,0
+#endif
+
+#ifdef ___CNSCOUNT
+#define ___CNSTBL ___cnstbl,___CNSCOUNT
+#else
+#define ___CNSCOUNT 0
+#define ___CNSTBL 0,0
+#endif
+
+#ifdef ___SUBCOUNT
+#define ___SUBTBL ___subtbl,___SUBCOUNT
+#else
+#define ___SUBCOUNT 0
+#define ___SUBTBL 0,0
+#endif
+
+#define ___BEGIN_MOD_PRM ___LOCAL ___WORD ___setup_mod ___PVOID {
+#define ___DEF_MOD_PRM(i,glo,n)___PRM(i,glo)=___MLBL(n);
+#define ___END_MOD_PRM return ___FIX(___NO_ERR); }
+
+#define ___BEGIN_MOD_C_INIT ___LOCAL ___WORD ___init_mod \
+   ___P((___PSDNC), \
+        (___PSVNC) \
+___PSDKR) { ___PSGET
+#define ___END_MOD_C_INIT
+
+#define ___BEGIN_MOD_GLO
+#define ___DEF_MOD_GLO(i,glo,n)___GLO(i,glo)=___MLBL(n);
+#define ___END_MOD_GLO return ___FIX(___NO_ERR); }
+
+#define ___MODULE_DESCR_SUPPLY_MODS   0
+#define ___MODULE_DESCR_DEMAND_MODS   1
+#define ___MODULE_DESCR_META_INFO     2
+#define ___MODULE_DESCR_FLAGS         3
+#define ___MODULE_DESCR_THUNK         4
+#define ___MODULE_DESCR_MODULE_STRUCT 5
+
+#define ___BEGIN_MOD_SYM_KEY ___LOCAL ___module_struct ___module_descr = { \
+  ___VERSION, \
+  ___MODULE_KIND, \
+  sizeof(___module_struct), \
+  sizeof(___global_state_struct), \
+  sizeof(___virtual_machine_state_struct), \
+  sizeof(___processor_state_struct), \
+  ___MODULE_NAME, \
+  ___MODULE_FLAGS, \
+  ___GLOTBL, \
+  ___SYMTBL, \
+  ___KEYTBL, \
+  ___LBLTBL, \
+  ___OFDTBL, \
+  ___CNSTBL, \
+  ___SUBTBL, \
+  ___setup_mod, \
+  ___init_mod, \
+  ___SCRIPT_LINE, \
+  0,\
+  ___MODDESCR \
+}; \
+___BEGIN_C_LINKAGE \
+___EXP_FUNC(___mod_or_lnk,___LINKER_ID) \
+   ___P((___global_state ___gs), \
+        (___gs) \
+___global_state ___gs;) \
+{ \
+  ___SET_LOCAL_GSTATE(___gs)
+#define ___END_MOD_SYM_KEY \
+  return (___mod_or_lnk)&___module_descr; \
+} \
+___END_C_LINKAGE
+
+#ifdef ___LIBRARY
+
+#define ___MAIN_PROC
+
+#else
+
+#ifdef ___OS_WIN32
+#ifdef _WINDOWS
+
+#define ___MAIN_PROC \
+___IMP_FUNC(int,___winmain) \
+  ___P((HINSTANCE hInstance, \
+        HINSTANCE hPrevInstance, \
+        LPSTR lpCmdLine, \
+        int nCmdShow, \
+        ___mod_or_lnk (*linker)(___global_state), \
+        char *script_line), \
+       ()); \
+int WINAPI WinMain ___P((HINSTANCE hInstance, \
+                         HINSTANCE hPrevInstance, \
+                         LPSTR lpCmdLine, \
+                         int nCmdShow), \
+                        (hInstance, \
+                         hPrevInstance, \
+                         lpCmdLine, \
+                         nCmdShow) \
+HINSTANCE hInstance; \
+HINSTANCE hPrevInstance; \
+LPSTR lpCmdLine; \
+int nCmdShow;) \
+{ \
+  return ___winmain \
+           (hInstance, \
+            hPrevInstance, \
+            lpCmdLine, \
+            nCmdShow, \
+            ___LINKER_ID, \
+            ___SCRIPT_LINE); \
+}
+
+#endif
+#endif
+
+#ifndef ___MAIN_PROC
+#ifdef _UNICODE
+
+#define ___MAIN_PROC \
+___IMP_FUNC(int,___main_UCS_2) \
+  ___P((int argc, \
+        ___UCS_2STRING argv[], \
+        ___mod_or_lnk (*linker)(___global_state), \
+        char *script_line), \
+       ()); \
+int wmain ___P((int argc, \
+                wchar_t *argv[]), \
+               (argc, \
+                argv) \
+int argc; \
+wchar_t *argv[];) \
+{ \
+  return ___main_UCS_2 \
+           (argc, \
+            argv, \
+            ___LINKER_ID, \
+            ___SCRIPT_LINE); \
+}
+
+#else
+
+#define ___MAIN_PROC \
+___IMP_FUNC(int,___main_char) \
+  ___P((int argc, \
+        char *argv[], \
+        ___mod_or_lnk (*linker)(___global_state), \
+        char *script_line), \
+       ()); \
+int main ___P((int argc, \
+               char *argv[]), \
+              (argc, \
+               argv) \
+int argc; \
+char *argv[];) \
+{ \
+  return ___main_char \
+           (argc, \
+            argv, \
+            ___LINKER_ID, \
+            ___SCRIPT_LINE); \
+}
+
+#endif
+#endif
+
+#endif
+
+#define ___LINKFILE_DESCR(sym_list,key_list) \
+___LOCAL ___linkfile_struct ___linkfile_descr = { \
+  ___VERSION, \
+  ___LINKFILE_KIND, \
+  ___LINKFILE_NAME, \
+  sym_list, \
+  key_list, \
+  ___linkertbl, \
+}; \
+___BEGIN_C_LINKAGE \
+___EXP_FUNC(___mod_or_lnk,___LINKER_ID) \
+   ___P((___global_state ___gs), \
+        (___gs) \
+___global_state ___gs;) \
+{ \
+  ___SET_LOCAL_GSTATE(___gs) \
+  return (___mod_or_lnk)&___linkfile_descr; \
+} \
+___END_C_LINKAGE \
+___MAIN_PROC
+
+#define ___BEGIN_OLD_LNK
+#define ___DEF_OLD_LNK(id)___BEGIN_C_LINKAGE ___IMP_FUNC(___mod_or_lnk,id) \
+___P((___global_state ___gs),()); ___END_C_LINKAGE
+#define ___END_OLD_LNK
+
+#define ___BEGIN_NEW_LNK
+#define ___DEF_NEW_LNK(id)___BEGIN_C_LINKAGE ___mod_or_lnk id \
+___P((___global_state ___gs),()); ___END_C_LINKAGE
+#define ___END_NEW_LNK
+
+#define ___BEGIN_LNK ___LOCAL ___linkinfo ___linkertbl[]={
+#define ___DEF_LNK(id){ ___CAST(___mod_or_lnk,id), ___FIX(1) }
+#define ___DEF_LNK_NOPRELOAD(id){ ___CAST(___mod_or_lnk,id), ___FIX(0) }
+#define ___END_LNK , { 0, ___FIX(0) }};
+

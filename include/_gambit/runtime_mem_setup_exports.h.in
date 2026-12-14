@@ -1,0 +1,405 @@
+#ifndef ___INCLUDED_FROM_MEM
+___IMP_FUNC(void*,___alloc_rc_no_register)
+   ___P((___SIZE_T bytes),
+        ());
+___IMP_FUNC(void*,___register_rc)
+   ___P((___PSD
+         void *ptr),
+        ());
+___IMP_FUNC(void*,___alloc_rc)
+   ___P((___PSD
+         ___SIZE_T bytes),
+        ());
+___IMP_FUNC(void,___release_rc)
+   ___P((void *ptr),
+        ());
+___IMP_FUNC(void,___addref_rc)
+   ___P((void *ptr),
+        ());
+___IMP_FUNC(___WORD,___refcount_rc)
+   ___P((void *ptr),
+        ());
+___IMP_FUNC(___SCMOBJ,___data_rc)
+   ___P((void *ptr),
+        ());
+___IMP_FUNC(void,___set_data_rc)
+   ___P((void *ptr,
+         ___SCMOBJ val),
+        ());
+___IMP_FUNC(___SCMOBJ,___alloc_scmobj)
+   ___P((___processor_state ___ps,
+         int subtype,
+         ___SIZE_TS bytes),
+        ());
+___IMP_FUNC(___SCMOBJ,___release_scmobj)
+   ___P((___SCMOBJ obj),
+        ());
+___IMP_FUNC(___SCMOBJ,___make_pair)
+   ___P((___processor_state ___ps,
+         ___SCMOBJ car,
+         ___SCMOBJ cdr),
+        ());
+___IMP_FUNC(___SCMOBJ,___make_vector)
+   ___P((___processor_state ___ps,
+         ___SIZE_TS length,
+         ___SCMOBJ init),
+        ());
+___IMP_FUNC(void,___still_obj_refcount_inc)
+   ___P((___SCMOBJ obj),
+        ());
+___IMP_FUNC(void,___still_obj_refcount_dec)
+   ___P((___SCMOBJ obj),
+        ());
+___IMP_FUNC(___WORD,___still_obj_refcount)
+   ___P((___SCMOBJ obj),
+        ());
+___IMP_FUNC(___SCMOBJ,___gc_hash_table_ref)
+   ___P((___SCMOBJ ht,
+         ___SCMOBJ key),
+        ());
+___IMP_FUNC(___SCMOBJ,___gc_hash_table_set)
+   ___P((___SCMOBJ ht,
+         ___SCMOBJ key,
+         ___SCMOBJ val),
+        ());
+___IMP_FUNC(___SCMOBJ,___gc_hash_table_union_find)
+   ___P((___SCMOBJ ht,
+         ___SCMOBJ key1,
+         ___SCMOBJ key2,
+         ___BOOL find),
+        ());
+___IMP_FUNC(___SCMOBJ,___gc_hash_table_rehash)
+   ___P((___SCMOBJ ht_src,
+         ___SCMOBJ ht_dst),
+        ());
+#endif
+
+#ifndef ___INCLUDED_FROM_SETUP
+___GSTATEDECL
+#ifdef ___USE_C_RTS_CHAR_OPERATIONS
+___IMP_FUNC(___BOOL,___iswalpha)
+   ___P((___UCS_4 x),
+        ());
+___IMP_FUNC(___BOOL,___iswdigit)
+   ___P((___UCS_4 x),
+        ());
+___IMP_FUNC(___BOOL,___iswspace)
+   ___P((___UCS_4 x),
+        ());
+___IMP_FUNC(___BOOL,___iswupper)
+   ___P((___UCS_4 x),
+        ());
+___IMP_FUNC(___BOOL,___iswlower)
+   ___P((___UCS_4 x),
+        ());
+___IMP_FUNC(___UCS_4,___towupper)
+   ___P((___UCS_4 x),
+        ());
+___IMP_FUNC(___UCS_4,___towlower)
+   ___P((___UCS_4 x),
+        ());
+___IMP_FUNC(___SCMOBJ,___string_collate)
+   ___P((___SCMOBJ s1,
+         ___SCMOBJ s2),
+        ());
+___IMP_FUNC(___SCMOBJ,___string_collate_ci)
+   ___P((___SCMOBJ s1,
+         ___SCMOBJ s2),
+        ());
+#endif
+___IMP_FUNC(double,___copysign)
+   ___P((double x,
+         double y),
+        ());
+___IMP_FUNC(___BOOL,___isfinite)
+   ___P((double x),
+        ());
+___IMP_FUNC(___BOOL,___isinf)
+   ___P((double x),
+        ());
+___IMP_FUNC(___BOOL,___isnan)
+   ___P((double x),
+        ());
+___IMP_FUNC(double,___trunc)
+   ___P((double x),
+        ());
+___IMP_FUNC(double,___round)
+   ___P((double x),
+        ());
+#ifdef ___DEFINE_SCALBN
+___IMP_FUNC(double,___scalbn)
+   ___P((double x,
+         int n),
+        ());
+#endif
+#ifdef ___DEFINE_ILOGB
+___IMP_FUNC(int,___ilogb)
+   ___P((double x),
+        ());
+#endif
+#ifdef ___DEFINE_EXPM1
+___IMP_FUNC(double,___expm1)
+   ___P((double x),
+        ());
+#endif
+#ifdef ___DEFINE_LOG1P
+___IMP_FUNC(double,___log1p)
+   ___P((double x),
+        ());
+#endif
+#ifdef ___DEFINE_SINH
+___IMP_FUNC(double,___sinh)
+   ___P((double x),
+        ());
+#endif
+#ifdef ___DEFINE_COSH
+___IMP_FUNC(double,___cosh)
+   ___P((double x),
+        ());
+#endif
+#ifdef ___DEFINE_TANH
+___IMP_FUNC(double,___tanh)
+   ___P((double x),
+        ());
+#endif
+#ifdef ___DEFINE_ASINH
+___IMP_FUNC(double,___asinh)
+   ___P((double x),
+        ());
+#endif
+#ifdef ___DEFINE_ACOSH
+___IMP_FUNC(double,___acosh)
+   ___P((double x),
+        ());
+#endif
+#ifdef ___DEFINE_ATANH
+___IMP_FUNC(double,___atanh)
+   ___P((double x),
+        ());
+#endif
+#ifdef ___DEFINE_ATAN2
+___IMP_FUNC(double,___atan2)
+   ___P((double y,
+         double x),
+        ());
+#endif
+#ifdef ___DEFINE_POW
+___IMP_FUNC(double,___pow)
+   ___P((double x,
+         double y),
+        ());
+#endif
+#ifdef ___DEFINE_HYPOT
+___IMP_FUNC(double,___hypot)
+   ___P((double x,
+         double y),
+        ());
+#endif
+___IMP_FUNC(___SCMOBJ,___F64_to_STRING)
+   ___P((___PSD
+         double x),
+        ());
+___IMP_FUNC(void,___setup_params_reset)
+   ___P((___setup_params_struct *setup_params),
+        ());
+___IMP_FUNC(___SCMOBJ,___setup)
+   ___P((___setup_params_struct *setup_params),
+        ());
+___IMP_FUNC(void,___cleanup) ___PVOID;
+___IMP_FUNC(void,___cleanup_and_exit_process)
+   ___P((int status),
+        ());
+___IMP_FUNC(___SCMOBJ,___current_vm_resize)
+   ___P((___PSD
+         ___SCMOBJ thunk,
+         int target_processor_count),
+        ());
+___IMP_FUNC(___BOOL,___garbage_collect)
+   ___P((___PSD
+         ___SIZE_TS requested_words_still),
+        ());
+___IMP_FUNC(___SCMOBJ,___setup_vmstate)
+   ___P((___virtual_machine_state ___vms),
+        ());
+___IMP_FUNC(void,___cleanup_vmstate)
+   ___P((___virtual_machine_state ___vms),
+        ());
+___IMP_FUNC(___SCMOBJ,___setup_pstate)
+   ___P((___processor_state ___ps,
+         ___virtual_machine_state ___vms),
+        ());
+___IMP_FUNC(void,___cleanup_pstate)
+   ___P((___processor_state ___ps),
+        ());
+___IMP_FUNC(___SIZE_T,___get_min_heap) ___PVOID;
+___IMP_FUNC(void,___set_min_heap)
+   ___P((___SIZE_T bytes),
+        ());
+___IMP_FUNC(___SIZE_T,___get_max_heap) ___PVOID;
+___IMP_FUNC(void,___set_max_heap)
+   ___P((___SIZE_T bytes),
+        ());
+___IMP_FUNC(int,___get_live_percent) ___PVOID;
+___IMP_FUNC(void,___set_live_percent)
+   ___P((int percent),
+        ());
+___IMP_FUNC(int,___get_parallelism_level) ___PVOID;
+___IMP_FUNC(void,___set_parallelism_level)
+   ___P((int level),
+        ());
+___IMP_FUNC(int,___get_standard_level) ___PVOID;
+___IMP_FUNC(void,___set_standard_level)
+   ___P((int level),
+        ());
+___IMP_FUNC(int,___get_debug_settings) ___PVOID;
+___IMP_FUNC(int,___set_debug_settings)
+   ___P((int mask,
+         int new_settings),
+        ());
+___IMP_FUNC(int,___get_io_settings)
+   ___P((int index),
+        ());
+___IMP_FUNC(void,___set_io_settings)
+   ___P((int index,
+         int settings),
+        ());
+___IMP_FUNC(___UCS_2STRING,___get_gambitdir) ___PVOID;
+___IMP_FUNC(void,___set_gambitdir)
+   ___P((___UCS_2STRING gambitdir),
+        ());
+___IMP_FUNC(___UCS_2STRING*,___get_gambitdir_map) ___PVOID;
+___IMP_FUNC(void,___set_gambitdir_map)
+   ___P((___UCS_2STRING *gambitdir_map),
+        ());
+___IMP_FUNC(___UCS_2STRING*,___get_module_search_order) ___PVOID;
+___IMP_FUNC(void,___set_module_search_order)
+   ___P((___UCS_2STRING *module_search_order),
+        ());
+___IMP_FUNC(___UCS_2STRING*,___get_module_whitelist) ___PVOID;
+___IMP_FUNC(void,___set_module_whitelist)
+   ___P((___UCS_2STRING *module_whitelist),
+        ());
+___IMP_FUNC(int,___get_module_install_mode) ___PVOID;
+___IMP_FUNC(void,___set_module_install_mode)
+   ___P((int module_install_mode),
+        ());
+___IMP_FUNC(___UCS_2STRING,___get_repl_client_addr) ___PVOID;
+___IMP_FUNC(void,___set_repl_client_addr)
+   ___P((___UCS_2STRING repl_client_addr),
+        ());
+___IMP_FUNC(___UCS_2STRING,___get_repl_server_addr) ___PVOID;
+___IMP_FUNC(void,___set_repl_server_addr)
+   ___P((___UCS_2STRING repl_server_addr),
+        ());
+
+___IMP_FUNC(___program_startup_info_struct*,___get_program_startup_info)
+   ___PVOID;
+___IMP_FUNC(___SCMOBJ,___call)
+   ___P((___PSD
+         ___WORD nargs,
+         ___SCMOBJ proc,
+         ___SCMOBJ marker),
+        ());
+___IMP_FUNC(___SCMOBJ,___run)
+   ___P((___SCMOBJ thunk),
+        ());
+#ifdef ___USE_UNWIND_C_STACK_TO_TRAMPOLINE
+___IMP_FUNC(void,___unwind_c_stack_to_trampoline)
+   ___P((___PSDNC),
+        ());
+#endif
+#ifdef ___SUPPORT_LOWLEVEL_EXEC
+___IMP_FUNC(void,___lowlevel_exec)
+   ___P((___processor_state ___ps),
+        ());
+#endif
+___IMP_FUNC(___SCMOBJ,___machine_code_block_fixup)
+   ___P((___processor_state ___ps,
+         void *mcb,
+         ___SCMOBJ fixup_locs,
+         ___SCMOBJ fixup_objs),
+        ());
+___IMP_FUNC(void,___throw_error)
+   ___P((___PSD
+         ___SCMOBJ err),
+        ());
+___IMP_FUNC(void,___propagate_error)
+   ___P((___PSD
+         ___SCMOBJ err),
+        ());
+#ifdef ___DEBUG_HOST_CHANGES
+___IMP_FUNC(void,___register_host_entry)
+   ___P((___PSD
+         ___WORD start,
+         char *module_name,
+         char *file,
+         int line),
+        ());
+#endif
+#ifdef ___ACTIVITY_LOG
+___IMP_FUNC(void,___actlog_add_pstate)
+   ___P((___processor_state ___ps,
+         ___U16 *type,
+         char *name,
+         ___U32 color),
+        ());
+___IMP_FUNC(void,___actlog_begin_pstate)
+   ___P((___processor_state ___ps,
+         ___U16 *type,
+         char *name,
+         ___U32 color),
+        ());
+___IMP_FUNC(void,___actlog_end_pstate)
+   ___P((___processor_state ___ps),
+        ());
+___IMP_FUNC(void,___actlog_start)
+   ___P((___processor_state ___ps),
+        ());
+___IMP_FUNC(void,___actlog_stop)
+   ___P((___processor_state ___ps),
+        ());
+___IMP_FUNC(void,___actlog_dump)
+   ___P((___virtual_machine_state ___vms,
+         char *filename),
+        ());
+#endif
+___IMP_FUNC(void,___raise_high_level_interrupt_pstate)
+   ___P((___processor_state ___ps,
+         ___SCMOBJ intr),
+        ());
+___IMP_FUNC(___SCMOBJ,___get_next_high_level_interrupt_pstate)
+   ___P((___processor_state ___ps),
+        ());
+___IMP_FUNC(void,___init_procedural_interrupt)
+   ___P((void *intr,
+         ___SCMOBJ (*execute_fn) ___P((void *self, ___SCMOBJ op),())),
+        ());
+___IMP_FUNC(void,___raise_procedural_interrupt_pstate)
+   ___P((___processor_state ___ps,
+         void *intr),
+        ());
+___IMP_FUNC(void,___raise_interrupt_pstate)
+   ___P((___processor_state ___ps,
+         int code),
+        ());
+___IMP_FUNC(void,___raise_interrupt_vmstate)
+   ___P((___virtual_machine_state ___vms,
+         int code),
+        ());
+___IMP_FUNC(void,___raise_interrupt)
+   ___P((int code),
+        ());
+___IMP_FUNC(___SCMOBJ,___service_interrupts_pstate)
+   ___P((___processor_state ___ps),
+        ());
+___IMP_FUNC(void,___refresh_interrupts_pstate)
+   ___P((___processor_state ___ps),
+        ());
+___IMP_FUNC(void,___disable_interrupts_pstate)
+   ___P((___processor_state ___ps),
+        ());
+___IMP_FUNC(void,___enable_interrupts_pstate)
+   ___P((___processor_state ___ps),
+        ());
+#endif
+

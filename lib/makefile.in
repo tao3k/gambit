@@ -84,11 +84,61 @@ GAMBIT_LIB_O = _$(GAMBITLIB)@obj@
 
 NORMAL_C = main.c setup.c mem.c os_setup.c os_base.c os_thread.c os_time.c os_shell.c os_files.c os_dyn.c os_tty.c os_io.c c_intf.c actlog.c
 NORMAL_CPP =
+OS_IO_SOURCES = _os_io/device-groups.inc _os_io/nonblocking-pumps.inc \
+  _os_io/generic-devices.inc _os_io/device-close-and-select.inc \
+  _os_io/timer-and-byte-streams.inc _os_io/serial-streams.inc \
+  _os_io/pipe-streams.inc _os_io/process-streams.inc \
+  _os_io/tls-streams.inc _os_io/tcp-streams.inc \
+  _os_io/tcp-server-and-udp.inc _os_io/directory-and-evqueue.inc \
+  _os_io/file-streams.inc _os_io/file-options-and-platform.inc \
+  _os_io/process-spawn.inc _os_io/process-exec-helpers.inc \
+  _os_io/device-open-core.inc _os_io/device-open-net-dir.inc \
+  _os_io/device-select-loop.inc _os_io/module-setup.inc
+OS_TTY_SOURCES = _os_tty/extensible-string.inc _os_tty/tty-mode-settings.inc \
+  _os_tty/device-raw-io.inc _os_tty/lineeditor-input-decoder.inc \
+  _os_tty/lineeditor-history.inc _os_tty/lineeditor-terminal-ops.inc \
+  _os_tty/lineeditor-cursor-io.inc _os_tty/lineeditor-input-events.inc \
+  _os_tty/lineeditor-editing.inc _os_tty/lineeditor-completion.inc \
+  _os_tty/device-lifecycle.inc _os_tty/module-setup.inc
+MEMORY_SOURCES = _mem/configuration.inc _mem/heap-parameters.inc \
+  _mem/aligned-and-rc-allocation.inc _mem/movable-sections.inc \
+  _mem/permanent-allocation.inc _mem/still-and-object-allocation.inc \
+  _mem/symbols-and-keywords.inc _mem/diagnostics.inc \
+  _mem/heap-sections.inc _mem/gc-roots-and-marking.inc \
+  _mem/object-scanning.inc _mem/wills-and-weak-tables.inc \
+  _mem/hash-tables.inc _mem/continuation-and-resize.inc \
+  _mem/collection-round.inc _mem/heap-limits-and-stats.inc
+C_INTF_SOURCES = _c_intf/int64-arith.inc _c_intf/char-encoding.inc \
+  _c_intf/sfun-and-foreign-core.inc _c_intf/scm-to-c-integers.inc \
+  _c_intf/scm-to-c-scalars.inc _c_intf/scm-to-c-foreign.inc \
+  _c_intf/scm-to-c-strings.inc _c_intf/scm-to-c-wide-strings.inc \
+  _c_intf/c-to-scm-integers.inc _c_intf/c-to-scm-scalars-foreign.inc \
+  _c_intf/c-to-scm-strings.inc _c_intf/c-to-scm-wide-strings.inc
+SETUP_SOURCES = _setup/global-state-and-vm.inc _setup/interrupts-and-sync.inc \
+  _setup/vm-resize-and-processors.inc _setup/module-setup.inc \
+  _setup/char-ops.inc _setup/num-ops.inc \
+  _setup/math-fallbacks.inc _setup/c-call-handler.inc \
+  _setup/subprocedure-intro.inc _setup/pstate-vmstate-setup.inc \
+  _setup/runtime-options.inc _setup/program-setup.inc
+OS_SETUP_SOURCES = _os_setup/posix-fd-and-stats.inc \
+  _os_setup/network-address-info.inc _os_setup/network-host-and-services.inc \
+  _os_setup/file-times-and-stat.inc _os_setup/user-group-and-pid.inc \
+  _os_setup/sys-info-and-module-setup.inc
+OS_FILES_SOURCES = _os_files/classic-macos-paths.inc \
+  _os_files/long-path-and-windows.inc _os_files/path-expansion.inc \
+  _os_files/filesystem-ops.inc _os_files/module-setup.inc
+OS_BASE_SOURCES = _os_base/stdio-and-memory.inc _os_base/program-startup.inc \
+  _os_base/error-numbers.inc _os_base/error-formatting.inc \
+  _os_base/fp-intr-and-setup.inc
+OS_TIME_SOURCES = _os_time/time-ops.inc \
+  _os_time/time-conversion-and-process.inc \
+  _os_time/heartbeat-interrupt.inc _os_time/thread-and-module-setup.inc
+NORMAL_INC = $(OS_IO_SOURCES) $(OS_TTY_SOURCES) $(MEMORY_SOURCES) $(C_INTF_SOURCES) $(SETUP_SOURCES) $(OS_SETUP_SOURCES) $(OS_FILES_SOURCES) $(OS_BASE_SOURCES) $(OS_TIME_SOURCES)
 NORMAL_H = setup.h mem.h os.h os_setup.h os_base.h os_thread.h os_time.h os_shell.h os_files.h os_dyn.h os_tty.h os_io.h c_intf.h actlog.h dead.h
 NORMAL_O = main@obj@ setup@obj@ mem@obj@ c_intf@obj@ actlog@obj@ os_setup@obj@ os_base@obj@ os_thread@obj@ os_time@obj@ os_shell@obj@ os_files@obj@ os_dyn@obj@ os_tty@obj@ os_io@obj@
 NORMAL_O_PLUS = +main@obj@ +setup@obj@ +mem@obj@ +c_intf@obj@ +actlog@obj@ +os_setup@obj@ +os_base@obj@ +os_thread@obj@ +os_time@obj@ +os_shell@obj@ +os_files@obj@ +os_dyn@obj@ +os_tty@obj@ +os_io@obj@
 NORMAL_O_COMMA = main@obj@,setup@obj@,mem@obj@,c_intf@obj@,actlog@obj@,os_setup@obj@,os_base@obj@,os_thread@obj@,os_time@obj@,os_shell@obj@,os_files@obj@,os_dyn@obj@,os_tty@obj@,os_io@obj@
-NORMAL_SOURCES = $(NORMAL_C) $(NORMAL_CPP) $(NORMAL_H)
+NORMAL_SOURCES = $(NORMAL_C) $(NORMAL_CPP) $(NORMAL_H) $(NORMAL_INC)
 
 HEADERS_SCM = "_kernel\#.scm" "_system\#.scm" "_num\#.scm" "_std\#.scm" \
 "_eval\#.scm" "_module\#.scm" "_io\#.scm" "_nonstd\#.scm" "_thread\#.scm" \
@@ -326,43 +376,43 @@ $(GAMBIT_LIB_O): $(GAMBIT_LIB_C)
 main@obj@: main.c os.h os_setup.h os_base.h os_shell.h setup.h
 	@BUILD_OBJ_RTS@ -D___LIBRARY
 
-setup@obj@: setup.c os.h os_setup.h os_base.h os_files.h os_dyn.h os_thread.h setup.h mem.h c_intf.h
+setup@obj@: setup.c $(SETUP_SOURCES) os.h os_setup.h os_base.h os_files.h os_dyn.h os_thread.h setup.h mem.h c_intf.h
 	@BUILD_OBJ_RTS@ -D___LIBRARY
 
-mem@obj@: mem.c os.h os_setup.h os_base.h os_time.h setup.h mem.h c_intf.h actlog.h
+mem@obj@: mem.c $(MEMORY_SOURCES) os.h os_setup.h os_base.h os_time.h setup.h mem.h c_intf.h actlog.h
 	@BUILD_OBJ_RTS@ -D___LIBRARY
 
-c_intf@obj@: c_intf.c os.h os_base.h os_dyn.h setup.h mem.h c_intf.h
+c_intf@obj@: c_intf.c $(C_INTF_SOURCES) os.h os_base.h os_dyn.h setup.h mem.h c_intf.h
 	@BUILD_OBJ_RTS@ -D___LIBRARY
 
 actlog@obj@: actlog.c os.h os_base.h os_time.h actlog.h
 	@BUILD_OBJ_RTS@ -D___LIBRARY
 
-os_setup@obj@: os_setup.c os.h os_setup.h os_thread.h os_base.h os_time.h os_shell.h os_files.h os_dyn.h os_tty.h os_io.h setup.h mem.h c_intf.h
+os_setup@obj@: os_setup.c $(OS_SETUP_SOURCES) os.h os_setup.h os_thread.h os_base.h os_time.h os_shell.h os_files.h os_dyn.h os_tty.h os_io.h setup.h mem.h c_intf.h
 	@BUILD_OBJ_RTS@ -D___LIBRARY
 
-os_base@obj@: os_base.c os.h os_base.h setup.h
+os_base@obj@: os_base.c $(OS_BASE_SOURCES) os.h os_base.h setup.h
 	@BUILD_OBJ_RTS@ -D___LIBRARY
 
 os_thread@obj@: os_thread.c os.h os_base.h os_thread.h
 	@BUILD_OBJ_RTS@ -D___LIBRARY
 
-os_time@obj@: os_time.c os.h os_thread.h os_base.h os_time.h
+os_time@obj@: os_time.c $(OS_TIME_SOURCES) os.h os_thread.h os_base.h os_time.h
 	@BUILD_OBJ_RTS@ -D___LIBRARY
 
 os_shell@obj@: os_shell.c os.h os_setup.h os_base.h os_shell.h os_files.h
 	@BUILD_OBJ_RTS@ -D___LIBRARY
 
-os_files@obj@: os_files.c os.h os_base.h os_shell.h os_files.h setup.h
+os_files@obj@: os_files.c $(OS_FILES_SOURCES) os.h os_base.h os_shell.h os_files.h setup.h
 	@BUILD_OBJ_RTS@ -D___LIBRARY
 
 os_dyn@obj@: os_dyn.c os.h os_base.h os_shell.h os_files.h os_dyn.h
 	@BUILD_OBJ_RTS@ -D___LIBRARY
 
-os_tty@obj@: os_tty.c os.h os_setup.h os_thread.h os_base.h os_tty.h os_shell.h os_io.h mem.h c_intf.h
+os_tty@obj@: os_tty.c $(OS_TTY_SOURCES) os.h os_setup.h os_thread.h os_base.h os_tty.h os_shell.h os_io.h mem.h c_intf.h
 	@BUILD_OBJ_RTS@ -D___LIBRARY
 
-os_io@obj@: os_io.c os.h os_setup.h os_base.h os_io.h os_tty.h os_shell.h os_files.h setup.h c_intf.h
+os_io@obj@: os_io.c $(OS_IO_SOURCES) os.h os_setup.h os_base.h os_io.h os_tty.h os_shell.h os_files.h setup.h c_intf.h
 	@BUILD_OBJ_RTS@ -D___LIBRARY
 
 bootstrap-pre:
@@ -491,8 +541,9 @@ dist-pre dist-devel-pre:
 	@echo "  Copying distribution files:"
 	@for file in $(DISTFILES); do \
 	  echo "    $(herefromroot)/$$file"; \
-	  ln $(srcdirpfx)$$file $(rootfromhere)/$(PACKAGE_TARNAME)/$(herefromroot) 2> /dev/null \
-	    || cp -p $(srcdirpfx)$$file $(rootfromhere)/$(PACKAGE_TARNAME)/$(herefromroot); \
+	  case "$$file" in */*) d=`dirname "$$file"`; mkdir -p "$(rootfromhere)/$(PACKAGE_TARNAME)/$(herefromroot)/$$d";; esac; \
+	  ln $(srcdirpfx)$$file $(rootfromhere)/$(PACKAGE_TARNAME)/$(herefromroot)/$$file 2> /dev/null \
+	    || cp -p $(srcdirpfx)$$file $(rootfromhere)/$(PACKAGE_TARNAME)/$(herefromroot)/$$file; \
 	done
 	@echo "    $(herefromroot)/guide"
 	(cd $(srcdir) ; COPYFILE_DISABLE=1 tar cf - guide) | (cd $(rootfromhere)/$(PACKAGE_TARNAME)/$(herefromroot) ; tar xf -)

@@ -1,0 +1,722 @@
+/*---------------------------------------------------------------------------*/
+
+#ifdef ENABLE_CONSISTENCY_CHECKS
+
+#define mark_array(start,n) mark_array_debug (start,n,__LINE__)
+
+___HIDDEN void mark_array_debug
+   ___P((___PSD
+         ___WORD *start,
+         ___WORD n,
+         int line),
+        (___PSV
+         start,
+         n,
+         line)
+___PSDKR
+___WORD *start;
+___WORD n;
+int line;)
+
+#else
+
+___HIDDEN void mark_array
+   ___P((___PSD
+         ___WORD *start,
+         ___WORD n),
+        (___PSV
+         start,
+         n)
+___PSDKR
+___WORD *start;
+___WORD n;)
+
+#endif
+{
+  ___PSGET
+  ___WORD *alloc = alloc_heap_ptr;
+  ___WORD *limit = alloc_heap_limit;
+
+#ifdef ENABLE_CONSISTENCY_CHECKS
+  mark_array_call_line = line;
+#endif
+
+  while (n-- > 0)
+    {
+      ___WORD *cell = start++;
+
+    again: /* looping back here is possible when tail marking */
+      {
+        ___WORD obj = *cell;
+
+        if (___MEM_ALLOCATED(obj))
+          {
+            ___WORD *body;
+            ___WORD head;
+            int head_typ;
+            int subtype;
+
+#ifdef ENABLE_CONSISTENCY_CHECKS
+            if (___DEBUG_SETTINGS_LEVEL(___GSTATE->setup_params.debug_settings) >= 1)
+              validate_old_obj (___PSP obj);
+#endif
+
+            body = ___BODY0(obj);
+            head = body[-1];
+            subtype = ___HD_SUBTYPE(head);
+            head_typ = ___HD_TYP(head);
+
+            if (head_typ == ___MOVABLE0)
+              {
+                ___SIZE_TS words = ___HD_WORDS(head);
+
+                /*TODO: add allocation of handle if using handles*/
+#if ___WS == 4
+                ___BOOL pad = 0;
+                while (alloc + words + (subtype >= ___sS64VECTOR ? 2 : 1) >
+                       limit)
+#else
+                while (alloc + words + 1 > limit)
+#endif
+                  {
+                    alloc_heap_ptr = alloc;
+                    end_heap_chunk (___ps);
+                    next_heap_msection (___ps);
+                    prepare_heap_msection (___ps);
+                    alloc = alloc_heap_ptr;
+                    limit = alloc_heap_limit;
+                  }
+#if ___WS != 8
+                /*
+                 * ___sS64VECTOR, ___sU64VECTOR, ___sF64VECTOR,
+                 * ___sFLONUM and ___sBIGNUM need to be aligned on a
+                 * multiple of 8.
+                 */
+                if (subtype >= ___sS64VECTOR)
+                  {
+                    if ((___CAST(___WORD,alloc) & (8-1)) == 0)
+                      *alloc++ = ___MAKE_HD_WORDS(0, ___sVECTOR);
+                    else
+                      pad = 1;
+                  }
+#endif
+                *alloc++ = head;
+
+#ifdef ___SINGLE_THREADED_VMS
+
+                body[-1] = ___TAG(alloc - ___REFERENCE_TO_BODY, ___FORW);
+
+#else
+
+                {
+                  ___WORD head_now =
+                    ___COMPARE_AND_SWAP_WORD(&body[-1],
+                                             head,
+                                             ___TAG(alloc - ___REFERENCE_TO_BODY, ___FORW));
+
+                  if (head_now != head)
+                    {
+                      /*
+                       * Other processor forwarded the object first so
+                       * the allocation must be undone and head_now is
+                       * the correct forwarding pointer.
+                       */
+
+                      alloc--;
+                      *cell = ___TAG(___UNTAG_AS(head_now, ___FORW), ___TYP(obj));
+                      continue;
+                    }
+                }
+
+#endif
+
+                *cell = ___TAG(alloc - ___REFERENCE_TO_BODY, ___TYP(obj));
+
+                if (words > 0 && subtype <= ___sBOXVALUES)
+                  cell = alloc;
+                else
+                  cell = 0;
+
+                while (words > 0)
+                  {
+                    *alloc++ = *body++;
+                    words--;
+                  }
+#if ___WS == 4
+                if (pad)
+                  *alloc++ = ___MAKE_HD_WORDS(0, ___sVECTOR);
+#endif
+                if (alloc >= alloc_heap_chunk_limit)
+                  {
+                    alloc_heap_ptr = alloc;
+                    end_heap_chunk (___ps);
+                    start_heap_chunk (___ps);
+                    alloc = alloc_heap_ptr;
+                  }
+
+                if (cell != 0) goto again;
+              }
+            else if (head_typ == ___STILL)
+              {
+#ifdef ___SINGLE_THREADED_VMS
+
+                if (body[___STILL_MARK - ___STILL_BODY] == -1)
+                  {
+                    body[___STILL_MARK - ___STILL_BODY]
+                      = ___CAST(___WORD,still_objs_to_scan);
+                    still_objs_to_scan
+                      = ___CAST(___WORD,body - ___STILL_BODY);
+                  }
+
+#else
+
+                if (___COMPARE_AND_SWAP_WORD(&body[___STILL_MARK - ___STILL_BODY],
+                                             -1,
+                                             ___CAST(___WORD,still_objs_to_scan))
+                    == -1)
+                  {
+                    still_objs_to_scan
+                      = ___CAST(___WORD,body - ___STILL_BODY);
+                  }
+#endif
+              }
+            else if (___TESTTYPE(head_typ, ___FORW))
+              {
+                *cell = ___TAG(___UNTAG_AS(head, ___FORW), ___TYP(obj));
+              }
+#ifdef ENABLE_CONSISTENCY_CHECKS
+            else if (___DEBUG_SETTINGS_LEVEL(___GSTATE->setup_params.debug_settings) >= 1 &&
+                     head_typ != ___PERM)
+              bug (___PSP obj, 0, "was not ___PERM, ___STILL, ___MOVABLE0 or ___FORW");
+#endif
+          }
+      }
+    }
+
+  alloc_heap_ptr = alloc;
+}
+
+
+___HIDDEN void mark_captured_continuation
+   ___P((___PSD
+         ___WORD *orig_ptr),
+        (___PSV
+         orig_ptr)
+___PSDKR
+___WORD *orig_ptr;)
+{
+  ___PSGET
+  ___WORD *ptr = orig_ptr;
+  int fs, link, i;
+  ___WORD *fp;
+  ___WORD ra1;
+  ___WORD ra2;
+  ___WORD cf;
+
+  cf = *ptr;
+
+#ifdef SHOW_FRAMES
+  ___printf ("mark_captured_continuation cf=%p\n", ___CAST(void*,cf));
+#endif
+
+  if (___FIXNUMP(cf) && cf != ___END_OF_CONT_MARKER)
+    {
+      /* continuation frame is in the stack */
+
+      ___WORD *alloc = alloc_heap_ptr;
+      ___WORD *limit = alloc_heap_limit;
+
+      MISC_MEM_LOCK();
+
+      next_frame:
+
+      fp = ___CAST(___WORD*,cf);
+
+      ra1 = ___FP_STK(fp,-___FRAME_STACK_RA);
+
+#ifdef SHOW_FRAMES
+        ___printf ("  frame [ra=0x%" ___PRIxWORD "] ", ra1);
+#endif
+
+      if (ra1 == ___GSTATE->internal_return)
+        {
+          ___WORD actual_ra = ___FP_STK(fp,___RETI_RA);
+          ___RETI_GET_FS_LINK(actual_ra,fs,link)
+          ___COVER_MARK_CAPTURED_CONTINUATION_RETI;
+        }
+      else
+        {
+          ___RETN_GET_FS_LINK(ra1,fs,link)
+          ___COVER_MARK_CAPTURED_CONTINUATION_RETN;
+        }
+
+#ifdef SHOW_FRAMES
+        ___printf ("fs=%d link=%d fp=%p ra=", fs, link, fp);
+        print_value (ra1);
+        ___printf ("\n");
+#endif
+
+      ___FP_ADJFP(fp,-___FRAME_SPACE(fs)) /* get base of frame */
+
+      ra2 = ___FP_STK(fp,link+1);
+
+      if (___FIXNUMP(ra2))
+        {
+          ___COVER_MARK_CAPTURED_CONTINUATION_ALREADY_COPIED;
+          *ptr = ra2; /* already copied, replace by forwarding pointer */
+        }
+      else
+        {
+          ___WORD forw;
+          ___SIZE_TS words;
+
+          ___COVER_MARK_CAPTURED_CONTINUATION_COPY;
+
+          words = fs + ___FRAME_EXTRA_SLOTS;
+
+          while (alloc + words + ___SUBTYPED_BODY > limit)
+            {
+              alloc_heap_ptr = alloc;
+              end_heap_chunk (___ps);
+              next_heap_msection (___ps);
+              prepare_heap_msection (___ps);
+              alloc = alloc_heap_ptr;
+              limit = alloc_heap_limit;
+            }
+
+          /*TODO: add allocation of handle if using handles*/
+
+          *alloc++ = ___MAKE_HD_WORDS(words, ___sFRAME);
+#if ___SUBTYPED_BODY != 1
+          #error "___SUBTYPED_BODY != 1"
+#endif
+          forw = ___TAG(alloc - ___REFERENCE_TO_BODY, ___tFIXNUM);
+          *alloc++ = ra1;
+#if ___FRAME_EXTRA_SLOTS != 1
+          #error "___FRAME_EXTRA_SLOTS != 1"
+#endif
+
+          for (i=fs; i>0; i--)
+            *alloc++ = ___FP_STK(fp,i);
+
+          if (ra2 == ___GSTATE->handler_break)
+            {
+              /* first frame of that section */
+
+              ___COVER_MARK_CAPTURED_CONTINUATION_FIRST_FRAME;
+
+              cf = ___FP_STK(fp,-___BREAK_FRAME_NEXT);
+            }
+          else
+            {
+              /* not the first frame of that section */
+
+              ___COVER_MARK_CAPTURED_CONTINUATION_NOT_FIRST_FRAME;
+
+              ___FP_SET_STK(fp,-___FRAME_STACK_RA,ra2)
+              cf = ___CAST(___WORD,fp);
+            }
+
+          ___FP_SET_STK(alloc,link+1,cf)
+          ___FP_SET_STK(fp,link+1,forw) /* leave a forwarding pointer */
+
+          *ptr = forw;
+
+          ptr = &___FP_STK(alloc,link+1);
+
+          if (alloc_heap_ptr >= alloc_heap_chunk_limit)
+            {
+              alloc_heap_ptr = alloc;
+              end_heap_chunk (___ps);
+              start_heap_chunk (___ps);
+              alloc = alloc_heap_ptr;
+            }
+
+          if (___FIXNUMP(cf) && cf != ___END_OF_CONT_MARKER)
+            goto next_frame;
+        }
+
+      *orig_ptr = ___TAG(___UNTAG_AS(*orig_ptr, ___tFIXNUM), ___tSUBTYPED);
+
+      alloc_heap_ptr = alloc;
+
+      MISC_MEM_UNLOCK();
+    }
+  else
+    mark_array (___PSP orig_ptr, 1);
+}
+
+
+___HIDDEN void mark_frame
+   ___P((___PSD
+         ___WORD *fp,
+         int fs,
+         ___WORD gcmap,
+         ___WORD *nextgcmap),
+        (___PSV
+         fp,
+         fs,
+         gcmap,
+         nextgcmap)
+___PSDKR
+___WORD *fp;
+int fs;
+___WORD gcmap;
+___WORD *nextgcmap;)
+{
+  int i = 1;
+
+  for (;;)
+    {
+      if (gcmap & 1)
+        {
+          int j = i;
+          do
+            {
+              if (i == fs)
+                {
+#ifdef SHOW_FRAMES
+                  {
+                    int k = j;
+                    while (k <= i)
+                      {
+                        ___WORD obj = ___FP_STK(fp,k);
+                        ___printf ("  %2d: ", k);
+                        print_value (obj);
+                        ___printf ("\n");
+                        k++;
+                      }
+                  }
+#endif
+                  mark_array (___PSP &___FP_STK(fp,i), i-j+1);
+                  return;
+                }
+              if ((i & (___WORD_WIDTH-1)) == 0)
+                gcmap = *nextgcmap++;
+              else
+                gcmap >>= 1;
+              i++;
+            } while (gcmap & 1);
+#ifdef SHOW_FRAMES
+          {
+            int k = j;
+            while (k < i)
+              {
+                ___WORD obj = ___FP_STK(fp,k);
+                ___printf ("  %2d: ", k);
+                print_value (obj);
+                ___printf ("\n");
+                k++;
+              }
+          }
+#endif
+          mark_array (___PSP &___FP_STK(fp,i-1), i-j);
+        }
+      if (i == fs)
+        return;
+      if ((i & (___WORD_WIDTH-1)) == 0)
+        {
+          gcmap = *nextgcmap++;
+#ifdef SHOW_FRAMES
+          ___printf ("gcmap = 0x%" ___PRIxWORD "\n", gcmap);
+#endif
+        }
+      else
+        gcmap >>= 1;
+      i++;
+    }
+}
+
+
+___HIDDEN void mark_continuation
+   ___P((___PSDNC),
+        (___PSVNC)
+___PSDKR)
+{
+  ___PSGET
+  int fs, link;
+  ___WORD *fp;
+  ___WORD ra1;
+  ___WORD ra2;
+  ___WORD gcmap;
+  ___WORD *nextgcmap = 0;
+
+#ifdef ENABLE_CONSISTENCY_CHECKS
+  reference_location = IN_CONTINUATION;
+#endif
+
+  fp = ___ps->fp;
+
+#ifdef SHOW_FRAMES
+  ___printf ("mark_continuation fp=%p\n", fp);
+#endif
+
+  if (fp != ___ps->stack_break)
+    for (;;)
+      {
+        ra1 = ___FP_STK(fp,-___FRAME_STACK_RA);
+
+#ifdef SHOW_FRAMES
+        ___printf ("  frame [ra=0x%" ___PRIxWORD "] ", ra1);
+#endif
+
+        if (ra1 == ___GSTATE->internal_return)
+          {
+            ___WORD actual_ra = ___FP_STK(fp,___RETI_RA);
+            ___RETI_GET_FS_LINK_GCMAP(actual_ra,fs,link,gcmap,nextgcmap)
+            ___COVER_MARK_CONTINUATION_RETI;
+          }
+        else
+          {
+            ___RETN_GET_FS_LINK_GCMAP(ra1,fs,link,gcmap,nextgcmap)
+            ___COVER_MARK_CONTINUATION_RETN;
+          }
+
+#ifdef SHOW_FRAMES
+        ___printf ("fs=%d link=%d fp=%p ra=", fs, link, fp);
+        print_value (ra1);
+        ___printf ("\n");
+#endif
+
+        ___FP_ADJFP(fp,-___FRAME_SPACE(fs)) /* get base of frame */
+
+        ra2 = ___FP_STK(fp,link+1);
+
+#ifdef SHOW_FRAMES
+        if (fp == ___ps->stack_break)
+          ___printf ("  (first frame above break frame)\n");
+#endif
+
+        mark_frame (___PSP fp, fs, gcmap, nextgcmap);
+
+        if (fp == ___ps->stack_break)
+          break;
+
+        ___FP_SET_STK(fp,-___FRAME_STACK_RA,ra2)
+      }
+
+  mark_captured_continuation (___PSP &___FP_STK(fp,-___BREAK_FRAME_NEXT));
+}
+
+
+___HIDDEN void mark_rc
+   ___P((___PSDNC),
+        (___PSVNC)
+___PSDKR)
+{
+  ___PSGET
+  ___rc_header *h = rc_head.next;
+
+#ifdef ENABLE_CONSISTENCY_CHECKS
+  reference_location = IN_RC;
+#endif
+
+  while (h != &rc_head)
+    {
+      ___rc_header *next = h->next;
+      mark_array (___PSP &h->data, 1);
+      h = next;
+    }
+}
+
+
+#define UNMARKED_MOVABLE(obj) \
+((unmarked_typ = ___HD_TYP((unmarked_body=___BODY0(obj))[-1])) == ___MOVABLE0)
+
+#define UNMARKED_STILL(obj) \
+(unmarked_typ == ___STILL && \
+ unmarked_body[___STILL_MARK - ___STILL_BODY] == -1)
+
+#define UNMARKED(obj) \
+(UNMARKED_MOVABLE(obj) || UNMARKED_STILL(obj))
+
+
+___HIDDEN ___SIZE_TS scan
+   ___P((___PSD
+         ___WORD *body,
+         ___WORD head),
+        (___PSV
+         body,
+         head)
+___PSDKR
+___WORD *body;
+___WORD head;)
+{
+  ___PSGET
+  ___SIZE_TS words = ___HD_WORDS(head);
+  int subtype = ___HD_SUBTYPE(head);
+
+#ifdef ENABLE_CONSISTENCY_CHECKS
+  reference_location = IN_OBJECT;
+  container_body = body;
+#endif
+
+  switch (subtype)
+    {
+    case ___sFOREIGN:
+    case ___sSTRING:
+    case ___sS8VECTOR:
+    case ___sU8VECTOR:
+    case ___sS16VECTOR:
+    case ___sU16VECTOR:
+    case ___sS32VECTOR:
+    case ___sU32VECTOR:
+    case ___sS64VECTOR:
+    case ___sU64VECTOR:
+    case ___sF32VECTOR:
+    case ___sF64VECTOR:
+    case ___sFLONUM:
+    case ___sBIGNUM:
+      break;
+
+    case ___sWEAK:
+      if (words == ___WILL_SIZE)
+        {
+          /* Object is a will */
+
+          /*
+           * The will contains a weak reference to its testator object
+           * and a strong reference to the action procedure.
+           * Consequently, the action procedure must be marked and,
+           * only if traverse_weak_refs is true, the testator object
+           * is also marked.  The link field is never scanned.
+           */
+
+          if (traverse_weak_refs)
+            mark_array (___PSP body+1, 2); /* scan action and testator */
+          else
+            {
+              mark_array (___PSP body+2, 1); /* scan action only */
+
+              /*
+               * Remember that this will's testator object remains to
+               * be marked by the process_wills function.
+               */
+
+              body[0] = body[0] | ___UNMARKED_TESTATOR_WILL;
+            }
+        }
+      else
+        {
+          /* Object is a GC hash table */
+
+          int flags = ___INT(body[___GCHASHTABLE_FLAGS]);
+          int i;
+
+          if ((flags & ___GCHASHTABLE_FLAG_WEAK_KEYS) == 0 &&
+              (flags & ___GCHASHTABLE_FLAG_MEM_ALLOC_KEYS))
+            {
+              for (i=words-2; i>=___GCHASHTABLE_KEY0; i-=2)
+                mark_array (___PSP body+i, 1); /* mark objects in key fields */
+            }
+
+          if ((flags & ___GCHASHTABLE_FLAG_WEAK_VALS) == 0)
+            {
+              for (i=words-1; i>=___GCHASHTABLE_VAL0; i-=2)
+                mark_array (___PSP body+i, 1); /* mark objects in value fields */
+            }
+
+          body[0] = reached_gc_hash_tables;
+          reached_gc_hash_tables = ___CAST(___WORD,body);
+        }
+      break;
+
+    case ___sSYMBOL:
+    case ___sKEYWORD:
+      mark_array (___PSP body, 1); /* only scan name of symbols & keywords */
+      break;
+
+    case ___sCONTINUATION:
+      mark_captured_continuation (___PSP &body[___CONTINUATION_FRAME]);
+      mark_array (___PSP body+1, words-1); /* skip the frame pointer */
+      break;
+
+    case ___sFRAME:
+      {
+        int fs, link;
+        ___WORD *fp = body + ___FRAME_EXTRA_SLOTS;
+        ___WORD ra = body[0];
+        ___WORD gcmap;
+        ___WORD *nextgcmap = 0;
+        ___WORD frame;
+
+#ifdef SHOW_FRAMES
+        ___printf ("___sFRAME object\n");
+        ___printf ("  frame [ra=0x%" ___PRIxWORD "] ", ra);
+#endif
+
+        if (ra == ___GSTATE->internal_return)
+          {
+            ___WORD actual_ra = body[___FRAME_RETI_RA];
+            ___RETI_GET_FS_LINK_GCMAP(actual_ra,fs,link,gcmap,nextgcmap)
+            ___COVER_SCAN_FRAME_RETI;
+          }
+        else
+          {
+            ___RETN_GET_FS_LINK_GCMAP(ra,fs,link,gcmap,nextgcmap)
+            ___COVER_SCAN_FRAME_RETN;
+          }
+
+#ifdef SHOW_FRAMES
+        ___printf ("fs=%d link=%d fp=%p ra=", fs, link, fp);
+        print_value (ra);
+        ___printf ("\n");
+#endif
+
+        fp += fs;
+
+        frame = ___FP_STK(fp,link+1);
+
+        if (___FIXNUMP(frame) && frame != ___END_OF_CONT_MARKER)
+          ___FP_SET_STK(fp,link+1,___FAL)
+
+        mark_frame (___PSP fp, fs, gcmap, nextgcmap);
+
+        if (___FIXNUMP(frame) && frame != ___END_OF_CONT_MARKER)
+          ___FP_SET_STK(fp,link+1,___TAG(___UNTAG_AS(frame, ___tFIXNUM), ___tSUBTYPED))
+
+        mark_array (___PSP &body[0], 1);
+      }
+      break;
+
+    case ___sPROCEDURE:
+
+      /*
+       * The object can only be a closure (nonclosures are permanent objects).
+       */
+
+#ifdef ___SUPPORT_LOWLEVEL_EXEC
+
+      /* update the closure's lowlevel code trampoline */
+
+      ___CLO_LOWLEVEL_TRAMPOLINE_SETUP(body,
+                                       body[___LABEL_ENTRY_OR_DESCR]);
+
+#endif
+
+      /* only need to scan the free variables */
+
+      mark_array (___PSP body+___CLO_FREEVARS, words-___CLO_FREEVARS);
+
+      break;
+
+    default:
+
+      if (___HD_TYP(head) == ___MOVABLE0 && subtype <= ___sBOXVALUES)
+        mark_array (___PSP body+1, words-1);
+      else
+        mark_array (___PSP body, words);
+
+      break;
+    }
+
+  return words;
+}
+
+
+#define scan_no_fast_path(ptr, head) \
+do { \
+  ptr += scan (___PSP (ptr)+1, head) + 1; \
+} while (0)
+
+

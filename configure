@@ -15712,7 +15712,12 @@ case "$target_os" in
 #define ___SCRIPT_LINE 0
 #define ___MAX_CHR 0x10ffff
 #define ___VOIDSTAR_WIDTH ___LONG_WIDTH
-#include "gambit.h.in"
+_ACEOF
+
+           sed -n 's/^#include "\(.*\)"$/\1/p' "$srcdir/include/gambit.h.in" |
+             while IFS= read -r header; do cat "$srcdir/include/$header"; done >>conftest.$ac_ext
+
+           cat >>conftest.$ac_ext <<_ACEOF
 
 ___BEGIN_MOD1
 ___END_MOD1
@@ -16237,7 +16242,8 @@ $as_echo "no" >&6; }
 fi
 
 
-ac_config_files="$ac_config_files makefile include/makefile include/gambit.h lib/makefile lib/module-common.mk $RTLIBMAKEFILES gsi/makefile gsc/makefile bin/makefile bin/gambvcs.unix bin/gambvcs.bat.windows bin/gambuild-C.unix bin/gambuild-C.bat.windows bin/gambuild-js.unix bin/gambuild-js.bat.windows bin/gambuild-python.unix bin/gambuild-python.bat.windows bin/gambuild-ruby.unix bin/gambuild-ruby.bat.windows bin/gambuild-php.unix bin/gambuild-php.bat.windows bin/gambuild-java.unix bin/gambuild-java.bat.windows bin/gambuild-x86.unix bin/gambuild-x86.bat.windows bin/gambuild-x86-64.unix bin/gambuild-x86-64.bat.windows bin/gambuild-arm.unix bin/gambuild-arm.bat.windows bin/gambuild-riscv-32.unix bin/gambuild-riscv-32.bat.windows bin/gambuild-riscv-64.unix bin/gambuild-riscv-64.bat.windows bin/gambdoc.unix bin/gambdoc.bat.windows misc/makefile doc/makefile tests/makefile examples/makefile examples/distr-comp/makefile examples/pi/makefile examples/ring/makefile examples/web-repl/makefile examples/web-server/makefile examples/tcltk/makefile examples/Xlib-simple/makefile examples/pthread/makefile examples/misc/makefile bench/makefile contrib/makefile contrib/GambitREPL/makefile contrib/try/makefile contrib/xactlog/makefile prebuilt/makefile prebuilt/macosx/makefile prebuilt/macosx/build-phase2 prebuilt/windows/makefile prebuilt/windows/build-phase2 githooks/makefile"
+ac_config_files="$ac_config_files makefile include/makefile lib/makefile lib/module-common.mk $RTLIBMAKEFILES gsi/makefile gsc/makefile bin/makefile bin/gambvcs.unix bin/gambvcs.bat.windows bin/gambuild-C.unix bin/gambuild-C.bat.windows bin/gambuild-js.unix bin/gambuild-js.bat.windows bin/gambuild-python.unix bin/gambuild-python.bat.windows bin/gambuild-ruby.unix bin/gambuild-ruby.bat.windows bin/gambuild-php.unix bin/gambuild-php.bat.windows bin/gambuild-java.unix bin/gambuild-java.bat.windows bin/gambuild-x86.unix bin/gambuild-x86.bat.windows bin/gambuild-x86-64.unix bin/gambuild-x86-64.bat.windows bin/gambuild-arm.unix bin/gambuild-arm.bat.windows bin/gambuild-riscv-32.unix bin/gambuild-riscv-32.bat.windows bin/gambuild-riscv-64.unix bin/gambuild-riscv-64.bat.windows bin/gambdoc.unix bin/gambdoc.bat.windows misc/makefile doc/makefile tests/makefile examples/makefile examples/distr-comp/makefile examples/pi/makefile examples/ring/makefile examples/web-repl/makefile examples/web-server/makefile examples/tcltk/makefile examples/Xlib-simple/makefile examples/pthread/makefile examples/misc/makefile bench/makefile contrib/makefile contrib/GambitREPL/makefile contrib/try/makefile contrib/xactlog/makefile prebuilt/makefile prebuilt/macosx/makefile prebuilt/macosx/build-phase2 prebuilt/windows/makefile prebuilt/windows/build-phase2 githooks/makefile"
+ac_config_commands="$ac_config_commands include/gambit.h"
 
 cat >confcache <<\_ACEOF
 # This file is a shell script that caches the results of configure
@@ -16772,6 +16778,7 @@ cat >>$CONFIG_STATUS <<_ACEOF || ac_write_fail=1
 # Files that config.status was made for.
 config_files="$ac_config_files"
 config_headers="$ac_config_headers"
+config_commands="$ac_config_commands"
 
 _ACEOF
 
@@ -16931,7 +16938,7 @@ do
     "include/config.h") CONFIG_HEADERS="$CONFIG_HEADERS include/config.h" ;;
     "makefile") CONFIG_FILES="$CONFIG_FILES makefile" ;;
     "include/makefile") CONFIG_FILES="$CONFIG_FILES include/makefile" ;;
-    "include/gambit.h") CONFIG_FILES="$CONFIG_FILES include/gambit.h" ;;
+    "include/gambit.h") CONFIG_COMMANDS="$CONFIG_COMMANDS include/gambit.h" ;;
     "lib/makefile") CONFIG_FILES="$CONFIG_FILES lib/makefile" ;;
     "lib/module-common.mk") CONFIG_FILES="$CONFIG_FILES lib/module-common.mk" ;;
     "$RTLIBMAKEFILES") CONFIG_FILES="$CONFIG_FILES $RTLIBMAKEFILES" ;;
@@ -17001,6 +17008,7 @@ done
 if $ac_need_defaults; then
   test "${CONFIG_FILES+set}" = set || CONFIG_FILES=$config_files
   test "${CONFIG_HEADERS+set}" = set || CONFIG_HEADERS=$config_headers
+  test "${CONFIG_COMMANDS+set}" = set || CONFIG_COMMANDS=$config_commands
 fi
 
 # Have a temporary directory for convenience.  Make it in the build tree
@@ -17297,7 +17305,7 @@ cat >>$CONFIG_STATUS <<\_ACEOF || ac_write_fail=1
 fi # test -n "$CONFIG_HEADERS"
 
 
-eval set X "  :F $CONFIG_FILES  :H $CONFIG_HEADERS    "
+eval set X "  :F $CONFIG_FILES  :H $CONFIG_HEADERS    :C $CONFIG_COMMANDS"
 shift
 for ac_tag
 do
@@ -17529,10 +17537,16 @@ $as_echo "$as_me: $ac_file is unchanged" >&6;}
       || as_fn_error $? "could not create -" "$LINENO" 5
   fi
  ;;
-
-
+  :C)  { $as_echo "$as_me:${as_lineno-$LINENO}: executing $ac_file commands" >&5
+$as_echo "$as_me: executing $ac_file commands" >&6;}
+ ;;
   esac
 
+
+  case $ac_file$ac_mode in
+    "include/gambit.h":C) (cd include && ${MAKE-make} gambit.h) || exit $? ;;
+
+  esac
 done # for ac_tag
 
 
