@@ -84,12 +84,18 @@
   %fbar-timed-q
   %fbar-timed-q-set!
   %bar-complete-locked!
+  %bar-wake-list!
+  %bar-try-leader!
   %bar-timeout-entry!
   %bar-arrive-spin-c!
   %bar-park-gen-on-sched!
   %bar-park-gen-cont!
   %bar-park-cont!
+  %bar-park-timeout-abort!
+  %bar-park-timeout-on-sched!
   %bar-park-timeout-cont!
+  %bar-wait-timeout-fiber!
+  %bar-wait-timeout-os-thread!
   %make-fiber-condvar
   %fcv-lock
   %fcv-head

@@ -468,16 +468,30 @@
   %select-fast-start
   %select-try-recv!
   %select-reg-ready?
+  %select-reg-one-io!
+  %select-reg-one-sync!
+  %select-reg-one!
   %select-register-all!
+  %select-unlink-entry
+  %select-unreg-one-io!
+  %select-unreg-one-sync!
+  %select-unreg-one!
   %select-unregister-all!
   %ch-single-unregister!
   %ch-unbuf-pop-timed-locked!
   %ch-unbuf-park-send-timeout-cont!
   %ch-unbuf-park-recv-timeout-cont!
   %ch-single-park-timeout-cont!
+  %select-any-reg-ready?
+  %select-park-abort!
+  %select-park-on-sched!
   %select-park-cont!
+  %select-peek-io-gen!
   %select-try-poll!
+  %select-try-poll-into!
   %select-build-regs
+  %select-generic-park-loop!
+  %select-ops-generic-wait!
   %select-tcp4-park-cont!
   %select-tcp4-slow-loop!
   %select-tcp4-park-loop!
