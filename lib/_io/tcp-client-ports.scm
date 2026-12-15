@@ -222,10 +222,11 @@
       (if (##fixnum? result)
 
           (if (and (##fx= result ##err-code-EAGAIN)
-                   (or (##wait-for-io!
-                        (macro-device-port-wdevice-condvar port)
-                        (macro-port-wtimeout port))
-                       ((macro-port-wtimeout-thunk port))))
+                   (let ()
+                     (macro-port-mutex-lock! port)
+                     (macro-port-wait-for-write!
+                      port
+                      (macro-device-port-wdevice-condvar port))))
               (loop)
               (if raise-os-exception?
                   (##raise-os-io-exception port #f result prim port)

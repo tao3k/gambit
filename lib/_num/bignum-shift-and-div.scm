@@ -108,6 +108,43 @@
 
 (define ##reciprocal-cache (##make-table-aux 0 #f #t #f ##eq?))
 
+(define ##reciprocal-cache-box (##vector ##reciprocal-cache))
+
+;; Shared non-blocking exclusive try-acquire helper using atomic CAS observation.
+(define-prim (##with-reciprocal-cache proc)
+  (let ((owned #f))
+    (##dynamic-wind
+     (lambda () (##void))
+     (lambda ()
+       (let ((t (let ()
+                  (##declare (not interrupts-enabled))
+                  (if (##eq? (##vector-cas! ##reciprocal-cache-box 0 #f ##reciprocal-cache)
+                             ##reciprocal-cache)
+                      (begin
+                        (set! owned ##reciprocal-cache)
+                        ##reciprocal-cache)
+                      #f))))
+         (and t (proc t))))
+     (lambda ()
+       (##declare (not interrupts-enabled))
+       (let ((t owned))
+         (if t
+             (begin
+               (set! owned #f)
+               (##vector-cas! ##reciprocal-cache-box 0 t #f))))))))
+
+(define-prim (##reciprocal-cache-ref v)
+  (##with-reciprocal-cache (lambda (t) (##table-ref t v #f))))
+
+(define-prim (##reciprocal-cache-set! v rb bits)
+  (##with-reciprocal-cache
+   (lambda (t)
+     (let ((existing (##table-ref t v #f)))
+       (if (or (##not existing)
+               (##fx< (macro-rb-b existing) bits))
+           (##table-set! t v rb)))))
+  (##void))
+
 (define ##bignum.mdigit-width/2
   (##fxquotient (##bignum.mdigit-width) 2))
 
@@ -131,7 +168,7 @@
     ;; this procedure returns a rb structure containing the reciprocal
     ;; in the r field and the number of bits in the b field
 
-    (let ((cached-rb (##table-ref ##reciprocal-cache v #f)))
+    (let ((cached-rb (##reciprocal-cache-ref v)))
       (if (and cached-rb
                (##not (##fx< (macro-rb-b cached-rb) bits)))
           cached-rb
@@ -184,7 +221,7 @@
                            (macro-make-rb shifted-temp bits))))))
 
             (let ((rb (recip v bits)))
-              (##table-set! ##reciprocal-cache v rb)
+              (##reciprocal-cache-set! v rb bits)
               rb)))))
 
   (define (naive-div u v)

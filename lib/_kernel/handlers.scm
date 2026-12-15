@@ -893,11 +893,13 @@ end-of-code
      if (!___FIXEQ(___VECTORELEM(unwind_destination, 1),
                    ___FIX(___PROCESSOR_ID(___ps,___VMSTATE_FROM_PSTATE(___ps)))))
        {
-         /* not the same processor that created frame */
+         /* not the same processor that created frame; preserve return value in R1 */
+         ___SCMOBJ ret_val = ___R1;
+         ___SCMOBJ target_id = ___VECTORELEM(unwind_destination, 1);
          ___COVER_RETURN_TO_C_HANDLER_WRONG_PROCESSOR;
          ___SET_R0(___ps->handler_return_to_c)
-         ___SET_R1(___VECTORELEM(unwind_destination, 1))
-         ___JUMPPRM(___SET_NARGS(1),
+         ___PUSH_ARGS2(ret_val, target_id)
+         ___JUMPPRM(___SET_NARGS(2),
                     ___PRMCELL(___G__23__23_c_2d_return_2d_on_2d_other_2d_processor.prm))
        }
      else

@@ -28,7 +28,8 @@
    output-readtable:
    readtable:))
 
-(define-prim (##make-u8vector-port src start end psettings)
+(define-prim (##make-u8vector-port src start end psettings
+                                    #!optional (mutex #f))
 
   (define chunk-size 64)
 
@@ -39,7 +40,7 @@
          (u8vector-fifo
           (##subu8vector->fifo src start end chunk-size))
          (mutex
-          (macro-make-port-mutex))
+          (or mutex (macro-make-port-mutex)))
          (rkind
           (if (##fx= direction (macro-direction-out))
               (macro-none-kind)

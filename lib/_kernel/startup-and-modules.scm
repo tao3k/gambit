@@ -6,15 +6,30 @@
 
  ((C)
 
+;; Single-winner latch for VM termination: prevents two SMP processors from
+;; concurrently calling ___propagate_error (which would race OP_VM_RESIZE in
+;; ___cleanup() on processor 0 against OP_PROCESSOR_0_THROW_ERROR from another
+;; processor whose ___BEGIN_TRY catcher has already unwound).
+(define ##exiting-box (##vector #f))
+
 (define-prim (##exit-with-err-code-no-cleanup err-code)
-  (##c-code #<<end-of-code
+  (if (##eq? (##vector-cas! ##exiting-box 0 #t #f) #f)
+      (##c-code #<<end-of-code
 
    ___propagate_error (___PSP ___ARG1);
    ___RESULT = ___VOID; /* never reached */
 
 end-of-code
 
-   err-code))
+       err-code)
+      ;; Block (never spin-yield) so a high-priority loser cannot starve a
+      ;; lower-priority winner on single-processor or oversubscribed runs.
+      (let* ((mut (##make-mutex 'exiting-park))
+             (cv (##make-condvar 'exiting-park)))
+        (let park ()
+          (##mutex-lock! mut)
+          (##mutex-signal-and-condvar-wait! mut cv #t)
+          (park)))))
 
 ))
 
@@ -30,14 +45,77 @@ end-of-code
   (##clear-jobs! ##exit-jobs))
 
 (define ##cleaning-up? #f)
+;; Blocking exit-cleanup synchronization:
+;;   ##exit-cleanup-state is #f (idle) -> owner thread (in progress) -> 'done.
+;; Competing callers block on a condition variable (never spin-yield) so a
+;; higher-priority exiter never starves a lower-priority cleanup owner.
+(define ##exit-cleanup-sync-box (##vector #f))
+(define ##exit-cleanup-state #f)
+
+(define-prim (##exit-cleanup-sync)
+  (let ((pair (##vector-ref-acquire ##exit-cleanup-sync-box 0)))
+    (or pair
+        (let* ((fresh (##cons (##make-mutex 'exit-cleanup)
+                              (##make-condvar 'exit-cleanup)))
+               (prev (##vector-cas! ##exit-cleanup-sync-box 0 fresh #f)))
+          (if (##eq? prev #f) fresh prev)))))
 
 (define-prim (##exit-cleanup)
-  (let ((is-in-cleanup? ##cleaning-up?))
-    (set! ##cleaning-up? #t) ;; only do cleanup once
-    (if (##not is-in-cleanup?)
-        (begin
-          (##execute-and-clear-jobs! ##exit-jobs)
-          (##execute-final-wills!)))))
+  (let* ((self (or (macro-current-thread) 'in-progress))
+         (sync (##exit-cleanup-sync))
+         (mut (##car sync))
+         (cv (##cdr sync))
+         (role
+          (let ((held #f))
+            (##dynamic-wind
+             (lambda ()
+               (##declare (not interrupts-enabled))
+               (##mutex-lock! mut)
+               (set! held #t))
+             (lambda ()
+               (##declare (not interrupts-enabled))
+               (let wait ()
+                 (cond ((##eq? ##exit-cleanup-state #f)
+                        (set! ##exit-cleanup-state self)
+                        'owner)
+                       ((##eq? ##exit-cleanup-state self)
+                        ;; Recursive exit by cleanup owner: proceed without self-deadlock.
+                        'recursive)
+                       ((##eq? ##exit-cleanup-state 'done)
+                        ;; Cleanup already finished.
+                        'done)
+                       (else
+                        ;; Block on completion condvar until owner publishes 'done.
+                        (let ()
+                          (##declare (not interrupts-enabled))
+                          (set! held #f)
+                          (##mutex-signal-and-condvar-wait! mut cv #t))
+                        (let ()
+                          (##declare (not interrupts-enabled))
+                          (##mutex-lock! mut)
+                          (set! held #t))
+                        (wait)))))
+             (lambda ()
+               (##declare (not interrupts-enabled))
+               (if held
+                   (begin
+                     (set! held #f)
+                     (##mutex-unlock! mut))))))))
+    (if (##eq? role 'owner)
+        ;; Unique cleanup owner: always publish 'done and broadcast on normal
+        ;; return, exception, or non-local unwind so blocked waiters wake up.
+        (##dynamic-wind
+         (lambda () (##void))
+         (lambda ()
+           (set! ##cleaning-up? #t)
+           (##execute-and-clear-jobs! ##exit-jobs)
+           (##execute-final-wills!))
+         (lambda ()
+           (##with-mutex
+            mut
+            (lambda ()
+              (set! ##exit-cleanup-state 'done)
+              (##condvar-signal! cv #t))))))))
 
 (define-prim (##exit-with-err-code err-code)
   (##exit-cleanup)
@@ -448,15 +526,32 @@ end-of-code
   (define-prim (##init-mod module-descr)
     #f)))
 
-(define ##registered-modules '()) ;; collection of modules registered in the system
+(define ##registered-modules '()) ;; legacy inspection binding (see ##registered-modules-box)
+(define ##registered-modules-box (##vector '()))
+
+(define-prim (##registered-modules-box-load)
+  (##vector-ref-acquire ##registered-modules-box 0))
 
 (define-prim (##lookup-registered-module module-ref)
-  (let ((x (##lookup-module module-ref ##registered-modules)))
+  (let ((x (##lookup-module module-ref (##registered-modules-box-load))))
     (and x (##car x))))
 
+(define-prim (##remove-module-pair target lst)
+  (if (##eq? lst target)
+      (##cdr lst)
+      (##cons (##car lst) (##remove-module-pair target (##cdr lst)))))
+
 (define-prim (##remove-registered-module module-ref)
-  (let ((x (##lookup-module module-ref ##registered-modules)))
-    (and x (##set-car! x #f))))
+  (##declare (not interrupts-enabled))
+  (let loop ()
+    (let* ((cur (##registered-modules-box-load))
+           (x (##lookup-module module-ref cur)))
+      (if x
+          (let ((next (##remove-module-pair x cur)))
+            (if (##eq? (##vector-cas! ##registered-modules-box 0 next cur) cur)
+                (##void)
+                (loop)))
+          #f))))
 
 (define-prim (##lookup-module module-ref modules)
   (let loop ((lst modules))
@@ -468,17 +563,20 @@ end-of-code
         #f)))
 
 (define-prim (##register-module-descr! module-ref module-descr)
-  ;; TODO: make manipulation of ##registered-modules atomic
-  (let* ((module
-          (macro-make-module module-ref module-descr))
-         (x
-          (##lookup-module module-ref ##registered-modules)))
-    (if x
-        (##set-car! x module)
-        (set! ##registered-modules
-              (##cons module
-                      ##registered-modules)))
-    module))
+  ;; Lock-free persistent list update via ##vector-cas! paired with acquire
+  ;; loads so concurrent module registration/removal cannot drop entries.
+  (##declare (not interrupts-enabled))
+  (let ((module (macro-make-module module-ref module-descr)))
+    (let loop ()
+      (let* ((cur (##registered-modules-box-load))
+             (x (##lookup-module module-ref cur))
+             (next (##cons module
+                           (if x
+                               (##remove-module-pair x cur)
+                               cur))))
+        (if (##eq? (##vector-cas! ##registered-modules-box 0 next cur) cur)
+            module
+            (loop))))))
 
 (define-prim (##register-module-descrs module-descrs)
   (let loop1 ((i 0)

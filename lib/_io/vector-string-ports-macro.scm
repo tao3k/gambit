@@ -391,11 +391,9 @@
                                ;; peer's output port
 
                                (let ((continue?
-                                      (or (##mutex-signal-and-condvar-wait!
-                                           (macro-port-mutex port)
-                                           (,',macro-vect-port-rcondvar port)
-                                           (macro-port-rtimeout port))
-                                          ((macro-port-rtimeout-thunk port)))))
+                                      (macro-port-condvar-wait-for-read!
+                                       port
+                                       (,',macro-vect-port-rcondvar port))))
                                  (macro-port-mutex-lock! port)
                                  (if continue?
                                      (loop)
@@ -438,11 +436,9 @@
                       ;; amount of data waiting to be read
 
                       (let ((continue?
-                             (or (##mutex-signal-and-condvar-wait!
-                                  (macro-port-mutex port)
-                                  (,',macro-vect-port-wcondvar port)
-                                  (macro-port-wtimeout port))
-                                 ((macro-port-wtimeout-thunk port)))))
+                             (macro-port-condvar-wait-for-write!
+                              port
+                              (,',macro-vect-port-wcondvar port))))
                         (macro-port-mutex-lock! port)
                         (if continue?
                             (loop)
@@ -705,7 +701,10 @@
                      psettings1
                      #!optional
                      (psettings2 (macro-absent-obj)))
-         (let* ((init1
+         ;; Share one port mutex across both pipe endpoints to serialize
+         ;; shared FIFO, cursor, close state, and wait predicates.
+         (let* ((mutex (macro-make-port-mutex))
+                (init1
                  (or (macro-psettings-init psettings1)
                      ',empty-vect))
                 (port1
@@ -713,7 +712,7 @@
                   init1
                   0
                   (,##vect-length init1)
-                  psettings1))
+                  psettings1 mutex))
                 (port2
                  (if (##eq? psettings2 (macro-absent-obj))
                      (,##make-vect-port
@@ -734,7 +733,8 @@
                                (macro-psettings-direction-set!
                                 psettings1
                                 (macro-direction-in))))
-                        psettings1))
+                        psettings1)
+                      mutex)
                      (let ((init2
                             (or (macro-psettings-init psettings2)
                                 ',empty-vect)))
@@ -742,7 +742,7 @@
                         init2
                         0
                         (,##vect-length init2)
-                        psettings2)))))
+                        psettings2 mutex)))))
            (let ((wbuf1 (,macro-vect-port-wbuf port1))
                  (wbuf2 (,macro-vect-port-wbuf port2))
                  (whi1 (,macro-vect-port-whi port1))

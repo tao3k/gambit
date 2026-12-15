@@ -103,17 +103,13 @@
 
                      ;; the read would block, so wait and then try again
 
-                     (macro-port-mutex-unlock! port)
-                     (let ((continue?
-                            (or (##wait-for-io!
-                                 (macro-tcp-server-port-rdevice-condvar port)
-                                 (macro-port-rtimeout port))
-                                ((macro-port-rtimeout-thunk port)))))
-                       (if continue?
-                           (begin
-                             (macro-port-mutex-lock! port) ;; regain access to port
-                             (loop))
-                           #!eof)))
+                     (if (macro-port-wait-for-read!
+                          port
+                          (macro-tcp-server-port-rdevice-condvar port))
+                         (begin
+                           (macro-port-mutex-lock! port) ;; regain access to port
+                           (loop))
+                         #!eof))
 
                     (else
 

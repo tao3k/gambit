@@ -1,17 +1,26 @@
-(define ##structure-display-exception-handler-table #f)
+(define ##structure-display-exception-handler-table
+  (##make-table-aux 0 #f #f #f ##eq?))
+
+(define ##structure-display-exception-handler-mutex
+  (##make-lazy-mutex 'structure-display-exception-handler))
+
+(define-prim (##with-structure-display-exception-handler-lock thunk)
+  (##with-lazy-mutex ##structure-display-exception-handler-mutex thunk))
 
 (define-prim (##structure-display-exception-handler-table-get)
-  (or ##structure-display-exception-handler-table
-      (let ((t (##make-table-aux 0 #f #f #f ##eq?)))
-        (set! ##structure-display-exception-handler-table t)
-        ##structure-display-exception-handler-table)))
+  ##structure-display-exception-handler-table)
+
+(define-prim (##structure-display-exception-handler-ref id)
+  (##with-structure-display-exception-handler-lock
+   (lambda ()
+     (##table-ref ##structure-display-exception-handler-table id #f))))
 
 (define-prim (##structure-display-exception-handler-register! id proc)
-  (##declare (not interrupts-enabled))
-  (let ((handler-table (##structure-display-exception-handler-table-get)))
-    (if proc
-        (##table-set! handler-table id proc)
-        (##table-set! handler-table id))))
+  (##with-structure-display-exception-handler-lock
+   (lambda ()
+     (if proc
+         (##table-set! ##structure-display-exception-handler-table id proc)
+         (##table-set! ##structure-display-exception-handler-table id)))))
 
 (define ##display-exception-hook ##default-display-exception)
 

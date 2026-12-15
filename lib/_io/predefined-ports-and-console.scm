@@ -88,20 +88,23 @@
 (define-prim (##readtable-copy rt)
   (let ((copy (##readtable-copy-shallow rt)))
     (macro-readtable-char-delimiter?-table-set!
-     rt
+     copy
      (##chartable-copy (macro-readtable-char-delimiter?-table rt)))
     (macro-readtable-char-handler-table-set!
-     rt
+     copy
      (##chartable-copy (macro-readtable-char-handler-table rt)))
     (macro-readtable-char-sharp-handler-table-set!
-     rt
+     copy
      (##chartable-copy (macro-readtable-char-sharp-handler-table rt)))
-    (let ((foreign-write-handler-table
-           (macro-readtable-foreign-write-handler-table rt)))
-      (if foreign-write-handler-table
-          (macro-readtable-foreign-write-handler-table-set!
-           copy
-           (##table-copy foreign-write-handler-table))))
+    (if (macro-readtable-foreign-write-handler-table rt)
+        (##with-foreign-write-handler-lock
+         (lambda ()
+           (let ((foreign-write-handler-table
+                  (macro-readtable-foreign-write-handler-table rt)))
+             (if foreign-write-handler-table
+                 (macro-readtable-foreign-write-handler-table-set!
+                  copy
+                  (##table-copy foreign-write-handler-table)))))))
     copy))
 
 (define-prim (readtable-case-conversion? rt)

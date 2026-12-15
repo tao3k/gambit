@@ -48,7 +48,7 @@
 
      (macro-update-current-time!) ;; update time (in floats of processor)
 
-     (let loop ()
+     (let loop ((retries 0))
        (macro-if-toq-next
         (macro-current-processor)
         next-thread
@@ -74,9 +74,19 @@
 
                 (macro-unlock-thread! next-thread)
 
-                (loop))
+                (loop 0))
 
-              ;;TODO: shouldn't be a trylock!
+              (define (contended)
+                ;; Uphold btq -> thread -> processor lock order: briefly yield
+                ;; processor lock so a peer waker holding btq/thread can finish
+                ;; removing next-thread from toq instead of stranding expired timers.
+                (if (##fx< retries 4)
+                    (begin
+                      (macro-unlock-current-processor!)
+                      (macro-cpu-relax!)
+                      (macro-lock-current-processor!)
+                      (loop (##fx+ retries 1)))))
+
               (if (macro-trylock-thread! next-thread)
                   (let ((btq (macro-thread->btq next-thread)))
                     (cond ((##not btq)
@@ -88,33 +98,118 @@
                            (done))
 
                           (else
-                           (macro-unlock-thread! next-thread))))))))))))
+                           (macro-unlock-thread! next-thread)
+                           (contended))))
+                  (contended)))))))))
 
 (define-prim (##wait! devices timeout)
 
   (##declare (not interrupts-enabled))
 
-  (let ((processor (macro-current-processor)))
+  (if (##not timeout)
 
-    (macro-lock-current-vm!)
-    (macro-processor-deq-insert-at-tail! (macro-current-vm) processor)
-    (macro-unlock-current-vm!)
+      ;; Non-blocking poll (##thread-poll-devices!): never advertise a running
+      ;; processor as idle on vm's processor-deq or contend on the global vm lock.
+      (##os-condvar-select! devices #f)
 
-    (let ((code (##os-condvar-select! devices timeout)))
+      (let ((processor (macro-current-processor))
+            (vm (macro-current-vm)))
 
-      (macro-lock-current-vm!)
-      (macro-processor-deq-remove! processor)
-      (macro-unlock-current-vm!)
+        (macro-lock-current-vm!)
+        (if (##eq? (macro-processor-deq-next processor) processor)
+            (begin
+              (macro-processor-deq-insert-at-tail! vm processor)
+              (macro-vm-idle-processor-count-release-set!
+               vm
+               (##fx+ (macro-vm-idle-processor-count-acquire vm) 1))))
+        (macro-unlock-current-vm!)
 
-      code)))
+        (let ((code (##os-condvar-select! devices timeout)))
+
+          (macro-lock-current-vm!)
+          (if (##not (##eq? (macro-processor-deq-next processor) processor))
+              (begin
+                (macro-processor-deq-remove! processor)
+                (macro-processor-deq-init! processor)
+                (macro-vm-idle-processor-count-release-set!
+                 vm
+                 (##fx- (macro-vm-idle-processor-count-acquire vm) 1))))
+          (macro-unlock-current-vm!)
+
+          code))))
+
+(define-prim (##wait-idle-if-unchanged! expected-epoch)
+
+  (##declare (not interrupts-enabled))
+
+  (let ((futex-res
+         (macro-case-target
+          ((c C) (##vm-work-park-wait-if-unchanged! expected-epoch))
+          (else -1))))
+    (if (##fx>= futex-res 0)
+        0
+        (let ((processor (macro-current-processor))
+              (vm (macro-current-vm)))
+
+          (macro-lock-current-vm!)
+          (if (##eq? (macro-processor-deq-next processor) processor)
+              (begin
+                (macro-processor-deq-insert-at-tail! vm processor)
+                (macro-vm-idle-processor-count-release-set!
+                 vm
+                 (##fx+ (macro-vm-idle-processor-count-acquire vm) 1))))
+          (macro-unlock-current-vm!)
+
+          ;; Dekker store-load fence: idle publication must be globally visible
+          ;; before checking own atomic runq-bit, work-parker epoch, and
+          ;; pending processor interrupts.
+          (macro-shared-memory-barrier!)
+
+          (if (or (macro-current-processor-runq-bit-active?)
+                  (##not (##fx= (##vm-enqueue-epoch-sum) expected-epoch))
+                  (macro-case-target
+                   ((c C)
+                    (##c-code "___RESULT = ___BOOLEAN(___INTERRUPT_REQ(___INTERRUPT_FLAGS()));"))
+                   (else #f)))
+              (begin
+                (macro-lock-current-vm!)
+                (if (##not (##eq? (macro-processor-deq-next processor) processor))
+                    (begin
+                      (macro-processor-deq-remove! processor)
+                      (macro-processor-deq-init! processor)
+                      (macro-vm-idle-processor-count-release-set!
+                       vm
+                       (##fx- (macro-vm-idle-processor-count-acquire vm) 1))))
+                (macro-unlock-current-vm!)
+                0)
+              (let ((code (##os-condvar-select! #f #t)))
+
+                (macro-lock-current-vm!)
+                (if (##not (##eq? (macro-processor-deq-next processor) processor))
+                    (begin
+                      (macro-processor-deq-remove! processor)
+                      (macro-processor-deq-init! processor)
+                      (macro-vm-idle-processor-count-release-set!
+                       vm
+                       (##fx- (macro-vm-idle-processor-count-acquire vm) 1))))
+                (macro-unlock-current-vm!)
+
+                code))))))
 
 (define-prim (##wait-abort! processor)
 
   (##declare (not interrupts-enabled))
 
-  (macro-lock-current-vm!)
-  (macro-processor-deq-remove! processor)
-  (macro-unlock-current-vm!)
+  (let ((vm (macro-current-vm)))
+    (macro-lock-current-vm!)
+    (if (##not (##eq? (macro-processor-deq-next processor) processor))
+        (begin
+          (macro-processor-deq-remove! processor)
+          (macro-processor-deq-init! processor)
+          (macro-vm-idle-processor-count-release-set!
+           vm
+           (##fx- (macro-vm-idle-processor-count-acquire vm) 1))))
+    (macro-unlock-current-vm!))
 
   (##wait-abort-no-remove! processor))
 
@@ -128,25 +223,49 @@
 
   (##declare (not interrupts-enabled))
 
-  (macro-lock-current-vm!)
-  (let ((processor (macro-processor-deq-head (macro-current-vm))))
-    (macro-unlock-current-vm!)
-    (if (##not (##eq? processor (macro-current-vm)))
-        (begin
-          (##wait-abort! processor)
-          #t)
-        #f)))
+  (let ((vm (macro-current-vm)))
+    (macro-lock-current-vm!)
+    (let ((processor (macro-processor-deq-head vm)))
+      (if (##not (##eq? processor vm))
+          (begin
+            (if (##not (##eq? (macro-processor-deq-next processor) processor))
+                (begin
+                  (macro-processor-deq-remove! processor)
+                  (macro-processor-deq-init! processor)
+                  (macro-vm-idle-processor-count-release-set!
+                   vm
+                   (##fx- (macro-vm-idle-processor-count-acquire vm) 1))))
+            (macro-unlock-current-vm!)
+            (##wait-abort-no-remove! processor)
+            #t)
+          (begin
+            (macro-unlock-current-vm!)
+            #f)))))
 
 (define-prim (##waiting-processors);;;;for debugging
   (macro-lock-current-vm!)
-  (let loop ((lst '())
-             (processor (macro-processor-deq-head (macro-current-vm))))
-    (if (##eq? processor (macro-current-vm))
-        (begin
-          (macro-unlock-current-vm!)
-          lst)
-        (loop (##cons processor lst)
-              (macro-processor-deq-next processor)))))
+  (let ((deq-list
+         (let loop ((lst '())
+                    (processor (macro-processor-deq-head (macro-current-vm))))
+           (if (##eq? processor (macro-current-vm))
+               lst
+               (loop (##cons processor lst)
+                     (macro-processor-deq-next processor))))))
+    (macro-unlock-current-vm!)
+    (macro-case-target
+     ((c C)
+      (let ((np (##current-vm-processor-count)))
+        (let loop ((i 0) (acc deq-list))
+          (if (##fx< i np)
+              (let ((p (##processor i)))
+                (if (and (##c-code
+                          "___RESULT = ___BOOLEAN(___AW_LOAD_ACQUIRE(&___PSTATE_FROM_PROCESSOR_ID(___INT(___ARG1), ___VMSTATE_FROM_PSTATE(___ps))->idle_parked_) != 0);"
+                          i)
+                         (##not (##memq p acc)))
+                    (loop (##fx+ i 1) (##cons p acc))
+                    (loop (##fx+ i 1) acc)))
+              acc))))
+     (else deq-list))))
 
 ;; The procedure ##thread-poll-devices! checks without blocking if any
 ;; of the devices on which the processor is waiting for an IO
@@ -195,10 +314,10 @@
             ;; Wakeup waiting threads when IO becomes possible on a
             ;; device.
             ;;(##c-code "printf(\"(macro-btq-owner condvar)=%d\\n\",___INT(___ARG1));" (macro-btq-owner condvar));;TODO: remove
-            (if (##fxodd? (macro-btq-owner condvar)) ;; IO now possible?
+            (if (##fxodd? (##btq-owner-acquire condvar)) ;; IO now possible?
                 (begin
-                  ;;(##c-code "printf(\"P%d calling ##device-condvar-broadcast-no-reschedule!\\n\",___INT(___ARG1));" (##current-processor-id));;TODO: remove
-                  ;;TODO: remove possibility of deadlock!
+                  ;; Release processor lock before broadcasting to uphold the
+                  ;; global condvar -> thread -> processor lock hierarchy.
                   (macro-unlock-current-processor!)
                   (##device-condvar-broadcast-no-reschedule! condvar)
                   (macro-lock-current-processor!))
@@ -275,30 +394,45 @@
 
   (dummy)) ;; this call will generate an interrupt check
 
+(define-prim (##thread-drain-interrupts!)
+
+  (##declare (not interrupts-enabled))
+
+  (let loop ()
+    (let ((ct (macro-current-thread)))
+      (if (##fx= (macro-thread-intr-defer ct) 0)
+          (begin
+            (macro-lock-current-thread!)
+            (macro-thread-interrupts-remove-from-head!
+             interrupt
+             (begin
+               (macro-unlock-current-thread!)
+               (let ((x (##vector-ref interrupt 1)))
+                 (cond ((##procedure? x)
+                        (x interrupt))
+                       ((macro-mutex? x)
+                        ;; mutex-specific is thread to interrupt and result
+                        ;; mutex-name is thunk
+                        (let ((thunk (macro-mutex-name x)))
+                          (macro-mutex-specific-set! x (thunk))
+                          (macro-mutex-unlock! x)))))
+               (loop))
+             (macro-unlock-current-thread!)))))))
+
 (define-prim (##thread-resume-execution!)
 
   (##declare (not interrupts-enabled))
 
-  (let ((resume-thunk (macro-thread-resume-thunk (macro-current-thread))))
-    (let loop ()
-      (macro-lock-current-thread!)
-      (macro-thread-interrupts-remove-from-head!
-       interrupt
-       (begin
-         (macro-unlock-current-thread!)
-         (let ((x (##vector-ref interrupt 1)))
-           (cond ((##procedure? x)
-                  (x interrupt))
-                 ((macro-mutex? x)
-                  ;; mutex-specific is thread to interrupt and result
-                  ;; mutex-name is thunk
-                  (let ((thunk (macro-mutex-name x)))
-                    (macro-mutex-specific-set! x (thunk))
-                    (macro-mutex-unlock! x)))))
-         (loop))
-       (begin
-         (macro-unlock-current-thread!)
-         (resume-thunk))))))
+  (let* ((ct (macro-current-thread))
+         (resume-thunk (macro-thread-resume-thunk ct)))
+    (if (##fx= (macro-thread-intr-defer ct) 0)
+        (##thread-drain-interrupts!))
+    ;; Poll stack limit after releasing scheduler locks so rapid
+    ;; thread-switch chains (___THREAD_SAVE break frames) cannot march
+    ;; stack_break past alloc_stack_limit without refilling a stack msection.
+    (let ()
+      (##declare (interrupts-enabled))
+      (resume-thunk))))
 
 ;;; The procedure ##thread-schedule! implements the central logic of
 ;;; the thread scheduler.  It is called by a processor when it needs
@@ -315,6 +449,12 @@
   (##thread-schedule-with-acquired-processor!))
 
 (define-prim (##thread-schedule-with-acquired-processor!)
+
+  (##declare (not interrupts-enabled))
+
+  (##thread-schedule-with-acquired-processor-retry! 0))
+
+(define-prim (##thread-schedule-with-acquired-processor-retry! steal-retry)
 
   (##declare (not interrupts-enabled))
 
@@ -386,7 +526,7 @@
             ;; continue executing it.
 
             ;; remove thread from processor's run queue
-            (##btq-remove! next-thread)
+            (macro-processor-runq-remove! (macro-current-processor) next-thread)
 
             ;; resume execution of the thread (this sets the processor's
             ;; current thread, and the thread's last-processor field)
@@ -404,185 +544,234 @@
 
    (begin
 
-     ;; There are no runnable threads locally, so try to steal a
-     ;; thread from the run queue of another processor.
+     ;; There are no runnable threads locally, so try to steal an unpinned
+     ;; thread from another processor:
+     ;; 1. Snapshot global unpinned-enqueue epoch BEFORE scanning victims so
+     ;;    ##wait-idle-if-unchanged! forms a complete Dekker fence.
+     ;; 2. Advance per-processor rotating victim cursor to prevent convoying.
+     ;; 3. Lock-free multi-word runq_nonempty_bits_ peeks skip empty
+     ;;    victims with zero ticket-lock RMWs / cache-line invalidations.
+     ;; 4. Bounded 4-hop rbtree successor scan bypasses pinned head-of-line
+     ;;    threads or momentarily locked threads.
+     ;; 5. Bounded 3-pass retry when a non-empty victim was transiently
+     ;;    contended before falling into kernel wait.
 
-     ;; Make a reasonable attempt to steal a thread from the run
-     ;; queues of other processors.
+     (let* ((np (##current-vm-processor-count))
+            (self-proc (macro-current-processor))
+            (self-id (##current-processor-id))
+            (epoch0 (if (##fx> np 1) (##vm-enqueue-epoch-sum) 0))
+            (span (##fx- np 1))
+            (start (if (##fx> span 0)
+                       (macro-processor-steal-cursor-advance! self-proc np)
+                       0))
+            (any-nonempty?
+             (if (##fx<= np 1)
+                 #f
+                 (macro-case-target
+                  ((c C)
+                   (##c-code
+                    "___virtual_machine_state ___vm = ___VMSTATE_FROM_PSTATE(___ps);
+                     ___WORD ___np = ___INT(___ARG1);
+                     ___WORD ___sid = ___INT(___ARG2);
+                     ___WORD ___nwords = (___np + ___WORD_WIDTH - 1) / ___WORD_WIDTH;
+                     ___WORD ___w;
+                     ___BOOL ___found = 0;
+                     if (___nwords > ___RUNQ_BITMAP_WORDS)
+                       ___nwords = ___RUNQ_BITMAP_WORDS;
+                     for (___w = 0; ___w < ___nwords; ___w++) {
+                       ___UWORD ___bits = ___CAST(___UWORD, ___AW_LOAD_ACQUIRE(&___vm->runq_nonempty_bits_[___w]));
+                       ___WORD ___base = ___w * ___WORD_WIDTH;
+                       ___WORD ___rem = ___np - ___base;
+                       if (___rem < ___WORD_WIDTH)
+                         ___bits &= (___CAST(___UWORD, 1) << ___rem) - ___CAST(___UWORD, 1);
+                       if (___sid >= ___base && ___sid < ___base + ___WORD_WIDTH)
+                         ___bits &= ~(___CAST(___UWORD, 1) << (___sid - ___base));
+                       if (___bits != 0) {
+                         ___found = 1;
+                         break;
+                       }
+                     }
+                     ___RESULT = ___BOOLEAN(___found);"
+                    np self-id))
+                  (else #t)))))
 
-     (let loop ((i (##fx- (##current-vm-processor-count) 1)))
-       (if (##fx> i 0)
+       (let loop ((k (if any-nonempty? 0 span)) (saw-contended? #f))
+         (if (##fx< k span)
 
-           (let* ((id
-                   (##fxmodulo (##fx+ (##current-processor-id) i)
-                               (##current-vm-processor-count)))
-                  (victim-processor
-                   (##processor id)))
+             (let* ((off (let ((s (##fx+ start k)))
+                           (##fx+ 1 (if (##fx>= s span) (##fx- s span) s))))
+                    (id (let ((s (##fx+ self-id off)))
+                          (if (##fx>= s np) (##fx- s np) s)))
+                    (bit-set?
+                     (macro-case-target
+                      ((c C)
+                       (##c-code
+                        "___WORD ___id = ___INT(___ARG1);
+                         ___WORD ___widx = ___id / ___WORD_WIDTH;
+                         ___WORD ___bit = ___id % ___WORD_WIDTH;
+                         ___UWORD ___m = ___CAST(___UWORD, ___AW_LOAD_RELAXED(&___VMSTATE_FROM_PSTATE(___ps)->runq_nonempty_bits_[___widx]));
+                         ___RESULT = ___BOOLEAN((___m & (___CAST(___UWORD, 1) << ___bit)) != 0);"
+                        id))
+                      (else #t))))
 
-             ;; Try to lock the victim processor, but don't block.
+               (if (##not bit-set?)
+                   ;; Bitmask indicates peer queue is empty: skip touching its cache line.
+                   (loop (##fx+ k 1) saw-contended?)
 
-             (if (##not (macro-trylock-processor! victim-processor))
+                   (let ((victim-processor (##processor id)))
+
+                     ;; Bitmask indicates victim may have work; attempt non-blocking lock
+                     ;; before reading victim's btq (which also lazily clears stale bits).
+                     (if (##not (macro-trylock-processor! victim-processor))
+
+                         (loop (##fx+ k 1) #t)
+
+                         ;; Walk up to 4 in-order candidates to bypass pinned
+                         ;; head-of-line threads or momentarily locked threads.
+                         (let scan ((cand (macro-btq-leftmost victim-processor))
+                                    (hops 0)
+                                    (local-contended? saw-contended?))
+                           (cond ((or (##eq? cand victim-processor)
+                                      (##fx>= hops 4))
+                                  (macro-processor-runq-clear-if-empty! victim-processor)
+                                  (macro-unlock-processor! victim-processor)
+                                  (loop (##fx+ k 1) local-contended?))
+
+                                 ((macro-thread-pinned cand)
+                                  (scan (##thread-priority-successor
+                                         cand
+                                         victim-processor)
+                                        (##fx+ hops 1)
+                                        local-contended?))
+
+                                 ((##not (macro-trylock-thread! cand))
+                                  (scan (##thread-priority-successor
+                                         cand
+                                         victim-processor)
+                                        (##fx+ hops 1)
+                                        #t))
+
+                                 (else
+                                  ;; remove the thread from the victim run queue
+                                  (macro-processor-runq-remove! victim-processor cand)
+
+                                  ;; release low-level lock of victim processor
+                                  (macro-unlock-processor! victim-processor)
+
+                                  ;; resume execution of the stolen thread
+                                  (macro-thread-restore!
+                                   cand
+                                   (lambda ()
+
+                                     ;; release low-level lock of stolen thread
+                                     (macro-unlock-current-thread!)
+
+                                     ;; release low-level lock of processor
+                                     (macro-unlock-current-processor!)
+
+                                     (##thread-resume-execution!))))))))))
+
+             ;; No thread stolen on this pass.
+             (if (and saw-contended? (##fx< steal-retry 3))
+
+                 (begin
+                   ;; A non-empty victim was transiently contended; briefly
+                   ;; yield our processor lock, relax, and retry before
+                   ;; falling into kernel wait.
+                   (macro-unlock-current-processor!)
+                   (macro-cpu-relax!)
+                   (macro-lock-current-processor!)
+                   (##thread-schedule-with-acquired-processor-retry!
+                    (##fx+ steal-retry 1)))
 
                  (begin
 
-                   ;; Try another victim rather than blocking.
+                   ;; Self-clean this processor's runqueue summary bit under
+                   ;; lock(self-proc) before entering idle or device wait.
+                   (macro-processor-runq-clear-if-empty! self-proc)
 
-                   (loop (##fx- i 1)))
+                   ;; Check if there are threads waiting for a timeout
+                   ;; or for a device to become ready.
 
-                 (begin
+                   (let ((next-sleeper
+                          (macro-toq-leftmost (macro-current-processor)))
+                         (next-condvar
+                          (macro-btq-deq-next (macro-current-processor))))
 
-                   ;; Extract the thread at the head of the victim
-                   ;; processor's run queue, if it is non-empty.
+                     (if (and (##eq? next-sleeper (macro-current-processor))
+                              (##eq? next-condvar (macro-current-processor)))
 
-                   (macro-if-btq-next
-                    victim-processor
-                    stolen-thread
+                         (begin
 
-                    (begin
+                           ;; This processor has no runnable threads
+                           ;; and no sleeping threads and it is not
+                           ;; waiting for a device to become ready.
+                           ;; Release processor lock and sleep only if no
+                           ;; concurrent unpinned enqueue bumped epoch0.
 
-                      ;; The victim processor has a thread we can
-                      ;; steal on its run queue. But to avoid
-                      ;; deadlock, for the same reasons explained
-                      ;; above, the stolen-thread must be locked first
-                      ;; without blocking.
+                           (macro-unlock-current-processor!)
 
-                      ;; Try to lock the stolen thread, but don't block.
+                           (if (##fx> np 1)
+                               (##wait-idle-if-unchanged! epoch0)
+                               (##wait! #f #t))
+                           (macro-case-target
+                            ((c C)
+                             (##c-code "___STACK_TRIP_ON_IF_INTERRUPT_REQ(); ___RESULT = ___VOID;"))
+                            (else
+                             (##void)))
+                           (##service-interrupts!)
+                           (##other-interrupt!)
+                           (##thread-schedule!))
 
-                      (if (or (macro-thread-pinned stolen-thread)
-                              (##not (macro-trylock-thread! stolen-thread)))
+                         (begin
 
-                          (begin
+                           ;; Wait for the next timeout or for a device
+                           ;; to become ready.
 
-                            ;; The thread is pinned or we couldn't
-                            ;; lock it.
+                           (let ((code
+                                  (##thread-check-devices!
+                                   (if (##eq? next-sleeper
+                                              (macro-current-processor))
+                                       #t ;; no sleeper -> use infinite timeout
+                                       (macro-thread-floats next-sleeper)))))
 
-                            ;; release low-level lock of victim processor
-                            (macro-unlock-processor! victim-processor)
+                             ;; ##thread-check-devices! only returns
+                             ;; after a device becomes ready or the
+                             ;; timeout is reached or an interrupt is
+                             ;; received or an error is detected.
 
-                            ;; try another victim processor
-                            (loop (##fx- i 1)))
+                             (##thread-check-timeouts!)
 
-                          (begin
+                             ;; release low-level lock of processor
+                             (macro-unlock-current-processor!)
 
-                            ;; remove the thread from the run queue
-                            (##btq-remove! stolen-thread)
+                             (macro-case-target
+                              ((c C)
+                               (##c-code "___STACK_TRIP_ON_IF_INTERRUPT_REQ(); ___RESULT = ___VOID;"))
+                              (else
+                               (##void)))
+                             (##service-interrupts!)
 
-                            ;; release low-level lock of processor
-                            (macro-unlock-processor! victim-processor)
+                             (cond ((##not (##fx< code 0)) ;; no error?
+                                    (##thread-schedule!))
 
-                            ;; resume execution of the thread (this
-                            ;; sets the processor's current thread,
-                            ;; and the thread's last-processor field)
-                            (macro-thread-restore!
-                             stolen-thread
-                             (lambda ()
+                                   ((##fx= code ##err-code-EINTR)
 
-                               ;; release low-level lock of stolen thread
-                               (macro-unlock-current-thread!)
+                                    (##thread-schedule!))
 
-                               ;; release low-level lock of processor
-                               (macro-unlock-current-processor!)
+                                   (else
 
-                               (##thread-resume-execution!))))))
+                                    ;; there was an error that cannot
+                                    ;; be handled, so force the
+                                    ;; primordial thread to wakeup (it
+                                    ;; can't be currently runnable) and
+                                    ;; raise a "scheduler error"
+                                    ;; exception
 
-                    (begin
+                                    (##thread-report-scheduler-error! code)
 
-                      ;; The victim processor's run queue is
-                      ;; empty.
-
-                      ;; release low-level lock of victim processor
-                      (macro-unlock-processor! victim-processor)
-
-                      ;; try another victim processor
-                      (loop (##fx- i 1)))))))
-
-           (begin
-
-             ;; A thread was not stolen from another processor.  Note
-             ;; that while trying to steal, some threads may have been
-             ;; added to the run queues of other processors, so at
-             ;; this point it might be possible to steal a thread. But
-             ;; it is ok to be approximative in order to avoid a
-             ;; centralized lock.
-
-             ;; Check if there are threads waiting for a timeout
-             ;; or for a device to become ready.
-
-             (let ((next-sleeper
-                    (macro-toq-leftmost (macro-current-processor)));;TODO: use (macro-if-toq-next ...)
-                   (next-condvar
-                    (macro-btq-deq-next (macro-current-processor))))
-
-               ;;(##c-code "printf(\"no runnable threads\\n\");");;TODO: remove
-
-               (if (and (##eq? next-sleeper (macro-current-processor))
-                        (##eq? next-condvar (macro-current-processor)))
-
-                   (begin
-
-                     ;; This processor has no runnable threads
-                     ;; and no sleeping threads and it is not
-                     ;; waiting for a device to become ready.
-                     ;; To avoid wasting CPU time, the processor
-                     ;; will be put in a waiting state until
-                     ;; another processor has work to share.
-
-                     ;;(##c-code "printf(\"P%d ##wait! in ##thread-schedule!\\n\",___INT(___ARG1));" (##current-processor-id));;TODO: remove
-
-                     ;; release low-level lock of processor
-                     (macro-unlock-current-processor!)
-
-                     (##wait! #f #t)
-                     (##service-interrupts!) ;;TODO:remove
-                     (##thread-schedule!))
-
-                   (begin
-
-                     ;; Wait for the next timeout or for a device
-                     ;; to become ready.
-
-                     ;;(##c-code "printf(\"check-devices!\\n\");");;TODO: remove
-
-                     (let ((code
-                            (##thread-check-devices!
-                             (if (##eq? next-sleeper
-                                        (macro-current-processor))
-                                 #t ;; no sleeper -> use infinite timeout
-                                 (macro-thread-floats next-sleeper)))))
-
-                       ;; ##thread-check-devices! only returns
-                       ;; after a device becomes ready or the
-                       ;; timeout is reached or an interrupt is
-                       ;; received or an error is detected.
-
-                       (##thread-check-timeouts!)
-
-                       ;; release low-level lock of processor
-                       (macro-unlock-current-processor!)
-
-                       (##service-interrupts!) ;;TODO:remove
-
-                       (cond ((##not (##fx< code 0)) ;; no error?
-                              (##thread-schedule!))
-
-                             ((##fx= code ##err-code-EINTR)
-
-                              ;;(##c-code "printf(\"EINTR\\n\");")
-                              (##thread-schedule!))
-
-                             (else
-
-                              ;; there was an error that cannot
-                              ;; be handled, so force the
-                              ;; primordial thread to wakeup (it
-                              ;; can't be currently runnable) and
-                              ;; raise a "scheduler error"
-                              ;; exception
-
-                              (##thread-report-scheduler-error! code)
-
-                              ;; schedule next runnable thread
-                              (##thread-schedule!)))))))))))))
+                                    ;; schedule next runnable thread
+                                    (##thread-schedule!)))))))))))))))
 
 (define-prim (##thread-report-scheduler-error! code)
 
@@ -590,7 +779,7 @@
 
   (##thread-intr!
    (macro-primordial-thread)
-   #f
+   #t
    (lambda ()
 
      (macro-raise

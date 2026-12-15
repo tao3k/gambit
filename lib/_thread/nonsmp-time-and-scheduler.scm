@@ -431,18 +431,31 @@
             (##void))))
       (##void))))
 
+(define-prim (##thread-drain-interrupts!)
+
+  (##declare (not interrupts-enabled))
+
+  (let loop ()
+    (let ((ct (macro-current-thread)))
+      (if (##fx= (macro-thread-intr-defer ct) 0)
+          (macro-thread-interrupts-remove-from-head!
+           interrupt
+           (let ((proc (##vector-ref interrupt 1)))
+             (proc interrupt)
+             (loop))
+           (##void))))))
+
 (define-prim (##thread-resume-execution!)
 
   (##declare (not interrupts-enabled))
 
-  (let ((resume-thunk (macro-thread-resume-thunk (macro-current-thread))))
-    (let loop ()
-      (macro-thread-interrupts-remove-from-head!
-       interrupt
-       (let ((proc (##vector-ref interrupt 1)))
-         (proc interrupt)
-         (loop))
-       (resume-thunk)))))
+  (let* ((ct (macro-current-thread))
+         (resume-thunk (macro-thread-resume-thunk ct)))
+    (if (##fx= (macro-thread-intr-defer ct) 0)
+        (##thread-drain-interrupts!))
+    (let ()
+      (##declare (interrupts-enabled))
+      (resume-thunk))))
 
 (define-prim (##thread-schedule!)
 

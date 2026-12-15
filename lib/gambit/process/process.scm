@@ -231,7 +231,7 @@ c-declare-end
         (##raise-os-exception #f code ##shell-command-blocking cmd)
         code)))
 
-(define ##shell-program #f)  ;; remember shell program previously executed
+(define ##shell-program (vector #f))  ;; remember shell program previously executed
 (define ##shell-command-fallback #t)  ;; allow fallback to ##os-shell-command
 
 (define-prim (##get-shell-program)
@@ -240,7 +240,7 @@ c-declare-end
   (define windows-shell-program '("CMD.EXE" . "/C"))
   (define default-shell-program '("sh"      . "-c"))
 
-  (or ##shell-program
+  (or (##vector-ref-acquire ##shell-program 0)
       (let* ((cd
               (##current-directory))
              (directory-separator
@@ -253,9 +253,9 @@ c-declare-end
                         windows-shell-program))
                   (if (##file-exists? (##car unix-shell-program))
                       unix-shell-program
-                      default-shell-program))))
-        (set! ##shell-program sp)
-        sp)))
+                      default-shell-program)))
+             (prev (##vector-cas! ##shell-program 0 sp #f)))
+        (if (##eq? prev #f) sp prev))))
 
 (define-prim (##shell-command cmd #!optional (capture? (macro-absent-obj)))
   (let ((shell-prog (##get-shell-program)))

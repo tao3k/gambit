@@ -205,7 +205,7 @@
   (##make-io-condvar name (macro-io-condvar-for-event)))
 
 (define-prim (##io-condvar? cv)
-  (##fixnum? (macro-btq-owner cv)))
+  (##fixnum? (##btq-owner-acquire cv)))
 
 (define-prim (##io-condvar-port cv)
   (macro-condvar-specific cv))
@@ -493,12 +493,10 @@
 
                      ;; the force would block, so wait and then try again
 
-                     (macro-port-mutex-unlock! port)
                      (let ((continue?
-                            (or (##wait-for-io!
-                                 (macro-device-port-wdevice-condvar port)
-                                 (macro-port-wtimeout port))
-                                ((macro-port-wtimeout-thunk port)))))
+                            (macro-port-wait-for-write!
+                             port
+                             wdevice-condvar)))
                        (macro-port-mutex-lock! port) ;; regain access to port
                        (if continue?
                            (force-output-aux port level block?)
@@ -715,11 +713,11 @@
 
   (if (##fx= direction (macro-direction-in))
 
-      (##wait-for-io!
-       (macro-device-port-rdevice-condvar port)
-       (macro-port-rtimeout port))
+      (macro-port-lock-and-wait-for-read!
+       port
+       (macro-device-port-rdevice-condvar port))
 
-      (##wait-for-io!
-       (macro-device-port-wdevice-condvar port)
-       (macro-port-wtimeout port))))
+      (macro-port-lock-and-wait-for-write!
+       port
+       (macro-device-port-wdevice-condvar port))))
 

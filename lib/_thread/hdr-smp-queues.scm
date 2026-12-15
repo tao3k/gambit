@@ -58,12 +58,16 @@
 
           (##declare (not interrupts-enabled))
 
-          ;; Remove an item from the deq containing it.
+          ;; Remove an item from the deq containing it and self-link it so
+          ;; repeated removals on an already-detached node are idempotent and
+          ;; cannot corrupt live neighbors through stale links.
 
           (let ((item-next (,',next item))
                 (item-prev (,',prev item)))
             (,',next-set! item-prev item-next)
-            (,',prev-set! item-next item-prev))))
+            (,',prev-set! item-next item-prev)
+            (,',next-set! item item)
+            (,',prev-set! item item))))
 
      (##define-macro (,empty? deq)
        `(let ((deq ,deq))
@@ -574,6 +578,7 @@
   (interrupts-tail  init: '())
   (last-processor   init: #f)
   (pinned           init: #f)
+  (intr-defer       init: 0)
 )
 
 ;;; Access to floating point fields.
