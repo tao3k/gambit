@@ -7,6 +7,12 @@
  * related to I/O.
  */
 
+#ifdef __APPLE__
+#ifndef _DARWIN_UNLIMITED_SELECT
+#define _DARWIN_UNLIMITED_SELECT 1
+#endif
+#endif
+
 #define ___INCLUDED_FROM_OS_IO
 #define ___VERSION 409008
 #include "gambit.h"
@@ -44,7 +50,7 @@ ___HIDDEN int ___fdset_realloc
          int newsize),
         (___ps,
          newsize)
-____processor_state ___ps;
+___processor_state ___ps;
 int newsize;)
 {
   void *readfds = NULL;
@@ -101,17 +107,27 @@ int newsize;)
 
 ___HIDDEN int ___fdset_init
    ___P((___processor_state ___ps),
-        (ps)
+        (___ps)
 ___processor_state ___ps;)
 {
-  int size = ___VMSTATE_FROM_PSTATE(___ps)->os.fdset.size;
-
   ___ps->os.fdset.readfds = NULL;
   ___ps->os.fdset.writefds = NULL;
   ___ps->os.fdset.exceptfds = NULL;
   ___ps->os.fdset.size = 0;
 
-  return ___fdset_realloc (___ps, size);
+#if defined(USE_kqueue) || defined(USE_epoll)
+  return 1;
+#else
+  return ___fdset_realloc (___ps, ___VMSTATE_FROM_PSTATE(___ps)->os.fdset.size);
+#endif
+}
+
+___HIDDEN void ___fdset_cleanup
+   ___P((___processor_state ___ps),
+        (___ps)
+___processor_state ___ps;)
+{
+  ___fdset_realloc (___ps, 0);
 }
 
 #endif
@@ -158,6 +174,158 @@ int maxfd;)
 /* Device groups. */
 
 
+#ifndef ___SINGLE_THREADED_VMS
+#define device_group_lock(dgroup)   ___MUTEX_LOCK((dgroup)->lock)
+#define device_group_unlock(dgroup) ___MUTEX_UNLOCK((dgroup)->lock)
+#else
+#define device_group_lock(dgroup)   do {} while (0)
+#define device_group_unlock(dgroup) do {} while (0)
+#endif
+
+___HIDDEN ___VOLATILE ___WORD global_device_gen = 0;
+
+___HIDDEN ___WORD next_device_gen ___PVOID
+{
+  ___WORD g;
+  do
+    {
+      g = ___FETCH_AND_ADD_WORD (&global_device_gen, 1) + 1;
+    }
+  while (g == 0);
+  return g;
+}
+
+#ifdef USE_POSIX
+
+___HIDDEN ___atomic_word_box sigchld_pending = ___AW_INIT(0);
+
+___HIDDEN void device_add_ref ___P((___device *self),());
+___SCMOBJ ___device_release ___P((___device *self),());
+___HIDDEN void device_process_poll_and_release ___P((___device *dev),());
+
+___HIDDEN void device_process_add_orphan
+   ___P((___device_group *dgroup,
+         pid_t pid),
+        (dgroup,
+         pid)
+___device_group *dgroup;
+pid_t pid;)
+{
+  if (dgroup != NULL && pid > 0)
+    {
+      ___orphan_pid_node *node =
+        ___CAST(___orphan_pid_node*, ___ALLOC_MEM(sizeof (___orphan_pid_node)));
+      if (node != NULL)
+        {
+          int status;
+          pid_t r;
+          node->pid = pid;
+          device_group_lock (dgroup);
+          node->next = dgroup->orphan_pids;
+          dgroup->orphan_pids = node;
+          /* Recheck after insertion so a child that exited between the caller's
+             WNOHANG check and list insertion is reaped even if another core
+             already consumed the sole sigchld_pending notification. */
+          r = ___waitpid_no_EINTR (pid, &status, WNOHANG);
+          if (r == pid || (r < 0 && errno == ECHILD))
+            {
+              dgroup->orphan_pids = node->next;
+              device_group_unlock (dgroup);
+              ___FREE_MEM(node);
+              return;
+            }
+          device_group_unlock (dgroup);
+          ___AW_STORE_RELEASE (&sigchld_pending, 1);
+        }
+    }
+}
+
+___HIDDEN void device_process_sweep_orphans
+   ___P((___device_group *dgroup),
+        (dgroup)
+___device_group *dgroup;)
+{
+  ___device *stack_batch[64];
+  ___device **batch = stack_batch;
+  ___SIZE_T cap = 64;
+  ___SIZE_T count = 0;
+
+  if (dgroup == NULL)
+    return;
+
+  ___AW_STORE_RELEASE (&sigchld_pending, 0);
+#ifndef ___SINGLE_THREADED_VMS
+  ___SHARED_MEMORY_BARRIER ();
+#endif
+
+  device_group_lock (dgroup);
+  {
+    ___orphan_pid_node **pp = &dgroup->orphan_pids;
+    while (*pp != NULL)
+      {
+        ___orphan_pid_node *node = *pp;
+        int status;
+        pid_t r = ___waitpid_no_EINTR (node->pid, &status, WNOHANG);
+        if (r == node->pid || (r < 0 && errno == ECHILD))
+          {
+            *pp = node->next;
+            ___FREE_MEM(node);
+          }
+        else
+          pp = &node->next;
+      }
+
+    /* Also pin registered process devices so exited children are reaped
+       promptly (preserving cached exit statuses) while ports stay reachable. */
+    if (dgroup->list != NULL)
+      {
+        ___device *head = dgroup->list;
+        ___device *cur = head;
+        do
+          {
+            if (___device_kind (cur) == ___PROCESS_DEVICE_KIND)
+              {
+                if (count == cap)
+                  {
+                    ___SIZE_T new_cap = cap * 2;
+                    ___device **nb =
+                      ___CAST(___device**,
+                              ___ALLOC_MEM(new_cap * sizeof (___device*)));
+                    if (nb != NULL)
+                      {
+                        ___SIZE_T k;
+                        for (k = 0; k < count; k++)
+                          nb[k] = batch[k];
+                        if (batch != stack_batch)
+                          ___FREE_MEM(batch);
+                        batch = nb;
+                        cap = new_cap;
+                      }
+                  }
+                if (count < cap)
+                  {
+                    device_add_ref (cur);
+                    batch[count++] = cur;
+                  }
+              }
+            cur = cur->next;
+          } while (cur != head);
+      }
+  }
+  device_group_unlock (dgroup);
+
+  {
+    ___SIZE_T k;
+    for (k = 0; k < count; k++)
+      device_process_poll_and_release (batch[k]);
+  }
+
+  if (batch != stack_batch)
+    ___FREE_MEM(batch);
+}
+
+#endif
+
 ___SCMOBJ ___device_group_setup
    ___P((___device_group **dgroup),
         (dgroup)
@@ -173,6 +341,12 @@ ___device_group **dgroup;)
     return ___FIX(___HEAP_OVERFLOW_ERR);
 
   g->list = NULL;
+#ifndef ___SINGLE_THREADED_VMS
+  ___MUTEX_INIT(g->lock);
+#endif
+#ifdef USE_POSIX
+  g->orphan_pids = NULL;
+#endif
 
   *dgroup = g;
 
@@ -185,9 +359,45 @@ void ___device_group_cleanup
         (dgroup)
 ___device_group *dgroup;)
 {
-  while (dgroup->list != NULL)
-    if (___device_cleanup (dgroup->list) != ___FIX(___NO_ERR))
-      break;
+  ___device *prev_dev = NULL;
+
+  for (;;)
+    {
+      ___device *dev;
+      device_group_lock (dgroup);
+      dev = dgroup->list;
+      device_group_unlock (dgroup);
+      if (dev == NULL || dev == prev_dev)
+        break;
+      prev_dev = dev;
+      /*
+       * Continue draining remaining devices even if one close fails so we
+       * neither leak the rest of the group nor leave dangling dgroup pointers
+       * after ___FREE_MEM(dgroup).
+       */
+      ___device_cleanup (dev);
+    }
+
+#ifdef USE_POSIX
+  device_group_lock (dgroup);
+  {
+    ___orphan_pid_node *node = dgroup->orphan_pids;
+    dgroup->orphan_pids = NULL;
+    while (node != NULL)
+      {
+        ___orphan_pid_node *next = node->next;
+        int status;
+        ___waitpid_no_EINTR (node->pid, &status, WNOHANG);
+        ___FREE_MEM(node);
+        node = next;
+      }
+  }
+  device_group_unlock (dgroup);
+#endif
+
+#ifndef ___SINGLE_THREADED_VMS
+  ___MUTEX_DESTROY(dgroup->lock);
+#endif
 
   ___FREE_MEM(dgroup);
 }
@@ -201,7 +411,13 @@ void ___device_add_to_group
 ___device_group *dgroup;
 ___device *dev;)
 {
-  ___device *head = dgroup->list;
+  ___device *head;
+
+  ___AW_STORE_RELEASE (&dev->dev_gen, next_device_gen ());
+
+  device_group_lock (dgroup);
+
+  head = dgroup->list;
 
   dev->group = dgroup;
 
@@ -219,6 +435,54 @@ ___device *dev;)
       tail->next = dev;
       head->prev = dev;
     }
+
+  device_group_unlock (dgroup);
+}
+
+___HIDDEN int device_remove_from_group_once
+   ___P((___device *dev),
+        (dev)
+___device *dev;)
+{
+  ___device_group *dgroup;
+
+#ifndef ___SINGLE_THREADED_VMS
+  ___SHARED_MEMORY_BARRIER ();
+#endif
+  dgroup = dev->group;
+  if (dgroup == NULL)
+    return 0;
+
+  device_group_lock (dgroup);
+
+  if (dev->group != dgroup)
+    {
+      device_group_unlock (dgroup);
+      return 0;
+    }
+
+  {
+    ___device *prev = dev->prev;
+    ___device *next = dev->next;
+
+    if (prev == dev)
+      dgroup->list = NULL;
+    else
+      {
+        if (dgroup->list == dev)
+          dgroup->list = next;
+        prev->next = next;
+        next->prev = prev;
+        dev->next = dev;
+        dev->prev = dev;
+      }
+
+    dev->group = NULL;
+  }
+
+  device_group_unlock (dgroup);
+
+  return 1;
 }
 
 void ___device_remove_from_group
@@ -226,23 +490,7 @@ void ___device_remove_from_group
         (dev)
 ___device *dev;)
 {
-  ___device_group *dgroup = dev->group;
-  ___device *prev = dev->prev;
-  ___device *next = dev->next;
-
-  if (prev == dev)
-    dgroup->list = NULL;
-  else
-    {
-      if (dgroup->list == dev)
-        dgroup->list = next;
-      prev->next = next;
-      next->prev = prev;
-      dev->next = dev;
-      dev->prev = dev;
-    }
-
-  dev->group = NULL;
+  device_remove_from_group_once (dev);
 }
 
 ___device_group *___global_device_group ___PVOID
@@ -251,6 +499,644 @@ ___device_group *___global_device_group ___PVOID
 }
 
 
+/*---------------------------------------------------------------------------*/
+
+/*
+ * Per-processor persistent evented SMP I/O reactor (kqueue / epoll) and
+ * dynamic condvar/descriptor scratch buffers.
+ *
+ * Eliminates fixed FD_SETSIZE and MAX_CONDVARS stack caps while preserving
+ * POSIX select() parity (regular files, /dev/null, EBADF, fork() safety) and
+ * monotonic FD-generation custody across descriptor close and reuse.
+ */
+
+#ifdef USE_POSIX
+
+#if defined(USE_kqueue) || defined(USE_epoll)
+typedef struct ___reactor_fd_slot_struct
+  {
+    unsigned char reg_mask;     /* 1=RD, 2=WR currently registered in kernel */
+    unsigned char want_mask;    /* 1=RD, 2=WR requested in current round */
+    unsigned char always_ready; /* 1=regular file / non-pollable fd */
+    unsigned char in_reg;       /* 1=fd is currently listed in r->reg_fds[] */
+    unsigned int reg_close_gen; /* per-fd close epoch when registered in kernel */
+    ___device *want_dev;        /* borrowed device requesting fd in current round */
+    ___WORD reg_gen;            /* device generation registered in kernel */
+    ___WORD want_gen;           /* device generation requested in current round */
+  } ___reactor_fd_slot;
+#endif
+
+typedef struct ___select_reactor_struct
+  {
+    ___atomic_word_box abort_fd; /* kq_fd (EVFILT_USER), wake_fd (epoll), or pipe fd */
+#ifdef USE_kqueue
+    int kq_fd;
+    pid_t owner_pid;
+    ___BOOL use_evfilt_user;
+    struct kevent *changes;
+    int changes_cap;
+    struct kevent *events;
+    int events_cap;
+#elif defined(USE_epoll)
+    int ep_fd;
+    int wake_fd;
+    pid_t owner_pid;
+    struct epoll_event *events;
+    int events_cap;
+#elif defined(USE_poll)
+    struct pollfd *pollfds;
+    int pollfd_cap;
+#endif
+#if defined(USE_kqueue) || defined(USE_epoll)
+    ___reactor_fd_slot *fd_slots;
+    int fd_slots_cap;
+    int *reg_fds;
+    int reg_count;
+    int reg_cap;
+    int *want_fds;
+    int want_count;
+    int want_cap;
+    int *dirty_fds;
+    int dirty_count;
+    int dirty_cap;
+    ___fdbits *read_bits;
+    ___fdbits *write_bits;
+    int bits_cap; /* in FD bits, multiple of ___FDBITS */
+#endif
+    /* Dynamic condvar/device scratch buffers (replaces fixed MAX_CONDVARS arrays). */
+    int dev_cap;
+    ___device **devs;
+    ___device **orig_devs;
+    ___SCMOBJ *condvars;
+    int *devs_next;
+  } ___select_reactor;
+
+___HIDDEN int reactor_grow_cap
+   ___P((int cur,
+         int need),
+        (cur,
+         need)
+int cur;
+int need;)
+{
+  int cap = (cur < 64) ? 64 : cur;
+  if (need <= cap)
+    return cap;
+  if (need > (INT_MAX >> 1))
+    return 0;
+  while (cap < need)
+    {
+      if (cap > (INT_MAX >> 1))
+        return need;
+      cap <<= 1;
+    }
+  return cap;
+}
+
+___HIDDEN ___BOOL reactor_ensure_dev_cap
+   ___P((___select_reactor *r,
+         int need),
+        (r,
+         need)
+___select_reactor *r;
+int need;)
+{
+  int ncap;
+  ___device **n_devs = NULL;
+  ___device **n_orig = NULL;
+  ___SCMOBJ *n_condvars = NULL;
+  int *n_next = NULL;
+
+  if (need <= r->dev_cap)
+    return 1;
+  ncap = reactor_grow_cap (r->dev_cap, need);
+  if (ncap == 0)
+    return 0;
+
+  n_devs     = ___CAST(___device**, ___ALLOC_MEM ((___SIZE_T)ncap * sizeof (___device*)));
+  n_orig     = ___CAST(___device**, ___ALLOC_MEM ((___SIZE_T)ncap * sizeof (___device*)));
+  n_condvars = ___CAST(___SCMOBJ*,  ___ALLOC_MEM ((___SIZE_T)ncap * sizeof (___SCMOBJ)));
+  n_next     = ___CAST(int*,        ___ALLOC_MEM ((___SIZE_T)ncap * sizeof (int)));
+
+  if (!n_devs || !n_orig || !n_condvars || !n_next)
+    {
+      if (n_devs)     ___FREE_MEM (n_devs);
+      if (n_orig)     ___FREE_MEM (n_orig);
+      if (n_condvars) ___FREE_MEM (n_condvars);
+      if (n_next)     ___FREE_MEM (n_next);
+      return 0;
+    }
+
+  if (r->dev_cap > 0)
+    {
+      memcpy (n_devs,     r->devs,      (___SIZE_T)r->dev_cap * sizeof (___device*));
+      memcpy (n_orig,     r->orig_devs, (___SIZE_T)r->dev_cap * sizeof (___device*));
+      memcpy (n_condvars, r->condvars,  (___SIZE_T)r->dev_cap * sizeof (___SCMOBJ));
+      memcpy (n_next,     r->devs_next, (___SIZE_T)r->dev_cap * sizeof (int));
+      ___FREE_MEM (r->devs);
+      ___FREE_MEM (r->orig_devs);
+      ___FREE_MEM (r->condvars);
+      ___FREE_MEM (r->devs_next);
+    }
+
+  r->devs = n_devs;
+  r->orig_devs = n_orig;
+  r->condvars = n_condvars;
+  r->devs_next = n_next;
+  r->dev_cap = ncap;
+  return 1;
+}
+
+#if defined(USE_kqueue) || defined(USE_epoll)
+
+___HIDDEN ___BOOL reactor_ensure_fd
+   ___P((___select_reactor *r,
+         int fd),
+        (r,
+         fd)
+___select_reactor *r;
+int fd;)
+{
+  int need = fd + 1;
+
+  if (need > r->fd_slots_cap)
+    {
+      int ncap = reactor_grow_cap (r->fd_slots_cap, need);
+      ___reactor_fd_slot *ns;
+      if (ncap == 0)
+        return 0;
+      ns = ___CAST(___reactor_fd_slot*,
+                   ___ALLOC_MEM ((___SIZE_T)ncap * sizeof (___reactor_fd_slot)));
+      if (ns == NULL)
+        return 0;
+      if (r->fd_slots_cap > 0)
+        {
+          memcpy (ns, r->fd_slots,
+                  (___SIZE_T)r->fd_slots_cap * sizeof (___reactor_fd_slot));
+          ___FREE_MEM (r->fd_slots);
+        }
+      memset (ns + r->fd_slots_cap, 0,
+              (___SIZE_T)(ncap - r->fd_slots_cap) * sizeof (___reactor_fd_slot));
+      r->fd_slots = ns;
+      r->fd_slots_cap = ncap;
+    }
+
+  if (need > r->bits_cap)
+    {
+      int ncap = reactor_grow_cap (r->bits_cap, need);
+      int nbytes;
+      int obytes;
+      ___fdbits *rb;
+      ___fdbits *wb;
+      if (ncap == 0)
+        return 0;
+      ncap = (ncap + ___FDBITS - 1) & ~(___FDBITS - 1);
+      nbytes = ncap >> 3;
+      obytes = r->bits_cap >> 3;
+      rb = ___CAST(___fdbits*, ___ALLOC_MEM ((___SIZE_T)nbytes));
+      wb = ___CAST(___fdbits*, ___ALLOC_MEM ((___SIZE_T)nbytes));
+      if (!rb || !wb)
+        {
+          if (rb) ___FREE_MEM (rb);
+          if (wb) ___FREE_MEM (wb);
+          return 0;
+        }
+      if (obytes > 0)
+        {
+          memcpy (rb, r->read_bits, (___SIZE_T)obytes);
+          memcpy (wb, r->write_bits, (___SIZE_T)obytes);
+          ___FREE_MEM (r->read_bits);
+          ___FREE_MEM (r->write_bits);
+        }
+      memset (___CAST(unsigned char*, rb) + obytes, 0, (___SIZE_T)(nbytes - obytes));
+      memset (___CAST(unsigned char*, wb) + obytes, 0, (___SIZE_T)(nbytes - obytes));
+      r->read_bits = rb;
+      r->write_bits = wb;
+      r->bits_cap = ncap;
+    }
+
+  return 1;
+}
+
+___HIDDEN ___BOOL reactor_ensure_int_vec
+   ___P((int **vec,
+         int *cap,
+         int need),
+        (vec,
+         cap,
+         need)
+int **vec;
+int *cap;
+int need;)
+{
+  int ncap;
+  int *nv;
+  if (need <= *cap)
+    return 1;
+  ncap = reactor_grow_cap (*cap, need);
+  if (ncap == 0)
+    return 0;
+  nv = ___CAST(int*, ___ALLOC_MEM ((___SIZE_T)ncap * sizeof (int)));
+  if (nv == NULL)
+    return 0;
+  if (*cap > 0)
+    {
+      memcpy (nv, *vec, (___SIZE_T)(*cap) * sizeof (int));
+      ___FREE_MEM (*vec);
+    }
+  *vec = nv;
+  *cap = ncap;
+  return 1;
+}
+
+___HIDDEN void reactor_mark_ready
+   ___P((___select_reactor *r,
+         int fd,
+         int rd,
+         int wr),
+        (r,
+         fd,
+         rd,
+         wr)
+___select_reactor *r;
+int fd;
+int rd;
+int wr;)
+{
+  if (fd < 0 || fd >= r->bits_cap)
+    return;
+  if (!___FD_ISSET (fd, r->read_bits) && !___FD_ISSET (fd, r->write_bits))
+    {
+      if (reactor_ensure_int_vec (&r->dirty_fds, &r->dirty_cap, r->dirty_count + 1))
+        r->dirty_fds[r->dirty_count++] = fd;
+    }
+  if (rd)
+    ___FD_SET (fd, r->read_bits);
+  if (wr)
+    ___FD_SET (fd, r->write_bits);
+}
+
+___HIDDEN void reactor_clear_dirty
+   ___P((___select_reactor *r),
+        (r)
+___select_reactor *r;)
+{
+  int k;
+  for (k = 0; k < r->dirty_count; k++)
+    {
+      int fd = r->dirty_fds[k];
+      if (fd >= 0 && fd < r->bits_cap)
+        {
+          ___FD_CLR (fd, r->read_bits);
+          ___FD_CLR (fd, r->write_bits);
+        }
+    }
+  r->dirty_count = 0;
+}
+
+#ifdef USE_kqueue
+
+___HIDDEN ___BOOL reactor_ensure_kevents
+   ___P((struct kevent **arr,
+         int *cap,
+         int need),
+        (arr,
+         cap,
+         need)
+struct kevent **arr;
+int *cap;
+int need;)
+{
+  int ncap;
+  struct kevent *na;
+  if (need <= *cap)
+    return 1;
+  ncap = reactor_grow_cap (*cap, need);
+  if (ncap == 0)
+    return 0;
+  na = ___CAST(struct kevent*, ___ALLOC_MEM ((___SIZE_T)ncap * sizeof (struct kevent)));
+  if (na == NULL)
+    return 0;
+  if (*cap > 0)
+    {
+      memcpy (na, *arr, (___SIZE_T)(*cap) * sizeof (struct kevent));
+      ___FREE_MEM (*arr);
+    }
+  *arr = na;
+  *cap = ncap;
+  return 1;
+}
+
+___HIDDEN ___SCMOBJ reactor_open_kernel
+   ___P((___processor_state ___ps,
+         ___select_reactor *r),
+        (___ps,
+         r)
+___processor_state ___ps;
+___select_reactor *r;)
+{
+  int kq;
+  int flags;
+
+  (void)___ps;
+  kq = kqueue ();
+  if (kq < 0)
+    return err_code_from_errno ();
+
+  flags = fcntl (kq, F_GETFD, 0);
+  if (flags >= 0)
+    fcntl (kq, F_SETFD, flags | FD_CLOEXEC);
+
+  r->kq_fd = kq;
+  r->owner_pid = getpid ();
+  r->use_evfilt_user = 0;
+
+#ifdef USE_ASYNC_DEVICE_SELECT_ABORT
+#ifdef EVFILT_USER
+  {
+    struct kevent ev;
+    EV_SET (&ev, 1, EVFILT_USER, EV_ADD | EV_ENABLE | EV_CLEAR, 0, 0, NULL);
+    if (kevent (kq, &ev, 1, NULL, 0, NULL) == 0)
+      {
+        r->use_evfilt_user = 1;
+        ___AW_STORE_RELEASE (&r->abort_fd, ___CAST(___WORD, kq));
+      }
+  }
+#endif
+  if (!r->use_evfilt_user)
+    {
+      struct kevent ev;
+      if (___ps->os.select_abort.reading_fd < 0)
+        {
+          ___SCMOBJ e = ___open_half_duplex_pipe (&___ps->os.select_abort, 1);
+          if (e != ___FIX(___NO_ERR))
+            {
+              close (kq);
+              r->kq_fd = -1;
+              return e;
+            }
+          if (___set_fd_blocking_mode (___ps->os.select_abort.writing_fd, 0) < 0 ||
+              ___set_fd_blocking_mode (___ps->os.select_abort.reading_fd, 0) < 0)
+            {
+              ___SCMOBJ e2 = err_code_from_errno ();
+              ___close_half_duplex_pipe (&___ps->os.select_abort, 2);
+              ___ps->os.select_abort.reading_fd = -1;
+              ___ps->os.select_abort.writing_fd = -1;
+              close (kq);
+              r->kq_fd = -1;
+              return e2;
+            }
+        }
+      EV_SET (&ev, ___CAST(___UWORD, ___ps->os.select_abort.reading_fd),
+              EVFILT_READ, EV_ADD | EV_ENABLE, 0, 0, NULL);
+      if (kevent (kq, &ev, 1, NULL, 0, NULL) < 0)
+        {
+          ___SCMOBJ e2 = err_code_from_errno ();
+          close (kq);
+          r->kq_fd = -1;
+          return e2;
+        }
+      ___AW_STORE_RELEASE (&r->abort_fd, ___CAST(___WORD, ___ps->os.select_abort.writing_fd));
+    }
+#endif
+
+  return ___FIX(___NO_ERR);
+}
+
+___HIDDEN ___SCMOBJ reactor_ensure_open
+   ___P((___processor_state ___ps,
+         ___select_reactor *r),
+        (___ps,
+         r)
+___processor_state ___ps;
+___select_reactor *r;)
+{
+  pid_t cur = getpid ();
+  if (r->kq_fd >= 0 && r->owner_pid == cur)
+    return ___FIX(___NO_ERR);
+
+  ___AW_STORE_RELEASE (&r->abort_fd, ___CAST(___WORD, -1));
+  if (r->kq_fd >= 0 && r->owner_pid == cur)
+    close (r->kq_fd);
+  r->kq_fd = -1;
+  if (r->fd_slots_cap > 0)
+    memset (r->fd_slots, 0, (___SIZE_T)r->fd_slots_cap * sizeof (___reactor_fd_slot));
+  r->reg_count = 0;
+  r->want_count = 0;
+  reactor_clear_dirty (r);
+  return reactor_open_kernel (___ps, r);
+}
+
+#elif defined(USE_epoll)
+
+___HIDDEN ___BOOL reactor_ensure_epoll_events
+   ___P((___select_reactor *r,
+         int need),
+        (r,
+         need)
+___select_reactor *r;
+int need;)
+{
+  int ncap;
+  struct epoll_event *na;
+  if (need <= r->events_cap)
+    return 1;
+  ncap = reactor_grow_cap (r->events_cap, need);
+  if (ncap == 0)
+    return 0;
+  na = ___CAST(struct epoll_event*,
+               ___ALLOC_MEM ((___SIZE_T)ncap * sizeof (struct epoll_event)));
+  if (na == NULL)
+    return 0;
+  if (r->events_cap > 0)
+    ___FREE_MEM (r->events);
+  r->events = na;
+  r->events_cap = ncap;
+  return 1;
+}
+
+___HIDDEN ___SCMOBJ reactor_open_kernel
+   ___P((___processor_state ___ps,
+         ___select_reactor *r),
+        (___ps,
+         r)
+___processor_state ___ps;
+___select_reactor *r;)
+{
+  int ep;
+  int wfd = -1;
+
+  (void)___ps;
+  ep = epoll_create1 (EPOLL_CLOEXEC);
+  if (ep < 0)
+    return err_code_from_errno ();
+
+#ifdef USE_ASYNC_DEVICE_SELECT_ABORT
+  wfd = eventfd (0, EFD_NONBLOCK | EFD_CLOEXEC);
+  if (wfd < 0)
+    {
+      ___SCMOBJ e = err_code_from_errno ();
+      close (ep);
+      return e;
+    }
+  {
+    struct epoll_event ev;
+    memset (&ev, 0, sizeof (ev));
+    ev.events = EPOLLIN;
+    ev.data.fd = wfd;
+    if (epoll_ctl (ep, EPOLL_CTL_ADD, wfd, &ev) < 0)
+      {
+        ___SCMOBJ e = err_code_from_errno ();
+        close (wfd);
+        close (ep);
+        return e;
+      }
+  }
+#endif
+
+  r->ep_fd = ep;
+  r->wake_fd = wfd;
+  r->owner_pid = getpid ();
+  ___AW_STORE_RELEASE (&r->abort_fd, ___CAST(___WORD, wfd));
+  return ___FIX(___NO_ERR);
+}
+
+___HIDDEN ___SCMOBJ reactor_ensure_open
+   ___P((___processor_state ___ps,
+         ___select_reactor *r),
+        (___ps,
+         r)
+___processor_state ___ps;
+___select_reactor *r;)
+{
+  pid_t cur = getpid ();
+  if (r->ep_fd >= 0 && r->owner_pid == cur)
+    return ___FIX(___NO_ERR);
+
+  ___AW_STORE_RELEASE (&r->abort_fd, ___CAST(___WORD, -1));
+  if (r->wake_fd >= 0)
+    {
+      close (r->wake_fd);
+      r->wake_fd = -1;
+    }
+  if (r->ep_fd >= 0)
+    {
+      close (r->ep_fd);
+      r->ep_fd = -1;
+    }
+  if (r->fd_slots_cap > 0)
+    memset (r->fd_slots, 0, (___SIZE_T)r->fd_slots_cap * sizeof (___reactor_fd_slot));
+  r->reg_count = 0;
+  r->want_count = 0;
+  reactor_clear_dirty (r);
+  return reactor_open_kernel (___ps, r);
+}
+
+#endif /* USE_kqueue / USE_epoll */
+#endif /* defined(USE_kqueue) || defined(USE_epoll) */
+
+___HIDDEN ___select_reactor *reactor_create
+   ___P((___processor_state ___ps),
+        (___ps)
+___processor_state ___ps;)
+{
+  ___select_reactor *r =
+    ___CAST(___select_reactor*, ___ALLOC_MEM (sizeof (___select_reactor)));
+  if (r == NULL)
+    return NULL;
+  memset (r, 0, sizeof (___select_reactor));
+  ___AW_INIT_SET (&r->abort_fd, ___CAST(___WORD, -1));
+#ifdef USE_kqueue
+  r->kq_fd = -1;
+#elif defined(USE_epoll)
+  r->ep_fd = -1;
+  r->wake_fd = -1;
+#endif
+  if (!reactor_ensure_dev_cap (r, 64))
+    {
+      ___FREE_MEM (r);
+      return NULL;
+    }
+#if defined(USE_kqueue) || defined(USE_epoll)
+  if (!reactor_ensure_fd (r, 63) ||
+      !reactor_ensure_int_vec (&r->reg_fds, &r->reg_cap, 64) ||
+      !reactor_ensure_int_vec (&r->want_fds, &r->want_cap, 64) ||
+      !reactor_ensure_int_vec (&r->dirty_fds, &r->dirty_cap, 64))
+    goto fail;
+#ifdef USE_kqueue
+  if (!reactor_ensure_kevents (&r->changes, &r->changes_cap, 64) ||
+      !reactor_ensure_kevents (&r->events, &r->events_cap, 64))
+    goto fail;
+#elif defined(USE_epoll)
+  if (!reactor_ensure_epoll_events (r, 64))
+    goto fail;
+#endif
+  if (reactor_open_kernel (___ps, r) != ___FIX(___NO_ERR))
+    goto fail;
+#else
+  (void)___ps;
+#endif
+  return r;
+
+#if defined(USE_kqueue) || defined(USE_epoll)
+ fail:
+  if (r->fd_slots)   ___FREE_MEM (r->fd_slots);
+  if (r->reg_fds)    ___FREE_MEM (r->reg_fds);
+  if (r->want_fds)   ___FREE_MEM (r->want_fds);
+  if (r->dirty_fds)  ___FREE_MEM (r->dirty_fds);
+  if (r->read_bits)  ___FREE_MEM (r->read_bits);
+  if (r->write_bits) ___FREE_MEM (r->write_bits);
+#ifdef USE_kqueue
+  if (r->changes)    ___FREE_MEM (r->changes);
+  if (r->events)     ___FREE_MEM (r->events);
+#elif defined(USE_epoll)
+  if (r->events)     ___FREE_MEM (r->events);
+#endif
+  if (r->devs)       ___FREE_MEM (r->devs);
+  if (r->orig_devs)  ___FREE_MEM (r->orig_devs);
+  if (r->condvars)   ___FREE_MEM (r->condvars);
+  if (r->devs_next)  ___FREE_MEM (r->devs_next);
+  ___FREE_MEM (r);
+  return NULL;
+#endif
+}
+
+___HIDDEN void reactor_destroy
+   ___P((___select_reactor *r),
+        (r)
+___select_reactor *r;)
+{
+  if (r == NULL)
+    return;
+  ___AW_STORE_RELEASE (&r->abort_fd, ___CAST(___WORD, -1));
+#ifdef USE_kqueue
+  if (r->kq_fd >= 0 && r->owner_pid == getpid ())
+    close (r->kq_fd);
+  if (r->changes)    ___FREE_MEM (r->changes);
+  if (r->events)     ___FREE_MEM (r->events);
+#elif defined(USE_epoll)
+  if (r->wake_fd >= 0) close (r->wake_fd);
+  if (r->ep_fd >= 0)   close (r->ep_fd);
+  if (r->events)     ___FREE_MEM (r->events);
+#elif defined(USE_poll)
+  if (r->pollfds)    ___FREE_MEM (r->pollfds);
+#endif
+#if defined(USE_kqueue) || defined(USE_epoll)
+  if (r->fd_slots)   ___FREE_MEM (r->fd_slots);
+  if (r->reg_fds)    ___FREE_MEM (r->reg_fds);
+  if (r->want_fds)   ___FREE_MEM (r->want_fds);
+  if (r->dirty_fds)  ___FREE_MEM (r->dirty_fds);
+  if (r->read_bits)  ___FREE_MEM (r->read_bits);
+  if (r->write_bits) ___FREE_MEM (r->write_bits);
+#endif
+  if (r->devs)       ___FREE_MEM (r->devs);
+  if (r->orig_devs)  ___FREE_MEM (r->orig_devs);
+  if (r->condvars)   ___FREE_MEM (r->condvars);
+  if (r->devs_next)  ___FREE_MEM (r->devs_next);
+  ___FREE_MEM (r);
+}
+
+#endif /* USE_POSIX */
 /*---------------------------------------------------------------------------*/
 
 /* Nonblocking pipes */
@@ -864,6 +1750,9 @@ ___device_select_state *state;
 int fd;
 int for_op;)
 {
+  if (fd < 0 || fd >= ___PSTATE->os.fdset.size)
+    return;
+
   if (for_op == FOR_READING)
     ___FD_SET(fd, state->readfds);
   else
@@ -888,6 +1777,40 @@ ___device_select_state *state;
 int fd;
 int for_op;)
 {
+  if (fd < 0)
+    return;
+
+  if (state->pollfd_count >= state->pollfd_cap)
+    {
+      ___select_reactor *r =
+        ___CAST(___select_reactor*, ___WORD_LOAD_ACQUIRE (&___PSTATE->os.reactor));
+      if (r != NULL)
+        {
+          int ncap = reactor_grow_cap (r->pollfd_cap, state->pollfd_count + 1);
+          if (ncap > 0)
+            {
+              struct pollfd *np =
+                ___CAST(struct pollfd*,
+                        ___ALLOC_MEM ((___SIZE_T)ncap * sizeof (struct pollfd)));
+              if (np != NULL)
+                {
+                  if (r->pollfd_cap > 0)
+                    {
+                      memcpy (np, r->pollfds,
+                              (___SIZE_T)r->pollfd_cap * sizeof (struct pollfd));
+                      ___FREE_MEM (r->pollfds);
+                    }
+                  r->pollfds = np;
+                  r->pollfd_cap = ncap;
+                  state->pollfds = np;
+                  state->pollfd_cap = ncap;
+                }
+            }
+        }
+      if (state->pollfd_count >= state->pollfd_cap)
+        return;
+    }
+
   state->pollfds[state->pollfd_count].fd = fd;
 
   if (for_op == FOR_READING)
@@ -896,6 +1819,53 @@ int for_op;)
     state->pollfds[state->pollfd_count].events = POLLOUT;
 
   ++state->pollfd_count;
+}
+
+#endif
+
+#if defined(USE_kqueue) || defined(USE_epoll)
+
+void ___device_select_add_fd
+   ___P((___device_select_state *state,
+         int fd,
+         int for_op),
+        (state,
+         fd,
+         for_op)
+___device_select_state *state;
+int fd;
+int for_op;)
+{
+  ___select_reactor *r = ___CAST(___select_reactor*, state->reactor);
+  ___reactor_fd_slot *slot;
+  unsigned char bit;
+
+  if (fd < 0 || r == NULL)
+    return;
+
+  if (!reactor_ensure_fd (r, fd))
+    return;
+
+  state->readfds = r->read_bits;
+  state->writefds = r->write_bits;
+  state->fd_bits_cap = r->bits_cap;
+
+  slot = &r->fd_slots[fd];
+  bit = (for_op == FOR_READING) ? 1 : 2;
+  if (slot->want_mask == 0)
+    {
+      if (!reactor_ensure_int_vec (&r->want_fds, &r->want_cap, r->want_count + 1))
+        return;
+      r->want_fds[r->want_count++] = fd;
+      slot->want_gen = state->current_dev_gen;
+      slot->want_dev = state->current_dev;
+    }
+  else if (slot->want_gen != state->current_dev_gen)
+    {
+      slot->want_gen = state->current_dev_gen;
+      slot->want_dev = state->current_dev;
+    }
+  slot->want_mask |= bit;
 }
 
 #endif
@@ -954,6 +1924,13 @@ ___time timeout;)
   int i;
   int prev;
   ___time delta;
+  int devs_next_inline[64];
+  ___BOOL devs_next_heap = 0;
+#ifdef USE_POSIX
+  ___processor_state ___ps = ___PSTATE;
+  ___select_reactor *r =
+    ___CAST(___select_reactor*, ___WORD_LOAD_ACQUIRE (&___ps->os.reactor));
+#endif
 
 #ifdef USE_ASYNC_DEVICE_SELECT_ABORT
 
@@ -962,17 +1939,33 @@ ___time timeout;)
 #endif
 
   state.devs = devs;
-
+  state.devs_next = devs_next_inline;
   state.timeout = timeout;
   state.relative_timeout = POS_INFINITY;
+  state.timeout_reached = 0;
+
+  if (read_pos > 64)
+    {
+#ifdef USE_POSIX
+      if (r != NULL && reactor_ensure_dev_cap (r, read_pos))
+        state.devs_next = r->devs_next;
+      else
+#endif
+        {
+          state.devs_next =
+            ___CAST(int*, ___ALLOC_MEM ((___SIZE_T)read_pos * sizeof (int)));
+          if (state.devs_next == NULL)
+            return ___FIX(___HEAP_OVERFLOW_ERR);
+          devs_next_heap = 1;
+        }
+    }
 
 #ifdef USE_select_or_poll
 
 #ifdef USE_select
   {
-    ___processor_state ___ps = ___PSTATE;
-
     state.highest_fd_plus_1 = 0;
+    state.fd_bits_cap = ___ps->os.fdset.size;
     state.readfds = ___CAST(___fdbits*, ___ps->os.fdset.readfds);
     state.writefds = ___CAST(___fdbits*, ___ps->os.fdset.writefds);
     state.exceptfds = ___CAST(___fdbits*, ___ps->os.fdset.exceptfds);
@@ -985,9 +1978,27 @@ ___time timeout;)
 
 #ifdef USE_poll
   {
-    ___processor_state ___ps = ___PSTATE;
-
+    if (r == NULL)
+      {
+        e = ___FIX(___HEAP_OVERFLOW_ERR);
+        goto select_free_scratch;
+      }
+    if (r->pollfd_cap < 64)
+      {
+        struct pollfd *np =
+          ___CAST(struct pollfd*, ___ALLOC_MEM (64 * sizeof (struct pollfd)));
+        if (np == NULL)
+          {
+            e = ___FIX(___HEAP_OVERFLOW_ERR);
+            goto select_free_scratch;
+          }
+        r->pollfds = np;
+        r->pollfd_cap = 64;
+      }
+    state.pollfds = r->pollfds;
+    state.pollfd_cap = r->pollfd_cap;
     state.pollfd_count = 0;
+    state.fd_bits_cap = ___ps->os.fdset.size;
     state.readfds = ___CAST(___fdbits*, ___ps->os.fdset.readfds);
     state.writefds = ___CAST(___fdbits*, ___ps->os.fdset.writefds);
     ___FD_ZERO(state.readfds, ___ps->os.fdset.size);
@@ -995,14 +2006,54 @@ ___time timeout;)
   }
 #endif
 
+#if defined(USE_kqueue) || defined(USE_epoll)
+  {
+    if (r == NULL)
+      {
+        e = ___FIX(___HEAP_OVERFLOW_ERR);
+        goto select_free_scratch;
+      }
+    if ((e = reactor_ensure_open (___ps, r)) != ___FIX(___NO_ERR))
+      goto select_free_scratch;
+    reactor_clear_dirty (r);
+    {
+      int wi;
+      for (wi = 0; wi < r->want_count; wi++)
+        {
+          int wfd = r->want_fds[wi];
+          if (wfd >= 0 && wfd < r->fd_slots_cap)
+            {
+              r->fd_slots[wfd].want_mask = 0;
+              r->fd_slots[wfd].want_dev = NULL;
+            }
+        }
+      r->want_count = 0;
+    }
+    state.reactor = r;
+    state.current_dev = NULL;
+    state.current_dev_gen = 0;
+    state.immediate_ready = 0;
+    state.fd_bits_cap = r->bits_cap;
+    state.readfds = r->read_bits;
+    state.writefds = r->write_bits;
+  }
+#endif
+
 #ifdef USE_ASYNC_DEVICE_SELECT_ABORT
 
+#if defined(USE_select) || defined(USE_poll)
   /* monitor self-pipe for available data to read */
 
   ___device_select_add_fd (&state,
-                           ___PSTATE->os.select_abort.reading_fd,
+                           ___ps->os.select_abort.reading_fd,
                            FOR_READING);
+#endif
 
+#endif
+
+#ifdef USE_POSIX
+  if (___AW_LOAD_ACQUIRE (&sigchld_pending))
+    device_process_sweep_orphans (___global_device_group ());
 #endif
 
 #endif
@@ -1046,6 +2097,31 @@ ___time timeout;)
       while (i != -1)
         {
           ___device *d = devs[i];
+          if (d == NULL)
+            {
+              /*
+               * Failed device borrow (device was already released while its
+               * condvar remained queued): unlink from setup pass, keep
+               * devs[i] == NULL so ___os_condvar_select wakes the waiter,
+               * preserve read/write/event index mapping for all live devices,
+               * and force a non-blocking poll so we never sleep indefinitely.
+               */
+              int j = state.devs_next[i];
+              if (prev == -1)
+                dev_list = j;
+              else
+                state.devs_next[prev] = j;
+#ifdef USE_MsgWaitForMultipleObjects
+              state.devs_next[i] = -1;
+#endif
+              state.timeout = ___time_mod.time_neg_infinity;
+              i = j;
+              continue;
+            }
+#if defined(USE_kqueue) || defined(USE_epoll)
+          state.current_dev = d;
+          state.current_dev_gen = ___AW_LOAD_ACQUIRE (&d->dev_gen);
+#endif
           if ((e = ___device_select_virt
                      (d,
                       i>=write_pos ? FOR_READING
@@ -1063,7 +2139,7 @@ ___time timeout;)
             {
               int j;
               if (e != ___FIX(___SELECT_SETUP_DONE))
-                return e;
+                goto select_free_scratch;
               j = state.devs_next[i];
               if (prev == -1)
                 dev_list = j;
@@ -1094,6 +2170,666 @@ ___time timeout;)
   ___ACTLOG_BEGIN(io_wait,darkgray);
 
 #ifdef USE_select_or_poll
+
+#ifdef USE_kqueue
+  {
+    ___mask_heartbeat_interrupts_state heartbeat_interrupts;
+    struct timeval delta_tv_struct;
+    struct timeval *delta_tv = &delta_tv_struct;
+    struct timespec delta_ts_struct;
+    struct timespec *delta_ts;
+    struct timespec zero_ts;
+    int result = 0;
+    int idx;
+
+    zero_ts.tv_sec = 0;
+    zero_ts.tv_nsec = 0;
+
+    ___absolute_time_to_nonnegative_timeval_maybe_NULL (delta, &delta_tv);
+
+    /* 1. Delete idle FDs from persistent kqueue interest set (want_mask == 0).
+     *    Mirror epoll's atomic FD-recycle custody: hold ___fd_op_lock(fd) and
+     *    only issue EV_DELETE if ___fd_close_gen_load(fd) == slot->reg_close_gen
+     *    so a concurrently closed and recycled FD is never touched. */
+    idx = 0;
+    while (idx < r->reg_count)
+      {
+        int fd = r->reg_fds[idx];
+        ___reactor_fd_slot *slot = &r->fd_slots[fd];
+        if (slot->want_mask == 0)
+          {
+            if (slot->reg_mask != 0)
+              {
+                unsigned int cur_cg;
+                ___fd_op_lock (fd);
+                cur_cg = ___fd_close_gen_load (fd);
+                if (cur_cg == slot->reg_close_gen)
+                  {
+                    struct kevent ch;
+                    if (slot->reg_mask & 1)
+                      {
+                        EV_SET (&ch, ___CAST(___UWORD, fd),
+                                EVFILT_READ, EV_DELETE, 0, 0, NULL);
+                        (void)kevent (r->kq_fd, &ch, 1, NULL, 0, &zero_ts);
+                      }
+                    if (slot->reg_mask & 2)
+                      {
+                        EV_SET (&ch, ___CAST(___UWORD, fd),
+                                EVFILT_WRITE, EV_DELETE, 0, 0, NULL);
+                        (void)kevent (r->kq_fd, &ch, 1, NULL, 0, &zero_ts);
+                      }
+                    slot->reg_close_gen = 0u;
+                  }
+                else
+                  {
+                    /* Either fd was closed (kernel already detached it) or a
+                     * high-FD stripe collision occurred. Record cur_cg so any
+                     * subsequent orphan event can lazily EV_DELETE safely. */
+                    slot->reg_close_gen = cur_cg;
+                  }
+                ___fd_op_unlock (fd);
+              }
+            slot->reg_mask = 0;
+            slot->reg_gen = 0;
+            slot->always_ready = 0;
+            slot->in_reg = 0;
+            r->reg_fds[idx] = r->reg_fds[--r->reg_count];
+          }
+        else
+          {
+            idx++;
+          }
+      }
+
+    /* 2. Add/update requested FDs; reuse persistent registration O(1) when
+     *    reg_mask == want_mask && reg_gen == want_gen != 0. */
+    for (idx = 0; idx < r->want_count; idx++)
+      {
+        int fd = r->want_fds[idx];
+        ___reactor_fd_slot *slot = &r->fd_slots[fd];
+        unsigned char wm = slot->want_mask;
+        unsigned char rm = slot->reg_mask;
+        ___WORD wg = slot->want_gen;
+        ___BOOL same_gen = (slot->reg_gen != 0 && slot->reg_gen == wg);
+
+        if (same_gen && slot->always_ready)
+          {
+            reactor_mark_ready (r, fd, (wm & 1) != 0, (wm & 2) != 0);
+            state.immediate_ready = 1;
+            continue;
+          }
+
+        if (same_gen && rm == wm)
+          continue;
+
+        {
+          ___BOOL stale_closed = 0;
+          ___BOOL is_always_ready = 0;
+          ___BOOL mark_rd = 0;
+          ___BOOL mark_wr = 0;
+          unsigned char new_rm = rm;
+          unsigned int close_gen = 0u;
+          struct kevent ch;
+
+          ___fd_op_lock (fd);
+          close_gen = ___fd_close_gen_load (fd);
+
+          if (slot->want_dev != NULL &&
+              ___AW_LOAD_ACQUIRE (&slot->want_dev->dev_gen) != wg)
+            {
+              /* Device closed concurrently; do not touch possibly recycled fd. */
+              stale_closed = 1;
+            }
+          else
+            {
+              if (!same_gen)
+                {
+                  struct stat st;
+                  slot->always_ready = 0;
+                  if (rm != 0)
+                    {
+                      if (close_gen == slot->reg_close_gen)
+                        {
+                          if (rm & 1)
+                            {
+                              EV_SET (&ch, ___CAST(___UWORD, fd),
+                                      EVFILT_READ, EV_DELETE, 0, 0, NULL);
+                              (void)kevent (r->kq_fd, &ch, 1, NULL, 0, &zero_ts);
+                            }
+                          if (rm & 2)
+                            {
+                              EV_SET (&ch, ___CAST(___UWORD, fd),
+                                      EVFILT_WRITE, EV_DELETE, 0, 0, NULL);
+                              (void)kevent (r->kq_fd, &ch, 1, NULL, 0, &zero_ts);
+                            }
+                        }
+                      rm = 0;
+                      new_rm = 0;
+                      slot->reg_mask = 0;
+                      slot->reg_close_gen = 0u;
+                    }
+
+                  if (fstat (fd, &st) == 0 && S_ISREG (st.st_mode))
+                    {
+                      /* Regular files are always immediately ready under POSIX
+                       * select/poll (including at EOF, where BSD kqueue blocks). */
+                      is_always_ready = 1;
+                    }
+                }
+
+              if (!is_always_ready)
+                {
+                  if (wm & 1)
+                    {
+                      if (!same_gen || !(rm & 1))
+                        {
+                          EV_SET (&ch, ___CAST(___UWORD, fd),
+                                  EVFILT_READ, EV_ADD | EV_ENABLE, 0, 0, NULL);
+                          if (kevent (r->kq_fd, &ch, 1, NULL, 0, &zero_ts) < 0)
+                            {
+                              if (errno == EINVAL || errno == ENODEV || errno == EPERM)
+                                is_always_ready = 1;
+                              mark_rd = 1;
+                              new_rm &= ___CAST(unsigned char, ~1);
+                            }
+                          else
+                            new_rm |= 1;
+                        }
+                    }
+                  else if (rm & 1)
+                    {
+                      if (close_gen == slot->reg_close_gen)
+                        {
+                          EV_SET (&ch, ___CAST(___UWORD, fd),
+                                  EVFILT_READ, EV_DELETE, 0, 0, NULL);
+                          (void)kevent (r->kq_fd, &ch, 1, NULL, 0, &zero_ts);
+                        }
+                      new_rm &= ___CAST(unsigned char, ~1);
+                    }
+
+                  if (!is_always_ready)
+                    {
+                      if (wm & 2)
+                        {
+                          if (!same_gen || !(rm & 2))
+                            {
+                              EV_SET (&ch, ___CAST(___UWORD, fd),
+                                      EVFILT_WRITE, EV_ADD | EV_ENABLE, 0, 0, NULL);
+                              if (kevent (r->kq_fd, &ch, 1, NULL, 0, &zero_ts) < 0)
+                                {
+                                  if (errno == EINVAL || errno == ENODEV || errno == EPERM)
+                                    is_always_ready = 1;
+                                  mark_wr = 1;
+                                  new_rm &= ___CAST(unsigned char, ~2);
+                                }
+                              else
+                                new_rm |= 2;
+                            }
+                        }
+                      else if (rm & 2)
+                        {
+                          if (close_gen == slot->reg_close_gen)
+                            {
+                              EV_SET (&ch, ___CAST(___UWORD, fd),
+                                      EVFILT_WRITE, EV_DELETE, 0, 0, NULL);
+                              (void)kevent (r->kq_fd, &ch, 1, NULL, 0, &zero_ts);
+                            }
+                          new_rm &= ___CAST(unsigned char, ~2);
+                        }
+                    }
+                }
+            }
+
+          ___fd_op_unlock (fd);
+
+          if (stale_closed)
+            {
+              slot->reg_mask = 0;
+              slot->reg_gen = 0;
+              slot->reg_close_gen = 0u;
+              reactor_mark_ready (r, fd, (wm & 1) != 0, (wm & 2) != 0);
+              state.immediate_ready = 1;
+              continue;
+            }
+
+          if (is_always_ready)
+            {
+              slot->reg_mask = 0;
+              slot->reg_gen = wg;
+              slot->reg_close_gen = 0u;
+              slot->always_ready = 1;
+              reactor_mark_ready (r, fd, (wm & 1) != 0, (wm & 2) != 0);
+              state.immediate_ready = 1;
+              continue;
+            }
+
+          if (mark_rd || mark_wr)
+            {
+              reactor_mark_ready (r, fd, mark_rd, mark_wr);
+              state.immediate_ready = 1;
+            }
+
+          if (new_rm != 0 && !slot->in_reg)
+            {
+              if (reactor_ensure_int_vec (&r->reg_fds, &r->reg_cap, r->reg_count + 1))
+                {
+                  r->reg_fds[r->reg_count++] = fd;
+                  slot->in_reg = 1;
+                }
+            }
+          slot->reg_mask = new_rm;
+          slot->reg_gen = (new_rm != 0) ? wg : 0;
+          slot->reg_close_gen = (new_rm != 0) ? close_gen : 0u;
+        }
+      }
+
+    /* Fast path: zero-timeout poll with no FDs. */
+    if (r->want_count == 0 && !state.immediate_ready &&
+        delta_tv != NULL &&
+        (delta_tv->tv_sec < 0 || (delta_tv->tv_sec == 0 && delta_tv->tv_usec == 0)))
+      {
+        result = 0;
+        goto kqueue_done;
+      }
+
+    {
+      int want_ev = r->want_count + 16;
+      if (want_ev > 1024) want_ev = 1024;
+      if (want_ev < 64) want_ev = 64;
+      reactor_ensure_kevents (&r->events, &r->events_cap, want_ev);
+    }
+
+    if (state.immediate_ready)
+      {
+        delta_ts_struct.tv_sec = 0;
+        delta_ts_struct.tv_nsec = 0;
+        delta_ts = &delta_ts_struct;
+      }
+    else if (delta_tv != NULL)
+      {
+        if (delta_tv->tv_sec < 0)
+          {
+            delta_ts_struct.tv_sec = 0;
+            delta_ts_struct.tv_nsec = 0;
+          }
+        else
+          {
+            delta_ts_struct.tv_sec = delta_tv->tv_sec;
+            delta_ts_struct.tv_nsec = delta_tv->tv_usec * 1000;
+          }
+        delta_ts = &delta_ts_struct;
+      }
+    else
+      {
+        delta_ts = NULL;
+      }
+
+    /* 3. Wait or non-blocking poll for ready events. */
+    {
+      int nret;
+
+      ___mask_heartbeat_interrupts_begin (&heartbeat_interrupts);
+
+      nret = kevent (r->kq_fd, NULL, 0, r->events, r->events_cap, delta_ts);
+      if (nret < 0)
+        e = err_code_from_errno ();
+
+      ___mask_heartbeat_interrupts_end (&heartbeat_interrupts);
+
+      if (nret > 0)
+        {
+          for (idx = 0; idx < nret; idx++)
+            {
+              struct kevent *ev = &r->events[idx];
+#ifdef USE_ASYNC_DEVICE_SELECT_ABORT
+#ifdef EVFILT_USER
+              if (r->use_evfilt_user && ev->filter == EVFILT_USER)
+                {
+                  aborted = 1;
+                  continue;
+                }
+#endif
+              if (!r->use_evfilt_user &&
+                  ev->filter == EVFILT_READ &&
+                  ___CAST(int, ev->ident) == ___ps->os.select_abort.reading_fd)
+                {
+                  aborted = 1;
+                  continue;
+                }
+#endif
+              if (ev->filter == EVFILT_READ || ev->filter == EVFILT_WRITE)
+                {
+                  int rfd = ___CAST(int, ev->ident);
+                  if (rfd >= 0 && rfd < r->fd_slots_cap)
+                    {
+                      unsigned char wm = r->fd_slots[rfd].want_mask;
+                      if (wm == 0)
+                        {
+                          /* Lazy orphan EV_DELETE (e.g. after high-FD stripe
+                           * collision skipped Step 1 delete): safe iff close_gen
+                           * is unchanged since Step 1. */
+                          ___fd_op_lock (rfd);
+                          if (___fd_close_gen_load (rfd) == r->fd_slots[rfd].reg_close_gen)
+                            {
+                              struct kevent dch;
+                              EV_SET (&dch, ___CAST(___UWORD, rfd),
+                                      ev->filter, EV_DELETE, 0, 0, NULL);
+                              (void)kevent (r->kq_fd, &dch, 1, NULL, 0, &zero_ts);
+                            }
+                          ___fd_op_unlock (rfd);
+                        }
+                      else
+                        {
+                          int rd = (ev->filter == EVFILT_READ) && ((wm & 1) != 0);
+                          int wr = (ev->filter == EVFILT_WRITE) && ((wm & 2) != 0);
+                          if (rd || wr)
+                            {
+                              reactor_mark_ready (r, rfd, rd, wr);
+                              result++;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+#ifdef USE_ASYNC_DEVICE_SELECT_ABORT
+    if (aborted && !r->use_evfilt_user && ___ps->os.select_abort.reading_fd >= 0)
+      {
+        for (;;)
+          {
+            char buf[256];
+            ssize_t n = read (___ps->os.select_abort.reading_fd, buf, sizeof (buf));
+            if (n < 0)
+              {
+                if (errno == EAGAIN)
+                  break;
+                if (errno != EINTR)
+                  {
+                    e = err_code_from_errno ();
+                    break;
+                  }
+              }
+            else if (___CAST(size_t, n) < sizeof (buf))
+              break;
+          }
+      }
+#endif
+
+  kqueue_done:
+    state.timeout_reached = (result == 0 && !state.immediate_ready && !aborted);
+  }
+#endif /* USE_kqueue */
+
+#ifdef USE_epoll
+  {
+    ___mask_heartbeat_interrupts_state heartbeat_interrupts;
+    struct timeval delta_tv_struct;
+    struct timeval *delta_tv = &delta_tv_struct;
+    int delta_msecs;
+    int result = 0;
+    int idx;
+
+    ___absolute_time_to_nonnegative_timeval_maybe_NULL (delta, &delta_tv);
+
+    /* 1. Delete idle FDs from persistent epoll set (want_mask == 0). */
+    idx = 0;
+    while (idx < r->reg_count)
+      {
+        int fd = r->reg_fds[idx];
+        ___reactor_fd_slot *slot = &r->fd_slots[fd];
+        if (slot->want_mask == 0)
+          {
+            if (slot->reg_mask != 0)
+              {
+                unsigned int cur_cg;
+                ___fd_op_lock (fd);
+                cur_cg = ___fd_close_gen_load (fd);
+                /* Only EPOLL_CTL_DEL if fd was never closed since we added it;
+                 * otherwise close(fd) already detached it in the kernel and fd
+                 * may already be recycled by accept()/socket()/open(). */
+                if (cur_cg == slot->reg_close_gen)
+                  {
+                    (void)epoll_ctl (r->ep_fd, EPOLL_CTL_DEL, fd, NULL);
+                    slot->reg_close_gen = 0u;
+                  }
+                else
+                  {
+                    /* Record cur_cg so any subsequent orphan event after a
+                     * high-FD stripe collision can lazily EPOLL_CTL_DEL safely. */
+                    slot->reg_close_gen = cur_cg;
+                  }
+                ___fd_op_unlock (fd);
+              }
+            slot->reg_mask = 0;
+            slot->reg_gen = 0;
+            slot->always_ready = 0;
+            slot->in_reg = 0;
+            r->reg_fds[idx] = r->reg_fds[--r->reg_count];
+          }
+        else
+          {
+            idx++;
+          }
+      }
+
+    /* 2. Add/modify requested FDs with FD-generation custody check. */
+    for (idx = 0; idx < r->want_count; idx++)
+      {
+        int fd = r->want_fds[idx];
+        ___reactor_fd_slot *slot = &r->fd_slots[fd];
+        unsigned char wm = slot->want_mask;
+        unsigned char rm = slot->reg_mask;
+        ___WORD wg = slot->want_gen;
+        ___BOOL same_gen = (slot->reg_gen != 0 && slot->reg_gen == wg);
+        struct epoll_event ev;
+        int rc;
+
+        if (same_gen && slot->always_ready)
+          {
+            reactor_mark_ready (r, fd, (wm & 1) != 0, (wm & 2) != 0);
+            state.immediate_ready = 1;
+            continue;
+          }
+
+        if (same_gen && rm == wm)
+          continue;
+
+        {
+          int saved_errno = 0;
+          ___BOOL stale_closed = 0;
+          unsigned int close_gen = 0u;
+          ___fd_op_lock (fd);
+
+          close_gen = ___fd_close_gen_load (fd);
+          if (slot->want_dev != NULL &&
+              ___AW_LOAD_ACQUIRE (&slot->want_dev->dev_gen) != wg)
+            {
+              /* Device closed concurrently; do not touch possibly recycled fd. */
+              stale_closed = 1;
+              rc = 0;
+            }
+          else
+            {
+              if (!same_gen)
+                {
+                  slot->always_ready = 0;
+                  if (rm != 0)
+                    {
+                      if (close_gen == slot->reg_close_gen)
+                        (void)epoll_ctl (r->ep_fd, EPOLL_CTL_DEL, fd, NULL);
+                      rm = 0;
+                      slot->reg_mask = 0;
+                      slot->reg_close_gen = 0u;
+                    }
+                }
+
+              memset (&ev, 0, sizeof (ev));
+              ev.data.fd = fd;
+              ev.events = ((wm & 1) ? EPOLLIN : 0) | ((wm & 2) ? EPOLLOUT : 0);
+
+              rc = epoll_ctl (r->ep_fd, (rm == 0) ? EPOLL_CTL_ADD : EPOLL_CTL_MOD, fd, &ev);
+              if (rc < 0 && rm != 0 && errno == ENOENT)
+                rc = epoll_ctl (r->ep_fd, EPOLL_CTL_ADD, fd, &ev);
+              else if (rc < 0 && rm == 0 && errno == EEXIST)
+                rc = epoll_ctl (r->ep_fd, EPOLL_CTL_MOD, fd, &ev);
+
+              if (rc < 0)
+                saved_errno = errno;
+            }
+
+          ___fd_op_unlock (fd);
+
+          if (stale_closed)
+            {
+              slot->reg_mask = 0;
+              slot->reg_gen = 0;
+              slot->reg_close_gen = 0u;
+              reactor_mark_ready (r, fd, (wm & 1) != 0, (wm & 2) != 0);
+              state.immediate_ready = 1;
+              continue;
+            }
+
+          if (rc < 0)
+            errno = saved_errno;
+          else
+            slot->reg_close_gen = close_gen;
+        }
+
+        if (rc < 0)
+          {
+            if (errno == EPERM)
+              {
+                /* Regular file or /dev/null: always ready under POSIX select/poll. */
+                slot->always_ready = 1;
+                slot->reg_mask = 0;
+                slot->reg_gen = wg;
+                reactor_mark_ready (r, fd, (wm & 1) != 0, (wm & 2) != 0);
+                state.immediate_ready = 1;
+              }
+            else if (errno == EBADF)
+              {
+                slot->reg_mask = 0;
+                slot->reg_gen = 0;
+                reactor_mark_ready (r, fd, (wm & 1) != 0, (wm & 2) != 0);
+                state.immediate_ready = 1;
+              }
+            else
+              {
+                e = err_code_from_errno ();
+                goto epoll_done;
+              }
+          }
+        else
+          {
+            if (!slot->in_reg)
+              {
+                if (reactor_ensure_int_vec (&r->reg_fds, &r->reg_cap, r->reg_count + 1))
+                  {
+                    r->reg_fds[r->reg_count++] = fd;
+                    slot->in_reg = 1;
+                  }
+              }
+            slot->reg_mask = wm;
+            slot->reg_gen = wg;
+          }
+      }
+
+    if (r->want_count == 0 && !state.immediate_ready &&
+        delta_tv != NULL &&
+        (delta_tv->tv_sec < 0 || (delta_tv->tv_sec == 0 && delta_tv->tv_usec == 0)))
+      {
+        result = 0;
+        goto epoll_done;
+      }
+
+    if (state.immediate_ready)
+      delta_msecs = 0;
+    else if (delta_tv != NULL)
+      {
+        if (delta_tv->tv_sec < 0)
+          delta_msecs = 0;
+        else if (delta_tv->tv_sec < (INT_MAX / 1000))
+          {
+            delta_msecs = ___CAST(int, delta_tv->tv_sec * 1000 + delta_tv->tv_usec / 1000);
+            if (delta_msecs == 0 && (delta_tv->tv_sec > 0 || delta_tv->tv_usec > 0))
+              delta_msecs = 1;
+          }
+        else
+          delta_msecs = INT_MAX;
+      }
+    else
+      delta_msecs = -1;
+
+    {
+      int want_ev = r->want_count + 16;
+      if (want_ev > 1024) want_ev = 1024;
+      if (want_ev < 64) want_ev = 64;
+      reactor_ensure_epoll_events (r, want_ev);
+    }
+
+    ___mask_heartbeat_interrupts_begin (&heartbeat_interrupts);
+
+    result = epoll_wait (r->ep_fd, r->events, r->events_cap, delta_msecs);
+    if (result < 0)
+      e = err_code_from_errno ();
+
+    ___mask_heartbeat_interrupts_end (&heartbeat_interrupts);
+
+    if (result > 0)
+      {
+        unsigned int errmask = (EPOLLERR | EPOLLHUP);
+        int ready_fds = 0;
+        for (idx = 0; idx < result; idx++)
+          {
+            int rfd = r->events[idx].data.fd;
+            unsigned int evs = r->events[idx].events;
+#ifdef USE_ASYNC_DEVICE_SELECT_ABORT
+            if (rfd == r->wake_fd)
+              {
+                ___U64 val;
+                ssize_t ign = read (r->wake_fd, &val, sizeof (val));
+                (void)ign;
+                aborted = 1;
+                continue;
+              }
+#endif
+            if (rfd >= 0 && rfd < r->fd_slots_cap)
+              {
+                unsigned char wm = r->fd_slots[rfd].want_mask;
+                if (wm == 0)
+                  {
+                    /* Lazy orphan EPOLL_CTL_DEL (e.g. after high-FD stripe
+                     * collision skipped Step 1 delete): safe iff close_gen
+                     * is unchanged since Step 1. */
+                    ___fd_op_lock (rfd);
+                    if (___fd_close_gen_load (rfd) == r->fd_slots[rfd].reg_close_gen)
+                      {
+                        (void)epoll_ctl (r->ep_fd, EPOLL_CTL_DEL, rfd, NULL);
+                        r->fd_slots[rfd].reg_close_gen = 0u;
+                      }
+                    ___fd_op_unlock (rfd);
+                  }
+                else
+                  {
+                    int rd = ((wm & 1) != 0) && ((evs & (EPOLLIN | errmask)) != 0);
+                    int wr = ((wm & 2) != 0) && ((evs & (EPOLLOUT | errmask)) != 0);
+                    if (rd || wr)
+                      {
+                        reactor_mark_ready (r, rfd, rd, wr);
+                        ready_fds++;
+                      }
+                  }
+              }
+          }
+        result = ready_fds;
+      }
+
+  epoll_done:
+    state.timeout_reached = (result == 0 && !state.immediate_ready && !aborted);
+  }
+#endif /* USE_epoll */
 
 #ifdef USE_select
 
@@ -1188,7 +2924,23 @@ ___time timeout;)
               delta_tv);
 
     if (result < 0)
-      e = err_code_from_errno ();
+      {
+        if (errno == EBADF)
+          {
+            /*
+             * Under SMP another processor may close a descriptor while
+             * this processor enters select(). Clear bitmaps and return
+             * cleanly so Scheme re-checks waiting device condvars.
+             */
+            ___FD_ZERO(state.readfds, ___PSTATE->os.fdset.size);
+            ___FD_ZERO(state.writefds, ___PSTATE->os.fdset.size);
+            if (state.exceptfds != NULL)
+              ___FD_ZERO(state.exceptfds, ___PSTATE->os.fdset.size);
+            result = 0;
+          }
+        else
+          e = err_code_from_errno ();
+      }
 
     ___mask_heartbeat_interrupts_end (&heartbeat_interrupts);
 
@@ -1308,20 +3060,25 @@ ___time timeout;)
         int active = result;
         int x;
 
-        for (x = 0; active > 0; ++x)
+        for (x = 0; x < state.pollfd_count && active > 0; ++x)
           {
             if (state.pollfds[x].revents)
               {
-                if (state.pollfds[x].events & POLLIN)
-                  {
-                    if (state.pollfds[x].revents & (POLLIN | errmask))
-                      ___FD_SET(state.pollfds[x].fd, state.readfds);
-                  }
+                int fd = state.pollfds[x].fd;
 
-                if (state.pollfds[x].events & POLLOUT)
+                if (fd >= 0 && fd < ___PSTATE->os.fdset.size)
                   {
-                    if (state.pollfds[x].revents & (POLLOUT | errmask))
-                      ___FD_SET(state.pollfds[x].fd, state.writefds);
+                    if (state.pollfds[x].events & POLLIN)
+                      {
+                        if (state.pollfds[x].revents & (POLLIN | errmask))
+                          ___FD_SET(fd, state.readfds);
+                      }
+
+                    if (state.pollfds[x].events & POLLOUT)
+                      {
+                        if (state.pollfds[x].revents & (POLLOUT | errmask))
+                          ___FD_SET(fd, state.writefds);
+                      }
                   }
 
                 --active;
@@ -1360,6 +3117,13 @@ ___time timeout;)
 
         if (n == WAIT_FAILED)
           {
+            if (GetLastError () == ERROR_INVALID_HANDLE)
+              {
+                /* Another processor concurrently closed a waitable handle;
+                 * re-check device stages instead of aborting the scheduler. */
+                state.timeout_reached = 1;
+                break;
+              }
             e = err_code_from_GetLastError ();
             break;
           }
@@ -1467,9 +3231,11 @@ ___time timeout;)
 
 #ifdef USE_ASYNC_DEVICE_SELECT_ABORT
 
-#ifdef USE_select_or_poll
+#if defined(USE_select) || defined(USE_poll)
 
-  if (___FD_ISSET(___PSTATE->os.select_abort.reading_fd, state.readfds))
+  if (___PSTATE->os.select_abort.reading_fd >= 0 &&
+      ___PSTATE->os.select_abort.reading_fd < state.fd_bits_cap &&
+      ___FD_ISSET(___PSTATE->os.select_abort.reading_fd, state.readfds))
     {
       /* self-pipe has available data to read, discard all of it */
 
@@ -1478,7 +3244,7 @@ ___time timeout;)
       for (;;)
         {
           char buf[256];
-          int n = read (___PSTATE->os.select_abort.reading_fd, buf, sizeof(buf));
+          ssize_t n = read (___PSTATE->os.select_abort.reading_fd, buf, sizeof(buf));
 
           if (n < 0)
             {
@@ -1490,13 +3256,18 @@ ___time timeout;)
                   break;
                 }
             }
-          else if (n < sizeof(buf))
+          else if (___CAST(size_t, n) < sizeof(buf))
             break;
         }
     }
 
 #endif
 
+#endif
+
+#ifdef USE_POSIX
+  if (___AW_LOAD_ACQUIRE (&sigchld_pending))
+    device_process_sweep_orphans (___global_device_group ());
 #endif
 
   if (e == ___FIX(___NO_ERR))
@@ -1517,6 +3288,23 @@ ___time timeout;)
               break;
         }
     }
+#ifdef USE_POSIX
+  else if (e == ___FIX(___ERRNO_ERR(EINTR)))
+    {
+      /*
+       * A SIGCHLD or heartbeat signal interrupted select()/poll() with EINTR.
+       * Do not inspect fd bitmaps (pollfds/fd_sets are undefined on EINTR),
+       * but still check FOR_EVENT process devices whose child exited during
+       * the sweep above so process-status wakes up immediately.
+       */
+      for (i=event_pos-1; i>=0; i--)
+        {
+          ___device *d = devs[i];
+          if (d != NULL && ___device_kind (d) == ___PROCESS_DEVICE_KIND)
+            ___device_select_virt (d, FOR_EVENT, i, ___SELECT_PASS_CHECK, &state);
+        }
+    }
+#endif
 
 #ifdef USE_ASYNC_DEVICE_SELECT_ABORT
 
@@ -1524,6 +3312,10 @@ ___time timeout;)
     e = ___FIX(___ERRNO_ERR(EINTR));
 
 #endif
+
+ select_free_scratch:
+  if (devs_next_heap)
+    ___FREE_MEM (state.devs_next);
 
   return e;
 }
@@ -1534,13 +3326,67 @@ void ___device_select_abort
         (___ps)
 ___processor_state ___ps;)
 {
+#ifndef ___SINGLE_THREADED_VMS
+  if (___ps->vmstate != NULL)
+    ___vm_work_notify_all (___ps->vmstate);
+#endif
+
 #ifdef USE_ASYNC_DEVICE_SELECT_ABORT
 
 #ifdef USE_POSIX
+  int saved_errno = errno;
 
-  static char buf[] = { 0 };
+#if defined(USE_kqueue)
+  {
+    ___select_reactor *r =
+      ___CAST(___select_reactor*, ___WORD_LOAD_ACQUIRE (&___ps->os.reactor));
+    if (r != NULL)
+      {
+        int afd = ___CAST(int, ___AW_LOAD_ACQUIRE (&r->abort_fd));
+        if (afd >= 0)
+          {
+#ifdef EVFILT_USER
+            if (r->use_evfilt_user)
+              {
+                struct kevent ev;
+                EV_SET (&ev, 1, EVFILT_USER, 0, NOTE_TRIGGER, 0, NULL);
+                (void)kevent (afd, &ev, 1, NULL, 0, NULL);
+                errno = saved_errno;
+                return;
+              }
+#endif
+            {
+              static const char buf[1] = { 0 };
+              ssize_t ign = write (afd, buf, 1);
+              (void)ign;
+            }
+          }
+      }
+  }
+#elif defined(USE_epoll)
+  {
+    ___select_reactor *r =
+      ___CAST(___select_reactor*, ___WORD_LOAD_ACQUIRE (&___ps->os.reactor));
+    if (r != NULL)
+      {
+        int wfd = ___CAST(int, ___AW_LOAD_ACQUIRE (&r->abort_fd));
+        if (wfd >= 0)
+          {
+            ___U64 one = 1;
+            ssize_t ign = write (wfd, &one, sizeof (one));
+            (void)ign;
+          }
+      }
+  }
+#else
+  {
+    static const char buf[1] = { 0 };
+    ssize_t ign = write (___ps->os.select_abort.writing_fd, buf, 1);
+    (void)ign;
+  }
+#endif
 
-  write (___ps->os.select_abort.writing_fd, buf, 1); /* ignore error */
+  errno = saved_errno;
 
 #endif
 
@@ -1573,7 +3419,11 @@ ___SCMOBJ ___device_close
 ___device *self;
 int direction;)
 {
-  return ___device_close_virt (self, direction);
+  ___SCMOBJ e;
+  ___AW_STORE_RELEASE (&self->dev_gen, next_device_gen ());
+  e = ___device_close_virt (self, direction);
+  ___AW_STORE_RELEASE (&self->dev_gen, next_device_gen ());
+  return e;
 }
 
 ___HIDDEN void device_transfer_close_responsibility
@@ -1595,9 +3445,45 @@ ___device *self;)
 {
 #ifdef USE_PUMPS
   InterlockedIncrement (&self->refcount);
-#else
+#elif defined(___SINGLE_THREADED_VMS)
   self->refcount++;
+#else
+  ___FETCH_AND_ADD_WORD (&self->refcount, 1);
 #endif
+}
+
+/*
+ * Atomically borrow a reference to the ___device* stored in a Scheme foreign
+ * object, synchronized with ___release_foreign via striped foreign_ptr_mut.
+ * Callers MUST balance every non-NULL return with ___device_release(d).
+ */
+___device *___device_borrow_from_foreign
+   ___P((___SCMOBJ dev),
+        (dev)
+___SCMOBJ dev;)
+{
+  ___device *d;
+  ___SCMOBJ ___temp;
+  if (!___TESTSUBTYPE(dev, ___sFOREIGN))
+    return NULL;
+#ifndef ___SINGLE_THREADED_VMS
+  ___MUTEX_LOCK(___GSTATE->foreign_ptr_mut[___FOREIGN_PTR_MUT_STRIPE(dev)]);
+#endif
+  d = ___CAST(___device*,___FOREIGN_PTR_FIELD(dev));
+  if (d != NULL)
+    device_add_ref (d);
+#ifndef ___SINGLE_THREADED_VMS
+  ___MUTEX_UNLOCK(___GSTATE->foreign_ptr_mut[___FOREIGN_PTR_MUT_STRIPE(dev)]);
+#endif
+  return d;
+}
+
+___HIDDEN ___device *device_borrow_from_foreign
+   ___P((___SCMOBJ dev),
+        (dev)
+___SCMOBJ dev;)
+{
+  return ___device_borrow_from_foreign (dev);
 }
 
 ___SCMOBJ ___device_release
@@ -1610,8 +3496,10 @@ ___device *self;)
   if (
 #ifdef USE_PUMPS
       InterlockedDecrement (&self->refcount) == 0
-#else
+#elif defined(___SINGLE_THREADED_VMS)
       --self->refcount == 0
+#else
+      ___FETCH_AND_ADD_WORD (&self->refcount, -1) == 1
 #endif
       )
     {
@@ -1628,12 +3516,20 @@ ___SCMOBJ ___device_cleanup
 ___device *self;)
 {
   ___SCMOBJ e;
+  ___SCMOBJ first_err = ___FIX(___NO_ERR);
+  ___SCMOBJ rel_err;
   ___device *devs[1];
 
-  if (self->group == NULL)
+  if (!device_remove_from_group_once (self))
     return ___FIX(___UNKNOWN_ERR);
 
-  ___device_remove_from_group (self);
+  /*
+   * Once removed from the device group, this cleanup call owns the device's
+   * final close and ___device_release.  Even if closing one direction fails
+   * with a non-EAGAIN error, still attempt to close the other direction and
+   * unconditionally release the device so neither descriptors nor the
+   * ___device allocation are leaked.
+   */
 
   for (;;)
     {
@@ -1641,12 +3537,20 @@ ___device *self;)
       if (e == ___FIX(___NO_ERR))
         break;
       if (e != ___ERR_CODE_EAGAIN)
-        return e;
+        {
+          if (first_err == ___FIX(___NO_ERR))
+            first_err = e;
+          break;
+        }
 
       devs[0] = self;
       e = ___device_select (devs, 1, 0, 0, ___time_mod.time_pos_infinity);
       if (e != ___FIX(___NO_ERR))
-        return e;
+        {
+          if (first_err == ___FIX(___NO_ERR))
+            first_err = e;
+          break;
+        }
     }
 
   for (;;)
@@ -1655,15 +3559,24 @@ ___device *self;)
       if (e == ___FIX(___NO_ERR))
         break;
       if (e != ___ERR_CODE_EAGAIN)
-        return e;
+        {
+          if (first_err == ___FIX(___NO_ERR))
+            first_err = e;
+          break;
+        }
 
       devs[0] = self;
       e = ___device_select (devs, 0, 1, 0, ___time_mod.time_pos_infinity);
       if (e != ___FIX(___NO_ERR))
-        return e;
+        {
+          if (first_err == ___FIX(___NO_ERR))
+            first_err = e;
+          break;
+        }
     }
 
-  return ___device_release (self);
+  rel_err = ___device_release (self);
+  return (first_err != ___FIX(___NO_ERR)) ? first_err : rel_err;
 }
 
 
@@ -1796,8 +3709,8 @@ ___device_group *dgroup;)
   d->base.refcount = 1;
   d->base.direction = ___DIRECTION_RD | ___DIRECTION_WR;
   d->base.close_direction = 0; /* prevent closing on errors */
-  d->base.read_stage = ___STAGE_OPEN;
-  d->base.write_stage = ___STAGE_OPEN;
+  DEVICE_STAGE_STORE (&d->base.read_stage, ___STAGE_OPEN);
+  DEVICE_STAGE_STORE (&d->base.write_stage, ___STAGE_OPEN);
 
   d->expiry = ___time_mod.time_pos_infinity;
 
@@ -1957,8 +3870,8 @@ ___device_select_state *state;)
 #ifdef USE_PUMPS
 
   int stage = (for_op == FOR_READING
-               ? d->base.read_stage
-               : d->base.write_stage);
+               ? DEVICE_STAGE_LOAD (&d->base.read_stage)
+               : DEVICE_STAGE_LOAD (&d->base.write_stage));
   ___device_stream_pump *p = (for_op == FOR_READING
                               ? d->read_pump
                               : d->write_pump);
@@ -2434,8 +4347,8 @@ int pumps_on;)
   dev->base.refcount = 1;
   dev->base.direction = direction;
   dev->base.close_direction = 0; /* prevent closing on errors */
-  dev->base.read_stage = ___STAGE_CLOSED;
-  dev->base.write_stage = ___STAGE_CLOSED;
+  DEVICE_STAGE_STORE (&dev->base.read_stage, ___STAGE_CLOSED);
+  DEVICE_STAGE_STORE (&dev->base.write_stage, ___STAGE_CLOSED);
 
   dev->io_settings = io_settings;
 
@@ -2448,7 +4361,7 @@ int pumps_on;)
 
   if (direction & ___DIRECTION_RD)
     {
-      dev->base.read_stage = ___STAGE_OPEN;
+      DEVICE_STAGE_STORE (&dev->base.read_stage, ___STAGE_OPEN);
 
 #ifdef USE_PUMPS
 
@@ -2476,7 +4389,7 @@ int pumps_on;)
 
   if (direction & ___DIRECTION_WR)
     {
-      dev->base.write_stage = ___STAGE_OPEN;
+      DEVICE_STAGE_STORE (&dev->base.write_stage, ___STAGE_OPEN);
 
 #ifdef USE_PUMPS
 
@@ -2542,10 +4455,10 @@ int direction;)
   ___device_serial *d = ___CAST(___device_serial*,self);
   int is_not_closed = 0;
 
-  if (d->base.base.read_stage != ___STAGE_CLOSED)
+  if (DEVICE_STAGE_LOAD (&d->base.base.read_stage) != ___STAGE_CLOSED)
     is_not_closed |= ___DIRECTION_RD;
 
-  if (d->base.base.write_stage != ___STAGE_CLOSED)
+  if (DEVICE_STAGE_LOAD (&d->base.base.write_stage) != ___STAGE_CLOSED)
     is_not_closed |= ___DIRECTION_WR;
 
   if (is_not_closed == 0)
@@ -2553,8 +4466,8 @@ int direction;)
 
   if (is_not_closed == (___DIRECTION_RD|___DIRECTION_WR))
     {
-      d->base.base.read_stage = ___STAGE_CLOSED;
-      d->base.base.write_stage = ___STAGE_CLOSED;
+      DEVICE_STAGE_STORE (&d->base.base.read_stage, ___STAGE_CLOSED);
+      DEVICE_STAGE_STORE (&d->base.base.write_stage, ___STAGE_CLOSED);
 
       if ((d->base.base.close_direction & (___DIRECTION_RD|___DIRECTION_WR))
           == (___DIRECTION_RD|___DIRECTION_WR))
@@ -2586,8 +4499,8 @@ ___device_select_state *state;)
 {
   ___device_serial *d = ___CAST(___device_serial*,self);
   int stage = (for_op == FOR_READING
-               ? d->base.base.read_stage
-               : d->base.base.write_stage);
+               ? DEVICE_STAGE_LOAD (&d->base.base.read_stage)
+               : DEVICE_STAGE_LOAD (&d->base.base.write_stage));
 
   if (pass == ___SELECT_PASS_1)
     {
@@ -2627,7 +4540,7 @@ int level;)
 {
   ___device_serial *d = ___CAST(___device_serial*,self);
 
-  if (d->base.base.write_stage == ___STAGE_OPEN)
+  if (DEVICE_STAGE_LOAD (&d->base.base.write_stage) == ___STAGE_OPEN)
     {
       if (level > 0)
         {
@@ -2669,7 +4582,7 @@ ___stream_index *len_done;)
 {
   ___device_serial *d = ___CAST(___device_serial*,self);
 
-  if (d->base.base.read_stage != ___STAGE_OPEN)
+  if (DEVICE_STAGE_LOAD (&d->base.base.read_stage) != ___STAGE_OPEN)
     return ___FIX(___CLOSED_DEVICE_ERR);
 
   {
@@ -2703,7 +4616,7 @@ ___stream_index *len_done;)
 {
   ___device_serial *d = ___CAST(___device_serial*,self);
 
-  if (d->base.base.write_stage != ___STAGE_OPEN)
+  if (DEVICE_STAGE_LOAD (&d->base.base.write_stage) != ___STAGE_OPEN)
     return ___FIX(___CLOSED_DEVICE_ERR);
 
   {
@@ -2948,10 +4861,10 @@ int direction;)
   ___device_pipe *d = ___CAST(___device_pipe*,self);
   int is_not_closed = 0;
 
-  if (d->base.base.read_stage != ___STAGE_CLOSED)
+  if (DEVICE_STAGE_LOAD (&d->base.base.read_stage) != ___STAGE_CLOSED)
     is_not_closed |= ___DIRECTION_RD;
 
-  if (d->base.base.write_stage != ___STAGE_CLOSED)
+  if (DEVICE_STAGE_LOAD (&d->base.base.write_stage) != ___STAGE_CLOSED)
     is_not_closed |= ___DIRECTION_WR;
 
   if (is_not_closed == 0)
@@ -2961,7 +4874,7 @@ int direction;)
     {
       /* Close "read" pipe */
 
-      d->base.base.read_stage = ___STAGE_CLOSED;
+      DEVICE_STAGE_STORE (&d->base.base.read_stage, ___STAGE_CLOSED);
 
       if ((d->base.base.close_direction & ___DIRECTION_RD)
           == ___DIRECTION_RD)
@@ -2985,7 +4898,7 @@ int direction;)
     {
       /* Close "write" pipe */
 
-      d->base.base.write_stage = ___STAGE_CLOSED;
+      DEVICE_STAGE_STORE (&d->base.base.write_stage, ___STAGE_CLOSED);
 
       if ((d->base.base.close_direction & ___DIRECTION_WR)
           == ___DIRECTION_WR)
@@ -3025,8 +4938,8 @@ ___device_select_state *state;)
 {
   ___device_pipe *d = ___CAST(___device_pipe*,self);
   int stage = (for_op == FOR_READING
-               ? d->base.base.read_stage
-               : d->base.base.write_stage);
+               ? DEVICE_STAGE_LOAD (&d->base.base.read_stage)
+               : DEVICE_STAGE_LOAD (&d->base.base.write_stage));
 
   if (pass == ___SELECT_PASS_1)
     {
@@ -3093,12 +5006,12 @@ ___device_select_state *state;)
         {
           if (d->fd_rd < 0 ||
               d->poll_interval_nsecs > 0 ||
-              ___FD_ISSET(d->fd_rd, state->readfds))
+              ___SELECT_FD_ISSET(state, d->fd_rd, state->readfds))
             state->devs[i] = NULL;
         }
       else
         {
-          if (d->fd_wr < 0 || ___FD_ISSET(d->fd_wr, state->writefds))
+          if (d->fd_wr < 0 || ___SELECT_FD_ISSET(state, d->fd_wr, state->writefds))
             state->devs[i] = NULL;
         }
 
@@ -3173,7 +5086,7 @@ ___stream_index *len_done;)
   ___device_pipe *d = ___CAST(___device_pipe*,self);
   ___SCMOBJ e = ___FIX(___NO_ERR);
 
-  if (d->base.base.read_stage != ___STAGE_OPEN)
+  if (DEVICE_STAGE_LOAD (&d->base.base.read_stage) != ___STAGE_OPEN)
     return ___FIX(___CLOSED_DEVICE_ERR);
 
 #ifdef USE_POSIX
@@ -3264,7 +5177,7 @@ ___stream_index *len_done;)
 {
   ___device_pipe *d = ___CAST(___device_pipe*,self);
 
-  if (d->base.base.write_stage != ___STAGE_OPEN)
+  if (DEVICE_STAGE_LOAD (&d->base.base.write_stage) != ___STAGE_OPEN)
     return ___FIX(___CLOSED_DEVICE_ERR);
 
 #ifdef USE_POSIX
@@ -3497,11 +5410,23 @@ typedef struct ___device_process_struct
     PROCESS_INFORMATION pi;  /* process information */
 #endif
 
+#ifndef ___SINGLE_THREADED_VMS
+    ___MUTEX_DECL(status_lock) /* serializes status polling, cleanup, and kill */
+#endif
+
     int status;          /* process status */
     ___BOOL got_status;  /* was the status retrieved? */
     ___BOOL cleanuped;   /* has process been cleaned-up? */
     int event_check_interval_nsecs;  /* interval between event checks */
   } ___device_process;
+
+#ifndef ___SINGLE_THREADED_VMS
+#define device_process_status_lock(dev)   ___MUTEX_LOCK((dev)->status_lock)
+#define device_process_status_unlock(dev) ___MUTEX_UNLOCK((dev)->status_lock)
+#else
+#define device_process_status_lock(dev)   do {} while (0)
+#define device_process_status_unlock(dev) do {} while (0)
+#endif
 
 typedef struct ___device_process_vtbl_struct
   {
@@ -3553,9 +5478,55 @@ int status;)
   if (!dev->got_status)
     {
       dev->status = status;
+#ifndef ___SINGLE_THREADED_VMS
+      ___SHARED_MEMORY_BARRIER ();
+#endif
       dev->got_status = 1;
       e = ___device_process_cleanup (dev); /* ignore error */
     }
+
+  return e;
+}
+
+
+___HIDDEN ___SCMOBJ device_process_status_poll_no_sweep
+   ___P((___device_process *dev),
+        (dev)
+___device_process *dev;)
+{
+  ___SCMOBJ e = ___FIX(___NO_ERR);
+
+  device_process_status_lock (dev);
+
+  if (!dev->got_status)
+    {
+#ifdef USE_POSIX
+
+      if (dev->pid > 0)
+        {
+          int status;
+          pid_t pid = ___waitpid_no_EINTR (dev->pid, &status, WNOHANG);
+
+          if (pid == dev->pid &&
+              (WIFEXITED(status) || WIFSIGNALED(status)))
+            ___device_process_status_set (dev, status); /* ignore error */
+        }
+
+#endif
+
+#ifdef USE_WIN32
+
+      DWORD status;
+
+      if (!GetExitCodeProcess (dev->pi.hProcess, &status))
+        e = err_code_from_GetLastError ();
+      else if (status != STILL_ACTIVE)
+        ___device_process_status_set (dev, status << 8); /* ignore error */
+
+#endif
+    }
+
+  device_process_status_unlock (dev);
 
   return e;
 }
@@ -3566,32 +5537,25 @@ ___SCMOBJ ___device_process_status_poll
         (dev)
 ___device_process *dev;)
 {
-  if (!dev->got_status)
-    {
 #ifdef USE_POSIX
-
-      /*
-       * The process status is updated asynchronously by
-       * sigchld_signal_handler.
-       */
-
+  if (___AW_LOAD_ACQUIRE (&sigchld_pending))
+    device_process_sweep_orphans (___global_device_group ());
 #endif
 
-#ifdef USE_WIN32
-
-      DWORD status;
-
-      if (!GetExitCodeProcess (dev->pi.hProcess, &status))
-        return err_code_from_GetLastError ();
-
-      if (status != STILL_ACTIVE)
-        ___device_process_status_set (dev, status << 8); /* ignore error */
-
-#endif
-    }
-
-  return ___FIX(___NO_ERR);
+  return device_process_status_poll_no_sweep (dev);
 }
+
+#ifdef USE_POSIX
+___HIDDEN void device_process_poll_and_release
+   ___P((___device *dev),
+        (dev)
+___device *dev;)
+{
+  ___device_process *p = ___CAST(___device_process*, dev);
+  device_process_status_poll_no_sweep (p); /* ignore error */
+  ___device_release (dev); /* ignore error */
+}
+#endif
 
 ___HIDDEN ___SCMOBJ ___device_process_close_raw_virt
    ___P((___device_stream *self,
@@ -3606,8 +5570,8 @@ int direction;)
 
   if (e == ___FIX(___NO_ERR))
     {
-      if (d->base.base.base.read_stage == ___STAGE_CLOSED &&
-          d->base.base.base.write_stage == ___STAGE_CLOSED)
+      if (DEVICE_STAGE_LOAD (&d->base.base.base.read_stage) == ___STAGE_CLOSED &&
+          DEVICE_STAGE_LOAD (&d->base.base.base.write_stage) == ___STAGE_CLOSED)
         ___device_process_status_poll (d); /* ignore error */
     }
 
@@ -3638,25 +5602,54 @@ ___device_select_state *state;)
 
   if (pass == ___SELECT_PASS_1)
     {
-      if (d->got_status)
-        state->timeout = ___time_mod.time_neg_infinity;
-      else
+      int got;
+      int interval = 0;
+
+      ___device_process_status_poll (d); /* ignore error */
+
+      device_process_status_lock (d);
+      got = d->got_status;
+      if (!got)
         {
-          int interval = d->event_check_interval_nsecs * 6 / 5;
+          interval = d->event_check_interval_nsecs * 6 / 5;
           if (interval < 1000000)
             interval = 1000000; /* min interval = 0.001 secs */
           else if (interval > 200000000)
             interval = 200000000; /* max interval = 0.2 sec */
           d->event_check_interval_nsecs = interval;
-          ___device_select_add_relative_timeout (state, i, interval * 1e-9);
         }
+      device_process_status_unlock (d);
+
+      if (got)
+        {
+          state->devs[i] = NULL;
+          state->timeout = ___time_mod.time_neg_infinity;
+        }
+      else
+        ___device_select_add_relative_timeout (state, i, interval * 1e-9);
       return ___FIX(___SELECT_SETUP_DONE);
     }
 
   /* pass == ___SELECT_PASS_CHECK */
 
-  if (d->got_status)
-    state->devs[i] = NULL;
+#ifdef USE_WIN32
+  /*
+   * Win32 has no SIGCHLD handler to set d->got_status asynchronously.
+   * Mark the process event condvar ready after the backoff interval so
+   * Scheme calls ___os_device_process_status -> ___device_process_status_poll.
+   */
+  state->devs[i] = NULL;
+#else
+  {
+    int got;
+    ___device_process_status_poll (d); /* ignore error */
+    device_process_status_lock (d);
+    got = d->got_status;
+    device_process_status_unlock (d);
+    if (got)
+      state->devs[i] = NULL;
+  }
+#endif
 
   return ___FIX(___NO_ERR);
 }
@@ -3668,7 +5661,22 @@ ___device_stream *self;)
 {
   ___device_process *d = ___CAST(___device_process*,self);
   ___SCMOBJ e1 = ___device_pipe_release_raw_virt (self);
-  ___SCMOBJ e2 = ___device_process_cleanup (d);
+  ___SCMOBJ e2;
+
+#ifdef USE_POSIX
+  if (!d->got_status && d->pid > 0)
+    {
+      int status;
+      pid_t r = ___waitpid_no_EINTR (d->pid, &status, WNOHANG);
+      if (r == 0)
+        device_process_add_orphan (___global_device_group (), d->pid);
+    }
+#endif
+
+  e2 = ___device_process_cleanup (d);
+#ifndef ___SINGLE_THREADED_VMS
+  ___MUTEX_DESTROY(d->status_lock);
+#endif
   if (e1 == ___FIX(___NO_ERR))
     e1 = e2;
   return e1;
@@ -3843,6 +5851,9 @@ int direction;)
   d->base.fd_wr = fd_stdin;
   d->base.poll_interval_nsecs = 0; /* writing end already opened */
   d->pid = pid;
+#ifndef ___SINGLE_THREADED_VMS
+  ___MUTEX_INIT(d->status_lock);
+#endif
   d->status = -1;
   d->got_status = 0;
   d->cleanuped = 0;
@@ -3850,12 +5861,22 @@ int direction;)
 
   *dev = d;
 
-  return ___device_stream_setup
-           (&d->base.base,
-            dgroup,
-            direction,
-            0, /* no specific io_settings */
-            0);
+  {
+    ___SCMOBJ e = ___device_stream_setup
+                    (&d->base.base,
+                     dgroup,
+                     direction,
+                     0, /* no specific io_settings */
+                     0);
+    /*
+     * Unified post-registration reap invariant: if pid > 0 already exited and
+     * another core consumed the sole sigchld_pending sweep before d entered
+     * dgroup, poll WNOHANG immediately so no caller can leak a zombie.
+     */
+    if (e == ___FIX(___NO_ERR) && pid > 0)
+      device_process_status_poll_no_sweep (d);
+    return e;
+  }
 }
 
 #endif
@@ -3895,6 +5916,9 @@ int direction;)
   d->base.h_wr = hstdin;
   d->base.poll_interval_nsecs = 0; /* writing end already opened */
   d->pi = pi;
+#ifndef ___SINGLE_THREADED_VMS
+  ___MUTEX_INIT(d->status_lock);
+#endif
   d->status = -1;
   d->got_status = 0;
   d->cleanuped = 0;
@@ -3921,7 +5945,7 @@ int direction;)
 
 #ifdef USE_OPENSSL
 
-___HIDDEN int openssl_initialized = 0;
+___HIDDEN ___VOLATILE ___WORD openssl_initialized = 0;
 
 
 /* TLS context */
@@ -4104,36 +6128,50 @@ ___SCMOBJ client_ca_path;)
       }                                 \
   } while (0)
 
-  /* TLS library Initialization */
+  /* TLS library Initialization (lock-free 3-state CAS: 0=uninit, 1=initing, 2=ready) */
   /* Reference for TLS initialization:
      https://github.com/lighttpd/lighttpd1.4/blob/master/src/network.c */
-  if (openssl_initialized == 0)
+  while (___WORD_LOAD_ACQUIRE(&openssl_initialized) != 2)
     {
+      if (___COMPARE_AND_SWAP_WORD(&openssl_initialized, 0, 1) == 0)
+        {
 #if OPENSSL_VERSION_NUMBER >= 0x10100000L
-      if (!OPENSSL_init_ssl(0, NULL))
-        return ___FIX(___TLS_LIBRARY_INIT_ERR);
+          if (!OPENSSL_init_ssl(0, NULL))
+            {
+              ___WORD_STORE_RELEASE(&openssl_initialized, 0);
+              return ___FIX(___TLS_LIBRARY_INIT_ERR);
+            }
 #else
-      if (!SSL_library_init())
-        return ___FIX(___TLS_LIBRARY_INIT_ERR);
+          if (!SSL_library_init())
+            {
+              ___WORD_STORE_RELEASE(&openssl_initialized, 0);
+              return ___FIX(___TLS_LIBRARY_INIT_ERR);
+            }
 
-      SSL_load_error_strings();
-      OpenSSL_add_all_algorithms();
+          SSL_load_error_strings();
+          OpenSSL_add_all_algorithms();
 #endif
 
+          /* OpenSSL version format after 0.9.3:
+             MMNNFFPPS: major minor fix patch status
+             The status nibble has one of the values 0 for development, 1 to e for
+             betas; 1 to 14, and f for release.
+             The loaded OpenSSL library must be equal or newer than the one used
+             during compilation. Also, it needs to have the same Major, Minor and
+             Fix parts. */
+          openssl_version = SSLeay();
+          if (openssl_version < OPENSSL_VERSION_NUMBER ||
+              (openssl_version>>12) != (OPENSSL_VERSION_NUMBER>>12) )
+            {
+              ___WORD_STORE_RELEASE(&openssl_initialized, 0);
+              return ___FIX(___TLS_LIBRARY_VERSION_ERR);
+            }
 
-      /* OpenSSL version format after 0.9.3:
-         MMNNFFPPS: major minor fix patch status
-         The status nibble has one of the values 0 for development, 1 to e for
-         betas; 1 to 14, and f for release.
-         The loaded OpenSSL library must be equal or newer than the one used
-         during compilation. Also, it needs to have the same Major, Minor and
-         Fix parts. */
-      openssl_version = SSLeay();
-      if (openssl_version < OPENSSL_VERSION_NUMBER ||
-          (openssl_version>>12) != (OPENSSL_VERSION_NUMBER>>12) )
-        return ___FIX(___TLS_LIBRARY_VERSION_ERR);
-
-      openssl_initialized = 1;
+          ___WORD_STORE_RELEASE(&openssl_initialized, 2);
+          break;
+        }
+      /* Another core is initializing OpenSSL; wait until state leaves 1. */
+      ___CPU_RELAX();
     }
   /* Check Entropy */
   if (RAND_status() == 0)
@@ -4773,7 +6811,7 @@ typedef struct ___device_tcp_client_struct
     SSL *tls;
 
     /* Handle WANT_WRITE/WANT_READ error codes by OpenSSL: want_op[for_op] */
-    int want_op[2];
+    ___VOLATILE ___WORD want_op[2];
 
 #if OPENSSL_VERSION_NUMBER < 0x009080cfL
 
@@ -4845,10 +6883,10 @@ int direction;)
 
 #endif
 
-  if (d->base.base.read_stage != ___STAGE_CLOSED)
+  if (DEVICE_STAGE_LOAD (&d->base.base.read_stage) != ___STAGE_CLOSED)
     is_not_closed |= ___DIRECTION_RD;
 
-  if (d->base.base.write_stage != ___STAGE_CLOSED)
+  if (DEVICE_STAGE_LOAD (&d->base.base.write_stage) != ___STAGE_CLOSED)
     is_not_closed |= ___DIRECTION_WR;
 
   if (is_not_closed == 0)
@@ -4866,8 +6904,8 @@ int direction;)
            * necessary, since we are resetting to this state after
            * each ___device_select_add_fd call on TLS-enabled sockets.
            */
-          d->want_op[FOR_READING] = FOR_READING;
-          d->want_op[FOR_WRITING] = FOR_WRITING;
+          ___WORD_STORE_RELEASE (&d->want_op[FOR_READING], FOR_READING);
+          ___WORD_STORE_RELEASE (&d->want_op[FOR_WRITING], FOR_WRITING);
 
           clear_tls_error_queue();
           err = SSL_shutdown (d->tls);
@@ -4903,13 +6941,16 @@ int direction;)
     {
       /* Close socket when both sides are closed. */
 
-      d->base.base.read_stage = ___STAGE_CLOSED; /* avoid multiple closes */
-      d->base.base.write_stage = ___STAGE_CLOSED;
+      DEVICE_STAGE_STORE (&d->base.base.read_stage, ___STAGE_CLOSED); /* avoid multiple closes */
+      DEVICE_STAGE_STORE (&d->base.base.write_stage, ___STAGE_CLOSED);
 
 #ifdef USE_WIN32
 
+#ifndef ___SINGLE_THREADED_VMS
+      ___SHARED_MEMORY_BARRIER ();
+#endif
       if (d->io_event != NULL)
-        CloseHandle (d->io_event); /* ignore error */
+        SetEvent (d->io_event); /* wake select waiters; CloseHandle in release */
 
 #endif
 
@@ -4935,7 +6976,7 @@ int direction;)
             }
         }
 
-      d->base.base.read_stage = ___STAGE_CLOSED;
+      DEVICE_STAGE_STORE (&d->base.base.read_stage, ___STAGE_CLOSED);
     }
   else if (is_not_closed & direction & ___DIRECTION_WR)
     {
@@ -4952,7 +6993,7 @@ int direction;)
             }
         }
 
-      d->base.base.write_stage = ___STAGE_CLOSED;
+      DEVICE_STAGE_STORE (&d->base.base.write_stage, ___STAGE_CLOSED);
     }
 
   return ___FIX(___NO_ERR);
@@ -4977,8 +7018,8 @@ ___device_select_state *state;)
 {
   ___device_tcp_client *d = ___CAST(___device_tcp_client*,self);
   int stage = (for_op == FOR_READING
-               ? d->base.base.read_stage
-               : d->base.base.write_stage);
+               ? DEVICE_STAGE_LOAD (&d->base.base.read_stage)
+               : DEVICE_STAGE_LOAD (&d->base.base.write_stage));
 
   if (pass == ___SELECT_PASS_1)
     {
@@ -5002,20 +7043,14 @@ ___device_select_state *state;)
           else
             {
 #ifdef USE_OPENSSL
-              if (d->tls != NULL)
-                {
-                  /* If the connection uses TLS, choose the direction of add_fd
-                     according to previous WANT_WRITE/WANT_READ. This will, in
-                     some cases (during TLS handshake), invert the naturally
-                     expected operation (a write requiring a select for read,
-                     and viceversa). */
-                  ___device_select_add_fd (state, d->s, d->want_op[for_op]);
-                  /* Once the select is done, return the for_op to
-                     its regular meaning (read for read, write for write) */
-                  d->want_op[for_op] = for_op;
-                }
-              else
-                ___device_select_add_fd (state, d->s, for_op);
+              {
+                /* Read and conditionally reset want_op atomically without
+                   racing against close_raw_virt clearing d->tls. */
+                ___WORD op = ___WORD_LOAD_ACQUIRE (&d->want_op[for_op]);
+                ___device_select_add_fd (state, d->s, ___CAST(int,op));
+                if (op != for_op)
+                  (void)___WORD_CAS_ACQUIRE (&d->want_op[for_op], op, for_op);
+              }
 #else
               ___device_select_add_fd (state, d->s, for_op);
 #endif
@@ -5044,40 +7079,49 @@ ___device_select_state *state;)
 
 #ifdef USE_OPENSSL
 
-      else if (d->tls != NULL)
+      else
         {
-          /* If the connection uses TLS, choose the direction of add_fd
-             according to previous WANT_WRITE/WANT_READ. This will, in
-             some cases (during TLS handshake), invert the naturally
-             expected operation (a write requiring a select for read,
-             and viceversa). */
-          if (d->want_op[for_op] == FOR_READING)
+          /* Read and conditionally reset want_op atomically without
+             racing against close_raw_virt clearing d->tls. */
+          ___WORD op = ___WORD_LOAD_ACQUIRE (&d->want_op[for_op]);
+          if (op == FOR_READING)
             d->io_events |= (FD_READ | FD_CLOSE);
           else
             d->io_events |= (FD_WRITE | FD_CLOSE);
-          /* Once the select is done, return for_op to
-             its regular meaning (read for read, write for write) */
-          d->want_op[for_op] = for_op;
+          if (op != for_op)
+            (void)___WORD_CAS_ACQUIRE (&d->want_op[for_op], op, for_op);
         }
 
-#endif
+#else
 
       else if (for_op == FOR_READING)
         d->io_events |= (FD_READ | FD_CLOSE);
       else
         d->io_events |= (FD_WRITE | FD_CLOSE);
 
+#endif
+
       return ___FIX(___NO_ERR);
     }
   else if (pass == ___SELECT_PASS_3)
     {
       HANDLE wait_obj = d->io_event;
+      int wsa_err;
 
       ResetEvent (wait_obj); /* ignore error */
 
-      WSAEventSelect (d->s, wait_obj, d->io_events);
+      wsa_err = WSAEventSelect (d->s, wait_obj, d->io_events);
 
-      ___device_select_add_wait_obj (state, i, wait_obj);
+#ifndef ___SINGLE_THREADED_VMS
+      ___SHARED_MEMORY_BARRIER ();
+#endif
+      if (wsa_err != 0 ||
+          (for_op == FOR_READING
+           ? DEVICE_STAGE_LOAD (&d->base.base.read_stage)
+           : DEVICE_STAGE_LOAD (&d->base.base.write_stage)) != ___STAGE_OPEN)
+        state->timeout = ___time_mod.time_neg_infinity;
+      else
+        ___device_select_add_wait_obj (state, i, wait_obj);
 
       return ___FIX(___SELECT_SETUP_DONE);
     }
@@ -5094,8 +7138,8 @@ ___device_select_state *state;)
 
       if (d->try_connect_again != 0 ||
           (for_op == FOR_READING
-           ? ___FD_ISSET(d->s, state->readfds)
-           : ___FD_ISSET(d->s, state->writefds)))
+           ? ___SELECT_FD_ISSET(state, d->s, state->readfds)
+           : ___SELECT_FD_ISSET(state, d->s, state->writefds)))
         {
           d->connect_done = 1;
           state->devs[i] = NULL;
@@ -5127,6 +7171,14 @@ ___HIDDEN ___SCMOBJ ___device_tcp_client_release_raw_virt
 ___device_stream *self;)
 {
   ___device_tcp_client *d = ___CAST(___device_tcp_client*,self);
+
+#ifdef USE_WIN32
+  if (d->io_event != NULL)
+    {
+      CloseHandle (d->io_event); /* ignore error */
+      d->io_event = NULL;
+    }
+#endif
 
 #ifdef USE_OPENSSL
   if (d->tls != NULL)
@@ -5178,7 +7230,7 @@ ___stream_index *len_done;)
   ___device_tcp_client *d = ___CAST(___device_tcp_client*,self);
   int n;
 
-  if (d->base.base.read_stage != ___STAGE_OPEN)
+  if (DEVICE_STAGE_LOAD (&d->base.base.read_stage) != ___STAGE_OPEN)
     return ___FIX(___CLOSED_DEVICE_ERR);
 
   if (d->try_connect_again != 0)
@@ -5242,11 +7294,11 @@ ___stream_index *len_done;)
             {
             case SSL_ERROR_WANT_READ:
               /* want read, FOR_READING */
-              d->want_op[FOR_READING] = FOR_READING;
+              ___WORD_STORE_RELEASE (&d->want_op[FOR_READING], FOR_READING);
               return ___ERR_CODE_EAGAIN;
             case SSL_ERROR_WANT_WRITE:
               /* want write, FOR_READING */
-              d->want_op[FOR_READING] = FOR_WRITING;
+              ___WORD_STORE_RELEASE (&d->want_op[FOR_READING], FOR_WRITING);
               return ___ERR_CODE_EAGAIN;
             /* These errors require straight repetition */
             case SSL_ERROR_WANT_ACCEPT:
@@ -5308,7 +7360,7 @@ ___stream_index *len_done;)
   ___device_tcp_client *d = ___CAST(___device_tcp_client*,self);
   int n;
 
-  if (d->base.base.write_stage != ___STAGE_OPEN)
+  if (DEVICE_STAGE_LOAD (&d->base.base.write_stage) != ___STAGE_OPEN)
     return ___FIX(___CLOSED_DEVICE_ERR);
 
   if (d->try_connect_again != 0)
@@ -5373,11 +7425,11 @@ ___stream_index *len_done;)
             {
             case SSL_ERROR_WANT_READ:
               /* want read, FOR_WRITING */
-              d->want_op[FOR_WRITING] = FOR_READING;
+              ___WORD_STORE_RELEASE (&d->want_op[FOR_WRITING], FOR_READING);
               return ___ERR_CODE_EAGAIN;
             case SSL_ERROR_WANT_WRITE:
               /* want write, FOR_WRITING */
-              d->want_op[FOR_WRITING] = FOR_WRITING;
+              ___WORD_STORE_RELEASE (&d->want_op[FOR_WRITING], FOR_WRITING);
               return ___ERR_CODE_EAGAIN;
             /* These errors require straight repetition */
             case SSL_ERROR_WANT_ACCEPT:
@@ -5651,6 +7703,8 @@ int io_settings)
 #ifdef USE_OPENSSL
 
   d->tls = NULL;
+  d->want_op[FOR_READING] = FOR_READING;
+  d->want_op[FOR_WRITING] = FOR_WRITING;
 
 #if OPENSSL_VERSION_NUMBER < 0x009080cfL
 
@@ -5836,17 +7890,26 @@ int direction;)
 {
   ___device_tcp_server *d = ___CAST(___device_tcp_server*,self);
 
-  if (d->base.read_stage == ___STAGE_CLOSED)
-    return ___FIX(___NO_ERR);
-
   if (direction & ___DIRECTION_RD)
     {
-      d->base.read_stage = ___STAGE_CLOSED; /* avoid multiple closes */
+#ifndef ___SINGLE_THREADED_VMS
+      if (___AW_CAS (&d->base.read_stage,
+                     ___STAGE_OPEN,
+                     ___STAGE_CLOSED) != ___STAGE_OPEN)
+        return ___FIX(___NO_ERR);
+#else
+      if (DEVICE_STAGE_LOAD (&d->base.read_stage) == ___STAGE_CLOSED)
+        return ___FIX(___NO_ERR);
+      DEVICE_STAGE_STORE (&d->base.read_stage, ___STAGE_CLOSED); /* avoid multiple closes */
+#endif
 
 #ifdef USE_WIN32
 
+#ifndef ___SINGLE_THREADED_VMS
+      ___SHARED_MEMORY_BARRIER ();
+#endif
       if (d->io_event != NULL)
-        CloseHandle (d->io_event); /* ignore error */
+        SetEvent (d->io_event); /* wake select waiters; CloseHandle in release */
 
 #endif
 
@@ -5879,9 +7942,10 @@ int pass;
 ___device_select_state *state;)
 {
   ___device_tcp_server *d = ___CAST(___device_tcp_server*,self);
-  int stage = (for_op == FOR_READING
-               ? d->base.read_stage
-               : d->base.write_stage);
+  int stage = ___CAST(int,
+                      (for_op == FOR_READING
+                       ? DEVICE_STAGE_LOAD (&d->base.read_stage)
+                       : DEVICE_STAGE_LOAD (&d->base.write_stage)));
 
   if (pass == ___SELECT_PASS_1)
     {
@@ -5896,12 +7960,19 @@ ___device_select_state *state;)
 #ifdef USE_WIN32
 
           HANDLE wait_obj = d->io_event;
+          int wsa_err;
 
           ResetEvent (wait_obj); /* ignore error */
 
-          WSAEventSelect (d->s, wait_obj, FD_ACCEPT);
+          wsa_err = WSAEventSelect (d->s, wait_obj, FD_ACCEPT);
 
-          ___device_select_add_wait_obj (state, i, wait_obj);
+#ifndef ___SINGLE_THREADED_VMS
+          ___SHARED_MEMORY_BARRIER ();
+#endif
+          if (wsa_err != 0 || DEVICE_STAGE_LOAD (&d->base.read_stage) != ___STAGE_OPEN)
+            state->timeout = ___time_mod.time_neg_infinity;
+          else
+            ___device_select_add_wait_obj (state, i, wait_obj);
 
 #endif
         }
@@ -5917,7 +7988,7 @@ ___device_select_state *state;)
     {
 #ifdef USE_POSIX
 
-      if (___FD_ISSET(d->s, state->readfds))
+      if (___SELECT_FD_ISSET(state, d->s, state->readfds))
         state->devs[i] = NULL;
 
 #endif
@@ -5938,6 +8009,14 @@ ___HIDDEN ___SCMOBJ ___device_tcp_server_release_virt
         (self)
 ___device *self;)
 {
+#ifdef USE_WIN32
+  ___device_tcp_server *d = ___CAST(___device_tcp_server*,self);
+  if (d->io_event != NULL)
+    {
+      CloseHandle (d->io_event); /* ignore error */
+      d->io_event = NULL;
+    }
+#endif
   return ___FIX(___NO_ERR);
 }
 
@@ -6025,8 +8104,8 @@ ___tls_context *tls_context;)
   d->base.refcount = 1;
   d->base.direction = ___DIRECTION_RD;
   d->base.close_direction = 0; /* prevent closing on errors */
-  d->base.read_stage = ___STAGE_OPEN;
-  d->base.write_stage = ___STAGE_CLOSED;
+  DEVICE_STAGE_STORE (&d->base.read_stage, ___STAGE_OPEN);
+  DEVICE_STAGE_STORE (&d->base.write_stage, ___STAGE_CLOSED);
 
 #ifdef USE_WIN32
 
@@ -6080,7 +8159,7 @@ ___device_tcp_client **client;)
   SOCKET_LEN_TYPE addrlen;
   SOCKET_TYPE s;
 
-  if (dev->base.read_stage != ___STAGE_OPEN)
+  if (DEVICE_STAGE_LOAD (&dev->base.read_stage) != ___STAGE_OPEN)
     return ___FIX(___CLOSED_DEVICE_ERR);
 
   addrlen = sizeof (addr);
@@ -6178,10 +8257,10 @@ ___HIDDEN ___SCMOBJ ___device_udp_close_virt
   ___device_udp *d = ___CAST(___device_udp*,self);
   int is_not_closed = 0;
 
-  if (d->base.read_stage != ___STAGE_CLOSED)
+  if (DEVICE_STAGE_LOAD (&d->base.read_stage) != ___STAGE_CLOSED)
     is_not_closed |= ___DIRECTION_RD;
 
-  if (d->base.write_stage != ___STAGE_CLOSED)
+  if (DEVICE_STAGE_LOAD (&d->base.write_stage) != ___STAGE_CLOSED)
     is_not_closed |= ___DIRECTION_WR;
 
   if (is_not_closed == 0)
@@ -6191,13 +8270,16 @@ ___HIDDEN ___SCMOBJ ___device_udp_close_virt
     {
       /* Close socket when both sides are closed. */
 
-      d->base.read_stage = ___STAGE_CLOSED; /* avoid multiple closes */
-      d->base.write_stage = ___STAGE_CLOSED;
+      DEVICE_STAGE_STORE (&d->base.read_stage, ___STAGE_CLOSED); /* avoid multiple closes */
+      DEVICE_STAGE_STORE (&d->base.write_stage, ___STAGE_CLOSED);
 
 #ifdef USE_WIN32
 
+#ifndef ___SINGLE_THREADED_VMS
+      ___SHARED_MEMORY_BARRIER ();
+#endif
       if (d->io_event != NULL)
-        CloseHandle (d->io_event); /* ignore error */
+        SetEvent (d->io_event); /* wake select waiters; CloseHandle in release */
 
 #endif
 
@@ -6209,9 +8291,9 @@ ___HIDDEN ___SCMOBJ ___device_udp_close_virt
         }
     }
   else if (is_not_closed & direction & ___DIRECTION_RD)
-    d->base.read_stage = ___STAGE_CLOSED;
+    DEVICE_STAGE_STORE (&d->base.read_stage, ___STAGE_CLOSED);
   else if (is_not_closed & direction & ___DIRECTION_WR)
-    d->base.write_stage = ___STAGE_CLOSED;
+    DEVICE_STAGE_STORE (&d->base.write_stage, ___STAGE_CLOSED);
 
   return ___FIX(___NO_ERR);
 }
@@ -6235,8 +8317,8 @@ ___device_select_state *state;)
 {
   ___device_udp *d = ___CAST(___device_udp*,self);
   int stage = (for_op == FOR_READING
-               ? d->base.read_stage
-               : d->base.write_stage);
+               ? DEVICE_STAGE_LOAD (&d->base.read_stage)
+               : DEVICE_STAGE_LOAD (&d->base.write_stage));
 
   if (pass == ___SELECT_PASS_1)
     {
@@ -6279,12 +8361,22 @@ ___device_select_state *state;)
   else if (pass == ___SELECT_PASS_3)
     {
       HANDLE wait_obj = d->io_event;
+      int wsa_err;
 
       ResetEvent (wait_obj); /* ignore error */
 
-      WSAEventSelect (d->s, wait_obj, d->io_events);
+      wsa_err = WSAEventSelect (d->s, wait_obj, d->io_events);
 
-      ___device_select_add_wait_obj (state, i, wait_obj);
+#ifndef ___SINGLE_THREADED_VMS
+      ___SHARED_MEMORY_BARRIER ();
+#endif
+      if (wsa_err != 0 ||
+          (for_op == FOR_READING
+           ? DEVICE_STAGE_LOAD (&d->base.read_stage)
+           : DEVICE_STAGE_LOAD (&d->base.write_stage)) != ___STAGE_OPEN)
+        state->timeout = ___time_mod.time_neg_infinity;
+      else
+        ___device_select_add_wait_obj (state, i, wait_obj);
 
       return ___FIX(___SELECT_SETUP_DONE);
     }
@@ -6300,8 +8392,8 @@ ___device_select_state *state;)
 #ifdef USE_POSIX
 
       if (for_op == FOR_READING
-          ? ___FD_ISSET(d->s, state->readfds)
-          : ___FD_ISSET(d->s, state->writefds))
+          ? ___SELECT_FD_ISSET(state, d->s, state->readfds)
+          : ___SELECT_FD_ISSET(state, d->s, state->writefds))
         state->devs[i] = NULL;
 
 #endif
@@ -6322,6 +8414,14 @@ ___HIDDEN ___SCMOBJ ___device_udp_release_virt
         (self)
 ___device *self;)
 {
+#ifdef USE_WIN32
+  ___device_udp *d = ___CAST(___device_udp*,self);
+  if (d->io_event != NULL)
+    {
+      CloseHandle (d->io_event); /* ignore error */
+      d->io_event = NULL;
+    }
+#endif
   return ___FIX(___NO_ERR);
 }
 
@@ -6400,14 +8500,14 @@ int direction;)
   d->base.close_direction = 0; /* prevent closing on errors */
 
   if (direction & ___DIRECTION_RD)
-    d->base.read_stage = ___STAGE_OPEN;
+    DEVICE_STAGE_STORE (&d->base.read_stage, ___STAGE_OPEN);
   else
-    d->base.read_stage = ___STAGE_CLOSED;
+    DEVICE_STAGE_STORE (&d->base.read_stage, ___STAGE_CLOSED);
 
   if (direction & ___DIRECTION_WR)
-    d->base.write_stage = ___STAGE_OPEN;
+    DEVICE_STAGE_STORE (&d->base.write_stage, ___STAGE_OPEN);
   else
-    d->base.write_stage = ___STAGE_CLOSED;
+    DEVICE_STAGE_STORE (&d->base.write_stage, ___STAGE_CLOSED);
 
   d->s = s;
   d->dest_salen = 0; /* no destination yet set */
@@ -6512,7 +8612,7 @@ ___SSIZE_T *len_done;)
   struct sockaddr sa;
   SOCKET_LEN_TYPE salen = sizeof (sa);
 
-  if (self->base.read_stage != ___STAGE_OPEN)
+  if (DEVICE_STAGE_LOAD (&self->base.read_stage) != ___STAGE_OPEN)
     return ___FIX(___CLOSED_DEVICE_ERR);
 
   n = recvfrom (self->s, buf, len, 0, &sa, &salen);
@@ -6558,7 +8658,7 @@ ___SSIZE_T *len_done;)
 
   ___SSIZE_T n;
 
-  if (self->base.write_stage != ___STAGE_OPEN)
+  if (DEVICE_STAGE_LOAD (&self->base.write_stage) != ___STAGE_OPEN)
     return ___FIX(___CLOSED_DEVICE_ERR);
 
   n = sendto (self->s, buf, len, 0, &self->dest_sa, self->dest_salen);
@@ -6629,12 +8729,12 @@ int direction;)
 {
   ___device_directory *d = ___CAST(___device_directory*,self);
 
-  if (d->base.read_stage == ___STAGE_CLOSED)
+  if (DEVICE_STAGE_LOAD (&d->base.read_stage) == ___STAGE_CLOSED)
     return ___FIX(___NO_ERR);
 
   if (direction & ___DIRECTION_RD)
     {
-      d->base.read_stage = ___STAGE_CLOSED; /* avoid multiple closes */
+      DEVICE_STAGE_STORE (&d->base.read_stage, ___STAGE_CLOSED); /* avoid multiple closes */
 
       if ((d->base.close_direction & ___DIRECTION_RD)
           == ___DIRECTION_RD)
@@ -6753,8 +8853,8 @@ int ignore_hidden;)
   d->base.refcount = 1;
   d->base.direction = ___DIRECTION_RD;
   d->base.close_direction = 0; /* prevent closing on errors */
-  d->base.read_stage = ___STAGE_OPEN;
-  d->base.write_stage = ___STAGE_CLOSED;
+  DEVICE_STAGE_STORE (&d->base.read_stage, ___STAGE_OPEN);
+  DEVICE_STAGE_STORE (&d->base.write_stage, ___STAGE_CLOSED);
 
 #ifdef USE_opendir
 
@@ -6823,7 +8923,7 @@ ___STRING_TYPE(___DIR_OPEN_PATH_CE_SELECT) *name;)
 {
   ___SCMOBJ e;
 
-  if (dev->base.read_stage != ___STAGE_OPEN)
+  if (DEVICE_STAGE_LOAD (&dev->base.read_stage) != ___STAGE_OPEN)
     return ___FIX(___CLOSED_DEVICE_ERR);
 
   for (;;)
@@ -6955,12 +9055,12 @@ int direction;)
 {
   ___device_event_queue *d = ___CAST(___device_event_queue*,self);
 
-  if (d->base.read_stage == ___STAGE_CLOSED)
+  if (DEVICE_STAGE_LOAD (&d->base.read_stage) == ___STAGE_CLOSED)
     return ___FIX(___NO_ERR);
 
   if (direction & ___DIRECTION_RD)
     {
-      d->base.read_stage = ___STAGE_CLOSED; /* avoid multiple closes */
+      DEVICE_STAGE_STORE (&d->base.read_stage, ___STAGE_CLOSED); /* avoid multiple closes */
     }
 
   return ___FIX(___NO_ERR);
@@ -6986,8 +9086,8 @@ ___device_select_state *state;)
 {
   ___device_event_queue *d = ___CAST(___device_event_queue*,self);
   int stage = (for_op == FOR_READING
-               ? d->base.read_stage
-               : d->base.write_stage);
+               ? DEVICE_STAGE_LOAD (&d->base.read_stage)
+               : DEVICE_STAGE_LOAD (&d->base.write_stage));
 
   if (pass == ___SELECT_PASS_1)
     {
@@ -7077,8 +9177,8 @@ ___SCMOBJ selector;)
   d->base.refcount = 1;
   d->base.direction = ___DIRECTION_RD;
   d->base.close_direction = 0; /* prevent closing on errors */
-  d->base.read_stage = ___STAGE_OPEN;
-  d->base.write_stage = ___STAGE_CLOSED;
+  DEVICE_STAGE_STORE (&d->base.read_stage, ___STAGE_OPEN);
+  DEVICE_STAGE_STORE (&d->base.write_stage, ___STAGE_CLOSED);
 
   d->selector = ___INT(selector);
 
@@ -7114,7 +9214,7 @@ ___SCMOBJ ___device_event_queue_read
 ___device_event_queue *dev;
 ___SCMOBJ *event;)
 {
-  if (dev->base.read_stage != ___STAGE_OPEN)
+  if (DEVICE_STAGE_LOAD (&dev->base.read_stage) != ___STAGE_OPEN)
     return ___FIX(___CLOSED_DEVICE_ERR);
 
 #ifdef USE_WIN32
@@ -7217,10 +9317,10 @@ int direction;)
   ___device_file *d = ___CAST(___device_file*,self);
   int is_not_closed = 0;
 
-  if (d->base.base.read_stage != ___STAGE_CLOSED)
+  if (DEVICE_STAGE_LOAD (&d->base.base.read_stage) != ___STAGE_CLOSED)
     is_not_closed |= ___DIRECTION_RD;
 
-  if (d->base.base.write_stage != ___STAGE_CLOSED)
+  if (DEVICE_STAGE_LOAD (&d->base.base.write_stage) != ___STAGE_CLOSED)
     is_not_closed |= ___DIRECTION_WR;
 
   if (is_not_closed == 0)
@@ -7230,8 +9330,8 @@ int direction;)
     {
       /* Close file when both sides are closed. */
 
-      d->base.base.read_stage = ___STAGE_CLOSED; /* avoid multiple closes */
-      d->base.base.write_stage = ___STAGE_CLOSED;
+      DEVICE_STAGE_STORE (&d->base.base.read_stage, ___STAGE_CLOSED); /* avoid multiple closes */
+      DEVICE_STAGE_STORE (&d->base.base.write_stage, ___STAGE_CLOSED);
 
       if ((d->base.base.close_direction & d->base.base.direction)
           == d->base.base.direction)
@@ -7262,9 +9362,9 @@ int direction;)
         }
     }
   else if (is_not_closed & direction & ___DIRECTION_RD)
-    d->base.base.read_stage = ___STAGE_CLOSED;
+    DEVICE_STAGE_STORE (&d->base.base.read_stage, ___STAGE_CLOSED);
   else if (is_not_closed & direction & ___DIRECTION_WR)
-    d->base.base.write_stage = ___STAGE_CLOSED;
+    DEVICE_STAGE_STORE (&d->base.base.write_stage, ___STAGE_CLOSED);
 
   return ___FIX(___NO_ERR);
 }
@@ -7288,8 +9388,8 @@ ___device_select_state *state;)
 {
   ___device_file *d = ___CAST(___device_file*,self);
   int stage = (for_op == FOR_READING
-               ? d->base.base.read_stage
-               : d->base.base.write_stage);
+               ? DEVICE_STAGE_LOAD (&d->base.base.read_stage)
+               : DEVICE_STAGE_LOAD (&d->base.base.write_stage));
 
   if (pass == ___SELECT_PASS_1)
     {
@@ -7329,8 +9429,8 @@ ___device_select_state *state;)
 #ifdef USE_POSIX
 
       if (for_op == FOR_READING
-           ? ___FD_ISSET(d->fd, state->readfds)
-           : ___FD_ISSET(d->fd, state->writefds))
+           ? ___SELECT_FD_ISSET(state, d->fd, state->readfds)
+           : ___SELECT_FD_ISSET(state, d->fd, state->writefds))
         state->devs[i] = NULL;
 
 #endif
@@ -7355,8 +9455,8 @@ ___device_stream *self;)
 
   ___device_file *d = ___CAST(___device_file*,self);
 
-  if (d->base.base.read_stage != ___STAGE_CLOSED ||
-      d->base.base.write_stage != ___STAGE_CLOSED)
+  if (DEVICE_STAGE_LOAD (&d->base.base.read_stage) != ___STAGE_CLOSED ||
+      DEVICE_STAGE_LOAD (&d->base.base.write_stage) != ___STAGE_CLOSED)
     ___device_file_restore_initial_mode (d);
 
 #endif
@@ -7374,7 +9474,7 @@ int level;)
 {
   ___device_file *d = ___CAST(___device_file*,self);
 
-  if (d->base.base.write_stage == ___STAGE_OPEN)
+  if (DEVICE_STAGE_LOAD (&d->base.base.write_stage) == ___STAGE_OPEN)
     {
 #ifndef USE_POSIX
 #ifndef USE_WIN32
@@ -7436,8 +9536,8 @@ int whence;)
 {
   ___device_file *d = ___CAST(___device_file*,self);
 
-  if (d->base.base.read_stage == ___STAGE_OPEN ||
-      d->base.base.write_stage == ___STAGE_OPEN)
+  if (DEVICE_STAGE_LOAD (&d->base.base.read_stage) == ___STAGE_OPEN ||
+      DEVICE_STAGE_LOAD (&d->base.base.write_stage) == ___STAGE_OPEN)
     {
 #ifndef USE_POSIX
 #ifndef USE_WIN32
@@ -7507,7 +9607,7 @@ ___stream_index *len_done;)
 {
   ___device_file *d = ___CAST(___device_file*,self);
 
-  if (d->base.base.read_stage != ___STAGE_OPEN)
+  if (DEVICE_STAGE_LOAD (&d->base.base.read_stage) != ___STAGE_OPEN)
     return ___FIX(___CLOSED_DEVICE_ERR);
 
 #ifndef USE_POSIX
@@ -7584,7 +9684,7 @@ ___stream_index *len_done;)
 {
   ___device_file *d = ___CAST(___device_file*,self);
 
-  if (d->base.base.write_stage != ___STAGE_OPEN)
+  if (DEVICE_STAGE_LOAD (&d->base.base.write_stage) != ___STAGE_OPEN)
     return ___FIX(___CLOSED_DEVICE_ERR);
 
 #ifndef USE_POSIX
@@ -8512,52 +10612,13 @@ int sig;)
 #endif
 
   /*
-   * A SIGCHLD signal indicates that at least one child has changed
-   * status.  There may be more than one because signals are not
-   * queued.  For example during a period when the SIGCHLD signal is
-   * blocked several child processes can terminate and only one call
-   * to the SIGCHLD handler will occur when the SIGCHLD signal is
-   * unblocked.  For this reason we must call waitpid in a loop, until
-   * the last call indicates that no other child process is available.
+   * Async-signal-safe notification only: never call waitpid(-1) or acquire
+   * locks/atomics inside SIGCHLD. Reaping runs per-PID in ordinary execution
+   * context (___device_process_status_poll and orphan sweep), so concurrent
+   * fork() registration across processors cannot lose child exit statuses
+   * and emulated-atomic builds cannot deadlock in signal context.
    */
-
-  for (;;)
-    {
-      int status;
-      ___device *head;
-      pid_t pid = ___waitpid_no_EINTR (-1, &status, WNOHANG);
-
-      if (pid <= 0 ||
-          !(WIFEXITED(status) || WIFSIGNALED(status)))
-        break;
-
-      /*
-       * Find the process device structure for the process which
-       * terminated, and save the exit status with the process device.
-       */
-
-      head = ___global_device_group ()->list;
-
-      if (head != NULL)
-        {
-          ___device *d = head->prev;
-
-          do
-            {
-              if (___device_kind (d) == ___PROCESS_DEVICE_KIND)
-                {
-                  ___device_process *dev = ___CAST(___device_process*,d);
-
-                  if (dev->pid == pid)
-                    {
-                      ___device_process_status_set (dev, status); /* ignore error */
-                      break;
-                    }
-                }
-              d = d->prev;
-            } while  (d != head);
-        }
-    }
+  ___AW_SIGNAL_STORE_RELEASE (&sigchld_pending, 1);
   errno = save_errno;
 #endif
 }
@@ -9174,9 +11235,9 @@ int options;)
         {
           /* child process */
 
-          ___cleanup_all_interrupt_handling ();
+          ___reset_all_interrupt_handling_after_fork ();
 
-          ___thread_affinity_reset (___PSTATE);
+          ___thread_affinity_reset (NULL);
 
           if (has_redir)
             {
@@ -9331,11 +11392,21 @@ int options;)
         }
 
       if (e != ___FIX(___NO_ERR))
-        if (has_redir)
-          {
-            ___close_half_duplex_pipe (&fdp.input, 1);
-            ___close_half_duplex_pipe (&fdp.output, 0);
-          }
+        {
+          if (pid > 0)
+            {
+              int reap_status;
+              if (n == sizeof (execvp_errno))
+                ___waitpid_no_EINTR (pid, &reap_status, 0);
+              else if (___waitpid_no_EINTR (pid, &reap_status, WNOHANG) == 0)
+                device_process_add_orphan (dgroup, pid);
+            }
+          if (has_redir)
+            {
+              ___close_half_duplex_pipe (&fdp.input, 1);
+              ___close_half_duplex_pipe (&fdp.output, 0);
+            }
+        }
 
       ___close_half_duplex_pipe (&hdp_errno, 0);
     }
@@ -9529,38 +11600,45 @@ void *context;)
   pid_t pid;
   int error;
 
-  sigfillset (&all);
-  ___thread_sigmask (SIG_SETMASK, &all, &previous);
-
   e = ___device_process_setup_from_pid (&d, ___global_device_group (),
                                         -1, -1, -1, 0);
-  if (e != ___FIX(___NO_ERR)) goto allocation_failed;
+  if (e != ___FIX(___NO_ERR)) return ___FIX(-ENOMEM);
   e = ___NONNULLPOINTER_to_SCMOBJ (___PSTATE, d, ___FAL,
                                    ___device_cleanup_from_ptr, &dev, ___RETURN_POS);
   if (e != ___FIX(___NO_ERR))
     {
       ___device_cleanup ((___device*)d);
-      goto allocation_failed;
+      return ___FIX(-ENOMEM);
     }
+
+  sigfillset (&all);
+  ___thread_sigmask (SIG_SETMASK, &all, &previous);
 
   pid = fork ();
   if (pid == 0)
     {
+      ___fd_op_locks_reset_after_fork ();
       child (context);
       _exit (127);
     }
   error = errno;
-  if (pid > 0) d->pid = pid;
+  if (pid > 0)
+    {
+      device_process_status_lock (d);
+      d->pid = pid;
+      device_process_status_unlock (d);
+    }
   ___thread_sigmask (SIG_SETMASK, &previous, NULL);
-  if (pid > 0) return dev;
+  if (pid > 0)
+    {
+      /* Reap immediately if child exited while d->pid was 0 during a cross-core SIGCHLD sweep. */
+      device_process_status_poll_no_sweep (d);
+      return dev;
+    }
 
   ___release_foreign (dev);
   ___release_scmobj (dev);
   return ___FIX(-error);
-
- allocation_failed:
-  ___thread_sigmask (SIG_SETMASK, &previous, NULL);
-  return ___FIX(-ENOMEM);
 #else
   return ___FIX(___UNIMPL_ERR);
 #endif
@@ -9573,13 +11651,26 @@ ___SCMOBJ dev;
 int signo;)
 {
 #ifdef USE_POSIX
-  ___device_process *d = (___device_process*)___FOREIGN_PTR_FIELD(dev);
+  ___device_process *d =
+    ___CAST(___device_process*, device_borrow_from_foreign (dev));
   int error = 0;
-  sigset_t previous;
-  ___thread_sigmask1 (SIG_BLOCK, SIGCHLD, &previous);
-  if (!d->got_status && kill (d->pid, signo) < 0 && errno != ESRCH)
-    error = errno;
-  ___thread_sigmask (SIG_SETMASK, &previous, NULL);
+
+  if (d == NULL)
+    return ___FIX(-ESRCH);
+
+  device_process_status_lock (d);
+  if (!d->got_status && d->pid > 0)
+    {
+      int status;
+      pid_t r = ___waitpid_no_EINTR (d->pid, &status, WNOHANG);
+      if (r == d->pid && (WIFEXITED(status) || WIFSIGNALED(status)))
+        ___device_process_status_set (d, status); /* ignore error */
+      else if (kill (d->pid, signo) < 0 && errno != ESRCH)
+        error = errno;
+    }
+  device_process_status_unlock (d);
+
+  ___device_release (___CAST(___device*, d));
   return ___FIX(-error);
 #else
   return ___FIX(___UNIMPL_ERR);
@@ -9592,27 +11683,20 @@ ___SCMOBJ ___os_device_process_pid
 ___SCMOBJ dev;)
 {
   ___device_process *d =
-    ___CAST(___device_process*,___FOREIGN_PTR_FIELD(dev));
+    ___CAST(___device_process*, device_borrow_from_foreign (dev));
+  ___SCMOBJ res = ___FIX(0);
 
-#ifndef USE_POSIX
-#ifndef USE_WIN32
-
-  return ___FIX(0);
-
-#endif
-#endif
+  if (d == NULL)
+    return ___FIX(0);
 
 #ifdef USE_POSIX
-
-  return ___FIX(d->pid);
-
+  res = ___FIX(d->pid);
+#elif defined(USE_WIN32)
+  res = ___FIX(d->pi.dwProcessId);
 #endif
 
-#ifdef USE_WIN32
-
-  return ___FIX(d->pi.dwProcessId);
-
-#endif
+  ___device_release (___CAST(___device*, d));
+  return res;
 }
 
 
@@ -9622,16 +11706,31 @@ ___SCMOBJ ___os_device_process_status
 ___SCMOBJ dev;)
 {
   ___device_process *d =
-    ___CAST(___device_process*,___FOREIGN_PTR_FIELD(dev));
+    ___CAST(___device_process*, device_borrow_from_foreign (dev));
   ___SCMOBJ e;
+  int got;
+  int st;
+
+  if (d == NULL)
+    return ___FIX(___CLOSED_DEVICE_ERR);
 
   if ((e = ___device_process_status_poll (d)) != ___FIX(___NO_ERR))
-    return e;
+    {
+      ___device_release (___CAST(___device*, d));
+      return e;
+    }
 
-  if (!d->got_status)
+  device_process_status_lock (d);
+  got = d->got_status;
+  st = d->status;
+  device_process_status_unlock (d);
+
+  ___device_release (___CAST(___device*, d));
+
+  if (!got)
     return ___FAL;
 
-  return ___FIX(d->status);
+  return ___FIX(st);
 }
 
 
@@ -9784,9 +11883,15 @@ ___SCMOBJ ___os_device_kind
         (dev)
 ___SCMOBJ dev;)
 {
-  ___device *d = ___CAST(___device*,___FOREIGN_PTR_FIELD(dev));
+  ___device *d = device_borrow_from_foreign (dev);
+  ___SCMOBJ res;
 
-  return ___FIX(___device_kind (d));
+  if (d == NULL)
+    return ___FIX(___CLOSED_DEVICE_ERR);
+
+  res = ___FIX(___device_kind (d));
+  ___device_release (d);
+  return res;
 }
 
 
@@ -9799,9 +11904,15 @@ ___SCMOBJ dev_condvar;
 ___SCMOBJ level;)
 {
   ___SCMOBJ dev = ___CONDVAR_NAME_FIELD(dev_condvar);
-  ___device *d = ___CAST(___device*,___FOREIGN_PTR_FIELD(dev));
+  ___device *d = device_borrow_from_foreign (dev);
+  ___SCMOBJ res;
 
-  return ___device_force_output (d, ___INT(level));
+  if (d == NULL)
+    return ___FIX(___CLOSED_DEVICE_ERR);
+
+  res = ___device_force_output (d, ___INT(level));
+  ___device_release (d);
+  return res;
 }
 
 
@@ -9813,9 +11924,15 @@ ___SCMOBJ ___os_device_close
 ___SCMOBJ dev;
 ___SCMOBJ direction;)
 {
-  ___device *d = ___CAST(___device*,___FOREIGN_PTR_FIELD(dev));
+  ___device *d = device_borrow_from_foreign (dev);
+  ___SCMOBJ res;
 
-  return ___device_close (d, ___INT(direction));
+  if (d == NULL)
+    return ___FIX(___CLOSED_DEVICE_ERR);
+
+  res = ___device_close (d, ___INT(direction));
+  ___device_release (d);
+  return res;
 }
 
 
@@ -9836,13 +11953,18 @@ ___SCMOBJ whence;)
 {
   ___SCMOBJ dev = ___CONDVAR_NAME_FIELD(dev_condvar);
   ___device_stream *d =
-    ___CAST(___device_stream*,___FOREIGN_PTR_FIELD(dev));
+    ___CAST(___device_stream*, device_borrow_from_foreign (dev));
   ___SSIZE_T p;
   ___SCMOBJ e;
   ___SCMOBJ result;
 
+  if (d == NULL)
+    return ___FIX(___CLOSED_DEVICE_ERR);
+
   if ((e = ___SCMOBJ_to_SSIZE_T (___PSA(___PSTATE) pos, &p, 2)) == ___FIX(___NO_ERR))
     e = ___device_stream_seek (d, &p, ___INT(whence));
+
+  ___device_release (___CAST(___device*, d));
 
   if (e != ___FIX(___NO_ERR) ||
       (e = ___SSIZE_T_to_SCMOBJ (___PSTATE, p, &result, ___RETURN_POS)) != ___FIX(___NO_ERR))
@@ -9869,16 +11991,22 @@ ___SCMOBJ hi;)
 {
   ___SCMOBJ dev = ___CONDVAR_NAME_FIELD(dev_condvar);
   ___device_stream *d =
-    ___CAST(___device_stream*,___FOREIGN_PTR_FIELD(dev));
+    ___CAST(___device_stream*, device_borrow_from_foreign (dev));
   ___stream_index len_done;
   ___SCMOBJ e;
 
-  if ((e = ___device_stream_read
-             (d,
-              ___CAST(___U8*,___BODY_AS(buffer,___tU8VECTOR)) + ___INT(lo),
-              ___INT(hi) - ___INT(lo),
-              &len_done))
-      == ___FIX(___NO_ERR))
+  if (d == NULL)
+    return ___FIX(___CLOSED_DEVICE_ERR);
+
+  e = ___device_stream_read
+        (d,
+         ___CAST(___U8*,___BODY_AS(buffer,___tU8VECTOR)) + ___INT(lo),
+         ___INT(hi) - ___INT(lo),
+         &len_done);
+
+  ___device_release (___CAST(___device*, d));
+
+  if (e == ___FIX(___NO_ERR))
     return ___FIX(len_done);
 
   return e;
@@ -9901,16 +12029,22 @@ ___SCMOBJ hi;)
 {
   ___SCMOBJ dev = ___CONDVAR_NAME_FIELD(dev_condvar);
   ___device_stream *d =
-    ___CAST(___device_stream*,___FOREIGN_PTR_FIELD(dev));
+    ___CAST(___device_stream*, device_borrow_from_foreign (dev));
   ___stream_index len_done;
   ___SCMOBJ e;
 
-  if ((e = ___device_stream_write
-             (d,
-              ___CAST(___U8*,___BODY_AS(buffer,___tU8VECTOR)) + ___INT(lo),
-              ___INT(hi) - ___INT(lo),
-              &len_done))
-      == ___FIX(___NO_ERR))
+  if (d == NULL)
+    return ___FIX(___CLOSED_DEVICE_ERR);
+
+  e = ___device_stream_write
+        (d,
+         ___CAST(___U8*,___BODY_AS(buffer,___tU8VECTOR)) + ___INT(lo),
+         ___INT(hi) - ___INT(lo),
+         &len_done);
+
+  ___device_release (___CAST(___device*, d));
+
+  if (e == ___FIX(___NO_ERR))
     return ___FIX(len_done);
 
   return e;
@@ -9924,9 +12058,15 @@ ___SCMOBJ dev_condvar;)
 {
   ___SCMOBJ dev = ___CONDVAR_NAME_FIELD(dev_condvar);
   ___device_stream *d =
-    ___CAST(___device_stream*,___FOREIGN_PTR_FIELD(dev));
+    ___CAST(___device_stream*, device_borrow_from_foreign (dev));
+  ___SCMOBJ res;
 
-  return ___device_stream_width (d);
+  if (d == NULL)
+    return ___FIX(___CLOSED_DEVICE_ERR);
+
+  res = ___device_stream_width (d);
+  ___device_release (___CAST(___device*, d));
+  return res;
 }
 
 
@@ -9936,9 +12076,15 @@ ___SCMOBJ ___os_device_stream_default_options
 ___SCMOBJ dev;)
 {
   ___device_stream *d =
-    ___CAST(___device_stream*,___FOREIGN_PTR_FIELD(dev));
+    ___CAST(___device_stream*, device_borrow_from_foreign (dev));
+  ___SCMOBJ res;
 
-  return ___device_stream_default_options (d);
+  if (d == NULL)
+    return ___FIX(___CLOSED_DEVICE_ERR);
+
+  res = ___device_stream_default_options (d);
+  ___device_release (___CAST(___device*, d));
+  return res;
 }
 
 
@@ -9951,9 +12097,15 @@ ___SCMOBJ dev;
 ___SCMOBJ options;)
 {
   ___device_stream *d =
-    ___CAST(___device_stream*,___FOREIGN_PTR_FIELD(dev));
+    ___CAST(___device_stream*, device_borrow_from_foreign (dev));
+  ___SCMOBJ res;
 
-  return ___device_stream_options_set (d, options);
+  if (d == NULL)
+    return ___FIX(___CLOSED_DEVICE_ERR);
+
+  res = ___device_stream_options_set (d, options);
+  ___device_release (___CAST(___device*, d));
+  return res;
 }
 
 
@@ -10000,10 +12152,10 @@ ___HIDDEN ___SCMOBJ ___device_raw_close_virt
   ___device_raw *d = ___CAST(___device_raw*,self);
   int is_not_closed = 0;
 
-  if (d->base.read_stage != ___STAGE_CLOSED)
+  if (DEVICE_STAGE_LOAD (&d->base.read_stage) != ___STAGE_CLOSED)
     is_not_closed |= ___DIRECTION_RD;
 
-  if (d->base.write_stage != ___STAGE_CLOSED)
+  if (DEVICE_STAGE_LOAD (&d->base.write_stage) != ___STAGE_CLOSED)
     is_not_closed |= ___DIRECTION_WR;
 
   if (is_not_closed == 0)
@@ -10011,8 +12163,8 @@ ___HIDDEN ___SCMOBJ ___device_raw_close_virt
 
   if ((is_not_closed & ~direction) == 0)
     {
-      d->base.read_stage = ___STAGE_CLOSED; /* avoid multiple closes */
-      d->base.write_stage = ___STAGE_CLOSED;
+      DEVICE_STAGE_STORE (&d->base.read_stage, ___STAGE_CLOSED); /* avoid multiple closes */
+      DEVICE_STAGE_STORE (&d->base.write_stage, ___STAGE_CLOSED);
 
 #ifdef USE_POSIX
       if (___close_no_EINTR (d->fd) < 0)
@@ -10026,9 +12178,9 @@ ___HIDDEN ___SCMOBJ ___device_raw_close_virt
 
     }
   else if (is_not_closed & direction & ___DIRECTION_RD)
-    d->base.read_stage = ___STAGE_CLOSED;
+    DEVICE_STAGE_STORE (&d->base.read_stage, ___STAGE_CLOSED);
   else if (is_not_closed & direction & ___DIRECTION_WR)
-    d->base.write_stage = ___STAGE_CLOSED;
+    DEVICE_STAGE_STORE (&d->base.write_stage, ___STAGE_CLOSED);
 
   return ___FIX(___NO_ERR);
 }
@@ -10052,8 +12204,8 @@ ___device_select_state *state;)
 {
   ___device_raw *d = ___CAST(___device_raw*,self);
   int stage = (for_op == FOR_READING
-               ? d->base.read_stage
-               : d->base.write_stage);
+               ? DEVICE_STAGE_LOAD (&d->base.read_stage)
+               : DEVICE_STAGE_LOAD (&d->base.write_stage));
 
   if (pass == ___SELECT_PASS_1)
     {
@@ -10093,8 +12245,8 @@ ___device_select_state *state;)
 #ifdef USE_POSIX
 
       if (for_op == FOR_READING
-           ? ___FD_ISSET(d->fd, state->readfds)
-           : ___FD_ISSET(d->fd, state->writefds))
+           ? ___SELECT_FD_ISSET(state, d->fd, state->readfds)
+           : ___SELECT_FD_ISSET(state, d->fd, state->writefds))
         state->devs[i] = NULL;
 
 #endif
@@ -10178,14 +12330,14 @@ int direction;)
   d->base.close_direction = 0; /* prevent closing on errors */
 
   if (direction & ___DIRECTION_RD)
-    d->base.read_stage = ___STAGE_OPEN;
+    DEVICE_STAGE_STORE (&d->base.read_stage, ___STAGE_OPEN);
   else
-    d->base.read_stage = ___STAGE_CLOSED;
+    DEVICE_STAGE_STORE (&d->base.read_stage, ___STAGE_CLOSED);
 
   if (direction & ___DIRECTION_WR)
-    d->base.write_stage = ___STAGE_OPEN;
+    DEVICE_STAGE_STORE (&d->base.write_stage, ___STAGE_OPEN);
   else
-    d->base.write_stage = ___STAGE_CLOSED;
+    DEVICE_STAGE_STORE (&d->base.write_stage, ___STAGE_CLOSED);
 
   d->fd = fd;
 
@@ -10861,23 +13013,36 @@ ___SCMOBJ peer;)
 #else
 
   ___device_tcp_client *d =
-    ___CAST(___device_tcp_client*,___FOREIGN_PTR_FIELD(dev));
+    ___CAST(___device_tcp_client*, device_borrow_from_foreign (dev));
   struct sockaddr sa;
   SOCKET_LEN_TYPE salen;
 
-  if (d->base.base.read_stage != ___STAGE_OPEN &&
-      d->base.base.write_stage != ___STAGE_OPEN)
+  if (d == NULL)
     return ___FIX(___CLOSED_DEVICE_ERR);
+
+  if (DEVICE_STAGE_LOAD (&d->base.base.read_stage) != ___STAGE_OPEN &&
+      DEVICE_STAGE_LOAD (&d->base.base.write_stage) != ___STAGE_OPEN)
+    {
+      ___device_release (___CAST(___device*, d));
+      return ___FIX(___CLOSED_DEVICE_ERR);
+    }
 
   if (d->try_connect_again != 0)
     {
       if (try_connect (d) == 0)
         {
           if (d->try_connect_again != 0)
-            return ___ERR_CODE_EAGAIN;
+            {
+              ___device_release (___CAST(___device*, d));
+              return ___ERR_CODE_EAGAIN;
+            }
         }
       else
-        return ERR_CODE_FROM_SOCKET_CALL;
+        {
+          ___SCMOBJ err = ERR_CODE_FROM_SOCKET_CALL;
+          ___device_release (___CAST(___device*, d));
+          return err;
+        }
     }
 
   salen = sizeof (sa);
@@ -10889,9 +13054,11 @@ ___SCMOBJ peer;)
       ___SCMOBJ e = ERR_CODE_FROM_SOCKET_CALL;
       if (NOT_CONNECTED(e) && !d->connect_done)
         e = ___ERR_CODE_EAGAIN;
+      ___device_release (___CAST(___device*, d));
       return e;
     }
 
+  ___device_release (___CAST(___device*, d));
   return ___release_scmobj (___sockaddr_to_SCMOBJ (&sa, salen, ___RETURN_POS));
 
 #endif
@@ -11012,14 +13179,22 @@ ___SCMOBJ dev_condvar;)
 
   ___SCMOBJ dev = ___CONDVAR_NAME_FIELD(dev_condvar);
   ___device_tcp_server *d =
-    ___CAST(___device_tcp_server*,___FOREIGN_PTR_FIELD(dev));
+    ___CAST(___device_tcp_server*, device_borrow_from_foreign (dev));
   ___SCMOBJ e;
   ___device_tcp_client *client = 0;
   ___SCMOBJ result;
 
+  if (d == NULL)
+    return ___FIX(___CLOSED_DEVICE_ERR);
+
   if ((e = ___device_tcp_server_read (d, ___global_device_group (), &client))
       != ___FIX(___NO_ERR))
-    return e;
+    {
+      ___device_release (___CAST(___device*, d));
+      return e;
+    }
+
+  ___device_release (___CAST(___device*, d));
 
   e = ___NONNULLPOINTER_to_SCMOBJ
         (___PSTATE,
@@ -11031,7 +13206,7 @@ ___SCMOBJ dev_condvar;)
 
   if (e != ___FIX(___NO_ERR))
     {
-      ___device_cleanup (___CAST(___device*,d)); /* ignore error */
+      ___device_cleanup (___CAST(___device*,client)); /* ignore error */
       return e;
     }
 
@@ -11053,17 +13228,28 @@ ___SCMOBJ dev;)
 #else
 
   ___device_tcp_server *d =
-    ___CAST(___device_tcp_server*,___FOREIGN_PTR_FIELD(dev));
+    ___CAST(___device_tcp_server*, device_borrow_from_foreign (dev));
   struct sockaddr sa;
   SOCKET_LEN_TYPE salen = sizeof (sa);
 
-  if (d->base.read_stage != ___STAGE_OPEN &&
-      d->base.write_stage != ___STAGE_OPEN)
+  if (d == NULL)
     return ___FIX(___CLOSED_DEVICE_ERR);
 
-  if (getsockname (d->s, &sa, &salen) < 0)
-    return ERR_CODE_FROM_SOCKET_CALL;
+  if (DEVICE_STAGE_LOAD (&d->base.read_stage) != ___STAGE_OPEN &&
+      DEVICE_STAGE_LOAD (&d->base.write_stage) != ___STAGE_OPEN)
+    {
+      ___device_release (___CAST(___device*, d));
+      return ___FIX(___CLOSED_DEVICE_ERR);
+    }
 
+  if (getsockname (d->s, &sa, &salen) < 0)
+    {
+      ___SCMOBJ err = ERR_CODE_FROM_SOCKET_CALL;
+      ___device_release (___CAST(___device*, d));
+      return err;
+    }
+
+  ___device_release (___CAST(___device*, d));
   return ___release_scmobj (___sockaddr_to_SCMOBJ (&sa, salen, ___RETURN_POS));
 
 #endif
@@ -11158,21 +13344,27 @@ ___SCMOBJ hi;)
 
   ___SCMOBJ dev = ___CONDVAR_NAME_FIELD(dev_condvar);
   ___device_udp *d =
-    ___CAST(___device_udp*,___FOREIGN_PTR_FIELD(dev));
+    ___CAST(___device_udp*, device_borrow_from_foreign (dev));
   ___SCMOBJ e;
   ___SSIZE_T n = 0;
   ___SCMOBJ result;
+
+  if (d == NULL)
+    return ___FIX(___CLOSED_DEVICE_ERR);
 
   if (buffer == ___FAL)
     {
       ___U8 buf[MAX_DATAGRAM_LENGTH];
 
-      if ((e = ___device_udp_read_raw
-                  (d,
-                   buf,
-                   MAX_DATAGRAM_LENGTH,
-                   &n))
-          != ___FIX(___NO_ERR))
+      e = ___device_udp_read_raw
+            (d,
+             buf,
+             MAX_DATAGRAM_LENGTH,
+             &n);
+
+      ___device_release (___CAST(___device*, d));
+
+      if (e != ___FIX(___NO_ERR))
         return e;
 
       result = ___alloc_scmobj (___PSTATE, ___sU8VECTOR, n);
@@ -11188,12 +13380,15 @@ ___SCMOBJ hi;)
     }
   else
     {
-      if ((e = ___device_udp_read_raw
-                  (d,
-                   ___CAST(___U8*,___BODY_AS(buffer,___tU8VECTOR)) + ___INT(lo),
-                   ___INT(hi)-___INT(lo),
-                   &n))
-          != ___FIX(___NO_ERR))
+      e = ___device_udp_read_raw
+            (d,
+             ___CAST(___U8*,___BODY_AS(buffer,___tU8VECTOR)) + ___INT(lo),
+             ___INT(hi)-___INT(lo),
+             &n);
+
+      ___device_release (___CAST(___device*, d));
+
+      if (e != ___FIX(___NO_ERR))
         return e;
 
       result = ___FIX(n);
@@ -11227,11 +13422,14 @@ ___SCMOBJ hi;)
 
   ___SCMOBJ dev = ___CONDVAR_NAME_FIELD(dev_condvar);
   ___device_udp *d =
-    ___CAST(___device_udp*,___FOREIGN_PTR_FIELD(dev));
+    ___CAST(___device_udp*, device_borrow_from_foreign (dev));
   ___SCMOBJ e;
   ___SSIZE_T n = 0;
   ___U8 *buf = ___CAST(___U8*,___BODY_AS(buffer,___tU8VECTOR));
   ___SSIZE_T len;
+
+  if (d == NULL)
+    return ___FIX(___CLOSED_DEVICE_ERR);
 
   if (lo == ___FAL)
     len = ___INT(___U8VECTORLENGTH(buffer));
@@ -11241,8 +13439,10 @@ ___SCMOBJ hi;)
       len = ___INT(hi)-___INT(lo);
     }
 
-  if ((e = ___device_udp_write_raw (d, buf, len, &n))
-      != ___FIX(___NO_ERR))
+  e = ___device_udp_write_raw (d, buf, len, &n);
+  ___device_release (___CAST(___device*, d));
+
+  if (e != ___FIX(___NO_ERR))
     return e;
 
   if (n != len)
@@ -11269,11 +13469,17 @@ ___SCMOBJ source;)
 #else
 
   ___device_udp *d =
-    ___CAST(___device_udp*,___FOREIGN_PTR_FIELD(dev));
+    ___CAST(___device_udp*, device_borrow_from_foreign (dev));
 
-  if (d->base.read_stage != ___STAGE_OPEN &&
-      d->base.write_stage != ___STAGE_OPEN)
+  if (d == NULL)
     return ___FIX(___CLOSED_DEVICE_ERR);
+
+  if (DEVICE_STAGE_LOAD (&d->base.read_stage) != ___STAGE_OPEN &&
+      DEVICE_STAGE_LOAD (&d->base.write_stage) != ___STAGE_OPEN)
+    {
+      ___device_release (___CAST(___device*, d));
+      return ___FIX(___CLOSED_DEVICE_ERR);
+    }
 
   if (source == ___FAL)
     {
@@ -11281,24 +13487,41 @@ ___SCMOBJ source;)
       SOCKET_LEN_TYPE salen = sizeof (sa);
 
       if (getsockname (d->s, &sa, &salen) < 0)
-        return ERR_CODE_FROM_SOCKET_CALL;
+        {
+          ___SCMOBJ err = ERR_CODE_FROM_SOCKET_CALL;
+          ___device_release (___CAST(___device*, d));
+          return err;
+        }
 
+      ___device_release (___CAST(___device*, d));
       return ___release_scmobj (___sockaddr_to_SCMOBJ (&sa,
                                                        salen,
                                                        ___RETURN_POS));
     }
   else
     {
+      struct sockaddr sa_copy;
+      SOCKET_LEN_TYPE salen_copy;
+
       if (d->source_salen == 0) /* no message received yet? */
-        return ___FAL;
+        {
+          ___device_release (___CAST(___device*, d));
+          return ___FAL;
+        }
 
       if (d->source_same_as_previous) /* last source address same as previously read? */
-        return ___TRU;
+        {
+          ___device_release (___CAST(___device*, d));
+          return ___TRU;
+        }
 
       d->source_same_as_previous = 1;
+      sa_copy = d->source_sa;
+      salen_copy = d->source_salen;
+      ___device_release (___CAST(___device*, d));
 
-      return ___release_scmobj (___sockaddr_to_SCMOBJ (&d->source_sa,
-                                                       d->source_salen,
+      return ___release_scmobj (___sockaddr_to_SCMOBJ (&sa_copy,
+                                                       salen_copy,
                                                        ___RETURN_POS));
     }
 
@@ -11326,18 +13549,26 @@ ___SCMOBJ port_num;)
   ___SCMOBJ e;
   ___SCMOBJ dev = ___CONDVAR_NAME_FIELD(dev_condvar);
   ___device_udp *d =
-    ___CAST(___device_udp*,___FOREIGN_PTR_FIELD(dev));
+    ___CAST(___device_udp*, device_borrow_from_foreign (dev));
 
-  if (d->base.read_stage != ___STAGE_OPEN &&
-      d->base.write_stage != ___STAGE_OPEN)
+  if (d == NULL)
     return ___FIX(___CLOSED_DEVICE_ERR);
 
-  if ((e = ___SCMOBJ_to_sockaddr (addr,
-                                  port_num,
-                                  &d->dest_sa,
-                                  &d->dest_salen,
-                                  1)) /* argument 1 of udp-destination-set! */
-      != ___FIX(___NO_ERR))
+  if (DEVICE_STAGE_LOAD (&d->base.read_stage) != ___STAGE_OPEN &&
+      DEVICE_STAGE_LOAD (&d->base.write_stage) != ___STAGE_OPEN)
+    {
+      ___device_release (___CAST(___device*, d));
+      return ___FIX(___CLOSED_DEVICE_ERR);
+    }
+
+  e = ___SCMOBJ_to_sockaddr (addr,
+                             port_num,
+                             &d->dest_sa,
+                             &d->dest_salen,
+                             1); /* argument 1 of udp-destination-set! */
+  ___device_release (___CAST(___device*, d));
+
+  if (e != ___FIX(___NO_ERR))
     return e;
 
   return ___FIX(___NO_ERR);
@@ -11358,14 +13589,18 @@ ___SCMOBJ dev;)
 #else
 
   ___device_udp *d =
-    ___CAST(___device_udp*,___FOREIGN_PTR_FIELD(dev));
+    ___CAST(___device_udp*, device_borrow_from_foreign (dev));
 
-  int optVal;
+  int optVal = 0;
   SOCKET_LEN_TYPE optLen = sizeof(optVal);
+
+  if (d == NULL)
+    return ___FIX(___CLOSED_DEVICE_ERR);
 
   optLen = sizeof(optVal);
   getsockopt(d->s, SOL_SOCKET, SO_RCVBUF, (char*) &optVal, &optLen);
 
+  ___device_release (___CAST(___device*, d));
   return ___FIX(optVal);
 
 #endif
@@ -11384,14 +13619,18 @@ ___SCMOBJ dev;)
 #else
 
   ___device_udp *d =
-    ___CAST(___device_udp*,___FOREIGN_PTR_FIELD(dev));
+    ___CAST(___device_udp*, device_borrow_from_foreign (dev));
 
-  int optVal;
+  int optVal = 0;
   SOCKET_LEN_TYPE optLen = sizeof(optVal);
+
+  if (d == NULL)
+    return ___FIX(___CLOSED_DEVICE_ERR);
 
   optLen = sizeof(optVal);
   getsockopt(d->s, SOL_SOCKET, SO_SNDBUF, (char*) &optVal, &optLen);
 
+  ___device_release (___CAST(___device*, d));
   return ___FIX(optVal);
 
 #endif
@@ -11480,19 +13719,30 @@ ___SCMOBJ dev_condvar;)
 
   ___SCMOBJ dev = ___CONDVAR_NAME_FIELD(dev_condvar);
   ___device_directory *d =
-    ___CAST(___device_directory*,___FOREIGN_PTR_FIELD(dev));
+    ___CAST(___device_directory*, device_borrow_from_foreign (dev));
   ___SCMOBJ e;
   ___STRING_TYPE(___DIR_OPEN_PATH_CE_SELECT) name;
   ___SCMOBJ result;
 
+  if (d == NULL)
+    return ___FIX(___CLOSED_DEVICE_ERR);
+
   if ((e = ___device_directory_read (d, &name)) != ___FIX(___NO_ERR))
-    return e;
+    {
+      ___device_release (___CAST(___device*, d));
+      return e;
+    }
 
   if (name == NULL)
-    return ___EOF;
+    {
+      ___device_release (___CAST(___device*, d));
+      return ___EOF;
+    }
 
-  if ((e = ___STRING_to_SCMOBJ (___PSTATE, name, &result, ___RETURN_POS, ___CE(___DIR_OPEN_PATH_CE_SELECT) ))
-      != ___FIX(___NO_ERR))
+  e = ___STRING_to_SCMOBJ (___PSTATE, name, &result, ___RETURN_POS, ___CE(___DIR_OPEN_PATH_CE_SELECT));
+  ___device_release (___CAST(___device*, d));
+
+  if (e != ___FIX(___NO_ERR))
     return e;
 
   return ___release_scmobj (result);
@@ -11547,11 +13797,17 @@ ___SCMOBJ dev_condvar;)
 {
   ___SCMOBJ dev = ___CONDVAR_NAME_FIELD(dev_condvar);
   ___device_event_queue *d =
-    ___CAST(___device_event_queue*,___FOREIGN_PTR_FIELD(dev));
+    ___CAST(___device_event_queue*, device_borrow_from_foreign (dev));
   ___SCMOBJ e;
   ___SCMOBJ result;
 
-  if ((e = ___device_event_queue_read (d, &result)) != ___FIX(___NO_ERR))
+  if (d == NULL)
+    return ___FIX(___CLOSED_DEVICE_ERR);
+
+  e = ___device_event_queue_read (d, &result);
+  ___device_release (___CAST(___device*, d));
+
+  if (e != ___FIX(___NO_ERR))
     return e;
 
   return ___release_scmobj (result);
@@ -11586,23 +13842,134 @@ ___SCMOBJ timeout;)
     }
   else
     {
+#ifdef USE_POSIX
+      ___select_reactor *r =
+        ___CAST(___select_reactor*, ___WORD_LOAD_ACQUIRE (&___PSTATE->os.reactor));
+      ___SCMOBJ condvar;
+      int event_pos = 0;
+      int write_pos = 0;
+      int read_pos = 0;
+      int i;
+
+      if (r == NULL)
+        return ___FIX(___HEAP_OVERFLOW_ERR);
+
+      condvar = ___BTQ_DEQ_NEXT_FIELD(devices);
+
+      while (condvar != devices)
+        {
+#ifndef ___SINGLE_THREADED_VMS
+          ___VOLATILE ___WORD *owner_ptr =
+            ___CAST(___VOLATILE ___WORD*, &___BTQ_OWNER_FIELD(condvar));
+          ___SCMOBJ owner = ___WORD_LOAD_ACQUIRE(owner_ptr);
+#else
+          ___SCMOBJ owner = ___BTQ_OWNER_FIELD(condvar);
+#endif
+          if (reactor_ensure_dev_cap (r, read_pos + 1))
+            {
+#ifndef ___SINGLE_THREADED_VMS
+              ___WORD_STORE_RELEASE(owner_ptr, owner & ~___FIX(1));
+#else
+              ___BTQ_OWNER_FIELD(condvar) = owner & ~___FIX(1);
+#endif
+              switch (___INT(owner)>>1)
+                {
+                case FOR_READING:
+                  r->condvars[read_pos++] = condvar;
+                  break;
+                case FOR_WRITING:
+                  r->condvars[read_pos++] = r->condvars[write_pos];
+                  r->condvars[write_pos++] = condvar;
+                  break;
+                case FOR_EVENT:
+                  r->condvars[read_pos++] = r->condvars[write_pos];
+                  r->condvars[write_pos++] = r->condvars[event_pos];
+                  r->condvars[event_pos++] = condvar;
+                  break;
+                }
+            }
+          else
+            {
+#ifndef ___SINGLE_THREADED_VMS
+              ___WORD_STORE_RELEASE(owner_ptr, owner | ___FIX(1));
+#else
+              ___BTQ_OWNER_FIELD(condvar) = owner | ___FIX(1);
+#endif
+              to = ___time_mod.time_neg_infinity;
+            }
+          condvar = ___BTQ_DEQ_NEXT_FIELD(condvar);
+        }
+
+      for (i=0; i<read_pos; i++)
+        {
+          r->devs[i] =
+            device_borrow_from_foreign (___CONDVAR_NAME_FIELD(r->condvars[i]));
+          r->orig_devs[i] = r->devs[i];
+          if (r->devs[i] == NULL)
+            to = ___time_mod.time_neg_infinity;
+        }
+
+      ___PRIMITIVEUNLOCK(devices,___FIX(___OBJ_LOCK1),___FIX(___OBJ_LOCK2))
+
+      e = ___device_select (r->devs,
+                            read_pos - write_pos,
+                            write_pos - event_pos,
+                            event_pos,
+                            to);
+
+      for (i=0; i<read_pos; i++)
+        {
+          if (r->orig_devs[i] != NULL)
+            ___device_release (r->orig_devs[i]);
+        }
+
+      ___PRIMITIVELOCK(devices,___FIX(___OBJ_LOCK1),___FIX(___OBJ_LOCK2))
+
+      for (i=0; i<read_pos; i++)
+        {
+          if (r->devs[i] == NULL)
+            {
+              condvar = r->condvars[i];
+#ifndef ___SINGLE_THREADED_VMS
+              {
+                ___VOLATILE ___WORD *owner_ptr =
+                  ___CAST(___VOLATILE ___WORD*, &___BTQ_OWNER_FIELD(condvar));
+                ___WORD_STORE_RELEASE(owner_ptr,
+                                      ___WORD_LOAD_ACQUIRE(owner_ptr) | ___FIX(1));
+              }
+#else
+              ___BTQ_OWNER_FIELD(condvar) |= ___FIX(1);
+#endif
+            }
+        }
+#else
       ___device *devs[MAX_CONDVARS];
+      ___device *orig_devs[MAX_CONDVARS];
       ___SCMOBJ condvars[MAX_CONDVARS];
       ___SCMOBJ condvar;
       int event_pos = 0;
       int write_pos = 0;
       int read_pos = 0;
       int i;
-      int j;
 
       condvar = ___BTQ_DEQ_NEXT_FIELD(devices);
 
       while (condvar != devices)
         {
+#ifndef ___SINGLE_THREADED_VMS
+          ___VOLATILE ___WORD *owner_ptr =
+            ___CAST(___VOLATILE ___WORD*, &___BTQ_OWNER_FIELD(condvar));
+          ___SCMOBJ owner = ___WORD_LOAD_ACQUIRE(owner_ptr);
+#else
           ___SCMOBJ owner = ___BTQ_OWNER_FIELD(condvar);
+#endif
           if (read_pos < MAX_CONDVARS-1)
             {
+#ifndef ___SINGLE_THREADED_VMS
+              ___WORD_STORE_RELEASE(owner_ptr, owner & ~___FIX(1));
+#else
               ___BTQ_OWNER_FIELD(condvar) = owner & ~___FIX(1);
+#endif
               switch (___INT(owner)>>1)
                 {
                 case FOR_READING:
@@ -11621,7 +13988,11 @@ ___SCMOBJ timeout;)
             }
           else
             {
+#ifndef ___SINGLE_THREADED_VMS
+              ___WORD_STORE_RELEASE(owner_ptr, owner | ___FIX(1));
+#else
               ___BTQ_OWNER_FIELD(condvar) = owner | ___FIX(1);
+#endif
               to = ___time_mod.time_neg_infinity;
             }
           condvar = ___BTQ_DEQ_NEXT_FIELD(condvar);
@@ -11629,8 +14000,11 @@ ___SCMOBJ timeout;)
 
       for (i=0; i<read_pos; i++)
         {
-          devs[i] = ___CAST(___device*,
-                            ___FOREIGN_PTR_FIELD(___CONDVAR_NAME_FIELD(condvars[i])));
+          devs[i] =
+            device_borrow_from_foreign (___CONDVAR_NAME_FIELD(condvars[i]));
+          orig_devs[i] = devs[i];
+          if (devs[i] == NULL)
+            to = ___time_mod.time_neg_infinity;
         }
 
       ___PRIMITIVEUNLOCK(devices,___FIX(___OBJ_LOCK1),___FIX(___OBJ_LOCK2))
@@ -11641,6 +14015,12 @@ ___SCMOBJ timeout;)
                             event_pos,
                             to);
 
+      for (i=0; i<read_pos; i++)
+        {
+          if (orig_devs[i] != NULL)
+            ___device_release (orig_devs[i]);
+        }
+
       ___PRIMITIVELOCK(devices,___FIX(___OBJ_LOCK1),___FIX(___OBJ_LOCK2))
 
       for (i=0; i<read_pos; i++)
@@ -11648,9 +14028,19 @@ ___SCMOBJ timeout;)
           if (devs[i] == NULL)
             {
               condvar = condvars[i];
+#ifndef ___SINGLE_THREADED_VMS
+              {
+                ___VOLATILE ___WORD *owner_ptr =
+                  ___CAST(___VOLATILE ___WORD*, &___BTQ_OWNER_FIELD(condvar));
+                ___WORD_STORE_RELEASE(owner_ptr,
+                                      ___WORD_LOAD_ACQUIRE(owner_ptr) | ___FIX(1));
+              }
+#else
               ___BTQ_OWNER_FIELD(condvar) |= ___FIX(1);
+#endif
             }
         }
+#endif
     }
 
   return e;
@@ -11839,26 +14229,72 @@ ___processor_state ___ps;)
   ___SCMOBJ e = ___FIX(___NO_ERR);
 
 #ifdef USE_POSIX
+  ___ps->os.select_abort.reading_fd = -1;
+  ___ps->os.select_abort.writing_fd = -1;
+  ___WORD_STORE_RELEASE (&___ps->os.reactor, 0);
 
   if (!___fdset_init (___ps))
     return ___FIX(___HEAP_OVERFLOW_ERR);
 
-#endif
+  {
+    ___select_reactor *r = reactor_create (___ps);
+    if (r == NULL)
+      {
+        ___fdset_cleanup (___ps);
+        return ___FIX(___HEAP_OVERFLOW_ERR);
+      }
+    ___WORD_STORE_RELEASE (&___ps->os.reactor, ___CAST(___WORD, r));
+  }
 
-#ifdef USE_ASYNC_DEVICE_SELECT_ABORT
-
-#ifdef USE_POSIX
+#if defined(USE_ASYNC_DEVICE_SELECT_ABORT) && !defined(USE_kqueue) && !defined(USE_epoll)
 
   if ((e = ___open_half_duplex_pipe (&___ps->os.select_abort, 1)) == ___FIX(___NO_ERR))
     {
       if (___set_fd_blocking_mode (___ps->os.select_abort.writing_fd, 0) < 0 ||
           ___set_fd_blocking_mode (___ps->os.select_abort.reading_fd, 0) < 0)
-        e = err_code_from_errno ();
+        {
+          e = err_code_from_errno ();
+          ___close_half_duplex_pipe (&___ps->os.select_abort, 2);
+          ___ps->os.select_abort.reading_fd = -1;
+          ___ps->os.select_abort.writing_fd = -1;
+        }
+#ifdef USE_select_or_poll
+      else if (___ps->os.select_abort.reading_fd >= ___ps->os.fdset.size)
+        {
+#ifdef USE_FDSET_RESIZING
+          int newsize = (___ps->os.select_abort.reading_fd + ___FDBITS) & ~(___FDBITS - 1);
+          if (!___fdset_realloc (___ps, newsize))
+            {
+              e = ___FIX(___HEAP_OVERFLOW_ERR);
+              ___close_half_duplex_pipe (&___ps->os.select_abort, 2);
+              ___ps->os.select_abort.reading_fd = -1;
+              ___ps->os.select_abort.writing_fd = -1;
+            }
+#else
+          e = ___FIX(___UNKNOWN_ERR);
+          ___close_half_duplex_pipe (&___ps->os.select_abort, 2);
+          ___ps->os.select_abort.reading_fd = -1;
+          ___ps->os.select_abort.writing_fd = -1;
+#endif
+        }
+#endif
+    }
+
+  if (e != ___FIX(___NO_ERR))
+    {
+      ___select_reactor *r =
+        ___CAST(___select_reactor*, ___WORD_LOAD_ACQUIRE (&___ps->os.reactor));
+      ___WORD_STORE_RELEASE (&___ps->os.reactor, 0);
+      reactor_destroy (r);
+      ___fdset_cleanup (___ps);
     }
 
 #endif
 
+#endif
+
 #ifdef USE_WIN32
+#ifdef USE_ASYNC_DEVICE_SELECT_ABORT
 
   ___ps->os.select_abort =
     CreateEvent (NULL,  /* can't inherit */
@@ -11870,7 +14306,6 @@ ___processor_state ___ps;)
     e = err_code_from_GetLastError ();
 
 #endif
-
 #endif
 
   return e;
@@ -11882,20 +14317,31 @@ void ___cleanup_io_pstate
         (___ps)
 ___processor_state ___ps;)
 {
-#ifdef USE_ASYNC_DEVICE_SELECT_ABORT
-
 #ifdef USE_POSIX
-
-  ___close_half_duplex_pipe (&___ps->os.select_abort, 2);
-
+  {
+    ___select_reactor *r =
+      ___CAST(___select_reactor*, ___WORD_LOAD_ACQUIRE (&___ps->os.reactor));
+    ___WORD_STORE_RELEASE (&___ps->os.reactor, 0);
+    reactor_destroy (r);
+  }
+#ifdef USE_ASYNC_DEVICE_SELECT_ABORT
+  if (___ps->os.select_abort.reading_fd >= 0 ||
+      ___ps->os.select_abort.writing_fd >= 0)
+    {
+      ___close_half_duplex_pipe (&___ps->os.select_abort, 2);
+      ___ps->os.select_abort.reading_fd = -1;
+      ___ps->os.select_abort.writing_fd = -1;
+    }
+#endif
+  ___fdset_cleanup (___ps);
 #endif
 
 #ifdef USE_WIN32
+#ifdef USE_ASYNC_DEVICE_SELECT_ABORT
 
   CloseHandle (___ps->os.select_abort); /* ignore error */
 
 #endif
-
 #endif
 }
 

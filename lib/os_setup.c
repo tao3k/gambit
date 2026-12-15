@@ -45,11 +45,161 @@
 #include "setup.h"
 #include "mem.h"
 #include "c_intf.h"
+#include "conc_primitives.h"
 
 
 /*---------------------------------------------------------------------------*/
 
 #define NBELEMS(table)(sizeof (table) / sizeof (table[0]))
+
+/*
+ * Dedicated per-database leaf mutexes serializing non-reentrant libc
+ * database lookup functions (gethostbyname/gethostbyaddr, getservbyname,
+ * getprotobyname, getpwuid/getpwnam, getgrgid/getgrnam) whose return values
+ * point into process-global static buffers.  Each family has its own mutex
+ * so slow DNS resolution cannot block user/group/service/protocol lookups.
+ */
+___HIDDEN struct
+  {
+    int unused;
+    ___MUTEX_DECL(host_info_mut)
+    ___MUTEX_DECL(service_info_mut)
+    ___MUTEX_DECL(protocol_info_mut)
+    ___MUTEX_DECL(user_info_mut)
+    ___MUTEX_DECL(group_info_mut)
+  } os_db_locks =
+  {
+    0
+  };
+
+___HIDDEN void setup_os_db_locks ___PVOID
+{
+  ___MUTEX_INIT(os_db_locks.host_info_mut);
+  ___MUTEX_INIT(os_db_locks.service_info_mut);
+  ___MUTEX_INIT(os_db_locks.protocol_info_mut);
+  ___MUTEX_INIT(os_db_locks.user_info_mut);
+  ___MUTEX_INIT(os_db_locks.group_info_mut);
+}
+
+___HIDDEN void cleanup_os_db_locks ___PVOID
+{
+  ___MUTEX_DESTROY(os_db_locks.group_info_mut);
+  ___MUTEX_DESTROY(os_db_locks.user_info_mut);
+  ___MUTEX_DESTROY(os_db_locks.protocol_info_mut);
+  ___MUTEX_DESTROY(os_db_locks.service_info_mut);
+  ___MUTEX_DESTROY(os_db_locks.host_info_mut);
+}
+
+#if defined(USE_gethostbyname) || defined(USE_getservbyname) || defined(USE_getprotobyname) || defined(USE_getpwnam) || defined(USE_getgrnam)
+
+___HIDDEN char *___os_load_unaligned_cptr
+   ___P((char **arr,
+         int idx),
+        (arr,
+         idx)
+char **arr;
+int idx;)
+{
+  char *ptr = 0;
+
+  if (arr != 0)
+    memcpy (&ptr,
+            ___CAST(const char*,arr) + ___CAST(___SIZE_T,idx) * sizeof (char*),
+            sizeof (char*));
+
+  return ptr;
+}
+
+/*
+ * C-heap snapshot helpers so os_db_locks.*_mut are ALWAYS released before
+ * any GC-capable Scheme allocation (*_to_SCMOBJ / ___make_pair / ___alloc_scmobj).
+ * Holding a C mutex across ___alloc_scmobj can trigger STW GC (on_all_processors)
+ * and cause an SMP ABBA deadlock with another processor waiting on the mutex.
+ */
+___HIDDEN ___SCMOBJ os_db_strdup
+   ___P((const char *src,
+         char **dst),
+        (src,
+         dst)
+const char *src;
+char **dst;)
+{
+  ___SIZE_T len;
+  char *copy;
+
+  *dst = 0;
+
+  if (src == 0)
+    return ___FIX(___NO_ERR);
+
+  len = strlen (src) + 1;
+  copy = ___CAST(char*, ___ALLOC_MEM(len));
+  if (copy == 0)
+    return ___FIX(___CTOS_HEAP_OVERFLOW_ERR+___RETURN_POS);
+
+  memcpy (copy, src, len);
+  *dst = copy;
+  return ___FIX(___NO_ERR);
+}
+
+___HIDDEN void os_db_free_strlist
+   ___P((char **list),
+        (list)
+char **list;)
+{
+  int i;
+
+  if (list == 0)
+    return;
+
+  for (i = 0; list[i] != 0; i++)
+    ___FREE_MEM(list[i]);
+
+  ___FREE_MEM(list);
+}
+
+___HIDDEN ___SCMOBJ os_db_dup_strlist
+   ___P((char **src,
+         char ***dst),
+        (src,
+         dst)
+char **src;
+char ***dst;)
+{
+  int count = 0;
+  int i;
+  char **arr;
+
+  *dst = 0;
+
+  if (src == 0)
+    return ___FIX(___NO_ERR);
+
+  while (___os_load_unaligned_cptr (src, count) != 0)
+    count++;
+
+  arr = ___CAST(char**, ___ALLOC_MEM((___CAST(___SIZE_T, count) + 1) * sizeof (char*)));
+  if (arr == 0)
+    return ___FIX(___CTOS_HEAP_OVERFLOW_ERR+___RETURN_POS);
+
+  for (i = 0; i <= count; i++)
+    arr[i] = 0;
+
+  for (i = 0; i < count; i++)
+    {
+      ___SCMOBJ err = os_db_strdup (___os_load_unaligned_cptr (src, i), &arr[i]);
+      if (err != ___FIX(___NO_ERR))
+        {
+          os_db_free_strlist (arr);
+          return err;
+        }
+    }
+
+  *dst = arr;
+  return ___FIX(___NO_ERR);
+}
+
+#endif
 
 /*---------------------------------------------------------------------------*/
 
@@ -200,12 +350,88 @@ mode_t mode;)
 #endif
 
 
+#if !defined(___SINGLE_THREADED_VMS) && defined(___CONC_HAVE_U32_ATOMICS)
+#define ___FD_OP_LOCK_STRIPES 64u
+#define ___FD_CLOSE_GEN_DIRECT 16384u
+static ___CONC_VOLATILE uint32_t ___fd_op_locks[___FD_OP_LOCK_STRIPES];
+static ___CONC_VOLATILE uint32_t ___fd_close_gen_table[___FD_CLOSE_GEN_DIRECT];
+static ___CONC_VOLATILE uint32_t ___fd_close_gen_hi[___FD_OP_LOCK_STRIPES];
+
+static ___CONC_VOLATILE uint32_t *fd_close_gen_slot (int fd)
+{
+  unsigned int ufd = ___CAST(unsigned int, fd);
+  if (ufd < ___FD_CLOSE_GEN_DIRECT)
+    return &___fd_close_gen_table[ufd];
+  return &___fd_close_gen_hi[ufd & (___FD_OP_LOCK_STRIPES - 1u)];
+}
+#endif
+
+
+unsigned int ___fd_close_gen_load
+   ___P((int fd),
+        (fd)
+int fd;)
+{
+#if !defined(___SINGLE_THREADED_VMS) && defined(___CONC_HAVE_U32_ATOMICS)
+  if (fd >= 0)
+    return ___CAST(unsigned int, ___CONC_U32_LOAD_ACQUIRE (fd_close_gen_slot (fd)));
+  return 0u;
+#else
+  (void)fd;
+  return 0u;
+#endif
+}
+
+
+void ___fd_op_lock
+   ___P((int fd),
+        (fd)
+int fd;)
+{
+#if !defined(___SINGLE_THREADED_VMS) && defined(___CONC_HAVE_U32_ATOMICS)
+  if (fd >= 0)
+    ___conc_futex_mutex_lock (
+      &___fd_op_locks[___CAST(unsigned int, fd) & (___FD_OP_LOCK_STRIPES - 1u)]);
+#else
+  (void)fd;
+#endif
+}
+
+
+void ___fd_op_unlock
+   ___P((int fd),
+        (fd)
+int fd;)
+{
+#if !defined(___SINGLE_THREADED_VMS) && defined(___CONC_HAVE_U32_ATOMICS)
+  if (fd >= 0)
+    ___conc_futex_mutex_unlock (
+      &___fd_op_locks[___CAST(unsigned int, fd) & (___FD_OP_LOCK_STRIPES - 1u)]);
+#else
+  (void)fd;
+#endif
+}
+
+
+void ___fd_op_locks_reset_after_fork ___PVOID
+{
+#if !defined(___SINGLE_THREADED_VMS) && defined(___CONC_HAVE_U32_ATOMICS)
+  unsigned int i;
+  for (i = 0u; i < ___FD_OP_LOCK_STRIPES; i++)
+    ___CONC_U32_STORE_RELAXED (&___fd_op_locks[i], 0u);
+#endif
+}
+
+
 int ___close_no_EINTR
    ___P((int fd),
         (fd)
 int fd;)
 {
   int result;
+  int saved_errno = 0;
+
+  ___fd_op_lock (fd);
 
   for (;;)
     {
@@ -213,6 +439,22 @@ int fd;)
       if (result >= 0 || errno != EINTR)
         break;
     }
+
+  if (result < 0)
+    saved_errno = errno;
+
+#if !defined(___SINGLE_THREADED_VMS) && defined(___CONC_HAVE_U32_ATOMICS)
+  if (fd >= 0)
+    {
+      ___CONC_VOLATILE uint32_t *g = fd_close_gen_slot (fd);
+      ___CONC_U32_STORE_RELEASE (g, ___CONC_U32_LOAD_RELAXED (g) + 1u);
+    }
+#endif
+
+  ___fd_op_unlock (fd);
+
+  if (result < 0)
+    errno = saved_errno;
 
 #ifdef ___DEBUG_LOG
   ___printf ("___close_no_EINTR(%d) => %d\n", fd, result);
@@ -313,6 +555,14 @@ int fd;
 int fd2;)
 {
   int result;
+  int saved_errno = 0;
+  int lock_target = (fd != fd2 && fd2 >= 0);
+
+  /* dup2(fd, fd2) implicitly closes fd2 when fd != fd2; serialize with
+   * ___fd_op_lock(fd2) and advance fd2's close-generation so no reactor
+   * holds a stale registration across implicit FD reuse. */
+  if (lock_target)
+    ___fd_op_lock (fd2);
 
   for (;;)
     {
@@ -320,6 +570,23 @@ int fd2;)
       if (result >= 0 || errno != EINTR)
         break;
     }
+
+  if (result < 0)
+    saved_errno = errno;
+
+#if !defined(___SINGLE_THREADED_VMS) && defined(___CONC_HAVE_U32_ATOMICS)
+  if (lock_target && result >= 0)
+    {
+      ___CONC_VOLATILE uint32_t *g = fd_close_gen_slot (fd2);
+      ___CONC_U32_STORE_RELEASE (g, ___CONC_U32_LOAD_RELAXED (g) + 1u);
+    }
+#endif
+
+  if (lock_target)
+    ___fd_op_unlock (fd2);
+
+  if (result < 0)
+    errno = saved_errno;
 
 #ifdef ___DEBUG_LOG
   ___printf ("___dup2_no_EINTR(%d, %d) => %d\n", fd, fd2, result);
@@ -519,6 +786,17 @@ void ___cleanup_all_interrupt_handling ___PVOID
 {
   ___cleanup_user_interrupt_handling ();
   ___cleanup_heartbeat_interrupt_handling ();
+  ___cleanup_child_interrupt_handling ();
+}
+
+
+void ___reset_all_interrupt_handling_after_fork ___PVOID
+{
+#ifdef USE_POSIX
+  ___fd_op_locks_reset_after_fork ();
+#endif
+  ___cleanup_user_interrupt_handling ();
+  ___reset_heartbeat_interrupt_handling_after_fork ();
   ___cleanup_child_interrupt_handling ();
 }
 
@@ -1018,6 +1296,7 @@ int arg_num;)
     return ___FIX(___CTOS_HEAP_OVERFLOW_ERR+arg_num);
 
   /* guard against dangling references */
+  ___FIELD(STRUCTURE, result, 0) = ___FAL;
   ___SOCKET_INFO_FAMILY_FIELD(result) = ___FAL;
   ___SOCKET_INFO_PORT_NUMBER_FIELD(result) = ___FAL;
   ___SOCKET_INFO_ADDRESS_FIELD(result) = ___FAL;
@@ -1285,6 +1564,7 @@ ___SCMOBJ protocol;)
               return ___FIX(___CTOS_HEAP_OVERFLOW_ERR+___RETURN_POS);
             }
 
+          ___FIELD(STRUCTURE, info, 0) = ___FAL;
           ___ADDRESS_INFO_FAMILY_FIELD(info) =
             network_family_encode (res->ai_family);
           ___ADDRESS_INFO_SOCKET_TYPE_FIELD(info) =
@@ -1353,6 +1633,12 @@ ___SCMOBJ host;)
   int i;
   struct hostent *he = 0;
   char *chost = 0;
+  char *snap_name = 0;
+  char **snap_aliases = 0;
+  unsigned char *snap_addrs = 0;
+  int snap_addrtype = 0;
+  int snap_addrlen = 0;
+  int snap_naddrs = 0;
 
   ___SCMOBJ ___temp; /* needed by the ___U8VECTORP and ___U16VECTORP macros */
 
@@ -1372,6 +1658,7 @@ ___SCMOBJ host;)
       if ((result = ___SCMOBJ_to_in_addr (host, &ia, 1)) != ___FIX(___NO_ERR))
         goto done;
 
+      ___MUTEX_LOCK(os_db_locks.host_info_mut);
       he = gethostbyaddr (___CAST(char*,&ia), 4, AF_INET);
     }
 #ifdef USE_IPV6
@@ -1382,6 +1669,7 @@ ___SCMOBJ host;)
       if ((result = ___SCMOBJ_to_in6_addr (host, &ia, 1)) != ___FIX(___NO_ERR))
         goto done;
 
+      ___MUTEX_LOCK(os_db_locks.host_info_mut);
       he = gethostbyaddr (___CAST(char*,&ia), 16, AF_INET6);
     }
 #endif
@@ -1400,6 +1688,8 @@ ___SCMOBJ host;)
                                                     &chost, 1))
           != ___FIX(___NO_ERR))
         goto done;
+
+      ___MUTEX_LOCK(os_db_locks.host_info_mut);
 
 #ifdef USE_inet_pton
 
@@ -1441,8 +1731,50 @@ ___SCMOBJ host;)
       result = err_code_from_WSAGetLastError ();
 #endif
     }
+  else
+    {
+      result = os_db_strdup (___CAST(char*, he->h_name), &snap_name);
+      if (result == ___FIX(___NO_ERR))
+        result = os_db_dup_strlist (he->h_aliases, &snap_aliases);
+      if (result == ___FIX(___NO_ERR))
+        {
+          snap_addrtype = he->h_addrtype;
+          if (snap_addrtype == AF_INET)
+            snap_addrlen = ___CAST(int, sizeof (struct in_addr));
+#ifdef USE_IPV6
+          else if (snap_addrtype == AF_INET6)
+            snap_addrlen = ___CAST(int, sizeof (struct in6_addr));
+#endif
+          else
+            snap_addrlen = 0;
 
-  ___release_string (chost);
+          if (snap_addrlen > 0 && he->h_addr_list != 0)
+            {
+              while (___os_load_unaligned_cptr (he->h_addr_list, snap_naddrs) != 0)
+                snap_naddrs++;
+              if (snap_naddrs > 0)
+                {
+                  snap_addrs = ___CAST(unsigned char*,
+                                       ___ALLOC_MEM(___CAST(___SIZE_T, snap_naddrs) *
+                                                    ___CAST(___SIZE_T, snap_addrlen)));
+                  if (snap_addrs == 0)
+                    result = ___FIX(___CTOS_HEAP_OVERFLOW_ERR+___RETURN_POS);
+                  else
+                    {
+                      for (i = 0; i < snap_naddrs; i++)
+                        memcpy (snap_addrs + ___CAST(___SIZE_T, i) * ___CAST(___SIZE_T, snap_addrlen),
+                                ___os_load_unaligned_cptr (he->h_addr_list, i),
+                                ___CAST(___SIZE_T, snap_addrlen));
+                    }
+                }
+            }
+        }
+    }
+
+  ___MUTEX_UNLOCK(os_db_locks.host_info_mut);
+
+  if (chost != 0)
+    ___release_string (chost);
 
   if (result != ___FIX(___NO_ERR))
     goto done;
@@ -1450,7 +1782,7 @@ ___SCMOBJ host;)
   /* convert h_name to string */
 
   if ((result = ___CHARSTRING_to_SCMOBJ (___ps,
-                                         ___CAST(char*,he->h_name),
+                                         snap_name,
                                          &x,
                                          ___RETURN_POS))
       != ___FIX(___NO_ERR))
@@ -1462,14 +1794,15 @@ ___SCMOBJ host;)
   /* convert h_aliases to strings */
 
   i = 0;
-  while (he->h_aliases[i] != 0)
-    i++;
+  if (snap_aliases != 0)
+    while (snap_aliases[i] != 0)
+      i++;
 
   lst = ___NUL;
   while (i-- > 0)
     {
       if ((result = ___CHARSTRING_to_SCMOBJ (___ps,
-                                             ___CAST(char*,he->h_aliases[i]),
+                                             snap_aliases[i],
                                              &x,
                                              ___RETURN_POS))
           != ___FIX(___NO_ERR))
@@ -1497,29 +1830,29 @@ ___SCMOBJ host;)
 
   /* convert h_addr_list to u8/u16vectors */
 
-  i = 0;
-  while (he->h_addr_list[i] != 0)
-    i++;
-
+  i = snap_naddrs;
   lst = ___NUL;
   while (i-- > 0)
     {
-      switch (he->h_addrtype)
+      unsigned char *addr_ptr =
+        snap_addrs + ___CAST(___SIZE_T, i) * ___CAST(___SIZE_T, snap_addrlen);
+
+      switch (snap_addrtype)
         {
         case AF_INET:
           {
-            x = ___in_addr_to_SCMOBJ
-                  (___CAST(struct in_addr*,he->h_addr_list[i]),
-                   ___RETURN_POS);
+            struct in_addr addr4;
+            memcpy (&addr4, addr_ptr, sizeof (addr4));
+            x = ___in_addr_to_SCMOBJ (&addr4, ___RETURN_POS);
             break;
           }
 
 #ifdef USE_IPV6
         case AF_INET6:
           {
-            x = ___in6_addr_to_SCMOBJ
-                  (___CAST(struct in6_addr*,he->h_addr_list[i]),
-                   ___RETURN_POS);
+            struct in6_addr addr6;
+            memcpy (&addr6, addr_ptr, sizeof (addr6));
+            x = ___in6_addr_to_SCMOBJ (&addr6, ___RETURN_POS);
             break;
           }
 
@@ -1561,6 +1894,12 @@ ___SCMOBJ host;)
     result = ___ps->saved[0];
 
  done:
+  if (snap_addrs != 0)
+    ___FREE_MEM(snap_addrs);
+  os_db_free_strlist (snap_aliases);
+  if (snap_name != 0)
+    ___FREE_MEM(snap_name);
+
   ___ps->saved[0] = ___VOID; /* prevent space leak */
 
   return result;
@@ -1637,6 +1976,10 @@ ___SCMOBJ protocol;)
   struct servent *se;
   char *cservice;
   char *cprotocol;
+  char *snap_name = 0;
+  char **snap_aliases = 0;
+  char *snap_proto = 0;
+  int snap_port = 0;
 
   ___SCMOBJ ___temp; /* needed by the ___U8VECTORP and ___U16VECTORP macros */
 
@@ -1675,6 +2018,8 @@ ___SCMOBJ protocol;)
 
 #endif
 
+  ___MUTEX_LOCK(os_db_locks.service_info_mut);
+
   if (___FIXNUMP(service))
     se = getservbyport (htons (___INT(service)), cprotocol);
   else
@@ -1694,6 +2039,17 @@ ___SCMOBJ protocol;)
 
 #endif
     }
+  else
+    {
+      snap_port = ntohs (se->s_port);
+      result = os_db_strdup (se->s_name, &snap_name);
+      if (result == ___FIX(___NO_ERR))
+        result = os_db_dup_strlist (se->s_aliases, &snap_aliases);
+      if (result == ___FIX(___NO_ERR))
+        result = os_db_strdup (se->s_proto, &snap_proto);
+    }
+
+  ___MUTEX_UNLOCK(os_db_locks.service_info_mut);
 
   if (cprotocol != 0)
     ___release_string (cprotocol);
@@ -1707,7 +2063,7 @@ ___SCMOBJ protocol;)
   /* convert s_name to string */
 
   if ((result = ___CHARSTRING_to_SCMOBJ (___ps,
-                                         se->s_name,
+                                         snap_name,
                                          &x,
                                          ___RETURN_POS))
       != ___FIX(___NO_ERR))
@@ -1719,14 +2075,15 @@ ___SCMOBJ protocol;)
   /* convert s_aliases to strings */
 
   i = 0;
-  while (se->s_aliases[i] != 0)
-    i++;
+  if (snap_aliases != 0)
+    while (snap_aliases[i] != 0)
+      i++;
 
   lst = ___NUL;
   while (i-- > 0)
     {
       if ((result = ___CHARSTRING_to_SCMOBJ (___ps,
-                                             se->s_aliases[i],
+                                             snap_aliases[i],
                                              &x,
                                              ___RETURN_POS))
           != ___FIX(___NO_ERR))
@@ -1755,12 +2112,12 @@ ___SCMOBJ protocol;)
   /* convert s_port to integer */
 
   ___FIELD(STRUCTURE,___ps->saved[0],___SERVICE_INFO_PORT_NUMBER) =
-    ___FIX(ntohs (se->s_port));
+    ___FIX(snap_port);
 
-  /* convert s_name to string */
+  /* convert s_proto to string */
 
   if ((result = ___CHARSTRING_to_SCMOBJ (___ps,
-                                         se->s_proto,
+                                         snap_proto,
                                          &x,
                                          ___RETURN_POS))
       != ___FIX(___NO_ERR))
@@ -1772,6 +2129,12 @@ ___SCMOBJ protocol;)
   result = ___ps->saved[0];
 
  done:
+  if (snap_proto != 0)
+    ___FREE_MEM(snap_proto);
+  os_db_free_strlist (snap_aliases);
+  if (snap_name != 0)
+    ___FREE_MEM(snap_name);
+
   ___ps->saved[0] = ___VOID; /* prevent space leak */
 
   return result;
@@ -1811,6 +2174,9 @@ ___SCMOBJ protocol;)
   int i;
   struct protoent *pe;
   char *cprotocol;
+  char *snap_name = 0;
+  char **snap_aliases = 0;
+  int snap_proto = 0;
 
   ___ps->saved[0] = pi;
 
@@ -1836,6 +2202,8 @@ ___SCMOBJ protocol;)
 
 #endif
 
+  ___MUTEX_LOCK(os_db_locks.protocol_info_mut);
+
   if (___FIXNUMP(protocol))
     pe = getprotobynumber (___INT(protocol));
   else
@@ -1855,6 +2223,15 @@ ___SCMOBJ protocol;)
 
 #endif
     }
+  else
+    {
+      snap_proto = pe->p_proto;
+      result = os_db_strdup (pe->p_name, &snap_name);
+      if (result == ___FIX(___NO_ERR))
+        result = os_db_dup_strlist (pe->p_aliases, &snap_aliases);
+    }
+
+  ___MUTEX_UNLOCK(os_db_locks.protocol_info_mut);
 
   if (!___FIXNUMP(protocol))
     ___release_string (cprotocol);
@@ -1865,7 +2242,7 @@ ___SCMOBJ protocol;)
   /* convert p_name to string */
 
   if ((result = ___CHARSTRING_to_SCMOBJ (___ps,
-                                         pe->p_name,
+                                         snap_name,
                                          &x,
                                          ___RETURN_POS))
       != ___FIX(___NO_ERR))
@@ -1877,14 +2254,15 @@ ___SCMOBJ protocol;)
   /* convert p_aliases to strings */
 
   i = 0;
-  while (pe->p_aliases[i] != 0)
-    i++;
+  if (snap_aliases != 0)
+    while (snap_aliases[i] != 0)
+      i++;
 
   lst = ___NUL;
   while (i-- > 0)
     {
       if ((result = ___CHARSTRING_to_SCMOBJ (___ps,
-                                             pe->p_aliases[i],
+                                             snap_aliases[i],
                                              &x,
                                              ___RETURN_POS))
           != ___FIX(___NO_ERR))
@@ -1913,11 +2291,15 @@ ___SCMOBJ protocol;)
   /* convert p_proto to integer */
 
   ___FIELD(STRUCTURE,___ps->saved[0],___PROTOCOL_INFO_NUMBER) =
-    ___FIX(pe->p_proto);
+    ___FIX(snap_proto);
 
   result = ___ps->saved[0];
 
  done:
+  os_db_free_strlist (snap_aliases);
+  if (snap_name != 0)
+    ___FREE_MEM(snap_name);
+
   ___ps->saved[0] = ___VOID; /* prevent space leak */
 
   return result;
@@ -2530,6 +2912,11 @@ ___SCMOBJ user;)
   ___SCMOBJ result;
   void *cuser = 0;
   struct passwd *p;
+  char *snap_name = 0;
+  char *snap_dir = 0;
+  char *snap_shell = 0;
+  uid_t snap_uid = 0;
+  gid_t snap_gid = 0;
 
   ___ps->saved[0] = ui;
 
@@ -2546,30 +2933,36 @@ ___SCMOBJ user;)
     {
       ___SCMOBJ x;
 
+      ___MUTEX_LOCK(os_db_locks.user_info_mut);
+
       if (___FIXNUMP(user))
-        {
-          if ((p = getpwuid (___INT(user)))
-              == 0)
-            {
-              result = err_code_from_errno ();
-              goto done;
-            }
-        }
+        p = getpwuid (___INT(user));
+      else
+        p = getpwnam (___CAST(___STRING_TYPE(___USER_CE_SELECT),cuser));
+
+      if (p == 0)
+        result = err_code_from_errno ();
       else
         {
-          if ((p = getpwnam (___CAST(___STRING_TYPE(___USER_CE_SELECT),cuser)))
-              == 0)
-            {
-              result = err_code_from_errno ();
-              ___release_string (cuser);
-              goto done;
-            }
-
-          ___release_string (cuser);
+          snap_uid = p->pw_uid;
+          snap_gid = p->pw_gid;
+          result = os_db_strdup (p->pw_name, &snap_name);
+          if (result == ___FIX(___NO_ERR))
+            result = os_db_strdup (p->pw_dir, &snap_dir);
+          if (result == ___FIX(___NO_ERR))
+            result = os_db_strdup (p->pw_shell, &snap_shell);
         }
 
+      ___MUTEX_UNLOCK(os_db_locks.user_info_mut);
+
+      if (!___FIXNUMP(user))
+        ___release_string (cuser);
+
+      if (result != ___FIX(___NO_ERR))
+        goto done;
+
       if ((result = ___NONNULLCHARSTRING_to_SCMOBJ (___ps,
-                                                    p->pw_name,
+                                                    snap_name,
                                                     &x,
                                                     ___RETURN_POS))
           != ___FIX(___NO_ERR))
@@ -2579,13 +2972,13 @@ ___SCMOBJ user;)
         ___release_scmobj (x);
 
       ___FIELD(STRUCTURE,___ps->saved[0],___USER_INFO_UID) =
-        ___FIX(p->pw_uid);
+        ___FIX(snap_uid);
 
       ___FIELD(STRUCTURE,___ps->saved[0],___USER_INFO_GID) =
-        ___FIX(p->pw_gid);
+        ___FIX(snap_gid);
 
       if ((result = ___NONNULLCHARSTRING_to_SCMOBJ (___ps,
-                                                    p->pw_dir,
+                                                    snap_dir,
                                                     &x,
                                                     ___RETURN_POS))
           != ___FIX(___NO_ERR))
@@ -2595,7 +2988,7 @@ ___SCMOBJ user;)
         ___release_scmobj (x);
 
       if ((result = ___NONNULLCHARSTRING_to_SCMOBJ (___ps,
-                                                    p->pw_shell,
+                                                    snap_shell,
                                                     &x,
                                                     ___RETURN_POS))
           != ___FIX(___NO_ERR))
@@ -2608,6 +3001,13 @@ ___SCMOBJ user;)
     }
 
  done:
+  if (snap_shell != 0)
+    ___FREE_MEM(snap_shell);
+  if (snap_dir != 0)
+    ___FREE_MEM(snap_dir);
+  if (snap_name != 0)
+    ___FREE_MEM(snap_name);
+
   ___ps->saved[0] = ___VOID; /* prevent space leak */
 
   return result;
@@ -2626,16 +3026,26 @@ ___SCMOBJ ___os_user_name ___PVOID
 #ifdef USE_getpwnam
 
   struct passwd *p;
+  char *snap_name = 0;
 
 #define ___USER_NAME_CE_SELECT(latin1,utf8,ucs2,ucs4,wchar,native) utf8
 
+  ___MUTEX_LOCK(os_db_locks.user_info_mut);
+
   if ((p = getpwuid (geteuid ())) == 0)
-    result = err_code_from_errno ();
+    e = err_code_from_errno ();
+  else
+    e = os_db_strdup (p->pw_name, &snap_name);
+
+  ___MUTEX_UNLOCK(os_db_locks.user_info_mut);
+
+  if (e != ___FIX(___NO_ERR))
+    result = e;
   else
     {
       if ((e = ___NONNULLSTRING_to_SCMOBJ
                  (___PSTATE,
-                  p->pw_name,
+                  snap_name,
                   &result,
                   ___RETURN_POS,
                   ___CE(___USER_NAME_CE_SELECT)))
@@ -2644,6 +3054,9 @@ ___SCMOBJ ___os_user_name ___PVOID
       else
         ___release_scmobj (result);
     }
+
+  if (snap_name != 0)
+    ___FREE_MEM(snap_name);
 
 #else
 
@@ -2849,6 +3262,9 @@ ___SCMOBJ group;)
   ___SCMOBJ x;
   void *cgroup = 0;
   struct group *g;
+  char *snap_name = 0;
+  char **snap_mem = 0;
+  gid_t snap_gid = 0;
 
   ___ps->saved[0] = gi;
 
@@ -2863,30 +3279,33 @@ ___SCMOBJ group;)
                                             0))
       == ___FIX(___NO_ERR))
     {
+      ___MUTEX_LOCK(os_db_locks.group_info_mut);
+
       if (___FIXNUMP(group))
-        {
-          if ((g = getgrgid (___INT(group)))
-              == 0)
-            {
-              result = err_code_from_errno ();
-              goto done;
-            }
-        }
+        g = getgrgid (___INT(group));
+      else
+        g = getgrnam (___CAST(___STRING_TYPE(___GROUP_CE_SELECT),cgroup));
+
+      if (g == 0)
+        result = err_code_from_errno ();
       else
         {
-          if ((g = getgrnam (___CAST(___STRING_TYPE(___GROUP_CE_SELECT),cgroup)))
-              == 0)
-            {
-              result = err_code_from_errno ();
-              ___release_string (cgroup);
-              goto done;
-            }
-
-          ___release_string (cgroup);
+          snap_gid = g->gr_gid;
+          result = os_db_strdup (g->gr_name, &snap_name);
+          if (result == ___FIX(___NO_ERR))
+            result = os_db_dup_strlist (g->gr_mem, &snap_mem);
         }
 
+      ___MUTEX_UNLOCK(os_db_locks.group_info_mut);
+
+      if (!___FIXNUMP(group))
+        ___release_string (cgroup);
+
+      if (result != ___FIX(___NO_ERR))
+        goto done;
+
       if ((result = ___NONNULLCHARSTRING_to_SCMOBJ (___ps,
-                                                    g->gr_name,
+                                                    snap_name,
                                                     &x,
                                                     ___RETURN_POS))
           != ___FIX(___NO_ERR))
@@ -2894,11 +3313,11 @@ ___SCMOBJ group;)
 
       ___FIELD(STRUCTURE,___ps->saved[0],1) = ___release_scmobj (x);
 
-      ___FIELD(STRUCTURE,___ps->saved[0],2) = ___FIX(g->gr_gid);
+      ___FIELD(STRUCTURE,___ps->saved[0],2) = ___FIX(snap_gid);
 
       if ((result = ___NONNULLCHARSTRINGLIST_to_SCMOBJ
                       (___ps,
-                       g->gr_mem,
+                       snap_mem,
                        &x,
                        ___RETURN_POS))
           != ___FIX(___NO_ERR))
@@ -2910,6 +3329,10 @@ ___SCMOBJ group;)
     }
 
  done:
+  os_db_free_strlist (snap_mem);
+  if (snap_name != 0)
+    ___FREE_MEM(snap_name);
+
   ___ps->saved[0] = ___VOID; /* prevent space leak */
 
   return result;
@@ -3064,7 +3487,7 @@ char *___os_bat_extension_string ___PVOID
 ___HIDDEN void heartbeat_intr ___PVOID
 {
   /**** belongs elsewhere */
-  ___raise_interrupt (___INTR_HEARTBEAT);
+  ___raise_interrupt_from_signal (___INTR_HEARTBEAT);
 }
 
 
@@ -3073,14 +3496,14 @@ ___HIDDEN void user_intr ___PVOID
   /**** belongs elsewhere */
   /* send interrupt only to processor 0 of vm 0 */
   ___virtual_machine_state ___vms = &___GSTATE->vmstate0;
-  ___raise_interrupt_pstate (___PSTATE_FROM_PROCESSOR_ID(0,___vms), ___INTR_USER);
+  ___raise_interrupt_from_signal_pstate (___PSTATE_FROM_PROCESSOR_ID(0,___vms), ___INTR_USER);
 }
 
 
 ___HIDDEN void terminate_intr ___PVOID
 {
   /**** belongs elsewhere */
-  ___raise_interrupt (___INTR_TERMINATE);
+  ___raise_interrupt_from_signal (___INTR_TERMINATE);
 }
 
 
@@ -3212,6 +3635,7 @@ ___SCMOBJ ___setup_os ___PVOID
 
   if ((e = ___setup_base_module ()) == ___FIX(___NO_ERR)) {
     if ((e = ___setup_thread_module ()) == ___FIX(___NO_ERR)) {
+      setup_os_db_locks ();
       if ((e = ___setup_time_module (heartbeat_intr)) == ___FIX(___NO_ERR)) {
         if ((e = ___setup_shell_module ()) == ___FIX(___NO_ERR)) {
           if ((e = ___setup_files_module ()) == ___FIX(___NO_ERR)) {
@@ -3239,6 +3663,7 @@ ___SCMOBJ ___setup_os ___PVOID
         }
         ___cleanup_time_module ();
       }
+      cleanup_os_db_locks ();
       ___cleanup_thread_module ();
     }
     ___cleanup_base_module ();
@@ -3256,6 +3681,7 @@ void ___cleanup_os ___PVOID
   ___cleanup_files_module ();
   ___cleanup_shell_module ();
   ___cleanup_time_module ();
+  cleanup_os_db_locks ();
   ___cleanup_thread_module ();
   ___cleanup_base_module ();
 }

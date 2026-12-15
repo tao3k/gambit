@@ -22,18 +22,84 @@ ___thread_module ___thread_mod =
 {
   0,
   -1,   /* cpu id of main OS thread */
-  1, 0, /* cpu count for: performant and efficient cpus */
+  { 1, 0 }, /* cpu count for: performant and efficient cpus */
   1     /* core count */
 };
 
 
 /*---------------------------------------------------------------------------*/
 
-/* CPU information. */
+/* CPU topology & cache information (race-free atomic lazy init + safe clamps). */
 
-void ___get_cpu_count ___PVOID
+static int thread_mod_int_load_acq
+   ___P((___VOLATILE int *p),
+        (p)
+___VOLATILE int *p;)
 {
-  /* determine cpu counts for performant and efficiency cpus */
+#if defined(__ATOMIC_ACQUIRE)
+  return __atomic_load_n (p, __ATOMIC_ACQUIRE);
+#elif defined(___USE_WIN32_sync)
+  return ___CAST(int, InterlockedCompareExchange (___CAST(volatile LONG*, p), 0, 0));
+#else
+  return *p;
+#endif
+}
+
+static void thread_mod_int_store_rel
+   ___P((___VOLATILE int *p,
+         int v),
+        (p,
+         v)
+___VOLATILE int *p;
+int v;)
+{
+#if defined(__ATOMIC_RELEASE)
+  __atomic_store_n (p, v, __ATOMIC_RELEASE);
+#elif defined(___USE_WIN32_sync)
+  (void)InterlockedExchange (___CAST(volatile LONG*, p), ___CAST(LONG, v));
+#else
+  *p = v;
+#endif
+}
+
+static int thread_mod_int_cas
+   ___P((___VOLATILE int *p,
+         int expected,
+         int desired),
+        (p,
+         expected,
+         desired)
+___VOLATILE int *p;
+int expected;
+int desired;)
+{
+#if defined(__ATOMIC_ACQ_REL)
+  return __atomic_compare_exchange_n (p, &expected, desired, 0,
+                                      __ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE);
+#elif defined(___USE_WIN32_sync)
+  return InterlockedCompareExchange (___CAST(volatile LONG*, p),
+                                     ___CAST(LONG, desired),
+                                     ___CAST(LONG, expected)) == ___CAST(LONG, expected);
+#else
+  if (*p == expected)
+    {
+      *p = desired;
+      return 1;
+    }
+  return 0;
+#endif
+}
+
+static void query_cpu_counts
+   ___P((int *perf_cpus,
+         int *eff_cpus),
+        (perf_cpus,
+         eff_cpus)
+int *perf_cpus;
+int *eff_cpus;)
+{
+  int p0 = 1;
+  int p1 = 0;
 
 #ifdef USE_sysctl
 
@@ -42,10 +108,11 @@ void ___get_cpu_count ___PVOID
   ___S32 n;
   size_t s = sizeof (n);
 
-  if (sysctlbyname ("hw.perflevel0.logicalcpu", &n, &s, NULL, 0) == 0) {
-    ___thread_mod.cpu_count[0] = n;
-    if (sysctlbyname ("hw.perflevel1.logicalcpu", &n, &s, NULL, 0) == 0) {
-      ___thread_mod.cpu_count[1] = n;
+  if (sysctlbyname ("hw.perflevel0.logicalcpu", &n, &s, NULL, 0) == 0 && n > 0) {
+    p0 = n;
+    s = sizeof (n);
+    if (sysctlbyname ("hw.perflevel1.logicalcpu", &n, &s, NULL, 0) == 0 && n >= 0) {
+      p1 = n;
     }
   } else {
 
@@ -70,8 +137,8 @@ void ___get_cpu_count ___PVOID
   mib[0] = CTL_HW;
   mib[1] = OP_NB_CPU;
 
-  if (sysctl (mib, 2, &n, &sizeof_n, NULL, 0) == 0) {
-    ___thread_mod.cpu_count[0] = n;
+  if (sysctl (mib, 2, &n, &sizeof_n, NULL, 0) == 0 && n > 0) {
+    p0 = ___CAST(int, n);
   }
 
 #endif
@@ -96,7 +163,11 @@ void ___get_cpu_count ___PVOID
 
 #ifdef OP_SC_NPROCESSORS
 
-  ___thread_mod.cpu_count[0] = sysconf (OP_SC_NPROCESSORS);
+  {
+    long n = sysconf (OP_SC_NPROCESSORS);
+    if (n > 0)
+      p0 = ___CAST(int, n);
+  }
 
 #endif
 
@@ -109,20 +180,28 @@ void ___get_cpu_count ___PVOID
 
     GetSystemInfo (&si);
 
-    ___thread_mod.cpu_count[0] = si.dwNumberOfProcessors;
+    if (si.dwNumberOfProcessors > 0)
+      p0 = ___CAST(int, si.dwNumberOfProcessors);
   }
 
 #endif
+
+  /* Clamp invariants: p0 >= 1, p1 >= 0 => total >= 1 (prevents % 0). */
+  if (p0 < 1)
+    p0 = 1;
+  if (p1 < 0)
+    p1 = 0;
+
+  *perf_cpus = p0;
+  *eff_cpus = p1;
 }
 
-void ___get_core_count ___PVOID
+static int query_core_count
+   ___P((int total_cpus),
+        (total_cpus)
+int total_cpus;)
 {
-  /* determine core count */
-
-  /* default to the cpu count if there's no way to get the core count */
-
-  ___thread_mod.core_count = ___thread_mod.cpu_count[0] +
-                             ___thread_mod.cpu_count[1];
+  int cores = (total_cpus > 0) ? total_cpus : 1;
 
 #ifdef USE_sysctlbyname
 
@@ -130,19 +209,22 @@ void ___get_core_count ___PVOID
     ___S32 n;
     size_t s = sizeof (n);
 
-    if (sysctlbyname ("machdep.cpu.core_count", &n, &s, NULL, 0) == 0)
-      ___thread_mod.core_count = n;
+    if (sysctlbyname ("machdep.cpu.core_count", &n, &s, NULL, 0) == 0 && n > 0)
+      cores = n;
   }
 
 #endif
+
+  return cores;
 }
 
-
-int ___get_processor0_cpu_id ___PVOID
+static int query_processor0_cpu_id
+   ___P((int total_cpus),
+        (total_cpus)
+int total_cpus;)
 {
-  /* determine cpu id of processor 0 */
-
   int cpu_id = -1;
+  int denom = (total_cpus > 0) ? total_cpus : 1;
 
 #ifdef USE_sched_getcpu
 
@@ -161,7 +243,7 @@ int ___get_processor0_cpu_id ___PVOID
                           : "0" (1), "2" (0));
 
     if ((d & (1 << 9)) != 0) { /* have APIC on chip? */
-      cpu_id = b >> 24;
+      cpu_id = ___CAST(int, b >> 24);
     }
   }
 
@@ -172,34 +254,68 @@ int ___get_processor0_cpu_id ___PVOID
 
   if (cpu_id < 0) {
     /*
-     * When the cpu id can't be determined, the process id is used to
-     * generate a somewhat random fake cpu id that has the virtue of
-     * being different from recently created other Gambit processes
-     * (to avoid having the thread affinity map the main OS thread of
-     * these processes to the same cpu).
+     * When the cpu id can't be determined, use pid modulo total_cpus so
+     * distinct Gambit processes avoid mapping processor 0 to the same core.
      */
     cpu_id = ___INT(___os_getpid ());
+    if (cpu_id < 0)
+      cpu_id = 0;
   }
 
-  /* make sure the cpu id is within bounds */
-
-  cpu_id = cpu_id % (___thread_mod.cpu_count[0] + ___thread_mod.cpu_count[1]);
-
-  return cpu_id;
+  return cpu_id % denom;
 }
 
+void ___get_cpu_count ___PVOID
+{
+  int p0 = 1;
+  int p1 = 0;
+  query_cpu_counts (&p0, &p1);
+  ___thread_mod.cpu_count[0] = p0;
+  ___thread_mod.cpu_count[1] = p1;
+}
+
+void ___get_core_count ___PVOID
+{
+  int total = ___thread_mod.cpu_count[0] + ___thread_mod.cpu_count[1];
+  ___thread_mod.core_count = query_core_count (total);
+}
+
+int ___get_processor0_cpu_id ___PVOID
+{
+  int total = ___thread_mod.cpu_count[0] + ___thread_mod.cpu_count[1];
+  return query_processor0_cpu_id (total);
+}
+
+/*
+ * Race-free one-time publication of CPU topology:
+ *   cpu_info_state: 0 = uninitialized, 1 = initializing, 2 = published.
+ */
+static ___VOLATILE int cpu_info_state = 0;
 
 void ___get_cpu_info ___PVOID
 {
-  if (___thread_mod.processor0_cpu_id >= 0) return;
+  int st = thread_mod_int_load_acq (&cpu_info_state);
+  if (st == 2)
+    return;
 
-  ___get_cpu_count ();
+  if (thread_mod_int_cas (&cpu_info_state, 0, 1))
+    {
+      int p0 = 1;
+      int p1 = 0;
+      int total;
+      query_cpu_counts (&p0, &p1);
+      total = p0 + p1;
+      ___thread_mod.cpu_count[0] = p0;
+      ___thread_mod.cpu_count[1] = p1;
+      ___thread_mod.core_count = query_core_count (total);
+      ___thread_mod.processor0_cpu_id = query_processor0_cpu_id (total);
+      thread_mod_int_store_rel (&cpu_info_state, 2);
+      return;
+    }
 
-  ___get_core_count ();
-
-  ___thread_mod.processor0_cpu_id = ___get_processor0_cpu_id ();
+  while (thread_mod_int_load_acq (&cpu_info_state) != 2)
+    ___CPU_RELAX();
 }
-
 
 int ___cpu_count
    ___P((int level),
@@ -218,7 +334,6 @@ int level;)
 
   return cpu_count;
 }
-
 
 int ___cpu_cache_size
    ___P((___BOOL instruction_cache,
@@ -298,12 +413,12 @@ int level;)
       if (sysctl (mib, 2, &size, &sizeof_size, NULL, 0) == 0) {
 
         if (level != 0) {
-          cache_size = size;
+          cache_size = ___CAST(int, size);
           break;
         }
 
-        if (size > cache_size) {
-          cache_size = size;
+        if (___CAST(int, size) > cache_size) {
+          cache_size = ___CAST(int, size);
         }
       }
     }
@@ -377,15 +492,17 @@ int level;)
     if ((level == 0 || level == sysconf_info[i].level) &&
         (sysconf_info[i].kind & (1<<instruction_cache))) {
 
-      int size = sysconf (sysconf_info[i].name);
+      long size = sysconf (sysconf_info[i].name);
 
-      if (level != 0) {
-        cache_size = size;
-        break;
-      }
+      if (size > 0) {
+        if (level != 0) {
+          cache_size = ___CAST(int, size);
+          break;
+        }
 
-      if (size > cache_size) {
-        cache_size = size;
+        if (___CAST(int, size) > cache_size) {
+          cache_size = ___CAST(int, size);
+        }
       }
     }
 
@@ -409,20 +526,17 @@ int level;)
   return cache_size;
 }
 
-
 int ___core_count ___PVOID
 {
   ___get_cpu_info ();
 
   return ___thread_mod.core_count;
 }
-
-
 /*---------------------------------------------------------------------------*/
 
+/* OS thread creation, join, and exit lifecycle. */
 
 #ifdef ___USE_POSIX_THREAD_SYSTEM
-
 
 ___HIDDEN void *start_pthread_thread
    ___P((void *param),
@@ -436,12 +550,9 @@ void *param;)
   return 0;
 }
 
-
 #endif
 
-
 #ifdef ___USE_WIN32_THREAD_SYSTEM
-
 
 ___HIDDEN DWORD WINAPI start_win32_thread
    ___P((LPVOID param),
@@ -455,18 +566,16 @@ LPVOID param;)
   return 0;
 }
 
-
 #endif
-
 
 ___HIDDEN ___SCMOBJ thread_init_common
    ___P((___thread *thread),
         (thread)
 ___thread *thread;)
 {
+  (void)thread;
   return ___FIX(___NO_ERR);
 }
-
 
 ___SCMOBJ ___thread_init_from_self
    ___P((___thread *thread),
@@ -488,7 +597,6 @@ ___thread *thread;)
 
   return thread_init_common (thread);
 }
-
 
 ___SCMOBJ ___thread_create
    ___P((___thread *thread),
@@ -536,12 +644,12 @@ ___thread *thread;)
 #ifndef ___USE_POSIX_THREAD_SYSTEM
 #ifndef ___USE_WIN32_THREAD_SYSTEM
 
+  (void)thread;
   return ___FIX(___UNIMPL_ERR);
 
 #endif
 #endif
 }
-
 
 ___SCMOBJ ___thread_join
    ___P((___thread *thread),
@@ -562,6 +670,9 @@ ___thread *thread;)
   if (WaitForSingleObject (thread->thread_handle, INFINITE) == WAIT_FAILED)
     return err_code_from_GetLastError ();
 
+  CloseHandle (thread->thread_handle);
+  thread->thread_handle = NULL;
+
   return ___FIX(___NO_ERR);
 
 #endif
@@ -569,12 +680,12 @@ ___thread *thread;)
 #ifndef ___USE_POSIX_THREAD_SYSTEM
 #ifndef ___USE_WIN32_THREAD_SYSTEM
 
+  (void)thread;
   return ___FIX(___UNIMPL_ERR);
 
 #endif
 #endif
 }
-
 
 void ___thread_exit ___PVOID
 {
@@ -590,44 +701,69 @@ void ___thread_exit ___PVOID
 
 #endif
 }
+/*---------------------------------------------------------------------------*/
 
+/* Portable UB-free thread affinity, pstate binding, TLS, and signal mask. */
 
 void ___thread_affinity_set
    ___P((___processor_state ___ps),
         (___ps)
 ___processor_state ___ps;)
 {
-  int id = ___PROCESSOR_ID(___ps, ___VMSTATE_FROM_PSTATE(___ps));
-  int cpu_count = ___cpu_count (-1);
-  int cpu_id = (id + ___thread_mod.processor0_cpu_id) % cpu_count;
+  int id;
+  int cpu_count;
+  int cpu_id;
+
+  if (___ps == NULL)
+    return;
+
+  id = ___CAST(int, ___PROCESSOR_ID(___ps, ___VMSTATE_FROM_PSTATE(___ps)));
+  if (id < 0)
+    id = 0;
+
+  cpu_count = ___cpu_count (-1);
+  if (cpu_count < 1)
+    cpu_count = 1;
+
+  cpu_id = (id + ___thread_mod.processor0_cpu_id) % cpu_count;
+  if (cpu_id < 0)
+    cpu_id = 0;
 
 #ifdef ___USE_POSIX_THREAD_SYSTEM
 
 #ifdef USE_thread_policy_set
 
   {
+    /*
+     * Mach THREAD_AFFINITY_POLICY expects a nonzero integer affinity tag
+     * (0 = THREAD_AFFINITY_TAG_NULL = no affinity), not a bitmask. Using
+     * (cpu_id + 1) avoids signed shift UB when cpu_id >= 31 and maps each
+     * processor cleanly to a distinct affinity namespace tag.
+     */
     mach_port_t mach_thread = pthread_mach_thread_np (pthread_self ());
     int affinity[1];
 
-    affinity[0] = 1 << cpu_id;
+    affinity[0] = cpu_id + 1;
 
-    thread_policy_set (mach_thread, THREAD_AFFINITY_POLICY, (thread_policy_t)&affinity, 1);
+    thread_policy_set (mach_thread, THREAD_AFFINITY_POLICY,
+                       (thread_policy_t)&affinity, 1);
   }
 
 #else
 
 #ifdef HAVE_PTHREAD_SETAFFINITY_NP
 
-  {
-    cpu_set_t cpuset;
+  if (cpu_id < CPU_SETSIZE)
+    {
+      cpu_set_t cpuset;
 
-    CPU_ZERO(&cpuset);
-    CPU_SET(cpu_id, &cpuset);
+      CPU_ZERO(&cpuset);
+      CPU_SET(cpu_id, &cpuset);
 
-    pthread_setaffinity_np (pthread_self (),
-                            sizeof (cpu_set_t),
-                            &cpuset); /* ignore error */
-  }
+      pthread_setaffinity_np (pthread_self (),
+                              sizeof (cpu_set_t),
+                              &cpuset); /* ignore error */
+    }
 
 #endif
 
@@ -637,17 +773,22 @@ ___processor_state ___ps;)
 
 #ifdef ___USE_WIN32_THREAD_SYSTEM
 
-  SetThreadAffinityMask (GetCurrentThread (), ___CAST(DWORD,1)<<id);
+  {
+    int bit_idx = cpu_id % ___CAST(int, sizeof (DWORD_PTR) * 8);
+    DWORD_PTR mask = ___CAST(DWORD_PTR, 1) << bit_idx;
+    SetThreadAffinityMask (GetCurrentThread (), mask);
+  }
 
 #endif
 }
-
 
 void ___thread_affinity_reset
    ___P((___processor_state ___ps),
         (___ps)
 ___processor_state ___ps;)
 {
+  (void)___ps;
+
 #ifdef ___USE_POSIX_THREAD_SYSTEM
 
 #ifdef USE_thread_policy_set
@@ -656,9 +797,10 @@ ___processor_state ___ps;)
     mach_port_t mach_thread = pthread_mach_thread_np (pthread_self ());
     int affinity[1];
 
-    affinity[0] = -1;
+    affinity[0] = 0; /* THREAD_AFFINITY_TAG_NULL */
 
-    thread_policy_set (mach_thread, THREAD_AFFINITY_POLICY, (thread_policy_t)&affinity, 1);
+    thread_policy_set (mach_thread, THREAD_AFFINITY_POLICY,
+                       (thread_policy_t)&affinity, 1);
   }
 
 #else
@@ -675,9 +817,14 @@ ___processor_state ___ps;)
       CPU_SET(cpu_id, &cpuset);
     }
 
+#ifdef __linux__
+    /* Async-signal-safe direct syscall for post-fork child paths. */
+    sched_setaffinity (0, sizeof (cpu_set_t), &cpuset); /* ignore error */
+#else
     pthread_setaffinity_np (pthread_self (),
                             sizeof (cpu_set_t),
                             &cpuset); /* ignore error */
+#endif
   }
 
 #endif
@@ -688,11 +835,10 @@ ___processor_state ___ps;)
 
 #ifdef ___USE_WIN32_THREAD_SYSTEM
 
-  SetThreadAffinityMask (GetCurrentThread (), ___CAST(DWORD,-1));
+  SetThreadAffinityMask (GetCurrentThread (), ~___CAST(DWORD_PTR, 0));
 
 #endif
 }
-
 
 void ___thread_set_pstate
    ___P((___processor_state ___ps),
@@ -700,17 +846,17 @@ void ___thread_set_pstate
 ___processor_state ___ps;)
 {
 #ifdef ___SUPPORT_PSTATE_BIND
-  ___ps->pstate_binding = ___ps;
+  if (___ps != NULL)
+    ___ps->pstate_binding = ___ps;
 #endif
 
   ___SET_REAL_PSTATE(___ps);
 
-  ___thread_affinity_set (___ps);
+  if (___ps != NULL)
+    ___thread_affinity_set (___ps);
 }
 
-
 #ifdef ___USE_emulated_sync
-
 
 ___WORD ___emulated_compare_and_swap_word
    ___P((___VOLATILE ___WORD *ptr,
@@ -739,7 +885,6 @@ ___WORD newval;)
   return temp;
 }
 
-
 ___WORD ___emulated_fetch_and_add_word
    ___P((___VOLATILE ___WORD *ptr,
          ___WORD val),
@@ -756,13 +901,12 @@ ___WORD val;)
 
   temp = *ptr;
 
-  *ptr += val;
+  *ptr = ___CAST(___WORD,___CAST(___UWORD,temp) + ___CAST(___UWORD,val));
 
   ___MUTEX_UNLOCK(*mut_ptr);
 
   return temp;
 }
-
 
 ___WORD ___emulated_fetch_and_clear_word
    ___P((___VOLATILE ___WORD *ptr),
@@ -784,18 +928,17 @@ ___VOLATILE ___WORD *ptr;)
   return temp;
 }
 
-
 void ___emulated_shared_memory_barrier ___PVOID
 {
-  /*
-   * It is impossible to emulate a memory barrier portably, so just
-   * hope for the best...
-   */
+#if defined(__ATOMIC_SEQ_CST)
+  __atomic_thread_fence (__ATOMIC_SEQ_CST);
+#elif defined(___USE_POSIX_THREAD_SYSTEM)
+  ___MUTEX_LOCK(___thread_mod.hash_mutex[0]);
+  ___MUTEX_UNLOCK(___thread_mod.hash_mutex[0]);
+#endif
 }
 
-
 #endif
-
 
 #ifdef ___THREAD_LOCAL_STORAGE_CLASS
 
@@ -803,9 +946,7 @@ ___THREAD_LOCAL_STORAGE_CLASS void *___tls_ptr;
 
 #endif
 
-
 #ifdef ___DEFINE_THREAD_LOCAL_STORAGE_GETTER_SETTER
-
 
 void *___get_tls_ptr ___PVOID
 {
@@ -833,7 +974,6 @@ void *___get_tls_ptr ___PVOID
 #endif
 #endif
 }
-
 
 void ___set_tls_ptr
    ___P((void *ptr),
@@ -865,9 +1005,7 @@ void *ptr;)
 #endif
 }
 
-
 #endif
-
 
 #ifdef USE_SIGNALS
 
@@ -915,13 +1053,11 @@ ___sigset_type *oldset;)
 }
 
 #endif
-
-
 /*---------------------------------------------------------------------------*/
 
+/* Thread module setup and cleanup. */
 
 #ifdef ___USE_emulated_sync
-
 
 ___HIDDEN void hash_mutex_destroy
    ___P((___MUTEX *hash_mutex,
@@ -934,7 +1070,6 @@ int size;)
   while (size-- > 0)
     ___MUTEX_DESTROY(hash_mutex[size]); /* ignore error */
 }
-
 
 ___HIDDEN ___SCMOBJ hash_mutex_init
    ___P((___MUTEX *hash_mutex,
@@ -960,9 +1095,7 @@ int size;)
   return ___FIX(___NO_ERR);
 }
 
-
 #endif
-
 
 ___SCMOBJ ___setup_thread_module ___PVOID
 {
@@ -989,8 +1122,10 @@ ___SCMOBJ ___setup_thread_module ___PVOID
       if (pthread_key_create (&___thread_mod.tls_ptr_key, NULL) != 0)
         {
           err = err_code_from_errno ();
+#ifdef ___USE_emulated_sync
           hash_mutex_destroy (___thread_mod.hash_mutex,
                               HASH_MUTEX_SIZE);
+#endif
         }
 
 #endif
@@ -1000,8 +1135,10 @@ ___SCMOBJ ___setup_thread_module ___PVOID
       if ((___thread_mod.tls_ptr_index = TlsAlloc ()) == TLS_OUT_OF_INDEXES)
         {
           err = err_code_from_GetLastError ();
+#ifdef ___USE_emulated_sync
           hash_mutex_destroy (___thread_mod.hash_mutex,
                               HASH_MUTEX_SIZE);
+#endif
         }
 
 #endif
@@ -1013,7 +1150,6 @@ ___SCMOBJ ___setup_thread_module ___PVOID
 
   return err;
 }
-
 
 void ___cleanup_thread_module ___PVOID
 {
