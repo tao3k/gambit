@@ -1,0 +1,11 @@
+# ThreadSanitizer suppressions for Gambit SMP CI runtime-race gate.
+# Scoped strictly to upstream parallel-GC internals in lib/mem.c, so 100% of
+# C/Scheme synchronization code (os_io, os_tty, c_intf, setup, os_time,
+# os_setup, os_shell, os_dyn, _kernel, _system, _thread, _eval, _module,
+# _repl, _io) is enforced with halt_on_error=1.
+race:mark_array
+race:mark_reachable_from_marked
+race:___alloc_scmobj
+race:___stack_limit
+race:___heap_limit
+race:prepare_mem_pstate

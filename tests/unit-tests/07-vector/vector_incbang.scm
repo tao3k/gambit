@@ -25,6 +25,15 @@
 (test-error-tail type-exception? (vector-inc! vect1 #f))
 (test-error-tail type-exception? (vector-inc! vect1 0 #f))
 
+;; Checked vector-inc! on non-fixnum element must raise type-exception and leave slot intact
+(let ((v (vector 'not-a-fixnum "str" #f)))
+  (test-error-tail type-exception? (vector-inc! v 0 1))
+  (test-equal 'not-a-fixnum (vector-ref v 0))
+  (test-error-tail type-exception? (vector-inc! v 1 1))
+  (test-equal "str" (vector-ref v 1))
+  (test-error-tail type-exception? (vector-inc! v 2))
+  (test-equal #f (vector-ref v 2)))
+
 (test-error-tail wrong-number-of-arguments-exception? (vector-inc!))
 (test-error-tail wrong-number-of-arguments-exception? (vector-inc! vect1))
 (test-error-tail wrong-number-of-arguments-exception? (vector-inc! vect1 0 0 0))
