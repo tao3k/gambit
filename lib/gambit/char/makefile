@@ -3,8 +3,14 @@
 herefromlib = gambit/char
 libfromhere = ../..
 SUBDIRS =
-HEADERS_SCM = char\#.scm
-MODULES_SCM = char.scm char.sld
+HEADERS_SCM = char\#.scm char-set\#.scm
+MODULES_SCM = char.scm char.sld \
+  parts/char-predicates-and-case.scm \
+  parts/char-set-core-and-salt.scm \
+  parts/char-set-constructors.scm \
+  parts/char-set-range-combiners.scm \
+  parts/char-set-membership-and-complement.scm \
+  parts/char-set-algebra-and-presets.scm
 MAIN_MODULES = char
 UNICODE_DATA_FILES = CaseFolding.txt PropList.txt SpecialCasing.txt UnicodeData.txt
 DATA_FILES = $(UNICODE_DATA_FILES)

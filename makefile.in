@@ -110,9 +110,7 @@ core:
 
 core-pre: gsc-boot@exe@
 	$(MAKE) stamp
-	@if echo "MAKEFLAGS: $(MAKEFLAGS)" | fgrep -e "--jobserver-" > /dev/null; then \
-	  $(MAKE) phases; \
-	fi
+	$(MAKE) phases
 
 core-post:
 	@echo "*** to compile the builtin modules you should: make modules"
@@ -120,7 +118,7 @@ core-post:
 phases:
 	@for phase in phase1 phase2 phase3 phase4; do \
 	  echo "*** making $$phase"; \
-	  $(MAKE) $$phase; \
+	  $(MAKE) $$phase || exit 1; \
 	done
 
 phase1: include-phase1 bin-phase1 lib-phase1 gsi-phase1 gsc-phase1
@@ -141,7 +139,7 @@ from-scratch: fake_target
 	$(MAKE) bootclean
 	$(MAKE) bootstrap # make gsc compiler corresponding to repo HEAD
 	$(MAKE) bootclean
-	$(MAKE) core       # make everything with repo HEAD gsc compiler
+	$(MAKE) core $(if $(GAMBIT_BUILD_WITNESS),GAMBIT_WITNESS_PASS=2) # build with repo HEAD gsc
 
 boot-most-recent-release: fake_target
 	@if test -x "boot/gsc-boot@exe@" && \
@@ -165,7 +163,7 @@ boot-most-recent-release-gsc-boot: fake_target
 boot-wip-compiler: fake_target
 	@if test -x "boot/gsc/gsc@exe@" && \
 	    test "`boot/gsc/gsc@exe@ -v | sed -e 's/ .*//'`" = "$(PACKAGE_VERSION)" && \
-	    test "`find gsc/makefile.in gsc/*.scm -exec diff -q \{\} boot/\{\} \; 2>&1`" = ""; then \
+	    test "`find gsc -path gsc/tests -prune -o \( -name 'makefile.in' -o -name '*.scm' \) -exec diff -q \{\} boot/\{\} \; 2>&1`" = ""; then \
 	  echo "*** boot/gsc/gsc@exe@ doesn't need to be rebuilt"; \
 	else \
 	  $(MAKE) boot-wip-compiler-gsc-gsc && $(MAKE) bootclean; \
@@ -176,6 +174,7 @@ boot-wip-compiler-gsc-gsc: boot-most-recent-release
 	cd boot && \
 	rm -f gsc/makefile && \
 	cp ../gsc/makefile.in ../gsc/*.scm gsc && \
+	for d in ../gsc/_*; do if test -d "$$d"; then b=`basename "$$d"`; rm -rf "gsc/$$b" && cp -R "$$d" gsc; fi; done && \
 	./configure $(BOOTSTRAP_CONFIGURE_FLAGS) CC='$(C_COMPILER)' && \
 	for i in lib gsi gsc ; do (cd $$i ; $(MAKE) all) ; done
 

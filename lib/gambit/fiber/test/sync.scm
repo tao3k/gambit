@@ -1,0 +1,385 @@
+;;;============================================================================
+
+;;; File: "sync.scm"
+
+;;; Copyright (c) 2026 by Gambit Contributors, All Rights Reserved.
+
+;;;============================================================================
+
+;;; Async Tasks, Promises, Timeout Scopes, & Parallel Combinator Tests
+
+;; Structured fiber-async / fiber-await + fiber-task-channel + fiber-select
+;; composition, multi-await broadcast, exception propagation, and lock-free
+;; counting fiber-semaphore bounded concurrency stress across P cores.
+(test-equal #t (with-exception-catcher (lambda (e) #t) (lambda () (fiber-async 'bad) #f)))
+(test-equal #t (with-exception-catcher (lambda (e) #t) (lambda () (fiber-await 'bad) #f)))
+(test-equal #t (with-exception-catcher (lambda (e) #t) (lambda () (fiber-task-done? 'bad) #f)))
+(test-equal #t (with-exception-catcher (lambda (e) #t) (lambda () (fiber-task-channel 'bad) #f)))
+(test-equal #t (with-exception-catcher (lambda (e) #t) (lambda () (make-fiber-semaphore -1) #f)))
+(test-equal #t (with-exception-catcher (lambda (e) #t) (lambda () (fiber-semaphore-acquire! 'bad) #f)))
+(test-equal #t (with-exception-catcher (lambda (e) #t) (lambda () (fiber-semaphore-release! (make-fiber-semaphore 1) -1) #f)))
+
+(let* ((p (##current-vm-processor-count))
+       (w (max 2 (min 12 p)))
+       (multi-sum (make-atomic-fxbox 0))
+       (race-winner #f)
+       (err-caught #f)
+       (nursery-err #f)
+       (max-active (make-atomic-fxbox 0))
+       (cur-active (make-atomic-fxbox 0))
+       (sem-done (make-atomic-fxbox 0)))
+  (run-fibers
+   (lambda ()
+     ;; 1. Multi-awaiter broadcast on a single fiber-async task + idempotent fast await
+     (with-nursery
+      (lambda (n)
+        (let ((t (fiber-async (lambda () (fiber-sleep! 0.01) 777) n)))
+          (test-equal #t (fiber-task? t))
+          (let lp ((i 0))
+            (if (fx< i 6)
+                (begin
+                  (fiber-spawn
+                   (lambda ()
+                     (atomic-fxbox+/fetch! multi-sum (fiber-await t)))
+                   n)
+                  (lp (fx+ i 1)))))
+          (test-equal 777 (fiber-await t))
+          (test-equal #t (fiber-task-done? t)))))
+     ;; 2. Racing two fiber-async tasks via fiber-task-channel + fiber-select
+     (with-nursery
+      (lambda (n)
+        (let ((t-slow (fiber-async (lambda () (fiber-sleep! 0.05) 'slow) n))
+              (t-fast (fiber-async (lambda () (fiber-sleep! 0.005) 'fast) n)))
+          (set! race-winner
+            (fiber-select
+              (recv: (fiber-task-channel t-slow) (_) (fiber-await t-slow))
+              (recv: (fiber-task-channel t-fast) (_) (fiber-await t-fast))
+              (timeout: 2.0 'timed-out))))))
+     ;; 3. Detached fiber-async isolates exception and re-raises on fiber-await
+     (let ((t-err (fiber-async (lambda () (fiber-yield) (raise 'async-boom)))))
+       (set! err-caught
+         (with-exception-catcher (lambda (e) e) (lambda () (fiber-await t-err)))))
+     ;; 4. Nursery-attached fiber-async propagates exception to both await & nursery
+     (set! nursery-err
+       (with-exception-catcher
+        (lambda (e) e)
+        (lambda ()
+          (with-nursery
+           (lambda (n)
+             (let ((t (fiber-async (lambda () (fiber-yield) (raise 'nursery-async-boom)) n)))
+               (with-exception-catcher (lambda (_) #f) (lambda () (fiber-await t)))))))))
+     ;; 5. Counting fiber-semaphore: 4 permits, 40 fibers x 20 critical sections = 800 ops
+     (let ((sem (make-fiber-semaphore 4)))
+       (test-equal #t (fiber-semaphore? sem))
+       (test-equal #t (fiber-semaphore-try-acquire! sem))
+       (fiber-semaphore-release! sem)
+       (with-nursery
+        (lambda (n)
+          (let lp ((i 0))
+            (if (fx< i 40)
+                (begin
+                  (fiber-spawn
+                   (lambda ()
+                     (let inner ((k 0))
+                       (if (fx< k 20)
+                           (begin
+                             (with-fiber-semaphore
+                              sem
+                              (lambda ()
+                                (let ((now (fx+ (atomic-fxbox+/fetch! cur-active 1) 1)))
+                                  (let mx ()
+                                    (let ((m (atomic-fxbox-ref max-active)))
+                                      (if (fx> now m)
+                                          (if (not (fx= (atomic-fxbox-compare-and-swap! max-active m now) m))
+                                              (mx)))))
+                                  (if (fx= (fxand k 3) 0) (fiber-yield))
+                                  (atomic-fxbox+/fetch! cur-active -1)
+                                  (atomic-fxbox+/fetch! sem-done 1))))
+                             (inner (fx+ k 1))))))
+                   n)
+                  (lp (fx+ i 1)))))))))
+   workers: w)
+  (test-equal (fx* 6 777) (atomic-fxbox-ref multi-sum))
+  (test-equal 'fast race-winner)
+  (test-equal 'async-boom err-caught)
+  (test-equal 'nursery-async-boom nursery-err)
+  (test-equal 800 (atomic-fxbox-ref sem-done))
+  (test-equal 0 (atomic-fxbox-ref cur-active))
+  (test-equal #t (fx<= (atomic-fxbox-ref max-active) 4)))
+
+;; Structured timeout scope (with-nursery-timeout): validation, early completion
+;; without cancelling (10s timeout exits in < 0.5s), multi-value return,
+;; expiry cancelling spawned children waiting on nursery-cancel-channel even
+;; after body returns, zero-second immediate cancel, and exception unwind.
+(test-equal #t (with-exception-catcher (lambda (e) #t) (lambda () (with-nursery-timeout -1 (lambda (n) n)) #f)))
+(test-equal #t (with-exception-catcher (lambda (e) #t) (lambda () (with-nursery-timeout 'bad (lambda (n) n)) #f)))
+(test-equal #t (with-exception-catcher (lambda (e) #t) (lambda () (with-nursery-timeout 1 'bad) #f)))
+
+(let* ((p (##current-vm-processor-count))
+       (w (max 2 (min 12 p)))
+       (n-waiters (max 4 (min 8 p)))
+       (early-res #f)
+       (early-cancelled? 'unset)
+       (timeout-woken (make-atomic-fxbox 0))
+       (zero-cancelled? #f)
+       (unwind-err #f)
+       (t0 (real-time)))
+  (run-fibers
+   (lambda ()
+     ;; 1. Early completion with multi-value return + 10s timer disarmed immediately
+     (set! early-res
+       (call-with-values
+        (lambda ()
+          (with-nursery-timeout
+           10.0
+           (lambda (n)
+             (fiber-spawn (lambda () (fiber-yield)) n)
+             (set! early-cancelled? (nursery-cancelled? n))
+             (values 'ok 42))))
+        list))
+     ;; 2. Expiry cancels nursery & wakes children parked on nursery-cancel-channel
+     ;;    even when proc spawns children and returns immediately!
+     (with-nursery-timeout
+      0.02
+      (lambda (n)
+        (let ((work (make-fiber-channel 1))
+              (done (nursery-cancel-channel n)))
+          (let lp ((i 0))
+            (if (fx< i n-waiters)
+                (begin
+                  (fiber-spawn
+                   (lambda ()
+                     (fiber-select
+                       (recv: work (v) v)
+                       (recv: done (_eof)
+                         (atomic-fxbox+/fetch! timeout-woken 1))))
+                   n)
+                  (lp (fx+ i 1))))))))
+     ;; 3. Zero-second timeout immediately marks nursery cancelled
+     (with-nursery-timeout
+      0
+      (lambda (n)
+        (set! zero-cancelled? (nursery-cancelled? n))))
+     ;; 4. Exception unwind propagates error and disarms 10s timer immediately
+     (set! unwind-err
+       (with-exception-catcher
+        (lambda (e) e)
+        (lambda ()
+          (with-nursery-timeout
+           10.0
+           (lambda (n)
+             (fiber-spawn (lambda () (fiber-yield)) n)
+             (raise 'timeout-scope-boom)))))))
+   workers: w)
+  (test-equal '(ok 42) early-res)
+  (test-equal #f early-cancelled?)
+  (test-equal n-waiters (atomic-fxbox-ref timeout-woken))
+  (test-equal #t zero-cancelled?)
+  (test-equal 'timeout-scope-boom unwind-err)
+  (test-equal #t (< (- (real-time) t0) 0.5)))
+
+;; Structured parallel combinators: fiber-join-all & fiber-race
+(test-equal #t (with-exception-catcher (lambda (e) #t) (lambda () (fiber-join-all 'bad) #f)))
+(test-equal #t (with-exception-catcher (lambda (e) #t) (lambda () (fiber-join-all (list 'not-proc)) #f)))
+(test-equal #t (with-exception-catcher (lambda (e) #t) (lambda () (fiber-race '()) #f)))
+(test-equal #t (with-exception-catcher (lambda (e) #t) (lambda () (fiber-race 'bad) #f)))
+(test-equal #t (with-exception-catcher (lambda (e) #t) (lambda () (fiber-race (list 'not-proc)) #f)))
+
+(let* ((p (##current-vm-processor-count))
+       (w (max 2 (min 12 p)))
+       (empty-join #f)
+       (ordered-join #f)
+       (join-err #f)
+       (race-win #f)
+       (race-hedged #f)
+       (race-all-err #f))
+  (run-fibers
+   (lambda ()
+     ;; 1. fiber-join-all empty + 16 concurrent ordered results
+     (set! empty-join (fiber-join-all '()))
+     (set! ordered-join
+       (fiber-join-all
+        (let build ((i 0) (acc '()))
+          (if (fx= i 16)
+              (reverse acc)
+              (let ((idx i))
+                (build (fx+ i 1)
+                       (cons (lambda ()
+                               (if (fx= (fxand idx 1) 0) (fiber-yield))
+                               (fx* idx idx))
+                             acc)))))))
+     ;; 2. fiber-join-all propagates first exception
+     (set! join-err
+       (with-exception-catcher
+        (lambda (e) e)
+        (lambda ()
+          (fiber-join-all
+           (list (lambda () (fiber-yield) 1)
+                 (lambda () (raise 'join-boom))
+                 (lambda () (fiber-sleep! 0.01) 3))))))
+     ;; 3. fiber-race picks fastest winner
+     (set! race-win
+       (fiber-race
+        (list (lambda () (fiber-sleep! 0.04) 'slow)
+              (lambda () (fiber-sleep! 0.005) 'fast)
+              (lambda () (fiber-sleep! 0.06) 'slower))))
+     ;; 4. fiber-race hedged: a failing branch does not abort a succeeding sibling
+     (set! race-hedged
+       (fiber-race
+        (list (lambda () (raise 'flaky-mirror))
+              (lambda () (fiber-sleep! 0.01) 'healthy-mirror))))
+     ;; 5. fiber-race raises error when all branches fail
+     (set! race-all-err
+       (with-exception-catcher
+        (lambda (e) e)
+        (lambda ()
+          (fiber-race
+           (list (lambda () (raise 'err-all))
+                 (lambda () (fiber-yield) (raise 'err-all))))))))
+   workers: w)
+  (test-equal '() empty-join)
+  (test-equal '(0 1 4 9 16 25 36 49 64 81 100 121 144 169 196 225) ordered-join)
+  (test-equal 'join-boom join-err)
+  (test-equal 'fast race-win)
+  (test-equal 'healthy-mirror race-hedged)
+  (test-equal 'err-all race-all-err))
+
+;; Lock-free one-shot fiber-promise: validation, unique CAS deliver/fail winner
+;; across 8 competing producers, 8 concurrent broadcast awaiters, exception fail
+;; propagation, and fiber-select composition via fiber-promise-channel.
+(let ((pr (make-fiber-promise)))
+  (test-equal #t (fiber-promise? pr))
+  (test-equal #f (fiber-promise? 'not-prom))
+  (test-equal #f (fiber-promise-fulfilled? pr))
+  (test-equal #t (with-exception-catcher (lambda (e) #t) (lambda () (fiber-promise-fulfilled? 'bad) #f)))
+  (test-equal #t (with-exception-catcher (lambda (e) #t) (lambda () (fiber-promise-channel 'bad) #f)))
+  (test-equal #t (with-exception-catcher (lambda (e) #t) (lambda () (fiber-promise-deliver! 'bad 1) #f)))
+  (test-equal #t (with-exception-catcher (lambda (e) #t) (lambda () (fiber-promise-fail! 'bad 'e) #f)))
+  (test-equal #t (with-exception-catcher (lambda (e) #t) (lambda () (fiber-promise-await 'bad) #f)))
+  (test-equal #t (fiber-promise-deliver! pr 'first))
+  (test-equal #f (fiber-promise-deliver! pr 'second))
+  (test-equal #f (fiber-promise-fail! pr 'late-err))
+  (test-equal #t (fiber-promise-fulfilled? pr))
+  (test-equal 'first (fiber-promise-await pr)))
+
+(let* ((p (##current-vm-processor-count))
+       (w (max 2 (min 12 p)))
+       (deliver-wins (make-atomic-fxbox 0))
+       (await-vals (make-vector 8 #f))
+       (fail-caught #f)
+       (sel-prom-res #f))
+  (run-fibers
+   (lambda ()
+     ;; 1. 8 competing producers race to deliver; strictly 1 wins, all 8 awaiters see same value
+     (let ((pr (make-fiber-promise)))
+       (with-nursery
+        (lambda (n)
+          (let lp ((i 0))
+            (if (fx< i 8)
+                (let ((idx i))
+                  (fiber-spawn
+                   (lambda ()
+                     (if (fx= (fxand idx 1) 0) (fiber-yield))
+                     (if (fiber-promise-deliver! pr (fx+ 100 idx))
+                         (atomic-fxbox+/fetch! deliver-wins 1)))
+                   n)
+                  (fiber-spawn
+                   (lambda ()
+                     (vector-set! await-vals idx (fiber-promise-await pr)))
+                   n)
+                  (lp (fx+ i 1)))))))
+       (let ((expected (vector-ref await-vals 0)))
+         (test-equal #t (and (fx>= expected 100) (fx< expected 108)))
+         (let chk ((i 1))
+           (if (fx< i 8)
+               (begin
+                 (test-equal expected (vector-ref await-vals i))
+                 (chk (fx+ i 1)))))))
+     ;; 2. fiber-promise-fail! broadcasts exception to awaiters
+     (let ((pf (make-fiber-promise)))
+       (with-nursery
+        (lambda (n)
+          (fiber-spawn (lambda () (fiber-yield) (fiber-promise-fail! pf 'prom-boom)) n)
+          (set! fail-caught
+            (with-exception-catcher (lambda (e) e) (lambda () (fiber-promise-await pf)))))))
+     ;; 3. fiber-promise-channel composes natively with fiber-select + timeout:
+     (let ((ps (make-fiber-promise)))
+       (with-nursery
+        (lambda (n)
+          (fiber-spawn (lambda () (fiber-sleep! 0.008) (fiber-promise-deliver! ps 'sel-ok)) n)
+          (set! sel-prom-res
+            (fiber-select
+              (recv: (fiber-promise-channel ps) (_) (fiber-promise-await ps))
+              (timeout: 2.0 'timed-out)))))))
+   workers: w)
+  (test-equal 1 (atomic-fxbox-ref deliver-wins))
+  (test-equal 'prom-boom fail-caught)
+  (test-equal 'sel-ok sel-prom-res))
+
+;; Bounded-concurrency structured fiber-map & fiber-for-each: validation,
+;; exact order preservation, strict concurrency cap (max-active <= limit),
+;; and exception propagation.
+(test-equal #t (with-exception-catcher (lambda (e) #t) (lambda () (fiber-map 'bad '(1 2)) #f)))
+(test-equal #t (with-exception-catcher (lambda (e) #t) (lambda () (fiber-map values 'bad) #f)))
+(test-equal #t (with-exception-catcher (lambda (e) #t) (lambda () (fiber-map values '(1 2) 0) #f)))
+(test-equal #t (with-exception-catcher (lambda (e) #t) (lambda () (fiber-for-each 'bad '(1 2)) #f)))
+(test-equal #t (with-exception-catcher (lambda (e) #t) (lambda () (fiber-for-each void '(1 2) -1) #f)))
+
+(let* ((p (##current-vm-processor-count))
+       (w (max 2 (min 12 p)))
+       (cur-a (make-atomic-fxbox 0))
+       (max-a (make-atomic-fxbox 0))
+       (fe-cur (make-atomic-fxbox 0))
+       (fe-max (make-atomic-fxbox 0))
+       (fe-sum (make-atomic-fxbox 0))
+       (empty-res #f)
+       (mapped #f)
+       (map-err #f)
+       (input (let mk ((i 0) (acc '()))
+                (if (fx= i 32) (reverse acc) (mk (fx+ i 1) (cons i acc))))))
+  (run-fibers
+   (lambda ()
+     (set! empty-res (fiber-map (lambda (x) x) '() 4))
+     (set! mapped
+       (fiber-map
+        (lambda (x)
+          (let ((now (fx+ (atomic-fxbox+/fetch! cur-a 1) 1)))
+            (let mx ()
+              (let ((m (atomic-fxbox-ref max-a)))
+                (if (fx> now m)
+                    (if (not (fx= (atomic-fxbox-compare-and-swap! max-a m now) m))
+                        (mx)))))
+            (if (fx= (fxand x 3) 0) (fiber-yield))
+            (atomic-fxbox+/fetch! cur-a -1)
+            (fx+ (fx* x 2) 1)))
+        input
+        4))
+     (fiber-for-each
+      (lambda (x)
+        (let ((now (fx+ (atomic-fxbox+/fetch! fe-cur 1) 1)))
+          (let mx ()
+            (let ((m (atomic-fxbox-ref fe-max)))
+              (if (fx> now m)
+                  (if (not (fx= (atomic-fxbox-compare-and-swap! fe-max m now) m))
+                      (mx)))))
+          (if (fx= (fxand x 3) 0) (fiber-yield))
+          (atomic-fxbox+/fetch! fe-sum x)
+          (atomic-fxbox+/fetch! fe-cur -1)))
+      input
+      3)
+     (set! map-err
+       (with-exception-catcher
+        (lambda (e) e)
+        (lambda ()
+          (fiber-map (lambda (x) (if (fx= x 5) (raise 'map-boom) x)) input 4)))))
+   workers: w)
+  (test-equal '() empty-res)
+  (test-equal (map (lambda (x) (fx+ (fx* x 2) 1)) input) mapped)
+  (test-equal #t (fx<= (atomic-fxbox-ref max-a) 4))
+  (test-equal 0 (atomic-fxbox-ref cur-a))
+  (test-equal #t (fx<= (atomic-fxbox-ref fe-max) 3))
+  (test-equal 0 (atomic-fxbox-ref fe-cur))
+  (test-equal 496 (atomic-fxbox-ref fe-sum))
+  (test-equal 'map-boom map-err))
+
+;;;============================================================================

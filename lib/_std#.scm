@@ -381,6 +381,7 @@
 
     (define prim-vect?             (sym "##" name '?))
     (define prim-make-vect         (sym '##make- name))
+    (define prim-make-vect-public-slow (sym '##make- name '-public-slow))
     (define prim-make-vect-small   (sym '##make- name '-small))
     (define prim-vect              (sym "##" name))
     (define prim-vect-length       (sym "##" name '-length))
@@ -458,14 +459,59 @@
 
        ,@(if (memq name '(values))
              `()
-             `(
-               (define-procedure (,vect? (obj strict-object))
-                 (,prim-vect? obj))
+             (let ((fast-fill-pred
+                    (cond ((eq? elem-type 'object) #t)
+                          ((eq? elem-type 'char) `(##char? fill))
+                          ((eq? elem-type 'inexact-real) `(##flonum? fill))
+                          ((eq? elem-type 'exact-unsigned-int8)
+                           `(macro-fixnum-and-fixnum-range-incl? fill 0 255))
+                          ((eq? elem-type 'exact-signed-int8)
+                           `(macro-fixnum-and-fixnum-range-incl? fill -128 127))
+                          ((eq? elem-type 'exact-unsigned-int16)
+                           `(macro-fixnum-and-fixnum-range-incl? fill 0 65535))
+                          ((eq? elem-type 'exact-signed-int16)
+                           `(macro-fixnum-and-fixnum-range-incl? fill -32768 32767))
+                          ((eq? elem-type 'exact-unsigned-int32)
+                           `(macro-fixnum-and-fixnum-range-incl? fill 0 (macro-max-fixnum32)))
+                          ((eq? elem-type 'exact-signed-int32)
+                           `(macro-fixnum-and-fixnum-range-incl? fill -536870912 (macro-max-fixnum32)))
+                          ((eq? elem-type 'exact-unsigned-int64)
+                           `(and (##fixnum? fill) (##not (##fxnegative? fill))))
+                          ((eq? elem-type 'exact-signed-int64)
+                           `(##fixnum? fill))
+                          (else #f))))
+               `(
+                 (define-procedure (,vect? (obj strict-object))
+                   (,prim-vect? obj))
 
-               (define-procedure (,make-vect (k index)
-                                             (fill ,elem-type
-                                                   ,default-elem-value))
-                 (,prim-make-vect k fill))))
+                 (define-prim (,prim-make-vect-public-slow k %fill)
+                   (macro-force-vars (k)
+                     (,macro-force-elem (%fill)
+                       (macro-check-index k '(1 . k) (,make-vect k %fill)
+                         (let ((fill (if (##eq? %fill (macro-absent-obj))
+                                         ,default-elem-value
+                                         %fill)))
+                           (,macro-check-elem fill '(2 . fill) (,make-vect k %fill)
+                             (,prim-make-vect k fill)))))))
+
+                 (define-prim (,make-vect k #!optional (fill (macro-absent-obj)))
+                   (##declare (not interrupts-enabled))
+                   (if (and (##fixnum? k) (##not (##fxnegative? k)))
+                       ,(if (eq? fast-fill-pred #t)
+                            `(,prim-make-vect
+                              k
+                              (if (##eq? fill (macro-absent-obj))
+                                  ,default-elem-value
+                                  fill))
+                            `(if (or (##eq? fill (macro-absent-obj))
+                                     ,fast-fill-pred)
+                                 (,prim-make-vect
+                                  k
+                                  (if (##eq? fill (macro-absent-obj))
+                                      ,default-elem-value
+                                      fill))
+                                 (,prim-make-vect-public-slow k fill)))
+                       (,prim-make-vect-public-slow k fill))))))
 
        (define-primitive (,make-vect-small k
                                            (fill object
@@ -988,9 +1034,23 @@ end-of-code
               (case name
                 ((vector)
 #<<end-of-code
-  void *src = ___CAST(void*,&___VECTORELEM(___ARG1,___INT(___ARG2)));
-  void *dst = ___CAST(void*,&___VECTORELEM(___ARG4,___INT(___ARG5)));
-  ___SIZE_TS len = ___INT(___FIXSUB(___ARG3,___ARG2)) * ___WS;
+  ___WORD *src = &___VECTORELEM(___ARG1,___INT(___ARG2));
+  ___WORD *dst = &___VECTORELEM(___ARG4,___INT(___ARG5));
+  ___SIZE_TS count = ___INT(___FIXSUB(___ARG3,___ARG2));
+  ___SIZE_TS i;
+  ___GC_WRITE_BARRIER_RANGE(___ps, ___ARG4, dst, count);
+  if (dst < src || dst >= src + count)
+    {
+      for (i = 0; i < count; i++)
+        ___WORD_STORE_RELAXED(&dst[i], ___WORD_LOAD_RELAXED(&src[i]));
+    }
+  else if (dst > src)
+    {
+      for (i = count; i > 0; i--)
+        ___WORD_STORE_RELAXED(&dst[i - 1], ___WORD_LOAD_RELAXED(&src[i - 1]));
+    }
+  ___RESULT = ___ARG4;
+}
 end-of-code
 )
                 ((string)
@@ -1080,18 +1140,34 @@ end-of-code
 )
                 ((values)
 #<<end-of-code
-  void *src = ___CAST(void*,&___FIELD(BOXVALUES,___ARG1,___INT(___ARG2)));
-  void *dst = ___CAST(void*,&___FIELD(BOXVALUES,___ARG4,___INT(___ARG5)));
-  ___SIZE_TS len = ___INT(___FIXSUB(___ARG3,___ARG2)) * ___WS;
+  ___WORD *src = &___FIELD(BOXVALUES,___ARG1,___INT(___ARG2));
+  ___WORD *dst = &___FIELD(BOXVALUES,___ARG4,___INT(___ARG5));
+  ___SIZE_TS count = ___INT(___FIXSUB(___ARG3,___ARG2));
+  ___SIZE_TS i;
+  ___GC_WRITE_BARRIER_RANGE(___ps, ___ARG4, dst, count);
+  if (dst < src || dst >= src + count)
+    {
+      for (i = 0; i < count; i++)
+        ___WORD_STORE_RELAXED(&dst[i], ___WORD_LOAD_RELAXED(&src[i]));
+    }
+  else if (dst > src)
+    {
+      for (i = count; i > 0; i--)
+        ___WORD_STORE_RELAXED(&dst[i - 1], ___WORD_LOAD_RELAXED(&src[i - 1]));
+    }
+  ___RESULT = ___ARG4;
+}
 end-of-code
 ))
 
+              (if (or (eq? name 'vector) (eq? name 'values))
+                  ""
 #<<end-of-code
   memmove (dst, src, len);
   ___RESULT = ___ARG4;
 }
 end-of-code
-)
+))
 
             src-vect
             src-start

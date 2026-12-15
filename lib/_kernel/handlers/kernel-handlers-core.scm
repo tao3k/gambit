@@ -1,0 +1,844 @@
+;;;============================================================================
+
+;;; File: "_kernel/handlers.scm"
+
+;;; Copyright (c) 1994-2026 by Marc Feeley, All Rights Reserved.
+
+;;;============================================================================
+
+;;;----------------------------------------------------------------------------
+
+;;; Kernel handlers.
+
+;; The procedure "##kernel-handlers" is only a container for the kernel
+;; handlers.  It must never be called.  The function "___setup" in the
+;; file "setup.c" is responsible for setting up the kernel handlers.
+
+(define-prim (##kernel-handlers)
+
+  (##declare (not interrupts-enabled))
+
+  (##c-code #<<end-of-code
+/* gambit:kernel-entry handler_sfun_conv_error */
+
+   /*
+    * Runtime entry: handler_sfun_conv_error
+    *
+    * This is the 'Scheme function' conversion error handler.  It is
+    * invoked when a data representation conversion error is detected
+    * by the C-interface when C is calling a Scheme function.
+    */
+
+   ___SCMOBJ handler;
+
+   ___PUSH_ARGS3(___ps->temp1, /* arg 1 = error code, integer */
+                 ___ps->temp2, /* arg 2 = error data, #f/string/other */
+                 ___VECTORELEM(___ps->temp3, 0)) /* arg 3 = procedure */
+
+   ___COVER_SFUN_CONVERSION_ERROR_HANDLER;
+
+   handler = ___ps->temp4;
+
+   if (___FALSEP(handler))
+     ___JUMPPRM(___SET_NARGS(3),
+                ___PRMCELL(___G__23__23_raise_2d_sfun_2d_conversion_2d_exception.prm))
+   else
+     ___JUMPEXTNOTSAFE(___SET_NARGS(3), handler)
+
+end-of-code
+)
+
+  (##c-code #<<end-of-code
+/* gambit:kernel-entry handler_cfun_conv_error */
+
+   /*
+    * Runtime entry: handler_cfun_conv_error
+    *
+    * This is the 'C function' conversion error handler.  It is invoked
+    * when a data representation conversion error is detected by the
+    * C-interface when Scheme is calling a C function.
+    */
+
+   ___WORD na;
+   ___WORD i;
+   ___SCMOBJ handler;
+
+   na = ___ps->na;
+
+   /* make space for 3 new arguments (one will replace return address) */
+
+   ___ADJFP((na+1)+2-___FRAME_SPACE(na+1))
+
+   ___SET_R0(___STK(-2)) /* get return address */
+
+   for (i=0; i<na; i++)
+     ___SET_STK(-i,___STK(-(i+3))) /* shift arguments up by three */
+
+   ___SET_STK(-(na+2),___ps->temp1) /* arg 1 = error code, integer */
+   ___SET_STK(-(na+1),___ps->temp2) /* arg 2 = error data, #f/string/other */
+   ___SET_STK(-na,___ps->temp3) /* arg 3 = procedure */
+
+   ___POP_ARGS_IN_REGS(na+3) /* load register arguments */
+
+   ___COVER_CFUN_CONVERSION_ERROR_HANDLER;
+
+   handler = ___ps->temp4;
+
+   if (___FALSEP(handler))
+     ___JUMPPRM(___SET_NARGS(na+3),
+                ___PRMCELL(___G__23__23_raise_2d_cfun_2d_conversion_2d_exception_2d_nary.prm))
+   else
+     ___JUMPEXTNOTSAFE(___SET_NARGS(na+3), handler)
+
+end-of-code
+
+   (let () (##declare (not warnings)) (0))) ; create a return point
+
+  (##c-code #<<end-of-code
+/* gambit:kernel-entry handler_stack_limit */
+
+   /*
+    * Runtime entry: handler_stack_limit
+    *
+    * This is the stack-limit handler.  It is invoked by the ___POLL(n)
+    * macro when the stack limit is reached and when an interrupt is received.
+    *
+    * This handler checks for which reason it was invoked and dispatches
+    * to one of the following procedures:
+    *
+    *  ##interrupt-handler
+    *  ##raise-stack-overflow-exception
+    */
+
+   int fs;
+   int pending_demand;
+   ___SCMOBJ ra;
+
+#ifdef ___HEARTBEAT_USING_POLL_COUNTDOWN
+
+  if (___ps->heartbeat_countdown <= 0)
+  {
+    ___ps->heartbeat_countdown = ___ps->heartbeat_interval;
+    ___raise_interrupt (___INTR_HEARTBEAT);
+  }
+
+#endif
+
+   /* Prove the internal return frame before its first store. */
+
+   ra = ___ps->temp1;
+
+   if (!___handler_spill_backed (___ps, ___fp))
+     ___group_demand_fail (___ps);
+
+   /* Read the demand while the cursor is still the caller's cursor. */
+   pending_demand = ___group_demand_before (___ps, ___fp);
+
+   ___RETI_GET_CFS(ra,fs)
+
+   ___ADJFP(___ROUND_TO_MULT(fs,___FRAME_ALIGN)-fs)
+
+   ___PUSH_REGS /* push all GVM registers (live or not) */
+   ___PUSH(ra)  /* push return address */
+
+   ___ADJFP(-___RETI_RA)
+
+   /* GVM registers are now saved in the internal-return frame whose GC map
+    * excludes any raw unboxed spill slots; clear live regs before ___W_ALL so
+    * mark_registers never scans raw F64 spill bits as Scheme pointers. */
+#if ___NB_GVM_REGS > 1
+   ___SET_R1(___FIX(0L))
+#endif
+#if ___NB_GVM_REGS > 2
+   ___SET_R2(___FIX(0L))
+#endif
+#if ___NB_GVM_REGS > 3
+   ___SET_R3(___FIX(0L))
+#endif
+#if ___NB_GVM_REGS > 4
+   ___SET_R4(___FIX(0L))
+#endif
+
+   ___SET_R0(___ps->internal_return)
+
+   /* check why the handler was called */
+
+   if (___FP_AFTER(___fp,___ps->context->stack_limit)
+       || pending_demand==1
+       || ___ps->group_demand_active
+       || (___ps->heap_limit && ___ps->context->hp>___ps->heap_limit)
+       || (___ps->primlock_depth == 0
+           && ___EXPECT_FALSE(___WORD_LOAD_RELAXED(&___ps->mem.primlock_gc_deferred_) != 0))
+#ifdef ___CALL_GC_FREQUENTLY
+       || --___ps->mem.gc_calls_to_punt_ < 0
+#endif
+      )
+     {
+       ___BOOL overflow;
+       int limit_kind = 0;
+
+       ___COVER_STACK_LIMIT_HANDLER_STACK_LIMIT;
+
+       ___FRAME_STORE_RA(___R0)
+       ___W_ALL
+       /* The soft stack limit is only a poll. The section still holds
+        * frames down to its hard edge, so do not census for that gap. */
+       if (___FP_AFTER(___fp,___ps->context->stack_limit) &&
+           ___ps->mem.alloc_stack_limit_ &&
+           !___FP_AFTER(___fp,___ps->mem.alloc_stack_limit_+___MSECTION_FUDGE))
+         ___ps->context->stack_limit=___ps->mem.alloc_stack_limit_+___MSECTION_FUDGE;
+       if (pending_demand!=1
+           && !___ps->group_demand_active
+           && !___FP_AFTER(___fp,___ps->context->stack_limit)
+           && !(___ps->primlock_depth == 0
+                && ___WORD_LOAD_RELAXED(&___ps->mem.primlock_gc_deferred_) != 0)
+           && (!(___ps->heap_limit && ___ps->context->hp>___ps->heap_limit)
+               || ___heap_continue_on_free_section(___ps)))
+         overflow = 0;
+       else
+         {
+           limit_kind = ___stack_limit (___PSPNC);
+           overflow = limit_kind && ___garbage_collect (___PSP 0);
+         }
+       ___group_demand_after(___ps, overflow);
+       ___R_ALL
+       ___SET_R0(___FRAME_FETCH_RA)
+
+       if (overflow || ___group_demand_blocked(___ps))
+         {
+           ___group_demand_retire(___ps);
+           ___COVER_STACK_LIMIT_HANDLER_HEAP_OVERFLOW;
+           if (limit_kind == 2)
+             ___JUMPPRM(___SET_NARGS(0),
+                        ___PRMCELL(___G__23__23_raise_2d_heap_2d_overflow_2d_exception.prm))
+           else
+             ___JUMPPRM(___SET_NARGS(0),
+                        ___PRMCELL(___G__23__23_raise_2d_stack_2d_overflow_2d_exception.prm))
+         }
+     }
+
+   /* A write-group demand is a backing service, not an interrupt poll.
+    * Likewise, while a processor holds any primitive spinlock (primlock_depth > 0),
+    * dispatching ##interrupt-handler -> ##thread-heartbeat! would self-deadlock on
+    * CURRENTPROCESSOR. Returning directly to internal_return preserves critical
+    * sections and leaves pending interrupts armed for the next genuine poll. */
+   if (pending_demand == 1 || ___ps->group_demand_active || ___ps->primlock_depth > 0)
+     {
+       ___refresh_interrupts_pstate (___ps);
+       ___JUMPEXTPRM(___NOTHING, ___R0)
+     }
+
+   /* handle interrupts */
+
+   ___JUMPPRM(___SET_NARGS(0),
+              ___PRMCELL(___G__23__23_interrupt_2d_handler.prm))
+
+end-of-code
+
+   (let () (##declare (not warnings)) (0))) ; create a return point
+
+  (##c-code #<<end-of-code
+/* gambit:kernel-entry handler_heap_limit */
+
+   /*
+    * Runtime entry: handler_heap_limit
+    *
+    * This is the heap-limit handler.  It is invoked by the ___CHECK_HEAP(n,m)
+    * macro when the heap pointer reaches the end of the current msection.
+    *
+    * This handler simply calls ##check-heap.
+    */
+
+   int fs;
+   ___SCMOBJ ra;
+
+   /* Prove the internal return frame before its first store. */
+
+   ra = ___ps->temp1;
+
+   if (!___handler_spill_backed (___ps, ___fp))
+     ___group_demand_fail (___ps);
+
+   ___RETI_GET_CFS(ra,fs)
+
+   ___ADJFP(___ROUND_TO_MULT(fs,___FRAME_ALIGN)-fs)
+
+   ___PUSH_REGS /* push all GVM registers (live or not) */
+   ___PUSH(ra)  /* push return address */
+
+   ___ADJFP(-___RETI_RA)
+
+#if ___NB_GVM_REGS > 1
+   ___SET_R1(___FIX(0L))
+#endif
+#if ___NB_GVM_REGS > 2
+   ___SET_R2(___FIX(0L))
+#endif
+#if ___NB_GVM_REGS > 3
+   ___SET_R3(___FIX(0L))
+#endif
+#if ___NB_GVM_REGS > 4
+   ___SET_R4(___FIX(0L))
+#endif
+
+   ___SET_R0(___ps->internal_return)
+
+   /* tail call to ##check-heap */
+
+   ___COVER_HEAP_LIMIT_HANDLER_END;
+
+   ___JUMPPRM(___SET_NARGS(0),
+              ___PRMCELL(___G__23__23_check_2d_heap.prm))
+
+end-of-code
+
+   (let () (##declare (not warnings)) (0))) ; create a return point
+
+  (##c-code #<<end-of-code
+/* gambit:kernel-entry handler_not_proc */
+
+   /*
+    * Runtime entry: handler_not_proc
+    *
+    * This is the call to nonprocedure handler.  It is invoked when
+    * there is an attempt to call an object that is not a procedure.
+    *
+    * This handler simply tail calls ##apply-with-procedure-check-nary
+    * (i.e. the continuation will be the same as that of the faulty call).
+    * The arguments are the object that was in operator position followed
+    * by the arguments of the faulty call.
+    */
+
+   ___WORD na;
+   ___WORD i;
+
+   na = ___ps->na;
+
+   ___PUSH_ARGS_IN_REGS(na) /* save all arguments that are in registers */
+   ___PUSH(___FIX(0))       /* make space for operator */
+
+   for (i=0; i<na; i++)
+     ___SET_STK(-i,___STK(-(i+1))) /* shift arguments up by one */
+
+   ___SET_STK(-na,___ps->temp1) /* set operator argument */
+
+   ___POP_ARGS_IN_REGS(na+1) /* load register arguments */
+
+   ___COVER_NONPROC_HANDLER_END;
+
+   ___JUMPPRM(___SET_NARGS(na+1),
+              ___PRMCELL(___G__23__23_apply_2d_with_2d_procedure_2d_check_2d_nary.prm))
+
+end-of-code
+
+   (let () (##declare (not warnings)) (0))) ; create a return point
+
+  (##c-code #<<end-of-code
+/* gambit:kernel-entry handler_not_proc_glo */
+
+   /*
+    * Runtime entry: handler_not_proc_glo
+    *
+    * This is the call to global nonprocedure handler.  It is invoked
+    * when there is an attempt to call an object that is not a procedure
+    * that is bound to a global variable.
+    *
+    * This handler simply tail calls ##apply-global-with-procedure-check-nary
+    * or ##apply-with-procedure-check-nary (i.e. the continuation will
+    * be the same as that of the faulty call).
+    * ##apply-global-with-procedure-check-nary is called when the global
+    * variable's name is known (in this case the arguments are the variable's
+    * name followed by the arguments of the faulty call).  Otherwise,
+    * ##apply-with-procedure-check-nary is called and the arguments are the
+    * object that was in operator position followed by the arguments of the
+    * faulty call.
+    */
+
+   ___WORD na;
+   ___WORD i;
+   ___SCMOBJ result;
+   ___SCMOBJ handler;
+
+   na = ___ps->na;
+
+   ___PUSH_ARGS_IN_REGS(na) /* save all arguments that are in registers */
+   ___PUSH(___FIX(0))       /* make space for operator */
+
+   for (i=0; i<na; i++)
+     ___SET_STK(-i,___STK(-(i+1))) /* shift arguments up by one */
+
+   result = ___WORD_LOAD_ACQUIRE(&___GLOCELL(___CAST(___glo_struct*,___ps->temp4)->val));
+   handler = ___PRMCELL(___G__23__23_apply_2d_with_2d_procedure_2d_check_2d_nary.prm);
+
+#if 0
+
+   i = ___INT(___VECTORLENGTH(___symbol_table)) - 1;
+
+   while (i > 0)
+     {
+       ___SCMOBJ probe = ___VECTORELEM(___symbol_table, i);
+
+       while (probe != ___NUL)
+         {
+           if (___CAST(___glo_struct*,___ps->temp4) == ___GLOBALVARSTRUCT(probe))
+             {
+               ___COVER_GLOBAL_NONPROC_HANDLER_FOUND;
+               result = probe;
+               handler = ___PRMCELL(___G__23__23_apply_2d_global_2d_with_2d_procedure_2d_check_2d_nary.prm);
+               break;
+             }
+           ___COVER_GLOBAL_NONPROC_HANDLER_NEXT;
+           probe = ___SYMKEY_NEXT_FIELD(probe);
+         }
+       i--;
+     }
+
+#endif
+
+   ___SET_STK(-na,result) /* set operator argument */
+
+   ___POP_ARGS_IN_REGS(na+1) /* load register arguments */
+
+   ___COVER_GLOBAL_NONPROC_HANDLER_END;
+
+   ___JUMPPRM(___SET_NARGS(na+1),handler)
+
+end-of-code
+
+   (let () (##declare (not warnings)) (0))) ; create a return point
+
+  (##c-code #<<end-of-code
+/* gambit:kernel-entry handler_wrong_nargs */
+
+   /*
+    * Runtime entry: handler_wrong_nargs
+    *
+    * This is the wrong number of arguments handler.  It is invoked when
+    * a procedure is called with a number of arguments that it does not
+    * accept.
+    *
+    * This handler simply tail calls
+    * ##raise-wrong-number-of-arguments-exception (i.e. the continuation
+    * will be the same as that of the faulty call).  The arguments are the
+    * object that was in operator position followed by the arguments of
+    * the faulty call.
+    */
+
+   ___WORD na;
+   ___WORD i;
+
+   na = ___ps->na;
+
+   ___PUSH_ARGS_IN_REGS(na) /* save all arguments that are in registers */
+   ___PUSH(___FIX(0))       /* make space for operator */
+
+   for (i=0; i<na; i++)
+     ___SET_STK(-i,___STK(-(i+1))) /* shift arguments up by one */
+
+   /* ___ps->temp1 points to the entry point of the procedure */
+
+   if (___HD_TYP(___SUBTYPED_HEADER(___ps->temp1)) == ___PERM)
+     {
+       ___COVER_WRONG_NARGS_HANDLER_NONCLOSURE;
+       ___SET_STK(-na,___ps->temp1) /*set operator argument when nonclosure*/
+     }
+   else
+     {
+       ___COVER_WRONG_NARGS_HANDLER_CLOSURE;
+       ___SET_STK(-na,___SELF) /* set operator argument when closure */
+     }
+
+   ___POP_ARGS_IN_REGS(na+1) /* load register arguments */
+
+   ___JUMPPRM(___SET_NARGS(na+1),
+              ___PRMCELL(___G__23__23_raise_2d_wrong_2d_number_2d_of_2d_arguments_2d_exception_2d_nary.prm))
+
+end-of-code
+
+   (let () (##declare (not warnings)) (0))) ; create a return point
+
+  (##c-code #<<end-of-code
+/* gambit:kernel-entry handler_force */
+
+   /*
+    * Runtime entry: handler_force
+    *
+    * This is the force handler.  It is invoked when a promise is forced.
+    */
+
+   ___SCMOBJ ra;
+   ___SCMOBJ promise;
+   int fs;
+
+   ra = ___ps->temp1;
+   promise = ___ps->temp2;
+
+   /* setup internal return continuation frame */
+
+   ___RETI_GET_CFS(ra,fs)
+
+   ___ADJFP(___ROUND_TO_MULT(fs,___FRAME_ALIGN)-fs)
+
+   ___PUSH_REGS /* push all GVM registers (live or not) */
+   ___PUSH(ra)  /* push return address */
+
+   ___ADJFP(-___RETI_RA)
+
+#if ___NB_GVM_REGS > 2
+   ___SET_R2(___FIX(0L))
+#endif
+#if ___NB_GVM_REGS > 3
+   ___SET_R3(___FIX(0L))
+#endif
+#if ___NB_GVM_REGS > 4
+   ___SET_R4(___FIX(0L))
+#endif
+
+   ___SET_R0(___ps->internal_return)
+
+   /* tail call to ##force-out-of-line */
+
+   ___PUSH_ARGS1(promise)
+
+   ___JUMPPRM(___SET_NARGS(1),
+              ___PRMCELL(___G__23__23_force_2d_out_2d_of_2d_line.prm))
+
+end-of-code
+
+   (let () (##declare (not warnings)) (0))) ; create a return point
+
+  (let ((stack-marker (##first-argument 0)))
+    (##c-code #<<end-of-code
+/* gambit:kernel-entry handler_return_to_c */
+
+     /*
+      * Runtime entry: handler_return_to_c
+      *
+      * This is the return to C handler.  It is invoked when control
+      * must return to C (i.e. back from the call to ___call).
+      *
+      * Note that the continuation frame is not removed from the stack (it
+      * contains the stack marker which is needed by ___call).
+      */
+
+     ___SCMOBJ unwind_destination = ___STK(2-___FRAME_SPACE(2));
+
+#ifndef ___SINGLE_THREADED_VMS
+
+     if (!___FIXEQ(___VECTORELEM(unwind_destination, 1),
+                   ___FIX(___PROCESSOR_ID(___ps,___VMSTATE_FROM_PSTATE(___ps)))))
+       {
+         /* not the same processor that created frame; preserve return value in R1 */
+         ___SCMOBJ ret_val = ___R1;
+         ___SCMOBJ target_id = ___VECTORELEM(unwind_destination, 1);
+         ___COVER_RETURN_TO_C_HANDLER_WRONG_PROCESSOR;
+         ___SET_R0(___ps->handler_return_to_c)
+         ___PUSH_ARGS2(ret_val, target_id)
+         ___JUMPPRM(___SET_NARGS(2),
+                    ___PRMCELL(___G__23__23_c_2d_return_2d_on_2d_other_2d_processor.prm))
+       }
+     else
+
+#endif
+
+     if (___FALSEP(___VECTORELEM(unwind_destination, 0)))
+       {
+         /* not first return */
+         ___COVER_RETURN_TO_C_HANDLER_MULTIPLE_RETURN;
+         ___SET_R0(___ps->handler_return_to_c)
+         ___JUMPPRM(___SET_NARGS(0),
+                    ___PRMCELL(___G__23__23_raise_2d_multiple_2d_c_2d_return_2d_exception.prm))
+       }
+     else
+       {
+         ___COVER_RETURN_TO_C_HANDLER_FIRST_RETURN;
+         ___FRAME_STORE_RA(___ps->handler_return_to_c)
+         ___W_ALL
+         ___throw_error (___PSP ___FIX(___UNWIND_C_STACK));  /* jump back inside ___call */
+       }
+
+end-of-code
+
+     (let () (##declare (not warnings)) (0))) ; create a return point with a
+                                              ; frame having the same format as
+                                              ; the one created by ___call
+    (##first-argument stack-marker))
+
+  (##c-code #<<end-of-code
+/* gambit:kernel-entry handler_break */
+
+   /*
+    * Runtime entry: handler_break
+    *
+    * This is the break handler.  It is invoked when a procedure
+    * attempts to return to its caller and the caller's stack frame
+    * is not on top of the stack because it has been captured or
+    * the frame was created following a stack section overflow.
+    *
+    * At this point the callee will have cleaned up the stack so that the
+    * frame pointer (___fp) points to the break frame.  The break frame
+    * contains a pointer to the caller's continuation frame, which
+    * contains the address in the caller where control will return (the
+    * return address ret_adr1).  The caller's continuation frame can either
+    * be in the stack or in the heap.  The two situations are depicted below:
+    *
+    *              STACK                      STACK              HEAP
+    *          |            |             |            |               caller's
+    *          +------------+             +------------+    +------------+frame
+    *  ___fp ->| call frame ---+  ___fp ->| call frame ---->|    HEAD    |
+    *          |<ALIGN PAD> |  |          |<ALIGN PAD> |    |  ret_adr1  |
+    *          +------------+  |          +------------+    |  slot fs   |
+    *          |     .      |  |          |     .      |    |    ...     |
+    *          |     .      |  |          |     .      |    | slot link ----+
+    *          |     .      |  |          |     .      |    |    ...     |  |
+    *          |     .      |  |          |     .      |    |  slot 1    |  |
+    *          +------------+  |          |            |    +------------+  |
+    *          |  ret_adr1  |<-+          |            |                    |
+    *          |  RESERVED  |             |            |                    |
+    * caller's |  slot fs   |             |            |                    |
+    * frame    |    ...     |             |            |                    |
+    *          |  ret_adr2  |             |            |                    |
+    *          |    ...     |             |            |                    |
+    *          |  slot 1    |             |     .      |    +------------+  |
+    *          +------------+             |     .      |    |    HEAD    |<-+
+    *          |  RESERVED  |             |     .      |    |  ret_adr2  |
+    *          |    ...     |             |     .      |    |    ...    ----+
+    *          +------------+             +------------+    +------------+  |
+    *                                                                       V
+    *                                                                      ...
+    *
+    * These cases are distinguished by the tag on the pointer to the
+    * caller's frame (i.e. 'call frame').
+    *
+    * If the break frame was created following a stack section overflow
+    * it will be the first of a new stack section.  In this case the break
+    * handler simply sets the stack pointer to the caller's frame and
+    * resumes execution at the return address in the caller's frame.
+    *
+    * Otherwise, the break handler puts a copy of the caller's frame on
+    * the top of the stack except that the slot 'link' is set to the
+    * address of the break handler.  The frame pointer in the break frame
+    * is modified so that it points to the frame of the caller's caller.
+    * Finally a jump to the return address in the caller's frame (ret_adr1)
+    * is performed.  At that point the stack will be in the following state
+    * respectively:
+    *
+    *              STACK                      STACK              HEAP
+    *          |            |             |            |
+    *          +------------+             +------------+
+    *  ___fp ->|  RESERVED  |     ___fp ->|  RESERVED  | ^
+    *          |  slot fs   |             |  slot fs   | |
+    *          |    ...     |             |    ...     | | ADDED BY BREAK
+    *          | break hdlr |             | break hdlr | | HANDLER
+    *          |    ...     |             |    ...     | |
+    *          |  slot 1    |             |  slot 1    | v
+    *          +------------+             +------------+
+    *          |new call fr.---+          |new call fr.--+  +------------+
+    *          |<ALIGN PAD> |  |          |<ALIGN PAD> | |  |    HEAD    |
+    *          +------------+  |          +------------+ |  |  ret_adr1  |
+    *          |     .      |  |          |     .      | |  |  slot fs   |
+    *          |     .      |  |          |     .      | |  |    ...     |
+    *          |     .      |  |          |     .      | |  | slot link ----+
+    *          |     .      |  |          |     .      | |  |    ...     |  |
+    *          +------------+  |          |            | |  |  slot 1    |  |
+    *          |  ret_adr1  |  |          |            | |  +------------+  |
+    *          |  RESERVED  |  |          |            | |                  |
+    *          |  slot fs   |  |          |            | |                  |
+    *          |    ...     |  |          |            | |                  |
+    *          |  ret_adr2  |  |          |            | |                  |
+    *          |    ...     |  |          |            | |                  |
+    *          |  slot 1    |  |          |     .      | |  +------------+  |
+    *          +------------+  |          |     .      | +->|    HEAD    |<-+
+    *          |  ret_adr2  |<-+          |     .      |    |  ret_adr2  |
+    *          |    ...     | (see note)  |     .      |    |    ...    ----+
+    *          +------------+             +------------+    +------------+  V
+    *                                                                      ...
+    *
+    * Note that in the first case, the pointer to the caller's frame is
+    * normally advanced to the frame following the caller's frame and the
+    * return address ret_adr2 is saved in it.  However, if the frame
+    * following the caller's frame is a break frame, then the content of
+    * that break frame is copied to the topmost break frame.  This
+    * ensures that break frames never contain pointers to other break
+    * frames which is needed to properly implement tail-calls.
+    */
+
+   int fs;
+   int link;
+   int i;
+   ___SCMOBJ *fp;
+   ___SCMOBJ ra1;
+   ___SCMOBJ ra2;
+   ___SCMOBJ cf;
+
+   cf = ___STK(-___BREAK_FRAME_NEXT); /* pointer to caller's frame */
+
+   if (!___TESTTYPE(cf, ___tFRAME))
+     {
+       /* caller's frame is in the stack */
+
+       /* cf can't be equal to the end of continuation marker */
+
+       fp = ___CAST(___SCMOBJ*,cf);
+
+       ___W_FP
+       ra1 = ___stack_overflow_undo_if_possible (___PSPNC);
+       ___R_FP
+
+       if (ra1 == ___FAL)
+         {
+           ___WORD *fp_tmp = ___fp;
+           ra1 = ___restore_stack_break_frame (___ps, fp, &fp_tmp);
+           ___fp = fp_tmp;
+         }
+     }
+   else
+     {
+       /* caller's frame is in the heap */
+
+       ___frame_descriptor fd;
+
+       {
+         fp = ___BODY_AS(cf,___tFRAME); /* get pointer to frame's body */
+         ra1 = fp[___FRAME_RA];
+         if (!___decode_heap_frame_descriptor(fp, ___ps->internal_return, &fd))
+           ___group_demand_fail(___ps);
+         fs = fd.fs;
+         link = fd.link;
+         if (ra1 == ___ps->internal_return)
+           {
+             ___COVER_BREAK_HANDLER_HEAP_RETI;
+           }
+         else
+           {
+             ___COVER_BREAK_HANDLER_HEAP_RETN;
+           }
+       }
+
+       {
+         extern int ___stack_adjust_fits(___processor_state, ___WORD *, ___SIZE_TS);
+         /* Copying the heap frame moves fp by the whole aligned frame.
+          * Refuse before the first store when that distance is outside
+          * the owned stack span. */
+         if (!___stack_adjust_fits(___ps, ___fp,
+                                   ___CAST(___SIZE_TS,___FRAME_SPACE(fs))))
+           ___group_demand_fail(___ps);
+       }
+
+       fp += fs+1; /* get base of frame */
+
+       for (i=fs; i>0; i--)
+         ___SET_STK(i,___FP_STK(fp,i))
+
+       ___SET_STK(-___BREAK_FRAME_NEXT,___STK(link+1))
+       ___SET_STK(link+1,___ps->handler_break)
+
+       if (___EXPECT_FALSE(___ps->mem.satb_active_ != 0))
+         {
+           ___frame_root_cursor cursor = ___frame_ordinary_root_begin (&fd);
+           int first, past;
+           while (___frame_root_next_run (&cursor, &first, &past))
+             ___EXT(___gc_satb_barrier_range)(___ps, &___STK(past - 1),
+                                              ___CAST(___SIZE_TS, past - first));
+           ___WORD_STORE_RELAXED(&___ps->mem.stack_watermark_shaded_frames_,
+                                 ___ps->mem.stack_watermark_shaded_frames_ + 1);
+         }
+
+       ___ADJFP(___FRAME_SPACE(fs))
+     }
+
+   ___JUMPEXTPRM(___NOTHING,ra1)
+
+end-of-code
+
+   (let () (##declare (not warnings)) (0))) ; create a return point
+
+  (##c-code #<<end-of-code
+/* gambit:kernel-entry internal_return */
+
+   /*
+    * Runtime entry: internal_return
+    *
+    * This is the internal return handler.  It is invoked when an
+    * internal return point is returned to.
+    *
+    * Internal return points are used by the compiler when some routine
+    * (e.g.  garbage collector) has to be called but it would be space
+    * inefficient to generate the code to construct a normal continuation
+    * frame (all the live GVM registers would have to be pushed on the
+    * stack).  With internal return points it is not necessary for the
+    * caller to save the live GVM registers before the routine is called,
+    * and restore the GVM registers when the routine returns.  Instead it
+    * is the called routine which saves and restores all the registers.
+    *
+    * The continuation frame for an internal return point has this layout:
+    *
+    *              STACK
+    *          |            |
+    *          +------------+
+    *  ___fp ->|  RESERVED  | ^ <-- added to make stack and heap length equal
+    *          |<ALIGN PAD> | | <-- words added for alignment of frame
+    *          |  ret_adr   | | <-- internal return address (back to caller)
+    *          | GVM reg N  | | ADDED BY ROUTINE
+    *          |    ...     | |
+    *          | GVM reg 0  | |
+    *          |<ALIGN PAD> | v <-- to force known offset from ___fp to ret_adr
+    *          |  slot fs   | ^
+    *          |    ...     | | PUT ON STACK BY CALLER OF ROUTINE
+    *          |  slot 1    | v
+    *          +------------+
+    *          |    ...     |
+    */
+
+   int fs;
+   ___SCMOBJ ira;
+#ifdef ___GAMBIT_REST_OBSERVATION
+   ___WORD *gate2_handler_fp = ___fp;
+#endif
+
+   /* save result in case we are returning from ##force-out-of-line */
+
+   ___ps->temp2 = ___R1;
+
+   /* make ___fp point to internal return address */
+
+   ___ADJFP(___RETI_RA)
+
+   /* pop return address and all GVM registers */
+
+   ira = ___POP;
+   ___POP_REGS
+
+   /* get number of slots put on stack by caller */
+
+   ___RETI_GET_CFS(ira,fs)
+
+   /* adjust ___fp so that slot fs is on top of stack */
+
+   ___ADJFP(fs-___ROUND_TO_MULT(fs,___FRAME_ALIGN))
+
+#ifdef ___GAMBIT_REST_OBSERVATION
+   {
+     extern void ___gate2_unwound(___processor_state, ___WORD *, ___WORD *, int);
+     ___gate2_unwound(___ps, gate2_handler_fp, ___fp, fs);
+   }
+#endif
+
+   /* The handler published its frame cursor before this pop. Keep the
+    * restored caller cursor beside that saved value. */
+   {
+     extern void ___group_demand_note_return_fp(___processor_state, ___WORD *);
+     ___group_demand_note_return_fp(___ps, ___fp);
+   }
+
+   /* jump to internal return point */
+
+   ___COVER_INTERNAL_RETURN_HANDLER_END;
+
+   ___JUMPEXTPRM(___NOTHING,ira)
+
+end-of-code
+
+   (let () (##declare (not warnings)) (0))) ; create a return point
+)
+

@@ -335,7 +335,7 @@ rc-setup-pre:
 rc-setup-post:
 
 dist-pre dist-devel-pre:
-	mkdir $(rootfromhere)/$(PACKAGE_TARNAME)/$(herefromroot)
+	mkdir -p $(rootfromhere)/$(PACKAGE_TARNAME)/$(herefromroot)
 	chmod 777 $(rootfromhere)/$(PACKAGE_TARNAME)/$(herefromroot)
 	@echo "  Copying distribution files:"
 	@for file in $(DISTFILES); do \
@@ -344,7 +344,7 @@ dist-pre dist-devel-pre:
 	  while [ "$${file#*/}" != "$${file}" ]; do \
 	    temp="$${file#*/}"; \
 	    dir="$$dir$${file%$$temp}"; \
-	    mkdir $(rootfromhere)/$(PACKAGE_TARNAME)/$(herefromroot)/$$dir; \
+	    mkdir -p $(rootfromhere)/$(PACKAGE_TARNAME)/$(herefromroot)/$$dir; \
 	    file="$$temp"; \
 	  done; \
 	  ln $(srcdirpfx)$$dir$$file $(rootfromhere)/$(PACKAGE_TARNAME)/$(herefromroot)/$$dir 2> /dev/null \

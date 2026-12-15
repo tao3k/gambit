@@ -1,0 +1,760 @@
+;;;============================================================================
+
+;;; File: "locks.scm"
+
+;;; Copyright (c) 2026 by Gambit Contributors, All Rights Reserved.
+
+;;;============================================================================
+
+;;; Fiber Mutex, Barrier, RWLock, Condvar, Once, Latch, Notify, & Rate-Limiter Tests
+
+;; Lock-free fiber-mutex: validation, double-unlock guard, exception-safe
+;; unwind release, and 40-fiber x 50-op = 2,000 strict mutual exclusion stress.
+(let ((m (make-fiber-mutex)))
+  (test-equal #t (fiber-mutex? m))
+  (test-equal #f (fiber-mutex? 'not-mtx))
+  (test-equal #t (with-exception-catcher (lambda (e) #t) (lambda () (fiber-mutex-try-lock! 'bad) #f)))
+  (test-equal #t (with-exception-catcher (lambda (e) #t) (lambda () (fiber-mutex-lock! 'bad) #f)))
+  (test-equal #t (with-exception-catcher (lambda (e) #t) (lambda () (fiber-mutex-unlock! 'bad) #f)))
+  (test-equal #t (with-exception-catcher (lambda (e) #t) (lambda () (with-fiber-mutex 'bad (lambda () 1)) #f)))
+  (test-equal #t (with-exception-catcher (lambda (e) #t) (lambda () (with-fiber-mutex m 'bad) #f)))
+  ;; Unlocking an unlocked mutex must raise an error
+  (test-equal #t (with-exception-catcher (lambda (e) #t) (lambda () (fiber-mutex-unlock! m) #f)))
+  (test-equal #t (fiber-mutex-try-lock! m))
+  (test-equal #f (fiber-mutex-try-lock! m))
+  (fiber-mutex-unlock! m)
+  (test-equal #t (with-exception-catcher (lambda (e) #t) (lambda () (fiber-mutex-unlock! m) #f))))
+
+(let* ((p (##current-vm-processor-count))
+       (w (max 2 (min 12 p)))
+       (mtx (make-fiber-mutex))
+       (cur-active (make-atomic-fxbox 0))
+       (max-active (make-atomic-fxbox 0))
+       (non-atomic-sum 0)
+       (unwind-err #f)
+       (post-unwind-locked? #f))
+  (run-fibers
+   (lambda ()
+     ;; Exception inside with-fiber-mutex must release the mutex cleanly
+     (set! unwind-err
+       (with-exception-catcher
+        (lambda (e) e)
+        (lambda ()
+          (with-fiber-mutex mtx (lambda () (raise 'mtx-boom))))))
+     (set! post-unwind-locked? (fiber-mutex-try-lock! mtx))
+     (if post-unwind-locked? (fiber-mutex-unlock! mtx))
+     ;; 40 fibers x 50 critical sections = 2,000 strictly serialized updates
+     (with-nursery
+      (lambda (n)
+        (let lp ((i 0))
+          (if (fx< i 40)
+              (begin
+                (fiber-spawn
+                 (lambda ()
+                   (let inner ((k 0))
+                     (if (fx< k 50)
+                         (begin
+                           (with-fiber-mutex
+                            mtx
+                            (lambda ()
+                              (let ((now (fx+ (atomic-fxbox+/fetch! cur-active 1) 1)))
+                                (let mx ()
+                                  (let ((m (atomic-fxbox-ref max-active)))
+                                    (if (fx> now m)
+                                        (if (not (fx= (atomic-fxbox-compare-and-swap! max-active m now) m))
+                                            (mx)))))
+                                (let ((prev non-atomic-sum))
+                                  (if (fx= (fxand k 7) 0) (fiber-yield))
+                                  (set! non-atomic-sum (fx+ prev 1)))
+                                (atomic-fxbox+/fetch! cur-active -1))))
+                           (inner (fx+ k 1))))))
+                 n)
+                (lp (fx+ i 1))))))))
+   workers: w)
+  (test-equal 'mtx-boom unwind-err)
+  (test-equal #t post-unwind-locked?)
+  (test-equal 1 (atomic-fxbox-ref max-active))
+  (test-equal 0 (atomic-fxbox-ref cur-active))
+  (test-equal 2000 non-atomic-sum))
+
+;; Reusable multi-generation fiber-barrier: validation, parties=1 fast path,
+;; and 8 fibers x 5 consecutive generations verifying exact single-leader
+;; election per generation and strict lockstep phase ordering.
+(test-equal #t (with-exception-catcher (lambda (e) #t) (lambda () (make-fiber-barrier 0) #f)))
+(test-equal #t (with-exception-catcher (lambda (e) #t) (lambda () (make-fiber-barrier -3) #f)))
+(test-equal #t (with-exception-catcher (lambda (e) #t) (lambda () (make-fiber-barrier 'bad) #f)))
+(test-equal #t (with-exception-catcher (lambda (e) #t) (lambda () (fiber-barrier-wait! 'bad) #f)))
+(let ((b1 (make-fiber-barrier 1)))
+  (test-equal #t (fiber-barrier? b1))
+  (test-equal #t (fiber-barrier-wait! b1))
+  (test-equal #t (fiber-barrier-wait! b1)))
+
+(let* ((p (##current-vm-processor-count))
+       (w (max 2 (min 12 p)))
+       (parties 8)
+       (gens 5)
+       (bar (make-fiber-barrier parties))
+       (phase-marks (make-vector parties -1))
+       (gen-leaders (make-vector gens 0))
+       (total-leaders (make-atomic-fxbox 0))
+       (ordering-errors (make-atomic-fxbox 0)))
+  (run-fibers
+   (lambda ()
+     (with-nursery
+      (lambda (n)
+        (let lp ((id 0))
+          (if (fx< id parties)
+              (begin
+                (fiber-spawn
+                 (lambda ()
+                   (let glp ((g 0))
+                     (if (fx< g gens)
+                         (begin
+                           (if (fx= (fxand (fx+ id g) 3) 0) (fiber-yield))
+                           (vector-set! phase-marks id g)
+                           (let ((leader? (fiber-barrier-wait! bar)))
+                             (if leader?
+                                 (begin
+                                   (atomic-fxbox+/fetch! total-leaders 1)
+                                   (vector-set! gen-leaders g
+                                                (fx+ (vector-ref gen-leaders g) 1))))
+                             ;; Every party must have recorded phase >= g before anyone exits gen g
+                             (let chk ((j 0))
+                               (if (fx< j parties)
+                                   (begin
+                                     (if (fx< (vector-ref phase-marks j) g)
+                                         (atomic-fxbox+/fetch! ordering-errors 1))
+                                     (chk (fx+ j 1)))))
+                             ;; Second barrier ensures all readers finish checking gen g before g+1 writes
+                             (fiber-barrier-wait! bar)
+                             (glp (fx+ g 1)))))))
+                 n)
+                (lp (fx+ id 1))))))))
+   workers: w)
+  (test-equal gens (atomic-fxbox-ref total-leaders))
+  (test-equal 0 (atomic-fxbox-ref ordering-errors))
+  (let chk ((g 0))
+    (if (fx< g gens)
+        (begin
+          (test-equal 1 (vector-ref gen-leaders g))
+          (chk (fx+ g 1))))))
+
+;; Writer-fair lock-free fiber-rwlock: validation, double/cross-unlock guards,
+;; writer-fairness (queued writer blocks new fast-path readers), exception-safe
+;; unwind release, and 24-reader + 8-writer multi-core exclusion & zero torn reads.
+(let ((rw (make-fiber-rwlock)))
+  (test-equal #t (fiber-rwlock? rw))
+  (test-equal #f (fiber-rwlock? 'not-rw))
+  (test-equal #t (with-exception-catcher (lambda (e) #t) (lambda () (fiber-rwlock-try-read-lock! 'bad) #f)))
+  (test-equal #t (with-exception-catcher (lambda (e) #t) (lambda () (fiber-rwlock-read-lock! 'bad) #f)))
+  (test-equal #t (with-exception-catcher (lambda (e) #t) (lambda () (fiber-rwlock-read-unlock! 'bad) #f)))
+  (test-equal #t (with-exception-catcher (lambda (e) #t) (lambda () (fiber-rwlock-try-write-lock! 'bad) #f)))
+  (test-equal #t (with-exception-catcher (lambda (e) #t) (lambda () (fiber-rwlock-write-lock! 'bad) #f)))
+  (test-equal #t (with-exception-catcher (lambda (e) #t) (lambda () (fiber-rwlock-write-unlock! 'bad) #f)))
+  (test-equal #t (with-exception-catcher (lambda (e) #t) (lambda () (with-fiber-read-lock 'bad (lambda () 1)) #f)))
+  (test-equal #t (with-exception-catcher (lambda (e) #t) (lambda () (with-fiber-write-lock rw 'bad) #f)))
+  ;; Double-unlock & cross-unlock must raise errors
+  (test-equal #t (with-exception-catcher (lambda (e) #t) (lambda () (fiber-rwlock-read-unlock! rw) #f)))
+  (test-equal #t (with-exception-catcher (lambda (e) #t) (lambda () (fiber-rwlock-write-unlock! rw) #f)))
+  ;; Multiple concurrent readers block writers; cross-unlock rejected
+  (test-equal #t (fiber-rwlock-try-read-lock! rw))
+  (test-equal #t (fiber-rwlock-try-read-lock! rw))
+  (test-equal #f (fiber-rwlock-try-write-lock! rw))
+  (test-equal #t (with-exception-catcher (lambda (e) #t) (lambda () (fiber-rwlock-write-unlock! rw) #f)))
+  (fiber-rwlock-read-unlock! rw)
+  (test-equal #f (fiber-rwlock-try-write-lock! rw))
+  (fiber-rwlock-read-unlock! rw)
+  ;; Exclusive writer blocks readers and other writers; cross-unlock rejected
+  (test-equal #t (fiber-rwlock-try-write-lock! rw))
+  (test-equal #f (fiber-rwlock-try-read-lock! rw))
+  (test-equal #f (fiber-rwlock-try-write-lock! rw))
+  (test-equal #t (with-exception-catcher (lambda (e) #t) (lambda () (fiber-rwlock-read-unlock! rw) #f)))
+  (fiber-rwlock-write-unlock! rw)
+  (test-equal #t (with-exception-catcher (lambda (e) #t) (lambda () (fiber-rwlock-write-unlock! rw) #f))))
+
+(let* ((p (##current-vm-processor-count))
+       (w (max 2 (min 12 p)))
+       (rw (make-fiber-rwlock))
+       (active-r (make-atomic-fxbox 0))
+       (active-w (make-atomic-fxbox 0))
+       (overlap-errs (make-atomic-fxbox 0))
+       (torn-reads (make-atomic-fxbox 0))
+       (reads-done (make-atomic-fxbox 0))
+       (shared-a 0)
+       (shared-b 0)
+       (r-unwind-err #f)
+       (w-unwind-err #f)
+       (writer-fair-blocked? #f))
+  (run-fibers
+   (lambda ()
+     ;; 1. Exception unwind releases both read and write locks cleanly
+     (set! r-unwind-err
+       (with-exception-catcher
+        (lambda (e) e)
+        (lambda () (with-fiber-read-lock rw (lambda () (raise 'rw-r-boom))))))
+     (set! w-unwind-err
+       (with-exception-catcher
+        (lambda (e) e)
+        (lambda () (with-fiber-write-lock rw (lambda () (raise 'rw-w-boom))))))
+     ;; 2. Writer-fairness: queued writer blocks new fast-path try-read-lock!
+     (let ((writer-ran? #f))
+       (with-nursery
+        (lambda (n)
+          (fiber-rwlock-read-lock! rw)
+          (fiber-spawn
+           (lambda ()
+             (with-fiber-write-lock rw (lambda () (set! writer-ran? #t))))
+           n)
+          (fiber-sleep! 0.01)
+          (set! writer-fair-blocked? (not (fiber-rwlock-try-read-lock! rw)))
+          (fiber-rwlock-read-unlock! rw)))
+       (test-equal #t writer-ran?))
+     ;; 3. Multi-core stress: 24 readers x 60 + 8 writers x 25 = 200 writes, 1440 reads
+     (with-nursery
+      (lambda (n)
+        (let rlp ((i 0))
+          (if (fx< i 24)
+              (begin
+                (fiber-spawn
+                 (lambda ()
+                   (let inner ((k 0))
+                     (if (fx< k 60)
+                         (begin
+                           (with-fiber-read-lock
+                            rw
+                            (lambda ()
+                              (atomic-fxbox+/fetch! active-r 1)
+                              (if (not (fx= (atomic-fxbox-ref active-w) 0))
+                                  (atomic-fxbox+/fetch! overlap-errs 1))
+                              (let ((a shared-a))
+                                (if (fx= (fxand k 7) 0) (fiber-yield))
+                                (let ((b shared-b))
+                                  (if (not (fx= a b))
+                                      (atomic-fxbox+/fetch! torn-reads 1))))
+                              (atomic-fxbox+/fetch! active-r -1)
+                              (atomic-fxbox+/fetch! reads-done 1)))
+                           (inner (fx+ k 1))))))
+                 n)
+                (rlp (fx+ i 1)))))
+        (let wlp ((i 0))
+          (if (fx< i 8)
+              (begin
+                (fiber-spawn
+                 (lambda ()
+                   (let inner ((k 0))
+                     (if (fx< k 25)
+                         (begin
+                           (with-fiber-write-lock
+                            rw
+                            (lambda ()
+                              (let ((nw (fx+ (atomic-fxbox+/fetch! active-w 1) 1)))
+                                (if (or (not (fx= nw 1))
+                                        (not (fx= (atomic-fxbox-ref active-r) 0)))
+                                    (atomic-fxbox+/fetch! overlap-errs 1))
+                                (let ((next (fx+ shared-a 1)))
+                                  (set! shared-a next)
+                                  (if (fx= (fxand k 3) 0) (fiber-yield))
+                                  (set! shared-b next))
+                                (atomic-fxbox+/fetch! active-w -1))))
+                           (inner (fx+ k 1))))))
+                 n)
+                (wlp (fx+ i 1))))))))
+   workers: w)
+  (test-equal 'rw-r-boom r-unwind-err)
+  (test-equal 'rw-w-boom w-unwind-err)
+  (test-equal #t writer-fair-blocked?)
+  (test-equal 0 (atomic-fxbox-ref overlap-errs))
+  (test-equal 0 (atomic-fxbox-ref torn-reads))
+  (test-equal 0 (atomic-fxbox-ref active-r))
+  (test-equal 0 (atomic-fxbox-ref active-w))
+  (test-equal 1440 (atomic-fxbox-ref reads-done))
+  (test-equal 200 shared-a)
+  (test-equal 200 shared-b))
+
+;; Fiber condition variable (fiber-condvar): validation, unlocked-mutex check,
+;; timeout: 0 & 0.015s re-acquiring mutex, early-cancelled 10s timeout on signal,
+;; broadcast wakeup to 12 parked waiters, and 4x100 producer-consumer bounded
+;; buffer built strictly on fiber-mutex + two fiber-condvars.
+(let ((cv (make-fiber-condvar))
+      (mtx (make-fiber-mutex)))
+  (test-equal #t (fiber-condvar? cv))
+  (test-equal #f (fiber-condvar? 'not-cv))
+  (test-equal #t (with-exception-catcher (lambda (e) #t) (lambda () (fiber-condvar-wait! 'bad mtx) #f)))
+  (test-equal #t (with-exception-catcher (lambda (e) #t) (lambda () (fiber-condvar-wait! cv 'bad) #f)))
+  (test-equal #t (with-exception-catcher (lambda (e) #t) (lambda () (fiber-condvar-wait! cv mtx -1) #f)))
+  (test-equal #t (with-exception-catcher (lambda (e) #t) (lambda () (fiber-condvar-signal! 'bad) #f)))
+  (test-equal #t (with-exception-catcher (lambda (e) #t) (lambda () (fiber-condvar-broadcast! 'bad) #f)))
+  ;; Waiting with an unlocked mutex must raise an error
+  (test-equal #t (with-exception-catcher (lambda (e) #t) (lambda () (fiber-condvar-wait! cv mtx) #f))))
+
+(let* ((p (##current-vm-processor-count))
+       (w (max 2 (min 12 p)))
+       (to0-res 'unset)
+       (to0-held? #f)
+       (to15-res 'unset)
+       (to15-held? #f)
+       (sig-res 'unset)
+       (sig-held? #f)
+       (bcast-woken (make-atomic-fxbox 0))
+       (pc-sum (make-atomic-fxbox 0))
+       (pc-cnt (make-atomic-fxbox 0))
+       (t0 (real-time)))
+  (run-fibers
+   (lambda ()
+     ;; 1. Timeout 0 & 0.015s return #f and guarantee mutex is re-acquired
+     (let ((cv (make-fiber-condvar))
+           (mtx (make-fiber-mutex)))
+       (with-fiber-mutex
+        mtx
+        (lambda ()
+          (set! to0-res (fiber-condvar-wait! cv mtx 0))
+          (set! to0-held? (not (fiber-mutex-try-lock! mtx)))
+          (set! to15-res (fiber-condvar-wait! cv mtx 0.015))
+          (set! to15-held? (not (fiber-mutex-try-lock! mtx))))))
+     ;; 2. Signal wakes waiter with 10s timeout in <0.5s, returns #t & holds mutex
+     (let ((cv (make-fiber-condvar))
+           (mtx (make-fiber-mutex))
+           (ready? #f))
+       (with-nursery
+        (lambda (n)
+          (fiber-spawn
+           (lambda ()
+             (fiber-sleep! 0.008)
+             (with-fiber-mutex
+              mtx
+              (lambda ()
+                (set! ready? #t)
+                (fiber-condvar-signal! cv))))
+           n)
+          (with-fiber-mutex
+           mtx
+           (lambda ()
+             (let lp ()
+               (if (not ready?)
+                   (begin
+                     (set! sig-res (fiber-condvar-wait! cv mtx 10.0))
+                     (lp))))
+             (set! sig-held? (not (fiber-mutex-try-lock! mtx))))))))
+     ;; 3. Broadcast wakes all 12 parked waiters simultaneously
+     (let ((cv (make-fiber-condvar))
+           (mtx (make-fiber-mutex))
+           (go? #f)
+           (parked (make-atomic-fxbox 0)))
+       (with-nursery
+        (lambda (n)
+          (let lp ((i 0))
+            (if (fx< i 12)
+                (begin
+                  (fiber-spawn
+                   (lambda ()
+                     (with-fiber-mutex
+                      mtx
+                      (lambda ()
+                        (atomic-fxbox+/fetch! parked 1)
+                        (let wait ()
+                          (if (not go?)
+                              (begin
+                                (fiber-condvar-wait! cv mtx)
+                                (wait))))
+                        (atomic-fxbox+/fetch! bcast-woken 1))))
+                   n)
+                  (lp (fx+ i 1)))))
+          (let wait-all ()
+            (if (fx< (atomic-fxbox-ref parked) 12)
+                (begin (fiber-yield) (wait-all))))
+          (with-fiber-mutex
+           mtx
+           (lambda ()
+             (set! go? #t)
+             (fiber-condvar-broadcast! cv))))))
+     ;; 4. Bounded buffer (cap = 4): 4 producers x 100 items, 4 consumers via mutex + 2 condvars
+     (let ((mtx (make-fiber-mutex))
+           (not-full (make-fiber-condvar))
+           (not-empty (make-fiber-condvar))
+           (buf (make-vector 4 0))
+           (hd 0)
+           (tl 0)
+           (cnt 0)
+           (done-prods 0))
+       (with-nursery
+        (lambda (n)
+          (let plp ((id 0))
+            (if (fx< id 4)
+                (begin
+                  (fiber-spawn
+                   (lambda ()
+                     (let inner ((k 0))
+                       (if (fx< k 100)
+                           (begin
+                             (with-fiber-mutex
+                              mtx
+                              (lambda ()
+                                (let wait-space ()
+                                  (if (fx= cnt 4)
+                                      (begin (fiber-condvar-wait! not-full mtx) (wait-space))))
+                                (vector-set! buf tl k)
+                                (set! tl (fxmodulo (fx+ tl 1) 4))
+                                (set! cnt (fx+ cnt 1))
+                                (fiber-condvar-signal! not-empty)))
+                             (inner (fx+ k 1)))))
+                     (with-fiber-mutex
+                      mtx
+                      (lambda ()
+                        (set! done-prods (fx+ done-prods 1))
+                        (if (fx= done-prods 4)
+                            (fiber-condvar-broadcast! not-empty)))))
+                   n)
+                  (plp (fx+ id 1)))))
+          (let clp ((id 0))
+            (if (fx< id 4)
+                (begin
+                  (fiber-spawn
+                   (lambda ()
+                     (let inner ((lsum 0) (lcnt 0))
+                       (let ((val
+                              (with-fiber-mutex
+                               mtx
+                               (lambda ()
+                                 (let wait-item ()
+                                   (cond
+                                     ((fx> cnt 0)
+                                      (let ((v (vector-ref buf hd)))
+                                        (set! hd (fxmodulo (fx+ hd 1) 4))
+                                        (set! cnt (fx- cnt 1))
+                                        (fiber-condvar-signal! not-full)
+                                        v))
+                                     ((fx= done-prods 4)
+                                      #!eof)
+                                     (else
+                                      (fiber-condvar-wait! not-empty mtx)
+                                      (wait-item))))))))
+                         (if (eof-object? val)
+                             (begin
+                               (atomic-fxbox+/fetch! pc-sum lsum)
+                               (atomic-fxbox+/fetch! pc-cnt lcnt))
+                             (inner (fx+ lsum val) (fx+ lcnt 1))))))
+                   n)
+                  (clp (fx+ id 1)))))))))
+   workers: w)
+  (test-equal #f to0-res)
+  (test-equal #t to0-held?)
+  (test-equal #f to15-res)
+  (test-equal #t to15-held?)
+  (test-equal #t sig-res)
+  (test-equal #t sig-held?)
+  (test-equal #t (< (- (real-time) t0) 0.5))
+  (test-equal 12 (atomic-fxbox-ref bcast-woken))
+  (test-equal 400 (atomic-fxbox-ref pc-cnt))
+  (test-equal (fx* 4 4950) (atomic-fxbox-ref pc-sum)))
+
+;; Poison-free single-init fiber-once: validation, 16-fiber race executing
+;; initializer strictly once, and poison-free rollback & retry when initial
+;; attempts raise exceptions while sibling waiters are parked.
+(let ((o (make-fiber-once)))
+  (test-equal #t (fiber-once? o))
+  (test-equal #f (fiber-once? 'not-once))
+  (test-equal #f (fiber-once-done? o))
+  (test-equal #t (with-exception-catcher (lambda (e) #t) (lambda () (fiber-once-done? 'bad) #f)))
+  (test-equal #t (with-exception-catcher (lambda (e) #t) (lambda () (fiber-once-call! 'bad (lambda () 1)) #f)))
+  (test-equal #t (with-exception-catcher (lambda (e) #t) (lambda () (fiber-once-call! o 'bad) #f))))
+
+(let* ((p (##current-vm-processor-count))
+       (w (max 2 (min 12 p)))
+       (init-runs (make-atomic-fxbox 0))
+       (results (make-vector 16 #f))
+       (retry-attempts (make-atomic-fxbox 0))
+       (retry-errs (make-atomic-fxbox 0))
+       (retry-ok (make-atomic-fxbox 0))
+       (o1 (make-fiber-once))
+       (o2 (make-fiber-once)))
+  (run-fibers
+   (lambda ()
+     ;; 1. 16 competing fibers -> strictly 1 initializer run, all get 9001
+     (with-nursery
+      (lambda (n)
+        (let lp ((i 0))
+          (if (fx< i 16)
+              (let ((idx i))
+                (fiber-spawn
+                 (lambda ()
+                   (if (fx= (fxand idx 3) 0) (fiber-yield))
+                   (vector-set! results idx
+                     (fiber-once-call!
+                      o1
+                      (lambda ()
+                        (fiber-sleep! 0.008)
+                        (atomic-fxbox+/fetch! init-runs 1)
+                        9001))))
+                 n)
+                (lp (fx+ i 1)))))))
+     ;; 2. Poison-free retry: first 2 attempts fail, 3rd commits for all callers
+     (with-nursery
+      (lambda (n)
+        (let lp ((i 0))
+          (if (fx< i 8)
+              (begin
+                (fiber-spawn
+                 (lambda ()
+                   (with-exception-catcher
+                    (lambda (e)
+                      (if (eq? e 'init-transient-fail)
+                          (atomic-fxbox+/fetch! retry-errs 1)))
+                    (lambda ()
+                      (let ((v (fiber-once-call!
+                                o2
+                                (lambda ()
+                                  (let ((att (fx+ (atomic-fxbox+/fetch! retry-attempts 1) 1)))
+                                    (fiber-yield)
+                                    (if (fx<= att 2)
+                                        (raise 'init-transient-fail)
+                                        'recovered-ok))))))
+                        (if (eq? v 'recovered-ok)
+                            (atomic-fxbox+/fetch! retry-ok 1))))))
+                 n)
+                (lp (fx+ i 1))))))))
+   workers: w)
+  (test-equal #t (fiber-once-done? o1))
+  (test-equal 1 (atomic-fxbox-ref init-runs))
+  (let chk ((i 0) (bad 0))
+    (if (fx= i 16)
+        (test-equal 0 bad)
+        (chk (fx+ i 1) (if (fx= (vector-ref results i) 9001) bad (fx+ bad 1)))))
+  (test-equal #t (fiber-once-done? o2))
+  (test-equal 2 (atomic-fxbox-ref retry-errs))
+  (test-equal 6 (atomic-fxbox-ref retry-ok))
+  (test-equal 'recovered-ok (fiber-once-call! o2 (lambda () 'should-not-run))))
+
+;; Lock-free countdown fiber-latch: validation, pre-closed count=0, 16-worker
+;; concurrent countdown with strictly 1 zero-crossing, extra count-down no-op,
+;; 6-waiter broadcast, and fiber-select composition via fiber-latch-channel.
+(let ((l0 (make-fiber-latch 0)))
+  (test-equal #t (fiber-latch? l0))
+  (test-equal #f (fiber-latch? 'not-latch))
+  (test-equal 0 (fiber-latch-count l0))
+  (test-equal #f (fiber-latch-count-down! l0))
+  (test-equal #t (fiber-channel-closed? (fiber-latch-channel l0)))
+  (fiber-latch-wait! l0)
+  (test-equal #t (with-exception-catcher (lambda (e) #t) (lambda () (make-fiber-latch -1) #f)))
+  (test-equal #t (with-exception-catcher (lambda (e) #t) (lambda () (fiber-latch-count 'bad) #f)))
+  (test-equal #t (with-exception-catcher (lambda (e) #t) (lambda () (fiber-latch-channel 'bad) #f)))
+  (test-equal #t (with-exception-catcher (lambda (e) #t) (lambda () (fiber-latch-count-down! l0 -1) #f)))
+  (test-equal #t (with-exception-catcher (lambda (e) #t) (lambda () (fiber-latch-wait! 'bad) #f))))
+
+(let* ((p (##current-vm-processor-count))
+       (w (max 2 (min 12 p)))
+       (latch (make-fiber-latch 16))
+       (zero-crosses (make-atomic-fxbox 0))
+       (waiters-woken (make-atomic-fxbox 0))
+       (sel-latch-res #f))
+  (run-fibers
+   (lambda ()
+     (with-nursery
+      (lambda (n)
+        ;; 6 broadcast waiters + 1 fiber-select waiter
+        (let wlp ((i 0))
+          (if (fx< i 6)
+              (begin
+                (fiber-spawn
+                 (lambda ()
+                   (fiber-latch-wait! latch)
+                   (if (fx= (fiber-latch-count latch) 0)
+                       (atomic-fxbox+/fetch! waiters-woken 1)))
+                 n)
+                (wlp (fx+ i 1)))))
+        (fiber-spawn
+         (lambda ()
+           (set! sel-latch-res
+             (fiber-select
+               (recv: (fiber-latch-channel latch) (_) 'latch-fired)
+               (timeout: 2.0 'timed-out))))
+         n)
+        ;; 16 workers counting down concurrently
+        (let clp ((i 0))
+          (if (fx< i 16)
+              (begin
+                (fiber-spawn
+                 (lambda ()
+                   (if (fx= (fxand i 3) 0) (fiber-yield))
+                   (if (fiber-latch-count-down! latch)
+                       (atomic-fxbox+/fetch! zero-crosses 1)))
+                 n)
+                (clp (fx+ i 1))))))))
+   workers: w)
+  (test-equal 0 (fiber-latch-count latch))
+  (test-equal #f (fiber-latch-count-down! latch))
+  (test-equal 1 (atomic-fxbox-ref zero-crosses))
+  (test-equal 6 (atomic-fxbox-ref waiters-woken))
+  (test-equal 'latch-fired sel-latch-res))
+
+
+;; Permit-storing event notify (fiber-notify): validation, stored-permit
+;; coalescing (clamped at 1), notify-waiters! non-storing semantics, 12-waiter
+;; broadcast wakeup, timeout handling, and multi-core notify-one stress.
+(test-assert (not (fiber-notify? 123)))
+(test-error (fiber-notify-one! 123))
+(test-error (fiber-notify-waiters! 123))
+(test-error (fiber-notify-wait! 123))
+(test-error (fiber-notify-wait! (make-fiber-notify) -1))
+(test-error (fiber-notify-wait! (make-fiber-notify) 'bad))
+
+(run-fibers
+ (lambda ()
+   ;; Coalesced single stored permit: multiple notify-one! with 0 waiters store at most 1
+   (let ((n (make-fiber-notify)))
+     (test-assert (fiber-notify? n))
+     (fiber-notify-one! n)
+     (fiber-notify-one! n)
+     (fiber-notify-one! n)
+     (test-equal #t (fiber-notify-wait! n 0.05 'timeout))
+     (test-equal 'timeout (fiber-notify-wait! n 0.01 'timeout)))
+
+   ;; notify-waiters! with 0 waiters does NOT store a lingering permit
+   (let ((n (make-fiber-notify)))
+     (fiber-notify-waiters! n)
+     (test-equal 'timeout (fiber-notify-wait! n 0.01 'timeout)))
+
+   ;; notify-waiters! wakes all 12 parked waiters simultaneously
+   (let ((n (make-fiber-notify))
+         (ready (make-atomic-fxbox 0))
+         (woken (make-atomic-fxbox 0)))
+     (with-nursery
+      (lambda (nu)
+        (let loop ((i 0))
+          (if (fx< i 12)
+              (begin
+                (fiber-spawn
+                 (lambda ()
+                   (atomic-fxbox+/fetch! ready 1)
+                   (if (eq? (fiber-notify-wait! n 2.0 'timeout) #t)
+                       (atomic-fxbox+/fetch! woken 1)))
+                 nu)
+                (loop (fx+ i 1)))))
+        (let spin ()
+          (if (fx< (atomic-fxbox-ref ready) 12)
+              (begin (fiber-yield) (spin))))
+        (fiber-sleep! 0.005)
+        (fiber-notify-waiters! n)))
+     (test-equal 12 (atomic-fxbox-ref woken))
+     ;; No lingering permit stored after broadcast
+     (test-equal 'timeout (fiber-notify-wait! n 0.005 'timeout)))
+
+   ;; Multi-core notify-one! ping-pong across 200 sequential wakeups
+   (let ((n1 (make-fiber-notify))
+         (n2 (make-fiber-notify))
+         (count (make-atomic-fxbox 0)))
+     (with-nursery
+      (lambda (nu)
+        (fiber-spawn
+         (lambda ()
+           (let lp ((i 0))
+             (if (fx< i 200)
+                 (begin
+                   (fiber-notify-wait! n1)
+                   (atomic-fxbox+/fetch! count 1)
+                   (fiber-notify-one! n2)
+                   (lp (fx+ i 1))))))
+         nu)
+        (fiber-spawn
+         (lambda ()
+           (let lp ((i 0))
+             (if (fx< i 200)
+                 (begin
+                   (fiber-notify-one! n1)
+                   (fiber-notify-wait! n2)
+                   (lp (fx+ i 1))))))
+         nu)))
+     (test-equal 200 (atomic-fxbox-ref count)))))
+
+;;;----------------------------------------------------------------------------
+;;; Lazy Token-Bucket Rate Limiter (fiber-rate-limiter)
+
+;; Validation
+(test-equal #f (fiber-rate-limiter? 42))
+(test-equal #t (with-exception-catcher (lambda (e) #t) (lambda () (make-fiber-rate-limiter 0) #f)))
+(test-equal #t (with-exception-catcher (lambda (e) #t) (lambda () (make-fiber-rate-limiter -5 2) #f)))
+(test-equal #t (with-exception-catcher (lambda (e) #t) (lambda () (make-fiber-rate-limiter 10 0) #f)))
+(let ((rl (make-fiber-rate-limiter 10 2)))
+  (test-equal #t (fiber-rate-limiter? rl))
+  (test-equal #t (with-exception-catcher (lambda (e) #t) (lambda () (fiber-rate-limiter-try-acquire! 'bad) #f)))
+  (test-equal #t (with-exception-catcher (lambda (e) #t) (lambda () (fiber-rate-limiter-try-acquire! rl 0) #f)))
+  (test-equal #t (with-exception-catcher (lambda (e) #t) (lambda () (fiber-rate-limiter-try-acquire! rl 3) #f)))
+  (test-equal #t (with-exception-catcher (lambda (e) #t) (lambda () (fiber-rate-limiter-acquire! rl 3) #f)))
+  (test-equal #t (with-exception-catcher (lambda (e) #t) (lambda () (fiber-rate-limiter-acquire! rl 1 -0.1) #f)))
+  (test-equal #t (with-exception-catcher (lambda (e) #t) (lambda () (with-fiber-rate-limit 'bad (lambda () 1)) #f)))
+  (test-equal #t (with-exception-catcher (lambda (e) #t) (lambda () (with-fiber-rate-limit rl 'bad) #f))))
+
+(run-fibers
+ (lambda ()
+   ;; Burst cap & non-blocking exhaustion + timeout failure
+   (let ((rl (make-fiber-rate-limiter 2 3)))
+     (test-equal #t (fiber-rate-limiter-try-acquire! rl 1))
+     (test-equal #t (fiber-rate-limiter-try-acquire! rl 2))
+     (test-equal #f (fiber-rate-limiter-try-acquire! rl 1))
+     (test-equal #f (fiber-rate-limiter-acquire! rl 1 0.005)))
+
+   ;; Lazy refill over time & burst clamp + with-fiber-rate-limit
+   (let ((rl (make-fiber-rate-limiter 200 2)))
+     (test-equal #t (fiber-rate-limiter-try-acquire! rl 2))
+     (test-equal #f (fiber-rate-limiter-try-acquire! rl 1))
+     (fiber-sleep! 0.025)
+     ;; Clamped to burst = 2 (cannot acquire 3, can acquire 2, 3rd fails)
+     (test-equal #t (fiber-rate-limiter-try-acquire! rl 2))
+     (test-equal #f (fiber-rate-limiter-try-acquire! rl 1))
+     (test-equal 'paced (with-fiber-rate-limit rl (lambda () 'paced))))
+
+   ;; Multi-fiber SMP pacing conservation (12 fibers x 1 token at 500 tokens/s, burst=2)
+   (let ((rl (make-fiber-rate-limiter 500 2))
+         (granted (make-atomic-fxbox 0))
+         (t0 (real-time)))
+     (with-nursery
+      (lambda (nu)
+        (let lp ((i 0))
+          (if (fx< i 12)
+              (begin
+                (fiber-spawn
+                 (lambda ()
+                   (if (fiber-rate-limiter-acquire! rl 1 2.0)
+                       (atomic-fxbox+/fetch! granted 1)))
+                 nu)
+                (lp (fx+ i 1)))))))
+     (let ((elapsed (- (real-time) t0)))
+       (test-equal 12 (atomic-fxbox-ref granted))
+       ;; 12 tokens with initial burst 2 => need 10 refilled tokens at 500/s => >= 15ms (slack for clock jitter)
+       (test-equal #t (>= elapsed 0.015))))))
+
+;;;----------------------------------------------------------------------------
+;;; Lock-Free Single-Word One-Shot Channel (fiber-oneshot) & Wait-Bit Mutex Stress
+
+;; Validation
+(test-equal #f (fiber-oneshot? 123))
+(test-equal #t (with-exception-catcher (lambda (e) #t) (lambda () (fiber-oneshot-send! 'bad 1) #f)))
+(test-equal #t (with-exception-catcher (lambda (e) #t) (lambda () (fiber-oneshot-try-recv! 'bad) #f)))
+(test-equal #t (with-exception-catcher (lambda (e) #t) (lambda () (fiber-oneshot-recv! 'bad) #f)))
+(test-equal #t (with-exception-catcher (lambda (e) #t) (lambda () (fiber-oneshot-close! 'bad) #f)))
+(test-equal #t (with-exception-catcher (lambda (e) #t) (lambda () (fiber-oneshot-closed? 'bad) #f)))
+(test-equal #t (with-exception-catcher (lambda (e) #t) (lambda () (fiber-oneshot-ready? 'bad) #f)))
+
+;; Send-before-recv & close-before-recv (including #f payload edge case)
+(let ((os (make-fiber-oneshot)))
+  (test-equal #t (fiber-oneshot? os))
+  (test-equal #f (fiber-oneshot-closed? os))
+  (test-equal #f (fiber-oneshot-ready? os))
+  (test-equal 'empty (fiber-oneshot-try-recv! os 'empty))
+  (test-equal #t (fiber-oneshot-send! os #f))
+  (test-equal #f (fiber-oneshot-send! os 'second))
+  (test-equal #f (fiber-oneshot-close! os))
+  (test-equal #f (fiber-oneshot-closed? os))
+  (test-equal #t (fiber-oneshot-ready? os))
+  (test-equal #f (fiber-oneshot-try-recv! os 'empty))
+  (test-equal #f (fiber-oneshot-recv! os)))
+
+(let ((os (make-fiber-oneshot)))
+  (test-equal #t (fiber-oneshot-close! os))
+  (test-equal #f (fiber-oneshot-close! os))
+  (test-equal #f (fiber-oneshot-send! os 'too-late))
+  (test-equal #t (fiber-oneshot-closed? os))
+  (test-equal #t (fiber-oneshot-ready? os))
+  (test-equal #!eof (fiber-oneshot-try-recv! os 'empty))
+  (test-equal #!eof (fiber-oneshot-recv! os)))
+
+;;;============================================================================

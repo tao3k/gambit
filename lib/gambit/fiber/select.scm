@@ -1,0 +1,798 @@
+;;;============================================================================
+
+;;; File: "select.scm"
+
+;;; Copyright (c) 2026 by Gambit Contributors, All Rights Reserved.
+
+;;;============================================================================
+
+;;; Multi-Channel Fair fiber-select & Single-Channel Timed Parking
+
+;; Direct single-channel 4-state Dekker timed park for fiber-recv-timeout!
+;; and fiber-send-timeout! (zero ops-vec / regs-list / call-with-values overhead).
+(define (%ch-single-unregister! ch send? entry)
+  (let ((lock (%ch-lock ch)))
+    (%spin-lock! lock)
+    (if send?
+        (begin
+          (let rm ((cur (%ch-sel-send-waiters ch)) (prev #f))
+            (cond
+              ((null? cur) #!void)
+              ((eq? (car cur) entry)
+               (if prev
+                   (set-cdr! prev (cdr cur))
+                   (%ch-sel-send-waiters-set! ch (cdr cur)))
+               (let ((txw (%ch-tx-waiters ch)))
+                 (%fxatom-set-seq! txw (fx- (##vector-ref txw 0) 1))))
+              (else (rm (cdr cur) cur))))
+          (if (and (%wq-empty? (%ch-send-waiters ch))
+                   (null? (%ch-sel-send-waiters ch))
+                   (not (##vector-ref (%ch-tx-waiters ch) 1)))
+              (begin
+                (%ch-clear-tx-wait-bit! ch)
+                (if (##vector-ref (%ch-tx-waiters ch) 1)
+                    (%ch-set-tx-wait-bit! ch)))))
+        (begin
+          (let rm ((cur (%ch-sel-recv-waiters ch)) (prev #f))
+            (cond
+              ((null? cur) #!void)
+              ((eq? (car cur) entry)
+               (if prev
+                   (set-cdr! prev (cdr cur))
+                   (%ch-sel-recv-waiters-set! ch (cdr cur)))
+               (let ((rxw (%ch-rx-waiters ch)))
+                 (%fxatom-set-seq! rxw (fx- (##vector-ref rxw 0) 1))))
+              (else (rm (cdr cur) cur))))
+          (if (and (%wq-empty? (%ch-recv-waiters ch))
+                   (null? (%ch-sel-recv-waiters ch))
+                   (not (##vector-ref (%ch-rx-waiters ch) 1))
+                   (not (##vector-ref (%ch-rx-waiters ch) 2)))
+              (begin
+                (%ch-clear-rx-wait-bit! ch)
+                (if (or (##vector-ref (%ch-rx-waiters ch) 1)
+                        (##vector-ref (%ch-rx-waiters ch) 2))
+                    (%ch-set-rx-wait-bit! ch))))))
+    (%spin-unlock! lock)))
+
+;; Pop and claim the first live 5-state timed rendezvous entry (vector?) from
+;; ch's sel-send-waiters (send-list? = #t) or sel-recv-waiters (send-list? = #f).
+;; Must be called under ch.lock. Returns (cons fk-or-'early entry) or #f.
+(define (%ch-unbuf-pop-timed-locked! ch send-list?)
+  (let lp ((cur (if send-list? (%ch-sel-send-waiters ch) (%ch-sel-recv-waiters ch)))
+           (prev #f))
+    (cond
+      ((null? cur) #f)
+      ((vector? (car cur))
+       (let ((e (car cur))
+             (nxt (cdr cur)))
+         (if prev
+             (set-cdr! prev nxt)
+             (if send-list?
+                 (%ch-sel-send-waiters-set! ch nxt)
+                 (%ch-sel-recv-waiters-set! ch nxt)))
+         (let ((wc (if send-list? (%ch-tx-waiters ch) (%ch-rx-waiters ch))))
+           (%fxatom-set-seq! wc (fx- (##vector-ref wc 0) 1)))
+         (let ((c (%timed-entry-claim! e)))
+           (if c
+               (cons c e)
+               (lp nxt prev)))))
+      (else (lp (cdr cur) cur)))))
+
+;; Unbuffered (cap == 0) direct timed send park continuation:
+;; entry = #(est fk #f val); on handoff returns #t, on close returns %CH-RETRY, on timeout #f.
+(define (%ch-unbuf-park-send-timeout-on-sched! ctx raw-k args)
+  (let* ((ch (car args))
+         (info (cdr args))
+         (tc (%get-tc))
+         (fk (%alloc-fk! ctx raw-k tc #f))
+         (val (vector-ref info 0))
+         (entry (vector-ref info 1))
+         (deadline (vector-ref info 2))
+         (tbox (vector-ref info 3))
+         (est (vector-ref entry 0))
+         (lock (%ch-lock ch))
+         (rwq (%ch-recv-waiters ch))
+         (parked? #f)
+         (direct-res #f)
+         (wake-rk #f)
+         (wake-sel #f))
+    (%nursery-flush! ctx)
+    (if tc (%set-tc! #f))
+    (vector-set! entry 1 fk)
+    (%spin-lock! lock)
+    (cond
+      ((%ch-closed-seq? ch)
+       (set! direct-res %CH-RETRY))
+      ((not (%wq-empty? rwq))
+       (set! wake-rk (%wq-pop! rwq))
+       (set! direct-res #t))
+      (else
+       (let ((hit (%ch-unbuf-pop-timed-locked! ch #f)))
+         (if hit
+             (let ((c (car hit))
+                   (e2 (cdr hit)))
+               (if (eq? c 'early)
+                   (vector-set! e2 3 val)
+                   (set! wake-rk c))
+               (set! direct-res #t))
+             (begin
+               (%ch-sel-send-waiters-set! ch (cons entry (%ch-sel-send-waiters ch)))
+               (let ((txw (%ch-tx-waiters ch)))
+                 (%fxatom-set-seq! txw (fx+ (##vector-ref txw 0) 1)))
+               (let ((sr (%ch-sel-recv-waiters ch)))
+                 (if (and (pair? sr) (pair? (car sr)))
+                     (begin
+                       (set! wake-sel (car sr))
+                       (%ch-sel-recv-waiters-set! ch (cdr sr))
+                       (let ((rxw (%ch-rx-waiters ch)))
+                         (%fxatom-set-seq! rxw (fx- (##vector-ref rxw 0) 1))))))
+               (set! parked? #t))))))
+    (%spin-unlock! lock)
+    (if (not parked?)
+        (begin
+          (if wake-rk
+              (begin
+                (%fk-val-set! wake-rk val)
+                (%wake-fk! wake-rk)))
+          (%free-fk! ctx fk)
+          (if tc (%set-tc! tc))
+          (%return-oneshot! raw-k direct-res))
+        (begin
+          (if wake-sel (%ch-sel-wake-entry! wake-sel))
+          (let ((tn (%timer-schedule! (%wctx-sched ctx) deadline 'timed-entry entry)))
+            (set-car! tbox tn)
+            (let ((prev (%fxatom-cas-seq! est 0 1)))
+              (if (fx= prev 0)
+                  (%sched-switch-next! ctx)
+                  (begin
+                    (%timer-cancel! tn)
+                    (set-car! tbox #f)
+                    (if (fx= prev 3)
+                        (begin (%spin-lock! lock) (%spin-unlock! lock))
+                        (%ch-single-unregister! ch #t entry))
+                    (%free-fk! ctx fk)
+                    (if tc (%set-tc! tc))
+                    (%return-oneshot! raw-k
+                      (if (fx= prev 3)
+                          (if (eq? (vector-ref entry 3) %CH-RETRY) %CH-RETRY #t)
+                          #f))))))))))
+
+(define (%ch-unbuf-park-send-timeout-cont! raw-k ch info)
+  (let ((ctx (%current-wctx)))
+    (##continuation-graft-no-winding
+     (%wctx-sched-k ctx) %ch-unbuf-park-send-timeout-on-sched! ctx raw-k (cons ch info))))
+
+;; Unbuffered (cap == 0) direct timed recv park continuation:
+;; entry = #(est fk %CH-EMPTY #f); on handoff returns payload, on close #!eof, on timeout %CH-EMPTY.
+(define (%ch-unbuf-park-recv-timeout-on-sched! ctx raw-k args)
+  (let* ((ch (car args))
+         (info (cdr args))
+         (tc (%get-tc))
+         (fk (%alloc-fk! ctx raw-k tc #f))
+         (entry (vector-ref info 0))
+         (deadline (vector-ref info 1))
+         (tbox (vector-ref info 2))
+         (est (vector-ref entry 0))
+         (lock (%ch-lock ch))
+         (swq (%ch-send-waiters ch))
+         (parked? #f)
+         (direct-res %CH-EMPTY)
+         (wake-sk #f)
+         (wake-sel #f))
+    (%nursery-flush! ctx)
+    (if tc (%set-tc! #f))
+    (vector-set! entry 1 fk)
+    (%spin-lock! lock)
+    (cond
+      ((not (%wq-empty? swq))
+       (let ((sk (%wq-pop! swq)))
+         (set! direct-res (%fk-val sk))
+         (set! wake-sk sk)))
+      (else
+       (let ((hit (%ch-unbuf-pop-timed-locked! ch #t)))
+         (if hit
+             (let ((c (car hit))
+                   (e2 (cdr hit)))
+               (set! direct-res (vector-ref e2 3))
+               (if (eq? c 'early)
+                   (vector-set! e2 3 #t)
+                   (set! wake-sk c)))
+             (if (%ch-closed-seq? ch)
+                 (set! direct-res #!eof)
+                 (begin
+                   (%ch-sel-recv-waiters-set! ch (cons entry (%ch-sel-recv-waiters ch)))
+                   (let ((rxw (%ch-rx-waiters ch)))
+                     (%fxatom-set-seq! rxw (fx+ (##vector-ref rxw 0) 1)))
+                   (let ((ss (%ch-sel-send-waiters ch)))
+                     (if (and (pair? ss) (pair? (car ss)))
+                         (begin
+                           (set! wake-sel (car ss))
+                           (%ch-sel-send-waiters-set! ch (cdr ss))
+                           (let ((txw (%ch-tx-waiters ch)))
+                             (%fxatom-set-seq! txw (fx- (##vector-ref txw 0) 1))))))
+                   (set! parked? #t)))))))
+    (%spin-unlock! lock)
+    (if (not parked?)
+        (begin
+          (if wake-sk
+              (begin
+                (%fk-val-set! wake-sk #t)
+                (%wake-fk! wake-sk)))
+          (%free-fk! ctx fk)
+          (if tc (%set-tc! tc))
+          (%return-oneshot! raw-k direct-res))
+        (begin
+          (if wake-sel (%ch-sel-wake-entry! wake-sel))
+          (let ((tn (%timer-schedule! (%wctx-sched ctx) deadline 'timed-entry entry)))
+            (set-car! tbox tn)
+            (let ((prev (%fxatom-cas-seq! est 0 1)))
+              (if (fx= prev 0)
+                  (%sched-switch-next! ctx)
+                  (begin
+                    (%timer-cancel! tn)
+                    (set-car! tbox #f)
+                    (if (fx= prev 3)
+                        (begin (%spin-lock! lock) (%spin-unlock! lock))
+                        (%ch-single-unregister! ch #f entry))
+                    (%free-fk! ctx fk)
+                    (if tc (%set-tc! tc))
+                    (%return-oneshot! raw-k
+                      (if (fx= prev 3)
+                          (let ((v (vector-ref entry 3)))
+                            (if (eq? v %CH-RETRY) #!eof v))
+                          %CH-EMPTY))))))))))
+
+(define (%ch-unbuf-park-recv-timeout-cont! raw-k ch info)
+  (let ((ctx (%current-wctx)))
+    (##continuation-graft-no-winding
+     (%wctx-sched-k ctx) %ch-unbuf-park-recv-timeout-on-sched! ctx raw-k (cons ch info))))
+
+(define (%ch-single-park-timeout-on-sched! ctx raw-k args)
+  (let* ((ch (car args))
+         (info (cdr args))
+         (tc (%get-tc))
+         (fk (%alloc-fk! ctx raw-k tc #f))
+         (send? (vector-ref info 0))
+         (entry (vector-ref info 1))
+         (deadline (vector-ref info 2))
+         (tbox (vector-ref info 3))
+         (state (car entry))
+         (lock (%ch-lock ch)))
+    (%nursery-flush! ctx)
+    (if tc (%set-tc! #f))
+    (set-cdr! entry fk)
+    (%spin-lock! lock)
+    (if send?
+        (let ((txw (%ch-tx-waiters ch)))
+          (%ch-sel-send-waiters-set! ch (cons entry (%ch-sel-send-waiters ch)))
+          (%fxatom-set-seq! txw (fx+ (##vector-ref txw 0) 1))
+          (%ch-set-tx-wait-bit! ch))
+        (let ((rxw (%ch-rx-waiters ch)))
+          (%ch-sel-recv-waiters-set! ch (cons entry (%ch-sel-recv-waiters ch)))
+          (%fxatom-set-seq! rxw (fx+ (##vector-ref rxw 0) 1))
+          (%ch-set-rx-wait-bit! ch)))
+    (%spin-unlock! lock)
+    (let ((tn (%timer-schedule! (%wctx-sched ctx) deadline 'select entry)))
+      (set-car! tbox tn)
+      (%seq-cst-fence!)
+      (let ((ready? (if send?
+                        (or (%ch-closed-seq? ch) (%select-reg-ready? 'send ch))
+                        (%select-reg-ready? 'recv ch))))
+        (if ready?
+            (begin
+              (%fxatom-set-seq! state 3)
+              (%timer-cancel! tn)
+              (set-car! tbox #f)
+              (%ch-single-unregister! ch send? entry)
+              (%free-fk! ctx fk)
+              (if tc (%set-tc! tc))
+              (%return-oneshot! raw-k 'aborted))
+            (if (fx= (%fxatom-cas-seq! state 0 1) 0)
+                (%sched-switch-next! ctx)
+                (begin
+                  (%timer-cancel! tn)
+                  (set-car! tbox #f)
+                  (%ch-single-unregister! ch send? entry)
+                  (%free-fk! ctx fk)
+                  (if tc (%set-tc! tc))
+                  (%return-oneshot! raw-k 'aborted))))))))
+
+(define (%ch-single-park-timeout-cont! raw-k ch info)
+  (let ((ctx (%current-wctx)))
+    (##continuation-graft-no-winding
+     (%wctx-sched-k ctx) %ch-single-park-timeout-on-sched! ctx raw-k (cons ch info))))
+
+;; Returns #t if any arm in `regs` is already ready after seq-cst fence.
+(define (%select-any-reg-ready? regs)
+  (let rchk ((rs regs))
+    (cond
+      ((null? rs) #f)
+      ((%select-reg-ready? (vector-ref (car rs) 0) (vector-ref (car rs) 1)) #t)
+      (else (rchk (cdr rs))))))
+
+;; Cold abort path for `%select-park-on-sched!`: marks entry EARLY_SIGNAL(3),
+;; cancels timer if armed, unregisters `reg-list`, clears SATB refs, frees fk.
+(define (%select-park-abort! ctx raw-k pctx entry fk tc reg-list)
+  (%fxatom-set-seq! (car entry) 3)
+  (let ((tn (vector-ref pctx 3)))
+    (if tn
+        (begin
+          (%timer-cancel! tn)
+          (vector-set! pctx 3 #f))))
+  (if (pair? reg-list)
+      (%select-unregister-all! reg-list entry))
+  (set-cdr! entry #f)
+  (vector-set! pctx 1 #f)
+  (%free-fk! ctx fk)
+  (if tc (%set-tc! tc))
+  (%return-oneshot! raw-k 'aborted))
+
+;; Multi-endpoint Dekker park continuation (4-state protocol):
+;;   0 = REGISTERING  (registering across arms; wakers transition 0 -> 3 without waking fk)
+;;   1 = PARKED       (all registrations complete; wakers CAS 1 -> 2 and call %wake-fk!)
+;;   2 = CLAIMED      (fk woken exactly once)
+;;   3 = EARLY_SIGNAL (signaled during registration; this fiber aborts & unregisters cleanly)
+;; Reusable 5-slot `pctx`: `#(regs entry deadline tnode io-gens)`.
+;; Pre-publish invariant: `entry` (`pctx[1]`), `(cdr entry)` (`fk`), and `pctx[3]`
+;; (`tnode`) are written strictly BEFORE `state: 0 -> 1` seq-cst CAS; zero
+;; post-publish reads/writes on `pctx` or `entry` once parked.
+(define (%select-park-on-sched! ctx raw-k pctx)
+  (let* ((entry (vector-ref pctx 1))
+         (tc (%get-tc))
+         (fk (%alloc-fk! ctx raw-k tc #f)))
+    (%nursery-flush! ctx)
+    (if tc (%set-tc! #f))
+    (set-cdr! entry fk)
+    (let* ((regs (vector-ref pctx 0))
+           (reg-res (%select-register-all! regs entry (vector-ref pctx 4))))
+      (if (not (eq? reg-res #t))
+          (%select-park-abort! ctx raw-k pctx entry fk tc reg-res)
+          (let ((deadline (vector-ref pctx 2)))
+            (if deadline
+                (vector-set! pctx 3 (%timer-schedule! (%wctx-sched ctx) deadline 'select entry)))
+            (%seq-cst-fence!)
+            (if (or (%select-any-reg-ready? regs)
+                    (and deadline (fx>= (%timer-now-us) deadline))
+                    (not (fx= (%fxatom-cas-seq! (car entry) 0 1) 0)))
+                (%select-park-abort! ctx raw-k pctx entry fk tc regs)
+                (if (and (not (%wctx-lifo ctx))
+                         (%dq-empty-rlx? (%wctx-dq ctx))
+                         (not (fx= (fxand (%wctx-ticks ctx) 15) 15)))
+                    (%worker-dispatch ctx 0)
+                    (%sched-switch-next! ctx))))))))
+
+(define (%select-park-cont! raw-k pctx)
+  (let ((ctx (%current-wctx)))
+    (##continuation-graft-no-winding
+     (%wctx-sched-k ctx) %select-park-on-sched! ctx raw-k pctx)))
+
+;; Snapshot async I/O endpoint's C-slab readiness epoch before non-blocking poll.
+(define (%select-peek-io-gen! io-gens idx ch)
+  (cond
+    ((fiber-tcp-stream? ch)
+     (vector-set! io-gens idx (%io-peek-gen-acq (%ftcps-sched ch) (%ftcps-fd ch) #f)))
+    ((fiber-tcp-listener? ch)
+     (vector-set! io-gens idx (%io-peek-gen-acq (%ftcpl-sched ch) (%ftcpl-fd ch) #f)))
+    ((fiber-udp-socket? ch)
+     (vector-set! io-gens idx (%io-peek-gen-acq (%fudp-sched ch) (%fudp-fd ch) #f)))
+    ((fiber-unix-stream? ch)
+     (vector-set! io-gens idx (%io-peek-gen-acq (%funixs-sched ch) (%funixs-fd ch) #f)))
+    ((fiber-unix-listener? ch)
+     (vector-set! io-gens idx (%io-peek-gen-acq (%funixl-sched ch) (%funixl-fd ch) #f)))
+    ((fiber-fd-stream? ch)
+     (vector-set! io-gens idx (%io-peek-gen-acq (%ffds-sched ch) (%ffds-fd ch) #f)))
+    ((fiber-stream-reader? ch)
+     (vector-set! io-gens idx (%io-peek-gen-acq (%fstrr-sched ch) (%fstrr-fd ch) #f)))))
+
+;; Zero-closure fair rotating non-blocking poll storing winning payload into
+;; `out-vec[out-idx]` and returning winning fixnum index (`>= 0`), or `-1` on miss.
+(define (%select-try-poll-into! ops-vec n start io-gens out-vec out-idx)
+  (let ((last (fx- n 1)))
+    (let loop ((step 0) (idx start))
+      (if (fx= step n)
+          -1
+          (let* ((op (vector-ref ops-vec idx))
+                 (next-idx (if (fx= idx last) 0 (fx+ idx 1))))
+            (if (eq? (car op) 'recv)
+                (let ((ch (cdr op)))
+                  (if io-gens (%select-peek-io-gen! io-gens idx ch))
+                  (let ((v (%select-try-recv! ch %SEL-EMPTY)))
+                    (if (not (eq? v %SEL-EMPTY))
+                        (begin
+                          (vector-set! out-vec out-idx v)
+                          idx)
+                        (loop (fx+ step 1) next-idx))))
+                (if (fiber-try-send! (cadr op) (caddr op))
+                    (begin
+                      (vector-set! out-vec out-idx #t)
+                      idx)
+                    (loop (fx+ step 1) next-idx))))))))
+
+;; Fast-hit non-blocking poll returning `(values idx val)` on hit or
+;; `(values -1 %SEL-EMPTY)` on miss (avoids extra pair allocation on fast hit).
+(define (%select-try-poll! ops-vec n start io-gens)
+  (let ((last (fx- n 1)))
+    (let loop ((step 0) (idx start))
+      (if (fx= step n)
+          (values -1 %SEL-EMPTY)
+          (let* ((op (vector-ref ops-vec idx))
+                 (next-idx (if (fx= idx last) 0 (fx+ idx 1))))
+            (if (eq? (car op) 'recv)
+                (let ((ch (cdr op)))
+                  (if io-gens (%select-peek-io-gen! io-gens idx ch))
+                  (let ((v (%select-try-recv! ch %SEL-EMPTY)))
+                    (if (not (eq? v %SEL-EMPTY))
+                        (values idx v)
+                        (loop (fx+ step 1) next-idx))))
+                (if (fiber-try-send! (cadr op) (caddr op))
+                    (values idx #t)
+                    (loop (fx+ step 1) next-idx))))))))
+
+;; Build deduplicated #(kind ch idx) registration list lazily (only when parking).
+(define (%select-build-regs ops-vec n)
+  (let loop ((i 0) (regs '()))
+    (if (fx= i n)
+        regs
+        (let* ((op (vector-ref ops-vec i))
+               (kind (car op))
+               (ch (if (eq? kind 'recv) (cdr op) (cadr op))))
+          (let dup ((rs regs))
+            (cond
+              ((null? rs) (loop (fx+ i 1) (cons (vector kind ch i) regs)))
+              ((and (eq? (vector-ref (car rs) 0) kind)
+                    (eq? (vector-ref (car rs) 1) ch))
+               (loop (fx+ i 1) regs))
+              (else (dup (cdr rs)))))))))
+
+;; State-packed 15-slot TCP4 select descriptor (`t4ctx`):
+;;   0:ior  1:pvec  2:k  3:s0  4:s1  5:s2  6:s3  7:biased?  8:start
+;;   9:g0  10:g1   11:g2 12:g3 13:entry  14:ops
+;; Pre-publish invariant: `t4ctx[13]` (`entry`) and `(cdr entry)` (`fk`) are
+;; written strictly BEFORE `%io-sel-reg-tcp4-ctx-c!` performs `est: 0 -> 1` CAS.
+;; On `rc == 1` (parked), this core performs zero further reads/writes on `t4ctx`.
+(define (%select-tcp4-park-on-sched! ctx raw-k t4ctx)
+  (let* ((ior (##vector-ref t4ctx 0))
+         (entry (##vector-ref t4ctx 13))
+         (tc (%get-tc))
+         (fk (%alloc-fk! ctx raw-k tc #f)))
+    (if (fx> (%wctx-nursery-batch ctx) 0) (%nursery-flush! ctx))
+    (if tc (%set-tc! #f))
+    (set-cdr! entry fk)
+    (let ((rc (%io-sel-reg-tcp4-ctx-c! t4ctx)))
+      (if (fx= rc 1)
+          (if (not tc)
+              (%io-sched-finish-harvest!
+               ctx ior (%io-sched-empty-harvest-c! ctx ior %FK-TYPE-PROTO))
+              (%sched-switch-next! ctx))
+          (begin
+            (##vector-set! t4ctx 13 #f)
+            (%free-fk! ctx fk)
+            (if tc (%set-tc! tc))
+            (%return-oneshot! raw-k (if (fx= rc 0) 'aborted 'fallback)))))))
+
+(define (%select-tcp4-park-cont! raw-k t4ctx)
+  (let ((ctx (%current-wctx)))
+    (##continuation-graft-no-winding
+     (%wctx-sched-k ctx) %select-tcp4-park-on-sched! ctx raw-k t4ctx)))
+
+;; Cold fallback / duplicate-stream loop for `%select-tcp4-fast!`.
+;; Kept out of `%select-tcp4-park-loop!` so the hot distinct-stream loop has
+;; only 3 live variables (`t4ctx`, `round`, `aborts`) and compiles with 0 ___OFD.
+(define (%select-tcp4-slow-loop! t4ctx round aborts dup?)
+  (let* ((ior (##vector-ref t4ctx 0))
+         (k (##vector-ref t4ctx 2))
+         (s0 (##vector-ref t4ctx 3))
+         (s1 (##vector-ref t4ctx 4))
+         (s2 (##vector-ref t4ctx 5))
+         (s3 (##vector-ref t4ctx 6))
+         (biased? (##vector-ref t4ctx 7))
+         (start (##vector-ref t4ctx 8))
+         (r0 (list (vector 'recv s0 0)))
+         (r1 (if (and (fx>= k 2) (or (not dup?) (not (eq? s1 s0))))
+                 (cons (vector 'recv s1 1) r0) r0))
+         (r2 (if (and (fx>= k 3) (or (not dup?) (and (not (eq? s2 s0)) (not (eq? s2 s1)))))
+                 (cons (vector 'recv s2 2) r1) r1))
+         (regs (if (and (fx= k 4) (or (not dup?) (and (not (eq? s3 s0)) (not (eq? s3 s1)) (not (eq? s3 s2)))))
+                   (cons (vector 'recv s3 3) r2) r2))
+         (io-gens (make-vector k -1))
+         (pctx (vector regs #f #f #f io-gens)))
+    (let slp ((rd round) (ab aborts))
+      (vector-set! io-gens 0 (##vector-ref t4ctx 9))
+      (if (fx>= k 2) (vector-set! io-gens 1 (##vector-ref t4ctx 10)))
+      (if (fx>= k 3) (vector-set! io-gens 2 (##vector-ref t4ctx 11)))
+      (if (fx= k 4) (vector-set! io-gens 3 (##vector-ref t4ctx 12)))
+      (let ((e2 (cons (%make-fxatom 0) #f)))
+        (vector-set! pctx 1 e2)
+        (let ((sres (##continuation-capture %select-park-cont! pctx)))
+          (if (not (eq? sres 'aborted))
+              (begin
+                (%select-unregister-all! regs e2)
+                (set-cdr! e2 #f)
+                (vector-set! pctx 1 #f)))
+          (let* ((ctx (%current-wctx))
+                 (rx2 (##vector-ref (%ior-rx-bufs ior) (%wctx-wid ctx)))
+                 (rstart (if biased? 0 (fxremainder (fx+ start rd) k)))
+                 (rc2 (%io-select-tcp4-poll-ctx-c! t4ctx rx2 rstart)))
+            (cond
+              ((fx> rc2 0)
+               (values (fxarithmetic-shift-right rc2 20)
+                       (subu8vector rx2 0 (fxand rc2 #xfffff))))
+              ((and (fx< rc2 0) (fx> rc2 -100))
+               (values (fx- (fx- 0 rc2) 1) #!eof))
+              ((fx<= rc2 -100)
+               (%select-ops-generic! (##vector-ref t4ctx 14) #f #f #f biased?))
+              (else
+               (let ((next-ab (if (eq? sres 'aborted) (fx+ ab 1) 0)))
+                 (if (fx>= next-ab 4) (fiber-yield))
+                 (let ((nab (if (fx>= next-ab 4) 0 next-ab)))
+                   (if dup?
+                       (slp (fx+ rd 1) nab)
+                       (%select-tcp4-park-loop! t4ctx (fx+ rd 1) nab))))))))))))
+
+;; Frame-minimal 3-live-var hot park loop for distinct 1..4 TCP4 select arms
+;; (0 ___OFD frames; fresh `(est . fk)` entry per round for anti-ABA safety).
+(define (%select-tcp4-park-loop! t4ctx round aborts)
+  (let ploop ((rd round) (ab aborts))
+    (##vector-set! t4ctx 13 (cons (%make-fxatom 0) #f))
+    (let ((res (##continuation-capture %select-tcp4-park-cont! t4ctx)))
+      (if (eq? res 'fallback)
+          (%select-tcp4-slow-loop! t4ctx rd ab #f)
+          (begin
+            (if (not (eq? res 'aborted))
+                (%io-sel-unreg-tcp4-ctx-c! t4ctx))
+            (let* ((ctx (%current-wctx))
+                   (ior (##vector-ref t4ctx 0))
+                   (rx2 (##vector-ref (%ior-rx-bufs ior) (%wctx-wid ctx)))
+                   (rstart (if (##vector-ref t4ctx 7)
+                               0
+                               (fxremainder (fx+ (##vector-ref t4ctx 8) rd) (##vector-ref t4ctx 2))))
+                   (rc2 (%io-select-tcp4-poll-ctx-c! t4ctx rx2 rstart)))
+              (cond
+                ((fx> rc2 0)
+                 (values (fxarithmetic-shift-right rc2 20)
+                         (subu8vector rx2 0 (fxand rc2 #xfffff))))
+                ((and (fx< rc2 0) (fx> rc2 -100))
+                 (values (fx- (fx- 0 rc2) 1) #!eof))
+                ((fx<= rc2 -100)
+                 (%select-ops-generic! (##vector-ref t4ctx 14) #f #f #f (##vector-ref t4ctx 7)))
+                (else
+                 (let ((next-ab (if (eq? res 'aborted) (fx+ ab 1) 0)))
+                   (if (fx>= next-ab 4)
+                       (begin (fiber-yield) (ploop (fx+ rd 1) 0))
+                       (ploop (fx+ rd 1) next-ab)))))))))))
+
+;; Zero-allocation fast path for 1..4 all-(recv . fiber-tcp-stream) select ops
+;; without default or timeout. Tail-calls `%select-ops-generic!` on unsupported
+;; cases (non-worker, cross-sched, error, JS) so `fiber-select-ops` avoids
+;; `call-with-values` closures and extra continuation frames.
+(define (%select-tcp4-fast! k s0 s1 s2 s3 biased? ops)
+  (let ((ctx0 (%carrier-wctx)))
+    (if (not (%worker-ctx? ctx0))
+        (%select-ops-generic! ops #f #f #f biased?)
+        (let* ((sched (%wctx-sched ctx0))
+               (ior (%sched-io sched)))
+          (if (or (not ior)
+                  (not (eq? (%ftcps-sched s0) sched))
+                  (and (fx>= k 2) (not (eq? (%ftcps-sched s1) sched)))
+                  (and (fx>= k 3) (not (eq? (%ftcps-sched s2) sched)))
+                  (and (fx= k 4) (not (eq? (%ftcps-sched s3) sched))))
+              (%select-ops-generic! ops #f #f #f biased?)
+              (let* ((pvec (%ior-ptr-vec ior))
+                     (wid (%wctx-wid ctx0))
+                     (rx-buf (##vector-ref (%ior-rx-bufs ior) wid))
+                     (peer-buf (##vector-ref (%ior-peer-bufs ior) wid))
+                     (start (if biased? 0 (%select-fast-start k)))
+                     (rc (%io-select-tcp4-poll-c!
+                          pvec rx-buf (fxior (fxarithmetic-shift-left start 3) k)
+                          s0 s1 s2 s3 peer-buf)))
+                (cond
+                  ((fx> rc 0)
+                   (values (fxarithmetic-shift-right rc 20)
+                           (subu8vector rx-buf 0 (fxand rc #xfffff))))
+                  ((and (fx< rc 0) (fx> rc -100))
+                   (values (fx- (fx- 0 rc) 1) #!eof))
+                  ((fx<= rc -100)
+                   (%select-ops-generic! ops #f #f #f biased?))
+                  (else
+                   (let* ((t4ctx (vector ior pvec k s0 s1 s2 s3 biased? start
+                                         (s32vector-ref peer-buf 0)
+                                         (if (fx>= k 2) (s32vector-ref peer-buf 1) -1)
+                                         (if (fx>= k 3) (s32vector-ref peer-buf 2) -1)
+                                         (if (fx= k 4) (s32vector-ref peer-buf 3) -1)
+                                         #f ops))
+                          (all-distinct?
+                           (and (or (fx< k 2) (not (eq? s1 s0)))
+                                (or (fx< k 3) (and (not (eq? s2 s0)) (not (eq? s2 s1))))
+                                (or (fx< k 4) (and (not (eq? s3 s0)) (not (eq? s3 s1)) (not (eq? s3 s2)))))))
+                     (if all-distinct?
+                         (%select-tcp4-park-loop! t4ctx 1 0)
+                         (%select-tcp4-slow-loop! t4ctx 1 0 #t)))))))))))
+
+;; Procedural multi-channel select (fair rotating by default, or priority-biased):
+;;   ops: list of `(cons 'recv ch)` or `(list 'send ch val)`
+;;   default-thunk (optional): invoked when no op is immediately ready
+;;   timeout-secs (optional): non-negative real timeout in seconds
+;;   timeout-thunk (optional): invoked when timeout expires (defaults to (values -2 #f))
+;;   biased? (optional): when #t, always polls arms strictly in declaration order 0..n-1
+;; Returns `(values idx val)` for the winning op (or default/timeout thunk result).
+(define (fiber-select-ops ops
+                          #!optional
+                          (default-thunk #f)
+                          (timeout-secs #f)
+                          (timeout-thunk #f)
+                          (biased? #f))
+  (if (and default-thunk (not (procedure? default-thunk)))
+      (error "fiber-select-ops: default-thunk must be a procedure or #f" default-thunk))
+  (if (and timeout-secs (or (not (real? timeout-secs)) (< timeout-secs 0)))
+      (error "fiber-select-ops: timeout-secs must be a non-negative real or #f" timeout-secs))
+  (if (and timeout-thunk (not (procedure? timeout-thunk)))
+      (error "fiber-select-ops: timeout-thunk must be a procedure or #f" timeout-thunk))
+  (if (and default-thunk timeout-secs)
+      (error "fiber-select-ops: cannot specify both default and timeout"))
+  (cond
+    ((null? ops)
+     (cond
+       (default-thunk (default-thunk))
+       (timeout-secs
+        (fiber-sleep! timeout-secs)
+        (if timeout-thunk (timeout-thunk) (values -2 #f)))
+       (else
+        (error "fiber-select-ops: empty ops list without default or timeout"))))
+    ((and (not default-thunk) (not timeout-secs) (pair? ops)
+          (let ((o0 (car ops)))
+            (and (pair? o0) (eq? (car o0) 'recv) (fiber-tcp-stream? (cdr o0)))))
+     (let ((s0 (cdar ops))
+           (t1 (cdr ops)))
+       (cond
+         ((null? t1)
+          (%select-tcp4-fast! 1 s0 #f #f #f biased? ops))
+         ((and (pair? t1) (pair? (car t1)) (eq? (caar t1) 'recv) (fiber-tcp-stream? (cdar t1)))
+          (let ((s1 (cdar t1))
+                (t2 (cdr t1)))
+            (cond
+              ((null? t2)
+               (%select-tcp4-fast! 2 s0 s1 #f #f biased? ops))
+              ((and (pair? t2) (pair? (car t2)) (eq? (caar t2) 'recv) (fiber-tcp-stream? (cdar t2)))
+               (let ((s2 (cdar t2))
+                     (t3 (cdr t2)))
+                 (cond
+                   ((null? t3)
+                    (%select-tcp4-fast! 3 s0 s1 s2 #f biased? ops))
+                   ((and (pair? t3) (null? (cdr t3))
+                         (pair? (car t3)) (eq? (caar t3) 'recv) (fiber-tcp-stream? (cdar t3)))
+                    (%select-tcp4-fast! 4 s0 s1 s2 (cdar t3) biased? ops))
+                   (else (%select-ops-generic! ops #f #f #f biased?)))))
+              (else (%select-ops-generic! ops #f #f #f biased?)))))
+         (else (%select-ops-generic! ops #f #f #f biased?)))))
+    (else
+     (%select-ops-generic! ops default-thunk timeout-secs timeout-thunk biased?))))
+
+;; Zero-OFD, zero-closure state-packed blocking park loop for generic select.
+;; `gctx` = #(ops-vec n start biased? io-gens pctx timeout-thunk val-slot)
+;; `pctx` = #(regs entry deadline tnode io-gens) (reused across rounds; fresh
+;; `(est . fk)` entry per round for anti-ABA safety).
+(define (%select-generic-park-loop! gctx round aborts)
+  (let* ((pctx (vector-ref gctx 5))
+         (res
+          (if (%worker-ctx? (%carrier-wctx))
+              (let ((entry (cons (%make-fxatom 0) #f)))
+                (vector-set! pctx 1 entry)
+                (let ((r (##continuation-capture %select-park-cont! pctx)))
+                  (let ((tn (vector-ref pctx 3)))
+                    (if tn
+                        (begin
+                          (%timer-cancel! tn)
+                          (vector-set! pctx 3 #f))))
+                  (if (not (eq? r 'aborted))
+                      (begin
+                        (%select-unregister-all! (vector-ref pctx 0) entry)
+                        (set-cdr! entry #f)
+                        (vector-set! pctx 1 #f)))
+                  r))
+              (begin
+                (thread-yield!)
+                'yielded)))
+         (n (vector-ref gctx 1))
+         (rstart (if (vector-ref gctx 3)
+                     0
+                     (fxremainder (fx+ (vector-ref gctx 2) round) n)))
+         (idx (%select-try-poll-into!
+               (vector-ref gctx 0) n rstart (vector-ref gctx 4) gctx 7)))
+    (cond
+      ((fx>= idx 0)
+       (let ((v (vector-ref gctx 7)))
+         (vector-set! gctx 7 #f)
+         (values idx v)))
+      ((let ((dl (vector-ref pctx 2)))
+         (and dl (fx>= (%timer-now-us) dl)))
+       (let ((th (vector-ref gctx 6)))
+         (if th (th) (values -2 #f))))
+      (else
+       (let ((next-aborts (if (eq? res 'aborted) (fx+ aborts 1) 0)))
+         (if (fx>= next-aborts 4)
+             (begin
+               (fiber-yield)
+               (%select-generic-park-loop! gctx (fx+ round 1) 0))
+             (%select-generic-park-loop! gctx (fx+ round 1) next-aborts)))))))
+
+;; Tail-called cold spin + blocking park setup for `%select-ops-generic!`.
+;; Kept out of `%select-ops-generic!` so immediate hits pay zero spill overhead.
+(define (%select-ops-generic-wait! ops-vec n start io-gens timeout-secs timeout-thunk biased?)
+  (let spin ((sp 0))
+    (if (and (not io-gens) (fx< sp 4) (%worker-ctx? (%carrier-wctx)))
+        (begin
+          (%idle-pause-c! sp)
+          (call-with-values
+           (lambda ()
+             (%select-try-poll! ops-vec n
+                                (if biased? 0 (fxremainder (fx+ start sp 1) n)) #f))
+           (lambda (sidx sval)
+             (if (fx>= sidx 0)
+                 (values sidx sval)
+                 (spin (fx+ sp 1))))))
+        (let* ((regs (%select-build-regs ops-vec n))
+               (deadline (if timeout-secs (%timer-deadline-us timeout-secs) #f))
+               (pctx (vector regs #f deadline #f io-gens))
+               (gctx (vector ops-vec n start biased? io-gens pctx timeout-thunk #f)))
+          (%select-generic-park-loop! gctx 1 0)))))
+
+(define (%select-ops-generic! ops default-thunk timeout-secs timeout-thunk biased?)
+  ;; Inline ops validation (zero non-tail frame spill on immediate fast hit).
+  (let* ((n (length ops))
+         (ops-vec (make-vector n #f))
+         (has-io? #f))
+    (let vloop ((xs ops) (i 0))
+      (if (pair? xs)
+          (let ((op (car xs)))
+            (if (not (pair? op))
+                (error "fiber-select-ops: invalid op descriptor" op))
+            (let ((kind (car op)))
+              (cond
+                ((eq? kind 'recv)
+                 (let ((ch (cdr op)))
+                   (cond
+                     ((or (fiber-tcp-listener? ch)
+                          (fiber-tcp-stream? ch)
+                          (fiber-udp-socket? ch)
+                          (fiber-unix-listener? ch)
+                          (fiber-unix-stream? ch)
+                          (fiber-fd-stream? ch)
+                          (fiber-stream-reader? ch))
+                      (set! has-io? #t))
+                     ((and (not (fiber-channel? ch))
+                           (not (fiber-unbounded-channel? ch))
+                           (not (fiber-oneshot? ch))
+                           (not (fiber-watch-receiver? ch))
+                           (not (fiber-broadcast-receiver? ch))
+                           (not (fiber-cancel-token? ch))
+                           (not (fiber-task? ch))
+                           (not (fiber-promise? ch))
+                           (not (fiber-latch? ch))
+                           (not (fiber-join-set? ch))
+                           (not (fiber-ticker? ch))
+                           (not (fiber-notify? ch)))
+                      (error "fiber-select-ops: recv op expected selectable endpoint" ch)))
+                   (vector-set! ops-vec i op)))
+                ((eq? kind 'send)
+                 (if (not (and (pair? (cdr op)) (pair? (cddr op)) (null? (cdddr op))))
+                     (error "fiber-select-ops: send op must be (list 'send ch val)" op))
+                 (if (not (fiber-channel? (cadr op)))
+                     (error "fiber-select-ops: send op expected fiber-channel" (cadr op)))
+                 (vector-set! ops-vec i op))
+                (else
+                 (error "fiber-select-ops: unknown op kind (expected 'recv or 'send)" kind))))
+            (vloop (cdr xs) (fx+ i 1)))))
+    (let ((start (if biased? 0 (%select-fast-start n)))
+          (io-gens (if has-io? (make-vector n -1) #f)))
+      (call-with-values
+       (lambda () (%select-try-poll! ops-vec n start io-gens))
+       (lambda (idx val)
+         (cond
+           ((fx>= idx 0) (values idx val))
+           (default-thunk (default-thunk))
+           ((and timeout-secs (<= timeout-secs 0))
+            (if timeout-thunk (timeout-thunk) (values -2 #f)))
+           (else
+            (%select-ops-generic-wait! ops-vec n start io-gens timeout-secs timeout-thunk biased?))))))))
+
+;;;============================================================================
