@@ -622,6 +622,8 @@ ___SCMOBJ path;)
 
       dir = normalized_dir;
 
+      ___MUTEX_LOCK(___files_mod.cwd_mut);
+
       n = GetCurrentDirectory (___PATH_MAX_LENGTH+1,
                                old_dir);
 
@@ -647,6 +649,8 @@ ___SCMOBJ path;)
                 }
             }
         }
+
+      ___MUTEX_UNLOCK(___files_mod.cwd_mut);
 
       if (e != ___FIX(___NO_ERR))
         result = e;

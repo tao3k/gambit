@@ -80,19 +80,30 @@ ___SCMOBJ dev_condvar;)
 
   ___SCMOBJ dev = ___CONDVAR_NAME_FIELD(dev_condvar);
   ___device_directory *d =
-    ___CAST(___device_directory*,___FOREIGN_PTR_FIELD(dev));
+    ___CAST(___device_directory*, device_borrow_from_foreign (dev));
   ___SCMOBJ e;
   ___STRING_TYPE(___DIR_OPEN_PATH_CE_SELECT) name;
   ___SCMOBJ result;
 
+  if (d == NULL)
+    return ___FIX(___CLOSED_DEVICE_ERR);
+
   if ((e = ___device_directory_read (d, &name)) != ___FIX(___NO_ERR))
-    return e;
+    {
+      ___device_release (___CAST(___device*, d));
+      return e;
+    }
 
   if (name == NULL)
-    return ___EOF;
+    {
+      ___device_release (___CAST(___device*, d));
+      return ___EOF;
+    }
 
-  if ((e = ___STRING_to_SCMOBJ (___PSTATE, name, &result, ___RETURN_POS, ___CE(___DIR_OPEN_PATH_CE_SELECT) ))
-      != ___FIX(___NO_ERR))
+  e = ___STRING_to_SCMOBJ (___PSTATE, name, &result, ___RETURN_POS, ___CE(___DIR_OPEN_PATH_CE_SELECT));
+  ___device_release (___CAST(___device*, d));
+
+  if (e != ___FIX(___NO_ERR))
     return e;
 
   return ___release_scmobj (result);
@@ -147,11 +158,17 @@ ___SCMOBJ dev_condvar;)
 {
   ___SCMOBJ dev = ___CONDVAR_NAME_FIELD(dev_condvar);
   ___device_event_queue *d =
-    ___CAST(___device_event_queue*,___FOREIGN_PTR_FIELD(dev));
+    ___CAST(___device_event_queue*, device_borrow_from_foreign (dev));
   ___SCMOBJ e;
   ___SCMOBJ result;
 
-  if ((e = ___device_event_queue_read (d, &result)) != ___FIX(___NO_ERR))
+  if (d == NULL)
+    return ___FIX(___CLOSED_DEVICE_ERR);
+
+  e = ___device_event_queue_read (d, &result);
+  ___device_release (___CAST(___device*, d));
+
+  if (e != ___FIX(___NO_ERR))
     return e;
 
   return ___release_scmobj (result);
@@ -186,23 +203,134 @@ ___SCMOBJ timeout;)
     }
   else
     {
+#ifdef USE_POSIX
+      ___select_reactor *r =
+        ___CAST(___select_reactor*, ___WORD_LOAD_ACQUIRE (&___PSTATE->os.reactor));
+      ___SCMOBJ condvar;
+      int event_pos = 0;
+      int write_pos = 0;
+      int read_pos = 0;
+      int i;
+
+      if (r == NULL)
+        return ___FIX(___HEAP_OVERFLOW_ERR);
+
+      condvar = ___BTQ_DEQ_NEXT_FIELD(devices);
+
+      while (condvar != devices)
+        {
+#ifndef ___SINGLE_THREADED_VMS
+          ___VOLATILE ___WORD *owner_ptr =
+            ___CAST(___VOLATILE ___WORD*, &___BTQ_OWNER_FIELD(condvar));
+          ___SCMOBJ owner = ___WORD_LOAD_ACQUIRE(owner_ptr);
+#else
+          ___SCMOBJ owner = ___BTQ_OWNER_FIELD(condvar);
+#endif
+          if (reactor_ensure_dev_cap (r, read_pos + 1))
+            {
+#ifndef ___SINGLE_THREADED_VMS
+              ___WORD_STORE_RELEASE(owner_ptr, owner & ~___FIX(1));
+#else
+              ___BTQ_OWNER_FIELD(condvar) = owner & ~___FIX(1);
+#endif
+              switch (___INT(owner)>>1)
+                {
+                case FOR_READING:
+                  r->condvars[read_pos++] = condvar;
+                  break;
+                case FOR_WRITING:
+                  r->condvars[read_pos++] = r->condvars[write_pos];
+                  r->condvars[write_pos++] = condvar;
+                  break;
+                case FOR_EVENT:
+                  r->condvars[read_pos++] = r->condvars[write_pos];
+                  r->condvars[write_pos++] = r->condvars[event_pos];
+                  r->condvars[event_pos++] = condvar;
+                  break;
+                }
+            }
+          else
+            {
+#ifndef ___SINGLE_THREADED_VMS
+              ___WORD_STORE_RELEASE(owner_ptr, owner | ___FIX(1));
+#else
+              ___BTQ_OWNER_FIELD(condvar) = owner | ___FIX(1);
+#endif
+              to = ___time_mod.time_neg_infinity;
+            }
+          condvar = ___BTQ_DEQ_NEXT_FIELD(condvar);
+        }
+
+      for (i=0; i<read_pos; i++)
+        {
+          r->devs[i] =
+            device_borrow_from_foreign (___CONDVAR_NAME_FIELD(r->condvars[i]));
+          r->orig_devs[i] = r->devs[i];
+          if (r->devs[i] == NULL)
+            to = ___time_mod.time_neg_infinity;
+        }
+
+      ___PRIMITIVEUNLOCK(devices,___FIX(___OBJ_LOCK1),___FIX(___OBJ_LOCK2))
+
+      e = ___device_select (r->devs,
+                            read_pos - write_pos,
+                            write_pos - event_pos,
+                            event_pos,
+                            to);
+
+      for (i=0; i<read_pos; i++)
+        {
+          if (r->orig_devs[i] != NULL)
+            ___device_release (r->orig_devs[i]);
+        }
+
+      ___PRIMITIVELOCK(devices,___FIX(___OBJ_LOCK1),___FIX(___OBJ_LOCK2))
+
+      for (i=0; i<read_pos; i++)
+        {
+          if (r->devs[i] == NULL)
+            {
+              condvar = r->condvars[i];
+#ifndef ___SINGLE_THREADED_VMS
+              {
+                ___VOLATILE ___WORD *owner_ptr =
+                  ___CAST(___VOLATILE ___WORD*, &___BTQ_OWNER_FIELD(condvar));
+                ___WORD_STORE_RELEASE(owner_ptr,
+                                      ___WORD_LOAD_ACQUIRE(owner_ptr) | ___FIX(1));
+              }
+#else
+              ___BTQ_OWNER_FIELD(condvar) |= ___FIX(1);
+#endif
+            }
+        }
+#else
       ___device *devs[MAX_CONDVARS];
+      ___device *orig_devs[MAX_CONDVARS];
       ___SCMOBJ condvars[MAX_CONDVARS];
       ___SCMOBJ condvar;
       int event_pos = 0;
       int write_pos = 0;
       int read_pos = 0;
       int i;
-      int j;
 
       condvar = ___BTQ_DEQ_NEXT_FIELD(devices);
 
       while (condvar != devices)
         {
+#ifndef ___SINGLE_THREADED_VMS
+          ___VOLATILE ___WORD *owner_ptr =
+            ___CAST(___VOLATILE ___WORD*, &___BTQ_OWNER_FIELD(condvar));
+          ___SCMOBJ owner = ___WORD_LOAD_ACQUIRE(owner_ptr);
+#else
           ___SCMOBJ owner = ___BTQ_OWNER_FIELD(condvar);
+#endif
           if (read_pos < MAX_CONDVARS-1)
             {
+#ifndef ___SINGLE_THREADED_VMS
+              ___WORD_STORE_RELEASE(owner_ptr, owner & ~___FIX(1));
+#else
               ___BTQ_OWNER_FIELD(condvar) = owner & ~___FIX(1);
+#endif
               switch (___INT(owner)>>1)
                 {
                 case FOR_READING:
@@ -221,7 +349,11 @@ ___SCMOBJ timeout;)
             }
           else
             {
+#ifndef ___SINGLE_THREADED_VMS
+              ___WORD_STORE_RELEASE(owner_ptr, owner | ___FIX(1));
+#else
               ___BTQ_OWNER_FIELD(condvar) = owner | ___FIX(1);
+#endif
               to = ___time_mod.time_neg_infinity;
             }
           condvar = ___BTQ_DEQ_NEXT_FIELD(condvar);
@@ -229,8 +361,11 @@ ___SCMOBJ timeout;)
 
       for (i=0; i<read_pos; i++)
         {
-          devs[i] = ___CAST(___device*,
-                            ___FOREIGN_PTR_FIELD(___CONDVAR_NAME_FIELD(condvars[i])));
+          devs[i] =
+            device_borrow_from_foreign (___CONDVAR_NAME_FIELD(condvars[i]));
+          orig_devs[i] = devs[i];
+          if (devs[i] == NULL)
+            to = ___time_mod.time_neg_infinity;
         }
 
       ___PRIMITIVEUNLOCK(devices,___FIX(___OBJ_LOCK1),___FIX(___OBJ_LOCK2))
@@ -241,6 +376,12 @@ ___SCMOBJ timeout;)
                             event_pos,
                             to);
 
+      for (i=0; i<read_pos; i++)
+        {
+          if (orig_devs[i] != NULL)
+            ___device_release (orig_devs[i]);
+        }
+
       ___PRIMITIVELOCK(devices,___FIX(___OBJ_LOCK1),___FIX(___OBJ_LOCK2))
 
       for (i=0; i<read_pos; i++)
@@ -248,9 +389,19 @@ ___SCMOBJ timeout;)
           if (devs[i] == NULL)
             {
               condvar = condvars[i];
+#ifndef ___SINGLE_THREADED_VMS
+              {
+                ___VOLATILE ___WORD *owner_ptr =
+                  ___CAST(___VOLATILE ___WORD*, &___BTQ_OWNER_FIELD(condvar));
+                ___WORD_STORE_RELEASE(owner_ptr,
+                                      ___WORD_LOAD_ACQUIRE(owner_ptr) | ___FIX(1));
+              }
+#else
               ___BTQ_OWNER_FIELD(condvar) |= ___FIX(1);
+#endif
             }
         }
+#endif
     }
 
   return e;

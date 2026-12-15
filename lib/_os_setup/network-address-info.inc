@@ -9,6 +9,17 @@ void ___cleanup_all_interrupt_handling ___PVOID
 }
 
 
+void ___reset_all_interrupt_handling_after_fork ___PVOID
+{
+#ifdef USE_POSIX
+  ___fd_op_locks_reset_after_fork ();
+#endif
+  ___cleanup_user_interrupt_handling ();
+  ___reset_heartbeat_interrupt_handling_after_fork ();
+  ___cleanup_child_interrupt_handling ();
+}
+
+
 ___EXP_FUNC(void,___mask_all_interrupts_begin)
    ___P((___mask_all_interrupts_state *state),
         (state)
@@ -504,6 +515,7 @@ int arg_num;)
     return ___FIX(___CTOS_HEAP_OVERFLOW_ERR+arg_num);
 
   /* guard against dangling references */
+  ___FIELD(STRUCTURE, result, 0) = ___FAL;
   ___SOCKET_INFO_FAMILY_FIELD(result) = ___FAL;
   ___SOCKET_INFO_PORT_NUMBER_FIELD(result) = ___FAL;
   ___SOCKET_INFO_ADDRESS_FIELD(result) = ___FAL;

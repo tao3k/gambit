@@ -214,7 +214,10 @@ ___device_tty *self;)
       }
     }
 
-  if (d->size_needs_update)
+  ___device_tty_flush_sigcont ();
+
+  if (d->size_needs_update ||
+      ___WORD_LOAD_ACQUIRE (&___tty_mod.sigwinch_epoch) != d->last_sigwinch_epoch)
     {
       ___SCMOBJ e;
       int prev_nb_cols = d->terminal_nb_cols;
@@ -341,7 +344,7 @@ ___stream_index *len_done;)
 {
   ___device_tty *d = self;
 
-  if (d->base.base.write_stage != ___STAGE_OPEN)
+  if (DEVICE_STAGE_LOAD (&d->base.base.write_stage) != ___STAGE_OPEN)
     return ___FIX(___CLOSED_DEVICE_ERR);
 
   return ___device_tty_write (d, buf, len, len_done);
@@ -364,7 +367,7 @@ ___stream_index *len_done;)
 {
   ___device_tty *d = self;
 
-  if (d->base.base.read_stage != ___STAGE_OPEN)
+  if (DEVICE_STAGE_LOAD (&d->base.base.read_stage) != ___STAGE_OPEN)
     return ___FIX(___CLOSED_DEVICE_ERR);
 
 #ifndef USE_POSIX
@@ -508,11 +511,10 @@ ___stream_index *len_done;)
 
             if (!ctrl && alt && !shift && c>='a' && c<='z')
               {
-                static char alt_seq[3];
-                alt_seq[0] = ___UNICODE_ESCAPE;
-                alt_seq[1] = c;
-                alt_seq[2] = '\0';
-                seq = alt_seq;
+                d->alt_seq[0] = ___UNICODE_ESCAPE;
+                d->alt_seq[1] = c;
+                d->alt_seq[2] = '\0';
+                seq = d->alt_seq;
               }
             else if (!ctrl && !alt && !shift && c == 0)
               switch (d->ir.Event.KeyEvent.wVirtualKeyCode)

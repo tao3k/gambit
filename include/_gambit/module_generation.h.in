@@ -324,10 +324,18 @@ ___BEGIN_ALLOC_SUBTYPED(___MAKE_HD_WORDS(n,___sBOXVALUES));
 #define ___INTR_GC         4
 #define ___INTR_OTHER      5
 
-#define ___INTERRUPT_FLAGS() (___ps->intr_flag[0]|___ps->intr_flag[1]|___ps->intr_flag[2]|___ps->intr_flag[3]|___ps->intr_flag[4]|___ps->intr_flag[5])
+#define ___INTERRUPT_FLAGS() \
+(___WORD_LOAD_ACQUIRE(&___ps->intr_flag[0])| \
+ ___WORD_LOAD_ACQUIRE(&___ps->intr_flag[1])| \
+ ___WORD_LOAD_ACQUIRE(&___ps->intr_flag[2])| \
+ ___WORD_LOAD_ACQUIRE(&___ps->intr_flag[3])| \
+ ___WORD_LOAD_ACQUIRE(&___ps->intr_flag[4])| \
+ ___WORD_LOAD_ACQUIRE(&___ps->intr_flag[5]))
 
 #define ___INTERRUPT_AFTER_MASKING(flags) \
-((flags) & ___ps->intr_enabled & ~___ps->intr_mask)
+((flags) & \
+ ___AW_LOAD_ACQUIRE(&___ps->intr_enabled) & \
+ ~___AW_LOAD_ACQUIRE(&___ps->intr_mask))
 
 #define ___INTERRUPT_REQ(flags) \
 (___INTERRUPT_AFTER_MASKING(flags) != ___FIX(0))
@@ -338,13 +346,17 @@ if (___INTERRUPT_REQ(___INTERRUPT_FLAGS())) \
 
 #define ___INTERRUPT_MASK_SET(mask) \
 do { \
-  ___ps->intr_mask = (mask); \
+  ___AW_STORE_RELEASE(&___ps->intr_mask, (mask)); \
+  ___SHARED_MEMORY_BARRIER(); \
   ___STACK_TRIP_ON_IF_INTERRUPT_REQ(); \
 } while (0)
 
-#define ___STACK_TRIP_ON()___ps->stack_trip = ___ps->stack_start
-#define ___STACK_TRIP_OFF()___ps->stack_trip = ___ps->stack_limit
-#define ___STACK_TRIPPED (___fp < ___ps->stack_trip)
+#define ___STACK_TRIP_ON() \
+___PTR_STORE_RELEASE(&___ps->stack_trip, ___PTR_LOAD_ACQUIRE(&___ps->stack_start))
+#define ___STACK_TRIP_OFF() \
+___PTR_STORE_RELEASE(&___ps->stack_trip, ___ps->stack_limit)
+#define ___STACK_TRIPPED \
+(___fp < ___PTR_LOAD_ACQUIRE(&___ps->stack_trip))
 
 #ifdef ___HEARTBEAT_USING_POLL_COUNTDOWN
 #define ___HEARTBEAT_INTERVAL_ENDED (___ps->heartbeat_countdown-- <= 0)
@@ -402,8 +414,14 @@ ___JUMPEXTPRM(___NOTHING,___ps->handler_heap_limit) \
 #define ___CHECK_HEAP_FLO(n,m)___CHECK_HEAP(n,m)
 #endif
 
+#ifdef ___SINGLE_THREADED_VMS
+#define ___FORCE1_STATE_LOAD(s) ___VECTORELEM((s),0)
+#else
+#define ___FORCE1_STATE_LOAD(s) ___CAST(___SCMOBJ,___WORD_LOAD_ACQUIRE(___CAST(___VOLATILE ___WORD*,&___VECTORELEM((s),0))))
+#endif
+
 #define ___FORCE1(n,src) \
-if (___TESTTYPE(___temp=(src),___tSUBTYPED)&&___SUBTYPE(___temp)==___FIX(___sPROMISE)){___ps->temp2=___temp;___pc=___PROMISE_STATE_FIELD(___temp);___temp=___VECTORELEM(___pc,0); if (___temp==___pc){___ps->temp1=___LBL(n);___JUMPEXTPRM(___NOTHING,___ps->handler_force);
+if (___TESTTYPE(___temp=(src),___tSUBTYPED)&&___SUBTYPE(___temp)==___FIX(___sPROMISE)){___ps->temp2=___temp;___pc=___PROMISESTATE(___temp);___temp=___FORCE1_STATE_LOAD(___pc); if (___temp==___pc){___ps->temp1=___LBL(n);___JUMPEXTPRM(___NOTHING,___ps->handler_force);
 #define ___FORCE2 ___temp=___ps->temp2;}}
 #define ___FORCE3 ___temp
 

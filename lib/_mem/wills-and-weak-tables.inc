@@ -132,13 +132,15 @@ ___SCMOBJ ht;)
   ___WORD* body = ___BODY_AS(ht,___tSUBTYPED);
   ___SIZE_TS words = ___HD_WORDS(body[-1]);
   int size2 = words - ___GCHASHTABLE_KEY0;
+  ___WORD flags =
+#ifndef ___SINGLE_THREADED_VMS
+    ___WORD_LOAD_ACQUIRE(___CAST(___VOLATILE ___WORD*, &body[___GCHASHTABLE_FLAGS]));
+#else
+    body[___GCHASHTABLE_FLAGS];
+#endif
   int i;
 
-  body[___GCHASHTABLE_FLAGS] =
-    ___FIXAND(body[___GCHASHTABLE_FLAGS],
-              ___FIXNOT(___FIX(___GCHASHTABLE_FLAG_KEY_MOVED)));
-
-  if (!___FIXZEROP(___FIXAND(body[___GCHASHTABLE_FLAGS],
+  if (!___FIXZEROP(___FIXAND(flags,
                              ___FIX(___GCHASHTABLE_FLAG_UNION_FIND))))
     {
 #if 0
@@ -203,7 +205,7 @@ ___SCMOBJ ht;)
         }
     }
 
-  if (___FIXZEROP(___FIXAND(body[___GCHASHTABLE_FLAGS],
+  if (___FIXZEROP(___FIXAND(flags,
                             ___FIX(___GCHASHTABLE_FLAG_MEM_ALLOC_KEYS))))
     {
       /*
@@ -362,6 +364,33 @@ ___SCMOBJ ht;)
             }
         }
     }
+
+  /* Publish all relocated key/value slots with release ordering and clear
+   * KEY_MOVED | REHASHING via CAS so any concurrent cursor-unpin decrement
+   * in the upper cursor-count bits is preserved. */
+#ifndef ___SINGLE_THREADED_VMS
+  {
+    ___VOLATILE ___WORD *flags_ptr =
+      ___CAST(___VOLATILE ___WORD*, &body[___GCHASHTABLE_FLAGS]);
+    ___WORD clear_mask =
+      ___FIXNOT(___FIX(___GCHASHTABLE_FLAG_KEY_MOVED |
+                       ___GCHASHTABLE_FLAG_REHASHING));
+    ___WORD old_flags;
+    ___WORD new_flags;
+
+    do
+      {
+        old_flags = ___WORD_LOAD_RELAXED(flags_ptr);
+        new_flags = ___FIXAND(old_flags, clear_mask);
+      }
+    while (___COMPARE_AND_SWAP_WORD(flags_ptr, old_flags, new_flags) != old_flags);
+  }
+#else
+  body[___GCHASHTABLE_FLAGS] =
+    ___FIXAND(body[___GCHASHTABLE_FLAGS],
+              ___FIXNOT(___FIX(___GCHASHTABLE_FLAG_KEY_MOVED |
+                               ___GCHASHTABLE_FLAG_REHASHING)));
+#endif
 }
 
 

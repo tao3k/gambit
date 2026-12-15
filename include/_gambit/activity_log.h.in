@@ -25,6 +25,7 @@
 #define ___CONDVAR_DESTROY(cv) (pthread_cond_destroy (&cv) == 0)
 #define ___CONDVAR_WAIT(cv,mut) (pthread_cond_wait (&cv, &mut) == 0)
 #define ___CONDVAR_SIGNAL(cv) (pthread_cond_signal (&cv) == 0)
+#define ___CONDVAR_BROADCAST(cv) (pthread_cond_broadcast (&cv) == 0)
 
 #define ___THREAD_ID (pthread_self())
 
@@ -92,6 +93,7 @@
 #define ___CONDVAR_DESTROY(cv)
 #define ___CONDVAR_WAIT(cv,mut)
 #define ___CONDVAR_SIGNAL(cv)
+#define ___CONDVAR_BROADCAST(cv)
 
 #define ___THREAD_ID 0
 
@@ -198,11 +200,272 @@ ___EXT(___emulated_shared_memory_barrier)()
 #endif
 
 
+/*
+ * Memory-order-explicit atomic operations on words and pointers.
+ * Uses GCC/Clang __atomic builtins when available (C99, C11, C23, and C++11),
+ * falling back to platform-native interlocked operations or barriers.
+ */
+
+#if !defined(___USE_sequential_sync) && !defined(___USE_emulated_sync) && \
+    defined(__ATOMIC_RELAXED) && defined(__ATOMIC_ACQUIRE) && \
+    defined(__ATOMIC_RELEASE) && defined(__ATOMIC_ACQ_REL) && \
+    defined(__ATOMIC_SEQ_CST)
+
+#define ___WORD_LOAD_RELAXED(p) \
+__atomic_load_n((p), __ATOMIC_RELAXED)
+
+#define ___WORD_LOAD_ACQUIRE(p) \
+__atomic_load_n((p), __ATOMIC_ACQUIRE)
+
+#define ___WORD_STORE_RELAXED(p,v) \
+__atomic_store_n((p), (v), __ATOMIC_RELAXED)
+
+#define ___WORD_STORE_RELEASE(p,v) \
+__atomic_store_n((p), (v), __ATOMIC_RELEASE)
+
+#define ___PTR_LOAD_RELAXED(p) \
+__atomic_load_n((p), __ATOMIC_RELAXED)
+
+#define ___PTR_LOAD_ACQUIRE(p) \
+__atomic_load_n((p), __ATOMIC_ACQUIRE)
+
+#define ___PTR_STORE_RELAXED(p,v) \
+__atomic_store_n((p), (v), __ATOMIC_RELAXED)
+
+#define ___PTR_STORE_RELEASE(p,v) \
+__atomic_store_n((p), (v), __ATOMIC_RELEASE)
+
+#define ___WORD_CAS_ACQUIRE(p,oldval,newval) \
+(___COMPARE_AND_SWAP_WORD((p),(oldval),(newval)) == (oldval))
+
+#define ___WORD_CAS_ACQ_REL(p,oldval,newval) \
+(___COMPARE_AND_SWAP_WORD((p),(oldval),(newval)) == (oldval))
+
+#define ___WORD_XCHG_RELEASE(p,v) \
+__atomic_exchange_n((p), (v), __ATOMIC_RELEASE)
+
+#define ___WORD_FETCH_ADD_RELEASE(p,val) \
+__atomic_fetch_add((p), (val), __ATOMIC_RELEASE)
+
+#define ___WORD_FETCH_ADD_ACQ_REL(p,val) \
+__atomic_fetch_add((p), (val), __ATOMIC_ACQ_REL)
+
+#define ___WORD_FETCH_SUB_ACQ_REL(p,val) \
+__atomic_fetch_sub((p), (val), __ATOMIC_ACQ_REL)
+
+#define ___WORD_FETCH_OR_RELEASE(p,val) \
+__atomic_fetch_or((p), (val), __ATOMIC_RELEASE)
+
+#define ___WORD_FETCH_AND_RELEASE(p,val) \
+__atomic_fetch_and((p), (val), __ATOMIC_RELEASE)
+
+#else
+
+#define ___WORD_LOAD_RELAXED(p) \
+(*(p))
+
+#define ___WORD_LOAD_ACQUIRE(p) \
+___COMPARE_AND_SWAP_WORD((p), 0, 0)
+
+#define ___WORD_STORE_RELAXED(p,v) \
+(*(p) = (v))
+
+#define ___WORD_STORE_RELEASE(p,v) \
+do { ___SHARED_MEMORY_BARRIER(); *(p) = (v); } while (0)
+
+#define ___PTR_LOAD_RELAXED(p) \
+(*(p))
+
+#define ___PTR_LOAD_ACQUIRE(p) \
+(*(p))
+
+#define ___PTR_STORE_RELAXED(p,v) \
+(*(p) = (v))
+
+#define ___PTR_STORE_RELEASE(p,v) \
+do { ___SHARED_MEMORY_BARRIER(); *(p) = (v); } while (0)
+
+#define ___WORD_CAS_ACQUIRE(p,oldval,newval) \
+(___COMPARE_AND_SWAP_WORD((p),(oldval),(newval)) == (oldval))
+
+#define ___WORD_CAS_ACQ_REL(p,oldval,newval) \
+(___COMPARE_AND_SWAP_WORD((p),(oldval),(newval)) == (oldval))
+
+#ifdef ___USE_WIN32_sync
+#if ___WS == 4
+#define ___WORD_XCHG_RELEASE(p,v) \
+___CAST(___WORD, InterlockedExchange(___CAST(volatile LONG*, (p)), ___CAST(LONG, (v))))
+#else
+#define ___WORD_XCHG_RELEASE(p,v) \
+___CAST(___WORD, InterlockedExchange64(___CAST(volatile LONGLONG*, (p)), ___CAST(LONGLONG, (v))))
+#endif
+#elif defined(___USE_sequential_sync)
+#define ___WORD_XCHG_RELEASE(p,v) \
+(___ps->temp1 = *(p), *(p) = (v), ___ps->temp1)
+#else
+static ___INLINE ___WORD ___word_xchg_release_fallback
+   ___P((___VOLATILE ___WORD *p, ___WORD v), (p, v) ___VOLATILE ___WORD *p; ___WORD v;)
+{
+  ___WORD oldval = *p;
+  for (;;)
+    {
+      ___WORD prev = ___COMPARE_AND_SWAP_WORD(p, oldval, v);
+      if (prev == oldval)
+        return prev;
+      oldval = prev;
+    }
+}
+#define ___WORD_XCHG_RELEASE(p,v) ___word_xchg_release_fallback((p), (v))
+#endif
+
+#define ___WORD_FETCH_ADD_RELEASE(p,val) \
+___FETCH_AND_ADD_WORD((p), (val))
+
+#define ___WORD_FETCH_ADD_ACQ_REL(p,val) \
+___FETCH_AND_ADD_WORD((p), (val))
+
+#define ___WORD_FETCH_SUB_ACQ_REL(p,val) \
+___FETCH_AND_ADD_WORD((p), -(val))
+
+#ifdef ___USE_WIN32_sync
+#if ___WS == 4
+#define ___WORD_FETCH_OR_RELEASE(p,val) \
+___CAST(___WORD, InterlockedOr(___CAST(volatile LONG*, (p)), ___CAST(LONG, (val))))
+#define ___WORD_FETCH_AND_RELEASE(p,val) \
+___CAST(___WORD, InterlockedAnd(___CAST(volatile LONG*, (p)), ___CAST(LONG, (val))))
+#else
+#define ___WORD_FETCH_OR_RELEASE(p,val) \
+___CAST(___WORD, InterlockedOr64(___CAST(volatile LONGLONG*, (p)), ___CAST(LONGLONG, (val))))
+#define ___WORD_FETCH_AND_RELEASE(p,val) \
+___CAST(___WORD, InterlockedAnd64(___CAST(volatile LONGLONG*, (p)), ___CAST(LONGLONG, (val))))
+#endif
+#elif defined(___USE_sequential_sync)
+#define ___WORD_FETCH_OR_RELEASE(p,val) \
+(___ps->temp1 = *(p), *(p) = ___CAST(___WORD, ___CAST(___UWORD, ___ps->temp1) | ___CAST(___UWORD, (val))), ___ps->temp1)
+#define ___WORD_FETCH_AND_RELEASE(p,val) \
+(___ps->temp1 = *(p), *(p) = ___CAST(___WORD, ___CAST(___UWORD, ___ps->temp1) & ___CAST(___UWORD, (val))), ___ps->temp1)
+#else
+static ___INLINE ___WORD ___word_fetch_or_release_fallback
+   ___P((___VOLATILE ___WORD *p, ___WORD v), (p, v) ___VOLATILE ___WORD *p; ___WORD v;)
+{
+  ___WORD oldval = *p;
+  for (;;)
+    {
+      ___WORD nextval = ___CAST(___WORD, ___CAST(___UWORD, oldval) | ___CAST(___UWORD, v));
+      ___WORD prev = ___COMPARE_AND_SWAP_WORD(p, oldval, nextval);
+      if (prev == oldval)
+        return prev;
+      oldval = prev;
+    }
+}
+static ___INLINE ___WORD ___word_fetch_and_release_fallback
+   ___P((___VOLATILE ___WORD *p, ___WORD v), (p, v) ___VOLATILE ___WORD *p; ___WORD v;)
+{
+  ___WORD oldval = *p;
+  for (;;)
+    {
+      ___WORD nextval = ___CAST(___WORD, ___CAST(___UWORD, oldval) & ___CAST(___UWORD, v));
+      ___WORD prev = ___COMPARE_AND_SWAP_WORD(p, oldval, nextval);
+      if (prev == oldval)
+        return prev;
+      oldval = prev;
+    }
+}
+#define ___WORD_FETCH_OR_RELEASE(p,val) ___word_fetch_or_release_fallback((p), (val))
+#define ___WORD_FETCH_AND_RELEASE(p,val) ___word_fetch_and_release_fallback((p), (val))
+#endif
+
+#endif
+
+
+/*
+ * Lock-free async-signal-safe atomic operations for signal handlers.
+ * Never acquire emulated sync mutexes from signal context.
+ */
+
+#if !defined(___USE_emulated_sync) && !defined(___USE_sequential_sync) && \
+    defined(__ATOMIC_ACQUIRE) && defined(__ATOMIC_RELEASE) && defined(__ATOMIC_SEQ_CST)
+
+#define ___SIGNAL_SAFE_MEMORY_BARRIER() __atomic_thread_fence(__ATOMIC_SEQ_CST)
+#define ___SIGNAL_SAFE_WORD_STORE_RELEASE(p,v) __atomic_store_n((p), (v), __ATOMIC_RELEASE)
+#define ___SIGNAL_SAFE_WORD_LOAD_ACQUIRE(p) __atomic_load_n((p), __ATOMIC_ACQUIRE)
+#define ___SIGNAL_SAFE_PTR_STORE_RELEASE(p,v) __atomic_store_n((p), (v), __ATOMIC_RELEASE)
+#define ___SIGNAL_SAFE_PTR_LOAD_ACQUIRE(p) __atomic_load_n((p), __ATOMIC_ACQUIRE)
+#define ___SIGNAL_SAFE_WORD_INC(p) do { (void)__atomic_fetch_add((p), 1, __ATOMIC_RELAXED); } while (0)
+#define ___SIGNAL_SAFE_INTERRUPT_REQ(flags) \
+  (((flags) & ___AW_SIGNAL_LOAD_ACQUIRE(&___ps->intr_enabled) & \
+    ~___AW_SIGNAL_LOAD_ACQUIRE(&___ps->intr_mask)) != ___FIX(0))
+#define ___SIGNAL_SAFE_STACK_TRIP_ON() \
+  ___SIGNAL_SAFE_PTR_STORE_RELEASE(&___ps->stack_trip, \
+                                   ___SIGNAL_SAFE_PTR_LOAD_ACQUIRE(&___ps->stack_start))
+
+#else
+
+#if defined(__GNUC__) || defined(__clang__)
+#define ___SIGNAL_SAFE_MEMORY_BARRIER() __asm__ __volatile__ ("" ::: "memory")
+#else
+#define ___SIGNAL_SAFE_MEMORY_BARRIER() do {} while (0)
+#endif
+#define ___SIGNAL_SAFE_WORD_STORE_RELEASE(p,v) do { *(p) = (v); } while (0)
+#define ___SIGNAL_SAFE_WORD_LOAD_ACQUIRE(p) (*(p))
+#define ___SIGNAL_SAFE_PTR_STORE_RELEASE(p,v) do { *(p) = (v); } while (0)
+#define ___SIGNAL_SAFE_PTR_LOAD_ACQUIRE(p) (*(p))
+#define ___SIGNAL_SAFE_WORD_INC(p) do { (*(p))++; } while (0)
+#define ___SIGNAL_SAFE_INTERRUPT_REQ(flags) (1)
+#define ___SIGNAL_SAFE_STACK_TRIP_ON() \
+  do { ___ps->stack_trip = ___ps->stack_start; } while (0)
+
+#endif
+
+
+/*
+ * Opaque atomic cell wrappers (`___atomic_word_box`, `___atomic_u32_box`):
+ * Make naked non-atomic reads/writes to shared B1/B2/B3 concurrency state a
+ * C/C++ compile-time type error. Access ONLY through ___AW_* / ___AU32_*.
+ */
+typedef struct { ___VOLATILE ___WORD raw_; } ___atomic_word_box;
+typedef struct { ___VOLATILE ___U32  raw_; } ___atomic_u32_box;
+
+#define ___AW_INIT(v)                       { (v) }
+#define ___AW_INIT_SET(boxp, v)             ((boxp)->raw_ = (v))
+#define ___AW_LOAD_ACQUIRE(boxp)            ___WORD_LOAD_ACQUIRE(&(boxp)->raw_)
+#define ___AW_LOAD_RELAXED(boxp)            ___WORD_LOAD_RELAXED(&(boxp)->raw_)
+#define ___AW_STORE_RELEASE(boxp, v)        ___WORD_STORE_RELEASE(&(boxp)->raw_, (v))
+#define ___AW_STORE_RELAXED(boxp, v)        ___WORD_STORE_RELAXED(&(boxp)->raw_, (v))
+#define ___AW_CAS(boxp, oldv, newv)         ___COMPARE_AND_SWAP_WORD(&(boxp)->raw_, (oldv), (newv))
+#define ___AW_FETCH_OR_RELEASE(boxp, mask)  ___WORD_FETCH_OR_RELEASE(&(boxp)->raw_, (mask))
+#define ___AW_FETCH_AND_RELEASE(boxp, mask) ___WORD_FETCH_AND_RELEASE(&(boxp)->raw_, (mask))
+#define ___AW_FETCH_ADD_ACQ_REL(boxp, d)    ___WORD_FETCH_ADD_ACQ_REL(&(boxp)->raw_, (d))
+#define ___AW_FETCH_SUB_ACQ_REL(boxp, d)    ___WORD_FETCH_SUB_ACQ_REL(&(boxp)->raw_, (d))
+#define ___AW_SIGNAL_LOAD_ACQUIRE(boxp)     ___SIGNAL_SAFE_WORD_LOAD_ACQUIRE(&(boxp)->raw_)
+#define ___AW_SIGNAL_STORE_RELEASE(boxp, v) ___SIGNAL_SAFE_WORD_STORE_RELEASE(&(boxp)->raw_, (v))
+
+#define ___AU32_INIT(v)                     { (v) }
+#define ___AU32_INIT_SET(boxp, v)           ((boxp)->raw_ = (v))
+#define ___AU32_PTR(boxp)                   (&(boxp)->raw_)
+
+
 #ifdef ___CPU_x86
 #ifdef __GNUC__
 #ifndef ___CPU_RELAX
 #define ___CPU_RELAX() __asm__ __volatile__ ("rep;nop")
 #endif
+#endif
+#endif
+
+#if defined(__aarch64__) || defined(__arm64__)
+#ifdef __GNUC__
+#ifndef ___CPU_RELAX
+#ifdef __APPLE__
+#define ___CPU_RELAX() __asm__ __volatile__ ("isb" ::: "memory")
+#else
+#define ___CPU_RELAX() __asm__ __volatile__ ("yield" ::: "memory")
+#endif
+#endif
+#endif
+#elif defined(_M_ARM64)
+#ifndef ___CPU_RELAX
+#define ___CPU_RELAX() __yield()
 #endif
 #endif
 

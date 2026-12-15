@@ -4,8 +4,11 @@ typedef struct ___global_state_struct
   {
     ___virtual_machine_state_struct vmstate0; /* first VM */
 
-#ifndef ___SINGLE_VM
-    ___MUTEX_DECL(vm_list_mut) /* mutex for accessing VM list */
+#ifndef ___SINGLE_THREADED_VMS
+#define ___FOREIGN_PTR_LOCK_STRIPES 64
+#define ___FOREIGN_PTR_MUT_STRIPE(obj) \
+  ((___CAST(___SIZE_T,(obj)) >> 4) & (___FOREIGN_PTR_LOCK_STRIPES - 1))
+    ___MUTEX foreign_ptr_mut[___FOREIGN_PTR_LOCK_STRIPES]; /* striped leaf mutexes synchronizing foreign ptr clear with device borrow */
 #endif
 
     int setup_state; /* 0=pre-setup, 1=post-setup, 2=post-cleanup */

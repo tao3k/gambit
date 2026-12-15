@@ -29,6 +29,9 @@ ___SCMOBJ protocol;)
   int i;
   struct protoent *pe;
   char *cprotocol;
+  char *snap_name = 0;
+  char **snap_aliases = 0;
+  int snap_proto = 0;
 
   ___ps->saved[0] = pi;
 
@@ -54,6 +57,8 @@ ___SCMOBJ protocol;)
 
 #endif
 
+  ___MUTEX_LOCK(os_db_locks.protocol_info_mut);
+
   if (___FIXNUMP(protocol))
     pe = getprotobynumber (___INT(protocol));
   else
@@ -73,6 +78,15 @@ ___SCMOBJ protocol;)
 
 #endif
     }
+  else
+    {
+      snap_proto = pe->p_proto;
+      result = os_db_strdup (pe->p_name, &snap_name);
+      if (result == ___FIX(___NO_ERR))
+        result = os_db_dup_strlist (pe->p_aliases, &snap_aliases);
+    }
+
+  ___MUTEX_UNLOCK(os_db_locks.protocol_info_mut);
 
   if (!___FIXNUMP(protocol))
     ___release_string (cprotocol);
@@ -83,7 +97,7 @@ ___SCMOBJ protocol;)
   /* convert p_name to string */
 
   if ((result = ___CHARSTRING_to_SCMOBJ (___ps,
-                                         pe->p_name,
+                                         snap_name,
                                          &x,
                                          ___RETURN_POS))
       != ___FIX(___NO_ERR))
@@ -95,14 +109,15 @@ ___SCMOBJ protocol;)
   /* convert p_aliases to strings */
 
   i = 0;
-  while (pe->p_aliases[i] != 0)
-    i++;
+  if (snap_aliases != 0)
+    while (snap_aliases[i] != 0)
+      i++;
 
   lst = ___NUL;
   while (i-- > 0)
     {
       if ((result = ___CHARSTRING_to_SCMOBJ (___ps,
-                                             pe->p_aliases[i],
+                                             snap_aliases[i],
                                              &x,
                                              ___RETURN_POS))
           != ___FIX(___NO_ERR))
@@ -131,11 +146,15 @@ ___SCMOBJ protocol;)
   /* convert p_proto to integer */
 
   ___FIELD(STRUCTURE,___ps->saved[0],___PROTOCOL_INFO_NUMBER) =
-    ___FIX(pe->p_proto);
+    ___FIX(snap_proto);
 
   result = ___ps->saved[0];
 
  done:
+  os_db_free_strlist (snap_aliases);
+  if (snap_name != 0)
+    ___FREE_MEM(snap_name);
+
   ___ps->saved[0] = ___VOID; /* prevent space leak */
 
   return result;

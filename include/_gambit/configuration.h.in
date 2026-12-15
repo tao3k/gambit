@@ -335,6 +335,52 @@
 
 
 /*
+ * Portable compile-time assertion, alignment, and restrict qualifiers.
+ * Uses native C11/C++11/C23 keywords when available and degrades cleanly
+ * on older C99/C89 and MSVC toolchains.
+ */
+
+#ifndef ___STATIC_ASSERT
+#if defined(__cplusplus) && __cplusplus >= 201103L
+#define ___STATIC_ASSERT(cond,msg) static_assert((cond), msg)
+#elif !defined(__cplusplus) && defined(__STDC_VERSION__) && __STDC_VERSION__ >= 201112L
+#define ___STATIC_ASSERT(cond,msg) _Static_assert((cond), msg)
+#else
+#define ___STATIC_ASSERT_JOIN2(a,b) a##b
+#define ___STATIC_ASSERT_JOIN(a,b) ___STATIC_ASSERT_JOIN2(a,b)
+#define ___STATIC_ASSERT(cond,msg) \
+typedef char ___STATIC_ASSERT_JOIN(___static_assert_line_,__LINE__)[(cond) ? 1 : -1]
+#endif
+#endif
+
+#ifndef ___ALIGNAS
+#if defined(__cplusplus) && __cplusplus >= 201103L
+#define ___ALIGNAS(n) alignas(n)
+#elif !defined(__cplusplus) && defined(__STDC_VERSION__) && __STDC_VERSION__ >= 201112L
+#define ___ALIGNAS(n) _Alignas(n)
+#elif defined(__GNUC__) || defined(__clang__)
+#define ___ALIGNAS(n) __attribute__((aligned(n)))
+#elif defined(_MSC_VER)
+#define ___ALIGNAS(n) __declspec(align(n))
+#else
+#define ___ALIGNAS(n)
+#endif
+#endif
+
+#ifndef ___RESTRICT
+#if !defined(__cplusplus) && defined(__STDC_VERSION__) && __STDC_VERSION__ >= 199901L
+#define ___RESTRICT restrict
+#elif defined(__GNUC__) || defined(__clang__)
+#define ___RESTRICT __restrict__
+#elif defined(_MSC_VER)
+#define ___RESTRICT __restrict
+#else
+#define ___RESTRICT
+#endif
+#endif
+
+
+/*
  * Determine if an activity log should be kept or not.
  */
 

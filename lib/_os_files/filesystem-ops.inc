@@ -491,8 +491,10 @@ ___SCMOBJ path;)
               0))
       == ___FIX(___NO_ERR))
     {
+      ___MUTEX_LOCK(___files_mod.cwd_mut);
       if (chdir (___CAST(___STRING_TYPE(___SET_CURRENT_DIRECTORY_PATH_CE_SELECT),cpath)) < 0)
         e = fnf_or_err_code_from_errno ();
+      ___MUTEX_UNLOCK(___files_mod.cwd_mut);
       ___release_string (cpath);
     }
 
@@ -509,10 +511,12 @@ ___SCMOBJ path;)
               0))
       == ___FIX(___NO_ERR))
     {
+      ___MUTEX_LOCK(___files_mod.cwd_mut);
       if (!SetCurrentDirectory
             (___CAST(___STRING_TYPE(___SET_CURRENT_DIRECTORY_PATH_CE_SELECT),
                      cpath)))
         e = fnf_or_err_code_from_GetLastError ();
+      ___MUTEX_UNLOCK(___files_mod.cwd_mut);
       ___release_string (cpath);
     }
 
@@ -692,11 +696,11 @@ ___SCMOBJ path2;)
                         }
                     }
 
-                  if (close (fd2) < 0 && e != ___FIX(___NO_ERR))
+                  if (___close_no_EINTR (fd2) < 0 && e != ___FIX(___NO_ERR))
                     e = err_code_from_errno ();
                 }
 
-              if (close (fd1) < 0 && e != ___FIX(___NO_ERR))
+              if (___close_no_EINTR (fd1) < 0 && e != ___FIX(___NO_ERR))
                 {
                   e = err_code_from_errno ();
                   unlink_long_path (___CAST(___STRING_TYPE(___COPY_FILE_PATH_CE_SELECT),

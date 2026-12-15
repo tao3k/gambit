@@ -79,15 +79,19 @@ ___device_tty *self;)
   ___device_tty *d = self;
   ___SCMOBJ e;
 
-  if ((e = ___device_tty_mode_get (d)) != ___FIX(___NO_ERR))
-    return e;
+  ___MUTEX_LOCK(___tty_mod.mode_save_stack_mut);
 
-  d->mode_save_stack_next = ___tty_mod.mode_save_stack;
-  ___tty_mod.mode_save_stack = d;
+  if ((e = ___device_tty_mode_get (d)) == ___FIX(___NO_ERR))
+    {
+      d->mode_save_stack_next = ___tty_mod.mode_save_stack;
+      ___tty_mod.mode_save_stack = d;
 
-  d->stage = TTY_STAGE_MODE_NOT_SET;
+      d->stage = TTY_STAGE_MODE_NOT_SET;
+    }
 
-  return ___FIX(___NO_ERR);
+  ___MUTEX_UNLOCK(___tty_mod.mode_save_stack_mut);
+
+  return e;
 }
 
 
@@ -411,7 +415,8 @@ ___BOOL undo;)
 }
 
 
-___HIDDEN ___SCMOBJ ___device_tty_mode_restore
+/* Caller must hold ___tty_mod.mode_save_stack_mut. */
+___HIDDEN ___SCMOBJ ___device_tty_mode_restore_locked
    ___P((___device_tty *self,
          ___BOOL remove),
         (self,
@@ -425,7 +430,7 @@ ___BOOL remove;)
   ___device_tty *prev = NULL;
   ___device_tty *next;
 
-  while (curr != d)
+  while (curr != NULL && curr != d)
     {
       if ((e = ___device_tty_mode_update (curr, 1)) != ___FIX(___NO_ERR))
         break;
@@ -476,6 +481,43 @@ ___BOOL remove;)
 }
 
 
+___HIDDEN ___SCMOBJ ___device_tty_mode_restore
+   ___P((___device_tty *self,
+         ___BOOL remove),
+        (self,
+         remove)
+___device_tty *self;
+___BOOL remove;)
+{
+  ___SCMOBJ e;
+
+  ___MUTEX_LOCK(___tty_mod.mode_save_stack_mut);
+  e = ___device_tty_mode_restore_locked (self, remove);
+  ___MUTEX_UNLOCK(___tty_mod.mode_save_stack_mut);
+
+  return e;
+}
+
+
+___HIDDEN void ___device_tty_flush_sigcont ___PVOID
+{
+  if (___WORD_LOAD_ACQUIRE (&___tty_mod.sigcont_epoch) !=
+      ___WORD_LOAD_ACQUIRE (&___tty_mod.last_sigcont_epoch))
+    {
+      ___MUTEX_LOCK(___tty_mod.mode_save_stack_mut);
+      {
+        ___WORD target_epoch = ___WORD_LOAD_ACQUIRE (&___tty_mod.sigcont_epoch);
+        if (target_epoch != ___tty_mod.last_sigcont_epoch)
+          {
+            ___WORD_STORE_RELEASE (&___tty_mod.last_sigcont_epoch, target_epoch);
+            ___device_tty_mode_restore_locked (NULL, 0);
+          }
+      }
+      ___MUTEX_UNLOCK(___tty_mod.mode_save_stack_mut);
+    }
+}
+
+
 ___HIDDEN ___SCMOBJ ___device_tty_mode_set
    ___P((___device_tty *self,
          ___BOOL input_allow_special,
@@ -497,16 +539,18 @@ ___BOOL output_raw;
 int speed;)
 {
   ___device_tty *d = self;
+  ___SCMOBJ e;
 
-  /**************** TODO: begin critical section (must block SIGCONT) */
+  ___MUTEX_LOCK(___tty_mod.mode_save_stack_mut);
   d->input_allow_special = input_allow_special;
   d->input_echo = input_echo;
   d->input_raw = input_raw;
   d->output_raw = output_raw;
   d->speed = speed;
-  /**************** TODO: end critical section (must block SIGCONT) */
+  e = ___device_tty_mode_restore_locked (d, 1);
+  ___MUTEX_UNLOCK(___tty_mod.mode_save_stack_mut);
 
-  return ___device_tty_mode_restore (d, 1);
+  return e;
 }
 
 
@@ -516,8 +560,9 @@ ___HIDDEN ___SCMOBJ ___device_tty_update_size
 ___device_tty *self;)
 {
   ___device_tty *d = self;
+  ___WORD winch_epoch = ___WORD_LOAD_ACQUIRE (&___tty_mod.sigwinch_epoch);
 
-  if (d->size_needs_update)
+  if (d->size_needs_update || winch_epoch != d->last_sigwinch_epoch)
     {
       int prev_line_start_col = d->current.line_start % d->terminal_nb_cols;
       int prev_line_start_row = d->current.line_start / d->terminal_nb_cols;
@@ -574,6 +619,7 @@ ___device_tty *self;)
 
       d->terminal_delayed_wrap = 0;
 
+      d->last_sigwinch_epoch = winch_epoch;
       d->size_needs_update = 0;
     }
 

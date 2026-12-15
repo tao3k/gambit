@@ -46,6 +46,10 @@ ___FIELD(FOREIGN,foreign,___FOREIGN_PTR)
 #define ___GCHASHTABLE_FLAG_MEM_ALLOC_KEYS 16
 #define ___GCHASHTABLE_FLAG_NEED_REHASH    32
 #define ___GCHASHTABLE_FLAG_UNION_FIND     64
+#define ___GCHASHTABLE_FLAG_SCHEME_INDEX   128
+#define ___GCHASHTABLE_FLAG_REHASHING      256
+#define ___GCHASHTABLE_CURSOR_SHIFT        9
+#define ___GCHASHTABLE_CURSOR_UNIT         (1 << ___GCHASHTABLE_CURSOR_SHIFT)
 
 #define ___GCHASHTABLE_NEXT_FIELD(gcht) \
 ___FIELD(WEAK,gcht,___GCHASHTABLE_NEXT)
@@ -127,7 +131,7 @@ ___SUBTYPED_FROM_START(___ALIGNUP((vms)->vm_scmobj,___WS))
 #define ___TICKETLOCK_INIT_STATIC { ___FIX(0), ___FIX(0) }
 
 #define ___TICKETLOCK_INIT(lock) \
-(lock).next_ticket = (lock).current_ticket = ___FIX(0)
+do { (lock).next_ticket = ___FIX(0); (lock).current_ticket = ___FIX(0); } while (0)
 
 #define ___TICKETLOCK_DESTROY(lock)
 
@@ -143,7 +147,7 @@ ___TICKETLOCK_UNLOCK2((lock).next_ticket,(lock).current_ticket)
 do { \
   ___WORD ___ticket = ___FETCH_AND_ADD_WORD(___CAST(___VOLATILE ___WORD*,&next),___FIX(1)); \
   int ___count = 0; \
-  while (*___CAST(___VOLATILE ___WORD*,&current) != ___ticket) \
+  while (___WORD_LOAD_ACQUIRE(___CAST(___VOLATILE ___WORD*,&current)) != ___ticket) \
     { \
       if (++___count == 100000000) \
         { \
@@ -173,7 +177,7 @@ do { \
 } while (0)
 
 #define ___TICKETLOCK_TRYLOCK2(next,current,temp) \
-(temp=*___CAST(___VOLATILE ___WORD*,&current), \
+(temp=___WORD_LOAD_ACQUIRE(___CAST(___VOLATILE ___WORD*,&current)), \
  ___COMPARE_AND_SWAP_WORD(___CAST(___VOLATILE ___WORD*,&next),temp,___FIXWRAPADD(temp,___FIX(1)))==temp)
 
 #define ___TICKETLOCK_UNLOCK2(next,current) \
@@ -208,16 +212,16 @@ do { \
 #define ___TICKETLOCK_LOCK2(next,current) \
 do { \
   ___WORD ___ticket = ___FETCH_AND_ADD_WORD(___CAST(___VOLATILE ___WORD*,&next),___FIX(1)); \
-  while (*___CAST(___VOLATILE ___WORD*,&current) != ___ticket) \
+  while (___WORD_LOAD_ACQUIRE(___CAST(___VOLATILE ___WORD*,&current)) != ___ticket) \
     ___CPU_RELAX(); \
 } while (0)
 
 #define ___TICKETLOCK_TRYLOCK2(next,current,temp) \
-(temp=*___CAST(___VOLATILE ___WORD*,&current), \
+(temp=___WORD_LOAD_ACQUIRE(___CAST(___VOLATILE ___WORD*,&current)), \
  ___COMPARE_AND_SWAP_WORD(___CAST(___VOLATILE ___WORD*,&next),temp,___FIXWRAPADD(temp,___FIX(1)))==temp)
 
 #define ___TICKETLOCK_UNLOCK2(next,current) \
-___FETCH_AND_ADD_WORD(___CAST(___VOLATILE ___WORD*,&current),___FIX(1))
+___WORD_FETCH_ADD_RELEASE(___CAST(___VOLATILE ___WORD*,&current),___FIX(1))
 
 #endif
 
@@ -486,9 +490,16 @@ ___FIELD(STRUCTURE,thread,___THREAD_LAST_PROCESSOR)
 
 
 #define ___PROCESSOR_SIZE 22
-#define ___PROCESSOR_CURRENT_THREAD  14
-#define ___PROCESSOR_INTERRUPTS_HEAD 20
-#define ___PROCESSOR_INTERRUPTS_TAIL 21
+#define ___PROCESSOR_CONDVAR_DEQ_NEXT 2
+#define ___PROCESSOR_BTQ_LEFTMOST     7
+#define ___PROCESSOR_TOQ_LEFTMOST     13
+#define ___PROCESSOR_CURRENT_THREAD   14
+#define ___PROCESSOR_STEAL_EPOCH      15
+#define ___PROCESSOR_DEQ_NEXT         17
+#define ___PROCESSOR_DEQ_PREV         18
+#define ___PROCESSOR_INTERRUPTS_HEAD  20
+#define ___PROCESSOR_INTERRUPTS_TAIL  21
+#define ___VM_IDLE_PROCESSOR_COUNT    19
 
 #define ___PROCESSOR_CURRENT_THREAD_FIELD(processor) \
 ___FIELD(STRUCTURE,processor,___PROCESSOR_CURRENT_THREAD)

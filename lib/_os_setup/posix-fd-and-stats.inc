@@ -2,6 +2,155 @@
 
 #define NBELEMS(table)(sizeof (table) / sizeof (table[0]))
 
+/*
+ * Dedicated per-database leaf mutexes serializing non-reentrant libc
+ * database lookup functions (gethostbyname/gethostbyaddr, getservbyname,
+ * getprotobyname, getpwuid/getpwnam, getgrgid/getgrnam) whose return values
+ * point into process-global static buffers.  Each family has its own mutex
+ * so slow DNS resolution cannot block user/group/service/protocol lookups.
+ */
+___HIDDEN struct
+  {
+    int unused;
+    ___MUTEX_DECL(host_info_mut)
+    ___MUTEX_DECL(service_info_mut)
+    ___MUTEX_DECL(protocol_info_mut)
+    ___MUTEX_DECL(user_info_mut)
+    ___MUTEX_DECL(group_info_mut)
+  } os_db_locks =
+  {
+    0
+  };
+
+___HIDDEN void setup_os_db_locks ___PVOID
+{
+  ___MUTEX_INIT(os_db_locks.host_info_mut);
+  ___MUTEX_INIT(os_db_locks.service_info_mut);
+  ___MUTEX_INIT(os_db_locks.protocol_info_mut);
+  ___MUTEX_INIT(os_db_locks.user_info_mut);
+  ___MUTEX_INIT(os_db_locks.group_info_mut);
+}
+
+___HIDDEN void cleanup_os_db_locks ___PVOID
+{
+  ___MUTEX_DESTROY(os_db_locks.group_info_mut);
+  ___MUTEX_DESTROY(os_db_locks.user_info_mut);
+  ___MUTEX_DESTROY(os_db_locks.protocol_info_mut);
+  ___MUTEX_DESTROY(os_db_locks.service_info_mut);
+  ___MUTEX_DESTROY(os_db_locks.host_info_mut);
+}
+
+#if defined(USE_gethostbyname) || defined(USE_getservbyname) || defined(USE_getprotobyname) || defined(USE_getpwnam) || defined(USE_getgrnam)
+
+___HIDDEN char *___os_load_unaligned_cptr
+   ___P((char **arr,
+         int idx),
+        (arr,
+         idx)
+char **arr;
+int idx;)
+{
+  char *ptr = 0;
+
+  if (arr != 0)
+    memcpy (&ptr,
+            ___CAST(const char*,arr) + ___CAST(___SIZE_T,idx) * sizeof (char*),
+            sizeof (char*));
+
+  return ptr;
+}
+
+/*
+ * C-heap snapshot helpers so os_db_locks.*_mut are ALWAYS released before
+ * any GC-capable Scheme allocation (*_to_SCMOBJ / ___make_pair / ___alloc_scmobj).
+ * Holding a C mutex across ___alloc_scmobj can trigger STW GC (on_all_processors)
+ * and cause an SMP ABBA deadlock with another processor waiting on the mutex.
+ */
+___HIDDEN ___SCMOBJ os_db_strdup
+   ___P((const char *src,
+         char **dst),
+        (src,
+         dst)
+const char *src;
+char **dst;)
+{
+  ___SIZE_T len;
+  char *copy;
+
+  *dst = 0;
+
+  if (src == 0)
+    return ___FIX(___NO_ERR);
+
+  len = strlen (src) + 1;
+  copy = ___CAST(char*, ___ALLOC_MEM(len));
+  if (copy == 0)
+    return ___FIX(___CTOS_HEAP_OVERFLOW_ERR+___RETURN_POS);
+
+  memcpy (copy, src, len);
+  *dst = copy;
+  return ___FIX(___NO_ERR);
+}
+
+___HIDDEN void os_db_free_strlist
+   ___P((char **list),
+        (list)
+char **list;)
+{
+  int i;
+
+  if (list == 0)
+    return;
+
+  for (i = 0; list[i] != 0; i++)
+    ___FREE_MEM(list[i]);
+
+  ___FREE_MEM(list);
+}
+
+___HIDDEN ___SCMOBJ os_db_dup_strlist
+   ___P((char **src,
+         char ***dst),
+        (src,
+         dst)
+char **src;
+char ***dst;)
+{
+  int count = 0;
+  int i;
+  char **arr;
+
+  *dst = 0;
+
+  if (src == 0)
+    return ___FIX(___NO_ERR);
+
+  while (___os_load_unaligned_cptr (src, count) != 0)
+    count++;
+
+  arr = ___CAST(char**, ___ALLOC_MEM((___CAST(___SIZE_T, count) + 1) * sizeof (char*)));
+  if (arr == 0)
+    return ___FIX(___CTOS_HEAP_OVERFLOW_ERR+___RETURN_POS);
+
+  for (i = 0; i <= count; i++)
+    arr[i] = 0;
+
+  for (i = 0; i < count; i++)
+    {
+      ___SCMOBJ err = os_db_strdup (___os_load_unaligned_cptr (src, i), &arr[i]);
+      if (err != ___FIX(___NO_ERR))
+        {
+          os_db_free_strlist (arr);
+          return err;
+        }
+    }
+
+  *dst = arr;
+  return ___FIX(___NO_ERR);
+}
+
+#endif
+
 /*---------------------------------------------------------------------------*/
 
 /* Miscellaneous POSIX utility functions. */
@@ -151,12 +300,88 @@ mode_t mode;)
 #endif
 
 
+#if !defined(___SINGLE_THREADED_VMS) && defined(___CONC_HAVE_U32_ATOMICS)
+#define ___FD_OP_LOCK_STRIPES 64u
+#define ___FD_CLOSE_GEN_DIRECT 16384u
+static ___CONC_VOLATILE uint32_t ___fd_op_locks[___FD_OP_LOCK_STRIPES];
+static ___CONC_VOLATILE uint32_t ___fd_close_gen_table[___FD_CLOSE_GEN_DIRECT];
+static ___CONC_VOLATILE uint32_t ___fd_close_gen_hi[___FD_OP_LOCK_STRIPES];
+
+static ___CONC_VOLATILE uint32_t *fd_close_gen_slot (int fd)
+{
+  unsigned int ufd = ___CAST(unsigned int, fd);
+  if (ufd < ___FD_CLOSE_GEN_DIRECT)
+    return &___fd_close_gen_table[ufd];
+  return &___fd_close_gen_hi[ufd & (___FD_OP_LOCK_STRIPES - 1u)];
+}
+#endif
+
+
+unsigned int ___fd_close_gen_load
+   ___P((int fd),
+        (fd)
+int fd;)
+{
+#if !defined(___SINGLE_THREADED_VMS) && defined(___CONC_HAVE_U32_ATOMICS)
+  if (fd >= 0)
+    return ___CAST(unsigned int, ___CONC_U32_LOAD_ACQUIRE (fd_close_gen_slot (fd)));
+  return 0u;
+#else
+  (void)fd;
+  return 0u;
+#endif
+}
+
+
+void ___fd_op_lock
+   ___P((int fd),
+        (fd)
+int fd;)
+{
+#if !defined(___SINGLE_THREADED_VMS) && defined(___CONC_HAVE_U32_ATOMICS)
+  if (fd >= 0)
+    ___conc_futex_mutex_lock (
+      &___fd_op_locks[___CAST(unsigned int, fd) & (___FD_OP_LOCK_STRIPES - 1u)]);
+#else
+  (void)fd;
+#endif
+}
+
+
+void ___fd_op_unlock
+   ___P((int fd),
+        (fd)
+int fd;)
+{
+#if !defined(___SINGLE_THREADED_VMS) && defined(___CONC_HAVE_U32_ATOMICS)
+  if (fd >= 0)
+    ___conc_futex_mutex_unlock (
+      &___fd_op_locks[___CAST(unsigned int, fd) & (___FD_OP_LOCK_STRIPES - 1u)]);
+#else
+  (void)fd;
+#endif
+}
+
+
+void ___fd_op_locks_reset_after_fork ___PVOID
+{
+#if !defined(___SINGLE_THREADED_VMS) && defined(___CONC_HAVE_U32_ATOMICS)
+  unsigned int i;
+  for (i = 0u; i < ___FD_OP_LOCK_STRIPES; i++)
+    ___CONC_U32_STORE_RELAXED (&___fd_op_locks[i], 0u);
+#endif
+}
+
+
 int ___close_no_EINTR
    ___P((int fd),
         (fd)
 int fd;)
 {
   int result;
+  int saved_errno = 0;
+
+  ___fd_op_lock (fd);
 
   for (;;)
     {
@@ -164,6 +389,22 @@ int fd;)
       if (result >= 0 || errno != EINTR)
         break;
     }
+
+  if (result < 0)
+    saved_errno = errno;
+
+#if !defined(___SINGLE_THREADED_VMS) && defined(___CONC_HAVE_U32_ATOMICS)
+  if (fd >= 0)
+    {
+      ___CONC_VOLATILE uint32_t *g = fd_close_gen_slot (fd);
+      ___CONC_U32_STORE_RELEASE (g, ___CONC_U32_LOAD_RELAXED (g) + 1u);
+    }
+#endif
+
+  ___fd_op_unlock (fd);
+
+  if (result < 0)
+    errno = saved_errno;
 
 #ifdef ___DEBUG_LOG
   ___printf ("___close_no_EINTR(%d) => %d\n", fd, result);
@@ -264,6 +505,14 @@ int fd;
 int fd2;)
 {
   int result;
+  int saved_errno = 0;
+  int lock_target = (fd != fd2 && fd2 >= 0);
+
+  /* dup2(fd, fd2) implicitly closes fd2 when fd != fd2; serialize with
+   * ___fd_op_lock(fd2) and advance fd2's close-generation so no reactor
+   * holds a stale registration across implicit FD reuse. */
+  if (lock_target)
+    ___fd_op_lock (fd2);
 
   for (;;)
     {
@@ -271,6 +520,23 @@ int fd2;)
       if (result >= 0 || errno != EINTR)
         break;
     }
+
+  if (result < 0)
+    saved_errno = errno;
+
+#if !defined(___SINGLE_THREADED_VMS) && defined(___CONC_HAVE_U32_ATOMICS)
+  if (lock_target && result >= 0)
+    {
+      ___CONC_VOLATILE uint32_t *g = fd_close_gen_slot (fd2);
+      ___CONC_U32_STORE_RELEASE (g, ___CONC_U32_LOAD_RELAXED (g) + 1u);
+    }
+#endif
+
+  if (lock_target)
+    ___fd_op_unlock (fd2);
+
+  if (result < 0)
+    errno = saved_errno;
 
 #ifdef ___DEBUG_LOG
   ___printf ("___dup2_no_EINTR(%d, %d) => %d\n", fd, fd2, result);

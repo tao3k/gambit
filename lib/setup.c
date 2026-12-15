@@ -18,11 +18,13 @@
 #include "os_thread.h"
 #include "os_io.h"
 #include "setup.h"
+#include "conc_primitives.h"
 #include "mem.h"
 #include "c_intf.h"
 #include "actlog.h"
 
 
+#include "_setup/vm-registry.inc"
 #include "_setup/global-state-and-vm.inc"
 #include "_setup/interrupts-and-sync.inc"
 #include "_setup/vm-resize-and-processors.inc"

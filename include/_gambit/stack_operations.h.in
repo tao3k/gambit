@@ -7,9 +7,9 @@
 #define ___FP_AFTER(fp1,fp2)((fp1) < (fp2))
 #define ___FP_PUSH(fp,val)*--fp=(val);
 #define ___FP_POP(fp)*fp++
-#define ___FP_STK(fp,fpo)fp[-(fpo)]
-#define ___FP_SET_STK(fp,fpo,val)fp[-(fpo)]=(val);
-#define ___FP_ADJFP(fp,fpa)fp-=(fpa);
+#define ___FP_STK(fp,fpo)fp[-___CAST(___SSIZE_T,fpo)]
+#define ___FP_SET_STK(fp,fpo,val)fp[-___CAST(___SSIZE_T,fpo)]=(val);
+#define ___FP_ADJFP(fp,fpa)fp-=___CAST(___SSIZE_T,fpa);
 
 #define ___PUSH(val)___FP_PUSH(___fp,val)
 #define ___POP ___FP_POP(___fp)

@@ -26,10 +26,10 @@ int direction;)
   ___device_tty *d = ___CAST(___device_tty*,self);
   int is_not_closed = 0;
 
-  if (d->base.base.read_stage != ___STAGE_CLOSED)
+  if (DEVICE_STAGE_LOAD (&d->base.base.read_stage) != ___STAGE_CLOSED)
     is_not_closed |= ___DIRECTION_RD;
 
-  if (d->base.base.write_stage != ___STAGE_CLOSED)
+  if (DEVICE_STAGE_LOAD (&d->base.base.write_stage) != ___STAGE_CLOSED)
     is_not_closed |= ___DIRECTION_WR;
 
   if (is_not_closed == 0)
@@ -41,16 +41,16 @@ int direction;)
 
       ___SCMOBJ e;
 
-      d->base.base.read_stage = ___STAGE_CLOSED; /* avoid multiple closes */
-      d->base.base.write_stage = ___STAGE_CLOSED;
+      DEVICE_STAGE_STORE (&d->base.base.read_stage, ___STAGE_CLOSED); /* avoid multiple closes */
+      DEVICE_STAGE_STORE (&d->base.base.write_stage, ___STAGE_CLOSED);
 
       if ((e = ___device_tty_cleanup (d)) != ___FIX(___NO_ERR))
         return e;
     }
   else if (direction & ___DIRECTION_RD)
-    d->base.base.read_stage = ___STAGE_CLOSED;
+    DEVICE_STAGE_STORE (&d->base.base.read_stage, ___STAGE_CLOSED);
   else if (direction & ___DIRECTION_WR)
-    d->base.base.write_stage = ___STAGE_CLOSED;
+    DEVICE_STAGE_STORE (&d->base.base.write_stage, ___STAGE_CLOSED);
 
   return ___FIX(___NO_ERR);
 }
@@ -80,8 +80,8 @@ ___device_select_state *state;)
     return e;
 
   if ((for_op == FOR_READING
-       ? d->base.base.read_stage
-       : d->base.base.write_stage)
+       ? DEVICE_STAGE_LOAD (&d->base.base.read_stage)
+       : DEVICE_STAGE_LOAD (&d->base.base.write_stage))
       != ___STAGE_OPEN)
     return ___FIX(___CLOSED_DEVICE_ERR);
 

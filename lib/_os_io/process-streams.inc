@@ -14,11 +14,23 @@ typedef struct ___device_process_struct
     PROCESS_INFORMATION pi;  /* process information */
 #endif
 
+#ifndef ___SINGLE_THREADED_VMS
+    ___MUTEX_DECL(status_lock) /* serializes status polling, cleanup, and kill */
+#endif
+
     int status;          /* process status */
     ___BOOL got_status;  /* was the status retrieved? */
     ___BOOL cleanuped;   /* has process been cleaned-up? */
     int event_check_interval_nsecs;  /* interval between event checks */
   } ___device_process;
+
+#ifndef ___SINGLE_THREADED_VMS
+#define device_process_status_lock(dev)   ___MUTEX_LOCK((dev)->status_lock)
+#define device_process_status_unlock(dev) ___MUTEX_UNLOCK((dev)->status_lock)
+#else
+#define device_process_status_lock(dev)   do {} while (0)
+#define device_process_status_unlock(dev) do {} while (0)
+#endif
 
 typedef struct ___device_process_vtbl_struct
   {
@@ -70,9 +82,55 @@ int status;)
   if (!dev->got_status)
     {
       dev->status = status;
+#ifndef ___SINGLE_THREADED_VMS
+      ___SHARED_MEMORY_BARRIER ();
+#endif
       dev->got_status = 1;
       e = ___device_process_cleanup (dev); /* ignore error */
     }
+
+  return e;
+}
+
+
+___HIDDEN ___SCMOBJ device_process_status_poll_no_sweep
+   ___P((___device_process *dev),
+        (dev)
+___device_process *dev;)
+{
+  ___SCMOBJ e = ___FIX(___NO_ERR);
+
+  device_process_status_lock (dev);
+
+  if (!dev->got_status)
+    {
+#ifdef USE_POSIX
+
+      if (dev->pid > 0)
+        {
+          int status;
+          pid_t pid = ___waitpid_no_EINTR (dev->pid, &status, WNOHANG);
+
+          if (pid == dev->pid &&
+              (WIFEXITED(status) || WIFSIGNALED(status)))
+            ___device_process_status_set (dev, status); /* ignore error */
+        }
+
+#endif
+
+#ifdef USE_WIN32
+
+      DWORD status;
+
+      if (!GetExitCodeProcess (dev->pi.hProcess, &status))
+        e = err_code_from_GetLastError ();
+      else if (status != STILL_ACTIVE)
+        ___device_process_status_set (dev, status << 8); /* ignore error */
+
+#endif
+    }
+
+  device_process_status_unlock (dev);
 
   return e;
 }
@@ -83,32 +141,25 @@ ___SCMOBJ ___device_process_status_poll
         (dev)
 ___device_process *dev;)
 {
-  if (!dev->got_status)
-    {
 #ifdef USE_POSIX
-
-      /*
-       * The process status is updated asynchronously by
-       * sigchld_signal_handler.
-       */
-
+  if (___AW_LOAD_ACQUIRE (&sigchld_pending))
+    device_process_sweep_orphans (___global_device_group ());
 #endif
 
-#ifdef USE_WIN32
-
-      DWORD status;
-
-      if (!GetExitCodeProcess (dev->pi.hProcess, &status))
-        return err_code_from_GetLastError ();
-
-      if (status != STILL_ACTIVE)
-        ___device_process_status_set (dev, status << 8); /* ignore error */
-
-#endif
-    }
-
-  return ___FIX(___NO_ERR);
+  return device_process_status_poll_no_sweep (dev);
 }
+
+#ifdef USE_POSIX
+___HIDDEN void device_process_poll_and_release
+   ___P((___device *dev),
+        (dev)
+___device *dev;)
+{
+  ___device_process *p = ___CAST(___device_process*, dev);
+  device_process_status_poll_no_sweep (p); /* ignore error */
+  ___device_release (dev); /* ignore error */
+}
+#endif
 
 ___HIDDEN ___SCMOBJ ___device_process_close_raw_virt
    ___P((___device_stream *self,
@@ -123,8 +174,8 @@ int direction;)
 
   if (e == ___FIX(___NO_ERR))
     {
-      if (d->base.base.base.read_stage == ___STAGE_CLOSED &&
-          d->base.base.base.write_stage == ___STAGE_CLOSED)
+      if (DEVICE_STAGE_LOAD (&d->base.base.base.read_stage) == ___STAGE_CLOSED &&
+          DEVICE_STAGE_LOAD (&d->base.base.base.write_stage) == ___STAGE_CLOSED)
         ___device_process_status_poll (d); /* ignore error */
     }
 
@@ -155,25 +206,54 @@ ___device_select_state *state;)
 
   if (pass == ___SELECT_PASS_1)
     {
-      if (d->got_status)
-        state->timeout = ___time_mod.time_neg_infinity;
-      else
+      int got;
+      int interval = 0;
+
+      ___device_process_status_poll (d); /* ignore error */
+
+      device_process_status_lock (d);
+      got = d->got_status;
+      if (!got)
         {
-          int interval = d->event_check_interval_nsecs * 6 / 5;
+          interval = d->event_check_interval_nsecs * 6 / 5;
           if (interval < 1000000)
             interval = 1000000; /* min interval = 0.001 secs */
           else if (interval > 200000000)
             interval = 200000000; /* max interval = 0.2 sec */
           d->event_check_interval_nsecs = interval;
-          ___device_select_add_relative_timeout (state, i, interval * 1e-9);
         }
+      device_process_status_unlock (d);
+
+      if (got)
+        {
+          state->devs[i] = NULL;
+          state->timeout = ___time_mod.time_neg_infinity;
+        }
+      else
+        ___device_select_add_relative_timeout (state, i, interval * 1e-9);
       return ___FIX(___SELECT_SETUP_DONE);
     }
 
   /* pass == ___SELECT_PASS_CHECK */
 
-  if (d->got_status)
-    state->devs[i] = NULL;
+#ifdef USE_WIN32
+  /*
+   * Win32 has no SIGCHLD handler to set d->got_status asynchronously.
+   * Mark the process event condvar ready after the backoff interval so
+   * Scheme calls ___os_device_process_status -> ___device_process_status_poll.
+   */
+  state->devs[i] = NULL;
+#else
+  {
+    int got;
+    ___device_process_status_poll (d); /* ignore error */
+    device_process_status_lock (d);
+    got = d->got_status;
+    device_process_status_unlock (d);
+    if (got)
+      state->devs[i] = NULL;
+  }
+#endif
 
   return ___FIX(___NO_ERR);
 }
@@ -185,7 +265,22 @@ ___device_stream *self;)
 {
   ___device_process *d = ___CAST(___device_process*,self);
   ___SCMOBJ e1 = ___device_pipe_release_raw_virt (self);
-  ___SCMOBJ e2 = ___device_process_cleanup (d);
+  ___SCMOBJ e2;
+
+#ifdef USE_POSIX
+  if (!d->got_status && d->pid > 0)
+    {
+      int status;
+      pid_t r = ___waitpid_no_EINTR (d->pid, &status, WNOHANG);
+      if (r == 0)
+        device_process_add_orphan (___global_device_group (), d->pid);
+    }
+#endif
+
+  e2 = ___device_process_cleanup (d);
+#ifndef ___SINGLE_THREADED_VMS
+  ___MUTEX_DESTROY(d->status_lock);
+#endif
   if (e1 == ___FIX(___NO_ERR))
     e1 = e2;
   return e1;
@@ -360,6 +455,9 @@ int direction;)
   d->base.fd_wr = fd_stdin;
   d->base.poll_interval_nsecs = 0; /* writing end already opened */
   d->pid = pid;
+#ifndef ___SINGLE_THREADED_VMS
+  ___MUTEX_INIT(d->status_lock);
+#endif
   d->status = -1;
   d->got_status = 0;
   d->cleanuped = 0;
@@ -367,12 +465,22 @@ int direction;)
 
   *dev = d;
 
-  return ___device_stream_setup
-           (&d->base.base,
-            dgroup,
-            direction,
-            0, /* no specific io_settings */
-            0);
+  {
+    ___SCMOBJ e = ___device_stream_setup
+                    (&d->base.base,
+                     dgroup,
+                     direction,
+                     0, /* no specific io_settings */
+                     0);
+    /*
+     * Unified post-registration reap invariant: if pid > 0 already exited and
+     * another core consumed the sole sigchld_pending sweep before d entered
+     * dgroup, poll WNOHANG immediately so no caller can leak a zombie.
+     */
+    if (e == ___FIX(___NO_ERR) && pid > 0)
+      device_process_status_poll_no_sweep (d);
+    return e;
+  }
 }
 
 #endif
@@ -412,6 +520,9 @@ int direction;)
   d->base.h_wr = hstdin;
   d->base.poll_interval_nsecs = 0; /* writing end already opened */
   d->pi = pi;
+#ifndef ___SINGLE_THREADED_VMS
+  ___MUTEX_INIT(d->status_lock);
+#endif
   d->status = -1;
   d->got_status = 0;
   d->cleanuped = 0;

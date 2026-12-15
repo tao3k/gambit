@@ -165,7 +165,10 @@ ___SCMOBJ err;)
 
 #ifdef USE_errno
 
-      char *msg = errno_to_string (___ERRNO_FROM_ERR_CODE(err_code));
+      char err_buf[___ERR_MAX_LENGTH+1];
+      char *msg = errno_to_string_r (___ERRNO_FROM_ERR_CODE(err_code),
+                                     err_buf,
+                                     sizeof (err_buf));
 
       if (msg == NULL)
         msg = "Unknown error";
@@ -210,12 +213,16 @@ ___SCMOBJ err;)
 #ifdef USE_OPENSSL
 
       int tls_error = ___TLS_ERR_FROM_ERR_CODE(err_code);
+      char tls_buf[256];
       const char *msg = NULL;
 
       if (tls_error > 65000) /* See tls_error_to_string */
         msg = tls_error_to_string (tls_error);
       else
-        msg = ERR_error_string (tls_error, NULL);
+        {
+          ERR_error_string_n (tls_error, tls_buf, sizeof (tls_buf));
+          msg = tls_buf;
+        }
 
       if (msg == NULL)
         msg = "Unknown error";

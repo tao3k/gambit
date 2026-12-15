@@ -75,9 +75,9 @@ ___SIZE_T size;)
 {
 #ifdef USE_syslog
 
-  static char line_buf[128];
-  static int line_len = 0;
-  int i = 0;
+  char line_buf[128];
+  int line_len = 0;
+  ___SIZE_T i = 0;
   char *b = ___CAST(char*,buf);
 
   while (i < size)
@@ -92,6 +92,12 @@ ___SIZE_T size;)
         }
       else
         line_buf[line_len++] = c;
+    }
+
+  if (line_len > 0)
+    {
+      line_buf[line_len] = '\0';
+      syslog (LOG_ERR, "%s", line_buf);
     }
 
 #endif
@@ -109,16 +115,28 @@ ___SIZE_T size;)
 /* Conversion of OS error codes to Scheme error codes. */
 
 
-___HIDDEN char *error_number_to_string
-   ___P((int code),
-        (code)
-int code;)
+___HIDDEN char *error_number_to_string_r
+   ___P((int code,
+         char *buf,
+         ___SIZE_T buf_size),
+        (code,
+         buf,
+         buf_size)
+int code;
+char *buf;
+___SIZE_T buf_size;)
 {
-  static char txt[] = "Error code ";
-  static char buf[sizeof (txt) + 20]; /* -2^63 is 20 characters in decimal */
-  char *p1 = buf + sizeof (buf);
-  char *p2;
+  static const char txt[] = "Error code ";
+  char *p1 = buf + buf_size;
+  const char *p2;
   int n;
+
+  if (buf_size < sizeof (txt) + 20)
+    {
+      if (buf_size > 0)
+        buf[0] = '\0';
+      return buf;
+    }
 
   if (code < 0)
     n = code;
@@ -148,18 +166,35 @@ int code;)
 #ifdef USE_errno
 
 
-___HIDDEN char *errno_to_string
-   ___P((int code),
-        (code)
-int code;)
+___HIDDEN char *errno_to_string_r
+   ___P((int code,
+         char *buf,
+         ___SIZE_T buf_size),
+        (code,
+         buf,
+         buf_size)
+int code;
+char *buf;
+___SIZE_T buf_size;)
 {
 #ifdef USE_strerror
-
+#if defined(__GLIBC__) && (!defined(__USE_XOPEN2K) || defined(__USE_GNU))
+  char *msg = strerror_r (code, buf, buf_size);
+  return msg != NULL ? msg : error_number_to_string_r (code, buf, buf_size);
+#elif defined(_WIN32)
+  if (strerror_s (buf, buf_size, code) == 0)
+    return buf;
+  return error_number_to_string_r (code, buf, buf_size);
+#elif defined(__APPLE__) || defined(__linux__) || defined(__FreeBSD__) || defined(__NetBSD__) || defined(__OpenBSD__) || (defined(_POSIX_C_SOURCE) && _POSIX_C_SOURCE >= 200112L)
+  if (strerror_r (code, buf, buf_size) == 0)
+    return buf;
+  return error_number_to_string_r (code, buf, buf_size);
+#else
   return strerror (code);
-
+#endif
 #else
 
-  return error_number_to_string (code);
+  return error_number_to_string_r (code, buf, buf_size);
 
 #endif
 }
@@ -180,11 +215,14 @@ ___SCMOBJ ___err_code_from_errno ___PVOID
   int e = errno;
 
 #ifdef ___DEBUG_LOG
-  ___printf ("*** OS ERROR AT \"%s\"@%d.1 -- errno=%d (%s)\n",
-             file,
-             lineno,
-             e,
-             errno_to_string (e));
+  {
+    char err_buf[___ERR_MAX_LENGTH+1];
+    ___printf ("*** OS ERROR AT \"%s\"@%d.1 -- errno=%d (%s)\n",
+               file,
+               lineno,
+               e,
+               errno_to_string_r (e, err_buf, sizeof (err_buf)));
+  }
 #endif
 
   if (e == 0)
@@ -485,12 +523,18 @@ ___SCMOBJ ___err_code_from_WSAGetLastError ___PVOID
 #ifdef USE_OSErr
 
 
-___HIDDEN char *OSErr_to_string
-   ___P((int code),
-        (code)
-int code;)
+___HIDDEN char *OSErr_to_string_r
+   ___P((int code,
+         char *buf,
+         ___SIZE_T buf_size),
+        (code,
+         buf,
+         buf_size)
+int code;
+char *buf;
+___SIZE_T buf_size;)
 {
-  return error_number_to_string (code);
+  return error_number_to_string_r (code, buf, buf_size);
 }
 
 
@@ -513,11 +557,14 @@ OSErr e;)
 #endif
 {
 #ifdef ___DEBUG_LOG
-  ___printf ("*** OS ERROR AT \"%s\"@%d.1 -- OSErr=%d (%s)\n",
-             file,
-             lineno,
-             e,
-             OSErr_to_string (e));
+  {
+    char err_buf[64];
+    ___printf ("*** OS ERROR AT \"%s\"@%d.1 -- OSErr=%d (%s)\n",
+               file,
+               lineno,
+               e,
+               OSErr_to_string_r (e, err_buf, sizeof (err_buf)));
+  }
 #endif
 
   if (e == noErr)

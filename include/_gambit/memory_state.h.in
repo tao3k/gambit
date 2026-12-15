@@ -45,7 +45,7 @@ typedef struct ___rc_header_struct
   {
     struct ___rc_header_struct *prev;
     struct ___rc_header_struct *next;
-    ___WORD refcount; /* integer but declared ___WORD for alignment */
+    ___atomic_word_box refcount; /* integer but declared ___WORD for alignment */
     ___SCMOBJ data; /* needed for C closures */
   } ___rc_header;
 
@@ -70,6 +70,7 @@ typedef struct ___pstate_os_struct {
 #else
   ___half_duplex_pipe select_abort; /* POSIX self-pipe */
   ___fdset fdset; /* Dynamic fdsets for unlimited file descriptors */
+  ___VOLATILE ___WORD reactor; /* Per-processor evented I/O reactor state */
 #endif
 
 } ___pstate_os;
@@ -249,6 +250,11 @@ int target_heap_space_hist_last_;
 /* Used for resizing VM (number of processors after the resize operation) */
 ___VOLATILE int target_processor_count_;
 
+#ifndef ___SINGLE_VM
+/* Snapshot of global variable count taken on processor 0 at GC entry */
+int gc_glo_count_;
+#endif
+
 #ifndef ___SINGLE_THREADED_VMS
 
 /* spinlock for miscellaneous memory operations at the VM level */
@@ -293,6 +299,10 @@ ___msection *(*custom_msection_alloc_) ___PVOID;
 } ___vmstate_mem;
 
 typedef struct ___gstate_mem_struct {
+
+#if !defined(___SINGLE_THREADED_VMS) || !defined(___SINGLE_VM)
+  ___MUTEX_DECL(global_mem_lock)
+#endif
 
   /*
    * Permanent objects are allocated in sections called "psections".

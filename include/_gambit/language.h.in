@@ -89,8 +89,13 @@
 #define ___USE_builtin_setjmp
 #endif
 
-#ifdef ___DONT_USE_builtin_setjmp
+#if defined(___DONT_USE_builtin_setjmp) || defined(__SANITIZE_THREAD__)
 #undef ___USE_builtin_setjmp
+#endif
+#ifdef __has_feature
+#if __has_feature(thread_sanitizer)
+#undef ___USE_builtin_setjmp
+#endif
 #endif
 
 #ifdef ___USE_builtin_setjmp
@@ -129,8 +134,14 @@
 #undef ___USE_PROPER_TAIL_CALL_EXCLUSIVELY_TO_EXIT_HOST
 #undef ___USE_TAIL_CALL_TO_EXIT_HOST
 
-#if !defined(___CENTRALIZED_TRAMPOLINE) && defined(___USE_SETJMP) && (defined(___PROPER_TAIL_CALL) || !defined(__llvm__))
+#if !defined(___CENTRALIZED_TRAMPOLINE) && defined(___USE_SETJMP) && (defined(___PROPER_TAIL_CALL) || !defined(__llvm__)) && !defined(__SANITIZE_THREAD__)
 #define ___USE_TAIL_CALL_TO_EXIT_HOST
+#endif
+
+#ifdef __has_feature
+#if __has_feature(thread_sanitizer)
+#undef ___USE_TAIL_CALL_TO_EXIT_HOST
+#endif
 #endif
 
 #if defined(___PROPER_TAIL_CALL) && defined(___USE_TAIL_CALL_TO_EXIT_HOST) && !defined(___SUPPORT_MULTIPLE_C_COMPILERS)

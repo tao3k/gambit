@@ -264,6 +264,19 @@ ___SCMOBJ *marker;
 ___SCMOBJ proc_or_false;)
 {
   ___SCMOBJ stack_marker;
+  void *proc_root = 0;
+
+  /*
+   * Root proc_or_false in this processor's per-processor RC list before
+   * ___make_vector, which may trigger GC and move proc_or_false.
+   */
+  if (proc_or_false != ___FAL && ___MEM_ALLOCATED(proc_or_false))
+    {
+      proc_root = ___alloc_rc (___PSP 0);
+      if (proc_root == 0)
+        return ___FIX(___SFUN_HEAP_OVERFLOW_ERR);
+      ___set_data_rc (proc_root, proc_or_false);
+    }
 
 #ifdef ___SINGLE_THREADED_VMS
   stack_marker = ___make_vector (___ps, 1, ___FAL);
@@ -271,7 +284,11 @@ ___SCMOBJ proc_or_false;)
   stack_marker = ___make_vector (___ps, 2, ___FAL);
 #endif
 
-  /*TODO: proc_or_false may have been GC'd at this point! protect it some way*/
+  if (proc_root != 0)
+    {
+      proc_or_false = ___data_rc (proc_root);
+      ___release_rc (proc_root);
+    }
 
   if (___FIXNUMP(stack_marker))
     return ___FIX(___SFUN_HEAP_OVERFLOW_ERR);
