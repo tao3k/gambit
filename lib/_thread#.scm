@@ -701,12 +701,16 @@
 
           (##declare (not interrupts-enabled))
 
-          ;; Remove an item from the deq containing it.
+          ;; Remove an item from the deq containing it and self-link it so
+          ;; repeated removals on an already-detached node are idempotent and
+          ;; cannot corrupt live neighbors through stale links.
 
           (let ((item-next (,',next item))
                 (item-prev (,',prev item)))
             (,',next-set! item-prev item-next)
-            (,',prev-set! item-next item-prev))))
+            (,',prev-set! item-next item-prev)
+            (,',next-set! item item)
+            (,',prev-set! item item))))
 
      (##define-macro (,empty? deq)
        `(let ((deq ,deq))
@@ -1217,6 +1221,7 @@
   (interrupts-tail  init: '())
   (last-processor   init: #f)
   (pinned           init: #f)
+  (intr-defer       init: 0)
 )
 
 ;;; Access to floating point fields.
@@ -1920,6 +1925,7 @@
 
 (##define-macro (macro-make-tgroup name parent)
   `(let ((name ,name) (parent ,parent))
+     (##declare (not interrupts-enabled))
      (let* ((tgroups
              (macro-construct-tgroups #f #f #f))
             (tgroup
@@ -1942,9 +1948,12 @@
        (macro-tgroup-tgroups-deq-init! tgroups)
        (macro-tgroup-threads-deq-init! tgroup)
        (if parent
-         (macro-tgroup-tgroups-deq-insert-at-tail!
-          (macro-tgroup-tgroups parent)
-          tgroup))
+         (begin
+           (macro-lock-tgroup! parent)
+           (macro-tgroup-tgroups-deq-insert-at-tail!
+            (macro-tgroup-tgroups parent)
+            tgroup)
+           (macro-unlock-tgroup! parent)))
        tgroup)))
 
 (define-deq
@@ -2953,12 +2962,16 @@
 
           (##declare (not interrupts-enabled))
 
-          ;; Remove an item from the deq containing it.
+          ;; Remove an item from the deq containing it and self-link it so
+          ;; repeated removals on an already-detached node are idempotent and
+          ;; cannot corrupt live neighbors through stale links.
 
           (let ((item-next (,',next item))
                 (item-prev (,',prev item)))
             (,',next-set! item-prev item-next)
-            (,',prev-set! item-next item-prev))))
+            (,',prev-set! item-next item-prev)
+            (,',next-set! item item)
+            (,',prev-set! item item))))
 
      (##define-macro (,empty? deq)
        `(let ((deq ,deq))
@@ -3399,6 +3412,7 @@
   (interrupts-head  init: '())
   (interrupts-tail  init: '())
   (last-processor   init: #f) ;; last processor that executed thread or #f
+  (intr-defer       init: 0)
 )
 
 ;;; Access to floating point fields.
@@ -4285,6 +4299,7 @@
 
      ;; Add item to tail of queue of interrupts
 
+     (##vector-set! intr 0 '())
      (let ((tail (macro-thread-interrupts-tail thread)))
        (macro-thread-interrupts-tail-set! thread intr)
        (if (##null? tail)

@@ -4997,6 +4997,9 @@ promise.then(onFulfilled, onRejected);
 (define-prim (##foreign-address f)
   0)
 
+(define-prim (##current-vm-processor-count)
+  1)
+
 ;;;----------------------------------------------------------------------------
 
 (##load-vm)

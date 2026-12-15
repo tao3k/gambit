@@ -1835,7 +1835,7 @@
 
 ;;; - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
 
-(define ##gensym-counter -1)
+(define ##gensym-counter (vector 0))
 
 (define-prim (##gensym #!optional (p (macro-absent-obj)))
   (let ((prefix
@@ -1845,12 +1845,8 @@
     (macro-check-symbol prefix 1 (gensym p)
       (let ((new-count
              (##fxmodulo
-              (##fx+ ##gensym-counter 1)
+              (##fxand (##vector-inc! ##gensym-counter 0 1) 536870911)
               1000000)))
-        ;; Note: it is unimportant if the increment of ##gensym-counter
-        ;; is not atomic; it simply means a possible close repetition
-        ;; of the same name
-        (set! ##gensym-counter new-count)
         (##string->uninterned-symbol
          (if (##eq? prefix 'g)
              new-count ;; ##symbol->string will create the string
@@ -1881,7 +1877,7 @@
 (define-prim (will-testator will)
   (macro-force-vars (will)
     (macro-check-will will 1 (will-testator will)
-      (##will-testator will))))
+      (##will-testator-load-acquire will))))
 
 (define-prim (##will-testator-set! will testator))
 

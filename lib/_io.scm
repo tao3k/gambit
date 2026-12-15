@@ -1273,7 +1273,7 @@
   (##make-io-condvar name (macro-io-condvar-for-event)))
 
 (define-prim (##io-condvar? cv)
-  (##fixnum? (macro-btq-owner cv)))
+  (##fixnum? (##btq-owner-acquire cv)))
 
 (define-prim (##io-condvar-port cv)
   (macro-condvar-specific cv))
@@ -1561,12 +1561,10 @@
 
                      ;; the force would block, so wait and then try again
 
-                     (macro-port-mutex-unlock! port)
                      (let ((continue?
-                            (or (##wait-for-io!
-                                 (macro-device-port-wdevice-condvar port)
-                                 (macro-port-wtimeout port))
-                                ((macro-port-wtimeout-thunk port)))))
+                            (macro-port-wait-for-write!
+                             port
+                             wdevice-condvar)))
                        (macro-port-mutex-lock! port) ;; regain access to port
                        (if continue?
                            (force-output-aux port level block?)
@@ -1783,13 +1781,13 @@
 
   (if (##fx= direction (macro-direction-in))
 
-      (##wait-for-io!
-       (macro-device-port-rdevice-condvar port)
-       (macro-port-rtimeout port))
+      (macro-port-lock-and-wait-for-read!
+       port
+       (macro-device-port-rdevice-condvar port))
 
-      (##wait-for-io!
-       (macro-device-port-wdevice-condvar port)
-       (macro-port-wtimeout port))))
+      (macro-port-lock-and-wait-for-write!
+       port
+       (macro-device-port-wdevice-condvar port))))
 
 (define-prim (##close-device port rdevice-condvar wdevice-condvar prim)
 
@@ -1803,34 +1801,42 @@
          (if (##fx= (macro-port-wkind port) (macro-none-kind))
              #f
              (macro-condvar-name wdevice-condvar))))
-    (if (and (##eq? rdevice wdevice)
-             (##eq? prim close-port))
-        (let ((code1
-               (##os-device-close rdevice (macro-direction-inout))))
-          (if (##fx< code1 0)
-              code1
-              (##void)))
-        (let ((code2
-               (if (and rdevice
-                        (##not (##eq? prim close-output-port)))
-                   (##os-device-close rdevice (macro-direction-in))
-                   0)))
-          (if (##fx< code2 0)
-              code2
-              (let ((code3
-                     (if (and wdevice
-                              (##not (##eq? prim close-input-port)))
-                         (##os-device-close wdevice (macro-direction-out))
-                         0)))
-                (if (##fx< code3 0)
-                    code3
-                    (##void))))))))
+    (let ((result
+           (if (and (##eq? rdevice wdevice)
+                    (##eq? prim close-port))
+               (let ((code1
+                      (##os-device-close rdevice (macro-direction-inout))))
+                 (if (##fx< code1 0)
+                     code1
+                     (##void)))
+               (let ((code2
+                      (if (and rdevice
+                               (##not (##eq? prim close-output-port)))
+                          (##os-device-close rdevice (macro-direction-in))
+                          0)))
+                 (if (##fx< code2 0)
+                     code2
+                     (let ((code3
+                            (if (and wdevice
+                                     (##not (##eq? prim close-input-port)))
+                                (##os-device-close wdevice (macro-direction-out))
+                                0)))
+                       (if (##fx< code3 0)
+                           code3
+                           (##void))))))))
+      (if (and rdevice (##not (##eq? prim close-output-port)))
+          (##condvar-signal-no-reschedule! rdevice-condvar #t))
+      (if (and wdevice (##not (##eq? prim close-input-port)))
+          (##condvar-signal-no-reschedule! wdevice-condvar #t))
+      result)))
 
 (define-prim (##input-port-byte-position
               port
               #!optional
               (position (macro-absent-obj))
               (whence (macro-absent-obj)))
+  (##declare (not interrupts-enabled))
+  (macro-port-mutex-lock! port) ;; get exclusive access to port
   (let loop ()
     (let ((result
            (if (##eq? position (macro-absent-obj))
@@ -1849,15 +1855,19 @@
           (if (or (##fx= result ##err-code-EINTR)
                   (##fx= result ##err-code-EAGAIN))
               (loop)
-              (##raise-os-io-exception
-               port
-               #f
-               result
-               input-port-byte-position
-               port
-               position
-               whence))
-          result))))
+              (begin
+                (macro-port-mutex-unlock! port)
+                (##raise-os-io-exception
+                 port
+                 #f
+                 result
+                 input-port-byte-position
+                 port
+                 position
+                 whence)))
+          (begin
+            (macro-port-mutex-unlock! port)
+            result)))))
 
 (define-prim (input-port-byte-position
               port
@@ -1889,33 +1899,68 @@
               #!optional
               (position (macro-absent-obj))
               (whence (macro-absent-obj)))
-  (let loop ()
-    (let ((result
-           (if (##eq? position (macro-absent-obj))
-               (##os-device-stream-seek
-                (macro-device-port-wdevice-condvar port)
-                0
-                1)
-               (begin
-                 (##force-output port)
+  (##declare (not interrupts-enabled))
+  (if (##eq? position (macro-absent-obj))
+      (begin
+        (macro-port-mutex-lock! port) ;; get exclusive access to port
+        (let loop ()
+          (let ((result
                  (##os-device-stream-seek
                   (macro-device-port-wdevice-condvar port)
-                  position
-                  (if (##eq? whence (macro-absent-obj)) 0 whence))))))
-      (if (and (##fixnum? result)
-               (##fx< result 0))
-          (if (or (##fx= result ##err-code-EINTR)
-                  (##fx= result ##err-code-EAGAIN))
-              (loop)
-              (##raise-os-io-exception
-               port
-               #f
-               result
-               output-port-byte-position
-               port
-               position
-               whence))
-          result))))
+                  0
+                  1)))
+            (if (and (##fixnum? result)
+                     (##fx< result 0))
+                (if (or (##fx= result ##err-code-EINTR)
+                        (##fx= result ##err-code-EAGAIN))
+                    (loop)
+                    (begin
+                      (macro-port-mutex-unlock! port)
+                      (##raise-os-io-exception
+                       port
+                       #f
+                       result
+                       output-port-byte-position
+                       port
+                       position
+                       whence)))
+                (begin
+                  (macro-port-mutex-unlock! port)
+                  result)))))
+      (let loop ()
+        (##force-output port)
+        (macro-port-mutex-lock! port) ;; get exclusive access to port
+        (if (or (##not (##fx= (macro-character-port-wlo port)
+                              (macro-character-port-whi port)))
+                (##not (##fx= (macro-byte-port-wlo port)
+                              (macro-byte-port-whi port))))
+            (begin
+              (macro-port-mutex-unlock! port)
+              (loop))
+            (let seek-loop ()
+              (let ((result
+                     (##os-device-stream-seek
+                      (macro-device-port-wdevice-condvar port)
+                      position
+                      (if (##eq? whence (macro-absent-obj)) 0 whence))))
+                (if (and (##fixnum? result)
+                         (##fx< result 0))
+                    (if (or (##fx= result ##err-code-EINTR)
+                            (##fx= result ##err-code-EAGAIN))
+                        (seek-loop)
+                        (begin
+                          (macro-port-mutex-unlock! port)
+                          (##raise-os-io-exception
+                           port
+                           #f
+                           result
+                           output-port-byte-position
+                           port
+                           position
+                           whence)))
+                    (begin
+                      (macro-port-mutex-unlock! port)
+                      result))))))))
 
 (define-prim (output-port-byte-position
               port
@@ -2099,12 +2144,10 @@
                  ;; the read would block and it is OK to block so wait
                  ;; and then try again
 
-                 (macro-port-mutex-unlock! port)
                  (let ((continue?
-                        (or (##wait-for-io!
-                             (macro-device-port-rdevice-condvar port)
-                             (macro-port-rtimeout port))
-                            ((macro-port-rtimeout-thunk port)))))
+                        (macro-port-wait-for-read!
+                         port
+                         (macro-device-port-rdevice-condvar port))))
                    (macro-port-mutex-lock! port) ;; regain access to port
                    (if continue?
                        (loop)
@@ -2232,12 +2275,10 @@
 
                        ;; the write would block, so wait and then try again
 
-                       (macro-port-mutex-unlock! port)
                        (let ((continue?
-                              (or (##wait-for-io!
-                                   (macro-device-port-wdevice-condvar port)
-                                   (macro-port-wtimeout port))
-                                  ((macro-port-wtimeout-thunk port)))))
+                              (macro-port-wait-for-write!
+                               port
+                               (macro-device-port-wdevice-condvar port))))
                          (macro-port-mutex-lock! port) ;; regain access to port
                          (if continue?
                              (loop)
@@ -2667,11 +2708,9 @@
                                ;; peer's output port
 
                                (let ((continue?
-                                      (or (##mutex-signal-and-condvar-wait!
-                                           (macro-port-mutex port)
-                                           (,',macro-vect-port-rcondvar port)
-                                           (macro-port-rtimeout port))
-                                          ((macro-port-rtimeout-thunk port)))))
+                                      (macro-port-condvar-wait-for-read!
+                                       port
+                                       (,',macro-vect-port-rcondvar port))))
                                  (macro-port-mutex-lock! port)
                                  (if continue?
                                      (loop)
@@ -2714,11 +2753,9 @@
                       ;; amount of data waiting to be read
 
                       (let ((continue?
-                             (or (##mutex-signal-and-condvar-wait!
-                                  (macro-port-mutex port)
-                                  (,',macro-vect-port-wcondvar port)
-                                  (macro-port-wtimeout port))
-                                 ((macro-port-wtimeout-thunk port)))))
+                             (macro-port-condvar-wait-for-write!
+                              port
+                              (,',macro-vect-port-wcondvar port))))
                         (macro-port-mutex-lock! port)
                         (if continue?
                             (loop)
@@ -2981,7 +3018,10 @@
                      psettings1
                      #!optional
                      (psettings2 (macro-absent-obj)))
-         (let* ((init1
+         ;; Share one port mutex across both pipe endpoints to serialize
+         ;; shared FIFO, cursor, close state, and wait predicates.
+         (let* ((mutex (macro-make-port-mutex))
+                (init1
                  (or (macro-psettings-init psettings1)
                      ',empty-vect))
                 (port1
@@ -2989,7 +3029,7 @@
                   init1
                   0
                   (,##vect-length init1)
-                  psettings1))
+                  psettings1 mutex))
                 (port2
                  (if (##eq? psettings2 (macro-absent-obj))
                      (,##make-vect-port
@@ -3010,7 +3050,8 @@
                                (macro-psettings-direction-set!
                                 psettings1
                                 (macro-direction-in))))
-                        psettings1))
+                        psettings1)
+                      mutex)
                      (let ((init2
                             (or (macro-psettings-init psettings2)
                                 ',empty-vect)))
@@ -3018,7 +3059,7 @@
                         init2
                         0
                         (,##vect-length init2)
-                        psettings2)))))
+                        psettings2 mutex)))))
            (let ((wbuf1 (,macro-vect-port-wbuf port1))
                  (wbuf2 (,macro-vect-port-wbuf port2))
                  (whi1 (,macro-vect-port-whi port1))
@@ -3344,7 +3385,8 @@
    buffering:
    capacity:))
 
-(define-prim (##make-vector-port src start end psettings)
+(define-prim (##make-vector-port src start end psettings
+                                  #!optional (mutex #f))
 
   (define chunk-size 16)
 
@@ -3355,7 +3397,7 @@
          (vector-fifo
           (##subvector->fifo src start end chunk-size))
          (mutex
-          (macro-make-port-mutex))
+          (or mutex (macro-make-port-mutex)))
          (rkind
           (if (##fx= direction (macro-direction-out))
               (macro-none-kind)
@@ -3587,7 +3629,8 @@
    output-readtable:
    readtable:))
 
-(define-prim (##make-string-port src start end psettings)
+(define-prim (##make-string-port src start end psettings
+                                  #!optional (mutex #f))
 
   (define chunk-size 32)
 
@@ -3598,7 +3641,7 @@
          (string-fifo
           (##substring->fifo src start end chunk-size))
          (mutex
-          (macro-make-port-mutex))
+          (or mutex (macro-make-port-mutex)))
          (rkind
           (if (##fx= direction (macro-direction-out))
               (macro-none-kind)
@@ -3782,7 +3825,8 @@
    output-readtable:
    readtable:))
 
-(define-prim (##make-u8vector-port src start end psettings)
+(define-prim (##make-u8vector-port src start end psettings
+                                    #!optional (mutex #f))
 
   (define chunk-size 64)
 
@@ -3793,7 +3837,7 @@
          (u8vector-fifo
           (##subu8vector->fifo src start end chunk-size))
          (mutex
-          (macro-make-port-mutex))
+          (or mutex (macro-make-port-mutex)))
          (rkind
           (if (##fx= direction (macro-direction-out))
               (macro-none-kind)
@@ -8068,10 +8112,11 @@
       (if (##fixnum? result)
 
           (if (and (##fx= result ##err-code-EAGAIN)
-                   (or (##wait-for-io!
-                        (macro-device-port-wdevice-condvar port)
-                        (macro-port-wtimeout port))
-                       ((macro-port-wtimeout-thunk port))))
+                   (let ()
+                     (macro-port-mutex-lock! port)
+                     (macro-port-wait-for-write!
+                      port
+                      (macro-device-port-wdevice-condvar port))))
               (loop)
               (if raise-os-exception?
                   (##raise-os-io-exception port #f result prim port)
@@ -8420,17 +8465,13 @@
 
                      ;; the read would block, so wait and then try again
 
-                     (macro-port-mutex-unlock! port)
-                     (let ((continue?
-                            (or (##wait-for-io!
-                                 (macro-tcp-server-port-rdevice-condvar port)
-                                 (macro-port-rtimeout port))
-                                ((macro-port-rtimeout-thunk port)))))
-                       (if continue?
-                           (begin
-                             (macro-port-mutex-lock! port) ;; regain access to port
-                             (loop))
-                           #!eof)))
+                     (if (macro-port-wait-for-read!
+                          port
+                          (macro-tcp-server-port-rdevice-condvar port))
+                         (begin
+                           (macro-port-mutex-lock! port) ;; regain access to port
+                           (loop))
+                         #!eof))
 
                     (else
 
@@ -8793,13 +8834,13 @@
       (##declare (not interrupts-enabled))
       (if (##fx= direction (macro-direction-in))
 
-        (##wait-for-io!
-         (macro-udp-port-rdevice-condvar port)
-         (macro-port-rtimeout port))
+        (macro-port-lock-and-wait-for-read!
+         port
+         (macro-udp-port-rdevice-condvar port))
 
-        (##wait-for-io!
-         (macro-udp-port-wdevice-condvar port)
-         (macro-port-wtimeout port))))
+        (macro-port-lock-and-wait-for-write!
+         port
+         (macro-udp-port-wdevice-condvar port))))
 
     (define (close port prim arg1)
 
@@ -9080,17 +9121,13 @@
 
                  ;; the read would block, so wait and then try again
 
-                 (macro-port-mutex-unlock! port)
-                 (let ((continue?
-                        (or (##wait-for-io!
-                             (macro-udp-port-rdevice-condvar port)
-                             (macro-port-rtimeout port))
-                            ((macro-port-rtimeout-thunk port)))))
-                   (if continue?
-                       (begin
-                         (macro-port-mutex-lock! port) ;; regain access to port
-                         (loop))
-                       eof)))
+                 (if (macro-port-wait-for-read!
+                      port
+                      (macro-udp-port-rdevice-condvar port))
+                     (begin
+                       (macro-port-mutex-lock! port) ;; regain access to port
+                       (loop))
+                     eof))
 
                 (else
 
@@ -9284,17 +9321,13 @@
 
                  ;; the write would block, so wait and then try again
 
-                 (macro-port-mutex-unlock! port)
-                 (let ((continue?
-                        (or (##wait-for-io!
-                             (macro-udp-port-wdevice-condvar port)
-                             (macro-port-wtimeout port))
-                            ((macro-port-wtimeout-thunk port)))))
-                   (if continue?
-                       (begin
-                         (macro-port-mutex-lock! port) ;; regain access to port
-                         (loop))
-                       #f)))
+                 (if (macro-port-wait-for-write!
+                      port
+                      (macro-udp-port-wdevice-condvar port))
+                     (begin
+                       (macro-port-mutex-lock! port) ;; regain access to port
+                       (loop))
+                     #f))
 
                 (else
 
@@ -9499,17 +9532,13 @@
 
                      ;; the read would block, so wait and then try again
 
-                     (macro-port-mutex-unlock! port)
-                     (let ((continue?
-                            (or (##wait-for-io!
-                                 (macro-directory-port-rdevice-condvar port)
-                                 (macro-port-rtimeout port))
-                                ((macro-port-rtimeout-thunk port)))))
-                       (if continue?
-                           (begin
-                             (macro-port-mutex-lock! port) ;; regain access to port
-                             (loop))
-                           #!eof)))
+                     (if (macro-port-wait-for-read!
+                          port
+                          (macro-directory-port-rdevice-condvar port))
+                         (begin
+                           (macro-port-mutex-lock! port) ;; regain access to port
+                           (loop))
+                         #!eof))
 
                     (else
 
@@ -9716,17 +9745,13 @@
 
                      ;; the read would block, so wait and then try again
 
-                     (macro-port-mutex-unlock! port)
-                     (let ((continue?
-                            (or (##wait-for-io!
-                                 (macro-event-queue-port-rdevice-condvar port)
-                                 (macro-port-rtimeout port))
-                                ((macro-port-rtimeout-thunk port)))))
-                       (if continue?
-                           (begin
-                             (macro-port-mutex-lock! port) ;; regain access to port
-                             (loop))
-                           #!eof)))
+                     (if (macro-port-wait-for-read!
+                          port
+                          (macro-event-queue-port-rdevice-condvar port))
+                         (begin
+                           (macro-port-mutex-lock! port) ;; regain access to port
+                           (loop))
+                         #!eof))
 
                     (else
 
@@ -10176,13 +10201,13 @@
       (##declare (not interrupts-enabled))
       (if (##fx= direction (macro-direction-in))
 
-        (##wait-for-io!
-         (macro-raw-device-port-rdevice-condvar port)
-         (macro-port-rtimeout port))
+        (macro-port-lock-and-wait-for-read!
+         port
+         (macro-raw-device-port-rdevice-condvar port))
 
-        (##wait-for-io!
-         (macro-raw-device-port-wdevice-condvar port)
-         (macro-port-wtimeout port))))
+        (macro-port-lock-and-wait-for-write!
+         port
+         (macro-raw-device-port-wdevice-condvar port))))
 
     (define (close port prim arg1)
 
@@ -10356,20 +10381,23 @@
 (define-prim (##readtable-copy rt)
   (let ((copy (##readtable-copy-shallow rt)))
     (macro-readtable-char-delimiter?-table-set!
-     rt
+     copy
      (##chartable-copy (macro-readtable-char-delimiter?-table rt)))
     (macro-readtable-char-handler-table-set!
-     rt
+     copy
      (##chartable-copy (macro-readtable-char-handler-table rt)))
     (macro-readtable-char-sharp-handler-table-set!
-     rt
+     copy
      (##chartable-copy (macro-readtable-char-sharp-handler-table rt)))
-    (let ((foreign-write-handler-table
-           (macro-readtable-foreign-write-handler-table rt)))
-      (if foreign-write-handler-table
-          (macro-readtable-foreign-write-handler-table-set!
-           copy
-           (##table-copy foreign-write-handler-table))))
+    (if (macro-readtable-foreign-write-handler-table rt)
+        (##with-foreign-write-handler-lock
+         (lambda ()
+           (let ((foreign-write-handler-table
+                  (macro-readtable-foreign-write-handler-table rt)))
+             (if foreign-write-handler-table
+                 (macro-readtable-foreign-write-handler-table-set!
+                  copy
+                  (##table-copy foreign-write-handler-table)))))))
     copy))
 
 (define-prim (readtable-case-conversion? rt)
@@ -11636,12 +11664,16 @@
              (##foreign-tags obj))
             (tag
              (if (##pair? tags) (##car tags) #f))
-            (foreign-write-handler-table
-             (macro-readtable-foreign-write-handler-table
-              (macro-writeenv-readtable we)))
+            (rt
+             (macro-writeenv-readtable we))
             (handler
-             (and foreign-write-handler-table
-                  (##table-ref foreign-write-handler-table tag))))
+             (and (macro-readtable-foreign-write-handler-table rt)
+                  (##with-foreign-write-handler-lock
+                   (lambda ()
+                     (let ((foreign-write-handler-table
+                            (macro-readtable-foreign-write-handler-table rt)))
+                       (and foreign-write-handler-table
+                            (##table-ref foreign-write-handler-table tag))))))))
        (if handler
            (handler we obj)
            (##wr-sn* we
@@ -11659,16 +11691,22 @@
                                           16)))
                              (##wr-no-display we addr))))))))))
 
+(define ##foreign-write-handler-mutex (##make-lazy-mutex 'foreign-write-handler))
+
+(define-prim (##with-foreign-write-handler-lock thunk)
+  (##with-lazy-mutex ##foreign-write-handler-mutex thunk))
+
 (define-prim (##readtable-foreign-write-handler-register! rt tag proc)
-  (##declare (not interrupts-enabled))
-  (let ((foreign-write-handler-table
-         (or (macro-readtable-foreign-write-handler-table rt)
-             (let ((t (##make-table-aux 0 #f #f #f ##eq?)))
-               (macro-readtable-foreign-write-handler-table-set! rt t)
-               (macro-readtable-foreign-write-handler-table rt)))))
-    (if proc
-        (##table-set! foreign-write-handler-table tag proc)
-        (##table-set! foreign-write-handler-table tag))))
+  (##with-foreign-write-handler-lock
+   (lambda ()
+     (let ((foreign-write-handler-table
+            (or (macro-readtable-foreign-write-handler-table rt)
+                (let ((t (##make-table-aux 0 #f #f #f ##eq?)))
+                  (macro-readtable-foreign-write-handler-table-set! rt t)
+                  t))))
+       (if proc
+           (##table-set! foreign-write-handler-table tag proc)
+           (##table-set! foreign-write-handler-table tag))))))
 
 (define-prim (##explode-structure struct)
   (##declare (not interrupts-enabled))
