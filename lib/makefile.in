@@ -84,7 +84,7 @@ GAMBIT_LIB_O = _$(GAMBITLIB)@obj@
 
 NORMAL_C = main.c setup.c mem.c os_setup.c os_base.c os_thread.c os_time.c os_shell.c os_files.c os_dyn.c os_tty.c os_io.c c_intf.c actlog.c
 NORMAL_CPP =
-NORMAL_H = setup.h mem.h os.h os_setup.h os_base.h os_thread.h os_time.h os_shell.h os_files.h os_dyn.h os_tty.h os_io.h c_intf.h actlog.h dead.h
+NORMAL_H = setup.h mem.h os.h os_setup.h os_base.h os_thread.h os_time.h os_shell.h os_files.h os_dyn.h os_tty.h os_io.h c_intf.h actlog.h dead.h conc_primitives.h _conc/prologue.h _conc/os_futex.h _conc/futex.h
 NORMAL_O = main@obj@ setup@obj@ mem@obj@ c_intf@obj@ actlog@obj@ os_setup@obj@ os_base@obj@ os_thread@obj@ os_time@obj@ os_shell@obj@ os_files@obj@ os_dyn@obj@ os_tty@obj@ os_io@obj@
 NORMAL_O_PLUS = +main@obj@ +setup@obj@ +mem@obj@ +c_intf@obj@ +actlog@obj@ +os_setup@obj@ +os_base@obj@ +os_thread@obj@ +os_time@obj@ +os_shell@obj@ +os_files@obj@ +os_dyn@obj@ +os_tty@obj@ +os_io@obj@
 NORMAL_O_COMMA = main@obj@,setup@obj@,mem@obj@,c_intf@obj@,actlog@obj@,os_setup@obj@,os_base@obj@,os_thread@obj@,os_time@obj@,os_shell@obj@,os_files@obj@,os_dyn@obj@,os_tty@obj@,os_io@obj@
@@ -338,13 +338,13 @@ c_intf@obj@: c_intf.c os.h os_base.h os_dyn.h setup.h mem.h c_intf.h
 actlog@obj@: actlog.c os.h os_base.h os_time.h actlog.h
 	@BUILD_OBJ_RTS@ -D___LIBRARY
 
-os_setup@obj@: os_setup.c os.h os_setup.h os_thread.h os_base.h os_time.h os_shell.h os_files.h os_dyn.h os_tty.h os_io.h setup.h mem.h c_intf.h
+os_setup@obj@: os_setup.c os.h os_setup.h os_thread.h os_base.h os_time.h os_shell.h os_files.h os_dyn.h os_tty.h os_io.h setup.h mem.h c_intf.h conc_primitives.h _conc/prologue.h _conc/os_futex.h _conc/futex.h
 	@BUILD_OBJ_RTS@ -D___LIBRARY
 
 os_base@obj@: os_base.c os.h os_base.h setup.h
 	@BUILD_OBJ_RTS@ -D___LIBRARY
 
-os_thread@obj@: os_thread.c os.h os_base.h os_thread.h
+os_thread@obj@: os_thread.c os.h os_base.h os_thread.h conc_primitives.h _conc/prologue.h _conc/os_futex.h _conc/futex.h
 	@BUILD_OBJ_RTS@ -D___LIBRARY
 
 os_time@obj@: os_time.c os.h os_thread.h os_base.h os_time.h
