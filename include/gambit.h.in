@@ -1237,6 +1237,10 @@
 #define ___OPTIMIZED_MODULE_LIMIT @CONF_OPTIMIZED_MODULE_LIMIT@
 #endif
 
+#ifndef ___INLINE_JUMPS_LIMIT
+#define ___INLINE_JUMPS_LIMIT ((___OPTIMIZED_MODULE_LIMIT+4)/5)
+#endif
+
 #ifdef ___SINGLE_HOST
 #ifdef ___MULTIPLE_HOSTS
 #error "Define either ___SINGLE_HOST or ___MULTIPLE_HOSTS"
@@ -1439,8 +1443,8 @@
 #endif
 #else
 #ifndef ___DONT_INLINE_JUMPS
-/* Choose to inline jumps by default on clang and gcc */
-#if __clang__ || ___GNUC_VERSION
+/* Choose to inline jumps by default on clang and gcc, but not when file is large */
+#if (__clang__ || ___GNUC_VERSION) && (___INLINE_JUMPS_LIMIT == 0 || (defined(___LBLCOUNT) && ___LBLCOUNT < ___INLINE_JUMPS_LIMIT))
 #define ___INLINE_JUMPS
 #endif
 #endif
@@ -1453,7 +1457,7 @@
 #else
 #ifndef ___DONT_TRUST_C_TCO
 /* Choose to inline jumps by default on clang and gcc on certain platforms that should support TCO */
-#if (__clang__ || ___GNUC_VERSION >= 1500000) && (defined(___CPU_x86) || defined(___CPU_aarch64))
+#if (__clang__ || ___GNUC_VERSION >= 1502000) && (defined(___CPU_x86) || defined(___CPU_aarch64))
 #define ___TRUST_C_TCO
 #endif
 #endif
@@ -8945,7 +8949,7 @@ ___JUMPINTHOST(___NOTHING,___FIXED_ENTRY_PC,lbl,host)
 
 /* A primitive with a single fixed call pattern, or a global supplied
    explicitly to ##fast-call. Keep the ordinary entry on other targets. */
-#if defined(___FIXED_ENTRY_PC) && !defined(___SAFE_CALLS) && !defined(___DONT_INLINE_JUMPS)
+#if defined(___FIXED_ENTRY_PC) && !defined(___SAFE_CALLS) && defined(___INLINE_JUMPS)
 #define ___JUMPPRMFIXED(nargs,val) \
 ___JUMPINTHOST(___NOTHING,___FIXED_ENTRY_PC,_,___LABEL_HOST_GET(val))
 #define ___JUMPGLOFIXED(nargs,i,glo) \
@@ -8963,15 +8967,15 @@ ___JUMPEXT(___LABEL_ENTRY_GET(___SELF))}
 /* Indirect calls and returns usually leave the current procedure.  With
    one host per procedure and proper tail calls, even a jump back to the
    current host can use the normal host entry. */
-#if defined(___MULTIPLE_HOSTS) && defined(___USE_PROPER_TAIL_CALL_EXCLUSIVELY_TO_EXIT_HOST) && !defined(___DONT_INLINE_JUMPS)
+#if defined(___MULTIPLE_HOSTS) && defined(___USE_PROPER_TAIL_CALL_EXCLUSIVELY_TO_EXIT_HOST) && defined(___INLINE_JUMPS)
 #define ___JUMPCALL(val){___pc=(val); ___EXIT_HOST();}
 #define ___JUMPRET(val)___JUMPCALL(val)
 #else
 #define ___JUMPCALL(val)___JUMP(val)
-#ifdef ___DONT_INLINE_JUMPS
-#define ___JUMPRET(val)___JUMP(val)
-#else
+#ifdef ___INLINE_JUMPS
 #define ___JUMPRET(val)___JUMPFAST(val)
+#else
+#define ___JUMPRET(val)___JUMP(val)
 #endif
 #endif
 
