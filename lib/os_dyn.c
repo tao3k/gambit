@@ -430,14 +430,15 @@ void **linker;)
 
   if (result != ___FIX(___NO_ERR))
     {
-      ___SCMOBJ r = ___make_vector (___PSTATE, 2, ___FAL);
+      ___processor_state ___ps = ___PSTATE;
+      ___SCMOBJ r = ___make_vector (___ps, 2, ___FAL);
 
       if (!___FIXNUMP(r))
         {
           ___SCMOBJ linkername;
 
           if ((e = ___NONNULLSTRING_to_SCMOBJ
-                     (___PSTATE,
+                     (___ps,
                       clinkername,
                       &linkername,
                       ___RETURN_POS,

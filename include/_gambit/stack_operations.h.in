@@ -31,7 +31,19 @@
 
 #define ___PRM(i,glo)___PRMCELL(___GLOSTRUCT(i,glo).prm)
 #define ___GLO(i,glo)___GLOCELL(___GLOSTRUCT(i,glo).val)
-#define ___SET_GLO(i,glo,x)___GLO(i,glo)=x;
+#define ___SET_GLO(i,glo,x) \
+do { \
+  ___SCMOBJ ___sg_x = (x); \
+  if (___EXPECT_FALSE(___ps->mem.satb_active_ != 0)) \
+    { \
+      ___SCMOBJ ___sg_old = ___GLO(i,glo); \
+      if (___MEM_ALLOCATED(___sg_old)) \
+        ___EXT(___gc_satb_barrier_val)(___ps, ___sg_old); \
+    } \
+  if (___MEM_ALLOCATED(___sg_x)) \
+    ___WORD_STORE_RELAXED(&___ps->mem.local_young_escaped_, 1); \
+  ___GLO(i,glo) = ___sg_x; \
+} while (0);
 #ifdef ___BIND_LATE
 #define ___GLOSTRUCT(i,glo)(*___CAST(___glo_struct*,___glotbl[i]))
 #else

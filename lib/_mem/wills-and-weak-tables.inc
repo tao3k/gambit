@@ -1,8 +1,12 @@
 ___HIDDEN void determine_will_executability
-   ___P((___WORD list),
-        (list)
+   ___P((___PSD
+         ___WORD list),
+        (___PSV
+         list)
+___PSDKR
 ___WORD list;)
 {
+  ___PSGET
   while (___UNTAG(list) != 0)
     {
       ___WORD* will_body = ___UNTAG(list) + ___SUBTYPED_BODY;
@@ -47,7 +51,7 @@ ___PSDKR)
   reference_location = IN_WILL_LIST;
 #endif
 
-  determine_will_executability (nonexecutable_wills);
+  determine_will_executability (___PSP nonexecutable_wills);
 
   /*
    * Finish scanning the wills whose testator object remains to be

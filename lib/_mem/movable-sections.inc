@@ -2,6 +2,9 @@
 
 /* Allocation of movable objects.  */
 
+/* Forward declaration for trailing section metadata initialization. */
+___HIDDEN void gc_section_init_metadata ___P((___msection *sec), ());
+
 /*
  * 'find_msection (ms, ptr)' finds the position in the 'ms->sections'
  * array of the msection that contains the pointer 'ptr'.  More
@@ -158,7 +161,7 @@ int n;)
               ms->sections[j]->pos = j;
             }
 
-          free_mem_aligned_heap (s);
+          free_msection_aligned (s);
 
           ns--;
         }
@@ -181,11 +184,7 @@ int n;)
 
       while (ns < n)
         {
-          ___msection *s = ___CAST(___msection*,
-                                   alloc_mem_aligned_heap
-                                     (___WORDS(___sizeof_msection(___MSECTION_SIZE)),
-                                      1,
-                                      0));
+          ___msection *s = alloc_msection_aligned ();
 
           if (s == 0)
             return;
@@ -218,6 +217,7 @@ int n;)
           s->pos = i;
           s->prev = tl;
           s->next = 0;
+          gc_section_init_metadata (s);
 
           tl = s;
 
@@ -246,7 +246,7 @@ ___msections **msp;)
       int i;
 
       for (i=ms->nb_sections-1; i>=0; i--)
-        free_mem_aligned_heap (ms->sections[i]);
+        free_msection_aligned (ms->sections[i]);
 
       free_mem_aligned (ms);
 

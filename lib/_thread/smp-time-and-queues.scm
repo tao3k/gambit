@@ -97,6 +97,7 @@
     ((c C)
      (##c-code
       "___WORD *___s = ___FXINDX_WORD(___BODY_AS(___ARG1, ___tSTRUCTURE), ___ARG2);
+       ___GC_WRITE_BARRIER(___ps, ___ARG1, ___s, ___ARG3);
        ___WORD_STORE_RELEASE(___CAST(___VOLATILE ___WORD*, ___s), ___ARG3);
        ___RESULT = ___VOID;"
       ,obj ,idx ,val))

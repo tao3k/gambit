@@ -103,8 +103,7 @@ ___SCMOBJ protocol;)
       != ___FIX(___NO_ERR))
     goto done;
 
-  ___FIELD(STRUCTURE,___ps->saved[0],___PROTOCOL_INFO_NAME) =
-    ___release_scmobj (x);
+  ___OS_SET_STRUCT_FIELD(___ps, ___ps->saved[0], ___PROTOCOL_INFO_NAME, ___release_scmobj (x));
 
   /* convert p_aliases to strings */
 
@@ -140,13 +139,11 @@ ___SCMOBJ protocol;)
       lst = result;
     }
 
-  ___FIELD(STRUCTURE,___ps->saved[0],___PROTOCOL_INFO_ALIASES) =
-    ___release_scmobj (lst);
+  ___OS_SET_STRUCT_FIELD(___ps, ___ps->saved[0], ___PROTOCOL_INFO_ALIASES, ___release_scmobj (lst));
 
   /* convert p_proto to integer */
 
-  ___FIELD(STRUCTURE,___ps->saved[0],___PROTOCOL_INFO_NUMBER) =
-    ___FIX(snap_proto);
+  ___OS_SET_STRUCT_FIELD(___ps, ___ps->saved[0], ___PROTOCOL_INFO_NUMBER, ___FIX(snap_proto));
 
   result = ___ps->saved[0];
 
@@ -405,7 +402,7 @@ ___SCMOBJ chase;)
       else
         x = ___FIX(0);
 
-      ___FIELD(STRUCTURE,___ps->saved[0],___FILE_INFO_TYPE) = x;
+      ___OS_SET_STRUCT_FIELD(___ps, ___ps->saved[0], ___FILE_INFO_TYPE, x);
 
       if ((result = ___ULONGLONG_to_SCMOBJ (___ps,
                                             ___CAST(___ULONGLONG,s.st_dev),
@@ -414,8 +411,7 @@ ___SCMOBJ chase;)
           != ___FIX(___NO_ERR))
         goto done;
 
-      ___FIELD(STRUCTURE,___ps->saved[0],___FILE_INFO_DEVICE) =
-        ___release_scmobj (x);
+      ___OS_SET_STRUCT_FIELD(___ps, ___ps->saved[0], ___FILE_INFO_DEVICE, ___release_scmobj (x));
 
       if ((result = ___LONGLONG_to_SCMOBJ (___ps,
                                            ___CAST(___LONGLONG,s.st_ino),
@@ -424,11 +420,10 @@ ___SCMOBJ chase;)
           != ___FIX(___NO_ERR))
         goto done;
 
-      ___FIELD(STRUCTURE,___ps->saved[0],___FILE_INFO_INODE) =
-        ___release_scmobj (x);
+      ___OS_SET_STRUCT_FIELD(___ps, ___ps->saved[0], ___FILE_INFO_INODE, ___release_scmobj (x));
 
-      ___FIELD(STRUCTURE,___ps->saved[0],___FILE_INFO_MODE) =
-        ___FIX(s.st_mode & (S_ISUID|S_ISGID|S_ISVTX|S_IRWXU|S_IRWXG|S_IRWXO));
+      ___OS_SET_STRUCT_FIELD(___ps, ___ps->saved[0], ___FILE_INFO_MODE,
+        ___FIX(s.st_mode & (S_ISUID|S_ISGID|S_ISVTX|S_IRWXU|S_IRWXG|S_IRWXO)));
 
       if ((result = ___ULONGLONG_to_SCMOBJ (___ps,
                                             ___CAST(___ULONGLONG,s.st_nlink),
@@ -437,14 +432,11 @@ ___SCMOBJ chase;)
           != ___FIX(___NO_ERR))
         goto done;
 
-      ___FIELD(STRUCTURE,___ps->saved[0],___FILE_INFO_NUMBER_OF_LINKS) =
-        ___release_scmobj (x);
+      ___OS_SET_STRUCT_FIELD(___ps, ___ps->saved[0], ___FILE_INFO_NUMBER_OF_LINKS, ___release_scmobj (x));
 
-      ___FIELD(STRUCTURE,___ps->saved[0],___FILE_INFO_OWNER) =
-        ___FIX(s.st_uid);
+      ___OS_SET_STRUCT_FIELD(___ps, ___ps->saved[0], ___FILE_INFO_OWNER, ___FIX(s.st_uid));
 
-      ___FIELD(STRUCTURE,___ps->saved[0],___FILE_INFO_GROUP) =
-        ___FIX(s.st_gid);
+      ___OS_SET_STRUCT_FIELD(___ps, ___ps->saved[0], ___FILE_INFO_GROUP, ___FIX(s.st_gid));
 
       if ((result = ___LONGLONG_to_SCMOBJ (___ps,
                                            ___CAST(___LONGLONG,s.st_size),
@@ -453,8 +445,7 @@ ___SCMOBJ chase;)
           != ___FIX(___NO_ERR))
         goto done;
 
-      ___FIELD(STRUCTURE,___ps->saved[0],___FILE_INFO_SIZE) =
-        ___release_scmobj (x);
+      ___OS_SET_STRUCT_FIELD(___ps, ___ps->saved[0], ___FILE_INFO_SIZE, ___release_scmobj (x));
 
       if ((result = ___F64_to_SCMOBJ (___ps,
                                       ___CAST(___F64,s.st_atime),
@@ -463,8 +454,7 @@ ___SCMOBJ chase;)
           != ___FIX(___NO_ERR))
         goto done;
 
-      ___FIELD(STRUCTURE,___ps->saved[0],___FILE_INFO_LAST_ACCESS_TIME) =
-        ___release_scmobj (x);
+      ___OS_SET_STRUCT_FIELD(___ps, ___ps->saved[0], ___FILE_INFO_LAST_ACCESS_TIME, ___release_scmobj (x));
 
       if ((result = ___F64_to_SCMOBJ (___ps,
                                       ___CAST(___F64,s.st_mtime),
@@ -473,8 +463,7 @@ ___SCMOBJ chase;)
           != ___FIX(___NO_ERR))
         goto done;
 
-      ___FIELD(STRUCTURE,___ps->saved[0],___FILE_INFO_LAST_MODIFICATION_TIME) =
-        ___release_scmobj (x);
+      ___OS_SET_STRUCT_FIELD(___ps, ___ps->saved[0], ___FILE_INFO_LAST_MODIFICATION_TIME, ___release_scmobj (x));
 
       if ((result = ___F64_to_SCMOBJ (___ps,
                                       ___CAST(___F64,s.st_ctime),
@@ -483,8 +472,7 @@ ___SCMOBJ chase;)
           != ___FIX(___NO_ERR))
         goto done;
 
-      ___FIELD(STRUCTURE,___ps->saved[0],___FILE_INFO_LAST_CHANGE_TIME) =
-        ___release_scmobj (x);
+      ___OS_SET_STRUCT_FIELD(___ps, ___ps->saved[0], ___FILE_INFO_LAST_CHANGE_TIME, ___release_scmobj (x));
 
 #ifndef FILE_ATTRIBUTE_READ_ONLY
 #define FILE_ATTRIBUTE_READ_ONLY 1
@@ -498,10 +486,10 @@ ___SCMOBJ chase;)
 #define FILE_ATTRIBUTE_NORMAL 128
 #endif
 
-      ___FIELD(STRUCTURE,___ps->saved[0],___FILE_INFO_ATTRIBUTES) =
+      ___OS_SET_STRUCT_FIELD(___ps, ___ps->saved[0], ___FILE_INFO_ATTRIBUTES,
         ___FIX(S_ISDIR(s.st_mode)
                ? FILE_ATTRIBUTE_DIRECTORY
-               : FILE_ATTRIBUTE_NORMAL);
+               : FILE_ATTRIBUTE_NORMAL));
 
       if ((result = ___F64_to_SCMOBJ (___ps,
                                       ___CAST(___F64,NEG_INFINITY),
@@ -510,8 +498,7 @@ ___SCMOBJ chase;)
           != ___FIX(___NO_ERR))
         goto done;
 
-      ___FIELD(STRUCTURE,___ps->saved[0],___FILE_INFO_CREATION_TIME) =
-        ___release_scmobj (x);
+      ___OS_SET_STRUCT_FIELD(___ps, ___ps->saved[0], ___FILE_INFO_CREATION_TIME, ___release_scmobj (x));
 
       result = ___ps->saved[0];
     }
@@ -551,25 +538,24 @@ ___SCMOBJ chase;)
       else
         x = ___FIX(1);
 
-      ___FIELD(STRUCTURE,___ps->saved[0],___FILE_INFO_TYPE) = x;
+      ___OS_SET_STRUCT_FIELD(___ps, ___ps->saved[0], ___FILE_INFO_TYPE, x);
 
-      ___FIELD(STRUCTURE,___ps->saved[0],___FILE_INFO_DEVICE) = ___FIX(0);
+      ___OS_SET_STRUCT_FIELD(___ps, ___ps->saved[0], ___FILE_INFO_DEVICE, ___FIX(0));
 
-      ___FIELD(STRUCTURE,___ps->saved[0],___FILE_INFO_INODE) = ___FIX(0);
+      ___OS_SET_STRUCT_FIELD(___ps, ___ps->saved[0], ___FILE_INFO_INODE, ___FIX(0));
 
       if (fad.dwFileAttributes & FILE_ATTRIBUTE_READONLY)
         x = ___FIX(0333);
       else
         x = ___FIX(0777);
 
-      ___FIELD(STRUCTURE,___ps->saved[0],___FILE_INFO_MODE) = x;
+      ___OS_SET_STRUCT_FIELD(___ps, ___ps->saved[0], ___FILE_INFO_MODE, x);
 
-      ___FIELD(STRUCTURE,___ps->saved[0],___FILE_INFO_NUMBER_OF_LINKS) =
-        ___FIX(1);
+      ___OS_SET_STRUCT_FIELD(___ps, ___ps->saved[0], ___FILE_INFO_NUMBER_OF_LINKS, ___FIX(1));
 
-      ___FIELD(STRUCTURE,___ps->saved[0],___FILE_INFO_OWNER) = ___FIX(0);
+      ___OS_SET_STRUCT_FIELD(___ps, ___ps->saved[0], ___FILE_INFO_OWNER, ___FIX(0));
 
-      ___FIELD(STRUCTURE,___ps->saved[0],___FILE_INFO_GROUP) = ___FIX(0);
+      ___OS_SET_STRUCT_FIELD(___ps, ___ps->saved[0], ___FILE_INFO_GROUP, ___FIX(0));
 
       if ((result = ___U64_to_SCMOBJ (___ps,
                                       ___U64_from_UM32_UM32(fad.nFileSizeHigh,fad.nFileSizeLow),
@@ -578,8 +564,7 @@ ___SCMOBJ chase;)
           != ___FIX(___NO_ERR))
         goto done;
 
-      ___FIELD(STRUCTURE,___ps->saved[0],___FILE_INFO_SIZE) =
-        ___release_scmobj (x);
+      ___OS_SET_STRUCT_FIELD(___ps, ___ps->saved[0], ___FILE_INFO_SIZE, ___release_scmobj (x));
 
       ___time_from_FILETIME (&atime, fad.ftLastAccessTime);
 
@@ -590,8 +575,7 @@ ___SCMOBJ chase;)
           != ___FIX(___NO_ERR))
         goto done;
 
-      ___FIELD(STRUCTURE,___ps->saved[0],___FILE_INFO_LAST_ACCESS_TIME) =
-        ___release_scmobj (x);
+      ___OS_SET_STRUCT_FIELD(___ps, ___ps->saved[0], ___FILE_INFO_LAST_ACCESS_TIME, ___release_scmobj (x));
 
       ___time_from_FILETIME (&wtime, fad.ftLastWriteTime);
 
@@ -602,13 +586,11 @@ ___SCMOBJ chase;)
           != ___FIX(___NO_ERR))
         goto done;
 
-      ___FIELD(STRUCTURE,___ps->saved[0],___FILE_INFO_LAST_MODIFICATION_TIME) = x;
+      ___OS_SET_STRUCT_FIELD(___ps, ___ps->saved[0], ___FILE_INFO_LAST_MODIFICATION_TIME, x);
 
-      ___FIELD(STRUCTURE,___ps->saved[0],___FILE_INFO_LAST_CHANGE_TIME) =
-        ___release_scmobj (x);
+      ___OS_SET_STRUCT_FIELD(___ps, ___ps->saved[0], ___FILE_INFO_LAST_CHANGE_TIME, ___release_scmobj (x));
 
-      ___FIELD(STRUCTURE,___ps->saved[0],___FILE_INFO_ATTRIBUTES) =
-        ___FIX(fad.dwFileAttributes);
+      ___OS_SET_STRUCT_FIELD(___ps, ___ps->saved[0], ___FILE_INFO_ATTRIBUTES, ___FIX(fad.dwFileAttributes));
 
       ___time_from_FILETIME (&ctime, fad.ftCreationTime);
 
@@ -619,8 +601,7 @@ ___SCMOBJ chase;)
           != ___FIX(___NO_ERR))
         goto done;
 
-      ___FIELD(STRUCTURE,___ps->saved[0],___FILE_INFO_CREATION_TIME) =
-        ___release_scmobj (x);
+      ___OS_SET_STRUCT_FIELD(___ps, ___ps->saved[0], ___FILE_INFO_CREATION_TIME, ___release_scmobj (x));
 
       result = ___ps->saved[0];
     }

@@ -188,10 +188,16 @@ ___WORD expected_epoch;)
 #if defined(___CONC_HAVE_U32_ATOMICS) && defined(___CONC_HAVE_NATIVE_FUTEX) && \
     !defined(___USE_emulated_sync) && !defined(___USE_sequential_sync)
   ___virtual_machine_state ___vms = ___VMSTATE_FROM_PSTATE(___ps);
-  ___CONC_VOLATILE uint32_t *word =
-    ___CAST(___CONC_VOLATILE uint32_t*, ___AU32_PTR (&___vms->work_parker_word_));
-  uint32_t snap = ___conc_work_park_prepare (word);
+  ___CONC_VOLATILE uint32_t *word;
+  uint32_t snap;
   ___mask_heartbeat_interrupts_state heartbeat_interrupts;
+
+  /* Cooperative concurrent Major GC mark/sweep slice before parking an idle core. */
+  if (___gc_idle_cooperative_step (___ps))
+    return 0;
+
+  word = ___CAST(___CONC_VOLATILE uint32_t*, ___AU32_PTR (&___vms->work_parker_word_));
+  snap = ___conc_work_park_prepare (word);
 
   ___AW_STORE_RELEASE (&___ps->idle_parked_, 1);
 
@@ -401,20 +407,32 @@ ___processor_state ___ps;
 ___SCMOBJ intr;)
 {
   ___SCMOBJ ps = ___PROCESSOR_SCMOBJ(___ps);
+  ___processor_state caller_ps = ___PSTATE;
   ___SCMOBJ tail;
+
+  if (caller_ps == 0)
+    caller_ps = ___ps;
 
   ___PRIMLOCK(ps,___FIX(___OBJ_LOCK1),___FIX(___OBJ_LOCK2))
 
   tail = ___PROCESSOR_INTERRUPTS_TAIL_FIELD(ps);
 
+  ___GC_WRITE_BARRIER(caller_ps, intr, &___FIELD(VECTOR,intr,0), ___NUL);
   ___FIELD(VECTOR,intr,0) = ___NUL;
 
+  ___GC_WRITE_BARRIER(caller_ps, ps, &___PROCESSOR_INTERRUPTS_TAIL_FIELD(ps), intr);
   ___PROCESSOR_INTERRUPTS_TAIL_FIELD(ps) = intr;
 
   if (tail == ___NUL)
-    ___PROCESSOR_INTERRUPTS_HEAD_FIELD(ps) = intr;
+    {
+      ___GC_WRITE_BARRIER(caller_ps, ps, &___PROCESSOR_INTERRUPTS_HEAD_FIELD(ps), intr);
+      ___PROCESSOR_INTERRUPTS_HEAD_FIELD(ps) = intr;
+    }
   else
-    ___FIELD(VECTOR,tail,0) = intr;
+    {
+      ___GC_WRITE_BARRIER(caller_ps, tail, &___FIELD(VECTOR,tail,0), intr);
+      ___FIELD(VECTOR,tail,0) = intr;
+    }
 
   ___SHARED_MEMORY_BARRIER(); /* make sure write happens promptly */
 
@@ -430,8 +448,12 @@ ___EXP_FUNC(___SCMOBJ,___get_next_high_level_interrupt_pstate)
 ___processor_state ___ps;)
 {
   ___SCMOBJ ps = ___PROCESSOR_SCMOBJ(___ps);
+  ___processor_state caller_ps = ___PSTATE;
   ___SCMOBJ intr;
   int more = 0;
+
+  if (caller_ps == 0)
+    caller_ps = ___ps;
 
   ___PRIMLOCK(ps,___FIX(___OBJ_LOCK1),___FIX(___OBJ_LOCK2))
 
@@ -441,15 +463,20 @@ ___processor_state ___ps;)
     {
       ___SCMOBJ next = ___VECTORELEM(intr, 0);
 
+      ___GC_WRITE_BARRIER(caller_ps, ps, &___PROCESSOR_INTERRUPTS_HEAD_FIELD(ps), next);
       ___PROCESSOR_INTERRUPTS_HEAD_FIELD(ps) = next;
 
       if (next == ___NUL)
-        ___PROCESSOR_INTERRUPTS_TAIL_FIELD(ps) = ___NUL;
+        {
+          ___GC_WRITE_BARRIER(caller_ps, ps, &___PROCESSOR_INTERRUPTS_TAIL_FIELD(ps), ___NUL);
+          ___PROCESSOR_INTERRUPTS_TAIL_FIELD(ps) = ___NUL;
+        }
       else
         more = 1;
 
       /* Detach node before returning so re-routing it into a thread's
        * interrupt queue cannot alias the remainder of this processor queue. */
+      ___GC_WRITE_BARRIER(caller_ps, intr, &___FIELD(VECTOR,intr,0), ___NUL);
       ___FIELD(VECTOR,intr,0) = ___NUL;
 
       ___SHARED_MEMORY_BARRIER(); /* make sure write happens promptly */

@@ -43,6 +43,27 @@ ___PSDKR)
     check_fudge_used (___PSPNC);
 #endif
 
+  /*
+   * Zero-STW per-core local nursery fast-path gate (DLG / Marlow ISMM'11):
+   * When this processor's single private young msection has zero off-nursery
+   * escapes, request a register-flushed entry into ___garbage_collect so
+   * ___gc_try_local_nursery_collect reclaims dead local garbage in-place
+   * WITHOUT acquiring ALLOC_MEM_LOCK or triggering on_all_processors!
+   */
+  if (___WORD_LOAD_RELAXED(&___ps->mem.local_young_escaped_) == 0 &&
+      words_prev_msections == 0 &&
+      young_still_objs == 0 &&
+      heap_msection != 0 &&
+      heap_msection != stack_msection &&
+      heap_msection->gc_gen == 0 &&
+      alloc_heap_ptr > alloc_heap_limit - ___MSECTION_FUDGE &&
+      ___UNTAG(nonexecutable_wills) == 0)
+    {
+      ___ps->mem.gc_local_eligible_ = 1;
+      gc_triggered_by_limit = 1;
+      return 1;
+    }
+
   {
     /*
      * Get a new heap msection.
@@ -80,12 +101,23 @@ ___PSDKR)
           {
             ALLOC_MEM_UNLOCK();
 
+            gc_triggered_by_limit = 1;
+
             return 1; /* trigger GC */
           }
       }
   }
 
   prepare_mem_pstate (___ps);
+
+  {
+    ___WORD mphase =
+      ___WORD_LOAD_ACQUIRE(&___VMSTATE_FROM_PSTATE(___ps)->mem.major_phase_);
+    if (mphase == ___GC_MAJOR_CONCURRENT_MARK)
+      major_mark_step (___ps, ___GC_MAJOR_CONCURRENT_BUDGET);
+    else if (mphase == ___GC_MAJOR_CONCURRENT_SWEEP)
+      major_sweep_step (___ps, 1);
+  }
 
   return 0;
 }

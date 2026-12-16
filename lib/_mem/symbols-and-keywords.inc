@@ -159,7 +159,7 @@ ___SCMOBJ symkey;)
    * list length of 4).
    */
 
-  if (___INT(___VECTORELEM(tbl, 0)) > ___INT(___VECTORLENGTH(tbl)) * 4)
+  if (___INT(___VECTORELEM(tbl, 0)) > ___CAST(___WORD, ___INT(___VECTORLENGTH(tbl)) * 4))
     {
       int new_len = (___INT(___VECTORLENGTH(tbl))-1) * 2;
       ___SCMOBJ newtbl = alloc_symkey_table_locked (subtype, new_len);

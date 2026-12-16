@@ -24,6 +24,15 @@
 #endif
 #define ___STILL_HEADER (___STILL_BODY-1)
 
+#if defined(__STDC_VERSION__) && __STDC_VERSION__ >= 201112L
+_Static_assert((___STILL_MARK - ___STILL_BODY) == ___GC_STILL_MARK_BODY_OFFSET,
+               "still mark body offset mismatch");
+_Static_assert(___sizeof_msection_full(___MSECTION_SIZE) <= ___GC_MSECTION_ALIGN_BYTES,
+               "msection full footprint must fit within 1 MiB aligned block");
+_Static_assert((offsetof(___msection, base) % (___GC_CARD_WORDS * ___WS)) == 0,
+               "msection base must be 64-word card aligned");
+#endif
+
 
 /*---------------------------------------------------------------------------*/
 
@@ -156,6 +165,47 @@ void *ptr;)
 }
 
 
+/*
+ * Allocate and free self-aligned power-of-2 ___msection blocks
+ * (___GC_MSECTION_ALIGN_BYTES = 1 MiB on 64-bit, 512 KiB on 32-bit) so the
+ * inline write barrier and concurrent SATB marker recover the owning
+ * ___msection* and byte card index via a single mask and shift with zero
+ * alignment padding waste.
+ */
+___HIDDEN ___msection *alloc_msection_aligned ___PVOID
+{
+#if defined(__APPLE__) || defined(__linux__) || \
+    (defined(_POSIX_C_SOURCE) && _POSIX_C_SOURCE >= 200112L)
+  void *ptr = 0;
+  if (posix_memalign (&ptr,
+                      ___CAST(size_t, ___GC_MSECTION_ALIGN_BYTES),
+                      ___CAST(size_t, ___GC_MSECTION_ALIGN_BYTES)) != 0)
+    return 0;
+  return ___CAST(___msection*, ptr);
+#else
+  return ___CAST(___msection*,
+                 alloc_mem_aligned_heap
+                   (___WORDS(___sizeof_msection_full(___MSECTION_SIZE)),
+                    ___GC_MSECTION_ALIGN_WORDS,
+                    0));
+#endif
+}
+
+
+___HIDDEN void free_msection_aligned
+   ___P((___msection *sec),
+        (sec)
+___msection *sec;)
+{
+#if defined(__APPLE__) || defined(__linux__) || \
+    (defined(_POSIX_C_SOURCE) && _POSIX_C_SOURCE >= 200112L)
+  free (sec);
+#else
+  free_mem_aligned_heap (sec);
+#endif
+}
+
+
 /*---------------------------------------------------------------------------*/
 
 #if !defined(___SINGLE_THREADED_VMS) || !defined(___SINGLE_VM)
@@ -215,6 +265,7 @@ ___SIZE_T bytes;)
   if (h != 0)
     {
       ___AW_INIT_SET (&h->refcount, 1);
+      h->owner_ps = 0;
       h->data = ___FAL;
 
       return ___CAST(void*,h+1);
@@ -235,6 +286,9 @@ void *ptr;)
   ___PSGET
   ___rc_header *h = ___CAST(___rc_header*, ptr) - 1;
   ___rc_header *head = &rc_head;
+
+  ___WORD_STORE_RELAXED(&___ps->mem.local_young_escaped_, 1);
+  h->owner_ps = ___ps;
 
   GLOBAL_MEM_LOCK();
   {
@@ -351,9 +405,14 @@ ___EXP_FUNC(___SCMOBJ,___data_rc)
 void *ptr;)
 {
   ___rc_header *h = ___CAST(___rc_header*,ptr) - 1;
-  return h->data;
+  return ___WORD_LOAD_ACQUIRE(___CAST(___VOLATILE ___WORD*, &h->data));
 }
 
+
+___EXP_FUNC(void,___gc_satb_barrier_val)
+   ___P((___processor_state ___ps,
+         ___SCMOBJ old_val),
+        ());
 
 ___EXP_FUNC(void,___set_data_rc)
    ___P((void *ptr,
@@ -364,7 +423,25 @@ void *ptr;
 ___SCMOBJ val;)
 {
   ___rc_header *h = ___CAST(___rc_header*,ptr) - 1;
-  h->data = val;
+  ___processor_state owner_ps = h->owner_ps;
+  ___processor_state caller_ps = ___PSTATE;
+  ___processor_state barrier_ps = (caller_ps != 0) ? caller_ps : owner_ps;
+  ___SCMOBJ old_val = ___WORD_LOAD_ACQUIRE(___CAST(___VOLATILE ___WORD*, &h->data));
+
+  if (barrier_ps != 0 &&
+      ___EXPECT_FALSE(barrier_ps->mem.satb_active_ != 0) &&
+      ___MEM_ALLOCATED(old_val))
+    ___gc_satb_barrier_val (barrier_ps, old_val);
+
+  if (___MEM_ALLOCATED(val))
+    {
+      if (owner_ps != 0)
+        ___WORD_STORE_RELAXED(&owner_ps->mem.local_young_escaped_, 1);
+      if (caller_ps != 0 && caller_ps != owner_ps)
+        ___WORD_STORE_RELAXED(&caller_ps->mem.local_young_escaped_, 1);
+    }
+
+  ___WORD_STORE_RELEASE(___CAST(___VOLATILE ___WORD*, &h->data), val);
 }
 
 

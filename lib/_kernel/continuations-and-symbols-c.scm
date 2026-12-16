@@ -21,7 +21,11 @@
        else
          ___RETN_GET_FS_LINK(ra,fs,link)
 
-       ___BODY_AS(frame,___tFRAME)[fs-i+1] = val;  /* what if i==link and frame is first in section???? */
+       {
+         ___WORD *___fslot = &___BODY_AS(frame,___tFRAME)[fs-i+1];
+         ___GC_WRITE_BARRIER(___ps, frame, ___fslot, val);
+         ___WORD_STORE_RELAXED(___CAST(___VOLATILE ___WORD*, ___fslot), val);
+       }
      }
    else
      {
@@ -161,8 +165,10 @@ end-of-code
          ___RESULT = ___FAL;
        else
          {
-           ___CONTINUATION_FRAME_FIELD(cont) = next_frame;
-           ___CONTINUATION_DENV_FIELD(cont) = denv;
+           ___GC_WRITE_BARRIER_ALWAYS(___ps, cont, &___CONTINUATION_FRAME_FIELD(cont));
+           ___WORD_STORE_RELAXED(___CAST(___VOLATILE ___WORD*, &___CONTINUATION_FRAME_FIELD(cont)), next_frame);
+           ___GC_WRITE_BARRIER(___ps, cont, &___CONTINUATION_DENV_FIELD(cont), denv);
+           ___WORD_STORE_RELAXED(___CAST(___VOLATILE ___WORD*, &___CONTINUATION_DENV_FIELD(cont)), denv);
            ___RESULT = cont;
          }
      }
@@ -201,8 +207,10 @@ end-of-code
          ___RESULT = ___FAL;
        else
          {
-           ___CONTINUATION_FRAME_FIELD(cont) = next_frame;
-           ___CONTINUATION_DENV_FIELD(cont) = denv;
+           ___GC_WRITE_BARRIER_ALWAYS(___ps, cont, &___CONTINUATION_FRAME_FIELD(cont));
+           ___WORD_STORE_RELAXED(___CAST(___VOLATILE ___WORD*, &___CONTINUATION_FRAME_FIELD(cont)), next_frame);
+           ___GC_WRITE_BARRIER(___ps, cont, &___CONTINUATION_DENV_FIELD(cont), denv);
+           ___WORD_STORE_RELAXED(___CAST(___VOLATILE ___WORD*, &___CONTINUATION_DENV_FIELD(cont)), denv);
            ___RESULT = cont;
          }
      }

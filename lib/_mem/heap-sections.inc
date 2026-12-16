@@ -61,8 +61,8 @@ ___msection *ms;)
   if (custom_msection_alloc != 0)
     return custom_msection_alloc ();
 
-  if (nb_msections_assigned == 0)
-    result = the_msections->head; /* start at head of free msections */
+  if (nb_msections_assigned == nb_msections_mature)
+    result = young_head; /* start at head of free young msections */
   else
     result = alloc_msection->next; /* move to next free msection */
 
@@ -213,22 +213,19 @@ ___processor_state ___ps;)
 #define NULL_CHUNK_LINK ___TAG(0, ___FORW)
 
 
-___HIDDEN void end_heap_chunk
-   ___P((___processor_state ___ps),
-        (___ps)
-___processor_state ___ps;)
+___HIDDEN void publish_heap_chunk
+   ___P((___processor_state ___ps,
+         ___WORD *chunk_start,
+         ___WORD *chunk_end),
+        (___ps,
+         chunk_start,
+         chunk_end)
+___processor_state ___ps;
+___WORD *chunk_start;
+___WORD *chunk_end;)
 {
-  /*
-   * Add the end of chunk marker.
-   *
-   * This is done even when the chunk is empty, in case the chunk is
-   * currently being scanned.
-   */
-
-  *alloc_heap_ptr++ = NULL_CHUNK_LINK; /* leave space for next chunk's link */
-
-  if (alloc_heap_ptr != alloc_heap_chunk_start &&
-      !(scan_ptr >= alloc_heap_chunk_start && scan_ptr < alloc_heap_ptr))
+  if (chunk_end != chunk_start &&
+      !(scan_ptr >= chunk_start && scan_ptr < chunk_end))
     {
       /*
        * The chunk being ended is not empty and it isn't currently
@@ -236,7 +233,7 @@ ___processor_state ___ps;)
        * idle processor.
        */
 
-      ___WORD *new_tail = alloc_heap_chunk_start-1;
+      ___WORD *new_tail = chunk_start - 1;
 
 #ifndef ___SINGLE_THREADED_VMS
       ___SPINLOCK_LOCK(heap_chunks_to_scan_lock);
@@ -244,24 +241,9 @@ ___processor_state ___ps;)
 
       *heap_chunks_to_scan_tail = ___TAG(new_tail, ___FORW);
 
-      /*
-       * A memory barrier is needed to ensure that the content of the
-       * chunk, including the end of chunk and the link to the chunk,
-       * is visible to other processors.
-       */
-
       ___SHARED_MEMORY_BARRIER();
 
       heap_chunks_to_scan_tail = new_tail;
-
-      /*
-       * A memory barrier is needed to ensure that the new tail of the
-       * heap chunk FIFO are visible to other processors.  This can't
-       * be combined with the previous memory barrier because the
-       * ordering is important (as soon as the modification of
-       * heap_chunks_to_scan_tail is observed by another processor, it
-       * may attempt to read the content of the chunk).
-       */
 
       ___SHARED_MEMORY_BARRIER();
 
@@ -278,6 +260,24 @@ ___processor_state ___ps;)
         }
 #endif
     }
+}
+
+
+___HIDDEN void end_heap_chunk
+   ___P((___processor_state ___ps),
+        (___ps)
+___processor_state ___ps;)
+{
+  /*
+   * Add the end of chunk marker.
+   *
+   * This is done even when the chunk is empty, in case the chunk is
+   * currently being scanned.
+   */
+
+  *alloc_heap_ptr++ = NULL_CHUNK_LINK; /* leave space for next chunk's link */
+
+  publish_heap_chunk (___ps, alloc_heap_chunk_start, alloc_heap_ptr);
 }
 
 
@@ -333,6 +333,37 @@ ___msection *ms;)
 }
 
 
+___HIDDEN void set_promo_heap_msection
+   ___P((___processor_state ___ps,
+         ___msection *ms),
+        (___ps,
+         ms)
+___processor_state ___ps;
+___msection *ms;)
+{
+  if (ms != stack_msection &&
+      (ms->gc_flags & ___GC_SEC_VIRGIN_EMPTY) != 0 &&
+      ___GSTATE->setup_params.max_heap == 0 &&
+      ___VMSTATE_FROM_PSTATE(___ps)->mem.custom_msection_alloc_ == 0)
+    {
+      /* Virgin-empty section: promote across 100% of the 128,000-word block
+       * (zero 2x semispace reserve tax for non-moving Immix mature sections). */
+      ms->active_offset = 0;
+      ms->gc_full_span = 1;
+      ms->gc_flags &= ~___GC_SEC_VIRGIN_EMPTY;
+      heap_msection = ms;
+      alloc_heap_start = ms->base;
+      alloc_heap_limit = ms->base + ___MSECTION_SIZE;
+      alloc_heap_ptr = alloc_heap_start;
+    }
+  else
+    {
+      ms->gc_full_span = 0;
+      set_heap_msection_possibly_sharing_with_stack (___ps, ms);
+    }
+}
+
+
 ___HIDDEN void next_heap_msection_without_locking
    ___P((___processor_state ___ps),
         (___ps)
@@ -340,7 +371,9 @@ ___processor_state ___ps;)
 {
   ___msection *ms;
   words_prev_msections += alloc_heap_ptr - alloc_heap_start;
+  ___WORD_STORE_RELAXED(&___ps->mem.local_young_escaped_, 1);
   ms = next_msection_without_locking (___ps, stack_msection);
+  ms->gc_flags &= ~___GC_SEC_VIRGIN_EMPTY;
   set_heap_msection_possibly_sharing_with_stack (___ps, ms);
 }
 
@@ -352,10 +385,51 @@ ___processor_state ___ps;)
 {
   ___msection *ms;
   words_prev_msections += alloc_heap_ptr - alloc_heap_start;
+  ___WORD_STORE_RELAXED(&___ps->mem.local_young_escaped_, 1);
   ALLOC_MEM_LOCK();
   ms = next_msection_without_locking (___ps, stack_msection);
   ALLOC_MEM_UNLOCK();
+  ms->gc_flags &= ~___GC_SEC_VIRGIN_EMPTY;
   set_heap_msection_possibly_sharing_with_stack (___ps, ms);
+}
+
+
+/*
+ * Acquire the next GC promotion msection (only called from mark_array and
+ * mark_captured_continuation during STW collection). Seals the outgoing
+ * promotion section's mature_words extent and tags the incoming section for
+ * promotion into the mature prefix.
+ */
+___HIDDEN void next_promo_heap_msection
+   ___P((___processor_state ___ps),
+        (___ps)
+___processor_state ___ps;)
+{
+  ___msection *ms;
+  if (heap_msection != 0 && heap_msection != stack_msection)
+    {
+      if (heap_msection->gc_role == 3)
+        gc_immix_seal_hole_section (___VMSTATE_FROM_PSTATE(___ps),
+                                    heap_msection,
+                                    alloc_heap_ptr);
+      else
+        {
+          heap_msection->mature_words =
+            ___CAST(___SIZE_TS, alloc_heap_ptr - alloc_heap_start);
+          heap_msection->gc_role = 1;
+        }
+    }
+  words_prev_msections += alloc_heap_ptr - alloc_heap_start;
+
+  if (gc_immix_try_claim_hole_section (___ps))
+    return;
+
+  ALLOC_MEM_LOCK();
+  ms = next_msection_without_locking (___ps, stack_msection);
+  ALLOC_MEM_UNLOCK();
+  if (ms != stack_msection)
+    ms->gc_role = 1;
+  set_promo_heap_msection (___ps, ms);
 }
 
 
@@ -388,30 +462,72 @@ ___virtual_machine_state ___vms;)
 #undef ___VMSTATE_MEM
 #define ___VMSTATE_MEM(var) ___vms->mem.var
 
-  ___msection *alloc = the_msections->head;
+  ___msection *s;
+  ___msection *alloc;
   int np = ___vms->processor_count;
   int i;
 
-  for (i=0; i<np; i++)
+  /* Full GC (initial / custom allocator): flip active_offset on EVERY section. */
+  for (s = the_msections->head; s != 0; s = s->next)
     {
-      ___processor_state ___ps = ___PSTATE_FROM_PROCESSOR_ID(i,___vms);
+      s->active_offset = (___MSECTION_SIZE >> 1) - s->active_offset;
+      s->gc_gen = 0;
+      s->gc_role = 0;
+      s->gc_flags = 0;
+      s->gc_full_span = 0;
+      s->mature_words = 0;
+      s->major_snapshot_words = 0;
+      s->major_hole_start = 0;
+      s->major_hole_end = 0;
+      s->major_hole_count = 0;
+      s->major_sweep_state = 0;
+      gc_section_reset_cards (s);
+      gc_section_reset_card_starts (s);
+    }
 
-      tospace_offset = fromspace_offset;  /* Flip fromspace and tospace */
+  nb_msections_mature = 0;
+  occupied_words_mature_movable = 0;
+  young_head = the_msections->head;
+  alloc = young_head;
+
+  /* Assign contiguous stack sections [0..np-1] right at young_head. */
+  for (i = 0; i < np; i++)
+    {
+      ___processor_state ___ps = ___PSTATE_FROM_PROCESSOR_ID(i, ___vms);
 
       msection_free_list = 0;
-
       words_prev_msections = 0;
-
       stack_msection = 0;
       heap_msection = 0;
+      ___ps->mem.gc_wm_cut_fp_ = 0;
+      ___ps->mem.gc_wm_cut_link_ = 0;
+      ___ps->mem.gc_wm_cold_cf_ = ___FIX(0);
 
+      alloc->gc_role = 0;
       set_stack_msection (___ps, alloc);
       alloc = alloc->next;
+    }
 
-      alloc_msection = alloc;
+  nb_msections_assigned = np;
+  nb_msections_stacks   = np;
 
-      set_heap_msection (___ps, alloc);
-      alloc = alloc->next;
+  /* Assign initial promotion heap sections immediately after the stacks. */
+  for (i = 0; i < np; i++)
+    {
+      ___processor_state ___ps = ___PSTATE_FROM_PROCESSOR_ID(i, ___vms);
+
+      if (alloc != 0)
+        {
+          alloc_msection = alloc;
+          alloc->gc_role = 1;
+          set_heap_msection (___ps, alloc);
+          alloc = alloc->next;
+          nb_msections_assigned++;
+        }
+      else
+        {
+          set_heap_msection_possibly_sharing_with_stack (___ps, stack_msection);
+        }
 
       prepare_heap_msection (___ps);
       scan_ptr = alloc_heap_chunk_start;
@@ -420,9 +536,6 @@ ___virtual_machine_state ___vms;)
       heap_chunks_to_scan_head = &heap_chunks_to_scan;
       heap_chunks_to_scan_tail = &heap_chunks_to_scan;
     }
-
-  nb_msections_assigned = np*2;
-  nb_msections_stacks   = np;
 
 #ifndef ___SINGLE_THREADED_VMS
 

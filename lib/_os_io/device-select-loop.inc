@@ -17,7 +17,7 @@ ___SCMOBJ ignore_hidden;)
 #else
 
   ___SCMOBJ e;
-  ___SCMOBJ result;
+  ___SCMOBJ result = ___FAL;
   ___device_directory *dev;
   void *cpath;
 
@@ -122,7 +122,7 @@ ___SCMOBJ ___os_device_event_queue_open
 ___SCMOBJ selector;)
 {
   ___SCMOBJ e;
-  ___SCMOBJ result;
+  ___SCMOBJ result = ___FAL;
   ___device_event_queue *dev;
 
   if ((e = ___device_event_queue_setup
@@ -160,7 +160,7 @@ ___SCMOBJ dev_condvar;)
   ___device_event_queue *d =
     ___CAST(___device_event_queue*, device_borrow_from_foreign (dev));
   ___SCMOBJ e;
-  ___SCMOBJ result;
+  ___SCMOBJ result = ___FAL;
 
   if (d == NULL)
     return ___FIX(___CLOSED_DEVICE_ERR);

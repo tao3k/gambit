@@ -11,6 +11,37 @@ ___PSDKR)
   ___WORD *p2;
 
   start = ___ps->fp;
+
+  if (___ps->mem.gc_wm_cut_fp_ != 0)
+    {
+      /*
+       * Phase 2 of stack watermark promotion (strictly after all marking):
+       * copy only the hot slice [fp, gc_wm_cut_fp_) into the fresh stack
+       * section and install a break frame linked to the mature ___sFRAME chain.
+       */
+      ___WORD *cut_fp = ___ps->mem.gc_wm_cut_fp_;
+      ___WORD *new_sb = alloc_stack_ptr - ___FIRST_BREAK_FRAME_SPACE;
+      length = ___CAST(___SIZE_TS, cut_fp - start);
+      p1 = cut_fp;
+      p2 = new_sb;
+
+      ___PTR_STORE_RELEASE(&___ps->stack_start, alloc_stack_start);
+      ___ps->stack_break = new_sb;
+
+      while (p1 != start)
+        *--p2 = *--p1;
+
+      ___FP_SET_STK(new_sb, -___BREAK_FRAME_NEXT, ___ps->mem.gc_wm_cold_cf_)
+      ___FORBID_STACK_OVERFLOW_UNDO(new_sb)
+      ___FP_SET_STK(new_sb, ___ps->mem.gc_wm_cut_link_ + 1, ___GSTATE->handler_break)
+
+      alloc_stack_ptr = p2;
+      ___ps->mem.gc_wm_cut_fp_ = 0;
+      ___ps->mem.gc_wm_cut_link_ = 0;
+      ___ps->mem.gc_wm_cold_cf_ = ___FIX(0);
+      return;
+    }
+
   length = (___ps->stack_break + ___FIRST_BREAK_FRAME_SPACE) - start;
 
   p1 = start + length;
@@ -42,7 +73,9 @@ ___virtual_machine_state ___vms;)
 
   int p;
   int np = ___vms->processor_count;
-  ___SIZE_TS movable = 0;
+  /* Non-moving Immix mature sections utilize 100% of their 128,000-word payload
+   * without a 2x semispace copy reserve; only young stacks keep 2x reserve. */
+  ___SIZE_TS movable = occupied_words_mature_movable;
   ___SIZE_TS still = 0;
   ___F64 bytes_allocated = 0.0;
 
@@ -50,7 +83,8 @@ ___virtual_machine_state ___vms;)
     {
       ___processor_state ps = ___PSTATE_FROM_PROCESSOR_ID(p,___vms);
 
-      movable += words_movable_objs(ps);
+      if (ps->mem.alloc_stack_start_ > ps->mem.alloc_stack_ptr_)
+        movable += 2 * ___CAST(___SIZE_TS, ps->mem.alloc_stack_start_ - ps->mem.alloc_stack_ptr_);
 
       still += ps->mem.words_still_objs_;
 
@@ -74,11 +108,14 @@ ___virtual_machine_state ___vms;)
 
 ___HIDDEN ___BOOL resize_heap
    ___P((___virtual_machine_state ___vms,
-         ___SIZE_TS requested_words_still),
+         ___SIZE_TS requested_words_still,
+         ___BOOL force_contract),
         (___vms,
-         requested_words_still)
+         requested_words_still,
+         force_contract)
 ___virtual_machine_state ___vms;
-___SIZE_TS requested_words_still;)
+___SIZE_TS requested_words_still;
+___BOOL force_contract;)
 {
 #undef ___VMSTATE_MEM
 #define ___VMSTATE_MEM(var) ___vms->mem.var
@@ -88,7 +125,7 @@ ___SIZE_TS requested_words_still;)
   ___SIZE_TS ths;
   ___SIZE_TS target_movable_space;
   int target_nb_sections;
-  int recent_history;
+  ___SIZE_TS recent_history;
   int lower_bound_nb_sections;
   int upper_bound_nb_sections;
   ___SIZE_TS live;
@@ -107,7 +144,8 @@ ___SIZE_TS requested_words_still;)
    * case the GC was called as part of the resizing of the VM.
    */
 
-  lower_bound_nb_sections = compute_nb_msections_min(target_processor_count);
+  lower_bound_nb_sections =
+    nb_msections_mature + compute_nb_msections_min(target_processor_count);
 
   SET_MAX(lower_bound_nb_sections, nb_msections_assigned);
 
@@ -116,9 +154,16 @@ ___SIZE_TS requested_words_still;)
            nb_msections_stacks));
 
   /*
-   * Use the recent target heap space history to avoid shrinking the
-   * heap size abruptly.
+   * Collapse-aware history decay: explicit GC collapses burst history in 1 GC;
+   * automatic GC decays stale history by 25% once live demand drops below half.
    */
+
+  {
+    ___SIZE_TS current_target =
+      adjust_heap (occupied_words_movable + occupied_words_still + requested_words_still) +
+      normal_overflow_reserve;
+    decay_target_heap_space_history (___vms, current_target, force_contract);
+  }
 
   recent_history = max_target_heap_space_in_recent_history (___vms);
 
@@ -179,27 +224,80 @@ ___SIZE_TS requested_words_still;)
            * still/reserve footprint so active msections are never freed and
            * post-GC allocation budgets stay positive.
            */
-          int smp_base_sections = nb_msections_assigned;
+          int smp_base_sections =
+            nb_msections_mature + compute_nb_msections_min(target_processor_count);
           int smp_min_sections;
 
-          SET_MAX(smp_base_sections,
-                  compute_nb_msections_min(target_processor_count));
+          SET_MAX(smp_base_sections, nb_msections_assigned);
 
           smp_min_sections =
             smp_base_sections +
             compute_nb_msections_needed(occupied_words_still + normal_overflow_reserve) +
-            2 * target_processor_count;
+            gc_smp_nursery_headroom(target_processor_count);
 
           SET_MAX(target_nb_sections, smp_min_sections);
+        }
+
+      /*
+       * Sub-linear MemBalancer generational nursery cap at steady state, paired
+       * with closed-loop high-survival nursery stride (White ISMM'13):
+       *   - Under normal infant mortality (high_survival_streak_ == 0), cap
+       *     nursery sections to O(sqrt(mature)) to bound RSS.
+       *   - Under sustained >=50% promotion ramps (high_survival_streak_ >= 1),
+       *     widen nursery stride up to 2x mature (capped at 256 sections and
+       *     max_heap) so 100%-survival builds complete in O(log L) Minor GCs,
+       *     snapping back immediately on the first <50% survival cycle.
+       */
+      if (force_contract)
+        ___vms->mem.high_survival_streak_ = 0;
+
+      if (!force_contract &&
+          nb_msections_mature > 0 &&
+          !___GSTATE->mem.min_heap_explicit &&
+          !___GSTATE->mem.live_percent_explicit)
+        {
+          int nursery_cap =
+            gc_high_survival_nursery_cap_sections (nb_msections_mature,
+                                                   ___vms->mem.high_survival_streak_);
+          int gen_cap_sections =
+            nb_msections_mature +
+            nb_msections_stacks +
+            nursery_cap +
+            compute_nb_msections_needed(occupied_words_still + normal_overflow_reserve);
+          int floor_sections = lower_bound_nb_sections;
+          if (___GSTATE->setup_params.max_heap == 0 && target_processor_count > 1)
+            {
+              int smp_floor =
+                nb_msections_mature +
+                compute_nb_msections_min(target_processor_count) +
+                compute_nb_msections_needed(occupied_words_still + normal_overflow_reserve) +
+                gc_smp_nursery_headroom(target_processor_count);
+              SET_MAX(floor_sections, smp_floor);
+            }
+          SET_MAX(gen_cap_sections, floor_sections);
+          if (___vms->mem.high_survival_streak_ >= 1)
+            SET_MAX(target_nb_sections, gen_cap_sections);
+          else
+            SET_MIN(target_nb_sections, gen_cap_sections);
         }
 
       upper_bound_nb_sections = target_nb_sections;
 
       if (___GSTATE->setup_params.max_heap > 0)
         {
-          upper_bound_nb_sections =
-            ((___GSTATE->setup_params.max_heap >> ___LWS) -
-             occupied_words_still) / ___MSECTION_SIZE;
+          ___SIZE_TS max_heap_words =
+            ___CAST(___SIZE_TS, ___GSTATE->setup_params.max_heap >> ___LWS);
+          if (occupied_words_still >= max_heap_words)
+            upper_bound_nb_sections = 0;
+          else
+            {
+              ___SIZE_TS avail_sections =
+                (max_heap_words - occupied_words_still) / ___MSECTION_SIZE;
+              upper_bound_nb_sections =
+                (avail_sections < target_nb_sections)
+                ? ___CAST(int, avail_sections)
+                : target_nb_sections;
+            }
 
           SET_MIN(target_nb_sections, upper_bound_nb_sections);
         }
@@ -240,10 +338,26 @@ ___SIZE_TS requested_words_still;)
         break;
     }
 
-  /* Never contract below currently assigned msections holding live data. */
-  SET_MAX(target_nb_sections, nb_msections_assigned);
+  /* Never contract below mature + per-processor stack/heap sections + overflow
+   * reserve sections so post-GC allocation budgets always stay positive. */
+  {
+    int min_post_gc =
+      nb_msections_mature +
+      compute_nb_msections_min(target_processor_count) +
+      compute_nb_msections_needed(normal_overflow_reserve);
+    SET_MAX(target_nb_sections, nb_msections_assigned + compute_nb_msections_needed(normal_overflow_reserve));
+    SET_MAX(target_nb_sections, min_post_gc);
+  }
 
-  adjust_msections (&the_msections, target_nb_sections);
+  {
+    int prev_nb_sections = (the_msections != 0) ? the_msections->nb_sections : 0;
+    adjust_msections (&the_msections, target_nb_sections);
+    if (the_msections != 0 && the_msections->nb_sections != prev_nb_sections)
+      {
+        gc_refresh_young_head (___vms);
+        gc_radix_rebuild (___vms);
+      }
+  }
 
   /*
    * Detect heap overflows caused by failure to allocate msections
@@ -583,9 +697,15 @@ ___PSDKR)
 
 
 ___HIDDEN void garbage_collect_setup_phase
-   ___P((___PSDNC),
-        (___PSVNC)
-___PSDKR)
+   ___P((___PSD
+         ___SIZE_TS requested_words_still,
+         ___BOOL force_contract),
+        (___PSV
+         requested_words_still,
+         force_contract)
+___PSDKR
+___SIZE_TS requested_words_still;
+___BOOL force_contract;)
 {
   ___PSGET
   ___virtual_machine_state ___vms = ___VMSTATE_FROM_PSTATE(___ps);
@@ -600,17 +720,35 @@ ___PSDKR)
   BARRIER();
 #endif
 
-  /* Assign initial stack and heap msections to each processor */
+  /* Select Minor vs Full GC and assign initial stack & promotion msections. */
 
   if (___PROCESSOR_ID(___ps,___vms) == 0)
     {
-      setup_stack_heap_vmstate (___vms);
+      ___vms->mem.gc_is_minor_ =
+        gc_select_minor_or_full (___vms, requested_words_still, force_contract);
+
+      if (___vms->mem.gc_is_minor_ == ___GC_MODE_FULL_IMMIX)
+        {
+          major_abort_on_full_gc_vmstate (___vms);
+          setup_stack_heap_vmstate_minor (___vms);
+        }
+      else if (___vms->mem.gc_is_minor_)
+        setup_stack_heap_vmstate_minor (___vms);
+      else
+        {
+          major_abort_on_full_gc_vmstate (___vms);
+          setup_stack_heap_vmstate (___vms);
+        }
+
 #ifndef ___SINGLE_VM
       GLOBAL_MEM_LOCK();
       ___vms->mem.gc_glo_count_ = ___GSTATE->mem.glo_list.count;
       GLOBAL_MEM_UNLOCK();
 #endif
     }
+
+  /* Ensure every processor observes gc_is_minor_ before setting up still lists. */
+  BARRIER();
 
   /* Create list of externally referenced still objects to trace */
 

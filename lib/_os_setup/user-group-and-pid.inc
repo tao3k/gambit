@@ -75,11 +75,11 @@ ___SCMOBJ user;)
           != ___FIX(___NO_ERR))
         goto done;
 
-      ___FIELD(STRUCTURE,___ps->saved[0],___USER_INFO_NAME) = ___release_scmobj (x);
+      ___OS_SET_STRUCT_FIELD(___ps, ___ps->saved[0], ___USER_INFO_NAME, ___release_scmobj (x));
 
-      ___FIELD(STRUCTURE,___ps->saved[0],___USER_INFO_UID) = ___FIX(0);
+      ___OS_SET_STRUCT_FIELD(___ps, ___ps->saved[0], ___USER_INFO_UID, ___FIX(0));
 
-      ___FIELD(STRUCTURE,___ps->saved[0],___USER_INFO_GID) = ___FIX(0);
+      ___OS_SET_STRUCT_FIELD(___ps, ___ps->saved[0], ___USER_INFO_GID, ___FIX(0));
 
       if (pui->usri3_profile && pui->usri3_profile[0] != 0)
         chome = pui->usri3_profile;
@@ -93,7 +93,7 @@ ___SCMOBJ user;)
           != ___FIX(___NO_ERR))
         goto done;
 
-      ___FIELD(STRUCTURE,___ps->saved[0],___USER_INFO_HOME) = ___release_scmobj (x);
+      ___OS_SET_STRUCT_FIELD(___ps, ___ps->saved[0], ___USER_INFO_HOME, ___release_scmobj (x));
 
       cshell = L"cmd.exe";
 
@@ -104,7 +104,7 @@ ___SCMOBJ user;)
           != ___FIX(___NO_ERR))
         goto done;
 
-      ___FIELD(STRUCTURE,___ps->saved[0],___USER_INFO_SHELL) = ___release_scmobj (x);
+      ___OS_SET_STRUCT_FIELD(___ps, ___ps->saved[0], ___USER_INFO_SHELL, ___release_scmobj (x));
 
       result = ___ps->saved[0];
     }
@@ -187,14 +187,11 @@ ___SCMOBJ user;)
           != ___FIX(___NO_ERR))
         goto done;
 
-      ___FIELD(STRUCTURE,___ps->saved[0],___USER_INFO_NAME) =
-        ___release_scmobj (x);
+      ___OS_SET_STRUCT_FIELD(___ps, ___ps->saved[0], ___USER_INFO_NAME, ___release_scmobj (x));
 
-      ___FIELD(STRUCTURE,___ps->saved[0],___USER_INFO_UID) =
-        ___FIX(snap_uid);
+      ___OS_SET_STRUCT_FIELD(___ps, ___ps->saved[0], ___USER_INFO_UID, ___FIX(snap_uid));
 
-      ___FIELD(STRUCTURE,___ps->saved[0],___USER_INFO_GID) =
-        ___FIX(snap_gid);
+      ___OS_SET_STRUCT_FIELD(___ps, ___ps->saved[0], ___USER_INFO_GID, ___FIX(snap_gid));
 
       if ((result = ___NONNULLCHARSTRING_to_SCMOBJ (___ps,
                                                     snap_dir,
@@ -203,8 +200,7 @@ ___SCMOBJ user;)
           != ___FIX(___NO_ERR))
         goto done;
 
-      ___FIELD(STRUCTURE,___ps->saved[0],___USER_INFO_HOME) =
-        ___release_scmobj (x);
+      ___OS_SET_STRUCT_FIELD(___ps, ___ps->saved[0], ___USER_INFO_HOME, ___release_scmobj (x));
 
       if ((result = ___NONNULLCHARSTRING_to_SCMOBJ (___ps,
                                                     snap_shell,
@@ -213,8 +209,7 @@ ___SCMOBJ user;)
           != ___FIX(___NO_ERR))
         goto done;
 
-      ___FIELD(STRUCTURE,___ps->saved[0],___USER_INFO_SHELL) =
-        ___release_scmobj (x);
+      ___OS_SET_STRUCT_FIELD(___ps, ___ps->saved[0], ___USER_INFO_SHELL, ___release_scmobj (x));
 
       result = ___ps->saved[0];
     }
@@ -394,9 +389,9 @@ ___SCMOBJ group;)
           != ___FIX(___NO_ERR))
         goto done;
 
-      ___FIELD(STRUCTURE,___ps->saved[0],___GROUP_INFO_NAME) = ___release_scmobj (x);
+      ___OS_SET_STRUCT_FIELD(___ps, ___ps->saved[0], ___GROUP_INFO_NAME, ___release_scmobj (x));
 
-      ___FIELD(STRUCTURE,___ps->saved[0],___GROUP_INFO_GID) = ___FIX(0);
+      ___OS_SET_STRUCT_FIELD(___ps, ___ps->saved[0], ___GROUP_INFO_GID, ___FIX(0));
 
       do
         {
@@ -452,8 +447,7 @@ ___SCMOBJ group;)
 
         } while (nerr == ERROR_MORE_DATA);
 
-      ___FIELD(STRUCTURE,___ps->saved[0],___GROUP_INFO_MEMBERS) =
-        ___release_scmobj (lst);
+      ___OS_SET_STRUCT_FIELD(___ps, ___ps->saved[0], ___GROUP_INFO_MEMBERS, ___release_scmobj (lst));
     }
 
   result = ___ps->saved[0];
@@ -530,9 +524,9 @@ ___SCMOBJ group;)
           != ___FIX(___NO_ERR))
         goto done;
 
-      ___FIELD(STRUCTURE,___ps->saved[0],1) = ___release_scmobj (x);
+      ___OS_SET_STRUCT_FIELD(___ps, ___ps->saved[0], 1, ___release_scmobj (x));
 
-      ___FIELD(STRUCTURE,___ps->saved[0],2) = ___FIX(snap_gid);
+      ___OS_SET_STRUCT_FIELD(___ps, ___ps->saved[0], 2, ___FIX(snap_gid));
 
       if ((result = ___NONNULLCHARSTRINGLIST_to_SCMOBJ
                       (___ps,
@@ -542,7 +536,7 @@ ___SCMOBJ group;)
           != ___FIX(___NO_ERR))
         goto done;
 
-      ___FIELD(STRUCTURE,___ps->saved[0],3) = ___release_scmobj (x);
+      ___OS_SET_STRUCT_FIELD(___ps, ___ps->saved[0], 3, ___release_scmobj (x));
 
       result = ___ps->saved[0];
     }

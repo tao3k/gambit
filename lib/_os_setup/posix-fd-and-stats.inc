@@ -211,7 +211,7 @@ ___SIZE_T len;)
   ___SSIZE_T result = 0;
   int n;
 
-  while (result < len)
+  while (___CAST(___SIZE_T, result) < len)
     {
       n = read (fd, p+result, len-result);
       if (n > 0)

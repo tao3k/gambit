@@ -546,7 +546,11 @@ end-of-code
    else
      ___RETN_GET_FS_LINK(ra,fs,link)
 
-   ___BODY_AS(___ARG1,___tFRAME)[fs-i+1] = ___ARG3;  /* what if i==link and frame is first in section???? */
+   {
+     ___WORD *___fslot = &___BODY_AS(___ARG1,___tFRAME)[fs-i+1];
+     ___GC_WRITE_BARRIER(___ps, ___ARG1, ___fslot, ___ARG3);
+     ___WORD_STORE_RELAXED(___CAST(___VOLATILE ___WORD*, ___fslot), ___ARG3);
+   }
 
    ___RESULT = ___VOID;
 

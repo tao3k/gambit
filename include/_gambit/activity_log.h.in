@@ -223,6 +223,12 @@ __atomic_store_n((p), (v), __ATOMIC_RELAXED)
 #define ___WORD_STORE_RELEASE(p,v) \
 __atomic_store_n((p), (v), __ATOMIC_RELEASE)
 
+#define ___U8_LOAD_RELAXED(p) \
+__atomic_load_n((p), __ATOMIC_RELAXED)
+
+#define ___U8_STORE_RELEASE(p,v) \
+__atomic_store_n((p), (v), __ATOMIC_RELEASE)
+
 #define ___PTR_LOAD_RELAXED(p) \
 __atomic_load_n((p), __ATOMIC_RELAXED)
 
@@ -271,6 +277,12 @@ ___COMPARE_AND_SWAP_WORD((p), 0, 0)
 (*(p) = (v))
 
 #define ___WORD_STORE_RELEASE(p,v) \
+do { ___SHARED_MEMORY_BARRIER(); *(p) = (v); } while (0)
+
+#define ___U8_LOAD_RELAXED(p) \
+(*(p))
+
+#define ___U8_STORE_RELEASE(p,v) \
 do { ___SHARED_MEMORY_BARRIER(); *(p) = (v); } while (0)
 
 #define ___PTR_LOAD_RELAXED(p) \

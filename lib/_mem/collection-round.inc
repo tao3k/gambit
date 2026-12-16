@@ -26,7 +26,7 @@ ___PSDKR)
 
   /* maintain list of GC hash tables reached by GC */
 
-  reached_gc_hash_tables = 0;
+  reached_gc_hash_tables = ___GCHASHTABLE_LIST_END;
 
   traverse_weak_refs = 0; /* don't traverse weak references in this phase */
 
@@ -49,6 +49,12 @@ ___PSDKR)
   mark_type_cache (___PSPNC);
 
   mark_processor_scmobj (___PSPNC);
+
+  if (gc_is_minor)
+    {
+      scan_dirty_mature_cards (___PSPNC);
+      scan_dirty_mature_stills (___PSPNC);
+    }
 
   mark_reachable_from_marked (___PSPNC);
 
@@ -134,6 +140,8 @@ ___SIZE_TS requested_words_still;)
 {
   ___virtual_machine_state ___vms = ___VMSTATE_FROM_PSTATE(___ps);
   ___BOOL overflow = 0;
+  ___BOOL force_contract = 0;
+  ___BOOL force_full = 0;
   ___F64 user_time_start, sys_time_start, real_time_start;
   ___F64 user_time_end, sys_time_end, real_time_end;
   ___F64 user_time, sys_time, real_time;
@@ -191,9 +199,31 @@ ___SIZE_TS requested_words_still;)
   BARRIER();
 
 
+  /* Determine whether this GC was explicitly requested (not limit-triggered). */
+
+  if (___PROCESSOR_ID(___ps,___vms) == 0)
+    {
+      int p;
+      int np = ___vms->processor_count;
+
+      force_contract = (requested_words_still == 0);
+      for (p = 0; p < np; p++)
+        {
+          ___processor_state ps = ___PSTATE_FROM_PROCESSOR_ID(p, ___vms);
+          if (ps->mem.gc_triggered_by_limit_)
+            {
+              force_contract = 0;
+              ps->mem.gc_triggered_by_limit_ = 0;
+            }
+        }
+    }
+
   /* Setup the stacks and heaps of all the processors */
 
-  garbage_collect_setup_phase (___PSPNC);
+ retry_gc:
+
+  garbage_collect_setup_phase (___PSP requested_words_still,
+                               force_contract || force_full);
 
   BARRIER();
 
@@ -219,12 +249,56 @@ ___SIZE_TS requested_words_still;)
   BARRIER();
 
 
-  /* Resize heap */
+  /* Seal promoted mature sections */
 
   if (___PROCESSOR_ID(___ps,___vms) == 0)
-    overflow = resize_heap (___vms, requested_words_still);
+    gc_seal_and_promote_sections_vmstate (___vms);
 
   BARRIER();
+
+  /* Piggyback concurrent SATB Initial Mark or 4-barrier STW Remark on Minor GC */
+
+  if (gc_is_minor)
+    major_gc_piggyback_at_minor_end (___PSPNC);
+
+  /* Resize heap and assign fresh young nurseries */
+
+  if (___PROCESSOR_ID(___ps,___vms) == 0)
+    {
+      overflow = resize_heap (___vms, requested_words_still, force_contract);
+      if (overflow && gc_is_minor && gc_is_minor != ___GC_MODE_FULL_IMMIX && !force_full)
+        {
+          /* Never raise Heap overflow after a Minor GC while dead mature
+           * objects remain uncollected: escalate lockstep to a Full Immix GC. */
+          overflow = 0;
+          overflow_reserve = normal_overflow_reserve;
+          gc_is_minor = ___GC_MODE_ESCALATE_FULL;
+        }
+      else
+        {
+          gc_assign_post_gc_young_heaps_vmstate (___vms);
+        }
+    }
+
+  BARRIER();
+
+  if (gc_is_minor == ___GC_MODE_ESCALATE_FULL)
+    {
+      /* Pass 1 move_continuation moved stack_start/stack_break into the new
+       * stack_msection and sealed all young heap objects into the mature prefix;
+       * sync ___ps->fp and clear stale young-heap cursors before Pass 2! */
+      ___ps->fp = alloc_stack_ptr;
+      heap_msection = 0;
+      alloc_heap_start = 0;
+      alloc_heap_ptr = 0;
+      alloc_heap_limit = 0;
+      words_prev_msections = 0;
+      force_full = 1;
+      BARRIER();
+      goto retry_gc;
+    }
+
+  gc_reset_wb_caches (___ps);
 
 
   /* Guarantee heap fudge */
@@ -329,6 +403,8 @@ ___PSDKR)
 
   if (alloc_stack_ptr < alloc_stack_limit + ___MSECTION_FUDGE)
     {
+      /* Spilling to a new stack msection creates a break frame: mark escaped. */
+      ___WORD_STORE_RELAXED(&___ps->mem.local_young_escaped_, 1);
       /*
        * There isn't enough free space in the current stack msection.
        */
@@ -406,6 +482,8 @@ ___PSDKR)
                 }
 
               prepare_mem_pstate (___ps);
+
+              gc_triggered_by_limit = 1;
 
               return 1; /* trigger GC */
             }
