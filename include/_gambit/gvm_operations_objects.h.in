@@ -89,12 +89,12 @@ ___ADD_SUBTYPED_ELEM(0,val), \
 ___END_ALLOC_SUBTYPED(___BOX_SIZE), \
 ___GET_SUBTYPED(___BOX_SIZE))
 #define ___UNBOX(b)___BODY_AS(b,___tBOXVALUES)[0]
-#define ___SETBOX(b,val) do { ___SCMOBJ ___wbo=(b); ___SCMOBJ ___wbv=(val); ___WORD *___wbs=&___BODY_AS(___wbo,___tBOXVALUES)[0]; ___GC_WRITE_BARRIER(___ps,___wbo,___wbs,___wbv); ___WORD_STORE_RELAXED(___CAST(___VOLATILE ___WORD*,___wbs),___wbv); } while (0);
+#define ___SETBOX(b,val) ___GC_STORE_SLOT(___ps,(b),&___BODY_AS((b),___tBOXVALUES)[0],(val));
 
 #define ___VALUESSIZE(v)___HD_FIELDS(___SUBTYPED_HEADER(v))
 #define ___VALUESLENGTH(v)___HD_FIELDS_FIX(___SUBTYPED_HEADER(v))
 #define ___VALUESREF(v,i)___FETCH_WORD_FX(___BODY_AS(v,___tBOXVALUES),i)
-#define ___VALUESSET(v,i,val) do { ___SCMOBJ ___wbo=(v); ___SCMOBJ ___wbv=(val); ___WORD *___wbs=___FXINDX_WORD(___BODY_AS(___wbo,___tBOXVALUES),(i)); ___GC_WRITE_BARRIER(___ps,___wbo,___wbs,___wbv); ___WORD_STORE_RELAXED(___CAST(___VOLATILE ___WORD*,___wbs),___wbv); } while (0);
+#define ___VALUESSET(v,i,val) ___GC_STORE_SLOT(___ps,(v),___FXINDX_WORD(___BODY_AS((v),___tBOXVALUES),(i)),(val));
 
 #define ___MAKEVALUESSMALL1(size)___MAKEVALUESSMALL2(size,___FIX(0))
 #define ___MAKEVALUESSMALL2(size,fill) \
@@ -119,7 +119,7 @@ ___VECTUPDATESMALL(___BODY_AS(v,___tBOXVALUES),___INT(i),val,___VALUESSIZE(v),__
 #define ___VECTORSIZE(v)___HD_FIELDS(___VECTOR_HEADER(v))
 #define ___VECTORLENGTH(v)___HD_FIELDS_FIX(___VECTOR_HEADER(v))
 #define ___VECTORREF(v,i)___FETCH_WORD_FX(___BODY_AS(v,___tVECTOR),i)
-#define ___VECTORSET(v,i,val) do { ___SCMOBJ ___wbo=(v); ___SCMOBJ ___wbv=(val); ___WORD *___wbs=___FXINDX_WORD(___BODY_AS(___wbo,___tVECTOR),(i)); ___GC_WRITE_BARRIER(___ps,___wbo,___wbs,___wbv); ___WORD_STORE_RELAXED(___CAST(___VOLATILE ___WORD*,___wbs),___wbv); } while (0);
+#define ___VECTORSET(v,i,val) ___GC_STORE_SLOT(___ps,(v),___FXINDX_WORD(___BODY_AS((v),___tVECTOR),(i)),(val));
 #define ___VECTORSHRINK(v,i) do { ___SCMOBJ ___gsh_v=(v); ___WORD *___gsh_hp=&___VECTOR_HEADER(___gsh_v); ___GC_SHRINK_HEADER(___ps,___gsh_v,___gsh_hp,(___WORD_LOAD_RELAXED(___CAST(___VOLATILE ___WORD*,___gsh_hp))&~___LMASK)+___CAST(___WORD,___CAST(___UWORD,(i))<<(___LF-___TB_FIXNUM+___LWS))); } while (0);
 #define ___VECTORCAS(v,i,val,oldval)___gc_slot_cas_barrier(___ps,(v),___FXINDX_WORD(___BODY_AS((v),___tVECTOR),(i)),(val),(oldval),___EXT(___gc_write_barrier_slow_val),___EXT(___gc_satb_barrier_val))
 #define ___VECTORINC(v,i,val)___FETCH_AND_ADD_WORD(___FXINDX_WORD(___BODY_AS(v,___tVECTOR),i),val)
@@ -472,10 +472,10 @@ ___FIELD(STRUCTURE,obj,___STRUCTURE_TYPE)
 
 #define ___STRUCTURELENGTH(obj)___FIX(___HD_FIELDS(___SUBTYPED_HEADER(obj)))
 #define ___STRUCTURETYPE(obj)___STRUCTURE_TYPE_FIELD(obj)
-#define ___STRUCTURETYPESET(obj,descr) do { ___SCMOBJ ___wbo=(obj); ___SCMOBJ ___wbv=(descr); ___WORD *___wbs=&___STRUCTURE_TYPE_FIELD(___wbo); ___GC_WRITE_BARRIER(___ps,___wbo,___wbs,___wbv); ___WORD_STORE_RELAXED(___CAST(___VOLATILE ___WORD*,___wbs),___wbv); } while (0);
+#define ___STRUCTURETYPESET(obj,descr) ___GC_STORE_SLOT(___ps,(obj),&___STRUCTURE_TYPE_FIELD((obj)),(descr));
 #define ___STRUCTUREDIOP(x,typeid)___IS_NOT_DOUBLE_AND(x,___IS_ND_STRUCTURE(x)&&___TYPEID(___STRUCTURETYPE(___temp))==(typeid))
 #define ___UNCHECKEDSTRUCTUREREF(x,i,type,proc)___FETCH_WORD_FX(___BODY_AS(x,___tSTRUCTURE),i)
-#define ___UNCHECKEDSTRUCTURESET(x,val,i,type,proc) do { ___SCMOBJ ___wbo=(x); ___SCMOBJ ___wbv=(val); ___WORD *___wbs=___FXINDX_WORD(___BODY_AS(___wbo,___tSTRUCTURE),(i)); ___GC_WRITE_BARRIER(___ps,___wbo,___wbs,___wbv); ___WORD_STORE_RELAXED(___CAST(___VOLATILE ___WORD*,___wbs),___wbv); } while (0);
+#define ___UNCHECKEDSTRUCTURESET(x,val,i,type,proc) ___GC_STORE_SLOT(___ps,(x),___FXINDX_WORD(___BODY_AS((x),___tSTRUCTURE),(i)),(val));
 #define ___UNCHECKEDSTRUCTURECAS(x,val,oldval,i,type,proc)___gc_slot_cas_barrier(___ps,(x),___FXINDX_WORD(___BODY_AS((x),___tSTRUCTURE),(i)),(val),(oldval),___EXT(___gc_write_barrier_slow_val),___EXT(___gc_satb_barrier_val))
 
 
@@ -548,7 +548,7 @@ ___WORD_LOAD_ACQUIRE(___CAST(___VOLATILE ___WORD*,&___PROMISE_STATE_FIELD(prom))
 do { ___SCMOBJ ___wbo=(prom); ___SCMOBJ ___wbv=(val); ___WORD *___wbs=&___PROMISE_STATE_FIELD(___wbo); ___GC_WRITE_BARRIER(___ps,___wbo,___wbs,___wbv); ___WORD_STORE_RELEASE(___CAST(___VOLATILE ___WORD*,___wbs),___wbv); } while (0);
 #else
 #define ___PROMISESTATE(prom)___PROMISE_STATE_FIELD(prom)
-#define ___PROMISESTATESET(prom,val) do { ___SCMOBJ ___wbo=(prom); ___SCMOBJ ___wbv=(val); ___WORD *___wbs=&___PROMISE_STATE_FIELD(___wbo); ___GC_WRITE_BARRIER(___ps,___wbo,___wbs,___wbv); ___WORD_STORE_RELAXED(___CAST(___VOLATILE ___WORD*,___wbs),___wbv); } while (0);
+#define ___PROMISESTATESET(prom,val) ___GC_STORE_SLOT(___ps,(prom),&___PROMISE_STATE_FIELD((prom)),(val));
 #endif
 
 
@@ -573,7 +573,7 @@ ___GET_SUBTYPED(___CONTINUATION_SIZE))
 #define ___CONTINUATIONFRAMESET(cont,val) do { ___SCMOBJ ___wbo=(cont); ___SCMOBJ ___wbv=(val); ___WORD *___wbs=&___CONTINUATION_FRAME_FIELD(___wbo); ___GC_WRITE_BARRIER_ALWAYS(___ps,___wbo,___wbs); ___WORD_STORE_RELAXED(___CAST(___VOLATILE ___WORD*,___wbs),___wbv); } while (0);
 
 #define ___CONTINUATIONDENV(cont)___CONTINUATION_DENV_FIELD(cont)
-#define ___CONTINUATIONDENVSET(cont,val) do { ___SCMOBJ ___wbo=(cont); ___SCMOBJ ___wbv=(val); ___WORD *___wbs=&___CONTINUATION_DENV_FIELD(___wbo); ___GC_WRITE_BARRIER(___ps,___wbo,___wbs,___wbv); ___WORD_STORE_RELAXED(___CAST(___VOLATILE ___WORD*,___wbs),___wbv); } while (0);
+#define ___CONTINUATIONDENVSET(cont,val) ___GC_STORE_SLOT(___ps,(cont),&___CONTINUATION_DENV_FIELD((cont)),(val));
 
 #define ___END_OF_CONT_MARKER ___VOID
 

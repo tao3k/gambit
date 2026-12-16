@@ -128,6 +128,17 @@ ___PSDKR)
 #endif
 
 
+#define GCHT_REHASH_STORE_SLOT(body_ptr, idx, val) \
+  do { \
+    ___WORD ___grs_v = (val); \
+    ___VOLATILE ___WORD *___grs_p = \
+      ___CAST(___VOLATILE ___WORD*, &(body_ptr)[(idx)]); \
+    if (___MEM_ALLOCATED(___grs_v)) \
+      ___WORD_STORE_RELEASE(___grs_p, ___grs_v); \
+    else \
+      ___WORD_STORE_RELAXED(___grs_p, ___grs_v); \
+  } while (0)
+
 ___HIDDEN void gc_hash_table_rehash_in_situ
    ___P((___SCMOBJ ht),
         (ht)
@@ -147,55 +158,6 @@ ___SCMOBJ ht;)
   if (!___FIXZEROP(___FIXAND(flags,
                              ___FIX(___GCHASHTABLE_FLAG_UNION_FIND))))
     {
-#if 0
-
-      /*
-       * Compress paths.
-       */
-
-      for (i=size2-2; i>=0; i-=2)
-        {
-          ___SCMOBJ val = body[i+___GCHASHTABLE_VAL0];
-          if (___FIXNUMP(val)) /* parent links are encoded as fixnums */
-            {
-              if (!___FIXODDP(val)) { /* not compressed yet */
-                int probe2 = ___INT(val);
-                int prev2 = i;
-                ___SCMOBJ x;
-                for (;;) {
-                  ___SCMOBJ v = body[probe2+___GCHASHTABLE_VAL0];
-                  if (___FIXNUMP(v)) { /* link to parent? */
-                    if (___FIXODDP(v)) { /* compressed path? */
-                      x = v;
-                      break;
-                    }
-                    body[probe2+___GCHASHTABLE_VAL0] = prev2;
-                    prev2 = probe2;
-                    probe2 = ___INT(v);
-                  } else { /* reached root of class */
-                    x = ___FIX(probe2+1);
-                    break;
-                  }
-                }
-                while (prev2 != i) {
-                  probe2 = body[prev2+___GCHASHTABLE_VAL0];
-                  body[prev2+___GCHASHTABLE_VAL0] = x;
-                  prev2 = probe2;
-                }
-                body[i+___GCHASHTABLE_VAL0] = x;
-              }
-            }
-        }
-
-      for (i=size2-2; i>=0; i-=2)
-        {
-          ___SCMOBJ val = body[i+___GCHASHTABLE_VAL0];
-          if (___FIXNUMP(val))
-            body[i+___GCHASHTABLE_VAL0] = ___FIX(___INT(val)&~1);
-        }
-
-#endif
-
       /*
        * Replace entry values that are parent links by the key of
        * their parent.
@@ -205,7 +167,10 @@ ___SCMOBJ ht;)
         {
           ___SCMOBJ val = body[i+___GCHASHTABLE_VAL0];
           if (___FIXNUMP(val)) /* parent links are encoded as fixnums */
-            body[i+___GCHASHTABLE_VAL0] = body[___INT(val)+___GCHASHTABLE_KEY0];
+            GCHT_REHASH_STORE_SLOT(
+              body,
+              i+___GCHASHTABLE_VAL0,
+              body[___INT(val)+___GCHASHTABLE_KEY0]);
         }
     }
 
@@ -222,12 +187,15 @@ ___SCMOBJ ht;)
           ___WORD key = body[i+___GCHASHTABLE_KEY0];
           if (key == ___DELETED)
             {
-              body[i+___GCHASHTABLE_KEY0] = ___UNUSED;
-              body[___GCHASHTABLE_FREE] =
-                ___FIXADD(body[___GCHASHTABLE_FREE], ___FIX(1));
+              GCHT_REHASH_STORE_SLOT(body, i+___GCHASHTABLE_KEY0, ___UNUSED);
+              ___WORD_STORE_RELAXED(
+                ___CAST(___VOLATILE ___WORD*, &body[___GCHASHTABLE_FREE]),
+                ___FIXADD(body[___GCHASHTABLE_FREE], ___FIX(1)));
             }
           else if (key != ___UNUSED)
-            body[i+___GCHASHTABLE_KEY0] = ___MEM_ALLOCATED_SET(key);
+            ___WORD_STORE_RELAXED(
+              ___CAST(___VOLATILE ___WORD*, &body[i+___GCHASHTABLE_KEY0]),
+              ___MEM_ALLOCATED_SET(key));
         }
 
       /*
@@ -247,8 +215,8 @@ ___SCMOBJ ht;)
               int probe2;
               int step2;
 
-              body[i+___GCHASHTABLE_KEY0] = ___UNUSED;
-              body[i+___GCHASHTABLE_VAL0] = ___UNUSED;
+              GCHT_REHASH_STORE_SLOT(body, i+___GCHASHTABLE_KEY0, ___UNUSED);
+              GCHT_REHASH_STORE_SLOT(body, i+___GCHASHTABLE_VAL0, ___UNUSED);
 
             chain_non_mem_alloc:
               key = ___MEM_ALLOCATED_CLEAR(key); /* recover true encoding */
@@ -263,17 +231,17 @@ ___SCMOBJ ht;)
                 {
                   /* storing into an unused entry */
 
-                  body[probe2+___GCHASHTABLE_KEY0] = key;
-                  body[probe2+___GCHASHTABLE_VAL0] = val;
+                  GCHT_REHASH_STORE_SLOT(body, probe2+___GCHASHTABLE_KEY0, key);
+                  GCHT_REHASH_STORE_SLOT(body, probe2+___GCHASHTABLE_VAL0, val);
                 }
               else if (___MEM_ALLOCATED(obj))
                 {
                   /* storing into an active entry */
 
-                  body[probe2+___GCHASHTABLE_KEY0] = key;
+                  GCHT_REHASH_STORE_SLOT(body, probe2+___GCHASHTABLE_KEY0, key);
                   key = obj;
                   obj = body[probe2+___GCHASHTABLE_VAL0];
-                  body[probe2+___GCHASHTABLE_VAL0] = val;
+                  GCHT_REHASH_STORE_SLOT(body, probe2+___GCHASHTABLE_VAL0, val);
                   val = obj;
                   goto chain_non_mem_alloc; /* now move overwritten entry */
                 }
@@ -301,12 +269,16 @@ ___SCMOBJ ht;)
           ___WORD key = body[i+___GCHASHTABLE_KEY0];
           if (key == ___DELETED)
             {
-              body[i+___GCHASHTABLE_KEY0] = ___UNUSED;
-              body[___GCHASHTABLE_FREE] =
-                ___FIXADD(body[___GCHASHTABLE_FREE], ___FIX(1));
+              GCHT_REHASH_STORE_SLOT(body, i+___GCHASHTABLE_KEY0, ___UNUSED);
+              ___WORD_STORE_RELAXED(
+                ___CAST(___VOLATILE ___WORD*, &body[___GCHASHTABLE_FREE]),
+                ___FIXADD(body[___GCHASHTABLE_FREE], ___FIX(1)));
             }
           else if (key != ___UNUSED)
-            body[i+___GCHASHTABLE_KEY0] = ___MEM_ALLOCATED_CLEAR(key);
+            GCHT_REHASH_STORE_SLOT(
+              body,
+              i+___GCHASHTABLE_KEY0,
+              ___MEM_ALLOCATED_CLEAR(key));
         }
 
       /*
@@ -326,8 +298,8 @@ ___SCMOBJ ht;)
               int probe2;
               int step2;
 
-              body[i+___GCHASHTABLE_KEY0] = ___UNUSED;
-              body[i+___GCHASHTABLE_VAL0] = ___UNUSED;
+              GCHT_REHASH_STORE_SLOT(body, i+___GCHASHTABLE_KEY0, ___UNUSED);
+              GCHT_REHASH_STORE_SLOT(body, i+___GCHASHTABLE_VAL0, ___UNUSED);
 
             chain_mem_alloc:
               key = ___MEM_ALLOCATED_SET(key); /* recover true encoding */
@@ -342,17 +314,17 @@ ___SCMOBJ ht;)
                 {
                   /* storing into an unused entry */
 
-                  body[probe2+___GCHASHTABLE_KEY0] = key;
-                  body[probe2+___GCHASHTABLE_VAL0] = val;
+                  GCHT_REHASH_STORE_SLOT(body, probe2+___GCHASHTABLE_KEY0, key);
+                  GCHT_REHASH_STORE_SLOT(body, probe2+___GCHASHTABLE_VAL0, val);
                 }
               else if (!___MEM_ALLOCATED(obj))
                 {
                   /* storing into an active entry */
 
-                  body[probe2+___GCHASHTABLE_KEY0] = key;
+                  GCHT_REHASH_STORE_SLOT(body, probe2+___GCHASHTABLE_KEY0, key);
                   key = obj;
                   obj = body[probe2+___GCHASHTABLE_VAL0];
-                  body[probe2+___GCHASHTABLE_VAL0] = val;
+                  GCHT_REHASH_STORE_SLOT(body, probe2+___GCHASHTABLE_VAL0, val);
                   val = obj;
                   goto chain_mem_alloc; /* now move overwritten entry */
                 }

@@ -178,8 +178,7 @@ end-of-code
       {
         ___WORD *___ws = &___WILL_TESTATOR_FIELD(___ARG1);
         ___RESULT = *___ws;
-        ___GC_WRITE_BARRIER(___ps, ___ARG1, ___ws, ___ARG2);
-        ___WORD_STORE_RELAXED(___CAST(___VOLATILE ___WORD*, ___ws), ___ARG2);
+        ___GC_STORE_SLOT(___ps, ___ARG1, ___ws, ___ARG2);
       }
       #endif"
      will
@@ -200,8 +199,7 @@ end-of-code
       if (___WILL_ACTION_FIELD(___ARG1) == ___ARG2)
         {
           ___WORD *___ws = &___WILL_ACTION_FIELD(___ARG1);
-          ___GC_WRITE_BARRIER(___ps, ___ARG1, ___ws, ___FAL);
-          ___WORD_STORE_RELAXED(___CAST(___VOLATILE ___WORD*, ___ws), ___FAL);
+          ___GC_STORE_SLOT(___ps, ___ARG1, ___ws, ___FAL);
           ___RESULT = ___TRU;
         }
       else

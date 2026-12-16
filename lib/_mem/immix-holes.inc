@@ -181,11 +181,25 @@ ___virtual_machine_state ___vms;)
                 : 0;
     }
 
-  ___vms->mem.major_trigger_mature_sections_ =
-    gc_adaptive_major_trigger_sections (___vms->mem.nb_msections_mature_,
-                                        eff_pct,
-                                        cap_sec,
-                                        runway);
+  {
+    int live_mature_sec = ___vms->mem.nb_msections_mature_;
+    if (live_mature_sec > 0)
+      {
+        ___SIZE_TS sec_w = ___MSECTION_SIZE;
+        ___SIZE_TS est =
+          (___vms->mem.occupied_words_mature_movable_ + sec_w - 1) / sec_w;
+        if (est < 1)
+          est = 1;
+        if (___CAST(int, est) < live_mature_sec)
+          live_mature_sec = ___CAST(int, est);
+      }
+
+    ___vms->mem.major_trigger_mature_sections_ =
+      gc_adaptive_major_trigger_sections (live_mature_sec,
+                                          eff_pct,
+                                          cap_sec,
+                                          runway);
+  }
 }
 
 

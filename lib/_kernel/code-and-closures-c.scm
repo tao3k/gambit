@@ -548,8 +548,7 @@ end-of-code
 
    {
      ___WORD *___fslot = &___BODY_AS(___ARG1,___tFRAME)[fs-i+1];
-     ___GC_WRITE_BARRIER(___ps, ___ARG1, ___fslot, ___ARG3);
-     ___WORD_STORE_RELAXED(___CAST(___VOLATILE ___WORD*, ___fslot), ___ARG3);
+     ___GC_STORE_SLOT(___ps, ___ARG1, ___fslot, ___ARG3);
    }
 
    ___RESULT = ___VOID;

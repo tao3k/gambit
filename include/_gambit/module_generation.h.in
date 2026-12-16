@@ -177,7 +177,7 @@ ___CLO_LOWLEVEL_TRAMPOLINE_SETUP(___ptr,___LBL(lbl));
 #define ___ADD_CLO_ELEM(i,val)___ptr[i+___CLO_FREEVARS]=(val);
 #define ___END_SETUP_CLO(n) }
 #define ___CLO(x,y)___BODY_AS(x,___tSUBTYPED)[y+(___CLO_FREEVARS-1)]
-#define ___SET_CLO(x,y,z) do { ___SCMOBJ ___wbo=(x); ___SCMOBJ ___wbv=(z); ___WORD *___wbs=&___BODY_AS(___wbo,___tSUBTYPED)[(y)+(___CLO_FREEVARS-1)]; ___GC_WRITE_BARRIER(___ps,___wbo,___wbs,___wbv); ___WORD_STORE_RELAXED(___CAST(___VOLATILE ___WORD*,___wbs),___wbv); } while (0);
+#define ___SET_CLO(x,y,z) ___GC_STORE_SLOT(___ps,(x),&___BODY_AS((x),___tSUBTYPED)[(y)+(___CLO_FREEVARS-1)],(z));
 
 #define ___CLOSURESIZE(x)___HD_FIELDS(___SUBTYPED_HEADER(x))-___CLO_LOWLEVEL_TRAMPOLINE_SIZE
 #define ___CLOSURELENGTH(x)___FIX(___CLOSURESIZE(x))

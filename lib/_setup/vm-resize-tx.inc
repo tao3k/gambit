@@ -73,14 +73,10 @@ ___processor_state ps;)
       ___SCMOBJ idle = ___WORD_LOAD_ACQUIRE(
         ___CAST(___VOLATILE ___WORD*, &___FIELD(STRUCTURE, vm, ___VM_IDLE_PROCESSOR_COUNT)));
 
-      ___GC_WRITE_BARRIER(ps, prev, &___FIELD(STRUCTURE, prev, ___PROCESSOR_DEQ_NEXT), next);
-      ___FIELD(STRUCTURE, prev, ___PROCESSOR_DEQ_NEXT) = next;
-      ___GC_WRITE_BARRIER(ps, next, &___FIELD(STRUCTURE, next, ___PROCESSOR_DEQ_PREV), prev);
-      ___FIELD(STRUCTURE, next, ___PROCESSOR_DEQ_PREV) = prev;
-      ___GC_WRITE_BARRIER(ps, proc, &___FIELD(STRUCTURE, proc, ___PROCESSOR_DEQ_NEXT), proc);
-      ___FIELD(STRUCTURE, proc, ___PROCESSOR_DEQ_NEXT) = proc;
-      ___GC_WRITE_BARRIER(ps, proc, &___FIELD(STRUCTURE, proc, ___PROCESSOR_DEQ_PREV), proc);
-      ___FIELD(STRUCTURE, proc, ___PROCESSOR_DEQ_PREV) = proc;
+      ___GC_STORE_SLOT(ps, prev, &___FIELD(STRUCTURE, prev, ___PROCESSOR_DEQ_NEXT), next);
+      ___GC_STORE_SLOT(ps, next, &___FIELD(STRUCTURE, next, ___PROCESSOR_DEQ_PREV), prev);
+      ___GC_STORE_SLOT(ps, proc, &___FIELD(STRUCTURE, proc, ___PROCESSOR_DEQ_NEXT), proc);
+      ___GC_STORE_SLOT(ps, proc, &___FIELD(STRUCTURE, proc, ___PROCESSOR_DEQ_PREV), proc);
 
       if (___FIXNUMP(idle) && ___FIXGT(idle, ___FIX(0)))
         ___WORD_STORE_RELEASE(

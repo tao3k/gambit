@@ -312,14 +312,19 @@ ___SCMOBJ proc_or_false;)
       return ___FIX(___SFUN_HEAP_OVERFLOW_ERR);
     }
 
-  if (proc_or_false == ___FAL)
-    ___VECTORELEM(stack_marker, 0) = ___data_rc (___c_closure_self ());
-  else
-    ___VECTORELEM(stack_marker, 0) = proc_or_false;
+  {
+    ___SCMOBJ ___sm_val =
+      (proc_or_false == ___FAL) ? ___data_rc (___c_closure_self ()) : proc_or_false;
+    ___GC_STORE_SLOT(___ps, stack_marker, &___VECTORELEM(stack_marker, 0), ___sm_val);
+  }
 
 #ifndef ___SINGLE_THREADED_VMS
-  ___VECTORELEM(stack_marker, 1) = ___FIX(___PROCESSOR_ID(___ps,___VMSTATE_FROM_PSTATE(___ps)));
-  ___VECTORELEM(stack_marker, 2) = ___FIX(saved_park);
+  ___WORD_STORE_RELAXED(
+    ___CAST(___VOLATILE ___WORD*, &___VECTORELEM(stack_marker, 1)),
+    ___FIX(___PROCESSOR_ID(___ps,___VMSTATE_FROM_PSTATE(___ps))));
+  ___WORD_STORE_RELAXED(
+    ___CAST(___VOLATILE ___WORD*, &___VECTORELEM(stack_marker, 2)),
+    ___FIX(saved_park));
 #endif
 
   *marker = stack_marker;
@@ -338,14 +343,20 @@ ___EXP_FUNC(void,___kill_sfun_stack_marker)
         (marker)
 ___SCMOBJ marker;)
 {
+  ___processor_state ___ps = ___PSTATE;
 #ifndef ___SINGLE_THREADED_VMS
   int saved_park = ___INT(___VECTORELEM(marker, 2));
 #endif
-  ___VECTORELEM(marker, 0) = ___FAL; /* invalidate the C stack frame */
+  /* Barriered atomic overwrite: preserves SATB snapshot of the C-to-Scheme
+   * closure and avoids concurrent Major GC scan data races on the still vector. */
+  if (___ps != 0)
+    ___GC_STORE_SLOT(___ps, marker, &___VECTORELEM(marker, 0), ___FAL);
+  else
+    ___WORD_STORE_RELAXED(___CAST(___VOLATILE ___WORD*, &___VECTORELEM(marker, 0)), ___FAL);
   ___still_obj_refcount_dec (marker); /* allow GC of stack marker */
 #ifndef ___SINGLE_THREADED_VMS
   if (saved_park > 0)
-    ___enter_blocking_ffi_depth (___PSTATE, saved_park);
+    ___enter_blocking_ffi_depth (___ps, saved_park);
 #endif
 }
 

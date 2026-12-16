@@ -293,11 +293,21 @@
   (test-eqv #f (unbox err-box))
 
   ;; Drive final concurrent Remark + Sweep to completion without calling (##gc)!
-  (churn-alloc! 5000)
+  ;; Avoid calling (table-ref wv-tbl 'dead-v #f) during drain because reading a
+  ;; weak entry during an active SATB MARKING phase intentionally shades it live.
+  ;; Use table-length (no SATB read of dead-v) and allocate enough multi-kilobyte
+  ;; temporary vectors to guarantee crossing global Major GC trigger thresholds
+  ;; even when small pairs are absorbed by per-core local-nursery.
   (let drain ((k 0))
-    (when (and (fx< k 12)
-               (or (not (eq? #f (table-ref wv-tbl 'dead-v #f)))
-                   (not (eq? #f (table-ref wb-tbl 'dead-k-val #f)))))
+    (when (and (fx< k 32)
+               (or (fx< k 4)
+                   (fx> (table-length wk-tbl) 0)
+                   (fx> (table-length wb-tbl) 0)))
+      (let ((tmp (make-vector 256 #f)))
+        (let fill ((j 0))
+          (when (fx< j 256)
+            (vector-set! tmp j (make-u8vector 2048 (fxmodulo j 251)))
+            (fill (fx+ j 1)))))
       (churn-alloc! 5000)
       (drain (fx+ k 1))))
 
@@ -329,7 +339,7 @@
 
   ;; 3. Dead weak entries cleared by Concurrent SATB Remark & mature will fired.
   (test-eqv #f (table-ref wv-tbl 'dead-v #f))
-  (test-eqv #f (table-ref wb-tbl 'dead-k-val #f))
+  (test-eqv 0 (table-length wb-tbl))
 
   ;; 4. All 180 shrunk mature vectors & relocated tail payloads intact.
   (let check-shrink ((i 0))

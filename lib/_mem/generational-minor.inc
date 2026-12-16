@@ -212,89 +212,104 @@ ___BOOL force_contract;)
         return (young_sec < 2 * np) ? ___GC_MODE_FULL : ___GC_MODE_FULL_IMMIX;
     }
 
-  /* Crossing major_trigger_mature_sections_ starts Concurrent SATB Major GC at
-   * the end of Minor GC; only escalate to synchronous Full Immix GC at 2x backstop. */
-  if (___vms->mem.major_trigger_mature_sections_ > 0 &&
-      mature_sec >= ___vms->mem.major_trigger_mature_sections_ * 2)
-    return (young_sec < 2 * np) ? ___GC_MODE_FULL : ___GC_MODE_FULL_IMMIX;
+  /* Count bounded incremental evacuation batch (scaling smoothly with mature
+   * heap size so fragmented sections drain before RSS ratchets). */
+  {
+    int evac_limit = ___GC_MAX_EVAC_SECS_PER_MINOR;
+    if (mature_sec > 32)
+      {
+        int scaled = mature_sec >> 2;
+        if (scaled > evac_limit)
+          evac_limit = scaled;
+        if (evac_limit > 64)
+          evac_limit = 64;
+      }
 
-  if (young_sec < 2 * np + 2)
-    return (young_sec < 2 * np) ? ___GC_MODE_FULL : ___GC_MODE_FULL_IMMIX;
+    if (___WORD_LOAD_ACQUIRE(&___vms->mem.major_phase_) == ___GC_MAJOR_IDLE)
+      {
+        ___msection *s = ___vms->mem.the_msections_->head;
+        int rem = mature_sec;
+        while (rem > 0 && s != 0 && evac_count < evac_limit)
+          {
+            if (s->gc_role == 2)
+              {
+                evac_count++;
+                evac_words += (s->major_snapshot_words > 0)
+                              ? s->major_snapshot_words
+                              : s->mature_words;
+              }
+            s = s->next;
+            rem--;
+          }
+      }
 
-  /* Count bounded incremental evacuation batch (up to ___GC_MAX_EVAC_SECS_PER_MINOR). */
-  if (___WORD_LOAD_ACQUIRE(&___vms->mem.major_phase_) == ___GC_MAJOR_IDLE)
-    {
-      ___msection *s = ___vms->mem.the_msections_->head;
-      int rem = mature_sec;
-      while (rem > 0 && s != 0 && evac_count < ___GC_MAX_EVAC_SECS_PER_MINOR)
-        {
-          if (s->gc_role == 2)
-            {
-              evac_count++;
-              evac_words += (s->major_snapshot_words > 0)
-                            ? s->major_snapshot_words
-                            : s->mature_words;
-            }
-          s = s->next;
-          rem--;
-        }
-    }
+    /* Crossing major_trigger_mature_sections_ starts Concurrent SATB Major GC
+     * at Minor GC end; escalate to synchronous Full Immix GC at 2x backstop
+     * only when no queued evacuations are waiting to compact mature space. */
+    if (evac_count == 0 &&
+        ___vms->mem.major_trigger_mature_sections_ > 0 &&
+        mature_sec >= ___vms->mem.major_trigger_mature_sections_ * 2)
+      return (young_sec < 2 * np) ? ___GC_MODE_FULL : ___GC_MODE_FULL_IMMIX;
 
-  /* Compute strict upper bound on promotion sections needed at 100% survival. */
-  for (p = 0; p < np; p++)
-    {
-      ___processor_state ps = ___PSTATE_FROM_PROCESSOR_ID(p, ___vms);
-      ___SIZE_TS heap_w =
-        (ps->mem.alloc_heap_ptr_ > ps->mem.alloc_heap_start_)
-        ? ___CAST(___SIZE_TS, ps->mem.alloc_heap_ptr_ - ps->mem.alloc_heap_start_)
-        : 0;
-      ___SIZE_TS stack_w =
-        (ps->mem.alloc_stack_start_ > ps->mem.alloc_stack_ptr_)
-        ? ___CAST(___SIZE_TS, ps->mem.alloc_stack_start_ - ps->mem.alloc_stack_ptr_)
-        : 0;
-      total_young_words += ps->mem.words_prev_msections_ + heap_w + stack_w;
-    }
+    if (young_sec < 2 * np + 2)
+      return (young_sec < 2 * np) ? ___GC_MODE_FULL : ___GC_MODE_FULL_IMMIX;
 
-  ___vms->mem.minor_young_allocated_words_ = total_young_words;
-  ___vms->mem.minor_pre_mature_words_ = ___vms->mem.occupied_words_mature_movable_;
+    /* Compute strict upper bound on promotion sections needed at 100% survival. */
+    for (p = 0; p < np; p++)
+      {
+        ___processor_state ps = ___PSTATE_FROM_PROCESSOR_ID(p, ___vms);
+        ___SIZE_TS heap_w =
+          (ps->mem.alloc_heap_ptr_ > ps->mem.alloc_heap_start_)
+          ? ___CAST(___SIZE_TS, ps->mem.alloc_heap_ptr_ - ps->mem.alloc_heap_start_)
+          : 0;
+        ___SIZE_TS stack_w =
+          (ps->mem.alloc_stack_start_ > ps->mem.alloc_stack_ptr_)
+          ? ___CAST(___SIZE_TS, ps->mem.alloc_stack_start_ - ps->mem.alloc_stack_ptr_)
+          : 0;
+        total_young_words += ps->mem.words_prev_msections_ + heap_w + stack_w;
+      }
 
-  total_young_words += evac_words;
-  total_young_words += (total_young_words >> 3) + ___CAST(___SIZE_TS, 16 * np);
-  max_promo_sections =
-    ___CAST(int, total_young_words / ((___MSECTION_SIZE >> 1) - 64)) + np + 1;
+    ___vms->mem.minor_young_allocated_words_ = total_young_words;
+    ___vms->mem.minor_pre_mature_words_ = ___vms->mem.occupied_words_mature_movable_;
 
-  if (young_sec - np < max_promo_sections)
-    {
-      /* Ensure zero stack/mature sharing: only pre-expand if unbounded, else Full Immix GC. */
-      int needed_total = mature_sec + np + max_promo_sections;
-      if (___GSTATE->setup_params.max_heap != 0)
-        return (young_sec < 2 * np) ? ___GC_MODE_FULL : ___GC_MODE_FULL_IMMIX;
+    total_young_words += evac_words;
+    total_young_words += (total_young_words >> 3) + ___CAST(___SIZE_TS, 16 * np);
+    max_promo_sections =
+      ___CAST(int, total_young_words / ((___MSECTION_SIZE >> 1) - 64)) + np + 1;
 
-      adjust_msections (&___vms->mem.the_msections_, needed_total);
-      if (___vms->mem.the_msections_->nb_sections < needed_total)
-        return (young_sec < 2 * np) ? ___GC_MODE_FULL : ___GC_MODE_FULL_IMMIX;
-      gc_refresh_young_head (___vms);
-      gc_radix_rebuild (___vms);
-    }
+    if (young_sec - np < max_promo_sections)
+      {
+        /* Ensure zero stack/mature sharing: only pre-expand if unbounded, else Full Immix GC. */
+        int needed_total = mature_sec + np + max_promo_sections;
+        if (___GSTATE->setup_params.max_heap != 0)
+          return (young_sec < 2 * np) ? ___GC_MODE_FULL : ___GC_MODE_FULL_IMMIX;
 
-  /* Commit active evacuation batch (gc_role 2 -> 5) strictly after admission succeeds. */
-  if (evac_count > 0)
-    {
-      ___msection *s = ___vms->mem.the_msections_->head;
-      int rem = mature_sec;
-      int activated = 0;
-      while (rem > 0 && s != 0 && activated < ___GC_MAX_EVAC_SECS_PER_MINOR)
-        {
-          if (s->gc_role == 2)
-            {
-              s->gc_role = 5;
-              activated++;
-            }
-          s = s->next;
-          rem--;
-        }
-      return ___GC_MODE_MINOR_EVAC;
-    }
+        adjust_msections (&___vms->mem.the_msections_, needed_total);
+        if (___vms->mem.the_msections_->nb_sections < needed_total)
+          return (young_sec < 2 * np) ? ___GC_MODE_FULL : ___GC_MODE_FULL_IMMIX;
+        gc_refresh_young_head (___vms);
+        gc_radix_rebuild (___vms);
+      }
+
+    /* Commit active evacuation batch (gc_role 2 -> 5) strictly after admission succeeds. */
+    if (evac_count > 0)
+      {
+        ___msection *s = ___vms->mem.the_msections_->head;
+        int rem = mature_sec;
+        int activated = 0;
+        while (rem > 0 && s != 0 && activated < evac_limit)
+          {
+            if (s->gc_role == 2)
+              {
+                s->gc_role = 5;
+                activated++;
+              }
+            s = s->next;
+            rem--;
+          }
+        return ___GC_MODE_MINOR_EVAC;
+      }
+  }
 
   return ___GC_MODE_MINOR;
 }

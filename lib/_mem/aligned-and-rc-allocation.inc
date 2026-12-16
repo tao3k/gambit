@@ -165,17 +165,53 @@ void *ptr;)
 }
 
 
+#if (defined(__APPLE__) || defined(__linux__)) && defined(HAVE_SYS_MMAN_H)
+#include <sys/mman.h>
+#endif
+
 /*
  * Allocate and free self-aligned power-of-2 ___msection blocks
  * (___GC_MSECTION_ALIGN_BYTES = 1 MiB on 64-bit, 512 KiB on 32-bit) so the
  * inline write barrier and concurrent SATB marker recover the owning
  * ___msection* and byte card index via a single mask and shift with zero
  * alignment padding waste.
+ *
+ * On POSIX systems with anonymous mmap (Linux/macOS), allocate directly via
+ * mmap + immediate unaligned prefix/suffix munmap so repeated 1 MiB aligned
+ * allocations never fragment malloc/sbrk arenas and munmap returns physical
+ * pages to the OS immediately.
  */
 ___HIDDEN ___msection *alloc_msection_aligned ___PVOID
 {
-#if defined(__APPLE__) || defined(__linux__) || \
-    (defined(_POSIX_C_SOURCE) && _POSIX_C_SOURCE >= 200112L)
+#if (defined(__APPLE__) || defined(__linux__)) && defined(HAVE_SYS_MMAN_H)
+  size_t align = ___CAST(size_t, ___GC_MSECTION_ALIGN_BYTES);
+#ifdef MAP_ANONYMOUS
+  int anon_flags = MAP_PRIVATE | MAP_ANONYMOUS;
+#else
+  int anon_flags = MAP_PRIVATE | MAP_ANON;
+#endif
+  void *raw = mmap (0, align, PROT_READ | PROT_WRITE, anon_flags, -1, 0);
+  if (raw == MAP_FAILED)
+    return 0;
+  if ((___CAST(___UWORD, raw) & ___CAST(___UWORD, align - 1)) == 0)
+    return ___CAST(___msection*, raw);
+  munmap (raw, align);
+  raw = mmap (0, align * 2, PROT_READ | PROT_WRITE, anon_flags, -1, 0);
+  if (raw == MAP_FAILED)
+    return 0;
+  {
+    ___UWORD raw_u = ___CAST(___UWORD, raw);
+    ___UWORD aligned_u =
+      (raw_u + ___CAST(___UWORD, align - 1)) & ~___CAST(___UWORD, align - 1);
+    size_t prefix = ___CAST(size_t, aligned_u - raw_u);
+    size_t suffix = align - prefix;
+    if (prefix > 0)
+      munmap (raw, prefix);
+    if (suffix > 0)
+      munmap (___CAST(void*, aligned_u + ___CAST(___UWORD, align)), suffix);
+    return ___CAST(___msection*, aligned_u);
+  }
+#elif defined(_POSIX_C_SOURCE) && _POSIX_C_SOURCE >= 200112L
   void *ptr = 0;
   if (posix_memalign (&ptr,
                       ___CAST(size_t, ___GC_MSECTION_ALIGN_BYTES),
@@ -197,8 +233,10 @@ ___HIDDEN void free_msection_aligned
         (sec)
 ___msection *sec;)
 {
-#if defined(__APPLE__) || defined(__linux__) || \
-    (defined(_POSIX_C_SOURCE) && _POSIX_C_SOURCE >= 200112L)
+#if (defined(__APPLE__) || defined(__linux__)) && defined(HAVE_SYS_MMAN_H)
+  if (sec != 0)
+    munmap (sec, ___CAST(size_t, ___GC_MSECTION_ALIGN_BYTES));
+#elif defined(_POSIX_C_SOURCE) && _POSIX_C_SOURCE >= 200112L
   free (sec);
 #else
   free_mem_aligned_heap (sec);

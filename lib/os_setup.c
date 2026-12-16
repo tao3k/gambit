@@ -53,8 +53,7 @@
     ___SCMOBJ ___os_o = (obj); \
     ___SCMOBJ ___os_v = (val); \
     ___WORD *___os_s = &___FIELD(STRUCTURE, ___os_o, (fld)); \
-    ___GC_WRITE_BARRIER((ps), ___os_o, ___os_s, ___os_v); \
-    ___WORD_STORE_RELAXED(___CAST(___VOLATILE ___WORD*, ___os_s), ___os_v); \
+    ___GC_STORE_SLOT((ps), ___os_o, ___os_s, ___os_v); \
   } while (0)
 
 #include "_os_setup/posix-fd-and-stats.inc"

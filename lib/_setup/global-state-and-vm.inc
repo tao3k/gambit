@@ -406,21 +406,17 @@ ___SCMOBJ intr;)
 
   tail = ___PROCESSOR_INTERRUPTS_TAIL_FIELD(ps);
 
-  ___GC_WRITE_BARRIER(caller_ps, intr, &___FIELD(VECTOR,intr,0), ___NUL);
-  ___FIELD(VECTOR,intr,0) = ___NUL;
+  ___GC_STORE_SLOT(caller_ps, intr, &___FIELD(VECTOR,intr,0), ___NUL);
 
-  ___GC_WRITE_BARRIER(caller_ps, ps, &___PROCESSOR_INTERRUPTS_TAIL_FIELD(ps), intr);
-  ___PROCESSOR_INTERRUPTS_TAIL_FIELD(ps) = intr;
+  ___GC_STORE_SLOT(caller_ps, ps, &___PROCESSOR_INTERRUPTS_TAIL_FIELD(ps), intr);
 
   if (tail == ___NUL)
     {
-      ___GC_WRITE_BARRIER(caller_ps, ps, &___PROCESSOR_INTERRUPTS_HEAD_FIELD(ps), intr);
-      ___PROCESSOR_INTERRUPTS_HEAD_FIELD(ps) = intr;
+      ___GC_STORE_SLOT(caller_ps, ps, &___PROCESSOR_INTERRUPTS_HEAD_FIELD(ps), intr);
     }
   else
     {
-      ___GC_WRITE_BARRIER(caller_ps, tail, &___FIELD(VECTOR,tail,0), intr);
-      ___FIELD(VECTOR,tail,0) = intr;
+      ___GC_STORE_SLOT(caller_ps, tail, &___FIELD(VECTOR,tail,0), intr);
     }
 
   ___SHARED_MEMORY_BARRIER(); /* make sure write happens promptly */
@@ -452,21 +448,18 @@ ___processor_state ___ps;)
     {
       ___SCMOBJ next = ___VECTORELEM(intr, 0);
 
-      ___GC_WRITE_BARRIER(caller_ps, ps, &___PROCESSOR_INTERRUPTS_HEAD_FIELD(ps), next);
-      ___PROCESSOR_INTERRUPTS_HEAD_FIELD(ps) = next;
+      ___GC_STORE_SLOT(caller_ps, ps, &___PROCESSOR_INTERRUPTS_HEAD_FIELD(ps), next);
 
       if (next == ___NUL)
         {
-          ___GC_WRITE_BARRIER(caller_ps, ps, &___PROCESSOR_INTERRUPTS_TAIL_FIELD(ps), ___NUL);
-          ___PROCESSOR_INTERRUPTS_TAIL_FIELD(ps) = ___NUL;
+          ___GC_STORE_SLOT(caller_ps, ps, &___PROCESSOR_INTERRUPTS_TAIL_FIELD(ps), ___NUL);
         }
       else
         more = 1;
 
       /* Detach node before returning so re-routing it into a thread's
        * interrupt queue cannot alias the remainder of this processor queue. */
-      ___GC_WRITE_BARRIER(caller_ps, intr, &___FIELD(VECTOR,intr,0), ___NUL);
-      ___FIELD(VECTOR,intr,0) = ___NUL;
+      ___GC_STORE_SLOT(caller_ps, intr, &___FIELD(VECTOR,intr,0), ___NUL);
 
       ___SHARED_MEMORY_BARRIER(); /* make sure write happens promptly */
     }

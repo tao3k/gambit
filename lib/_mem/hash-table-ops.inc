@@ -10,8 +10,11 @@
     ___SCMOBJ ___ht_v = (val); \
     ___WORD *___ht_s = &___FIELD(WEAK, (ht), (idx)); \
     if ((ps) != 0) \
-      ___GC_WRITE_BARRIER((ps), (ht), ___ht_s, ___ht_v); \
-    ___WORD_STORE_RELAXED(___CAST(___VOLATILE ___WORD*, ___ht_s), ___ht_v); \
+      ___GC_STORE_SLOT((ps), (ht), ___ht_s, ___ht_v); \
+    else if (___MEM_ALLOCATED(___ht_v)) \
+      ___WORD_STORE_RELEASE(___CAST(___VOLATILE ___WORD*, ___ht_s), ___ht_v); \
+    else \
+      ___WORD_STORE_RELAXED(___CAST(___VOLATILE ___WORD*, ___ht_s), ___ht_v); \
   } while (0)
 
 
@@ -237,12 +240,18 @@ ___SCMOBJ val;)
         add_entry:
           GCHT_SET_SLOT_PS(___ps, ht, probe2+___GCHASHTABLE_KEY0, key);
           GCHT_SET_SLOT_PS(___ps, ht, probe2+___GCHASHTABLE_VAL0, val);
-          ___GCHASHTABLE_COUNT_FIELD(ht) =
-            ___FIXADD(___GCHASHTABLE_COUNT_FIELD(ht), ___FIX(1));
-          if (___FIXNEGATIVEP(___GCHASHTABLE_FREE_FIELD(ht) =
-                                ___FIXSUB(___GCHASHTABLE_FREE_FIELD(ht),
-                                          ___FIX(1))))
-            return ___TRU;
+          ___WORD_STORE_RELAXED(
+            ___CAST(___VOLATILE ___WORD*, &___GCHASHTABLE_COUNT_FIELD(ht)),
+            ___FIXADD(___GCHASHTABLE_COUNT_FIELD(ht), ___FIX(1)));
+          {
+            ___SCMOBJ ___ht_free =
+              ___FIXSUB(___GCHASHTABLE_FREE_FIELD(ht), ___FIX(1));
+            ___WORD_STORE_RELAXED(
+              ___CAST(___VOLATILE ___WORD*, &___GCHASHTABLE_FREE_FIELD(ht)),
+              ___ht_free);
+            if (___FIXNEGATIVEP(___ht_free))
+              return ___TRU;
+          }
         }
       else
         {
@@ -268,8 +277,9 @@ ___SCMOBJ val;)
 
                   GCHT_SET_SLOT_PS(___ps, ht, deleted2+___GCHASHTABLE_KEY0, key);
                   GCHT_SET_SLOT_PS(___ps, ht, deleted2+___GCHASHTABLE_VAL0, val);
-                  ___GCHASHTABLE_COUNT_FIELD(ht) =
-                    ___FIXADD(___GCHASHTABLE_COUNT_FIELD(ht), ___FIX(1));
+                  ___WORD_STORE_RELAXED(
+                    ___CAST(___VOLATILE ___WORD*, &___GCHASHTABLE_COUNT_FIELD(ht)),
+                    ___FIXADD(___GCHASHTABLE_COUNT_FIELD(ht), ___FIX(1)));
 
                   break;
                 }
@@ -283,12 +293,15 @@ ___SCMOBJ val;)
         delete_entry:
           GCHT_SET_SLOT_PS(___ps, ht, probe2+___GCHASHTABLE_KEY0, ___DELETED);
           GCHT_SET_SLOT_PS(___ps, ht, probe2+___GCHASHTABLE_VAL0, ___UNUSED);
-          ___GCHASHTABLE_COUNT_FIELD(ht) =
-            ___FIXSUB(___GCHASHTABLE_COUNT_FIELD(ht),
-                      ___FIX(1));
-          if (___FIXLT(___GCHASHTABLE_COUNT_FIELD(ht),
-                       ___GCHASHTABLE_MIN_COUNT_FIELD(ht)))
-            return ___TRU;
+          {
+            ___SCMOBJ ___ht_cnt =
+              ___FIXSUB(___GCHASHTABLE_COUNT_FIELD(ht), ___FIX(1));
+            ___WORD_STORE_RELAXED(
+              ___CAST(___VOLATILE ___WORD*, &___GCHASHTABLE_COUNT_FIELD(ht)),
+              ___ht_cnt);
+            if (___FIXLT(___ht_cnt, ___GCHASHTABLE_MIN_COUNT_FIELD(ht)))
+              return ___TRU;
+          }
         }
       else if (!___EQP(obj,___UNUSED))
         {
@@ -536,15 +549,21 @@ ___BOOL find;)
         }
     }
 
-  ___GCHASHTABLE_COUNT_FIELD(ht) =
-    ___FIXADD(___GCHASHTABLE_COUNT_FIELD(ht), ___FIX(allocated));
+  ___WORD_STORE_RELAXED(
+    ___CAST(___VOLATILE ___WORD*, &___GCHASHTABLE_COUNT_FIELD(ht)),
+    ___FIXADD(___GCHASHTABLE_COUNT_FIELD(ht), ___FIX(allocated)));
 
-  if (___FIXNEGATIVEP(___GCHASHTABLE_FREE_FIELD(ht) =
-                      ___FIXSUB(___GCHASHTABLE_FREE_FIELD(ht),
-                                ___FIX(allocated))))
-    return ___FIX(allocated*2);
-  else
-    return ___FIX(allocated*2+1);
+  {
+    ___SCMOBJ ___ht_free =
+      ___FIXSUB(___GCHASHTABLE_FREE_FIELD(ht), ___FIX(allocated));
+    ___WORD_STORE_RELAXED(
+      ___CAST(___VOLATILE ___WORD*, &___GCHASHTABLE_FREE_FIELD(ht)),
+      ___ht_free);
+    if (___FIXNEGATIVEP(___ht_free))
+      return ___FIX(allocated*2);
+    else
+      return ___FIX(allocated*2+1);
+  }
 }
 
 

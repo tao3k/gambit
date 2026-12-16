@@ -347,12 +347,13 @@
              ;; handle this case out of line
              (##mutex-lock-anonymously-out-of-line! mutex absrel-timeout))))))
 
-(##define-macro (macro-mutex-unlock! mutex)
+(##define-macro (macro-mutex-unlock-locked-safe! mutex)
   `(let ((mutex ,mutex))
 
      (##declare (not interrupts-enabled))
 
-     (##check-heap-limit) ;; prevent GC while mutex is locked
+     ;; Caller must have already performed (##check-heap-limit) before acquiring
+     ;; any outer spinlock (e.g., condvar) so GC cannot trigger while locked.
 
      ;; acquire low-level lock of mutex
      (macro-lock-mutex! mutex)
@@ -413,6 +414,11 @@
                 (macro-unlock-mutex! mutex)
 
                 (##void))))))))
+
+(##define-macro (macro-mutex-unlock! mutex)
+  `(begin
+     (##check-heap-limit) ;; prevent GC while mutex is locked
+     (macro-mutex-unlock-locked-safe! ,mutex)))
 
 (##define-macro (macro-mutex-unlock-no-reschedule! mutex)
   `(macro-mutex-unlock! ,mutex));;TODO: update

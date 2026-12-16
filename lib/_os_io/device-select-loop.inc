@@ -615,9 +615,15 @@ ___SCMOBJ eof;)
         }
     }
 
-  ___PORT_CHAR_RHI_FIELD(port) = ___FIX(cend - cbuf_avail);
-  ___PORT_BYTE_RLO_FIELD(port) = ___FIX(bhi - bbuf_avail);
-  ___PORT_ROPTIONS_FIELD(port) = ___FIX(options);
+  ___WORD_STORE_RELAXED(
+    ___CAST(___VOLATILE ___WORD*, &___PORT_CHAR_RHI_FIELD(port)),
+    ___FIX(cend - cbuf_avail));
+  ___WORD_STORE_RELAXED(
+    ___CAST(___VOLATILE ___WORD*, &___PORT_BYTE_RLO_FIELD(port)),
+    ___FIX(bhi - bbuf_avail));
+  ___WORD_STORE_RELAXED(
+    ___CAST(___VOLATILE ___WORD*, &___PORT_ROPTIONS_FIELD(port)),
+    ___FIX(options));
 
   return e;
 }
@@ -693,9 +699,15 @@ ___SCMOBJ port;)
           }
       }
 
-  ___PORT_CHAR_WLO_FIELD(port) = ___FIX(chi - cbuf_avail);
-  ___PORT_BYTE_WHI_FIELD(port) = ___FIX(bend - bbuf_avail);
-  ___PORT_WOPTIONS_FIELD(port) = ___FIX(options);
+  ___WORD_STORE_RELAXED(
+    ___CAST(___VOLATILE ___WORD*, &___PORT_CHAR_WLO_FIELD(port)),
+    ___FIX(chi - cbuf_avail));
+  ___WORD_STORE_RELAXED(
+    ___CAST(___VOLATILE ___WORD*, &___PORT_BYTE_WHI_FIELD(port)),
+    ___FIX(bend - bbuf_avail));
+  ___WORD_STORE_RELAXED(
+    ___CAST(___VOLATILE ___WORD*, &___PORT_WOPTIONS_FIELD(port)),
+    ___FIX(options));
 
   return e;
 }

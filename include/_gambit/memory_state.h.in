@@ -36,7 +36,7 @@
 #define ___GC_LOCAL_MARK_BUF_SIZE    128
 #define ___GC_MAX_EVAC_SECS_PER_MINOR 8
 
-/* Stack watermark promotion (ZGC JEP 376 / Chez lazy promotion) & high-survival stride */
+/* Stack watermark promotion & high-survival stride */
 #define ___GC_STACK_WATERMARK_MIN_WORDS      1024
 #define ___GC_STACK_WATERMARK_HOT_WORDS      256
 #define ___GC_STACK_WATERMARK_COLD_MIN_WORDS 512
@@ -595,6 +595,55 @@ typedef struct ___procedural_interrupt_header_struct
           } \
       } \
   } while (0)
+
+/*
+ * Safe heap-slot publication store: on SMP/weak-memory CPUs (ARM64),
+ * publishing a heap-allocated pointer uses release ordering (stlr) so another
+ * core reading the slot via address dependency can never observe a partially
+ * constructed object header or uninitialized payload. Immediate stores stay
+ * relaxed (zero overhead for fixnum/boolean/char mutations).
+ */
+#ifdef ___SINGLE_THREADED_VMS
+#define ___GC_STORE_SLOT(ps, obj, slot_ptr, val) \
+  do { \
+    ___SCMOBJ ___gss_o = (obj); \
+    ___SCMOBJ ___gss_v = (val); \
+    ___WORD *___gss_s = (slot_ptr); \
+    ___GC_WRITE_BARRIER((ps), ___gss_o, ___gss_s, ___gss_v); \
+    ___WORD_STORE_RELAXED(___CAST(___VOLATILE ___WORD*, ___gss_s), ___gss_v); \
+  } while (0)
+#define ___GC_STORE_SLOT_ALWAYS(ps, obj, slot_ptr, val) \
+  do { \
+    ___SCMOBJ ___gss_o = (obj); \
+    ___SCMOBJ ___gss_v = (val); \
+    ___WORD *___gss_s = (slot_ptr); \
+    ___GC_WRITE_BARRIER_ALWAYS((ps), ___gss_o, ___gss_s); \
+    ___WORD_STORE_RELAXED(___CAST(___VOLATILE ___WORD*, ___gss_s), ___gss_v); \
+  } while (0)
+#else
+#define ___GC_STORE_SLOT(ps, obj, slot_ptr, val) \
+  do { \
+    ___SCMOBJ ___gss_o = (obj); \
+    ___SCMOBJ ___gss_v = (val); \
+    ___WORD *___gss_s = (slot_ptr); \
+    ___GC_WRITE_BARRIER((ps), ___gss_o, ___gss_s, ___gss_v); \
+    if (___MEM_ALLOCATED(___gss_v)) \
+      ___WORD_STORE_RELEASE(___CAST(___VOLATILE ___WORD*, ___gss_s), ___gss_v); \
+    else \
+      ___WORD_STORE_RELAXED(___CAST(___VOLATILE ___WORD*, ___gss_s), ___gss_v); \
+  } while (0)
+#define ___GC_STORE_SLOT_ALWAYS(ps, obj, slot_ptr, val) \
+  do { \
+    ___SCMOBJ ___gss_o = (obj); \
+    ___SCMOBJ ___gss_v = (val); \
+    ___WORD *___gss_s = (slot_ptr); \
+    ___GC_WRITE_BARRIER_ALWAYS((ps), ___gss_o, ___gss_s); \
+    if (___MEM_ALLOCATED(___gss_v)) \
+      ___WORD_STORE_RELEASE(___CAST(___VOLATILE ___WORD*, ___gss_s), ___gss_v); \
+    else \
+      ___WORD_STORE_RELAXED(___CAST(___VOLATILE ___WORD*, ___gss_s), ___gss_v); \
+  } while (0)
+#endif
 
 #define ___GC_WRITE_BARRIER_ALWAYS(ps,obj,slot_ptr) \
   do { \

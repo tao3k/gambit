@@ -8,10 +8,10 @@ ___END_ALLOC_SUBTYPED(___WILL_SIZE), \
 ___GET_SUBTYPED(___WILL_SIZE))
 
 #define ___WILLTESTATOR(will)___gc_weak_read_barrier(___ps,___WILL_TESTATOR_FIELD(will),___EXT(___gc_satb_barrier_val))
-#define ___WILLTESTATORSET(will,val) do { ___SCMOBJ ___wbo=(will); ___SCMOBJ ___wbv=(val); ___WORD *___wbs=&___WILL_TESTATOR_FIELD(___wbo); ___GC_WRITE_BARRIER(___ps,___wbo,___wbs,___wbv); ___WORD_STORE_RELAXED(___CAST(___VOLATILE ___WORD*,___wbs),___wbv); } while (0);
+#define ___WILLTESTATORSET(will,val) ___GC_STORE_SLOT(___ps,(will),&___WILL_TESTATOR_FIELD((will)),(val));
 
 #define ___WILLACTION(will)___WILL_ACTION_FIELD(will)
-#define ___WILLACTIONSET(will,val) do { ___SCMOBJ ___wbo=(will); ___SCMOBJ ___wbv=(val); ___WORD *___wbs=&___WILL_ACTION_FIELD(___wbo); ___GC_WRITE_BARRIER(___ps,___wbo,___wbs,___wbv); ___WORD_STORE_RELAXED(___CAST(___VOLATILE ___WORD*,___wbs),___wbv); } while (0);
+#define ___WILLACTIONSET(will,val) ___GC_STORE_SLOT(___ps,(will),&___WILL_ACTION_FIELD((will)),(val));
 
 
 #define ___FOREIGN_SIZE       3
@@ -74,7 +74,7 @@ ___FIELD(WEAK,gcht,___GCHASHTABLE_FREE)
 
 #define ___GCHASHTABLELENGTH(gcht)___HD_FIELDS_FIX(___SUBTYPED_TO_BODY(gcht)[-1])
 #define ___GCHASHTABLEFIELDREF(gcht,i)___gc_weak_read_barrier(___ps,*___CAST(___WORD*,___CAST(___WORD,___BODY_AS(gcht,___tWEAK))+((i)<<(___LWS-___TB_FIXNUM))),___EXT(___gc_satb_barrier_val))
-#define ___GCHASHTABLEFIELDSET(gcht,i,val) do { ___SCMOBJ ___wbo=(gcht); ___SCMOBJ ___wbv=(val); ___WORD *___wbs=___CAST(___WORD*,___CAST(___WORD,___BODY_AS(___wbo,___tWEAK))+((i)<<(___LWS-___TB_FIXNUM))); ___GC_WRITE_BARRIER(___ps,___wbo,___wbs,___wbv); ___WORD_STORE_RELAXED(___CAST(___VOLATILE ___WORD*,___wbs),___wbv); } while (0);
+#define ___GCHASHTABLEFIELDSET(gcht,i,val) ___GC_STORE_SLOT(___ps,(gcht),___CAST(___WORD*,___CAST(___WORD,___BODY_AS((gcht),___tWEAK))+((i)<<(___LWS-___TB_FIXNUM))),(val));
 
 #if ___WS == 4
 
@@ -308,8 +308,7 @@ else \
   } \
 thread = ___CURRENTTHREAD; \
 { ___SCMOBJ ___ts_cont = ___THREAD_CONT_FIELD(thread); \
-  ___GC_WRITE_BARRIER_ALWAYS(___ps,___ts_cont,&___CONTINUATION_FRAME_FIELD(___ts_cont)); \
-  ___WORD_STORE_RELAXED(___CAST(___VOLATILE ___WORD*,&___CONTINUATION_FRAME_FIELD(___ts_cont)),frame); \
+  ___GC_STORE_SLOT_ALWAYS(___ps,___ts_cont,&___CONTINUATION_FRAME_FIELD(___ts_cont),frame); \
 }
 
 
@@ -365,11 +364,9 @@ thread = ___CURRENTTHREAD; \
   ___GC_SATB_STACK_BREAK_BARRIER(___ps,___STK(-___BREAK_FRAME_NEXT),___CONTINUATION_FRAME_FIELD(cont)); \
   ___SET_STK(-___BREAK_FRAME_NEXT,___CONTINUATION_FRAME_FIELD(cont)) \
   ___FORBID_STACK_OVERFLOW_UNDO(___fp) \
-  ___GC_WRITE_BARRIER_ALWAYS(___ps,cont,&___CONTINUATION_FRAME_FIELD(cont)); \
-  ___WORD_STORE_RELAXED(___CAST(___VOLATILE ___WORD*,&___CONTINUATION_FRAME_FIELD(cont)),___END_OF_CONT_MARKER); \
+  ___GC_STORE_SLOT_ALWAYS(___ps,cont,&___CONTINUATION_FRAME_FIELD(cont),___END_OF_CONT_MARKER); \
   ___INTERRUPT_MASK_SET(___DENV_INTERRUPT_MASK_FIELD(___THREAD_DENV_FIELD(thread))); \
-  ___GC_WRITE_BARRIER(___ps,thread,&___THREAD_LAST_PROCESSOR_FIELD(thread),___CURRENTPROCESSOR); \
-  ___WORD_STORE_RELAXED(___CAST(___VOLATILE ___WORD*,&___THREAD_LAST_PROCESSOR_FIELD(thread)),___CURRENTPROCESSOR); \
+  ___GC_STORE_SLOT(___ps,thread,&___THREAD_LAST_PROCESSOR_FIELD(thread),___CURRENTPROCESSOR); \
   ___CURRENTTHREADSET(thread) \
   ___SET_R0(___ps->handler_break) \
 }
@@ -653,15 +650,11 @@ ___SET_STK(-___BREAK_FRAME_NEXT,___CONTINUATION_FRAME_FIELD(cont)) \
 ___FORBID_STACK_OVERFLOW_UNDO(___fp) \
 temp = ___CONTINUATION_DENV_FIELD(cont); \
 thread = ___CURRENTTHREAD; \
-___GC_WRITE_BARRIER(___ps,thread,&___THREAD_DENV_FIELD(thread),temp); \
-___WORD_STORE_RELAXED(___CAST(___VOLATILE ___WORD*,&___THREAD_DENV_FIELD(thread)),temp); \
+___GC_STORE_SLOT(___ps,thread,&___THREAD_DENV_FIELD(thread),temp); \
 temp = ___ENV_PARAM_VAL_FIELD(___DENV_LOCAL_FIELD(temp)); \
-___GC_WRITE_BARRIER(___ps,thread,&___THREAD_DENV_CACHE1_FIELD(thread),temp); \
-___WORD_STORE_RELAXED(___CAST(___VOLATILE ___WORD*,&___THREAD_DENV_CACHE1_FIELD(thread)),temp); \
-___GC_WRITE_BARRIER(___ps,thread,&___THREAD_DENV_CACHE2_FIELD(thread),temp); \
-___WORD_STORE_RELAXED(___CAST(___VOLATILE ___WORD*,&___THREAD_DENV_CACHE2_FIELD(thread)),temp); \
-___GC_WRITE_BARRIER(___ps,thread,&___THREAD_DENV_CACHE3_FIELD(thread),temp); \
-___WORD_STORE_RELAXED(___CAST(___VOLATILE ___WORD*,&___THREAD_DENV_CACHE3_FIELD(thread)),temp); \
+___GC_STORE_SLOT(___ps,thread,&___THREAD_DENV_CACHE1_FIELD(thread),temp); \
+___GC_STORE_SLOT(___ps,thread,&___THREAD_DENV_CACHE2_FIELD(thread),temp); \
+___GC_STORE_SLOT(___ps,thread,&___THREAD_DENV_CACHE3_FIELD(thread),temp); \
 ___SET_R0(___ps->handler_break)
 
 #define ___JUMP_CONTINUATION_GRAFT_NO_WINDING2(jump) \
@@ -726,15 +719,11 @@ ___SET_R0(___ps->handler_break)
   ___FORBID_STACK_OVERFLOW_UNDO(___fp) \
   temp = ___CONTINUATION_DENV_FIELD(cont); \
   thread = ___CURRENTTHREAD; \
-  ___GC_WRITE_BARRIER(___ps,thread,&___THREAD_DENV_FIELD(thread),temp); \
-  ___WORD_STORE_RELAXED(___CAST(___VOLATILE ___WORD*,&___THREAD_DENV_FIELD(thread)),temp); \
+  ___GC_STORE_SLOT(___ps,thread,&___THREAD_DENV_FIELD(thread),temp); \
   temp = ___ENV_PARAM_VAL_FIELD(___DENV_LOCAL_FIELD(temp)); \
-  ___GC_WRITE_BARRIER(___ps,thread,&___THREAD_DENV_CACHE1_FIELD(thread),temp); \
-  ___WORD_STORE_RELAXED(___CAST(___VOLATILE ___WORD*,&___THREAD_DENV_CACHE1_FIELD(thread)),temp); \
-  ___GC_WRITE_BARRIER(___ps,thread,&___THREAD_DENV_CACHE2_FIELD(thread),temp); \
-  ___WORD_STORE_RELAXED(___CAST(___VOLATILE ___WORD*,&___THREAD_DENV_CACHE2_FIELD(thread)),temp); \
-  ___GC_WRITE_BARRIER(___ps,thread,&___THREAD_DENV_CACHE3_FIELD(thread),temp); \
-  ___WORD_STORE_RELAXED(___CAST(___VOLATILE ___WORD*,&___THREAD_DENV_CACHE3_FIELD(thread)),temp); \
+  ___GC_STORE_SLOT(___ps,thread,&___THREAD_DENV_CACHE1_FIELD(thread),temp); \
+  ___GC_STORE_SLOT(___ps,thread,&___THREAD_DENV_CACHE2_FIELD(thread),temp); \
+  ___GC_STORE_SLOT(___ps,thread,&___THREAD_DENV_CACHE3_FIELD(thread),temp); \
   ___JUMPPRM(___NOTHING,___ps->handler_break) \
 }
 

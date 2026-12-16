@@ -12,6 +12,14 @@ ___HIDDEN void major_sweep_nm
 ___msection *sec;)
 {
   ___SIZE_TS live_words = gc_immix_coalesce_and_find_hole (sec);
+  ___SIZE_TS sec_cap = gc_section_cap_words (sec);
+  ___SIZE_TS hole_words = 0;
+  unsigned char hi;
+
+  for (hi = 0; hi < sec->major_hole_count; hi++)
+    if (sec->major_hole_ends[hi] > sec->major_hole_starts[hi])
+      hole_words += (sec->major_hole_ends[hi] - sec->major_hole_starts[hi]);
+
   sec->major_snapshot_words = live_words;
 
   if (live_words == 0)
@@ -19,9 +27,10 @@ ___msection *sec;)
       sec->gc_role = 4; /* 100% dead: unlink in Phase D */
     }
   else if ((live_words * 4 < sec->mature_words) ||
-           (live_words * 2 < sec->mature_words && sec->major_hole_count == 0))
+           (live_words * 2 < sec->mature_words && sec->major_hole_count == 0) ||
+           (live_words * 3 < sec_cap && (live_words + hole_words) * 4 < sec_cap * 3))
     {
-      /* Fragmented mature section: mark for opportunistic STW evacuation. */
+      /* Fragmented or sparse mature section: mark for STW evacuation. */
       sec->gc_role = 2;
       sec->major_hole_count = 0;
       sec->major_hole_start = 0;
@@ -145,7 +154,7 @@ ___virtual_machine_state ___vms;)
 
 
 /*
- * Lock-free NO-STW concurrent sweep slice (VCGC ISMM '98 / OCaml 5 ICFP '20):
+ * Lock-free NO-STW concurrent sweep slice:
  * claims up to `max_sections` unswept mature sections via atomic cursor and
  * completes each 1 MiB section strictly outside safepoints before returning.
  */
@@ -473,6 +482,24 @@ ___PSDKR)
               if (___CAST(___SIZE_TS, ___WORD_LOAD_RELAXED(&___vms->mem.minor_young_words_since_major_))
                   >= pacing_thresh)
                 start_major = 1;
+            }
+          if (start_major && ___vms->mem.the_msections_ != 0)
+            {
+              /* Defer starting a new Major cycle while queued evacuations
+               * (gc_role == 2) remain so MINOR_EVAC can compact fragmented
+               * mature sections and shrink RSS before marking again. */
+              ___msection *es = ___vms->mem.the_msections_->head;
+              int erem = ___vms->mem.nb_msections_mature_;
+              while (erem > 0 && es != 0)
+                {
+                  if (es->gc_role == 2)
+                    {
+                      start_major = 0;
+                      break;
+                    }
+                  es = es->next;
+                  erem--;
+                }
             }
           if (start_major)
             major_initial_mark_begin (___vms);
