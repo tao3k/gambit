@@ -2144,20 +2144,28 @@ ___SCMOBJ symkey;)
           + 1;
 
   /*
-   * Add symbol/keyword to the appropriate list.
+   * Add symbol/keyword to the appropriate list using release publication so
+   * concurrent lock-free readers observe fully initialized symbol/keyword
+   * headers and next pointers on weak-memory architectures.
    */
 
-  ___SYMKEY_NEXT_FIELD(symkey) = ___VECTORELEM(tbl, i);
-  ___VECTORELEM(tbl, i) = symkey;
+  ___WORD_STORE_RELAXED(
+    ___CAST(___VOLATILE ___WORD*, &___SYMKEY_NEXT_FIELD(symkey)),
+    ___VECTORELEM(tbl, i));
+  ___WORD_STORE_RELEASE(
+    ___CAST(___VOLATILE ___WORD*, &___VECTORELEM(tbl, i)),
+    symkey);
 
-  ___VECTORELEM(tbl, 0) = ___FIXADD(___VECTORELEM(tbl, 0), ___FIX(1));
+  ___WORD_STORE_RELAXED(
+    ___CAST(___VOLATILE ___WORD*, &___VECTORELEM(tbl, 0)),
+    ___FIXADD(___VECTORELEM(tbl, 0), ___FIX(1)));
 
   /*
    * Grow and rehash the table when it is too loaded (above an average
    * list length of 4).
    */
 
-  if (___INT(___VECTORELEM(tbl, 0)) > ___INT(___VECTORLENGTH(tbl)) * 4)
+  if (___INT(___VECTORELEM(tbl, 0)) > ___CAST(___WORD, ___INT(___VECTORLENGTH(tbl)) * 4))
     {
       int new_len = (___INT(___VECTORLENGTH(tbl))-1) * 2;
       ___SCMOBJ newtbl = alloc_symkey_table_locked (subtype, new_len);
@@ -2174,12 +2182,18 @@ ___SCMOBJ symkey;)
                   int j = ___INT(___SYMKEY_HASH_FIELD(symkey))%new_len + 1;
 
                   probe = ___SYMKEY_NEXT_FIELD(symkey);
-                  ___SYMKEY_NEXT_FIELD(symkey) = ___VECTORELEM(newtbl, j);
-                  ___VECTORELEM(newtbl,j) = symkey;
+                  ___WORD_STORE_RELEASE(
+                    ___CAST(___VOLATILE ___WORD*, &___SYMKEY_NEXT_FIELD(symkey)),
+                    ___VECTORELEM(newtbl, j));
+                  ___WORD_STORE_RELEASE(
+                    ___CAST(___VOLATILE ___WORD*, &___VECTORELEM(newtbl, j)),
+                    symkey);
                 }
             }
 
-          ___VECTORELEM(newtbl, 0) = ___VECTORELEM(tbl, 0);
+          ___WORD_STORE_RELAXED(
+            ___CAST(___VOLATILE ___WORD*, &___VECTORELEM(newtbl, 0)),
+            ___VECTORELEM(tbl, 0));
 
           symkey_table_set (subtype, newtbl);
         }

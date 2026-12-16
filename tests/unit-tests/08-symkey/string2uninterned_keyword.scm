@@ -4,7 +4,7 @@
 (define int 11)
 (define key 'foo:)
 
-(set! ##keyword-counter (##greatest-fixnum))
+(vector-set! ##keyword-counter 0 (##greatest-fixnum))
 ;; to cause hash code wrap around
 
 (test-assert (eq? #t (keyword? (string->uninterned-keyword str))))

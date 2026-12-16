@@ -559,6 +559,7 @@ typedef struct ___select_reactor_struct
     int *dirty_fds;
     int dirty_count;
     int dirty_cap;
+    ___BOOL dirty_overflow;
     ___fdbits *read_bits;
     ___fdbits *write_bits;
     int bits_cap; /* in FD bits, multiple of ___FDBITS */
@@ -769,6 +770,8 @@ int wr;)
     {
       if (reactor_ensure_int_vec (&r->dirty_fds, &r->dirty_cap, r->dirty_count + 1))
         r->dirty_fds[r->dirty_count++] = fd;
+      else
+        r->dirty_overflow = 1;
     }
   if (rd)
     ___FD_SET (fd, r->read_bits);
@@ -782,6 +785,17 @@ ___HIDDEN void reactor_clear_dirty
 ___select_reactor *r;)
 {
   int k;
+  if (r->dirty_overflow)
+    {
+      if (r->bits_cap > 0)
+        {
+          ___FD_ZERO (r->read_bits, r->bits_cap);
+          ___FD_ZERO (r->write_bits, r->bits_cap);
+        }
+      r->dirty_overflow = 0;
+      r->dirty_count = 0;
+      return;
+    }
   for (k = 0; k < r->dirty_count; k++)
     {
       int fd = r->dirty_fds[k];
@@ -1808,7 +1822,10 @@ int for_op;)
             }
         }
       if (state->pollfd_count >= state->pollfd_cap)
-        return;
+        {
+          state->add_fd_err = ___FIX(___HEAP_OVERFLOW_ERR);
+          return;
+        }
     }
 
   state->pollfds[state->pollfd_count].fd = fd;
@@ -1844,7 +1861,10 @@ int for_op;)
     return;
 
   if (!reactor_ensure_fd (r, fd))
-    return;
+    {
+      state->add_fd_err = ___FIX(___HEAP_OVERFLOW_ERR);
+      return;
+    }
 
   state->readfds = r->read_bits;
   state->writefds = r->write_bits;
@@ -1854,8 +1874,15 @@ int for_op;)
   bit = (for_op == FOR_READING) ? 1 : 2;
   if (slot->want_mask == 0)
     {
-      if (!reactor_ensure_int_vec (&r->want_fds, &r->want_cap, r->want_count + 1))
-        return;
+      /* Reserve both want_fds and dirty_fds capacity up front so allocation
+       * failure propagates cleanly before entering the kernel wait and every
+       * readiness bit set during this round can be cleared in O(ready). */
+      if (!reactor_ensure_int_vec (&r->want_fds, &r->want_cap, r->want_count + 1) ||
+          !reactor_ensure_int_vec (&r->dirty_fds, &r->dirty_cap, r->want_count + 1))
+        {
+          state->add_fd_err = ___FIX(___HEAP_OVERFLOW_ERR);
+          return;
+        }
       r->want_fds[r->want_count++] = fd;
       slot->want_gen = state->current_dev_gen;
       slot->want_dev = state->current_dev;
@@ -1961,6 +1988,8 @@ ___time timeout;)
     }
 
 #ifdef USE_select_or_poll
+
+  state.add_fd_err = ___FIX(___NO_ERR);
 
 #ifdef USE_select
   {
@@ -2154,6 +2183,14 @@ ___time timeout;)
 
       pass++;
     }
+
+#ifdef USE_select_or_poll
+  if (state.add_fd_err != ___FIX(___NO_ERR))
+    {
+      e = state.add_fd_err;
+      goto select_free_scratch;
+    }
+#endif
 
   ___absolute_time_to_relative_time (state.timeout, &delta);
 
@@ -11956,7 +11993,7 @@ ___SCMOBJ whence;)
     ___CAST(___device_stream*, device_borrow_from_foreign (dev));
   ___SSIZE_T p;
   ___SCMOBJ e;
-  ___SCMOBJ result;
+  ___SCMOBJ result = ___FAL;
 
   if (d == NULL)
     return ___FIX(___CLOSED_DEVICE_ERR);
@@ -12719,7 +12756,7 @@ ___SCMOBJ mode;)
 #else
 
   ___SCMOBJ e;
-  ___SCMOBJ result;
+  ___SCMOBJ result = ___FAL;
   ___device_stream *dev;
   void *cpath;
 
@@ -13656,7 +13693,7 @@ ___SCMOBJ ignore_hidden;)
 #else
 
   ___SCMOBJ e;
-  ___SCMOBJ result;
+  ___SCMOBJ result = ___FAL;
   ___device_directory *dev;
   void *cpath;
 
@@ -13761,7 +13798,7 @@ ___SCMOBJ ___os_device_event_queue_open
 ___SCMOBJ selector;)
 {
   ___SCMOBJ e;
-  ___SCMOBJ result;
+  ___SCMOBJ result = ___FAL;
   ___device_event_queue *dev;
 
   if ((e = ___device_event_queue_setup
@@ -13799,7 +13836,7 @@ ___SCMOBJ dev_condvar;)
   ___device_event_queue *d =
     ___CAST(___device_event_queue*, device_borrow_from_foreign (dev));
   ___SCMOBJ e;
-  ___SCMOBJ result;
+  ___SCMOBJ result = ___FAL;
 
   if (d == NULL)
     return ___FIX(___CLOSED_DEVICE_ERR);

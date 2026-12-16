@@ -736,11 +736,7 @@ int code;)
     {
       ___SIGNAL_SAFE_STACK_TRIP_ON();
       ___SIGNAL_SAFE_MEMORY_BARRIER(); /* make sure write happens promptly */
-#ifndef ___SINGLE_THREADED_VMS
-      if (___ps->vmstate != NULL)
-        ___vm_work_notify_all (___ps->vmstate);
-#endif
-      ___device_select_abort (___ps); /* abort ___device_select if waiting */
+      ___device_select_abort (___ps); /* abort select and notify idle parker */
     }
 }
 
@@ -765,10 +761,6 @@ int code;)
     {
       ___SIGNAL_SAFE_STACK_TRIP_ON();
       ___SIGNAL_SAFE_MEMORY_BARRIER();
-#ifndef ___SINGLE_THREADED_VMS
-      if (___ps->vmstate != NULL)
-        ___vm_work_notify_all (___ps->vmstate);
-#endif
       ___device_select_abort (___ps);
     }
 }
@@ -794,7 +786,10 @@ ___virtual_machine_state ___vms;)
                  ___CONC_U32_LOAD_ACQUIRE (
                    ___CAST(___CONC_VOLATILE uint32_t*, ___AU32_PTR (&___vms->work_parker_word_))) >> 16);
 #else
-  return ___AW_LOAD_ACQUIRE (&___vms->work_parker_fallback_epoch_) & ___CAST(___WORD, 0xffff);
+  /* Native futex parker is inactive (___vm_work_park_wait_if_unchanged returns -1);
+   * stay strictly lock-free and async-signal-safe without touching emulated CAS. */
+  (void)___vms;
+  return 0;
 #endif
 }
 
@@ -815,14 +810,8 @@ ___virtual_machine_state ___vms;)
   errno = saved_errno;
 #endif
 #else
-  ___WORD old = ___AW_LOAD_ACQUIRE (&___vms->work_parker_fallback_epoch_);
-  for (;;)
-    {
-      ___WORD found = ___AW_CAS (&___vms->work_parker_fallback_epoch_, old, old + 1);
-      if (found == old)
-        break;
-      old = found;
-    }
+  /* Native futex parker is inactive; never invoke emulated mutex CAS from signal path. */
+  (void)___vms;
 #endif
 }
 
@@ -843,14 +832,8 @@ ___virtual_machine_state ___vms;)
   errno = saved_errno;
 #endif
 #else
-  ___WORD old = ___AW_LOAD_ACQUIRE (&___vms->work_parker_fallback_epoch_);
-  for (;;)
-    {
-      ___WORD found = ___AW_CAS (&___vms->work_parker_fallback_epoch_, old, old + 1);
-      if (found == old)
-        break;
-      old = found;
-    }
+  /* Native futex parker is inactive; never invoke emulated mutex CAS from signal path. */
+  (void)___vms;
 #endif
 }
 

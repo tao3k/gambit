@@ -56,14 +56,24 @@
      __atomic_store_n((p), (v), __ATOMIC_RELEASE)
 #  define ___CONC_U32_XCHG_RELEASE(p, v) \
      __atomic_exchange_n((p), (v), __ATOMIC_RELEASE)
+#  define ___CONC_U32_XCHG_ACQ_REL(p, v) \
+     __atomic_exchange_n((p), (v), __ATOMIC_ACQ_REL)
 #  define ___CONC_U32_CAS_ACQ(p, exp_p, des) \
      __atomic_compare_exchange_n((p), (exp_p), (des), 0, __ATOMIC_ACQUIRE, __ATOMIC_RELAXED)
+#  define ___CONC_U32_CAS_ACQ_REL(p, exp_p, des) \
+     __atomic_compare_exchange_n((p), (exp_p), (des), 0, __ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE)
 #  define ___CONC_U32_CAS_RELAXED(p, exp_p, des) \
      __atomic_compare_exchange_n((p), (exp_p), (des), 0, __ATOMIC_RELAXED, __ATOMIC_RELAXED)
 #  define ___CONC_U32_FETCH_ADD_SEQ_CST(p, v) \
      __atomic_fetch_add((p), (v), __ATOMIC_SEQ_CST)
 #  define ___CONC_U32_FETCH_SUB_SEQ_CST(p, v) \
      __atomic_fetch_sub((p), (v), __ATOMIC_SEQ_CST)
+#  define ___CONC_U32_FETCH_SUB_RELEASE(p, v) \
+     __atomic_fetch_sub((p), (v), __ATOMIC_RELEASE)
+#  define ___CONC_U32_FETCH_OR_ACQ_REL(p, v) \
+     __atomic_fetch_or((p), (v), __ATOMIC_ACQ_REL)
+#  define ___CONC_U32_FETCH_AND_RELEASE(p, v) \
+     __atomic_fetch_and((p), (v), __ATOMIC_RELEASE)
 
 #elif defined(_WIN32)
 
@@ -99,12 +109,21 @@ static inline int ___conc_win32_u32_cas(
 #  define ___CONC_U32_STORE_RELEASE(p, v) ___conc_win32_u32_store_rel((p), (v))
 #  define ___CONC_U32_XCHG_RELEASE(p, v) \
      ((uint32_t)InterlockedExchange((volatile LONG *)(p), (LONG)(v)))
+#  define ___CONC_U32_XCHG_ACQ_REL(p, v) \
+     ((uint32_t)InterlockedExchange((volatile LONG *)(p), (LONG)(v)))
 #  define ___CONC_U32_CAS_ACQ(p, exp_p, des) ___conc_win32_u32_cas((p), (exp_p), (des))
+#  define ___CONC_U32_CAS_ACQ_REL(p, exp_p, des) ___conc_win32_u32_cas((p), (exp_p), (des))
 #  define ___CONC_U32_CAS_RELAXED(p, exp_p, des) ___conc_win32_u32_cas((p), (exp_p), (des))
 #  define ___CONC_U32_FETCH_ADD_SEQ_CST(p, v) \
      ((uint32_t)InterlockedExchangeAdd((volatile LONG *)(p), (LONG)(v)))
 #  define ___CONC_U32_FETCH_SUB_SEQ_CST(p, v) \
      ((uint32_t)InterlockedExchangeAdd((volatile LONG *)(p), -(LONG)(v)))
+#  define ___CONC_U32_FETCH_SUB_RELEASE(p, v) \
+     ((uint32_t)InterlockedExchangeAdd((volatile LONG *)(p), -(LONG)(v)))
+#  define ___CONC_U32_FETCH_OR_ACQ_REL(p, v) \
+     ((uint32_t)InterlockedOr((volatile LONG *)(p), (LONG)(v)))
+#  define ___CONC_U32_FETCH_AND_RELEASE(p, v) \
+     ((uint32_t)InterlockedAnd((volatile LONG *)(p), (LONG)(v)))
 
 #endif
 
@@ -122,12 +141,26 @@ static inline int ___conc_win32_u32_cas(
  * internal lock-free runtime structures.
  */
 
+#if (defined(__LP64__) || defined(_LP64) || defined(__x86_64__) || defined(__aarch64__))
+#  if defined(__GCC_HAVE_SYNC_COMPARE_AND_SWAP_8)
+#    define ___CONC_HAVE_SYNC_INTPTR 1
+#  endif
+#else
+#  if defined(__GCC_HAVE_SYNC_COMPARE_AND_SWAP_4)
+#    define ___CONC_HAVE_SYNC_INTPTR 1
+#  endif
+#endif
+
 static inline void ___conc_full_fence(void)
 {
 #if defined(__ATOMIC_SEQ_CST)
   __atomic_thread_fence(__ATOMIC_SEQ_CST);
 #elif defined(_WIN32)
   MemoryBarrier();
+#elif defined(___CONC_HAVE_SYNC_INTPTR) || defined(__GCC_HAVE_SYNC_COMPARE_AND_SWAP_4)
+  __sync_synchronize();
+#elif !defined(___SINGLE_THREADED_VMS) || defined(___MULTIPLE_VMS)
+#  error "Lock-free memory fence is required for multiple-VM or multithreaded-VM builds"
 #endif
 }
 
@@ -141,6 +174,10 @@ static inline intptr_t ___conc_intptr_load_acq(___CONC_VOLATILE intptr_t *p)
 #  else
   return (intptr_t)InterlockedCompareExchange((volatile LONG *)p, 0, 0);
 #  endif
+#elif defined(___CONC_HAVE_SYNC_INTPTR)
+  return __sync_val_compare_and_swap(p, (intptr_t)0, (intptr_t)0);
+#elif !defined(___SINGLE_THREADED_VMS) || defined(___MULTIPLE_VMS)
+#  error "Lock-free intptr acquire load is required for multiple-VM or multithreaded-VM builds"
 #else
   return *p;
 #endif
@@ -156,6 +193,17 @@ static inline void ___conc_intptr_store_rel(___CONC_VOLATILE intptr_t *p, intptr
 #  else
   (void)InterlockedExchange((volatile LONG *)p, (LONG)v);
 #  endif
+#elif defined(___CONC_HAVE_SYNC_INTPTR)
+  intptr_t cur = __sync_val_compare_and_swap(p, (intptr_t)0, (intptr_t)0);
+  for (;;)
+    {
+      intptr_t found = __sync_val_compare_and_swap(p, cur, v);
+      if (found == cur)
+        break;
+      cur = found;
+    }
+#elif !defined(___SINGLE_THREADED_VMS) || defined(___MULTIPLE_VMS)
+#  error "Lock-free intptr release store is required for multiple-VM or multithreaded-VM builds"
 #else
   *p = v;
 #endif
@@ -178,6 +226,10 @@ static inline intptr_t ___conc_intptr_cas_acq_rel(
   return (intptr_t)InterlockedCompareExchange(
       (volatile LONG *)p, (LONG)desired, (LONG)expected);
 #  endif
+#elif defined(___CONC_HAVE_SYNC_INTPTR)
+  return __sync_val_compare_and_swap(p, expected, desired);
+#elif !defined(___SINGLE_THREADED_VMS) || defined(___MULTIPLE_VMS)
+#  error "Lock-free intptr CAS is required for multiple-VM or multithreaded-VM builds"
 #else
   intptr_t cur = *p;
   if (cur == expected)
@@ -192,6 +244,10 @@ static inline int ___conc_int_load_acq(___CONC_VOLATILE int *p)
   return __atomic_load_n(p, __ATOMIC_ACQUIRE);
 #elif defined(_WIN32)
   return (int)InterlockedCompareExchange((volatile LONG *)p, 0, 0);
+#elif defined(__GCC_HAVE_SYNC_COMPARE_AND_SWAP_4)
+  return __sync_val_compare_and_swap(p, 0, 0);
+#elif !defined(___SINGLE_THREADED_VMS) || defined(___MULTIPLE_VMS)
+#  error "Lock-free int acquire load is required for multiple-VM or multithreaded-VM builds"
 #else
   return *p;
 #endif
@@ -203,6 +259,17 @@ static inline void ___conc_int_store_rel(___CONC_VOLATILE int *p, int v)
   __atomic_store_n(p, v, __ATOMIC_RELEASE);
 #elif defined(_WIN32)
   (void)InterlockedExchange((volatile LONG *)p, (LONG)v);
+#elif defined(__GCC_HAVE_SYNC_COMPARE_AND_SWAP_4)
+  int cur = __sync_val_compare_and_swap(p, 0, 0);
+  for (;;)
+    {
+      int found = __sync_val_compare_and_swap(p, cur, v);
+      if (found == cur)
+        break;
+      cur = found;
+    }
+#elif !defined(___SINGLE_THREADED_VMS) || defined(___MULTIPLE_VMS)
+#  error "Lock-free int release store is required for multiple-VM or multithreaded-VM builds"
 #else
   *p = v;
 #endif
@@ -264,6 +331,47 @@ static inline unsigned int ___conc_clz_u64(uint64_t bits)
   if ((bits & UINT64_C(0x8000000000000000)) == 0u) { n += 1u; }
   return n;
 #endif
+}
+
+/*
+ * Single-source address-only 4096-bit (64 x 64-bit word) blocked Bloom filter
+ * helpers for STW-frozen mature-block and mature-still snapshots.
+ * Rejects young nursery, post-snapshot, and permanent addresses in one read-only
+ * L1 load with zero header dereferences and zero false negatives.
+ */
+#define ___CONC_BLOOM_WORDS        64u
+#define ___CONC_MATURE_BLOOM_SHIFT 18u
+
+___CONC_ALWAYS_INLINE uint64_t ___conc_still_bloom_hash(uint64_t addr)
+{
+  return (addr >> 3) * UINT64_C(0x9E3779B97F4A7C15);
+}
+
+___CONC_ALWAYS_INLINE uint64_t ___conc_mature_bloom_block(uint64_t addr)
+{
+  return addr >> ___CONC_MATURE_BLOOM_SHIFT;
+}
+
+___CONC_ALWAYS_INLINE uint64_t ___conc_mature_bloom_hash(uint64_t block)
+{
+  return block * UINT64_C(0x9E3779B97F4A7C15);
+}
+
+___CONC_ALWAYS_INLINE unsigned int ___conc_bloom_word_idx(uint64_t h)
+{
+  return (unsigned int)((h >> 58) & UINT64_C(63));
+}
+
+___CONC_ALWAYS_INLINE uint64_t ___conc_bloom_mask(uint64_t h)
+{
+  unsigned int b1 = (unsigned int)((h >> 52) & UINT64_C(63));
+  unsigned int b2 = (unsigned int)((h >> 46) & UINT64_C(63));
+  return (UINT64_C(1) << b1) | (UINT64_C(1) << b2);
+}
+
+___CONC_ALWAYS_INLINE int ___conc_bloom_may_contain(uint64_t word, uint64_t mask)
+{
+  return ((word & mask) == mask) ? 1 : 0;
 }
 
 #endif /* ___CONC_PROLOGUE_H */

@@ -5382,8 +5382,8 @@ ___END_ALLOC_PAIR();}
 #define ___CONS(x,y)(___ALLOC_PAIR_EXPR(x,y),___GET_PAIR())
 #define ___XCONS(x,y)(___ALLOC_PAIR_EXPR(y,x),___GET_PAIR())
 
-#define ___SETCAR(obj,car)___CAR_FIELD(obj)=car;
-#define ___SETCDR(obj,cdr)___CDR_FIELD(obj)=cdr;
+#define ___SETCAR(obj,car) ___SMP_STORE_SLOT(&___CAR_FIELD((obj)),(car));
+#define ___SETCDR(obj,cdr) ___SMP_STORE_SLOT(&___CDR_FIELD((obj)),(cdr));
 #define ___CAR(obj)___CAR_FIELD(obj)
 #define ___CDR(obj)___CDR_FIELD(obj)
 #define ___CAAR(obj)___CAR(___CAR(obj))
@@ -5506,12 +5506,12 @@ ___ADD_SUBTYPED_ELEM(0,val), \
 ___END_ALLOC_SUBTYPED(___BOX_SIZE), \
 ___GET_SUBTYPED(___BOX_SIZE))
 #define ___UNBOX(b)___BODY_AS(b,___tBOXVALUES)[0]
-#define ___SETBOX(b,val)___BODY_AS(b,___tBOXVALUES)[0]=val;
+#define ___SETBOX(b,val) ___SMP_STORE_SLOT(&___BODY_AS((b),___tBOXVALUES)[0],(val));
 
 #define ___VALUESSIZE(v)___HD_FIELDS(___SUBTYPED_HEADER(v))
 #define ___VALUESLENGTH(v)___HD_FIELDS_FIX(___SUBTYPED_HEADER(v))
 #define ___VALUESREF(v,i)___FETCH_WORD_FX(___BODY_AS(v,___tBOXVALUES),i)
-#define ___VALUESSET(v,i,val)___STORE_WORD_FX(___BODY_AS(v,___tBOXVALUES),i,val);
+#define ___VALUESSET(v,i,val) ___SMP_STORE_SLOT(___FXINDX_WORD(___BODY_AS((v),___tBOXVALUES),(i)),(val));
 
 #define ___MAKEVALUESSMALL1(size)___MAKEVALUESSMALL2(size,___FIX(0))
 #define ___MAKEVALUESSMALL2(size,fill) \
@@ -5536,7 +5536,7 @@ ___VECTUPDATESMALL(___BODY_AS(v,___tBOXVALUES),___INT(i),val,___VALUESSIZE(v),__
 #define ___VECTORSIZE(v)___HD_FIELDS(___VECTOR_HEADER(v))
 #define ___VECTORLENGTH(v)___HD_FIELDS_FIX(___VECTOR_HEADER(v))
 #define ___VECTORREF(v,i)___FETCH_WORD_FX(___BODY_AS(v,___tVECTOR),i)
-#define ___VECTORSET(v,i,val)___STORE_WORD_FX(___BODY_AS(v,___tVECTOR),i,val);
+#define ___VECTORSET(v,i,val) ___SMP_STORE_SLOT(___FXINDX_WORD(___BODY_AS((v),___tVECTOR),(i)),(val));
 #define ___VECTORSHRINK(v,i)___temp=(v);___VECTOR_HEADER_SET(___temp,(___VECTOR_HEADER(___temp)&~___LMASK)+((i)<<(___LF-___TB_FIXNUM+___LWS)));
 #define ___VECTORCAS(v,i,val,oldval)___COMPARE_AND_SWAP_WORD(___FXINDX_WORD(___BODY_AS(v,___tVECTOR),i),oldval,val)
 #define ___VECTORINC(v,i,val)___FETCH_AND_ADD_WORD(___FXINDX_WORD(___BODY_AS(v,___tVECTOR),i),val)
@@ -5889,10 +5889,10 @@ ___FIELD(STRUCTURE,obj,___STRUCTURE_TYPE)
 
 #define ___STRUCTURELENGTH(obj)___FIX(___HD_FIELDS(___SUBTYPED_HEADER(obj)))
 #define ___STRUCTURETYPE(obj)___STRUCTURE_TYPE_FIELD(obj)
-#define ___STRUCTURETYPESET(obj,descr)___STRUCTURE_TYPE_FIELD(obj) = descr;
+#define ___STRUCTURETYPESET(obj,descr) ___SMP_STORE_SLOT(&___STRUCTURE_TYPE_FIELD((obj)),(descr));
 #define ___STRUCTUREDIOP(x,typeid)___IS_NOT_DOUBLE_AND(x,___IS_ND_STRUCTURE(x)&&___TYPEID(___STRUCTURETYPE(___temp))==(typeid))
 #define ___UNCHECKEDSTRUCTUREREF(x,i,type,proc)___FETCH_WORD_FX(___BODY_AS(x,___tSTRUCTURE),i)
-#define ___UNCHECKEDSTRUCTURESET(x,val,i,type,proc)___STORE_WORD_FX(___BODY_AS(x,___tSTRUCTURE),i,val);
+#define ___UNCHECKEDSTRUCTURESET(x,val,i,type,proc) ___SMP_STORE_SLOT(___FXINDX_WORD(___BODY_AS((x),___tSTRUCTURE),(i)),(val));
 #define ___UNCHECKEDSTRUCTURECAS(x,val,oldval,i,type,proc)___COMPARE_AND_SWAP_WORD(___FXINDX_WORD(___BODY_AS(x,___tSTRUCTURE),i),oldval,val)
 
 
@@ -5990,7 +5990,7 @@ ___GET_SUBTYPED(___CONTINUATION_SIZE))
 #define ___CONTINUATIONFRAMESET(cont,val)___CONTINUATION_FRAME_FIELD(cont) = val;
 
 #define ___CONTINUATIONDENV(cont)___CONTINUATION_DENV_FIELD(cont)
-#define ___CONTINUATIONDENVSET(cont,val)___CONTINUATION_DENV_FIELD(cont) = val;
+#define ___CONTINUATIONDENVSET(cont,val) ___SMP_STORE_SLOT(&___CONTINUATION_DENV_FIELD((cont)),(val));
 
 #define ___END_OF_CONT_MARKER ___VOID
 
@@ -6096,10 +6096,10 @@ ___END_ALLOC_SUBTYPED(___WILL_SIZE), \
 ___GET_SUBTYPED(___WILL_SIZE))
 
 #define ___WILLTESTATOR(will)___WILL_TESTATOR_FIELD(will)
-#define ___WILLTESTATORSET(will,val)___WILL_TESTATOR_FIELD(will) = val;
+#define ___WILLTESTATORSET(will,val) ___SMP_STORE_SLOT(&___WILL_TESTATOR_FIELD((will)),(val));
 
 #define ___WILLACTION(will)___WILL_ACTION_FIELD(will)
-#define ___WILLACTIONSET(will,val)___WILL_ACTION_FIELD(will) = val;
+#define ___WILLACTIONSET(will,val) ___SMP_STORE_SLOT(&___WILL_ACTION_FIELD((will)),(val));
 
 
 #define ___FOREIGN_SIZE       3
@@ -6162,7 +6162,7 @@ ___FIELD(WEAK,gcht,___GCHASHTABLE_FREE)
 
 #define ___GCHASHTABLELENGTH(gcht)___HD_FIELDS_FIX(___SUBTYPED_TO_BODY(gcht)[-1])
 #define ___GCHASHTABLEFIELDREF(gcht,i)*___CAST(___WORD*,___CAST(___WORD,___BODY_AS(gcht,___tWEAK))+((i)<<(___LWS-___TB_FIXNUM)))
-#define ___GCHASHTABLEFIELDSET(gcht,i,val)*___CAST(___WORD*,___CAST(___WORD,___BODY_AS(gcht,___tWEAK))+((i)<<(___LWS-___TB_FIXNUM)))=val;
+#define ___GCHASHTABLEFIELDSET(gcht,i,val) ___SMP_STORE_SLOT(___CAST(___WORD*,___CAST(___WORD,___BODY_AS((gcht),___tWEAK))+((i)<<(___LWS-___TB_FIXNUM))),(val));
 
 #if ___WS == 4
 
@@ -8416,7 +8416,7 @@ ___CLO_LOWLEVEL_TRAMPOLINE_SETUP(___ptr,___LBL(lbl));
 #define ___ADD_CLO_ELEM(i,val)___ptr[i+___CLO_FREEVARS]=(val);
 #define ___END_SETUP_CLO(n) }
 #define ___CLO(x,y)___BODY_AS(x,___tSUBTYPED)[y+(___CLO_FREEVARS-1)]
-#define ___SET_CLO(x,y,z)___BODY_AS(x,___tSUBTYPED)[y+(___CLO_FREEVARS-1)]=z;
+#define ___SET_CLO(x,y,z) ___SMP_STORE_SLOT(&___BODY_AS((x),___tSUBTYPED)[(y)+(___CLO_FREEVARS-1)],(z));
 
 #define ___CLOSURESIZE(x)___HD_FIELDS(___SUBTYPED_HEADER(x))-___CLO_LOWLEVEL_TRAMPOLINE_SIZE
 #define ___CLOSURELENGTH(x)___FIX(___CLOSURESIZE(x))
@@ -11283,7 +11283,14 @@ ___CAST(___WORD, InterlockedExchange64(___CAST(volatile LONGLONG*, (p)), ___CAST
 #define ___WORD_XCHG_RELEASE(p,v) \
 (___ps->temp1 = *(p), *(p) = (v), ___ps->temp1)
 #else
-static ___INLINE ___WORD ___word_xchg_release_fallback
+#ifdef ___USE_emulated_sync
+___IMP_FUNC(___WORD,___emulated_compare_and_swap_word)
+   ___P((___VOLATILE ___WORD *ptr,
+         ___WORD oldval,
+         ___WORD newval),
+        ());
+#endif
+static inline ___WORD ___word_xchg_release_fallback
    ___P((___VOLATILE ___WORD *p, ___WORD v), (p, v) ___VOLATILE ___WORD *p; ___WORD v;)
 {
   ___WORD oldval = *p;
@@ -11325,7 +11332,7 @@ ___CAST(___WORD, InterlockedAnd64(___CAST(volatile LONGLONG*, (p)), ___CAST(LONG
 #define ___WORD_FETCH_AND_RELEASE(p,val) \
 (___ps->temp1 = *(p), *(p) = ___CAST(___WORD, ___CAST(___UWORD, ___ps->temp1) & ___CAST(___UWORD, (val))), ___ps->temp1)
 #else
-static ___INLINE ___WORD ___word_fetch_or_release_fallback
+static inline ___WORD ___word_fetch_or_release_fallback
    ___P((___VOLATILE ___WORD *p, ___WORD v), (p, v) ___VOLATILE ___WORD *p; ___WORD v;)
 {
   ___WORD oldval = *p;
@@ -11338,7 +11345,7 @@ static ___INLINE ___WORD ___word_fetch_or_release_fallback
       oldval = prev;
     }
 }
-static ___INLINE ___WORD ___word_fetch_and_release_fallback
+static inline ___WORD ___word_fetch_and_release_fallback
    ___P((___VOLATILE ___WORD *p, ___WORD v), (p, v) ___VOLATILE ___WORD *p; ___WORD v;)
 {
   ___WORD oldval = *p;
@@ -11355,6 +11362,30 @@ static ___INLINE ___WORD ___word_fetch_and_release_fallback
 #define ___WORD_FETCH_AND_RELEASE(p,val) ___word_fetch_and_release_fallback((p), (val))
 #endif
 
+#endif
+
+/*
+ * Safe heap-slot publication store: on SMP/weak-memory CPUs (ARM64),
+ * publishing a heap-allocated pointer uses release ordering (stlr) so another
+ * core reading the slot via address dependency can never observe a partially
+ * constructed object header or uninitialized payload. Immediate stores stay
+ * relaxed (zero overhead for fixnum/boolean/char mutations).
+ */
+#ifdef ___SINGLE_THREADED_VMS
+#define ___SMP_STORE_SLOT(slot_ptr, val) \
+  do { \
+    *(slot_ptr) = (val); \
+  } while (0)
+#else
+#define ___SMP_STORE_SLOT(slot_ptr, val) \
+  do { \
+    ___SCMOBJ ___sss_v = (val); \
+    ___WORD *___sss_s = (slot_ptr); \
+    if (___MEM_ALLOCATED(___sss_v)) \
+      ___WORD_STORE_RELEASE(___CAST(___VOLATILE ___WORD*, ___sss_s), ___sss_v); \
+    else \
+      ___WORD_STORE_RELAXED(___CAST(___VOLATILE ___WORD*, ___sss_s), ___sss_v); \
+  } while (0)
 #endif
 
 

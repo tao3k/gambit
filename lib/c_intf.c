@@ -6575,13 +6575,16 @@ ___SCMOBJ proc_or_false;)
   if (___FIXNUMP(stack_marker))
     return ___FIX(___SFUN_HEAP_OVERFLOW_ERR);
 
-  if (proc_or_false == ___FAL)
-    ___VECTORELEM(stack_marker, 0) = ___data_rc (___c_closure_self ());
-  else
-    ___VECTORELEM(stack_marker, 0) = proc_or_false;
+  {
+    ___SCMOBJ ___sm_val =
+      (proc_or_false == ___FAL) ? ___data_rc (___c_closure_self ()) : proc_or_false;
+    ___SMP_STORE_SLOT(&___VECTORELEM(stack_marker, 0), ___sm_val);
+  }
 
 #ifndef ___SINGLE_THREADED_VMS
-  ___VECTORELEM(stack_marker, 1) = ___FIX(___PROCESSOR_ID(___ps,___VMSTATE_FROM_PSTATE(___ps)));
+  ___WORD_STORE_RELAXED(
+    ___CAST(___VOLATILE ___WORD*, &___VECTORELEM(stack_marker, 1)),
+    ___FIX(___PROCESSOR_ID(___ps,___VMSTATE_FROM_PSTATE(___ps))));
 #endif
 
   *marker = stack_marker;
@@ -6600,7 +6603,7 @@ ___EXP_FUNC(void,___kill_sfun_stack_marker)
         (marker)
 ___SCMOBJ marker;)
 {
-  ___VECTORELEM(marker, 0) = ___FAL; /* invalidate the C stack frame */
+  ___SMP_STORE_SLOT(&___VECTORELEM(marker, 0), ___FAL); /* invalidate the C stack frame */
   ___still_obj_refcount_dec (marker); /* allow GC of stack marker */
 }
 

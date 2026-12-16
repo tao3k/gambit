@@ -4111,11 +4111,11 @@ end-of-code
 
 (define-prim (##symbol-table)
   (##declare (not interrupts-enabled))
-  (##c-code "___RESULT = ___GSTATE->symbol_table;"))
+  (##c-code "___RESULT = ___WORD_LOAD_ACQUIRE(___CAST(___VOLATILE ___WORD*, &___GSTATE->symbol_table));"))
 
 (define-prim (##keyword-table)
   (##declare (not interrupts-enabled))
-  (##c-code "___RESULT = ___GSTATE->keyword_table;"))
+  (##c-code "___RESULT = ___WORD_LOAD_ACQUIRE(___CAST(___VOLATILE ___WORD*, &___GSTATE->keyword_table));"))
 
 (define-prim (##make-interned-symbol name)
   (##make-interned-symkey name #t))
@@ -4927,12 +4927,25 @@ end-of-code
   (##declare (not interrupts-enabled))
   (##c-code #<<end-of-code
 
+   ___SCMOBJ devs_arg = ___ARG1;
+   ___SCMOBJ to_arg = ___ARG2;
    ___SCMOBJ result;
+   int ___ri;
 
    ___FRAME_STORE_RA(___R0)
    ___W_ALL
+   /* Scrub dead caller-clobbered GVM registers and (when idle with no running
+    * thread) detach stale ___THREAD_SAVE continuation links from stack_break
+    * so an I/O-parked processor never pins migrated/exited thread frames. */
+   for (___ri = 1; ___ri < ___NB_GVM_REGS; ___ri++)
+     ___ps->r[___ri] = ___FAL;
+   if (___CURRENTTHREAD == ___FAL && ___ps->stack_break != 0)
+     {
+       ___WORD *___sb = ___ps->stack_break;
+       ___FP_SET_STK(___sb, -___BREAK_FRAME_NEXT, ___END_OF_CONT_MARKER)
+     }
 
-   result = ___os_condvar_select (___ARG1, ___ARG2);
+   result = ___os_condvar_select (devs_arg, to_arg);
 
    ___R_ALL
    ___SET_R0(___FRAME_FETCH_RA)
@@ -4962,8 +4975,33 @@ end-of-code
 
 (define-prim (##vm-work-park-wait-if-unchanged! expected-epoch)
   (##declare (not interrupts-enabled))
-  (##c-code
-   "___RESULT = ___FIX(___vm_work_park_wait_if_unchanged (___ps, ___INT(___ARG1)));"
+  (##c-code #<<end-of-code
+
+   ___WORD epoch = ___INT(___ARG1);
+   int res;
+   int ___ri;
+
+   ___FRAME_STORE_RA(___R0)
+   ___W_ALL
+   /* Scrub dead GVM registers and detach stale ___THREAD_SAVE continuation links
+    * from stack_break when idle so GC never pins migrated/exited thread stacks. */
+   for (___ri = 1; ___ri < ___NB_GVM_REGS; ___ri++)
+     ___ps->r[___ri] = ___FAL;
+   if (___CURRENTTHREAD == ___FAL && ___ps->stack_break != 0)
+     {
+       ___WORD *___sb = ___ps->stack_break;
+       ___FP_SET_STK(___sb, -___BREAK_FRAME_NEXT, ___END_OF_CONT_MARKER)
+     }
+
+   res = ___vm_work_park_wait_if_unchanged (___ps, epoch);
+
+   ___R_ALL
+   ___SET_R0(___FRAME_FETCH_RA)
+
+   ___RESULT = ___FIX(res);
+
+end-of-code
+
    expected-epoch))
 
 (define-prim ##os-port-decode-chars!
