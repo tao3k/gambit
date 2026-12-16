@@ -459,12 +459,16 @@ ___msection *sec;)
  *     (major_sweep_state == 2); NEVER UNSWEPT/SWEEPING sections.
  */
 ___HIDDEN ___BOOL gc_immix_try_claim_hole_section
-   ___P((___processor_state ___ps),
-        (___ps)
-___processor_state ___ps;)
+   ___P((___processor_state ___ps,
+         ___SIZE_TS min_words),
+        (___ps,
+         min_words)
+___processor_state ___ps;
+___SIZE_TS min_words;)
 {
   ___virtual_machine_state ___vms = ___VMSTATE_FROM_PSTATE(___ps);
   ___msections *ms = ___vms->mem.the_msections_;
+  ___SIZE_TS need = min_words + 4;
   ___WORD phase;
   ___msection *s;
   int rem;
@@ -499,29 +503,50 @@ ___processor_state ___ps;)
           s->gc_role == 1 &&
           s->major_hole_count > 0)
         {
-          unsigned char idx = --s->major_hole_count;
-          ___SIZE_TS h_lo = s->major_hole_starts[idx];
-          ___SIZE_TS h_hi = s->major_hole_ends[idx];
-          ___WORD *half_base = s->base + s->active_offset;
-          ___SIZE_TS card_lo =
-            (___CAST(___UWORD, half_base + h_lo) & ___GC_MSECTION_ALIGN_MASK)
-            >> (___GC_CARD_SHIFT_WORDS + ___LWS);
-          ___SIZE_TS card_count = (h_hi - h_lo) >> ___GC_CARD_SHIFT_WORDS;
-          ___U8 *starts = section_card_starts (s);
+          int hit = -1;
+          int j;
+          for (j = ___CAST(int, s->major_hole_count) - 1; j >= 0; j--)
+            {
+              if (s->major_hole_ends[j] > s->major_hole_starts[j] &&
+                  (s->major_hole_ends[j] - s->major_hole_starts[j]) >= need)
+                {
+                  hit = j;
+                  break;
+                }
+            }
 
-          s->major_hole_start = h_lo;
-          s->major_hole_end = h_hi;
-          s->gc_role = 3;
-          ALLOC_MEM_UNLOCK();
+          if (hit >= 0)
+            {
+              unsigned char last = --s->major_hole_count;
+              ___SIZE_TS h_lo = s->major_hole_starts[hit];
+              ___SIZE_TS h_hi = s->major_hole_ends[hit];
+              ___WORD *half_base = s->base + s->active_offset;
+              ___SIZE_TS card_lo =
+                (___CAST(___UWORD, half_base + h_lo) & ___GC_MSECTION_ALIGN_MASK)
+                >> (___GC_CARD_SHIFT_WORDS + ___LWS);
+              ___SIZE_TS card_count = (h_hi - h_lo) >> ___GC_CARD_SHIFT_WORDS;
+              ___U8 *starts = section_card_starts (s);
 
-          if (card_count > 0 && card_lo + card_count <= ___GC_MSECTION_CARDS)
-            memset (starts + card_lo, ___GC_CARD_NO_OBJ_START, card_count);
+              if (___CAST(unsigned char, hit) != last)
+                {
+                  s->major_hole_starts[hit] = s->major_hole_starts[last];
+                  s->major_hole_ends[hit] = s->major_hole_ends[last];
+                }
 
-          heap_msection = s;
-          alloc_heap_start = half_base + h_lo;
-          alloc_heap_limit = half_base + h_hi;
-          alloc_heap_ptr = alloc_heap_start;
-          return 1;
+              s->major_hole_start = h_lo;
+              s->major_hole_end = h_hi;
+              s->gc_role = 3;
+              ALLOC_MEM_UNLOCK();
+
+              if (card_count > 0 && card_lo + card_count <= ___GC_MSECTION_CARDS)
+                memset (starts + card_lo, ___GC_CARD_NO_OBJ_START, card_count);
+
+              heap_msection = s;
+              alloc_heap_start = half_base + h_lo;
+              alloc_heap_limit = half_base + h_hi;
+              alloc_heap_ptr = alloc_heap_start;
+              return 1;
+            }
         }
       s = s->next;
       rem--;

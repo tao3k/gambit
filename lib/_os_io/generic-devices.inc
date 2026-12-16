@@ -156,7 +156,10 @@ int for_op;)
             }
         }
       if (state->pollfd_count >= state->pollfd_cap)
-        return;
+        {
+          state->add_fd_err = ___FIX(___HEAP_OVERFLOW_ERR);
+          return;
+        }
     }
 
   state->pollfds[state->pollfd_count].fd = fd;
@@ -192,7 +195,10 @@ int for_op;)
     return;
 
   if (!reactor_ensure_fd (r, fd))
-    return;
+    {
+      state->add_fd_err = ___FIX(___HEAP_OVERFLOW_ERR);
+      return;
+    }
 
   state->readfds = r->read_bits;
   state->writefds = r->write_bits;
@@ -202,8 +208,15 @@ int for_op;)
   bit = (for_op == FOR_READING) ? 1 : 2;
   if (slot->want_mask == 0)
     {
-      if (!reactor_ensure_int_vec (&r->want_fds, &r->want_cap, r->want_count + 1))
-        return;
+      /* Reserve both want_fds and dirty_fds capacity up front so allocation
+       * failure propagates cleanly before entering the kernel wait and every
+       * readiness bit set during this round can be cleared in O(ready). */
+      if (!reactor_ensure_int_vec (&r->want_fds, &r->want_cap, r->want_count + 1) ||
+          !reactor_ensure_int_vec (&r->dirty_fds, &r->dirty_cap, r->want_count + 1))
+        {
+          state->add_fd_err = ___FIX(___HEAP_OVERFLOW_ERR);
+          return;
+        }
       r->want_fds[r->want_count++] = fd;
       slot->want_gen = state->current_dev_gen;
       slot->want_dev = state->current_dev;
@@ -245,22 +258,25 @@ HANDLE wait_obj;)
 #endif
 
 
-___SCMOBJ ___device_select
+___HIDDEN ___SCMOBJ device_select_impl
    ___P((___device **devs,
          int nb_read_devs,
          int nb_write_devs,
          int nb_event_devs,
-         ___time timeout),
+         ___time timeout,
+         ___BOOL allow_park),
         (devs,
          nb_read_devs,
          nb_write_devs,
          nb_event_devs,
-         timeout)
+         timeout,
+         allow_park)
 ___device **devs;
 int nb_read_devs;
 int nb_write_devs;
 int nb_event_devs;
-___time timeout;)
+___time timeout;
+___BOOL allow_park;)
 {
   ___SCMOBJ e;
   int event_pos = nb_event_devs;
@@ -274,6 +290,9 @@ ___time timeout;)
   ___time delta;
   int devs_next_inline[64];
   ___BOOL devs_next_heap = 0;
+  ___BOOL park_ffi = 0;
+  (void)allow_park;
+  (void)park_ffi;
 #ifdef USE_POSIX
   ___processor_state ___ps = ___PSTATE;
   ___select_reactor *r =
@@ -309,6 +328,8 @@ ___time timeout;)
     }
 
 #ifdef USE_select_or_poll
+
+  state.add_fd_err = ___FIX(___NO_ERR);
 
 #ifdef USE_select
   {
@@ -503,6 +524,14 @@ ___time timeout;)
       pass++;
     }
 
+#ifdef USE_select_or_poll
+  if (state.add_fd_err != ___FIX(___NO_ERR))
+    {
+      e = state.add_fd_err;
+      goto select_free_scratch;
+    }
+#endif
+
   ___absolute_time_to_relative_time (state.timeout, &delta);
 
   if (state.relative_timeout < ___time_to_seconds (delta))
@@ -519,927 +548,11 @@ ___time timeout;)
 
 #ifdef USE_select_or_poll
 
-#ifdef USE_kqueue
-  {
-    ___mask_heartbeat_interrupts_state heartbeat_interrupts;
-    struct timeval delta_tv_struct;
-    struct timeval *delta_tv = &delta_tv_struct;
-    struct timespec delta_ts_struct;
-    struct timespec *delta_ts;
-    struct timespec zero_ts;
-    int result = 0;
-    int idx;
+#include "_os_io/device-select-kqueue.inc"
 
-    zero_ts.tv_sec = 0;
-    zero_ts.tv_nsec = 0;
+#include "_os_io/device-select-epoll.inc"
 
-    ___absolute_time_to_nonnegative_timeval_maybe_NULL (delta, &delta_tv);
-
-    /* 1. Delete idle FDs from persistent kqueue interest set (want_mask == 0).
-     *    Mirror epoll's atomic FD-recycle custody: hold ___fd_op_lock(fd) and
-     *    only issue EV_DELETE if ___fd_close_gen_load(fd) == slot->reg_close_gen
-     *    so a concurrently closed and recycled FD is never touched. */
-    idx = 0;
-    while (idx < r->reg_count)
-      {
-        int fd = r->reg_fds[idx];
-        ___reactor_fd_slot *slot = &r->fd_slots[fd];
-        if (slot->want_mask == 0)
-          {
-            if (slot->reg_mask != 0)
-              {
-                unsigned int cur_cg;
-                ___fd_op_lock (fd);
-                cur_cg = ___fd_close_gen_load (fd);
-                if (cur_cg == slot->reg_close_gen)
-                  {
-                    struct kevent ch;
-                    if (slot->reg_mask & 1)
-                      {
-                        EV_SET (&ch, ___CAST(___UWORD, fd),
-                                EVFILT_READ, EV_DELETE, 0, 0, NULL);
-                        (void)kevent (r->kq_fd, &ch, 1, NULL, 0, &zero_ts);
-                      }
-                    if (slot->reg_mask & 2)
-                      {
-                        EV_SET (&ch, ___CAST(___UWORD, fd),
-                                EVFILT_WRITE, EV_DELETE, 0, 0, NULL);
-                        (void)kevent (r->kq_fd, &ch, 1, NULL, 0, &zero_ts);
-                      }
-                    slot->reg_close_gen = 0u;
-                  }
-                else
-                  {
-                    /* Either fd was closed (kernel already detached it) or a
-                     * high-FD stripe collision occurred. Record cur_cg so any
-                     * subsequent orphan event can lazily EV_DELETE safely. */
-                    slot->reg_close_gen = cur_cg;
-                  }
-                ___fd_op_unlock (fd);
-              }
-            slot->reg_mask = 0;
-            slot->reg_gen = 0;
-            slot->always_ready = 0;
-            slot->in_reg = 0;
-            r->reg_fds[idx] = r->reg_fds[--r->reg_count];
-          }
-        else
-          {
-            idx++;
-          }
-      }
-
-    /* 2. Add/update requested FDs; reuse persistent registration O(1) when
-     *    reg_mask == want_mask && reg_gen == want_gen != 0. */
-    for (idx = 0; idx < r->want_count; idx++)
-      {
-        int fd = r->want_fds[idx];
-        ___reactor_fd_slot *slot = &r->fd_slots[fd];
-        unsigned char wm = slot->want_mask;
-        unsigned char rm = slot->reg_mask;
-        ___WORD wg = slot->want_gen;
-        ___BOOL same_gen = (slot->reg_gen != 0 && slot->reg_gen == wg);
-
-        if (same_gen && slot->always_ready)
-          {
-            reactor_mark_ready (r, fd, (wm & 1) != 0, (wm & 2) != 0);
-            state.immediate_ready = 1;
-            continue;
-          }
-
-        if (same_gen && rm == wm)
-          continue;
-
-        {
-          ___BOOL stale_closed = 0;
-          ___BOOL is_always_ready = 0;
-          ___BOOL mark_rd = 0;
-          ___BOOL mark_wr = 0;
-          unsigned char new_rm = rm;
-          unsigned int close_gen = 0u;
-          struct kevent ch;
-
-          ___fd_op_lock (fd);
-          close_gen = ___fd_close_gen_load (fd);
-
-          if (slot->want_dev != NULL &&
-              ___AW_LOAD_ACQUIRE (&slot->want_dev->dev_gen) != wg)
-            {
-              /* Device closed concurrently; do not touch possibly recycled fd. */
-              stale_closed = 1;
-            }
-          else
-            {
-              if (!same_gen)
-                {
-                  struct stat st;
-                  slot->always_ready = 0;
-                  if (rm != 0)
-                    {
-                      if (close_gen == slot->reg_close_gen)
-                        {
-                          if (rm & 1)
-                            {
-                              EV_SET (&ch, ___CAST(___UWORD, fd),
-                                      EVFILT_READ, EV_DELETE, 0, 0, NULL);
-                              (void)kevent (r->kq_fd, &ch, 1, NULL, 0, &zero_ts);
-                            }
-                          if (rm & 2)
-                            {
-                              EV_SET (&ch, ___CAST(___UWORD, fd),
-                                      EVFILT_WRITE, EV_DELETE, 0, 0, NULL);
-                              (void)kevent (r->kq_fd, &ch, 1, NULL, 0, &zero_ts);
-                            }
-                        }
-                      rm = 0;
-                      new_rm = 0;
-                      slot->reg_mask = 0;
-                      slot->reg_close_gen = 0u;
-                    }
-
-                  if (fstat (fd, &st) == 0 && S_ISREG (st.st_mode))
-                    {
-                      /* Regular files are always immediately ready under POSIX
-                       * select/poll (including at EOF, where BSD kqueue blocks). */
-                      is_always_ready = 1;
-                    }
-                }
-
-              if (!is_always_ready)
-                {
-                  if (wm & 1)
-                    {
-                      if (!same_gen || !(rm & 1))
-                        {
-                          EV_SET (&ch, ___CAST(___UWORD, fd),
-                                  EVFILT_READ, EV_ADD | EV_ENABLE, 0, 0, NULL);
-                          if (kevent (r->kq_fd, &ch, 1, NULL, 0, &zero_ts) < 0)
-                            {
-                              if (errno == EINVAL || errno == ENODEV || errno == EPERM)
-                                is_always_ready = 1;
-                              mark_rd = 1;
-                              new_rm &= ___CAST(unsigned char, ~1);
-                            }
-                          else
-                            new_rm |= 1;
-                        }
-                    }
-                  else if (rm & 1)
-                    {
-                      if (close_gen == slot->reg_close_gen)
-                        {
-                          EV_SET (&ch, ___CAST(___UWORD, fd),
-                                  EVFILT_READ, EV_DELETE, 0, 0, NULL);
-                          (void)kevent (r->kq_fd, &ch, 1, NULL, 0, &zero_ts);
-                        }
-                      new_rm &= ___CAST(unsigned char, ~1);
-                    }
-
-                  if (!is_always_ready)
-                    {
-                      if (wm & 2)
-                        {
-                          if (!same_gen || !(rm & 2))
-                            {
-                              EV_SET (&ch, ___CAST(___UWORD, fd),
-                                      EVFILT_WRITE, EV_ADD | EV_ENABLE, 0, 0, NULL);
-                              if (kevent (r->kq_fd, &ch, 1, NULL, 0, &zero_ts) < 0)
-                                {
-                                  if (errno == EINVAL || errno == ENODEV || errno == EPERM)
-                                    is_always_ready = 1;
-                                  mark_wr = 1;
-                                  new_rm &= ___CAST(unsigned char, ~2);
-                                }
-                              else
-                                new_rm |= 2;
-                            }
-                        }
-                      else if (rm & 2)
-                        {
-                          if (close_gen == slot->reg_close_gen)
-                            {
-                              EV_SET (&ch, ___CAST(___UWORD, fd),
-                                      EVFILT_WRITE, EV_DELETE, 0, 0, NULL);
-                              (void)kevent (r->kq_fd, &ch, 1, NULL, 0, &zero_ts);
-                            }
-                          new_rm &= ___CAST(unsigned char, ~2);
-                        }
-                    }
-                }
-            }
-
-          ___fd_op_unlock (fd);
-
-          if (stale_closed)
-            {
-              slot->reg_mask = 0;
-              slot->reg_gen = 0;
-              slot->reg_close_gen = 0u;
-              reactor_mark_ready (r, fd, (wm & 1) != 0, (wm & 2) != 0);
-              state.immediate_ready = 1;
-              continue;
-            }
-
-          if (is_always_ready)
-            {
-              slot->reg_mask = 0;
-              slot->reg_gen = wg;
-              slot->reg_close_gen = 0u;
-              slot->always_ready = 1;
-              reactor_mark_ready (r, fd, (wm & 1) != 0, (wm & 2) != 0);
-              state.immediate_ready = 1;
-              continue;
-            }
-
-          if (mark_rd || mark_wr)
-            {
-              reactor_mark_ready (r, fd, mark_rd, mark_wr);
-              state.immediate_ready = 1;
-            }
-
-          if (new_rm != 0 && !slot->in_reg)
-            {
-              if (reactor_ensure_int_vec (&r->reg_fds, &r->reg_cap, r->reg_count + 1))
-                {
-                  r->reg_fds[r->reg_count++] = fd;
-                  slot->in_reg = 1;
-                }
-            }
-          slot->reg_mask = new_rm;
-          slot->reg_gen = (new_rm != 0) ? wg : 0;
-          slot->reg_close_gen = (new_rm != 0) ? close_gen : 0u;
-        }
-      }
-
-    /* Fast path: zero-timeout poll with no FDs. */
-    if (r->want_count == 0 && !state.immediate_ready &&
-        delta_tv != NULL &&
-        (delta_tv->tv_sec < 0 || (delta_tv->tv_sec == 0 && delta_tv->tv_usec == 0)))
-      {
-        result = 0;
-        goto kqueue_done;
-      }
-
-    {
-      int want_ev = r->want_count + 16;
-      if (want_ev > 1024) want_ev = 1024;
-      if (want_ev < 64) want_ev = 64;
-      reactor_ensure_kevents (&r->events, &r->events_cap, want_ev);
-    }
-
-    if (state.immediate_ready)
-      {
-        delta_ts_struct.tv_sec = 0;
-        delta_ts_struct.tv_nsec = 0;
-        delta_ts = &delta_ts_struct;
-      }
-    else if (delta_tv != NULL)
-      {
-        if (delta_tv->tv_sec < 0)
-          {
-            delta_ts_struct.tv_sec = 0;
-            delta_ts_struct.tv_nsec = 0;
-          }
-        else
-          {
-            delta_ts_struct.tv_sec = delta_tv->tv_sec;
-            delta_ts_struct.tv_nsec = delta_tv->tv_usec * 1000;
-          }
-        delta_ts = &delta_ts_struct;
-      }
-    else
-      {
-        delta_ts = NULL;
-      }
-
-    /* 3. Wait or non-blocking poll for ready events. */
-    {
-      int nret;
-
-      ___mask_heartbeat_interrupts_begin (&heartbeat_interrupts);
-
-      nret = kevent (r->kq_fd, NULL, 0, r->events, r->events_cap, delta_ts);
-      if (nret < 0)
-        e = err_code_from_errno ();
-
-      ___mask_heartbeat_interrupts_end (&heartbeat_interrupts);
-
-      if (nret > 0)
-        {
-          for (idx = 0; idx < nret; idx++)
-            {
-              struct kevent *ev = &r->events[idx];
-#ifdef USE_ASYNC_DEVICE_SELECT_ABORT
-#ifdef EVFILT_USER
-              if (r->use_evfilt_user && ev->filter == EVFILT_USER)
-                {
-                  aborted = 1;
-                  continue;
-                }
-#endif
-              if (!r->use_evfilt_user &&
-                  ev->filter == EVFILT_READ &&
-                  ___CAST(int, ev->ident) == ___ps->os.select_abort.reading_fd)
-                {
-                  aborted = 1;
-                  continue;
-                }
-#endif
-              if (ev->filter == EVFILT_READ || ev->filter == EVFILT_WRITE)
-                {
-                  int rfd = ___CAST(int, ev->ident);
-                  if (rfd >= 0 && rfd < r->fd_slots_cap)
-                    {
-                      unsigned char wm = r->fd_slots[rfd].want_mask;
-                      if (wm == 0)
-                        {
-                          /* Lazy orphan EV_DELETE (e.g. after high-FD stripe
-                           * collision skipped Step 1 delete): safe iff close_gen
-                           * is unchanged since Step 1. */
-                          ___fd_op_lock (rfd);
-                          if (___fd_close_gen_load (rfd) == r->fd_slots[rfd].reg_close_gen)
-                            {
-                              struct kevent dch;
-                              EV_SET (&dch, ___CAST(___UWORD, rfd),
-                                      ev->filter, EV_DELETE, 0, 0, NULL);
-                              (void)kevent (r->kq_fd, &dch, 1, NULL, 0, &zero_ts);
-                            }
-                          ___fd_op_unlock (rfd);
-                        }
-                      else
-                        {
-                          int rd = (ev->filter == EVFILT_READ) && ((wm & 1) != 0);
-                          int wr = (ev->filter == EVFILT_WRITE) && ((wm & 2) != 0);
-                          if (rd || wr)
-                            {
-                              reactor_mark_ready (r, rfd, rd, wr);
-                              result++;
-                            }
-                        }
-                    }
-                }
-            }
-        }
-    }
-
-#ifdef USE_ASYNC_DEVICE_SELECT_ABORT
-    if (aborted && !r->use_evfilt_user && ___ps->os.select_abort.reading_fd >= 0)
-      {
-        for (;;)
-          {
-            char buf[256];
-            ssize_t n = read (___ps->os.select_abort.reading_fd, buf, sizeof (buf));
-            if (n < 0)
-              {
-                if (errno == EAGAIN)
-                  break;
-                if (errno != EINTR)
-                  {
-                    e = err_code_from_errno ();
-                    break;
-                  }
-              }
-            else if (___CAST(size_t, n) < sizeof (buf))
-              break;
-          }
-      }
-#endif
-
-  kqueue_done:
-    state.timeout_reached = (result == 0 && !state.immediate_ready && !aborted);
-  }
-#endif /* USE_kqueue */
-
-#ifdef USE_epoll
-  {
-    ___mask_heartbeat_interrupts_state heartbeat_interrupts;
-    struct timeval delta_tv_struct;
-    struct timeval *delta_tv = &delta_tv_struct;
-    int delta_msecs;
-    int result = 0;
-    int idx;
-
-    ___absolute_time_to_nonnegative_timeval_maybe_NULL (delta, &delta_tv);
-
-    /* 1. Delete idle FDs from persistent epoll set (want_mask == 0). */
-    idx = 0;
-    while (idx < r->reg_count)
-      {
-        int fd = r->reg_fds[idx];
-        ___reactor_fd_slot *slot = &r->fd_slots[fd];
-        if (slot->want_mask == 0)
-          {
-            if (slot->reg_mask != 0)
-              {
-                unsigned int cur_cg;
-                ___fd_op_lock (fd);
-                cur_cg = ___fd_close_gen_load (fd);
-                /* Only EPOLL_CTL_DEL if fd was never closed since we added it;
-                 * otherwise close(fd) already detached it in the kernel and fd
-                 * may already be recycled by accept()/socket()/open(). */
-                if (cur_cg == slot->reg_close_gen)
-                  {
-                    (void)epoll_ctl (r->ep_fd, EPOLL_CTL_DEL, fd, NULL);
-                    slot->reg_close_gen = 0u;
-                  }
-                else
-                  {
-                    /* Record cur_cg so any subsequent orphan event after a
-                     * high-FD stripe collision can lazily EPOLL_CTL_DEL safely. */
-                    slot->reg_close_gen = cur_cg;
-                  }
-                ___fd_op_unlock (fd);
-              }
-            slot->reg_mask = 0;
-            slot->reg_gen = 0;
-            slot->always_ready = 0;
-            slot->in_reg = 0;
-            r->reg_fds[idx] = r->reg_fds[--r->reg_count];
-          }
-        else
-          {
-            idx++;
-          }
-      }
-
-    /* 2. Add/modify requested FDs with FD-generation custody check. */
-    for (idx = 0; idx < r->want_count; idx++)
-      {
-        int fd = r->want_fds[idx];
-        ___reactor_fd_slot *slot = &r->fd_slots[fd];
-        unsigned char wm = slot->want_mask;
-        unsigned char rm = slot->reg_mask;
-        ___WORD wg = slot->want_gen;
-        ___BOOL same_gen = (slot->reg_gen != 0 && slot->reg_gen == wg);
-        struct epoll_event ev;
-        int rc;
-
-        if (same_gen && slot->always_ready)
-          {
-            reactor_mark_ready (r, fd, (wm & 1) != 0, (wm & 2) != 0);
-            state.immediate_ready = 1;
-            continue;
-          }
-
-        if (same_gen && rm == wm)
-          continue;
-
-        {
-          int saved_errno = 0;
-          ___BOOL stale_closed = 0;
-          unsigned int close_gen = 0u;
-          ___fd_op_lock (fd);
-
-          close_gen = ___fd_close_gen_load (fd);
-          if (slot->want_dev != NULL &&
-              ___AW_LOAD_ACQUIRE (&slot->want_dev->dev_gen) != wg)
-            {
-              /* Device closed concurrently; do not touch possibly recycled fd. */
-              stale_closed = 1;
-              rc = 0;
-            }
-          else
-            {
-              if (!same_gen)
-                {
-                  slot->always_ready = 0;
-                  if (rm != 0)
-                    {
-                      if (close_gen == slot->reg_close_gen)
-                        (void)epoll_ctl (r->ep_fd, EPOLL_CTL_DEL, fd, NULL);
-                      rm = 0;
-                      slot->reg_mask = 0;
-                      slot->reg_close_gen = 0u;
-                    }
-                }
-
-              memset (&ev, 0, sizeof (ev));
-              ev.data.fd = fd;
-              ev.events = ((wm & 1) ? EPOLLIN : 0) | ((wm & 2) ? EPOLLOUT : 0);
-
-              rc = epoll_ctl (r->ep_fd, (rm == 0) ? EPOLL_CTL_ADD : EPOLL_CTL_MOD, fd, &ev);
-              if (rc < 0 && rm != 0 && errno == ENOENT)
-                rc = epoll_ctl (r->ep_fd, EPOLL_CTL_ADD, fd, &ev);
-              else if (rc < 0 && rm == 0 && errno == EEXIST)
-                rc = epoll_ctl (r->ep_fd, EPOLL_CTL_MOD, fd, &ev);
-
-              if (rc < 0)
-                saved_errno = errno;
-            }
-
-          ___fd_op_unlock (fd);
-
-          if (stale_closed)
-            {
-              slot->reg_mask = 0;
-              slot->reg_gen = 0;
-              slot->reg_close_gen = 0u;
-              reactor_mark_ready (r, fd, (wm & 1) != 0, (wm & 2) != 0);
-              state.immediate_ready = 1;
-              continue;
-            }
-
-          if (rc < 0)
-            errno = saved_errno;
-          else
-            slot->reg_close_gen = close_gen;
-        }
-
-        if (rc < 0)
-          {
-            if (errno == EPERM)
-              {
-                /* Regular file or /dev/null: always ready under POSIX select/poll. */
-                slot->always_ready = 1;
-                slot->reg_mask = 0;
-                slot->reg_gen = wg;
-                reactor_mark_ready (r, fd, (wm & 1) != 0, (wm & 2) != 0);
-                state.immediate_ready = 1;
-              }
-            else if (errno == EBADF)
-              {
-                slot->reg_mask = 0;
-                slot->reg_gen = 0;
-                reactor_mark_ready (r, fd, (wm & 1) != 0, (wm & 2) != 0);
-                state.immediate_ready = 1;
-              }
-            else
-              {
-                e = err_code_from_errno ();
-                goto epoll_done;
-              }
-          }
-        else
-          {
-            if (!slot->in_reg)
-              {
-                if (reactor_ensure_int_vec (&r->reg_fds, &r->reg_cap, r->reg_count + 1))
-                  {
-                    r->reg_fds[r->reg_count++] = fd;
-                    slot->in_reg = 1;
-                  }
-              }
-            slot->reg_mask = wm;
-            slot->reg_gen = wg;
-          }
-      }
-
-    if (r->want_count == 0 && !state.immediate_ready &&
-        delta_tv != NULL &&
-        (delta_tv->tv_sec < 0 || (delta_tv->tv_sec == 0 && delta_tv->tv_usec == 0)))
-      {
-        result = 0;
-        goto epoll_done;
-      }
-
-    if (state.immediate_ready)
-      delta_msecs = 0;
-    else if (delta_tv != NULL)
-      {
-        if (delta_tv->tv_sec < 0)
-          delta_msecs = 0;
-        else if (delta_tv->tv_sec < (INT_MAX / 1000))
-          {
-            delta_msecs = ___CAST(int, delta_tv->tv_sec * 1000 + delta_tv->tv_usec / 1000);
-            if (delta_msecs == 0 && (delta_tv->tv_sec > 0 || delta_tv->tv_usec > 0))
-              delta_msecs = 1;
-          }
-        else
-          delta_msecs = INT_MAX;
-      }
-    else
-      delta_msecs = -1;
-
-    {
-      int want_ev = r->want_count + 16;
-      if (want_ev > 1024) want_ev = 1024;
-      if (want_ev < 64) want_ev = 64;
-      reactor_ensure_epoll_events (r, want_ev);
-    }
-
-    ___mask_heartbeat_interrupts_begin (&heartbeat_interrupts);
-
-    result = epoll_wait (r->ep_fd, r->events, r->events_cap, delta_msecs);
-    if (result < 0)
-      e = err_code_from_errno ();
-
-    ___mask_heartbeat_interrupts_end (&heartbeat_interrupts);
-
-    if (result > 0)
-      {
-        unsigned int errmask = (EPOLLERR | EPOLLHUP);
-        int ready_fds = 0;
-        for (idx = 0; idx < result; idx++)
-          {
-            int rfd = r->events[idx].data.fd;
-            unsigned int evs = r->events[idx].events;
-#ifdef USE_ASYNC_DEVICE_SELECT_ABORT
-            if (rfd == r->wake_fd)
-              {
-                ___U64 val;
-                ssize_t ign = read (r->wake_fd, &val, sizeof (val));
-                (void)ign;
-                aborted = 1;
-                continue;
-              }
-#endif
-            if (rfd >= 0 && rfd < r->fd_slots_cap)
-              {
-                unsigned char wm = r->fd_slots[rfd].want_mask;
-                if (wm == 0)
-                  {
-                    /* Lazy orphan EPOLL_CTL_DEL (e.g. after high-FD stripe
-                     * collision skipped Step 1 delete): safe iff close_gen
-                     * is unchanged since Step 1. */
-                    ___fd_op_lock (rfd);
-                    if (___fd_close_gen_load (rfd) == r->fd_slots[rfd].reg_close_gen)
-                      {
-                        (void)epoll_ctl (r->ep_fd, EPOLL_CTL_DEL, rfd, NULL);
-                        r->fd_slots[rfd].reg_close_gen = 0u;
-                      }
-                    ___fd_op_unlock (rfd);
-                  }
-                else
-                  {
-                    int rd = ((wm & 1) != 0) && ((evs & (EPOLLIN | errmask)) != 0);
-                    int wr = ((wm & 2) != 0) && ((evs & (EPOLLOUT | errmask)) != 0);
-                    if (rd || wr)
-                      {
-                        reactor_mark_ready (r, rfd, rd, wr);
-                        ready_fds++;
-                      }
-                  }
-              }
-          }
-        result = ready_fds;
-      }
-
-  epoll_done:
-    state.timeout_reached = (result == 0 && !state.immediate_ready && !aborted);
-  }
-#endif /* USE_epoll */
-
-#ifdef USE_select
-
-  /*
-   * Heartbeat interrupts must be disabled in case they are based on the
-   * real-time timer.  This is needed to bypass issues in two buggy
-   * operating systems:
-   *
-   * - On MacOS X, the virtual-time timer does not fire at the correct
-   *   rate (apparently this happens only on machines with more than
-   *   one core).
-   *
-   * - On CYGWIN, the select system call can be interrupted by the
-   *   timer and in some cases the error "No child processes" will
-   *   be returned by select.
-   */
-
-  {
-    ___mask_heartbeat_interrupts_state heartbeat_interrupts;
-    struct timeval delta_tv_struct;
-    struct timeval *delta_tv = &delta_tv_struct;
-    int result;
-
-    ___absolute_time_to_nonnegative_timeval_maybe_NULL (delta, &delta_tv);
-
-    if (delta_tv != NULL &&
-        state.highest_fd_plus_1 == 0)
-      {
-        /*
-         * ___device_select is only being called for sleeping until a
-         * certain timeout or interrupt occurs.  This is a case that
-         * can be optimized.
-         */
-
-        if (delta_tv->tv_sec < 0 ||
-            (delta_tv->tv_sec == 0 &&
-             delta_tv->tv_usec == 0))
-          {
-            /*
-             * The timeout has already passed, so we don't need to
-             * sleep.  This simple optimization avoids doing a system
-             * call to the select or nanosleep functions (which can be
-             * expensive on some operating systems).
-             */
-
-            result = 0;
-
-            goto select_done;
-          }
-#ifndef USE_ASYNC_DEVICE_SELECT_ABORT
-#ifdef USE_nanosleep
-        else
-          {
-            /*
-             * For better timeout resolution, the nanosleep function
-             * is used instead of the select function.  On some
-             * operating systems (e.g. OpenBSD 4.5) the nanosleep
-             * function can be more expensive than a call to select,
-             * but the better timeout resolution outweighs the run
-             * time cost.
-             *
-             * This optimization is not used when it is necessary to
-             * abort ___device_select asynchronously.
-             */
-
-            struct timespec delta_ts_struct;
-            delta_ts_struct.tv_sec = delta_tv->tv_sec;
-            delta_ts_struct.tv_nsec = delta_tv->tv_usec * 1000;
-
-            ___mask_heartbeat_interrupts_begin (&heartbeat_interrupts);
-
-            result = nanosleep (&delta_ts_struct, NULL);
-
-            if (result < 0)
-              e = err_code_from_errno ();
-
-            ___mask_heartbeat_interrupts_end (&heartbeat_interrupts);
-
-            goto select_done;
-          }
-#endif
-#endif
-      }
-
-    ___mask_heartbeat_interrupts_begin (&heartbeat_interrupts);
-
-    result =
-      select (state.highest_fd_plus_1,
-              ___CAST(fd_set*, state.readfds),
-              ___CAST(fd_set*, state.writefds),
-              ___CAST(fd_set*, state.exceptfds),
-              delta_tv);
-
-    if (result < 0)
-      {
-        if (errno == EBADF)
-          {
-            /*
-             * Under SMP another processor may close a descriptor while
-             * this processor enters select(). Clear bitmaps and return
-             * cleanly so Scheme re-checks waiting device condvars.
-             */
-            ___FD_ZERO(state.readfds, ___PSTATE->os.fdset.size);
-            ___FD_ZERO(state.writefds, ___PSTATE->os.fdset.size);
-            if (state.exceptfds != NULL)
-              ___FD_ZERO(state.exceptfds, ___PSTATE->os.fdset.size);
-            result = 0;
-          }
-        else
-          e = err_code_from_errno ();
-      }
-
-    ___mask_heartbeat_interrupts_end (&heartbeat_interrupts);
-
-  select_done:
-
-    state.timeout_reached = (result == 0);
-  }
-
-#endif
-
-#ifdef USE_poll
-  {
-    ___mask_heartbeat_interrupts_state heartbeat_interrupts;
-    struct timeval delta_tv_struct;
-    struct timeval *delta_tv = &delta_tv_struct;
-
-#ifdef USE_ppoll
-    struct timespec delta_ts_struct;
-    struct timespec *delta_ts;
-#else
-    int delta_msecs;
-#endif
-    int result;
-
-    ___absolute_time_to_nonnegative_timeval_maybe_NULL (delta, &delta_tv);
-
-    /* pure sleep optimizations */
-    if (delta_tv != NULL &&
-        state.pollfd_count == 0)
-      {
-        if (delta_tv->tv_sec < 0 ||
-            (delta_tv->tv_sec == 0 &&
-             delta_tv->tv_usec == 0))
-          {
-            result = 0;
-            goto poll_done;
-          }
-#ifndef USE_ASYNC_DEVICE_SELECT_ABORT
-#ifdef USE_nanosleep
-        else
-          {
-            struct timespec delta_ts_struct;
-            delta_ts_struct.tv_sec = delta_tv->tv_sec;
-            delta_ts_struct.tv_nsec = delta_tv->tv_usec * 1000;
-
-            ___mask_heartbeat_interrupts_begin (&heartbeat_interrupts);
-
-            result = nanosleep (&delta_ts_struct, NULL);
-
-            if (result < 0)
-              e = err_code_from_errno ();
-
-            ___mask_heartbeat_interrupts_end (&heartbeat_interrupts);
-
-            goto poll_done;
-          }
-#endif
-#endif
-      }
-
-    /* setup timeout */
-#ifdef USE_ppoll
-
-    if (delta_tv != NULL)
-      {
-        /* ppoll doesn't like negative times */
-        if (delta_tv->tv_sec < 0)
-          {
-            delta_ts_struct.tv_sec = 0;
-            delta_ts_struct.tv_nsec = 0;
-          }
-        else
-          {
-            delta_ts_struct.tv_sec = delta_tv->tv_sec;
-            delta_ts_struct.tv_nsec = delta_tv->tv_usec * 1000;
-          }
-
-        delta_ts = &delta_ts_struct;
-      }
-    else
-      delta_ts = NULL;
-
-#else
-
-    if (delta_tv != NULL)
-      {
-        if (delta_tv->tv_sec < 0)
-          delta_msecs = 0;
-        else if (delta_tv->tv_sec < (INT_MAX / 1000))
-          delta_msecs = delta_tv->tv_sec * 1000 + delta_tv->tv_usec / 1000;
-        else
-          delta_msecs = INT_MAX;
-      }
-    else
-      delta_msecs = -1;
-
-#endif
-
-    /* see comments on select above regarding heartbeat interrupts */
-    ___mask_heartbeat_interrupts_begin (&heartbeat_interrupts);
-
-#ifdef USE_ppoll
-    result = ppoll (state.pollfds, state.pollfd_count, delta_ts, NULL);
-#else
-    result = poll (state.pollfds, state.pollfd_count, delta_msecs);
-#endif
-
-    if (result < 0)
-      e = err_code_from_errno ();
-
-    ___mask_heartbeat_interrupts_end (&heartbeat_interrupts);
-
-    /* Set the active bitmaps */
-    if (result > 0)
-      {
-        int errmask = (POLLERR | POLLHUP | POLLNVAL);
-        int active = result;
-        int x;
-
-        for (x = 0; x < state.pollfd_count && active > 0; ++x)
-          {
-            if (state.pollfds[x].revents)
-              {
-                int fd = state.pollfds[x].fd;
-
-                if (fd >= 0 && fd < ___PSTATE->os.fdset.size)
-                  {
-                    if (state.pollfds[x].events & POLLIN)
-                      {
-                        if (state.pollfds[x].revents & (POLLIN | errmask))
-                          ___FD_SET(fd, state.readfds);
-                      }
-
-                    if (state.pollfds[x].events & POLLOUT)
-                      {
-                        if (state.pollfds[x].revents & (POLLOUT | errmask))
-                          ___FD_SET(fd, state.writefds);
-                      }
-                  }
-
-                --active;
-              }
-          }
-      }
-
-  poll_done:
-
-    state.timeout_reached = (result == 0);
-  }
-#endif
-
+#include "_os_io/device-select-posix.inc"
 #endif
 
 #ifdef USE_MsgWaitForMultipleObjects
@@ -1456,22 +569,31 @@ ___time timeout;)
       {
         DWORD n;
 
+        DWORD wait_err = 0;
+
+        if (allow_park && delta_msecs != 0)
+          ___enter_blocking_ffi (___PSTATE);
         n = MsgWaitForMultipleObjects
               (state.nb_wait_objs,
                state.wait_objs_buffer,
                FALSE,
                delta_msecs,
                state.message_queue_mask);
+        if (n == WAIT_FAILED)
+          wait_err = GetLastError ();
+        if (allow_park && delta_msecs != 0)
+          ___leave_blocking_ffi (___PSTATE);
 
         if (n == WAIT_FAILED)
           {
-            if (GetLastError () == ERROR_INVALID_HANDLE)
+            if (wait_err == ERROR_INVALID_HANDLE)
               {
                 /* Another processor concurrently closed a waitable handle;
                  * re-check device stages instead of aborting the scheduler. */
                 state.timeout_reached = 1;
                 break;
               }
+            SetLastError (wait_err);
             e = err_code_from_GetLastError ();
             break;
           }
@@ -1662,10 +784,52 @@ ___time timeout;)
 #endif
 
  select_free_scratch:
+#if defined(USE_kqueue) || defined(USE_epoll)
+  if (e != ___FIX(___NO_ERR) && r != NULL && r->want_count > 0)
+    {
+      int wi;
+      for (wi = 0; wi < r->want_count; wi++)
+        {
+          int wfd = r->want_fds[wi];
+          if (wfd >= 0 && wfd < r->fd_slots_cap)
+            {
+              r->fd_slots[wfd].want_mask = 0;
+              r->fd_slots[wfd].want_dev = NULL;
+            }
+        }
+      r->want_count = 0;
+    }
+#endif
   if (devs_next_heap)
     ___FREE_MEM (state.devs_next);
 
   return e;
+}
+
+
+___SCMOBJ ___device_select
+   ___P((___device **devs,
+         int nb_read_devs,
+         int nb_write_devs,
+         int nb_event_devs,
+         ___time timeout),
+        (devs,
+         nb_read_devs,
+         nb_write_devs,
+         nb_event_devs,
+         timeout)
+___device **devs;
+int nb_read_devs;
+int nb_write_devs;
+int nb_event_devs;
+___time timeout;)
+{
+  return device_select_impl (devs,
+                             nb_read_devs,
+                             nb_write_devs,
+                             nb_event_devs,
+                             timeout,
+                             0);
 }
 
 
@@ -1687,10 +851,10 @@ ___processor_state ___ps;)
 #if defined(USE_kqueue)
   {
     ___select_reactor *r =
-      ___CAST(___select_reactor*, ___WORD_LOAD_ACQUIRE (&___ps->os.reactor));
+      ___CAST(___select_reactor*, ___SIGNAL_SAFE_WORD_LOAD_ACQUIRE (&___ps->os.reactor));
     if (r != NULL)
       {
-        int afd = ___CAST(int, ___AW_LOAD_ACQUIRE (&r->abort_fd));
+        int afd = ___CAST(int, ___AW_SIGNAL_LOAD_ACQUIRE (&r->abort_fd));
         if (afd >= 0)
           {
 #ifdef EVFILT_USER
@@ -1714,10 +878,10 @@ ___processor_state ___ps;)
 #elif defined(USE_epoll)
   {
     ___select_reactor *r =
-      ___CAST(___select_reactor*, ___WORD_LOAD_ACQUIRE (&___ps->os.reactor));
+      ___CAST(___select_reactor*, ___SIGNAL_SAFE_WORD_LOAD_ACQUIRE (&___ps->os.reactor));
     if (r != NULL)
       {
-        int wfd = ___CAST(int, ___AW_LOAD_ACQUIRE (&r->abort_fd));
+        int wfd = ___CAST(int, ___AW_SIGNAL_LOAD_ACQUIRE (&r->abort_fd));
         if (wfd >= 0)
           {
             ___U64 one = 1;

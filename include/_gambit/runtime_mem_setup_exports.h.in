@@ -273,6 +273,12 @@ ___IMP_FUNC(___BOOL,___garbage_collect)
    ___P((___PSD
          ___SIZE_TS requested_words_still),
         ());
+___IMP_FUNC(void,___enter_blocking_ffi)
+   ___P((___processor_state ___ps),
+        ());
+___IMP_FUNC(void,___leave_blocking_ffi)
+   ___P((___processor_state ___ps),
+        ());
 ___IMP_FUNC(___SCMOBJ,___setup_vmstate)
    ___P((___virtual_machine_state ___vms),
         ());

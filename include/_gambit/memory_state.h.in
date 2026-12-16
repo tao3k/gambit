@@ -466,6 +466,12 @@ ___WORD major_sweep_limit_;
 ___VOLATILE ___WORD major_sweep_cursor_;
 ___VOLATILE ___WORD major_sweep_done_;
 ___VOLATILE ___WORD major_sweep_live_words_;
+___UWORD major_mature_lo_;
+___UWORD major_mature_span_;
+___UWORD major_still_lo_;
+___UWORD major_still_span_;
+___U64 major_mature_bloom_[64];
+___U64 major_still_bloom_[64];
 #ifndef ___SINGLE_THREADED_VMS
 ___SPINLOCK_DECL(major_mark_lock_)
 #endif

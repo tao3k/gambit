@@ -213,35 +213,62 @@ ___SCMOBJ obj;)
   hdr_ptr = body - 1;
 
   {
-    ___msection *sec = gc_radix_lookup_msection (___vms, hdr_ptr);
-    if (sec != 0)
+    ___UWORD hdr_a = ___CAST(___UWORD, hdr_ptr);
+    ___UWORD still_a = ___CAST(___UWORD, body - ___STILL_BODY);
+
+    /* Address-only STW-frozen Dual Bloom pre-filter: rejects young nurseries,
+     * post-snapshot allocations, and permanent objects strictly before radix
+     * lookup or *hdr_ptr dereference. */
+    if (___vms->mem.major_mature_span_ != 0 &&
+        (hdr_a - ___vms->mem.major_mature_lo_) < ___vms->mem.major_mature_span_)
       {
-        ___WORD *half_base;
-        ___SIZE_TS off;
+        uint64_t mh = ___conc_mature_bloom_hash (
+          ___conc_mature_bloom_block (___CAST(uint64_t, hdr_a)));
+        if (___conc_bloom_may_contain (
+              ___vms->mem.major_mature_bloom_[___conc_bloom_word_idx (mh)],
+              ___conc_bloom_mask (mh)))
+          {
+            ___msection *sec = gc_radix_lookup_msection (___vms, hdr_ptr);
+            if (sec != 0)
+              {
+                ___WORD *half_base;
+                ___SIZE_TS off;
 
-        /* Address-only pre-filter: ignore young nurseries and post-snapshot
-         * mature allocations strictly before dereferencing *hdr_ptr. */
-        if (sec->gc_gen != 1 || sec->major_mark_epoch != ___vms->mem.major_epoch_)
-          return;
+                if (sec->gc_gen != 1 || sec->major_mark_epoch != ___vms->mem.major_epoch_)
+                  return;
 
-        half_base = sec->base + sec->active_offset;
-        if (hdr_ptr < half_base)
-          return;
+                half_base = sec->base + sec->active_offset;
+                if (hdr_ptr < half_base)
+                  return;
 
-        off = ___CAST(___SIZE_TS, hdr_ptr - half_base);
-        if (off >= sec->major_snapshot_words)
-          return;
+                off = ___CAST(___SIZE_TS, hdr_ptr - half_base);
+                if (off >= sec->major_snapshot_words)
+                  return;
 
-        if (!gc_major_mark_bit_set_atomic (sec, off))
-          return;
+                if (!gc_major_mark_bit_set_atomic (sec, off))
+                  return;
 
-        head = ___WORD_LOAD_ACQUIRE(___CAST(___VOLATILE ___WORD*, hdr_ptr));
-        if (!___TESTTYPE(head, ___FORW) &&
-            ___HD_TYP(head) == ___MOVABLE1 &&
-            ___subtype_has_scmobj_ptrs(___HD_SUBTYPE(head)))
-          major_local_push (___ps, obj);
-        return;
+                head = ___WORD_LOAD_ACQUIRE(___CAST(___VOLATILE ___WORD*, hdr_ptr));
+                if (!___TESTTYPE(head, ___FORW) &&
+                    ___HD_TYP(head) == ___MOVABLE1 &&
+                    ___subtype_has_scmobj_ptrs(___HD_SUBTYPE(head)))
+                  major_local_push (___ps, obj);
+                return;
+              }
+          }
       }
+
+    if (___vms->mem.major_still_span_ == 0 ||
+        (still_a - ___vms->mem.major_still_lo_) >= ___vms->mem.major_still_span_)
+      return;
+
+    {
+      uint64_t sh = ___conc_still_bloom_hash (___CAST(uint64_t, still_a));
+      if (!___conc_bloom_may_contain (
+            ___vms->mem.major_still_bloom_[___conc_bloom_word_idx (sh)],
+            ___conc_bloom_mask (sh)))
+        return;
+    }
   }
 
   head = ___WORD_LOAD_ACQUIRE(___CAST(___VOLATILE ___WORD*, hdr_ptr));
@@ -547,14 +574,17 @@ unsigned int budget;)
 /* Read-only stack root seeding for Initial Mark and STW Remark. */
 ___HIDDEN void major_seed_continuation
    ___P((___virtual_machine_state ___vms,
-         ___processor_state ___ps),
+         ___processor_state dst_ps,
+         ___processor_state src_ps),
         (___vms,
-         ___ps)
+         dst_ps,
+         src_ps)
 ___virtual_machine_state ___vms;
-___processor_state ___ps;)
+___processor_state dst_ps;
+___processor_state src_ps;)
 {
-  ___WORD *fp = ___ps->mem.alloc_stack_ptr_;
-  ___WORD *stack_break = ___ps->stack_break;
+  ___WORD *fp = src_ps->mem.alloc_stack_ptr_;
+  ___WORD *stack_break = src_ps->stack_break;
 
   if (fp != stack_break)
     {
@@ -584,7 +614,7 @@ ___processor_state ___ps;)
           for (;;)
             {
               if (gcmap & 1)
-                major_mark_obj (___vms, ___ps, ___FP_STK(fp, idx));
+                major_mark_obj (___vms, dst_ps, ___FP_STK(fp, idx));
               if (idx == fs)
                 break;
               if ((idx & (___WORD_WIDTH - 1)) == 0)
@@ -604,7 +634,66 @@ ___processor_state ___ps;)
   {
     ___WORD next_frame = ___FP_STK(stack_break, -___BREAK_FRAME_NEXT);
     if (___MEM_ALLOCATED(next_frame))
-      major_mark_obj (___vms, ___ps, next_frame);
+      major_mark_obj (___vms, dst_ps, next_frame);
+  }
+}
+
+
+static void major_seed_pstate_roots
+   ___P((___virtual_machine_state ___vms,
+         ___processor_state dst_ps,
+         ___processor_state src_ps),
+        (___vms,
+         dst_ps,
+         src_ps)
+___virtual_machine_state ___vms;
+___processor_state dst_ps;
+___processor_state src_ps;)
+{
+  size_t i;
+
+  for (i = 0; i < sizeof(src_ps->r) / sizeof(*src_ps->r); i++)
+    major_mark_obj (___vms, dst_ps, src_ps->r[i]);
+
+  for (i = 0; i < sizeof(src_ps->saved) / sizeof(*src_ps->saved); i++)
+    major_mark_obj (___vms, dst_ps, src_ps->saved[i]);
+
+  for (i = 0; i < sizeof(src_ps->type_cache) / sizeof(*src_ps->type_cache); i++)
+    major_mark_obj (___vms, dst_ps, src_ps->type_cache[i]);
+
+  {
+    ___WORD *pbody = ___BODY0_AS(___PROCESSOR_SCMOBJ(src_ps), ___tSUBTYPED);
+    for (i = 0; i < ___PROCESSOR_SIZE; i++)
+      major_mark_obj (___vms, dst_ps, pbody[i]);
+  }
+
+  {
+    ___rc_header *h = src_ps->mem.rc_head_.next;
+    while (h != &src_ps->mem.rc_head_)
+      {
+        major_mark_obj (___vms, dst_ps, h->data);
+        h = h->next;
+      }
+  }
+
+  major_seed_continuation (___vms, dst_ps, src_ps);
+
+  /* Seed already-executable wills as strong roots (testator + action).
+   * Non-executable wills are intentionally NOT seeded in the strong mark phase
+   * so that an unreachable will whose action closure references its testator
+   * does not keep the testator alive; non-executable wills are classified and
+   * marked in Remark Phase B. */
+  {
+    ___WORD curr = src_ps->mem.executable_wills_;
+    while (___UNTAG(curr) != 0)
+      {
+        ___WORD will = ___SUBTYPED_FROM_START(___UNTAG(curr));
+        ___WORD *wb = ___BODY0_AS(will, ___tSUBTYPED);
+        major_mark_obj (___vms, dst_ps, will);
+        major_mark_obj (___vms, dst_ps, wb[___WILL_ACTION]);
+        major_mark_obj (___vms, dst_ps, wb[___WILL_TESTATOR]);
+        curr = wb[___WILL_NEXT];
+      }
   }
 }
 
@@ -618,80 +707,48 @@ ___PSDKR)
   ___PSGET
   ___virtual_machine_state ___vms = ___VMSTATE_FROM_PSTATE(___ps);
   int id = ___PROCESSOR_ID(___ps, ___vms);
-  int np = ___vms->processor_count;
+  int is_coord = (id == ___sync_coordinator_id(___vms));
+  int active_n = ___sync_active_count(___vms);
+  int active_rank = ___sync_active_rank(___vms, id);
   size_t i;
 
-  for (i = 0; i < sizeof(___ps->r) / sizeof(*___ps->r); i++)
-    major_mark_obj (___vms, ___ps, ___ps->r[i]);
+  major_seed_pstate_roots (___vms, ___ps, ___ps);
 
-  for (i = 0; i < sizeof(___ps->saved) / sizeof(*___ps->saved); i++)
-    major_mark_obj (___vms, ___ps, ___ps->saved[i]);
+  if (is_coord)
+    {
+      int k;
+      int np = ___vms->processor_count;
+      for (k = 0; k < np; k++)
+        if (!___sync_processor_active(___vms, k))
+          major_seed_pstate_roots (___vms, ___ps, ___PSTATE_FROM_PROCESSOR_ID(k, ___vms));
+    }
 
-  for (i = 0; i < sizeof(___ps->type_cache) / sizeof(*___ps->type_cache); i++)
-    major_mark_obj (___vms, ___ps, ___ps->type_cache[i]);
-
-  {
-    ___WORD *pbody = ___BODY0_AS(___PROCESSOR_SCMOBJ(___ps), ___tSUBTYPED);
-    for (i = 0; i < ___PROCESSOR_SIZE; i++)
-      major_mark_obj (___vms, ___ps, pbody[i]);
-  }
-
-  {
-    ___rc_header *h = ___ps->mem.rc_head_.next;
-    while (h != &___ps->mem.rc_head_)
-      {
-        major_mark_obj (___vms, ___ps, h->data);
-        h = h->next;
-      }
-  }
-
-  major_seed_continuation (___vms, ___ps);
-
+  if (active_n > 0 && active_rank >= 0)
+    {
 #ifdef ___SINGLE_VM
-  {
-    int lo = (id * ___GLO_SUBLIST_COUNT) / np;
-    int hi = ((id + 1) * ___GLO_SUBLIST_COUNT) / np;
-    while (lo < hi)
-      {
-        ___glo_struct *glo = ___GSTATE->mem.glo_list.sublist[lo].head;
-        while (glo != 0)
-          {
-            major_mark_obj (___vms, ___ps, ___GLOCELL(glo->val));
-            glo = glo->next;
-          }
-        lo++;
-      }
-  }
+      int lo = (active_rank * ___GLO_SUBLIST_COUNT) / active_n;
+      int hi = ((active_rank + 1) * ___GLO_SUBLIST_COUNT) / active_n;
+      while (lo < hi)
+        {
+          ___glo_struct *glo = ___GSTATE->mem.glo_list.sublist[lo].head;
+          while (glo != 0)
+            {
+              major_mark_obj (___vms, ___ps, ___GLOCELL(glo->val));
+              glo = glo->next;
+            }
+          lo++;
+        }
 #else
-  {
-    int n = ___vms->mem.gc_glo_count_;
-    int lo = (id * n) / np;
-    int hi = ((id + 1) * n) / np;
-    int g;
-    for (g = lo; g < hi; g++)
-      major_mark_obj (___vms, ___ps, ___vms->glos[g]);
-  }
+      int n = ___vms->mem.gc_glo_count_;
+      int lo = (active_rank * n) / active_n;
+      int hi = ((active_rank + 1) * n) / active_n;
+      int g;
+      for (g = lo; g < hi; g++)
+        major_mark_obj (___vms, ___ps, ___vms->glos[g]);
 #endif
+    }
 
-  /* Seed already-executable wills as strong roots (testator + action).
-   * Non-executable wills are intentionally NOT seeded in the strong mark phase
-   * so that an unreachable will whose action closure references its testator
-   * (e.g. an interpreted closure environment) does not keep the testator alive;
-   * non-executable wills are classified and marked in Remark Phase B. */
-  {
-    ___WORD curr = ___ps->mem.executable_wills_;
-    while (___UNTAG(curr) != 0)
-      {
-        ___WORD will = ___SUBTYPED_FROM_START(___UNTAG(curr));
-        ___WORD *wb = ___BODY0_AS(will, ___tSUBTYPED);
-        major_mark_obj (___vms, ___ps, will);
-        major_mark_obj (___vms, ___ps, wb[___WILL_ACTION]);
-        major_mark_obj (___vms, ___ps, wb[___WILL_TESTATOR]);
-        curr = wb[___WILL_NEXT];
-      }
-  }
-
-  if (id == 0)
+  if (is_coord)
     {
       ___WORD *vbody = ___BODY0_AS(___VM_SCMOBJ(___vms), ___tSUBTYPED);
       for (i = 0; i < ___VM_SIZE; i++)
@@ -704,7 +761,8 @@ ___PSDKR)
 }
 
 
-/* STW Initial Mark coordinator: establish SATB snapshot boundary and arm SATB. */
+/* STW Initial Mark coordinator: establish SATB snapshot boundary, Dual Bloom
+ * pre-filters (mature-block + mature-still), and arm SATB. */
 ___HIDDEN void major_initial_mark_begin
    ___P((___virtual_machine_state ___vms),
         (___vms)
@@ -714,6 +772,10 @@ ___virtual_machine_state ___vms;)
   int p;
   ___msection *s;
   int rem;
+  ___UWORD mature_lo = ~___CAST(___UWORD, 0);
+  ___UWORD mature_hi = 0;
+  ___UWORD still_lo = ~___CAST(___UWORD, 0);
+  ___UWORD still_hi = 0;
 
   ___vms->mem.major_epoch_++;
   if (___vms->mem.major_epoch_ == 0)
@@ -724,6 +786,8 @@ ___virtual_machine_state ___vms;)
   ___WORD_STORE_RELEASE(&___vms->mem.major_mark_stack_len_atomic_, 0);
   ___vms->mem.minor_young_words_since_major_ = 0;
   ___WORD_STORE_RELEASE(&___vms->mem.major_mark_quiescence_, 0);
+  memset (___vms->mem.major_mature_bloom_, 0, sizeof (___vms->mem.major_mature_bloom_));
+  memset (___vms->mem.major_still_bloom_, 0, sizeof (___vms->mem.major_still_bloom_));
 
   if (___vms->mem.the_msections_ != 0)
     {
@@ -738,50 +802,81 @@ ___virtual_machine_state ___vms;)
           s->major_hole_end = 0;
           s->major_hole_count = 0;
           s->major_sweep_state = 0;
+          if (s->major_snapshot_words > 0)
+            {
+              ___UWORD lo = ___CAST(___UWORD, s->base + s->active_offset);
+              ___UWORD hi = ___CAST(___UWORD, s->base + s->active_offset + s->major_snapshot_words) - 1u;
+              uint64_t b0 = ___conc_mature_bloom_block (___CAST(uint64_t, lo));
+              uint64_t b1 = ___conc_mature_bloom_block (___CAST(uint64_t, hi));
+              uint64_t b;
+              if (lo < mature_lo) mature_lo = lo;
+              if (hi > mature_hi) mature_hi = hi;
+              for (b = b0; b <= b1; b++)
+                {
+                  uint64_t mh = ___conc_mature_bloom_hash (b);
+                  ___vms->mem.major_mature_bloom_[___conc_bloom_word_idx (mh)] |=
+                    ___conc_bloom_mask (mh);
+                }
+            }
           s = s->next;
           rem--;
         }
     }
 
+  if (mature_lo <= mature_hi)
+    {
+      ___vms->mem.major_mature_lo_ = mature_lo;
+      ___vms->mem.major_mature_span_ = (mature_hi - mature_lo) + 1u;
+    }
+  else
+    {
+      ___vms->mem.major_mature_lo_ = 0;
+      ___vms->mem.major_mature_span_ = 0;
+    }
+
   for (p = 0; p < np; p++)
     {
       ___processor_state ps = ___PSTATE_FROM_PROCESSOR_ID(p, ___vms);
+      ___WORD *base = ___CAST(___WORD*, ps->mem.still_objs_);
+      while (base != 0)
+        {
+          ___UWORD ba = ___CAST(___UWORD, base);
+          uint64_t sh = ___conc_still_bloom_hash (___CAST(uint64_t, ba));
+          if (ba < still_lo) still_lo = ba;
+          if (ba > still_hi) still_hi = ba;
+          ___vms->mem.major_still_bloom_[___conc_bloom_word_idx (sh)] |=
+            ___conc_bloom_mask (sh);
+          base = ___CAST(___WORD*, base[___STILL_LINK]);
+        }
       ps->mem.satb_idx_ = 0;
       ___WORD_STORE_RELEASE(&ps->mem.satb_overflow_, 0);
       ps->mem.satb_seen_epoch_ = 0;
       ps->mem.major_mark_local_idx_ = 0;
       ps->mem.satb_active_ = 1;
     }
+
+  if (still_lo <= still_hi)
+    {
+      ___vms->mem.major_still_lo_ = still_lo;
+      ___vms->mem.major_still_span_ = (still_hi - still_lo) + 1u;
+    }
+  else
+    {
+      ___vms->mem.major_still_lo_ = 0;
+      ___vms->mem.major_still_span_ = 0;
+    }
 }
 
 
-/* Parallel Initial Mark bitmap clear + externally-refcounted mature still seeding. */
-___HIDDEN void major_initial_mark_clear_parallel
-   ___P((___PSDNC),
-        (___PSVNC)
-___PSDKR)
+static void major_clear_stills_for_ps
+   ___P((___processor_state dst_ps,
+         ___processor_state src_ps),
+        (dst_ps,
+         src_ps)
+___processor_state dst_ps;
+___processor_state src_ps;)
 {
-  ___PSGET
-  ___virtual_machine_state ___vms = ___VMSTATE_FROM_PSTATE(___ps);
-  int np = ___vms->processor_count;
-  int id = ___PROCESSOR_ID(___ps, ___vms);
-  int mature_n = ___vms->mem.nb_msections_mature_;
-  ___msection *sec;
-  int sec_idx;
-  ___WORD *base;
-
-  if (___vms->mem.the_msections_ != 0)
-    {
-      sec = ___vms->mem.the_msections_->head;
-      for (sec_idx = 0; sec_idx < mature_n && sec != 0; sec_idx++, sec = sec->next)
-        {
-          if ((sec_idx % np) == id)
-            gc_major_mark_bits_clear (sec);
-        }
-    }
-
-  /* Clear major mark bits on mature stills; immediately seed refcount > 0 stills. */
-  base = ___CAST(___WORD*, ___ps->mem.still_objs_);
+  ___WORD *base = ___CAST(___WORD*, src_ps->mem.still_objs_);
   while (base != 0)
     {
       ___WORD refcnt =
@@ -795,11 +890,51 @@ ___PSDKR)
         {
           base[___STILL_MARK] |= ___STILL_MAJOR_MARK_BIT;
           if (___subtype_has_scmobj_ptrs(___HD_SUBTYPE(base[___STILL_HEADER])))
-            major_local_push (___ps,
+            major_local_push (dst_ps,
                               ___TAG(base + ___STILL_BODY - ___REFERENCE_TO_BODY,
                                      ___tSUBTYPED));
         }
       base = ___CAST(___WORD*, base[___STILL_LINK]);
+    }
+}
+
+
+/* Parallel Initial Mark bitmap clear + externally-refcounted mature still seeding. */
+___HIDDEN void major_initial_mark_clear_parallel
+   ___P((___PSDNC),
+        (___PSVNC)
+___PSDKR)
+{
+  ___PSGET
+  ___virtual_machine_state ___vms = ___VMSTATE_FROM_PSTATE(___ps);
+  int id = ___PROCESSOR_ID(___ps, ___vms);
+  int is_coord = (id == ___sync_coordinator_id(___vms));
+  int active_n = ___sync_active_count(___vms);
+  int active_rank = ___sync_active_rank(___vms, id);
+  int mature_n = ___vms->mem.nb_msections_mature_;
+  ___msection *sec;
+  int sec_idx;
+
+  if (___vms->mem.the_msections_ != 0 && active_n > 0 && active_rank >= 0)
+    {
+      sec = ___vms->mem.the_msections_->head;
+      for (sec_idx = 0; sec_idx < mature_n && sec != 0; sec_idx++, sec = sec->next)
+        {
+          if ((sec_idx % active_n) == active_rank)
+            gc_major_mark_bits_clear (sec);
+        }
+    }
+
+  /* Clear major mark bits on mature stills; immediately seed refcount > 0 stills. */
+  major_clear_stills_for_ps (___ps, ___ps);
+
+  if (is_coord)
+    {
+      int k;
+      int np = ___vms->processor_count;
+      for (k = 0; k < np; k++)
+        if (!___sync_processor_active(___vms, k))
+          major_clear_stills_for_ps (___ps, ___PSTATE_FROM_PROCESSOR_ID(k, ___vms));
     }
 
   major_flush_local_mark_buf (___ps);

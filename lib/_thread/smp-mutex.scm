@@ -27,31 +27,56 @@
   (##declare (not interrupts-enabled))
   (macro-mutex-unlock! mutex))
 
+(define-prim (##mutex-lock-defer! mutex)
+  (##declare (not interrupts-enabled))
+  (let ((ct (macro-current-thread)))
+    (if ct
+        (begin
+          (##check-heap-limit)
+          (macro-lock-mutex! mutex)
+          (macro-lock-thread! ct)
+          (let ((owner (macro-btq-owner mutex)))
+            (if (and (##eq? owner (macro-mutex-state-not-abandoned))
+                     (##not (macro-terminated-thread-given-initialized? ct)))
+                (begin
+                  (macro-btq-link! mutex ct)
+                  (macro-thread-intr-defer-set!
+                   ct
+                   (##fx+ (macro-thread-intr-defer ct) 1))
+                  (macro-unlock-thread! ct)
+                  (macro-unlock-mutex! mutex)
+                  #t)
+                (##mutex-lock-out-of-line-impl! mutex #f ct #t))))
+        (macro-mutex-lock-anonymously! mutex #f))))
+
 (define-prim (##with-mutex mutex thunk)
-  (let ((held #f)
-        (deferred #f))
+  (let ((held #f))
     (##dynamic-wind
      (lambda ()
        (##declare (not interrupts-enabled))
-       (macro-mutex-lock! mutex #f (macro-current-thread))
-       (set! held #t)
-       (let ((ct (macro-current-thread)))
-         (if ct
-             (begin
-               (macro-thread-intr-defer-set!
-                ct
-                (##fx+ (macro-thread-intr-defer ct) 1))
-               (set! deferred #t)))))
+       (##with-exception-catcher
+        (lambda (e)
+          ;; Balance ownership and interrupt deferral if acquisition raised
+          ;; (for example abandoned-mutex-exception after ownership transfer).
+          (let ((ct (macro-current-thread)))
+            (if (and ct (##eq? (macro-btq-owner mutex) ct))
+                (begin
+                  (macro-mutex-unlock! mutex)
+                  (let ((d (##fx- (macro-thread-intr-defer ct) 1)))
+                    (macro-thread-intr-defer-set! ct d)
+                    (if (##fx= d 0)
+                        (##thread-drain-interrupts!))))))
+          (##raise e))
+        (lambda ()
+          (##mutex-lock-defer! mutex)
+          (set! held #t))))
      thunk
      (lambda ()
        (##declare (not interrupts-enabled))
        (if held
-           (begin
-             (set! held #f)
-             (macro-mutex-unlock! mutex)))
-       (if deferred
            (let ((ct (macro-current-thread)))
-             (set! deferred #f)
+             (set! held #f)
+             (macro-mutex-unlock! mutex)
              (if ct
                  (let ((d (##fx- (macro-thread-intr-defer ct) 1)))
                    (macro-thread-intr-defer-set! ct d)
@@ -225,6 +250,10 @@
   (##mutex-lock-out-of-line! mutex absrel-timeout #f))
 
 (define-prim (##mutex-lock-out-of-line! mutex absrel-timeout new-owner)
+  (##declare (not interrupts-enabled))
+  (##mutex-lock-out-of-line-impl! mutex absrel-timeout new-owner #f))
+
+(define-prim (##mutex-lock-out-of-line-impl! mutex absrel-timeout new-owner defer?)
 
   (##declare (not interrupts-enabled))
 
@@ -287,6 +316,12 @@
 
                                           ;; thread becomes the mutex's owner
                                           (macro-btq-link! mutex new-owner)
+
+                                          (if (and defer?
+                                                   (##eq? new-owner current-thread))
+                                              (macro-thread-intr-defer-set!
+                                               current-thread
+                                               (##fx+ (macro-thread-intr-defer current-thread) 1)))
 
                                           ;; release low-level lock of thread
                                           (if (##not (##eq? new-owner
@@ -391,9 +426,13 @@
                                 current-thread)))
 
                          ;; by default resuming thread should return void
+                         ;; (use ##thread-void-defer-action! sentinel when ##with-mutex
+                         ;; requires intr-defer to begin atomically upon ownership handoff)
                          (macro-thread-resume-thunk-set!
                           current-thread
-                          ##thread-void-action!)
+                          (if defer?
+                              ##thread-void-defer-action!
+                              ##thread-void-action!))
 
                          ;; release low-level lock of new owner thread
                          (if (and new-owner
@@ -476,6 +515,13 @@
 
                 ;; new-owner becomes the mutex's owner
                 (macro-btq-link! mutex new-owner)
+
+                (if (and (##eq? new-owner first-thread)
+                         (##eq? (macro-thread-resume-thunk first-thread)
+                                ##thread-void-defer-action!))
+                    (macro-thread-intr-defer-set!
+                     first-thread
+                     (##fx+ (macro-thread-intr-defer first-thread) 1)))
 
                 ;; the new-owner inherits the priority of the thread
                 ;; that is next in line to wake up on the mutex
@@ -576,6 +622,13 @@
 
                 ;; new-owner becomes the mutex's owner
                 (macro-btq-link! mutex new-owner)
+
+                (if (and (##eq? new-owner thread)
+                         (##eq? (macro-thread-resume-thunk thread)
+                                ##thread-void-defer-action!))
+                    (macro-thread-intr-defer-set!
+                     thread
+                     (##fx+ (macro-thread-intr-defer thread) 1)))
 
                 ;; the new-owner inherits the priority of the thread
                 ;; that is next in line to wake up on the mutex

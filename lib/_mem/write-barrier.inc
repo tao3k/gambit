@@ -258,69 +258,104 @@ ___SCMOBJ old_val;)
 
   {
     ___WORD *hdr_ptr = body - 1;
-    ___msection *sec = gc_radix_lookup_msection (___vms, hdr_ptr);
+    ___UWORD hdr_a = ___CAST(___UWORD, hdr_ptr);
+    ___UWORD still_a = ___CAST(___UWORD, body - ___STILL_BODY);
+    int mature_may = 0;
+    int still_may = 0;
 
-    if (sec != 0)
+    /* Address-only STW-frozen Dual Bloom pre-filter: rejects young nursery,
+     * post-snapshot, and permanent pointers in 1 L1 load with zero radix walk
+     * and zero *hdr_ptr dereference. */
+    if (___vms->mem.major_mature_span_ != 0 &&
+        (hdr_a - ___vms->mem.major_mature_lo_) < ___vms->mem.major_mature_span_)
       {
-        ___WORD *half_base;
-        ___SIZE_TS off;
+        uint64_t mh = ___conc_mature_bloom_hash (
+          ___conc_mature_bloom_block (___CAST(uint64_t, hdr_a)));
+        mature_may = ___conc_bloom_may_contain (
+          ___vms->mem.major_mature_bloom_[___conc_bloom_word_idx (mh)],
+          ___conc_bloom_mask (mh));
+      }
 
-        /* Address-only filter: skip young and post-snapshot msection objects
-         * strictly before dereferencing *hdr_ptr. */
-        if (sec->gc_gen != 1 || sec->major_mark_epoch != cur_epoch)
-          {
-            ___ps->mem.satb_seen_[seen_idx] = old_val;
-            return;
-          }
+    if (mature_may)
+      {
+        ___msection *sec = gc_radix_lookup_msection (___vms, hdr_ptr);
 
-        half_base = sec->base + sec->active_offset;
-        if (hdr_ptr < half_base)
+        if (sec != 0)
           {
-            ___ps->mem.satb_seen_[seen_idx] = old_val;
-            return;
-          }
+            ___WORD *half_base;
+            ___SIZE_TS off;
 
-        off = ___CAST(___SIZE_TS, hdr_ptr - half_base);
-        if (off >= sec->major_snapshot_words)
-          {
-            ___ps->mem.satb_seen_[seen_idx] = old_val;
-            return;
-          }
-        else
-          {
-            ___WORD *bits = section_major_mark_bits (sec);
-            ___SIZE_TS widx = off / ___WORD_WIDTH;
-            ___WORD mask = ___CAST(___WORD, 1) << (off % ___WORD_WIDTH);
-            if ((___WORD_LOAD_RELAXED(___CAST(___VOLATILE ___WORD*, &bits[widx])) & mask) != 0)
+            if (sec->gc_gen != 1 || sec->major_mark_epoch != cur_epoch)
               {
                 ___ps->mem.satb_seen_[seen_idx] = old_val;
                 return;
               }
-          }
-      }
-    else
-      {
-        head = ___WORD_LOAD_ACQUIRE(___CAST(___VOLATILE ___WORD*, hdr_ptr));
-        typ = ___HD_TYP(head);
 
-        if (typ == ___MOVABLE0 || typ == ___PERM)
-          {
-            ___ps->mem.satb_seen_[seen_idx] = old_val;
-            return;
-          }
-
-        if (typ == ___STILL)
-          {
-            ___WORD *base = body - ___STILL_BODY;
-            ___WORD m = ___WORD_LOAD_ACQUIRE(___CAST(___VOLATILE ___WORD*, &base[___STILL_MARK]));
-            if ((m & 3) == ___STILL_YOUNG_CLEAN || (m & ___STILL_MAJOR_MARK_BIT) != 0)
+            half_base = sec->base + sec->active_offset;
+            if (hdr_ptr < half_base)
               {
                 ___ps->mem.satb_seen_[seen_idx] = old_val;
                 return;
               }
+
+            off = ___CAST(___SIZE_TS, hdr_ptr - half_base);
+            if (off >= sec->major_snapshot_words)
+              {
+                ___ps->mem.satb_seen_[seen_idx] = old_val;
+                return;
+              }
+            else
+              {
+                ___WORD *bits = section_major_mark_bits (sec);
+                ___SIZE_TS widx = off / ___WORD_WIDTH;
+                ___WORD mask = ___CAST(___WORD, 1) << (off % ___WORD_WIDTH);
+                if ((___WORD_LOAD_RELAXED(___CAST(___VOLATILE ___WORD*, &bits[widx])) & mask) != 0)
+                  {
+                    ___ps->mem.satb_seen_[seen_idx] = old_val;
+                    return;
+                  }
+              }
+
+            goto satb_buffer_obj;
           }
       }
+
+    if (___vms->mem.major_still_span_ != 0 &&
+        (still_a - ___vms->mem.major_still_lo_) < ___vms->mem.major_still_span_)
+      {
+        uint64_t sh = ___conc_still_bloom_hash (___CAST(uint64_t, still_a));
+        still_may = ___conc_bloom_may_contain (
+          ___vms->mem.major_still_bloom_[___conc_bloom_word_idx (sh)],
+          ___conc_bloom_mask (sh));
+      }
+
+    if (!still_may)
+      {
+        ___ps->mem.satb_seen_[seen_idx] = old_val;
+        return;
+      }
+
+    head = ___WORD_LOAD_ACQUIRE(___CAST(___VOLATILE ___WORD*, hdr_ptr));
+    typ = ___HD_TYP(head);
+
+    if (typ != ___STILL)
+      {
+        ___ps->mem.satb_seen_[seen_idx] = old_val;
+        return;
+      }
+
+    {
+      ___WORD *base = body - ___STILL_BODY;
+      ___WORD m = ___WORD_LOAD_ACQUIRE(___CAST(___VOLATILE ___WORD*, &base[___STILL_MARK]));
+      if ((m & 3) == ___STILL_YOUNG_CLEAN || (m & ___STILL_MAJOR_MARK_BIT) != 0)
+        {
+          ___ps->mem.satb_seen_[seen_idx] = old_val;
+          return;
+        }
+    }
   }
+
+ satb_buffer_obj:
 
   if (___ps->mem.satb_idx_ >= ___GC_SATB_BUF_SIZE)
     major_flush_satb_buf (___ps);

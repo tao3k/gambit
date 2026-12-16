@@ -250,11 +250,11 @@ ___WORD *chunk_end;)
 #ifndef ___SINGLE_THREADED_VMS
       ___SPINLOCK_UNLOCK(heap_chunks_to_scan_lock);
       if (___WORD_LOAD_ACQUIRE(&scan_workers_count[traverse_weak_refs]) <
-          ___VMSTATE_FROM_PSTATE(___ps)->processor_count)
+          ___sync_active_count(___VMSTATE_FROM_PSTATE(___ps)))
         {
           ___MUTEX_LOCK(scan_termination_mutex);
           if (___WORD_LOAD_RELAXED(&scan_workers_count[traverse_weak_refs]) <
-              ___VMSTATE_FROM_PSTATE(___ps)->processor_count)
+              ___sync_active_count(___VMSTATE_FROM_PSTATE(___ps)))
             ___CONDVAR_SIGNAL(scan_termination_condvar);
           ___MUTEX_UNLOCK(scan_termination_mutex);
         }
@@ -401,9 +401,12 @@ ___processor_state ___ps;)
  * promotion into the mature prefix.
  */
 ___HIDDEN void next_promo_heap_msection
-   ___P((___processor_state ___ps),
-        (___ps)
-___processor_state ___ps;)
+   ___P((___processor_state ___ps,
+         ___SIZE_TS min_words),
+        (___ps,
+         min_words)
+___processor_state ___ps;
+___SIZE_TS min_words;)
 {
   ___msection *ms;
   if (heap_msection != 0 && heap_msection != stack_msection)
@@ -421,7 +424,7 @@ ___processor_state ___ps;)
     }
   words_prev_msections += alloc_heap_ptr - alloc_heap_start;
 
-  if (gc_immix_try_claim_hole_section (___ps))
+  if (gc_immix_try_claim_hole_section (___ps, min_words))
     return;
 
   ALLOC_MEM_LOCK();
@@ -541,8 +544,8 @@ ___virtual_machine_state ___vms;)
 
   /* Initialize the active scanning workers count */
 
-  ___WORD_STORE_RELEASE(&scan_workers_count[0], np);
-  ___WORD_STORE_RELEASE(&scan_workers_count[1], np);
+  ___WORD_STORE_RELEASE(&scan_workers_count[0], ___sync_active_count(___vms));
+  ___WORD_STORE_RELEASE(&scan_workers_count[1], ___sync_active_count(___vms));
 
 #endif
 

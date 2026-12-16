@@ -403,7 +403,7 @@ ___virtual_machine_state ___vms;)
     {
       ___processor_state ___ps = ___PSTATE_FROM_PROCESSOR_ID(i, ___vms);
 
-      if (!gc_immix_try_claim_hole_section (___ps))
+      if (!gc_immix_try_claim_hole_section (___ps, 0))
         {
           if (alloc != 0)
             {
@@ -428,8 +428,8 @@ ___virtual_machine_state ___vms;)
     }
 
 #ifndef ___SINGLE_THREADED_VMS
-  ___WORD_STORE_RELEASE(&scan_workers_count[0], np);
-  ___WORD_STORE_RELEASE(&scan_workers_count[1], np);
+  ___WORD_STORE_RELEASE(&scan_workers_count[0], ___sync_active_count(___vms));
+  ___WORD_STORE_RELEASE(&scan_workers_count[1], ___sync_active_count(___vms));
 #endif
 
 #undef ___VMSTATE_MEM
@@ -688,13 +688,14 @@ ___PSDKR)
 {
   ___PSGET
   ___virtual_machine_state ___vms = ___VMSTATE_FROM_PSTATE(___ps);
-  int np = ___vms->processor_count;
   int id = ___PROCESSOR_ID(___ps, ___vms);
+  int active_n = ___sync_active_count(___vms);
+  int active_rank = ___sync_active_rank(___vms, id);
   int mature_n = ___vms->mem.nb_msections_mature_;
   ___msection *sec;
   int sec_idx;
 
-  if (___vms->mem.the_msections_ == 0 || mature_n <= 0)
+  if (___vms->mem.the_msections_ == 0 || mature_n <= 0 || active_n <= 0 || active_rank < 0)
     return;
 
   sec = ___vms->mem.the_msections_->head;
@@ -710,7 +711,7 @@ ___PSDKR)
       unsigned int cidx_end;
       unsigned int cidx;
 
-      if ((sec_idx % np) != id)
+      if ((sec_idx % active_n) != active_rank)
         continue;
 
       /* Selective evacuation must scan every surviving pinned mature section

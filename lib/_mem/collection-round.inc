@@ -1,3 +1,16 @@
+static void drain_parked_scan_queues
+   ___P((___processor_state pps),
+        (pps)
+___processor_state pps;)
+{
+  do
+    {
+      scan_still_objs_to_scan (___PSANC(pps));
+      scan_movable_objs_to_scan (___PSANC(pps));
+    } while (___CAST(___WORD*, pps->mem.still_objs_to_scan_) != 0);
+}
+
+
 ___HIDDEN void garbage_collect_mark_strong_phase
    ___P((___PSDNC),
         (___PSVNC)
@@ -5,13 +18,14 @@ ___PSDKR)
 {
   ___PSGET
   ___virtual_machine_state ___vms = ___VMSTATE_FROM_PSTATE(___ps);
+  int is_coord = (___PROCESSOR_ID(___ps,___vms) == ___sync_coordinator_id(___vms));
 
 #ifdef ENABLE_GC_ACTLOG_PHASES
   ___ACTLOG_BEGIN_PS(mark_strong_phase,_);
 #endif
 
 #ifdef ENABLE_GC_TRACE_PHASES
-  if (___PROCESSOR_ID(___ps,___vms) == 0)
+  if (is_coord)
     ___printf ("garbage_collect_mark_strong_phase\n");
   BARRIER();
 #endif
@@ -30,7 +44,7 @@ ___PSDKR)
 
   traverse_weak_refs = 0; /* don't traverse weak references in this phase */
 
-  if (___PROCESSOR_ID(___ps,___vms) == 0)
+  if (is_coord)
     {
       mark_vm_scmobj (___PSPNC);
       mark_symkey_tables (___PSPNC);
@@ -56,6 +70,29 @@ ___PSDKR)
       scan_dirty_mature_stills (___PSPNC);
     }
 
+  /* Coordinator proxies strong roots and local scan queues of parked FFI processors. */
+  if (is_coord)
+    {
+      int k;
+      int np = ___vms->processor_count;
+      for (k = 0; k < np; k++)
+        if (!___sync_processor_active(___vms, k))
+          {
+            ___processor_state pps = ___PSTATE_FROM_PROCESSOR_ID(k, ___vms);
+            pps->mem.reached_gc_hash_tables_ = ___GCHASHTABLE_LIST_END;
+            pps->mem.traverse_weak_refs_ = 0;
+            mark_rc (___PSANC(pps));
+            mark_continuation (___PSANC(pps));
+            mark_registers (___PSANC(pps));
+            mark_saved (___PSANC(pps));
+            mark_type_cache (___PSANC(pps));
+            mark_processor_scmobj (___PSANC(pps));
+            if (gc_is_minor)
+              scan_dirty_mature_stills (___PSANC(pps));
+            drain_parked_scan_queues (pps);
+          }
+    }
+
   mark_reachable_from_marked (___PSPNC);
 
 #ifdef ENABLE_GC_ACTLOG_PHASES
@@ -71,6 +108,7 @@ ___PSDKR)
 {
   ___PSGET
   ___virtual_machine_state ___vms = ___VMSTATE_FROM_PSTATE(___ps);
+  int is_coord = (___PROCESSOR_ID(___ps,___vms) == ___sync_coordinator_id(___vms));
 
   /*
    * At this point all of the objects accessible from the roots
@@ -83,7 +121,7 @@ ___PSDKR)
 #endif
 
 #ifdef ENABLE_GC_TRACE_PHASES
-  if (___PROCESSOR_ID(___ps,___vms) == 0)
+  if (is_coord)
     ___printf ("garbage_collect_mark_weak_phase\n");
   BARRIER();
 #endif
@@ -92,9 +130,32 @@ ___PSDKR)
 
   process_wills (___PSPNC);
 
+  if (is_coord)
+    {
+      int k;
+      int np = ___vms->processor_count;
+      for (k = 0; k < np; k++)
+        if (!___sync_processor_active(___vms, k))
+          {
+            ___processor_state pps = ___PSTATE_FROM_PROCESSOR_ID(k, ___vms);
+            pps->mem.traverse_weak_refs_ = 1;
+            process_wills (___PSANC(pps));
+            drain_parked_scan_queues (pps);
+          }
+    }
+
   mark_reachable_from_marked (___PSPNC);
 
   move_continuation (___PSPNC);
+
+  if (is_coord)
+    {
+      int k;
+      int np = ___vms->processor_count;
+      for (k = 0; k < np; k++)
+        if (!___sync_processor_active(___vms, k))
+          move_continuation (___PSANC(___PSTATE_FROM_PROCESSOR_ID(k, ___vms)));
+    }
 
 #ifdef ENABLE_GC_ACTLOG_PHASES
   ___ACTLOG_END_PS();
@@ -109,13 +170,14 @@ ___PSDKR)
 {
   ___PSGET
   ___virtual_machine_state ___vms = ___VMSTATE_FROM_PSTATE(___ps);
+  int is_coord = (___PROCESSOR_ID(___ps,___vms) == ___sync_coordinator_id(___vms));
 
 #ifdef ENABLE_GC_ACTLOG_PHASES
   ___ACTLOG_BEGIN_PS(cleanup_phase,_);
 #endif
 
 #ifdef ENABLE_GC_TRACE_PHASES
-  if (___PROCESSOR_ID(___ps,___vms) == 0)
+  if (is_coord)
     ___printf ("garbage_collect_cleanup_phase\n");
   BARRIER();
 #endif
@@ -123,6 +185,19 @@ ___PSDKR)
   process_gc_hash_tables (___PSPNC);
 
   free_unmarked_still_objs (___PSPNC);
+
+  if (is_coord)
+    {
+      int k;
+      int np = ___vms->processor_count;
+      for (k = 0; k < np; k++)
+        if (!___sync_processor_active(___vms, k))
+          {
+            ___processor_state pps = ___PSTATE_FROM_PROCESSOR_ID(k, ___vms);
+            process_gc_hash_tables (___PSANC(pps));
+            free_unmarked_still_objs (___PSANC(pps));
+          }
+    }
 
 #ifdef ENABLE_GC_ACTLOG_PHASES
   ___ACTLOG_END_PS();
@@ -139,6 +214,7 @@ ___processor_state ___ps;
 ___SIZE_TS requested_words_still;)
 {
   ___virtual_machine_state ___vms = ___VMSTATE_FROM_PSTATE(___ps);
+  int is_coord = (___PROCESSOR_ID(___ps,___vms) == ___sync_coordinator_id(___vms));
   ___BOOL overflow = 0;
   ___BOOL force_contract = 0;
   ___BOOL force_full = 0;
@@ -150,7 +226,7 @@ ___SIZE_TS requested_words_still;)
 
   /* Start measuring GC statistics */
 
-  if (___PROCESSOR_ID(___ps,___vms) == 0)
+  if (is_coord)
     {
 #ifdef ENABLE_GC_TRACE_PHASES
       ___printf ("----------------------------------------- GC START #%d\n", ___CAST(int,nb_gcs)+1);
@@ -196,12 +272,27 @@ ___SIZE_TS requested_words_still;)
 
   bytes_allocated_minus_occupied += bytes_occupied(___ps);
 
+  /* Coordinator proxies fp/hp recovery and byte accounting for parked FFI processors. */
+  if (is_coord)
+    {
+      int k;
+      int np = ___vms->processor_count;
+      for (k = 0; k < np; k++)
+        if (!___sync_processor_active(___vms, k))
+          {
+            ___processor_state pps = ___PSTATE_FROM_PROCESSOR_ID(k, ___vms);
+            pps->mem.alloc_stack_ptr_ = pps->fp;
+            pps->mem.alloc_heap_ptr_  = pps->hp;
+            pps->mem.bytes_allocated_minus_occupied_ += bytes_occupied(pps);
+          }
+    }
+
   BARRIER();
 
 
   /* Determine whether this GC was explicitly requested (not limit-triggered). */
 
-  if (___PROCESSOR_ID(___ps,___vms) == 0)
+  if (is_coord)
     {
       int p;
       int np = ___vms->processor_count;
@@ -251,7 +342,7 @@ ___SIZE_TS requested_words_still;)
 
   /* Seal promoted mature sections */
 
-  if (___PROCESSOR_ID(___ps,___vms) == 0)
+  if (is_coord)
     gc_seal_and_promote_sections_vmstate (___vms);
 
   BARRIER();
@@ -263,7 +354,7 @@ ___SIZE_TS requested_words_still;)
 
   /* Resize heap and assign fresh young nurseries */
 
-  if (___PROCESSOR_ID(___ps,___vms) == 0)
+  if (is_coord)
     {
       overflow = resize_heap (___vms, requested_words_still, force_contract);
       if (overflow && gc_is_minor && gc_is_minor != ___GC_MODE_FULL_IMMIX && !force_full)
@@ -293,6 +384,22 @@ ___SIZE_TS requested_words_still;)
       alloc_heap_ptr = 0;
       alloc_heap_limit = 0;
       words_prev_msections = 0;
+      if (is_coord)
+        {
+          int k;
+          int np = ___vms->processor_count;
+          for (k = 0; k < np; k++)
+            if (!___sync_processor_active(___vms, k))
+              {
+                ___processor_state pps = ___PSTATE_FROM_PROCESSOR_ID(k, ___vms);
+                pps->fp = pps->mem.alloc_stack_ptr_;
+                pps->mem.heap_msection_ = 0;
+                pps->mem.alloc_heap_start_ = 0;
+                pps->mem.alloc_heap_ptr_ = 0;
+                pps->mem.alloc_heap_limit_ = 0;
+                pps->mem.words_prev_msections_ = 0;
+              }
+        }
       force_full = 1;
       BARRIER();
       goto retry_gc;
@@ -312,10 +419,22 @@ ___SIZE_TS requested_words_still;)
   bytes_allocated_minus_occupied -= bytes_occupied(___ps);
 
 
-  /* Finalize measuring GC statistics */
+  /* Finalize measuring GC statistics and proxy post-GC prep for parked processors */
 
-  if (___PROCESSOR_ID(___ps,___vms) == 0)
+  if (is_coord)
     {
+      int k;
+      int np = ___vms->processor_count;
+      for (k = 0; k < np; k++)
+        if (!___sync_processor_active(___vms, k))
+          {
+            ___processor_state pps = ___PSTATE_FROM_PROCESSOR_ID(k, ___vms);
+            gc_reset_wb_caches (pps);
+            if (pps->mem.alloc_heap_ptr_ > pps->mem.alloc_heap_limit_ - ___MSECTION_FUDGE)
+              next_heap_msection (pps);
+            pps->mem.bytes_allocated_minus_occupied_ -= bytes_occupied(pps);
+          }
+
       ___process_times (&user_time_end, &sys_time_end, &real_time_end);
 
       user_time = user_time_end - user_time_start;
@@ -345,6 +464,15 @@ ___SIZE_TS requested_words_still;)
   /* Prepare to continue executing program */
 
   prepare_mem_pstate (___ps);
+
+  if (is_coord)
+    {
+      int k;
+      int np = ___vms->processor_count;
+      for (k = 0; k < np; k++)
+        if (!___sync_processor_active(___vms, k))
+          prepare_mem_pstate (___PSTATE_FROM_PROCESSOR_ID(k, ___vms));
+    }
 
 
   ___ACTLOG_END_PS();

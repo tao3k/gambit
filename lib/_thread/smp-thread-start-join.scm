@@ -257,7 +257,14 @@
                    (if new-owner
                        (if (and (macro-thread-end-condvar new-owner)
                                 (##not (##eq? (macro-thread-cont new-owner) #t)))
-                           (macro-btq-link! btq new-owner)
+                           (begin
+                             (macro-btq-link! btq new-owner)
+                             (if (and (##eq? new-owner next-thread)
+                                      (##eq? (macro-thread-resume-thunk next-thread)
+                                             ##thread-void-defer-action!))
+                                 (macro-thread-intr-defer-set!
+                                  next-thread
+                                  (##fx+ (macro-thread-intr-defer next-thread) 1))))
                            (macro-btq-unlink! btq (macro-mutex-state-abandoned)))
                        (macro-btq-unlink! btq (macro-mutex-state-not-owned)))
                    (macro-thread-result-set! next-thread #f)

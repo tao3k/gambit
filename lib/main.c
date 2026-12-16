@@ -441,8 +441,8 @@ ___mod_or_lnk (*linker)();)
 {
 #define LARGEST_ULONG (unsigned long)(~___CAST(unsigned long,0))
 
-  ___UCS_2STRING *argv;
-  ___UCS_2STRING *current_argv = argv;
+  ___UCS_2STRING *argv = NULL;
+  ___UCS_2STRING *current_argv = NULL;
   ___UCS_2STRING cmd_line_runtime_options;
   ___UCS_2STRING script_line = 0;
   int extra_arg_pos = 1;

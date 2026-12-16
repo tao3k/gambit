@@ -98,6 +98,49 @@ extern int ___vm_work_park_wait_if_unchanged
         ());
 
 
+extern void ___enter_blocking_ffi
+   ___P((___processor_state ___ps),
+        ());
+
+
+extern void ___leave_blocking_ffi
+   ___P((___processor_state ___ps),
+        ());
+
+
+extern void ___enter_blocking_ffi_depth
+   ___P((___processor_state ___ps,
+         int depth),
+        ());
+
+
+extern int ___leave_blocking_ffi_all
+   ___P((___processor_state ___ps),
+        ());
+
+
+extern int ___sync_processor_active
+   ___P((___virtual_machine_state ___vms,
+         int id),
+        ());
+
+
+extern int ___sync_coordinator_id
+   ___P((___virtual_machine_state ___vms),
+        ());
+
+
+extern int ___sync_active_count
+   ___P((___virtual_machine_state ___vms),
+        ());
+
+
+extern int ___sync_active_rank
+   ___P((___virtual_machine_state ___vms,
+         int id),
+        ());
+
+
 #ifdef ___SINGLE_THREADED_VMS
 #define BARRIER()
 #else

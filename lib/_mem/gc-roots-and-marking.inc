@@ -88,7 +88,7 @@ ___WORD n;)
                   {
                     alloc_heap_ptr = alloc;
                     end_heap_chunk (___ps);
-                    next_promo_heap_msection (___ps);
+                    next_promo_heap_msection (___ps, words + 2);
                     prepare_heap_msection (___ps);
                     alloc = alloc_heap_ptr;
                     limit = alloc_heap_limit;
@@ -345,7 +345,7 @@ ___WORD *orig_ptr;)
                   alloc_heap_ptr = alloc;
                   end_heap_chunk (___ps);
                 }
-              next_promo_heap_msection (___ps);
+              next_promo_heap_msection (___ps, words + ___SUBTYPED_BODY);
               prepare_heap_msection (___ps);
               alloc = alloc_heap_ptr;
               limit = alloc_heap_limit;

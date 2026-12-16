@@ -224,6 +224,8 @@ ___virtual_machine_state ___vms;)
 
 #endif
 
+  ___ps->ffi_park_depth = 0;
+
   /*
    * Setup synchronous operation system.
    */

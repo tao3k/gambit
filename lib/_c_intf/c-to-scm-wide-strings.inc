@@ -265,6 +265,13 @@ ___SCMOBJ proc_or_false;)
 {
   ___SCMOBJ stack_marker;
   void *proc_root = 0;
+#ifndef ___SINGLE_THREADED_VMS
+  int saved_park = 0;
+
+  /* Unpark cleanly if a c-define callback re-enters Scheme from parked blocking FFI. */
+  if (___ps != NULL && ___ps == ___PSTATE && ___ps->ffi_park_depth > 0)
+    saved_park = ___leave_blocking_ffi_all (___ps);
+#endif
 
   /*
    * Root proc_or_false in this processor's per-processor RC list before
@@ -274,14 +281,20 @@ ___SCMOBJ proc_or_false;)
     {
       proc_root = ___alloc_rc (___PSP 0);
       if (proc_root == 0)
-        return ___FIX(___SFUN_HEAP_OVERFLOW_ERR);
+        {
+#ifndef ___SINGLE_THREADED_VMS
+          if (saved_park > 0)
+            ___enter_blocking_ffi_depth (___ps, saved_park);
+#endif
+          return ___FIX(___SFUN_HEAP_OVERFLOW_ERR);
+        }
       ___set_data_rc (proc_root, proc_or_false);
     }
 
 #ifdef ___SINGLE_THREADED_VMS
   stack_marker = ___make_vector (___ps, 1, ___FAL);
 #else
-  stack_marker = ___make_vector (___ps, 2, ___FAL);
+  stack_marker = ___make_vector (___ps, 3, ___FAL);
 #endif
 
   if (proc_root != 0)
@@ -291,7 +304,13 @@ ___SCMOBJ proc_or_false;)
     }
 
   if (___FIXNUMP(stack_marker))
-    return ___FIX(___SFUN_HEAP_OVERFLOW_ERR);
+    {
+#ifndef ___SINGLE_THREADED_VMS
+      if (saved_park > 0)
+        ___enter_blocking_ffi_depth (___ps, saved_park);
+#endif
+      return ___FIX(___SFUN_HEAP_OVERFLOW_ERR);
+    }
 
   if (proc_or_false == ___FAL)
     ___VECTORELEM(stack_marker, 0) = ___data_rc (___c_closure_self ());
@@ -300,6 +319,7 @@ ___SCMOBJ proc_or_false;)
 
 #ifndef ___SINGLE_THREADED_VMS
   ___VECTORELEM(stack_marker, 1) = ___FIX(___PROCESSOR_ID(___ps,___VMSTATE_FROM_PSTATE(___ps)));
+  ___VECTORELEM(stack_marker, 2) = ___FIX(saved_park);
 #endif
 
   *marker = stack_marker;
@@ -318,8 +338,15 @@ ___EXP_FUNC(void,___kill_sfun_stack_marker)
         (marker)
 ___SCMOBJ marker;)
 {
+#ifndef ___SINGLE_THREADED_VMS
+  int saved_park = ___INT(___VECTORELEM(marker, 2));
+#endif
   ___VECTORELEM(marker, 0) = ___FAL; /* invalidate the C stack frame */
   ___still_obj_refcount_dec (marker); /* allow GC of stack marker */
+#ifndef ___SINGLE_THREADED_VMS
+  if (saved_park > 0)
+    ___enter_blocking_ffi_depth (___PSTATE, saved_park);
+#endif
 }
 
 

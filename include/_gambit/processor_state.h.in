@@ -10,6 +10,7 @@
 
     ___atomic_word_box runq_bit_active_;
     ___atomic_word_box idle_parked_;
+    int ffi_park_depth;
 
 #ifdef ___DEBUG_CTRL_FLOW_HISTORY
     unsigned int ctrl_flow_history_index;

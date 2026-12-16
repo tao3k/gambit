@@ -58,11 +58,7 @@ int code;)
     {
       ___SIGNAL_SAFE_STACK_TRIP_ON();
       ___SIGNAL_SAFE_MEMORY_BARRIER(); /* make sure write happens promptly */
-#ifndef ___SINGLE_THREADED_VMS
-      if (___ps->vmstate != NULL)
-        ___vm_work_notify_all (___ps->vmstate);
-#endif
-      ___device_select_abort (___ps); /* abort ___device_select if waiting */
+      ___device_select_abort (___ps); /* abort select and notify idle parker */
     }
 }
 
@@ -87,10 +83,6 @@ int code;)
     {
       ___SIGNAL_SAFE_STACK_TRIP_ON();
       ___SIGNAL_SAFE_MEMORY_BARRIER();
-#ifndef ___SINGLE_THREADED_VMS
-      if (___ps->vmstate != NULL)
-        ___vm_work_notify_all (___ps->vmstate);
-#endif
       ___device_select_abort (___ps);
     }
 }
@@ -116,7 +108,10 @@ ___virtual_machine_state ___vms;)
                  ___CONC_U32_LOAD_ACQUIRE (
                    ___CAST(___CONC_VOLATILE uint32_t*, ___AU32_PTR (&___vms->work_parker_word_))) >> 16);
 #else
-  return ___AW_LOAD_ACQUIRE (&___vms->work_parker_fallback_epoch_) & ___CAST(___WORD, 0xffff);
+  /* Native futex parker is inactive (___vm_work_park_wait_if_unchanged returns -1);
+   * stay strictly lock-free and async-signal-safe without touching emulated CAS. */
+  (void)___vms;
+  return 0;
 #endif
 }
 
@@ -137,14 +132,8 @@ ___virtual_machine_state ___vms;)
   errno = saved_errno;
 #endif
 #else
-  ___WORD old = ___AW_LOAD_ACQUIRE (&___vms->work_parker_fallback_epoch_);
-  for (;;)
-    {
-      ___WORD found = ___AW_CAS (&___vms->work_parker_fallback_epoch_, old, old + 1);
-      if (found == old)
-        break;
-      old = found;
-    }
+  /* Native futex parker is inactive; never invoke emulated mutex CAS from signal path. */
+  (void)___vms;
 #endif
 }
 
@@ -165,14 +154,8 @@ ___virtual_machine_state ___vms;)
   errno = saved_errno;
 #endif
 #else
-  ___WORD old = ___AW_LOAD_ACQUIRE (&___vms->work_parker_fallback_epoch_);
-  for (;;)
-    {
-      ___WORD found = ___AW_CAS (&___vms->work_parker_fallback_epoch_, old, old + 1);
-      if (found == old)
-        break;
-      old = found;
-    }
+  /* Native futex parker is inactive; never invoke emulated mutex CAS from signal path. */
+  (void)___vms;
 #endif
 }
 
@@ -196,6 +179,10 @@ ___WORD expected_epoch;)
   if (___gc_idle_cooperative_step (___ps))
     return 0;
 
+  /* Park cooperatively BEFORE sleeping in the idle futex so active mutators
+   * run Minor/Major GC without waking sleeping idle processors. */
+  ___enter_blocking_ffi (___ps);
+
   word = ___CAST(___CONC_VOLATILE uint32_t*, ___AU32_PTR (&___vms->work_parker_word_));
   snap = ___conc_work_park_prepare (word);
 
@@ -207,6 +194,7 @@ ___WORD expected_epoch;)
     {
       ___AW_STORE_RELEASE (&___ps->idle_parked_, 0);
       ___conc_work_park_cancel (word);
+      ___leave_blocking_ffi (___ps);
       return 0;
     }
 
@@ -215,6 +203,7 @@ ___WORD expected_epoch;)
   ___mask_heartbeat_interrupts_end (&heartbeat_interrupts);
 
   ___AW_STORE_RELEASE (&___ps->idle_parked_, 0);
+  ___leave_blocking_ffi (___ps);
   return 1;
 #else
   (void)___ps;

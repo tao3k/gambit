@@ -68,6 +68,31 @@ typedef struct ___vm_lifecycle_struct
     ___MUTEX_DECL(launch_mut)
     ___CONDVAR_DECL(launch_cv)
     ___vm_resize_slot slots[___MAX_PROCESSORS];
+    /* Cooperative blocking-FFI parking and asymmetric active-subset sync state */
+    ___conc_u32_cell sync_ffi_gate_;
+    ___conc_u32_cell sync_part_lock_;
+    ___conc_u32_cell sync_part_cv_seq_;
+    ___conc_u32_cell sync_bar_lock_;
+    ___conc_u32_cell sync_bar_gen_;
+    ___conc_u32_cell sync_op_state_u32_;
+    ___MUTEX_DECL(sync_part_mut)
+    ___CONDVAR_DECL(sync_part_cv)
+    int sync_op_state;
+    int sync_block_new_parks;
+    ___conc_word_cell sync_parked_count;
+    ___VOLATILE ___WORD sync_use_active_barrier;
+    int sync_active_count;
+    int sync_active_remaining;
+    int sync_coord_id;
+    int sync_bar_arrived;
+    int sync_bar_winner;
+    ___sync_op_struct sync_bar_sop;
+    ___sync_op_struct sync_bar_out_sop[2];
+    int sync_bar_out_winner[2];
+    ___conc_word_cell sync_parked[___MAX_PROCESSORS];
+    unsigned char sync_active[___MAX_PROCESSORS];
+    unsigned char sync_targets[___MAX_PROCESSORS];
+    int sync_active_rank[___MAX_PROCESSORS];
 #endif
   } ___vm_lifecycle;
 
@@ -567,6 +592,8 @@ static ___vm_lifecycle *vm_lifecycle_create (___virtual_machine_state vm)
   life->launch_futex_seq = 0;
   ___MUTEX_INIT (life->launch_mut);
   ___CONDVAR_INIT (life->launch_cv);
+  ___MUTEX_INIT (life->sync_part_mut);
+  ___CONDVAR_INIT (life->sync_part_cv);
 #endif
 
   vm->lifecycle = life;
@@ -583,6 +610,8 @@ static void vm_lifecycle_destroy (___virtual_machine_state vm)
 #ifndef ___SINGLE_THREADED_VMS
   ___CONDVAR_DESTROY (life->launch_cv);
   ___MUTEX_DESTROY (life->launch_mut);
+  ___CONDVAR_DESTROY (life->sync_part_cv);
+  ___MUTEX_DESTROY (life->sync_part_mut);
 #endif
 
   vm->lifecycle = NULL;

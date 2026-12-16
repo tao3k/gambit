@@ -515,21 +515,25 @@ ___PSDKR)
   ___PSGET
   ___virtual_machine_state ___vms = ___VMSTATE_FROM_PSTATE(___ps);
   int id = ___PROCESSOR_ID(___ps,___vms); /* id of this processor */
+  int active_n = ___sync_active_count(___vms);
+  int active_rank = ___sync_active_rank(___vms, id);
+
+  if (active_n <= 0 || active_rank < 0)
+    return;
 
 #ifdef ENABLE_CONSISTENCY_CHECKS
   reference_location = IN_GLOBAL_VAR;
 #endif
 
   /*
-   * Mark a portion of the global variables.
+   * Mark a portion of the global variables across the dense active roster.
    */
 
 #ifdef ___SINGLE_VM
 
   {
-    int np = ___vms->processor_count;
-    int lo = (id * ___GLO_SUBLIST_COUNT) / np;
-    int hi = ((id+1) * ___GLO_SUBLIST_COUNT) / np;
+    int lo = (active_rank * ___GLO_SUBLIST_COUNT) / active_n;
+    int hi = ((active_rank + 1) * ___GLO_SUBLIST_COUNT) / active_n;
 
     while (lo < hi)
       {
@@ -554,9 +558,8 @@ ___PSDKR)
 
   {
     int n = ___vms->mem.gc_glo_count_;
-    int np = ___vms->processor_count;
-    int lo = (id * n) / np;
-    int hi = ((id+1) * n) / np;
+    int lo = (active_rank * n) / active_n;
+    int hi = ((active_rank + 1) * n) / active_n;
 
     mark_array (___PSP
                 ___VMSTATE_FROM_PSTATE(___ps)->glos+lo,
@@ -709,20 +712,21 @@ ___BOOL force_contract;)
 {
   ___PSGET
   ___virtual_machine_state ___vms = ___VMSTATE_FROM_PSTATE(___ps);
+  int is_coord = (___PROCESSOR_ID(___ps,___vms) == ___sync_coordinator_id(___vms));
 
 #ifdef ENABLE_GC_ACTLOG_PHASES
   ___ACTLOG_BEGIN_PS(setup_phase,_);
 #endif
 
 #ifdef ENABLE_GC_TRACE_PHASES
-  if (___PROCESSOR_ID(___ps,___vms) == 0)
+  if (is_coord)
     ___printf ("garbage_collect_setup_phase\n");
   BARRIER();
 #endif
 
   /* Select Minor vs Full GC and assign initial stack & promotion msections. */
 
-  if (___PROCESSOR_ID(___ps,___vms) == 0)
+  if (is_coord)
     {
       ___vms->mem.gc_is_minor_ =
         gc_select_minor_or_full (___vms, requested_words_still, force_contract);
@@ -758,6 +762,20 @@ ___BOOL force_contract;)
 
   words_still_objs += words_still_objs_deferred;
   words_still_objs_deferred = 0;
+
+  if (is_coord)
+    {
+      int k;
+      int np = ___vms->processor_count;
+      for (k = 0; k < np; k++)
+        if (!___sync_processor_active(___vms, k))
+          {
+            ___processor_state pps = ___PSTATE_FROM_PROCESSOR_ID(k, ___vms);
+            setup_still_objs_to_scan (___PSANC(pps));
+            pps->mem.words_still_objs_ += pps->mem.words_still_objs_deferred_;
+            pps->mem.words_still_objs_deferred_ = 0;
+          }
+    }
 
 #ifdef ENABLE_GC_ACTLOG_PHASES
   ___ACTLOG_END_PS();
