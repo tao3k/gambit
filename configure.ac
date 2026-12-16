@@ -3956,22 +3956,6 @@ if test "$ENABLE_DYNAMIC_CLIB" != yes; then
 ])
 fi
 
-if test "$ENABLE_SINGLE_HOST" != yes; then
-  AC_MSG_NOTICE([
-**************************************************************************
-***                                                                    ***
-*** The option "--enable-single-host" was not specified to the         ***
-*** configure script.  The Gambit system will compile correctly but    ***
-*** typically the executables will run considerably slower than when   ***
-*** "--enable-single-host" is specified.  On the other hand the build  ***
-*** with "--enable-single-host" is typically slower and requires lots  ***
-*** of RAM memory (>= 1 GB).  If you are willing to wait for the       ***
-*** longer build, try the configure option "--enable-single-host".     ***
-***                                                                    ***
-**************************************************************************
-])
-fi
-
 if test "$ENABLE_SINGLE_HOST" = yes -a "$C_COMP_LLVM" = yes; then
   AC_MSG_NOTICE([
 **************************************************************************
