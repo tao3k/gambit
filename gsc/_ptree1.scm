@@ -2,7 +2,7 @@
 
 ;;; File: "_ptree1.scm"
 
-;;; Copyright (c) 1994-2025 by Marc Feeley, All Rights Reserved.
+;;; Copyright (c) 1994-2026 by Marc Feeley, All Rights Reserved.
 
 (include "fixnum.scm")
 
@@ -242,11 +242,14 @@
 
 (define temp-variable-stamp #f)
 
+(define (new-temp-variable-name name)
+  (string->symbol
+   (string-append (symbol->string name)
+                  "."
+                  (number->string (temp-variable-stamp)))))
+
 (define (new-temp-variable source name)
-  (make-var (string->symbol
-             (string-append (symbol->string name)
-                            "."
-                            (number->string (temp-variable-stamp))))
+  (make-var (new-temp-variable-name name)
             #t
             (ptset-empty)
             (ptset-empty)
@@ -330,6 +333,14 @@
          (block-compilation? (node-env (car sets)))
          (def-val (car sets)))))
 
+(define (global-ref-proc-obj node)
+  (and (ref? node)
+       (global? (ref-var node))
+       (let ((val (global-single-def (ref-var node))))
+         (if (and val (prc? val))
+             (prc-proc-obj-get val)
+             (global-standard-proc-obj node)))))
+
 (define (global-proc-obj node)
   (global-standard-proc-obj node))
 
@@ -371,7 +382,11 @@
          (let ((spec
                 ((proc-obj-specialize proc)
                  env
-                 (map (lambda (arg) (if (cst? arg) (cst-val arg) void-object))
+                 (map (lambda (arg)
+                        (if (cst? arg)
+                            (cst-val arg)
+                            (or (global-ref-proc-obj arg)
+                                void-object)))
                       args))))
            (if (eq? spec proc)
              proc
@@ -695,6 +710,75 @@
                            lst)
                      cont))))
 
+              ((**define-values-expr? source env)
+               (let* ((formals-src (define-values-formals source))
+                      (body-src (define-values-body source)))
+                 (extract-values-formals
+                  formals-src
+                  env
+                  '()
+                  (lambda (pattern-and-vars seen)
+                    (let* ((pattern (car pattern-and-vars))
+                           (vars-source (cdr pattern-and-vars)))
+                      (gen-bind-multiple
+                       pattern
+                       (map (lambda (var-source)
+                              (let ((var (source-code var-source)))
+                                (env-lookup-var env var var-source)))
+                            vars-source)
+                       body-src
+                       env
+                       (lambda (env cont)
+                         (let* ((values-var-name
+                                 (new-temp-variable-name '##define-values-temp))
+                                (values-var
+                                 (env-lookup-var env values-var-name body-src)))
+                           (cont values-var
+                                 env)))
+                       (lambda (bind-values-var bind-normal-vars)
+                         (let ((bind-vars
+                                (if bind-values-var
+                                    (cons bind-values-var bind-normal-vars)
+                                    bind-normal-vars)))
+                           (let loop ((bind-vars bind-vars)
+                                      (lst lst))
+                             (if (pair? bind-vars)
+                                 (let* ((var-gen-val (car bind-vars))
+                                        (v (vector-ref var-gen-val 0))
+                                        (gen-val (vector-ref var-gen-val 1))
+                                        (node
+                                         (if (and bind-values-var
+                                                  (null? (cdr bind-vars)))
+                                             ;; for space safety, the last
+                                             ;; binding clears the global
+                                             ;; variable containing the values
+                                             (let ((temp (new-temp-variable source 'last-values-temp)))
+                                               (new-call* source env
+                                                 (new-prc source env #f #f (list temp) '() #f #f
+                                                   (new-seq source env
+                                                     (new-set source env
+                                                       (vector-ref bind-values-var 0)
+                                                       (new-cst source env void-object))
+                                                     (new-ref source env temp)))
+                                                 (list (gen-val))))
+                                             (gen-val))))
+
+                                   (if *ptree-port*
+                                     (begin
+                                       (display "  " *ptree-port*)
+                                       (write (var-name v) *ptree-port*)
+                                       (newline *ptree-port*)))
+
+                                   (set-prc-names! (list v) (list node))
+                                   (loop (cdr bind-vars)
+                                         (cons (new-def source env v node)
+                                               lst)))
+                                 (parse-exprs
+                                  (cdr exprs)
+                                  env
+                                  lst
+                                  cont)))))))))))
+
               ((or (**define-macro-expr? source env)
                    (**define-syntax-expr? source env))
 
@@ -948,58 +1032,63 @@
                      args))))
 
 (define (pt source env use)
-  (cond ((macro-expr? source env)        (pt (macro-expand source env) env use))
-        ((self-eval-expr? source env)    (pt-self-eval source env use))
-        ((**quote-expr? source env)      (pt-quote source env use))
-        ((**quasiquote-expr? source env) (pt-quasiquote source env use))
-        ((var-expr? source env)          (pt-var source env use))
-        ((**set!-expr? source env)       (pt-set! source env use))
-        ((**lambda-expr? source env)     (pt-lambda source env use))
-        ((**if-expr? source env)         (pt-if source env use))
-        ((**cond-expr? source env)       (pt-cond source env use))
-        ((**and-expr? source env)        (pt-and source env use))
-        ((**or-expr? source env)         (pt-or source env use))
-        ((**case-expr? source env)       (pt-case source env use))
-        ((**let-expr? source env)        (pt-let source env use))
-        ((**let*-expr? source env)       (pt-let* source env use))
-        ((**letrec-expr? source env)     (pt-letrec source env use #f))
-        ((**letrec*-expr? source env)    (pt-letrec source env use #t))
-        ((**begin-expr? source env)      (pt-begin source env use))
-        ((**do-expr? source env)         (pt-do source env use))
-        ((**guard-expr? source env)      (pt-guard source env use #f))
-        ((**r7rs-guard-expr? source env) (pt-guard source env use #t))
-        ((**delay-expr? source env)      (pt-delay source env use))
-        ((**future-expr? source env)     (pt-future source env use))
-        ((**define-expr? source env)
-         (pt-syntax-error source "Ill-placed 'define'"))
-        ((**define-macro-expr? source env)
-         (pt-syntax-error source "Ill-placed 'define-macro'"))
-        ((**define-syntax-expr? source env)
-         (pt-syntax-error source "Ill-placed 'define-syntax'"))
-        ((**include-expr? source env)
-         (pt-syntax-error source "Ill-placed 'include'"))
-        ((**declare-expr? source env)
-         (pt-syntax-error source "Ill-placed 'declare'"))
-        ((**namespace-expr? source env)
-         (pt-syntax-error source "Ill-placed 'namespace'"))
-        ((**declare-scope-expr? source env)
-         (pt-syntax-error source "Ill-placed 'declare-scope'"))
-        ((**namespace-scope-expr? source env)
-         (pt-syntax-error source "Ill-placed 'namespace-scope'"))
-        ((**macro-scope-expr? source env)
-         (pt-syntax-error source "Ill-placed 'macro-scope'"))
-        ((**c-define-type-expr? source env)
-         (pt-syntax-error source "Ill-placed 'c-define-type'"))
-        ((**c-declare-expr? source env)
-         (pt-syntax-error source "Ill-placed 'c-declare'"))
-        ((**c-initialize-expr? source env)
-         (pt-syntax-error source "Ill-placed 'c-initialize'"))
-        ((**c-lambda-expr? source env)     (pt-c-lambda source env use))
-        ((**c-define-expr? source env)
-         (pt-syntax-error source "Ill-placed 'c-define'"))
-        ((combination-expr? source env)    (pt-combination source env use))
-        (else
-         (pt-syntax-error source "Ill-formed expression"))))
+  (cond
+   ((macro-expr? source env)            (pt (macro-expand source env) env use))
+   ((self-eval-expr? source env)        (pt-self-eval source env use))
+   ((**quote-expr? source env)          (pt-quote source env use))
+   ((**quasiquote-expr? source env)     (pt-quasiquote source env use))
+   ((var-expr? source env)              (pt-var source env use))
+   ((**set!-expr? source env)           (pt-set! source env use))
+   ((**lambda-expr? source env)         (pt-lambda source env use))
+   ((**if-expr? source env)             (pt-if source env use))
+   ((**cond-expr? source env)           (pt-cond source env use))
+   ((**and-expr? source env)            (pt-and source env use))
+   ((**or-expr? source env)             (pt-or source env use))
+   ((**case-expr? source env)           (pt-case source env use))
+   ((**let-expr? source env)            (pt-let source env use))
+   ((**let*-expr? source env)           (pt-let* source env use))
+   ((**letrec-expr? source env)         (pt-letrec source env use #f))
+   ((**letrec*-expr? source env)        (pt-letrec source env use #t))
+   ((**let-values-expr? source env)     (pt-let-values source env use #f))
+   ((**let*-values-expr? source env)    (pt-let-values source env use #t))
+   ((**begin-expr? source env)          (pt-begin source env use))
+   ((**do-expr? source env)             (pt-do source env use))
+   ((**guard-expr? source env)          (pt-guard source env use #f))
+   ((**r7rs-guard-expr? source env)     (pt-guard source env use #t))
+   ((**delay-expr? source env)          (pt-delay source env use))
+   ((**future-expr? source env)         (pt-future source env use))
+   ((**define-expr? source env)
+    (pt-syntax-error source "Ill-placed 'define'"))
+   ((**define-values-expr? source env)
+    (pt-syntax-error source "Ill-placed 'define-values'"))
+   ((**define-macro-expr? source env)
+    (pt-syntax-error source "Ill-placed 'define-macro'"))
+   ((**define-syntax-expr? source env)
+    (pt-syntax-error source "Ill-placed 'define-syntax'"))
+   ((**include-expr? source env)
+    (pt-syntax-error source "Ill-placed 'include'"))
+   ((**declare-expr? source env)
+    (pt-syntax-error source "Ill-placed 'declare'"))
+   ((**namespace-expr? source env)
+    (pt-syntax-error source "Ill-placed 'namespace'"))
+   ((**declare-scope-expr? source env)
+    (pt-syntax-error source "Ill-placed 'declare-scope'"))
+   ((**namespace-scope-expr? source env)
+    (pt-syntax-error source "Ill-placed 'namespace-scope'"))
+   ((**macro-scope-expr? source env)
+    (pt-syntax-error source "Ill-placed 'macro-scope'"))
+   ((**c-define-type-expr? source env)
+    (pt-syntax-error source "Ill-placed 'c-define-type'"))
+   ((**c-declare-expr? source env)
+    (pt-syntax-error source "Ill-placed 'c-declare'"))
+   ((**c-initialize-expr? source env)
+    (pt-syntax-error source "Ill-placed 'c-initialize'"))
+   ((**c-lambda-expr? source env)       (pt-c-lambda source env use))
+   ((**c-define-expr? source env)
+    (pt-syntax-error source "Ill-placed 'c-define'"))
+   ((combination-expr? source env)      (pt-combination source env use))
+   (else
+    (pt-syntax-error source "Ill-formed expression"))))
 
 (define (macro-expand source env)
   (let ((code (source-code source)))
@@ -1517,13 +1606,48 @@
                   (var (source-code var-source))
                   (v (env-define-var env var var-source)))
              (extract-defs (cons (vector v
-                                         (definition-value (car exprs))
-                                         env)
+                                         (lambda ()
+                                           (pt (definition-value (car exprs))
+                                               env
+                                               'true)))
                                  defs)
                            non-defs
                            (cdr exprs)
                            env
                            cont)))
+          ((**define-values-expr? (car exprs) env)
+           (let* ((formals-src (define-values-formals (car exprs)))
+                  (body-src (define-values-body (car exprs))))
+             (extract-values-formals
+              formals-src
+              env
+              '()
+              (lambda (pattern-and-vars seen)
+                (let* ((pattern (car pattern-and-vars))
+                       (vars-source (cdr pattern-and-vars)))
+                  (gen-bind-multiple
+                   pattern
+                   (map (lambda (var-source)
+                          (let ((var (source-code var-source)))
+                            (env-define-var env var var-source)))
+                        vars-source)
+                   body-src
+                   env
+                   (lambda (env cont)
+                     (let ((values-var
+                            (new-temp-variable body-src 'values-temp)))
+                       (cont values-var
+                             (env-frame env (list values-var)))))
+                   (lambda (bind-values-var bind-normal-vars)
+                     (let ((bind-vars
+                            (if bind-values-var
+                                (cons bind-values-var bind-normal-vars)
+                                bind-normal-vars)))
+                       (extract-defs (append (reverse bind-vars) defs)
+                                     non-defs
+                                     (cdr exprs)
+                                     env
+                                     cont)))))))))
           ((or (**define-macro-expr? (car exprs) env)
                (**define-syntax-expr? (car exprs) env))
            (extract-defs defs
@@ -1632,13 +1756,12 @@
                                     (vars '())
                                     (vals '()))
                            (if (pair? lst)
-                               (let* ((var-val-env (car lst))
-                                      (var (vector-ref var-val-env 0))
-                                      (val (vector-ref var-val-env 1))
-                                      (env (vector-ref var-val-env 2)))
+                               (let* ((var-gen-val (car lst))
+                                      (var (vector-ref var-gen-val 0))
+                                      (gen-val (vector-ref var-gen-val 1)))
                                  (loop (cdr lst)
                                        (cons var vars)
-                                       (cons (pt val env 'true) vals)))
+                                       (cons (gen-val) vals)))
                                (pt-recursive-let
                                  source
                                  vars
@@ -1921,7 +2044,7 @@
                                           deps)
                               dgraph))))
 
-            dgraph))))
+            (reverse dgraph)))))
 
   (define (bind-in-order order)
     (if (null? order)
@@ -2005,11 +2128,247 @@
   (set-prc-names! vars vals)
 
   (let ((order
-         (map varset->list
-              (topological-sort
-               (transitive-closure
-                (dependency-graph))))))
+         (cycle-tolerant-topological-sort (dependency-graph))))
     (bind-in-order order)))
+
+(define (pt-let-values source env use *?)
+  (let* ((code (source-code source))
+         (all-bindings (extract-bindings source (cadr code) 'list *? env)))
+
+    (define (pt-bindings bindings env use)
+      (if (null? bindings)
+
+          (pt-body source
+                   (cddr code)
+                   (if *?
+                       env
+                       (env-frame env
+                                  (apply append
+                                         (map (lambda (binding)
+                                                (cdr (car binding)))
+                                              all-bindings))))
+                   use)
+
+          (let* ((binding (car bindings))
+                 (pattern-and-vars (car binding))
+                 (pattern (car pattern-and-vars))
+                 (vars (cdr pattern-and-vars))
+                 (val (cdr binding)))
+            (gen-bind-multiple
+             pattern
+             vars
+             val
+             env
+             (lambda (env cont)
+               (let ((values-var
+                      (new-temp-variable val 'values-temp)))
+                 (cont values-var
+                       (env-frame env (list values-var)))))
+             (lambda (bind-values-var bind-normal-vars)
+
+               (define (inner env3)
+                 (pt-bindings (cdr bindings) (if *? env3 env) use))
+
+               (define (gen-bind-normal env2)
+                 (if (pair? bind-normal-vars)
+                     (let* ((normal-vars
+                             (map (lambda (mb) (vector-ref mb 0))
+                                  bind-normal-vars))
+                            (normal-vals
+                             (map (lambda (mb) ((vector-ref mb 1)))
+                                  bind-normal-vars)))
+                       (new-call* val env2
+                         (new-prc val env2 #f #f normal-vars '() #f #f
+                           (inner (env-frame env2 normal-vars)))
+                         normal-vals))
+                     (inner env2)))
+
+               (define (gen-bind-values env1)
+                 (let* ((values-var (vector-ref bind-values-var 0))
+                        (values-vars (list values-var)))
+                   (new-call* val env1
+                     (new-prc val env1 #f #f values-vars '() #f #f
+                       (gen-bind-normal (env-frame env1 values-vars)))
+                     (list ((vector-ref bind-values-var 1))))))
+
+               (if bind-values-var
+                   (gen-bind-values env)
+                   (gen-bind-normal env)))))))
+
+    (pt-bindings all-bindings env use)))
+
+(define (gen-bind-multiple pattern vars val env new-temp-var cont)
+
+  (define (gen-values val env gen-check)
+    (if (and gen-check (safe? env))
+        (let* ((values-var (new-temp-variable val 'values-temp))
+               (inner-env (env-frame env (list values-var))))
+          (new-call* val env
+            (new-prc val env #f #f (list values-var) '() #f #f
+              (new-seq val inner-env
+                (gen-check values-var inner-env)
+                (new-ref val inner-env values-var)))
+            (list (pt val env 'true))))
+        (pt val env 'true)))
+
+  (cond ((< pattern 0)
+
+         (cond ((= pattern -1)
+                (cont
+                 #f
+                 (list
+                  (vector
+                   (car vars)
+                   (lambda ()
+                     (gen-call-prim-notsafe val env
+                       **values->list-sym
+                       (list (gen-values val env #f))))))))
+
+               ((= pattern -2)
+                (new-temp-var
+                 env
+                 (lambda (values-var env2)
+                   (cont
+                    (vector
+                     values-var
+                     (lambda ()
+                       (gen-values
+                        val
+                        env
+                        (lambda (values-var2 env3)
+                          (new-conj val env3
+                            (gen-call-prim-notsafe val env3
+                              **values?-sym
+                              (list (new-ref val env3 values-var2)))
+                            (new-conj val env3
+                              (gen-call-prim-notsafe val env3
+                                **fx=-sym
+                                (list (gen-call-prim-notsafe val env3
+                                        **values-length-sym
+                                        (list (new-ref val env3 values-var2)))
+                                      (new-cst val env3 0)))
+                              (gen-call-prim-notsafe val env3
+                                **raise-wrong-number-of-values-exception-sym
+                                (list (new-ref val env3 values-var2)))))))))
+                    (list
+                     (vector
+                      (car vars)
+                      (lambda ()
+                        (new-tst val env2
+                          (gen-call-prim-notsafe val env2
+                            **values?-sym
+                            (list (new-ref val env2 values-var)))
+                          (gen-call-prim-notsafe val env2
+                            **values-ref-sym
+                            (list (new-ref val env2 values-var)
+                                  (new-cst val env2 0)))
+                          (new-ref val env2 values-var))))
+                     (vector
+                      (cadr vars)
+                      (lambda ()
+                        (new-tst val env2
+                          (gen-call-prim-notsafe val env2
+                            **values?-sym
+                            (list (new-ref val env2 values-var)))
+                          (gen-call-prim-notsafe val env2
+                            **values->list-sym
+                            (list (new-ref val env2 values-var)
+                                  (new-cst val env2 1)))
+                          (new-cst val env2 '())))))))))
+
+               (else
+                (new-temp-var
+                 env
+                 (lambda (values-var env2)
+                   (let ((n (length vars)))
+                     (cont
+                      (vector
+                       values-var
+                       (lambda ()
+                         (gen-values
+                          val
+                          env
+                          (lambda (values-var2 env3)
+                            (new-disj val env3
+                              (new-conj val env3
+                                (gen-call-prim-notsafe val env3
+                                  **values?-sym
+                                  (list (new-ref val env3 values-var2)))
+                                (gen-call-prim-notsafe val env3
+                                  **fx>=-sym
+                                  (list (gen-call-prim-notsafe val env3
+                                          **values-length-sym
+                                          (list (new-ref val env3 values-var2)))
+                                        (new-cst val env3 (- -1 pattern)))))
+                              (gen-call-prim-notsafe val env3
+                                **raise-wrong-number-of-values-exception-sym
+                                (list (new-ref val env3 values-var2))))))))
+                      (map-index (lambda (var i)
+                                   (vector
+                                    var
+                                    (lambda ()
+                                      (gen-call-prim-notsafe val env2
+                                        (if (= i (- n 1))
+                                            **values->list-sym
+                                            **values-ref-sym)
+                                        (list (new-ref val env2 values-var)
+                                              (new-cst val env2 i))))))
+                                 vars))))))))
+
+        ((= pattern 1)
+         (cont
+          #f
+          (list
+           (vector
+            (car vars)
+            (lambda ()
+              (gen-values
+               val
+               env
+               (lambda (values-var2 env2)
+                 (new-conj val env2
+                   (gen-call-prim-notsafe val env2
+                     **values?-sym
+                     (list (new-ref val env2 values-var2)))
+                   (gen-call-prim-notsafe val env2
+                     **raise-wrong-number-of-values-exception-sym
+                     (list (new-ref val env2 values-var2)))))))))))
+
+        (else
+         (new-temp-var
+          env
+          (lambda (values-var env2)
+            (cont
+             (vector
+              values-var
+              (lambda ()
+                (gen-values
+                 val
+                 env
+                 (lambda (values-var2 env3)
+                   (new-disj val env3
+                     (new-conj val env3
+                       (gen-call-prim-notsafe val env3
+                         **values?-sym
+                         (list (new-ref val env3 values-var2)))
+                       (gen-call-prim-notsafe val env3
+                         **fx=-sym
+                         (list (gen-call-prim-notsafe val env3
+                                 **values-length-sym
+                                 (list (new-ref val env3 values-var2)))
+                               (new-cst val env3 pattern))))
+                     (gen-call-prim-notsafe val env3
+                       **raise-wrong-number-of-values-exception-sym
+                       (list (new-ref val env3 values-var2))))))))
+             (map-index (lambda (var i)
+                          (vector
+                           var
+                           (lambda ()
+                             (gen-call-prim-notsafe val env2
+                               **values-ref-sym
+                               (list (new-ref val env2 values-var)
+                                     (new-cst val env2 i))))))
+                        vars)))))))
 
 (define (pt-begin source env use)
   (pt-sequence source (begin-body source) env use))
@@ -2236,6 +2595,12 @@
   (and (match **letrec*-sym -3 source env)
        (proper-bindings? (cadr (source-code source)) #t env)))
 
+(define (**let-values-expr? source env)
+  (match **let-values-sym -3 source env))
+
+(define (**let*-values-expr? source env)
+  (match **let*-values-sym -3 source env))
+
 (define (**do-expr? source env)
   (and (match **do-sym -3 source env)
        (proper-do-bindings? source env)
@@ -2304,6 +2669,9 @@
 
 (define (**define-expr? source env)
   (match **define-sym -2 source env))
+
+(define (**define-values-expr? source env)
+  (match **define-values-sym 3 source env))
 
 (define (**define-macro-expr? source env)
   (match **define-macro-sym -3 source env))
@@ -2432,6 +2800,14 @@
              loc))
           (else
            (caddr code)))))
+
+(define (define-values-formals source)
+  (let ((code (source-code source)))
+    (cadr code)))
+
+(define (define-values-body source)
+  (let ((code (source-code source)))
+    (caddr code)))
 
 (define (parms->source parms loc)
   (if (or (pair? parms) (null? parms))
@@ -2588,84 +2964,33 @@
                          (if (memq var seen)
                              (duplicate-variable-binding var-src)
                              (loop1 (cdr lst1)
-                                    (cons (cons var (cdr binding))
+                                    (cons (cons (new-variable var-src)
+                                                (cdr binding))
                                           rev-bindings)
-                                    (cons var seen)))))
+                                    (cons var
+                                          seen)))))
                       (else
                        (ill-formed-binding-list))))
 
                    ((eq? binding-style 'list)
                     (if (eqv? 2 len-binding)
-                        (let* ((vars-src
-                                (sourcify (car binding) binding-src))
-                               (vars
-                                (source-code vars-src)))
-                          (if (or (pair? vars)
-                                  (null? vars))
-                              (let loop2 ((lst2 vars)
-                                          (n 0)
-                                          (rev-vars '())
-                                          (seen (if allow-dups? '() seen)))
-                                (cond ((null? lst2)
-                                       (loop1 (cdr lst1)
-                                              (cons
-                                               (cons
-                                                (cons n
-                                                      (reverse rev-vars))
-                                                (cadr binding))
-                                               rev-bindings)
-                                              seen))
-                                      ((pair? lst2)
-                                       (let* ((var-src
-                                               (sourcify (car lst2)
-                                                         vars-src))
-                                              (var
-                                               (source-code var-src))
-                                              (rest
-                                               (cdr lst2)))
-                                         (variable var-src)
-                                         (if (memq var seen)
-                                             (duplicate-variable-binding
-                                              var-src)
-                                             (loop2 rest
-                                                    (+ n 1)
-                                                    (cons var rev-vars)
-                                                    (cons var seen)))))
-                                      (else
-                                       (let* ((var-src
-                                               (sourcify lst2 binding-src))
-                                              (var
-                                               (source-code var-src)))
-                                         (variable var-src)
-                                         (if (memq var seen)
-                                             (duplicate-variable-binding
-                                              var-src)
-                                             (loop1 (cdr lst1)
-                                                    (cons
-                                                     (cons
-                                                      (cons (- -1 n)
-                                                            (reverse
-                                                             (cons var
-                                                                   rev-vars)))
-                                                      (cadr binding))
-                                                     rev-bindings)
-                                                    (cons var seen)))))))
-                              (let* ((var-src
-                                      vars-src)
-                                     (var
-                                      (source-code var-src)))
-                                (variable var-src)
-                                (if (memq var seen)
-                                    (duplicate-variable-binding
-                                     var-src)
-                                    (loop1 (cdr lst1)
-                                           (cons
-                                            (cons
-                                             (cons -1
-                                                   (list var))
-                                             (cadr binding))
-                                            rev-bindings)
-                                           (cons var seen))))))
+
+                        (let ((formals-src
+                               (sourcify (car binding) binding-src)))
+                          (extract-values-formals
+                           formals-src
+                           env
+                           (if allow-dups? '() seen)
+                           (lambda (pattern-and-vars seen2)
+                             (loop1 (cdr lst1)
+                                    (cons
+                                     (cons (cons (car pattern-and-vars)
+                                                 (map new-variable
+                                                      (cdr pattern-and-vars)))
+                                           (cadr binding))
+                                     rev-bindings)
+                                    seen2))))
+
                         (ill-formed-binding-list)))
 
                    (else
@@ -2702,12 +3027,83 @@
                                           (duplicate-variable-binding first-src)
                                           (loop3 rest
                                                  (+ n 1)
-                                                 (cons first rev-vars)
-                                                 (cons first seen))))))))
+                                                 (cons (new-variable first-src)
+                                                       rev-vars)
+                                                 (cons first
+                                                       seen))))))))
                         (ill-formed-binding-list))))))
 
           (else
            (ill-formed-binding-list)))))
+
+(define (extract-values-formals formals-src env seen cont)
+
+  (define (duplicate-variable-binding src)
+    (pt-syntax-error src "Duplicate variable binding"))
+
+  (define (variable src)
+    (if (not (bindable-var? src env))
+        (pt-syntax-error src "Identifier expected")))
+
+  (let ((formals
+         (source-code formals-src)))
+    (if (or (pair? formals)
+            (null? formals))
+
+        (let loop ((lst formals)
+                   (n 0)
+                   (rev-vars '())
+                   (seen seen))
+          (cond ((null? lst)
+                 (cont (cons n
+                             (reverse rev-vars))
+                       seen))
+                ((pair? lst)
+                 (let* ((var-src
+                         (sourcify (car lst)
+                                   formals-src))
+                        (var
+                         (source-code var-src))
+                        (rest
+                         (cdr lst)))
+                   (variable var-src)
+                   (if (memq var seen)
+                       (duplicate-variable-binding
+                        var-src)
+                       (loop rest
+                             (+ n 1)
+                             (cons var-src
+                                   rev-vars)
+                             (cons var
+                                   seen)))))
+                (else
+                 (let* ((var-src
+                         (sourcify lst formals-src))
+                        (var
+                         (source-code var-src)))
+                   (variable var-src)
+                   (if (memq var seen)
+                       (duplicate-variable-binding
+                        var-src)
+                       (cont (cons (- -1 n)
+                                   (reverse
+                                    (cons var-src
+                                          rev-vars)))
+                             (cons var
+                                   seen)))))))
+
+        (let* ((var-src
+                formals-src)
+               (var
+                (source-code var-src)))
+          (variable var-src)
+          (if (memq var seen)
+              (duplicate-variable-binding
+               var-src)
+              (cont (cons -1
+                          (list var-src))
+                    (cons var
+                          seen)))))))
 
 (define (proper-do-bindings? source env)
   (let ((bindings (cadr (source-code source))))

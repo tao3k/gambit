@@ -553,13 +553,18 @@ fi
 
 AC_ARG_ENABLE(inline-jumps,
               AS_HELP_STRING([--enable-inline-jumps],
-                             [generate inline code for jumps (default is NO)]),
+                             [generate inline code for jumps (default depends on platform)]),
               ENABLE_INLINE_JUMPS=$enableval,
-              ENABLE_INLINE_JUMPS=no)
+              ENABLE_INLINE_JUMPS=default)
 
 if test "$ENABLE_INLINE_JUMPS" = yes; then
   AC_DEFINE([___INLINE_JUMPS],[],[Enable inlining of jumps])
   DEFS_OBJ_DYN_LIB_EXE="$DEFS_OBJ_DYN_LIB_EXE -D___INLINE_JUMPS"
+else
+if test "$ENABLE_INLINE_JUMPS" = no; then
+  AC_DEFINE([___DONT_INLINE_JUMPS],[],[Disable inlining of jumps])
+  DEFS_OBJ_DYN_LIB_EXE="$DEFS_OBJ_DYN_LIB_EXE -D___DONT_INLINE_JUMPS"
+fi
 fi
 
 ###############################################################################
@@ -569,13 +574,18 @@ fi
 
 AC_ARG_ENABLE(trust-c-tco,
               AS_HELP_STRING([--enable-trust-c-tco],
-                             [trust C compiler does TCO properly (default is NO)]),
+                             [trust C compiler does TCO properly (default depends on C compiler)]),
               ENABLE_TRUST_C_TCO=$enableval,
-              ENABLE_TRUST_C_TCO=no)
+              ENABLE_TRUST_C_TCO=default)
 
 if test "$ENABLE_TRUST_C_TCO" = yes; then
   AC_DEFINE([___TRUST_C_TCO],[],[Trust C compiler does TCO properly])
   DEFS_OBJ_DYN_LIB_EXE="$DEFS_OBJ_DYN_LIB_EXE -D___TRUST_C_TCO"
+else
+if test "$ENABLE_TRUST_C_TCO" = no; then
+  AC_DEFINE([___DONT_TRUST_C_TCO],[],[Trust C compiler does TCO properly])
+  DEFS_OBJ_DYN_LIB_EXE="$DEFS_OBJ_DYN_LIB_EXE -D___DONT_TRUST_C_TCO"
+fi
 fi
 
 ###############################################################################
@@ -812,18 +822,18 @@ echo BUILD_TARGETS="$BUILD_TARGETS"
 #
 # Check the size of the type "void*".  On many systems it is the same
 # size as "long".  If this isn't the case then define
-# ___VOIDSTAR_WIDTH appropriately.
+# ___VOIDPTR_WIDTH appropriately.
 
 AC_CHECK_SIZEOF(void*)
 AC_CHECK_SIZEOF(long)
 
 if test "$ac_cv_sizeof_voidp" != "$ac_cv_sizeof_long"; then
-  CONF_VOIDSTAR_WIDTH="($ac_cv_sizeof_voidp * ___CHAR_WIDTH)"
+  CONF_VOIDPTR_WIDTH="($ac_cv_sizeof_voidp * ___CHAR_WIDTH)"
 else
-  CONF_VOIDSTAR_WIDTH="___LONG_WIDTH"
+  CONF_VOIDPTR_WIDTH="___LONG_WIDTH"
 fi
 
-AC_SUBST(CONF_VOIDSTAR_WIDTH)
+AC_SUBST(CONF_VOIDPTR_WIDTH)
 
 ###############################################################################
 #
@@ -3355,7 +3365,7 @@ case "$target_os" in
 #define ___MH_PROC ___H__20_GAMBITCHECKMODULEPREFIXSUFFIX
 #define ___SCRIPT_LINE 0
 #define ___MAX_CHR 0x10ffff
-#define ___VOIDSTAR_WIDTH ___LONG_WIDTH
+#define ___VOIDPTR_WIDTH ___LONG_WIDTH
 #include "gambit.h.in"
 
 ___BEGIN_MOD1
@@ -4077,28 +4087,6 @@ if test "$C_COMP_GNUC" = yes; then
 #**************************************************************************
 #])
 #  fi
-
-  if test "$C_COMP_LLVM" != yes -a "x$DASH_foptimize_sibling_calls" != "x" -a "$ENABLE_TRUST_C_TCO" != yes; then
-
-    AC_MSG_NOTICE([
-**************************************************************************
-***                                                                    ***
-*** The GNU GCC compiler that is being used supports the command line  ***
-*** option "-foptimize-sibling-calls" so it probably supports TCO      ***
-*** sufficiently well to allow the use of the "--enable-trust-c-tco"   ***
-*** configure option, which was not specified to the configure script. ***
-*** The Gambit system will compile correctly but the executables may   ***
-*** run slower than when "--enable-trust-c-tco" is specified.  One way ***
-*** to check if "--enable-trust-c-tco" works is to try that option and ***
-*** then see if there is a segmentation violation (stack overflow)     ***
-*** when the system is built with a "make".  If the build completes    ***
-*** without error, specifically the last phase of the "make" that      ***
-*** builds the modules, then it is very likely that C TCO can be       ***
-*** trusted.                                                           ***
-***                                                                    ***
-**************************************************************************
-])
-  fi
 
 
 fi

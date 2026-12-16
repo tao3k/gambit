@@ -50,8 +50,9 @@
 
 /*
  * Determine the target processor type.  This is used for dynamic code
- * generation (to convert Scheme procedures into C functions) and to
- * determine byte order endianness.
+ * generation (to convert Scheme procedures into C functions), to
+ * determine byte order endianness, and to guess how many machine
+ * registers are used by the C calling convention.
  */
 
 #ifndef ___CPU_x86_32
@@ -977,19 +978,19 @@
 /*
  * Size of pointers.
  *
- * ___VOIDSTAR_WIDTH must be equal to sizeof(void*) * ___CHAR_WIDTH.
+ * ___VOIDPTR_WIDTH must be equal to sizeof(void*) * ___CHAR_WIDTH.
  * This value can't be computed with the "sizeof" operator because it
  * must be known at macro expansion time.  If in doubt just do
  *
- *  #define ___VOIDSTAR_WIDTH ___LONG_WIDTH
+ *  #define ___VOIDPTR_WIDTH ___LONG_WIDTH
  *
  */
 
-#ifndef ___VOIDSTAR_WIDTH
-#define ___VOIDSTAR_WIDTH @CONF_VOIDSTAR_WIDTH@
+#ifndef ___VOIDPTR_WIDTH
+#define ___VOIDPTR_WIDTH @CONF_VOIDPTR_WIDTH@
 #endif
 
-#if ___VOIDSTAR_WIDTH == 32
+#if ___VOIDPTR_WIDTH == 32
 #undef ___USE_32_BIT_ADDR
 #define ___USE_32_BIT_ADDR
 #endif
@@ -1438,8 +1439,22 @@
 #endif
 #else
 #ifndef ___DONT_INLINE_JUMPS
-#if __llvm__ || __clang__
-#define ___DONT_INLINE_JUMPS
+/* Choose to inline jumps by default on clang and gcc */
+#if __clang__ || ___GNUC_VERSION
+#define ___INLINE_JUMPS
+#endif
+#endif
+#endif
+
+#ifdef ___TRUST_C_TCO
+#ifdef ___DONT_TRUST_C_TCO
+#error "Define either ___TRUST_C_TCO or ___DONT_TRUST_C_TCO"
+#endif
+#else
+#ifndef ___DONT_TRUST_C_TCO
+/* Choose to inline jumps by default on clang and gcc on certain platforms that should support TCO */
+#if (__clang__ || ___GNUC_VERSION >= 1500000) && (defined(___CPU_x86) || defined(___CPU_aarch64))
+#define ___TRUST_C_TCO
 #endif
 #endif
 #endif
@@ -1676,12 +1691,13 @@
 #define ___TAIL_CALL_VOID(call) ___PROPER_TAIL_CALL(call)
 #define ___TAIL_CALL_NONVOID(call) ___PROPER_TAIL_CALL(call)
 #else
+#ifdef __STDC__
+#define ___TAIL_CALL_VOID(call) return call
+#else
 #define ___TAIL_CALL_VOID(call) do { call; return; } while (0)
+#endif
 #define ___TAIL_CALL_NONVOID(call) return call
 #endif
-
-#undef ___USE_PROPER_TAIL_CALL_EXCLUSIVELY_TO_EXIT_HOST
-#undef ___USE_TAIL_CALL_TO_EXIT_HOST
 
 #if !defined(___CENTRALIZED_TRAMPOLINE) && defined(___USE_SETJMP) && (defined(___PROPER_TAIL_CALL) || !defined(__llvm__))
 #define ___USE_TAIL_CALL_TO_EXIT_HOST
@@ -2017,8 +2033,13 @@
 
 #define ___CAST(type,val)((type)(val))
 
-#define ___FETCH_WORD(base,i)*(___CAST(___WORD*,base)+(i))
-#define ___STORE_WORD(base,i,val)*(___CAST(___WORD*,base)+(i)) = (val)
+#define ___CAST_WORD(val)___CAST(___WORD,val)
+#define ___CAST_UWORD(val)___CAST(___UWORD,val)
+#define ___CAST_WORDPTR(val)___CAST(___WORD*,val)
+#define ___CAST_VOIDPTR(val)___CAST(void*,val)
+
+#define ___FETCH_WORD(base,i)*(___CAST_WORDPTR(base)+(i))
+#define ___STORE_WORD(base,i,val)*(___CAST_WORDPTR(base)+(i)) = (val)
 
 /*
  * Macros to access ___S64 and ___U64 data types.  Note that ___S64
@@ -2395,26 +2416,26 @@ ___STORE_U8(base,i,val), \
 ___STORE_U16(base,i,val), \
 ___STORE_U32(base,i,val))
 
-#if ___WORD_WIDTH == ___VOIDSTAR_WIDTH
+#if ___WORD_WIDTH == ___VOIDPTR_WIDTH
 #define ___FAKEWORD ___WORD*
-#define ___CAST_FAKEWORD_TO_WORD(x)___CAST(___WORD,x)
-#define ___CAST_WORDSTAR_TO_FAKEWORD(x)x
+#define ___CAST_FAKEWORD_TO_WORD(x)___CAST_WORD(x)
+#define ___CAST_WORDPTR_TO_FAKEWORD(x)x
 #define ___FAKEHOST ___host
 #define ___CAST_HOST_TO_FAKEHOST(x)x
 #define ___CAST_FAKEHOST_TO_HOST(x)x
-#define ___FAKEVOIDSTAR void*
-#define ___CAST_VOIDSTAR_TO_FAKEVOIDSTAR(x)___CAST(___FAKEVOIDSTAR,x)
-#define ___CAST_FAKEVOIDSTAR_TO_VOIDSTAR(x)___CAST(void*,x)
+#define ___FAKEVOIDPTR void*
+#define ___CAST_VOIDPTR_TO_FAKEVOIDPTR(x)___CAST(___FAKEVOIDPTR,x)
+#define ___CAST_FAKEVOIDPTR_TO_VOIDPTR(x)___CAST_VOIDPTR(x)
 #else
 #define ___FAKEWORD ___WORD
 #define ___CAST_FAKEWORD_TO_WORD(x)x
-#define ___CAST_WORDSTAR_TO_FAKEWORD(x)___CAST(___WORD,x)
+#define ___CAST_WORDPTR_TO_FAKEWORD(x)___CAST_WORD(x)
 #define ___FAKEHOST ___WORD
-#define ___CAST_HOST_TO_FAKEHOST(x)___CAST(___WORD,x)
+#define ___CAST_HOST_TO_FAKEHOST(x)___CAST_WORD(x)
 #define ___CAST_FAKEHOST_TO_HOST(x)___CAST(___host,x)
-#define ___FAKEVOIDSTAR ___WORD
-#define ___CAST_VOIDSTAR_TO_FAKEVOIDSTAR(x)___CAST(___WORD,x)
-#define ___CAST_FAKEVOIDSTAR_TO_VOIDSTAR(x)___CAST(void*,x)
+#define ___FAKEVOIDPTR ___WORD
+#define ___CAST_VOIDPTR_TO_FAKEVOIDPTR(x)___CAST_WORD(x)
+#define ___CAST_FAKEVOIDPTR_TO_VOIDPTR(x)___CAST_VOIDPTR(x)
 #endif
 
 /* Padding at end of objects so that they can be aligned to an address */
@@ -2594,18 +2615,18 @@ ___STORE_U32(base,i,val))
 
 #ifdef ___NAN_BOXING
 
-#define ___NAN_BOXING_BIAS (___CAST(___UWORD,1)<<47)
+#define ___NAN_BOXING_BIAS (___CAST_UWORD(1)<<47)
 
 #define ___DOUBLE_BIAS_ADD(x) \
-___CAST(___WORD, ___CAST(___U64,x) + ___NAN_BOXING_BIAS)
+___CAST_WORD(___CAST(___U64,x) + ___NAN_BOXING_BIAS)
 
 #define ___DOUBLE_BIAS_SUB(x) \
 (___CAST(___U64,x) - ___NAN_BOXING_BIAS)
 
-#define ___IS_DOUBLE(obj) (((___CAST(___UWORD,obj)+___NAN_BOXING_BIAS)&~___MASK(___UWORD,48))!=0)
+#define ___IS_DOUBLE(obj) (((___CAST_UWORD(obj)+___NAN_BOXING_BIAS)&~___MASK(___UWORD,48))!=0)
 
 #define ___HAS_TAG_AND_IS_NOT_DOUBLE(obj, tag, tb) \
-(((___CAST(___UWORD,obj) + (___NAN_BOXING_BIAS + (1<<tb) - (tag))) & \
+(((___CAST_UWORD(obj) + (___NAN_BOXING_BIAS + (1<<tb) - (tag))) & \
  ~(___MASK(___UWORD,48)-___MASK(___UWORD,tb))) == 0)
 
 #define ___IS_DOUBLE_OR(obj, x) (___IS_DOUBLE(obj) || (x))
@@ -2631,7 +2652,7 @@ ___TESTMASK(obj,___MASK(___WORD,tb),tag)
 
 #endif
 
-#define ___W(x)___CAST(___WORD,x)
+#define ___W(x)___CAST_WORD(x)
 #define ___FW(x)___CAST(___FIXWORD,x)
 #define ___UFW(x)___CAST(___UFIXWORD,x)
 
@@ -2680,7 +2701,7 @@ ___TESTMASK(obj,___MASK(___WORD,tb),tag)
 #if ___FLONUM_SELF_TAGGING_TAGS <= 2
 
 #define ___MEM_ALLOCATED(obj) ((obj)&1)
-#define ___MEM_ALLOCATED_CLEAR(obj) ((obj)&~___CAST(___WORD,1))
+#define ___MEM_ALLOCATED_CLEAR(obj) ((obj)&~___CAST_WORD(1))
 #define ___MEM_ALLOCATED_SET(obj) ((obj)|1)
 
 #elif ___FLONUM_SELF_TAGGING_TAGS == 3
@@ -2698,7 +2719,7 @@ ___TESTMASK(obj,___MASK(___WORD,tb),tag)
 #else
 
 #define ___MEM_ALLOCATED(obj) ___TESTMASK(obj,3,1)
-#define ___MEM_ALLOCATED_CLEAR(obj) ((obj)&~___CAST(___WORD,1))
+#define ___MEM_ALLOCATED_CLEAR(obj) ((obj)&~___CAST_WORD(1))
 #define ___MEM_ALLOCATED_SET(obj) ((obj)|1)
 
 #endif
@@ -2713,7 +2734,7 @@ ___TESTMASK(obj,___MASK(___WORD,tb),tag)
 
 #ifndef ___MEM_ALLOCATED
 #define ___MEM_ALLOCATED(obj) ___HAS_TAG_AND_IS_NOT_DOUBLE(obj, 1, 1)
-#define ___MEM_ALLOCATED_CLEAR(obj) ((obj)&~___CAST(___WORD,1))
+#define ___MEM_ALLOCATED_CLEAR(obj) ((obj)&~___CAST_WORD(1))
 #define ___MEM_ALLOCATED_SET(obj) ((obj)|1)
 #endif
 
@@ -3002,8 +3023,8 @@ ___TESTMASK(obj,___MASK(___WORD,tb),tag)
 #define ___REST     ___SPECIAL(-11)
 #define ___UNUSED   ___SPECIAL(-14)
 #define ___DELETED  ___SPECIAL(-15)
-#define ___SPECIAL(x)___CAST(___WORD,(___CAST(___UWORD,x)<<___TB)+___tSPECIAL)
-#define ___FIX(x)___CAST(___WORD,___CAST(___UWORD,x)<<___TB_FIXNUM)
+#define ___SPECIAL(x)___CAST_WORD((___CAST_UWORD(x)<<___TB)+___tSPECIAL)
+#define ___FIX(x)___CAST_WORD(___CAST_UWORD(x)<<___TB_FIXNUM)
 #define ___CHR(x)___SPECIAL(___CS_SELECT(___CAST_U8(x),___CAST_U16(x),___CAST_U32(x)))
 
 #define ___SYM(i,id)___CAST_FAKEWORD_TO_WORD(___symtbl[i])
@@ -3037,7 +3058,7 @@ ___TESTMASK(obj,___MASK(___WORD,tb),tag)
 #endif
 #define ___REF_CHR(x)___CHR(x)
 
-#define ___REF_MEM(x,tag)___CAST(___WORD,(___CAST(___UWORD,x)<<___TB)+tag)
+#define ___REF_MEM(x,tag)___CAST_WORD((___CAST_UWORD(x)<<___TB)+tag)
 
 #define ___REF_SYM(i,id)___REF_MEM(-1-i,___tMEM2)
 #define ___REF_KEY(i,id)___REF_MEM(-1-i,___tMEM1)
@@ -3067,10 +3088,10 @@ ___TESTMASK(obj,___MASK(___WORD,tb),tag)
 #define ___FIX_WIDTH (___SCMOBJ_WIDTH-___TB_FIXNUM)
 #endif
 
-#define ___MIN_FIX (-(___CAST(___WORD,1)<<(___FIX_WIDTH-1)))
-#define ___MAX_FIX ((___CAST(___WORD,1)<<(___FIX_WIDTH-1))-1)
+#define ___MIN_FIX (-(___CAST_WORD(1)<<(___FIX_WIDTH-1)))
+#define ___MAX_FIX ((___CAST_WORD(1)<<(___FIX_WIDTH-1))-1)
 
-#define ___MAX_FIX32 ((___CAST(___WORD,1)<<(32-2-1))-1)
+#define ___MAX_FIX32 ((___CAST_WORD(1)<<(32-2-1))-1)
 
 #define ___FIXNUM_WIDTH ___FIX(___FIX_WIDTH)
 #define ___FIXNUM_WIDTH_NEG ___FIX(-___FIX_WIDTH)
@@ -3120,8 +3141,8 @@ ___TESTMASK(obj,___MASK(___WORD,tb),tag)
 #define ___SUBTYPED_BODY 2
 #define ___VECTOR_BODY   2
 #define ___FLONUM_BODY   2
-#define ___BODY(obj)___CAST(___WORD*,___BODY0(obj)[-2])
-#define ___BODY_AS(obj,tag)___CAST(___WORD*,___BODY0_AS(obj,tag)[-2])
+#define ___BODY(obj)___CAST_WORDPTR(___BODY0(obj)[-2])
+#define ___BODY_AS(obj,tag)___CAST_WORDPTR(___BODY0_AS(obj,tag)[-2])
 #else
 #define ___PAIR_BODY     1
 #define ___SUBTYPED_BODY 1
@@ -3132,14 +3153,14 @@ ___TESTMASK(obj,___MASK(___WORD,tb),tag)
 #endif
 
 #define ___ALIGNUP(x,mult) \
-___CAST(___WORD*,(___CAST(___WORD,x)+((mult)-1))&~((mult)-1))
+___CAST_WORDPTR((___CAST_WORD(x)+((mult)-1))&~((mult)-1))
 
 #define ___ALLOC(n) ___hp += (n)
 
 #if ___WORD_WIDTH == 32
 
 #define ___ALLOC_ALIGN64(n) \
-___hp = ___CAST(___WORD*, (___CAST(___WORD,___hp) + (((n)<<___LWS) + 7)) & ~7)
+___hp = ___CAST_WORDPTR((___CAST_WORD(___hp) + (((n)<<___LWS) + 7)) & ~7)
 
 #else
 
@@ -3169,7 +3190,7 @@ ___hp = ___CAST(___WORD*, (___CAST(___WORD,___hp) + (((n)<<___LWS) + 7)) & ~7)
 #define ___GET_FLONUM()___FLONUM_FROM_END(___hp)
 
 #define ___PAIR_FROM(ptr,n) \
-___TAG(___CAST(___WORD*,ptr) - (___REFERENCE_TO_BODY+(n)), ___tPAIR)
+___TAG(___CAST_WORDPTR(ptr) - (___REFERENCE_TO_BODY+(n)), ___tPAIR)
 #define ___PAIR_FROM_START(ptr)___PAIR_FROM(ptr,-___PAIR_BODY)
 #define ___PAIR_FROM_END(ptr)___PAIR_FROM(ptr,___PAIR_SIZE)
 #define ___PAIR_FROM_BODY(ptr)___PAIR_FROM(ptr,0)
@@ -3180,7 +3201,7 @@ ___TAG(___CAST(___WORD*,ptr) - (___REFERENCE_TO_BODY+(n)), ___tPAIR)
 #define ___PAIR_TO_BODY(obj)___PAIR_TO(obj,0)
 
 #define ___SUBTYPED_FROM(ptr,n) \
-___TAG(___CAST(___WORD*,ptr) - (___REFERENCE_TO_BODY+(n)), ___tSUBTYPED)
+___TAG(___CAST_WORDPTR(ptr) - (___REFERENCE_TO_BODY+(n)), ___tSUBTYPED)
 #define ___SUBTYPED_FROM_START(ptr)___SUBTYPED_FROM(ptr,-___SUBTYPED_BODY)
 #define ___SUBTYPED_FROM_END(ptr,n)___SUBTYPED_FROM(ptr,n)
 #define ___SUBTYPED_FROM_BODY(ptr)___SUBTYPED_FROM(ptr,0)
@@ -3191,7 +3212,7 @@ ___TAG(___CAST(___WORD*,ptr) - (___REFERENCE_TO_BODY+(n)), ___tSUBTYPED)
 #define ___SUBTYPED_TO_BODY(obj)___SUBTYPED_TO(obj,0)
 
 #define ___FLONUM_FROM(ptr,n) \
-___TAG(___CAST(___WORD*,ptr) - (___REFERENCE_TO_BODY+(n)), ___tFLONUM)
+___TAG(___CAST_WORDPTR(ptr) - (___REFERENCE_TO_BODY+(n)), ___tFLONUM)
 #define ___FLONUM_FROM_START(ptr)___FLONUM_FROM(ptr,-___FLONUM_BODY)
 #define ___FLONUM_FROM_END(ptr)___FLONUM_FROM(ptr,___FLONUM_SIZE)
 #define ___FLONUM_FROM_BODY(ptr)___FLONUM_FROM(ptr,0)
@@ -3202,7 +3223,7 @@ ___TAG(___CAST(___WORD*,ptr) - (___REFERENCE_TO_BODY+(n)), ___tFLONUM)
 #define ___FLONUM_TO_BODY(obj)___FLONUM_TO(obj,0)
 
 #define ___VECTOR_FROM(ptr,n) \
-___TAG(___CAST(___WORD*,ptr) - (___REFERENCE_TO_BODY+(n)), ___tVECTOR)
+___TAG(___CAST_WORDPTR(ptr) - (___REFERENCE_TO_BODY+(n)), ___tVECTOR)
 #define ___VECTOR_FROM_START(ptr)___VECTOR_FROM(ptr,-___VECTOR_BODY)
 #define ___VECTOR_FROM_END(ptr,n)___VECTOR_FROM(ptr,n)
 #define ___VECTOR_FROM_BODY(ptr)___VECTOR_FROM(ptr,0)
@@ -3212,9 +3233,9 @@ ___TAG(___CAST(___WORD*,ptr) - (___REFERENCE_TO_BODY+(n)), ___tVECTOR)
 #define ___VECTOR_TO_END(obj,n)___VECTOR_TO(obj,n)
 #define ___VECTOR_TO_BODY(obj)___VECTOR_TO(obj,0)
 
-#define ___TAG(ptr,tag)(___CAST(___WORD,ptr)+(tag))
-#define ___UNTAG(obj)___CAST(___WORD*,(obj)&~___TMASK)
-#define ___UNTAG_AS(obj,tag)___CAST(___WORD*,(obj)-(tag))
+#define ___TAG(ptr,tag)(___CAST_WORD(ptr)+(tag))
+#define ___UNTAG(obj)___CAST_WORDPTR((obj)&~___TMASK)
+#define ___UNTAG_AS(obj,tag)___CAST_WORDPTR((obj)-(tag))
 
 #define ___TYP(x)((x)&___TMASK)
 #define ___TESTMASK(x,mask,val)(((___CAST_U32(x)-(val))&(mask))==0)
@@ -3237,12 +3258,12 @@ ___TAG(___CAST(___WORD*,ptr) - (___REFERENCE_TO_BODY+(n)), ___tVECTOR)
 
 #define ___MAKE_HD(bytes,subtype,tag)(((bytes)<<___LF)+((subtype)<<___HTB)+(tag))
 #define ___HD_TYP(head)((head)&___HTMASK)
-#define ___HD_BYTES(head)(___CAST(___UWORD,head)>>___LF)
-#define ___HD_WORDS(head)(((___CAST(___UWORD,head)+((___WS-1)<<___LF)))>>(___LF+___LWS))
-#define ___HD_FIELDS(head)(___CAST(___UWORD,head)>>(___LF+___LWS))
+#define ___HD_BYTES(head)(___CAST_UWORD(head)>>___LF)
+#define ___HD_WORDS(head)(((___CAST_UWORD(head)+((___WS-1)<<___LF)))>>(___LF+___LWS))
+#define ___HD_FIELDS(head)(___CAST_UWORD(head)>>(___LF+___LWS))
 
 #if ___LWS >= ___TB_FIXNUM
-#define ___HD_FIELDS_FIX(head)(___CAST(___UWORD,head)>>(___LF+___LWS-___TB_FIXNUM))
+#define ___HD_FIELDS_FIX(head)(___CAST_UWORD(head)>>(___LF+___LWS-___TB_FIXNUM))
 #else
 #define ___HD_FIELDS_FIX(head)___FIX(___HD_FIELDS(head))
 #endif
@@ -3327,7 +3348,7 @@ ___DOUBLE_BIAS_ADD((___CAST(___U64,___CAST(___U32,hi))<<32) + ___CAST(___U64,___
 
 #define ___FLO_CONST(sub,hi,lo) \
 (___SELF_TAGGED_FLONUM(((___CAST(___U32,hi)>>(___SELF_TAGGED_FLONUM_SHIFT1-32))+___SELF_TAGGED_FLONUM_OFFSET)>>___SELF_TAGGED_FLONUM_SHIFT2) \
- ? ___CAST(___WORD,___ROTR64(___ROTR64((___CAST(___U64,___CAST(___U32,hi))<<32) + ___CAST(___U64,___CAST(___U32,lo)),___SELF_TAGGED_FLONUM_SHIFT1)+___SELF_TAGGED_FLONUM_OFFSET,___SELF_TAGGED_FLONUM_SHIFT2)) \
+ ? ___CAST_WORD(___ROTR64(___ROTR64((___CAST(___U64,___CAST(___U32,hi))<<32) + ___CAST(___U64,___CAST(___U32,lo)),___SELF_TAGGED_FLONUM_SHIFT1)+___SELF_TAGGED_FLONUM_OFFSET,___SELF_TAGGED_FLONUM_SHIFT2)) \
  : sub)
 
 #define ___F64UNBOX(x) \
@@ -3345,7 +3366,7 @@ ___DOUBLE_BIAS_ADD((___CAST(___U64,___CAST(___U32,hi))<<32) + ___CAST(___U64,___
 #define ___F64BOX(x) \
 ({___U64 ___u64_x = ___F64_TO_U64_FOR_SELF_TAGGING(x); \
   ___EXPECT_TRUE(___SELF_TAGGED_FLONUM(___u64_x)) \
-  ? ___CAST(___WORD,___u64_x) \
+  ? ___CAST_WORD(___u64_x) \
   : ___MEM_ALLOCATED_FLONUM_ALLOC(x);})
 
 #define ___F64_TO_U64_FOR_SELF_TAGGING(x) \
@@ -3898,7 +3919,7 @@ ___FIX((((___BIGMDOUBLEDIGIT)___BIGMFETCH(___BODY_AS(u,___tSUBTYPED),___INT(___B
 #else
 
 #define ___TYPE(x)(___FIXNUMP(x) ? ___FIX(___tFIXNUM) : ___FIX(___TYP(x)))
-#define ___TYPECAST(x,y)(___FIXNUMP(x) ? ((y)==___FIX(___tFIXNUM) ? (x) : ___CAST(___WORD,(___CAST(___UWORD,___INT(x))<<___TB)+___INT(y))) : ((y)==___FIX(___tFIXNUM) ? (___INT(x)<<___TB)+___INT(y) : ((x)&~___TMASK)+___INT(y)))
+#define ___TYPECAST(x,y)(___FIXNUMP(x) ? ((y)==___FIX(___tFIXNUM) ? (x) : ___CAST_WORD((___CAST_UWORD(___INT(x))<<___TB)+___INT(y))) : ((y)==___FIX(___tFIXNUM) ? (___INT(x)<<___TB)+___INT(y) : ((x)&~___TMASK)+___INT(y)))
 
 #endif
 
@@ -4209,13 +4230,13 @@ ___IS_DOUBLE_OR(obj, \
 
 /* Indexing arrays with a fixnum index */
 
-#define ___FXINDX_SH0(base,i,type) ___CAST(type*,___CAST(___WORD,base)+(i))
+#define ___FXINDX_SH0(base,i,type) ___CAST(type*,___CAST_WORD(base)+(i))
 
 #define ___FXINDX_SHL(base,i,type,shift) \
-___FXINDX_SH0(base,___CAST(___UWORD,i)<<(shift-___TB_FIXNUM),type)
+___FXINDX_SH0(base,___CAST_UWORD(i)<<(shift-___TB_FIXNUM),type)
 
 #define ___FXINDX_SHR(base,i,type,shift) \
-___FXINDX_SH0(base,___CAST(___UWORD,i)>>(___TB_FIXNUM-shift),type)
+___FXINDX_SH0(base,___CAST_UWORD(i)>>(___TB_FIXNUM-shift),type)
 
 /* Macros to index ___WORD arrays using a fixnum index. */
 
@@ -4422,10 +4443,10 @@ ___EXPECT_FALSE(__builtin_add_overflow(___FW(x),___FW(y),&var))
  ? (x) \
  : (y)>___FIX(0) \
    ? (___EXPECT_TRUE(___FIXLE(x,___FIXSUB(___FIX(___MAX_FIX),y))) \
-     ? ___FIXADD(x,y) \
+     ? ___FIXWRAPADD(x,y) \
      : ___FAL) \
    : ___EXPECT_TRUE(___FIXGE(x,___FIXSUB(___FIX(___MIN_FIX),y))) \
-     ? ___FIXADD(x,y) \
+     ? ___FIXWRAPADD(x,y) \
      : ___FAL)
 
 #define ___FIXADDPCONSTY_NOTFALSEP(var,x,y) \
@@ -4433,10 +4454,10 @@ ___EXPECT_FALSE(__builtin_add_overflow(___FW(x),___FW(y),&var))
  ? (var=(x),1) \
  : (y)>___FIX(0) \
    ? (___EXPECT_TRUE(___FIXLE(x,___FIXSUB(___FIX(___MAX_FIX),y))) \
-     ? (var=___FIXADD(x,y),1) \
+     ? (var=___FIXWRAPADD(x,y),1) \
      : 0) \
    : ___EXPECT_TRUE(___FIXGE(x,___FIXSUB(___FIX(___MIN_FIX),y))) \
-     ? (var=___FIXADD(x,y),1) \
+     ? (var=___FIXWRAPADD(x,y),1) \
      : 0)
 
 #define ___FIXADDPCONSTX(x,y) ___FIXADDPCONSTY(y,x)
@@ -4484,12 +4505,12 @@ ___EXPECT_FALSE(__builtin_mul_overflow(___FW(x),___FW(___INT(y)),&var))
    ? ((y)==___FIX(1) \
       ? (x) \
       : ___EXPECT_TRUE(___FIX_BETWEEN(x,___FIX(___MIN_FIX/___INT(y)),___FIX(___MAX_FIX/___INT(y)))) \
-        ? ___FIXMUL(x,y) \
+        ? ___FIXWRAPMUL(x,y) \
         : ___FAL) \
    : (y)==___FIX(-1) \
      ? ___FIXNEGP(x) \
      : ___EXPECT_TRUE(___FIX_BETWEEN(x,___FIX(___MAX_FIX/___INT(y)),___FIX(___MIN_FIX/___INT(y)))) \
-       ? ___FIXMUL(x,y) \
+       ? ___FIXWRAPMUL(x,y) \
        : ___FAL)
 
 #define ___FIXMULPCONSTY_NOTFALSEP(var,x,y) \
@@ -4499,12 +4520,12 @@ ___EXPECT_FALSE(__builtin_mul_overflow(___FW(x),___FW(___INT(y)),&var))
    ? ((y)==___FIX(1) \
       ? (var=(x),1) \
       : ___EXPECT_TRUE(___FIX_BETWEEN(x,___FIX(___MIN_FIX/___INT(y)),___FIX(___MAX_FIX/___INT(y)))) \
-        ? (var=___FIXMUL(x,y),1) \
+        ? (var=___FIXWRAPMUL(x,y),1) \
         : 0) \
    : (y)==___FIX(-1) \
-     ? (var=___FIXNEGP(x),1) \
+     ? ___FIXNEGP_NOTFALSEP(var,x) \
      : ___EXPECT_TRUE(___FIX_BETWEEN(x,___FIX(___MAX_FIX/___INT(y)),___FIX(___MIN_FIX/___INT(y)))) \
-       ? (var=___FIXMUL(x,y),1) \
+       ? (var=___FIXWRAPMUL(x,y),1) \
        : 0)
 
 #define ___FIXMULPCONSTX(x,y) ___FIXMULPCONSTY(y,x)
@@ -4515,7 +4536,7 @@ ___EXPECT_FALSE(__builtin_mul_overflow(___FW(x),___FW(___INT(y)),&var))
 #define ___FIXSQUARE(x)___FIXMUL(x,x)
 
 #define ___FIXSQUAREP_NOTFALSEP(var,x) \
-(___EXPECT_FALSE(___UFW(x)+___UFW(___FIX(___SQRT_MAX_FIX))>(___UFW(___FIX(___SQRT_MAX_FIX))<<1)) ? 0 : (var=___FIXSQUARE(x),1))
+(___EXPECT_FALSE(___UFW(x)+___UFW(___FIX(___SQRT_MAX_FIX))>(___UFW(___FIX(___SQRT_MAX_FIX))<<1)) ? 0 : (var=___FIXWRAPSQUARE(x),1))
 
 #define ___FIXSQUAREP(x)(___FIXSQUAREP_NOTFALSEP(___temp,x)?___temp:___FAL)
 
@@ -4524,10 +4545,10 @@ ___EXPECT_FALSE(__builtin_mul_overflow(___FW(x),___FW(___INT(y)),&var))
 #define ___FIXNEG(x)___W(-___FW(x))
 
 #define ___FIXNEGP_NOTFALSEP(var,x) \
-(___EXPECT_FALSE((x)==___FIX(___MIN_FIX)) ? 0 : (var=___FIXNEG(x),1))
+(___EXPECT_FALSE((x)==___FIX(___MIN_FIX)) ? 0 : (var=___FIXWRAPNEG(x),1))
 
 #define ___FIXNEGP(x) \
-(___EXPECT_FALSE((x)==___FIX(___MIN_FIX)) ? ___FAL : ___FIXNEG(x))
+(___EXPECT_FALSE((x)==___FIX(___MIN_FIX)) ? ___FAL : ___FIXWRAPNEG(x))
 
 
 #define ___FIXWRAPSUB(x,y)___W(___FW(___UFW(x)-___UFW(y)))
@@ -4565,10 +4586,10 @@ ___EXPECT_FALSE(__builtin_sub_overflow(___FW(x),___FW(y),&var))
  ? (x) \
  : (y)>___FIX(0) \
    ? (___EXPECT_TRUE(___FIXGE(x,___FIXADD(___FIX(___MIN_FIX),y))) \
-     ? ___FIXSUB(x,y) \
+     ? ___FIXWRAPSUB(x,y) \
      : ___FAL) \
    : ___EXPECT_TRUE(___FIXLE(x,___FIXADD(___FIX(___MAX_FIX),y))) \
-     ? ___FIXSUB(x,y) \
+     ? ___FIXWRAPSUB(x,y) \
      : ___FAL)
 
 #define ___FIXSUBPCONSTY_NOTFALSEP(var,x,y) \
@@ -4576,10 +4597,10 @@ ___EXPECT_FALSE(__builtin_sub_overflow(___FW(x),___FW(y),&var))
  ? (var=(x),1) \
  : (y)>___FIX(0) \
    ? (___EXPECT_TRUE(___FIXGE(x,___FIXADD(___FIX(___MIN_FIX),y))) \
-     ? (var=___FIXSUB(x,y),1) \
+     ? (var=___FIXWRAPSUB(x,y),1) \
      : 0) \
    : ___EXPECT_TRUE(___FIXLE(x,___FIXADD(___FIX(___MAX_FIX),y))) \
-     ? (var=___FIXSUB(x,y),1) \
+     ? (var=___FIXWRAPSUB(x,y),1) \
      : 0)
 
 
@@ -4591,7 +4612,7 @@ ___EXPECT_FALSE(__builtin_sub_overflow(___FW(x),___FW(y),&var))
 #define ___FIXQUO(x,y)___FIX(((x)/(y)))
 #define ___FIXQUOCONSTY(x,y)___FIXQUO(x,y)
 
-#define ___FIXREM(x,y)___CAST(___WORD,(x)%(y))
+#define ___FIXREM(x,y)___CAST_WORD((x)%(y))
 #define ___FIXREMCONSTY(x,y)___FIXREM(x,y)
 
 #else
@@ -4605,19 +4626,19 @@ ___EXPECT_FALSE(__builtin_sub_overflow(___FW(x),___FW(y),&var))
  * division, define ___HAVE_FAST_DIV64 when compiling the C code.
  */
 
-#define ___S64_FITS_IN_S32(x)(___CAST(___UWORD,((x)>>31)+1)<2)
+#define ___S64_FITS_IN_S32(x)(___CAST_UWORD(((x)>>31)+1)<2)
 
 #define ___FIXQUO(x,y) \
 (___S64_FITS_IN_S32(x) && ___S64_FITS_IN_S32(y) \
- ?___FIX(___CAST(___WORD,___CAST(___S32,x)/___CAST(___S32,y))) \
+ ?___FIX(___CAST_WORD(___CAST(___S32,x)/___CAST(___S32,y))) \
  :___FIX((x)/(y)))
 #define ___FIXQUOCONSTY(x,y) ___FIX((x)/(y))
 
 #define ___FIXREM(x,y) \
 (___S64_FITS_IN_S32(x) && ___S64_FITS_IN_S32(y) \
- ?___CAST(___WORD,___CAST(___S32,x)%___CAST(___S32,y))  \
- :___CAST(___WORD,(x)%(y)))
-#define ___FIXREMCONSTY(x,y) ___CAST(___WORD,(x)%(y))
+ ?___CAST_WORD(___CAST(___S32,x)%___CAST(___S32,y))  \
+ :___CAST_WORD((x)%(y)))
+#define ___FIXREMCONSTY(x,y) ___CAST_WORD((x)%(y))
 
 #endif
 
@@ -4633,18 +4654,18 @@ ___EXPECT_FALSE(__builtin_sub_overflow(___FW(x),___FW(y),&var))
  :___temp)
 
 
-#define ___FIXAND(x,y)((___WORD)((x)&(y)))
-#define ___FIXANDC1(x,y)((___WORD)(~(x)&(y)))
-#define ___FIXANDC2(x,y)((___WORD)((x)&~(y)))
-#define ___FIXEQV(x,y)((___WORD)(((x)^(y))^~___FMASK))
-#define ___FIXIOR(x,y)((___WORD)((x)|(y)))
-#define ___FIXNAND(x,y)((___WORD)(((x)&(y))^~___FMASK))
-#define ___FIXNOR(x,y)((___WORD)(((x)|(y))^~___FMASK))
-#define ___FIXNOT(x)((___WORD)((x)^~___FMASK))
-#define ___FIXORC1(x,y)((___WORD)(((x)^~___FMASK)|(y)))
-#define ___FIXORC2(x,y)((___WORD)((x)|((y)^~___FMASK)))
-#define ___FIXXOR(x,y)((___WORD)((x)^(y)))
-#define ___FIXIF(x,y,z)((___WORD)(((x)&(y))|(~(x)&(z))))
+#define ___FIXAND(x,y)___CAST_WORD((x)&(y))
+#define ___FIXANDC1(x,y)___CAST_WORD(~(x)&(y))
+#define ___FIXANDC2(x,y)___CAST_WORD((x)&~(y))
+#define ___FIXEQV(x,y)___CAST_WORD(((x)^(y))^~___FMASK)
+#define ___FIXIOR(x,y)___CAST_WORD((x)|(y))
+#define ___FIXNAND(x,y)___CAST_WORD(((x)&(y))^~___FMASK)
+#define ___FIXNOR(x,y)___CAST_WORD(((x)|(y))^~___FMASK)
+#define ___FIXNOT(x)___CAST_WORD((x)^~___FMASK)
+#define ___FIXORC1(x,y)___CAST_WORD(((x)^~___FMASK)|(y))
+#define ___FIXORC2(x,y)___CAST_WORD((x)|((y)^~___FMASK))
+#define ___FIXXOR(x,y)___CAST_WORD((x)^(y))
+#define ___FIXIF(x,y,z)___CAST_WORD(((x)&(y))|(~(x)&(z)))
 
 #define ___FIXWRAPABS(x)((x)<0?___FIXWRAPNEG(x):(x))
 #define ___FIXABS(x)((x)<0?___FIXNEG(x):(x))
@@ -4654,18 +4675,18 @@ ___EXPECT_FALSE(__builtin_sub_overflow(___FW(x),___FW(y),&var))
 #ifdef ___USE_builtin_popcount
 
 #if ___WORD_WIDTH == ___INT_WIDTH
-#define ___POPCOUNT_WORD_TEMP() __builtin_popcount(___CAST(___UWORD,___temp))
+#define ___POPCOUNT_WORD_TEMP() __builtin_popcount(___CAST_UWORD(___temp))
 #else
 #if ___WORD_WIDTH == ___LONG_WIDTH
-#define ___POPCOUNT_WORD_TEMP() __builtin_popcountl(___CAST(___UWORD,___temp))
+#define ___POPCOUNT_WORD_TEMP() __builtin_popcountl(___CAST_UWORD(___temp))
 #else
-#define ___POPCOUNT_WORD_TEMP() __builtin_popcountll(___CAST(___UWORD,___temp))
+#define ___POPCOUNT_WORD_TEMP() __builtin_popcountll(___CAST_UWORD(___temp))
 #endif
 #endif
 
 #else
 
-#define ___MASK_WORD_BYTEWISE(m) (~___CAST(___UWORD,0)/0xff*m)
+#define ___MASK_WORD_BYTEWISE(m) (~___CAST_UWORD(0)/0xff*m)
 
 #define ___POPCOUNT_WORD_TEMP() \
 (___temp-=(___temp>>1)&___MASK_WORD_BYTEWISE(0x55),  \
@@ -5381,22 +5402,6 @@ ___END_ALLOC_PAIR();}
   ___temp = GET_VECT(___size); \
 }
 
-#define ___SUBVECTSMALL(body,start,end,BEGIN_ALLOC_VECT,END_ALLOC_VECT,ADD_VECT_ELEM_RAW,GET_VECT,FETCH_RAW) \
-{ \
-  ___WORD *___body = body; \
-  int ___i = start; \
-  int ___size = (end)-___i; \
-  int ___j; \
-  BEGIN_ALLOC_VECT(___size) \
-  for (___j=0; ___j<___size; ___j++) \
-    { \
-      ADD_VECT_ELEM_RAW(___j,FETCH_RAW(___body,___i)) \
-      ___i++; \
-    } \
-  END_ALLOC_VECT(___size) \
-  ___temp = GET_VECT(___size); \
-}
-
 #define ___VECTDELETESMALL(body,i,size,BEGIN_ALLOC_VECT,END_ALLOC_VECT,ADD_VECT_ELEM_RAW,GET_VECT,FETCH_RAW) \
 { \
   ___WORD *___body = body; \
@@ -5459,14 +5464,6 @@ ___GET_SUBTYPED(___BOX_SIZE))
 #define ___MAKEVALUESSMALL1(size)___MAKEVALUESSMALL2(size,___FIX(0))
 #define ___MAKEVALUESSMALL2(size,fill) \
 ___MAKEVECTSMALL(___INT(size),fill,___BEGIN_ALLOC_VALUES,___END_ALLOC_VALUES,___ADD_VALUES_ELEM,___GET_VALUES,___SCMOBJ)
-#define ___VALUESCOPYSMALL1(v) \
-___SUBVECTSMALL(___BODY_AS(v,___tBOXVALUES),0,___VALUESSIZE(v),___BEGIN_ALLOC_VALUES,___END_ALLOC_VALUES,___ADD_VALUES_ELEM,___GET_VALUES,___FETCH_WORD)
-#define ___VALUESCOPYSMALL2(v,start) \
-___SUBVECTSMALL(___BODY_AS(v,___tBOXVALUES),___INT(start),___VALUESSIZE(v),___BEGIN_ALLOC_VALUES,___END_ALLOC_VALUES,___ADD_VALUES_ELEM,___GET_VALUES,___FETCH_WORD)
-#define ___VALUESCOPYSMALL3(v,start,end) \
-___SUBVECTSMALL(___BODY_AS(v,___tBOXVALUES),___INT(start),___INT(end),___BEGIN_ALLOC_VALUES,___END_ALLOC_VALUES,___ADD_VALUES_ELEM,___GET_VALUES,___FETCH_WORD)
-#define ___SUBVALUESSMALL3(v,start,end) \
-___SUBVECTSMALL(___BODY_AS(v,___tBOXVALUES),___INT(start),___INT(end),___BEGIN_ALLOC_VALUES,___END_ALLOC_VALUES,___ADD_VALUES_ELEM,___GET_VALUES,___FETCH_WORD)
 #define ___VALUESDELETESMALL2(v,i) \
 ___VECTDELETESMALL(___BODY_AS(v,___tBOXVALUES),___INT(i),___VALUESSIZE(v),___BEGIN_ALLOC_VALUES,___END_ALLOC_VALUES,___ADD_VALUES_ELEM,___GET_VALUES,___FETCH_WORD)
 #define ___VALUESINSERTSMALL3(v,i,val) \
@@ -5483,19 +5480,11 @@ ___VECTUPDATESMALL(___BODY_AS(v,___tBOXVALUES),___INT(i),val,___VALUESSIZE(v),__
 #define ___VECTORSHRINK(v,i)___temp=(v);___VECTOR_HEADER_SET(___temp,(___VECTOR_HEADER(___temp)&~___LMASK)+((i)<<(___LF-___TB_FIXNUM+___LWS)));
 #define ___VECTORCAS(v,i,val,oldval)___COMPARE_AND_SWAP_WORD(___FXINDX_WORD(___BODY_AS(v,___tVECTOR),i),oldval,val)
 #define ___VECTORINC(v,i,val)___FETCH_AND_ADD_WORD(___FXINDX_WORD(___BODY_AS(v,___tVECTOR),i),val)
-#define ___VECTORINBOUNDSP(v,i)(___CAST(___UWORD,___INT(i))<___VECTORSIZE(v))
+#define ___VECTORINBOUNDSP(v,i)(___CAST_UWORD(___INT(i))<___VECTORSIZE(v))
 
 #define ___MAKEVECTORSMALL1(size)___MAKEVECTORSMALL2(size,___FIX(0))
 #define ___MAKEVECTORSMALL2(size,fill) \
 ___MAKEVECTSMALL(___INT(size),fill,___BEGIN_ALLOC_VECTOR,___END_ALLOC_VECTOR,___ADD_VECTOR_ELEM,___GET_VECTOR,___SCMOBJ)
-#define ___VECTORCOPYSMALL1(v) \
-___SUBVECTSMALL(___BODY_AS(v,___tVECTOR),0,___VECTORSIZE(v),___BEGIN_ALLOC_VECTOR,___END_ALLOC_VECTOR,___ADD_VECTOR_ELEM,___GET_VECTOR,___FETCH_WORD)
-#define ___VECTORCOPYSMALL2(v,start) \
-___SUBVECTSMALL(___BODY_AS(v,___tVECTOR),___INT(start),___VECTORSIZE(v),___BEGIN_ALLOC_VECTOR,___END_ALLOC_VECTOR,___ADD_VECTOR_ELEM,___GET_VECTOR,___FETCH_WORD)
-#define ___VECTORCOPYSMALL3(v,start,end) \
-___SUBVECTSMALL(___BODY_AS(v,___tVECTOR),___INT(start),___INT(end),___BEGIN_ALLOC_VECTOR,___END_ALLOC_VECTOR,___ADD_VECTOR_ELEM,___GET_VECTOR,___FETCH_WORD)
-#define ___SUBVECTORSMALL3(v,start,end) \
-___SUBVECTSMALL(___BODY_AS(v,___tVECTOR),___INT(start),___INT(end),___BEGIN_ALLOC_VECTOR,___END_ALLOC_VECTOR,___ADD_VECTOR_ELEM,___GET_VECTOR,___FETCH_WORD)
 #define ___VECTORDELETESMALL2(v,i) \
 ___VECTDELETESMALL(___BODY_AS(v,___tVECTOR),___INT(i),___VECTORSIZE(v),___BEGIN_ALLOC_VECTOR,___END_ALLOC_VECTOR,___ADD_VECTOR_ELEM,___GET_VECTOR,___FETCH_WORD)
 #define ___VECTORINSERTSMALL3(v,i,val) \
@@ -5508,20 +5497,12 @@ ___VECTUPDATESMALL(___BODY_AS(v,___tVECTOR),___INT(i),val,___VECTORSIZE(v),___BE
 #define ___STRINGREF(v,i)___CHR(___FETCH_C_FX(___BODY_AS(v,___tSTRING),i))
 #define ___STRINGSET(v,i,val)___STORE_C_FX(___BODY_AS(v,___tSTRING),i,___ORD(val));
 #define ___STRINGSHRINK(v,i)___temp=(v);___SUBTYPED_HEADER_SET(___temp,(___SUBTYPED_HEADER(___temp)&~___LMASK)+((i)<<(___LF-___TB_FIXNUM+___LCS)));
-#define ___STRINGINBOUNDSP(v,i)(___CAST(___UWORD,___INT(i))<___STRINGSIZE(v))
+#define ___STRINGINBOUNDSP(v,i)(___CAST_UWORD(___INT(i))<___STRINGSIZE(v))
 
 #define ___MAKESTRINGSMALL1(size) \
 ___MAKEVECTSMALLNOFILL(___INT(size),___BEGIN_ALLOC_STRING,___END_ALLOC_STRING,___ADD_STRING_ELEM_RAW,___GET_STRING)
 #define ___MAKESTRINGSMALL2(size,fill) \
 ___MAKEVECTSMALL(___INT(size),___ORD(fill),___BEGIN_ALLOC_STRING,___END_ALLOC_STRING,___ADD_STRING_ELEM_RAW,___GET_STRING,___C)
-#define ___STRINGCOPYSMALL1(v) \
-___SUBVECTSMALL(___BODY_AS(v,___tSTRING),0,___STRINGSIZE(v),___BEGIN_ALLOC_STRING,___END_ALLOC_STRING,___ADD_STRING_ELEM_RAW,___GET_STRING,___FETCH_C)
-#define ___STRINGCOPYSMALL2(v,start) \
-___SUBVECTSMALL(___BODY_AS(v,___tSTRING),___INT(start),___STRINGSIZE(v),___BEGIN_ALLOC_STRING,___END_ALLOC_STRING,___ADD_STRING_ELEM_RAW,___GET_STRING,___FETCH_C)
-#define ___STRINGCOPYSMALL3(v,start,end) \
-___SUBVECTSMALL(___BODY_AS(v,___tSTRING),___INT(start),___INT(end),___BEGIN_ALLOC_STRING,___END_ALLOC_STRING,___ADD_STRING_ELEM_RAW,___GET_STRING,___FETCH_C)
-#define ___SUBSTRINGSMALL3(v,start,end) \
-___SUBVECTSMALL(___BODY_AS(v,___tSTRING),___INT(start),___INT(end),___BEGIN_ALLOC_STRING,___END_ALLOC_STRING,___ADD_STRING_ELEM_RAW,___GET_STRING,___FETCH_C)
 #define ___STRINGDELETESMALL2(v,i) \
 ___VECTDELETESMALL(___BODY_AS(v,___tSTRING),___INT(i),___STRINGSIZE(v),___BEGIN_ALLOC_STRING,___END_ALLOC_STRING,___ADD_STRING_ELEM_RAW,___GET_STRING,___FETCH_C)
 #define ___STRINGINSERTSMALL3(v,i,val) \
@@ -5534,20 +5515,12 @@ ___VECTUPDATESMALL(___BODY_AS(v,___tSTRING),___INT(i),___ORD(val),___STRINGSIZE(
 #define ___S8VECTORREF(v,i)___FIX(___FETCH_S8_FX(___BODY_AS(v,___tS8VECTOR),i))
 #define ___S8VECTORSET(v,i,val)___STORE_S8_FX(___BODY_AS(v,___tS8VECTOR),i,___INT(val));
 #define ___S8VECTORSHRINK(v,i)___temp=(v);___SUBTYPED_HEADER_SET(___temp,(___SUBTYPED_HEADER(___temp)&~___LMASK)+((i)<<(___LF-___TB_FIXNUM)));
-#define ___S8VECTORINBOUNDSP(v,i)(___CAST(___UWORD,___INT(i))<___S8VECTORSIZE(v))
+#define ___S8VECTORINBOUNDSP(v,i)(___CAST_UWORD(___INT(i))<___S8VECTORSIZE(v))
 
 #define ___MAKES8VECTORSMALL1(size) \
 ___MAKEVECTSMALLNOFILL(___INT(size),___BEGIN_ALLOC_S8VECTOR,___END_ALLOC_S8VECTOR,___ADD_S8VECTOR_ELEM_RAW,___GET_S8VECTOR)
 #define ___MAKES8VECTORSMALL2(size,fill) \
 ___MAKEVECTSMALL(___INT(size),___INT(fill),___BEGIN_ALLOC_S8VECTOR,___END_ALLOC_S8VECTOR,___ADD_S8VECTOR_ELEM_RAW,___GET_S8VECTOR,___S8)
-#define ___S8VECTORCOPYSMALL1(v) \
-___SUBVECTSMALL(___BODY_AS(v,___tS8VECTOR),0,___S8VECTORSIZE(v),___BEGIN_ALLOC_S8VECTOR,___END_ALLOC_S8VECTOR,___ADD_S8VECTOR_ELEM_RAW,___GET_S8VECTOR,___FETCH_S8)
-#define ___S8VECTORCOPYSMALL2(v,start) \
-___SUBVECTSMALL(___BODY_AS(v,___tS8VECTOR),___INT(start),___S8VECTORSIZE(v),___BEGIN_ALLOC_S8VECTOR,___END_ALLOC_S8VECTOR,___ADD_S8VECTOR_ELEM_RAW,___GET_S8VECTOR,___FETCH_S8)
-#define ___S8VECTORCOPYSMALL3(v,start,end) \
-___SUBVECTSMALL(___BODY_AS(v,___tS8VECTOR),___INT(start),___INT(end),___BEGIN_ALLOC_S8VECTOR,___END_ALLOC_S8VECTOR,___ADD_S8VECTOR_ELEM_RAW,___GET_S8VECTOR,___FETCH_S8)
-#define ___SUBS8VECTORSMALL3(v,start,end) \
-___SUBVECTSMALL(___BODY_AS(v,___tS8VECTOR),___INT(start),___INT(end),___BEGIN_ALLOC_S8VECTOR,___END_ALLOC_S8VECTOR,___ADD_S8VECTOR_ELEM_RAW,___GET_S8VECTOR,___FETCH_S8)
 #define ___S8VECTORDELETESMALL2(v,i) \
 ___VECTDELETESMALL(___BODY_AS(v,___tS8VECTOR),___INT(i),___S8VECTORSIZE(v),___BEGIN_ALLOC_S8VECTOR,___END_ALLOC_S8VECTOR,___ADD_S8VECTOR_ELEM_RAW,___GET_S8VECTOR,___FETCH_S8)
 #define ___S8VECTORINSERTSMALL3(v,i,val) \
@@ -5560,20 +5533,12 @@ ___VECTUPDATESMALL(___BODY_AS(v,___tS8VECTOR),___INT(i),___INT(val),___S8VECTORS
 #define ___U8VECTORREF(v,i)___FIX(___FETCH_U8_FX(___BODY_AS(v,___tU8VECTOR),i))
 #define ___U8VECTORSET(v,i,val)___STORE_U8_FX(___BODY_AS(v,___tU8VECTOR),i,___INT(val));
 #define ___U8VECTORSHRINK(v,i)___temp=(v);___SUBTYPED_HEADER_SET(___temp,(___SUBTYPED_HEADER(___temp)&~___LMASK)+((i)<<(___LF-___TB_FIXNUM)));
-#define ___U8VECTORINBOUNDSP(v,i)(___CAST(___UWORD,___INT(i))<___U8VECTORSIZE(v))
+#define ___U8VECTORINBOUNDSP(v,i)(___CAST_UWORD(___INT(i))<___U8VECTORSIZE(v))
 
 #define ___MAKEU8VECTORSMALL1(size) \
 ___MAKEVECTSMALLNOFILL(___INT(size),___BEGIN_ALLOC_U8VECTOR,___END_ALLOC_U8VECTOR,___ADD_U8VECTOR_ELEM_RAW,___GET_U8VECTOR)
 #define ___MAKEU8VECTORSMALL2(size,fill) \
 ___MAKEVECTSMALL(___INT(size),___INT(fill),___BEGIN_ALLOC_U8VECTOR,___END_ALLOC_U8VECTOR,___ADD_U8VECTOR_ELEM_RAW,___GET_U8VECTOR,___U8)
-#define ___U8VECTORCOPYSMALL1(v) \
-___SUBVECTSMALL(___BODY_AS(v,___tU8VECTOR),0,___U8VECTORSIZE(v),___BEGIN_ALLOC_U8VECTOR,___END_ALLOC_U8VECTOR,___ADD_U8VECTOR_ELEM_RAW,___GET_U8VECTOR,___FETCH_U8)
-#define ___U8VECTORCOPYSMALL2(v,start) \
-___SUBVECTSMALL(___BODY_AS(v,___tU8VECTOR),___INT(start),___U8VECTORSIZE(v),___BEGIN_ALLOC_U8VECTOR,___END_ALLOC_U8VECTOR,___ADD_U8VECTOR_ELEM_RAW,___GET_U8VECTOR,___FETCH_U8)
-#define ___U8VECTORCOPYSMALL3(v,start,end) \
-___SUBVECTSMALL(___BODY_AS(v,___tU8VECTOR),___INT(start),___INT(end),___BEGIN_ALLOC_U8VECTOR,___END_ALLOC_U8VECTOR,___ADD_U8VECTOR_ELEM_RAW,___GET_U8VECTOR,___FETCH_U8)
-#define ___SUBU8VECTORSMALL3(v,start,end) \
-___SUBVECTSMALL(___BODY_AS(v,___tU8VECTOR),___INT(start),___INT(end),___BEGIN_ALLOC_U8VECTOR,___END_ALLOC_U8VECTOR,___ADD_U8VECTOR_ELEM_RAW,___GET_U8VECTOR,___FETCH_U8)
 #define ___U8VECTORDELETESMALL2(v,i) \
 ___VECTDELETESMALL(___BODY_AS(v,___tU8VECTOR),___INT(i),___U8VECTORSIZE(v),___BEGIN_ALLOC_U8VECTOR,___END_ALLOC_U8VECTOR,___ADD_U8VECTOR_ELEM_RAW,___GET_U8VECTOR,___FETCH_U8)
 #define ___U8VECTORINSERTSMALL3(v,i,val) \
@@ -5586,20 +5551,12 @@ ___VECTUPDATESMALL(___BODY_AS(v,___tU8VECTOR),___INT(i),___INT(val),___U8VECTORS
 #define ___S16VECTORREF(v,i)___FIX(___FETCH_S16_FX(___BODY_AS(v,___tS16VECTOR),i))
 #define ___S16VECTORSET(v,i,val)___STORE_S16_FX(___BODY_AS(v,___tS16VECTOR),i,___INT(val));
 #define ___S16VECTORSHRINK(v,i)___temp=(v);___SUBTYPED_HEADER_SET(___temp,(___SUBTYPED_HEADER(___temp)&~___LMASK)+((i)<<(___LF-___TB_FIXNUM+1)));
-#define ___S16VECTORINBOUNDSP(v,i)(___CAST(___UWORD,___INT(i))<___S16VECTORSIZE(v))
+#define ___S16VECTORINBOUNDSP(v,i)(___CAST_UWORD(___INT(i))<___S16VECTORSIZE(v))
 
 #define ___MAKES16VECTORSMALL1(size) \
 ___MAKEVECTSMALLNOFILL(___INT(size),___BEGIN_ALLOC_S16VECTOR,___END_ALLOC_S16VECTOR,___ADD_S16VECTOR_ELEM_RAW,___GET_S16VECTOR)
 #define ___MAKES16VECTORSMALL2(size,fill) \
 ___MAKEVECTSMALL(___INT(size),___INT(fill),___BEGIN_ALLOC_S16VECTOR,___END_ALLOC_S16VECTOR,___ADD_S16VECTOR_ELEM_RAW,___GET_S16VECTOR,___S16)
-#define ___S16VECTORCOPYSMALL1(v) \
-___SUBVECTSMALL(___BODY_AS(v,___tS16VECTOR),0,___S16VECTORSIZE(v),___BEGIN_ALLOC_S16VECTOR,___END_ALLOC_S16VECTOR,___ADD_S16VECTOR_ELEM_RAW,___GET_S16VECTOR,___FETCH_S16)
-#define ___S16VECTORCOPYSMALL2(v,start) \
-___SUBVECTSMALL(___BODY_AS(v,___tS16VECTOR),___INT(start),___S16VECTORSIZE(v),___BEGIN_ALLOC_S16VECTOR,___END_ALLOC_S16VECTOR,___ADD_S16VECTOR_ELEM_RAW,___GET_S16VECTOR,___FETCH_S16)
-#define ___S16VECTORCOPYSMALL3(v,start,end) \
-___SUBVECTSMALL(___BODY_AS(v,___tS16VECTOR),___INT(start),___INT(end),___BEGIN_ALLOC_S16VECTOR,___END_ALLOC_S16VECTOR,___ADD_S16VECTOR_ELEM_RAW,___GET_S16VECTOR,___FETCH_S16)
-#define ___SUBS16VECTORSMALL3(v,start,end) \
-___SUBVECTSMALL(___BODY_AS(v,___tS16VECTOR),___INT(start),___INT(end),___BEGIN_ALLOC_S16VECTOR,___END_ALLOC_S16VECTOR,___ADD_S16VECTOR_ELEM_RAW,___GET_S16VECTOR,___FETCH_S16)
 #define ___S16VECTORDELETESMALL2(v,i) \
 ___VECTDELETESMALL(___BODY_AS(v,___tS16VECTOR),___INT(i),___S16VECTORSIZE(v),___BEGIN_ALLOC_S16VECTOR,___END_ALLOC_S16VECTOR,___ADD_S16VECTOR_ELEM_RAW,___GET_S16VECTOR,___FETCH_S16)
 #define ___S16VECTORINSERTSMALL3(v,i,val) \
@@ -5612,20 +5569,12 @@ ___VECTUPDATESMALL(___BODY_AS(v,___tS16VECTOR),___INT(i),___INT(val),___S16VECTO
 #define ___U16VECTORREF(v,i)___FIX(___FETCH_U16_FX(___BODY_AS(v,___tU16VECTOR),i))
 #define ___U16VECTORSET(v,i,val)___STORE_U16_FX(___BODY_AS(v,___tU16VECTOR),i,___INT(val));
 #define ___U16VECTORSHRINK(v,i)___temp=(v);___SUBTYPED_HEADER_SET(___temp,(___SUBTYPED_HEADER(___temp)&~___LMASK)+((i)<<(___LF-___TB_FIXNUM+1)));
-#define ___U16VECTORINBOUNDSP(v,i)(___CAST(___UWORD,___INT(i))<___U16VECTORSIZE(v))
+#define ___U16VECTORINBOUNDSP(v,i)(___CAST_UWORD(___INT(i))<___U16VECTORSIZE(v))
 
 #define ___MAKEU16VECTORSMALL1(size) \
 ___MAKEVECTSMALLNOFILL(___INT(size),___BEGIN_ALLOC_U16VECTOR,___END_ALLOC_U16VECTOR,___ADD_U16VECTOR_ELEM_RAW,___GET_U16VECTOR)
 #define ___MAKEU16VECTORSMALL2(size,fill) \
 ___MAKEVECTSMALL(___INT(size),___INT(fill),___BEGIN_ALLOC_U16VECTOR,___END_ALLOC_U16VECTOR,___ADD_U16VECTOR_ELEM_RAW,___GET_U16VECTOR,___U16)
-#define ___U16VECTORCOPYSMALL1(v) \
-___SUBVECTSMALL(___BODY_AS(v,___tU16VECTOR),0,___U16VECTORSIZE(v),___BEGIN_ALLOC_U16VECTOR,___END_ALLOC_U16VECTOR,___ADD_U16VECTOR_ELEM_RAW,___GET_U16VECTOR,___FETCH_U16)
-#define ___U16VECTORCOPYSMALL2(v,start) \
-___SUBVECTSMALL(___BODY_AS(v,___tU16VECTOR),___INT(start),___U16VECTORSIZE(v),___BEGIN_ALLOC_U16VECTOR,___END_ALLOC_U16VECTOR,___ADD_U16VECTOR_ELEM_RAW,___GET_U16VECTOR,___FETCH_U16)
-#define ___U16VECTORCOPYSMALL3(v,start,end) \
-___SUBVECTSMALL(___BODY_AS(v,___tU16VECTOR),___INT(start),___INT(end),___BEGIN_ALLOC_U16VECTOR,___END_ALLOC_U16VECTOR,___ADD_U16VECTOR_ELEM_RAW,___GET_U16VECTOR,___FETCH_U16)
-#define ___SUBU16VECTORSMALL3(v,start,end) \
-___SUBVECTSMALL(___BODY_AS(v,___tU16VECTOR),___INT(start),___INT(end),___BEGIN_ALLOC_U16VECTOR,___END_ALLOC_U16VECTOR,___ADD_U16VECTOR_ELEM_RAW,___GET_U16VECTOR,___FETCH_U16)
 #define ___U16VECTORDELETESMALL2(v,i) \
 ___VECTDELETESMALL(___BODY_AS(v,___tU16VECTOR),___INT(i),___U16VECTORSIZE(v),___BEGIN_ALLOC_U16VECTOR,___END_ALLOC_U16VECTOR,___ADD_U16VECTOR_ELEM_RAW,___GET_U16VECTOR,___FETCH_U16)
 #define ___U16VECTORINSERTSMALL3(v,i,val) \
@@ -5640,20 +5589,12 @@ ___VECTUPDATESMALL(___BODY_AS(v,___tU16VECTOR),___INT(i),___INT(val),___U16VECTO
 #define ___S32VECTORSET(v,i,val)___STORE_S32_FX(___BODY_AS(v,___tS32VECTOR),i,___S32UNBOX(val));
 #define ___S32VECTORSETFIX(v,i,val)___STORE_S32_FX(___BODY_AS(v,___tS32VECTOR),i,___INT(val));
 #define ___S32VECTORSHRINK(v,i)___temp=(v);___SUBTYPED_HEADER_SET(___temp,(___SUBTYPED_HEADER(___temp)&~___LMASK)+((i)<<(___LF-___TB_FIXNUM+2)));
-#define ___S32VECTORINBOUNDSP(v,i)(___CAST(___UWORD,___INT(i))<___S32VECTORSIZE(v))
+#define ___S32VECTORINBOUNDSP(v,i)(___CAST_UWORD(___INT(i))<___S32VECTORSIZE(v))
 
 #define ___MAKES32VECTORSMALL1(size) \
 ___MAKEVECTSMALLNOFILL(___INT(size),___BEGIN_ALLOC_S32VECTOR,___END_ALLOC_S32VECTOR,___ADD_S32VECTOR_ELEM_RAW,___GET_S32VECTOR)
 #define ___MAKES32VECTORSMALL2(size,fill) \
 ___MAKEVECTSMALL(___INT(size),___S32UNBOX(fill),___BEGIN_ALLOC_S32VECTOR,___END_ALLOC_S32VECTOR,___ADD_S32VECTOR_ELEM_RAW,___GET_S32VECTOR,___S32)
-#define ___S32VECTORCOPYSMALL1(v) \
-___SUBVECTSMALL(___BODY_AS(v,___tS32VECTOR),0,___S32VECTORSIZE(v),___BEGIN_ALLOC_S32VECTOR,___END_ALLOC_S32VECTOR,___ADD_S32VECTOR_ELEM_RAW,___GET_S32VECTOR,___FETCH_S32)
-#define ___S32VECTORCOPYSMALL2(v,start) \
-___SUBVECTSMALL(___BODY_AS(v,___tS32VECTOR),___INT(start),___S32VECTORSIZE(v),___BEGIN_ALLOC_S32VECTOR,___END_ALLOC_S32VECTOR,___ADD_S32VECTOR_ELEM_RAW,___GET_S32VECTOR,___FETCH_S32)
-#define ___S32VECTORCOPYSMALL3(v,start,end) \
-___SUBVECTSMALL(___BODY_AS(v,___tS32VECTOR),___INT(start),___INT(end),___BEGIN_ALLOC_S32VECTOR,___END_ALLOC_S32VECTOR,___ADD_S32VECTOR_ELEM_RAW,___GET_S32VECTOR,___FETCH_S32)
-#define ___SUBS32VECTORSMALL3(v,start,end) \
-___SUBVECTSMALL(___BODY_AS(v,___tS32VECTOR),___INT(start),___INT(end),___BEGIN_ALLOC_S32VECTOR,___END_ALLOC_S32VECTOR,___ADD_S32VECTOR_ELEM_RAW,___GET_S32VECTOR,___FETCH_S32)
 #define ___S32VECTORDELETESMALL2(v,i) \
 ___VECTDELETESMALL(___BODY_AS(v,___tS32VECTOR),___INT(i),___S32VECTORSIZE(v),___BEGIN_ALLOC_S32VECTOR,___END_ALLOC_S32VECTOR,___ADD_S32VECTOR_ELEM_RAW,___GET_S32VECTOR,___FETCH_S32)
 #define ___S32VECTORINSERTSMALL3(v,i,val) \
@@ -5667,20 +5608,12 @@ ___VECTUPDATESMALL(___BODY_AS(v,___tS32VECTOR),___INT(i),___S32UNBOX(val),___S32
 #define ___U32VECTORSET(v,i,val)___STORE_U32_FX(___BODY_AS(v,___tU32VECTOR),i,___U32UNBOX(val));
 #define ___U32VECTORSETFIX(v,i,val)___STORE_U32_FX(___BODY_AS(v,___tU32VECTOR),i,___INT(val));
 #define ___U32VECTORSHRINK(v,i)___temp=(v);___SUBTYPED_HEADER_SET(___temp,(___SUBTYPED_HEADER(___temp)&~___LMASK)+((i)<<(___LF-___TB_FIXNUM+2)));
-#define ___U32VECTORINBOUNDSP(v,i)(___CAST(___UWORD,___INT(i))<___U32VECTORSIZE(v))
+#define ___U32VECTORINBOUNDSP(v,i)(___CAST_UWORD(___INT(i))<___U32VECTORSIZE(v))
 
 #define ___MAKEU32VECTORSMALL1(size) \
 ___MAKEVECTSMALLNOFILL(___INT(size),___BEGIN_ALLOC_U32VECTOR,___END_ALLOC_U32VECTOR,___ADD_U32VECTOR_ELEM_RAW,___GET_U32VECTOR)
 #define ___MAKEU32VECTORSMALL2(size,fill) \
 ___MAKEVECTSMALL(___INT(size),___U32UNBOX(fill),___BEGIN_ALLOC_U32VECTOR,___END_ALLOC_U32VECTOR,___ADD_U32VECTOR_ELEM_RAW,___GET_U32VECTOR,___U32)
-#define ___U32VECTORCOPYSMALL1(v) \
-___SUBVECTSMALL(___BODY_AS(v,___tU32VECTOR),0,___U32VECTORSIZE(v),___BEGIN_ALLOC_U32VECTOR,___END_ALLOC_U32VECTOR,___ADD_U32VECTOR_ELEM_RAW,___GET_U32VECTOR,___FETCH_U32)
-#define ___U32VECTORCOPYSMALL2(v,start) \
-___SUBVECTSMALL(___BODY_AS(v,___tU32VECTOR),___INT(start),___U32VECTORSIZE(v),___BEGIN_ALLOC_U32VECTOR,___END_ALLOC_U32VECTOR,___ADD_U32VECTOR_ELEM_RAW,___GET_U32VECTOR,___FETCH_U32)
-#define ___U32VECTORCOPYSMALL3(v,start,end) \
-___SUBVECTSMALL(___BODY_AS(v,___tU32VECTOR),___INT(start),___INT(end),___BEGIN_ALLOC_U32VECTOR,___END_ALLOC_U32VECTOR,___ADD_U32VECTOR_ELEM_RAW,___GET_U32VECTOR,___FETCH_U32)
-#define ___SUBU32VECTORSMALL3(v,start,end) \
-___SUBVECTSMALL(___BODY_AS(v,___tU32VECTOR),___INT(start),___INT(end),___BEGIN_ALLOC_U32VECTOR,___END_ALLOC_U32VECTOR,___ADD_U32VECTOR_ELEM_RAW,___GET_U32VECTOR,___FETCH_U32)
 #define ___U32VECTORDELETESMALL2(v,i) \
 ___VECTDELETESMALL(___BODY_AS(v,___tU32VECTOR),___INT(i),___U32VECTORSIZE(v),___BEGIN_ALLOC_U32VECTOR,___END_ALLOC_U32VECTOR,___ADD_U32VECTOR_ELEM_RAW,___GET_U32VECTOR,___FETCH_U32)
 #define ___U32VECTORINSERTSMALL3(v,i,val) \
@@ -5695,20 +5628,12 @@ ___VECTUPDATESMALL(___BODY_AS(v,___tU32VECTOR),___INT(i),___U32UNBOX(val),___U32
 #define ___S64VECTORSET(v,i,val)___STORE_S64_FX(___BODY_AS(v,___tS64VECTOR),i,___S64UNBOX(val));
 #define ___S64VECTORSETFIX(v,i,val)___STORE_S64_FX(___BODY_AS(v,___tS64VECTOR),i,___INT(val));
 #define ___S64VECTORSHRINK(v,i)___temp=(v);___SUBTYPED_HEADER_SET(___temp,(___SUBTYPED_HEADER(___temp)&~___LMASK)+((i)<<(___LF-___TB_FIXNUM+3)));
-#define ___S64VECTORINBOUNDSP(v,i)(___CAST(___UWORD,___INT(i))<___S64VECTORSIZE(v))
+#define ___S64VECTORINBOUNDSP(v,i)(___CAST_UWORD(___INT(i))<___S64VECTORSIZE(v))
 
 #define ___MAKES64VECTORSMALL1(size) \
 ___MAKEVECTSMALLNOFILL(___INT(size),___BEGIN_ALLOC_S64VECTOR,___END_ALLOC_S64VECTOR,___ADD_S64VECTOR_ELEM_RAW,___GET_S64VECTOR)
 #define ___MAKES64VECTORSMALL2(size,fill) \
 ___MAKEVECTSMALL(___INT(size),___S64UNBOX(fill),___BEGIN_ALLOC_S64VECTOR,___END_ALLOC_S64VECTOR,___ADD_S64VECTOR_ELEM_RAW,___GET_S64VECTOR,___S64)
-#define ___S64VECTORCOPYSMALL1(v) \
-___SUBVECTSMALL(___BODY_AS(v,___tS64VECTOR),0,___S64VECTORSIZE(v),___BEGIN_ALLOC_S64VECTOR,___END_ALLOC_S64VECTOR,___ADD_S64VECTOR_ELEM_RAW,___GET_S64VECTOR,___FETCH_S64)
-#define ___S64VECTORCOPYSMALL2(v,start) \
-___SUBVECTSMALL(___BODY_AS(v,___tS64VECTOR),___INT(start),___S64VECTORSIZE(v),___BEGIN_ALLOC_S64VECTOR,___END_ALLOC_S64VECTOR,___ADD_S64VECTOR_ELEM_RAW,___GET_S64VECTOR,___FETCH_S64)
-#define ___S64VECTORCOPYSMALL3(v,start,end) \
-___SUBVECTSMALL(___BODY_AS(v,___tS64VECTOR),___INT(start),___INT(end),___BEGIN_ALLOC_S64VECTOR,___END_ALLOC_S64VECTOR,___ADD_S64VECTOR_ELEM_RAW,___GET_S64VECTOR,___FETCH_S64)
-#define ___SUBS64VECTORSMALL3(v,start,end) \
-___SUBVECTSMALL(___BODY_AS(v,___tS64VECTOR),___INT(start),___INT(end),___BEGIN_ALLOC_S64VECTOR,___END_ALLOC_S64VECTOR,___ADD_S64VECTOR_ELEM_RAW,___GET_S64VECTOR,___FETCH_S64)
 #define ___S64VECTORDELETESMALL2(v,i) \
 ___VECTDELETESMALL(___BODY_AS(v,___tS64VECTOR),___INT(i),___S64VECTORSIZE(v),___BEGIN_ALLOC_S64VECTOR,___END_ALLOC_S64VECTOR,___ADD_S64VECTOR_ELEM_RAW,___GET_S64VECTOR,___FETCH_S64)
 #define ___S64VECTORINSERTSMALL3(v,i,val) \
@@ -5723,20 +5648,12 @@ ___VECTUPDATESMALL(___BODY_AS(v,___tS64VECTOR),___INT(i),___S64UNBOX(val),___S64
 #define ___U64VECTORSET(v,i,val)___STORE_U64_FX(___BODY_AS(v,___tU64VECTOR),i,___U64UNBOX(val));
 #define ___U64VECTORSETFIX(v,i,val)___STORE_U64_FX(___BODY_AS(v,___tU64VECTOR),i,___INT(val));
 #define ___U64VECTORSHRINK(v,i)___temp=(v);___SUBTYPED_HEADER_SET(___temp,(___SUBTYPED_HEADER(___temp)&~___LMASK)+((i)<<(___LF-___TB_FIXNUM+3)));
-#define ___U64VECTORINBOUNDSP(v,i)(___CAST(___UWORD,___INT(i))<___U64VECTORSIZE(v))
+#define ___U64VECTORINBOUNDSP(v,i)(___CAST_UWORD(___INT(i))<___U64VECTORSIZE(v))
 
 #define ___MAKEU64VECTORSMALL1(size) \
 ___MAKEVECTSMALLNOFILL(___INT(size),___BEGIN_ALLOC_U64VECTOR,___END_ALLOC_U64VECTOR,___ADD_U64VECTOR_ELEM_RAW,___GET_U64VECTOR)
 #define ___MAKEU64VECTORSMALL2(size,fill) \
 ___MAKEVECTSMALL(___INT(size),___U64UNBOX(fill),___BEGIN_ALLOC_U64VECTOR,___END_ALLOC_U64VECTOR,___ADD_U64VECTOR_ELEM_RAW,___GET_U64VECTOR,___U64)
-#define ___U64VECTORCOPYSMALL1(v) \
-___SUBVECTSMALL(___BODY_AS(v,___tU64VECTOR),0,___U64VECTORSIZE(v),___BEGIN_ALLOC_U64VECTOR,___END_ALLOC_U64VECTOR,___ADD_U64VECTOR_ELEM_RAW,___GET_U64VECTOR,___FETCH_U64)
-#define ___U64VECTORCOPYSMALL2(v,start) \
-___SUBVECTSMALL(___BODY_AS(v,___tU64VECTOR),___INT(start),___U64VECTORSIZE(v),___BEGIN_ALLOC_U64VECTOR,___END_ALLOC_U64VECTOR,___ADD_U64VECTOR_ELEM_RAW,___GET_U64VECTOR,___FETCH_U64)
-#define ___U64VECTORCOPYSMALL3(v,start,end) \
-___SUBVECTSMALL(___BODY_AS(v,___tU64VECTOR),___INT(start),___INT(end),___BEGIN_ALLOC_U64VECTOR,___END_ALLOC_U64VECTOR,___ADD_U64VECTOR_ELEM_RAW,___GET_U64VECTOR,___FETCH_U64)
-#define ___SUBU64VECTORSMALL3(v,start,end) \
-___SUBVECTSMALL(___BODY_AS(v,___tU64VECTOR),___INT(start),___INT(end),___BEGIN_ALLOC_U64VECTOR,___END_ALLOC_U64VECTOR,___ADD_U64VECTOR_ELEM_RAW,___GET_U64VECTOR,___FETCH_U64)
 #define ___U64VECTORDELETESMALL2(v,i) \
 ___VECTDELETESMALL(___BODY_AS(v,___tU64VECTOR),___INT(i),___U64VECTORSIZE(v),___BEGIN_ALLOC_U64VECTOR,___END_ALLOC_U64VECTOR,___ADD_U64VECTOR_ELEM_RAW,___GET_U64VECTOR,___FETCH_U64)
 #define ___U64VECTORINSERTSMALL3(v,i,val) \
@@ -5749,20 +5666,12 @@ ___VECTUPDATESMALL(___BODY_AS(v,___tU64VECTOR),___INT(i),___U64UNBOX(val),___U64
 #define ___F32VECTORREF(v,i)___FETCH_F32_FX(___BODY_AS(v,___tF32VECTOR),i)
 #define ___F32VECTORSET(v,i,val)___STORE_F32_FX(___BODY_AS(v,___tF32VECTOR),i,val);
 #define ___F32VECTORSHRINK(v,i)___temp=(v);___SUBTYPED_HEADER_SET(___temp,(___SUBTYPED_HEADER(___temp)&~___LMASK)+((i)<<(___LF-___TB_FIXNUM+2)));
-#define ___F32VECTORINBOUNDSP(v,i)(___CAST(___UWORD,___INT(i))<___F32VECTORSIZE(v))
+#define ___F32VECTORINBOUNDSP(v,i)(___CAST_UWORD(___INT(i))<___F32VECTORSIZE(v))
 
 #define ___MAKEF32VECTORSMALL1(size) \
 ___MAKEVECTSMALLNOFILL(___INT(size),___BEGIN_ALLOC_F32VECTOR,___END_ALLOC_F32VECTOR,___ADD_F32VECTOR_ELEM,___GET_F32VECTOR)
 #define ___MAKEF32VECTORSMALL2(size,fill) \
 ___MAKEVECTSMALL(___INT(size),___F64UNBOX(fill),___BEGIN_ALLOC_F32VECTOR,___END_ALLOC_F32VECTOR,___ADD_F32VECTOR_ELEM,___GET_F32VECTOR,___F64)
-#define ___F32VECTORCOPYSMALL1(v) \
-___SUBVECTSMALL(___BODY_AS(v,___tF32VECTOR),0,___F32VECTORSIZE(v),___BEGIN_ALLOC_F32VECTOR,___END_ALLOC_F32VECTOR,___ADD_F32VECTOR_ELEM,___GET_F32VECTOR,___FETCH_F32)
-#define ___F32VECTORCOPYSMALL2(v,start) \
-___SUBVECTSMALL(___BODY_AS(v,___tF32VECTOR),___INT(start),___F32VECTORSIZE(v),___BEGIN_ALLOC_F32VECTOR,___END_ALLOC_F32VECTOR,___ADD_F32VECTOR_ELEM,___GET_F32VECTOR,___FETCH_F32)
-#define ___F32VECTORCOPYSMALL3(v,start,end) \
-___SUBVECTSMALL(___BODY_AS(v,___tF32VECTOR),___INT(start),___INT(end),___BEGIN_ALLOC_F32VECTOR,___END_ALLOC_F32VECTOR,___ADD_F32VECTOR_ELEM,___GET_F32VECTOR,___FETCH_F32)
-#define ___SUBF32VECTORSMALL3(v,start,end) \
-___SUBVECTSMALL(___BODY_AS(v,___tF32VECTOR),___INT(start),___INT(end),___BEGIN_ALLOC_F32VECTOR,___END_ALLOC_F32VECTOR,___ADD_F32VECTOR_ELEM,___GET_F32VECTOR,___FETCH_F32)
 #define ___F32VECTORDELETESMALL2(v,i) \
 ___VECTDELETESMALL(___BODY_AS(v,___tF32VECTOR),___INT(i),___F32VECTORSIZE(v),___BEGIN_ALLOC_F32VECTOR,___END_ALLOC_F32VECTOR,___ADD_F32VECTOR_ELEM,___GET_F32VECTOR,___FETCH_F32)
 #define ___F32VECTORINSERTSMALL3(v,i,val) \
@@ -5775,20 +5684,12 @@ ___VECTUPDATESMALL(___BODY_AS(v,___tF32VECTOR),___INT(i),___F64UNBOX(val),___F32
 #define ___F64VECTORREF(v,i)___FETCH_F64_FX(___BODY_AS(v,___tF64VECTOR),i)
 #define ___F64VECTORSET(v,i,val)___STORE_F64_FX(___BODY_AS(v,___tF64VECTOR),i,val);
 #define ___F64VECTORSHRINK(v,i)___temp=(v);___SUBTYPED_HEADER_SET(___temp,(___SUBTYPED_HEADER(___temp)&~___LMASK)+((i)<<(___LF-___TB_FIXNUM+3)));
-#define ___F64VECTORINBOUNDSP(v,i)(___CAST(___UWORD,___INT(i))<___F64VECTORSIZE(v))
+#define ___F64VECTORINBOUNDSP(v,i)(___CAST_UWORD(___INT(i))<___F64VECTORSIZE(v))
 
 #define ___MAKEF64VECTORSMALL1(size) \
 ___MAKEVECTSMALLNOFILL(___INT(size),___BEGIN_ALLOC_F64VECTOR,___END_ALLOC_F64VECTOR,___ADD_F64VECTOR_ELEM,___GET_F64VECTOR)
 #define ___MAKEF64VECTORSMALL2(size,fill) \
 ___MAKEVECTSMALL(___INT(size),___F64UNBOX(fill),___BEGIN_ALLOC_F64VECTOR,___END_ALLOC_F64VECTOR,___ADD_F64VECTOR_ELEM,___GET_F64VECTOR,___F64)
-#define ___F64VECTORCOPYSMALL1(v) \
-___SUBVECTSMALL(___BODY_AS(v,___tF64VECTOR),0,___F64VECTORSIZE(v),___BEGIN_ALLOC_F64VECTOR,___END_ALLOC_F64VECTOR,___ADD_F64VECTOR_ELEM,___GET_F64VECTOR,___FETCH_F64)
-#define ___F64VECTORCOPYSMALL2(v,start) \
-___SUBVECTSMALL(___BODY_AS(v,___tF64VECTOR),___INT(start),___F64VECTORSIZE(v),___BEGIN_ALLOC_F64VECTOR,___END_ALLOC_F64VECTOR,___ADD_F64VECTOR_ELEM,___GET_F64VECTOR,___FETCH_F64)
-#define ___F64VECTORCOPYSMALL3(v,start,end) \
-___SUBVECTSMALL(___BODY_AS(v,___tF64VECTOR),___INT(start),___INT(end),___BEGIN_ALLOC_F64VECTOR,___END_ALLOC_F64VECTOR,___ADD_F64VECTOR_ELEM,___GET_F64VECTOR,___FETCH_F64)
-#define ___SUBF64VECTORSMALL3(v,start,end) \
-___SUBVECTSMALL(___BODY_AS(v,___tF64VECTOR),___INT(start),___INT(end),___BEGIN_ALLOC_F64VECTOR,___END_ALLOC_F64VECTOR,___ADD_F64VECTOR_ELEM,___GET_F64VECTOR,___FETCH_F64)
 #define ___F64VECTORDELETESMALL2(v,i) \
 ___VECTDELETESMALL(___BODY_AS(v,___tF64VECTOR),___INT(i),___F64VECTORSIZE(v),___BEGIN_ALLOC_F64VECTOR,___END_ALLOC_F64VECTOR,___ADD_F64VECTOR_ELEM,___GET_F64VECTOR,___FETCH_F64)
 #define ___F64VECTORINSERTSMALL3(v,i,val) \
@@ -6082,8 +5983,8 @@ ___FIELD(WEAK,gcht,___GCHASHTABLE_FREE)
 #define ___GCHASHTABLEREHASH(x,y)___EXT(___gc_hash_table_rehash)(x,y)
 
 #define ___GCHASHTABLELENGTH(gcht)___HD_FIELDS_FIX(___SUBTYPED_TO_BODY(gcht)[-1])
-#define ___GCHASHTABLEFIELDREF(gcht,i)*___CAST(___WORD*,___CAST(___WORD,___BODY_AS(gcht,___tWEAK))+((i)<<(___LWS-___TB_FIXNUM)))
-#define ___GCHASHTABLEFIELDSET(gcht,i,val)*___CAST(___WORD*,___CAST(___WORD,___BODY_AS(gcht,___tWEAK))+((i)<<(___LWS-___TB_FIXNUM)))=val;
+#define ___GCHASHTABLEFIELDREF(gcht,i)*___CAST_WORDPTR(___CAST_WORD(___BODY_AS(gcht,___tWEAK))+((i)<<(___LWS-___TB_FIXNUM)))
+#define ___GCHASHTABLEFIELDSET(gcht,i,val)*___CAST_WORDPTR(___CAST_WORD(___BODY_AS(gcht,___tWEAK))+((i)<<(___LWS-___TB_FIXNUM)))=val;
 
 #if ___WS == 4
 
@@ -6110,7 +6011,7 @@ do { \
 
 #define ___GCHASHTABLE_HASH_STEP_MOD(hash,step,obj,size) \
 do { \
-  hash = (___CAST(___UWORD,obj)>>___TB) % (size); \
+  hash = (___CAST_UWORD(obj)>>___TB) % (size); \
   step = 1; \
 } while (0)
 
@@ -6301,7 +6202,7 @@ ___TICKETLOCK_UNLOCK2(___FIELD(STRUCTURE,obj,___INT(next)),___FIELD(STRUCTURE,ob
 #endif
 
 #define ___FORBID_STACK_OVERFLOW_UNDO(fp) \
-___FP_SET_STK(fp,-___FIRST_BREAK_FRAME_STACK_MSECTION,___CAST(___WORD,___CAST(___msection*,0)))
+___FP_SET_STK(fp,-___FIRST_BREAK_FRAME_STACK_MSECTION,___CAST_WORD(___CAST(___msection*,0)))
 
 #define ___THREAD_SAVE \
 if (___R0 == ___ps->handler_break) \
@@ -6791,32 +6692,172 @@ ___SET_R0(___ps->handler_break)
 #define ___D_ALL ___SM(___MD_ALL,___PD_ALL)
 #define ___R_ALL ___SM(___MR_ALL,___PR_ALL)
 #define ___W_ALL ___SM(___MW_ALL,___PW_ALL)
+#define ___V_ALL ___SM(___MV_ALL,___PV_ALL)
+#define ___F_ALL ___SM(___MF_ALL,___PF_ALL)
+#define ___S_ALL ___SM(___MS_ALL,___PS_ALL)
+
+#define ___HOST_PROC_PARAMS_THRESHOLD_PC   2
+#define ___HOST_PROC_PARAMS_THRESHOLD_FP   3
+#define ___HOST_PROC_PARAMS_THRESHOLD_R0   4
+#define ___HOST_PROC_PARAMS_THRESHOLD_R1   5
+#define ___HOST_PROC_PARAMS_THRESHOLD_HEAP 6
+#define ___HOST_PROC_PARAMS_THRESHOLD_R2   7
+#define ___HOST_PROC_PARAMS_THRESHOLD_R3   8
+#define ___HOST_PROC_PARAMS_THRESHOLD_R4   9
+#define ___HOST_PROC_PARAMS_THRESHOLD_R5   10
+#define ___HOST_PROC_PARAMS_THRESHOLD_R6   11
+#define ___HOST_PROC_PARAMS_THRESHOLD_R7   12
+#define ___HOST_PROC_PARAMS_THRESHOLD_R8   13
+#define ___HOST_PROC_PARAMS_THRESHOLD_R9   14
+#define ___HOST_PROC_PARAMS_THRESHOLD_R10  15
+#define ___HOST_PROC_PARAMS_THRESHOLD_R11  16
+#define ___HOST_PROC_PARAMS_THRESHOLD_R12  17
+#define ___HOST_PROC_PARAMS_THRESHOLD_R13  18
+#define ___HOST_PROC_PARAMS_THRESHOLD_R14  19
+#define ___HOST_PROC_PARAMS_THRESHOLD_R15  20
+#define ___HOST_PROC_PARAMS_THRESHOLD_R16  21
+#define ___HOST_PROC_PARAMS_THRESHOLD_R17  22
+#define ___HOST_PROC_PARAMS_THRESHOLD_R18  23
+#define ___HOST_PROC_PARAMS_THRESHOLD_R19  24
+#define ___HOST_PROC_PARAMS_THRESHOLD_R20  25
+#define ___HOST_PROC_PARAMS_THRESHOLD_R21  26
+#define ___HOST_PROC_PARAMS_THRESHOLD_R22  27
+#define ___HOST_PROC_PARAMS_THRESHOLD_R23  28
+#define ___HOST_PROC_PARAMS_THRESHOLD_R24  29
+
+#ifndef ___HOST_PROC_PARAMS_IN_REGS
+
+/* make an educated guess of the number of parameters passed in registers */
+
+#ifdef ___CPU_x86_64
+#ifdef ___OS_WIN32
+#define ___HOST_PROC_PARAMS_IN_REGS 4
+#else
+#define ___HOST_PROC_PARAMS_IN_REGS 6
+#endif
+#endif
+
+#ifdef ___CPU_ppc_32
+#define ___HOST_PROC_PARAMS_IN_REGS 8
+#endif
+
+#ifdef ___CPU_ppc_64
+#define ___HOST_PROC_PARAMS_IN_REGS 8
+#endif
+
+#ifdef ___CPU_sparc
+#define ___HOST_PROC_PARAMS_IN_REGS 6
+#endif
+
+#ifdef ___CPU_alpha
+#define ___HOST_PROC_PARAMS_IN_REGS 6
+#endif
+
+#ifdef ___CPU_mips
+#if defined(_ABIN32) || defined(_ABI64)
+#define ___HOST_PROC_PARAMS_IN_REGS 8
+#else
+#define ___HOST_PROC_PARAMS_IN_REGS 4
+#endif
+#endif
+
+#ifdef ___CPU_arm
+#define ___HOST_PROC_PARAMS_IN_REGS 4
+#endif
+
+#ifdef ___CPU_riscv
+#define ___HOST_PROC_PARAMS_IN_REGS 8
+#endif
+
+#ifdef ___CPU_loongarch
+#define ___HOST_PROC_PARAMS_IN_REGS 8
+#endif
+
+#ifdef ___CPU_ia64
+#define ___HOST_PROC_PARAMS_IN_REGS 8
+#endif
+
+#ifdef ___CPU_aarch64
+#define ___HOST_PROC_PARAMS_IN_REGS 8
+#endif
+
+#endif
+
+#if !defined(___HOST_PROC_PARAMS_IN_REGS) || !defined(___PASS_HOT_PS_IN_HOST_PROC_PARAMS) || !defined(___USE_TAIL_CALL_TO_EXIT_HOST)
+#undef ___HOST_PROC_PARAMS_IN_REGS
+#define ___HOST_PROC_PARAMS_IN_REGS 1
+#endif
+
+#if ___HOST_PROC_PARAMS_IN_REGS <= 1
+
+#define ___HOST_PROC_PARAMS_ANSI ___processor_state ___ps
+#define ___HOST_PROC_PARAMS_ID ___ps
+#define ___HOST_PROC_PARAMS_KR ___processor_state ___ps;
+#define ___HOST_PROC_PARAMS_PS ___ps
+#define ___HOST_PROC_PARAMS_CB
+#define ___HOST_PROC_DECL_PC_ALL ___D_PC ___D_ALL
+#define ___HOST_PROC_GET_PC_ALL ___R_PC ___R_ALL
+#define ___HOST_PROC_UPDATE_PC_ALL ___W_PC ___W_ALL
+
+#else
+
+#define ___HOST_PROC_PARAMS_ANSI ___processor_state ___ps ___ANSI_PC ___ANSI_FP \
+___ANSI_R0 ___ANSI_R1 ___ANSI_R2 ___ANSI_R3 ___ANSI_R4 ___ANSI_R5 ___ANSI_R6 \
+___ANSI_R7 ___ANSI_R8 ___ANSI_R9 ___ANSI_R10 ___ANSI_R11 ___ANSI_R12 ___ANSI_R13 \
+___ANSI_R14 ___ANSI_R15 ___ANSI_R16 ___ANSI_R17 ___ANSI_R18 ___ANSI_R19 \
+___ANSI_R20 ___ANSI_R21 ___ANSI_R22 ___ANSI_R23 ___ANSI_R24 ___ANSI_HEAP
+#define ___HOST_PROC_PARAMS_ID ___ps ___ID_PC ___ID_FP \
+___ID_R0 ___ID_R1 ___ID_R2 ___ID_R3 ___ID_R4 ___ID_R5 ___ID_R6 \
+___ID_R7 ___ID_R8 ___ID_R9 ___ID_R10 ___ID_R11 ___ID_R12 ___ID_R13 \
+___ID_R14 ___ID_R15 ___ID_R16 ___ID_R17 ___ID_R18 ___ID_R19 \
+___ID_R20 ___ID_R21 ___ID_R22 ___ID_R23 ___ID_R24 ___ID_HEAP
+#define ___HOST_PROC_PARAMS_KR ___processor_state ___ps; ___KR_PC ___KR_FP \
+___KR_R0 ___KR_R1 ___KR_R2 ___KR_R3 ___KR_R4 ___KR_R5 ___KR_R6 \
+___KR_R7 ___KR_R8 ___KR_R9 ___KR_R10 ___KR_R11 ___KR_R12 ___KR_R13 \
+___KR_R14 ___KR_R15 ___KR_R16 ___KR_R17 ___KR_R18 ___KR_R19 \
+___KR_R20 ___KR_R21 ___KR_R22 ___KR_R23 ___KR_R24 ___KR_HEAP
+#define ___HOST_PROC_PARAMS_PS ___ps ___PS_PC ___PS_FP \
+___PS_R0 ___PS_R1 ___PS_R2 ___PS_R3 ___PS_R4 ___PS_R5 ___PS_R6 \
+___PS_R7 ___PS_R8 ___PS_R9 ___PS_R10 ___PS_R11 ___PS_R12 ___PS_R13 \
+___PS_R14 ___PS_R15 ___PS_R16 ___PS_R17 ___PS_R18 ___PS_R19 \
+___PS_R20 ___PS_R21 ___PS_R22 ___PS_R23 ___PS_R24 ___PS_HEAP
+#define ___HOST_PROC_PARAMS_CB ___CB_PC ___CB_FP \
+___CB_R0 ___CB_R1 ___CB_R2 ___CB_R3 ___CB_R4 ___CB_R5 ___CB_R6 \
+___CB_R7 ___CB_R8 ___CB_R9 ___CB_R10 ___CB_R11 ___CB_R12 ___CB_R13 \
+___CB_R14 ___CB_R15 ___CB_R16 ___CB_R17 ___CB_R18 ___CB_R19 \
+___CB_R20 ___CB_R21 ___CB_R22 ___CB_R23 ___CB_R24 ___CB_HEAP
+#define ___HOST_PROC_DECL_PC_ALL ___V_PC ___V_ALL
+#define ___HOST_PROC_GET_PC_ALL ___F_PC ___F_ALL
+#define ___HOST_PROC_UPDATE_PC_ALL ___S_PC ___S_ALL
+
+#endif
 
 #define ___BEGIN_COD \
-___HIDDEN void ___GNUC_HOST_FUNCTION_ATTRIBUTES ___HOST_PROC ___P((___processor_state ___ps),(___ps) \
-___processor_state ___ps;) { \
-___WORD ___pc; { ___WORD ___start, ___temp; \
+___HIDDEN void ___GNUC_HOST_FUNCTION_ATTRIBUTES ___HOST_PROC ___P((___HOST_PROC_PARAMS_ANSI),(___HOST_PROC_PARAMS_ID) \
+___HOST_PROC_PARAMS_KR) { \
+___WORD ___start, ___temp; \
 ___S32 ___s32_temp; /*******************/ \
 ___U32 ___u32_temp; /*******************/ \
 ___S64 ___s64_temp; /*******************/ \
 ___U64 ___u64_temp; /*******************/ \
-___D_ALL
+___HOST_PROC_DECL_PC_ALL
 
 #define ___END_COD \
-___ps->pc = ___pc; \
-___W_ALL } \
 ___EXIT_HOST(); \
 }
 
 #ifndef ___USE_TAIL_CALL_TO_EXIT_HOST
 
-#define ___EXIT_HOST() /* fallthrough to end of host */
+#define ___EXIT_HOST() \
+___HOST_PROC_UPDATE_PC_ALL /* fallthrough to end of host */
 
 #else
 
 #ifdef ___USE_PROPER_TAIL_CALL_EXCLUSIVELY_TO_EXIT_HOST
 
-#define ___EXIT_HOST() ___TAIL_CALL_VOID(___CALL_LABEL_HOST(___pc,___ps))
+#define ___EXIT_HOST() \
+___HOST_PROC_UPDATE_PC_ALL \
+___TAIL_CALL_VOID(___LABEL_HOST_GET(___pc)(___HOST_PROC_PARAMS_ID))
 
 #else
 
@@ -6824,9 +6865,10 @@ ___EXIT_HOST(); \
 
 #define ___EXIT_HOST() \
 do { \
+  ___HOST_PROC_UPDATE_PC_ALL \
   ___IF_C_STACK_TRIPPED(___c_stack_ptr) \
-    ___EXT(___unwind_c_stack_to_trampoline) (___PSPNC); \
-  ___TAIL_CALL_VOID(___CALL_LABEL_HOST(___pc,___ps)); \
+    ___TAIL_CALL_VOID(___EXT(___unwind_c_stack_to_trampoline) (___HOST_PROC_PARAMS_ID)); \
+  ___TAIL_CALL_VOID(___LABEL_HOST_GET(___pc)(___HOST_PROC_PARAMS_ID)); \
 } while (0)
 
 #define ___C_STACK_PTR_DECL(id) \
@@ -6848,8 +6890,6 @@ if (___CAST(___U32,id-___ps->c_stack_trip+___C_STACK_TRIP_DIST) >= 2*___C_STACK_
 #endif
 
 #endif
-
-#define ___CALL_LABEL_HOST(pc,ps) ___LABEL_HOST_GET(pc)(ps)
 
 #ifdef ___DEBUG_CTRL_FLOW_HISTORY
 
@@ -6896,9 +6936,9 @@ ___EXT(___register_host_entry) (___PSP ___start, ___MODULE_NAME, __FILE__, __LIN
 #define ___DEF_HLBL(id)&&id,
 #define ___END_HLBL \
 0}; \
-___pc=___ps->pc; ___R_ALL ___start=___MLBL(___HOST_LBL0); \
+___HOST_PROC_GET_PC_ALL ___start=___MLBL(___HOST_LBL0); \
 if (___EXPECT_FALSE(___pc == ___FIX(0))) { \
-  ___ps->pc = ___CAST(___WORD,___hlbltbl); \
+  ___ps->pc = ___CAST_WORD(___hlbltbl); \
   return; \
 }
 
@@ -6911,7 +6951,7 @@ goto *___LABEL_HOST_LABEL_GET(___pc);
 #ifdef ___INLINE_JUMPS
 
 #define ___END_SW \
-___jumpext:
+___jumpext:;
 
 #define ___JUMP(dest)___JUMPFAST(dest)
 
@@ -6921,7 +6961,7 @@ ___jumpext:
 ___jump: \
 if (___EXPECT_TRUE(___LABEL_HOST_GET(___pc) == ___HOST_PROC)) \
   goto *___LABEL_HOST_LABEL_GET(___pc); \
-___jumpext:
+___jumpext:;
 
 #define ___JUMP(dest){___pc=dest;goto ___jump;}
 
@@ -6943,7 +6983,7 @@ ___jumpext:
 #define ___BEGIN_HLBL
 #define ___DEF_HLBL_INTRO
 #define ___DEF_HLBL(id)
-#define ___END_HLBL ___pc=___ps->pc; ___R_ALL ___start=___MLBL(___HOST_LBL0);
+#define ___END_HLBL ___HOST_PROC_GET_PC_ALL ___start=___MLBL(___HOST_LBL0);
 
 #define ___BEGIN_SW \
 ___REGISTER_HOST_ENTRY \
@@ -6954,7 +6994,7 @@ switch((___pc-=___start)/(___LABEL_SIZE*___WS)) \
 #define ___DEF_SW(n)case ___PH_LBL0-___HOST_LBL0+n:
 
 #define ___END_SW \
-}___pc+=___start;___jumpext:
+}___pc+=___start;___jumpext:;
 
 #define ___JUMP(dest){___pc=dest;goto ___jump;}
 #define ___JUMPEXT(dest){___pc=dest;goto ___jumpext;}
@@ -6968,6 +7008,174 @@ switch((___pc-=___start)/(___LABEL_SIZE*___WS)) \
 
 #define ___REGISTER
 
+#define ___ANSI_HEAP
+#define ___ID_HEAP
+#define ___KR_HEAP
+#define ___PS_HEAP
+#define ___CB_HEAP
+
+#define ___ANSI_PC
+#define ___ID_PC
+#define ___KR_PC
+#define ___PS_PC
+#define ___CB_PC
+
+#define ___ANSI_FP
+#define ___ID_FP
+#define ___KR_FP
+#define ___PS_FP
+#define ___CB_FP
+
+#define ___ANSI_R0
+#define ___ID_R0
+#define ___KR_R0
+#define ___PS_R0
+#define ___CB_R0
+
+#define ___ANSI_R1
+#define ___ID_R1
+#define ___KR_R1
+#define ___PS_R1
+#define ___CB_R1
+
+#define ___ANSI_R2
+#define ___ID_R2
+#define ___KR_R2
+#define ___PS_R2
+#define ___CB_R2
+
+#define ___ANSI_R3
+#define ___ID_R3
+#define ___KR_R3
+#define ___PS_R3
+#define ___CB_R3
+
+#define ___ANSI_R4
+#define ___ID_R4
+#define ___KR_R4
+#define ___PS_R4
+#define ___CB_R4
+
+#define ___ANSI_R5
+#define ___ID_R5
+#define ___KR_R5
+#define ___PS_R5
+#define ___CB_R5
+
+#define ___ANSI_R6
+#define ___ID_R6
+#define ___KR_R6
+#define ___PS_R6
+#define ___CB_R6
+
+#define ___ANSI_R7
+#define ___ID_R7
+#define ___KR_R7
+#define ___PS_R7
+#define ___CB_R7
+
+#define ___ANSI_R8
+#define ___ID_R8
+#define ___KR_R8
+#define ___PS_R8
+#define ___CB_R8
+
+#define ___ANSI_R9
+#define ___ID_R9
+#define ___KR_R9
+#define ___PS_R9
+#define ___CB_R9
+
+#define ___ANSI_R10
+#define ___ID_R10
+#define ___KR_R10
+#define ___PS_R10
+#define ___CB_R10
+
+#define ___ANSI_R11
+#define ___ID_R11
+#define ___KR_R11
+#define ___PS_R11
+#define ___CB_R11
+
+#define ___ANSI_R12
+#define ___ID_R12
+#define ___KR_R12
+#define ___PS_R12
+#define ___CB_R12
+
+#define ___ANSI_R13
+#define ___ID_R13
+#define ___KR_R13
+#define ___PS_R13
+#define ___CB_R13
+
+#define ___ANSI_R14
+#define ___ID_R14
+#define ___KR_R14
+#define ___PS_R14
+#define ___CB_R14
+
+#define ___ANSI_R15
+#define ___ID_R15
+#define ___KR_R15
+#define ___PS_R15
+#define ___CB_R15
+
+#define ___ANSI_R16
+#define ___ID_R16
+#define ___KR_R16
+#define ___PS_R16
+#define ___CB_R16
+
+#define ___ANSI_R17
+#define ___ID_R17
+#define ___KR_R17
+#define ___PS_R17
+#define ___CB_R17
+
+#define ___ANSI_R18
+#define ___ID_R18
+#define ___KR_R18
+#define ___PS_R18
+#define ___CB_R18
+
+#define ___ANSI_R19
+#define ___ID_R19
+#define ___KR_R19
+#define ___PS_R19
+#define ___CB_R19
+
+#define ___ANSI_R20
+#define ___ID_R20
+#define ___KR_R20
+#define ___PS_R20
+#define ___CB_R20
+
+#define ___ANSI_R21
+#define ___ID_R21
+#define ___KR_R21
+#define ___PS_R21
+#define ___CB_R21
+
+#define ___ANSI_R22
+#define ___ID_R22
+#define ___KR_R22
+#define ___PS_R22
+#define ___CB_R22
+
+#define ___ANSI_R23
+#define ___ID_R23
+#define ___KR_R23
+#define ___PS_R23
+#define ___CB_R23
+
+#define ___ANSI_R24
+#define ___ID_R24
+#define ___KR_R24
+#define ___PS_R24
+#define ___CB_R24
+
 #define ___PSHEAP ___ps->hp
 #define ___D_HEAP ___REGISTER ___WORD *___hp;
 #define ___R_HEAP ___R_HEAP_EXPR;
@@ -6975,10 +7183,75 @@ switch((___pc-=___start)/(___LABEL_SIZE*___WS)) \
 #define ___R_HEAP_EXPR ___hp=___PSHEAP
 #define ___W_HEAP_EXPR ___PSHEAP=___hp
 
+#if ___HOST_PROC_PARAMS_IN_REGS < ___HOST_PROC_PARAMS_THRESHOLD_HEAP
+#define ___V_HEAP ___D_HEAP
+#define ___F_HEAP ___R_HEAP
+#define ___S_HEAP ___W_HEAP
+#else
+#undef ___ANSI_HEAP
+#define ___ANSI_HEAP , ___WORD *___hp
+#undef ___ID_HEAP
+#define ___ID_HEAP , ___hp
+#undef ___KR_HEAP
+#define ___KR_HEAP ___WORD *___hp;
+#undef ___PS_HEAP
+#define ___PS_HEAP , ___PSHEAP
+#undef ___CB_HEAP
+#define ___CB_HEAP ___W_HEAP
+#define ___V_HEAP
+#define ___F_HEAP
+#define ___S_HEAP
+#endif
+
+#define ___PSPC ___ps->pc
+#define ___D_PC ___REGISTER ___WORD ___pc;
+#define ___R_PC ___pc=___PSPC;
+#define ___W_PC ___PSPC=___pc;
+
+#if ___HOST_PROC_PARAMS_IN_REGS < ___HOST_PROC_PARAMS_THRESHOLD_PC
+#define ___V_PC ___D_PC
+#define ___F_PC ___R_PC
+#define ___S_PC ___W_PC
+#else
+#undef ___ANSI_PC
+#define ___ANSI_PC , ___WORD ___pc
+#undef ___ID_PC
+#define ___ID_PC , ___pc
+#undef ___KR_PC
+#define ___KR_PC ___WORD ___pc;
+#undef ___PS_PC
+#define ___PS_PC , ___PSPC
+#undef ___CB_PC
+#define ___CB_PC ___W_PC
+#define ___V_PC
+#define ___F_PC
+#define ___S_PC
+#endif
+
 #define ___PSFP ___ps->fp
 #define ___D_FP ___REGISTER ___WORD *___fp;
 #define ___R_FP ___SET_FP(___PSFP)
 #define ___W_FP ___PSFP=___fp;
+
+#if ___HOST_PROC_PARAMS_IN_REGS < ___HOST_PROC_PARAMS_THRESHOLD_FP
+#define ___V_FP ___D_FP
+#define ___F_FP ___R_FP
+#define ___S_FP ___W_FP
+#else
+#undef ___ANSI_FP
+#define ___ANSI_FP , ___WORD *___fp
+#undef ___ID_FP
+#define ___ID_FP , ___fp
+#undef ___KR_FP
+#define ___KR_FP ___WORD *___fp;
+#undef ___PS_FP
+#define ___PS_FP , ___PSFP
+#undef ___CB_FP
+#define ___CB_FP ___W_FP
+#define ___V_FP
+#define ___F_FP
+#define ___S_FP
+#endif
 
 /*---------------------------------------------------------------------------*/
 
@@ -7050,10 +7323,32 @@ switch((___pc-=___start)/(___LABEL_SIZE*___WS)) \
 #define ___R_R0 ___r0=___PSR0;
 #define ___W_R0 ___PSR0=___r0;
 #define ___R0 ___r0
+#if ___HOST_PROC_PARAMS_IN_REGS < ___HOST_PROC_PARAMS_THRESHOLD_R0
+#define ___V_R0 ___D_R0
+#define ___F_R0 ___R_R0
+#define ___S_R0 ___W_R0
+#else
+#undef ___ANSI_R0
+#define ___ANSI_R0 , ___WORD ___r0
+#undef ___ID_R0
+#define ___ID_R0 , ___r0
+#undef ___KR_R0
+#define ___KR_R0 ___WORD ___r0;
+#undef ___PS_R0
+#define ___PS_R0 , ___PSR0
+#undef ___CB_R0
+#define ___CB_R0 ___W_R0
+#define ___V_R0
+#define ___F_R0
+#define ___S_R0
+#endif
 #else
 #define ___D_R0
 #define ___R_R0
 #define ___W_R0
+#define ___V_R0
+#define ___F_R0
+#define ___S_R0
 #define ___R0 ___PSR0
 #endif
 #define ___SET_R0(val)___R0=val;
@@ -7075,10 +7370,32 @@ switch((___pc-=___start)/(___LABEL_SIZE*___WS)) \
 #define ___R_R1 ___r1=___PSR1;
 #define ___W_R1 ___PSR1=___r1;
 #define ___R1 ___r1
+#if ___HOST_PROC_PARAMS_IN_REGS < ___HOST_PROC_PARAMS_THRESHOLD_R1
+#define ___V_R1 ___D_R1
+#define ___F_R1 ___R_R1
+#define ___S_R1 ___W_R1
+#else
+#undef ___ANSI_R1
+#define ___ANSI_R1 , ___WORD ___r1
+#undef ___ID_R1
+#define ___ID_R1 , ___r1
+#undef ___KR_R1
+#define ___KR_R1 ___WORD ___r1;
+#undef ___PS_R1
+#define ___PS_R1 , ___PSR1
+#undef ___CB_R1
+#define ___CB_R1 ___W_R1
+#define ___V_R1
+#define ___F_R1
+#define ___S_R1
+#endif
 #else
 #define ___D_R1
 #define ___R_R1
 #define ___W_R1
+#define ___V_R1
+#define ___F_R1
+#define ___S_R1
 #define ___R1 ___PSR1
 #endif
 #define ___SET_R1(val)___R1=(val);
@@ -7111,10 +7428,32 @@ if ((na)>0) ___POP_R1_TO_R1
 #define ___R_R2 ___r2=___PSR2;
 #define ___W_R2 ___PSR2=___r2;
 #define ___R2 ___r2
+#if ___HOST_PROC_PARAMS_IN_REGS < ___HOST_PROC_PARAMS_THRESHOLD_R2
+#define ___V_R2 ___D_R2
+#define ___F_R2 ___R_R2
+#define ___S_R2 ___W_R2
+#else
+#undef ___ANSI_R2
+#define ___ANSI_R2 , ___WORD ___r2
+#undef ___ID_R2
+#define ___ID_R2 , ___r2
+#undef ___KR_R2
+#define ___KR_R2 ___WORD ___r2;
+#undef ___PS_R2
+#define ___PS_R2 , ___PSR2
+#undef ___CB_R2
+#define ___CB_R2 ___W_R2
+#define ___V_R2
+#define ___F_R2
+#define ___S_R2
+#endif
 #else
 #define ___D_R2
 #define ___R_R2
 #define ___W_R2
+#define ___V_R2
+#define ___F_R2
+#define ___S_R2
 #define ___R2 ___PSR2
 #endif
 #define ___SET_R2(val)___R2=(val);
@@ -7157,10 +7496,32 @@ switch (na) \
 #define ___R_R3 ___r3=___PSR3;
 #define ___W_R3 ___PSR3=___r3;
 #define ___R3 ___r3
+#if ___HOST_PROC_PARAMS_IN_REGS < ___HOST_PROC_PARAMS_THRESHOLD_R3
+#define ___V_R3 ___D_R3
+#define ___F_R3 ___R_R3
+#define ___S_R3 ___W_R3
+#else
+#undef ___ANSI_R3
+#define ___ANSI_R3 , ___WORD ___r3
+#undef ___ID_R3
+#define ___ID_R3 , ___r3
+#undef ___KR_R3
+#define ___KR_R3 ___WORD ___r3;
+#undef ___PS_R3
+#define ___PS_R3 , ___PSR3
+#undef ___CB_R3
+#define ___CB_R3 ___W_R3
+#define ___V_R3
+#define ___F_R3
+#define ___S_R3
+#endif
 #else
 #define ___D_R3
 #define ___R_R3
 #define ___W_R3
+#define ___V_R3
+#define ___F_R3
+#define ___S_R3
 #define ___R3 ___PSR3
 #endif
 #define ___SET_R3(val)___R3=(val);
@@ -7205,10 +7566,32 @@ switch (na) \
 #define ___R_R4 ___r4=___PSR4;
 #define ___W_R4 ___PSR4=___r4;
 #define ___R4 ___r4
+#if ___HOST_PROC_PARAMS_IN_REGS < ___HOST_PROC_PARAMS_THRESHOLD_R4
+#define ___V_R4 ___D_R4
+#define ___F_R4 ___R_R4
+#define ___S_R4 ___W_R4
+#else
+#undef ___ANSI_R4
+#define ___ANSI_R4 , ___WORD ___r4
+#undef ___ID_R4
+#define ___ID_R4 , ___r4
+#undef ___KR_R4
+#define ___KR_R4 ___WORD ___r4;
+#undef ___PS_R4
+#define ___PS_R4 , ___PSR4
+#undef ___CB_R4
+#define ___CB_R4 ___W_R4
+#define ___V_R4
+#define ___F_R4
+#define ___S_R4
+#endif
 #else
 #define ___D_R4
 #define ___R_R4
 #define ___W_R4
+#define ___V_R4
+#define ___F_R4
+#define ___S_R4
 #define ___R4 ___PSR4
 #endif
 #define ___SET_R4(val)___R4=(val);
@@ -7255,10 +7638,32 @@ switch (na) \
 #define ___R_R5 ___r5=___PSR5;
 #define ___W_R5 ___PSR5=___r5;
 #define ___R5 ___r5
+#if ___HOST_PROC_PARAMS_IN_REGS < ___HOST_PROC_PARAMS_THRESHOLD_R5
+#define ___V_R5 ___D_R5
+#define ___F_R5 ___R_R5
+#define ___S_R5 ___W_R5
+#else
+#undef ___ANSI_R5
+#define ___ANSI_R5 , ___WORD ___r5
+#undef ___ID_R5
+#define ___ID_R5 , ___r5
+#undef ___KR_R5
+#define ___KR_R5 ___WORD ___r5;
+#undef ___PS_R5
+#define ___PS_R5 , ___PSR5
+#undef ___CB_R5
+#define ___CB_R5 ___W_R5
+#define ___V_R5
+#define ___F_R5
+#define ___S_R5
+#endif
 #else
 #define ___D_R5
 #define ___R_R5
 #define ___W_R5
+#define ___V_R5
+#define ___F_R5
+#define ___S_R5
 #define ___R5 ___PSR5
 #endif
 #define ___SET_R5(val)___R5=(val);
@@ -7307,10 +7712,32 @@ switch (na) \
 #define ___R_R6 ___r6=___PSR6;
 #define ___W_R6 ___PSR6=___r6;
 #define ___R6 ___r6
+#if ___HOST_PROC_PARAMS_IN_REGS < ___HOST_PROC_PARAMS_THRESHOLD_R6
+#define ___V_R6 ___D_R6
+#define ___F_R6 ___R_R6
+#define ___S_R6 ___W_R6
+#else
+#undef ___ANSI_R6
+#define ___ANSI_R6 , ___WORD ___r6
+#undef ___ID_R6
+#define ___ID_R6 , ___r6
+#undef ___KR_R6
+#define ___KR_R6 ___WORD ___r6;
+#undef ___PS_R6
+#define ___PS_R6 , ___PSR6
+#undef ___CB_R6
+#define ___CB_R6 ___W_R6
+#define ___V_R6
+#define ___F_R6
+#define ___S_R6
+#endif
 #else
 #define ___D_R6
 #define ___R_R6
 #define ___W_R6
+#define ___V_R6
+#define ___F_R6
+#define ___S_R6
 #define ___R6 ___PSR6
 #endif
 #define ___SET_R6(val)___R6=(val);
@@ -7361,10 +7788,32 @@ switch (na) \
 #define ___R_R7 ___r7=___PSR7;
 #define ___W_R7 ___PSR7=___r7;
 #define ___R7 ___r7
+#if ___HOST_PROC_PARAMS_IN_REGS < ___HOST_PROC_PARAMS_THRESHOLD_R7
+#define ___V_R7 ___D_R7
+#define ___F_R7 ___R_R7
+#define ___S_R7 ___W_R7
+#else
+#undef ___ANSI_R7
+#define ___ANSI_R7 , ___WORD ___r7
+#undef ___ID_R7
+#define ___ID_R7 , ___r7
+#undef ___KR_R7
+#define ___KR_R7 ___WORD ___r7;
+#undef ___PS_R7
+#define ___PS_R7 , ___PSR7
+#undef ___CB_R7
+#define ___CB_R7 ___W_R7
+#define ___V_R7
+#define ___F_R7
+#define ___S_R7
+#endif
 #else
 #define ___D_R7
 #define ___R_R7
 #define ___W_R7
+#define ___V_R7
+#define ___F_R7
+#define ___S_R7
 #define ___R7 ___PSR7
 #endif
 #define ___SET_R7(val)___R7=(val);
@@ -7417,10 +7866,32 @@ switch (na) \
 #define ___R_R8 ___r8=___PSR8;
 #define ___W_R8 ___PSR8=___r8;
 #define ___R8 ___r8
+#if ___HOST_PROC_PARAMS_IN_REGS < ___HOST_PROC_PARAMS_THRESHOLD_R8
+#define ___V_R8 ___D_R8
+#define ___F_R8 ___R_R8
+#define ___S_R8 ___W_R8
+#else
+#undef ___ANSI_R8
+#define ___ANSI_R8 , ___WORD ___r8
+#undef ___ID_R8
+#define ___ID_R8 , ___r8
+#undef ___KR_R8
+#define ___KR_R8 ___WORD ___r8;
+#undef ___PS_R8
+#define ___PS_R8 , ___PSR8
+#undef ___CB_R8
+#define ___CB_R8 ___W_R8
+#define ___V_R8
+#define ___F_R8
+#define ___S_R8
+#endif
 #else
 #define ___D_R8
 #define ___R_R8
 #define ___W_R8
+#define ___V_R8
+#define ___F_R8
+#define ___S_R8
 #define ___R8 ___PSR8
 #endif
 #define ___SET_R8(val)___R8=(val);
@@ -7475,10 +7946,32 @@ switch (na) \
 #define ___R_R9 ___r9=___PSR9;
 #define ___W_R9 ___PSR9=___r9;
 #define ___R9 ___r9
+#if ___HOST_PROC_PARAMS_IN_REGS < ___HOST_PROC_PARAMS_THRESHOLD_R9
+#define ___V_R9 ___D_R9
+#define ___F_R9 ___R_R9
+#define ___S_R9 ___W_R9
+#else
+#undef ___ANSI_R9
+#define ___ANSI_R9 , ___WORD ___r9
+#undef ___ID_R9
+#define ___ID_R9 , ___r9
+#undef ___KR_R9
+#define ___KR_R9 ___WORD ___r9;
+#undef ___PS_R9
+#define ___PS_R9 , ___PSR9
+#undef ___CB_R9
+#define ___CB_R9 ___W_R9
+#define ___V_R9
+#define ___F_R9
+#define ___S_R9
+#endif
 #else
 #define ___D_R9
 #define ___R_R9
 #define ___W_R9
+#define ___V_R9
+#define ___F_R9
+#define ___S_R9
 #define ___R9 ___PSR9
 #endif
 #define ___SET_R9(val)___R9=(val);
@@ -7535,10 +8028,32 @@ switch (na) \
 #define ___R_R10 ___r10=___PSR10;
 #define ___W_R10 ___PSR10=___r10;
 #define ___R10 ___r10
+#if ___HOST_PROC_PARAMS_IN_REGS < ___HOST_PROC_PARAMS_THRESHOLD_R10
+#define ___V_R10 ___D_R10
+#define ___F_R10 ___R_R10
+#define ___S_R10 ___W_R10
+#else
+#undef ___ANSI_R10
+#define ___ANSI_R10 , ___WORD ___r10
+#undef ___ID_R10
+#define ___ID_R10 , ___r10
+#undef ___KR_R10
+#define ___KR_R10 ___WORD ___r10;
+#undef ___PS_R10
+#define ___PS_R10 , ___PSR10
+#undef ___CB_R10
+#define ___CB_R10 ___W_R10
+#define ___V_R10
+#define ___F_R10
+#define ___S_R10
+#endif
 #else
 #define ___D_R10
 #define ___R_R10
 #define ___W_R10
+#define ___V_R10
+#define ___F_R10
+#define ___S_R10
 #define ___R10 ___PSR10
 #endif
 #define ___SET_R10(val)___R10=(val);
@@ -7597,10 +8112,32 @@ switch (na) \
 #define ___R_R11 ___r11=___PSR11;
 #define ___W_R11 ___PSR11=___r11;
 #define ___R11 ___r11
+#if ___HOST_PROC_PARAMS_IN_REGS < ___HOST_PROC_PARAMS_THRESHOLD_R11
+#define ___V_R11 ___D_R11
+#define ___F_R11 ___R_R11
+#define ___S_R11 ___W_R11
+#else
+#undef ___ANSI_R11
+#define ___ANSI_R11 , ___WORD ___r11
+#undef ___ID_R11
+#define ___ID_R11 , ___r11
+#undef ___KR_R11
+#define ___KR_R11 ___WORD ___r11;
+#undef ___PS_R11
+#define ___PS_R11 , ___PSR11
+#undef ___CB_R11
+#define ___CB_R11 ___W_R11
+#define ___V_R11
+#define ___F_R11
+#define ___S_R11
+#endif
 #else
 #define ___D_R11
 #define ___R_R11
 #define ___W_R11
+#define ___V_R11
+#define ___F_R11
+#define ___S_R11
 #define ___R11 ___PSR11
 #endif
 #define ___SET_R11(val)___R11=(val);
@@ -7661,10 +8198,32 @@ switch (na) \
 #define ___R_R12 ___r12=___PSR12;
 #define ___W_R12 ___PSR12=___r12;
 #define ___R12 ___r12
+#if ___HOST_PROC_PARAMS_IN_REGS < ___HOST_PROC_PARAMS_THRESHOLD_R12
+#define ___V_R12 ___D_R12
+#define ___F_R12 ___R_R12
+#define ___S_R12 ___W_R12
+#else
+#undef ___ANSI_R12
+#define ___ANSI_R12 , ___WORD ___r12
+#undef ___ID_R12
+#define ___ID_R12 , ___r12
+#undef ___KR_R12
+#define ___KR_R12 ___WORD ___r12;
+#undef ___PS_R12
+#define ___PS_R12 , ___PSR12
+#undef ___CB_R12
+#define ___CB_R12 ___W_R12
+#define ___V_R12
+#define ___F_R12
+#define ___S_R12
+#endif
 #else
 #define ___D_R12
 #define ___R_R12
 #define ___W_R12
+#define ___V_R12
+#define ___F_R12
+#define ___S_R12
 #define ___R12 ___PSR12
 #endif
 #define ___SET_R12(val)___R12=(val);
@@ -7727,10 +8286,32 @@ switch (na) \
 #define ___R_R13 ___r13=___PSR13;
 #define ___W_R13 ___PSR13=___r13;
 #define ___R13 ___r13
+#if ___HOST_PROC_PARAMS_IN_REGS < ___HOST_PROC_PARAMS_THRESHOLD_R13
+#define ___V_R13 ___D_R13
+#define ___F_R13 ___R_R13
+#define ___S_R13 ___W_R13
+#else
+#undef ___ANSI_R13
+#define ___ANSI_R13 , ___WORD ___r13
+#undef ___ID_R13
+#define ___ID_R13 , ___r13
+#undef ___KR_R13
+#define ___KR_R13 ___WORD ___r13;
+#undef ___PS_R13
+#define ___PS_R13 , ___PSR13
+#undef ___CB_R13
+#define ___CB_R13 ___W_R13
+#define ___V_R13
+#define ___F_R13
+#define ___S_R13
+#endif
 #else
 #define ___D_R13
 #define ___R_R13
 #define ___W_R13
+#define ___V_R13
+#define ___F_R13
+#define ___S_R13
 #define ___R13 ___PSR13
 #endif
 #define ___SET_R13(val)___R13=(val);
@@ -7752,10 +8333,32 @@ switch (na) \
 #define ___R_R14 ___r14=___PSR14;
 #define ___W_R14 ___PSR14=___r14;
 #define ___R14 ___r14
+#if ___HOST_PROC_PARAMS_IN_REGS < ___HOST_PROC_PARAMS_THRESHOLD_R14
+#define ___V_R14 ___D_R14
+#define ___F_R14 ___R_R14
+#define ___S_R14 ___W_R14
+#else
+#undef ___ANSI_R14
+#define ___ANSI_R14 , ___WORD ___r14
+#undef ___ID_R14
+#define ___ID_R14 , ___r14
+#undef ___KR_R14
+#define ___KR_R14 ___WORD ___r14;
+#undef ___PS_R14
+#define ___PS_R14 , ___PSR14
+#undef ___CB_R14
+#define ___CB_R14 ___W_R14
+#define ___V_R14
+#define ___F_R14
+#define ___S_R14
+#endif
 #else
 #define ___D_R14
 #define ___R_R14
 #define ___W_R14
+#define ___V_R14
+#define ___F_R14
+#define ___S_R14
 #define ___R14 ___PSR14
 #endif
 #define ___SET_R14(val)___R14=(val);
@@ -7777,10 +8380,32 @@ switch (na) \
 #define ___R_R15 ___r15=___PSR15;
 #define ___W_R15 ___PSR15=___r15;
 #define ___R15 ___r15
+#if ___HOST_PROC_PARAMS_IN_REGS < ___HOST_PROC_PARAMS_THRESHOLD_R15
+#define ___V_R15 ___D_R15
+#define ___F_R15 ___R_R15
+#define ___S_R15 ___W_R15
+#else
+#undef ___ANSI_R15
+#define ___ANSI_R15 , ___WORD ___r15
+#undef ___ID_R15
+#define ___ID_R15 , ___r15
+#undef ___KR_R15
+#define ___KR_R15 ___WORD ___r15;
+#undef ___PS_R15
+#define ___PS_R15 , ___PSR15
+#undef ___CB_R15
+#define ___CB_R15 ___W_R15
+#define ___V_R15
+#define ___F_R15
+#define ___S_R15
+#endif
 #else
 #define ___D_R15
 #define ___R_R15
 #define ___W_R15
+#define ___V_R15
+#define ___F_R15
+#define ___S_R15
 #define ___R15 ___PSR15
 #endif
 #define ___SET_R15(val)___R15=(val);
@@ -7802,10 +8427,32 @@ switch (na) \
 #define ___R_R16 ___r16=___PSR16;
 #define ___W_R16 ___PSR16=___r16;
 #define ___R16 ___r16
+#if ___HOST_PROC_PARAMS_IN_REGS < ___HOST_PROC_PARAMS_THRESHOLD_R16
+#define ___V_R16 ___D_R16
+#define ___F_R16 ___R_R16
+#define ___S_R16 ___W_R16
+#else
+#undef ___ANSI_R16
+#define ___ANSI_R16 , ___WORD ___r16
+#undef ___ID_R16
+#define ___ID_R16 , ___r16
+#undef ___KR_R16
+#define ___KR_R16 ___WORD ___r16;
+#undef ___PS_R16
+#define ___PS_R16 , ___PSR16
+#undef ___CB_R16
+#define ___CB_R16 ___W_R16
+#define ___V_R16
+#define ___F_R16
+#define ___S_R16
+#endif
 #else
 #define ___D_R16
 #define ___R_R16
 #define ___W_R16
+#define ___V_R16
+#define ___F_R16
+#define ___S_R16
 #define ___R16 ___PSR16
 #endif
 #define ___SET_R16(val)___R16=(val);
@@ -7827,10 +8474,32 @@ switch (na) \
 #define ___R_R17 ___r17=___PSR17;
 #define ___W_R17 ___PSR17=___r17;
 #define ___R17 ___r17
+#if ___HOST_PROC_PARAMS_IN_REGS < ___HOST_PROC_PARAMS_THRESHOLD_R17
+#define ___V_R17 ___D_R17
+#define ___F_R17 ___R_R17
+#define ___S_R17 ___W_R17
+#else
+#undef ___ANSI_R17
+#define ___ANSI_R17 , ___WORD ___r17
+#undef ___ID_R17
+#define ___ID_R17 , ___r17
+#undef ___KR_R17
+#define ___KR_R17 ___WORD ___r17;
+#undef ___PS_R17
+#define ___PS_R17 , ___PSR17
+#undef ___CB_R17
+#define ___CB_R17 ___W_R17
+#define ___V_R17
+#define ___F_R17
+#define ___S_R17
+#endif
 #else
 #define ___D_R17
 #define ___R_R17
 #define ___W_R17
+#define ___V_R17
+#define ___F_R17
+#define ___S_R17
 #define ___R17 ___PSR17
 #endif
 #define ___SET_R17(val)___R17=(val);
@@ -7852,10 +8521,32 @@ switch (na) \
 #define ___R_R18 ___r18=___PSR18;
 #define ___W_R18 ___PSR18=___r18;
 #define ___R18 ___r18
+#if ___HOST_PROC_PARAMS_IN_REGS < ___HOST_PROC_PARAMS_THRESHOLD_R18
+#define ___V_R18 ___D_R18
+#define ___F_R18 ___R_R18
+#define ___S_R18 ___W_R18
+#else
+#undef ___ANSI_R18
+#define ___ANSI_R18 , ___WORD ___r18
+#undef ___ID_R18
+#define ___ID_R18 , ___r18
+#undef ___KR_R18
+#define ___KR_R18 ___WORD ___r18;
+#undef ___PS_R18
+#define ___PS_R18 , ___PSR18
+#undef ___CB_R18
+#define ___CB_R18 ___W_R18
+#define ___V_R18
+#define ___F_R18
+#define ___S_R18
+#endif
 #else
 #define ___D_R18
 #define ___R_R18
 #define ___W_R18
+#define ___V_R18
+#define ___F_R18
+#define ___S_R18
 #define ___R18 ___PSR18
 #endif
 #define ___SET_R18(val)___R18=(val);
@@ -7877,10 +8568,32 @@ switch (na) \
 #define ___R_R19 ___r19=___PSR19;
 #define ___W_R19 ___PSR19=___r19;
 #define ___R19 ___r19
+#if ___HOST_PROC_PARAMS_IN_REGS < ___HOST_PROC_PARAMS_THRESHOLD_R19
+#define ___V_R19 ___D_R19
+#define ___F_R19 ___R_R19
+#define ___S_R19 ___W_R19
+#else
+#undef ___ANSI_R19
+#define ___ANSI_R19 , ___WORD ___r19
+#undef ___ID_R19
+#define ___ID_R19 , ___r19
+#undef ___KR_R19
+#define ___KR_R19 ___WORD ___r19;
+#undef ___PS_R19
+#define ___PS_R19 , ___PSR19
+#undef ___CB_R19
+#define ___CB_R19 ___W_R19
+#define ___V_R19
+#define ___F_R19
+#define ___S_R19
+#endif
 #else
 #define ___D_R19
 #define ___R_R19
 #define ___W_R19
+#define ___V_R19
+#define ___F_R19
+#define ___S_R19
 #define ___R19 ___PSR19
 #endif
 #define ___SET_R19(val)___R19=(val);
@@ -7902,10 +8615,32 @@ switch (na) \
 #define ___R_R20 ___r20=___PSR20;
 #define ___W_R20 ___PSR20=___r20;
 #define ___R20 ___r20
+#if ___HOST_PROC_PARAMS_IN_REGS < ___HOST_PROC_PARAMS_THRESHOLD_R20
+#define ___V_R20 ___D_R20
+#define ___F_R20 ___R_R20
+#define ___S_R20 ___W_R20
+#else
+#undef ___ANSI_R20
+#define ___ANSI_R20 , ___WORD ___r20
+#undef ___ID_R20
+#define ___ID_R20 , ___r20
+#undef ___KR_R20
+#define ___KR_R20 ___WORD ___r20;
+#undef ___PS_R20
+#define ___PS_R20 , ___PSR20
+#undef ___CB_R20
+#define ___CB_R20 ___W_R20
+#define ___V_R20
+#define ___F_R20
+#define ___S_R20
+#endif
 #else
 #define ___D_R20
 #define ___R_R20
 #define ___W_R20
+#define ___V_R20
+#define ___F_R20
+#define ___S_R20
 #define ___R20 ___PSR20
 #endif
 #define ___SET_R20(val)___R20=(val);
@@ -7927,10 +8662,32 @@ switch (na) \
 #define ___R_R21 ___r21=___PSR21;
 #define ___W_R21 ___PSR21=___r21;
 #define ___R21 ___r21
+#if ___HOST_PROC_PARAMS_IN_REGS < ___HOST_PROC_PARAMS_THRESHOLD_R21
+#define ___V_R21 ___D_R21
+#define ___F_R21 ___R_R21
+#define ___S_R21 ___W_R21
+#else
+#undef ___ANSI_R21
+#define ___ANSI_R21 , ___WORD ___r21
+#undef ___ID_R21
+#define ___ID_R21 , ___r21
+#undef ___KR_R21
+#define ___KR_R21 ___WORD ___r21;
+#undef ___PS_R21
+#define ___PS_R21 , ___PSR21
+#undef ___CB_R21
+#define ___CB_R21 ___W_R21
+#define ___V_R21
+#define ___F_R21
+#define ___S_R21
+#endif
 #else
 #define ___D_R21
 #define ___R_R21
 #define ___W_R21
+#define ___V_R21
+#define ___F_R21
+#define ___S_R21
 #define ___R21 ___PSR21
 #endif
 #define ___SET_R21(val)___R21=(val);
@@ -7952,10 +8709,32 @@ switch (na) \
 #define ___R_R22 ___r22=___PSR22;
 #define ___W_R22 ___PSR22=___r22;
 #define ___R22 ___r22
+#if ___HOST_PROC_PARAMS_IN_REGS < ___HOST_PROC_PARAMS_THRESHOLD_R22
+#define ___V_R22 ___D_R22
+#define ___F_R22 ___R_R22
+#define ___S_R22 ___W_R22
+#else
+#undef ___ANSI_R22
+#define ___ANSI_R22 , ___WORD ___r22
+#undef ___ID_R22
+#define ___ID_R22 , ___r22
+#undef ___KR_R22
+#define ___KR_R22 ___WORD ___r22;
+#undef ___PS_R22
+#define ___PS_R22 , ___PSR22
+#undef ___CB_R22
+#define ___CB_R22 ___W_R22
+#define ___V_R22
+#define ___F_R22
+#define ___S_R22
+#endif
 #else
 #define ___D_R22
 #define ___R_R22
 #define ___W_R22
+#define ___V_R22
+#define ___F_R22
+#define ___S_R22
 #define ___R22 ___PSR22
 #endif
 #define ___SET_R22(val)___R22=(val);
@@ -7977,10 +8756,32 @@ switch (na) \
 #define ___R_R23 ___r23=___PSR23;
 #define ___W_R23 ___PSR23=___r23;
 #define ___R23 ___r23
+#if ___HOST_PROC_PARAMS_IN_REGS < ___HOST_PROC_PARAMS_THRESHOLD_R23
+#define ___V_R23 ___D_R23
+#define ___F_R23 ___R_R23
+#define ___S_R23 ___W_R23
+#else
+#undef ___ANSI_R23
+#define ___ANSI_R23 , ___WORD ___r23
+#undef ___ID_R23
+#define ___ID_R23 , ___r23
+#undef ___KR_R23
+#define ___KR_R23 ___WORD ___r23;
+#undef ___PS_R23
+#define ___PS_R23 , ___PSR23
+#undef ___CB_R23
+#define ___CB_R23 ___W_R23
+#define ___V_R23
+#define ___F_R23
+#define ___S_R23
+#endif
 #else
 #define ___D_R23
 #define ___R_R23
 #define ___W_R23
+#define ___V_R23
+#define ___F_R23
+#define ___S_R23
 #define ___R23 ___PSR23
 #endif
 #define ___SET_R23(val)___R23=(val);
@@ -8002,10 +8803,32 @@ switch (na) \
 #define ___R_R24 ___r24=___PSR24;
 #define ___W_R24 ___PSR24=___r24;
 #define ___R24 ___r24
+#if ___HOST_PROC_PARAMS_IN_REGS < ___HOST_PROC_PARAMS_THRESHOLD_R24
+#define ___V_R24 ___D_R24
+#define ___F_R24 ___R_R24
+#define ___S_R24 ___W_R24
+#else
+#undef ___ANSI_R24
+#define ___ANSI_R24 , ___WORD ___r24
+#undef ___ID_R24
+#define ___ID_R24 , ___r24
+#undef ___KR_R24
+#define ___KR_R24 ___WORD ___r24;
+#undef ___PS_R24
+#define ___PS_R24 , ___PSR24
+#undef ___CB_R24
+#define ___CB_R24 ___W_R24
+#define ___V_R24
+#define ___F_R24
+#define ___S_R24
+#endif
 #else
 #define ___D_R24
 #define ___R_R24
 #define ___W_R24
+#define ___V_R24
+#define ___F_R24
+#define ___S_R24
 #define ___R24 ___PSR24
 #endif
 #define ___SET_R24(val)___R24=(val);
@@ -8115,7 +8938,7 @@ ___ps->temp1=___SELF;___JUMPEXTPRM(___NOTHING,___ps->handler_not_proc)}
 {nargs ___SELF=___GLO(i,glo); \
 if (___EXPECT_TRUE(___PROCEDUREP(___SELF))) \
   ___JUMP(___LABEL_ENTRY_GET(___SELF)) \
-___ps->temp4=(___WORD)&___GLOSTRUCT(i,glo);___JUMPEXTPRM(___NOTHING,___ps->handler_not_proc_glo)}
+___ps->temp4=___CAST_WORD(&___GLOSTRUCT(i,glo));___JUMPEXTPRM(___NOTHING,___ps->handler_not_proc_glo)}
 
 #ifdef ___NOT_SAFE_CALLS
 #undef ___JUMPGENSAFE
@@ -8198,9 +9021,9 @@ ___JUMPEXTPRM(___NOTHING,___ps->handler_get_key_rest)}
 #define ___CLO_LOWLEVEL_TRAMPOLINE_SETUP(ptr,lbl) \
 do { \
      /* generate x86-32 instruction: call lbl */ \
-     ___WORD dist = ___CAST(___WORD, \
-                            ___CAST(___UWORD,lbl) - \
-                            (___CAST(___UWORD,ptr) + ___WS + ___tSUBTYPED + 5)); \
+     ___WORD dist = ___CAST_WORD( \
+                      ___CAST_UWORD(lbl) - \
+                      (___CAST_UWORD(ptr) + ___WS + ___tSUBTYPED + 5)); \
      (ptr)[___LABEL_LOWLEVEL_CODE] = (0xe8L << (8*___tSUBTYPED)) \
                                      + (dist << (8*(___tSUBTYPED+1))); \
      (ptr)[___LABEL_LOWLEVEL_CODE+1] = (dist >> (8*(___WS-(___tSUBTYPED+1)))); \
@@ -8395,20 +9218,20 @@ ___BEGIN_ALLOC_SUBTYPED(___MAKE_HD_BYTES(n<<2,___sU32VECTOR));
 #if ___WORD_WIDTH == 32
 
 #define ___BEGIN_ALLOC_S64VECTOR(n) \
-{___WORD *___ptr = (___WORD*)((___WORD)(___hp+2)&~7); \
+{___WORD *___ptr = ___CAST_WORDPTR(___CAST_WORD(___hp+2)&~7); \
 ___ptr[-1]=___MAKE_HD_BYTES(n<<3,___sS64VECTOR);
 #define ___ADD_S64VECTOR_ELEM_RAW(i,val)___STORE_S64(___ptr,i,val);
 #define ___ADD_S64VECTOR_ELEM(i,val)___ADD_S64VECTOR_ELEM_RAW(i,___S64UNBOX(val))
 #define ___END_ALLOC_S64VECTOR(n)___ALLOC(___WORDS(n<<3)+2);}
-#define ___GET_S64VECTOR(n)___TAG((((___WORD*)((___WORD)(___hp-___WORDS(n<<3))&~7))-___REFERENCE_TO_BODY),___tSUBTYPED)
+#define ___GET_S64VECTOR(n)___TAG(((___CAST_WORDPTR(___CAST_WORD(___hp-___WORDS(n<<3))&~7))-___REFERENCE_TO_BODY),___tSUBTYPED)
 
 #define ___BEGIN_ALLOC_U64VECTOR(n) \
-{___WORD *___ptr = (___WORD*)((___WORD)(___hp+2)&~7); \
+{___WORD *___ptr = ___CAST_WORDPTR(___CAST_WORD(___hp+2)&~7); \
 ___ptr[-1]=___MAKE_HD_BYTES(n<<3,___sU64VECTOR);
 #define ___ADD_U64VECTOR_ELEM_RAW(i,val)___STORE_U64(___ptr,i,val);
 #define ___ADD_U64VECTOR_ELEM(i,val)___ADD_U64VECTOR_ELEM_RAW(i,___U64UNBOX(val))
 #define ___END_ALLOC_U64VECTOR(n)___ALLOC(___WORDS(n<<3)+2);}
-#define ___GET_U64VECTOR(n)___TAG((((___WORD*)((___WORD)(___hp-___WORDS(n<<3))&~7))-___REFERENCE_TO_BODY),___tSUBTYPED)
+#define ___GET_U64VECTOR(n)___TAG(((___CAST_WORDPTR(___CAST_WORD(___hp-___WORDS(n<<3))&~7))-___REFERENCE_TO_BODY),___tSUBTYPED)
 
 #else
 
@@ -8441,11 +9264,11 @@ ___BEGIN_ALLOC_SUBTYPED(___MAKE_HD_BYTES(n<<2,___sF32VECTOR));
 #if ___WORD_WIDTH == 32
 
 #define ___BEGIN_ALLOC_F64VECTOR(n) \
-{___WORD *___ptr = (___WORD*)((___WORD)(___hp+2)&~7); \
+{___WORD *___ptr = ___CAST_WORDPTR(___CAST_WORD(___hp+2)&~7); \
 ___ptr[-1]=___MAKE_HD_BYTES(n<<3,___sF64VECTOR);
 #define ___ADD_F64VECTOR_ELEM(i,val)((___F64*)___ptr)[i]=(val);
 #define ___END_ALLOC_F64VECTOR(n)___ALLOC(___WORDS(n<<3)+2);}
-#define ___GET_F64VECTOR(n)___TAG((((___WORD*)((___WORD)(___hp-___WORDS(n<<3))&~7))-___REFERENCE_TO_BODY),___tSUBTYPED)
+#define ___GET_F64VECTOR(n)___TAG(((___CAST_WORDPTR(___CAST_WORD(___hp-___WORDS(n<<3))&~7))-___REFERENCE_TO_BODY),___tSUBTYPED)
 
 #else
 
@@ -8680,14 +9503,14 @@ extern ___THREAD_LOCAL_STORAGE_CLASS void *___tls_ptr;
 /* Use thread local storage getter/setter */
 
 #define ___GET_REAL_PSTATE() ___CAST(___processor_state,___EXT(___get_tls_ptr) ())
-#define ___SET_REAL_PSTATE(ps) ___set_tls_ptr(___CAST(void*,ps))
+#define ___SET_REAL_PSTATE(ps) ___set_tls_ptr(___CAST_VOIDPTR(ps))
 
 #else
 
 /* Use thread local storage class */
 
 #define ___GET_REAL_PSTATE() ___CAST(___processor_state,___tls_ptr)
-#define ___SET_REAL_PSTATE(ps) ___tls_ptr = ___CAST(void*,ps)
+#define ___SET_REAL_PSTATE(ps) ___tls_ptr = ___CAST_VOIDPTR(ps)
 
 #endif
 
@@ -8879,10 +9702,10 @@ ___EXP_DATA(___symkey_struct,key)={(___FAKEWORD)prevkey,(___FAKEWORD)str,0,0,0 _
 
 #define ___BEGIN_NEW_SYM_GLO
 #define ___DEF_NEW_SYM_GLO_SUP(prevsym,sym,str,hash,glo) \
-___EXP_DATA(___glo_struct,glo) = {___UNB2, ___FIX(hash), 0}; \
+___EXP_DATA(___glo_struct,glo) = {___FIX(hash), ___UNB2, 0}; \
 ___EXP_DATA(___symkey_struct,sym)={(___FAKEWORD)prevsym,(___FAKEWORD)str,0,0,(___FAKEWORD)&glo ___PADDING};
 #define ___DEF_NEW_SYM_GLO(prevsym,sym,str,hash,glo) \
-___EXP_DATA(___glo_struct,glo) = {___UNB1, ___FIX(hash), 0}; \
+___EXP_DATA(___glo_struct,glo) = {___FIX(hash), ___UNB1, 0}; \
 ___EXP_DATA(___symkey_struct,sym)={(___FAKEWORD)prevsym,(___FAKEWORD)str,0,0,(___FAKEWORD)&glo ___PADDING};
 #define ___END_NEW_SYM_GLO(prevsym,prevkey)___LINKFILE_DESCR(prevsym,prevkey)
 
@@ -8906,7 +9729,7 @@ ___LOCAL ___WORD ___cnstbl[]={
 
 #define ___BEGIN_SUB \
 ___LOCAL ___FAKEWORD ___subtbl[]={
-#define ___DEF_SUB(id)___CAST_WORDSTAR_TO_FAKEWORD(id)
+#define ___DEF_SUB(id)___CAST_WORDPTR_TO_FAKEWORD(id)
 #define ___END_SUB };
 
 #define ___DEF_SUB_VEC(id,n) \
@@ -8974,9 +9797,9 @@ ___LOCAL ___WORD id[]={___MAKE_HD((n<<3),___sF64VECTOR,___PERM)
 
 #ifdef ___BIG_ENDIAN
 
-#define ___P4U8(a,b,c,d)((((((___UWORD)___CAST_U8(a)<<8)+(___UWORD)___CAST_U8(b))<<8)+(___UWORD)___CAST_U8(c))<<8)+(___WORD)___CAST_U8(d)
+#define ___P4U8(a,b,c,d)___CAST_WORD((((((___CAST_UWORD(___CAST_U8(a))<<8)+___CAST_UWORD(___CAST_U8(b)))<<8)+___CAST_UWORD(___CAST_U8(c)))<<8)+___CAST_UWORD(___CAST_U8(d)))
 
-#define ___P2U16(a,b)((___UWORD)___CAST_U16(a)<<16)+(___WORD)___CAST_U16(b)
+#define ___P2U16(a,b)___CAST_WORD((___CAST_UWORD(___CAST_U16(a))<<16)+___CAST_UWORD(___CAST_U16(b)))
 
 #define ___P1U32(a)a
 
@@ -8984,9 +9807,9 @@ ___LOCAL ___WORD id[]={___MAKE_HD((n<<3),___sF64VECTOR,___PERM)
 
 #else
 
-#define ___P4U8(d,c,b,a)((((((___UWORD)___CAST_U8(a)<<8)+(___UWORD)___CAST_U8(b))<<8)+(___UWORD)___CAST_U8(c))<<8)+(___WORD)___CAST_U8(d)
+#define ___P4U8(d,c,b,a)___CAST_WORD((((((___CAST_UWORD(___CAST_U8(a))<<8)+___CAST_UWORD(___CAST_U8(b)))<<8)+___CAST_UWORD(___CAST_U8(c)))<<8)+___CAST_UWORD(___CAST_U8(d)))
 
-#define ___P2U16(b,a)((___UWORD)___CAST_U16(a)<<16)+(___WORD)___CAST_U16(b)
+#define ___P2U16(b,a)___CAST_WORD((___CAST_UWORD(___CAST_U16(a))<<16)+___CAST_UWORD(___CAST_U16(b)))
 
 #define ___P1U32(a)a
 
@@ -9038,23 +9861,23 @@ ___LOCAL ___WORD id[]={___MAKE_HD((n<<3),___sF64VECTOR,___PERM)
 
 #ifdef ___BIG_ENDIAN
 
-#define ___P8U8(a,b,c,d,e,f,g,h)___CAST(___WORD,(((((((((((((___CAST(___UWORD,___CAST_U8(a))<<8)+___CAST(___UWORD,___CAST_U8(b)))<<8)+___CAST(___UWORD,___CAST_U8(c)))<<8)+___CAST(___UWORD,___CAST_U8(d)))<<8)+___CAST(___UWORD,___CAST_U8(e)))<<8)+___CAST(___UWORD,___CAST_U8(f)))<<8)+___CAST(___UWORD,___CAST_U8(g)))<<8)+___CAST(___UWORD,___CAST_U8(h)))
+#define ___P8U8(a,b,c,d,e,f,g,h)___CAST_WORD((((((((((((((___CAST_UWORD(___CAST_U8(a))<<8)+___CAST_UWORD(___CAST_U8(b)))<<8)+___CAST_UWORD(___CAST_U8(c)))<<8)+___CAST_UWORD(___CAST_U8(d)))<<8)+___CAST_UWORD(___CAST_U8(e)))<<8)+___CAST_UWORD(___CAST_U8(f)))<<8)+___CAST_UWORD(___CAST_U8(g)))<<8)+___CAST_UWORD(___CAST_U8(h)))
 
-#define ___P4U16(a,b,c,d)___CAST(___WORD,(((((___CAST(___UWORD,___CAST_U16(a))<<16)+___CAST(___UWORD,___CAST_U16(b)))<<16)+___CAST(___UWORD,___CAST_U16(c)))<<16)+___CAST(___UWORD,___CAST_U16(d)))
+#define ___P4U16(a,b,c,d)___CAST_WORD((((((___CAST_UWORD(___CAST_U16(a))<<16)+___CAST_UWORD(___CAST_U16(b)))<<16)+___CAST_UWORD(___CAST_U16(c)))<<16)+___CAST_UWORD(___CAST_U16(d)))
 
-#define ___P2U32(a,b)___CAST(___WORD,(___CAST(___UWORD,___CAST_U32(a))<<32)+___CAST(___UWORD,___CAST_U32(b)))
+#define ___P2U32(a,b)___CAST_WORD((___CAST_UWORD(___CAST_U32(a))<<32)+___CAST_UWORD(___CAST_U32(b)))
 
 #else
 
-#define ___P8U8(h,g,f,e,d,c,b,a)___CAST(___WORD,(((((((((((((___CAST(___UWORD,___CAST_U8(a))<<8)+___CAST(___UWORD,___CAST_U8(b)))<<8)+___CAST(___UWORD,___CAST_U8(c)))<<8)+___CAST(___UWORD,___CAST_U8(d)))<<8)+___CAST(___UWORD,___CAST_U8(e)))<<8)+___CAST(___UWORD,___CAST_U8(f)))<<8)+___CAST(___UWORD,___CAST_U8(g)))<<8)+___CAST(___UWORD,___CAST_U8(h)))
+#define ___P8U8(h,g,f,e,d,c,b,a)___CAST_WORD((((((((((((((___CAST_UWORD(___CAST_U8(a))<<8)+___CAST_UWORD(___CAST_U8(b)))<<8)+___CAST_UWORD(___CAST_U8(c)))<<8)+___CAST_UWORD(___CAST_U8(d)))<<8)+___CAST_UWORD(___CAST_U8(e)))<<8)+___CAST_UWORD(___CAST_U8(f)))<<8)+___CAST_UWORD(___CAST_U8(g)))<<8)+___CAST_UWORD(___CAST_U8(h)))
 
-#define ___P4U16(d,c,b,a)___CAST(___WORD,(((((___CAST(___UWORD,___CAST_U16(a))<<16)+___CAST(___UWORD,___CAST_U16(b)))<<16)+___CAST(___UWORD,___CAST_U16(c)))<<16)+___CAST(___UWORD,___CAST_U16(d)))
+#define ___P4U16(d,c,b,a)___CAST_WORD((((((___CAST_UWORD(___CAST_U16(a))<<16)+___CAST_UWORD(___CAST_U16(b)))<<16)+___CAST_UWORD(___CAST_U16(c)))<<16)+___CAST_UWORD(___CAST_U16(d)))
 
-#define ___P2U32(b,a)___CAST(___WORD,(___CAST(___UWORD,___CAST_U32(a))<<32)+___CAST(___UWORD,___CAST_U32(b)))
+#define ___P2U32(b,a)___CAST_WORD((___CAST_UWORD(___CAST_U32(a))<<32)+___CAST_UWORD(___CAST_U32(b)))
 
 #endif
 
-#define ___P1U64(hi,lo)___CAST(___WORD,(___CAST(___UWORD,hi)<<32)+___CAST(___UWORD,___CAST_U32(lo)))
+#define ___P1U64(hi,lo)___CAST_WORD((___CAST_UWORD(hi)<<32)+___CAST_UWORD(___CAST_U32(lo)))
 
 #define ___S8VEC0 ___PADDING};
 #define ___S8VEC1(a),___P8U8(a,0,0,0,0,0,0,0) ___PADDING};
@@ -9164,7 +9987,7 @@ ___LOCAL ___WORD id[]={___MAKE_HD((n<<2),___sBIGNUM,___PERM)
 ___LOCAL ___WORD id[]={___MAKE_HD((((n+1)>>1)<<3),___sBIGNUM,___PERM)
 
 #define ___BIG0 ___U64VEC0
-#define ___BIG1(a)___BIG2(a,(___WORD)((a) & -0x80000000)?-1:0)___U64VEC0
+#define ___BIG1(a)___BIG2(a,___CAST_WORD((a) & -0x80000000)?-1:0)___U64VEC0
 #define ___BIG2(a,b)___U64VEC1(b,a)
 
 #endif
@@ -9236,7 +10059,7 @@ ___LOCAL ___WORD ___ofdtbl[]={
 #if ___WORD_WIDTH == 32
 #define ___GCMAP2(a,b),a,b
 #else
-#define ___GCMAP2(a,b),___CAST(___WORD,(___CAST(___UWORD,b)<<32)+___CAST(___UWORD,___CAST_U32(a)))
+#define ___GCMAP2(a,b),___CAST_WORD((___CAST_UWORD(b)<<32)+___CAST_UWORD(___CAST_U32(a)))
 #endif
 
 #define ___IFD(kind,fs,link,gcmap)(gcmap<<(2*___IFD_FS_WIDTH+___KIND_WIDTH))+(link<<(___IFD_FS_WIDTH+___KIND_WIDTH))+(fs<<___KIND_WIDTH)+kind
@@ -9256,28 +10079,28 @@ ___ROUND_TO_MULT(fs,___FRAME_ALIGN)+___FRAME_SPACE(___NB_GVM_REGS+1)-___FRAME_RE
 if (___IS_IFD(descr)) \
 fs = ___IFD_FS(descr); \
 else \
-fs = ___OFD_FS(*(___WORD*)descr); }
+fs = ___OFD_FS(*___CAST_WORDPTR(descr)); }
 
 #define ___RETI_GET_FS(ra,fs) \
 { ___WORD descr = ___LABEL_DESCR_GET(ra); \
 if (___IS_IFD(descr)) \
 fs = ___RETI_CFS_TO_FS(___IFD_FS(descr)); \
 else \
-fs = ___RETI_CFS_TO_FS(___OFD_FS(*(___WORD*)descr)); }
+fs = ___RETI_CFS_TO_FS(___OFD_FS(*___CAST_WORDPTR(descr))); }
 
 #define ___RETN_GET_FS(ra,fs) \
 { ___WORD descr = ___LABEL_DESCR_GET(ra); \
 if (___IS_IFD(descr)) \
 fs = ___IFD_FS(descr); \
 else \
-fs = ___OFD_FS(*(___WORD*)descr); }
+fs = ___OFD_FS(*___CAST_WORDPTR(descr)); }
 
 #define ___RETI_GET_FS_LINK(ra,fs,link) \
 { ___WORD descr = ___LABEL_DESCR_GET(ra); \
 if (___IS_IFD(descr)) \
 { fs = ___RETI_CFS_TO_FS(___IFD_FS(descr)); link = ___IFD_LINK(descr); } \
 else \
-{ descr = *(___WORD*)descr; \
+{ descr = *___CAST_WORDPTR(descr); \
 fs = ___RETI_CFS_TO_FS(___OFD_FS(descr)); link = ___OFD_LINK(descr); } }
 
 #define ___RETN_GET_FS_LINK(ra,fs,link) \
@@ -9285,7 +10108,7 @@ fs = ___RETI_CFS_TO_FS(___OFD_FS(descr)); link = ___OFD_LINK(descr); } }
 if (___IS_IFD(descr)) \
 { fs = ___IFD_FS(descr); link = ___IFD_LINK(descr); } \
 else \
-{ descr = *(___WORD*)descr; \
+{ descr = *___CAST_WORDPTR(descr); \
 fs = ___OFD_FS(descr); link = ___OFD_LINK(descr); } }
 
 #define ___RETI_GET_FS_LINK_GCMAP(ra,fs,link,firstgcmap,nextgcmap) \
@@ -9294,7 +10117,7 @@ if (___IS_IFD(descr)) \
 { fs = ___RETI_CFS_TO_FS(___IFD_FS(descr)); link = ___IFD_LINK(descr); \
 firstgcmap = ___IFD_GCMAP(descr); } \
 else \
-{ nextgcmap = (___WORD*)descr; descr = *nextgcmap++; firstgcmap = *nextgcmap++; \
+{ nextgcmap = ___CAST_WORDPTR(descr); descr = *nextgcmap++; firstgcmap = *nextgcmap++; \
 fs = ___RETI_CFS_TO_FS(___OFD_FS(descr)); link = ___OFD_LINK(descr); } }
 
 #define ___RETN_GET_FS_LINK_GCMAP(ra,fs,link,firstgcmap,nextgcmap) \
@@ -9303,7 +10126,7 @@ if (___IS_IFD(descr)) \
 { firstgcmap = ___IFD_GCMAP(descr); \
 fs = ___IFD_FS(descr); link = ___IFD_LINK(descr); } \
 else \
-{ nextgcmap = (___WORD*)descr; descr = *nextgcmap++; firstgcmap = *nextgcmap++; \
+{ nextgcmap = ___CAST_WORDPTR(descr); descr = *nextgcmap++; firstgcmap = *nextgcmap++; \
 fs = ___OFD_FS(descr); link = ___OFD_LINK(descr); } }
 
 /* Procedure descriptor structures. */
@@ -10121,9 +10944,9 @@ void *___x;) \
 #define ___END_SFUN_SCMOBJ_TO_POINTER(s,c,t)
 #define ___BEGIN_SFUN_SCMOBJ_TO_NONNULLPOINTER(s,c,t)___STOC4(___SCMOBJ_to_NONNULLPOINTER,s,&c,t,___RETURN_POS);
 #define ___END_SFUN_SCMOBJ_TO_NONNULLPOINTER(s,c,t)
-#define ___BEGIN_SFUN_SCMOBJ_TO_FUNCTION(s,cnv,c)___STOC4(___SCMOBJ_to_FUNCTION,s,___CAST(void*,cnv),&c,___RETURN_POS);
+#define ___BEGIN_SFUN_SCMOBJ_TO_FUNCTION(s,cnv,c)___STOC4(___SCMOBJ_to_FUNCTION,s,___CAST_VOIDPTR(cnv),&c,___RETURN_POS);
 #define ___END_SFUN_SCMOBJ_TO_FUNCTION(s,cnv,c)
-#define ___BEGIN_SFUN_SCMOBJ_TO_NONNULLFUNCTION(s,cnv,c)___STOC4(___SCMOBJ_to_NONNULLFUNCTION,s,___CAST(void*,cnv),&c,___RETURN_POS);
+#define ___BEGIN_SFUN_SCMOBJ_TO_NONNULLFUNCTION(s,cnv,c)___STOC4(___SCMOBJ_to_NONNULLFUNCTION,s,___CAST_VOIDPTR(cnv),&c,___RETURN_POS);
 #define ___END_SFUN_SCMOBJ_TO_NONNULLFUNCTION(s,cnv,c)
 #define ___BEGIN_SFUN_SCMOBJ_TO_BOOL(s,c)___STOC3(___SCMOBJ_to_BOOL,s,&c,___RETURN_POS);
 #define ___END_SFUN_SCMOBJ_TO_BOOL(s,c)
@@ -10238,9 +11061,9 @@ void *___x;) \
 #define ___END_SFUN_POINTER_TO_SCMOBJ(c,t,r,s,i)___EXT(___release_scmobj)(s);}
 #define ___BEGIN_SFUN_NONNULLPOINTER_TO_SCMOBJ(c,t,r,s,i)___IF_CTOS5(___NONNULLPOINTER_to_SCMOBJ,(void*)c,t,r,&s,i){
 #define ___END_SFUN_NONNULLPOINTER_TO_SCMOBJ(c,t,r,s,i)___EXT(___release_scmobj)(s);}
-#define ___BEGIN_SFUN_FUNCTION_TO_SCMOBJ(c,s,i)___IF_CTOS3(___FUNCTION_to_SCMOBJ,___CAST(void*,c),&s,i){
+#define ___BEGIN_SFUN_FUNCTION_TO_SCMOBJ(c,s,i)___IF_CTOS3(___FUNCTION_to_SCMOBJ,___CAST_VOIDPTR(c),&s,i){
 #define ___END_SFUN_FUNCTION_TO_SCMOBJ(c,s,i)___EXT(___release_scmobj)(s);}
-#define ___BEGIN_SFUN_NONNULLFUNCTION_TO_SCMOBJ(c,s,i)___IF_CTOS3(___NONNULLFUNCTION_to_SCMOBJ,___CAST(void*,c),&s,i){
+#define ___BEGIN_SFUN_NONNULLFUNCTION_TO_SCMOBJ(c,s,i)___IF_CTOS3(___NONNULLFUNCTION_to_SCMOBJ,___CAST_VOIDPTR(c),&s,i){
 #define ___END_SFUN_NONNULLFUNCTION_TO_SCMOBJ(c,s,i)___EXT(___release_scmobj)(s);}
 #define ___BEGIN_SFUN_BOOL_TO_SCMOBJ(c,s,i)___IF_CTOS3(___BOOL_to_SCMOBJ,c,&s,i){
 #define ___END_SFUN_BOOL_TO_SCMOBJ(c,s,i)}
@@ -10583,9 +11406,9 @@ ___END_CFUN_CTX \
 #define ___END_CFUN_POINTER_TO_SCMOBJ(c,t,r,s)___EXT(___release_scmobj)(s);}
 #define ___BEGIN_CFUN_NONNULLPOINTER_TO_SCMOBJ(c,t,r,s)___IF_CTOS5(___NONNULLPOINTER_to_SCMOBJ,(void*)c,t,r,&s,___RETURN_POS){
 #define ___END_CFUN_NONNULLPOINTER_TO_SCMOBJ(c,t,r,s)___EXT(___release_scmobj)(s);}
-#define ___BEGIN_CFUN_FUNCTION_TO_SCMOBJ(c,s)___IF_CTOS3(___FUNCTION_to_SCMOBJ,___CAST(void*,c),&s,___RETURN_POS){
+#define ___BEGIN_CFUN_FUNCTION_TO_SCMOBJ(c,s)___IF_CTOS3(___FUNCTION_to_SCMOBJ,___CAST_VOIDPTR(c),&s,___RETURN_POS){
 #define ___END_CFUN_FUNCTION_TO_SCMOBJ(c,s)___EXT(___release_scmobj)(s);}
-#define ___BEGIN_CFUN_NONNULLFUNCTION_TO_SCMOBJ(c,s)___IF_CTOS3(___NONNULLFUNCTION_to_SCMOBJ,___CAST(void*,c),&s,___RETURN_POS){
+#define ___BEGIN_CFUN_NONNULLFUNCTION_TO_SCMOBJ(c,s)___IF_CTOS3(___NONNULLFUNCTION_to_SCMOBJ,___CAST_VOIDPTR(c),&s,___RETURN_POS){
 #define ___END_CFUN_NONNULLFUNCTION_TO_SCMOBJ(c,s)___EXT(___release_scmobj)(s);}
 #define ___BEGIN_CFUN_BOOL_TO_SCMOBJ(c,s)___CTOS3(___BOOL_to_SCMOBJ,c,&s,___RETURN_POS);
 #define ___END_CFUN_BOOL_TO_SCMOBJ(c,s)
@@ -10839,8 +11662,8 @@ typedef ___FAKEWORD ___symkey_struct[5+___PADDING_SIZE];
 
 typedef struct ___glo_struct
   {
-    ___WORD val;
     ___WORD prm;
+    ___WORD val;
     struct ___glo_struct* next;
   } ___glo_struct;
 
@@ -11021,7 +11844,7 @@ __sync_synchronize()
 #ifdef ___USE_WIN32_sync
 
 #define ___COMPARE_AND_SWAP_WORD(p,oldval,newval) \
-___CAST(___WORD,InterlockedCompareExchangePointer(___CAST(void**,p),___CAST(void*,newval),___CAST(void*,oldval)))
+___CAST_WORD(InterlockedCompareExchangePointer(___CAST(void**,p),___CAST_VOIDPTR(newval),___CAST_VOIDPTR(oldval)))
 
 #if ___WS == 4
 #define ___FETCH_AND_ADD_WORD(p,val) \
@@ -11762,15 +12585,15 @@ typedef struct ___aligned_processor_state_struct
 #endif
   } ___aligned_processor_state_struct;
 
-typedef void (*___host) ___P((___processor_state ___ps),());
+typedef void (*___host) ___P((___HOST_PROC_PARAMS_ANSI),());
 
 typedef struct ___label_struct
   {
 #ifdef ___SUPPORT_LABEL_VALUES
-    ___FAKEVOIDSTAR host_label;
+    ___FAKEVOIDPTR host_label;
 #define ___LABEL_HOST_LABEL (-3)
 #define ___LABEL_HOST_LABEL_GET(lbl) \
-*___CAST(___FAKEVOIDSTAR*,___SUBTYPED_TO(lbl,___LABEL_HOST_LABEL))
+*___CAST(___FAKEVOIDPTR*,___SUBTYPED_TO(lbl,___LABEL_HOST_LABEL))
 #define ___LABEL_HOST_LABEL_SET(lbl,hlbl) \
 ___LABEL_HOST_LABEL_GET(lbl) = hlbl
 #define ___LABEL_PLACEHOLDER1(x) x,
@@ -11804,7 +12627,7 @@ ___LABEL_HOST_LABEL_GET(lbl) = hlbl
 #define ___LABEL_INFO_SET(lbl, val) ___LABEL_ENTRY_SET(lbl, val)
 
 #if ___LABEL_SIZE - ___LABEL_START_TO_BODY - 1 > 0
-    ___FAKEVOIDSTAR padding[___LABEL_SIZE - ___LABEL_START_TO_BODY - 1];
+    ___FAKEVOIDPTR padding[___LABEL_SIZE - ___LABEL_START_TO_BODY - 1];
 #endif
   } ___label_struct;
 
@@ -11830,11 +12653,11 @@ ___LABEL_HOST_LABEL_GET(lbl) = hlbl
 ___LOCAL ___label_struct ___lbltbl[]={
 
 #define ___DEF_LBL_INTRO(id,name,info,nlbls,cproc) \
-{ ___LABEL_PLACEHOLDER1(___CAST_VOIDSTAR_TO_FAKEVOIDSTAR(name)) \
+{ ___LABEL_PLACEHOLDER1(___CAST_VOIDPTR_TO_FAKEVOIDPTR(name)) \
   ___CAST_HOST_TO_FAKEHOST(___CAST(___host,cproc)), \
   ___MAKE_HD((nlbls<<___LWS),___sVECTOR,___PERM), \
   info \
-  ___LABEL_PLACEHOLDER2(___CAST_VOIDSTAR_TO_FAKEVOIDSTAR(name)) \
+  ___LABEL_PLACEHOLDER2(___CAST_VOIDPTR_TO_FAKEVOIDPTR(name)) \
   ___LABEL_ZERO_FILL \
 }
 
@@ -13391,7 +14214,7 @@ typedef struct ___global_state_struct
             ());
 #ifdef ___USE_UNWIND_C_STACK_TO_TRAMPOLINE
     void (*___unwind_c_stack_to_trampoline)
-       ___P((___PSDNC),
+       ___P((___HOST_PROC_PARAMS_ANSI),
             ());
 #endif
 #ifdef ___SUPPORT_LOWLEVEL_EXEC
@@ -14868,7 +15691,7 @@ ___IMP_FUNC(___SCMOBJ,___run)
         ());
 #ifdef ___USE_UNWIND_C_STACK_TO_TRAMPOLINE
 ___IMP_FUNC(void,___unwind_c_stack_to_trampoline)
-   ___P((___PSDNC),
+   ___P((___HOST_PROC_PARAMS_ANSI),
         ());
 #endif
 #ifdef ___SUPPORT_LOWLEVEL_EXEC

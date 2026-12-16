@@ -5373,7 +5373,17 @@ for a discussion of branch cuts.
     (macro-if-cpxnum
      (let ((n (##make-polar x y)))
        (if (##eq? e 'e)
-           (##inexact->exact n)
+           (and (macro-number-dispatch n
+                  #f  ;; n is not a number
+                  #t  ;; n is a fixnum
+                  #t  ;; n is a bignum
+                  #t  ;; n is a ratnum
+                  (macro-flonum-rational? n)  ;; n is a flonum
+                  (let ((real (macro-cpxnum-real n))  ;; n is a cpxnum
+                        (imag (macro-cpxnum-imag n)))
+                    (and (macro-noncpxnum-rational? real)
+                         (macro-noncpxnum-rational? imag))))
+                (##inexact->exact n))
            n))
      (if (##eqv? y 0)
          (if (##eq? e 'e)
@@ -7939,7 +7949,7 @@ ___ps->saved[1] = x;
 ___ps->saved[2] = complement;
 n = ___INT(k);
 
-if (n > ___CAST(___WORD, ___LMASK>>___LF)/(___BIG_ABASE_WIDTH/8))
+if (n > ___CAST_WORD(___LMASK>>___LF)/(___BIG_ABASE_WIDTH/8))
   result = ___FIX(___HEAP_OVERFLOW_ERR); /* requested object is too big! */
 else
   {
@@ -7982,7 +7992,7 @@ else
         else
           {
 #if ___BIG_ABASE_WIDTH == 64 && ___WS == 4
-            result = ___SUBTYPED_FROM_BODY(___CAST(___WORD,___hp+___SUBTYPED_BODY+1)&~7);
+            result = ___SUBTYPED_FROM_BODY(___CAST_WORD(___hp+___SUBTYPED_BODY+1)&~7);
 #else
             result = ___SUBTYPED_FROM_START(___hp);
 #endif

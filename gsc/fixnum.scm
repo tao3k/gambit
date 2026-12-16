@@ -2,7 +2,7 @@
 
 ;;; File: "fixnum.scm"
 
-;;; Copyright (c) 1994-2025 by Marc Feeley, All Rights Reserved.
+;;; Copyright (c) 1994-2026 by Marc Feeley, All Rights Reserved.
 
 (##declare
   (standard-bindings)
@@ -156,6 +156,7 @@ compiler-error
 compiler-internal-error
 compiler-user-error
 compiler-user-warning
+cycle-tolerant-topological-sort
 every?
 for-each-index
 keep
@@ -276,6 +277,11 @@ string->canonical-symbol
 **let-sym
 **letrec*-sym
 **letrec-sym
+**let-values-sym
+**let*-values-sym
+**letrec-values-sym
+**letrec*-values-sym
+**define-values-sym
 **macro-scope-sym
 **make-delay-promise-sym
 **namespace-scope-sym
@@ -298,6 +304,13 @@ string->canonical-symbol
 **flonums?-sym
 **iflonum?-sym
 **iflonums?-sym
+**fx=-sym
+**fx>=-sym
+**values?-sym
+**values->list-sym
+**values-length-sym
+**values-ref-sym
+**raise-wrong-number-of-values-exception-sym
 **raise-sym
 **set!-sym
 **set-box!-sym
@@ -497,6 +510,7 @@ fut-val
 fut?
 generative-lambda?
 global-proc-obj
+global-ref-proc-obj
 global-single-def
 global-singly-bound?
 global?

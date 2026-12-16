@@ -937,7 +937,7 @@ CONF_MAX_PROCESSORS
 CONF_SINGLE_MULTIPLE_THREADED_VMS
 CONF_SINGLE_MULTIPLE_VMS
 CONF_BOOL
-CONF_VOIDSTAR_WIDTH
+CONF_VOIDPTR_WIDTH
 EGREP
 GREP
 CONF_MAX_CHR
@@ -1791,8 +1791,10 @@ Optional Features:
                           default)
   --enable-lowlevel-exec  build system so C and machine code can be mixed
                           (default is NO)
-  --enable-inline-jumps   generate inline code for jumps (default is NO)
-  --enable-trust-c-tco    trust C compiler does TCO properly (default is NO)
+  --enable-inline-jumps   generate inline code for jumps (default depends on
+                          platform)
+  --enable-trust-c-tco    trust C compiler does TCO properly (default depends
+                          on C compiler)
   --enable-gcc-opts       use expensive GCC optimizations (default is NO)
   --enable-gnu-gcc-specific-options
                           use GNU GCC specific options (default is YES)
@@ -5175,7 +5177,7 @@ fi
 if test "${enable_inline_jumps+set}" = set; then :
   enableval=$enable_inline_jumps; ENABLE_INLINE_JUMPS=$enableval
 else
-  ENABLE_INLINE_JUMPS=no
+  ENABLE_INLINE_JUMPS=default
 fi
 
 
@@ -5184,6 +5186,13 @@ if test "$ENABLE_INLINE_JUMPS" = yes; then
 $as_echo "#define ___INLINE_JUMPS /**/" >>confdefs.h
 
   DEFS_OBJ_DYN_LIB_EXE="$DEFS_OBJ_DYN_LIB_EXE -D___INLINE_JUMPS"
+else
+if test "$ENABLE_INLINE_JUMPS" = no; then
+
+$as_echo "#define ___DONT_INLINE_JUMPS /**/" >>confdefs.h
+
+  DEFS_OBJ_DYN_LIB_EXE="$DEFS_OBJ_DYN_LIB_EXE -D___DONT_INLINE_JUMPS"
+fi
 fi
 
 ###############################################################################
@@ -5195,7 +5204,7 @@ fi
 if test "${enable_trust_c_tco+set}" = set; then :
   enableval=$enable_trust_c_tco; ENABLE_TRUST_C_TCO=$enableval
 else
-  ENABLE_TRUST_C_TCO=no
+  ENABLE_TRUST_C_TCO=default
 fi
 
 
@@ -5204,6 +5213,13 @@ if test "$ENABLE_TRUST_C_TCO" = yes; then
 $as_echo "#define ___TRUST_C_TCO /**/" >>confdefs.h
 
   DEFS_OBJ_DYN_LIB_EXE="$DEFS_OBJ_DYN_LIB_EXE -D___TRUST_C_TCO"
+else
+if test "$ENABLE_TRUST_C_TCO" = no; then
+
+$as_echo "#define ___DONT_TRUST_C_TCO /**/" >>confdefs.h
+
+  DEFS_OBJ_DYN_LIB_EXE="$DEFS_OBJ_DYN_LIB_EXE -D___DONT_TRUST_C_TCO"
+fi
 fi
 
 ###############################################################################
@@ -5488,7 +5504,7 @@ echo BUILD_TARGETS="$BUILD_TARGETS"
 #
 # Check the size of the type "void*".  On many systems it is the same
 # size as "long".  If this isn't the case then define
-# ___VOIDSTAR_WIDTH appropriately.
+# ___VOIDPTR_WIDTH appropriately.
 
 
 
@@ -5819,9 +5835,9 @@ _ACEOF
 
 
 if test "$ac_cv_sizeof_voidp" != "$ac_cv_sizeof_long"; then
-  CONF_VOIDSTAR_WIDTH="($ac_cv_sizeof_voidp * ___CHAR_WIDTH)"
+  CONF_VOIDPTR_WIDTH="($ac_cv_sizeof_voidp * ___CHAR_WIDTH)"
 else
-  CONF_VOIDSTAR_WIDTH="___LONG_WIDTH"
+  CONF_VOIDPTR_WIDTH="___LONG_WIDTH"
 fi
 
 
@@ -15711,7 +15727,7 @@ case "$target_os" in
 #define ___MH_PROC ___H__20_GAMBITCHECKMODULEPREFIXSUFFIX
 #define ___SCRIPT_LINE 0
 #define ___MAX_CHR 0x10ffff
-#define ___VOIDSTAR_WIDTH ___LONG_WIDTH
+#define ___VOIDPTR_WIDTH ___LONG_WIDTH
 #include "gambit.h.in"
 
 ___BEGIN_MOD1
@@ -17848,46 +17864,6 @@ $as_echo "$as_me:
 #**************************************************************************
 #])
 #  fi
-
-  if test "$C_COMP_LLVM" != yes -a "x$DASH_foptimize_sibling_calls" != "x" -a "$ENABLE_TRUST_C_TCO" != yes; then
-
-    { $as_echo "$as_me:${as_lineno-$LINENO}:
-**************************************************************************
-***                                                                    ***
-*** The GNU GCC compiler that is being used supports the command line  ***
-*** option \"-foptimize-sibling-calls\" so it probably supports TCO      ***
-*** sufficiently well to allow the use of the \"--enable-trust-c-tco\"   ***
-*** configure option, which was not specified to the configure script. ***
-*** The Gambit system will compile correctly but the executables may   ***
-*** run slower than when \"--enable-trust-c-tco\" is specified.  One way ***
-*** to check if \"--enable-trust-c-tco\" works is to try that option and ***
-*** then see if there is a segmentation violation (stack overflow)     ***
-*** when the system is built with a \"make\".  If the build completes    ***
-*** without error, specifically the last phase of the \"make\" that      ***
-*** builds the modules, then it is very likely that C TCO can be       ***
-*** trusted.                                                           ***
-***                                                                    ***
-**************************************************************************
-" >&5
-$as_echo "$as_me:
-**************************************************************************
-***                                                                    ***
-*** The GNU GCC compiler that is being used supports the command line  ***
-*** option \"-foptimize-sibling-calls\" so it probably supports TCO      ***
-*** sufficiently well to allow the use of the \"--enable-trust-c-tco\"   ***
-*** configure option, which was not specified to the configure script. ***
-*** The Gambit system will compile correctly but the executables may   ***
-*** run slower than when \"--enable-trust-c-tco\" is specified.  One way ***
-*** to check if \"--enable-trust-c-tco\" works is to try that option and ***
-*** then see if there is a segmentation violation (stack overflow)     ***
-*** when the system is built with a \"make\".  If the build completes    ***
-*** without error, specifically the last phase of the \"make\" that      ***
-*** builds the modules, then it is very likely that C TCO can be       ***
-*** trusted.                                                           ***
-***                                                                    ***
-**************************************************************************
-" >&6;}
-  fi
 
 
 fi

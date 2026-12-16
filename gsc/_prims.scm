@@ -800,7 +800,6 @@
 ("##make-string-small"                (1 2) #f ()    0    string    extended)
 ("substring"                          (3)   #f 0     0    string    ieee)
 ("##substring"                        (3)   #f ()    0    string    extended)
-("##substring-small"                  (3)   #f ()    0    string    extended)
 ("string"                             0     #f 0     0    string    ieee)
 ("##string"                           0     #f ()    0    string    extended)
 ("string->list"                       (1)   #f 0     0    list      r4rs)
@@ -809,7 +808,6 @@
 ("##string-append"                    0     #f ()    0    string    extended)
 ("string-copy"                        (1 2 3)#f 0    0    string    r4rs)
 ("##string-copy"                      (1 2 3)#f ()   0    string    extended)
-("##string-copy-small"                (1 2 3)#f ()   0    string    extended)
 ("string-fill!"                       (2 3 4)#t 0    0    #f        r4rs)
 ("##string-fill!"                     (2 3 4)#t ()   0    #f        extended)
 ("string-length"                      (1)   #f 0     0    fixnum    ieee)
@@ -897,7 +895,6 @@
 ("##vector-append"                    0     #f ()    0    vector    extended)
 ("vector-copy"                        (1 2 3)#f 0    0    vector    r7rs)
 ("##vector-copy"                      (1 2 3)#f ()   0    vector    extended)
-("##vector-copy-small"                (1 2 3)#f ()   0    vector    extended)
 ("vector-copy!"                       (3 4 5)#t 0    0    #f        r7rs)
 ("##vector-copy!"                     (3 4 5)#t ()   0    vector    extended)
 ("##vector-insert"                    (3)   #f ()    0    vector    extended)
@@ -909,7 +906,6 @@
 ("##vector-concatenate"               (1 2) #f ()    0    vector    extended)
 ("subvector"                          (3)   #f 0     0    vector    gambit)
 ("##subvector"                        (3)   #f ()    0    vector    extended)
-("##subvector-small"                  (3)   #f ()    0    vector    extended)
 ("subvector-fill!"                    (4)   #t 0     0    #f        gambit)
 ("##subvector-fill!"                  (4)   #t ()    0    #f        extended)
 ("subvector-move!"                    (5)   #t 0     0    #f        gambit)
@@ -936,7 +932,6 @@
 ("##make-s8vector-small"              (1 2) #f ()    0    s8vector  extended)
 ("subs8vector"                        (3)   #f 0     0    s8vector  gambit)
 ("##subs8vector"                      (3)   #f ()    0    s8vector  extended)
-("##subs8vector-small"                (3)   #f ()    0    s8vector  extended)
 ("subs8vector-fill!"                  (4)   #t 0     0    #f        gambit)
 ("##subs8vector-fill!"                (4)   #t ()    0    #f        extended)
 ("subs8vector-move!"                  (5)   #t 0     0    #f        gambit)
@@ -949,7 +944,6 @@
 ("##s8vector-append"                  0     #f ()    0    s8vector  extended)
 ("s8vector-copy"                      (1 2 3)#f 0    0    s8vector  gambit)
 ("##s8vector-copy"                    (1 2 3)#f ()   0    s8vector  extended)
-("##s8vector-copy-small"              (1 2 3)#f ()   0    s8vector  extended)
 ("s8vector-copy!"                     (3 4 5)#t 0    0    #f        gambit)
 ("##s8vector-copy!"                   (3 4 5)#t ()   0    s8vector  extended)
 ("s8vector-fill!"                     (2 3 4)#t 0    0    #f        gambit)
@@ -982,7 +976,6 @@
 ("##make-u8vector-small"              (1 2) #f ()    0    u8vector  extended)
 ("subu8vector"                        (3)   #f 0     0    u8vector  gambit)
 ("##subu8vector"                      (3)   #f ()    0    u8vector  extended)
-("##subu8vector-small"                (3)   #f ()    0    u8vector  extended)
 ("subu8vector-fill!"                  (4)   #t 0     0    #f        gambit)
 ("##subu8vector-fill!"                (4)   #t ()    0    #f        extended)
 ("subu8vector-move!"                  (5)   #t 0     0    #f        gambit)
@@ -995,7 +988,6 @@
 ("##u8vector-append"                  0     #f ()    0    u8vector  extended)
 ("u8vector-copy"                      (1 2 3)#f 0    0    u8vector  gambit)
 ("##u8vector-copy"                    (1 2 3)#f ()   0    u8vector  extended)
-("##u8vector-copy-small"              (1 2 3)#f ()   0    u8vector  extended)
 ("u8vector-copy!"                     (3 4 5)#t 0    0    #f        gambit)
 ("##u8vector-copy!"                   (3 4 5)#t ()   0    u8vector  extended)
 ("u8vector-fill!"                     (2 3 4)#t 0    0    #f        gambit)
@@ -1028,7 +1020,6 @@
 ("##make-s16vector-small"             (1 2) #f ()    0    s16vector extended)
 ("subs16vector"                       (3)   #f 0     0    s16vector gambit)
 ("##subs16vector"                     (3)   #f ()    0    s16vector extended)
-("##subs16vector-small"               (3)   #f ()    0    s16vector extended)
 ("subs16vector-fill!"                 (4)   #t 0     0    #f        gambit)
 ("##subs16vector-fill!"               (4)   #t ()    0    #f        extended)
 ("subs16vector-move!"                 (5)   #t 0     0    #f        gambit)
@@ -1041,7 +1032,6 @@
 ("##s16vector-append"                 0     #f ()    0    s16vector extended)
 ("s16vector-copy"                     (1 2 3)#f 0    0    s16vector gambit)
 ("##s16vector-copy"                   (1 2 3)#f ()   0    s16vector extended)
-("##s16vector-copy-small"             (1 2 3)#f ()   0    s16vector extended)
 ("s16vector-copy!"                    (3 4 5)#t 0    0    #f        gambit)
 ("##s16vector-copy!"                  (3 4 5)#t ()   0    s16vector extended)
 ("s16vector-fill!"                    (2 3 4)#t 0    0    #f        gambit)
@@ -1074,7 +1064,6 @@
 ("##make-u16vector-small"             (1 2) #f ()    0    u16vector extended)
 ("subu16vector"                       (3)   #f 0     0    u16vector gambit)
 ("##subu16vector"                     (3)   #f ()    0    u16vector extended)
-("##subu16vector-small"               (3)   #f ()    0    u16vector extended)
 ("subu16vector-fill!"                 (4)   #t 0     0    #f        gambit)
 ("##subu16vector-fill!"               (4)   #t ()    0    #f        extended)
 ("subu16vector-move!"                 (5)   #t 0     0    #f        gambit)
@@ -1087,7 +1076,6 @@
 ("##u16vector-append"                 0     #f ()    0    u16vector extended)
 ("u16vector-copy"                     (1 2 3)#f 0    0    u16vector gambit)
 ("##u16vector-copy"                   (1 2 3)#f ()   0    u16vector extended)
-("##u16vector-copy-small"             (1 2 3)#f ()   0    u16vector extended)
 ("u16vector-copy!"                    (3 4 5)#t 0    0    #f        gambit)
 ("##u16vector-copy!"                  (3 4 5)#t ()   0    u16vector extended)
 ("u16vector-fill!"                    (2 3 4)#t 0    0    #f        gambit)
@@ -1120,7 +1108,6 @@
 ("##make-s32vector-small"             (1 2) #f ()    0    s32vector extended)
 ("subs32vector"                       (3)   #f 0     0    s32vector gambit)
 ("##subs32vector"                     (3)   #f ()    0    s32vector extended)
-("##subs32vector-small"               (3)   #f ()    0    s32vector extended)
 ("subs32vector-fill!"                 (4)   #t 0     0    #f        gambit)
 ("##subs32vector-fill!"               (4)   #t ()    0    #f        extended)
 ("subs32vector-move!"                 (5)   #t 0     0    #f        gambit)
@@ -1133,7 +1120,6 @@
 ("##s32vector-append"                 0     #f ()    0    s32vector extended)
 ("s32vector-copy"                     (1 2 3)#f 0    0    s32vector gambit)
 ("##s32vector-copy"                   (1 2 3)#f ()   0    s32vector extended)
-("##s32vector-copy-small"             (1 2 3)#f ()   0    s32vector extended)
 ("s32vector-copy!"                    (3 4 5)#t 0    0    #f        gambit)
 ("##s32vector-copy!"                  (3 4 5)#t ()   0    s32vector extended)
 ("s32vector-fill!"                    (2 3 4)#t 0    0    #f        gambit)
@@ -1168,7 +1154,6 @@
 ("##make-u32vector-small"             (1 2) #f ()    0    u32vector extended)
 ("subu32vector"                       (3)   #f 0     0    u32vector gambit)
 ("##subu32vector"                     (3)   #f ()    0    u32vector extended)
-("##subu32vector-small"               (3)   #f ()    0    u32vector extended)
 ("subu32vector-fill!"                 (4)   #t 0     0    #f        gambit)
 ("##subu32vector-fill!"               (4)   #t ()    0    #f        extended)
 ("subu32vector-move!"                 (5)   #t 0     0    #f        gambit)
@@ -1181,7 +1166,6 @@
 ("##u32vector-append"                 0     #f ()    0    u32vector extended)
 ("u32vector-copy"                     (1 2 3)#f 0    0    u32vector gambit)
 ("##u32vector-copy"                   (1 2 3)#f ()   0    u32vector extended)
-("##u32vector-copy-small"             (1 2 3)#f ()   0    u32vector extended)
 ("u32vector-copy!"                    (3 4 5)#t 0    0    #f        gambit)
 ("##u32vector-copy!"                  (3 4 5)#t ()   0    u32vector extended)
 ("u32vector-fill!"                    (2 3 4)#t 0    0    #f        gambit)
@@ -1216,7 +1200,6 @@
 ("##make-s64vector-small"             (1 2) #f ()    0    s64vector extended)
 ("subs64vector"                       (3)   #f 0     0    s64vector gambit)
 ("##subs64vector"                     (3)   #f ()    0    s64vector extended)
-("##subs64vector-small"               (3)   #f ()    0    s64vector extended)
 ("subs64vector-fill!"                 (4)   #t 0     0    #f        gambit)
 ("##subs64vector-fill!"               (4)   #t ()    0    #f        extended)
 ("subs64vector-move!"                 (5)   #t 0     0    #f        gambit)
@@ -1229,7 +1212,6 @@
 ("##s64vector-append"                 0     #f ()    0    s64vector extended)
 ("s64vector-copy"                     (1 2 3)#f 0    0    s64vector gambit)
 ("##s64vector-copy"                   (1 2 3)#f ()   0    s64vector extended)
-("##s64vector-copy-small"             (1 2 3)#f ()   0    s64vector extended)
 ("s64vector-copy!"                    (3 4 5)#t 0    0    #f        gambit)
 ("##s64vector-copy!"                  (3 4 5)#t ()   0    s64vector extended)
 ("s64vector-fill!"                    (2 3 4)#t 0    0    #f        gambit)
@@ -1264,7 +1246,6 @@
 ("##make-u64vector-small"             (1 2) #f ()    0    u64vector extended)
 ("subu64vector"                       (3)   #f 0     0    u64vector gambit)
 ("##subu64vector"                     (3)   #f ()    0    u64vector extended)
-("##subu64vector-small"               (3)   #f ()    0    u64vector extended)
 ("subu64vector-fill!"                 (4)   #t 0     0    #f        gambit)
 ("##subu64vector-fill!"               (4)   #t ()    0    #f        extended)
 ("subu64vector-move!"                 (5)   #t 0     0    #f        gambit)
@@ -1277,7 +1258,6 @@
 ("##u64vector-append"                 0     #f ()    0    u64vector extended)
 ("u64vector-copy"                     (1 2 3)#f 0    0    u64vector gambit)
 ("##u64vector-copy"                   (1 2 3)#f ()   0    u64vector extended)
-("##u64vector-copy-small"             (1 2 3)#f ()   0    u64vector extended)
 ("u64vector-copy!"                    (3 4 5)#t 0    0    #f        gambit)
 ("##u64vector-copy!"                  (3 4 5)#t ()   0    u64vector extended)
 ("u64vector-fill!"                    (2 3 4)#t 0    0    #f        gambit)
@@ -1312,7 +1292,6 @@
 ("##make-f32vector-small"             (1 2) #f ()    0    f32vector extended)
 ("subf32vector"                       (3)   #f 0     0    f32vector gambit)
 ("##subf32vector"                     (3)   #f ()    0    f32vector extended)
-("##subf32vector-small"               (3)   #f ()    0    f32vector extended)
 ("subf32vector-fill!"                 (4)   #t 0     0    #f        gambit)
 ("##subf32vector-fill!"               (4)   #t ()    0    #f        extended)
 ("subf32vector-move!"                 (5)   #t 0     0    #f        gambit)
@@ -1325,7 +1304,6 @@
 ("##f32vector-append"                 0     #f ()    0    f32vector extended)
 ("f32vector-copy"                     (1 2 3)#f 0    0    f32vector gambit)
 ("##f32vector-copy"                   (1 2 3)#f ()   0    f32vector extended)
-("##f32vector-copy-small"             (1 2 3)#f ()   0    f32vector extended)
 ("f32vector-copy!"                    (3 4 5)#t 0    0    #f        gambit)
 ("##f32vector-copy!"                  (3 4 5)#t ()   0    f32vector extended)
 ("f32vector-fill!"                    (2 3 4)#t 0    0    #f        gambit)
@@ -1358,7 +1336,6 @@
 ("##make-f64vector-small"             (1 2) #f ()    0    f64vector extended)
 ("subf64vector"                       (3)   #f 0     0    f64vector gambit)
 ("##subf64vector"                     (3)   #f ()    0    f64vector extended)
-("##subf64vector-small"               (3)   #f ()    0    f64vector extended)
 ("subf64vector-fill!"                 (4)   #t 0     0    #f        gambit)
 ("##subf64vector-fill!"               (4)   #t ()    0    #f        extended)
 ("subf64vector-move!"                 (5)   #t 0     0    #f        gambit)
@@ -1371,7 +1348,6 @@
 ("##f64vector-append"                 0     #f ()    0    f64vector extended)
 ("f64vector-copy"                     (1 2 3)#f 0    0    f64vector gambit)
 ("##f64vector-copy"                   (1 2 3)#f ()   0    f64vector extended)
-("##f64vector-copy-small"             (1 2 3)#f ()   0    f64vector extended)
 ("f64vector-copy!"                    (3 4 5)#t 0    0    #f        gambit)
 ("##f64vector-copy!"                  (3 4 5)#t ()   0    f64vector extended)
 ("f64vector-fill!"                    (2 3 4)#t 0    0    #f        gambit)
@@ -1394,6 +1370,29 @@
 ("##f64vector-insert-small"           (3)   #f ()    0    f64vector extended)
 ("##f64vector-delete"                 (2)   #f ()    0    f64vector extended)
 ("##f64vector-delete-small"           (2)   #f ()    0    f64vector extended)
+
+;; R7RS bytevectors
+
+("make-bytevector"                    (1 2) #f 0     0    u8vector  r7rs)
+("##make-bytevector"                  (1 2) #f ()    0    u8vector  extended)
+("##make-bytevector-small"            (1 2) #f ()    0    u8vector  extended)
+("bytevector"                         0     #f 0     0    u8vector  r7rs)
+("##bytevector"                       0     #f ()    0    u8vector  extended)
+("bytevector-append"                  0     #f 0     0    u8vector  r7rs)
+("##bytevector-append"                0     #f ()    0    u8vector  extended)
+("bytevector-copy"                    (1 2 3)#f 0    0    u8vector  r7rs)
+("##bytevector-copy"                  (1 2 3)#f ()   0    u8vector  extended)
+("bytevector-copy!"                   (3 4 5)#f 0    0    u8vector  r7rs)
+("##bytevector-copy!"                 (3 4 5)#f ()   0    u8vector  extended)
+("bytevector-length"                  (1)   #f 0     0    fixnum    r7rs)
+("##bytevector-length"                (1)   #f ()    0    fixnum    extended)
+("bytevector-u8-ref"                  (2)   #f 0     0    fixnum    r7rs)
+("##bytevector-u8-ref"                (2)   #f ()    0    fixnum    extended)
+("bytevector-u8-set!"                 (3)   #t 0     0    #f        r7rs)
+("##bytevector-u8-set!"               (3)   #t ()    0    u8vector  extended)
+("##bytevector-in-bounds?"            (2)   #f ()    0    boolean   extended)
+("bytevector?"                        (1)   #f 0     0    boolean   r7rs)
+("##bytevector?"                      (1)   #f ()    0    boolean   extended)
 
 ;; symbol
 
@@ -1467,6 +1466,7 @@
 ("##values"                           0     #f ()    0    (#f)    extended)
 ("##make-values"                      (1 2) #f ()    0    (#f)    extended)
 ("##make-values-small"                (1 2) #f ()    0    (#f)    extended)
+("##values->list"                     (1 2) #f ()    0    (#f)    extended)
 ("##values-length"                    (1)   #f ()    0    fixnum  extended)
 ("##values-ref"                       (2)   #f ()    0    (#f)    extended)
 ("##values-set!"                      (3)   #t ()    0    (#f)    extended)
@@ -1632,6 +1632,9 @@
 
 ("##with-exception-catcher"           (2)   #t 0     0    (#f)    extended)
 ("##r7rs-with-exception-catcher"      (2)   #t 0     0    (#f)    extended)
+
+("##raise-wrong-number-of-values-exception"
+                                      (1)   #t 0     0    (#f)    extended)
 
 ;; eval
 
@@ -2525,6 +2528,18 @@
 (def-spec "f64vector-shrink!"  (spec-u "##f64vector-shrink!"))
 (def-spec "f64vector?"         (spec-s "##f64vector?"))
 
+;; R7RS bytevectors
+
+(def-spec "make-bytevector"    (spec-u "##make-bytevector"))
+(def-spec "bytevector"         (spec-u "##bytevector"))
+(def-spec "bytevector-append"  (spec-u "##bytevector-append"))
+(def-spec "bytevector-copy"    (spec-u "##bytevector-copy"))
+(def-spec "bytevector-copy!"   (spec-u "##bytevector-copy!"))
+(def-spec "bytevector-length"  (spec-u "##bytevector-length"))
+(def-spec "bytevector-u8-ref"  (spec-u "##bytevector-u8-ref"))
+(def-spec "bytevector-u8-set!" (spec-u "##bytevector-u8-set!"))
+(def-spec "bytevector?"        (spec-s "##bytevector?"))
+
 ;; symbol
 
 (def-spec "symbol?"            (spec-s "##symbol?"))
@@ -2943,6 +2958,7 @@
   (define **set-car!-sym (string->canonical-symbol "##set-car!"))
   (define **set-cdr!-sym (string->canonical-symbol "##set-cdr!"))
   (define **procedure?-sym (string->canonical-symbol "##procedure?"))
+  (define **fx+-sym (string->canonical-symbol "##fx+"))
 
   (define (setup-c...r-primitive pattern)
 
@@ -3072,6 +3088,231 @@
   (define (setup-set-c...r!-primitives)
     (setup-set-c...r!-primitive 0)  ; set-car!
     (setup-set-c...r!-primitive 1)) ; set-cdr!
+
+  (define (make-length-expander unsafe?)
+    (lambda (ptree oper args generate-call check-run-time-binding)
+      (let* ((source
+              (node-source ptree))
+             (env
+              (node-env ptree))
+             (env2
+              (add-proper-tail-calls env))
+             (vars
+              (gen-temp-vars source args))
+             (lst-var
+              (car vars))
+             (loop-var
+              (new-temp-variable source 'loop))
+             (lst1-var
+              (new-temp-variable source 'lst1))
+             (n-var
+              (new-temp-variable source 'n)))
+
+        (define (gen-main-loop)
+          (new-call source env2
+            (new-prc source env
+              #f
+              #f
+              (list loop-var)
+              '()
+              #f
+              #f
+              (new-call source env2
+                (new-ref source env
+                  loop-var)
+                (list (new-ref source env
+                        lst-var)
+                      (new-cst source env
+                        0))))
+            (list (new-prc source env
+                    #f
+                    #f
+                    (list lst1-var n-var)
+                    '()
+                    #f
+                    #f
+                    (new-tst source env
+                      (gen-call-prim-vars-notsafe source env
+                        **pair?-sym
+                        (list lst1-var))
+                      (new-call source env2
+                        (new-ref source env
+                          loop-var)
+                        (list (gen-call-prim-vars-notsafe source env
+                                **cdr-sym
+                                (list lst1-var))
+                              (gen-call-prim-notsafe source env
+                                **fx+-sym
+                                (list (new-ref source env
+                                        n-var)
+                                      (new-cst source env
+                                        1)))))
+                      (if (and (not unsafe?) (safe? env))
+                        (new-tst source env
+                          (gen-call-prim-vars-notsafe source env
+                            **null?-sym
+                            (list lst1-var))
+                          (new-ref source env
+                            n-var)
+                          (new-cst source env
+                            false-object))
+                        (new-ref source env
+                          n-var)))))))
+
+        (define (gen-length)
+          (if (and (not unsafe?) (safe? env))
+            (new-disj source env
+              (gen-main-loop)
+              (generate-call vars
+                             (not check-run-time-binding)))
+            (gen-main-loop)))
+
+        (gen-prc source env
+          vars
+          (if check-run-time-binding
+            (new-tst source env
+              (check-run-time-binding)
+              (gen-length)
+              (generate-call vars
+                             (not check-run-time-binding)))
+            (gen-length))))))
+
+  (define (make-append-expander unsafe?)
+    (lambda (ptree oper args generate-call check-run-time-binding)
+      (and (= (length args) 2)
+           (let* ((source
+                   (node-source ptree))
+                  (env
+                   (node-env ptree))
+                  (env2
+                   (add-proper-tail-calls env))
+                  (vars
+                   (gen-temp-vars source args))
+                  (lst1-var
+                   (car vars))
+                  (lst2-var
+                   (cadr vars))
+                  (result-var
+                   (new-temp-variable source 'result))
+                  (loop-var
+                   (new-temp-variable source 'loop))
+                  (last-var
+                   (new-temp-variable source 'last))
+                  (tail-var
+                   (new-temp-variable source 'tail))
+                  (next-var
+                   (new-temp-variable source 'next)))
+
+             (define (gen-main-loop)
+               (new-tst source env
+                 (gen-call-prim-vars-notsafe source env
+                   **pair?-sym
+                   (list lst1-var))
+                 (new-call source env
+                   (gen-prc source env
+                     (list result-var)
+                     (if (and (not unsafe?) (safe? env))
+                       (new-disj source env
+                         (gen-copy-loop)
+                         (generate-call vars
+                                        (not check-run-time-binding)))
+                       (gen-copy-loop)))
+                   (list (gen-call-prim-notsafe source env
+                           **cons-sym
+                           (list (gen-call-prim-vars-notsafe source env
+                                   **car-sym
+                                   (list lst1-var))
+                                 (new-cst source env
+                                   '())))))
+                 (if (and (not unsafe?) (safe? env))
+                   (new-tst source env
+                     (gen-call-prim-vars-notsafe source env
+                       **null?-sym
+                       (list lst1-var))
+                     (new-ref source env
+                       lst2-var)
+                     (generate-call vars
+                                    (not check-run-time-binding)))
+                   (new-ref source env
+                     lst2-var))))
+
+             (define (gen-copy-loop)
+               (new-call source env2
+                 (new-prc source env
+                   #f
+                   #f
+                   (list loop-var)
+                   '()
+                   #f
+                   #f
+                   (new-call source env2
+                     (new-ref source env
+                       loop-var)
+                     (list (new-ref source env
+                             result-var)
+                           (gen-call-prim-vars-notsafe source env
+                             **cdr-sym
+                             (list lst1-var)))))
+                 (list (new-prc source env
+                         #f
+                         #f
+                         (list last-var tail-var)
+                         '()
+                         #f
+                         #f
+                         (new-tst source env
+                           (gen-call-prim-vars-notsafe source env
+                             **pair?-sym
+                             (list tail-var))
+                           (new-call source env
+                             (gen-prc source env
+                               (list next-var)
+                               (new-seq source env
+                                 (gen-call-prim-vars-notsafe source env
+                                   **set-cdr!-sym
+                                   (list last-var next-var))
+                                 (new-call source env2
+                                   (new-ref source env
+                                     loop-var)
+                                   (list (new-ref source env
+                                           next-var)
+                                         (gen-call-prim-vars-notsafe source env
+                                           **cdr-sym
+                                           (list tail-var))))))
+                             (list (gen-call-prim-notsafe source env
+                                     **cons-sym
+                                     (list (gen-call-prim-vars-notsafe source env
+                                             **car-sym
+                                             (list tail-var))
+                                           (new-cst source env
+                                             '())))))
+                           (if (and (not unsafe?) (safe? env))
+                             (new-tst source env
+                               (gen-call-prim-vars-notsafe source env
+                                 **null?-sym
+                                 (list tail-var))
+                               (gen-finish)
+                               (new-cst source env
+                                 false-object))
+                             (gen-finish)))))))
+
+             (define (gen-finish)
+               (new-seq source env
+                 (gen-call-prim-vars-notsafe source env
+                   **set-cdr!-sym
+                   (list last-var lst2-var))
+                 (new-ref source env
+                   result-var)))
+
+             (gen-prc source env
+               vars
+               (if check-run-time-binding
+                 (new-tst source env
+                   (check-run-time-binding)
+                   (gen-main-loop)
+                   (generate-call vars
+                                  (not check-run-time-binding)))
+                 (gen-main-loop)))))))
 
   (define (make-assq-memq-expander prim unsafe?)
     (lambda (ptree oper args generate-call check-run-time-binding)
@@ -3384,6 +3625,10 @@
   (setup-c...r-primitives)
   (setup-set-c...r!-primitives)
 
+  (def-exp "length"     (make-length-expander #f))
+  (def-exp "##length"   (make-length-expander #t))
+  (def-exp "append"     (make-append-expander #f))
+  (def-exp "##append"   (make-append-expander #t))
   (def-exp "assq"       (make-assq-memq-expander 'assq #f))
   (def-exp "##assq"     (make-assq-memq-expander 'assq #t))
   (def-exp "assv"       (make-assq-memq-expander 'assv #f))
@@ -5369,8 +5614,6 @@
            vect-kind
            default-init-val
            make-vect-str
-           subvect-str
-           vect-copy-str
            vect?-str
            vect-length-str
            vect-ref-str
@@ -5379,10 +5622,6 @@
            vect-inc!-str
            **make-vect-str
            **make-vect-small-str
-           **subvect-str
-           **subvect-small-str
-           **vect-copy-str
-           **vect-copy-small-str
            **vect-insert-str
            **vect-insert-small-str
            **vect-delete-str
@@ -5396,8 +5635,6 @@
            **vect-in-bounds?-str
            value-checker)
     (let ((make-vect-sym (string->canonical-symbol make-vect-str))
-          (subvect-sym (string->canonical-symbol subvect-str))
-          (vect-copy-sym (string->canonical-symbol vect-copy-str))
           (vect?-sym (string->canonical-symbol vect?-str))
           (vect-length-sym (string->canonical-symbol vect-length-str))
           (vect-ref-sym (string->canonical-symbol vect-ref-str))
@@ -5406,8 +5643,6 @@
           (vect-inc!-sym (and vect-inc!-str (string->canonical-symbol vect-inc!-str)))
           (**make-vect-sym (string->canonical-symbol **make-vect-str))
           (**make-vect-small-sym (string->canonical-symbol **make-vect-small-str))
-          (**subvect-sym (string->canonical-symbol **subvect-str))
-          (**vect-copy-sym (string->canonical-symbol **vect-copy-str))
           (**vect?-sym (string->canonical-symbol **vect?-str))
           (**vect-length-sym (string->canonical-symbol **vect-length-str))
           (**vect-ref-sym (string->canonical-symbol **vect-ref-str))
@@ -5588,9 +5823,14 @@
                   (and type-check?
                        (gen-index-check source env arg1 arg2)))
                  (value-check
-                  (and value-checker
-                       (not (eq? kind 'ref))
-                       (value-checker source env (caddr vars))))
+                  (if (eq? kind 'inc!)
+                      (and (pair? (cddr vars))
+                           (gen-call-prim-vars-notsafe source env
+                              **fixnum?-sym
+                              (list (caddr vars))))
+                      (and value-checker
+                           (not (eq? kind 'ref))
+                           (value-checker source env (caddr vars)))))
                  (index-value-check
                   (if (and index-check value-check)
                       (new-conj source env
@@ -5643,7 +5883,7 @@
                                    (not check-run-time-binding)))
                   call-prim)))))
 
-      ;; inline make-vect and ##make-vect is target supports small allocations
+      ;; inline make-vect and ##make-vect if target supports small allocations
 
       (if (target-max-small-allocation targ)
           (begin
@@ -5682,8 +5922,6 @@
    'vector
    0
    "make-vector"
-   "subvector"
-   "vector-copy"
    "vector?"
    "vector-length"
    "vector-ref"
@@ -5692,10 +5930,6 @@
    "vector-inc!"
    "##make-vector"
    "##make-vector-small"
-   "##subvector"
-   "##subvector-small"
-   "##vector-copy"
-   "##vector-copy-small"
    "##vector-insert"
    "##vector-insert-small"
    "##vector-delete"
@@ -5713,8 +5947,6 @@
    'string
    (integer->char 0)
    "make-string"
-   "substring"
-   "string-copy"
    "string?"
    "string-length"
    "string-ref"
@@ -5723,10 +5955,6 @@
    #f
    "##make-string"
    "##make-string-small"
-   "##substring"
-   "##substring-small"
-   "##string-copy"
-   "##string-copy-small"
    "##string-insert"
    "##string-insert-small"
    "##string-delete"
@@ -5747,8 +5975,6 @@
    's8vector
    0
    "make-s8vector"
-   "subs8vector"
-   "s8vector-copy"
    "s8vector?"
    "s8vector-length"
    "s8vector-ref"
@@ -5757,10 +5983,6 @@
    #f
    "##make-s8vector"
    "##make-s8vector-small"
-   "##subs8vector"
-   "##subs8vector-small"
-   "##s8vector-copy"
-   "##s8vector-copy-small"
    "##s8vector-insert"
    "##s8vector-insert-small"
    "##s8vector-delete"
@@ -5778,8 +6000,6 @@
    'u8vector
    0
    "make-u8vector"
-   "subu8vector"
-   "u8vector-copy"
    "u8vector?"
    "u8vector-length"
    "u8vector-ref"
@@ -5788,10 +6008,6 @@
    #f
    "##make-u8vector"
    "##make-u8vector-small"
-   "##subu8vector"
-   "##subu8vector-small"
-   "##u8vector-copy"
-   "##u8vector-copy-small"
    "##u8vector-insert"
    "##u8vector-insert-small"
    "##u8vector-delete"
@@ -5809,8 +6025,6 @@
    's16vector
    0
    "make-s16vector"
-   "subs16vector"
-   "s16vector-copy"
    "s16vector?"
    "s16vector-length"
    "s16vector-ref"
@@ -5819,10 +6033,6 @@
    #f
    "##make-s16vector"
    "##make-s16vector-small"
-   "##subs16vector"
-   "##subs16vector-small"
-   "##s16vector-copy"
-   "##s16vector-copy-small"
    "##s16vector-insert"
    "##s16vector-insert-small"
    "##s16vector-delete"
@@ -5840,8 +6050,6 @@
    'u16vector
    0
    "make-u16vector"
-   "subu16vector"
-   "u16vector-copy"
    "u16vector?"
    "u16vector-length"
    "u16vector-ref"
@@ -5850,10 +6058,6 @@
    #f
    "##make-u16vector"
    "##make-u16vector-small"
-   "##subu16vector"
-   "##subu16vector-small"
-   "##u16vector-copy"
-   "##u16vector-copy-small"
    "##u16vector-insert"
    "##u16vector-insert-small"
    "##u16vector-delete"
@@ -5872,8 +6076,6 @@
    's32vector
    0
    "make-s32vector"
-   "subs32vector"
-   "s32vector-copy"
    "s32vector?"
    "s32vector-length"
    "s32vector-ref"
@@ -5882,10 +6084,6 @@
    #f
    "##make-s32vector"
    "##make-s32vector-small"
-   "##subs32vector"
-   "##subs32vector-small"
-   "##s32vector-copy"
-   "##s32vector-copy-small"
    "##s32vector-insert"
    "##s32vector-insert-small"
    "##s32vector-delete"
@@ -5904,8 +6102,6 @@
    'u32vector
    0
    "make-u32vector"
-   "subu32vector"
-   "u32vector-copy"
    "u32vector?"
    "u32vector-length"
    "u32vector-ref"
@@ -5914,10 +6110,6 @@
    #f
    "##make-u32vector"
    "##make-u32vector-small"
-   "##subu32vector"
-   "##subu32vector-small"
-   "##u32vector-copy"
-   "##u32vector-copy-small"
    "##u32vector-insert"
    "##u32vector-insert-small"
    "##u32vector-delete"
@@ -5936,8 +6128,6 @@
    's64vector
    0
    "make-s64vector"
-   "subs64vector"
-   "s64vector-copy"
    "s64vector?"
    "s64vector-length"
    "s64vector-ref"
@@ -5946,10 +6136,6 @@
    #f
    "##make-s64vector"
    "##make-s64vector-small"
-   "##subs64vector"
-   "##subs64vector-small"
-   "##s64vector-copy"
-   "##s64vector-copy-small"
    "##s64vector-insert"
    "##s64vector-insert-small"
    "##s64vector-delete"
@@ -5968,8 +6154,6 @@
    'u64vector
    0
    "make-u64vector"
-   "subu64vector"
-   "u64vector-copy"
    "u64vector?"
    "u64vector-length"
    "u64vector-ref"
@@ -5978,10 +6162,6 @@
    #f
    "##make-u64vector"
    "##make-u64vector-small"
-   "##subu64vector"
-   "##subu64vector-small"
-   "##u64vector-copy"
-   "##u64vector-copy-small"
    "##u64vector-insert"
    "##u64vector-insert-small"
    "##u64vector-delete"
@@ -5999,8 +6179,6 @@
    'f32vector
    (macro-inexact-+0)
    "make-f32vector"
-   "subf32vector"
-   "f32vector-copy"
    "f32vector?"
    "f32vector-length"
    "f32vector-ref"
@@ -6009,10 +6187,6 @@
    #f
    "##make-f32vector"
    "##make-f32vector-small"
-   "##subf32vector"
-   "##subf32vector-small"
-   "##f32vector-copy"
-   "##f32vector-copy-small"
    "##f32vector-insert"
    "##f32vector-insert-small"
    "##f32vector-delete"
@@ -6030,8 +6204,6 @@
    'f64vector
    (macro-inexact-+0)
    "make-f64vector"
-   "subf64vector"
-   "f64vector-copy"
    "f64vector?"
    "f64vector-length"
    "f64vector-ref"
@@ -6040,10 +6212,6 @@
    #f
    "##make-f64vector"
    "##make-f64vector-small"
-   "##subf64vector"
-   "##subf64vector-small"
-   "##f64vector-copy"
-   "##f64vector-copy-small"
    "##f64vector-insert"
    "##f64vector-insert-small"
    "##f64vector-delete"
@@ -6056,6 +6224,31 @@
    #f
    "##f64vector-in-bounds?"
    (make-flonum-checker))
+
+  (make-vector-expanders
+   'bytevector
+   0
+   "make-bytevector"
+   "bytevector?"
+   "bytevector-length"
+   "bytevector-u8-ref"
+   "bytevector-u8-set!"
+   #f
+   #f
+   "##make-bytevector"
+   "##make-bytevector-small"
+   #f
+   #f
+   #f
+   #f
+   "##bytevector?"
+   "##bytevector-length"
+   "##bytevector-u8-ref"
+   "##bytevector-u8-set!"
+   #f
+   #f
+   "##bytevector-in-bounds?"
+   (make-fixnum-interval-checker 0 255))
 )
 
 (define (setup-structure-primitives)
@@ -6296,6 +6489,17 @@
               result))))
    type-patterns))
 
+(define (constant-vals args)
+  (let loop ((args args) (rev-result '()))
+    (if (pair? args)
+        (let ((arg (car args)))
+          (if (cst? arg)
+              (loop (cdr args) (cons (cst-val arg) rev-result))
+              (let ((x (global-ref-proc-obj arg)))
+                (and x
+                     (loop (cdr args) (cons x rev-result))))))
+        (reverse rev-result))))
+
 (define (constant-folder-with-ptree-maker ptree-maker type-patterns)
   (let ((type-patterns
          (if (null? type-patterns)
@@ -6315,8 +6519,8 @@
                       (match? (cdr args) type-pattern))))
           (not (pair? type-pattern))))
 
-      (and (every? cst? args) ; are all arguments constants?
-           (let ((arg-vals (map cst-val args)))
+      (let ((arg-vals (constant-vals args)))
+        (and arg-vals ;; are all arguments constants?
              (let loop ((type-pats type-patterns))
                (if (pair? type-pats)
                  (if (match? arg-vals (car type-pats))
@@ -6326,18 +6530,18 @@
 
 (define (constant-folder-ref op get-length type?)
   (lambda (ptree args)
-    (and (every? cst? args) ; are all arguments constants?
-         (let* ((arg-vals (map cst-val args))
-                (vect (car arg-vals))
-                (index (cadr arg-vals)))
-           (and (type? vect)
-                (integer? index)
-                (exact? index)
-                (not (< index 0))
-                (< index (get-length vect))
-                (let ((result (op vect index)))
-                  (new-cst (node-source ptree) (node-env ptree)
-                    result)))))))
+    (let ((arg-vals (constant-vals args)))
+      (and arg-vals ;; are all arguments constants?
+           (let ((vect (car arg-vals))
+                 (index (cadr arg-vals)))
+             (and (type? vect)
+                  (integer? index)
+                  (exact? index)
+                  (not (< index 0))
+                  (< index (get-length vect))
+                  (let ((result (op vect index)))
+                    (new-cst (node-source ptree) (node-env ptree)
+                      result))))))))
 
 (define (num? obj) (targ-number? obj)) ;; TODO: remove dependency on C back-end
 (define (nz-num? obj) (targ-nonzero-number? obj)) ;; TODO: remove dependency on C back-end
@@ -6777,6 +6981,16 @@
                                 f64vect-ref
                                 f64vect-length
                                 f64vect?))
+
+(def-simp "bytevector?"        (constant-folder u8vect? ))
+;(def-simp "make-bytevector"    (constant-folder make-u8vect    ))
+;(def-simp "bytevector"         (constant-folder u8vect         ))
+(def-simp "bytevector-length"  (constant-folder u8vect-length
+                                                u8vect?))
+(def-simp "bytevector-u8-ref"  (constant-folder-ref
+                                u8vect-ref
+                                u8vect-length
+                                u8vect?))
 
 (def-simp "procedure?"       (constant-folder proc-obj?      ))
 ;(def-simp "apply"            (constant-folder apply          ))
