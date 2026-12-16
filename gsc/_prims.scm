@@ -1564,6 +1564,7 @@
 ("procedure?"                         (1)   #f 0     0    boolean ieee)
 ("##procedure?"                       (1)   #f ()    0    boolean extended)
 ("apply"                              2     #t 0     0    (#f)    ieee)
+("##fast-call"                        1     #t ()    0    (#f)    extended)
 ("##apply"                            2     #t ()    0    (#f)    extended)
 ("map"                                2     #t 0     0    list    ieee)
 ("##map"                              2     #t ()    0    list    extended)
@@ -5272,7 +5273,8 @@
                                         case-log-iflonum)))
       (def-exp2 "log"
         (lambda (ptree oper args generate-call check-run-time-binding)
-          (and (null? (cdr args))
+          (and (pair? args)
+               (null? (cdr args))
                (expand ptree oper args generate-call check-run-time-binding)))))
 
     (def-exp "flsin" (make-simple-expander case-flsin))
