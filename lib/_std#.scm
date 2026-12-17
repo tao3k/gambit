@@ -1217,7 +1217,9 @@ end-of-code
                                        (loop (##fx- i 1)))))))))
 
                (define-prim (,prim-vect-in-bounds? vect k)
-                 (and (##fx<= 0 k) (##fx< k (,prim-vect-length vect))))))
+                 (and (##fixnum? k)
+                      (##fx<= 0 k)
+                      (##fx< k (,prim-vect-length vect))))))
 
        ,@(if define-map-and-for-each
 

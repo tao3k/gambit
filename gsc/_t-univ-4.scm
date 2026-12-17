@@ -1491,6 +1491,34 @@
                       arg3)
         (return arg1)))))
 
+;; The tests of the index of the safe procedures such as vector-ref.  The
+;; index can be any object.
+
+(for-each
+ (lambda (x)
+   (let ((emit-length (cdr x)))
+     (univ-define-prim-bool (car x) #f
+       (make-translated-operand-generator
+        (lambda (ctx return arg1 arg2)
+          (return
+           (^&& (^fixnum? arg2)
+                (^&& (^>= (^fixnum-unbox arg2) (^int 0))
+                     (^< (^fixnum-unbox arg2)
+                         (emit-length ctx arg1))))))))))
+ (list (cons "##vector-in-bounds?"     univ-emit-vector-length)
+       (cons "##string-in-bounds?"     univ-emit-string-length)
+       (cons "##bytevector-in-bounds?" univ-emit-u8vector-length)
+       (cons "##u8vector-in-bounds?"   univ-emit-u8vector-length)
+       (cons "##u16vector-in-bounds?"  univ-emit-u16vector-length)
+       (cons "##u32vector-in-bounds?"  univ-emit-u32vector-length)
+       (cons "##u64vector-in-bounds?"  univ-emit-u64vector-length)
+       (cons "##s8vector-in-bounds?"   univ-emit-s8vector-length)
+       (cons "##s16vector-in-bounds?"  univ-emit-s16vector-length)
+       (cons "##s32vector-in-bounds?"  univ-emit-s32vector-length)
+       (cons "##s64vector-in-bounds?"  univ-emit-s64vector-length)
+       (cons "##f32vector-in-bounds?"  univ-emit-f32vector-length)
+       (cons "##f64vector-in-bounds?"  univ-emit-f64vector-length)))
+
 (univ-define-prim-bool "##vector?" #t
   (make-translated-operand-generator
    (lambda (ctx return arg1)
