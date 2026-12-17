@@ -920,6 +920,43 @@ def @os_device_from_basic_console@():
 
 ;;; Apply.
 
+;; The caller guarantees a fixed entry matching the number of operands.
+;; Interpreted and first-class uses follow the ordinary calling convention.
+(define-prim (##fast-call proc . args)
+  (##apply-with-procedure-check proc args))
+
+(cond-expand
+
+ ((compilation-target js)
+
+  ;; Take proc out of the arguments and jump to it, without making a list.
+  ;; The last 3 arguments are in registers, and the others on the stack.
+  (##inline-host-statement "{
+  const prim = @glo@['##fast-call'];
+  const fast_call = () => {
+    let proc = @r1@;
+    switch (@nargs@) {
+      case 0: return @wrong_nargs@(fast_call);
+      case 1: break;
+      case 2: @r1@ = @r2@; break;
+      case 3: @r1@ = @r2@; @r2@ = @r3@; break;
+      default:
+        let i = @sp@ - @nargs@ + 4;
+        proc = @stack@[i];
+        for (; i < @sp@; i++) @stack@[i] = @stack@[i+1];
+        @sp@--;
+    }
+    @nargs@--;
+    return @check_procedure@(proc);
+  };
+  Object.assign(fast_call, prim);
+  if (prim.@parent@ === prim) fast_call.@parent@ = fast_call;
+  @glo@['##fast-call'] = @peps@['##fast-call'] = fast_call;
+}
+"))
+
+ (else))
+
 (define (##apply proc arg1 . rest)
   (if (##pair? rest)
 
