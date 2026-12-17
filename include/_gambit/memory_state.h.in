@@ -532,6 +532,10 @@ ___WORD major_sweep_limit_;
 ___VOLATILE ___WORD major_sweep_cursor_;
 ___VOLATILE ___WORD major_sweep_done_;
 ___VOLATILE ___WORD major_sweep_live_words_;
+___VOLATILE ___WORD major_sweep_dead_secs_;
+___VOLATILE ___WORD major_sweep_active_;
+int major_remark_bounces_;
+int major_evac_pending_;
 ___UWORD major_mature_lo_;
 ___UWORD major_mature_span_;
 ___UWORD major_still_lo_;
@@ -855,12 +859,25 @@ typedef struct ___procedural_interrupt_header_struct
     ___WORD ___gsh_nh = (new_head); \
     ___processor_state ___gsh_p = (ps); \
     ___WORD ___gsh_oh = ___WORD_LOAD_RELAXED(___CAST(___VOLATILE ___WORD*, ___gsh_h)); \
-    ___UWORD ___gsh_a = ___CAST(___UWORD, ___gsh_h); \
-    ___UWORD ___gsh_lo = ___CAST(___UWORD, ___gsh_p->mem.alloc_heap_start_); \
-    ___UWORD ___gsh_hi = ___CAST(___UWORD, ___gsh_p->mem.alloc_heap_limit_); \
-    if (___EXPECT_FALSE(___HD_WORDS(___gsh_nh) < ___HD_WORDS(___gsh_oh) && \
-                        ___gsh_a - ___gsh_lo >= ___gsh_hi - ___gsh_lo)) \
-      ___EXT(___gc_shrink_object_slow)(___gsh_p, ___gsh_o, ___gsh_h, ___gsh_nh); \
+    ___SIZE_TS ___gsh_ow = ___HD_WORDS(___gsh_oh); \
+    ___SIZE_TS ___gsh_nw = ___HD_WORDS(___gsh_nh); \
+    if (___EXPECT_FALSE(___gsh_nw < ___gsh_ow)) \
+      { \
+        ___UWORD ___gsh_a = ___CAST(___UWORD, ___gsh_h); \
+        ___UWORD ___gsh_lo = ___CAST(___UWORD, ___gsh_p->mem.alloc_heap_start_); \
+        ___UWORD ___gsh_hi = ___CAST(___UWORD, ___gsh_p->mem.alloc_heap_limit_); \
+        if (___gsh_a - ___gsh_lo >= ___gsh_hi - ___gsh_lo || \
+            ___gsh_p->mem.satb_active_ != 0) \
+          ___EXT(___gc_shrink_object_slow)(___gsh_p, ___gsh_o, ___gsh_h, ___gsh_nh); \
+        else \
+          { \
+            ___SIZE_TS ___gsh_tw = ___gsh_ow - ___gsh_nw; \
+            ___WORD_STORE_RELEASE(___CAST(___VOLATILE ___WORD*, ___gsh_h), ___gsh_nh); \
+            ___WORD_STORE_RELEASE( \
+              ___CAST(___VOLATILE ___WORD*, ___gsh_h + 1 + ___gsh_nw), \
+              ___MAKE_HD((___gsh_tw - 1) << ___LWS, ___sU8VECTOR, ___MOVABLE0)); \
+          } \
+      } \
     else \
       ___WORD_STORE_RELAXED(___CAST(___VOLATILE ___WORD*, ___gsh_h), ___gsh_nh); \
   } while (0)

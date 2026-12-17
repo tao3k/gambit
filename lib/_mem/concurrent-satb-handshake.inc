@@ -84,274 +84,7 @@ int my_id;)
 }
 
 
-/* Read-only stack root seeding outside STW using live flushed src_ps->fp. */
-___HIDDEN void major_hs_seed_continuation
-   ___P((___virtual_machine_state ___vms,
-         ___processor_state dst_ps,
-         ___processor_state src_ps),
-        (___vms,
-         dst_ps,
-         src_ps)
-___virtual_machine_state ___vms;
-___processor_state dst_ps;
-___processor_state src_ps;)
-{
-  ___WORD *fp = src_ps->fp;
-  ___WORD *stack_break = src_ps->stack_break;
-
-  if (fp != 0 && stack_break != 0 && fp != stack_break)
-    {
-      ___WORD ra1 = ___FP_STK(fp, -___FRAME_STACK_RA);
-
-      for (;;)
-        {
-          int fs, link;
-          ___WORD gcmap;
-          ___WORD *nextgcmap = 0;
-          ___WORD ra2;
-          int idx = 1;
-
-          if (ra1 == ___GSTATE->internal_return)
-            {
-              ___WORD actual_ra = ___FP_STK(fp, ___RETI_RA);
-              ___RETI_GET_FS_LINK_GCMAP(actual_ra, fs, link, gcmap, nextgcmap)
-            }
-          else
-            {
-              ___RETN_GET_FS_LINK_GCMAP(ra1, fs, link, gcmap, nextgcmap)
-            }
-
-          ___FP_ADJFP(fp, -___FRAME_SPACE(fs))
-          ra2 = ___FP_STK(fp, link + 1);
-
-          for (;;)
-            {
-              if (gcmap & 1)
-                major_mark_obj (___vms, dst_ps, ___FP_STK(fp, idx));
-              if (idx == fs)
-                break;
-              if ((idx & (___WORD_WIDTH - 1)) == 0)
-                gcmap = *nextgcmap++;
-              else
-                gcmap >>= 1;
-              idx++;
-            }
-
-          if (fp == stack_break)
-            break;
-
-          ra1 = ra2;
-        }
-    }
-
-  if (stack_break != 0)
-    {
-      ___WORD next_frame = ___FP_STK(stack_break, -___BREAK_FRAME_NEXT);
-      if (___MEM_ALLOCATED(next_frame))
-        major_mark_obj (___vms, dst_ps, next_frame);
-    }
-}
-
-
-/* Linearly scan a contiguous owned msection span [lo, hi) for mature edges. */
-___HIDDEN void major_hs_scan_msection_span
-   ___P((___virtual_machine_state ___vms,
-         ___processor_state dst_ps,
-         ___WORD *lo,
-         ___WORD *hi),
-        (___vms,
-         dst_ps,
-         lo,
-         hi)
-___virtual_machine_state ___vms;
-___processor_state dst_ps;
-___WORD *lo;
-___WORD *hi;)
-{
-  ___WORD *p = lo;
-  while (p < hi)
-    {
-      ___WORD head = ___WORD_LOAD_ACQUIRE(___CAST(___VOLATILE ___WORD*, p));
-      ___SIZE_TS words;
-      if (___TESTTYPE(head, ___FORW))
-        {
-          p++;
-          continue;
-        }
-      words = ___HD_WORDS(head);
-      if (___subtype_has_scmobj_ptrs(___HD_SUBTYPE(head)))
-        major_scan_obj (___vms, dst_ps,
-                        ___TAG(p + 1 - ___REFERENCE_TO_BODY, ___tSUBTYPED),
-                        1);
-      p += 1 + words;
-    }
-}
-
-
-/* Seed all roots, active young nursery, and core-private PLAB of src_ps. */
-___HIDDEN void major_hs_seed_pstate_roots
-   ___P((___virtual_machine_state ___vms,
-         ___processor_state dst_ps,
-         ___processor_state src_ps),
-        (___vms,
-         dst_ps,
-         src_ps)
-___virtual_machine_state ___vms;
-___processor_state dst_ps;
-___processor_state src_ps;)
-{
-  size_t i;
-
-  for (i = 0; i < sizeof(src_ps->r) / sizeof(*src_ps->r); i++)
-    major_mark_obj (___vms, dst_ps, src_ps->r[i]);
-
-  for (i = 0; i < sizeof(src_ps->saved) / sizeof(*src_ps->saved); i++)
-    major_mark_obj (___vms, dst_ps, src_ps->saved[i]);
-
-  for (i = 0; i < sizeof(src_ps->type_cache) / sizeof(*src_ps->type_cache); i++)
-    major_mark_obj (___vms, dst_ps, src_ps->type_cache[i]);
-
-  {
-    ___WORD *pbody = ___BODY0_AS(___PROCESSOR_SCMOBJ(src_ps), ___tSUBTYPED);
-    for (i = 0; i < ___PROCESSOR_SIZE; i++)
-      major_mark_obj (___vms, dst_ps,
-                      ___WORD_LOAD_ACQUIRE(___CAST(___VOLATILE ___WORD*, &pbody[i])));
-  }
-
-  {
-    ___rc_header *h = src_ps->mem.rc_head_.next;
-    while (h != &src_ps->mem.rc_head_)
-      {
-        major_mark_obj (___vms, dst_ps, h->data);
-        h = h->next;
-      }
-  }
-
-  major_hs_seed_continuation (___vms, dst_ps, src_ps);
-
-  {
-    ___WORD curr = src_ps->mem.executable_wills_;
-    while (___UNTAG(curr) != 0)
-      {
-        ___WORD will = ___SUBTYPED_FROM_START(___UNTAG(curr));
-        ___WORD *wb = ___BODY0_AS(will, ___tSUBTYPED);
-        major_mark_obj (___vms, dst_ps, will);
-        major_mark_obj (___vms, dst_ps, wb[___WILL_ACTION]);
-        major_mark_obj (___vms, dst_ps, wb[___WILL_TESTATOR]);
-        curr = wb[___WILL_NEXT];
-      }
-  }
-
-  /* Scan owned active young nursery so Young -> Snapshotted Mature edges are live. */
-  if (src_ps->mem.heap_msection_ != 0 &&
-      src_ps->mem.alloc_heap_start_ != 0 &&
-      src_ps->hp > src_ps->mem.alloc_heap_start_ &&
-      src_ps->hp <= src_ps->mem.alloc_heap_limit_)
-    {
-      major_hs_scan_msection_span (___vms, dst_ps,
-                                   src_ps->mem.alloc_heap_start_,
-                                   src_ps->hp);
-    }
-
-  /* Scan owned young still objects. */
-  {
-    ___WORD *base = ___CAST(___WORD*, src_ps->mem.young_still_objs_);
-    while (base != 0)
-      {
-        if (___subtype_has_scmobj_ptrs(___HD_SUBTYPE(base[___STILL_HEADER])))
-          major_scan_obj (___vms, dst_ps,
-                          ___TAG(base + ___STILL_BODY - ___REFERENCE_TO_BODY,
-                                 ___tSUBTYPED),
-                          1);
-        base = ___CAST(___WORD*, base[___STILL_LINK]);
-      }
-  }
-
-  /* Scan owned core-private Mature PLAB if active. */
-  if (src_ps->mem.plab_msection_ != 0)
-    {
-      ___WORD *plab_lo =
-        src_ps->mem.plab_msection_->base + src_ps->mem.plab_msection_->active_offset;
-      ___WORD *plab_hi = src_ps->mem.plab_ptr_;
-      if (plab_hi > plab_lo)
-        major_hs_scan_msection_span (___vms, dst_ps, plab_lo, plab_hi);
-    }
-
-  if (src_ps->mem.words_prev_msections_ != 0)
-    ___WORD_STORE_RELEASE(&___vms->mem.major_hs_saw_prev_young_, 1);
-
-  major_flush_local_mark_buf (dst_ps);
-}
-
-
-/* Seed global VM roots, global variables, and immutable Survivor sections. */
-___HIDDEN void major_hs_seed_global_roots
-   ___P((___virtual_machine_state ___vms,
-         ___processor_state ___ps),
-        (___vms,
-         ___ps)
-___virtual_machine_state ___vms;
-___processor_state ___ps;)
-{
-  size_t i;
-  ___WORD *vbody = ___BODY0_AS(___VM_SCMOBJ(___vms), ___tSUBTYPED);
-
-  for (i = 0; i < ___VM_SIZE; i++)
-    major_mark_obj (___vms, ___ps,
-                    ___WORD_LOAD_ACQUIRE(___CAST(___VOLATILE ___WORD*, &vbody[i])));
-
-  major_mark_obj (___vms, ___ps,
-                  ___WORD_LOAD_ACQUIRE(___CAST(___VOLATILE ___WORD*, &___GSTATE->symbol_table)));
-  major_mark_obj (___vms, ___ps,
-                  ___WORD_LOAD_ACQUIRE(___CAST(___VOLATILE ___WORD*, &___GSTATE->keyword_table)));
-
-#ifdef ___SINGLE_VM
-  {
-    int lo;
-    for (lo = 0; lo < ___GLO_SUBLIST_COUNT; lo++)
-      {
-        ___glo_struct *glo =
-          ___PTR_LOAD_ACQUIRE(&___GSTATE->mem.glo_list.sublist[lo].head);
-        while (glo != 0)
-          {
-            major_mark_obj (___vms, ___ps,
-                            ___WORD_LOAD_ACQUIRE(___CAST(___VOLATILE ___WORD*,
-                                                         &___GLOCELL(glo->val))));
-            glo = ___PTR_LOAD_ACQUIRE(&glo->next);
-          }
-      }
-  }
-#else
-  {
-    int n = ___vms->mem.gc_glo_count_;
-    int g;
-    for (g = 0; g < n; g++)
-      major_mark_obj (___vms, ___ps,
-                      ___WORD_LOAD_ACQUIRE(___CAST(___VOLATILE ___WORD*, &___vms->glos[g])));
-  }
-#endif
-
-  /* Scan live Survivor sections (structurally immutable outside STW). */
-  if (___vms->mem.the_msections_ != 0 &&
-      ___vms->mem.nb_msections_survivor_ > 0 &&
-      ___vms->mem.survivor_head_ != 0)
-    {
-      ___msection *sec = ___vms->mem.survivor_head_;
-      int rem = ___vms->mem.nb_msections_survivor_;
-      while (rem > 0 && sec != 0)
-        {
-          if (sec->gc_gen == 2 && sec->mature_words > 0)
-            {
-              ___WORD *lo = sec->base + sec->active_offset;
-              major_hs_scan_msection_span (___vms, ___ps, lo, lo + sec->mature_words);
-            }
-          sec = sec->next;
-          rem--;
-        }
-    }
-
-  major_flush_local_mark_buf (___ps);
-}
+/* Root seeding & read-only young-graph tracing live in concurrent-satb-roots.inc. */
 
 
 /* Evaluate whether an asynchronous Major GC cycle should start (SMP only). */
@@ -361,6 +94,8 @@ ___HIDDEN ___BOOL major_async_should_start_im
 ___virtual_machine_state ___vms;)
 {
   if (___vms->processor_count <= 1)
+    return 0;
+  if (___vms->mem.major_evac_pending_ != 0)
     return 0;
   if (___WORD_LOAD_ACQUIRE(&___vms->mem.major_phase_) != ___GC_MAJOR_IDLE)
     return 0;
@@ -469,18 +204,10 @@ int regs_flushed;)
       return 0;
     }
 
-  /* Defer while queued evacuations (gc_role == 2) remain so MINOR_EVAC runs first. */
-  s = ___vms->mem.the_msections_->head;
-  rem = ___vms->mem.nb_msections_mature_;
-  while (rem > 0 && s != 0)
+  if (___vms->mem.major_evac_pending_ != 0)
     {
-      if (s->gc_role == 2)
-        {
-          major_hs_unlock (___vms);
-          return 0;
-        }
-      s = s->next;
-      rem--;
+      major_hs_unlock (___vms);
+      return 0;
     }
 
   ___vms->mem.major_epoch_++;
@@ -496,6 +223,8 @@ int regs_flushed;)
   ___WORD_STORE_RELEASE(&___vms->mem.major_mark_quiescence_, 0);
   ___WORD_STORE_RELEASE(&___vms->mem.major_hs_saw_prev_young_, 0);
   ___WORD_STORE_RELEASE(&___vms->mem.major_hs_rm1_ready_, 0);
+  ___vms->mem.major_remark_bounces_ = 0;
+  ___WORD_STORE_RELEASE(&___vms->mem.major_sweep_dead_secs_, 0);
   memset (___vms->mem.major_mature_bloom_, 0, sizeof (___vms->mem.major_mature_bloom_));
   memset (___vms->mem.major_still_bloom_, 0, sizeof (___vms->mem.major_still_bloom_));
 

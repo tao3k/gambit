@@ -418,6 +418,10 @@ ___virtual_machine_state ___vms;)
   ___vms->mem.major_sweep_cursor_ = 0;
   ___vms->mem.major_sweep_done_ = 0;
   ___vms->mem.major_sweep_live_words_ = 0;
+  ___vms->mem.major_sweep_dead_secs_ = 0;
+  ___vms->mem.major_sweep_active_ = 0;
+  ___vms->mem.major_remark_bounces_ = 0;
+  ___vms->mem.major_evac_pending_ = 0;
   ___vms->mem.major_hs_lock_ = 0;
   ___vms->mem.major_hs_target_ = 0;
   ___vms->mem.major_hs_epoch_ = 0;

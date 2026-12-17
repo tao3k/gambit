@@ -621,18 +621,15 @@ ___WORD new_head;)
     }
   else if (typ == ___MOVABLE0 && new_words < old_words)
     {
+      /* Keep both active young nurseries (gc_gen == 0) and survivor sections
+       * (gc_gen == 2) strictly linearly walkable for IM_SYNC2 root scanning. */
       ___SIZE_TS tail_words = old_words - new_words;
       ___WORD *tail_hdr = hdr_ptr + 1 + new_words;
-      ___msection *sec =
-        gc_radix_lookup_msection (___VMSTATE_FROM_PSTATE(___ps), tail_hdr);
-      if (sec != 0 && sec->gc_gen == 2)
-        {
-          ___WORD filler_head =
-            ___MAKE_HD((tail_words - 1) << ___LWS, ___sU8VECTOR, ___MOVABLE0);
-          ___WORD_STORE_RELEASE(___CAST(___VOLATILE ___WORD*, hdr_ptr), new_head);
-          ___WORD_STORE_RELEASE(___CAST(___VOLATILE ___WORD*, tail_hdr), filler_head);
-          return;
-        }
+      ___WORD filler_head =
+        ___MAKE_HD((tail_words - 1) << ___LWS, ___sU8VECTOR, ___MOVABLE0);
+      ___WORD_STORE_RELEASE(___CAST(___VOLATILE ___WORD*, hdr_ptr), new_head);
+      ___WORD_STORE_RELEASE(___CAST(___VOLATILE ___WORD*, tail_hdr), filler_head);
+      return;
     }
 
   ___WORD_STORE_RELAXED(___CAST(___VOLATILE ___WORD*, hdr_ptr), new_head);

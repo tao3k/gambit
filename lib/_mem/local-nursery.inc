@@ -348,7 +348,9 @@ ___processor_state ___ps;)
   if (phase == ___GC_MAJOR_CONCURRENT_SWEEP)
     {
       major_sweep_step (___ps, 2);
-      if (___WORD_LOAD_ACQUIRE(&___vms->mem.major_sweep_done_) >= ___vms->mem.major_sweep_limit_)
+      if (___WORD_LOAD_ACQUIRE(&___vms->mem.major_phase_) == ___GC_MAJOR_CONCURRENT_SWEEP &&
+          ___WORD_LOAD_ACQUIRE(&___vms->mem.major_sweep_done_) >= ___vms->mem.major_sweep_limit_ &&
+          !major_async_try_finalize_sweep (___ps))
         return 1;
       return 0;
     }

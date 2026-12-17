@@ -114,7 +114,7 @@ MEMORY_SOURCES = _mem/configuration.inc _mem/heap-parameters.inc \
   _mem/generational-minor.inc _mem/generational-card-scan.inc \
   _mem/concurrent-satb-mark.inc \
   _mem/concurrent-satb-remark.inc _mem/concurrent-immix-sweep.inc \
-  _mem/concurrent-satb-handshake.inc \
+  _mem/concurrent-satb-roots.inc _mem/concurrent-satb-handshake.inc \
   _mem/mem-setup-cleanup.inc \
   _mem/wills-and-weak-tables.inc _mem/weak-table-sweep.inc \
   _mem/hash-table-ops.inc _mem/continuation-and-resize.inc \

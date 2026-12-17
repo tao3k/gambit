@@ -5,6 +5,63 @@
  * mature wills, atomic weak-table clearing, and parallel Immix sweep).
  */
 
+/* Bounded or full mark-stack drain during STW Remark. When max_objs > 0, stops
+ * after scanning max_objs items and flushes remaining local items back to the
+ * shared VM mark stack so quiescence reflects remaining work accurately. */
+___HIDDEN void major_stw_drain_mark_stack_bounded
+   ___P((___virtual_machine_state ___vms,
+         ___processor_state ___ps,
+         unsigned int max_objs),
+        (___vms,
+         ___ps,
+         max_objs)
+___virtual_machine_state ___vms;
+___processor_state ___ps;
+unsigned int max_objs;)
+{
+  ___SCMOBJ work[64];
+  unsigned int scanned = 0;
+
+  for (;;)
+    {
+      unsigned int n;
+      unsigned int i;
+      unsigned int want = 64;
+
+      while (___ps->mem.major_mark_local_idx_ > 0)
+        {
+          ___SCMOBJ obj;
+          if (max_objs > 0 && scanned >= max_objs)
+            {
+              major_flush_local_mark_buf (___ps);
+              return;
+            }
+          obj = ___ps->mem.major_mark_local_buf_[--___ps->mem.major_mark_local_idx_];
+          major_scan_obj (___vms, ___ps, obj, 0);
+          scanned++;
+        }
+
+      if (max_objs > 0)
+        {
+          if (scanned >= max_objs)
+            return;
+          if (max_objs - scanned < want)
+            want = max_objs - scanned;
+        }
+
+      n = major_mark_stack_pop_batch (___vms, work, want);
+      if (n == 0)
+        break;
+
+      for (i = 0; i < n; i++)
+        {
+          major_scan_obj (___vms, ___ps, work[i], 0);
+          scanned++;
+        }
+    }
+}
+
+
 /* Drain all pending mark work on the VM mark stack during STW Remark. */
 ___HIDDEN void major_stw_drain_mark_stack
    ___P((___virtual_machine_state ___vms,
@@ -14,27 +71,7 @@ ___HIDDEN void major_stw_drain_mark_stack
 ___virtual_machine_state ___vms;
 ___processor_state ___ps;)
 {
-  ___SCMOBJ work[64];
-
-  for (;;)
-    {
-      unsigned int n;
-      unsigned int i;
-
-      while (___ps->mem.major_mark_local_idx_ > 0)
-        {
-          ___SCMOBJ obj =
-            ___ps->mem.major_mark_local_buf_[--___ps->mem.major_mark_local_idx_];
-          major_scan_obj (___vms, ___ps, obj, 0);
-        }
-
-      n = major_mark_stack_pop_batch (___vms, work, 64);
-      if (n == 0)
-        break;
-
-      for (i = 0; i < n; i++)
-        major_scan_obj (___vms, ___ps, work[i], 0);
-    }
+  major_stw_drain_mark_stack_bounded (___vms, ___ps, 0);
 }
 
 
@@ -205,12 +242,16 @@ ___PSDKR)
 
 /*
  * STW Remark Phase A (parallel): flush SATB & local mark buffers, re-seed all
- * live roots and post-snapshot mature sections/stills, and drain mark stack.
+ * live roots and post-snapshot mature sections/stills, and drain mark stack
+ * up to `drain_budget` items per processor (0 = full drain).
  */
 ___HIDDEN void major_remark_phase_a_parallel
-   ___P((___PSDNC),
-        (___PSVNC)
-___PSDKR)
+   ___P((___PSD
+         unsigned int drain_budget),
+        (___PSV
+         drain_budget)
+___PSDKR
+unsigned int drain_budget;)
 {
   ___PSGET
   ___virtual_machine_state ___vms = ___VMSTATE_FROM_PSTATE(___ps);
@@ -338,8 +379,10 @@ ___PSDKR)
           }
     }
 
-  /* 5. Parallel drain of the shared VM mark stack. */
-  major_stw_drain_mark_stack (___vms, ___ps);
+  /* 5. Parallel drain of the shared VM mark stack (bounded or full). */
+  major_stw_drain_mark_stack_bounded (___vms, ___ps, drain_budget);
+  if (___ps->mem.major_mark_local_idx_ > 0)
+    major_flush_local_mark_buf (___ps);
 }
 
 

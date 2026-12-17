@@ -132,6 +132,9 @@ ___PSDKR)
     else if (mphase == ___GC_MAJOR_CONCURRENT_SWEEP)
       {
         major_sweep_step (___ps, 4);
+        if (___WORD_LOAD_ACQUIRE(&___vms->mem.major_phase_) == ___GC_MAJOR_CONCURRENT_SWEEP &&
+            ___WORD_LOAD_ACQUIRE(&___vms->mem.major_sweep_done_) >= ___vms->mem.major_sweep_limit_)
+          (void)major_async_try_finalize_sweep (___ps);
       }
     else if (mphase == ___GC_MAJOR_IDLE && major_async_should_start_im (___vms))
       {

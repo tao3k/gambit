@@ -44,6 +44,7 @@
 #include "_mem/concurrent-satb-mark.inc"
 #include "_mem/concurrent-satb-remark.inc"
 #include "_mem/concurrent-immix-sweep.inc"
+#include "_mem/concurrent-satb-roots.inc"
 #include "_mem/concurrent-satb-handshake.inc"
 #include "_mem/local-nursery-plab.inc"
 #include "_mem/mem-setup-cleanup.inc"

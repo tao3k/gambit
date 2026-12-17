@@ -120,6 +120,7 @@ ___virtual_machine_state ___vms;)
       ___WORD_STORE_RELEASE(&___vms->mem.major_sweep_cursor_, 0);
       ___WORD_STORE_RELEASE(&___vms->mem.major_sweep_done_, 0);
       ___WORD_STORE_RELEASE(&___vms->mem.major_sweep_live_words_, 0);
+      ___WORD_STORE_RELEASE(&___vms->mem.major_sweep_dead_secs_, 0);
       return 1;
     }
 
@@ -155,6 +156,124 @@ ___virtual_machine_state ___vms;)
   ___WORD_STORE_RELEASE(&___vms->mem.major_sweep_cursor_, 0);
   ___WORD_STORE_RELEASE(&___vms->mem.major_sweep_done_, 0);
   ___WORD_STORE_RELEASE(&___vms->mem.major_sweep_live_words_, 0);
+  ___WORD_STORE_RELEASE(&___vms->mem.major_sweep_dead_secs_, 0);
+  return 1;
+}
+
+
+/*
+ * Zero-STW CONCURRENT_SWEEP -> IDLE finalization strictly when all snapshotted
+ * mature sections have finished sweeping AND zero 100%-dead sections (gc_role==4)
+ * require structural unlinking from the_msections_.
+ */
+___HIDDEN ___BOOL major_async_try_finalize_sweep
+   ___P((___processor_state ___ps),
+        (___ps)
+___processor_state ___ps;)
+{
+  ___virtual_machine_state ___vms = ___VMSTATE_FROM_PSTATE(___ps);
+  ___SIZE_TS total_live_mature = 0;
+  ___msection *s;
+  int rem;
+
+  if (___WORD_LOAD_ACQUIRE(&___vms->mem.major_phase_) != ___GC_MAJOR_CONCURRENT_SWEEP)
+    return 0;
+  if (___vms->mem.major_sweep_limit_ <= 0 ||
+      ___WORD_LOAD_ACQUIRE(&___vms->mem.major_sweep_done_) < ___vms->mem.major_sweep_limit_ ||
+      ___WORD_LOAD_ACQUIRE(&___vms->mem.major_sweep_active_) != 0)
+    return 0;
+  ___SHARED_MEMORY_BARRIER();
+  if (___WORD_LOAD_ACQUIRE(&___vms->mem.major_sweep_dead_secs_) != 0)
+    return 0;
+
+#ifndef ___SINGLE_THREADED_VMS
+  if (!___WORD_CAS_ACQ_REL(&___vms->mem.major_hs_lock_, 0, 1))
+    return 0;
+#else
+  if (___vms->mem.major_hs_lock_ != 0)
+    return 0;
+  ___vms->mem.major_hs_lock_ = 1;
+#endif
+
+  if (___WORD_LOAD_ACQUIRE(&___vms->mem.major_phase_) != ___GC_MAJOR_CONCURRENT_SWEEP ||
+      ___vms->mem.major_sweep_limit_ <= 0 ||
+      ___WORD_LOAD_ACQUIRE(&___vms->mem.major_sweep_done_) < ___vms->mem.major_sweep_limit_ ||
+      ___WORD_LOAD_ACQUIRE(&___vms->mem.major_sweep_active_) != 0)
+    {
+      ___WORD_STORE_RELEASE(&___vms->mem.major_hs_lock_, 0);
+      return 0;
+    }
+
+  ___SHARED_MEMORY_BARRIER();
+  if (___WORD_LOAD_ACQUIRE(&___vms->mem.major_sweep_dead_secs_) != 0 ||
+      ___WORD_LOAD_ACQUIRE(&___vms->mem.major_sweep_active_) != 0)
+    {
+      ___WORD_STORE_RELEASE(&___vms->mem.major_hs_lock_, 0);
+      return 0;
+    }
+
+  if (___vms->mem.the_msections_ != 0)
+    {
+      s = ___vms->mem.the_msections_->head;
+      rem = ___vms->mem.nb_msections_mature_;
+      while (rem > 0 && s != 0)
+        {
+          if (s->gc_role == 4)
+            {
+              ___WORD_STORE_RELEASE(&___vms->mem.major_hs_lock_, 0);
+              return 0;
+            }
+          s = s->next;
+          rem--;
+        }
+
+      ___SIZE_TS queued_reclaim = 0;
+      s = ___vms->mem.the_msections_->head;
+      rem = ___vms->mem.nb_msections_mature_;
+      while (rem > 0 && s != 0)
+        {
+          if (s->major_mark_epoch == ___vms->mem.major_epoch_)
+            total_live_mature += s->major_snapshot_words;
+          else
+            total_live_mature += s->mature_words;
+          if (s->gc_role == 2)
+            {
+              ___SIZE_TS lw = (s->major_snapshot_words > 0)
+                              ? s->major_snapshot_words
+                              : s->mature_words;
+              if (___MSECTION_SIZE > lw)
+                queued_reclaim += (___MSECTION_SIZE - lw);
+            }
+          else
+            s->major_snapshot_words = 0;
+          s = s->next;
+          rem--;
+        }
+      {
+        ___SIZE_TS min_reclaim =
+          (___GSTATE->setup_params.max_heap != 0)
+          ? 1u
+          : (total_live_mature >> 3);
+        ___vms->mem.major_evac_pending_ =
+          (queued_reclaim > 0 && queued_reclaim >= min_reclaim) ? 1 : 0;
+      }
+    }
+
+  ___vms->mem.occupied_words_mature_movable_ = total_live_mature;
+  ___vms->mem.major_mark_stack_len_ = 0;
+  ___WORD_STORE_RELEASE(&___vms->mem.major_mark_stack_len_atomic_, 0);
+  ___WORD_STORE_RELEASE(&___vms->mem.minor_young_words_since_major_, 0);
+  ___vms->mem.major_sweep_limit_ = 0;
+  ___WORD_STORE_RELEASE(&___vms->mem.major_sweep_done_, 0);
+  ___WORD_STORE_RELEASE(&___vms->mem.major_sweep_live_words_, 0);
+  ___WORD_STORE_RELEASE(&___vms->mem.major_sweep_dead_secs_, 0);
+  ___WORD_STORE_RELEASE(&___vms->mem.major_mark_quiescence_, 0);
+  ___vms->mem.major_remark_bounces_ = 0;
+  gc_update_major_trigger_vmstate (___vms);
+  ___WORD_STORE_RELEASE(&___vms->mem.major_phase_, ___GC_MAJOR_IDLE);
+  ___SHARED_MEMORY_BARRIER();
+  ___WORD_STORE_RELEASE(&___vms->mem.major_sweep_cursor_, 0);
+  ___WORD_STORE_RELEASE(&___vms->mem.major_hs_lock_, 0);
   return 1;
 }
 
@@ -176,9 +295,29 @@ int max_sections;)
   ___WORD limit;
   int swept = 0;
 
-  if (___WORD_LOAD_ACQUIRE(&___vms->mem.major_phase_) != ___GC_MAJOR_CONCURRENT_SWEEP &&
-      ___WORD_LOAD_ACQUIRE(&___vms->mem.major_phase_) != ___GC_MAJOR_SWEEP_FINALIZE)
+  ___WORD phase = ___WORD_LOAD_ACQUIRE(&___vms->mem.major_phase_);
+
+  if (phase != ___GC_MAJOR_CONCURRENT_SWEEP &&
+      phase != ___GC_MAJOR_SWEEP_FINALIZE)
     return 0;
+
+#ifndef ___SINGLE_THREADED_VMS
+  ___WORD_FETCH_ADD_ACQ_REL(&___vms->mem.major_sweep_active_, 1);
+#else
+  ___vms->mem.major_sweep_active_++;
+#endif
+  ___SHARED_MEMORY_BARRIER();
+  phase = ___WORD_LOAD_ACQUIRE(&___vms->mem.major_phase_);
+  if (phase != ___GC_MAJOR_CONCURRENT_SWEEP &&
+      phase != ___GC_MAJOR_SWEEP_FINALIZE)
+    {
+#ifndef ___SINGLE_THREADED_VMS
+      ___WORD_FETCH_ADD_ACQ_REL(&___vms->mem.major_sweep_active_, -1);
+#else
+      ___vms->mem.major_sweep_active_--;
+#endif
+      return 0;
+    }
 
   limit = ___vms->mem.major_sweep_limit_;
   while (swept < max_sections)
@@ -196,6 +335,15 @@ int max_sections;)
       if (sec != 0 && sec->major_sweep_state == 0)
         {
           major_sweep_nm (sec);
+          if (sec->gc_role == 4)
+            {
+#ifndef ___SINGLE_THREADED_VMS
+              ___WORD_FETCH_ADD_RELEASE(&___vms->mem.major_sweep_dead_secs_, 1);
+#else
+              ___vms->mem.major_sweep_dead_secs_++;
+#endif
+              ___SHARED_MEMORY_BARRIER();
+            }
 #ifndef ___SINGLE_THREADED_VMS
           ___WORD_FETCH_ADD_RELEASE(&___vms->mem.major_sweep_live_words_,
                                     ___CAST(___WORD, sec->major_snapshot_words));
@@ -207,6 +355,18 @@ int max_sections;)
         }
       swept++;
     }
+
+  ___SHARED_MEMORY_BARRIER();
+#ifndef ___SINGLE_THREADED_VMS
+  ___WORD_FETCH_ADD_ACQ_REL(&___vms->mem.major_sweep_active_, -1);
+#else
+  ___vms->mem.major_sweep_active_--;
+#endif
+
+  if (swept > 0 &&
+      ___WORD_LOAD_ACQUIRE(&___vms->mem.major_phase_) == ___GC_MAJOR_CONCURRENT_SWEEP &&
+      ___WORD_LOAD_ACQUIRE(&___vms->mem.major_sweep_done_) >= ___vms->mem.major_sweep_limit_)
+    (void)major_async_try_finalize_sweep (___ps);
 
   return swept > 0;
 }
@@ -243,6 +403,8 @@ ___processor_state ___ps;)
     {
       if (___WORD_LOAD_ACQUIRE(&___vms->mem.major_sweep_cursor_) < ___vms->mem.major_sweep_limit_)
         return major_sweep_step (___ps, 2);
+      if (___WORD_LOAD_ACQUIRE(&___vms->mem.major_sweep_done_) >= ___vms->mem.major_sweep_limit_)
+        (void)major_async_try_finalize_sweep (___ps);
     }
 
   return 0;
@@ -332,7 +494,7 @@ ___PSDKR)
     }
   BARRIER();
 
-  major_remark_phase_a_parallel (___PSPNC);
+  major_remark_phase_a_parallel (___PSP 0);
   BARRIER();
 
   if (is_coord)
@@ -358,6 +520,7 @@ ___HIDDEN void major_remark_phase_d_coord
 ___virtual_machine_state ___vms;)
 {
   ___SIZE_TS total_live_mature = 0;
+  ___SIZE_TS queued_reclaim = 0;
 
   if (___vms->mem.the_msections_ != 0)
     {
@@ -378,7 +541,15 @@ ___virtual_machine_state ___vms;)
                 total_live_mature += s->mature_words;
               /* Retain exact swept live words on gc_role==2 queued-evac sections
                * so MINOR_EVAC subtracts exact live words instead of full span. */
-              if (s->gc_role != 2)
+              if (s->gc_role == 2)
+                {
+                  ___SIZE_TS lw = (s->major_snapshot_words > 0)
+                                  ? s->major_snapshot_words
+                                  : s->mature_words;
+                  if (___MSECTION_SIZE > lw)
+                    queued_reclaim += (___MSECTION_SIZE - lw);
+                }
+              else
                 s->major_snapshot_words = 0;
             }
           s = next;
@@ -388,6 +559,14 @@ ___virtual_machine_state ___vms;)
     }
 
   ___vms->mem.occupied_words_mature_movable_ = total_live_mature;
+  {
+    ___SIZE_TS min_reclaim =
+      (___GSTATE->setup_params.max_heap != 0)
+      ? 1u
+      : (total_live_mature >> 3);
+    ___vms->mem.major_evac_pending_ =
+      (queued_reclaim > 0 && queued_reclaim >= min_reclaim) ? 1 : 0;
+  }
   ___vms->mem.nb_msections_assigned_ =
     ___vms->mem.nb_msections_mature_ +
     ___vms->mem.nb_msections_survivor_ +
@@ -399,7 +578,10 @@ ___virtual_machine_state ___vms;)
   ___WORD_STORE_RELEASE(&___vms->mem.major_sweep_cursor_, 0);
   ___WORD_STORE_RELEASE(&___vms->mem.major_sweep_done_, 0);
   ___WORD_STORE_RELEASE(&___vms->mem.major_sweep_live_words_, 0);
+  ___WORD_STORE_RELEASE(&___vms->mem.major_sweep_dead_secs_, 0);
+  ___WORD_STORE_RELEASE(&___vms->mem.major_sweep_active_, 0);
   ___WORD_STORE_RELEASE(&___vms->mem.major_mark_quiescence_, 0);
+  ___vms->mem.major_remark_bounces_ = 0;
   ___WORD_STORE_RELEASE(&___vms->mem.major_phase_, ___GC_MAJOR_IDLE);
   gc_update_major_trigger_vmstate (___vms);
 }
@@ -437,7 +619,11 @@ ___virtual_machine_state ___vms;)
   ___WORD_STORE_RELEASE(&___vms->mem.major_sweep_cursor_, 0);
   ___WORD_STORE_RELEASE(&___vms->mem.major_sweep_done_, 0);
   ___WORD_STORE_RELEASE(&___vms->mem.major_sweep_live_words_, 0);
+  ___WORD_STORE_RELEASE(&___vms->mem.major_sweep_dead_secs_, 0);
+  ___WORD_STORE_RELEASE(&___vms->mem.major_sweep_active_, 0);
   ___WORD_STORE_RELEASE(&___vms->mem.major_mark_quiescence_, 0);
+  ___vms->mem.major_remark_bounces_ = 0;
+  ___vms->mem.major_evac_pending_ = 0;
   ___WORD_STORE_RELEASE(&___vms->mem.major_hs_lock_, 0);
   ___WORD_STORE_RELEASE(&___vms->mem.major_hs_target_, 0);
   ___WORD_STORE_RELEASE(&___vms->mem.major_hs_saw_prev_young_, 0);
@@ -530,24 +716,8 @@ ___PSDKR)
                   }
               }
             }
-          if (start_major && ___vms->mem.the_msections_ != 0)
-            {
-              /* Defer starting a new Major cycle while queued evacuations
-               * (gc_role == 2) remain so MINOR_EVAC can compact fragmented
-               * mature sections and shrink RSS before marking again. */
-              ___msection *es = ___vms->mem.the_msections_->head;
-              int erem = ___vms->mem.nb_msections_mature_;
-              while (erem > 0 && es != 0)
-                {
-                  if (es->gc_role == 2)
-                    {
-                      start_major = 0;
-                      break;
-                    }
-                  es = es->next;
-                  erem--;
-                }
-            }
+          if (start_major && ___vms->mem.major_evac_pending_ != 0)
+            start_major = 0;
           if (start_major)
             major_initial_mark_begin (___vms);
         }
@@ -675,41 +845,123 @@ ___PSDKR)
           BARRIER();
         }
     }
+  else if (phase == ___GC_MAJOR_CONCURRENT_MARK)
+    {
+      /* Catch-up seed: if IM_SYNC2 skipped overflow young sections (prev_young),
+       * this Minor GC just promoted their live survivors into post-snapshot mature
+       * sections/survivors. Seed those small post-snapshot sections now in STW so
+       * CONCURRENT_MARK traces their entire mature subgraph off-STW! */
+      if (___WORD_LOAD_ACQUIRE(&___vms->mem.major_hs_saw_prev_young_) != 0)
+        {
+          int id = ___PROCESSOR_ID(___ps, ___vms);
+          int active_n = ___sync_active_count(___vms);
+          int active_rank = ___sync_active_rank(___vms, id);
+          int mature_n = ___vms->mem.nb_msections_mature_;
+          ___msection *sec;
+          int sec_idx;
+
+          if (___vms->mem.the_msections_ != 0 && active_n > 0 && active_rank >= 0)
+            {
+              sec = ___vms->mem.the_msections_->head;
+              for (sec_idx = 0; sec_idx < mature_n && sec != 0; sec_idx++, sec = sec->next)
+                {
+                  if ((sec_idx % active_n) != active_rank)
+                    continue;
+                  if (sec->major_mark_epoch == ___vms->mem.major_epoch_)
+                    continue;
+                  {
+                    ___WORD *p = sec->base + sec->active_offset;
+                    ___WORD *end = p + sec->mature_words;
+                    while (p < end)
+                      {
+                        ___WORD head = *p;
+                        ___SIZE_TS words;
+                        if (___TESTTYPE(head, ___FORW))
+                          {
+                            p++;
+                            continue;
+                          }
+                        words = ___HD_WORDS(head);
+                        if (___subtype_has_scmobj_ptrs(___HD_SUBTYPE(head)))
+                          major_scan_obj (___vms, ___ps,
+                                          ___TAG(p + 1 - ___REFERENCE_TO_BODY, ___tSUBTYPED),
+                                          0);
+                        p += 1 + words;
+                      }
+                  }
+                }
+            }
+          major_scan_survivor_sections_parallel (___PSPNC);
+          major_flush_local_mark_buf (___ps);
+          BARRIER();
+          if (is_coord)
+            ___WORD_STORE_RELEASE(&___vms->mem.major_hs_saw_prev_young_, 0);
+          BARRIER();
+        }
+    }
   else if (phase == ___GC_MAJOR_REMARK)
     {
       ___BOOL off_stw_sweep = 0;
+      ___BOOL remark_bounced = 0;
+      int trig = ___vms->mem.major_trigger_mature_sections_;
+      int margin = (trig >> 2) > 8 ? (trig >> 2) : 8;
+      ___BOOL overdue =
+        (trig > 0 && ___vms->mem.nb_msections_mature_ >= trig + margin);
+      unsigned int drain_budget =
+        (___vms->processor_count <= 1 || overdue || ___vms->mem.major_remark_bounces_ >= 2)
+        ? 0u
+        : 512u;
 
-      major_remark_phase_a_parallel (___PSPNC);
+      major_remark_phase_a_parallel (___PSP drain_budget);
       BARRIER();
 
-      if (is_coord)
-        {
-          major_remark_phase_b_coord (___PSPNC);
-          if (major_concurrent_sweep_prepare_coord (___vms) &&
-              ___vms->mem.major_sweep_limit_ > 0)
-            ___WORD_STORE_RELEASE(&___vms->mem.major_phase_,
-                                  ___GC_MAJOR_CONCURRENT_SWEEP);
-        }
-      BARRIER();
+      remark_bounced =
+        (drain_budget > 0u &&
+         ___WORD_LOAD_ACQUIRE(&___vms->mem.major_mark_quiescence_) > 0);
 
-      off_stw_sweep =
-        (___WORD_LOAD_ACQUIRE(&___vms->mem.major_phase_) == ___GC_MAJOR_CONCURRENT_SWEEP);
-
-      if (off_stw_sweep)
+      if (remark_bounced)
         {
-          /* Release mutators into NO-STW CONCURRENT_SWEEP after parallel still sweep! */
-          major_remark_sweep_stills_parallel (___PSPNC);
+          /* Bounded-budget Remark bounce: keep satb_active_=1 armed and leave
+           * weak tables / wills untouched; resume CONCURRENT_MARK off-STW. */
+          if (is_coord)
+            {
+              ___vms->mem.major_remark_bounces_++;
+              ___WORD_STORE_RELEASE(&___vms->mem.major_phase_,
+                                    ___GC_MAJOR_CONCURRENT_MARK);
+            }
           BARRIER();
         }
       else
         {
-          /* Zero snapshotted sections or OOM fallback: finish inline cleanly. */
-          major_remark_phase_c_parallel (___PSPNC);
+          if (is_coord)
+            {
+              major_remark_phase_b_coord (___PSPNC);
+              if (major_concurrent_sweep_prepare_coord (___vms) &&
+                  ___vms->mem.major_sweep_limit_ > 0)
+                ___WORD_STORE_RELEASE(&___vms->mem.major_phase_,
+                                      ___GC_MAJOR_CONCURRENT_SWEEP);
+            }
           BARRIER();
 
-          if (is_coord)
-            major_remark_phase_d_coord (___vms);
-          BARRIER();
+          off_stw_sweep =
+            (___WORD_LOAD_ACQUIRE(&___vms->mem.major_phase_) == ___GC_MAJOR_CONCURRENT_SWEEP);
+
+          if (off_stw_sweep)
+            {
+              /* Release mutators into NO-STW CONCURRENT_SWEEP after parallel still sweep! */
+              major_remark_sweep_stills_parallel (___PSPNC);
+              BARRIER();
+            }
+          else
+            {
+              /* Zero snapshotted sections or OOM fallback: finish inline cleanly. */
+              major_remark_phase_c_parallel (___PSPNC);
+              BARRIER();
+
+              if (is_coord)
+                major_remark_phase_d_coord (___vms);
+              BARRIER();
+            }
         }
     }
   else if (phase == ___GC_MAJOR_SWEEP_FINALIZE)
