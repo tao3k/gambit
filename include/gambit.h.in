@@ -5987,7 +5987,7 @@ ___END_ALLOC_SUBTYPED(___CONTINUATION_SIZE), \
 ___GET_SUBTYPED(___CONTINUATION_SIZE))
 
 #define ___CONTINUATIONFRAME(cont)___CONTINUATION_FRAME_FIELD(cont)
-#define ___CONTINUATIONFRAMESET(cont,val)___CONTINUATION_FRAME_FIELD(cont) = val;
+#define ___CONTINUATIONFRAMESET(cont,val) ___SMP_STORE_SLOT(&___CONTINUATION_FRAME_FIELD((cont)),(val));
 
 #define ___CONTINUATIONDENV(cont)___CONTINUATION_DENV_FIELD(cont)
 #define ___CONTINUATIONDENVSET(cont,val) ___SMP_STORE_SLOT(&___CONTINUATION_DENV_FIELD((cont)),(val));
@@ -6018,8 +6018,8 @@ ___FIELD(SYMBOL,sym,___SYMBOL_GLOBAL)
 
 #define ___GLOBALVARREF(gv)___GLOCELL(___GLOBALVARSTRUCT(gv)->val)
 #define ___GLOBALVARPRIMREF(gv)___PRMCELL(___GLOBALVARSTRUCT(gv)->prm)
-#define ___GLOBALVARSET(gv,x)___GLOCELL(___GLOBALVARSTRUCT(gv)->val) = x;
-#define ___GLOBALVARPRIMSET(gv,x)___PRMCELL(___GLOBALVARSTRUCT(gv)->prm) = x;
+#define ___GLOBALVARSET(gv,x) ___SMP_STORE_SLOT(&___GLOCELL(___GLOBALVARSTRUCT(gv)->val),(x));
+#define ___GLOBALVARPRIMSET(gv,x) ___SMP_STORE_SLOT(&___PRMCELL(___GLOBALVARSTRUCT(gv)->prm),(x));
 
 #define ___MAKESYMBOL(name,hash) \
 (___BEGIN_ALLOC_SUBTYPED(___MAKE_HD_WORDS(___SYMBOL_SIZE,___sSYMBOL)), \
@@ -6198,7 +6198,7 @@ ___GCHASHTABLE_HASH_STEP_MULT(hash,step,obj,size)
 
 
 #define ___CURRENTTHREAD ___PROCESSOR_CURRENT_THREAD_FIELD(___CURRENTPROCESSOR)
-#define ___CURRENTTHREADSET(thread)___CURRENTTHREAD = thread;
+#define ___CURRENTTHREADSET(thread) ___SMP_STORE_SLOT(&___CURRENTTHREAD,(thread));
 
 #define ___PROCESSOR_SCMOBJ(ps) \
 ___SUBTYPED_FROM_START(___ALIGNUP((ps)->processor_scmobj,___WS))
@@ -6842,7 +6842,7 @@ ___SET_R0(___ps->handler_break)
 
 #define ___PRM(i,glo)___PRMCELL(___GLOSTRUCT(i,glo).prm)
 #define ___GLO(i,glo)___GLOCELL(___GLOSTRUCT(i,glo).val)
-#define ___SET_GLO(i,glo,x)___GLO(i,glo)=x;
+#define ___SET_GLO(i,glo,x) ___SMP_STORE_SLOT(&___GLO(i,glo),(x));
 #ifdef ___BIND_LATE
 #define ___GLOSTRUCT(i,glo)(*___CAST(___glo_struct*,___glotbl[i]))
 #else
