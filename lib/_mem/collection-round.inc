@@ -380,6 +380,7 @@ ___SIZE_TS requested_words_still;)
        * sync ___ps->fp and clear stale young-heap cursors before Pass 2! */
       ___ps->fp = alloc_stack_ptr;
       heap_msection = 0;
+      ___ps->mem.alloc_msection_base_ = 0;
       alloc_heap_start = 0;
       alloc_heap_ptr = 0;
       alloc_heap_limit = 0;
@@ -394,6 +395,7 @@ ___SIZE_TS requested_words_still;)
                 ___processor_state pps = ___PSTATE_FROM_PROCESSOR_ID(k, ___vms);
                 pps->fp = pps->mem.alloc_stack_ptr_;
                 pps->mem.heap_msection_ = 0;
+                pps->mem.alloc_msection_base_ = 0;
                 pps->mem.alloc_heap_start_ = 0;
                 pps->mem.alloc_heap_ptr_ = 0;
                 pps->mem.alloc_heap_limit_ = 0;

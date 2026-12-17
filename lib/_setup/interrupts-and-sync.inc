@@ -396,7 +396,11 @@ ___sync_op_struct *sop_ptr;)
           int pi;
           int smp_flag = (new_pc > 1) ? 1 : 0;
           for (pi = 0; pi < new_pc; pi++)
-            ___PSTATE_FROM_PROCESSOR_ID(pi, ___vms)->mem.smp_active_ = smp_flag;
+            {
+              ___processor_state pps = ___PSTATE_FROM_PROCESSOR_ID(pi, ___vms);
+              pps->mem.smp_active_ = smp_flag;
+              ___GC_SYNC_WB_FLAGS (pps);
+            }
           if (old_pc <= 1 && new_pc > 1)
             {
               /* While smp_active_ == 0, processor 0 skipped runq bitmap updates.

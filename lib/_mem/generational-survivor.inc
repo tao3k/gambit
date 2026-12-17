@@ -258,7 +258,7 @@ ___processor_state ___ps;)
   if (the_msections == 0 ||
       alloc_msection == 0 ||
       (nb_msections_assigned != nb_msections_mature + nb_msections_survivor &&
-       alloc_msection->next == 0))
+       (alloc_msection->next == 0 || alloc_msection->next->gc_role == 8)))
     ms = 0;
   else
     ms = next_msection_without_locking (___ps, stack_msection);
@@ -763,8 +763,6 @@ ___msection *s;)
   s->major_hole_end = 0;
   s->major_hole_count = 0;
   s->major_sweep_state = 0;
-  gc_section_reset_cards (s);
-  gc_section_reset_card_starts (s);
 
   if (___vms->mem.nb_msections_survivor_ > 0)
     ___vms->mem.nb_msections_survivor_--;
@@ -800,7 +798,8 @@ ___SIZE_TS evac_removed_words;)
       ___BOOL high_eden_surv =
         (yalloc_w >= (___MSECTION_SIZE >> 1) &&
          eden_surv_w >= ___MSECTION_SIZE &&
-         eden_surv_w * 4 >= yalloc_w);
+         (eden_surv_w * 4 >= yalloc_w ||
+          eden_surv_w >= (___CAST(___SIZE_TS, 8) * ___MSECTION_SIZE)));
       ___BOOL low_eden_surv =
         (eden_surv_w < ___MSECTION_SIZE &&
          (yalloc_w == 0 || eden_surv_w * 7 < yalloc_w));

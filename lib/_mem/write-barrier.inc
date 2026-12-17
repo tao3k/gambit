@@ -143,6 +143,7 @@ ___HIDDEN void gc_reset_wb_caches
         (___ps)
 ___processor_state ___ps;)
 {
+  memset (___ps->mem.wb_young_sec_cache_, 0, sizeof (___ps->mem.wb_young_sec_cache_));
   memset (___ps->mem.wb_card_cache_, 0, sizeof (___ps->mem.wb_card_cache_));
   ___ps->mem.wb_young_lo_ = 0;
   ___ps->mem.wb_young_span_ = 0;

@@ -179,6 +179,11 @@ typedef struct ___pstate_os_struct {
 } ___pstate_os;
 
 #define ___GC_WB_CARD_CACHE_SIZE 32
+#define ___GC_WB_YOUNG_SEC_CACHE_SIZE 16
+#define ___GC_SYNC_WB_FLAGS(ps) \
+  ((ps)->mem.wb_flags_ = \
+     (((ps)->mem.satb_active_ != 0) ? 1u : 0u) | \
+     (((ps)->mem.smp_active_ != 0) ? 2u : 0u))
 
 typedef struct ___pstate_mem_struct {
 
@@ -212,13 +217,20 @@ ___WORD *alloc_heap_ptr_;
 /* allocation limit for movable objects in heap_msection */
 ___WORD *alloc_heap_limit_;
 
-/* Hot processor-private barrier mode flags (co-located with alloc_heap_start_
- * and alloc_heap_limit_ in the first L1 cache line; updated strictly at STW). */
+/* Self-aligned base address of active young heap_msection (0 if custom alloc or non-young). */
+___UWORD alloc_msection_base_;
+
+/* Hot processor-private barrier mode flags (co-located with alloc_msection_base_
+ * in the first L1 cache line; updated strictly at STW).
+ * wb_flags_ mirrors (satb_active_ ? 1 : 0) | (smp_active_ ? 2 : 0) so
+ * ___GC_STORE_SLOT checks both flags with a single load. */
+unsigned int wb_flags_;
 int satb_active_;
 int smp_active_;
 
-/* Direct-mapped cache of cards settled for this GC epoch (young msections,
- * processor state, or already-dirtied mature cards; reset on every GC). */
+/* Direct-mapped cache of settled young/survivor 1 MiB msection bases and
+ * settled 64-word cards for this GC epoch (reset on every GC). */
+___UWORD wb_young_sec_cache_[___GC_WB_YOUNG_SEC_CACHE_SIZE];
 ___UWORD wb_card_cache_[___GC_WB_CARD_CACHE_SIZE];
 
 /* start of current group of movable objects being copied by mark_array */
@@ -588,14 +600,17 @@ typedef struct ___procedural_interrupt_header_struct
     ___WORD *___gwb_s = (slot_ptr); \
     ___processor_state ___gwb_p = (ps); \
     ___UWORD ___gwb_a = ___CAST(___UWORD, ___gwb_s); \
-    ___UWORD ___gwb_lo = ___CAST(___UWORD, ___gwb_p->mem.alloc_heap_start_); \
-    ___UWORD ___gwb_hi = ___CAST(___UWORD, ___gwb_p->mem.alloc_heap_limit_); \
-    if (___EXPECT_FALSE(___gwb_a - ___gwb_lo >= ___gwb_hi - ___gwb_lo)) \
+    ___UWORD ___gwb_sec = ___gwb_a & ~___GC_MSECTION_ALIGN_MASK; \
+    if (___EXPECT_FALSE(___gwb_sec != ___gwb_p->mem.alloc_msection_base_)) \
       { \
-        ___UWORD ___gwb_card = ___gwb_a & ~___CAST(___UWORD, (___GC_CARD_WORDS * ___WS) - 1); \
-        ___UWORD ___gwb_cidx = (___gwb_a >> (___GC_CARD_SHIFT_WORDS + ___LWS)) & (___GC_WB_CARD_CACHE_SIZE - 1); \
-        if (___EXPECT_FALSE(___gwb_p->mem.wb_card_cache_[___gwb_cidx] != ___gwb_card)) \
-          ___gc_gen_barrier_cold(___gwb_p, (obj), ___gwb_s, ___gwb_v, ___EXT(___gc_write_barrier_slow_val)); \
+        ___UWORD ___gwb_sidx = (___gwb_sec >> (___LWS + 17)) & (___GC_WB_YOUNG_SEC_CACHE_SIZE - 1); \
+        if (___EXPECT_FALSE(___gwb_p->mem.wb_young_sec_cache_[___gwb_sidx] != ___gwb_sec)) \
+          { \
+            ___UWORD ___gwb_card = ___gwb_a & ~___CAST(___UWORD, (___GC_CARD_WORDS * ___WS) - 1); \
+            ___UWORD ___gwb_cidx = (___gwb_a >> (___GC_CARD_SHIFT_WORDS + ___LWS)) & (___GC_WB_CARD_CACHE_SIZE - 1); \
+            if (___EXPECT_FALSE(___gwb_p->mem.wb_card_cache_[___gwb_cidx] != ___gwb_card)) \
+              ___gc_gen_barrier_cold(___gwb_p, (obj), ___gwb_s, ___gwb_v, ___EXT(___gc_write_barrier_slow_val)); \
+          } \
       } \
   } while (0)
 
@@ -663,12 +678,13 @@ typedef struct ___procedural_interrupt_header_struct
     ___SCMOBJ ___gss_v = (val); \
     ___WORD *___gss_s = (slot_ptr); \
     ___processor_state ___gss_p = (ps); \
-    if (___EXPECT_FALSE(___gss_p->mem.satb_active_ != 0)) \
+    unsigned int ___gss_f = ___gss_p->mem.wb_flags_; \
+    if (___EXPECT_FALSE((___gss_f & 1u) != 0)) \
       ___gc_satb_slot_cold(___gss_p, ___gss_s, ___EXT(___gc_satb_barrier_val)); \
     if (___MEM_ALLOCATED(___gss_v)) \
       { \
         ___GC_GEN_BARRIER_ALLOC(___gss_p, (obj), ___gss_s, ___gss_v); \
-        if (___EXPECT_FALSE(___gss_p->mem.smp_active_ != 0)) \
+        if (___EXPECT_FALSE((___gss_f & 2u) != 0)) \
           ___WORD_STORE_RELEASE(___CAST(___VOLATILE ___WORD*, ___gss_s), ___gss_v); \
         else \
           ___WORD_STORE_RELAXED(___CAST(___VOLATILE ___WORD*, ___gss_s), ___gss_v); \
@@ -682,8 +698,25 @@ typedef struct ___procedural_interrupt_header_struct
     ___SCMOBJ ___gss_v = (val); \
     ___WORD *___gss_s = (slot_ptr); \
     ___processor_state ___gss_p = (ps); \
-    ___GC_WRITE_BARRIER_ALWAYS(___gss_p, ___gss_o, ___gss_s); \
-    if (___MEM_ALLOCATED(___gss_v) && ___EXPECT_FALSE(___gss_p->mem.smp_active_ != 0)) \
+    unsigned int ___gss_f = ___gss_p->mem.wb_flags_; \
+    if (___EXPECT_FALSE((___gss_f & 1u) != 0)) \
+      ___gc_satb_slot_cold(___gss_p, ___gss_s, ___EXT(___gc_satb_barrier_val)); \
+    { \
+      ___UWORD ___gwb_a = ___CAST(___UWORD, ___gss_s); \
+      ___UWORD ___gwb_sec = ___gwb_a & ~___GC_MSECTION_ALIGN_MASK; \
+      if (___EXPECT_FALSE(___gwb_sec != ___gss_p->mem.alloc_msection_base_)) \
+        { \
+          ___UWORD ___gwb_sidx = (___gwb_sec >> (___LWS + 17)) & (___GC_WB_YOUNG_SEC_CACHE_SIZE - 1); \
+          if (___EXPECT_FALSE(___gss_p->mem.wb_young_sec_cache_[___gwb_sidx] != ___gwb_sec)) \
+            { \
+              ___UWORD ___gwb_card = ___gwb_a & ~___CAST(___UWORD, (___GC_CARD_WORDS * ___WS) - 1); \
+              ___UWORD ___gwb_cidx = (___gwb_a >> (___GC_CARD_SHIFT_WORDS + ___LWS)) & (___GC_WB_CARD_CACHE_SIZE - 1); \
+              if (___EXPECT_FALSE(___gss_p->mem.wb_card_cache_[___gwb_cidx] != ___gwb_card)) \
+                ___gc_always_barrier_cold(___gss_p, ___gss_o, ___gss_s, ___EXT(___gc_write_barrier_slow)); \
+            } \
+        } \
+    } \
+    if (___MEM_ALLOCATED(___gss_v) && ___EXPECT_FALSE((___gss_f & 2u) != 0)) \
       ___WORD_STORE_RELEASE(___CAST(___VOLATILE ___WORD*, ___gss_s), ___gss_v); \
     else \
       ___WORD_STORE_RELAXED(___CAST(___VOLATILE ___WORD*, ___gss_s), ___gss_v); \
@@ -692,7 +725,8 @@ typedef struct ___procedural_interrupt_header_struct
   do { \
     ___SCMOBJ ___gs3_v = (val); \
     ___processor_state ___gs3_p = (ps); \
-    if (___EXPECT_FALSE(___gs3_p->mem.satb_active_ != 0)) \
+    unsigned int ___gs3_f = ___gs3_p->mem.wb_flags_; \
+    if (___EXPECT_FALSE((___gs3_f & 1u) != 0)) \
       { \
         ___gc_satb_slot_cold(___gs3_p, (s1), ___EXT(___gc_satb_barrier_val)); \
         ___gc_satb_slot_cold(___gs3_p, (s2), ___EXT(___gc_satb_barrier_val)); \
@@ -703,7 +737,7 @@ typedef struct ___procedural_interrupt_header_struct
         ___GC_GEN_BARRIER_ALLOC(___gs3_p, (obj), (s1), ___gs3_v); \
         if (___EXPECT_FALSE(((___CAST(___UWORD, (s1)) ^ ___CAST(___UWORD, (s3))) >> (___GC_CARD_SHIFT_WORDS + ___LWS)) != 0)) \
           ___GC_GEN_BARRIER_ALLOC(___gs3_p, (obj), (s3), ___gs3_v); \
-        if (___EXPECT_FALSE(___gs3_p->mem.smp_active_ != 0)) \
+        if (___EXPECT_FALSE((___gs3_f & 2u) != 0)) \
           { \
             ___WORD_STORE_RELEASE(___CAST(___VOLATILE ___WORD*, (s1)), ___gs3_v); \
             ___WORD_STORE_RELEASE(___CAST(___VOLATILE ___WORD*, (s2)), ___gs3_v); \
@@ -733,10 +767,18 @@ typedef struct ___procedural_interrupt_header_struct
       ___gc_satb_slot_cold(___gwb_p, ___gwb_s, ___EXT(___gc_satb_barrier_val)); \
     { \
       ___UWORD ___gwb_a = ___CAST(___UWORD, ___gwb_s); \
-      ___UWORD ___gwb_lo = ___CAST(___UWORD, ___gwb_p->mem.alloc_heap_start_); \
-      ___UWORD ___gwb_hi = ___CAST(___UWORD, ___gwb_p->mem.alloc_heap_limit_); \
-      if (___EXPECT_FALSE(___gwb_a - ___gwb_lo >= ___gwb_hi - ___gwb_lo)) \
-        ___gc_always_barrier_cold(___gwb_p, (obj), ___gwb_s, ___EXT(___gc_write_barrier_slow)); \
+      ___UWORD ___gwb_sec = ___gwb_a & ~___GC_MSECTION_ALIGN_MASK; \
+      if (___EXPECT_FALSE(___gwb_sec != ___gwb_p->mem.alloc_msection_base_)) \
+        { \
+          ___UWORD ___gwb_sidx = (___gwb_sec >> (___LWS + 17)) & (___GC_WB_YOUNG_SEC_CACHE_SIZE - 1); \
+          if (___EXPECT_FALSE(___gwb_p->mem.wb_young_sec_cache_[___gwb_sidx] != ___gwb_sec)) \
+            { \
+              ___UWORD ___gwb_card = ___gwb_a & ~___CAST(___UWORD, (___GC_CARD_WORDS * ___WS) - 1); \
+              ___UWORD ___gwb_cidx = (___gwb_a >> (___GC_CARD_SHIFT_WORDS + ___LWS)) & (___GC_WB_CARD_CACHE_SIZE - 1); \
+              if (___EXPECT_FALSE(___gwb_p->mem.wb_card_cache_[___gwb_cidx] != ___gwb_card)) \
+                ___gc_always_barrier_cold(___gwb_p, (obj), ___gwb_s, ___EXT(___gc_write_barrier_slow)); \
+            } \
+        } \
     } \
   } while (0)
 

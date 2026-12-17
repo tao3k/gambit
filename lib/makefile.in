@@ -111,7 +111,8 @@ MEMORY_SOURCES = _mem/configuration.inc _mem/heap-parameters.inc \
   _mem/still-and-object-allocation.inc _mem/symbols-and-keywords.inc \
   _mem/diagnostics.inc _mem/heap-sections.inc _mem/generational-survivor.inc \
   _mem/gc-roots-and-marking.inc _mem/object-scanning.inc \
-  _mem/generational-minor.inc _mem/concurrent-satb-mark.inc \
+  _mem/generational-minor.inc _mem/generational-card-scan.inc \
+  _mem/concurrent-satb-mark.inc \
   _mem/concurrent-satb-remark.inc _mem/concurrent-immix-sweep.inc \
   _mem/mem-setup-cleanup.inc \
   _mem/wills-and-weak-tables.inc _mem/weak-table-sweep.inc \

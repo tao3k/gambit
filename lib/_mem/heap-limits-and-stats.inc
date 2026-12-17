@@ -60,6 +60,7 @@ ___PSDKR)
       heap_msection != 0 &&
       heap_msection != stack_msection &&
       heap_msection->gc_gen == 0 &&
+      heap_msection->gc_full_span == 0 &&
       alloc_heap_ptr > alloc_heap_limit - ___MSECTION_FUDGE &&
       ___UNTAG(nonexecutable_wills) == 0)
     {

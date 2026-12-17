@@ -369,6 +369,7 @@ ___processor_state ___ps;)
       ___ps->mem.satb_active_ =
         (___WORD_LOAD_ACQUIRE (&___vms->mem.major_phase_) == ___GC_MAJOR_CONCURRENT_MARK)
         ? 1 : 0;
+      ___GC_SYNC_WB_FLAGS (___ps);
       sync_ffi_gate_leave (life);
       return;
     }
@@ -393,6 +394,7 @@ ___processor_state ___ps;)
       ___ps->mem.satb_active_ =
         (___WORD_LOAD_ACQUIRE (&___vms->mem.major_phase_) == ___GC_MAJOR_CONCURRENT_MARK)
         ? 1 : 0;
+      ___GC_SYNC_WB_FLAGS (___ps);
       sync_ffi_gate_leave (life);
       return;
     }
@@ -410,6 +412,7 @@ ___processor_state ___ps;)
   ___ps->mem.satb_active_ =
     (___WORD_LOAD_ACQUIRE (&___vms->mem.major_phase_) == ___GC_MAJOR_CONCURRENT_MARK)
     ? 1 : 0;
+  ___GC_SYNC_WB_FLAGS (___ps);
   if (life->sync_block_new_parks > 0)
     wake_prev = SYNC_PART_BUMP (life);
   SYNC_PART_UNLOCK (life);

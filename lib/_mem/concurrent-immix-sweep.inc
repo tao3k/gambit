@@ -415,6 +415,7 @@ ___virtual_machine_state ___vms;)
     {
       ___processor_state ps = ___PSTATE_FROM_PROCESSOR_ID(p, ___vms);
       ps->mem.satb_active_ = 0;
+      ___GC_SYNC_WB_FLAGS (ps);
       ps->mem.satb_idx_ = 0;
       ___WORD_STORE_RELEASE(&ps->mem.satb_overflow_, 0);
       ps->mem.satb_seen_epoch_ = 0;
@@ -481,33 +482,41 @@ ___PSDKR)
           else if (___vms->mem.nb_msections_mature_ > 0 &&
                    ___vms->mem.occupied_words_mature_movable_ > 0)
             {
-              ___BOOL has_pacing_work =
-                (___vms->mem.occupied_words_mature_movable_ >= ___MSECTION_SIZE ||
-                 ___vms->mem.occupied_words_still_ >= (___MSECTION_SIZE >> 1));
-              if (!has_pacing_work)
-                {
-                  int wp;
-                  int wnp = ___vms->processor_count;
-                  for (wp = 0; wp < wnp; wp++)
-                    if (___UNTAG(___PSTATE_FROM_PROCESSOR_ID(wp, ___vms)->mem.nonexecutable_wills_) != 0)
-                      {
-                        has_pacing_work = 1;
-                        break;
-                      }
-                }
-              if (has_pacing_work)
-                {
-                  ___SIZE_TS total_mature_words =
-                    ___vms->mem.occupied_words_mature_movable_ +
-                    ___vms->mem.occupied_words_still_;
-                  ___SIZE_TS pacing_thresh = total_mature_words << 2;
-                  ___SIZE_TS min_pacing = ___CAST(___SIZE_TS, 8) * ___MSECTION_SIZE;
-                  if (pacing_thresh < min_pacing)
-                    pacing_thresh = min_pacing;
-                  if (___CAST(___SIZE_TS, ___WORD_LOAD_RELAXED(&___vms->mem.minor_young_words_since_major_))
-                      >= pacing_thresh)
-                    start_major = 1;
-                }
+              ___BOOL has_wills = 0;
+              int wp;
+              int wnp = ___vms->processor_count;
+              for (wp = 0; wp < wnp; wp++)
+                if (___UNTAG(___PSTATE_FROM_PROCESSOR_ID(wp, ___vms)->mem.nonexecutable_wills_) != 0)
+                  {
+                    has_wills = 1;
+                    break;
+                  }
+              {
+                ___BOOL has_still_pressure =
+                  (___vms->mem.occupied_words_still_ >= (___MSECTION_SIZE >> 1));
+                ___BOOL has_pacing_work =
+                  has_wills ||
+                  has_still_pressure ||
+                  (___vms->mem.nb_msections_mature_ >= 4 &&
+                   ___vms->mem.occupied_words_mature_movable_ >= (___CAST(___SIZE_TS, 4) * ___MSECTION_SIZE)) ||
+                  (___vms->mem.nb_msections_mature_ >= 8);
+                if (has_pacing_work)
+                  {
+                    ___SIZE_TS total_mature_words =
+                      ___vms->mem.occupied_words_mature_movable_ +
+                      ___vms->mem.occupied_words_still_;
+                    ___SIZE_TS pacing_thresh = total_mature_words << 2;
+                    ___SIZE_TS min_pacing =
+                      (has_wills || has_still_pressure)
+                      ? (___CAST(___SIZE_TS, 8) * ___MSECTION_SIZE)
+                      : (___CAST(___SIZE_TS, 16) * ___MSECTION_SIZE);
+                    if (pacing_thresh < min_pacing)
+                      pacing_thresh = min_pacing;
+                    if (___CAST(___SIZE_TS, ___WORD_LOAD_RELAXED(&___vms->mem.minor_young_words_since_major_))
+                        >= pacing_thresh)
+                      start_major = 1;
+                  }
+              }
             }
           if (start_major && ___vms->mem.the_msections_ != 0)
             {

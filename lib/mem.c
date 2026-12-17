@@ -40,6 +40,7 @@
 #include "_mem/gc-roots-and-marking.inc"
 #include "_mem/object-scanning.inc"
 #include "_mem/generational-minor.inc"
+#include "_mem/generational-card-scan.inc"
 #include "_mem/concurrent-satb-mark.inc"
 #include "_mem/concurrent-satb-remark.inc"
 #include "_mem/concurrent-immix-sweep.inc"

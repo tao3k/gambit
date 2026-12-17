@@ -219,6 +219,7 @@ ___processor_state ___ps;)
   alloc_stack_ptr = 0;
 
   heap_msection = 0;
+  ___ps->mem.alloc_msection_base_ = 0;
   surv_msection = 0;
   surv_heap_start = 0;
   surv_heap_ptr = 0;
@@ -253,6 +254,7 @@ ___processor_state ___ps;)
      == ___GC_MAJOR_CONCURRENT_MARK) ? 1 : 0;
   ___ps->mem.smp_active_ =
     (___VMSTATE_FROM_PSTATE(___ps)->processor_count > 1) ? 1 : 0;
+  ___GC_SYNC_WB_FLAGS (___ps);
   ___ps->mem.satb_idx_ = 0;
   ___ps->mem.satb_overflow_ = 0;
   ___ps->mem.satb_seen_epoch_ = 0;
@@ -663,6 +665,7 @@ ___processor_state src_ps;)
     }
 
   src_ps->mem.satb_active_ = 0;
+  ___GC_SYNC_WB_FLAGS (src_ps);
   gc_reset_wb_caches (src_ps);
 }
 

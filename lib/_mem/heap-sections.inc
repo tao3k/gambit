@@ -66,6 +66,11 @@ ___msection *ms;)
   else
     result = alloc_msection->next; /* move to next free msection */
 
+  /* Full-span 1 MiB Eden from-space sections (gc_role == 8) sit contiguously
+   * at the tail during Minor/Full-Immix GC and must never be overwritten. */
+  if (result != 0 && result->gc_role == 8)
+    result = 0;
+
   if (result == 0)
     {
       /*
@@ -290,6 +295,12 @@ ___processor_state ___ps;
 ___msection *ms;)
 {
   heap_msection = ms;
+  ___ps->mem.alloc_msection_base_ =
+    (___VMSTATE_FROM_PSTATE(___ps)->mem.custom_msection_alloc_ == 0 &&
+     ms != 0 &&
+     ms->gc_gen == 0)
+    ? (___CAST(___UWORD, ms) & ~___GC_MSECTION_ALIGN_MASK)
+    : 0;
 
   alloc_heap_start = start_of_tospace(ms);
   alloc_heap_limit = alloc_heap_start + (___MSECTION_SIZE>>1);
@@ -363,6 +374,43 @@ ___msection *ms;)
       ms->gc_full_span = 0;
       set_heap_msection_possibly_sharing_with_stack (___ps, ms);
     }
+  ___ps->mem.alloc_msection_base_ = 0;
+}
+
+
+static inline void set_eden_heap_msection
+   ___P((___processor_state ___ps,
+         ___msection *ms),
+        (___ps,
+         ms)
+___processor_state ___ps;
+___msection *ms;)
+{
+  ___virtual_machine_state ___vms = ___VMSTATE_FROM_PSTATE(___ps);
+  if (ms != stack_msection &&
+      (ms->gc_flags & ___GC_SEC_VIRGIN_EMPTY) != 0 &&
+      ___GSTATE->setup_params.max_heap == 0 &&
+      ___vms->mem.custom_msection_alloc_ == 0 &&
+      (___vms->mem.nb_msections_mature_ + ___vms->mem.nb_msections_survivor_) > 0)
+    {
+      ms->active_offset = 0;
+      ms->gc_gen = 0;
+      ms->gc_role = 0;
+      ms->gc_full_span = 1;
+      ms->gc_flags &= ~___GC_SEC_VIRGIN_EMPTY;
+      heap_msection = ms;
+      ___ps->mem.alloc_msection_base_ =
+        ___CAST(___UWORD, ms) & ~___GC_MSECTION_ALIGN_MASK;
+      alloc_heap_start = ms->base;
+      alloc_heap_limit = ms->base + ___MSECTION_SIZE;
+      alloc_heap_ptr = alloc_heap_start;
+    }
+  else
+    {
+      ms->gc_flags &= ~___GC_SEC_VIRGIN_EMPTY;
+      ms->gc_full_span = 0;
+      set_heap_msection_possibly_sharing_with_stack (___ps, ms);
+    }
 }
 
 
@@ -372,11 +420,13 @@ ___HIDDEN void next_heap_msection_without_locking
 ___processor_state ___ps;)
 {
   ___msection *ms;
+  ___UWORD prev_base = ___ps->mem.alloc_msection_base_;
   words_prev_msections += alloc_heap_ptr - alloc_heap_start;
   ___WORD_STORE_RELAXED(&___ps->mem.local_young_escaped_, 1);
+  if (prev_base != 0)
+    ___ps->mem.wb_young_sec_cache_[(prev_base >> (___LWS + 17)) & (___GC_WB_YOUNG_SEC_CACHE_SIZE - 1)] = prev_base;
   ms = next_msection_without_locking (___ps, stack_msection);
-  ms->gc_flags &= ~___GC_SEC_VIRGIN_EMPTY;
-  set_heap_msection_possibly_sharing_with_stack (___ps, ms);
+  set_eden_heap_msection (___ps, ms);
 }
 
 
@@ -386,13 +436,15 @@ ___HIDDEN void next_heap_msection
 ___processor_state ___ps;)
 {
   ___msection *ms;
+  ___UWORD prev_base = ___ps->mem.alloc_msection_base_;
   words_prev_msections += alloc_heap_ptr - alloc_heap_start;
   ___WORD_STORE_RELAXED(&___ps->mem.local_young_escaped_, 1);
+  if (prev_base != 0)
+    ___ps->mem.wb_young_sec_cache_[(prev_base >> (___LWS + 17)) & (___GC_WB_YOUNG_SEC_CACHE_SIZE - 1)] = prev_base;
   ALLOC_MEM_LOCK();
   ms = next_msection_without_locking (___ps, stack_msection);
   ALLOC_MEM_UNLOCK();
-  ms->gc_flags &= ~___GC_SEC_VIRGIN_EMPTY;
-  set_heap_msection_possibly_sharing_with_stack (___ps, ms);
+  set_eden_heap_msection (___ps, ms);
 }
 
 
@@ -508,6 +560,7 @@ ___virtual_machine_state ___vms;)
       words_prev_msections = 0;
       stack_msection = 0;
       heap_msection = 0;
+      ___ps->mem.alloc_msection_base_ = 0;
       surv_msection = 0;
       surv_heap_start = 0;
       surv_heap_ptr = 0;

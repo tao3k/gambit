@@ -899,6 +899,7 @@ ___virtual_machine_state ___vms;)
       ps->mem.satb_seen_epoch_ = 0;
       ps->mem.major_mark_local_idx_ = 0;
       ps->mem.satb_active_ = 1;
+      ___GC_SYNC_WB_FLAGS (ps);
     }
 
   if (still_lo <= still_hi)

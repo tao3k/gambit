@@ -477,6 +477,7 @@ ___PSDKR)
     {
       ___processor_state ps = ___PSTATE_FROM_PROCESSOR_ID(p, ___vms);
       ps->mem.satb_active_ = 0;
+      ___GC_SYNC_WB_FLAGS (ps);
       ps->mem.satb_seen_epoch_ = 0;
     }
 

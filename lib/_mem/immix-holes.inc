@@ -605,6 +605,7 @@ ___SIZE_TS min_words;)
                 memset (starts + card_lo, ___GC_CARD_NO_OBJ_START, card_count);
 
               heap_msection = s;
+              ___ps->mem.alloc_msection_base_ = 0;
               alloc_heap_start = half_base + h_lo;
               alloc_heap_limit = half_base + h_hi;
               alloc_heap_ptr = alloc_heap_start;
