@@ -941,6 +941,7 @@ CONF_VOIDPTR_WIDTH
 EGREP
 GREP
 CONF_MAX_CHR
+CONF_PRESERVE_NONE
 CONF_GNUC_HOST_FUNCTION_ATTRIBUTES_OPTIMIZED_MODULE
 CONF_GNUC_HOST_FUNCTION_ATTRIBUTES_UNOPTIMIZED_MODULE
 CONF_OPTIMIZED_MODULE_LIMIT
@@ -5222,6 +5223,52 @@ $as_echo "#define ___DONT_TRUST_C_TCO /**/" >>confdefs.h
 fi
 fi
 
+# Choose the host calling convention once for the runtime and all modules.
+# A compiler may ignore an unknown attribute on a function or its pointer.
+CONF_PRESERVE_NONE=0
+if test "$ENABLE_CPLUSPLUS" != yes && test "$ENABLE_TRUST_C_TCO" = yes; then
+
+{ $as_echo "$as_me:${as_lineno-$LINENO}: checking for GCC preserve_none on x86-64 or AArch64 Linux hosts" >&5
+$as_echo_n "checking for GCC preserve_none on x86-64 or AArch64 Linux hosts... " >&6; }
+if ${gambit_cv_host_preserve_none+:} false; then :
+  $as_echo_n "(cached) " >&6
+else
+
+    save_CFLAGS=$CFLAGS
+    CFLAGS="$CFLAGS -Werror=attributes -Werror=incompatible-pointer-types"
+    cat confdefs.h - <<_ACEOF >conftest.$ac_ext
+/* end confdefs.h.  */
+
+#if !defined(__GNUC__) || __GNUC__ < 16 || defined(__clang__)
+#error requires GCC 16 or later
+#endif
+#if !defined(__linux__) || defined(__ILP32__) || !(defined(__x86_64__) || defined(__aarch64__))
+#error unsupported host
+#endif
+typedef void (__attribute__((preserve_none)) *host)(long);
+static void __attribute__((preserve_none)) enter(long);
+static void __attribute__((preserve_none)) enter(long n) { (void)n; }
+host target = enter;
+void __attribute__((preserve_none)) dispatch(host h) { h(1); }
+
+_ACEOF
+if ac_fn_c_try_compile "$LINENO"; then :
+  gambit_cv_host_preserve_none=yes
+else
+  gambit_cv_host_preserve_none=no
+fi
+rm -f core conftest.err conftest.$ac_objext conftest.$ac_ext
+    CFLAGS=$save_CFLAGS
+
+fi
+{ $as_echo "$as_me:${as_lineno-$LINENO}: result: $gambit_cv_host_preserve_none" >&5
+$as_echo "$gambit_cv_host_preserve_none" >&6; }
+  if test "$gambit_cv_host_preserve_none" = yes; then
+    CONF_PRESERVE_NONE=1
+  fi
+fi
+
+
 ###############################################################################
 #
 # Check if expensive GCC optimizations should be used.  This makes the
@@ -5505,7 +5552,6 @@ echo BUILD_TARGETS="$BUILD_TARGETS"
 # Check the size of the type "void*".  On many systems it is the same
 # size as "long".  If this isn't the case then define
 # ___VOIDPTR_WIDTH appropriately.
-
 
 
 { $as_echo "$as_me:${as_lineno-$LINENO}: checking for grep that handles long lines and -e" >&5

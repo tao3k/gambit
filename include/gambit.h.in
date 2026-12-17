@@ -6697,6 +6697,16 @@ ___SET_R0(___ps->handler_break)
 #define ___GLOSTRUCT(i,glo)glo
 #endif
 
+/* Separately compiled modules must use the runtime's host ABI. */
+#if @CONF_PRESERVE_NONE@
+#if !__has_attribute(preserve_none) || defined(__clang__) || ___GNUC_VERSION < 1600000
+#error "This Gambit installation requires GCC with preserve_none support"
+#endif
+#define ___HOST_ABI __attribute__((preserve_none))
+#else
+#define ___HOST_ABI
+#endif
+
 #define ___HOST_PROC ___SM(___MH_PROC,___PH_PROC)
 #define ___HOST_LBL0 ___SM(1,___PH_LBL0)
 
@@ -6866,7 +6876,7 @@ ___CB_R20 ___CB_R21 ___CB_R22 ___CB_R23 ___CB_R24 ___CB_HEAP
 #endif
 
 #define ___BEGIN_COD \
-___HIDDEN void ___GNUC_HOST_FUNCTION_ATTRIBUTES ___HOST_PROC ___P((___HOST_PROC_PARAMS_ANSI),(___HOST_PROC_PARAMS_ID) \
+___HIDDEN void ___GNUC_HOST_FUNCTION_ATTRIBUTES ___HOST_ABI ___HOST_PROC ___P((___HOST_PROC_PARAMS_ANSI),(___HOST_PROC_PARAMS_ID) \
 ___HOST_PROC_PARAMS_KR) { \
 ___WORD ___start, ___temp; \
 ___S32 ___s32_temp; /*******************/ \
@@ -8947,7 +8957,7 @@ switch (na) \
 #if defined(___MULTIPLE_HOSTS) && defined(___USE_PROPER_TAIL_CALL_EXCLUSIVELY_TO_EXIT_HOST)
 
 /* For a known procedure in this module the host is known too. */
-#define ___DECL_P_HOST(host) ___HIDDEN void host(___HOST_PROC_PARAMS_ANSI);
+#define ___DECL_P_HOST(host) ___HIDDEN void ___HOST_ABI host(___HOST_PROC_PARAMS_ANSI);
 #define ___JUMPINTHOST(nargs,prc,lbl,host) \
 { nargs ___pc = prc; \
   ___HOST_PROC_UPDATE_PC_ALL \
@@ -12669,7 +12679,7 @@ typedef struct ___aligned_processor_state_struct
 #endif
   } ___aligned_processor_state_struct;
 
-typedef void (*___host) ___P((___HOST_PROC_PARAMS_ANSI),());
+typedef void (___HOST_ABI *___host) ___P((___HOST_PROC_PARAMS_ANSI),());
 
 typedef struct ___label_struct
   {

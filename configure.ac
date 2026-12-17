@@ -588,6 +588,35 @@ if test "$ENABLE_TRUST_C_TCO" = no; then
 fi
 fi
 
+# Choose the host calling convention once for the runtime and all modules.
+# A compiler may ignore an unknown attribute on a function or its pointer.
+CONF_PRESERVE_NONE=0
+if test "$ENABLE_CPLUSPLUS" != yes && test "$ENABLE_TRUST_C_TCO" = yes; then
+  AC_CACHE_CHECK([for GCC preserve_none on x86-64 or AArch64 Linux hosts],
+    [gambit_cv_host_preserve_none], [
+    save_CFLAGS=$CFLAGS
+    CFLAGS="$CFLAGS -Werror=attributes -Werror=incompatible-pointer-types"
+    AC_COMPILE_IFELSE([AC_LANG_SOURCE([[
+#if !defined(__GNUC__) || __GNUC__ < 16 || defined(__clang__)
+#error requires GCC 16 or later
+#endif
+#if !defined(__linux__) || defined(__ILP32__) || !(defined(__x86_64__) || defined(__aarch64__))
+#error unsupported host
+#endif
+typedef void (__attribute__((preserve_none)) *host)(long);
+static void __attribute__((preserve_none)) enter(long);
+static void __attribute__((preserve_none)) enter(long n) { (void)n; }
+host target = enter;
+void __attribute__((preserve_none)) dispatch(host h) { h(1); }
+    ]])], [gambit_cv_host_preserve_none=yes], [gambit_cv_host_preserve_none=no])
+    CFLAGS=$save_CFLAGS
+  ])
+  if test "$gambit_cv_host_preserve_none" = yes; then
+    CONF_PRESERVE_NONE=1
+  fi
+fi
+AC_SUBST(CONF_PRESERVE_NONE)
+
 ###############################################################################
 #
 # Check if expensive GCC optimizations should be used.  This makes the
