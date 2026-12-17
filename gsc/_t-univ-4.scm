@@ -1592,14 +1592,14 @@
        (^ (^var-declaration
            'scmobj
            tmp
-           (^fixnum-box
-            (univ-wrap+ ctx
-                        (^fixnum-unbox (^vector-ref arg1
-                                                    (^fixnum-unbox arg2)))
-                        (^fixnum-unbox arg3))))
+           (^vector-ref arg1
+                        (^fixnum-unbox arg2)))
           (^vector-set! arg1
                         (^fixnum-unbox arg2)
-                        tmp)
+                        (^fixnum-box
+                         (univ-wrap+ ctx
+                                     (^fixnum-unbox tmp)
+                                     (^fixnum-unbox arg3))))
           (return tmp))))))
 
 (univ-define-prim-bool "##u8vector?" #t
