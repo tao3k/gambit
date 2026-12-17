@@ -81,6 +81,16 @@
 (##define-macro (macro-unused-obj)   `',(##type-cast -14 (##type #f)))
 (##define-macro (macro-deleted-obj)  `',(##type-cast -15 (##type #f)))
 
+;; The missing argument object, #!missing-argument, is built at run time
+;; with ##type-cast when compiling to C, so that a compiler that does not
+;; know it yet can bootstrap these sources.  The other targets represent it
+;; with a class and need the constant (##type-cast is the identity there).
+
+(##define-macro (macro-missing-argument-obj)
+  `(macro-case-target
+    ((c C) (##type-cast -12 (##type #f)))
+    (else ',(##type-cast -12 (##type #f)))))
+
 ;;- - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
 
 (##define-macro (macro-end-of-cont-marker) `(##void))

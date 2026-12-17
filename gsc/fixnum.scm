@@ -89,6 +89,8 @@ write-returning-len-without-read-macros
 display-returning-len
 rest-object
 rest-object?
+missing-argument-object
+missing-argument-object?
 s16vect->list
 s16vect-length
 s16vect-ref
@@ -1312,6 +1314,7 @@ univ-glo-use
 univ-java-pre7?
 univ-js-define-globals-using-assignment
 univ-key-representation
+univ-missing-argument-representation
 univ-keyword-representation
 univ-max-memoized-fixnum
 univ-mdigit-base
@@ -1554,6 +1557,7 @@ univ-emit-keyword-obj
 univ-emit-keyword-unbox
 univ-emit-keyword?
 univ-emit-member
+univ-emit-missing-argument
 univ-emit-new
 univ-emit-new*
 univ-emit-new-continuation

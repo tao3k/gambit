@@ -196,6 +196,7 @@
 (define optional-desc (special-desc -9))
 (define keyobj-desc   (special-desc -10))
 (define rest-desc     (special-desc -11))
+(define missing-desc  (special-desc -12))
 (define unused-desc   (special-desc -14))
 (define deleted-desc  (special-desc -15))
 
@@ -400,6 +401,7 @@
         ((optional-object? object)    optional-desc)
         ((key-object? object)         keyobj-desc)
         ((rest-object? object)        rest-desc)
+        ((missing-argument-object? object) missing-desc)
         ((unused-object? object)      unused-desc)
         ((deleted-object? object)     deleted-desc)
         ((pair? object)               pair-desc)

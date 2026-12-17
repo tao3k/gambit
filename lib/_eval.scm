@@ -1060,6 +1060,7 @@
                 #!key
                 #!rest
                 ))
+      (##eq? val (macro-missing-argument-obj))
       (##vector? val)
       (##u8vector? val)
       (macro-if-s8vector  (##s8vector? val)  #f)

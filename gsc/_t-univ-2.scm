@@ -4962,6 +4962,19 @@ EOF
       (^new 'deleted)
       '(public)))
 
+    ((missing_argument)
+     (rts-class
+      'missing_argument
+      '() ;; properties
+      'scmobj)) ;; extends
+
+    ((missing_argument_obj)
+     (rts-field
+      'missing_argument_obj
+      'scmobj
+      (^new 'missing_argument)
+      '(public)))
+
     ((unused)
      (rts-class
       'unused

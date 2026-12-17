@@ -3094,7 +3094,7 @@ end-of-code
 (##define-macro (unused-tag)         #x7b)
 (##define-macro (deleted-tag)        #x7c)
 (##define-macro (promise-tag)        #x7d)
-(##define-macro (unassigned1-tag)    #x7e)
+(##define-macro (missing-argument-tag) #x7e)
 (##define-macro (unassigned2-tag)    #x7f)
 
 (##define-macro (s8vector-tag)       #x00)
@@ -3798,6 +3798,8 @@ end-of-code
             ((eq? obj #!optional)          (write-u8 (optional-tag)))
             ((eq? obj #!key)               (write-u8 (key-tag)))
             ((eq? obj #!rest)              (write-u8 (rest-tag)))
+            ((eq? obj (macro-missing-argument-obj))
+             (write-u8 (missing-argument-tag)))
 
             ((macro-case-target ((c C) #t) (else #f))
 
@@ -4139,6 +4141,9 @@ end-of-code
 
                         ((fx= x (rest-tag))
                          #!rest)
+
+                        ((fx= x (missing-argument-tag))
+                         (macro-missing-argument-obj))
 
                         ((fx= x (promise-tag))
                          (let ((obj (make-delay-promise #f)))

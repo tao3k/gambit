@@ -327,6 +327,8 @@
          'key)
         ((rest-object? obj)
          'rest)
+        ((missing-argument-object? obj)
+         'missing)
         ((symbol-object? obj)
          'subtyped)
         ((keyword-object? obj)
