@@ -36,6 +36,7 @@
 #include "_setup/math-fallbacks.inc"
 #include "_setup/c-call-handler.inc"
 #include "_setup/no-gc-region.inc"
+#include "_setup/no-gc-ring.inc"
 #include "_setup/lowlevel-exec.inc"
 #include "_setup/subprocedure-intro.inc"
 #include "_setup/pstate-vmstate-setup.inc"

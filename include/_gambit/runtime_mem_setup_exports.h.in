@@ -297,6 +297,45 @@ ___IMP_FUNC(___SCMOBJ,___call_in_no_gc_region)
          ___SIZE_TS scratch_words,
          int *violation_out),
         ());
+___IMP_FUNC(___SCMOBJ,___make_no_gc_ring)
+   ___P((___processor_state ___ps,
+         ___SCMOBJ slot_count_obj,
+         ___SCMOBJ slot_bytes_obj),
+        ());
+___IMP_FUNC(___SCMOBJ,___no_gc_ring_try_push_fixnum)
+   ___P((___SCMOBJ ring,
+         ___SCMOBJ val),
+        ());
+___IMP_FUNC(___SCMOBJ,___no_gc_ring_try_pop_fixnum)
+   ___P((___SCMOBJ ring),
+        ());
+___IMP_FUNC(___SCMOBJ,___no_gc_ring_try_push_words)
+   ___P((___SCMOBJ ring,
+         ___SCMOBJ src_vec,
+         ___SCMOBJ src_idx_obj,
+         int expected_subtype),
+        ());
+___IMP_FUNC(___SCMOBJ,___no_gc_ring_try_pop_words)
+   ___P((___SCMOBJ ring,
+         ___SCMOBJ dst_vec,
+         ___SCMOBJ dst_idx_obj,
+         int expected_subtype),
+        ());
+___IMP_FUNC(___SCMOBJ,___no_gc_ring_try_push_u8)
+   ___P((___SCMOBJ ring,
+         ___SCMOBJ src_u8,
+         ___SCMOBJ len_obj),
+        ());
+___IMP_FUNC(___SCMOBJ,___no_gc_ring_try_pop_u8)
+   ___P((___SCMOBJ ring,
+         ___SCMOBJ dst_u8),
+        ());
+___IMP_FUNC(___SCMOBJ,___no_gc_ring_count)
+   ___P((___SCMOBJ ring),
+        ());
+___IMP_FUNC(___SCMOBJ,___no_gc_ring_capacity)
+   ___P((___SCMOBJ ring),
+        ());
 ___IMP_FUNC(___SCMOBJ,___setup_vmstate)
    ___P((___virtual_machine_state ___vms),
         ());
