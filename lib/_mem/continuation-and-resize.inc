@@ -391,6 +391,8 @@ ___BOOL force_contract;)
           target_nb_sections = prev_nb_sections;
       }
     adjust_msections (&the_msections, target_nb_sections);
+    if (force_contract || target_nb_sections <= 4)
+      flush_warm_msection_pool ();
     if (the_msections != 0 && the_msections->nb_sections != prev_nb_sections)
       {
         gc_refresh_young_head (___vms);

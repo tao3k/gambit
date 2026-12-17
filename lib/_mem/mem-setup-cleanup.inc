@@ -227,6 +227,7 @@ ___processor_state ___ps;)
   surv_heap_chunk_limit = 0;
   ___ps->mem.gc_saw_surv_ = 0;
   ___ps->mem.still_surv_retained_ = 0;
+  ___ps->mem.gc_m0_cache_epoch_ = 0;
   alloc_heap_start = 0;
   alloc_heap_ptr = 0;
 
@@ -387,6 +388,7 @@ ___virtual_machine_state ___vms;)
   ___vms->mem.surv_low_cooldown_ = 0u;
   ___vms->mem.surv_demand_active_ = 0;
   ___vms->mem.minor_surv_enabled_ = 0;
+  ___vms->mem.surv_claim_epoch_ = 1;
   gc_is_minor = 0;
   ___vms->mem.card_overflow_any_ = 0;
   ___vms->mem.still_dirty_any_ = 0;
@@ -731,6 +733,7 @@ ___virtual_machine_state ___vms;)
 
 void ___cleanup_mem ___PVOID
 {
+  flush_warm_msection_pool ();
   free_psections ();
 #if !defined(___SINGLE_THREADED_VMS) || !defined(___SINGLE_VM)
   ___MUTEX_DESTROY(___GSTATE->mem.global_mem_lock);

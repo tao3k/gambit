@@ -34,16 +34,19 @@ ___WORD n;)
 #endif
 {
   ___PSGET
+  ___virtual_machine_state ___vms = ___VMSTATE_FROM_PSTATE(___ps);
   ___WORD *alloc = alloc_heap_ptr;
   ___WORD *limit = alloc_heap_limit;
   ___BOOL check_mature_evac =
     (gc_is_minor == ___GC_MODE_FULL || gc_is_minor == ___GC_MODE_MINOR_EVAC);
-  ___BOOL surv_on =
-    (___VMSTATE_FROM_PSTATE(___ps)->mem.minor_surv_enabled_ != 0);
+  ___BOOL surv_on = (___vms->mem.minor_surv_enabled_ != 0);
+  ___BOOL has_surv = (surv_on || ___vms->mem.nb_msections_survivor_ != 0);
+  ___WORD *salloc = surv_on ? surv_heap_ptr : 0;
+  ___WORD *slimit = surv_on ? surv_heap_limit : 0;
   ___UWORD last_card_key = ~___CAST(___UWORD, 0);
   ___msection *tail_mat_sec = 0;
 #ifndef ___SINGLE_THREADED_VMS
-  ___BOOL is_single = (___VMSTATE_FROM_PSTATE(___ps)->processor_count <= 1);
+  ___BOOL is_single = (___vms->processor_count <= 1);
 #else
   ___BOOL is_single = 1;
 #endif
@@ -79,27 +82,25 @@ ___WORD n;)
             subtype = ___HD_SUBTYPE(head);
             head_typ = ___HD_TYP(head);
 
-            if (head_typ == ___MOVABLE0 &&
-                ___VMSTATE_FROM_PSTATE(___ps)->mem.custom_msection_alloc_ == 0)
-              {
-                ___msection *src_sec =
-                  ___CAST(___msection*, ___CAST(___UWORD, body - 1) & ~___GC_MSECTION_ALIGN_MASK);
-                m0_loc = gc_movable0_loc (src_sec, body - 1);
-              }
+            if (___EXPECT_FALSE(has_surv) &&
+                head_typ == ___MOVABLE0 &&
+                ___vms->mem.custom_msection_alloc_ == 0)
+              m0_loc = gc_movable0_loc_cached (___ps, ___vms, body - 1);
 
-            if (head_typ == ___MOVABLE0 && m0_loc == 2)
+            if (___EXPECT_FALSE(m0_loc == 2))
               {
                 /* Already copied into new Survivor to-space during this GC: live in place. */
                 ___ps->mem.gc_saw_surv_ = 1;
                 if (tail_mat_sec != 0)
                   gc_dirty_mature_range (tail_mat_sec, cell, cell + 1);
               }
-            else if (head_typ == ___MOVABLE0 &&
+            else if (surv_on &&
+                     head_typ == ___MOVABLE0 &&
                      m0_loc == 0 &&
-                     surv_on &&
                      subtype != ___sWEAK &&
                      gc_try_copy_eden_to_survivor (___ps, cell, obj, body, head,
                                                    subtype, is_single,
+                                                   &salloc, &slimit,
                                                    &tail_mat_sec, &cell))
               {
                 if (cell != 0) goto again;
@@ -108,9 +109,9 @@ ___WORD n;)
                 (___EXPECT_FALSE(check_mature_evac) &&
                  head_typ == ___MOVABLE1 &&
                  ((gc_is_minor == ___GC_MODE_FULL &&
-                   gc_addr_is_full_fromspace (___VMSTATE_FROM_PSTATE(___ps), body - 1)) ||
+                   gc_addr_is_full_fromspace (___vms, body - 1)) ||
                   (gc_is_minor == ___GC_MODE_MINOR_EVAC &&
-                   gc_addr_in_evac_section (___VMSTATE_FROM_PSTATE(___ps), body - 1)))))
+                   gc_addr_in_evac_section (___vms, body - 1)))))
               {
                 ___SIZE_TS words = ___HD_WORDS(head);
                 ___WORD promoted_head = (head & ~___TMASK) | ___MOVABLE1;
@@ -211,10 +212,19 @@ ___WORD n;)
                     tail_mat_sec = 0;
                   }
 
-                while (words > 0)
+                if (___EXPECT_TRUE(words == 2))
                   {
-                    *alloc++ = *body++;
-                    words--;
+                    alloc[0] = body[0];
+                    alloc[1] = body[1];
+                    alloc += 2;
+                  }
+                else
+                  {
+                    while (words > 0)
+                      {
+                        *alloc++ = *body++;
+                        words--;
+                      }
                   }
 #if ___WS == 4
                 if (pad)
@@ -316,6 +326,8 @@ ___WORD n;)
     }
 
   alloc_heap_ptr = alloc;
+  if (surv_on)
+    surv_heap_ptr = salloc;
 }
 
 

@@ -60,10 +60,13 @@ ___msection *sec;)
 }
 
 
-___HIDDEN void gc_section_init_metadata
-   ___P((___msection *sec),
-        (sec)
-___msection *sec;)
+___HIDDEN void gc_section_init_metadata_ex
+   ___P((___msection *sec,
+         ___BOOL is_fresh_os_zero),
+        (sec,
+         is_fresh_os_zero)
+___msection *sec;
+___BOOL is_fresh_os_zero;)
 {
   int h;
   sec->active_offset = 0;
@@ -86,11 +89,23 @@ ___msection *sec;)
   sec->major_sweep_state = 0;
   sec->gc_pad0 = 0;
   sec->gc_pad1 = 0;
-  gc_section_reset_cards (sec);
+  if (!is_fresh_os_zero)
+    {
+      gc_section_reset_cards (sec);
+      memset (section_major_mark_bits (sec),
+              0,
+              ___msection_major_mark_bytes(___MSECTION_SIZE));
+    }
+}
+
+
+___HIDDEN void gc_section_init_metadata
+   ___P((___msection *sec),
+        (sec)
+___msection *sec;)
+{
+  gc_section_init_metadata_ex (sec, 0);
   gc_section_reset_card_starts (sec);
-  memset (section_major_mark_bits (sec),
-          0,
-          ___msection_major_mark_bytes(___MSECTION_SIZE));
 }
 
 
@@ -128,7 +143,7 @@ ___HIDDEN void gc_reset_wb_caches
         (___ps)
 ___processor_state ___ps;)
 {
-  ___ps->mem.wb_last_card_lo_ = 0;
+  memset (___ps->mem.wb_card_cache_, 0, sizeof (___ps->mem.wb_card_cache_));
   ___ps->mem.wb_young_lo_ = 0;
   ___ps->mem.wb_young_span_ = 0;
   ___ps->mem.gc_card_hints_.count = 0;

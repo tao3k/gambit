@@ -280,10 +280,10 @@ ___virtual_machine_state ___vms;)
         s->gc_flags &= ~(___GC_SEC_VIRGIN_EMPTY | ___GC_SEC_HAS_WEAK);
       if (s == old_alloc)
         past_old_alloc = 1;
-      gc_section_reset_cards (s);
-      gc_section_reset_card_starts (s);
     }
 
+  ___WORD_STORE_RELAXED(&___vms->mem.surv_claim_epoch_,
+                        ___WORD_LOAD_RELAXED(&___vms->mem.surv_claim_epoch_) + 1);
   alloc = young_head;
 
   /* Assign contiguous stack sections [0..np-1] right at young_head_. */
@@ -372,6 +372,8 @@ ___virtual_machine_state ___vms;)
             }
           else
             {
+              gc_section_reset_cards (stack_msection);
+              gc_section_reset_card_starts (stack_msection);
               set_heap_msection_possibly_sharing_with_stack (___ps, stack_msection);
             }
         }
@@ -607,6 +609,7 @@ ___virtual_machine_state ___vms;)
         }
 
       ps->mem.words_prev_msections_ = 0;
+      memset (ps->mem.wb_card_cache_, 0, sizeof (ps->mem.wb_card_cache_));
       ___WORD_STORE_RELAXED(&ps->mem.local_young_escaped_, 0);
       ps->mem.gc_local_eligible_ = 0;
       ps->mem.satb_seen_epoch_ = 0;

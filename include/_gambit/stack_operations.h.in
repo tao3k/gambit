@@ -37,11 +37,7 @@ do { \
   ___SCMOBJ ___sg_x = (x); \
   ___WORD *___sg_slot = &___GLO(i,glo); \
   if (___EXPECT_FALSE(___ps->mem.satb_active_ != 0)) \
-    { \
-      ___SCMOBJ ___sg_old = ___WORD_LOAD_RELAXED(___CAST(___VOLATILE ___WORD*, ___sg_slot)); \
-      if (___MEM_ALLOCATED(___sg_old)) \
-        ___EXT(___gc_satb_barrier_val)(___ps, ___sg_old); \
-    } \
+    ___gc_satb_slot_cold(___ps, ___sg_slot, ___EXT(___gc_satb_barrier_val)); \
   if (___EXPECT_FALSE(___MEM_ALLOCATED(___sg_x))) \
     { \
       ___WORD_STORE_RELAXED(&___ps->mem.local_young_escaped_, 1); \

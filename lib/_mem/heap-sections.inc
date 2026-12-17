@@ -341,6 +341,8 @@ ___HIDDEN void set_promo_heap_msection
 ___processor_state ___ps;
 ___msection *ms;)
 {
+  gc_section_reset_cards (ms);
+  gc_section_reset_card_starts (ms);
   if (ms != stack_msection &&
       (ms->gc_flags & ___GC_SEC_VIRGIN_EMPTY) != 0 &&
       ___GSTATE->setup_params.max_heap == 0 &&
@@ -484,10 +486,10 @@ ___virtual_machine_state ___vms;)
       s->major_hole_end = 0;
       s->major_hole_count = 0;
       s->major_sweep_state = 0;
-      gc_section_reset_cards (s);
-      gc_section_reset_card_starts (s);
     }
 
+  ___WORD_STORE_RELAXED(&___vms->mem.surv_claim_epoch_,
+                        ___WORD_LOAD_RELAXED(&___vms->mem.surv_claim_epoch_) + 1);
   nb_msections_mature = 0;
   nb_msections_survivor = 0;
   survivor_head = 0;
@@ -535,12 +537,16 @@ ___virtual_machine_state ___vms;)
         {
           alloc_msection = alloc;
           alloc->gc_role = 1;
+          gc_section_reset_cards (alloc);
+          gc_section_reset_card_starts (alloc);
           set_heap_msection (___ps, alloc);
           alloc = alloc->next;
           nb_msections_assigned++;
         }
       else
         {
+          gc_section_reset_cards (stack_msection);
+          gc_section_reset_card_starts (stack_msection);
           set_heap_msection_possibly_sharing_with_stack (___ps, stack_msection);
         }
 

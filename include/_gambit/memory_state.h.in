@@ -178,6 +178,8 @@ typedef struct ___pstate_os_struct {
 
 } ___pstate_os;
 
+#define ___GC_WB_CARD_CACHE_SIZE 32
+
 typedef struct ___pstate_mem_struct {
 
 /* location of tospace in each msection */
@@ -214,6 +216,10 @@ ___WORD *alloc_heap_limit_;
  * and alloc_heap_limit_ in the first L1 cache line; updated strictly at STW). */
 int satb_active_;
 int smp_active_;
+
+/* Direct-mapped cache of cards settled for this GC epoch (young msections,
+ * processor state, or already-dirtied mature cards; reset on every GC). */
+___UWORD wb_card_cache_[___GC_WB_CARD_CACHE_SIZE];
 
 /* start of current group of movable objects being copied by mark_array */
 ___WORD *alloc_heap_chunk_start_;
@@ -260,8 +266,7 @@ ___WORD *gc_wm_cut_fp_;
 int gc_wm_cut_link_;
 ___WORD gc_wm_cold_cf_;
 
-/* 3-word write-barrier bypass cache (reset on every fresh nursery section) */
-___UWORD wb_last_card_lo_;
+/* 2-word write-barrier bypass cache (reset on every fresh nursery section) */
 ___UWORD wb_young_lo_;
 ___UWORD wb_young_span_;
 
@@ -322,6 +327,8 @@ int mark_array_call_line_; /* where was mark_array called */
 
 #endif
 
+#define ___GC_M0_LOC_CACHE_SIZE 128
+
 /* Per-processor STW Minor-GC Survivor copy destination (age 0 -> age 1). */
 ___msection *surv_msection_;
 ___WORD *surv_heap_start_;
@@ -331,6 +338,8 @@ ___WORD *surv_heap_chunk_start_;
 ___WORD *surv_heap_chunk_limit_;
 int gc_saw_surv_;
 int still_surv_retained_;
+___UWORD gc_m0_loc_cache_[___GC_M0_LOC_CACHE_SIZE];
+___UWORD gc_m0_cache_epoch_;
 
 #ifdef ___CALL_GC_FREQUENTLY
 int gc_calls_to_punt_;
@@ -468,6 +477,7 @@ unsigned int perm_build_streak_;
 unsigned int surv_low_cooldown_;
 unsigned char surv_demand_active_;
 unsigned char minor_surv_enabled_;
+___VOLATILE ___WORD surv_claim_epoch_;
 int gc_is_minor_;
 ___VOLATILE ___WORD card_overflow_any_;
 ___VOLATILE ___WORD still_dirty_any_;
@@ -559,11 +569,19 @@ typedef struct ___procedural_interrupt_header_struct
 
 /*
  * Unified pre-store write barrier and mature in-place shrink macros.
- * Fast path elides immediate RHS values (1 tag check), active young nursery
- * stores (1 unsigned range check), O(1) self-aligned 1 MiB byte card marking
- * (with cold-path RHS generation filtering), and inline ___STILL_MARK dirty-bit
- * elision (zero calls once a still container is dirty or young).
+ * Inline fast path keeps hot single-host functions compact: elides immediate
+ * RHS values (1 tag check) and active young nursery stores (1 unsigned range
+ * check), delegating cold SATB deletion, self-aligned 1 MiB byte-card marking,
+ * and ___STILL_MARK dirty-bit elision to out-of-line ___GC_COLD_ATTR helpers.
  */
+#if defined(__GNUC__) || defined(__clang__)
+#define ___GC_COLD_ATTR __attribute__((noinline, cold, unused))
+#elif defined(_MSC_VER)
+#define ___GC_COLD_ATTR __declspec(noinline)
+#else
+#define ___GC_COLD_ATTR
+#endif
+
 #define ___GC_GEN_BARRIER_ALLOC(ps,obj,slot_ptr,val) \
   do { \
     ___SCMOBJ ___gwb_v = (val); \
@@ -574,37 +592,10 @@ typedef struct ___procedural_interrupt_header_struct
     ___UWORD ___gwb_hi = ___CAST(___UWORD, ___gwb_p->mem.alloc_heap_limit_); \
     if (___EXPECT_FALSE(___gwb_a - ___gwb_lo >= ___gwb_hi - ___gwb_lo)) \
       { \
-        ___WORD *___gwb_vb = ___BODY0(___gwb_v); \
-        int ___gwb_vt = ___HD_TYP(___WORD_LOAD_RELAXED(___CAST(___VOLATILE ___WORD*, &___gwb_vb[-1]))); \
-        if (___EXPECT_FALSE(___gwb_vt == ___MOVABLE0 || \
-                            (___gwb_vt == ___STILL && \
-                             (___WORD_LOAD_RELAXED(___CAST(___VOLATILE ___WORD*, &___gwb_vb[___GC_STILL_MARK_BODY_OFFSET])) & 3) == ___STILL_YOUNG_CLEAN))) \
-          { \
-            ___SCMOBJ ___gwb_o = (obj); \
-            ___WORD_STORE_RELAXED(&___gwb_p->mem.local_young_escaped_, 1); \
-            if (___EXPECT_TRUE(___MEM_ALLOCATED(___gwb_o))) \
-              { \
-                ___WORD *___gwb_ob = ___BODY0(___gwb_o); \
-                int ___gwb_ot = ___HD_TYP(___WORD_LOAD_RELAXED(___CAST(___VOLATILE ___WORD*, &___gwb_ob[-1]))); \
-                if (___EXPECT_TRUE(___gwb_ot == ___MOVABLE1)) \
-                  { \
-                    ___msection *___gwb_sec = ___CAST(___msection*, ___gwb_a & ~___GC_MSECTION_ALIGN_MASK); \
-                    ___UWORD ___gwb_cidx = (___gwb_a & ___GC_MSECTION_ALIGN_MASK) >> (___GC_CARD_SHIFT_WORDS + ___LWS); \
-                    ___VOLATILE ___U8 *___gwb_cp = &___gwb_sec->card_bytes[___gwb_cidx]; \
-                    if (___EXPECT_FALSE(___U8_LOAD_RELAXED(___gwb_cp) == 0)) \
-                      { \
-                        ___U8_STORE_RELEASE(___gwb_cp, 1); \
-                        if (___EXPECT_FALSE(___WORD_LOAD_RELAXED(&___gwb_sec->card_dirty_any) == 0)) \
-                          ___WORD_STORE_RELEASE(&___gwb_sec->card_dirty_any, 1); \
-                      } \
-                  } \
-                else if (___EXPECT_FALSE(___gwb_ot == ___STILL)) \
-                  { \
-                    if (___EXPECT_FALSE((___WORD_LOAD_RELAXED(___CAST(___VOLATILE ___WORD*, &___gwb_ob[___GC_STILL_MARK_BODY_OFFSET])) & 3) == ___STILL_MATURE_CLEAN)) \
-                      ___EXT(___gc_write_barrier_slow_val)(___gwb_p, ___gwb_o, ___gwb_s, ___gwb_v); \
-                  } \
-              } \
-          } \
+        ___UWORD ___gwb_card = ___gwb_a & ~___CAST(___UWORD, (___GC_CARD_WORDS * ___WS) - 1); \
+        ___UWORD ___gwb_cidx = (___gwb_a >> (___GC_CARD_SHIFT_WORDS + ___LWS)) & (___GC_WB_CARD_CACHE_SIZE - 1); \
+        if (___EXPECT_FALSE(___gwb_p->mem.wb_card_cache_[___gwb_cidx] != ___gwb_card)) \
+          ___gc_gen_barrier_cold(___gwb_p, (obj), ___gwb_s, ___gwb_v, ___EXT(___gc_write_barrier_slow_val)); \
       } \
   } while (0)
 
@@ -614,11 +605,7 @@ typedef struct ___procedural_interrupt_header_struct
     ___WORD *___gwb_s0 = (slot_ptr); \
     ___processor_state ___gwb_p0 = (ps); \
     if (___EXPECT_FALSE(___gwb_p0->mem.satb_active_ != 0)) \
-      { \
-        ___SCMOBJ ___gwb_old = ___WORD_LOAD_RELAXED(___CAST(___VOLATILE ___WORD*, ___gwb_s0)); \
-        if (___MEM_ALLOCATED(___gwb_old)) \
-          ___EXT(___gc_satb_barrier_val)(___gwb_p0, ___gwb_old); \
-      } \
+      ___gc_satb_slot_cold(___gwb_p0, ___gwb_s0, ___EXT(___gc_satb_barrier_val)); \
     if (___MEM_ALLOCATED(___gwb_v0)) \
       ___GC_GEN_BARRIER_ALLOC(___gwb_p0, (obj), ___gwb_s0, ___gwb_v0); \
   } while (0)
@@ -637,11 +624,7 @@ typedef struct ___procedural_interrupt_header_struct
     ___WORD *___gss_s = (slot_ptr); \
     ___processor_state ___gss_p = (ps); \
     if (___EXPECT_FALSE(___gss_p->mem.satb_active_ != 0)) \
-      { \
-        ___SCMOBJ ___gss_old = ___WORD_LOAD_RELAXED(___CAST(___VOLATILE ___WORD*, ___gss_s)); \
-        if (___MEM_ALLOCATED(___gss_old)) \
-          ___EXT(___gc_satb_barrier_val)(___gss_p, ___gss_old); \
-      } \
+      ___gc_satb_slot_cold(___gss_p, ___gss_s, ___EXT(___gc_satb_barrier_val)); \
     if (___MEM_ALLOCATED(___gss_v)) \
       ___GC_GEN_BARRIER_ALLOC(___gss_p, (obj), ___gss_s, ___gss_v); \
     ___WORD_STORE_RELAXED(___gss_s, ___gss_v); \
@@ -660,12 +643,9 @@ typedef struct ___procedural_interrupt_header_struct
     ___processor_state ___gs3_p = (ps); \
     if (___EXPECT_FALSE(___gs3_p->mem.satb_active_ != 0)) \
       { \
-        ___SCMOBJ ___gs3_o1 = ___WORD_LOAD_RELAXED(___CAST(___VOLATILE ___WORD*, (s1))); \
-        ___SCMOBJ ___gs3_o2 = ___WORD_LOAD_RELAXED(___CAST(___VOLATILE ___WORD*, (s2))); \
-        ___SCMOBJ ___gs3_o3 = ___WORD_LOAD_RELAXED(___CAST(___VOLATILE ___WORD*, (s3))); \
-        if (___MEM_ALLOCATED(___gs3_o1)) ___EXT(___gc_satb_barrier_val)(___gs3_p, ___gs3_o1); \
-        if (___MEM_ALLOCATED(___gs3_o2)) ___EXT(___gc_satb_barrier_val)(___gs3_p, ___gs3_o2); \
-        if (___MEM_ALLOCATED(___gs3_o3)) ___EXT(___gc_satb_barrier_val)(___gs3_p, ___gs3_o3); \
+        ___gc_satb_slot_cold(___gs3_p, (s1), ___EXT(___gc_satb_barrier_val)); \
+        ___gc_satb_slot_cold(___gs3_p, (s2), ___EXT(___gc_satb_barrier_val)); \
+        ___gc_satb_slot_cold(___gs3_p, (s3), ___EXT(___gc_satb_barrier_val)); \
       } \
     if (___MEM_ALLOCATED(___gs3_v)) \
       { \
@@ -684,11 +664,7 @@ typedef struct ___procedural_interrupt_header_struct
     ___WORD *___gss_s = (slot_ptr); \
     ___processor_state ___gss_p = (ps); \
     if (___EXPECT_FALSE(___gss_p->mem.satb_active_ != 0)) \
-      { \
-        ___SCMOBJ ___gss_old = ___WORD_LOAD_RELAXED(___CAST(___VOLATILE ___WORD*, ___gss_s)); \
-        if (___MEM_ALLOCATED(___gss_old)) \
-          ___EXT(___gc_satb_barrier_val)(___gss_p, ___gss_old); \
-      } \
+      ___gc_satb_slot_cold(___gss_p, ___gss_s, ___EXT(___gc_satb_barrier_val)); \
     if (___MEM_ALLOCATED(___gss_v)) \
       { \
         ___GC_GEN_BARRIER_ALLOC(___gss_p, (obj), ___gss_s, ___gss_v); \
@@ -718,12 +694,9 @@ typedef struct ___procedural_interrupt_header_struct
     ___processor_state ___gs3_p = (ps); \
     if (___EXPECT_FALSE(___gs3_p->mem.satb_active_ != 0)) \
       { \
-        ___SCMOBJ ___gs3_o1 = ___WORD_LOAD_RELAXED(___CAST(___VOLATILE ___WORD*, (s1))); \
-        ___SCMOBJ ___gs3_o2 = ___WORD_LOAD_RELAXED(___CAST(___VOLATILE ___WORD*, (s2))); \
-        ___SCMOBJ ___gs3_o3 = ___WORD_LOAD_RELAXED(___CAST(___VOLATILE ___WORD*, (s3))); \
-        if (___MEM_ALLOCATED(___gs3_o1)) ___EXT(___gc_satb_barrier_val)(___gs3_p, ___gs3_o1); \
-        if (___MEM_ALLOCATED(___gs3_o2)) ___EXT(___gc_satb_barrier_val)(___gs3_p, ___gs3_o2); \
-        if (___MEM_ALLOCATED(___gs3_o3)) ___EXT(___gc_satb_barrier_val)(___gs3_p, ___gs3_o3); \
+        ___gc_satb_slot_cold(___gs3_p, (s1), ___EXT(___gc_satb_barrier_val)); \
+        ___gc_satb_slot_cold(___gs3_p, (s2), ___EXT(___gc_satb_barrier_val)); \
+        ___gc_satb_slot_cold(___gs3_p, (s3), ___EXT(___gc_satb_barrier_val)); \
       } \
     if (___MEM_ALLOCATED(___gs3_v)) \
       { \
@@ -757,44 +730,13 @@ typedef struct ___procedural_interrupt_header_struct
     ___WORD *___gwb_s = (slot_ptr); \
     ___processor_state ___gwb_p = (ps); \
     if (___EXPECT_FALSE(___gwb_p->mem.satb_active_ != 0)) \
-      { \
-        ___SCMOBJ ___gwb_old = ___WORD_LOAD_RELAXED(___CAST(___VOLATILE ___WORD*, ___gwb_s)); \
-        if (___MEM_ALLOCATED(___gwb_old)) \
-          ___EXT(___gc_satb_barrier_val)(___gwb_p, ___gwb_old); \
-      } \
+      ___gc_satb_slot_cold(___gwb_p, ___gwb_s, ___EXT(___gc_satb_barrier_val)); \
     { \
       ___UWORD ___gwb_a = ___CAST(___UWORD, ___gwb_s); \
       ___UWORD ___gwb_lo = ___CAST(___UWORD, ___gwb_p->mem.alloc_heap_start_); \
       ___UWORD ___gwb_hi = ___CAST(___UWORD, ___gwb_p->mem.alloc_heap_limit_); \
       if (___EXPECT_FALSE(___gwb_a - ___gwb_lo >= ___gwb_hi - ___gwb_lo)) \
-        { \
-          ___SCMOBJ ___gwb_o = (obj); \
-          ___WORD_STORE_RELAXED(&___gwb_p->mem.local_young_escaped_, 1); \
-          if (___EXPECT_TRUE(___MEM_ALLOCATED(___gwb_o))) \
-            { \
-              ___WORD *___gwb_ob = ___BODY0(___gwb_o); \
-              int ___gwb_ot = ___HD_TYP(___WORD_LOAD_RELAXED(___CAST(___VOLATILE ___WORD*, &___gwb_ob[-1]))); \
-              if (___EXPECT_TRUE(___gwb_ot == ___MOVABLE1)) \
-                { \
-                  ___msection *___gwb_sec = ___CAST(___msection*, ___gwb_a & ~___GC_MSECTION_ALIGN_MASK); \
-                  ___UWORD ___gwb_cidx = (___gwb_a & ___GC_MSECTION_ALIGN_MASK) >> (___GC_CARD_SHIFT_WORDS + ___LWS); \
-                  ___VOLATILE ___U8 *___gwb_cp = &___gwb_sec->card_bytes[___gwb_cidx]; \
-                  if (___EXPECT_FALSE(___U8_LOAD_RELAXED(___gwb_cp) == 0)) \
-                    { \
-                      ___U8_STORE_RELEASE(___gwb_cp, 1); \
-                      if (___EXPECT_FALSE(___WORD_LOAD_RELAXED(&___gwb_sec->card_dirty_any) == 0)) \
-                        ___WORD_STORE_RELEASE(&___gwb_sec->card_dirty_any, 1); \
-                    } \
-                } \
-              else if (___EXPECT_FALSE(___gwb_ot == ___STILL)) \
-                { \
-                  if (___EXPECT_FALSE((___WORD_LOAD_RELAXED(___CAST(___VOLATILE ___WORD*, &___gwb_ob[___GC_STILL_MARK_BODY_OFFSET])) & 3) == ___STILL_MATURE_CLEAN)) \
-                    ___EXT(___gc_write_barrier_slow)(___gwb_p, ___gwb_o, ___gwb_s); \
-                } \
-            } \
-          else \
-            ___EXT(___gc_write_barrier_slow)(___gwb_p, ___gwb_o, ___gwb_s); \
-        } \
+        ___gc_always_barrier_cold(___gwb_p, (obj), ___gwb_s, ___EXT(___gc_write_barrier_slow)); \
     } \
   } while (0)
 

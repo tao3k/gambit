@@ -50,6 +50,54 @@ ___WORD *hdr_ptr;)
 }
 
 
+/*
+ * L1D-friendly direct-mapped cache for gc_movable0_loc:
+ * All 1 MiB self-aligned ___msection headers collide in L1D Cache Set 0.
+ * Caching uniform-role msections in a 1 KiB per-processor array eliminates
+ * Set-0 conflict misses across up to 128 MiB of live Eden/Survivor sections.
+ * Half-span role-7 sections (whose loc depends on active_offset) bypass the
+ * cache and bump surv_claim_epoch_ on claim so stale entries cannot exist.
+ */
+static inline int gc_movable0_loc_cached
+   ___P((___processor_state ___ps,
+         ___virtual_machine_state ___vms,
+         ___WORD *hdr_ptr),
+        (___ps,
+         ___vms,
+         hdr_ptr)
+___processor_state ___ps;
+___virtual_machine_state ___vms;
+___WORD *hdr_ptr;)
+{
+  ___UWORD sec_u = ___CAST(___UWORD, hdr_ptr) & ~___GC_MSECTION_ALIGN_MASK;
+  ___UWORD epoch =
+    ___CAST(___UWORD, ___WORD_LOAD_RELAXED(&___vms->mem.surv_claim_epoch_));
+  unsigned int idx;
+  ___UWORD ent;
+
+  if (___EXPECT_FALSE(___ps->mem.gc_m0_cache_epoch_ != epoch))
+    {
+      memset (___ps->mem.gc_m0_loc_cache_, 0, sizeof (___ps->mem.gc_m0_loc_cache_));
+      ___ps->mem.gc_m0_cache_epoch_ = epoch;
+    }
+
+  idx = ___CAST(unsigned int,
+                ((sec_u >> (___LWS + 17)) ^ (sec_u >> (___LWS + 24))) &
+                (___GC_M0_LOC_CACHE_SIZE - 1));
+  ent = ___ps->mem.gc_m0_loc_cache_[idx];
+  if (___EXPECT_TRUE((ent & ~___CAST(___UWORD, 3)) == sec_u))
+    return ___CAST(int, ent & 3);
+
+  {
+    ___msection *src_sec = ___CAST(___msection*, sec_u);
+    int loc = gc_movable0_loc (src_sec, hdr_ptr);
+    if (!(src_sec->gc_role == 7 && src_sec->gc_full_span == 0))
+      ___ps->mem.gc_m0_loc_cache_[idx] = sec_u | ___CAST(___UWORD, loc);
+    return loc;
+  }
+}
+
+
 static inline ___BOOL gc_movable0_is_fromspace
    ___P((___virtual_machine_state ___vms,
          ___WORD *hdr_ptr),
@@ -229,6 +277,8 @@ ___processor_state ___ps;)
 
   ms->gc_role = 7;
   set_surv_heap_msection (___ps, ms);
+  if (ms->gc_full_span == 0)
+    ___FETCH_AND_ADD_WORD(&___VMSTATE_FROM_PSTATE(___ps)->mem.surv_claim_epoch_, 1);
   prepare_surv_msection (___ps);
   return 1;
 }
@@ -237,8 +287,8 @@ ___processor_state ___ps;)
 /*
  * Copy one Old Eden (___MOVABLE0, m0_loc == 0) object into the processor's
  * Survivor to-space (gc_role == 7, preserving ___MOVABLE0 header).
- * Returns 1 if handled (copied or forwarded by a racing worker), setting
- * `*next_cell_out` for tail-marking; returns 0 to spill directly to Mature.
+ * Keeps salloc/slimit in caller registers across objects; only syncs back
+ * to surv_heap_ptr/surv_heap_limit on chunk or msection rollover.
  */
 static inline ___BOOL gc_try_copy_eden_to_survivor
    ___P((___processor_state ___ps,
@@ -248,6 +298,8 @@ static inline ___BOOL gc_try_copy_eden_to_survivor
          ___WORD head,
          int subtype,
          ___BOOL is_single,
+         ___WORD **salloc_io,
+         ___WORD **slimit_io,
          ___msection **tail_mat_sec_io,
          ___WORD **next_cell_out),
         (___ps,
@@ -257,6 +309,8 @@ static inline ___BOOL gc_try_copy_eden_to_survivor
          head,
          subtype,
          is_single,
+         salloc_io,
+         slimit_io,
          tail_mat_sec_io,
          next_cell_out)
 ___processor_state ___ps;
@@ -266,12 +320,14 @@ ___WORD *body;
 ___WORD head;
 int subtype;
 ___BOOL is_single;
+___WORD **salloc_io;
+___WORD **slimit_io;
 ___msection **tail_mat_sec_io;
 ___WORD **next_cell_out;)
 {
   ___SIZE_TS words = ___HD_WORDS(head);
-  ___WORD *salloc = surv_heap_ptr;
-  ___WORD *slimit = surv_heap_limit;
+  ___WORD *salloc = *salloc_io;
+  ___WORD *slimit = *slimit_io;
 #if ___WS == 4
   ___BOOL pad = 0;
 #endif
@@ -279,10 +335,10 @@ ___WORD **next_cell_out;)
   (void)is_single;
 
 #if ___WS == 4
-  while (surv_msection == 0 ||
-         salloc + words + (subtype >= ___sS64VECTOR ? 2 : 1) > slimit)
+  while (___EXPECT_FALSE(salloc == 0 ||
+                         salloc + words + (subtype >= ___sS64VECTOR ? 2 : 1) > slimit))
 #else
-  while (surv_msection == 0 || salloc + words + 1 > slimit)
+  while (___EXPECT_FALSE(salloc == 0 || salloc + words + 1 > slimit))
 #endif
     {
       if (surv_msection != 0)
@@ -291,7 +347,11 @@ ___WORD **next_cell_out;)
           end_surv_chunk (___ps);
         }
       if (!next_surv_heap_msection (___ps))
-        return 0;
+        {
+          *salloc_io = 0;
+          *slimit_io = 0;
+          return 0;
+        }
       salloc = surv_heap_ptr;
       slimit = surv_heap_limit;
     }
@@ -325,7 +385,8 @@ ___WORD **next_cell_out;)
         {
           ___SCMOBJ fw = ___TAG(___UNTAG_AS(head_now, ___FORW), ___TYP(obj));
           salloc--;
-          surv_heap_ptr = salloc;
+          *salloc_io = salloc;
+          *slimit_io = slimit;
           *cell = fw;
           if (___HD_TYP(___BODY0(fw)[-1]) == ___MOVABLE0)
             {
@@ -350,10 +411,19 @@ ___WORD **next_cell_out;)
   else
     *next_cell_out = 0;
 
-  while (words > 0)
+  if (___EXPECT_TRUE(words == 2))
     {
-      *salloc++ = *body++;
-      words--;
+      salloc[0] = body[0];
+      salloc[1] = body[1];
+      salloc += 2;
+    }
+  else
+    {
+      while (words > 0)
+        {
+          *salloc++ = *body++;
+          words--;
+        }
     }
 
 #if ___WS == 4
@@ -361,7 +431,7 @@ ___WORD **next_cell_out;)
     *salloc++ = ___MAKE_HD(0, ___sVECTOR, ___MOVABLE0);
 #endif
 
-  if (salloc >= surv_heap_chunk_limit)
+  if (___EXPECT_FALSE(salloc >= surv_heap_chunk_limit))
     {
       surv_heap_ptr = salloc;
       end_surv_chunk (___ps);
@@ -373,13 +443,19 @@ ___WORD **next_cell_out;)
           surv_msection = 0;
           surv_heap_ptr = 0;
           surv_heap_limit = 0;
+          salloc = 0;
+          slimit = 0;
         }
       else
-        start_surv_chunk (___ps);
+        {
+          start_surv_chunk (___ps);
+          salloc = surv_heap_ptr;
+          slimit = surv_heap_limit;
+        }
     }
-  else
-    surv_heap_ptr = salloc;
 
+  *salloc_io = salloc;
+  *slimit_io = slimit;
   return 1;
 }
 
