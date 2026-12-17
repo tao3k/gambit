@@ -524,6 +524,9 @@
 
   (define poll-interval 100)
 
+  ;; small so that code with interrupts disabled does not delay polling
+  (define unwind-interval 7)
+
   ;;---------------------------------------------------------------------------
 
   ;; GVM registers
@@ -1364,6 +1367,29 @@
            (^ (^if (^<= inc (^int 0))
                    (^ (^assign (gvm-state-pollcount-use ctx 'wr)
                                poll-interval)
+                      (if (and (univ-stack-resizable? ctx)
+                               (not (eq? (target-name (ctx-target ctx)) 'go)) ;; TODO : find an efficient way to shrink the stack in go
+                               (not (eq? (target-name (ctx-target ctx)) 'python))) ;; TODO : find an efficient way to shrink the stack in python
+                          (^array-shrink! (^rts-field-use 'stack) (^+ (^rts-field-use 'sp) (^int 1)))
+                          (^))))
+              (^return (^upcast* 'ctrlpt 'jumpable dest)))))))))
+
+  (univ-define-rtlib-feature 'unwind
+   (univ-rtlib-feature-method
+    '(public)
+    'jumpable
+    (list (univ-field 'dest 'ctrlpt))
+    "\n"
+    '()
+    (lambda (ctx)
+      (let ((dest (^local-var 'dest)))
+        (^inc-by
+         (gvm-state-pollcount-use ctx 'rdwr)
+         -1
+         (lambda (inc)
+           (^ (^if (^<= inc (^int 0))
+                   (^ (^assign (gvm-state-pollcount-use ctx 'wr)
+                               unwind-interval)
                       (if (and (univ-stack-resizable? ctx)
                                (not (eq? (target-name (ctx-target ctx)) 'go)) ;; TODO : find an efficient way to shrink the stack in go
                                (not (eq? (target-name (ctx-target ctx)) 'python))) ;; TODO : find an efficient way to shrink the stack in python

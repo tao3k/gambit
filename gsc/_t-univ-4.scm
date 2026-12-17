@@ -3643,7 +3643,9 @@
                           ((class)
                            (univ-emit-rts-class-use ctx name #t))
                           (else ;; (field)
-                           (univ-emit-rts-field-use ctx name #t)))
+                           (if (eq? name (univ-rts-method-low-level-name ctx name))
+                               (univ-emit-rts-field-use ctx name #t)
+                               (univ-emit-rts-method-use ctx name #t))))
                         (string-append
                          (if (char-upper-case? (string-ref str 0))
                              (ctx-ns-prefix-class ctx)

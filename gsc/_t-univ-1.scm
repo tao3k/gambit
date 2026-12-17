@@ -4430,6 +4430,7 @@
   (if (univ-compactness>=? ctx 5)
       (case name
         ((poll)                 'p)
+        ((unwind)               'U)
         ((wrong_nargs)          'w)
         ((make_interned_symbol) 'i)
         ((check_procedure_glo)  'u)

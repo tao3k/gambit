@@ -4214,6 +4214,20 @@ def @os_port_encode_chars@(port_scm):
 
 @os_condvar_select_resume_timeoutId@ = null;
 @os_condvar_select_resume_ra@ = null;
+@os_condvar_select_count@ = 0;
+
+// @defer@(fn) calls fn after the JavaScript VM has handled its events.
+// This is faster than setTimeout, which has a delay of at least 1 ms in
+// nodejs and, when the calls are nested, 4 ms in browsers.
+
+@defer@ = (function () {
+  if (typeof setImmediate === 'function') return setImmediate;
+  if (typeof MessageChannel !== 'function') return setTimeout;
+  var channel = new MessageChannel();
+  var fns = [];
+  channel.port1.onmessage = function () { fns.shift()(); };
+  return function (fn) { fns.push(fn); channel.port2.postMessage(null); };
+})();
 
 @os_condvar_select@ = function (devices_scm, timeout_scm) {
 
@@ -4249,8 +4263,19 @@ def @os_port_encode_chars@(port_scm):
 
   @os_condvar_select_resume_ra@ = @r0@;
   @r0@ = null; // exit trampoline
-  @os_condvar_select_resume_timeoutId@ =
-    setTimeout(@os_condvar_select_resume@, Math.max(0, timeout_ms));
+
+  var count = ++@os_condvar_select_count@;
+
+  if (timeout_ms > 0) {
+    @os_condvar_select_resume_timeoutId@ =
+      setTimeout(@os_condvar_select_resume@,
+                 Math.min(timeout_ms, 0x7fffffff));
+  } else {
+    @defer@(function () {
+      // an event may have resumed the execution already
+      if (count === @os_condvar_select_count@) @os_condvar_select_resume@();
+    });
+  }
 
   return 0; // ignored
 };
@@ -4751,23 +4776,71 @@ foreign = @host2foreign@
  ((compilation-target js)
   (##inline-host-declaration "
 
-// Redefine ##check-heap-limit so that it checks interrupts (to allow
-// preemptive thread scheduling and user interrupts in interpreted code).
+// Preemptive thread scheduling.  Code that polls calls the heartbeat
+// handler when @heartbeat_interval@ ms have passed since the last call.
 
-@heartbeat_interval@ = 5000;
-@heartbeat_count@ = @heartbeat_interval@;
+@heartbeat_interval@ = 10;
+@heartbeat_time@ = Infinity; // until the thread system is started
+
+// Interpreted code polls with ##check-heap-limit.  It also leaves the
+// trampoline to allow the JavaScript VM to handle events, such as a
+// user interrupt.
+
+@heartbeat_count@ = 100;
 
 @check_heap_limit0@ = function () {
   if (--@heartbeat_count@ === 0) {
-    @heartbeat_count@ = @heartbeat_interval@;
-    setTimeout(function () {
-      @call_start@(@glo@['##heartbeat!'], [], @r0@);
-    }, 10);
-    return null; // exit trampoline
-  } else {
-    @r1@ = void 0;
-    return @r0@;
+    @heartbeat_count@ = 100;
+    if (Date.now() >= @heartbeat_time@) {
+      @defer@(function () {
+        @heartbeat_time@ = Date.now() + @heartbeat_interval@;
+        @call_start@(@glo@['##heartbeat!'], [], @r0@);
+      });
+      return null; // exit trampoline
+    }
   }
+  @r1@ = void 0;
+  return @r0@;
+};
+
+// Compiled code polls with @poll@, at points where the registers and the
+// top frame of the stack are in use, and without a description of that
+// frame.  So the complete state is saved in a frame of its own.
+
+@poll_return@ = function () {
+  var state = @stack@[@sp@-1];
+  @stack@ = state.stack.slice(); // can return more than once
+  @sp@ = @stack@.length-1;
+  @nargs@ = state.nargs;
+  @r0@ = state.r0;
+  @r1@ = state.r1;
+  @r2@ = state.r2;
+  @r3@ = state.r3;
+  @r4@ = state.r4;
+  return state.dest;
+};
+
+@poll_return@.@id@ = 0;
+@poll_return@.@parent@ = null;
+@poll_return@.@fs@ = 2;
+@poll_return@.@link@ = 2;
+
+@poll@ = function (dest) {
+  if (--@pollcount@ <= 0) {
+    @pollcount@ = 100;
+    @stack@.length = @sp@+1;
+    if (Date.now() >= @heartbeat_time@) {
+      @heartbeat_time@ = Date.now() + @heartbeat_interval@;
+      var state = { stack: @stack@, nargs: @nargs@, dest: dest,
+                    r0: @r0@, r1: @r1@, r2: @r2@, r3: @r3@, r4: @r4@ };
+      @stack@ = [void 0, state, @underflow@];
+      @sp@ = 2;
+      @nargs@ = 0;
+      @r0@ = @poll_return@;
+      return @glo@['##thread-heartbeat!'];
+    }
+  }
+  return dest;
 };
 
 // Redefine @procedure2host@ to implement a bridge for JavaScript to
@@ -5127,6 +5200,15 @@ promise.then(onFulfilled, onRejected);
       (##foreign-address f))))
 
 ;;;----------------------------------------------------------------------------
+
+;; The thread system is started, so allow preemption.
+
+(cond-expand
+
+ ((compilation-target js)
+  (##inline-host-statement "@heartbeat_time@ = 0;"))
+
+ (else))
 
 (##load-vm)
 

@@ -1521,17 +1521,23 @@
       (univ-emit-poll-or-continue ctx expr poll? ret)))
 
 (define (univ-emit-poll-or-continue ctx expr poll? cont)
+
+  ;; poll? is the symbol unwind when interrupts are disabled, in which case
+  ;; the stack of the host must be unwound but no interrupt can be handled
+
+  (define meth (if (eq? poll? 'unwind) 'unwind 'poll))
+
   (if poll?
       (if (univ-compactness>=? ctx 9)
           (^return-call-prim
-           (^rts-method-use 'poll)
+           (^rts-method-use meth)
            expr)
           (^inc-by (gvm-state-pollcount-use ctx 'rdwr)
                    -1
                    (lambda (inc)
                      (^if (^= inc (^int 0))
                           (^return-call-prim
-                           (^rts-method-use 'poll)
+                           (^rts-method-use meth)
                            expr) ;;(^upcast* '??? 'ctrlpt expr)
                           (cont)))))
       (cont)))
