@@ -901,8 +901,6 @@ ___PSDKR)
     }
   else if (phase == ___GC_MAJOR_REMARK)
     {
-      ___BOOL off_stw_sweep = 0;
-      ___BOOL remark_bounced = 0;
       int trig = ___vms->mem.major_trigger_mature_sections_;
       int margin = (trig >> 2) > 8 ? (trig >> 2) : 8;
       ___BOOL overdue =
@@ -915,25 +913,21 @@ ___PSDKR)
       major_remark_phase_a_parallel (___PSP drain_budget);
       BARRIER();
 
-      remark_bounced =
-        (drain_budget > 0u &&
-         ___WORD_LOAD_ACQUIRE(&___vms->mem.major_mark_quiescence_) > 0);
-
-      if (remark_bounced)
+      /* Single-owner coordinator decision before BARRIER(): prevents non-coord
+       * cores from reading major_mark_quiescence_ concurrently with Phase B will
+       * shading and diverging on the post-Remark BARRIER() count. */
+      if (is_coord)
         {
-          /* Bounded-budget Remark bounce: keep satb_active_=1 armed and leave
-           * weak tables / wills untouched; resume CONCURRENT_MARK off-STW. */
-          if (is_coord)
+          if (drain_budget > 0u &&
+              ___WORD_LOAD_ACQUIRE(&___vms->mem.major_mark_quiescence_) > 0)
             {
+              /* Bounded-budget Remark bounce: keep satb_active_=1 armed and leave
+               * weak tables / wills untouched; resume CONCURRENT_MARK off-STW. */
               ___vms->mem.major_remark_bounces_++;
               ___WORD_STORE_RELEASE(&___vms->mem.major_phase_,
                                     ___GC_MAJOR_CONCURRENT_MARK);
             }
-          BARRIER();
-        }
-      else
-        {
-          if (is_coord)
+          else
             {
               major_remark_phase_b_coord (___PSPNC);
               if (major_concurrent_sweep_prepare_coord (___vms) &&
@@ -941,28 +935,32 @@ ___PSDKR)
                 ___WORD_STORE_RELEASE(&___vms->mem.major_phase_,
                                       ___GC_MAJOR_CONCURRENT_SWEEP);
             }
-          BARRIER();
-
-          off_stw_sweep =
-            (___WORD_LOAD_ACQUIRE(&___vms->mem.major_phase_) == ___GC_MAJOR_CONCURRENT_SWEEP);
-
-          if (off_stw_sweep)
-            {
-              /* Release mutators into NO-STW CONCURRENT_SWEEP after parallel still sweep! */
-              major_remark_sweep_stills_parallel (___PSPNC);
-              BARRIER();
-            }
-          else
-            {
-              /* Zero snapshotted sections or OOM fallback: finish inline cleanly. */
-              major_remark_phase_c_parallel (___PSPNC);
-              BARRIER();
-
-              if (is_coord)
-                major_remark_phase_d_coord (___vms);
-              BARRIER();
-            }
         }
+      BARRIER();
+
+      {
+        ___WORD post_phase = ___WORD_LOAD_ACQUIRE(&___vms->mem.major_phase_);
+        if (post_phase == ___GC_MAJOR_CONCURRENT_MARK)
+          {
+            /* Bounced back to off-STW CONCURRENT_MARK: all cores exit in lockstep. */
+          }
+        else if (post_phase == ___GC_MAJOR_CONCURRENT_SWEEP)
+          {
+            /* Release mutators into NO-STW CONCURRENT_SWEEP after parallel still sweep! */
+            major_remark_sweep_stills_parallel (___PSPNC);
+            BARRIER();
+          }
+        else
+          {
+            /* Zero snapshotted sections or OOM fallback: finish inline cleanly. */
+            major_remark_phase_c_parallel (___PSPNC);
+            BARRIER();
+
+            if (is_coord)
+              major_remark_phase_d_coord (___vms);
+            BARRIER();
+          }
+      }
     }
   else if (phase == ___GC_MAJOR_SWEEP_FINALIZE)
     {

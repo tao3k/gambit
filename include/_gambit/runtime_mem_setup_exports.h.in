@@ -279,6 +279,24 @@ ___IMP_FUNC(void,___enter_blocking_ffi)
 ___IMP_FUNC(void,___leave_blocking_ffi)
    ___P((___processor_state ___ps),
         ());
+___IMP_FUNC(void,___enter_no_gc_region)
+   ___P((___processor_state ___ps),
+        ());
+___IMP_FUNC(void,___leave_no_gc_region)
+   ___P((___processor_state ___ps),
+        ());
+___IMP_FUNC(void,___no_gc_region_trap)
+   ___P((___processor_state ___ps,
+         int violation_code),
+        ());
+___IMP_FUNC(___SCMOBJ,___call_in_no_gc_region)
+   ___P((___processor_state ___ps,
+         ___SCMOBJ proc,
+         int nargs,
+         const ___SCMOBJ *args,
+         ___SIZE_TS scratch_words,
+         int *violation_out),
+        ());
 ___IMP_FUNC(___SCMOBJ,___setup_vmstate)
    ___P((___virtual_machine_state ___vms),
         ());
@@ -560,6 +578,13 @@ ___WORD *slot_ptr;
 ___SCMOBJ new_val;
 void (*satb_val)(___processor_state, ___SCMOBJ);)
 {
+  if (___EXPECT_FALSE(ps->no_gc_region_active_ != 0))
+    {
+      if (slot_ptr < ps->no_gc_arena_base_ || slot_ptr >= ps->no_gc_arena_end_)
+        satb_val (ps, new_val);
+      return;
+    }
+  {
   ___SCMOBJ old_val = ___WORD_LOAD_RELAXED(___CAST(___VOLATILE ___WORD*, slot_ptr));
   if (___MEM_ALLOCATED(old_val))
     {
@@ -573,6 +598,7 @@ void (*satb_val)(___processor_state, ___SCMOBJ);)
       if (___EXPECT_FALSE(nv_base != ps->mem.alloc_msection_base_))
         satb_val (ps, new_val);
     }
+  }
 }
 
 /* Out-of-line cold generational card + ___STILL_MARK dirtying helper. */

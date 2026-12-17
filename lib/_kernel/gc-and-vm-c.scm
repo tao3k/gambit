@@ -670,6 +670,133 @@ end-of-code
   (##declare (not interrupts-enabled))
   (##c-code "___still_obj_refcount_dec (___ARG1); ___RESULT = ___ARG1;" obj))
 
+(define-prim (##no-gc-stage-012! a0 a1 a2)
+  (##declare (not interrupts-enabled))
+  (##c-code "___ps->no_gc_stage_[0]=___ARG1; ___ps->no_gc_stage_[1]=___ARG2; ___ps->no_gc_stage_[2]=___ARG3; ___RESULT=___VOID;"
+            a0 a1 a2))
+
+(define-prim (##no-gc-stage-345! a3 a4 a5)
+  (##declare (not interrupts-enabled))
+  (##c-code "___ps->no_gc_stage_[3]=___ARG1; ___ps->no_gc_stage_[4]=___ARG2; ___ps->no_gc_stage_[5]=___ARG3; ___RESULT=___VOID;"
+            a3 a4 a5))
+
+(define-prim (##no-gc-stage-67! a6 a7)
+  (##declare (not interrupts-enabled))
+  (##c-code "___ps->no_gc_stage_[6]=___ARG1; ___ps->no_gc_stage_[7]=___ARG2; ___RESULT=___VOID;"
+            a6 a7))
+
+(define-prim (##call-in-no-gc-region-staged scratch-words proc nargs)
+  (##declare (not interrupts-enabled))
+  (##c-code #<<end-of-code
+
+___SCMOBJ local_args[8];
+___SCMOBJ res;
+int viol = 0;
+int i;
+___SIZE_TS sw = (___FIXNUMP(___ARG1) && ___INT(___ARG1) > 0)
+                  ? ___CAST(___SIZE_TS, ___INT(___ARG1))
+                  : 0;
+int na = ___FIXNUMP(___ARG3) ? ___CAST(int, ___INT(___ARG3)) : -1;
+for (i = 0; i < 8; i++)
+  {
+    local_args[i] = ___ps->no_gc_stage_[i];
+    ___ps->no_gc_stage_[i] = ___FIX(0);
+  }
+___FRAME_STORE_RA(___R0)
+___W_ALL
+res = ___EXT(___call_in_no_gc_region) (___ps, ___ARG2, na, local_args, sw, &viol);
+___R_ALL
+___SET_R0(___FRAME_FETCH_RA)
+___ps->no_gc_violation_ = viol;
+___RESULT = (viol != 0) ? ___ABSENT : res;
+
+end-of-code
+            scratch-words proc nargs))
+
+(define-prim (##no-gc-region-last-violation)
+  (##declare (not interrupts-enabled))
+  (##c-code "___RESULT = ___FIX(___ps->no_gc_violation_);"))
+
+(define-prim (##with-no-gc-scratch-region
+              scratch-words
+              proc
+              #!optional
+              (a0 (macro-absent-obj))
+              (a1 (macro-absent-obj))
+              (a2 (macro-absent-obj))
+              (a3 (macro-absent-obj))
+              (a4 (macro-absent-obj))
+              (a5 (macro-absent-obj))
+              (a6 (macro-absent-obj))
+              (a7 (macro-absent-obj)))
+  (##declare (not interrupts-enabled))
+  (let* ((na (cond ((##eq? a0 (macro-absent-obj)) 0)
+                   ((##eq? a1 (macro-absent-obj)) 1)
+                   ((##eq? a2 (macro-absent-obj)) 2)
+                   ((##eq? a3 (macro-absent-obj)) 3)
+                   ((##eq? a4 (macro-absent-obj)) 4)
+                   ((##eq? a5 (macro-absent-obj)) 5)
+                   ((##eq? a6 (macro-absent-obj)) 6)
+                   ((##eq? a7 (macro-absent-obj)) 7)
+                   (else 8)))
+         (res (begin
+                (if (##fx> na 0) (##no-gc-stage-012! a0 a1 a2))
+                (if (##fx> na 3) (##no-gc-stage-345! a3 a4 a5))
+                (if (##fx> na 6) (##no-gc-stage-67! a6 a7))
+                (##call-in-no-gc-region-staged scratch-words proc na))))
+    (if (##eq? res (macro-absent-obj))
+        (##raise (##vector 'no-gc-region-violation (##no-gc-region-last-violation) proc))
+        res)))
+
+(define-prim (##with-no-gc-region
+              proc
+              #!optional
+              (a0 (macro-absent-obj))
+              (a1 (macro-absent-obj))
+              (a2 (macro-absent-obj))
+              (a3 (macro-absent-obj))
+              (a4 (macro-absent-obj))
+              (a5 (macro-absent-obj))
+              (a6 (macro-absent-obj))
+              (a7 (macro-absent-obj)))
+  (##with-no-gc-scratch-region 0 proc a0 a1 a2 a3 a4 a5 a6 a7))
+
+(define-prim (##no-gc-region-stats)
+  (let ((v (##make-vector 4 0)))
+    (##c-code #<<end-of-code
+
+___SCMOBJ v = ___ARG1;
+___U64 entries = 0;
+___U64 viols = 0;
+___SIZE_TS peak = 0;
+#ifndef ___SINGLE_THREADED_VMS
+{
+  ___virtual_machine_state vms = ___VMSTATE_FROM_PSTATE(___ps);
+  int np = vms ? vms->processor_count : 1;
+  int k;
+  for (k = 0; k < np; k++)
+    {
+      ___processor_state kp = ___PSTATE_FROM_PROCESSOR_ID(k, vms);
+      entries += kp->no_gc_entries_;
+      viols += kp->no_gc_violations_;
+      if (kp->no_gc_scratch_peak_words_ > peak)
+        peak = kp->no_gc_scratch_peak_words_;
+    }
+}
+#else
+entries = ___ps->no_gc_entries_;
+viols = ___ps->no_gc_violations_;
+peak = ___ps->no_gc_scratch_peak_words_;
+#endif
+___VECTORSET(v, ___FIX(0), ___FIX(entries))
+___VECTORSET(v, ___FIX(1), ___FIX(viols))
+___VECTORSET(v, ___FIX(2), ___FIX(peak))
+___VECTORSET(v, ___FIX(3), ___FIX(___ps->no_gc_region_depth_))
+___RESULT = v;
+
+end-of-code
+              v)))
+
 (define-prim (##make-vector k #!optional (fill (macro-absent-obj)))
   (##declare (not interrupts-enabled))
   (let ((result (##c-code #<<end-of-code

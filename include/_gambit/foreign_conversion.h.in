@@ -814,3 +814,17 @@ ___END_CFUN_CTX \
 #define ___BEGIN_BLOCKING_FFI        ___BEGIN_BLOCKING_FFI_PS(___PSTATE)
 #define ___END_BLOCKING_FFI          ___END_BLOCKING_FFI_PS(___PSTATE)
 
+#define ___NO_GC_VIOLATION_NONE          0
+#define ___NO_GC_VIOLATION_INVALID_PROC  1
+#define ___NO_GC_VIOLATION_INVALID_ARG   2
+#define ___NO_GC_VIOLATION_ALLOC         3
+#define ___NO_GC_VIOLATION_STACK         4
+#define ___NO_GC_VIOLATION_WRITE_BARRIER 5
+#define ___NO_GC_VIOLATION_ESCAPE        6
+#define ___NO_GC_VIOLATION_TRAP          7
+
+#define ___BEGIN_NO_GC_REGION_PS(ps) ___EXT(___enter_no_gc_region)(ps)
+#define ___END_NO_GC_REGION_PS(ps)   ___EXT(___leave_no_gc_region)(ps)
+#define ___BEGIN_NO_GC_REGION        ___BEGIN_NO_GC_REGION_PS(___PSTATE)
+#define ___END_NO_GC_REGION          ___END_NO_GC_REGION_PS(___PSTATE)
+
