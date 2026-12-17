@@ -48,9 +48,15 @@ ___WORD **to_ptr_p;)
   body = ___BODY0(obj);
   hdr_ptr = body - 1;
 
-  /* Only copy objects residing strictly inside this processor's old nursery half. */
+  /* Only copy objects residing strictly inside this processor's old nursery half.
+   * When concurrent SATB marking is active, shade any external Mature/Still target
+   * retained by a live local object so local half-flips never hide snapshot edges. */
   if (hdr_ptr < old_lo || hdr_ptr >= old_hi)
-    return;
+    {
+      if (___EXPECT_FALSE(___ps->mem.satb_active_ != 0))
+        ___gc_satb_barrier_val (___ps, obj);
+      return;
+    }
 
   head = *hdr_ptr;
   typ = ___HD_TYP(head);
@@ -86,7 +92,6 @@ ___WORD **to_ptr_p;)
     }
 
   *to_ptr_p = alloc;
-  (void)___ps;
 }
 
 
@@ -319,13 +324,24 @@ ___HIDDEN ___BOOL local_nursery_must_yield_for_major
 ___processor_state ___ps;)
 {
   ___virtual_machine_state ___vms = ___VMSTATE_FROM_PSTATE(___ps);
-  ___WORD phase = ___WORD_LOAD_ACQUIRE(&___vms->mem.major_phase_);
+  ___WORD phase;
+
+  ___gc_poll_async_major_handshake (___ps, 1);
+  phase = ___WORD_LOAD_ACQUIRE(&___vms->mem.major_phase_);
+
+  if (phase == ___GC_MAJOR_IM_SYNC1 ||
+      phase == ___GC_MAJOR_IM_SYNC2 ||
+      phase == ___GC_MAJOR_RM_SYNC2)
+    return 0;
+
+  if (phase == ___GC_MAJOR_RM_SYNC1)
+    return (___WORD_LOAD_ACQUIRE(&___vms->mem.major_hs_rm1_ready_) != 0);
 
   if (phase == ___GC_MAJOR_CONCURRENT_MARK)
     {
       major_mark_step (___ps, ___GC_MAJOR_CONCURRENT_BUDGET);
       if (___WORD_LOAD_ACQUIRE(&___vms->mem.major_mark_quiescence_) == 0)
-        return 1;
+        (void)major_async_try_initiate_rm (___ps, 1);
       return 0;
     }
 
@@ -337,19 +353,10 @@ ___processor_state ___ps;)
       return 0;
     }
 
-  if (phase == ___GC_MAJOR_IDLE &&
-      ___vms->mem.nb_msections_mature_ > 0 &&
-      ___vms->mem.occupied_words_mature_movable_ > 0)
+  if (phase == ___GC_MAJOR_IDLE && major_async_should_start_im (___vms))
     {
-      ___SIZE_TS total_mature =
-        ___vms->mem.occupied_words_mature_movable_ + ___vms->mem.occupied_words_still_;
-      ___SIZE_TS pacing_thresh = total_mature << 2;
-      ___SIZE_TS min_pacing = ___CAST(___SIZE_TS, 8) * ___MSECTION_SIZE;
-      if (pacing_thresh < min_pacing)
-        pacing_thresh = min_pacing;
-      if (___CAST(___SIZE_TS, ___WORD_LOAD_ACQUIRE(&___vms->mem.minor_young_words_since_major_))
-          >= pacing_thresh)
-        return 1;
+      (void)major_async_try_initiate_im (___ps, 1);
+      return 0;
     }
 
   return 0;
@@ -466,11 +473,45 @@ ___processor_state ___ps;)
 #endif
     }
 
-  /* Adaptive survival check (Marlow ISMM'11): if >25% of the local half survived,
-   * mark escaped so survivors promote to Immix mature space next refill. */
+  /* Two-step infant-mortality filter + Core-Private Mature PLAB promotion:
+   *   - Low survival (<=25%): reset streak and stay purely in local nursery.
+   *   - First moderate survival (25%..50%, headroom intact): stay in local
+   *     nursery for one more cycle (`local_high_surv_streak_++`) so short-lived
+   *     working sets die for free without prematurely tenuring into Mature.
+   *   - Persistent survival (streak >= 1) or >50% / fudge-tight: promote directly
+   *     into core P's bounded 1-section Mature PLAB (zero global STW!). Fall back
+   *     to global STW promotion only if the 1 MiB PLAB is full or escaped. */
   if (surv_words > (___MSECTION_SIZE >> 3) ||
       to_ptr > new_hi - 2 * ___MSECTION_FUDGE)
-    ___WORD_STORE_RELAXED(&___ps->mem.local_young_escaped_, 1);
+    {
+      ___BOOL must_promote =
+        (___ps->mem.local_high_surv_streak_ >= 1u) ||
+        (surv_words > (___MSECTION_SIZE >> 2)) ||
+        (to_ptr > new_hi - 2 * ___MSECTION_FUDGE);
+
+      if (must_promote)
+        {
+          if (___WORD_LOAD_RELAXED(&___ps->mem.local_young_escaped_) == 0 &&
+              local_nursery_try_promote_to_plab (___ps, new_lo, to_ptr, surv_words))
+            {
+              ___ps->mem.local_high_surv_streak_ = 0;
+              alloc_heap_ptr = new_lo;
+              ___ps->hp = new_lo;
+              ___ps->heap_limit = new_hi - ___MSECTION_FUDGE;
+              gc_triggered_by_limit = 0;
+              return 1;
+            }
+          ___WORD_STORE_RELAXED(&___ps->mem.local_young_escaped_, 1);
+        }
+      else
+        {
+          ___ps->mem.local_high_surv_streak_++;
+        }
+    }
+  else
+    {
+      ___ps->mem.local_high_surv_streak_ = 0;
+    }
 
   gc_triggered_by_limit = 0;
 

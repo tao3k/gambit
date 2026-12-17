@@ -140,6 +140,19 @@ extern int ___sync_active_rank
          int id),
         ());
 
+extern int ___sync_processor_parked
+   ___P((___virtual_machine_state ___vms,
+         int id),
+        ());
+
+extern int ___sync_try_lock_parked_proxy
+   ___P((___virtual_machine_state ___vms),
+        ());
+
+extern void ___sync_unlock_parked_proxy
+   ___P((___virtual_machine_state ___vms),
+        ());
+
 
 #ifdef ___SINGLE_THREADED_VMS
 #define BARRIER()

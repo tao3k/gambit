@@ -331,6 +331,8 @@ ___processor_state ___ps;)
   ___STACK_TRIP_OFF();
   ___SHARED_MEMORY_BARRIER();
 
+  ___gc_poll_async_major_handshake (___ps, 0);
+
   ___temp = ___INT(___INTERRUPT_AFTER_MASKING(___INTERRUPT_FLAGS()));
 
   if (___temp != 0)

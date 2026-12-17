@@ -51,7 +51,7 @@ ___BOOL force_contract;)
     {
       ___msection *ys = ___vms->mem.young_head_;
       ___msection *old_alloc = ___vms->mem.alloc_msection_;
-      ___BOOL past_alloc = 0;
+      ___BOOL past_alloc = (old_alloc == 0 || old_alloc->gc_gen != 0);
       while (ys != 0)
         {
           if (past_alloc)
@@ -294,7 +294,7 @@ ___virtual_machine_state ___vms;)
   ___msection *alloc;
   ___msection *old_alloc = alloc_msection;
   ___msection *last_stack = 0;
-  ___BOOL past_old_alloc = 0;
+  ___BOOL past_old_alloc = (old_alloc == 0 || old_alloc->gc_gen != 0);
   int np = ___vms->processor_count;
   int i;
 
@@ -729,7 +729,10 @@ ___virtual_machine_state ___vms;)
       ps->mem.words_prev_msections_ = 0;
       memset (ps->mem.wb_young_sec_cache_, 0, sizeof (ps->mem.wb_young_sec_cache_));
       memset (ps->mem.wb_card_cache_, 0, sizeof (ps->mem.wb_card_cache_));
-      ___WORD_STORE_RELAXED(&ps->mem.local_young_escaped_, 0);
+      /* On single-processor VMs (np == 1), core-private local nursery GC is
+       * unused; keep local_young_escaped_ = 1 so wb_card_cache_ and
+       * wb_young_sec_cache_ populate immediately at full hit rate. */
+      ___WORD_STORE_RELAXED(&ps->mem.local_young_escaped_, (np > 1) ? 0 : 1);
       ps->mem.gc_local_eligible_ = 0;
       ps->mem.satb_seen_epoch_ = 0;
     }

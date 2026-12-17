@@ -459,6 +459,8 @@ ___WORD *slot_ptr;)
       if (typ == ___MOVABLE1)
         {
           ___msection *sec = gc_radix_lookup_msection (___vms, slot_ptr);
+          if (sec == 0 && ___vms->mem.custom_msection_alloc_ == 0)
+            sec = ___CAST(___msection*, ___CAST(___UWORD, slot_ptr) & ~___GC_MSECTION_ALIGN_MASK);
           ___WORD_STORE_RELAXED(&___ps->mem.local_young_escaped_, 1);
           if (sec != 0 && sec->gc_gen == 1)
             gc_card_mark_in_section (___ps, sec, slot_ptr);
@@ -550,6 +552,8 @@ ___SIZE_TS words;)
     if (typ == ___MOVABLE1)
       {
         ___msection *sec = gc_radix_lookup_msection (___vms, start_ptr);
+        if (sec == 0 && ___vms->mem.custom_msection_alloc_ == 0)
+          sec = ___CAST(___msection*, ___CAST(___UWORD, start_ptr) & ~___GC_MSECTION_ALIGN_MASK);
         ___WORD_STORE_RELAXED(&___ps->mem.local_young_escaped_, 1);
         if (sec != 0 && sec->gc_gen == 1)
           {

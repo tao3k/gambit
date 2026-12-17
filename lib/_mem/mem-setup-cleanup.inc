@@ -159,6 +159,7 @@ ___processor_state ___ps;)
 
   /* set stack overflow and interrupt detection limit */
 
+  ___ps->mem.major_hs_need_regs_ = 0;
   ___refresh_interrupts_pstate (___ps);
 
 #ifdef ENABLE_CONSISTENCY_CHECKS
@@ -242,16 +243,20 @@ ___processor_state ___ps;)
   gc_triggered_by_limit = 0;
   ___WORD_STORE_RELAXED(&___ps->mem.local_young_escaped_, 1);
   ___ps->mem.gc_local_eligible_ = 0;
+  ___ps->mem.local_high_surv_streak_ = 0;
+  ___ps->mem.plab_acquired_this_round_ = 0;
   ___ps->mem.local_young_reclaimed_words_ = 0;
+  ___ps->mem.plab_msection_ = 0;
+  ___ps->mem.plab_ptr_ = 0;
+  ___ps->mem.plab_limit_ = 0;
   ___ps->mem.gc_wm_cut_fp_ = 0;
   ___ps->mem.gc_wm_cut_link_ = 0;
   ___ps->mem.gc_wm_cold_cf_ = ___FIX(0);
   gc_reset_wb_caches (___ps);
-  /* Inherit active SATB state strictly when spawned during CONCURRENT_MARK
-   * (never during CONCURRENT_SWEEP, where SATB is already disarmed). */
+  /* Inherit active SATB mode from the current Major GC phase. */
   ___ps->mem.satb_active_ =
-    (___WORD_LOAD_ACQUIRE(&___VMSTATE_FROM_PSTATE(___ps)->mem.major_phase_)
-     == ___GC_MAJOR_CONCURRENT_MARK) ? 1 : 0;
+    ___GC_MAJOR_PHASE_SATB_MODE(
+      ___WORD_LOAD_ACQUIRE(&___VMSTATE_FROM_PSTATE(___ps)->mem.major_phase_));
   ___ps->mem.smp_active_ =
     (___VMSTATE_FROM_PSTATE(___ps)->processor_count > 1) ? 1 : 0;
   ___GC_SYNC_WB_FLAGS (___ps);
@@ -259,6 +264,9 @@ ___processor_state ___ps;)
   ___ps->mem.satb_overflow_ = 0;
   ___ps->mem.satb_seen_epoch_ = 0;
   ___ps->mem.major_mark_local_idx_ = 0;
+  ___ps->mem.major_hs_ack_ = 0;
+  ___ps->mem.major_hs_saved_stack_limit_ = 0;
+  ___ps->mem.major_hs_need_regs_ = 0;
   words_still_objs = 0;
   words_still_objs_deferred = 0;
 
@@ -410,6 +418,11 @@ ___virtual_machine_state ___vms;)
   ___vms->mem.major_sweep_cursor_ = 0;
   ___vms->mem.major_sweep_done_ = 0;
   ___vms->mem.major_sweep_live_words_ = 0;
+  ___vms->mem.major_hs_lock_ = 0;
+  ___vms->mem.major_hs_target_ = 0;
+  ___vms->mem.major_hs_epoch_ = 0;
+  ___vms->mem.major_hs_saw_prev_young_ = 0;
+  ___vms->mem.major_hs_rm1_ready_ = 0;
 
   /* Allocate msections of VM. */
   init_heap_size = ___GSTATE->setup_params.min_heap;
@@ -531,6 +544,17 @@ ___processor_state src_ps;)
 {
   if (dst_ps == NULL || src_ps == NULL || dst_ps == src_ps)
     return;
+
+  if (src_ps->mem.plab_msection_ != 0)
+    {
+      src_ps->mem.plab_msection_->mature_words =
+        ___CAST(___SIZE_TS, src_ps->mem.plab_ptr_ - src_ps->mem.plab_msection_->base);
+      src_ps->mem.plab_msection_ = 0;
+      src_ps->mem.plab_ptr_ = 0;
+      src_ps->mem.plab_limit_ = 0;
+    }
+  src_ps->mem.plab_acquired_this_round_ = 0;
+  src_ps->mem.local_high_surv_streak_ = 0;
 
   if (src_ps->mem.still_objs_ != 0)
     {

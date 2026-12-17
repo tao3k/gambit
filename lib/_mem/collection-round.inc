@@ -518,6 +518,10 @@ ___PSDKR)
   alloc_stack_ptr = ___ps->fp;
   alloc_heap_ptr  = ___ps->hp;
 
+  /* Service pending asynchronous Major GC handshakes with flushed registers
+   * and restore stack_limit before checking for real stack msection overflow. */
+  ___gc_poll_async_major_handshake (___ps, 1);
+
 #ifdef ___DEBUG_STACK_LIMIT
   ___ps->stack_limit_line = line;
   ___ps->stack_limit_file = file;

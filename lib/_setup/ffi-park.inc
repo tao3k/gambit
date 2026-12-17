@@ -259,6 +259,68 @@ int id;)
 }
 
 
+int ___sync_processor_parked
+   ___P((___virtual_machine_state ___vms,
+         int id),
+        (___vms,
+         id)
+___virtual_machine_state ___vms;
+int id;)
+{
+#ifndef ___SINGLE_THREADED_VMS
+  ___vm_lifecycle *life = ___vms ? ___CAST(___vm_lifecycle*, ___vms->lifecycle) : NULL;
+  if (life != NULL && id >= 0 && id < ___MAX_PROCESSORS)
+    return SYNC_PARKED_LOAD (life, id) ? 1 : 0;
+#else
+  (void)___vms;
+  (void)id;
+#endif
+  return 0;
+}
+
+
+int ___sync_try_lock_parked_proxy
+   ___P((___virtual_machine_state ___vms),
+        (___vms)
+___virtual_machine_state ___vms;)
+{
+#ifndef ___SINGLE_THREADED_VMS
+  ___vm_lifecycle *life = ___vms ? ___CAST(___vm_lifecycle*, ___vms->lifecycle) : NULL;
+  if (life == NULL)
+    return 0;
+  SYNC_PART_LOCK (life);
+  if (life->sync_op_state != SYNC_OP_IDLE)
+    {
+      SYNC_PART_UNLOCK (life);
+      return 0;
+    }
+  sync_ffi_gate_lock_and_drain (life);
+  return 1;
+#else
+  (void)___vms;
+  return 1;
+#endif
+}
+
+
+void ___sync_unlock_parked_proxy
+   ___P((___virtual_machine_state ___vms),
+        (___vms)
+___virtual_machine_state ___vms;)
+{
+#ifndef ___SINGLE_THREADED_VMS
+  ___vm_lifecycle *life = ___vms ? ___CAST(___vm_lifecycle*, ___vms->lifecycle) : NULL;
+  if (life == NULL)
+    return;
+  if (life->sync_block_new_parks == 0)
+    sync_ffi_gate_unlock (life);
+  SYNC_PART_UNLOCK (life);
+#else
+  (void)___vms;
+#endif
+}
+
+
 ___EXP_FUNC(void,___enter_blocking_ffi)
    ___P((___processor_state ___ps),
         (___ps)
@@ -283,6 +345,9 @@ ___processor_state ___ps;)
   id = ___PROCESSOR_ID (___ps, ___vms);
   if (life == NULL || id < 0 || id >= vm_int_load_acq (&___vms->processor_count))
     return;
+
+  /* Service any pending asynchronous Major GC handshake while registers are flushed. */
+  ___gc_poll_async_major_handshake (___ps, 1);
 
   /* Lock-free idle-path fast path: parks in 2 atomics without acquiring
    * SYNC_PART_LOCK whenever no sync_op or resize park-block is active. */
@@ -357,20 +422,23 @@ ___processor_state ___ps;)
     }
 
   /* Lock-free idle-path fast path: unparks and adopts active Concurrent SATB
-   * phase without acquiring SYNC_PART_LOCK when sync_ffi_gate_ bit 0 == 0. */
+   * phase via Dekker SeqCst fence without acquiring SYNC_PART_LOCK. */
   if (sync_ffi_gate_try_enter (life))
     {
+      ___WORD mph;
       if (SYNC_PARKED_LOAD (life, id))
         {
           SYNC_PARKED_STORE (life, id, 0);
           SYNC_PARKED_COUNT_DEC (life);
         }
+      ___SHARED_MEMORY_BARRIER();
       ___ps->ffi_park_depth = 0;
-      ___ps->mem.satb_active_ =
-        (___WORD_LOAD_ACQUIRE (&___vms->mem.major_phase_) == ___GC_MAJOR_CONCURRENT_MARK)
-        ? 1 : 0;
+      mph = ___WORD_LOAD_ACQUIRE (&___vms->mem.major_phase_);
+      ___ps->mem.satb_active_ = ___GC_MAJOR_PHASE_SATB_MODE (mph);
       ___GC_SYNC_WB_FLAGS (___ps);
       sync_ffi_gate_leave (life);
+      if (___EXPECT_FALSE(mph >= ___GC_MAJOR_IM_SYNC1))
+        ___gc_poll_async_major_handshake (___ps, 1);
       return;
     }
 
@@ -385,17 +453,20 @@ ___processor_state ___ps;)
 
   if (sync_ffi_gate_try_enter (life))
     {
+      ___WORD mph;
       if (SYNC_PARKED_LOAD (life, id))
         {
           SYNC_PARKED_STORE (life, id, 0);
           SYNC_PARKED_COUNT_DEC (life);
         }
+      ___SHARED_MEMORY_BARRIER();
       ___ps->ffi_park_depth = 0;
-      ___ps->mem.satb_active_ =
-        (___WORD_LOAD_ACQUIRE (&___vms->mem.major_phase_) == ___GC_MAJOR_CONCURRENT_MARK)
-        ? 1 : 0;
+      mph = ___WORD_LOAD_ACQUIRE (&___vms->mem.major_phase_);
+      ___ps->mem.satb_active_ = ___GC_MAJOR_PHASE_SATB_MODE (mph);
       ___GC_SYNC_WB_FLAGS (___ps);
       sync_ffi_gate_leave (life);
+      if (___EXPECT_FALSE(mph >= ___GC_MAJOR_IM_SYNC1))
+        ___gc_poll_async_major_handshake (___ps, 1);
       return;
     }
 
@@ -407,16 +478,20 @@ ___processor_state ___ps;)
       SYNC_PARKED_STORE (life, id, 0);
       SYNC_PARKED_COUNT_DEC (life);
     }
+  ___SHARED_MEMORY_BARRIER();
   ___ps->ffi_park_depth = 0;
   /* Adopt active Concurrent SATB Major GC phase strictly before returning to Scheme. */
-  ___ps->mem.satb_active_ =
-    (___WORD_LOAD_ACQUIRE (&___vms->mem.major_phase_) == ___GC_MAJOR_CONCURRENT_MARK)
-    ? 1 : 0;
-  ___GC_SYNC_WB_FLAGS (___ps);
-  if (life->sync_block_new_parks > 0)
-    wake_prev = SYNC_PART_BUMP (life);
-  SYNC_PART_UNLOCK (life);
-  SYNC_PART_WAKE (life, wake_prev);
+  {
+    ___WORD mph = ___WORD_LOAD_ACQUIRE (&___vms->mem.major_phase_);
+    ___ps->mem.satb_active_ = ___GC_MAJOR_PHASE_SATB_MODE (mph);
+    ___GC_SYNC_WB_FLAGS (___ps);
+    if (life->sync_block_new_parks > 0)
+      wake_prev = SYNC_PART_BUMP (life);
+    SYNC_PART_UNLOCK (life);
+    SYNC_PART_WAKE (life, wake_prev);
+    if (___EXPECT_FALSE(mph >= ___GC_MAJOR_IM_SYNC1))
+      ___gc_poll_async_major_handshake (___ps, 1);
+  }
 #else
   if (___ps != NULL && ___ps->ffi_park_depth > 0)
     ___ps->ffi_park_depth--;

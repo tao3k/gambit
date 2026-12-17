@@ -66,9 +66,9 @@ ___msection *ms;)
   else
     result = alloc_msection->next; /* move to next free msection */
 
-  /* Full-span 1 MiB Eden from-space sections (gc_role == 8) sit contiguously
-   * at the tail during Minor/Full-Immix GC and must never be overwritten. */
-  if (result != 0 && result->gc_role == 8)
+  /* Quarantined full-span Eden from-space (gc_role == 8) and core-private Mature
+   * PLAB sections (gc_role == 9) must never be overwritten as young destinations. */
+  if (result != 0 && (result->gc_role == 8 || result->gc_role == 9))
     result = 0;
 
   if (result == 0)

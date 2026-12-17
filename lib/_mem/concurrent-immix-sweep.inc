@@ -224,6 +224,12 @@ ___processor_state ___ps;)
   ___virtual_machine_state ___vms = ___VMSTATE_FROM_PSTATE(___ps);
   ___WORD phase = ___WORD_LOAD_ACQUIRE(&___vms->mem.major_phase_);
 
+  if (phase >= ___GC_MAJOR_IM_SYNC1)
+    {
+      ___gc_poll_async_major_handshake (___ps, 1);
+      return 0;
+    }
+
   if (phase == ___GC_MAJOR_CONCURRENT_MARK)
     {
       /* Only wake an idle helper when poppable stack items or local items exist,
@@ -420,6 +426,8 @@ ___virtual_machine_state ___vms;)
       ___WORD_STORE_RELEASE(&ps->mem.satb_overflow_, 0);
       ps->mem.satb_seen_epoch_ = 0;
       ps->mem.major_mark_local_idx_ = 0;
+      ___WORD_STORE_RELEASE(&ps->mem.major_hs_ack_, 0);
+      ps->mem.major_hs_need_regs_ = 0;
     }
 
   ___vms->mem.major_mark_stack_len_ = 0;
@@ -430,6 +438,10 @@ ___virtual_machine_state ___vms;)
   ___WORD_STORE_RELEASE(&___vms->mem.major_sweep_done_, 0);
   ___WORD_STORE_RELEASE(&___vms->mem.major_sweep_live_words_, 0);
   ___WORD_STORE_RELEASE(&___vms->mem.major_mark_quiescence_, 0);
+  ___WORD_STORE_RELEASE(&___vms->mem.major_hs_lock_, 0);
+  ___WORD_STORE_RELEASE(&___vms->mem.major_hs_target_, 0);
+  ___WORD_STORE_RELEASE(&___vms->mem.major_hs_saw_prev_young_, 0);
+  ___WORD_STORE_RELEASE(&___vms->mem.major_hs_rm1_ready_, 0);
   ___WORD_STORE_RELEASE(&___vms->mem.major_phase_, ___GC_MAJOR_IDLE);
 }
 
@@ -539,6 +551,50 @@ ___PSDKR)
           if (start_major)
             major_initial_mark_begin (___vms);
         }
+      else if (cur == ___GC_MAJOR_IM_SYNC1 || cur == ___GC_MAJOR_IM_SYNC2)
+        {
+          /* An STW Minor GC landed mid-handshake: converge all processors into
+           * satb_active_=1 and finish root seeding directly in STW. */
+          int np = ___vms->processor_count;
+          int p;
+          for (p = 0; p < np; p++)
+            {
+              ___processor_state ps = ___PSTATE_FROM_PROCESSOR_ID(p, ___vms);
+              ps->mem.satb_active_ = 1;
+              ___GC_SYNC_WB_FLAGS (ps);
+              ps->mem.major_hs_need_regs_ = 0;
+            }
+          ___WORD_STORE_RELEASE(&___vms->mem.major_hs_lock_, 0);
+          ___WORD_STORE_RELEASE(&___vms->mem.major_hs_rm1_ready_, 0);
+        }
+      else if (cur == ___GC_MAJOR_RM_SYNC1)
+        {
+          int trig = ___vms->mem.major_trigger_mature_sections_;
+          int margin = (trig >> 2) > 8 ? (trig >> 2) : 8;
+          ___BOOL overdue =
+            (trig > 0 && ___vms->mem.nb_msections_mature_ >= trig + margin);
+          if (___WORD_LOAD_ACQUIRE(&___vms->mem.major_hs_rm1_ready_) != 0 || overdue)
+            {
+              ___WORD_STORE_RELEASE(&___vms->mem.major_hs_lock_, 0);
+              ___WORD_STORE_RELEASE(&___vms->mem.major_hs_rm1_ready_, 0);
+              ___WORD_STORE_RELEASE(&___vms->mem.major_phase_, ___GC_MAJOR_REMARK);
+            }
+        }
+      else if (cur == ___GC_MAJOR_RM_SYNC2)
+        {
+          int np = ___vms->processor_count;
+          int p;
+          for (p = 0; p < np; p++)
+            {
+              ___processor_state ps = ___PSTATE_FROM_PROCESSOR_ID(p, ___vms);
+              ps->mem.satb_active_ = 0;
+              ___GC_SYNC_WB_FLAGS (ps);
+              ps->mem.satb_seen_epoch_ = 0;
+              ps->mem.major_hs_need_regs_ = 0;
+            }
+          ___WORD_STORE_RELEASE(&___vms->mem.major_hs_lock_, 0);
+          ___WORD_STORE_RELEASE(&___vms->mem.major_hs_rm1_ready_, 0);
+        }
       else if (cur == ___GC_MAJOR_CONCURRENT_MARK)
         {
           ___BOOL stack_empty =
@@ -580,6 +636,44 @@ ___PSDKR)
         ___WORD_STORE_RELEASE(&___vms->mem.major_phase_,
                               ___GC_MAJOR_CONCURRENT_MARK);
       BARRIER();
+    }
+  else if (phase == ___GC_MAJOR_IM_SYNC1 || phase == ___GC_MAJOR_IM_SYNC2)
+    {
+      /* Bitmaps and Dual Bloom pre-filters were already initialized in IM_SYNC1;
+       * idempotently finish root + survivor seeding and enter CONCURRENT_MARK. */
+      major_initial_mark_seed_static_dirty_parallel (___PSPNC);
+      major_scan_survivor_sections_parallel (___PSPNC);
+      BARRIER();
+
+      if (is_coord)
+        ___WORD_STORE_RELEASE(&___vms->mem.major_phase_,
+                              ___GC_MAJOR_CONCURRENT_MARK);
+      BARRIER();
+    }
+  else if (phase == ___GC_MAJOR_RM_SYNC2)
+    {
+      ___BOOL off_stw_sweep = 0;
+      if (is_coord)
+        {
+          if (major_concurrent_sweep_prepare_coord (___vms) &&
+              ___vms->mem.major_sweep_limit_ > 0)
+            ___WORD_STORE_RELEASE(&___vms->mem.major_phase_,
+                                  ___GC_MAJOR_CONCURRENT_SWEEP);
+        }
+      BARRIER();
+
+      off_stw_sweep =
+        (___WORD_LOAD_ACQUIRE(&___vms->mem.major_phase_) == ___GC_MAJOR_CONCURRENT_SWEEP);
+
+      if (!off_stw_sweep)
+        {
+          major_remark_phase_c_parallel (___PSPNC);
+          BARRIER();
+
+          if (is_coord)
+            major_remark_phase_d_coord (___vms);
+          BARRIER();
+        }
     }
   else if (phase == ___GC_MAJOR_REMARK)
     {

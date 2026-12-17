@@ -116,12 +116,27 @@ ___PSDKR)
   prepare_mem_pstate (___ps);
 
   {
-    ___WORD mphase =
-      ___WORD_LOAD_ACQUIRE(&___VMSTATE_FROM_PSTATE(___ps)->mem.major_phase_);
+    ___virtual_machine_state ___vms = ___VMSTATE_FROM_PSTATE(___ps);
+    ___WORD mphase;
+    /* ___heap_limit may be invoked from rest-param handlers before unframed
+     * call arguments are popped; pass regs_flushed=0 so IM_SYNC2 defers stack
+     * root scanning to ___stack_limit / ___garbage_collect. */
+    ___gc_poll_async_major_handshake (___ps, 0);
+    mphase = ___WORD_LOAD_ACQUIRE(&___vms->mem.major_phase_);
     if (mphase == ___GC_MAJOR_CONCURRENT_MARK)
-      major_mark_step (___ps, ___GC_MAJOR_CONCURRENT_BUDGET);
+      {
+        major_mark_step (___ps, ___GC_MAJOR_CONCURRENT_BUDGET);
+        if (___WORD_LOAD_ACQUIRE(&___vms->mem.major_mark_quiescence_) == 0)
+          (void)major_async_try_initiate_rm (___ps, 0);
+      }
     else if (mphase == ___GC_MAJOR_CONCURRENT_SWEEP)
-      major_sweep_step (___ps, 4);
+      {
+        major_sweep_step (___ps, 4);
+      }
+    else if (mphase == ___GC_MAJOR_IDLE && major_async_should_start_im (___vms))
+      {
+        (void)major_async_try_initiate_im (___ps, 0);
+      }
   }
 
   return 0;
