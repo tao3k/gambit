@@ -4294,10 +4294,15 @@
            (memq type '(u8 u16 u32 bigdigit unicode))
            (univ-compactness>=? ctx 6))
 
-      (let ((s (base92-encode (list->vector elems))))
-        (^call-prim
-         (^rts-method-use 'base92_decode)
-         (^str s)))
+      ;; base92_decode returns a plain array
+      (let ((array
+             (^call-prim
+              (^rts-method-use 'base92_decode)
+              (^str (base92-encode (list->vector elems)))))
+            (typed-array-constructor (univ-typed-array-constructor ctx type)))
+        (if typed-array-constructor
+            (^new* typed-array-constructor (list array))
+            array))
 
       (^array-literal type (map (lambda (n) (^num-of-type type n)) elems))))
 
