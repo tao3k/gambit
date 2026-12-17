@@ -901,12 +901,29 @@ def @os_device_from_basic_console@():
   ;; do nothing because wills are only implemented in C backend
   #f)
 
+(define-prim (##will-execute! will)
+  (##declare (not interrupts-enabled))
+  (let ((testator (##will-testator will))
+        (action (##will-action will)))
+    (##will-testator-set! will #f) ;; zap testator
+    (##will-action-set! will #f)   ;; and action procedure
+    (let ()
+      (##declare (interrupts-enabled))
+      (if action
+          (action testator))
+      (##void))))
+
 (define (##force obj)
   (##force-out-of-line obj))
 
 ;;;----------------------------------------------------------------------------
 
 ;;; Subprocedure information.
+
+(define-prim (##subprocedure? proc)
+  (and (##procedure? proc)
+       (##not (##closure? proc))
+       (##not (##fx= 0 (##subprocedure-id proc)))))
 
 (define-prim (##subprocedure-id proc))
 (define-prim (##subprocedure-parent proc))
@@ -1134,6 +1151,9 @@ def @os_device_from_basic_console@():
     (println "unimplemented ##os-err-code->string called with code=")
     (println code)
     "Unknown error")))
+
+(define-prim (err-code->string code)
+  (##os-err-code->string code))
 
 ;;;----------------------------------------------------------------------------
 
@@ -5021,8 +5041,75 @@ promise.then(onFulfilled, onRejected);
 (define (scmobj obj)
   (##scmobj obj))
 
+;;;----------------------------------------------------------------------------
+
+;;; Foreign objects.
+
+(implement-check-type-foreign)
+
+(define-prim (foreign? obj)
+  (##foreign? obj))
+
+(define-prim (##foreign-tags f))
+
+(define-prim (foreign-tags f)
+  (macro-force-vars (f)
+    (macro-check-foreign f 1 (foreign-tags f)
+      (##foreign-tags f))))
+
+(define-prim (##foreign-released? f)
+  (##declare (not interrupts-enabled))
+  (cond-expand
+
+   ((compilation-target js)
+    (##inline-host-expression
+     "@host2scm@((@1@).@val@ === null)"
+     f))
+
+   ((compilation-target python)
+    (##inline-host-expression
+     "@host2scm@((@1@).@val@ is None)"
+     f))
+
+   (else
+    #f)))
+
+(define-prim (foreign-released? f)
+  (macro-force-vars (f)
+    (macro-check-foreign f 1 (foreign-released? f)
+      (##foreign-released? f))))
+
+(define-prim (##foreign-release! f)
+  ;; the host's garbage collector reclaims the object, so drop the reference
+  (##declare (not interrupts-enabled))
+  (cond-expand
+
+   ((compilation-target js)
+    (##inline-host-statement
+     "(@1@).@val@ = null;"
+     f))
+
+   ((compilation-target python)
+    (##inline-host-statement
+     "(@1@).@val@ = None"
+     f))
+
+   (else
+    #f))
+  (##void))
+
+(define-prim (foreign-release! f)
+  (macro-force-vars (f)
+    (macro-check-foreign f 1 (foreign-release! f)
+      (##foreign-release! f))))
+
 (define-prim (##foreign-address f)
   0)
+
+(define-prim (foreign-address f)
+  (macro-force-vars (f)
+    (macro-check-foreign f 1 (foreign-address f)
+      (##foreign-address f))))
 
 ;;;----------------------------------------------------------------------------
 

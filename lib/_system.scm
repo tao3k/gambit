@@ -360,14 +360,33 @@ c-declare-end
      ,@(if custom-recursion-handler
            `()
            `((define (table-equal obj1 obj2 ,@params)
-               (conj (gc-hash-table-equal (macro-table-gcht obj1)
-                                          obj2
-                                          ,@params)
-                     (if (macro-table-test obj1)
-                         (gc-hash-table-equal (macro-table-hash obj1)
-                                              obj2
-                                              ,@params)
-                         (true))))
+               (macro-case-target
+
+                ((C)
+                 (conj (gc-hash-table-equal (macro-table-gcht obj1)
+                                            obj2
+                                            ,@params)
+                       (if (macro-table-test obj1)
+                           (gc-hash-table-equal (macro-table-hash obj1)
+                                                obj2
+                                                ,@params)
+                           (true))))
+
+                (else
+                 (let loop ((lst (##table->list obj1))
+                            ,@(map (lambda (p) `(,p ,p))
+                                   params))
+                   (if (##pair? lst)
+                       (let ((pair (##car lst)))
+                         (conj (,equal-objs?
+                                (##cdr pair)
+                                (##table-ref obj2
+                                             (##car pair)
+                                             (macro-unused-obj))
+                                ,@params)
+                               (loop (##cdr lst)
+                                     ,@params)))
+                       (true))))))
 
              (define (gc-hash-table-equal ht1 table2 ,@params)
                (##declare (not interrupts-enabled))
@@ -865,7 +884,6 @@ c-declare-end
    #f
 
    (##define-macro (macro-table-hash obj) `#f)
-   (##define-macro (macro-table-gcht obj) `#f)
 
    (##define-macro (true) `#t)
    (##define-macro (false) `#f)
@@ -1029,10 +1047,6 @@ ___return(___FIX(___HASH_ADD(___HASH_ADD(___HASH_ADD(hi>>16, hi&0xffff), lo>>16)
    (else
     0)))
 
-(macro-case-target
-
- ((C)
-
 (define-prim (##equal?-hash obj)
 
   ;; for all obj2 we must have that (##equal? obj obj2) implies that
@@ -1049,6 +1063,7 @@ ___return(___FIX(___HASH_ADD(___HASH_ADD(___HASH_ADD(hi>>16, hi&0xffff), lo>>16)
   (define table-salt     381975548)
   (define structure-salt 473043521)
   (define box-salt       502140387)
+  (define bvector-salt   219820757)
 
   (define (hash obj bank)
     (macro-force-vars (obj)
@@ -1086,45 +1101,7 @@ ___return(___FIX(___HASH_ADD(___HASH_ADD(___HASH_ADD(hi>>16, hi&0xffff), lo>>16)
                              (hb h
                                  b)))))))
             ((macro-table? obj)
-             (let* ((len (##table-length obj))
-                    (h0 (macro-hash-combine
-                         table-salt
-                         (macro-hash-combine
-                          (macro-table-flags obj)
-                          (macro-hash-combine
-                           (##eq?-hash (macro-table-test obj))
-                           (macro-hash-combine
-                            (if (macro-table-test obj)
-                                (##eq?-hash (macro-table-hash obj))
-                                0)
-                            len))))))
-               (if (or (##fx= bank 0) (##fx= len 0))
-                   (hb h0
-                       bank)
-                   (let* ((b (##fx- bank 1))
-                          (b1 (##fxquotient b len))
-                          (h
-                           (##table-foldl
-                            (lambda (x y)
-                              ;; must be associative and commutative because
-                              ;; end result must not depend on item ordering
-                              (##fxxor x y))
-                            h0
-                            (lambda (key val)
-                              (let ((h1 (hash val b1)))
-                                (macro-hash-combine
-                                 (hc h1)
-                                 (if (macro-table-test obj)
-                                     (let ((f (macro-table-hash obj)))
-                                       (if (##eq? f ##equal?-hash)
-                                           (hc (hash key (##fx- b1 (bk h1))))
-                                           (f key)))
-                                     0))))
-                            obj)))
-                     (if (##fx= bank (bank0))
-                         h
-                         (hb h
-                             (##fx- b (##fx* b1 len))))))))
+             (table-hash obj bank))
             ((macro-char-set? obj)
              (##char-set-hash obj))
             ((##structure? obj)
@@ -1170,8 +1147,7 @@ ___return(___FIX(___HASH_ADD(___HASH_ADD(___HASH_ADD(hi>>16, hi&0xffff), lo>>16)
                              (##symbol-hash obj))
                             ((##keyword? obj)
                              (##keyword-hash obj))
-                            ((and (##subtyped? obj)
-                                  (macro-subtype-bvector? (##subtype obj)))
+                            ((bvector? obj)
                              (cond ((##string? obj)
                                     (##string=?-hash obj))
                                    ((or (##flonum? obj)
@@ -1189,30 +1165,119 @@ ___return(___FIX(___HASH_ADD(___HASH_ADD(___HASH_ADD(hi>>16, hi&0xffff), lo>>16)
                    (hb h
                        bank)))))))
 
+  (define (table-hash obj bank)
+    (macro-case-target
+
+     ((C)
+      (let* ((len (##table-length obj))
+             (h0 (macro-hash-combine
+                  table-salt
+                  (macro-hash-combine
+                   (macro-table-flags obj)
+                   (macro-hash-combine
+                    (##eq?-hash (macro-table-test obj))
+                    (macro-hash-combine
+                     (if (macro-table-test obj)
+                         (##eq?-hash (macro-table-hash obj))
+                         0)
+                     len))))))
+        (if (or (##fx= bank 0) (##fx= len 0))
+            (hb h0
+                bank)
+            (let* ((b (##fx- bank 1))
+                   (b1 (##fxquotient b len))
+                   (h
+                    (##table-foldl
+                     (lambda (x y)
+                       ;; must be associative and commutative because
+                       ;; end result must not depend on item ordering
+                       (##fxxor x y))
+                     h0
+                     (lambda (key val)
+                       (let ((h1 (hash val b1)))
+                         (macro-hash-combine
+                          (hc h1)
+                          (if (macro-table-test obj)
+                              (let ((f (macro-table-hash obj)))
+                                (if (##eq? f ##equal?-hash)
+                                    (hc (hash key (##fx- b1 (bk h1))))
+                                    (f key)))
+                              0))))
+                     obj)))
+              (if (##fx= bank (bank0))
+                  h
+                  (hb h
+                      (##fx- b (##fx* b1 len))))))))
+
+     (else
+      ;; only use what ##equal? compares on all targets
+      (hb (macro-hash-combine
+           table-salt
+           (macro-hash-combine
+            (macro-table-flags obj)
+            (macro-hash-combine
+             (##eq?-hash (macro-table-test obj))
+             (##table-length obj))))
+          bank))))
+
+  (define (bvector? obj)
+    (macro-case-target
+
+     ((C)
+      (and (##subtyped? obj)
+           (macro-subtype-bvector? (##subtype obj))))
+
+     (else
+      (or (##string? obj)
+          (##u8vector? obj)
+          (macro-if-s8vector (##s8vector? obj) #f)
+          (macro-if-u16vector (##u16vector? obj) #f)
+          (macro-if-s16vector (##s16vector? obj) #f)
+          (macro-if-u32vector (##u32vector? obj) #f)
+          (macro-if-s32vector (##s32vector? obj) #f)
+          (macro-if-u64vector (##u64vector? obj) #f)
+          (macro-if-s64vector (##s64vector? obj) #f)
+          (macro-if-f32vector (##f32vector? obj) #f)
+          (##f64vector? obj)))))
+
   (define (bvector-hash obj)
+    (macro-case-target
 
-    (define (u16vect-hash h i)
-      (if (##fx< i 0)
-          h
-          (let ((x
-                 (macro-if-u16vector
-                  (##u16vector-ref obj i)
-                  (let ((j (##fx* i 2)))
-                    (##fx+ (##fxarithmetic-shift-left (##u8vector-ref obj j) 8)
-                           (##u8vector-ref obj (##fx+ j 1)))))))
-            (u16vect-hash (macro-hash-combine x h)
-                          (##fx- i 1)))))
+     ((C)
+      (let ()
 
-    (let ((len (##u8vector-length obj)))
-      (u16vect-hash (##fxxor
-                     (if (##fxodd? len)
-                         (##u8vector-ref obj (##fx- len 1))
-                         256)
-                     (##fx+ len
-                            (##fxarithmetic-shift-left
-                             (##subtype obj)
-                             20)))
-                    (##fx- (##fxwraplogical-shift-right len 1) 1))))
+       (define (u16vect-hash h i)
+         (if (##fx< i 0)
+             h
+             (let ((x
+                    (macro-if-u16vector
+                     (##u16vector-ref obj i)
+                     (let ((j (##fx* i 2)))
+                       (##fx+ (##fxarithmetic-shift-left (##u8vector-ref obj j) 8)
+                              (##u8vector-ref obj (##fx+ j 1)))))))
+               (u16vect-hash (macro-hash-combine x h)
+                             (##fx- i 1)))))
+
+       (let ((len (##u8vector-length obj)))
+         (u16vect-hash (##fxxor
+                        (if (##fxodd? len)
+                            (##u8vector-ref obj (##fx- len 1))
+                            256)
+                        (##fx+ len
+                               (##fxarithmetic-shift-left
+                                (##subtype obj)
+                                20)))
+                       (##fx- (##fxwraplogical-shift-right len 1) 1)))))
+
+     (else
+      (if (##u8vector? obj)
+          (let loop ((h bvector-salt)
+                     (i (##fx- (##u8vector-length obj) 1)))
+            (if (##fx< i 0)
+                h
+                (loop (macro-hash-combine h (##u8vector-ref obj i))
+                      (##fx- i 1))))
+          bvector-salt))))
 
   (define (structure-hash obj type len h b bank)
     (if (##not type) ;; stop when we reach root of inheritance chain
@@ -1257,8 +1322,6 @@ ___return(___FIX(___HASH_ADD(___HASH_ADD(___HASH_ADD(hi>>16, hi&0xffff), lo>>16)
 (define-prim (equal?-hash obj)
   (macro-force-vars (obj)
     (##equal?-hash obj)))
-
-))
 
 ;;;----------------------------------------------------------------------------
 
@@ -1308,6 +1371,8 @@ ___return(___FIX(___HASH_ADD(___HASH_ADD(___HASH_ADD(hi>>16, hi&0xffff), lo>>16)
 (define-check-type table (macro-type-table)
   macro-table?)
 
+(implement-library-type-invalid-hash-number-exception)
+
 (implement-library-type-unbound-key-exception)
 
 (define-prim (##raise-unbound-key-exception proc . args)
@@ -1334,8 +1399,6 @@ ___return(___FIX(___HASH_ADD(___HASH_ADD(___HASH_ADD(hi>>16, hi&0xffff), lo>>16)
 (macro-case-target
 
  ((C)
-
-(implement-library-type-invalid-hash-number-exception)
 
 (define-prim (##raise-invalid-hash-number-exception proc . args)
   (##extract-procedure-and-arguments
@@ -2465,69 +2528,6 @@ end-of-code
     (macro-check-table table 1 (table-copy table)
       (##table-copy table))))
 
-(define-prim (##table-merge! table1
-                             table2
-                             #!optional
-                             (table2-takes-precedence? #f))
-  (if table2-takes-precedence?
-      (##table-for-each
-       (lambda (k v)
-         (##table-set! table1 k v))
-       table2)
-      (##table-for-each
-       (lambda (k v)
-         (if (##eq? (##table-ref table1 k (macro-unused-obj))
-                    (macro-unused-obj))
-             (##table-set! table1 k v)))
-       table2))
-  table1)
-
-(define-prim (table-merge! table1
-                           table2
-                           #!optional
-                           (table2-takes-precedence? (macro-absent-obj)))
-  (macro-force-vars (table1 table2 table2-takes-precedence?)
-    (macro-check-table
-      table1
-      1
-      (table-merge! table1 table2 table2-takes-precedence?)
-      (macro-check-table
-        table2
-        2
-        (table-merge! table1 table2 table2-takes-precedence?)
-        (let ((t2-takes-precedence?
-               (if (##eq? table2-takes-precedence? (macro-absent-obj))
-                   #f
-                   table2-takes-precedence?)))
-          (##table-merge! table1 table2 t2-takes-precedence?))))))
-
-(define-prim (##table-merge table1
-                            table2
-                            #!optional
-                            (table2-takes-precedence? #f))
-  (##table-merge! (##table-copy table1)
-                  table2
-                  table2-takes-precedence?))
-
-(define-prim (table-merge table1
-                          table2
-                          #!optional
-                          (table2-takes-precedence? (macro-absent-obj)))
-  (macro-force-vars (table1 table2 table2-takes-precedence?)
-    (macro-check-table
-      table1
-      1
-      (table-merge table1 table2 table2-takes-precedence?)
-      (macro-check-table
-        table2
-        2
-        (table-merge table1 table2 table2-takes-precedence?)
-        (let ((t2-takes-precedence?
-               (if (##eq? table2-takes-precedence? (macro-absent-obj))
-                   #f
-                   table2-takes-precedence?)))
-          (##table-merge table1 table2 t2-takes-precedence?))))))
-
 )
 
 ;;;----------------------------------------------------------------------------
@@ -2805,8 +2805,8 @@ end-of-code
   (let ((copy (##make-table-aux
                (macro-absent-obj) ;; size
                (macro-table-init table) ;; init
-               (##fxand 1 (macro-table-flags table)) ;; weak-keys
-               (##fxand 2 (macro-table-flags table)) ;; weak-values
+               (##not (##fx= 0 (##fxand 1 (macro-table-flags table)))) ;; weak-keys
+               (##not (##fx= 0 (##fxand 2 (macro-table-flags table)))) ;; weak-values
                (or (macro-table-test table) ##eq?) ;; test
                (macro-absent-obj) ;; hash
                (macro-absent-obj) ;; min-load
@@ -2845,6 +2845,69 @@ end-of-code
   (##table-for-each proc table))
 
 ))
+
+(define-prim (##table-merge! table1
+                             table2
+                             #!optional
+                             (table2-takes-precedence? #f))
+  (if table2-takes-precedence?
+      (##table-for-each
+       (lambda (k v)
+         (##table-set! table1 k v))
+       table2)
+      (##table-for-each
+       (lambda (k v)
+         (if (##eq? (##table-ref table1 k (macro-unused-obj))
+                    (macro-unused-obj))
+             (##table-set! table1 k v)))
+       table2))
+  table1)
+
+(define-prim (table-merge! table1
+                           table2
+                           #!optional
+                           (table2-takes-precedence? (macro-absent-obj)))
+  (macro-force-vars (table1 table2 table2-takes-precedence?)
+    (macro-check-table
+      table1
+      1
+      (table-merge! table1 table2 table2-takes-precedence?)
+      (macro-check-table
+        table2
+        2
+        (table-merge! table1 table2 table2-takes-precedence?)
+        (let ((t2-takes-precedence?
+               (if (##eq? table2-takes-precedence? (macro-absent-obj))
+                   #f
+                   table2-takes-precedence?)))
+          (##table-merge! table1 table2 t2-takes-precedence?))))))
+
+(define-prim (##table-merge table1
+                            table2
+                            #!optional
+                            (table2-takes-precedence? #f))
+  (##table-merge! (##table-copy table1)
+                  table2
+                  table2-takes-precedence?))
+
+(define-prim (table-merge table1
+                          table2
+                          #!optional
+                          (table2-takes-precedence? (macro-absent-obj)))
+  (macro-force-vars (table1 table2 table2-takes-precedence?)
+    (macro-check-table
+      table1
+      1
+      (table-merge table1 table2 table2-takes-precedence?)
+      (macro-check-table
+        table2
+        2
+        (table-merge table1 table2 table2-takes-precedence?)
+        (let ((t2-takes-precedence?
+               (if (##eq? table2-takes-precedence? (macro-absent-obj))
+                   #f
+                   table2-takes-precedence?)))
+          (##table-merge table1 table2 t2-takes-precedence?))))))
 
 ;;;----------------------------------------------------------------------------
 
