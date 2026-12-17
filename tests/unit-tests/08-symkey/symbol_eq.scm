@@ -11,3 +11,10 @@
 (test-error-tail wrong-number-of-arguments-exception? (string->symbol))
 (test-error-tail wrong-number-of-arguments-exception? (symbol->string))
 (test-error-tail wrong-number-of-arguments-exception? (symbol->string 'a 1))
+
+;; names that are special in some of the target languages
+(for-each
+ (lambda (name)
+   (test-eq (string->symbol name) (string->symbol (string-copy name)))
+   (test-eq (string->keyword name) (string->keyword (string-copy name))))
+ '("__proto__" "constructor" "hasOwnProperty" "toString"))

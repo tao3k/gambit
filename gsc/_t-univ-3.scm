@@ -2117,7 +2117,14 @@
 (define (univ-emit-empty-dict ctx type)
   (case (target-name (ctx-target ctx))
 
-    ((js python ruby)
+    ((js)
+     ;; The names of symbols and keywords can be any string, and in an
+     ;; object with a prototype "__proto__" is not an ordinary property.
+     (if (member type '((dict str symbol) (dict str keyword)))
+         (^ "Object.create(null)")
+         (^ "{}")))
+
+    ((python ruby)
      (^ "{}"))
 
     ((php)
