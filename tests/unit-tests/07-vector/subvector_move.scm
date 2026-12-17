@@ -1,0 +1,45 @@
+(include "#.scm")
+
+;; Every kind of vector, between two vectors and, with overlap, in one.
+
+(define-macro (test-move lst->vect vect->lst move! lst)
+  `(let ((lst ',lst))
+
+     (let* ((src (,lst->vect lst))
+            (dst (,lst->vect (reverse lst))))
+       (,move! src 1 4 dst 2)
+       (test-equal lst (,vect->lst src))
+       (test-equal (append (list (list-ref lst 5) (list-ref lst 4))
+                           (list (list-ref lst 1) (list-ref lst 2) (list-ref lst 3))
+                           (list (list-ref lst 0)))
+                   (,vect->lst dst))
+       (,move! src 2 2 dst 6)
+       (,move! src 0 6 dst 0)
+       (test-equal lst (,vect->lst dst)))
+
+     (let ((vect (,lst->vect lst)))
+       (,move! vect 0 4 vect 1)
+       (test-equal (map (lambda (i) (list-ref lst i)) '(0 0 1 2 3 5))
+                   (,vect->lst vect)))
+
+     (let ((vect (,lst->vect lst)))
+       (,move! vect 2 6 vect 1)
+       (test-equal (map (lambda (i) (list-ref lst i)) '(0 2 3 4 5 5))
+                   (,vect->lst vect)))
+
+     (let ((vect (,lst->vect lst)))
+       (,move! vect 1 5 vect 1)
+       (test-equal lst (,vect->lst vect)))))
+
+(test-move list->vector    vector->list    subvector-move!    (a #f "c" 4 () #\f))
+(test-move list->string    string->list    substring-move!    (#\a #\b #\c #\d #\e #\x1f600))
+(test-move list->u8vector  u8vector->list  subu8vector-move!  (0 1 2 127 128 255))
+(test-move list->s8vector  s8vector->list  subs8vector-move!  (0 1 -2 127 -128 5))
+(test-move list->u16vector u16vector->list subu16vector-move! (0 1 2 32767 32768 65535))
+(test-move list->s16vector s16vector->list subs16vector-move! (0 1 -2 32767 -32768 5))
+(test-move list->u32vector u32vector->list subu32vector-move! (0 1 2 2147483647 2147483648 4294967295))
+(test-move list->s32vector s32vector->list subs32vector-move! (0 1 -2 2147483647 -2147483648 5))
+(test-move list->u64vector u64vector->list subu64vector-move! (0 1 2 9223372036854775807 9223372036854775808 18446744073709551615))
+(test-move list->s64vector s64vector->list subs64vector-move! (0 1 -2 9223372036854775807 -9223372036854775808 5))
+(test-move list->f32vector f32vector->list subf32vector-move! (0. 1. -2.5 1e3 .25 5.))
+(test-move list->f64vector f64vector->list subf64vector-move! (0. 1. -2.5 1e300 .1 5.))

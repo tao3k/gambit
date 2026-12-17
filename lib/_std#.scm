@@ -1092,6 +1092,35 @@ end-of-code
             dst-vect
             dst-start)))
 
+        ((js)
+         (define-prim (,prim-subvect-move! src-vect src-start src-end dst-vect dst-start)
+           (##inline-host-statement
+            ,(let ((field (case name
+                            ((string) "@codes@")
+                            ((values) "@vals@")
+                            (else     "@elems@"))))
+              (string-append
+              "
+var src = @1@." field " || @1@; // it can be a host array
+var dst = @4@." field " || @4@;
+var lo = @2@;
+var hi = @3@;
+var to = @5@;
+if (src !== dst && src.subarray && dst.set) {
+  dst.set(src.subarray(lo, hi), to);
+} else if (lo < to) { // src and dst may be the same
+  for (var i = hi-1, j = to+hi-lo-1; i >= lo; i--, j--) dst[j] = src[i];
+} else {
+  for (var i = lo, j = to; i < hi; i++, j++) dst[j] = src[i];
+}
+"))
+            src-vect
+            src-start
+            src-end
+            dst-vect
+            dst-start)
+           dst-vect))
+
         (else
          (define-prim (,prim-subvect-move! src-vect src-start src-end dst-vect dst-start)
            ;; Copy direction must be selected in case src-vect and
