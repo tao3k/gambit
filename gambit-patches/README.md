@@ -21,7 +21,7 @@ commit, with its tests, and is the change for upstream.
 | [`4cbedb31`](https://git.cons.io/mighty-gerbils/gambit/commit/4cbedb313e68512a9ea97ab1f16a7983a5968d19) | [js] Preempt threads in compiled code, and do not sleep in interpreted code | no PR yet |
 | [`9e2b8927`](https://git.cons.io/mighty-gerbils/gambit/commit/9e2b8927dac25efe443b507257a4283f7b4e8962) | [js] Move the elements of vectors without a Scheme loop | no PR yet |
 | [`04c2822d`](https://git.cons.io/mighty-gerbils/gambit/commit/04c2822de8387cfc533d4d9702c3d0870bdeea51) | Convert whole flonums to exact integers faster | [#1079](https://github.com/gambit/gambit/pull/1079) |
-| [`ac2515e2`](https://git.cons.io/mighty-gerbils/gambit/commit/ac2515e26de55dc6966030c1296a26354105add4) | Implement ##structure-instance-of? in the universal backend | no PR yet |
+| [`ac2515e2`](https://git.cons.io/mighty-gerbils/gambit/commit/ac2515e26de55dc6966030c1296a26354105add4) | Implement ##structure-instance-of? in the universal backend | [#1080](https://github.com/gambit/gambit/pull/1080) |
 
 They only change code for the targets other than C, except "Check the type of the index", "Define
 the portable procedures" and "Convert whole flonums", which also touch code that all targets share.
