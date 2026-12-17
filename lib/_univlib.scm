@@ -2020,7 +2020,7 @@ if (@os_web@) {
       return @host2scm@(-1); // EPERM (operation not permitted)
     } else {
 
-      var st;
+      var st, typ;
 
       try {
         if (chase) {
@@ -2060,12 +2060,17 @@ if (@os_web@) {
       fi.@slots@[ 5] = @host2scm@(st.nlink);
       fi.@slots@[ 6] = @host2scm@(st.uid);
       fi.@slots@[ 7] = @host2scm@(st.gid);
+      // a file system other than node's may not have the times
+      function seconds(ms) {
+        return new @Flonum@(ms === void 0 ? -Infinity : ms / 1000);
+      }
+
       fi.@slots@[ 8] = @host2scm@(st.size);
-      fi.@slots@[ 9] = new @Flonum@(-Infinity);
-      fi.@slots@[10] = new @Flonum@(-Infinity);
-      fi.@slots@[11] = new @Flonum@(-Infinity);
+      fi.@slots@[ 9] = seconds(st.atimeMs);
+      fi.@slots@[10] = seconds(st.mtimeMs);
+      fi.@slots@[11] = seconds(st.ctimeMs);
       fi.@slots@[12] = @host2scm@(0);
-      fi.@slots@[13] = new @Flonum@(-Infinity);
+      fi.@slots@[13] = seconds(st.birthtimeMs);
 
       return fi;
 
@@ -3036,6 +3041,16 @@ def @os_device_directory_read@(dev_condvar_scm):
     dev.read_condvar_scm = null;
     @os_condvar_ready_set@(condvar_scm, true);
   }
+};
+
+@Device_event_queue@.prototype.close = function (direction) {
+
+  var dev = this;
+
+  if (@os_debug@)
+    console.log('@Device_event_queue@('+dev.selector+').close('+direction+')');
+
+  return 0; // no error
 };
 
 @callback_queue@ = new @Device_event_queue@(@host2scm@(false));
