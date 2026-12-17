@@ -934,7 +934,8 @@
                      (if (used? 'peps)      (add! (gvm-state-peps ctx)))
                      (if (used? 'glo)       (add! (gvm-state-glo ctx)))
                      (if (used? 'nargs)     (add! (gvm-state-nargs ctx)))
-                     (if (used? 'pollcount) (add! (gvm-state-pollcount ctx))))
+                     (if (used? 'pollcount) (add! (gvm-state-pollcount ctx)))
+                     (if (used? 'returncount) (add! (gvm-state-returncount ctx))))
 
                    globals))))
        (cont ctx
@@ -1490,25 +1491,53 @@
 
 (define (univ-emit-return-poll ctx expr poll? call?)
 
+  (define direct?
+    (or call? (univ-always-return-jump? ctx)))
+
   (define (ret)
-    (if (or call? (univ-always-return-jump? ctx))
+    (if direct?
         (^return-jump expr)
         (^return expr)))
 
-  (univ-emit-poll-or-continue ctx expr poll? ret))
+  (if (eq? poll? 'return)
+
+      ;; poll? is the symbol return when there is no poll but the calls of
+      ;; return points must not nest without limit.  Once in a while the
+      ;; return point is returned to the trampoline, which unwinds the stack
+      ;; of the host.  This has its own counter so that the polls of the
+      ;; program are not delayed.
+
+      (if direct?
+          (^ (^inc-by (gvm-state-returncount-use ctx 'rdwr)
+                      -1
+                      (lambda (inc)
+                        (^if (^= inc (^int 0))
+                             (^ (^assign (gvm-state-returncount-use ctx 'wr)
+                                         (^int univ-return-interval))
+                                (^return expr))
+                             (ret)))))
+          (ret))
+
+      (univ-emit-poll-or-continue ctx expr poll? ret)))
 
 (define (univ-emit-poll-or-continue ctx expr poll? cont)
+
+  ;; poll? is the symbol unwind when interrupts are disabled, in which case
+  ;; the stack of the host must be unwound but no interrupt can be handled
+
+  (define meth (if (eq? poll? 'unwind) 'unwind 'poll))
+
   (if poll?
       (if (univ-compactness>=? ctx 9)
           (^return-call-prim
-           (^rts-method-use 'poll)
+           (^rts-method-use meth)
            expr)
           (^inc-by (gvm-state-pollcount-use ctx 'rdwr)
                    -1
                    (lambda (inc)
                      (^if (^= inc (^int 0))
                           (^return-call-prim
-                           (^rts-method-use 'poll)
+                           (^rts-method-use meth)
                            expr) ;;(^upcast* '??? 'ctrlpt expr)
                           (cont)))))
       (cont)))
@@ -2094,7 +2123,14 @@
 (define (univ-emit-empty-dict ctx type)
   (case (target-name (ctx-target ctx))
 
-    ((js python ruby)
+    ((js)
+     ;; The names of symbols and keywords can be any string, and in an
+     ;; object with a prototype "__proto__" is not an ordinary property.
+     (if (member type '((dict str symbol) (dict str keyword)))
+         (^ "Object.create(null)")
+         (^ "{}")))
+
+    ((python ruby)
      (^ "{}"))
 
     ((php)
@@ -2248,7 +2284,12 @@
   (case (target-name (ctx-target ctx))
 
     ((js python)
-     (^ expr "." name))
+     ;; After a number, "." would be read as a part of the number.
+     (^ (if (and (univ-box? expr) (number? (cadr expr)))
+            (^parens expr)
+            expr)
+        "."
+        name))
 
     ((php)
      (^ expr "->" name))
@@ -3089,8 +3130,8 @@ tanh
 
     (else
      ;;TODO: move constants elsewhere
-     (^&& (^>= expr (^float -1.7976931348623151e308))
-          (^<= expr (^float 1.7976931348623151e308))))))
+     (^&& (^>= expr (^float -1.7976931348623157e308))
+          (^<= expr (^float 1.7976931348623157e308))))))
 
 (define (univ-emit-float-infinite? ctx expr)
   (case (target-name (ctx-target ctx))
@@ -3100,8 +3141,8 @@ tanh
 
     (else
      ;;TODO: move constants elsewhere
-     (^or (^< expr (^float -1.7976931348623151e308))
-          (^> expr (^float 1.7976931348623151e308))))))
+     (^or (^< expr (^float -1.7976931348623157e308))
+          (^> expr (^float 1.7976931348623157e308))))))
 
 (define (univ-emit-float-nan? ctx expr)
   (case (target-name (ctx-target ctx))
@@ -5111,6 +5152,20 @@ tanh
                                 (op2 ctx
                                      (unbox ctx (car lst))
                                      (unbox ctx (car rest))))))))))))))
+
+(define (univ-fold-select op2) ;; keep the first argument when op2 is true
+  (make-translated-operand-generator
+   (lambda (ctx return arg1 . args)
+     (let loop ((lst args)
+                (res arg1))
+       (if (null? lst)
+           (return res)
+           (loop (cdr lst)
+                 (^parens
+                  (^if-expr 'scmobj
+                            (op2 ctx res (car lst))
+                            res
+                            (car lst)))))))))
 
 (define (make-translated-operand-generator proc)
   (lambda (ctx return opnds)

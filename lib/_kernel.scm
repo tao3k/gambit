@@ -1648,11 +1648,13 @@ end-of-code
      (macro-raise
       (macro-make-type-exception procedure arguments arg-num type-id)))))
 
+(implement-library-type-heap-overflow-exception)
+
+(implement-library-type-stack-overflow-exception)
+
 (macro-case-target
 
  ((C)
-
-(implement-library-type-heap-overflow-exception)
 
 (define-prim (##raise-heap-overflow-exception)
   (##declare (not interrupts-enabled))
@@ -1660,8 +1662,6 @@ end-of-code
    (lambda ()
      (macro-raise
       (macro-make-constant-heap-overflow-exception)))))
-
-(implement-library-type-stack-overflow-exception)
 
 (define-prim (##raise-stack-overflow-exception)
   (##declare (not interrupts-enabled))
@@ -1803,32 +1803,34 @@ end-of-code
        arguments)))))
 ))
 
+(implement-library-type-cfun-conversion-exception)
+
+(implement-library-type-sfun-conversion-exception)
+
+(implement-library-type-multiple-c-return-exception)
+
+(implement-library-type-wrong-processor-c-return-exception)
+
+(implement-library-type-number-of-arguments-limit-exception)
+
 (macro-case-target
 
  ((C)
-
-(implement-library-type-cfun-conversion-exception)
 
 (define-prim (##raise-cfun-conversion-exception-nary code message proc . args)
   (##declare (not interrupts-enabled))
   (macro-raise
    (macro-make-cfun-conversion-exception proc args code message)))
 
-(implement-library-type-sfun-conversion-exception)
-
 (define-prim (##raise-sfun-conversion-exception code message proc)
   (##declare (not interrupts-enabled))
   (macro-raise
    (macro-make-sfun-conversion-exception proc '() code message)))
 
-(implement-library-type-multiple-c-return-exception)
-
 (define-prim (##raise-multiple-c-return-exception)
   (##declare (not interrupts-enabled))
   (macro-raise
    (macro-make-constant-multiple-c-return-exception)))
-
-(implement-library-type-wrong-processor-c-return-exception)
 
 (define-prim (##raise-wrong-processor-c-return-exception)
   (##declare (not interrupts-enabled))
@@ -1846,8 +1848,6 @@ end-of-code
     (if (##procedure? proc)
         (proc id)
         (##raise-wrong-processor-c-return-exception))))
-
-(implement-library-type-number-of-arguments-limit-exception)
 
 (define-prim (##raise-number-of-arguments-limit-exception proc args)
   (##declare (not interrupts-enabled))

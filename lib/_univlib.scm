@@ -901,12 +901,29 @@ def @os_device_from_basic_console@():
   ;; do nothing because wills are only implemented in C backend
   #f)
 
+(define-prim (##will-execute! will)
+  (##declare (not interrupts-enabled))
+  (let ((testator (##will-testator will))
+        (action (##will-action will)))
+    (##will-testator-set! will #f) ;; zap testator
+    (##will-action-set! will #f)   ;; and action procedure
+    (let ()
+      (##declare (interrupts-enabled))
+      (if action
+          (action testator))
+      (##void))))
+
 (define (##force obj)
   (##force-out-of-line obj))
 
 ;;;----------------------------------------------------------------------------
 
 ;;; Subprocedure information.
+
+(define-prim (##subprocedure? proc)
+  (and (##procedure? proc)
+       (##not (##closure? proc))
+       (##not (##fx= 0 (##subprocedure-id proc)))))
 
 (define-prim (##subprocedure-id proc))
 (define-prim (##subprocedure-parent proc))
@@ -919,6 +936,43 @@ def @os_device_from_basic_console@():
 ;;;----------------------------------------------------------------------------
 
 ;;; Apply.
+
+;; The caller guarantees a fixed entry matching the number of operands.
+;; Interpreted and first-class uses follow the ordinary calling convention.
+(define-prim (##fast-call proc . args)
+  (##apply-with-procedure-check proc args))
+
+(cond-expand
+
+ ((compilation-target js)
+
+  ;; Take proc out of the arguments and jump to it, without making a list.
+  ;; The last 3 arguments are in registers, and the others on the stack.
+  (##inline-host-statement "{
+  const prim = @glo@['##fast-call'];
+  const fast_call = () => {
+    let proc = @r1@;
+    switch (@nargs@) {
+      case 0: return @wrong_nargs@(fast_call);
+      case 1: break;
+      case 2: @r1@ = @r2@; break;
+      case 3: @r1@ = @r2@; @r2@ = @r3@; break;
+      default:
+        let i = @sp@ - @nargs@ + 4;
+        proc = @stack@[i];
+        for (; i < @sp@; i++) @stack@[i] = @stack@[i+1];
+        @sp@--;
+    }
+    @nargs@--;
+    return @check_procedure@(proc);
+  };
+  Object.assign(fast_call, prim);
+  if (prim.@parent@ === prim) fast_call.@parent@ = fast_call;
+  @glo@['##fast-call'] = @peps@['##fast-call'] = fast_call;
+}
+"))
+
+ (else))
 
 (define (##apply proc arg1 . rest)
   (if (##pair? rest)
@@ -1097,6 +1151,9 @@ def @os_device_from_basic_console@():
     (println "unimplemented ##os-err-code->string called with code=")
     (println code)
     "Unknown error")))
+
+(define-prim (err-code->string code)
+  (##os-err-code->string code))
 
 ;;;----------------------------------------------------------------------------
 
@@ -1963,7 +2020,7 @@ if (@os_web@) {
       return @host2scm@(-1); // EPERM (operation not permitted)
     } else {
 
-      var st;
+      var st, typ;
 
       try {
         if (chase) {
@@ -2003,12 +2060,17 @@ if (@os_web@) {
       fi.@slots@[ 5] = @host2scm@(st.nlink);
       fi.@slots@[ 6] = @host2scm@(st.uid);
       fi.@slots@[ 7] = @host2scm@(st.gid);
+      // a file system other than node's may not have the times
+      function seconds(ms) {
+        return new @Flonum@(ms === void 0 ? -Infinity : ms / 1000);
+      }
+
       fi.@slots@[ 8] = @host2scm@(st.size);
-      fi.@slots@[ 9] = new @Flonum@(-Infinity);
-      fi.@slots@[10] = new @Flonum@(-Infinity);
-      fi.@slots@[11] = new @Flonum@(-Infinity);
+      fi.@slots@[ 9] = seconds(st.atimeMs);
+      fi.@slots@[10] = seconds(st.mtimeMs);
+      fi.@slots@[11] = seconds(st.ctimeMs);
       fi.@slots@[12] = @host2scm@(0);
-      fi.@slots@[13] = new @Flonum@(-Infinity);
+      fi.@slots@[13] = seconds(st.birthtimeMs);
 
       return fi;
 
@@ -2981,6 +3043,16 @@ def @os_device_directory_read@(dev_condvar_scm):
   }
 };
 
+@Device_event_queue@.prototype.close = function (direction) {
+
+  var dev = this;
+
+  if (@os_debug@)
+    console.log('@Device_event_queue@('+dev.selector+').close('+direction+')');
+
+  return 0; // no error
+};
+
 @callback_queue@ = new @Device_event_queue@(@host2scm@(false));
 
 "))
@@ -3898,11 +3970,11 @@ def @os_device_stream_width@(dev_condvar_scm):
         }
         bbuf_avail -= 3;
       } else if ((c & 0xf8) === 0xf0) {
-        if (bbuf_avail < 3) break;
+        if (bbuf_avail < 4) break;
         if ((bbuf[i+1] & 0xc0) !== 0x80 || (bbuf[i+2] & 0xc0) !== 0x80 || (bbuf[i+3] & 0xc0) !== 0x80) {
           c = 0xfffd; // on encoding error use Unicode Replacement Character
         } else {
-          c = ((c & 0x07) << 12) + ((bbuf[i+1] & 0x3f) << 6) + ((bbuf[i+2] & 0x3f) << 6) + (bbuf[i+3] & 0x3f);
+          c = ((c & 0x07) << 18) + ((bbuf[i+1] & 0x3f) << 12) + ((bbuf[i+2] & 0x3f) << 6) + (bbuf[i+3] & 0x3f);
         }
         bbuf_avail -= 4;
       } else {
@@ -3916,18 +3988,8 @@ def @os_device_stream_width@(dev_condvar_scm):
 
   blo = bhi - bbuf_avail;
 
-  if (bbuf_avail < 4 && blo > 0) {
-    // move buffer to make room for bytes that complete a UTF-8 encoding
-    for (let j=0; j<bbuf_avail; j++) {
-      bbuf[j] = bbuf[blo+j];
-    }
-    blo = 0;
-    bhi = bbuf_avail;
-  }
-
   port_scm.@slots@[@PORT_CHAR_RHI@] = @host2scm@(cend - cbuf_avail);
   port_scm.@slots@[@PORT_BYTE_RLO@] = @host2scm@(blo);
-  port_scm.@slots@[@PORT_BYTE_RHI@] = @host2scm@(bhi);
   port_scm.@slots@[@PORT_ROPTIONS@] = @host2scm@(options);
 
   return @host2scm@(0); // no error
@@ -4152,6 +4214,20 @@ def @os_port_encode_chars@(port_scm):
 
 @os_condvar_select_resume_timeoutId@ = null;
 @os_condvar_select_resume_ra@ = null;
+@os_condvar_select_count@ = 0;
+
+// @defer@(fn) calls fn after the JavaScript VM has handled its events.
+// This is faster than setTimeout, which has a delay of at least 1 ms in
+// nodejs and, when the calls are nested, 4 ms in browsers.
+
+@defer@ = (function () {
+  if (typeof setImmediate === 'function') return setImmediate;
+  if (typeof MessageChannel !== 'function') return setTimeout;
+  var channel = new MessageChannel();
+  var fns = [];
+  channel.port1.onmessage = function () { fns.shift()(); };
+  return function (fn) { fns.push(fn); channel.port2.postMessage(null); };
+})();
 
 @os_condvar_select@ = function (devices_scm, timeout_scm) {
 
@@ -4187,8 +4263,19 @@ def @os_port_encode_chars@(port_scm):
 
   @os_condvar_select_resume_ra@ = @r0@;
   @r0@ = null; // exit trampoline
-  @os_condvar_select_resume_timeoutId@ =
-    setTimeout(@os_condvar_select_resume@, Math.max(0, timeout_ms));
+
+  var count = ++@os_condvar_select_count@;
+
+  if (timeout_ms > 0) {
+    @os_condvar_select_resume_timeoutId@ =
+      setTimeout(@os_condvar_select_resume@,
+                 Math.min(timeout_ms, 0x7fffffff));
+  } else {
+    @defer@(function () {
+      // an event may have resumed the execution already
+      if (count === @os_condvar_select_count@) @os_condvar_select_resume@();
+    });
+  }
 
   return 0; // ignored
 };
@@ -4689,23 +4776,71 @@ foreign = @host2foreign@
  ((compilation-target js)
   (##inline-host-declaration "
 
-// Redefine ##check-heap-limit so that it checks interrupts (to allow
-// preemptive thread scheduling and user interrupts in interpreted code).
+// Preemptive thread scheduling.  Code that polls calls the heartbeat
+// handler when @heartbeat_interval@ ms have passed since the last call.
 
-@heartbeat_interval@ = 5000;
-@heartbeat_count@ = @heartbeat_interval@;
+@heartbeat_interval@ = 10;
+@heartbeat_time@ = Infinity; // until the thread system is started
+
+// Interpreted code polls with ##check-heap-limit.  It also leaves the
+// trampoline to allow the JavaScript VM to handle events, such as a
+// user interrupt.
+
+@heartbeat_count@ = 100;
 
 @check_heap_limit0@ = function () {
   if (--@heartbeat_count@ === 0) {
-    @heartbeat_count@ = @heartbeat_interval@;
-    setTimeout(function () {
-      @call_start@(@glo@['##heartbeat!'], [], @r0@);
-    }, 10);
-    return null; // exit trampoline
-  } else {
-    @r1@ = void 0;
-    return @r0@;
+    @heartbeat_count@ = 100;
+    if (Date.now() >= @heartbeat_time@) {
+      @defer@(function () {
+        @heartbeat_time@ = Date.now() + @heartbeat_interval@;
+        @call_start@(@glo@['##heartbeat!'], [], @r0@);
+      });
+      return null; // exit trampoline
+    }
   }
+  @r1@ = void 0;
+  return @r0@;
+};
+
+// Compiled code polls with @poll@, at points where the registers and the
+// top frame of the stack are in use, and without a description of that
+// frame.  So the complete state is saved in a frame of its own.
+
+@poll_return@ = function () {
+  var state = @stack@[@sp@-1];
+  @stack@ = state.stack.slice(); // can return more than once
+  @sp@ = @stack@.length-1;
+  @nargs@ = state.nargs;
+  @r0@ = state.r0;
+  @r1@ = state.r1;
+  @r2@ = state.r2;
+  @r3@ = state.r3;
+  @r4@ = state.r4;
+  return state.dest;
+};
+
+@poll_return@.@id@ = 0;
+@poll_return@.@parent@ = null;
+@poll_return@.@fs@ = 2;
+@poll_return@.@link@ = 2;
+
+@poll@ = function (dest) {
+  if (--@pollcount@ <= 0) {
+    @pollcount@ = 100;
+    @stack@.length = @sp@+1;
+    if (Date.now() >= @heartbeat_time@) {
+      @heartbeat_time@ = Date.now() + @heartbeat_interval@;
+      var state = { stack: @stack@, nargs: @nargs@, dest: dest,
+                    r0: @r0@, r1: @r1@, r2: @r2@, r3: @r3@, r4: @r4@ };
+      @stack@ = [void 0, state, @underflow@];
+      @sp@ = 2;
+      @nargs@ = 0;
+      @r0@ = @poll_return@;
+      return @glo@['##thread-heartbeat!'];
+    }
+  }
+  return dest;
 };
 
 // Redefine @procedure2host@ to implement a bridge for JavaScript to
@@ -4994,10 +5129,86 @@ promise.then(onFulfilled, onRejected);
 (define (scmobj obj)
   (##scmobj obj))
 
+;;;----------------------------------------------------------------------------
+
+;;; Foreign objects.
+
+(implement-check-type-foreign)
+
+(define-prim (foreign? obj)
+  (##foreign? obj))
+
+(define-prim (##foreign-tags f))
+
+(define-prim (foreign-tags f)
+  (macro-force-vars (f)
+    (macro-check-foreign f 1 (foreign-tags f)
+      (##foreign-tags f))))
+
+(define-prim (##foreign-released? f)
+  (##declare (not interrupts-enabled))
+  (cond-expand
+
+   ((compilation-target js)
+    (##inline-host-expression
+     "@host2scm@((@1@).@val@ === null)"
+     f))
+
+   ((compilation-target python)
+    (##inline-host-expression
+     "@host2scm@((@1@).@val@ is None)"
+     f))
+
+   (else
+    #f)))
+
+(define-prim (foreign-released? f)
+  (macro-force-vars (f)
+    (macro-check-foreign f 1 (foreign-released? f)
+      (##foreign-released? f))))
+
+(define-prim (##foreign-release! f)
+  ;; the host's garbage collector reclaims the object, so drop the reference
+  (##declare (not interrupts-enabled))
+  (cond-expand
+
+   ((compilation-target js)
+    (##inline-host-statement
+     "(@1@).@val@ = null;"
+     f))
+
+   ((compilation-target python)
+    (##inline-host-statement
+     "(@1@).@val@ = None"
+     f))
+
+   (else
+    #f))
+  (##void))
+
+(define-prim (foreign-release! f)
+  (macro-force-vars (f)
+    (macro-check-foreign f 1 (foreign-release! f)
+      (##foreign-release! f))))
+
 (define-prim (##foreign-address f)
   0)
 
+(define-prim (foreign-address f)
+  (macro-force-vars (f)
+    (macro-check-foreign f 1 (foreign-address f)
+      (##foreign-address f))))
+
 ;;;----------------------------------------------------------------------------
+
+;; The thread system is started, so allow preemption.
+
+(cond-expand
+
+ ((compilation-target js)
+  (##inline-host-statement "@heartbeat_time@ = 0;"))
+
+ (else))
 
 (##load-vm)
 

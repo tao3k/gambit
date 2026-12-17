@@ -1,0 +1,31 @@
+# Our fixes for Gambit
+
+Fixes that Gerbil needs and that aren't in Gambit yet, or weren't when we added them. Each is one
+commit, with its tests, and is the change for upstream.
+
+| Commit | Change | Upstream |
+|---|---|---|
+| [`7f5bf517`](https://git.cons.io/mighty-gerbils/gambit/commit/7f5bf517372ab440d97ecd1b240d2e7476bf6f66) | [js] Make flexpt return 1 in the same special cases as pow in C | [#1075](https://github.com/gambit/gambit/pull/1075) (merged) |
+| [`81f44415`](https://git.cons.io/mighty-gerbils/gambit/commit/81f444158984a69c5073312e75fcb71926ebab6d) | [js] Don't overflow the JavaScript stack when a deep recursion returns | [#1078](https://github.com/gambit/gambit/pull/1078) |
+| [`7f77eaff`](https://git.cons.io/mighty-gerbils/gambit/commit/7f77eaff8e153f7921a1facacce244570d64af27) | [js] Fix the decoding of 4-byte UTF-8 and of u8vector ports | [#1077](https://github.com/gambit/gambit/pull/1077) |
+| [`cf89de21`](https://git.cons.io/mighty-gerbils/gambit/commit/cf89de21f85d7e44dbb8ffd37b95fd26fa51acc0) | Count the largest flonum as finite on the universal targets | no PR yet |
+| [`564d9dac`](https://git.cons.io/mighty-gerbils/gambit/commit/564d9dac454b991cfddc33110d00705985383390) | Accept any number of arguments in inlined fxmax, fxmin, flmax and flmin | no PR yet |
+| [`2d97d2d0`](https://git.cons.io/mighty-gerbils/gambit/commit/2d97d2d04ca12dba2ea7c657efd0f3a03978f391) | Use typed arrays for the constants that are homogeneous vectors | no PR yet |
+| [`900cd00f`](https://git.cons.io/mighty-gerbils/gambit/commit/900cd00f27ca63824f91fbfd35f53c0ca325f44c) | [js] Intern the symbol and the keyword named `__proto__` | no PR yet |
+| [`1d3c35ab`](https://git.cons.io/mighty-gerbils/gambit/commit/1d3c35abbec3883f1f1ae76f135c46594e1ce9dc) | Define ##fast-call on the universal targets | belongs in [#1076](https://github.com/gambit/gambit/pull/1076) |
+| [`8b7a9328`](https://git.cons.io/mighty-gerbils/gambit/commit/8b7a9328445c3a77cde966632311a94fdf4205ac) | Check the type of the index in safe vector accesses on the universal targets | no PR yet |
+| [`8b345268`](https://git.cons.io/mighty-gerbils/gambit/commit/8b345268a02144de66c8da3a377d940ae3250ebe) | Return the old value from vector-inc! on the universal targets | no PR yet |
+| [`6d005d73`](https://git.cons.io/mighty-gerbils/gambit/commit/6d005d734e728824a3805e52588e4de3699b22c1) | [js, python] Put a number in parentheses before a member access | no PR yet |
+| [`6a546a7a`](https://git.cons.io/mighty-gerbils/gambit/commit/6a546a7a3e99a76058daf309baa935748010a49f) | Define the portable procedures of _kernel.scm on all targets | no PR yet |
+| [`2f42548c`](https://git.cons.io/mighty-gerbils/gambit/commit/2f42548c9027e199e850f1ae1266dd47e5159740) | [js] Support file times, and closing an event queue | no PR yet |
+| [`4cbedb31`](https://git.cons.io/mighty-gerbils/gambit/commit/4cbedb313e68512a9ea97ab1f16a7983a5968d19) | [js] Preempt threads in compiled code, and do not sleep in interpreted code | no PR yet |
+| [`9e2b8927`](https://git.cons.io/mighty-gerbils/gambit/commit/9e2b8927dac25efe443b507257a4283f7b4e8962) | [js] Move the elements of vectors without a Scheme loop | no PR yet |
+| [`04c2822d`](https://git.cons.io/mighty-gerbils/gambit/commit/04c2822de8387cfc533d4d9702c3d0870bdeea51) | Convert whole flonums to exact integers faster | [#1079](https://github.com/gambit/gambit/pull/1079) |
+| [`ac2515e2`](https://git.cons.io/mighty-gerbils/gambit/commit/ac2515e26de55dc6966030c1296a26354105add4) | Implement ##structure-instance-of? in the universal backend | [#1080](https://github.com/gambit/gambit/pull/1080) |
+
+They only change code for the targets other than C, except "Check the type of the index", "Define
+the portable procedures" and "Convert whole flonums", which also touch code that all targets share.
+
+When you add a fix, commit it with its tests, and then add it to this table. When Gambit merges one,
+write that here too: the next merge of upstream may conflict with our version, and then upstream's
+is the one to keep.

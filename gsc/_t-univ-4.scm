@@ -202,23 +202,13 @@
                         (^fixnum-box (^* (^fixnum-unbox arg)
                                          (^fixnum-unbox arg)))))))))
 
-;;TODO: make variadic, complete, clean up and test
 (univ-define-prim "##fxmax" #t
-  (make-translated-operand-generator
-   (lambda (ctx return arg1 arg2)
-     (return (^if-expr 'scmobj
-                       (^> (^fixnum-unbox arg1) (^fixnum-unbox arg2))
-                       arg1
-                       arg2)))))
+  (univ-fold-select
+   (lambda (ctx arg1 arg2) (^> (^fixnum-unbox arg1) (^fixnum-unbox arg2)))))
 
-;;TODO: make variadic, complete, clean up and test
 (univ-define-prim "##fxmin" #t
-  (make-translated-operand-generator
-   (lambda (ctx return arg1 arg2)
-     (return (^if-expr 'scmobj
-                       (^< (^fixnum-unbox arg1) (^fixnum-unbox arg2))
-                       arg1
-                       arg2)))))
+  (univ-fold-select
+   (lambda (ctx arg1 arg2) (^< (^fixnum-unbox arg1) (^fixnum-unbox arg2)))))
 
 (univ-define-prim "##fxwrap+" #f
   (univ-fold-left
@@ -954,23 +944,13 @@
    (lambda (ctx return arg)
      (return #t))))
 
-;;TODO: make variadic, complete, clean up and test
 (univ-define-prim '("##flmax" "##iflmax") #t
-  (make-translated-operand-generator
-   (lambda (ctx return arg1 arg2)
-     (return (^if-expr 'scmobj
-                       (^> (^flonum-unbox arg1) (^flonum-unbox arg2))
-                       arg1
-                       arg2)))))
+  (univ-fold-select
+   (lambda (ctx arg1 arg2) (^> (^flonum-unbox arg1) (^flonum-unbox arg2)))))
 
-;;TODO: make variadic, complete, clean up and test
 (univ-define-prim '("##flmin" "##iflmin") #t
-  (make-translated-operand-generator
-   (lambda (ctx return arg1 arg2)
-     (return (^if-expr 'scmobj
-                       (^< (^flonum-unbox arg1) (^flonum-unbox arg2))
-                       arg1
-                       arg2)))))
+  (univ-fold-select
+   (lambda (ctx arg1 arg2) (^< (^flonum-unbox arg1) (^flonum-unbox arg2)))))
 
 (univ-define-prim '("##fl+" "##ifl+") #f
   (univ-fold-left
@@ -1511,6 +1491,34 @@
                       arg3)
         (return arg1)))))
 
+;; The tests of the index of the safe procedures such as vector-ref.  The
+;; index can be any object.
+
+(for-each
+ (lambda (x)
+   (let ((emit-length (cdr x)))
+     (univ-define-prim-bool (car x) #f
+       (make-translated-operand-generator
+        (lambda (ctx return arg1 arg2)
+          (return
+           (^&& (^fixnum? arg2)
+                (^&& (^>= (^fixnum-unbox arg2) (^int 0))
+                     (^< (^fixnum-unbox arg2)
+                         (emit-length ctx arg1))))))))))
+ (list (cons "##vector-in-bounds?"     univ-emit-vector-length)
+       (cons "##string-in-bounds?"     univ-emit-string-length)
+       (cons "##bytevector-in-bounds?" univ-emit-u8vector-length)
+       (cons "##u8vector-in-bounds?"   univ-emit-u8vector-length)
+       (cons "##u16vector-in-bounds?"  univ-emit-u16vector-length)
+       (cons "##u32vector-in-bounds?"  univ-emit-u32vector-length)
+       (cons "##u64vector-in-bounds?"  univ-emit-u64vector-length)
+       (cons "##s8vector-in-bounds?"   univ-emit-s8vector-length)
+       (cons "##s16vector-in-bounds?"  univ-emit-s16vector-length)
+       (cons "##s32vector-in-bounds?"  univ-emit-s32vector-length)
+       (cons "##s64vector-in-bounds?"  univ-emit-s64vector-length)
+       (cons "##f32vector-in-bounds?"  univ-emit-f32vector-length)
+       (cons "##f64vector-in-bounds?"  univ-emit-f64vector-length)))
+
 (univ-define-prim-bool "##vector?" #t
   (make-translated-operand-generator
    (lambda (ctx return arg1)
@@ -1584,14 +1592,14 @@
        (^ (^var-declaration
            'scmobj
            tmp
-           (^fixnum-box
-            (univ-wrap+ ctx
-                        (^fixnum-unbox (^vector-ref arg1
-                                                    (^fixnum-unbox arg2)))
-                        (^fixnum-unbox arg3))))
+           (^vector-ref arg1
+                        (^fixnum-unbox arg2)))
           (^vector-set! arg1
                         (^fixnum-unbox arg2)
-                        tmp)
+                        (^fixnum-box
+                         (univ-wrap+ ctx
+                                     (^fixnum-unbox tmp)
+                                     (^fixnum-unbox arg3))))
           (return tmp))))))
 
 (univ-define-prim-bool "##u8vector?" #t
@@ -2257,7 +2265,13 @@
                   (^eq? (^structure-ref (^structure-ref arg1 0) 1)
                         (^cast*-scmobj arg2)))))))
 
-;;TODO: ("##structure-instance-of?"       (2)   #f ()    0    boolean extended)
+(univ-define-prim-bool "##structure-instance-of?" #t
+  (make-translated-operand-generator
+   (lambda (ctx return arg1 arg2)
+     (return (^call-prim
+              (^rts-method-use 'structure_instance_of)
+              (^cast*-scmobj arg1)
+              (^cast*-scmobj arg2))))))
 
 (univ-define-prim "##structure-type" #f
   (make-translated-operand-generator
@@ -3635,7 +3649,9 @@
                           ((class)
                            (univ-emit-rts-class-use ctx name #t))
                           (else ;; (field)
-                           (univ-emit-rts-field-use ctx name #t)))
+                           (if (eq? name (univ-rts-method-low-level-name ctx name))
+                               (univ-emit-rts-field-use ctx name #t)
+                               (univ-emit-rts-method-use ctx name #t))))
                         (string-append
                          (if (char-upper-case? (string-ref str 0))
                              (ctx-ns-prefix-class ctx)
