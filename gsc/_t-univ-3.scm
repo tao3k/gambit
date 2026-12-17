@@ -2278,7 +2278,12 @@
   (case (target-name (ctx-target ctx))
 
     ((js python)
-     (^ expr "." name))
+     ;; After a number, "." would be read as a part of the number.
+     (^ (if (and (univ-box? expr) (number? (cadr expr)))
+            (^parens expr)
+            expr)
+        "."
+        name))
 
     ((php)
      (^ expr "->" name))
