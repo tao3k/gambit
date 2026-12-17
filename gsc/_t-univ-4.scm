@@ -202,23 +202,13 @@
                         (^fixnum-box (^* (^fixnum-unbox arg)
                                          (^fixnum-unbox arg)))))))))
 
-;;TODO: make variadic, complete, clean up and test
 (univ-define-prim "##fxmax" #t
-  (make-translated-operand-generator
-   (lambda (ctx return arg1 arg2)
-     (return (^if-expr 'scmobj
-                       (^> (^fixnum-unbox arg1) (^fixnum-unbox arg2))
-                       arg1
-                       arg2)))))
+  (univ-fold-select
+   (lambda (ctx arg1 arg2) (^> (^fixnum-unbox arg1) (^fixnum-unbox arg2)))))
 
-;;TODO: make variadic, complete, clean up and test
 (univ-define-prim "##fxmin" #t
-  (make-translated-operand-generator
-   (lambda (ctx return arg1 arg2)
-     (return (^if-expr 'scmobj
-                       (^< (^fixnum-unbox arg1) (^fixnum-unbox arg2))
-                       arg1
-                       arg2)))))
+  (univ-fold-select
+   (lambda (ctx arg1 arg2) (^< (^fixnum-unbox arg1) (^fixnum-unbox arg2)))))
 
 (univ-define-prim "##fxwrap+" #f
   (univ-fold-left
@@ -954,23 +944,13 @@
    (lambda (ctx return arg)
      (return #t))))
 
-;;TODO: make variadic, complete, clean up and test
 (univ-define-prim '("##flmax" "##iflmax") #t
-  (make-translated-operand-generator
-   (lambda (ctx return arg1 arg2)
-     (return (^if-expr 'scmobj
-                       (^> (^flonum-unbox arg1) (^flonum-unbox arg2))
-                       arg1
-                       arg2)))))
+  (univ-fold-select
+   (lambda (ctx arg1 arg2) (^> (^flonum-unbox arg1) (^flonum-unbox arg2)))))
 
-;;TODO: make variadic, complete, clean up and test
 (univ-define-prim '("##flmin" "##iflmin") #t
-  (make-translated-operand-generator
-   (lambda (ctx return arg1 arg2)
-     (return (^if-expr 'scmobj
-                       (^< (^flonum-unbox arg1) (^flonum-unbox arg2))
-                       arg1
-                       arg2)))))
+  (univ-fold-select
+   (lambda (ctx arg1 arg2) (^< (^flonum-unbox arg1) (^flonum-unbox arg2)))))
 
 (univ-define-prim '("##fl+" "##ifl+") #f
   (univ-fold-left

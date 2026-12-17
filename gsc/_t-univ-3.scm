@@ -5135,6 +5135,20 @@ tanh
                                      (unbox ctx (car lst))
                                      (unbox ctx (car rest))))))))))))))
 
+(define (univ-fold-select op2) ;; keep the first argument when op2 is true
+  (make-translated-operand-generator
+   (lambda (ctx return arg1 . args)
+     (let loop ((lst args)
+                (res arg1))
+       (if (null? lst)
+           (return res)
+           (loop (cdr lst)
+                 (^parens
+                  (^if-expr 'scmobj
+                            (op2 ctx res (car lst))
+                            res
+                            (car lst)))))))))
+
 (define (make-translated-operand-generator proc)
   (lambda (ctx return opnds)
     (apply proc (cons ctx (cons return (univ-emit-getopnds ctx opnds))))))
