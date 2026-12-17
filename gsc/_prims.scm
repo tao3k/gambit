@@ -5588,9 +5588,11 @@
                   (and type-check?
                        (gen-index-check source env arg1 arg2)))
                  (value-check
-                  (and value-checker
-                       (not (eq? kind 'ref))
-                       (value-checker source env (caddr vars))))
+                  (if (and type-check? (eq? kind 'inc!))
+                      #f
+                      (and value-checker
+                           (not (eq? kind 'ref))
+                           (value-checker source env (caddr vars)))))
                  (index-value-check
                   (if (and index-check value-check)
                       (new-conj source env
@@ -5633,15 +5635,25 @@
                         (new-cst source env
                           void-object))
                       call-prim)))
-            (gen-prc source env
-              vars
-              (if checks
-                  (new-tst source env
-                    checks
-                    value
-                    (generate-call vars
-                                   (not check-run-time-binding)))
-                  call-prim)))))
+            (if (and type-check (eq? kind 'inc!))
+                ;; In safe mode, keep vector-inc! atomic by dispatching to the
+                ;; runtime CAS loop (which validates the observed element word
+                ;; on every retry) instead of emitting a non-atomic vector-ref
+                ;; followed by fetch-add. Unchecked (not safe) / ##vector-inc!
+                ;; continues to inline directly to fetch-add.
+                (gen-prc source env
+                  vars
+                  (generate-call vars
+                                 (not check-run-time-binding)))
+                (gen-prc source env
+                  vars
+                  (if checks
+                      (new-tst source env
+                        checks
+                        value
+                        (generate-call vars
+                                       (not check-run-time-binding)))
+                      call-prim))))))
 
       ;; inline make-vect and ##make-vect is target supports small allocations
 

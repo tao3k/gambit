@@ -491,9 +491,17 @@
 #define compute_msection_size(nb_sections) \
 (___CAST(___SIZE_TS,nb_sections) * ___MSECTION_SIZE)
 
+#define compute_parallel_gc_reserve() \
+((___VMSTATE_FROM_PSTATE(___ps)->processor_count > 1 && \
+  the_msections->nb_sections > \
+    compute_nb_msections_min(___VMSTATE_FROM_PSTATE(___ps)->processor_count) + \
+    ___VMSTATE_FROM_PSTATE(___ps)->processor_count) \
+ ? compute_msection_size(___VMSTATE_FROM_PSTATE(___ps)->processor_count) \
+ : 0)
+
 #define compute_free_heap_space_approximately() \
 (heap_size - compute_msection_size(nb_msections_assigned) \
- - occupied_words_still - overflow_reserve)
+ - occupied_words_still - overflow_reserve - compute_parallel_gc_reserve())
 
 #define compute_free_heap_space_in_msections(nb_sections) \
 (compute_msection_space(nb_sections - nb_msections_stacks) \
@@ -668,6 +676,14 @@ void *ptr;)
 
 /*---------------------------------------------------------------------------*/
 
+#if !defined(___SINGLE_THREADED_VMS) || !defined(___SINGLE_VM)
+#define GLOBAL_MEM_LOCK()   ___MUTEX_LOCK(___GSTATE->mem.global_mem_lock)
+#define GLOBAL_MEM_UNLOCK() ___MUTEX_UNLOCK(___GSTATE->mem.global_mem_lock)
+#else
+#define GLOBAL_MEM_LOCK()
+#define GLOBAL_MEM_UNLOCK()
+#endif
+
 /* Allocation of reference counted blocks of memory. */
 
 ___HIDDEN void setup_rc
@@ -677,7 +693,7 @@ ___processor_state ___ps;)
 {
   rc_head.prev = &rc_head;
   rc_head.next = &rc_head;
-  rc_head.refcount = 1;
+  ___AW_INIT_SET (&rc_head.refcount, 1);
   rc_head.data = ___FAL;
 }
 
@@ -686,10 +702,16 @@ ___HIDDEN void cleanup_rc
         (___ps)
 ___processor_state ___ps;)
 {
-  ___rc_header *h = rc_head.next;
+  ___rc_header *h;
+
+  GLOBAL_MEM_LOCK();
+
+  h = rc_head.next;
 
   rc_head.prev = &rc_head;
   rc_head.next = &rc_head;
+
+  GLOBAL_MEM_UNLOCK();
 
   while (h != &rc_head)
     {
@@ -710,7 +732,7 @@ ___SIZE_T bytes;)
 
   if (h != 0)
     {
-      h->refcount = 1;
+      ___AW_INIT_SET (&h->refcount, 1);
       h->data = ___FAL;
 
       return ___CAST(void*,h+1);
@@ -731,12 +753,17 @@ void *ptr;)
   ___PSGET
   ___rc_header *h = ___CAST(___rc_header*, ptr) - 1;
   ___rc_header *head = &rc_head;
-  ___rc_header *tail = head->prev;
 
-  h->prev = tail;
-  h->next = head;
-  head->prev = h;
-  tail->next = h;
+  GLOBAL_MEM_LOCK();
+  {
+    ___rc_header *tail = head->prev;
+
+    h->prev = tail;
+    h->next = head;
+    head->prev = h;
+    tail->next = h;
+  }
+  GLOBAL_MEM_UNLOCK();
 }
 
 
@@ -757,26 +784,55 @@ ___SIZE_T bytes;)
 }
 
 
+int ___release_rc_dec
+   ___P((void *ptr),
+        (ptr)
+void *ptr;)
+{
+  if (ptr == 0)
+    return 0;
+
+  {
+    ___rc_header *h = ___CAST(___rc_header*,ptr) - 1;
+#ifndef ___SINGLE_THREADED_VMS
+    return (___AW_FETCH_SUB_ACQ_REL (&h->refcount, 1) == 1);
+#else
+    ___WORD next = ___AW_LOAD_RELAXED (&h->refcount) - 1;
+    ___AW_STORE_RELAXED (&h->refcount, next);
+    return (next == 0);
+#endif
+  }
+}
+
+
+void ___release_rc_free
+   ___P((void *ptr),
+        (ptr)
+void *ptr;)
+{
+  ___rc_header *h = ___CAST(___rc_header*,ptr) - 1;
+
+  GLOBAL_MEM_LOCK();
+  {
+    ___rc_header *prev = h->prev;
+    ___rc_header *next = h->next;
+
+    next->prev = prev;
+    prev->next = next;
+  }
+  GLOBAL_MEM_UNLOCK();
+
+  ___FREE_MEM(h);
+}
+
+
 ___EXP_FUNC(void,___release_rc)
    ___P((void *ptr),
         (ptr)
 void *ptr;)
 {
-  if (ptr != 0)
-    {
-      ___rc_header *h = ___CAST(___rc_header*,ptr) - 1;
-
-      if (--h->refcount == 0)
-        {
-          ___rc_header *prev = h->prev;
-          ___rc_header *next = h->next;
-
-          next->prev = prev;
-          prev->next = next;
-
-          ___FREE_MEM(h);
-        }
-    }
+  if (___release_rc_dec (ptr))
+    ___release_rc_free (ptr);
 }
 
 
@@ -788,7 +844,11 @@ void *ptr;)
   if (ptr != 0)
     {
       ___rc_header *h = ___CAST(___rc_header*,ptr) - 1;
-      h->refcount++;
+#ifndef ___SINGLE_THREADED_VMS
+      ___AW_FETCH_ADD_ACQ_REL (&h->refcount, 1);
+#else
+      ___AW_STORE_RELAXED (&h->refcount, ___AW_LOAD_RELAXED (&h->refcount) + 1);
+#endif
     }
 }
 
@@ -799,7 +859,7 @@ ___EXP_FUNC(int,___refcount_rc)
 void *ptr;)
 {
   ___rc_header *h = ___CAST(___rc_header*,ptr) - 1;
-  return h->refcount;
+  return ___CAST(int, ___AW_LOAD_ACQUIRE (&h->refcount));
 }
 
 
@@ -1097,7 +1157,7 @@ ___msections **msp;)
  * some 'i'.
  */
 
-___HIDDEN void *alloc_mem_aligned_psection
+___HIDDEN void *alloc_mem_aligned_psection_locked
    ___P((___SIZE_TS words,
          unsigned int multiplier,
          unsigned int modulus),
@@ -1146,7 +1206,7 @@ unsigned int modulus;)
  * some 'i'.
  */
 
-___HIDDEN void *alloc_mem_aligned_perm
+___HIDDEN void *alloc_mem_aligned_perm_locked
    ___P((___SIZE_TS words,
          int multiplier,
          int modulus),
@@ -1192,10 +1252,10 @@ int modulus;)
    */
 
   if (waste > ___PSECTION_WASTE || words > ___PSECTION_SIZE)
-    return alloc_mem_aligned_psection (words, multiplier, modulus);
+    return alloc_mem_aligned_psection_locked (words, multiplier, modulus);
 
   base = ___CAST(___WORD*,
-                 alloc_mem_aligned_psection
+                 alloc_mem_aligned_psection_locked
                    (___PSECTION_SIZE,
                     multiplier,
                     modulus));
@@ -1207,6 +1267,27 @@ int modulus;)
     }
 
   return base;
+}
+
+
+___HIDDEN void *alloc_mem_aligned_perm
+   ___P((___SIZE_TS words,
+         int multiplier,
+         int modulus),
+        (words,
+         multiplier,
+         modulus)
+___SIZE_TS words;
+int multiplier;
+int modulus;)
+{
+  void *ptr;
+
+  GLOBAL_MEM_LOCK();
+  ptr = alloc_mem_aligned_perm_locked (words, multiplier, modulus);
+  GLOBAL_MEM_UNLOCK();
+
+  return ptr;
 }
 
 
@@ -1240,13 +1321,20 @@ void ___glo_list_setup ___PVOID
 }
 
 
-void ___glo_list_add
+___HIDDEN void glo_list_add_locked
    ___P((___glo_struct *glo),
         (glo)
 ___glo_struct *glo;)
 {
-  int i = ___GSTATE->mem.glo_list.count++ % ___GLO_SUBLIST_COUNT;
+  int count = ___GSTATE->mem.glo_list.count;
+  int i = count % ___GLO_SUBLIST_COUNT;
   ___glo_sublist_struct *sl = &___GSTATE->mem.glo_list.sublist[i];
+
+#ifndef ___SINGLE_VM
+  glo->val = count;
+#endif
+
+  ___GSTATE->mem.glo_list.count = count + 1;
 
   glo->next = 0;
 
@@ -1256,6 +1344,17 @@ ___glo_struct *glo;)
     sl->tail->next = glo;
 
   sl->tail = glo;
+}
+
+
+void ___glo_list_add
+   ___P((___glo_struct *glo),
+        (glo)
+___glo_struct *glo;)
+{
+  GLOBAL_MEM_LOCK();
+  glo_list_add_locked (glo);
+  GLOBAL_MEM_UNLOCK();
 }
 
 
@@ -1275,6 +1374,8 @@ ___BOOL prm;)
   ___glo_struct *glo = 0;
   int glo_depth = 999999999;
   int i;
+
+  GLOBAL_MEM_LOCK();
 
   for (i=___GLO_SUBLIST_COUNT-1; i>=0; i--)
     {
@@ -1309,6 +1410,8 @@ ___BOOL prm;)
         }
     }
 
+  GLOBAL_MEM_UNLOCK();
+
   return glo;
 }
 
@@ -1322,8 +1425,12 @@ ___glo_struct *glo;)
 
   if (glo != 0)
     {
-      int len = ___INT(___VECTORLENGTH(___GSTATE->symbol_table));
+      int len;
       int i;
+
+      GLOBAL_MEM_LOCK();
+
+      len = ___INT(___VECTORLENGTH(___GSTATE->symbol_table));
 
       for (i=1; i<len; i++)
         {
@@ -1340,6 +1447,8 @@ ___glo_struct *glo;)
             }
         }
     end_search:;
+
+      GLOBAL_MEM_UNLOCK();
     }
 
   return result;
@@ -1374,28 +1483,49 @@ ___SCMOBJ ___make_global_var
         (sym)
 ___SCMOBJ sym;)
 {
-  if (___GLOBALVARSTRUCT(sym) == 0)
-    {
-      ___glo_struct *glo = ___CAST(___glo_struct*,
-                                   alloc_mem_aligned_perm
-                                     (___WORDS(sizeof (___glo_struct)),
-                                      1,
-                                      0));
-
-      if (glo == 0)
-        return ___FIX(___HEAP_OVERFLOW_ERR);
-
-#ifdef ___SINGLE_VM
-      glo->val = ___UNB1;
+#ifndef ___SINGLE_THREADED_VMS
+  if (___WORD_LOAD_ACQUIRE(
+        ___CAST(___VOLATILE ___WORD*, &___SYMBOL_GLOBAL_FIELD(sym))) == 0)
 #else
-      glo->val = ___GSTATE->mem.glo_list.count;
+  if (___GLOBALVARSTRUCT(sym) == 0)
 #endif
+    {
+      ___SCMOBJ result = sym;
 
-      ___glo_list_add (glo);
+      GLOBAL_MEM_LOCK();
 
-      ___PRMCELL(glo->prm) = ___FAL;
+      if (___GLOBALVARSTRUCT(sym) == 0)
+        {
+          ___glo_struct *glo = ___CAST(___glo_struct*,
+                                       alloc_mem_aligned_perm_locked
+                                         (___WORDS(sizeof (___glo_struct)),
+                                          1,
+                                          0));
 
-      ___SYMBOL_GLOBAL_FIELD(sym) = ___CAST(___SCMOBJ,glo);
+          if (glo == 0)
+            result = ___FIX(___HEAP_OVERFLOW_ERR);
+          else
+            {
+#ifdef ___SINGLE_VM
+              glo->val = ___UNB1;
+#endif
+              glo_list_add_locked (glo);
+
+              ___PRMCELL(glo->prm) = ___FAL;
+
+#ifndef ___SINGLE_THREADED_VMS
+              ___WORD_STORE_RELEASE(
+                ___CAST(___VOLATILE ___WORD*, &___SYMBOL_GLOBAL_FIELD(sym)),
+                ___CAST(___WORD, glo));
+#else
+              ___SYMBOL_GLOBAL_FIELD(sym) = ___CAST(___SCMOBJ,glo);
+#endif
+            }
+        }
+
+      GLOBAL_MEM_UNLOCK();
+
+      return result;
     }
 
   return sym;
@@ -1449,7 +1579,14 @@ ___EXP_FUNC(void,___still_obj_refcount_inc)
         (obj)
 ___WORD obj;)
 {
+#ifndef ___SINGLE_THREADED_VMS
+  ___WORD_FETCH_ADD_ACQ_REL(
+    ___CAST(___VOLATILE ___WORD*,
+            &___BODY0(obj)[___STILL_REFCOUNT-___STILL_BODY]),
+    1);
+#else
   ___BODY0(obj)[___STILL_REFCOUNT-___STILL_BODY]++;
+#endif
 }
 
 
@@ -1463,7 +1600,14 @@ ___EXP_FUNC(void,___still_obj_refcount_dec)
         (obj)
 ___WORD obj;)
 {
+#ifndef ___SINGLE_THREADED_VMS
+  ___WORD_FETCH_SUB_ACQ_REL(
+    ___CAST(___VOLATILE ___WORD*,
+            &___BODY0(obj)[___STILL_REFCOUNT-___STILL_BODY]),
+    1);
+#else
   ___BODY0(obj)[___STILL_REFCOUNT-___STILL_BODY]--;
+#endif
 }
 
 
@@ -1477,7 +1621,13 @@ ___EXP_FUNC(___WORD,___still_obj_refcount)
         (obj)
 ___WORD obj;)
 {
+#ifndef ___SINGLE_THREADED_VMS
+  return ___WORD_LOAD_ACQUIRE(
+    ___CAST(___VOLATILE ___WORD*,
+            &___BODY0(obj)[___STILL_REFCOUNT-___STILL_BODY]));
+#else
   return ___BODY0(obj)[___STILL_REFCOUNT-___STILL_BODY];
+#endif
 }
 
 
@@ -1497,7 +1647,7 @@ ___WORD obj;)
  * error.
  */
 
-___HIDDEN ___WORD alloc_scmobj_perm
+___HIDDEN ___WORD alloc_scmobj_perm_locked
    ___P((int subtype,
          ___SIZE_TS bytes),
         (subtype,
@@ -1519,9 +1669,9 @@ ___SIZE_TS bytes;)
    * utilization of the cache.
    */
 
-  ptr = alloc_mem_aligned_perm (words,
-                                8>>___LWS,
-                                (-___PERM_BODY)&((8>>___LWS)-1));
+  ptr = alloc_mem_aligned_perm_locked (words,
+                                       8>>___LWS,
+                                       (-___PERM_BODY)&((8>>___LWS)-1));
 
   if (ptr == 0)
     return ___FIX(___HEAP_OVERFLOW_ERR);
@@ -1550,6 +1700,24 @@ ___SIZE_TS bytes;)
 #endif
 
   return ___SUBTYPED_FROM_BODY(body);
+}
+
+
+___HIDDEN ___WORD alloc_scmobj_perm
+   ___P((int subtype,
+         ___SIZE_TS bytes),
+        (subtype,
+         bytes)
+int subtype;
+___SIZE_TS bytes;)
+{
+  ___WORD obj;
+
+  GLOBAL_MEM_LOCK();
+  obj = alloc_scmobj_perm_locked (subtype, bytes);
+  GLOBAL_MEM_UNLOCK();
+
+  return obj;
 }
 
 
@@ -1677,6 +1845,19 @@ ___SIZE_TS bytes;)
 
   base = ___CAST(___WORD*,ptr);
   body = base + ___STILL_BODY;
+
+  if (subtype < ___sFOREIGN)
+    {
+      /*
+       * Scrub pointer-bearing still-object slots before publishing on
+       * still_objs so GC never scans uninitialized C heap garbage.
+       */
+      ___SIZE_TS payload_words = ___WORDS(bytes);
+      ___SIZE_TS i;
+
+      for (i = 0; i < payload_words; i++)
+        body[i] = ___FIX(0);
+    }
 
   base[___STILL_LINK] = still_objs;
   still_objs = ___CAST(___WORD,base);
@@ -1907,16 +2088,28 @@ ___SCMOBJ new_table;)
   switch (subtype)
     {
     case ___sKEYWORD:
+#ifndef ___SINGLE_THREADED_VMS
+      ___WORD_STORE_RELEASE(
+        ___CAST(___VOLATILE ___WORD*, &___GSTATE->keyword_table),
+        new_table);
+#else
       ___GSTATE->keyword_table = new_table;
+#endif
       break;
     default: /* assume ___sSYMBOL */
+#ifndef ___SINGLE_THREADED_VMS
+      ___WORD_STORE_RELEASE(
+        ___CAST(___VOLATILE ___WORD*, &___GSTATE->symbol_table),
+        new_table);
+#else
       ___GSTATE->symbol_table = new_table;
+#endif
       break;
     }
 }
 
 
-___HIDDEN ___SCMOBJ alloc_symkey_table
+___HIDDEN ___SCMOBJ alloc_symkey_table_locked
    ___P((unsigned int subtype,
          ___SIZE_TS length),
         (subtype,
@@ -1924,16 +2117,22 @@ ___HIDDEN ___SCMOBJ alloc_symkey_table
 unsigned int subtype;
 ___SIZE_TS length;)
 {
-  ___SCMOBJ tbl = ___make_vector (NULL, length+1, ___NUL);
+  ___SCMOBJ tbl = alloc_scmobj_perm_locked (___sVECTOR, (length+1)<<___LWS);
 
   if (!___FIXNUMP(tbl))
-    ___VECTORELEM(tbl, 0) = ___FIX(0);
+    {
+      ___SIZE_TS i;
+
+      ___VECTORELEM(tbl, 0) = ___FIX(0);
+      for (i=1; i<=length; i++)
+        ___VECTORELEM(tbl, i) = ___NUL;
+    }
 
   return tbl;
 }
 
 
-void ___intern_symkey
+___HIDDEN void intern_symkey_locked
    ___P((___SCMOBJ symkey),
         (symkey)
 ___SCMOBJ symkey;)
@@ -1945,23 +2144,31 @@ ___SCMOBJ symkey;)
           + 1;
 
   /*
-   * Add symbol/keyword to the appropriate list.
+   * Add symbol/keyword to the appropriate list using release publication so
+   * concurrent lock-free readers observe fully initialized symbol/keyword
+   * headers and next pointers on weak-memory architectures.
    */
 
-  ___SYMKEY_NEXT_FIELD(symkey) = ___VECTORELEM(tbl, i);
-  ___VECTORELEM(tbl, i) = symkey;
+  ___WORD_STORE_RELAXED(
+    ___CAST(___VOLATILE ___WORD*, &___SYMKEY_NEXT_FIELD(symkey)),
+    ___VECTORELEM(tbl, i));
+  ___WORD_STORE_RELEASE(
+    ___CAST(___VOLATILE ___WORD*, &___VECTORELEM(tbl, i)),
+    symkey);
 
-  ___VECTORELEM(tbl, 0) = ___FIXADD(___VECTORELEM(tbl, 0), ___FIX(1));
+  ___WORD_STORE_RELAXED(
+    ___CAST(___VOLATILE ___WORD*, &___VECTORELEM(tbl, 0)),
+    ___FIXADD(___VECTORELEM(tbl, 0), ___FIX(1)));
 
   /*
    * Grow and rehash the table when it is too loaded (above an average
    * list length of 4).
    */
 
-  if (___INT(___VECTORELEM(tbl, 0)) > ___INT(___VECTORLENGTH(tbl)) * 4)
+  if (___INT(___VECTORELEM(tbl, 0)) > ___CAST(___WORD, ___INT(___VECTORLENGTH(tbl)) * 4))
     {
       int new_len = (___INT(___VECTORLENGTH(tbl))-1) * 2;
-      ___SCMOBJ newtbl = alloc_symkey_table (subtype, new_len);
+      ___SCMOBJ newtbl = alloc_symkey_table_locked (subtype, new_len);
 
       if (!___FIXNUMP(newtbl))
         {
@@ -1975,16 +2182,136 @@ ___SCMOBJ symkey;)
                   int j = ___INT(___SYMKEY_HASH_FIELD(symkey))%new_len + 1;
 
                   probe = ___SYMKEY_NEXT_FIELD(symkey);
-                  ___SYMKEY_NEXT_FIELD(symkey) = ___VECTORELEM(newtbl, j);
-                  ___VECTORELEM(newtbl,j) = symkey;
+                  ___WORD_STORE_RELEASE(
+                    ___CAST(___VOLATILE ___WORD*, &___SYMKEY_NEXT_FIELD(symkey)),
+                    ___VECTORELEM(newtbl, j));
+                  ___WORD_STORE_RELEASE(
+                    ___CAST(___VOLATILE ___WORD*, &___VECTORELEM(newtbl, j)),
+                    symkey);
                 }
             }
 
-          ___VECTORELEM(newtbl, 0) = ___VECTORELEM(tbl, 0);
+          ___WORD_STORE_RELAXED(
+            ___CAST(___VOLATILE ___WORD*, &___VECTORELEM(newtbl, 0)),
+            ___VECTORELEM(tbl, 0));
 
           symkey_table_set (subtype, newtbl);
         }
     }
+}
+
+
+void ___intern_symkey
+   ___P((___SCMOBJ symkey),
+        (symkey)
+___SCMOBJ symkey;)
+{
+  GLOBAL_MEM_LOCK();
+  intern_symkey_locked (symkey);
+  GLOBAL_MEM_UNLOCK();
+}
+
+
+___SCMOBJ ___symkey_table_snapshot
+   ___P((___processor_state ___ps,
+         unsigned int subtype),
+        (___ps,
+         subtype)
+___processor_state ___ps;
+unsigned int subtype;)
+{
+  ___SIZE_TS cap = 0;
+  ___SCMOBJ vec = ___FIX(___HEAP_OVERFLOW_ERR);
+
+  for (;;)
+    {
+      ___SCMOBJ tbl;
+      ___SIZE_TS count;
+
+      GLOBAL_MEM_LOCK();
+      tbl = symkey_table (subtype);
+      count = ___CAST(___SIZE_TS,___INT(___VECTORELEM(tbl, 0)));
+
+      if (___FIXNUMP(vec))
+        {
+          GLOBAL_MEM_UNLOCK();
+          cap = count + (count >> 3) + 64;
+          vec = ___make_vector (___ps, cap, ___FAL);
+          if (___FIXNUMP(vec))
+            return vec;
+          continue;
+        }
+
+      if (count > cap)
+        {
+          GLOBAL_MEM_UNLOCK();
+          ___still_obj_refcount_dec (vec);
+          cap = (cap * 2 > count) ? cap * 2 : (count + (count >> 1) + 64);
+          vec = ___make_vector (___ps, cap, ___FAL);
+          if (___FIXNUMP(vec))
+            return vec;
+          continue;
+        }
+
+      {
+        ___SIZE_TS pos = 0;
+        int i;
+
+        for (i=___INT(___VECTORLENGTH(tbl))-1; i>0; i--)
+          {
+            ___SCMOBJ probe = ___VECTORELEM(tbl, i);
+
+            while (probe != ___NUL && pos < cap)
+              {
+                ___VECTORELEM(vec, pos++) = probe;
+                probe = ___SYMKEY_NEXT_FIELD(probe);
+              }
+          }
+
+        while (pos < cap)
+          ___VECTORELEM(vec, pos++) = ___FAL;
+      }
+
+      GLOBAL_MEM_UNLOCK();
+      return vec;
+    }
+}
+
+
+___HIDDEN ___SCMOBJ new_symkey_locked
+   ___P((___SCMOBJ name, /* name must be a permanent object */
+         unsigned int subtype),
+        (name,
+         subtype)
+___SCMOBJ name;
+unsigned int subtype;)
+{
+  ___SCMOBJ obj;
+
+  switch (subtype)
+    {
+    case ___sKEYWORD:
+      obj = alloc_scmobj_perm_locked (___sKEYWORD, ___KEYWORD_SIZE<<___LWS);
+      break;
+    default: /* assume ___sSYMBOL */
+      obj = alloc_scmobj_perm_locked (___sSYMBOL, ___SYMBOL_SIZE<<___LWS);
+      break;
+    }
+
+  if (___FIXNUMP(obj))
+    return obj;
+
+  /* object layout is same for ___sSYMBOL and ___sKEYWORD */
+
+  ___SYMKEY_NAME_FIELD(obj) = name;
+  ___SYMKEY_HASH_FIELD(obj) = ___hash_scheme_string (name);
+
+  if (subtype == ___sSYMBOL)
+    ___SYMBOL_GLOBAL_FIELD(obj) = ___CAST(___SCMOBJ,___CAST(___glo_struct*,0));
+
+  intern_symkey_locked (obj);
+
+  return obj;
 }
 
 
@@ -1997,38 +2324,16 @@ ___SCMOBJ name;
 unsigned int subtype;)
 {
   ___SCMOBJ obj;
-  ___SCMOBJ tbl;
 
-  switch (subtype)
-    {
-    case ___sKEYWORD:
-      obj = ___alloc_scmobj (NULL, ___sKEYWORD, ___KEYWORD_SIZE<<___LWS);
-      break;
-    default: /* assume ___sSYMBOL */
-      obj = ___alloc_scmobj (NULL, ___sSYMBOL, ___SYMBOL_SIZE<<___LWS);
-      break;
-    }
-
-  if (___FIXNUMP(obj))
-    return obj;
-
-  tbl = symkey_table (subtype);
-
-  /* object layout is same for ___sSYMBOL and ___sKEYWORD */
-
-  ___SYMKEY_NAME_FIELD(obj) = name;
-  ___SYMKEY_HASH_FIELD(obj) = ___hash_scheme_string (name);
-
-  if (subtype == ___sSYMBOL)
-    ___SYMBOL_GLOBAL_FIELD(obj) = ___CAST(___SCMOBJ,___CAST(___glo_struct*,0));
-
-  ___intern_symkey (obj);
+  GLOBAL_MEM_LOCK();
+  obj = new_symkey_locked (name, subtype);
+  GLOBAL_MEM_UNLOCK();
 
   return obj;
 }
 
 
-___SCMOBJ ___find_symkey_from_UTF_8_string
+___HIDDEN ___SCMOBJ find_symkey_from_UTF_8_string_locked
    ___P((char *str,
          unsigned int subtype),
         (str,
@@ -2067,7 +2372,25 @@ unsigned int subtype;)
 }
 
 
-___SCMOBJ ___find_symkey_from_scheme_string
+___SCMOBJ ___find_symkey_from_UTF_8_string
+   ___P((char *str,
+         unsigned int subtype),
+        (str,
+         subtype)
+char *str;
+unsigned int subtype;)
+{
+  ___SCMOBJ obj;
+
+  GLOBAL_MEM_LOCK();
+  obj = find_symkey_from_UTF_8_string_locked (str, subtype);
+  GLOBAL_MEM_UNLOCK();
+
+  return obj;
+}
+
+
+___HIDDEN ___SCMOBJ find_symkey_from_scheme_string_locked
    ___P((___SCMOBJ str,
          unsigned int subtype),
         (str,
@@ -2102,6 +2425,24 @@ unsigned int subtype;)
 }
 
 
+___SCMOBJ ___find_symkey_from_scheme_string
+   ___P((___SCMOBJ str,
+         unsigned int subtype),
+        (str,
+         subtype)
+___SCMOBJ str;
+unsigned int subtype;)
+{
+  ___SCMOBJ obj;
+
+  GLOBAL_MEM_LOCK();
+  obj = find_symkey_from_scheme_string_locked (str, subtype);
+  GLOBAL_MEM_UNLOCK();
+
+  return obj;
+}
+
+
 ___SCMOBJ ___make_symkey_from_UTF_8_string
    ___P((___UTF_8STRING str,
          unsigned int subtype),
@@ -2110,7 +2451,11 @@ ___SCMOBJ ___make_symkey_from_UTF_8_string
 ___UTF_8STRING str;
 unsigned int subtype;)
 {
-  ___SCMOBJ obj = ___find_symkey_from_UTF_8_string (str, subtype);
+  ___SCMOBJ obj;
+
+  GLOBAL_MEM_LOCK();
+  obj = find_symkey_from_UTF_8_string_locked (str, subtype);
+  GLOBAL_MEM_UNLOCK();
 
   if (obj == ___FAL)
     {
@@ -2125,7 +2470,11 @@ unsigned int subtype;)
           != ___FIX(___NO_ERR))
         return err;
 
-      obj = ___new_symkey (name, subtype);
+      GLOBAL_MEM_LOCK();
+      obj = find_symkey_from_UTF_8_string_locked (str, subtype);
+      if (obj == ___FAL)
+        obj = new_symkey_locked (name, subtype);
+      GLOBAL_MEM_UNLOCK();
     }
 
   return obj;
@@ -2140,22 +2489,30 @@ ___SCMOBJ ___make_symkey_from_scheme_string
 ___SCMOBJ str;
 unsigned int subtype;)
 {
-  ___SCMOBJ obj = ___find_symkey_from_scheme_string (str, subtype);
+  ___SCMOBJ obj;
+
+  GLOBAL_MEM_LOCK();
+
+  obj = find_symkey_from_scheme_string_locked (str, subtype);
 
   if (obj == ___FAL)
     {
       ___SIZE_T n = ___INT(___STRINGLENGTH(str));
-      ___SCMOBJ name = ___alloc_scmobj (NULL, ___sSTRING, n<<___LCS);
+      ___SCMOBJ name = alloc_scmobj_perm_locked (___sSTRING, n<<___LCS);
 
       if (___FIXNUMP(name))
-        return name;
+        obj = name;
+      else
+        {
+          memmove (___BODY_AS(name,___tSUBTYPED),
+                   ___BODY_AS(str,___tSUBTYPED),
+                   n<<___LCS);
 
-      memmove (___BODY_AS(name,___tSUBTYPED),
-               ___BODY_AS(str,___tSUBTYPED),
-               n<<___LCS);
-
-      obj = ___new_symkey (name, subtype);
+          obj = new_symkey_locked (name, subtype);
+        }
     }
+
+  GLOBAL_MEM_UNLOCK();
 
   return obj;
 }
@@ -2172,8 +2529,12 @@ unsigned int subtype;
 void (*visit) ();
 void *data;)
 {
-  ___SCMOBJ tbl = symkey_table (subtype);
+  ___SCMOBJ tbl;
   int i;
+
+  GLOBAL_MEM_LOCK();
+
+  tbl = symkey_table (subtype);
 
   for (i=___INT(___VECTORLENGTH(tbl))-1; i>0; i--)
     {
@@ -2185,6 +2546,8 @@ void *data;)
           probe = ___SYMKEY_NEXT_FIELD(probe);
         }
     }
+
+  GLOBAL_MEM_UNLOCK();
 }
 
 
@@ -3302,7 +3665,15 @@ ___processor_state ___ps;)
 
 #ifndef ___SINGLE_THREADED_VMS
       ___SPINLOCK_UNLOCK(heap_chunks_to_scan_lock);
-      ___CONDVAR_SIGNAL(scan_termination_condvar);
+      if (___WORD_LOAD_ACQUIRE(&scan_workers_count[traverse_weak_refs]) <
+          ___VMSTATE_FROM_PSTATE(___ps)->processor_count)
+        {
+          ___MUTEX_LOCK(scan_termination_mutex);
+          if (___WORD_LOAD_RELAXED(&scan_workers_count[traverse_weak_refs]) <
+              ___VMSTATE_FROM_PSTATE(___ps)->processor_count)
+            ___CONDVAR_SIGNAL(scan_termination_condvar);
+          ___MUTEX_UNLOCK(scan_termination_mutex);
+        }
 #endif
     }
 }
@@ -3455,8 +3826,8 @@ ___virtual_machine_state ___vms;)
 
   /* Initialize the active scanning workers count */
 
-  scan_workers_count[0] = np;
-  scan_workers_count[1] = np;
+  ___WORD_STORE_RELEASE(&scan_workers_count[0], np);
+  ___WORD_STORE_RELEASE(&scan_workers_count[1], np);
 
 #endif
 
@@ -4074,7 +4445,14 @@ ___WORD head;)
               (flags & ___GCHASHTABLE_FLAG_MEM_ALLOC_KEYS))
             {
               for (i=words-2; i>=___GCHASHTABLE_KEY0; i-=2)
-                mark_array (___PSP body+i, 1); /* mark objects in key fields */
+                {
+                  ___SCMOBJ key = body[i];
+                  mark_array (___PSP body+i, 1); /* repair this key in place */
+                  if (body[i] != key)
+                    body[___GCHASHTABLE_FLAGS] =
+                      ___FIXIOR(body[___GCHASHTABLE_FLAGS],
+                                ___FIX(___GCHASHTABLE_FLAG_KEY_MOVED));
+                }
             }
 
           if ((flags & ___GCHASHTABLE_FLAG_WEAK_VALS) == 0)
@@ -4665,7 +5043,7 @@ ___processor_state ___ps;)
    * ___stack_overflow_undo_if_possible).
    */
 
-  ___ps->stack_start = alloc_stack_start;
+  ___PTR_STORE_RELEASE(&___ps->stack_start, alloc_stack_start);
   alloc_stack_ptr = alloc_stack_start;
 
   ___FP_ADJFP(alloc_stack_ptr,___FIRST_BREAK_FRAME_SPACE)
@@ -4748,28 +5126,20 @@ ___virtual_machine_state ___vms;)
 
 #ifndef ___SINGLE_VM
 
-  /*
-   * Add to tail of virtual machine circular list.
-   */
-
-  ___MUTEX_LOCK(___GSTATE->vm_list_mut);
-
-  {
-    ___virtual_machine_state head = &___GSTATE->vmstate0;
-    ___virtual_machine_state tail = head->prev;
-
-    ___vms->prev = tail;
-    ___vms->next = head;
-    head->prev = ___vms;
-    tail->next = ___vms;
-  }
-
-  ___MUTEX_UNLOCK(___GSTATE->vm_list_mut);
-
   /* TODO: implement expansion of glos array when number of globals grows beyond 20000 */
 
   { int n = 20000;
     ___vms->glos = ___CAST(___SCMOBJ*,___ALLOC_MEM(n * sizeof (___SCMOBJ)));
+    if (___vms->glos == 0)
+      {
+#ifndef ___SINGLE_THREADED_VMS
+        ___CONDVAR_DESTROY(scan_termination_condvar);
+        ___MUTEX_DESTROY(scan_termination_mutex);
+        ___SPINLOCK_DESTROY(alloc_mem_lock);
+        ___SPINLOCK_DESTROY(misc_mem_lock);
+#endif
+        return ___FIX(___HEAP_OVERFLOW_ERR);
+      }
     while (--n>=0) { ___vms->glos[n] = ___UNB1; }
   }
 
@@ -4826,6 +5196,12 @@ ___virtual_machine_state ___vms;)
 
   SET_MAX(init_nb_sections,
           compute_nb_msections_min(___vms->processor_count));
+
+  if (___GSTATE->setup_params.max_heap == 0 && ___vms->processor_count > 1)
+    SET_MAX(init_nb_sections,
+            compute_nb_msections_min(___vms->processor_count) +
+            compute_nb_msections_needed(normal_overflow_reserve) +
+            2 * ___vms->processor_count);
 
   adjust_msections (&the_msections, init_nb_sections);
 
@@ -4890,6 +5266,10 @@ ___SCMOBJ ___setup_mem ___PVOID
    * Setup psections.
    */
 
+#if !defined(___SINGLE_THREADED_VMS) || !defined(___SINGLE_VM)
+  ___MUTEX_INIT(___GSTATE->mem.global_mem_lock);
+#endif
+
   ___GSTATE->mem.psections = 0;
   ___GSTATE->mem.palloc_ptr = 0;
 
@@ -4901,7 +5281,7 @@ ___SCMOBJ ___setup_mem ___PVOID
   ___glo_list_setup ();
 
   {
-    ___SCMOBJ t = alloc_symkey_table (___sSYMBOL, INIT_SYMBOL_TABLE_LENGTH);
+    ___SCMOBJ t = alloc_symkey_table_locked (___sSYMBOL, INIT_SYMBOL_TABLE_LENGTH);
 
     if (___FIXNUMP(t))
       return t;
@@ -4910,7 +5290,7 @@ ___SCMOBJ ___setup_mem ___PVOID
   }
 
   {
-    ___SCMOBJ t = alloc_symkey_table (___sKEYWORD, INIT_KEYWORD_TABLE_LENGTH);
+    ___SCMOBJ t = alloc_symkey_table_locked (___sKEYWORD, INIT_KEYWORD_TABLE_LENGTH);
 
     if (___FIXNUMP(t))
       return t;
@@ -4919,6 +5299,118 @@ ___SCMOBJ ___setup_mem ___PVOID
   }
 
   return ___FIX(___NO_ERR);
+}
+
+
+/*
+ * Transfer all per-processor heap ownership lists and accounting from a
+ * retiring processor `src_ps` to a surviving processor `dst_ps` (processor 0)
+ * at the stop-the-world VM shrink barrier, BEFORE `OP_SET_PROCESSOR_COUNT`
+ * releases surviving processors and BEFORE `src_ps` calls `___cleanup_mem_pstate`.
+ *
+ * Without this handoff, `___cleanup_mem_pstate(src_ps)` would free live
+ * `still_objs_` (including `___sFOREIGN` OS devices referenced by surviving
+ * ports) and live `rc_head_` blocks, and silently drop `nonexecutable_wills_` /
+ * `executable_wills_` and `msection_free_list_`.
+ */
+void ___transfer_mem_pstate_on_shrink
+   ___P((___processor_state dst_ps,
+         ___processor_state src_ps),
+        (dst_ps,
+         src_ps)
+___processor_state dst_ps;
+___processor_state src_ps;)
+{
+  if (dst_ps == NULL || src_ps == NULL || dst_ps == src_ps)
+    return;
+
+  /* 1. Splice still_objs_ list and still-word accounting onto dst_ps. */
+  if (src_ps->mem.still_objs_ != 0)
+    {
+      ___WORD *base = ___CAST(___WORD*, src_ps->mem.still_objs_);
+      while (base[___STILL_LINK] != 0)
+        base = ___CAST(___WORD*, base[___STILL_LINK]);
+      base[___STILL_LINK] = dst_ps->mem.still_objs_;
+      dst_ps->mem.still_objs_ = src_ps->mem.still_objs_;
+      src_ps->mem.still_objs_ = 0;
+    }
+  dst_ps->mem.words_still_objs_ += src_ps->mem.words_still_objs_;
+  src_ps->mem.words_still_objs_ = 0;
+  dst_ps->mem.words_still_objs_deferred_ += src_ps->mem.words_still_objs_deferred_;
+  src_ps->mem.words_still_objs_deferred_ = 0;
+
+  /* 2. Splice reference-counted rc_head_ circular doubly-linked list onto dst_ps. */
+  GLOBAL_MEM_LOCK();
+  if (src_ps->mem.rc_head_.next != &src_ps->mem.rc_head_)
+    {
+      ___rc_header *first = src_ps->mem.rc_head_.next;
+      ___rc_header *last = src_ps->mem.rc_head_.prev;
+      ___rc_header *dst_next = dst_ps->mem.rc_head_.next;
+
+      dst_ps->mem.rc_head_.next = first;
+      first->prev = &dst_ps->mem.rc_head_;
+      last->next = dst_next;
+      dst_next->prev = last;
+
+      src_ps->mem.rc_head_.next = &src_ps->mem.rc_head_;
+      src_ps->mem.rc_head_.prev = &src_ps->mem.rc_head_;
+    }
+  GLOBAL_MEM_UNLOCK();
+
+  /* 3. Splice nonexecutable_wills_ list onto dst_ps (preserving 0 tag). */
+  if (___UNTAG(src_ps->mem.nonexecutable_wills_) != 0)
+    {
+      ___WORD curr = src_ps->mem.nonexecutable_wills_;
+      ___WORD will = ___SUBTYPED_FROM_START(___UNTAG(curr));
+      while (___UNTAG(___WILL_NEXT_FIELD(will)) != 0)
+        {
+          curr = ___WILL_NEXT_FIELD(will);
+          will = ___SUBTYPED_FROM_START(___UNTAG(curr));
+        }
+      ___WILL_NEXT_FIELD(will) = dst_ps->mem.nonexecutable_wills_;
+      dst_ps->mem.nonexecutable_wills_ = src_ps->mem.nonexecutable_wills_;
+      src_ps->mem.nonexecutable_wills_ = ___TAG(0, 0);
+    }
+
+  /* 4. Splice executable_wills_ list onto dst_ps (preserving ___EXECUTABLE_WILL tag). */
+  if (___UNTAG(src_ps->mem.executable_wills_) != 0)
+    {
+      ___WORD curr = src_ps->mem.executable_wills_;
+      ___WORD will = ___SUBTYPED_FROM_START(___UNTAG(curr));
+      while (___UNTAG(___WILL_NEXT_FIELD(will)) != 0)
+        {
+          curr = ___WILL_NEXT_FIELD(will);
+          will = ___SUBTYPED_FROM_START(___UNTAG(curr));
+        }
+      ___WILL_NEXT_FIELD(will) = dst_ps->mem.executable_wills_;
+      dst_ps->mem.executable_wills_ = src_ps->mem.executable_wills_;
+      src_ps->mem.executable_wills_ = ___TAG(0, ___EXECUTABLE_WILL);
+    }
+
+  /* 5. Splice msection_free_list_ and movable allocation accounting onto dst_ps. */
+  if (src_ps->mem.msection_free_list_ != NULL)
+    {
+      ___msection *ms = src_ps->mem.msection_free_list_;
+      while (ms->base[0] != 0)
+        ms = ___CAST(___msection*, ms->base[0]);
+      ms->base[0] = ___CAST(___WORD, dst_ps->mem.msection_free_list_);
+      dst_ps->mem.msection_free_list_ = src_ps->mem.msection_free_list_;
+      src_ps->mem.msection_free_list_ = NULL;
+    }
+
+  if (src_ps->mem.alloc_heap_ptr_ > src_ps->mem.alloc_heap_start_)
+    dst_ps->mem.words_prev_msections_ +=
+      ___CAST(___SIZE_TS, src_ps->mem.alloc_heap_ptr_ - src_ps->mem.alloc_heap_start_);
+  if (src_ps->mem.alloc_stack_start_ > src_ps->mem.alloc_stack_ptr_)
+    dst_ps->mem.words_prev_msections_ +=
+      ___CAST(___SIZE_TS, src_ps->mem.alloc_stack_start_ - src_ps->mem.alloc_stack_ptr_);
+  dst_ps->mem.words_prev_msections_ += src_ps->mem.words_prev_msections_;
+  src_ps->mem.words_prev_msections_ = 0;
+  src_ps->mem.alloc_heap_ptr_ = src_ps->mem.alloc_heap_start_;
+  src_ps->mem.alloc_stack_ptr_ = src_ps->mem.alloc_stack_start_;
+
+  dst_ps->mem.bytes_allocated_minus_occupied_ += src_ps->mem.bytes_allocated_minus_occupied_;
+  src_ps->mem.bytes_allocated_minus_occupied_ = 0.0;
 }
 
 
@@ -4958,25 +5450,22 @@ ___virtual_machine_state ___vms;)
 
 #endif
 
-  ___cleanup_mem_pstate (___PSTATE_FROM_PROCESSOR_ID(0,___vms));/*TODO: other processors?*/
+  {
+    int i;
+
+    for (i = 0; i < ___vms->processor_count; i++)
+      ___cleanup_mem_pstate (___PSTATE_FROM_PROCESSOR_ID(i,___vms));
+  }
 
   free_msections (&the_msections);
 
 #ifndef ___SINGLE_VM
 
-  /*
-   * Remove from virtual machine circular list.
-   */
-
-  /* It is assumed that ___GSTATE->vm_list_mut is currently locked */
-
-  {
-    ___virtual_machine_state prev = ___vms->prev;
-    ___virtual_machine_state next = ___vms->next;
-
-    next->prev = prev;
-    prev->next = next;
-  }
+  if (___vms->glos != 0)
+    {
+      ___FREE_MEM(___vms->glos);
+      ___vms->glos = 0;
+    }
 
 #endif
 
@@ -4988,6 +5477,9 @@ ___virtual_machine_state ___vms;)
 void ___cleanup_mem ___PVOID
 {
   free_psections ();
+#if !defined(___SINGLE_THREADED_VMS) || !defined(___SINGLE_VM)
+  ___MUTEX_DESTROY(___GSTATE->mem.global_mem_lock);
+#endif
 }
 
 
@@ -5125,13 +5617,15 @@ ___SCMOBJ ht;)
   ___WORD* body = ___BODY_AS(ht,___tSUBTYPED);
   ___SIZE_TS words = ___HD_WORDS(body[-1]);
   int size2 = words - ___GCHASHTABLE_KEY0;
+  ___WORD flags =
+#ifndef ___SINGLE_THREADED_VMS
+    ___WORD_LOAD_ACQUIRE(___CAST(___VOLATILE ___WORD*, &body[___GCHASHTABLE_FLAGS]));
+#else
+    body[___GCHASHTABLE_FLAGS];
+#endif
   int i;
 
-  body[___GCHASHTABLE_FLAGS] =
-    ___FIXAND(body[___GCHASHTABLE_FLAGS],
-              ___FIXNOT(___FIX(___GCHASHTABLE_FLAG_KEY_MOVED)));
-
-  if (!___FIXZEROP(___FIXAND(body[___GCHASHTABLE_FLAGS],
+  if (!___FIXZEROP(___FIXAND(flags,
                              ___FIX(___GCHASHTABLE_FLAG_UNION_FIND))))
     {
 #if 0
@@ -5196,7 +5690,7 @@ ___SCMOBJ ht;)
         }
     }
 
-  if (___FIXZEROP(___FIXAND(body[___GCHASHTABLE_FLAGS],
+  if (___FIXZEROP(___FIXAND(flags,
                             ___FIX(___GCHASHTABLE_FLAG_MEM_ALLOC_KEYS))))
     {
       /*
@@ -5355,6 +5849,33 @@ ___SCMOBJ ht;)
             }
         }
     }
+
+  /* Publish all relocated key/value slots with release ordering and clear
+   * KEY_MOVED | REHASHING via CAS so any concurrent cursor-unpin decrement
+   * in the upper cursor-count bits is preserved. */
+#ifndef ___SINGLE_THREADED_VMS
+  {
+    ___VOLATILE ___WORD *flags_ptr =
+      ___CAST(___VOLATILE ___WORD*, &body[___GCHASHTABLE_FLAGS]);
+    ___WORD clear_mask =
+      ___FIXNOT(___FIX(___GCHASHTABLE_FLAG_KEY_MOVED |
+                       ___GCHASHTABLE_FLAG_REHASHING));
+    ___WORD old_flags;
+    ___WORD new_flags;
+
+    do
+      {
+        old_flags = ___WORD_LOAD_RELAXED(flags_ptr);
+        new_flags = ___FIXAND(old_flags, clear_mask);
+      }
+    while (___COMPARE_AND_SWAP_WORD(flags_ptr, old_flags, new_flags) != old_flags);
+  }
+#else
+  body[___GCHASHTABLE_FLAGS] =
+    ___FIXAND(body[___GCHASHTABLE_FLAGS],
+              ___FIXNOT(___FIX(___GCHASHTABLE_FLAG_KEY_MOVED |
+                               ___GCHASHTABLE_FLAG_REHASHING)));
+#endif
 }
 
 
@@ -5709,19 +6230,52 @@ ___PSDKR)
                 }
             }
 
-          if (flags & ___GCHASHTABLE_FLAG_MEM_ALLOC_KEYS)
-            flags |= ___GCHASHTABLE_FLAG_KEY_MOVED; /* assume worst case */
+          /* Strong-key scanning records actual address changes. A stable key
+           * does not invalidate native placement or require any rebuild. */
         }
+
+      /* A Scheme hash is stable for an unchanged key across GC. Repairing
+       * references does not authorize C address-hash slot permutation. */
+      if (flags & ___GCHASHTABLE_FLAG_SCHEME_INDEX)
+        flags &= ~___GCHASHTABLE_FLAG_KEY_MOVED;
 
       body[___GCHASHTABLE_FLAGS] = ___FIX(flags);
 
-#ifndef ___GC_HASH_TABLE_REHASH_LAZILY
+      /* Reference repair and weak deletion preserve physical slot order so
+       * suspended Scheme cursors remain valid; writers or unpinned lookups
+       * settle address-hash debt under the inline RW-lock. */
+    }
+}
 
-      if (!___FIXZEROP(___FIXAND(___FIX(flags),
-                                 ___FIX(___GCHASHTABLE_FLAG_KEY_MOVED))))
-        gc_hash_table_rehash_in_situ (___SUBTYPED_FROM_BODY(body));
 
-#endif
+___HIDDEN void gc_hash_table_rehash_exclusive
+   ___P((___SCMOBJ ht),
+        (ht)
+___SCMOBJ ht;)
+{
+  ___VOLATILE ___WORD *flags_ptr =
+    ___CAST(___VOLATILE ___WORD*, &___GCHASHTABLE_FLAGS_FIELD(ht));
+
+  for (;;)
+    {
+      ___WORD flags = ___WORD_LOAD_ACQUIRE(flags_ptr);
+      if (___FIXZEROP(___FIXAND(flags,
+                                ___FIX(___GCHASHTABLE_FLAG_KEY_MOVED |
+                                       ___GCHASHTABLE_FLAG_REHASHING))))
+        return;
+      if (!___FIXZEROP(___FIXAND(flags,
+                                 ___FIX(___GCHASHTABLE_FLAG_REHASHING))))
+        {
+          ___CPU_RELAX();
+          continue;
+        }
+      if (___WORD_CAS_ACQUIRE(flags_ptr,
+                              flags,
+                              ___FIXIOR(flags, ___FIX(___GCHASHTABLE_FLAG_REHASHING))))
+        {
+          gc_hash_table_rehash_in_situ (ht);
+          return;
+        }
     }
 }
 
@@ -5738,14 +6292,55 @@ ___SCMOBJ key;)
   int probe2;
   int step2;
   ___SCMOBJ obj;
+  ___SCMOBJ result = ___UNUSED;
+  ___BOOL pinned = 0;
+  ___VOLATILE ___WORD *flags_ptr =
+    ___CAST(___VOLATILE ___WORD*, &___GCHASHTABLE_FLAGS_FIELD(ht));
+  ___WORD flags = ___WORD_LOAD_ACQUIRE(flags_ptr);
 
-#ifdef ___GC_HASH_TABLE_REHASH_LAZILY
-
-  if (!___FIXZEROP(___FIXAND(___GCHASHTABLE_FLAGS_FIELD(ht),
-                             ___FIX(___GCHASHTABLE_FLAG_KEY_MOVED))))
-    gc_hash_table_rehash_in_situ (ht);
-
-#endif
+  /* Bit 8 (REHASHING) is an exclusive in-situ rehash lock and bits 9+ count
+   * active readers/cursors. Fast path: when neither KEY_MOVED nor REHASHING
+   * is set, this leaf function cannot trigger GC so no rehash can start
+   * concurrently and zero atomic RMWs are needed. */
+  if (!___FIXZEROP(___FIXAND(flags,
+                             ___FIX(___GCHASHTABLE_FLAG_KEY_MOVED |
+                                    ___GCHASHTABLE_FLAG_REHASHING))))
+    {
+      for (;;)
+        {
+          flags = ___WORD_LOAD_ACQUIRE(flags_ptr);
+          if (___FIXZEROP(___FIXAND(flags,
+                                    ___FIX(___GCHASHTABLE_FLAG_KEY_MOVED |
+                                           ___GCHASHTABLE_FLAG_REHASHING))))
+            break;
+          if (!___FIXZEROP(___FIXAND(flags,
+                                     ___FIX(___GCHASHTABLE_FLAG_REHASHING))))
+            {
+              ___CPU_RELAX();
+              continue;
+            }
+          if ((___INT(flags) >> ___GCHASHTABLE_CURSOR_SHIFT) == 0)
+            {
+              ___WORD want =
+                ___FIXIOR(flags, ___FIX(___GCHASHTABLE_FLAG_REHASHING));
+              if (___WORD_CAS_ACQUIRE(flags_ptr, flags, want))
+                {
+                  gc_hash_table_rehash_in_situ (ht);
+                  break;
+                }
+            }
+          else
+            {
+              ___WORD want =
+                ___FIXADD(flags, ___FIX(___GCHASHTABLE_CURSOR_UNIT));
+              if (___WORD_CAS_ACQUIRE(flags_ptr, flags, want))
+                {
+                  pinned = 1;
+                  break;
+                }
+            }
+        }
+    }
 
   size2 = ___INT(___GCHASHTABLELENGTH(ht)) - ___GCHASHTABLE_KEY0;
   ___GCHASHTABLE_HASH_STEP(probe2, step2, key, size2>>1);
@@ -5754,7 +6349,7 @@ ___SCMOBJ key;)
   obj = ___FIELD(WEAK,ht, probe2+___GCHASHTABLE_KEY0);
 
   if (___EQP(obj,key))
-    return ___FIELD(WEAK, ht, probe2+___GCHASHTABLE_VAL0);
+    result = ___FIELD(WEAK, ht, probe2+___GCHASHTABLE_VAL0);
   else if (!___EQP(obj,___UNUSED))
     {
       for (;;)
@@ -5765,13 +6360,32 @@ ___SCMOBJ key;)
           obj = ___FIELD(WEAK, ht, probe2+___GCHASHTABLE_KEY0);
 
           if (___EQP(obj,key))
-            return ___FIELD(WEAK, ht, probe2+___GCHASHTABLE_VAL0);
+            {
+              result = ___FIELD(WEAK, ht, probe2+___GCHASHTABLE_VAL0);
+              break;
+            }
           else if (___EQP(obj,___UNUSED))
             break;
         }
     }
 
-  return ___UNUSED; /* key was not found */
+  if (pinned)
+    {
+      if (___EQP(result, ___UNUSED))
+        {
+          int i;
+          for (i=0; i<size2; i+=2)
+            if (___EQP(___FIELD(WEAK, ht, i+___GCHASHTABLE_KEY0), key))
+              {
+                result = ___FIELD(WEAK, ht, i+___GCHASHTABLE_VAL0);
+                break;
+              }
+        }
+      ___WORD_FETCH_ADD_RELEASE(flags_ptr,
+                                -___FIX(___GCHASHTABLE_CURSOR_UNIT));
+    }
+
+  return result;
 }
 
 
@@ -5791,13 +6405,7 @@ ___SCMOBJ val;)
   int step2;
   ___SCMOBJ obj;
 
-#ifdef ___GC_HASH_TABLE_REHASH_LAZILY
-
-  if (!___FIXZEROP(___FIXAND(___GCHASHTABLE_FLAGS_FIELD(ht),
-                             ___FIX(___GCHASHTABLE_FLAG_KEY_MOVED))))
-    gc_hash_table_rehash_in_situ (ht);
-
-#endif
+  gc_hash_table_rehash_exclusive (ht);
 
   size2 = ___INT(___GCHASHTABLELENGTH(ht)) - ___GCHASHTABLE_KEY0;
   ___GCHASHTABLE_HASH_STEP(probe2, step2, key, size2>>1);
@@ -6021,13 +6629,7 @@ ___BOOL find;)
   ___SCMOBJ k2 = ___FIX(0);
   ___SCMOBJ k2_probe2 = ___FIX(0);
 
-#ifdef ___GC_HASH_TABLE_REHASH_LAZILY
-
-  if (!___FIXZEROP(___FIXAND(___GCHASHTABLE_FLAGS_FIELD(ht),
-                             ___FIX(___GCHASHTABLE_FLAG_KEY_MOVED))))
-    gc_hash_table_rehash_in_situ (ht);
-
-#endif
+  gc_hash_table_rehash_exclusive (ht);
 
   size2 = ___INT(___GCHASHTABLELENGTH(ht)) - ___GCHASHTABLE_KEY0;
 
@@ -6179,9 +6781,15 @@ ___SCMOBJ ht_dst;)
   ___SCMOBJ* body_src = ___BODY_AS(ht_src,___tSUBTYPED);
   ___SIZE_TS words = ___HD_WORDS(body_src[-1]);
   int size2 = words - ___GCHASHTABLE_KEY0;
+  ___WORD src_flags =
+#ifndef ___SINGLE_THREADED_VMS
+    ___WORD_LOAD_ACQUIRE(___CAST(___VOLATILE ___WORD*, &body_src[___GCHASHTABLE_FLAGS]));
+#else
+    body_src[___GCHASHTABLE_FLAGS];
+#endif
   int i;
 
-  if (___FIXZEROP(___FIXAND(body_src[___GCHASHTABLE_FLAGS],
+  if (___FIXZEROP(___FIXAND(src_flags,
                             ___FIX(___GCHASHTABLE_FLAG_UNION_FIND))))
     {
       for (i=size2-2; i>=0; i-=2)
@@ -6235,7 +6843,7 @@ ___PSDKR)
   p1 = start + length;
   p2 = alloc_stack_ptr;
 
-  ___ps->stack_start = alloc_stack_start;
+  ___PTR_STORE_RELEASE(&___ps->stack_start, alloc_stack_start);
   ___ps->stack_break = p2 - ___FIRST_BREAK_FRAME_SPACE;
 
   while (p1 != start)
@@ -6328,6 +6936,8 @@ ___SIZE_TS requested_words_still;)
 
   lower_bound_nb_sections = compute_nb_msections_min(target_processor_count);
 
+  SET_MAX(lower_bound_nb_sections, nb_msections_assigned);
+
   SET_MAX(lower_bound_nb_sections,
           (compute_nb_msections_needed(occupied_words_movable) +
            nb_msections_stacks));
@@ -6384,6 +6994,32 @@ ___SIZE_TS requested_words_still;)
       target_nb_sections = compute_nb_msections_needed(target_movable_space) +
                            nb_msections_stacks;
 
+      SET_MAX(target_nb_sections, lower_bound_nb_sections);
+
+      if (___GSTATE->setup_params.max_heap == 0 && target_processor_count > 1)
+        {
+          /*
+           * Parallel copying GC spreads live objects across per-processor
+           * assigned msections, and each processor may acquire a fresh heap
+           * msection immediately after resize_heap. Keep unbounded SMP heaps
+           * above nb_msections_assigned plus per-processor headroom and
+           * still/reserve footprint so active msections are never freed and
+           * post-GC allocation budgets stay positive.
+           */
+          int smp_base_sections = nb_msections_assigned;
+          int smp_min_sections;
+
+          SET_MAX(smp_base_sections,
+                  compute_nb_msections_min(target_processor_count));
+
+          smp_min_sections =
+            smp_base_sections +
+            compute_nb_msections_needed(occupied_words_still + normal_overflow_reserve) +
+            2 * target_processor_count;
+
+          SET_MAX(target_nb_sections, smp_min_sections);
+        }
+
       upper_bound_nb_sections = target_nb_sections;
 
       if (___GSTATE->setup_params.max_heap > 0)
@@ -6392,7 +7028,6 @@ ___SIZE_TS requested_words_still;)
             ((___GSTATE->setup_params.max_heap >> ___LWS) -
              occupied_words_still) / ___MSECTION_SIZE;
 
-          SET_MAX(target_nb_sections, lower_bound_nb_sections);
           SET_MIN(target_nb_sections, upper_bound_nb_sections);
         }
 
@@ -6431,6 +7066,9 @@ ___SIZE_TS requested_words_still;)
       else
         break;
     }
+
+  /* Never contract below currently assigned msections holding live data. */
+  SET_MAX(target_nb_sections, nb_msections_assigned);
 
   adjust_msections (&the_msections, target_nb_sections);
 
@@ -6628,7 +7266,7 @@ ___PSDKR)
 #else
 
   {
-    int n = ___GSTATE->mem.glo_list.count;
+    int n = ___vms->mem.gc_glo_count_;
     int np = ___vms->processor_count;
     int lo = (id * n) / np;
     int hi = ((id+1) * n) / np;
@@ -6731,35 +7369,40 @@ ___PSDKR)
 
       ___MUTEX_LOCK(scan_termination_mutex);
 
-      if (--(*workers_count) == 0)
-        {
-          /* Scan has terminated */
+      {
+        ___WORD remaining = ___WORD_LOAD_RELAXED(workers_count) - 1;
+        ___WORD_STORE_RELEASE(workers_count, remaining);
 
-          for (i=np-1; i>=0; i--)
-            ___CONDVAR_SIGNAL(scan_termination_condvar);
+        if (remaining == 0)
+          {
+            /* Scan has terminated */
 
-          ___MUTEX_UNLOCK(scan_termination_mutex);
+            ___CONDVAR_BROADCAST(scan_termination_condvar);
 
-          break;
-        }
-      else
-        {
-          /* Other processors are still actively scanning chunks */
+            ___MUTEX_UNLOCK(scan_termination_mutex);
 
-          ___ACTLOG_BEGIN_PS(gc_wait,lightgray);
-          ___CONDVAR_WAIT(scan_termination_condvar,scan_termination_mutex);
-          ___ACTLOG_END_PS();
+            break;
+          }
+        else
+          {
+            /* Other processors are still actively scanning chunks */
 
-          if (*workers_count == 0)
-            {
-              ___MUTEX_UNLOCK(scan_termination_mutex);
-              break;
-            }
+            ___ACTLOG_BEGIN_PS(gc_wait,lightgray);
+            ___CONDVAR_WAIT(scan_termination_condvar,scan_termination_mutex);
+            ___ACTLOG_END_PS();
 
-          (*workers_count)++;
+            if (___WORD_LOAD_RELAXED(workers_count) == 0)
+              {
+                ___MUTEX_UNLOCK(scan_termination_mutex);
+                break;
+              }
 
-          ___MUTEX_UNLOCK(scan_termination_mutex);
-        }
+            ___WORD_STORE_RELEASE(workers_count,
+                                  ___WORD_LOAD_RELAXED(workers_count) + 1);
+
+            ___MUTEX_UNLOCK(scan_termination_mutex);
+          }
+      }
     }
 
 #endif
@@ -6787,7 +7430,14 @@ ___PSDKR)
   /* Assign initial stack and heap msections to each processor */
 
   if (___PROCESSOR_ID(___ps,___vms) == 0)
-    setup_stack_heap_vmstate (___vms);
+    {
+      setup_stack_heap_vmstate (___vms);
+#ifndef ___SINGLE_VM
+      GLOBAL_MEM_LOCK();
+      ___vms->mem.gc_glo_count_ = ___GSTATE->mem.glo_list.count;
+      GLOBAL_MEM_UNLOCK();
+#endif
+    }
 
   /* Create list of externally referenced still objects to trace */
 
@@ -6840,8 +7490,9 @@ ___PSDKR)
     {
       mark_vm_scmobj (___PSPNC);
       mark_symkey_tables (___PSPNC);
-      mark_rc (___PSPNC);
     }
+
+  mark_rc (___PSPNC);
 
   mark_global_variables (___PSPNC);
 
@@ -7069,6 +7720,10 @@ ___SIZE_TS requested_words_still;)
 #endif
     }
 
+  /* Wait for all processors to finish post-resize msection assignment before
+   * reading nb_msections_assigned in prepare_mem_pstate. */
+  BARRIER();
+
   /* Prepare to continue executing program */
 
   prepare_mem_pstate (___ps);
@@ -7220,7 +7875,7 @@ ___PSDKR)
        * Move to the new stack msection.
        */
 
-      ___ps->stack_start = alloc_stack_start;
+      ___PTR_STORE_RELEASE(&___ps->stack_start, alloc_stack_start);
       alloc_stack_ptr = alloc_stack_start;
 
       /*
@@ -7299,7 +7954,7 @@ ___PSDKR)
               ___FORBID_STACK_OVERFLOW_UNDO(alloc_stack_ptr)
               ___ps->stack_break = alloc_stack_ptr;
 
-              fp = alloc_stack_ptr;
+              fp = prev_alloc_stack_ptr;
 
               break;
             }
@@ -7390,7 +8045,7 @@ ___PSDKR)
       alloc_stack_ptr =
         ___CAST(___WORD*,___STK(-___BREAK_FRAME_NEXT));
 
-      ___ps->stack_start = alloc_stack_start;
+      ___PTR_STORE_RELEASE(&___ps->stack_start, alloc_stack_start);
 
       stack_msection_resume_using (___ps, alloc_stack_start, alloc_stack_ptr);
 

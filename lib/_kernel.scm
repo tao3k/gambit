@@ -1037,11 +1037,13 @@ end-of-code
      if (!___FIXEQ(___VECTORELEM(unwind_destination, 1),
                    ___FIX(___PROCESSOR_ID(___ps,___VMSTATE_FROM_PSTATE(___ps)))))
        {
-         /* not the same processor that created frame */
+         /* not the same processor that created frame; preserve return value in R1 */
+         ___SCMOBJ ret_val = ___R1;
+         ___SCMOBJ target_id = ___VECTORELEM(unwind_destination, 1);
          ___COVER_RETURN_TO_C_HANDLER_WRONG_PROCESSOR;
          ___SET_R0(___ps->handler_return_to_c)
-         ___SET_R1(___VECTORELEM(unwind_destination, 1))
-         ___JUMPPRM(___SET_NARGS(1),
+         ___PUSH_ARGS2(ret_val, target_id)
+         ___JUMPPRM(___SET_NARGS(2),
                     ___PRMCELL(___G__23__23_c_2d_return_2d_on_2d_other_2d_processor.prm))
        }
      else
@@ -1840,11 +1842,13 @@ end-of-code
 (define-prim (##c-return-on-other-processor-hook-set! x)
   (set! ##c-return-on-other-processor-hook x))
 
-(define-prim (##c-return-on-other-processor id)
+(define-prim (##c-return-on-other-processor val id)
   (##declare (not interrupts-enabled))
   (let ((proc ##c-return-on-other-processor-hook))
     (if (##procedure? proc)
-        (proc id)
+        (begin
+          (proc id)
+          val)
         (##raise-wrong-processor-c-return-exception))))
 
 (implement-library-type-number-of-arguments-limit-exception)
@@ -1856,98 +1860,266 @@ end-of-code
 
 ))
 
+;;; Shared acquire-ordered vector slot read (pairs with ##vector-cas! on SMP).
+
+(macro-case-target
+ ((c C)
+  (cond-expand
+   (enable-smp
+    (define-prim (##vector-ref-acquire vect i)
+      (##c-code
+       "___RESULT = ___WORD_LOAD_ACQUIRE(___CAST(___VOLATILE ___WORD*, ___FXINDX_WORD(___BODY_AS(___ARG1, ___tVECTOR), ___ARG2)));"
+       vect
+       i))
+    (define-prim (##btq-owner-acquire node)
+      (##c-code
+       "___RESULT = ___WORD_LOAD_ACQUIRE(___CAST(___VOLATILE ___WORD*, &___BTQ_OWNER_FIELD(___ARG1)));"
+       node)))
+   (else
+    (define-prim (##vector-ref-acquire vect i)
+      (##vector-ref vect i))
+    (define-prim (##btq-owner-acquire node)
+      (##unchecked-structure-ref node 8 #f #f)))))
+ (else
+  (define-prim (##vector-ref-acquire vect i)
+    (##vector-ref vect i))
+  (define-prim (##btq-owner-acquire node)
+    (##unchecked-structure-ref node 8 #f #f))))
+
+;;; Unified lazy blocking mutex (safe to define before _thread.scm initializes;
+;;; avoids busy-spin CAS locks and guarantees strict-priority -:p1 progress).
+
+(define ##threading-ready-box (##vector #f))
+
+(define-prim (##threading-ready-set!)
+  (##vector-cas! ##threading-ready-box 0 #t #f)
+  (##void))
+
+(define-prim (##make-lazy-mutex name)
+  (##vector #f name))
+
+(define-prim (##lazy-mutex-get cell)
+  (let ((mut (##vector-ref-acquire cell 0)))
+    (or mut
+        (let* ((fresh (##make-mutex (##vector-ref cell 1)))
+               (prev (##vector-cas! cell 0 fresh #f)))
+          (if (##eq? prev #f) fresh prev)))))
+
+(define-prim (##with-lazy-mutex cell thunk)
+  (if (##vector-ref-acquire ##threading-ready-box 0)
+      (##with-mutex (##lazy-mutex-get cell) thunk)
+      (thunk)))
+
 ;;; Implementation of promises.
+;;; Fast path for resolved promises is a single lock-free acquire load of slot0.
+;;; Metadata transitions (publish and delay-force child absorption) serialize
+;;; briefly under ##promise-state-mutex while user thunks ALWAYS run unlocked
+;;; with interrupts enabled (R7RS reentrant, zero spin-yield, zero ABA, depth <= 1).
+
+(define ##promise-state-mutex (##make-lazy-mutex 'promise-state))
 
 (define-prim (##force-out-of-line promise)
 
-  (declare (not interrupts-enabled))
+  (define (load-slot0 state)
+    (##vector-ref-acquire state 0))
 
-  (define-macro (macro-reentrant-semantics? state) #t)
+  (define (load-slot1 state)
+    (##vector-ref-acquire state 1))
 
-  (define (nonreentrant-undetermined-case promise)
-    (error "Attempt to reenter nonreentrant promise" promise))
+  (define (extract-thunk token)
+    (if (##pair? token)
+        (##car token)
+        token))
 
-  (define (chase promise thunk)
-    (let ((result1 ;; compute promise's value by calling thunk
-           (let ()
-             (declare (interrupts-enabled))
-             (thunk))))
-      (let ((state1 (##promise-state promise)))
-        (cond ((and (macro-reentrant-semantics? state1)
-                    (##not (##eq? state1 ;; is it determined now?
-                                  (##vector-ref state1 0))))
-               (##vector-ref state1 0)) ;; ignore thunk's result
-              ((##not (##promise? result1))
-               (##vector-set! state1 0 result1) ;; cache promise's value
-               (if (macro-reentrant-semantics? state1)
-                   (##vector-set! state1 1 #f))
-               result1)
-              (else
-               ;; result1 is a promise, so we need to force it
-               (let* ((state2 (##promise-state result1))
-                      (result2 (##vector-ref state2 0)))
-                 (cond ((##not (##eq? state2 result2)) ;; is it determined?
-                        (##vector-set! state1 0 result2) ;; cache promise's value
-                        (if (macro-reentrant-semantics? state1)
-                            (##vector-set! state1 1 #f))
-                        result2)
-                       (else
-                        (let ((t (##vector-ref state2 1)))
-                          (##promise-state-set! result1 state1) ;; link states
-                          (cond ((macro-reentrant-semantics? state2)
-                                 (##vector-set! state1 1 t)
-                                 (chase promise t))
-                                ((##not t)
-                                 (nonreentrant-undetermined-case promise))
-                                (else
-                                 ;; avoid space leak through thunk
-                                 (if (macro-reentrant-semantics? state2)
-                                     (##vector-set! state2 1 #f))
-                                 (chase promise t))))))))))))
+  (define (find-root-state state)
+    (let loop ((cur state))
+      (if (##not (##eq? (load-slot0 cur) cur))
+          cur
+          (let ((t (load-slot1 cur)))
+            (if (and (##vector? t) (##not (##eq? t cur)))
+                (loop t)
+                cur)))))
 
-  (let ((state (##promise-state promise)))
-    (if (##not (##eq? state (##vector-ref state 0))) ;; is promise determined?
-        (##vector-ref state 0) ;; return cached value
-        (let ((thunk (##vector-ref state 1)))
-          (cond ((macro-reentrant-semantics? state)
-                 (chase promise thunk))
-                ((##not thunk)
-                 (nonreentrant-undetermined-case promise))
-                (else
-                 ;; avoid space leak through thunk
-                 (##vector-set! state 1 #f)
-                 (chase promise thunk)))))))
+  (define (compress-promise-obj! p target)
+    (if (##not (##eq? (##promise-state p) target))
+        (##promise-state-set! p target)))
+
+  (define (compress-promise! target)
+    (compress-promise-obj! promise target))
+
+  (define (inspect-state s)
+    (let ((fast-v (load-slot0 s)))
+      (if (##not (##eq? fast-v s))
+          (begin
+            (compress-promise! s)
+            (##cons 'done fast-v))
+          (##with-lazy-mutex
+           ##promise-state-mutex
+           (lambda ()
+             (let* ((r (find-root-state s))
+                    (v (load-slot0 r)))
+               (if (##not (##eq? v r))
+                   (begin
+                     (compress-promise! r)
+                     (##cons 'done v))
+                   (begin
+                     (compress-promise! r)
+                     (##cons r (load-slot1 r))))))))))
+
+  (define (commit-value! r1 expected-token val)
+    (##with-lazy-mutex
+     ##promise-state-mutex
+     (lambda ()
+       (let* ((r (find-root-state r1))
+              (v (load-slot0 r)))
+         (cond ((##not (##eq? v r))
+                (compress-promise! r)
+                (##cons 'done v))
+               ((and (##eq? r r1) (##eq? (load-slot1 r1) expected-token))
+                (##vector-cas! r1 0 val r1)
+                (##vector-cas! r1 1 #f expected-token)
+                (compress-promise! r1)
+                (##cons 'done val))
+               (else
+                (compress-promise! r)
+                (##cons r (load-slot1 r))))))))
+
+  (define (absorb-child! r1 expected-token result1)
+    (##with-lazy-mutex
+     ##promise-state-mutex
+     (lambda ()
+       (let* ((r (find-root-state r1))
+              (v (load-slot0 r)))
+         (cond ((##not (##eq? v r))
+                (compress-promise! r)
+                (##cons 'done v))
+               ((##not (and (##eq? r r1) (##eq? (load-slot1 r1) expected-token)))
+                (compress-promise! r)
+                (##cons r (load-slot1 r)))
+               (else
+                (let ((r2 (find-root-state (##promise-state result1))))
+                  (if (##eq? r2 r1)
+                      (##cons r1 expected-token)
+                      (let ((v2 (load-slot0 r2)))
+                        (if (##not (##eq? v2 r2))
+                            (begin
+                              (##vector-cas! r1 0 v2 r1)
+                              (##vector-cas! r1 1 #f expected-token)
+                              (compress-promise! r1)
+                              (##cons 'done v2))
+                            (let* ((t2 (load-slot1 r2))
+                                   (new-token (##cons (extract-thunk t2) #f)))
+                              ;; Forward r2 -> r1 and install a fresh token so
+                              ;; shared compiled closures never ABA-alias.
+                              (##vector-cas! r2 1 r1 t2)
+                              (##vector-cas! r1 1 new-token expected-token)
+                              (compress-promise-obj! result1 r1)
+                              (compress-promise! r1)
+                              (##cons r1 new-token))))))))))))
+
+  (let loop ((step (inspect-state (##promise-state promise))))
+    (if (##eq? (##car step) 'done)
+        (##cdr step)
+        (let* ((r1 (##car step))
+               (expected-token (##cdr step))
+               (result1 ((extract-thunk expected-token))))
+          (if (##not (##promise? result1))
+              (loop (commit-value! r1 expected-token result1))
+              (loop (absorb-child! r1 expected-token result1)))))))
 
 ;;;----------------------------------------------------------------------------
 
 ;;; Jobs.
 
-(define-prim (##make-jobs)
-  (macro-make-fifo))
+(cond-expand
+ (enable-smp
 
-(define-prim (##add-job-at-tail! jobs job)
-  (macro-fifo-insert-at-tail! jobs job))
+  (macro-case-target
+   ((C)
+    (##define-macro (macro-jobs-load jobs)
+      `(##c-code
+        "___RESULT = ___WORD_LOAD_ACQUIRE(___CAST(___VOLATILE ___WORD*, ___FXINDX_WORD(___BODY_AS(___ARG1, ___tVECTOR), ___FIX(0))));"
+        ,jobs)))
+   (else
+    (##define-macro (macro-jobs-load jobs)
+      `(##vector-ref ,jobs 0))))
 
-(define-prim (##add-job! jobs job)
-  (macro-fifo-insert-at-head! jobs job))
+  (define-prim (##make-jobs)
+    (##vector '()))
 
-(define-prim (##execute-jobs! jobs)
-  (let loop ((lst (macro-fifo->list jobs)))
-    (if (##pair? lst)
-      (begin
-        ((##car lst))
-        (loop (##cdr lst))))))
+  (define-prim (##add-job-at-tail! jobs job)
+    (let loop ()
+      (let* ((cur (macro-jobs-load jobs))
+             (next
+              (let snoc ((lst cur))
+                (if (##pair? lst)
+                    (##cons (##car lst) (snoc (##cdr lst)))
+                    (##cons job '())))))
+        (if (##not (##eq? (##vector-cas! jobs 0 next cur) cur))
+            (loop)))))
 
-(define-prim (##execute-and-clear-jobs! jobs)
-  (let loop ((lst (macro-fifo-remove-all! jobs)))
-    (if (##pair? lst)
-      (begin
-        ((##car lst))
-        (loop (##cdr lst))))))
+  (define-prim (##add-job! jobs job)
+    (let loop ()
+      (let* ((cur (macro-jobs-load jobs))
+             (next (##cons job cur)))
+        (if (##not (##eq? (##vector-cas! jobs 0 next cur) cur))
+            (loop)))))
 
-(define-prim (##clear-jobs! jobs)
-  (macro-fifo-remove-all! jobs)
-  (##void))
+  (define-prim (##execute-jobs! jobs)
+    (let loop ((lst (macro-jobs-load jobs)))
+      (if (##pair? lst)
+          (begin
+            ((##car lst))
+            (loop (##cdr lst))))))
+
+  (define-prim (##execute-and-clear-jobs! jobs)
+    (let ((lst
+           (let loop ()
+             (let ((cur (macro-jobs-load jobs)))
+               (if (##eq? (##vector-cas! jobs 0 '() cur) cur)
+                   cur
+                   (loop))))))
+      (let exec ((l lst))
+        (if (##pair? l)
+            (begin
+              ((##car l))
+              (exec (##cdr l)))))))
+
+  (define-prim (##clear-jobs! jobs)
+    (let loop ()
+      (let ((cur (macro-jobs-load jobs)))
+        (if (##not (##eq? (##vector-cas! jobs 0 '() cur) cur))
+            (loop))))
+    (##void)))
+
+ (else
+
+  (define-prim (##make-jobs)
+    (macro-make-fifo))
+
+  (define-prim (##add-job-at-tail! jobs job)
+    (macro-fifo-insert-at-tail! jobs job))
+
+  (define-prim (##add-job! jobs job)
+    (macro-fifo-insert-at-head! jobs job))
+
+  (define-prim (##execute-jobs! jobs)
+    (let loop ((lst (macro-fifo->list jobs)))
+      (if (##pair? lst)
+        (begin
+          ((##car lst))
+          (loop (##cdr lst))))))
+
+  (define-prim (##execute-and-clear-jobs! jobs)
+    (let loop ((lst (macro-fifo-remove-all! jobs)))
+      (if (##pair? lst)
+        (begin
+          ((##car lst))
+          (loop (##cdr lst))))))
+
+  (define-prim (##clear-jobs! jobs)
+    (macro-fifo-remove-all! jobs)
+    (##void))))
 
 ;;;----------------------------------------------------------------------------
 
@@ -2079,75 +2251,272 @@ end-of-code
 (define-prim (##clear-gc-interrupt-jobs!)
   (##clear-jobs! ##gc-interrupt-jobs))
 
-(define-prim (##gc-finalize!)
-  (##declare (not interrupts-enabled))
-  (let ((will
-         (##c-code #<<end-of-code
+(define ##gc-finalizing-threads (##vector '()))
 
-          ___WORD exec_wills = ___ps->mem.executable_wills_;
-
-          if (___UNTAG(exec_wills) == 0) /* end of list? */
-            ___RESULT = ___FAL;
-          else
+(macro-case-target
+ ((C)
+  (define-prim (##gc-finalizing-threads-load)
+    (##c-code
+     "___RESULT = ___WORD_LOAD_ACQUIRE(___CAST(___VOLATILE ___WORD*, ___FXINDX_WORD(___BODY_AS(___ARG1, ___tVECTOR), ___FIX(0))));"
+     ##gc-finalizing-threads))
+  (define-prim (##final-will-registry-load)
+    (##c-code
+     "___RESULT = ___WORD_LOAD_ACQUIRE(___CAST(___VOLATILE ___WORD*, ___FXINDX_WORD(___BODY_AS(___ARG1, ___tVECTOR), ___FIX(0))));"
+     ##final-will-registry))
+  (define-prim (##will-action-load-acquire will)
+    (##declare (not interrupts-enabled))
+    (##c-code
+     "#ifndef ___SINGLE_THREADED_VMS
+      ___RESULT = ___WORD_LOAD_ACQUIRE(___CAST(___VOLATILE ___WORD*, &___WILL_ACTION_FIELD(___ARG1)));
+      #else
+      ___RESULT = ___WILL_ACTION_FIELD(___ARG1);
+      #endif"
+     will))
+  (define-prim (##will-testator-load-acquire will)
+    (##declare (not interrupts-enabled))
+    (##c-code
+     "#ifndef ___SINGLE_THREADED_VMS
+      ___RESULT = ___WORD_LOAD_ACQUIRE(___CAST(___VOLATILE ___WORD*, &___WILL_TESTATOR_FIELD(___ARG1)));
+      #else
+      ___RESULT = ___WILL_TESTATOR_FIELD(___ARG1);
+      #endif"
+     will))
+  (define-prim (##will-testator-exchange! will newval)
+    (##declare (not interrupts-enabled))
+    (##c-code
+     "#ifndef ___SINGLE_THREADED_VMS
+      for (;;)
+        {
+          ___WORD old = ___WORD_LOAD_ACQUIRE(___CAST(___VOLATILE ___WORD*, &___WILL_TESTATOR_FIELD(___ARG1)));
+          if (___COMPARE_AND_SWAP_WORD(
+                ___CAST(___VOLATILE ___WORD*, &___WILL_TESTATOR_FIELD(___ARG1)),
+                old,
+                ___ARG2) == old)
             {
-              ___WORD will = ___SUBTYPED_FROM_START(___UNTAG(exec_wills));
-              ___ps->mem.executable_wills_ = ___WILL_NEXT_FIELD(will);
-              ___RESULT = will;
+              ___RESULT = old;
+              break;
             }
+        }
+      #else
+      ___RESULT = ___WILL_TESTATOR_FIELD(___ARG1);
+      ___WILL_TESTATOR_FIELD(___ARG1) = ___ARG2;
+      #endif"
+     will
+     newval))
+  (define-prim (##will-claim-action! will expected)
+    (##declare (not interrupts-enabled))
+    (##c-code
+     "#ifndef ___SINGLE_THREADED_VMS
+      ___RESULT = (___COMPARE_AND_SWAP_WORD(
+                     ___CAST(___VOLATILE ___WORD*, &___WILL_ACTION_FIELD(___ARG1)),
+                     ___ARG2,
+                     ___FAL) == ___ARG2) ? ___TRU : ___FAL;
+      #else
+      if (___WILL_ACTION_FIELD(___ARG1) == ___ARG2)
+        {
+          ___WILL_ACTION_FIELD(___ARG1) = ___FAL;
+          ___RESULT = ___TRU;
+        }
+      else
+        ___RESULT = ___FAL;
+      #endif"
+     will
+     expected)))
+ (else
+  (define-prim (##gc-finalizing-threads-load)
+    (##vector-ref-acquire ##gc-finalizing-threads 0))
+  (define-prim (##final-will-registry-load)
+    (##vector-ref-acquire ##final-will-registry 0))
+  (define-prim (##will-action-load-acquire will)
+    (##will-action will))
+  (define-prim (##will-testator-load-acquire will)
+    (##will-testator will))
+  (define-prim (##will-testator-exchange! will newval)
+    (let ((old (##will-testator will)))
+      (##will-testator-set! will newval)
+      old))
+  (define-prim (##will-claim-action! will expected)
+    (if (##eq? (##will-action will) expected)
+        (begin
+          (##will-action-set! will #f)
+          #t)
+        #f))))
+
+(define-prim (##gc-finalizing-member? self lst)
+  (let loop ((x lst))
+    (and (##pair? x)
+         (or (##eq? (##car x) self)
+             (loop (##cdr x))))))
+
+(define-prim (##gc-finalizing-remq self lst)
+  (cond ((##null? lst) '())
+        ((##eq? (##car lst) self) (##cdr lst))
+        (else (##cons (##car lst) (##gc-finalizing-remq self (##cdr lst))))))
+
+(define-prim (##gc-finalizing-enter! self)
+  (##declare (not interrupts-enabled))
+  (if (##not self)
+      #t
+      (let loop ((cur (##gc-finalizing-threads-load)))
+        (if (##gc-finalizing-member? self cur)
+            #f
+            (let ((prev (##vector-cas! ##gc-finalizing-threads 0 (##cons self cur) cur)))
+              (if (##eq? prev cur)
+                  #t
+                  (loop prev)))))))
+
+(define-prim (##gc-finalizing-leave! self)
+  (##declare (not interrupts-enabled))
+  (if self
+      (let loop ((cur (##gc-finalizing-threads-load)))
+        (if (##gc-finalizing-member? self cur)
+            (let ((prev (##vector-cas! ##gc-finalizing-threads
+                                       0
+                                       (##gc-finalizing-remq self cur)
+                                       cur)))
+              (if (##not (##eq? prev cur))
+                  (loop prev)))))))
+
+(define-prim (##gc-pop-executable-will!)
+  (##declare (not interrupts-enabled))
+  (##c-code #<<end-of-code
+
+#ifndef ___SINGLE_THREADED_VMS
+   static ___TICKETLOCK exec_will_lock = ___TICKETLOCK_INIT_STATIC;
+   ___virtual_machine_state vm = ___VMSTATE_FROM_PSTATE(___ps);
+   int self_id = ___PROCESSOR_ID(___ps, vm);
+   int count = vm->processor_count;
+   ___WORD will_res = ___FAL;
+   int k;
+
+   ___TICKETLOCK_LOCK(exec_will_lock);
+   for (k = 0; k < count; k++)
+     {
+       ___processor_state p = ___PSTATE_FROM_PROCESSOR_ID((self_id + k) % count, vm);
+       ___WORD exec_wills = p->mem.executable_wills_;
+       if (___UNTAG(exec_wills) != 0)
+         {
+           ___WORD will = ___SUBTYPED_FROM_START(___UNTAG(exec_wills));
+           p->mem.executable_wills_ = ___WILL_NEXT_FIELD(will);
+           will_res = will;
+           break;
+         }
+     }
+   ___TICKETLOCK_UNLOCK(exec_will_lock);
+   ___RESULT = will_res;
+#else
+   ___WORD exec_wills = ___ps->mem.executable_wills_;
+
+   if (___UNTAG(exec_wills) == 0) /* end of list? */
+     ___RESULT = ___FAL;
+   else
+     {
+       ___WORD will = ___SUBTYPED_FROM_START(___UNTAG(exec_wills));
+       ___ps->mem.executable_wills_ = ___WILL_NEXT_FIELD(will);
+       ___RESULT = will;
+     }
+#endif
 
 end-of-code
-)))
-    (if will
-      (begin
-        (##will-execute! will)
-        (##gc-finalize!))
-      (##gc-final-will-registry!))))
+))
+
+(define-prim (##gc-finalize!)
+  (##declare (not interrupts-enabled))
+  (let ((self (macro-current-thread)))
+    ;; Non-reentrant per-thread finalization: skip nested GC interrupts while
+    ;; `self` is already running a will action; pair entry/exit with
+    ;; ##dynamic-wind so exceptions, call/cc escapes, and continuation re-entry
+    ;; always leave the finalizing set balanced.
+    (if (##not (and self
+                    (##gc-finalizing-member? self (##gc-finalizing-threads-load))))
+        (let ((first-will (##gc-pop-executable-will!)))
+          (if first-will
+              (let ((entered-thread #f))
+                (##dynamic-wind
+                 (lambda ()
+                   (##declare (not interrupts-enabled))
+                   (let ((cur (macro-current-thread)))
+                     (set! entered-thread
+                           (if (##gc-finalizing-enter! cur) cur #f))))
+                 (lambda ()
+                   (if (or entered-thread (##not (macro-current-thread)))
+                       (let drain ((will first-will))
+                         (if will
+                             (begin
+                               (##will-execute! will)
+                               (drain (##gc-pop-executable-will!)))
+                             (##gc-final-will-registry!)))))
+                 (lambda ()
+                   (##declare (not interrupts-enabled))
+                   (if entered-thread
+                       (let ((cur entered-thread))
+                         (set! entered-thread #f)
+                         (##gc-finalizing-leave! cur))))))
+              (##gc-final-will-registry!))))))
 
 (define-prim (##will-execute! will)
   (##declare (not interrupts-enabled))
-  (let ((testator (##will-testator will))
-        (action (##will-action will)))
-    (##will-testator-set! will #f) ;; zap testator
-    (##will-action-set! will #f)   ;; and action procedure
-    (let ()
-      (##declare (interrupts-enabled))
+  (let loop ()
+    (let ((action (##will-action-load-acquire will)))
       (if action
-          (action testator))
-      (##void))))
+          (if (##will-claim-action! will action)
+              (let ((testator (##will-testator-exchange! will #f)))
+                (let ()
+                  (##declare (interrupts-enabled))
+                  (action testator))
+                (##void))
+              (loop))
+          (##void)))))
 
-(define ##final-will-registry (macro-make-fifo))
+;; Lock-free final-will registry updated via ##vector-cas!.
+(define ##final-will-registry (##vector '()))
+
+(define-prim (##final-will-registry-push! will)
+  (##declare (not interrupts-enabled))
+  (let loop ((cur (##final-will-registry-load)))
+    (let ((prev (##vector-cas! ##final-will-registry 0 (##cons will cur) cur)))
+      (if (##not (##eq? prev cur))
+          (loop prev)))))
+
+(define-prim (##final-will-registry-take-all!)
+  (##declare (not interrupts-enabled))
+  (let loop ((cur (##final-will-registry-load)))
+    (if (##null? cur)
+        '()
+        (let ((prev (##vector-cas! ##final-will-registry 0 '() cur)))
+          (if (##eq? prev cur)
+              cur
+              (loop prev))))))
 
 (define-prim (##execute-final-wills!)
   (##declare (not interrupts-enabled))
-  (let ((registry ##final-will-registry))
-    (let ((lst (macro-fifo-remove-all! registry)))
-      (let loop ((x lst))
-        (if (##not (##null? x))
-          (begin
-            (##will-execute! (##car x))
-            (loop (##cdr x))))))))
+  (let loop ((x (##final-will-registry-take-all!)))
+    (if (##not (##null? x))
+      (begin
+        (##will-execute! (##car x))
+        (loop (##cdr x))))))
 
 (define-prim (##gc-final-will-registry!)
   (##declare (not interrupts-enabled))
-  (let ((registry ##final-will-registry))
-    (let loop ((curr registry)
-               (next (macro-fifo-next registry)))
-      (if (##null? next)
-        (macro-fifo-tail-set! registry curr)
-        (let* ((will (macro-fifo-elem next))
-               (action (##will-action will)))
-          (if action
-            (begin
-              (macro-fifo-next-set! curr next)
-              (loop next
-                    (macro-fifo-next next)))
-            (loop curr
-                  (macro-fifo-next next))))))))
+  (let retry ((cur (##final-will-registry-load)))
+    (if (##not (##null? cur))
+        (let has-dead? ((x cur))
+          (if (##pair? x)
+              (if (##will-action-load-acquire (##car x))
+                  (has-dead? (##cdr x))
+                  (let filter ((y cur) (pruned '()))
+                    (if (##pair? y)
+                        (let ((will (##car y)))
+                          (if (##will-action-load-acquire will)
+                              (filter (##cdr y) (##cons will pruned))
+                              (filter (##cdr y) pruned)))
+                        (let ((prev (##vector-cas! ##final-will-registry 0 pruned cur)))
+                          (if (##not (##eq? prev cur))
+                              (retry prev)))))))))))
 
 (define-prim (##make-final-will testator action)
-  (let* ((registry ##final-will-registry)
-         (will (##make-will testator action)))
-    (macro-fifo-insert-at-head! registry will)
+  (let ((will (##make-will testator action)))
+    (##final-will-registry-push! will)
     will))
 
 (define-prim (##handle-gc-interrupt!)
@@ -2895,6 +3264,9 @@ end-of-code
 
    (define-prim (##make-values k #!optional (fill 0))
      (##make-values k fill))
+
+   (define-prim (##will-testator-load-acquire will)
+     (##will-testator will))
 
 ))
 
@@ -3739,11 +4111,11 @@ end-of-code
 
 (define-prim (##symbol-table)
   (##declare (not interrupts-enabled))
-  (##c-code "___RESULT = ___GSTATE->symbol_table;"))
+  (##c-code "___RESULT = ___WORD_LOAD_ACQUIRE(___CAST(___VOLATILE ___WORD*, &___GSTATE->symbol_table));"))
 
 (define-prim (##keyword-table)
   (##declare (not interrupts-enabled))
-  (##c-code "___RESULT = ___GSTATE->keyword_table;"))
+  (##c-code "___RESULT = ___WORD_LOAD_ACQUIRE(___CAST(___VOLATILE ___WORD*, &___GSTATE->keyword_table));"))
 
 (define-prim (##make-interned-symbol name)
   (##make-interned-symkey name #t))
@@ -3791,21 +4163,64 @@ end-of-code
    name
    symbol?))
 
+(define-prim (##symkey-table-snapshot symbol?)
+  (##declare (not interrupts-enabled))
+  (let ((v (##c-code #<<end-of-code
+
+   unsigned int subtype = ___FALSEP(___ARG1) ? ___sKEYWORD : ___sSYMBOL;
+   ___SCMOBJ result;
+
+   ___FRAME_STORE_RA(___R0)
+   ___W_ALL
+   result = ___symkey_table_snapshot (___ps, subtype);
+   ___R_ALL
+   ___SET_R0(___FRAME_FETCH_RA)
+
+   if (!___FIXNUMP(result))
+     ___still_obj_refcount_dec (result);
+
+   ___RESULT = result;
+
+end-of-code
+
+            symbol?)))
+    (if (##fixnum? v)
+        (begin
+          (##raise-heap-overflow-exception)
+          (##symkey-table-snapshot symbol?))
+        v)))
+
+(define-prim (##symkey-table-snapshot-foldl f base snap)
+  (let ((len (##vector-length snap)))
+    (let loop ((i 0) (result base))
+      (if (##fx< i len)
+          (let ((symkey (##vector-ref snap i)))
+            (loop (##fx+ i 1)
+                  (if symkey
+                      (f result symkey)
+                      result)))
+          result))))
+
 (define-prim (##symkey-table-foldl f base symkey-table)
-  (let loop1 ((i (##fx- (##vector-length symkey-table) 1)) ;; skip element 0 = count
-              (result base))
-    (if (##fx> i 0)
-        (let loop2 ((symkey (##vector-ref symkey-table i))
-                    (result result))
-          (if (##mem-allocated? symkey)
-              (loop2 (##c-code "___RESULT = ___SYMKEY_NEXT_FIELD(___ARG1);" symkey) ;; next in bucket
-                     (f result symkey))
-              (loop1 (##fx- i 1)
-                     result)))
-        result)))
+  (cond ((##eq? symkey-table (##symbol-table))
+         (##symkey-table-snapshot-foldl f base (##symkey-table-snapshot #t)))
+        ((##eq? symkey-table (##keyword-table))
+         (##symkey-table-snapshot-foldl f base (##symkey-table-snapshot #f)))
+        (else
+         (let loop1 ((i (##fx- (##vector-length symkey-table) 1)) ;; skip element 0 = count
+                     (result base))
+           (if (##fx> i 0)
+               (let loop2 ((symkey (##vector-ref symkey-table i))
+                           (result result))
+                 (if (##mem-allocated? symkey)
+                     (loop2 (##c-code "___RESULT = ___SYMKEY_NEXT_FIELD(___ARG1);" symkey) ;; next in bucket
+                            (f result symkey))
+                     (loop1 (##fx- i 1)
+                            result)))
+               result)))))
 
 (define-prim (##symbol-table-foldl f base)
-  (##symkey-table-foldl f base (##symbol-table)))
+  (##symkey-table-snapshot-foldl f base (##symkey-table-snapshot #t)))
 
 ;;;----------------------------------------------------------------------------
 
@@ -3822,7 +4237,13 @@ end-of-code
 
 (define-prim (##global-var? id)
   (##declare (not interrupts-enabled))
-  (##c-code "___RESULT = ___BOOLEAN(___GLOBALVARSTRUCT(___ARG1) != 0);" id))
+  (##c-code "
+#ifndef ___SINGLE_THREADED_VMS
+   ___RESULT = ___BOOLEAN(___WORD_LOAD_ACQUIRE(___CAST(___VOLATILE ___WORD*, &___SYMBOL_GLOBAL_FIELD(___ARG1))) != 0);
+#else
+   ___RESULT = ___BOOLEAN(___GLOBALVARSTRUCT(___ARG1) != 0);
+#endif
+" id))
 
 (define-prim (##global-var-ref gv))
 (define-prim (##global-var-primitive-ref gv))
@@ -3870,7 +4291,7 @@ end-of-code
   (##declare (not interrupts-enabled))
   (##c-code #<<end-of-code
 
-   ___RESULT = ___BOOLEAN(___CAST(void*,___FOREIGN_PTR_FIELD(___ARG1)) == 0);
+   ___RESULT = ___BOOLEAN(___CAST(void*,___WORD_LOAD_ACQUIRE(___CAST(___VOLATILE ___WORD*,&___FOREIGN_PTR_FIELD(___ARG1)))) == 0);
 
 end-of-code
 
@@ -3898,7 +4319,7 @@ end-of-code
              size_t
     "
     ___return(___CAST(___SIZE_T,
-                      ___CAST(void*,___FOREIGN_PTR_FIELD(___arg1))));
+                      ___CAST(void*,___WORD_LOAD_ACQUIRE(___CAST(___VOLATILE ___WORD*,&___FOREIGN_PTR_FIELD(___arg1))))));
     ")
    f))
 
@@ -4506,12 +4927,22 @@ end-of-code
   (##declare (not interrupts-enabled))
   (##c-code #<<end-of-code
 
+   ___SCMOBJ devs_arg = ___ARG1;
+   ___SCMOBJ to_arg = ___ARG2;
    ___SCMOBJ result;
+   int ___ri;
 
    ___FRAME_STORE_RA(___R0)
    ___W_ALL
+   /* Scrub dead caller-clobbered GVM registers so an I/O-parked processor
+    * never pins dead objects. Stale stack_break detachment happens strictly at
+    * non-returning ##thread-schedule-with-acquired-processor! entry because
+    * this primitive returns to its caller (which may sit below a stack-overflow
+    * break frame). */
+   for (___ri = 1; ___ri < ___NB_GVM_REGS; ___ri++)
+     ___ps->r[___ri] = ___FAL;
 
-   result = ___os_condvar_select (___ARG1, ___ARG2);
+   result = ___os_condvar_select (devs_arg, to_arg);
 
    ___R_ALL
    ___SET_R0(___FRAME_FETCH_RA)
@@ -4528,6 +4959,42 @@ end-of-code
   (##c-code
    "___device_select_abort (___PSTATE_FROM_PROCESSOR_ID(___INT(___ARG1),___VMSTATE_FROM_PSTATE(___ps))); ___RESULT = ___VOID;"
    processor))
+
+(define-prim (##vm-work-park-epoch)
+  (##declare (not interrupts-enabled))
+  (##c-code
+   "___RESULT = ___FIX(___vm_work_park_epoch (___VMSTATE_FROM_PSTATE(___ps)));"))
+
+(define-prim (##vm-work-notify-one!)
+  (##declare (not interrupts-enabled))
+  (##c-code
+   "___vm_work_notify_one (___VMSTATE_FROM_PSTATE(___ps)); ___RESULT = ___VOID;"))
+
+(define-prim (##vm-work-park-wait-if-unchanged! expected-epoch)
+  (##declare (not interrupts-enabled))
+  (##c-code #<<end-of-code
+
+   ___WORD epoch = ___INT(___ARG1);
+   int res;
+   int ___ri;
+
+   ___FRAME_STORE_RA(___R0)
+   ___W_ALL
+   /* Scrub dead caller-clobbered GVM registers while parked; never clobber
+    * stack_break here because this primitive returns to its scheduler caller. */
+   for (___ri = 1; ___ri < ___NB_GVM_REGS; ___ri++)
+     ___ps->r[___ri] = ___FAL;
+
+   res = ___vm_work_park_wait_if_unchanged (___ps, epoch);
+
+   ___R_ALL
+   ___SET_R0(___FRAME_FETCH_RA)
+
+   ___RESULT = ___FIX(res);
+
+end-of-code
+
+   expected-epoch))
 
 (define-prim ##os-port-decode-chars!
   (c-lambda (scheme-object
@@ -4694,15 +5161,30 @@ end-of-code
 
  ((C)
 
+;; Single-winner latch for VM termination: prevents two SMP processors from
+;; concurrently calling ___propagate_error (which would race OP_VM_RESIZE in
+;; ___cleanup() on processor 0 against OP_PROCESSOR_0_THROW_ERROR from another
+;; processor whose ___BEGIN_TRY catcher has already unwound).
+(define ##exiting-box (##vector #f))
+
 (define-prim (##exit-with-err-code-no-cleanup err-code)
-  (##c-code #<<end-of-code
+  (if (##eq? (##vector-cas! ##exiting-box 0 #t #f) #f)
+      (##c-code #<<end-of-code
 
    ___propagate_error (___PSP ___ARG1);
    ___RESULT = ___VOID; /* never reached */
 
 end-of-code
 
-   err-code))
+       err-code)
+      ;; Block (never spin-yield) so a high-priority loser cannot starve a
+      ;; lower-priority winner on single-processor or oversubscribed runs.
+      (let* ((mut (##make-mutex 'exiting-park))
+             (cv (##make-condvar 'exiting-park)))
+        (let park ()
+          (##mutex-lock! mut)
+          (##mutex-signal-and-condvar-wait! mut cv #t)
+          (park)))))
 
 ))
 
@@ -4718,14 +5200,77 @@ end-of-code
   (##clear-jobs! ##exit-jobs))
 
 (define ##cleaning-up? #f)
+;; Blocking exit-cleanup synchronization:
+;;   ##exit-cleanup-state is #f (idle) -> owner thread (in progress) -> 'done.
+;; Competing callers block on a condition variable (never spin-yield) so a
+;; higher-priority exiter never starves a lower-priority cleanup owner.
+(define ##exit-cleanup-sync-box (##vector #f))
+(define ##exit-cleanup-state #f)
+
+(define-prim (##exit-cleanup-sync)
+  (let ((pair (##vector-ref-acquire ##exit-cleanup-sync-box 0)))
+    (or pair
+        (let* ((fresh (##cons (##make-mutex 'exit-cleanup)
+                              (##make-condvar 'exit-cleanup)))
+               (prev (##vector-cas! ##exit-cleanup-sync-box 0 fresh #f)))
+          (if (##eq? prev #f) fresh prev)))))
 
 (define-prim (##exit-cleanup)
-  (let ((is-in-cleanup? ##cleaning-up?))
-    (set! ##cleaning-up? #t) ;; only do cleanup once
-    (if (##not is-in-cleanup?)
-        (begin
-          (##execute-and-clear-jobs! ##exit-jobs)
-          (##execute-final-wills!)))))
+  (let* ((self (or (macro-current-thread) 'in-progress))
+         (sync (##exit-cleanup-sync))
+         (mut (##car sync))
+         (cv (##cdr sync))
+         (role
+          (let ((held #f))
+            (##dynamic-wind
+             (lambda ()
+               (##declare (not interrupts-enabled))
+               (##mutex-lock! mut)
+               (set! held #t))
+             (lambda ()
+               (##declare (not interrupts-enabled))
+               (let wait ()
+                 (cond ((##eq? ##exit-cleanup-state #f)
+                        (set! ##exit-cleanup-state self)
+                        'owner)
+                       ((##eq? ##exit-cleanup-state self)
+                        ;; Recursive exit by cleanup owner: proceed without self-deadlock.
+                        'recursive)
+                       ((##eq? ##exit-cleanup-state 'done)
+                        ;; Cleanup already finished.
+                        'done)
+                       (else
+                        ;; Block on completion condvar until owner publishes 'done.
+                        (let ()
+                          (##declare (not interrupts-enabled))
+                          (set! held #f)
+                          (##mutex-signal-and-condvar-wait! mut cv #t))
+                        (let ()
+                          (##declare (not interrupts-enabled))
+                          (##mutex-lock! mut)
+                          (set! held #t))
+                        (wait)))))
+             (lambda ()
+               (##declare (not interrupts-enabled))
+               (if held
+                   (begin
+                     (set! held #f)
+                     (##mutex-unlock! mut))))))))
+    (if (##eq? role 'owner)
+        ;; Unique cleanup owner: always publish 'done and broadcast on normal
+        ;; return, exception, or non-local unwind so blocked waiters wake up.
+        (##dynamic-wind
+         (lambda () (##void))
+         (lambda ()
+           (set! ##cleaning-up? #t)
+           (##execute-and-clear-jobs! ##exit-jobs)
+           (##execute-final-wills!))
+         (lambda ()
+           (##with-mutex
+            mut
+            (lambda ()
+              (set! ##exit-cleanup-state 'done)
+              (##condvar-signal! cv #t))))))))
 
 (define-prim (##exit-with-err-code err-code)
   (##exit-cleanup)
@@ -5136,15 +5681,32 @@ end-of-code
   (define-prim (##init-mod module-descr)
     #f)))
 
-(define ##registered-modules '()) ;; collection of modules registered in the system
+(define ##registered-modules '()) ;; legacy inspection binding (see ##registered-modules-box)
+(define ##registered-modules-box (##vector '()))
+
+(define-prim (##registered-modules-box-load)
+  (##vector-ref-acquire ##registered-modules-box 0))
 
 (define-prim (##lookup-registered-module module-ref)
-  (let ((x (##lookup-module module-ref ##registered-modules)))
+  (let ((x (##lookup-module module-ref (##registered-modules-box-load))))
     (and x (##car x))))
 
+(define-prim (##remove-module-pair target lst)
+  (if (##eq? lst target)
+      (##cdr lst)
+      (##cons (##car lst) (##remove-module-pair target (##cdr lst)))))
+
 (define-prim (##remove-registered-module module-ref)
-  (let ((x (##lookup-module module-ref ##registered-modules)))
-    (and x (##set-car! x #f))))
+  (##declare (not interrupts-enabled))
+  (let loop ()
+    (let* ((cur (##registered-modules-box-load))
+           (x (##lookup-module module-ref cur)))
+      (if x
+          (let ((next (##remove-module-pair x cur)))
+            (if (##eq? (##vector-cas! ##registered-modules-box 0 next cur) cur)
+                (##void)
+                (loop)))
+          #f))))
 
 (define-prim (##lookup-module module-ref modules)
   (let loop ((lst modules))
@@ -5156,17 +5718,20 @@ end-of-code
         #f)))
 
 (define-prim (##register-module-descr! module-ref module-descr)
-  ;; TODO: make manipulation of ##registered-modules atomic
-  (let* ((module
-          (macro-make-module module-ref module-descr))
-         (x
-          (##lookup-module module-ref ##registered-modules)))
-    (if x
-        (##set-car! x module)
-        (set! ##registered-modules
-              (##cons module
-                      ##registered-modules)))
-    module))
+  ;; Lock-free persistent list update via ##vector-cas! paired with acquire
+  ;; loads so concurrent module registration/removal cannot drop entries.
+  (##declare (not interrupts-enabled))
+  (let ((module (macro-make-module module-ref module-descr)))
+    (let loop ()
+      (let* ((cur (##registered-modules-box-load))
+             (x (##lookup-module module-ref cur))
+             (next (##cons module
+                           (if x
+                               (##remove-module-pair x cur)
+                               cur))))
+        (if (##eq? (##vector-cas! ##registered-modules-box 0 next cur) cur)
+            module
+            (loop))))))
 
 (define-prim (##register-module-descrs module-descrs)
   (let loop1 ((i 0)

@@ -15,15 +15,31 @@ typedef struct ___shell_module_struct
   {
     int refcount;
 
+#ifndef ___SINGLE_THREADED_VMS
+
+    ___VOLATILE ___WORD environ_lock;
+
+#endif
+
 #ifdef USE_environ
 
     int environ_unused_at_end;
     ___BOOL environ_was_extended;
 
-#define ___SHELL_MODULE_INIT , 0, 0
-
 #endif
   } ___shell_module;
+
+#ifndef ___SINGLE_THREADED_VMS
+#ifdef USE_environ
+#define ___SHELL_MODULE_INIT , 0, 0, 0
+#else
+#define ___SHELL_MODULE_INIT , 0
+#endif
+#else
+#ifdef USE_environ
+#define ___SHELL_MODULE_INIT , 0, 0
+#endif
+#endif
 
 
 extern ___shell_module ___shell_mod;

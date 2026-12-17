@@ -701,12 +701,16 @@
 
           (##declare (not interrupts-enabled))
 
-          ;; Remove an item from the deq containing it.
+          ;; Remove an item from the deq containing it and self-link it so
+          ;; repeated removals on an already-detached node are idempotent and
+          ;; cannot corrupt live neighbors through stale links.
 
           (let ((item-next (,',next item))
                 (item-prev (,',prev item)))
             (,',next-set! item-prev item-next)
-            (,',prev-set! item-next item-prev))))
+            (,',prev-set! item-next item-prev)
+            (,',next-set! item item)
+            (,',prev-set! item item))))
 
      (##define-macro (,empty? deq)
        `(let ((deq ,deq))
@@ -1217,6 +1221,7 @@
   (interrupts-tail  init: '())
   (last-processor   init: #f)
   (pinned           init: #f)
+  (intr-defer       init: 0)
 )
 
 ;;; Access to floating point fields.
@@ -1366,18 +1371,22 @@
        (if parent
            (begin
 
-             ;; btq is either a mutex or a condition variable
-
-             ;;TODO: find way to combine the btq lock!/unlock! with caller
-             (let ((btq (macro-thread->btq thread)))
-               ;;TODO: don't busy wait!
-               (let loop ()
-                 (if (##not (macro-trylock-btq! btq))
-                     (begin
-                       ;;(##c-code "printf(\"macro-thread-btq-remove-if-in-btq! couldn't lock btq...\\n\");");;TODO: remove
-                       (loop))))
-               (##thread-btq-remove! thread)
-               (macro-unlock-btq! btq)))))))
+             ;; btq is either a mutex or a condition variable.
+             ;; Uphold btq -> thread lock order via trylock with thread-lock
+             ;; backoff so peer wakers holding btq and waiting on thread cannot
+             ;; AB/BA spinlock-deadlock.
+             (let loop ()
+               (let ((btq (macro-thread->btq thread)))
+                 (if btq
+                     (if (macro-trylock-btq! btq)
+                         (begin
+                           (##thread-btq-remove! thread)
+                           (macro-unlock-btq! btq))
+                         (begin
+                           (macro-unlock-thread! thread)
+                           (macro-cpu-relax!)
+                           (macro-lock-thread! thread)
+                           (loop)))))))))))
 
 (##define-macro (macro-thread-toq-remove-if-in-toq! thread)
   `(let ((thread ,thread))
@@ -1728,12 +1737,13 @@
              ;; handle this case out of line
              (##mutex-lock-anonymously-out-of-line! mutex absrel-timeout))))))
 
-(##define-macro (macro-mutex-unlock! mutex)
+(##define-macro (macro-mutex-unlock-locked-safe! mutex)
   `(let ((mutex ,mutex))
 
      (##declare (not interrupts-enabled))
 
-     (##check-heap-limit) ;; prevent GC while mutex is locked
+     ;; Caller must have already performed (##check-heap-limit) before acquiring
+     ;; any outer spinlock (e.g., condvar) so GC cannot trigger while locked.
 
      ;; acquire low-level lock of mutex
      (macro-lock-mutex! mutex)
@@ -1794,6 +1804,11 @@
                 (macro-unlock-mutex! mutex)
 
                 (##void))))))))
+
+(##define-macro (macro-mutex-unlock! mutex)
+  `(begin
+     (##check-heap-limit) ;; prevent GC while mutex is locked
+     (macro-mutex-unlock-locked-safe! ,mutex)))
 
 (##define-macro (macro-mutex-unlock-no-reschedule! mutex)
   `(macro-mutex-unlock! ,mutex));;TODO: update
@@ -1920,6 +1935,7 @@
 
 (##define-macro (macro-make-tgroup name parent)
   `(let ((name ,name) (parent ,parent))
+     (##declare (not interrupts-enabled))
      (let* ((tgroups
              (macro-construct-tgroups #f #f #f))
             (tgroup
@@ -1942,9 +1958,12 @@
        (macro-tgroup-tgroups-deq-init! tgroups)
        (macro-tgroup-threads-deq-init! tgroup)
        (if parent
-         (macro-tgroup-tgroups-deq-insert-at-tail!
-          (macro-tgroup-tgroups parent)
-          tgroup))
+         (begin
+           (macro-lock-tgroup! parent)
+           (macro-tgroup-tgroups-deq-insert-at-tail!
+            (macro-tgroup-tgroups parent)
+            tgroup)
+           (macro-unlock-tgroup! parent)))
        tgroup)))
 
 (define-deq
@@ -2953,12 +2972,16 @@
 
           (##declare (not interrupts-enabled))
 
-          ;; Remove an item from the deq containing it.
+          ;; Remove an item from the deq containing it and self-link it so
+          ;; repeated removals on an already-detached node are idempotent and
+          ;; cannot corrupt live neighbors through stale links.
 
           (let ((item-next (,',next item))
                 (item-prev (,',prev item)))
             (,',next-set! item-prev item-next)
-            (,',prev-set! item-next item-prev))))
+            (,',prev-set! item-next item-prev)
+            (,',next-set! item item)
+            (,',prev-set! item item))))
 
      (##define-macro (,empty? deq)
        `(let ((deq ,deq))
@@ -3399,6 +3422,7 @@
   (interrupts-head  init: '())
   (interrupts-tail  init: '())
   (last-processor   init: #f) ;; last processor that executed thread or #f
+  (intr-defer       init: 0)
 )
 
 ;;; Access to floating point fields.
@@ -3753,7 +3777,8 @@
 
      (##primitive-lock! mutex 1 9)
      (let ((owner (macro-btq-owner mutex)))
-       (if (##eq? owner (macro-mutex-state-not-abandoned))
+       (if (and (##eq? owner (macro-mutex-state-not-abandoned))
+                (macro-thread-end-condvar new-owner))
            (begin
              (macro-btq-link! mutex new-owner)
              (##primitive-unlock! mutex 1 9)
@@ -4285,6 +4310,7 @@
 
      ;; Add item to tail of queue of interrupts
 
+     (##vector-set! intr 0 '())
      (let ((tail (macro-thread-interrupts-tail thread)))
        (macro-thread-interrupts-tail-set! thread intr)
        (if (##null? tail)

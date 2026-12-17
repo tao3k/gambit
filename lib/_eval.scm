@@ -550,7 +550,7 @@
   (##fx= (##vector-length cte) 1))
 
 (define (##cte-top-cte cte)
-  (##vector-ref cte 0))
+  (##vector-ref-acquire cte 0))
 
 (define (##cte-top-cte-set! cte new-cte)
   (##vector-set! cte 0 new-cte))
@@ -782,7 +782,11 @@
 
 (define (##cte-mutate-top-cte! cte proc)
   (let ((top-cte (##cte-get-top-cte cte)))
-    (##cte-top-cte-set! top-cte (proc (##cte-top-cte top-cte)))))
+    (let loop ()
+      (let* ((old (##cte-top-cte top-cte))
+             (new (proc old)))
+        (if (##not (##eq? (##vector-cas! top-cte 0 new old) old))
+            (loop))))))
 
 (define (##make-top-cte)
   (let ((top-cte (##cte-top #f)))
@@ -790,25 +794,15 @@
     top-cte))
 
 (define (##top-cte-add-macro! top-cte name def)
-  (let* ((cte (##cte-top-cte top-cte))
-         (global-name (##cte-global-macro-name cte name)))
-    (##cte-mutate-top-cte!
-     top-cte
-     (lambda (cte) (##cte-add-macro cte global-name def)))))
+  (##cte-mutate-top-cte!
+   top-cte
+   (lambda (cte)
+     (##cte-add-macro cte (##cte-global-macro-name cte name) def))))
 
 (define (##top-cte-add-macro-no-dups! top-cte name def)
-
-  ;; this could be implemented as (##top-cte-add-macro! top-cte name def)
-  ;; but we know that top-cte has no duplicates so just add the macro
-  ;; at the tail with a mutation thus avoiding the allocation that
-  ;; would be caused by a relinking
-
-  (let* ((cte (##cte-top-cte top-cte))
-         (global-name (##cte-global-macro-name cte name)))
-    (let loop ((prev-cte top-cte) (cte cte))
-      (if (##cte-top? cte)
-          (##cte-parent-cte-set! prev-cte (##cte-macro cte global-name def))
-          (loop cte (##cte-parent-cte cte))))))
+  ;; Delegate to immutable lock-free CAS update so concurrent SMP readers
+  ;; and writers never observe or race on in-place tail parent-cte mutations.
+  (##top-cte-add-macro! top-cte name def))
 
 (define (##top-cte-process-declare! top-cte src)
   (##cte-mutate-top-cte!
