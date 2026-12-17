@@ -142,6 +142,67 @@ ___SIZE_TS words;)
 }
 
 
+
+/*
+ * Parallel linear scan of live Survivor sections (gc_gen == 2, ___MOVABLE0)
+ * as Major GC roots during STW Initial Mark and STW Remark so every Mature
+ * (___MOVABLE1) and Still target reachable from Survivor stays live.
+ */
+___HIDDEN void major_scan_survivor_sections_parallel
+   ___P((___PSDNC),
+        (___PSVNC)
+___PSDKR)
+{
+  ___PSGET
+  ___virtual_machine_state ___vms = ___VMSTATE_FROM_PSTATE(___ps);
+  int id = ___PROCESSOR_ID(___ps, ___vms);
+  int active_n = ___sync_active_count(___vms);
+  int active_rank = ___sync_active_rank(___vms, id);
+  int surv_n = ___vms->mem.nb_msections_survivor_;
+  ___msection *sec;
+  int sec_idx;
+
+  if (___vms->mem.the_msections_ == 0 ||
+      surv_n <= 0 ||
+      ___vms->mem.survivor_head_ == 0 ||
+      active_n <= 0 ||
+      active_rank < 0)
+    return;
+
+  sec = ___vms->mem.survivor_head_;
+  for (sec_idx = 0; sec_idx < surv_n && sec != 0; sec_idx++, sec = sec->next)
+    {
+      if ((sec_idx % active_n) != active_rank)
+        continue;
+      if (sec->gc_gen != 2 || sec->mature_words == 0)
+        continue;
+
+      {
+        ___WORD *p = sec->base + sec->active_offset;
+        ___WORD *end = p + sec->mature_words;
+        while (p < end)
+          {
+            ___WORD head = *p;
+            ___SIZE_TS words;
+            if (___TESTTYPE(head, ___FORW))
+              {
+                p++;
+                continue;
+              }
+            words = ___HD_WORDS(head);
+            if (___subtype_has_scmobj_ptrs(___HD_SUBTYPE(head)))
+              major_scan_obj (___vms, ___ps,
+                              ___TAG(p + 1 - ___REFERENCE_TO_BODY, ___tSUBTYPED),
+                              0);
+            p += 1 + words;
+          }
+      }
+    }
+
+  major_flush_local_mark_buf (___ps);
+}
+
+
 /*
  * STW Remark Phase A (parallel): flush SATB & local mark buffers, re-seed all
  * live roots and post-snapshot mature sections/stills, and drain mark stack.
@@ -223,11 +284,24 @@ ___PSDKR)
         }
     }
 
-  /* 4. Scan externally-refcounted or newly-promoted black mature stills. */
+  /* 3b. Scan live Survivor sections (gc_gen == 2) as Major roots. */
+  major_scan_survivor_sections_parallel (___PSPNC);
+
+  /* 4. Mark and scan externally-refcounted (refcount > 0) or newly-promoted
+   *    black mature stills (including stills pinned via ___still_obj_refcount_inc
+   *    after Initial Mark). */
   {
     ___WORD *base = ___CAST(___WORD*, ___ps->mem.still_objs_);
     while (base != 0)
       {
+        ___WORD refcnt =
+#ifndef ___SINGLE_THREADED_VMS
+          ___WORD_LOAD_ACQUIRE(___CAST(___VOLATILE ___WORD*, &base[___STILL_REFCOUNT]));
+#else
+          base[___STILL_REFCOUNT];
+#endif
+        if (refcnt > 0 && (base[___STILL_MARK] & ___STILL_MAJOR_MARK_BIT) == 0)
+          base[___STILL_MARK] |= ___STILL_MAJOR_MARK_BIT;
         if ((base[___STILL_MARK] & ___STILL_MAJOR_MARK_BIT) != 0 &&
             ___subtype_has_scmobj_ptrs(___HD_SUBTYPE(base[___STILL_HEADER])))
           major_scan_obj (___vms, ___ps,
@@ -246,6 +320,14 @@ ___PSDKR)
             ___WORD *base = ___CAST(___WORD*, ___PSTATE_FROM_PROCESSOR_ID(k, ___vms)->mem.still_objs_);
             while (base != 0)
               {
+                ___WORD refcnt =
+#ifndef ___SINGLE_THREADED_VMS
+                  ___WORD_LOAD_ACQUIRE(___CAST(___VOLATILE ___WORD*, &base[___STILL_REFCOUNT]));
+#else
+                  base[___STILL_REFCOUNT];
+#endif
+                if (refcnt > 0 && (base[___STILL_MARK] & ___STILL_MAJOR_MARK_BIT) == 0)
+                  base[___STILL_MARK] |= ___STILL_MAJOR_MARK_BIT;
                 if ((base[___STILL_MARK] & ___STILL_MAJOR_MARK_BIT) != 0 &&
                     ___subtype_has_scmobj_ptrs(___HD_SUBTYPE(base[___STILL_HEADER])))
                   major_scan_obj (___vms, ___ps,

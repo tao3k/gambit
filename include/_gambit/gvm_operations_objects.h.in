@@ -570,7 +570,7 @@ ___END_ALLOC_SUBTYPED(___CONTINUATION_SIZE), \
 ___GET_SUBTYPED(___CONTINUATION_SIZE))
 
 #define ___CONTINUATIONFRAME(cont)___CONTINUATION_FRAME_FIELD(cont)
-#define ___CONTINUATIONFRAMESET(cont,val) do { ___SCMOBJ ___wbo=(cont); ___SCMOBJ ___wbv=(val); ___WORD *___wbs=&___CONTINUATION_FRAME_FIELD(___wbo); ___GC_WRITE_BARRIER_ALWAYS(___ps,___wbo,___wbs); ___WORD_STORE_RELAXED(___CAST(___VOLATILE ___WORD*,___wbs),___wbv); } while (0);
+#define ___CONTINUATIONFRAMESET(cont,val) ___GC_STORE_SLOT_ALWAYS(___ps,(cont),&___CONTINUATION_FRAME_FIELD((cont)),(val));
 
 #define ___CONTINUATIONDENV(cont)___CONTINUATION_DENV_FIELD(cont)
 #define ___CONTINUATIONDENVSET(cont,val) ___GC_STORE_SLOT(___ps,(cont),&___CONTINUATION_DENV_FIELD((cont)),(val));
@@ -601,8 +601,77 @@ ___FIELD(SYMBOL,sym,___SYMBOL_GLOBAL)
 
 #define ___GLOBALVARREF(gv)___GLOCELL(___GLOBALVARSTRUCT(gv)->val)
 #define ___GLOBALVARPRIMREF(gv)___PRMCELL(___GLOBALVARSTRUCT(gv)->prm)
-#define ___GLOBALVARSET(gv,x)___GLOCELL(___GLOBALVARSTRUCT(gv)->val) = x;
-#define ___GLOBALVARPRIMSET(gv,x)___PRMCELL(___GLOBALVARSTRUCT(gv)->prm) = x;
+#ifndef ___SINGLE_THREADED_VMS
+#define ___GLOBALVARSET(gv,x) \
+do { \
+  ___SCMOBJ ___gvs_x = (x); \
+  ___WORD *___gvs_slot = &___GLOCELL(___GLOBALVARSTRUCT(gv)->val); \
+  if (___EXPECT_FALSE(___ps->mem.satb_active_ != 0)) \
+    { \
+      ___SCMOBJ ___gvs_old = ___WORD_LOAD_RELAXED(___CAST(___VOLATILE ___WORD*, ___gvs_slot)); \
+      if (___MEM_ALLOCATED(___gvs_old)) \
+        ___EXT(___gc_satb_barrier_val)(___ps, ___gvs_old); \
+    } \
+  if (___MEM_ALLOCATED(___gvs_x)) \
+    { \
+      ___WORD_STORE_RELAXED(&___ps->mem.local_young_escaped_, 1); \
+      if (___EXPECT_FALSE(___ps->mem.smp_active_ != 0)) \
+        ___WORD_STORE_RELEASE(___CAST(___VOLATILE ___WORD*, ___gvs_slot), ___gvs_x); \
+      else \
+        ___WORD_STORE_RELAXED(___CAST(___VOLATILE ___WORD*, ___gvs_slot), ___gvs_x); \
+    } \
+  else \
+    ___WORD_STORE_RELAXED(___CAST(___VOLATILE ___WORD*, ___gvs_slot), ___gvs_x); \
+} while (0);
+#define ___GLOBALVARPRIMSET(gv,x) \
+do { \
+  ___SCMOBJ ___gvp_x = (x); \
+  ___WORD *___gvp_slot = &___PRMCELL(___GLOBALVARSTRUCT(gv)->prm); \
+  if (___EXPECT_FALSE(___ps->mem.satb_active_ != 0)) \
+    { \
+      ___SCMOBJ ___gvp_old = ___WORD_LOAD_RELAXED(___CAST(___VOLATILE ___WORD*, ___gvp_slot)); \
+      if (___MEM_ALLOCATED(___gvp_old)) \
+        ___EXT(___gc_satb_barrier_val)(___ps, ___gvp_old); \
+    } \
+  if (___MEM_ALLOCATED(___gvp_x)) \
+    { \
+      ___WORD_STORE_RELAXED(&___ps->mem.local_young_escaped_, 1); \
+      if (___EXPECT_FALSE(___ps->mem.smp_active_ != 0)) \
+        ___WORD_STORE_RELEASE(___CAST(___VOLATILE ___WORD*, ___gvp_slot), ___gvp_x); \
+      else \
+        ___WORD_STORE_RELAXED(___CAST(___VOLATILE ___WORD*, ___gvp_slot), ___gvp_x); \
+    } \
+  else \
+    ___WORD_STORE_RELAXED(___CAST(___VOLATILE ___WORD*, ___gvp_slot), ___gvp_x); \
+} while (0);
+#else
+#define ___GLOBALVARSET(gv,x) \
+do { \
+  ___SCMOBJ ___gvs_x = (x); \
+  if (___EXPECT_FALSE(___ps->mem.satb_active_ != 0)) \
+    { \
+      ___SCMOBJ ___gvs_old = ___GLOCELL(___GLOBALVARSTRUCT(gv)->val); \
+      if (___MEM_ALLOCATED(___gvs_old)) \
+        ___EXT(___gc_satb_barrier_val)(___ps, ___gvs_old); \
+    } \
+  if (___MEM_ALLOCATED(___gvs_x)) \
+    ___WORD_STORE_RELAXED(&___ps->mem.local_young_escaped_, 1); \
+  ___GLOCELL(___GLOBALVARSTRUCT(gv)->val) = ___gvs_x; \
+} while (0);
+#define ___GLOBALVARPRIMSET(gv,x) \
+do { \
+  ___SCMOBJ ___gvp_x = (x); \
+  if (___EXPECT_FALSE(___ps->mem.satb_active_ != 0)) \
+    { \
+      ___SCMOBJ ___gvp_old = ___PRMCELL(___GLOBALVARSTRUCT(gv)->prm); \
+      if (___MEM_ALLOCATED(___gvp_old)) \
+        ___EXT(___gc_satb_barrier_val)(___ps, ___gvp_old); \
+    } \
+  if (___MEM_ALLOCATED(___gvp_x)) \
+    ___WORD_STORE_RELAXED(&___ps->mem.local_young_escaped_, 1); \
+  ___PRMCELL(___GLOBALVARSTRUCT(gv)->prm) = ___gvp_x; \
+} while (0);
+#endif
 
 #define ___MAKESYMBOL(name,hash) \
 (___BEGIN_ALLOC_SUBTYPED(___MAKE_HD_WORDS(___SYMBOL_SIZE,___sSYMBOL)), \

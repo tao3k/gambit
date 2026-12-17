@@ -15,6 +15,12 @@
 #define alloc_heap_limit        ___PSTATE_MEM(alloc_heap_limit_)
 #define alloc_heap_chunk_start  ___PSTATE_MEM(alloc_heap_chunk_start_)
 #define alloc_heap_chunk_limit  ___PSTATE_MEM(alloc_heap_chunk_limit_)
+#define surv_msection           ___PSTATE_MEM(surv_msection_)
+#define surv_heap_start         ___PSTATE_MEM(surv_heap_start_)
+#define surv_heap_ptr           ___PSTATE_MEM(surv_heap_ptr_)
+#define surv_heap_limit         ___PSTATE_MEM(surv_heap_limit_)
+#define surv_heap_chunk_start   ___PSTATE_MEM(surv_heap_chunk_start_)
+#define surv_heap_chunk_limit   ___PSTATE_MEM(surv_heap_chunk_limit_)
 
 #ifndef ___SINGLE_THREADED_VMS
 #define heap_chunks_to_scan_lock ___PSTATE_MEM(heap_chunks_to_scan_lock_)
@@ -90,8 +96,11 @@ _Static_assert(___GCHASHTABLE_LIST_END != ___FIX(0),
 #define custom_msection_alloc   ___VMSTATE_MEM(custom_msection_alloc_)
 
 #define nb_msections_mature     ___VMSTATE_MEM(nb_msections_mature_)
+#define nb_msections_survivor   ___VMSTATE_MEM(nb_msections_survivor_)
+#define survivor_head           ___VMSTATE_MEM(survivor_head_)
 #define young_head              ___VMSTATE_MEM(young_head_)
 #define occupied_words_mature_movable ___VMSTATE_MEM(occupied_words_mature_movable_)
+#define occupied_words_survivor ___VMSTATE_MEM(occupied_words_survivor_)
 #define gc_is_minor             ___VMSTATE_MEM(gc_is_minor_)
 
 /* Collection modes stored in gc_is_minor_. */
@@ -120,9 +129,9 @@ static inline ___BOOL ___subtype_has_scmobj_ptrs(int subtype)
 /* bytes occupied by this processor */
 
 #define bytes_occupied(ps) \
-(___CAST(___F64,ps->mem.words_still_objs_ \
-                + ps->mem.words_still_objs_deferred_ \
-                + words_movable_objs(___ps)) * ___WS)
+(___CAST(___F64,(ps)->mem.words_still_objs_ \
+                + (ps)->mem.words_still_objs_deferred_ \
+                + words_movable_objs(ps)) * ___WS)
 
 /*---------------------------------------------------------------------------*/
 
@@ -249,7 +258,7 @@ static inline ___BOOL ___subtype_has_scmobj_ptrs(int subtype)
 #define compute_parallel_gc_reserve() \
 ((___VMSTATE_FROM_PSTATE(___ps)->processor_count > 1 && \
   the_msections->nb_sections > \
-    nb_msections_mature + \
+    nb_msections_mature + nb_msections_survivor + \
     compute_nb_msections_min(___VMSTATE_FROM_PSTATE(___ps)->processor_count) + \
     gc_smp_nursery_headroom(___VMSTATE_FROM_PSTATE(___ps)->processor_count)) \
  ? compute_msection_size(gc_smp_nursery_headroom(___VMSTATE_FROM_PSTATE(___ps)->processor_count) >> 1) \

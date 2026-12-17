@@ -49,7 +49,7 @@
                       (let ((y (make-vector 512 iter)))
                         (vector-set! y 0 'perm-symbol-alpha)
                         (vector-set! y 1 'perm-symbol-beta))
-                      (let ((idx (modulo (+ iter (* tid 17)) n-holders)))
+                      (let ((idx (+ (* tid 16) (modulo iter 16))))
                         ;; Overwrite mature movable holder with fresh young obj,
                         ;; then restore into survivors so SATB must keep old alive.
                         (let ((old-m (vector-ref mov-holders idx))

@@ -390,7 +390,24 @@ ___sync_op_struct *sop_ptr;)
   if (id == 0)
     {
       if (sop.op == OP_SET_PROCESSOR_COUNT)
-        vm_int_store_rel (&___vms->processor_count, ___CAST(int, sop.arg[0]));
+        {
+          int old_pc = ___vms->processor_count;
+          int new_pc = ___CAST(int, sop.arg[0]);
+          int pi;
+          int smp_flag = (new_pc > 1) ? 1 : 0;
+          for (pi = 0; pi < new_pc; pi++)
+            ___PSTATE_FROM_PROCESSOR_ID(pi, ___vms)->mem.smp_active_ = smp_flag;
+          if (old_pc <= 1 && new_pc > 1)
+            {
+              /* While smp_active_ == 0, processor 0 skipped runq bitmap updates.
+               * Conservatively mark bit 0 active before waking sibling cores;
+               * the lazy self-cleaning stealer clears bit 0 if p0's runq is empty. */
+              ___processor_state p0 = ___PSTATE_FROM_PROCESSOR_ID(0, ___vms);
+              ___AW_STORE_RELEASE(&p0->runq_bit_active_, 1);
+              ___AW_FETCH_OR_RELEASE(&___vms->runq_nonempty_bits_[0], ___CAST(___WORD, 1));
+            }
+          vm_int_store_rel (&___vms->processor_count, new_pc);
+        }
     }
   else
     {

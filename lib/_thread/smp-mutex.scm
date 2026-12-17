@@ -258,6 +258,168 @@
   (##declare (not interrupts-enabled))
   (##mutex-lock-out-of-line-impl! mutex absrel-timeout new-owner #f))
 
+(define-prim (##mutex-lock-save-body! current-thread mutex timeout new-owner defer?)
+
+  (##declare (not interrupts-enabled))
+
+  ;; check the state of the mutex
+  (let ((owner (macro-btq-owner mutex)))
+    (cond ((or (##eq? owner (macro-mutex-state-not-abandoned))
+               (##eq? owner (macro-mutex-state-abandoned)))
+
+           ;; Mutex is unlocked, so lock it.
+
+           ;; acquire low-level locks of threads (handles #f new-owner)
+           (##lock-3-threads! current-thread new-owner #f)
+
+           (let ((state
+                  (if new-owner
+
+                      ;; check if new owner thread is exiting or terminated
+                      (if (and (macro-thread-end-condvar new-owner)
+                               (##not (##eq? (macro-thread-cont new-owner) #t)))
+
+                          (begin
+
+                            ;; Thread is not terminated.
+
+                            ;; thread becomes the mutex's owner
+                            (macro-btq-link! mutex new-owner)
+
+                            (if (and defer?
+                                     (##eq? new-owner current-thread))
+                                (macro-thread-intr-defer-set!
+                                 current-thread
+                                 (##fx+ (macro-thread-intr-defer current-thread) 1)))
+
+                            ;; release low-level lock of thread
+                            (if (##not (##eq? new-owner
+                                              current-thread))
+                                (macro-unlock-thread! new-owner))
+
+                            new-owner)
+
+                          (begin
+
+                            ;; Thread is terminated.
+
+                            ;; release low-level lock of thread
+                            (if (##not (##eq? new-owner
+                                              current-thread))
+                                (macro-unlock-thread! new-owner))
+
+                            ;; change the mutex's state to
+                            ;; abandoned
+                            (macro-btq-owner-set!
+                             mutex
+                             (macro-mutex-state-abandoned))
+
+                            (macro-mutex-state-abandoned)))
+
+                      (begin
+
+                        ;; change the mutex's state to not-owned
+                        (macro-btq-owner-set!
+                         mutex
+                         (macro-mutex-state-not-owned))
+
+                        (macro-mutex-state-not-owned)))))
+
+             ;; release low-level lock of current thread
+             (macro-unlock-thread! current-thread)
+
+             ;; release low-level lock of mutex
+             (macro-unlock-mutex! mutex)
+
+             ;; check if abandoned mutex exception needs
+             ;; to be raised (SRFI-18: acquiring an abandoned
+             ;; mutex transfers ownership and raises).
+             (if (or (##eq? owner (macro-mutex-state-abandoned))
+                     (##eq? state (macro-mutex-state-abandoned)))
+                 (##thread-abandoned-mutex-action!)
+                 #t))) ;; signal success
+
+          ((##not timeout)
+
+           ;; Mutex is locked and timeout is already
+           ;; reached, so don't wait.
+
+           ;; release low-level lock of mutex
+           (macro-unlock-mutex! mutex)
+
+           #f) ;; signal failure
+
+          (else
+
+           ;; Mutex is locked, so current thread needs
+           ;; to wait on the blocked thread queue of the
+           ;; mutex.
+
+           ;; acquire low-level locks of threads (handles #f new-owner)
+           (##lock-3-threads! current-thread new-owner #f)
+
+           ;;TODO: reenable
+           #;
+           (macro-thread-boost-and-clear-quantum-used!
+            current-thread)
+
+           ;; save new-owner in thread so that mutex-unlock!
+           ;; can use this information when thread ends waiting
+           (macro-thread-result-set!
+            current-thread
+            new-owner)
+
+           ;; add current thread to blocked thread queue
+           ;; of the mutex
+           (##thread-btq-insert! mutex current-thread)
+
+           ;; acquire low-level lock of processor
+           (macro-lock-current-processor!)
+
+           ;; thread is no longer the current thread
+           (macro-processor-current-thread-set!
+            (macro-current-processor)
+            #f)
+
+           ;; also add current thread to timeout queue
+           ;; if the lock operation is time-limited
+           (if (##not (##eq? timeout #t)) ;; finite timeout?
+               (begin
+
+                 ;; save current thread's timeout
+                 (macro-thread-timeout-set!
+                  current-thread
+                  timeout)
+
+                 ;; add current thread to timeout queue
+                 (##toq-insert!
+                  (macro-current-processor)
+                  current-thread)))
+
+           ;; by default resuming thread should return void
+           ;; (use ##thread-void-defer-action! sentinel when ##with-mutex
+           ;; requires intr-defer to begin atomically upon ownership handoff)
+           (macro-thread-resume-thunk-set!
+            current-thread
+            (if defer?
+                ##thread-void-defer-action!
+                ##thread-void-action!))
+
+           ;; release low-level lock of new owner thread
+           (if (and new-owner
+                    (##not (##eq? new-owner
+                                  current-thread)))
+               (macro-unlock-thread! new-owner))
+
+           ;; release low-level lock of current thread
+           (macro-unlock-thread! current-thread)
+
+           ;; release low-level lock of mutex
+           (macro-unlock-mutex! mutex)
+
+           ;; schedule next runnable thread
+           (##thread-schedule-with-acquired-processor!)))))
+
 (define-prim (##mutex-lock-out-of-line-impl! mutex absrel-timeout new-owner defer?)
 
   (##declare (not interrupts-enabled))
@@ -291,174 +453,24 @@
 
     (let try-again ()
 
-      ;; Try to lock mutex.
+      ;; Try to lock mutex. Both callbacks have zero free variables so no
+      ;; closure allocation or ___CHECK_HEAP can happen while holding the
+      ;; mutex spinlock (preventing STW barrier / spinlock deadlock).
 
       (let ((result
-             (macro-thread-save!
-
-              (lambda (current-thread mutex timeout new-owner)
-
-                ;; check the state of the mutex
-                (let ((owner (macro-btq-owner mutex)))
-                  (cond ((or (##eq? owner (macro-mutex-state-not-abandoned))
-                             (##eq? owner (macro-mutex-state-abandoned)))
-
-                         ;; Mutex is unlocked, so lock it.
-
-                         ;; acquire low-level locks of threads (handles #f new-owner)
-                         (##lock-3-threads! current-thread new-owner #f)
-
-                         (let ((state
-                                (if new-owner
-
-                                    ;; check if new owner thread is exiting or terminated
-                                    (if (and (macro-thread-end-condvar new-owner)
-                                             (##not (##eq? (macro-thread-cont new-owner) #t)))
-
-                                        (begin
-
-                                          ;; Thread is not terminated.
-
-                                          ;; thread becomes the mutex's owner
-                                          (macro-btq-link! mutex new-owner)
-
-                                          (if (and defer?
-                                                   (##eq? new-owner current-thread))
-                                              (macro-thread-intr-defer-set!
-                                               current-thread
-                                               (##fx+ (macro-thread-intr-defer current-thread) 1)))
-
-                                          ;; release low-level lock of thread
-                                          (if (##not (##eq? new-owner
-                                                            current-thread))
-                                              (macro-unlock-thread! new-owner))
-
-                                          new-owner)
-
-                                        (begin
-
-                                          ;; Thread is terminated.
-
-                                          ;; release low-level lock of thread
-                                          (if (##not (##eq? new-owner
-                                                            current-thread))
-                                              (macro-unlock-thread! new-owner))
-
-                                          ;; change the mutex's state to
-                                          ;; abandoned
-                                          (macro-btq-owner-set!
-                                           mutex
-                                           (macro-mutex-state-abandoned))
-
-                                          (macro-mutex-state-abandoned)))
-
-                                    (begin
-
-                                      ;; change the mutex's state to not-owned
-                                      (macro-btq-owner-set!
-                                       mutex
-                                       (macro-mutex-state-not-owned))
-
-                                      (macro-mutex-state-not-owned)))))
-
-                           ;; release low-level lock of current thread
-                           (macro-unlock-thread! current-thread)
-
-                           ;; release low-level lock of mutex
-                           (macro-unlock-mutex! mutex)
-
-                           ;; check if abandoned mutex exception needs
-                           ;; to be raised (SRFI-18: acquiring an abandoned
-                           ;; mutex transfers ownership and raises).
-                           (if (or (##eq? owner (macro-mutex-state-abandoned))
-                                   (##eq? state (macro-mutex-state-abandoned)))
-                               (##thread-abandoned-mutex-action!)
-                               #t))) ;; signal success
-
-                        ((##not timeout)
-
-                         ;; Mutex is locked and timeout is already
-                         ;; reached, so don't wait.
-
-                         ;; release low-level lock of mutex
-                         (macro-unlock-mutex! mutex)
-
-                         #f) ;; signal failure
-
-                        (else
-
-                         ;; Mutex is locked, so current thread needs
-                         ;; to wait on the blocked thread queue of the
-                         ;; mutex.
-
-                         ;; acquire low-level locks of threads (handles #f new-owner)
-                         (##lock-3-threads! current-thread new-owner #f)
-
-                         ;;TODO: reenable
-                         #;
-                         (macro-thread-boost-and-clear-quantum-used!
-                          current-thread)
-
-                         ;; save new-owner in thread so that mutex-unlock!
-                         ;; can use this information when thread ends waiting
-                         (macro-thread-result-set!
-                          current-thread
-                          new-owner)
-
-                         ;; add current thread to blocked thread queue
-                         ;; of the mutex
-                         (##thread-btq-insert! mutex current-thread)
-
-                         ;; acquire low-level lock of processor
-                         (macro-lock-current-processor!)
-
-                         ;; thread is no longer the current thread
-                         (macro-processor-current-thread-set!
-                          (macro-current-processor)
-                          #f)
-
-                         ;; also add current thread to timeout queue
-                         ;; if the lock operation is time-limited
-                         (if (##not (##eq? timeout #t)) ;; finite timeout?
-                             (begin
-
-                               ;; save current thread's timeout
-                               (macro-thread-timeout-set!
-                                current-thread
-                                timeout)
-
-                               ;; add current thread to timeout queue
-                               (##toq-insert!
-                                (macro-current-processor)
-                                current-thread)))
-
-                         ;; by default resuming thread should return void
-                         ;; (use ##thread-void-defer-action! sentinel when ##with-mutex
-                         ;; requires intr-defer to begin atomically upon ownership handoff)
-                         (macro-thread-resume-thunk-set!
-                          current-thread
-                          (if defer?
-                              ##thread-void-defer-action!
-                              ##thread-void-action!))
-
-                         ;; release low-level lock of new owner thread
-                         (if (and new-owner
-                                  (##not (##eq? new-owner
-                                                current-thread)))
-                             (macro-unlock-thread! new-owner))
-
-                         ;; release low-level lock of current thread
-                         (macro-unlock-thread! current-thread)
-
-                         ;; release low-level lock of mutex
-                         (macro-unlock-mutex! mutex)
-
-                         ;; schedule next runnable thread
-                         (##thread-schedule-with-acquired-processor!)))))
-
-                        mutex
-                        timeout
-                        new-owner)))
+             (if defer?
+                 (macro-thread-save!
+                  (lambda (current-thread mutex timeout new-owner)
+                    (##mutex-lock-save-body! current-thread mutex timeout new-owner #t))
+                  mutex
+                  timeout
+                  new-owner)
+                 (macro-thread-save!
+                  (lambda (current-thread mutex timeout new-owner)
+                    (##mutex-lock-save-body! current-thread mutex timeout new-owner #f))
+                  mutex
+                  timeout
+                  new-owner))))
 
         ;; When result is void, it means the scheduler woke up the
         ;; thread not because the lock was unlocked or the timeout
@@ -598,9 +610,10 @@
   (##declare (not interrupts-enabled))
 
   ;; Assumes that the low-level locks of the mutex and thread are acquired.
+  ;; Keep all bindings immutable (no set! -> no ___BOX / ___CHECK_HEAP)
+  ;; while holding the mutex and thread spinlocks.
 
-  (let ((new-owner (macro-thread-result thread)) ;; fetch saved new owner
-        (effective-abandoned? abandoned?))
+  (let ((new-owner (macro-thread-result thread))) ;; fetch saved new owner
 
     ;; Acquire (thread, new-owner) in canonical ##object-before? order while
     ;; keeping mutex locked so thread cannot be concurrently removed from btq.
@@ -614,67 +627,71 @@
 
     (macro-btq-owner-set! mutex (macro-mutex-state-not-owned))
 
-    (if new-owner
+    (let ((effective-abandoned?
+           (if new-owner
 
-        (begin
+               (let ((res
+                      ;; the mutex-lock! operation specified a new-owner thread
+                      ;; is the new-owner thread exiting or terminated?
+                      (if (and (macro-thread-end-condvar new-owner)
+                               (##not (##eq? (macro-thread-cont new-owner) #t)))
 
-          ;; the mutex-lock! operation specified a new-owner thread
+                          (begin
 
-          ;; is the new-owner thread exiting or terminated?
-          (if (and (macro-thread-end-condvar new-owner)
-                   (##not (##eq? (macro-thread-cont new-owner) #t)))
+                            ;; the new-owner thread is not terminated
 
-              (begin
+                            ;; new-owner becomes the mutex's owner
+                            (macro-btq-link! mutex new-owner)
 
-                ;; the new-owner thread is not terminated
+                            (if (and (##eq? new-owner thread)
+                                     (##eq? (macro-thread-resume-thunk thread)
+                                            ##thread-void-defer-action!))
+                                (macro-thread-intr-defer-set!
+                                 thread
+                                 (##fx+ (macro-thread-intr-defer thread) 1)))
 
-                ;; new-owner becomes the mutex's owner
-                (macro-btq-link! mutex new-owner)
+                            ;; the new-owner inherits the priority of the thread
+                            ;; that is next in line to wake up on the mutex
+                            ;;TODO: reenable
+                            #;
+                            (macro-if-btq-next
+                            mutex
+                            new-next-thread
+                            (macro-thread-inherit-priority! new-owner new-next-thread))
 
-                (if (and (##eq? new-owner thread)
-                         (##eq? (macro-thread-resume-thunk thread)
-                                ##thread-void-defer-action!))
-                    (macro-thread-intr-defer-set!
-                     thread
-                     (##fx+ (macro-thread-intr-defer thread) 1)))
+                            abandoned?)
 
-                ;; the new-owner inherits the priority of the thread
-                ;; that is next in line to wake up on the mutex
-                ;;TODO: reenable
-                #;
-                (macro-if-btq-next
-                mutex
-                new-next-thread
-                (macro-thread-inherit-priority! new-owner new-next-thread)))
+                          (begin
 
-              (begin
+                            ;; the new-owner thread is terminated
 
-                ;; the new-owner thread is terminated
+                            ;; change mutex state to unlocked/abandoned
+                            (macro-btq-unlink! mutex (macro-mutex-state-abandoned))
+                            #t))))
 
-                ;; change mutex state to unlocked/abandoned
-                (macro-btq-unlink! mutex (macro-mutex-state-abandoned))
-                (set! effective-abandoned? #t)))
+                 (if (##not (##eq? new-owner thread))
+                     (macro-unlock-thread! new-owner))
 
-          (if (##not (##eq? new-owner thread))
-              (macro-unlock-thread! new-owner)))
+                 res)
 
-        (begin
+               (begin
 
-          ;; the mutex-lock! operation did not specify a new-owner thread
+                 ;; the mutex-lock! operation did not specify a new-owner thread
 
-          ;; change mutex state to locked/not-owned
-          (macro-btq-unlink! mutex (macro-mutex-state-not-owned))))
+                 ;; change mutex state to locked/not-owned
+                 (macro-btq-unlink! mutex (macro-mutex-state-not-owned))
+                 abandoned?))))
 
-    ;; release low-level lock of mutex
-    (macro-unlock-mutex! mutex)
+      ;; release low-level lock of mutex
+      (macro-unlock-mutex! mutex)
 
-    (macro-thread-result-set! thread #f)
+      (macro-thread-result-set! thread #f)
 
-    (macro-thread-resume-thunk-set!
-     thread
-     (if effective-abandoned?
-         ##thread-abandoned-mutex-action!
-         ##thread-locked-mutex-action!)))
+      (macro-thread-resume-thunk-set!
+       thread
+       (if effective-abandoned?
+           ##thread-abandoned-mutex-action!
+           ##thread-locked-mutex-action!))))
 
   ;; if thread was blocked doing a time limited mutex-lock! then
   ;; remove it from the timeout queue

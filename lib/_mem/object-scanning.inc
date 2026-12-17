@@ -12,7 +12,7 @@
 
 #define scan_and_advance(ptr, head) \
 do { \
-  if ((head) == ___MAKE_HD((___PAIR_SIZE<<___LWS),___sPAIR,___MOVABLE1)) \
+  if (((head) & ~___TMASK) == ___MAKE_HD((___PAIR_SIZE<<___LWS),___sPAIR,0)) \
     { \
       mark_array (___PSP (ptr)+2, ___PAIR_SIZE-1); \
       ptr += ___PAIR_SIZE+1; \
@@ -104,14 +104,38 @@ ___WORD *start;)
   ___PSGET
   ___WORD *ptr = start;
   ___WORD head;
+  ___virtual_machine_state ___vms = ___VMSTATE_FROM_PSTATE(___ps);
+  ___msection *mat_sec = 0;
+
+  if (___vms->mem.minor_surv_enabled_ != 0 && ___vms->mem.custom_msection_alloc_ == 0)
+    {
+      ___msection *csec =
+        ___CAST(___msection*, ___CAST(___UWORD, start) & ~___GC_MSECTION_ALIGN_MASK);
+      if (csec != 0 && (csec->gc_gen == 1 || csec->gc_role == 1 || csec->gc_role == 3))
+        mat_sec = csec;
+    }
 
 #ifdef ENABLE_GC_ACTLOG_SCAN_COMPLETE_HEAP_CHUNK
   ___ACTLOG_BEGIN_PS(scan_complete_heap_chunk,_);
 #endif
 
-  while (!___TESTTYPE(head = *ptr, ___FORW)) /* not end of complete chunk? */
+  if (mat_sec != 0)
     {
-      scan_and_advance(ptr, head); /* note: this advances ptr */
+      while (!___TESTTYPE(head = *ptr, ___FORW))
+        {
+          ___WORD *obj_lo = ptr;
+          ___ps->mem.gc_saw_surv_ = 0;
+          scan_and_advance(ptr, head);
+          if (___EXPECT_FALSE(___ps->mem.gc_saw_surv_ != 0))
+            gc_dirty_mature_range (mat_sec, obj_lo, ptr);
+        }
+    }
+  else
+    {
+      while (!___TESTTYPE(head = *ptr, ___FORW)) /* not end of complete chunk? */
+        {
+          scan_and_advance(ptr, head); /* note: this advances ptr */
+        }
     }
 
 #ifdef ENABLE_GC_ACTLOG_SCAN_COMPLETE_HEAP_CHUNK
@@ -129,20 +153,59 @@ ___PSDKR)
   ___WORD *ptr = scan_ptr;
   ___VOLATILE ___WORD *hcsh;
 
-  while (ptr != alloc_heap_ptr)
+  for (;;)
     {
       ___WORD head;
-      while (!___TESTTYPE(head = *ptr, ___FORW)) /* not end of complete chunk? */
-        {
-          scan_and_advance(ptr, head); /* note: this advances ptr */
-          if (ptr == alloc_heap_ptr) /* end of incomplete chunk? */
-            {
-              scan_ptr = ptr;
-              return;
-            }
-        }
+      {
+        ___BOOL track_mat =
+          (___VMSTATE_FROM_PSTATE(___ps)->mem.minor_surv_enabled_ != 0 &&
+           heap_msection != 0 &&
+           heap_msection != stack_msection);
+        while (ptr != alloc_heap_ptr)
+          {
+            ___WORD *obj_lo = ptr;
+            if (___TESTTYPE(head = *ptr, ___FORW))
+              break;
+            if (track_mat)
+              {
+                ___msection *cur_mat = heap_msection;
+                ___ps->mem.gc_saw_surv_ = 0;
+                scan_and_advance(ptr, head);
+                if (___EXPECT_FALSE(___ps->mem.gc_saw_surv_ != 0))
+                  {
+                    ___msection *osec =
+                      (___VMSTATE_FROM_PSTATE(___ps)->mem.custom_msection_alloc_ == 0)
+                      ? ___CAST(___msection*, ___CAST(___UWORD, obj_lo) & ~___GC_MSECTION_ALIGN_MASK)
+                      : cur_mat;
+                    gc_dirty_mature_range (osec, obj_lo, ptr);
+                  }
+              }
+            else
+              scan_and_advance(ptr, head);
+          }
+      }
 
       scan_ptr = ptr; /* remember where scan ended */
+
+      if (surv_msection != 0 && surv_heap_ptr > surv_heap_chunk_start)
+        {
+          end_surv_chunk (___ps);
+          if (surv_heap_ptr >= surv_heap_limit)
+            {
+              surv_msection->mature_words =
+                ___CAST(___SIZE_TS, surv_heap_ptr - surv_heap_start);
+              surv_msection->gc_role = 7;
+              surv_msection = 0;
+              surv_heap_ptr = 0;
+              surv_heap_limit = 0;
+            }
+          else
+            start_surv_chunk (___ps);
+        }
+
+      if (ptr == alloc_heap_ptr &&
+          heap_chunks_to_scan_head == heap_chunks_to_scan_tail)
+        return;
 
 #ifndef ___SINGLE_THREADED_VMS
       ___SPINLOCK_LOCK(heap_chunks_to_scan_lock);
@@ -150,9 +213,9 @@ ___PSDKR)
 
       while ((hcsh=heap_chunks_to_scan_head) != heap_chunks_to_scan_tail)
         {
-          ptr = ___UNTAG_AS(*hcsh, ___FORW);
+          ___WORD *cptr = ___UNTAG_AS(*hcsh, ___FORW);
 
-          heap_chunks_to_scan_head = ptr;
+          heap_chunks_to_scan_head = cptr;
 
           ___SHARED_MEMORY_BARRIER(); /* share heap_chunks_to_scan_head */
 
@@ -160,7 +223,7 @@ ___PSDKR)
           ___SPINLOCK_UNLOCK(heap_chunks_to_scan_lock);
 #endif
 
-          scan_complete_heap_chunk (___PSP ptr+1);
+          scan_complete_heap_chunk (___PSP cptr+1);
 
 #ifndef ___SINGLE_THREADED_VMS
           ___SPINLOCK_LOCK(heap_chunks_to_scan_lock);
@@ -171,9 +234,12 @@ ___PSDKR)
       ___SPINLOCK_UNLOCK(heap_chunks_to_scan_lock);
 #endif
 
-      ptr = alloc_heap_chunk_start;
-
-      scan_ptr = ptr;
+      ptr = scan_ptr;
+      if (ptr != alloc_heap_ptr && ___TESTTYPE(*ptr, ___FORW))
+        {
+          ptr = alloc_heap_chunk_start;
+          scan_ptr = ptr;
+        }
     }
 }
 
@@ -208,6 +274,12 @@ ___PSDKR)
           else
             {
               ___WORD promoted_mark = ___STILL_MATURE_CLEAN;
+              if (___VMSTATE_FROM_PSTATE(___ps)->mem.minor_surv_enabled_ != 0 &&
+                  ___subtype_has_scmobj_ptrs(___HD_SUBTYPE(base[___STILL_HEADER])))
+                {
+                  promoted_mark = ___STILL_MATURE_DIRTY;
+                  ___ps->mem.still_surv_retained_ = 1;
+                }
               if (___WORD_LOAD_ACQUIRE(&___VMSTATE_FROM_PSTATE(___ps)->mem.major_phase_)
                   != ___GC_MAJOR_IDLE)
                 promoted_mark |= ___STILL_MAJOR_MARK_BIT; /* black-allocate post-snapshot */

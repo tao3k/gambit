@@ -36,6 +36,7 @@
 #include "_mem/symbols-and-keywords.inc"
 #include "_mem/diagnostics.inc"
 #include "_mem/heap-sections.inc"
+#include "_mem/generational-survivor.inc"
 #include "_mem/gc-roots-and-marking.inc"
 #include "_mem/object-scanning.inc"
 #include "_mem/generational-minor.inc"

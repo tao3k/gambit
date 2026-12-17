@@ -36,6 +36,17 @@ ___WORD n;)
   ___PSGET
   ___WORD *alloc = alloc_heap_ptr;
   ___WORD *limit = alloc_heap_limit;
+  ___BOOL check_mature_evac =
+    (gc_is_minor == ___GC_MODE_FULL || gc_is_minor == ___GC_MODE_MINOR_EVAC);
+  ___BOOL surv_on =
+    (___VMSTATE_FROM_PSTATE(___ps)->mem.minor_surv_enabled_ != 0);
+  ___UWORD last_card_key = ~___CAST(___UWORD, 0);
+  ___msection *tail_mat_sec = 0;
+#ifndef ___SINGLE_THREADED_VMS
+  ___BOOL is_single = (___VMSTATE_FROM_PSTATE(___ps)->processor_count <= 1);
+#else
+  ___BOOL is_single = 1;
+#endif
 
 #ifdef ENABLE_CONSISTENCY_CHECKS
   mark_array_call_line = line;
@@ -44,6 +55,7 @@ ___WORD n;)
   while (n-- > 0)
     {
       ___WORD *cell = start++;
+      tail_mat_sec = 0;
 
     again: /* looping back here is possible when tail marking */
       {
@@ -55,6 +67,7 @@ ___WORD n;)
             ___WORD head;
             int head_typ;
             int subtype;
+            int m0_loc = 0;
 
 #ifdef ENABLE_CONSISTENCY_CHECKS
             if (___DEBUG_SETTINGS_LEVEL(___GSTATE->setup_params.debug_settings) >= 1)
@@ -66,8 +79,34 @@ ___WORD n;)
             subtype = ___HD_SUBTYPE(head);
             head_typ = ___HD_TYP(head);
 
-            if (head_typ == ___MOVABLE0 ||
-                (head_typ == ___MOVABLE1 &&
+            if (head_typ == ___MOVABLE0 &&
+                ___VMSTATE_FROM_PSTATE(___ps)->mem.custom_msection_alloc_ == 0)
+              {
+                ___msection *src_sec =
+                  ___CAST(___msection*, ___CAST(___UWORD, body - 1) & ~___GC_MSECTION_ALIGN_MASK);
+                m0_loc = gc_movable0_loc (src_sec, body - 1);
+              }
+
+            if (head_typ == ___MOVABLE0 && m0_loc == 2)
+              {
+                /* Already copied into new Survivor to-space during this GC: live in place. */
+                ___ps->mem.gc_saw_surv_ = 1;
+                if (tail_mat_sec != 0)
+                  gc_dirty_mature_range (tail_mat_sec, cell, cell + 1);
+              }
+            else if (head_typ == ___MOVABLE0 &&
+                     m0_loc == 0 &&
+                     surv_on &&
+                     subtype != ___sWEAK &&
+                     gc_try_copy_eden_to_survivor (___ps, cell, obj, body, head,
+                                                   subtype, is_single,
+                                                   &tail_mat_sec, &cell))
+              {
+                if (cell != 0) goto again;
+              }
+            else if (head_typ == ___MOVABLE0 ||
+                (___EXPECT_FALSE(check_mature_evac) &&
+                 head_typ == ___MOVABLE1 &&
                  ((gc_is_minor == ___GC_MODE_FULL &&
                    gc_addr_is_full_fromspace (___VMSTATE_FROM_PSTATE(___ps), body - 1)) ||
                   (gc_is_minor == ___GC_MODE_MINOR_EVAC &&
@@ -92,6 +131,7 @@ ___WORD n;)
                     prepare_heap_msection (___ps);
                     alloc = alloc_heap_ptr;
                     limit = alloc_heap_limit;
+                    last_card_key = ~___CAST(___UWORD, 0);
                   }
 #if ___WS != 8
                 /*
@@ -119,38 +159,57 @@ ___WORD n;)
 
 #else
 
-                {
-                  ___WORD head_now =
-                    ___COMPARE_AND_SWAP_WORD(&body[-1],
-                                             head,
-                                             ___TAG(alloc - ___REFERENCE_TO_BODY, ___FORW));
+                if (is_single)
+                  {
+                    body[-1] = ___TAG(alloc - ___REFERENCE_TO_BODY, ___FORW);
+                  }
+                else
+                  {
+                    ___WORD head_now =
+                      ___COMPARE_AND_SWAP_WORD(&body[-1],
+                                               head,
+                                               ___TAG(alloc - ___REFERENCE_TO_BODY, ___FORW));
 
-                  if (head_now != head)
-                    {
-                      /*
-                       * Other processor forwarded the object first so
-                       * the allocation must be undone and head_now is
-                       * the correct forwarding pointer.
-                       */
+                    if (head_now != head)
+                      {
+                        /*
+                         * Other processor forwarded the object first so
+                         * the allocation must be undone and head_now is
+                         * the correct forwarding pointer.
+                         */
 
-                      alloc--;
-                      *cell = ___TAG(___UNTAG_AS(head_now, ___FORW), ___TYP(obj));
-                      continue;
-                    }
-                }
+                        alloc--;
+                        *cell = ___TAG(___UNTAG_AS(head_now, ___FORW), ___TYP(obj));
+                        continue;
+                      }
+                  }
 
 #endif
 
-                record_mature_obj_start (heap_msection, hdr_ptr);
-                if (subtype == ___sWEAK)
+                {
+                  ___UWORD ckey =
+                    ___CAST(___UWORD, hdr_ptr) >> (___GC_CARD_SHIFT_WORDS + ___LWS);
+                  if (___EXPECT_FALSE(ckey != last_card_key))
+                    {
+                      last_card_key = ckey;
+                      record_mature_obj_start (heap_msection, hdr_ptr);
+                    }
+                }
+                if (___EXPECT_FALSE(subtype == ___sWEAK))
                   heap_msection->gc_flags |= ___GC_SEC_HAS_WEAK;
 
                 *cell = ___TAG(alloc - ___REFERENCE_TO_BODY, ___TYP(obj));
 
                 if (words > 0 && subtype <= ___sBOXVALUES)
-                  cell = alloc;
+                  {
+                    cell = alloc;
+                    tail_mat_sec = surv_on ? heap_msection : 0;
+                  }
                 else
-                  cell = 0;
+                  {
+                    cell = 0;
+                    tail_mat_sec = 0;
+                  }
 
                 while (words > 0)
                   {
@@ -191,9 +250,14 @@ ___WORD n;)
                       body[___STILL_MARK - ___STILL_BODY] = 0;
 #else
                     if (___WORD_LOAD_RELAXED(&body[___STILL_MARK - ___STILL_BODY]) == -1)
-                      (void)___COMPARE_AND_SWAP_WORD(&body[___STILL_MARK - ___STILL_BODY],
-                                                     -1,
-                                                     0);
+                      {
+                        if (is_single)
+                          body[___STILL_MARK - ___STILL_BODY] = 0;
+                        else
+                          (void)___COMPARE_AND_SWAP_WORD(&body[___STILL_MARK - ___STILL_BODY],
+                                                         -1,
+                                                         0);
+                      }
 #endif
                   }
                 else
@@ -210,10 +274,20 @@ ___WORD n;)
 
 #else
 
-                    if (___COMPARE_AND_SWAP_WORD(&body[___STILL_MARK - ___STILL_BODY],
-                                                 -1,
-                                                 ___CAST(___WORD,still_objs_to_scan))
-                        == -1)
+                    if (is_single)
+                      {
+                        if (body[___STILL_MARK - ___STILL_BODY] == -1)
+                          {
+                            body[___STILL_MARK - ___STILL_BODY]
+                              = ___CAST(___WORD,still_objs_to_scan);
+                            still_objs_to_scan
+                              = ___CAST(___WORD,body - ___STILL_BODY);
+                          }
+                      }
+                    else if (___COMPARE_AND_SWAP_WORD(&body[___STILL_MARK - ___STILL_BODY],
+                                                      -1,
+                                                      ___CAST(___WORD,still_objs_to_scan))
+                             == -1)
                       {
                         still_objs_to_scan
                           = ___CAST(___WORD,body - ___STILL_BODY);
@@ -223,7 +297,14 @@ ___WORD n;)
               }
             else if (___TESTTYPE(head_typ, ___FORW))
               {
-                *cell = ___TAG(___UNTAG_AS(head, ___FORW), ___TYP(obj));
+                ___SCMOBJ fw = ___TAG(___UNTAG_AS(head, ___FORW), ___TYP(obj));
+                *cell = fw;
+                if (surv_on && ___HD_TYP(___BODY0(fw)[-1]) == ___MOVABLE0)
+                  {
+                    ___ps->mem.gc_saw_surv_ = 1;
+                    if (tail_mat_sec != 0)
+                      gc_dirty_mature_range (tail_mat_sec, cell, cell + 1);
+                  }
               }
 #ifdef ENABLE_CONSISTENCY_CHECKS
             else if (___DEBUG_SETTINGS_LEVEL(___GSTATE->setup_params.debug_settings) >= 1 &&
@@ -640,7 +721,8 @@ ___PSDKR)
 
 
 #define UNMARKED_MOVABLE(obj) \
-((unmarked_typ = ___HD_TYP((unmarked_body=___BODY0(obj))[-1])) == ___MOVABLE0 || \
+(((unmarked_typ = ___HD_TYP((unmarked_body=___BODY0(obj))[-1])) == ___MOVABLE0 && \
+  gc_movable0_is_fromspace (___VMSTATE_FROM_PSTATE(___ps), unmarked_body - 1)) || \
  (unmarked_typ == ___MOVABLE1 && \
   ((gc_is_minor == ___GC_MODE_FULL && \
     gc_addr_is_full_fromspace (___VMSTATE_FROM_PSTATE(___ps), unmarked_body - 1)) || \

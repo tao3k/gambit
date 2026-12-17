@@ -53,7 +53,13 @@ static void major_sweep_stills_for_ps (___processor_state pps)
   while (base != 0)
     {
       ___WORD link = base[___STILL_LINK];
-      if ((base[___STILL_MARK] & ___STILL_MAJOR_MARK_BIT) == 0)
+      ___WORD refcnt =
+#ifndef ___SINGLE_THREADED_VMS
+        ___WORD_LOAD_ACQUIRE(___CAST(___VOLATILE ___WORD*, &base[___STILL_REFCOUNT]));
+#else
+        base[___STILL_REFCOUNT];
+#endif
+      if ((base[___STILL_MARK] & ___STILL_MAJOR_MARK_BIT) == 0 && refcnt == 0)
         {
           ___WORD head = base[___STILL_BODY - 1];
           if (___HD_SUBTYPE(head) == ___sFOREIGN)
@@ -308,13 +314,13 @@ ___PSDKR)
     ___WORD_STORE_RELEASE(&___vms->mem.major_phase_, ___GC_MAJOR_CONCURRENT_MARK);
   BARRIER();
 
-  /* Parallel mark drain across all active processors until single-word quiescence reaches 0. */
+  /* Parallel STW mark drain across all active processors until quiescence reaches 0. */
   while (___WORD_LOAD_ACQUIRE(&___vms->mem.major_mark_quiescence_) > 0 ||
          ___ps->mem.major_mark_local_idx_ > 0)
     {
       if (___WORD_LOAD_ACQUIRE(&___vms->mem.major_mark_stack_len_atomic_) > 0 ||
           ___ps->mem.major_mark_local_idx_ > 0)
-        (void)major_mark_step (___ps, ___GC_MAJOR_CONCURRENT_BUDGET << 2);
+        (void)major_mark_step_ex (___ps, ___GC_MAJOR_CONCURRENT_BUDGET << 5, 0);
       else
         ___CPU_RELAX();
     }
@@ -377,7 +383,9 @@ ___virtual_machine_state ___vms;)
 
   ___vms->mem.occupied_words_mature_movable_ = total_live_mature;
   ___vms->mem.nb_msections_assigned_ =
-    ___vms->mem.nb_msections_mature_ + ___vms->mem.nb_msections_stacks_;
+    ___vms->mem.nb_msections_mature_ +
+    ___vms->mem.nb_msections_survivor_ +
+    ___vms->mem.nb_msections_stacks_;
   ___vms->mem.major_mark_stack_len_ = 0;
   ___WORD_STORE_RELEASE(&___vms->mem.major_mark_stack_len_atomic_, 0);
   ___WORD_STORE_RELEASE(&___vms->mem.minor_young_words_since_major_, 0);
@@ -457,6 +465,7 @@ ___PSDKR)
             {
               int young_secs = ___vms->mem.the_msections_->nb_sections
                 - ___vms->mem.nb_msections_mature_
+                - ___vms->mem.nb_msections_survivor_
                 - ___vms->mem.nb_msections_stacks_;
               if (young_secs > 0)
                 ___WORD_STORE_RELEASE(
@@ -472,16 +481,33 @@ ___PSDKR)
           else if (___vms->mem.nb_msections_mature_ > 0 &&
                    ___vms->mem.occupied_words_mature_movable_ > 0)
             {
-              ___SIZE_TS total_mature_words =
-                ___vms->mem.occupied_words_mature_movable_ +
-                ___vms->mem.occupied_words_still_;
-              ___SIZE_TS pacing_thresh = total_mature_words << 2;
-              ___SIZE_TS min_pacing = ___CAST(___SIZE_TS, 8) * ___MSECTION_SIZE;
-              if (pacing_thresh < min_pacing)
-                pacing_thresh = min_pacing;
-              if (___CAST(___SIZE_TS, ___WORD_LOAD_RELAXED(&___vms->mem.minor_young_words_since_major_))
-                  >= pacing_thresh)
-                start_major = 1;
+              ___BOOL has_pacing_work =
+                (___vms->mem.occupied_words_mature_movable_ >= ___MSECTION_SIZE ||
+                 ___vms->mem.occupied_words_still_ >= (___MSECTION_SIZE >> 1));
+              if (!has_pacing_work)
+                {
+                  int wp;
+                  int wnp = ___vms->processor_count;
+                  for (wp = 0; wp < wnp; wp++)
+                    if (___UNTAG(___PSTATE_FROM_PROCESSOR_ID(wp, ___vms)->mem.nonexecutable_wills_) != 0)
+                      {
+                        has_pacing_work = 1;
+                        break;
+                      }
+                }
+              if (has_pacing_work)
+                {
+                  ___SIZE_TS total_mature_words =
+                    ___vms->mem.occupied_words_mature_movable_ +
+                    ___vms->mem.occupied_words_still_;
+                  ___SIZE_TS pacing_thresh = total_mature_words << 2;
+                  ___SIZE_TS min_pacing = ___CAST(___SIZE_TS, 8) * ___MSECTION_SIZE;
+                  if (pacing_thresh < min_pacing)
+                    pacing_thresh = min_pacing;
+                  if (___CAST(___SIZE_TS, ___WORD_LOAD_RELAXED(&___vms->mem.minor_young_words_since_major_))
+                      >= pacing_thresh)
+                    start_major = 1;
+                }
             }
           if (start_major && ___vms->mem.the_msections_ != 0)
             {
@@ -508,11 +534,10 @@ ___PSDKR)
         {
           ___BOOL stack_empty =
             (___WORD_LOAD_ACQUIRE(&___vms->mem.major_mark_quiescence_) == 0);
+          int trig = ___vms->mem.major_trigger_mature_sections_;
+          int margin = (trig >> 2) > 8 ? (trig >> 2) : 8;
           ___BOOL overdue =
-            (___vms->mem.major_trigger_mature_sections_ > 0 &&
-             ___vms->mem.nb_msections_mature_ >=
-               (___vms->mem.major_trigger_mature_sections_ +
-                (___vms->mem.major_trigger_mature_sections_ >> 1)));
+            (trig > 0 && ___vms->mem.nb_msections_mature_ >= trig + margin);
           if (stack_empty || overdue)
             ___WORD_STORE_RELEASE(&___vms->mem.major_phase_, ___GC_MAJOR_REMARK);
         }
@@ -520,11 +545,10 @@ ___PSDKR)
         {
           ___BOOL sweep_done =
             (___WORD_LOAD_ACQUIRE(&___vms->mem.major_sweep_done_) >= ___vms->mem.major_sweep_limit_);
+          int trig = ___vms->mem.major_trigger_mature_sections_;
+          int margin = (trig >> 2) > 8 ? (trig >> 2) : 8;
           ___BOOL overdue =
-            (___vms->mem.major_trigger_mature_sections_ > 0 &&
-             ___vms->mem.nb_msections_mature_ >=
-               (___vms->mem.major_trigger_mature_sections_ +
-                (___vms->mem.major_trigger_mature_sections_ >> 1)));
+            (trig > 0 && ___vms->mem.nb_msections_mature_ >= trig + margin);
           if (sweep_done || overdue)
             ___WORD_STORE_RELEASE(&___vms->mem.major_phase_, ___GC_MAJOR_SWEEP_FINALIZE);
         }
@@ -540,6 +564,7 @@ ___PSDKR)
       BARRIER();
 
       major_initial_mark_seed_static_dirty_parallel (___PSPNC);
+      major_scan_survivor_sections_parallel (___PSPNC);
       BARRIER();
 
       if (is_coord)

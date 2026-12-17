@@ -219,6 +219,14 @@ ___processor_state ___ps;)
   alloc_stack_ptr = 0;
 
   heap_msection = 0;
+  surv_msection = 0;
+  surv_heap_start = 0;
+  surv_heap_ptr = 0;
+  surv_heap_limit = 0;
+  surv_heap_chunk_start = 0;
+  surv_heap_chunk_limit = 0;
+  ___ps->mem.gc_saw_surv_ = 0;
+  ___ps->mem.still_surv_retained_ = 0;
   alloc_heap_start = 0;
   alloc_heap_ptr = 0;
 
@@ -237,10 +245,13 @@ ___processor_state ___ps;)
   ___ps->mem.gc_wm_cut_link_ = 0;
   ___ps->mem.gc_wm_cold_cf_ = ___FIX(0);
   gc_reset_wb_caches (___ps);
-  /* Inherit active SATB state if spawned during an online VM grow mid-cycle. */
+  /* Inherit active SATB state strictly when spawned during CONCURRENT_MARK
+   * (never during CONCURRENT_SWEEP, where SATB is already disarmed). */
   ___ps->mem.satb_active_ =
     (___WORD_LOAD_ACQUIRE(&___VMSTATE_FROM_PSTATE(___ps)->mem.major_phase_)
-     != ___GC_MAJOR_IDLE);
+     == ___GC_MAJOR_CONCURRENT_MARK) ? 1 : 0;
+  ___ps->mem.smp_active_ =
+    (___VMSTATE_FROM_PSTATE(___ps)->processor_count > 1) ? 1 : 0;
   ___ps->mem.satb_idx_ = 0;
   ___ps->mem.satb_overflow_ = 0;
   ___ps->mem.satb_seen_epoch_ = 0;
@@ -362,12 +373,20 @@ ___virtual_machine_state ___vms;)
 
   /* Initialize generational partition and concurrent major GC state. */
   nb_msections_mature = 0;
+  nb_msections_survivor = 0;
+  survivor_head = 0;
   young_head = 0;
   occupied_words_mature_movable = 0;
+  occupied_words_survivor = 0;
   ___vms->mem.minor_young_allocated_words_ = 0;
   ___vms->mem.minor_pre_mature_words_ = 0;
   ___vms->mem.minor_promoted_words_ = 0;
+  ___vms->mem.minor_prev_surv_words_ = 0;
   ___vms->mem.high_survival_streak_ = 0u;
+  ___vms->mem.perm_build_streak_ = 0u;
+  ___vms->mem.surv_low_cooldown_ = 0u;
+  ___vms->mem.surv_demand_active_ = 0;
+  ___vms->mem.minor_surv_enabled_ = 0;
   gc_is_minor = 0;
   ___vms->mem.card_overflow_any_ = 0;
   ___vms->mem.still_dirty_any_ = 0;
@@ -607,6 +626,8 @@ ___processor_state src_ps;)
 
   dst_ps->mem.bytes_allocated_minus_occupied_ += src_ps->mem.bytes_allocated_minus_occupied_;
   src_ps->mem.bytes_allocated_minus_occupied_ = 0.0;
+  dst_ps->mem.local_young_reclaimed_words_ += src_ps->mem.local_young_reclaimed_words_;
+  src_ps->mem.local_young_reclaimed_words_ = 0;
 
   /* Flush SATB & local mark buffers and migrate overflow/still hints so an
    * online VM shrink during active concurrent SATB marking loses zero edges. */

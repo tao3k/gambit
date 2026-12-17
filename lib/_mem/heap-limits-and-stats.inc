@@ -45,12 +45,16 @@ ___PSDKR)
 
   /*
    * Zero-STW per-core local nursery fast-path gate (DLG / Marlow ISMM'11):
-   * When this processor's single private young msection has zero off-nursery
-   * escapes, request a register-flushed entry into ___garbage_collect so
-   * ___gc_try_local_nursery_collect reclaims dead local garbage in-place
-   * WITHOUT acquiring ALLOC_MEM_LOCK or triggering on_all_processors!
+   * On multi-processor VMs (processor_count > 1), when this processor's single
+   * private young msection has zero off-nursery escapes, request a register-
+   * flushed entry into ___garbage_collect so ___gc_try_local_nursery_collect
+   * reclaims dead local garbage in-place WITHOUT acquiring ALLOC_MEM_LOCK or
+   * pausing sibling processors. On single-processor VMs (p1), using the full
+   * multi-section young nursery avoids premature 500 KiB local-flip tenuring
+   * with zero sibling pause benefit.
    */
-  if (___WORD_LOAD_RELAXED(&___ps->mem.local_young_escaped_) == 0 &&
+  if (___VMSTATE_FROM_PSTATE(___ps)->processor_count > 1 &&
+      ___WORD_LOAD_RELAXED(&___ps->mem.local_young_escaped_) == 0 &&
       words_prev_msections == 0 &&
       young_still_objs == 0 &&
       heap_msection != 0 &&
@@ -116,7 +120,7 @@ ___PSDKR)
     if (mphase == ___GC_MAJOR_CONCURRENT_MARK)
       major_mark_step (___ps, ___GC_MAJOR_CONCURRENT_BUDGET);
     else if (mphase == ___GC_MAJOR_CONCURRENT_SWEEP)
-      major_sweep_step (___ps, 1);
+      major_sweep_step (___ps, 4);
   }
 
   return 0;

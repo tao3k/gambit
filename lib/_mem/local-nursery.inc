@@ -393,7 +393,8 @@ ___processor_state ___ps;)
       ___UNTAG(nonexecutable_wills) != 0)
     return 0;
 
-  /* Verify break frame next link does not point into this local nursery half. */
+  /* Reject if break frame next link is an uncopied raw stack pointer (below
+   * stack_break) or a heap-allocated ___sFRAME inside this local nursery half. */
   old_lo = alloc_heap_start;
   old_hi = ___ps->hp;
   if (old_hi <= old_lo)
@@ -401,11 +402,15 @@ ___processor_state ___ps;)
 
   {
     ___WORD next_frame = ___FP_STK(___ps->stack_break, -___BREAK_FRAME_NEXT);
-    if (___MEM_ALLOCATED(next_frame))
+    if (next_frame != ___END_OF_CONT_MARKER)
       {
-        ___WORD *nf_hdr = ___BODY0(next_frame) - 1;
-        if (nf_hdr >= old_lo && nf_hdr < old_hi)
+        if (!___MEM_ALLOCATED(next_frame))
           return 0;
+        {
+          ___WORD *nf_hdr = ___BODY0(next_frame) - 1;
+          if (nf_hdr >= old_lo && nf_hdr < old_hi)
+            return 0;
+        }
       }
   }
 
@@ -429,10 +434,10 @@ ___processor_state ___ps;)
   local_nursery_scan_range (___ps, ___ps->type_cache,
                             sizeof(___ps->type_cache) / sizeof(*___ps->type_cache),
                             old_lo, old_hi, &to_ptr);
-  local_nursery_scan_range (___ps,
-                            ___BODY0_AS(___PROCESSOR_SCMOBJ(___ps), ___tSUBTYPED),
-                            ___PROCESSOR_SIZE,
-                            old_lo, old_hi, &to_ptr);
+  /* Do not scan ___PROCESSOR_SCMOBJ(___ps) here: sibling SMP processors may
+   * concurrently mutate its queue/lock/interrupt slots, and local_young_escaped_==0
+   * guarantees no pointer to [old_lo, old_hi) was published into any off-nursery
+   * or processor root slot (including ___CURRENTTHREADSET and ___GLOBALVARSET). */
   local_nursery_scan_stack (___ps, old_lo, old_hi, &to_ptr);
   local_nursery_cheney_drain (___ps, new_lo, old_lo, old_hi, &to_ptr);
 
@@ -475,6 +480,17 @@ ___processor_state ___ps;)
   if (___ps->hp >= ___ps->heap_limit)
     {
       ___WORD_STORE_RELAXED(&___ps->mem.local_young_escaped_, 1);
+      /* Spill to a fresh young section if VM nursery budget remains, avoiding
+       * a premature 500 KiB global STW GC when building medium-lived trees. */
+      ALLOC_MEM_LOCK();
+      if (compute_free_heap_space_approximately() >= ___MSECTION_SIZE)
+        {
+          next_heap_msection_without_locking (___ps);
+          ALLOC_MEM_UNLOCK();
+          prepare_mem_pstate (___ps);
+          return 1;
+        }
+      ALLOC_MEM_UNLOCK();
       return 0;
     }
 

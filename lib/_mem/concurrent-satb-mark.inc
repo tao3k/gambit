@@ -13,23 +13,16 @@
 #define MAJOR_MARK_UNLOCK(vms) ___SPINLOCK_UNLOCK((vms)->mem.major_mark_lock_)
 #endif
 
-#define ___GC_MAJOR_CONCURRENT_BUDGET 8192
+#define ___GC_MAJOR_CONCURRENT_BUDGET 32768
 
 
 /* Push a batch of snapshotted mature objects onto the VM mark stack. */
 ___HIDDEN void major_mark_stack_push_batch
-   ___P((___virtual_machine_state ___vms,
-         ___processor_state ___ps,
-         const ___SCMOBJ *buf,
-         unsigned int count),
-        (___vms,
-         ___ps,
-         buf,
-         count)
-___virtual_machine_state ___vms;
-___processor_state ___ps;
-const ___SCMOBJ *buf;
-unsigned int count;)
+   ___P((___virtual_machine_state ___vms, ___processor_state ___ps,
+         const ___SCMOBJ *buf, unsigned int count),
+        (___vms, ___ps, buf, count)
+___virtual_machine_state ___vms; ___processor_state ___ps;
+const ___SCMOBJ *buf; unsigned int count;)
 {
   ___SIZE_TS needed;
 
@@ -228,7 +221,26 @@ ___SCMOBJ obj;)
               ___vms->mem.major_mature_bloom_[___conc_bloom_word_idx (mh)],
               ___conc_bloom_mask (mh)))
           {
-            ___msection *sec = gc_radix_lookup_msection (___vms, hdr_ptr);
+            ___msection *sec = 0;
+            ___BOOL have_head = 0;
+
+            if (___vms->mem.custom_msection_alloc_ == 0)
+              {
+                head = ___WORD_LOAD_ACQUIRE(___CAST(___VOLATILE ___WORD*, hdr_ptr));
+                have_head = 1;
+                if (___TESTTYPE(head, ___FORW))
+                  return;
+                typ = ___HD_TYP(head);
+                if (typ == ___MOVABLE1)
+                  sec = ___CAST(___msection*, hdr_a & ~___GC_MSECTION_ALIGN_MASK);
+                else if (typ != ___STILL)
+                  return;
+              }
+            else
+              {
+                sec = gc_radix_lookup_msection (___vms, hdr_ptr);
+              }
+
             if (sec != 0)
               {
                 ___WORD *half_base;
@@ -245,10 +257,19 @@ ___SCMOBJ obj;)
                 if (off >= sec->major_snapshot_words)
                   return;
 
-                if (!gc_major_mark_bit_set_atomic (sec, off))
-                  return;
+                if (___vms->processor_count <= 1)
+                  {
+                    if (!gc_major_mark_bit_set_single (sec, off))
+                      return;
+                  }
+                else
+                  {
+                    if (!gc_major_mark_bit_set_atomic (sec, off))
+                      return;
+                  }
 
-                head = ___WORD_LOAD_ACQUIRE(___CAST(___VOLATILE ___WORD*, hdr_ptr));
+                if (!have_head)
+                  head = ___WORD_LOAD_ACQUIRE(___CAST(___VOLATILE ___WORD*, hdr_ptr));
                 if (!___TESTTYPE(head, ___FORW) &&
                     ___HD_TYP(head) == ___MOVABLE1 &&
                     ___subtype_has_scmobj_ptrs(___HD_SUBTYPE(head)))
@@ -399,6 +420,22 @@ ___BOOL is_concurrent;)
 
   switch (subtype)
     {
+    case ___sPAIR:
+      {
+        /* Pairs are fixed 2-word objects and can never be shrunk. */
+        ___SCMOBJ a = is_concurrent
+          ? ___WORD_LOAD_ACQUIRE(___CAST(___VOLATILE ___WORD*, &body[0]))
+          : body[0];
+        ___SCMOBJ b = is_concurrent
+          ? ___WORD_LOAD_ACQUIRE(___CAST(___VOLATILE ___WORD*, &body[1]))
+          : body[1];
+        if (___MEM_ALLOCATED(a))
+          major_mark_obj (___vms, ___ps, a);
+        if (___MEM_ALLOCATED(b))
+          major_mark_obj (___vms, ___ps, b);
+      }
+      break;
+
     case ___sWEAK:
       if (words == ___WILL_SIZE)
         {
@@ -493,15 +530,12 @@ ___BOOL is_concurrent;)
 }
 
 
-/* Cooperative concurrent mark slice invoked on mutator allocation refill.
- * Returns the number of mature objects actually scanned (0 iff no work). */
-___HIDDEN unsigned int major_mark_step
-   ___P((___processor_state ___ps,
-         unsigned int budget),
-        (___ps,
-         budget)
-___processor_state ___ps;
-unsigned int budget;)
+/* Cooperative / STW mark slice. Pass is_concurrent=0 during STW Full Immix
+ * collection to bypass concurrent shrink validation. */
+___HIDDEN unsigned int major_mark_step_ex
+   ___P((___processor_state ___ps, unsigned int budget, ___BOOL is_concurrent),
+        (___ps, budget, is_concurrent)
+___processor_state ___ps; unsigned int budget; ___BOOL is_concurrent;)
 {
   ___virtual_machine_state ___vms = ___VMSTATE_FROM_PSTATE(___ps);
   ___SCMOBJ work[64];
@@ -538,7 +572,7 @@ unsigned int budget;)
         {
           ___SCMOBJ obj =
             ___ps->mem.major_mark_local_buf_[--___ps->mem.major_mark_local_idx_];
-          major_scan_obj (___vms, ___ps, obj, 1);
+          major_scan_obj (___vms, ___ps, obj, is_concurrent);
           scanned++;
           continue;
         }
@@ -550,7 +584,7 @@ unsigned int budget;)
 
       for (i = 0; i < n; i++)
         {
-          major_scan_obj (___vms, ___ps, work[i], 1);
+          major_scan_obj (___vms, ___ps, work[i], is_concurrent);
           scanned++;
         }
     }
@@ -568,6 +602,18 @@ unsigned int budget;)
     }
 
   return scanned;
+}
+
+
+___HIDDEN unsigned int major_mark_step
+   ___P((___processor_state ___ps,
+         unsigned int budget),
+        (___ps,
+         budget)
+___processor_state ___ps;
+unsigned int budget;)
+{
+  return major_mark_step_ex (___ps, budget, 1);
 }
 
 
@@ -869,12 +915,9 @@ ___virtual_machine_state ___vms;)
 
 
 static void major_clear_stills_for_ps
-   ___P((___processor_state dst_ps,
-         ___processor_state src_ps),
-        (dst_ps,
-         src_ps)
-___processor_state dst_ps;
-___processor_state src_ps;)
+   ___P((___processor_state dst_ps, ___processor_state src_ps),
+        (dst_ps, src_ps)
+___processor_state dst_ps; ___processor_state src_ps;)
 {
   ___WORD *base = ___CAST(___WORD*, src_ps->mem.still_objs_);
   while (base != 0)

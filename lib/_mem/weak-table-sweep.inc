@@ -211,6 +211,40 @@ ___PSDKR)
         flags &= ~___GCHASHTABLE_FLAG_KEY_MOVED;
 
       body[___GCHASHTABLE_FLAGS] = ___FIX(flags);
+      if (___VMSTATE_FROM_PSTATE(___ps)->mem.minor_surv_enabled_ != 0 &&
+          (___HD_TYP(body[-1]) == ___MOVABLE1 || ___HD_TYP(body[-1]) == ___STILL))
+        {
+          int wi;
+          ___BOOL has_surv = 0;
+          for (wi = ___CAST(int, words) - 2; wi >= ___GCHASHTABLE_KEY0; wi -= 2)
+            {
+              ___WORD wk = body[wi];
+              ___WORD wv = body[wi + 1];
+              if ((___MEM_ALLOCATED(wk) && ___HD_TYP(___BODY0(wk)[-1]) == ___MOVABLE0) ||
+                  (___MEM_ALLOCATED(wv) && ___HD_TYP(___BODY0(wv)[-1]) == ___MOVABLE0))
+                {
+                  has_surv = 1;
+                  break;
+                }
+            }
+          if (has_surv)
+            {
+              if (___HD_TYP(body[-1]) == ___MOVABLE1)
+                {
+                  ___msection *wsec =
+                    gc_radix_lookup_msection (___VMSTATE_FROM_PSTATE(___ps), body - 1);
+                  if (wsec != 0 && (wsec->gc_gen == 1 || wsec->gc_role == 1 || wsec->gc_role == 3))
+                    gc_dirty_mature_range (wsec, body - 1, body + words);
+                }
+              else
+                {
+                  ___WORD *sbase = body - ___STILL_BODY;
+                  sbase[___STILL_MARK] =
+                    (sbase[___STILL_MARK] & ~___CAST(___WORD, 3)) | ___STILL_MATURE_DIRTY;
+                  ___ps->mem.still_surv_retained_ = 1;
+                }
+            }
+        }
     }
 }
 

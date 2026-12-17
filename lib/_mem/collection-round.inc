@@ -704,7 +704,7 @@ ___PSDKR)
               ___FORBID_STACK_OVERFLOW_UNDO(alloc_stack_ptr)
               ___ps->stack_break = alloc_stack_ptr;
 
-              fp = alloc_stack_ptr;
+              fp = prev_alloc_stack_ptr;
 
               break;
             }

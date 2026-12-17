@@ -134,7 +134,7 @@ ___processor_state ___ps;)
   ___ps->mem.gc_card_hints_.count = 0;
   ___ps->mem.gc_card_hints_.overflow = 0;
   ___ps->mem.gc_still_hints_.count = 0;
-  ___ps->mem.gc_still_hints_.overflow = 0;
+  ___ps->mem.gc_still_hints_.overflow = (___ps->mem.still_surv_retained_ != 0) ? 1u : 0u;
 }
 
 
@@ -598,6 +598,21 @@ ___WORD new_head;)
       if (sec != 0 && sec->gc_gen == 1)
         record_mature_obj_start (sec, tail_hdr);
       return;
+    }
+  else if (typ == ___MOVABLE0 && new_words < old_words)
+    {
+      ___SIZE_TS tail_words = old_words - new_words;
+      ___WORD *tail_hdr = hdr_ptr + 1 + new_words;
+      ___msection *sec =
+        gc_radix_lookup_msection (___VMSTATE_FROM_PSTATE(___ps), tail_hdr);
+      if (sec != 0 && sec->gc_gen == 2)
+        {
+          ___WORD filler_head =
+            ___MAKE_HD((tail_words - 1) << ___LWS, ___sU8VECTOR, ___MOVABLE0);
+          ___WORD_STORE_RELEASE(___CAST(___VOLATILE ___WORD*, hdr_ptr), new_head);
+          ___WORD_STORE_RELEASE(___CAST(___VOLATILE ___WORD*, tail_hdr), filler_head);
+          return;
+        }
     }
 
   ___WORD_STORE_RELAXED(___CAST(___VOLATILE ___WORD*, hdr_ptr), new_head);

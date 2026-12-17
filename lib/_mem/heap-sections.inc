@@ -61,7 +61,7 @@ ___msection *ms;)
   if (custom_msection_alloc != 0)
     return custom_msection_alloc ();
 
-  if (nb_msections_assigned == nb_msections_mature)
+  if (nb_msections_assigned == nb_msections_mature + nb_msections_survivor)
     result = young_head; /* start at head of free young msections */
   else
     result = alloc_msection->next; /* move to next free msection */
@@ -489,7 +489,11 @@ ___virtual_machine_state ___vms;)
     }
 
   nb_msections_mature = 0;
+  nb_msections_survivor = 0;
+  survivor_head = 0;
   occupied_words_mature_movable = 0;
+  occupied_words_survivor = 0;
+  ___vms->mem.minor_surv_enabled_ = 0;
   young_head = the_msections->head;
   alloc = young_head;
 
@@ -502,6 +506,14 @@ ___virtual_machine_state ___vms;)
       words_prev_msections = 0;
       stack_msection = 0;
       heap_msection = 0;
+      surv_msection = 0;
+      surv_heap_start = 0;
+      surv_heap_ptr = 0;
+      surv_heap_limit = 0;
+      surv_heap_chunk_start = 0;
+      surv_heap_chunk_limit = 0;
+      ___ps->mem.gc_saw_surv_ = 0;
+      ___ps->mem.still_surv_retained_ = 0;
       ___ps->mem.gc_wm_cut_fp_ = 0;
       ___ps->mem.gc_wm_cut_link_ = 0;
       ___ps->mem.gc_wm_cold_cf_ = ___FIX(0);

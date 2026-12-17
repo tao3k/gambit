@@ -75,7 +75,7 @@ ___virtual_machine_state ___vms;)
   int np = ___vms->processor_count;
   /* Non-moving Immix mature sections utilize 100% of their 128,000-word payload
    * without a 2x semispace copy reserve; only young stacks keep 2x reserve. */
-  ___SIZE_TS movable = occupied_words_mature_movable;
+  ___SIZE_TS movable = occupied_words_mature_movable + occupied_words_survivor;
   ___SIZE_TS still = 0;
   ___F64 bytes_allocated = 0.0;
 
@@ -145,7 +145,7 @@ ___BOOL force_contract;)
    */
 
   lower_bound_nb_sections =
-    nb_msections_mature + compute_nb_msections_min(target_processor_count);
+    nb_msections_mature + nb_msections_survivor + compute_nb_msections_min(target_processor_count);
 
   SET_MAX(lower_bound_nb_sections, nb_msections_assigned);
 
@@ -199,6 +199,70 @@ ___BOOL force_contract;)
 
       target_heap_space = adjust_heap (live) + normal_overflow_reserve;
 
+      /*
+       * Sub-linear MemBalancer generational nursery cap at steady state, paired
+       * with closed-loop high-survival nursery stride (White ISMM'13):
+       *   - Cap the current GC's live-driven demand (target_heap_space) to
+       *     mature + O(sqrt(mature)) while letting recent_history smoothly
+       *     absorb transient working-set drops (preventing mmap/munmap yo-yo
+       *     and premature mature promotion on cyclic workloads).
+       *   - Under sustained >=50% survival ramps (high_survival_streak_ >= 2
+       *     and nb_msections_mature >= 4), widen nursery stride up to 1x mature
+       *     (capped at ___GC_HIGH_SURVIVAL_STRIDE_CAP_SECS) for O(log L) builds.
+       */
+      if (force_contract)
+        ___vms->mem.high_survival_streak_ = 0;
+
+      if (!force_contract &&
+          (nb_msections_mature + nb_msections_survivor) > 0 &&
+          !___GSTATE->mem.min_heap_explicit &&
+          !___GSTATE->mem.live_percent_explicit)
+        {
+          int retained_secs = nb_msections_mature + nb_msections_survivor;
+          int nursery_cap =
+            gc_high_survival_nursery_cap_sections (retained_secs,
+                                                   ___vms->mem.high_survival_streak_);
+          int gen_cap_sections =
+            retained_secs +
+            nb_msections_stacks +
+            nursery_cap +
+            compute_nb_msections_needed(occupied_words_still + normal_overflow_reserve);
+          int floor_sections = lower_bound_nb_sections;
+          if (___GSTATE->setup_params.max_heap == 0 && target_processor_count > 1)
+            {
+              int smp_floor =
+                retained_secs +
+                compute_nb_msections_min(target_processor_count) +
+                compute_nb_msections_needed(occupied_words_still + normal_overflow_reserve) +
+                gc_smp_nursery_headroom(target_processor_count);
+              SET_MAX(floor_sections, smp_floor);
+            }
+          SET_MAX(gen_cap_sections, floor_sections);
+          {
+            ___SIZE_TS gen_cap_words =
+              ___CAST(___SIZE_TS, gen_cap_sections) * ___MSECTION_SIZE +
+              occupied_words_still;
+            SET_MIN(target_heap_space, gen_cap_words);
+          }
+          if (___vms->mem.high_survival_streak_ >= 2 && retained_secs >= 2)
+            {
+              int ramp_nursery = retained_secs * 2;
+              if (ramp_nursery > ___GC_HIGH_SURVIVAL_STRIDE_CAP_SECS)
+                ramp_nursery = ___GC_HIGH_SURVIVAL_STRIDE_CAP_SECS;
+              {
+                int ramp_target =
+                  retained_secs +
+                  nb_msections_stacks +
+                  ramp_nursery +
+                  compute_nb_msections_needed(occupied_words_still + normal_overflow_reserve);
+                ___SIZE_TS ramp_words =
+                  ___CAST(___SIZE_TS, ramp_target) * ___MSECTION_SIZE +
+                  occupied_words_still;
+                SET_MAX(target_heap_space, ramp_words);
+              }
+            }
+        }
+
       ths = target_heap_space; /* remember target_heap_space for history */
 
       SET_MAX(ths, recent_history);
@@ -225,7 +289,7 @@ ___BOOL force_contract;)
            * post-GC allocation budgets stay positive.
            */
           int smp_base_sections =
-            nb_msections_mature + compute_nb_msections_min(target_processor_count);
+            nb_msections_mature + nb_msections_survivor + compute_nb_msections_min(target_processor_count);
           int smp_min_sections;
 
           SET_MAX(smp_base_sections, nb_msections_assigned);
@@ -236,49 +300,6 @@ ___BOOL force_contract;)
             gc_smp_nursery_headroom(target_processor_count);
 
           SET_MAX(target_nb_sections, smp_min_sections);
-        }
-
-      /*
-       * Sub-linear MemBalancer generational nursery cap at steady state, paired
-       * with closed-loop high-survival nursery stride (White ISMM'13):
-       *   - Under normal infant mortality (high_survival_streak_ == 0), cap
-       *     nursery sections to O(sqrt(mature)) to bound RSS.
-       *   - Under sustained >=50% promotion ramps (high_survival_streak_ >= 1),
-       *     widen nursery stride up to 2x mature (capped at 256 sections and
-       *     max_heap) so 100%-survival builds complete in O(log L) Minor GCs,
-       *     snapping back immediately on the first <50% survival cycle.
-       */
-      if (force_contract)
-        ___vms->mem.high_survival_streak_ = 0;
-
-      if (!force_contract &&
-          nb_msections_mature > 0 &&
-          !___GSTATE->mem.min_heap_explicit &&
-          !___GSTATE->mem.live_percent_explicit)
-        {
-          int nursery_cap =
-            gc_high_survival_nursery_cap_sections (nb_msections_mature,
-                                                   ___vms->mem.high_survival_streak_);
-          int gen_cap_sections =
-            nb_msections_mature +
-            nb_msections_stacks +
-            nursery_cap +
-            compute_nb_msections_needed(occupied_words_still + normal_overflow_reserve);
-          int floor_sections = lower_bound_nb_sections;
-          if (___GSTATE->setup_params.max_heap == 0 && target_processor_count > 1)
-            {
-              int smp_floor =
-                nb_msections_mature +
-                compute_nb_msections_min(target_processor_count) +
-                compute_nb_msections_needed(occupied_words_still + normal_overflow_reserve) +
-                gc_smp_nursery_headroom(target_processor_count);
-              SET_MAX(floor_sections, smp_floor);
-            }
-          SET_MAX(gen_cap_sections, floor_sections);
-          if (___vms->mem.high_survival_streak_ >= 1)
-            SET_MAX(target_nb_sections, gen_cap_sections);
-          else
-            SET_MIN(target_nb_sections, gen_cap_sections);
         }
 
       upper_bound_nb_sections = target_nb_sections;
@@ -339,18 +360,36 @@ ___BOOL force_contract;)
     }
 
   /* Never contract below mature + per-processor stack/heap sections + overflow
-   * reserve sections so post-GC allocation budgets always stay positive. */
+   * reserve sections (+ small young runway when unbounded and not explicitly
+   * contracting, preventing 190 KiB nursery starvation once mature >= 2). */
   {
+    int min_young_runway =
+      (!force_contract && (nb_msections_mature + nb_msections_survivor) > 0 && ___GSTATE->setup_params.max_heap == 0)
+      ? 4
+      : 0;
     int min_post_gc =
-      nb_msections_mature +
+      nb_msections_mature + nb_msections_survivor +
       compute_nb_msections_min(target_processor_count) +
-      compute_nb_msections_needed(normal_overflow_reserve);
+      compute_nb_msections_needed(normal_overflow_reserve) +
+      min_young_runway;
     SET_MAX(target_nb_sections, nb_msections_assigned + compute_nb_msections_needed(normal_overflow_reserve));
     SET_MAX(target_nb_sections, min_post_gc);
   }
 
   {
     int prev_nb_sections = (the_msections != 0) ? the_msections->nb_sections : 0;
+    /* Hysteresis deadband on automatic contraction prevents 1-section
+     * mmap/munmap page-fault thrashing while still contracting promptly
+     * on explicit (##gc) (force_contract) or >25% live-set drops. */
+    if (!force_contract &&
+        ___GSTATE->setup_params.max_heap == 0 &&
+        prev_nb_sections > 0 &&
+        target_nb_sections < prev_nb_sections)
+      {
+        int deadband = (prev_nb_sections >> 2) + 2;
+        if (prev_nb_sections - target_nb_sections < deadband)
+          target_nb_sections = prev_nb_sections;
+      }
     adjust_msections (&the_msections, target_nb_sections);
     if (the_msections != 0 && the_msections->nb_sections != prev_nb_sections)
       {

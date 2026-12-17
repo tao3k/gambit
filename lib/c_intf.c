@@ -20,6 +20,7 @@
 
 #include "_c_intf/int64-arith.inc"
 #include "_c_intf/char-encoding.inc"
+#include "_c_intf/bytes-to-chars.inc"
 #include "_c_intf/sfun-and-foreign-core.inc"
 #include "_c_intf/scm-to-c-integers.inc"
 #include "_c_intf/scm-to-c-scalars.inc"

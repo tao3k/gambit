@@ -37,6 +37,28 @@ ___WORD list;)
 }
 
 
+static inline void gc_will_dirty_if_surv_testator
+   ___P((___virtual_machine_state ___vms,
+         ___WORD *will_body),
+        (___vms,
+         will_body)
+___virtual_machine_state ___vms;
+___WORD *will_body;)
+{
+  if (___vms->mem.minor_surv_enabled_ != 0 &&
+      ___HD_TYP(will_body[-1]) == ___MOVABLE1)
+    {
+      ___WORD t = will_body[___WILL_TESTATOR];
+      if (___MEM_ALLOCATED(t) && ___HD_TYP(___BODY0(t)[-1]) == ___MOVABLE0)
+        {
+          ___msection *wsec = gc_radix_lookup_msection (___vms, will_body - 1);
+          if (wsec != 0 && (wsec->gc_gen == 1 || wsec->gc_role == 1 || wsec->gc_role == 3))
+            gc_dirty_mature_range (wsec, will_body + ___WILL_TESTATOR, will_body + ___WILL_TESTATOR + 1);
+        }
+    }
+}
+
+
 ___HIDDEN void process_wills
    ___P((___PSDNC),
         (___PSVNC)
@@ -74,7 +96,10 @@ ___PSDKR)
       tail_exec = &___BODY0_AS(will,___tSUBTYPED)[___WILL_NEXT];
       curr = *tail_exec;
       if (curr & ___UNMARKED_TESTATOR_WILL)
-        mark_array (___PSP tail_exec+___WILL_TESTATOR, 1); /* mark testator object */
+        {
+          mark_array (___PSP tail_exec+___WILL_TESTATOR, 1); /* mark testator object */
+          gc_will_dirty_if_surv_testator (___VMSTATE_FROM_PSTATE(___ps), tail_exec);
+        }
     }
 
   tail_nonexec = &nonexecutable_wills;
@@ -94,7 +119,10 @@ ___PSDKR)
           tail_exec = &___BODY0_AS(will,___tSUBTYPED)[___WILL_NEXT];
           curr = *tail_exec;
           if (curr & ___UNMARKED_TESTATOR_WILL)
-            mark_array (___PSP tail_exec+___WILL_TESTATOR, 1); /* mark testator object */
+            {
+              mark_array (___PSP tail_exec+___WILL_TESTATOR, 1); /* mark testator object */
+              gc_will_dirty_if_surv_testator (___VMSTATE_FROM_PSTATE(___ps), tail_exec);
+            }
         }
       else
         {
@@ -104,7 +132,10 @@ ___PSDKR)
           tail_nonexec = &___BODY0_AS(will,___tSUBTYPED)[___WILL_NEXT];
           curr = *tail_nonexec;
           if (curr & ___UNMARKED_TESTATOR_WILL)
-            mark_array (___PSP tail_nonexec+___WILL_TESTATOR, 1); /* mark testator object */
+            {
+              mark_array (___PSP tail_nonexec+___WILL_TESTATOR, 1); /* mark testator object */
+              gc_will_dirty_if_surv_testator (___VMSTATE_FROM_PSTATE(___ps), tail_nonexec);
+            }
         }
     }
 
