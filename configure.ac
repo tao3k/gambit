@@ -521,6 +521,11 @@ AC_ARG_ENABLE(structure-tag,
               [CONF_STRUCTURE_TAG=0])
 AC_SUBST(CONF_STRUCTURE_TAG)
 
+AC_ARG_ENABLE(branch-alignment,
+              AS_HELP_STRING([--enable-branch-alignment],
+                             [keep x86-64 branches within 32-byte boundaries when supported (default is NO)]),
+              [], [enable_branch_alignment=no])
+
 ###############################################################################
 #
 # Determine the largest size of a module where the normal C compilation
@@ -2472,6 +2477,10 @@ if test "$C_COMP_GNUC" = yes; then
     AC_CHECK_C_COMPILER_OPT(-foptimize-sibling-calls,DASH_foptimize_sibling_calls)
 
     # machine specific options:
+    if test "$enable_branch_alignment" = yes -a "$target_cpu" = x86_64; then
+      AC_CHECK_C_COMPILER_OPT([-Wa,-mbranches-within-32B-boundaries],DASH_branch_alignment)
+      FLAGS_OBJ_DYN="$FLAGS_OBJ_DYN$DASH_branch_alignment"
+    fi
     AC_CHECK_C_COMPILER_OPT(-mieee,DASH_mieee)
     AC_CHECK_C_COMPILER_OPT(-mieee-with-inexact,DASH_mieee_with_inexact)
     AC_CHECK_C_COMPILER_OPT(-mpc64,DASH_mpc64)
