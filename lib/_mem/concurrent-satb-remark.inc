@@ -341,13 +341,18 @@ unsigned int drain_budget;)
 #else
           base[___STILL_REFCOUNT];
 #endif
-        if (refcnt > 0 && (base[___STILL_MARK] & ___STILL_MAJOR_MARK_BIT) == 0)
-          base[___STILL_MARK] |= ___STILL_MAJOR_MARK_BIT;
-        if ((base[___STILL_MARK] & ___STILL_MAJOR_MARK_BIT) != 0 &&
-            ___subtype_has_scmobj_ptrs(___HD_SUBTYPE(base[___STILL_HEADER])))
-          major_scan_obj (___vms, ___ps,
-                          ___TAG(base + ___STILL_BODY - ___REFERENCE_TO_BODY, ___tSUBTYPED),
-                          0);
+        {
+          ___VOLATILE ___WORD *mp =
+            ___CAST(___VOLATILE ___WORD*, &base[___STILL_MARK]);
+          ___WORD cur = ___WORD_LOAD_ACQUIRE(mp);
+          if (refcnt > 0 && (cur & ___STILL_MAJOR_MARK_BIT) == 0)
+            cur = ___WORD_FETCH_OR_RELEASE(mp, ___STILL_MAJOR_MARK_BIT) | ___STILL_MAJOR_MARK_BIT;
+          if ((cur & ___STILL_MAJOR_MARK_BIT) != 0 &&
+              ___subtype_has_scmobj_ptrs(___HD_SUBTYPE(base[___STILL_HEADER])))
+            major_scan_obj (___vms, ___ps,
+                            ___TAG(base + ___STILL_BODY - ___REFERENCE_TO_BODY, ___tSUBTYPED),
+                            0);
+        }
         base = ___CAST(___WORD*, base[___STILL_LINK]);
       }
   }
@@ -367,13 +372,18 @@ unsigned int drain_budget;)
 #else
                   base[___STILL_REFCOUNT];
 #endif
-                if (refcnt > 0 && (base[___STILL_MARK] & ___STILL_MAJOR_MARK_BIT) == 0)
-                  base[___STILL_MARK] |= ___STILL_MAJOR_MARK_BIT;
-                if ((base[___STILL_MARK] & ___STILL_MAJOR_MARK_BIT) != 0 &&
-                    ___subtype_has_scmobj_ptrs(___HD_SUBTYPE(base[___STILL_HEADER])))
-                  major_scan_obj (___vms, ___ps,
-                                  ___TAG(base + ___STILL_BODY - ___REFERENCE_TO_BODY, ___tSUBTYPED),
-                                  0);
+                {
+                  ___VOLATILE ___WORD *mp =
+                    ___CAST(___VOLATILE ___WORD*, &base[___STILL_MARK]);
+                  ___WORD cur = ___WORD_LOAD_ACQUIRE(mp);
+                  if (refcnt > 0 && (cur & ___STILL_MAJOR_MARK_BIT) == 0)
+                    cur = ___WORD_FETCH_OR_RELEASE(mp, ___STILL_MAJOR_MARK_BIT) | ___STILL_MAJOR_MARK_BIT;
+                  if ((cur & ___STILL_MAJOR_MARK_BIT) != 0 &&
+                      ___subtype_has_scmobj_ptrs(___HD_SUBTYPE(base[___STILL_HEADER])))
+                    major_scan_obj (___vms, ___ps,
+                                    ___TAG(base + ___STILL_BODY - ___REFERENCE_TO_BODY, ___tSUBTYPED),
+                                    0);
+                }
                 base = ___CAST(___WORD*, base[___STILL_LINK]);
               }
           }
