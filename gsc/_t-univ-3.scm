@@ -111,6 +111,7 @@
     ((jumpable)      'Jumpable)
     ((key)           'Key)
     ((keyword)       'ScmKeyword) ;; add "Scm" to avoid possible clashes
+    ((missing_argument) 'MissingArgument)
     ((modlinkinfo)   'ModLinkInfo)
     ((null)          'Null)
     ((optional)      'Optional)
@@ -1748,6 +1749,16 @@
     (else
      (compiler-internal-error
       "univ-emit-deleted, host representation not implemented"))))
+
+(define (univ-emit-missing-argument ctx)
+  (case (univ-missing-argument-representation ctx)
+
+    ((class)
+     (^rts-field-use 'missing_argument_obj))
+
+    (else
+     (compiler-internal-error
+      "univ-emit-missing-argument, host representation not implemented"))))
 
 (define (univ-emit-unused ctx)
   (case (univ-unused-representation ctx)

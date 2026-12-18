@@ -118,6 +118,12 @@
 (define (rest-object? obj)
   (eq? obj rest-object))
 
+(define missing-argument-object
+  (string->symbol "#!missing-argument"))
+
+(define (missing-argument-object? obj)
+  (eq? obj missing-argument-object))
+
 ;(define body-object
 ;;  (string->symbol "#!body"))
 ;;
@@ -138,6 +144,7 @@
        (not (optional-object? obj))
        (not (key-object? obj))
        (not (rest-object? obj))
+       (not (missing-argument-object? obj))
 ;;       (not (body-object? obj))
        ))
 
@@ -714,6 +721,13 @@
 
 (define (rest-object? obj)
   (eq? obj rest-object))
+
+;; Built at run time: the compiler is bootstrapped with a release whose
+;; _gambit#.scm and compiler don't know this object.
+(define missing-argument-object (##type-cast -12 (##type #f)))
+
+(define (missing-argument-object? obj)
+  (eq? obj missing-argument-object))
 
 ;(define body-object #!body)
 ;;

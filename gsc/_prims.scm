@@ -1868,7 +1868,7 @@
       (keyword-object? obj)
       (memq (targ-obj-type obj) ;; TODO: remove dependency on C back-end
             '(boolean null absent unused deleted void eof optional
-              key rest
+              key rest missing
               fixnum char))))
 
 (define (def-dead-end name)

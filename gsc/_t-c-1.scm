@@ -321,7 +321,7 @@
       (keyword-object? obj)
       (memq (targ-obj-type obj)
             '(boolean null absent unused deleted void eof optional
-              key rest
+              key rest missing
               fixnum char))))
 
 (define (targ-object-type obj)
@@ -751,6 +751,8 @@
        '("KEYOBJ"))
       ((rest)
        '("REST"))
+      ((missing)
+       '("MISSING"))
 ;;      ((body)
 ;;       '("BODYOBJ"))
       ((fixnum)
@@ -865,6 +867,8 @@
        '("REF_KEYOBJ"))
       ((rest)
        '("REF_REST"))
+      ((missing)
+       '("REF_MISSING"))
 ;;      ((body)
 ;;       '("REF_BODYOBJ"))
       ((fixnum)

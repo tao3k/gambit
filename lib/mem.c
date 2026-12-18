@@ -2366,6 +2366,8 @@ ___SCMOBJ val;)
     ___printf ("#!key");
   else if (val == ___REST)
     ___printf ("#!rest");
+  else if (val == ___MISSING)
+    ___printf ("#!missing-argument");
   else if (val == ___UNUSED)
     ___printf ("#unused");
   else if (val == ___DELETED)
@@ -2542,6 +2544,8 @@ int indent;)
         ___printf ("#!key\n");
       else if (obj == ___REST)
         ___printf ("#!rest\n");
+      else if (obj == ___MISSING)
+        ___printf ("#!missing-argument\n");
       else if (obj == ___UNUSED)
         ___printf ("#<unused>\n");
       else if (obj == ___DELETED)

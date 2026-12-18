@@ -487,6 +487,9 @@
 (define-macro (^deleted)
   `(univ-emit-deleted ctx))
 
+(define-macro (^missing-argument)
+  `(univ-emit-missing-argument ctx))
+
 (define-macro (^unused)
   `(univ-emit-unused ctx))
 

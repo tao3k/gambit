@@ -504,7 +504,8 @@
 (set! **standard-sharp-bang-table;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
       (append (list (cons "void"     (##type-cast -5 (##type #f)))
                     (cons "unbound1" (##type-cast -7 (##type #f)))
-                    (cons "unbound2" (##type-cast -8 (##type #f))))
+                    (cons "unbound2" (##type-cast -8 (##type #f)))
+                    (cons "missing-argument" (##type-cast -12 (##type #f))))
                 **standard-sharp-bang-table))
 
 ;;;============================================================================

@@ -2503,6 +2503,7 @@
       (optional-object? code)
       (key-object? code)
       (rest-object? code)
+      (missing-argument-object? code)
 ;;      (body-object? code)
       (vector-object? code)
       (u8vect? code)

@@ -86,6 +86,9 @@
 (define (univ-deleted-representation ctx)
   'class)
 
+(define (univ-missing-argument-representation ctx)
+  'class)
+
 (define (univ-unused-representation ctx)
   'class)
 
@@ -3817,6 +3820,9 @@
         ((rest-object? obj)
          (^rest))
 
+        ((missing-argument-object? obj)
+         (^missing-argument))
+
         ((proc-obj? obj)
          (univ-emit-obj-proc-as ctx 'scmobj obj))
 
@@ -4043,6 +4049,9 @@
 
         ((rest-object? obj)
          'rest)
+
+        ((missing-argument-object? obj)
+         'missing_argument)
 
         ((proc-obj? obj)
          (if (proc-obj-code obj) ;; procedure defined in this module?

@@ -3054,6 +3054,7 @@ ___TESTMASK(obj,___MASK(___WORD,tb),tag)
 #define ___OPTIONAL ___SPECIAL(-9)
 #define ___KEYOBJ   ___SPECIAL(-10)
 #define ___REST     ___SPECIAL(-11)
+#define ___MISSING  ___SPECIAL(-12)
 #define ___UNUSED   ___SPECIAL(-14)
 #define ___DELETED  ___SPECIAL(-15)
 #define ___SPECIAL(x)___CAST_WORD((___CAST_UWORD(x)<<___TB)+___tSPECIAL)
@@ -3081,6 +3082,7 @@ ___TESTMASK(obj,___MASK(___WORD,tb),tag)
 #define ___REF_OPTIONAL ___OPTIONAL
 #define ___REF_KEYOBJ   ___KEYOBJ
 #define ___REF_REST     ___REST
+#define ___REF_MISSING  ___MISSING
 #define ___REF_UNUSED   ___UNUSED
 #define ___REF_DELETED  ___DELETED
 #define ___REF_FIX(x)___FIX(x)

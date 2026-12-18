@@ -12466,16 +12466,18 @@
     ))
 
 (define ##standard-sharp-bang-table
-  '(
-    ("eof"      . #!eof)
-    ("void"     . #!void)
-    ("unbound"  . #!unbound)
-    ("unbound2" . #!unbound2)
-    ("optional" . #!optional)
-    ("rest"     . #!rest)
-    ("key"      . #!key)
-;;;    ("body"     . #!body)
-    ))
+  (##cons
+   (##cons "missing-argument" (macro-missing-argument-obj))
+   '(
+     ("eof"      . #!eof)
+     ("void"     . #!void)
+     ("unbound"  . #!unbound)
+     ("unbound2" . #!unbound2)
+     ("optional" . #!optional)
+     ("rest"     . #!rest)
+     ("key"      . #!key)
+;;;     ("body"     . #!body)
+     )))
 
 ;;;============================================================================
 
