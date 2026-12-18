@@ -20,7 +20,8 @@ Gambit and the changes we maintain in this fork.
 | [`2f42548c`](https://git.cons.io/mighty-gerbils/gambit/commit/2f42548c9027e199e850f1ae1266dd47e5159740) | [js] Support file times, and closing an event queue | no PR yet |
 | [`4cbedb31`](https://git.cons.io/mighty-gerbils/gambit/commit/4cbedb313e68512a9ea97ab1f16a7983a5968d19) | [js] Preempt threads in compiled code, and do not sleep in interpreted code | no PR yet |
 | [`9e2b8927`](https://git.cons.io/mighty-gerbils/gambit/commit/9e2b8927dac25efe443b507257a4283f7b4e8962) | [js] Move the elements of vectors without a Scheme loop | no PR yet |
-| [`04c2822d`](https://git.cons.io/mighty-gerbils/gambit/commit/04c2822de8387cfc533d4d9702c3d0870bdeea51) | Convert whole flonums to exact integers faster | [#1079](https://github.com/gambit/gambit/pull/1079) |
+| [`04c2822d`](https://git.cons.io/mighty-gerbils/gambit/commit/04c2822de8387cfc533d4d9702c3d0870bdeea51) | Convert whole flonums to exact integers faster | [#1079](https://github.com/gambit/gambit/pull/1079) (merged) |
+| [`28a205d8`](https://git.cons.io/mighty-gerbils/gambit/commit/28a205d84e20d7b6a9ba6deabc34cbb8b4233574) | Use named constants in the fast path of ##flonum->exact | [#1081](https://github.com/gambit/gambit/pull/1081) |
 | [`ac2515e2`](https://git.cons.io/mighty-gerbils/gambit/commit/ac2515e26de55dc6966030c1296a26354105add4) | Implement ##structure-instance-of? in the universal backend | [#1080](https://github.com/gambit/gambit/pull/1080) |
 | [`f35949fa`](https://git.cons.io/mighty-gerbils/gambit/commit/f35949faaa8c723f8d5184f47804af54e1e41fcf) | Use GCC `preserve_none` for Scheme hosts on x86-64 and AArch64 Linux | Gerbil fork only |
 
