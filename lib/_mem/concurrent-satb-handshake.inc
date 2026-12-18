@@ -148,10 +148,7 @@ ___virtual_machine_state ___vms;)
   for (p = 0; p < np; p++)
     {
       ___processor_state ps = ___PSTATE_FROM_PROCESSOR_ID(p, ___vms);
-      if (___WORD_LOAD_ACQUIRE(&ps->mem.satb_overflow_) != 0 ||
-          ___UNTAG(ps->mem.nonexecutable_wills_) != 0 ||
-          ps->mem.still_objs_ != 0 ||
-          ps->mem.words_prev_msections_ != 0)
+      if (___WORD_LOAD_ACQUIRE(&ps->mem.satb_overflow_) != 0)
         return 0;
     }
 
@@ -495,6 +492,10 @@ ___processor_state ___ps;)
                                                    pk->mem.major_mark_local_buf_, ln);
                     }
                   major_flush_local_mark_buf (___ps);
+                  if (___UNTAG(pk->mem.nonexecutable_wills_) != 0 ||
+                      pk->mem.still_objs_ != 0 ||
+                      pk->mem.words_prev_msections_ != 0)
+                    ___WORD_STORE_RELEASE(&___vms->mem.major_hs_saw_prev_young_, 1);
                   ___SHARED_MEMORY_BARRIER();
                   ___WORD_STORE_RELEASE(&pk->mem.major_hs_ack_, target);
                 }
@@ -672,6 +673,10 @@ int regs_flushed;)
             major_flush_satb_buf (___ps);
           if (___ps->mem.major_mark_local_idx_ > 0)
             major_flush_local_mark_buf (___ps);
+          if (___UNTAG(___ps->mem.nonexecutable_wills_) != 0 ||
+              ___ps->mem.still_objs_ != 0 ||
+              ___ps->mem.words_prev_msections_ != 0)
+            ___WORD_STORE_RELEASE(&___vms->mem.major_hs_saw_prev_young_, 1);
           ___SHARED_MEMORY_BARRIER();
           ___WORD_STORE_RELEASE(&___ps->mem.major_hs_ack_, target);
         }

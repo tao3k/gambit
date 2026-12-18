@@ -65,9 +65,6 @@ ___PSDKR)
           if (sec->gc_role != 1 && sec->gc_role != 2 && sec->gc_role != 3)
             continue;
 
-          if (sec->gc_role != 3)
-            gc_section_reset_cards (sec);
-
           half_base = sec->base + sec->active_offset;
           half_end = half_base + sec->minor_scan_words;
           p = half_base;
@@ -93,10 +90,8 @@ ___PSDKR)
           continue;
         }
 
-      if (___WORD_LOAD_ACQUIRE(&sec->card_dirty_any) == 0)
+      if (sec->minor_scan_dirty == 0)
         continue;
-
-      ___WORD_STORE_RELEASE(&sec->card_dirty_any, 0);
 
       half_base = sec->base + sec->active_offset;
       half_end = half_base + sec->minor_scan_words;

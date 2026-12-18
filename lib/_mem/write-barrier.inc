@@ -71,6 +71,7 @@ ___BOOL is_fresh_os_zero;)
   int h;
   sec->active_offset = 0;
   sec->mature_words = 0;
+  sec->minor_scan_words = 0;
   sec->major_snapshot_words = 0;
   sec->major_hole_start = 0;
   sec->major_hole_end = 0;
@@ -87,7 +88,7 @@ ___BOOL is_fresh_os_zero;)
   sec->gc_full_span = 0;
   sec->major_hole_count = 0;
   sec->major_sweep_state = 0;
-  sec->gc_pad0 = 0;
+  sec->minor_scan_dirty = 0;
   sec->gc_pad1 = 0;
   if (!is_fresh_os_zero)
     {

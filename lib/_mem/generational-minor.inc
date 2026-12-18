@@ -337,17 +337,25 @@ ___virtual_machine_state ___vms;)
   int np = ___vms->processor_count;
   int i;
 
-  /* Snapshot pre-GC mature_words into immutable minor_scan_words for ALL non-FULL
-   * modes (MINOR, MINOR_EVAC, and FULL_IMMIX) BEFORE the setup BARRIER() and
-   * parallel mark/card-scan, so concurrent tail-hole sealing never races with
-   * scan_dirty_mature_cards. */
+  /* Snapshot pre-GC mature_words and card_dirty_any into immutable per-section
+   * scan bounds for ALL non-FULL modes (MINOR, MINOR_EVAC, and FULL_IMMIX)
+   * BEFORE the setup BARRIER() and parallel mark/card-scan. Clearing
+   * card_dirty_any (and resetting MINOR_EVAC card_bytes) here guarantees that
+   * concurrent tail-hole Mature->Survivor dirty marks written during parallel
+   * mark are never wiped by scan_dirty_mature_cards and never race with it. */
   if (___vms->mem.the_msections_ != 0 && ___vms->mem.nb_msections_mature_ > 0)
     {
+      ___BOOL is_evac = (___vms->mem.gc_is_minor_ == ___GC_MODE_MINOR_EVAC);
       int rem = ___vms->mem.nb_msections_mature_;
       s = ___vms->mem.the_msections_->head;
       while (rem > 0 && s != 0)
         {
           s->minor_scan_words = s->mature_words;
+          s->minor_scan_dirty =
+            (___WORD_LOAD_RELAXED(&s->card_dirty_any) != 0) ? 1 : 0;
+          ___WORD_STORE_RELEASE(&s->card_dirty_any, 0);
+          if (is_evac && (s->gc_role == 1 || s->gc_role == 2))
+            memset (___CAST(void*, s->card_bytes), 0, sizeof (s->card_bytes));
           s = s->next;
           rem--;
         }

@@ -546,7 +546,7 @@
              (make-thread
               (lambda ()
                 (let loop ((accepted 0) (iter 0))
-                  (if (vector-ref stop 0)
+                  (if (##vector-cas! stop 0 #f #f)
                       accepted
                       (let* ((a1 (if (##zero-gc-slab-retain! slab stale-h) 1 0))
                              (a2 (if (eqv? (##zero-gc-slab-release! slab stale-h) -1) 0 1))
@@ -577,7 +577,7 @@
                               acc))
                   acc))))
       (for-each (lambda (t) (test-eqv (thread-join! t) 0)) workers)
-      (vector-set! stop 0 #t)
+      (##vector-cas! stop 0 #t #f)
       ;; Zero stale-handle acceptance under ABA bombardment + exact 0 occupancy
       (test-eqv (thread-join! attacker) 0)
       (test-eqv (##zero-gc-slab-in-use slab) 0)))

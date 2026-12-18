@@ -95,7 +95,7 @@ typedef struct ___msect
     unsigned char gc_full_span;  /* 1 = full ___MSECTION_SIZE mature span, 0 = half span */
     unsigned char major_hole_count;  /* number of available multi-holes in [0..8] */
     unsigned char major_sweep_state; /* 0 = UNSWEPT, 1 = SWEEPING, 2 = SWEPT */
-    unsigned char gc_pad0;
+    unsigned char minor_scan_dirty;  /* immutable pre-GC card_dirty_any snapshot for parallel card scan */
     unsigned char gc_pad1;
     ___VOLATILE ___U8 card_bytes[___GC_MSECTION_CARDS]; /* 1 byte per 64-word card in 1 MiB block */
 #if defined(__STDC_VERSION__) && __STDC_VERSION__ >= 201112L
