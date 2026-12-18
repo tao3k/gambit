@@ -81,11 +81,20 @@ ___RESULT = ___EXT(___zero_gc_slab_in_use) (___ARG1);
 end-of-code
             slab))
 
+(define-prim (##zero-gc-slab-shard-count slab)
+  (##declare (not interrupts-enabled))
+  (##c-code #<<end-of-code
+
+___RESULT = ___EXT(___zero_gc_slab_shard_count) (___ARG1);
+
+end-of-code
+            slab))
+
 (define-prim (##zero-gc-slab-alloc! slab init-refcnt)
   (##declare (not interrupts-enabled))
   (##c-code #<<end-of-code
 
-___RESULT = ___EXT(___zero_gc_slab_alloc) (___ARG1, ___ARG2);
+___RESULT = ___EXT(___zero_gc_slab_alloc) (___ps, ___ARG1, ___ARG2);
 
 end-of-code
             slab
@@ -105,7 +114,7 @@ end-of-code
   (##declare (not interrupts-enabled))
   (##c-code #<<end-of-code
 
-___RESULT = ___EXT(___zero_gc_slab_release) (___ARG1, ___ARG2);
+___RESULT = ___EXT(___zero_gc_slab_release) (___ps, ___ARG1, ___ARG2);
 
 end-of-code
             slab

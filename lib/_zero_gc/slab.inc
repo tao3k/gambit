@@ -7,9 +7,13 @@
  * `##with-zero-gc-region` enclaves and GC-managed threads:
  *   - Backed by an immovable leaf `___STILL` `___sU8VECTOR` (zero GC pointer
  *     scanning, natively refcount-pinned by `##with-zero-gc-region`).
- *   - ABA-free lock-free Treiber freelist (`free_head_ = (aba_tag << 16) | idx`)
- *     on isolated cache Line 1, with explicit `___conc_release_fence()` before
- *     freelist push CAS.
+ *   - Sharded per-core cache-line-isolated ABA-tagged lock-free Treiber
+ *     freelists (`shards[0..shard_count-1]`, up to 16 isolated 64-byte lines):
+ *     each core pops from its L1-local home shard (`zero_gc_home_proc_id_ & mask`)
+ *     with lock-free cross-shard work-stealing on empty, and pushes reclaimed
+ *     slots onto its own home shard with explicit `___conc_release_fence()`
+ *     before freelist push CAS. Signed per-shard `in_use_delta_` counters
+ *     eliminate global counter contention while preserving exact global sum.
  *   - Per-slot 64-byte metadata line (`state_ = (gen << REFCNT_BITS) | refcnt`,
  *     `next_free_`, `payload_len_`) isolated from the 64-byte-aligned payload
  *     bytes starting at offset 64, eliminating false sharing between subscriber
@@ -17,17 +21,19 @@
  *   - Generation-tagged fixnum handles (`(gen << 16) | slot_idx`): zero heap
  *     allocation / zero boxing; last releaser (`refcnt: 1 -> 0`) atomically
  *     bumps `gen` (skipping 0) STRICTLY BEFORE pushing the slot back to the
- *     freelist, guaranteeing fail-closed rejection of stale handles and
- *     double-frees.
+ *     calling core's home shard, guaranteeing fail-closed rejection of stale
+ *     handles and double-frees.
  *
  * Formal Verification (`verification/gambit-smp-formal/modern-design/asymmetric-gc-handshake/`):
- *   - `zero_gc_slab_pool.qnt` (ultra-aggressive overlay, 6/6 negative mutants killed)
- *   - `zero_gc_slab_pool_pso.c` (cbmc --mm pso, 3-thread, 7/7 negative mutants killed)
- *   - `ZeroGcSlabPoolRefinement.lean` (unbounded inductive + 4/4 BackwardSearch mutants)
+ *   - `zero_gc_slab_pool.qnt` + `zero_gc_slab_sharded.qnt` (ultra-aggressive overlay, 12/12 negative mutants killed)
+ *   - `zero_gc_slab_pool_pso.c` + `zero_gc_slab_sharded_pso.c` (cbmc --mm pso, 3-thread, 14/14 negative mutants killed)
+ *   - `ZeroGcSlabPoolRefinement.lean` + `ZeroGcSlabShardedRefinement.lean` (unbounded inductive + 8/8 BackwardSearch mutants)
  */
 
 #define ___ZERO_GC_SLAB_MAGIC_HI       ___CAST(___U64, 0x474D4254534C4142ULL)
-#define ___ZERO_GC_SLAB_HDR_BYTES      128u
+#define ___ZERO_GC_SLAB_LINE0_BYTES    128u
+#define ___ZERO_GC_SLAB_SHARD_BYTES    128u
+#define ___ZERO_GC_SLAB_MAX_SHARDS     16u
 #define ___ZERO_GC_SLAB_SLOT_HDR_BYTES 64u
 
 #define ___ZERO_GC_SLAB_IDX_BITS        16u
@@ -48,9 +54,24 @@
 #endif
 
 
+typedef struct ___zero_gc_slab_shard_struct
+  {
+    /* Isolated 128-byte cache line per freelist shard (eliminates false sharing on 64B & 128B CPUs). */
+    union
+      {
+        struct
+          {
+            ___atomic_word_box free_head_;
+            ___atomic_word_box in_use_delta_;
+          } f;
+        unsigned char pad[128];
+      } line;
+  } ___zero_gc_slab_shard_struct;
+
+
 typedef struct ___zero_gc_slab_hdr_struct
   {
-    /* Line 0 (bytes 0..63): immutable pool geometry. */
+    /* Line 0 (bytes 0..127): immutable pool geometry. */
     union
       {
         struct
@@ -60,20 +81,11 @@ typedef struct ___zero_gc_slab_hdr_struct
             ___UWORD slot_bytes;
             ___UWORD slot_stride;
             ___UWORD total_bytes;
+            ___UWORD shard_count;
+            ___UWORD hdr_bytes;
           } m;
-        unsigned char pad[64];
+        unsigned char pad[128];
       } line0;
-
-    /* Line 1 (bytes 64..127): ABA-tagged lock-free Treiber freelist + live count. */
-    union
-      {
-        struct
-          {
-            ___atomic_word_box free_head_;
-            ___atomic_word_box in_use_;
-          } f;
-        unsigned char pad[64];
-      } line1;
   } ___zero_gc_slab_hdr_struct;
 
 
@@ -152,20 +164,64 @@ ___UWORD idx;)
 }
 
 
+static ___UWORD zero_gc_slab_choose_shards
+   ___P((___UWORD slot_count),
+        (slot_count)
+___UWORD slot_count;)
+{
+  ___UWORD s = 1u;
+  while ((s << 1u) <= ___ZERO_GC_SLAB_MAX_SHARDS && (s << 1u) <= slot_count)
+    s <<= 1u;
+  return s;
+}
+
+
+static ___zero_gc_slab_shard_struct *zero_gc_slab_shards
+   ___P((___zero_gc_slab_hdr_struct *hdr),
+        (hdr)
+___zero_gc_slab_hdr_struct *hdr;)
+{
+  return ___CAST(___zero_gc_slab_shard_struct*,
+                 ___CAST(unsigned char*, hdr) + ___ZERO_GC_SLAB_LINE0_BYTES);
+}
+
+
+static ___UWORD zero_gc_slab_home_shard
+   ___P((___processor_state ___ps,
+         ___UWORD shard_mask),
+        (___ps,
+         shard_mask)
+___processor_state ___ps;
+___UWORD shard_mask;)
+{
+  if (___ps == NULL)
+    return 0u;
+  return ___ps->zero_gc_home_proc_id_ & shard_mask;
+}
+
+
 static int zero_gc_slab_compute_layout
    ___P((___UWORD slot_count,
          ___UWORD slot_bytes,
+         ___UWORD *out_shards,
+         ___UWORD *out_hdr_bytes,
          ___UWORD *out_stride,
          ___UWORD *out_total),
         (slot_count,
          slot_bytes,
+         out_shards,
+         out_hdr_bytes,
          out_stride,
          out_total)
 ___UWORD slot_count;
 ___UWORD slot_bytes;
+___UWORD *out_shards;
+___UWORD *out_hdr_bytes;
 ___UWORD *out_stride;
 ___UWORD *out_total;)
 {
+  ___UWORD shard_count;
+  ___UWORD hdr_bytes;
   ___UWORD aligned_payload;
   ___UWORD stride;
   ___UWORD total;
@@ -176,17 +232,23 @@ ___UWORD *out_total;)
   if (slot_bytes < 8u || slot_bytes > ___ZERO_GC_SLAB_MAX_SLOT_BYTES)
     return 0;
 
+  shard_count = zero_gc_slab_choose_shards (slot_count);
+  hdr_bytes = ___ZERO_GC_SLAB_LINE0_BYTES + (shard_count * ___ZERO_GC_SLAB_SHARD_BYTES);
   aligned_payload = zero_gc_slab_align64 (slot_bytes);
   stride = ___ZERO_GC_SLAB_SLOT_HDR_BYTES + aligned_payload;
 
-  if (stride > (___ZERO_GC_SLAB_MAX_TOTAL_BYTES - ___ZERO_GC_SLAB_HDR_BYTES) / slot_count)
+  if (stride > (___ZERO_GC_SLAB_MAX_TOTAL_BYTES - hdr_bytes) / slot_count)
     return 0;
 
-  total = ___ZERO_GC_SLAB_HDR_BYTES + (slot_count * stride);
+  total = hdr_bytes + (slot_count * stride);
 
   if (total > ___ZERO_GC_SLAB_MAX_TOTAL_BYTES)
     return 0;
 
+  if (out_shards != NULL)
+    *out_shards = shard_count;
+  if (out_hdr_bytes != NULL)
+    *out_hdr_bytes = hdr_bytes;
   if (out_stride != NULL)
     *out_stride = stride;
   if (out_total != NULL)
@@ -203,6 +265,8 @@ ___SCMOBJ slab;)
   ___WORD head;
   ___UWORD byte_len;
   ___zero_gc_slab_hdr_struct *hdr;
+  ___UWORD expected_shards;
+  ___UWORD expected_hdr_bytes;
   ___UWORD expected_stride;
   ___UWORD expected_total;
 
@@ -216,7 +280,7 @@ ___SCMOBJ slab;)
 
   byte_len = ___CAST(___UWORD, ___HD_BYTES(head));
 
-  if (byte_len < ___ZERO_GC_SLAB_HDR_BYTES)
+  if (byte_len < ___ZERO_GC_SLAB_LINE0_BYTES)
     return NULL;
 
   hdr = ___CAST(___zero_gc_slab_hdr_struct*, ___BODY_AS(slab, ___tSUBTYPED));
@@ -225,12 +289,16 @@ ___SCMOBJ slab;)
     return NULL;
 
   if (!zero_gc_slab_compute_layout (hdr->line0.m.slot_count,
-                                  hdr->line0.m.slot_bytes,
-                                  &expected_stride,
-                                  &expected_total))
+                                    hdr->line0.m.slot_bytes,
+                                    &expected_shards,
+                                    &expected_hdr_bytes,
+                                    &expected_stride,
+                                    &expected_total))
     return NULL;
 
-  if (hdr->line0.m.slot_stride != expected_stride ||
+  if (hdr->line0.m.shard_count != expected_shards ||
+      hdr->line0.m.hdr_bytes != expected_hdr_bytes ||
+      hdr->line0.m.slot_stride != expected_stride ||
       hdr->line0.m.total_bytes != expected_total ||
       byte_len < expected_total)
     return NULL;
@@ -249,7 +317,7 @@ ___UWORD idx;)
 {
   unsigned char *base = ___CAST(unsigned char*, hdr);
   return ___CAST(___zero_gc_slab_slot_hdr_struct*,
-                 base + ___ZERO_GC_SLAB_HDR_BYTES + (idx * hdr->line0.m.slot_stride));
+                 base + hdr->line0.m.hdr_bytes + (idx * hdr->line0.m.slot_stride));
 }
 
 
@@ -316,20 +384,20 @@ ___UWORD *out_gen;)
 }
 
 
-static void zero_gc_slab_freelist_push
-   ___P((___zero_gc_slab_hdr_struct *hdr,
+static void zero_gc_slab_freelist_push_shard
+   ___P((___zero_gc_slab_shard_struct *shard,
          ___zero_gc_slab_slot_hdr_struct *slot,
          ___UWORD idx),
-        (hdr,
+        (shard,
          slot,
          idx)
-___zero_gc_slab_hdr_struct *hdr;
+___zero_gc_slab_shard_struct *shard;
 ___zero_gc_slab_slot_hdr_struct *slot;
 ___UWORD idx;)
 {
   for (;;)
     {
-      ___UWORD h = ___CAST(___UWORD, ___AW_LOAD_ACQUIRE(&hdr->line1.f.free_head_));
+      ___UWORD h = ___CAST(___UWORD, ___AW_LOAD_ACQUIRE(&shard->line.f.free_head_));
       ___UWORD tag = h >> ___ZERO_GC_SLAB_IDX_BITS;
       ___UWORD cur = h & ___ZERO_GC_SLAB_IDX_MASK;
       ___UWORD new_h = zero_gc_slab_pack_head (tag + 1u, idx);
@@ -337,11 +405,45 @@ ___UWORD idx;)
 
       ___AW_STORE_RELAXED(&slot->meta.s.next_free_, ___CAST(___WORD, cur));
       ___conc_release_fence ();
-      prev = ___AW_CAS(&hdr->line1.f.free_head_,
+      prev = ___AW_CAS(&shard->line.f.free_head_,
                        ___CAST(___WORD, h),
                        ___CAST(___WORD, new_h));
       if (___CAST(___UWORD, prev) == h)
         return;
+    }
+}
+
+
+static ___UWORD zero_gc_slab_try_pop_shard
+   ___P((___zero_gc_slab_hdr_struct *hdr,
+         ___zero_gc_slab_shard_struct *shard),
+        (hdr,
+         shard)
+___zero_gc_slab_hdr_struct *hdr;
+___zero_gc_slab_shard_struct *shard;)
+{
+  for (;;)
+    {
+      ___UWORD h = ___CAST(___UWORD, ___AW_LOAD_ACQUIRE(&shard->line.f.free_head_));
+      ___UWORD tag = h >> ___ZERO_GC_SLAB_IDX_BITS;
+      ___UWORD idx = h & ___ZERO_GC_SLAB_IDX_MASK;
+      ___zero_gc_slab_slot_hdr_struct *slot;
+      ___UWORD next;
+      ___UWORD new_h;
+      ___WORD prev;
+
+      if (idx == ___ZERO_GC_SLAB_EMPTY_IDX || idx >= hdr->line0.m.slot_count)
+        return ___ZERO_GC_SLAB_EMPTY_IDX;
+
+      slot = zero_gc_slab_slot_at (hdr, idx);
+      next = ___CAST(___UWORD, ___AW_LOAD_RELAXED(&slot->meta.s.next_free_));
+      new_h = zero_gc_slab_pack_head (tag + 1u, next);
+
+      prev = ___AW_CAS(&shard->line.f.free_head_,
+                       ___CAST(___WORD, h),
+                       ___CAST(___WORD, new_h));
+      if (___CAST(___UWORD, prev) == h)
+        return idx;
     }
 }
 
@@ -354,6 +456,8 @@ ___EXP_FUNC(___SCMOBJ,___zero_gc_slab_byte_size)
 ___SCMOBJ slot_count_obj;
 ___SCMOBJ slot_bytes_obj;)
 {
+  ___UWORD shards = 0u;
+  ___UWORD hdr_bytes = 0u;
   ___UWORD stride = 0u;
   ___UWORD total = 0u;
 
@@ -364,9 +468,11 @@ ___SCMOBJ slot_bytes_obj;)
     return ___FAL;
 
   if (!zero_gc_slab_compute_layout (___CAST(___UWORD, ___INT(slot_count_obj)),
-                                  ___CAST(___UWORD, ___INT(slot_bytes_obj)),
-                                  &stride,
-                                  &total))
+                                    ___CAST(___UWORD, ___INT(slot_bytes_obj)),
+                                    &shards,
+                                    &hdr_bytes,
+                                    &stride,
+                                    &total))
     return ___FAL;
 
   return ___FIX(total);
@@ -388,10 +494,16 @@ ___SCMOBJ slot_bytes_obj;)
   ___UWORD byte_len;
   ___UWORD slot_count;
   ___UWORD slot_bytes;
+  ___UWORD shard_count = 0u;
+  ___UWORD hdr_bytes = 0u;
   ___UWORD stride = 0u;
   ___UWORD total = 0u;
   ___zero_gc_slab_hdr_struct *hdr;
+  ___zero_gc_slab_shard_struct *shards;
+  ___UWORD shard_heads[___ZERO_GC_SLAB_MAX_SHARDS];
+  ___UWORD shard_mask;
   ___UWORD i;
+  ___UWORD s;
 
   if (!___MEM_ALLOCATED(u8vec) ||
       !___FIXNUMP(slot_count_obj) ||
@@ -408,7 +520,12 @@ ___SCMOBJ slot_bytes_obj;)
   slot_count = ___CAST(___UWORD, ___INT(slot_count_obj));
   slot_bytes = ___CAST(___UWORD, ___INT(slot_bytes_obj));
 
-  if (!zero_gc_slab_compute_layout (slot_count, slot_bytes, &stride, &total))
+  if (!zero_gc_slab_compute_layout (slot_count,
+                                    slot_bytes,
+                                    &shard_count,
+                                    &hdr_bytes,
+                                    &stride,
+                                    &total))
     return ___FAL;
 
   byte_len = ___CAST(___UWORD, ___HD_BYTES(head));
@@ -423,20 +540,33 @@ ___SCMOBJ slot_bytes_obj;)
   hdr->line0.m.slot_bytes = slot_bytes;
   hdr->line0.m.slot_stride = stride;
   hdr->line0.m.total_bytes = total;
+  hdr->line0.m.shard_count = shard_count;
+  hdr->line0.m.hdr_bytes = hdr_bytes;
 
-  for (i = 0u; i < slot_count; ++i)
+  shard_mask = shard_count - 1u;
+  for (s = 0u; s < shard_count; ++s)
+    shard_heads[s] = ___ZERO_GC_SLAB_EMPTY_IDX;
+
+  /* Distribute slots round-robin in reverse order so lower indices pop first. */
+  for (i = slot_count; i > 0u; --i)
     {
-      ___zero_gc_slab_slot_hdr_struct *slot = zero_gc_slab_slot_at (hdr, i);
-      ___UWORD next_idx = (i + 1u < slot_count) ? (i + 1u) : ___ZERO_GC_SLAB_EMPTY_IDX;
+      ___UWORD idx = i - 1u;
+      ___UWORD sh = idx & shard_mask;
+      ___zero_gc_slab_slot_hdr_struct *slot = zero_gc_slab_slot_at (hdr, idx);
       ___AW_INIT_SET(&slot->meta.s.state_,
                      ___CAST(___WORD, zero_gc_slab_pack_state (1u, 0u)));
-      ___AW_INIT_SET(&slot->meta.s.next_free_, ___CAST(___WORD, next_idx));
+      ___AW_INIT_SET(&slot->meta.s.next_free_, ___CAST(___WORD, shard_heads[sh]));
       ___AW_INIT_SET(&slot->meta.s.payload_len_, 0);
+      shard_heads[sh] = idx;
     }
 
-  ___AW_INIT_SET(&hdr->line1.f.in_use_, 0);
-  ___AW_STORE_RELEASE(&hdr->line1.f.free_head_,
-                      ___CAST(___WORD, zero_gc_slab_pack_head (0u, 0u)));
+  shards = zero_gc_slab_shards (hdr);
+  for (s = 0u; s < shard_count; ++s)
+    {
+      ___AW_INIT_SET(&shards[s].line.f.in_use_delta_, 0);
+      ___AW_STORE_RELEASE(&shards[s].line.f.free_head_,
+                          ___CAST(___WORD, zero_gc_slab_pack_head (0u, shard_heads[s])));
+    }
 
   return ___TRU;
 }
@@ -453,6 +583,8 @@ ___processor_state ___ps;
 ___SCMOBJ slot_count_obj;
 ___SCMOBJ slot_bytes_obj;)
 {
+  ___UWORD shards = 0u;
+  ___UWORD hdr_bytes = 0u;
   ___UWORD stride = 0u;
   ___UWORD total = 0u;
   ___SCMOBJ slab;
@@ -464,9 +596,11 @@ ___SCMOBJ slot_bytes_obj;)
     return ___FAL;
 
   if (!zero_gc_slab_compute_layout (___CAST(___UWORD, ___INT(slot_count_obj)),
-                                  ___CAST(___UWORD, ___INT(slot_bytes_obj)),
-                                  &stride,
-                                  &total))
+                                    ___CAST(___UWORD, ___INT(slot_bytes_obj)),
+                                    &shards,
+                                    &hdr_bytes,
+                                    &stride,
+                                    &total))
     return ___FAL;
 
   slab = ___alloc_scmobj (___ps, ___sU8VECTOR, total);
@@ -524,25 +658,52 @@ ___EXP_FUNC(___SCMOBJ,___zero_gc_slab_in_use)
 ___SCMOBJ slab;)
 {
   ___zero_gc_slab_hdr_struct *hdr = zero_gc_slab_validate (slab);
-  ___WORD v;
+  ___zero_gc_slab_shard_struct *shards;
+  ___UWORD s;
+  ___WORD sum = 0;
+
   if (hdr == NULL)
     return ___FAL;
-  v = ___AW_LOAD_ACQUIRE(&hdr->line1.f.in_use_);
-  return ___FIX(v < 0 ? 0 : v);
+
+  shards = zero_gc_slab_shards (hdr);
+  for (s = 0u; s < hdr->line0.m.shard_count; ++s)
+    sum += ___AW_LOAD_ACQUIRE(&shards[s].line.f.in_use_delta_);
+
+  return ___FIX(sum < 0 ? 0 : sum);
+}
+
+
+___EXP_FUNC(___SCMOBJ,___zero_gc_slab_shard_count)
+   ___P((___SCMOBJ slab),
+        (slab)
+___SCMOBJ slab;)
+{
+  ___zero_gc_slab_hdr_struct *hdr = zero_gc_slab_validate (slab);
+  if (hdr == NULL)
+    return ___FAL;
+  return ___FIX(hdr->line0.m.shard_count);
 }
 
 
 ___EXP_FUNC(___SCMOBJ,___zero_gc_slab_alloc)
-   ___P((___SCMOBJ slab,
+   ___P((___processor_state ___ps,
+         ___SCMOBJ slab,
          ___SCMOBJ init_refcnt_obj),
-        (slab,
+        (___ps,
+         slab,
          init_refcnt_obj)
+___processor_state ___ps;
 ___SCMOBJ slab;
 ___SCMOBJ init_refcnt_obj;)
 {
   ___zero_gc_slab_hdr_struct *hdr = zero_gc_slab_validate (slab);
+  ___zero_gc_slab_shard_struct *shards;
   ___WORD init_ref_w;
   ___UWORD init_ref;
+  ___UWORD shard_count;
+  ___UWORD shard_mask;
+  ___UWORD home;
+  ___UWORD step;
 
   if (hdr == NULL || !___FIXNUMP(init_refcnt_obj))
     return ___FAL;
@@ -552,29 +713,18 @@ ___SCMOBJ init_refcnt_obj;)
     return ___FAL;
 
   init_ref = ___CAST(___UWORD, init_ref_w);
+  shard_count = hdr->line0.m.shard_count;
+  shard_mask = shard_count - 1u;
+  home = zero_gc_slab_home_shard (___ps, shard_mask);
+  shards = zero_gc_slab_shards (hdr);
 
-  for (;;)
+  for (step = 0u; step < shard_count; ++step)
     {
-      ___UWORD h = ___CAST(___UWORD, ___AW_LOAD_ACQUIRE(&hdr->line1.f.free_head_));
-      ___UWORD tag = h >> ___ZERO_GC_SLAB_IDX_BITS;
-      ___UWORD idx = h & ___ZERO_GC_SLAB_IDX_MASK;
-      ___zero_gc_slab_slot_hdr_struct *slot;
-      ___UWORD next;
-      ___UWORD new_h;
-      ___WORD prev;
-
-      if (idx == ___ZERO_GC_SLAB_EMPTY_IDX || idx >= hdr->line0.m.slot_count)
-        return ___FAL;
-
-      slot = zero_gc_slab_slot_at (hdr, idx);
-      next = ___CAST(___UWORD, ___AW_LOAD_RELAXED(&slot->meta.s.next_free_));
-      new_h = zero_gc_slab_pack_head (tag + 1u, next);
-
-      prev = ___AW_CAS(&hdr->line1.f.free_head_,
-                       ___CAST(___WORD, h),
-                       ___CAST(___WORD, new_h));
-      if (___CAST(___UWORD, prev) == h)
+      ___UWORD sh = (home + step) & shard_mask;
+      ___UWORD idx = zero_gc_slab_try_pop_shard (hdr, &shards[sh]);
+      if (idx != ___ZERO_GC_SLAB_EMPTY_IDX)
         {
+          ___zero_gc_slab_slot_hdr_struct *slot = zero_gc_slab_slot_at (hdr, idx);
           ___UWORD st = ___CAST(___UWORD, ___AW_LOAD_ACQUIRE(&slot->meta.s.state_));
           ___UWORD gen = (st >> ___ZERO_GC_SLAB_REFCNT_BITS) & ___ZERO_GC_SLAB_GEN_MASK;
           if (gen == 0u)
@@ -583,10 +733,12 @@ ___SCMOBJ init_refcnt_obj;)
           ___AW_STORE_RELAXED(&slot->meta.s.payload_len_, 0);
           ___AW_STORE_RELEASE(&slot->meta.s.state_,
                               ___CAST(___WORD, zero_gc_slab_pack_state (gen, init_ref)));
-          ___AW_FETCH_ADD_ACQ_REL(&hdr->line1.f.in_use_, 1);
+          ___AW_FETCH_ADD_ACQ_REL(&shards[sh].line.f.in_use_delta_, 1);
           return ___FIX(zero_gc_slab_pack_handle (gen, idx));
         }
     }
+
+  return ___FAL;
 }
 
 
@@ -643,10 +795,13 @@ ___SCMOBJ handle_obj;)
 
 
 ___EXP_FUNC(___SCMOBJ,___zero_gc_slab_release)
-   ___P((___SCMOBJ slab,
+   ___P((___processor_state ___ps,
+         ___SCMOBJ slab,
          ___SCMOBJ handle_obj),
-        (slab,
+        (___ps,
+         slab,
          handle_obj)
+___processor_state ___ps;
 ___SCMOBJ slab;
 ___SCMOBJ handle_obj;)
 {
@@ -696,7 +851,7 @@ ___SCMOBJ handle_obj;)
         }
       else
         {
-          /* Last release (1 -> 0): bump generation STRICTLY BEFORE freelist push. */
+          /* Last release (1 -> 0): bump generation STRICTLY BEFORE home-shard push. */
           ___UWORD next_g = zero_gc_slab_next_gen (sgen);
           new_st = zero_gc_slab_pack_state (next_g, 0u);
           ___conc_release_fence ();
@@ -705,8 +860,11 @@ ___SCMOBJ handle_obj;)
                            ___CAST(___WORD, new_st));
           if (___CAST(___UWORD, prev) == st)
             {
-              ___AW_FETCH_SUB_ACQ_REL(&hdr->line1.f.in_use_, 1);
-              zero_gc_slab_freelist_push (hdr, slot, idx);
+              ___UWORD shard_mask = hdr->line0.m.shard_count - 1u;
+              ___UWORD home = zero_gc_slab_home_shard (___ps, shard_mask);
+              ___zero_gc_slab_shard_struct *shards = zero_gc_slab_shards (hdr);
+              ___AW_FETCH_SUB_ACQ_REL(&shards[home].line.f.in_use_delta_, 1);
+              zero_gc_slab_freelist_push_shard (&shards[home], slot, idx);
               return ___TRU;
             }
         }

@@ -13,6 +13,7 @@
     int ffi_park_depth;
     int zero_gc_region_depth_;
     int zero_gc_region_active_;
+    ___UWORD zero_gc_home_proc_id_;
     ___atomic_word_box zero_gc_blocking_wait_;
     int zero_gc_violation_;
     ___WORD *zero_gc_arena_base_;

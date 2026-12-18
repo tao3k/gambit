@@ -217,6 +217,7 @@ ___processor_state outer_ps;)
 #ifndef ___SINGLE_THREADED_VMS
   hot_ps->vmstate = outer_ps->vmstate;
 #endif
+  hot_ps->zero_gc_home_proc_id_ = outer_ps->zero_gc_home_proc_id_;
 
   hot_ps->handler_sfun_conv_error = zero_gc_tag_trap;
   hot_ps->handler_cfun_conv_error = zero_gc_tag_trap;
