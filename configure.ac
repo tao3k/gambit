@@ -510,6 +510,17 @@ fi
 
 AC_SUBST(CONF_SINGLE_HOST_LIMIT)
 
+AC_ARG_ENABLE(structure-tag,
+              AS_HELP_STRING([--enable-structure-tag],
+                             [use the vector tag for structures on compatible 64-bit targets (default is NO)]),
+              [case "$enableval" in
+                 yes) CONF_STRUCTURE_TAG=1 ;;
+                 no)  CONF_STRUCTURE_TAG=0 ;;
+                 *)   AC_MSG_ERROR([--enable-structure-tag expects yes or no]) ;;
+               esac],
+              [CONF_STRUCTURE_TAG=0])
+AC_SUBST(CONF_STRUCTURE_TAG)
+
 ###############################################################################
 #
 # Determine the largest size of a module where the normal C compilation

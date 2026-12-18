@@ -1543,7 +1543,9 @@ ___SIZE_TS bytes;)
 #endif
 #endif
 
-#if ___tVECTOR != ___tSUBTYPED
+#if ___tSTRUCTURE != ___tSUBTYPED
+  if (subtype == ___sSTRUCTURE) return ___STRUCTURE_FROM_BODY(body);
+#elif ___tVECTOR != ___tSUBTYPED
   if (subtype == ___sVECTOR) return ___VECTOR_FROM_BODY(body);
 #endif
 
@@ -1699,7 +1701,9 @@ ___SIZE_TS bytes;)
 #endif
 #endif
 
-#if ___tVECTOR != ___tSUBTYPED
+#if ___tSTRUCTURE != ___tSUBTYPED
+  if (subtype == ___sSTRUCTURE) return ___STRUCTURE_FROM_BODY(body);
+#elif ___tVECTOR != ___tSUBTYPED
   if (subtype == ___sVECTOR) return ___VECTOR_FROM_BODY(body);
 #endif
 
@@ -6561,7 +6565,7 @@ ___PSDKR)
 #endif
 
   mark_array (___PSP
-              ___BODY0_AS(___PROCESSOR_SCMOBJ(___ps),___tSUBTYPED),
+              ___BODY0_AS(___PROCESSOR_SCMOBJ(___ps),___tSTRUCTURE),
               ___PROCESSOR_SIZE);
 }
 
@@ -6579,7 +6583,7 @@ ___PSDKR)
 #endif
 
   mark_array (___PSP
-              ___BODY0_AS(___VM_SCMOBJ(___vms),___tSUBTYPED),
+              ___BODY0_AS(___VM_SCMOBJ(___vms),___tSTRUCTURE),
               ___VM_SIZE);
 }
 

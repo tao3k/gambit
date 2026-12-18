@@ -945,6 +945,7 @@ CONF_PRESERVE_NONE
 CONF_GNUC_HOST_FUNCTION_ATTRIBUTES_OPTIMIZED_MODULE
 CONF_GNUC_HOST_FUNCTION_ATTRIBUTES_UNOPTIMIZED_MODULE
 CONF_OPTIMIZED_MODULE_LIMIT
+CONF_STRUCTURE_TAG
 CONF_SINGLE_HOST_LIMIT
 CONF_ACTIVITY_LOG
 ENABLE_GUIDE
@@ -1048,6 +1049,7 @@ enable_coverage
 enable_feedback1
 enable_feedback2
 enable_single_host
+enable_structure_tag
 enable_optimized_module_limit
 enable_lowlevel_exec
 enable_inline_jumps
@@ -1783,6 +1785,8 @@ Optional Features:
                           the maximum number of control points in the module
                           to use single host mode and the special case N=0
                           avoids a limit)
+  --enable-structure-tag  use the vector tag for structures on compatible
+                          64-bit targets (default is NO)
   --enable-optimized-module-limit=N
                           set the maximal size of a module to use the normal C
                           compilation optimization level (N is the number of
@@ -5123,6 +5127,19 @@ $as_echo "#define ___SINGLE_HOST /**/" >>confdefs.h
     CONF_SINGLE_HOST_LIMIT="$ENABLE_SINGLE_HOST"
     ENABLE_SINGLE_HOST=yes
   fi
+fi
+
+
+
+# Check whether --enable-structure-tag was given.
+if test "${enable_structure_tag+set}" = set; then :
+  enableval=$enable_structure_tag; case "$enableval" in
+                 yes) CONF_STRUCTURE_TAG=1 ;;
+                 no)  CONF_STRUCTURE_TAG=0 ;;
+                 *)   as_fn_error $? "--enable-structure-tag expects yes or no" "$LINENO" 5 ;;
+               esac
+else
+  CONF_STRUCTURE_TAG=0
 fi
 
 

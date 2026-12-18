@@ -428,7 +428,7 @@ ___processor_state ___ps;)
   int i;
   ___SCMOBJ p = ___PROCESSOR_SCMOBJ(___ps);
 
-  ___SUBTYPED_HEADER_SET(p, ___MAKE_HD((___PROCESSOR_SIZE<<___LWS),___sSTRUCTURE,___PERM));
+  ___STRUCTURE_HEADER(p) = ___MAKE_HD((___PROCESSOR_SIZE<<___LWS),___sSTRUCTURE,___PERM);
 
   for (i=0; i<___PROCESSOR_SIZE; i++)
     ___FIELD(STRUCTURE,p,i) = ___FAL;
@@ -453,7 +453,7 @@ ___virtual_machine_state ___vms;)
   int i;
   ___SCMOBJ vm = ___VM_SCMOBJ(___vms);
 
-  ___SUBTYPED_HEADER_SET(vm, ___MAKE_HD((___VM_SIZE<<___LWS),___sSTRUCTURE,___PERM));
+  ___STRUCTURE_HEADER(vm) = ___MAKE_HD((___VM_SIZE<<___LWS),___sSTRUCTURE,___PERM);
 
   for (i=0; i<___VM_SIZE; i++)
     ___FIELD(STRUCTURE,vm,i) = ___FAL;
@@ -1326,7 +1326,10 @@ ___SCMOBJ *ptr;)
 #endif
 #endif
 
-#if ___tVECTOR != ___tSUBTYPED
+#if ___tSTRUCTURE != ___tSUBTYPED
+  if (subtype == ___sSTRUCTURE)
+    return ___STRUCTURE_FROM_START(align (ptr, start, 0));
+#elif ___tVECTOR != ___tSUBTYPED
   if (subtype == ___sVECTOR)
     return ___VECTOR_FROM_START(align (ptr, start, 0));
 #endif
@@ -1730,7 +1733,9 @@ ___module_struct *module;)
       if (___FLONUMP(obj)) continue;
 #endif
 
-#if ___tVECTOR != ___tSUBTYPED
+#if ___tSTRUCTURE != ___tSUBTYPED
+      if (___STRUCTUREP(obj)) p = ___STRUCTURE_TO_START(obj); else
+#elif ___tVECTOR != ___tSUBTYPED
       if (___VECTORP(obj)) p = ___VECTOR_TO_START(obj); else
 #endif
 

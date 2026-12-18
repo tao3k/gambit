@@ -2519,6 +2519,7 @@ ___STORE_U32(base,i,val))
  * ___tSUBTYPED = ___tMEM1
  * ___tPAIR     = ___tMEM2 (or ___tMEM1)
  * ___tVECTOR   = ___tMEM3 (or ___tMEM1)
+ * ___tSTRUCTURE = ___tMEM1 (or ___tMEM3 in place of VECT below)
  * ___tFLONUM   = ___tMEM4 (or ___tMEM1)
  *
  * When ___TB == 2, the 4 tags ___tFIXNUM, ___tSPECIAL, ___tSUBTYPED, and
@@ -2789,7 +2790,11 @@ ___TESTMASK(obj,___MASK(___WORD,tb),tag)
 
 #ifdef ___USE_3_TAG_BITS
 #if ___FLONUM_SELF_TAGGING_TAGS <= 1
+#if @CONF_STRUCTURE_TAG@ && ___WORD_WIDTH == 64
+#define ___tSTRUCTURE ___tMEM3
+#else
 #define ___tVECTOR ___tMEM3
+#endif
 #define ___tFLONUM ___tMEM4
 #else
 #if ___FLONUM_SELF_TAGGING_TAGS <= 3
@@ -3256,6 +3261,14 @@ ___TAG(___CAST_WORDPTR(ptr) - (___REFERENCE_TO_BODY+(n)), ___tFLONUM)
 #define ___FLONUM_TO_START(obj)___FLONUM_TO(obj,-___FLONUM_BODY)
 #define ___FLONUM_TO_END(obj)___FLONUM_TO(obj,___FLONUM_SIZE)
 #define ___FLONUM_TO_BODY(obj)___FLONUM_TO(obj,0)
+
+#define ___STRUCTURE_FROM(ptr,n) \
+___TAG(___CAST_WORDPTR(ptr) - (___REFERENCE_TO_BODY+(n)), ___tSTRUCTURE)
+#define ___STRUCTURE_FROM_START(ptr)___STRUCTURE_FROM(ptr,-___SUBTYPED_BODY)
+#define ___STRUCTURE_FROM_BODY(ptr)___STRUCTURE_FROM(ptr,0)
+#define ___STRUCTURE_FROM_END(ptr,n)___STRUCTURE_FROM(ptr,n)
+#define ___STRUCTURE_TO_START(obj)(___BODY0_AS(obj,___tSTRUCTURE)-___SUBTYPED_BODY)
+#define ___STRUCTURE_HEADER(obj)___BODY0_AS(obj,___tSTRUCTURE)[-1]
 
 #define ___VECTOR_FROM(ptr,n) \
 ___TAG(___CAST_WORDPTR(ptr) - (___REFERENCE_TO_BODY+(n)), ___tVECTOR)
@@ -5766,10 +5779,15 @@ ___FIELD(STRUCTURE,descr,___TYPE_FIELDS)
 #define ___STRUCTURE_TYPE_FIELD(obj) \
 ___FIELD(STRUCTURE,obj,___STRUCTURE_TYPE)
 
-#define ___STRUCTURELENGTH(obj)___FIX(___HD_FIELDS(___SUBTYPED_HEADER(obj)))
+#define ___STRUCTURELENGTH(obj)___FIX(___HD_FIELDS(___STRUCTURE_HEADER(obj)))
 #define ___STRUCTURETYPE(obj)___STRUCTURE_TYPE_FIELD(obj)
 #define ___STRUCTURETYPESET(obj,descr)___STRUCTURE_TYPE_FIELD(obj) = descr;
+#if ___tSTRUCTURE != ___tSUBTYPED
+#define ___STRUCTUREDIOP(x,typeid) \
+(___TESTTYPE(___temp=(x),___tSTRUCTURE)&&___TYPEID(___STRUCTURETYPE(___temp))==(typeid))
+#else
 #define ___STRUCTUREDIOP(x,typeid)___IS_NOT_DOUBLE_AND(x,___IS_ND_STRUCTURE(x)&&___TYPEID(___STRUCTURETYPE(___temp))==(typeid))
+#endif
 #define ___UNCHECKEDSTRUCTUREREF(x,i,type,proc)___FETCH_WORD_FX(___BODY_AS(x,___tSTRUCTURE),i)
 #define ___UNCHECKEDSTRUCTURESET(x,val,i,type,proc)___STORE_WORD_FX(___BODY_AS(x,___tSTRUCTURE),i,val);
 #define ___UNCHECKEDSTRUCTURECAS(x,val,oldval,i,type,proc)___COMPARE_AND_SWAP_WORD(___FXINDX_WORD(___BODY_AS(x,___tSTRUCTURE),i),oldval,val)
@@ -6058,14 +6076,14 @@ ___GCHASHTABLE_HASH_STEP_MULT(hash,step,obj,size)
 #define ___CURRENTTHREADSET(thread)___CURRENTTHREAD = thread;
 
 #define ___PROCESSOR_SCMOBJ(ps) \
-___SUBTYPED_FROM_START(___ALIGNUP((ps)->processor_scmobj,___WS))
+___STRUCTURE_FROM_START(___ALIGNUP((ps)->processor_scmobj,___WS))
 
 #define ___CURRENTPROCESSOR ___PROCESSOR_SCMOBJ(___ps)
 #define ___CURRENTPROCESSORID ___FIX(___PROCESSOR_ID(___ps,___VMSTATE_FROM_PSTATE(___ps)))
 #define ___PROCESSOR(id) ___PROCESSOR_SCMOBJ(___PSTATE_FROM_PROCESSOR_ID(___INT(id),___VMSTATE_FROM_PSTATE(___ps)))
 
 #define ___VM_SCMOBJ(vms) \
-___SUBTYPED_FROM_START(___ALIGNUP((vms)->vm_scmobj,___WS))
+___STRUCTURE_FROM_START(___ALIGNUP((vms)->vm_scmobj,___WS))
 
 #define ___CURRENTVM ___VM_SCMOBJ(___VMSTATE_FROM_PSTATE(___ps))
 
@@ -9380,7 +9398,7 @@ ___BEGIN_ALLOC_SUBTYPED(___MAKE_HD_BYTES(n<<3,___sF64VECTOR));
 ___BEGIN_ALLOC_SUBTYPED(___MAKE_HD_WORDS(n,___sSTRUCTURE));
 #define ___ADD_STRUCTURE_ELEM(i,val)___ADD_SUBTYPED_ELEM(i,val);
 #define ___END_ALLOC_STRUCTURE(n)___END_ALLOC_SUBTYPED(n);
-#define ___GET_STRUCTURE(n)___GET_SUBTYPED(n)
+#define ___GET_STRUCTURE(n)___STRUCTURE_FROM_END(___hp,n)
 
 #define ___BEGIN_ALLOC_VALUES(n) \
 ___BEGIN_ALLOC_SUBTYPED(___MAKE_HD_WORDS(n,___sBOXVALUES));

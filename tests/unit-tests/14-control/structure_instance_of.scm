@@ -37,3 +37,15 @@
                    (##apply ##structure-instance-of?
                             (list obj (##type-id (##structure-type (car objs))))))
                  objs))
+
+;; A structure and a vector can each have a primary tag.  A GC hash
+;; table has neither layout, even when it holds both kinds of keys.
+(define table (make-table test: eq?))
+(define mixed (vector (make-leaf 1 2 3) '#(1 2 3) (make-base 4)))
+(for-each (lambda (obj) (table-set! table obj obj)) (vector->list mixed))
+(cond-expand ((compilation-target C) (##gc)) (else))
+(test-equal '(#t #f #t) (map ##structure? (vector->list mixed)))
+(test-equal '(#f #t #f) (map vector? (vector->list mixed)))
+(test-equal 3 (table-length table))
+(for-each (lambda (obj) (test-eq obj (table-ref table obj))) (vector->list mixed))
+(test-equal 4 (##structure-length (vector-ref mixed 0)))

@@ -650,11 +650,6 @@
     `(##vector-ref ,struct ,index)
     `(##vector-set! ,struct ,index ,@val)))
 
-(##define-macro (macro-subtyped-slot index struct . val)
-  (if (null? val)
-    `(##unchecked-structure-ref ,struct ,index #f #f)
-    `(##unchecked-structure-set! ,struct ,@val ,index #f #f)))
-
 (##define-macro (macro-struct-slot index struct . val)
   (if (null? val)
     `(##unchecked-structure-ref ,struct ,index #f #f)
@@ -676,14 +671,14 @@
 (##define-macro (macro-gc-hash-table-minimal-size) 5)
 (##define-macro (macro-gc-hash-table-minimal-free) 2) ;; need 2 free entries for union/find
 
-(##define-macro (macro-gc-hash-table-flags ht)        `(macro-subtyped-slot 1 ,ht))
-(##define-macro (macro-gc-hash-table-flags-set! ht x) `(macro-subtyped-slot 1 ,ht ,x))
-(##define-macro (macro-gc-hash-table-count ht)        `(macro-subtyped-slot 2 ,ht))
-(##define-macro (macro-gc-hash-table-count-set! ht x) `(macro-subtyped-slot 2 ,ht ,x))
-(##define-macro (macro-gc-hash-table-min-count ht)       `(macro-subtyped-slot 3 ,ht))
-(##define-macro (macro-gc-hash-table-min-count-set! ht x)`(macro-subtyped-slot 3 ,ht ,x))
-(##define-macro (macro-gc-hash-table-free ht)         `(macro-subtyped-slot 4 ,ht))
-(##define-macro (macro-gc-hash-table-free-set! ht x)  `(macro-subtyped-slot 4 ,ht ,x))
+(##define-macro (macro-gc-hash-table-flags ht)        `(##gc-hash-table-field-ref ,ht 1))
+(##define-macro (macro-gc-hash-table-flags-set! ht x) `(##gc-hash-table-field-set! ,ht 1 ,x))
+(##define-macro (macro-gc-hash-table-count ht)        `(##gc-hash-table-field-ref ,ht 2))
+(##define-macro (macro-gc-hash-table-count-set! ht x) `(##gc-hash-table-field-set! ,ht 2 ,x))
+(##define-macro (macro-gc-hash-table-min-count ht)       `(##gc-hash-table-field-ref ,ht 3))
+(##define-macro (macro-gc-hash-table-min-count-set! ht x)`(##gc-hash-table-field-set! ,ht 3 ,x))
+(##define-macro (macro-gc-hash-table-free ht)         `(##gc-hash-table-field-ref ,ht 4))
+(##define-macro (macro-gc-hash-table-free-set! ht x)  `(##gc-hash-table-field-set! ,ht 4 ,x))
 
 (##define-macro (macro-gc-hash-table-key0) 5)
 (##define-macro (macro-gc-hash-table-val0) 6)
