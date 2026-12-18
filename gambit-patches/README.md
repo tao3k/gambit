@@ -23,6 +23,7 @@ Gambit and the changes we maintain in this fork.
 | [`04c2822d`](https://git.cons.io/mighty-gerbils/gambit/commit/04c2822de8387cfc533d4d9702c3d0870bdeea51) | Convert whole flonums to exact integers faster | [#1079](https://github.com/gambit/gambit/pull/1079) |
 | [`ac2515e2`](https://git.cons.io/mighty-gerbils/gambit/commit/ac2515e26de55dc6966030c1296a26354105add4) | Implement ##structure-instance-of? in the universal backend | [#1080](https://github.com/gambit/gambit/pull/1080) |
 | [`f35949fa`](https://git.cons.io/mighty-gerbils/gambit/commit/f35949faaa8c723f8d5184f47804af54e1e41fcf) | Use GCC `preserve_none` for Scheme hosts on x86-64 and AArch64 Linux | Gerbil fork only |
+| [`08453444`](https://git.cons.io/mighty-gerbils/gambit/commit/08453444d3a62504a4c94e6c3e52043be1f6ed17) | Add the #!missing-argument special object | for Gerbil, not upstream |
 
 When you add a fix, commit it with its tests, and then add it to this table. When Gambit merges one,
 write that here too: the next merge of upstream may conflict with our version, and then upstream's
