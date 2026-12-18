@@ -300,7 +300,7 @@ end-of-code
             idx
             max-count))
 
-(define-prim (##no-gc-ring-wait-nonempty! ring spin-iters timeout-us)
+(define-prim (##no-gc-ring-wait-nonempty-raw! ring spin-iters timeout-us)
   (##declare (not interrupts-enabled))
   (##c-code #<<end-of-code
 
@@ -329,6 +329,23 @@ end-of-code
             ring
             spin-iters
             timeout-us))
+
+(define-prim (##no-gc-ring-wait-nonempty! ring spin-iters timeout-us)
+  (##declare (not interrupts-enabled))
+  (let ((normal?
+         (and (##fixnum? timeout-us)
+              (##not (##fx= timeout-us 0))
+              (##c-code
+               "___RESULT = ___BOOLEAN(___ps->no_gc_region_active_ == 0 && ___ps->no_gc_region_depth_ == 0);"))))
+    (if normal?
+        (let ((hook ##no-gc-pre-enter-hook))
+          (if hook (hook))))
+    (let ((res (##no-gc-ring-wait-nonempty-raw! ring spin-iters timeout-us)))
+      (if normal?
+          (##c-code
+           "___AW_STORE_RELEASE(&___ps->no_gc_blocking_wait_, 0);
+            ___RESULT = ___VOID;"))
+      res)))
 
 (define-prim (##no-gc-ring-wake! ring)
   (##declare (not interrupts-enabled))
@@ -339,7 +356,7 @@ ___RESULT = ___EXT(___no_gc_ring_wake) (___ARG1);
 end-of-code
             ring))
 
-(define-prim (##no-gc-mpsc-wait-nonempty! ring spin-iters timeout-us)
+(define-prim (##no-gc-mpsc-wait-nonempty-raw! ring spin-iters timeout-us)
   (##declare (not interrupts-enabled))
   (##c-code #<<end-of-code
 
@@ -368,6 +385,23 @@ end-of-code
             ring
             spin-iters
             timeout-us))
+
+(define-prim (##no-gc-mpsc-wait-nonempty! ring spin-iters timeout-us)
+  (##declare (not interrupts-enabled))
+  (let ((normal?
+         (and (##fixnum? timeout-us)
+              (##not (##fx= timeout-us 0))
+              (##c-code
+               "___RESULT = ___BOOLEAN(___ps->no_gc_region_active_ == 0 && ___ps->no_gc_region_depth_ == 0);"))))
+    (if normal?
+        (let ((hook ##no-gc-pre-enter-hook))
+          (if hook (hook))))
+    (let ((res (##no-gc-mpsc-wait-nonempty-raw! ring spin-iters timeout-us)))
+      (if normal?
+          (##c-code
+           "___AW_STORE_RELEASE(&___ps->no_gc_blocking_wait_, 0);
+            ___RESULT = ___VOID;"))
+      res)))
 
 (define-prim (##no-gc-mpsc-wake! ring)
   (##declare (not interrupts-enabled))

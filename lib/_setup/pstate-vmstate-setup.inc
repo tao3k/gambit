@@ -228,6 +228,7 @@ ___virtual_machine_state ___vms;)
   ___ps->ffi_park_depth = 0;
   ___ps->no_gc_region_depth_ = 0;
   ___ps->no_gc_region_active_ = 0;
+  ___AW_INIT_SET(&___ps->no_gc_blocking_wait_, 0);
   ___ps->no_gc_violation_ = ___NO_GC_VIOLATION_NONE;
   ___ps->no_gc_arena_base_ = NULL;
   ___ps->no_gc_arena_end_ = NULL;

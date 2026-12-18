@@ -411,6 +411,103 @@ ___IMP_FUNC(___SCMOBJ,___no_gc_mpsc_wait_nonempty)
 ___IMP_FUNC(___SCMOBJ,___no_gc_mpsc_wake)
    ___P((___SCMOBJ ring),
         ());
+___IMP_FUNC(___SCMOBJ,___no_gc_broadcast_byte_size)
+   ___P((___SCMOBJ slot_count_obj,
+         ___SCMOBJ slot_bytes_obj),
+        ());
+___IMP_FUNC(___SCMOBJ,___no_gc_broadcast_init)
+   ___P((___SCMOBJ ring,
+         ___SCMOBJ slot_count_obj,
+         ___SCMOBJ slot_bytes_obj),
+        ());
+___IMP_FUNC(___SCMOBJ,___make_no_gc_broadcast)
+   ___P((___processor_state ___ps,
+         ___SCMOBJ slot_count_obj,
+         ___SCMOBJ slot_bytes_obj),
+        ());
+___IMP_FUNC(___SCMOBJ,___make_no_gc_broadcast_cursor)
+   ___P((___processor_state ___ps),
+        ());
+___IMP_FUNC(___SCMOBJ,___no_gc_broadcast_p)
+   ___P((___SCMOBJ ring),
+        ());
+___IMP_FUNC(___SCMOBJ,___no_gc_broadcast_capacity)
+   ___P((___SCMOBJ ring),
+        ());
+___IMP_FUNC(___SCMOBJ,___no_gc_broadcast_slot_bytes)
+   ___P((___SCMOBJ ring),
+        ());
+___IMP_FUNC(___SCMOBJ,___no_gc_broadcast_write_seq)
+   ___P((___SCMOBJ ring),
+        ());
+___IMP_FUNC(___SCMOBJ,___no_gc_broadcast_cursor_attach)
+   ___P((___SCMOBJ ring,
+         ___SCMOBJ cursor_obj),
+        ());
+___IMP_FUNC(___SCMOBJ,___no_gc_broadcast_publish_fixnum)
+   ___P((___SCMOBJ ring,
+         ___SCMOBJ val),
+        ());
+___IMP_FUNC(___SCMOBJ,___no_gc_broadcast_try_read_fixnum)
+   ___P((___SCMOBJ ring,
+         ___SCMOBJ cursor_obj,
+         ___SCMOBJ empty_val,
+         ___SCMOBJ overrun_val),
+        ());
+___IMP_FUNC(___SCMOBJ,___no_gc_broadcast_publish_words)
+   ___P((___SCMOBJ ring,
+         ___SCMOBJ src_vec,
+         ___SCMOBJ idx_obj,
+         ___SCMOBJ count_obj,
+         int subtype),
+        ());
+___IMP_FUNC(___SCMOBJ,___no_gc_broadcast_try_read_words)
+   ___P((___SCMOBJ ring,
+         ___SCMOBJ cursor_obj,
+         ___SCMOBJ dst_vec,
+         ___SCMOBJ idx_obj,
+         ___SCMOBJ count_obj,
+         int subtype),
+        ());
+___IMP_FUNC(___SCMOBJ,___no_gc_broadcast_publish_words_batch)
+   ___P((___SCMOBJ ring,
+         ___SCMOBJ src_vec,
+         ___SCMOBJ idx_obj,
+         ___SCMOBJ frame_count_obj,
+         int subtype),
+        ());
+___IMP_FUNC(___SCMOBJ,___no_gc_broadcast_try_read_words_batch)
+   ___P((___SCMOBJ ring,
+         ___SCMOBJ cursor_obj,
+         ___SCMOBJ dst_vec,
+         ___SCMOBJ idx_obj,
+         ___SCMOBJ max_frames_obj,
+         int subtype),
+        ());
+___IMP_FUNC(___SCMOBJ,___no_gc_broadcast_publish_u8)
+   ___P((___SCMOBJ ring,
+         ___SCMOBJ src_u8,
+         ___SCMOBJ len_obj),
+        ());
+___IMP_FUNC(___SCMOBJ,___no_gc_broadcast_try_read_u8)
+   ___P((___SCMOBJ ring,
+         ___SCMOBJ cursor_obj,
+         ___SCMOBJ dst_u8),
+        ());
+___IMP_FUNC(___SCMOBJ,___no_gc_broadcast_wake_all)
+   ___P((___SCMOBJ ring),
+        ());
+___IMP_FUNC(___SCMOBJ,___no_gc_broadcast_wait_check)
+   ___P((___SCMOBJ ring,
+         ___SCMOBJ cursor_obj,
+         ___SCMOBJ spin_iters_obj),
+        ());
+___IMP_FUNC(___SCMOBJ,___no_gc_broadcast_wait_park)
+   ___P((___processor_state ___ps,
+         ___SCMOBJ ring,
+         ___SCMOBJ cur_pos_obj,
+         ___SCMOBJ timeout_us_obj),
+        ());
 ___IMP_FUNC(___SCMOBJ,___setup_vmstate)
    ___P((___virtual_machine_state ___vms),
         ());

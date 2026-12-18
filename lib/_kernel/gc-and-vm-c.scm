@@ -754,6 +754,10 @@ end-of-code
                 (if (##fx> na 3) (##no-gc-stage-345! a3 a4 a5))
                 (if (##fx> na 6) (##no-gc-stage-67! a6 a7))
                 (##call-in-no-gc-region-staged scratch-words proc na))))
+    (##c-code
+     "if (___ps->no_gc_region_active_ == 0 && ___ps->no_gc_region_depth_ == 0)
+        ___AW_STORE_RELEASE(&___ps->no_gc_blocking_wait_, 0);
+      ___RESULT = ___VOID;")
     (if (##eq? res (macro-absent-obj))
         (##raise (##vector 'no-gc-region-violation (##no-gc-region-last-violation) proc))
         res)))

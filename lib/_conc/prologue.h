@@ -166,6 +166,24 @@ static inline void ___conc_full_fence(void)
 #endif
 }
 
+static inline void ___conc_release_fence(void)
+{
+#if defined(__ATOMIC_RELEASE)
+  __atomic_thread_fence(__ATOMIC_RELEASE);
+#else
+  ___conc_full_fence();
+#endif
+}
+
+static inline void ___conc_acquire_fence(void)
+{
+#if defined(__ATOMIC_ACQUIRE)
+  __atomic_thread_fence(__ATOMIC_ACQUIRE);
+#else
+  ___conc_full_fence();
+#endif
+}
+
 static inline intptr_t ___conc_intptr_load_acq(___CONC_VOLATILE intptr_t *p)
 {
 #if defined(__ATOMIC_ACQUIRE)

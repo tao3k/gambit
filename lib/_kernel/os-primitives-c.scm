@@ -454,6 +454,11 @@ end-of-code
   (##c-code
    "___vm_work_notify_one (___VMSTATE_FROM_PSTATE(___ps)); ___RESULT = ___VOID;"))
 
+(define-prim (##vm-work-notify-all!)
+  (##declare (not interrupts-enabled))
+  (##c-code
+   "___vm_work_notify_all (___VMSTATE_FROM_PSTATE(___ps)); ___RESULT = ___VOID;"))
+
 (define-prim (##vm-work-park-wait-if-unchanged! expected-epoch)
   (##declare (not interrupts-enabled))
   (##c-code #<<end-of-code
