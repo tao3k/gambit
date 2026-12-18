@@ -145,6 +145,9 @@
                      (proc-obj-call-pat-set!
                       proc
                       (call-pattern val))
+                     (proc-obj-zero-gc?-set!
+                      proc
+                      (zero-gc? (node-env val)))
                      (add-constant-var var (make-obj proc))
                      (set! all-procs (cons proc all-procs))
                      (set! const-procs (cons proc const-procs))))))))
@@ -273,7 +276,8 @@
 
         (clear-context)
 
-        (purify-procs procs-to-purify)))))
+        (zero-gc-verify-procs!
+         (purify-procs procs-to-purify))))))
 
 (define *bb* '())
 (define *bbs* '())
@@ -451,6 +455,9 @@
                         (proc-obj-call-pat-set!
                          proc
                          (call-pattern val))
+                        (proc-obj-zero-gc?-set!
+                         proc
+                         (zero-gc? (node-env val)))
                         (set! all-procs (cons proc all-procs))
                         proc)))
                  (bbs
@@ -555,9 +562,12 @@
     (definition-generate-set! def generate)))
 
   (let ((def (table-ref definition-table ptree)))
-    (if (optimize-dead-definitions?
-         (var-name (def-var ptree))
-         (node-env ptree))
+    (if (and (optimize-dead-definitions?
+              (var-name (def-var ptree))
+              (node-env ptree))
+             (not (let ((val (def-val ptree)))
+                    (and (prc? val)
+                         (zero-gc? (node-env val))))))
 
         (delayed-gen def) ;; delay generation of this definition
 

@@ -946,6 +946,8 @@
   (if (= repr targ-repr-boxed)
     code
     (begin
+      (if targ-proc-cur-bb-zero-gc?
+          (set! targ-proc-zero-gc-allocated? #t))
       (targ-need-heap)
       (list (string-append (vector-ref targ-repr-types (- repr 1)) "BOX")
             code))))

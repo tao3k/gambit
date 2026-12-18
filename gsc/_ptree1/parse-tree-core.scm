@@ -484,6 +484,7 @@
 (define-namable-boolean-decl run-time-bindings-sym)
 
 (define-boolean-decl safe-sym)
+(define-boolean-decl zero-gc-sym)
 
 (define-boolean-decl warnings-sym)
 
@@ -559,6 +560,9 @@
 
 (define (add-not-safe env)
   (env-declare env (list safe-sym #f)))
+
+(define (zero-gc? env) ; true iff procedure is statically verified zero-GC
+  (declaration-value zero-gc-sym #f #f env))
 
 (define (warnings? env) ; true iff warnings are not suppressed
   (declaration-value warnings-sym #f #t env))

@@ -98,6 +98,10 @@
                          (not (optimize-dead-definitions?
                                (var-name var)
                                (node-env ptree)))
+                         ;; statically verified zero-gc procedures must always be audited
+                         (let ((val (def-val ptree)))
+                           (and (prc? val)
+                                (zero-gc? (node-env val))))
                          ;; var certainly live and no following def of this var
                          (and (varset-member? var live)
                               (not defined-later?)))))

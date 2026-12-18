@@ -129,6 +129,7 @@
 (define run-time-bindings-sym  (string->canonical-symbol "run-time-bindings"))
 
 (define safe-sym               (string->canonical-symbol "safe"))
+(define zero-gc-sym            (string->canonical-symbol "zero-gc"))
 
 (define warnings-sym           (string->canonical-symbol "warnings"))
 

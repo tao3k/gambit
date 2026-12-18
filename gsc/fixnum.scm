@@ -362,6 +362,7 @@ r4rs-scheme-sym
 r5rs-scheme-sym
 run-time-bindings-sym
 safe-sym
+zero-gc-sym
 scheme-object-sym
 scheme-to-c-notation
 separate-sym
@@ -586,6 +587,7 @@ ref?
 remove-std-ext-rt-bindings
 run-time-binding?
 safe?
+zero-gc?
 scheme-dialect
 self-evaluating?
 set-tag
@@ -677,6 +679,8 @@ bb-lbl-num
 bb-non-branch-instrs
 bb-non-branch-instrs-set!
 bb-precedents
+bb-zero-gc?
+bb-zero-gc?-set!
 bb-put-branch!
 bb-put-non-branch!
 bb-slots-gained
@@ -775,6 +779,8 @@ proc-obj-code
 proc-obj-code-set!
 proc-obj-dead-end?
 proc-obj-dead-end?-set!
+proc-obj-zero-gc?
+proc-obj-zero-gc?-set!
 proc-obj-expand
 proc-obj-expand-set!
 proc-obj-expandable?
@@ -804,6 +810,7 @@ proc-obj-testable?-set!
 proc-obj-type
 proc-obj?
 purify-procs
+zero-gc-verify-procs!
 reachable-procs
 reg-num
 reg?
