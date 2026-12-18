@@ -20,7 +20,10 @@
  *                                producer-local shadow `cached_head_`.
  *       Line 2 (bytes 128..191): consumer-owned `head_` (release-published) +
  *                                consumer-local shadow `cached_tail_`.
- *       Bytes  192+            : contiguous 64-byte-aligned payload slots.
+ *       Line 3 (bytes 192..255): generation-tagged off-heap futex `wait_word_`
+ *                                isolated on its own cache line (zero false
+ *                                sharing with producer/consumer cursors).
+ *       Bytes  256+            : contiguous 64-byte-aligned payload slots.
  *
  * Weak-Memory Ordering & Formal Proofs
  * (`verification/gambit-smp-formal/modern-design/asymmetric-gc-handshake/`):
@@ -31,7 +34,7 @@
 
 #define ___NO_GC_RING_MAGIC          ___CAST(___U64, 0x474D4254524E4731ULL)
 #define ___NO_GC_RING_CACHELINE      64
-#define ___NO_GC_RING_HDR_BYTES      192
+#define ___NO_GC_RING_HDR_BYTES      256
 #define ___NO_GC_RING_MIN_SLOTS      2
 #define ___NO_GC_RING_MAX_SLOTS      1048576
 #define ___NO_GC_RING_MIN_SLOT_BYTES 8
@@ -58,6 +61,11 @@ typedef struct ___no_gc_ring_cons_struct
     ___UWORD cached_tail_;
   } ___no_gc_ring_cons_struct;
 
+typedef struct ___no_gc_ring_wait_struct
+  {
+    ___atomic_u32_box wait_word_;
+  } ___no_gc_ring_wait_struct;
+
 typedef struct ___no_gc_ring_hdr_struct
   {
     union
@@ -75,6 +83,11 @@ typedef struct ___no_gc_ring_hdr_struct
         ___no_gc_ring_cons_struct c;
         unsigned char pad[___NO_GC_RING_CACHELINE];
       } line2;
+    union
+      {
+        ___no_gc_ring_wait_struct w;
+        unsigned char pad[___NO_GC_RING_CACHELINE];
+      } line3;
   } ___no_gc_ring_hdr_struct;
 
 typedef char ___no_gc_ring_hdr_size_assert
@@ -302,6 +315,8 @@ ___SCMOBJ slot_bytes_obj;)
 
   ___AW_INIT_SET(&hdr->line2.c.head_, 0);
   hdr->line2.c.cached_tail_ = 0;
+
+  ___AU32_INIT_SET(&hdr->line3.w.wait_word_, 0u);
 
   /* Release-publish immutable ring geometry before sharing across cores. */
   ___AW_STORE_RELEASE(&hdr->line1.p.tail_, 0);

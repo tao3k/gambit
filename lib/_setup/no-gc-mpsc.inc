@@ -20,7 +20,10 @@
  *                                `total_payload_bytes`).
  *       Line 1 (bytes  64..127): shared multi-producer CAS cursor `enqueue_pos_`.
  *       Line 2 (bytes 128..191): single-consumer cursor `dequeue_pos_`.
- *       Bytes  192+            : `slot_count` 64-byte-aligned slots, each
+ *       Line 3 (bytes 192..255): generation-tagged off-heap futex `wait_word_`
+ *                                isolated on its own cache line (zero false
+ *                                sharing with producer/consumer cursors).
+ *       Bytes  256+            : `slot_count` 64-byte-aligned slots, each
  *                                beginning with an atomic `seq_` turnstile
  *                                (initialized to `0..slot_count-1`) followed
  *                                by `slot_bytes` of payload storage.
@@ -34,7 +37,7 @@
 
 #define ___NO_GC_MPSC_MAGIC          ___CAST(___U64, 0x474D42544D505331ULL)
 #define ___NO_GC_MPSC_CACHELINE      64
-#define ___NO_GC_MPSC_HDR_BYTES      192
+#define ___NO_GC_MPSC_HDR_BYTES      256
 #define ___NO_GC_MPSC_MIN_SLOTS      2
 #define ___NO_GC_MPSC_MAX_SLOTS      1048576
 #define ___NO_GC_MPSC_MIN_SLOT_BYTES 8
@@ -61,6 +64,11 @@ typedef struct ___no_gc_mpsc_cons_struct
     ___atomic_word_box dequeue_pos_;
   } ___no_gc_mpsc_cons_struct;
 
+typedef struct ___no_gc_mpsc_wait_struct
+  {
+    ___atomic_u32_box wait_word_;
+  } ___no_gc_mpsc_wait_struct;
+
 typedef struct ___no_gc_mpsc_hdr_struct
   {
     union
@@ -78,6 +86,11 @@ typedef struct ___no_gc_mpsc_hdr_struct
         ___no_gc_mpsc_cons_struct c;
         unsigned char pad[___NO_GC_MPSC_CACHELINE];
       } line2;
+    union
+      {
+        ___no_gc_mpsc_wait_struct w;
+        unsigned char pad[___NO_GC_MPSC_CACHELINE];
+      } line3;
   } ___no_gc_mpsc_hdr_struct;
 
 typedef char ___no_gc_mpsc_hdr_size_assert
@@ -333,6 +346,7 @@ ___SCMOBJ slot_bytes_obj;)
 
   ___AW_INIT_SET(&hdr->line1.p.enqueue_pos_, 0);
   ___AW_INIT_SET(&hdr->line2.c.dequeue_pos_, 0);
+  ___AU32_INIT_SET(&hdr->line3.w.wait_word_, 0u);
 
   slots = aligned_ptr + ___NO_GC_MPSC_HDR_BYTES;
   for (i = 0; i < sc; ++i)

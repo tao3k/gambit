@@ -38,6 +38,7 @@
 #include "_setup/no-gc-region.inc"
 #include "_setup/no-gc-ring.inc"
 #include "_setup/no-gc-mpsc.inc"
+#include "_setup/no-gc-wait.inc"
 #include "_setup/lowlevel-exec.inc"
 #include "_setup/subprocedure-intro.inc"
 #include "_setup/pstate-vmstate-setup.inc"

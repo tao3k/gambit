@@ -378,6 +378,39 @@ ___IMP_FUNC(___SCMOBJ,___no_gc_mpsc_count)
 ___IMP_FUNC(___SCMOBJ,___no_gc_mpsc_capacity)
    ___P((___SCMOBJ ring),
         ());
+___IMP_FUNC(___SCMOBJ,___no_gc_mpsc_try_push_words_batch)
+   ___P((___processor_state ___ps,
+         ___SCMOBJ ring,
+         ___SCMOBJ src_vec,
+         ___SCMOBJ src_idx_obj,
+         ___SCMOBJ count_obj,
+         int expected_subtype),
+        ());
+___IMP_FUNC(___SCMOBJ,___no_gc_mpsc_try_pop_words_batch)
+   ___P((___SCMOBJ ring,
+         ___SCMOBJ dst_vec,
+         ___SCMOBJ dst_idx_obj,
+         ___SCMOBJ max_count_obj,
+         int expected_subtype),
+        ());
+___IMP_FUNC(___SCMOBJ,___no_gc_ring_wait_nonempty)
+   ___P((___processor_state ___ps,
+         ___SCMOBJ ring,
+         ___SCMOBJ spin_iters_obj,
+         ___SCMOBJ timeout_us_obj),
+        ());
+___IMP_FUNC(___SCMOBJ,___no_gc_ring_wake)
+   ___P((___SCMOBJ ring),
+        ());
+___IMP_FUNC(___SCMOBJ,___no_gc_mpsc_wait_nonempty)
+   ___P((___processor_state ___ps,
+         ___SCMOBJ ring,
+         ___SCMOBJ spin_iters_obj,
+         ___SCMOBJ timeout_us_obj),
+        ());
+___IMP_FUNC(___SCMOBJ,___no_gc_mpsc_wake)
+   ___P((___SCMOBJ ring),
+        ());
 ___IMP_FUNC(___SCMOBJ,___setup_vmstate)
    ___P((___virtual_machine_state ___vms),
         ());

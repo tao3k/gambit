@@ -37,6 +37,8 @@
 
 #define ___CONC_FUTEX_WAIT_U32(addr, expected) \
   ___conc_os_futex_wait_u32((addr), (expected))
+#define ___CONC_FUTEX_WAIT_TIMEOUT_U32(addr, expected, timeout_us) \
+  ___conc_os_futex_wait_timeout_u32((addr), (expected), (timeout_us))
 #define ___CONC_FUTEX_WAKE_ONE_U32(addr) \
   ___conc_os_futex_wake_one_u32((addr))
 #define ___CONC_FUTEX_WAKE_ALL_U32(addr) \

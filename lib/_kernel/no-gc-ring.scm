@@ -249,3 +249,131 @@ ___RESULT = ___EXT(___no_gc_mpsc_capacity) (___ARG1);
 
 end-of-code
             ring))
+
+;;; Batched MPSC Fan-In & Off-Heap Zero-GC Adaptive Futex Wait/Wake Primitives.
+
+(define-prim (##no-gc-mpsc-try-push-f64-batch! ring src-f64 idx count)
+  (##declare (not interrupts-enabled))
+  (##c-code #<<end-of-code
+
+___RESULT = ___EXT(___no_gc_mpsc_try_push_words_batch) (___ps, ___ARG1, ___ARG2, ___ARG3, ___ARG4, ___sF64VECTOR);
+
+end-of-code
+            ring
+            src-f64
+            idx
+            count))
+
+(define-prim (##no-gc-mpsc-try-pop-f64-batch! ring dst-f64 idx max-count)
+  (##declare (not interrupts-enabled))
+  (##c-code #<<end-of-code
+
+___RESULT = ___EXT(___no_gc_mpsc_try_pop_words_batch) (___ARG1, ___ARG2, ___ARG3, ___ARG4, ___sF64VECTOR);
+
+end-of-code
+            ring
+            dst-f64
+            idx
+            max-count))
+
+(define-prim (##no-gc-mpsc-try-push-s64-batch! ring src-s64 idx count)
+  (##declare (not interrupts-enabled))
+  (##c-code #<<end-of-code
+
+___RESULT = ___EXT(___no_gc_mpsc_try_push_words_batch) (___ps, ___ARG1, ___ARG2, ___ARG3, ___ARG4, ___sS64VECTOR);
+
+end-of-code
+            ring
+            src-s64
+            idx
+            count))
+
+(define-prim (##no-gc-mpsc-try-pop-s64-batch! ring dst-s64 idx max-count)
+  (##declare (not interrupts-enabled))
+  (##c-code #<<end-of-code
+
+___RESULT = ___EXT(___no_gc_mpsc_try_pop_words_batch) (___ARG1, ___ARG2, ___ARG3, ___ARG4, ___sS64VECTOR);
+
+end-of-code
+            ring
+            dst-s64
+            idx
+            max-count))
+
+(define-prim (##no-gc-ring-wait-nonempty! ring spin-iters timeout-us)
+  (##declare (not interrupts-enabled))
+  (##c-code #<<end-of-code
+
+___SCMOBJ ___a1 = ___ARG1;
+___SCMOBJ ___a2 = ___ARG2;
+___SCMOBJ ___a3 = ___ARG3;
+___SCMOBJ ___res;
+if (___ps->no_gc_region_active_ == 0 && ___ps->no_gc_region_depth_ == 0)
+  {
+    int ___ri;
+    ___FRAME_STORE_RA(___R0)
+    ___W_ALL
+    for (___ri = 1; ___ri < ___NB_GVM_REGS; ___ri++)
+      ___ps->r[___ri] = ___FAL;
+    ___res = ___EXT(___no_gc_ring_wait_nonempty) (___ps, ___a1, ___a2, ___a3);
+    ___R_ALL
+    ___SET_R0(___FRAME_FETCH_RA)
+  }
+else
+  {
+    ___res = ___EXT(___no_gc_ring_wait_nonempty) (___ps, ___a1, ___a2, ___a3);
+  }
+___RESULT = ___res;
+
+end-of-code
+            ring
+            spin-iters
+            timeout-us))
+
+(define-prim (##no-gc-ring-wake! ring)
+  (##declare (not interrupts-enabled))
+  (##c-code #<<end-of-code
+
+___RESULT = ___EXT(___no_gc_ring_wake) (___ARG1);
+
+end-of-code
+            ring))
+
+(define-prim (##no-gc-mpsc-wait-nonempty! ring spin-iters timeout-us)
+  (##declare (not interrupts-enabled))
+  (##c-code #<<end-of-code
+
+___SCMOBJ ___a1 = ___ARG1;
+___SCMOBJ ___a2 = ___ARG2;
+___SCMOBJ ___a3 = ___ARG3;
+___SCMOBJ ___res;
+if (___ps->no_gc_region_active_ == 0 && ___ps->no_gc_region_depth_ == 0)
+  {
+    int ___ri;
+    ___FRAME_STORE_RA(___R0)
+    ___W_ALL
+    for (___ri = 1; ___ri < ___NB_GVM_REGS; ___ri++)
+      ___ps->r[___ri] = ___FAL;
+    ___res = ___EXT(___no_gc_mpsc_wait_nonempty) (___ps, ___a1, ___a2, ___a3);
+    ___R_ALL
+    ___SET_R0(___FRAME_FETCH_RA)
+  }
+else
+  {
+    ___res = ___EXT(___no_gc_mpsc_wait_nonempty) (___ps, ___a1, ___a2, ___a3);
+  }
+___RESULT = ___res;
+
+end-of-code
+            ring
+            spin-iters
+            timeout-us))
+
+(define-prim (##no-gc-mpsc-wake! ring)
+  (##declare (not interrupts-enabled))
+  (##c-code #<<end-of-code
+
+___RESULT = ___EXT(___no_gc_mpsc_wake) (___ARG1);
+
+end-of-code
+            ring))
