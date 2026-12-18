@@ -173,7 +173,8 @@
             type
             standard
             #f    ;; dead-end?
-            #f))) ;; zero-gc?
+            #f    ;; zero-gc?
+            #f))) ;; zero-gc-export?
     (proc-obj-specialize-set! proc-obj (lambda (env args) proc-obj))
     proc-obj))
 
@@ -206,6 +207,7 @@
 (define (proc-obj-standard obj)               (vector-ref obj 20))
 (define (proc-obj-dead-end? obj)              (vector-ref obj 21))
 (define (proc-obj-zero-gc? obj)               (vector-ref obj 22))
+(define (proc-obj-zero-gc-export? obj)        (vector-ref obj 23))
 
 (define (proc-obj-name-set! obj x)            (vector-set! obj 1 x))
 (define (proc-obj-c-name-set! obj x)          (vector-set! obj 2 x))
@@ -229,6 +231,7 @@
 (define (proc-obj-standard-set! obj x)        (vector-set! obj 20 x))
 (define (proc-obj-dead-end?-set! obj x)       (vector-set! obj 21 x))
 (define (proc-obj-zero-gc?-set! obj x)        (vector-set! obj 22 x))
+(define (proc-obj-zero-gc-export?-set! obj x) (vector-set! obj 23 x))
 
 (define (make-pattern nb-parms nb-opts nb-keys rest?)
   (let* ((max-pos-args (- nb-parms nb-keys (if rest? 1 0)))

@@ -170,6 +170,17 @@
     "##zero-gc-slab-fd-try-write!"
     "##zero-gc-slab-fd-try-readv!"
     "##zero-gc-slab-fd-try-writev!"
+    ;; Monotonic clock & off-heap kqueue/epoll enclave reactor
+    "##zero-gc-monotonic-ns"
+    "##zero-gc-poller?"
+    "##zero-gc-poller-close!"
+    "##zero-gc-poller-add!"
+    "##zero-gc-poller-mod!"
+    "##zero-gc-poller-del!"
+    "##zero-gc-poller-wake!"
+    "##zero-gc-poller-try-poll!"
+    "##zero-gc-poller-wait-raw!"
+    "##zero-gc-poller-wait!"
     ;; Enclave status query
     "##zero-gc-region-last-violation"))
 
@@ -227,7 +238,26 @@
                                        wl)))
                       (loop wl)))))))))
 
-(define (zero-gc-check-instr proc-name instr)
+(define *zero-gc-verified-exports* '())
+(define *zero-gc-required-externs* '())
+
+(define (zero-gc-reset-module-witnesses!)
+  (set! *zero-gc-verified-exports* '())
+  (set! *zero-gc-required-externs* '()))
+
+(define (zero-gc-record-verified-export! pname)
+  (if (not (zero-gc-str-member? pname *zero-gc-verified-exports*))
+      (set! *zero-gc-verified-exports* (cons pname *zero-gc-verified-exports*))))
+
+(define (zero-gc-record-required-extern! gname)
+  (if (not (zero-gc-str-member? gname *zero-gc-required-externs*))
+      (set! *zero-gc-required-externs* (cons gname *zero-gc-required-externs*))))
+
+(define (zero-gc-instr-env instr)
+  (let ((node (comment-get (gvm-instr-comment instr) 'node)))
+    (and node (node-env node))))
+
+(define (zero-gc-check-instr proc-name proc-env local-zgc-names instr)
   (case (gvm-instr-type instr)
 
     ((label)
@@ -272,14 +302,23 @@
                           "from"
                           proc-name))))
                  ((glo? opnd)
-                  (let ((gname (symbol->string (glo-name opnd))))
-                    (if (not (zero-gc-safe-callee-name? gname))
-                        (compiler-user-error
-                          (zero-gc-instr-loc instr)
-                          "zero-gc procedure cannot call unverified global procedure:"
-                          gname
-                          "from"
-                          proc-name))))
+                  (let* ((gsym (glo-name opnd))
+                         (gname (symbol->string gsym))
+                         (ienv (zero-gc-instr-env instr)))
+                    (cond ((zero-gc-safe-callee-name? gname)
+                           #f)
+                          ((zero-gc-str-member? gname local-zgc-names)
+                           #f)
+                          ((or (and ienv (zero-gc-extern? ienv gsym))
+                               (and proc-env (zero-gc-extern? proc-env gsym)))
+                           (zero-gc-record-required-extern! gname))
+                          (else
+                           (compiler-user-error
+                             (zero-gc-instr-loc instr)
+                             "zero-gc procedure cannot call unverified global procedure:"
+                             gname
+                             "from"
+                             proc-name)))))
                  (else
                   (compiler-user-error
                     (zero-gc-instr-loc instr)
@@ -295,19 +334,28 @@
        "zero-gc procedure contains unsupported GVM instruction in:"
        proc-name))))
 
-(define (zero-gc-verify-proc! proc)
+(define (zero-gc-verify-proc! proc local-zgc-names)
   (let ((code (proc-obj-code proc))
         (proc-name (proc-obj-name proc)))
     (cond ((bbs? code)
-           (let ((roots '()))
+           (let ((roots '())
+                 (proc-env #f))
              (if (proc-obj-zero-gc? proc)
                  (bbs-for-each-bb
-                   (lambda (bb) (set! roots (cons bb roots)))
+                   (lambda (bb)
+                     (if (not proc-env)
+                         (let ((lbl (bb-label-instr bb)))
+                           (if (eq? (label-type lbl) 'entry)
+                               (set! proc-env (zero-gc-instr-env lbl)))))
+                     (set! roots (cons bb roots)))
                    code)
                  (bbs-for-each-bb
                    (lambda (bb)
                      (if (zero-gc-bb-entry-declared? bb)
-                         (set! roots (cons bb roots))))
+                         (begin
+                           (if (not proc-env)
+                               (set! proc-env (zero-gc-instr-env (bb-label-instr bb))))
+                           (set! roots (cons bb roots)))))
                    code))
              (if (pair? roots)
                  (begin
@@ -316,13 +364,13 @@
                      (lambda (bb)
                        (if (bb-zero-gc? bb)
                            (begin
-                             (zero-gc-check-instr proc-name (bb-label-instr bb))
+                             (zero-gc-check-instr proc-name proc-env local-zgc-names (bb-label-instr bb))
                              (for-each
                                (lambda (ins)
-                                 (zero-gc-check-instr proc-name ins))
+                                 (zero-gc-check-instr proc-name proc-env local-zgc-names ins))
                                (bb-non-branch-instrs bb))
                              (if (not (null? (bb-branch-instr bb)))
-                                 (zero-gc-check-instr proc-name (bb-branch-instr bb))))))
+                                 (zero-gc-check-instr proc-name proc-env local-zgc-names (bb-branch-instr bb))))))
                      code)))))
           ((proc-obj-zero-gc? proc)
            (compiler-user-error
@@ -331,5 +379,15 @@
              proc-name)))))
 
 (define (zero-gc-verify-procs! procs)
-  (for-each zero-gc-verify-proc! procs)
+  (zero-gc-reset-module-witnesses!)
+  (let ((local-zgc-names '()))
+    (for-each
+      (lambda (p)
+        (if (proc-obj-zero-gc? p)
+            (set! local-zgc-names (cons (proc-obj-name p) local-zgc-names))))
+      procs)
+    (for-each
+      (lambda (p)
+        (zero-gc-verify-proc! p local-zgc-names))
+      procs))
   procs)

@@ -130,9 +130,20 @@
              (table-set! definition-table ptree (make-definition))
 
              (let* ((var (def-var ptree))
+                    (def-rhs (def-val ptree))
+                    (exp-req? (or (zero-gc-export? (node-env ptree) (var-name var))
+                                  (and (prc? def-rhs)
+                                       (zero-gc-export? (node-env def-rhs) (var-name var)))))
                     (val (global-single-def var)))
+               (if (and exp-req?
+                        (not (and (prc? def-rhs) (zero-gc? (node-env def-rhs)))))
+                   (compiler-user-error
+                     (node-source ptree)
+                     "zero-gc-export requires procedure to be declared (zero-gc):"
+                     (symbol->string (var-name var))))
                (if (and val (prc? val))
-                   (let ((proc (prc-proc-obj-get val)))
+                   (let ((proc (prc-proc-obj-get val))
+                         (zgc? (zero-gc? (node-env val))))
                      (proc-obj-name-set!
                       proc
                       (symbol->string (var-name var)))
@@ -147,7 +158,10 @@
                       (call-pattern val))
                      (proc-obj-zero-gc?-set!
                       proc
-                      (zero-gc? (node-env val)))
+                      zgc?)
+                     (proc-obj-zero-gc-export?-set!
+                      proc
+                      (and zgc? exp-req?))
                      (add-constant-var var (make-obj proc))
                      (set! all-procs (cons proc all-procs))
                      (set! const-procs (cons proc const-procs))))))))
@@ -442,7 +456,8 @@
                  (proc
                   (if var-is-const
                       (obj-val var-is-const)
-                      (let ((proc (prc-proc-obj-get val)))
+                      (let ((proc (prc-proc-obj-get val))
+                            (zgc? (zero-gc? (node-env val))))
                         (proc-obj-name-set!
                          proc
                          (symbol->string (var-name var)))
@@ -457,7 +472,10 @@
                          (call-pattern val))
                         (proc-obj-zero-gc?-set!
                          proc
-                         (zero-gc? (node-env val)))
+                         zgc?)
+                        (proc-obj-zero-gc-export?-set!
+                         proc
+                         zgc?)
                         (set! all-procs (cons proc all-procs))
                         proc)))
                  (bbs

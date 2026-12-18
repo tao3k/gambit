@@ -485,6 +485,8 @@
 
 (define-boolean-decl safe-sym)
 (define-boolean-decl zero-gc-sym)
+(define-namable-boolean-decl zero-gc-extern-sym)
+(define-namable-boolean-decl zero-gc-export-sym)
 
 (define-boolean-decl warnings-sym)
 
@@ -563,6 +565,12 @@
 
 (define (zero-gc? env) ; true iff procedure is statically verified zero-GC
   (declaration-value zero-gc-sym #f #f env))
+
+(define (zero-gc-extern? env sym) ; true iff external global sym is declared zero-GC
+  (declaration-value zero-gc-extern-sym sym #f env))
+
+(define (zero-gc-export? env sym) ; true iff top-level sym exports a zero-GC linker witness
+  (declaration-value zero-gc-export-sym sym #f env))
 
 (define (warnings? env) ; true iff warnings are not suppressed
   (declaration-value warnings-sym #f #t env))

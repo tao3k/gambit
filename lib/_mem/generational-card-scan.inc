@@ -69,7 +69,7 @@ ___PSDKR)
             gc_section_reset_cards (sec);
 
           half_base = sec->base + sec->active_offset;
-          half_end = half_base + sec->mature_words;
+          half_end = half_base + sec->minor_scan_words;
           p = half_base;
           while (p < half_end)
             {
@@ -99,7 +99,7 @@ ___PSDKR)
       ___WORD_STORE_RELEASE(&sec->card_dirty_any, 0);
 
       half_base = sec->base + sec->active_offset;
-      half_end = half_base + sec->mature_words;
+      half_end = half_base + sec->minor_scan_words;
       if (half_end <= half_base)
         continue;
 

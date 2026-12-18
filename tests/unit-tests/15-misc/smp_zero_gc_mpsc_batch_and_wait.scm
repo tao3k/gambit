@@ -194,7 +194,7 @@
            (mpsc (##make-zero-gc-mpsc 512 24)) ;; 3 x s64: (pid, seq, chk)
            (hot-buf (make-pinned-s64 (* 32 3))) ;; drain up to 32 frames/call
            (hot-meta (make-pinned-s64 (+ 4 n-prods))) ;; [0]=bad, [1]=wakes, [2]=done, [3]=unused, [4+p]=sum-seq
-           (stop-storm (make-pinned-s64 1))
+           (stop-storm (vector 0))
            (stats-before (##zero-gc-region-stats))
            (viol-before (vector-ref stats-before 1)))
 
@@ -230,7 +230,7 @@
                  (make-thread
                    (lambda ()
                      (let sloop ((i 0))
-                       (if (= (s64vector-ref stop-storm 0) 0)
+                       (if (= (##vector-cas! stop-storm 0 0 0) 0)
                            (begin
                              (make-vector 256 i)
                              (if (= (bitwise-and i 63) 0)
@@ -293,7 +293,7 @@
                            acc))))))
         (for-each thread-join! prod-thrs)
         (let ((done (thread-join! hot-thr)))
-          (s64vector-set! stop-storm 0 1)
+          (##vector-cas! stop-storm 0 1 0)
           (thread-join! storm-thr)
           (check (= done total-msgs) "batched fan-in processed all msgs" done total-msgs)
           (check (= (s64vector-ref hot-meta 0) 0) "zero torn/bad frames" (s64vector-ref hot-meta 0))

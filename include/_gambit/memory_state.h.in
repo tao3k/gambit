@@ -81,6 +81,7 @@ typedef struct ___msect
     struct ___msect *next;       /* next section in list of sections */
     ___SIZE_TS active_offset;    /* active word offset (0 for full-section mature) */
     ___SIZE_TS mature_words;     /* live promoted word extent in active span */
+    ___SIZE_TS minor_scan_words; /* immutable pre-GC mature_words bound during parallel card/evac scan */
     ___SIZE_TS major_snapshot_words; /* SATB snapshot boundary in active span */
     ___SIZE_TS major_hole_start; /* currently claimed Immix hole start */
     ___SIZE_TS major_hole_end;   /* currently claimed Immix hole end */
@@ -305,7 +306,7 @@ ___gc_still_hint_log gc_still_hints_;
 
 /* Non-allocating pre-store SATB deletion buffer + epoch-keyed dedup cache. */
 ___SCMOBJ satb_buf_[___GC_SATB_BUF_SIZE];
-unsigned int satb_idx_;
+___WORD satb_idx_;
 ___VOLATILE ___WORD satb_overflow_;
 ___SCMOBJ satb_seen_[___GC_SATB_SEEN_SIZE];
 ___UWORD satb_seen_epoch_;

@@ -44,6 +44,10 @@
           "zero-gc procedure allocates on the GC heap (e.g. boxed flonum or object allocation):"
           (proc-obj-name proc)))
 
+    (if (and targ-proc-zero-gc?
+             (proc-obj-zero-gc-export? proc))
+        (zero-gc-record-verified-export! (proc-obj-name proc)))
+
 ;;    (targ-repr-end-proc!)
 
     (targ-cell-set! (caddr p) (+ targ-lbl-alloc 1))

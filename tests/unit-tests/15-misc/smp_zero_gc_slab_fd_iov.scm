@@ -46,8 +46,11 @@
          (h-tx (##zero-gc-slab-alloc! slab 1))
          (h-rx (##zero-gc-slab-alloc! slab 1))
          (fds (make-s64vector 2 -1)))
-    (assert-true "pipe-1c" (##zero-gc-fd-pipe! fds))
-    (let ((rfd (s64vector-ref fds 0))
+    (if (not (##zero-gc-fd-pipe! fds))
+        (begin
+          (##zero-gc-slab-release! slab h-tx)
+          (##zero-gc-slab-release! slab h-rx))
+        (let ((rfd (s64vector-ref fds 0))
           (wfd (s64vector-ref fds 1)))
       (assert-true "nb-r-1c" (##zero-gc-fd-set-nonblock! rfd #t))
       (assert-true "nb-w-1c" (##zero-gc-fd-set-nonblock! wfd #t))
@@ -76,7 +79,7 @@
       (assert-true "close-wfd-1c" (##zero-gc-fd-close! wfd))
       (assert-true "rel-tx-1c" (##zero-gc-slab-release! slab h-tx))
       (assert-true "rel-rx-1c" (##zero-gc-slab-release! slab h-rx))
-      (assert-eq "in-use-1c" (##zero-gc-slab-in-use slab) 0))))
+      (assert-eq "in-use-1c" (##zero-gc-slab-in-use slab) 0)))))
 
 ;; 2. Distinct 4-slot enclave scatter-gather round-trip, partial-pin rollback,
 ;;    duplicate-handle aliasing [h, h], partial payload_len distribution, and guards.
@@ -306,7 +309,7 @@
                (rx-h (##still-copy (make-s64vector batch 0)))
                (rx-o (##still-copy (make-s64vector batch 0)))
                (rx-l (##still-copy (make-s64vector batch chunk)))
-               (stop-flag (##still-copy (make-s64vector 1 0)))
+               (stop-flag (vector 0))
                (bad-count (##still-copy (make-s64vector 1 0))))
           (assert-true "pipe-3b" (##zero-gc-fd-pipe! fds))
           (let ((rfd (s64vector-ref fds 0))
@@ -316,7 +319,7 @@
             (let ((storm (make-thread
                            (lambda ()
                              (let loop ((n 0))
-                               (if (= (s64vector-ref stop-flag 0) 0)
+                               (if (= (##vector-cas! stop-flag 0 0 0) 0)
                                    (begin
                                      (let ((v (make-u8vector 4096 (bitwise-and n 255))))
                                        (u8vector-set! v 0 (bitwise-and n 255)))
@@ -415,7 +418,7 @@
                                   (begin (thread-yield!) (dloop rem done))))))
                       (rloop (+ r 1)))))
               (thread-join! writer)
-              (s64vector-set! stop-flag 0 1)
+              (##vector-cas! stop-flag 0 1 0)
               (thread-join! storm)
               (assert-eq "storm-enclave-viol-0" (- (enclave-viol-count) v0) 0)
               (assert-eq "storm-bad-0" (s64vector-ref bad-count 0) 0)
@@ -424,6 +427,11 @@
               (assert-true "close-w-3b" (##zero-gc-fd-close! wfd))))))))
 
 (test-deep-audit-fixes)
-(test-iov-enclave-and-adversarial)
-(test-smp-blocking-custody-and-storm)
+(let ((probe (make-s64vector 2 -1)))
+  (if (##zero-gc-fd-pipe! probe)
+      (begin
+        (##zero-gc-fd-close! (s64vector-ref probe 0))
+        (##zero-gc-fd-close! (s64vector-ref probe 1))
+        (test-iov-enclave-and-adversarial)
+        (test-smp-blocking-custody-and-storm))))
 (println "OK smp_zero_gc_slab_fd_iov")

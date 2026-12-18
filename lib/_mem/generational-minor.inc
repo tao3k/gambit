@@ -202,6 +202,9 @@ ___BOOL force_contract;)
     if (evac_count > 0 && !severe_sparse && ___GSTATE->setup_params.max_heap == 0)
       {
         ___SIZE_TS min_reclaim = ___vms->mem.occupied_words_mature_movable_ >> 3;
+        ___SIZE_TS max_min_reclaim = ___CAST(___SIZE_TS, 32) * ___MSECTION_SIZE;
+        if (min_reclaim > max_min_reclaim)
+          min_reclaim = max_min_reclaim;
         if (total_queued_reclaim < min_reclaim)
           {
             evac_count = 0;
@@ -333,6 +336,22 @@ ___virtual_machine_state ___vms;)
   ___BOOL past_old_alloc = (old_alloc == 0 || old_alloc->gc_gen != 0);
   int np = ___vms->processor_count;
   int i;
+
+  /* Snapshot pre-GC mature_words into immutable minor_scan_words for ALL non-FULL
+   * modes (MINOR, MINOR_EVAC, and FULL_IMMIX) BEFORE the setup BARRIER() and
+   * parallel mark/card-scan, so concurrent tail-hole sealing never races with
+   * scan_dirty_mature_cards. */
+  if (___vms->mem.the_msections_ != 0 && ___vms->mem.nb_msections_mature_ > 0)
+    {
+      int rem = ___vms->mem.nb_msections_mature_;
+      s = ___vms->mem.the_msections_->head;
+      while (rem > 0 && s != 0)
+        {
+          s->minor_scan_words = s->mature_words;
+          s = s->next;
+          rem--;
+        }
+    }
 
   /* Mark existing Survivor band (gc_gen == 2) as from-space (gc_role = 6)
    * without flipping or touching its payload during copying. */

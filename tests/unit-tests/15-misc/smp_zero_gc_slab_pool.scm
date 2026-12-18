@@ -173,12 +173,12 @@
        (n-workers 4)
        (iters (if (running-compiled?) 15000 3000))
        (errs (##still-copy (make-s64vector n-workers 0)))
-       (stop-gc (##still-copy (make-s64vector 1 0)))
+       (stop-gc (vector 0))
        (gc-thread
         (make-thread
          (lambda ()
            (let loop ((k 0))
-             (when (= (s64vector-ref stop-gc 0) 0)
+             (when (= (##vector-cas! stop-gc 0 0 0) 0)
                (let ((junk (make-vector 256 k)))
                  (vector-set! junk 0 k))
                (when (= (bitwise-and k 63) 0)
@@ -224,7 +224,7 @@
   (thread-start! gc-thread)
   (for-each thread-start! workers)
   (for-each thread-join! workers)
-  (s64vector-set! stop-gc 0 1)
+  (##vector-cas! stop-gc 0 1 0)
   (thread-join! gc-thread)
   (let loop ((w 0))
     (when (< w n-workers)
@@ -244,12 +244,12 @@
                       acc
                       (mk (+ k 1) (cons (##make-zero-gc-broadcast-cursor) acc)))))
        (sub-results (##still-copy (make-s64vector (* n-subs 2) 0)))
-       (stop-gc (##still-copy (make-s64vector 1 0)))
+       (stop-gc (vector 0))
        (gc-thread
         (make-thread
          (lambda ()
            (let loop ((k 0))
-             (when (= (s64vector-ref stop-gc 0) 0)
+             (when (= (##vector-cas! stop-gc 0 0 0) 0)
                (let ((junk (make-u8vector 2048 (bitwise-and k 255))))
                  (u8vector-set! junk 0 (bitwise-and k 255)))
                (when (= (bitwise-and k 31) 0)
@@ -316,7 +316,7 @@
   (thread-start! prod-thread)
   (thread-join! prod-thread)
   (for-each thread-join! sub-threads)
-  (s64vector-set! stop-gc 0 1)
+  (##vector-cas! stop-gc 0 1 0)
   (thread-join! gc-thread)
   (let loop ((k 0))
     (when (< k n-subs)

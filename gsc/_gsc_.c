@@ -4,9 +4,9 @@
 409008
 (C)
 "_gsc_"
-("_kernel" "_system" "_num" "_std" "_eval" "_io" "_nonstd" "_thread" "_repl" "_module" "_host" "_utils" "_source" "_parms" "_env" "_ptree1" "_ptree2" "_gvm" "_back" "_front" "_prims" "_assert" "_asm" "_x86" "_arm" "_riscv" "_codegen" "_t-univ-1" "_t-univ-2" "_t-univ-3" "_t-univ-4" "_t-cpu-abstract-machine" "_t-cpu-primitives" "_t-cpu-object-desc" "_t-cpu-utils" "_t-cpu-backend-x86" "_t-cpu-backend-arm" "_t-cpu-backend-riscv" "_t-cpu" "_t-c-1" "_t-c-2" "_t-c-3" "_gsclib" "_gsc")
+("_kernel" "_system" "_num" "_std" "_eval" "_module" "_io" "_nonstd" "_thread" "_repl" "_host" "_utils" "_source" "_parms" "_env" "_ptree1" "_ptree2" "_gvm" "_back" "_front" "_prims" "_assert" "_asm" "_x86" "_arm" "_riscv" "_codegen" "_t-univ-1" "_t-univ-2" "_t-univ-3" "_t-univ-4" "_t-cpu-abstract-machine" "_t-cpu-primitives" "_t-cpu-object-desc" "_t-cpu-utils" "_t-cpu-backend-x86" "_t-cpu-backend-arm" "_t-cpu-backend-riscv" "_t-cpu" "_t-c-1" "_t-c-2" "_t-c-3" "_gsclib" "_gsc")
 ()
-(("_kernel") ("_system") ("_num") ("_std") ("_eval") ("_io") ("_nonstd") ("_thread") ("_repl") ("_module") ("_host" (preload . #t)) ("_utils" (preload . #t)) ("_source" (preload . #t)) ("_parms" (preload . #t)) ("_env" (preload . #t)) ("_ptree1" (preload . #t)) ("_ptree2" (preload . #t)) ("_gvm" (preload . #t)) ("_back" (preload . #t)) ("_front" (preload . #t)) ("_prims" (preload . #t)) ("_assert" (preload . #t)) ("_asm" (preload . #t)) ("_x86" (preload . #t)) ("_arm" (preload . #t)) ("_riscv" (preload . #t)) ("_codegen" (preload . #t)) ("_t-univ-1" (preload . #t)) ("_t-univ-2" (preload . #t)) ("_t-univ-3" (preload . #t)) ("_t-univ-4" (preload . #t)) ("_t-cpu-abstract-machine" (preload . #t)) ("_t-cpu-primitives" (preload . #t)) ("_t-cpu-object-desc" (preload . #t)) ("_t-cpu-utils" (preload . #t)) ("_t-cpu-backend-x86" (preload . #t)) ("_t-cpu-backend-arm" (preload . #t)) ("_t-cpu-backend-riscv" (preload . #t)) ("_t-cpu" (preload . #t)) ("_t-c-1" (preload . #t)) ("_t-c-2" (preload . #t)) ("_t-c-3" (preload . #t)) ("_gsclib" (preload . #t)) ("_gsc" (preload . #t)))
+(("_kernel" (preload . #t)) ("_system" (preload . #t)) ("_num" (preload . #t)) ("_std" (preload . #t)) ("_eval" (preload . #t)) ("_module" (preload . #t)) ("_io" (preload . #t)) ("_nonstd" (preload . #t)) ("_thread" (preload . #t)) ("_repl" (preload . #t)) ("_host" (preload . #t)) ("_utils" (preload . #t)) ("_source" (preload . #t)) ("_parms" (preload . #t)) ("_env" (preload . #t)) ("_ptree1" (preload . #t)) ("_ptree2" (preload . #t)) ("_gvm" (preload . #t)) ("_back" (preload . #t)) ("_front" (preload . #t)) ("_prims" (preload . #t)) ("_assert" (preload . #t)) ("_asm" (preload . #t)) ("_x86" (preload . #t)) ("_arm" (preload . #t)) ("_riscv" (preload . #t)) ("_codegen" (preload . #t)) ("_t-univ-1" (preload . #t)) ("_t-univ-2" (preload . #t)) ("_t-univ-3" (preload . #t)) ("_t-univ-4" (preload . #t)) ("_t-cpu-abstract-machine" (preload . #t)) ("_t-cpu-primitives" (preload . #t)) ("_t-cpu-object-desc" (preload . #t)) ("_t-cpu-utils" (preload . #t)) ("_t-cpu-backend-x86" (preload . #t)) ("_t-cpu-backend-arm" (preload . #t)) ("_t-cpu-backend-riscv" (preload . #t)) ("_t-cpu" (preload . #t)) ("_t-c-1" (preload . #t)) ("_t-c-2" (preload . #t)) ("_t-c-3" (preload . #t)) ("_gsclib" (preload . #t)) ("_gsc" (preload . #t)))
 ( #|*/"*/"symbols|#
 ""
 "##*"
@@ -1867,6 +1867,7 @@
 "##make-zero-gc-broadcast"
 "##make-zero-gc-broadcast-cursor"
 "##make-zero-gc-mpsc"
+"##make-zero-gc-poller"
 "##make-zero-gc-ring"
 "##make-zero-gc-slab"
 "##map"
@@ -3394,6 +3395,8 @@
 "##zero-gc-fd-close!"
 "##zero-gc-fd-pipe!"
 "##zero-gc-fd-set-nonblock!"
+"##zero-gc-fd-socketpair!"
+"##zero-gc-monotonic-ns"
 "##zero-gc-mpsc-capacity"
 "##zero-gc-mpsc-count"
 "##zero-gc-mpsc-try-pop-f64!"
@@ -3411,6 +3414,15 @@
 "##zero-gc-mpsc-wait-nonempty!"
 "##zero-gc-mpsc-wait-nonempty-raw!"
 "##zero-gc-mpsc-wake!"
+"##zero-gc-poller-add!"
+"##zero-gc-poller-close!"
+"##zero-gc-poller-del!"
+"##zero-gc-poller-mod!"
+"##zero-gc-poller-try-poll!"
+"##zero-gc-poller-wait!"
+"##zero-gc-poller-wait-raw!"
+"##zero-gc-poller-wake!"
+"##zero-gc-poller?"
 "##zero-gc-pre-enter-hook-set!"
 "##zero-gc-region-last-violation"
 "##zero-gc-region-stats"
@@ -3900,6 +3912,7 @@
 "_kernel#111"
 "_kernel#112"
 "_kernel#113"
+"_kernel#114"
 "_kernel#12"
 "_kernel#13"
 "_kernel#14"
@@ -5771,6 +5784,8 @@
 "c#proc-obj-testable?-set!"
 "c#proc-obj-type"
 "c#proc-obj-type-set!"
+"c#proc-obj-zero-gc-export?"
+"c#proc-obj-zero-gc-export?-set!"
 "c#proc-obj-zero-gc?"
 "c#proc-obj-zero-gc?-set!"
 "c#proc-obj?"
@@ -7198,8 +7213,14 @@
 "c#zero-gc-bb-entry-declared?"
 "c#zero-gc-bb-outgoing-lbls"
 "c#zero-gc-check-instr"
+"c#zero-gc-export?"
+"c#zero-gc-extern?"
+"c#zero-gc-instr-env"
 "c#zero-gc-instr-loc"
 "c#zero-gc-mark-reachable-bbs!"
+"c#zero-gc-record-required-extern!"
+"c#zero-gc-record-verified-export!"
+"c#zero-gc-reset-module-witnesses!"
 "c#zero-gc-safe-apply-prim?"
 "c#zero-gc-safe-callee-name?"
 "c#zero-gc-str-member?"
@@ -12880,6 +12901,7 @@
 "##zero-gc-broadcast-wait-check"
 "##zero-gc-broadcast-wait-park!"
 "##zero-gc-mpsc-wait-nonempty-raw!"
+"##zero-gc-poller-wait-raw!"
 "##zero-gc-pre-enter-hook"
 "##zero-gc-pre-enter-hook-set!"
 "##zero-gc-region-last-violation"
@@ -13061,6 +13083,7 @@
 "_kernel#111"
 "_kernel#112"
 "_kernel#113"
+"_kernel#114"
 "_kernel#12"
 "_kernel#13"
 "_kernel#14"
@@ -13601,6 +13624,8 @@
 "c#*opnd-table-alloc*"
 "c#*proc*"
 "c#*ptree-port*"
+"c#*zero-gc-required-externs*"
+"c#*zero-gc-verified-exports*"
 "c#=>-sym"
 "c#ISO-8859-1-string-sym"
 "c#ISO-8859-1-sym"
@@ -14623,6 +14648,8 @@
 "c#proc-obj-testable?"
 "c#proc-obj-testable?-set!"
 "c#proc-obj-type"
+"c#proc-obj-zero-gc-export?"
+"c#proc-obj-zero-gc-export?-set!"
 "c#proc-obj-zero-gc?"
 "c#proc-obj-zero-gc?-set!"
 "c#proc-obj?"
@@ -16209,8 +16236,16 @@
 "c#zero-gc-bb-entry-declared?"
 "c#zero-gc-bb-outgoing-lbls"
 "c#zero-gc-check-instr"
+"c#zero-gc-export-sym"
+"c#zero-gc-export?"
+"c#zero-gc-extern-sym"
+"c#zero-gc-extern?"
+"c#zero-gc-instr-env"
 "c#zero-gc-instr-loc"
 "c#zero-gc-mark-reachable-bbs!"
+"c#zero-gc-record-required-extern!"
+"c#zero-gc-record-verified-export!"
+"c#zero-gc-reset-module-witnesses!"
 "c#zero-gc-str-member?"
 "c#zero-gc-sym"
 "c#zero-gc-verify-proc!"
@@ -17334,6 +17369,7 @@
 "##make-zero-gc-broadcast"
 "##make-zero-gc-broadcast-cursor"
 "##make-zero-gc-mpsc"
+"##make-zero-gc-poller"
 "##make-zero-gc-ring"
 "##make-zero-gc-slab"
 "##map"
@@ -17747,6 +17783,8 @@
 "##zero-gc-fd-close!"
 "##zero-gc-fd-pipe!"
 "##zero-gc-fd-set-nonblock!"
+"##zero-gc-fd-socketpair!"
+"##zero-gc-monotonic-ns"
 "##zero-gc-mpsc-capacity"
 "##zero-gc-mpsc-count"
 "##zero-gc-mpsc-try-pop-f64!"
@@ -17763,6 +17801,15 @@
 "##zero-gc-mpsc-try-push-u8!"
 "##zero-gc-mpsc-wait-nonempty!"
 "##zero-gc-mpsc-wake!"
+"##zero-gc-poller-add!"
+"##zero-gc-poller-close!"
+"##zero-gc-poller-del!"
+"##zero-gc-poller-mod!"
+"##zero-gc-poller-try-poll!"
+"##zero-gc-poller-wait!"
+"##zero-gc-poller-wait-park!"
+"##zero-gc-poller-wake!"
+"##zero-gc-poller?"
 "##zero-gc-region-stats"
 "##zero-gc-ring-capacity"
 "##zero-gc-ring-count"
@@ -21545,6 +21592,7 @@ ___DEF_OLD_SYM_GLO(___S__23__23_make_2d_writeenv,___G__23__23_make_2d_writeenv)
 ___DEF_OLD_SYM_GLO(___S__23__23_make_2d_zero_2d_gc_2d_broadcast,___G__23__23_make_2d_zero_2d_gc_2d_broadcast)
 ___DEF_OLD_SYM_GLO(___S__23__23_make_2d_zero_2d_gc_2d_broadcast_2d_cursor,___G__23__23_make_2d_zero_2d_gc_2d_broadcast_2d_cursor)
 ___DEF_OLD_SYM_GLO(___S__23__23_make_2d_zero_2d_gc_2d_mpsc,___G__23__23_make_2d_zero_2d_gc_2d_mpsc)
+___DEF_OLD_SYM_GLO(___S__23__23_make_2d_zero_2d_gc_2d_poller,___G__23__23_make_2d_zero_2d_gc_2d_poller)
 ___DEF_OLD_SYM_GLO(___S__23__23_make_2d_zero_2d_gc_2d_ring,___G__23__23_make_2d_zero_2d_gc_2d_ring)
 ___DEF_OLD_SYM_GLO(___S__23__23_make_2d_zero_2d_gc_2d_slab,___G__23__23_make_2d_zero_2d_gc_2d_slab)
 ___DEF_OLD_SYM_GLO(___S__23__23_map,___G__23__23_map)
@@ -23252,6 +23300,8 @@ ___DEF_OLD_SYM_GLO(___S__23__23_zero_2d_gc_2d_broadcast_3f_,___G__23__23_zero_2d
 ___DEF_OLD_SYM_GLO(___S__23__23_zero_2d_gc_2d_fd_2d_close_21_,___G__23__23_zero_2d_gc_2d_fd_2d_close_21_)
 ___DEF_OLD_SYM_GLO(___S__23__23_zero_2d_gc_2d_fd_2d_pipe_21_,___G__23__23_zero_2d_gc_2d_fd_2d_pipe_21_)
 ___DEF_OLD_SYM_GLO(___S__23__23_zero_2d_gc_2d_fd_2d_set_2d_nonblock_21_,___G__23__23_zero_2d_gc_2d_fd_2d_set_2d_nonblock_21_)
+___DEF_OLD_SYM_GLO(___S__23__23_zero_2d_gc_2d_fd_2d_socketpair_21_,___G__23__23_zero_2d_gc_2d_fd_2d_socketpair_21_)
+___DEF_OLD_SYM_GLO(___S__23__23_zero_2d_gc_2d_monotonic_2d_ns,___G__23__23_zero_2d_gc_2d_monotonic_2d_ns)
 ___DEF_OLD_SYM_GLO(___S__23__23_zero_2d_gc_2d_mpsc_2d_capacity,___G__23__23_zero_2d_gc_2d_mpsc_2d_capacity)
 ___DEF_OLD_SYM_GLO(___S__23__23_zero_2d_gc_2d_mpsc_2d_count,___G__23__23_zero_2d_gc_2d_mpsc_2d_count)
 ___DEF_OLD_SYM_GLO(___S__23__23_zero_2d_gc_2d_mpsc_2d_try_2d_pop_2d_f64_21_,___G__23__23_zero_2d_gc_2d_mpsc_2d_try_2d_pop_2d_f64_21_)
@@ -23269,6 +23319,16 @@ ___DEF_OLD_SYM_GLO(___S__23__23_zero_2d_gc_2d_mpsc_2d_try_2d_push_2d_u8_21_,___G
 ___DEF_OLD_SYM_GLO(___S__23__23_zero_2d_gc_2d_mpsc_2d_wait_2d_nonempty_21_,___G__23__23_zero_2d_gc_2d_mpsc_2d_wait_2d_nonempty_21_)
 ___DEF_OLD_SYM_GLO(___S__23__23_zero_2d_gc_2d_mpsc_2d_wait_2d_nonempty_2d_raw_21_,___G__23__23_zero_2d_gc_2d_mpsc_2d_wait_2d_nonempty_2d_raw_21_)
 ___DEF_OLD_SYM_GLO(___S__23__23_zero_2d_gc_2d_mpsc_2d_wake_21_,___G__23__23_zero_2d_gc_2d_mpsc_2d_wake_21_)
+___DEF_OLD_SYM_GLO(___S__23__23_zero_2d_gc_2d_poller_2d_add_21_,___G__23__23_zero_2d_gc_2d_poller_2d_add_21_)
+___DEF_OLD_SYM_GLO(___S__23__23_zero_2d_gc_2d_poller_2d_close_21_,___G__23__23_zero_2d_gc_2d_poller_2d_close_21_)
+___DEF_OLD_SYM_GLO(___S__23__23_zero_2d_gc_2d_poller_2d_del_21_,___G__23__23_zero_2d_gc_2d_poller_2d_del_21_)
+___DEF_OLD_SYM_GLO(___S__23__23_zero_2d_gc_2d_poller_2d_mod_21_,___G__23__23_zero_2d_gc_2d_poller_2d_mod_21_)
+___DEF_OLD_SYM_GLO(___S__23__23_zero_2d_gc_2d_poller_2d_try_2d_poll_21_,___G__23__23_zero_2d_gc_2d_poller_2d_try_2d_poll_21_)
+___DEF_OLD_SYM_GLO(___S__23__23_zero_2d_gc_2d_poller_2d_wait_21_,___G__23__23_zero_2d_gc_2d_poller_2d_wait_21_)
+___DEF_OLD_SYM_GLO(___S__23__23_zero_2d_gc_2d_poller_2d_wait_2d_park_21_,___G__23__23_zero_2d_gc_2d_poller_2d_wait_2d_park_21_)
+___DEF_OLD_SYM_GLO(___S__23__23_zero_2d_gc_2d_poller_2d_wait_2d_raw_21_,___G__23__23_zero_2d_gc_2d_poller_2d_wait_2d_raw_21_)
+___DEF_OLD_SYM_GLO(___S__23__23_zero_2d_gc_2d_poller_2d_wake_21_,___G__23__23_zero_2d_gc_2d_poller_2d_wake_21_)
+___DEF_OLD_SYM_GLO(___S__23__23_zero_2d_gc_2d_poller_3f_,___G__23__23_zero_2d_gc_2d_poller_3f_)
 ___DEF_OLD_SYM_GLO(___S__23__23_zero_2d_gc_2d_pre_2d_enter_2d_hook,___G__23__23_zero_2d_gc_2d_pre_2d_enter_2d_hook)
 ___DEF_OLD_SYM_GLO(___S__23__23_zero_2d_gc_2d_pre_2d_enter_2d_hook_2d_set_21_,___G__23__23_zero_2d_gc_2d_pre_2d_enter_2d_hook_2d_set_21_)
 ___DEF_OLD_SYM_GLO(___S__23__23_zero_2d_gc_2d_region_2d_last_2d_violation,___G__23__23_zero_2d_gc_2d_region_2d_last_2d_violation)
@@ -23766,6 +23826,7 @@ ___DEF_OLD_SYM_GLO(___S___kernel_23_110,___G___kernel_23_110)
 ___DEF_OLD_SYM_GLO(___S___kernel_23_111,___G___kernel_23_111)
 ___DEF_OLD_SYM_GLO(___S___kernel_23_112,___G___kernel_23_112)
 ___DEF_OLD_SYM_GLO(___S___kernel_23_113,___G___kernel_23_113)
+___DEF_OLD_SYM_GLO(___S___kernel_23_114,___G___kernel_23_114)
 ___DEF_OLD_SYM_GLO(___S___kernel_23_12,___G___kernel_23_12)
 ___DEF_OLD_SYM_GLO(___S___kernel_23_13,___G___kernel_23_13)
 ___DEF_OLD_SYM_GLO(___S___kernel_23_14,___G___kernel_23_14)
@@ -24743,6 +24804,8 @@ ___DEF_OLD_SYM_GLO(___S_c_23__2a_opnd_2d_table_2a_,___G_c_23__2a_opnd_2d_table_2
 ___DEF_OLD_SYM_GLO(___S_c_23__2a_opnd_2d_table_2d_alloc_2a_,___G_c_23__2a_opnd_2d_table_2d_alloc_2a_)
 ___DEF_OLD_SYM_GLO(___S_c_23__2a_proc_2a_,___G_c_23__2a_proc_2a_)
 ___DEF_OLD_SYM_GLO(___S_c_23__2a_ptree_2d_port_2a_,___G_c_23__2a_ptree_2d_port_2a_)
+___DEF_OLD_SYM_GLO(___S_c_23__2a_zero_2d_gc_2d_required_2d_externs_2a_,___G_c_23__2a_zero_2d_gc_2d_required_2d_externs_2a_)
+___DEF_OLD_SYM_GLO(___S_c_23__2a_zero_2d_gc_2d_verified_2d_exports_2a_,___G_c_23__2a_zero_2d_gc_2d_verified_2d_exports_2a_)
 ___DEF_OLD_SYM_GLO(___S_c_23__3d__3e__2d_sym,___G_c_23__3d__3e__2d_sym)
 ___DEF_OLD_SYM_GLO(___S_c_23_ISO_2d_8859_2d_1_2d_string_2d_sym,___G_c_23_ISO_2d_8859_2d_1_2d_string_2d_sym)
 ___DEF_OLD_SYM_GLO(___S_c_23_ISO_2d_8859_2d_1_2d_sym,___G_c_23_ISO_2d_8859_2d_1_2d_sym)
@@ -26010,6 +26073,8 @@ ___DEF_OLD_SYM_GLO(___S_c_23_proc_2d_obj_2d_testable_3f_,___G_c_23_proc_2d_obj_2
 ___DEF_OLD_SYM_GLO(___S_c_23_proc_2d_obj_2d_testable_3f__2d_set_21_,___G_c_23_proc_2d_obj_2d_testable_3f__2d_set_21_)
 ___DEF_OLD_SYM_GLO(___S_c_23_proc_2d_obj_2d_type,___G_c_23_proc_2d_obj_2d_type)
 ___DEF_OLD_SYM_GLO(___S_c_23_proc_2d_obj_2d_type_2d_set_21_,___G_c_23_proc_2d_obj_2d_type_2d_set_21_)
+___DEF_OLD_SYM_GLO(___S_c_23_proc_2d_obj_2d_zero_2d_gc_2d_export_3f_,___G_c_23_proc_2d_obj_2d_zero_2d_gc_2d_export_3f_)
+___DEF_OLD_SYM_GLO(___S_c_23_proc_2d_obj_2d_zero_2d_gc_2d_export_3f__2d_set_21_,___G_c_23_proc_2d_obj_2d_zero_2d_gc_2d_export_3f__2d_set_21_)
 ___DEF_OLD_SYM_GLO(___S_c_23_proc_2d_obj_2d_zero_2d_gc_3f_,___G_c_23_proc_2d_obj_2d_zero_2d_gc_3f_)
 ___DEF_OLD_SYM_GLO(___S_c_23_proc_2d_obj_2d_zero_2d_gc_3f__2d_set_21_,___G_c_23_proc_2d_obj_2d_zero_2d_gc_3f__2d_set_21_)
 ___DEF_OLD_SYM_GLO(___S_c_23_proc_2d_obj_3f_,___G_c_23_proc_2d_obj_3f_)
@@ -27805,8 +27870,16 @@ ___DEF_OLD_SYM_GLO(___S_c_23_x86_2d_routines,___G_c_23_x86_2d_routines)
 ___DEF_OLD_SYM_GLO(___S_c_23_zero_2d_gc_2d_bb_2d_entry_2d_declared_3f_,___G_c_23_zero_2d_gc_2d_bb_2d_entry_2d_declared_3f_)
 ___DEF_OLD_SYM_GLO(___S_c_23_zero_2d_gc_2d_bb_2d_outgoing_2d_lbls,___G_c_23_zero_2d_gc_2d_bb_2d_outgoing_2d_lbls)
 ___DEF_OLD_SYM_GLO(___S_c_23_zero_2d_gc_2d_check_2d_instr,___G_c_23_zero_2d_gc_2d_check_2d_instr)
+___DEF_OLD_SYM_GLO(___S_c_23_zero_2d_gc_2d_export_2d_sym,___G_c_23_zero_2d_gc_2d_export_2d_sym)
+___DEF_OLD_SYM_GLO(___S_c_23_zero_2d_gc_2d_export_3f_,___G_c_23_zero_2d_gc_2d_export_3f_)
+___DEF_OLD_SYM_GLO(___S_c_23_zero_2d_gc_2d_extern_2d_sym,___G_c_23_zero_2d_gc_2d_extern_2d_sym)
+___DEF_OLD_SYM_GLO(___S_c_23_zero_2d_gc_2d_extern_3f_,___G_c_23_zero_2d_gc_2d_extern_3f_)
+___DEF_OLD_SYM_GLO(___S_c_23_zero_2d_gc_2d_instr_2d_env,___G_c_23_zero_2d_gc_2d_instr_2d_env)
 ___DEF_OLD_SYM_GLO(___S_c_23_zero_2d_gc_2d_instr_2d_loc,___G_c_23_zero_2d_gc_2d_instr_2d_loc)
 ___DEF_OLD_SYM_GLO(___S_c_23_zero_2d_gc_2d_mark_2d_reachable_2d_bbs_21_,___G_c_23_zero_2d_gc_2d_mark_2d_reachable_2d_bbs_21_)
+___DEF_OLD_SYM_GLO(___S_c_23_zero_2d_gc_2d_record_2d_required_2d_extern_21_,___G_c_23_zero_2d_gc_2d_record_2d_required_2d_extern_21_)
+___DEF_OLD_SYM_GLO(___S_c_23_zero_2d_gc_2d_record_2d_verified_2d_export_21_,___G_c_23_zero_2d_gc_2d_record_2d_verified_2d_export_21_)
+___DEF_OLD_SYM_GLO(___S_c_23_zero_2d_gc_2d_reset_2d_module_2d_witnesses_21_,___G_c_23_zero_2d_gc_2d_reset_2d_module_2d_witnesses_21_)
 ___DEF_OLD_SYM_GLO(___S_c_23_zero_2d_gc_2d_safe_2d_apply_2d_prim_3f_,___G_c_23_zero_2d_gc_2d_safe_2d_apply_2d_prim_3f_)
 ___DEF_OLD_SYM_GLO(___S_c_23_zero_2d_gc_2d_safe_2d_apply_2d_prims,___G_c_23_zero_2d_gc_2d_safe_2d_apply_2d_prims)
 ___DEF_OLD_SYM_GLO(___S_c_23_zero_2d_gc_2d_safe_2d_callee_2d_name_3f_,___G_c_23_zero_2d_gc_2d_safe_2d_callee_2d_name_3f_)

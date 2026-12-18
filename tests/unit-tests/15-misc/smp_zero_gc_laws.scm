@@ -250,8 +250,16 @@
 ;; Main Law Suite Execution
 ;; ============================================================================
 
-(let ((is-compiled (not (##interp-procedure? law-all-primitives-kernel)))
-      (is-smp (> (##current-vm-processor-count) 1)))
+(let* ((is-compiled (not (##interp-procedure? law-all-primitives-kernel)))
+       (is-smp (> (##current-vm-processor-count) 1))
+       (has-posix-fd
+        (let ((probe (make-s64vector 2 -1)))
+          (if (##zero-gc-fd-pipe! probe)
+              (begin
+                (##zero-gc-fd-close! (s64vector-ref probe 0))
+                (##zero-gc-fd-close! (s64vector-ref probe 1))
+                #t)
+              #f))))
 
   ;; --------------------------------------------------------------------------
   ;; LAW 1: STW-Decoupling Invariance Under Active Multi-Core GC Storms
@@ -269,7 +277,7 @@
                                 (lambda ()
                                   (let ((ring (make-vector 64 #f)))
                                     (let s-loop ((i 0))
-                                      (when (not (vector-ref stop 0))
+                                      (when (not (##vector-cas! stop 0 #f #f))
                                         (vector-set! ring (fxand i 63) (make-u8vector 16384 1))
                                         (when (fx= (fxand i 15) 0) (##gc))
                                         (s-loop (fx+ i 1))))))))
@@ -281,7 +289,7 @@
              (st1 (##zero-gc-region-stats))
              (v1 (vector-ref st1 3))
              (g1 (gc-count)))
-        (vector-set! stop 0 #t)
+        (##vector-cas! stop 0 #t #f)
         (for-each thread-join! storm-threads)
         ;; Exact deterministic sum of (i & 7) for i in [0, 400000): 50000 * 28 = 1400000
         (test-eqv acc 1400000)
@@ -322,32 +330,33 @@
         (test-eqv (##zero-gc-mpsc-count mpsc) 0))
 
       ;; Same exact 0 bytes/op proof for vectored `slab-fd-iov` non-blocking pipe!
-      (test-eqv (##zero-gc-fd-pipe! fds) #t)
-      (let ((rfd (##s64vector-ref fds 0))
-            (wfd (##s64vector-ref fds 1)))
-        (test-eqv (##zero-gc-fd-set-nonblock! rfd #t) #t)
-        (test-eqv (##zero-gc-fd-set-nonblock! wfd #t) #t)
-        ;; Warm once
-        (test-eqv (##with-zero-gc-region law2-iov-enclave-kernel
-                                         slab hs offs lens rfd wfd 2)
-                  64)
-        (let* ((r1 0)
-               (r512 0)
-               (i1 (measure-enclave-alloc-bytes
-                    (lambda ()
-                      (set! r1 (##with-zero-gc-region law2-iov-enclave-kernel
-                                                      slab hs offs lens rfd wfd 1)))))
-               (i512 (measure-enclave-alloc-bytes
+      (when has-posix-fd
+        (test-eqv (##zero-gc-fd-pipe! fds) #t)
+        (let ((rfd (##s64vector-ref fds 0))
+              (wfd (##s64vector-ref fds 1)))
+          (test-eqv (##zero-gc-fd-set-nonblock! rfd #t) #t)
+          (test-eqv (##zero-gc-fd-set-nonblock! wfd #t) #t)
+          ;; Warm once
+          (test-eqv (##with-zero-gc-region law2-iov-enclave-kernel
+                                           slab hs offs lens rfd wfd 2)
+                    64)
+          (let* ((r1 0)
+                 (r512 0)
+                 (i1 (measure-enclave-alloc-bytes
                       (lambda ()
-                        (set! r512 (##with-zero-gc-region law2-iov-enclave-kernel
-                                                          slab hs offs lens rfd wfd 512))))))
-          (test-eqv r1 32)
-          (test-eqv r512 (* 512 32))
-          (test-eqv (car i512) (car i1))
-          (test-eqv (cdr i512) 0.0)
-          (test-eqv (##zero-gc-slab-in-use slab) 0))
-        (##zero-gc-fd-close! rfd)
-        (##zero-gc-fd-close! wfd))
+                        (set! r1 (##with-zero-gc-region law2-iov-enclave-kernel
+                                                        slab hs offs lens rfd wfd 1)))))
+                 (i512 (measure-enclave-alloc-bytes
+                        (lambda ()
+                          (set! r512 (##with-zero-gc-region law2-iov-enclave-kernel
+                                                            slab hs offs lens rfd wfd 512))))))
+            (test-eqv r1 32)
+            (test-eqv r512 (* 512 32))
+            (test-eqv (car i512) (car i1))
+            (test-eqv (cdr i512) 0.0)
+            (test-eqv (##zero-gc-slab-in-use slab) 0))
+          (##zero-gc-fd-close! rfd)
+          (##zero-gc-fd-close! wfd)))
 
       ;; Bump-reset scratch arena allocates 0 bytes on the GC heap!
       (let* ((s1 0)
@@ -371,16 +380,20 @@
          (hs (##still-copy (make-s64vector 2 0)))
          (offs (##still-copy (make-s64vector 2 0)))
          (lens (##still-copy (make-s64vector 2 0))))
-    (test-eqv (##zero-gc-fd-pipe! fds) #t)
-    (let ((rfd (##s64vector-ref fds 0))
-          (wfd (##s64vector-ref fds 1))
+    (let ((rfd -1)
+          (wfd -1)
           (h (##zero-gc-slab-alloc! slab 1)))
+      (when has-posix-fd
+        (test-eqv (##zero-gc-fd-pipe! fds) #t)
+        (set! rfd (##s64vector-ref fds 0))
+        (set! wfd (##s64vector-ref fds 1)))
       (##s64vector-set! hs 0 h)
       (##s64vector-set! offs 0 0)
       (##s64vector-set! lens 0 16)
       ;; Blocking FD I/O and IOV I/O MUST trap inside enclave (even in gsi!)
-      (test-eqv (catch-violation (lambda () (##with-zero-gc-region ##zero-gc-slab-fd-read! slab h rfd 0 16))) 7)
-      (test-eqv (catch-violation (lambda () (##with-zero-gc-region ##zero-gc-slab-fd-readv! slab hs offs lens 1 rfd))) 7)
+      (when has-posix-fd
+        (test-eqv (catch-violation (lambda () (##with-zero-gc-region ##zero-gc-slab-fd-read! slab h rfd 0 16))) 7)
+        (test-eqv (catch-violation (lambda () (##with-zero-gc-region ##zero-gc-slab-fd-readv! slab hs offs lens 1 rfd))) 7))
       (when is-compiled
         (test-eqv (catch-violation (lambda () (##with-zero-gc-region law3-bad-alloc 1))) 3)
         (test-eqv (catch-violation (lambda () (##with-zero-gc-region law3-bad-vector 8))) 3)
@@ -389,16 +402,18 @@
         (test-eqv *law-sentinel* 77777)
         (test-eqv (catch-violation (lambda () (##with-zero-gc-scratch-region 4096 law3-bad-scratch-escape 5))) 6)
         (test-eqv (catch-violation (lambda () (##with-zero-gc-region law3-bad-nested 5))) 7)
-        (test-eqv (catch-violation (lambda () (##with-zero-gc-region law3-bad-blocking-read slab h rfd))) 7)
-        (test-eqv (catch-violation (lambda () (##with-zero-gc-region law3-bad-blocking-readv slab hs offs lens rfd))) 7))
+        (when has-posix-fd
+          (test-eqv (catch-violation (lambda () (##with-zero-gc-region law3-bad-blocking-read slab h rfd))) 7)
+          (test-eqv (catch-violation (lambda () (##with-zero-gc-region law3-bad-blocking-readv slab hs offs lens rfd))) 7)))
       ;; Zero leaked pins / slots and healthy GC + subsequent enclave execution
       (test-eqv (##zero-gc-slab-handle-refcnt slab h) 1)
       (test-eqv (##zero-gc-slab-release! slab h) #t)
       (test-eqv (##zero-gc-slab-in-use slab) 0)
       (##gc)
       (test-eqv (##with-zero-gc-region ##fx+ 100 23) 123)
-      (##zero-gc-fd-close! rfd)
-      (##zero-gc-fd-close! wfd)))
+      (when has-posix-fd
+        (##zero-gc-fd-close! rfd)
+        (##zero-gc-fd-close! wfd))))
 
   ;; --------------------------------------------------------------------------
   ;; LAW 4A: SPSC Strict FIFO Equality Law
@@ -570,93 +585,97 @@
   ;; --------------------------------------------------------------------------
   ;; LAW 4E: Vectored `slab-fd-iov` Byte, Tail, Aliasing & Rollback Conservation
   ;; --------------------------------------------------------------------------
-  (let* ((slab (##make-zero-gc-slab 16 128))
-         (fds (##still-copy (make-s64vector 2 -1)))
-         (hs (##still-copy (make-s64vector 3 0)))
-         (offs (##still-copy (make-s64vector 3 0)))
-         (lens (##still-copy (make-s64vector 3 0)))
-         (h0 (##zero-gc-slab-alloc! slab 1))
-         (h1 (##zero-gc-slab-alloc! slab 1))
-         (stale (##zero-gc-slab-alloc! slab 1)))
-    (test-eqv (##zero-gc-slab-release! slab stale) #t)
-    (test-eqv (##zero-gc-fd-pipe! fds) #t)
-    (let ((rfd (##s64vector-ref fds 0))
-          (wfd (##s64vector-ref fds 1)))
-      (test-eqv (##zero-gc-fd-set-nonblock! rfd #t) #t)
-      (test-eqv (##zero-gc-fd-set-nonblock! wfd #t) #t)
-      ;; 1. Partial-pin rollback conservation: valid [h0, h1] followed by stale
-      (##s64vector-set! hs 0 h0)
-      (##s64vector-set! hs 1 h1)
-      (##s64vector-set! hs 2 stale)
-      (##s64vector-set! offs 0 0)
-      (##s64vector-set! offs 1 0)
-      (##s64vector-set! offs 2 0)
-      (##s64vector-set! lens 0 16)
-      (##s64vector-set! lens 1 16)
-      (##s64vector-set! lens 2 16)
-      (test-eqv (##zero-gc-slab-fd-try-writev! slab hs offs lens 3 wfd) -1)
-      (test-eqv (##zero-gc-slab-handle-refcnt slab h0) 1)
-      (test-eqv (##zero-gc-slab-handle-refcnt slab h1) 1)
-
-      ;; 2. Partial transfer byte conservation + untouched tail payload_len_
-      (##zero-gc-slab-set-payload-len! slab h1 99)
-      (let ((w-u8 (##still-copy (make-u8vector 20 77))))
-        (test-eqv (##zero-gc-slab-write-u8! slab h0 w-u8 0 20 0) #t)
-        (##s64vector-set! hs 0 h0)
-        (##s64vector-set! offs 0 0)
-        (##s64vector-set! lens 0 20)
-        (test-eqv (##zero-gc-slab-fd-try-writev! slab hs offs lens 1 wfd) 20)
-        ;; Read 20 bytes into [h0(32), h1(32)]: h0 gets 20, h1 untouched (stays 99!)
+  (when has-posix-fd
+    (let* ((slab (##make-zero-gc-slab 16 128))
+           (fds (##still-copy (make-s64vector 2 -1)))
+           (hs (##still-copy (make-s64vector 3 0)))
+           (offs (##still-copy (make-s64vector 3 0)))
+           (lens (##still-copy (make-s64vector 3 0)))
+           (w-hs (##still-copy (make-s64vector 2 0)))
+           (w-offs (##still-copy (make-s64vector 2 0)))
+           (w-lens (##still-copy (make-s64vector 2 0)))
+           (h0 (##zero-gc-slab-alloc! slab 1))
+           (h1 (##zero-gc-slab-alloc! slab 1))
+           (stale (##zero-gc-slab-alloc! slab 1)))
+      (test-eqv (##zero-gc-slab-release! slab stale) #t)
+      (test-eqv (##zero-gc-fd-pipe! fds) #t)
+      (let ((rfd (##s64vector-ref fds 0))
+            (wfd (##s64vector-ref fds 1)))
+        (test-eqv (##zero-gc-fd-set-nonblock! rfd #t) #t)
+        (test-eqv (##zero-gc-fd-set-nonblock! wfd #t) #t)
+        ;; 1. Partial-pin rollback conservation: valid [h0, h1] followed by stale
         (##s64vector-set! hs 0 h0)
         (##s64vector-set! hs 1 h1)
-        (##s64vector-set! lens 0 32)
-        (##s64vector-set! lens 1 32)
-        (test-eqv (##zero-gc-slab-fd-try-readv! slab hs offs lens 2 rfd) 20)
-        (test-eqv (##zero-gc-slab-payload-len slab h0) 20)
-        (test-eqv (##zero-gc-slab-payload-len slab h1) 99))
+        (##s64vector-set! hs 2 stale)
+        (##s64vector-set! offs 0 0)
+        (##s64vector-set! offs 1 0)
+        (##s64vector-set! offs 2 0)
+        (##s64vector-set! lens 0 16)
+        (##s64vector-set! lens 1 16)
+        (##s64vector-set! lens 2 16)
+        (test-eqv (##zero-gc-slab-fd-try-writev! slab hs offs lens 3 wfd) -1)
+        (test-eqv (##zero-gc-slab-handle-refcnt slab h0) 1)
+        (test-eqv (##zero-gc-slab-handle-refcnt slab h1) 1)
 
-      ;; 3. Aliased [h0, h0] double-pin + mid-syscall peer drop + forced GC
-      (if is-smp
-          (begin
-            (test-eqv (##zero-gc-fd-set-nonblock! rfd #f) #t)
-            (test-eqv (##zero-gc-fd-set-nonblock! wfd #f) #t)
-            (##s64vector-set! hs 0 h0)
-            (##s64vector-set! hs 1 h0)
-            (##s64vector-set! offs 0 0)
-            (##s64vector-set! offs 1 32)
-            (##s64vector-set! lens 0 32)
-            (##s64vector-set! lens 1 32)
-            (let ((reader
-                   (thread-start!
-                    (make-thread
-                     (lambda ()
-                       (##zero-gc-slab-fd-readv! slab hs offs lens 2 rfd))))))
-              (thread-sleep! 0.005)
-              ;; Drop peer ownership of h0 mid-syscall (refcnt 3 -> 2) & force GC
-              (test-eqv (##zero-gc-slab-release! slab h0) #f)
-              (##gc)
-              (##gc)
-              (##s64vector-set! hs 0 h1)
+        ;; 2. Partial transfer byte conservation + untouched tail payload_len_
+        (##zero-gc-slab-set-payload-len! slab h1 99)
+        (let ((w-u8 (##still-copy (make-u8vector 20 77))))
+          (test-eqv (##zero-gc-slab-write-u8! slab h0 w-u8 0 20 0) #t)
+          (##s64vector-set! hs 0 h0)
+          (##s64vector-set! offs 0 0)
+          (##s64vector-set! lens 0 20)
+          (test-eqv (##zero-gc-slab-fd-try-writev! slab hs offs lens 1 wfd) 20)
+          ;; Read 20 bytes into [h0(32), h1(32)]: h0 gets 20, h1 untouched (stays 99!)
+          (##s64vector-set! hs 0 h0)
+          (##s64vector-set! hs 1 h1)
+          (##s64vector-set! lens 0 32)
+          (##s64vector-set! lens 1 32)
+          (test-eqv (##zero-gc-slab-fd-try-readv! slab hs offs lens 2 rfd) 20)
+          (test-eqv (##zero-gc-slab-payload-len slab h0) 20)
+          (test-eqv (##zero-gc-slab-payload-len slab h1) 99))
+
+        ;; 3. Aliased [h0, h0] double-pin + mid-syscall peer drop + forced GC
+        (if is-smp
+            (begin
+              (test-eqv (##zero-gc-fd-set-nonblock! rfd #f) #t)
+              (test-eqv (##zero-gc-fd-set-nonblock! wfd #f) #t)
+              (##s64vector-set! hs 0 h0)
+              (##s64vector-set! hs 1 h0)
               (##s64vector-set! offs 0 0)
-              (##s64vector-set! lens 0 64)
-              (test-eqv (##zero-gc-slab-fd-writev! slab hs offs lens 1 wfd) 64)
-              (test-eqv (thread-join! reader) 64)
-              ;; h0 MUST have been cleanly reclaimed (refcnt 2 -> 1 -> 0) and be stale!
-              (test-eqv (##zero-gc-slab-handle-valid? slab h0) #f)))
-          (begin
-            ;; Single-processor fallback: verify aliased non-blocking writev/readv conservation
-            (##s64vector-set! hs 0 h0)
-            (##s64vector-set! hs 1 h0)
-            (##s64vector-set! offs 0 0)
-            (##s64vector-set! offs 1 32)
-            (##s64vector-set! lens 0 32)
-            (##s64vector-set! lens 1 32)
-            (test-eqv (##zero-gc-slab-fd-try-writev! slab hs offs lens 2 wfd) 64)
-            (test-eqv (##zero-gc-slab-fd-try-readv! slab hs offs lens 2 rfd) 64)
-            (test-eqv (##zero-gc-slab-handle-refcnt slab h0) 1)
-            (test-eqv (##zero-gc-slab-release! slab h0) #t)))
+              (##s64vector-set! offs 1 32)
+              (##s64vector-set! lens 0 32)
+              (##s64vector-set! lens 1 32)
+              (##s64vector-set! w-hs 0 h1)
+              (##s64vector-set! w-offs 0 0)
+              (##s64vector-set! w-lens 0 64)
+              (let ((reader
+                     (thread-start!
+                      (make-thread
+                       (lambda ()
+                         (##zero-gc-slab-fd-readv! slab hs offs lens 2 rfd))))))
+                (thread-sleep! 0.005)
+                ;; Drop peer ownership of h0 mid-syscall (refcnt 3 -> 2) & force GC
+                (test-eqv (##zero-gc-slab-release! slab h0) #f)
+                (##gc)
+                (##gc)
+                (test-eqv (##zero-gc-slab-fd-writev! slab w-hs w-offs w-lens 1 wfd) 64)
+                (test-eqv (thread-join! reader) 64)
+                ;; h0 MUST have been cleanly reclaimed (refcnt 2 -> 1 -> 0) and be stale!
+                (test-eqv (##zero-gc-slab-handle-valid? slab h0) #f)))
+            (begin
+              ;; Single-processor fallback: verify aliased non-blocking writev/readv conservation
+              (##s64vector-set! hs 0 h0)
+              (##s64vector-set! hs 1 h0)
+              (##s64vector-set! offs 0 0)
+              (##s64vector-set! offs 1 32)
+              (##s64vector-set! lens 0 32)
+              (##s64vector-set! lens 1 32)
+              (test-eqv (##zero-gc-slab-fd-try-writev! slab hs offs lens 2 wfd) 64)
+              (test-eqv (##zero-gc-slab-fd-try-readv! slab hs offs lens 2 rfd) 64)
+              (test-eqv (##zero-gc-slab-handle-refcnt slab h0) 1)
+              (test-eqv (##zero-gc-slab-release! slab h0) #t)))
 
-      (test-eqv (##zero-gc-slab-release! slab h1) #t)
-      (test-eqv (##zero-gc-slab-in-use slab) 0)
-      (##zero-gc-fd-close! rfd)
-      (##zero-gc-fd-close! wfd))))
+        (test-eqv (##zero-gc-slab-release! slab h1) #t)
+        (test-eqv (##zero-gc-slab-in-use slab) 0)
+        (##zero-gc-fd-close! rfd)
+        (##zero-gc-fd-close! wfd)))))

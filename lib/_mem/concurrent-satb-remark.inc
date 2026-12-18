@@ -265,9 +265,9 @@ unsigned int drain_budget;)
 
   /* 1. Drain own SATB buffer (and parked FFI processors' SATB buffers on coord). */
   {
-    unsigned int i;
-    unsigned int n = ___ps->mem.satb_idx_;
-    ___ps->mem.satb_idx_ = 0;
+    ___WORD i;
+    ___WORD n = ___WORD_LOAD_ACQUIRE(&___ps->mem.satb_idx_);
+    ___WORD_STORE_RELEASE(&___ps->mem.satb_idx_, 0);
     for (i = 0; i < n; i++)
       major_mark_obj (___vms, ___ps, ___ps->mem.satb_buf_[i]);
   }
@@ -279,9 +279,9 @@ unsigned int drain_budget;)
         if (!___sync_processor_active(___vms, k))
           {
             ___processor_state pps = ___PSTATE_FROM_PROCESSOR_ID(k, ___vms);
-            unsigned int i;
-            unsigned int n = pps->mem.satb_idx_;
-            pps->mem.satb_idx_ = 0;
+            ___WORD i;
+            ___WORD n = ___WORD_LOAD_ACQUIRE(&pps->mem.satb_idx_);
+            ___WORD_STORE_RELEASE(&pps->mem.satb_idx_, 0);
             for (i = 0; i < n; i++)
               major_mark_obj (___vms, ___ps, pps->mem.satb_buf_[i]);
           }

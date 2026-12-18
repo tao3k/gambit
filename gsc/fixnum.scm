@@ -363,6 +363,8 @@ r5rs-scheme-sym
 run-time-bindings-sym
 safe-sym
 zero-gc-sym
+zero-gc-extern-sym
+zero-gc-export-sym
 scheme-object-sym
 scheme-to-c-notation
 separate-sym
@@ -588,6 +590,8 @@ remove-std-ext-rt-bindings
 run-time-binding?
 safe?
 zero-gc?
+zero-gc-extern?
+zero-gc-export?
 scheme-dialect
 self-evaluating?
 set-tag
@@ -781,6 +785,8 @@ proc-obj-dead-end?
 proc-obj-dead-end?-set!
 proc-obj-zero-gc?
 proc-obj-zero-gc?-set!
+proc-obj-zero-gc-export?
+proc-obj-zero-gc-export?-set!
 proc-obj-expand
 proc-obj-expand-set!
 proc-obj-expandable?
@@ -811,6 +817,10 @@ proc-obj-type
 proc-obj?
 purify-procs
 zero-gc-verify-procs!
+zero-gc-str-member?
+zero-gc-record-verified-export!
+*zero-gc-verified-exports*
+*zero-gc-required-externs*
 reachable-procs
 reg-num
 reg?

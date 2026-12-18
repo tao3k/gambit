@@ -376,16 +376,23 @@ ___SCMOBJ old_val;)
 
  satb_buffer_obj:
 
-  if (___ps->mem.satb_idx_ >= ___GC_SATB_BUF_SIZE)
-    major_flush_satb_buf (___ps);
+  {
+    ___WORD satb_i = ___WORD_LOAD_RELAXED(&___ps->mem.satb_idx_);
+    if (satb_i >= ___GC_SATB_BUF_SIZE)
+      {
+        major_flush_satb_buf (___ps);
+        satb_i = ___WORD_LOAD_RELAXED(&___ps->mem.satb_idx_);
+      }
 
-  if (___ps->mem.satb_idx_ < ___GC_SATB_BUF_SIZE)
-    {
-      ___ps->mem.satb_buf_[___ps->mem.satb_idx_++] = old_val;
-      ___ps->mem.satb_seen_[seen_idx] = old_val;
-    }
-  else
-    ___WORD_STORE_RELEASE(&___ps->mem.satb_overflow_, 1);
+    if (satb_i < ___GC_SATB_BUF_SIZE)
+      {
+        ___ps->mem.satb_buf_[satb_i] = old_val;
+        ___WORD_STORE_RELEASE(&___ps->mem.satb_idx_, satb_i + 1);
+        ___ps->mem.satb_seen_[seen_idx] = old_val;
+      }
+    else
+      ___WORD_STORE_RELEASE(&___ps->mem.satb_overflow_, 1);
+  }
 }
 
 

@@ -330,13 +330,13 @@ ___HIDDEN void major_flush_satb_buf
 ___processor_state ___ps;)
 {
   ___virtual_machine_state ___vms = ___VMSTATE_FROM_PSTATE(___ps);
-  unsigned int n = ___ps->mem.satb_idx_;
-  unsigned int i;
+  ___WORD n = ___WORD_LOAD_ACQUIRE(&___ps->mem.satb_idx_);
+  ___WORD i;
 
-  if (n == 0)
+  if (n <= 0)
     return;
 
-  ___ps->mem.satb_idx_ = 0;
+  ___WORD_STORE_RELEASE(&___ps->mem.satb_idx_, 0);
   for (i = 0; i < n; i++)
     major_mark_obj (___vms, ___ps, ___ps->mem.satb_buf_[i]);
   major_flush_local_mark_buf (___ps);
@@ -551,7 +551,7 @@ ___processor_state ___ps; unsigned int budget; ___BOOL is_concurrent;)
 
   /* Only acquire active worker credit when this processor actually has local
    * work or pops a non-empty batch; idle probes never bump major_mark_quiescence_. */
-  if (___ps->mem.satb_idx_ > 0 || ___ps->mem.major_mark_local_idx_ > 0)
+  if (___WORD_LOAD_ACQUIRE(&___ps->mem.satb_idx_) > 0 || ___ps->mem.major_mark_local_idx_ > 0)
     {
       active = 1;
 #ifndef ___SINGLE_THREADED_VMS
@@ -559,7 +559,7 @@ ___processor_state ___ps; unsigned int budget; ___BOOL is_concurrent;)
 #else
       ___vms->mem.major_mark_quiescence_++;
 #endif
-      if (___ps->mem.satb_idx_ > 0)
+      if (___WORD_LOAD_ACQUIRE(&___ps->mem.satb_idx_) > 0)
         major_flush_satb_buf (___ps);
     }
 
@@ -896,7 +896,7 @@ ___virtual_machine_state ___vms;)
             ___conc_bloom_mask (sh);
           base = ___CAST(___WORD*, base[___STILL_LINK]);
         }
-      ps->mem.satb_idx_ = 0;
+      ___WORD_STORE_RELEASE(&ps->mem.satb_idx_, 0);
       ___WORD_STORE_RELEASE(&ps->mem.satb_overflow_, 0);
       ps->mem.satb_seen_epoch_ = 0;
       ps->mem.major_mark_local_idx_ = 0;

@@ -260,7 +260,7 @@ ___processor_state ___ps;)
   ___ps->mem.smp_active_ =
     (___VMSTATE_FROM_PSTATE(___ps)->processor_count > 1) ? 1 : 0;
   ___GC_SYNC_WB_FLAGS (___ps);
-  ___ps->mem.satb_idx_ = 0;
+  ___WORD_STORE_RELEASE(&___ps->mem.satb_idx_, 0);
   ___ps->mem.satb_overflow_ = 0;
   ___ps->mem.satb_seen_epoch_ = 0;
   ___ps->mem.major_mark_local_idx_ = 0;
@@ -414,7 +414,7 @@ ___virtual_machine_state ___vms;)
   ___vms->mem.major_mark_stack_cap_ = 0;
   ___vms->mem.major_sweep_secs_ = 0;
   ___vms->mem.major_sweep_cap_ = 0;
-  ___vms->mem.major_sweep_limit_ = 0;
+  ___WORD_STORE_RELEASE(&___vms->mem.major_sweep_limit_, 0);
   ___vms->mem.major_sweep_cursor_ = 0;
   ___vms->mem.major_sweep_done_ = 0;
   ___vms->mem.major_sweep_live_words_ = 0;
@@ -663,7 +663,7 @@ ___processor_state src_ps;)
 
   /* Flush SATB & local mark buffers and migrate overflow/still hints so an
    * online VM shrink during active concurrent SATB marking loses zero edges. */
-  if (src_ps->mem.satb_idx_ > 0)
+  if (___WORD_LOAD_ACQUIRE(&src_ps->mem.satb_idx_) > 0)
     major_flush_satb_buf (src_ps);
   if (src_ps->mem.major_mark_local_idx_ > 0)
     major_flush_local_mark_buf (src_ps);

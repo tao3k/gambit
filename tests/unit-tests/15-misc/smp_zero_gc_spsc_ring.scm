@@ -196,7 +196,7 @@
             (ring-in  (##make-zero-gc-ring 256 32))
             (ring-out (##make-zero-gc-ring 256 32))
             (hot-buf  (##still-copy (make-f64vector 9 0.0)))
-            (stop-storm #f)
+            (stop-storm (vector 0))
             (viol-before (vector-ref (##zero-gc-region-stats) 1))
             (storm-thr
               (thread-start!
@@ -204,7 +204,7 @@
                   (lambda ()
                     (let ((anchor (make-vector 2048 #f)))
                       (let loop ((k 0))
-                        (if (not stop-storm)
+                        (if (= (##vector-cas! stop-storm 0 0 0) 0)
                           (begin
                             (vector-set! anchor (modulo k 2048) (make-vector 64 k))
                             (if (= (modulo k 1024) 0) (##gc))
@@ -283,7 +283,7 @@
        (thread-join! ingress-thr)
        (let ((hot-res (thread-join! hot-thr))
              (eg-res  (thread-join! egress-thr)))
-         (set! stop-storm #t)
+         (##vector-cas! stop-storm 0 1 0)
          (thread-join! storm-thr)
          (assert-eq! "hot-pipeline-res" hot-res n-msgs)
          (assert-eq! "egress-res" eg-res 'egress-ok)

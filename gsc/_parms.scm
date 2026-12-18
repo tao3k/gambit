@@ -130,6 +130,8 @@
 
 (define safe-sym               (string->canonical-symbol "safe"))
 (define zero-gc-sym            (string->canonical-symbol "zero-gc"))
+(define zero-gc-extern-sym     (string->canonical-symbol "zero-gc-extern"))
+(define zero-gc-export-sym     (string->canonical-symbol "zero-gc-export"))
 
 (define warnings-sym           (string->canonical-symbol "warnings"))
 

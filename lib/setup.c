@@ -45,6 +45,7 @@
 #include "_zero_gc/slab-io.inc"
 #include "_zero_gc/slab-fd-io.inc"
 #include "_zero_gc/slab-fd-iov.inc"
+#include "_zero_gc/poller.inc"
 #include "_setup/lowlevel-exec.inc"
 #include "_setup/subprocedure-intro.inc"
 #include "_setup/pstate-vmstate-setup.inc"

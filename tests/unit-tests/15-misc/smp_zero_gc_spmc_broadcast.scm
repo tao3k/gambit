@@ -160,14 +160,14 @@
 (let ()
   (let* ((total-msgs 50000)
          (bcast (##make-zero-gc-broadcast 8 32))
-         (done-flag (make-still-s64 2 0))
+         (done-ring (##make-zero-gc-ring 4 8))
          (stats (make-still-s64 9 0)) ;; per-sub: delivered, torn, final-pos
          (run-enclave-sub
           (lambda (sub-id)
             (let ((cur (##make-zero-gc-broadcast-cursor))
                   (buf (make-still-s64 4 0)))
               (run-maybe-enclave
-               (lambda (bcast done-flag stats cur buf total-msgs sub-id)
+               (lambda (bcast done-ring stats cur buf total-msgs sub-id)
                  (let loop ((deliv 0) (torn 0))
                    (let ((rc (##zero-gc-broadcast-try-read-s64! bcast cur buf 0 4)))
                      (cond
@@ -186,7 +186,7 @@
                        ;; Overrun detected cleanly; continue from snapped cursor.
                        (loop deliv torn))
                       (else
-                       (if (and (##fx= (##s64vector-ref done-flag 0) 1)
+                       (if (and (##fx> (##zero-gc-ring-count done-ring) 0)
                                 (##fx>= (##s64vector-ref cur 0) total-msgs))
                            (begin
                              (##s64vector-set! stats (##fx* sub-id 3) deliv)
@@ -194,7 +194,7 @@
                              (##s64vector-set! stats (##fx+ (##fx* sub-id 3) 2)
                                                (##fx+ deliv (##s64vector-ref cur 1))))
                            (loop deliv torn)))))))
-               bcast done-flag stats cur buf total-msgs sub-id))))
+               bcast done-ring stats cur buf total-msgs sub-id))))
          (run-normal-sub
           (lambda (sub-id)
             (let ((cur (##make-zero-gc-broadcast-cursor))
@@ -219,7 +219,7 @@
                    ((fx= rc -2)
                     (loop deliv torn (fx+ iter 1)))
                    (else
-                    (if (and (= (s64vector-ref done-flag 0) 1)
+                    (if (and (> (##zero-gc-ring-count done-ring) 0)
                              (>= (s64vector-ref cur 0) total-msgs))
                         (begin
                           (s64vector-set! stats (fx* sub-id 3) deliv)
@@ -236,7 +236,7 @@
               (lambda ()
                 (let ((pbuf (make-still-s64 4 0)))
                   (run-maybe-enclave
-                   (lambda (bcast done-flag pbuf total-msgs)
+                   (lambda (bcast done-ring pbuf total-msgs)
                      (let loop ((i 0))
                        (if (##fx< i total-msgs)
                            (begin
@@ -246,8 +246,8 @@
                              (##s64vector-set! pbuf 3 (##fx+ (##fx* i 11) 3))
                              (##zero-gc-broadcast-publish-s64! bcast pbuf 0 4)
                              (loop (##fx+ i 1)))))
-                     (##s64vector-set! done-flag 0 1))
-                   bcast done-flag pbuf total-msgs))))))
+                     (##zero-gc-ring-try-push-fixnum! done-ring 1))
+                   bcast done-ring pbuf total-msgs))))))
     (thread-start! t1)
     (thread-start! t2)
     (thread-start! t3)

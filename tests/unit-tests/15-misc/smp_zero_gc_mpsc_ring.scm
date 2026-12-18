@@ -173,7 +173,7 @@
        (mpsc (##make-zero-gc-mpsc 4096 24)) ;; 3 x s64: (prod-id, seq, checksum)
        (spsc-out (##make-zero-gc-ring 4096 24))
        (hot-work (make-pinned-s64 6)) ;; [0..2]=in-frame, [3]=bad-count, [4]=recv-count, [5]=unused
-       (stop-storm (make-pinned-s64 1))
+       (stop-storm (vector 0))
        (stats-before (##zero-gc-region-stats))
        (viol-before (vector-ref stats-before 1)))
 
@@ -206,7 +206,7 @@
                              (make-thread
                                (lambda ()
                                  (let sloop ((i 0))
-                                   (if (= (s64vector-ref stop-storm 0) 0)
+                                   (if (= (##vector-cas! stop-storm 0 0 0) 0)
                                        (begin
                                          (make-vector 256 i)
                                          (if (= (bitwise-and i 63) 0)
@@ -284,7 +284,7 @@
         (for-each thread-join! prod-threads)
         (let ((hot-done (thread-join! hot-thread))
               (egress-res (thread-join! egress-thread)))
-          (s64vector-set! stop-storm 0 1)
+          (##vector-cas! stop-storm 0 1 0)
           (for-each thread-join! storm-threads)
           (check (= hot-done total-msgs) "hot core processed all fan-in msgs" hot-done total-msgs)
           (check (= (s64vector-ref hot-work 3) 0) "hot core saw zero torn frames" (s64vector-ref hot-work 3))
