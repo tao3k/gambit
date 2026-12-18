@@ -988,9 +988,23 @@ end-of-code
               (case name
                 ((vector)
 #<<end-of-code
-  void *src = ___CAST(void*,&___VECTORELEM(___ARG1,___INT(___ARG2)));
-  void *dst = ___CAST(void*,&___VECTORELEM(___ARG4,___INT(___ARG5)));
-  ___SIZE_TS len = ___INT(___FIXSUB(___ARG3,___ARG2)) * ___WS;
+  ___WORD *src = &___VECTORELEM(___ARG1,___INT(___ARG2));
+  ___WORD *dst = &___VECTORELEM(___ARG4,___INT(___ARG5));
+  ___SIZE_TS count = ___INT(___FIXSUB(___ARG3,___ARG2));
+  ___SIZE_TS i;
+  ___GC_WRITE_BARRIER_RANGE(___ps, ___ARG4, dst, count);
+  if (dst < src || dst >= src + count)
+    {
+      for (i = 0; i < count; i++)
+        ___WORD_STORE_RELAXED(___CAST(___VOLATILE ___WORD*, dst + i),
+                              ___WORD_LOAD_RELAXED(___CAST(___VOLATILE ___WORD*, src + i)));
+    }
+  else if (dst > src)
+    {
+      for (i = count; i > 0; i--)
+        ___WORD_STORE_RELAXED(___CAST(___VOLATILE ___WORD*, dst + i - 1),
+                              ___WORD_LOAD_RELAXED(___CAST(___VOLATILE ___WORD*, src + i - 1)));
+    }
 end-of-code
 )
                 ((string)
@@ -1080,18 +1094,37 @@ end-of-code
 )
                 ((values)
 #<<end-of-code
-  void *src = ___CAST(void*,&___FIELD(BOXVALUES,___ARG1,___INT(___ARG2)));
-  void *dst = ___CAST(void*,&___FIELD(BOXVALUES,___ARG4,___INT(___ARG5)));
-  ___SIZE_TS len = ___INT(___FIXSUB(___ARG3,___ARG2)) * ___WS;
+  ___WORD *src = &___FIELD(BOXVALUES,___ARG1,___INT(___ARG2));
+  ___WORD *dst = &___FIELD(BOXVALUES,___ARG4,___INT(___ARG5));
+  ___SIZE_TS count = ___INT(___FIXSUB(___ARG3,___ARG2));
+  ___SIZE_TS i;
+  ___GC_WRITE_BARRIER_RANGE(___ps, ___ARG4, dst, count);
+  if (dst < src || dst >= src + count)
+    {
+      for (i = 0; i < count; i++)
+        ___WORD_STORE_RELAXED(___CAST(___VOLATILE ___WORD*, dst + i),
+                              ___WORD_LOAD_RELAXED(___CAST(___VOLATILE ___WORD*, src + i)));
+    }
+  else if (dst > src)
+    {
+      for (i = count; i > 0; i--)
+        ___WORD_STORE_RELAXED(___CAST(___VOLATILE ___WORD*, dst + i - 1),
+                              ___WORD_LOAD_RELAXED(___CAST(___VOLATILE ___WORD*, src + i - 1)));
+    }
 end-of-code
 ))
 
+              (if (memq name '(vector values))
+#<<end-of-code
+  ___RESULT = ___ARG4;
+}
+end-of-code
 #<<end-of-code
   memmove (dst, src, len);
   ___RESULT = ___ARG4;
 }
 end-of-code
-)
+))
 
             src-vect
             src-start

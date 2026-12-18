@@ -1,0 +1,96 @@
+name: CI Sanitizers (GCC TSan & ASan+UBSan)
+
+on:
+  pull_request:
+    branches: [gerbil-patches, master]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-sanitizers-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  gcc-asan-runtime:
+    name: "Linux GCC ASan+UBSan (MTVM SMP Runtime, Shard ${{ matrix.shard }}/2)"
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Build and test MTVM SMP runtime under GCC ASan+UBSan
+        run: |
+          ./configure --enable-single-host --enable-smp --enable-multiple-threaded-vms --enable-multiple-vms \
+            --enable-c-opt=-O1 --enable-c-opt-rts=-O1 \
+            CFLAGS="-g -fno-omit-frame-pointer -fsanitize=address,undefined -fno-sanitize=alignment" \
+            LDFLAGS="-fsanitize=address,undefined"
+          ASAN_OPTIONS="detect_leaks=0" UBSAN_OPTIONS="halt_on_error=0" \
+            GAMBOPT=p1 make -j"$(nproc)" core
+          cd tests
+          if [ "${{ matrix.shard }}" = "1" ]; then
+            ASAN_OPTIONS="detect_leaks=0:halt_on_error=1" \
+            UBSAN_OPTIONS="print_stacktrace=1:halt_on_error=1" \
+              GAMBOPT=p1 make test2
+          fi
+          ALL_SMP_TESTS=(unit-tests/*/smp_*.scm unit-tests/07-vector/vector_incbang.scm)
+          SHARD_TESTS=()
+          idx=0
+          for t in "${ALL_SMP_TESTS[@]}"; do
+            if [ $(( (idx % 2) + 1 )) -eq "${{ matrix.shard }}" ]; then
+              SHARD_TESTS+=("$t")
+            fi
+            idx=$((idx + 1))
+          done
+          echo "Running ${#SHARD_TESTS[@]} / ${#ALL_SMP_TESTS[@]} tests in ASan+UBSan shard ${{ matrix.shard }}/2"
+          ASAN_OPTIONS="detect_leaks=0:halt_on_error=1" \
+          UBSAN_OPTIONS="print_stacktrace=1:halt_on_error=1" \
+            GAMBOPT=p4 ../gsi/gsi -:~~bin=../bin,~~lib=../lib,~~include=../include -f ./run-unit-tests.scm -stress -gsi "${SHARD_TESTS[@]}"
+
+  gcc-tsan-runtime:
+    name: "Linux GCC TSan (MTVM SMP Runtime)"
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Build and test MTVM SMP runtime under GCC TSan
+        run: |
+          sudo sysctl -w vm.mmap_rnd_bits=28 || true
+          ./configure --enable-single-host --enable-smp --enable-multiple-threaded-vms --enable-multiple-vms \
+            --enable-c-opt=-O0 --enable-c-opt-rts=-O1 \
+            CFLAGS="-g -fno-omit-frame-pointer -fno-optimize-sibling-calls -fsanitize=thread -Wno-tsan" \
+            LDFLAGS="-fsanitize=thread"
+          TSAN_OPTIONS="suppressions=$PWD/tests/tsan-smp.supp:halt_on_error=0:handle_segv=0" \
+            GAMBOPT=p1 make -j"$(nproc)" \
+            DEFS="-DHAVE_CONFIG_H -fno-optimize-sibling-calls -fno-omit-frame-pointer" core
+          cd tests
+          SMP_TESTS=(unit-tests/*/smp_*.scm unit-tests/07-vector/vector_incbang.scm)
+          PASS=0
+          FAIL=0
+          for t in "${SMP_TESTS[@]}"; do
+            echo "=== TSan: $t ==="
+            set +e
+            TSAN_OPTIONS="suppressions=$PWD/tsan-smp.supp:halt_on_error=1:exitcode=66:handle_segv=0" \
+              GAMBOPT=p4 timeout 180 \
+              ../gsi/gsi -:debug-settings=-,io-settings=lu,~~bin=../bin,~~lib=../lib,~~include=../include -f "$t"
+            rc=$?
+            set -e
+            if [ "$rc" -eq 0 ]; then
+              PASS=$((PASS + 1))
+            else
+              echo "*** FAILED $t (rc=$rc) ***"
+              FAIL=$((FAIL + 1))
+            fi
+          done
+          echo "=== TSan Runtime Summary: PASS=$PASS FAIL=$FAIL ==="
+          test "$FAIL" -eq 0

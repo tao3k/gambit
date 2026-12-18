@@ -37,14 +37,27 @@
     (if (##fixnum? name)
         (let ((str (##string-append "g" (##number->string name 10))))
           (##declare (not interrupts-enabled))
-          (let ((name (##symbol-name sym)))
-            ;; Double-check in case a different thread has also called
-            ;; and completed the call to ##symbol->string on this symbol.
-            (if (##fixnum? name)
-                (begin
-                  (##symbol-name-set! sym str)
-                  str)
-                name)))
+          (macro-case-target
+           ((c C)
+            (##c-code
+             "___SCMOBJ s = ___ARG1;
+              ___SCMOBJ exp = ___ARG2;
+              ___SCMOBJ fresh = ___ARG3;
+              ___SCMOBJ prev = ___COMPARE_AND_SWAP_WORD(
+                ___CAST(___VOLATILE ___WORD*, &___SYMKEY_NAME_FIELD(s)),
+                exp,
+                fresh);
+              ___RESULT = (prev == exp) ? fresh : prev;"
+             sym name str))
+           (else
+            (let ((name (##symbol-name sym)))
+              ;; Double-check in case a different thread has also called
+              ;; and completed the call to ##symbol->string on this symbol.
+              (if (##fixnum? name)
+                  (begin
+                    (##symbol-name-set! sym str)
+                    str)
+                  name)))))
         name)))
 
 (define-prim (symbol->string sym)
@@ -68,7 +81,7 @@
   (macro-force-vars (obj)
     (##uninterned-symbol? obj)))
 
-(define ##symbol-counter 0)
+(define ##symbol-counter (vector 0))
 
 (define-prim (##string->uninterned-symbol
               str
@@ -78,11 +91,7 @@
   ;; str must be a nonmutable string
 
   (if (##eq? hash (macro-absent-obj))
-      (let ((n (##fxwrap+ ##symbol-counter 1)))
-        ;; Note: it is unimportant if the increment of ##symbol-counter
-        ;; is not atomic; it simply means a possible close repetition
-        ;; of the same hash code.  The counter will wrap around eventually.
-        (set! ##symbol-counter n)
+      (let ((n (##fxwrap+ (##vector-inc! ##symbol-counter 0 1) 1)))
         (##make-uninterned-symbol str (##fxand 536870911 (##fxxor n (##partial-bit-reverse n)))))
       (##make-uninterned-symbol str hash)))
 
@@ -123,14 +132,27 @@
     (if (##fixnum? name)
         (let ((str (##string-append "g" (##number->string name 10))))
           (##declare (not interrupts-enabled))
-          (let ((name (##keyword-name key)))
-            ;; Double-check in case a different thread has also called
-            ;; and completed the call to ##keyword->string on this keyword.
-            (if (##fixnum? name)
-                (begin
-                  (##keyword-name-set! key str)
-                  str)
-                name)))
+          (macro-case-target
+           ((c C)
+            (##c-code
+             "___SCMOBJ k = ___ARG1;
+              ___SCMOBJ exp = ___ARG2;
+              ___SCMOBJ fresh = ___ARG3;
+              ___SCMOBJ prev = ___COMPARE_AND_SWAP_WORD(
+                ___CAST(___VOLATILE ___WORD*, &___SYMKEY_NAME_FIELD(k)),
+                exp,
+                fresh);
+              ___RESULT = (prev == exp) ? fresh : prev;"
+             key name str))
+           (else
+            (let ((name (##keyword-name key)))
+              ;; Double-check in case a different thread has also called
+              ;; and completed the call to ##keyword->string on this keyword.
+              (if (##fixnum? name)
+                  (begin
+                    (##keyword-name-set! key str)
+                    str)
+                  name)))))
         name)))
 
 (define-prim (keyword->string key)
@@ -154,7 +176,7 @@
   (macro-force-vars (obj)
     (##uninterned-keyword? obj)))
 
-(define ##keyword-counter 0)
+(define ##keyword-counter (vector 0))
 
 (define-prim (##string->uninterned-keyword
               str
@@ -164,11 +186,7 @@
   ;; str must be a nonmutable string
 
   (if (##eq? hash (macro-absent-obj))
-      (let ((n (##fxwrap+ ##keyword-counter 1)))
-        ;; Note: it is unimportant if the increment of ##keyword-counter
-        ;; is not atomic; it simply means a possible close repetition
-        ;; of the same hash code.  The counter will wrap around eventually.
-        (set! ##keyword-counter n)
+      (let ((n (##fxwrap+ (##vector-inc! ##keyword-counter 0 1) 1)))
         (##make-uninterned-keyword str (##fxand 536870911 (##fxxor n (##partial-bit-reverse n)))))
       (##make-uninterned-keyword str hash)))
 

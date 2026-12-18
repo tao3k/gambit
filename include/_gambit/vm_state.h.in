@@ -1,0 +1,53 @@
+/* Virtual machine state structure */
+
+typedef struct ___virtual_machine_state_struct
+  {
+    ___aligned_processor_state_struct aligned_pstate[___MAX_PROCESSORS]; /* VM's processors */
+
+    ___VOLATILE int processor_count; /* number of processors in this VM */
+
+    ___WORD vm_scmobj[___SUBTYPED_BODY+___VM_SIZE+___PADDING_SIZE]; /* Scheme vm object */
+
+#ifdef ___ACTIVITY_LOG
+    ___vmstate_actlog actlog; /* activity log state */
+#endif
+
+#ifdef ___DEBUG_TICKETLOCK
+    ___VOLATILE ___WORD ticketlock_history_index;
+    ___ticketlock_location ticketlock_history[___TICKETLOCK_HISTORY_LENGTH];
+#endif
+
+    ___vmstate_os os; /* OS specific state */
+
+    ___vmstate_mem mem; /* memory management state */
+
+    ___SCMOBJ main_module_ref; /* symbol identifying the VM's main module */
+
+    void *lifecycle; /* private VM lifecycle and resize transaction state */
+
+#define ___RUNQ_BITMAP_WORDS \
+  (((___MAX_PROCESSORS) + (___WORD_WIDTH) - 1) / (___WORD_WIDTH))
+
+    ___atomic_word_box runq_nonempty_bits_[___RUNQ_BITMAP_WORDS]; /* uniform multi-word peer runq bitmap */
+    ___atomic_u32_box work_parker_word_;            /* bits 0..15: parked idle waiters; bits 16..31: wake epoch */
+    ___atomic_word_box work_parker_fallback_epoch_; /* fallback epoch on platforms without native futex */
+
+#ifndef ___SINGLE_VM
+
+    ___VOLATILE ___virtual_machine_state prev; /* circular list links */
+    ___VOLATILE ___virtual_machine_state next;
+
+    ___SCMOBJ *glos; /* Scheme global variables */
+
+#endif
+
+  } ___virtual_machine_state_struct;
+
+#define ___PROCESSOR_ID(ps,vms) \
+(___CAST(___aligned_processor_state_struct*,ps) - \
+ ___CAST(___aligned_processor_state_struct*,&(vms)->aligned_pstate[0].pstate))
+
+
+#define ___PSTATE_FROM_PROCESSOR_ID(id,vms) \
+(&(vms)->aligned_pstate[id].pstate)
+

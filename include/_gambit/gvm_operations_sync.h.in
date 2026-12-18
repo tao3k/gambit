@@ -1,0 +1,726 @@
+#define ___MAKEWILL(testator,action) \
+(___BEGIN_ALLOC_SUBTYPED(___MAKE_HD_WORDS(___WILL_SIZE,___sWEAK)), \
+___ADD_SUBTYPED_ELEM(___WILL_NEXT,___ps->mem.nonexecutable_wills_), \
+___ADD_SUBTYPED_ELEM(___WILL_TESTATOR,testator), \
+___ADD_SUBTYPED_ELEM(___WILL_ACTION,action), \
+___ps->mem.nonexecutable_wills_=___TAG(___hp,0), \
+___END_ALLOC_SUBTYPED(___WILL_SIZE), \
+___GET_SUBTYPED(___WILL_SIZE))
+
+#define ___WILLTESTATOR(will)___gc_weak_read_barrier(___ps,___WILL_TESTATOR_FIELD(will),___EXT(___gc_satb_barrier_val))
+#define ___WILLTESTATORSET(will,val) ___GC_STORE_SLOT(___ps,(will),&___WILL_TESTATOR_FIELD((will)),(val));
+
+#define ___WILLACTION(will)___WILL_ACTION_FIELD(will)
+#define ___WILLACTIONSET(will,val) ___GC_STORE_SLOT(___ps,(will),&___WILL_ACTION_FIELD((will)),(val));
+
+
+#define ___FOREIGN_SIZE       3
+#define ___FOREIGN_TAGS       0
+#define ___FOREIGN_RELEASE_FN 1
+#define ___FOREIGN_PTR        2
+
+#define ___FOREIGN_TAGS_FIELD(foreign) \
+___FIELD(FOREIGN,foreign,___FOREIGN_TAGS)
+
+#define ___FOREIGN_RELEASE_FN_FIELD(foreign) \
+___FIELD(FOREIGN,foreign,___FOREIGN_RELEASE_FN)
+
+#define ___FOREIGN_PTR_FIELD(foreign) \
+___FIELD(FOREIGN,foreign,___FOREIGN_PTR)
+
+#define ___FOREIGNTAGS(foreign)___FOREIGN_TAGS_FIELD(foreign)
+
+
+#define ___GCHASHTABLE_NEXT      0
+#define ___GCHASHTABLE_FLAGS     1
+#define ___GCHASHTABLE_COUNT     2
+#define ___GCHASHTABLE_MIN_COUNT 3
+#define ___GCHASHTABLE_FREE      4
+#define ___GCHASHTABLE_KEY0      5
+#define ___GCHASHTABLE_VAL0      6
+
+#define ___GCHASHTABLE_FLAG_WEAK_KEYS      1
+#define ___GCHASHTABLE_FLAG_WEAK_VALS      2
+#define ___GCHASHTABLE_FLAG_KEY_MOVED      4
+#define ___GCHASHTABLE_FLAG_ENTRY_DELETED  8
+#define ___GCHASHTABLE_FLAG_MEM_ALLOC_KEYS 16
+#define ___GCHASHTABLE_FLAG_NEED_REHASH    32
+#define ___GCHASHTABLE_FLAG_UNION_FIND     64
+#define ___GCHASHTABLE_FLAG_SCHEME_INDEX   128
+#define ___GCHASHTABLE_FLAG_REHASHING      256
+#define ___GCHASHTABLE_CURSOR_SHIFT        9
+#define ___GCHASHTABLE_CURSOR_UNIT         (1 << ___GCHASHTABLE_CURSOR_SHIFT)
+
+#define ___GCHASHTABLE_NEXT_FIELD(gcht) \
+___FIELD(WEAK,gcht,___GCHASHTABLE_NEXT)
+
+#define ___GCHASHTABLE_FLAGS_FIELD(gcht) \
+___FIELD(WEAK,gcht,___GCHASHTABLE_FLAGS)
+
+#define ___GCHASHTABLE_COUNT_FIELD(gcht) \
+___FIELD(WEAK,gcht,___GCHASHTABLE_COUNT)
+
+#define ___GCHASHTABLE_MIN_COUNT_FIELD(gcht) \
+___FIELD(WEAK,gcht,___GCHASHTABLE_MIN_COUNT)
+
+#define ___GCHASHTABLE_FREE_FIELD(gcht) \
+___FIELD(WEAK,gcht,___GCHASHTABLE_FREE)
+
+#define ___GCHASHTABLEREF(x,y)___gc_weak_read_barrier(___ps,___EXT(___gc_hash_table_ref_ps)(___ps,x,y),___EXT(___gc_satb_barrier_val))
+#define ___GCHASHTABLESET(x,y,z)___EXT(___gc_hash_table_set_ps)(___ps,x,y,z)
+#define ___GCHASHTABLEUNION(x,y,z)___EXT(___gc_hash_table_union_find_ps)(___ps,x,y,z,0)
+#define ___GCHASHTABLEFIND(x,y,z)___EXT(___gc_hash_table_union_find_ps)(___ps,x,y,z,1)
+#define ___GCHASHTABLEREHASH(x,y)___EXT(___gc_hash_table_rehash_ps)(___ps,x,y)
+
+#define ___GCHASHTABLELENGTH(gcht)___HD_FIELDS_FIX(___SUBTYPED_TO_BODY(gcht)[-1])
+#define ___GCHASHTABLEFIELDREF(gcht,i)___gc_weak_read_barrier(___ps,*___CAST(___WORD*,___CAST(___WORD,___BODY_AS(gcht,___tWEAK))+((i)<<(___LWS-___TB_FIXNUM))),___EXT(___gc_satb_barrier_val))
+#define ___GCHASHTABLEFIELDSET(gcht,i,val) ___GC_STORE_SLOT(___ps,(gcht),___CAST(___WORD*,___CAST(___WORD,___BODY_AS((gcht),___tWEAK))+((i)<<(___LWS-___TB_FIXNUM))),(val));
+
+#if ___WS == 4
+
+#define ___GCHASHTABLE_HASH_STEP_MULT(hash,step,obj,size) \
+do { \
+  ___U32 x = ___ROTR32(obj,___TB); \
+  x ^= ((4096+256+1)*___ROTL32(x,16)); \
+  hash = (___CAST(___U64,x) * ___CAST(___U32,size)) >> 32; \
+  step = 1; \
+} while (0)
+
+#else
+
+#define ___GCHASHTABLE_HASH_STEP_MULT(hash,step,obj,size) \
+do { \
+  ___U64 o = ___ROTR64(obj,___TB); \
+  ___U32 x = o ^ (o >> 32); \
+  x ^= ((4096+256+1)*___ROTL32(x,16)); \
+  hash = (___CAST(___U64,x) * ___CAST(___U32,size)) >> 32; \
+  step = 1; \
+} while (0)
+
+#endif
+
+#define ___GCHASHTABLE_HASH_STEP_MOD(hash,step,obj,size) \
+do { \
+  hash = (___CAST(___UWORD,obj)>>___TB) % (size); \
+  step = 1; \
+} while (0)
+
+#define ___GCHASHTABLE_HASH_STEP(hash,step,obj,size) \
+___GCHASHTABLE_HASH_STEP_MULT(hash,step,obj,size)
+
+
+#define ___CURRENTTHREAD ___PROCESSOR_CURRENT_THREAD_FIELD(___CURRENTPROCESSOR)
+#define ___CURRENTTHREADSET(thread) ___GC_STORE_SLOT(___ps,___CURRENTPROCESSOR,&___CURRENTTHREAD,(thread));
+
+#define ___PROCESSOR_SCMOBJ(ps) \
+___SUBTYPED_FROM_START(___ALIGNUP((ps)->processor_scmobj,___WS))
+
+#define ___CURRENTPROCESSOR ___PROCESSOR_SCMOBJ(___ps)
+#define ___CURRENTPROCESSORID ___FIX(___PROCESSOR_ID(___ps,___VMSTATE_FROM_PSTATE(___ps)))
+#define ___PROCESSOR(id) ___PROCESSOR_SCMOBJ(___PSTATE_FROM_PROCESSOR_ID(___INT(id),___VMSTATE_FROM_PSTATE(___ps)))
+
+#define ___VM_SCMOBJ(vms) \
+___SUBTYPED_FROM_START(___ALIGNUP((vms)->vm_scmobj,___WS))
+
+#define ___CURRENTVM ___VM_SCMOBJ(___VMSTATE_FROM_PSTATE(___ps))
+
+#define ___TICKETLOCK ___ticketlock_struct
+
+#define ___TICKETLOCK_DECL(id) ___TICKETLOCK id;
+
+#define ___TICKETLOCK_INIT_STATIC { ___FIX(0), ___FIX(0) }
+
+#define ___TICKETLOCK_INIT(lock) \
+do { (lock).next_ticket = ___FIX(0); (lock).current_ticket = ___FIX(0); } while (0)
+
+#define ___TICKETLOCK_DESTROY(lock)
+
+#define ___TICKETLOCK_LOCK(lock) \
+___TICKETLOCK_LOCK2((lock).next_ticket, (lock).current_ticket)
+
+#define ___TICKETLOCK_UNLOCK(lock) \
+___TICKETLOCK_UNLOCK2((lock).next_ticket,(lock).current_ticket)
+
+#ifdef ___DEBUG_TICKETLOCK
+
+#define ___TICKETLOCK_LOCK2(next,current) \
+do { \
+  ___WORD ___ticket = ___FETCH_AND_ADD_WORD(___CAST(___VOLATILE ___WORD*,&next),___FIX(1)); \
+  int ___count = 0; \
+  while (___WORD_LOAD_ACQUIRE(___CAST(___VOLATILE ___WORD*,&current)) != ___ticket) \
+    { \
+      if (++___count == 100000000) \
+        { \
+          ___WORD ___n = ___VMSTATE->ticketlock_history_index; \
+          ___WORD ___i = ___n; \
+          while (___i > 0 && ___n-___i < ___TICKETLOCK_HISTORY_LENGTH) \
+            { \
+              ___ticketlock_location *___probe = &___VMSTATE->ticketlock_history[--___i % ___TICKETLOCK_HISTORY_LENGTH]; \
+              if (___probe->id == &current && ___probe->lock_op) \
+                { \
+                  printf("*** ERROR at \"%s\"@%d.1 -- lock attempt on TICKETLOCK %p spinning too long\ndue to successful locking at \"%s\"@%d.1 (current=%d ticket=%d)\n",__FILE__,__LINE__,&current,___probe->location.file,___probe->location.line,___INT(*___CAST(___VOLATILE ___WORD*,&current)),___INT(___ticket)); \
+                  ___i = -1; \
+                } \
+            } \
+          if (___i != -1) \
+            printf("*** ERROR at \"%s\"@%d.1 -- lock attempt on TICKETLOCK %p spinning too long (current=%d ticket=%d)\n",__FILE__,__LINE__,&current,___INT(*___CAST(___VOLATILE ___WORD*,&current)),___INT(___ticket)); \
+        } \
+      ___CPU_RELAX(); \
+    } \
+  { ___ticketlock_location *___ptr = &___VMSTATE->ticketlock_history[___FETCH_AND_ADD_WORD(&___VMSTATE->ticketlock_history_index,1) % ___TICKETLOCK_HISTORY_LENGTH]; \
+    ___ptr->id = &current; \
+    ___ptr->lock_op = 1; \
+    ___ptr->location.file = __FILE__; \
+    ___ptr->location.line = __LINE__; \
+    ___SHARED_MEMORY_BARRIER(); \
+  } \
+} while (0)
+
+#define ___TICKETLOCK_TRYLOCK2(next,current,temp) \
+(temp=___WORD_LOAD_ACQUIRE(___CAST(___VOLATILE ___WORD*,&current)), \
+ ___COMPARE_AND_SWAP_WORD(___CAST(___VOLATILE ___WORD*,&next),temp,___FIXWRAPADD(temp,___FIX(1)))==temp)
+
+#define ___TICKETLOCK_UNLOCK2(next,current) \
+do { \
+  if (___FETCH_AND_ADD_WORD(___CAST(___VOLATILE ___WORD*,&current),___FIX(1)) >= *___CAST(___VOLATILE ___WORD*,&next)) \
+    { \
+      ___WORD ___n = ___VMSTATE->ticketlock_history_index; \
+      ___WORD ___i = ___n; \
+      while (___i > 0 && ___n-___i < ___TICKETLOCK_HISTORY_LENGTH) \
+        { \
+          ___ticketlock_location *___probe = &___VMSTATE->ticketlock_history[--___i % ___TICKETLOCK_HISTORY_LENGTH]; \
+          if (___probe->id == &current && !___probe->lock_op) \
+            { \
+              printf("*** ERROR at \"%s\"@%d.1 -- duplicate unlock attempt on TICKETLOCK %p\nwhich was also unlocked at \"%s\"@%d.1 (current=%d next=%d)\n",__FILE__,__LINE__,&current,___probe->location.file,___probe->location.line,___INT(*___CAST(___VOLATILE ___WORD*,&current)),___INT(*___CAST(___VOLATILE ___WORD*,&next))); \
+              ___i = -1; \
+            } \
+        } \
+      if (___i != -1) \
+        printf("*** ERROR at \"%s\"@%d.1 -- duplicate unlock attempt on TICKETLOCK %p (current=%d next=%d)\n",__FILE__,__LINE__,&current,___INT(*___CAST(___VOLATILE ___WORD*,&current)),___INT(*___CAST(___VOLATILE ___WORD*,&next))); \
+    } \
+  { ___ticketlock_location *___ptr = &___VMSTATE->ticketlock_history[___FETCH_AND_ADD_WORD(&___VMSTATE->ticketlock_history_index,1) % ___TICKETLOCK_HISTORY_LENGTH]; \
+    ___ptr->id = &current; \
+    ___ptr->lock_op = 0; \
+    ___ptr->location.file = __FILE__; \
+    ___ptr->location.line = __LINE__; \
+    ___SHARED_MEMORY_BARRIER(); \
+  } \
+} while (0)
+
+#else
+
+#define ___TICKETLOCK_LOCK2(next,current) \
+do { \
+  ___WORD ___ticket = ___FETCH_AND_ADD_WORD(___CAST(___VOLATILE ___WORD*,&next),___FIX(1)); \
+  while (___WORD_LOAD_ACQUIRE(___CAST(___VOLATILE ___WORD*,&current)) != ___ticket) \
+    ___CPU_RELAX(); \
+} while (0)
+
+#define ___TICKETLOCK_TRYLOCK2(next,current,temp) \
+(temp=___WORD_LOAD_ACQUIRE(___CAST(___VOLATILE ___WORD*,&current)), \
+ ___COMPARE_AND_SWAP_WORD(___CAST(___VOLATILE ___WORD*,&next),temp,___FIXWRAPADD(temp,___FIX(1)))==temp)
+
+#define ___TICKETLOCK_UNLOCK2(next,current) \
+___WORD_FETCH_ADD_RELEASE(___CAST(___VOLATILE ___WORD*,&current),___FIX(1))
+
+#endif
+
+#ifdef ___USE_NO_THREAD_SYSTEM
+
+#define ___VOLATILE
+
+#define ___PRIMLOCK(obj,next,current)
+#define ___PRIMTRYLOCK(obj,next,current) 1
+#define ___PRIMUNLOCK(obj,next,current)
+
+#define ___SPINLOCK int
+#define ___SPINLOCK_DECL(id)
+#define ___SPINLOCK_INIT(lock)
+#define ___SPINLOCK_DESTROY(lock)
+#define ___SPINLOCK_LOCK(lock)
+#define ___SPINLOCK_UNLOCK(lock)
+
+#else
+
+#define ___VOLATILE volatile
+
+#define ___PRIMLOCK(obj,next,current) \
+___TICKETLOCK_LOCK2(___FIELD(STRUCTURE,obj,___INT(next)),___FIELD(STRUCTURE,obj,___INT(current)));
+
+#define ___PRIMTRYLOCK(obj,next,current) \
+___TICKETLOCK_TRYLOCK2(___FIELD(STRUCTURE,obj,___INT(next)),___FIELD(STRUCTURE,obj,___INT(current)),___temp)
+
+#define ___PRIMUNLOCK(obj,next,current) \
+___TICKETLOCK_UNLOCK2(___FIELD(STRUCTURE,obj,___INT(next)),___FIELD(STRUCTURE,obj,___INT(current)));
+
+#ifdef ___USE_MUTEX_FOR_SPINLOCK
+
+#define ___SPINLOCK ___MUTEX
+#define ___SPINLOCK_DECL(id) ___MUTEX_DECL(id)
+#define ___SPINLOCK_INIT_STATIC ___MUTEX_INIT_STATIC
+#define ___SPINLOCK_INIT(lock) ___MUTEX_INIT(lock)
+#define ___SPINLOCK_DESTROY(lock) ___MUTEX_DESTROY(lock)
+#define ___SPINLOCK_LOCK(lock) ___MUTEX_LOCK(lock)
+#define ___SPINLOCK_UNLOCK(lock) ___MUTEX_UNLOCK(lock)
+
+#else
+
+#define ___SPINLOCK ___TICKETLOCK
+#define ___SPINLOCK_DECL(id) ___TICKETLOCK_DECL(id)
+#define ___SPINLOCK_INIT_STATIC ___TICKETLOCK_INIT_STATIC
+#define ___SPINLOCK_INIT(lock) ___TICKETLOCK_INIT(lock)
+#define ___SPINLOCK_DESTROY(lock) ___TICKETLOCK_DESTROY(lock)
+#define ___SPINLOCK_LOCK(lock) ___TICKETLOCK_LOCK(lock)
+#define ___SPINLOCK_UNLOCK(lock) ___TICKETLOCK_UNLOCK(lock)
+
+#endif
+
+#endif
+
+#ifdef ___SINGLE_THREADED_VMS
+
+#define ___PRIMITIVELOCK(obj,next,current)
+#define ___PRIMITIVETRYLOCK(obj,next,current) 1
+#define ___PRIMITIVEUNLOCK(obj,next,current)
+
+#else
+
+#define ___PRIMITIVELOCK(obj,next,current) ___PRIMLOCK(obj,next,current)
+#define ___PRIMITIVETRYLOCK(obj,next,current) ___PRIMTRYLOCK(obj,next,current)
+#define ___PRIMITIVEUNLOCK(obj,next,current) ___PRIMUNLOCK(obj,next,current)
+
+#endif
+
+#define ___FORBID_STACK_OVERFLOW_UNDO(fp) \
+___FP_SET_STK(fp,-___FIRST_BREAK_FRAME_STACK_MSECTION,___CAST(___WORD,___CAST(___msection*,0)))
+
+#define ___THREAD_SAVE \
+if (___R0 == ___ps->handler_break) \
+  frame = ___STK(-___BREAK_FRAME_NEXT); \
+else \
+  { \
+    ___SET_STK(-___FRAME_STACK_RA,___R0) \
+    ___R0 = ___ps->handler_break; \
+    frame = ___CAST(___SCMOBJ,___fp); \
+    ___ADJFP(___BREAK_FRAME_SPACE) \
+    ___SET_STK(-___BREAK_FRAME_NEXT,frame) \
+    ___ps->stack_break = ___fp; \
+  } \
+thread = ___CURRENTTHREAD; \
+{ ___SCMOBJ ___ts_cont = ___THREAD_CONT_FIELD(thread); \
+  ___WORD_STORE_RELAXED(&___ps->mem.local_young_escaped_, 1); \
+  ___GC_STORE_SLOT_ALWAYS(___ps,___ts_cont,&___CONTINUATION_FRAME_FIELD(___ts_cont),frame); \
+}
+
+
+#define ___JUMP_THREAD_SAVE1(jump) \
+{ ___SCMOBJ proc; \
+  ___SCMOBJ thread; \
+  ___SCMOBJ frame; \
+  ___POP_ARGS1(proc) \
+  ___THREAD_SAVE \
+  ___PUSH_ARGS1(thread) \
+  jump(___SET_NARGS(1),proc) \
+}
+
+#define ___JUMP_THREAD_SAVE2(jump) \
+{ ___SCMOBJ proc; \
+  ___SCMOBJ arg1; \
+  ___SCMOBJ thread; \
+  ___SCMOBJ frame; \
+  ___POP_ARGS2(proc,arg1) \
+  ___THREAD_SAVE \
+  ___PUSH_ARGS2(thread,arg1) \
+  jump(___SET_NARGS(2),proc) \
+}
+
+#define ___JUMP_THREAD_SAVE3(jump) \
+{ ___SCMOBJ proc; \
+  ___SCMOBJ arg1; \
+  ___SCMOBJ arg2; \
+  ___SCMOBJ thread; \
+  ___SCMOBJ frame; \
+  ___POP_ARGS3(proc,arg1,arg2) \
+  ___THREAD_SAVE \
+  ___PUSH_ARGS3(thread,arg1,arg2) \
+  jump(___SET_NARGS(3),proc) \
+}
+
+#define ___JUMP_THREAD_SAVE4(jump) \
+{ ___SCMOBJ proc; \
+  ___SCMOBJ arg1; \
+  ___SCMOBJ arg2; \
+  ___SCMOBJ arg3; \
+  ___SCMOBJ thread; \
+  ___SCMOBJ frame; \
+  ___POP_ARGS4(proc,arg1,arg2,arg3) \
+  ___THREAD_SAVE \
+  ___PUSH_ARGS4(thread,arg1,arg2,arg3) \
+  jump(___SET_NARGS(4),proc) \
+}
+
+#define ___THREAD_RESTORE \
+{ ___SCMOBJ cont = ___THREAD_CONT_FIELD(thread); \
+  ___SET_FP(___ps->stack_break) \
+  ___GC_SATB_STACK_BREAK_BARRIER(___ps,___STK(-___BREAK_FRAME_NEXT),___CONTINUATION_FRAME_FIELD(cont)); \
+  ___SET_STK(-___BREAK_FRAME_NEXT,___CONTINUATION_FRAME_FIELD(cont)) \
+  ___FORBID_STACK_OVERFLOW_UNDO(___fp) \
+  ___GC_STORE_SLOT(___ps,cont,&___CONTINUATION_FRAME_FIELD(cont),___END_OF_CONT_MARKER); \
+  ___INTERRUPT_MASK_SET(___DENV_INTERRUPT_MASK_FIELD(___THREAD_DENV_FIELD(thread))); \
+  ___GC_STORE_SLOT(___ps,thread,&___THREAD_LAST_PROCESSOR_FIELD(thread),___CURRENTPROCESSOR); \
+  ___CURRENTTHREADSET(thread) \
+  ___SET_R0(___ps->handler_break) \
+}
+
+#define ___JUMP_THREAD_RESTORE2(jump) \
+{ ___SCMOBJ thread; \
+  ___SCMOBJ proc; \
+  ___POP_ARGS2(thread,proc) \
+  ___THREAD_RESTORE \
+  jump(___SET_NARGS(0),proc) \
+}
+
+#define ___JUMP_THREAD_RESTORE3(jump) \
+{ ___SCMOBJ thread; \
+  ___SCMOBJ proc; \
+  ___SCMOBJ arg1; \
+  ___POP_ARGS3(thread,proc,arg1) \
+  ___THREAD_RESTORE \
+  ___PUSH_ARGS1(arg1) \
+  jump(___SET_NARGS(1),proc) \
+}
+
+#define ___JUMP_THREAD_RESTORE4(jump) \
+{ ___SCMOBJ thread; \
+  ___SCMOBJ proc; \
+  ___SCMOBJ arg1; \
+  ___SCMOBJ arg2; \
+  ___POP_ARGS4(thread,proc,arg1,arg2) \
+  ___THREAD_RESTORE \
+  ___PUSH_ARGS2(arg1,arg2) \
+  jump(___SET_NARGS(2),proc) \
+}
+
+#define ___JUMP_THREAD_RESTORE5(jump) \
+{ ___SCMOBJ thread; \
+  ___SCMOBJ proc; \
+  ___SCMOBJ arg1; \
+  ___SCMOBJ arg2; \
+  ___SCMOBJ arg3; \
+  ___POP_ARGS5(thread,proc,arg1,arg2,arg3) \
+  ___THREAD_RESTORE \
+  ___PUSH_ARGS3(arg1,arg2,arg3) \
+  jump(___SET_NARGS(3),proc) \
+}
+
+#define ___TABLE_SIZE 5
+
+#define ___OBJ_LOCK1    1
+#define ___OBJ_LOCK2    9
+
+
+#define ___BTQ_DEQ_NEXT 2
+#define ___BTQ_DEQ_PREV 3
+#define ___BTQ_COLOR    4
+#define ___BTQ_PARENT   5
+#define ___BTQ_LEFT     6
+#define ___BTQ_RIGHT    7
+#define ___BTQ_LEFTMOST 7
+#define ___BTQ_OWNER    8
+
+#define ___BTQ_DEQ_NEXT_FIELD(structure) \
+___FIELD(STRUCTURE,structure,___BTQ_DEQ_NEXT)
+
+#define ___BTQ_DEQ_PREV_FIELD(structure) \
+___FIELD(STRUCTURE,structure,___BTQ_DEQ_PREV)
+
+#define ___BTQ_COLOR_FIELD(structure) \
+___FIELD(STRUCTURE,structure,___BTQ_COLOR)
+
+#define ___BTQ_PARENT_FIELD(structure) \
+___FIELD(STRUCTURE,structure,___BTQ_PARENT)
+
+#define ___BTQ_LEFT_FIELD(structure) \
+___FIELD(STRUCTURE,structure,___BTQ_LEFT)
+
+#define ___BTQ_RIGHT_FIELD(structure) \
+___FIELD(STRUCTURE,structure,___BTQ_RIGHT)
+
+#define ___BTQ_LEFTMOST_FIELD(structure) \
+___FIELD(STRUCTURE,structure,___BTQ_LEFTMOST)
+
+#define ___BTQ_OWNER_FIELD(structure) \
+___FIELD(STRUCTURE,structure,___BTQ_OWNER)
+
+
+#define ___CONDVAR_NAME 10
+
+#define ___CONDVAR_NAME_FIELD(condvar) \
+___FIELD(STRUCTURE,condvar,___CONDVAR_NAME)
+
+
+#define ___THREAD_CONT            23
+#define ___THREAD_DENV            24
+#define ___THREAD_DENV_CACHE1     25
+#define ___THREAD_DENV_CACHE2     26
+#define ___THREAD_DENV_CACHE3     27
+#define ___THREAD_INTERRUPTS_HEAD 32
+#define ___THREAD_INTERRUPTS_TAIL 33
+#define ___THREAD_LAST_PROCESSOR  34
+
+#define ___THREAD_CONT_FIELD(thread) \
+___FIELD(STRUCTURE,thread,___THREAD_CONT)
+
+#define ___THREAD_DENV_FIELD(thread) \
+___FIELD(STRUCTURE,thread,___THREAD_DENV)
+
+#define ___THREAD_DENV_CACHE1_FIELD(thread) \
+___FIELD(STRUCTURE,thread,___THREAD_DENV_CACHE1)
+
+#define ___THREAD_DENV_CACHE2_FIELD(thread) \
+___FIELD(STRUCTURE,thread,___THREAD_DENV_CACHE2)
+
+#define ___THREAD_DENV_CACHE3_FIELD(thread) \
+___FIELD(STRUCTURE,thread,___THREAD_DENV_CACHE3)
+
+#define ___THREAD_INTERRUPTS_HEAD_FIELD(thread) \
+___FIELD(STRUCTURE,thread,___THREAD_INTERRUPTS_HEAD)
+
+#define ___THREAD_INTERRUPTS_TAIL_FIELD(thread) \
+___FIELD(STRUCTURE,thread,___THREAD_INTERRUPTS_TAIL)
+
+#define ___THREAD_LAST_PROCESSOR_FIELD(thread) \
+___FIELD(STRUCTURE,thread,___THREAD_LAST_PROCESSOR)
+
+
+#define ___PROCESSOR_SIZE 22
+#define ___PROCESSOR_CONDVAR_DEQ_NEXT 2
+#define ___PROCESSOR_BTQ_LEFTMOST     7
+#define ___PROCESSOR_TOQ_LEFTMOST     13
+#define ___PROCESSOR_CURRENT_THREAD   14
+#define ___PROCESSOR_STEAL_EPOCH      15
+#define ___PROCESSOR_DEQ_NEXT         17
+#define ___PROCESSOR_DEQ_PREV         18
+#define ___PROCESSOR_INTERRUPTS_HEAD  20
+#define ___PROCESSOR_INTERRUPTS_TAIL  21
+#define ___VM_IDLE_PROCESSOR_COUNT    19
+
+#define ___PROCESSOR_CURRENT_THREAD_FIELD(processor) \
+___FIELD(STRUCTURE,processor,___PROCESSOR_CURRENT_THREAD)
+
+#define ___PROCESSOR_INTERRUPTS_HEAD_FIELD(processor) \
+___FIELD(STRUCTURE,processor,___PROCESSOR_INTERRUPTS_HEAD)
+
+#define ___PROCESSOR_INTERRUPTS_TAIL_FIELD(processor) \
+___FIELD(STRUCTURE,processor,___PROCESSOR_INTERRUPTS_TAIL)
+
+
+#define ___VM_SIZE 20
+
+
+#define ___ENV_PARAM_VAL 0
+#define ___ENV_LEFT      1
+#define ___ENV_RIGHT     2
+
+#define ___ENV_PARAM_VAL_FIELD(env) \
+___FIELD(VECTOR,env,___ENV_PARAM_VAL)
+
+#define ___ENV_LEFT_FIELD(env) \
+___FIELD(VECTOR,env,___ENV_LEFT)
+
+#define ___ENV_RIGHT_FIELD(env) \
+___FIELD(VECTOR,env,___ENV_RIGHT)
+
+
+#define ___DENV_LOCAL              0
+#define ___DENV_DYNWIND            1
+#define ___DENV_INTERRUPT_MASK     2
+#define ___DENV_DEBUGGING_SETTINGS 3
+#define ___DENV_EXCEPTION_HANDLER  4
+#define ___DENV_INPUT_PORT         5
+#define ___DENV_OUTPUT_PORT        6
+
+#define ___DENV_LOCAL_FIELD(denv) \
+___FIELD(VECTOR,denv,___DENV_LOCAL)
+
+#define ___DENV_DYNWIND_FIELD(denv) \
+___FIELD(VECTOR,denv,___DENV_DYNWIND)
+
+#define ___DENV_INTERRUPT_MASK_FIELD(denv) \
+___FIELD(VECTOR,denv,___DENV_INTERRUPT_MASK)
+
+#define ___DENV_DEBUGGING_SETTINGS_FIELD(denv) \
+___FIELD(VECTOR,denv,___DENV_DEBUGGING_SETTINGS)
+
+#define ___DENV_EXCEPTION_HANDLER_FIELD(denv) \
+___FIELD(VECTOR,denv,___DENV_EXCEPTION_HANDLER)
+
+#define ___DENV_INPUT_PORT_FIELD(denv) \
+___FIELD(VECTOR,denv,___DENV_INPUT_PORT)
+
+#define ___DENV_OUTPUT_PORT_FIELD(denv) \
+___FIELD(VECTOR,denv,___DENV_OUTPUT_PORT)
+
+
+#define ___FRAME_OVERHEAD(n) (___FRAME_SPACE(n)-(n))
+#define ___RETI_RA (-___FRAME_OVERHEAD(___NB_GVM_REGS+1))
+#define ___FRAME_RETI_RA (1-___FRAME_RESERVE-___RETI_RA)
+
+#define ___FRAME_EXTRA_SLOTS 1
+#define ___FRAME_STACK_RA 0
+#define ___FRAME_RA 0
+
+#define ___FRAME_STORE_RA(ra) \
+if (___fp != ___ps->stack_break) \
+  ___SET_STK(-___FRAME_STACK_RA,ra)
+
+#define ___FRAME_FETCH_RA \
+((___fp != ___ps->stack_break) \
+? ___STK(-___FRAME_STACK_RA) \
+: ___ps->handler_break)
+
+#define ___CONTINUATION_CAPTURE \
+if (___R0 == ___ps->handler_break) \
+  frame = ___STK(-___BREAK_FRAME_NEXT); \
+else \
+  { \
+    ___SET_STK(-___FRAME_STACK_RA,___R0) \
+    ___R0 = ___ps->handler_break; \
+    frame = ___CAST(___SCMOBJ,___fp); \
+  } \
+___ADJFP(___ROUND_TO_MULT(___SUBTYPED_BODY+___CONTINUATION_SIZE,___FRAME_ALIGN)) \
+___SET_STK(0,___MAKE_HD_WORDS(___CONTINUATION_SIZE,___sCONTINUATION)) \
+___SET_STK(-1,frame) \
+___SET_STK(-2,___THREAD_DENV_FIELD(___CURRENTTHREAD)) \
+cont = ___SUBTYPED_FROM_START(&___STK(0)); \
+___ADJFP(___BREAK_FRAME_SPACE) \
+___SET_STK(-___BREAK_FRAME_NEXT,frame) \
+___ps->stack_break = ___fp; \
+___WORD_STORE_RELAXED(&___ps->mem.local_young_escaped_, 1);
+
+#define ___JUMP_CONTINUATION_CAPTURE1(jump) \
+{ ___SCMOBJ proc; \
+  ___SCMOBJ frame; \
+  ___SCMOBJ cont; \
+  ___POP_ARGS1(proc) \
+  ___CONTINUATION_CAPTURE \
+  ___PUSH_ARGS1(cont); \
+  jump(___SET_NARGS(1),proc) \
+}
+
+#define ___JUMP_CONTINUATION_CAPTURE2(jump) \
+{ ___SCMOBJ proc; \
+  ___SCMOBJ arg1; \
+  ___SCMOBJ frame; \
+  ___SCMOBJ cont; \
+  ___POP_ARGS2(proc,arg1) \
+  ___CONTINUATION_CAPTURE \
+  ___PUSH_ARGS2(cont,arg1); \
+  jump(___SET_NARGS(2),proc) \
+}
+
+#define ___JUMP_CONTINUATION_CAPTURE3(jump) \
+{ ___SCMOBJ proc; \
+  ___SCMOBJ arg1; \
+  ___SCMOBJ arg2; \
+  ___SCMOBJ frame; \
+  ___SCMOBJ cont; \
+  ___POP_ARGS3(proc,arg1,arg2) \
+  ___CONTINUATION_CAPTURE \
+  ___PUSH_ARGS3(cont,arg1,arg2); \
+  jump(___SET_NARGS(3),proc) \
+}
+
+#define ___JUMP_CONTINUATION_CAPTURE4(jump) \
+{ ___SCMOBJ proc; \
+  ___SCMOBJ arg1; \
+  ___SCMOBJ arg2; \
+  ___SCMOBJ arg3; \
+  ___SCMOBJ frame; \
+  ___SCMOBJ cont; \
+  ___POP_ARGS4(proc,arg1,arg2,arg3) \
+  ___CONTINUATION_CAPTURE \
+  ___PUSH_ARGS4(cont,arg1,arg2,arg3); \
+  jump(___SET_NARGS(4),proc) \
+}
+
+#define ___CONTINUATION_GRAFT_NO_WINDING \
+___SET_FP(___ps->stack_break) \
+___GC_SATB_STACK_BREAK_BARRIER(___ps,___STK(-___BREAK_FRAME_NEXT),___CONTINUATION_FRAME_FIELD(cont)); \
+___SET_STK(-___BREAK_FRAME_NEXT,___CONTINUATION_FRAME_FIELD(cont)) \
+___FORBID_STACK_OVERFLOW_UNDO(___fp) \
+temp = ___CONTINUATION_DENV_FIELD(cont); \
+thread = ___CURRENTTHREAD; \
+___GC_STORE_SLOT(___ps,thread,&___THREAD_DENV_FIELD(thread),temp); \
+temp = ___ENV_PARAM_VAL_FIELD(___DENV_LOCAL_FIELD(temp)); \
+___GC_STORE_SLOT_SAME3(___ps,thread,&___THREAD_DENV_CACHE1_FIELD(thread),&___THREAD_DENV_CACHE2_FIELD(thread),&___THREAD_DENV_CACHE3_FIELD(thread),temp); \
+___SET_R0(___ps->handler_break)
+
+#define ___JUMP_CONTINUATION_GRAFT_NO_WINDING2(jump) \
+{ ___SCMOBJ cont; \
+  ___SCMOBJ proc; \
+  ___SCMOBJ temp; \
+  ___SCMOBJ thread; \
+  ___POP_ARGS2(cont,proc) \
+  ___CONTINUATION_GRAFT_NO_WINDING \
+  jump(___SET_NARGS(0),proc) \
+}
+
+#define ___JUMP_CONTINUATION_GRAFT_NO_WINDING3(jump) \
+{ ___SCMOBJ cont; \
+  ___SCMOBJ proc; \
+  ___SCMOBJ arg1; \
+  ___SCMOBJ temp; \
+  ___SCMOBJ thread; \
+  ___POP_ARGS3(cont,proc,arg1) \
+  ___CONTINUATION_GRAFT_NO_WINDING \
+  ___PUSH_ARGS1(arg1) \
+  jump(___SET_NARGS(1),proc) \
+}
+
+#define ___JUMP_CONTINUATION_GRAFT_NO_WINDING4(jump) \
+{ ___SCMOBJ cont; \
+  ___SCMOBJ proc; \
+  ___SCMOBJ arg1; \
+  ___SCMOBJ arg2; \
+  ___SCMOBJ temp; \
+  ___SCMOBJ thread; \
+  ___POP_ARGS4(cont,proc,arg1,arg2) \
+  ___CONTINUATION_GRAFT_NO_WINDING \
+  ___PUSH_ARGS2(arg1,arg2) \
+  jump(___SET_NARGS(2),proc) \
+}
+
+#define ___JUMP_CONTINUATION_GRAFT_NO_WINDING5(jump) \
+{ ___SCMOBJ cont; \
+  ___SCMOBJ proc; \
+  ___SCMOBJ arg1; \
+  ___SCMOBJ arg2; \
+  ___SCMOBJ arg3; \
+  ___SCMOBJ temp; \
+  ___SCMOBJ thread; \
+  ___POP_ARGS5(cont,proc,arg1,arg2,arg3) \
+  ___CONTINUATION_GRAFT_NO_WINDING \
+  ___PUSH_ARGS3(arg1,arg2,arg3) \
+  jump(___SET_NARGS(3),proc) \
+}
+
+#define ___JUMP_CONTINUATION_RETURN_NO_WINDING2(jump) \
+{ ___SCMOBJ cont; \
+  ___SCMOBJ result; \
+  ___SCMOBJ temp; \
+  ___SCMOBJ thread; \
+  ___POP_ARGS2(cont,result) \
+  ___SET_R1(result) \
+  ___SET_FP(___ps->stack_break) \
+  ___GC_SATB_STACK_BREAK_BARRIER(___ps,___STK(-___BREAK_FRAME_NEXT),___CONTINUATION_FRAME_FIELD(cont)); \
+  ___SET_STK(-___BREAK_FRAME_NEXT,___CONTINUATION_FRAME_FIELD(cont)) \
+  ___FORBID_STACK_OVERFLOW_UNDO(___fp) \
+  temp = ___CONTINUATION_DENV_FIELD(cont); \
+  thread = ___CURRENTTHREAD; \
+  ___GC_STORE_SLOT(___ps,thread,&___THREAD_DENV_FIELD(thread),temp); \
+  temp = ___ENV_PARAM_VAL_FIELD(___DENV_LOCAL_FIELD(temp)); \
+  ___GC_STORE_SLOT_SAME3(___ps,thread,&___THREAD_DENV_CACHE1_FIELD(thread),&___THREAD_DENV_CACHE2_FIELD(thread),&___THREAD_DENV_CACHE3_FIELD(thread),temp); \
+  ___JUMPPRM(___NOTHING,___ps->handler_break) \
+}
+

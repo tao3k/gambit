@@ -50,6 +50,20 @@ extern int ___openat_no_EINTR
 
 #endif
 
+extern void ___fd_op_lock
+   ___P((int fd),
+        ());
+
+extern void ___fd_op_unlock
+   ___P((int fd),
+        ());
+
+extern void ___fd_op_locks_reset_after_fork ___PVOID;
+
+extern unsigned int ___fd_close_gen_load
+   ___P((int fd),
+        ());
+
 extern int ___close_no_EINTR
    ___P((int fd),
         ());
@@ -103,6 +117,7 @@ extern DIR *___opendir_no_EINTR
 /* Interrupt handling. */
 
 extern void ___cleanup_all_interrupt_handling ___PVOID;
+extern void ___reset_all_interrupt_handling_after_fork ___PVOID;
 
 
 /* Virtual memory statistics. */

@@ -13,6 +13,7 @@
 
 #include "os_setup.h"
 #include "os_base.h"
+#include "os_thread.h"
 #include "os_shell.h"
 #include "os_files.h"
 
@@ -28,6 +29,32 @@ ___shell_module ___shell_mod =
   ___SHELL_MODULE_INIT
 #endif
 };
+
+
+#ifndef ___SINGLE_THREADED_VMS
+
+___HIDDEN void shell_environ_lock ___PVOID
+{
+  while (___COMPARE_AND_SWAP_WORD(&___shell_mod.environ_lock, 0, 1) != 0)
+    {
+      while (___WORD_LOAD_ACQUIRE(&___shell_mod.environ_lock) != 0)
+        ;
+    }
+  ___SHARED_MEMORY_BARRIER();
+}
+
+___HIDDEN void shell_environ_unlock ___PVOID
+{
+  ___SHARED_MEMORY_BARRIER();
+  ___WORD_STORE_RELEASE(&___shell_mod.environ_lock, 0);
+}
+
+#else
+
+#define shell_environ_lock() do {} while (0)
+#define shell_environ_unlock() do {} while (0)
+
+#endif
 
 
 /*---------------------------------------------------------------------------*/
@@ -91,6 +118,8 @@ ___UCS_2STRING *value;)
 
 #ifdef USE_environ
 
+  shell_environ_lock ();
+
   {
     char **probe;
     char *p2;
@@ -121,7 +150,10 @@ ___UCS_2STRING *value;)
                         ___ALLOC_MEM(sizeof (___UCS_2) * (len+1)));
 
             if (v == 0)
-              return ___FIX(___HEAP_OVERFLOW_ERR);
+              {
+                e = ___FIX(___HEAP_OVERFLOW_ERR);
+                break;
+              }
 
             do
               {
@@ -129,9 +161,12 @@ ___UCS_2STRING *value;)
               } while (len-- > 0);
 
             *value = v;
+            break;
           }
       }
   }
+
+  shell_environ_unlock ();
 
 #else
 
@@ -173,6 +208,8 @@ ___UCS_2STRING *value;)
 #endif
 
 #ifdef USE_getenv
+
+    shell_environ_lock ();
 
     cvalue_ptr = getenv (cname_ptr);
 
@@ -242,6 +279,12 @@ ___UCS_2STRING *value;)
 
 #endif
 
+#ifdef USE_getenv
+
+    shell_environ_unlock ();
+
+#endif
+
 #ifdef ___ENVIRON_NAME_LATIN1
 
     if (cname_ptr != cname)
@@ -308,7 +351,7 @@ ___UCS_2STRING value;)
 #ifdef USE_environ
 
   {
-    char **old_environ = environ;
+    char **old_environ;
     char **probe;
     char *p2;
 
@@ -340,6 +383,9 @@ ___UCS_2STRING value;)
 
     *p2++ = '\0';
 
+    shell_environ_lock ();
+
+    old_environ = environ;
     probe = old_environ;
 
     while ((p2 = *probe++) != 0)
@@ -356,6 +402,7 @@ ___UCS_2STRING value;)
         if (*p1 == '\0' && *p2 == '=')
           {
             probe[-1] = name_value;
+            shell_environ_unlock ();
             return ___FIX(___NO_ERR);
           }
       }
@@ -365,25 +412,28 @@ ___UCS_2STRING value;)
         probe[-1] = name_value;
         probe[0] = 0;
         ___shell_mod.environ_unused_at_end--;
+        shell_environ_unlock ();
         return ___FIX(___NO_ERR);
       }
     else
       {
         char **new_environ;
         int n = probe - old_environ; /* length including null pointer at end */
-
-        ___shell_mod.environ_unused_at_end = n/2 + 1;
+        int extra = n/2 + 1;
 
         new_environ =
           ___CAST(char**,
-                  ___ALLOC_MEM((n + ___shell_mod.environ_unused_at_end)
+                  ___ALLOC_MEM((n + extra)
                                * sizeof (char*)));
 
         if (new_environ == 0)
           {
+            shell_environ_unlock ();
             ___FREE_MEM(name_value);
             return ___FIX(___HEAP_OVERFLOW_ERR);
           }
+
+        ___shell_mod.environ_unused_at_end = extra;
 
         environ = new_environ;
         probe = old_environ;
@@ -401,6 +451,8 @@ ___UCS_2STRING value;)
 
         ___shell_mod.environ_was_extended = 1;
       }
+
+    shell_environ_unlock ();
   }
 
 #else
@@ -461,8 +513,12 @@ ___UCS_2STRING value;)
 
 #ifdef USE_setenv
 
+    shell_environ_lock ();
+
     if (setenv (cname_ptr, cvalue_ptr, 1) < 0)
       e = err_code_from_errno ();
+
+    shell_environ_unlock ();
 
 #endif
 
@@ -524,6 +580,8 @@ ___UCS_2STRING name;)
 
 #ifdef USE_environ
 
+  shell_environ_lock ();
+
   {
     char **probe;
     char *p2;
@@ -548,10 +606,12 @@ ___UCS_2STRING name;)
             while ((probe[-1] = probe[0]) != 0)
               probe++;
 
-            return ___FIX(___NO_ERR);
+            break;
           }
       }
   }
+
+  shell_environ_unlock ();
 
 #else
 
@@ -586,8 +646,12 @@ ___UCS_2STRING name;)
 
 #ifdef USE_unsetenv
 
+    shell_environ_lock ();
+
     if (unsetenv (cname_ptr) < 0)
       e = err_code_from_errno ();
+
+    shell_environ_unlock ();
 
 #endif
 
@@ -721,15 +785,87 @@ ___SCMOBJ ___os_environ ___PVOID
 
 #ifdef USE_environ
 
-  if ((e = ___NONNULLCHARSTRINGLIST_to_SCMOBJ
-             (___PSTATE,
-              environ,
-              &result,
-              ___RETURN_POS))
-      != ___FIX(___NO_ERR))
-    result = e;
-  else
-    ___release_scmobj (result);
+  /*
+   * Snapshot `environ` into C-heap memory while holding environ_lock, then
+   * release environ_lock BEFORE calling ___NONNULLCHARSTRINGLIST_to_SCMOBJ
+   * (which allocates still objects and may invoke ___garbage_collect() STW
+   * barrier, deadlocking any peer processor spinning on environ_lock).
+   */
+  {
+    char **snap = NULL;
+    ___SIZE_T count = 0;
+    ___SIZE_T total_bytes = 0;
+    char *str_buf = NULL;
+
+    shell_environ_lock ();
+
+    if (environ != NULL)
+      {
+        ___SIZE_T i;
+        while (environ[count] != NULL)
+          {
+            const char *s = environ[count];
+            ___SIZE_T len = 0;
+            while (s[len] != '\0')
+              len++;
+            total_bytes += len + 1;
+            count++;
+          }
+
+        snap = ___CAST(char**, ___ALLOC_MEM((count + 1) * sizeof (char*)));
+        if (snap != NULL && total_bytes > 0)
+          str_buf = ___CAST(char*, ___ALLOC_MEM(total_bytes));
+
+        if (snap == NULL || (total_bytes > 0 && str_buf == NULL))
+          {
+            if (str_buf != NULL)
+              ___FREE_MEM(str_buf);
+            if (snap != NULL)
+              ___FREE_MEM(snap);
+            snap = NULL;
+            str_buf = NULL;
+            e = ___FIX(___HEAP_OVERFLOW_ERR);
+          }
+        else
+          {
+            char *dst = str_buf;
+            for (i = 0; i < count; i++)
+              {
+                const char *src = environ[i];
+                snap[i] = dst;
+                while ((*dst++ = *src++) != '\0')
+                  ;
+              }
+            snap[count] = NULL;
+            e = ___FIX(___NO_ERR);
+          }
+      }
+    else
+      e = ___FIX(___NO_ERR);
+
+    shell_environ_unlock ();
+
+    if (e != ___FIX(___NO_ERR))
+      result = e;
+    else if (snap == NULL)
+      result = ___NUL;
+    else
+      {
+        if ((e = ___NONNULLCHARSTRINGLIST_to_SCMOBJ
+                   (___PSTATE,
+                    snap,
+                    &result,
+                    ___RETURN_POS))
+            != ___FIX(___NO_ERR))
+          result = e;
+        else
+          ___release_scmobj (result);
+
+        if (str_buf != NULL)
+          ___FREE_MEM(str_buf);
+        ___FREE_MEM(snap);
+      }
+  }
 
 #endif
 
@@ -1145,6 +1281,12 @@ ___SCMOBJ ___setup_shell_module ___PVOID
 {
   if (___shell_mod.refcount++ == 0)
     {
+#ifndef ___SINGLE_THREADED_VMS
+
+      ___shell_mod.environ_lock = 0;
+
+#endif
+
 #ifdef USE_environ
 
       ___shell_mod.environ_unused_at_end = 0;
