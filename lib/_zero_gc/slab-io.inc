@@ -149,12 +149,11 @@ ___SCMOBJ word_idx_obj;)
     return ___FAL;
 
   widx = ___INT(word_idx_obj);
-  if (widx < 0)
+  if (widx < 0 ||
+      ___CAST(___UWORD, widx) >= (hdr->line0.m.slot_bytes / sizeof(___S64)))
     return ___FAL;
 
   byte_off = ___CAST(___UWORD, widx) * sizeof(___S64);
-  if (byte_off + sizeof(___S64) > hdr->line0.m.slot_bytes)
-    return ___FAL;
 
   slot = zero_gc_slab_check_handle (hdr, handle_obj, NULL, NULL);
   if (slot == NULL)
@@ -189,12 +188,11 @@ ___SCMOBJ val_obj;)
     return ___FAL;
 
   widx = ___INT(word_idx_obj);
-  if (widx < 0)
+  if (widx < 0 ||
+      ___CAST(___UWORD, widx) >= (hdr->line0.m.slot_bytes / sizeof(___S64)))
     return ___FAL;
 
   byte_off = ___CAST(___UWORD, widx) * sizeof(___S64);
-  if (byte_off + sizeof(___S64) > hdr->line0.m.slot_bytes)
-    return ___FAL;
 
   slot = zero_gc_slab_check_handle (hdr, handle_obj, NULL, NULL);
   if (slot == NULL)

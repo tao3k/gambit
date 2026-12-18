@@ -61,8 +61,8 @@ int subtype;)
   fc = ___CAST(___UWORD, fc_w);
   src_raw = zero_gc_ring_leaf_vec_bytes (src_vec, subtype, 0, &vec_bytes);
   if (src_raw == NULL ||
-      ___CAST(___SIZE_TS, idx_w) * 8 > vec_bytes ||
-      fc > ___CAST(___UWORD, (vec_bytes - (___CAST(___SIZE_TS, idx_w) * 8))) / sb)
+      ___CAST(___SIZE_TS, idx_w) > (vec_bytes / 8u) ||
+      fc > ___CAST(___UWORD, (vec_bytes - (___CAST(___SIZE_TS, idx_w) * 8u))) / sb)
     return ___FAL;
 
   if (fc == 0)
@@ -148,8 +148,8 @@ int subtype;)
 
   dst_raw = zero_gc_ring_leaf_vec_bytes (dst_vec, subtype, 1, &vec_bytes);
   if (dst_raw == NULL ||
-      ___CAST(___SIZE_TS, idx_w) * 8 > vec_bytes ||
-      ___CAST(___UWORD, mf_w) > ___CAST(___UWORD, (vec_bytes - (___CAST(___SIZE_TS, idx_w) * 8))) / sb)
+      ___CAST(___SIZE_TS, idx_w) > (vec_bytes / 8u) ||
+      ___CAST(___UWORD, mf_w) > ___CAST(___UWORD, (vec_bytes - (___CAST(___SIZE_TS, idx_w) * 8u))) / sb)
     return ___FIX(-1);
 
   if (mf_w == 0)
@@ -502,9 +502,9 @@ ___SCMOBJ timeout_us_obj;)
       if ((cur_w32 >> 16) == snap_epoch &&
           ___CAST(___UWORD, ___AW_LOAD_ACQUIRE(&hdr->line1.p.write_seq_)) <= cur)
         {
-          uint64_t timeout_ns = (timeout_w < 0)
+          uint64_t timeout_us = (timeout_w < 0)
             ? 0ULL
-            : (___CAST(uint64_t, timeout_w) * 1000ULL);
+            : ___CAST(uint64_t, timeout_w);
           in_enclave = (___ps->zero_gc_region_active_ != 0 ||
                         ___ps->zero_gc_region_depth_ > 0);
           if (in_enclave)
@@ -512,7 +512,8 @@ ___SCMOBJ timeout_us_obj;)
               if (timeout_w < 0)
                 ___CONC_FUTEX_WAIT_U32(wp, cur_w32);
               else
-                (void)___CONC_FUTEX_WAIT_TIMEOUT_U32(wp, cur_w32, timeout_ns);
+                ___CONC_FUTEX_WAIT_TIMEOUT_U32(wp, cur_w32, timeout_us);
+              (void)___CONC_U32_FETCH_SUB_SEQ_CST(wp, 1u);
             }
           else
             {
@@ -521,14 +522,17 @@ ___SCMOBJ timeout_us_obj;)
               if (timeout_w < 0)
                 ___CONC_FUTEX_WAIT_U32(wp, cur_w32);
               else
-                (void)___CONC_FUTEX_WAIT_TIMEOUT_U32(wp, cur_w32, timeout_ns);
+                ___CONC_FUTEX_WAIT_TIMEOUT_U32(wp, cur_w32, timeout_us);
+              (void)___CONC_U32_FETCH_SUB_SEQ_CST(wp, 1u);
               ___leave_blocking_ffi (___ps);
               ___still_obj_refcount_dec (ring);
             }
         }
+      else
+        {
+          (void)___CONC_U32_FETCH_SUB_SEQ_CST(wp, 1u);
+        }
     }
-
-    (void)___CONC_U32_FETCH_SUB_SEQ_CST(wp, 1u);
   }
 #else
   (void)___ps;

@@ -218,6 +218,31 @@ ___UWORD hgen;)
 }
 
 
+static void zero_gc_slab_fd_update_payload_len
+   ___P((___zero_gc_slab_slot_hdr_struct *slot,
+         ___UWORD off,
+         ___UWORD written),
+        (slot,
+         off,
+         written)
+___zero_gc_slab_slot_hdr_struct *slot;
+___UWORD off;
+___UWORD written;)
+{
+  ___UWORD end_off = off + written;
+  ___UWORD new_len = end_off;
+
+  if (off > 0u)
+    {
+      ___WORD old_w = ___AW_LOAD_ACQUIRE(&slot->meta.s.payload_len_);
+      if (old_w > 0 && ___CAST(___UWORD, old_w) > new_len)
+        new_len = ___CAST(___UWORD, old_w);
+    }
+
+  ___AW_STORE_RELEASE(&slot->meta.s.payload_len_, ___CAST(___WORD, new_len));
+}
+
+
 #ifdef USE_POSIX
 
 static int zero_gc_slab_fd_is_nonblock
@@ -324,10 +349,7 @@ int blocking_mode;)
     }
 
   if (!is_write && n > 0)
-    {
-      ___UWORD new_len = off + ___CAST(___UWORD, n);
-      ___AW_STORE_RELEASE(&slot->meta.s.payload_len_, ___CAST(___WORD, new_len));
-    }
+    zero_gc_slab_fd_update_payload_len (slot, off, ___CAST(___UWORD, n));
 
   zero_gc_slab_fd_unpin_slot (___ps, hdr, slot, idx, hgen);
 

@@ -463,13 +463,14 @@ ___SCMOBJ timeout_us_obj;)
     else
       ___CONC_FUTEX_WAIT_TIMEOUT_U32(wp, sleep_val, ___CAST(uint64_t, timeout_w));
 
+    ___CONC_U32_STORE_RELEASE(wp, sleep_val & ~1u);
+
     if (!in_enclave)
       {
         ___leave_blocking_ffi (___ps);
         ___still_obj_refcount_dec (ring);
       }
 
-    ___CONC_U32_STORE_RELEASE(wp, sleep_val & ~1u);
     return zero_gc_ring_is_nonempty (hdr) ? ___TRU : ___FAL;
   }
 #else
@@ -568,13 +569,14 @@ ___SCMOBJ timeout_us_obj;)
     else
       ___CONC_FUTEX_WAIT_TIMEOUT_U32(wp, sleep_val, ___CAST(uint64_t, timeout_w));
 
+    ___CONC_U32_STORE_RELEASE(wp, sleep_val & ~1u);
+
     if (!in_enclave)
       {
         ___leave_blocking_ffi (___ps);
         ___still_obj_refcount_dec (ring);
       }
 
-    ___CONC_U32_STORE_RELEASE(wp, sleep_val & ~1u);
     return zero_gc_mpsc_is_nonempty (hdr, slots) ? ___TRU : ___FAL;
   }
 #else

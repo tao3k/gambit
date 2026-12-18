@@ -692,13 +692,14 @@ int subtype;)
   if (hdr == NULL)
     return ___FAL;
 
-  copy_bytes = ___CAST(___UWORD, cnt_w) * 8;
-  if (copy_bytes > hdr->line0.m.slot_bytes)
+  if (___CAST(___UWORD, cnt_w) > (hdr->line0.m.slot_bytes / 8u))
     return ___FAL;
+  copy_bytes = ___CAST(___UWORD, cnt_w) * 8u;
 
   src_raw = zero_gc_ring_leaf_vec_bytes (src_vec, subtype, 0, &vec_bytes);
   if (src_raw == NULL ||
-      ___CAST(___SIZE_TS, idx_w) * 8 + ___CAST(___SIZE_TS, copy_bytes) > vec_bytes)
+      ___CAST(___SIZE_TS, idx_w) > (vec_bytes / 8u) ||
+      ___CAST(___SIZE_TS, cnt_w) > ((vec_bytes / 8u) - ___CAST(___SIZE_TS, idx_w)))
     return ___FAL;
 
   pos = ___CAST(___UWORD, ___AW_LOAD_RELAXED(&hdr->line1.p.write_seq_));
@@ -767,13 +768,14 @@ int subtype;)
   if (hdr == NULL || cursor == NULL || cursor[0] < 0)
     return ___FIX(-1);
 
-  copy_bytes = ___CAST(___UWORD, cnt_w) * 8;
-  if (copy_bytes > hdr->line0.m.slot_bytes)
+  if (___CAST(___UWORD, cnt_w) > (hdr->line0.m.slot_bytes / 8u))
     return ___FIX(-1);
+  copy_bytes = ___CAST(___UWORD, cnt_w) * 8u;
 
   dst_raw = zero_gc_ring_leaf_vec_bytes (dst_vec, subtype, 1, &vec_bytes);
   if (dst_raw == NULL ||
-      ___CAST(___SIZE_TS, idx_w) * 8 + ___CAST(___SIZE_TS, copy_bytes) > vec_bytes)
+      ___CAST(___SIZE_TS, idx_w) > (vec_bytes / 8u) ||
+      ___CAST(___SIZE_TS, cnt_w) > ((vec_bytes / 8u) - ___CAST(___SIZE_TS, idx_w)))
     return ___FIX(-1);
 
   cur = ___CAST(___UWORD, cursor[0]);

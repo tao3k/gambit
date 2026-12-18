@@ -135,7 +135,8 @@ SETUP_SOURCES = _setup/vm-registry.inc _setup/global-state-and-vm.inc \
   _setup/program-setup.inc
 ZERO_GC_SOURCES = _zero_gc/region.inc _zero_gc/ring.inc _zero_gc/mpsc.inc \
   _zero_gc/wait.inc _zero_gc/broadcast.inc _zero_gc/broadcast-wait.inc \
-  _zero_gc/slab.inc _zero_gc/slab-io.inc _zero_gc/slab-fd-io.inc
+  _zero_gc/slab.inc _zero_gc/slab-io.inc _zero_gc/slab-fd-io.inc \
+  _zero_gc/slab-fd-iov.inc
 OS_SETUP_SOURCES = _os_setup/posix-fd-and-stats.inc \
   _os_setup/network-address-info.inc _os_setup/network-host-and-services.inc \
   _os_setup/file-times-and-stat.inc _os_setup/user-group-and-pid.inc \

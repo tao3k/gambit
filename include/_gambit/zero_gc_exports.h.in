@@ -387,3 +387,39 @@ ___IMP_FUNC(___SCMOBJ,___zero_gc_fd_pipe)
 ___IMP_FUNC(___SCMOBJ,___zero_gc_fd_close)
    ___P((___SCMOBJ fd_obj),
         ());
+___IMP_FUNC(___SCMOBJ,___zero_gc_slab_fd_try_readv)
+   ___P((___processor_state ___ps,
+         ___SCMOBJ slab,
+         ___SCMOBJ handles_obj,
+         ___SCMOBJ offsets_obj,
+         ___SCMOBJ lens_obj,
+         ___SCMOBJ count_obj,
+         ___SCMOBJ fd_obj),
+        ());
+___IMP_FUNC(___SCMOBJ,___zero_gc_slab_fd_try_writev)
+   ___P((___processor_state ___ps,
+         ___SCMOBJ slab,
+         ___SCMOBJ handles_obj,
+         ___SCMOBJ offsets_obj,
+         ___SCMOBJ lens_obj,
+         ___SCMOBJ count_obj,
+         ___SCMOBJ fd_obj),
+        ());
+___IMP_FUNC(___SCMOBJ,___zero_gc_slab_fd_readv)
+   ___P((___processor_state ___ps,
+         ___SCMOBJ slab,
+         ___SCMOBJ handles_obj,
+         ___SCMOBJ offsets_obj,
+         ___SCMOBJ lens_obj,
+         ___SCMOBJ count_obj,
+         ___SCMOBJ fd_obj),
+        ());
+___IMP_FUNC(___SCMOBJ,___zero_gc_slab_fd_writev)
+   ___P((___processor_state ___ps,
+         ___SCMOBJ slab,
+         ___SCMOBJ handles_obj,
+         ___SCMOBJ offsets_obj,
+         ___SCMOBJ lens_obj,
+         ___SCMOBJ count_obj,
+         ___SCMOBJ fd_obj),
+        ());

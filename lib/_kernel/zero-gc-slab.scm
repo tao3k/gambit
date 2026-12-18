@@ -393,4 +393,82 @@ ___RESULT = ___EXT(___zero_gc_fd_close) (___ARG1);
 end-of-code
             fd))
 
+(define-prim (##zero-gc-slab-fd-try-readv! slab handles offsets lens count fd)
+  (##declare (not interrupts-enabled))
+  (##c-code #<<end-of-code
+
+___RESULT = ___EXT(___zero_gc_slab_fd_try_readv) (___ps, ___ARG1, ___ARG2, ___ARG3, ___ARG4, ___ARG5, ___ARG6);
+
+end-of-code
+            slab
+            handles
+            offsets
+            lens
+            count
+            fd))
+
+(define-prim (##zero-gc-slab-fd-try-writev! slab handles offsets lens count fd)
+  (##declare (not interrupts-enabled))
+  (##c-code #<<end-of-code
+
+___RESULT = ___EXT(___zero_gc_slab_fd_try_writev) (___ps, ___ARG1, ___ARG2, ___ARG3, ___ARG4, ___ARG5, ___ARG6);
+
+end-of-code
+            slab
+            handles
+            offsets
+            lens
+            count
+            fd))
+
+(define-prim ##zero-gc-slab-fd-readv-park!
+  (c-lambda (scheme-object  ;; slab
+             scheme-object  ;; handles-s64vec
+             scheme-object  ;; offsets-s64vec
+             scheme-object  ;; lens-s64vec
+             scheme-object  ;; count
+             scheme-object) ;; fd
+            scheme-object
+   "___return(___EXT(___zero_gc_slab_fd_readv) (___ps, ___arg1, ___arg2, ___arg3, ___arg4, ___arg5, ___arg6));"))
+
+(define-prim ##zero-gc-slab-fd-writev-park!
+  (c-lambda (scheme-object  ;; slab
+             scheme-object  ;; handles-s64vec
+             scheme-object  ;; offsets-s64vec
+             scheme-object  ;; lens-s64vec
+             scheme-object  ;; count
+             scheme-object) ;; fd
+            scheme-object
+   "___return(___EXT(___zero_gc_slab_fd_writev) (___ps, ___arg1, ___arg2, ___arg3, ___arg4, ___arg5, ___arg6));"))
+
+(define-prim (##zero-gc-slab-fd-readv! slab handles offsets lens count fd)
+  (##declare (not interrupts-enabled))
+  (let ((normal?
+         (##c-code
+          "___RESULT = ___BOOLEAN(___ps->zero_gc_region_active_ == 0 && ___ps->zero_gc_region_depth_ == 0);")))
+    (if normal?
+        (let ((hook ##zero-gc-pre-enter-hook))
+          (if hook (hook))))
+    (let ((res (##zero-gc-slab-fd-readv-park! slab handles offsets lens count fd)))
+      (if normal?
+          (##c-code
+           "___AW_STORE_RELEASE(&___ps->zero_gc_blocking_wait_, 0);
+            ___RESULT = ___VOID;"))
+      res)))
+
+(define-prim (##zero-gc-slab-fd-writev! slab handles offsets lens count fd)
+  (##declare (not interrupts-enabled))
+  (let ((normal?
+         (##c-code
+          "___RESULT = ___BOOLEAN(___ps->zero_gc_region_active_ == 0 && ___ps->zero_gc_region_depth_ == 0);")))
+    (if normal?
+        (let ((hook ##zero-gc-pre-enter-hook))
+          (if hook (hook))))
+    (let ((res (##zero-gc-slab-fd-writev-park! slab handles offsets lens count fd)))
+      (if normal?
+          (##c-code
+           "___AW_STORE_RELEASE(&___ps->zero_gc_blocking_wait_, 0);
+            ___RESULT = ___VOID;"))
+      res)))
+
 ;;;============================================================================
