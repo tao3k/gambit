@@ -91,7 +91,57 @@
  ((c C)
   (##c-return-on-other-processor-hook-set!
    (lambda (id)
-     (##thread-migrate-to! id))))
+     (##thread-migrate-to! id)))
+  ;; Evacuate unpinned peer threads from the calling processor's local runqueue
+  ;; onto sibling processors before entering an unpreemptable Zero-GC enclave.
+  ;; Lock discipline: holds at most one processor lock at a time, uses
+  ;; non-blocking trylock on victim threads, and obeys canonical
+  ;; `thread_lock < processor_lock` on re-insertion with zero heap allocation.
+  (define-prim (##processor-evacuate-unpinned-runq!)
+    (##declare (not interrupts-enabled))
+    (let ((np (##current-vm-processor-count)))
+      (if (##fx> np 1)
+          (let* ((self (macro-current-processor))
+                 (self-id (##current-processor-id))
+                 (has-work?
+                  (##c-code
+                   "___WORD ___id = ___INT(___ARG1);
+                    ___WORD ___widx = ___id / ___WORD_WIDTH;
+                    ___WORD ___bit = ___id % ___WORD_WIDTH;
+                    ___UWORD ___m = ___CAST(___UWORD, ___AW_LOAD_RELAXED(&___VMSTATE_FROM_PSTATE(___ps)->runq_nonempty_bits_[___widx]));
+                    ___RESULT = ___BOOLEAN((___m & (___CAST(___UWORD, 1) << ___bit)) != 0);"
+                   self-id)))
+            (if has-work?
+                (let ((span (##fx- np 1)))
+                  (let loop ((rr 0))
+                    (macro-lock-processor! self)
+                    (let ((t (let scan ((cand (macro-btq-leftmost self))
+                                        (hops 0))
+                               (cond ((or (##eq? cand self) (##fx>= hops 8))
+                                      #f)
+                                     ((macro-thread-pinned cand)
+                                      (scan (##thread-priority-successor cand self)
+                                            (##fx+ hops 1)))
+                                     ((##not (macro-trylock-thread! cand))
+                                      (scan (##thread-priority-successor cand self)
+                                            (##fx+ hops 1)))
+                                     (else
+                                      (macro-processor-runq-remove! self cand)
+                                      cand)))))
+                      (macro-processor-runq-clear-if-empty! self)
+                      (macro-unlock-processor! self)
+                      (if t
+                          (let* ((off (##fx+ 1 (##fxmodulo rr span)))
+                                 (tid (let ((s (##fx+ self-id off)))
+                                        (if (##fx>= s np) (##fx- s np) s)))
+                                 (target (##processor tid)))
+                            (macro-lock-processor! target)
+                            (macro-processor-runq-insert! target t)
+                            (macro-unlock-processor! target)
+                            (macro-unlock-thread! t)
+                            (##wait-abort! target)
+                            (loop (##fx+ rr 1))))))))))))
+  (##no-gc-pre-enter-hook-set! ##processor-evacuate-unpinned-runq!))
  (else
   (##void)))
 

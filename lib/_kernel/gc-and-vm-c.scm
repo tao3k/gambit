@@ -713,6 +713,11 @@ ___RESULT = (viol != 0) ? ___ABSENT : res;
 end-of-code
             scratch-words proc nargs))
 
+(define ##no-gc-pre-enter-hook #f)
+
+(define-prim (##no-gc-pre-enter-hook-set! proc)
+  (set! ##no-gc-pre-enter-hook proc))
+
 (define-prim (##no-gc-region-last-violation)
   (##declare (not interrupts-enabled))
   (##c-code "___RESULT = ___FIX(___ps->no_gc_violation_);"))
@@ -730,6 +735,11 @@ end-of-code
               (a6 (macro-absent-obj))
               (a7 (macro-absent-obj)))
   (##declare (not interrupts-enabled))
+  (let ((hook ##no-gc-pre-enter-hook))
+    (if (and hook
+             (##c-code
+              "___RESULT = ___BOOLEAN(___ps->no_gc_region_active_ == 0 && ___ps->no_gc_region_depth_ == 0);"))
+        (hook)))
   (let* ((na (cond ((##eq? a0 (macro-absent-obj)) 0)
                    ((##eq? a1 (macro-absent-obj)) 1)
                    ((##eq? a2 (macro-absent-obj)) 2)
