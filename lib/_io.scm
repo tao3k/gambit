@@ -14237,8 +14237,17 @@
                        s)))))))
       (string->symbol-object str)))
 
+  ;; A token that was read with the one before it, as in "a?.5:b", which
+  ;; is "a ? .5 : b": the number after "?" is read to tell it from "?.".
+  (define pending-token #f)
+
   (define (parse-token re autosemi?)
-    (parse-token-starting-with re autosemi? (macro-peek-next-char-or-eof re)))
+    (let ((tok pending-token))
+      (if tok
+          (begin
+            (set! pending-token #f)
+            tok)
+          (parse-token-starting-with re autosemi? (macro-peek-next-char-or-eof re)))))
 
   (define (parse-token-starting-with re autosemi? c)
     (cond ((not (char? c))
@@ -14500,7 +14509,16 @@
                                (cond ((char=? x #\?)
                                       (token-skip-char op.??))
                                      ((char=? x #\.)
-                                      (token-skip-char |token.?.|))
+                                      (macro-read-next-char-or-eof re);;skip #\.
+                                      (let ((d (macro-peek-next-char-or-eof re)))
+                                        (if (and (char? d) (decimal-digit? d))
+                                            (begin
+                                              ;; "?" then a number, not "?."
+                                              (macro-read-next-char-or-eof re)
+                                              (set! pending-token
+                                                    (parse-number re #\. d))
+                                              (token op.?))
+                                            (token |token.?.|))))
                                      (else
                                       (token op.?))))
                               ((char=? c #\\)

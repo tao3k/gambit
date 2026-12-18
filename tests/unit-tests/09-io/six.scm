@@ -293,6 +293,7 @@
 (chk "\\(a?.(b))"        (six.optcall (six.identifier a) (six.identifier b)))
 (chk "\\(a?.b.c)"        (six.dot (six.optdot (six.identifier a) (six.identifier b)) (six.identifier c)))
 (chk "\\(a ? b : c)"     (six.x?y:z (six.identifier a) (six.identifier b) (six.identifier c)))
+(chk "\\(a?.5:b)"        (six.x?y:z (six.identifier a) (six.literal .5) (six.identifier b)))
 
 (chk "\\f(...a)"         (six.call (six.identifier f) (six.spread (six.identifier a))))
 (chk "\\[...a]"          (six.list (six.spread (six.identifier a)) (six.null)))
