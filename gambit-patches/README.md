@@ -26,6 +26,7 @@ Gambit and the changes we maintain in this fork.
 | [`f35949fa`](https://git.cons.io/mighty-gerbils/gambit/commit/f35949faaa8c723f8d5184f47804af54e1e41fcf) | Use GCC `preserve_none` for Scheme hosts on x86-64 and AArch64 Linux | Gerbil fork only |
 | [`08453444`](https://git.cons.io/mighty-gerbils/gambit/commit/08453444d3a62504a4c94e6c3e52043be1f6ed17) | Add the `#!missing-argument` special object | Gerbil fork only |
 | [`56d7799a`](https://git.cons.io/mighty-gerbils/gambit/commit/56d7799a075dded66a3a16db7d69a55241a0b931) | [js] Read more JavaScript in SIX: objects, arrow functions, `??`, `?.`, spread, regular expressions and template literals; with [`20c242fb`](https://git.cons.io/mighty-gerbils/gambit/commit/20c242fb), `a?.5:b` is `a ? .5 : b` | [#1082](https://github.com/gambit/gambit/pull/1082) |
+| [`f594c5aa`](https://git.cons.io/mighty-gerbils/gambit/commit/f594c5aa568a6631b83c6af5cdfda84076cf6a57) | [js] SIX: a lone `\` escapes to Scheme and a backquote opens a template literal; `##six-escape-to-scheme` set to `` #\` `` gives the old syntax | [#1082](https://github.com/gambit/gambit/pull/1082), as asked in its review |
 
 When you add a fix, commit it with its tests, and then add it to this table. When Gambit merges one,
 write that here too: the next merge of upstream may conflict with our version, and then upstream's
