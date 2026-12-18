@@ -6,11 +6,11 @@
 ;;;      wrong vector subtype, ___PERM dst rejection, count=0 fast path).
 ;;;   2. Batched MPSC push/pop partial fill, full=0, wraparound across multiple
 ;;;      epochs, and composability with single-item MPSC push/pop on s64 & f64.
-;;;   3. Off-heap spin-then-futex wait/wake (`##no-gc-ring-wait-nonempty!`,
-;;;      `##no-gc-ring-wake!`, `##no-gc-mpsc-wait-nonempty!`, `##no-gc-mpsc-wake!`):
+;;;   3. Off-heap spin-then-futex wait/wake (`##zero-gc-ring-wait-nonempty!`,
+;;;      `##zero-gc-ring-wake!`, `##zero-gc-mpsc-wait-nonempty!`, `##zero-gc-mpsc-wake!`):
 ;;;      - timeout=0 spin-only mode, bounded microsecond timeout returning #f,
 ;;;      - Dekker zero-lost-wakeup across 200 repeated sleep/wake generations
-;;;        for both SPSC and MPSC directly inside `##with-no-gc-region`.
+;;;        for both SPSC and MPSC directly inside `##with-zero-gc-region`.
 ;;;   4. Multi-producer batched fan-in + idle-sleeping Zero-GC enclave consumer
 ;;;      under concurrent GC allocation storms (`p >= 2`), verifying exact
 ;;;      conservation, zero torn frames, zero duplicates, and zero enclave violations.
@@ -39,34 +39,34 @@
     (##still-copy v)))
 
 ;;; 1. Validation & Fail-Closed Checks
-(let ((spsc (##make-no-gc-ring 8 16))
-      (mpsc (##make-no-gc-mpsc 8 16))
+(let ((spsc (##make-zero-gc-ring 8 16))
+      (mpsc (##make-zero-gc-mpsc 8 16))
       (s64 (make-s64vector 32 0))
       (f64 (make-f64vector 32 0.0)))
-  (check (= (##no-gc-mpsc-try-push-s64-batch! spsc s64 0 2) -1) "spsc rejected by mpsc push-batch")
-  (check (= (##no-gc-mpsc-try-pop-s64-batch! spsc s64 0 2) -1) "spsc rejected by mpsc pop-batch")
-  (check (= (##no-gc-mpsc-try-push-s64-batch! mpsc f64 0 2) -1) "wrong vec subtype rejected on push-batch")
-  (check (= (##no-gc-mpsc-try-pop-s64-batch! mpsc f64 0 2) -1) "wrong vec subtype rejected on pop-batch")
-  (check (= (##no-gc-mpsc-try-push-s64-batch! mpsc s64 -1 2) -1) "negative idx rejected")
-  (check (= (##no-gc-mpsc-try-push-s64-batch! mpsc s64 0 -1) -1) "negative count rejected")
-  (check (= (##no-gc-mpsc-try-push-s64-batch! mpsc s64 30 2) -1) "oob batch push rejected")
-  (check (= (##no-gc-mpsc-try-pop-s64-batch! mpsc s64 30 2) -1) "oob batch pop rejected")
-  (check (= (##no-gc-mpsc-try-push-s64-batch! mpsc s64 0 0) 0) "zero count push == 0")
-  (check (= (##no-gc-mpsc-try-pop-s64-batch! mpsc s64 0 0) 0) "zero count pop == 0")
-  (check (= (##no-gc-ring-wait-nonempty! mpsc 10 0) -1) "mpsc rejected by spsc wait")
-  (check (= (##no-gc-ring-wake! mpsc) -1) "mpsc rejected by spsc wake")
-  (check (= (##no-gc-mpsc-wait-nonempty! spsc 10 0) -1) "spsc rejected by mpsc wait")
-  (check (= (##no-gc-mpsc-wake! spsc) -1) "spsc rejected by mpsc wake")
-  (check (= (##no-gc-ring-wait-nonempty! spsc -1 0) -1) "negative spin rejected")
-  (check (= (##no-gc-mpsc-wait-nonempty! mpsc -1 0) -1) "negative spin rejected")
+  (check (= (##zero-gc-mpsc-try-push-s64-batch! spsc s64 0 2) -1) "spsc rejected by mpsc push-batch")
+  (check (= (##zero-gc-mpsc-try-pop-s64-batch! spsc s64 0 2) -1) "spsc rejected by mpsc pop-batch")
+  (check (= (##zero-gc-mpsc-try-push-s64-batch! mpsc f64 0 2) -1) "wrong vec subtype rejected on push-batch")
+  (check (= (##zero-gc-mpsc-try-pop-s64-batch! mpsc f64 0 2) -1) "wrong vec subtype rejected on pop-batch")
+  (check (= (##zero-gc-mpsc-try-push-s64-batch! mpsc s64 -1 2) -1) "negative idx rejected")
+  (check (= (##zero-gc-mpsc-try-push-s64-batch! mpsc s64 0 -1) -1) "negative count rejected")
+  (check (= (##zero-gc-mpsc-try-push-s64-batch! mpsc s64 30 2) -1) "oob batch push rejected")
+  (check (= (##zero-gc-mpsc-try-pop-s64-batch! mpsc s64 30 2) -1) "oob batch pop rejected")
+  (check (= (##zero-gc-mpsc-try-push-s64-batch! mpsc s64 0 0) 0) "zero count push == 0")
+  (check (= (##zero-gc-mpsc-try-pop-s64-batch! mpsc s64 0 0) 0) "zero count pop == 0")
+  (check (= (##zero-gc-ring-wait-nonempty! mpsc 10 0) -1) "mpsc rejected by spsc wait")
+  (check (= (##zero-gc-ring-wake! mpsc) -1) "mpsc rejected by spsc wake")
+  (check (= (##zero-gc-mpsc-wait-nonempty! spsc 10 0) -1) "spsc rejected by mpsc wait")
+  (check (= (##zero-gc-mpsc-wake! spsc) -1) "spsc rejected by mpsc wake")
+  (check (= (##zero-gc-ring-wait-nonempty! spsc -1 0) -1) "negative spin rejected")
+  (check (= (##zero-gc-mpsc-wait-nonempty! mpsc -1 0) -1) "negative spin rejected")
   (when running-compiled?
     (let ((perm-s64 '#s64(1 2 3 4)))
-      (check (= (##no-gc-mpsc-try-push-s64-batch! mpsc perm-s64 0 2) 2) "perm src readable")
-      (check (= (##no-gc-mpsc-try-pop-s64-batch! mpsc perm-s64 0 2) -1) "perm dst rejected without mutation")
+      (check (= (##zero-gc-mpsc-try-push-s64-batch! mpsc perm-s64 0 2) 2) "perm src readable")
+      (check (= (##zero-gc-mpsc-try-pop-s64-batch! mpsc perm-s64 0 2) -1) "perm dst rejected without mutation")
       (check (= (s64vector-ref perm-s64 0) 1) "perm dst untouched"))))
 
 ;;; 2. Batched Push/Pop Partial Fill, Wraparound & Single-Item Composability
-(let ((mpsc (##make-no-gc-mpsc 8 16)) ;; 8 slots of 2 x s64
+(let ((mpsc (##make-zero-gc-mpsc 8 16)) ;; 8 slots of 2 x s64
       (src (make-s64vector 24 0))     ;; 12 frames
       (dst (make-s64vector 24 0)))
   (let fill ((i 0))
@@ -75,33 +75,33 @@
       (s64vector-set! src (+ (* i 2) 1) (+ 1000 (* i 7)))
       (fill (+ i 1))))
   ;; Push 5, then request 6 -> partial push must claim remaining 3
-  (check (= (##no-gc-mpsc-try-push-s64-batch! mpsc src 0 5) 5) "initial batch push 5")
-  (check (= (##no-gc-mpsc-try-push-s64-batch! mpsc src 10 6) 3) "partial batch push 3 of 6")
-  (check (= (##no-gc-mpsc-try-push-s64-batch! mpsc src 16 4) 0) "full ring push returns 0")
-  (check (= (##no-gc-mpsc-count mpsc) 8) "count == 8 when full")
+  (check (= (##zero-gc-mpsc-try-push-s64-batch! mpsc src 0 5) 5) "initial batch push 5")
+  (check (= (##zero-gc-mpsc-try-push-s64-batch! mpsc src 10 6) 3) "partial batch push 3 of 6")
+  (check (= (##zero-gc-mpsc-try-push-s64-batch! mpsc src 16 4) 0) "full ring push returns 0")
+  (check (= (##zero-gc-mpsc-count mpsc) 8) "count == 8 when full")
   ;; Pop 3, verify exact values
-  (check (= (##no-gc-mpsc-try-pop-s64-batch! mpsc dst 0 3) 3) "pop 3 frames")
+  (check (= (##zero-gc-mpsc-try-pop-s64-batch! mpsc dst 0 3) 3) "pop 3 frames")
   (let v1 ((i 0))
     (when (< i 3)
       (check (= (s64vector-ref dst (* i 2)) (+ 100 i)) "batch pop word0" i)
       (check (= (s64vector-ref dst (+ (* i 2) 1)) (+ 1000 (* i 7))) "batch pop word1" i)
       (v1 (+ i 1))))
   ;; Mix single-item push + batch push across wraparound
-  (check (eq? (##no-gc-mpsc-try-push-s64! mpsc src 16) #t) "single push #8")
-  (check (= (##no-gc-mpsc-try-push-s64-batch! mpsc src 18 2) 2) "batch push #9..10 across wraparound")
-  (check (= (##no-gc-mpsc-count mpsc) 8) "count == 8 after wraparound fill")
+  (check (eq? (##zero-gc-mpsc-try-push-s64! mpsc src 16) #t) "single push #8")
+  (check (= (##zero-gc-mpsc-try-push-s64-batch! mpsc src 18 2) 2) "batch push #9..10 across wraparound")
+  (check (= (##zero-gc-mpsc-count mpsc) 8) "count == 8 after wraparound fill")
   ;; Drain all 8 frames (indices 3..10)
-  (check (= (##no-gc-mpsc-try-pop-s64-batch! mpsc dst 0 12) 8) "drain all 8 frames")
+  (check (= (##zero-gc-mpsc-try-pop-s64-batch! mpsc dst 0 12) 8) "drain all 8 frames")
   (let v2 ((i 0))
     (when (< i 8)
       (let ((k (+ i 3)))
         (check (= (s64vector-ref dst (* i 2)) (+ 100 k)) "wrap word0" k)
         (check (= (s64vector-ref dst (+ (* i 2) 1)) (+ 1000 (* k 7))) "wrap word1" k))
       (v2 (+ i 1))))
-  (check (= (##no-gc-mpsc-try-pop-s64-batch! mpsc dst 0 4) 0) "empty ring pop == 0"))
+  (check (= (##zero-gc-mpsc-try-pop-s64-batch! mpsc dst 0 4) 0) "empty ring pop == 0"))
 
 ;;; 2b. f64vector Batched Push/Pop Wraparound
-(let ((mpsc (##make-no-gc-mpsc 4 16)) ;; 4 slots of 2 x f64
+(let ((mpsc (##make-zero-gc-mpsc 4 16)) ;; 4 slots of 2 x f64
       (src (make-f64vector 8 0.0))
       (dst (make-f64vector 8 0.0)))
   (let round ((r 0))
@@ -111,8 +111,8 @@
           (f64vector-set! src (* i 2) (+ (* r 10.0) i 0.25))
           (f64vector-set! src (+ (* i 2) 1) (+ (* r 100.0) i 0.75))
           (fill (+ i 1))))
-      (check (= (##no-gc-mpsc-try-push-f64-batch! mpsc src 0 4) 4) "f64 batch push 4")
-      (check (= (##no-gc-mpsc-try-pop-f64-batch! mpsc dst 0 4) 4) "f64 batch pop 4")
+      (check (= (##zero-gc-mpsc-try-push-f64-batch! mpsc src 0 4) 4) "f64 batch push 4")
+      (check (= (##zero-gc-mpsc-try-pop-f64-batch! mpsc dst 0 4) 4) "f64 batch pop 4")
       (let chk ((i 0))
         (when (< i 4)
           (check (= (f64vector-ref dst (* i 2)) (+ (* r 10.0) i 0.25)) "f64 w0")
@@ -121,44 +121,44 @@
       (round (+ r 1)))))
 
 ;;; 3. Off-Heap Spin-Then-Futex Wait/Wake Sanity (SPSC & MPSC)
-(let ((spsc (##make-no-gc-ring 8 8))
-      (mpsc (##make-no-gc-mpsc 8 8)))
+(let ((spsc (##make-zero-gc-ring 8 8))
+      (mpsc (##make-zero-gc-mpsc 8 8)))
   ;; Spin-only timeout=0
-  (check (eq? (##no-gc-ring-wait-nonempty! spsc 16 0) #f) "spsc empty spin-only == #f")
-  (check (eq? (##no-gc-mpsc-wait-nonempty! mpsc 16 0) #f) "mpsc empty spin-only == #f")
+  (check (eq? (##zero-gc-ring-wait-nonempty! spsc 16 0) #f) "spsc empty spin-only == #f")
+  (check (eq? (##zero-gc-mpsc-wait-nonempty! mpsc 16 0) #f) "mpsc empty spin-only == #f")
   ;; Bounded timeout (2ms) returns #f cleanly when empty
-  (check (eq? (##no-gc-ring-wait-nonempty! spsc 8 2000) #f) "spsc bounded timeout == #f")
-  (check (eq? (##no-gc-mpsc-wait-nonempty! mpsc 8 2000) #f) "mpsc bounded timeout == #f")
+  (check (eq? (##zero-gc-ring-wait-nonempty! spsc 8 2000) #f) "spsc bounded timeout == #f")
+  (check (eq? (##zero-gc-mpsc-wait-nonempty! mpsc 8 2000) #f) "mpsc bounded timeout == #f")
   ;; Wake with no sleeper returns #f (fast path, zero syscall)
-  (check (eq? (##no-gc-ring-wake! spsc) #f) "spsc wake awake == #f")
-  (check (eq? (##no-gc-mpsc-wake! mpsc) #f) "mpsc wake awake == #f")
+  (check (eq? (##zero-gc-ring-wake! spsc) #f) "spsc wake awake == #f")
+  (check (eq? (##zero-gc-mpsc-wake! mpsc) #f) "mpsc wake awake == #f")
   ;; Non-empty wait returns #t immediately
-  (check (eq? (##no-gc-ring-try-push-fixnum! spsc 42) #t) "spsc push 42")
-  (check (eq? (##no-gc-ring-wait-nonempty! spsc 0 5000) #t) "spsc non-empty wait == #t")
-  (check (= (##no-gc-ring-try-pop-fixnum! spsc) 42) "spsc pop 42")
-  (check (eq? (##no-gc-mpsc-try-push-fixnum! mpsc 99) #t) "mpsc push 99")
-  (check (eq? (##no-gc-mpsc-wait-nonempty! mpsc 0 5000) #t) "mpsc non-empty wait == #t")
-  (check (= (##no-gc-mpsc-try-pop-fixnum! mpsc) 99) "mpsc pop 99"))
+  (check (eq? (##zero-gc-ring-try-push-fixnum! spsc 42) #t) "spsc push 42")
+  (check (eq? (##zero-gc-ring-wait-nonempty! spsc 0 5000) #t) "spsc non-empty wait == #t")
+  (check (= (##zero-gc-ring-try-pop-fixnum! spsc) 42) "spsc pop 42")
+  (check (eq? (##zero-gc-mpsc-try-push-fixnum! mpsc 99) #t) "mpsc push 99")
+  (check (eq? (##zero-gc-mpsc-wait-nonempty! mpsc 0 5000) #t) "mpsc non-empty wait == #t")
+  (check (= (##zero-gc-mpsc-try-pop-fixnum! mpsc) 99) "mpsc pop 99"))
 
 ;;; 4. Multi-Core Dekker Sleep/Wake (200 Generations) + Batched Fan-In Under GC Storm
 (let ((np (##current-vm-processor-count)))
   (when (>= np 2)
     ;; 4a. 200-round SPSC Dekker sleep/wake inside Zero-GC enclave with concurrent GC
-    (let* ((spsc (##make-no-gc-ring 16 8))
-           (ack-ring (##make-no-gc-ring 16 8))
+    (let* ((spsc (##make-zero-gc-ring 16 8))
+           (ack-ring (##make-zero-gc-ring 16 8))
            (rounds 200)
-           (stats-before (##no-gc-region-stats))
+           (stats-before (##zero-gc-region-stats))
            (viol-before (vector-ref stats-before 1)))
       (define (spsc-enclave-sleeper in-r out-r n)
         (let loop ((i 0) (bad 0))
           (if (fx= i n)
               bad
-              (if (eq? (##no-gc-ring-wait-nonempty! in-r 4 -1) #t)
-                  (let ((v (##no-gc-ring-try-pop-fixnum! in-r)))
+              (if (eq? (##zero-gc-ring-wait-nonempty! in-r 4 -1) #t)
+                  (let ((v (##zero-gc-ring-try-pop-fixnum! in-r)))
                     (let push-ack ()
-                      (if (not (eq? (##no-gc-ring-try-push-fixnum! out-r v) #t))
+                      (if (not (eq? (##zero-gc-ring-try-push-fixnum! out-r v) #t))
                           (push-ack)))
-                    (##no-gc-ring-wake! out-r)
+                    (##zero-gc-ring-wake! out-r)
                     (loop (fx+ i 1) (if (fx= v i) bad (fx+ bad 1))))
                   (loop i bad)))))
       (let ((cons-thr
@@ -166,23 +166,23 @@
                 (make-thread
                   (lambda ()
                     (if running-compiled?
-                        (##with-no-gc-region spsc-enclave-sleeper spsc ack-ring rounds)
+                        (##with-zero-gc-region spsc-enclave-sleeper spsc ack-ring rounds)
                         (spsc-enclave-sleeper spsc ack-ring rounds)))))))
         (let ploop ((i 0))
           (when (< i rounds)
             (make-vector 128 i) ;; trigger GC churn between wakes
             (let push ()
-              (if (not (eq? (##no-gc-ring-try-push-fixnum! spsc i) #t))
+              (if (not (eq? (##zero-gc-ring-try-push-fixnum! spsc i) #t))
                   (push)))
-            (##no-gc-ring-wake! spsc)
+            (##zero-gc-ring-wake! spsc)
             (let wait-ack ()
-              (if (not (eq? (##no-gc-ring-wait-nonempty! ack-ring 16 50000) #t))
+              (if (not (eq? (##zero-gc-ring-wait-nonempty! ack-ring 16 50000) #t))
                   (wait-ack)))
-            (check (= (##no-gc-ring-try-pop-fixnum! ack-ring) i) "spsc dekker ack" i)
+            (check (= (##zero-gc-ring-try-pop-fixnum! ack-ring) i) "spsc dekker ack" i)
             (ploop (+ i 1))))
         (let ((bad (thread-join! cons-thr)))
           (check (= bad 0) "spsc dekker enclave zero bad msgs" bad))
-        (let ((viol-after (vector-ref (##no-gc-region-stats) 1)))
+        (let ((viol-after (vector-ref (##zero-gc-region-stats) 1)))
           (check (= viol-after viol-before) "spsc dekker zero enclave violations" viol-before viol-after))))
 
     ;; 4b. Multi-producer batched MPSC fan-in + idle-sleeping enclave consumer under GC storm
@@ -191,11 +191,11 @@
            (batches-per-prod (if (>= np 4) 300 150))
            (per-prod (* batch-sz batches-per-prod))
            (total-msgs (* n-prods per-prod))
-           (mpsc (##make-no-gc-mpsc 512 24)) ;; 3 x s64: (pid, seq, chk)
+           (mpsc (##make-zero-gc-mpsc 512 24)) ;; 3 x s64: (pid, seq, chk)
            (hot-buf (make-pinned-s64 (* 32 3))) ;; drain up to 32 frames/call
            (hot-meta (make-pinned-s64 (+ 4 n-prods))) ;; [0]=bad, [1]=wakes, [2]=done, [3]=unused, [4+p]=sum-seq
            (stop-storm (make-pinned-s64 1))
-           (stats-before (##no-gc-region-stats))
+           (stats-before (##zero-gc-region-stats))
            (viol-before (vector-ref stats-before 1)))
 
       (define (hot-batched-consumer in-mpsc buf meta target-n n-p)
@@ -204,7 +204,7 @@
               (begin
                 (s64vector-set! meta 2 done)
                 done)
-              (let ((got (##no-gc-mpsc-try-pop-s64-batch! in-mpsc buf 0 32)))
+              (let ((got (##zero-gc-mpsc-try-pop-s64-batch! in-mpsc buf 0 32)))
                 (if (fx> got 0)
                     (let proc ((j 0))
                       (if (fx= j got)
@@ -221,7 +221,7 @@
                             (proc (fx+ j 1)))))
                     (begin
                       ;; Sleep off-heap in OS futex when empty (short spin=32, bounded 5ms backup)
-                      (##no-gc-mpsc-wait-nonempty! in-mpsc 32 5000)
+                      (##zero-gc-mpsc-wait-nonempty! in-mpsc 32 5000)
                       (s64vector-set! meta 1 (fx+ (s64vector-ref meta 1) 1))
                       (loop done)))))))
 
@@ -241,7 +241,7 @@
                  (make-thread
                    (lambda ()
                      (if running-compiled?
-                         (##with-no-gc-region
+                         (##with-zero-gc-region
                            hot-batched-consumer
                            mpsc hot-buf hot-meta total-msgs n-prods)
                          (hot-batched-consumer
@@ -277,11 +277,11 @@
                                                    (fill (+ j 1))))
                                                (let push-rem ((sent 0))
                                                  (when (< sent want)
-                                                   (let ((n (##no-gc-mpsc-try-push-s64-batch!
+                                                   (let ((n (##zero-gc-mpsc-try-push-s64-batch!
                                                               mpsc pbuf (* sent 3) (- want sent))))
                                                      (if (> n 0)
                                                          (begin
-                                                           (##no-gc-mpsc-wake! mpsc)
+                                                           (##zero-gc-mpsc-wake! mpsc)
                                                            (push-rem (+ sent n)))
                                                          (begin
                                                            (thread-yield!)
@@ -303,12 +303,12 @@
                 (check (= (s64vector-ref hot-meta (+ 4 p)) expected-sum)
                        "exact per-producer sequence sum" p (s64vector-ref hot-meta (+ 4 p)) expected-sum)
                 (chk-p (+ p 1)))))
-          (let ((viol-after (vector-ref (##no-gc-region-stats) 1)))
+          (let ((viol-after (vector-ref (##zero-gc-region-stats) 1)))
             (check (= viol-after viol-before) "zero enclave violations in batched fan-in" viol-before viol-after)))))
 
     ;; 4c. Normal (non-enclave) mutator sleeping infinitely (timeout=-1) in futex wait
     ;; while another core forces (##gc) — verifies cooperative blocking-FFI park prevents STW deadlock.
-    (let* ((mpsc (##make-no-gc-mpsc 16 8))
+    (let* ((mpsc (##make-zero-gc-mpsc 16 8))
            (slept-thr
              (thread-start!
                (make-thread
@@ -318,17 +318,17 @@
                          i
                          (begin
                            (let wait ()
-                             (if (not (eq? (##no-gc-mpsc-wait-nonempty! mpsc 0 -1) #t))
+                             (if (not (eq? (##zero-gc-mpsc-wait-nonempty! mpsc 0 -1) #t))
                                  (wait)))
-                           (check (= (##no-gc-mpsc-try-pop-fixnum! mpsc) i) "normal-mutator gc-safe wake" i)
+                           (check (= (##zero-gc-mpsc-try-pop-fixnum! mpsc) i) "normal-mutator gc-safe wake" i)
                            (loop (+ i 1))))))))))
       (let gloop ((i 0))
         (when (< i 10)
           (thread-sleep! 0.002)
           (##gc) ;; MUST complete without deadlocking against sleeping normal mutator!
-          (check (eq? (##no-gc-mpsc-try-push-fixnum! mpsc i) #t) "push after gc" i)
-          (##no-gc-mpsc-wake! mpsc)
+          (check (eq? (##zero-gc-mpsc-try-push-fixnum! mpsc i) #t) "push after gc" i)
+          (##zero-gc-mpsc-wake! mpsc)
           (gloop (+ i 1))))
       (check (= (thread-join! slept-thr) 10) "normal-mutator infinite futex wait survived 10 GCs"))))
 
-(display "PASS smp_no_gc_mpsc_batch_and_wait\n")
+(display "PASS smp_zero_gc_mpsc_batch_and_wait\n")

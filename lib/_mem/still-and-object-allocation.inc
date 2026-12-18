@@ -353,14 +353,14 @@ ___SIZE_TS bytes;)
 {
   if (___ps == NULL)
     return alloc_scmobj_perm (subtype, bytes);
-  if (___EXPECT_FALSE(___ps->no_gc_region_active_ != 0))
+  if (___EXPECT_FALSE(___ps->zero_gc_region_active_ != 0))
     {
-      ___EXT(___no_gc_region_trap) (___ps, ___NO_GC_VIOLATION_ALLOC);
+      ___EXT(___zero_gc_region_trap) (___ps, ___ZERO_GC_VIOLATION_ALLOC);
       return ___FIX(___HEAP_OVERFLOW_ERR);
     }
-  if (___EXPECT_FALSE(___ps->no_gc_region_depth_ > 0))
+  if (___EXPECT_FALSE(___ps->zero_gc_region_depth_ > 0))
     {
-      ___ps->no_gc_violations_++;
+      ___ps->zero_gc_violations_++;
       return ___FIX(___HEAP_OVERFLOW_ERR);
     }
   return alloc_scmobj_still (___ps, subtype, bytes);

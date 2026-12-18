@@ -5,12 +5,12 @@
  *
  * Provides zero-copy, zero-allocation, zero-write-barrier single-producer /
  * single-consumer streaming channels between isolated hot cores executing
- * inside `##with-no-gc-region` and GC-managed I/O or control cores.
+ * inside `##with-zero-gc-region` and GC-managed I/O or control cores.
  *
  * Memory Custody & Cache-Line Architecture:
  *   - Backed directly by an immovable leaf `___STILL` `___sU8VECTOR` so it
  *     introduces zero new GC object types, requires zero GC pointer scanning,
- *     and passes straight through `##with-no-gc-region` leaf-still validation
+ *     and passes straight through `##with-zero-gc-region` leaf-still validation
  *     and refcount pinning strictly prior to outer park.
  *   - Header is placed at the first 64-byte-aligned address inside the still
  *     body (constant for the lifetime of the immovable still object):
@@ -27,74 +27,74 @@
  *
  * Weak-Memory Ordering & Formal Proofs
  * (`verification/gambit-smp-formal/modern-design/asymmetric-gc-handshake/`):
- *   - `no_gc_spsc_ring.qnt` (ultra-aggressive overlay, 6/6 mutants killed)
- *   - `no_gc_spsc_ring_pso.c` (cbmc --mm pso, 7/7 mutants killed)
- *   - `NoGcSpscRingRefinement.lean` (unbounded inductive + 4/4 BackwardSearch)
+ *   - `zero_gc_spsc_ring.qnt` (ultra-aggressive overlay, 6/6 mutants killed)
+ *   - `zero_gc_spsc_ring_pso.c` (cbmc --mm pso, 7/7 mutants killed)
+ *   - `ZeroGcSpscRingRefinement.lean` (unbounded inductive + 4/4 BackwardSearch)
  */
 
-#define ___NO_GC_RING_MAGIC          ___CAST(___U64, 0x474D4254524E4731ULL)
-#define ___NO_GC_RING_CACHELINE      64
-#define ___NO_GC_RING_HDR_BYTES      256
-#define ___NO_GC_RING_MIN_SLOTS      2
-#define ___NO_GC_RING_MAX_SLOTS      1048576
-#define ___NO_GC_RING_MIN_SLOT_BYTES 8
-#define ___NO_GC_RING_MAX_SLOT_BYTES 65536
+#define ___ZERO_GC_RING_MAGIC          ___CAST(___U64, 0x474D4254524E4731ULL)
+#define ___ZERO_GC_RING_CACHELINE      64
+#define ___ZERO_GC_RING_HDR_BYTES      256
+#define ___ZERO_GC_RING_MIN_SLOTS      2
+#define ___ZERO_GC_RING_MAX_SLOTS      1048576
+#define ___ZERO_GC_RING_MIN_SLOT_BYTES 8
+#define ___ZERO_GC_RING_MAX_SLOT_BYTES 65536
 
-typedef struct ___no_gc_ring_meta_struct
+typedef struct ___zero_gc_ring_meta_struct
   {
     ___U64 magic;
     ___UWORD slot_count;
     ___UWORD mask;
     ___UWORD slot_bytes;
     ___UWORD total_payload_bytes;
-  } ___no_gc_ring_meta_struct;
+  } ___zero_gc_ring_meta_struct;
 
-typedef struct ___no_gc_ring_prod_struct
+typedef struct ___zero_gc_ring_prod_struct
   {
     ___atomic_word_box tail_;
     ___UWORD cached_head_;
-  } ___no_gc_ring_prod_struct;
+  } ___zero_gc_ring_prod_struct;
 
-typedef struct ___no_gc_ring_cons_struct
+typedef struct ___zero_gc_ring_cons_struct
   {
     ___atomic_word_box head_;
     ___UWORD cached_tail_;
-  } ___no_gc_ring_cons_struct;
+  } ___zero_gc_ring_cons_struct;
 
-typedef struct ___no_gc_ring_wait_struct
+typedef struct ___zero_gc_ring_wait_struct
   {
     ___atomic_u32_box wait_word_;
-  } ___no_gc_ring_wait_struct;
+  } ___zero_gc_ring_wait_struct;
 
-typedef struct ___no_gc_ring_hdr_struct
+typedef struct ___zero_gc_ring_hdr_struct
   {
     union
       {
-        ___no_gc_ring_meta_struct m;
-        unsigned char pad[___NO_GC_RING_CACHELINE];
+        ___zero_gc_ring_meta_struct m;
+        unsigned char pad[___ZERO_GC_RING_CACHELINE];
       } line0;
     union
       {
-        ___no_gc_ring_prod_struct p;
-        unsigned char pad[___NO_GC_RING_CACHELINE];
+        ___zero_gc_ring_prod_struct p;
+        unsigned char pad[___ZERO_GC_RING_CACHELINE];
       } line1;
     union
       {
-        ___no_gc_ring_cons_struct c;
-        unsigned char pad[___NO_GC_RING_CACHELINE];
+        ___zero_gc_ring_cons_struct c;
+        unsigned char pad[___ZERO_GC_RING_CACHELINE];
       } line2;
     union
       {
-        ___no_gc_ring_wait_struct w;
-        unsigned char pad[___NO_GC_RING_CACHELINE];
+        ___zero_gc_ring_wait_struct w;
+        unsigned char pad[___ZERO_GC_RING_CACHELINE];
       } line3;
-  } ___no_gc_ring_hdr_struct;
+  } ___zero_gc_ring_hdr_struct;
 
-typedef char ___no_gc_ring_hdr_size_assert
-  [(sizeof (___no_gc_ring_hdr_struct) == ___NO_GC_RING_HDR_BYTES) ? 1 : -1];
+typedef char ___zero_gc_ring_hdr_size_assert
+  [(sizeof (___zero_gc_ring_hdr_struct) == ___ZERO_GC_RING_HDR_BYTES) ? 1 : -1];
 
 
-static ___no_gc_ring_hdr_struct *no_gc_ring_resolve
+static ___zero_gc_ring_hdr_struct *zero_gc_ring_resolve
    ___P((___SCMOBJ ring,
          unsigned char **payload_out),
         (ring,
@@ -108,7 +108,7 @@ unsigned char **payload_out;)
   ___UWORD aligned_u;
   unsigned char *aligned_ptr;
   ___SIZE_TS hdr_off;
-  ___no_gc_ring_hdr_struct *hdr;
+  ___zero_gc_ring_hdr_struct *hdr;
   ___UWORD sc;
   ___UWORD sb;
 
@@ -123,45 +123,45 @@ unsigned char **payload_out;)
 
   byte_len = ___CAST(___SIZE_TS, ___HD_BYTES(hd));
   raw = ___CAST(unsigned char*, ___BODY_AS(ring, ___tSUBTYPED));
-  aligned_u = (___CAST(___UWORD, raw) + (___NO_GC_RING_CACHELINE - 1))
-              & ~___CAST(___UWORD, ___NO_GC_RING_CACHELINE - 1);
+  aligned_u = (___CAST(___UWORD, raw) + (___ZERO_GC_RING_CACHELINE - 1))
+              & ~___CAST(___UWORD, ___ZERO_GC_RING_CACHELINE - 1);
   aligned_ptr = ___CAST(unsigned char*, aligned_u);
   hdr_off = ___CAST(___SIZE_TS, aligned_ptr - raw);
 
-  if (byte_len < hdr_off + ___NO_GC_RING_HDR_BYTES)
+  if (byte_len < hdr_off + ___ZERO_GC_RING_HDR_BYTES)
     return NULL;
 
-  hdr = ___CAST(___no_gc_ring_hdr_struct*, aligned_ptr);
+  hdr = ___CAST(___zero_gc_ring_hdr_struct*, aligned_ptr);
 
-  if (hdr->line0.m.magic != ___NO_GC_RING_MAGIC)
+  if (hdr->line0.m.magic != ___ZERO_GC_RING_MAGIC)
     return NULL;
 
   sc = hdr->line0.m.slot_count;
   sb = hdr->line0.m.slot_bytes;
 
-  if (sc < ___NO_GC_RING_MIN_SLOTS || sc > ___NO_GC_RING_MAX_SLOTS ||
+  if (sc < ___ZERO_GC_RING_MIN_SLOTS || sc > ___ZERO_GC_RING_MAX_SLOTS ||
       (sc & (sc - 1)) != 0 || hdr->line0.m.mask != (sc - 1))
     return NULL;
 
-  if (sb < ___NO_GC_RING_MIN_SLOT_BYTES || sb > ___NO_GC_RING_MAX_SLOT_BYTES ||
+  if (sb < ___ZERO_GC_RING_MIN_SLOT_BYTES || sb > ___ZERO_GC_RING_MAX_SLOT_BYTES ||
       (sb & 7) != 0)
     return NULL;
 
   if (hdr->line0.m.total_payload_bytes != sc * sb)
     return NULL;
 
-  if (byte_len < hdr_off + ___NO_GC_RING_HDR_BYTES +
+  if (byte_len < hdr_off + ___ZERO_GC_RING_HDR_BYTES +
                  ___CAST(___SIZE_TS, hdr->line0.m.total_payload_bytes))
     return NULL;
 
   if (payload_out != NULL)
-    *payload_out = aligned_ptr + ___NO_GC_RING_HDR_BYTES;
+    *payload_out = aligned_ptr + ___ZERO_GC_RING_HDR_BYTES;
 
   return hdr;
 }
 
 
-static unsigned char *no_gc_ring_leaf_vec_bytes
+static unsigned char *zero_gc_ring_leaf_vec_bytes
    ___P((___SCMOBJ vec,
          int expected_subtype,
          int for_write,
@@ -193,12 +193,12 @@ ___SIZE_TS *bytes_out;)
 }
 
 
-static int no_gc_ring_acquire_write_slot
-   ___P((___no_gc_ring_hdr_struct *hdr,
+static int zero_gc_ring_acquire_write_slot
+   ___P((___zero_gc_ring_hdr_struct *hdr,
          ___UWORD *tail_out),
         (hdr,
          tail_out)
-___no_gc_ring_hdr_struct *hdr;
+___zero_gc_ring_hdr_struct *hdr;
 ___UWORD *tail_out;)
 {
   ___UWORD t = ___CAST(___UWORD, ___AW_LOAD_RELAXED(&hdr->line1.p.tail_));
@@ -217,12 +217,12 @@ ___UWORD *tail_out;)
 }
 
 
-static int no_gc_ring_acquire_read_slot
-   ___P((___no_gc_ring_hdr_struct *hdr,
+static int zero_gc_ring_acquire_read_slot
+   ___P((___zero_gc_ring_hdr_struct *hdr,
          ___UWORD *head_out),
         (hdr,
          head_out)
-___no_gc_ring_hdr_struct *hdr;
+___zero_gc_ring_hdr_struct *hdr;
 ___UWORD *head_out;)
 {
   ___UWORD h = ___CAST(___UWORD, ___AW_LOAD_RELAXED(&hdr->line2.c.head_));
@@ -240,7 +240,7 @@ ___UWORD *head_out;)
 }
 
 
-___EXP_FUNC(___SCMOBJ,___make_no_gc_ring)
+___EXP_FUNC(___SCMOBJ,___make_zero_gc_ring)
    ___P((___processor_state ___ps,
          ___SCMOBJ slot_count_obj,
          ___SCMOBJ slot_bytes_obj),
@@ -261,11 +261,11 @@ ___SCMOBJ slot_bytes_obj;)
   unsigned char *raw;
   ___UWORD aligned_u;
   unsigned char *aligned_ptr;
-  ___no_gc_ring_hdr_struct *hdr;
+  ___zero_gc_ring_hdr_struct *hdr;
 
-  if (___ps->no_gc_region_active_ != 0 || ___ps->no_gc_region_depth_ > 0)
+  if (___ps->zero_gc_region_active_ != 0 || ___ps->zero_gc_region_depth_ > 0)
     {
-      ___no_gc_region_trap (___ps, ___NO_GC_VIOLATION_ALLOC);
+      ___zero_gc_region_trap (___ps, ___ZERO_GC_VIOLATION_ALLOC);
       return ___FIX(___HEAP_OVERFLOW_ERR);
     }
 
@@ -275,8 +275,8 @@ ___SCMOBJ slot_bytes_obj;)
   sc_w = ___INT(slot_count_obj);
   sb_w = ___INT(slot_bytes_obj);
 
-  if (sc_w < ___NO_GC_RING_MIN_SLOTS || sc_w > ___NO_GC_RING_MAX_SLOTS ||
-      sb_w < ___NO_GC_RING_MIN_SLOT_BYTES || sb_w > ___NO_GC_RING_MAX_SLOT_BYTES)
+  if (sc_w < ___ZERO_GC_RING_MIN_SLOTS || sc_w > ___ZERO_GC_RING_MAX_SLOTS ||
+      sb_w < ___ZERO_GC_RING_MIN_SLOT_BYTES || sb_w > ___ZERO_GC_RING_MAX_SLOT_BYTES)
     return ___FIX(___UNKNOWN_ERR);
 
   sc = ___CAST(___UWORD, sc_w);
@@ -290,7 +290,7 @@ ___SCMOBJ slot_bytes_obj;)
 
   payload_bytes = sc * sb;
   total_bytes = ___CAST(___SIZE_TS,
-                        ___NO_GC_RING_CACHELINE + ___NO_GC_RING_HDR_BYTES + payload_bytes);
+                        ___ZERO_GC_RING_CACHELINE + ___ZERO_GC_RING_HDR_BYTES + payload_bytes);
 
   obj = ___alloc_scmobj (___ps, ___sU8VECTOR, total_bytes);
   if (___FIXNUMP(obj))
@@ -299,12 +299,12 @@ ___SCMOBJ slot_bytes_obj;)
   raw = ___CAST(unsigned char*, ___BODY_AS(obj, ___tSUBTYPED));
   memset (raw, 0, total_bytes);
 
-  aligned_u = (___CAST(___UWORD, raw) + (___NO_GC_RING_CACHELINE - 1))
-              & ~___CAST(___UWORD, ___NO_GC_RING_CACHELINE - 1);
+  aligned_u = (___CAST(___UWORD, raw) + (___ZERO_GC_RING_CACHELINE - 1))
+              & ~___CAST(___UWORD, ___ZERO_GC_RING_CACHELINE - 1);
   aligned_ptr = ___CAST(unsigned char*, aligned_u);
-  hdr = ___CAST(___no_gc_ring_hdr_struct*, aligned_ptr);
+  hdr = ___CAST(___zero_gc_ring_hdr_struct*, aligned_ptr);
 
-  hdr->line0.m.magic = ___NO_GC_RING_MAGIC;
+  hdr->line0.m.magic = ___ZERO_GC_RING_MAGIC;
   hdr->line0.m.slot_count = sc;
   hdr->line0.m.mask = sc - 1;
   hdr->line0.m.slot_bytes = sb;
@@ -325,7 +325,7 @@ ___SCMOBJ slot_bytes_obj;)
 }
 
 
-___EXP_FUNC(___SCMOBJ,___no_gc_ring_try_push_fixnum)
+___EXP_FUNC(___SCMOBJ,___zero_gc_ring_try_push_fixnum)
    ___P((___SCMOBJ ring,
          ___SCMOBJ val),
         (ring,
@@ -334,7 +334,7 @@ ___SCMOBJ ring;
 ___SCMOBJ val;)
 {
   unsigned char *payload;
-  ___no_gc_ring_hdr_struct *hdr;
+  ___zero_gc_ring_hdr_struct *hdr;
   ___UWORD t;
   unsigned char *slot;
   ___WORD raw_val;
@@ -342,11 +342,11 @@ ___SCMOBJ val;)
   if (!___FIXNUMP(val))
     return ___FIX(-1);
 
-  hdr = no_gc_ring_resolve (ring, &payload);
+  hdr = zero_gc_ring_resolve (ring, &payload);
   if (hdr == NULL || hdr->line0.m.slot_bytes < sizeof (___WORD))
     return ___FIX(-1);
 
-  if (!no_gc_ring_acquire_write_slot (hdr, &t))
+  if (!zero_gc_ring_acquire_write_slot (hdr, &t))
     return ___FAL;
 
   slot = payload + ((t & hdr->line0.m.mask) * hdr->line0.m.slot_bytes);
@@ -358,22 +358,22 @@ ___SCMOBJ val;)
 }
 
 
-___EXP_FUNC(___SCMOBJ,___no_gc_ring_try_pop_fixnum)
+___EXP_FUNC(___SCMOBJ,___zero_gc_ring_try_pop_fixnum)
    ___P((___SCMOBJ ring),
         (ring)
 ___SCMOBJ ring;)
 {
   unsigned char *payload;
-  ___no_gc_ring_hdr_struct *hdr;
+  ___zero_gc_ring_hdr_struct *hdr;
   ___UWORD h;
   unsigned char *slot;
   ___WORD raw_val;
 
-  hdr = no_gc_ring_resolve (ring, &payload);
+  hdr = zero_gc_ring_resolve (ring, &payload);
   if (hdr == NULL || hdr->line0.m.slot_bytes < sizeof (___WORD))
     return ___FAL;
 
-  if (!no_gc_ring_acquire_read_slot (hdr, &h))
+  if (!zero_gc_ring_acquire_read_slot (hdr, &h))
     return ___FAL;
 
   slot = payload + ((h & hdr->line0.m.mask) * hdr->line0.m.slot_bytes);
@@ -384,7 +384,7 @@ ___SCMOBJ ring;)
 }
 
 
-___EXP_FUNC(___SCMOBJ,___no_gc_ring_try_push_words)
+___EXP_FUNC(___SCMOBJ,___zero_gc_ring_try_push_words)
    ___P((___SCMOBJ ring,
          ___SCMOBJ src_vec,
          ___SCMOBJ src_idx_obj,
@@ -399,7 +399,7 @@ ___SCMOBJ src_idx_obj;
 int expected_subtype;)
 {
   unsigned char *payload;
-  ___no_gc_ring_hdr_struct *hdr;
+  ___zero_gc_ring_hdr_struct *hdr;
   ___SIZE_TS vec_bytes;
   unsigned char *src_raw;
   ___WORD idx_w;
@@ -415,11 +415,11 @@ int expected_subtype;)
   if (idx_w < 0)
     return ___FIX(-1);
 
-  hdr = no_gc_ring_resolve (ring, &payload);
+  hdr = zero_gc_ring_resolve (ring, &payload);
   if (hdr == NULL)
     return ___FIX(-1);
 
-  src_raw = no_gc_ring_leaf_vec_bytes (src_vec, expected_subtype, 0, &vec_bytes);
+  src_raw = zero_gc_ring_leaf_vec_bytes (src_vec, expected_subtype, 0, &vec_bytes);
   if (src_raw == NULL)
     return ___FIX(-1);
 
@@ -431,7 +431,7 @@ int expected_subtype;)
   if (byte_off > vec_bytes || copy_bytes > (vec_bytes - byte_off))
     return ___FIX(-1);
 
-  if (!no_gc_ring_acquire_write_slot (hdr, &t))
+  if (!zero_gc_ring_acquire_write_slot (hdr, &t))
     return ___FAL;
 
   slot = payload + ((t & hdr->line0.m.mask) * hdr->line0.m.slot_bytes);
@@ -442,7 +442,7 @@ int expected_subtype;)
 }
 
 
-___EXP_FUNC(___SCMOBJ,___no_gc_ring_try_pop_words)
+___EXP_FUNC(___SCMOBJ,___zero_gc_ring_try_pop_words)
    ___P((___SCMOBJ ring,
          ___SCMOBJ dst_vec,
          ___SCMOBJ dst_idx_obj,
@@ -457,7 +457,7 @@ ___SCMOBJ dst_idx_obj;
 int expected_subtype;)
 {
   unsigned char *payload;
-  ___no_gc_ring_hdr_struct *hdr;
+  ___zero_gc_ring_hdr_struct *hdr;
   ___SIZE_TS vec_bytes;
   unsigned char *dst_raw;
   ___WORD idx_w;
@@ -473,11 +473,11 @@ int expected_subtype;)
   if (idx_w < 0)
     return ___FIX(-1);
 
-  hdr = no_gc_ring_resolve (ring, &payload);
+  hdr = zero_gc_ring_resolve (ring, &payload);
   if (hdr == NULL)
     return ___FIX(-1);
 
-  dst_raw = no_gc_ring_leaf_vec_bytes (dst_vec, expected_subtype, 1, &vec_bytes);
+  dst_raw = zero_gc_ring_leaf_vec_bytes (dst_vec, expected_subtype, 1, &vec_bytes);
   if (dst_raw == NULL)
     return ___FIX(-1);
 
@@ -489,7 +489,7 @@ int expected_subtype;)
   if (byte_off > vec_bytes || copy_bytes > (vec_bytes - byte_off))
     return ___FIX(-1);
 
-  if (!no_gc_ring_acquire_read_slot (hdr, &h))
+  if (!zero_gc_ring_acquire_read_slot (hdr, &h))
     return ___FAL;
 
   slot = payload + ((h & hdr->line0.m.mask) * hdr->line0.m.slot_bytes);
@@ -500,7 +500,7 @@ int expected_subtype;)
 }
 
 
-___EXP_FUNC(___SCMOBJ,___no_gc_ring_try_push_u8)
+___EXP_FUNC(___SCMOBJ,___zero_gc_ring_try_push_u8)
    ___P((___SCMOBJ ring,
          ___SCMOBJ src_u8,
          ___SCMOBJ len_obj),
@@ -512,7 +512,7 @@ ___SCMOBJ src_u8;
 ___SCMOBJ len_obj;)
 {
   unsigned char *payload;
-  ___no_gc_ring_hdr_struct *hdr;
+  ___zero_gc_ring_hdr_struct *hdr;
   ___SIZE_TS vec_bytes;
   unsigned char *src_raw;
   ___WORD len_w;
@@ -528,7 +528,7 @@ ___SCMOBJ len_obj;)
   if (len_w < 0)
     return ___FIX(-1);
 
-  hdr = no_gc_ring_resolve (ring, &payload);
+  hdr = zero_gc_ring_resolve (ring, &payload);
   if (hdr == NULL || hdr->line0.m.slot_bytes < 16)
     return ___FIX(-1);
 
@@ -536,11 +536,11 @@ ___SCMOBJ len_obj;)
   if (___CAST(___UWORD, len_w) > max_payload)
     return ___FIX(-1);
 
-  src_raw = no_gc_ring_leaf_vec_bytes (src_u8, ___sU8VECTOR, 0, &vec_bytes);
+  src_raw = zero_gc_ring_leaf_vec_bytes (src_u8, ___sU8VECTOR, 0, &vec_bytes);
   if (src_raw == NULL || ___CAST(___SIZE_TS, len_w) > vec_bytes)
     return ___FIX(-1);
 
-  if (!no_gc_ring_acquire_write_slot (hdr, &t))
+  if (!zero_gc_ring_acquire_write_slot (hdr, &t))
     return ___FAL;
 
   slot = payload + ((t & hdr->line0.m.mask) * hdr->line0.m.slot_bytes);
@@ -554,7 +554,7 @@ ___SCMOBJ len_obj;)
 }
 
 
-___EXP_FUNC(___SCMOBJ,___no_gc_ring_try_pop_u8)
+___EXP_FUNC(___SCMOBJ,___zero_gc_ring_try_pop_u8)
    ___P((___SCMOBJ ring,
          ___SCMOBJ dst_u8),
         (ring,
@@ -563,7 +563,7 @@ ___SCMOBJ ring;
 ___SCMOBJ dst_u8;)
 {
   unsigned char *payload;
-  ___no_gc_ring_hdr_struct *hdr;
+  ___zero_gc_ring_hdr_struct *hdr;
   ___SIZE_TS vec_bytes;
   unsigned char *dst_raw;
   ___UWORD h;
@@ -571,15 +571,15 @@ ___SCMOBJ dst_u8;)
   ___U64 len_u64;
   ___UWORD max_payload;
 
-  hdr = no_gc_ring_resolve (ring, &payload);
+  hdr = zero_gc_ring_resolve (ring, &payload);
   if (hdr == NULL || hdr->line0.m.slot_bytes < 16)
     return ___FIX(-3);
 
-  dst_raw = no_gc_ring_leaf_vec_bytes (dst_u8, ___sU8VECTOR, 1, &vec_bytes);
+  dst_raw = zero_gc_ring_leaf_vec_bytes (dst_u8, ___sU8VECTOR, 1, &vec_bytes);
   if (dst_raw == NULL)
     return ___FIX(-3);
 
-  if (!no_gc_ring_acquire_read_slot (hdr, &h))
+  if (!zero_gc_ring_acquire_read_slot (hdr, &h))
     return ___FIX(-1);
 
   slot = payload + ((h & hdr->line0.m.mask) * hdr->line0.m.slot_bytes);
@@ -601,12 +601,12 @@ ___SCMOBJ dst_u8;)
 }
 
 
-___EXP_FUNC(___SCMOBJ,___no_gc_ring_count)
+___EXP_FUNC(___SCMOBJ,___zero_gc_ring_count)
    ___P((___SCMOBJ ring),
         (ring)
 ___SCMOBJ ring;)
 {
-  ___no_gc_ring_hdr_struct *hdr = no_gc_ring_resolve (ring, NULL);
+  ___zero_gc_ring_hdr_struct *hdr = zero_gc_ring_resolve (ring, NULL);
   ___UWORD h;
   ___UWORD t;
 
@@ -625,12 +625,12 @@ ___SCMOBJ ring;)
 }
 
 
-___EXP_FUNC(___SCMOBJ,___no_gc_ring_capacity)
+___EXP_FUNC(___SCMOBJ,___zero_gc_ring_capacity)
    ___P((___SCMOBJ ring),
         (ring)
 ___SCMOBJ ring;)
 {
-  ___no_gc_ring_hdr_struct *hdr = no_gc_ring_resolve (ring, NULL);
+  ___zero_gc_ring_hdr_struct *hdr = zero_gc_ring_resolve (ring, NULL);
   if (hdr == NULL)
     return ___FIX(-1);
 

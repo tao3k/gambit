@@ -126,13 +126,16 @@ C_INTF_SOURCES = _c_intf/int64-arith.inc _c_intf/char-encoding.inc \
   _c_intf/c-to-scm-integers.inc _c_intf/c-to-scm-scalars-foreign.inc \
   _c_intf/c-to-scm-strings.inc _c_intf/c-to-scm-wide-strings.inc
 SETUP_SOURCES = _setup/vm-registry.inc _setup/global-state-and-vm.inc \
-  _setup/ffi-park.inc _setup/no-gc-region.inc _setup/no-gc-ring.inc _setup/no-gc-mpsc.inc _setup/no-gc-wait.inc _setup/no-gc-broadcast.inc _setup/no-gc-broadcast-wait.inc _setup/interrupts-and-sync.inc _setup/vm-resize-tx.inc \
+  _setup/ffi-park.inc _setup/interrupts-and-sync.inc _setup/vm-resize-tx.inc \
   _setup/vm-resize-and-processors.inc _setup/module-setup.inc \
   _setup/char-ops.inc _setup/num-ops.inc \
   _setup/math-fallbacks.inc _setup/c-call-handler.inc _setup/lowlevel-exec.inc \
   _setup/subprocedure-intro.inc _setup/pstate-vmstate-setup.inc \
   _setup/gstate-c-intf-exports.inc _setup/runtime-options.inc \
   _setup/program-setup.inc
+ZERO_GC_SOURCES = _zero_gc/region.inc _zero_gc/ring.inc _zero_gc/mpsc.inc \
+  _zero_gc/wait.inc _zero_gc/broadcast.inc _zero_gc/broadcast-wait.inc \
+  _zero_gc/slab.inc _zero_gc/slab-io.inc
 OS_SETUP_SOURCES = _os_setup/posix-fd-and-stats.inc \
   _os_setup/network-address-info.inc _os_setup/network-host-and-services.inc \
   _os_setup/file-times-and-stat.inc _os_setup/user-group-and-pid.inc \
@@ -148,7 +151,7 @@ OS_BASE_SOURCES = _os_base/stdio-and-memory.inc _os_base/program-startup.inc \
 OS_TIME_SOURCES = _os_time/time-ops.inc \
   _os_time/time-conversion-and-process.inc \
   _os_time/heartbeat-interrupt.inc _os_time/thread-and-module-setup.inc
-NORMAL_INC = $(OS_IO_SOURCES) $(OS_TTY_SOURCES) $(MEMORY_SOURCES) $(C_INTF_SOURCES) $(SETUP_SOURCES) $(OS_SETUP_SOURCES) $(OS_FILES_SOURCES) $(OS_BASE_SOURCES) $(OS_TIME_SOURCES)
+NORMAL_INC = $(OS_IO_SOURCES) $(OS_TTY_SOURCES) $(MEMORY_SOURCES) $(C_INTF_SOURCES) $(SETUP_SOURCES) $(ZERO_GC_SOURCES) $(OS_SETUP_SOURCES) $(OS_FILES_SOURCES) $(OS_BASE_SOURCES) $(OS_TIME_SOURCES)
 NORMAL_H = setup.h mem.h os.h os_setup.h os_base.h os_thread.h os_time.h os_shell.h os_files.h os_dyn.h os_tty.h os_io.h c_intf.h actlog.h dead.h conc_primitives.h _conc/prologue.h _conc/os_futex.h _conc/futex.h
 NORMAL_O = main@obj@ setup@obj@ mem@obj@ c_intf@obj@ actlog@obj@ os_setup@obj@ os_base@obj@ os_thread@obj@ os_time@obj@ os_shell@obj@ os_files@obj@ os_dyn@obj@ os_tty@obj@ os_io@obj@
 NORMAL_O_PLUS = +main@obj@ +setup@obj@ +mem@obj@ +c_intf@obj@ +actlog@obj@ +os_setup@obj@ +os_base@obj@ +os_thread@obj@ +os_time@obj@ +os_shell@obj@ +os_files@obj@ +os_dyn@obj@ +os_tty@obj@ +os_io@obj@
@@ -213,7 +216,7 @@ REPL_SOURCES = _repl/decompiler-core.scm _repl/decompiler-dispatch.scm \
   _repl/exception-display.scm _repl/structure-display.scm \
   _repl/apropos-and-channels.scm
 KERNEL_SOURCES = _kernel/c-decls.scm _kernel/handlers.scm \
-  _kernel/interrupts-and-dynamic-env.scm _kernel/gc-and-vm-c.scm _kernel/no-gc-ring.scm _kernel/no-gc-broadcast.scm \
+  _kernel/interrupts-and-dynamic-env.scm _kernel/gc-and-vm-c.scm _kernel/zero-gc-ring.scm _kernel/zero-gc-broadcast.scm _kernel/zero-gc-slab.scm \
   _kernel/alloc-c.scm _kernel/alloc-univ.scm \
   _kernel/code-and-closures-c.scm _kernel/continuations-and-symbols-c.scm \
   _kernel/os-primitives-c.scm _kernel/startup-and-modules.scm
@@ -458,7 +461,7 @@ $(GAMBIT_LIB_O): $(GAMBIT_LIB_C)
 main@obj@: main.c os.h os_setup.h os_base.h os_shell.h setup.h
 	@BUILD_OBJ_RTS@ -D___LIBRARY
 
-setup@obj@: setup.c $(SETUP_SOURCES) os.h os_setup.h os_base.h os_files.h os_dyn.h os_thread.h setup.h mem.h c_intf.h
+setup@obj@: setup.c $(SETUP_SOURCES) $(ZERO_GC_SOURCES) os.h os_setup.h os_base.h os_files.h os_dyn.h os_thread.h setup.h mem.h c_intf.h
 	@BUILD_OBJ_RTS@ -D___LIBRARY
 
 mem@obj@: mem.c $(MEMORY_SOURCES) os.h os_setup.h os_base.h os_time.h setup.h mem.h c_intf.h actlog.h

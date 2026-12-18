@@ -5,8 +5,8 @@
          (block))
 
 ;;; Unit & SMP Adversarial Stress Test:
-;;; Deterministic Zero-GC Hot-Path Isolation (`##with-no-gc-region`,
-;;; `##with-no-gc-scratch-region`, `##no-gc-region-stats`).
+;;; Deterministic Zero-GC Hot-Path Isolation (`##with-zero-gc-region`,
+;;; `##with-zero-gc-scratch-region`, `##zero-gc-region-stats`).
 
 (define *sentinel-global* 12345)
 
@@ -49,7 +49,7 @@
   (##cons x 99))
 
 (define (bad-nested-enclave-kernel x)
-  (##with-no-gc-region hot-return-arg x))
+  (##with-zero-gc-region hot-return-arg x))
 
 (define (hot-return-arg x)
   x)
@@ -59,7 +59,7 @@
    (lambda (e)
      (if (and (vector? e)
               (>= (vector-length e) 2)
-              (eq? (vector-ref e 0) 'no-gc-region-violation))
+              (eq? (vector-ref e 0) 'zero-gc-region-violation))
          (vector-ref e 1)
          -999))
    (lambda ()
@@ -68,57 +68,57 @@
 
 ;; Determine whether this file is running compiled (perm procedures) vs interpreted (gsi).
 (define (perm-proc? p)
-  (= (catch-violation (lambda () (##with-no-gc-region p 7))) 0))
+  (= (catch-violation (lambda () (##with-zero-gc-region p 7))) 0))
 
 (let ((is-compiled (perm-proc? hot-return-arg)))
   ;; A. Builtin compiled permanent procedure works in BOTH gsi and gsc!
-  (test-eqv (##with-no-gc-region ##fx+ 19 23) 42)
-  (test-eqv (##with-no-gc-region ##fx* 6 7) 42)
+  (test-eqv (##with-zero-gc-region ##fx+ 19 23) 42)
+  (test-eqv (##with-zero-gc-region ##fx* 6 7) 42)
 
   ;; B. Movable closure (capturing a runtime heap value) MUST be rejected with code 1.
   (let* ((captured (make-vector 1 99))
          (movable-clo (lambda (x) (fx+ x (vector-ref captured 0)))))
-    (test-eqv (catch-violation (lambda () (##with-no-gc-region movable-clo 1))) 1))
+    (test-eqv (catch-violation (lambda () (##with-zero-gc-region movable-clo 1))) 1))
 
   ;; C. Movable argument (pair / movable vector) MUST be rejected with code 2.
-  (test-eqv (catch-violation (lambda () (##with-no-gc-region ##fx+ (cons 1 2) 3))) 2)
-  (test-eqv (catch-violation (lambda () (##with-no-gc-region ##fx+ (make-vector 4 0) 3))) 2)
+  (test-eqv (catch-violation (lambda () (##with-zero-gc-region ##fx+ (cons 1 2) 3))) 2)
+  (test-eqv (catch-violation (lambda () (##with-zero-gc-region ##fx+ (make-vector 4 0) 3))) 2)
   ;; Non-leaf still vector MUST ALSO be rejected with code 2.
   (let ((still-vec (##still-copy (make-vector 8 0))))
-    (test-eqv (catch-violation (lambda () (##with-no-gc-region ##fx+ still-vec 1))) 2))
+    (test-eqv (catch-violation (lambda () (##with-zero-gc-region ##fx+ still-vec 1))) 2))
 
   ;; D. Compiled-kernel full suite (strict zero-alloc, scratch arena, traps, SMP stress).
   (when is-compiled
     (let ((fbuf (##still-copy (make-f64vector 256 1.0)))
           (ubuf (##still-copy (make-u8vector 256 0))))
       ;; Strict zero-alloc execution on pinned leaf still buffers.
-      (let ((acc (##with-no-gc-region hot-unboxed-kernel fbuf ubuf 4096)))
+      (let ((acc (##with-zero-gc-region hot-unboxed-kernel fbuf ubuf 4096)))
         (test-eqv (fixnum? acc) #t)
         (test-eqv (u8vector-ref ubuf 0) 16))
 
       ;; Scratch-arena execution (allocates 200 temporary pairs inside private arena).
-      (let ((sum (##with-no-gc-scratch-region 4096 hot-scratch-kernel ubuf 200)))
+      (let ((sum (##with-zero-gc-scratch-region 4096 hot-scratch-kernel ubuf 200)))
         (test-eqv sum 40000)
-        (let ((st (##no-gc-region-stats)))
+        (let ((st (##zero-gc-region-stats)))
           (test-eqv (> (vector-ref st 2) 0) #t)
           (test-eqv (vector-ref st 3) 0)))
 
       ;; Trap 3: Allocation inside strict zero-alloc region.
-      (test-eqv (catch-violation (lambda () (##with-no-gc-region bad-alloc-kernel 16))) 3)
+      (test-eqv (catch-violation (lambda () (##with-zero-gc-region bad-alloc-kernel 16))) 3)
 
       ;; Trap 5: Forbidden external pointer/global write barrier trap BEFORE mutating!
       (set! *sentinel-global* 12345)
-      (test-eqv (catch-violation (lambda () (##with-no-gc-region bad-global-write-kernel 99999))) 5)
+      (test-eqv (catch-violation (lambda () (##with-zero-gc-region bad-global-write-kernel 99999))) 5)
       (test-eqv *sentinel-global* 12345)
 
       ;; Trap 6: Returning a scratch-arena allocated pair MUST be rejected with ESCAPE (6).
       (test-eqv (catch-violation
-                 (lambda () (##with-no-gc-scratch-region 4096 bad-scratch-escape-kernel 7)))
+                 (lambda () (##with-zero-gc-scratch-region 4096 bad-scratch-escape-kernel 7)))
                 6)
 
       ;; Trap 7: Nested enclave call or wrong arity MUST trap cleanly with code 7.
-      (test-eqv (catch-violation (lambda () (##with-no-gc-region bad-nested-enclave-kernel 7))) 7)
-      (test-eqv (catch-violation (lambda () (##with-no-gc-region hot-return-arg 1 2 3))) 7)
+      (test-eqv (catch-violation (lambda () (##with-zero-gc-region bad-nested-enclave-kernel 7))) 7)
+      (test-eqv (catch-violation (lambda () (##with-zero-gc-region hot-return-arg 1 2 3))) 7)
 
       ;; E. Concurrent SMP Stress: Hot Core stays in Zero-GC Region while 3 background
       ;;    threads continuously trigger Minor GCs, Major SATB cycles, and explicit (##gc).
@@ -151,7 +151,7 @@
         ;; Run 200 consecutive hot-region batches while background threads hammer GC.
         (let loop ((b 0) (total 0))
           (if (< b 200)
-              (let ((r (##with-no-gc-region hot-unboxed-kernel hot-fbuf hot-ubuf 2048)))
+              (let ((r (##with-zero-gc-region hot-unboxed-kernel hot-fbuf hot-ubuf 2048)))
                 (when (= (modulo b 25) 0) (thread-yield!))
                 (loop (+ b 1) (fx+ total r)))
               (begin
@@ -161,13 +161,13 @@
                 (test-eqv (>= (u8vector-ref gc-done 0) 1) #t)
                 ;; Verify post-exit normal heap mutation + GC stays 100% SATB-safe.
                 (let ((post-v (make-vector 1024 total)))
-                  (vector-set! post-v 0 (cons total (vector-ref (##no-gc-region-stats) 0)))
+                  (vector-set! post-v 0 (cons total (vector-ref (##zero-gc-region-stats) 0)))
                   (##gc)
                   (test-equal (car (vector-ref post-v 0)) total))
-                (test-equal (vector-ref (##no-gc-region-stats) 3) 0)))))))
+                (test-equal (vector-ref (##zero-gc-region-stats) 3) 0)))))))
 
   ;; Final telemetry sanity check (works in both gsi and gsc).
-  (let ((st (##no-gc-region-stats)))
+  (let ((st (##zero-gc-region-stats)))
     (test-eqv (vector? st) #t)
     (test-equal (vector-length st) 4)
     (test-eqv (>= (vector-ref st 0) 2) #t)

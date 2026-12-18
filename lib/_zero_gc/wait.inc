@@ -3,9 +3,9 @@
 /*
  * Batched Lock-Free MPSC Fan-In & Generation-Tagged Off-Heap Futex Wait/Wake.
  *
- * Modular companion to `no-gc-ring.inc` and `no-gc-mpsc.inc` providing:
- *   1. Batched MPSC multi-producer slot reservation (`___no_gc_mpsc_try_push_words_batch`)
- *      and wait-free batched single-consumer drain (`___no_gc_mpsc_try_pop_words_batch`):
+ * Modular companion to `zero-gc-ring.inc` and `zero-gc-mpsc.inc` providing:
+ *   1. Batched MPSC multi-producer slot reservation (`___zero_gc_mpsc_try_push_words_batch`)
+ *      and wait-free batched single-consumer drain (`___zero_gc_mpsc_try_pop_words_batch`):
  *      - Uses O(1) FIFO Recycle Monotonicity probing (`seq[pos & mask] == pos` and
  *        `seq[(pos + k - 1) & mask] == pos + k - 1`, `1 <= k <= slot_count`) to
  *        reserve `k` contiguous slots in a single atomic CAS on `enqueue_pos_`,
@@ -27,9 +27,9 @@
  *
  * Weak-Memory Ordering & Formal Proofs
  * (`verification/gambit-smp-formal/modern-design/asymmetric-gc-handshake/`):
- *   - `no_gc_batch_and_futex_wait.qnt` (ultra-aggressive overlay, 6/6 mutants killed)
- *   - `no_gc_batch_and_futex_wait_pso.c` (cbmc --mm pso, 3-thread, 7/7 mutants killed)
- *   - `NoGcBatchAndFutexRefinement.lean` (unbounded inductive + 4/4 BackwardSearch)
+ *   - `zero_gc_batch_and_futex_wait.qnt` (ultra-aggressive overlay, 6/6 mutants killed)
+ *   - `zero_gc_batch_and_futex_wait_pso.c` (cbmc --mm pso, 3-thread, 7/7 mutants killed)
+ *   - `ZeroGcBatchAndFutexRefinement.lean` (unbounded inductive + 4/4 BackwardSearch)
  */
 
 
@@ -38,9 +38,9 @@
  * contiguous slots `[pos, pos + k)` with a single atomic CAS on `enqueue_pos_`.
  * Returns the number of reserved slots (`0` if ring is full).
  */
-static ___UWORD no_gc_mpsc_claim_write_batch
+static ___UWORD zero_gc_mpsc_claim_write_batch
    ___P((___processor_state ___ps,
-         ___no_gc_mpsc_hdr_struct *hdr,
+         ___zero_gc_mpsc_hdr_struct *hdr,
          unsigned char *slots,
          ___UWORD req_count,
          ___UWORD *pos_out),
@@ -50,7 +50,7 @@ static ___UWORD no_gc_mpsc_claim_write_batch
          req_count,
          pos_out)
 ___processor_state ___ps;
-___no_gc_mpsc_hdr_struct *hdr;
+___zero_gc_mpsc_hdr_struct *hdr;
 unsigned char *slots;
 ___UWORD req_count;
 ___UWORD *pos_out;)
@@ -134,7 +134,7 @@ ___UWORD *pos_out;)
 }
 
 
-___EXP_FUNC(___SCMOBJ,___no_gc_mpsc_try_push_words_batch)
+___EXP_FUNC(___SCMOBJ,___zero_gc_mpsc_try_push_words_batch)
    ___P((___processor_state ___ps,
          ___SCMOBJ ring,
          ___SCMOBJ src_vec,
@@ -155,7 +155,7 @@ ___SCMOBJ count_obj;
 int expected_subtype;)
 {
   unsigned char *slots;
-  ___no_gc_mpsc_hdr_struct *hdr;
+  ___zero_gc_mpsc_hdr_struct *hdr;
   unsigned char *src_bytes;
   ___SIZE_TS vec_bytes;
   ___WORD idx_w;
@@ -177,11 +177,11 @@ int expected_subtype;)
   if (idx_w < 0 || count_w < 0)
     return ___FIX(-1);
 
-  hdr = no_gc_mpsc_resolve (ring, &slots);
+  hdr = zero_gc_mpsc_resolve (ring, &slots);
   if (hdr == NULL)
     return ___FIX(-1);
 
-  src_bytes = no_gc_ring_leaf_vec_bytes (src_vec, expected_subtype, 0, &vec_bytes);
+  src_bytes = zero_gc_ring_leaf_vec_bytes (src_vec, expected_subtype, 0, &vec_bytes);
   if (src_bytes == NULL)
     return ___FIX(-1);
 
@@ -200,7 +200,7 @@ int expected_subtype;)
   if (start_off + total_copy_bytes > vec_bytes)
     return ___FIX(-1);
 
-  claimed = no_gc_mpsc_claim_write_batch (___ps, hdr, slots, ___CAST(___UWORD, count_w), &pos);
+  claimed = zero_gc_mpsc_claim_write_batch (___ps, hdr, slots, ___CAST(___UWORD, count_w), &pos);
   if (claimed == 0)
     return ___FIX(0);
 
@@ -211,7 +211,7 @@ int expected_subtype;)
     {
       ___UWORD cur_pos = pos + j;
       unsigned char *slot_base = slots + ((cur_pos & mask) * stride);
-      memcpy (slot_base + ___NO_GC_MPSC_SEQ_BYTES,
+      memcpy (slot_base + ___ZERO_GC_MPSC_SEQ_BYTES,
               src_bytes + start_off + (___CAST(___SIZE_TS, j) * ___CAST(___SIZE_TS, sb)),
               ___CAST(___SIZE_TS, sb));
       ___AW_STORE_RELEASE(___CAST(___atomic_word_box*, slot_base),
@@ -222,7 +222,7 @@ int expected_subtype;)
 }
 
 
-___EXP_FUNC(___SCMOBJ,___no_gc_mpsc_try_pop_words_batch)
+___EXP_FUNC(___SCMOBJ,___zero_gc_mpsc_try_pop_words_batch)
    ___P((___SCMOBJ ring,
          ___SCMOBJ dst_vec,
          ___SCMOBJ dst_idx_obj,
@@ -240,7 +240,7 @@ ___SCMOBJ max_count_obj;
 int expected_subtype;)
 {
   unsigned char *slots;
-  ___no_gc_mpsc_hdr_struct *hdr;
+  ___zero_gc_mpsc_hdr_struct *hdr;
   unsigned char *dst_bytes;
   ___SIZE_TS vec_bytes;
   ___WORD idx_w;
@@ -263,11 +263,11 @@ int expected_subtype;)
   if (idx_w < 0 || max_w < 0)
     return ___FIX(-1);
 
-  hdr = no_gc_mpsc_resolve (ring, &slots);
+  hdr = zero_gc_mpsc_resolve (ring, &slots);
   if (hdr == NULL)
     return ___FIX(-1);
 
-  dst_bytes = no_gc_ring_leaf_vec_bytes (dst_vec, expected_subtype, 1, &vec_bytes);
+  dst_bytes = zero_gc_ring_leaf_vec_bytes (dst_vec, expected_subtype, 1, &vec_bytes);
   if (dst_bytes == NULL)
     return ___FIX(-1);
 
@@ -298,7 +298,7 @@ int expected_subtype;)
       if (seq != cur_pos + 1)
         break;
       memcpy (dst_bytes + start_off + (___CAST(___SIZE_TS, drained) * ___CAST(___SIZE_TS, sb)),
-              slot_base + ___NO_GC_MPSC_SEQ_BYTES,
+              slot_base + ___ZERO_GC_MPSC_SEQ_BYTES,
               ___CAST(___SIZE_TS, sb));
       drained++;
     }
@@ -333,7 +333,7 @@ int expected_subtype;)
  *   3. Slow path: clear bit 0 ONLY for the matching generation via CAS
  *      (immune to stale-generation ABA) and issue `___CONC_FUTEX_WAKE_ONE_U32`.
  */
-static ___SCMOBJ no_gc_wait_word_wake
+static ___SCMOBJ zero_gc_wait_word_wake
    ___P((___atomic_u32_box *wait_box),
         (wait_box)
 ___atomic_u32_box *wait_box;)
@@ -360,10 +360,10 @@ ___atomic_u32_box *wait_box;)
 }
 
 
-static int no_gc_ring_is_nonempty
-   ___P((___no_gc_ring_hdr_struct *hdr),
+static int zero_gc_ring_is_nonempty
+   ___P((___zero_gc_ring_hdr_struct *hdr),
         (hdr)
-___no_gc_ring_hdr_struct *hdr;)
+___zero_gc_ring_hdr_struct *hdr;)
 {
   ___UWORD head = ___CAST(___UWORD, ___AW_LOAD_RELAXED(&hdr->line2.c.head_));
   ___UWORD tail = ___CAST(___UWORD, ___AW_LOAD_ACQUIRE(&hdr->line1.p.tail_));
@@ -372,12 +372,12 @@ ___no_gc_ring_hdr_struct *hdr;)
 }
 
 
-static int no_gc_mpsc_is_nonempty
-   ___P((___no_gc_mpsc_hdr_struct *hdr,
+static int zero_gc_mpsc_is_nonempty
+   ___P((___zero_gc_mpsc_hdr_struct *hdr,
          unsigned char *slots),
         (hdr,
          slots)
-___no_gc_mpsc_hdr_struct *hdr;
+___zero_gc_mpsc_hdr_struct *hdr;
 unsigned char *slots;)
 {
   ___UWORD pos = ___CAST(___UWORD, ___AW_LOAD_RELAXED(&hdr->line2.c.dequeue_pos_));
@@ -388,7 +388,7 @@ unsigned char *slots;)
 }
 
 
-___EXP_FUNC(___SCMOBJ,___no_gc_ring_wait_nonempty)
+___EXP_FUNC(___SCMOBJ,___zero_gc_ring_wait_nonempty)
    ___P((___processor_state ___ps,
          ___SCMOBJ ring,
          ___SCMOBJ spin_iters_obj,
@@ -402,7 +402,7 @@ ___SCMOBJ ring;
 ___SCMOBJ spin_iters_obj;
 ___SCMOBJ timeout_us_obj;)
 {
-  ___no_gc_ring_hdr_struct *hdr;
+  ___zero_gc_ring_hdr_struct *hdr;
   ___WORD spin_w;
   ___WORD timeout_w;
   ___WORD s;
@@ -416,17 +416,17 @@ ___SCMOBJ timeout_us_obj;)
   if (spin_w < 0)
     return ___FIX(-1);
 
-  hdr = no_gc_ring_resolve (ring, NULL);
+  hdr = zero_gc_ring_resolve (ring, NULL);
   if (hdr == NULL)
     return ___FIX(-1);
 
-  if (no_gc_ring_is_nonempty (hdr))
+  if (zero_gc_ring_is_nonempty (hdr))
     return ___TRU;
 
   for (s = 0; s < spin_w; ++s)
     {
       ___CONC_CPU_RELAX();
-      if (no_gc_ring_is_nonempty (hdr))
+      if (zero_gc_ring_is_nonempty (hdr))
         return ___TRU;
     }
 
@@ -443,13 +443,13 @@ ___SCMOBJ timeout_us_obj;)
     ___CONC_U32_STORE_RELEASE(wp, sleep_val);
     ___conc_full_fence();
 
-    if (no_gc_ring_is_nonempty (hdr))
+    if (zero_gc_ring_is_nonempty (hdr))
       {
         ___CONC_U32_STORE_RELEASE(wp, sleep_val & ~1u);
         return ___TRU;
       }
 
-    in_enclave = (___ps->no_gc_region_active_ != 0 || ___ps->no_gc_region_depth_ > 0);
+    in_enclave = (___ps->zero_gc_region_active_ != 0 || ___ps->zero_gc_region_depth_ > 0);
     if (!in_enclave)
       {
         /* Normal mutator MUST pin ring and cooperatively park before OS futex
@@ -470,29 +470,29 @@ ___SCMOBJ timeout_us_obj;)
       }
 
     ___CONC_U32_STORE_RELEASE(wp, sleep_val & ~1u);
-    return no_gc_ring_is_nonempty (hdr) ? ___TRU : ___FAL;
+    return zero_gc_ring_is_nonempty (hdr) ? ___TRU : ___FAL;
   }
 #else
   (void)___ps;
   (void)in_enclave;
-  return no_gc_ring_is_nonempty (hdr) ? ___TRU : ___FAL;
+  return zero_gc_ring_is_nonempty (hdr) ? ___TRU : ___FAL;
 #endif
 }
 
 
-___EXP_FUNC(___SCMOBJ,___no_gc_ring_wake)
+___EXP_FUNC(___SCMOBJ,___zero_gc_ring_wake)
    ___P((___SCMOBJ ring),
         (ring)
 ___SCMOBJ ring;)
 {
-  ___no_gc_ring_hdr_struct *hdr = no_gc_ring_resolve (ring, NULL);
+  ___zero_gc_ring_hdr_struct *hdr = zero_gc_ring_resolve (ring, NULL);
   if (hdr == NULL)
     return ___FIX(-1);
-  return no_gc_wait_word_wake (&hdr->line3.w.wait_word_);
+  return zero_gc_wait_word_wake (&hdr->line3.w.wait_word_);
 }
 
 
-___EXP_FUNC(___SCMOBJ,___no_gc_mpsc_wait_nonempty)
+___EXP_FUNC(___SCMOBJ,___zero_gc_mpsc_wait_nonempty)
    ___P((___processor_state ___ps,
          ___SCMOBJ ring,
          ___SCMOBJ spin_iters_obj,
@@ -507,7 +507,7 @@ ___SCMOBJ spin_iters_obj;
 ___SCMOBJ timeout_us_obj;)
 {
   unsigned char *slots;
-  ___no_gc_mpsc_hdr_struct *hdr;
+  ___zero_gc_mpsc_hdr_struct *hdr;
   ___WORD spin_w;
   ___WORD timeout_w;
   ___WORD s;
@@ -521,17 +521,17 @@ ___SCMOBJ timeout_us_obj;)
   if (spin_w < 0)
     return ___FIX(-1);
 
-  hdr = no_gc_mpsc_resolve (ring, &slots);
+  hdr = zero_gc_mpsc_resolve (ring, &slots);
   if (hdr == NULL)
     return ___FIX(-1);
 
-  if (no_gc_mpsc_is_nonempty (hdr, slots))
+  if (zero_gc_mpsc_is_nonempty (hdr, slots))
     return ___TRU;
 
   for (s = 0; s < spin_w; ++s)
     {
       ___CONC_CPU_RELAX();
-      if (no_gc_mpsc_is_nonempty (hdr, slots))
+      if (zero_gc_mpsc_is_nonempty (hdr, slots))
         return ___TRU;
     }
 
@@ -548,13 +548,13 @@ ___SCMOBJ timeout_us_obj;)
     ___CONC_U32_STORE_RELEASE(wp, sleep_val);
     ___conc_full_fence();
 
-    if (no_gc_mpsc_is_nonempty (hdr, slots))
+    if (zero_gc_mpsc_is_nonempty (hdr, slots))
       {
         ___CONC_U32_STORE_RELEASE(wp, sleep_val & ~1u);
         return ___TRU;
       }
 
-    in_enclave = (___ps->no_gc_region_active_ != 0 || ___ps->no_gc_region_depth_ > 0);
+    in_enclave = (___ps->zero_gc_region_active_ != 0 || ___ps->zero_gc_region_depth_ > 0);
     if (!in_enclave)
       {
         /* Normal mutator MUST pin ring and cooperatively park before OS futex
@@ -575,25 +575,25 @@ ___SCMOBJ timeout_us_obj;)
       }
 
     ___CONC_U32_STORE_RELEASE(wp, sleep_val & ~1u);
-    return no_gc_mpsc_is_nonempty (hdr, slots) ? ___TRU : ___FAL;
+    return zero_gc_mpsc_is_nonempty (hdr, slots) ? ___TRU : ___FAL;
   }
 #else
   (void)___ps;
   (void)in_enclave;
-  return no_gc_mpsc_is_nonempty (hdr, slots) ? ___TRU : ___FAL;
+  return zero_gc_mpsc_is_nonempty (hdr, slots) ? ___TRU : ___FAL;
 #endif
 }
 
 
-___EXP_FUNC(___SCMOBJ,___no_gc_mpsc_wake)
+___EXP_FUNC(___SCMOBJ,___zero_gc_mpsc_wake)
    ___P((___SCMOBJ ring),
         (ring)
 ___SCMOBJ ring;)
 {
-  ___no_gc_mpsc_hdr_struct *hdr = no_gc_mpsc_resolve (ring, NULL);
+  ___zero_gc_mpsc_hdr_struct *hdr = zero_gc_mpsc_resolve (ring, NULL);
   if (hdr == NULL)
     return ___FIX(-1);
-  return no_gc_wait_word_wake (&hdr->line3.w.wait_word_);
+  return zero_gc_wait_word_wake (&hdr->line3.w.wait_word_);
 }
 
 /*---------------------------------------------------------------------------*/

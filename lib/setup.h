@@ -149,11 +149,11 @@ extern int ___sync_try_lock_parked_proxy
    ___P((___virtual_machine_state ___vms),
         ());
 
-extern void ___cleanup_no_gc_enclave
+extern void ___cleanup_zero_gc_enclave
    ___P((___processor_state ___ps),
         ());
 
-extern void ___no_gc_region_trap
+extern void ___zero_gc_region_trap
    ___P((___processor_state ___ps,
          int violation_code),
         ());

@@ -246,8 +246,8 @@ ___SCMOBJ old_val;)
   ___WORD head;
   int typ;
 
-  if (___EXPECT_FALSE(___ps->no_gc_region_active_ != 0))
-    ___EXT(___no_gc_region_trap) (___ps, ___NO_GC_VIOLATION_WRITE_BARRIER);
+  if (___EXPECT_FALSE(___ps->zero_gc_region_active_ != 0))
+    ___EXT(___zero_gc_region_trap) (___ps, ___ZERO_GC_VIOLATION_WRITE_BARRIER);
 
   if (!___MEM_ALLOCATED(old_val) || ___ps->mem.satb_active_ == 0)
     return;

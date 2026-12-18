@@ -11,19 +11,19 @@
     ___atomic_word_box runq_bit_active_;
     ___atomic_word_box idle_parked_;
     int ffi_park_depth;
-    int no_gc_region_depth_;
-    int no_gc_region_active_;
-    ___atomic_word_box no_gc_blocking_wait_;
-    int no_gc_violation_;
-    ___WORD *no_gc_arena_base_;
-    ___WORD *no_gc_arena_end_;
-    ___WORD *no_gc_stack_base_;
-    ___WORD *no_gc_stack_end_;
-    void *no_gc_enclave_;
-    ___U64 no_gc_entries_;
-    ___U64 no_gc_violations_;
-    ___SIZE_TS no_gc_scratch_peak_words_;
-    ___SCMOBJ no_gc_stage_[8];
+    int zero_gc_region_depth_;
+    int zero_gc_region_active_;
+    ___atomic_word_box zero_gc_blocking_wait_;
+    int zero_gc_violation_;
+    ___WORD *zero_gc_arena_base_;
+    ___WORD *zero_gc_arena_end_;
+    ___WORD *zero_gc_stack_base_;
+    ___WORD *zero_gc_stack_end_;
+    void *zero_gc_enclave_;
+    ___U64 zero_gc_entries_;
+    ___U64 zero_gc_violations_;
+    ___SIZE_TS zero_gc_scratch_peak_words_;
+    ___SCMOBJ zero_gc_stage_[8];
 
 #ifdef ___DEBUG_CTRL_FLOW_HISTORY
     unsigned int ctrl_flow_history_index;

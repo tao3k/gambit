@@ -1,5 +1,5 @@
 ;;; Unit & Concurrent Stress Test:
-;;; Bounded Sequence-Stamped Lock-Free MPSC Fan-In Ring Channel (`no-gc-mpsc`).
+;;; Bounded Sequence-Stamped Lock-Free MPSC Fan-In Ring Channel (`zero-gc-mpsc`).
 ;;;
 ;;; Verifies:
 ;;;   1. Geometry validation (power-of-2 slots, 8-byte aligned slot-bytes,
@@ -13,7 +13,7 @@
 ;;;   5. Multi-producer concurrent fan-in (`p >= 2`): multiple GC-managed
 ;;;      ingress threads + concurrent GC storm workers pushing tagged frames
 ;;;      into one MPSC ring consumed by a Zero-GC isolated hot matching core
-;;;      inside `##with-no-gc-region`, verifying exact conservation (zero lost
+;;;      inside `##with-zero-gc-region`, verifying exact conservation (zero lost
 ;;;      messages, zero duplicates, zero torn frames, zero enclave violations).
 
 (declare (standard-bindings) (extended-bindings) (not safe))
@@ -36,127 +36,127 @@
     (check caught msg)))
 
 ;;; 1. Validation & Cross-Magic Rejection
-(expect-error (lambda () (##make-no-gc-mpsc 3 8)) "non-pow2 slots must fail")
-(expect-error (lambda () (##make-no-gc-mpsc 1 8)) "slot-count < 2 must fail")
-(expect-error (lambda () (##make-no-gc-mpsc 8 12)) "unaligned slot-bytes must fail")
-(expect-error (lambda () (##make-no-gc-mpsc 8 0)) "zero slot-bytes must fail")
-(expect-error (lambda () (##make-no-gc-mpsc 'bad 8)) "non-fixnum slots must fail")
+(expect-error (lambda () (##make-zero-gc-mpsc 3 8)) "non-pow2 slots must fail")
+(expect-error (lambda () (##make-zero-gc-mpsc 1 8)) "slot-count < 2 must fail")
+(expect-error (lambda () (##make-zero-gc-mpsc 8 12)) "unaligned slot-bytes must fail")
+(expect-error (lambda () (##make-zero-gc-mpsc 8 0)) "zero slot-bytes must fail")
+(expect-error (lambda () (##make-zero-gc-mpsc 'bad 8)) "non-fixnum slots must fail")
 
-(let ((spsc (##make-no-gc-ring 8 16))
-      (mpsc (##make-no-gc-mpsc 8 16))
+(let ((spsc (##make-zero-gc-ring 8 16))
+      (mpsc (##make-zero-gc-mpsc 8 16))
       (plain-u8 (make-u8vector 1024 0)))
-  (check (eq? (##no-gc-mpsc-capacity mpsc) 8) "mpsc capacity == 8")
-  (check (eq? (##no-gc-mpsc-count mpsc) 0) "initial mpsc count == 0")
+  (check (eq? (##zero-gc-mpsc-capacity mpsc) 8) "mpsc capacity == 8")
+  (check (eq? (##zero-gc-mpsc-count mpsc) 0) "initial mpsc count == 0")
   ;; Cross-magic rejection: SPSC ring must fail closed on MPSC APIs and vice versa.
-  (check (eq? (##no-gc-mpsc-capacity spsc) -1) "spsc rejected by mpsc-capacity")
-  (check (eq? (##no-gc-mpsc-try-push-fixnum! spsc 42) -1) "spsc rejected by mpsc push")
-  (check (eq? (##no-gc-ring-capacity mpsc) -1) "mpsc rejected by spsc-capacity")
-  (check (eq? (##no-gc-ring-try-push-fixnum! mpsc 42) -1) "mpsc rejected by spsc push")
+  (check (eq? (##zero-gc-mpsc-capacity spsc) -1) "spsc rejected by mpsc-capacity")
+  (check (eq? (##zero-gc-mpsc-try-push-fixnum! spsc 42) -1) "spsc rejected by mpsc push")
+  (check (eq? (##zero-gc-ring-capacity mpsc) -1) "mpsc rejected by spsc-capacity")
+  (check (eq? (##zero-gc-ring-try-push-fixnum! mpsc 42) -1) "mpsc rejected by spsc push")
   ;; Plain movable/uninitialized u8vector rejected.
-  (check (eq? (##no-gc-mpsc-capacity plain-u8) -1) "plain u8vector rejected")
-  (check (eq? (##no-gc-mpsc-try-push-fixnum! plain-u8 1) -1) "plain u8vector push rejected")
-  (check (eq? (##no-gc-mpsc-try-pop-fixnum! plain-u8) (void)) "plain u8vector pop rejected")
+  (check (eq? (##zero-gc-mpsc-capacity plain-u8) -1) "plain u8vector rejected")
+  (check (eq? (##zero-gc-mpsc-try-push-fixnum! plain-u8 1) -1) "plain u8vector push rejected")
+  (check (eq? (##zero-gc-mpsc-try-pop-fixnum! plain-u8) (void)) "plain u8vector pop rejected")
   ;; Non-fixnum payload rejected.
-  (check (eq? (##no-gc-mpsc-try-push-fixnum! mpsc "str") -1) "non-fixnum payload rejected"))
+  (check (eq? (##zero-gc-mpsc-try-push-fixnum! mpsc "str") -1) "non-fixnum payload rejected"))
 
 ;;; 2. Fixnum, f64, s64, and Framed u8 Wraparound + Short-Dst Preservation
-(let ((r (##make-no-gc-mpsc 4 8)))
-  (check (eq? (##no-gc-mpsc-try-pop-fixnum! r) #f) "empty pop returns #f")
+(let ((r (##make-zero-gc-mpsc 4 8)))
+  (check (eq? (##zero-gc-mpsc-try-pop-fixnum! r) #f) "empty pop returns #f")
   (let loop ((lap 0))
     (when (< lap 5)
       (let ((base (* lap 100)))
-        (check (eq? (##no-gc-mpsc-try-push-fixnum! r (+ base 1)) #t) "push 1")
-        (check (eq? (##no-gc-mpsc-try-push-fixnum! r (+ base 2)) #t) "push 2")
-        (check (eq? (##no-gc-mpsc-try-push-fixnum! r (+ base 3)) #t) "push 3")
-        (check (eq? (##no-gc-mpsc-try-push-fixnum! r (+ base 4)) #t) "push 4")
-        (check (eq? (##no-gc-mpsc-try-push-fixnum! r (+ base 5)) #f) "full push returns #f")
-        (check (eq? (##no-gc-mpsc-count r) 4) "full count == 4")
-        (check (eq? (##no-gc-mpsc-try-pop-fixnum! r) (+ base 1)) "pop 1")
-        (check (eq? (##no-gc-mpsc-try-pop-fixnum! r) (+ base 2)) "pop 2")
-        (check (eq? (##no-gc-mpsc-try-pop-fixnum! r) (+ base 3)) "pop 3")
-        (check (eq? (##no-gc-mpsc-try-pop-fixnum! r) (+ base 4)) "pop 4")
-        (check (eq? (##no-gc-mpsc-try-pop-fixnum! r) #f) "drained returns #f")
-        (check (eq? (##no-gc-mpsc-count r) 0) "drained count == 0"))
+        (check (eq? (##zero-gc-mpsc-try-push-fixnum! r (+ base 1)) #t) "push 1")
+        (check (eq? (##zero-gc-mpsc-try-push-fixnum! r (+ base 2)) #t) "push 2")
+        (check (eq? (##zero-gc-mpsc-try-push-fixnum! r (+ base 3)) #t) "push 3")
+        (check (eq? (##zero-gc-mpsc-try-push-fixnum! r (+ base 4)) #t) "push 4")
+        (check (eq? (##zero-gc-mpsc-try-push-fixnum! r (+ base 5)) #f) "full push returns #f")
+        (check (eq? (##zero-gc-mpsc-count r) 4) "full count == 4")
+        (check (eq? (##zero-gc-mpsc-try-pop-fixnum! r) (+ base 1)) "pop 1")
+        (check (eq? (##zero-gc-mpsc-try-pop-fixnum! r) (+ base 2)) "pop 2")
+        (check (eq? (##zero-gc-mpsc-try-pop-fixnum! r) (+ base 3)) "pop 3")
+        (check (eq? (##zero-gc-mpsc-try-pop-fixnum! r) (+ base 4)) "pop 4")
+        (check (eq? (##zero-gc-mpsc-try-pop-fixnum! r) #f) "drained returns #f")
+        (check (eq? (##zero-gc-mpsc-count r) 0) "drained count == 0"))
       (loop (+ lap 1)))))
 
-(let ((rf (##make-no-gc-mpsc 8 24))
+(let ((rf (##make-zero-gc-mpsc 8 24))
       (src (f64vector 1.5 -2.25 9.75 0.0))
       (dst (make-f64vector 4 0.0)))
-  (check (eq? (##no-gc-mpsc-try-push-f64! rf src 0) #t) "push f64")
-  (check (eq? (##no-gc-mpsc-try-push-f64! rf src 2) -1) "oob f64 push rejected")
-  (check (eq? (##no-gc-mpsc-try-pop-f64! rf dst 1) #t) "pop f64 at idx 1")
+  (check (eq? (##zero-gc-mpsc-try-push-f64! rf src 0) #t) "push f64")
+  (check (eq? (##zero-gc-mpsc-try-push-f64! rf src 2) -1) "oob f64 push rejected")
+  (check (eq? (##zero-gc-mpsc-try-pop-f64! rf dst 1) #t) "pop f64 at idx 1")
   (check (and (= (f64vector-ref dst 1) 1.5)
               (= (f64vector-ref dst 2) -2.25)
               (= (f64vector-ref dst 3) 9.75))
          "f64 payload exact")
   ;; Reject wrong-subtype destination without consuming the frame.
-  (check (eq? (##no-gc-mpsc-try-push-f64! rf src 0) #t) "push f64 2")
-  (check (eq? (##no-gc-mpsc-try-pop-f64! rf (make-u8vector 32 0) 0) -1) "wrong-subtype f64 dst rejected")
-  (check (eq? (##no-gc-mpsc-count rf) 1) "wrong-subtype dst preserved frame")
+  (check (eq? (##zero-gc-mpsc-try-push-f64! rf src 0) #t) "push f64 2")
+  (check (eq? (##zero-gc-mpsc-try-pop-f64! rf (make-u8vector 32 0) 0) -1) "wrong-subtype f64 dst rejected")
+  (check (eq? (##zero-gc-mpsc-count rf) 1) "wrong-subtype dst preserved frame")
   ;; In compiled gsc, literal #f64(...) is ___PERM and must be rejected; in gsi it is mutable.
-  (let ((lit-res (##no-gc-mpsc-try-pop-f64! rf '#f64(0.0 0.0 0.0) 0)))
+  (let ((lit-res (##zero-gc-mpsc-try-pop-f64! rf '#f64(0.0 0.0 0.0) 0)))
     (if (eq? lit-res -1)
-        (check (eq? (##no-gc-mpsc-try-pop-f64! rf dst 0) #t) "perm-rejected frame popped cleanly")
+        (check (eq? (##zero-gc-mpsc-try-pop-f64! rf dst 0) #t) "perm-rejected frame popped cleanly")
         (check (eq? lit-res #t) "interpreted literal f64 pop succeeded"))))
 
-(let ((rs (##make-no-gc-mpsc 8 24))
+(let ((rs (##make-zero-gc-mpsc 8 24))
       (src (s64vector 1001 2002 3003))
       (dst (make-s64vector 3 0)))
-  (check (eq? (##no-gc-mpsc-try-push-s64! rs src 0) #t) "push s64")
-  (check (eq? (##no-gc-mpsc-try-pop-s64! rs dst 0) #t) "pop s64")
+  (check (eq? (##zero-gc-mpsc-try-push-s64! rs src 0) #t) "push s64")
+  (check (eq? (##zero-gc-mpsc-try-pop-s64! rs dst 0) #t) "pop s64")
   (check (and (= (s64vector-ref dst 0) 1001)
               (= (s64vector-ref dst 1) 2002)
               (= (s64vector-ref dst 2) 3003))
          "s64 payload exact"))
 
-(let ((ru (##make-no-gc-mpsc 4 32))
+(let ((ru (##make-zero-gc-mpsc 4 32))
       (src (u8vector 11 22 33 44 55 66 77 88 99 100))
       (short-dst (make-u8vector 4 0))
       (ok-dst (make-u8vector 16 0)))
-  (check (eq? (##no-gc-mpsc-try-push-u8! ru src 10) #t) "push u8 len 10")
-  (check (eq? (##no-gc-mpsc-try-push-u8! ru src 25) -1) "oversized u8 len rejected")
-  (check (eq? (##no-gc-mpsc-try-pop-u8! ru short-dst) -2) "short u8 dst returns -2")
-  (check (eq? (##no-gc-mpsc-count ru) 1) "short u8 dst preserved frame")
-  (check (eq? (##no-gc-mpsc-try-pop-u8! ru ok-dst) 10) "ok u8 dst pops 10 bytes")
+  (check (eq? (##zero-gc-mpsc-try-push-u8! ru src 10) #t) "push u8 len 10")
+  (check (eq? (##zero-gc-mpsc-try-push-u8! ru src 25) -1) "oversized u8 len rejected")
+  (check (eq? (##zero-gc-mpsc-try-pop-u8! ru short-dst) -2) "short u8 dst returns -2")
+  (check (eq? (##zero-gc-mpsc-count ru) 1) "short u8 dst preserved frame")
+  (check (eq? (##zero-gc-mpsc-try-pop-u8! ru ok-dst) 10) "ok u8 dst pops 10 bytes")
   (check (and (= (u8vector-ref ok-dst 0) 11) (= (u8vector-ref ok-dst 9) 100))
          "u8 payload exact")
-  (check (eq? (##no-gc-mpsc-try-pop-u8! ru ok-dst) -1) "empty u8 pop returns -1"))
+  (check (eq? (##zero-gc-mpsc-try-pop-u8! ru ok-dst) -1) "empty u8 pop returns -1"))
 
-;;; 3. Enclave Isolation + Allocation Trap Inside `##with-no-gc-region`
+;;; 3. Enclave Isolation + Allocation Trap Inside `##with-zero-gc-region`
 (define (compiled-probe x) x)
 (define running-compiled?
   (with-exception-catcher
     (lambda (e) #f)
-    (lambda () (eq? (##with-no-gc-region compiled-probe 1) 1))))
+    (lambda () (eq? (##with-zero-gc-region compiled-probe 1) 1))))
 
-(let ((mpsc (##make-no-gc-mpsc 16 8)))
+(let ((mpsc (##make-zero-gc-mpsc 16 8)))
   ;; Direct compiled primitive call inside enclave must trap allocation (code 3).
   (let ((viol-code
           (with-exception-catcher
             (lambda (e)
               (if (and (vector? e) (>= (vector-length e) 2)
-                       (eq? (vector-ref e 0) 'no-gc-region-violation))
+                       (eq? (vector-ref e 0) 'zero-gc-region-violation))
                   (vector-ref e 1)
                   -999))
             (lambda ()
-              (##with-no-gc-region ##make-no-gc-mpsc 4 8)
+              (##with-zero-gc-region ##make-zero-gc-mpsc 4 8)
               0))))
-    (check (eq? viol-code 3) "make-no-gc-mpsc inside enclave traps with code 3" viol-code))
+    (check (eq? viol-code 3) "make-zero-gc-mpsc inside enclave traps with code 3" viol-code))
   ;; Direct compiled push/pop primitives work inside enclave in BOTH gsi and gsc!
-  (check (eq? (##with-no-gc-region ##no-gc-mpsc-try-push-fixnum! mpsc 777) #t)
+  (check (eq? (##with-zero-gc-region ##zero-gc-mpsc-try-push-fixnum! mpsc 777) #t)
          "direct enclave push fixnum")
-  (check (eq? (##with-no-gc-region ##no-gc-mpsc-try-pop-fixnum! mpsc) 777)
+  (check (eq? (##with-zero-gc-region ##zero-gc-mpsc-try-pop-fixnum! mpsc) 777)
          "direct enclave pop fixnum")
   (when running-compiled?
     (let ((sum
-            (##with-no-gc-region
+            (##with-zero-gc-region
               (lambda (r)
                 (let loop ((i 1) (acc 0))
                   (if (fx> i 64)
                       acc
                       (begin
-                        (##no-gc-mpsc-try-push-fixnum! r i)
-                        (let ((v (##no-gc-mpsc-try-pop-fixnum! r)))
+                        (##zero-gc-mpsc-try-push-fixnum! r i)
+                        (let ((v (##zero-gc-mpsc-try-pop-fixnum! r)))
                           (loop (fx+ i 1) (fx+ acc v)))))))
               mpsc)))
       (check (= sum 2080) "compiled enclave mpsc roundtrip sum == 2080" sum))))
@@ -170,18 +170,18 @@
        (n-prods (if (>= np 4) 3 2))
        (per-prod (if (>= np 2) 4000 1000))
        (total-msgs (* n-prods per-prod))
-       (mpsc (##make-no-gc-mpsc 4096 24)) ;; 3 x s64: (prod-id, seq, checksum)
-       (spsc-out (##make-no-gc-ring 4096 24))
+       (mpsc (##make-zero-gc-mpsc 4096 24)) ;; 3 x s64: (prod-id, seq, checksum)
+       (spsc-out (##make-zero-gc-ring 4096 24))
        (hot-work (make-pinned-s64 6)) ;; [0..2]=in-frame, [3]=bad-count, [4]=recv-count, [5]=unused
        (stop-storm (make-pinned-s64 1))
-       (stats-before (##no-gc-region-stats))
+       (stats-before (##zero-gc-region-stats))
        (viol-before (vector-ref stats-before 1)))
 
   (define (hot-consumer-enclave in-mpsc out-spsc work target-n)
     (let loop ((done 0))
       (if (fx= done target-n)
           done
-          (if (eq? (##no-gc-mpsc-try-pop-s64! in-mpsc work 0) #t)
+          (if (eq? (##zero-gc-mpsc-try-pop-s64! in-mpsc work 0) #t)
               (let* ((pid (s64vector-ref work 0))
                      (seq (s64vector-ref work 1))
                      (chk (s64vector-ref work 2))
@@ -189,7 +189,7 @@
                 (if (not (fx= chk exp))
                     (s64vector-set! work 3 (fx+ (s64vector-ref work 3) 1)))
                 (let push-loop ()
-                  (if (not (eq? (##no-gc-ring-try-push-s64! out-spsc work 0) #t))
+                  (if (not (eq? (##zero-gc-ring-try-push-s64! out-spsc work 0) #t))
                       (push-loop)))
                 (s64vector-set! work 4 (fx+ done 1))
                 (loop (fx+ done 1)))
@@ -227,7 +227,7 @@
                          (let eloop ((got 0) (dups 0) (bad 0))
                            (if (= got total-msgs)
                                (cons dups bad)
-                               (if (eq? (##no-gc-ring-try-pop-s64! spsc-out buf 0) #t)
+                               (if (eq? (##zero-gc-ring-try-pop-s64! spsc-out buf 0) #t)
                                    (let* ((pid (s64vector-ref buf 0))
                                           (seq (s64vector-ref buf 1))
                                           (chk (s64vector-ref buf 2))
@@ -250,7 +250,7 @@
                  (make-thread
                    (lambda ()
                      (if running-compiled?
-                         (##with-no-gc-region
+                         (##with-zero-gc-region
                            hot-consumer-enclave
                            mpsc spsc-out hot-work total-msgs)
                          (hot-consumer-enclave
@@ -271,7 +271,7 @@
                                        (s64vector-set! buf 1 seq)
                                        (s64vector-set! buf 2 (+ (* p 1000003) (* seq 17) 3))
                                        (let try-push ()
-                                         (if (not (eq? (##no-gc-mpsc-try-push-s64! mpsc buf 0) #t))
+                                         (if (not (eq? (##zero-gc-mpsc-try-push-s64! mpsc buf 0) #t))
                                              (begin
                                                (thread-yield!)
                                                (try-push))))
@@ -298,9 +298,9 @@
                     (check (= (u8vector-ref bv s) 1) "exact once delivery" p s (u8vector-ref bv s))
                     (chk-s (+ s 1)))))
               (chk-p (+ p 1))))
-          (let* ((stats-after (##no-gc-region-stats))
+          (let* ((stats-after (##zero-gc-region-stats))
                  (viol-after (vector-ref stats-after 1)))
-            (check (= viol-after viol-before) "zero no-gc enclave violations" viol-before viol-after))))
+            (check (= viol-after viol-before) "zero zero-gc enclave violations" viol-before viol-after))))
       ;; p1 batched enclave fan-in sanity
       (let ((buf (make-s64vector 3 0)))
         (let ploop ((seq 0))
@@ -309,10 +309,10 @@
               (s64vector-set! buf 0 p)
               (s64vector-set! buf 1 seq)
               (s64vector-set! buf 2 (+ (* p 1000003) (* seq 17) 3))
-              (check (eq? (##no-gc-mpsc-try-push-s64! mpsc buf 0) #t) "p1 push"))
+              (check (eq? (##zero-gc-mpsc-try-push-s64! mpsc buf 0) #t) "p1 push"))
             (ploop (+ seq 1))))
         (let ((done (if running-compiled?
-                        (##with-no-gc-region
+                        (##with-zero-gc-region
                           hot-consumer-enclave
                           mpsc spsc-out hot-work 256)
                         (hot-consumer-enclave
@@ -320,4 +320,4 @@
           (check (= done 256) "p1 enclave fan-in done == 256")
           (check (= (s64vector-ref hot-work 3) 0) "p1 zero torn frames")))))
 
-(display "PASS smp_no_gc_mpsc_ring\n")
+(display "PASS smp_zero_gc_mpsc_ring\n")

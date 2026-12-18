@@ -21,8 +21,9 @@
  ((C)
 
 (##include "_kernel/gc-and-vm-c.scm")
-(##include "_kernel/no-gc-ring.scm")
-(##include "_kernel/no-gc-broadcast.scm")
+(##include "_kernel/zero-gc-ring.scm")
+(##include "_kernel/zero-gc-broadcast.scm")
+(##include "_kernel/zero-gc-slab.scm")
 (##include "_kernel/alloc-c.scm")
 
 )

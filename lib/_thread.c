@@ -956,7 +956,6 @@
 "##make-table-aux"
 "##make-values"
 "##make-vector"
-"##no-gc-pre-enter-hook-set!"
 "##object->serial-number"
 "##open-all-predefined"
 "##open-tcp-server-aux"
@@ -985,6 +984,7 @@
 "##vm-work-notify-one!"
 "##vm-work-park-epoch"
 "##vm-work-park-wait-if-unchanged!"
+"##zero-gc-pre-enter-hook-set!"
 ) #|*/"*/"globals-ns|#
 ( #|*/"*/"meta-info|#
 ) #|*/"*/"meta-info|#
@@ -1665,7 +1665,6 @@ ___NEED_GLO(___G__23__23_mutex_2d_signal_2d_no_2d_reschedule_21_)
 ___NEED_GLO(___G__23__23_mutex_2d_state)
 ___NEED_GLO(___G__23__23_mutex_2d_unlock_21_)
 ___NEED_GLO(___G__23__23_mutex_2d_unlock_2d_out_2d_of_2d_line_21_)
-___NEED_GLO(___G__23__23_no_2d_gc_2d_pre_2d_enter_2d_hook_2d_set_21_)
 ___NEED_GLO(___G__23__23_object_2d__3e_serial_2d_number)
 ___NEED_GLO(___G__23__23_object_2d_before_3f_)
 ___NEED_GLO(___G__23__23_open_2d_all_2d_predefined)
@@ -1829,6 +1828,7 @@ ___NEED_GLO(___G__23__23_wake_2d_up_2d_one_2d_processor)
 ___NEED_GLO(___G__23__23_with_2d_exception_2d_catcher)
 ___NEED_GLO(___G__23__23_with_2d_exception_2d_handler)
 ___NEED_GLO(___G__23__23_with_2d_mutex)
+___NEED_GLO(___G__23__23_zero_2d_gc_2d_pre_2d_enter_2d_hook_2d_set_21_)
 ___NEED_GLO(___G___thread_23_)
 ___NEED_GLO(___G_abandoned_2d_mutex_2d_exception_3f_)
 ___NEED_GLO(___G_abort)
@@ -3637,36 +3637,36 @@ ___DEF_GLO(418,"##make-parameter")
 ___DEF_GLO(419,"##make-table-aux")
 ___DEF_GLO(420,"##make-values")
 ___DEF_GLO(421,"##make-vector")
-___DEF_GLO(422,"##no-gc-pre-enter-hook-set!")
-___DEF_GLO(423,"##object->serial-number")
-___DEF_GLO(424,"##open-all-predefined")
-___DEF_GLO(425,"##open-tcp-server-aux")
-___DEF_GLO(426,"##os-condvar-select!")
-___DEF_GLO(427,"##os-path-normalize-directory")
-___DEF_GLO(428,"##path-expand")
-___DEF_GLO(429,"##port?")
-___DEF_GLO(430,"##process-tcp-server-psettings")
-___DEF_GLO(431,"##raise-high-level-interrupt")
-___DEF_GLO(432,"##raise-os-exception")
-___DEF_GLO(433,"##raise-range-exception")
-___DEF_GLO(434,"##raise-type-exception")
-___DEF_GLO(435,"##read")
-___DEF_GLO(436,"##read-u8")
-___DEF_GLO(437,"##real?")
-___DEF_GLO(438,"##set-heartbeat-interval!")
-___DEF_GLO(439,"##stderr-port")
-___DEF_GLO(440,"##stdin-port")
-___DEF_GLO(441,"##stdout-port")
-___DEF_GLO(442,"##structure-instance-of?")
-___DEF_GLO(443,"##table-ref")
-___DEF_GLO(444,"##table-set!")
-___DEF_GLO(445,"##threading-ready-set!")
-___DEF_GLO(446,"##vector->list")
-___DEF_GLO(447,"##vm-work-notify-all!")
-___DEF_GLO(448,"##vm-work-notify-one!")
-___DEF_GLO(449,"##vm-work-park-epoch")
-___DEF_GLO(450,"##vm-work-park-wait-if-unchanged!")
+___DEF_GLO(422,"##object->serial-number")
+___DEF_GLO(423,"##open-all-predefined")
+___DEF_GLO(424,"##open-tcp-server-aux")
+___DEF_GLO(425,"##os-condvar-select!")
+___DEF_GLO(426,"##os-path-normalize-directory")
+___DEF_GLO(427,"##path-expand")
+___DEF_GLO(428,"##port?")
+___DEF_GLO(429,"##process-tcp-server-psettings")
+___DEF_GLO(430,"##raise-high-level-interrupt")
+___DEF_GLO(431,"##raise-os-exception")
+___DEF_GLO(432,"##raise-range-exception")
+___DEF_GLO(433,"##raise-type-exception")
+___DEF_GLO(434,"##read")
+___DEF_GLO(435,"##read-u8")
+___DEF_GLO(436,"##real?")
+___DEF_GLO(437,"##set-heartbeat-interval!")
+___DEF_GLO(438,"##stderr-port")
+___DEF_GLO(439,"##stdin-port")
+___DEF_GLO(440,"##stdout-port")
+___DEF_GLO(441,"##structure-instance-of?")
+___DEF_GLO(442,"##table-ref")
+___DEF_GLO(443,"##table-set!")
+___DEF_GLO(444,"##threading-ready-set!")
+___DEF_GLO(445,"##vector->list")
+___DEF_GLO(446,"##vm-work-notify-all!")
+___DEF_GLO(447,"##vm-work-notify-one!")
+___DEF_GLO(448,"##vm-work-park-epoch")
+___DEF_GLO(449,"##vm-work-park-wait-if-unchanged!")
 
+___DEF_GLO(450,"##zero-gc-pre-enter-hook-set!")
 ___END_GLO
 
 #define ___GLO__23__23_abort ___GLO(0,___G__23__23_abort)
@@ -4513,64 +4513,64 @@ ___END_GLO
 #define ___PRM__23__23_make_2d_values ___PRM(420,___G__23__23_make_2d_values)
 #define ___GLO__23__23_make_2d_vector ___GLO(421,___G__23__23_make_2d_vector)
 #define ___PRM__23__23_make_2d_vector ___PRM(421,___G__23__23_make_2d_vector)
-#define ___GLO__23__23_no_2d_gc_2d_pre_2d_enter_2d_hook_2d_set_21_ ___GLO(422,___G__23__23_no_2d_gc_2d_pre_2d_enter_2d_hook_2d_set_21_)
-#define ___PRM__23__23_no_2d_gc_2d_pre_2d_enter_2d_hook_2d_set_21_ ___PRM(422,___G__23__23_no_2d_gc_2d_pre_2d_enter_2d_hook_2d_set_21_)
-#define ___GLO__23__23_object_2d__3e_serial_2d_number ___GLO(423,___G__23__23_object_2d__3e_serial_2d_number)
-#define ___PRM__23__23_object_2d__3e_serial_2d_number ___PRM(423,___G__23__23_object_2d__3e_serial_2d_number)
-#define ___GLO__23__23_open_2d_all_2d_predefined ___GLO(424,___G__23__23_open_2d_all_2d_predefined)
-#define ___PRM__23__23_open_2d_all_2d_predefined ___PRM(424,___G__23__23_open_2d_all_2d_predefined)
-#define ___GLO__23__23_open_2d_tcp_2d_server_2d_aux ___GLO(425,___G__23__23_open_2d_tcp_2d_server_2d_aux)
-#define ___PRM__23__23_open_2d_tcp_2d_server_2d_aux ___PRM(425,___G__23__23_open_2d_tcp_2d_server_2d_aux)
-#define ___GLO__23__23_os_2d_condvar_2d_select_21_ ___GLO(426,___G__23__23_os_2d_condvar_2d_select_21_)
-#define ___PRM__23__23_os_2d_condvar_2d_select_21_ ___PRM(426,___G__23__23_os_2d_condvar_2d_select_21_)
-#define ___GLO__23__23_os_2d_path_2d_normalize_2d_directory ___GLO(427,___G__23__23_os_2d_path_2d_normalize_2d_directory)
-#define ___PRM__23__23_os_2d_path_2d_normalize_2d_directory ___PRM(427,___G__23__23_os_2d_path_2d_normalize_2d_directory)
-#define ___GLO__23__23_path_2d_expand ___GLO(428,___G__23__23_path_2d_expand)
-#define ___PRM__23__23_path_2d_expand ___PRM(428,___G__23__23_path_2d_expand)
-#define ___GLO__23__23_port_3f_ ___GLO(429,___G__23__23_port_3f_)
-#define ___PRM__23__23_port_3f_ ___PRM(429,___G__23__23_port_3f_)
-#define ___GLO__23__23_process_2d_tcp_2d_server_2d_psettings ___GLO(430,___G__23__23_process_2d_tcp_2d_server_2d_psettings)
-#define ___PRM__23__23_process_2d_tcp_2d_server_2d_psettings ___PRM(430,___G__23__23_process_2d_tcp_2d_server_2d_psettings)
-#define ___GLO__23__23_raise_2d_high_2d_level_2d_interrupt ___GLO(431,___G__23__23_raise_2d_high_2d_level_2d_interrupt)
-#define ___PRM__23__23_raise_2d_high_2d_level_2d_interrupt ___PRM(431,___G__23__23_raise_2d_high_2d_level_2d_interrupt)
-#define ___GLO__23__23_raise_2d_os_2d_exception ___GLO(432,___G__23__23_raise_2d_os_2d_exception)
-#define ___PRM__23__23_raise_2d_os_2d_exception ___PRM(432,___G__23__23_raise_2d_os_2d_exception)
-#define ___GLO__23__23_raise_2d_range_2d_exception ___GLO(433,___G__23__23_raise_2d_range_2d_exception)
-#define ___PRM__23__23_raise_2d_range_2d_exception ___PRM(433,___G__23__23_raise_2d_range_2d_exception)
-#define ___GLO__23__23_raise_2d_type_2d_exception ___GLO(434,___G__23__23_raise_2d_type_2d_exception)
-#define ___PRM__23__23_raise_2d_type_2d_exception ___PRM(434,___G__23__23_raise_2d_type_2d_exception)
-#define ___GLO__23__23_read ___GLO(435,___G__23__23_read)
-#define ___PRM__23__23_read ___PRM(435,___G__23__23_read)
-#define ___GLO__23__23_read_2d_u8 ___GLO(436,___G__23__23_read_2d_u8)
-#define ___PRM__23__23_read_2d_u8 ___PRM(436,___G__23__23_read_2d_u8)
-#define ___GLO__23__23_real_3f_ ___GLO(437,___G__23__23_real_3f_)
-#define ___PRM__23__23_real_3f_ ___PRM(437,___G__23__23_real_3f_)
-#define ___GLO__23__23_set_2d_heartbeat_2d_interval_21_ ___GLO(438,___G__23__23_set_2d_heartbeat_2d_interval_21_)
-#define ___PRM__23__23_set_2d_heartbeat_2d_interval_21_ ___PRM(438,___G__23__23_set_2d_heartbeat_2d_interval_21_)
-#define ___GLO__23__23_stderr_2d_port ___GLO(439,___G__23__23_stderr_2d_port)
-#define ___PRM__23__23_stderr_2d_port ___PRM(439,___G__23__23_stderr_2d_port)
-#define ___GLO__23__23_stdin_2d_port ___GLO(440,___G__23__23_stdin_2d_port)
-#define ___PRM__23__23_stdin_2d_port ___PRM(440,___G__23__23_stdin_2d_port)
-#define ___GLO__23__23_stdout_2d_port ___GLO(441,___G__23__23_stdout_2d_port)
-#define ___PRM__23__23_stdout_2d_port ___PRM(441,___G__23__23_stdout_2d_port)
-#define ___GLO__23__23_structure_2d_instance_2d_of_3f_ ___GLO(442,___G__23__23_structure_2d_instance_2d_of_3f_)
-#define ___PRM__23__23_structure_2d_instance_2d_of_3f_ ___PRM(442,___G__23__23_structure_2d_instance_2d_of_3f_)
-#define ___GLO__23__23_table_2d_ref ___GLO(443,___G__23__23_table_2d_ref)
-#define ___PRM__23__23_table_2d_ref ___PRM(443,___G__23__23_table_2d_ref)
-#define ___GLO__23__23_table_2d_set_21_ ___GLO(444,___G__23__23_table_2d_set_21_)
-#define ___PRM__23__23_table_2d_set_21_ ___PRM(444,___G__23__23_table_2d_set_21_)
-#define ___GLO__23__23_threading_2d_ready_2d_set_21_ ___GLO(445,___G__23__23_threading_2d_ready_2d_set_21_)
-#define ___PRM__23__23_threading_2d_ready_2d_set_21_ ___PRM(445,___G__23__23_threading_2d_ready_2d_set_21_)
-#define ___GLO__23__23_vector_2d__3e_list ___GLO(446,___G__23__23_vector_2d__3e_list)
-#define ___PRM__23__23_vector_2d__3e_list ___PRM(446,___G__23__23_vector_2d__3e_list)
-#define ___GLO__23__23_vm_2d_work_2d_notify_2d_all_21_ ___GLO(447,___G__23__23_vm_2d_work_2d_notify_2d_all_21_)
-#define ___PRM__23__23_vm_2d_work_2d_notify_2d_all_21_ ___PRM(447,___G__23__23_vm_2d_work_2d_notify_2d_all_21_)
-#define ___GLO__23__23_vm_2d_work_2d_notify_2d_one_21_ ___GLO(448,___G__23__23_vm_2d_work_2d_notify_2d_one_21_)
-#define ___PRM__23__23_vm_2d_work_2d_notify_2d_one_21_ ___PRM(448,___G__23__23_vm_2d_work_2d_notify_2d_one_21_)
-#define ___GLO__23__23_vm_2d_work_2d_park_2d_epoch ___GLO(449,___G__23__23_vm_2d_work_2d_park_2d_epoch)
-#define ___PRM__23__23_vm_2d_work_2d_park_2d_epoch ___PRM(449,___G__23__23_vm_2d_work_2d_park_2d_epoch)
-#define ___GLO__23__23_vm_2d_work_2d_park_2d_wait_2d_if_2d_unchanged_21_ ___GLO(450,___G__23__23_vm_2d_work_2d_park_2d_wait_2d_if_2d_unchanged_21_)
-#define ___PRM__23__23_vm_2d_work_2d_park_2d_wait_2d_if_2d_unchanged_21_ ___PRM(450,___G__23__23_vm_2d_work_2d_park_2d_wait_2d_if_2d_unchanged_21_)
+#define ___GLO__23__23_object_2d__3e_serial_2d_number ___GLO(422,___G__23__23_object_2d__3e_serial_2d_number)
+#define ___PRM__23__23_object_2d__3e_serial_2d_number ___PRM(422,___G__23__23_object_2d__3e_serial_2d_number)
+#define ___GLO__23__23_open_2d_all_2d_predefined ___GLO(423,___G__23__23_open_2d_all_2d_predefined)
+#define ___PRM__23__23_open_2d_all_2d_predefined ___PRM(423,___G__23__23_open_2d_all_2d_predefined)
+#define ___GLO__23__23_open_2d_tcp_2d_server_2d_aux ___GLO(424,___G__23__23_open_2d_tcp_2d_server_2d_aux)
+#define ___PRM__23__23_open_2d_tcp_2d_server_2d_aux ___PRM(424,___G__23__23_open_2d_tcp_2d_server_2d_aux)
+#define ___GLO__23__23_os_2d_condvar_2d_select_21_ ___GLO(425,___G__23__23_os_2d_condvar_2d_select_21_)
+#define ___PRM__23__23_os_2d_condvar_2d_select_21_ ___PRM(425,___G__23__23_os_2d_condvar_2d_select_21_)
+#define ___GLO__23__23_os_2d_path_2d_normalize_2d_directory ___GLO(426,___G__23__23_os_2d_path_2d_normalize_2d_directory)
+#define ___PRM__23__23_os_2d_path_2d_normalize_2d_directory ___PRM(426,___G__23__23_os_2d_path_2d_normalize_2d_directory)
+#define ___GLO__23__23_path_2d_expand ___GLO(427,___G__23__23_path_2d_expand)
+#define ___PRM__23__23_path_2d_expand ___PRM(427,___G__23__23_path_2d_expand)
+#define ___GLO__23__23_port_3f_ ___GLO(428,___G__23__23_port_3f_)
+#define ___PRM__23__23_port_3f_ ___PRM(428,___G__23__23_port_3f_)
+#define ___GLO__23__23_process_2d_tcp_2d_server_2d_psettings ___GLO(429,___G__23__23_process_2d_tcp_2d_server_2d_psettings)
+#define ___PRM__23__23_process_2d_tcp_2d_server_2d_psettings ___PRM(429,___G__23__23_process_2d_tcp_2d_server_2d_psettings)
+#define ___GLO__23__23_raise_2d_high_2d_level_2d_interrupt ___GLO(430,___G__23__23_raise_2d_high_2d_level_2d_interrupt)
+#define ___PRM__23__23_raise_2d_high_2d_level_2d_interrupt ___PRM(430,___G__23__23_raise_2d_high_2d_level_2d_interrupt)
+#define ___GLO__23__23_raise_2d_os_2d_exception ___GLO(431,___G__23__23_raise_2d_os_2d_exception)
+#define ___PRM__23__23_raise_2d_os_2d_exception ___PRM(431,___G__23__23_raise_2d_os_2d_exception)
+#define ___GLO__23__23_raise_2d_range_2d_exception ___GLO(432,___G__23__23_raise_2d_range_2d_exception)
+#define ___PRM__23__23_raise_2d_range_2d_exception ___PRM(432,___G__23__23_raise_2d_range_2d_exception)
+#define ___GLO__23__23_raise_2d_type_2d_exception ___GLO(433,___G__23__23_raise_2d_type_2d_exception)
+#define ___PRM__23__23_raise_2d_type_2d_exception ___PRM(433,___G__23__23_raise_2d_type_2d_exception)
+#define ___GLO__23__23_read ___GLO(434,___G__23__23_read)
+#define ___PRM__23__23_read ___PRM(434,___G__23__23_read)
+#define ___GLO__23__23_read_2d_u8 ___GLO(435,___G__23__23_read_2d_u8)
+#define ___PRM__23__23_read_2d_u8 ___PRM(435,___G__23__23_read_2d_u8)
+#define ___GLO__23__23_real_3f_ ___GLO(436,___G__23__23_real_3f_)
+#define ___PRM__23__23_real_3f_ ___PRM(436,___G__23__23_real_3f_)
+#define ___GLO__23__23_set_2d_heartbeat_2d_interval_21_ ___GLO(437,___G__23__23_set_2d_heartbeat_2d_interval_21_)
+#define ___PRM__23__23_set_2d_heartbeat_2d_interval_21_ ___PRM(437,___G__23__23_set_2d_heartbeat_2d_interval_21_)
+#define ___GLO__23__23_stderr_2d_port ___GLO(438,___G__23__23_stderr_2d_port)
+#define ___PRM__23__23_stderr_2d_port ___PRM(438,___G__23__23_stderr_2d_port)
+#define ___GLO__23__23_stdin_2d_port ___GLO(439,___G__23__23_stdin_2d_port)
+#define ___PRM__23__23_stdin_2d_port ___PRM(439,___G__23__23_stdin_2d_port)
+#define ___GLO__23__23_stdout_2d_port ___GLO(440,___G__23__23_stdout_2d_port)
+#define ___PRM__23__23_stdout_2d_port ___PRM(440,___G__23__23_stdout_2d_port)
+#define ___GLO__23__23_structure_2d_instance_2d_of_3f_ ___GLO(441,___G__23__23_structure_2d_instance_2d_of_3f_)
+#define ___PRM__23__23_structure_2d_instance_2d_of_3f_ ___PRM(441,___G__23__23_structure_2d_instance_2d_of_3f_)
+#define ___GLO__23__23_table_2d_ref ___GLO(442,___G__23__23_table_2d_ref)
+#define ___PRM__23__23_table_2d_ref ___PRM(442,___G__23__23_table_2d_ref)
+#define ___GLO__23__23_table_2d_set_21_ ___GLO(443,___G__23__23_table_2d_set_21_)
+#define ___PRM__23__23_table_2d_set_21_ ___PRM(443,___G__23__23_table_2d_set_21_)
+#define ___GLO__23__23_threading_2d_ready_2d_set_21_ ___GLO(444,___G__23__23_threading_2d_ready_2d_set_21_)
+#define ___PRM__23__23_threading_2d_ready_2d_set_21_ ___PRM(444,___G__23__23_threading_2d_ready_2d_set_21_)
+#define ___GLO__23__23_vector_2d__3e_list ___GLO(445,___G__23__23_vector_2d__3e_list)
+#define ___PRM__23__23_vector_2d__3e_list ___PRM(445,___G__23__23_vector_2d__3e_list)
+#define ___GLO__23__23_vm_2d_work_2d_notify_2d_all_21_ ___GLO(446,___G__23__23_vm_2d_work_2d_notify_2d_all_21_)
+#define ___PRM__23__23_vm_2d_work_2d_notify_2d_all_21_ ___PRM(446,___G__23__23_vm_2d_work_2d_notify_2d_all_21_)
+#define ___GLO__23__23_vm_2d_work_2d_notify_2d_one_21_ ___GLO(447,___G__23__23_vm_2d_work_2d_notify_2d_one_21_)
+#define ___PRM__23__23_vm_2d_work_2d_notify_2d_one_21_ ___PRM(447,___G__23__23_vm_2d_work_2d_notify_2d_one_21_)
+#define ___GLO__23__23_vm_2d_work_2d_park_2d_epoch ___GLO(448,___G__23__23_vm_2d_work_2d_park_2d_epoch)
+#define ___PRM__23__23_vm_2d_work_2d_park_2d_epoch ___PRM(448,___G__23__23_vm_2d_work_2d_park_2d_epoch)
+#define ___GLO__23__23_vm_2d_work_2d_park_2d_wait_2d_if_2d_unchanged_21_ ___GLO(449,___G__23__23_vm_2d_work_2d_park_2d_wait_2d_if_2d_unchanged_21_)
+#define ___PRM__23__23_vm_2d_work_2d_park_2d_wait_2d_if_2d_unchanged_21_ ___PRM(449,___G__23__23_vm_2d_work_2d_park_2d_wait_2d_if_2d_unchanged_21_)
+#define ___GLO__23__23_zero_2d_gc_2d_pre_2d_enter_2d_hook_2d_set_21_ ___GLO(450,___G__23__23_zero_2d_gc_2d_pre_2d_enter_2d_hook_2d_set_21_)
+#define ___PRM__23__23_zero_2d_gc_2d_pre_2d_enter_2d_hook_2d_set_21_ ___PRM(450,___G__23__23_zero_2d_gc_2d_pre_2d_enter_2d_hook_2d_set_21_)
 
 ___DEF_SUB_VEC(___X0,1UL)
                ___VEC1(___REF_FIX(0))
@@ -6919,7 +6919,7 @@ ___DEF_SLBL(2,___L2___thread_23_)
    ___SET_GLO(31,___G__23__23_current_2d_readtable,___R1)
    ___SET_GLO(262,___G_current_2d_readtable,___GLO__23__23_current_2d_readtable)
    ___SET_R0(___LBL(3))
-   ___JUMPGLONOTSAFE(___SET_NARGS(0),424,___G__23__23_open_2d_all_2d_predefined)
+   ___JUMPGLONOTSAFE(___SET_NARGS(0),423,___G__23__23_open_2d_all_2d_predefined)
 ___DEF_SLBL(3,___L3___thread_23_)
    ___SET_R2(___LBL(35))
    ___SET_R1(___GLO__23__23_stdin_2d_port)
@@ -6944,7 +6944,7 @@ ___DEF_SLBL(6,___L6___thread_23_)
    ___SET_GLO(256,___G_current_2d_error_2d_port,___GLO__23__23_current_2d_error_2d_port)
    ___SET_R1(___FAL)
    ___SET_R0(___LBL(7))
-   ___JUMPGLONOTSAFE(___SET_NARGS(1),427,___G__23__23_os_2d_path_2d_normalize_2d_directory)
+   ___JUMPGLONOTSAFE(___SET_NARGS(1),426,___G__23__23_os_2d_path_2d_normalize_2d_directory)
 ___DEF_SLBL(7,___L7___thread_23_)
    ___IF(___NOT(___FIXNUMP(___R1)))
    ___GOTO(___L40___thread_23_)
@@ -6977,10 +6977,10 @@ ___DEF_SLBL(10,___L10___thread_23_)
 ___DEF_SLBL(11,___L11___thread_23_)
    ___SET_R1(___PRC(787))
    ___SET_R0(___LBL(12))
-   ___JUMPGLONOTSAFE(___SET_NARGS(1),422,___G__23__23_no_2d_gc_2d_pre_2d_enter_2d_hook_2d_set_21_)
+   ___JUMPGLONOTSAFE(___SET_NARGS(1),450,___G__23__23_zero_2d_gc_2d_pre_2d_enter_2d_hook_2d_set_21_)
 ___DEF_SLBL(12,___L12___thread_23_)
    ___SET_R0(___LBL(13))
-   ___JUMPGLONOTSAFE(___SET_NARGS(0),445,___G__23__23_threading_2d_ready_2d_set_21_)
+   ___JUMPGLONOTSAFE(___SET_NARGS(0),444,___G__23__23_threading_2d_ready_2d_set_21_)
 ___DEF_SLBL(13,___L13___thread_23_)
    ___SET_GLO(244,___G_call_2f_cc,___PRC(1167))
    ___SET_R1(___SYM_call_2f_cc)
@@ -7353,7 +7353,7 @@ ___DEF_GLBL(___L__23__23_fail_2d_check_2d_deadlock_2d_exception)
    ___ADJFP(1)
    ___POLL(1)
 ___DEF_SLBL(1,___L1__23__23_fail_2d_check_2d_deadlock_2d_exception)
-   ___JUMPGLONOTSAFE(___SET_NARGS(4),434,___G__23__23_raise_2d_type_2d_exception)
+   ___JUMPGLONOTSAFE(___SET_NARGS(4),433,___G__23__23_raise_2d_type_2d_exception)
 ___END_P_SW
 ___END_P_COD
 
@@ -7408,7 +7408,7 @@ ___DEF_GLBL(___L__23__23_fail_2d_check_2d_abandoned_2d_mutex_2d_exception)
    ___ADJFP(1)
    ___POLL(1)
 ___DEF_SLBL(1,___L1__23__23_fail_2d_check_2d_abandoned_2d_mutex_2d_exception)
-   ___JUMPGLONOTSAFE(___SET_NARGS(4),434,___G__23__23_raise_2d_type_2d_exception)
+   ___JUMPGLONOTSAFE(___SET_NARGS(4),433,___G__23__23_raise_2d_type_2d_exception)
 ___END_P_SW
 ___END_P_COD
 
@@ -7463,7 +7463,7 @@ ___DEF_GLBL(___L__23__23_fail_2d_check_2d_scheduler_2d_exception)
    ___ADJFP(1)
    ___POLL(1)
 ___DEF_SLBL(1,___L1__23__23_fail_2d_check_2d_scheduler_2d_exception)
-   ___JUMPGLONOTSAFE(___SET_NARGS(4),434,___G__23__23_raise_2d_type_2d_exception)
+   ___JUMPGLONOTSAFE(___SET_NARGS(4),433,___G__23__23_raise_2d_type_2d_exception)
 ___END_P_SW
 ___END_P_COD
 
@@ -7554,7 +7554,7 @@ ___DEF_GLBL(___L__23__23_fail_2d_check_2d_noncontinuable_2d_exception)
    ___ADJFP(1)
    ___POLL(1)
 ___DEF_SLBL(1,___L1__23__23_fail_2d_check_2d_noncontinuable_2d_exception)
-   ___JUMPGLONOTSAFE(___SET_NARGS(4),434,___G__23__23_raise_2d_type_2d_exception)
+   ___JUMPGLONOTSAFE(___SET_NARGS(4),433,___G__23__23_raise_2d_type_2d_exception)
 ___END_P_SW
 ___END_P_COD
 
@@ -7645,7 +7645,7 @@ ___DEF_GLBL(___L__23__23_fail_2d_check_2d_initialized_2d_thread_2d_exception)
    ___ADJFP(1)
    ___POLL(1)
 ___DEF_SLBL(1,___L1__23__23_fail_2d_check_2d_initialized_2d_thread_2d_exception)
-   ___JUMPGLONOTSAFE(___SET_NARGS(4),434,___G__23__23_raise_2d_type_2d_exception)
+   ___JUMPGLONOTSAFE(___SET_NARGS(4),433,___G__23__23_raise_2d_type_2d_exception)
 ___END_P_SW
 ___END_P_COD
 
@@ -7838,7 +7838,7 @@ ___DEF_GLBL(___L__23__23_fail_2d_check_2d_uninitialized_2d_thread_2d_exception)
    ___ADJFP(1)
    ___POLL(1)
 ___DEF_SLBL(1,___L1__23__23_fail_2d_check_2d_uninitialized_2d_thread_2d_exception)
-   ___JUMPGLONOTSAFE(___SET_NARGS(4),434,___G__23__23_raise_2d_type_2d_exception)
+   ___JUMPGLONOTSAFE(___SET_NARGS(4),433,___G__23__23_raise_2d_type_2d_exception)
 ___END_P_SW
 ___END_P_COD
 
@@ -8031,7 +8031,7 @@ ___DEF_GLBL(___L__23__23_fail_2d_check_2d_inactive_2d_thread_2d_exception)
    ___ADJFP(1)
    ___POLL(1)
 ___DEF_SLBL(1,___L1__23__23_fail_2d_check_2d_inactive_2d_thread_2d_exception)
-   ___JUMPGLONOTSAFE(___SET_NARGS(4),434,___G__23__23_raise_2d_type_2d_exception)
+   ___JUMPGLONOTSAFE(___SET_NARGS(4),433,___G__23__23_raise_2d_type_2d_exception)
 ___END_P_SW
 ___END_P_COD
 
@@ -8224,7 +8224,7 @@ ___DEF_GLBL(___L__23__23_fail_2d_check_2d_started_2d_thread_2d_exception)
    ___ADJFP(1)
    ___POLL(1)
 ___DEF_SLBL(1,___L1__23__23_fail_2d_check_2d_started_2d_thread_2d_exception)
-   ___JUMPGLONOTSAFE(___SET_NARGS(4),434,___G__23__23_raise_2d_type_2d_exception)
+   ___JUMPGLONOTSAFE(___SET_NARGS(4),433,___G__23__23_raise_2d_type_2d_exception)
 ___END_P_SW
 ___END_P_COD
 
@@ -8417,7 +8417,7 @@ ___DEF_GLBL(___L__23__23_fail_2d_check_2d_terminated_2d_thread_2d_exception)
    ___ADJFP(1)
    ___POLL(1)
 ___DEF_SLBL(1,___L1__23__23_fail_2d_check_2d_terminated_2d_thread_2d_exception)
-   ___JUMPGLONOTSAFE(___SET_NARGS(4),434,___G__23__23_raise_2d_type_2d_exception)
+   ___JUMPGLONOTSAFE(___SET_NARGS(4),433,___G__23__23_raise_2d_type_2d_exception)
 ___END_P_SW
 ___END_P_COD
 
@@ -8610,7 +8610,7 @@ ___DEF_GLBL(___L__23__23_fail_2d_check_2d_uncaught_2d_exception)
    ___ADJFP(1)
    ___POLL(1)
 ___DEF_SLBL(1,___L1__23__23_fail_2d_check_2d_uncaught_2d_exception)
-   ___JUMPGLONOTSAFE(___SET_NARGS(4),434,___G__23__23_raise_2d_type_2d_exception)
+   ___JUMPGLONOTSAFE(___SET_NARGS(4),433,___G__23__23_raise_2d_type_2d_exception)
 ___END_P_SW
 ___END_P_COD
 
@@ -8840,7 +8840,7 @@ ___DEF_GLBL(___L__23__23_fail_2d_check_2d_join_2d_timeout_2d_exception)
    ___ADJFP(1)
    ___POLL(1)
 ___DEF_SLBL(1,___L1__23__23_fail_2d_check_2d_join_2d_timeout_2d_exception)
-   ___JUMPGLONOTSAFE(___SET_NARGS(4),434,___G__23__23_raise_2d_type_2d_exception)
+   ___JUMPGLONOTSAFE(___SET_NARGS(4),433,___G__23__23_raise_2d_type_2d_exception)
 ___END_P_SW
 ___END_P_COD
 
@@ -9033,7 +9033,7 @@ ___DEF_GLBL(___L__23__23_fail_2d_check_2d_mailbox_2d_receive_2d_timeout_2d_excep
    ___ADJFP(1)
    ___POLL(1)
 ___DEF_SLBL(1,___L1__23__23_fail_2d_check_2d_mailbox_2d_receive_2d_timeout_2d_exception)
-   ___JUMPGLONOTSAFE(___SET_NARGS(4),434,___G__23__23_raise_2d_type_2d_exception)
+   ___JUMPGLONOTSAFE(___SET_NARGS(4),433,___G__23__23_raise_2d_type_2d_exception)
 ___END_P_SW
 ___END_P_COD
 
@@ -9226,7 +9226,7 @@ ___DEF_GLBL(___L__23__23_fail_2d_check_2d_rpc_2d_remote_2d_error_2d_exception)
    ___ADJFP(1)
    ___POLL(1)
 ___DEF_SLBL(1,___L1__23__23_fail_2d_check_2d_rpc_2d_remote_2d_error_2d_exception)
-   ___JUMPGLONOTSAFE(___SET_NARGS(4),434,___G__23__23_raise_2d_type_2d_exception)
+   ___JUMPGLONOTSAFE(___SET_NARGS(4),433,___G__23__23_raise_2d_type_2d_exception)
 ___END_P_SW
 ___END_P_COD
 
@@ -9456,7 +9456,7 @@ ___DEF_GLBL(___L__23__23_fail_2d_check_2d_continuation)
    ___ADJFP(1)
    ___POLL(1)
 ___DEF_SLBL(1,___L1__23__23_fail_2d_check_2d_continuation)
-   ___JUMPGLONOTSAFE(___SET_NARGS(4),434,___G__23__23_raise_2d_type_2d_exception)
+   ___JUMPGLONOTSAFE(___SET_NARGS(4),433,___G__23__23_raise_2d_type_2d_exception)
 ___END_P_SW
 ___END_P_COD
 
@@ -9486,7 +9486,7 @@ ___DEF_GLBL(___L__23__23_fail_2d_check_2d_time)
    ___ADJFP(1)
    ___POLL(1)
 ___DEF_SLBL(1,___L1__23__23_fail_2d_check_2d_time)
-   ___JUMPGLONOTSAFE(___SET_NARGS(4),434,___G__23__23_raise_2d_type_2d_exception)
+   ___JUMPGLONOTSAFE(___SET_NARGS(4),433,___G__23__23_raise_2d_type_2d_exception)
 ___END_P_SW
 ___END_P_COD
 
@@ -9516,7 +9516,7 @@ ___DEF_GLBL(___L__23__23_fail_2d_check_2d_absrel_2d_time)
    ___ADJFP(1)
    ___POLL(1)
 ___DEF_SLBL(1,___L1__23__23_fail_2d_check_2d_absrel_2d_time)
-   ___JUMPGLONOTSAFE(___SET_NARGS(4),434,___G__23__23_raise_2d_type_2d_exception)
+   ___JUMPGLONOTSAFE(___SET_NARGS(4),433,___G__23__23_raise_2d_type_2d_exception)
 ___END_P_SW
 ___END_P_COD
 
@@ -9546,7 +9546,7 @@ ___DEF_GLBL(___L__23__23_fail_2d_check_2d_absrel_2d_time_2d_or_2d_false)
    ___ADJFP(1)
    ___POLL(1)
 ___DEF_SLBL(1,___L1__23__23_fail_2d_check_2d_absrel_2d_time_2d_or_2d_false)
-   ___JUMPGLONOTSAFE(___SET_NARGS(4),434,___G__23__23_raise_2d_type_2d_exception)
+   ___JUMPGLONOTSAFE(___SET_NARGS(4),433,___G__23__23_raise_2d_type_2d_exception)
 ___END_P_SW
 ___END_P_COD
 
@@ -9576,7 +9576,7 @@ ___DEF_GLBL(___L__23__23_fail_2d_check_2d_vm)
    ___ADJFP(1)
    ___POLL(1)
 ___DEF_SLBL(1,___L1__23__23_fail_2d_check_2d_vm)
-   ___JUMPGLONOTSAFE(___SET_NARGS(4),434,___G__23__23_raise_2d_type_2d_exception)
+   ___JUMPGLONOTSAFE(___SET_NARGS(4),433,___G__23__23_raise_2d_type_2d_exception)
 ___END_P_SW
 ___END_P_COD
 
@@ -9606,7 +9606,7 @@ ___DEF_GLBL(___L__23__23_fail_2d_check_2d_processor)
    ___ADJFP(1)
    ___POLL(1)
 ___DEF_SLBL(1,___L1__23__23_fail_2d_check_2d_processor)
-   ___JUMPGLONOTSAFE(___SET_NARGS(4),434,___G__23__23_raise_2d_type_2d_exception)
+   ___JUMPGLONOTSAFE(___SET_NARGS(4),433,___G__23__23_raise_2d_type_2d_exception)
 ___END_P_SW
 ___END_P_COD
 
@@ -9636,7 +9636,7 @@ ___DEF_GLBL(___L__23__23_fail_2d_check_2d_thread)
    ___ADJFP(1)
    ___POLL(1)
 ___DEF_SLBL(1,___L1__23__23_fail_2d_check_2d_thread)
-   ___JUMPGLONOTSAFE(___SET_NARGS(4),434,___G__23__23_raise_2d_type_2d_exception)
+   ___JUMPGLONOTSAFE(___SET_NARGS(4),433,___G__23__23_raise_2d_type_2d_exception)
 ___END_P_SW
 ___END_P_COD
 
@@ -9666,7 +9666,7 @@ ___DEF_GLBL(___L__23__23_fail_2d_check_2d_mutex)
    ___ADJFP(1)
    ___POLL(1)
 ___DEF_SLBL(1,___L1__23__23_fail_2d_check_2d_mutex)
-   ___JUMPGLONOTSAFE(___SET_NARGS(4),434,___G__23__23_raise_2d_type_2d_exception)
+   ___JUMPGLONOTSAFE(___SET_NARGS(4),433,___G__23__23_raise_2d_type_2d_exception)
 ___END_P_SW
 ___END_P_COD
 
@@ -9696,7 +9696,7 @@ ___DEF_GLBL(___L__23__23_fail_2d_check_2d_condvar)
    ___ADJFP(1)
    ___POLL(1)
 ___DEF_SLBL(1,___L1__23__23_fail_2d_check_2d_condvar)
-   ___JUMPGLONOTSAFE(___SET_NARGS(4),434,___G__23__23_raise_2d_type_2d_exception)
+   ___JUMPGLONOTSAFE(___SET_NARGS(4),433,___G__23__23_raise_2d_type_2d_exception)
 ___END_P_SW
 ___END_P_COD
 
@@ -9726,7 +9726,7 @@ ___DEF_GLBL(___L__23__23_fail_2d_check_2d_tgroup)
    ___ADJFP(1)
    ___POLL(1)
 ___DEF_SLBL(1,___L1__23__23_fail_2d_check_2d_tgroup)
-   ___JUMPGLONOTSAFE(___SET_NARGS(4),434,___G__23__23_raise_2d_type_2d_exception)
+   ___JUMPGLONOTSAFE(___SET_NARGS(4),433,___G__23__23_raise_2d_type_2d_exception)
 ___END_P_SW
 ___END_P_COD
 
@@ -9756,7 +9756,7 @@ ___DEF_GLBL(___L__23__23_fail_2d_check_2d_thread_2d_state_2d_uninitialized)
    ___ADJFP(1)
    ___POLL(1)
 ___DEF_SLBL(1,___L1__23__23_fail_2d_check_2d_thread_2d_state_2d_uninitialized)
-   ___JUMPGLONOTSAFE(___SET_NARGS(4),434,___G__23__23_raise_2d_type_2d_exception)
+   ___JUMPGLONOTSAFE(___SET_NARGS(4),433,___G__23__23_raise_2d_type_2d_exception)
 ___END_P_SW
 ___END_P_COD
 
@@ -9811,7 +9811,7 @@ ___DEF_GLBL(___L__23__23_fail_2d_check_2d_thread_2d_state_2d_initialized)
    ___ADJFP(1)
    ___POLL(1)
 ___DEF_SLBL(1,___L1__23__23_fail_2d_check_2d_thread_2d_state_2d_initialized)
-   ___JUMPGLONOTSAFE(___SET_NARGS(4),434,___G__23__23_raise_2d_type_2d_exception)
+   ___JUMPGLONOTSAFE(___SET_NARGS(4),433,___G__23__23_raise_2d_type_2d_exception)
 ___END_P_SW
 ___END_P_COD
 
@@ -9866,7 +9866,7 @@ ___DEF_GLBL(___L__23__23_fail_2d_check_2d_thread_2d_state_2d_normally_2d_termina
    ___ADJFP(1)
    ___POLL(1)
 ___DEF_SLBL(1,___L1__23__23_fail_2d_check_2d_thread_2d_state_2d_normally_2d_terminated)
-   ___JUMPGLONOTSAFE(___SET_NARGS(4),434,___G__23__23_raise_2d_type_2d_exception)
+   ___JUMPGLONOTSAFE(___SET_NARGS(4),433,___G__23__23_raise_2d_type_2d_exception)
 ___END_P_SW
 ___END_P_COD
 
@@ -9957,7 +9957,7 @@ ___DEF_GLBL(___L__23__23_fail_2d_check_2d_thread_2d_state_2d_abnormally_2d_termi
    ___ADJFP(1)
    ___POLL(1)
 ___DEF_SLBL(1,___L1__23__23_fail_2d_check_2d_thread_2d_state_2d_abnormally_2d_terminated)
-   ___JUMPGLONOTSAFE(___SET_NARGS(4),434,___G__23__23_raise_2d_type_2d_exception)
+   ___JUMPGLONOTSAFE(___SET_NARGS(4),433,___G__23__23_raise_2d_type_2d_exception)
 ___END_P_SW
 ___END_P_COD
 
@@ -10048,7 +10048,7 @@ ___DEF_GLBL(___L__23__23_fail_2d_check_2d_thread_2d_state_2d_waiting)
    ___ADJFP(1)
    ___POLL(1)
 ___DEF_SLBL(1,___L1__23__23_fail_2d_check_2d_thread_2d_state_2d_waiting)
-   ___JUMPGLONOTSAFE(___SET_NARGS(4),434,___G__23__23_raise_2d_type_2d_exception)
+   ___JUMPGLONOTSAFE(___SET_NARGS(4),433,___G__23__23_raise_2d_type_2d_exception)
 ___END_P_SW
 ___END_P_COD
 
@@ -10175,7 +10175,7 @@ ___DEF_GLBL(___L__23__23_fail_2d_check_2d_thread_2d_state_2d_running)
    ___ADJFP(1)
    ___POLL(1)
 ___DEF_SLBL(1,___L1__23__23_fail_2d_check_2d_thread_2d_state_2d_running)
-   ___JUMPGLONOTSAFE(___SET_NARGS(4),434,___G__23__23_raise_2d_type_2d_exception)
+   ___JUMPGLONOTSAFE(___SET_NARGS(4),433,___G__23__23_raise_2d_type_2d_exception)
 ___END_P_SW
 ___END_P_COD
 
@@ -10304,10 +10304,10 @@ ___DEF_GLBL(___L__23__23_path_2d_normalize_2d_directory_2d_existing)
    ___SET_STK(2,___R1)
    ___SET_R0(___LBL(1))
    ___ADJFP(8)
-   ___JUMPGLONOTSAFE(___SET_NARGS(1),428,___G__23__23_path_2d_expand)
+   ___JUMPGLONOTSAFE(___SET_NARGS(1),427,___G__23__23_path_2d_expand)
 ___DEF_SLBL(1,___L1__23__23_path_2d_normalize_2d_directory_2d_existing)
    ___SET_R0(___LBL(2))
-   ___JUMPGLONOTSAFE(___SET_NARGS(1),427,___G__23__23_os_2d_path_2d_normalize_2d_directory)
+   ___JUMPGLONOTSAFE(___SET_NARGS(1),426,___G__23__23_os_2d_path_2d_normalize_2d_directory)
 ___DEF_SLBL(2,___L2__23__23_path_2d_normalize_2d_directory_2d_existing)
    ___IF(___NOT(___FIXNUMP(___R1)))
    ___GOTO(___L3__23__23_path_2d_normalize_2d_directory_2d_existing)
@@ -10318,7 +10318,7 @@ ___DEF_SLBL(2,___L2__23__23_path_2d_normalize_2d_directory_2d_existing)
    ___SET_R2(___GLO__23__23_current_2d_directory)
    ___SET_R0(___STK(-5))
    ___ADJFP(-7)
-   ___JUMPGLONOTSAFE(___SET_NARGS(4),432,___G__23__23_raise_2d_os_2d_exception)
+   ___JUMPGLONOTSAFE(___SET_NARGS(4),431,___G__23__23_raise_2d_os_2d_exception)
 ___DEF_GLBL(___L3__23__23_path_2d_normalize_2d_directory_2d_existing)
    ___ADJFP(-8)
    ___JUMPRET(___STK(1))
@@ -13232,7 +13232,7 @@ ___DEF_SLBL(0,___L0__23__23_vm_2d_enqueue_2d_epoch_2d_sum)
    ___IF_NARGS_EQ(0,___NOTHING)
    ___WRONG_NARGS(0,0,0,0)
 ___DEF_GLBL(___L__23__23_vm_2d_enqueue_2d_epoch_2d_sum)
-   ___JUMPGLONOTSAFE(___SET_NARGS(0),449,___G__23__23_vm_2d_work_2d_park_2d_epoch)
+   ___JUMPGLONOTSAFE(___SET_NARGS(0),448,___G__23__23_vm_2d_work_2d_park_2d_epoch)
 ___END_P_SW
 ___END_P_COD
 
@@ -13408,7 +13408,7 @@ ___RESULT = ___BOOLEAN(___ps->mem.smp_active_ != 0);
    ___END_IF
    ___SET_R0(___LBL(3))
    ___ADJFP(-4)
-   ___JUMPGLONOTSAFE(___SET_NARGS(0),448,___G__23__23_vm_2d_work_2d_notify_2d_one_21_)
+   ___JUMPGLONOTSAFE(___SET_NARGS(0),447,___G__23__23_vm_2d_work_2d_notify_2d_one_21_)
 ___DEF_SLBL(3,___L3__23__23_add_2d_thread_2d_to_2d_run_2d_queue_2d_of_2d_current_2d_processor_2d_preferably_2d_out_2d_of_2d_line_21_)
    ___SET_R1(___CURRENTVM)
 #define ___ARG1 ___R1
@@ -13521,7 +13521,7 @@ ___RESULT = ___BOOLEAN(___ps->mem.smp_active_ != 0);
    ___END_IF
    ___SET_R0(___LBL(2))
    ___ADJFP(-4)
-   ___JUMPGLONOTSAFE(___SET_NARGS(0),448,___G__23__23_vm_2d_work_2d_notify_2d_one_21_)
+   ___JUMPGLONOTSAFE(___SET_NARGS(0),447,___G__23__23_vm_2d_work_2d_notify_2d_one_21_)
 ___DEF_SLBL(2,___L2__23__23_add_2d_thread_2d_to_2d_run_2d_queue_2d_of_2d_some_2d_processor_2d_out_2d_of_2d_line_21_)
    ___SET_R1(___CURRENTVM)
 #define ___ARG1 ___R1
@@ -15853,7 +15853,7 @@ ___DEF_GLBL(___L5__23__23_thread_2d_intr_2d_propagate_21_)
    ___SET_R2(___R1)
    ___SET_R1(___STK(0))
    ___ADJFP(-1)
-   ___JUMPGLONOTSAFE(___SET_NARGS(2),431,___G__23__23_raise_2d_high_2d_level_2d_interrupt)
+   ___JUMPGLONOTSAFE(___SET_NARGS(2),430,___G__23__23_raise_2d_high_2d_level_2d_interrupt)
 ___DEF_GLBL(___L6__23__23_thread_2d_intr_2d_propagate_21_)
    ___PRIMITIVEUNLOCK(___R2,___FIX(1L),___FIX(9L)) ___SET_R1(___R2)
    ___JUMPRET(___R0)
@@ -17818,7 +17818,7 @@ ___DEF_GLBL(___L12_thread_2d_quantum_2d_set_21_)
    ___SET_R3(___STK(1))
    ___SET_R2(___R1)
    ___SET_R1(___LBL(0))
-   ___JUMPGLONOTSAFE(___SET_NARGS(4),433,___G__23__23_raise_2d_range_2d_exception)
+   ___JUMPGLONOTSAFE(___SET_NARGS(4),432,___G__23__23_raise_2d_range_2d_exception)
 ___DEF_SLBL(2,___L2_thread_2d_quantum_2d_set_21_)
    ___IF(___NOT(___NOTFALSEP(___R1)))
    ___GOTO(___L16_thread_2d_quantum_2d_set_21_)
@@ -18467,7 +18467,7 @@ ___DEF_GLBL(___L12_thread_2d_priority_2d_boost_2d_set_21_)
    ___SET_R3(___STK(1))
    ___SET_R2(___R1)
    ___SET_R1(___LBL(0))
-   ___JUMPGLONOTSAFE(___SET_NARGS(4),433,___G__23__23_raise_2d_range_2d_exception)
+   ___JUMPGLONOTSAFE(___SET_NARGS(4),432,___G__23__23_raise_2d_range_2d_exception)
 ___DEF_SLBL(2,___L2_thread_2d_priority_2d_boost_2d_set_21_)
    ___IF(___NOT(___NOTFALSEP(___R1)))
    ___GOTO(___L16_thread_2d_priority_2d_boost_2d_set_21_)
@@ -19152,7 +19152,7 @@ ___DEF_GLBL(___L2__23__23_wait_21_)
    ___SET_STK(2,___R4)
    ___SET_R0(___LBL(1))
    ___ADJFP(7)
-   ___JUMPGLONOTSAFE(___SET_NARGS(2),426,___G__23__23_os_2d_condvar_2d_select_21_)
+   ___JUMPGLONOTSAFE(___SET_NARGS(2),425,___G__23__23_os_2d_condvar_2d_select_21_)
 ___DEF_SLBL(1,___L1__23__23_wait_21_)
    ___SET_R2(___CURRENTVM)
    ___PRIMITIVELOCK(___R2,___FIX(1L),___FIX(9L))
@@ -19196,7 +19196,7 @@ ___DEF_GLBL(___L3__23__23_wait_21_)
    ___JUMPRET(___STK(1))
 ___DEF_GLBL(___L4__23__23_wait_21_)
    ___SET_R2(___FAL)
-   ___JUMPGLONOTSAFE(___SET_NARGS(2),426,___G__23__23_os_2d_condvar_2d_select_21_)
+   ___JUMPGLONOTSAFE(___SET_NARGS(2),425,___G__23__23_os_2d_condvar_2d_select_21_)
 ___END_P_SW
 ___END_P_COD
 
@@ -19227,7 +19227,7 @@ ___DEF_GLBL(___L__23__23_wait_2d_idle_2d_if_2d_unchanged_21_)
    ___SET_STK(2,___R1)
    ___SET_R0(___LBL(1))
    ___ADJFP(8)
-   ___JUMPGLONOTSAFE(___SET_NARGS(1),450,___G__23__23_vm_2d_work_2d_park_2d_wait_2d_if_2d_unchanged_21_)
+   ___JUMPGLONOTSAFE(___SET_NARGS(1),449,___G__23__23_vm_2d_work_2d_park_2d_wait_2d_if_2d_unchanged_21_)
 ___DEF_SLBL(1,___L1__23__23_wait_2d_idle_2d_if_2d_unchanged_21_)
    ___IF(___FIXGE(___R1,___FIX(0L)))
    ___GOTO(___L11__23__23_wait_2d_idle_2d_if_2d_unchanged_21_)
@@ -19340,7 +19340,7 @@ ___DEF_GLBL(___L8__23__23_wait_2d_idle_2d_if_2d_unchanged_21_)
    ___SET_R2(___TRU)
    ___SET_R1(___FAL)
    ___SET_R0(___LBL(3))
-   ___JUMPGLONOTSAFE(___SET_NARGS(2),426,___G__23__23_os_2d_condvar_2d_select_21_)
+   ___JUMPGLONOTSAFE(___SET_NARGS(2),425,___G__23__23_os_2d_condvar_2d_select_21_)
 ___DEF_SLBL(3,___L3__23__23_wait_2d_idle_2d_if_2d_unchanged_21_)
    ___SET_R2(___CURRENTVM)
    ___PRIMITIVELOCK(___R2,___FIX(1L),___FIX(9L))
@@ -21225,7 +21225,7 @@ ___DEF_SLBL(1,___L1__23__23_processor_2d_evacuate_2d_unpinned_2d_runq_21_)
    ___SET_R3(___CURRENTPROCESSORID)
    ___PRIMITIVELOCK(___R2,___FIX(1L),___FIX(9L))
 { ___SCMOBJ ___RESULT;
-___AW_STORE_RELEASE(&___ps->no_gc_blocking_wait_, 1);
+___AW_STORE_RELEASE(&___ps->zero_gc_blocking_wait_, 1);
               ___RESULT = ___VOID;
 }
    ___SET_R4(___UNCHECKEDSTRUCTUREREF(___R2,___FIX(7L),___FAL,___FAL))
@@ -21355,7 +21355,7 @@ ___DEF_SLBL(6,___L6__23__23_processor_2d_evacuate_2d_unpinned_2d_runq_21_)
 { ___SCMOBJ ___RESULT;
 ___virtual_machine_state ___vms = ___VMSTATE_FROM_PSTATE(___ps);
                       ___processor_state ___cps = ___PSTATE_FROM_PROCESSOR_ID(___INT(___ARG1), ___vms);
-                      ___RESULT = ___BOOLEAN(___AW_LOAD_ACQUIRE(&___cps->no_gc_blocking_wait_) == 0);
+                      ___RESULT = ___BOOLEAN(___AW_LOAD_ACQUIRE(&___cps->zero_gc_blocking_wait_) == 0);
    ___SET_R1(___RESULT)
 }
 #undef ___ARG1
@@ -21397,7 +21397,7 @@ ___virtual_machine_state ___vms = ___VMSTATE_FROM_PSTATE(___ps);
                         {
                           ___WORD ___cand = (___self_id + 1 + ((___rr + ___k) % ___span)) % ___np;
                           ___processor_state ___cps = ___PSTATE_FROM_PROCESSOR_ID(___cand, ___vms);
-                          if (___AW_LOAD_ACQUIRE(&___cps->no_gc_blocking_wait_) == 0)
+                          if (___AW_LOAD_ACQUIRE(&___cps->zero_gc_blocking_wait_) == 0)
                             {
                               ___chosen = ___cand;
                               break;
@@ -21447,7 +21447,7 @@ if (___EXPECT_FALSE(___ps->mem.smp_active_ != 0)) {
 ___DEF_SLBL(8,___L8__23__23_processor_2d_evacuate_2d_unpinned_2d_runq_21_)
    ___SET_R0(___STK(-5))
    ___ADJFP(-8)
-   ___JUMPGLONOTSAFE(___SET_NARGS(0),448,___G__23__23_vm_2d_work_2d_notify_2d_one_21_)
+   ___JUMPGLONOTSAFE(___SET_NARGS(0),447,___G__23__23_vm_2d_work_2d_notify_2d_one_21_)
 ___DEF_GLBL(___L23__23__23_processor_2d_evacuate_2d_unpinned_2d_runq_21_)
    ___SET_R1(___VOID)
    ___ADJFP(-8)
@@ -21521,7 +21521,7 @@ ___DEF_SLBL(10,___L10__23__23_processor_2d_evacuate_2d_unpinned_2d_runq_21_)
 { ___SCMOBJ ___RESULT;
 ___virtual_machine_state ___vms = ___VMSTATE_FROM_PSTATE(___ps);
                       ___processor_state ___cps = ___PSTATE_FROM_PROCESSOR_ID(___INT(___ARG1), ___vms);
-                      ___RESULT = ___BOOLEAN(___AW_LOAD_ACQUIRE(&___cps->no_gc_blocking_wait_) == 0);
+                      ___RESULT = ___BOOLEAN(___AW_LOAD_ACQUIRE(&___cps->zero_gc_blocking_wait_) == 0);
    ___SET_R1(___RESULT)
 }
 #undef ___ARG1
@@ -21564,7 +21564,7 @@ ___DEF_SLBL(11,___L11__23__23_processor_2d_evacuate_2d_unpinned_2d_runq_21_)
 ___DEF_SLBL(12,___L12__23__23_processor_2d_evacuate_2d_unpinned_2d_runq_21_)
    ___SET_R0(___STK(-5))
    ___ADJFP(-8)
-   ___JUMPGLONOTSAFE(___SET_NARGS(0),447,___G__23__23_vm_2d_work_2d_notify_2d_all_21_)
+   ___JUMPGLONOTSAFE(___SET_NARGS(0),446,___G__23__23_vm_2d_work_2d_notify_2d_all_21_)
 ___DEF_SLBL(13,___L13__23__23_processor_2d_evacuate_2d_unpinned_2d_runq_21_)
    ___SET_R3(___FIXADD(___STK(-6),___FIX(1L)))
    ___SET_R2(___FIXADD(___STK(-7),___FIX(1L)))
@@ -21605,7 +21605,7 @@ ___DEF_GLBL(___L34__23__23_processor_2d_evacuate_2d_unpinned_2d_runq_21_)
    ___JUMPRET(___STK(1))
 ___DEF_GLBL(___L35__23__23_processor_2d_evacuate_2d_unpinned_2d_runq_21_)
 { ___SCMOBJ ___RESULT;
-___AW_STORE_RELEASE(&___ps->no_gc_blocking_wait_, 1);
+___AW_STORE_RELEASE(&___ps->zero_gc_blocking_wait_, 1);
             ___RESULT = ___VOID;
    ___SET_R1(___RESULT)
 }
@@ -21977,11 +21977,11 @@ ___DEF_SLBL(3,___L3__23__23_startup_2d_threading_21_)
    ___SET_R2(___CLOSUREREF(___GLO__23__23_current_2d_output_2d_port,___FIX(1L)))
    ___VECTORSET(___R2,___FIX(0L),___FAL)
    ___SET_R0(___LBL(4))
-   ___JUMPGLONOTSAFE(___SET_NARGS(1),423,___G__23__23_object_2d__3e_serial_2d_number)
+   ___JUMPGLONOTSAFE(___SET_NARGS(1),422,___G__23__23_object_2d__3e_serial_2d_number)
 ___DEF_SLBL(4,___L4__23__23_startup_2d_threading_21_)
    ___SET_R1(___FLO(66,0x3f847ae1L,0x47ae147bL))
    ___SET_R0(___LBL(5))
-   ___JUMPGLONOTSAFE(___SET_NARGS(1),438,___G__23__23_set_2d_heartbeat_2d_interval_21_)
+   ___JUMPGLONOTSAFE(___SET_NARGS(1),437,___G__23__23_set_2d_heartbeat_2d_interval_21_)
 ___DEF_SLBL(5,___L5__23__23_startup_2d_threading_21_)
    ___SET_R2(___PRC(701))
    ___SET_R1(___FIX(2L))
@@ -29659,7 +29659,7 @@ ___DEF_GLBL(___L10__23__23_tcp_2d_service_2d_serve)
 ___DEF_SLBL(2,___L2__23__23_tcp_2d_service_2d_serve)
    ___SET_STK(-3,___R1)
    ___SET_R0(___LBL(3))
-   ___JUMPGLONOTSAFE(___SET_NARGS(1),429,___G__23__23_port_3f_)
+   ___JUMPGLONOTSAFE(___SET_NARGS(1),428,___G__23__23_port_3f_)
 ___DEF_SLBL(3,___L3__23__23_tcp_2d_service_2d_serve)
    ___IF(___NOT(___NOTFALSEP(___R1)))
    ___GOTO(___L11__23__23_tcp_2d_service_2d_serve)
@@ -29697,7 +29697,7 @@ ___DEF_SLBL(7,___L7__23__23_tcp_2d_service_2d_serve)
 ___DEF_SLBL(8,___L8__23__23_tcp_2d_service_2d_serve)
    ___SET_R1(___CLO(___STK(-6),1))
    ___SET_R0(___LBL(9))
-   ___JUMPGLONOTSAFE(___SET_NARGS(1),436,___G__23__23_read_2d_u8)
+   ___JUMPGLONOTSAFE(___SET_NARGS(1),435,___G__23__23_read_2d_u8)
 ___DEF_SLBL(9,___L9__23__23_tcp_2d_service_2d_serve)
    ___SET_R1(___CLO(___STK(-6),1))
    ___SET_R0(___STK(-7))
@@ -29756,7 +29756,7 @@ ___DEF_SLBL(2,___L2__23__23_tcp_2d_service_2d_update_21_)
    ___SET_R1(___GLO__23__23_tcp_2d_service_2d_table)
    ___SET_R0(___LBL(3))
    ___ADJFP(8)
-   ___JUMPGLONOTSAFE(___SET_NARGS(3),443,___G__23__23_table_2d_ref)
+   ___JUMPGLONOTSAFE(___SET_NARGS(3),442,___G__23__23_table_2d_ref)
 ___DEF_SLBL(3,___L3__23__23_tcp_2d_service_2d_update_21_)
    ___IF(___NOTFALSEP(___R1))
    ___GOTO(___L8__23__23_tcp_2d_service_2d_update_21_)
@@ -29775,13 +29775,13 @@ ___DEF_GLBL(___L6__23__23_tcp_2d_service_2d_update_21_)
    ___SET_R1(___GLO__23__23_tcp_2d_service_2d_table)
    ___SET_R0(___STK(-7))
    ___ADJFP(-8)
-   ___JUMPGLONOTSAFE(___SET_NARGS(3),444,___G__23__23_table_2d_set_21_)
+   ___JUMPGLONOTSAFE(___SET_NARGS(3),443,___G__23__23_table_2d_set_21_)
 ___DEF_GLBL(___L7__23__23_tcp_2d_service_2d_update_21_)
    ___SET_R2(___CLO(___STK(-6),2))
    ___SET_R1(___GLO__23__23_tcp_2d_service_2d_table)
    ___SET_R0(___STK(-7))
    ___ADJFP(-8)
-   ___JUMPGLONOTSAFE(___SET_NARGS(2),444,___G__23__23_table_2d_set_21_)
+   ___JUMPGLONOTSAFE(___SET_NARGS(2),443,___G__23__23_table_2d_set_21_)
 ___DEF_GLBL(___L8__23__23_tcp_2d_service_2d_update_21_)
    ___SET_R2(___CAR(___R1))
    ___SET_R1(___CDR(___R1))
@@ -29844,7 +29844,7 @@ ___DEF_GLBL(___L__23__23_tcp_2d_service_2d_register_21_)
    ___ADJFP(3)
    ___CHECK_HEAP(1,4096)
 ___DEF_SLBL(1,___L1__23__23_tcp_2d_service_2d_register_21_)
-   ___JUMPGLONOTSAFE(___SET_NARGS(7),430,___G__23__23_process_2d_tcp_2d_server_2d_psettings)
+   ___JUMPGLONOTSAFE(___SET_NARGS(7),429,___G__23__23_process_2d_tcp_2d_server_2d_psettings)
 ___DEF_SLBL(2,___L2__23__23_tcp_2d_service_2d_register_21_)
    ___IF_NARGS_EQ(1,___NOTHING)
    ___WRONG_NARGS(2,1,0,0)
@@ -29883,7 +29883,7 @@ ___DEF_SLBL(4,___L4__23__23_tcp_2d_service_2d_register_21_)
    ___ADJFP(-3)
    ___CHECK_HEAP(5,4096)
 ___DEF_SLBL(5,___L5__23__23_tcp_2d_service_2d_register_21_)
-   ___JUMPGLONOTSAFE(___SET_NARGS(8),425,___G__23__23_open_2d_tcp_2d_server_2d_aux)
+   ___JUMPGLONOTSAFE(___SET_NARGS(8),424,___G__23__23_open_2d_tcp_2d_server_2d_aux)
 ___DEF_SLBL(6,___L6__23__23_tcp_2d_service_2d_register_21_)
    ___IF_NARGS_EQ(1,___NOTHING)
    ___WRONG_NARGS(6,1,0,0)
@@ -30023,7 +30023,7 @@ ___DEF_GLBL(___L__23__23_tcp_2d_service_2d_unregister_21_)
    ___SET_R2(___ABSENT)
    ___SET_R1(___ABSENT)
    ___ADJFP(4)
-   ___JUMPGLONOTSAFE(___SET_NARGS(7),430,___G__23__23_process_2d_tcp_2d_server_2d_psettings)
+   ___JUMPGLONOTSAFE(___SET_NARGS(7),429,___G__23__23_process_2d_tcp_2d_server_2d_psettings)
 ___DEF_SLBL(1,___L1__23__23_tcp_2d_service_2d_unregister_21_)
    ___IF_NARGS_EQ(1,___NOTHING)
    ___WRONG_NARGS(1,1,0,0)

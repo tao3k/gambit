@@ -5,12 +5,12 @@
  *
  * Provides two formally verified hot-path isolation tiers built on top of
  * Gambit's cooperative parked-core proxy protocol (`ffi-park.inc`):
- *   1. C/Native Hot-Path Guard (`___BEGIN_NO_GC_REGION` / `___END_NO_GC_REGION`):
+ *   1. C/Native Hot-Path Guard (`___BEGIN_ZERO_GC_REGION` / `___END_ZERO_GC_REGION`):
  *      Parks the calling processor from STW Minor/Remark barriers and async
  *      Major GC handshakes while enforcing strict fail-closed depth discipline
- *      (`ffi_park_depth >= no_gc_region_depth_ >= 0`) and rejecting accidental
+ *      (`ffi_park_depth >= zero_gc_region_depth_ >= 0`) and rejecting accidental
  *      heap allocation or silent sync-op unparking.
- *   2. Compiled Scheme Shadow Enclave (`___call_in_no_gc_region`):
+ *   2. Compiled Scheme Shadow Enclave (`___call_in_zero_gc_region`):
  *      Validates a permanent (`___PERM`) procedure and immediate / `___PERM` /
  *      leaf `___STILL` arguments, pins every leaf `___STILL` argument refcount
  *      strictly before parking `outer_ps`, switches TLS onto a disjoint
@@ -23,35 +23,35 @@
  *      after unparking.
  *
  * Formal proofs (`verification/gambit-smp-formal/modern-design/asymmetric-gc-handshake/`):
- *   - `no_gc_hotpath_isolation.qnt` (ultra-aggressive overlay, 6/6 mutants killed)
- *   - `no_gc_hotpath_enclave_pso.c` (cbmc --mm pso, 7/7 mutants killed)
- *   - `NoGcHotpathIsolationRefinement.lean` (unbounded inductive + 4/4 BackwardSearch)
+ *   - `zero_gc_hotpath_isolation.qnt` (ultra-aggressive overlay, 6/6 mutants killed)
+ *   - `zero_gc_hotpath_enclave_pso.c` (cbmc --mm pso, 7/7 mutants killed)
+ *   - `ZeroGcHotpathIsolationRefinement.lean` (unbounded inductive + 4/4 BackwardSearch)
  */
 
-#define ___NO_GC_HOT_STACK_WORDS  8192
-#define ___NO_GC_SCRATCH_CAP      16384
-#define ___NO_GC_TRAP_FUDGE_WORDS (___MSECTION_FUDGE)
-#define ___NO_GC_MAX_ARGS         8
+#define ___ZERO_GC_HOT_STACK_WORDS  8192
+#define ___ZERO_GC_SCRATCH_CAP      16384
+#define ___ZERO_GC_TRAP_FUDGE_WORDS (___MSECTION_FUDGE)
+#define ___ZERO_GC_MAX_ARGS         8
 
-typedef struct ___no_gc_enclave_struct
+typedef struct ___zero_gc_enclave_struct
   {
     ___processor_state_struct shadow_ps;
-    ___WORD hot_stack[___NO_GC_HOT_STACK_WORDS];
-    ___WORD hot_arena[___NO_GC_SCRATCH_CAP + ___NO_GC_TRAP_FUDGE_WORDS];
-  } ___no_gc_enclave_struct;
+    ___WORD hot_stack[___ZERO_GC_HOT_STACK_WORDS];
+    ___WORD hot_arena[___ZERO_GC_SCRATCH_CAP + ___ZERO_GC_TRAP_FUDGE_WORDS];
+  } ___zero_gc_enclave_struct;
 
-static ___label_struct no_gc_lbl_return_to_c;
-static ___label_struct no_gc_lbl_heap_limit;
-static ___label_struct no_gc_lbl_stack_limit;
-static ___label_struct no_gc_lbl_trap;
-static ___SCMOBJ no_gc_tag_return_to_c = ___FIX(0);
-static ___SCMOBJ no_gc_tag_heap_limit  = ___FIX(0);
-static ___SCMOBJ no_gc_tag_stack_limit = ___FIX(0);
-static ___SCMOBJ no_gc_tag_trap        = ___FIX(0);
-static ___atomic_word_box no_gc_labels_ready_ = ___AW_INIT(0);
+static ___label_struct zero_gc_lbl_return_to_c;
+static ___label_struct zero_gc_lbl_heap_limit;
+static ___label_struct zero_gc_lbl_stack_limit;
+static ___label_struct zero_gc_lbl_trap;
+static ___SCMOBJ zero_gc_tag_return_to_c = ___FIX(0);
+static ___SCMOBJ zero_gc_tag_heap_limit  = ___FIX(0);
+static ___SCMOBJ zero_gc_tag_stack_limit = ___FIX(0);
+static ___SCMOBJ zero_gc_tag_trap        = ___FIX(0);
+static ___atomic_word_box zero_gc_labels_ready_ = ___AW_INIT(0);
 
 
-static void no_gc_return_to_c_host
+static void zero_gc_return_to_c_host
    ___P((___processor_state ___ps),
         (___ps)
 ___processor_state ___ps;)
@@ -60,38 +60,38 @@ ___processor_state ___ps;)
 }
 
 
-static void no_gc_heap_limit_host
+static void zero_gc_heap_limit_host
    ___P((___processor_state ___ps),
         (___ps)
 ___processor_state ___ps;)
 {
-  ___ps->no_gc_violation_ = ___NO_GC_VIOLATION_ALLOC;
+  ___ps->zero_gc_violation_ = ___ZERO_GC_VIOLATION_ALLOC;
   ___THROW (___FIX(___UNWIND_C_STACK));
 }
 
 
-static void no_gc_stack_limit_host
+static void zero_gc_stack_limit_host
    ___P((___processor_state ___ps),
         (___ps)
 ___processor_state ___ps;)
 {
-  ___ps->no_gc_violation_ = ___NO_GC_VIOLATION_STACK;
+  ___ps->zero_gc_violation_ = ___ZERO_GC_VIOLATION_STACK;
   ___THROW (___FIX(___UNWIND_C_STACK));
 }
 
 
-static void no_gc_generic_trap_host
+static void zero_gc_generic_trap_host
    ___P((___processor_state ___ps),
         (___ps)
 ___processor_state ___ps;)
 {
-  if (___ps->no_gc_violation_ == ___NO_GC_VIOLATION_NONE)
-    ___ps->no_gc_violation_ = ___NO_GC_VIOLATION_TRAP;
+  if (___ps->zero_gc_violation_ == ___ZERO_GC_VIOLATION_NONE)
+    ___ps->zero_gc_violation_ = ___ZERO_GC_VIOLATION_TRAP;
   ___THROW (___FIX(___UNWIND_C_STACK));
 }
 
 
-static ___SCMOBJ no_gc_init_single_label
+static ___SCMOBJ zero_gc_init_single_label
    ___P((___label_struct *lbl,
          ___host fn),
         (lbl,
@@ -107,27 +107,27 @@ ___host fn;)
 }
 
 
-static void no_gc_ensure_labels_init ___PVOID
+static void zero_gc_ensure_labels_init ___PVOID
 {
-  if (___EXPECT_TRUE(___AW_LOAD_ACQUIRE(&no_gc_labels_ready_) == 2))
+  if (___EXPECT_TRUE(___AW_LOAD_ACQUIRE(&zero_gc_labels_ready_) == 2))
     return;
 
   for (;;)
     {
-      ___WORD cur = ___AW_LOAD_ACQUIRE(&no_gc_labels_ready_);
+      ___WORD cur = ___AW_LOAD_ACQUIRE(&zero_gc_labels_ready_);
       if (cur == 2)
         return;
-      if (cur == 0 && ___AW_CAS(&no_gc_labels_ready_, 0, 1) == 0)
+      if (cur == 0 && ___AW_CAS(&zero_gc_labels_ready_, 0, 1) == 0)
         {
-          no_gc_tag_return_to_c =
-            no_gc_init_single_label (&no_gc_lbl_return_to_c, no_gc_return_to_c_host);
-          no_gc_tag_heap_limit =
-            no_gc_init_single_label (&no_gc_lbl_heap_limit, no_gc_heap_limit_host);
-          no_gc_tag_stack_limit =
-            no_gc_init_single_label (&no_gc_lbl_stack_limit, no_gc_stack_limit_host);
-          no_gc_tag_trap =
-            no_gc_init_single_label (&no_gc_lbl_trap, no_gc_generic_trap_host);
-          ___AW_STORE_RELEASE(&no_gc_labels_ready_, 2);
+          zero_gc_tag_return_to_c =
+            zero_gc_init_single_label (&zero_gc_lbl_return_to_c, zero_gc_return_to_c_host);
+          zero_gc_tag_heap_limit =
+            zero_gc_init_single_label (&zero_gc_lbl_heap_limit, zero_gc_heap_limit_host);
+          zero_gc_tag_stack_limit =
+            zero_gc_init_single_label (&zero_gc_lbl_stack_limit, zero_gc_stack_limit_host);
+          zero_gc_tag_trap =
+            zero_gc_init_single_label (&zero_gc_lbl_trap, zero_gc_generic_trap_host);
+          ___AW_STORE_RELEASE(&zero_gc_labels_ready_, 2);
           return;
         }
       ___CPU_RELAX ();
@@ -135,7 +135,7 @@ static void no_gc_ensure_labels_init ___PVOID
 }
 
 
-static int no_gc_is_leaf_still_obj
+static int zero_gc_is_leaf_still_obj
    ___P((___SCMOBJ obj),
         (obj)
 ___SCMOBJ obj;)
@@ -155,7 +155,7 @@ ___SCMOBJ obj;)
 }
 
 
-static int no_gc_is_valid_boundary_value
+static int zero_gc_is_valid_boundary_value
    ___P((___SCMOBJ obj,
          ___WORD *arena_base,
          ___WORD *arena_end,
@@ -188,26 +188,26 @@ ___WORD *stack_end;)
   if (___HD_TYP(head) == ___PERM)
     return 1;
 
-  return no_gc_is_leaf_still_obj (obj);
+  return zero_gc_is_leaf_still_obj (obj);
 }
 
 
-static ___no_gc_enclave_struct *no_gc_ensure_enclave
+static ___zero_gc_enclave_struct *zero_gc_ensure_enclave
    ___P((___processor_state outer_ps),
         (outer_ps)
 ___processor_state outer_ps;)
 {
-  ___no_gc_enclave_struct *enc;
+  ___zero_gc_enclave_struct *enc;
   ___processor_state hot_ps;
 
-  no_gc_ensure_labels_init ();
+  zero_gc_ensure_labels_init ();
 
-  enc = ___CAST(___no_gc_enclave_struct*, outer_ps->no_gc_enclave_);
+  enc = ___CAST(___zero_gc_enclave_struct*, outer_ps->zero_gc_enclave_);
   if (enc != NULL)
     return enc;
 
-  enc = ___CAST(___no_gc_enclave_struct*,
-                ___alloc_mem (sizeof (___no_gc_enclave_struct)));
+  enc = ___CAST(___zero_gc_enclave_struct*,
+                ___alloc_mem (sizeof (___zero_gc_enclave_struct)));
   if (enc == NULL)
     return NULL;
 
@@ -218,48 +218,48 @@ ___processor_state outer_ps;)
   hot_ps->vmstate = outer_ps->vmstate;
 #endif
 
-  hot_ps->handler_sfun_conv_error = no_gc_tag_trap;
-  hot_ps->handler_cfun_conv_error = no_gc_tag_trap;
-  hot_ps->handler_stack_limit     = no_gc_tag_stack_limit;
-  hot_ps->handler_heap_limit      = no_gc_tag_heap_limit;
-  hot_ps->handler_not_proc        = no_gc_tag_trap;
-  hot_ps->handler_not_proc_glo    = no_gc_tag_trap;
-  hot_ps->handler_wrong_nargs     = no_gc_tag_trap;
-  hot_ps->handler_get_rest        = no_gc_tag_trap;
-  hot_ps->handler_get_key         = no_gc_tag_trap;
-  hot_ps->handler_get_key_rest    = no_gc_tag_trap;
-  hot_ps->handler_force           = no_gc_tag_trap;
-  hot_ps->handler_return_to_c     = no_gc_tag_return_to_c;
-  hot_ps->handler_break           = no_gc_tag_trap;
+  hot_ps->handler_sfun_conv_error = zero_gc_tag_trap;
+  hot_ps->handler_cfun_conv_error = zero_gc_tag_trap;
+  hot_ps->handler_stack_limit     = zero_gc_tag_stack_limit;
+  hot_ps->handler_heap_limit      = zero_gc_tag_heap_limit;
+  hot_ps->handler_not_proc        = zero_gc_tag_trap;
+  hot_ps->handler_not_proc_glo    = zero_gc_tag_trap;
+  hot_ps->handler_wrong_nargs     = zero_gc_tag_trap;
+  hot_ps->handler_get_rest        = zero_gc_tag_trap;
+  hot_ps->handler_get_key         = zero_gc_tag_trap;
+  hot_ps->handler_get_key_rest    = zero_gc_tag_trap;
+  hot_ps->handler_force           = zero_gc_tag_trap;
+  hot_ps->handler_return_to_c     = zero_gc_tag_return_to_c;
+  hot_ps->handler_break           = zero_gc_tag_trap;
   hot_ps->internal_return         = ___GSTATE->internal_return;
-  hot_ps->dynamic_env_bind_return = no_gc_tag_trap;
+  hot_ps->dynamic_env_bind_return = zero_gc_tag_trap;
 
-  hot_ps->no_gc_stack_base_ = enc->hot_stack;
-  hot_ps->no_gc_stack_end_  = enc->hot_stack + ___NO_GC_HOT_STACK_WORDS;
-  hot_ps->no_gc_arena_base_ = enc->hot_arena;
-  hot_ps->no_gc_arena_end_  = enc->hot_arena + ___NO_GC_SCRATCH_CAP + ___NO_GC_TRAP_FUDGE_WORDS;
+  hot_ps->zero_gc_stack_base_ = enc->hot_stack;
+  hot_ps->zero_gc_stack_end_  = enc->hot_stack + ___ZERO_GC_HOT_STACK_WORDS;
+  hot_ps->zero_gc_arena_base_ = enc->hot_arena;
+  hot_ps->zero_gc_arena_end_  = enc->hot_arena + ___ZERO_GC_SCRATCH_CAP + ___ZERO_GC_TRAP_FUDGE_WORDS;
 
-  outer_ps->no_gc_enclave_ = enc;
+  outer_ps->zero_gc_enclave_ = enc;
   return enc;
 }
 
 
-void ___cleanup_no_gc_enclave
+void ___cleanup_zero_gc_enclave
    ___P((___processor_state ___ps),
         (___ps)
 ___processor_state ___ps;)
 {
   if (___ps == NULL)
     return;
-  if (___ps->no_gc_enclave_ != NULL)
+  if (___ps->zero_gc_enclave_ != NULL)
     {
-      ___free_mem (___ps->no_gc_enclave_);
-      ___ps->no_gc_enclave_ = NULL;
+      ___free_mem (___ps->zero_gc_enclave_);
+      ___ps->zero_gc_enclave_ = NULL;
     }
 }
 
 
-___EXP_FUNC(void,___no_gc_region_trap)
+___EXP_FUNC(void,___zero_gc_region_trap)
    ___P((___processor_state ___ps,
          int violation_code),
         (___ps,
@@ -267,16 +267,16 @@ ___EXP_FUNC(void,___no_gc_region_trap)
 ___processor_state ___ps;
 int violation_code;)
 {
-  if (___ps != NULL && ___ps->no_gc_region_active_ != 0)
+  if (___ps != NULL && ___ps->zero_gc_region_active_ != 0)
     {
-      if (___ps->no_gc_violation_ == ___NO_GC_VIOLATION_NONE)
-        ___ps->no_gc_violation_ = violation_code;
+      if (___ps->zero_gc_violation_ == ___ZERO_GC_VIOLATION_NONE)
+        ___ps->zero_gc_violation_ = violation_code;
       ___THROW (___FIX(___UNWIND_C_STACK));
     }
 }
 
 
-___EXP_FUNC(void,___enter_no_gc_region)
+___EXP_FUNC(void,___enter_zero_gc_region)
    ___P((___processor_state ___ps),
         (___ps)
 ___processor_state ___ps;)
@@ -284,16 +284,16 @@ ___processor_state ___ps;)
   if (___ps == NULL || ___ps != ___PSTATE)
     return;
 
-  if (___ps->no_gc_region_active_ != 0)
-    ___no_gc_region_trap (___ps, ___NO_GC_VIOLATION_TRAP);
+  if (___ps->zero_gc_region_active_ != 0)
+    ___zero_gc_region_trap (___ps, ___ZERO_GC_VIOLATION_TRAP);
 
   ___enter_blocking_ffi (___ps);
-  ___ps->no_gc_region_depth_++;
-  ___ps->no_gc_entries_++;
+  ___ps->zero_gc_region_depth_++;
+  ___ps->zero_gc_entries_++;
 }
 
 
-___EXP_FUNC(void,___leave_no_gc_region)
+___EXP_FUNC(void,___leave_zero_gc_region)
    ___P((___processor_state ___ps),
         (___ps)
 ___processor_state ___ps;)
@@ -301,15 +301,15 @@ ___processor_state ___ps;)
   if (___ps == NULL || ___ps != ___PSTATE)
     return;
 
-  if (___ps->no_gc_region_depth_ <= 0)
+  if (___ps->zero_gc_region_depth_ <= 0)
     return;
 
-  ___ps->no_gc_region_depth_--;
+  ___ps->zero_gc_region_depth_--;
   ___leave_blocking_ffi (___ps);
 }
 
 
-static void no_gc_run_enclave
+static void zero_gc_run_enclave
    ___P((___processor_state ___ps,
          ___SCMOBJ proc,
          int nargs,
@@ -363,12 +363,12 @@ const ___SCMOBJ *args;)
 
   if (___err != ___FIX(___UNWIND_C_STACK) &&
       ___err != ___FIX(___NO_ERR) &&
-      ___ps->no_gc_violation_ == ___NO_GC_VIOLATION_NONE)
-    ___ps->no_gc_violation_ = ___NO_GC_VIOLATION_TRAP;
+      ___ps->zero_gc_violation_ == ___ZERO_GC_VIOLATION_NONE)
+    ___ps->zero_gc_violation_ = ___ZERO_GC_VIOLATION_TRAP;
 }
 
 
-___EXP_FUNC(___SCMOBJ,___call_in_no_gc_region)
+___EXP_FUNC(___SCMOBJ,___call_in_zero_gc_region)
    ___P((___processor_state outer_ps,
          ___SCMOBJ proc,
          int nargs,
@@ -388,33 +388,33 @@ const ___SCMOBJ *args;
 ___SIZE_TS scratch_words;
 int *violation_out;)
 {
-  ___no_gc_enclave_struct *enc;
+  ___zero_gc_enclave_struct *enc;
   ___processor_state hot_ps;
-  ___SCMOBJ pinned[___NO_GC_MAX_ARGS];
+  ___SCMOBJ pinned[___ZERO_GC_MAX_ARGS];
   int pinned_count = 0;
   int i;
-  int violation = ___NO_GC_VIOLATION_NONE;
+  int violation = ___ZERO_GC_VIOLATION_NONE;
   ___SCMOBJ result = ___VOID;
   ___SIZE_TS used_words = 0;
 
   if (violation_out != NULL)
-    *violation_out = ___NO_GC_VIOLATION_NONE;
+    *violation_out = ___ZERO_GC_VIOLATION_NONE;
 
   if (outer_ps == NULL || outer_ps != ___PSTATE)
     {
       if (violation_out != NULL)
-        *violation_out = ___NO_GC_VIOLATION_TRAP;
+        *violation_out = ___ZERO_GC_VIOLATION_TRAP;
       return ___VOID;
     }
 
-  if (outer_ps->no_gc_region_active_ != 0)
-    ___no_gc_region_trap (outer_ps, ___NO_GC_VIOLATION_TRAP);
+  if (outer_ps->zero_gc_region_active_ != 0)
+    ___zero_gc_region_trap (outer_ps, ___ZERO_GC_VIOLATION_TRAP);
 
-  if (outer_ps->no_gc_region_depth_ > 0 || nargs < 0 || nargs > ___NO_GC_MAX_ARGS)
+  if (outer_ps->zero_gc_region_depth_ > 0 || nargs < 0 || nargs > ___ZERO_GC_MAX_ARGS)
     {
-      outer_ps->no_gc_violations_++;
+      outer_ps->zero_gc_violations_++;
       if (violation_out != NULL)
-        *violation_out = ___NO_GC_VIOLATION_TRAP;
+        *violation_out = ___ZERO_GC_VIOLATION_TRAP;
       return ___VOID;
     }
 
@@ -424,9 +424,9 @@ int *violation_out;)
       ___HD_SUBTYPE(___SUBTYPED_HEADER(proc)) != ___sPROCEDURE ||
       ___HD_TYP(___SUBTYPED_HEADER(proc)) != ___PERM)
     {
-      outer_ps->no_gc_violations_++;
+      outer_ps->zero_gc_violations_++;
       if (violation_out != NULL)
-        *violation_out = ___NO_GC_VIOLATION_INVALID_PROC;
+        *violation_out = ___ZERO_GC_VIOLATION_INVALID_PROC;
       return ___VOID;
     }
 
@@ -434,33 +434,33 @@ int *violation_out;)
   for (i = 0; i < nargs; i++)
     {
       ___SCMOBJ a = args[i];
-      if (!no_gc_is_valid_boundary_value (a, NULL, NULL, NULL, NULL))
+      if (!zero_gc_is_valid_boundary_value (a, NULL, NULL, NULL, NULL))
         {
-          outer_ps->no_gc_violations_++;
+          outer_ps->zero_gc_violations_++;
           if (violation_out != NULL)
-            *violation_out = ___NO_GC_VIOLATION_INVALID_ARG;
+            *violation_out = ___ZERO_GC_VIOLATION_INVALID_ARG;
           return ___VOID;
         }
     }
 
   /* 3. Ensure core-private shadow enclave is allocated before parking. */
-  enc = no_gc_ensure_enclave (outer_ps);
+  enc = zero_gc_ensure_enclave (outer_ps);
   if (enc == NULL)
     {
-      outer_ps->no_gc_violations_++;
+      outer_ps->zero_gc_violations_++;
       if (violation_out != NULL)
-        *violation_out = ___NO_GC_VIOLATION_ALLOC;
+        *violation_out = ___ZERO_GC_VIOLATION_ALLOC;
       return ___VOID;
     }
   hot_ps = &enc->shadow_ps;
 
-  if (scratch_words > ___NO_GC_SCRATCH_CAP)
-    scratch_words = ___NO_GC_SCRATCH_CAP;
+  if (scratch_words > ___ZERO_GC_SCRATCH_CAP)
+    scratch_words = ___ZERO_GC_SCRATCH_CAP;
 
   /* 4. Pin every leaf ___STILL argument STRICTLY BEFORE parking outer_ps. */
   for (i = 0; i < nargs; i++)
     {
-      if (no_gc_is_leaf_still_obj (args[i]))
+      if (zero_gc_is_leaf_still_obj (args[i]))
         {
           ___still_obj_refcount_inc (args[i]);
           pinned[pinned_count++] = args[i];
@@ -468,10 +468,10 @@ int *violation_out;)
     }
 
   /* 5. Park outer_ps cooperatively (excluded from STW Minor/Remark & Async Major). */
-  ___enter_no_gc_region (outer_ps);
+  ___enter_zero_gc_region (outer_ps);
 
   /* 6. Arm disjoint shadow processor enclave hot_ps. */
-  hot_ps->stack_start = enc->hot_stack + ___NO_GC_HOT_STACK_WORDS;
+  hot_ps->stack_start = enc->hot_stack + ___ZERO_GC_HOT_STACK_WORDS;
   hot_ps->stack_limit = enc->hot_stack + ___MSECTION_FUDGE;
   if (hot_ps->stack_limit > hot_ps->stack_start - 512)
     hot_ps->stack_limit = enc->hot_stack + 512;
@@ -481,8 +481,8 @@ int *violation_out;)
 
   hot_ps->hp = enc->hot_arena;
   hot_ps->heap_limit = enc->hot_arena + scratch_words;
-  hot_ps->no_gc_arena_base_ = enc->hot_arena;
-  hot_ps->no_gc_arena_end_ = enc->hot_arena + scratch_words;
+  hot_ps->zero_gc_arena_base_ = enc->hot_arena;
+  hot_ps->zero_gc_arena_end_ = enc->hot_arena + scratch_words;
 
   /* Arm write-barrier trap on external pointer stores (zero cost on normal mutators). */
   hot_ps->mem.satb_active_ = 1;
@@ -490,8 +490,8 @@ int *violation_out;)
   hot_ps->mem.wb_flags_ = 1u;
   hot_ps->mem.alloc_msection_base_ = 0;
 
-  hot_ps->no_gc_region_active_ = 1;
-  hot_ps->no_gc_violation_ = ___NO_GC_VIOLATION_NONE;
+  hot_ps->zero_gc_region_active_ = 1;
+  hot_ps->zero_gc_violation_ = ___ZERO_GC_VIOLATION_NONE;
 #ifdef ___HEARTBEAT_USING_POLL_COUNTDOWN
   hot_ps->heartbeat_interval = 0x7fffffff;
   hot_ps->heartbeat_countdown = 0x7fffffff;
@@ -505,23 +505,23 @@ int *violation_out;)
   /* 7. Switch TLS to shadow enclave hot_ps and execute proc. */
   ___thread_set_pstate (hot_ps);
 
-  no_gc_run_enclave (hot_ps, proc, nargs, args);
+  zero_gc_run_enclave (hot_ps, proc, nargs, args);
 
   /* 8. Inspect result, enforce non-escape contract, and reset scratch state. */
-  violation = hot_ps->no_gc_violation_;
+  violation = hot_ps->zero_gc_violation_;
   if (hot_ps->hp > enc->hot_arena)
     used_words = ___CAST(___SIZE_TS, hot_ps->hp - enc->hot_arena);
 
-  if (violation == ___NO_GC_VIOLATION_NONE)
+  if (violation == ___ZERO_GC_VIOLATION_NONE)
     {
       result = hot_ps->r[1];
-      if (!no_gc_is_valid_boundary_value (result,
+      if (!zero_gc_is_valid_boundary_value (result,
                                           enc->hot_arena,
-                                          enc->hot_arena + ___NO_GC_SCRATCH_CAP + ___NO_GC_TRAP_FUDGE_WORDS,
+                                          enc->hot_arena + ___ZERO_GC_SCRATCH_CAP + ___ZERO_GC_TRAP_FUDGE_WORDS,
                                           enc->hot_stack,
-                                          enc->hot_stack + ___NO_GC_HOT_STACK_WORDS))
+                                          enc->hot_stack + ___ZERO_GC_HOT_STACK_WORDS))
         {
-          violation = ___NO_GC_VIOLATION_ESCAPE;
+          violation = ___ZERO_GC_VIOLATION_ESCAPE;
           result = ___VOID;
         }
     }
@@ -530,7 +530,7 @@ int *violation_out;)
       result = ___VOID;
     }
 
-  hot_ps->no_gc_region_active_ = 0;
+  hot_ps->zero_gc_region_active_ = 0;
   hot_ps->hp = enc->hot_arena;
   for (i = 0; i < ___NB_GVM_REGS; i++)
     hot_ps->r[i] = ___FIX(0);
@@ -539,19 +539,19 @@ int *violation_out;)
   ___thread_set_pstate (outer_ps);
 
   /* 10. Unpark outer_ps with Dekker SeqCst SATB adoption. */
-  ___leave_no_gc_region (outer_ps);
+  ___leave_zero_gc_region (outer_ps);
 
   /* 11. Unpin leaf ___STILL arguments STRICTLY AFTER unparking outer_ps. */
   for (i = pinned_count - 1; i >= 0; i--)
     ___still_obj_refcount_dec (pinned[i]);
 
-  if (used_words > outer_ps->no_gc_scratch_peak_words_)
-    outer_ps->no_gc_scratch_peak_words_ = used_words;
+  if (used_words > outer_ps->zero_gc_scratch_peak_words_)
+    outer_ps->zero_gc_scratch_peak_words_ = used_words;
 
-  if (violation != ___NO_GC_VIOLATION_NONE)
-    outer_ps->no_gc_violations_++;
+  if (violation != ___ZERO_GC_VIOLATION_NONE)
+    outer_ps->zero_gc_violations_++;
 
-  outer_ps->no_gc_violation_ = violation;
+  outer_ps->zero_gc_violation_ = violation;
 
   if (violation_out != NULL)
     *violation_out = violation;

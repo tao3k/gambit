@@ -1216,17 +1216,17 @@ typedef struct ___global_state_struct
     void (*___leave_blocking_ffi)
        ___P((___processor_state ___ps),
             ());
-    void (*___enter_no_gc_region)
+    void (*___enter_zero_gc_region)
        ___P((___processor_state ___ps),
             ());
-    void (*___leave_no_gc_region)
+    void (*___leave_zero_gc_region)
        ___P((___processor_state ___ps),
             ());
-    void (*___no_gc_region_trap)
+    void (*___zero_gc_region_trap)
        ___P((___processor_state ___ps,
              int violation_code),
             ());
-    ___SCMOBJ (*___call_in_no_gc_region)
+    ___SCMOBJ (*___call_in_zero_gc_region)
        ___P((___processor_state ___ps,
              ___SCMOBJ proc,
              int nargs,

@@ -404,7 +404,7 @@ ___processor_state ___ps;)
     return;
 
   if (___ps->ffi_park_depth <= 0 ||
-      ___ps->ffi_park_depth <= ___ps->no_gc_region_depth_)
+      ___ps->ffi_park_depth <= ___ps->zero_gc_region_depth_)
     return;
 
   if (___ps->ffi_park_depth > 1)

@@ -25,21 +25,21 @@
  *     Isolated Line-2 `wait_word_ = (epoch << 16) | waiter_count` enables N sleeping
  *     subscribers to park at ~0% CPU and wake simultaneously via `___CONC_FUTEX_WAKE_ALL_U32`,
  *     with zero atomic RMW / zero syscall on the producer busy path when `waiter_count == 0`,
- *     direct off-heap futex wait inside `##with-no-gc-region` enclaves, and `___STILL`-pinned
+ *     direct off-heap futex wait inside `##with-zero-gc-region` enclaves, and `___STILL`-pinned
  *     cooperative `___enter_blocking_ffi` / `___leave_blocking_ffi` parking for normal mutators.
  *
  * Formal Verification (`verification/gambit-smp-formal/modern-design/asymmetric-gc-handshake/`):
- *   - `no_gc_spmc_broadcast.qnt` (ultra-aggressive overlay, 6/6 negative mutants killed)
- *   - `no_gc_spmc_broadcast_pso.c` (cbmc --mm pso, 3-thread, 7/7 negative mutants killed)
- *   - `NoGcSpmcBroadcastRefinement.lean` (unbounded inductive + 4/4 BackwardSearch mutants)
+ *   - `zero_gc_spmc_broadcast.qnt` (ultra-aggressive overlay, 6/6 negative mutants killed)
+ *   - `zero_gc_spmc_broadcast_pso.c` (cbmc --mm pso, 3-thread, 7/7 negative mutants killed)
+ *   - `ZeroGcSpmcBroadcastRefinement.lean` (unbounded inductive + 4/4 BackwardSearch mutants)
  */
 
-#define ___NO_GC_BCAST_MAGIC_HI  ___CAST(___U64, 0x474D425442435331ULL)
-#define ___NO_GC_BCAST_HDR_BYTES 192
-#define ___NO_GC_BCAST_META_BYTES (2 * sizeof(___atomic_word_box))
+#define ___ZERO_GC_BCAST_MAGIC_HI  ___CAST(___U64, 0x474D425442435331ULL)
+#define ___ZERO_GC_BCAST_HDR_BYTES 192
+#define ___ZERO_GC_BCAST_META_BYTES (2 * sizeof(___atomic_word_box))
 
 
-typedef struct ___no_gc_bcast_hdr_struct
+typedef struct ___zero_gc_bcast_hdr_struct
   {
     /* Line 0 (bytes 0..63): immutable channel geometry. */
     union
@@ -75,10 +75,10 @@ typedef struct ___no_gc_bcast_hdr_struct
           } w;
         unsigned char pad[64];
       } line2;
-  } ___no_gc_bcast_hdr_struct;
+  } ___zero_gc_bcast_hdr_struct;
 
 
-static ___UWORD no_gc_bcast_align64
+static ___UWORD zero_gc_bcast_align64
    ___P((___UWORD n),
         (n)
 ___UWORD n;)
@@ -87,7 +87,7 @@ ___UWORD n;)
 }
 
 
-static int no_gc_bcast_compute_layout
+static int zero_gc_bcast_compute_layout
    ___P((___UWORD slot_count,
          ___UWORD slot_bytes,
          ___UWORD *stride_out,
@@ -109,23 +109,23 @@ ___UWORD *total_out;)
   if (slot_bytes < 8 || slot_bytes > (1U << 24))
     return 0;
 
-  stride = no_gc_bcast_align64 (___CAST(___UWORD, ___NO_GC_BCAST_META_BYTES) + slot_bytes);
-  if (stride == 0 || slot_count > (___CAST(___UWORD, ___MAX_FIX) - ___NO_GC_BCAST_HDR_BYTES) / stride)
+  stride = zero_gc_bcast_align64 (___CAST(___UWORD, ___ZERO_GC_BCAST_META_BYTES) + slot_bytes);
+  if (stride == 0 || slot_count > (___CAST(___UWORD, ___MAX_FIX) - ___ZERO_GC_BCAST_HDR_BYTES) / stride)
     return 0;
 
   payload_total = slot_count * stride;
-  if (payload_total > ___CAST(___UWORD, ___MAX_FIX) - ___NO_GC_BCAST_HDR_BYTES - 63)
+  if (payload_total > ___CAST(___UWORD, ___MAX_FIX) - ___ZERO_GC_BCAST_HDR_BYTES - 63)
     return 0;
 
   if (stride_out != NULL)
     *stride_out = stride;
   if (total_out != NULL)
-    *total_out = 63 + ___NO_GC_BCAST_HDR_BYTES + payload_total;
+    *total_out = 63 + ___ZERO_GC_BCAST_HDR_BYTES + payload_total;
   return 1;
 }
 
 
-static ___no_gc_bcast_hdr_struct *no_gc_bcast_resolve
+static ___zero_gc_bcast_hdr_struct *zero_gc_bcast_resolve
    ___P((___SCMOBJ ring,
          unsigned char **slots_out),
         (ring,
@@ -139,7 +139,7 @@ unsigned char **slots_out;)
   ___UWORD aligned_u;
   unsigned char *aligned_ptr;
   ___UWORD hdr_off;
-  ___no_gc_bcast_hdr_struct *hdr;
+  ___zero_gc_bcast_hdr_struct *hdr;
   ___UWORD expected_stride;
   ___UWORD expected_total;
 
@@ -160,15 +160,15 @@ unsigned char **slots_out;)
   aligned_ptr = ___CAST(unsigned char*, aligned_u);
   hdr_off = ___CAST(___UWORD, aligned_ptr - raw);
 
-  if (bytes < hdr_off + ___NO_GC_BCAST_HDR_BYTES)
+  if (bytes < hdr_off + ___ZERO_GC_BCAST_HDR_BYTES)
     return NULL;
 
-  hdr = ___CAST(___no_gc_bcast_hdr_struct*, aligned_ptr);
+  hdr = ___CAST(___zero_gc_bcast_hdr_struct*, aligned_ptr);
 
-  if (hdr->line0.m.magic != ___NO_GC_BCAST_MAGIC_HI)
+  if (hdr->line0.m.magic != ___ZERO_GC_BCAST_MAGIC_HI)
     return NULL;
 
-  if (!no_gc_bcast_compute_layout (hdr->line0.m.slot_count,
+  if (!zero_gc_bcast_compute_layout (hdr->line0.m.slot_count,
                                    hdr->line0.m.slot_bytes,
                                    &expected_stride,
                                    &expected_total))
@@ -177,17 +177,17 @@ unsigned char **slots_out;)
   if (hdr->line0.m.mask != hdr->line0.m.slot_count - 1 ||
       hdr->line0.m.slot_stride != expected_stride ||
       hdr->line0.m.total_bytes != expected_total ||
-      bytes < hdr_off + ___NO_GC_BCAST_HDR_BYTES + (hdr->line0.m.slot_count * expected_stride))
+      bytes < hdr_off + ___ZERO_GC_BCAST_HDR_BYTES + (hdr->line0.m.slot_count * expected_stride))
     return NULL;
 
   if (slots_out != NULL)
-    *slots_out = aligned_ptr + ___NO_GC_BCAST_HDR_BYTES;
+    *slots_out = aligned_ptr + ___ZERO_GC_BCAST_HDR_BYTES;
 
   return hdr;
 }
 
 
-static ___S64 *no_gc_bcast_resolve_cursor
+static ___S64 *zero_gc_bcast_resolve_cursor
    ___P((___SCMOBJ cursor_obj,
          int write_intent),
         (cursor_obj,
@@ -196,7 +196,7 @@ ___SCMOBJ cursor_obj;
 int write_intent;)
 {
   ___SIZE_TS vec_bytes;
-  unsigned char *raw = no_gc_ring_leaf_vec_bytes (cursor_obj, ___sS64VECTOR, write_intent, &vec_bytes);
+  unsigned char *raw = zero_gc_ring_leaf_vec_bytes (cursor_obj, ___sS64VECTOR, write_intent, &vec_bytes);
   if (raw == NULL || vec_bytes < ___CAST(___SIZE_TS, 2 * sizeof(___S64)))
     return NULL;
   return ___CAST(___S64*, raw);
@@ -204,7 +204,7 @@ int write_intent;)
 
 
 /* DRF-0 relaxed atomic word-by-word copy into a seqlock-guarded slot. */
-static void no_gc_bcast_write_payload_relaxed
+static void zero_gc_bcast_write_payload_relaxed
    ___P((unsigned char *dst_slot_payload,
          const unsigned char *src_bytes,
          ___UWORD byte_len),
@@ -237,7 +237,7 @@ ___UWORD byte_len;)
 
 
 /* DRF-0 relaxed atomic word-by-word copy out of a seqlock-guarded slot. */
-static void no_gc_bcast_read_payload_relaxed
+static void zero_gc_bcast_read_payload_relaxed
    ___P((unsigned char *dst_bytes,
          const unsigned char *src_slot_payload,
          ___UWORD byte_len),
@@ -267,14 +267,14 @@ ___UWORD byte_len;)
 }
 
 
-static void no_gc_bcast_record_overrun
-   ___P((___no_gc_bcast_hdr_struct *hdr,
+static void zero_gc_bcast_record_overrun
+   ___P((___zero_gc_bcast_hdr_struct *hdr,
          ___S64 *cursor,
          ___UWORD cur_pos),
         (hdr,
          cursor,
          cur_pos)
-___no_gc_bcast_hdr_struct *hdr;
+___zero_gc_bcast_hdr_struct *hdr;
 ___S64 *cursor;
 ___UWORD cur_pos;)
 {
@@ -292,7 +292,7 @@ ___UWORD cur_pos;)
 }
 
 
-___EXP_FUNC(___SCMOBJ,___no_gc_broadcast_byte_size)
+___EXP_FUNC(___SCMOBJ,___zero_gc_broadcast_byte_size)
    ___P((___SCMOBJ slot_count_obj,
          ___SCMOBJ slot_bytes_obj),
         (slot_count_obj,
@@ -312,7 +312,7 @@ ___SCMOBJ slot_bytes_obj;)
   if (sc_w < 2 || sb_w < 8)
     return ___FAL;
 
-  if (!no_gc_bcast_compute_layout (___CAST(___UWORD, sc_w),
+  if (!zero_gc_bcast_compute_layout (___CAST(___UWORD, sc_w),
                                    ___CAST(___UWORD, sb_w),
                                    NULL,
                                    &total_bytes))
@@ -322,7 +322,7 @@ ___SCMOBJ slot_bytes_obj;)
 }
 
 
-___EXP_FUNC(___SCMOBJ,___no_gc_broadcast_init)
+___EXP_FUNC(___SCMOBJ,___zero_gc_broadcast_init)
    ___P((___SCMOBJ ring,
          ___SCMOBJ slot_count_obj,
          ___SCMOBJ slot_bytes_obj),
@@ -344,7 +344,7 @@ ___SCMOBJ slot_bytes_obj;)
   unsigned char *raw;
   ___UWORD aligned_u;
   unsigned char *aligned_ptr;
-  ___no_gc_bcast_hdr_struct *hdr;
+  ___zero_gc_bcast_hdr_struct *hdr;
 
   if (!___MEM_ALLOCATED(ring) || ___TYP(ring) != ___tSUBTYPED ||
       !___FIXNUMP(slot_count_obj) || !___FIXNUMP(slot_bytes_obj))
@@ -361,7 +361,7 @@ ___SCMOBJ slot_bytes_obj;)
 
   sc = ___CAST(___UWORD, sc_w);
   sb = ___CAST(___UWORD, sb_w);
-  if (!no_gc_bcast_compute_layout (sc, sb, &stride, &total_bytes))
+  if (!zero_gc_bcast_compute_layout (sc, sb, &stride, &total_bytes))
     return ___FAL;
 
   vec_bytes = ___CAST(___UWORD, ___HD_BYTES(head));
@@ -373,7 +373,7 @@ ___SCMOBJ slot_bytes_obj;)
 
   aligned_u = (___CAST(___UWORD, raw) + 63) & ~___CAST(___UWORD, 63);
   aligned_ptr = ___CAST(unsigned char*, aligned_u);
-  hdr = ___CAST(___no_gc_bcast_hdr_struct*, aligned_ptr);
+  hdr = ___CAST(___zero_gc_bcast_hdr_struct*, aligned_ptr);
   hdr->line0.m.slot_count = sc;
   hdr->line0.m.mask = sc - 1;
   hdr->line0.m.slot_bytes = sb;
@@ -382,12 +382,12 @@ ___SCMOBJ slot_bytes_obj;)
   ___AW_INIT_SET(&hdr->line1.p.write_seq_, 0);
   ___AU32_INIT_SET(&hdr->line2.w.wait_word_, 0u);
   ___conc_release_fence ();
-  hdr->line0.m.magic = ___NO_GC_BCAST_MAGIC_HI;
+  hdr->line0.m.magic = ___ZERO_GC_BCAST_MAGIC_HI;
   return ___TRU;
 }
 
 
-___EXP_FUNC(___SCMOBJ,___make_no_gc_broadcast)
+___EXP_FUNC(___SCMOBJ,___make_zero_gc_broadcast)
    ___P((___processor_state ___ps,
          ___SCMOBJ slot_count_obj,
          ___SCMOBJ slot_bytes_obj),
@@ -407,9 +407,9 @@ ___SCMOBJ slot_bytes_obj;)
   ___SCMOBJ obj;
   ___SCMOBJ ok;
 
-  if (___ps->no_gc_region_active_ != 0 || ___ps->no_gc_region_depth_ > 0)
+  if (___ps->zero_gc_region_active_ != 0 || ___ps->zero_gc_region_depth_ > 0)
     {
-      ___no_gc_region_trap (___ps, ___NO_GC_VIOLATION_ALLOC);
+      ___zero_gc_region_trap (___ps, ___ZERO_GC_VIOLATION_ALLOC);
       return ___FIX(___HEAP_OVERFLOW_ERR);
     }
 
@@ -423,14 +423,14 @@ ___SCMOBJ slot_bytes_obj;)
 
   sc = ___CAST(___UWORD, sc_w);
   sb = ___CAST(___UWORD, sb_w);
-  if (!no_gc_bcast_compute_layout (sc, sb, &stride, &total_bytes))
+  if (!zero_gc_bcast_compute_layout (sc, sb, &stride, &total_bytes))
     return ___FAL;
 
   obj = ___alloc_scmobj (___ps, ___sU8VECTOR, ___CAST(___SIZE_TS, total_bytes));
   if (___FIXNUMP(obj))
     return ___FAL;
 
-  ok = ___no_gc_broadcast_init (obj, slot_count_obj, slot_bytes_obj);
+  ok = ___zero_gc_broadcast_init (obj, slot_count_obj, slot_bytes_obj);
   if (ok != ___TRU)
     {
       ___release_scmobj (obj);
@@ -442,7 +442,7 @@ ___SCMOBJ slot_bytes_obj;)
 }
 
 
-___EXP_FUNC(___SCMOBJ,___make_no_gc_broadcast_cursor)
+___EXP_FUNC(___SCMOBJ,___make_zero_gc_broadcast_cursor)
    ___P((___processor_state ___ps),
         (___ps)
 ___processor_state ___ps;)
@@ -450,9 +450,9 @@ ___processor_state ___ps;)
   ___SCMOBJ obj;
   ___S64 *raw;
 
-  if (___ps->no_gc_region_active_ != 0 || ___ps->no_gc_region_depth_ > 0)
+  if (___ps->zero_gc_region_active_ != 0 || ___ps->zero_gc_region_depth_ > 0)
     {
-      ___no_gc_region_trap (___ps, ___NO_GC_VIOLATION_ALLOC);
+      ___zero_gc_region_trap (___ps, ___ZERO_GC_VIOLATION_ALLOC);
       return ___FIX(___HEAP_OVERFLOW_ERR);
     }
 
@@ -468,45 +468,45 @@ ___processor_state ___ps;)
 }
 
 
-___EXP_FUNC(___SCMOBJ,___no_gc_broadcast_p)
+___EXP_FUNC(___SCMOBJ,___zero_gc_broadcast_p)
    ___P((___SCMOBJ ring),
         (ring)
 ___SCMOBJ ring;)
 {
-  return (no_gc_bcast_resolve (ring, NULL) != NULL) ? ___TRU : ___FAL;
+  return (zero_gc_bcast_resolve (ring, NULL) != NULL) ? ___TRU : ___FAL;
 }
 
 
-___EXP_FUNC(___SCMOBJ,___no_gc_broadcast_capacity)
+___EXP_FUNC(___SCMOBJ,___zero_gc_broadcast_capacity)
    ___P((___SCMOBJ ring),
         (ring)
 ___SCMOBJ ring;)
 {
-  ___no_gc_bcast_hdr_struct *hdr = no_gc_bcast_resolve (ring, NULL);
+  ___zero_gc_bcast_hdr_struct *hdr = zero_gc_bcast_resolve (ring, NULL);
   if (hdr == NULL)
     return ___FIX(-1);
   return ___FIX(___CAST(___WORD, hdr->line0.m.slot_count));
 }
 
 
-___EXP_FUNC(___SCMOBJ,___no_gc_broadcast_slot_bytes)
+___EXP_FUNC(___SCMOBJ,___zero_gc_broadcast_slot_bytes)
    ___P((___SCMOBJ ring),
         (ring)
 ___SCMOBJ ring;)
 {
-  ___no_gc_bcast_hdr_struct *hdr = no_gc_bcast_resolve (ring, NULL);
+  ___zero_gc_bcast_hdr_struct *hdr = zero_gc_bcast_resolve (ring, NULL);
   if (hdr == NULL)
     return ___FIX(-1);
   return ___FIX(___CAST(___WORD, hdr->line0.m.slot_bytes));
 }
 
 
-___EXP_FUNC(___SCMOBJ,___no_gc_broadcast_write_seq)
+___EXP_FUNC(___SCMOBJ,___zero_gc_broadcast_write_seq)
    ___P((___SCMOBJ ring),
         (ring)
 ___SCMOBJ ring;)
 {
-  ___no_gc_bcast_hdr_struct *hdr = no_gc_bcast_resolve (ring, NULL);
+  ___zero_gc_bcast_hdr_struct *hdr = zero_gc_bcast_resolve (ring, NULL);
   ___UWORD wseq;
   if (hdr == NULL)
     return ___FIX(-1);
@@ -515,7 +515,7 @@ ___SCMOBJ ring;)
 }
 
 
-___EXP_FUNC(___SCMOBJ,___no_gc_broadcast_cursor_attach)
+___EXP_FUNC(___SCMOBJ,___zero_gc_broadcast_cursor_attach)
    ___P((___SCMOBJ ring,
          ___SCMOBJ cursor_obj),
         (ring,
@@ -523,8 +523,8 @@ ___EXP_FUNC(___SCMOBJ,___no_gc_broadcast_cursor_attach)
 ___SCMOBJ ring;
 ___SCMOBJ cursor_obj;)
 {
-  ___no_gc_bcast_hdr_struct *hdr = no_gc_bcast_resolve (ring, NULL);
-  ___S64 *cursor = no_gc_bcast_resolve_cursor (cursor_obj, 1);
+  ___zero_gc_bcast_hdr_struct *hdr = zero_gc_bcast_resolve (ring, NULL);
+  ___S64 *cursor = zero_gc_bcast_resolve_cursor (cursor_obj, 1);
   ___UWORD wseq;
 
   if (hdr == NULL || cursor == NULL)
@@ -537,7 +537,7 @@ ___SCMOBJ cursor_obj;)
 }
 
 
-___EXP_FUNC(___SCMOBJ,___no_gc_broadcast_publish_fixnum)
+___EXP_FUNC(___SCMOBJ,___zero_gc_broadcast_publish_fixnum)
    ___P((___SCMOBJ ring,
          ___SCMOBJ val),
         (ring,
@@ -546,7 +546,7 @@ ___SCMOBJ ring;
 ___SCMOBJ val;)
 {
   unsigned char *slots;
-  ___no_gc_bcast_hdr_struct *hdr;
+  ___zero_gc_bcast_hdr_struct *hdr;
   ___UWORD pos;
   unsigned char *slot_base;
   ___atomic_word_box *ver_box;
@@ -556,7 +556,7 @@ ___SCMOBJ val;)
   if (!___FIXNUMP(val))
     return ___FAL;
 
-  hdr = no_gc_bcast_resolve (ring, &slots);
+  hdr = zero_gc_bcast_resolve (ring, &slots);
   if (hdr == NULL)
     return ___FAL;
 
@@ -577,7 +577,7 @@ ___SCMOBJ val;)
 }
 
 
-___EXP_FUNC(___SCMOBJ,___no_gc_broadcast_try_read_fixnum)
+___EXP_FUNC(___SCMOBJ,___zero_gc_broadcast_try_read_fixnum)
    ___P((___SCMOBJ ring,
          ___SCMOBJ cursor_obj,
          ___SCMOBJ empty_val,
@@ -592,7 +592,7 @@ ___SCMOBJ empty_val;
 ___SCMOBJ overrun_val;)
 {
   unsigned char *slots;
-  ___no_gc_bcast_hdr_struct *hdr;
+  ___zero_gc_bcast_hdr_struct *hdr;
   ___S64 *cursor;
   ___UWORD wseq;
   ___UWORD cur;
@@ -604,8 +604,8 @@ ___SCMOBJ overrun_val;)
   ___WORD v_word;
   ___UWORD v2;
 
-  hdr = no_gc_bcast_resolve (ring, &slots);
-  cursor = no_gc_bcast_resolve_cursor (cursor_obj, 1);
+  hdr = zero_gc_bcast_resolve (ring, &slots);
+  cursor = zero_gc_bcast_resolve_cursor (cursor_obj, 1);
   if (hdr == NULL || cursor == NULL || cursor[0] < 0)
     return ___FAL;
 
@@ -617,7 +617,7 @@ ___SCMOBJ overrun_val;)
   sc = hdr->line0.m.slot_count;
   if (wseq - cur > sc)
     {
-      no_gc_bcast_record_overrun (hdr, cursor, cur);
+      zero_gc_bcast_record_overrun (hdr, cursor, cur);
       return overrun_val;
     }
 
@@ -627,7 +627,7 @@ ___SCMOBJ overrun_val;)
   v1 = ___CAST(___UWORD, ___AW_LOAD_ACQUIRE(ver_box));
   if (v1 != expected_ver)
     {
-      no_gc_bcast_record_overrun (hdr, cursor, cur);
+      zero_gc_bcast_record_overrun (hdr, cursor, cur);
       return overrun_val;
     }
 
@@ -636,7 +636,7 @@ ___SCMOBJ overrun_val;)
   v2 = ___CAST(___UWORD, ___AW_LOAD_RELAXED(ver_box));
   if (v2 != v1)
     {
-      no_gc_bcast_record_overrun (hdr, cursor, cur);
+      zero_gc_bcast_record_overrun (hdr, cursor, cur);
       return overrun_val;
     }
 
@@ -645,7 +645,7 @@ ___SCMOBJ overrun_val;)
 }
 
 
-___EXP_FUNC(___SCMOBJ,___no_gc_broadcast_publish_words)
+___EXP_FUNC(___SCMOBJ,___zero_gc_broadcast_publish_words)
    ___P((___SCMOBJ ring,
          ___SCMOBJ src_vec,
          ___SCMOBJ idx_obj,
@@ -663,7 +663,7 @@ ___SCMOBJ count_obj;
 int subtype;)
 {
   unsigned char *slots;
-  ___no_gc_bcast_hdr_struct *hdr;
+  ___zero_gc_bcast_hdr_struct *hdr;
   ___SIZE_TS vec_bytes;
   unsigned char *src_raw;
   ___WORD idx_w;
@@ -681,7 +681,7 @@ int subtype;)
   if (idx_w < 0 || cnt_w <= 0)
     return ___FAL;
 
-  hdr = no_gc_bcast_resolve (ring, &slots);
+  hdr = zero_gc_bcast_resolve (ring, &slots);
   if (hdr == NULL)
     return ___FAL;
 
@@ -689,7 +689,7 @@ int subtype;)
   if (copy_bytes > hdr->line0.m.slot_bytes)
     return ___FAL;
 
-  src_raw = no_gc_ring_leaf_vec_bytes (src_vec, subtype, 0, &vec_bytes);
+  src_raw = zero_gc_ring_leaf_vec_bytes (src_vec, subtype, 0, &vec_bytes);
   if (src_raw == NULL ||
       ___CAST(___SIZE_TS, idx_w) * 8 + ___CAST(___SIZE_TS, copy_bytes) > vec_bytes)
     return ___FAL;
@@ -701,7 +701,7 @@ int subtype;)
   ___AW_STORE_RELAXED(ver_box, ___CAST(___WORD, (2 * pos) + 1));
   ___conc_release_fence ();
   ___AW_STORE_RELAXED(ver_box + 1, ___CAST(___WORD, copy_bytes));
-  no_gc_bcast_write_payload_relaxed (slot_base + ___NO_GC_BCAST_META_BYTES,
+  zero_gc_bcast_write_payload_relaxed (slot_base + ___ZERO_GC_BCAST_META_BYTES,
                                      src_raw + (___CAST(___SIZE_TS, idx_w) * 8),
                                      copy_bytes);
   ___AW_STORE_RELEASE(ver_box, ___CAST(___WORD, 2 * (pos + 1)));
@@ -711,7 +711,7 @@ int subtype;)
 }
 
 
-___EXP_FUNC(___SCMOBJ,___no_gc_broadcast_try_read_words)
+___EXP_FUNC(___SCMOBJ,___zero_gc_broadcast_try_read_words)
    ___P((___SCMOBJ ring,
          ___SCMOBJ cursor_obj,
          ___SCMOBJ dst_vec,
@@ -732,7 +732,7 @@ ___SCMOBJ count_obj;
 int subtype;)
 {
   unsigned char *slots;
-  ___no_gc_bcast_hdr_struct *hdr;
+  ___zero_gc_bcast_hdr_struct *hdr;
   ___S64 *cursor;
   ___SIZE_TS vec_bytes;
   unsigned char *dst_raw;
@@ -755,8 +755,8 @@ int subtype;)
   if (idx_w < 0 || cnt_w <= 0)
     return ___FIX(-1);
 
-  hdr = no_gc_bcast_resolve (ring, &slots);
-  cursor = no_gc_bcast_resolve_cursor (cursor_obj, 1);
+  hdr = zero_gc_bcast_resolve (ring, &slots);
+  cursor = zero_gc_bcast_resolve_cursor (cursor_obj, 1);
   if (hdr == NULL || cursor == NULL || cursor[0] < 0)
     return ___FIX(-1);
 
@@ -764,7 +764,7 @@ int subtype;)
   if (copy_bytes > hdr->line0.m.slot_bytes)
     return ___FIX(-1);
 
-  dst_raw = no_gc_ring_leaf_vec_bytes (dst_vec, subtype, 1, &vec_bytes);
+  dst_raw = zero_gc_ring_leaf_vec_bytes (dst_vec, subtype, 1, &vec_bytes);
   if (dst_raw == NULL ||
       ___CAST(___SIZE_TS, idx_w) * 8 + ___CAST(___SIZE_TS, copy_bytes) > vec_bytes)
     return ___FIX(-1);
@@ -777,7 +777,7 @@ int subtype;)
   sc = hdr->line0.m.slot_count;
   if (wseq - cur > sc)
     {
-      no_gc_bcast_record_overrun (hdr, cursor, cur);
+      zero_gc_bcast_record_overrun (hdr, cursor, cur);
       return ___FIX(-2);
     }
 
@@ -786,18 +786,18 @@ int subtype;)
   v1 = ___CAST(___UWORD, ___AW_LOAD_ACQUIRE(ver_box));
   if (v1 != 2 * (cur + 1))
     {
-      no_gc_bcast_record_overrun (hdr, cursor, cur);
+      zero_gc_bcast_record_overrun (hdr, cursor, cur);
       return ___FIX(-2);
     }
 
-  no_gc_bcast_read_payload_relaxed (dst_raw + (___CAST(___SIZE_TS, idx_w) * 8),
-                                    slot_base + ___NO_GC_BCAST_META_BYTES,
+  zero_gc_bcast_read_payload_relaxed (dst_raw + (___CAST(___SIZE_TS, idx_w) * 8),
+                                    slot_base + ___ZERO_GC_BCAST_META_BYTES,
                                     copy_bytes);
   ___conc_acquire_fence ();
   v2 = ___CAST(___UWORD, ___AW_LOAD_RELAXED(ver_box));
   if (v2 != v1)
     {
-      no_gc_bcast_record_overrun (hdr, cursor, cur);
+      zero_gc_bcast_record_overrun (hdr, cursor, cur);
       return ___FIX(-2);
     }
 

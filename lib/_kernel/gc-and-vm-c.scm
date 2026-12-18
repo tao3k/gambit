@@ -670,22 +670,22 @@ end-of-code
   (##declare (not interrupts-enabled))
   (##c-code "___still_obj_refcount_dec (___ARG1); ___RESULT = ___ARG1;" obj))
 
-(define-prim (##no-gc-stage-012! a0 a1 a2)
+(define-prim (##zero-gc-stage-012! a0 a1 a2)
   (##declare (not interrupts-enabled))
-  (##c-code "___ps->no_gc_stage_[0]=___ARG1; ___ps->no_gc_stage_[1]=___ARG2; ___ps->no_gc_stage_[2]=___ARG3; ___RESULT=___VOID;"
+  (##c-code "___ps->zero_gc_stage_[0]=___ARG1; ___ps->zero_gc_stage_[1]=___ARG2; ___ps->zero_gc_stage_[2]=___ARG3; ___RESULT=___VOID;"
             a0 a1 a2))
 
-(define-prim (##no-gc-stage-345! a3 a4 a5)
+(define-prim (##zero-gc-stage-345! a3 a4 a5)
   (##declare (not interrupts-enabled))
-  (##c-code "___ps->no_gc_stage_[3]=___ARG1; ___ps->no_gc_stage_[4]=___ARG2; ___ps->no_gc_stage_[5]=___ARG3; ___RESULT=___VOID;"
+  (##c-code "___ps->zero_gc_stage_[3]=___ARG1; ___ps->zero_gc_stage_[4]=___ARG2; ___ps->zero_gc_stage_[5]=___ARG3; ___RESULT=___VOID;"
             a3 a4 a5))
 
-(define-prim (##no-gc-stage-67! a6 a7)
+(define-prim (##zero-gc-stage-67! a6 a7)
   (##declare (not interrupts-enabled))
-  (##c-code "___ps->no_gc_stage_[6]=___ARG1; ___ps->no_gc_stage_[7]=___ARG2; ___RESULT=___VOID;"
+  (##c-code "___ps->zero_gc_stage_[6]=___ARG1; ___ps->zero_gc_stage_[7]=___ARG2; ___RESULT=___VOID;"
             a6 a7))
 
-(define-prim (##call-in-no-gc-region-staged scratch-words proc nargs)
+(define-prim (##call-in-zero-gc-region-staged scratch-words proc nargs)
   (##declare (not interrupts-enabled))
   (##c-code #<<end-of-code
 
@@ -699,30 +699,30 @@ ___SIZE_TS sw = (___FIXNUMP(___ARG1) && ___INT(___ARG1) > 0)
 int na = ___FIXNUMP(___ARG3) ? ___CAST(int, ___INT(___ARG3)) : -1;
 for (i = 0; i < 8; i++)
   {
-    local_args[i] = ___ps->no_gc_stage_[i];
-    ___ps->no_gc_stage_[i] = ___FIX(0);
+    local_args[i] = ___ps->zero_gc_stage_[i];
+    ___ps->zero_gc_stage_[i] = ___FIX(0);
   }
 ___FRAME_STORE_RA(___R0)
 ___W_ALL
-res = ___EXT(___call_in_no_gc_region) (___ps, ___ARG2, na, local_args, sw, &viol);
+res = ___EXT(___call_in_zero_gc_region) (___ps, ___ARG2, na, local_args, sw, &viol);
 ___R_ALL
 ___SET_R0(___FRAME_FETCH_RA)
-___ps->no_gc_violation_ = viol;
+___ps->zero_gc_violation_ = viol;
 ___RESULT = (viol != 0) ? ___ABSENT : res;
 
 end-of-code
             scratch-words proc nargs))
 
-(define ##no-gc-pre-enter-hook #f)
+(define ##zero-gc-pre-enter-hook #f)
 
-(define-prim (##no-gc-pre-enter-hook-set! proc)
-  (set! ##no-gc-pre-enter-hook proc))
+(define-prim (##zero-gc-pre-enter-hook-set! proc)
+  (set! ##zero-gc-pre-enter-hook proc))
 
-(define-prim (##no-gc-region-last-violation)
+(define-prim (##zero-gc-region-last-violation)
   (##declare (not interrupts-enabled))
-  (##c-code "___RESULT = ___FIX(___ps->no_gc_violation_);"))
+  (##c-code "___RESULT = ___FIX(___ps->zero_gc_violation_);"))
 
-(define-prim (##with-no-gc-scratch-region
+(define-prim (##with-zero-gc-scratch-region
               scratch-words
               proc
               #!optional
@@ -735,10 +735,10 @@ end-of-code
               (a6 (macro-absent-obj))
               (a7 (macro-absent-obj)))
   (##declare (not interrupts-enabled))
-  (let ((hook ##no-gc-pre-enter-hook))
+  (let ((hook ##zero-gc-pre-enter-hook))
     (if (and hook
              (##c-code
-              "___RESULT = ___BOOLEAN(___ps->no_gc_region_active_ == 0 && ___ps->no_gc_region_depth_ == 0);"))
+              "___RESULT = ___BOOLEAN(___ps->zero_gc_region_active_ == 0 && ___ps->zero_gc_region_depth_ == 0);"))
         (hook)))
   (let* ((na (cond ((##eq? a0 (macro-absent-obj)) 0)
                    ((##eq? a1 (macro-absent-obj)) 1)
@@ -750,19 +750,19 @@ end-of-code
                    ((##eq? a7 (macro-absent-obj)) 7)
                    (else 8)))
          (res (begin
-                (if (##fx> na 0) (##no-gc-stage-012! a0 a1 a2))
-                (if (##fx> na 3) (##no-gc-stage-345! a3 a4 a5))
-                (if (##fx> na 6) (##no-gc-stage-67! a6 a7))
-                (##call-in-no-gc-region-staged scratch-words proc na))))
+                (if (##fx> na 0) (##zero-gc-stage-012! a0 a1 a2))
+                (if (##fx> na 3) (##zero-gc-stage-345! a3 a4 a5))
+                (if (##fx> na 6) (##zero-gc-stage-67! a6 a7))
+                (##call-in-zero-gc-region-staged scratch-words proc na))))
     (##c-code
-     "if (___ps->no_gc_region_active_ == 0 && ___ps->no_gc_region_depth_ == 0)
-        ___AW_STORE_RELEASE(&___ps->no_gc_blocking_wait_, 0);
+     "if (___ps->zero_gc_region_active_ == 0 && ___ps->zero_gc_region_depth_ == 0)
+        ___AW_STORE_RELEASE(&___ps->zero_gc_blocking_wait_, 0);
       ___RESULT = ___VOID;")
     (if (##eq? res (macro-absent-obj))
-        (##raise (##vector 'no-gc-region-violation (##no-gc-region-last-violation) proc))
+        (##raise (##vector 'zero-gc-region-violation (##zero-gc-region-last-violation) proc))
         res)))
 
-(define-prim (##with-no-gc-region
+(define-prim (##with-zero-gc-region
               proc
               #!optional
               (a0 (macro-absent-obj))
@@ -773,9 +773,9 @@ end-of-code
               (a5 (macro-absent-obj))
               (a6 (macro-absent-obj))
               (a7 (macro-absent-obj)))
-  (##with-no-gc-scratch-region 0 proc a0 a1 a2 a3 a4 a5 a6 a7))
+  (##with-zero-gc-scratch-region 0 proc a0 a1 a2 a3 a4 a5 a6 a7))
 
-(define-prim (##no-gc-region-stats)
+(define-prim (##zero-gc-region-stats)
   (let ((v (##make-vector 4 0)))
     (##c-code #<<end-of-code
 
@@ -791,21 +791,21 @@ ___SIZE_TS peak = 0;
   for (k = 0; k < np; k++)
     {
       ___processor_state kp = ___PSTATE_FROM_PROCESSOR_ID(k, vms);
-      entries += kp->no_gc_entries_;
-      viols += kp->no_gc_violations_;
-      if (kp->no_gc_scratch_peak_words_ > peak)
-        peak = kp->no_gc_scratch_peak_words_;
+      entries += kp->zero_gc_entries_;
+      viols += kp->zero_gc_violations_;
+      if (kp->zero_gc_scratch_peak_words_ > peak)
+        peak = kp->zero_gc_scratch_peak_words_;
     }
 }
 #else
-entries = ___ps->no_gc_entries_;
-viols = ___ps->no_gc_violations_;
-peak = ___ps->no_gc_scratch_peak_words_;
+entries = ___ps->zero_gc_entries_;
+viols = ___ps->zero_gc_violations_;
+peak = ___ps->zero_gc_scratch_peak_words_;
 #endif
 ___VECTORSET(v, ___FIX(0), ___FIX(entries))
 ___VECTORSET(v, ___FIX(1), ___FIX(viols))
 ___VECTORSET(v, ___FIX(2), ___FIX(peak))
-___VECTORSET(v, ___FIX(3), ___FIX(___ps->no_gc_region_depth_))
+___VECTORSET(v, ___FIX(3), ___FIX(___ps->zero_gc_region_depth_))
 ___RESULT = v;
 
 end-of-code

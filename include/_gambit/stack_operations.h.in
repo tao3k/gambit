@@ -56,7 +56,7 @@ do { \
   if (___EXPECT_FALSE(___ps->mem.satb_active_ != 0)) \
     { \
       ___SCMOBJ ___sg_old = ___GLO(i,glo); \
-      if (___EXPECT_FALSE(___ps->no_gc_region_active_ != 0)) \
+      if (___EXPECT_FALSE(___ps->zero_gc_region_active_ != 0)) \
         ___EXT(___gc_satb_barrier_val)(___ps, ___FIX(0)); \
       if (___MEM_ALLOCATED(___sg_old)) \
         ___EXT(___gc_satb_barrier_val)(___ps, ___sg_old); \
