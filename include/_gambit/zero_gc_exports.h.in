@@ -345,3 +345,45 @@ ___IMP_FUNC(___SCMOBJ,___zero_gc_slab_read_words)
          ___SCMOBJ src_idx_obj,
          int expected_subtype),
         ());
+___IMP_FUNC(___SCMOBJ,___zero_gc_slab_fd_try_read)
+   ___P((___processor_state ___ps,
+         ___SCMOBJ slab,
+         ___SCMOBJ handle_obj,
+         ___SCMOBJ fd_obj,
+         ___SCMOBJ off_obj,
+         ___SCMOBJ max_len_obj),
+        ());
+___IMP_FUNC(___SCMOBJ,___zero_gc_slab_fd_try_write)
+   ___P((___processor_state ___ps,
+         ___SCMOBJ slab,
+         ___SCMOBJ handle_obj,
+         ___SCMOBJ fd_obj,
+         ___SCMOBJ off_obj,
+         ___SCMOBJ len_obj),
+        ());
+___IMP_FUNC(___SCMOBJ,___zero_gc_slab_fd_read)
+   ___P((___processor_state ___ps,
+         ___SCMOBJ slab,
+         ___SCMOBJ handle_obj,
+         ___SCMOBJ fd_obj,
+         ___SCMOBJ off_obj,
+         ___SCMOBJ max_len_obj),
+        ());
+___IMP_FUNC(___SCMOBJ,___zero_gc_slab_fd_write)
+   ___P((___processor_state ___ps,
+         ___SCMOBJ slab,
+         ___SCMOBJ handle_obj,
+         ___SCMOBJ fd_obj,
+         ___SCMOBJ off_obj,
+         ___SCMOBJ len_obj),
+        ());
+___IMP_FUNC(___SCMOBJ,___zero_gc_fd_set_nonblock)
+   ___P((___SCMOBJ fd_obj,
+         ___SCMOBJ enable_obj),
+        ());
+___IMP_FUNC(___SCMOBJ,___zero_gc_fd_pipe)
+   ___P((___SCMOBJ out_s64vec),
+        ());
+___IMP_FUNC(___SCMOBJ,___zero_gc_fd_close)
+   ___P((___SCMOBJ fd_obj),
+        ());

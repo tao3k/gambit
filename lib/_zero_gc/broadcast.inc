@@ -34,14 +34,15 @@
  *   - `ZeroGcSpmcBroadcastRefinement.lean` (unbounded inductive + 4/4 BackwardSearch mutants)
  */
 
-#define ___ZERO_GC_BCAST_MAGIC_HI  ___CAST(___U64, 0x474D425442435331ULL)
-#define ___ZERO_GC_BCAST_HDR_BYTES 192
+#define ___ZERO_GC_BCAST_MAGIC_HI   ___CAST(___U64, 0x474D425442435331ULL)
+#define ___ZERO_GC_BCAST_CACHELINE  128
+#define ___ZERO_GC_BCAST_HDR_BYTES  384
 #define ___ZERO_GC_BCAST_META_BYTES (2 * sizeof(___atomic_word_box))
 
 
 typedef struct ___zero_gc_bcast_hdr_struct
   {
-    /* Line 0 (bytes 0..63): immutable channel geometry. */
+    /* Line 0 (bytes 0..127): immutable channel geometry. */
     union
       {
         struct
@@ -53,37 +54,41 @@ typedef struct ___zero_gc_bcast_hdr_struct
             ___UWORD slot_stride;
             ___UWORD total_bytes;
           } m;
-        unsigned char pad[64];
+        unsigned char pad[___ZERO_GC_BCAST_CACHELINE];
       } line0;
 
-    /* Line 1 (bytes 64..127): wait-free single-producer monotonic sequence. */
+    /* Line 1 (bytes 128..255): wait-free single-producer monotonic sequence. */
     union
       {
         struct
           {
             ___atomic_word_box write_seq_;
           } p;
-        unsigned char pad[64];
+        unsigned char pad[___ZERO_GC_BCAST_CACHELINE];
       } line1;
 
-    /* Line 2 (bytes 128..191): multi-waiter Dekker (epoch << 16) | waiter_count. */
+    /* Line 2 (bytes 256..383): multi-waiter Dekker (epoch << 16) | waiter_count. */
     union
       {
         struct
           {
             ___atomic_u32_box wait_word_;
           } w;
-        unsigned char pad[64];
+        unsigned char pad[___ZERO_GC_BCAST_CACHELINE];
       } line2;
   } ___zero_gc_bcast_hdr_struct;
 
+typedef char ___zero_gc_bcast_hdr_size_assert
+  [(sizeof (___zero_gc_bcast_hdr_struct) == ___ZERO_GC_BCAST_HDR_BYTES) ? 1 : -1];
 
-static ___UWORD zero_gc_bcast_align64
+
+static ___UWORD zero_gc_bcast_align_line
    ___P((___UWORD n),
         (n)
 ___UWORD n;)
 {
-  return (n + 63) & ~___CAST(___UWORD, 63);
+  return (n + (___ZERO_GC_BCAST_CACHELINE - 1))
+         & ~___CAST(___UWORD, ___ZERO_GC_BCAST_CACHELINE - 1);
 }
 
 
@@ -109,18 +114,18 @@ ___UWORD *total_out;)
   if (slot_bytes < 8 || slot_bytes > (1U << 24))
     return 0;
 
-  stride = zero_gc_bcast_align64 (___CAST(___UWORD, ___ZERO_GC_BCAST_META_BYTES) + slot_bytes);
+  stride = zero_gc_bcast_align_line (___CAST(___UWORD, ___ZERO_GC_BCAST_META_BYTES) + slot_bytes);
   if (stride == 0 || slot_count > (___CAST(___UWORD, ___MAX_FIX) - ___ZERO_GC_BCAST_HDR_BYTES) / stride)
     return 0;
 
   payload_total = slot_count * stride;
-  if (payload_total > ___CAST(___UWORD, ___MAX_FIX) - ___ZERO_GC_BCAST_HDR_BYTES - 63)
+  if (payload_total > ___CAST(___UWORD, ___MAX_FIX) - ___ZERO_GC_BCAST_HDR_BYTES - (___ZERO_GC_BCAST_CACHELINE - 1))
     return 0;
 
   if (stride_out != NULL)
     *stride_out = stride;
   if (total_out != NULL)
-    *total_out = 63 + ___ZERO_GC_BCAST_HDR_BYTES + payload_total;
+    *total_out = (___ZERO_GC_BCAST_CACHELINE - 1) + ___ZERO_GC_BCAST_HDR_BYTES + payload_total;
   return 1;
 }
 
@@ -156,7 +161,8 @@ unsigned char **slots_out;)
 
   bytes = ___CAST(___UWORD, ___HD_BYTES(head));
   raw = ___CAST(unsigned char*, ___BODY_AS(ring, ___tSUBTYPED));
-  aligned_u = (___CAST(___UWORD, raw) + 63) & ~___CAST(___UWORD, 63);
+  aligned_u = (___CAST(___UWORD, raw) + (___ZERO_GC_BCAST_CACHELINE - 1))
+              & ~___CAST(___UWORD, ___ZERO_GC_BCAST_CACHELINE - 1);
   aligned_ptr = ___CAST(unsigned char*, aligned_u);
   hdr_off = ___CAST(___UWORD, aligned_ptr - raw);
 
@@ -371,7 +377,8 @@ ___SCMOBJ slot_bytes_obj;)
   raw = ___CAST(unsigned char*, ___BODY_AS(ring, ___tSUBTYPED));
   memset (raw, 0, total_bytes);
 
-  aligned_u = (___CAST(___UWORD, raw) + 63) & ~___CAST(___UWORD, 63);
+  aligned_u = (___CAST(___UWORD, raw) + (___ZERO_GC_BCAST_CACHELINE - 1))
+              & ~___CAST(___UWORD, ___ZERO_GC_BCAST_CACHELINE - 1);
   aligned_ptr = ___CAST(unsigned char*, aligned_u);
   hdr = ___CAST(___zero_gc_bcast_hdr_struct*, aligned_ptr);
   hdr->line0.m.slot_count = sc;

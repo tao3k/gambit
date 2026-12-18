@@ -13,17 +13,19 @@
  *     introduces zero new GC object types, requires zero GC pointer scanning,
  *     and passes straight through `##with-zero-gc-region` leaf-still validation
  *     and refcount pinning strictly prior to outer park.
- *   - Header is placed at the first 64-byte-aligned address inside the still
- *     body (constant for the lifetime of the immovable still object):
- *       Line 0 (bytes   0..63) : immutable geometry (`magic`, `slot_count`,
+ *   - Header is placed at the first 128-byte-aligned address inside the still
+ *     body (constant for the lifetime of the immovable still object) to
+ *     eliminate false sharing on both 64-byte x86-64 and 128-byte ARM64
+ *     cache lines:
+ *       Line 0 (bytes   0..127): immutable geometry (`magic`, `slot_count`,
  *                                `mask`, `slot_bytes`, `slot_stride`,
  *                                `total_payload_bytes`).
- *       Line 1 (bytes  64..127): shared multi-producer CAS cursor `enqueue_pos_`.
- *       Line 2 (bytes 128..191): single-consumer cursor `dequeue_pos_`.
- *       Line 3 (bytes 192..255): generation-tagged off-heap futex `wait_word_`
+ *       Line 1 (bytes 128..255): shared multi-producer CAS cursor `enqueue_pos_`.
+ *       Line 2 (bytes 256..383): single-consumer cursor `dequeue_pos_`.
+ *       Line 3 (bytes 384..511): generation-tagged off-heap futex `wait_word_`
  *                                isolated on its own cache line (zero false
  *                                sharing with producer/consumer cursors).
- *       Bytes  256+            : `slot_count` 64-byte-aligned slots, each
+ *       Bytes  512+            : `slot_count` 128-byte-aligned slots, each
  *                                beginning with an atomic `seq_` turnstile
  *                                (initialized to `0..slot_count-1`) followed
  *                                by `slot_bytes` of payload storage.
@@ -36,8 +38,8 @@
  */
 
 #define ___ZERO_GC_MPSC_MAGIC          ___CAST(___U64, 0x474D42544D505331ULL)
-#define ___ZERO_GC_MPSC_CACHELINE      64
-#define ___ZERO_GC_MPSC_HDR_BYTES      256
+#define ___ZERO_GC_MPSC_CACHELINE      128
+#define ___ZERO_GC_MPSC_HDR_BYTES      512
 #define ___ZERO_GC_MPSC_MIN_SLOTS      2
 #define ___ZERO_GC_MPSC_MAX_SLOTS      1048576
 #define ___ZERO_GC_MPSC_MIN_SLOT_BYTES 8

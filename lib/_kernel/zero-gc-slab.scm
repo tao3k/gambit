@@ -291,4 +291,106 @@ end-of-code
             count
             src-idx))
 
+(define-prim (##zero-gc-slab-fd-try-read! slab handle fd offset max-len)
+  (##declare (not interrupts-enabled))
+  (##c-code #<<end-of-code
+
+___RESULT = ___EXT(___zero_gc_slab_fd_try_read) (___ps, ___ARG1, ___ARG2, ___ARG3, ___ARG4, ___ARG5);
+
+end-of-code
+            slab
+            handle
+            fd
+            offset
+            max-len))
+
+(define-prim (##zero-gc-slab-fd-try-write! slab handle fd offset len)
+  (##declare (not interrupts-enabled))
+  (##c-code #<<end-of-code
+
+___RESULT = ___EXT(___zero_gc_slab_fd_try_write) (___ps, ___ARG1, ___ARG2, ___ARG3, ___ARG4, ___ARG5);
+
+end-of-code
+            slab
+            handle
+            fd
+            offset
+            len))
+
+(define-prim ##zero-gc-slab-fd-read-park!
+  (c-lambda (scheme-object  ;; slab
+             scheme-object  ;; handle
+             scheme-object  ;; fd
+             scheme-object  ;; offset
+             scheme-object) ;; max-len
+            scheme-object
+   "___return(___EXT(___zero_gc_slab_fd_read) (___ps, ___arg1, ___arg2, ___arg3, ___arg4, ___arg5));"))
+
+(define-prim ##zero-gc-slab-fd-write-park!
+  (c-lambda (scheme-object  ;; slab
+             scheme-object  ;; handle
+             scheme-object  ;; fd
+             scheme-object  ;; offset
+             scheme-object) ;; len
+            scheme-object
+   "___return(___EXT(___zero_gc_slab_fd_write) (___ps, ___arg1, ___arg2, ___arg3, ___arg4, ___arg5));"))
+
+(define-prim (##zero-gc-slab-fd-read! slab handle fd offset max-len)
+  (##declare (not interrupts-enabled))
+  (let ((normal?
+         (##c-code
+          "___RESULT = ___BOOLEAN(___ps->zero_gc_region_active_ == 0 && ___ps->zero_gc_region_depth_ == 0);")))
+    (if normal?
+        (let ((hook ##zero-gc-pre-enter-hook))
+          (if hook (hook))))
+    (let ((res (##zero-gc-slab-fd-read-park! slab handle fd offset max-len)))
+      (if normal?
+          (##c-code
+           "___AW_STORE_RELEASE(&___ps->zero_gc_blocking_wait_, 0);
+            ___RESULT = ___VOID;"))
+      res)))
+
+(define-prim (##zero-gc-slab-fd-write! slab handle fd offset len)
+  (##declare (not interrupts-enabled))
+  (let ((normal?
+         (##c-code
+          "___RESULT = ___BOOLEAN(___ps->zero_gc_region_active_ == 0 && ___ps->zero_gc_region_depth_ == 0);")))
+    (if normal?
+        (let ((hook ##zero-gc-pre-enter-hook))
+          (if hook (hook))))
+    (let ((res (##zero-gc-slab-fd-write-park! slab handle fd offset len)))
+      (if normal?
+          (##c-code
+           "___AW_STORE_RELEASE(&___ps->zero_gc_blocking_wait_, 0);
+            ___RESULT = ___VOID;"))
+      res)))
+
+(define-prim (##zero-gc-fd-set-nonblock! fd enable?)
+  (##declare (not interrupts-enabled))
+  (##c-code #<<end-of-code
+
+___RESULT = ___EXT(___zero_gc_fd_set_nonblock) (___ARG1, ___ARG2);
+
+end-of-code
+            fd
+            enable?))
+
+(define-prim (##zero-gc-fd-pipe! out-s64vec)
+  (##declare (not interrupts-enabled))
+  (##c-code #<<end-of-code
+
+___RESULT = ___EXT(___zero_gc_fd_pipe) (___ARG1);
+
+end-of-code
+            out-s64vec))
+
+(define-prim (##zero-gc-fd-close! fd)
+  (##declare (not interrupts-enabled))
+  (##c-code #<<end-of-code
+
+___RESULT = ___EXT(___zero_gc_fd_close) (___ARG1);
+
+end-of-code
+            fd))
+
 ;;;============================================================================

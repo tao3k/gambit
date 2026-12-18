@@ -12,18 +12,20 @@
  *     introduces zero new GC object types, requires zero GC pointer scanning,
  *     and passes straight through `##with-zero-gc-region` leaf-still validation
  *     and refcount pinning strictly prior to outer park.
- *   - Header is placed at the first 64-byte-aligned address inside the still
- *     body (constant for the lifetime of the immovable still object):
- *       Line 0 (bytes   0..63) : immutable geometry (`magic`, `slot_count`,
+ *   - Header is placed at the first 128-byte-aligned address inside the still
+ *     body (constant for the lifetime of the immovable still object) to
+ *     eliminate false sharing on both 64-byte x86-64 and 128-byte ARM64
+ *     cache lines:
+ *       Line 0 (bytes   0..127): immutable geometry (`magic`, `slot_count`,
  *                                `mask`, `slot_bytes`, `total_payload_bytes`).
- *       Line 1 (bytes  64..127): producer-owned `tail_` (release-published) +
+ *       Line 1 (bytes 128..255): producer-owned `tail_` (release-published) +
  *                                producer-local shadow `cached_head_`.
- *       Line 2 (bytes 128..191): consumer-owned `head_` (release-published) +
+ *       Line 2 (bytes 256..383): consumer-owned `head_` (release-published) +
  *                                consumer-local shadow `cached_tail_`.
- *       Line 3 (bytes 192..255): generation-tagged off-heap futex `wait_word_`
+ *       Line 3 (bytes 384..511): generation-tagged off-heap futex `wait_word_`
  *                                isolated on its own cache line (zero false
  *                                sharing with producer/consumer cursors).
- *       Bytes  256+            : contiguous 64-byte-aligned payload slots.
+ *       Bytes  512+            : contiguous 128-byte-aligned payload slots.
  *
  * Weak-Memory Ordering & Formal Proofs
  * (`verification/gambit-smp-formal/modern-design/asymmetric-gc-handshake/`):
@@ -33,8 +35,8 @@
  */
 
 #define ___ZERO_GC_RING_MAGIC          ___CAST(___U64, 0x474D4254524E4731ULL)
-#define ___ZERO_GC_RING_CACHELINE      64
-#define ___ZERO_GC_RING_HDR_BYTES      256
+#define ___ZERO_GC_RING_CACHELINE      128
+#define ___ZERO_GC_RING_HDR_BYTES      512
 #define ___ZERO_GC_RING_MIN_SLOTS      2
 #define ___ZERO_GC_RING_MAX_SLOTS      1048576
 #define ___ZERO_GC_RING_MIN_SLOT_BYTES 8
