@@ -675,6 +675,10 @@
   (##declare (not interrupts-enabled))
   (##void))
 
+(define-prim (##thread-void-defer-action!)
+  (##declare (not interrupts-enabled))
+  (##void))
+
 (define-prim (##thread-abandoned-mutex-action!)
   (##declare (not interrupts-enabled))
   (macro-raise (macro-make-constant-abandoned-mutex-exception)))

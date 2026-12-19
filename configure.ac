@@ -1319,26 +1319,6 @@ AC_SUBST(CONF_SINGLE_MULTIPLE_VMS)
 
 ###############################################################################
 #
-# Check if the runtime system must be compiled to support multiple OS
-# threads per Gambit VM instance.  In other words, is it allowed for
-# multiple OS threads to be running in a given VM instance?
-
-AC_ARG_ENABLE(multiple-threaded-vms,
-              AS_HELP_STRING([--enable-multiple-threaded-vms],
-                             [support multiple OS threads per Gambit VM instance (default is NO)]),
-              ENABLE_MULTIPLE_THREADED_VMS=$enableval,
-              ENABLE_MULTIPLE_THREADED_VMS=no)
-
-if test "$ENABLE_MULTIPLE_THREADED_VMS" = no; then
-  CONF_SINGLE_MULTIPLE_THREADED_VMS="___SINGLE_THREADED_VMS"
-else
-  CONF_SINGLE_MULTIPLE_THREADED_VMS="___MULTIPLE_THREADED_VMS"
-fi
-
-AC_SUBST(CONF_SINGLE_MULTIPLE_THREADED_VMS)
-
-###############################################################################
-#
 # Check if the SMP Scheme thread scheduler should be enabled.
 
 AC_ARG_ENABLE(smp,
@@ -1352,6 +1332,31 @@ if test "$ENABLE_SMP" = yes; then
 else
   RTLIB_COND_EXPAND_FEATURES="$RTLIB_COND_EXPAND_FEATURES(define-cond-expand-feature|disable-smp|)"
 fi
+
+###############################################################################
+#
+# Check if the runtime system must be compiled to support multiple OS
+# threads per Gambit VM instance.  In other words, is it allowed for
+# multiple OS threads to be running in a given VM instance?
+# When --enable-smp is enabled, default to YES and reject an explicit disable.
+
+AC_ARG_ENABLE(multiple-threaded-vms,
+              AS_HELP_STRING([--enable-multiple-threaded-vms],
+                             [support multiple OS threads per Gambit VM instance (default is YES with --enable-smp, otherwise NO)]),
+              ENABLE_MULTIPLE_THREADED_VMS=$enableval,
+              ENABLE_MULTIPLE_THREADED_VMS=$ENABLE_SMP)
+
+if test "$ENABLE_SMP" = yes -a "$ENABLE_MULTIPLE_THREADED_VMS" = no; then
+  AC_MSG_ERROR([--enable-smp requires --enable-multiple-threaded-vms (cannot combine with --disable-multiple-threaded-vms)])
+fi
+
+if test "$ENABLE_MULTIPLE_THREADED_VMS" = no; then
+  CONF_SINGLE_MULTIPLE_THREADED_VMS="___SINGLE_THREADED_VMS"
+else
+  CONF_SINGLE_MULTIPLE_THREADED_VMS="___MULTIPLE_THREADED_VMS"
+fi
+
+AC_SUBST(CONF_SINGLE_MULTIPLE_THREADED_VMS)
 
 ###############################################################################
 #

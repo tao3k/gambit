@@ -24,6 +24,15 @@
 #endif
 #define ___STILL_HEADER (___STILL_BODY-1)
 
+#if defined(__STDC_VERSION__) && __STDC_VERSION__ >= 201112L
+_Static_assert((___STILL_MARK - ___STILL_BODY) == ___GC_STILL_MARK_BODY_OFFSET,
+               "still mark body offset mismatch");
+_Static_assert(___sizeof_msection_full(___MSECTION_SIZE) <= ___GC_MSECTION_ALIGN_BYTES,
+               "msection full footprint must fit within 1 MiB aligned block");
+_Static_assert((offsetof(___msection, base) % (___GC_CARD_WORDS * ___WS)) == 0,
+               "msection base must be 64-word card aligned");
+#endif
+
 
 /*---------------------------------------------------------------------------*/
 
@@ -155,8 +164,6 @@ void *ptr;)
 }
 
 
-/*---------------------------------------------------------------------------*/
-
 #if !defined(___SINGLE_THREADED_VMS) || !defined(___SINGLE_VM)
 #define GLOBAL_MEM_LOCK()   ___MUTEX_LOCK(___GSTATE->mem.global_mem_lock)
 #define GLOBAL_MEM_UNLOCK() ___MUTEX_UNLOCK(___GSTATE->mem.global_mem_lock)
@@ -164,6 +171,183 @@ void *ptr;)
 #define GLOBAL_MEM_LOCK()
 #define GLOBAL_MEM_UNLOCK()
 #endif
+
+#if (defined(__APPLE__) || defined(__linux__)) && defined(HAVE_SYS_MMAN_H)
+#include <sys/mman.h>
+#endif
+
+#define ___GC_WARM_MSECTION_CAP 128
+
+___HIDDEN ___msection *gc_warm_msection_head = 0;
+___HIDDEN int gc_warm_msection_count = 0;
+___HIDDEN int gc_mmap_1x_aligned_hint = 1;
+
+/*
+ * Allocate and free self-aligned power-of-2 ___msection blocks
+ * (___GC_MSECTION_ALIGN_BYTES = 1 MiB on 64-bit, 512 KiB on 32-bit) so the
+ * write barrier and concurrent SATB marker recover the owning ___msection*
+ * and byte card index via a single mask and shift with zero alignment waste.
+ *
+ * On POSIX systems with anonymous mmap (Linux/macOS), allocate directly via
+ * mmap + immediate unaligned prefix/suffix munmap so repeated 1 MiB aligned
+ * allocations never fragment malloc/sbrk arenas, while a bounded warm pool
+ * (flushed on force_contract and VM teardown) amortizes kernel zero-page
+ * faults across cyclic allocation waves.
+ */
+___HIDDEN ___msection *alloc_msection_aligned_os
+   ___P((___BOOL *is_fresh_os_zero_out),
+        (is_fresh_os_zero_out)
+___BOOL *is_fresh_os_zero_out;)
+{
+#if (defined(__APPLE__) || defined(__linux__)) && defined(HAVE_SYS_MMAN_H)
+  size_t align = ___CAST(size_t, ___GC_MSECTION_ALIGN_BYTES);
+#ifdef MAP_ANONYMOUS
+  int anon_flags = MAP_PRIVATE | MAP_ANONYMOUS;
+#else
+  int anon_flags = MAP_PRIVATE | MAP_ANON;
+#endif
+  void *raw;
+
+  if (gc_mmap_1x_aligned_hint)
+    {
+      raw = mmap (0, align, PROT_READ | PROT_WRITE, anon_flags, -1, 0);
+      if (raw == MAP_FAILED)
+        return 0;
+      if ((___CAST(___UWORD, raw) & ___CAST(___UWORD, align - 1)) == 0)
+        {
+          if (is_fresh_os_zero_out != 0)
+            *is_fresh_os_zero_out = 1;
+          return ___CAST(___msection*, raw);
+        }
+      munmap (raw, align);
+      gc_mmap_1x_aligned_hint = 0;
+    }
+
+  raw = mmap (0, align * 2, PROT_READ | PROT_WRITE, anon_flags, -1, 0);
+  if (raw == MAP_FAILED)
+    return 0;
+  {
+    ___UWORD raw_u = ___CAST(___UWORD, raw);
+    ___UWORD aligned_u =
+      (raw_u + ___CAST(___UWORD, align - 1)) & ~___CAST(___UWORD, align - 1);
+    size_t prefix = ___CAST(size_t, aligned_u - raw_u);
+    size_t suffix = align - prefix;
+    if (prefix > 0)
+      munmap (raw, prefix);
+    if (suffix > 0)
+      munmap (___CAST(void*, aligned_u + ___CAST(___UWORD, align)), suffix);
+    if (is_fresh_os_zero_out != 0)
+      *is_fresh_os_zero_out = 1;
+    return ___CAST(___msection*, aligned_u);
+  }
+#elif defined(_POSIX_C_SOURCE) && _POSIX_C_SOURCE >= 200112L
+  void *ptr = 0;
+  if (posix_memalign (&ptr,
+                      ___CAST(size_t, ___GC_MSECTION_ALIGN_BYTES),
+                      ___CAST(size_t, ___GC_MSECTION_ALIGN_BYTES)) != 0)
+    return 0;
+  if (is_fresh_os_zero_out != 0)
+    *is_fresh_os_zero_out = 0;
+  return ___CAST(___msection*, ptr);
+#else
+  if (is_fresh_os_zero_out != 0)
+    *is_fresh_os_zero_out = 0;
+  return ___CAST(___msection*,
+                 alloc_mem_aligned_heap
+                   (___WORDS(___sizeof_msection_full(___MSECTION_SIZE)),
+                    ___GC_MSECTION_ALIGN_WORDS,
+                    0));
+#endif
+}
+
+
+___HIDDEN void free_msection_aligned_os
+   ___P((___msection *sec),
+        (sec)
+___msection *sec;)
+{
+#if (defined(__APPLE__) || defined(__linux__)) && defined(HAVE_SYS_MMAN_H)
+  if (sec != 0)
+    munmap (sec, ___CAST(size_t, ___GC_MSECTION_ALIGN_BYTES));
+#elif defined(_POSIX_C_SOURCE) && _POSIX_C_SOURCE >= 200112L
+  free (sec);
+#else
+  free_mem_aligned_heap (sec);
+#endif
+}
+
+
+___HIDDEN ___msection *alloc_msection_aligned_ex
+   ___P((___BOOL *is_fresh_os_zero_out),
+        (is_fresh_os_zero_out)
+___BOOL *is_fresh_os_zero_out;)
+{
+  ___msection *sec = 0;
+  GLOBAL_MEM_LOCK();
+  if (gc_warm_msection_head != 0)
+    {
+      sec = gc_warm_msection_head;
+      gc_warm_msection_head = sec->next;
+      gc_warm_msection_count--;
+    }
+  GLOBAL_MEM_UNLOCK();
+  if (sec != 0)
+    {
+      if (is_fresh_os_zero_out != 0)
+        *is_fresh_os_zero_out = 0;
+      return sec;
+    }
+  return alloc_msection_aligned_os (is_fresh_os_zero_out);
+}
+
+
+___HIDDEN void free_msection_aligned_pool
+   ___P((___msection *sec,
+         ___BOOL allow_cache),
+        (sec,
+         allow_cache)
+___msection *sec;
+___BOOL allow_cache;)
+{
+  if (sec == 0)
+    return;
+  if (allow_cache)
+    {
+      ___BOOL cached = 0;
+      GLOBAL_MEM_LOCK();
+      if (gc_warm_msection_count < ___GC_WARM_MSECTION_CAP)
+        {
+          sec->next = gc_warm_msection_head;
+          gc_warm_msection_head = sec;
+          gc_warm_msection_count++;
+          cached = 1;
+        }
+      GLOBAL_MEM_UNLOCK();
+      if (cached)
+        return;
+    }
+  free_msection_aligned_os (sec);
+}
+
+
+___HIDDEN void flush_warm_msection_pool ___PVOID
+{
+  ___msection *list;
+  GLOBAL_MEM_LOCK();
+  list = gc_warm_msection_head;
+  gc_warm_msection_head = 0;
+  gc_warm_msection_count = 0;
+  GLOBAL_MEM_UNLOCK();
+  while (list != 0)
+    {
+      ___msection *next = list->next;
+      free_msection_aligned_os (list);
+      list = next;
+    }
+}
+
+
+/*---------------------------------------------------------------------------*/
 
 /* Allocation of reference counted blocks of memory. */
 
@@ -214,6 +398,7 @@ ___SIZE_T bytes;)
   if (h != 0)
     {
       ___AW_INIT_SET (&h->refcount, 1);
+      h->owner_ps = 0;
       h->data = ___FAL;
 
       return ___CAST_VOIDPTR(h+1);
@@ -234,6 +419,9 @@ void *ptr;)
   ___PSGET
   ___rc_header *h = ___CAST(___rc_header*, ptr) - 1;
   ___rc_header *head = &rc_head;
+
+  ___WORD_STORE_RELAXED(&___ps->mem.local_young_escaped_, 1);
+  h->owner_ps = ___ps;
 
   GLOBAL_MEM_LOCK();
   {
@@ -350,9 +538,14 @@ ___EXP_FUNC(___SCMOBJ,___data_rc)
 void *ptr;)
 {
   ___rc_header *h = ___CAST(___rc_header*,ptr) - 1;
-  return h->data;
+  return ___WORD_LOAD_ACQUIRE(___CAST(___VOLATILE ___WORD*, &h->data));
 }
 
+
+___EXP_FUNC(void,___gc_satb_barrier_val)
+   ___P((___processor_state ___ps,
+         ___SCMOBJ old_val),
+        ());
 
 ___EXP_FUNC(void,___set_data_rc)
    ___P((void *ptr,
@@ -363,7 +556,25 @@ void *ptr;
 ___SCMOBJ val;)
 {
   ___rc_header *h = ___CAST(___rc_header*,ptr) - 1;
-  h->data = val;
+  ___processor_state owner_ps = h->owner_ps;
+  ___processor_state caller_ps = ___PSTATE;
+  ___processor_state barrier_ps = (caller_ps != 0) ? caller_ps : owner_ps;
+  ___SCMOBJ old_val = ___WORD_LOAD_ACQUIRE(___CAST(___VOLATILE ___WORD*, &h->data));
+
+  if (barrier_ps != 0 &&
+      ___EXPECT_FALSE(barrier_ps->mem.satb_active_ != 0) &&
+      ___MEM_ALLOCATED(old_val))
+    ___gc_satb_barrier_val (barrier_ps, old_val);
+
+  if (___MEM_ALLOCATED(val))
+    {
+      if (owner_ps != 0)
+        ___WORD_STORE_RELAXED(&owner_ps->mem.local_young_escaped_, 1);
+      if (caller_ps != 0 && caller_ps != owner_ps)
+        ___WORD_STORE_RELAXED(&caller_ps->mem.local_young_escaped_, 1);
+    }
+
+  ___WORD_STORE_RELEASE(___CAST(___VOLATILE ___WORD*, &h->data), val);
 }
 
 

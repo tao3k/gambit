@@ -36,6 +36,10 @@ ___SIZE_TS requested_words_still;)
   ___PSGET
   ___sync_op_struct sop;
 
+  /* Fast-path NO-GLOBAL-STW per-core local nursery collection (0 other cores stopped). */
+  if (requested_words_still == 0 && ___gc_try_local_nursery_collect (___ps))
+    return 0;
+
   sop.op = OP_GARBAGE_COLLECT;
   sop.arg[0] = requested_words_still;
 

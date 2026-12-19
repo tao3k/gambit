@@ -63,7 +63,7 @@
 #define ___MAX_NB_PARMS         1024
 #define ___MAX_NB_ARGS          8192
 #define ___MAX_NB_FRAME_SLOTS   8192
-#define ___MSECTION_SIZE        131072
+#define ___MSECTION_SIZE        (___GC_MSECTION_ALIGN_WORDS - ___GC_MSECTION_META_WORDS)
 #define ___MSECTION_FUDGE       (___MAX_NB_FRAME_SLOTS+1+___SUBTYPED_BODY)
 #define ___MSECTION_WASTE       (___MSECTION_FUDGE/16)
 #define ___MSECTION_BIGGEST     255
@@ -116,6 +116,14 @@ extern void ___cleanup_mem ___PVOID;
 extern ___BOOL ___garbage_collect_pstate
    ___P((___processor_state ___ps,
          ___SIZE_TS requested_words_still),
+        ());
+
+extern ___BOOL ___gc_try_local_nursery_collect
+   ___P((___processor_state ___ps),
+        ());
+
+extern ___BOOL ___gc_idle_cooperative_step
+   ___P((___processor_state ___ps),
         ());
 
 

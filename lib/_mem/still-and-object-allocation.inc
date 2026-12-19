@@ -107,14 +107,15 @@ ___SIZE_TS bytes;)
   if (ptr == 0)
     return ___FIX(___HEAP_OVERFLOW_ERR);
 
-  base = ___CAST_WORDPTR(ptr);
+  base = ___CAST(___WORD*,ptr);
   body = base + ___PERM_BODY;
 
 #ifdef ___USE_HANDLES
-  base[___PERM_HANDLE] = ___CAST_WORD(body);
+  base[___PERM_HANDLE] = ___CAST(___WORD,body);
 #endif
 
-  base[___PERM_HEADER] = ___MAKE_HD(bytes, subtype, ___PERM);
+  ___WORD_STORE_RELEASE(___CAST(___VOLATILE ___WORD*, &base[___PERM_HEADER]),
+                        ___MAKE_HD(bytes, subtype, ___PERM));
 
 #if ___tPAIR != ___tSUBTYPED
   if (subtype == ___sPAIR) return ___PAIR_FROM_BODY(body);
@@ -126,9 +127,7 @@ ___SIZE_TS bytes;)
 #endif
 #endif
 
-#if ___tSTRUCTURE != ___tSUBTYPED
-  if (subtype == ___sSTRUCTURE) return ___STRUCTURE_FROM_BODY(body);
-#elif ___tVECTOR != ___tSUBTYPED
+#if ___tVECTOR != ___tSUBTYPED
   if (subtype == ___sVECTOR) return ___VECTOR_FROM_BODY(body);
 #endif
 
@@ -274,16 +273,16 @@ ___SIZE_TS bytes;)
         }
     }
 
-  /* Initialize still object and add it to the still_objs list. */
+  /* Initialize still object and publish onto the processor's young still list. */
 
-  base = ___CAST_WORDPTR(ptr);
+  base = ___CAST(___WORD*,ptr);
   body = base + ___STILL_BODY;
 
-  if (subtype < ___sFOREIGN)
+  if (___subtype_has_scmobj_ptrs(subtype))
     {
       /*
        * Scrub pointer-bearing still-object slots before publishing on
-       * still_objs so GC never scans uninitialized C heap garbage.
+       * young_still_objs so GC never scans uninitialized C heap garbage.
        */
       ___SIZE_TS payload_words = ___WORDS(bytes);
       ___SIZE_TS i;
@@ -292,16 +291,34 @@ ___SIZE_TS bytes;)
         body[i] = ___FIX(0);
     }
 
-  base[___STILL_LINK] = still_objs;
-  still_objs = ___CAST_WORD(base);
+  base[___STILL_LINK] = young_still_objs;
+  young_still_objs = ___CAST(___WORD,base);
+  ___WORD_STORE_RELAXED(&___ps->mem.local_young_escaped_, 1);
   base[___STILL_REFCOUNT] = 1;
   base[___STILL_LENGTH] = words;
+  ___WORD_STORE_RELEASE(___CAST(___VOLATILE ___WORD*, &base[___STILL_MARK]),
+                        ___STILL_YOUNG_CLEAN);
+
+  /*
+   * Phantom external-memory pacing (Hazard H13): advance Concurrent SATB Major
+   * pacing budget on still/___sFOREIGN allocations so FFI resource bursts
+   * trigger timely mature reclamation even without movable heap churn.
+   */
+  if (nb_msections_mature > 0)
+    {
+      ___SIZE_TS pacing_delta =
+        words + ((subtype == ___sFOREIGN) ? ___GC_FOREIGN_PHANTOM_WORDS : 0);
+      ___WORD_FETCH_ADD_ACQ_REL(
+        &___VMSTATE_FROM_PSTATE(___ps)->mem.minor_young_words_since_major_,
+        ___CAST(___WORD, pacing_delta));
+    }
 
 #ifdef ___USE_HANDLES
-  base[___STILL_HANDLE] = ___CAST_WORD(body);
+  base[___STILL_HANDLE] = ___CAST(___WORD,body);
 #endif
 
-  base[___STILL_HEADER] = ___MAKE_HD(bytes, subtype, ___STILL);
+  ___WORD_STORE_RELEASE(___CAST(___VOLATILE ___WORD*, &base[___STILL_HEADER]),
+                        ___MAKE_HD(bytes, subtype, ___STILL));
 
   /* Return tagged reference to still object. */
 
@@ -315,9 +332,7 @@ ___SIZE_TS bytes;)
 #endif
 #endif
 
-#if ___tSTRUCTURE != ___tSUBTYPED
-  if (subtype == ___sSTRUCTURE) return ___STRUCTURE_FROM_BODY(body);
-#elif ___tVECTOR != ___tSUBTYPED
+#if ___tVECTOR != ___tSUBTYPED
   if (subtype == ___sVECTOR) return ___VECTOR_FROM_BODY(body);
 #endif
 
@@ -413,7 +428,7 @@ ___processor_state ___ps;
 ___SIZE_TS length;
 ___WORD init;)
 {
-  if (length > ___CAST_WORD(___LMASK >> (___LF+___LWS)))
+  if (length > ___CAST(___WORD,___LMASK >> (___LF+___LWS)))
     return ___FIX(___HEAP_OVERFLOW_ERR);
   else
     {

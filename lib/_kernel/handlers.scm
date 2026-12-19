@@ -1123,6 +1123,7 @@ end-of-code
        for (i=fs; i>0; i--)
          ___SET_STK(i,___FP_STK(fp,i))
 
+       ___GC_SATB_STACK_BREAK_BARRIER(___ps,cf,___STK(link+1));
        ___SET_STK(-___BREAK_FRAME_NEXT,___STK(link+1))
        ___SET_STK(link+1,___ps->handler_break)
 

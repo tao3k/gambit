@@ -2,6 +2,10 @@
 
 /* Allocation of movable objects.  */
 
+/* Forward declaration for trailing section metadata initialization. */
+___HIDDEN void gc_section_init_metadata ___P((___msection *sec), ());
+___HIDDEN void gc_section_init_metadata_ex ___P((___msection *sec, ___BOOL is_fresh_os_zero), ());
+
 /*
  * 'find_msection (ms, ptr)' finds the position in the 'ms->sections'
  * array of the msection that contains the pointer 'ptr'.  More
@@ -158,7 +162,7 @@ int n;)
               ms->sections[j]->pos = j;
             }
 
-          free_mem_aligned_heap (s);
+          free_msection_aligned_pool (s, 1);
 
           ns--;
         }
@@ -181,11 +185,8 @@ int n;)
 
       while (ns < n)
         {
-          ___msection *s = ___CAST(___msection*,
-                                   alloc_mem_aligned_heap
-                                     (___WORDS(___sizeof_msection(___MSECTION_SIZE)),
-                                      1,
-                                      0));
+          ___BOOL is_fresh_os_zero = 0;
+          ___msection *s = alloc_msection_aligned_ex (&is_fresh_os_zero);
 
           if (s == 0)
             return;
@@ -218,6 +219,7 @@ int n;)
           s->pos = i;
           s->prev = tl;
           s->next = 0;
+          gc_section_init_metadata_ex (s, is_fresh_os_zero);
 
           tl = s;
 
@@ -246,12 +248,13 @@ ___msections **msp;)
       int i;
 
       for (i=ms->nb_sections-1; i>=0; i--)
-        free_mem_aligned_heap (ms->sections[i]);
+        free_msection_aligned_pool (ms->sections[i], 0);
 
       free_mem_aligned (ms);
 
       *msp = 0;
     }
+  flush_warm_msection_pool ();
 }
 
 

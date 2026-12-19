@@ -452,6 +452,23 @@
 
   (##declare (not interrupts-enabled))
 
+  ;; Non-returning scheduler entry: once the current thread has been saved and
+  ;; detached (___CURRENTTHREAD == #f), sever stale continuation links below
+  ;; stack_break so an idle processor never pins migrated/exited thread frames,
+  ;; while any subsequent stack overflow inside idle waits keeps its own live
+  ;; return break frame intact.
+  (macro-case-target
+   ((c C)
+    (##c-code
+     "if (___CURRENTTHREAD == ___FAL && ___ps->stack_break != 0) {
+        ___WORD *___sb = ___ps->stack_break;
+        ___GC_SATB_STACK_BREAK_BARRIER(___ps, ___FP_STK(___sb, -___BREAK_FRAME_NEXT), ___END_OF_CONT_MARKER);
+        ___FP_SET_STK(___sb, -___BREAK_FRAME_NEXT, ___END_OF_CONT_MARKER)
+        ___FORBID_STACK_OVERFLOW_UNDO(___sb)
+      }
+      ___RESULT = ___VOID;"))
+   (else (##void)))
+
   (##thread-schedule-with-acquired-processor-retry! 0))
 
 (define-prim (##thread-schedule-with-acquired-processor-retry! steal-retry)

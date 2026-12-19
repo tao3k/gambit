@@ -334,7 +334,7 @@ ___device_tty *self;)
 
 #endif
 
-          if (byte_avail ==  ___NBELEMS(d->output_byte) - d->output_byte_hi)
+          if (byte_avail == ___CAST(int, ___NBELEMS(d->output_byte)) - d->output_byte_hi)
             break;  /* not enough space for a full multibyte character, first flush what we have */
 
           d->output_char_lo = d->output_char.length - len;

@@ -1,0 +1,539 @@
+/*---------------------------------------------------------------------------*/
+
+/*
+ * Concurrent Yuasa SATB STW Remark (4-barrier drain, overflow recovery,
+ * mature wills, atomic weak-table clearing, and parallel Immix sweep).
+ */
+
+/* Drain all pending mark work on the VM mark stack during STW Remark. */
+___HIDDEN void major_stw_drain_mark_stack
+   ___P((___virtual_machine_state ___vms,
+         ___processor_state ___ps),
+        (___vms,
+         ___ps)
+___virtual_machine_state ___vms;
+___processor_state ___ps;)
+{
+  ___SCMOBJ work[64];
+
+  for (;;)
+    {
+      unsigned int n;
+      unsigned int i;
+
+      while (___ps->mem.major_mark_local_idx_ > 0)
+        {
+          ___SCMOBJ obj =
+            ___ps->mem.major_mark_local_buf_[--___ps->mem.major_mark_local_idx_];
+          major_scan_obj (___vms, ___ps, obj, 0);
+        }
+
+      n = major_mark_stack_pop_batch (___vms, work, 64);
+      if (n == 0)
+        break;
+
+      for (i = 0; i < n; i++)
+        major_scan_obj (___vms, ___ps, work[i], 0);
+    }
+}
+
+
+/* True iff `obj` is a snapshotted mature object that remained unmarked at Remark. */
+___HIDDEN ___BOOL major_obj_is_dead
+   ___P((___virtual_machine_state ___vms,
+         ___SCMOBJ obj),
+        (___vms,
+         obj)
+___virtual_machine_state ___vms;
+___SCMOBJ obj;)
+{
+  ___WORD *body;
+  ___WORD *hdr_ptr;
+  ___msection *sec;
+
+  if (!___MEM_ALLOCATED(obj))
+    return 0;
+
+  body = ___BODY0(obj);
+  hdr_ptr = body - 1;
+  sec = gc_radix_lookup_msection (___vms, hdr_ptr);
+
+  if (sec != 0)
+    {
+      ___WORD *half_base;
+      ___SIZE_TS off;
+
+      if (sec->gc_gen != 1 || sec->major_mark_epoch != ___vms->mem.major_epoch_)
+        return 0;
+
+      half_base = sec->base + sec->active_offset;
+      if (hdr_ptr < half_base)
+        return 0;
+
+      off = ___CAST(___SIZE_TS, hdr_ptr - half_base);
+      if (off >= sec->major_snapshot_words)
+        return 0;
+
+      return !gc_major_mark_bit_test (sec, off);
+    }
+
+  {
+    ___WORD head = *hdr_ptr;
+    if (___HD_TYP(head) == ___STILL)
+      {
+        ___WORD *base = body - ___STILL_BODY;
+        if ((base[___STILL_MARK] & 3) == ___STILL_YOUNG_CLEAN)
+          return 0;
+        return (base[___STILL_MARK] & ___STILL_MAJOR_MARK_BIT) == 0;
+      }
+  }
+
+  return 0;
+}
+
+
+/* Atomically clear dead weak entries from one live GC hash table before sweep. */
+___HIDDEN void major_clear_weak_table_body
+   ___P((___virtual_machine_state ___vms,
+         ___WORD *body,
+         ___SIZE_TS words),
+        (___vms,
+         body,
+         words)
+___virtual_machine_state ___vms;
+___WORD *body;
+___SIZE_TS words;)
+{
+  int flags = ___INT(body[___GCHASHTABLE_FLAGS]);
+  ___BOOL weak_k =
+    ((flags & (___GCHASHTABLE_FLAG_WEAK_KEYS | ___GCHASHTABLE_FLAG_MEM_ALLOC_KEYS)) ==
+     (___GCHASHTABLE_FLAG_WEAK_KEYS | ___GCHASHTABLE_FLAG_MEM_ALLOC_KEYS));
+  ___BOOL weak_v = ((flags & ___GCHASHTABLE_FLAG_WEAK_VALS) != 0);
+  int i;
+
+  if (!weak_k && !weak_v)
+    return;
+
+  for (i = ___CAST(int, words) - 2; i >= ___GCHASHTABLE_KEY0; i -= 2)
+    {
+      ___WORD key = body[i];
+      ___WORD val = body[i + 1];
+      ___BOOL dead = 0;
+
+      if (key == ___UNUSED || key == ___DELETED)
+        continue;
+
+      if (weak_k && major_obj_is_dead (___vms, key))
+        dead = 1;
+      else if (weak_v && major_obj_is_dead (___vms, val))
+        dead = 1;
+
+      if (dead)
+        {
+          body[i] = ___DELETED;
+          body[i + 1] = ___UNUSED;
+          body[___GCHASHTABLE_COUNT] =
+            ___FIXSUB(body[___GCHASHTABLE_COUNT], ___FIX(1));
+          flags |= ___GCHASHTABLE_FLAG_ENTRY_DELETED;
+        }
+    }
+
+  body[___GCHASHTABLE_FLAGS] = ___FIX(flags);
+}
+
+
+
+/*
+ * Parallel linear scan of live Survivor sections (gc_gen == 2, ___MOVABLE0)
+ * as Major GC roots during STW Initial Mark and STW Remark so every Mature
+ * (___MOVABLE1) and Still target reachable from Survivor stays live.
+ */
+___HIDDEN void major_scan_survivor_sections_parallel
+   ___P((___PSDNC),
+        (___PSVNC)
+___PSDKR)
+{
+  ___PSGET
+  ___virtual_machine_state ___vms = ___VMSTATE_FROM_PSTATE(___ps);
+  int id = ___PROCESSOR_ID(___ps, ___vms);
+  int active_n = ___sync_active_count(___vms);
+  int active_rank = ___sync_active_rank(___vms, id);
+  int surv_n = ___vms->mem.nb_msections_survivor_;
+  ___msection *sec;
+  int sec_idx;
+
+  if (___vms->mem.the_msections_ == 0 ||
+      surv_n <= 0 ||
+      ___vms->mem.survivor_head_ == 0 ||
+      active_n <= 0 ||
+      active_rank < 0)
+    return;
+
+  sec = ___vms->mem.survivor_head_;
+  for (sec_idx = 0; sec_idx < surv_n && sec != 0; sec_idx++, sec = sec->next)
+    {
+      if ((sec_idx % active_n) != active_rank)
+        continue;
+      if (sec->gc_gen != 2 || sec->mature_words == 0)
+        continue;
+
+      {
+        ___WORD *p = sec->base + sec->active_offset;
+        ___WORD *end = p + sec->mature_words;
+        while (p < end)
+          {
+            ___WORD head = *p;
+            ___SIZE_TS words;
+            if (___TESTTYPE(head, ___FORW))
+              {
+                p++;
+                continue;
+              }
+            words = ___HD_WORDS(head);
+            if (___subtype_has_scmobj_ptrs(___HD_SUBTYPE(head)))
+              major_scan_obj (___vms, ___ps,
+                              ___TAG(p + 1 - ___REFERENCE_TO_BODY, ___tSUBTYPED),
+                              0);
+            p += 1 + words;
+          }
+      }
+    }
+
+  major_flush_local_mark_buf (___ps);
+}
+
+
+/*
+ * STW Remark Phase A (parallel): flush SATB & local mark buffers, re-seed all
+ * live roots and post-snapshot mature sections/stills, and drain mark stack.
+ */
+___HIDDEN void major_remark_phase_a_parallel
+   ___P((___PSDNC),
+        (___PSVNC)
+___PSDKR)
+{
+  ___PSGET
+  ___virtual_machine_state ___vms = ___VMSTATE_FROM_PSTATE(___ps);
+  int id = ___PROCESSOR_ID(___ps, ___vms);
+  int is_coord = (id == ___sync_coordinator_id(___vms));
+  int active_n = ___sync_active_count(___vms);
+  int active_rank = ___sync_active_rank(___vms, id);
+  int mature_n = ___vms->mem.nb_msections_mature_;
+  ___msection *sec;
+  int sec_idx;
+
+  /* 1. Drain own SATB buffer (and parked FFI processors' SATB buffers on coord). */
+  {
+    unsigned int i;
+    unsigned int n = ___ps->mem.satb_idx_;
+    ___ps->mem.satb_idx_ = 0;
+    for (i = 0; i < n; i++)
+      major_mark_obj (___vms, ___ps, ___ps->mem.satb_buf_[i]);
+  }
+  if (is_coord)
+    {
+      int k;
+      int np = ___vms->processor_count;
+      for (k = 0; k < np; k++)
+        if (!___sync_processor_active(___vms, k))
+          {
+            ___processor_state pps = ___PSTATE_FROM_PROCESSOR_ID(k, ___vms);
+            unsigned int i;
+            unsigned int n = pps->mem.satb_idx_;
+            pps->mem.satb_idx_ = 0;
+            for (i = 0; i < n; i++)
+              major_mark_obj (___vms, ___ps, pps->mem.satb_buf_[i]);
+          }
+    }
+
+  /* 2. Re-seed current roots (catches any post-snapshot stack/global edges). */
+  major_initial_mark_seed_static_dirty_parallel (___PSPNC);
+
+  /* 3. Scan post-snapshot mature sections (allocated black after Initial Mark)
+   *    so any references stored into them pointing to snapshotted objects survive. */
+  if (___vms->mem.the_msections_ != 0 && active_n > 0 && active_rank >= 0)
+    {
+      sec = ___vms->mem.the_msections_->head;
+      for (sec_idx = 0; sec_idx < mature_n && sec != 0; sec_idx++, sec = sec->next)
+        {
+          if ((sec_idx % active_n) != active_rank)
+            continue;
+          if (sec->major_mark_epoch == ___vms->mem.major_epoch_)
+            continue;
+
+          {
+            ___WORD *p = sec->base + sec->active_offset;
+            ___WORD *end = p + sec->mature_words;
+            while (p < end)
+              {
+                ___WORD head = *p;
+                ___SIZE_TS words;
+                if (___TESTTYPE(head, ___FORW))
+                  {
+                    p++;
+                    continue;
+                  }
+                words = ___HD_WORDS(head);
+                if (___subtype_has_scmobj_ptrs(___HD_SUBTYPE(head)))
+                  major_scan_obj (___vms, ___ps,
+                                  ___TAG(p + 1 - ___REFERENCE_TO_BODY, ___tSUBTYPED),
+                                  0);
+                p += 1 + words;
+              }
+          }
+        }
+    }
+
+  /* 3b. Scan live Survivor sections (gc_gen == 2) as Major roots. */
+  major_scan_survivor_sections_parallel (___PSPNC);
+
+  /* 4. Mark and scan externally-refcounted (refcount > 0) or newly-promoted
+   *    black mature stills (including stills pinned via ___still_obj_refcount_inc
+   *    after Initial Mark). */
+  {
+    ___WORD *base = ___CAST(___WORD*, ___ps->mem.still_objs_);
+    while (base != 0)
+      {
+        ___WORD refcnt =
+#ifndef ___SINGLE_THREADED_VMS
+          ___WORD_LOAD_ACQUIRE(___CAST(___VOLATILE ___WORD*, &base[___STILL_REFCOUNT]));
+#else
+          base[___STILL_REFCOUNT];
+#endif
+        if (refcnt > 0 && (base[___STILL_MARK] & ___STILL_MAJOR_MARK_BIT) == 0)
+          base[___STILL_MARK] |= ___STILL_MAJOR_MARK_BIT;
+        if ((base[___STILL_MARK] & ___STILL_MAJOR_MARK_BIT) != 0 &&
+            ___subtype_has_scmobj_ptrs(___HD_SUBTYPE(base[___STILL_HEADER])))
+          major_scan_obj (___vms, ___ps,
+                          ___TAG(base + ___STILL_BODY - ___REFERENCE_TO_BODY, ___tSUBTYPED),
+                          0);
+        base = ___CAST(___WORD*, base[___STILL_LINK]);
+      }
+  }
+  if (is_coord)
+    {
+      int k;
+      int np = ___vms->processor_count;
+      for (k = 0; k < np; k++)
+        if (!___sync_processor_active(___vms, k))
+          {
+            ___WORD *base = ___CAST(___WORD*, ___PSTATE_FROM_PROCESSOR_ID(k, ___vms)->mem.still_objs_);
+            while (base != 0)
+              {
+                ___WORD refcnt =
+#ifndef ___SINGLE_THREADED_VMS
+                  ___WORD_LOAD_ACQUIRE(___CAST(___VOLATILE ___WORD*, &base[___STILL_REFCOUNT]));
+#else
+                  base[___STILL_REFCOUNT];
+#endif
+                if (refcnt > 0 && (base[___STILL_MARK] & ___STILL_MAJOR_MARK_BIT) == 0)
+                  base[___STILL_MARK] |= ___STILL_MAJOR_MARK_BIT;
+                if ((base[___STILL_MARK] & ___STILL_MAJOR_MARK_BIT) != 0 &&
+                    ___subtype_has_scmobj_ptrs(___HD_SUBTYPE(base[___STILL_HEADER])))
+                  major_scan_obj (___vms, ___ps,
+                                  ___TAG(base + ___STILL_BODY - ___REFERENCE_TO_BODY, ___tSUBTYPED),
+                                  0);
+                base = ___CAST(___WORD*, base[___STILL_LINK]);
+              }
+          }
+    }
+
+  /* 5. Parallel drain of the shared VM mark stack. */
+  major_stw_drain_mark_stack (___vms, ___ps);
+}
+
+
+/*
+ * STW Remark Phase B (coordinator): recover from any SATB buffer overflow,
+ * finalize mature wills, disarm SATB, and atomically clear all live weak
+ * hash tables STRICTLY BEFORE non-moving sweep begins in Phase C.
+ */
+___HIDDEN void major_remark_phase_b_coord
+   ___P((___PSDNC),
+        (___PSVNC)
+___PSDKR)
+{
+  ___PSGET
+  ___virtual_machine_state ___vms = ___VMSTATE_FROM_PSTATE(___ps);
+  int np = ___vms->processor_count;
+  int p;
+  ___BOOL any_overflow = 0;
+
+  /* Drain any residual mark items pushed at the end of parallel Phase A. */
+  major_stw_drain_mark_stack (___vms, ___ps);
+
+  for (p = 0; p < np; p++)
+    {
+      ___processor_state ps = ___PSTATE_FROM_PROCESSOR_ID(p, ___vms);
+      if (___WORD_LOAD_ACQUIRE(&ps->mem.satb_overflow_) != 0)
+        {
+          any_overflow = 1;
+          ___WORD_STORE_RELEASE(&ps->mem.satb_overflow_, 0);
+        }
+    }
+
+  /* Complete overflow recovery: scan all marked mature objects to fixpoint. */
+  if (any_overflow && ___vms->mem.the_msections_ != 0)
+    {
+      ___msection *sec = ___vms->mem.the_msections_->head;
+      int rem = ___vms->mem.nb_msections_mature_;
+      while (rem > 0 && sec != 0)
+        {
+          if (sec->major_mark_epoch == ___vms->mem.major_epoch_)
+            {
+              ___WORD *half_base = sec->base + sec->active_offset;
+              ___SIZE_TS off = 0;
+              ___SIZE_TS limit = sec->major_snapshot_words;
+              while (off < limit)
+                {
+                  ___WORD head = half_base[off];
+                  ___SIZE_TS words;
+                  if (___TESTTYPE(head, ___FORW))
+                    {
+                      off++;
+                      continue;
+                    }
+                  words = ___HD_WORDS(head);
+                  if (gc_major_mark_bit_test (sec, off) &&
+                      ___subtype_has_scmobj_ptrs(___HD_SUBTYPE(head)))
+                    major_scan_obj (___vms, ___ps,
+                                    ___TAG(half_base + off + 1 - ___REFERENCE_TO_BODY,
+                                           ___tSUBTYPED),
+                                    0);
+                  off += 1 + words;
+                }
+            }
+          sec = sec->next;
+          rem--;
+        }
+      major_stw_drain_mark_stack (___vms, ___ps);
+    }
+
+  /* Two-pass mature will processing (matching Gambit's determine_will_executability
+   * + process_wills):
+   *   Pass 1: classify every non-executable will strictly against strong reachability
+   *           without marking any will/action first, moving dead-testator wills to
+   *           executable_wills_.
+   *   Pass 2: mark all executable and remaining non-executable wills (will, action,
+   *           and testator) and drain transitively before weak-table clearing & sweep. */
+  for (p = 0; p < np; p++)
+    {
+      ___processor_state ps = ___PSTATE_FROM_PROCESSOR_ID(p, ___vms);
+      ___WORD *tail_nonexec = &ps->mem.nonexecutable_wills_;
+      ___WORD curr = *tail_nonexec;
+
+      while (___UNTAG(curr) != 0)
+        {
+          ___WORD will = ___SUBTYPED_FROM_START(___UNTAG(curr));
+          ___WORD *wb = ___BODY0_AS(will, ___tSUBTYPED);
+          ___WORD next = wb[___WILL_NEXT];
+          ___WORD testator = wb[___WILL_TESTATOR];
+
+          if (___MEM_ALLOCATED(testator) && major_obj_is_dead (___vms, testator))
+            {
+              /* Unlink from nonexecutable_wills_ and prepend to executable_wills_. */
+              *tail_nonexec = ___TAG(___UNTAG(next), 0);
+              wb[___WILL_NEXT] = ps->mem.executable_wills_ | ___EXECUTABLE_WILL;
+              ps->mem.executable_wills_ = ___TAG(___SUBTYPED_TO_START(will), ___EXECUTABLE_WILL);
+            }
+          else
+            {
+              tail_nonexec = &wb[___WILL_NEXT];
+            }
+          curr = next;
+        }
+    }
+
+  for (p = 0; p < np; p++)
+    {
+      ___processor_state ps = ___PSTATE_FROM_PROCESSOR_ID(p, ___vms);
+      ___WORD curr = ps->mem.executable_wills_;
+      while (___UNTAG(curr) != 0)
+        {
+          ___WORD will = ___SUBTYPED_FROM_START(___UNTAG(curr));
+          ___WORD *wb = ___BODY0_AS(will, ___tSUBTYPED);
+          major_mark_obj (___vms, ___ps, will);
+          major_mark_obj (___vms, ___ps, wb[___WILL_ACTION]);
+          major_mark_obj (___vms, ___ps, wb[___WILL_TESTATOR]);
+          curr = wb[___WILL_NEXT];
+        }
+
+      curr = ps->mem.nonexecutable_wills_;
+      while (___UNTAG(curr) != 0)
+        {
+          ___WORD will = ___SUBTYPED_FROM_START(___UNTAG(curr));
+          ___WORD *wb = ___BODY0_AS(will, ___tSUBTYPED);
+          major_mark_obj (___vms, ___ps, will);
+          major_mark_obj (___vms, ___ps, wb[___WILL_ACTION]);
+          major_mark_obj (___vms, ___ps, wb[___WILL_TESTATOR]);
+          curr = wb[___WILL_NEXT];
+        }
+    }
+
+  major_stw_drain_mark_stack (___vms, ___ps);
+
+  /* Disarm SATB on all processors and invalidate epoch-keyed SATB seen caches. */
+  for (p = 0; p < np; p++)
+    {
+      ___processor_state ps = ___PSTATE_FROM_PROCESSOR_ID(p, ___vms);
+      ps->mem.satb_active_ = 0;
+      ___GC_SYNC_WB_FLAGS (ps);
+      ps->mem.satb_seen_epoch_ = 0;
+    }
+
+  /* Atomically clear all live weak GC hash tables STRICTLY BEFORE sweep.
+   * Only mature sections flagged ___GC_SEC_HAS_WEAK are walked (O(weak_sections)). */
+  if (___vms->mem.the_msections_ != 0)
+    {
+      ___msection *sec = ___vms->mem.the_msections_->head;
+      int rem = ___vms->mem.nb_msections_mature_;
+      while (rem > 0 && sec != 0)
+        {
+          if ((sec->gc_flags & ___GC_SEC_HAS_WEAK) != 0)
+            {
+              ___BOOL snapshotted = (sec->major_mark_epoch == ___vms->mem.major_epoch_);
+              ___WORD *half_base = sec->base + sec->active_offset;
+              ___SIZE_TS limit = snapshotted ? sec->major_snapshot_words : sec->mature_words;
+              ___SIZE_TS off = 0;
+
+              while (off < limit)
+                {
+                  ___WORD head = half_base[off];
+                  ___SIZE_TS words;
+                  if (___TESTTYPE(head, ___FORW))
+                    {
+                      off++;
+                      continue;
+                    }
+                  words = ___HD_WORDS(head);
+                  if (___HD_SUBTYPE(head) == ___sWEAK &&
+                      words != ___WILL_SIZE &&
+                      (!snapshotted || gc_major_mark_bit_test (sec, off)))
+                    major_clear_weak_table_body (___vms, half_base + off + 1, words);
+                  off += 1 + words;
+                }
+            }
+          sec = sec->next;
+          rem--;
+        }
+    }
+
+  for (p = 0; p < np; p++)
+    {
+      ___processor_state ps = ___PSTATE_FROM_PROCESSOR_ID(p, ___vms);
+      ___WORD *base = ___CAST(___WORD*, ps->mem.still_objs_);
+      while (base != 0)
+        {
+          if ((base[___STILL_MARK] & ___STILL_MAJOR_MARK_BIT) != 0)
+            {
+              ___WORD head = base[___STILL_HEADER];
+              ___SIZE_TS words = ___HD_WORDS(head);
+              if (___HD_SUBTYPE(head) == ___sWEAK && words != ___WILL_SIZE)
+                major_clear_weak_table_body (___vms, base + ___STILL_BODY, words);
+            }
+          base = ___CAST(___WORD*, base[___STILL_LINK]);
+        }
+    }
+}
+
+

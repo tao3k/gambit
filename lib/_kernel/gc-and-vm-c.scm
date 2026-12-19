@@ -144,31 +144,42 @@ end-of-code
   (define-prim (##will-testator-load-acquire will)
     (##declare (not interrupts-enabled))
     (##c-code
-     "#ifndef ___SINGLE_THREADED_VMS
-      ___RESULT = ___WORD_LOAD_ACQUIRE(___CAST(___VOLATILE ___WORD*, &___WILL_TESTATOR_FIELD(___ARG1)));
+     "{
+        ___SCMOBJ ___wt;
+      #ifndef ___SINGLE_THREADED_VMS
+        ___wt = ___WORD_LOAD_ACQUIRE(___CAST(___VOLATILE ___WORD*, &___WILL_TESTATOR_FIELD(___ARG1)));
       #else
-      ___RESULT = ___WILL_TESTATOR_FIELD(___ARG1);
-      #endif"
+        ___wt = ___WILL_TESTATOR_FIELD(___ARG1);
+      #endif
+        ___RESULT = ___gc_weak_read_barrier(___ps, ___wt, ___EXT(___gc_satb_barrier_val));
+      }"
      will))
   (define-prim (##will-testator-exchange! will newval)
     (##declare (not interrupts-enabled))
     (##c-code
      "#ifndef ___SINGLE_THREADED_VMS
-      for (;;)
-        {
-          ___WORD old = ___WORD_LOAD_ACQUIRE(___CAST(___VOLATILE ___WORD*, &___WILL_TESTATOR_FIELD(___ARG1)));
-          if (___COMPARE_AND_SWAP_WORD(
-                ___CAST(___VOLATILE ___WORD*, &___WILL_TESTATOR_FIELD(___ARG1)),
-                old,
-                ___ARG2) == old)
-            {
-              ___RESULT = old;
-              break;
-            }
-        }
+      {
+        ___WORD *___ws = &___WILL_TESTATOR_FIELD(___ARG1);
+        for (;;)
+          {
+            ___WORD old = ___WORD_LOAD_ACQUIRE(___CAST(___VOLATILE ___WORD*, ___ws));
+            ___GC_WRITE_BARRIER(___ps, ___ARG1, ___ws, ___ARG2);
+            if (___COMPARE_AND_SWAP_WORD(
+                  ___CAST(___VOLATILE ___WORD*, ___ws),
+                  old,
+                  ___ARG2) == old)
+              {
+                ___RESULT = old;
+                break;
+              }
+          }
+      }
       #else
-      ___RESULT = ___WILL_TESTATOR_FIELD(___ARG1);
-      ___WILL_TESTATOR_FIELD(___ARG1) = ___ARG2;
+      {
+        ___WORD *___ws = &___WILL_TESTATOR_FIELD(___ARG1);
+        ___RESULT = *___ws;
+        ___GC_STORE_SLOT(___ps, ___ARG1, ___ws, ___ARG2);
+      }
       #endif"
      will
      newval))
@@ -176,14 +187,19 @@ end-of-code
     (##declare (not interrupts-enabled))
     (##c-code
      "#ifndef ___SINGLE_THREADED_VMS
-      ___RESULT = (___COMPARE_AND_SWAP_WORD(
-                     ___CAST(___VOLATILE ___WORD*, &___WILL_ACTION_FIELD(___ARG1)),
-                     ___ARG2,
-                     ___FAL) == ___ARG2) ? ___TRU : ___FAL;
+      {
+        ___WORD *___ws = &___WILL_ACTION_FIELD(___ARG1);
+        ___GC_WRITE_BARRIER(___ps, ___ARG1, ___ws, ___FAL);
+        ___RESULT = (___COMPARE_AND_SWAP_WORD(
+                       ___CAST(___VOLATILE ___WORD*, ___ws),
+                       ___ARG2,
+                       ___FAL) == ___ARG2) ? ___TRU : ___FAL;
+      }
       #else
       if (___WILL_ACTION_FIELD(___ARG1) == ___ARG2)
         {
-          ___WILL_ACTION_FIELD(___ARG1) = ___FAL;
+          ___WORD *___ws = &___WILL_ACTION_FIELD(___ARG1);
+          ___GC_STORE_SLOT(___ps, ___ARG1, ___ws, ___FAL);
           ___RESULT = ___TRU;
         }
       else

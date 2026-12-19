@@ -185,13 +185,13 @@ ___virtual_machine_state ___vms;)
    * Setup registers.
    */
 
-  for (i=0; i<sizeof(___ps->r)/sizeof(*___ps->r); i++)
+  for (i=0; i<___CAST(int, sizeof(___ps->r)/sizeof(*___ps->r)); i++)
     ___ps->r[i] = ___VOID;
 
-  for (i=0; i<sizeof(___ps->saved)/sizeof(*___ps->saved); i++)
+  for (i=0; i<___CAST(int, sizeof(___ps->saved)/sizeof(*___ps->saved)); i++)
     ___ps->saved[i] = ___VOID;
 
-  for (i=0; i<sizeof(___ps->type_cache)/sizeof(*___ps->type_cache); i++)
+  for (i=0; i<___CAST(int, sizeof(___ps->type_cache)/sizeof(*___ps->type_cache)); i++)
     ___ps->type_cache[i] = ___VOID;
 
   /*
@@ -223,6 +223,8 @@ ___virtual_machine_state ___vms;)
   ___ps->catcher = 0;
 
 #endif
+
+  ___ps->ffi_park_depth = 0;
 
   /*
    * Setup synchronous operation system.
@@ -587,6 +589,7 @@ ___EXP_FUNC(void,___set_min_heap)
 ___SIZE_T bytes;)
 {
   ___GSTATE->setup_params.min_heap = bytes;
+  ___GSTATE->mem.min_heap_explicit = (bytes != 0);
 }
 
 
@@ -617,6 +620,7 @@ ___EXP_FUNC(void,___set_live_percent)
 int percent;)
 {
   ___GSTATE->setup_params.live_percent = percent;
+  ___GSTATE->mem.live_percent_explicit = (percent > 0 && percent <= 100);
 }
 
 

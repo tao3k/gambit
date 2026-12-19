@@ -73,12 +73,12 @@ ___ADD_SUBTYPED_ELEM(0,val), \
 ___END_ALLOC_SUBTYPED(___BOX_SIZE), \
 ___GET_SUBTYPED(___BOX_SIZE))
 #define ___UNBOX(b)___BODY_AS(b,___tBOXVALUES)[0]
-#define ___SETBOX(b,val)___BODY_AS(b,___tBOXVALUES)[0]=val;
+#define ___SETBOX(b,val) ___GC_STORE_SLOT(___ps,(b),&___BODY_AS((b),___tBOXVALUES)[0],(val));
 
 #define ___VALUESSIZE(v)___HD_FIELDS(___SUBTYPED_HEADER(v))
 #define ___VALUESLENGTH(v)___HD_FIELDS_FIX(___SUBTYPED_HEADER(v))
 #define ___VALUESREF(v,i)___FETCH_WORD_FX(___BODY_AS(v,___tBOXVALUES),i)
-#define ___VALUESSET(v,i,val)___STORE_WORD_FX(___BODY_AS(v,___tBOXVALUES),i,val);
+#define ___VALUESSET(v,i,val) ___GC_STORE_SLOT(___ps,(v),___FXINDX_WORD(___BODY_AS((v),___tBOXVALUES),(i)),(val));
 
 #define ___MAKEVALUESSMALL1(size)___MAKEVALUESSMALL2(size,___FIX(0))
 #define ___MAKEVALUESSMALL2(size,fill) \
@@ -95,9 +95,9 @@ ___VECTUPDATESMALL(___BODY_AS(v,___tBOXVALUES),___INT(i),val,___VALUESSIZE(v),__
 #define ___VECTORSIZE(v)___HD_FIELDS(___VECTOR_HEADER(v))
 #define ___VECTORLENGTH(v)___HD_FIELDS_FIX(___VECTOR_HEADER(v))
 #define ___VECTORREF(v,i)___FETCH_WORD_FX(___BODY_AS(v,___tVECTOR),i)
-#define ___VECTORSET(v,i,val)___STORE_WORD_FX(___BODY_AS(v,___tVECTOR),i,val);
-#define ___VECTORSHRINK(v,i)___temp=(v);___VECTOR_HEADER_SET(___temp,(___VECTOR_HEADER(___temp)&~___LMASK)+((i)<<(___LF-___TB_FIXNUM+___LWS)));
-#define ___VECTORCAS(v,i,val,oldval)___COMPARE_AND_SWAP_WORD(___FXINDX_WORD(___BODY_AS(v,___tVECTOR),i),oldval,val)
+#define ___VECTORSET(v,i,val) ___GC_STORE_SLOT(___ps,(v),___FXINDX_WORD(___BODY_AS((v),___tVECTOR),(i)),(val));
+#define ___VECTORSHRINK(v,i) do { ___SCMOBJ ___gsh_v=(v); ___WORD *___gsh_hp=&___VECTOR_HEADER(___gsh_v); ___GC_SHRINK_HEADER(___ps,___gsh_v,___gsh_hp,(___WORD_LOAD_RELAXED(___CAST(___VOLATILE ___WORD*,___gsh_hp))&~___LMASK)+___CAST(___WORD,___CAST(___UWORD,(i))<<(___LF-___TB_FIXNUM+___LWS))); } while (0);
+#define ___VECTORCAS(v,i,val,oldval)___gc_slot_cas_barrier(___ps,(v),___FXINDX_WORD(___BODY_AS((v),___tVECTOR),(i)),(val),(oldval),___EXT(___gc_write_barrier_slow_val),___EXT(___gc_satb_barrier_val))
 #define ___VECTORINC(v,i,val)___FETCH_AND_ADD_WORD(___FXINDX_WORD(___BODY_AS(v,___tVECTOR),i),val)
 #define ___VECTORINBOUNDSP(v,i)(___CAST_UWORD(___INT(i))<___VECTORSIZE(v))
 
@@ -115,8 +115,8 @@ ___VECTUPDATESMALL(___BODY_AS(v,___tVECTOR),___INT(i),val,___VECTORSIZE(v),___BE
 #define ___STRINGLENGTH(v)___FIX(___STRINGSIZE(v))
 #define ___STRINGREF(v,i)___CHR(___FETCH_C_FX(___BODY_AS(v,___tSTRING),i))
 #define ___STRINGSET(v,i,val)___STORE_C_FX(___BODY_AS(v,___tSTRING),i,___ORD(val));
-#define ___STRINGSHRINK(v,i)___temp=(v);___SUBTYPED_HEADER_SET(___temp,(___SUBTYPED_HEADER(___temp)&~___LMASK)+((i)<<(___LF-___TB_FIXNUM+___LCS)));
-#define ___STRINGINBOUNDSP(v,i)(___CAST_UWORD(___INT(i))<___STRINGSIZE(v))
+#define ___STRINGSHRINK(v,i) do { ___SCMOBJ ___gsh_v=(v); ___WORD *___gsh_hp=&___SUBTYPED_HEADER(___gsh_v); ___GC_SHRINK_HEADER(___ps,___gsh_v,___gsh_hp,(___WORD_LOAD_RELAXED(___CAST(___VOLATILE ___WORD*,___gsh_hp))&~___LMASK)+___CAST(___WORD,___CAST(___UWORD,(i))<<(___LF-___TB_FIXNUM+___LCS))); } while (0);
+#define ___STRINGINBOUNDSP(v,i)(___CAST(___UWORD,___INT(i))<___STRINGSIZE(v))
 
 #define ___MAKESTRINGSMALL1(size) \
 ___MAKEVECTSMALLNOFILL(___INT(size),___BEGIN_ALLOC_STRING,___END_ALLOC_STRING,___ADD_STRING_ELEM_RAW,___GET_STRING)
@@ -133,8 +133,8 @@ ___VECTUPDATESMALL(___BODY_AS(v,___tSTRING),___INT(i),___ORD(val),___STRINGSIZE(
 #define ___S8VECTORLENGTH(v)___FIX(___S8VECTORSIZE(v))
 #define ___S8VECTORREF(v,i)___FIX(___FETCH_S8_FX(___BODY_AS(v,___tS8VECTOR),i))
 #define ___S8VECTORSET(v,i,val)___STORE_S8_FX(___BODY_AS(v,___tS8VECTOR),i,___INT(val));
-#define ___S8VECTORSHRINK(v,i)___temp=(v);___SUBTYPED_HEADER_SET(___temp,(___SUBTYPED_HEADER(___temp)&~___LMASK)+((i)<<(___LF-___TB_FIXNUM)));
-#define ___S8VECTORINBOUNDSP(v,i)(___CAST_UWORD(___INT(i))<___S8VECTORSIZE(v))
+#define ___S8VECTORSHRINK(v,i) do { ___SCMOBJ ___gsh_v=(v); ___WORD *___gsh_hp=&___SUBTYPED_HEADER(___gsh_v); ___GC_SHRINK_HEADER(___ps,___gsh_v,___gsh_hp,(___WORD_LOAD_RELAXED(___CAST(___VOLATILE ___WORD*,___gsh_hp))&~___LMASK)+___CAST(___WORD,___CAST(___UWORD,(i))<<(___LF-___TB_FIXNUM))); } while (0);
+#define ___S8VECTORINBOUNDSP(v,i)(___CAST(___UWORD,___INT(i))<___S8VECTORSIZE(v))
 
 #define ___MAKES8VECTORSMALL1(size) \
 ___MAKEVECTSMALLNOFILL(___INT(size),___BEGIN_ALLOC_S8VECTOR,___END_ALLOC_S8VECTOR,___ADD_S8VECTOR_ELEM_RAW,___GET_S8VECTOR)
@@ -151,8 +151,8 @@ ___VECTUPDATESMALL(___BODY_AS(v,___tS8VECTOR),___INT(i),___INT(val),___S8VECTORS
 #define ___U8VECTORLENGTH(v)___FIX(___U8VECTORSIZE(v))
 #define ___U8VECTORREF(v,i)___FIX(___FETCH_U8_FX(___BODY_AS(v,___tU8VECTOR),i))
 #define ___U8VECTORSET(v,i,val)___STORE_U8_FX(___BODY_AS(v,___tU8VECTOR),i,___INT(val));
-#define ___U8VECTORSHRINK(v,i)___temp=(v);___SUBTYPED_HEADER_SET(___temp,(___SUBTYPED_HEADER(___temp)&~___LMASK)+((i)<<(___LF-___TB_FIXNUM)));
-#define ___U8VECTORINBOUNDSP(v,i)(___CAST_UWORD(___INT(i))<___U8VECTORSIZE(v))
+#define ___U8VECTORSHRINK(v,i) do { ___SCMOBJ ___gsh_v=(v); ___WORD *___gsh_hp=&___SUBTYPED_HEADER(___gsh_v); ___GC_SHRINK_HEADER(___ps,___gsh_v,___gsh_hp,(___WORD_LOAD_RELAXED(___CAST(___VOLATILE ___WORD*,___gsh_hp))&~___LMASK)+___CAST(___WORD,___CAST(___UWORD,(i))<<(___LF-___TB_FIXNUM))); } while (0);
+#define ___U8VECTORINBOUNDSP(v,i)(___CAST(___UWORD,___INT(i))<___U8VECTORSIZE(v))
 
 #define ___MAKEU8VECTORSMALL1(size) \
 ___MAKEVECTSMALLNOFILL(___INT(size),___BEGIN_ALLOC_U8VECTOR,___END_ALLOC_U8VECTOR,___ADD_U8VECTOR_ELEM_RAW,___GET_U8VECTOR)
@@ -169,8 +169,8 @@ ___VECTUPDATESMALL(___BODY_AS(v,___tU8VECTOR),___INT(i),___INT(val),___U8VECTORS
 #define ___S16VECTORLENGTH(v)___FIX(___S16VECTORSIZE(v))
 #define ___S16VECTORREF(v,i)___FIX(___FETCH_S16_FX(___BODY_AS(v,___tS16VECTOR),i))
 #define ___S16VECTORSET(v,i,val)___STORE_S16_FX(___BODY_AS(v,___tS16VECTOR),i,___INT(val));
-#define ___S16VECTORSHRINK(v,i)___temp=(v);___SUBTYPED_HEADER_SET(___temp,(___SUBTYPED_HEADER(___temp)&~___LMASK)+((i)<<(___LF-___TB_FIXNUM+1)));
-#define ___S16VECTORINBOUNDSP(v,i)(___CAST_UWORD(___INT(i))<___S16VECTORSIZE(v))
+#define ___S16VECTORSHRINK(v,i) do { ___SCMOBJ ___gsh_v=(v); ___WORD *___gsh_hp=&___SUBTYPED_HEADER(___gsh_v); ___GC_SHRINK_HEADER(___ps,___gsh_v,___gsh_hp,(___WORD_LOAD_RELAXED(___CAST(___VOLATILE ___WORD*,___gsh_hp))&~___LMASK)+___CAST(___WORD,___CAST(___UWORD,(i))<<(___LF-___TB_FIXNUM+1))); } while (0);
+#define ___S16VECTORINBOUNDSP(v,i)(___CAST(___UWORD,___INT(i))<___S16VECTORSIZE(v))
 
 #define ___MAKES16VECTORSMALL1(size) \
 ___MAKEVECTSMALLNOFILL(___INT(size),___BEGIN_ALLOC_S16VECTOR,___END_ALLOC_S16VECTOR,___ADD_S16VECTOR_ELEM_RAW,___GET_S16VECTOR)
@@ -187,8 +187,8 @@ ___VECTUPDATESMALL(___BODY_AS(v,___tS16VECTOR),___INT(i),___INT(val),___S16VECTO
 #define ___U16VECTORLENGTH(v)___FIX(___U16VECTORSIZE(v))
 #define ___U16VECTORREF(v,i)___FIX(___FETCH_U16_FX(___BODY_AS(v,___tU16VECTOR),i))
 #define ___U16VECTORSET(v,i,val)___STORE_U16_FX(___BODY_AS(v,___tU16VECTOR),i,___INT(val));
-#define ___U16VECTORSHRINK(v,i)___temp=(v);___SUBTYPED_HEADER_SET(___temp,(___SUBTYPED_HEADER(___temp)&~___LMASK)+((i)<<(___LF-___TB_FIXNUM+1)));
-#define ___U16VECTORINBOUNDSP(v,i)(___CAST_UWORD(___INT(i))<___U16VECTORSIZE(v))
+#define ___U16VECTORSHRINK(v,i) do { ___SCMOBJ ___gsh_v=(v); ___WORD *___gsh_hp=&___SUBTYPED_HEADER(___gsh_v); ___GC_SHRINK_HEADER(___ps,___gsh_v,___gsh_hp,(___WORD_LOAD_RELAXED(___CAST(___VOLATILE ___WORD*,___gsh_hp))&~___LMASK)+___CAST(___WORD,___CAST(___UWORD,(i))<<(___LF-___TB_FIXNUM+1))); } while (0);
+#define ___U16VECTORINBOUNDSP(v,i)(___CAST(___UWORD,___INT(i))<___U16VECTORSIZE(v))
 
 #define ___MAKEU16VECTORSMALL1(size) \
 ___MAKEVECTSMALLNOFILL(___INT(size),___BEGIN_ALLOC_U16VECTOR,___END_ALLOC_U16VECTOR,___ADD_U16VECTOR_ELEM_RAW,___GET_U16VECTOR)
@@ -207,8 +207,8 @@ ___VECTUPDATESMALL(___BODY_AS(v,___tU16VECTOR),___INT(i),___INT(val),___U16VECTO
 #define ___S32VECTORREFFIX(v,i)___FIX(___FETCH_S32_FX(___BODY_AS(v,___tS32VECTOR),i))
 #define ___S32VECTORSET(v,i,val)___STORE_S32_FX(___BODY_AS(v,___tS32VECTOR),i,___S32UNBOX(val));
 #define ___S32VECTORSETFIX(v,i,val)___STORE_S32_FX(___BODY_AS(v,___tS32VECTOR),i,___INT(val));
-#define ___S32VECTORSHRINK(v,i)___temp=(v);___SUBTYPED_HEADER_SET(___temp,(___SUBTYPED_HEADER(___temp)&~___LMASK)+((i)<<(___LF-___TB_FIXNUM+2)));
-#define ___S32VECTORINBOUNDSP(v,i)(___CAST_UWORD(___INT(i))<___S32VECTORSIZE(v))
+#define ___S32VECTORSHRINK(v,i) do { ___SCMOBJ ___gsh_v=(v); ___WORD *___gsh_hp=&___SUBTYPED_HEADER(___gsh_v); ___GC_SHRINK_HEADER(___ps,___gsh_v,___gsh_hp,(___WORD_LOAD_RELAXED(___CAST(___VOLATILE ___WORD*,___gsh_hp))&~___LMASK)+___CAST(___WORD,___CAST(___UWORD,(i))<<(___LF-___TB_FIXNUM+2))); } while (0);
+#define ___S32VECTORINBOUNDSP(v,i)(___CAST(___UWORD,___INT(i))<___S32VECTORSIZE(v))
 
 #define ___MAKES32VECTORSMALL1(size) \
 ___MAKEVECTSMALLNOFILL(___INT(size),___BEGIN_ALLOC_S32VECTOR,___END_ALLOC_S32VECTOR,___ADD_S32VECTOR_ELEM_RAW,___GET_S32VECTOR)
@@ -226,8 +226,8 @@ ___VECTUPDATESMALL(___BODY_AS(v,___tS32VECTOR),___INT(i),___S32UNBOX(val),___S32
 #define ___U32VECTORREFFIX(v,i)___FIX(___FETCH_U32_FX(___BODY_AS(v,___tU32VECTOR),i))
 #define ___U32VECTORSET(v,i,val)___STORE_U32_FX(___BODY_AS(v,___tU32VECTOR),i,___U32UNBOX(val));
 #define ___U32VECTORSETFIX(v,i,val)___STORE_U32_FX(___BODY_AS(v,___tU32VECTOR),i,___INT(val));
-#define ___U32VECTORSHRINK(v,i)___temp=(v);___SUBTYPED_HEADER_SET(___temp,(___SUBTYPED_HEADER(___temp)&~___LMASK)+((i)<<(___LF-___TB_FIXNUM+2)));
-#define ___U32VECTORINBOUNDSP(v,i)(___CAST_UWORD(___INT(i))<___U32VECTORSIZE(v))
+#define ___U32VECTORSHRINK(v,i) do { ___SCMOBJ ___gsh_v=(v); ___WORD *___gsh_hp=&___SUBTYPED_HEADER(___gsh_v); ___GC_SHRINK_HEADER(___ps,___gsh_v,___gsh_hp,(___WORD_LOAD_RELAXED(___CAST(___VOLATILE ___WORD*,___gsh_hp))&~___LMASK)+___CAST(___WORD,___CAST(___UWORD,(i))<<(___LF-___TB_FIXNUM+2))); } while (0);
+#define ___U32VECTORINBOUNDSP(v,i)(___CAST(___UWORD,___INT(i))<___U32VECTORSIZE(v))
 
 #define ___MAKEU32VECTORSMALL1(size) \
 ___MAKEVECTSMALLNOFILL(___INT(size),___BEGIN_ALLOC_U32VECTOR,___END_ALLOC_U32VECTOR,___ADD_U32VECTOR_ELEM_RAW,___GET_U32VECTOR)
@@ -246,8 +246,8 @@ ___VECTUPDATESMALL(___BODY_AS(v,___tU32VECTOR),___INT(i),___U32UNBOX(val),___U32
 #define ___S64VECTORREFFIX(v,i)___FIX(___FETCH_S64_FX(___BODY_AS(v,___tS64VECTOR),i))
 #define ___S64VECTORSET(v,i,val)___STORE_S64_FX(___BODY_AS(v,___tS64VECTOR),i,___S64UNBOX(val));
 #define ___S64VECTORSETFIX(v,i,val)___STORE_S64_FX(___BODY_AS(v,___tS64VECTOR),i,___INT(val));
-#define ___S64VECTORSHRINK(v,i)___temp=(v);___SUBTYPED_HEADER_SET(___temp,(___SUBTYPED_HEADER(___temp)&~___LMASK)+((i)<<(___LF-___TB_FIXNUM+3)));
-#define ___S64VECTORINBOUNDSP(v,i)(___CAST_UWORD(___INT(i))<___S64VECTORSIZE(v))
+#define ___S64VECTORSHRINK(v,i) do { ___SCMOBJ ___gsh_v=(v); ___WORD *___gsh_hp=&___SUBTYPED_HEADER(___gsh_v); ___GC_SHRINK_HEADER(___ps,___gsh_v,___gsh_hp,(___WORD_LOAD_RELAXED(___CAST(___VOLATILE ___WORD*,___gsh_hp))&~___LMASK)+___CAST(___WORD,___CAST(___UWORD,(i))<<(___LF-___TB_FIXNUM+3))); } while (0);
+#define ___S64VECTORINBOUNDSP(v,i)(___CAST(___UWORD,___INT(i))<___S64VECTORSIZE(v))
 
 #define ___MAKES64VECTORSMALL1(size) \
 ___MAKEVECTSMALLNOFILL(___INT(size),___BEGIN_ALLOC_S64VECTOR,___END_ALLOC_S64VECTOR,___ADD_S64VECTOR_ELEM_RAW,___GET_S64VECTOR)
@@ -266,8 +266,8 @@ ___VECTUPDATESMALL(___BODY_AS(v,___tS64VECTOR),___INT(i),___S64UNBOX(val),___S64
 #define ___U64VECTORREFFIX(v,i)___FIX(___FETCH_U64_FX(___BODY_AS(v,___tU64VECTOR),i))
 #define ___U64VECTORSET(v,i,val)___STORE_U64_FX(___BODY_AS(v,___tU64VECTOR),i,___U64UNBOX(val));
 #define ___U64VECTORSETFIX(v,i,val)___STORE_U64_FX(___BODY_AS(v,___tU64VECTOR),i,___INT(val));
-#define ___U64VECTORSHRINK(v,i)___temp=(v);___SUBTYPED_HEADER_SET(___temp,(___SUBTYPED_HEADER(___temp)&~___LMASK)+((i)<<(___LF-___TB_FIXNUM+3)));
-#define ___U64VECTORINBOUNDSP(v,i)(___CAST_UWORD(___INT(i))<___U64VECTORSIZE(v))
+#define ___U64VECTORSHRINK(v,i) do { ___SCMOBJ ___gsh_v=(v); ___WORD *___gsh_hp=&___SUBTYPED_HEADER(___gsh_v); ___GC_SHRINK_HEADER(___ps,___gsh_v,___gsh_hp,(___WORD_LOAD_RELAXED(___CAST(___VOLATILE ___WORD*,___gsh_hp))&~___LMASK)+___CAST(___WORD,___CAST(___UWORD,(i))<<(___LF-___TB_FIXNUM+3))); } while (0);
+#define ___U64VECTORINBOUNDSP(v,i)(___CAST(___UWORD,___INT(i))<___U64VECTORSIZE(v))
 
 #define ___MAKEU64VECTORSMALL1(size) \
 ___MAKEVECTSMALLNOFILL(___INT(size),___BEGIN_ALLOC_U64VECTOR,___END_ALLOC_U64VECTOR,___ADD_U64VECTOR_ELEM_RAW,___GET_U64VECTOR)
@@ -284,8 +284,8 @@ ___VECTUPDATESMALL(___BODY_AS(v,___tU64VECTOR),___INT(i),___U64UNBOX(val),___U64
 #define ___F32VECTORLENGTH(v)___FIX(___F32VECTORSIZE(v))
 #define ___F32VECTORREF(v,i)___FETCH_F32_FX(___BODY_AS(v,___tF32VECTOR),i)
 #define ___F32VECTORSET(v,i,val)___STORE_F32_FX(___BODY_AS(v,___tF32VECTOR),i,val);
-#define ___F32VECTORSHRINK(v,i)___temp=(v);___SUBTYPED_HEADER_SET(___temp,(___SUBTYPED_HEADER(___temp)&~___LMASK)+((i)<<(___LF-___TB_FIXNUM+2)));
-#define ___F32VECTORINBOUNDSP(v,i)(___CAST_UWORD(___INT(i))<___F32VECTORSIZE(v))
+#define ___F32VECTORSHRINK(v,i) do { ___SCMOBJ ___gsh_v=(v); ___WORD *___gsh_hp=&___SUBTYPED_HEADER(___gsh_v); ___GC_SHRINK_HEADER(___ps,___gsh_v,___gsh_hp,(___WORD_LOAD_RELAXED(___CAST(___VOLATILE ___WORD*,___gsh_hp))&~___LMASK)+___CAST(___WORD,___CAST(___UWORD,(i))<<(___LF-___TB_FIXNUM+2))); } while (0);
+#define ___F32VECTORINBOUNDSP(v,i)(___CAST(___UWORD,___INT(i))<___F32VECTORSIZE(v))
 
 #define ___MAKEF32VECTORSMALL1(size) \
 ___MAKEVECTSMALLNOFILL(___INT(size),___BEGIN_ALLOC_F32VECTOR,___END_ALLOC_F32VECTOR,___ADD_F32VECTOR_ELEM,___GET_F32VECTOR)
@@ -302,8 +302,8 @@ ___VECTUPDATESMALL(___BODY_AS(v,___tF32VECTOR),___INT(i),___F64UNBOX(val),___F32
 #define ___F64VECTORLENGTH(v)___FIX(___F64VECTORSIZE(v))
 #define ___F64VECTORREF(v,i)___FETCH_F64_FX(___BODY_AS(v,___tF64VECTOR),i)
 #define ___F64VECTORSET(v,i,val)___STORE_F64_FX(___BODY_AS(v,___tF64VECTOR),i,val);
-#define ___F64VECTORSHRINK(v,i)___temp=(v);___SUBTYPED_HEADER_SET(___temp,(___SUBTYPED_HEADER(___temp)&~___LMASK)+((i)<<(___LF-___TB_FIXNUM+3)));
-#define ___F64VECTORINBOUNDSP(v,i)(___CAST_UWORD(___INT(i))<___F64VECTORSIZE(v))
+#define ___F64VECTORSHRINK(v,i) do { ___SCMOBJ ___gsh_v=(v); ___WORD *___gsh_hp=&___SUBTYPED_HEADER(___gsh_v); ___GC_SHRINK_HEADER(___ps,___gsh_v,___gsh_hp,(___WORD_LOAD_RELAXED(___CAST(___VOLATILE ___WORD*,___gsh_hp))&~___LMASK)+___CAST(___WORD,___CAST(___UWORD,(i))<<(___LF-___TB_FIXNUM+3))); } while (0);
+#define ___F64VECTORINBOUNDSP(v,i)(___CAST(___UWORD,___INT(i))<___F64VECTORSIZE(v))
 
 #define ___MAKEF64VECTORSMALL1(size) \
 ___MAKEVECTSMALLNOFILL(___INT(size),___BEGIN_ALLOC_F64VECTOR,___END_ALLOC_F64VECTOR,___ADD_F64VECTOR_ELEM,___GET_F64VECTOR)
@@ -352,7 +352,7 @@ ___FIELD(STRUCTURE,obj,___STRUCTURE_TYPE)
 
 #define ___STRUCTURELENGTH(obj)___FIX(___HD_FIELDS(___STRUCTURE_HEADER(obj)))
 #define ___STRUCTURETYPE(obj)___STRUCTURE_TYPE_FIELD(obj)
-#define ___STRUCTURETYPESET(obj,descr)___STRUCTURE_TYPE_FIELD(obj) = descr;
+#define ___STRUCTURETYPESET(obj,descr) ___GC_STORE_SLOT(___ps,(obj),&___STRUCTURE_TYPE_FIELD((obj)),(descr));
 #if ___tSTRUCTURE != ___tSUBTYPED
 #define ___STRUCTUREDIOP(x,typeid) \
 (___TESTTYPE(___temp=(x),___tSTRUCTURE)&&___TYPEID(___STRUCTURETYPE(___temp))==(typeid))
@@ -360,8 +360,8 @@ ___FIELD(STRUCTURE,obj,___STRUCTURE_TYPE)
 #define ___STRUCTUREDIOP(x,typeid)___IS_NOT_DOUBLE_AND(x,___IS_ND_STRUCTURE(x)&&___TYPEID(___STRUCTURETYPE(___temp))==(typeid))
 #endif
 #define ___UNCHECKEDSTRUCTUREREF(x,i,type,proc)___FETCH_WORD_FX(___BODY_AS(x,___tSTRUCTURE),i)
-#define ___UNCHECKEDSTRUCTURESET(x,val,i,type,proc)___STORE_WORD_FX(___BODY_AS(x,___tSTRUCTURE),i,val);
-#define ___UNCHECKEDSTRUCTURECAS(x,val,oldval,i,type,proc)___COMPARE_AND_SWAP_WORD(___FXINDX_WORD(___BODY_AS(x,___tSTRUCTURE),i),oldval,val)
+#define ___UNCHECKEDSTRUCTURESET(x,val,i,type,proc) ___GC_STORE_SLOT(___ps,(x),___FXINDX_WORD(___BODY_AS((x),___tSTRUCTURE),(i)),(val));
+#define ___UNCHECKEDSTRUCTURECAS(x,val,oldval,i,type,proc)___gc_slot_cas_barrier(___ps,(x),___FXINDX_WORD(___BODY_AS((x),___tSTRUCTURE),(i)),(val),(oldval),___EXT(___gc_write_barrier_slow_val),___EXT(___gc_satb_barrier_val))
 
 
 #define ___RATNUM_SIZE 2
@@ -430,10 +430,10 @@ ___FIELD(PROMISE,prom,___PROMISE_STATE)
 #define ___PROMISESTATE(prom) \
 ___WORD_LOAD_ACQUIRE(___CAST(___VOLATILE ___WORD*,&___PROMISE_STATE_FIELD(prom)))
 #define ___PROMISESTATESET(prom,val) \
-___WORD_STORE_RELEASE(___CAST(___VOLATILE ___WORD*,&___PROMISE_STATE_FIELD(prom)),(val));
+do { ___SCMOBJ ___wbo=(prom); ___SCMOBJ ___wbv=(val); ___WORD *___wbs=&___PROMISE_STATE_FIELD(___wbo); ___GC_WRITE_BARRIER(___ps,___wbo,___wbs,___wbv); ___WORD_STORE_RELEASE(___CAST(___VOLATILE ___WORD*,___wbs),___wbv); } while (0);
 #else
 #define ___PROMISESTATE(prom)___PROMISE_STATE_FIELD(prom)
-#define ___PROMISESTATESET(prom,val)___PROMISE_STATE_FIELD(prom) = val;
+#define ___PROMISESTATESET(prom,val) ___GC_STORE_SLOT(___ps,(prom),&___PROMISE_STATE_FIELD((prom)),(val));
 #endif
 
 
@@ -455,10 +455,10 @@ ___END_ALLOC_SUBTYPED(___CONTINUATION_SIZE), \
 ___GET_SUBTYPED(___CONTINUATION_SIZE))
 
 #define ___CONTINUATIONFRAME(cont)___CONTINUATION_FRAME_FIELD(cont)
-#define ___CONTINUATIONFRAMESET(cont,val)___CONTINUATION_FRAME_FIELD(cont) = val;
+#define ___CONTINUATIONFRAMESET(cont,val) ___GC_STORE_SLOT_ALWAYS(___ps,(cont),&___CONTINUATION_FRAME_FIELD((cont)),(val));
 
 #define ___CONTINUATIONDENV(cont)___CONTINUATION_DENV_FIELD(cont)
-#define ___CONTINUATIONDENVSET(cont,val)___CONTINUATION_DENV_FIELD(cont) = val;
+#define ___CONTINUATIONDENVSET(cont,val) ___GC_STORE_SLOT(___ps,(cont),&___CONTINUATION_DENV_FIELD((cont)),(val));
 
 #define ___END_OF_CONT_MARKER ___VOID
 
@@ -486,8 +486,69 @@ ___FIELD(SYMBOL,sym,___SYMBOL_GLOBAL)
 
 #define ___GLOBALVARREF(gv)___GLOCELL(___GLOBALVARSTRUCT(gv)->val)
 #define ___GLOBALVARPRIMREF(gv)___PRMCELL(___GLOBALVARSTRUCT(gv)->prm)
-#define ___GLOBALVARSET(gv,x)___GLOCELL(___GLOBALVARSTRUCT(gv)->val) = x;
-#define ___GLOBALVARPRIMSET(gv,x)___PRMCELL(___GLOBALVARSTRUCT(gv)->prm) = x;
+#ifndef ___SINGLE_THREADED_VMS
+#define ___GLOBALVARSET(gv,x) \
+do { \
+  ___SCMOBJ ___gvs_x = (x); \
+  ___WORD *___gvs_slot = &___GLOCELL(___GLOBALVARSTRUCT(gv)->val); \
+  if (___EXPECT_FALSE(___ps->mem.satb_active_ != 0)) \
+    ___gc_satb_slot_cold(___ps, ___gvs_slot, ___EXT(___gc_satb_barrier_val)); \
+  if (___MEM_ALLOCATED(___gvs_x)) \
+    { \
+      ___WORD_STORE_RELAXED(&___ps->mem.local_young_escaped_, 1); \
+      if (___EXPECT_FALSE(___ps->mem.smp_active_ != 0)) \
+        ___WORD_STORE_RELEASE(___CAST(___VOLATILE ___WORD*, ___gvs_slot), ___gvs_x); \
+      else \
+        ___WORD_STORE_RELAXED(___CAST(___VOLATILE ___WORD*, ___gvs_slot), ___gvs_x); \
+    } \
+  else \
+    ___WORD_STORE_RELAXED(___CAST(___VOLATILE ___WORD*, ___gvs_slot), ___gvs_x); \
+} while (0);
+#define ___GLOBALVARPRIMSET(gv,x) \
+do { \
+  ___SCMOBJ ___gvp_x = (x); \
+  ___WORD *___gvp_slot = &___PRMCELL(___GLOBALVARSTRUCT(gv)->prm); \
+  if (___EXPECT_FALSE(___ps->mem.satb_active_ != 0)) \
+    ___gc_satb_slot_cold(___ps, ___gvp_slot, ___EXT(___gc_satb_barrier_val)); \
+  if (___MEM_ALLOCATED(___gvp_x)) \
+    { \
+      ___WORD_STORE_RELAXED(&___ps->mem.local_young_escaped_, 1); \
+      if (___EXPECT_FALSE(___ps->mem.smp_active_ != 0)) \
+        ___WORD_STORE_RELEASE(___CAST(___VOLATILE ___WORD*, ___gvp_slot), ___gvp_x); \
+      else \
+        ___WORD_STORE_RELAXED(___CAST(___VOLATILE ___WORD*, ___gvp_slot), ___gvp_x); \
+    } \
+  else \
+    ___WORD_STORE_RELAXED(___CAST(___VOLATILE ___WORD*, ___gvp_slot), ___gvp_x); \
+} while (0);
+#else
+#define ___GLOBALVARSET(gv,x) \
+do { \
+  ___SCMOBJ ___gvs_x = (x); \
+  if (___EXPECT_FALSE(___ps->mem.satb_active_ != 0)) \
+    { \
+      ___SCMOBJ ___gvs_old = ___GLOCELL(___GLOBALVARSTRUCT(gv)->val); \
+      if (___MEM_ALLOCATED(___gvs_old)) \
+        ___EXT(___gc_satb_barrier_val)(___ps, ___gvs_old); \
+    } \
+  if (___MEM_ALLOCATED(___gvs_x)) \
+    ___WORD_STORE_RELAXED(&___ps->mem.local_young_escaped_, 1); \
+  ___GLOCELL(___GLOBALVARSTRUCT(gv)->val) = ___gvs_x; \
+} while (0);
+#define ___GLOBALVARPRIMSET(gv,x) \
+do { \
+  ___SCMOBJ ___gvp_x = (x); \
+  if (___EXPECT_FALSE(___ps->mem.satb_active_ != 0)) \
+    { \
+      ___SCMOBJ ___gvp_old = ___PRMCELL(___GLOBALVARSTRUCT(gv)->prm); \
+      if (___MEM_ALLOCATED(___gvp_old)) \
+        ___EXT(___gc_satb_barrier_val)(___ps, ___gvp_old); \
+    } \
+  if (___MEM_ALLOCATED(___gvp_x)) \
+    ___WORD_STORE_RELAXED(&___ps->mem.local_young_escaped_, 1); \
+  ___PRMCELL(___GLOBALVARSTRUCT(gv)->prm) = ___gvp_x; \
+} while (0);
+#endif
 
 #define ___MAKESYMBOL(name,hash) \
 (___BEGIN_ALLOC_SUBTYPED(___MAKE_HD_WORDS(___SYMBOL_SIZE,___sSYMBOL)), \
@@ -510,16 +571,16 @@ ___GET_SUBTYPED(___KEYWORD_SIZE))
 #define ___SYMBOLNAME(sym) \
 ___WORD_LOAD_ACQUIRE(___CAST(___VOLATILE ___WORD*,&___SYMKEY_NAME_FIELD(sym)))
 #define ___SYMBOLNAMESET(sym,val) \
-___WORD_STORE_RELEASE(___CAST(___VOLATILE ___WORD*,&___SYMKEY_NAME_FIELD(sym)),(val));
+do { ___SCMOBJ ___wbo=(sym); ___SCMOBJ ___wbv=(val); ___WORD *___wbs=&___SYMKEY_NAME_FIELD(___wbo); ___GC_WRITE_BARRIER(___ps,___wbo,___wbs,___wbv); ___WORD_STORE_RELEASE(___CAST(___VOLATILE ___WORD*,___wbs),___wbv); } while (0);
 #define ___KEYWORDNAME(key) \
 ___WORD_LOAD_ACQUIRE(___CAST(___VOLATILE ___WORD*,&___SYMKEY_NAME_FIELD(key)))
 #define ___KEYWORDNAMESET(key,val) \
-___WORD_STORE_RELEASE(___CAST(___VOLATILE ___WORD*,&___SYMKEY_NAME_FIELD(key)),(val));
+do { ___SCMOBJ ___wbo=(key); ___SCMOBJ ___wbv=(val); ___WORD *___wbs=&___SYMKEY_NAME_FIELD(___wbo); ___GC_WRITE_BARRIER(___ps,___wbo,___wbs,___wbv); ___WORD_STORE_RELEASE(___CAST(___VOLATILE ___WORD*,___wbs),___wbv); } while (0);
 #else
 #define ___SYMBOLNAME(sym)___SYMKEY_NAME_FIELD(sym)
-#define ___SYMBOLNAMESET(sym,val)___SYMKEY_NAME_FIELD(sym) = val;
+#define ___SYMBOLNAMESET(sym,val) do { ___SCMOBJ ___wbo=(sym); ___SCMOBJ ___wbv=(val); ___WORD *___wbs=&___SYMKEY_NAME_FIELD(___wbo); ___GC_WRITE_BARRIER(___ps,___wbo,___wbs,___wbv); ___WORD_STORE_RELAXED(___CAST(___VOLATILE ___WORD*,___wbs),___wbv); } while (0);
 #define ___KEYWORDNAME(key)___SYMKEY_NAME_FIELD(key)
-#define ___KEYWORDNAMESET(key,val)___SYMKEY_NAME_FIELD(key) = val;
+#define ___KEYWORDNAMESET(key,val) do { ___SCMOBJ ___wbo=(key); ___SCMOBJ ___wbv=(val); ___WORD *___wbs=&___SYMKEY_NAME_FIELD(___wbo); ___GC_WRITE_BARRIER(___ps,___wbo,___wbs,___wbv); ___WORD_STORE_RELAXED(___CAST(___VOLATILE ___WORD*,___wbs),___wbv); } while (0);
 #endif
 
 #define ___SYMBOLHASH(sym)___SYMKEY_HASH_FIELD(sym)

@@ -86,7 +86,9 @@ NORMAL_C = main.c setup.c mem.c os_setup.c os_base.c os_thread.c os_time.c os_sh
 NORMAL_CPP =
 OS_IO_SOURCES = _os_io/device-groups.inc _os_io/nonblocking-pumps.inc \
   _os_io/select-reactor.inc \
-  _os_io/generic-devices.inc _os_io/device-close-and-select.inc \
+  _os_io/generic-devices.inc _os_io/device-select-kqueue.inc \
+  _os_io/device-select-epoll.inc _os_io/device-select-posix.inc \
+  _os_io/device-close-and-select.inc \
   _os_io/timer-and-byte-streams.inc _os_io/serial-streams.inc \
   _os_io/pipe-streams.inc _os_io/process-streams.inc \
   _os_io/tls-streams.inc _os_io/tcp-streams.inc \
@@ -102,25 +104,34 @@ OS_TTY_SOURCES = _os_tty/extensible-string.inc _os_tty/tty-mode-settings.inc \
   _os_tty/lineeditor-editing.inc _os_tty/lineeditor-completion.inc \
   _os_tty/device-lifecycle.inc _os_tty/module-setup.inc
 MEMORY_SOURCES = _mem/configuration.inc _mem/heap-parameters.inc \
-  _mem/aligned-and-rc-allocation.inc _mem/movable-sections.inc \
-  _mem/permanent-allocation.inc _mem/still-and-object-allocation.inc \
-  _mem/symbols-and-keywords.inc _mem/diagnostics.inc \
-  _mem/heap-sections.inc _mem/gc-roots-and-marking.inc \
-  _mem/object-scanning.inc _mem/wills-and-weak-tables.inc \
-  _mem/hash-tables.inc _mem/continuation-and-resize.inc \
-  _mem/collection-round.inc _mem/heap-limits-and-stats.inc
+  _mem/adaptive-scaling.inc _mem/aligned-and-rc-allocation.inc \
+  _mem/movable-sections.inc _mem/section-radix.inc \
+  _mem/write-barrier.inc _mem/immix-holes.inc _mem/native-scope-gate.inc \
+  _mem/permanent-allocation.inc \
+  _mem/still-and-object-allocation.inc _mem/symbols-and-keywords.inc \
+  _mem/diagnostics.inc _mem/heap-sections.inc _mem/generational-survivor.inc \
+  _mem/gc-roots-and-marking.inc _mem/object-scanning.inc \
+  _mem/generational-minor.inc _mem/generational-card-scan.inc \
+  _mem/concurrent-satb-mark.inc \
+  _mem/concurrent-satb-remark.inc _mem/concurrent-immix-sweep.inc \
+  _mem/mem-setup-cleanup.inc \
+  _mem/wills-and-weak-tables.inc _mem/weak-table-sweep.inc \
+  _mem/hash-table-ops.inc _mem/continuation-and-resize.inc \
+  _mem/collection-round.inc _mem/local-nursery.inc _mem/heap-limits-and-stats.inc
 C_INTF_SOURCES = _c_intf/int64-arith.inc _c_intf/char-encoding.inc \
-  _c_intf/sfun-and-foreign-core.inc _c_intf/scm-to-c-integers.inc \
+  _c_intf/bytes-to-chars.inc _c_intf/sfun-and-foreign-core.inc _c_intf/scm-to-c-integers.inc \
   _c_intf/scm-to-c-scalars.inc _c_intf/scm-to-c-foreign.inc \
   _c_intf/scm-to-c-strings.inc _c_intf/scm-to-c-wide-strings.inc \
   _c_intf/c-to-scm-integers.inc _c_intf/c-to-scm-scalars-foreign.inc \
   _c_intf/c-to-scm-strings.inc _c_intf/c-to-scm-wide-strings.inc
-SETUP_SOURCES = _setup/vm-registry.inc _setup/global-state-and-vm.inc _setup/interrupts-and-sync.inc \
+SETUP_SOURCES = _setup/vm-registry.inc _setup/global-state-and-vm.inc \
+  _setup/ffi-park.inc _setup/interrupts-and-sync.inc _setup/vm-resize-tx.inc \
   _setup/vm-resize-and-processors.inc _setup/module-setup.inc \
   _setup/char-ops.inc _setup/num-ops.inc \
-  _setup/math-fallbacks.inc _setup/c-call-handler.inc \
+  _setup/math-fallbacks.inc _setup/c-call-handler.inc _setup/lowlevel-exec.inc \
   _setup/subprocedure-intro.inc _setup/pstate-vmstate-setup.inc \
-  _setup/runtime-options.inc _setup/program-setup.inc
+  _setup/gstate-c-intf-exports.inc _setup/runtime-options.inc \
+  _setup/program-setup.inc
 OS_SETUP_SOURCES = _os_setup/posix-fd-and-stats.inc \
   _os_setup/network-address-info.inc _os_setup/network-host-and-services.inc \
   _os_setup/file-times-and-stat.inc _os_setup/user-group-and-pid.inc \

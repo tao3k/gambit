@@ -809,3 +809,8 @@ ___END_CFUN_CTX \
 #define ___BEGIN_CFUN_VARIANT_TO_SCMOBJ(c,s)___IF_CTOS3(___VARIANT_to_SCMOBJ,c,&s,___RETURN_POS){
 #define ___END_CFUN_VARIANT_TO_SCMOBJ(c,s)___EXT(___release_scmobj)(s);}
 
+#define ___BEGIN_BLOCKING_FFI_PS(ps) ___EXT(___enter_blocking_ffi)(ps)
+#define ___END_BLOCKING_FFI_PS(ps)   ___EXT(___leave_blocking_ffi)(ps)
+#define ___BEGIN_BLOCKING_FFI        ___BEGIN_BLOCKING_FFI_PS(___PSTATE)
+#define ___END_BLOCKING_FFI          ___END_BLOCKING_FFI_PS(___PSTATE)
+

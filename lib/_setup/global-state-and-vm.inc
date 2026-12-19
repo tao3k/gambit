@@ -58,11 +58,7 @@ int code;)
     {
       ___SIGNAL_SAFE_STACK_TRIP_ON();
       ___SIGNAL_SAFE_MEMORY_BARRIER(); /* make sure write happens promptly */
-#ifndef ___SINGLE_THREADED_VMS
-      if (___ps->vmstate != NULL)
-        ___vm_work_notify_all (___ps->vmstate);
-#endif
-      ___device_select_abort (___ps); /* abort ___device_select if waiting */
+      ___device_select_abort (___ps); /* abort select and notify idle parker */
     }
 }
 
@@ -87,10 +83,6 @@ int code;)
     {
       ___SIGNAL_SAFE_STACK_TRIP_ON();
       ___SIGNAL_SAFE_MEMORY_BARRIER();
-#ifndef ___SINGLE_THREADED_VMS
-      if (___ps->vmstate != NULL)
-        ___vm_work_notify_all (___ps->vmstate);
-#endif
       ___device_select_abort (___ps);
     }
 }
@@ -116,7 +108,10 @@ ___virtual_machine_state ___vms;)
                  ___CONC_U32_LOAD_ACQUIRE (
                    ___CAST(___CONC_VOLATILE uint32_t*, ___AU32_PTR (&___vms->work_parker_word_))) >> 16);
 #else
-  return ___AW_LOAD_ACQUIRE (&___vms->work_parker_fallback_epoch_) & ___CAST(___WORD, 0xffff);
+  /* Native futex parker is inactive (___vm_work_park_wait_if_unchanged returns -1);
+   * stay strictly lock-free and async-signal-safe without touching emulated CAS. */
+  (void)___vms;
+  return 0;
 #endif
 }
 
@@ -137,14 +132,8 @@ ___virtual_machine_state ___vms;)
   errno = saved_errno;
 #endif
 #else
-  ___WORD old = ___AW_LOAD_ACQUIRE (&___vms->work_parker_fallback_epoch_);
-  for (;;)
-    {
-      ___WORD found = ___AW_CAS (&___vms->work_parker_fallback_epoch_, old, old + 1);
-      if (found == old)
-        break;
-      old = found;
-    }
+  /* Native futex parker is inactive; never invoke emulated mutex CAS from signal path. */
+  (void)___vms;
 #endif
 }
 
@@ -165,14 +154,8 @@ ___virtual_machine_state ___vms;)
   errno = saved_errno;
 #endif
 #else
-  ___WORD old = ___AW_LOAD_ACQUIRE (&___vms->work_parker_fallback_epoch_);
-  for (;;)
-    {
-      ___WORD found = ___AW_CAS (&___vms->work_parker_fallback_epoch_, old, old + 1);
-      if (found == old)
-        break;
-      old = found;
-    }
+  /* Native futex parker is inactive; never invoke emulated mutex CAS from signal path. */
+  (void)___vms;
 #endif
 }
 
@@ -188,10 +171,20 @@ ___WORD expected_epoch;)
 #if defined(___CONC_HAVE_U32_ATOMICS) && defined(___CONC_HAVE_NATIVE_FUTEX) && \
     !defined(___USE_emulated_sync) && !defined(___USE_sequential_sync)
   ___virtual_machine_state ___vms = ___VMSTATE_FROM_PSTATE(___ps);
-  ___CONC_VOLATILE uint32_t *word =
-    ___CAST(___CONC_VOLATILE uint32_t*, ___AU32_PTR (&___vms->work_parker_word_));
-  uint32_t snap = ___conc_work_park_prepare (word);
+  ___CONC_VOLATILE uint32_t *word;
+  uint32_t snap;
   ___mask_heartbeat_interrupts_state heartbeat_interrupts;
+
+  /* Cooperative concurrent Major GC mark/sweep slice before parking an idle core. */
+  if (___gc_idle_cooperative_step (___ps))
+    return 0;
+
+  /* Park cooperatively BEFORE sleeping in the idle futex so active mutators
+   * run Minor/Major GC without waking sleeping idle processors. */
+  ___enter_blocking_ffi (___ps);
+
+  word = ___CAST(___CONC_VOLATILE uint32_t*, ___AU32_PTR (&___vms->work_parker_word_));
+  snap = ___conc_work_park_prepare (word);
 
   ___AW_STORE_RELEASE (&___ps->idle_parked_, 1);
 
@@ -201,6 +194,7 @@ ___WORD expected_epoch;)
     {
       ___AW_STORE_RELEASE (&___ps->idle_parked_, 0);
       ___conc_work_park_cancel (word);
+      ___leave_blocking_ffi (___ps);
       return 0;
     }
 
@@ -209,6 +203,7 @@ ___WORD expected_epoch;)
   ___mask_heartbeat_interrupts_end (&heartbeat_interrupts);
 
   ___AW_STORE_RELEASE (&___ps->idle_parked_, 0);
+  ___leave_blocking_ffi (___ps);
   return 1;
 #else
   (void)___ps;
@@ -401,20 +396,28 @@ ___processor_state ___ps;
 ___SCMOBJ intr;)
 {
   ___SCMOBJ ps = ___PROCESSOR_SCMOBJ(___ps);
+  ___processor_state caller_ps = ___PSTATE;
   ___SCMOBJ tail;
+
+  if (caller_ps == 0)
+    caller_ps = ___ps;
 
   ___PRIMLOCK(ps,___FIX(___OBJ_LOCK1),___FIX(___OBJ_LOCK2))
 
   tail = ___PROCESSOR_INTERRUPTS_TAIL_FIELD(ps);
 
-  ___FIELD(VECTOR,intr,0) = ___NUL;
+  ___GC_STORE_SLOT(caller_ps, intr, &___FIELD(VECTOR,intr,0), ___NUL);
 
-  ___PROCESSOR_INTERRUPTS_TAIL_FIELD(ps) = intr;
+  ___GC_STORE_SLOT(caller_ps, ps, &___PROCESSOR_INTERRUPTS_TAIL_FIELD(ps), intr);
 
   if (tail == ___NUL)
-    ___PROCESSOR_INTERRUPTS_HEAD_FIELD(ps) = intr;
+    {
+      ___GC_STORE_SLOT(caller_ps, ps, &___PROCESSOR_INTERRUPTS_HEAD_FIELD(ps), intr);
+    }
   else
-    ___FIELD(VECTOR,tail,0) = intr;
+    {
+      ___GC_STORE_SLOT(caller_ps, tail, &___FIELD(VECTOR,tail,0), intr);
+    }
 
   ___SHARED_MEMORY_BARRIER(); /* make sure write happens promptly */
 
@@ -430,8 +433,12 @@ ___EXP_FUNC(___SCMOBJ,___get_next_high_level_interrupt_pstate)
 ___processor_state ___ps;)
 {
   ___SCMOBJ ps = ___PROCESSOR_SCMOBJ(___ps);
+  ___processor_state caller_ps = ___PSTATE;
   ___SCMOBJ intr;
   int more = 0;
+
+  if (caller_ps == 0)
+    caller_ps = ___ps;
 
   ___PRIMLOCK(ps,___FIX(___OBJ_LOCK1),___FIX(___OBJ_LOCK2))
 
@@ -441,16 +448,18 @@ ___processor_state ___ps;)
     {
       ___SCMOBJ next = ___VECTORELEM(intr, 0);
 
-      ___PROCESSOR_INTERRUPTS_HEAD_FIELD(ps) = next;
+      ___GC_STORE_SLOT(caller_ps, ps, &___PROCESSOR_INTERRUPTS_HEAD_FIELD(ps), next);
 
       if (next == ___NUL)
-        ___PROCESSOR_INTERRUPTS_TAIL_FIELD(ps) = ___NUL;
+        {
+          ___GC_STORE_SLOT(caller_ps, ps, &___PROCESSOR_INTERRUPTS_TAIL_FIELD(ps), ___NUL);
+        }
       else
         more = 1;
 
       /* Detach node before returning so re-routing it into a thread's
        * interrupt queue cannot alias the remainder of this processor queue. */
-      ___FIELD(VECTOR,intr,0) = ___NUL;
+      ___GC_STORE_SLOT(caller_ps, intr, &___FIELD(VECTOR,intr,0), ___NUL);
 
       ___SHARED_MEMORY_BARRIER(); /* make sure write happens promptly */
     }

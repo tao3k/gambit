@@ -145,6 +145,7 @@ typedef struct ___device_select_state_struct
 #ifdef USE_select_or_poll
 
     int fd_bits_cap; /* allocated FD bit capacity of readfds/writefds */
+    ___SCMOBJ add_fd_err; /* non-___NO_ERR if reactor/pollfd allocation failed */
 
 #ifdef USE_select
     int highest_fd_plus_1;

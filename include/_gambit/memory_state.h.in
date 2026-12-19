@@ -13,16 +13,118 @@
  * program.
  */
 
+/*
+ * Generational 1 MiB self-aligned byte card table (64-word cards), Immix
+ * line/hole metadata, and concurrent Yuasa SATB / local mark buffer geometry.
+ */
+#define ___GC_CARD_SHIFT_WORDS       6
+#define ___GC_CARD_WORDS             (1 << ___GC_CARD_SHIFT_WORDS)
+#define ___GC_CARD_NO_OBJ_START      0xFFu
+#define ___GC_MSECTION_ALIGN_WORDS   131072
+#define ___GC_MSECTION_ALIGN_BYTES   (___CAST(___UWORD, ___GC_MSECTION_ALIGN_WORDS) * ___WS)
+#define ___GC_MSECTION_ALIGN_MASK    (___GC_MSECTION_ALIGN_BYTES - 1)
+#define ___GC_MSECTION_CARDS         (___GC_MSECTION_ALIGN_WORDS >> ___GC_CARD_SHIFT_WORDS)
+#define ___GC_MSECTION_META_BYTES    24576
+#define ___GC_MSECTION_META_WORDS    (___GC_MSECTION_META_BYTES / ___WS)
+#define ___GC_IMMIX_MAX_HOLES        8
+#define ___GC_SEC_HAS_WEAK           2u
+#define ___GC_SEC_VIRGIN_EMPTY       4u
+#define ___GC_CARD_HINT_CAPACITY     64
+#define ___GC_STILL_HINT_CAPACITY    32
+#define ___GC_SATB_BUF_SIZE          256
+#define ___GC_SATB_SEEN_SIZE         256
+#define ___GC_LOCAL_MARK_BUF_SIZE    128
+#define ___GC_MAX_EVAC_SECS_PER_MINOR 8
+
+/* Stack watermark promotion & high-survival stride */
+#define ___GC_STACK_WATERMARK_MIN_WORDS      1024
+#define ___GC_STACK_WATERMARK_HOT_WORDS      256
+#define ___GC_STACK_WATERMARK_COLD_MIN_WORDS 512
+#define ___GC_HIGH_SURVIVAL_MAX_STREAK       4u
+#define ___GC_HIGH_SURVIVAL_STRIDE_CAP_SECS  256
+#define ___GC_FOREIGN_PHANTOM_WORDS          256
+
+#define ___msection_card_count(n) (___GC_MSECTION_CARDS)
+#define ___msection_major_mark_words(n) (((n) + ___WORD_WIDTH - 1) / ___WORD_WIDTH)
+
+/* Still-object generation / dirty state stored in base[___STILL_MARK] (body[-3]) outside GC */
+#define ___STILL_YOUNG_CLEAN         0
+#define ___STILL_MATURE_CLEAN        1
+#define ___STILL_MATURE_DIRTY        2
+#define ___GC_STILL_MARK_BODY_OFFSET (-3)
+
+/* Concurrent Major GC phase constants */
+#define ___GC_MAJOR_IDLE             0
+#define ___GC_MAJOR_INITIAL_MARK     1
+#define ___GC_MAJOR_CONCURRENT_MARK  2
+#define ___GC_MAJOR_REMARK           3
+#define ___GC_MAJOR_CONCURRENT_SWEEP 4
+#define ___GC_MAJOR_SWEEP_FINALIZE   5
+
 typedef struct ___msect
   {
-    int index;             /* index in list of sections */
-    int pos;               /* position in msections's 'sections' array */
-    struct ___msect *prev; /* previous section in list of sections */
-    struct ___msect *next; /* next section in list of sections */
-    ___WORD base[1];       /* content of section */
+    int index;                   /* index in list of sections */
+    int pos;                     /* position in msections's 'sections' array */
+    struct ___msect *prev;       /* previous section in list of sections */
+    struct ___msect *next;       /* next section in list of sections */
+    ___SIZE_TS active_offset;    /* active word offset (0 for full-section mature) */
+    ___SIZE_TS mature_words;     /* live promoted word extent in active span */
+    ___SIZE_TS major_snapshot_words; /* SATB snapshot boundary in active span */
+    ___SIZE_TS major_hole_start; /* currently claimed Immix hole start */
+    ___SIZE_TS major_hole_end;   /* currently claimed Immix hole end */
+    ___SIZE_TS major_hole_starts[___GC_IMMIX_MAX_HOLES]; /* multi-hole Immix starts */
+    ___SIZE_TS major_hole_ends[___GC_IMMIX_MAX_HOLES];   /* multi-hole Immix ends */
+    ___VOLATILE ___WORD card_dirty_any; /* non-zero iff any card byte is dirty */
+    ___UWORD major_mark_epoch;   /* concurrent major mark epoch */
+    unsigned char gc_gen;        /* 0 = young/free, 1 = mature, 2 = survivor */
+    unsigned char gc_role;       /* 0 = young/free, 1 = mature, 2 = evac_queued, 3 = hole_dest, 4 = dead, 5 = evac_active, 6 = surv_from, 7 = surv_dest */
+    unsigned char gc_flags;      /* bit 0 = static_gen, bit 1 = has_weak, bit 2 = virgin_empty */
+    unsigned char gc_full_span;  /* 1 = full ___MSECTION_SIZE mature span, 0 = half span */
+    unsigned char major_hole_count;  /* number of available multi-holes in [0..8] */
+    unsigned char major_sweep_state; /* 0 = UNSWEPT, 1 = SWEEPING, 2 = SWEPT */
+    unsigned char gc_pad0;
+    unsigned char gc_pad1;
+    ___VOLATILE ___U8 card_bytes[___GC_MSECTION_CARDS]; /* 1 byte per 64-word card in 1 MiB block */
+#if defined(__STDC_VERSION__) && __STDC_VERSION__ >= 201112L
+    _Alignas(___GC_CARD_WORDS * ___WS) ___WORD base[1];
+#elif defined(__GNUC__) || defined(__clang__)
+    ___WORD base[1] __attribute__((aligned(___GC_CARD_WORDS * ___WS)));
+#elif defined(_MSC_VER)
+#if ___WS == 8
+    __declspec(align(512)) ___WORD base[1];
+#else
+    __declspec(align(256)) ___WORD base[1];
+#endif
+#else
+    ___WORD base[1];             /* content of section + trailing card_starts/mark metadata */
+#endif
   } ___msection;
 
 #define ___sizeof_msection(n) (sizeof (___msection) + ((n)-1) * ___WS)
+#define ___msection_card_start_bytes(n) (___GC_MSECTION_CARDS)
+#define ___msection_major_mark_bytes(n) (___msection_major_mark_words(n) * ___WS)
+#define ___sizeof_msection_full(n) \
+  (___sizeof_msection(n) + ___msection_card_start_bytes(n) + ___msection_major_mark_bytes(n))
+
+typedef struct ___gc_card_hint_struct
+  {
+    ___msection *section;
+    unsigned int card_index;
+  } ___gc_card_hint;
+
+typedef struct ___gc_card_hint_log_struct
+  {
+    unsigned int count;
+    unsigned int overflow;
+    ___gc_card_hint entries[___GC_CARD_HINT_CAPACITY];
+  } ___gc_card_hint_log;
+
+typedef struct ___gc_still_hint_log_struct
+  {
+    unsigned int count;
+    unsigned int overflow;
+    ___WORD *entries[___GC_STILL_HINT_CAPACITY];
+  } ___gc_still_hint_log;
 
 typedef struct
   {
@@ -45,6 +147,7 @@ typedef struct ___rc_header_struct
   {
     struct ___rc_header_struct *prev;
     struct ___rc_header_struct *next;
+    struct ___processor_state_struct *owner_ps;
     ___atomic_word_box refcount; /* integer but declared ___WORD for alignment */
     ___SCMOBJ data; /* needed for C closures */
   } ___rc_header;
@@ -74,6 +177,13 @@ typedef struct ___pstate_os_struct {
 #endif
 
 } ___pstate_os;
+
+#define ___GC_WB_CARD_CACHE_SIZE 32
+#define ___GC_WB_YOUNG_SEC_CACHE_SIZE 16
+#define ___GC_SYNC_WB_FLAGS(ps) \
+  ((ps)->mem.wb_flags_ = \
+     (((ps)->mem.satb_active_ != 0) ? 1u : 0u) | \
+     (((ps)->mem.smp_active_ != 0) ? 2u : 0u))
 
 typedef struct ___pstate_mem_struct {
 
@@ -107,6 +217,22 @@ ___WORD *alloc_heap_ptr_;
 /* allocation limit for movable objects in heap_msection */
 ___WORD *alloc_heap_limit_;
 
+/* Self-aligned base address of active young heap_msection (0 if custom alloc or non-young). */
+___UWORD alloc_msection_base_;
+
+/* Hot processor-private barrier mode flags (co-located with alloc_msection_base_
+ * in the first L1 cache line; updated strictly at STW).
+ * wb_flags_ mirrors (satb_active_ ? 1 : 0) | (smp_active_ ? 2 : 0) so
+ * ___GC_STORE_SLOT checks both flags with a single load. */
+unsigned int wb_flags_;
+int satb_active_;
+int smp_active_;
+
+/* Direct-mapped cache of settled young/survivor 1 MiB msection bases and
+ * settled 64-word cards for this GC epoch (reset on every GC). */
+___UWORD wb_young_sec_cache_[___GC_WB_YOUNG_SEC_CACHE_SIZE];
+___UWORD wb_card_cache_[___GC_WB_CARD_CACHE_SIZE];
+
 /* start of current group of movable objects being copied by mark_array */
 ___WORD *alloc_heap_chunk_start_;
 
@@ -133,8 +259,43 @@ ___WORD *scan_ptr_;
 /* still objects remaining to scan */
 ___WORD still_objs_to_scan_;
 
-/* list of still objects */
+/* list of still objects (mature) */
 ___WORD still_objs_;
+
+/* list of young still objects (swept and promoted on GC) */
+___WORD young_still_objs_;
+
+/* non-zero when ___heap_limit or ___stack_limit requested the pending GC */
+___BOOL gc_triggered_by_limit_;
+
+/* Per-core zero-STW local nursery escape & eligibility state (DLG / Marlow ISMM'11) */
+___VOLATILE ___WORD local_young_escaped_;
+unsigned char gc_local_eligible_;
+___SIZE_TS local_young_reclaimed_words_;
+
+/* Two-phase Minor GC stack watermark promotion scratch (consumed in move_continuation) */
+___WORD *gc_wm_cut_fp_;
+int gc_wm_cut_link_;
+___WORD gc_wm_cold_cf_;
+
+/* 2-word write-barrier bypass cache (reset on every fresh nursery section) */
+___UWORD wb_young_lo_;
+___UWORD wb_young_span_;
+
+/* bounded per-processor dirty mature card & still hint logs (O(dirty) Minor GC) */
+___gc_card_hint_log gc_card_hints_;
+___gc_still_hint_log gc_still_hints_;
+
+/* Non-allocating pre-store SATB deletion buffer + epoch-keyed dedup cache. */
+___SCMOBJ satb_buf_[___GC_SATB_BUF_SIZE];
+unsigned int satb_idx_;
+___VOLATILE ___WORD satb_overflow_;
+___SCMOBJ satb_seen_[___GC_SATB_SEEN_SIZE];
+___UWORD satb_seen_epoch_;
+
+/* Lock-free local concurrent major mark buffer */
+___SCMOBJ major_mark_local_buf_[___GC_LOCAL_MARK_BUF_SIZE];
+unsigned int major_mark_local_idx_;
 
 /* words occupied by still objects */
 ___SIZE_TS words_still_objs_;
@@ -177,6 +338,20 @@ ___WORD *container_body_; /* body of object containing offending reference */
 int mark_array_call_line_; /* where was mark_array called */
 
 #endif
+
+#define ___GC_M0_LOC_CACHE_SIZE 128
+
+/* Per-processor STW Minor-GC Survivor copy destination (age 0 -> age 1). */
+___msection *surv_msection_;
+___WORD *surv_heap_start_;
+___WORD *surv_heap_ptr_;
+___WORD *surv_heap_limit_;
+___WORD *surv_heap_chunk_start_;
+___WORD *surv_heap_chunk_limit_;
+int gc_saw_surv_;
+int still_surv_retained_;
+___UWORD gc_m0_loc_cache_[___GC_M0_LOC_CACHE_SIZE];
+___UWORD gc_m0_cache_epoch_;
 
 #ifdef ___CALL_GC_FREQUENTLY
 int gc_calls_to_punt_;
@@ -290,11 +465,60 @@ ___F64 latest_gc_live_;
 ___F64 latest_gc_movable_;
 ___F64 latest_gc_still_;
 
-/*
- * Custom msection allocator (when not NULL).
- */
-
+/* Custom msection allocator (when not NULL). */
 ___msection *(*custom_msection_alloc_) ___PVOID;
+
+/* O(1) 2-level radix directory indexing active msections (RELEASE published). */
+void *section_radix_l1_;
+void *section_radix_pool_;
+___VOLATILE ___WORD section_radix_overflow_;
+
+/* Generational mature-prefix / survivor-band / young-tail partition and Minor GC state */
+int nb_msections_mature_;
+int nb_msections_survivor_;
+___msection *survivor_head_;
+___msection *young_head_;
+___SIZE_TS occupied_words_mature_movable_;
+___SIZE_TS occupied_words_survivor_;
+___SIZE_TS minor_young_allocated_words_;
+___SIZE_TS minor_pre_mature_words_;
+___SIZE_TS minor_promoted_words_;
+___SIZE_TS minor_prev_surv_words_;
+unsigned int high_survival_streak_;
+unsigned int perm_build_streak_;
+unsigned int surv_low_cooldown_;
+unsigned char surv_demand_active_;
+unsigned char minor_surv_enabled_;
+___VOLATILE ___WORD surv_claim_epoch_;
+int gc_is_minor_;
+___VOLATILE ___WORD card_overflow_any_;
+___VOLATILE ___WORD still_dirty_any_;
+
+/* Concurrent SATB Major GC & Concurrent Sweep coordination state */
+___VOLATILE ___WORD major_phase_;
+___UWORD major_epoch_;
+___VOLATILE ___WORD major_mark_stack_len_atomic_;
+___VOLATILE ___WORD major_mark_quiescence_;
+int major_trigger_mature_sections_;
+___VOLATILE ___WORD minor_young_words_since_major_;
+___SCMOBJ *major_mark_stack_;
+___SIZE_TS major_mark_stack_len_;
+___SIZE_TS major_mark_stack_cap_;
+___msection **major_sweep_secs_;
+___SIZE_TS major_sweep_cap_;
+___WORD major_sweep_limit_;
+___VOLATILE ___WORD major_sweep_cursor_;
+___VOLATILE ___WORD major_sweep_done_;
+___VOLATILE ___WORD major_sweep_live_words_;
+___UWORD major_mature_lo_;
+___UWORD major_mature_span_;
+___UWORD major_still_lo_;
+___UWORD major_still_span_;
+___U64 major_mature_bloom_[64];
+___U64 major_still_bloom_[64];
+#ifndef ___SINGLE_THREADED_VMS
+___SPINLOCK_DECL(major_mark_lock_)
+#endif
 
 } ___vmstate_mem;
 
@@ -321,6 +545,10 @@ typedef struct ___gstate_mem_struct {
 
   ___glo_list_struct glo_list;
 
+  /* Non-zero when live_percent or min_heap was explicitly set via -:l / -:m or API. */
+  ___BOOL live_percent_explicit;
+  ___BOOL min_heap_explicit;
+
 } ___gstate_mem;
 
 /*
@@ -332,4 +560,263 @@ typedef struct ___procedural_interrupt_header_struct
     struct ___procedural_interrupt_header_struct * ___VOLATILE next;
     ___SCMOBJ (*execute_fn) ___P((void *self, ___SCMOBJ op),());
   } ___procedural_interrupt_header;
+
+/*
+ * Return-watermark / continuation-switch SATB deletion barrier (ZGC JEP 376 /
+ * Yuasa '90): shades both the overwritten and newly linked mature ___sFRAME
+ * chain whenever concurrent SATB marking is active (zero cost when idle).
+ */
+#define ___GC_SATB_STACK_BREAK_BARRIER(ps,old_cf,new_cf) \
+  do { \
+    if (___EXPECT_FALSE((ps)->mem.satb_active_ != 0)) \
+      { \
+        ___SCMOBJ ___gsb_old = (old_cf); \
+        ___SCMOBJ ___gsb_new = (new_cf); \
+        if (___MEM_ALLOCATED(___gsb_old)) \
+          ___EXT(___gc_satb_barrier_val)((ps), ___gsb_old); \
+        if (___MEM_ALLOCATED(___gsb_new)) \
+          ___EXT(___gc_satb_barrier_val)((ps), ___gsb_new); \
+      } \
+  } while (0)
+
+/*
+ * Unified pre-store write barrier and mature in-place shrink macros.
+ * Inline fast path keeps hot single-host functions compact: elides immediate
+ * RHS values (1 tag check) and active young nursery stores (1 unsigned range
+ * check), delegating cold SATB deletion, self-aligned 1 MiB byte-card marking,
+ * and ___STILL_MARK dirty-bit elision to out-of-line ___GC_COLD_ATTR helpers.
+ */
+#if defined(__GNUC__) || defined(__clang__)
+#define ___GC_COLD_ATTR __attribute__((noinline, cold, unused))
+#elif defined(_MSC_VER)
+#define ___GC_COLD_ATTR __declspec(noinline)
+#else
+#define ___GC_COLD_ATTR
+#endif
+
+#define ___GC_GEN_BARRIER_ALLOC(ps,obj,slot_ptr,val) \
+  do { \
+    ___SCMOBJ ___gwb_v = (val); \
+    ___WORD *___gwb_s = (slot_ptr); \
+    ___processor_state ___gwb_p = (ps); \
+    ___UWORD ___gwb_a = ___CAST(___UWORD, ___gwb_s); \
+    ___UWORD ___gwb_sec = ___gwb_a & ~___GC_MSECTION_ALIGN_MASK; \
+    if (___EXPECT_FALSE(___gwb_sec != ___gwb_p->mem.alloc_msection_base_)) \
+      { \
+        ___UWORD ___gwb_sidx = (___gwb_sec >> (___LWS + 17)) & (___GC_WB_YOUNG_SEC_CACHE_SIZE - 1); \
+        if (___EXPECT_FALSE(___gwb_p->mem.wb_young_sec_cache_[___gwb_sidx] != ___gwb_sec)) \
+          { \
+            ___UWORD ___gwb_card = ___gwb_a & ~___CAST(___UWORD, (___GC_CARD_WORDS * ___WS) - 1); \
+            ___UWORD ___gwb_cidx = (___gwb_a >> (___GC_CARD_SHIFT_WORDS + ___LWS)) & (___GC_WB_CARD_CACHE_SIZE - 1); \
+            if (___EXPECT_FALSE(___gwb_p->mem.wb_card_cache_[___gwb_cidx] != ___gwb_card)) \
+              ___gc_gen_barrier_cold(___gwb_p, (obj), ___gwb_s, ___gwb_v, ___EXT(___gc_write_barrier_slow_val)); \
+          } \
+      } \
+  } while (0)
+
+#define ___GC_WRITE_BARRIER(ps,obj,slot_ptr,val) \
+  do { \
+    ___SCMOBJ ___gwb_v0 = (val); \
+    ___WORD *___gwb_s0 = (slot_ptr); \
+    ___processor_state ___gwb_p0 = (ps); \
+    if (___EXPECT_FALSE(___gwb_p0->mem.satb_active_ != 0)) \
+      ___gc_satb_slot_cold(___gwb_p0, ___gwb_s0, ___EXT(___gc_satb_barrier_val)); \
+    if (___MEM_ALLOCATED(___gwb_v0)) \
+      ___GC_GEN_BARRIER_ALLOC(___gwb_p0, (obj), ___gwb_s0, ___gwb_v0); \
+  } while (0)
+
+/*
+ * Safe heap-slot publication store: on SMP/weak-memory CPUs (ARM64),
+ * publishing a heap-allocated pointer uses release ordering (stlr) so another
+ * core reading the slot via address dependency can never observe a partially
+ * constructed object header or uninitialized payload. Immediate stores take
+ * a single fused branch and stay relaxed (zero release fence overhead).
+ */
+#ifdef ___SINGLE_THREADED_VMS
+#define ___GC_STORE_SLOT(ps, obj, slot_ptr, val) \
+  do { \
+    ___SCMOBJ ___gss_v = (val); \
+    ___WORD *___gss_s = (slot_ptr); \
+    ___processor_state ___gss_p = (ps); \
+    if (___EXPECT_FALSE(___gss_p->mem.satb_active_ != 0)) \
+      ___gc_satb_slot_cold(___gss_p, ___gss_s, ___EXT(___gc_satb_barrier_val)); \
+    if (___MEM_ALLOCATED(___gss_v)) \
+      ___GC_GEN_BARRIER_ALLOC(___gss_p, (obj), ___gss_s, ___gss_v); \
+    ___WORD_STORE_RELAXED(___gss_s, ___gss_v); \
+  } while (0)
+#define ___GC_STORE_SLOT_ALWAYS(ps, obj, slot_ptr, val) \
+  do { \
+    ___SCMOBJ ___gss_o = (obj); \
+    ___SCMOBJ ___gss_v = (val); \
+    ___WORD *___gss_s = (slot_ptr); \
+    ___GC_WRITE_BARRIER_ALWAYS((ps), ___gss_o, ___gss_s); \
+    ___WORD_STORE_RELAXED(___CAST(___VOLATILE ___WORD*, ___gss_s), ___gss_v); \
+  } while (0)
+#define ___GC_STORE_SLOT_SAME3(ps, obj, s1, s2, s3, val) \
+  do { \
+    ___SCMOBJ ___gs3_v = (val); \
+    ___processor_state ___gs3_p = (ps); \
+    if (___EXPECT_FALSE(___gs3_p->mem.satb_active_ != 0)) \
+      { \
+        ___gc_satb_slot_cold(___gs3_p, (s1), ___EXT(___gc_satb_barrier_val)); \
+        ___gc_satb_slot_cold(___gs3_p, (s2), ___EXT(___gc_satb_barrier_val)); \
+        ___gc_satb_slot_cold(___gs3_p, (s3), ___EXT(___gc_satb_barrier_val)); \
+      } \
+    if (___MEM_ALLOCATED(___gs3_v)) \
+      { \
+        ___GC_GEN_BARRIER_ALLOC(___gs3_p, (obj), (s1), ___gs3_v); \
+        if (___EXPECT_FALSE(((___CAST(___UWORD, (s1)) ^ ___CAST(___UWORD, (s3))) >> (___GC_CARD_SHIFT_WORDS + ___LWS)) != 0)) \
+          ___GC_GEN_BARRIER_ALLOC(___gs3_p, (obj), (s3), ___gs3_v); \
+      } \
+    ___WORD_STORE_RELAXED(___CAST(___VOLATILE ___WORD*, (s1)), ___gs3_v); \
+    ___WORD_STORE_RELAXED(___CAST(___VOLATILE ___WORD*, (s2)), ___gs3_v); \
+    ___WORD_STORE_RELAXED(___CAST(___VOLATILE ___WORD*, (s3)), ___gs3_v); \
+  } while (0)
+#else
+#define ___GC_STORE_SLOT(ps, obj, slot_ptr, val) \
+  do { \
+    ___SCMOBJ ___gss_v = (val); \
+    ___WORD *___gss_s = (slot_ptr); \
+    ___processor_state ___gss_p = (ps); \
+    unsigned int ___gss_f = ___gss_p->mem.wb_flags_; \
+    if (___EXPECT_FALSE((___gss_f & 1u) != 0)) \
+      ___gc_satb_slot_cold(___gss_p, ___gss_s, ___EXT(___gc_satb_barrier_val)); \
+    if (___MEM_ALLOCATED(___gss_v)) \
+      { \
+        ___GC_GEN_BARRIER_ALLOC(___gss_p, (obj), ___gss_s, ___gss_v); \
+        if (___EXPECT_FALSE((___gss_f & 2u) != 0)) \
+          ___WORD_STORE_RELEASE(___CAST(___VOLATILE ___WORD*, ___gss_s), ___gss_v); \
+        else \
+          ___WORD_STORE_RELAXED(___CAST(___VOLATILE ___WORD*, ___gss_s), ___gss_v); \
+      } \
+    else \
+      ___WORD_STORE_RELAXED(___CAST(___VOLATILE ___WORD*, ___gss_s), ___gss_v); \
+  } while (0)
+#define ___GC_STORE_SLOT_ALWAYS(ps, obj, slot_ptr, val) \
+  do { \
+    ___SCMOBJ ___gss_o = (obj); \
+    ___SCMOBJ ___gss_v = (val); \
+    ___WORD *___gss_s = (slot_ptr); \
+    ___processor_state ___gss_p = (ps); \
+    unsigned int ___gss_f = ___gss_p->mem.wb_flags_; \
+    if (___EXPECT_FALSE((___gss_f & 1u) != 0)) \
+      ___gc_satb_slot_cold(___gss_p, ___gss_s, ___EXT(___gc_satb_barrier_val)); \
+    { \
+      ___UWORD ___gwb_a = ___CAST(___UWORD, ___gss_s); \
+      ___UWORD ___gwb_sec = ___gwb_a & ~___GC_MSECTION_ALIGN_MASK; \
+      if (___EXPECT_FALSE(___gwb_sec != ___gss_p->mem.alloc_msection_base_)) \
+        { \
+          ___UWORD ___gwb_sidx = (___gwb_sec >> (___LWS + 17)) & (___GC_WB_YOUNG_SEC_CACHE_SIZE - 1); \
+          if (___EXPECT_FALSE(___gss_p->mem.wb_young_sec_cache_[___gwb_sidx] != ___gwb_sec)) \
+            { \
+              ___UWORD ___gwb_card = ___gwb_a & ~___CAST(___UWORD, (___GC_CARD_WORDS * ___WS) - 1); \
+              ___UWORD ___gwb_cidx = (___gwb_a >> (___GC_CARD_SHIFT_WORDS + ___LWS)) & (___GC_WB_CARD_CACHE_SIZE - 1); \
+              if (___EXPECT_FALSE(___gss_p->mem.wb_card_cache_[___gwb_cidx] != ___gwb_card)) \
+                ___gc_always_barrier_cold(___gss_p, ___gss_o, ___gss_s, ___EXT(___gc_write_barrier_slow)); \
+            } \
+        } \
+    } \
+    if (___MEM_ALLOCATED(___gss_v) && ___EXPECT_FALSE((___gss_f & 2u) != 0)) \
+      ___WORD_STORE_RELEASE(___CAST(___VOLATILE ___WORD*, ___gss_s), ___gss_v); \
+    else \
+      ___WORD_STORE_RELAXED(___CAST(___VOLATILE ___WORD*, ___gss_s), ___gss_v); \
+  } while (0)
+#define ___GC_STORE_SLOT_SAME3(ps, obj, s1, s2, s3, val) \
+  do { \
+    ___SCMOBJ ___gs3_v = (val); \
+    ___processor_state ___gs3_p = (ps); \
+    unsigned int ___gs3_f = ___gs3_p->mem.wb_flags_; \
+    if (___EXPECT_FALSE((___gs3_f & 1u) != 0)) \
+      { \
+        ___gc_satb_slot_cold(___gs3_p, (s1), ___EXT(___gc_satb_barrier_val)); \
+        ___gc_satb_slot_cold(___gs3_p, (s2), ___EXT(___gc_satb_barrier_val)); \
+        ___gc_satb_slot_cold(___gs3_p, (s3), ___EXT(___gc_satb_barrier_val)); \
+      } \
+    if (___MEM_ALLOCATED(___gs3_v)) \
+      { \
+        ___GC_GEN_BARRIER_ALLOC(___gs3_p, (obj), (s1), ___gs3_v); \
+        if (___EXPECT_FALSE(((___CAST(___UWORD, (s1)) ^ ___CAST(___UWORD, (s3))) >> (___GC_CARD_SHIFT_WORDS + ___LWS)) != 0)) \
+          ___GC_GEN_BARRIER_ALLOC(___gs3_p, (obj), (s3), ___gs3_v); \
+        if (___EXPECT_FALSE((___gs3_f & 2u) != 0)) \
+          { \
+            ___WORD_STORE_RELEASE(___CAST(___VOLATILE ___WORD*, (s1)), ___gs3_v); \
+            ___WORD_STORE_RELEASE(___CAST(___VOLATILE ___WORD*, (s2)), ___gs3_v); \
+            ___WORD_STORE_RELEASE(___CAST(___VOLATILE ___WORD*, (s3)), ___gs3_v); \
+          } \
+        else \
+          { \
+            ___WORD_STORE_RELAXED(___CAST(___VOLATILE ___WORD*, (s1)), ___gs3_v); \
+            ___WORD_STORE_RELAXED(___CAST(___VOLATILE ___WORD*, (s2)), ___gs3_v); \
+            ___WORD_STORE_RELAXED(___CAST(___VOLATILE ___WORD*, (s3)), ___gs3_v); \
+          } \
+      } \
+    else \
+      { \
+        ___WORD_STORE_RELAXED(___CAST(___VOLATILE ___WORD*, (s1)), ___gs3_v); \
+        ___WORD_STORE_RELAXED(___CAST(___VOLATILE ___WORD*, (s2)), ___gs3_v); \
+        ___WORD_STORE_RELAXED(___CAST(___VOLATILE ___WORD*, (s3)), ___gs3_v); \
+      } \
+  } while (0)
+#endif
+
+#define ___GC_WRITE_BARRIER_ALWAYS(ps,obj,slot_ptr) \
+  do { \
+    ___WORD *___gwb_s = (slot_ptr); \
+    ___processor_state ___gwb_p = (ps); \
+    if (___EXPECT_FALSE(___gwb_p->mem.satb_active_ != 0)) \
+      ___gc_satb_slot_cold(___gwb_p, ___gwb_s, ___EXT(___gc_satb_barrier_val)); \
+    { \
+      ___UWORD ___gwb_a = ___CAST(___UWORD, ___gwb_s); \
+      ___UWORD ___gwb_sec = ___gwb_a & ~___GC_MSECTION_ALIGN_MASK; \
+      if (___EXPECT_FALSE(___gwb_sec != ___gwb_p->mem.alloc_msection_base_)) \
+        { \
+          ___UWORD ___gwb_sidx = (___gwb_sec >> (___LWS + 17)) & (___GC_WB_YOUNG_SEC_CACHE_SIZE - 1); \
+          if (___EXPECT_FALSE(___gwb_p->mem.wb_young_sec_cache_[___gwb_sidx] != ___gwb_sec)) \
+            { \
+              ___UWORD ___gwb_card = ___gwb_a & ~___CAST(___UWORD, (___GC_CARD_WORDS * ___WS) - 1); \
+              ___UWORD ___gwb_cidx = (___gwb_a >> (___GC_CARD_SHIFT_WORDS + ___LWS)) & (___GC_WB_CARD_CACHE_SIZE - 1); \
+              if (___EXPECT_FALSE(___gwb_p->mem.wb_card_cache_[___gwb_cidx] != ___gwb_card)) \
+                ___gc_always_barrier_cold(___gwb_p, (obj), ___gwb_s, ___EXT(___gc_write_barrier_slow)); \
+            } \
+        } \
+    } \
+  } while (0)
+
+#define ___GC_WRITE_BARRIER_RANGE(ps,obj,start_ptr,words) \
+  do { \
+    ___SIZE_TS ___gwb_n = (words); \
+    if (___gwb_n > 0) \
+      { \
+        ___WORD *___gwb_s = (start_ptr); \
+        ___processor_state ___gwb_p = (ps); \
+        if (___EXPECT_FALSE(___gwb_p->mem.satb_active_ != 0)) \
+          ___EXT(___gc_satb_barrier_range)(___gwb_p, ___gwb_s, ___gwb_n); \
+        { \
+          ___UWORD ___gwb_lo = ___CAST(___UWORD, ___gwb_p->mem.alloc_heap_start_); \
+          ___UWORD ___gwb_hi = ___CAST(___UWORD, ___gwb_p->mem.alloc_heap_limit_); \
+          if (___EXPECT_FALSE(___CAST(___UWORD, ___gwb_s) - ___gwb_lo >= ___gwb_hi - ___gwb_lo)) \
+            { \
+              ___WORD_STORE_RELAXED(&___gwb_p->mem.local_young_escaped_, 1); \
+              ___EXT(___gc_write_barrier_range)(___gwb_p, (obj), ___gwb_s, ___gwb_n); \
+            } \
+        } \
+      } \
+  } while (0)
+
+#define ___GC_SHRINK_HEADER(ps,obj,hdr_ptr,new_head) \
+  do { \
+    ___SCMOBJ ___gsh_o = (obj); \
+    ___WORD *___gsh_h = (hdr_ptr); \
+    ___WORD ___gsh_nh = (new_head); \
+    ___processor_state ___gsh_p = (ps); \
+    ___WORD ___gsh_oh = ___WORD_LOAD_RELAXED(___CAST(___VOLATILE ___WORD*, ___gsh_h)); \
+    ___UWORD ___gsh_a = ___CAST(___UWORD, ___gsh_h); \
+    ___UWORD ___gsh_lo = ___CAST(___UWORD, ___gsh_p->mem.alloc_heap_start_); \
+    ___UWORD ___gsh_hi = ___CAST(___UWORD, ___gsh_p->mem.alloc_heap_limit_); \
+    if (___EXPECT_FALSE(___HD_WORDS(___gsh_nh) < ___HD_WORDS(___gsh_oh) && \
+                        ___gsh_a - ___gsh_lo >= ___gsh_hi - ___gsh_lo)) \
+      ___EXT(___gc_shrink_object_slow)(___gsh_p, ___gsh_o, ___gsh_h, ___gsh_nh); \
+    else \
+      ___WORD_STORE_RELAXED(___CAST(___VOLATILE ___WORD*, ___gsh_h), ___gsh_nh); \
+  } while (0)
 

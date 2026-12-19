@@ -58,6 +58,7 @@ typedef struct ___select_reactor_struct
     int *dirty_fds;
     int dirty_count;
     int dirty_cap;
+    ___BOOL dirty_overflow;
     ___fdbits *read_bits;
     ___fdbits *write_bits;
     int bits_cap; /* in FD bits, multiple of ___FDBITS */
@@ -268,6 +269,8 @@ int wr;)
     {
       if (reactor_ensure_int_vec (&r->dirty_fds, &r->dirty_cap, r->dirty_count + 1))
         r->dirty_fds[r->dirty_count++] = fd;
+      else
+        r->dirty_overflow = 1;
     }
   if (rd)
     ___FD_SET (fd, r->read_bits);
@@ -281,6 +284,17 @@ ___HIDDEN void reactor_clear_dirty
 ___select_reactor *r;)
 {
   int k;
+  if (r->dirty_overflow)
+    {
+      if (r->bits_cap > 0)
+        {
+          ___FD_ZERO (r->read_bits, r->bits_cap);
+          ___FD_ZERO (r->write_bits, r->bits_cap);
+        }
+      r->dirty_overflow = 0;
+      r->dirty_count = 0;
+      return;
+    }
   for (k = 0; k < r->dirty_count; k++)
     {
       int fd = r->dirty_fds[k];

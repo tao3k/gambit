@@ -1104,8 +1104,8 @@ enable_track_scheme
 enable_poll
 enable_high_res_timing
 enable_multiple_vms
-enable_multiple_threaded_vms
 enable_smp
+enable_multiple_threaded_vms
 enable_max_processors
 enable_thread_system
 enable_dynamic_tls
@@ -1899,10 +1899,10 @@ Optional Features:
   --enable-high-res-timing
                           Enable high-resolution timing (default is NO)
   --enable-multiple-vms   support multiple Gambit VM instances (default is NO)
+  --enable-smp            support SMP Scheme thread scheduler (default is NO)
   --enable-multiple-threaded-vms
                           support multiple OS threads per Gambit VM instance
-                          (default is NO)
-  --enable-smp            support SMP Scheme thread scheduler (default is NO)
+                          (default is YES with --enable-smp, otherwise NO)
   --enable-max-processors=N
                           Max number of processors per Gambit VM instance
                           (default is 64)
@@ -7170,30 +7170,6 @@ fi
 
 ###############################################################################
 #
-# Check if the runtime system must be compiled to support multiple OS
-# threads per Gambit VM instance.  In other words, is it allowed for
-# multiple OS threads to be running in a given VM instance?
-
-# Check whether --enable-multiple-threaded-vms was given.
-if test ${enable_multiple_threaded_vms+y}
-then :
-  enableval=$enable_multiple_threaded_vms; ENABLE_MULTIPLE_THREADED_VMS=$enableval
-else case e in #(
-  e) ENABLE_MULTIPLE_THREADED_VMS=no ;;
-esac
-fi
-
-
-if test "$ENABLE_MULTIPLE_THREADED_VMS" = no; then
-  CONF_SINGLE_MULTIPLE_THREADED_VMS="___SINGLE_THREADED_VMS"
-else
-  CONF_SINGLE_MULTIPLE_THREADED_VMS="___MULTIPLE_THREADED_VMS"
-fi
-
-
-
-###############################################################################
-#
 # Check if the SMP Scheme thread scheduler should be enabled.
 
 # Check whether --enable-smp was given.
@@ -7211,6 +7187,35 @@ if test "$ENABLE_SMP" = yes; then
 else
   RTLIB_COND_EXPAND_FEATURES="$RTLIB_COND_EXPAND_FEATURES(define-cond-expand-feature|disable-smp|)"
 fi
+
+###############################################################################
+#
+# Check if the runtime system must be compiled to support multiple OS
+# threads per Gambit VM instance.  In other words, is it allowed for
+# multiple OS threads to be running in a given VM instance?
+# When --enable-smp is enabled, default to YES and reject an explicit disable.
+
+# Check whether --enable-multiple-threaded-vms was given.
+if test ${enable_multiple_threaded_vms+y}
+then :
+  enableval=$enable_multiple_threaded_vms; ENABLE_MULTIPLE_THREADED_VMS=$enableval
+else case e in #(
+  e) ENABLE_MULTIPLE_THREADED_VMS=$ENABLE_SMP ;;
+esac
+fi
+
+
+if test "$ENABLE_SMP" = yes -a "$ENABLE_MULTIPLE_THREADED_VMS" = no; then
+  as_fn_error $? "--enable-smp requires --enable-multiple-threaded-vms (cannot combine with --disable-multiple-threaded-vms)" "$LINENO" 5
+fi
+
+if test "$ENABLE_MULTIPLE_THREADED_VMS" = no; then
+  CONF_SINGLE_MULTIPLE_THREADED_VMS="___SINGLE_THREADED_VMS"
+else
+  CONF_SINGLE_MULTIPLE_THREADED_VMS="___MULTIPLE_THREADED_VMS"
+fi
+
+
 
 ###############################################################################
 #

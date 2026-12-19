@@ -97,6 +97,7 @@
     ((c C)
      (##c-code
       "___WORD *___s = ___FXINDX_WORD(___BODY_AS(___ARG1, ___tSTRUCTURE), ___ARG2);
+       ___GC_WRITE_BARRIER(___ps, ___ARG1, ___s, ___ARG3);
        ___WORD_STORE_RELEASE(___CAST(___VOLATILE ___WORD*, ___s), ___ARG3);
        ___RESULT = ___VOID;"
       ,obj ,idx ,val))
@@ -134,17 +135,19 @@
      (macro-case-target
       ((c C)
        (##c-code
-        "___WORD id = ___INT(___ARG1);
-         ___virtual_machine_state vm = ___VMSTATE_FROM_PSTATE(___ps);
-         ___processor_state tps = ___PSTATE_FROM_PROCESSOR_ID(id, vm);
-         if (___AW_LOAD_ACQUIRE(&tps->runq_bit_active_) == 0) {
-           ___AW_STORE_RELEASE(&tps->runq_bit_active_, 1);
-           if (id >= 0 && id < ___MAX_PROCESSORS) {
-             ___WORD widx = id / ___WORD_WIDTH;
-             ___WORD bit = id % ___WORD_WIDTH;
-             ___AW_FETCH_OR_RELEASE(
-               &vm->runq_nonempty_bits_[widx],
-               ___CAST(___WORD, ___CAST(___UWORD, 1) << bit));
+        "if (___EXPECT_FALSE(___ps->mem.smp_active_ != 0)) {
+           ___WORD id = ___INT(___ARG1);
+           ___virtual_machine_state vm = ___VMSTATE_FROM_PSTATE(___ps);
+           ___processor_state tps = ___PSTATE_FROM_PROCESSOR_ID(id, vm);
+           if (___AW_LOAD_ACQUIRE(&tps->runq_bit_active_) == 0) {
+             ___AW_STORE_RELEASE(&tps->runq_bit_active_, 1);
+             if (id >= 0 && id < ___MAX_PROCESSORS) {
+               ___WORD widx = id / ___WORD_WIDTH;
+               ___WORD bit = id % ___WORD_WIDTH;
+               ___AW_FETCH_OR_RELEASE(
+                 &vm->runq_nonempty_bits_[widx],
+                 ___CAST(___WORD, ___CAST(___UWORD, 1) << bit));
+             }
            }
          }
          ___RESULT = ___VOID;"
@@ -161,17 +164,19 @@
          (macro-case-target
           ((c C)
            (##c-code
-            "___WORD id = ___INT(___ARG1);
-             ___virtual_machine_state vm = ___VMSTATE_FROM_PSTATE(___ps);
-             ___processor_state tps = ___PSTATE_FROM_PROCESSOR_ID(id, vm);
-             if (___AW_LOAD_ACQUIRE(&tps->runq_bit_active_) != 0) {
-               ___AW_STORE_RELEASE(&tps->runq_bit_active_, 0);
-               if (id >= 0 && id < ___MAX_PROCESSORS) {
-                 ___WORD widx = id / ___WORD_WIDTH;
-                 ___WORD bit = id % ___WORD_WIDTH;
-                 ___AW_FETCH_AND_RELEASE(
-                   &vm->runq_nonempty_bits_[widx],
-                   ___CAST(___WORD, ~(___CAST(___UWORD, 1) << bit)));
+            "if (___EXPECT_FALSE(___ps->mem.smp_active_ != 0)) {
+               ___WORD id = ___INT(___ARG1);
+               ___virtual_machine_state vm = ___VMSTATE_FROM_PSTATE(___ps);
+               ___processor_state tps = ___PSTATE_FROM_PROCESSOR_ID(id, vm);
+               if (___AW_LOAD_ACQUIRE(&tps->runq_bit_active_) != 0) {
+                 ___AW_STORE_RELEASE(&tps->runq_bit_active_, 0);
+                 if (id >= 0 && id < ___MAX_PROCESSORS) {
+                   ___WORD widx = id / ___WORD_WIDTH;
+                   ___WORD bit = id % ___WORD_WIDTH;
+                   ___AW_FETCH_AND_RELEASE(
+                     &vm->runq_nonempty_bits_[widx],
+                     ___CAST(___WORD, ~(___CAST(___UWORD, 1) << bit)));
+                 }
                }
              }
              ___RESULT = ___VOID;"
@@ -216,16 +221,17 @@
 (##define-macro (macro-notify-idle-after-local-enqueue! proc)
   `(macro-case-target
     ((c C)
-     (begin
-       (##vm-work-notify-one!)
-       (if (##c-code
-            "___SCMOBJ vm = ___ARG1;
-             ___SHARED_MEMORY_BARRIER();
-             ___WORD idle = ___WORD_LOAD_ACQUIRE(
-               ___CAST(___VOLATILE ___WORD*, &___BODY_AS(vm, ___tSTRUCTURE)[19]));
-             ___RESULT = ___BOOLEAN(___FIXNUMP(idle) && ___FIXGT(idle, ___FIX(0)));"
-            (macro-current-vm))
-           (##wake-up-one-processor))))
+     (if (##c-code "___RESULT = ___BOOLEAN(___ps->mem.smp_active_ != 0);")
+         (begin
+           (##vm-work-notify-one!)
+           (if (##c-code
+                "___SCMOBJ vm = ___ARG1;
+                 ___SHARED_MEMORY_BARRIER();
+                 ___WORD idle = ___WORD_LOAD_ACQUIRE(
+                   ___CAST(___VOLATILE ___WORD*, &___BODY_AS(vm, ___tSTRUCTURE)[19]));
+                 ___RESULT = ___BOOLEAN(___FIXNUMP(idle) && ___FIXGT(idle, ___FIX(0)));"
+                (macro-current-vm))
+               (##wake-up-one-processor)))))
     (else
      (##void))))
 

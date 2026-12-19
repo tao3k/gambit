@@ -158,7 +158,9 @@ ___SCMOBJ protocol;)
 
       if (x != ___FAL)
         {
-          info = ___alloc_scmobj (___PSTATE, ___sSTRUCTURE, ___ADDRESS_INFO_SIZE<<___LWS);
+          ___processor_state ___ps = ___PSTATE;
+
+          info = ___alloc_scmobj (___ps, ___sSTRUCTURE, ___ADDRESS_INFO_SIZE<<___LWS);
 
           if (___FIXNUMP(info))
             {
@@ -179,7 +181,7 @@ ___SCMOBJ protocol;)
 
           ___release_scmobj (x);
 
-          p = ___make_pair (___PSTATE, info, ___NUL);
+          p = ___make_pair (___ps, info, ___NUL);
 
           ___release_scmobj (info);
 
@@ -392,8 +394,7 @@ ___SCMOBJ host;)
       != ___FIX(___NO_ERR))
     goto done;
 
-  ___FIELD(STRUCTURE,___ps->saved[0],___HOST_INFO_NAME) =
-    ___release_scmobj (x);
+  ___OS_SET_STRUCT_FIELD(___ps, ___ps->saved[0], ___HOST_INFO_NAME, ___release_scmobj (x));
 
   /* convert h_aliases to strings */
 
@@ -429,8 +430,7 @@ ___SCMOBJ host;)
       lst = result;
     }
 
-  ___FIELD(STRUCTURE,___ps->saved[0],___HOST_INFO_ALIASES) =
-    ___release_scmobj (lst);
+  ___OS_SET_STRUCT_FIELD(___ps, ___ps->saved[0], ___HOST_INFO_ALIASES, ___release_scmobj (lst));
 
   /* convert h_addr_list to u8/u16vectors */
 
@@ -487,8 +487,7 @@ ___SCMOBJ host;)
       lst = result;
     }
 
-  ___FIELD(STRUCTURE,___ps->saved[0],___HOST_INFO_ADDRESSES) =
-    ___release_scmobj (lst);
+  ___OS_SET_STRUCT_FIELD(___ps, ___ps->saved[0], ___HOST_INFO_ADDRESSES, ___release_scmobj (lst));
 
   /* guarantee that at least one address is returned */
 
@@ -673,8 +672,7 @@ ___SCMOBJ protocol;)
       != ___FIX(___NO_ERR))
     goto done;
 
-  ___FIELD(STRUCTURE,___ps->saved[0],___SERVICE_INFO_NAME) =
-    ___release_scmobj (x);
+  ___OS_SET_STRUCT_FIELD(___ps, ___ps->saved[0], ___SERVICE_INFO_NAME, ___release_scmobj (x));
 
   /* convert s_aliases to strings */
 
@@ -710,13 +708,11 @@ ___SCMOBJ protocol;)
       lst = result;
     }
 
-  ___FIELD(STRUCTURE,___ps->saved[0],___SERVICE_INFO_ALIASES) =
-    ___release_scmobj (lst);
+  ___OS_SET_STRUCT_FIELD(___ps, ___ps->saved[0], ___SERVICE_INFO_ALIASES, ___release_scmobj (lst));
 
   /* convert s_port to integer */
 
-  ___FIELD(STRUCTURE,___ps->saved[0],___SERVICE_INFO_PORT_NUMBER) =
-    ___FIX(snap_port);
+  ___OS_SET_STRUCT_FIELD(___ps, ___ps->saved[0], ___SERVICE_INFO_PORT_NUMBER, ___FIX(snap_port));
 
   /* convert s_proto to string */
 
@@ -727,8 +723,7 @@ ___SCMOBJ protocol;)
       != ___FIX(___NO_ERR))
     goto done;
 
-  ___FIELD(STRUCTURE,___ps->saved[0],___SERVICE_INFO_PROTOCOL) =
-    ___release_scmobj (x);
+  ___OS_SET_STRUCT_FIELD(___ps, ___ps->saved[0], ___SERVICE_INFO_PROTOCOL, ___release_scmobj (x));
 
   result = ___ps->saved[0];
 

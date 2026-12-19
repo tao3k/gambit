@@ -12,4 +12,7 @@
 #include "_conc/os_futex.h"
 #include "_conc/futex.h"
 
+typedef ___atomic_u32_box  ___conc_u32_cell;
+typedef ___atomic_word_box ___conc_word_cell;
+
 #endif /* ___CONC_PRIMITIVES_H */

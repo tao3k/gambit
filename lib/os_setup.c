@@ -48,6 +48,14 @@
 #include "conc_primitives.h"
 
 
+#define ___OS_SET_STRUCT_FIELD(ps, obj, fld, val) \
+  do { \
+    ___SCMOBJ ___os_o = (obj); \
+    ___SCMOBJ ___os_v = (val); \
+    ___WORD *___os_s = &___FIELD(STRUCTURE, ___os_o, (fld)); \
+    ___GC_STORE_SLOT((ps), ___os_o, ___os_s, ___os_v); \
+  } while (0)
+
 #include "_os_setup/posix-fd-and-stats.inc"
 #include "_os_setup/network-address-info.inc"
 #include "_os_setup/network-host-and-services.inc"

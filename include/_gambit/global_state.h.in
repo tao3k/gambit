@@ -1177,6 +1177,11 @@ typedef struct ___global_state_struct
        ___P((___SCMOBJ ht,
              ___SCMOBJ key),
             ());
+    ___SCMOBJ (*___gc_hash_table_ref_ps)
+       ___P((___processor_state ___ps,
+             ___SCMOBJ ht,
+             ___SCMOBJ key),
+            ());
     ___SCMOBJ (*___gc_hash_table_set)
        ___P((___SCMOBJ ht,
              ___SCMOBJ key,
@@ -1204,6 +1209,62 @@ typedef struct ___global_state_struct
     ___BOOL (*___garbage_collect)
        ___P((___PSD
              ___SIZE_TS requested_words_still),
+            ());
+    void (*___enter_blocking_ffi)
+       ___P((___processor_state ___ps),
+            ());
+    void (*___leave_blocking_ffi)
+       ___P((___processor_state ___ps),
+            ());
+    void (*___gc_write_barrier_slow_val)
+       ___P((___processor_state ___ps,
+             ___SCMOBJ obj,
+             ___WORD *slot_ptr,
+             ___SCMOBJ val),
+            ());
+    void (*___gc_write_barrier_slow)
+       ___P((___processor_state ___ps,
+             ___SCMOBJ obj,
+             ___WORD *slot_ptr),
+            ());
+    void (*___gc_write_barrier_range)
+       ___P((___processor_state ___ps,
+             ___SCMOBJ obj,
+             ___WORD *start_ptr,
+             ___SIZE_TS words),
+            ());
+    void (*___gc_satb_barrier_val)
+       ___P((___processor_state ___ps,
+             ___SCMOBJ old_val),
+            ());
+    void (*___gc_satb_barrier_range)
+       ___P((___processor_state ___ps,
+             ___WORD *start_ptr,
+             ___SIZE_TS words),
+            ());
+    void (*___gc_shrink_object_slow)
+       ___P((___processor_state ___ps,
+             ___SCMOBJ obj,
+             ___WORD *hdr_ptr,
+             ___WORD new_head),
+            ());
+    ___SCMOBJ (*___gc_hash_table_set_ps)
+       ___P((___processor_state ___ps,
+             ___SCMOBJ ht,
+             ___SCMOBJ key,
+             ___SCMOBJ val),
+            ());
+    ___SCMOBJ (*___gc_hash_table_rehash_ps)
+       ___P((___processor_state ___ps,
+             ___SCMOBJ ht_src,
+             ___SCMOBJ ht_dst),
+            ());
+    ___SCMOBJ (*___gc_hash_table_union_find_ps)
+       ___P((___processor_state ___ps,
+             ___SCMOBJ ht,
+             ___SCMOBJ key1,
+             ___SCMOBJ key2,
+             ___BOOL find),
             ());
     ___SCMOBJ (*___setup_vmstate)
        ___P((___virtual_machine_state ___vms),
