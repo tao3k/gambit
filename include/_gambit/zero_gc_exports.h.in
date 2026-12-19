@@ -455,3 +455,41 @@ ___IMP_FUNC(___SCMOBJ,___zero_gc_poller_poll)
          ___SCMOBJ max_events_obj,
          ___SCMOBJ timeout_us_obj),
         ());
+___IMP_FUNC(___SCMOBJ,___zero_gc_shm_ring_required_bytes)
+   ___P((___SCMOBJ slot_count_obj,
+         ___SCMOBJ slot_bytes_obj),
+        ());
+___IMP_FUNC(___SCMOBJ,___zero_gc_shm_ring_init_at)
+   ___P((___processor_state ___ps,
+         ___SCMOBJ base_addr_obj,
+         ___SCMOBJ byte_len_obj,
+         ___SCMOBJ slot_count_obj,
+         ___SCMOBJ slot_bytes_obj),
+        ());
+___IMP_FUNC(___SCMOBJ,___zero_gc_shm_ring_attach)
+   ___P((___processor_state ___ps,
+         ___SCMOBJ base_addr_obj,
+         ___SCMOBJ byte_len_obj),
+        ());
+___IMP_FUNC(___SCMOBJ,___zero_gc_shm_ring_try_push_u8)
+   ___P((___SCMOBJ view_obj,
+         ___SCMOBJ src_u8,
+         ___SCMOBJ len_obj),
+        ());
+___IMP_FUNC(___SCMOBJ,___zero_gc_shm_ring_try_pop_u8)
+   ___P((___SCMOBJ view_obj,
+         ___SCMOBJ dst_u8),
+        ());
+___IMP_FUNC(___SCMOBJ,___zero_gc_shm_view_detach)
+   ___P((___SCMOBJ view_obj),
+        ());
+___IMP_FUNC(___SCMOBJ,___zero_gc_shm_view_active_pins)
+   ___P((___SCMOBJ view_obj),
+        ());
+___IMP_FUNC(___SCMOBJ,___zero_gc_shm_view_detached_p)
+   ___P((___SCMOBJ view_obj),
+        ());
+___IMP_FUNC(___SCMOBJ,___zero_gc_still_u8vector_addr)
+   ___P((___processor_state ___ps,
+         ___SCMOBJ obj),
+        ());

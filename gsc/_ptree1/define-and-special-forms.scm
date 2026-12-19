@@ -573,6 +573,20 @@
                      pos
                      (extract-names source (cdr x))))
 
+                  ((eq? id zero-gc-sig-sym)
+                   (cond ((not pos)
+                          (pt-syntax-error
+                           id-source
+                           "Declaration can't be negated"))
+                         ((null? (cdr x))
+                          (pt-syntax-error
+                           source
+                           "zero-gc-sig requires at least one signature"))
+                         (else
+                          (cons zero-gc-sig-sym
+                                (map parse-zero-gc-sig-entry
+                                     (cdr x))))))
+
                   (else
                    (pt-syntax-error id-source "Unknown declaration")))))))))
 

@@ -22,3 +22,6 @@
 (##include "_t-c-1/link-file-gen.scm")
 (##include "_t-c-1/sym-key-glo-dump.scm")
 (##include "_t-c-1/primitive-extraction.scm")
+(##include "_t-c-1/zero-gc-c99-types.scm")
+(##include "_t-c-1/zero-gc-c99.scm")
+(##include "_t-c-1/zero-gc-bare.scm")

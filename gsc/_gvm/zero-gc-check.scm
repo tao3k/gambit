@@ -181,6 +181,12 @@
     "##zero-gc-poller-try-poll!"
     "##zero-gc-poller-wait-raw!"
     "##zero-gc-poller-wait!"
+    "##zero-gc-shm-ring-required-bytes"
+    "##zero-gc-shm-ring-try-push-u8!"
+    "##zero-gc-shm-ring-try-pop-u8!"
+    "##zero-gc-shm-view-detach!"
+    "##zero-gc-shm-view-active-pins"
+    "##zero-gc-shm-view-detached?"
     ;; Enclave status query
     "##zero-gc-region-last-violation"))
 
@@ -337,7 +343,9 @@
 (define (zero-gc-verify-proc! proc local-zgc-names)
   (let ((code (proc-obj-code proc))
         (proc-name (proc-obj-name proc)))
-    (cond ((bbs? code)
+    (cond ((proc-obj-zero-gc-sig proc)
+           #f) ;; Strictly verified & compiled directly by `zero-gc-c99-compile-def!`
+          ((bbs? code)
            (let ((roots '())
                  (proc-env #f))
              (if (proc-obj-zero-gc? proc)

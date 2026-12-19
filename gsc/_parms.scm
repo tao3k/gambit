@@ -141,6 +141,9 @@
 (define zero-gc-sym            (string->canonical-symbol "zero-gc"))
 (define zero-gc-extern-sym     (string->canonical-symbol "zero-gc-extern"))
 (define zero-gc-export-sym     (string->canonical-symbol "zero-gc-export"))
+(define zero-gc-sig-sym        (string->canonical-symbol "zero-gc-sig"))
+(define zero-gc-bare-sym       (string->canonical-symbol "zero-gc-bare"))
+(define zero-gc-bare-f32-sym   (string->canonical-symbol "zero-gc-bare-f32"))
 
 (define warnings-sym           (string->canonical-symbol "warnings"))
 

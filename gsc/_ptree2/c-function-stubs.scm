@@ -327,4 +327,114 @@
 (define (valid-c-or-c++-type-id? id)
   (valid-c-id? id #t))
 
+;; Build a native Gambit `c-proc` bridging Scheme / Enclave calls directly to
+;; a compiled `___ZGC_FN_<cid>__<sig>` C99 entry point via Gambit's own
+;; `c-lambda` / `c-make-function` machinery.
+(define (zero-gc-sig-ty->c-lambda-ty ty)
+  (make-source
+   (case ty
+     ((f64)    'double)
+     ((f32)    'float)
+     ((s64)    'int64)
+     ((u64)    'unsigned-int64)
+     ((s32)    'int32)
+     ((u32)    'unsigned-int32)
+     ((fixnum) 'int64)
+     ((bool)   'bool)
+     ((void)   'void)
+     (else     'scheme-object))
+   #f))
+
+(define (zero-gc-slice-elem-c-type ty)
+  (case ty
+    ((f64vec) "double")
+    ((f32vec) "float")
+    ((s64vec) "int64_t")
+    ((u64vec) "uint64_t")
+    ((u8vec)  "uint8_t")
+    (else #f)))
+
+(define (zero-gc-c99-make-c-proc scheme-name fn-name sig)
+  (let* ((saved-types c-interface-types)
+         (ptys (car sig))
+         (rty (cdr sig))
+         (arity (length ptys))
+         (has-vec? (let loop ((ts ptys))
+                     (and (pair? ts)
+                          (or (and (zero-gc-slice-elem-c-type (car ts)) #t)
+                              (loop (cdr ts))))))
+         (param-typs (map zero-gc-sig-ty->c-lambda-ty ptys))
+         (result-typ (zero-gc-sig-ty->c-lambda-ty rty))
+         (c-name (string-append c-id-prefix (scheme-id->c-id scheme-name) "_zgc_c"))
+         (proc-body
+          (if (not has-vec?)
+              fn-name
+              (let loop ((ts ptys) (i 1) (checks '()) (cargs '()))
+                (if (null? ts)
+                    (let ((call-str
+                           (string-append
+                             fn-name "(" (comma-separated (reverse cargs)) ")")))
+                      (string-append
+                        (apply string-append (reverse checks))
+                        (if (eq? rty 'void)
+                            (string-append call-str "; ___return;")
+                            (string-append "___return(" call-str ");"))))
+                    (let* ((ty (car ts))
+                           (arg-id (string-append c-id-prefix "arg" (number->string i)))
+                           (et (zero-gc-slice-elem-c-type ty)))
+                      (if et
+                          (loop (cdr ts) (+ i 1)
+                                (cons (string-append
+                                        "___ZGC_ENCLAVE_CHECK_SLICE(___ps, " arg-id ");\n")
+                                      checks)
+                                (cons (string-append "___ZGC_SLICE_LEN(" arg-id ", " et ")")
+                                      (cons (string-append "___ZGC_SLICE_PTR(" arg-id ", " et ")")
+                                            cargs)))
+                          (loop (cdr ts) (+ i 1) checks (cons arg-id cargs)))))))))
+    (define (make-body set-result-code cleanup?)
+      (let* ((c-id (c-result #f #f))
+             (assign-result
+              (lambda (res)
+                (if (void-type? result-typ)
+                    (string-append res ";")
+                    (string-append c-id-prefix "CFUN_ASSIGN(" c-id "," res ")")))))
+        (string-append
+         c-id-prefix
+         (if cleanup? "BEGIN_CFUN_BODY_CLEANUP" "BEGIN_CFUN_BODY")
+         nl-str
+         (c-preproc-define-default-empty
+          (string-append c-id-prefix "AT_END")
+          (if (not has-vec?)
+              (string-append
+               (assign-result
+                (string-append
+                 fn-name "("
+                 (comma-separated (map c-param-id (number-from-1 param-typs)))
+                 ")"))
+               nl-str)
+              (let ((end-lbl (string-append c-id-prefix "return_" (scheme-id->c-id c-name))))
+                (if (void-type? result-typ)
+                    (c-preproc-define
+                     (string-append c-id-prefix "return")
+                     ""
+                     (string-append "goto " end-lbl)
+                     (string-append proc-body nl-str end-lbl ":;" nl-str))
+                    (c-preproc-define
+                     (string-append c-id-prefix "return")
+                     (string-append "(" c-id-prefix "val" ")")
+                     (string-append "do { " (assign-result (string-append c-id-prefix "val"))
+                                    " goto " end-lbl "; } while (0)")
+                     (string-append proc-body nl-str end-lbl ":;" nl-str))))))
+         set-result-code
+         c-id-prefix
+         (if cleanup? "END_CFUN_BODY_CLEANUP" "END_CFUN_BODY")
+         nl-str)))
+    (set! c-interface-types scheme-to-c-notation)
+    (let ((cp (make-c-proc scheme-name
+                           c-name
+                           arity
+                           (c-make-function #f c-name param-typs result-typ make-body))))
+      (set! c-interface-types saved-types)
+      cp)))
+
 ;;;============================================================================

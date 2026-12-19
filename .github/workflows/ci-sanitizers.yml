@@ -14,13 +14,13 @@ concurrency:
 
 jobs:
   gcc-asan-runtime:
-    name: "Linux GCC ASan+UBSan (MTVM SMP Runtime, Shard ${{ matrix.shard }}/2)"
+    name: "Linux GCC ASan+UBSan (MTVM SMP Runtime, Shard ${{ matrix.shard }}/4)"
     runs-on: ubuntu-latest
     timeout-minutes: 35
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2]
+        shard: [1, 2, 3, 4]
     steps:
       - uses: actions/checkout@v4
         with:
@@ -44,12 +44,12 @@ jobs:
           SHARD_TESTS=()
           idx=0
           for t in "${ALL_SMP_TESTS[@]}"; do
-            if [ $(( (idx % 2) + 1 )) -eq "${{ matrix.shard }}" ]; then
+            if [ $(( (idx % 4) + 1 )) -eq "${{ matrix.shard }}" ]; then
               SHARD_TESTS+=("$t")
             fi
             idx=$((idx + 1))
           done
-          echo "Running ${#SHARD_TESTS[@]} / ${#ALL_SMP_TESTS[@]} tests in ASan+UBSan shard ${{ matrix.shard }}/2"
+          echo "Running ${#SHARD_TESTS[@]} / ${#ALL_SMP_TESTS[@]} tests in ASan+UBSan shard ${{ matrix.shard }}/4"
           ASAN_OPTIONS="detect_leaks=0:halt_on_error=1" \
           UBSAN_OPTIONS="print_stacktrace=1:halt_on_error=1" \
             GAMBOPT=p4 ../gsi/gsi -:~~bin=../bin,~~lib=../lib,~~include=../include -f ./run-unit-tests.scm -stress -gsi "${SHARD_TESTS[@]}"

@@ -41,6 +41,7 @@
 #include "_gambit/runtime_c_intf_exports.h.in"
 #include "_gambit/runtime_mem_setup_exports.h.in"
 #include "_gambit/zero_gc_exports.h.in"
+#include "_gambit/zero_gc_bare_arena.h.in"
 #include "_gambit/runtime_os_exports.h.in"
 #include "_gambit/declarations_end.h.in"
 #include "_gambit/header_end.h.in"

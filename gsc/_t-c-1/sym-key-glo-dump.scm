@@ -726,6 +726,8 @@
             (targ-line))))
     (reverse *zero-gc-required-externs*))
 
+  (targ-dump-zero-gc-c99-inits)
+
   (targ-code* '("END_MOD_C_INIT"))
 
   (targ-line)

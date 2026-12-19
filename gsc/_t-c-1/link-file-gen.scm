@@ -290,43 +290,47 @@
          (module-meta-info
           (vector-ref module-descr 2)))
 
-    (targ-start-dump
-     filename
-     module-name
-     (map symbol->string (vector->list supply-modules))
-     (map symbol->string (vector->list demand-modules))
-     (list (cons module-name ;; module name
-                 '()))       ;; flags
-     sym-rsrc
-     key-rsrc
-     glo-rsrc
-     module-meta-info)
+    (if *zero-gc-c99-bare-mode*
+        (targ-dump-zero-gc-bare-unit filename)
+        (begin
+          (targ-start-dump
+           filename
+           module-name
+           (map symbol->string (vector->list supply-modules))
+           (map symbol->string (vector->list demand-modules))
+           (list (cons module-name ;; module name
+                       '()))       ;; flags
+           sym-rsrc
+           key-rsrc
+           glo-rsrc
+           module-meta-info)
 
-    (targ-dump-module-info
-     module-name
-     linker-name
-     #f
-     #f
-     module-meta-info)
+          (targ-dump-module-info
+           module-name
+           linker-name
+           #f
+           #f
+           module-meta-info)
 
-    (targ-define-count "SYMCOUNT" (length sym-list))
-    (targ-define-count "KEYCOUNT" (length key-list))
-    (targ-define-count "GLOCOUNT" (length glo-list))
-    (targ-define-count "SUPCOUNT" (length (keep targ-glo-supplied? glo-list)))
-    (targ-define-count "CNSCOUNT" (length cns-list))
-    (targ-define-count "SUBCOUNT" (length sub-list))
-    (targ-define-count "LBLCOUNT" targ-lbl-alloc)
-    (targ-define-count "OFDCOUNT" ofd-count)
-    (targ-macro-definition '("MODDESCR") (targ-heap-ref-obj module-descr))
-    (targ-display "#include \"gambit.h\"")
-    (targ-line)
+          (targ-define-count "SYMCOUNT" (length sym-list))
+          (targ-define-count "KEYCOUNT" (length key-list))
+          (targ-define-count "GLOCOUNT" (length glo-list))
+          (targ-define-count "SUPCOUNT" (length (keep targ-glo-supplied? glo-list)))
+          (targ-define-count "CNSCOUNT" (length cns-list))
+          (targ-define-count "SUBCOUNT" (length sub-list))
+          (targ-define-count "LBLCOUNT" targ-lbl-alloc)
+          (targ-define-count "OFDCOUNT" ofd-count)
+          (targ-macro-definition '("MODDESCR") (targ-heap-ref-obj module-descr))
+          (targ-display "#include \"gambit.h\"")
+          (targ-line)
 
-    (targ-dump-sym-key-glo-comp sym-list key-list glo-list)
-    (targ-dump-cns cns-list)
-    (targ-dump-sub sub-list)
-    (targ-dump-prc prc-list c-objs c-decls ofd-count)
-    (targ-dump-mod prm-list c-inits sym-list key-list)
-    (targ-end-dump)))
+          (targ-dump-sym-key-glo-comp sym-list key-list glo-list)
+          (targ-dump-cns cns-list)
+          (targ-dump-sub sub-list)
+          (targ-dump-zero-gc-c99-decls)
+          (targ-dump-prc prc-list c-objs c-decls ofd-count)
+          (targ-dump-mod prm-list c-inits sym-list key-list)
+          (targ-end-dump)))))
 
 (define (targ-link-aux
           extension?

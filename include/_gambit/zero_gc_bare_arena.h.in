@@ -1,0 +1,95 @@
+/* Freestanding Static-Arena C99 Runtime & Zero-GC Enclave Slice Helpers.
+ *
+ * Single source of truth shared between:
+ *   1. Host Gambit (`include/gambit.h.in`), and
+ *   2. Standalone freestanding `zero-gc-bare` C99 outputs (everything above
+ *      the `ZGC_BARE_HOST_BRIDGE_SECTION` marker has zero Gambit dependencies).
+ */
+
+#ifndef ZGC_RESTRICT
+#include <stdint.h>
+#include <stddef.h>
+#if defined(__STDC_VERSION__) && __STDC_VERSION__ >= 199901L && !defined(__cplusplus)
+#define ZGC_RESTRICT restrict
+#else
+#define ZGC_RESTRICT
+#endif
+#endif
+
+#ifndef ZGC_BARE_ARENA_DEFINED
+#define ZGC_BARE_ARENA_DEFINED
+
+#if defined(__GNUC__) || defined(__clang__)
+#define ZGC_BARE_MAYBE_UNUSED __attribute__((unused))
+#else
+#define ZGC_BARE_MAYBE_UNUSED
+#endif
+
+typedef struct {
+  uint8_t *base;
+  size_t cap;
+  size_t hp;
+  uint32_t overflow_trapped;
+} zgc_bare_arena_t;
+
+static inline ZGC_BARE_MAYBE_UNUSED void
+zgc_bare_arena_init (zgc_bare_arena_t *a, uint8_t *buf, size_t cap)
+{
+  a->base = buf;
+  a->cap = cap;
+  a->hp = 0u;
+  a->overflow_trapped = 0u;
+}
+
+static inline ZGC_BARE_MAYBE_UNUSED uint8_t *
+zgc_bare_arena_alloc (zgc_bare_arena_t *a, size_t nbytes)
+{
+  size_t rem;
+  size_t pad;
+  size_t aligned;
+  uint8_t *p;
+
+  if (nbytes > a->cap)
+    {
+      a->overflow_trapped = 1u;
+      return NULL;
+    }
+  rem = nbytes & 7u;
+  pad = rem ? (8u - rem) : 0u;
+  if (pad > a->cap - nbytes)
+    {
+      a->overflow_trapped = 1u;
+      return NULL;
+    }
+  aligned = nbytes + pad;
+  if (aligned > a->cap - a->hp)
+    {
+      a->overflow_trapped = 1u;
+      return NULL;
+    }
+  p = a->base + a->hp;
+  a->hp += aligned;
+  return p;
+}
+
+#endif /* ZGC_BARE_ARENA_DEFINED */
+
+/* ZGC_BARE_HOST_BRIDGE_SECTION */
+#ifdef ___VERSION
+
+#define ___ZGC_ENCLAVE_CHECK_SLICE(ps, v)                                     \
+  do                                                                          \
+    {                                                                         \
+      if ((ps)->zero_gc_region_active_                                        \
+          && ___HD_TYP (___SUBTYPED_HEADER (v)) != ___STILL                   \
+          && ___HD_TYP (___SUBTYPED_HEADER (v)) != ___PERM)                   \
+        ___zero_gc_region_trap ((ps), 2);                                     \
+    }                                                                         \
+  while (0)
+
+#define ___ZGC_SLICE_PTR(v, T) ___CAST (T *, ___BODY_AS ((v), ___tSUBTYPED))
+
+#define ___ZGC_SLICE_LEN(v, T)                                                \
+  ___CAST (size_t, ___HD_BYTES (___SUBTYPED_HEADER (v)) / sizeof (T))
+
+#endif /* ___VERSION */

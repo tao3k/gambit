@@ -500,6 +500,8 @@
 
 (define-boolean-decl safe-sym)
 (define-boolean-decl zero-gc-sym)
+(define-boolean-decl zero-gc-bare-sym)
+(define-boolean-decl zero-gc-bare-f32-sym)
 (define-namable-boolean-decl zero-gc-extern-sym)
 (define-namable-boolean-decl zero-gc-export-sym)
 
@@ -581,11 +583,55 @@
 (define (zero-gc? env) ; true iff procedure is statically verified zero-GC
   (declaration-value zero-gc-sym #f #f env))
 
+(define (zero-gc-bare? env) ; true iff module emits freestanding C99 static-arena profile
+  (or (declaration-value zero-gc-bare-sym #f #f env)
+      (declaration-value zero-gc-bare-f32-sym #f #f env)))
+
+(define (zero-gc-bare-f32? env) ; true iff freestanding C99 forbids f64 (e.g. Cortex-M4F)
+  (declaration-value zero-gc-bare-f32-sym #f #f env))
+
 (define (zero-gc-extern? env sym) ; true iff external global sym is declared zero-GC
   (declaration-value zero-gc-extern-sym sym #f env))
 
 (define (zero-gc-export? env sym) ; true iff top-level sym exports a zero-GC linker witness
   (declaration-value zero-gc-export-sym sym #f env))
+
+(define zero-gc-sig-valid-param-types
+  '(f64 f32 s64 u64 s32 u32 fixnum bool f64vec f32vec s64vec u64vec u8vec))
+
+(define zero-gc-sig-valid-ret-types
+  '(f64 f32 s64 u64 s32 u32 fixnum bool void))
+
+(define (parse-zero-gc-sig-entry entry-src)
+  (let ((entry (source->expression entry-src)))
+    (if (not (and (pair? entry) (symbol? (car entry))))
+        (pt-syntax-error entry-src "Ill-formed zero-gc-sig entry: expected (name arg-type ... -> ret-type)")
+        (let ((full-name (car entry)))
+          (let loop ((rest (cdr entry)) (params '()))
+            (cond ((null? rest)
+                   (pt-syntax-error entry-src "zero-gc-sig entry missing '-> ret-type'"))
+                  ((eq? (car rest) '->)
+                   (if (and (pair? (cdr rest))
+                            (null? (cddr rest))
+                            (memq (cadr rest) zero-gc-sig-valid-ret-types))
+                       (cons full-name (cons (reverse params) (cadr rest)))
+                       (pt-syntax-error entry-src "Ill-formed zero-gc-sig return type")))
+                  ((memq (car rest) zero-gc-sig-valid-param-types)
+                   (loop (cdr rest) (cons (car rest) params)))
+                  (else
+                   (pt-syntax-error entry-src "Unknown zero-gc-sig parameter type"))))))))
+
+(define (zero-gc-sig env sym) ; returns `(param-types . ret-type)` or `#f`
+  (let loop ((lst (env-decl-ref env)))
+    (if (pair? lst)
+        (let ((d (car lst)))
+          (if (eq? (car d) zero-gc-sig-sym)
+              (let ((hit (assq sym (cdr d))))
+                (if hit
+                    (cdr hit)
+                    (loop (cdr lst))))
+              (loop (cdr lst))))
+        #f)))
 
 (define (warnings? env) ; true iff warnings are not suppressed
   (declaration-value warnings-sym #f #t env))

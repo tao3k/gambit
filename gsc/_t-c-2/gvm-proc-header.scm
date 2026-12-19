@@ -26,7 +26,9 @@
     (set! targ-debug-info-state        (make-debug-info-state))
     (set! targ-proc-zero-gc?           (proc-obj-zero-gc? proc))
     (set! targ-proc-cur-bb-zero-gc?    targ-proc-zero-gc?)
+    (set! targ-proc-cur-bb-lbl         #f)
     (set! targ-proc-zero-gc-allocated? #f)
+    (set! targ-proc-zgc-f64-analysis   #f)
 
     (if (proc-obj-primitive? proc)
         (targ-use-obj (string->symbol (proc-obj-name proc))))
@@ -38,7 +40,8 @@
         (targ-scan-scheme-procedure x c-decls-queue)
         (targ-scan-c-procedure x c-decls-queue)))
 
-    (if targ-proc-zero-gc-allocated?
+    (if (and targ-proc-zero-gc-allocated?
+             (not (proc-obj-zero-gc-sig proc)))
         (compiler-user-error
           #f
           "zero-gc procedure allocates on the GC heap (e.g. boxed flonum or object allocation):"
@@ -92,29 +95,36 @@
 
 (define (targ-scan-scheme-procedure bbs c-decls-queue)
 
-  (set! targ-proc-entry-lbl   (bbs-entry-lbl-num bbs))
-  (set! targ-proc-lbl-counter (make-counter (bbs-next-lbl-num bbs)))
+  (let ((zgc-analysis (zero-gc-analyze-cross-bb-f64 bbs)))
+    (set! targ-proc-zgc-f64-analysis zgc-analysis)
 
-  (let loop ((prev-bb #f)
-             (prev-gvm-instr #f)
-             (l (bbs->code-list bbs)))
-    (if (not (null? l))
-      (let ((pres-bb (code-bb (car l)))
-            (pres-gvm-instr (code-gvm-instr (car l)))
-            (pres-slots-needed (code-slots-needed (car l)))
-            (next-gvm-instr (if (null? (cdr l))
-                              #f
-                              (code-gvm-instr (cadr l)))))
+    (set! targ-proc-entry-lbl   (bbs-entry-lbl-num bbs))
+    (set! targ-proc-lbl-counter (make-counter (bbs-next-lbl-num bbs)))
 
-        (set! targ-proc-cur-bb-zero-gc?
-              (or targ-proc-zero-gc? (bb-zero-gc? pres-bb)))
+    (let loop ((prev-bb #f)
+               (prev-gvm-instr #f)
+               (l (bbs->code-list bbs)))
+      (if (not (null? l))
+        (let ((pres-bb (code-bb (car l)))
+              (pres-gvm-instr (code-gvm-instr (car l)))
+              (pres-slots-needed (code-slots-needed (car l)))
+              (next-gvm-instr (if (null? (cdr l))
+                                #f
+                                (code-gvm-instr (cadr l)))))
 
-        (targ-gen-gvm-instr prev-gvm-instr
-                            pres-gvm-instr
-                            next-gvm-instr
-                            pres-slots-needed)
+          (set! targ-proc-cur-bb-zero-gc?
+                (or targ-proc-zero-gc? (bb-zero-gc? pres-bb)))
+          (set! targ-proc-cur-bb-lbl (bb-lbl-num pres-bb))
 
-        (loop pres-bb pres-gvm-instr (cdr l))))))
+          (targ-gen-gvm-instr prev-gvm-instr
+                              pres-gvm-instr
+                              next-gvm-instr
+                              pres-slots-needed)
+
+          (loop pres-bb pres-gvm-instr (cdr l)))))
+
+    (set! targ-proc-zgc-f64-analysis #f)
+    (set! targ-proc-cur-bb-lbl #f)))
 
 (define (targ-scan-c-procedure c-proc c-decls-queue)
 
@@ -259,9 +269,11 @@
 (define targ-proc-instr-node      #f)
 (define targ-proc-entry-frame     #f)
 (define targ-proc-exit-frame      #f)
-(define targ-proc-zero-gc?        #f)
-(define targ-proc-cur-bb-zero-gc? #f)
+(define targ-proc-zero-gc?          #f)
+(define targ-proc-cur-bb-zero-gc?   #f)
+(define targ-proc-cur-bb-lbl        #f)
 (define targ-proc-zero-gc-allocated? #f)
+(define targ-proc-zgc-f64-analysis  #f)
 
 ;; Emit a piece of code
 
@@ -353,9 +365,11 @@
 
 (define (targ-heap-reserve-and-check space flo? sn)
   (targ-heap-reserve space flo?)
-  (if (> (+ targ-proc-heap-reserved
-            (* (targ-fp-cache-size) targ-flonum-space))
-         targ-msection-fudge)
+  (if (and (or (not targ-proc-cur-bb-zero-gc?)
+               (> targ-proc-heap-reserved 0))
+           (> (+ targ-proc-heap-reserved
+                 (* (targ-fp-cache-size) targ-flonum-space))
+              targ-msection-fudge))
     (targ-update-fr-and-check-heap space sn)))
 
 (define (targ-update-fr-and-check-heap space sn)
@@ -424,6 +438,14 @@
 (define (targ-begin-fr) ; start of a floating point region
   (targ-fp-cache-init))
 
+(define (targ-begin-fr-simple lbl)
+  (targ-fp-cache-init)
+  (if (and targ-proc-zgc-f64-analysis targ-proc-cur-bb-zero-gc?)
+      (for-each
+        (lambda (loc)
+          (targ-fp-cache-enter loc #t))
+        (zero-gc-f64-in-locs targ-proc-zgc-f64-analysis lbl))))
+
 (define (targ-update-fr frame)
   (let* ((live
           (frame-live frame))
@@ -439,14 +461,28 @@
     (let loop1 ((i 1) (l (reverse (frame-slots frame))))
       (if (pair? l)
         (begin
-          (if (live? (car l))
-            (targ-fp-cache-write-if-dirty (make-stk i)))
+          (let ((loc (make-stk i)))
+            (if (and (live? (car l))
+                     (not (and targ-proc-cur-bb-zero-gc?
+                               targ-proc-cur-bb-lbl
+                               (zero-gc-f64-carried-loc?
+                                 targ-proc-zgc-f64-analysis
+                                 targ-proc-cur-bb-lbl
+                                 loc))))
+                (targ-fp-cache-write-if-dirty loc)))
           (loop1 (+ i 1) (cdr l)))
         (let loop2 ((i 0) (l (frame-regs frame)))
           (if (pair? l)
             (begin
-              (if (live? (car l))
-                (targ-fp-cache-write-if-dirty (make-reg i)))
+              (let ((loc (make-reg i)))
+                (if (and (live? (car l))
+                         (not (and targ-proc-cur-bb-zero-gc?
+                                   targ-proc-cur-bb-lbl
+                                   (zero-gc-f64-carried-loc?
+                                     targ-proc-zgc-f64-analysis
+                                     targ-proc-cur-bb-lbl
+                                     loc))))
+                    (targ-fp-cache-write-if-dirty loc)))
               (loop2 (+ i 1) (cdr l)))))))))
 
 ;; Management of resources
@@ -495,7 +531,7 @@
 
 (define (targ-unboxed-loc->code loc stamp)
   (targ-unboxed-index->code
-    (if targ-use-fresh-fp-vars?
+    (if (and targ-use-fresh-fp-vars? (not targ-proc-zgc-f64-analysis))
       stamp
       (targ-unboxed-loc->index loc))))
 

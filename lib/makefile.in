@@ -136,7 +136,7 @@ SETUP_SOURCES = _setup/vm-registry.inc _setup/global-state-and-vm.inc \
 ZERO_GC_SOURCES = _zero_gc/region.inc _zero_gc/ring.inc _zero_gc/mpsc.inc \
   _zero_gc/wait.inc _zero_gc/broadcast.inc _zero_gc/broadcast-wait.inc \
   _zero_gc/slab.inc _zero_gc/slab-io.inc _zero_gc/slab-fd-io.inc \
-  _zero_gc/slab-fd-iov.inc _zero_gc/poller.inc
+  _zero_gc/slab-fd-iov.inc _zero_gc/poller.inc _zero_gc/shm-attach.inc
 OS_SETUP_SOURCES = _os_setup/posix-fd-and-stats.inc \
   _os_setup/network-address-info.inc _os_setup/network-host-and-services.inc \
   _os_setup/file-times-and-stat.inc _os_setup/user-group-and-pid.inc \
@@ -217,7 +217,7 @@ REPL_SOURCES = _repl/decompiler-core.scm _repl/decompiler-dispatch.scm \
   _repl/exception-display.scm _repl/structure-display.scm \
   _repl/apropos-and-channels.scm
 KERNEL_SOURCES = _kernel/c-decls.scm _kernel/handlers.scm \
-  _kernel/interrupts-and-dynamic-env.scm _kernel/gc-and-vm-c.scm _kernel/zero-gc-ring.scm _kernel/zero-gc-broadcast.scm _kernel/zero-gc-slab.scm _kernel/zero-gc-poller.scm \
+  _kernel/interrupts-and-dynamic-env.scm _kernel/gc-and-vm-c.scm _kernel/zero-gc-ring.scm _kernel/zero-gc-broadcast.scm _kernel/zero-gc-slab.scm _kernel/zero-gc-poller.scm _kernel/zero-gc-shm.scm \
   _kernel/alloc-c.scm _kernel/alloc-univ.scm \
   _kernel/code-and-closures-c.scm _kernel/continuations-and-symbols-c.scm \
   _kernel/os-primitives-c.scm _kernel/startup-and-modules.scm
