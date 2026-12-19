@@ -492,10 +492,13 @@ do { \
   ___SCMOBJ ___gvs_x = (x); \
   ___WORD *___gvs_slot = &___GLOCELL(___GLOBALVARSTRUCT(gv)->val); \
   if (___EXPECT_FALSE(___ps->mem.satb_active_ != 0)) \
-    ___gc_satb_slot_cold(___ps, ___gvs_slot, ___EXT(___gc_satb_barrier_val)); \
+    ___gc_satb_slot_cold(___ps, ___gvs_slot, ___gvs_x, ___EXT(___gc_satb_barrier_val)); \
   if (___MEM_ALLOCATED(___gvs_x)) \
     { \
-      ___WORD_STORE_RELAXED(&___ps->mem.local_young_escaped_, 1); \
+      ___UWORD ___gvs_base = ___ps->mem.alloc_msection_base_; \
+      if (___EXPECT_FALSE(___gvs_base == 0 || \
+          (___CAST(___UWORD, ___gvs_x) & ~___GC_MSECTION_ALIGN_MASK) == ___gvs_base)) \
+        ___WORD_STORE_RELAXED(&___ps->mem.local_young_escaped_, 1); \
       if (___EXPECT_FALSE(___ps->mem.smp_active_ != 0)) \
         ___WORD_STORE_RELEASE(___CAST(___VOLATILE ___WORD*, ___gvs_slot), ___gvs_x); \
       else \
@@ -509,10 +512,13 @@ do { \
   ___SCMOBJ ___gvp_x = (x); \
   ___WORD *___gvp_slot = &___PRMCELL(___GLOBALVARSTRUCT(gv)->prm); \
   if (___EXPECT_FALSE(___ps->mem.satb_active_ != 0)) \
-    ___gc_satb_slot_cold(___ps, ___gvp_slot, ___EXT(___gc_satb_barrier_val)); \
+    ___gc_satb_slot_cold(___ps, ___gvp_slot, ___gvp_x, ___EXT(___gc_satb_barrier_val)); \
   if (___MEM_ALLOCATED(___gvp_x)) \
     { \
-      ___WORD_STORE_RELAXED(&___ps->mem.local_young_escaped_, 1); \
+      ___UWORD ___gvp_base = ___ps->mem.alloc_msection_base_; \
+      if (___EXPECT_FALSE(___gvp_base == 0 || \
+          (___CAST(___UWORD, ___gvp_x) & ~___GC_MSECTION_ALIGN_MASK) == ___gvp_base)) \
+        ___WORD_STORE_RELAXED(&___ps->mem.local_young_escaped_, 1); \
       if (___EXPECT_FALSE(___ps->mem.smp_active_ != 0)) \
         ___WORD_STORE_RELEASE(___CAST(___VOLATILE ___WORD*, ___gvp_slot), ___gvp_x); \
       else \
@@ -530,9 +536,16 @@ do { \
       ___SCMOBJ ___gvs_old = ___GLOCELL(___GLOBALVARSTRUCT(gv)->val); \
       if (___MEM_ALLOCATED(___gvs_old)) \
         ___EXT(___gc_satb_barrier_val)(___ps, ___gvs_old); \
+      if (___EXPECT_FALSE(___ps->mem.satb_active_ > 1) && ___MEM_ALLOCATED(___gvs_x)) \
+        ___EXT(___gc_satb_barrier_val)(___ps, ___gvs_x); \
     } \
   if (___MEM_ALLOCATED(___gvs_x)) \
-    ___WORD_STORE_RELAXED(&___ps->mem.local_young_escaped_, 1); \
+    { \
+      ___UWORD ___gvs_base = ___ps->mem.alloc_msection_base_; \
+      if (___EXPECT_FALSE(___gvs_base == 0 || \
+          (___CAST(___UWORD, ___gvs_x) & ~___GC_MSECTION_ALIGN_MASK) == ___gvs_base)) \
+        ___WORD_STORE_RELAXED(&___ps->mem.local_young_escaped_, 1); \
+    } \
   ___GLOCELL(___GLOBALVARSTRUCT(gv)->val) = ___gvs_x; \
 } while (0);
 #define ___GLOBALVARPRIMSET(gv,x) \
@@ -543,9 +556,16 @@ do { \
       ___SCMOBJ ___gvp_old = ___PRMCELL(___GLOBALVARSTRUCT(gv)->prm); \
       if (___MEM_ALLOCATED(___gvp_old)) \
         ___EXT(___gc_satb_barrier_val)(___ps, ___gvp_old); \
+      if (___EXPECT_FALSE(___ps->mem.satb_active_ > 1) && ___MEM_ALLOCATED(___gvp_x)) \
+        ___EXT(___gc_satb_barrier_val)(___ps, ___gvp_x); \
     } \
   if (___MEM_ALLOCATED(___gvp_x)) \
-    ___WORD_STORE_RELAXED(&___ps->mem.local_young_escaped_, 1); \
+    { \
+      ___UWORD ___gvp_base = ___ps->mem.alloc_msection_base_; \
+      if (___EXPECT_FALSE(___gvp_base == 0 || \
+          (___CAST(___UWORD, ___gvp_x) & ~___GC_MSECTION_ALIGN_MASK) == ___gvp_base)) \
+        ___WORD_STORE_RELAXED(&___ps->mem.local_young_escaped_, 1); \
+    } \
   ___PRMCELL(___GLOBALVARSTRUCT(gv)->prm) = ___gvp_x; \
 } while (0);
 #endif

@@ -689,7 +689,7 @@ ___PSDKR)
         ___FP_SET_STK(fp,-___FRAME_STACK_RA,ra2)
 
         /*
-         * Two-phase stack watermark promotion (ZGC JEP 376 / Chez):
+         * Two-phase stack watermark promotion (JEP 376 return-barrier):
          * once the top hot window is scanned on a deep active stack, promote
          * the cold tail [fp..stack_break] into mature ___MOVABLE1 ___sFRAME
          * objects without overwriting old stack forwarding slots; move_continuation

@@ -459,6 +459,8 @@ ___WORD *slot_ptr;)
       if (typ == ___MOVABLE1)
         {
           ___msection *sec = gc_radix_lookup_msection (___vms, slot_ptr);
+          if (sec == 0 && ___vms->mem.custom_msection_alloc_ == 0)
+            sec = ___CAST(___msection*, ___CAST(___UWORD, slot_ptr) & ~___GC_MSECTION_ALIGN_MASK);
           ___WORD_STORE_RELAXED(&___ps->mem.local_young_escaped_, 1);
           if (sec != 0 && sec->gc_gen == 1)
             gc_card_mark_in_section (___ps, sec, slot_ptr);
@@ -550,6 +552,8 @@ ___SIZE_TS words;)
     if (typ == ___MOVABLE1)
       {
         ___msection *sec = gc_radix_lookup_msection (___vms, start_ptr);
+        if (sec == 0 && ___vms->mem.custom_msection_alloc_ == 0)
+          sec = ___CAST(___msection*, ___CAST(___UWORD, start_ptr) & ~___GC_MSECTION_ALIGN_MASK);
         ___WORD_STORE_RELAXED(&___ps->mem.local_young_escaped_, 1);
         if (sec != 0 && sec->gc_gen == 1)
           {
@@ -617,18 +621,15 @@ ___WORD new_head;)
     }
   else if (typ == ___MOVABLE0 && new_words < old_words)
     {
+      /* Keep both active young nurseries (gc_gen == 0) and survivor sections
+       * (gc_gen == 2) strictly linearly walkable for IM_SYNC2 root scanning. */
       ___SIZE_TS tail_words = old_words - new_words;
       ___WORD *tail_hdr = hdr_ptr + 1 + new_words;
-      ___msection *sec =
-        gc_radix_lookup_msection (___VMSTATE_FROM_PSTATE(___ps), tail_hdr);
-      if (sec != 0 && sec->gc_gen == 2)
-        {
-          ___WORD filler_head =
-            ___MAKE_HD((tail_words - 1) << ___LWS, ___sU8VECTOR, ___MOVABLE0);
-          ___WORD_STORE_RELEASE(___CAST(___VOLATILE ___WORD*, hdr_ptr), new_head);
-          ___WORD_STORE_RELEASE(___CAST(___VOLATILE ___WORD*, tail_hdr), filler_head);
-          return;
-        }
+      ___WORD filler_head =
+        ___MAKE_HD((tail_words - 1) << ___LWS, ___sU8VECTOR, ___MOVABLE0);
+      ___WORD_STORE_RELEASE(___CAST(___VOLATILE ___WORD*, hdr_ptr), new_head);
+      ___WORD_STORE_RELEASE(___CAST(___VOLATILE ___WORD*, tail_hdr), filler_head);
+      return;
     }
 
   ___WORD_STORE_RELAXED(___CAST(___VOLATILE ___WORD*, hdr_ptr), new_head);

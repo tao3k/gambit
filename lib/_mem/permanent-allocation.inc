@@ -194,9 +194,9 @@ ___glo_struct *glo;)
   glo->next = 0;
 
   if (sl->head == 0)
-    sl->head = glo;
+    ___PTR_STORE_RELEASE(&sl->head, glo);
   else
-    sl->tail->next = glo;
+    ___PTR_STORE_RELEASE(&sl->tail->next, glo);
 
   sl->tail = glo;
 }

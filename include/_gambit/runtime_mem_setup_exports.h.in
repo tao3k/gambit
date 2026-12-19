@@ -482,8 +482,13 @@ ___SCMOBJ oldval;
 void (*wb_slow_val)(___processor_state, ___SCMOBJ, ___WORD*, ___SCMOBJ);
 void (*satb_val)(___processor_state, ___SCMOBJ);)
 {
-  if (___EXPECT_FALSE(ps->mem.satb_active_ != 0) && ___MEM_ALLOCATED(oldval))
-    satb_val (ps, oldval);
+  if (___EXPECT_FALSE(ps->mem.satb_active_ != 0))
+    {
+      if (___MEM_ALLOCATED(oldval))
+        satb_val (ps, oldval);
+      if (___EXPECT_FALSE(ps->mem.satb_active_ > 1) && ___MEM_ALLOCATED(val))
+        satb_val (ps, val);
+    }
 
   if (___MEM_ALLOCATED(val))
     {
@@ -492,7 +497,10 @@ void (*satb_val)(___processor_state, ___SCMOBJ);)
       ___UWORD hi = ___CAST(___UWORD, ps->mem.alloc_heap_limit_);
       if (___EXPECT_FALSE(a - lo >= hi - lo))
         {
-          ___WORD_STORE_RELAXED(&ps->mem.local_young_escaped_, 1);
+          ___UWORD vbase = ps->mem.alloc_msection_base_;
+          if (___EXPECT_FALSE(vbase == 0 ||
+              (___CAST(___UWORD, val) & ~___GC_MSECTION_ALIGN_MASK) == vbase))
+            ___WORD_STORE_RELAXED(&ps->mem.local_young_escaped_, 1);
           if (___EXPECT_TRUE(___MEM_ALLOCATED(obj)))
             {
               ___WORD *ob = ___BODY0(obj);
@@ -540,14 +548,16 @@ void (*satb_val)(___processor_state, ___SCMOBJ);)
   return val;
 }
 
-/* Out-of-line cold SATB slot deletion helper (keeps hot single-host loops compact). */
+/* Out-of-line cold SATB slot deletion/insertion helper (keeps hot loops compact). */
 static ___GC_COLD_ATTR void ___gc_satb_slot_cold
    ___P((___processor_state ps,
          ___WORD *slot_ptr,
+         ___SCMOBJ new_val,
          void (*satb_val)(___processor_state, ___SCMOBJ)),
-        (ps, slot_ptr, satb_val)
+        (ps, slot_ptr, new_val, satb_val)
 ___processor_state ps;
 ___WORD *slot_ptr;
+___SCMOBJ new_val;
 void (*satb_val)(___processor_state, ___SCMOBJ);)
 {
   ___SCMOBJ old_val = ___WORD_LOAD_RELAXED(___CAST(___VOLATILE ___WORD*, slot_ptr));
@@ -556,6 +566,12 @@ void (*satb_val)(___processor_state, ___SCMOBJ);)
       ___UWORD ov_base = ___CAST(___UWORD, old_val) & ~___GC_MSECTION_ALIGN_MASK;
       if (___EXPECT_FALSE(ov_base != ps->mem.alloc_msection_base_))
         satb_val (ps, old_val);
+    }
+  if (___EXPECT_FALSE(ps->mem.satb_active_ > 1) && ___MEM_ALLOCATED(new_val))
+    {
+      ___UWORD nv_base = ___CAST(___UWORD, new_val) & ~___GC_MSECTION_ALIGN_MASK;
+      if (___EXPECT_FALSE(nv_base != ps->mem.alloc_msection_base_))
+        satb_val (ps, new_val);
     }
 }
 
@@ -579,7 +595,10 @@ void (*wb_slow_val)(___processor_state, ___SCMOBJ, ___WORD*, ___SCMOBJ);)
                       (vt == ___STILL &&
                        (___WORD_LOAD_RELAXED(___CAST(___VOLATILE ___WORD*, &vb[___GC_STILL_MARK_BODY_OFFSET])) & 3) == ___STILL_YOUNG_CLEAN)))
     {
-      ___WORD_STORE_RELAXED(&ps->mem.local_young_escaped_, 1);
+      ___UWORD lbase = ps->mem.alloc_msection_base_;
+      if (vt == ___STILL || lbase == 0 ||
+          (___CAST(___UWORD, val) & ~___GC_MSECTION_ALIGN_MASK) == lbase)
+        ___WORD_STORE_RELAXED(&ps->mem.local_young_escaped_, 1);
       if (___EXPECT_TRUE(___MEM_ALLOCATED(obj)))
         {
           ___WORD *ob = ___BODY0(obj);
@@ -596,8 +615,9 @@ void (*wb_slow_val)(___processor_state, ___SCMOBJ, ___WORD*, ___SCMOBJ);)
                   if (___EXPECT_FALSE(___WORD_LOAD_RELAXED(&sec->card_dirty_any) == 0))
                     ___WORD_STORE_RELEASE(&sec->card_dirty_any, 1);
                 }
-              ps->mem.wb_card_cache_[(a >> (___GC_CARD_SHIFT_WORDS + ___LWS)) & (___GC_WB_CARD_CACHE_SIZE - 1)] =
-                a & ~___CAST(___UWORD, (___GC_CARD_WORDS * ___WS) - 1);
+              if (___WORD_LOAD_RELAXED(&ps->mem.local_young_escaped_) != 0)
+                ps->mem.wb_card_cache_[(a >> (___GC_CARD_SHIFT_WORDS + ___LWS)) & (___GC_WB_CARD_CACHE_SIZE - 1)] =
+                  a & ~___CAST(___UWORD, (___GC_CARD_WORDS * ___WS) - 1);
             }
           else if (___EXPECT_FALSE(ot == ___STILL))
             {
@@ -606,21 +626,27 @@ void (*wb_slow_val)(___processor_state, ___SCMOBJ, ___WORD*, ___SCMOBJ);)
             }
           else if (ot == ___MOVABLE0)
             {
-              ___UWORD a = ___CAST(___UWORD, slot_ptr);
-              if (ps->mem.alloc_msection_base_ != 0)
+              if (___WORD_LOAD_RELAXED(&ps->mem.local_young_escaped_) != 0)
                 {
-                  ___UWORD sec = a & ~___GC_MSECTION_ALIGN_MASK;
-                  ps->mem.wb_young_sec_cache_[(sec >> (___LWS + 17)) & (___GC_WB_YOUNG_SEC_CACHE_SIZE - 1)] = sec;
+                  ___UWORD a = ___CAST(___UWORD, slot_ptr);
+                  if (ps->mem.alloc_msection_base_ != 0)
+                    {
+                      ___UWORD sec = a & ~___GC_MSECTION_ALIGN_MASK;
+                      ps->mem.wb_young_sec_cache_[(sec >> (___LWS + 17)) & (___GC_WB_YOUNG_SEC_CACHE_SIZE - 1)] = sec;
+                    }
+                  else
+                    ps->mem.wb_card_cache_[(a >> (___GC_CARD_SHIFT_WORDS + ___LWS)) & (___GC_WB_CARD_CACHE_SIZE - 1)] =
+                      a & ~___CAST(___UWORD, (___GC_CARD_WORDS * ___WS) - 1);
                 }
-              else
-                ps->mem.wb_card_cache_[(a >> (___GC_CARD_SHIFT_WORDS + ___LWS)) & (___GC_WB_CARD_CACHE_SIZE - 1)] =
-                  a & ~___CAST(___UWORD, (___GC_CARD_WORDS * ___WS) - 1);
             }
           else if (ot == ___PERM && obj == ___PROCESSOR_SCMOBJ(ps))
             {
-              ___UWORD a = ___CAST(___UWORD, slot_ptr);
-              ps->mem.wb_card_cache_[(a >> (___GC_CARD_SHIFT_WORDS + ___LWS)) & (___GC_WB_CARD_CACHE_SIZE - 1)] =
-                a & ~___CAST(___UWORD, (___GC_CARD_WORDS * ___WS) - 1);
+              if (___WORD_LOAD_RELAXED(&ps->mem.local_young_escaped_) != 0)
+                {
+                  ___UWORD a = ___CAST(___UWORD, slot_ptr);
+                  ps->mem.wb_card_cache_[(a >> (___GC_CARD_SHIFT_WORDS + ___LWS)) & (___GC_WB_CARD_CACHE_SIZE - 1)] =
+                    a & ~___CAST(___UWORD, (___GC_CARD_WORDS * ___WS) - 1);
+                }
             }
         }
     }

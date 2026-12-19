@@ -832,6 +832,8 @@ ___virtual_machine_state ___vms;)
   ___WORD_STORE_RELEASE(&___vms->mem.major_mark_stack_len_atomic_, 0);
   ___vms->mem.minor_young_words_since_major_ = 0;
   ___WORD_STORE_RELEASE(&___vms->mem.major_mark_quiescence_, 0);
+  ___vms->mem.major_remark_bounces_ = 0;
+  ___WORD_STORE_RELEASE(&___vms->mem.major_sweep_dead_secs_, 0);
   memset (___vms->mem.major_mature_bloom_, 0, sizeof (___vms->mem.major_mature_bloom_));
   memset (___vms->mem.major_still_bloom_, 0, sizeof (___vms->mem.major_still_bloom_));
 

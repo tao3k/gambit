@@ -559,12 +559,10 @@ ___msection *s;)
   if (s == 0 || ms == 0)
     return;
 
-  if (s == yh)
-    {
-      if (s == ___vms->mem.young_head_)
-        ___vms->mem.young_head_ = s->next;
-    }
-  else
+  if (s == ___vms->mem.young_head_)
+    ___vms->mem.young_head_ = s->next;
+
+  if (s != yh)
     {
       if (s->prev != 0)
         s->prev->next = s->next;

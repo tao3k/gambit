@@ -51,7 +51,7 @@ ___BOOL force_contract;)
     {
       ___msection *ys = ___vms->mem.young_head_;
       ___msection *old_alloc = ___vms->mem.alloc_msection_;
-      ___BOOL past_alloc = 0;
+      ___BOOL past_alloc = (old_alloc == 0 || old_alloc->gc_gen != 0);
       while (ys != 0)
         {
           if (past_alloc)
@@ -130,11 +130,9 @@ ___BOOL force_contract;)
         return (young_sec - used_full_eden < 2 * np) ? ___GC_MODE_FULL : ___GC_MODE_FULL_IMMIX;
     }
 
-  /* Count bounded incremental evacuation batch (scaling smoothly with mature
-   * heap size so fragmented sections drain before RSS ratchets).
-   * When mature space is severely sparse (< 6.25% average occupancy across
-   * >= 8 sections while IDLE), also include sparse gc_role == 1 sections so
-   * MINOR_EVAC compacts them safely (even with gc_full_span == 1). */
+  /* Word-budgeted incremental evacuation: bound copied live words per STW Minor
+   * GC (2 MiB non-sparse / 4 MiB severe-sparse, always >= 1 section) so dense
+   * mature heaps keep sub-millisecond pauses while sparse heaps collapse fast. */
   {
     int evac_limit = ___GC_MAX_EVAC_SECS_PER_MINOR;
     ___BOOL severe_sparse =
@@ -142,39 +140,77 @@ ___BOOL force_contract;)
        ___WORD_LOAD_ACQUIRE(&___vms->mem.major_phase_) == ___GC_MAJOR_IDLE &&
        ___vms->mem.occupied_words_mature_movable_ * 16 <
          ___CAST(___SIZE_TS, mature_sec) * ___MSECTION_SIZE);
+    ___SIZE_TS evac_word_budget =
+      severe_sparse
+      ? (___CAST(___SIZE_TS, 4) * ___MSECTION_SIZE)
+      : (___CAST(___SIZE_TS, 2) * ___MSECTION_SIZE);
     if (severe_sparse)
       {
         evac_limit = mature_sec;
       }
     else if (mature_sec > 32)
       {
-        int scaled = mature_sec >> 2;
+        int scaled = mature_sec >> 3;
         if (scaled > evac_limit)
           evac_limit = scaled;
-        if (evac_limit > 64)
-          evac_limit = 64;
+        if (evac_limit > 16)
+          evac_limit = 16;
       }
+
+    ___SIZE_TS total_queued_reclaim = 0;
+    int total_cand_count = 0;
+    ___BOOL batch_full = 0;
 
     if (___WORD_LOAD_ACQUIRE(&___vms->mem.major_phase_) == ___GC_MAJOR_IDLE)
       {
         ___msection *s = ___vms->mem.the_msections_->head;
         int rem = mature_sec;
-        while (rem > 0 && s != 0 && evac_count < evac_limit)
+        while (rem > 0 && s != 0)
           {
             ___BOOL cand = (s->gc_role == 2) ||
               (severe_sparse && s->gc_role == 1 &&
                s->mature_words < (___MSECTION_SIZE >> 3));
             if (cand)
               {
-                evac_count++;
-                evac_words += (s->major_snapshot_words > 0)
-                              ? s->major_snapshot_words
-                              : s->mature_words;
+                ___SIZE_TS w = (s->major_snapshot_words > 0)
+                               ? s->major_snapshot_words
+                               : s->mature_words;
+                total_cand_count++;
+                if (___MSECTION_SIZE > w)
+                  total_queued_reclaim += (___MSECTION_SIZE - w);
+                if (!batch_full)
+                  {
+                    if (evac_count > 0 && evac_words + w > evac_word_budget)
+                      batch_full = 1;
+                    else
+                      {
+                        evac_count++;
+                        evac_words += w;
+                        if (evac_count >= evac_limit)
+                          batch_full = 1;
+                      }
+                  }
               }
             s = s->next;
             rem--;
           }
       }
+
+    /* Amortize the O(L) mature pointer-fixup scan required by MINOR_EVAC:
+     * compare TOTAL queued reclaimable waste against 12.5% of live mature
+     * words (while bounding each GC's copied live words by evac_word_budget). */
+    if (evac_count > 0 && !severe_sparse && ___GSTATE->setup_params.max_heap == 0)
+      {
+        ___SIZE_TS min_reclaim = ___vms->mem.occupied_words_mature_movable_ >> 3;
+        if (total_queued_reclaim < min_reclaim)
+          {
+            evac_count = 0;
+            evac_words = 0;
+            ___vms->mem.major_evac_pending_ = 0;
+          }
+      }
+    if (evac_count == 0 || evac_count >= total_cand_count)
+      ___vms->mem.major_evac_pending_ = 0;
 
     /* Crossing major_trigger_mature_sections_ starts Concurrent SATB Major GC
      * at Minor GC end; escalate to synchronous Full Immix GC at 2x backstop
@@ -254,7 +290,7 @@ ___BOOL force_contract;)
         ___msection *s = ___vms->mem.the_msections_->head;
         int rem = mature_sec;
         int activated = 0;
-        while (rem > 0 && s != 0 && activated < evac_limit)
+        while (rem > 0 && s != 0 && activated < evac_count)
           {
             ___BOOL cand = (s->gc_role == 2) ||
               (severe_sparse && s->gc_role == 1 &&
@@ -294,7 +330,7 @@ ___virtual_machine_state ___vms;)
   ___msection *alloc;
   ___msection *old_alloc = alloc_msection;
   ___msection *last_stack = 0;
-  ___BOOL past_old_alloc = 0;
+  ___BOOL past_old_alloc = (old_alloc == 0 || old_alloc->gc_gen != 0);
   int np = ___vms->processor_count;
   int i;
 
@@ -729,7 +765,10 @@ ___virtual_machine_state ___vms;)
       ps->mem.words_prev_msections_ = 0;
       memset (ps->mem.wb_young_sec_cache_, 0, sizeof (ps->mem.wb_young_sec_cache_));
       memset (ps->mem.wb_card_cache_, 0, sizeof (ps->mem.wb_card_cache_));
-      ___WORD_STORE_RELAXED(&ps->mem.local_young_escaped_, 0);
+      /* On single-processor VMs (np == 1), core-private local nursery GC is
+       * unused; keep local_young_escaped_ = 1 so wb_card_cache_ and
+       * wb_young_sec_cache_ populate immediately at full hit rate. */
+      ___WORD_STORE_RELAXED(&ps->mem.local_young_escaped_, (np > 1) ? 0 : 1);
       ps->mem.gc_local_eligible_ = 0;
       ps->mem.satb_seen_epoch_ = 0;
     }

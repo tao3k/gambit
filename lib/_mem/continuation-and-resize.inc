@@ -769,6 +769,7 @@ ___BOOL force_contract;)
 
   if (is_coord)
     {
+      gc_commit_plab_sections_stw (___vms);
       ___vms->mem.gc_is_minor_ =
         gc_select_minor_or_full (___vms, requested_words_still, force_contract);
 
