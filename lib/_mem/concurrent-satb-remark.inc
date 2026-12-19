@@ -265,9 +265,9 @@ unsigned int drain_budget;)
 
   /* 1. Drain own SATB buffer (and parked FFI processors' SATB buffers on coord). */
   {
-    unsigned int i;
-    unsigned int n = ___ps->mem.satb_idx_;
-    ___ps->mem.satb_idx_ = 0;
+    ___WORD i;
+    ___WORD n = ___WORD_LOAD_ACQUIRE(&___ps->mem.satb_idx_);
+    ___WORD_STORE_RELEASE(&___ps->mem.satb_idx_, 0);
     for (i = 0; i < n; i++)
       major_mark_obj (___vms, ___ps, ___ps->mem.satb_buf_[i]);
   }
@@ -279,9 +279,9 @@ unsigned int drain_budget;)
         if (!___sync_processor_active(___vms, k))
           {
             ___processor_state pps = ___PSTATE_FROM_PROCESSOR_ID(k, ___vms);
-            unsigned int i;
-            unsigned int n = pps->mem.satb_idx_;
-            pps->mem.satb_idx_ = 0;
+            ___WORD i;
+            ___WORD n = ___WORD_LOAD_ACQUIRE(&pps->mem.satb_idx_);
+            ___WORD_STORE_RELEASE(&pps->mem.satb_idx_, 0);
             for (i = 0; i < n; i++)
               major_mark_obj (___vms, ___ps, pps->mem.satb_buf_[i]);
           }
@@ -341,13 +341,18 @@ unsigned int drain_budget;)
 #else
           base[___STILL_REFCOUNT];
 #endif
-        if (refcnt > 0 && (base[___STILL_MARK] & ___STILL_MAJOR_MARK_BIT) == 0)
-          base[___STILL_MARK] |= ___STILL_MAJOR_MARK_BIT;
-        if ((base[___STILL_MARK] & ___STILL_MAJOR_MARK_BIT) != 0 &&
-            ___subtype_has_scmobj_ptrs(___HD_SUBTYPE(base[___STILL_HEADER])))
-          major_scan_obj (___vms, ___ps,
-                          ___TAG(base + ___STILL_BODY - ___REFERENCE_TO_BODY, ___tSUBTYPED),
-                          0);
+        {
+          ___VOLATILE ___WORD *mp =
+            ___CAST(___VOLATILE ___WORD*, &base[___STILL_MARK]);
+          ___WORD cur = ___WORD_LOAD_ACQUIRE(mp);
+          if (refcnt > 0 && (cur & ___STILL_MAJOR_MARK_BIT) == 0)
+            cur = ___WORD_FETCH_OR_RELEASE(mp, ___STILL_MAJOR_MARK_BIT) | ___STILL_MAJOR_MARK_BIT;
+          if ((cur & ___STILL_MAJOR_MARK_BIT) != 0 &&
+              ___subtype_has_scmobj_ptrs(___HD_SUBTYPE(base[___STILL_HEADER])))
+            major_scan_obj (___vms, ___ps,
+                            ___TAG(base + ___STILL_BODY - ___REFERENCE_TO_BODY, ___tSUBTYPED),
+                            0);
+        }
         base = ___CAST(___WORD*, base[___STILL_LINK]);
       }
   }
@@ -367,13 +372,18 @@ unsigned int drain_budget;)
 #else
                   base[___STILL_REFCOUNT];
 #endif
-                if (refcnt > 0 && (base[___STILL_MARK] & ___STILL_MAJOR_MARK_BIT) == 0)
-                  base[___STILL_MARK] |= ___STILL_MAJOR_MARK_BIT;
-                if ((base[___STILL_MARK] & ___STILL_MAJOR_MARK_BIT) != 0 &&
-                    ___subtype_has_scmobj_ptrs(___HD_SUBTYPE(base[___STILL_HEADER])))
-                  major_scan_obj (___vms, ___ps,
-                                  ___TAG(base + ___STILL_BODY - ___REFERENCE_TO_BODY, ___tSUBTYPED),
-                                  0);
+                {
+                  ___VOLATILE ___WORD *mp =
+                    ___CAST(___VOLATILE ___WORD*, &base[___STILL_MARK]);
+                  ___WORD cur = ___WORD_LOAD_ACQUIRE(mp);
+                  if (refcnt > 0 && (cur & ___STILL_MAJOR_MARK_BIT) == 0)
+                    cur = ___WORD_FETCH_OR_RELEASE(mp, ___STILL_MAJOR_MARK_BIT) | ___STILL_MAJOR_MARK_BIT;
+                  if ((cur & ___STILL_MAJOR_MARK_BIT) != 0 &&
+                      ___subtype_has_scmobj_ptrs(___HD_SUBTYPE(base[___STILL_HEADER])))
+                    major_scan_obj (___vms, ___ps,
+                                    ___TAG(base + ___STILL_BODY - ___REFERENCE_TO_BODY, ___tSUBTYPED),
+                                    0);
+                }
                 base = ___CAST(___WORD*, base[___STILL_LINK]);
               }
           }

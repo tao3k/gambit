@@ -71,6 +71,7 @@ ___BOOL is_fresh_os_zero;)
   int h;
   sec->active_offset = 0;
   sec->mature_words = 0;
+  sec->minor_scan_words = 0;
   sec->major_snapshot_words = 0;
   sec->major_hole_start = 0;
   sec->major_hole_end = 0;
@@ -87,7 +88,7 @@ ___BOOL is_fresh_os_zero;)
   sec->gc_full_span = 0;
   sec->major_hole_count = 0;
   sec->major_sweep_state = 0;
-  sec->gc_pad0 = 0;
+  sec->minor_scan_dirty = 0;
   sec->gc_pad1 = 0;
   if (!is_fresh_os_zero)
     {
@@ -246,6 +247,9 @@ ___SCMOBJ old_val;)
   ___WORD head;
   int typ;
 
+  if (___EXPECT_FALSE(___ps->zero_gc_region_active_ != 0))
+    ___EXT(___zero_gc_region_trap) (___ps, ___ZERO_GC_VIOLATION_WRITE_BARRIER);
+
   if (!___MEM_ALLOCATED(old_val) || ___ps->mem.satb_active_ == 0)
     return;
 
@@ -373,16 +377,23 @@ ___SCMOBJ old_val;)
 
  satb_buffer_obj:
 
-  if (___ps->mem.satb_idx_ >= ___GC_SATB_BUF_SIZE)
-    major_flush_satb_buf (___ps);
+  {
+    ___WORD satb_i = ___WORD_LOAD_RELAXED(&___ps->mem.satb_idx_);
+    if (satb_i >= ___GC_SATB_BUF_SIZE)
+      {
+        major_flush_satb_buf (___ps);
+        satb_i = ___WORD_LOAD_RELAXED(&___ps->mem.satb_idx_);
+      }
 
-  if (___ps->mem.satb_idx_ < ___GC_SATB_BUF_SIZE)
-    {
-      ___ps->mem.satb_buf_[___ps->mem.satb_idx_++] = old_val;
-      ___ps->mem.satb_seen_[seen_idx] = old_val;
-    }
-  else
-    ___WORD_STORE_RELEASE(&___ps->mem.satb_overflow_, 1);
+    if (satb_i < ___GC_SATB_BUF_SIZE)
+      {
+        ___ps->mem.satb_buf_[satb_i] = old_val;
+        ___WORD_STORE_RELEASE(&___ps->mem.satb_idx_, satb_i + 1);
+        ___ps->mem.satb_seen_[seen_idx] = old_val;
+      }
+    else
+      ___WORD_STORE_RELEASE(&___ps->mem.satb_overflow_, 1);
+  }
 }
 
 

@@ -559,6 +559,9 @@ ___SCMOBJ err;)
 {
   ___PSGET
 
+  if (___ps != NULL && ___ps->zero_gc_region_depth_ > 0)
+    ___ps->zero_gc_region_depth_ = 0;
+
   if (___ps != NULL && ___ps->ffi_park_depth > 0)
     (void)___leave_blocking_ffi_all (___ps);
 
@@ -720,6 +723,16 @@ ___sync_op_struct *sop_ptr;)
   ___PSGET
   ___virtual_machine_state ___vms = ___VMSTATE_FROM_PSTATE(___ps);
   int saved_park = 0;
+
+  /* Fail closed if a zero-GC enclave or C-level zero-GC region attempts a sync op. */
+  if (___EXPECT_FALSE(___ps->zero_gc_region_active_ != 0))
+    ___zero_gc_region_trap (___ps, ___ZERO_GC_VIOLATION_TRAP);
+
+  if (___EXPECT_FALSE(___ps->zero_gc_region_depth_ > 0))
+    {
+      ___ps->zero_gc_violations_++;
+      return;
+    }
 
   /* Defensively unpark if a parked blocking-FFI thread invokes a sync op. */
   if (___ps->ffi_park_depth > 0)

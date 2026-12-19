@@ -130,9 +130,20 @@
              (table-set! definition-table ptree (make-definition))
 
              (let* ((var (def-var ptree))
+                    (def-rhs (def-val ptree))
+                    (exp-req? (or (zero-gc-export? (node-env ptree) (var-name var))
+                                  (and (prc? def-rhs)
+                                       (zero-gc-export? (node-env def-rhs) (var-name var)))))
                     (val (global-single-def var)))
+               (if (and exp-req?
+                        (not (and (prc? def-rhs) (zero-gc? (node-env def-rhs)))))
+                   (compiler-user-error
+                     (node-source ptree)
+                     "zero-gc-export requires procedure to be declared (zero-gc):"
+                     (symbol->string (var-name var))))
                (if (and val (prc? val))
-                   (let ((proc (prc-proc-obj-get val)))
+                   (let ((proc (prc-proc-obj-get val))
+                         (zgc? (zero-gc? (node-env val))))
                      (proc-obj-name-set!
                       proc
                       (symbol->string (var-name var)))
@@ -145,6 +156,12 @@
                      (proc-obj-call-pat-set!
                       proc
                       (call-pattern val))
+                     (proc-obj-zero-gc?-set!
+                      proc
+                      zgc?)
+                     (proc-obj-zero-gc-export?-set!
+                      proc
+                      (and zgc? exp-req?))
                      (add-constant-var var (make-obj proc))
                      (set! all-procs (cons proc all-procs))
                      (set! const-procs (cons proc const-procs))))))))
@@ -273,7 +290,8 @@
 
         (clear-context)
 
-        (purify-procs procs-to-purify)))))
+        (zero-gc-verify-procs!
+         (purify-procs procs-to-purify))))))
 
 (define *bb* '())
 (define *bbs* '())
@@ -438,7 +456,8 @@
                  (proc
                   (if var-is-const
                       (obj-val var-is-const)
-                      (let ((proc (prc-proc-obj-get val)))
+                      (let ((proc (prc-proc-obj-get val))
+                            (zgc? (zero-gc? (node-env val))))
                         (proc-obj-name-set!
                          proc
                          (symbol->string (var-name var)))
@@ -451,6 +470,12 @@
                         (proc-obj-call-pat-set!
                          proc
                          (call-pattern val))
+                        (proc-obj-zero-gc?-set!
+                         proc
+                         zgc?)
+                        (proc-obj-zero-gc-export?-set!
+                         proc
+                         zgc?)
                         (set! all-procs (cons proc all-procs))
                         proc)))
                  (bbs
@@ -555,9 +580,12 @@
     (definition-generate-set! def generate)))
 
   (let ((def (table-ref definition-table ptree)))
-    (if (optimize-dead-definitions?
-         (var-name (def-var ptree))
-         (node-env ptree))
+    (if (and (optimize-dead-definitions?
+              (var-name (def-var ptree))
+              (node-env ptree))
+             (not (let ((val (def-val ptree)))
+                    (and (prc? val)
+                         (zero-gc? (node-env val))))))
 
         (delayed-gen def) ;; delay generation of this definition
 

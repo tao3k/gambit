@@ -492,6 +492,18 @@ ___HIDDEN void setup_dynamic_linking ___PVOID
   ___GSTATE->___leave_blocking_ffi
     = ___leave_blocking_ffi;
 
+  ___GSTATE->___enter_zero_gc_region
+    = ___enter_zero_gc_region;
+
+  ___GSTATE->___leave_zero_gc_region
+    = ___leave_zero_gc_region;
+
+  ___GSTATE->___zero_gc_region_trap
+    = ___zero_gc_region_trap;
+
+  ___GSTATE->___call_in_zero_gc_region
+    = ___call_in_zero_gc_region;
+
   ___GSTATE->___setup_vmstate
     = ___setup_vmstate;
 

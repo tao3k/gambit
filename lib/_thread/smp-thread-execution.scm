@@ -91,7 +91,141 @@
  ((c C)
   (##c-return-on-other-processor-hook-set!
    (lambda (id)
-     (##thread-migrate-to! id))))
+     (##thread-migrate-to! id)))
+  ;; Evacuate unpinned peer threads from the calling processor's local runqueue
+  ;; AND sleeping timer threads from its local timeout queue (`toq`) onto
+  ;; unblocked sibling processors before entering an unpreemptable Zero-GC
+  ;; enclave or a blocking off-heap futex wait.
+  ;; Lock discipline: holds at most one processor lock at a time, uses
+  ;; non-blocking trylock on victim threads, obeys canonical
+  ;; `thread_lock < processor_lock` on re-insertion, and serializes
+  ;; `zero_gc_blocking_wait_ = 1` publication and target admission under the
+  ;; target processor's lock (eliminating TOCTOU races where two concurrent
+  ;; blockers could otherwise hand a timer to each other). Zero heap allocation.
+  (define-prim (##processor-evacuate-unpinned-runq!)
+    (##declare (not interrupts-enabled))
+    (let ((np (##current-vm-processor-count)))
+      (if (##fx<= np 1)
+          (##c-code
+           "___AW_STORE_RELEASE(&___ps->zero_gc_blocking_wait_, 1);
+            ___RESULT = ___VOID;")
+          (let* ((self (macro-current-processor))
+                 (self-id (##current-processor-id))
+                 (is-unblocked?
+                  (lambda (tid)
+                    (##c-code
+                     "___virtual_machine_state ___vms = ___VMSTATE_FROM_PSTATE(___ps);
+                      ___processor_state ___cps = ___PSTATE_FROM_PROCESSOR_ID(___INT(___ARG1), ___vms);
+                      ___RESULT = ___BOOLEAN(___AW_LOAD_ACQUIRE(&___cps->zero_gc_blocking_wait_) == 0);"
+                     tid)))
+                 (pick-sibling
+                  (lambda (rr)
+                    (##c-code
+                     "___virtual_machine_state ___vms = ___VMSTATE_FROM_PSTATE(___ps);
+                      ___WORD ___self_id = ___INT(___ARG1);
+                      ___WORD ___np = ___INT(___ARG2);
+                      ___WORD ___rr = ___INT(___ARG3);
+                      ___WORD ___span = ___np - 1;
+                      ___WORD ___chosen = (___self_id + 1 + (___rr % ___span)) % ___np;
+                      ___WORD ___k;
+                      for (___k = 0; ___k < ___span; ___k++)
+                        {
+                          ___WORD ___cand = (___self_id + 1 + ((___rr + ___k) % ___span)) % ___np;
+                          ___processor_state ___cps = ___PSTATE_FROM_PROCESSOR_ID(___cand, ___vms);
+                          if (___AW_LOAD_ACQUIRE(&___cps->zero_gc_blocking_wait_) == 0)
+                            {
+                              ___chosen = ___cand;
+                              break;
+                            }
+                        }
+                      ___RESULT = ___FIX(___chosen);"
+                     self-id np rr)))
+                 (insert-runq-unblocked!
+                  (lambda (t rr0)
+                    (let retry ((rr rr0) (attempts 0))
+                      (let* ((tid (pick-sibling rr))
+                             (target (##processor tid)))
+                        (macro-lock-processor! target)
+                        (if (or (is-unblocked? tid) (##fx>= attempts np))
+                            (begin
+                              (macro-processor-runq-insert! target t)
+                              (macro-unlock-processor! target)
+                              (macro-unlock-thread! t)
+                              (##wait-abort! target)
+                              (##vm-work-notify-one!))
+                            (begin
+                              (macro-unlock-processor! target)
+                              (retry (##fx+ rr 1) (##fx+ attempts 1))))))))
+                 (insert-toq-unblocked!
+                  (lambda (t rr0)
+                    (let retry ((rr rr0) (attempts 0))
+                      (let* ((tid (pick-sibling rr))
+                             (target (##processor tid)))
+                        (macro-lock-processor! target)
+                        (if (or (is-unblocked? tid) (##fx>= attempts np))
+                            (begin
+                              (##toq-insert! target t)
+                              (macro-unlock-processor! target)
+                              (macro-unlock-thread! t)
+                              (##wait-abort! target)
+                              (##vm-work-notify-all!))
+                            (begin
+                              (macro-unlock-processor! target)
+                              (retry (##fx+ rr 1) (##fx+ attempts 1)))))))))
+            ;; Publish zero_gc_blocking_wait_ = 1 strictly under self's processor lock
+            ;; so any concurrent evacuator targeting self either inserts before this
+            ;; lock (and is drained below) or observes 1 under self's lock and skips self.
+            (macro-lock-processor! self)
+            (##c-code
+             "___AW_STORE_RELEASE(&___ps->zero_gc_blocking_wait_, 1);
+              ___RESULT = ___VOID;")
+            (let ((has-runq? (##not (##eq? (macro-btq-leftmost self) self)))
+                  (has-toq? (##not (##eq? (macro-toq-leftmost self) self))))
+              (macro-unlock-processor! self)
+              (if has-runq?
+                  (let loop ((rr 0))
+                    (macro-lock-processor! self)
+                    (let ((t (let scan ((cand (macro-btq-leftmost self))
+                                        (hops 0))
+                               (cond ((or (##eq? cand self) (##fx>= hops 8))
+                                      #f)
+                                     ((macro-thread-pinned cand)
+                                      (scan (##thread-priority-successor cand self)
+                                            (##fx+ hops 1)))
+                                     ((##not (macro-trylock-thread! cand))
+                                      (scan (##thread-priority-successor cand self)
+                                            (##fx+ hops 1)))
+                                     (else
+                                      (macro-processor-runq-remove! self cand)
+                                      cand)))))
+                      (macro-processor-runq-clear-if-empty! self)
+                      (macro-unlock-processor! self)
+                      (if t
+                          (begin
+                            (insert-runq-unblocked! t rr)
+                            (loop (##fx+ rr 1)))))))
+              (if has-toq?
+                  (let tloop ((rr 0) (tries 0))
+                    (if (##fx< tries 2048)
+                        (begin
+                          (macro-lock-processor! self)
+                          (let* ((cand (macro-toq-leftmost self))
+                                 (t (cond ((##eq? cand self)
+                                           #f)
+                                          ((##not (macro-trylock-thread! cand))
+                                           'busy)
+                                          (else
+                                           (##toq-remove! cand)
+                                           cand))))
+                            (macro-unlock-processor! self)
+                            (cond ((##eq? t #f)
+                                   (##void))
+                                  ((##eq? t 'busy)
+                                   (tloop rr (##fx+ tries 1)))
+                                  (else
+                                   (insert-toq-unblocked! t rr)
+                                   (tloop (##fx+ rr 1) (##fx+ tries 1))))))))))))))
+  (##zero-gc-pre-enter-hook-set! ##processor-evacuate-unpinned-runq!))
  (else
   (##void)))
 

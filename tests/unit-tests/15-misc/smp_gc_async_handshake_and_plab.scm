@@ -40,6 +40,16 @@
 ;;; exercise cross-generation card dirtying during core-private promotion.
 (define external-young-box (vector (cons 'ext-a (cons 'ext-b 42))))
 
+(define (shared-ring-ref slot)
+  (##vector-cas! shared-ring slot #f #f))
+
+(define (shared-ring-swap! slot new-val)
+  (let loop ((cur (##vector-cas! shared-ring slot #f #f)))
+    (let ((prev (##vector-cas! shared-ring slot new-val cur)))
+      (if (eq? prev cur)
+          cur
+          (loop prev)))))
+
 (define (local-plab-worker id)
   (let outer ((round 0))
     (when (fx< round 25)
@@ -53,9 +63,8 @@
                 (test-eqv (and (pair? head) (eq? (cdr head) cur)) #t)
                 (test-eqv (eq? (vector-ref (car cur) 3) ext) #t)))))
       (let* ((slot (modulo (fx+ id (fx* round 7)) 128))
-             (old (vector-ref shared-ring slot)))
-        (test-eqv (verify-tree old 8 (fx* slot 13)) #t)
-        (vector-set! shared-ring slot (make-mature-tree 8 (fx* slot 13))))
+             (old (shared-ring-swap! slot (make-mature-tree 8 (fx* slot 13)))))
+        (test-eqv (verify-tree old 8 (fx* slot 13)) #t))
       (outer (fx+ round 1)))))
 
 (define (park-unpark-worker id)
@@ -63,17 +72,16 @@
     (when (fx< r 30)
       (thread-sleep! 0.002)
       (let* ((slot (modulo (fx+ id (fx* r 11)) 128))
-             (old (vector-ref shared-ring slot)))
+             (old (shared-ring-swap! slot (make-mature-tree 8 (fx* slot 13)))))
         (test-eqv (verify-tree old 8 (fx* slot 13)) #t)
-        (vector-set! shared-ring slot (make-mature-tree 8 (fx* slot 13)))
-        (test-eqv (verify-tree old 8 (fx* slot 13)) #t))
+        (test-eqv (verify-tree (shared-ring-ref slot) 8 (fx* slot 13)) #t))
       (loop (fx+ r 1)))))
 
 (define (deep-stack-worker id)
   (define (dive n anchor)
     (if (fx= n 0)
         (let* ((slot (modulo id 128))
-               (t (vector-ref shared-ring slot)))
+               (t (shared-ring-ref slot)))
           (test-eqv (verify-tree t 8 (fx* slot 13)) #t)
           (cons anchor t))
         (let ((res (dive (fx- n 1) (cons n anchor))))

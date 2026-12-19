@@ -1,0 +1,457 @@
+/* Off-heap zero-GC enclave, ring, broadcast, futex, and slab exports. */
+
+___IMP_FUNC(void,___enter_zero_gc_region)
+   ___P((___processor_state ___ps),
+        ());
+___IMP_FUNC(void,___leave_zero_gc_region)
+   ___P((___processor_state ___ps),
+        ());
+___IMP_FUNC(void,___zero_gc_region_trap)
+   ___P((___processor_state ___ps,
+         int violation_code),
+        ());
+___IMP_FUNC(___SCMOBJ,___call_in_zero_gc_region)
+   ___P((___processor_state ___ps,
+         ___SCMOBJ proc,
+         int nargs,
+         const ___SCMOBJ *args,
+         ___SIZE_TS scratch_words,
+         int *violation_out),
+        ());
+___IMP_FUNC(___SCMOBJ,___make_zero_gc_ring)
+   ___P((___processor_state ___ps,
+         ___SCMOBJ slot_count_obj,
+         ___SCMOBJ slot_bytes_obj),
+        ());
+___IMP_FUNC(___SCMOBJ,___zero_gc_ring_try_push_fixnum)
+   ___P((___SCMOBJ ring,
+         ___SCMOBJ val),
+        ());
+___IMP_FUNC(___SCMOBJ,___zero_gc_ring_try_pop_fixnum)
+   ___P((___SCMOBJ ring),
+        ());
+___IMP_FUNC(___SCMOBJ,___zero_gc_ring_try_push_words)
+   ___P((___SCMOBJ ring,
+         ___SCMOBJ src_vec,
+         ___SCMOBJ src_idx_obj,
+         int expected_subtype),
+        ());
+___IMP_FUNC(___SCMOBJ,___zero_gc_ring_try_pop_words)
+   ___P((___SCMOBJ ring,
+         ___SCMOBJ dst_vec,
+         ___SCMOBJ dst_idx_obj,
+         int expected_subtype),
+        ());
+___IMP_FUNC(___SCMOBJ,___zero_gc_ring_try_push_u8)
+   ___P((___SCMOBJ ring,
+         ___SCMOBJ src_u8,
+         ___SCMOBJ len_obj),
+        ());
+___IMP_FUNC(___SCMOBJ,___zero_gc_ring_try_pop_u8)
+   ___P((___SCMOBJ ring,
+         ___SCMOBJ dst_u8),
+        ());
+___IMP_FUNC(___SCMOBJ,___zero_gc_ring_count)
+   ___P((___SCMOBJ ring),
+        ());
+___IMP_FUNC(___SCMOBJ,___zero_gc_ring_capacity)
+   ___P((___SCMOBJ ring),
+        ());
+___IMP_FUNC(___SCMOBJ,___make_zero_gc_mpsc)
+   ___P((___processor_state ___ps,
+         ___SCMOBJ slot_count_obj,
+         ___SCMOBJ slot_bytes_obj),
+        ());
+___IMP_FUNC(___SCMOBJ,___zero_gc_mpsc_try_push_fixnum)
+   ___P((___processor_state ___ps,
+         ___SCMOBJ ring,
+         ___SCMOBJ val),
+        ());
+___IMP_FUNC(___SCMOBJ,___zero_gc_mpsc_try_pop_fixnum)
+   ___P((___SCMOBJ ring),
+        ());
+___IMP_FUNC(___SCMOBJ,___zero_gc_mpsc_try_push_words)
+   ___P((___processor_state ___ps,
+         ___SCMOBJ ring,
+         ___SCMOBJ src_vec,
+         ___SCMOBJ src_idx_obj,
+         int expected_subtype),
+        ());
+___IMP_FUNC(___SCMOBJ,___zero_gc_mpsc_try_pop_words)
+   ___P((___SCMOBJ ring,
+         ___SCMOBJ dst_vec,
+         ___SCMOBJ dst_idx_obj,
+         int expected_subtype),
+        ());
+___IMP_FUNC(___SCMOBJ,___zero_gc_mpsc_try_push_u8)
+   ___P((___processor_state ___ps,
+         ___SCMOBJ ring,
+         ___SCMOBJ src_u8,
+         ___SCMOBJ len_obj),
+        ());
+___IMP_FUNC(___SCMOBJ,___zero_gc_mpsc_try_pop_u8)
+   ___P((___SCMOBJ ring,
+         ___SCMOBJ dst_u8),
+        ());
+___IMP_FUNC(___SCMOBJ,___zero_gc_mpsc_count)
+   ___P((___SCMOBJ ring),
+        ());
+___IMP_FUNC(___SCMOBJ,___zero_gc_mpsc_capacity)
+   ___P((___SCMOBJ ring),
+        ());
+___IMP_FUNC(___SCMOBJ,___zero_gc_mpsc_try_push_words_batch)
+   ___P((___processor_state ___ps,
+         ___SCMOBJ ring,
+         ___SCMOBJ src_vec,
+         ___SCMOBJ src_idx_obj,
+         ___SCMOBJ count_obj,
+         int expected_subtype),
+        ());
+___IMP_FUNC(___SCMOBJ,___zero_gc_mpsc_try_pop_words_batch)
+   ___P((___SCMOBJ ring,
+         ___SCMOBJ dst_vec,
+         ___SCMOBJ dst_idx_obj,
+         ___SCMOBJ max_count_obj,
+         int expected_subtype),
+        ());
+___IMP_FUNC(___SCMOBJ,___zero_gc_ring_wait_nonempty)
+   ___P((___processor_state ___ps,
+         ___SCMOBJ ring,
+         ___SCMOBJ spin_iters_obj,
+         ___SCMOBJ timeout_us_obj),
+        ());
+___IMP_FUNC(___SCMOBJ,___zero_gc_ring_wake)
+   ___P((___SCMOBJ ring),
+        ());
+___IMP_FUNC(___SCMOBJ,___zero_gc_mpsc_wait_nonempty)
+   ___P((___processor_state ___ps,
+         ___SCMOBJ ring,
+         ___SCMOBJ spin_iters_obj,
+         ___SCMOBJ timeout_us_obj),
+        ());
+___IMP_FUNC(___SCMOBJ,___zero_gc_mpsc_wake)
+   ___P((___SCMOBJ ring),
+        ());
+___IMP_FUNC(___SCMOBJ,___zero_gc_broadcast_byte_size)
+   ___P((___SCMOBJ slot_count_obj,
+         ___SCMOBJ slot_bytes_obj),
+        ());
+___IMP_FUNC(___SCMOBJ,___zero_gc_broadcast_init)
+   ___P((___SCMOBJ ring,
+         ___SCMOBJ slot_count_obj,
+         ___SCMOBJ slot_bytes_obj),
+        ());
+___IMP_FUNC(___SCMOBJ,___make_zero_gc_broadcast)
+   ___P((___processor_state ___ps,
+         ___SCMOBJ slot_count_obj,
+         ___SCMOBJ slot_bytes_obj),
+        ());
+___IMP_FUNC(___SCMOBJ,___make_zero_gc_broadcast_cursor)
+   ___P((___processor_state ___ps),
+        ());
+___IMP_FUNC(___SCMOBJ,___zero_gc_broadcast_p)
+   ___P((___SCMOBJ ring),
+        ());
+___IMP_FUNC(___SCMOBJ,___zero_gc_broadcast_capacity)
+   ___P((___SCMOBJ ring),
+        ());
+___IMP_FUNC(___SCMOBJ,___zero_gc_broadcast_slot_bytes)
+   ___P((___SCMOBJ ring),
+        ());
+___IMP_FUNC(___SCMOBJ,___zero_gc_broadcast_write_seq)
+   ___P((___SCMOBJ ring),
+        ());
+___IMP_FUNC(___SCMOBJ,___zero_gc_broadcast_cursor_attach)
+   ___P((___SCMOBJ ring,
+         ___SCMOBJ cursor_obj),
+        ());
+___IMP_FUNC(___SCMOBJ,___zero_gc_broadcast_publish_fixnum)
+   ___P((___SCMOBJ ring,
+         ___SCMOBJ val),
+        ());
+___IMP_FUNC(___SCMOBJ,___zero_gc_broadcast_try_read_fixnum)
+   ___P((___SCMOBJ ring,
+         ___SCMOBJ cursor_obj,
+         ___SCMOBJ empty_val,
+         ___SCMOBJ overrun_val),
+        ());
+___IMP_FUNC(___SCMOBJ,___zero_gc_broadcast_publish_words)
+   ___P((___SCMOBJ ring,
+         ___SCMOBJ src_vec,
+         ___SCMOBJ idx_obj,
+         ___SCMOBJ count_obj,
+         int subtype),
+        ());
+___IMP_FUNC(___SCMOBJ,___zero_gc_broadcast_try_read_words)
+   ___P((___SCMOBJ ring,
+         ___SCMOBJ cursor_obj,
+         ___SCMOBJ dst_vec,
+         ___SCMOBJ idx_obj,
+         ___SCMOBJ count_obj,
+         int subtype),
+        ());
+___IMP_FUNC(___SCMOBJ,___zero_gc_broadcast_publish_words_batch)
+   ___P((___SCMOBJ ring,
+         ___SCMOBJ src_vec,
+         ___SCMOBJ idx_obj,
+         ___SCMOBJ frame_count_obj,
+         int subtype),
+        ());
+___IMP_FUNC(___SCMOBJ,___zero_gc_broadcast_try_read_words_batch)
+   ___P((___SCMOBJ ring,
+         ___SCMOBJ cursor_obj,
+         ___SCMOBJ dst_vec,
+         ___SCMOBJ idx_obj,
+         ___SCMOBJ max_frames_obj,
+         int subtype),
+        ());
+___IMP_FUNC(___SCMOBJ,___zero_gc_broadcast_publish_u8)
+   ___P((___SCMOBJ ring,
+         ___SCMOBJ src_u8,
+         ___SCMOBJ len_obj),
+        ());
+___IMP_FUNC(___SCMOBJ,___zero_gc_broadcast_try_read_u8)
+   ___P((___SCMOBJ ring,
+         ___SCMOBJ cursor_obj,
+         ___SCMOBJ dst_u8),
+        ());
+___IMP_FUNC(___SCMOBJ,___zero_gc_broadcast_wake_all)
+   ___P((___SCMOBJ ring),
+        ());
+___IMP_FUNC(___SCMOBJ,___zero_gc_broadcast_wait_check)
+   ___P((___SCMOBJ ring,
+         ___SCMOBJ cursor_obj,
+         ___SCMOBJ spin_iters_obj),
+        ());
+___IMP_FUNC(___SCMOBJ,___zero_gc_broadcast_wait_park)
+   ___P((___processor_state ___ps,
+         ___SCMOBJ ring,
+         ___SCMOBJ cur_pos_obj,
+         ___SCMOBJ timeout_us_obj),
+        ());
+___IMP_FUNC(___SCMOBJ,___zero_gc_slab_byte_size)
+   ___P((___SCMOBJ slot_count_obj,
+         ___SCMOBJ slot_bytes_obj),
+        ());
+___IMP_FUNC(___SCMOBJ,___zero_gc_slab_init)
+   ___P((___SCMOBJ u8vec,
+         ___SCMOBJ slot_count_obj,
+         ___SCMOBJ slot_bytes_obj),
+        ());
+___IMP_FUNC(___SCMOBJ,___make_zero_gc_slab)
+   ___P((___processor_state ___ps,
+         ___SCMOBJ slot_count_obj,
+         ___SCMOBJ slot_bytes_obj),
+        ());
+___IMP_FUNC(___SCMOBJ,___zero_gc_slab_p)
+   ___P((___SCMOBJ obj),
+        ());
+___IMP_FUNC(___SCMOBJ,___zero_gc_slab_capacity)
+   ___P((___SCMOBJ slab),
+        ());
+___IMP_FUNC(___SCMOBJ,___zero_gc_slab_slot_bytes)
+   ___P((___SCMOBJ slab),
+        ());
+___IMP_FUNC(___SCMOBJ,___zero_gc_slab_in_use)
+   ___P((___SCMOBJ slab),
+        ());
+___IMP_FUNC(___SCMOBJ,___zero_gc_slab_shard_count)
+   ___P((___SCMOBJ slab),
+        ());
+___IMP_FUNC(___SCMOBJ,___zero_gc_slab_alloc)
+   ___P((___processor_state ___ps,
+         ___SCMOBJ slab,
+         ___SCMOBJ init_refcnt_obj),
+        ());
+___IMP_FUNC(___SCMOBJ,___zero_gc_slab_retain)
+   ___P((___SCMOBJ slab,
+         ___SCMOBJ handle_obj),
+        ());
+___IMP_FUNC(___SCMOBJ,___zero_gc_slab_release)
+   ___P((___processor_state ___ps,
+         ___SCMOBJ slab,
+         ___SCMOBJ handle_obj),
+        ());
+___IMP_FUNC(___SCMOBJ,___zero_gc_slab_handle_valid_p)
+   ___P((___SCMOBJ slab,
+         ___SCMOBJ handle_obj),
+        ());
+___IMP_FUNC(___SCMOBJ,___zero_gc_slab_handle_refcnt)
+   ___P((___SCMOBJ slab,
+         ___SCMOBJ handle_obj),
+        ());
+___IMP_FUNC(___SCMOBJ,___zero_gc_slab_payload_len)
+   ___P((___SCMOBJ slab,
+         ___SCMOBJ handle_obj),
+        ());
+___IMP_FUNC(___SCMOBJ,___zero_gc_slab_set_payload_len)
+   ___P((___SCMOBJ slab,
+         ___SCMOBJ handle_obj,
+         ___SCMOBJ len_obj),
+        ());
+___IMP_FUNC(___SCMOBJ,___zero_gc_slab_u8_ref)
+   ___P((___SCMOBJ slab,
+         ___SCMOBJ handle_obj,
+         ___SCMOBJ byte_idx_obj),
+        ());
+___IMP_FUNC(___SCMOBJ,___zero_gc_slab_u8_set)
+   ___P((___SCMOBJ slab,
+         ___SCMOBJ handle_obj,
+         ___SCMOBJ byte_idx_obj,
+         ___SCMOBJ val_obj),
+        ());
+___IMP_FUNC(___SCMOBJ,___zero_gc_slab_fixnum_ref)
+   ___P((___SCMOBJ slab,
+         ___SCMOBJ handle_obj,
+         ___SCMOBJ word_idx_obj),
+        ());
+___IMP_FUNC(___SCMOBJ,___zero_gc_slab_fixnum_set)
+   ___P((___SCMOBJ slab,
+         ___SCMOBJ handle_obj,
+         ___SCMOBJ word_idx_obj,
+         ___SCMOBJ val_obj),
+        ());
+___IMP_FUNC(___SCMOBJ,___zero_gc_slab_write_u8)
+   ___P((___SCMOBJ slab,
+         ___SCMOBJ handle_obj,
+         ___SCMOBJ src_u8,
+         ___SCMOBJ src_start_obj,
+         ___SCMOBJ len_obj,
+         ___SCMOBJ dst_off_obj),
+        ());
+___IMP_FUNC(___SCMOBJ,___zero_gc_slab_read_u8)
+   ___P((___SCMOBJ slab,
+         ___SCMOBJ handle_obj,
+         ___SCMOBJ dst_u8,
+         ___SCMOBJ dst_start_obj,
+         ___SCMOBJ len_obj,
+         ___SCMOBJ src_off_obj),
+        ());
+___IMP_FUNC(___SCMOBJ,___zero_gc_slab_write_words)
+   ___P((___SCMOBJ slab,
+         ___SCMOBJ handle_obj,
+         ___SCMOBJ src_vec,
+         ___SCMOBJ src_start_obj,
+         ___SCMOBJ count_obj,
+         ___SCMOBJ dst_idx_obj,
+         int expected_subtype),
+        ());
+___IMP_FUNC(___SCMOBJ,___zero_gc_slab_read_words)
+   ___P((___SCMOBJ slab,
+         ___SCMOBJ handle_obj,
+         ___SCMOBJ dst_vec,
+         ___SCMOBJ dst_start_obj,
+         ___SCMOBJ count_obj,
+         ___SCMOBJ src_idx_obj,
+         int expected_subtype),
+        ());
+___IMP_FUNC(___SCMOBJ,___zero_gc_slab_fd_try_read)
+   ___P((___processor_state ___ps,
+         ___SCMOBJ slab,
+         ___SCMOBJ handle_obj,
+         ___SCMOBJ fd_obj,
+         ___SCMOBJ off_obj,
+         ___SCMOBJ max_len_obj),
+        ());
+___IMP_FUNC(___SCMOBJ,___zero_gc_slab_fd_try_write)
+   ___P((___processor_state ___ps,
+         ___SCMOBJ slab,
+         ___SCMOBJ handle_obj,
+         ___SCMOBJ fd_obj,
+         ___SCMOBJ off_obj,
+         ___SCMOBJ len_obj),
+        ());
+___IMP_FUNC(___SCMOBJ,___zero_gc_slab_fd_read)
+   ___P((___processor_state ___ps,
+         ___SCMOBJ slab,
+         ___SCMOBJ handle_obj,
+         ___SCMOBJ fd_obj,
+         ___SCMOBJ off_obj,
+         ___SCMOBJ max_len_obj),
+        ());
+___IMP_FUNC(___SCMOBJ,___zero_gc_slab_fd_write)
+   ___P((___processor_state ___ps,
+         ___SCMOBJ slab,
+         ___SCMOBJ handle_obj,
+         ___SCMOBJ fd_obj,
+         ___SCMOBJ off_obj,
+         ___SCMOBJ len_obj),
+        ());
+___IMP_FUNC(___SCMOBJ,___zero_gc_fd_set_nonblock)
+   ___P((___SCMOBJ fd_obj,
+         ___SCMOBJ enable_obj),
+        ());
+___IMP_FUNC(___SCMOBJ,___zero_gc_fd_pipe)
+   ___P((___SCMOBJ out_s64vec),
+        ());
+___IMP_FUNC(___SCMOBJ,___zero_gc_fd_close)
+   ___P((___SCMOBJ fd_obj),
+        ());
+___IMP_FUNC(___SCMOBJ,___zero_gc_slab_fd_try_readv)
+   ___P((___processor_state ___ps,
+         ___SCMOBJ slab,
+         ___SCMOBJ handles_obj,
+         ___SCMOBJ offsets_obj,
+         ___SCMOBJ lens_obj,
+         ___SCMOBJ count_obj,
+         ___SCMOBJ fd_obj),
+        ());
+___IMP_FUNC(___SCMOBJ,___zero_gc_slab_fd_try_writev)
+   ___P((___processor_state ___ps,
+         ___SCMOBJ slab,
+         ___SCMOBJ handles_obj,
+         ___SCMOBJ offsets_obj,
+         ___SCMOBJ lens_obj,
+         ___SCMOBJ count_obj,
+         ___SCMOBJ fd_obj),
+        ());
+___IMP_FUNC(___SCMOBJ,___zero_gc_slab_fd_readv)
+   ___P((___processor_state ___ps,
+         ___SCMOBJ slab,
+         ___SCMOBJ handles_obj,
+         ___SCMOBJ offsets_obj,
+         ___SCMOBJ lens_obj,
+         ___SCMOBJ count_obj,
+         ___SCMOBJ fd_obj),
+        ());
+___IMP_FUNC(___SCMOBJ,___zero_gc_slab_fd_writev)
+   ___P((___processor_state ___ps,
+         ___SCMOBJ slab,
+         ___SCMOBJ handles_obj,
+         ___SCMOBJ offsets_obj,
+         ___SCMOBJ lens_obj,
+         ___SCMOBJ count_obj,
+         ___SCMOBJ fd_obj),
+        ());
+___IMP_FUNC(___SCMOBJ,___zero_gc_monotonic_ns)
+   ___P((void),
+        ());
+___IMP_FUNC(___SCMOBJ,___zero_gc_fd_socketpair)
+   ___P((___SCMOBJ out_s64vec),
+        ());
+___IMP_FUNC(___SCMOBJ,___zero_gc_poller_make)
+   ___P((___processor_state ___ps),
+        ());
+___IMP_FUNC(___SCMOBJ,___zero_gc_poller_p)
+   ___P((___SCMOBJ obj),
+        ());
+___IMP_FUNC(___SCMOBJ,___zero_gc_poller_close)
+   ___P((___SCMOBJ poller),
+        ());
+___IMP_FUNC(___SCMOBJ,___zero_gc_poller_ctl)
+   ___P((___SCMOBJ poller,
+         ___SCMOBJ op_obj,
+         ___SCMOBJ fd_obj,
+         ___SCMOBJ mask_obj,
+         ___SCMOBJ tag_obj),
+        ());
+___IMP_FUNC(___SCMOBJ,___zero_gc_poller_wake)
+   ___P((___SCMOBJ poller),
+        ());
+___IMP_FUNC(___SCMOBJ,___zero_gc_poller_poll)
+   ___P((___processor_state ___ps,
+         ___SCMOBJ poller,
+         ___SCMOBJ out_s64vec,
+         ___SCMOBJ max_events_obj,
+         ___SCMOBJ timeout_us_obj),
+        ());

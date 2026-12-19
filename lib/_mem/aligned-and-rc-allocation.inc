@@ -176,7 +176,7 @@ void *ptr;)
 #include <sys/mman.h>
 #endif
 
-#define ___GC_WARM_MSECTION_CAP 128
+#define ___GC_WARM_MSECTION_CAP 64
 
 ___HIDDEN ___msection *gc_warm_msection_head = 0;
 ___HIDDEN int gc_warm_msection_count = 0;

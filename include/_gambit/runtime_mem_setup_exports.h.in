@@ -560,6 +560,13 @@ ___WORD *slot_ptr;
 ___SCMOBJ new_val;
 void (*satb_val)(___processor_state, ___SCMOBJ);)
 {
+  if (___EXPECT_FALSE(ps->zero_gc_region_active_ != 0))
+    {
+      if (slot_ptr < ps->zero_gc_arena_base_ || slot_ptr >= ps->zero_gc_arena_end_)
+        satb_val (ps, new_val);
+      return;
+    }
+  {
   ___SCMOBJ old_val = ___WORD_LOAD_RELAXED(___CAST(___VOLATILE ___WORD*, slot_ptr));
   if (___MEM_ALLOCATED(old_val))
     {
@@ -573,6 +580,7 @@ void (*satb_val)(___processor_state, ___SCMOBJ);)
       if (___EXPECT_FALSE(nv_base != ps->mem.alloc_msection_base_))
         satb_val (ps, new_val);
     }
+  }
 }
 
 /* Out-of-line cold generational card + ___STILL_MARK dirtying helper. */

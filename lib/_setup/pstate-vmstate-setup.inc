@@ -10,6 +10,7 @@ ___HIDDEN void cleanup_os_and_mem_pstate
         (___ps)
 ___processor_state ___ps;)
 {
+  ___cleanup_zero_gc_enclave (___ps);
   ___cleanup_mem_pstate (___ps);
   ___cleanup_os_pstate (___ps);
 }
@@ -225,6 +226,23 @@ ___virtual_machine_state ___vms;)
 #endif
 
   ___ps->ffi_park_depth = 0;
+  ___ps->zero_gc_region_depth_ = 0;
+  ___ps->zero_gc_region_active_ = 0;
+#ifndef ___SINGLE_THREADED_VMS
+  ___ps->zero_gc_home_proc_id_ = ___CAST(___UWORD, ___PROCESSOR_ID(___ps, ___vms));
+#else
+  ___ps->zero_gc_home_proc_id_ = 0u;
+#endif
+  ___AW_INIT_SET(&___ps->zero_gc_blocking_wait_, 0);
+  ___ps->zero_gc_violation_ = ___ZERO_GC_VIOLATION_NONE;
+  ___ps->zero_gc_arena_base_ = NULL;
+  ___ps->zero_gc_arena_end_ = NULL;
+  ___ps->zero_gc_stack_base_ = NULL;
+  ___ps->zero_gc_stack_end_ = NULL;
+  ___ps->zero_gc_enclave_ = NULL;
+  ___ps->zero_gc_entries_ = 0;
+  ___ps->zero_gc_violations_ = 0;
+  ___ps->zero_gc_scratch_peak_words_ = 0;
 
   /*
    * Setup synchronous operation system.

@@ -244,11 +244,15 @@ ___BOOL force_contract;)
               occupied_words_still;
             SET_MIN(target_heap_space, gen_cap_words);
           }
-          if (___vms->mem.high_survival_streak_ >= 2 && retained_secs >= 2)
+          if ((___vms->mem.high_survival_streak_ >= 2 && retained_secs >= 2) ||
+              (___vms->mem.high_survival_streak_ >= 1 && retained_secs >= 1 && retained_secs <= 48))
             {
+              int ramp_cap = (retained_secs > 64) ? 96 : 128;
               int ramp_nursery = retained_secs * 2;
               if (ramp_nursery > ___GC_HIGH_SURVIVAL_STRIDE_CAP_SECS)
                 ramp_nursery = ___GC_HIGH_SURVIVAL_STRIDE_CAP_SECS;
+              if (ramp_nursery > ramp_cap)
+                ramp_nursery = ramp_cap;
               {
                 int ramp_target =
                   retained_secs +

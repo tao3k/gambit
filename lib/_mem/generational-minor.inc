@@ -202,6 +202,9 @@ ___BOOL force_contract;)
     if (evac_count > 0 && !severe_sparse && ___GSTATE->setup_params.max_heap == 0)
       {
         ___SIZE_TS min_reclaim = ___vms->mem.occupied_words_mature_movable_ >> 3;
+        ___SIZE_TS max_min_reclaim = ___CAST(___SIZE_TS, 32) * ___MSECTION_SIZE;
+        if (min_reclaim > max_min_reclaim)
+          min_reclaim = max_min_reclaim;
         if (total_queued_reclaim < min_reclaim)
           {
             evac_count = 0;
@@ -333,6 +336,30 @@ ___virtual_machine_state ___vms;)
   ___BOOL past_old_alloc = (old_alloc == 0 || old_alloc->gc_gen != 0);
   int np = ___vms->processor_count;
   int i;
+
+  /* Snapshot pre-GC mature_words and card_dirty_any into immutable per-section
+   * scan bounds for ALL non-FULL modes (MINOR, MINOR_EVAC, and FULL_IMMIX)
+   * BEFORE the setup BARRIER() and parallel mark/card-scan. Clearing
+   * card_dirty_any (and resetting MINOR_EVAC card_bytes) here guarantees that
+   * concurrent tail-hole Mature->Survivor dirty marks written during parallel
+   * mark are never wiped by scan_dirty_mature_cards and never race with it. */
+  if (___vms->mem.the_msections_ != 0 && ___vms->mem.nb_msections_mature_ > 0)
+    {
+      ___BOOL is_evac = (___vms->mem.gc_is_minor_ == ___GC_MODE_MINOR_EVAC);
+      int rem = ___vms->mem.nb_msections_mature_;
+      s = ___vms->mem.the_msections_->head;
+      while (rem > 0 && s != 0)
+        {
+          s->minor_scan_words = s->mature_words;
+          s->minor_scan_dirty =
+            (___WORD_LOAD_RELAXED(&s->card_dirty_any) != 0) ? 1 : 0;
+          ___WORD_STORE_RELEASE(&s->card_dirty_any, 0);
+          if (is_evac && (s->gc_role == 1 || s->gc_role == 2))
+            memset (___CAST(void*, s->card_bytes), 0, sizeof (s->card_bytes));
+          s = s->next;
+          rem--;
+        }
+    }
 
   /* Mark existing Survivor band (gc_gen == 2) as from-space (gc_role = 6)
    * without flipping or touching its payload during copying. */

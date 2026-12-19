@@ -375,12 +375,19 @@
                             (pair-up key-vars key-defaults))))
                  (outer-vars
                   (append required-vars opt-vars key-vars rest-vars)))
-             (new-prc source env #f #f outer-vars opt-defaults keys
-               (and rest-parameter
-                    (if dsssl-style-rest? 'dsssl #t))
-               (bind-default-bindings
-                (append opt-bindings key-bindings)
-                (env-frame env outer-vars)))))))))))
+             (let* ((body-node
+                     (bind-default-bindings
+                      (append opt-bindings key-bindings)
+                      (env-frame env outer-vars)))
+                    (prc-env
+                     (if (eq? (zero-gc? (node-env body-node)) (zero-gc? env))
+                         env
+                         (env-declare env (list zero-gc-sym
+                                                (zero-gc? (node-env body-node)))))))
+               (new-prc source prc-env #f #f outer-vars opt-defaults keys
+                 (and rest-parameter
+                      (if dsssl-style-rest? 'dsssl #t))
+                 body-node))))))))))
 
 (define (parameter-name parm)
   (vector-ref parm 0))

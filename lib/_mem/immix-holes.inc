@@ -565,10 +565,12 @@ ___SIZE_TS min_words;)
           int j;
           for (j = ___CAST(int, s->major_hole_count) - 1; j >= 0; j--)
             {
-              /* During MINOR_EVAC, only claim disjoint tail holes (>= mature_words)
-               * so parallel full-section scanning of [0..mature_words) never races
-               * with concurrent hole-bump promotion into [major_hole_start..end). */
-              if (is_evac && s->major_hole_starts[j] < s->mature_words)
+              /* During MINOR_EVAC or on any pre-GC dirty mature section, only
+               * claim disjoint card-aligned tail holes (>= minor_scan_words)
+               * so parallel card/evac scanning of [0..minor_scan_words) never
+               * races with concurrent hole-bump promotion or card_starts reset. */
+              if ((is_evac || s->minor_scan_dirty != 0) &&
+                  s->major_hole_starts[j] < s->minor_scan_words)
                 continue;
               if (s->major_hole_ends[j] > s->major_hole_starts[j] &&
                   (s->major_hole_ends[j] - s->major_hole_starts[j]) >= need)

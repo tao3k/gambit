@@ -117,6 +117,95 @@ static inline void ___conc_os_futex_wait_u32(
 #endif
 }
 
+static inline void ___conc_os_futex_wait_timeout_u32(
+    ___VOLATILE uint32_t *addr,
+    uint32_t expected,
+    uint64_t timeout_us)
+{
+  if (timeout_us == 0u)
+    return;
+#if defined(___CONC_HAVE_DARWIN_FUTEX)
+  {
+    uint64_t timeout_ns =
+      (timeout_us > (UINT64_MAX / UINT64_C(1000)))
+        ? UINT64_MAX
+        : (timeout_us * UINT64_C(1000));
+#  if defined(__clang__)
+    if (__builtin_available(macOS 14.4, iOS 17.4, tvOS 17.4, watchOS 10.4, *))
+      {
+        (void)os_sync_wait_on_address_with_timeout(
+            ___CAST(void *, ___CAST(uintptr_t, addr)),
+            ___CAST(uint64_t, expected),
+            sizeof(uint32_t),
+            OS_SYNC_WAIT_ON_ADDRESS_NONE,
+            OS_CLOCK_MACH_ABSOLUTE_TIME,
+            timeout_ns);
+        return;
+      }
+#  elif defined(__ENVIRONMENT_MAC_OS_X_VERSION_MIN_REQUIRED__) && \
+        __ENVIRONMENT_MAC_OS_X_VERSION_MIN_REQUIRED__ >= 140400
+    (void)os_sync_wait_on_address_with_timeout(
+        ___CAST(void *, ___CAST(uintptr_t, addr)),
+        ___CAST(uint64_t, expected),
+        sizeof(uint32_t),
+        OS_SYNC_WAIT_ON_ADDRESS_NONE,
+        OS_CLOCK_MACH_ABSOLUTE_TIME,
+        timeout_ns);
+    return;
+#  endif
+    {
+      struct timespec ts;
+      uint64_t sleep_us = (timeout_us < UINT64_C(20)) ? timeout_us : UINT64_C(20);
+      (void)addr;
+      (void)expected;
+      (void)timeout_ns;
+      ts.tv_sec = 0;
+      ts.tv_nsec = ___CAST(long, sleep_us * UINT64_C(1000));
+      nanosleep(&ts, 0);
+    }
+  }
+#elif defined(___CONC_HAVE_LINUX_FUTEX)
+  {
+    struct timespec ts;
+    ts.tv_sec = ___CAST(time_t, timeout_us / UINT64_C(1000000));
+    ts.tv_nsec = ___CAST(long, (timeout_us % UINT64_C(1000000)) * UINT64_C(1000));
+    (void)syscall(SYS_futex,
+                  ___CAST(void *, ___CAST(uintptr_t, addr)),
+                  FUTEX_WAIT_PRIVATE,
+                  expected,
+                  &ts,
+                  0,
+                  0);
+  }
+#elif defined(___CONC_HAVE_WIN32_FUTEX)
+  {
+    uint64_t ms64 = (timeout_us + UINT64_C(999)) / UINT64_C(1000);
+    DWORD ms = (ms64 >= ___CAST(uint64_t, INFINITE))
+                 ? (INFINITE - 1u)
+                 : ___CAST(DWORD, ms64);
+    (void)WaitOnAddress(
+        ___CAST(volatile void *, addr),
+        &expected,
+        sizeof(uint32_t),
+        ms);
+  }
+#elif defined(_WIN32)
+  (void)addr;
+  (void)expected;
+  SwitchToThread();
+#else
+  {
+    struct timespec ts;
+    uint64_t sleep_us = (timeout_us < UINT64_C(20)) ? timeout_us : UINT64_C(20);
+    (void)addr;
+    (void)expected;
+    ts.tv_sec = 0;
+    ts.tv_nsec = ___CAST(long, sleep_us * UINT64_C(1000));
+    nanosleep(&ts, 0);
+  }
+#endif
+}
+
 static inline void ___conc_os_futex_wake_one_u32(___VOLATILE uint32_t *addr)
 {
 #if defined(___CONC_HAVE_DARWIN_FUTEX)

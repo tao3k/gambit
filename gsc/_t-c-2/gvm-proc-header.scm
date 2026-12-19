@@ -24,6 +24,9 @@
     (set! targ-proc-lbl-tbl            (queue-empty))
     (set! targ-proc-lbl-tbl-ord        (queue-empty))
     (set! targ-debug-info-state        (make-debug-info-state))
+    (set! targ-proc-zero-gc?           (proc-obj-zero-gc? proc))
+    (set! targ-proc-cur-bb-zero-gc?    targ-proc-zero-gc?)
+    (set! targ-proc-zero-gc-allocated? #f)
 
     (if (proc-obj-primitive? proc)
         (targ-use-obj (string->symbol (proc-obj-name proc))))
@@ -34,6 +37,16 @@
       (if (bbs? x)
         (targ-scan-scheme-procedure x c-decls-queue)
         (targ-scan-c-procedure x c-decls-queue)))
+
+    (if targ-proc-zero-gc-allocated?
+        (compiler-user-error
+          #f
+          "zero-gc procedure allocates on the GC heap (e.g. boxed flonum or object allocation):"
+          (proc-obj-name proc)))
+
+    (if (and targ-proc-zero-gc?
+             (proc-obj-zero-gc-export? proc))
+        (zero-gc-record-verified-export! (proc-obj-name proc)))
 
 ;;    (targ-repr-end-proc!)
 
@@ -92,6 +105,9 @@
             (next-gvm-instr (if (null? (cdr l))
                               #f
                               (code-gvm-instr (cadr l)))))
+
+        (set! targ-proc-cur-bb-zero-gc?
+              (or targ-proc-zero-gc? (bb-zero-gc? pres-bb)))
 
         (targ-gen-gvm-instr prev-gvm-instr
                             pres-gvm-instr
@@ -243,6 +259,9 @@
 (define targ-proc-instr-node      #f)
 (define targ-proc-entry-frame     #f)
 (define targ-proc-exit-frame      #f)
+(define targ-proc-zero-gc?        #f)
+(define targ-proc-cur-bb-zero-gc? #f)
+(define targ-proc-zero-gc-allocated? #f)
 
 ;; Emit a piece of code
 
@@ -326,6 +345,8 @@
   (targ-proc-lbl-counter))
 
 (define (targ-heap-reserve space flo?)
+  (if (and targ-proc-cur-bb-zero-gc? (> space 0))
+      (set! targ-proc-zero-gc-allocated? #t))
   (set! targ-proc-heap-reserved (+ targ-proc-heap-reserved space))
   (if flo?
       (set! targ-proc-flo-reserved (+ targ-proc-flo-reserved space))))

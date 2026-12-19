@@ -81,6 +81,7 @@ typedef struct ___msect
     struct ___msect *next;       /* next section in list of sections */
     ___SIZE_TS active_offset;    /* active word offset (0 for full-section mature) */
     ___SIZE_TS mature_words;     /* live promoted word extent in active span */
+    ___SIZE_TS minor_scan_words; /* immutable pre-GC mature_words bound during parallel card/evac scan */
     ___SIZE_TS major_snapshot_words; /* SATB snapshot boundary in active span */
     ___SIZE_TS major_hole_start; /* currently claimed Immix hole start */
     ___SIZE_TS major_hole_end;   /* currently claimed Immix hole end */
@@ -94,7 +95,7 @@ typedef struct ___msect
     unsigned char gc_full_span;  /* 1 = full ___MSECTION_SIZE mature span, 0 = half span */
     unsigned char major_hole_count;  /* number of available multi-holes in [0..8] */
     unsigned char major_sweep_state; /* 0 = UNSWEPT, 1 = SWEEPING, 2 = SWEPT */
-    unsigned char gc_pad0;
+    unsigned char minor_scan_dirty;  /* immutable pre-GC card_dirty_any snapshot for parallel card scan */
     unsigned char gc_pad1;
     ___VOLATILE ___U8 card_bytes[___GC_MSECTION_CARDS]; /* 1 byte per 64-word card in 1 MiB block */
 #if defined(__STDC_VERSION__) && __STDC_VERSION__ >= 201112L
@@ -305,7 +306,7 @@ ___gc_still_hint_log gc_still_hints_;
 
 /* Non-allocating pre-store SATB deletion buffer + epoch-keyed dedup cache. */
 ___SCMOBJ satb_buf_[___GC_SATB_BUF_SIZE];
-unsigned int satb_idx_;
+___WORD satb_idx_;
 ___VOLATILE ___WORD satb_overflow_;
 ___SCMOBJ satb_seen_[___GC_SATB_SEEN_SIZE];
 ___UWORD satb_seen_epoch_;

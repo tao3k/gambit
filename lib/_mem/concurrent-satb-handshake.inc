@@ -148,10 +148,7 @@ ___virtual_machine_state ___vms;)
   for (p = 0; p < np; p++)
     {
       ___processor_state ps = ___PSTATE_FROM_PROCESSOR_ID(p, ___vms);
-      if (___WORD_LOAD_ACQUIRE(&ps->mem.satb_overflow_) != 0 ||
-          ___UNTAG(ps->mem.nonexecutable_wills_) != 0 ||
-          ps->mem.still_objs_ != 0 ||
-          ps->mem.words_prev_msections_ != 0)
+      if (___WORD_LOAD_ACQUIRE(&ps->mem.satb_overflow_) != 0)
         return 0;
     }
 
@@ -429,7 +426,7 @@ ___processor_state ___ps;)
             {
               /* RM_SYNC2 complete: every mutator has disarmed SATB. */
               if (major_concurrent_sweep_prepare_coord (___vms) &&
-                  ___vms->mem.major_sweep_limit_ > 0)
+                  ___WORD_LOAD_ACQUIRE(&___vms->mem.major_sweep_limit_) > 0)
                 {
                   ___WORD_STORE_RELEASE(&___vms->mem.major_phase_,
                                         ___GC_MAJOR_CONCURRENT_SWEEP);
@@ -482,9 +479,9 @@ ___processor_state ___ps;)
               else
                 {
                   /* RM_SYNC1 proxy flush for parked processor pk. */
-                  unsigned int i;
-                  unsigned int n = pk->mem.satb_idx_;
-                  pk->mem.satb_idx_ = 0;
+                  ___WORD i;
+                  ___WORD n = ___WORD_LOAD_ACQUIRE(&pk->mem.satb_idx_);
+                  ___WORD_STORE_RELEASE(&pk->mem.satb_idx_, 0);
                   for (i = 0; i < n; i++)
                     major_mark_obj (___vms, ___ps, pk->mem.satb_buf_[i]);
                   if (pk->mem.major_mark_local_idx_ > 0)
@@ -495,6 +492,10 @@ ___processor_state ___ps;)
                                                    pk->mem.major_mark_local_buf_, ln);
                     }
                   major_flush_local_mark_buf (___ps);
+                  if (___UNTAG(pk->mem.nonexecutable_wills_) != 0 ||
+                      pk->mem.still_objs_ != 0 ||
+                      pk->mem.words_prev_msections_ != 0)
+                    ___WORD_STORE_RELEASE(&___vms->mem.major_hs_saw_prev_young_, 1);
                   ___SHARED_MEMORY_BARRIER();
                   ___WORD_STORE_RELEASE(&pk->mem.major_hs_ack_, target);
                 }
@@ -519,7 +520,7 @@ ___processor_state ___ps;)
               /* RM_SYNC1 complete: verify quiescence and empty SATB buffers. */
               ___BOOL any_satb_pending = 0;
               for (k = 0; k < np; k++)
-                if (___PSTATE_FROM_PROCESSOR_ID(k, ___vms)->mem.satb_idx_ > 0)
+                if (___WORD_LOAD_ACQUIRE(&___PSTATE_FROM_PROCESSOR_ID(k, ___vms)->mem.satb_idx_) > 0)
                   {
                     any_satb_pending = 1;
                     break;
@@ -620,7 +621,7 @@ int regs_flushed;)
     {
       if (___WORD_LOAD_ACQUIRE(&___ps->mem.major_hs_ack_) != target)
         {
-          ___ps->mem.satb_idx_ = 0;
+          ___WORD_STORE_RELEASE(&___ps->mem.satb_idx_, 0);
           ___WORD_STORE_RELEASE(&___ps->mem.satb_overflow_, 0);
           ___ps->mem.satb_seen_epoch_ = 0;
           ___ps->mem.major_mark_local_idx_ = 0;
@@ -668,10 +669,14 @@ int regs_flushed;)
     {
       if (___WORD_LOAD_ACQUIRE(&___ps->mem.major_hs_ack_) != target)
         {
-          if (___ps->mem.satb_idx_ > 0)
+          if (___WORD_LOAD_ACQUIRE(&___ps->mem.satb_idx_) > 0)
             major_flush_satb_buf (___ps);
           if (___ps->mem.major_mark_local_idx_ > 0)
             major_flush_local_mark_buf (___ps);
+          if (___UNTAG(___ps->mem.nonexecutable_wills_) != 0 ||
+              ___ps->mem.still_objs_ != 0 ||
+              ___ps->mem.words_prev_msections_ != 0)
+            ___WORD_STORE_RELEASE(&___vms->mem.major_hs_saw_prev_young_, 1);
           ___SHARED_MEMORY_BARRIER();
           ___WORD_STORE_RELEASE(&___ps->mem.major_hs_ack_, target);
         }
@@ -683,7 +688,7 @@ int regs_flushed;)
     {
       if (___WORD_LOAD_ACQUIRE(&___ps->mem.major_hs_ack_) != target)
         {
-          if (___ps->mem.satb_idx_ > 0)
+          if (___WORD_LOAD_ACQUIRE(&___ps->mem.satb_idx_) > 0)
             major_flush_satb_buf (___ps);
           if (___ps->mem.major_mark_local_idx_ > 0)
             major_flush_local_mark_buf (___ps);

@@ -239,7 +239,8 @@ PTREE2_SOURCES = _ptree2/analysis-core.scm _ptree2/mutable-and-beta.scm \
   _ptree2/beta-substitution.scm _ptree2/c-interface-parse.scm \
   _ptree2/c-type-resolution.scm _ptree2/c-function-stubs.scm
 GVM_SOURCES = _gvm/bb-and-cfg.scm _gvm/liveness-and-refs.scm \
-  _gvm/virtual-registers.scm _gvm/dependency-graph.scm _gvm/debug-info.scm
+  _gvm/virtual-registers.scm _gvm/dependency-graph.scm _gvm/debug-info.scm \
+  _gvm/zero-gc-check.scm
 PTREE1_SOURCES = _ptree1/parse-tree-core.scm _ptree1/global-defs-and-env.scm \
   _ptree1/sequence-and-forms.scm _ptree1/define-and-special-forms.scm
 T_C_1_SOURCES = _t-c-1/target-params.scm _t-c-1/module-dump-core.scm \

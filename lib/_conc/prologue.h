@@ -37,6 +37,8 @@
 
 #define ___CONC_FUTEX_WAIT_U32(addr, expected) \
   ___conc_os_futex_wait_u32((addr), (expected))
+#define ___CONC_FUTEX_WAIT_TIMEOUT_U32(addr, expected, timeout_us) \
+  ___conc_os_futex_wait_timeout_u32((addr), (expected), (timeout_us))
 #define ___CONC_FUTEX_WAKE_ONE_U32(addr) \
   ___conc_os_futex_wake_one_u32((addr))
 #define ___CONC_FUTEX_WAKE_ALL_U32(addr) \
@@ -161,6 +163,24 @@ static inline void ___conc_full_fence(void)
   __sync_synchronize();
 #elif !defined(___SINGLE_THREADED_VMS) || defined(___MULTIPLE_VMS)
 #  error "Lock-free memory fence is required for multiple-VM or multithreaded-VM builds"
+#endif
+}
+
+static inline void ___conc_release_fence(void)
+{
+#if defined(__ATOMIC_RELEASE)
+  __atomic_thread_fence(__ATOMIC_RELEASE);
+#else
+  ___conc_full_fence();
+#endif
+}
+
+static inline void ___conc_acquire_fence(void)
+{
+#if defined(__ATOMIC_ACQUIRE)
+  __atomic_thread_fence(__ATOMIC_ACQUIRE);
+#else
+  ___conc_full_fence();
 #endif
 }
 

@@ -534,6 +534,8 @@ do { \
   if (___EXPECT_FALSE(___ps->mem.satb_active_ != 0)) \
     { \
       ___SCMOBJ ___gvs_old = ___GLOCELL(___GLOBALVARSTRUCT(gv)->val); \
+      if (___EXPECT_FALSE(___ps->zero_gc_region_active_ != 0)) \
+        ___EXT(___gc_satb_barrier_val)(___ps, ___FIX(0)); \
       if (___MEM_ALLOCATED(___gvs_old)) \
         ___EXT(___gc_satb_barrier_val)(___ps, ___gvs_old); \
       if (___EXPECT_FALSE(___ps->mem.satb_active_ > 1) && ___MEM_ALLOCATED(___gvs_x)) \

@@ -86,6 +86,14 @@ ___SCMOBJ stack_marker;)
 
   ___D_FP
 
+  if (___EXPECT_FALSE(___ps->zero_gc_region_active_ != 0))
+    ___zero_gc_region_trap (___ps, ___ZERO_GC_VIOLATION_TRAP);
+  if (___EXPECT_FALSE(___ps->zero_gc_region_depth_ > 0))
+    {
+      ___ps->zero_gc_violations_++;
+      return ___FIX(___UNKNOWN_ERR);
+    }
+
   /*
    * The C function which has called ___call() has put the arguments
    * of the Scheme procedure on the stack above ___fp as shown in the
