@@ -131,6 +131,11 @@ ___SCMOBJ user;)
   ___SCMOBJ result;
   void *cuser = 0;
   struct passwd *p;
+  char *snap_name = 0;
+  char *snap_dir = 0;
+  char *snap_shell = 0;
+  uid_t snap_uid = 0;
+  gid_t snap_gid = 0;
 
   ___ps->saved[0] = ui;
 
@@ -147,30 +152,36 @@ ___SCMOBJ user;)
     {
       ___SCMOBJ x;
 
+      ___MUTEX_LOCK(os_db_locks.user_info_mut);
+
       if (___FIXNUMP(user))
-        {
-          if ((p = getpwuid (___INT(user)))
-              == 0)
-            {
-              result = err_code_from_errno ();
-              goto done;
-            }
-        }
+        p = getpwuid (___INT(user));
+      else
+        p = getpwnam (___CAST(___STRING_TYPE(___USER_CE_SELECT),cuser));
+
+      if (p == 0)
+        result = err_code_from_errno ();
       else
         {
-          if ((p = getpwnam (___CAST(___STRING_TYPE(___USER_CE_SELECT),cuser)))
-              == 0)
-            {
-              result = err_code_from_errno ();
-              ___release_string (cuser);
-              goto done;
-            }
-
-          ___release_string (cuser);
+          snap_uid = p->pw_uid;
+          snap_gid = p->pw_gid;
+          result = os_db_strdup (p->pw_name, &snap_name);
+          if (result == ___FIX(___NO_ERR))
+            result = os_db_strdup (p->pw_dir, &snap_dir);
+          if (result == ___FIX(___NO_ERR))
+            result = os_db_strdup (p->pw_shell, &snap_shell);
         }
 
+      ___MUTEX_UNLOCK(os_db_locks.user_info_mut);
+
+      if (!___FIXNUMP(user))
+        ___release_string (cuser);
+
+      if (result != ___FIX(___NO_ERR))
+        goto done;
+
       if ((result = ___NONNULLCHARSTRING_to_SCMOBJ (___ps,
-                                                    p->pw_name,
+                                                    snap_name,
                                                     &x,
                                                     ___RETURN_POS))
           != ___FIX(___NO_ERR))
@@ -180,13 +191,13 @@ ___SCMOBJ user;)
         ___release_scmobj (x);
 
       ___FIELD(STRUCTURE,___ps->saved[0],___USER_INFO_UID) =
-        ___FIX(p->pw_uid);
+        ___FIX(snap_uid);
 
       ___FIELD(STRUCTURE,___ps->saved[0],___USER_INFO_GID) =
-        ___FIX(p->pw_gid);
+        ___FIX(snap_gid);
 
       if ((result = ___NONNULLCHARSTRING_to_SCMOBJ (___ps,
-                                                    p->pw_dir,
+                                                    snap_dir,
                                                     &x,
                                                     ___RETURN_POS))
           != ___FIX(___NO_ERR))
@@ -196,7 +207,7 @@ ___SCMOBJ user;)
         ___release_scmobj (x);
 
       if ((result = ___NONNULLCHARSTRING_to_SCMOBJ (___ps,
-                                                    p->pw_shell,
+                                                    snap_shell,
                                                     &x,
                                                     ___RETURN_POS))
           != ___FIX(___NO_ERR))
@@ -209,6 +220,13 @@ ___SCMOBJ user;)
     }
 
  done:
+  if (snap_shell != 0)
+    ___FREE_MEM(snap_shell);
+  if (snap_dir != 0)
+    ___FREE_MEM(snap_dir);
+  if (snap_name != 0)
+    ___FREE_MEM(snap_name);
+
   ___ps->saved[0] = ___VOID; /* prevent space leak */
 
   return result;
@@ -227,16 +245,26 @@ ___SCMOBJ ___os_user_name ___PVOID
 #ifdef USE_getpwnam
 
   struct passwd *p;
+  char *snap_name = 0;
 
 #define ___USER_NAME_CE_SELECT(latin1,utf8,ucs2,ucs4,wchar,native) utf8
 
+  ___MUTEX_LOCK(os_db_locks.user_info_mut);
+
   if ((p = getpwuid (geteuid ())) == 0)
-    result = err_code_from_errno ();
+    e = err_code_from_errno ();
+  else
+    e = os_db_strdup (p->pw_name, &snap_name);
+
+  ___MUTEX_UNLOCK(os_db_locks.user_info_mut);
+
+  if (e != ___FIX(___NO_ERR))
+    result = e;
   else
     {
       if ((e = ___NONNULLSTRING_to_SCMOBJ
                  (___PSTATE,
-                  p->pw_name,
+                  snap_name,
                   &result,
                   ___RETURN_POS,
                   ___CE(___USER_NAME_CE_SELECT)))
@@ -245,6 +273,9 @@ ___SCMOBJ ___os_user_name ___PVOID
       else
         ___release_scmobj (result);
     }
+
+  if (snap_name != 0)
+    ___FREE_MEM(snap_name);
 
 #else
 
@@ -450,6 +481,9 @@ ___SCMOBJ group;)
   ___SCMOBJ x;
   void *cgroup = 0;
   struct group *g;
+  char *snap_name = 0;
+  char **snap_mem = 0;
+  gid_t snap_gid = 0;
 
   ___ps->saved[0] = gi;
 
@@ -464,30 +498,33 @@ ___SCMOBJ group;)
                                             0))
       == ___FIX(___NO_ERR))
     {
+      ___MUTEX_LOCK(os_db_locks.group_info_mut);
+
       if (___FIXNUMP(group))
-        {
-          if ((g = getgrgid (___INT(group)))
-              == 0)
-            {
-              result = err_code_from_errno ();
-              goto done;
-            }
-        }
+        g = getgrgid (___INT(group));
+      else
+        g = getgrnam (___CAST(___STRING_TYPE(___GROUP_CE_SELECT),cgroup));
+
+      if (g == 0)
+        result = err_code_from_errno ();
       else
         {
-          if ((g = getgrnam (___CAST(___STRING_TYPE(___GROUP_CE_SELECT),cgroup)))
-              == 0)
-            {
-              result = err_code_from_errno ();
-              ___release_string (cgroup);
-              goto done;
-            }
-
-          ___release_string (cgroup);
+          snap_gid = g->gr_gid;
+          result = os_db_strdup (g->gr_name, &snap_name);
+          if (result == ___FIX(___NO_ERR))
+            result = os_db_dup_strlist (g->gr_mem, &snap_mem);
         }
 
+      ___MUTEX_UNLOCK(os_db_locks.group_info_mut);
+
+      if (!___FIXNUMP(group))
+        ___release_string (cgroup);
+
+      if (result != ___FIX(___NO_ERR))
+        goto done;
+
       if ((result = ___NONNULLCHARSTRING_to_SCMOBJ (___ps,
-                                                    g->gr_name,
+                                                    snap_name,
                                                     &x,
                                                     ___RETURN_POS))
           != ___FIX(___NO_ERR))
@@ -495,11 +532,11 @@ ___SCMOBJ group;)
 
       ___FIELD(STRUCTURE,___ps->saved[0],1) = ___release_scmobj (x);
 
-      ___FIELD(STRUCTURE,___ps->saved[0],2) = ___FIX(g->gr_gid);
+      ___FIELD(STRUCTURE,___ps->saved[0],2) = ___FIX(snap_gid);
 
       if ((result = ___NONNULLCHARSTRINGLIST_to_SCMOBJ
                       (___ps,
-                       g->gr_mem,
+                       snap_mem,
                        &x,
                        ___RETURN_POS))
           != ___FIX(___NO_ERR))
@@ -511,6 +548,10 @@ ___SCMOBJ group;)
     }
 
  done:
+  os_db_free_strlist (snap_mem);
+  if (snap_name != 0)
+    ___FREE_MEM(snap_name);
+
   ___ps->saved[0] = ___VOID; /* prevent space leak */
 
   return result;

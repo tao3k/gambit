@@ -12,7 +12,7 @@
  * some 'i'.
  */
 
-___HIDDEN void *alloc_mem_aligned_psection
+___HIDDEN void *alloc_mem_aligned_psection_locked
    ___P((___SIZE_TS words,
          unsigned int multiplier,
          unsigned int modulus),
@@ -61,7 +61,7 @@ unsigned int modulus;)
  * some 'i'.
  */
 
-___HIDDEN void *alloc_mem_aligned_perm
+___HIDDEN void *alloc_mem_aligned_perm_locked
    ___P((___SIZE_TS words,
          int multiplier,
          int modulus),
@@ -107,12 +107,13 @@ int modulus;)
    */
 
   if (waste > ___PSECTION_WASTE || words > ___PSECTION_SIZE)
-    return alloc_mem_aligned_psection (words, multiplier, modulus);
+    return alloc_mem_aligned_psection_locked (words, multiplier, modulus);
 
   base = ___CAST_WORDPTR(
-           alloc_mem_aligned_psection (___PSECTION_SIZE,
-                                       multiplier,
-                                       modulus));
+           alloc_mem_aligned_psection_locked
+             (___PSECTION_SIZE,
+              multiplier,
+              modulus));
 
   if (base != 0)
     {
@@ -121,6 +122,27 @@ int modulus;)
     }
 
   return base;
+}
+
+
+___HIDDEN void *alloc_mem_aligned_perm
+   ___P((___SIZE_TS words,
+         int multiplier,
+         int modulus),
+        (words,
+         multiplier,
+         modulus)
+___SIZE_TS words;
+int multiplier;
+int modulus;)
+{
+  void *ptr;
+
+  GLOBAL_MEM_LOCK();
+  ptr = alloc_mem_aligned_perm_locked (words, multiplier, modulus);
+  GLOBAL_MEM_UNLOCK();
+
+  return ptr;
 }
 
 
@@ -154,13 +176,20 @@ void ___glo_list_setup ___PVOID
 }
 
 
-void ___glo_list_add
+___HIDDEN void glo_list_add_locked
    ___P((___glo_struct *glo),
         (glo)
 ___glo_struct *glo;)
 {
-  int i = ___GSTATE->mem.glo_list.count++ % ___GLO_SUBLIST_COUNT;
+  int count = ___GSTATE->mem.glo_list.count;
+  int i = count % ___GLO_SUBLIST_COUNT;
   ___glo_sublist_struct *sl = &___GSTATE->mem.glo_list.sublist[i];
+
+#ifndef ___SINGLE_VM
+  glo->val = count;
+#endif
+
+  ___GSTATE->mem.glo_list.count = count + 1;
 
   glo->next = 0;
 
@@ -170,6 +199,17 @@ ___glo_struct *glo;)
     sl->tail->next = glo;
 
   sl->tail = glo;
+}
+
+
+void ___glo_list_add
+   ___P((___glo_struct *glo),
+        (glo)
+___glo_struct *glo;)
+{
+  GLOBAL_MEM_LOCK();
+  glo_list_add_locked (glo);
+  GLOBAL_MEM_UNLOCK();
 }
 
 
@@ -189,6 +229,8 @@ ___BOOL prm;)
   ___glo_struct *glo = 0;
   int glo_depth = 999999999;
   int i;
+
+  GLOBAL_MEM_LOCK();
 
   for (i=___GLO_SUBLIST_COUNT-1; i>=0; i--)
     {
@@ -223,6 +265,8 @@ ___BOOL prm;)
         }
     }
 
+  GLOBAL_MEM_UNLOCK();
+
   return glo;
 }
 
@@ -236,8 +280,12 @@ ___glo_struct *glo;)
 
   if (glo != 0)
     {
-      int len = ___INT(___VECTORLENGTH(___GSTATE->symbol_table));
+      int len;
       int i;
+
+      GLOBAL_MEM_LOCK();
+
+      len = ___INT(___VECTORLENGTH(___GSTATE->symbol_table));
 
       for (i=1; i<len; i++)
         {
@@ -254,6 +302,8 @@ ___glo_struct *glo;)
             }
         }
     end_search:;
+
+      GLOBAL_MEM_UNLOCK();
     }
 
   return result;
@@ -288,28 +338,49 @@ ___SCMOBJ ___make_global_var
         (sym)
 ___SCMOBJ sym;)
 {
-  if (___GLOBALVARSTRUCT(sym) == 0)
-    {
-      ___glo_struct *glo = ___CAST(___glo_struct*,
-                                   alloc_mem_aligned_perm
-                                     (___WORDS(sizeof (___glo_struct)),
-                                      1,
-                                      0));
-
-      if (glo == 0)
-        return ___FIX(___HEAP_OVERFLOW_ERR);
-
-#ifdef ___SINGLE_VM
-      glo->val = ___UNB1;
+#ifndef ___SINGLE_THREADED_VMS
+  if (___WORD_LOAD_ACQUIRE(
+        ___CAST(___VOLATILE ___WORD*, &___SYMBOL_GLOBAL_FIELD(sym))) == 0)
 #else
-      glo->val = ___GSTATE->mem.glo_list.count;
+  if (___GLOBALVARSTRUCT(sym) == 0)
 #endif
+    {
+      ___SCMOBJ result = sym;
 
-      ___glo_list_add (glo);
+      GLOBAL_MEM_LOCK();
 
-      ___PRMCELL(glo->prm) = ___FAL;
+      if (___GLOBALVARSTRUCT(sym) == 0)
+        {
+          ___glo_struct *glo = ___CAST(___glo_struct*,
+                                       alloc_mem_aligned_perm_locked
+                                         (___WORDS(sizeof (___glo_struct)),
+                                          1,
+                                          0));
 
-      ___SYMBOL_GLOBAL_FIELD(sym) = ___CAST(___SCMOBJ,glo);
+          if (glo == 0)
+            result = ___FIX(___HEAP_OVERFLOW_ERR);
+          else
+            {
+#ifdef ___SINGLE_VM
+              glo->val = ___UNB1;
+#endif
+              glo_list_add_locked (glo);
+
+              ___PRMCELL(glo->prm) = ___FAL;
+
+#ifndef ___SINGLE_THREADED_VMS
+              ___WORD_STORE_RELEASE(
+                ___CAST(___VOLATILE ___WORD*, &___SYMBOL_GLOBAL_FIELD(sym)),
+                ___CAST(___WORD, glo));
+#else
+              ___SYMBOL_GLOBAL_FIELD(sym) = ___CAST(___SCMOBJ,glo);
+#endif
+            }
+        }
+
+      GLOBAL_MEM_UNLOCK();
+
+      return result;
     }
 
   return sym;

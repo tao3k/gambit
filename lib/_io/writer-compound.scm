@@ -250,12 +250,16 @@
              (##foreign-tags obj))
             (tag
              (if (##pair? tags) (##car tags) #f))
-            (foreign-write-handler-table
-             (macro-readtable-foreign-write-handler-table
-              (macro-writeenv-readtable we)))
+            (rt
+             (macro-writeenv-readtable we))
             (handler
-             (and foreign-write-handler-table
-                  (##table-ref foreign-write-handler-table tag))))
+             (and (macro-readtable-foreign-write-handler-table rt)
+                  (##with-foreign-write-handler-lock
+                   (lambda ()
+                     (let ((foreign-write-handler-table
+                            (macro-readtable-foreign-write-handler-table rt)))
+                       (and foreign-write-handler-table
+                            (##table-ref foreign-write-handler-table tag))))))))
        (if handler
            (handler we obj)
            (##wr-sn* we
@@ -273,16 +277,22 @@
                                           16)))
                              (##wr-no-display we addr))))))))))
 
+(define ##foreign-write-handler-mutex (##make-lazy-mutex 'foreign-write-handler))
+
+(define-prim (##with-foreign-write-handler-lock thunk)
+  (##with-lazy-mutex ##foreign-write-handler-mutex thunk))
+
 (define-prim (##readtable-foreign-write-handler-register! rt tag proc)
-  (##declare (not interrupts-enabled))
-  (let ((foreign-write-handler-table
-         (or (macro-readtable-foreign-write-handler-table rt)
-             (let ((t (##make-table-aux 0 #f #f #f ##eq?)))
-               (macro-readtable-foreign-write-handler-table-set! rt t)
-               (macro-readtable-foreign-write-handler-table rt)))))
-    (if proc
-        (##table-set! foreign-write-handler-table tag proc)
-        (##table-set! foreign-write-handler-table tag))))
+  (##with-foreign-write-handler-lock
+   (lambda ()
+     (let ((foreign-write-handler-table
+            (or (macro-readtable-foreign-write-handler-table rt)
+                (let ((t (##make-table-aux 0 #f #f #f ##eq?)))
+                  (macro-readtable-foreign-write-handler-table-set! rt t)
+                  t))))
+       (if proc
+           (##table-set! foreign-write-handler-table tag proc)
+           (##table-set! foreign-write-handler-table tag))))))
 
 (define-prim (##explode-structure struct)
   (##declare (not interrupts-enabled))

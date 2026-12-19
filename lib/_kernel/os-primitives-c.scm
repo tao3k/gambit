@@ -434,6 +434,22 @@ end-of-code
    "___device_select_abort (___PSTATE_FROM_PROCESSOR_ID(___INT(___ARG1),___VMSTATE_FROM_PSTATE(___ps))); ___RESULT = ___VOID;"
    processor))
 
+(define-prim (##vm-work-park-epoch)
+  (##declare (not interrupts-enabled))
+  (##c-code
+   "___RESULT = ___FIX(___vm_work_park_epoch (___VMSTATE_FROM_PSTATE(___ps)));"))
+
+(define-prim (##vm-work-notify-one!)
+  (##declare (not interrupts-enabled))
+  (##c-code
+   "___vm_work_notify_one (___VMSTATE_FROM_PSTATE(___ps)); ___RESULT = ___VOID;"))
+
+(define-prim (##vm-work-park-wait-if-unchanged! expected-epoch)
+  (##declare (not interrupts-enabled))
+  (##c-code
+   "___RESULT = ___FIX(___vm_work_park_wait_if_unchanged (___ps, ___INT(___ARG1)));"
+   expected-epoch))
+
 (define-prim ##os-port-decode-chars!
   (c-lambda (scheme-object
              scheme-object

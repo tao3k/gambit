@@ -10,7 +10,14 @@ ___EXP_FUNC(void,___still_obj_refcount_inc)
         (obj)
 ___WORD obj;)
 {
+#ifndef ___SINGLE_THREADED_VMS
+  ___WORD_FETCH_ADD_ACQ_REL(
+    ___CAST(___VOLATILE ___WORD*,
+            &___BODY0(obj)[___STILL_REFCOUNT-___STILL_BODY]),
+    1);
+#else
   ___BODY0(obj)[___STILL_REFCOUNT-___STILL_BODY]++;
+#endif
 }
 
 
@@ -24,7 +31,14 @@ ___EXP_FUNC(void,___still_obj_refcount_dec)
         (obj)
 ___WORD obj;)
 {
+#ifndef ___SINGLE_THREADED_VMS
+  ___WORD_FETCH_SUB_ACQ_REL(
+    ___CAST(___VOLATILE ___WORD*,
+            &___BODY0(obj)[___STILL_REFCOUNT-___STILL_BODY]),
+    1);
+#else
   ___BODY0(obj)[___STILL_REFCOUNT-___STILL_BODY]--;
+#endif
 }
 
 
@@ -38,7 +52,13 @@ ___EXP_FUNC(___WORD,___still_obj_refcount)
         (obj)
 ___WORD obj;)
 {
+#ifndef ___SINGLE_THREADED_VMS
+  return ___WORD_LOAD_ACQUIRE(
+    ___CAST(___VOLATILE ___WORD*,
+            &___BODY0(obj)[___STILL_REFCOUNT-___STILL_BODY]));
+#else
   return ___BODY0(obj)[___STILL_REFCOUNT-___STILL_BODY];
+#endif
 }
 
 
@@ -58,7 +78,7 @@ ___WORD obj;)
  * error.
  */
 
-___HIDDEN ___WORD alloc_scmobj_perm
+___HIDDEN ___WORD alloc_scmobj_perm_locked
    ___P((int subtype,
          ___SIZE_TS bytes),
         (subtype,
@@ -80,9 +100,9 @@ ___SIZE_TS bytes;)
    * utilization of the cache.
    */
 
-  ptr = alloc_mem_aligned_perm (words,
-                                8>>___LWS,
-                                (-___PERM_BODY)&((8>>___LWS)-1));
+  ptr = alloc_mem_aligned_perm_locked (words,
+                                       8>>___LWS,
+                                       (-___PERM_BODY)&((8>>___LWS)-1));
 
   if (ptr == 0)
     return ___FIX(___HEAP_OVERFLOW_ERR);
@@ -113,6 +133,24 @@ ___SIZE_TS bytes;)
 #endif
 
   return ___SUBTYPED_FROM_BODY(body);
+}
+
+
+___HIDDEN ___WORD alloc_scmobj_perm
+   ___P((int subtype,
+         ___SIZE_TS bytes),
+        (subtype,
+         bytes)
+int subtype;
+___SIZE_TS bytes;)
+{
+  ___WORD obj;
+
+  GLOBAL_MEM_LOCK();
+  obj = alloc_scmobj_perm_locked (subtype, bytes);
+  GLOBAL_MEM_UNLOCK();
+
+  return obj;
 }
 
 
@@ -240,6 +278,19 @@ ___SIZE_TS bytes;)
 
   base = ___CAST_WORDPTR(ptr);
   body = base + ___STILL_BODY;
+
+  if (subtype < ___sFOREIGN)
+    {
+      /*
+       * Scrub pointer-bearing still-object slots before publishing on
+       * still_objs so GC never scans uninitialized C heap garbage.
+       */
+      ___SIZE_TS payload_words = ___WORDS(bytes);
+      ___SIZE_TS i;
+
+      for (i = 0; i < payload_words; i++)
+        body[i] = ___FIX(0);
+    }
 
   base[___STILL_LINK] = still_objs;
   still_objs = ___CAST_WORD(base);

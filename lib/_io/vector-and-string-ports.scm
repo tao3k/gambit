@@ -28,7 +28,8 @@
    buffering:
    capacity:))
 
-(define-prim (##make-vector-port src start end psettings)
+(define-prim (##make-vector-port src start end psettings
+                                  #!optional (mutex #f))
 
   (define chunk-size 16)
 
@@ -39,7 +40,7 @@
          (vector-fifo
           (##subvector->fifo src start end chunk-size))
          (mutex
-          (macro-make-port-mutex))
+          (or mutex (macro-make-port-mutex)))
          (rkind
           (if (##fx= direction (macro-direction-out))
               (macro-none-kind)
@@ -271,7 +272,8 @@
    output-readtable:
    readtable:))
 
-(define-prim (##make-string-port src start end psettings)
+(define-prim (##make-string-port src start end psettings
+                                  #!optional (mutex #f))
 
   (define chunk-size 32)
 
@@ -282,7 +284,7 @@
          (string-fifo
           (##substring->fifo src start end chunk-size))
          (mutex
-          (macro-make-port-mutex))
+          (or mutex (macro-make-port-mutex)))
          (rkind
           (if (##fx= direction (macro-direction-out))
               (macro-none-kind)

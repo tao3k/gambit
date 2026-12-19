@@ -349,19 +349,52 @@ ___PSDKR)
                 }
             }
 
-          if (flags & ___GCHASHTABLE_FLAG_MEM_ALLOC_KEYS)
-            flags |= ___GCHASHTABLE_FLAG_KEY_MOVED; /* assume worst case */
+          /* Strong-key scanning records actual address changes. A stable key
+           * does not invalidate native placement or require any rebuild. */
         }
+
+      /* A Scheme hash is stable for an unchanged key across GC. Repairing
+       * references does not authorize C address-hash slot permutation. */
+      if (flags & ___GCHASHTABLE_FLAG_SCHEME_INDEX)
+        flags &= ~___GCHASHTABLE_FLAG_KEY_MOVED;
 
       body[___GCHASHTABLE_FLAGS] = ___FIX(flags);
 
-#ifndef ___GC_HASH_TABLE_REHASH_LAZILY
+      /* Reference repair and weak deletion preserve physical slot order so
+       * suspended Scheme cursors remain valid; writers or unpinned lookups
+       * settle address-hash debt under the inline RW-lock. */
+    }
+}
 
-      if (!___FIXZEROP(___FIXAND(___FIX(flags),
-                                 ___FIX(___GCHASHTABLE_FLAG_KEY_MOVED))))
-        gc_hash_table_rehash_in_situ (___SUBTYPED_FROM_BODY(body));
 
-#endif
+___HIDDEN void gc_hash_table_rehash_exclusive
+   ___P((___SCMOBJ ht),
+        (ht)
+___SCMOBJ ht;)
+{
+  ___VOLATILE ___WORD *flags_ptr =
+    ___CAST(___VOLATILE ___WORD*, &___GCHASHTABLE_FLAGS_FIELD(ht));
+
+  for (;;)
+    {
+      ___WORD flags = ___WORD_LOAD_ACQUIRE(flags_ptr);
+      if (___FIXZEROP(___FIXAND(flags,
+                                ___FIX(___GCHASHTABLE_FLAG_KEY_MOVED |
+                                       ___GCHASHTABLE_FLAG_REHASHING))))
+        return;
+      if (!___FIXZEROP(___FIXAND(flags,
+                                 ___FIX(___GCHASHTABLE_FLAG_REHASHING))))
+        {
+          ___CPU_RELAX();
+          continue;
+        }
+      if (___WORD_CAS_ACQUIRE(flags_ptr,
+                              flags,
+                              ___FIXIOR(flags, ___FIX(___GCHASHTABLE_FLAG_REHASHING))))
+        {
+          gc_hash_table_rehash_in_situ (ht);
+          return;
+        }
     }
 }
 
@@ -378,14 +411,55 @@ ___SCMOBJ key;)
   int probe2;
   int step2;
   ___SCMOBJ obj;
+  ___SCMOBJ result = ___UNUSED;
+  ___BOOL pinned = 0;
+  ___VOLATILE ___WORD *flags_ptr =
+    ___CAST(___VOLATILE ___WORD*, &___GCHASHTABLE_FLAGS_FIELD(ht));
+  ___WORD flags = ___WORD_LOAD_ACQUIRE(flags_ptr);
 
-#ifdef ___GC_HASH_TABLE_REHASH_LAZILY
-
-  if (!___FIXZEROP(___FIXAND(___GCHASHTABLE_FLAGS_FIELD(ht),
-                             ___FIX(___GCHASHTABLE_FLAG_KEY_MOVED))))
-    gc_hash_table_rehash_in_situ (ht);
-
-#endif
+  /* Bit 8 (REHASHING) is an exclusive in-situ rehash lock and bits 9+ count
+   * active readers/cursors. Fast path: when neither KEY_MOVED nor REHASHING
+   * is set, this leaf function cannot trigger GC so no rehash can start
+   * concurrently and zero atomic RMWs are needed. */
+  if (!___FIXZEROP(___FIXAND(flags,
+                             ___FIX(___GCHASHTABLE_FLAG_KEY_MOVED |
+                                    ___GCHASHTABLE_FLAG_REHASHING))))
+    {
+      for (;;)
+        {
+          flags = ___WORD_LOAD_ACQUIRE(flags_ptr);
+          if (___FIXZEROP(___FIXAND(flags,
+                                    ___FIX(___GCHASHTABLE_FLAG_KEY_MOVED |
+                                           ___GCHASHTABLE_FLAG_REHASHING))))
+            break;
+          if (!___FIXZEROP(___FIXAND(flags,
+                                     ___FIX(___GCHASHTABLE_FLAG_REHASHING))))
+            {
+              ___CPU_RELAX();
+              continue;
+            }
+          if ((___INT(flags) >> ___GCHASHTABLE_CURSOR_SHIFT) == 0)
+            {
+              ___WORD want =
+                ___FIXIOR(flags, ___FIX(___GCHASHTABLE_FLAG_REHASHING));
+              if (___WORD_CAS_ACQUIRE(flags_ptr, flags, want))
+                {
+                  gc_hash_table_rehash_in_situ (ht);
+                  break;
+                }
+            }
+          else
+            {
+              ___WORD want =
+                ___FIXADD(flags, ___FIX(___GCHASHTABLE_CURSOR_UNIT));
+              if (___WORD_CAS_ACQUIRE(flags_ptr, flags, want))
+                {
+                  pinned = 1;
+                  break;
+                }
+            }
+        }
+    }
 
   size2 = ___INT(___GCHASHTABLELENGTH(ht)) - ___GCHASHTABLE_KEY0;
   ___GCHASHTABLE_HASH_STEP(probe2, step2, key, size2>>1);
@@ -394,7 +468,7 @@ ___SCMOBJ key;)
   obj = ___FIELD(WEAK,ht, probe2+___GCHASHTABLE_KEY0);
 
   if (___EQP(obj,key))
-    return ___FIELD(WEAK, ht, probe2+___GCHASHTABLE_VAL0);
+    result = ___FIELD(WEAK, ht, probe2+___GCHASHTABLE_VAL0);
   else if (!___EQP(obj,___UNUSED))
     {
       for (;;)
@@ -405,13 +479,32 @@ ___SCMOBJ key;)
           obj = ___FIELD(WEAK, ht, probe2+___GCHASHTABLE_KEY0);
 
           if (___EQP(obj,key))
-            return ___FIELD(WEAK, ht, probe2+___GCHASHTABLE_VAL0);
+            {
+              result = ___FIELD(WEAK, ht, probe2+___GCHASHTABLE_VAL0);
+              break;
+            }
           else if (___EQP(obj,___UNUSED))
             break;
         }
     }
 
-  return ___UNUSED; /* key was not found */
+  if (pinned)
+    {
+      if (___EQP(result, ___UNUSED))
+        {
+          int i;
+          for (i=0; i<size2; i+=2)
+            if (___EQP(___FIELD(WEAK, ht, i+___GCHASHTABLE_KEY0), key))
+              {
+                result = ___FIELD(WEAK, ht, i+___GCHASHTABLE_VAL0);
+                break;
+              }
+        }
+      ___WORD_FETCH_ADD_RELEASE(flags_ptr,
+                                -___FIX(___GCHASHTABLE_CURSOR_UNIT));
+    }
+
+  return result;
 }
 
 
@@ -431,13 +524,7 @@ ___SCMOBJ val;)
   int step2;
   ___SCMOBJ obj;
 
-#ifdef ___GC_HASH_TABLE_REHASH_LAZILY
-
-  if (!___FIXZEROP(___FIXAND(___GCHASHTABLE_FLAGS_FIELD(ht),
-                             ___FIX(___GCHASHTABLE_FLAG_KEY_MOVED))))
-    gc_hash_table_rehash_in_situ (ht);
-
-#endif
+  gc_hash_table_rehash_exclusive (ht);
 
   size2 = ___INT(___GCHASHTABLELENGTH(ht)) - ___GCHASHTABLE_KEY0;
   ___GCHASHTABLE_HASH_STEP(probe2, step2, key, size2>>1);
@@ -661,13 +748,7 @@ ___BOOL find;)
   ___SCMOBJ k2 = ___FIX(0);
   ___SCMOBJ k2_probe2 = ___FIX(0);
 
-#ifdef ___GC_HASH_TABLE_REHASH_LAZILY
-
-  if (!___FIXZEROP(___FIXAND(___GCHASHTABLE_FLAGS_FIELD(ht),
-                             ___FIX(___GCHASHTABLE_FLAG_KEY_MOVED))))
-    gc_hash_table_rehash_in_situ (ht);
-
-#endif
+  gc_hash_table_rehash_exclusive (ht);
 
   size2 = ___INT(___GCHASHTABLELENGTH(ht)) - ___GCHASHTABLE_KEY0;
 
@@ -819,9 +900,15 @@ ___SCMOBJ ht_dst;)
   ___SCMOBJ* body_src = ___BODY_AS(ht_src,___tSUBTYPED);
   ___SIZE_TS words = ___HD_WORDS(body_src[-1]);
   int size2 = words - ___GCHASHTABLE_KEY0;
+  ___WORD src_flags =
+#ifndef ___SINGLE_THREADED_VMS
+    ___WORD_LOAD_ACQUIRE(___CAST(___VOLATILE ___WORD*, &body_src[___GCHASHTABLE_FLAGS]));
+#else
+    body_src[___GCHASHTABLE_FLAGS];
+#endif
   int i;
 
-  if (___FIXZEROP(___FIXAND(body_src[___GCHASHTABLE_FLAGS],
+  if (___FIXZEROP(___FIXAND(src_flags,
                             ___FIX(___GCHASHTABLE_FLAG_UNION_FIND))))
     {
       for (i=size2-2; i>=0; i-=2)

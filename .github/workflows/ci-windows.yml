@@ -1,0 +1,69 @@
+name: CI Windows (MINGW64 GCC & MSVC)
+
+on:
+  pull_request:
+    branches: [gerbil-patches, master]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-windows-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  windows-mingw-gcc:
+    name: "Windows MINGW64 GCC (MTVM SMP)"
+    runs-on: windows-latest
+    timeout-minutes: 40
+    defaults:
+      run:
+        shell: msys2 {0}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Install MSYS2 MINGW64 GCC
+        uses: msys2/setup-msys2@v2
+        with:
+          update: true
+          install: "autoconf git make tar texinfo mingw-w64-x86_64-gcc mingw-w64-x86_64-libwinpthread-git"
+          msystem: MINGW64
+
+      - name: Build and test
+        run: |
+          gcc --version
+          ./configure --enable-single-host --enable-smp --enable-multiple-threaded-vms --enable-multiple-vms --enable-thread-system=win32 --enable-c-opt=-O1 --enable-c-opt-rts=-O1
+          echo "#undef HAVE_CLOCK_GETTIME" >> include/config.h
+          GAMBOPT=p1 make -j"$(nproc)" core
+          cd tests
+          timeout 120 bash -c 'GAMBOPT=p1 make test1 test2 test3 test4 test6'
+          timeout 240 bash -c 'GAMBOPT=p4 ../gsi/gsi -:~~bin=../bin,~~lib=../lib,~~include=../include -f ./run-unit-tests.scm -stress -gsi unit-tests/*/smp_*.scm unit-tests/07-vector/vector_incbang.scm'
+
+  windows-msvc:
+    name: "Windows MSVC"
+    runs-on: windows-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Install MSVC
+        uses: ilammy/msvc-dev-cmd@v1
+
+      - name: Install MSYS2
+        uses: msys2/setup-msys2@v2
+        with:
+          update: true
+          install: "autoconf make patch tar texinfo"
+          path-type: inherit
+          msystem: MSYS
+
+      - name: Build and test
+        shell: cmd
+        run: |
+          set PATH=%RUNNER_TEMP%\msys\msys64\usr\bin;%PATH%
+          msys2 -c "./configure --enable-c-opt=-Od --enable-c-opt-rts=-Od CC='cl' && make -j%NUMBER_OF_PROCESSORS% core && cd tests && make test1 test2 test3 test4 && ../gsi/gsi -:~~bin=../bin,~~lib=../lib,~~include=../include -f ./run-unit-tests.scm -stress -gsi unit-tests/*/smp_*.scm unit-tests/07-vector/vector_incbang.scm"

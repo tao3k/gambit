@@ -16,7 +16,7 @@ ___PSDKR)
   p1 = start + length;
   p2 = alloc_stack_ptr;
 
-  ___ps->stack_start = alloc_stack_start;
+  ___PTR_STORE_RELEASE(&___ps->stack_start, alloc_stack_start);
   ___ps->stack_break = p2 - ___FIRST_BREAK_FRAME_SPACE;
 
   while (p1 != start)
@@ -109,6 +109,8 @@ ___SIZE_TS requested_words_still;)
 
   lower_bound_nb_sections = compute_nb_msections_min(target_processor_count);
 
+  SET_MAX(lower_bound_nb_sections, nb_msections_assigned);
+
   SET_MAX(lower_bound_nb_sections,
           (compute_nb_msections_needed(occupied_words_movable) +
            nb_msections_stacks));
@@ -165,6 +167,32 @@ ___SIZE_TS requested_words_still;)
       target_nb_sections = compute_nb_msections_needed(target_movable_space) +
                            nb_msections_stacks;
 
+      SET_MAX(target_nb_sections, lower_bound_nb_sections);
+
+      if (___GSTATE->setup_params.max_heap == 0 && target_processor_count > 1)
+        {
+          /*
+           * Parallel copying GC spreads live objects across per-processor
+           * assigned msections, and each processor may acquire a fresh heap
+           * msection immediately after resize_heap. Keep unbounded SMP heaps
+           * above nb_msections_assigned plus per-processor headroom and
+           * still/reserve footprint so active msections are never freed and
+           * post-GC allocation budgets stay positive.
+           */
+          int smp_base_sections = nb_msections_assigned;
+          int smp_min_sections;
+
+          SET_MAX(smp_base_sections,
+                  compute_nb_msections_min(target_processor_count));
+
+          smp_min_sections =
+            smp_base_sections +
+            compute_nb_msections_needed(occupied_words_still + normal_overflow_reserve) +
+            2 * target_processor_count;
+
+          SET_MAX(target_nb_sections, smp_min_sections);
+        }
+
       upper_bound_nb_sections = target_nb_sections;
 
       if (___GSTATE->setup_params.max_heap > 0)
@@ -173,7 +201,6 @@ ___SIZE_TS requested_words_still;)
             ((___GSTATE->setup_params.max_heap >> ___LWS) -
              occupied_words_still) / ___MSECTION_SIZE;
 
-          SET_MAX(target_nb_sections, lower_bound_nb_sections);
           SET_MIN(target_nb_sections, upper_bound_nb_sections);
         }
 
@@ -212,6 +239,9 @@ ___SIZE_TS requested_words_still;)
       else
         break;
     }
+
+  /* Never contract below currently assigned msections holding live data. */
+  SET_MAX(target_nb_sections, nb_msections_assigned);
 
   adjust_msections (&the_msections, target_nb_sections);
 
@@ -409,7 +439,7 @@ ___PSDKR)
 #else
 
   {
-    int n = ___GSTATE->mem.glo_list.count;
+    int n = ___vms->mem.gc_glo_count_;
     int np = ___vms->processor_count;
     int lo = (id * n) / np;
     int hi = ((id+1) * n) / np;
@@ -512,35 +542,40 @@ ___PSDKR)
 
       ___MUTEX_LOCK(scan_termination_mutex);
 
-      if (--(*workers_count) == 0)
-        {
-          /* Scan has terminated */
+      {
+        ___WORD remaining = ___WORD_LOAD_RELAXED(workers_count) - 1;
+        ___WORD_STORE_RELEASE(workers_count, remaining);
 
-          for (i=np-1; i>=0; i--)
-            ___CONDVAR_SIGNAL(scan_termination_condvar);
+        if (remaining == 0)
+          {
+            /* Scan has terminated */
 
-          ___MUTEX_UNLOCK(scan_termination_mutex);
+            ___CONDVAR_BROADCAST(scan_termination_condvar);
 
-          break;
-        }
-      else
-        {
-          /* Other processors are still actively scanning chunks */
+            ___MUTEX_UNLOCK(scan_termination_mutex);
 
-          ___ACTLOG_BEGIN_PS(gc_wait,lightgray);
-          ___CONDVAR_WAIT(scan_termination_condvar,scan_termination_mutex);
-          ___ACTLOG_END_PS();
+            break;
+          }
+        else
+          {
+            /* Other processors are still actively scanning chunks */
 
-          if (*workers_count == 0)
-            {
-              ___MUTEX_UNLOCK(scan_termination_mutex);
-              break;
-            }
+            ___ACTLOG_BEGIN_PS(gc_wait,lightgray);
+            ___CONDVAR_WAIT(scan_termination_condvar,scan_termination_mutex);
+            ___ACTLOG_END_PS();
 
-          (*workers_count)++;
+            if (___WORD_LOAD_RELAXED(workers_count) == 0)
+              {
+                ___MUTEX_UNLOCK(scan_termination_mutex);
+                break;
+              }
 
-          ___MUTEX_UNLOCK(scan_termination_mutex);
-        }
+            ___WORD_STORE_RELEASE(workers_count,
+                                  ___WORD_LOAD_RELAXED(workers_count) + 1);
+
+            ___MUTEX_UNLOCK(scan_termination_mutex);
+          }
+      }
     }
 
 #endif
@@ -568,7 +603,14 @@ ___PSDKR)
   /* Assign initial stack and heap msections to each processor */
 
   if (___PROCESSOR_ID(___ps,___vms) == 0)
-    setup_stack_heap_vmstate (___vms);
+    {
+      setup_stack_heap_vmstate (___vms);
+#ifndef ___SINGLE_VM
+      GLOBAL_MEM_LOCK();
+      ___vms->mem.gc_glo_count_ = ___GSTATE->mem.glo_list.count;
+      GLOBAL_MEM_UNLOCK();
+#endif
+    }
 
   /* Create list of externally referenced still objects to trace */
 

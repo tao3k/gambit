@@ -6,6 +6,47 @@
   (##declare (not interrupts-enabled))
   (macro-make-mutex name))
 
+(define-prim (##mutex-lock! mutex)
+  (##declare (not interrupts-enabled))
+  (macro-mutex-lock! mutex #f (macro-current-thread)))
+
+(define-prim (##mutex-unlock! mutex)
+  (##declare (not interrupts-enabled))
+  (macro-mutex-unlock! mutex))
+
+(define-prim (##with-mutex mutex thunk)
+  (let ((held #f)
+        (deferred #f))
+    (##dynamic-wind
+     (lambda ()
+       (##declare (not interrupts-enabled))
+       (macro-mutex-lock! mutex #f (macro-current-thread))
+       (set! held #t)
+       (let ((ct (macro-current-thread)))
+         (if ct
+             (begin
+               (macro-thread-intr-defer-set!
+                ct
+                (##fx+ (macro-thread-intr-defer ct) 1))
+               (set! deferred #t)))))
+     thunk
+     (lambda ()
+       (##declare (not interrupts-enabled))
+       (if held
+           (begin
+             (set! held #f)
+             (macro-mutex-unlock! mutex)))
+       (if deferred
+           (let ((ct (macro-current-thread)))
+             (set! deferred #f)
+             (if ct
+                 (let ((d (##fx- (macro-thread-intr-defer ct) 1)))
+                   (macro-thread-intr-defer-set! ct d)
+                   (if (##fx= d 0)
+                       (##thread-drain-interrupts!))))))))))
+
+(##threading-ready-set!)
+
 (define-prim (##mutex-lock-out-of-line! mutex absrel-timeout owner new-owner)
   (##declare (not interrupts-enabled))
   (let ((timeout (##absrel-timeout->timeout absrel-timeout)))

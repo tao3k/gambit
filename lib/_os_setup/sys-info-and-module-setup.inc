@@ -98,7 +98,7 @@ char *___os_bat_extension_string ___PVOID
 ___HIDDEN void heartbeat_intr ___PVOID
 {
   /**** belongs elsewhere */
-  ___raise_interrupt (___INTR_HEARTBEAT);
+  ___raise_interrupt_from_signal (___INTR_HEARTBEAT);
 }
 
 
@@ -107,14 +107,14 @@ ___HIDDEN void user_intr ___PVOID
   /**** belongs elsewhere */
   /* send interrupt only to processor 0 of vm 0 */
   ___virtual_machine_state ___vms = &___GSTATE->vmstate0;
-  ___raise_interrupt_pstate (___PSTATE_FROM_PROCESSOR_ID(0,___vms), ___INTR_USER);
+  ___raise_interrupt_from_signal_pstate (___PSTATE_FROM_PROCESSOR_ID(0,___vms), ___INTR_USER);
 }
 
 
 ___HIDDEN void terminate_intr ___PVOID
 {
   /**** belongs elsewhere */
-  ___raise_interrupt (___INTR_TERMINATE);
+  ___raise_interrupt_from_signal (___INTR_TERMINATE);
 }
 
 
@@ -246,6 +246,7 @@ ___SCMOBJ ___setup_os ___PVOID
 
   if ((e = ___setup_base_module ()) == ___FIX(___NO_ERR)) {
     if ((e = ___setup_thread_module ()) == ___FIX(___NO_ERR)) {
+      setup_os_db_locks ();
       if ((e = ___setup_time_module (heartbeat_intr)) == ___FIX(___NO_ERR)) {
         if ((e = ___setup_shell_module ()) == ___FIX(___NO_ERR)) {
           if ((e = ___setup_files_module ()) == ___FIX(___NO_ERR)) {
@@ -273,6 +274,7 @@ ___SCMOBJ ___setup_os ___PVOID
         }
         ___cleanup_time_module ();
       }
+      cleanup_os_db_locks ();
       ___cleanup_thread_module ();
     }
     ___cleanup_base_module ();
@@ -290,6 +292,7 @@ void ___cleanup_os ___PVOID
   ___cleanup_files_module ();
   ___cleanup_shell_module ();
   ___cleanup_time_module ();
+  cleanup_os_db_locks ();
   ___cleanup_thread_module ();
   ___cleanup_base_module ();
 }

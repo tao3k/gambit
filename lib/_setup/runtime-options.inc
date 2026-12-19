@@ -8,7 +8,13 @@ ___UCS_2STRING *module_whitelist;)
   /* can't release old setting because it is initially not an RC object */
   ___release_string_list (___GSTATE->setup_params.module_whitelist);
 #endif
+#ifndef ___SINGLE_THREADED_VMS
+  ___WORD_STORE_RELEASE(
+    ___CAST(___VOLATILE ___WORD*, &___GSTATE->setup_params.module_whitelist),
+    ___CAST(___WORD, module_whitelist));
+#else
   ___GSTATE->setup_params.module_whitelist = module_whitelist;
+#endif
 }
 
 
@@ -29,7 +35,14 @@ int module_install_mode;)
 
 ___EXP_FUNC(___UCS_2STRING,___get_repl_client_addr) ___PVOID
 {
+#ifndef ___SINGLE_THREADED_VMS
+  return ___CAST(___UCS_2STRING,
+                 ___WORD_LOAD_ACQUIRE(
+                   ___CAST(___VOLATILE ___WORD*,
+                           &___GSTATE->setup_params.repl_client_addr)));
+#else
   return ___GSTATE->setup_params.repl_client_addr;
+#endif
 }
 
 
@@ -43,13 +56,26 @@ ___UCS_2STRING repl_client_addr;)
   /* can't release old setting because it is initially not an RC object */
   ___release_string (___GSTATE->setup_params.repl_client_addr);
 #endif
+#ifndef ___SINGLE_THREADED_VMS
+  ___WORD_STORE_RELEASE(
+    ___CAST(___VOLATILE ___WORD*, &___GSTATE->setup_params.repl_client_addr),
+    ___CAST(___WORD, repl_client_addr));
+#else
   ___GSTATE->setup_params.repl_client_addr = repl_client_addr;
+#endif
 }
 
 
 ___EXP_FUNC(___UCS_2STRING,___get_repl_server_addr) ___PVOID
 {
+#ifndef ___SINGLE_THREADED_VMS
+  return ___CAST(___UCS_2STRING,
+                 ___WORD_LOAD_ACQUIRE(
+                   ___CAST(___VOLATILE ___WORD*,
+                           &___GSTATE->setup_params.repl_server_addr)));
+#else
   return ___GSTATE->setup_params.repl_server_addr;
+#endif
 }
 
 
@@ -63,7 +89,13 @@ ___UCS_2STRING repl_server_addr;)
   /* can't release old setting because it is initially not an RC object */
   ___release_string (___GSTATE->setup_params.repl_server_addr);
 #endif
+#ifndef ___SINGLE_THREADED_VMS
+  ___WORD_STORE_RELEASE(
+    ___CAST(___VOLATILE ___WORD*, &___GSTATE->setup_params.repl_server_addr),
+    ___CAST(___WORD, repl_server_addr));
+#else
   ___GSTATE->setup_params.repl_server_addr = repl_server_addr;
+#endif
 }
 
 

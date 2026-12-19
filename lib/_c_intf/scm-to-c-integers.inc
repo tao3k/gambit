@@ -67,6 +67,35 @@ ___SCMOBJ obj;)
   if (!___TESTSUBTYPE(obj,___sFOREIGN))
     return ___FIX(___UNKNOWN_ERR);
 
+#ifndef ___SINGLE_THREADED_VMS
+  /*
+   * Atomically claim release_fn and clear ptr under the striped leaf
+   * foreign_ptr_mut so concurrent device readers (___device_borrow_from_foreign)
+   * either borrow a live refcount before ptr is cleared or observe NULL without
+   * racing release_fn(ptr) destruction. Always invoke release_fn outside the lock.
+   */
+  ___MUTEX_LOCK(___GSTATE->foreign_ptr_mut[___FOREIGN_PTR_MUT_STRIPE(obj)]);
+  release_fn = ___CAST(___SCMOBJ (*) ___P((void *ptr),()),
+                       ___FOREIGN_RELEASE_FN_FIELD(obj));
+  if (release_fn != 0)
+    {
+      ptr = ___CAST(void*,___FOREIGN_PTR_FIELD(obj));
+      ___FOREIGN_RELEASE_FN_FIELD(obj) =
+        ___CAST(___SCMOBJ,___CAST(___SCMOBJ (*) ___P((void *ptr),()),0));
+      ___WORD_STORE_RELEASE
+        (___CAST(___VOLATILE ___WORD*,&___FOREIGN_PTR_FIELD(obj)),
+         0);
+    }
+  else
+    ptr = 0;
+  ___MUTEX_UNLOCK(___GSTATE->foreign_ptr_mut[___FOREIGN_PTR_MUT_STRIPE(obj)]);
+
+  if (release_fn != 0)
+    {
+      if ((e = release_fn (ptr)) != ___FIX(___NO_ERR))
+        return e;
+    }
+#else
   release_fn = ___CAST(___SCMOBJ (*) ___P((void *ptr),()),
                        ___FOREIGN_RELEASE_FN_FIELD(obj));
 
@@ -80,6 +109,7 @@ ___SCMOBJ obj;)
       if ((e = release_fn (ptr)) != ___FIX(___NO_ERR))
         return e;
     }
+#endif
 
   return ___FIX(___NO_ERR);
 }
@@ -154,20 +184,16 @@ ___EXP_FUNC(void,___release_string_list)
         (x)
 void *x;)
 {
-  if (x != 0)
+  if (___release_rc_dec (x))
     {
       void **string_list = ___CAST(void**,x);
+      void *elem;
+      int i = 0;
 
-      if (___refcount_rc (x) == 1) /* last reference? */
-        {
-          void *elem;
-          int i = 0;
+      while ((elem = string_list[i++]) != 0)
+        ___release_string (elem);
 
-          while ((elem = string_list[i++]) != 0)
-            ___release_string (elem);
-        }
-
-      ___release_rc (string_list);
+      ___release_rc_free (x);
     }
 }
 

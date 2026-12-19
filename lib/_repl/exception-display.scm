@@ -686,9 +686,7 @@
       (let* ((type (##structure-type exc))
              (id (##type-id type))
              (handler
-              (##table-ref (##structure-display-exception-handler-table-get)
-                           id
-                           #f)))
+              (##structure-display-exception-handler-ref id)))
         (if handler
             (begin
               (handler exc port)
@@ -884,9 +882,7 @@
       (let* ((type (##structure-type exc))
              (id (##type-id type))
              (handler
-              (##table-ref (##structure-display-exception-handler-table-get)
-                           id
-                           #f)))
+              (##structure-display-exception-handler-ref id)))
         (if handler
             (handler exc #f)
             (known-exception-procedure-and-arguments exc)))

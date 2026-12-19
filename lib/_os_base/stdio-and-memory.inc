@@ -218,6 +218,10 @@ ___SIZE_T bytes;)
 
       InterlockedIncrement (&___base_mod.alloc_mem_calls);
 
+#elif !defined(___SINGLE_THREADED_VMS)
+
+      ___FETCH_AND_ADD_WORD(___CAST(___VOLATILE ___WORD*, &___base_mod.alloc_mem_calls), 1);
+
 #else
 
       ___base_mod.alloc_mem_calls++;
@@ -279,6 +283,10 @@ void *ptr;)
 #ifdef USE_WIN32
 
   InterlockedIncrement (&___base_mod.free_mem_calls);
+
+#elif !defined(___SINGLE_THREADED_VMS)
+
+  ___FETCH_AND_ADD_WORD(___CAST(___VOLATILE ___WORD*, &___base_mod.free_mem_calls), 1);
 
 #else
 

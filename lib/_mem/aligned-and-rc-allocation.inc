@@ -157,6 +157,14 @@ void *ptr;)
 
 /*---------------------------------------------------------------------------*/
 
+#if !defined(___SINGLE_THREADED_VMS) || !defined(___SINGLE_VM)
+#define GLOBAL_MEM_LOCK()   ___MUTEX_LOCK(___GSTATE->mem.global_mem_lock)
+#define GLOBAL_MEM_UNLOCK() ___MUTEX_UNLOCK(___GSTATE->mem.global_mem_lock)
+#else
+#define GLOBAL_MEM_LOCK()
+#define GLOBAL_MEM_UNLOCK()
+#endif
+
 /* Allocation of reference counted blocks of memory. */
 
 ___HIDDEN void setup_rc
@@ -166,7 +174,7 @@ ___processor_state ___ps;)
 {
   rc_head.prev = &rc_head;
   rc_head.next = &rc_head;
-  rc_head.refcount = 1;
+  ___AW_INIT_SET (&rc_head.refcount, 1);
   rc_head.data = ___FAL;
 }
 
@@ -175,10 +183,16 @@ ___HIDDEN void cleanup_rc
         (___ps)
 ___processor_state ___ps;)
 {
-  ___rc_header *h = rc_head.next;
+  ___rc_header *h;
+
+  GLOBAL_MEM_LOCK();
+
+  h = rc_head.next;
 
   rc_head.prev = &rc_head;
   rc_head.next = &rc_head;
+
+  GLOBAL_MEM_UNLOCK();
 
   while (h != &rc_head)
     {
@@ -199,7 +213,7 @@ ___SIZE_T bytes;)
 
   if (h != 0)
     {
-      h->refcount = 1;
+      ___AW_INIT_SET (&h->refcount, 1);
       h->data = ___FAL;
 
       return ___CAST_VOIDPTR(h+1);
@@ -220,12 +234,17 @@ void *ptr;)
   ___PSGET
   ___rc_header *h = ___CAST(___rc_header*, ptr) - 1;
   ___rc_header *head = &rc_head;
-  ___rc_header *tail = head->prev;
 
-  h->prev = tail;
-  h->next = head;
-  head->prev = h;
-  tail->next = h;
+  GLOBAL_MEM_LOCK();
+  {
+    ___rc_header *tail = head->prev;
+
+    h->prev = tail;
+    h->next = head;
+    head->prev = h;
+    tail->next = h;
+  }
+  GLOBAL_MEM_UNLOCK();
 }
 
 
@@ -246,26 +265,55 @@ ___SIZE_T bytes;)
 }
 
 
+int ___release_rc_dec
+   ___P((void *ptr),
+        (ptr)
+void *ptr;)
+{
+  if (ptr == 0)
+    return 0;
+
+  {
+    ___rc_header *h = ___CAST(___rc_header*,ptr) - 1;
+#ifndef ___SINGLE_THREADED_VMS
+    return (___AW_FETCH_SUB_ACQ_REL (&h->refcount, 1) == 1);
+#else
+    ___WORD next = ___AW_LOAD_RELAXED (&h->refcount) - 1;
+    ___AW_STORE_RELAXED (&h->refcount, next);
+    return (next == 0);
+#endif
+  }
+}
+
+
+void ___release_rc_free
+   ___P((void *ptr),
+        (ptr)
+void *ptr;)
+{
+  ___rc_header *h = ___CAST(___rc_header*,ptr) - 1;
+
+  GLOBAL_MEM_LOCK();
+  {
+    ___rc_header *prev = h->prev;
+    ___rc_header *next = h->next;
+
+    next->prev = prev;
+    prev->next = next;
+  }
+  GLOBAL_MEM_UNLOCK();
+
+  ___FREE_MEM(h);
+}
+
+
 ___EXP_FUNC(void,___release_rc)
    ___P((void *ptr),
         (ptr)
 void *ptr;)
 {
-  if (ptr != 0)
-    {
-      ___rc_header *h = ___CAST(___rc_header*,ptr) - 1;
-
-      if (--h->refcount == 0)
-        {
-          ___rc_header *prev = h->prev;
-          ___rc_header *next = h->next;
-
-          next->prev = prev;
-          prev->next = next;
-
-          ___FREE_MEM(h);
-        }
-    }
+  if (___release_rc_dec (ptr))
+    ___release_rc_free (ptr);
 }
 
 
@@ -277,7 +325,11 @@ void *ptr;)
   if (ptr != 0)
     {
       ___rc_header *h = ___CAST(___rc_header*,ptr) - 1;
-      h->refcount++;
+#ifndef ___SINGLE_THREADED_VMS
+      ___AW_FETCH_ADD_ACQ_REL (&h->refcount, 1);
+#else
+      ___AW_STORE_RELAXED (&h->refcount, ___AW_LOAD_RELAXED (&h->refcount) + 1);
+#endif
     }
 }
 
@@ -288,7 +340,7 @@ ___EXP_FUNC(int,___refcount_rc)
 void *ptr;)
 {
   ___rc_header *h = ___CAST(___rc_header*,ptr) - 1;
-  return h->refcount;
+  return ___CAST(int, ___AW_LOAD_ACQUIRE (&h->refcount));
 }
 
 

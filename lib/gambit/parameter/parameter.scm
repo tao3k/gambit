@@ -12,7 +12,7 @@
 
 ;;;----------------------------------------------------------------------------
 
-(define ##parameter-counter 0)
+(define ##parameter-counter (vector 0))
 
 (define-prim&proc (make-parameter init
                                   (set-filter procedure identity)
@@ -20,11 +20,7 @@
   (let* ((val
           (set-filter init))
          (new-count
-          (##fxwrap+ ##parameter-counter 1)))
-    ;; Note: it is unimportant if the increment of
-    ;; ##parameter-counter is not atomic; it simply means a
-    ;; possible close repetition of the same hash code
-    (set! ##parameter-counter new-count)
+          (##fxwrap+ (##vector-inc! ##parameter-counter 0 1) 1)))
     (let ((descr
            (macro-make-parameter-descr
             val

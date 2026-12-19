@@ -679,14 +679,14 @@ c-declare-end
 
  ((C)
 
-(define ##equal-hint 0)
+(define ##equal-hint (vector 0))
 
 (##define-macro (macro-equal-hint-get)
-  `##equal-hint)
+  `(##vector-ref-acquire ##equal-hint 0))
 
 (##define-macro (macro-equal-hint-set! hint)
   `(let ((h ,hint))
-     (set! ##equal-hint h)))
+     (##vector-cas! ##equal-hint 0 h (##vector-ref-acquire ##equal-hint 0))))
 
 (define-prim (##equal? obj1 obj2)
 

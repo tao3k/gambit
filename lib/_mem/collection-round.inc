@@ -34,8 +34,9 @@ ___PSDKR)
     {
       mark_vm_scmobj (___PSPNC);
       mark_symkey_tables (___PSPNC);
-      mark_rc (___PSPNC);
     }
+
+  mark_rc (___PSPNC);
 
   mark_global_variables (___PSPNC);
 
@@ -263,6 +264,10 @@ ___SIZE_TS requested_words_still;)
 #endif
     }
 
+  /* Wait for all processors to finish post-resize msection assignment before
+   * reading nb_msections_assigned in prepare_mem_pstate. */
+  BARRIER();
+
   /* Prepare to continue executing program */
 
   prepare_mem_pstate (___ps);
@@ -414,7 +419,7 @@ ___PSDKR)
        * Move to the new stack msection.
        */
 
-      ___ps->stack_start = alloc_stack_start;
+      ___PTR_STORE_RELEASE(&___ps->stack_start, alloc_stack_start);
       alloc_stack_ptr = alloc_stack_start;
 
       /*
@@ -584,7 +589,7 @@ ___PSDKR)
       alloc_stack_ptr =
         ___CAST_WORDPTR(___STK(-___BREAK_FRAME_NEXT));
 
-      ___ps->stack_start = alloc_stack_start;
+      ___PTR_STORE_RELEASE(&___ps->stack_start, alloc_stack_start);
 
       stack_msection_resume_using (___ps, alloc_stack_start, alloc_stack_ptr);
 

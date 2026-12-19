@@ -83,38 +83,57 @@
   ;; start scheduling threads on this processor
   (##thread-schedule-with-acquired-processor!))
 
-(##c-return-on-other-processor-hook-set!
- (lambda (id)
-   (##thread-migrate-to! id)))
+(macro-case-target
+ ((c C)
+  (##c-return-on-other-processor-hook-set!
+   (lambda (id)
+     (##thread-migrate-to! id))))
+ (else
+  (##void)))
 
 (define-prim (##thread-migrate-to! id)
   (##declare (not interrupts-enabled))
-  (macro-thread-save!
-   (lambda (current-thread id)
-     (let ((p (##processor id)))
-       (macro-lock-processor! p)
-       ;;TODO: reenable
-       ;;(macro-thread-unboost-and-clear-quantum-used! current-thread)
-       (macro-thread-resume-thunk-set! current-thread ##thread-void-action!)
-       (##btq-insert! p current-thread)
-       (macro-unlock-processor! p)
-       (##wait-abort! p)
-       ;;TODO: fix this
-       ;;wait a short moment so that the thread-schedule! does not steal the thread
-       (let loop ((n 10000000)) (if (##fx> n 0) (loop (##fx- n 1))))
-       (macro-processor-current-thread-set! (macro-current-processor) #f)
-       (##thread-schedule!)))
-   id))
+  (if (##not (##fx= id (##current-processor-id)))
+      (let ((old-pinned (macro-thread-pinned (macro-current-thread))))
+        ;; Pin the migrating thread to target processor `p` before insertion
+        ;; so neither the source processor nor an idle peer can work-steal it
+        ;; back before `p` wakes up. Restore `old-pinned` on resume.
+        (##check-heap-limit)
+        (macro-lock-current-thread!)
+        (macro-thread-save!
+         (lambda (current-thread id)
+           (let ((p (##processor id)))
+             (macro-thread-pinned-set! current-thread p)
+             (macro-lock-processor! p)
+             (macro-thread-resume-thunk-set! current-thread ##thread-void-action!)
+             (macro-processor-runq-insert! p current-thread)
+             (macro-unlock-processor! p)
+             ;; Never hold two processor locks simultaneously.
+             (macro-lock-current-processor!)
+             (macro-processor-current-thread-set! (macro-current-processor) #f)
+             (macro-unlock-thread! current-thread)
+             (##wait-abort! p)
+             (##thread-schedule-with-acquired-processor!)))
+         id)
+        (macro-lock-current-thread!)
+        (macro-thread-pinned-set! (macro-current-thread) old-pinned)
+        (macro-unlock-current-thread!))))
 
 (define-prim (##thread-start-on! id thread)
   (##declare (not interrupts-enabled))
   (let ((p (##processor id)))
-    (##btq-insert! p thread)
+    (macro-lock-processor! p)
+    (macro-processor-runq-insert! p thread)
+    (macro-unlock-processor! p)
     (##wait-abort! p)
     ;;(macro-thread-reschedule-if-needed!)
     thread))
 
 (define (##cvmr n)
+  (##declare (not interrupts-enabled))
+  (if (and (##fx> n 0)
+           (##fx>= (##current-processor-id) n))
+      (##thread-migrate-to! 0))
   (##current-vm-resize ##startup-processor! n))
 
 (define (##startup-parallelism!)
@@ -215,12 +234,18 @@
 
 (define-prim (##thread-mailbox-get! thread)
   (##declare (not interrupts-enabled))
-  (or (macro-thread-mailbox thread)
-      (let ((mb (macro-make-mailbox)))
-        (or (macro-thread-mailbox thread)
-            (begin
-              (macro-thread-mailbox-set! thread mb)
-              mb)))))
+  (macro-lock-thread! thread)
+  (let ((mb (macro-thread-mailbox thread)))
+    (macro-unlock-thread! thread)
+    (or mb
+        (let ((candidate (macro-make-mailbox)))
+          (##check-heap-limit)
+          (macro-lock-thread! thread)
+          (let ((mb (macro-thread-mailbox thread)))
+            (if (##not mb)
+                (macro-thread-mailbox-set! thread candidate))
+            (macro-unlock-thread! thread)
+            (or mb candidate))))))
 
 (define-prim (##thread-mailbox-rewind)
   (##declare (not interrupts-enabled))
@@ -235,15 +260,18 @@
   (##declare (not interrupts-enabled))
   (let* ((mb
           (##thread-mailbox-get! (macro-current-thread)))
-         (cursor
-          (macro-mailbox-cursor mb)))
-    (if cursor
-      (let* ((next (macro-fifo-next cursor))
-             (next2 (macro-fifo-next next)))
-        (macro-fifo-next-set! cursor next2)
-        (if (##not (##pair? next2))
-          (macro-fifo-tail-set! (macro-mailbox-fifo mb) cursor))
-        (macro-mailbox-cursor-set! mb #f)))
+         (mutex
+          (macro-mailbox-mutex mb)))
+    (macro-mutex-lock! mutex #f (macro-current-thread))
+    (let ((cursor (macro-mailbox-cursor mb)))
+      (if cursor
+        (let* ((next (macro-fifo-next cursor))
+               (next2 (macro-fifo-next next)))
+          (macro-fifo-next-set! cursor next2)
+          (if (##not (##pair? next2))
+            (macro-fifo-tail-set! (macro-mailbox-fifo mb) cursor))
+          (macro-mailbox-cursor-set! mb #f))))
+    (macro-mutex-unlock! mutex)
     (##void)))
 
 (define-prim (thread-mailbox-extract-and-rewind)
@@ -255,69 +283,52 @@
               absrel-timeout
               timeout-val)
   (##declare (not interrupts-enabled))
-  (let* ((mb
-          (##thread-mailbox-get! (macro-current-thread)))
-         (cursor
-          (macro-mailbox-cursor mb))
-         (next
-          (if cursor
-            (macro-fifo-next cursor)
-            (macro-mailbox-fifo mb)))
-         (next2
-          (macro-fifo-next next)))
-    (if (##pair? next2)
-      (let ((result (macro-fifo-elem next2)))
-        (if extract-and-rewind?
-          (let ((next3 (macro-fifo-next next2)))
-            (macro-fifo-next-set! next next3)
-            (if (##not (##pair? next3))
-              (macro-fifo-tail-set! (macro-mailbox-fifo mb) next))
-            (macro-mailbox-cursor-set! mb #f))
-          (macro-mailbox-cursor-set! mb next))
-        result)
-      (let ((timeout
-             (##absrel-timeout->timeout
-              (if (##eq? absrel-timeout (macro-absent-obj))
-                #f
-                absrel-timeout))))
-        (let loop ()
-          (let* ((mb
-                  (##thread-mailbox-get! (macro-current-thread)))
-                 (mutex
-                  (macro-mailbox-mutex mb)))
-            (macro-mutex-lock! mutex #f (macro-current-thread))
-            (let* ((cursor
-                    (macro-mailbox-cursor mb))
-                   (next
-                    (if cursor
-                      (macro-fifo-next cursor)
-                      (macro-mailbox-fifo mb)))
-                   (next2
-                    (macro-fifo-next next)))
-              (if (##pair? next2)
-                (let ((result (macro-fifo-elem next2)))
-                  (if extract-and-rewind?
-                    (let ((next3 (macro-fifo-next next2)))
-                      (macro-fifo-next-set! next next3)
-                      (if (##not (##pair? next3))
-                        (macro-fifo-tail-set! (macro-mailbox-fifo mb) next))
-                      (macro-mailbox-cursor-set! mb #f))
-                    (macro-mailbox-cursor-set! mb next))
-                  (macro-mutex-unlock! mutex)
-                  (let ()
-                    (declare (interrupts-enabled))
-                    result))
-                (if (##mutex-signal-and-condvar-wait!
-                     mutex
-                     (macro-mailbox-condvar mb)
-                     timeout)
-                  (loop)
-                  (if (##eq? timeout-val (macro-absent-obj))
-                    (##raise-mailbox-receive-timeout-exception
-                     prim
-                     absrel-timeout
-                     timeout-val)
-                    timeout-val))))))))))
+  (let ((timeout (macro-absent-obj)))
+    (let loop ()
+      (let* ((mb
+              (##thread-mailbox-get! (macro-current-thread)))
+             (mutex
+              (macro-mailbox-mutex mb)))
+        (macro-mutex-lock! mutex #f (macro-current-thread))
+        (let* ((cursor
+                (macro-mailbox-cursor mb))
+               (next
+                (if cursor
+                  (macro-fifo-next cursor)
+                  (macro-mailbox-fifo mb)))
+               (next2
+                (macro-fifo-next next)))
+          (if (##pair? next2)
+            (let ((result (macro-fifo-elem next2)))
+              (if extract-and-rewind?
+                (let ((next3 (macro-fifo-next next2)))
+                  (macro-fifo-next-set! next next3)
+                  (if (##not (##pair? next3))
+                    (macro-fifo-tail-set! (macro-mailbox-fifo mb) next))
+                  (macro-mailbox-cursor-set! mb #f))
+                (macro-mailbox-cursor-set! mb next))
+              (macro-mutex-unlock! mutex)
+              (let ()
+                (declare (interrupts-enabled))
+                result))
+            (begin
+              (if (##eq? timeout (macro-absent-obj))
+                (set! timeout
+                  (##absrel-timeout->timeout
+                   (if (##eq? absrel-timeout (macro-absent-obj))
+                     #f
+                     absrel-timeout))))
+              (if (##mutex-signal-and-condvar-wait!
+                   mutex
+                   (macro-mailbox-condvar mb)
+                   timeout)
+                (loop)
+                (if (##eq? timeout-val (macro-absent-obj))
+                  (##raise-mailbox-receive-timeout-exception
+                   prim
+                   absrel-timeout
+                   timeout-val)
+                  timeout-val)))))))))
 
 (define-prim (thread-mailbox-next
               #!optional

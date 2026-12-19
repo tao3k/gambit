@@ -55,11 +55,15 @@ ___EXP_FUNC(___BOOL, ___fdset_resize)
 int fd1;
 int fd2;)
 {
+#if defined(USE_kqueue) || defined(USE_epoll)
+  (void)fd1;
+  (void)fd2;
+  return 1;
+#else
   ___processor_state ___ps = ___PSTATE;
   ___virtual_machine_state ___vms = ___VMSTATE_FROM_PSTATE(___ps);
   ___sync_op_struct sop;
 
-  int newsize;
   int maxfd = (fd2 > fd1) ? fd2 : fd1;
 
   if (maxfd < ___vms->os.fdset.size)
@@ -71,6 +75,7 @@ int fd2;)
   on_all_processors (___PSP &sop);
 
   return !___vms->os.fdset.overflow;
+#endif
 }
 
 #endif
@@ -325,19 +330,23 @@ int n;)
 
 
 ___HIDDEN ___SCMOBJ make_global
-   ___P((___BOOL collect_undef_glo,
+   ___P((___PSD
+         ___BOOL collect_undef_glo,
          ___UTF_8STRING str,
          int supply,
          ___glo_struct **glo),
-        (collect_undef_glo,
+        (___PSV
+         collect_undef_glo,
          str,
          supply,
          glo)
+___PSDKR
 ___BOOL collect_undef_glo;
 ___UTF_8STRING str;
 int supply;
 ___glo_struct **glo;)
 {
+  ___PSGET
   ___glo_struct *g;
   ___SCMOBJ sym = ___make_symkey_from_UTF_8_string (str, ___sSYMBOL);
 
@@ -498,7 +507,8 @@ ___module_struct *module;)
       while (i-- > 0)
         {
           ___glo_struct *glo = 0;
-          ___SCMOBJ e = make_global (ctx->collect_undef_glo,
+          ___SCMOBJ e = make_global (___PSP
+                                     ctx->collect_undef_glo,
                                      glo_names[i],
                                      i<supcount,
                                      &glo);

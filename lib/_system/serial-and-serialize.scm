@@ -47,19 +47,57 @@
 (define ##object-to-serial-number-table (##make-table-aux 0 #f #t #f ##eq?))
 (define ##serial-number-to-object-table (##make-table-aux 0 #f #f #t ##eq?))
 
-(define-prim (##object->serial-number obj)
-  (let loop ()
+;; Blocking lazy mutex protecting ##last-serial-number and both weak
+;; serial-number tables (exception-safe and immune to -:p1 priority livelock).
+(define ##serial-number-mutex (##make-lazy-mutex 'serial-number))
+
+(macro-case-target
+ ((C)
+  (define-prim (##serial-number-raw-delete! table key)
     (##declare (not interrupts-enabled))
-    (or (##table-ref ##object-to-serial-number-table obj #f)
-        (let* ((n ##last-serial-number)
-               (n+1 (or (##fx+? n 1) 0)))
-          (set! ##last-serial-number n+1)
-          (if (##table-ref ##serial-number-to-object-table n+1 #f)
-              (loop)
+    (let ((gcht (if (##mem-allocated? key)
+                    (macro-table-gcht table)
+                    (macro-table-hash table))))
+      (if (and gcht (##not (##fixnum? gcht)))
+          (##gc-hash-table-set! gcht key (macro-absent-obj)))
+      (##void))))
+ (else
+  (define-prim (##serial-number-raw-delete! table key)
+    (##table-set! table key)
+    (##void))))
+
+(define-prim (##object->serial-number obj)
+  (##with-lazy-mutex
+   ##serial-number-mutex
+   (lambda ()
+     (let ((pending-sn #f))
+       (##dynamic-wind
+        (lambda () (##void))
+        (lambda ()
+          (let loop ()
+            (or (##table-ref ##object-to-serial-number-table obj #f)
+                (let* ((n ##last-serial-number)
+                       (n+1 (or (##fx+? n 1) 0)))
+                  (set! ##last-serial-number n+1)
+                  (if (##not (##eq? (##table-ref ##serial-number-to-object-table
+                                                 n+1
+                                                 (macro-unused-obj))
+                                    (macro-unused-obj)))
+                      (loop)
+                      (begin
+                        ;; Publish reverse mapping (sn -> obj) before forward
+                        ;; mapping (obj -> sn) with non-allocating OOM rollback.
+                        (##table-set! ##serial-number-to-object-table n+1 obj)
+                        (set! pending-sn n+1)
+                        (##table-set! ##object-to-serial-number-table obj n+1)
+                        (set! pending-sn #f)
+                        n+1))))))
+        (lambda ()
+          (##declare (not interrupts-enabled))
+          (if pending-sn
               (begin
-                (##table-set! ##object-to-serial-number-table obj n+1)
-                (##table-set! ##serial-number-to-object-table n+1 obj)
-                n+1))))))
+                (##serial-number-raw-delete! ##serial-number-to-object-table pending-sn)
+                (set! pending-sn #f)))))))))
 
 (define-prim (object->serial-number obj)
   (##object->serial-number obj))
@@ -69,7 +107,12 @@
               #!optional
               (default-value (macro-absent-obj)))
   (let ((result
-         (##table-ref ##serial-number-to-object-table sn (macro-unused-obj))))
+         (##with-lazy-mutex
+          ##serial-number-mutex
+          (lambda ()
+            (##table-ref ##serial-number-to-object-table
+                         sn
+                         (macro-unused-obj))))))
     (cond ((##not (##eq? result (macro-unused-obj)))
            result)
           ((##eq? default-value (macro-absent-obj))
@@ -581,7 +624,12 @@
 
   (define (serialize! obj)
     (let* ((transform (vector-ref state 4))
-           (obj (transform obj)))
+           (obj (if (or (eq? obj (macro-absent-obj))
+                        (and (macro-case-target ((c C) #t) (else #f))
+                             (or (eq? obj (macro-unused-obj))
+                                 (eq? obj (macro-deleted-obj)))))
+                    obj
+                    (transform obj))))
       (cond ((fixnum? obj)
              (cond ((and (fx>= obj #x00)
                          (fx< obj #x0b))
@@ -903,35 +951,38 @@
                         (begin
                           (alloc! obj)
                           (write-u8 (gchashtable-tag))
-                          (let ()
-                            (##declare (not interrupts-enabled))
-                            (let ((size
-                                   (macro-gc-hash-table-size obj))
-                                  (flags
-                                   (macro-gc-hash-table-flags obj))
-                                  (count
-                                   (macro-gc-hash-table-count obj))
-                                  (min-count
-                                   (macro-gc-hash-table-min-count obj))
-                                  (free
-                                   (macro-gc-hash-table-free obj)))
-                              (serialize-nonneg-fixnum! size)
-                              (serialize-nonneg-fixnum! flags)
-                              (serialize-nonneg-fixnum! count)
-                              (serialize-nonneg-fixnum! min-count)
-                              (serialize-nonneg-fixnum! free))
-                            (let loop ((i (macro-gc-hash-table-key0)))
-                              (if (fx< i (##gc-hash-table-length obj))
-                                  (let ((key (##gc-hash-table-field-ref obj i)))
-                                    (if (and (not (eq? key (macro-unused-obj)))
-                                             (not (eq? key (macro-deleted-obj))))
-                                        (let ((val (##gc-hash-table-field-ref obj (fx+ i 1))))
-                                          (serialize! key)
-                                          (serialize! val)))
-                                    (let ()
-                                      (##declare (interrupts-enabled))
-                                      (loop (fx+ i 2))))
-                                  (serialize! (macro-unused-obj))))))))
+                          (##dynamic-wind
+                           (lambda () (##gc-hash-table-cursor-pin! obj))
+                           (lambda ()
+                             (##declare (not interrupts-enabled))
+                             (let ((size
+                                    (macro-gc-hash-table-size obj))
+                                   (flags
+                                    (##fxand (macro-gc-hash-table-flags obj) 255))
+                                   (count
+                                    (macro-gc-hash-table-count obj))
+                                   (min-count
+                                    (macro-gc-hash-table-min-count obj))
+                                   (free
+                                    (macro-gc-hash-table-free obj)))
+                               (serialize-nonneg-fixnum! size)
+                               (serialize-nonneg-fixnum! flags)
+                               (serialize-nonneg-fixnum! count)
+                               (serialize-nonneg-fixnum! min-count)
+                               (serialize-nonneg-fixnum! free))
+                             (let loop ((i (macro-gc-hash-table-key0)))
+                               (if (fx< i (##gc-hash-table-length obj))
+                                   (let ((key (##gc-hash-table-field-ref obj i)))
+                                     (if (and (not (eq? key (macro-unused-obj)))
+                                              (not (eq? key (macro-deleted-obj))))
+                                         (let ((val (##gc-hash-table-field-ref obj (fx+ i 1))))
+                                           (serialize! key)
+                                           (serialize! val)))
+                                     (let ()
+                                       (##declare (interrupts-enabled))
+                                       (loop (fx+ i 2))))
+                                   (write-u8 (unused-tag)))))
+                           (lambda () (##gc-hash-table-cursor-unpin! obj))))))
 
                    (else
                     (cannot-serialize obj))))

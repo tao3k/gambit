@@ -426,8 +426,15 @@ ___FIELD(PROMISE,prom,___PROMISE_STATE)
  ___END_ALLOC_SUBTYPED(___PROMISE_SIZE), \
  ___GET_SUBTYPED(___PROMISE_SIZE))
 
+#ifndef ___SINGLE_THREADED_VMS
+#define ___PROMISESTATE(prom) \
+___WORD_LOAD_ACQUIRE(___CAST(___VOLATILE ___WORD*,&___PROMISE_STATE_FIELD(prom)))
+#define ___PROMISESTATESET(prom,val) \
+___WORD_STORE_RELEASE(___CAST(___VOLATILE ___WORD*,&___PROMISE_STATE_FIELD(prom)),(val));
+#else
 #define ___PROMISESTATE(prom)___PROMISE_STATE_FIELD(prom)
 #define ___PROMISESTATESET(prom,val)___PROMISE_STATE_FIELD(prom) = val;
+#endif
 
 
 #define ___CONTINUATION_SIZE 2
@@ -499,10 +506,21 @@ ___ADD_SUBTYPED_ELEM(___SYMKEY_NEXT,___FAL), \
 ___END_ALLOC_SUBTYPED(___KEYWORD_SIZE), \
 ___GET_SUBTYPED(___KEYWORD_SIZE))
 
+#ifndef ___SINGLE_THREADED_VMS
+#define ___SYMBOLNAME(sym) \
+___WORD_LOAD_ACQUIRE(___CAST(___VOLATILE ___WORD*,&___SYMKEY_NAME_FIELD(sym)))
+#define ___SYMBOLNAMESET(sym,val) \
+___WORD_STORE_RELEASE(___CAST(___VOLATILE ___WORD*,&___SYMKEY_NAME_FIELD(sym)),(val));
+#define ___KEYWORDNAME(key) \
+___WORD_LOAD_ACQUIRE(___CAST(___VOLATILE ___WORD*,&___SYMKEY_NAME_FIELD(key)))
+#define ___KEYWORDNAMESET(key,val) \
+___WORD_STORE_RELEASE(___CAST(___VOLATILE ___WORD*,&___SYMKEY_NAME_FIELD(key)),(val));
+#else
 #define ___SYMBOLNAME(sym)___SYMKEY_NAME_FIELD(sym)
 #define ___SYMBOLNAMESET(sym,val)___SYMKEY_NAME_FIELD(sym) = val;
 #define ___KEYWORDNAME(key)___SYMKEY_NAME_FIELD(key)
 #define ___KEYWORDNAMESET(key,val)___SYMKEY_NAME_FIELD(key) = val;
+#endif
 
 #define ___SYMBOLHASH(sym)___SYMKEY_HASH_FIELD(sym)
 #define ___SYMBOLHASHSET(sym,val)___SYMKEY_HASH_FIELD(sym) = val;

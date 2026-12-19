@@ -246,66 +246,78 @@
 
   (define (deserialize!)
     (let ((x (read-u8)))
-      (if (fx>= x (shared-tag))
+      (cond ((fx>= x (shared-tag))
 
-          (shared-ref
-           (deserialize-nonneg-fixnum! (fxand x #x7f) 7))
+             (shared-ref
+              (deserialize-nonneg-fixnum! (fxand x #x7f) 7)))
 
-          ((vector-ref state 4) ;; transform
-           (cond ((fx>= x (false-tag))
-                  (cond ((fx= x (false-tag))
-                         #f)
+            ((fx= x (absent-tag))
+             (macro-absent-obj))
 
-                        ((fx= x (true-tag))
-                         #t)
+            ((and (macro-case-target ((c C) #t) (else #f))
+                  (fx= x (unused-tag)))
+             (macro-unused-obj))
 
-                        ((fx= x (nil-tag))
-                         '())
+            ((and (macro-case-target ((c C) #t) (else #f))
+                  (fx= x (deleted-tag)))
+             (macro-deleted-obj))
 
-                        ((fx= x (eof-tag))
-                         #!eof)
+            (else
 
-                        ((fx= x (void-tag))
-                         #!void)
+             ((vector-ref state 4) ;; transform
+              (cond ((fx>= x (false-tag))
+                     (cond ((fx= x (false-tag))
+                            #f)
 
-                        ((fx= x (absent-tag))
-                         (macro-absent-obj))
+                           ((fx= x (true-tag))
+                            #t)
 
-                        ((fx= x (unbound-tag))
-                         #!unbound)
+                           ((fx= x (nil-tag))
+                            '())
 
-                        ((fx= x (unbound2-tag))
-                         #!unbound2)
+                           ((fx= x (eof-tag))
+                            #!eof)
 
-                        ((fx= x (optional-tag))
-                         #!optional)
+                           ((fx= x (void-tag))
+                            #!void)
 
-                        ((fx= x (key-tag))
-                         #!key)
+                           ((fx= x (absent-tag))
+                            (macro-absent-obj))
 
-                        ((fx= x (rest-tag))
-                         #!rest)
+                           ((fx= x (unbound-tag))
+                            #!unbound)
 
-                        ((fx= x (missing-argument-tag))
-                         (macro-missing-argument-obj))
+                           ((fx= x (missing-argument-tag))
+                            (macro-missing-argument-obj))
 
-                        ((fx= x (promise-tag))
-                         (let ((obj (make-delay-promise #f)))
-                           (alloc! obj)
-                           (let ((state (deserialize!)))
-                             (promise-state-set! obj state)
-                             obj)))
+                           ((fx= x (promise-tag))
+                            (let ((obj (make-delay-promise #f)))
+                              (alloc! obj)
+                              (let ((state (deserialize!)))
+                                (promise-state-set! obj state)
+                                obj)))
 
-                        ((macro-case-target ((c C) #t) (else #f))
-                         (cond ((fx= x (unused-tag))
-                                (macro-unused-obj))
-                               ((fx= x (deleted-tag))
-                                (macro-deleted-obj))
-                               (else
-                                (err))))
+                           ((fx= x (unbound2-tag))
+                            #!unbound2)
 
-                        (else
-                         (err))))
+                           ((fx= x (optional-tag))
+                            #!optional)
+
+                           ((fx= x (key-tag))
+                            #!key)
+
+                           ((fx= x (rest-tag))
+                            #!rest)
+
+                           ((fx= x (promise-tag))
+                            (let ((obj (make-delay-promise #f)))
+                              (alloc! obj)
+                              (let ((state (deserialize!)))
+                                (promise-state-set! obj state)
+                                obj)))
+
+                           (else
+                            (err))))
 
                  ((fx>= x (character-tag))
                   (cond ((fx= x (character-tag))
@@ -449,7 +461,7 @@
                            (if #f ;;;;;;;;parameters OK?
                                (err)
                                ;;TODO: update to new gcht primitives
-                               (let ((obj (##gc-hash-table-make 0 count min-count free size)))
+                               (let ((obj (##gc-hash-table-reconstruction-begin count min-count free size)))
                                  (alloc! obj)
                                  (let loop ((i (macro-gc-hash-table-key0)))
                                    (if (fx< i (##gc-hash-table-length obj))
@@ -465,14 +477,7 @@
                                                 (fx+ i 1)
                                                 val)
                                                (loop (fx+ i 2)))
-                                             (begin
-                                               (macro-gc-hash-table-flags-set!
-                                                obj
-                                                (fxior ;; force rehash at next access!
-                                                 flags
-                                                 (fx+ (macro-gc-hash-table-flag-key-moved)
-                                                      (macro-gc-hash-table-flag-need-rehash))))
-                                               obj)))
+                                             (##gc-hash-table-reconstruction-commit! obj flags)))
                                        (err)))))))
 
                         ((fx= x (homvector-tag))
@@ -608,7 +613,7 @@
                          (obj (string->symbol name)))
                     (create-global-var-if-needed obj)
                     (alloc! obj)
-                    obj)))))))
+                    obj))))))))
 
   (let ((obj (deserialize!)))
     (if (eof?)

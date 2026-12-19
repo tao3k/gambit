@@ -1,12 +1,22 @@
 (define-prim (##device-condvar-broadcast-no-reschedule! condvar)
   (##declare (not interrupts-enabled))
 
-  ;; Assumes that exclusive access to the processor has been acquired.
+  ;; Assumes that exclusive access to the processor has NOT been acquired
+  ;; (caller released it to uphold condvar -> thread -> processor lock order).
+  ;; Hold condvar's lock across both btq-deq removal and waiter broadcast so
+  ;; concurrent ##wait-for-io! on another processor cannot observe torn
+  ;; btq-deq-next/prev links or miss a wakeup between detach and signal.
 
-  (macro-btq-deq-remove! condvar)
-  (macro-btq-deq-init! condvar)
+  (macro-lock-condvar! condvar)
 
-  (##condvar-signal-no-reschedule! condvar #t))
+  (macro-lock-current-processor!)
+  (if (##not (##eq? (macro-btq-deq-prev condvar) condvar))
+      (begin
+        (macro-btq-deq-remove! condvar)
+        (macro-btq-deq-init! condvar)))
+  (macro-unlock-current-processor!)
+
+  (##condvar-signal-locked-no-reschedule! condvar #t))
 
 ;;;----------------------------------------------------------------------------
 
@@ -44,10 +54,17 @@
 (define-prim (##condvar-signal-no-reschedule! condvar broadcast?)
 
   (##declare (not interrupts-enabled))
-  ;;(##c-code "printf(\"##condvar-signal-no-reschedule!\\n\");") ;;TODO:remove
 
   ;; acquire low-level lock of condvar
   (macro-lock-condvar! condvar)
+
+  (##condvar-signal-locked-no-reschedule! condvar broadcast?))
+
+(define-prim (##condvar-signal-locked-no-reschedule! condvar broadcast?)
+
+  (##declare (not interrupts-enabled))
+
+  ;; Assumes low-level lock of condvar is already held; releases it on exit.
 
   (let loop ()
     (macro-if-btq-next
@@ -135,22 +152,27 @@
 (define-prim (##tgroup->tgroup-vector tgroup)
   (##declare (not interrupts-enabled))
   (let ((deq (macro-tgroup-tgroups tgroup)))
-    (let loop1 ((probe deq) (n 0))
-      (let ((next (macro-tgroup-tgroups-deq-next probe)))
-        (if (##not (##eq? next deq))
-            (loop1 next (##fx+ n 1))
-            (let ((v (##make-vector n)))
-              (let loop2 ((probe deq) (i 0))
-                (let ((next (macro-tgroup-tgroups-deq-next probe)))
-                  (if (##not (##eq? next deq))
-                      (if (##fx= i n) ;; more elements this time around?
-                          (loop1 next (##fx+ i 1))
-                          (begin
-                            (##vector-set! v i next)
-                            (loop2 next (##fx+ i 1))))
-                      (begin
-                        (##vector-shrink! v i) ;; there may be fewer elements!
-                        v))))))))))
+    (let retry ((cap 8))
+      (let ((v (##make-vector cap)))
+        (macro-lock-tgroup! tgroup)
+        (let loop ((probe deq) (i 0))
+          (let ((next (macro-tgroup-tgroups-deq-next probe)))
+            (if (##not (##eq? next deq))
+                (if (##fx= i cap)
+                    (let count ((p next) (n (##fx+ i 1)))
+                      (let ((nx (macro-tgroup-tgroups-deq-next p)))
+                        (if (##not (##eq? nx deq))
+                            (count nx (##fx+ n 1))
+                            (begin
+                              (macro-unlock-tgroup! tgroup)
+                              (retry (##fx+ n 4))))))
+                    (begin
+                      (##vector-set! v i next)
+                      (loop next (##fx+ i 1))))
+                (begin
+                  (macro-unlock-tgroup! tgroup)
+                  (##vector-shrink! v i)
+                  v))))))))
 
 (define-prim (##tgroup->tgroup-list tgroup)
   (##declare (not interrupts-enabled))
@@ -159,22 +181,27 @@
 (define-prim (##tgroup->thread-vector tgroup)
   (##declare (not interrupts-enabled))
   (let ((deq tgroup))
-    (let loop1 ((probe deq) (n 0))
-      (let ((next (macro-tgroup-threads-deq-next probe)))
-        (if (##not (##eq? next deq))
-            (loop1 next (##fx+ n 1))
-            (let ((v (##make-vector n)))
-              (let loop2 ((probe deq) (i 0))
-                (let ((next (macro-tgroup-threads-deq-next probe)))
-                  (if (##not (##eq? next deq))
-                      (if (##fx= i n) ;; more elements this time around?
-                          (loop1 next (##fx+ i 1))
-                          (begin
-                            (##vector-set! v i next)
-                            (loop2 next (##fx+ i 1))))
-                      (begin
-                        (##vector-shrink! v i) ;; there may be fewer elements!
-                        v))))))))))
+    (let retry ((cap 8))
+      (let ((v (##make-vector cap)))
+        (macro-lock-tgroup! tgroup)
+        (let loop ((probe deq) (i 0))
+          (let ((next (macro-tgroup-threads-deq-next probe)))
+            (if (##not (##eq? next deq))
+                (if (##fx= i cap)
+                    (let count ((p next) (n (##fx+ i 1)))
+                      (let ((nx (macro-tgroup-threads-deq-next p)))
+                        (if (##not (##eq? nx deq))
+                            (count nx (##fx+ n 1))
+                            (begin
+                              (macro-unlock-tgroup! tgroup)
+                              (retry (##fx+ n 4))))))
+                    (begin
+                      (##vector-set! v i next)
+                      (loop next (##fx+ i 1))))
+                (begin
+                  (macro-unlock-tgroup! tgroup)
+                  (##vector-shrink! v i)
+                  v))))))))
 
 (define-prim (##tgroup->thread-list tgroup)
   (##declare (not interrupts-enabled))

@@ -267,7 +267,15 @@ ___processor_state ___ps;)
 
 #ifndef ___SINGLE_THREADED_VMS
       ___SPINLOCK_UNLOCK(heap_chunks_to_scan_lock);
-      ___CONDVAR_SIGNAL(scan_termination_condvar);
+      if (___WORD_LOAD_ACQUIRE(&scan_workers_count[traverse_weak_refs]) <
+          ___VMSTATE_FROM_PSTATE(___ps)->processor_count)
+        {
+          ___MUTEX_LOCK(scan_termination_mutex);
+          if (___WORD_LOAD_RELAXED(&scan_workers_count[traverse_weak_refs]) <
+              ___VMSTATE_FROM_PSTATE(___ps)->processor_count)
+            ___CONDVAR_SIGNAL(scan_termination_condvar);
+          ___MUTEX_UNLOCK(scan_termination_mutex);
+        }
 #endif
     }
 }
@@ -420,8 +428,8 @@ ___virtual_machine_state ___vms;)
 
   /* Initialize the active scanning workers count */
 
-  scan_workers_count[0] = np;
-  scan_workers_count[1] = np;
+  ___WORD_STORE_RELEASE(&scan_workers_count[0], np);
+  ___WORD_STORE_RELEASE(&scan_workers_count[1], np);
 
 #endif
 

@@ -19,6 +19,47 @@
 
   (macro-make-mutex name))
 
+(define-prim (##mutex-lock! mutex)
+  (##declare (not interrupts-enabled))
+  (macro-mutex-lock! mutex #f (macro-current-thread)))
+
+(define-prim (##mutex-unlock! mutex)
+  (##declare (not interrupts-enabled))
+  (macro-mutex-unlock! mutex))
+
+(define-prim (##with-mutex mutex thunk)
+  (let ((held #f)
+        (deferred #f))
+    (##dynamic-wind
+     (lambda ()
+       (##declare (not interrupts-enabled))
+       (macro-mutex-lock! mutex #f (macro-current-thread))
+       (set! held #t)
+       (let ((ct (macro-current-thread)))
+         (if ct
+             (begin
+               (macro-thread-intr-defer-set!
+                ct
+                (##fx+ (macro-thread-intr-defer ct) 1))
+               (set! deferred #t)))))
+     thunk
+     (lambda ()
+       (##declare (not interrupts-enabled))
+       (if held
+           (begin
+             (set! held #f)
+             (macro-mutex-unlock! mutex)))
+       (if deferred
+           (let ((ct (macro-current-thread)))
+             (set! deferred #f)
+             (if ct
+                 (let ((d (##fx- (macro-thread-intr-defer ct) 1)))
+                   (macro-thread-intr-defer-set! ct d)
+                   (if (##fx= d 0)
+                       (##thread-drain-interrupts!))))))))))
+
+(##threading-ready-set!)
+
 (define-prim (mutex? obj)
 
   (##declare (not interrupts-enabled))
@@ -230,16 +271,15 @@
 
                          ;; Mutex is unlocked, so lock it.
 
-                         ;; acquire low-level locks of threads
-                         (if new-owner
-                             (##lock-2-threads! current-thread new-owner)
-                             (macro-lock-thread! current-thread))
+                         ;; acquire low-level locks of threads (handles #f new-owner)
+                         (##lock-3-threads! current-thread new-owner #f)
 
                          (let ((state
                                 (if new-owner
 
-                                    ;; check if new owner thread is terminated
-                                    (if (macro-thread-end-condvar new-owner)
+                                    ;; check if new owner thread is exiting or terminated
+                                    (if (and (macro-thread-end-condvar new-owner)
+                                             (##not (##eq? (macro-thread-cont new-owner) #t)))
 
                                         (begin
 
@@ -309,10 +349,8 @@
                          ;; to wait on the blocked thread queue of the
                          ;; mutex.
 
-                         ;; acquire low-level locks of threads
-                         (if new-owner
-                             (##lock-2-threads! current-thread new-owner)
-                             (macro-lock-thread! current-thread))
+                         ;; acquire low-level locks of threads (handles #f new-owner)
+                         (##lock-3-threads! current-thread new-owner #f)
 
                          ;;TODO: reenable
                          #;
@@ -428,8 +466,9 @@
 
           ;; The mutex-lock! operation specified a new-owner thread.
 
-          ;; check if the new-owner thread terminated
-          (if (macro-thread-end-condvar new-owner)
+          ;; check if the new-owner thread is exiting or terminated
+          (if (and (macro-thread-end-condvar new-owner)
+                   (##not (##eq? (macro-thread-cont new-owner) #t)))
 
               (begin
 
@@ -507,28 +546,29 @@
 
   ;; Assumes that the low-level locks of the mutex and thread are acquired.
 
-  ;;TODO: review
-  ;;(##c-code "printf(\"transferring mutex to thread %p\\n\",(void*)___ARG1);" thread);;TODO:remove
-
-  ;; remove thread from mutex's blocked thread queue
-  (##thread-btq-remove! thread)
-
-  (macro-btq-owner-set! mutex (macro-mutex-state-not-owned))
-
   (let ((new-owner (macro-thread-result thread))) ;; fetch saved new owner
+
+    ;; Acquire (thread, new-owner) in canonical ##object-before? order while
+    ;; keeping mutex locked so thread cannot be concurrently removed from btq.
+    (if (and new-owner (##not (##eq? new-owner thread)))
+        (begin
+          (macro-unlock-thread! thread)
+          (##lock-2-threads! thread new-owner)))
+
+    ;; remove thread from mutex's blocked thread queue
+    (##thread-btq-remove! thread)
+
+    (macro-btq-owner-set! mutex (macro-mutex-state-not-owned))
+
     (if new-owner
 
         (begin
 
           ;; the mutex-lock! operation specified a new-owner thread
 
-          (if (##not (##eq? new-owner thread))
-              (let loop ()
-                (if (##not (macro-trylock-thread! new-owner))
-                    (loop))));; TODO: trylock?
-
-          ;; is the new-owner thread terminated?
-          (if (macro-thread-end-condvar new-owner)
+          ;; is the new-owner thread exiting or terminated?
+          (if (and (macro-thread-end-condvar new-owner)
+                   (##not (##eq? (macro-thread-cont new-owner) #t)))
 
               (begin
 

@@ -64,7 +64,7 @@ typedef struct ___device_tcp_client_struct
     SSL *tls;
 
     /* Handle WANT_WRITE/WANT_READ error codes by OpenSSL: want_op[for_op] */
-    int want_op[2];
+    ___VOLATILE ___WORD want_op[2];
 
 #if OPENSSL_VERSION_NUMBER < 0x009080cfL
 
@@ -136,10 +136,10 @@ int direction;)
 
 #endif
 
-  if (d->base.base.read_stage != ___STAGE_CLOSED)
+  if (DEVICE_STAGE_LOAD (&d->base.base.read_stage) != ___STAGE_CLOSED)
     is_not_closed |= ___DIRECTION_RD;
 
-  if (d->base.base.write_stage != ___STAGE_CLOSED)
+  if (DEVICE_STAGE_LOAD (&d->base.base.write_stage) != ___STAGE_CLOSED)
     is_not_closed |= ___DIRECTION_WR;
 
   if (is_not_closed == 0)
@@ -157,8 +157,8 @@ int direction;)
            * necessary, since we are resetting to this state after
            * each ___device_select_add_fd call on TLS-enabled sockets.
            */
-          d->want_op[FOR_READING] = FOR_READING;
-          d->want_op[FOR_WRITING] = FOR_WRITING;
+          ___WORD_STORE_RELEASE (&d->want_op[FOR_READING], FOR_READING);
+          ___WORD_STORE_RELEASE (&d->want_op[FOR_WRITING], FOR_WRITING);
 
           clear_tls_error_queue();
           err = SSL_shutdown (d->tls);
@@ -194,13 +194,16 @@ int direction;)
     {
       /* Close socket when both sides are closed. */
 
-      d->base.base.read_stage = ___STAGE_CLOSED; /* avoid multiple closes */
-      d->base.base.write_stage = ___STAGE_CLOSED;
+      DEVICE_STAGE_STORE (&d->base.base.read_stage, ___STAGE_CLOSED); /* avoid multiple closes */
+      DEVICE_STAGE_STORE (&d->base.base.write_stage, ___STAGE_CLOSED);
 
 #ifdef USE_WIN32
 
+#ifndef ___SINGLE_THREADED_VMS
+      ___SHARED_MEMORY_BARRIER ();
+#endif
       if (d->io_event != NULL)
-        CloseHandle (d->io_event); /* ignore error */
+        SetEvent (d->io_event); /* wake select waiters; CloseHandle in release */
 
 #endif
 
@@ -226,7 +229,7 @@ int direction;)
             }
         }
 
-      d->base.base.read_stage = ___STAGE_CLOSED;
+      DEVICE_STAGE_STORE (&d->base.base.read_stage, ___STAGE_CLOSED);
     }
   else if (is_not_closed & direction & ___DIRECTION_WR)
     {
@@ -243,7 +246,7 @@ int direction;)
             }
         }
 
-      d->base.base.write_stage = ___STAGE_CLOSED;
+      DEVICE_STAGE_STORE (&d->base.base.write_stage, ___STAGE_CLOSED);
     }
 
   return ___FIX(___NO_ERR);
@@ -268,8 +271,8 @@ ___device_select_state *state;)
 {
   ___device_tcp_client *d = ___CAST(___device_tcp_client*,self);
   int stage = (for_op == FOR_READING
-               ? d->base.base.read_stage
-               : d->base.base.write_stage);
+               ? DEVICE_STAGE_LOAD (&d->base.base.read_stage)
+               : DEVICE_STAGE_LOAD (&d->base.base.write_stage));
 
   if (pass == ___SELECT_PASS_1)
     {
@@ -293,20 +296,14 @@ ___device_select_state *state;)
           else
             {
 #ifdef USE_OPENSSL
-              if (d->tls != NULL)
-                {
-                  /* If the connection uses TLS, choose the direction of add_fd
-                     according to previous WANT_WRITE/WANT_READ. This will, in
-                     some cases (during TLS handshake), invert the naturally
-                     expected operation (a write requiring a select for read,
-                     and viceversa). */
-                  ___device_select_add_fd (state, d->s, d->want_op[for_op]);
-                  /* Once the select is done, return the for_op to
-                     its regular meaning (read for read, write for write) */
-                  d->want_op[for_op] = for_op;
-                }
-              else
-                ___device_select_add_fd (state, d->s, for_op);
+              {
+                /* Read and conditionally reset want_op atomically without
+                   racing against close_raw_virt clearing d->tls. */
+                ___WORD op = ___WORD_LOAD_ACQUIRE (&d->want_op[for_op]);
+                ___device_select_add_fd (state, d->s, ___CAST(int,op));
+                if (op != for_op)
+                  (void)___WORD_CAS_ACQUIRE (&d->want_op[for_op], op, for_op);
+              }
 #else
               ___device_select_add_fd (state, d->s, for_op);
 #endif
@@ -335,40 +332,49 @@ ___device_select_state *state;)
 
 #ifdef USE_OPENSSL
 
-      else if (d->tls != NULL)
+      else
         {
-          /* If the connection uses TLS, choose the direction of add_fd
-             according to previous WANT_WRITE/WANT_READ. This will, in
-             some cases (during TLS handshake), invert the naturally
-             expected operation (a write requiring a select for read,
-             and viceversa). */
-          if (d->want_op[for_op] == FOR_READING)
+          /* Read and conditionally reset want_op atomically without
+             racing against close_raw_virt clearing d->tls. */
+          ___WORD op = ___WORD_LOAD_ACQUIRE (&d->want_op[for_op]);
+          if (op == FOR_READING)
             d->io_events |= (FD_READ | FD_CLOSE);
           else
             d->io_events |= (FD_WRITE | FD_CLOSE);
-          /* Once the select is done, return for_op to
-             its regular meaning (read for read, write for write) */
-          d->want_op[for_op] = for_op;
+          if (op != for_op)
+            (void)___WORD_CAS_ACQUIRE (&d->want_op[for_op], op, for_op);
         }
 
-#endif
+#else
 
       else if (for_op == FOR_READING)
         d->io_events |= (FD_READ | FD_CLOSE);
       else
         d->io_events |= (FD_WRITE | FD_CLOSE);
 
+#endif
+
       return ___FIX(___NO_ERR);
     }
   else if (pass == ___SELECT_PASS_3)
     {
       HANDLE wait_obj = d->io_event;
+      int wsa_err;
 
       ResetEvent (wait_obj); /* ignore error */
 
-      WSAEventSelect (d->s, wait_obj, d->io_events);
+      wsa_err = WSAEventSelect (d->s, wait_obj, d->io_events);
 
-      ___device_select_add_wait_obj (state, i, wait_obj);
+#ifndef ___SINGLE_THREADED_VMS
+      ___SHARED_MEMORY_BARRIER ();
+#endif
+      if (wsa_err != 0 ||
+          (for_op == FOR_READING
+           ? DEVICE_STAGE_LOAD (&d->base.base.read_stage)
+           : DEVICE_STAGE_LOAD (&d->base.base.write_stage)) != ___STAGE_OPEN)
+        state->timeout = ___time_mod.time_neg_infinity;
+      else
+        ___device_select_add_wait_obj (state, i, wait_obj);
 
       return ___FIX(___SELECT_SETUP_DONE);
     }
@@ -385,8 +391,8 @@ ___device_select_state *state;)
 
       if (d->try_connect_again != 0 ||
           (for_op == FOR_READING
-           ? ___FD_ISSET(d->s, state->readfds)
-           : ___FD_ISSET(d->s, state->writefds)))
+           ? ___SELECT_FD_ISSET(state, d->s, state->readfds)
+           : ___SELECT_FD_ISSET(state, d->s, state->writefds)))
         {
           d->connect_done = 1;
           state->devs[i] = NULL;
@@ -418,6 +424,14 @@ ___HIDDEN ___SCMOBJ ___device_tcp_client_release_raw_virt
 ___device_stream *self;)
 {
   ___device_tcp_client *d = ___CAST(___device_tcp_client*,self);
+
+#ifdef USE_WIN32
+  if (d->io_event != NULL)
+    {
+      CloseHandle (d->io_event); /* ignore error */
+      d->io_event = NULL;
+    }
+#endif
 
 #ifdef USE_OPENSSL
   if (d->tls != NULL)
@@ -469,7 +483,7 @@ ___stream_index *len_done;)
   ___device_tcp_client *d = ___CAST(___device_tcp_client*,self);
   int n;
 
-  if (d->base.base.read_stage != ___STAGE_OPEN)
+  if (DEVICE_STAGE_LOAD (&d->base.base.read_stage) != ___STAGE_OPEN)
     return ___FIX(___CLOSED_DEVICE_ERR);
 
   if (d->try_connect_again != 0)
@@ -533,11 +547,11 @@ ___stream_index *len_done;)
             {
             case SSL_ERROR_WANT_READ:
               /* want read, FOR_READING */
-              d->want_op[FOR_READING] = FOR_READING;
+              ___WORD_STORE_RELEASE (&d->want_op[FOR_READING], FOR_READING);
               return ___ERR_CODE_EAGAIN;
             case SSL_ERROR_WANT_WRITE:
               /* want write, FOR_READING */
-              d->want_op[FOR_READING] = FOR_WRITING;
+              ___WORD_STORE_RELEASE (&d->want_op[FOR_READING], FOR_WRITING);
               return ___ERR_CODE_EAGAIN;
             /* These errors require straight repetition */
             case SSL_ERROR_WANT_ACCEPT:
@@ -599,7 +613,7 @@ ___stream_index *len_done;)
   ___device_tcp_client *d = ___CAST(___device_tcp_client*,self);
   int n;
 
-  if (d->base.base.write_stage != ___STAGE_OPEN)
+  if (DEVICE_STAGE_LOAD (&d->base.base.write_stage) != ___STAGE_OPEN)
     return ___FIX(___CLOSED_DEVICE_ERR);
 
   if (d->try_connect_again != 0)
@@ -664,11 +678,11 @@ ___stream_index *len_done;)
             {
             case SSL_ERROR_WANT_READ:
               /* want read, FOR_WRITING */
-              d->want_op[FOR_WRITING] = FOR_READING;
+              ___WORD_STORE_RELEASE (&d->want_op[FOR_WRITING], FOR_READING);
               return ___ERR_CODE_EAGAIN;
             case SSL_ERROR_WANT_WRITE:
               /* want write, FOR_WRITING */
-              d->want_op[FOR_WRITING] = FOR_WRITING;
+              ___WORD_STORE_RELEASE (&d->want_op[FOR_WRITING], FOR_WRITING);
               return ___ERR_CODE_EAGAIN;
             /* These errors require straight repetition */
             case SSL_ERROR_WANT_ACCEPT:
@@ -942,6 +956,8 @@ int io_settings)
 #ifdef USE_OPENSSL
 
   d->tls = NULL;
+  d->want_op[FOR_READING] = FOR_READING;
+  d->want_op[FOR_WRITING] = FOR_WRITING;
 
 #if OPENSSL_VERSION_NUMBER < 0x009080cfL
 

@@ -452,6 +452,7 @@ ___BOOL emacs_bindings;)
   d->has_auto_right_margin = has_auto_right_margin;
   d->has_eat_newline_glitch = has_eat_newline_glitch;
   d->size_needs_update = 1;
+  d->last_sigwinch_epoch = 0;
 
 #ifdef ___DEBUG_TTY
 

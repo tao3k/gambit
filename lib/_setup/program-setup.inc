@@ -35,14 +35,21 @@ ___setup_params_struct *setup_params;)
    */
 
   ___vms->processor_count = 0;
+  ___vms->lifecycle = NULL;
 
 #ifndef ___SINGLE_VM
-
-  ___MUTEX_INIT(___GSTATE->vm_list_mut);
 
   ___vms->prev = ___vms;
   ___vms->next = ___vms;
 
+#endif
+
+#ifndef ___SINGLE_THREADED_VMS
+  {
+    int i;
+    for (i = 0; i < ___FOREIGN_PTR_LOCK_STRIPES; i++)
+      ___MUTEX_INIT(___GSTATE->foreign_ptr_mut[i]);
+  }
 #endif
 
 #ifdef ___DEBUG

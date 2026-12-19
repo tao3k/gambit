@@ -60,6 +60,44 @@ extern void service_sync_op
         ());
 
 
+extern void ___raise_interrupt_from_signal_pstate
+   ___P((___processor_state ___ps,
+         int code),
+        ());
+
+
+extern void ___raise_interrupt_from_signal_vmstate
+   ___P((___virtual_machine_state ___vms,
+         int code),
+        ());
+
+
+extern void ___raise_interrupt_from_signal
+   ___P((int code),
+        ());
+
+
+extern ___WORD ___vm_work_park_epoch
+   ___P((___virtual_machine_state ___vms),
+        ());
+
+
+extern void ___vm_work_notify_one
+   ___P((___virtual_machine_state ___vms),
+        ());
+
+
+extern void ___vm_work_notify_all
+   ___P((___virtual_machine_state ___vms),
+        ());
+
+
+extern int ___vm_work_park_wait_if_unchanged
+   ___P((___processor_state ___ps,
+         ___WORD expected_epoch),
+        ());
+
+
 #ifdef ___SINGLE_THREADED_VMS
 #define BARRIER()
 #else

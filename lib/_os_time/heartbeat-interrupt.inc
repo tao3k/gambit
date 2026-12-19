@@ -12,7 +12,11 @@
 
 ___F64 ___get_heartbeat_interval ___PVOID
 {
-  return ___time_mod.current_heartbeat_interval;
+  ___F64 result;
+  ___MUTEX_LOCK(___time_mod.heartbeat_mut);
+  result = ___time_mod.current_heartbeat_interval;
+  ___MUTEX_UNLOCK(___time_mod.heartbeat_mut);
+  return result;
 }
 
 
@@ -21,10 +25,12 @@ void ___set_heartbeat_interval
         (seconds)
 ___F64 seconds;)
 {
+  ___MUTEX_LOCK(___time_mod.heartbeat_mut);
   if (seconds < 0.0) /* turn heartbeat off */
     ___time_mod.current_heartbeat_interval = 0.0;
   else
     ___time_mod.current_heartbeat_interval = seconds;
+  ___MUTEX_UNLOCK(___time_mod.heartbeat_mut);
 }
 
 
@@ -80,7 +86,11 @@ int sig;)
 
 ___F64 ___get_heartbeat_interval ___PVOID
 {
-  return ___time_mod.current_heartbeat_interval;
+  ___F64 result;
+  ___MUTEX_LOCK(___time_mod.heartbeat_mut);
+  result = ___time_mod.current_heartbeat_interval;
+  ___MUTEX_UNLOCK(___time_mod.heartbeat_mut);
+  return result;
 }
 
 
@@ -90,6 +100,8 @@ void ___set_heartbeat_interval
 ___F64 seconds;)
 {
   struct itimerval tv;
+
+  ___MUTEX_LOCK(___time_mod.heartbeat_mut);
 
   if (seconds < 0.0) /* turn heartbeat off */
     {
@@ -130,6 +142,8 @@ ___F64 seconds;)
       ___time_mod.current_heartbeat_interval =
         tv.it_interval.tv_sec + tv.it_interval.tv_usec / 1000000.0;
     }
+
+  ___MUTEX_UNLOCK(___time_mod.heartbeat_mut);
 }
 
 

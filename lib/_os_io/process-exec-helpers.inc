@@ -13,38 +13,45 @@ void *context;)
   pid_t pid;
   int error;
 
-  sigfillset (&all);
-  ___thread_sigmask (SIG_SETMASK, &all, &previous);
-
   e = ___device_process_setup_from_pid (&d, ___global_device_group (),
                                         -1, -1, -1, 0);
-  if (e != ___FIX(___NO_ERR)) goto allocation_failed;
+  if (e != ___FIX(___NO_ERR)) return ___FIX(-ENOMEM);
   e = ___NONNULLPOINTER_to_SCMOBJ (___PSTATE, d, ___FAL,
                                    ___device_cleanup_from_ptr, &dev, ___RETURN_POS);
   if (e != ___FIX(___NO_ERR))
     {
       ___device_cleanup ((___device*)d);
-      goto allocation_failed;
+      return ___FIX(-ENOMEM);
     }
+
+  sigfillset (&all);
+  ___thread_sigmask (SIG_SETMASK, &all, &previous);
 
   pid = fork ();
   if (pid == 0)
     {
+      ___fd_op_locks_reset_after_fork ();
       child (context);
       _exit (127);
     }
   error = errno;
-  if (pid > 0) d->pid = pid;
+  if (pid > 0)
+    {
+      device_process_status_lock (d);
+      d->pid = pid;
+      device_process_status_unlock (d);
+    }
   ___thread_sigmask (SIG_SETMASK, &previous, NULL);
-  if (pid > 0) return dev;
+  if (pid > 0)
+    {
+      /* Reap immediately if child exited while d->pid was 0 during a cross-core SIGCHLD sweep. */
+      device_process_status_poll_no_sweep (d);
+      return dev;
+    }
 
   ___release_foreign (dev);
   ___release_scmobj (dev);
   return ___FIX(-error);
-
- allocation_failed:
-  ___thread_sigmask (SIG_SETMASK, &previous, NULL);
-  return ___FIX(-ENOMEM);
 #else
   return ___FIX(___UNIMPL_ERR);
 #endif
@@ -57,13 +64,26 @@ ___SCMOBJ dev;
 int signo;)
 {
 #ifdef USE_POSIX
-  ___device_process *d = (___device_process*)___FOREIGN_PTR_FIELD(dev);
+  ___device_process *d =
+    ___CAST(___device_process*, device_borrow_from_foreign (dev));
   int error = 0;
-  sigset_t previous;
-  ___thread_sigmask1 (SIG_BLOCK, SIGCHLD, &previous);
-  if (!d->got_status && kill (d->pid, signo) < 0 && errno != ESRCH)
-    error = errno;
-  ___thread_sigmask (SIG_SETMASK, &previous, NULL);
+
+  if (d == NULL)
+    return ___FIX(-ESRCH);
+
+  device_process_status_lock (d);
+  if (!d->got_status && d->pid > 0)
+    {
+      int status;
+      pid_t r = ___waitpid_no_EINTR (d->pid, &status, WNOHANG);
+      if (r == d->pid && (WIFEXITED(status) || WIFSIGNALED(status)))
+        ___device_process_status_set (d, status); /* ignore error */
+      else if (kill (d->pid, signo) < 0 && errno != ESRCH)
+        error = errno;
+    }
+  device_process_status_unlock (d);
+
+  ___device_release (___CAST(___device*, d));
   return ___FIX(-error);
 #else
   return ___FIX(___UNIMPL_ERR);
@@ -76,27 +96,20 @@ ___SCMOBJ ___os_device_process_pid
 ___SCMOBJ dev;)
 {
   ___device_process *d =
-    ___CAST(___device_process*,___FOREIGN_PTR_FIELD(dev));
+    ___CAST(___device_process*, device_borrow_from_foreign (dev));
+  ___SCMOBJ res = ___FIX(0);
 
-#ifndef USE_POSIX
-#ifndef USE_WIN32
-
-  return ___FIX(0);
-
-#endif
-#endif
+  if (d == NULL)
+    return ___FIX(0);
 
 #ifdef USE_POSIX
-
-  return ___FIX(d->pid);
-
+  res = ___FIX(d->pid);
+#elif defined(USE_WIN32)
+  res = ___FIX(d->pi.dwProcessId);
 #endif
 
-#ifdef USE_WIN32
-
-  return ___FIX(d->pi.dwProcessId);
-
-#endif
+  ___device_release (___CAST(___device*, d));
+  return res;
 }
 
 
@@ -106,16 +119,31 @@ ___SCMOBJ ___os_device_process_status
 ___SCMOBJ dev;)
 {
   ___device_process *d =
-    ___CAST(___device_process*,___FOREIGN_PTR_FIELD(dev));
+    ___CAST(___device_process*, device_borrow_from_foreign (dev));
   ___SCMOBJ e;
+  int got;
+  int st;
+
+  if (d == NULL)
+    return ___FIX(___CLOSED_DEVICE_ERR);
 
   if ((e = ___device_process_status_poll (d)) != ___FIX(___NO_ERR))
-    return e;
+    {
+      ___device_release (___CAST(___device*, d));
+      return e;
+    }
 
-  if (!d->got_status)
+  device_process_status_lock (d);
+  got = d->got_status;
+  st = d->status;
+  device_process_status_unlock (d);
+
+  ___device_release (___CAST(___device*, d));
+
+  if (!got)
     return ___FAL;
 
-  return ___FIX(d->status);
+  return ___FIX(st);
 }
 
 

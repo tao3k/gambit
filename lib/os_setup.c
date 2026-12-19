@@ -45,6 +45,7 @@
 #include "setup.h"
 #include "mem.h"
 #include "c_intf.h"
+#include "conc_primitives.h"
 
 
 #include "_os_setup/posix-fd-and-stats.inc"

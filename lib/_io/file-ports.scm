@@ -337,13 +337,13 @@
       (##declare (not interrupts-enabled))
       (if (##fx= direction (macro-direction-in))
 
-        (##wait-for-io!
-         (macro-raw-device-port-rdevice-condvar port)
-         (macro-port-rtimeout port))
+        (macro-port-lock-and-wait-for-read!
+         port
+         (macro-raw-device-port-rdevice-condvar port))
 
-        (##wait-for-io!
-         (macro-raw-device-port-wdevice-condvar port)
-         (macro-port-wtimeout port))))
+        (macro-port-lock-and-wait-for-write!
+         port
+         (macro-raw-device-port-wdevice-condvar port))))
 
     (define (close port prim arg1)
 

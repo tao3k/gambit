@@ -10,34 +10,42 @@
          (if (##fx= (macro-port-wkind port) (macro-none-kind))
              #f
              (macro-condvar-name wdevice-condvar))))
-    (if (and (##eq? rdevice wdevice)
-             (##eq? prim close-port))
-        (let ((code1
-               (##os-device-close rdevice (macro-direction-inout))))
-          (if (##fx< code1 0)
-              code1
-              (##void)))
-        (let ((code2
-               (if (and rdevice
-                        (##not (##eq? prim close-output-port)))
-                   (##os-device-close rdevice (macro-direction-in))
-                   0)))
-          (if (##fx< code2 0)
-              code2
-              (let ((code3
-                     (if (and wdevice
-                              (##not (##eq? prim close-input-port)))
-                         (##os-device-close wdevice (macro-direction-out))
-                         0)))
-                (if (##fx< code3 0)
-                    code3
-                    (##void))))))))
+    (let ((result
+           (if (and (##eq? rdevice wdevice)
+                    (##eq? prim close-port))
+               (let ((code1
+                      (##os-device-close rdevice (macro-direction-inout))))
+                 (if (##fx< code1 0)
+                     code1
+                     (##void)))
+               (let ((code2
+                      (if (and rdevice
+                               (##not (##eq? prim close-output-port)))
+                          (##os-device-close rdevice (macro-direction-in))
+                          0)))
+                 (if (##fx< code2 0)
+                     code2
+                     (let ((code3
+                            (if (and wdevice
+                                     (##not (##eq? prim close-input-port)))
+                                (##os-device-close wdevice (macro-direction-out))
+                                0)))
+                       (if (##fx< code3 0)
+                           code3
+                           (##void))))))))
+      (if (and rdevice (##not (##eq? prim close-output-port)))
+          (##condvar-signal-no-reschedule! rdevice-condvar #t))
+      (if (and wdevice (##not (##eq? prim close-input-port)))
+          (##condvar-signal-no-reschedule! wdevice-condvar #t))
+      result)))
 
 (define-prim (##input-port-byte-position
               port
               #!optional
               (position (macro-absent-obj))
               (whence (macro-absent-obj)))
+  (##declare (not interrupts-enabled))
+  (macro-port-mutex-lock! port) ;; get exclusive access to port
   (let loop ()
     (let ((result
            (if (##eq? position (macro-absent-obj))
@@ -56,15 +64,19 @@
           (if (or (##fx= result ##err-code-EINTR)
                   (##fx= result ##err-code-EAGAIN))
               (loop)
-              (##raise-os-io-exception
-               port
-               #f
-               result
-               input-port-byte-position
-               port
-               position
-               whence))
-          result))))
+              (begin
+                (macro-port-mutex-unlock! port)
+                (##raise-os-io-exception
+                 port
+                 #f
+                 result
+                 input-port-byte-position
+                 port
+                 position
+                 whence)))
+          (begin
+            (macro-port-mutex-unlock! port)
+            result)))))
 
 (define-prim (input-port-byte-position
               port
@@ -96,33 +108,68 @@
               #!optional
               (position (macro-absent-obj))
               (whence (macro-absent-obj)))
-  (let loop ()
-    (let ((result
-           (if (##eq? position (macro-absent-obj))
-               (##os-device-stream-seek
-                (macro-device-port-wdevice-condvar port)
-                0
-                1)
-               (begin
-                 (##force-output port)
+  (##declare (not interrupts-enabled))
+  (if (##eq? position (macro-absent-obj))
+      (begin
+        (macro-port-mutex-lock! port) ;; get exclusive access to port
+        (let loop ()
+          (let ((result
                  (##os-device-stream-seek
                   (macro-device-port-wdevice-condvar port)
-                  position
-                  (if (##eq? whence (macro-absent-obj)) 0 whence))))))
-      (if (and (##fixnum? result)
-               (##fx< result 0))
-          (if (or (##fx= result ##err-code-EINTR)
-                  (##fx= result ##err-code-EAGAIN))
-              (loop)
-              (##raise-os-io-exception
-               port
-               #f
-               result
-               output-port-byte-position
-               port
-               position
-               whence))
-          result))))
+                  0
+                  1)))
+            (if (and (##fixnum? result)
+                     (##fx< result 0))
+                (if (or (##fx= result ##err-code-EINTR)
+                        (##fx= result ##err-code-EAGAIN))
+                    (loop)
+                    (begin
+                      (macro-port-mutex-unlock! port)
+                      (##raise-os-io-exception
+                       port
+                       #f
+                       result
+                       output-port-byte-position
+                       port
+                       position
+                       whence)))
+                (begin
+                  (macro-port-mutex-unlock! port)
+                  result)))))
+      (let loop ()
+        (##force-output port)
+        (macro-port-mutex-lock! port) ;; get exclusive access to port
+        (if (or (##not (##fx= (macro-character-port-wlo port)
+                              (macro-character-port-whi port)))
+                (##not (##fx= (macro-byte-port-wlo port)
+                              (macro-byte-port-whi port))))
+            (begin
+              (macro-port-mutex-unlock! port)
+              (loop))
+            (let seek-loop ()
+              (let ((result
+                     (##os-device-stream-seek
+                      (macro-device-port-wdevice-condvar port)
+                      position
+                      (if (##eq? whence (macro-absent-obj)) 0 whence))))
+                (if (and (##fixnum? result)
+                         (##fx< result 0))
+                    (if (or (##fx= result ##err-code-EINTR)
+                            (##fx= result ##err-code-EAGAIN))
+                        (seek-loop)
+                        (begin
+                          (macro-port-mutex-unlock! port)
+                          (##raise-os-io-exception
+                           port
+                           #f
+                           result
+                           output-port-byte-position
+                           port
+                           position
+                           whence)))
+                    (begin
+                      (macro-port-mutex-unlock! port)
+                      result))))))))
 
 (define-prim (output-port-byte-position
               port
@@ -306,12 +353,10 @@
                  ;; the read would block and it is OK to block so wait
                  ;; and then try again
 
-                 (macro-port-mutex-unlock! port)
                  (let ((continue?
-                        (or (##wait-for-io!
-                             (macro-device-port-rdevice-condvar port)
-                             (macro-port-rtimeout port))
-                            ((macro-port-rtimeout-thunk port)))))
+                        (macro-port-wait-for-read!
+                         port
+                         (macro-device-port-rdevice-condvar port))))
                    (macro-port-mutex-lock! port) ;; regain access to port
                    (if continue?
                        (loop)
@@ -439,12 +484,10 @@
 
                        ;; the write would block, so wait and then try again
 
-                       (macro-port-mutex-unlock! port)
                        (let ((continue?
-                              (or (##wait-for-io!
-                                   (macro-device-port-wdevice-condvar port)
-                                   (macro-port-wtimeout port))
-                                  ((macro-port-wtimeout-thunk port)))))
+                              (macro-port-wait-for-write!
+                               port
+                               (macro-device-port-wdevice-condvar port))))
                          (macro-port-mutex-lock! port) ;; regain access to port
                          (if continue?
                              (loop)

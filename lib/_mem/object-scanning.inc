@@ -476,7 +476,7 @@ ___processor_state ___ps;)
    * ___stack_overflow_undo_if_possible).
    */
 
-  ___ps->stack_start = alloc_stack_start;
+  ___PTR_STORE_RELEASE(&___ps->stack_start, alloc_stack_start);
   alloc_stack_ptr = alloc_stack_start;
 
   ___FP_ADJFP(alloc_stack_ptr,___FIRST_BREAK_FRAME_SPACE)
@@ -559,28 +559,20 @@ ___virtual_machine_state ___vms;)
 
 #ifndef ___SINGLE_VM
 
-  /*
-   * Add to tail of virtual machine circular list.
-   */
-
-  ___MUTEX_LOCK(___GSTATE->vm_list_mut);
-
-  {
-    ___virtual_machine_state head = &___GSTATE->vmstate0;
-    ___virtual_machine_state tail = head->prev;
-
-    ___vms->prev = tail;
-    ___vms->next = head;
-    head->prev = ___vms;
-    tail->next = ___vms;
-  }
-
-  ___MUTEX_UNLOCK(___GSTATE->vm_list_mut);
-
   /* TODO: implement expansion of glos array when number of globals grows beyond 20000 */
 
   { int n = 20000;
     ___vms->glos = ___CAST(___SCMOBJ*,___ALLOC_MEM(n * sizeof (___SCMOBJ)));
+    if (___vms->glos == 0)
+      {
+#ifndef ___SINGLE_THREADED_VMS
+        ___CONDVAR_DESTROY(scan_termination_condvar);
+        ___MUTEX_DESTROY(scan_termination_mutex);
+        ___SPINLOCK_DESTROY(alloc_mem_lock);
+        ___SPINLOCK_DESTROY(misc_mem_lock);
+#endif
+        return ___FIX(___HEAP_OVERFLOW_ERR);
+      }
     while (--n>=0) { ___vms->glos[n] = ___UNB1; }
   }
 
@@ -637,6 +629,12 @@ ___virtual_machine_state ___vms;)
 
   SET_MAX(init_nb_sections,
           compute_nb_msections_min(___vms->processor_count));
+
+  if (___GSTATE->setup_params.max_heap == 0 && ___vms->processor_count > 1)
+    SET_MAX(init_nb_sections,
+            compute_nb_msections_min(___vms->processor_count) +
+            compute_nb_msections_needed(normal_overflow_reserve) +
+            2 * ___vms->processor_count);
 
   adjust_msections (&the_msections, init_nb_sections);
 
@@ -701,6 +699,10 @@ ___SCMOBJ ___setup_mem ___PVOID
    * Setup psections.
    */
 
+#if !defined(___SINGLE_THREADED_VMS) || !defined(___SINGLE_VM)
+  ___MUTEX_INIT(___GSTATE->mem.global_mem_lock);
+#endif
+
   ___GSTATE->mem.psections = 0;
   ___GSTATE->mem.palloc_ptr = 0;
 
@@ -712,7 +714,7 @@ ___SCMOBJ ___setup_mem ___PVOID
   ___glo_list_setup ();
 
   {
-    ___SCMOBJ t = alloc_symkey_table (___sSYMBOL, INIT_SYMBOL_TABLE_LENGTH);
+    ___SCMOBJ t = alloc_symkey_table_locked (___sSYMBOL, INIT_SYMBOL_TABLE_LENGTH);
 
     if (___FIXNUMP(t))
       return t;
@@ -721,7 +723,7 @@ ___SCMOBJ ___setup_mem ___PVOID
   }
 
   {
-    ___SCMOBJ t = alloc_symkey_table (___sKEYWORD, INIT_KEYWORD_TABLE_LENGTH);
+    ___SCMOBJ t = alloc_symkey_table_locked (___sKEYWORD, INIT_KEYWORD_TABLE_LENGTH);
 
     if (___FIXNUMP(t))
       return t;
@@ -730,6 +732,118 @@ ___SCMOBJ ___setup_mem ___PVOID
   }
 
   return ___FIX(___NO_ERR);
+}
+
+
+/*
+ * Transfer all per-processor heap ownership lists and accounting from a
+ * retiring processor `src_ps` to a surviving processor `dst_ps` (processor 0)
+ * at the stop-the-world VM shrink barrier, BEFORE `OP_SET_PROCESSOR_COUNT`
+ * releases surviving processors and BEFORE `src_ps` calls `___cleanup_mem_pstate`.
+ *
+ * Without this handoff, `___cleanup_mem_pstate(src_ps)` would free live
+ * `still_objs_` (including `___sFOREIGN` OS devices referenced by surviving
+ * ports) and live `rc_head_` blocks, and silently drop `nonexecutable_wills_` /
+ * `executable_wills_` and `msection_free_list_`.
+ */
+void ___transfer_mem_pstate_on_shrink
+   ___P((___processor_state dst_ps,
+         ___processor_state src_ps),
+        (dst_ps,
+         src_ps)
+___processor_state dst_ps;
+___processor_state src_ps;)
+{
+  if (dst_ps == NULL || src_ps == NULL || dst_ps == src_ps)
+    return;
+
+  /* 1. Splice still_objs_ list and still-word accounting onto dst_ps. */
+  if (src_ps->mem.still_objs_ != 0)
+    {
+      ___WORD *base = ___CAST(___WORD*, src_ps->mem.still_objs_);
+      while (base[___STILL_LINK] != 0)
+        base = ___CAST(___WORD*, base[___STILL_LINK]);
+      base[___STILL_LINK] = dst_ps->mem.still_objs_;
+      dst_ps->mem.still_objs_ = src_ps->mem.still_objs_;
+      src_ps->mem.still_objs_ = 0;
+    }
+  dst_ps->mem.words_still_objs_ += src_ps->mem.words_still_objs_;
+  src_ps->mem.words_still_objs_ = 0;
+  dst_ps->mem.words_still_objs_deferred_ += src_ps->mem.words_still_objs_deferred_;
+  src_ps->mem.words_still_objs_deferred_ = 0;
+
+  /* 2. Splice reference-counted rc_head_ circular doubly-linked list onto dst_ps. */
+  GLOBAL_MEM_LOCK();
+  if (src_ps->mem.rc_head_.next != &src_ps->mem.rc_head_)
+    {
+      ___rc_header *first = src_ps->mem.rc_head_.next;
+      ___rc_header *last = src_ps->mem.rc_head_.prev;
+      ___rc_header *dst_next = dst_ps->mem.rc_head_.next;
+
+      dst_ps->mem.rc_head_.next = first;
+      first->prev = &dst_ps->mem.rc_head_;
+      last->next = dst_next;
+      dst_next->prev = last;
+
+      src_ps->mem.rc_head_.next = &src_ps->mem.rc_head_;
+      src_ps->mem.rc_head_.prev = &src_ps->mem.rc_head_;
+    }
+  GLOBAL_MEM_UNLOCK();
+
+  /* 3. Splice nonexecutable_wills_ list onto dst_ps (preserving 0 tag). */
+  if (___UNTAG(src_ps->mem.nonexecutable_wills_) != 0)
+    {
+      ___WORD curr = src_ps->mem.nonexecutable_wills_;
+      ___WORD will = ___SUBTYPED_FROM_START(___UNTAG(curr));
+      while (___UNTAG(___WILL_NEXT_FIELD(will)) != 0)
+        {
+          curr = ___WILL_NEXT_FIELD(will);
+          will = ___SUBTYPED_FROM_START(___UNTAG(curr));
+        }
+      ___WILL_NEXT_FIELD(will) = dst_ps->mem.nonexecutable_wills_;
+      dst_ps->mem.nonexecutable_wills_ = src_ps->mem.nonexecutable_wills_;
+      src_ps->mem.nonexecutable_wills_ = ___TAG(0, 0);
+    }
+
+  /* 4. Splice executable_wills_ list onto dst_ps (preserving ___EXECUTABLE_WILL tag). */
+  if (___UNTAG(src_ps->mem.executable_wills_) != 0)
+    {
+      ___WORD curr = src_ps->mem.executable_wills_;
+      ___WORD will = ___SUBTYPED_FROM_START(___UNTAG(curr));
+      while (___UNTAG(___WILL_NEXT_FIELD(will)) != 0)
+        {
+          curr = ___WILL_NEXT_FIELD(will);
+          will = ___SUBTYPED_FROM_START(___UNTAG(curr));
+        }
+      ___WILL_NEXT_FIELD(will) = dst_ps->mem.executable_wills_;
+      dst_ps->mem.executable_wills_ = src_ps->mem.executable_wills_;
+      src_ps->mem.executable_wills_ = ___TAG(0, ___EXECUTABLE_WILL);
+    }
+
+  /* 5. Splice msection_free_list_ and movable allocation accounting onto dst_ps. */
+  if (src_ps->mem.msection_free_list_ != NULL)
+    {
+      ___msection *ms = src_ps->mem.msection_free_list_;
+      while (ms->base[0] != 0)
+        ms = ___CAST(___msection*, ms->base[0]);
+      ms->base[0] = ___CAST(___WORD, dst_ps->mem.msection_free_list_);
+      dst_ps->mem.msection_free_list_ = src_ps->mem.msection_free_list_;
+      src_ps->mem.msection_free_list_ = NULL;
+    }
+
+  if (src_ps->mem.alloc_heap_ptr_ > src_ps->mem.alloc_heap_start_)
+    dst_ps->mem.words_prev_msections_ +=
+      ___CAST(___SIZE_TS, src_ps->mem.alloc_heap_ptr_ - src_ps->mem.alloc_heap_start_);
+  if (src_ps->mem.alloc_stack_start_ > src_ps->mem.alloc_stack_ptr_)
+    dst_ps->mem.words_prev_msections_ +=
+      ___CAST(___SIZE_TS, src_ps->mem.alloc_stack_start_ - src_ps->mem.alloc_stack_ptr_);
+  dst_ps->mem.words_prev_msections_ += src_ps->mem.words_prev_msections_;
+  src_ps->mem.words_prev_msections_ = 0;
+  src_ps->mem.alloc_heap_ptr_ = src_ps->mem.alloc_heap_start_;
+  src_ps->mem.alloc_stack_ptr_ = src_ps->mem.alloc_stack_start_;
+
+  dst_ps->mem.bytes_allocated_minus_occupied_ += src_ps->mem.bytes_allocated_minus_occupied_;
+  src_ps->mem.bytes_allocated_minus_occupied_ = 0.0;
 }
 
 
@@ -769,25 +883,22 @@ ___virtual_machine_state ___vms;)
 
 #endif
 
-  ___cleanup_mem_pstate (___PSTATE_FROM_PROCESSOR_ID(0,___vms));/*TODO: other processors?*/
+  {
+    int i;
+
+    for (i = 0; i < ___vms->processor_count; i++)
+      ___cleanup_mem_pstate (___PSTATE_FROM_PROCESSOR_ID(i,___vms));
+  }
 
   free_msections (&the_msections);
 
 #ifndef ___SINGLE_VM
 
-  /*
-   * Remove from virtual machine circular list.
-   */
-
-  /* It is assumed that ___GSTATE->vm_list_mut is currently locked */
-
-  {
-    ___virtual_machine_state prev = ___vms->prev;
-    ___virtual_machine_state next = ___vms->next;
-
-    next->prev = prev;
-    prev->next = next;
-  }
+  if (___vms->glos != 0)
+    {
+      ___FREE_MEM(___vms->glos);
+      ___vms->glos = 0;
+    }
 
 #endif
 
@@ -799,6 +910,9 @@ ___virtual_machine_state ___vms;)
 void ___cleanup_mem ___PVOID
 {
   free_psections ();
+#if !defined(___SINGLE_THREADED_VMS) || !defined(___SINGLE_VM)
+  ___MUTEX_DESTROY(___GSTATE->mem.global_mem_lock);
+#endif
 }
 
 

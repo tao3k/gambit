@@ -66,10 +66,10 @@ int direction;)
   ___device_file *d = ___CAST(___device_file*,self);
   int is_not_closed = 0;
 
-  if (d->base.base.read_stage != ___STAGE_CLOSED)
+  if (DEVICE_STAGE_LOAD (&d->base.base.read_stage) != ___STAGE_CLOSED)
     is_not_closed |= ___DIRECTION_RD;
 
-  if (d->base.base.write_stage != ___STAGE_CLOSED)
+  if (DEVICE_STAGE_LOAD (&d->base.base.write_stage) != ___STAGE_CLOSED)
     is_not_closed |= ___DIRECTION_WR;
 
   if (is_not_closed == 0)
@@ -79,8 +79,8 @@ int direction;)
     {
       /* Close file when both sides are closed. */
 
-      d->base.base.read_stage = ___STAGE_CLOSED; /* avoid multiple closes */
-      d->base.base.write_stage = ___STAGE_CLOSED;
+      DEVICE_STAGE_STORE (&d->base.base.read_stage, ___STAGE_CLOSED); /* avoid multiple closes */
+      DEVICE_STAGE_STORE (&d->base.base.write_stage, ___STAGE_CLOSED);
 
       if ((d->base.base.close_direction & d->base.base.direction)
           == d->base.base.direction)
@@ -111,9 +111,9 @@ int direction;)
         }
     }
   else if (is_not_closed & direction & ___DIRECTION_RD)
-    d->base.base.read_stage = ___STAGE_CLOSED;
+    DEVICE_STAGE_STORE (&d->base.base.read_stage, ___STAGE_CLOSED);
   else if (is_not_closed & direction & ___DIRECTION_WR)
-    d->base.base.write_stage = ___STAGE_CLOSED;
+    DEVICE_STAGE_STORE (&d->base.base.write_stage, ___STAGE_CLOSED);
 
   return ___FIX(___NO_ERR);
 }
@@ -137,8 +137,8 @@ ___device_select_state *state;)
 {
   ___device_file *d = ___CAST(___device_file*,self);
   int stage = (for_op == FOR_READING
-               ? d->base.base.read_stage
-               : d->base.base.write_stage);
+               ? DEVICE_STAGE_LOAD (&d->base.base.read_stage)
+               : DEVICE_STAGE_LOAD (&d->base.base.write_stage));
 
   if (pass == ___SELECT_PASS_1)
     {
@@ -178,8 +178,8 @@ ___device_select_state *state;)
 #ifdef USE_POSIX
 
       if (for_op == FOR_READING
-           ? ___FD_ISSET(d->fd, state->readfds)
-           : ___FD_ISSET(d->fd, state->writefds))
+           ? ___SELECT_FD_ISSET(state, d->fd, state->readfds)
+           : ___SELECT_FD_ISSET(state, d->fd, state->writefds))
         state->devs[i] = NULL;
 
 #endif
@@ -204,8 +204,8 @@ ___device_stream *self;)
 
   ___device_file *d = ___CAST(___device_file*,self);
 
-  if (d->base.base.read_stage != ___STAGE_CLOSED ||
-      d->base.base.write_stage != ___STAGE_CLOSED)
+  if (DEVICE_STAGE_LOAD (&d->base.base.read_stage) != ___STAGE_CLOSED ||
+      DEVICE_STAGE_LOAD (&d->base.base.write_stage) != ___STAGE_CLOSED)
     ___device_file_restore_initial_mode (d);
 
 #endif
@@ -223,7 +223,7 @@ int level;)
 {
   ___device_file *d = ___CAST(___device_file*,self);
 
-  if (d->base.base.write_stage == ___STAGE_OPEN)
+  if (DEVICE_STAGE_LOAD (&d->base.base.write_stage) == ___STAGE_OPEN)
     {
 #ifndef USE_POSIX
 #ifndef USE_WIN32
@@ -285,8 +285,8 @@ int whence;)
 {
   ___device_file *d = ___CAST(___device_file*,self);
 
-  if (d->base.base.read_stage == ___STAGE_OPEN ||
-      d->base.base.write_stage == ___STAGE_OPEN)
+  if (DEVICE_STAGE_LOAD (&d->base.base.read_stage) == ___STAGE_OPEN ||
+      DEVICE_STAGE_LOAD (&d->base.base.write_stage) == ___STAGE_OPEN)
     {
 #ifndef USE_POSIX
 #ifndef USE_WIN32
@@ -356,7 +356,7 @@ ___stream_index *len_done;)
 {
   ___device_file *d = ___CAST(___device_file*,self);
 
-  if (d->base.base.read_stage != ___STAGE_OPEN)
+  if (DEVICE_STAGE_LOAD (&d->base.base.read_stage) != ___STAGE_OPEN)
     return ___FIX(___CLOSED_DEVICE_ERR);
 
 #ifndef USE_POSIX
@@ -433,7 +433,7 @@ ___stream_index *len_done;)
 {
   ___device_file *d = ___CAST(___device_file*,self);
 
-  if (d->base.base.write_stage != ___STAGE_OPEN)
+  if (DEVICE_STAGE_LOAD (&d->base.base.write_stage) != ___STAGE_OPEN)
     return ___FIX(___CLOSED_DEVICE_ERR);
 
 #ifndef USE_POSIX

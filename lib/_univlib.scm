@@ -5199,6 +5199,9 @@ promise.then(onFulfilled, onRejected);
     (macro-check-foreign f 1 (foreign-address f)
       (##foreign-address f))))
 
+(define-prim (##current-vm-processor-count)
+  1)
+
 ;;;----------------------------------------------------------------------------
 
 ;; The thread system is started, so allow preemption.

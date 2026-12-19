@@ -34,10 +34,10 @@ int direction;)
   ___device_serial *d = ___CAST(___device_serial*,self);
   int is_not_closed = 0;
 
-  if (d->base.base.read_stage != ___STAGE_CLOSED)
+  if (DEVICE_STAGE_LOAD (&d->base.base.read_stage) != ___STAGE_CLOSED)
     is_not_closed |= ___DIRECTION_RD;
 
-  if (d->base.base.write_stage != ___STAGE_CLOSED)
+  if (DEVICE_STAGE_LOAD (&d->base.base.write_stage) != ___STAGE_CLOSED)
     is_not_closed |= ___DIRECTION_WR;
 
   if (is_not_closed == 0)
@@ -45,8 +45,8 @@ int direction;)
 
   if (is_not_closed == (___DIRECTION_RD|___DIRECTION_WR))
     {
-      d->base.base.read_stage = ___STAGE_CLOSED;
-      d->base.base.write_stage = ___STAGE_CLOSED;
+      DEVICE_STAGE_STORE (&d->base.base.read_stage, ___STAGE_CLOSED);
+      DEVICE_STAGE_STORE (&d->base.base.write_stage, ___STAGE_CLOSED);
 
       if ((d->base.base.close_direction & (___DIRECTION_RD|___DIRECTION_WR))
           == (___DIRECTION_RD|___DIRECTION_WR))
@@ -78,8 +78,8 @@ ___device_select_state *state;)
 {
   ___device_serial *d = ___CAST(___device_serial*,self);
   int stage = (for_op == FOR_READING
-               ? d->base.base.read_stage
-               : d->base.base.write_stage);
+               ? DEVICE_STAGE_LOAD (&d->base.base.read_stage)
+               : DEVICE_STAGE_LOAD (&d->base.base.write_stage));
 
   if (pass == ___SELECT_PASS_1)
     {
@@ -119,7 +119,7 @@ int level;)
 {
   ___device_serial *d = ___CAST(___device_serial*,self);
 
-  if (d->base.base.write_stage == ___STAGE_OPEN)
+  if (DEVICE_STAGE_LOAD (&d->base.base.write_stage) == ___STAGE_OPEN)
     {
       if (level > 0)
         {
@@ -161,7 +161,7 @@ ___stream_index *len_done;)
 {
   ___device_serial *d = ___CAST(___device_serial*,self);
 
-  if (d->base.base.read_stage != ___STAGE_OPEN)
+  if (DEVICE_STAGE_LOAD (&d->base.base.read_stage) != ___STAGE_OPEN)
     return ___FIX(___CLOSED_DEVICE_ERR);
 
   {
@@ -195,7 +195,7 @@ ___stream_index *len_done;)
 {
   ___device_serial *d = ___CAST(___device_serial*,self);
 
-  if (d->base.base.write_stage != ___STAGE_OPEN)
+  if (DEVICE_STAGE_LOAD (&d->base.base.write_stage) != ___STAGE_OPEN)
     return ___FIX(___CLOSED_DEVICE_ERR);
 
   {

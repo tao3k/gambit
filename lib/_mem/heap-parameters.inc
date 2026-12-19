@@ -217,9 +217,17 @@
 #define compute_msection_size(nb_sections) \
 (___CAST(___SIZE_TS,nb_sections) * ___MSECTION_SIZE)
 
+#define compute_parallel_gc_reserve() \
+((___VMSTATE_FROM_PSTATE(___ps)->processor_count > 1 && \
+  the_msections->nb_sections > \
+    compute_nb_msections_min(___VMSTATE_FROM_PSTATE(___ps)->processor_count) + \
+    ___VMSTATE_FROM_PSTATE(___ps)->processor_count) \
+ ? compute_msection_size(___VMSTATE_FROM_PSTATE(___ps)->processor_count) \
+ : 0)
+
 #define compute_free_heap_space_approximately() \
 (heap_size - compute_msection_size(nb_msections_assigned) \
- - occupied_words_still - overflow_reserve)
+ - occupied_words_still - overflow_reserve - compute_parallel_gc_reserve())
 
 #define compute_free_heap_space_in_msections(nb_sections) \
 (compute_msection_space(nb_sections - nb_msections_stacks) \

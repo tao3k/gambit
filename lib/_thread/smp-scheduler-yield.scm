@@ -402,6 +402,9 @@
 
     (##thread-boosted-priority-changed! thread) ;;TOO:integrate rescheduling
 
+    ;; release low-level lock of the thread
+    (macro-unlock-thread! thread)
+
     ;; the change of priority may have made a higher priority
     ;; thread runnable, check for this
 
@@ -475,7 +478,10 @@
     (if (##fl= (macro-base-priority floats)
                (macro-boosted-priority floats))
 
-      (##void)
+      (begin
+        ;; release low-level lock of the thread
+        (macro-unlock-thread! thread)
+        (##void))
 
       (begin
 
@@ -492,48 +498,64 @@
 
         (##thread-boosted-priority-changed! thread)
 
+        ;; release low-level lock of the thread
+        (macro-unlock-thread! thread)
+
         ;; the change of priority may have made a higher priority
         ;; thread runnable, check for this
 
         (macro-thread-reschedule-if-needed!)))))
 
+(define-prim (##thread-effective-priority-sync! thread)
+
+  (##declare (not interrupts-enabled))
+
+  ;; Assumes exclusive access to thread has been acquired.
+  ;; Acquire thread's btq and toq container locks (if any) BEFORE writing
+  ;; effective-priority so concurrent ##btq-insert!/##btq-reposition! and
+  ;; ##toq-insert!/##toq-reposition! on those queues never observe an
+  ;; unsynchronized priority write or broken RB-tree ordering. Uses trylock
+  ;; with thread-lock backoff to preserve lock ordering, and recomputes the
+  ;; target effective priority after any retry.
+
+  (let ((floats (macro-thread-floats thread)))
+    (let retry ()
+      (let ((btq (macro-thread-btq-container thread))
+            (toq (macro-thread-toq-container thread)))
+        (let ((need-toq? (and toq (##not (##eq? toq btq)))))
+          (if (or (##not btq) (macro-trylock-btq! btq))
+              (if (or (##not need-toq?) (macro-trylock-toq! toq))
+                  (let ((new-eff (macro-boosted-priority floats)))
+                    (if (##not (##fl= (macro-effective-priority floats) new-eff))
+                        (begin
+                          (macro-effective-priority-set! floats new-eff)
+                          (if (and btq (macro-btq-parent thread))
+                              (##btq-reposition! thread))
+                          (if (and toq (macro-toq-parent thread))
+                              (##toq-reposition! thread))))
+                    (if need-toq? (macro-unlock-toq! toq))
+                    (if btq (macro-unlock-btq! btq)))
+                  (begin
+                    (if btq (macro-unlock-btq! btq))
+                    (macro-unlock-thread! thread)
+                    (macro-lock-thread! thread)
+                    (retry)))
+              (begin
+                (macro-unlock-thread! thread)
+                (macro-lock-thread! thread)
+                (retry))))))))
+
 (define-prim (##thread-boosted-priority-changed! thread)
 
   (##declare (not interrupts-enabled))
 
-  (let ((floats (macro-thread-floats thread)))
-    (cond ((##fl<
-            (macro-effective-priority floats)
-            (macro-boosted-priority floats))
-           (macro-effective-priority-set!
-            floats
-            (macro-boosted-priority floats))
-           (##thread-effective-priority-changed! thread #t))
-          ((##fl=
-            (macro-effective-priority floats)
-            (macro-temp (macro-thread-floats (macro-current-processor))))
-           (##thread-effective-priority-downgrade! thread)))))
+  (##thread-effective-priority-sync! thread))
 
 (define-prim (##thread-effective-priority-changed! thread effective-priority-increased?)
 
   (##declare (not interrupts-enabled))
 
-  (if (macro-toq-parent thread)
-    (##toq-reposition! thread)) ;; reposition thread in the toq it is in
-
-  (if (macro-btq-parent thread)
-    (begin
-      (##btq-reposition! thread) ;; reposition thread in the btq it is in
-
-      ;; make sure the owner of the blocked thread queue
-      ;; (i.e. mutex, condvar, etc) inherits the thread's effective
-      ;; priority
-
-      (let ((owner (macro-btq-owner (macro-thread->btq thread))))
-        (if (macro-thread? owner)
-          (if effective-priority-increased?
-            (macro-thread-inherit-priority! owner thread)
-            (##thread-effective-priority-downgrade! owner)))))))
+  (##thread-effective-priority-sync! thread))
 
 ;; (##thread-effective-priority-downgrade! thread) is called to
 ;; recompute the effective priority of a thread.  It is only called in
@@ -544,37 +566,5 @@
 
   (##declare (not interrupts-enabled))
 
-  (let ((floats (macro-thread-floats thread)))
-
-    ;; save old effective priority for later
-
-    (macro-temp-set!
-     (macro-thread-floats (macro-current-processor))
-     (macro-effective-priority floats))
-
-    ;; compute the maximum of the boosted priority and the
-    ;; effective priority of all the threads in blocked thread
-    ;; queues (i.e. mutexes, condvars, etc) owned by the thread
-
-    (macro-effective-priority-set!
-     floats
-     (macro-boosted-priority floats))
-
-    (let loop ((btq (macro-btq-deq-next thread)))
-      (if (##not (##eq? btq thread))
-          (macro-if-btq-next
-           btq
-           next
-           (let ((next-floats (macro-thread-floats next)))
-             (if (##fl< (macro-effective-priority floats)
-                        (macro-effective-priority next-floats))
-                 (macro-effective-priority-set!
-                  floats
-                  (macro-effective-priority next-floats)))))
-          (loop (macro-btq-deq-next btq))))
-
-    (if (##not (##fl=
-                (macro-temp (macro-thread-floats (macro-current-processor)))
-                (macro-effective-priority floats)))
-      (##thread-effective-priority-changed! thread #f))))
+  (##thread-effective-priority-sync! thread))
 

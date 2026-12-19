@@ -505,6 +505,8 @@
   (##declare (not interrupts-enabled))
   (##first-argument (execute)))
 
+(define ##trace-break-mutex (##make-mutex 'trace-break))
+
 (define ##trace-list '())
 
 (define-prim (##trace proc)
@@ -515,21 +517,27 @@
       (if (##not (##memq proc ##trace-list))
           (set! ##trace-list (##cons proc ##trace-list)))))
 
-  (let ((hook (##interp-procedure-default-entry-hook proc)))
-    (if hook
-        (setup hook)
-        (let ((new-hook (##make-default-entry-hook)))
-          (##interp-procedure-entry-hook-set! proc new-hook)
-          (setup new-hook)))))
+  (##with-mutex
+   ##trace-break-mutex
+   (lambda ()
+     (let ((hook (##interp-procedure-default-entry-hook proc)))
+       (if hook
+           (setup hook)
+           (let ((new-hook (##make-default-entry-hook)))
+             (##interp-procedure-entry-hook-set! proc new-hook)
+             (setup new-hook)))))))
 
 (define-prim (##untrace proc)
-  (let ((hook (##interp-procedure-default-entry-hook proc)))
-    (if hook
-        (let ((settings (##closure-ref hook 1)))
-          (##vector-set! settings 1 #f)
-          (if (##not (##vector-ref settings 0))
-              (##interp-procedure-entry-hook-set! proc #f))))
-    (set! ##trace-list (##remq proc ##trace-list))))
+  (##with-mutex
+   ##trace-break-mutex
+   (lambda ()
+     (let ((hook (##interp-procedure-default-entry-hook proc)))
+       (if hook
+           (let ((settings (##closure-ref hook 1)))
+             (##vector-set! settings 1 #f)
+             (if (##not (##vector-ref settings 0))
+                 (##interp-procedure-entry-hook-set! proc #f))))
+       (set! ##trace-list (##remq proc ##trace-list))))))
 
 (define-prim (trace . args)
   (if (##pair? args)
@@ -557,21 +565,27 @@
       (if (##not (##memq proc ##break-list))
           (set! ##break-list (##cons proc ##break-list)))))
 
-  (let ((hook (##interp-procedure-default-entry-hook proc)))
-    (if hook
-        (setup hook)
-        (let ((new-hook (##make-default-entry-hook)))
-          (##interp-procedure-entry-hook-set! proc new-hook)
-          (setup new-hook)))))
+  (##with-mutex
+   ##trace-break-mutex
+   (lambda ()
+     (let ((hook (##interp-procedure-default-entry-hook proc)))
+       (if hook
+           (setup hook)
+           (let ((new-hook (##make-default-entry-hook)))
+             (##interp-procedure-entry-hook-set! proc new-hook)
+             (setup new-hook)))))))
 
 (define-prim (##unbreak proc)
-  (let ((hook (##interp-procedure-default-entry-hook proc)))
-    (if hook
-        (let ((settings (##closure-ref hook 1)))
-          (##vector-set! settings 0 #f)
-          (if (##not (##vector-ref settings 1))
-              (##interp-procedure-entry-hook-set! proc #f))))
-    (set! ##break-list (##remq proc ##break-list))))
+  (##with-mutex
+   ##trace-break-mutex
+   (lambda ()
+     (let ((hook (##interp-procedure-default-entry-hook proc)))
+       (if hook
+           (let ((settings (##closure-ref hook 1)))
+             (##vector-set! settings 0 #f)
+             (if (##not (##vector-ref settings 1))
+                 (##interp-procedure-entry-hook-set! proc #f))))
+       (set! ##break-list (##remq proc ##break-list))))))
 
 (define-prim (break . args)
   (if (##pair? args)

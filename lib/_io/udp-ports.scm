@@ -78,13 +78,13 @@
       (##declare (not interrupts-enabled))
       (if (##fx= direction (macro-direction-in))
 
-        (##wait-for-io!
-         (macro-udp-port-rdevice-condvar port)
-         (macro-port-rtimeout port))
+        (macro-port-lock-and-wait-for-read!
+         port
+         (macro-udp-port-rdevice-condvar port))
 
-        (##wait-for-io!
-         (macro-udp-port-wdevice-condvar port)
-         (macro-port-wtimeout port))))
+        (macro-port-lock-and-wait-for-write!
+         port
+         (macro-udp-port-wdevice-condvar port))))
 
     (define (close port prim arg1)
 
@@ -365,17 +365,13 @@
 
                  ;; the read would block, so wait and then try again
 
-                 (macro-port-mutex-unlock! port)
-                 (let ((continue?
-                        (or (##wait-for-io!
-                             (macro-udp-port-rdevice-condvar port)
-                             (macro-port-rtimeout port))
-                            ((macro-port-rtimeout-thunk port)))))
-                   (if continue?
-                       (begin
-                         (macro-port-mutex-lock! port) ;; regain access to port
-                         (loop))
-                       eof)))
+                 (if (macro-port-wait-for-read!
+                      port
+                      (macro-udp-port-rdevice-condvar port))
+                     (begin
+                       (macro-port-mutex-lock! port) ;; regain access to port
+                       (loop))
+                     eof))
 
                 (else
 
@@ -569,17 +565,13 @@
 
                  ;; the write would block, so wait and then try again
 
-                 (macro-port-mutex-unlock! port)
-                 (let ((continue?
-                        (or (##wait-for-io!
-                             (macro-udp-port-wdevice-condvar port)
-                             (macro-port-wtimeout port))
-                            ((macro-port-wtimeout-thunk port)))))
-                   (if continue?
-                       (begin
-                         (macro-port-mutex-lock! port) ;; regain access to port
-                         (loop))
-                       #f)))
+                 (if (macro-port-wait-for-write!
+                      port
+                      (macro-udp-port-wdevice-condvar port))
+                     (begin
+                       (macro-port-mutex-lock! port) ;; regain access to port
+                       (loop))
+                     #f))
 
                 (else
 
