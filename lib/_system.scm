@@ -872,6 +872,73 @@ c-declare-end
 
 )
 
+ ((js)
+
+(define-prim (##equal? obj1 obj2)
+
+  ;; the objects compared before looking for sharing and cycles
+  (define fuel 1000)
+
+  ;; union-find on the objects compared after that, in a host Map from an
+  ;; object to another object of its equivalence class
+  (define classes #f)
+
+  (define (find obj)
+    (let ((next
+           (##inline-host-expression
+            "(@1@.has(@2@) ? @1@.get(@2@) : false)"
+            classes
+            obj)))
+      (if next
+          (let ((class (find next)))
+            (if (##not (##eq? class next))
+                (##inline-host-statement "@1@.set(@2@,@3@);" classes obj class))
+            class)
+          obj)))
+
+  ;; whether obj1 and obj2 are already in the same equivalence class; if not,
+  ;; they are in the same class from now on
+  (define (same-class! obj1 obj2)
+    (if (##fx> fuel 0)
+        (begin
+          (set! fuel (##fx- fuel 1))
+          #f)
+        (begin
+          (if (##not classes)
+              (set! classes (##inline-host-expression "new Map()")))
+          (let ((class1 (find obj1))
+                (class2 (find obj2)))
+            (or (##eq? class1 class2)
+                (begin
+                  (##inline-host-statement "@1@.set(@2@,@3@);"
+                                           classes
+                                           class1
+                                           class2)
+                  #f))))))
+
+  (##define-macro (profile! i)
+    `#f) ;; disable profiling
+
+  (macro-define-equal-objs?
+   equal-objs? ()
+   #f
+
+   (##define-macro (macro-table-hash obj) `#f)
+
+   (##define-macro (true) `#t)
+   (##define-macro (false) `#f)
+
+   (##define-macro (recursion obj1 obj2 tail-expr)
+     `(or (same-class! ,obj1 ,obj2)
+          ,tail-expr))
+
+   (##define-macro (conj equal-obj?-expr tail-expr)
+     `(and ,equal-obj?-expr ,tail-expr)))
+
+  (equal-objs? obj1 obj2))
+
+)
+
  (else
 
 (define-prim (##equal? obj1 obj2)
