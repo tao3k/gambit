@@ -5,28 +5,28 @@ Gambit and the changes we maintain in this fork.
 
 | Commit | Change | Upstream |
 |---|---|---|
-| [`7f5bf517`](https://git.cons.io/mighty-gerbils/gambit/commit/7f5bf517372ab440d97ecd1b240d2e7476bf6f66) | [js] Make flexpt return 1 in the same special cases as pow in C | [#1075](https://github.com/gambit/gambit/pull/1075) (merged) |
-| [`81f44415`](https://git.cons.io/mighty-gerbils/gambit/commit/81f444158984a69c5073312e75fcb71926ebab6d) | [js] Don't overflow the JavaScript stack when a deep recursion returns | [#1078](https://github.com/gambit/gambit/pull/1078) |
-| [`7f77eaff`](https://git.cons.io/mighty-gerbils/gambit/commit/7f77eaff8e153f7921a1facacce244570d64af27) | [js] Fix the decoding of 4-byte UTF-8 and of u8vector ports | [#1077](https://github.com/gambit/gambit/pull/1077) |
-| [`cf89de21`](https://git.cons.io/mighty-gerbils/gambit/commit/cf89de21f85d7e44dbb8ffd37b95fd26fa51acc0) | Count the largest flonum as finite on the universal targets | no PR yet |
-| [`564d9dac`](https://git.cons.io/mighty-gerbils/gambit/commit/564d9dac454b991cfddc33110d00705985383390) | Accept any number of arguments in inlined fxmax, fxmin, flmax and flmin | no PR yet |
-| [`2d97d2d0`](https://git.cons.io/mighty-gerbils/gambit/commit/2d97d2d04ca12dba2ea7c657efd0f3a03978f391) | Use typed arrays for the constants that are homogeneous vectors | no PR yet |
-| [`900cd00f`](https://git.cons.io/mighty-gerbils/gambit/commit/900cd00f27ca63824f91fbfd35f53c0ca325f44c) | [js] Intern the symbol and the keyword named `__proto__` | no PR yet |
-| [`1d3c35ab`](https://git.cons.io/mighty-gerbils/gambit/commit/1d3c35abbec3883f1f1ae76f135c46594e1ce9dc) | Define ##fast-call on the universal targets | [#1076](https://github.com/gambit/gambit/pull/1076) (closed) |
-| [`8b7a9328`](https://git.cons.io/mighty-gerbils/gambit/commit/8b7a9328445c3a77cde966632311a94fdf4205ac) | Check the type of the index in safe vector accesses on the universal targets | no PR yet |
-| [`8b345268`](https://git.cons.io/mighty-gerbils/gambit/commit/8b345268a02144de66c8da3a377d940ae3250ebe) | Return the old value from vector-inc! on the universal targets | no PR yet |
-| [`6d005d73`](https://git.cons.io/mighty-gerbils/gambit/commit/6d005d734e728824a3805e52588e4de3699b22c1) | [js, python] Put a number in parentheses before a member access | no PR yet |
-| [`6a546a7a`](https://git.cons.io/mighty-gerbils/gambit/commit/6a546a7a3e99a76058daf309baa935748010a49f) | Define the portable procedures of _kernel.scm on all targets | no PR yet |
-| [`2f42548c`](https://git.cons.io/mighty-gerbils/gambit/commit/2f42548c9027e199e850f1ae1266dd47e5159740) | [js] Support file times, and closing an event queue | no PR yet |
-| [`4cbedb31`](https://git.cons.io/mighty-gerbils/gambit/commit/4cbedb313e68512a9ea97ab1f16a7983a5968d19) | [js] Preempt threads in compiled code, and do not sleep in interpreted code | no PR yet |
-| [`9e2b8927`](https://git.cons.io/mighty-gerbils/gambit/commit/9e2b8927dac25efe443b507257a4283f7b4e8962) | [js] Move the elements of vectors without a Scheme loop | no PR yet |
-| [`04c2822d`](https://git.cons.io/mighty-gerbils/gambit/commit/04c2822de8387cfc533d4d9702c3d0870bdeea51) | Convert whole flonums to exact integers faster | [#1079](https://github.com/gambit/gambit/pull/1079) (merged) |
-| [`28a205d8`](https://git.cons.io/mighty-gerbils/gambit/commit/28a205d84e20d7b6a9ba6deabc34cbb8b4233574) | Use named constants in the fast path of ##flonum->exact | [#1081](https://github.com/gambit/gambit/pull/1081) |
-| [`ac2515e2`](https://git.cons.io/mighty-gerbils/gambit/commit/ac2515e26de55dc6966030c1296a26354105add4) | Implement ##structure-instance-of? in the universal backend | [#1080](https://github.com/gambit/gambit/pull/1080) |
-| [`f35949fa`](https://git.cons.io/mighty-gerbils/gambit/commit/f35949faaa8c723f8d5184f47804af54e1e41fcf) | Use GCC `preserve_none` for Scheme hosts on x86-64 and AArch64 Linux | Gerbil fork only |
-| [`08453444`](https://git.cons.io/mighty-gerbils/gambit/commit/08453444d3a62504a4c94e6c3e52043be1f6ed17) | Add the `#!missing-argument` special object | Gerbil fork only |
-| [`56d7799a`](https://git.cons.io/mighty-gerbils/gambit/commit/56d7799a075dded66a3a16db7d69a55241a0b931) | [js] Read more JavaScript in SIX: objects, arrow functions, `??`, `?.`, spread, regular expressions and template literals; with [`20c242fb`](https://git.cons.io/mighty-gerbils/gambit/commit/20c242fb), `a?.5:b` is `a ? .5 : b` | [#1082](https://github.com/gambit/gambit/pull/1082) |
-| [`f594c5aa`](https://git.cons.io/mighty-gerbils/gambit/commit/f594c5aa568a6631b83c6af5cdfda84076cf6a57) | [js] SIX: a lone `\` escapes to Scheme and a backquote opens a template literal; `##six-escape-to-scheme` set to `` #\` `` gives the old syntax | [#1082](https://github.com/gambit/gambit/pull/1082), as asked in its review |
+| [`aac2800b`](https://git.cons.io/mighty-gerbils/gambit/commit/aac2800ba03e4909b124e2a1962be70672ec2f54) | [js] Make flexpt return 1 in the same special cases as pow in C | [#1075](https://github.com/gambit/gambit/pull/1075) (merged) |
+| [`7e1dc81e`](https://git.cons.io/mighty-gerbils/gambit/commit/7e1dc81eb943e14a8941e12b7e4de9b0dcdc2503) | [js] Don't overflow the JavaScript stack when a deep recursion returns | [#1078](https://github.com/gambit/gambit/pull/1078) |
+| [`61d84451`](https://git.cons.io/mighty-gerbils/gambit/commit/61d844518225d0985a12776f3c82a96febe6c7d0) | [js] Fix the decoding of 4-byte UTF-8 and of u8vector ports | [#1077](https://github.com/gambit/gambit/pull/1077) |
+| [`bd66b3ae`](https://git.cons.io/mighty-gerbils/gambit/commit/bd66b3ae05c99b84e55aec0524ae449f439c4787) | Count the largest flonum as finite on the universal targets | no PR yet |
+| [`cdd19d54`](https://git.cons.io/mighty-gerbils/gambit/commit/cdd19d54f7d6eb57d79441daa81314ea697fd9f7) | Accept any number of arguments in inlined fxmax, fxmin, flmax and flmin | no PR yet |
+| [`66dc01e9`](https://git.cons.io/mighty-gerbils/gambit/commit/66dc01e94465a2043992a65198c389d62e1a8c59) | Use typed arrays for the constants that are homogeneous vectors | no PR yet |
+| [`ad45308e`](https://git.cons.io/mighty-gerbils/gambit/commit/ad45308e2ce3f10b30acfc7ffb0fb78b653a06ec) | [js] Intern the symbol and the keyword named `__proto__` | no PR yet |
+| [`e6e1cf1d`](https://git.cons.io/mighty-gerbils/gambit/commit/e6e1cf1da5ea296b01a8b60162067ad94a1e87a5) | Define ##fast-call on the universal targets | [#1076](https://github.com/gambit/gambit/pull/1076) (closed) |
+| [`146d94a8`](https://git.cons.io/mighty-gerbils/gambit/commit/146d94a855aa76ef5140f39731579960eb0e5e4d) | Check the type of the index in safe vector accesses on the universal targets | no PR yet |
+| [`aa4af260`](https://git.cons.io/mighty-gerbils/gambit/commit/aa4af260aca8c03151f99899ddf0506c9f4155cb) | Return the old value from vector-inc! on the universal targets | no PR yet |
+| [`82936c2c`](https://git.cons.io/mighty-gerbils/gambit/commit/82936c2c0a3f6af986668eed6b6e63c7c2865f2f) | [js, python] Put a number in parentheses before a member access | no PR yet |
+| [`dc2ee68d`](https://git.cons.io/mighty-gerbils/gambit/commit/dc2ee68d97deea09f238efa0e45cd425d7a33c11) | Define the portable procedures of _kernel.scm on all targets | no PR yet |
+| [`e7ef6bfd`](https://git.cons.io/mighty-gerbils/gambit/commit/e7ef6bfd3bc0956727be9d9acc566f40f07a545e) | [js] Support file times, and closing an event queue | no PR yet |
+| [`371ba3b8`](https://git.cons.io/mighty-gerbils/gambit/commit/371ba3b871428f08df599558b12d78865f376fd6) | [js] Preempt threads in compiled code, and do not sleep in interpreted code | no PR yet |
+| [`87e8cdce`](https://git.cons.io/mighty-gerbils/gambit/commit/87e8cdce32f1e6333a3dba4389512c348710de23) | [js] Move the elements of vectors without a Scheme loop | no PR yet |
+| [`8e6fa11c`](https://git.cons.io/mighty-gerbils/gambit/commit/8e6fa11ca0775d62b1667254b9d7c79768d8d3b0) | Convert whole flonums to exact integers faster | [#1079](https://github.com/gambit/gambit/pull/1079) (merged) |
+| [`9972e5ad`](https://git.cons.io/mighty-gerbils/gambit/commit/9972e5add3593a4444708af775db84c3cb8d7965) | Use named constants in the fast path of ##flonum->exact | [#1081](https://github.com/gambit/gambit/pull/1081) |
+| [`867d6769`](https://git.cons.io/mighty-gerbils/gambit/commit/867d6769b1554cd8c187407e9ca8036be5567063) | Implement ##structure-instance-of? in the universal backend | [#1080](https://github.com/gambit/gambit/pull/1080) |
+| [`4f3b1963`](https://git.cons.io/mighty-gerbils/gambit/commit/4f3b1963ef1b16639358e2f7a8b8280047bef480) | Use GCC `preserve_none` for Scheme hosts on x86-64 and AArch64 Linux | Gerbil fork only |
+| [`58d3bf7d`](https://git.cons.io/mighty-gerbils/gambit/commit/58d3bf7d635a742143a0342ee76e74c446d806ac) | Add the `#!missing-argument` special object | Gerbil fork only |
+| [`35d81919`](https://git.cons.io/mighty-gerbils/gambit/commit/35d81919d3e17f54e302c2c6707301b501c2817a) | [js] Read more JavaScript in SIX: objects, arrow functions, `??`, `?.`, spread, regular expressions and template literals; with [`04e456e4`](https://git.cons.io/mighty-gerbils/gambit/commit/20c242fb), `a?.5:b` is `a ? .5 : b` | [#1082](https://github.com/gambit/gambit/pull/1082) |
+| [`545a84c1`](https://git.cons.io/mighty-gerbils/gambit/commit/545a84c1aeb2e7f8c5c8fd25fd4217a7590323f4) | [js] SIX: a lone `\` escapes to Scheme and a backquote opens a template literal; `##six-escape-to-scheme` set to `` #\` `` gives the old syntax | [#1082](https://github.com/gambit/gambit/pull/1082), as asked in its review |
 
 When you add a fix, commit it with its tests, and then add it to this table. When Gambit merges one,
 write that here too: the next merge of upstream may conflict with our version, and then upstream's
