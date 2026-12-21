@@ -34,11 +34,12 @@ static inline int gc_movable0_loc
 ___msection *sec;
 ___WORD *hdr_ptr;)
 {
+  unsigned char role = ___U8_LOAD_ACQUIRE(&sec->gc_role);
   if (sec->gc_gen == 2)
-    return (sec->gc_role == 6) ? 1 : 2;
-  if (sec->gc_role == 7)
+    return (role == 6) ? 1 : 2;
+  if (role == 7)
     {
-      if (sec->gc_full_span != 0)
+      if (___U8_LOAD_ACQUIRE(&sec->gc_full_span) != 0)
         return 2;
       {
         ___WORD *half_base = sec->base + sec->active_offset;
@@ -71,7 +72,7 @@ ___WORD *hdr_ptr;)
 {
   ___UWORD sec_u = ___CAST(___UWORD, hdr_ptr) & ~___GC_MSECTION_ALIGN_MASK;
   ___UWORD epoch =
-    ___CAST(___UWORD, ___WORD_LOAD_RELAXED(&___vms->mem.surv_claim_epoch_));
+    ___CAST(___UWORD, ___WORD_LOAD_ACQUIRE(&___vms->mem.surv_claim_epoch_));
   unsigned int idx;
   ___UWORD ent;
 
@@ -91,7 +92,8 @@ ___WORD *hdr_ptr;)
   {
     ___msection *src_sec = ___CAST(___msection*, sec_u);
     int loc = gc_movable0_loc (src_sec, hdr_ptr);
-    if (!(src_sec->gc_role == 7 && src_sec->gc_full_span == 0))
+    if (!(___U8_LOAD_ACQUIRE(&src_sec->gc_role) == 7 &&
+          ___U8_LOAD_ACQUIRE(&src_sec->gc_full_span) == 0))
       ___ps->mem.gc_m0_loc_cache_[idx] = sec_u | ___CAST(___UWORD, loc);
     return loc;
   }
@@ -117,12 +119,15 @@ ___WORD *hdr_ptr;)
 
 
 static inline void gc_dirty_mature_range
-   ___P((___msection *sec,
+   ___P((___virtual_machine_state ___vms,
+         ___msection *sec,
          ___WORD *lo,
          ___WORD *hi),
-        (sec,
+        (___vms,
+         sec,
          lo,
          hi)
+___virtual_machine_state ___vms;
 ___msection *sec;
 ___WORD *lo;
 ___WORD *hi;)
@@ -140,7 +145,7 @@ ___WORD *hi;)
       c1 = ___GC_MSECTION_CARDS - 1u;
     for (c = c0; c <= c1; c++)
       ___U8_STORE_RELEASE(&sec->card_bytes[c], 1);
-    ___WORD_STORE_RELEASE(&sec->card_dirty_any, 1);
+    gc_mark_section_dirty_vmstate (___vms, sec);
   }
 }
 
@@ -184,13 +189,17 @@ ___HIDDEN void set_surv_heap_msection
 ___processor_state ___ps;
 ___msection *ms;)
 {
+  ms->minor_scan_words = 0;
+  ms->minor_scan_dirty = 0;
+  gc_section_reset_cards (ms);
+  gc_section_reset_card_starts (ms);
   if (ms != stack_msection &&
       (ms->gc_flags & ___GC_SEC_VIRGIN_EMPTY) != 0 &&
       ___GSTATE->setup_params.max_heap == 0 &&
       ___VMSTATE_FROM_PSTATE(___ps)->mem.custom_msection_alloc_ == 0)
     {
       ms->active_offset = 0;
-      ms->gc_full_span = 1;
+      ___U8_STORE_RELEASE(&ms->gc_full_span, 1);
       ms->gc_flags &= ~___GC_SEC_VIRGIN_EMPTY;
       surv_msection = ms;
       surv_heap_start = ms->base;
@@ -199,7 +208,7 @@ ___msection *ms;)
     }
   else
     {
-      ms->gc_full_span = 0;
+      ___U8_STORE_RELEASE(&ms->gc_full_span, 0);
       surv_msection = ms;
       surv_heap_start = ms->base + ms->active_offset;
       surv_heap_limit = surv_heap_start + (___MSECTION_SIZE >> 1);
@@ -221,13 +230,13 @@ ___processor_state ___ps;)
           *surv_heap_ptr++ = NULL_CHUNK_LINK;
           sm->mature_words =
             ___CAST(___SIZE_TS, surv_heap_ptr - surv_heap_start);
-          sm->gc_role = 7;
+          ___U8_STORE_RELEASE(&sm->gc_role, 7);
         }
       else
         {
           sm->mature_words = 0;
-          sm->gc_role = 0;
-          sm->gc_full_span = 0;
+          ___U8_STORE_RELEASE(&sm->gc_role, 0);
+          ___U8_STORE_RELEASE(&sm->gc_full_span, 0);
         }
       surv_msection = 0;
       surv_heap_start = 0;
@@ -250,7 +259,7 @@ ___processor_state ___ps;)
     {
       surv_msection->mature_words =
         ___CAST(___SIZE_TS, surv_heap_ptr - surv_heap_start);
-      surv_msection->gc_role = 7;
+      ___U8_STORE_RELEASE(&surv_msection->gc_role, 7);
       surv_msection = 0;
     }
 
@@ -258,8 +267,31 @@ ___processor_state ___ps;)
   if (the_msections == 0 ||
       alloc_msection == 0 ||
       (nb_msections_assigned != nb_msections_mature + nb_msections_survivor &&
-       (alloc_msection->next == 0 || alloc_msection->next->gc_role == 8)))
-    ms = 0;
+       (alloc_msection->next == 0 ||
+        alloc_msection->next->gc_role == 8 ||
+        alloc_msection->next->gc_role == 9)))
+    {
+      if (the_msections != 0 &&
+          alloc_msection != 0 &&
+          gc_policy_allow_ondemand_copy_tospace (___GSTATE->setup_params.max_heap,
+                                                 custom_msection_alloc != 0,
+                                                 gc_is_minor))
+        {
+          ___msection *fresh =
+            splice_fresh_msection_after_without_locking (___VMSTATE_FROM_PSTATE(___ps), &the_msections, alloc_msection);
+          if (fresh != 0)
+            {
+              alloc_msection = fresh;
+              gc_int_store_relaxed (&nb_msections_assigned, nb_msections_assigned + 1);
+              ___VMSTATE_FROM_PSTATE(___ps)->mem.full_compact_radix_dirty_ = 1u;
+              ms = fresh;
+            }
+          else
+            ms = 0;
+        }
+      else
+        ms = 0;
+    }
   else
     ms = next_msection_without_locking (___ps, stack_msection);
   ALLOC_MEM_UNLOCK();
@@ -275,10 +307,10 @@ ___processor_state ___ps;)
       return 0;
     }
 
-  ms->gc_role = 7;
   set_surv_heap_msection (___ps, ms);
-  if (ms->gc_full_span == 0)
-    ___FETCH_AND_ADD_WORD(&___VMSTATE_FROM_PSTATE(___ps)->mem.surv_claim_epoch_, 1);
+  ___U8_STORE_RELEASE(&ms->gc_role, 7);
+  ___SHARED_MEMORY_BARRIER();
+  ___WORD_FETCH_ADD_ACQ_REL(&___VMSTATE_FROM_PSTATE(___ps)->mem.surv_claim_epoch_, 1);
   prepare_surv_msection (___ps);
   return 1;
 }
@@ -388,11 +420,19 @@ ___WORD **next_cell_out;)
           *salloc_io = salloc;
           *slimit_io = slimit;
           *cell = fw;
-          if (___HD_TYP(___BODY0(fw)[-1]) == ___MOVABLE0)
+          if (___HD_TYP(___WORD_LOAD_ACQUIRE(___CAST(___VOLATILE ___WORD*, ___BODY0(fw) - 1))) == ___MOVABLE0)
             {
+              ___virtual_machine_state vms = ___VMSTATE_FROM_PSTATE(___ps);
               ___ps->mem.gc_saw_surv_ = 1;
+              if (vms->mem.custom_msection_alloc_ == 0)
+                {
+                  ___msection *s2 = ___CAST(___msection*,
+                    ___CAST(___UWORD, ___BODY0(fw) - 1) & ~___GC_MSECTION_ALIGN_MASK);
+                  if (s2->gc_gen == 2)
+                    ___ps->mem.gc_saw_old_surv_ = 1;
+                }
               if (*tail_mat_sec_io != 0)
-                gc_dirty_mature_range (*tail_mat_sec_io, cell, cell + 1);
+                gc_dirty_mature_range (vms, *tail_mat_sec_io, cell, cell + 1);
             }
           *next_cell_out = 0;
           return 1;
@@ -401,9 +441,10 @@ ___WORD **next_cell_out;)
 #endif
 
   *cell = ___TAG(salloc - ___REFERENCE_TO_BODY, ___TYP(obj));
+  record_mature_obj_start (surv_msection, salloc - 1);
   ___ps->mem.gc_saw_surv_ = 1;
   if (*tail_mat_sec_io != 0)
-    gc_dirty_mature_range (*tail_mat_sec_io, cell, cell + 1);
+    gc_dirty_mature_range (___VMSTATE_FROM_PSTATE(___ps), *tail_mat_sec_io, cell, cell + 1);
   *tail_mat_sec_io = 0;
 
   if (words > 0 && subtype <= ___sBOXVALUES)
@@ -439,7 +480,7 @@ ___WORD **next_cell_out;)
         {
           surv_msection->mature_words =
             ___CAST(___SIZE_TS, surv_heap_ptr - surv_heap_start);
-          surv_msection->gc_role = 7;
+          ___U8_STORE_RELEASE(&surv_msection->gc_role, 7);
           surv_msection = 0;
           surv_heap_ptr = 0;
           surv_heap_limit = 0;
@@ -598,8 +639,24 @@ ___msection *s;)
 
   s->gc_gen = 1;
   s->gc_role = 1;
+  s->gc_flags |= ___GC_SEC_HAS_PTRS;
   ___vms->mem.nb_msections_mature_++;
   ___vms->mem.occupied_words_mature_movable_ += s->mature_words;
+  if (___GC_ATOMIC_LOAD_ACQUIRE(&___vms->mem.major_phase_) == ___GC_MAJOR_CONCURRENT_SWEEP &&
+      s->mature_words > 0)
+    {
+#ifndef ___SINGLE_THREADED_VMS
+      ___WORD_FETCH_ADD_RELEASE(&___vms->mem.major_sweep_live_words_,
+                                ___CAST(___WORD, s->mature_words));
+#else
+      ___vms->mem.major_sweep_live_words_ += ___CAST(___WORD, s->mature_words);
+#endif
+    }
+  gc_record_post_snap_sec_vmstate (___vms, s);
+  if (s->major_hole_count > 0)
+    gc_record_hole_sec_vmstate (___vms, s);
+  if ((s->gc_flags & ___GC_SEC_HAS_WEAK) != 0)
+    gc_mark_section_has_weak_vmstate (___vms, s);
 }
 
 
@@ -619,6 +676,12 @@ ___virtual_machine_state ___vms;)
   if (ms != 0)
     {
       ___msection *s = ms->head;
+      while (s != 0)
+        {
+          s->weak_hinted = 0;
+          s = s->next;
+        }
+      s = ms->head;
       int n = ___vms->mem.nb_msections_mature_ + ___vms->mem.nb_msections_survivor_;
       while (n > 0 && s != 0)
         {
@@ -638,6 +701,21 @@ ___virtual_machine_state ___vms;)
     {
       ___vms->mem.young_head_ = 0;
     }
+  ___WORD_STORE_RELEASE(&___vms->mem.dirty_sec_hint_count_, 0);
+  ___WORD_STORE_RELEASE(&___vms->mem.dirty_sec_hint_overflow_, 0);
+  ___vms->mem.dirty_sec_scan_count_ = 0;
+  ___vms->mem.dirty_sec_scan_overflow_ = 0;
+  ___WORD_STORE_RELEASE(&___vms->mem.post_snap_sec_hint_count_, 0);
+  ___WORD_STORE_RELEASE(&___vms->mem.post_snap_sec_hint_overflow_, 0);
+  ___WORD_STORE_RELEASE(&___vms->mem.weak_sec_hint_count_, 0);
+  ___WORD_STORE_RELEASE(&___vms->mem.weak_sec_hint_overflow_, 0);
+  gc_reset_hole_sec_hints_vmstate (___vms);
+  gc_reset_evac_cand_hints_vmstate (___vms);
+  gc_reset_evac_tracked_vmstate (___vms);
+  ___vms->mem.evac_active_count_ = 0;
+  ___vms->mem.evac_active_overflow_ = 0;
+  ___vms->mem.young_tail_needs_virgin_sweep_ = 1;
+  ___vms->mem.young_quar_head_ = 0;
 
   ___vms->mem.nb_msections_mature_ = 0;
   ___vms->mem.nb_msections_survivor_ = 0;
@@ -706,6 +784,7 @@ ___msection *s;)
 
   s->gc_gen = 2;
   s->gc_role = 7;
+  s->surv_age = 1;
   ___vms->mem.nb_msections_survivor_++;
   ___vms->mem.occupied_words_survivor_ += s->mature_words;
 }
@@ -750,17 +829,7 @@ ___msection *s;)
       ms->tail = s;
     }
 
-  s->gc_gen = 0;
-  s->gc_role = 0;
-  s->gc_full_span = 0;
-  s->gc_flags = ___GC_SEC_VIRGIN_EMPTY;
-  s->active_offset = (___MSECTION_SIZE >> 1);
-  s->mature_words = 0;
-  s->major_snapshot_words = 0;
-  s->major_hole_start = 0;
-  s->major_hole_end = 0;
-  s->major_hole_count = 0;
-  s->major_sweep_state = 0;
+  gc_msection_reset_to_virgin_young (s, 1);
 
   if (___vms->mem.nb_msections_survivor_ > 0)
     ___vms->mem.nb_msections_survivor_--;
@@ -788,13 +857,20 @@ ___SIZE_TS evac_removed_words;)
         (after_w > ___vms->mem.minor_pre_mature_words_)
         ? (after_w - ___vms->mem.minor_pre_mature_words_)
         : 0;
-      ___SIZE_TS surv_added_w = ___vms->mem.occupied_words_survivor_;
+      ___SIZE_TS surv_added_w =
+        (___vms->mem.occupied_words_survivor_ > ___vms->mem.minor_inplace_surv_words_)
+        ? (___vms->mem.occupied_words_survivor_ - ___vms->mem.minor_inplace_surv_words_)
+        : 0;
       ___SIZE_TS eden_surv_w =
         ___vms->mem.minor_surv_enabled_ ? surv_added_w : mature_added_w;
       ___SIZE_TS prev_surv_w = ___vms->mem.minor_prev_surv_words_;
       ___SIZE_TS yalloc_w = ___vms->mem.minor_young_allocated_words_;
-      ___BOOL high_eden_surv =
+      ___BOOL perm_eden_surv =
         (yalloc_w >= (___MSECTION_SIZE >> 1) &&
+         eden_surv_w * 4 >= yalloc_w * 3);
+      ___BOOL high_eden_surv =
+        (!perm_eden_surv &&
+         yalloc_w >= (___MSECTION_SIZE >> 1) &&
          eden_surv_w >= ___MSECTION_SIZE &&
          (eden_surv_w * 4 >= yalloc_w ||
           eden_surv_w >= (___CAST(___SIZE_TS, 8) * ___MSECTION_SIZE)));
@@ -803,6 +879,21 @@ ___SIZE_TS evac_removed_words;)
          (yalloc_w == 0 || eden_surv_w * 7 < yalloc_w));
 
       ___vms->mem.minor_promoted_words_ = mature_added_w;
+
+      /* Update fixed-point 0..256 young survival rate EMA for the predictive
+       * Appel/Beltway Crossover Law (retained across FULL_COMPACT). */
+      if (yalloc_w >= (___MSECTION_SIZE >> 1))
+        {
+          unsigned int rate256 =
+            (eden_surv_w >= yalloc_w)
+            ? 256u
+            : ___CAST(unsigned int, (eden_surv_w * 256u) / yalloc_w);
+          if (___vms->mem.minor_surv_rate_ema_ == 0u)
+            ___vms->mem.minor_surv_rate_ema_ = rate256;
+          else
+            ___vms->mem.minor_surv_rate_ema_ =
+              (___vms->mem.minor_surv_rate_ema_ + rate256) >> 1;
+        }
 
       if (yalloc_w >= (___MSECTION_SIZE >> 1) &&
           eden_surv_w * 2 >= yalloc_w)
@@ -826,12 +917,12 @@ ___SIZE_TS evac_removed_words;)
         }
       else if (___vms->mem.minor_surv_enabled_)
         {
-          if (prev_surv_w >= (___CAST(___SIZE_TS, 8) * ___MSECTION_SIZE) &&
+          if (prev_surv_w >= (___CAST(___SIZE_TS, 2) * ___MSECTION_SIZE) &&
               mature_added_w * 4 >= prev_surv_w * 3 &&
               yalloc_w >= (___MSECTION_SIZE >> 1) &&
               surv_added_w * 2 >= yalloc_w)
             {
-              if (___vms->mem.perm_build_streak_ < 4u)
+              if (___vms->mem.perm_build_streak_ < 3u)
                 ___vms->mem.perm_build_streak_++;
               ___vms->mem.surv_low_cooldown_ = 0u;
             }
@@ -863,6 +954,15 @@ ___SIZE_TS evac_removed_words;)
     }
   else
     {
+      /* Closed-loop feedback across FULL_COMPACT: if a large mature heap
+       * (>=16 MiB) barely shrank (<12.5% reclaimed), Mature is persistent live
+       * data rather than dead cyclic garbage; decay minor_surv_rate_ema_ so
+       * Crossover Law never traps an infant-mortality churn phase in Full GCs. */
+      if (___vms->mem.gc_is_minor_ == ___GC_MODE_FULL &&
+          ___vms->mem.minor_pre_mature_words_ >= (___CAST(___SIZE_TS, 16) * ___MSECTION_SIZE) &&
+          ___vms->mem.occupied_words_mature_movable_ * 8 >=
+            ___vms->mem.minor_pre_mature_words_ * 7)
+        ___vms->mem.minor_surv_rate_ema_ >>= 1;
       ___vms->mem.minor_promoted_words_ = 0;
       ___vms->mem.high_survival_streak_ = 0u;
       ___vms->mem.perm_build_streak_ = 0u;

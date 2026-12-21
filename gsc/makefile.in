@@ -241,12 +241,15 @@ PTREE2_SOURCES = _ptree2/analysis-core.scm _ptree2/mutable-and-beta.scm \
 GVM_SOURCES = _gvm/bb-and-cfg.scm _gvm/liveness-and-refs.scm \
   _gvm/virtual-registers.scm _gvm/dependency-graph.scm _gvm/debug-info.scm \
   _gvm/zero-gc-check.scm _gvm/zero-gc-unboxed.scm
-PTREE1_SOURCES = _ptree1/parse-tree-core.scm _ptree1/global-defs-and-env.scm \
+PTREE1_SOURCES = _ptree1/parse-tree-core.scm _ptree1/zero-gc-decls.scm \
+  _ptree1/global-defs-and-env.scm \
   _ptree1/sequence-and-forms.scm _ptree1/define-and-special-forms.scm
 T_C_1_SOURCES = _t-c-1/target-params.scm _t-c-1/module-dump-core.scm \
   _t-c-1/link-file-gen.scm _t-c-1/sym-key-glo-dump.scm \
   _t-c-1/primitive-extraction.scm _t-c-1/zero-gc-c99-types.scm \
-  _t-c-1/zero-gc-c99.scm _t-c-1/zero-gc-bare.scm
+  _t-c-1/zero-gc-c99-bounds.scm \
+  _t-c-1/zero-gc-c99-ipc.scm _t-c-1/zero-gc-c99-sroa.scm _t-c-1/zero-gc-c99.scm \
+  _t-c-1/zero-gc-c99-driver.scm _t-c-1/zero-gc-bare.scm
 ARM_SOURCES = _arm/encoding-core.scm _arm/branch-and-data-ops.scm \
   _arm/arith-and-shift-ops.scm _arm/load-store-ops.scm \
   _arm/mov-and-vfp-ops.scm

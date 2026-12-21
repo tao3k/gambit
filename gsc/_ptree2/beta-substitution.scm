@@ -39,6 +39,8 @@
               (inline? (node-env val))
               (or (not (zero-gc? (node-env val)))
                   (zero-gc? (node-env ptree)))
+              (not (zero-gc-sig (node-env val) (var-name var)))
+              (not (zero-gc-sig (node-env ptree) (var-name var)))
               (if (and (bound? var)
                        (= (ptset-size (var-refs var)) 1)
                        (not (varset-member? var (bound-free-variables val))))

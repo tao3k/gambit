@@ -133,6 +133,8 @@ ___SCMOBJ obj;)
       break;
 
     case ___sWEAK:
+      /* Any reachable young weak table or will forbids zero-STW Remark skip. */
+      ___WORD_STORE_RELEASE(&ctx->vms->mem.major_hs_saw_prev_young_, 1);
       if (words == ___WILL_SIZE)
         {
           (void)major_hs_trace_slot (ctx, hdr_ptr, head, &body[___WILL_ACTION]);
@@ -161,6 +163,23 @@ ___SCMOBJ obj;)
     case ___sSYMBOL:
     case ___sKEYWORD:
       (void)major_hs_trace_slot (ctx, hdr_ptr, head, &body[0]);
+      break;
+
+    case ___sCONTINUATION:
+      {
+        ___SCMOBJ cf = ___WORD_LOAD_ACQUIRE(
+          ___CAST(___VOLATILE ___WORD*, &body[___CONTINUATION_FRAME]));
+        if (___MEM_ALLOCATED(cf))
+          (void)major_hs_trace_slot (ctx, hdr_ptr, head, &body[___CONTINUATION_FRAME]);
+        else if (___FIXNUMP(cf) && cf != ___END_OF_CONT_MARKER)
+          {
+            ___WORD_STORE_RELEASE(&ctx->vms->mem.major_saw_stack_cont_, 1);
+            ___WORD_STORE_RELEASE(&ctx->vms->mem.major_hs_saw_prev_young_, 1);
+          }
+        for (i = 1; i < words; i++)
+          if (!major_hs_trace_slot (ctx, hdr_ptr, head, &body[i]))
+            break;
+      }
       break;
 
     case ___sFRAME:
@@ -318,9 +337,68 @@ ___processor_state src_ps;)
 
   if (stack_break != 0)
     {
-      ___WORD next_frame = ___FP_STK(stack_break, -___BREAK_FRAME_NEXT);
-      if (___MEM_ALLOCATED(next_frame))
-        major_hs_visit_obj (ctx, next_frame);
+      ___WORD cf = ___FP_STK(stack_break, -___BREAK_FRAME_NEXT);
+      ___BOOL read_ra_from_fp = 1;
+      ___WORD ra1 = 0;
+      while (___FIXNUMP(cf) && cf != ___END_OF_CONT_MARKER)
+        {
+          ___WORD *sfp = ___CAST(___WORD*, cf);
+          int fs, link;
+          ___WORD gcmap;
+          ___WORD *nextgcmap = 0;
+          ___WORD ra2;
+          int idx = 1;
+
+          if (read_ra_from_fp)
+            ra1 = ___FP_STK(sfp, -___FRAME_STACK_RA);
+
+          if (ra1 == ___GSTATE->internal_return)
+            {
+              ___WORD actual_ra = ___FP_STK(sfp, ___RETI_RA);
+              ___RETI_GET_FS_LINK_GCMAP(actual_ra, fs, link, gcmap, nextgcmap)
+            }
+          else
+            {
+              ___RETN_GET_FS_LINK_GCMAP(ra1, fs, link, gcmap, nextgcmap)
+            }
+
+          ___FP_ADJFP(sfp, -___FRAME_SPACE(fs))
+          ra2 = ___FP_STK(sfp, link + 1);
+
+          if (___FIXNUMP(ra2))
+            {
+              major_hs_visit_obj (ctx, ___TAG(___UNTAG_AS(ra2, ___tFIXNUM), ___tSUBTYPED));
+              cf = ___END_OF_CONT_MARKER;
+              break;
+            }
+
+          for (;;)
+            {
+              if (gcmap & 1)
+                major_hs_visit_obj (ctx, ___FP_STK(sfp, idx));
+              if (idx == fs)
+                break;
+              if ((idx & (___WORD_WIDTH - 1)) == 0)
+                gcmap = *nextgcmap++;
+              else
+                gcmap >>= 1;
+              idx++;
+            }
+
+          if (ra2 == ___GSTATE->handler_break)
+            {
+              cf = ___FP_STK(sfp, -___BREAK_FRAME_NEXT);
+              read_ra_from_fp = 1;
+            }
+          else
+            {
+              cf = ___CAST(___WORD, sfp);
+              ra1 = ra2;
+              read_ra_from_fp = 0;
+            }
+        }
+      if (___MEM_ALLOCATED(cf))
+        major_hs_visit_obj (ctx, cf);
     }
 }
 
@@ -386,6 +464,10 @@ ___processor_state src_ps;)
       }
   }
 
+  /* Parallel per-processor seeding of externally refcounted mature stills (offloaded from IM_SYNC1). */
+  if (src_ps->mem.still_objs_ != 0)
+    major_seed_refcnt_stills_for_ps (dst_ps, src_ps);
+
   /* Scan owned young still objects (may point to young or snapshotted mature). */
   {
     ___WORD *base = ___CAST(___WORD*, src_ps->mem.young_still_objs_);
@@ -399,7 +481,7 @@ ___processor_state src_ps;)
       }
   }
 
-  /* Scan owned core-private Mature PLAB (tightly copy-packed by local_plab_copy_slot). */
+  /* Scan owned core-private Mature PLABs (active + retired pre-commit PLABs). */
   if (src_ps->mem.plab_msection_ != 0)
     {
       ___WORD *plab_lo =
@@ -408,6 +490,18 @@ ___processor_state src_ps;)
       if (plab_hi > plab_lo)
         major_hs_scan_msection_span (&ctx, plab_lo, plab_hi);
     }
+  {
+    unsigned char ri;
+    for (ri = 0; ri < src_ps->mem.plab_retired_count_; ri++)
+      {
+        ___msection *rp = src_ps->mem.plab_retired_[ri];
+        if (rp != 0 && rp->mature_words > 0)
+          {
+            ___WORD *rlo = rp->base + rp->active_offset;
+            major_hs_scan_msection_span (&ctx, rlo, rlo + rp->mature_words);
+          }
+      }
+  }
 
   /* Drain reachable young objects (zero linear walking of raw nursery holes!). */
   major_hs_drain_young_ctx (&ctx);

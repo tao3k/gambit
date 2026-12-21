@@ -149,6 +149,7 @@ static void sync_op_leave (___virtual_machine_state ___vms)
     {
       life->sync_op_state = SYNC_OP_IDLE;
       SYNC_OP_STATE_STORE_REL (life, SYNC_OP_IDLE);
+      life->sync_enlisted_idle_count = 0;
       ___WORD_STORE_RELEASE (&life->sync_use_active_barrier, 0);
       if (life->sync_block_new_parks == 0)
         sync_ffi_gate_unlock (life);
@@ -231,6 +232,40 @@ ___virtual_machine_state ___vms;)
       life->sync_active_count > 0)
     return life->sync_active_count;
   return ___vms ? vm_int_load_acq (&___vms->processor_count) : 1;
+#else
+  (void)___vms;
+  return 1;
+#endif
+}
+
+
+int ___sync_active_mutator_count
+   ___P((___virtual_machine_state ___vms),
+        (___vms)
+___virtual_machine_state ___vms;)
+{
+#ifndef ___SINGLE_THREADED_VMS
+  int np = ___vms ? vm_int_load_acq (&___vms->processor_count) : 1;
+  ___vm_lifecycle *life = ___vms ? ___CAST(___vm_lifecycle*, ___vms->lifecycle) : NULL;
+  if (life != NULL && np > 1)
+    {
+      int active;
+      if (SYNC_OP_STATE_LOAD_ACQ (life) != SYNC_OP_IDLE)
+        {
+          int stw_n = (___WORD_LOAD_ACQUIRE (&life->sync_use_active_barrier) != 0 &&
+                       life->sync_active_count > 0)
+                      ? life->sync_active_count
+                      : np;
+          active = stw_n - life->sync_enlisted_idle_count;
+        }
+      else
+        {
+          int parked = SYNC_PARKED_COUNT_LOAD (life);
+          active = np - parked;
+        }
+      return (active > 1) ? active : 1;
+    }
+  return np;
 #else
   (void)___vms;
   return 1;
@@ -434,7 +469,7 @@ ___processor_state ___ps;)
         }
       ___SHARED_MEMORY_BARRIER();
       ___ps->ffi_park_depth = 0;
-      mph = ___WORD_LOAD_ACQUIRE (&___vms->mem.major_phase_);
+      mph = ___GC_ATOMIC_LOAD_ACQUIRE(&___vms->mem.major_phase_);
       ___ps->mem.satb_active_ = ___GC_MAJOR_PHASE_SATB_MODE (mph);
       ___GC_SYNC_WB_FLAGS (___ps);
       sync_ffi_gate_leave (life);
@@ -462,7 +497,7 @@ ___processor_state ___ps;)
         }
       ___SHARED_MEMORY_BARRIER();
       ___ps->ffi_park_depth = 0;
-      mph = ___WORD_LOAD_ACQUIRE (&___vms->mem.major_phase_);
+      mph = ___GC_ATOMIC_LOAD_ACQUIRE(&___vms->mem.major_phase_);
       ___ps->mem.satb_active_ = ___GC_MAJOR_PHASE_SATB_MODE (mph);
       ___GC_SYNC_WB_FLAGS (___ps);
       sync_ffi_gate_leave (life);
@@ -483,7 +518,7 @@ ___processor_state ___ps;)
   ___ps->ffi_park_depth = 0;
   /* Adopt active Concurrent SATB Major GC phase strictly before returning to Scheme. */
   {
-    ___WORD mph = ___WORD_LOAD_ACQUIRE (&___vms->mem.major_phase_);
+    ___WORD mph = ___GC_ATOMIC_LOAD_ACQUIRE(&___vms->mem.major_phase_);
     ___ps->mem.satb_active_ = ___GC_MAJOR_PHASE_SATB_MODE (mph);
     ___GC_SYNC_WB_FLAGS (___ps);
     if (life->sync_block_new_parks > 0)

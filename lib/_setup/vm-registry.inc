@@ -79,6 +79,8 @@ typedef struct ___vm_lifecycle_struct
     ___CONDVAR_DECL(sync_part_cv)
     int sync_op_state;
     int sync_block_new_parks;
+    int sync_enlisting;
+    int sync_enlisted_idle_count;
     ___conc_word_cell sync_parked_count;
     ___VOLATILE ___WORD sync_use_active_barrier;
     int sync_active_count;

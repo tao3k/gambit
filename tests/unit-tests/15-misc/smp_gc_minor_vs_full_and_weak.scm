@@ -106,10 +106,20 @@
       (loop (fx+ i 1))))
   (##gc)
 
-  (let ((gc-before (f64vector-ref (##process-statistics) 6)))
+  (let* ((st-before (##process-statistics))
+         (gc-before (f64vector-ref st-before 6))
+         (alloc-before (f64vector-ref st-before 7))
+         (heap-before (f64vector-ref st-before 15)))
     (churn-nursery! 80000)
-    (let ((gc-after (f64vector-ref (##process-statistics) 6)))
-      (test-assert (> gc-after gc-before))))
+    (let* ((st-after (##process-statistics))
+           (gc-after (f64vector-ref st-after 6))
+           (alloc-after (f64vector-ref st-after 7))
+           (heap-after (f64vector-ref st-after 15)))
+      ;; Sustained churn either triggers global GC or reclaims in zero-STW local
+      ;; nursery with strictly bounded heap growth.
+      (test-assert (> (- alloc-after alloc-before) 20000000.0))
+      (test-assert (or (> gc-after gc-before)
+                       (<= heap-after (+ heap-before 4194304.0))))))
 
   (let loop ((i 0))
     (when (fx< i n-blocks)

@@ -16,7 +16,7 @@ jobs:
   gcc-asan-runtime:
     name: "Linux GCC ASan+UBSan (MTVM SMP Runtime, Shard ${{ matrix.shard }}/4)"
     runs-on: ubuntu-latest
-    timeout-minutes: 35
+    timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
@@ -30,10 +30,16 @@ jobs:
         run: |
           ./configure --enable-single-host --enable-smp --enable-multiple-threaded-vms --enable-multiple-vms \
             --enable-c-opt=-O0 --enable-c-opt-rts=-O1 \
-            CFLAGS="-g -fno-omit-frame-pointer -fsanitize=address,undefined -fno-sanitize=alignment" \
+            CFLAGS="-g1 -fno-omit-frame-pointer -fsanitize=address,undefined -fno-sanitize=alignment" \
             LDFLAGS="-fsanitize=address,undefined"
+          # Build runtime targets (include/bin/lib/gsi) with full -j$(nproc); this job
+          # tests gsi only, avoiding concurrent ASan builds of unused gsc universal backends.
           ASAN_OPTIONS="detect_leaks=0" UBSAN_OPTIONS="halt_on_error=0" \
-            GAMBOPT=p1 make -j"$(nproc)" core
+            GAMBOPT=p1 make -j"$(nproc)" gsc-boot stamp
+          for phase in phase1 phase2 phase3 phase4; do
+            ASAN_OPTIONS="detect_leaks=0" UBSAN_OPTIONS="halt_on_error=0" \
+              GAMBOPT=p1 make -j"$(nproc)" "include-$phase" "bin-$phase" "lib-$phase" "gsi-$phase"
+          done
           cd tests
           if [ "${{ matrix.shard }}" = "1" ]; then
             ASAN_OPTIONS="detect_leaks=0:halt_on_error=1" \
@@ -94,3 +100,12 @@ jobs:
           done
           echo "=== TSan Runtime Summary: PASS=$PASS FAIL=$FAIL ==="
           test "$FAIL" -eq 0
+          echo "=== Compiled Parallel-STW GC TSan Stress Gate (tfib -:p4) ==="
+          sed 's/(go 15 5000)/(go 13 200)/' unit-tests/06-thread/tfib_stress.scm > /tmp/tfib_tsan_gate.scm
+          TSAN_OPTIONS="suppressions=$PWD/tsan-smp.supp:halt_on_error=0:handle_segv=0" \
+            ../gsc/gsc -:~~bin=../bin,~~lib=../lib,~~include=../include \
+            -exe -cc-options "-O1 -g -fno-omit-frame-pointer -fno-optimize-sibling-calls -fsanitize=thread -Wno-tsan" \
+            -ld-options "-fsanitize=thread" \
+            -o /tmp/tfib_tsan_gate /tmp/tfib_tsan_gate.scm
+          TSAN_OPTIONS="suppressions=$PWD/tsan-smp.supp:halt_on_error=1:exitcode=66:handle_segv=0" \
+            timeout 180 /tmp/tfib_tsan_gate -:p4

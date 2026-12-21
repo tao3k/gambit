@@ -35,32 +35,49 @@ ___BOOL force_contract;)
   int p;
 
   ___vms->mem.minor_surv_enabled_ = 0;
+  ___vms->mem.pre_gc_nb_sections_ =
+    (___vms->mem.the_msections_ != 0) ? ___vms->mem.the_msections_->nb_sections : 0;
 
   if (___vms->mem.custom_msection_alloc_ != 0 ||
-      ___vms->mem.the_msections_ == 0 ||
-      (___vms->mem.nb_msections_mature_ == 0 && ___vms->mem.nb_msections_survivor_ == 0))
+      ___vms->mem.the_msections_ == 0)
     return ___GC_MODE_FULL;
 
   total_sec = ___vms->mem.the_msections_->nb_sections;
   mature_sec = ___vms->mem.nb_msections_mature_;
   young_sec = total_sec - mature_sec - ___vms->mem.nb_msections_survivor_;
 
+  if (mature_sec == 0 && ___vms->mem.nb_msections_survivor_ == 0)
+    {
+      /* Even on initial GC #1, ensure at least 2*np clean sections under
+       * unbounded heaps so setup_stack_heap_vmstate never shares stack & heap. */
+      if (___GSTATE->setup_params.max_heap == 0 && total_sec < 2 * np)
+        {
+          adjust_msections (___vms, &___vms->mem.the_msections_, 2 * np);
+          gc_refresh_young_head (___vms);
+          gc_radix_rebuild (___vms);
+        }
+      return ___GC_MODE_FULL;
+    }
+
   {
     int used_full_eden = 0;
-    int virgin_secs = 0;
+    int virgin_secs = young_sec;
     {
-      ___msection *ys = ___vms->mem.young_head_;
       ___msection *old_alloc = ___vms->mem.alloc_msection_;
-      ___BOOL past_alloc = (old_alloc == 0 || old_alloc->gc_gen != 0);
-      while (ys != 0)
+      if (old_alloc != 0 && old_alloc->gc_gen == 0)
         {
-          if (past_alloc)
-            virgin_secs++;
-          else if (ys->gc_full_span != 0)
-            used_full_eden++;
-          if (ys == old_alloc)
-            past_alloc = 1;
-          ys = ys->next;
+          ___msection *ys = ___vms->mem.young_head_;
+          int used_young = 0;
+          while (ys != 0)
+            {
+              used_young++;
+              if (ys->gc_full_span != 0)
+                used_full_eden++;
+              if (ys == old_alloc)
+                break;
+              ys = ys->next;
+            }
+          virgin_secs = (young_sec > used_young) ? (young_sec - used_young) : 0;
         }
     }
 
@@ -68,53 +85,76 @@ ___BOOL force_contract;)
       requested_words_still > 0 ||
       ___vms->mem.target_processor_count_ != np)
     {
+      if (requested_words_still == 0 &&
+          ___vms->mem.target_processor_count_ == np &&
+          gc_policy_should_use_full_compact (___sync_active_mutator_count (___vms),
+                                             mature_sec,
+                                             ___vms->mem.nb_msections_survivor_,
+                                             ___vms->mem.major_trigger_mature_sections_,
+                                             0,
+                                             ___GSTATE->setup_params.max_heap,
+                                             ___vms->mem.custom_msection_alloc_ != 0,
+                                             force_contract,
+                                             0))
+        goto admit_full_compact;
     admit_full_immix:
       {
       /* Full non-moving Immix GC promotes all live Eden + Survivor into Mature
-       * before sweeping Mature in-place. Reserve full worst-case copy headroom
-       * for Eden + Survivor when unbounded so promotion can never overflow. */
-      ___SIZE_TS fc_copy_w = ___vms->mem.occupied_words_survivor_;
-      ___SIZE_TS fc_sec_cap =
-        (___GSTATE->setup_params.max_heap == 0 && ___vms->mem.custom_msection_alloc_ == 0)
-        ? (___MSECTION_SIZE - 64)
-        : ((___MSECTION_SIZE >> 1) - 64);
-      int fc_need_dest;
-      int fc_need_young;
-      for (p = 0; p < np; p++)
-        {
-          ___processor_state ps = ___PSTATE_FROM_PROCESSOR_ID(p, ___vms);
-          ___SIZE_TS hw = (ps->mem.alloc_heap_ptr_ > ps->mem.alloc_heap_start_)
-            ? ___CAST(___SIZE_TS, ps->mem.alloc_heap_ptr_ - ps->mem.alloc_heap_start_) : 0;
-          ___SIZE_TS sw = (ps->mem.alloc_stack_start_ > ps->mem.alloc_stack_ptr_)
-            ? ___CAST(___SIZE_TS, ps->mem.alloc_stack_start_ - ps->mem.alloc_stack_ptr_) : 0;
-          fc_copy_w += ps->mem.words_prev_msections_ + hw + sw;
-        }
-      fc_copy_w += (fc_copy_w >> 3) + ___CAST(___SIZE_TS, 16 * np);
-      fc_need_dest = ___CAST(int, fc_copy_w / fc_sec_cap) + np + 4;
-      fc_need_young = np + fc_need_dest;
-      if (fc_need_young < 2 * np + 4)
-        fc_need_young = 2 * np + 4;
+       * before sweeping Mature in-place. Under unbounded heaps, unified
+       * on-demand To-Space splicing supplies additional promo sections strictly
+       * for surviving objects; only ensure 2*np clean young sections upfront. */
       if (___GSTATE->setup_params.max_heap == 0 &&
-          (young_sec - used_full_eden < fc_need_young || virgin_secs < fc_need_dest))
+          ___vms->mem.custom_msection_alloc_ == 0)
         {
-          int add_for_young =
-            (young_sec - used_full_eden < fc_need_young)
-            ? (fc_need_young - (young_sec - used_full_eden))
-            : 0;
-          int add_for_virgin =
-            (virgin_secs < fc_need_dest)
-            ? (fc_need_dest - virgin_secs)
-            : 0;
-          int add_secs = (add_for_young > add_for_virgin) ? add_for_young : add_for_virgin;
-          int needed_total = total_sec + add_secs;
-          adjust_msections (&___vms->mem.the_msections_, needed_total);
-          gc_refresh_young_head (___vms);
-          gc_radix_rebuild (___vms);
-          young_sec = ___vms->mem.the_msections_->nb_sections - mature_sec - ___vms->mem.nb_msections_survivor_;
+          int fc_need_young = 2 * np;
+          if (young_sec - used_full_eden < fc_need_young)
+            {
+              int add_secs = fc_need_young - (young_sec - used_full_eden);
+              int needed_total = total_sec + add_secs;
+              adjust_msections (___vms, &___vms->mem.the_msections_, needed_total);
+              gc_refresh_young_head (___vms);
+              gc_radix_rebuild (___vms);
+              young_sec = ___vms->mem.the_msections_->nb_sections - mature_sec - ___vms->mem.nb_msections_survivor_;
+            }
+          if (young_sec - used_full_eden < 2 * np)
+            return ___GC_MODE_FULL;
+          return ___GC_MODE_FULL_IMMIX;
         }
       if (young_sec - used_full_eden < 2 * np)
         return ___GC_MODE_FULL;
       return ___GC_MODE_FULL_IMMIX;
+      }
+    admit_full_compact:
+      {
+        /* Full-span-safe Cheney compaction (___GC_MODE_FULL):
+         * Quarantine all full-span sections (gc_full_span != 0) as read-only
+         * from-space. Under unbounded heaps without custom allocators, ensure
+         * only `2 * np` clean sections upfront (np stacks + np initial promo
+         * destinations); any additional To-Space required by actual surviving
+         * live bytes is spliced on demand from the warm pool inside
+         * `next_promo_heap_msection`, eliminating worst-case L + E mmap bloat. */
+        ___msection *cs;
+        int clean_secs = 0;
+        ___vms->mem.major_deferred_compact_pending_ = 0;
+        ___vms->mem.minor_pre_mature_words_ = ___vms->mem.occupied_words_mature_movable_;
+        if (___GSTATE->setup_params.max_heap != 0)
+          goto admit_full_immix;
+        for (cs = ___vms->mem.the_msections_->head; cs != 0; cs = cs->next)
+          {
+            if (cs->gc_full_span == 0)
+              clean_secs++;
+          }
+        if (clean_secs < 2 * np)
+          {
+            int add_secs = 2 * np - clean_secs;
+            int needed_total = total_sec + add_secs;
+            adjust_msections (___vms, &___vms->mem.the_msections_, needed_total);
+            if (___vms->mem.the_msections_->nb_sections < needed_total)
+              goto admit_full_immix;
+            gc_refresh_young_head (___vms);
+            gc_radix_rebuild (___vms);
+          }
+        return ___GC_MODE_FULL;
       }
     }
 
@@ -137,7 +177,7 @@ ___BOOL force_contract;)
     int evac_limit = ___GC_MAX_EVAC_SECS_PER_MINOR;
     ___BOOL severe_sparse =
       (mature_sec >= 8 &&
-       ___WORD_LOAD_ACQUIRE(&___vms->mem.major_phase_) == ___GC_MAJOR_IDLE &&
+       ___GC_ATOMIC_LOAD_ACQUIRE(&___vms->mem.major_phase_) == ___GC_MAJOR_IDLE &&
        ___vms->mem.occupied_words_mature_movable_ * 16 <
          ___CAST(___SIZE_TS, mature_sec) * ___MSECTION_SIZE);
     ___SIZE_TS evac_word_budget =
@@ -161,45 +201,146 @@ ___BOOL force_contract;)
     int total_cand_count = 0;
     ___BOOL batch_full = 0;
 
-    if (___WORD_LOAD_ACQUIRE(&___vms->mem.major_phase_) == ___GC_MAJOR_IDLE)
+    ___vms->mem.evac_active_count_ = 0;
+    ___vms->mem.evac_active_overflow_ = 0;
+    ___vms->mem.evac_use_inbound_remset_ = 0;
+
+    if (___GC_ATOMIC_LOAD_ACQUIRE(&___vms->mem.major_phase_) == ___GC_MAJOR_IDLE &&
+        (___vms->mem.major_evac_pending_ != 0 || severe_sparse))
       {
-        ___msection *s = ___vms->mem.the_msections_->head;
-        int rem = mature_sec;
-        while (rem > 0 && s != 0)
+        /* Zero-read-barrier two-cycle EVAC_TRACKED fast path: when a tracked
+         * sparse cohort completed Mark+Sweep with non-overflowed inbound and
+         * dirty hint sets, evacuate ONLY that cohort in O(Inbound(E) + D) STW. */
+        ___BOOL use_tracked_remset =
+          (!severe_sparse &&
+           ___vms->mem.custom_msection_alloc_ == 0 &&
+           ___GC_ATOMIC_LOAD_ACQUIRE(&___vms->mem.evac_tracked_state_) == 2 &&
+           ___WORD_LOAD_ACQUIRE(&___vms->mem.evac_inbound_overflow_) == 0 &&
+           ___vms->mem.dirty_sec_scan_overflow_ == 0 &&
+           ___vms->mem.evac_tracked_count_ > 0);
+        ___BOOL use_evac_hints =
+          (!use_tracked_remset &&
+           !severe_sparse &&
+           ___WORD_LOAD_ACQUIRE(&___vms->mem.evac_cand_hint_overflow_) == 0);
+        ___WORD hint_cnt = use_evac_hints
+          ? ___WORD_LOAD_ACQUIRE(&___vms->mem.evac_cand_hint_count_)
+          : 0;
+        if (hint_cnt > ___GC_EVAC_CAND_HINT_CAP)
+          use_evac_hints = 0;
+
+        if (use_tracked_remset)
           {
-            ___BOOL cand = (s->gc_role == 2) ||
-              (severe_sparse && s->gc_role == 1 &&
-               s->mature_words < (___MSECTION_SIZE >> 3));
-            if (cand)
+            int tk;
+            for (tk = 0; tk < ___vms->mem.evac_tracked_count_; tk++)
               {
-                ___SIZE_TS w = (s->major_snapshot_words > 0)
-                               ? s->major_snapshot_words
-                               : s->mature_words;
-                total_cand_count++;
-                if (___MSECTION_SIZE > w)
-                  total_queued_reclaim += (___MSECTION_SIZE - w);
-                if (!batch_full)
+                ___msection *s = ___vms->mem.evac_tracked_secs_[tk];
+                if (s != 0 && s->gc_gen == 1 && s->gc_role == 2 &&
+                    ___U8_LOAD_ACQUIRE(&s->evac_tracked) != 0)
                   {
-                    if (evac_count > 0 && evac_words + w > evac_word_budget)
-                      batch_full = 1;
-                    else
+                    ___SIZE_TS w = (s->major_snapshot_words > 0)
+                                   ? s->major_snapshot_words
+                                   : s->mature_words;
+                    total_cand_count++;
+                    if (___MSECTION_SIZE > w)
+                      total_queued_reclaim += (___MSECTION_SIZE - w);
+                    if (!batch_full)
                       {
-                        evac_count++;
-                        evac_words += w;
-                        if (evac_count >= evac_limit)
+                        if (evac_count > 0 && evac_words + w > evac_word_budget)
                           batch_full = 1;
+                        else
+                          {
+                            ___vms->mem.evac_active_batch_[evac_count] = s;
+                            evac_count++;
+                            evac_words += w;
+                            if (evac_count >= evac_limit)
+                              batch_full = 1;
+                          }
                       }
                   }
               }
-            s = s->next;
-            rem--;
+            if (evac_count > 0)
+              ___vms->mem.evac_use_inbound_remset_ = 1;
+          }
+        else if (use_evac_hints)
+          {
+            ___WORD hk;
+            for (hk = 0; hk < hint_cnt; hk++)
+              {
+                ___msection *s = ___CAST(___msection*,
+                  ___WORD_LOAD_ACQUIRE(
+                    ___CAST(___VOLATILE ___WORD*, &___vms->mem.evac_cand_hints_[hk])));
+                if (s != 0 && s->gc_gen == 1 && s->gc_role == 2)
+                  {
+                    ___SIZE_TS w = (s->major_snapshot_words > 0)
+                                   ? s->major_snapshot_words
+                                   : s->mature_words;
+                    total_cand_count++;
+                    if (___MSECTION_SIZE > w)
+                      total_queued_reclaim += (___MSECTION_SIZE - w);
+                    if (!batch_full)
+                      {
+                        if (evac_count > 0 && evac_words + w > evac_word_budget)
+                          batch_full = 1;
+                        else
+                          {
+                            if (evac_count < ___GC_EVAC_CAND_HINT_CAP)
+                              ___vms->mem.evac_active_batch_[evac_count] = s;
+                            else
+                              ___vms->mem.evac_active_overflow_ = 1;
+                            evac_count++;
+                            evac_words += w;
+                            if (evac_count >= evac_limit)
+                              batch_full = 1;
+                          }
+                      }
+                  }
+              }
+          }
+        else
+          {
+            ___msection *s = ___vms->mem.the_msections_->head;
+            int rem = mature_sec;
+            while (rem > 0 && s != 0)
+              {
+                ___BOOL cand = (s->gc_role == 2) ||
+                  (severe_sparse && s->gc_role == 1 &&
+                   s->mature_words < (___MSECTION_SIZE >> 3));
+                if (cand)
+                  {
+                    ___SIZE_TS w = (s->major_snapshot_words > 0)
+                                   ? s->major_snapshot_words
+                                   : s->mature_words;
+                    total_cand_count++;
+                    if (___MSECTION_SIZE > w)
+                      total_queued_reclaim += (___MSECTION_SIZE - w);
+                    if (!batch_full)
+                      {
+                        if (evac_count > 0 && evac_words + w > evac_word_budget)
+                          batch_full = 1;
+                        else
+                          {
+                            if (evac_count < ___GC_EVAC_CAND_HINT_CAP)
+                              ___vms->mem.evac_active_batch_[evac_count] = s;
+                            else
+                              ___vms->mem.evac_active_overflow_ = 1;
+                            evac_count++;
+                            evac_words += w;
+                            if (evac_count >= evac_limit)
+                              batch_full = 1;
+                          }
+                      }
+                  }
+                s = s->next;
+                rem--;
+              }
           }
       }
 
-    /* Amortize the O(L) mature pointer-fixup scan required by MINOR_EVAC:
-     * compare TOTAL queued reclaimable waste against 12.5% of live mature
-     * words (while bounding each GC's copied live words by evac_word_budget). */
-    if (evac_count > 0 && !severe_sparse && ___GSTATE->setup_params.max_heap == 0)
+    /* Amortize the O(L) mature pointer-fixup scan required by fallback MINOR_EVAC;
+     * when evac_use_inbound_remset_ is active, STW fixup is already O(Inbound(E)+D). */
+    if (evac_count > 0 && !severe_sparse &&
+        ___vms->mem.evac_use_inbound_remset_ == 0 &&
+        ___GSTATE->setup_params.max_heap == 0)
       {
         ___SIZE_TS min_reclaim = ___vms->mem.occupied_words_mature_movable_ >> 3;
         ___SIZE_TS max_min_reclaim = ___CAST(___SIZE_TS, 32) * ___MSECTION_SIZE;
@@ -215,20 +356,9 @@ ___BOOL force_contract;)
     if (evac_count == 0 || evac_count >= total_cand_count)
       ___vms->mem.major_evac_pending_ = 0;
 
-    /* Crossing major_trigger_mature_sections_ starts Concurrent SATB Major GC
-     * at Minor GC end; escalate to synchronous Full Immix GC at 2x backstop
-     * only when no queued evacuations or active Concurrent Sweep are draining mature space. */
-    if (evac_count == 0 &&
-        ___WORD_LOAD_ACQUIRE(&___vms->mem.major_phase_) != ___GC_MAJOR_CONCURRENT_SWEEP &&
-        ___vms->mem.major_trigger_mature_sections_ > 0 &&
-        mature_sec >= ___vms->mem.major_trigger_mature_sections_ * 2)
-      goto admit_full_immix;
-
-    if (___GSTATE->setup_params.max_heap != 0 &&
-        young_sec - used_full_eden < 2 * np + 2)
-      goto admit_full_immix;
-
-    /* Compute strict upper bound on promotion sections needed at 100% survival. */
+    /* Compute total Eden allocation words before Minor vs FULL_COMPACT admission
+     * so the Appel/Beltway Crossover Law (`M + E * s >= T`) can skip wasted
+     * Minor promotions that would immediately trigger FULL_COMPACT on the next GC. */
     for (p = 0; p < np; p++)
       {
         ___processor_state ps = ___PSTATE_FROM_PROCESSOR_ID(p, ___vms);
@@ -243,6 +373,45 @@ ___BOOL force_contract;)
         total_young_words += ps->mem.words_prev_msections_ + heap_w + stack_w;
       }
 
+    /* Single-active-mutator unbounded Major/Crossover trigger or multi-active
+     * 2x mature backstop: route through the unified GC policy controller. */
+    {
+      int active_muts = ___sync_active_mutator_count (___vms);
+      ___SIZE_TS pred_eden_surv_w =
+        (total_young_words >> 8) * ___CAST(___SIZE_TS, ___vms->mem.minor_surv_rate_ema_);
+      int pred_eden_surv_secs =
+        ___CAST(int, pred_eden_surv_w / (___MSECTION_SIZE - 64));
+      int predicted_post_minor =
+        mature_sec + ___vms->mem.nb_msections_survivor_ + pred_eden_surv_secs;
+      ___BOOL mature_backstop =
+        (evac_count == 0 &&
+         ___GC_ATOMIC_LOAD_ACQUIRE(&___vms->mem.major_phase_) != ___GC_MAJOR_CONCURRENT_SWEEP &&
+         ___vms->mem.major_trigger_mature_sections_ > 0 &&
+         mature_sec >= ___vms->mem.major_trigger_mature_sections_ * 2);
+      if (evac_count == 0 &&
+          ___vms->mem.major_deferred_compact_pending_ != 0 &&
+          ___GSTATE->setup_params.max_heap == 0 &&
+          ___vms->mem.custom_msection_alloc_ == 0)
+        goto admit_full_compact;
+      if (evac_count == 0 &&
+          gc_policy_should_use_full_compact (active_muts,
+                                             mature_sec,
+                                             ___vms->mem.nb_msections_survivor_,
+                                             ___vms->mem.major_trigger_mature_sections_,
+                                             predicted_post_minor,
+                                             ___GSTATE->setup_params.max_heap,
+                                             ___vms->mem.custom_msection_alloc_ != 0,
+                                             0,
+                                             mature_backstop))
+        goto admit_full_compact;
+      if (mature_backstop)
+        goto admit_full_immix;
+    }
+
+    if (___GSTATE->setup_params.max_heap != 0 &&
+        young_sec - used_full_eden < 2 * np + 1)
+      goto admit_full_immix;
+
     ___vms->mem.minor_young_allocated_words_ = total_young_words;
     ___vms->mem.minor_pre_mature_words_ = ___vms->mem.occupied_words_mature_movable_;
     ___vms->mem.minor_prev_surv_words_ = ___vms->mem.occupied_words_survivor_;
@@ -250,61 +419,103 @@ ___BOOL force_contract;)
     {
       ___BOOL want_surv =
         (___vms->mem.surv_demand_active_ != 0) &&
-        (___vms->mem.perm_build_streak_ < 3u);
+        (___vms->mem.perm_build_streak_ < 2u);
       ___BOOL full_dest =
         (___GSTATE->setup_params.max_heap == 0 && ___vms->mem.custom_msection_alloc_ == 0);
       ___SIZE_TS dest_cap = full_dest ? (___MSECTION_SIZE - 64) : ((___MSECTION_SIZE >> 1) - 64);
-      ___SIZE_TS total_copy_words =
-        total_young_words + ___vms->mem.occupied_words_survivor_ + evac_words;
-      total_copy_words += (total_copy_words >> 3) + ___CAST(___SIZE_TS, 16 * np);
-      max_promo_sections =
-        ___CAST(int, total_copy_words / dest_cap) +
-        (want_surv ? (2 * np + 2) : (np + 1));
-
-      if (young_sec - used_full_eden - np < max_promo_sections ||
-          (full_dest && virgin_secs < max_promo_sections))
+      unsigned char beltway_age =
+        gc_policy_beltway_promote_age (want_surv,
+                                       (evac_count > 0) ? ___GC_MODE_MINOR_EVAC : ___GC_MODE_MINOR);
+      ___SIZE_TS surv_copy_words = 0;
+      if (___vms->mem.nb_msections_survivor_ > 0 && ___vms->mem.survivor_head_ != 0)
         {
-          /* Ensure zero stack/mature/survivor/full-eden overlap: pre-expand if unbounded, else Full Immix GC. */
-          int add_for_young =
-            (young_sec - used_full_eden - np < max_promo_sections)
-            ? (max_promo_sections - (young_sec - used_full_eden - np))
-            : 0;
-          int add_for_virgin =
-            (full_dest && virgin_secs < max_promo_sections)
-            ? (max_promo_sections - virgin_secs)
-            : 0;
-          int add_secs = (add_for_young > add_for_virgin) ? add_for_young : add_for_virgin;
-          int needed_total = total_sec + add_secs;
-          if (___GSTATE->setup_params.max_heap != 0)
-            return (young_sec - used_full_eden < 2 * np) ? ___GC_MODE_FULL : ___GC_MODE_FULL_IMMIX;
+          ___msection *ss = ___vms->mem.survivor_head_;
+          int srem = ___vms->mem.nb_msections_survivor_;
+          while (srem > 0 && ss != 0)
+            {
+              if (ss->surv_age >= beltway_age || ss->surv_age == 0)
+                surv_copy_words += ss->mature_words;
+              ss = ss->next;
+              srem--;
+            }
+        }
+      {
+        ___SIZE_TS total_copy_words =
+          total_young_words + surv_copy_words + evac_words;
+        total_copy_words += (total_copy_words >> 3) + ___CAST(___SIZE_TS, 16 * np);
+        max_promo_sections =
+          ___CAST(int, total_copy_words / dest_cap) +
+          (want_surv ? (2 * np + 2) : (np + 1));
 
-          adjust_msections (&___vms->mem.the_msections_, needed_total);
-          if (___vms->mem.the_msections_->nb_sections < needed_total)
-            return (young_sec - used_full_eden < 2 * np) ? ___GC_MODE_FULL : ___GC_MODE_FULL_IMMIX;
-          gc_refresh_young_head (___vms);
-          gc_radix_rebuild (___vms);
+        if (___GSTATE->setup_params.max_heap != 0 && want_surv &&
+            young_sec - used_full_eden - np < max_promo_sections)
+          {
+            /* Under tight max_heap, disable Survivor band before forfeiting Minor GC
+             * to Full Immix GC, keeping worst-case promotion headroom strictly sound. */
+            want_surv = 0;
+            total_copy_words =
+              total_young_words + ___vms->mem.occupied_words_survivor_ + evac_words;
+            total_copy_words += (total_copy_words >> 3) + ___CAST(___SIZE_TS, 16 * np);
+            max_promo_sections = ___CAST(int, total_copy_words / dest_cap) + (np + 1);
+          }
+      }
+
+      if (___GSTATE->setup_params.max_heap == 0 &&
+          ___vms->mem.custom_msection_alloc_ == 0)
+        {
+          /* Unified On-Demand To-Space for unbounded Minor/Minor-Evac: ensure
+           * only initial stack + promo/survivor destination slots upfront so
+           * 0%-survival infant-mortality heaps never pre-expand by +E. */
+          int min_clean = want_surv ? (3 * np) : (2 * np);
+          if (young_sec - used_full_eden < min_clean)
+            {
+              int add_secs = min_clean - (young_sec - used_full_eden);
+              int needed_total = total_sec + add_secs;
+              adjust_msections (___vms, &___vms->mem.the_msections_, needed_total);
+              if (___vms->mem.the_msections_->nb_sections < needed_total)
+                return (young_sec - used_full_eden < 2 * np) ? ___GC_MODE_FULL : ___GC_MODE_FULL_IMMIX;
+              gc_refresh_young_head (___vms);
+              gc_radix_rebuild (___vms);
+            }
+        }
+      else if (young_sec - used_full_eden - np < max_promo_sections ||
+               (full_dest && virgin_secs < max_promo_sections))
+        {
+          /* Bounded max_heap: never expand beyond cap; fall back cleanly. */
+          return (young_sec - used_full_eden < 2 * np) ? ___GC_MODE_FULL : ___GC_MODE_FULL_IMMIX;
         }
       ___vms->mem.minor_surv_enabled_ = want_surv ? 1 : 0;
     }
 
-    /* Commit active evacuation batch (gc_role 2 -> 5, plus sparse gc_role 1 -> 5) strictly after admission succeeds. */
+    /* Commit active evacuation batch (gc_role 2/1 -> 5) in O(evac_count) when
+     * captured in evac_active_batch_[], falling back to O(M) only on overflow. */
     if (evac_count > 0)
       {
-        ___msection *s = ___vms->mem.the_msections_->head;
-        int rem = mature_sec;
-        int activated = 0;
-        while (rem > 0 && s != 0 && activated < evac_count)
+        ___vms->mem.evac_active_count_ = evac_count;
+        if (___vms->mem.evac_active_overflow_ == 0)
           {
-            ___BOOL cand = (s->gc_role == 2) ||
-              (severe_sparse && s->gc_role == 1 &&
-               s->mature_words < (___MSECTION_SIZE >> 3));
-            if (cand)
+            int ek;
+            for (ek = 0; ek < evac_count; ek++)
+              ___vms->mem.evac_active_batch_[ek]->gc_role = 5;
+          }
+        else
+          {
+            ___msection *s = ___vms->mem.the_msections_->head;
+            int rem = mature_sec;
+            int activated = 0;
+            while (rem > 0 && s != 0 && activated < evac_count)
               {
-                s->gc_role = 5;
-                activated++;
+                ___BOOL cand = (s->gc_role == 2) ||
+                  (severe_sparse && s->gc_role == 1 &&
+                   s->mature_words < (___MSECTION_SIZE >> 3));
+                if (cand)
+                  {
+                    s->gc_role = 5;
+                    activated++;
+                  }
+                s = s->next;
+                rem--;
               }
-            s = s->next;
-            rem--;
           }
         return ___GC_MODE_MINOR_EVAC;
       }
@@ -333,89 +544,197 @@ ___virtual_machine_state ___vms;)
   ___msection *alloc;
   ___msection *old_alloc = alloc_msection;
   ___msection *last_stack = 0;
-  ___BOOL past_old_alloc = (old_alloc == 0 || old_alloc->gc_gen != 0);
+  ___BOOL old_alloc_valid = (old_alloc != 0 && old_alloc->gc_gen == 0);
+  ___BOOL past_old_alloc = 0;
   int np = ___vms->processor_count;
   int i;
+  int quar_count = 0;
 
-  /* Snapshot pre-GC mature_words and card_dirty_any into immutable per-section
-   * scan bounds for ALL non-FULL modes (MINOR, MINOR_EVAC, and FULL_IMMIX)
-   * BEFORE the setup BARRIER() and parallel mark/card-scan. Clearing
-   * card_dirty_any (and resetting MINOR_EVAC card_bytes) here guarantees that
-   * concurrent tail-hole Mature->Survivor dirty marks written during parallel
-   * mark are never wiped by scan_dirty_mature_cards and never race with it. */
-  if (___vms->mem.the_msections_ != 0 && ___vms->mem.nb_msections_mature_ > 0)
-    {
-      ___BOOL is_evac = (___vms->mem.gc_is_minor_ == ___GC_MODE_MINOR_EVAC);
-      int rem = ___vms->mem.nb_msections_mature_;
-      s = ___vms->mem.the_msections_->head;
-      while (rem > 0 && s != 0)
-        {
-          s->minor_scan_words = s->mature_words;
-          s->minor_scan_dirty =
-            (___WORD_LOAD_RELAXED(&s->card_dirty_any) != 0) ? 1 : 0;
-          ___WORD_STORE_RELEASE(&s->card_dirty_any, 0);
-          if (is_evac && (s->gc_role == 1 || s->gc_role == 2))
-            memset (___CAST(void*, s->card_bytes), 0, sizeof (s->card_bytes));
-          s = s->next;
-          rem--;
-        }
-    }
-
-  /* Mark existing Survivor band (gc_gen == 2) as from-space (gc_role = 6)
-   * without flipping or touching its payload during copying. */
+  /* Partition existing Survivor band (gc_gen == 2) by Beltway FIFO age BEFORE
+   * snapshotting dirty_sec_hints_[]:
+   *   - surv_age >= promote_age: gc_role = 6 (oldest cohort -> from-space,
+   *     promote live survivors to Mature, unlink dead in O(1)).
+   *   - surv_age < promote_age:  gc_role = 7 (younger cohort -> stays in-place
+   *     with zero re-copy; dirty cards scanned alongside Mature!). */
+  ___vms->mem.minor_inplace_surv_words_ = 0;
+  ___vms->mem.minor_prev_surv_words_ = 0;
   if (___vms->mem.nb_msections_survivor_ > 0 && ___vms->mem.survivor_head_ != 0)
     {
+      unsigned char promote_age =
+        gc_policy_beltway_promote_age (___vms->mem.minor_surv_enabled_ != 0,
+                                       ___vms->mem.gc_is_minor_);
       int srem = ___vms->mem.nb_msections_survivor_;
       ___msection *ss = ___vms->mem.survivor_head_;
+      ___SIZE_TS inplace_w = 0;
+      ___SIZE_TS collect_w = 0;
       while (srem > 0 && ss != 0)
         {
-          ss->gc_role = 6;
+          if (ss->surv_age >= promote_age || ss->surv_age == 0)
+            {
+              ss->gc_role = 6;
+              ss->minor_scan_dirty = 0;
+              ss->card_bytes_clean = 0;
+              ___WORD_STORE_RELEASE(&ss->card_dirty_any, 0);
+              collect_w += ss->mature_words;
+            }
+          else
+            {
+              ss->gc_role = 7;
+              ss->surv_age++;
+              inplace_w += ss->mature_words;
+            }
           ss = ss->next;
           srem--;
         }
+      ___vms->mem.minor_inplace_surv_words_ = inplace_w;
+      ___vms->mem.minor_prev_surv_words_ = collect_w;
     }
 
-  /* Flip only young-tail sections; mature prefix stays untouched in place.
-   * Sections strictly after old_alloc were never assigned to mutators in the
-   * just-ended round so BOTH halves are guaranteed virgin-empty (eligible for
-   * 100% full 128,000-word Immix mature promotion). */
-  for (s = young_head; s != 0; s = s->next)
+  /* Snapshot pre-GC mature_words and card_dirty_any into immutable per-section
+   * scan bounds BEFORE the setup BARRIER() and parallel mark/card-scan.
+   * Includes both Mature (gc_gen == 1) and in-place Beltway Survivor sections
+   * (gc_gen == 2 && gc_role == 7). */
+  if (___vms->mem.the_msections_ != 0 &&
+      (___vms->mem.nb_msections_mature_ + ___vms->mem.nb_msections_survivor_) > 0)
     {
-      if (!past_old_alloc && s->gc_full_span != 0)
+      ___BOOL is_evac = (___vms->mem.gc_is_minor_ == ___GC_MODE_MINOR_EVAC);
+      ___BOOL use_hints =
+        (___vms->mem.gc_is_minor_ == ___GC_MODE_MINOR) &&
+        (___WORD_LOAD_ACQUIRE(&___vms->mem.dirty_sec_hint_overflow_) == 0);
+      ___WORD raw_cnt = ___WORD_LOAD_ACQUIRE(&___vms->mem.dirty_sec_hint_count_);
+      if (raw_cnt > ___GC_DIRTY_SEC_HINT_CAP)
+        use_hints = 0;
+
+      ___WORD_STORE_RELEASE(&___vms->mem.dirty_sec_hint_count_, 0);
+      ___WORD_STORE_RELEASE(&___vms->mem.dirty_sec_hint_overflow_, 0);
+
+      if (use_hints)
         {
-          /* Full-span 1 MiB Eden from-space: BOTH halves hold live objects
-           * until copying finishes. Keep active_offset = 0 and tag gc_role = 8
-           * so it is quarantined at the tail and never overwritten. */
-          s->gc_gen = 0;
-          s->gc_role = 8;
-          s->gc_flags = 0;
-          s->mature_words = 0;
-          s->major_hole_count = 0;
-          s->major_sweep_state = 0;
+          ___WORD k;
+          ___WORD out_n = 0;
+          for (k = 0; k < raw_cnt; k++)
+            {
+              s = ___CAST(___msection*,
+                ___WORD_LOAD_ACQUIRE(
+                  ___CAST(___VOLATILE ___WORD*, &___vms->mem.dirty_sec_hints_[k])));
+              if (s != 0 &&
+                  (s->gc_gen == 1 || (s->gc_gen == 2 && s->gc_role == 7)) &&
+                  s->minor_scan_dirty == 0)
+                {
+                  s->minor_scan_words = s->mature_words;
+                  s->minor_scan_dirty = 1;
+                  s->card_bytes_clean = 0;
+                  ___WORD_STORE_RELEASE(&s->card_dirty_any, 0);
+                  ___vms->mem.dirty_sec_scan_[out_n++] = s;
+                }
+            }
+          ___vms->mem.dirty_sec_scan_count_ = out_n;
+          ___vms->mem.dirty_sec_scan_overflow_ = 0;
         }
       else
         {
-          s->active_offset = (___MSECTION_SIZE >> 1) - s->active_offset;
-          s->gc_gen = 0;
-          s->gc_role = 0;
-          s->gc_full_span = 0;
-          s->mature_words = 0;
-          s->major_hole_count = 0;
-          s->major_sweep_state = 0;
-          if (past_old_alloc)
-            s->gc_flags = ___GC_SEC_VIRGIN_EMPTY;
-          else
-            s->gc_flags &= ~(___GC_SEC_VIRGIN_EMPTY | ___GC_SEC_HAS_WEAK);
+          int rem = ___vms->mem.nb_msections_mature_ + ___vms->mem.nb_msections_survivor_;
+          s = ___vms->mem.the_msections_->head;
+          while (rem > 0 && s != 0)
+            {
+              if (s->gc_gen == 1 || (s->gc_gen == 2 && s->gc_role == 7))
+                {
+                  s->minor_scan_words = s->mature_words;
+                  s->minor_scan_dirty =
+                    (___WORD_LOAD_RELAXED(&s->card_dirty_any) != 0) ? 1 : 0;
+                  if (s->minor_scan_dirty != 0)
+                    s->card_bytes_clean = 0;
+                  ___WORD_STORE_RELEASE(&s->card_dirty_any, 0);
+                  if (is_evac && s->gc_gen == 1 && (s->gc_role == 1 || s->gc_role == 2))
+                    {
+                      if (s->card_bytes_clean == 0)
+                        {
+                          memset (___CAST(void*, s->card_bytes), 0, sizeof (s->card_bytes));
+                          s->card_bytes_clean = 1;
+                        }
+                    }
+                }
+              s = s->next;
+              rem--;
+            }
+          ___vms->mem.dirty_sec_scan_count_ = 0;
+          ___vms->mem.dirty_sec_scan_overflow_ = 1;
         }
-      if (s == old_alloc)
-        past_old_alloc = 1;
+    }
+  else
+    {
+      ___WORD_STORE_RELEASE(&___vms->mem.dirty_sec_hint_count_, 0);
+      ___WORD_STORE_RELEASE(&___vms->mem.dirty_sec_hint_overflow_, 0);
+      ___vms->mem.dirty_sec_scan_count_ = 0;
+      ___vms->mem.dirty_sec_scan_overflow_ = 0;
     }
 
-  ___WORD_STORE_RELAXED(&___vms->mem.surv_claim_epoch_,
+  /* Flip only young-tail sections; mature prefix stays untouched in place.
+   * When young_tail_needs_virgin_sweep_ == 0, sections strictly after old_alloc
+   * already carry clean virgin-empty metadata so the flip stops at old_alloc
+   * in O(Y_used) instead of traversing the entire unused free tail. */
+  {
+    ___BOOL sweep_virgin_tail =
+      (___vms->mem.young_tail_needs_virgin_sweep_ != 0 || !old_alloc_valid);
+    for (s = young_head; s != 0; s = s->next)
+      {
+        if (past_old_alloc && !sweep_virgin_tail)
+          break;
+        if (!past_old_alloc && s->gc_full_span != 0)
+          {
+            /* Full-span 1 MiB Eden from-space: BOTH halves hold live objects
+             * until copying finishes. Keep active_offset = 0 and tag gc_role = 8
+             * so it is quarantined at the tail and never overwritten. */
+            s->gc_gen = 0;
+            s->gc_role = 8;
+            s->gc_flags = 0;
+            s->mature_words = 0;
+            s->minor_scan_words = 0;
+            s->minor_scan_dirty = 0;
+            s->major_hole_count = 0;
+            s->major_sweep_state = 0;
+            quar_count++;
+          }
+        else
+          {
+            s->active_offset = (___MSECTION_SIZE >> 1) - s->active_offset;
+            s->gc_gen = 0;
+            s->gc_role = 0;
+            s->gc_full_span = 0;
+            s->mature_words = 0;
+            s->minor_scan_words = 0;
+            s->minor_scan_dirty = 0;
+            s->major_hole_count = 0;
+            s->major_sweep_state = 0;
+            if (past_old_alloc)
+              s->gc_flags = ___GC_SEC_VIRGIN_EMPTY;
+            else
+              s->gc_flags &= ~(___GC_SEC_VIRGIN_EMPTY | ___GC_SEC_HAS_WEAK);
+          }
+        if (old_alloc_valid && s == old_alloc)
+          past_old_alloc = 1;
+      }
+    ___vms->mem.young_tail_needs_virgin_sweep_ = 0;
+    ___vms->mem.young_quar_head_ = 0;
+  }
+
+  ___WORD_STORE_RELEASE(&___vms->mem.surv_claim_epoch_,
                         ___WORD_LOAD_RELAXED(&___vms->mem.surv_claim_epoch_) + 1);
+
+  /* Reorder the young tail STRICTLY BEFORE assigning stack_msection[0..np-1]
+   * so stack tospace NEVER overwrites a live full-span Eden from-space section
+   * (gc_role == 8) even when young_head itself was full-span Eden! */
+  young_head = gc_reorder_young_tail_before_stacks (
+    the_msections,
+    young_head,
+    old_alloc,
+    quar_count,
+    &___vms->mem.young_tail_needs_virgin_sweep_,
+    &___vms->mem.young_quar_head_);
+
   alloc = young_head;
 
-  /* Assign contiguous stack sections [0..np-1] right at young_head_. */
+  /* Assign contiguous stack sections [0..np-1] right at clean young_head_. */
   for (i = 0; i < np; i++)
     {
       ___processor_state ___ps = ___PSTATE_FROM_PROCESSOR_ID(i, ___vms);
@@ -424,7 +743,7 @@ ___virtual_machine_state ___vms;)
       words_prev_msections = 0;
       stack_msection = 0;
       heap_msection = 0;
-      ___ps->mem.alloc_msection_base_ = 0;
+      ___GC_SET_ALLOC_MSECTION_BASE (___ps, 0);
       surv_msection = 0;
       surv_heap_start = 0;
       surv_heap_ptr = 0;
@@ -432,6 +751,7 @@ ___virtual_machine_state ___vms;)
       surv_heap_chunk_start = 0;
       surv_heap_chunk_limit = 0;
       ___ps->mem.gc_saw_surv_ = 0;
+      ___ps->mem.gc_saw_old_surv_ = 0;
       ___ps->mem.still_surv_retained_ = 0;
       ___ps->mem.gc_wm_cut_fp_ = 0;
       ___ps->mem.gc_wm_cut_link_ = 0;
@@ -445,93 +765,6 @@ ___virtual_machine_state ___vms;)
       alloc = alloc->next;
     }
 
-  /* Verify old_alloc actually lies in the post-stack tail before O(1) rotation. */
-  {
-    ___BOOL old_alloc_in_tail = 0;
-    if (last_stack != 0 &&
-        old_alloc != 0 &&
-        old_alloc->next != 0 &&
-        alloc != 0 &&
-        alloc != old_alloc->next)
-      {
-        ___msection *chk;
-        for (chk = alloc; chk != 0; chk = chk->next)
-          if (chk == old_alloc)
-            {
-              old_alloc_in_tail = 1;
-              break;
-            }
-      }
-    if (old_alloc_in_tail)
-      {
-        ___msections *ms = the_msections;
-        ___msection *v_head = old_alloc->next;
-        ___msection *v_tail = ms->tail;
-        ___msection *y_head = alloc;
-        ___msection *y_tail = old_alloc;
-
-        /* Splice: last_stack <-> v_head..v_tail <-> y_head..y_tail -> 0 */
-        last_stack->next = v_head;
-        v_head->prev = last_stack;
-        v_tail->next = y_head;
-        y_head->prev = v_tail;
-        y_tail->next = 0;
-        ms->tail = y_tail;
-        alloc = v_head;
-      }
-  }
-
-  /* Quarantine all gc_role == 8 full-span Eden from-space sections contiguously
-   * at the very tail of the_msections_ so next_msection_without_locking stops
-   * cleanly at the first gc_role == 8 without skipping usable gc_role == 0. */
-  if (last_stack != 0 && alloc != 0)
-    {
-      ___msections *ms = the_msections;
-      ___msection *keep_head = 0, *keep_tail = 0;
-      ___msection *quar_head = 0, *quar_tail = 0;
-      ___msection *cur = alloc;
-      while (cur != 0)
-        {
-          ___msection *nxt = cur->next;
-          cur->prev = 0;
-          cur->next = 0;
-          if (cur->gc_role == 8)
-            {
-              if (quar_tail != 0) { quar_tail->next = cur; cur->prev = quar_tail; }
-              else quar_head = cur;
-              quar_tail = cur;
-            }
-          else
-            {
-              if (keep_tail != 0) { keep_tail->next = cur; cur->prev = keep_tail; }
-              else keep_head = cur;
-              keep_tail = cur;
-            }
-          cur = nxt;
-        }
-      if (keep_head != 0)
-        {
-          last_stack->next = keep_head;
-          keep_head->prev = last_stack;
-          if (quar_head != 0)
-            {
-              keep_tail->next = quar_head;
-              quar_head->prev = keep_tail;
-              ms->tail = quar_tail;
-            }
-          else
-            ms->tail = keep_tail;
-          alloc = keep_head;
-        }
-      else if (quar_head != 0)
-        {
-          last_stack->next = quar_head;
-          quar_head->prev = last_stack;
-          ms->tail = quar_tail;
-          alloc = 0;
-        }
-    }
-
   nb_msections_assigned = nb_msections_mature + nb_msections_survivor + np;
   nb_msections_stacks   = np;
 
@@ -543,7 +776,7 @@ ___virtual_machine_state ___vms;)
 
       if (!gc_immix_try_claim_hole_section (___ps, 0))
         {
-          if (alloc != 0)
+          if (alloc != 0 && alloc->gc_role != 8 && alloc->gc_role != 9)
             {
               alloc_msection = alloc;
               alloc->gc_role = 1;
@@ -577,239 +810,4 @@ ___virtual_machine_state ___vms;)
 }
 
 
-/*
- * Seal every active promotion section from this GC (both Minor and Full),
- * splice non-empty promotion sections into the mature prefix, and release
- * empty promotion sections back to the free young tail before resize_heap.
- */
-___HIDDEN void gc_seal_and_promote_sections_vmstate
-   ___P((___virtual_machine_state ___vms),
-        (___vms)
-___virtual_machine_state ___vms;)
-{
-  int np = ___vms->processor_count;
-  int p;
-  ___msection *s;
-  ___SIZE_TS evac_removed_words = 0;
-
-  /* 1. Seal each processor's current promotion heap_msection. */
-  for (p = 0; p < np; p++)
-    {
-      ___processor_state ps = ___PSTATE_FROM_PROCESSOR_ID(p, ___vms);
-      ___msection *hm = ps->mem.heap_msection_;
-
-      if (hm != 0 && hm != ps->mem.stack_msection_)
-        {
-          if (hm->gc_role == 3)
-            {
-              gc_immix_seal_hole_section (___vms, hm, ps->mem.alloc_heap_ptr_);
-            }
-          else if (ps->mem.alloc_heap_ptr_ > ps->mem.alloc_heap_start_ + 1)
-            {
-              ___SIZE_TS used_off;
-              ___SIZE_TS cap_words = gc_section_cap_words (hm);
-              ___SIZE_TS aligned_next;
-              *ps->mem.alloc_heap_ptr_++ = NULL_CHUNK_LINK;
-              used_off =
-                ___CAST(___SIZE_TS, ps->mem.alloc_heap_ptr_ - ps->mem.alloc_heap_start_);
-              aligned_next =
-                (used_off + (___GC_CARD_WORDS - 1)) & ~___CAST(___SIZE_TS, ___GC_CARD_WORDS - 1);
-              hm->major_hole_count = 0;
-              hm->major_hole_start = 0;
-              hm->major_hole_end = 0;
-              if (aligned_next < cap_words &&
-                  (cap_words - aligned_next) >= ___GC_IMMIX_MIN_HOLE_WORDS)
-                {
-                  if (aligned_next > used_off)
-                    gc_immix_emit_filler (hm, ps->mem.alloc_heap_start_, used_off, aligned_next);
-                  hm->mature_words = aligned_next;
-                  gc_immix_push_hole (hm, aligned_next, cap_words);
-                }
-              else
-                {
-                  hm->mature_words = used_off;
-                }
-              hm->gc_role = 1;
-            }
-          else
-            {
-              hm->mature_words = 0;
-              hm->gc_role = 0;
-              hm->gc_full_span = 0;
-            }
-        }
-
-      seal_surv_msection_pstate (ps);
-      ps->mem.words_prev_msections_ = 0;
-    }
-
-  /* 1a-surv. Unlink dying old Survivor sections (gc_gen == 2, gc_role == 6) back
-   * to the free young tail as 100% virgin-empty before splicing new Survivor sections. */
-  if (___vms->mem.nb_msections_survivor_ > 0 && ___vms->mem.survivor_head_ != 0)
-    {
-      ___msection *ss = ___vms->mem.survivor_head_;
-      int srem = ___vms->mem.nb_msections_survivor_;
-      while (srem > 0 && ss != 0)
-        {
-          ___msection *next = ss->next;
-          if (ss->gc_gen == 2 && ss->gc_role == 6)
-            gc_unlink_dying_survivor_section (___vms, ss);
-          ss = next;
-          srem--;
-        }
-      ___vms->mem.occupied_words_survivor_ = 0;
-      gc_refresh_young_head (___vms);
-    }
-
-  /* 1b. Unlink active evacuated mature sections (gc_role == 5) and subtract exact
-   * swept live words (never full mature_words) from occupied_words_mature_movable_. */
-  if (___vms->mem.gc_is_minor_ == ___GC_MODE_MINOR_EVAC &&
-      ___vms->mem.the_msections_ != 0)
-    {
-      ___msection *ms = ___vms->mem.the_msections_->head;
-      int rem = ___vms->mem.nb_msections_mature_;
-      while (rem > 0 && ms != 0)
-        {
-          ___msection *next = ms->next;
-          if (ms->gc_role == 5)
-            {
-              ___SIZE_TS evac_live_w =
-                (ms->major_snapshot_words > 0)
-                ? ms->major_snapshot_words
-                : ms->mature_words;
-              evac_removed_words += evac_live_w;
-              if (___vms->mem.occupied_words_mature_movable_ >= evac_live_w)
-                ___vms->mem.occupied_words_mature_movable_ -= evac_live_w;
-              else
-                ___vms->mem.occupied_words_mature_movable_ = 0;
-              ms->major_snapshot_words = 0;
-              gc_immix_unlink_dead_mature_section (___vms, ms);
-            }
-          ms = next;
-          rem--;
-        }
-      gc_refresh_young_head (___vms);
-    }
-
-  /* 2. Splice every non-empty promotion section (gc_role == 1) into mature prefix
-   * (disabled only when a user-supplied custom_msection_alloc may not honor
-   * 1 MiB self-alignment). */
-  if (___vms->mem.custom_msection_alloc_ == 0)
-    {
-      s = ___vms->mem.young_head_;
-      while (s != 0)
-        {
-          ___msection *next = s->next;
-          if (s->gc_role == 1 && s->mature_words > 0)
-            {
-              gc_upgrade_promoted_full_span (___vms, s);
-              move_msection_to_mature_prefix (___vms, s);
-            }
-          else if (s->gc_role == 7 && s->mature_words > 0)
-            {
-              move_msection_to_survivor_band (___vms, s);
-            }
-          else
-            {
-              s->gc_role = 0;
-              s->mature_words = 0;
-            }
-          s = next;
-        }
-    }
-
-  ___vms->mem.nb_msections_assigned_ =
-    ___vms->mem.nb_msections_mature_ +
-    ___vms->mem.nb_msections_survivor_ +
-    ___vms->mem.nb_msections_stacks_;
-  ___vms->mem.card_overflow_any_ = 0;
-  {
-    int sp;
-    ___WORD keep_still_dirty = 0;
-    for (sp = 0; sp < np; sp++)
-      {
-        ___processor_state sps = ___PSTATE_FROM_PROCESSOR_ID(sp, ___vms);
-        if (sps->mem.still_surv_retained_ != 0)
-          keep_still_dirty = 1;
-      }
-    ___vms->mem.still_dirty_any_ = keep_still_dirty;
-  }
-
-  gc_update_survivor_feedback_vmstate (___vms, evac_removed_words);
-
-  if (___vms->mem.gc_is_minor_ == ___GC_MODE_FULL)
-    {
-      ___vms->mem.minor_young_words_since_major_ = 0;
-      gc_update_major_trigger_vmstate (___vms);
-    }
-}
-
-
-/*
- * Assign a fresh empty YOUNG heap_msection (gc_gen == 0) to every processor
- * right after resize_heap so mutators strictly allocate ___MOVABLE0 objects in
- * young sections, preserving 100% mature-section purity.
- */
-___HIDDEN void gc_assign_post_gc_young_heaps_vmstate
-   ___P((___virtual_machine_state ___vms),
-        (___vms)
-___virtual_machine_state ___vms;)
-{
-  int np = ___vms->processor_count;
-  ___msection *alloc = ___vms->mem.young_head_;
-  int i;
-
-  /* Skip the `np` contiguous stack sections at young_head_. */
-  for (i = 0; i < np && alloc != 0; i++)
-    {
-      ___vms->mem.alloc_msection_ = alloc;
-      alloc = alloc->next;
-    }
-
-  for (i = 0; i < np; i++)
-    {
-      ___processor_state ps = ___PSTATE_FROM_PROCESSOR_ID(i, ___vms);
-
-      if (alloc != 0)
-        {
-          alloc->active_offset = (___MSECTION_SIZE >> 1);
-          alloc->gc_gen = 0;
-          alloc->gc_role = 0;
-          alloc->gc_full_span = 0;
-          alloc->gc_flags &= ~___GC_SEC_VIRGIN_EMPTY;
-          alloc->mature_words = 0;
-          ___vms->mem.alloc_msection_ = alloc;
-          ___vms->mem.nb_msections_assigned_++;
-          set_heap_msection (ps, alloc);
-          alloc = alloc->next;
-        }
-      else
-        {
-          /* Extreme tight-max_heap fallback: share with processor's stack section. */
-          set_heap_msection_possibly_sharing_with_stack (ps, ps->mem.stack_msection_);
-        }
-
-      ps->mem.words_prev_msections_ = 0;
-      memset (ps->mem.wb_young_sec_cache_, 0, sizeof (ps->mem.wb_young_sec_cache_));
-      memset (ps->mem.wb_card_cache_, 0, sizeof (ps->mem.wb_card_cache_));
-      /* On single-processor VMs (np == 1), core-private local nursery GC is
-       * unused; keep local_young_escaped_ = 1 so wb_card_cache_ and
-       * wb_young_sec_cache_ populate immediately at full hit rate. */
-      ___WORD_STORE_RELAXED(&ps->mem.local_young_escaped_, (np > 1) ? 0 : 1);
-      ps->mem.gc_local_eligible_ = 0;
-      ps->mem.satb_seen_epoch_ = 0;
-    }
-
-  /* Every remaining unassigned young tail section is now guaranteed 100% virgin-empty. */
-  while (alloc != 0)
-    {
-      alloc->active_offset = (___MSECTION_SIZE >> 1);
-      alloc->gc_gen = 0;
-      alloc->gc_role = 0;
-      alloc->gc_full_span = 0;
-      alloc->gc_flags = ___GC_SEC_VIRGIN_EMPTY;
-      alloc = alloc->next;
-    }
-}
-
-
+/*---------------------------------------------------------------------------*/

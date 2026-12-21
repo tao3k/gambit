@@ -221,6 +221,8 @@ ___SCMOBJ val;)
   ___SCMOBJ obj;
 
   gc_hash_table_rehash_exclusive_ps (___ps, ht);
+  if (___ps != 0)
+    ___ps->mem.young_weak_alloc_ = 1;
 
   size2 = ___INT(___GCHASHTABLELENGTH(ht)) - ___GCHASHTABLE_KEY0;
   ___GCHASHTABLE_HASH_STEP(probe2, step2, key, size2>>1);
@@ -444,6 +446,8 @@ ___BOOL find;)
   ___SCMOBJ k2_probe2 = ___FIX(0);
 
   gc_hash_table_rehash_exclusive_ps (___ps, ht);
+  if (___ps != 0)
+    ___ps->mem.young_weak_alloc_ = 1;
 
   size2 = ___INT(___GCHASHTABLELENGTH(ht)) - ___GCHASHTABLE_KEY0;
 

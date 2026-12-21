@@ -45,15 +45,18 @@ static inline void gc_will_dirty_if_surv_testator
 ___virtual_machine_state ___vms;
 ___WORD *will_body;)
 {
-  if (___vms->mem.minor_surv_enabled_ != 0 &&
+  if ((___vms->mem.minor_surv_enabled_ != 0 || ___vms->mem.nb_msections_survivor_ != 0) &&
       ___HD_TYP(will_body[-1]) == ___MOVABLE1)
     {
       ___WORD t = will_body[___WILL_TESTATOR];
       if (___MEM_ALLOCATED(t) && ___HD_TYP(___BODY0(t)[-1]) == ___MOVABLE0)
         {
-          ___msection *wsec = gc_radix_lookup_msection (___vms, will_body - 1);
+          ___msection *wsec =
+            (___vms->mem.custom_msection_alloc_ == 0)
+            ? ___CAST(___msection*, ___CAST(___UWORD, will_body - 1) & ~___GC_MSECTION_ALIGN_MASK)
+            : gc_radix_lookup_msection (___vms, will_body - 1);
           if (wsec != 0 && (wsec->gc_gen == 1 || wsec->gc_role == 1 || wsec->gc_role == 3))
-            gc_dirty_mature_range (wsec, will_body + ___WILL_TESTATOR, will_body + ___WILL_TESTATOR + 1);
+            gc_dirty_mature_range (___vms, wsec, will_body + ___WILL_TESTATOR, will_body + ___WILL_TESTATOR + 1);
         }
     }
 }

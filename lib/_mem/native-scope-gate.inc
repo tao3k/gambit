@@ -252,7 +252,7 @@ ___SCMOBJ val;)
   h = ___CAST(___rc_header*, rc_ptr) - 1;
   if (___ps != 0 && ___ps->mem.satb_active_ != 0)
     {
-      old_val = ___WORD_LOAD_RELAXED(___CAST(___VOLATILE ___WORD*, &h->data));
+      old_val = ___WORD_LOAD_ACQUIRE(___CAST(___VOLATILE ___WORD*, &h->data));
       if (___MEM_ALLOCATED(old_val))
         ___gc_satb_barrier_val (___ps, old_val);
     }

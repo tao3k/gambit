@@ -70,10 +70,12 @@
                     sn))
 
     ((close)
+     (targ-fresh-young-clear!)
      (targ-gen-close (close-parms gvm-instr)
                      sn))
 
     ((ifjump)
+     (targ-fresh-young-clear!)
      (let ((test (ifjump-test gvm-instr))
            (opnds (ifjump-opnds gvm-instr))
            (true (ifjump-true gvm-instr))
@@ -99,6 +101,7 @@
                             (next-lbl)))))
 
     ((switch)
+     (targ-fresh-young-clear!)
      (targ-gen-switch (switch-opnd gvm-instr)
                       (switch-cases gvm-instr)
                       (switch-default gvm-instr)
@@ -106,6 +109,7 @@
                       (next-lbl)))
 
     ((jump)
+     (targ-fresh-young-clear!)
      (targ-gen-jump (jump-opnd gvm-instr)
                     (jump-ret gvm-instr)
                     (jump-nb-args gvm-instr)
@@ -368,8 +372,31 @@
 (define (targ-gen-apply prim opnds loc sn)
   (let ((proc (proc-obj-inline prim)))
     (if proc
-      (begin
+      (let ((pname (proc-obj-name prim)))
         (proc opnds loc sn)
+        (cond ((targ-fresh-young-ctor-prim? pname)
+               (if loc
+                   (if (or (reg? loc) (stk? loc))
+                       (targ-fresh-young-add! loc)
+                       (targ-fresh-young-clear!))))
+              ((targ-fresh-young-mutator-prim? pname)
+               (if (not (and (pair? opnds)
+                             (targ-fresh-young-loc? (car opnds))))
+                   (targ-fresh-young-clear!)
+                   (if (and loc (not (equal? (car opnds) loc)))
+                       (if (or (reg? loc) (stk? loc))
+                           (targ-fresh-young-add! loc)
+                           (targ-fresh-young-clear!)))))
+              (else
+               (if (and loc (not (or (reg? loc) (stk? loc))))
+                   (targ-fresh-young-clear!)
+                   (begin
+                     (if loc (targ-fresh-young-kill! loc))
+                     (if (let loop ((l opnds))
+                           (and (pair? l)
+                                (or (targ-fresh-young-loc? (car l))
+                                    (loop (cdr l)))))
+                         (targ-fresh-young-clear!))))))
         (targ-heap-reserve-and-check 0 #f sn))
       (compiler-internal-error
         "targ-gen-apply, unknown 'prim'" prim))))
@@ -400,6 +427,13 @@
           (else
            (targ-emit
             (targ-loc loc (targ-opnd opnd))))))
+  (if opnd
+      (if (or (reg? loc) (stk? loc))
+          (if (targ-fresh-young-loc? opnd)
+              (targ-fresh-young-add! loc)
+              (targ-fresh-young-kill! loc))
+          (if (targ-fresh-young-loc? opnd)
+              (targ-fresh-young-clear!))))
   (targ-heap-reserve-and-check 0 #f sn))
 
 '(;;

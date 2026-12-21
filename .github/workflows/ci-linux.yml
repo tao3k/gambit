@@ -69,7 +69,7 @@ jobs:
             fi
           elif [ "${{ matrix.mode }}" = "smp-compiled" ]; then
             SMP_TESTS=(unit-tests/*/smp_*.scm unit-tests/07-vector/vector_incbang.scm)
-            GAMBOPT=p4 ../gsi/gsi -:~~bin=../bin,~~lib=../lib,~~include=../include -f ./run-unit-tests.scm -stress -gsc "${SMP_TESTS[@]}"
+            GAMBIT_GC_VERIFY=1 GAMBOPT=p4 ../gsi/gsi -:~~bin=../bin,~~lib=../lib,~~include=../include -f ./run-unit-tests.scm -stress -gsc "${SMP_TESTS[@]}"
             GAMBOPT=p1 ../gsi/gsi -:~~bin=../bin,~~lib=../lib,~~include=../include -f ./run-unit-tests.scm -stress -gsi "${SMP_TESTS[@]}"
           else
             make test1 test2 test3 test4 test6

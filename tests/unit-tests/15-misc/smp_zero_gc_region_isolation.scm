@@ -148,11 +148,15 @@
                                    (length keep))))))
                          acc))
                     acc))))
-        ;; Run 200 consecutive hot-region batches while background threads hammer GC.
+        ;; Run at least 200 consecutive hot-region batches while ensuring background
+        ;; GC threads observe at least one full (##gc) cycle even on 2-vCPU CI hosts.
         (let loop ((b 0) (total 0))
-          (if (< b 200)
+          (if (or (< b 200)
+                  (and (< b 5000) (= (u8vector-ref gc-done 0) 0)))
               (let ((r (##with-zero-gc-region hot-unboxed-kernel hot-fbuf hot-ubuf 2048)))
                 (when (= (modulo b 25) 0) (thread-yield!))
+                (when (and (>= b 200) (= (u8vector-ref gc-done 0) 0))
+                  (thread-sleep! 0.001))
                 (loop (+ b 1) (fx+ total r)))
               (begin
                 (u8vector-set! stop 0 1)

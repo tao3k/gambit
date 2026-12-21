@@ -493,3 +493,141 @@ ___IMP_FUNC(___SCMOBJ,___zero_gc_still_u8vector_addr)
    ___P((___processor_state ___ps,
          ___SCMOBJ obj),
         ());
+___IMP_FUNC(___SCMOBJ,___zero_gc_shm_broadcast_required_bytes)
+   ___P((___SCMOBJ slot_count_obj,
+         ___SCMOBJ slot_bytes_obj),
+        ());
+___IMP_FUNC(___SCMOBJ,___zero_gc_shm_broadcast_init_at)
+   ___P((___processor_state ___ps,
+         ___SCMOBJ base_addr_obj,
+         ___SCMOBJ byte_len_obj,
+         ___SCMOBJ slot_count_obj,
+         ___SCMOBJ slot_bytes_obj),
+        ());
+___IMP_FUNC(___SCMOBJ,___zero_gc_shm_broadcast_attach)
+   ___P((___processor_state ___ps,
+         ___SCMOBJ base_addr_obj,
+         ___SCMOBJ byte_len_obj),
+        ());
+___IMP_FUNC(___SCMOBJ,___zero_gc_shm_broadcast_publish_u8)
+   ___P((___SCMOBJ view_obj,
+         ___SCMOBJ src_u8,
+         ___SCMOBJ len_obj),
+        ());
+___IMP_FUNC(___SCMOBJ,___zero_gc_shm_broadcast_try_read_u8)
+   ___P((___SCMOBJ view_obj,
+         ___SCMOBJ cursor_obj,
+         ___SCMOBJ dst_u8),
+        ());
+___IMP_FUNC(___SCMOBJ,___zero_gc_shm_slab_required_bytes)
+   ___P((___SCMOBJ slot_count_obj,
+         ___SCMOBJ slot_bytes_obj),
+        ());
+___IMP_FUNC(___SCMOBJ,___zero_gc_shm_slab_init_at)
+   ___P((___processor_state ___ps,
+         ___SCMOBJ base_addr_obj,
+         ___SCMOBJ byte_len_obj,
+         ___SCMOBJ slot_count_obj,
+         ___SCMOBJ slot_bytes_obj),
+        ());
+___IMP_FUNC(___SCMOBJ,___zero_gc_shm_slab_attach)
+   ___P((___processor_state ___ps,
+         ___SCMOBJ base_addr_obj,
+         ___SCMOBJ byte_len_obj),
+        ());
+___IMP_FUNC(___SCMOBJ,___zero_gc_shm_slab_alloc)
+   ___P((___SCMOBJ view_obj),
+        ());
+___IMP_FUNC(___SCMOBJ,___zero_gc_shm_slab_retain)
+   ___P((___SCMOBJ view_obj,
+         ___SCMOBJ handle_obj),
+        ());
+___IMP_FUNC(___SCMOBJ,___zero_gc_shm_slab_release)
+   ___P((___SCMOBJ view_obj,
+         ___SCMOBJ handle_obj),
+        ());
+___IMP_FUNC(___SCMOBJ,___zero_gc_shm_slab_write_u8)
+   ___P((___SCMOBJ view_obj,
+         ___SCMOBJ handle_obj,
+         ___SCMOBJ src_u8,
+         ___SCMOBJ len_obj),
+        ());
+___IMP_FUNC(___SCMOBJ,___zero_gc_shm_slab_read_u8)
+   ___P((___SCMOBJ view_obj,
+         ___SCMOBJ handle_obj,
+         ___SCMOBJ dst_u8),
+        ());
+___IMP_FUNC(___SCMOBJ,___zero_gc_shm_slab_write_words)
+   ___P((___SCMOBJ view_obj,
+         ___SCMOBJ handle_obj,
+         ___SCMOBJ src_vec,
+         ___SCMOBJ src_start_obj,
+         ___SCMOBJ count_obj,
+         ___SCMOBJ dst_idx_obj,
+         int expected_subtype),
+        ());
+___IMP_FUNC(___SCMOBJ,___zero_gc_shm_slab_read_words)
+   ___P((___SCMOBJ view_obj,
+         ___SCMOBJ handle_obj,
+         ___SCMOBJ dst_vec,
+         ___SCMOBJ dst_start_obj,
+         ___SCMOBJ count_obj,
+         ___SCMOBJ src_idx_obj,
+         int expected_subtype),
+        ());
+___IMP_FUNC(___SCMOBJ,___zero_gc_shm_slab_make_span)
+   ___P((___processor_state ___ps),
+        ());
+___IMP_FUNC(___SCMOBJ,___zero_gc_shm_slab_span_bind)
+   ___P((___processor_state ___ps,
+         ___SCMOBJ span_obj,
+         ___SCMOBJ view_obj,
+         ___SCMOBJ handle_obj,
+         ___SCMOBJ elem_off_obj,
+         ___SCMOBJ count_obj),
+        ());
+___IMP_FUNC(___SCMOBJ,___zero_gc_shm_ring_reserve_span)
+   ___P((___processor_state ___ps,
+         ___SCMOBJ span_obj,
+         ___SCMOBJ view_obj,
+         ___SCMOBJ elem_off_obj,
+         ___SCMOBJ count_obj),
+        ());
+___IMP_FUNC(___SCMOBJ,___zero_gc_shm_ring_commit_span)
+   ___P((___processor_state ___ps,
+         ___SCMOBJ span_obj,
+         ___SCMOBJ view_obj,
+         ___SCMOBJ payload_bytes_obj),
+        ());
+___IMP_FUNC(___SCMOBJ,___zero_gc_shm_ring_peek_span)
+   ___P((___processor_state ___ps,
+         ___SCMOBJ span_obj,
+         ___SCMOBJ view_obj,
+         ___SCMOBJ elem_bytes_obj),
+        ());
+___IMP_FUNC(___SCMOBJ,___zero_gc_shm_ring_release_span)
+   ___P((___processor_state ___ps,
+         ___SCMOBJ span_obj,
+         ___SCMOBJ view_obj),
+        ());
+___IMP_FUNC(void*,___zero_gc_shm_slab_borrow_span)
+   ___P((___SCMOBJ span_obj,
+         ___SIZE_TS elem_bytes,
+         ___SIZE_TS *out_len,
+         void **out_token),
+        ());
+___IMP_FUNC(void,___zero_gc_shm_slab_unborrow_span)
+   ___P((void *token),
+        ());
+___IMP_FUNC(___SCMOBJ,___zero_gc_shm_broadcast_publish_words)
+   ___P((___SCMOBJ view_obj,
+         ___SCMOBJ src_vec,
+         ___SCMOBJ elem_count_obj,
+         int expected_subtype),
+        ());
+___IMP_FUNC(___SCMOBJ,___zero_gc_shm_broadcast_try_read_words)
+   ___P((___SCMOBJ view_obj,
+         ___SCMOBJ cursor_obj,
+         ___SCMOBJ dst_vec,
+         int expected_subtype),
+        ());

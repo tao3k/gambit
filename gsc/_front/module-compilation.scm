@@ -138,6 +138,7 @@
                                        (zero-gc-export? (node-env def-rhs) (var-name var)))))
                     (val (global-single-def var)))
                (if (and exp-req?
+                        (not (zero-gc-c99-const-lookup (var-name var)))
                         (not (and (prc? def-rhs) (zero-gc? (node-env def-rhs)))))
                    (compiler-user-error
                      (node-source ptree)
@@ -494,7 +495,15 @@
                   (make-bbs)))
 
             (let ((zgc-sig (proc-obj-zero-gc-sig proc)))
-              (if (and zgc-sig (not *zero-gc-c99-bare-mode*))
+              (if (and zgc-sig
+                       (not *zero-gc-c99-bare-mode*)
+                       (not (and (pair? (cdr zgc-sig))
+                                 (memq (car (cdr zgc-sig)) '(values struct))))
+                       (not (let loop ((ps (car zgc-sig)))
+                              (and (pair? ps)
+                                   (or (and (pair? (car ps))
+                                            (memq (car (car ps)) '(struct struct-ref struct-slice)))
+                                       (loop (cdr ps)))))))
                   (proc-obj-code-set!
                    proc
                    (zero-gc-c99-make-c-proc

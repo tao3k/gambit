@@ -24,7 +24,9 @@
 
 #define ___ZERO_GC_SHM_MAGIC_READY    ___CAST(___WORD, 0x5A474353L)
 #define ___ZERO_GC_SHM_ABI_V1         ___CAST(___U32, 1U)
-#define ___ZERO_GC_SHM_VIEW_MAGIC     ___CAST(___U64, 0x5A474353484D5631ULL)
+#define ___ZERO_GC_SHM_VIEW_MAGIC       ___CAST(___U64, 0x5A474353484D5631ULL)
+#define ___ZERO_GC_SHM_BCAST_VIEW_MAGIC ___CAST(___U64, 0x5A474353484D4231ULL)
+#define ___ZERO_GC_SHM_SLAB_VIEW_MAGIC  ___CAST(___U64, 0x5A474353484D5331ULL)
 #define ___ZERO_GC_SHM_HDR_BYTES      ___CAST(___SIZE_TS, 192U)
 #define ___ZERO_GC_SHM_DETACHED_BIT   ___CAST(___UWORD, 0x80000000UL)
 #define ___ZERO_GC_SHM_PIN_MASK       ___CAST(___UWORD, 0x7FFFFFFFUL)
@@ -153,10 +155,13 @@ ___UWORD *out;)
   return 0;
 }
 
-static ___zero_gc_shm_view_struct *zero_gc_shm_view_from_obj
-   ___P((___SCMOBJ obj),
-        (obj)
-___SCMOBJ obj;)
+static ___zero_gc_shm_view_struct *zero_gc_shm_view_from_obj_kind
+   ___P((___SCMOBJ obj,
+         ___U64 expected_magic),
+        (obj,
+         expected_magic)
+___SCMOBJ obj;
+___U64 expected_magic;)
 {
   ___WORD head;
   ___zero_gc_shm_view_struct *v;
@@ -172,10 +177,28 @@ ___SCMOBJ obj;)
     return NULL;
 
   v = ___CAST(___zero_gc_shm_view_struct*, ___BODY_AS(obj, ___tSUBTYPED));
-  if (v->view_magic_ != ___ZERO_GC_SHM_VIEW_MAGIC)
-    return NULL;
+  if (expected_magic != 0ULL)
+    {
+      if (v->view_magic_ != expected_magic)
+        return NULL;
+    }
+  else
+    {
+      if (v->view_magic_ != ___ZERO_GC_SHM_VIEW_MAGIC &&
+          v->view_magic_ != ___ZERO_GC_SHM_BCAST_VIEW_MAGIC &&
+          v->view_magic_ != ___ZERO_GC_SHM_SLAB_VIEW_MAGIC)
+        return NULL;
+    }
 
   return v;
+}
+
+static ___zero_gc_shm_view_struct *zero_gc_shm_view_from_obj
+   ___P((___SCMOBJ obj),
+        (obj)
+___SCMOBJ obj;)
+{
+  return zero_gc_shm_view_from_obj_kind (obj, ___ZERO_GC_SHM_VIEW_MAGIC);
 }
 
 static int zero_gc_shm_try_pin
@@ -204,18 +227,21 @@ ___zero_gc_shm_view_struct *v;)
   (void)___AW_FETCH_SUB_ACQ_REL(&v->custody_, 1);
 }
 
-static ___SCMOBJ zero_gc_shm_alloc_view
+static ___SCMOBJ zero_gc_shm_alloc_view_kind
    ___P((___processor_state ___ps,
+         ___U64 view_magic,
          ___UWORD base_addr,
          ___SIZE_TS byte_len,
          ___U32 slot_count,
          ___U32 slot_stride),
         (___ps,
+         view_magic,
          base_addr,
          byte_len,
          slot_count,
          slot_stride)
 ___processor_state ___ps;
+___U64 view_magic;
 ___UWORD base_addr;
 ___SIZE_TS byte_len;
 ___U32 slot_count;
@@ -238,16 +264,37 @@ ___U32 slot_stride;)
 
   v = ___CAST(___zero_gc_shm_view_struct*, ___BODY_AS(result, ___tSUBTYPED));
   memset (v, 0, sizeof (___zero_gc_shm_view_struct));
-  v->view_magic_ = ___ZERO_GC_SHM_VIEW_MAGIC;
+  v->view_magic_ = view_magic;
   ___AW_STORE_RELAXED(&v->custody_, 0);
   v->slot_count_ = slot_count;
-  v->slot_mask_ = slot_count - 1U;
+  v->slot_mask_ = (slot_count > 0U) ? (slot_count - 1U) : 0U;
   v->slot_stride_ = slot_stride;
   v->base_addr_ = base_addr;
   v->byte_len_ = byte_len;
 
   ___still_obj_refcount_dec (result);
   return result;
+}
+
+static ___SCMOBJ zero_gc_shm_alloc_view
+   ___P((___processor_state ___ps,
+         ___UWORD base_addr,
+         ___SIZE_TS byte_len,
+         ___U32 slot_count,
+         ___U32 slot_stride),
+        (___ps,
+         base_addr,
+         byte_len,
+         slot_count,
+         slot_stride)
+___processor_state ___ps;
+___UWORD base_addr;
+___SIZE_TS byte_len;
+___U32 slot_count;
+___U32 slot_stride;)
+{
+  return zero_gc_shm_alloc_view_kind
+    (___ps, ___ZERO_GC_SHM_VIEW_MAGIC, base_addr, byte_len, slot_count, slot_stride);
 }
 
 ___EXP_FUNC(___SCMOBJ,___zero_gc_shm_ring_required_bytes)
@@ -518,7 +565,7 @@ ___EXP_FUNC(___SCMOBJ,___zero_gc_shm_view_detach)
         (view_obj)
 ___SCMOBJ view_obj;)
 {
-  ___zero_gc_shm_view_struct *v = zero_gc_shm_view_from_obj (view_obj);
+  ___zero_gc_shm_view_struct *v = zero_gc_shm_view_from_obj_kind (view_obj, 0ULL);
   ___WORD cur_w;
   ___UWORD cur;
   if (v == NULL)
@@ -543,7 +590,7 @@ ___EXP_FUNC(___SCMOBJ,___zero_gc_shm_view_active_pins)
         (view_obj)
 ___SCMOBJ view_obj;)
 {
-  ___zero_gc_shm_view_struct *v = zero_gc_shm_view_from_obj (view_obj);
+  ___zero_gc_shm_view_struct *v = zero_gc_shm_view_from_obj_kind (view_obj, 0ULL);
   ___UWORD cur;
   if (v == NULL)
     return ___FAL;
@@ -556,7 +603,7 @@ ___EXP_FUNC(___SCMOBJ,___zero_gc_shm_view_detached_p)
         (view_obj)
 ___SCMOBJ view_obj;)
 {
-  ___zero_gc_shm_view_struct *v = zero_gc_shm_view_from_obj (view_obj);
+  ___zero_gc_shm_view_struct *v = zero_gc_shm_view_from_obj_kind (view_obj, 0ULL);
   ___UWORD cur;
   if (v == NULL)
     return ___FAL;

@@ -339,20 +339,50 @@
      ((u64)    'unsigned-int64)
      ((s32)    'int32)
      ((u32)    'unsigned-int32)
+     ((s16)    'int16)
+     ((u16)    'unsigned-int16)
+     ((s8)     'int8)
+     ((u8)     'unsigned-int8)
      ((fixnum) 'int64)
      ((bool)   'bool)
      ((void)   'void)
      (else     'scheme-object))
    #f))
 
+(define (zero-gc-slice-base-ty ty)
+  (if (and (pair? ty) (eq? (car ty) 'const) (pair? (cdr ty)))
+      (cadr ty)
+      ty))
+
 (define (zero-gc-slice-elem-c-type ty)
-  (case ty
+  (case (zero-gc-slice-base-ty ty)
     ((f64vec) "double")
     ((f32vec) "float")
     ((s64vec) "int64_t")
     ((u64vec) "uint64_t")
+    ((s32vec) "int32_t")
+    ((u32vec) "uint32_t")
+    ((s16vec) "int16_t")
+    ((u16vec) "uint16_t")
     ((u8vec)  "uint8_t")
     (else #f)))
+
+(define (zero-gc-sig-ret-c-type ty)
+  (case ty
+    ((f64)    "double")
+    ((f32)    "float")
+    ((s64)    "int64_t")
+    ((u64)    "uint64_t")
+    ((s32)    "int32_t")
+    ((u32)    "uint32_t")
+    ((s16)    "int16_t")
+    ((u16)    "uint16_t")
+    ((s8)     "int8_t")
+    ((u8)     "uint8_t")
+    ((fixnum) "intptr_t")
+    ((bool)   "int")
+    ((void)   "void")
+    (else     "___SCMOBJ")))
 
 (define (zero-gc-c99-make-c-proc scheme-name fn-name sig)
   (let* ((saved-types c-interface-types)
@@ -369,28 +399,64 @@
          (proc-body
           (if (not has-vec?)
               fn-name
-              (let loop ((ts ptys) (i 1) (checks '()) (cargs '()))
-                (if (null? ts)
-                    (let ((call-str
-                           (string-append
-                             fn-name "(" (comma-separated (reverse cargs)) ")")))
-                      (string-append
-                        (apply string-append (reverse checks))
-                        (if (eq? rty 'void)
-                            (string-append call-str "; ___return;")
-                            (string-append "___return(" call-str ");"))))
-                    (let* ((ty (car ts))
-                           (arg-id (string-append c-id-prefix "arg" (number->string i)))
-                           (et (zero-gc-slice-elem-c-type ty)))
-                      (if et
-                          (loop (cdr ts) (+ i 1)
-                                (cons (string-append
-                                        "___ZGC_ENCLAVE_CHECK_SLICE(___ps, " arg-id ");\n")
-                                      checks)
-                                (cons (string-append "___ZGC_SLICE_LEN(" arg-id ", " et ")")
-                                      (cons (string-append "___ZGC_SLICE_PTR(" arg-id ", " et ")")
-                                            cargs)))
-                          (loop (cdr ts) (+ i 1) checks (cons arg-id cargs)))))))))
+              (let ((fail-lbl (string-append c-id-prefix "zgc_fail_" (scheme-id->c-id c-name))))
+                (let loop ((ts ptys) (i 1) (decls '()) (resolves '()) (unborrows '()) (cargs '()))
+                  (if (null? ts)
+                      (let ((call-str
+                             (string-append
+                               fn-name "(" (comma-separated (reverse cargs)) ")"))
+                            (unborrow-str (apply string-append (reverse unborrows))))
+                        (string-append
+                          (apply string-append (reverse decls))
+                          (apply string-append (reverse resolves))
+                          (if (eq? rty 'void)
+                              (string-append
+                                call-str ";\n"
+                                unborrow-str
+                                "___return;\n")
+                              (string-append
+                                "{\n"
+                                (zero-gc-sig-ret-c-type rty) " ___zgc_res = " call-str ";\n"
+                                unborrow-str
+                                "___return(___zgc_res);\n"
+                                "}\n"))
+                          fail-lbl ":\n"
+                          unborrow-str
+                          "if (___ps->zero_gc_region_active_)\n"
+                          "  ___EXT(___zero_gc_region_trap)(___ps, 3);\n"
+                          "else\n"
+                          "  ___err = ___FIX(___INVALID_OP_ERR);\n"
+                          (if (eq? rty 'void)
+                              "___return;"
+                              "___return(0);")))
+                      (let* ((ty (car ts))
+                             (arg-id (string-append c-id-prefix "arg" (number->string i)))
+                             (idx-s (number->string i))
+                             (et (zero-gc-slice-elem-c-type ty)))
+                        (if et
+                            (let ((pvar (string-append "___zgc_p" idx-s))
+                                  (lvar (string-append "___zgc_l" idx-s))
+                                  (tvar (string-append "___zgc_t" idx-s))
+                                  (bty  (zero-gc-slice-base-ty ty)))
+                              (loop (cdr ts) (+ i 1)
+                                    (cons (string-append
+                                            et " *" pvar " = NULL; size_t " lvar " = 0; void *" tvar " = NULL;\n")
+                                          decls)
+                                    (cons (if (eq? bty 'u16vec)
+                                              (string-append
+                                                "___ZGC_ENCLAVE_CHECK_SLICE(___ps, " arg-id ");\n"
+                                                pvar " = ___ZGC_SLICE_PTR(" arg-id ", " et ");\n"
+                                                lvar " = ___ZGC_SLICE_LEN(" arg-id ", " et ");\n"
+                                                tvar " = NULL;\n")
+                                              (string-append
+                                                "___ZGC_RESOLVE_SLICE(___ps, " arg-id ", " et ", "
+                                                pvar ", " lvar ", " tvar ", " fail-lbl ");\n"))
+                                          resolves)
+                                    (cons (string-append
+                                            "___ZGC_UNBORROW_SLICE(" tvar ");\n")
+                                          unborrows)
+                                    (cons lvar (cons pvar cargs))))
+                            (loop (cdr ts) (+ i 1) decls resolves unborrows (cons arg-id cargs))))))))))
     (define (make-body set-result-code cleanup?)
       (let* ((c-id (c-result #f #f))
              (assign-result
@@ -425,7 +491,9 @@
                      (string-append "do { " (assign-result (string-append c-id-prefix "val"))
                                     " goto " end-lbl "; } while (0)")
                      (string-append proc-body nl-str end-lbl ":;" nl-str))))))
-         set-result-code
+         (if has-vec?
+             (string-append "if (___err == ___FIX(___NO_ERR)) {" nl-str set-result-code "}" nl-str)
+             set-result-code)
          c-id-prefix
          (if cleanup? "END_CFUN_BODY_CLEANUP" "END_CFUN_BODY")
          nl-str)))

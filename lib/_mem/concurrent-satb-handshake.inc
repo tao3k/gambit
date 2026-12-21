@@ -52,6 +52,16 @@ static inline ___WORD major_hs_make_token (___UWORD epoch, ___WORD tag)
 }
 
 
+static inline ___WORD major_hs_phase_expected_tag (___WORD phase)
+{
+  if (phase == ___GC_MAJOR_IM_SYNC1) return 1;
+  if (phase == ___GC_MAJOR_IM_SYNC2) return 2;
+  if (phase == ___GC_MAJOR_RM_SYNC1) return 3;
+  if (phase == ___GC_MAJOR_RM_SYNC2) return 4;
+  return 0;
+}
+
+
 /* Nudge non-parked sibling processors to poll their stack_trip cleanly. */
 ___HIDDEN void major_hs_trip_siblings
    ___P((___virtual_machine_state ___vms,
@@ -93,11 +103,12 @@ ___HIDDEN ___BOOL major_async_should_start_im
         (___vms)
 ___virtual_machine_state ___vms;)
 {
-  if (___vms->processor_count <= 1)
+  if (!gc_policy_allow_concurrent_satb (___vms->processor_count,
+                                        ___sync_active_mutator_count (___vms)))
     return 0;
   if (___vms->mem.major_evac_pending_ != 0)
     return 0;
-  if (___WORD_LOAD_ACQUIRE(&___vms->mem.major_phase_) != ___GC_MAJOR_IDLE)
+  if (___GC_ATOMIC_LOAD_ACQUIRE(&___vms->mem.major_phase_) != ___GC_MAJOR_IDLE)
     return 0;
   if (___vms->mem.the_msections_ == 0 ||
       ___vms->mem.nb_msections_mature_ <= 0 ||
@@ -142,26 +153,46 @@ ___virtual_machine_state ___vms;)
   int np = ___vms->processor_count;
   int p;
 
-  if (___WORD_LOAD_ACQUIRE(&___vms->mem.major_hs_saw_prev_young_) != 0)
+  if (___WORD_LOAD_ACQUIRE(&___vms->mem.major_hs_saw_prev_young_) != 0 ||
+      ___WORD_LOAD_ACQUIRE(&___vms->mem.major_saw_stack_cont_) != 0)
     return 0;
 
   for (p = 0; p < np; p++)
     {
       ___processor_state ps = ___PSTATE_FROM_PROCESSOR_ID(p, ___vms);
-      if (___WORD_LOAD_ACQUIRE(&ps->mem.satb_overflow_) != 0)
+      if (___WORD_LOAD_ACQUIRE(&ps->mem.satb_overflow_) != 0 ||
+          ps->mem.young_weak_alloc_ != 0 ||
+          ps->mem.young_still_objs_ != 0 ||
+          ps->mem.still_weak_count_ != 0 ||
+          ___UNTAG(ps->mem.nonexecutable_wills_) != 0)
         return 0;
     }
 
   if (___vms->mem.the_msections_ != 0)
     {
-      ___msection *sec = ___vms->mem.the_msections_->head;
-      int rem = ___vms->mem.nb_msections_mature_;
-      while (rem > 0 && sec != 0)
+      ___WORD wk_cnt = ___WORD_LOAD_ACQUIRE(&___vms->mem.weak_sec_hint_count_);
+      if (___WORD_LOAD_ACQUIRE(&___vms->mem.weak_sec_hint_overflow_) == 0 &&
+          wk_cnt <= ___GC_WEAK_SEC_HINT_CAP)
         {
-          if ((sec->gc_flags & ___GC_SEC_HAS_WEAK) != 0)
-            return 0;
-          sec = sec->next;
-          rem--;
+          ___WORD k;
+          for (k = 0; k < wk_cnt; k++)
+            {
+              ___msection *sec = ___vms->mem.weak_sec_hints_[k];
+              if (sec != 0 && sec->gc_gen == 1 && (sec->gc_flags & ___GC_SEC_HAS_WEAK) != 0)
+                return 0;
+            }
+        }
+      else
+        {
+          ___msection *sec = ___vms->mem.the_msections_->head;
+          int rem = ___vms->mem.nb_msections_mature_;
+          while (rem > 0 && sec != 0)
+            {
+              if ((sec->gc_flags & ___GC_SEC_HAS_WEAK) != 0)
+                return 0;
+              sec = sec->next;
+              rem--;
+            }
         }
     }
 
@@ -185,8 +216,6 @@ int regs_flushed;)
   int rem;
   ___UWORD mature_lo = ~___CAST(___UWORD, 0);
   ___UWORD mature_hi = 0;
-  ___UWORD still_lo = ~___CAST(___UWORD, 0);
-  ___UWORD still_hi = 0;
   ___WORD tok;
 
   if (!major_async_should_start_im (___vms))
@@ -214,22 +243,35 @@ int regs_flushed;)
   if (___vms->mem.major_hs_epoch_ == 0)
     ___vms->mem.major_hs_epoch_ = 1;
 
-  ___vms->mem.major_mark_stack_len_ = 0;
-  ___WORD_STORE_RELEASE(&___vms->mem.major_mark_stack_len_atomic_, 0);
+  major_mark_stack_reset (___vms);
   ___WORD_STORE_RELEASE(&___vms->mem.minor_young_words_since_major_, 0);
   ___WORD_STORE_RELEASE(&___vms->mem.major_mark_quiescence_, 0);
   ___WORD_STORE_RELEASE(&___vms->mem.major_hs_saw_prev_young_, 0);
   ___WORD_STORE_RELEASE(&___vms->mem.major_hs_rm1_ready_, 0);
+  ___WORD_STORE_RELEASE(&___vms->mem.major_saw_stack_cont_, 0);
   ___vms->mem.major_remark_bounces_ = 0;
+  ___WORD_STORE_RELEASE(&___vms->mem.post_snap_sec_hint_count_, 0);
+  ___WORD_STORE_RELEASE(&___vms->mem.post_snap_sec_hint_overflow_, 0);
+  gc_compact_weak_sec_hints_vmstate (___vms);
+  gc_reset_hole_sec_hints_vmstate (___vms);
+  gc_arm_evac_tracked_cohort_vmstate (___vms);
+  gc_reset_evac_cand_hints_vmstate (___vms);
   ___WORD_STORE_RELEASE(&___vms->mem.major_sweep_dead_secs_, 0);
-  memset (___vms->mem.major_mature_bloom_, 0, sizeof (___vms->mem.major_mature_bloom_));
-  memset (___vms->mem.major_still_bloom_, 0, sizeof (___vms->mem.major_still_bloom_));
+  ___WORD_STORE_RELEASE(&___vms->mem.major_sweep_recycled_dead_, 0);
+  ___GC_ATOMIC_STORE_RELEASE(&___vms->mem.major_still_bloom_ready_, 0);
+  ___vms->mem.major_still_lo_ = 0;
+  ___vms->mem.major_still_span_ = 0;
+  ___SHARED_MEMORY_BARRIER();
+  ___gc_atomic_u64_zero_array (___vms->mem.major_mature_bloom_, 64);
+  ___gc_atomic_u64_zero_array (___vms->mem.major_still_bloom_, 64);
 
   s = ___vms->mem.the_msections_->head;
   rem = ___vms->mem.nb_msections_mature_;
   while (rem > 0 && s != 0)
     {
-      gc_major_mark_bits_clear (s);
+      if (s->major_mark_bits_clean == 0)
+        gc_major_mark_bits_clear (s);
+      s->major_mark_bits_clean = 0;
       s->major_snapshot_words = s->mature_words;
       s->major_mark_epoch = ___vms->mem.major_epoch_;
       s->gc_role = 1;
@@ -237,6 +279,8 @@ int regs_flushed;)
       s->major_hole_end = 0;
       s->major_hole_count = 0;
       s->major_sweep_state = 0;
+      ___U8_STORE_RELEASE(&s->hole_hinted, 0);
+      ___U8_STORE_RELEASE(&s->evac_hinted, 0);
       if (s->major_snapshot_words > 0)
         {
           ___UWORD lo = ___CAST(___UWORD, s->base + s->active_offset);
@@ -249,8 +293,9 @@ int regs_flushed;)
           for (b = b0; b <= b1; b++)
             {
               uint64_t mh = ___conc_mature_bloom_hash (b);
-              ___vms->mem.major_mature_bloom_[___conc_bloom_word_idx (mh)] |=
-                ___conc_bloom_mask (mh);
+              ___gc_atomic_u64_fetch_or_release (
+                &___vms->mem.major_mature_bloom_[___conc_bloom_word_idx (mh)],
+                ___CAST(___U64, ___conc_bloom_mask (mh)));
             }
         }
       s = s->next;
@@ -272,51 +317,26 @@ int regs_flushed;)
   for (p = 0; p < np; p++)
     {
       ___processor_state ps = ___PSTATE_FROM_PROCESSOR_ID(p, ___vms);
-      ___WORD *base = ___CAST(___WORD*, ps->mem.still_objs_);
-      while (base != 0)
+      if (ps->mem.still_major_bits_clean_ == 0)
         {
-          ___UWORD ba = ___CAST(___UWORD, base);
-          uint64_t sh = ___conc_still_bloom_hash (___CAST(uint64_t, ba));
-          ___WORD refcnt =
-#ifndef ___SINGLE_THREADED_VMS
-            ___WORD_LOAD_ACQUIRE(___CAST(___VOLATILE ___WORD*, &base[___STILL_REFCOUNT]));
-#else
-            base[___STILL_REFCOUNT];
-#endif
-          if (ba < still_lo) still_lo = ba;
-          if (ba > still_hi) still_hi = ba;
-          ___vms->mem.major_still_bloom_[___conc_bloom_word_idx (sh)] |=
-            ___conc_bloom_mask (sh);
-          base[___STILL_MARK] &= ~___CAST(___WORD, ___STILL_MAJOR_MARK_BIT);
-          if (refcnt > 0)
+          ___WORD *base = ___CAST(___WORD*, ps->mem.still_objs_);
+          while (base != 0)
             {
-              base[___STILL_MARK] |= ___STILL_MAJOR_MARK_BIT;
-              if (___subtype_has_scmobj_ptrs(___HD_SUBTYPE(base[___STILL_HEADER])))
-                major_local_push (___ps,
-                                  ___TAG(base + ___STILL_BODY - ___REFERENCE_TO_BODY,
-                                         ___tSUBTYPED));
+              base[___STILL_MARK] &= ~___CAST(___WORD, ___STILL_MAJOR_MARK_BIT);
+              base = ___CAST(___WORD*, base[___STILL_LINK]);
             }
-          base = ___CAST(___WORD*, base[___STILL_LINK]);
         }
+      ps->mem.still_major_bits_clean_ = 0;
+      ps->mem.still_bloom_lo_ = ~___CAST(___UWORD, 0);
+      ps->mem.still_bloom_hi_ = 0;
       ___WORD_STORE_RELEASE(&ps->mem.major_hs_ack_, 0);
-    }
-
-  if (still_lo <= still_hi)
-    {
-      ___vms->mem.major_still_lo_ = still_lo;
-      ___vms->mem.major_still_span_ = (still_hi - still_lo) + 1u;
-    }
-  else
-    {
-      ___vms->mem.major_still_lo_ = 0;
-      ___vms->mem.major_still_span_ = 0;
     }
 
   major_flush_local_mark_buf (___ps);
 
   tok = major_hs_make_token (___vms->mem.major_hs_epoch_, 1);
-  ___WORD_STORE_RELEASE(&___vms->mem.major_hs_target_, tok);
-  ___WORD_STORE_RELEASE(&___vms->mem.major_phase_, ___GC_MAJOR_IM_SYNC1);
+  ___GC_ATOMIC_STORE_RELEASE(&___vms->mem.major_hs_target_, tok);
+  ___GC_ATOMIC_STORE_RELEASE(&___vms->mem.major_phase_, ___GC_MAJOR_IM_SYNC1);
   ___SHARED_MEMORY_BARRIER();
   major_hs_unlock (___vms);
 
@@ -340,14 +360,14 @@ int regs_flushed;)
   int p;
   ___WORD tok;
 
-  if (___WORD_LOAD_ACQUIRE(&___vms->mem.major_phase_) != ___GC_MAJOR_CONCURRENT_MARK ||
+  if (___GC_ATOMIC_LOAD_ACQUIRE(&___vms->mem.major_phase_) != ___GC_MAJOR_CONCURRENT_MARK ||
       ___WORD_LOAD_ACQUIRE(&___vms->mem.major_mark_quiescence_) != 0)
     return 0;
 
   if (!major_hs_try_lock (___vms))
     return 0;
 
-  if (___WORD_LOAD_ACQUIRE(&___vms->mem.major_phase_) != ___GC_MAJOR_CONCURRENT_MARK ||
+  if (___GC_ATOMIC_LOAD_ACQUIRE(&___vms->mem.major_phase_) != ___GC_MAJOR_CONCURRENT_MARK ||
       ___WORD_LOAD_ACQUIRE(&___vms->mem.major_mark_quiescence_) != 0)
     {
       major_hs_unlock (___vms);
@@ -364,8 +384,8 @@ int regs_flushed;)
 
   ___WORD_STORE_RELEASE(&___vms->mem.major_hs_rm1_ready_, 0);
   tok = major_hs_make_token (___vms->mem.major_hs_epoch_, 3);
-  ___WORD_STORE_RELEASE(&___vms->mem.major_hs_target_, tok);
-  ___WORD_STORE_RELEASE(&___vms->mem.major_phase_, ___GC_MAJOR_RM_SYNC1);
+  ___GC_ATOMIC_STORE_RELEASE(&___vms->mem.major_hs_target_, tok);
+  ___GC_ATOMIC_STORE_RELEASE(&___vms->mem.major_phase_, ___GC_MAJOR_RM_SYNC1);
   ___SHARED_MEMORY_BARRIER();
   major_hs_unlock (___vms);
 
@@ -393,23 +413,60 @@ ___processor_state ___ps;)
   if (!major_hs_try_lock (___vms))
     return;
 
-  phase = ___WORD_LOAD_ACQUIRE(&___vms->mem.major_phase_);
-  target = ___WORD_LOAD_ACQUIRE(&___vms->mem.major_hs_target_);
+  phase = ___GC_ATOMIC_LOAD_ACQUIRE(&___vms->mem.major_phase_);
+  target = ___GC_ATOMIC_LOAD_ACQUIRE(&___vms->mem.major_hs_target_);
   np = ___vms->processor_count;
 
   if (phase == ___GC_MAJOR_IM_SYNC1 || phase == ___GC_MAJOR_RM_SYNC2)
     {
       /* Parked FFI cores satisfy IM_SYNC1 and RM_SYNC2 via Dekker SeqCst fence
-       * paired with ___leave_blocking_ffi's acquire reload of major_phase_. */
+       * paired with ___leave_blocking_ffi's acquire reload of major_phase_.
+       * For IM_SYNC1, parked cores carrying mature still_objs_ are proxied for
+       * parallel still Bloom publication before finalizing major_still_bloom_ready_. */
       for (k = 0; k < np; k++)
         {
           ___processor_state pk = ___PSTATE_FROM_PROCESSOR_ID(k, ___vms);
           if (___WORD_LOAD_ACQUIRE(&pk->mem.major_hs_ack_) == target)
             continue;
           if (___sync_processor_parked (___vms, k))
-            continue;
+            {
+              /* Every parked core in IM_SYNC1 must be proxied and stamped with
+               * major_hs_ack_ = target under parked_proxy_lock before
+               * major_still_bloom_ready_ becomes 1, so a waking core can never
+               * execute a stale IM_SYNC1 Bloom publication concurrently with
+               * mutator readers. */
+              if (phase == ___GC_MAJOR_IM_SYNC1)
+                need_parked_proxy = 1;
+              continue;
+            }
           all_acked = 0;
-          break;
+        }
+
+      if (need_parked_proxy)
+        {
+          if (___sync_try_lock_parked_proxy (___vms))
+            {
+              for (k = 0; k < np; k++)
+                {
+                  ___processor_state pk = ___PSTATE_FROM_PROCESSOR_ID(k, ___vms);
+                  if (___WORD_LOAD_ACQUIRE(&pk->mem.major_hs_ack_) == target)
+                    continue;
+                  if (!___sync_processor_parked (___vms, k))
+                    {
+                      all_acked = 0;
+                      continue;
+                    }
+                  if (pk->mem.still_objs_ != 0)
+                    major_im_publish_still_bloom_for_ps (___vms, pk);
+                  ___SHARED_MEMORY_BARRIER();
+                  ___WORD_STORE_RELEASE(&pk->mem.major_hs_ack_, target);
+                }
+              ___sync_unlock_parked_proxy (___vms);
+            }
+          else
+            {
+              all_acked = 0;
+            }
         }
 
       if (all_acked)
@@ -417,25 +474,27 @@ ___processor_state ___ps;)
           if (phase == ___GC_MAJOR_IM_SYNC1)
             {
               ___WORD next_tok = major_hs_make_token (___vms->mem.major_hs_epoch_, 2);
-              ___WORD_STORE_RELEASE(&___vms->mem.major_hs_target_, next_tok);
-              ___WORD_STORE_RELEASE(&___vms->mem.major_phase_, ___GC_MAJOR_IM_SYNC2);
+              major_im_finalize_still_bloom_coord (___vms);
+              ___GC_ATOMIC_STORE_RELEASE(&___vms->mem.major_hs_target_, next_tok);
+              ___GC_ATOMIC_STORE_RELEASE(&___vms->mem.major_phase_, ___GC_MAJOR_IM_SYNC2);
               ___SHARED_MEMORY_BARRIER();
               should_trip = 1;
             }
           else
             {
               /* RM_SYNC2 complete: every mutator has disarmed SATB. */
-              if (major_concurrent_sweep_prepare_coord (___vms) &&
-                  ___WORD_LOAD_ACQUIRE(&___vms->mem.major_sweep_limit_) > 0)
+              if (major_concurrent_sweep_prepare_coord (___vms, 1) &&
+                  (___WORD_LOAD_ACQUIRE(&___vms->mem.major_sweep_limit_) > 0 ||
+                   ___WORD_LOAD_ACQUIRE(&___vms->mem.major_sweep_still_limit_) > 0))
                 {
-                  ___WORD_STORE_RELEASE(&___vms->mem.major_phase_,
+                  ___GC_ATOMIC_STORE_RELEASE(&___vms->mem.major_phase_,
                                         ___GC_MAJOR_CONCURRENT_SWEEP);
                 }
               else
                 {
-                  /* Zero snapshotted mature sections or OOM: yield cleanly to STW. */
+                  /* Zero snapshotted mature sections/stills or OOM: yield cleanly to STW. */
                   ___WORD_STORE_RELEASE(&___vms->mem.major_hs_rm1_ready_, 1);
-                  ___WORD_STORE_RELEASE(&___vms->mem.major_phase_,
+                  ___GC_ATOMIC_STORE_RELEASE(&___vms->mem.major_phase_,
                                         ___GC_MAJOR_RM_SYNC1);
                 }
             }
@@ -493,7 +552,9 @@ ___processor_state ___ps;)
                     }
                   major_flush_local_mark_buf (___ps);
                   if (___UNTAG(pk->mem.nonexecutable_wills_) != 0 ||
-                      pk->mem.still_objs_ != 0 ||
+                      pk->mem.still_weak_count_ != 0 ||
+                      pk->mem.young_weak_alloc_ != 0 ||
+                      pk->mem.young_still_objs_ != 0 ||
                       pk->mem.words_prev_msections_ != 0)
                     ___WORD_STORE_RELEASE(&___vms->mem.major_hs_saw_prev_young_, 1);
                   ___SHARED_MEMORY_BARRIER();
@@ -512,7 +573,7 @@ ___processor_state ___ps;)
           if (phase == ___GC_MAJOR_IM_SYNC2)
             {
               major_hs_seed_global_roots (___vms, ___ps);
-              ___WORD_STORE_RELEASE(&___vms->mem.major_phase_,
+              ___GC_ATOMIC_STORE_RELEASE(&___vms->mem.major_phase_,
                                     ___GC_MAJOR_CONCURRENT_MARK);
             }
           else
@@ -529,7 +590,7 @@ ___processor_state ___ps;)
               if (___WORD_LOAD_ACQUIRE(&___vms->mem.major_mark_quiescence_) > 0)
                 {
                   ___WORD_STORE_RELEASE(&___vms->mem.major_hs_rm1_ready_, 0);
-                  ___WORD_STORE_RELEASE(&___vms->mem.major_phase_,
+                  ___GC_ATOMIC_STORE_RELEASE(&___vms->mem.major_phase_,
                                         ___GC_MAJOR_CONCURRENT_MARK);
                 }
               else if (any_satb_pending)
@@ -541,15 +602,15 @@ ___processor_state ___ps;)
                   if (___vms->mem.major_hs_epoch_ == 0)
                     ___vms->mem.major_hs_epoch_ = 1;
                   next_tok = major_hs_make_token (___vms->mem.major_hs_epoch_, 3);
-                  ___WORD_STORE_RELEASE(&___vms->mem.major_hs_target_, next_tok);
+                  ___GC_ATOMIC_STORE_RELEASE(&___vms->mem.major_hs_target_, next_tok);
                   ___SHARED_MEMORY_BARRIER();
                   should_trip = 1;
                 }
               else if (major_async_can_skip_stw_remark (___vms))
                 {
                   ___WORD next_tok = major_hs_make_token (___vms->mem.major_hs_epoch_, 4);
-                  ___WORD_STORE_RELEASE(&___vms->mem.major_hs_target_, next_tok);
-                  ___WORD_STORE_RELEASE(&___vms->mem.major_phase_, ___GC_MAJOR_RM_SYNC2);
+                  ___GC_ATOMIC_STORE_RELEASE(&___vms->mem.major_hs_target_, next_tok);
+                  ___GC_ATOMIC_STORE_RELEASE(&___vms->mem.major_phase_, ___GC_MAJOR_RM_SYNC2);
                   ___SHARED_MEMORY_BARRIER();
                   should_trip = 1;
                 }
@@ -594,13 +655,16 @@ int regs_flushed;)
     return;
 
   ___vms = ___VMSTATE_FROM_PSTATE(___ps);
-  phase = ___WORD_LOAD_ACQUIRE(&___vms->mem.major_phase_);
+  phase = ___GC_ATOMIC_LOAD_ACQUIRE(&___vms->mem.major_phase_);
 
   if (___EXPECT_TRUE(phase <= ___GC_MAJOR_SWEEP_FINALIZE))
     {
       if (___EXPECT_FALSE(___ps->mem.satb_active_ > 1 &&
                           phase == ___GC_MAJOR_CONCURRENT_MARK))
-        ___ps->mem.satb_active_ = 1;
+        {
+          ___ps->mem.satb_active_ = 1;
+          ___GC_SYNC_WB_FLAGS (___ps);
+        }
       if (___EXPECT_FALSE(___ps->mem.major_hs_need_regs_ != 0 && regs_flushed))
         {
           ___ps->stack_limit = ___ps->mem.major_hs_saved_stack_limit_;
@@ -615,7 +679,24 @@ int regs_flushed;)
       ___ps->mem.major_hs_need_regs_ = 0;
     }
 
-  target = ___WORD_LOAD_ACQUIRE(&___vms->mem.major_hs_target_);
+  target = ___GC_ATOMIC_LOAD_ACQUIRE(&___vms->mem.major_hs_target_);
+
+  /* Guard against torn (phase, target) observation across phase transitions
+   * (major_async_try_advance publishes next_tok to major_hs_target_ before
+   * advancing major_phase_). Never execute a handshake body with a mismatched
+   * token tag (which would run IM_SYNC1 Bloom publication after IM_SYNC1 ends
+   * or falsely stamp IM_SYNC2's token without seeding roots). */
+  if ((target & 7) != major_hs_phase_expected_tag (phase) ||
+      ___GC_ATOMIC_LOAD_ACQUIRE(&___vms->mem.major_phase_) != phase)
+    {
+      phase = ___GC_ATOMIC_LOAD_ACQUIRE(&___vms->mem.major_phase_);
+      if (phase <= ___GC_MAJOR_SWEEP_FINALIZE)
+        return;
+      target = ___GC_ATOMIC_LOAD_ACQUIRE(&___vms->mem.major_hs_target_);
+      if ((target & 7) != major_hs_phase_expected_tag (phase) ||
+          ___GC_ATOMIC_LOAD_ACQUIRE(&___vms->mem.major_phase_) != phase)
+        return;
+    }
 
   if (phase == ___GC_MAJOR_IM_SYNC1)
     {
@@ -627,13 +708,16 @@ int regs_flushed;)
           ___ps->mem.major_mark_local_idx_ = 0;
           ___ps->mem.satb_active_ = 2;
           ___GC_SYNC_WB_FLAGS (___ps);
+          if (___ps->mem.still_objs_ != 0 &&
+              ___GC_ATOMIC_LOAD_ACQUIRE(&___vms->mem.major_phase_) == ___GC_MAJOR_IM_SYNC1)
+            major_im_publish_still_bloom_for_ps (___vms, ___ps);
           ___SHARED_MEMORY_BARRIER();
           ___WORD_STORE_RELEASE(&___ps->mem.major_hs_ack_, target);
         }
       major_async_try_advance (___ps);
       /* If IM_SYNC1 just transitioned to IM_SYNC2, immediately service IM_SYNC2
        * (or escalate stack_limit when called with unframed stack). */
-      if (___WORD_LOAD_ACQUIRE(&___vms->mem.major_phase_) == ___GC_MAJOR_IM_SYNC2)
+      if (___GC_ATOMIC_LOAD_ACQUIRE(&___vms->mem.major_phase_) == ___GC_MAJOR_IM_SYNC2)
         ___gc_poll_async_major_handshake (___ps, regs_flushed);
     }
   else if (phase == ___GC_MAJOR_IM_SYNC2)
@@ -674,14 +758,16 @@ int regs_flushed;)
           if (___ps->mem.major_mark_local_idx_ > 0)
             major_flush_local_mark_buf (___ps);
           if (___UNTAG(___ps->mem.nonexecutable_wills_) != 0 ||
-              ___ps->mem.still_objs_ != 0 ||
+              ___ps->mem.still_weak_count_ != 0 ||
+              ___ps->mem.young_weak_alloc_ != 0 ||
+              ___ps->mem.young_still_objs_ != 0 ||
               ___ps->mem.words_prev_msections_ != 0)
             ___WORD_STORE_RELEASE(&___vms->mem.major_hs_saw_prev_young_, 1);
           ___SHARED_MEMORY_BARRIER();
           ___WORD_STORE_RELEASE(&___ps->mem.major_hs_ack_, target);
         }
       major_async_try_advance (___ps);
-      if (___WORD_LOAD_ACQUIRE(&___vms->mem.major_phase_) == ___GC_MAJOR_RM_SYNC2)
+      if (___GC_ATOMIC_LOAD_ACQUIRE(&___vms->mem.major_phase_) == ___GC_MAJOR_RM_SYNC2)
         ___gc_poll_async_major_handshake (___ps, regs_flushed);
     }
   else if (phase == ___GC_MAJOR_RM_SYNC2)

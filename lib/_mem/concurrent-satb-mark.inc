@@ -1,182 +1,9 @@
 /*---------------------------------------------------------------------------*/
 
 /*
- * Concurrent Yuasa SATB Major GC with 4-barrier STW Remark, weak-table/will
- * atomic clearing before sweep, and parallel non-moving Immix line/hole sweep.
+ * Concurrent Yuasa SATB Major GC object marking, root seeding, and initial
+ * mark coordination (mark stack lives in concurrent-satb-stack.inc).
  */
-
-#ifdef ___SINGLE_THREADED_VMS
-#define MAJOR_MARK_LOCK(vms)
-#define MAJOR_MARK_UNLOCK(vms)
-#else
-#define MAJOR_MARK_LOCK(vms)   ___SPINLOCK_LOCK((vms)->mem.major_mark_lock_)
-#define MAJOR_MARK_UNLOCK(vms) ___SPINLOCK_UNLOCK((vms)->mem.major_mark_lock_)
-#endif
-
-#define ___GC_MAJOR_CONCURRENT_BUDGET 32768
-
-
-/* Push a batch of snapshotted mature objects onto the VM mark stack. */
-___HIDDEN void major_mark_stack_push_batch
-   ___P((___virtual_machine_state ___vms, ___processor_state ___ps,
-         const ___SCMOBJ *buf, unsigned int count),
-        (___vms, ___ps, buf, count)
-___virtual_machine_state ___vms; ___processor_state ___ps;
-const ___SCMOBJ *buf; unsigned int count;)
-{
-  ___SIZE_TS needed;
-
-  if (count == 0)
-    return;
-
-  MAJOR_MARK_LOCK(___vms);
-
-  needed = ___vms->mem.major_mark_stack_len_ + count;
-  if (needed > ___vms->mem.major_mark_stack_cap_)
-    {
-      ___SIZE_TS new_cap =
-        (___vms->mem.major_mark_stack_cap_ == 0)
-        ? 1024
-        : (___vms->mem.major_mark_stack_cap_ * 2);
-      ___SCMOBJ *new_stack;
-
-      while (new_cap < needed)
-        new_cap *= 2;
-
-      new_stack = ___CAST(___SCMOBJ*,
-                          ___ALLOC_MEM(new_cap * sizeof (___SCMOBJ)));
-      if (new_stack == 0)
-        {
-          /* Fail-closed: record sticky overflow so STW Remark recovers fully. */
-          ___WORD_STORE_RELEASE(&___ps->mem.satb_overflow_, 1);
-          MAJOR_MARK_UNLOCK(___vms);
-          return;
-        }
-
-      if (___vms->mem.major_mark_stack_ != 0)
-        {
-          if (___vms->mem.major_mark_stack_len_ > 0)
-            memcpy (new_stack,
-                    ___vms->mem.major_mark_stack_,
-                    ___vms->mem.major_mark_stack_len_ * sizeof (___SCMOBJ));
-          ___FREE_MEM(___vms->mem.major_mark_stack_);
-        }
-
-      ___vms->mem.major_mark_stack_ = new_stack;
-      ___vms->mem.major_mark_stack_cap_ = new_cap;
-    }
-
-  memcpy (___vms->mem.major_mark_stack_ + ___vms->mem.major_mark_stack_len_,
-          buf,
-          count * sizeof (___SCMOBJ));
-  ___vms->mem.major_mark_stack_len_ += count;
-  ___WORD_STORE_RELEASE(&___vms->mem.major_mark_stack_len_atomic_,
-                        ___CAST(___WORD, ___vms->mem.major_mark_stack_len_));
-#ifndef ___SINGLE_THREADED_VMS
-  ___WORD_FETCH_ADD_ACQ_REL(&___vms->mem.major_mark_quiescence_, ___CAST(___WORD, count));
-#else
-  ___vms->mem.major_mark_quiescence_ += ___CAST(___WORD, count);
-#endif
-
-  MAJOR_MARK_UNLOCK(___vms);
-}
-
-
-/* Pop up to max_count objects from the shared VM mark stack.
- * When claim_active is non-zero and take > 0, atomically exchanges `take`
- * queued stack items for +1 active worker credit (`1 - take`) in ONE atomic
- * update so quiescence never dips to 0 and idle poppers never bump quiescence. */
-___HIDDEN unsigned int major_mark_stack_pop_batch_ex
-   ___P((___virtual_machine_state ___vms,
-         ___SCMOBJ *out,
-         unsigned int max_count,
-         ___BOOL claim_active),
-        (___vms,
-         out,
-         max_count,
-         claim_active)
-___virtual_machine_state ___vms;
-___SCMOBJ *out;
-unsigned int max_count;
-___BOOL claim_active;)
-{
-  unsigned int take = 0;
-
-  MAJOR_MARK_LOCK(___vms);
-
-  if (___vms->mem.major_mark_stack_len_ > 0)
-    {
-      ___SIZE_TS avail = ___vms->mem.major_mark_stack_len_;
-      ___WORD delta;
-      take = (avail < max_count) ? ___CAST(unsigned int, avail) : max_count;
-      ___vms->mem.major_mark_stack_len_ -= take;
-      ___WORD_STORE_RELEASE(&___vms->mem.major_mark_stack_len_atomic_,
-                            ___CAST(___WORD, ___vms->mem.major_mark_stack_len_));
-      memcpy (out,
-              ___vms->mem.major_mark_stack_ + ___vms->mem.major_mark_stack_len_,
-              take * sizeof (___SCMOBJ));
-      delta = claim_active ? (___CAST(___WORD, 1) - ___CAST(___WORD, take))
-                           : -___CAST(___WORD, take);
-      if (delta != 0)
-        {
-#ifndef ___SINGLE_THREADED_VMS
-          ___WORD_FETCH_ADD_ACQ_REL(&___vms->mem.major_mark_quiescence_, delta);
-#else
-          ___vms->mem.major_mark_quiescence_ += delta;
-#endif
-        }
-    }
-
-  MAJOR_MARK_UNLOCK(___vms);
-  return take;
-}
-
-
-___HIDDEN unsigned int major_mark_stack_pop_batch
-   ___P((___virtual_machine_state ___vms,
-         ___SCMOBJ *out,
-         unsigned int max_count),
-        (___vms,
-         out,
-         max_count)
-___virtual_machine_state ___vms;
-___SCMOBJ *out;
-unsigned int max_count;)
-{
-  return major_mark_stack_pop_batch_ex (___vms, out, max_count, 0);
-}
-
-
-/* Flush processor-local mark buffer to the shared VM mark stack. */
-___HIDDEN void major_flush_local_mark_buf
-   ___P((___processor_state ___ps),
-        (___ps)
-___processor_state ___ps;)
-{
-  unsigned int n = ___ps->mem.major_mark_local_idx_;
-  if (n == 0)
-    return;
-  ___ps->mem.major_mark_local_idx_ = 0;
-  major_mark_stack_push_batch (___VMSTATE_FROM_PSTATE(___ps),
-                               ___ps,
-                               ___ps->mem.major_mark_local_buf_,
-                               n);
-}
-
-
-static inline void major_local_push
-   ___P((___processor_state ___ps,
-         ___SCMOBJ obj),
-        (___ps,
-         obj)
-___processor_state ___ps;
-___SCMOBJ obj;)
-{
-  if (___ps->mem.major_mark_local_idx_ >= ___GC_LOCAL_MARK_BUF_SIZE)
-    major_flush_local_mark_buf (___ps);
-  ___ps->mem.major_mark_local_buf_[___ps->mem.major_mark_local_idx_++] = obj;
-}
-
 
 /*
  * Mark a single snapshotted mature movable or mature still object live in the
@@ -218,7 +45,8 @@ ___SCMOBJ obj;)
         uint64_t mh = ___conc_mature_bloom_hash (
           ___conc_mature_bloom_block (___CAST(uint64_t, hdr_a)));
         if (___conc_bloom_may_contain (
-              ___vms->mem.major_mature_bloom_[___conc_bloom_word_idx (mh)],
+              ___CAST(uint64_t, ___gc_atomic_u64_load_relaxed (
+                &___vms->mem.major_mature_bloom_[___conc_bloom_word_idx (mh)])),
               ___conc_bloom_mask (mh)))
           {
             ___msection *sec = 0;
@@ -279,17 +107,20 @@ ___SCMOBJ obj;)
           }
       }
 
-    if (___vms->mem.major_still_span_ == 0 ||
-        (still_a - ___vms->mem.major_still_lo_) >= ___vms->mem.major_still_span_)
-      return;
+    if (___GC_ATOMIC_LOAD_ACQUIRE(&___vms->mem.major_still_bloom_ready_) != 0)
+      {
+        if (___vms->mem.major_still_span_ == 0 ||
+            (still_a - ___vms->mem.major_still_lo_) >= ___vms->mem.major_still_span_)
+          return;
 
-    {
-      uint64_t sh = ___conc_still_bloom_hash (___CAST(uint64_t, still_a));
-      if (!___conc_bloom_may_contain (
-            ___vms->mem.major_still_bloom_[___conc_bloom_word_idx (sh)],
-            ___conc_bloom_mask (sh)))
-        return;
-    }
+        {
+          uint64_t sh = ___conc_still_bloom_hash (___CAST(uint64_t, still_a));
+          if (!___conc_bloom_may_contain (
+                major_still_bloom_load_relaxed (___vms, ___conc_bloom_word_idx (sh)),
+                ___conc_bloom_mask (sh)))
+            return;
+        }
+      }
   }
 
   head = ___WORD_LOAD_ACQUIRE(___CAST(___VOLATILE ___WORD*, hdr_ptr));
@@ -348,25 +179,64 @@ ___processor_state ___ps;)
  * against the container's release-published shrink header so a concurrently
  * written leaf filler header is never dereferenced.
  */
+static inline void major_record_evac_edge
+   ___P((___virtual_machine_state ___vms,
+         ___SCMOBJ val,
+         ___msection *src_evac_sec,
+         ___BOOL src_evac_still),
+        (___vms,
+         val,
+         src_evac_sec,
+         src_evac_still)
+___virtual_machine_state ___vms;
+___SCMOBJ val;
+___msection *src_evac_sec;
+___BOOL src_evac_still;)
+{
+  ___WORD *vb = ___BODY0(val);
+  ___WORD vhead = ___WORD_LOAD_ACQUIRE(___CAST(___VOLATILE ___WORD*, &vb[-1]));
+  if (___HD_TYP(vhead) == ___MOVABLE1)
+    {
+      ___msection *dsec = ___CAST(___msection*,
+        ___CAST(___UWORD, vb) & ~___GC_MSECTION_ALIGN_MASK);
+      if (___EXPECT_FALSE(___U8_LOAD_ACQUIRE(&dsec->evac_tracked) != 0))
+        {
+          if (src_evac_sec != 0 && dsec != src_evac_sec)
+            gc_record_evac_inbound_vmstate (___vms, src_evac_sec);
+          else if (src_evac_still)
+            ___WORD_STORE_RELEASE(&___vms->mem.evac_inbound_still_dirty_, 1);
+        }
+    }
+}
+
 static inline ___BOOL major_scan_slot
    ___P((___virtual_machine_state ___vms,
          ___processor_state ___ps,
          ___WORD *hdr_ptr,
          ___WORD expected_head,
          ___WORD *slot_ptr,
-         ___BOOL is_concurrent),
+         ___BOOL is_concurrent,
+         ___BOOL track_evac,
+         ___msection *src_evac_sec,
+         ___BOOL src_evac_still),
         (___vms,
          ___ps,
          hdr_ptr,
          expected_head,
          slot_ptr,
-         is_concurrent)
+         is_concurrent,
+         track_evac,
+         src_evac_sec,
+         src_evac_still)
 ___virtual_machine_state ___vms;
 ___processor_state ___ps;
 ___WORD *hdr_ptr;
 ___WORD expected_head;
 ___WORD *slot_ptr;
-___BOOL is_concurrent;)
+___BOOL is_concurrent;
+___BOOL track_evac;
+___msection *src_evac_sec;
+___BOOL src_evac_still;)
 {
   ___SCMOBJ val = is_concurrent
                   ? ___WORD_LOAD_ACQUIRE(___CAST(___VOLATILE ___WORD*, slot_ptr))
@@ -382,8 +252,91 @@ ___BOOL is_concurrent;)
         return 0; /* Container was shrunk concurrently; dropped tail saved by SATB. */
     }
 
+  if (___EXPECT_FALSE(track_evac))
+    major_record_evac_edge (___vms, val, src_evac_sec, src_evac_still);
   major_mark_obj (___vms, ___ps, val);
   return 1;
+}
+
+
+/* Read-only STW walk of a captured raw-stack continuation chain (`cf` fixnum). */
+static void major_scan_captured_stack_chain_stw
+   ___P((___virtual_machine_state ___vms,
+         ___processor_state ___ps,
+         ___WORD cf),
+        (___vms,
+         ___ps,
+         cf)
+___virtual_machine_state ___vms;
+___processor_state ___ps;
+___WORD cf;)
+{
+  ___BOOL read_ra_from_fp = 1;
+  ___WORD ra1 = 0;
+
+  while (___FIXNUMP(cf) && cf != ___END_OF_CONT_MARKER)
+    {
+      ___WORD *fp = ___CAST(___WORD*, cf);
+      int fs, link;
+      ___WORD gcmap;
+      ___WORD *nextgcmap = 0;
+      ___WORD ra2;
+      int idx = 1;
+
+      if (read_ra_from_fp)
+        ra1 = ___FP_STK(fp, -___FRAME_STACK_RA);
+
+      if (ra1 == ___GSTATE->internal_return)
+        {
+          ___WORD actual_ra = ___FP_STK(fp, ___RETI_RA);
+          ___RETI_GET_FS_LINK_GCMAP(actual_ra, fs, link, gcmap, nextgcmap)
+        }
+      else
+        {
+          ___RETN_GET_FS_LINK_GCMAP(ra1, fs, link, gcmap, nextgcmap)
+        }
+
+      ___FP_ADJFP(fp, -___FRAME_SPACE(fs))
+      ra2 = ___FP_STK(fp, link + 1);
+
+      if (___FIXNUMP(ra2))
+        {
+          major_mark_obj (___vms, ___ps, ___TAG(___UNTAG_AS(ra2, ___tFIXNUM), ___tSUBTYPED));
+          return;
+        }
+
+      for (;;)
+        {
+          if (gcmap & 1)
+            {
+              ___SCMOBJ v = ___FP_STK(fp, idx);
+              if (___MEM_ALLOCATED(v))
+                major_mark_obj (___vms, ___ps, v);
+            }
+          if (idx == fs)
+            break;
+          if ((idx & (___WORD_WIDTH - 1)) == 0)
+            gcmap = *nextgcmap++;
+          else
+            gcmap >>= 1;
+          idx++;
+        }
+
+      if (ra2 == ___GSTATE->handler_break)
+        {
+          cf = ___FP_STK(fp, -___BREAK_FRAME_NEXT);
+          read_ra_from_fp = 1;
+        }
+      else
+        {
+          cf = ___CAST(___WORD, fp);
+          ra1 = ra2;
+          read_ra_from_fp = 0;
+        }
+    }
+
+  if (___MEM_ALLOCATED(cf))
+    major_mark_obj (___vms, ___ps, cf);
 }
 
 
@@ -418,6 +371,24 @@ ___BOOL is_concurrent;)
   if (!___subtype_has_scmobj_ptrs(subtype))
     return;
 
+  {
+    ___BOOL track_evac =
+      (___GC_ATOMIC_LOAD_RELAXED(&___vms->mem.evac_tracked_state_) != 0 &&
+       ___vms->mem.custom_msection_alloc_ == 0);
+    ___msection *src_evac_sec = 0;
+    ___BOOL src_evac_still = 0;
+    if (___EXPECT_FALSE(track_evac))
+      {
+        int src_typ = ___HD_TYP(head);
+        if (src_typ == ___MOVABLE1)
+          src_evac_sec = ___CAST(___msection*,
+            ___CAST(___UWORD, hdr_ptr) & ~___GC_MSECTION_ALIGN_MASK);
+        else if (src_typ == ___STILL)
+          src_evac_still = 1;
+        else
+          track_evac = 0;
+      }
+
   switch (subtype)
     {
     case ___sPAIR:
@@ -430,18 +401,36 @@ ___BOOL is_concurrent;)
           ? ___WORD_LOAD_ACQUIRE(___CAST(___VOLATILE ___WORD*, &body[1]))
           : body[1];
         if (___MEM_ALLOCATED(a))
-          major_mark_obj (___vms, ___ps, a);
+          {
+            if (___EXPECT_FALSE(track_evac))
+              major_record_evac_edge (___vms, a, src_evac_sec, src_evac_still);
+            major_mark_obj (___vms, ___ps, a);
+          }
         if (___MEM_ALLOCATED(b))
-          major_mark_obj (___vms, ___ps, b);
+          {
+            if (___EXPECT_FALSE(track_evac))
+              major_record_evac_edge (___vms, b, src_evac_sec, src_evac_still);
+            major_mark_obj (___vms, ___ps, b);
+          }
       }
       break;
 
     case ___sWEAK:
+      /* Weak slots (will testator / weak hash keys/vals) may reference a live
+       * tracked section; conservatively record any weak-bearing parent section. */
+      if (___EXPECT_FALSE(track_evac))
+        {
+          if (src_evac_sec != 0)
+            gc_record_evac_inbound_vmstate (___vms, src_evac_sec);
+          else if (src_evac_still)
+            ___WORD_STORE_RELEASE(&___vms->mem.evac_inbound_still_dirty_, 1);
+        }
       if (words == ___WILL_SIZE)
         {
           /* Will: trace strong action slot only; testator is weak. */
           (void)major_scan_slot (___vms, ___ps, hdr_ptr, head,
-                                 &body[___WILL_ACTION], is_concurrent);
+                                 &body[___WILL_ACTION], is_concurrent,
+                                 track_evac, src_evac_sec, src_evac_still);
         }
       else
         {
@@ -456,14 +445,16 @@ ___BOOL is_concurrent;)
               (flags & ___GCHASHTABLE_FLAG_MEM_ALLOC_KEYS) != 0)
             {
               for (k = ___CAST(int, words) - 2; k >= ___GCHASHTABLE_KEY0; k -= 2)
-                if (!major_scan_slot (___vms, ___ps, hdr_ptr, head, &body[k], is_concurrent))
+                if (!major_scan_slot (___vms, ___ps, hdr_ptr, head, &body[k], is_concurrent,
+                                      track_evac, src_evac_sec, src_evac_still))
                   return;
             }
 
           if ((flags & ___GCHASHTABLE_FLAG_WEAK_VALS) == 0)
             {
               for (k = ___CAST(int, words) - 1; k >= ___GCHASHTABLE_VAL0; k -= 2)
-                if (!major_scan_slot (___vms, ___ps, hdr_ptr, head, &body[k], is_concurrent))
+                if (!major_scan_slot (___vms, ___ps, hdr_ptr, head, &body[k], is_concurrent,
+                                      track_evac, src_evac_sec, src_evac_still))
                   return;
             }
         }
@@ -471,7 +462,33 @@ ___BOOL is_concurrent;)
 
     case ___sSYMBOL:
     case ___sKEYWORD:
-      (void)major_scan_slot (___vms, ___ps, hdr_ptr, head, &body[0], is_concurrent);
+      (void)major_scan_slot (___vms, ___ps, hdr_ptr, head, &body[0], is_concurrent,
+                             track_evac, src_evac_sec, src_evac_still);
+      break;
+
+    case ___sCONTINUATION:
+      {
+        ___SCMOBJ cf = is_concurrent
+          ? ___WORD_LOAD_ACQUIRE(___CAST(___VOLATILE ___WORD*, &body[___CONTINUATION_FRAME]))
+          : body[___CONTINUATION_FRAME];
+        if (___MEM_ALLOCATED(cf))
+          {
+            if (___EXPECT_FALSE(track_evac))
+              major_record_evac_edge (___vms, cf, src_evac_sec, src_evac_still);
+            major_mark_obj (___vms, ___ps, cf);
+          }
+        else if (___FIXNUMP(cf) && cf != ___END_OF_CONT_MARKER)
+          {
+            if (!is_concurrent)
+              major_scan_captured_stack_chain_stw (___vms, ___ps, cf);
+            else
+              ___WORD_STORE_RELEASE(&___vms->mem.major_saw_stack_cont_, 1);
+          }
+        for (i = 1; i < words; i++)
+          if (!major_scan_slot (___vms, ___ps, hdr_ptr, head, &body[i], is_concurrent,
+                                track_evac, src_evac_sec, src_evac_still))
+            return;
+      }
       break;
 
     case ___sFRAME:
@@ -497,12 +514,14 @@ ___BOOL is_concurrent;)
         /* Always trace the continuation frame chain link slot (link + 1) even
          * when its gcmap bit is 0, so Concurrent SATB never drops mature chains. */
         (void)major_scan_slot (___vms, ___ps, hdr_ptr, head,
-                               &___FP_STK(fp, link + 1), is_concurrent);
+                               &___FP_STK(fp, link + 1), is_concurrent,
+                               track_evac, src_evac_sec, src_evac_still);
         for (;;)
           {
             if (gcmap & 1)
               (void)major_scan_slot (___vms, ___ps, hdr_ptr, head,
-                                     &___FP_STK(fp, idx), is_concurrent);
+                                     &___FP_STK(fp, idx), is_concurrent,
+                                     track_evac, src_evac_sec, src_evac_still);
             if (idx == fs)
               break;
             if ((idx & (___WORD_WIDTH - 1)) == 0)
@@ -511,22 +530,26 @@ ___BOOL is_concurrent;)
               gcmap >>= 1;
             idx++;
           }
-        (void)major_scan_slot (___vms, ___ps, hdr_ptr, head, &body[0], is_concurrent);
+        (void)major_scan_slot (___vms, ___ps, hdr_ptr, head, &body[0], is_concurrent,
+                               track_evac, src_evac_sec, src_evac_still);
       }
       break;
 
     case ___sPROCEDURE:
       for (i = ___CLO_FREEVARS; i < words; i++)
-        if (!major_scan_slot (___vms, ___ps, hdr_ptr, head, &body[i], is_concurrent))
+        if (!major_scan_slot (___vms, ___ps, hdr_ptr, head, &body[i], is_concurrent,
+                              track_evac, src_evac_sec, src_evac_still))
           return;
       break;
 
     default:
       for (i = 0; i < words; i++)
-        if (!major_scan_slot (___vms, ___ps, hdr_ptr, head, &body[i], is_concurrent))
+        if (!major_scan_slot (___vms, ___ps, hdr_ptr, head, &body[i], is_concurrent,
+                              track_evac, src_evac_sec, src_evac_still))
           return;
       break;
     }
+  }
 }
 
 
@@ -538,11 +561,10 @@ ___HIDDEN unsigned int major_mark_step_ex
 ___processor_state ___ps; unsigned int budget; ___BOOL is_concurrent;)
 {
   ___virtual_machine_state ___vms = ___VMSTATE_FROM_PSTATE(___ps);
-  ___SCMOBJ work[64];
   unsigned int scanned = 0;
   ___BOOL active = 0;
 
-  if (___WORD_LOAD_ACQUIRE(&___vms->mem.major_phase_) != ___GC_MAJOR_CONCURRENT_MARK)
+  if (___GC_ATOMIC_LOAD_ACQUIRE(&___vms->mem.major_phase_) != ___GC_MAJOR_CONCURRENT_MARK)
     return 0;
 
   if (___vms->mem.major_trigger_mature_sections_ > 0 &&
@@ -566,27 +588,25 @@ ___processor_state ___ps; unsigned int budget; ___BOOL is_concurrent;)
   while (scanned < budget)
     {
       unsigned int n;
-      unsigned int i;
 
-      if (___ps->mem.major_mark_local_idx_ > 0)
+      if (___ps->mem.major_mark_local_idx_ == 0)
         {
-          ___SCMOBJ obj =
-            ___ps->mem.major_mark_local_buf_[--___ps->mem.major_mark_local_idx_];
-          major_scan_obj (___vms, ___ps, obj, is_concurrent);
-          scanned++;
-          continue;
+          n = major_mark_stack_pop_batch_ex (___vms,
+                                             ___ps->mem.major_mark_local_buf_,
+                                             ___GC_MARK_SEG_CAP,
+                                             !active);
+          if (n == 0)
+            break;
+          ___ps->mem.major_mark_local_idx_ = n;
+          active = 1;
         }
 
-      n = major_mark_stack_pop_batch_ex (___vms, work, 64, !active);
-      if (n == 0)
-        break;
-      active = 1;
-
-      for (i = 0; i < n; i++)
-        {
-          major_scan_obj (___vms, ___ps, work[i], is_concurrent);
-          scanned++;
-        }
+      {
+        ___SCMOBJ obj =
+          ___ps->mem.major_mark_local_buf_[--___ps->mem.major_mark_local_idx_];
+        major_scan_obj (___vms, ___ps, obj, is_concurrent);
+        scanned++;
+      }
     }
 
   if (___ps->mem.major_mark_local_idx_ > 0)
@@ -827,15 +847,26 @@ ___virtual_machine_state ___vms;)
   if (___vms->mem.major_epoch_ == 0)
     ___vms->mem.major_epoch_ = 1;
 
-  ___WORD_STORE_RELEASE(&___vms->mem.major_phase_, ___GC_MAJOR_INITIAL_MARK);
-  ___vms->mem.major_mark_stack_len_ = 0;
-  ___WORD_STORE_RELEASE(&___vms->mem.major_mark_stack_len_atomic_, 0);
+  ___GC_ATOMIC_STORE_RELEASE(&___vms->mem.major_phase_, ___GC_MAJOR_INITIAL_MARK);
+  major_mark_stack_reset (___vms);
   ___vms->mem.minor_young_words_since_major_ = 0;
   ___WORD_STORE_RELEASE(&___vms->mem.major_mark_quiescence_, 0);
+  ___WORD_STORE_RELEASE(&___vms->mem.major_saw_stack_cont_, 0);
   ___vms->mem.major_remark_bounces_ = 0;
+  ___WORD_STORE_RELEASE(&___vms->mem.post_snap_sec_hint_count_, 0);
+  ___WORD_STORE_RELEASE(&___vms->mem.post_snap_sec_hint_overflow_, 0);
+  gc_compact_weak_sec_hints_vmstate (___vms);
+  gc_reset_hole_sec_hints_vmstate (___vms);
+  gc_arm_evac_tracked_cohort_vmstate (___vms);
+  gc_reset_evac_cand_hints_vmstate (___vms);
   ___WORD_STORE_RELEASE(&___vms->mem.major_sweep_dead_secs_, 0);
-  memset (___vms->mem.major_mature_bloom_, 0, sizeof (___vms->mem.major_mature_bloom_));
-  memset (___vms->mem.major_still_bloom_, 0, sizeof (___vms->mem.major_still_bloom_));
+  ___WORD_STORE_RELEASE(&___vms->mem.major_sweep_recycled_dead_, 0);
+  ___GC_ATOMIC_STORE_RELEASE(&___vms->mem.major_still_bloom_ready_, 0);
+  ___vms->mem.major_still_lo_ = 0;
+  ___vms->mem.major_still_span_ = 0;
+  ___SHARED_MEMORY_BARRIER();
+  ___gc_atomic_u64_zero_array (___vms->mem.major_mature_bloom_, 64);
+  ___gc_atomic_u64_zero_array (___vms->mem.major_still_bloom_, 64);
 
   if (___vms->mem.the_msections_ != 0)
     {
@@ -850,6 +881,8 @@ ___virtual_machine_state ___vms;)
           s->major_hole_end = 0;
           s->major_hole_count = 0;
           s->major_sweep_state = 0;
+          ___U8_STORE_RELEASE(&s->hole_hinted, 0);
+          ___U8_STORE_RELEASE(&s->evac_hinted, 0);
           if (s->major_snapshot_words > 0)
             {
               ___UWORD lo = ___CAST(___UWORD, s->base + s->active_offset);
@@ -862,8 +895,9 @@ ___virtual_machine_state ___vms;)
               for (b = b0; b <= b1; b++)
                 {
                   uint64_t mh = ___conc_mature_bloom_hash (b);
-                  ___vms->mem.major_mature_bloom_[___conc_bloom_word_idx (mh)] |=
-                    ___conc_bloom_mask (mh);
+                  ___gc_atomic_u64_fetch_or_release (
+                    &___vms->mem.major_mature_bloom_[___conc_bloom_word_idx (mh)],
+                    ___CAST(___U64, ___conc_bloom_mask (mh)));
                 }
             }
           s = s->next;
@@ -886,16 +920,21 @@ ___virtual_machine_state ___vms;)
     {
       ___processor_state ps = ___PSTATE_FROM_PROCESSOR_ID(p, ___vms);
       ___WORD *base = ___CAST(___WORD*, ps->mem.still_objs_);
+      ___BOOL clear_stale = (ps->mem.still_major_bits_clean_ == 0);
       while (base != 0)
         {
           ___UWORD ba = ___CAST(___UWORD, base);
           uint64_t sh = ___conc_still_bloom_hash (___CAST(uint64_t, ba));
+          if (clear_stale)
+            base[___STILL_MARK] &= ~___CAST(___WORD, ___STILL_MAJOR_MARK_BIT);
           if (ba < still_lo) still_lo = ba;
           if (ba > still_hi) still_hi = ba;
-          ___vms->mem.major_still_bloom_[___conc_bloom_word_idx (sh)] |=
-            ___conc_bloom_mask (sh);
+          ___gc_atomic_u64_fetch_or_release (
+            &___vms->mem.major_still_bloom_[___conc_bloom_word_idx (sh)],
+            ___CAST(___U64, ___conc_bloom_mask (sh)));
           base = ___CAST(___WORD*, base[___STILL_LINK]);
         }
+      ps->mem.still_major_bits_clean_ = 0;
       ___WORD_STORE_RELEASE(&ps->mem.satb_idx_, 0);
       ___WORD_STORE_RELEASE(&ps->mem.satb_overflow_, 0);
       ps->mem.satb_seen_epoch_ = 0;
@@ -914,76 +953,8 @@ ___virtual_machine_state ___vms;)
       ___vms->mem.major_still_lo_ = 0;
       ___vms->mem.major_still_span_ = 0;
     }
+  ___GC_ATOMIC_STORE_RELEASE(&___vms->mem.major_still_bloom_ready_, 1);
 }
 
-
-static void major_clear_stills_for_ps
-   ___P((___processor_state dst_ps, ___processor_state src_ps),
-        (dst_ps, src_ps)
-___processor_state dst_ps; ___processor_state src_ps;)
-{
-  ___WORD *base = ___CAST(___WORD*, src_ps->mem.still_objs_);
-  while (base != 0)
-    {
-      ___WORD refcnt =
-#ifndef ___SINGLE_THREADED_VMS
-        ___WORD_LOAD_ACQUIRE(___CAST(___VOLATILE ___WORD*, &base[___STILL_REFCOUNT]));
-#else
-        base[___STILL_REFCOUNT];
-#endif
-      base[___STILL_MARK] &= ~___CAST(___WORD, ___STILL_MAJOR_MARK_BIT);
-      if (refcnt > 0)
-        {
-          base[___STILL_MARK] |= ___STILL_MAJOR_MARK_BIT;
-          if (___subtype_has_scmobj_ptrs(___HD_SUBTYPE(base[___STILL_HEADER])))
-            major_local_push (dst_ps,
-                              ___TAG(base + ___STILL_BODY - ___REFERENCE_TO_BODY,
-                                     ___tSUBTYPED));
-        }
-      base = ___CAST(___WORD*, base[___STILL_LINK]);
-    }
-}
-
-
-/* Parallel Initial Mark bitmap clear + externally-refcounted mature still seeding. */
-___HIDDEN void major_initial_mark_clear_parallel
-   ___P((___PSDNC),
-        (___PSVNC)
-___PSDKR)
-{
-  ___PSGET
-  ___virtual_machine_state ___vms = ___VMSTATE_FROM_PSTATE(___ps);
-  int id = ___PROCESSOR_ID(___ps, ___vms);
-  int is_coord = (id == ___sync_coordinator_id(___vms));
-  int active_n = ___sync_active_count(___vms);
-  int active_rank = ___sync_active_rank(___vms, id);
-  int mature_n = ___vms->mem.nb_msections_mature_;
-  ___msection *sec;
-  int sec_idx;
-
-  if (___vms->mem.the_msections_ != 0 && active_n > 0 && active_rank >= 0)
-    {
-      sec = ___vms->mem.the_msections_->head;
-      for (sec_idx = 0; sec_idx < mature_n && sec != 0; sec_idx++, sec = sec->next)
-        {
-          if ((sec_idx % active_n) == active_rank)
-            gc_major_mark_bits_clear (sec);
-        }
-    }
-
-  /* Clear major mark bits on mature stills; immediately seed refcount > 0 stills. */
-  major_clear_stills_for_ps (___ps, ___ps);
-
-  if (is_coord)
-    {
-      int k;
-      int np = ___vms->processor_count;
-      for (k = 0; k < np; k++)
-        if (!___sync_processor_active(___vms, k))
-          major_clear_stills_for_ps (___ps, ___PSTATE_FROM_PROCESSOR_ID(k, ___vms));
-    }
-
-  major_flush_local_mark_buf (___ps);
-}
 
 

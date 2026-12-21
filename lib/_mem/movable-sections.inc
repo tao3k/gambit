@@ -77,10 +77,13 @@ void *ptr;)
  */
 
 ___HIDDEN void adjust_msections
-   ___P((___msections **msp,
+   ___P((___virtual_machine_state ___vms,
+         ___msections **msp,
          int n),
-        (msp,
+        (___vms,
+         msp,
          n)
+___virtual_machine_state ___vms;
 ___msections **msp;
 int n;)
 {
@@ -162,7 +165,7 @@ int n;)
               ms->sections[j]->pos = j;
             }
 
-          free_msection_aligned_pool (s, 1);
+          free_msection_aligned_pool (___vms, s, 1);
 
           ns--;
         }
@@ -186,7 +189,7 @@ int n;)
       while (ns < n)
         {
           ___BOOL is_fresh_os_zero = 0;
-          ___msection *s = alloc_msection_aligned_ex (&is_fresh_os_zero);
+          ___msection *s = alloc_msection_aligned_ex (___vms, &is_fresh_os_zero);
 
           if (s == 0)
             return;
@@ -231,14 +234,133 @@ int n;)
 }
 
 
+___HIDDEN void free_deferred_old_msections_vmstate
+   ___P((___virtual_machine_state ___vms),
+        (___vms)
+___virtual_machine_state ___vms;)
+{
+  int k;
+  int n = ___vms->mem.deferred_old_msections_count_;
+  for (k = 0; k < n; k++)
+    {
+      if (___vms->mem.deferred_old_msections_[k] != 0)
+        {
+          free_mem_aligned (___vms->mem.deferred_old_msections_[k]);
+          ___vms->mem.deferred_old_msections_[k] = 0;
+        }
+    }
+  ___vms->mem.deferred_old_msections_count_ = 0;
+}
+
+
+/*
+ * Splice one fresh virgin-empty msection immediately after `after` (strictly
+ * before any quarantined gc_role == 8 tail) under ALLOC_MEM_LOCK() during
+ * unbounded copying STW GC so To-Space scales strictly with live bytes instead
+ * of pre-mapping worst-case L + E from-space. Replaced ___msections headers are
+ * deferred to `deferred_old_msections_[]` until post-BARRIER teardown so no
+ * concurrent STW worker can observe a freed header.
+ */
+___HIDDEN ___msection *splice_fresh_msection_after_without_locking
+   ___P((___virtual_machine_state ___vms,
+         ___msections **msp,
+         ___msection *after),
+        (___vms,
+         msp,
+         after)
+___virtual_machine_state ___vms;
+___msections **msp;
+___msection *after;)
+{
+  ___msections *ms = *msp;
+  ___BOOL is_fresh_os_zero = 0;
+  ___msection *s;
+  ___msection *nxt;
+  int ns, i, j;
+
+  if (ms == 0)
+    return 0;
+
+  s = alloc_msection_aligned_ex (___vms, &is_fresh_os_zero);
+  if (s == 0)
+    return 0;
+
+  ns = ms->nb_sections;
+  if (ns >= ms->max_nb_sections)
+    {
+      int max_ns = 2 * ms->max_nb_sections + 1;
+      ___msections *new_ms =
+        ___CAST(___msections*,
+                alloc_mem_aligned
+                  (___WORDS(___sizeof_msections(max_ns)),
+                   1,
+                   0));
+      if (new_ms == 0)
+        {
+          free_msection_aligned_pool (___vms, s, 1);
+          return 0;
+        }
+      new_ms->max_nb_sections = max_ns;
+      new_ms->nb_sections = ns;
+      new_ms->head = ms->head;
+      new_ms->tail = ms->tail;
+      for (i = ns - 1; i >= 0; i--)
+        new_ms->sections[i] = ms->sections[i];
+      if (___vms != 0 && ___vms->mem.deferred_old_msections_count_ < 16)
+        ___vms->mem.deferred_old_msections_[___vms->mem.deferred_old_msections_count_++] = ms;
+      else
+        free_mem_aligned (ms);
+      ms = new_ms;
+      ___PTR_STORE_RELEASE(msp, ms);
+    }
+
+  i = find_msection (ms, ___CAST(void*, s));
+#ifdef ___ALLOC_MEM_UP
+  i++;
+#endif
+  for (j = ns; j > i; j--)
+    {
+      ms->sections[j] = ms->sections[j - 1];
+      ms->sections[j]->pos = j;
+    }
+  ms->sections[i] = s;
+  s->pos = i;
+
+  nxt = (after != 0) ? after->next : ms->head;
+  s->prev = after;
+  s->next = nxt;
+  if (after != 0)
+    {
+      after->next = s;
+      s->index = after->index + 1;
+    }
+  else
+    {
+      ms->head = s;
+      s->index = 0;
+    }
+  if (nxt != 0)
+    nxt->prev = s;
+  else
+    ms->tail = s;
+
+  gc_section_init_metadata_ex (s, is_fresh_os_zero);
+  ms->nb_sections = ns + 1;
+  return s;
+}
+
+
 /*
  * 'free_msections (msp)' releases all memory associated with the
  * msections pointed to by 'msp'.
  */
 
 ___HIDDEN void free_msections
-   ___P((___msections **msp),
-        (msp)
+   ___P((___virtual_machine_state ___vms,
+         ___msections **msp),
+        (___vms,
+         msp)
+___virtual_machine_state ___vms;
 ___msections **msp;)
 {
   ___msections *ms = *msp;
@@ -248,13 +370,13 @@ ___msections **msp;)
       int i;
 
       for (i=ms->nb_sections-1; i>=0; i--)
-        free_msection_aligned_pool (ms->sections[i], 0);
+        free_msection_aligned_pool (___vms, ms->sections[i], 0);
 
       free_mem_aligned (ms);
 
       *msp = 0;
     }
-  flush_warm_msection_pool ();
+  flush_warm_msection_pool (___vms);
 }
 
 

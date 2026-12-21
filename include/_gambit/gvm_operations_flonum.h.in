@@ -945,6 +945,8 @@ ___END_ALLOC_PAIR();}
 
 #define ___SETCAR(obj,car) ___GC_STORE_SLOT(___ps,(obj),&___CAR_FIELD((obj)),(car));
 #define ___SETCDR(obj,cdr) ___GC_STORE_SLOT(___ps,(obj),&___CDR_FIELD((obj)),(cdr));
+#define ___SETCAR_INIT(obj,car) ___GC_STORE_SLOT_INIT(&___CAR_FIELD((obj)),(car));
+#define ___SETCDR_INIT(obj,cdr) ___GC_STORE_SLOT_INIT(&___CDR_FIELD((obj)),(cdr));
 #define ___CAR(obj)___CAR_FIELD(obj)
 #define ___CDR(obj)___CDR_FIELD(obj)
 #define ___CAAR(obj)___CAR(___CAR(obj))

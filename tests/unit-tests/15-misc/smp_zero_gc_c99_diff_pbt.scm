@@ -1,0 +1,857 @@
+(include "#.scm")
+
+(declare (standard-bindings)
+         (extended-bindings)
+         (block))
+
+;;; Compiler Differential Property-Based Testing (PBT) Suite for `(declare (zero-gc))`
+;;; C99 backend: boundary-biased random generators, side-effect single-evaluation
+;;; checks, narrow/wide integer promotion equivalence, unaligned LE/BE wire codecs,
+;;; `.rodata` Flash LUTs, `ZGC_RESTRICT` disjoint slices, and SROA structs.
+;;;
+;;; Compares compiled zero-gc C99 kernels against pure-Scheme reference oracles
+;;; across 1,000+ seeded boundary-biased test vectors with automatic counterexample
+;;; shrinking on failure.
+
+;; ============================================================================
+;; 1. .rodata LUT & Compiled Zero-GC C99 Kernels Under Test
+;; ============================================================================
+
+(define pbt-rodata-u16-lut '#u16(0 1 7 255 256 1023 32767 65535))
+(define pbt-rodata-f32-lut '#f32(0.0 0.5 -1.25 3.1415925 100.0 -250.5 1024.25 -0.0625))
+
+(declare (zero-gc-const
+          (pbt-rodata-u16-lut u16vec)
+          (pbt-rodata-f32-lut f32vec)))
+
+(declare (zero-gc-struct
+          (pbt-acc-st
+           (sum-i64 s64)
+           (xor-u32 u32)
+           (acc-f64 f64))
+          (pbt-level-st
+           (price f64)
+           (qty u32))
+          (pbt-book-st
+           (levels (array (struct pbt-level-st) 8))
+           (count u32))))
+
+;; Kernel 5: 14-op UB-free saturating DSP & Q15/Q31 fixed-point differential kernel
+(declare (zero-gc-sig (pbt-dsp-sat-c99 s16 s16 u16 u16 s32 s32 u32 u32 s64vec -> fixnum)))
+(define (pbt-dsp-sat-c99 sa sb ua ub ia ib wa wb out)
+  (declare (zero-gc) (not safe))
+  (##s64vector-set! out 0  (##zero-gc-sat-add-s16 sa sb))
+  (##s64vector-set! out 1  (##zero-gc-sat-sub-s16 sa sb))
+  (##s64vector-set! out 2  (##zero-gc-sat-mul-s16 sa sb))
+  (##s64vector-set! out 3  (##zero-gc-sat-add-u16 ua ub))
+  (##s64vector-set! out 4  (##zero-gc-sat-sub-u16 ua ub))
+  (##s64vector-set! out 5  (##zero-gc-sat-mul-u16 ua ub))
+  (##s64vector-set! out 6  (##zero-gc-sat-add-s32 ia ib))
+  (##s64vector-set! out 7  (##zero-gc-sat-sub-s32 ia ib))
+  (##s64vector-set! out 8  (##zero-gc-sat-mul-s32 ia ib))
+  (##s64vector-set! out 9  (##zero-gc-sat-add-u32 wa wb))
+  (##s64vector-set! out 10 (##zero-gc-sat-sub-u32 wa wb))
+  (##s64vector-set! out 11 (##zero-gc-sat-mul-u32 wa wb))
+  (##s64vector-set! out 12 (##zero-gc-q15-mul-sat sa sb))
+  (##s64vector-set! out 13 (##zero-gc-q31-mul-sat ia ib))
+  14)
+
+;; Kernel 6: Freestanding DMA/compiler barriers + UB-free bitfield/bitops (bfx/bfi/clz/popcount)
+(declare (zero-gc-sig (pbt-bit-dma-c99 u32 u32 u32 u32 u32vec -> fixnum)))
+(define (pbt-bit-dma-c99 word val lsb width out)
+  (declare (zero-gc) (not safe))
+  (##zero-gc-compiler-barrier!)
+  (let* ((ex (##zero-gc-bfx-u32 word lsb width))
+         (ins (##zero-gc-bfi-u32 word val lsb width))
+         (lz (##zero-gc-clz-u32 word))
+         (pc (##zero-gc-popcount-u32 word)))
+    (##zero-gc-dma-fence!)
+    (##u32vector-set! out 0 ex)
+    (##u32vector-set! out 1 ins)
+    (##u32vector-set! out 2 lz)
+    (##u32vector-set! out 3 pc)
+    4))
+
+;; Kernel 7: Multi-grammar compound kernel mixing f32/f64, let-loop + zero-gc-disjoint
+;; (ZGC_LOOP_IVDEP), case jump-table, mixed-width narrow if-branches (Bug #4 guard),
+;; bitfield extraction, and saturating Q15 arithmetic.
+(declare (zero-gc-sig (pbt-multi-grammar-c99 fixnum s16 u16 s32 u32 f32 f64 f64vec f64vec fixnum s64vec -> f64))
+         (zero-gc-disjoint (pbt-multi-grammar-c99 src dst)))
+(define (pbt-multi-grammar-c99 sel sa ua ia wa vf vd src dst n out-i)
+  (declare (zero-gc) (not safe))
+  (let* ((branch-val
+          (if (##fx> (##fxand sel 1) 0)
+              (##fx+ sa ua)
+              (##fx+ ua 65535)))
+         (case-val
+          (case (##fxand sel 3)
+            ((0) (##zero-gc-sat-add-s16 sa 1234))
+            ((1) (##zero-gc-bfx-u32 wa 4 12))
+            ((2) (##zero-gc-popcount-u32 wa))
+            (else (##zero-gc-clz-u32 wa))))
+         (q15 (##zero-gc-q15-mul-sat sa 16384)))
+    (##s64vector-set! out-i 0 (##fx+ branch-val (##fx+ case-val (##fx+ q15 ia))))
+    (let loop ((i 0) (acc (##fl+ (##fl* 0.5 vd) vf)))
+      (if (##fx< i n)
+          (let ((v (##fl+ (##f64vector-ref src i) (##fl* 0.25 vd))))
+            (##f64vector-set! dst i v)
+            (loop (##fx+ i 1) (##fl+ acc v)))
+          acc))))
+
+;; Side-effecting zero-gc helpers to verify single-evaluation inside emit-binop-int / emit-cmp-int
+(declare (zero-gc-sig (pbt-bump-u16 s64vec u16 -> u16)))
+(define (pbt-bump-u16 out-side x)
+  (declare (zero-gc) (not safe))
+  (##s64vector-set! out-side 0 (##fx+ (##s64vector-ref out-side 0) 1))
+  x)
+
+(declare (zero-gc-sig (pbt-bump-s16 s64vec s16 -> s16)))
+(define (pbt-bump-s16 out-side x)
+  (declare (zero-gc) (not safe))
+  (##s64vector-set! out-side 0 (##fx+ (##s64vector-ref out-side 0) 1))
+  x)
+
+;; Kernel A: Mixed narrow/wide integer promotion (s8/u8/s16/u16/s32/u32/s64)
+;; + side-effecting subexpression single-evaluation check!
+(declare (zero-gc-sig (pbt-narrow-arith-c99 s8 u8 s16 u16 s32 u32 s64vec -> s64)))
+(define (pbt-narrow-arith-c99 a-s8 b-u8 c-s16 d-u16 e-s32 f-u32 out-side)
+  (declare (zero-gc) (not safe))
+  (##s64vector-set! out-side 0 0)
+  ;; Side-effecting operand must be evaluated EXACTLY ONCE (catches macro double-eval).
+  (let* ((p1 (##fx+ (pbt-bump-u16 out-side d-u16) f-u32))     ;; u16 + u32 -> must widen, NOT truncate to u16!
+         (p2 (##fx+ a-s8 c-s16))                              ;; s8 + s16 -> signed widening
+         (p3 (##fx- b-u8 d-u16))                              ;; u8 - u16 -> signed widening
+         (p4 (##fx+ e-s32 (##u16vector-ref pbt-rodata-u16-lut (##fxand b-u8 7))))
+         (cmp-bits
+          (##fx+ (if (##fx< (pbt-bump-s16 out-side c-s16) d-u16) 1 0)
+                 (##fx+ (if (##fx<= a-s8 b-u8) 2 0)
+                        (if (##fx> f-u32 d-u16) 4 0)))))
+    (##fx+ (##fx+ p1 p2) (##fx+ (##fx+ p3 p4) cmp-bits))))
+
+;; Kernel B: Unaligned LE & BE wire codec roundtrip at arbitrary byte offsets (0..7)
+(declare (zero-gc-sig (pbt-wire-roundtrip-c99 u8vec fixnum u16 u32 u64 f32 f64 s64vec f64vec -> fixnum)))
+(define (pbt-wire-roundtrip-c99 buf off v16 v32 v64 vf32 vf64 out-i out-f)
+  (declare (zero-gc) (not safe))
+  ;; Write LE fields starting at `off`
+  (##zero-gc-u8-set-u16-le! buf off v16)
+  (##zero-gc-u8-set-u32-le! buf (##fx+ off 2) v32)
+  (##zero-gc-u8-set-u64-le! buf (##fx+ off 6) v64)
+  (##zero-gc-u8-set-f32-le! buf (##fx+ off 14) vf32)
+  (##zero-gc-u8-set-f64-le! buf (##fx+ off 18) vf64)
+  ;; Read LE back
+  (let ((r16-le (##zero-gc-u8-ref-u16-le buf off))
+        (r32-le (##zero-gc-u8-ref-u32-le buf (##fx+ off 2)))
+        (r64-le (##zero-gc-u8-ref-u64-le buf (##fx+ off 6)))
+        (rf32-le (##zero-gc-u8-ref-f32-le buf (##fx+ off 14)))
+        (rf64-le (##zero-gc-u8-ref-f64-le buf (##fx+ off 18))))
+    ;; Write BE fields (u16/u32/u64/f32/f64) starting at `off + 32`
+    (##zero-gc-u8-set-u16-be! buf (##fx+ off 32) v16)
+    (##zero-gc-u8-set-u32-be! buf (##fx+ off 34) v32)
+    (##zero-gc-u8-set-u64-be! buf (##fx+ off 38) v64)
+    (##zero-gc-u8-set-f32-be! buf (##fx+ off 46) vf32)
+    (##zero-gc-u8-set-f64-be! buf (##fx+ off 50) vf64)
+    ;; Read BE back
+    (let ((r16-be (##zero-gc-u8-ref-u16-be buf (##fx+ off 32)))
+          (r32-be (##zero-gc-u8-ref-u32-be buf (##fx+ off 34)))
+          (r64-be (##zero-gc-u8-ref-u64-be buf (##fx+ off 38)))
+          (rf32-be (##zero-gc-u8-ref-f32-be buf (##fx+ off 46)))
+          (rf64-be (##zero-gc-u8-ref-f64-be buf (##fx+ off 50))))
+      (##s64vector-set! out-i 0 r16-le)
+      (##s64vector-set! out-i 1 r32-le)
+      (##s64vector-set! out-i 2 r64-le)
+      (##s64vector-set! out-i 3 r16-be)
+      (##s64vector-set! out-i 4 r32-be)
+      (##s64vector-set! out-i 5 r64-be)
+      (##f64vector-set! out-f 0 rf32-le)
+      (##f64vector-set! out-f 1 rf64-le)
+      (##f64vector-set! out-f 2 rf32-be)
+      (##f64vector-set! out-f 3 rf64-be)
+      1)))
+
+;; Kernel C: Disjoint ZGC_RESTRICT slices + SROA struct + .rodata f32 LUT + subslice
+(declare (zero-gc-sig (pbt-sroa-disjoint-c99 (const u16vec) (const s32vec) f64vec fixnum s64vec -> fixnum)))
+(declare (zero-gc-disjoint (pbt-sroa-disjoint-c99 src16 src32 dstf out-i)))
+(define (pbt-sroa-disjoint-c99 src16 src32 dstf n out-i)
+  (declare (zero-gc) (not safe))
+  (let ((st (##zero-gc-struct-make 'pbt-acc-st 0 0 0.0)))
+    (let loop ((i 0))
+      (if (##fx< i n)
+          (let* ((u (##u16vector-ref src16 i))
+                 (s (##s32vector-ref src32 i))
+                 (lut (##f32vector-ref pbt-rodata-f32-lut (##fxand i 7)))
+                 (old-sum (##zero-gc-struct-ref st 'sum-i64))
+                 (old-xor (##zero-gc-struct-ref st 'xor-u32))
+                 (old-f (##zero-gc-struct-ref st 'acc-f64))
+                 (prod (##fl* (##fixnum->flonum u) lut)))
+            (##zero-gc-struct-set! st 'sum-i64 (##fx+ old-sum (##fx+ u s)))
+            (##zero-gc-struct-set! st 'xor-u32 (##fxxor old-xor (##fxand (##fx+ u i) #xffff)))
+            (##zero-gc-struct-set! st 'acc-f64 (##fl+ old-f prod))
+            (##f64vector-set! dstf i (##fl+ prod (##fixnum->flonum s)))
+            (loop (##fx+ i 1)))
+          (begin
+            (##s64vector-set! out-i 0 (##zero-gc-struct-ref st 'sum-i64))
+            (##s64vector-set! out-i 1 (##zero-gc-struct-ref st 'xor-u32))
+            (##f64vector-set! dstf n (##zero-gc-struct-ref st 'acc-f64))
+            n)))))
+
+;; Kernel D: Array-of-Structs `(array (struct pbt-level-st) 8)` + zero-copy `##zero-gc-struct-array-elem-addr`
+(declare (zero-gc-sig (pbt-level-bump! (struct-ref pbt-level-st) f64 u32 -> void)))
+(define (pbt-level-bump! lv dp dq)
+  (declare (zero-gc) (not safe))
+  (##zero-gc-struct-set! lv 'price (##fl+ (##zero-gc-struct-ref lv 'price) dp))
+  (##zero-gc-struct-set! lv 'qty (##fx+ (##zero-gc-struct-ref lv 'qty) dq)))
+
+(declare (zero-gc-sig (pbt-aos-book-c99 (const f64vec) (const u32vec) fixnum f64vec s64vec -> fixnum)))
+(define (pbt-aos-book-c99 prices qtys n out-notional out-qty)
+  (declare (zero-gc) (not safe))
+  (let* ((z (##zero-gc-struct-make 'pbt-level-st 0.0 0))
+         (bk (##zero-gc-struct-make 'pbt-book-st z 0)))
+    (let loop ((i 0))
+      (if (##fx< i n)
+          (let ((slot (##fxand i 7)))
+            (pbt-level-bump! (##zero-gc-struct-array-elem-addr bk 'levels slot)
+                             (##f64vector-ref prices i)
+                             (##u32vector-ref qtys i))
+            (loop (##fx+ i 1)))
+          (let sum-loop ((j 0) (notional 0.0) (tot-q 0))
+            (if (##fx< j 8)
+                (let ((lv (##zero-gc-struct-array-ref bk 'levels j)))
+                  (sum-loop (##fx+ j 1)
+                            (##fl+ notional (##fl* (##zero-gc-struct-ref lv 'price)
+                                                   (##fixnum->flonum (##zero-gc-struct-ref lv 'qty))))
+                            (##fx+ tot-q (##zero-gc-struct-ref lv 'qty))))
+                (begin
+                  (##f64vector-set! out-notional 0 notional)
+                  (##s64vector-set! out-qty 0 tot-q)
+                  8)))))))
+
+(declare (zero-gc-sig (pbt-bare-spsc-step-c99 u32vec u32vec u32vec u32vec u64vec u64vec fixnum u32 u64 u32vec -> fixnum)))
+(define (pbt-bare-spsc-step-c99 ctrl32 buf32 out32 ctrl64 buf64 out64 op v32 v64 res)
+  (declare (zero-gc) (not safe))
+  (cond
+    ((##fx= op 0)
+     (let ((ok32 (##zero-gc-bare-spsc-try-push-u32! ctrl32 buf32 v32))
+           (ok64 (##zero-gc-bare-spsc-try-push-u64! ctrl64 buf64 v64)))
+       (##u32vector-set! res 0 (##zero-gc-bare-spsc-count ctrl32))
+       (##u32vector-set! res 1 (##zero-gc-bare-spsc-count ctrl64))
+       (##fx+ ok32 (##fx* ok64 2))))
+    ((##fx= op 1)
+     (let ((ok32 (##zero-gc-bare-spsc-try-pop-u32! ctrl32 buf32 out32))
+           (ok64 (##zero-gc-bare-spsc-try-pop-u64! ctrl64 buf64 out64)))
+       (##u32vector-set! res 0 (##zero-gc-bare-spsc-count ctrl32))
+       (##u32vector-set! res 1 (##zero-gc-bare-spsc-count ctrl64))
+       (##fx+ ok32 (##fx* ok64 2))))
+    (else
+     (##zero-gc-bare-spsc-reset! ctrl32)
+     (##zero-gc-bare-spsc-reset! ctrl64)
+     (##u32vector-set! res 0 (##zero-gc-bare-spsc-count ctrl32))
+     (##u32vector-set! res 1 (##zero-gc-bare-spsc-count ctrl64))
+     0)))
+
+;; Kernel 9: Grammar-driven random AST expression/branch bytecode differential VM
+(declare (zero-gc-sig (pbt-ast-fuzz-vm-c99 u8vec s32vec s64 s64 fixnum -> s64)))
+(define (pbt-ast-fuzz-vm-c99 ops imms x0 y0 n)
+  (declare (zero-gc) (not safe))
+  (let loop ((i 0) (acc x0) (alt y0))
+    (if (##fx< i n)
+        (let* ((op (##u8vector-ref ops i))
+               (im (##s32vector-ref imms i))
+               (next
+                (case op
+                  ((0) (##fx+ acc im))
+                  ((1) (##fx- acc alt))
+                  ((2) (##fxand (##fx+ acc (##fx* (##fxand alt 255) (##fxand im 255))) #x7fffffff))
+                  ((3) (##fxxor acc (##fxior alt im)))
+                  ((4) (if (and (##fx>= acc 0) (##fx< alt im)) (##fx+ acc 17) (##fx- acc 13)))
+                  ((5) (if (or (##fx= (##fxand acc 3) 0) (##fx> im 0))
+                           (##zero-gc-q15-mul-sat (##fxand acc #x7fff) (##fxand im #x7fff))
+                           (##zero-gc-sat-add-s16 (##fxand acc #x3fff) (##fxand im #x3fff))))
+                  ((6) (##zero-gc-bfx-u32 (##fxand acc #xffffffff) (##fxand im 15) (##fx+ 1 (##fxand alt 15))))
+                  (else (##fx- alt (##fxand im 1023))))))
+          (loop (##fx+ i 1) next (##fx+ (##fxand alt #xffff) (##fxand next #xffff))))
+        (##fx+ acc alt))))
+
+;; Kernel 10: Freestanding bare-metal ISR-safe SPMC Seqlock broadcast step
+(declare (zero-gc-sig (pbt-bare-spmc-step-c99 u32vec u64vec u64vec u64vec fixnum fixnum u32vec -> fixnum)))
+(define (pbt-bare-spmc-step-c99 ctrl buf src dst op nwords seq-out)
+  (declare (zero-gc) (not safe))
+  (cond
+    ((##fx= op 0)
+     (let ((ok (##zero-gc-bare-spmc-publish-u64! ctrl buf src nwords)))
+       (##u32vector-set! seq-out 0 (##zero-gc-bare-spmc-seq ctrl))
+       ok))
+    ((##fx= op 1)
+     (let ((ok (##zero-gc-bare-spmc-try-read-u64! ctrl buf dst nwords)))
+       (##u32vector-set! seq-out 0 (##zero-gc-bare-spmc-seq ctrl))
+       ok))
+    (else
+     (##zero-gc-bare-spmc-init! ctrl)
+     (##u32vector-set! seq-out 0 (##zero-gc-bare-spmc-seq ctrl))
+     0)))
+
+;; ============================================================================
+;; 2. Seeded PRNG + Boundary-Biased Generators + Shrinking Harness
+;; ============================================================================
+
+(define (make-prng seed)
+  (let ((s (bitwise-and seed #x3fffffff)))
+    (lambda ()
+      (set! s (bitwise-and (+ (* s 1103515245) 12345) #x3fffffff))
+      s)))
+
+(define (gen-pick rng vec)
+  (vector-ref vec (modulo (rng) (vector-length vec))))
+
+(define (gen-s8 rng)
+  (if (= (modulo (rng) 3) 0)
+      (gen-pick rng '#(-128 -127 -1 0 1 126 127))
+      (- (modulo (rng) 256) 128)))
+
+(define (gen-u8 rng)
+  (if (= (modulo (rng) 3) 0)
+      (gen-pick rng '#(0 1 2 127 128 254 255))
+      (modulo (rng) 256)))
+
+(define (gen-s16 rng)
+  (if (= (modulo (rng) 3) 0)
+      (gen-pick rng '#(-32768 -32767 -256 -1 0 1 255 32766 32767))
+      (- (modulo (rng) 65536) 32768)))
+
+(define (gen-u16 rng)
+  (if (= (modulo (rng) 3) 0)
+      (gen-pick rng '#(0 1 255 256 32767 32768 65534 65535))
+      (modulo (rng) 65536)))
+
+(define (gen-s32 rng)
+  (if (= (modulo (rng) 3) 0)
+      (gen-pick rng '#(-2147483648 -65536 -1 0 1 65535 65536 2147483647))
+      (- (+ (* (modulo (rng) 65536) 65536) (modulo (rng) 65536)) 2147483648)))
+
+(define (gen-u32 rng)
+  (if (= (modulo (rng) 3) 0)
+      (gen-pick rng '#(0 1 65535 65536 2147483647 2147483648 4294967294 4294967295))
+      (+ (* (modulo (rng) 65536) 65536) (modulo (rng) 65536))))
+
+;; Non-negative 58-bit values safe as Gambit fixnums across 64-bit platforms
+(define (gen-u64-safe rng)
+  (if (= (modulo (rng) 3) 0)
+      (gen-pick rng '#(0 1 255 65535 4294967295 4294967296 1099511627775 288230376151711743))
+      (+ (* (modulo (rng) 268435456) 268435456) (modulo (rng) 268435456))))
+
+;; Representable exact f32 values for lossless round-trip comparison
+(define (gen-f32 rng)
+  (let ((tmp (make-f32vector 1 0.0)))
+    (f32vector-set!
+     tmp 0
+     (if (= (modulo (rng) 3) 0)
+         (gen-pick rng '#(0.0 -0.0 1.0 -1.0 0.5 -0.25 1e-6 -1e-6 1e6 -1e6 3.1415925))
+         (/ (exact->inexact (- (modulo (rng) 200001) 100000)) 128.0)))
+    (f32vector-ref tmp 0)))
+
+(define (gen-f64 rng)
+  (if (= (modulo (rng) 3) 0)
+      (gen-pick rng '#(0.0 -0.0 1.0 -1.0 1e-12 -1e-12 1e12 -1e12 3.141592653589793 -2.718281828459045))
+      (/ (exact->inexact (- (modulo (rng) 10000001) 5000000)) 1024.0)))
+
+;; ============================================================================
+;; 3. Pure-Scheme Reference Oracles (No Zero-GC C99 Codegen!)
+;; ============================================================================
+
+(define (oracle-narrow-arith a-s8 b-u8 c-s16 d-u16 e-s32 f-u32)
+  (let* ((p1 (+ d-u16 f-u32))
+         (p2 (+ a-s8 c-s16))
+         (p3 (- b-u8 d-u16))
+         (p4 (+ e-s32 (u16vector-ref pbt-rodata-u16-lut (bitwise-and b-u8 7))))
+         (cmp-bits (+ (if (< c-s16 d-u16) 1 0)
+                      (if (<= a-s8 b-u8) 2 0)
+                      (if (> f-u32 d-u16) 4 0))))
+    (+ p1 p2 p3 p4 cmp-bits)))
+
+(define (oracle-check-u16-le buf off v)
+  (and (= (u8vector-ref buf off) (bitwise-and v #xff))
+       (= (u8vector-ref buf (+ off 1)) (bitwise-and (arithmetic-shift v -8) #xff))))
+
+(define (oracle-check-u16-be buf off v)
+  (and (= (u8vector-ref buf off) (bitwise-and (arithmetic-shift v -8) #xff))
+       (= (u8vector-ref buf (+ off 1)) (bitwise-and v #xff))))
+
+(define (oracle-check-u32-le buf off v)
+  (and (= (u8vector-ref buf off) (bitwise-and v #xff))
+       (= (u8vector-ref buf (+ off 1)) (bitwise-and (arithmetic-shift v -8) #xff))
+       (= (u8vector-ref buf (+ off 2)) (bitwise-and (arithmetic-shift v -16) #xff))
+       (= (u8vector-ref buf (+ off 3)) (bitwise-and (arithmetic-shift v -24) #xff))))
+
+(define (oracle-check-u32-be buf off v)
+  (and (= (u8vector-ref buf off) (bitwise-and (arithmetic-shift v -24) #xff))
+       (= (u8vector-ref buf (+ off 1)) (bitwise-and (arithmetic-shift v -16) #xff))
+       (= (u8vector-ref buf (+ off 2)) (bitwise-and (arithmetic-shift v -8) #xff))
+       (= (u8vector-ref buf (+ off 3)) (bitwise-and v #xff))))
+
+(define (oracle-check-u64-le buf off v)
+  (let loop ((b 0))
+    (if (= b 8) #t
+        (and (= (u8vector-ref buf (+ off b))
+                (bitwise-and (arithmetic-shift v (* -8 b)) #xff))
+             (loop (+ b 1))))))
+
+(define (oracle-check-u64-be buf off v)
+  (let loop ((b 0))
+    (if (= b 8) #t
+        (and (= (u8vector-ref buf (+ off b))
+                (bitwise-and (arithmetic-shift v (* -8 (- 7 b))) #xff))
+             (loop (+ b 1))))))
+
+(define (oracle-sroa-disjoint src16 src32 n)
+  (let loop ((i 0) (si 0) (xu 0) (af 0.0) (outs '()))
+    (if (< i n)
+        (let* ((u (u16vector-ref src16 i))
+               (s (s32vector-ref src32 i))
+               (lut (f32vector-ref pbt-rodata-f32-lut (bitwise-and i 7)))
+               (prod (* (exact->inexact u) lut)))
+          (loop (+ i 1)
+                (+ si u s)
+                (bitwise-xor xu (bitwise-and (+ u i) #xffff))
+                (+ af prod)
+                (cons (+ prod (exact->inexact s)) outs)))
+        (list si xu af (list->vector (reverse outs))))))
+
+;; Shrink helper for integer tuples on failure (prints minimal failing input)
+(define (shrink-and-report name pred tuple)
+  (let loop ((cur tuple) (improved #t))
+    (if (not improved)
+        (begin
+          (display "PBT_COUNTEREXAMPLE name=") (display name)
+          (display " minimal=") (write cur) (newline)
+          #f)
+        (let try-idx ((idx 0))
+          (if (>= idx (length cur))
+              (loop cur #f)
+              (let ((v (list-ref cur idx)))
+                (if (and (exact-integer? v) (not (= v 0)))
+                    (let* ((cand-v (if (or (= v 1) (= v -1)) 0 (quotient v 2)))
+                           (cand (let rebuild ((xs cur) (k 0))
+                                   (if (null? xs) '()
+                                       (cons (if (= k idx) cand-v (car xs))
+                                             (rebuild (cdr xs) (+ k 1)))))))
+                      (if (not (apply pred cand))
+                          (loop cand #t)
+                          (try-idx (+ idx 1))))
+                    (try-idx (+ idx 1)))))))))
+
+;; ============================================================================
+;; 4. Execute Differential PBT Suites (400 + 320 + 280 = 1,000+ vectors)
+;; ============================================================================
+
+(define (run-in-enclave-if-compiled thunk)
+  (if (##subprocedure? pbt-narrow-arith-c99)
+      (##with-zero-gc-region thunk)
+      (thunk)))
+
+(let* ((seed-str (getenv "GAMBIT_PBT_SEED" "20261220"))
+       (seed (or (string->number seed-str) 20261220))
+       (rng (make-prng seed))
+       (out-side (##still-copy (make-s64vector 4 0)))
+       (wire-buf (##still-copy (make-u8vector 96 #xA5)))
+       (wire-out-i (##still-copy (make-s64vector 8 0)))
+       (wire-out-f (##still-copy (make-f64vector 8 0.0)))
+       (sroa-out-i (##still-copy (make-s64vector 4 0)))
+       (v0 (vector-ref (##zero-gc-region-stats) 2)))
+
+  ;; --- Property 1: 400 boundary-biased narrow/wide integer promotion & single-eval ---
+  (let ((prop1
+         (lambda (a b c d e f)
+           (let* ((got (run-in-enclave-if-compiled
+                        (lambda () (pbt-narrow-arith-c99 a b c d e f out-side))))
+                  (exp (oracle-narrow-arith a b c d e f))
+                  (calls (s64vector-ref out-side 0)))
+             (and (= got exp) (= calls 2))))))
+    (let loop ((i 0))
+      (when (< i 400)
+        (let ((a (gen-s8 rng)) (b (gen-u8 rng)) (c (gen-s16 rng))
+              (d (gen-u16 rng)) (e (gen-s32 rng)) (f (gen-u32 rng)))
+          (unless (prop1 a b c d e f)
+            (shrink-and-report "narrow-arith-promotion" prop1 (list a b c d e f))
+            (test-assert #f)))
+        (loop (+ i 1)))))
+
+  ;; --- Property 2 & 3 use compile-time zero-gc C99 intrinsics (run under compiled gsc) ---
+  (when (##subprocedure? pbt-wire-roundtrip-c99)
+  ;; --- Property 2: 320 unaligned LE/BE wire codec roundtrips across all offsets mod 8 ---
+  (let loop ((i 0))
+    (when (< i 320)
+      ;; Poison entire buffer with sentinel 0xA5 so out-of-bounds/overrun writes are caught
+      (let fill ((k 0))
+        (when (< k 96) (u8vector-set! wire-buf k #xA5) (fill (+ k 1))))
+      (let* ((off (+ 1 (modulo i 8))) ;; offsets 1..8 leave guard byte at [0] and [off+58..]
+             (v16 (gen-u16 rng))
+             (v32 (gen-u32 rng))
+             (v64 (gen-u64-safe rng))
+             (vf32 (gen-f32 rng))
+             (vf64 (gen-f64 rng)))
+        (test-eqv 1 (run-in-enclave-if-compiled
+                     (lambda ()
+                       (pbt-wire-roundtrip-c99 wire-buf off v16 v32 v64 vf32 vf64
+                                               wire-out-i wire-out-f))))
+        ;; Exact round-trip values (both LE and BE)
+        (test-eqv v16 (s64vector-ref wire-out-i 0))
+        (test-eqv v32 (s64vector-ref wire-out-i 1))
+        (test-eqv v64 (s64vector-ref wire-out-i 2))
+        (test-eqv v16 (s64vector-ref wire-out-i 3))
+        (test-eqv v32 (s64vector-ref wire-out-i 4))
+        (test-eqv v64 (s64vector-ref wire-out-i 5))
+        (test-assert (= (f64vector-ref wire-out-f 0) vf32))
+        (test-assert (= (f64vector-ref wire-out-f 1) vf64))
+        (test-assert (= (f64vector-ref wire-out-f 2) vf32))
+        (test-assert (= (f64vector-ref wire-out-f 3) vf64))
+        ;; Byte-exact endian wire representation verified against pure-Scheme oracle
+        (test-assert (oracle-check-u16-le wire-buf off v16))
+        (test-assert (oracle-check-u32-le wire-buf (+ off 2) v32))
+        (test-assert (oracle-check-u64-le wire-buf (+ off 6) v64))
+        (test-assert (oracle-check-u16-be wire-buf (+ off 32) v16))
+        (test-assert (oracle-check-u32-be wire-buf (+ off 34) v32))
+        (test-assert (oracle-check-u64-be wire-buf (+ off 38) v64))
+        ;; Guard bytes strictly untouched
+        (test-eqv #xA5 (u8vector-ref wire-buf (- off 1)))
+        (test-eqv #xA5 (u8vector-ref wire-buf (+ off 26)))
+        (test-eqv #xA5 (u8vector-ref wire-buf (+ off 31)))
+        (test-eqv #xA5 (u8vector-ref wire-buf (+ off 58))))
+      (loop (+ i 1))))
+
+  ;; --- Property 3: 280 randomized disjoint slices + SROA struct + .rodata LUT ---
+  (let loop ((i 0))
+    (when (< i 280)
+      (let* ((n (if (< i 8) i (+ 1 (modulo (rng) 48))))
+             (src16 (##still-copy (make-u16vector (max 1 n) 0)))
+             (src32 (##still-copy (make-s32vector (max 1 n) 0)))
+             (dstf  (##still-copy (make-f64vector (+ n 2) -999.0))))
+        (let fill ((k 0))
+          (when (< k n)
+            (u16vector-set! src16 k (gen-u16 rng))
+            (s32vector-set! src32 k (gen-s32 rng))
+            (fill (+ k 1))))
+        (test-eqv n (run-in-enclave-if-compiled
+                     (lambda ()
+                       (pbt-sroa-disjoint-c99 src16 src32 dstf n sroa-out-i))))
+        (let* ((exp (oracle-sroa-disjoint src16 src32 n))
+               (exp-si (car exp))
+               (exp-xu (cadr exp))
+               (exp-af (caddr exp))
+               (exp-vec (cadddr exp)))
+          (test-eqv exp-si (s64vector-ref sroa-out-i 0))
+          (test-eqv exp-xu (s64vector-ref sroa-out-i 1))
+          (test-assert (<= (abs (- (f64vector-ref dstf n) exp-af)) 1e-9))
+          (test-assert (= (f64vector-ref dstf (+ n 1)) -999.0))
+          (let chk ((k 0))
+            (when (< k n)
+              (test-assert (<= (abs (- (f64vector-ref dstf k) (vector-ref exp-vec k))) 1e-9))
+              (chk (+ k 1))))))
+      (loop (+ i 1))))
+
+  ;; --- Property 4: 120 randomized Array-of-Structs `(array (struct T) 8)` + elem-addr ---
+  (let ((out-notional (##still-copy (make-f64vector 2 0.0)))
+        (out-qty (##still-copy (make-s64vector 2 0))))
+    (let loop ((i 0))
+      (when (< i 120)
+        (let* ((n (+ 1 (modulo (rng) 24)))
+               (ps (##still-copy (make-f64vector n 0.0)))
+               (qs (##still-copy (make-u32vector n 0)))
+               (op (make-vector 8 0.0))
+               (oq (make-vector 8 0)))
+          (let fill ((k 0))
+            (when (< k n)
+              (let ((p (/ (exact->inexact (+ 1 (modulo (rng) 500))) 4.0))
+                    (q (+ 1 (modulo (rng) 1000)))
+                    (s (bitwise-and k 7)))
+                (f64vector-set! ps k p)
+                (u32vector-set! qs k q)
+                (vector-set! op s (+ (vector-ref op s) p))
+                (vector-set! oq s (+ (vector-ref oq s) q)))
+              (fill (+ k 1))))
+          (test-eqv 8 (run-in-enclave-if-compiled
+                       (lambda () (pbt-aos-book-c99 ps qs n out-notional out-qty))))
+          (let sum-o ((j 0) (en 0.0) (eq 0))
+            (if (< j 8)
+                (sum-o (+ j 1)
+                       (+ en (* (vector-ref op j) (exact->inexact (vector-ref oq j))))
+                       (+ eq (vector-ref oq j)))
+                (begin
+                  (test-eqv eq (s64vector-ref out-qty 0))
+                  (test-assert (<= (abs (- (f64vector-ref out-notional 0) en)) 1e-6))))))
+        (loop (+ i 1)))))
+
+  ;; --- Property 5: 320 boundary-biased 14-op saturating DSP & Q15/Q31 fixed-point PBT ---
+  (let* ((dsp-out (##still-copy (make-s64vector 14 0)))
+         (clamp (lambda (x lo hi) (cond ((< x lo) lo) ((> x hi) hi) (else x))))
+         (prop5
+          (lambda (sa sb ua ub ia ib wa wb)
+            (let ((rc (run-in-enclave-if-compiled
+                       (lambda () (pbt-dsp-sat-c99 sa sb ua ub ia ib wa wb dsp-out)))))
+              (and (= rc 14)
+                   (= (s64vector-ref dsp-out 0)  (clamp (+ sa sb) -32768 32767))
+                   (= (s64vector-ref dsp-out 1)  (clamp (- sa sb) -32768 32767))
+                   (= (s64vector-ref dsp-out 2)  (clamp (* sa sb) -32768 32767))
+                   (= (s64vector-ref dsp-out 3)  (clamp (+ ua ub) 0 65535))
+                   (= (s64vector-ref dsp-out 4)  (clamp (- ua ub) 0 65535))
+                   (= (s64vector-ref dsp-out 5)  (clamp (* ua ub) 0 65535))
+                   (= (s64vector-ref dsp-out 6)  (clamp (+ ia ib) -2147483648 2147483647))
+                   (= (s64vector-ref dsp-out 7)  (clamp (- ia ib) -2147483648 2147483647))
+                   (= (s64vector-ref dsp-out 8)  (clamp (* ia ib) -2147483648 2147483647))
+                   (= (s64vector-ref dsp-out 9)  (clamp (+ wa wb) 0 4294967295))
+                   (= (s64vector-ref dsp-out 10) (clamp (- wa wb) 0 4294967295))
+                   (= (s64vector-ref dsp-out 11) (clamp (* wa wb) 0 4294967295))
+                   (= (s64vector-ref dsp-out 12) (clamp (arithmetic-shift (* sa sb) -15) -32768 32767))
+                   (= (s64vector-ref dsp-out 13) (clamp (arithmetic-shift (* ia ib) -31) -2147483648 2147483647)))))))
+    (let loop ((i 0))
+      (when (< i 320)
+        (let ((sa (gen-s16 rng)) (sb (gen-s16 rng))
+              (ua (gen-u16 rng)) (ub (gen-u16 rng))
+              (ia (gen-s32 rng)) (ib (gen-s32 rng))
+              (wa (gen-u32 rng)) (wb (gen-u32 rng)))
+          (unless (prop5 sa sb ua ub ia ib wa wb)
+            (shrink-and-report "dsp-sat-q15-q31" prop5 (list sa sb ua ub ia ib wa wb))
+            (test-assert #f)))
+        (loop (+ i 1)))))
+
+  ;; --- Property 6: 320 boundary-biased bitfield/bitops + DMA/compiler barrier PBT ---
+  (let* ((bit-out (##still-copy (make-u32vector 4 0)))
+         (oracle-bfx
+          (lambda (w lsb width)
+            (cond ((or (>= lsb 32) (= width 0)) 0)
+                  ((>= width (- 32 lsb)) (arithmetic-shift w (- lsb)))
+                  (else (bitwise-and (arithmetic-shift w (- lsb))
+                                     (- (arithmetic-shift 1 width) 1))))))
+         (oracle-bfi
+          (lambda (w val lsb width)
+            (if (or (>= lsb 32) (= width 0))
+                w
+                (let* ((eff-w (min width (- 32 lsb)))
+                       (mask (bitwise-and
+                              (arithmetic-shift (- (arithmetic-shift 1 eff-w) 1) lsb)
+                              #xffffffff)))
+                  (bitwise-ior (bitwise-and w (bitwise-xor #xffffffff mask))
+                               (bitwise-and (arithmetic-shift val lsb) mask))))))
+         (oracle-clz
+          (lambda (w)
+            (if (= w 0) 32
+                (let lp ((b 31) (c 0))
+                  (if (or (< b 0) (not (= 0 (bitwise-and w (arithmetic-shift 1 b)))))
+                      c
+                      (lp (- b 1) (+ c 1)))))))
+         (oracle-pop
+          (lambda (w)
+            (let lp ((x w) (c 0))
+              (if (= x 0) c (lp (arithmetic-shift x -1) (+ c (bitwise-and x 1)))))))
+         (prop6
+          (lambda (w val lsb width)
+            (let ((rc (run-in-enclave-if-compiled
+                       (lambda () (pbt-bit-dma-c99 w val lsb width bit-out)))))
+              (and (= rc 4)
+                   (= (u32vector-ref bit-out 0) (oracle-bfx w lsb width))
+                   (= (u32vector-ref bit-out 1) (oracle-bfi w val lsb width))
+                   (= (u32vector-ref bit-out 2) (oracle-clz w))
+                   (= (u32vector-ref bit-out 3) (oracle-pop w)))))))
+    (let loop ((i 0))
+      (when (< i 320)
+        (let ((w (gen-u32 rng))
+              (val (gen-u32 rng))
+              (lsb (gen-pick rng '#(0 1 4 7 15 16 24 31 32 40)))
+              (width (gen-pick rng '#(0 1 3 8 12 16 24 31 32 40))))
+          (unless (prop6 w val lsb width)
+            (shrink-and-report "bit-dma-u32" prop6 (list w val lsb width))
+            (test-assert #f)))
+        (loop (+ i 1)))))
+
+  ;; --- Property 7: 320 multi-grammar compound AST (f32/f64 + loop/IVDEP + case + narrow-if + bit/DSP) ---
+  (let* ((mg-src (##still-copy (make-f64vector 16 0.0)))
+         (mg-dst (##still-copy (make-f64vector 16 0.0)))
+         (mg-out (##still-copy (make-s64vector 2 0)))
+         (clamp (lambda (x lo hi) (cond ((< x lo) lo) ((> x hi) hi) (else x))))
+         (oracle-clz
+          (lambda (w)
+            (if (= w 0) 32
+                (let lp ((b 31) (c 0))
+                  (if (or (< b 0) (not (= 0 (bitwise-and w (arithmetic-shift 1 b)))))
+                      c
+                      (lp (- b 1) (+ c 1)))))))
+         (oracle-pop
+          (lambda (w)
+            (let lp ((x w) (c 0))
+              (if (= x 0) c (lp (arithmetic-shift x -1) (+ c (bitwise-and x 1))))))))
+    (let loop ((i 0))
+      (when (< i 320)
+        (let* ((sel (modulo (rng) 8))
+               (sa (gen-s16 rng))
+               (ua (gen-u16 rng))
+               (ia (gen-s32 rng))
+               (wa (gen-u32 rng))
+               (vf (gen-f32 rng))
+               (vd (gen-f64 rng))
+               (n (+ 1 (modulo (rng) 16))))
+          (let fill ((k 0))
+            (when (< k n)
+              (f64vector-set! mg-src k (gen-f64 rng))
+              (fill (+ k 1))))
+          (let* ((got-f (run-in-enclave-if-compiled
+                         (lambda () (pbt-multi-grammar-c99 sel sa ua ia wa vf vd mg-src mg-dst n mg-out))))
+                 (bval (if (> (bitwise-and sel 1) 0) (+ sa ua) (+ ua 65535)))
+                 (cval (case (bitwise-and sel 3)
+                         ((0) (clamp (+ sa 1234) -32768 32767))
+                         ((1) (bitwise-and (arithmetic-shift wa -4) #xfff))
+                         ((2) (oracle-pop wa))
+                         (else (oracle-clz wa))))
+                 (q15 (clamp (arithmetic-shift (* sa 16384) -15) -32768 32767))
+                 (exp-i (+ bval cval q15 ia))
+                 (exp-f (let lp ((k 0) (acc (+ (* 0.5 vd) vf)))
+                          (if (< k n)
+                              (lp (+ k 1) (+ acc (+ (f64vector-ref mg-src k) (* 0.25 vd))))
+                              acc))))
+            (test-eqv exp-i (s64vector-ref mg-out 0))
+            (test-assert (<= (abs (- got-f exp-f)) (+ 1e-6 (* 1e-9 (abs exp-f)))))))
+        (loop (+ i 1)))))
+
+  ;; --- Property 8: 320 randomized bare-metal ISR SPSC ring wrap-around & FIFO checks ---
+  (let* ((ctrl32 (##still-copy (make-u32vector 2 0)))
+         (buf32  (##still-copy (make-u32vector 8 0)))
+         (out32  (##still-copy (make-u32vector 1 0)))
+         (ctrl64 (##still-copy (make-u32vector 2 0)))
+         (buf64  (##still-copy (make-u64vector 8 0)))
+         (out64  (##still-copy (make-u64vector 1 0)))
+         (res    (##still-copy (make-u32vector 2 0)))
+         (q32 '())
+         (q64 '()))
+    ;; Start near 2^32 - 3 to exercise unsigned 32-bit wrap-around on head/tail!
+    (u32vector-set! ctrl32 0 #xfffffffd)
+    (u32vector-set! ctrl32 1 #xfffffffd)
+    (u32vector-set! ctrl64 0 #xfffffffd)
+    (u32vector-set! ctrl64 1 #xfffffffd)
+    (let loop ((i 0))
+      (when (< i 320)
+        (let* ((op (cond ((= i 160) 2) ;; mid-stream reset
+                         ((= (modulo (rng) 2) 0) 0)
+                         (else 1)))
+               (v32 (gen-u32 rng))
+               (v64 (gen-u64-safe rng))
+               (rc (run-in-enclave-if-compiled
+                    (lambda ()
+                      (pbt-bare-spsc-step-c99 ctrl32 buf32 out32 ctrl64 buf64 out64 op v32 v64 res)))))
+          (cond
+            ((= op 0)
+             (if (< (length q32) 8)
+                 (begin
+                   (test-eqv 3 rc)
+                   (set! q32 (append q32 (list v32)))
+                   (set! q64 (append q64 (list v64))))
+                 (test-eqv 0 rc)))
+            ((= op 1)
+             (if (pair? q32)
+                 (begin
+                   (test-eqv 3 rc)
+                   (test-eqv (car q32) (u32vector-ref out32 0))
+                   (test-eqv (car q64) (u64vector-ref out64 0))
+                   (set! q32 (cdr q32))
+                   (set! q64 (cdr q64)))
+                 (test-eqv 0 rc)))
+            (else
+             (test-eqv 0 rc)
+             (set! q32 '())
+             (set! q64 '())))
+          (test-eqv (length q32) (u32vector-ref res 0))
+          (test-eqv (length q64) (u32vector-ref res 1)))
+        (loop (+ i 1))))
+    ;; Non-power-of-2 ring rejected safely (returns 0, never writes OOB)
+    (let ((bad-buf32 (##still-copy (make-u32vector 6 0)))
+          (bad-buf64 (##still-copy (make-u64vector 6 0))))
+      (test-eqv 0 (run-in-enclave-if-compiled
+                   (lambda ()
+                     (pbt-bare-spsc-step-c99 ctrl32 bad-buf32 out32 ctrl64 bad-buf64 out64 0 77 88 res))))))
+
+  ;; --- Property 9: 400 grammar-driven randomized AST expression/branch bytecode programs ---
+  (let* ((ops  (##still-copy (make-u8vector 16 0)))
+         (imms (##still-copy (make-s32vector 16 0)))
+         (clamp16 (lambda (x) (cond ((< x -32768) -32768) ((> x 32767) 32767) (else x))))
+         (oracle-vm
+          (lambda (x0 y0 n)
+            (let lp ((i 0) (acc x0) (alt y0))
+              (if (< i n)
+                  (let* ((op (u8vector-ref ops i))
+                         (im (s32vector-ref imms i))
+                         (next
+                          (case op
+                            ((0) (+ acc im))
+                            ((1) (- acc alt))
+                            ((2) (bitwise-and (+ acc (* (bitwise-and alt 255) (bitwise-and im 255))) #x7fffffff))
+                            ((3) (bitwise-xor acc (bitwise-ior alt im)))
+                            ((4) (if (and (>= acc 0) (< alt im)) (+ acc 17) (- acc 13)))
+                            ((5) (if (or (= (bitwise-and acc 3) 0) (> im 0))
+                                     (clamp16 (arithmetic-shift (* (bitwise-and acc #x7fff) (bitwise-and im #x7fff)) -15))
+                                     (clamp16 (+ (bitwise-and acc #x3fff) (bitwise-and im #x3fff)))))
+                            ((6) (let* ((w (bitwise-and acc #xffffffff))
+                                        (lsb (bitwise-and im 15))
+                                        (wd (+ 1 (bitwise-and alt 15))))
+                                   (bitwise-and (arithmetic-shift w (- lsb)) (- (arithmetic-shift 1 wd) 1))))
+                            (else (- alt (bitwise-and im 1023))))))
+                    (lp (+ i 1) next (+ (bitwise-and alt #xffff) (bitwise-and next #xffff))))
+                  (+ acc alt))))))
+    (let loop ((i 0))
+      (when (< i 400)
+        (let ((n (+ 2 (modulo (rng) 15)))
+              (x0 (gen-s32 rng))
+              (y0 (gen-s32 rng)))
+          (let fill ((k 0))
+            (when (< k n)
+              (u8vector-set! ops k (modulo (rng) 8))
+              (s32vector-set! imms k (gen-s16 rng))
+              (fill (+ k 1))))
+          (let ((got (run-in-enclave-if-compiled (lambda () (pbt-ast-fuzz-vm-c99 ops imms x0 y0 n))))
+                (exp (oracle-vm x0 y0 n)))
+            (test-eqv exp got)))
+        (loop (+ i 1)))))
+
+  ;; --- Property 10: 320 randomized bare-metal SPMC Seqlock wrap-around & torn-read rejection ---
+  (let* ((ctrl (##still-copy (make-u32vector 1 0)))
+         (buf  (##still-copy (make-u64vector 4 0)))
+         (src  (##still-copy (make-u64vector 4 0)))
+         (dst  (##still-copy (make-u64vector 4 0)))
+         (sout (##still-copy (make-u32vector 1 0)))
+         (exp  (make-vector 4 0)))
+    ;; Start at #xfffffffe to verify wrap-around across 2^32 -> 0!
+    (u32vector-set! ctrl 0 #xfffffffe)
+    (let loop ((i 0) (cur-seq #xfffffffe))
+      (when (< i 320)
+        (cond
+          ((= i 160)
+           ;; Mid-stream re-init
+           (test-eqv 0 (run-in-enclave-if-compiled (lambda () (pbt-bare-spmc-step-c99 ctrl buf src dst 2 4 sout))))
+           (test-eqv 0 (u32vector-ref sout 0))
+           (loop (+ i 1) 0))
+          ((= (modulo i 4) 0)
+           ;; Odd version (writer-in-progress) must reject reader cleanly (rc=0)
+           (u32vector-set! ctrl 0 (bitwise-and (+ cur-seq 1) #xffffffff))
+           (test-eqv 0 (run-in-enclave-if-compiled (lambda () (pbt-bare-spmc-step-c99 ctrl buf src dst 1 4 sout))))
+           ;; Publish restores even version (+2 from cur-seq)
+           (u32vector-set! ctrl 0 cur-seq)
+           (let fill ((k 0))
+             (when (< k 4)
+               (let ((v (gen-u64-safe rng)))
+                 (u64vector-set! src k v)
+                 (vector-set! exp k v))
+               (fill (+ k 1))))
+           (test-eqv 1 (run-in-enclave-if-compiled (lambda () (pbt-bare-spmc-step-c99 ctrl buf src dst 0 4 sout))))
+           (let ((nxt (bitwise-and (+ cur-seq 2) #xffffffff)))
+             (test-eqv nxt (u32vector-ref sout 0))
+             (loop (+ i 1) nxt)))
+          (else
+           ;; Stable even version read must succeed with bit-exact 4-word snapshot
+           (test-eqv 1 (run-in-enclave-if-compiled (lambda () (pbt-bare-spmc-step-c99 ctrl buf src dst 1 4 sout))))
+           (test-eqv cur-seq (u32vector-ref sout 0))
+           (let chk ((k 0))
+             (when (< k 4)
+               (test-eqv (vector-ref exp k) (u64vector-ref dst k))
+               (chk (+ k 1))))
+           (loop (+ i 1) cur-seq)))))
+    ;; OOB nwords > buf_len rejected safely (rc=0)
+    (test-eqv 0 (run-in-enclave-if-compiled (lambda () (pbt-bare-spmc-step-c99 ctrl buf src dst 0 5 sout))))
+    (test-eqv 0 (run-in-enclave-if-compiled (lambda () (pbt-bare-spmc-step-c99 ctrl buf src dst 1 5 sout))))))
+
+  ;; Zero enclave violations across all 3,120 differential PBT runs!
+  (test-eqv v0 (vector-ref (##zero-gc-region-stats) 2)))

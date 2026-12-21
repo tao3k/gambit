@@ -19,6 +19,7 @@
 )
 
 (##include "_ptree1/parse-tree-core.scm")
+(##include "_ptree1/zero-gc-decls.scm")
 (##include "_ptree1/global-defs-and-env.scm")
 (##include "_ptree1/sequence-and-forms.scm")
 (##include "_ptree1/define-and-special-forms.scm")

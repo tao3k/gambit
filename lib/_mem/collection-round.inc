@@ -184,6 +184,22 @@ ___PSDKR)
 
   process_gc_hash_tables (___PSPNC);
 
+  if (is_coord)
+    {
+      int k;
+      int np = ___vms->processor_count;
+      for (k = 0; k < np; k++)
+        if (!___sync_processor_active(___vms, k))
+          {
+            ___processor_state pps = ___PSTATE_FROM_PROCESSOR_ID(k, ___vms);
+            process_gc_hash_tables (___PSANC(pps));
+          }
+    }
+
+  /* Ensure every processor has finished scanning weak GC hash tables before
+   * any processor mutates still-object marks or frees unmarked young stills. */
+  BARRIER();
+
   free_unmarked_still_objs (___PSPNC);
 
   if (is_coord)
@@ -194,7 +210,6 @@ ___PSDKR)
         if (!___sync_processor_active(___vms, k))
           {
             ___processor_state pps = ___PSTATE_FROM_PROCESSOR_ID(k, ___vms);
-            process_gc_hash_tables (___PSANC(pps));
             free_unmarked_still_objs (___PSANC(pps));
           }
     }
@@ -316,6 +331,9 @@ ___SIZE_TS requested_words_still;)
   garbage_collect_setup_phase (___PSP requested_words_still,
                                force_contract || force_full);
 
+  if (is_coord)
+    gc_verify_heap_setup_post (___vms);
+
   BARRIER();
 
 
@@ -343,7 +361,10 @@ ___SIZE_TS requested_words_still;)
   /* Seal promoted mature sections */
 
   if (is_coord)
-    gc_seal_and_promote_sections_vmstate (___vms);
+    {
+      gc_seal_and_promote_sections_vmstate (___vms);
+      gc_verify_heap_seal_post (___vms);
+    }
 
   BARRIER();
 
@@ -368,6 +389,7 @@ ___SIZE_TS requested_words_still;)
       else
         {
           gc_assign_post_gc_young_heaps_vmstate (___vms);
+          gc_verify_heap_post_gc (___vms);
         }
     }
 
@@ -380,7 +402,7 @@ ___SIZE_TS requested_words_still;)
        * sync ___ps->fp and clear stale young-heap cursors before Pass 2! */
       ___ps->fp = alloc_stack_ptr;
       heap_msection = 0;
-      ___ps->mem.alloc_msection_base_ = 0;
+      ___GC_SET_ALLOC_MSECTION_BASE (___ps, 0);
       alloc_heap_start = 0;
       alloc_heap_ptr = 0;
       alloc_heap_limit = 0;
@@ -395,7 +417,7 @@ ___SIZE_TS requested_words_still;)
                 ___processor_state pps = ___PSTATE_FROM_PROCESSOR_ID(k, ___vms);
                 pps->fp = pps->mem.alloc_stack_ptr_;
                 pps->mem.heap_msection_ = 0;
-                pps->mem.alloc_msection_base_ = 0;
+                ___GC_SET_ALLOC_MSECTION_BASE (pps, 0);
                 pps->mem.alloc_heap_start_ = 0;
                 pps->mem.alloc_heap_ptr_ = 0;
                 pps->mem.alloc_heap_limit_ = 0;
@@ -452,7 +474,27 @@ ___SIZE_TS requested_words_still;)
       latest_gc_sys_time = sys_time;
       latest_gc_real_time = real_time;
 
-      ___raise_interrupt_pstate (___ps, ___INTR_GC); /* raise gc interrupt */
+      {
+        /* Deliver ___INTR_GC to an actively executing mutator processor (never
+         * into an enlisted IDLE_PARKED worker that immediately returns to sleep),
+         * so executable wills and GC finalizers are never starved. */
+        ___processor_state intr_ps = ___ps;
+        int k;
+        int np = ___vms->processor_count;
+        for (k = 0; k < np; k++)
+          {
+            if (___sync_processor_active(___vms, k))
+              {
+                ___processor_state pk = ___PSTATE_FROM_PROCESSOR_ID(k, ___vms);
+                if (___PROCESSOR_CURRENT_THREAD_FIELD(___PROCESSOR_SCMOBJ(pk)) != ___FAL)
+                  {
+                    intr_ps = pk;
+                    break;
+                  }
+              }
+          }
+        ___raise_interrupt_pstate (intr_ps, ___INTR_GC); /* raise gc interrupt */
+      }
 
 #ifdef ENABLE_GC_TRACE_PHASES
       ___printf ("----------------------------------------- GC END #%d\n", ___CAST(int,nb_gcs));

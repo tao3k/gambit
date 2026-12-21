@@ -2,270 +2,10 @@
 
 /*
  * Non-moving Immix mature line/hole management, dead-object coalescing,
- * card-aligned hole-bump promotion, sub-linear nursery cap, and O(M) dead
- * mature section unlinking.
+ * card-aligned hole-bump promotion, and O(M) dead mature section unlinking.
+ * (Mark-bit helpers, trigger pacing, and address predicates live in
+ * `_mem/immix-pacing.inc`.)
  */
-
-#define ___GC_IMMIX_MIN_HOLE_WORDS 512
-
-
-/* Per-word major mark bit helpers for mature sections. */
-
-static inline ___BOOL gc_major_mark_bit_test
-   ___P((___msection *sec,
-         ___SIZE_TS word_off),
-        (sec,
-         word_off)
-___msection *sec;
-___SIZE_TS word_off;)
-{
-  ___WORD *bits = section_major_mark_bits (sec);
-  ___SIZE_TS widx = word_off / ___WORD_WIDTH;
-  ___WORD mask = ___CAST(___WORD, 1) << (word_off % ___WORD_WIDTH);
-  return (___WORD_LOAD_RELAXED(___CAST(___VOLATILE ___WORD*, &bits[widx])) & mask) != 0;
-}
-
-
-static inline ___BOOL gc_major_mark_bit_set_atomic
-   ___P((___msection *sec,
-         ___SIZE_TS word_off),
-        (sec,
-         word_off)
-___msection *sec;
-___SIZE_TS word_off;)
-{
-  ___WORD *bits = section_major_mark_bits (sec);
-  ___SIZE_TS widx = word_off / ___WORD_WIDTH;
-  ___WORD mask = ___CAST(___WORD, 1) << (word_off % ___WORD_WIDTH);
-  ___VOLATILE ___WORD *wp = ___CAST(___VOLATILE ___WORD*, &bits[widx]);
-
-  if ((___WORD_LOAD_RELAXED(wp) & mask) != 0)
-    return 0;
-
-  return (___WORD_FETCH_OR_RELEASE(wp, mask) & mask) == 0;
-}
-
-
-static inline ___BOOL gc_major_mark_bit_set_single
-   ___P((___msection *sec,
-         ___SIZE_TS word_off),
-        (sec,
-         word_off)
-___msection *sec;
-___SIZE_TS word_off;)
-{
-  ___WORD *bits = section_major_mark_bits (sec);
-  ___SIZE_TS widx = word_off / ___WORD_WIDTH;
-  ___WORD mask = ___CAST(___WORD, 1) << (word_off % ___WORD_WIDTH);
-  ___WORD cur = bits[widx];
-
-  if ((cur & mask) != 0)
-    return 0;
-
-  bits[widx] = cur | mask;
-  return 1;
-}
-
-
-___HIDDEN void gc_major_mark_bits_clear
-   ___P((___msection *sec),
-        (sec)
-___msection *sec;)
-{
-  memset (section_major_mark_bits (sec),
-          0,
-          ___msection_major_mark_bytes(___MSECTION_SIZE));
-}
-
-
-/*
- * Sub-linear generational nursery cap: max(32, 4 * isqrt(mature_sections)).
- * Prevents 1:1 nursery bloat at large mature heap sizes while preserving a
- * 32-section floor for small heaps.
- */
-___HIDDEN int gc_gen_nursery_cap_sections
-   ___P((int mature_sections),
-        (mature_sections)
-int mature_sections;)
-{
-  int cap;
-  if (mature_sections <= 0)
-    return 32;
-  cap = 4 * ___CAST(int, gc_isqrt_u32 (___CAST(uint32_t, mature_sections)));
-  return (cap > 32) ? cap : 32;
-}
-
-
-/*
- * Closed-loop high-survival nursery cap (White ISMM'13 / MemBalancer OOPSLA'22):
- *   - streak == 0 (infant mortality): returns exact MemBalancer O(sqrt) cap.
- *   - streak >= 1 (>=50% promotion ramp): widens the nursery upper cap up to
- *     2x mature sections (capped at ___GC_HIGH_SURVIVAL_STRIDE_CAP_SECS = 256)
- *     so 100%-survival heap builds complete in O(log L) Minor GCs without
- *     forcing 32 MiB overshoots on small heaps.
- */
-___HIDDEN int gc_high_survival_nursery_cap_sections
-   ___P((int mature_sections,
-         unsigned int high_survival_streak),
-        (mature_sections,
-         high_survival_streak)
-int mature_sections;
-unsigned int high_survival_streak;)
-{
-  int base = gc_gen_nursery_cap_sections (mature_sections);
-  int stride;
-
-  if (high_survival_streak == 0u || mature_sections <= 0)
-    return base;
-
-  stride = (high_survival_streak >= 2u)
-           ? (mature_sections * 2)
-           : mature_sections;
-  if (stride < base)
-    stride = base;
-  if (stride > ___GC_HIGH_SURVIVAL_STRIDE_CAP_SECS)
-    stride = ___GC_HIGH_SURVIVAL_STRIDE_CAP_SECS;
-  return stride;
-}
-
-
-/*
- * Adaptive major GC trigger threshold (in mature sections):
- *   - Small heaps preserve 2x growth (floor 8 sections).
- *   - Large heaps tighten smoothly with eff_pct in [50, 80].
- *   - Under max_heap, preempts the cap by `runway` sections before hitting OOM.
- */
-___HIDDEN int gc_adaptive_major_trigger_sections
-   ___P((int mature_sections,
-         int eff_pct,
-         int cap_sections,
-         int runway),
-        (mature_sections,
-         eff_pct,
-         cap_sections,
-         runway)
-int mature_sections;
-int eff_pct;
-int cap_sections;
-int runway;)
-{
-  int trigger;
-  if (eff_pct < 50) eff_pct = 50;
-  if (eff_pct > 80) eff_pct = 80;
-
-  if (mature_sections < 16)
-    trigger = mature_sections * 2;
-  else
-    trigger = (mature_sections * 100) / eff_pct;
-
-  if (trigger < 8)
-    trigger = 8;
-
-  if (cap_sections > 0)
-    {
-      int capped = (cap_sections > runway) ? (cap_sections - runway) : 8;
-      if (capped < 8)
-        capped = 8;
-      if (trigger > capped)
-        trigger = capped;
-    }
-
-  return trigger;
-}
-
-
-/*
- * Compute and store the adaptive mature-section major trigger threshold on VM.
- */
-___HIDDEN void gc_update_major_trigger_vmstate
-   ___P((___virtual_machine_state ___vms),
-        (___vms)
-___virtual_machine_state ___vms;)
-{
-  ___SIZE_TS live_words =
-    ___vms->mem.occupied_words_movable_ + ___vms->mem.occupied_words_still_;
-  int eff_pct = gc_adaptive_live_percent
-    (___GSTATE->mem.live_percent_explicit,
-     ___GSTATE->setup_params.live_percent,
-     live_words,
-     gc_os_phys_memory_bytes (),
-     gc_os_cpu_count (),
-     ___GSTATE->setup_params.max_heap);
-  int cap_sec = 0;
-  int runway = ___vms->processor_count + 4;
-
-  if (___GSTATE->setup_params.max_heap > 0)
-    {
-      ___SIZE_TS max_w = ___GSTATE->setup_params.max_heap >> ___LWS;
-      ___SIZE_TS still_w = ___vms->mem.occupied_words_still_;
-      cap_sec = (max_w > still_w)
-                ? ___CAST(int, (max_w - still_w) / ___MSECTION_SIZE)
-                : 0;
-    }
-
-  {
-    int live_mature_sec = ___vms->mem.nb_msections_mature_;
-    if (live_mature_sec > 0)
-      {
-        ___SIZE_TS sec_w = (___MSECTION_SIZE >> 1);
-        ___SIZE_TS est =
-          (___vms->mem.occupied_words_mature_movable_ + sec_w - 1) / sec_w;
-        if (est < 1)
-          est = 1;
-        if (___CAST(int, est) < live_mature_sec)
-          live_mature_sec = ___CAST(int, est);
-      }
-
-    ___vms->mem.major_trigger_mature_sections_ =
-      gc_adaptive_major_trigger_sections (live_mature_sec,
-                                          eff_pct,
-                                          cap_sec,
-                                          runway);
-  }
-}
-
-
-/* O(1) check whether an object header resides in an evacuating mature section. */
-static inline ___BOOL gc_addr_in_evac_section
-   ___P((___virtual_machine_state ___vms,
-         ___WORD *hdr_ptr),
-        (___vms,
-         hdr_ptr)
-___virtual_machine_state ___vms;
-___WORD *hdr_ptr;)
-{
-  ___msection *sec =
-    (___vms->mem.custom_msection_alloc_ == 0)
-    ? ___CAST(___msection*, ___CAST(___UWORD, hdr_ptr) & ~___GC_MSECTION_ALIGN_MASK)
-    : gc_radix_lookup_msection (___vms, hdr_ptr);
-  return (sec != 0 && sec->gc_role == 5);
-}
-
-
-/* True iff `hdr_ptr` resides in the inactive (Fromspace) half of its msection
- * during ___GC_MODE_FULL, preventing re-copying freshly-allocated Tospace
- * ___MOVABLE1 objects (such as captured ___sFRAME chains) into the same half. */
-static inline ___BOOL gc_addr_is_full_fromspace
-   ___P((___virtual_machine_state ___vms,
-         ___WORD *hdr_ptr),
-        (___vms,
-         hdr_ptr)
-___virtual_machine_state ___vms;
-___WORD *hdr_ptr;)
-{
-  ___msection *sec =
-    (___vms->mem.custom_msection_alloc_ == 0)
-    ? ___CAST(___msection*, ___CAST(___UWORD, hdr_ptr) & ~___GC_MSECTION_ALIGN_MASK)
-    : gc_radix_lookup_msection (___vms, hdr_ptr);
-  if (sec == 0)
-    return 0;
-  {
-    ___WORD *half_base = sec->base + sec->active_offset;
-    ___WORD *half_end = half_base + (___MSECTION_SIZE >> 1);
-    return (hdr_ptr < half_base || hdr_ptr >= half_end);
-  }
-}
-
 
 /* Emit a valid leaf ___sU8VECTOR (___MOVABLE1) filler covering [start_off, end_off). */
 static inline void gc_immix_emit_filler
@@ -419,6 +159,8 @@ ___msection *sec;)
   ___SIZE_TS live_words = 0;
   ___SIZE_TS dead_start = 0;
   ___BOOL in_dead = 0;
+  ___BOOL saw_ptrs = 0;
+  ___BOOL saw_weak = 0;
 
   sec->major_hole_count = 0;
   sec->major_hole_start = 0;
@@ -467,6 +209,13 @@ ___msection *sec;)
                 in_dead = 0;
               }
             record_mature_obj_start (sec, half_base + off);
+            {
+              int sub = ___HD_SUBTYPE(head);
+              if (___subtype_has_scmobj_ptrs(sub))
+                saw_ptrs = 1;
+              if (sub == ___sWEAK)
+                saw_weak = 1;
+            }
             live_words += obj_words;
           }
         else
@@ -491,6 +240,12 @@ ___msection *sec;)
       ___SIZE_TS cap_words = gc_section_cap_words (sec);
       ___SIZE_TS aligned_limit =
         (limit + (___GC_CARD_WORDS - 1)) & ~___CAST(___SIZE_TS, ___GC_CARD_WORDS - 1);
+      if (saw_ptrs)
+        sec->gc_flags |= ___GC_SEC_HAS_PTRS;
+      else
+        sec->gc_flags &= ~___GC_SEC_HAS_PTRS;
+      if (!saw_weak)
+        sec->gc_flags &= ~___GC_SEC_HAS_WEAK;
       if (aligned_limit < cap_words &&
           (cap_words - aligned_limit) >= ___GC_IMMIX_MIN_HOLE_WORDS)
         {
@@ -502,6 +257,107 @@ ___msection *sec;)
     }
 
   return live_words;
+}
+
+
+/*
+ * Bounded zero-STW in-place hole recycling for 100%-dead mature sections during
+ * CONCURRENT_SWEEP (when unbounded & active_offset == 0): converts `sec` into a
+ * single clean full-capacity Immix hole so CONCURRENT_SWEEP -> IDLE finalizes
+ * with 0 ms STW Phase D while keeping excess dead sections as gc_role==4 for RSS shrink.
+ */
+___HIDDEN ___BOOL gc_immix_try_recycle_dead_inplace
+   ___P((___virtual_machine_state ___vms,
+         ___msection *sec,
+         ___SIZE_TS sec_cap),
+        (___vms,
+         sec,
+         sec_cap)
+___virtual_machine_state ___vms;
+___msection *sec;
+___SIZE_TS sec_cap;)
+{
+  ___WORD prev;
+  if (___GSTATE->setup_params.max_heap != 0 ||
+      sec->active_offset != 0 ||
+      sec_cap < ___GC_IMMIX_MIN_HOLE_WORDS)
+    return 0;
+
+  prev =
+#ifndef ___SINGLE_THREADED_VMS
+    ___WORD_FETCH_ADD_ACQ_REL(&___vms->mem.major_sweep_recycled_dead_, 1);
+#else
+    ___vms->mem.major_sweep_recycled_dead_++;
+#endif
+  if (prev >= ___GC_MAX_INPLACE_RECYCLED_DEAD_SECS)
+    return 0;
+
+  sec->mature_words = 0;
+  sec->gc_flags &= ~(___GC_SEC_HAS_WEAK | ___GC_SEC_HAS_PTRS);
+  gc_section_reset_cards (sec);
+  gc_section_reset_card_starts (sec);
+  sec->major_hole_count = 1;
+  sec->major_hole_starts[0] = 0;
+  sec->major_hole_ends[0] = sec_cap & ~___CAST(___SIZE_TS, ___GC_CARD_WORDS - 1);
+  sec->major_hole_start = 0;
+  sec->major_hole_end = 0;
+  sec->gc_role = 1;
+  return 1;
+}
+
+
+/* Non-moving Immix sweep of a single snapshotted mature section. */
+___HIDDEN void major_sweep_nm
+   ___P((___virtual_machine_state ___vms,
+         ___msection *sec,
+         ___BOOL allow_inplace_recycle),
+        (___vms,
+         sec,
+         allow_inplace_recycle)
+___virtual_machine_state ___vms;
+___msection *sec;
+___BOOL allow_inplace_recycle;)
+{
+  ___SIZE_TS live_words = gc_immix_coalesce_and_find_hole (sec);
+  ___SIZE_TS sec_cap = gc_section_cap_words (sec);
+  ___SIZE_TS hole_words = 0;
+  unsigned char hi;
+
+  for (hi = 0; hi < sec->major_hole_count; hi++)
+    if (sec->major_hole_ends[hi] > sec->major_hole_starts[hi])
+      hole_words += (sec->major_hole_ends[hi] - sec->major_hole_starts[hi]);
+
+  sec->major_snapshot_words = live_words;
+
+  if (live_words == 0)
+    {
+      if (!allow_inplace_recycle ||
+          !gc_immix_try_recycle_dead_inplace (___vms, sec, sec_cap))
+        sec->gc_role = 4; /* 100% dead: unlink in Phase D */
+    }
+  else if ((live_words * 4 < sec->mature_words) ||
+           (live_words * 2 < sec->mature_words && sec->major_hole_count == 0) ||
+           (live_words * 3 < sec_cap && (live_words + hole_words) * 4 < sec_cap * 3))
+    {
+      /* Fragmented or sparse mature section: mark for STW evacuation. */
+      sec->gc_role = 2;
+      sec->major_hole_count = 0;
+      sec->major_hole_start = 0;
+      sec->major_hole_end = 0;
+    }
+  else
+    {
+      sec->gc_role = 1;
+    }
+  /* Pre-clear the section mark bitmap in parallel right after sweep finishes
+   * reading it (when live_words == 0 the O(bitmap) pre-scan already proved all
+   * words are zero), eliminating sequential O(M * 16 KB) memset on Async IM. */
+  if (live_words > 0)
+    gc_major_mark_bits_clear (sec);
+  sec->major_mark_bits_clean = 1;
+  if (sec->gc_role == 1 && sec->major_hole_count > 0)
+    gc_record_hole_sec_vmstate (___vms, sec);
+  ___U8_STORE_RELEASE(&sec->major_sweep_state, 2);
 }
 
 
@@ -523,100 +379,147 @@ ___processor_state ___ps;
 ___SIZE_TS min_words;)
 {
   ___virtual_machine_state ___vms = ___VMSTATE_FROM_PSTATE(___ps);
-  ___msections *ms = ___vms->mem.the_msections_;
+  ___msections *ms;
   ___SIZE_TS need = min_words + 4;
   ___WORD phase;
   ___msection *s;
   int rem;
 
-  if (ms == 0 ||
+  if (___PTR_LOAD_ACQUIRE(&___vms->mem.the_msections_) == 0 ||
       (___vms->mem.gc_is_minor_ != ___GC_MODE_MINOR &&
        ___vms->mem.gc_is_minor_ != ___GC_MODE_MINOR_EVAC &&
        ___vms->mem.gc_is_minor_ != ___GC_MODE_FULL_IMMIX))
     return 0;
 
-  phase = ___WORD_LOAD_ACQUIRE(&___vms->mem.major_phase_);
+  phase = ___GC_ATOMIC_LOAD_ACQUIRE(&___vms->mem.major_phase_);
   if (phase != ___GC_MAJOR_IDLE &&
       phase != ___GC_MAJOR_CONCURRENT_MARK &&
       phase != ___GC_MAJOR_CONCURRENT_SWEEP)
     return 0;
 
+  /* Lock-free O(1) fast exit when zero mature sections carry holes. */
+  if (___WORD_LOAD_ACQUIRE(&___vms->mem.hole_sec_hint_overflow_) == 0 &&
+      ___WORD_LOAD_ACQUIRE(&___vms->mem.hole_sec_hint_count_) == 0)
+    return 0;
+
   ALLOC_MEM_LOCK();
-
-  s = ms->head;
-  rem = ___vms->mem.nb_msections_mature_;
-  while (rem > 0 && s != 0)
+  ms = ___vms->mem.the_msections_;
+  if (ms == 0)
     {
-      ___BOOL is_evac = (___vms->mem.gc_is_minor_ == ___GC_MODE_MINOR_EVAC);
-      ___BOOL post_snapshot =
-        (s->major_mark_epoch != ___vms->mem.major_epoch_ &&
-         s->major_snapshot_words == 0);
-      ___BOOL phase_ok =
-        (phase == ___GC_MAJOR_IDLE) ||
-        (phase == ___GC_MAJOR_CONCURRENT_MARK && post_snapshot) ||
-        (phase == ___GC_MAJOR_CONCURRENT_SWEEP &&
-         (post_snapshot || s->major_sweep_state == 2));
-      if (phase_ok &&
-          s->gc_gen == 1 &&
-          s->gc_role == 1 &&
-          s->major_hole_count > 0)
+      ALLOC_MEM_UNLOCK();
+      return 0;
+    }
+
+  {
+    ___BOOL use_hints =
+      (___WORD_LOAD_ACQUIRE(&___vms->mem.hole_sec_hint_overflow_) == 0);
+    ___WORD hint_cnt = use_hints
+      ? ___WORD_LOAD_ACQUIRE(&___vms->mem.hole_sec_hint_count_)
+      : 0;
+    ___WORD hint_k = 0;
+
+    if (hint_cnt > ___GC_HOLE_SEC_HINT_CAP)
+      use_hints = 0;
+
+    s = use_hints ? 0 : ms->head;
+    rem = use_hints ? 0 : ___vms->mem.nb_msections_mature_;
+    for (;;)
+      {
+        if (use_hints)
+          {
+            if (hint_k >= hint_cnt)
+              break;
+            s = ___CAST(___msection*,
+              ___WORD_LOAD_ACQUIRE(
+                ___CAST(___VOLATILE ___WORD*, &___vms->mem.hole_sec_hints_[hint_k++])));
+            if (s == 0)
+              continue;
+          }
+        else
+          {
+            if (rem <= 0 || s == 0)
+              break;
+          }
+
         {
-          int hit = -1;
-          int j;
-          for (j = ___CAST(int, s->major_hole_count) - 1; j >= 0; j--)
+          ___BOOL is_evac = (___vms->mem.gc_is_minor_ == ___GC_MODE_MINOR_EVAC);
+          ___BOOL post_snapshot =
+            (s->major_mark_epoch != ___vms->mem.major_epoch_ &&
+             s->major_snapshot_words == 0);
+          ___BOOL phase_ok =
+            (phase == ___GC_MAJOR_IDLE) ||
+            (phase == ___GC_MAJOR_CONCURRENT_MARK && post_snapshot) ||
+            (phase == ___GC_MAJOR_CONCURRENT_SWEEP &&
+             (post_snapshot || ___U8_LOAD_ACQUIRE(&s->major_sweep_state) == 2));
+          if (phase_ok &&
+              !is_evac &&
+              s->minor_scan_dirty == 0 &&
+              s->gc_gen == 1 &&
+              s->gc_role == 1 &&
+              s->major_hole_count > 0)
             {
-              /* During MINOR_EVAC or on any pre-GC dirty mature section, only
-               * claim disjoint card-aligned tail holes (>= minor_scan_words)
-               * so parallel card/evac scanning of [0..minor_scan_words) never
-               * races with concurrent hole-bump promotion or card_starts reset. */
-              if ((is_evac || s->minor_scan_dirty != 0) &&
-                  s->major_hole_starts[j] < s->minor_scan_words)
-                continue;
-              if (s->major_hole_ends[j] > s->major_hole_starts[j] &&
-                  (s->major_hole_ends[j] - s->major_hole_starts[j]) >= need)
+              int hit = -1;
+              int j;
+              for (j = ___CAST(int, s->major_hole_count) - 1; j >= 0; j--)
                 {
-                  hit = j;
-                  break;
-                }
-            }
-
-          if (hit >= 0)
-            {
-              unsigned char last = --s->major_hole_count;
-              ___SIZE_TS h_lo = s->major_hole_starts[hit];
-              ___SIZE_TS h_hi = s->major_hole_ends[hit];
-              ___WORD *half_base = s->base + s->active_offset;
-              ___SIZE_TS card_lo =
-                (___CAST(___UWORD, half_base + h_lo) & ___GC_MSECTION_ALIGN_MASK)
-                >> (___GC_CARD_SHIFT_WORDS + ___LWS);
-              ___SIZE_TS card_count = (h_hi - h_lo) >> ___GC_CARD_SHIFT_WORDS;
-              ___U8 *starts = section_card_starts (s);
-
-              if (___CAST(unsigned char, hit) != last)
-                {
-                  s->major_hole_starts[hit] = s->major_hole_starts[last];
-                  s->major_hole_ends[hit] = s->major_hole_ends[last];
+                  /* During MINOR_EVAC or on any pre-GC dirty mature section, only
+                   * claim disjoint card-aligned tail holes (>= minor_scan_words)
+                   * so parallel card/evac scanning of [0..minor_scan_words) never
+                   * races with concurrent hole-bump promotion or card_starts reset. */
+                  if ((is_evac || s->minor_scan_dirty != 0) &&
+                      s->major_hole_starts[j] < s->minor_scan_words)
+                    continue;
+                  if (s->major_hole_ends[j] > s->major_hole_starts[j] &&
+                      (s->major_hole_ends[j] - s->major_hole_starts[j]) >= need)
+                    {
+                      hit = j;
+                      break;
+                    }
                 }
 
-              s->major_hole_start = h_lo;
-              s->major_hole_end = h_hi;
-              s->gc_role = 3;
-              ALLOC_MEM_UNLOCK();
+              if (hit >= 0)
+                {
+                  unsigned char last = --s->major_hole_count;
+                  ___SIZE_TS h_lo = s->major_hole_starts[hit];
+                  ___SIZE_TS h_hi = s->major_hole_ends[hit];
+                  ___WORD *half_base = s->base + s->active_offset;
+                  ___SIZE_TS card_lo =
+                    (___CAST(___UWORD, half_base + h_lo) & ___GC_MSECTION_ALIGN_MASK)
+                    >> (___GC_CARD_SHIFT_WORDS + ___LWS);
+                  ___SIZE_TS card_count = (h_hi - h_lo) >> ___GC_CARD_SHIFT_WORDS;
+                  ___U8 *starts = section_card_starts (s);
 
-              if (card_count > 0 && card_lo + card_count <= ___GC_MSECTION_CARDS)
-                memset (starts + card_lo, ___GC_CARD_NO_OBJ_START, card_count);
+                  if (___CAST(unsigned char, hit) != last)
+                    {
+                      s->major_hole_starts[hit] = s->major_hole_starts[last];
+                      s->major_hole_ends[hit] = s->major_hole_ends[last];
+                    }
 
-              heap_msection = s;
-              ___ps->mem.alloc_msection_base_ = 0;
-              alloc_heap_start = half_base + h_lo;
-              alloc_heap_limit = half_base + h_hi;
-              alloc_heap_ptr = alloc_heap_start;
-              return 1;
+                  s->major_hole_start = h_lo;
+                  s->major_hole_end = h_hi;
+                  ___U8_STORE_RELEASE(&s->gc_role, 3);
+                  s->gc_flags |= ___GC_SEC_HAS_PTRS;
+                  ALLOC_MEM_UNLOCK();
+
+                  if (card_count > 0 && card_lo + card_count <= ___GC_MSECTION_CARDS)
+                    memset (starts + card_lo, ___GC_CARD_NO_OBJ_START, card_count);
+
+                  heap_msection = s;
+                  ___GC_SET_ALLOC_MSECTION_BASE (___ps, 0);
+                  alloc_heap_start = half_base + h_lo;
+                  alloc_heap_limit = half_base + h_hi;
+                  alloc_heap_ptr = alloc_heap_start;
+                  return 1;
+                }
             }
         }
-      s = s->next;
-      rem--;
-    }
+        if (!use_hints)
+          {
+            s = s->next;
+            rem--;
+          }
+      }
+  }
 
   ALLOC_MEM_UNLOCK();
   return 0;
@@ -643,6 +546,8 @@ ___WORD *used_end;)
 {
   ___WORD *half_base = sec->base + sec->active_offset;
   ___WORD *hole_start_ptr = half_base + sec->major_hole_start;
+  if (___EXPECT_FALSE(___GC_ATOMIC_LOAD_RELAXED(&___vms->mem.evac_tracked_state_) != 0))
+    gc_record_evac_inbound_vmstate (___vms, sec);
   ___WORD *hole_end_ptr = half_base + sec->major_hole_end;
   ___BOOL is_tail_hole = (sec->major_hole_end > sec->mature_words);
   ___SIZE_TS promoted = 0;
@@ -707,24 +612,37 @@ ___WORD *used_end;)
   ___SPINLOCK_LOCK(___vms->mem.alloc_mem_lock_);
 #endif
   ___vms->mem.occupied_words_mature_movable_ += promoted;
-  if (sec->major_mark_epoch == ___vms->mem.major_epoch_ &&
-      ___WORD_LOAD_ACQUIRE(&___vms->mem.major_phase_) == ___GC_MAJOR_CONCURRENT_SWEEP)
-    sec->major_snapshot_words += promoted;
+  if (___GC_ATOMIC_LOAD_ACQUIRE(&___vms->mem.major_phase_) == ___GC_MAJOR_CONCURRENT_SWEEP)
+    {
+      if (sec->major_mark_epoch == ___vms->mem.major_epoch_)
+        sec->major_snapshot_words += promoted;
+      if (promoted > 0)
+        {
+#ifndef ___SINGLE_THREADED_VMS
+          ___WORD_FETCH_ADD_RELEASE(&___vms->mem.major_sweep_live_words_,
+                                    ___CAST(___WORD, promoted));
+#else
+          ___vms->mem.major_sweep_live_words_ += ___CAST(___WORD, promoted);
+#endif
+        }
+    }
   sec->major_hole_start = 0;
   sec->major_hole_end = 0;
   if (rem_hi > rem_lo)
     gc_immix_push_hole (sec, rem_lo, rem_hi);
-  if (___vms->mem.minor_surv_enabled_ != 0)
+  if (sec->major_hole_count > 0)
+    gc_record_hole_sec_vmstate (___vms, sec);
+  if (___vms->mem.minor_surv_enabled_ != 0 || ___vms->mem.nb_msections_survivor_ != 0)
     {
       unsigned int c;
       for (c = 0; c < ___GC_MSECTION_CARDS; c++)
         if (___U8_LOAD_RELAXED(&sec->card_bytes[c]) != 0)
           {
-            ___WORD_STORE_RELEASE(&sec->card_dirty_any, 1);
+            gc_mark_section_dirty_vmstate (___vms, sec);
             break;
           }
     }
-  sec->gc_role = 1;
+  ___U8_STORE_RELEASE(&sec->gc_role, 1);
 #ifndef ___SINGLE_THREADED_VMS
   ___SPINLOCK_UNLOCK(___vms->mem.alloc_mem_lock_);
 #endif
@@ -767,18 +685,7 @@ ___msection *s;)
     ms->head = s;
   ms->tail = s;
 
-  s->gc_gen = 0;
-  s->gc_role = 0;
-  s->gc_flags = ___GC_SEC_VIRGIN_EMPTY;
-  s->gc_full_span = 0;
-  s->mature_words = 0;
-  s->major_snapshot_words = 0;
-  s->major_hole_start = 0;
-  s->major_hole_end = 0;
-  s->major_hole_count = 0;
-  s->major_sweep_state = 0;
-  gc_section_reset_cards (s);
-  gc_section_reset_card_starts (s);
+  gc_msection_reset_to_virgin_young (s, 1);
 
   if (___vms->mem.nb_msections_mature_ > 0)
     ___vms->mem.nb_msections_mature_--;

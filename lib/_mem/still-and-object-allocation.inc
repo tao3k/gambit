@@ -293,7 +293,15 @@ ___SIZE_TS bytes;)
 
   base[___STILL_LINK] = young_still_objs;
   young_still_objs = ___CAST(___WORD,base);
-  ___WORD_STORE_RELAXED(&___ps->mem.local_young_escaped_, 1);
+  /* Only pointer-bearing young stills can ever reference core-private movable
+   * nursery objects; leaf stills (strings/bytevectors/f64vectors/foreigns)
+   * keep local_young_escaped_ clean so per-core zero-STW local nursery
+   * collection continues unblocked. */
+  if (___subtype_has_scmobj_ptrs(subtype))
+    {
+      ___ps->mem.young_still_has_ptrs_ = 1;
+      ___WORD_STORE_RELAXED(&___ps->mem.local_young_escaped_, 1);
+    }
   base[___STILL_REFCOUNT] = 1;
   base[___STILL_LENGTH] = words;
   ___WORD_STORE_RELEASE(___CAST(___VOLATILE ___WORD*, &base[___STILL_MARK]),
@@ -363,6 +371,8 @@ ___SIZE_TS bytes;)
       ___ps->zero_gc_violations_++;
       return ___FIX(___HEAP_OVERFLOW_ERR);
     }
+  if (subtype == ___sWEAK)
+    ___ps->mem.young_weak_alloc_ = 1;
   return alloc_scmobj_still (___ps, subtype, bytes);
 }
 

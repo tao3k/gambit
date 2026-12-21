@@ -56,7 +56,8 @@ ___PSDKR)
   if (___VMSTATE_FROM_PSTATE(___ps)->processor_count > 1 &&
       ___WORD_LOAD_RELAXED(&___ps->mem.local_young_escaped_) == 0 &&
       words_prev_msections == 0 &&
-      young_still_objs == 0 &&
+      ___ps->mem.young_still_has_ptrs_ == 0 &&
+      words_still_objs_deferred <= (___MSECTION_SIZE >> 1) &&
       heap_msection != 0 &&
       heap_msection != stack_msection &&
       heap_msection->gc_gen == 0 &&
@@ -122,23 +123,19 @@ ___PSDKR)
      * call arguments are popped; pass regs_flushed=0 so IM_SYNC2 defers stack
      * root scanning to ___stack_limit / ___garbage_collect. */
     ___gc_poll_async_major_handshake (___ps, 0);
-    mphase = ___WORD_LOAD_ACQUIRE(&___vms->mem.major_phase_);
+    mphase = ___GC_ATOMIC_LOAD_ACQUIRE(&___vms->mem.major_phase_);
     if (mphase == ___GC_MAJOR_CONCURRENT_MARK)
       {
-        major_mark_step (___ps, ___GC_MAJOR_CONCURRENT_BUDGET);
+        major_mark_step (___ps, major_mutator_mark_budget (___vms));
         if (___WORD_LOAD_ACQUIRE(&___vms->mem.major_mark_quiescence_) == 0)
           (void)major_async_try_initiate_rm (___ps, 0);
       }
     else if (mphase == ___GC_MAJOR_CONCURRENT_SWEEP)
       {
         major_sweep_step (___ps, 4);
-        {
-          ___WORD lim = ___WORD_LOAD_ACQUIRE(&___vms->mem.major_sweep_limit_);
-          if (lim > 0 &&
-              ___WORD_LOAD_ACQUIRE(&___vms->mem.major_phase_) == ___GC_MAJOR_CONCURRENT_SWEEP &&
-              ___WORD_LOAD_ACQUIRE(&___vms->mem.major_sweep_done_) >= lim)
-            (void)major_async_try_finalize_sweep (___ps);
-        }
+        if (___GC_ATOMIC_LOAD_ACQUIRE(&___vms->mem.major_phase_) == ___GC_MAJOR_CONCURRENT_SWEEP &&
+            major_sweep_is_complete (___vms))
+          (void)major_async_try_finalize_sweep (___ps);
       }
     else if (mphase == ___GC_MAJOR_IDLE && major_async_should_start_im (___vms))
       {

@@ -1,0 +1,415 @@
+    ___SCMOBJ (*___S8_to_SCMOBJ)
+       ___P((___processor_state ___ps,
+             ___S8 x,
+             ___SCMOBJ *obj,
+             int arg_num),
+            ());
+    ___SCMOBJ (*___U8_to_SCMOBJ)
+       ___P((___processor_state ___ps,
+             ___U8 x,
+             ___SCMOBJ *obj,
+             int arg_num),
+            ());
+    ___SCMOBJ (*___S16_to_SCMOBJ)
+       ___P((___processor_state ___ps,
+             ___S16 x,
+             ___SCMOBJ *obj,
+             int arg_num),
+            ());
+    ___SCMOBJ (*___U16_to_SCMOBJ)
+       ___P((___processor_state ___ps,
+             ___U16 x,
+             ___SCMOBJ *obj,
+             int arg_num),
+            ());
+    ___SCMOBJ (*___S32_to_SCMOBJ)
+       ___P((___processor_state ___ps,
+             ___S32 x,
+             ___SCMOBJ *obj,
+             int arg_num),
+            ());
+    ___SCMOBJ (*___U32_to_SCMOBJ)
+       ___P((___processor_state ___ps,
+             ___U32 x,
+             ___SCMOBJ *obj,
+             int arg_num),
+            ());
+    ___SCMOBJ (*___S64_to_SCMOBJ)
+       ___P((___processor_state ___ps,
+             ___S64 x,
+             ___SCMOBJ *obj,
+             int arg_num),
+            ());
+    ___SCMOBJ (*___U64_to_SCMOBJ)
+       ___P((___processor_state ___ps,
+             ___U64 x,
+             ___SCMOBJ *obj,
+             int arg_num),
+            ());
+    ___SCMOBJ (*___F32_to_SCMOBJ)
+       ___P((___processor_state ___ps,
+             ___F32 x,
+             ___SCMOBJ *obj,
+             int arg_num),
+            ());
+    ___SCMOBJ (*___F64_to_SCMOBJ)
+       ___P((___processor_state ___ps,
+             ___F64 x,
+             ___SCMOBJ *obj,
+             int arg_num),
+            ());
+    ___SCMOBJ (*___CHAR_to_SCMOBJ)
+       ___P((___processor_state ___ps,
+             char x,
+             ___SCMOBJ *obj,
+             int arg_num),
+            ());
+    ___SCMOBJ (*___SCHAR_to_SCMOBJ)
+       ___P((___processor_state ___ps,
+             ___SCHAR x,
+             ___SCMOBJ *obj,
+             int arg_num),
+            ());
+    ___SCMOBJ (*___UCHAR_to_SCMOBJ)
+       ___P((___processor_state ___ps,
+             unsigned char x,
+             ___SCMOBJ *obj,
+             int arg_num),
+            ());
+    ___SCMOBJ (*___ISO_8859_1_to_SCMOBJ)
+       ___P((___processor_state ___ps,
+             ___ISO_8859_1 x,
+             ___SCMOBJ *obj,
+             int arg_num),
+            ());
+    ___SCMOBJ (*___UCS_2_to_SCMOBJ)
+       ___P((___processor_state ___ps,
+             ___UCS_2 x,
+             ___SCMOBJ *obj,
+             int arg_num),
+            ());
+    ___SCMOBJ (*___UCS_4_to_SCMOBJ)
+       ___P((___processor_state ___ps,
+             ___UCS_4 x,
+             ___SCMOBJ *obj,
+             int arg_num),
+            ());
+    ___SCMOBJ (*___WCHAR_to_SCMOBJ)
+       ___P((___processor_state ___ps,
+             ___WCHAR x,
+             ___SCMOBJ *obj,
+             int arg_num),
+            ());
+    ___SCMOBJ (*___SIZE_T_to_SCMOBJ)
+       ___P((___processor_state ___ps,
+             ___SIZE_T x,
+             ___SCMOBJ *obj,
+             int arg_num),
+            ());
+    ___SCMOBJ (*___SSIZE_T_to_SCMOBJ)
+       ___P((___processor_state ___ps,
+             ___SSIZE_T x,
+             ___SCMOBJ *obj,
+             int arg_num),
+            ());
+    ___SCMOBJ (*___PTRDIFF_T_to_SCMOBJ)
+       ___P((___processor_state ___ps,
+             ___PTRDIFF_T x,
+             ___SCMOBJ *obj,
+             int arg_num),
+            ());
+    ___SCMOBJ (*___SHORT_to_SCMOBJ)
+       ___P((___processor_state ___ps,
+             short x,
+             ___SCMOBJ *obj,
+             int arg_num),
+            ());
+    ___SCMOBJ (*___USHORT_to_SCMOBJ)
+       ___P((___processor_state ___ps,
+             unsigned short x,
+             ___SCMOBJ *obj,
+             int arg_num),
+            ());
+    ___SCMOBJ (*___INT_to_SCMOBJ)
+       ___P((___processor_state ___ps,
+             int x,
+             ___SCMOBJ *obj,
+             int arg_num),
+            ());
+    ___SCMOBJ (*___UINT_to_SCMOBJ)
+       ___P((___processor_state ___ps,
+             unsigned int x,
+             ___SCMOBJ *obj,
+             int arg_num),
+            ());
+    ___SCMOBJ (*___LONG_to_SCMOBJ)
+       ___P((___processor_state ___ps,
+             long x,
+             ___SCMOBJ *obj,
+             int arg_num),
+            ());
+    ___SCMOBJ (*___ULONG_to_SCMOBJ)
+       ___P((___processor_state ___ps,
+             unsigned long x,
+             ___SCMOBJ *obj,
+             int arg_num),
+            ());
+    ___SCMOBJ (*___LONGLONG_to_SCMOBJ)
+       ___P((___processor_state ___ps,
+             ___LONGLONG x,
+             ___SCMOBJ *obj,
+             int arg_num),
+            ());
+    ___SCMOBJ (*___ULONGLONG_to_SCMOBJ)
+       ___P((___processor_state ___ps,
+             ___ULONGLONG x,
+             ___SCMOBJ *obj,
+             int arg_num),
+            ());
+    ___SCMOBJ (*___FLOAT_to_SCMOBJ)
+       ___P((___processor_state ___ps,
+             float x,
+             ___SCMOBJ *obj,
+             int arg_num),
+            ());
+    ___SCMOBJ (*___DOUBLE_to_SCMOBJ)
+       ___P((___processor_state ___ps,
+             double x,
+             ___SCMOBJ *obj,
+             int arg_num),
+            ());
+    ___SCMOBJ (*___STRUCT_to_SCMOBJ)
+       ___P((___processor_state ___ps,
+             void *x,
+             ___SCMOBJ tags,
+             ___SCMOBJ (*release_fn) ___P((void *ptr),()),
+             ___SCMOBJ *obj,
+             int arg_num),
+            ());
+    ___SCMOBJ (*___UNION_to_SCMOBJ)
+       ___P((___processor_state ___ps,
+             void *x,
+             ___SCMOBJ tags,
+             ___SCMOBJ (*release_fn) ___P((void *ptr),()),
+             ___SCMOBJ *obj,
+             int arg_num),
+            ());
+    ___SCMOBJ (*___TYPE_to_SCMOBJ)
+       ___P((___processor_state ___ps,
+             void *x,
+             ___SCMOBJ tags,
+             ___SCMOBJ (*release_fn) ___P((void *ptr),()),
+             ___SCMOBJ *obj,
+             int arg_num),
+            ());
+    ___SCMOBJ (*___POINTER_to_SCMOBJ)
+       ___P((___processor_state ___ps,
+             void *x,
+             ___SCMOBJ tags,
+             ___SCMOBJ (*release_fn) ___P((void *ptr),()),
+             ___SCMOBJ *obj,
+             int arg_num),
+            ());
+    ___SCMOBJ (*___NONNULLPOINTER_to_SCMOBJ)
+       ___P((___processor_state ___ps,
+             void *x,
+             ___SCMOBJ tags,
+             ___SCMOBJ (*release_fn) ___P((void *ptr),()),
+             ___SCMOBJ *obj,
+             int arg_num),
+            ());
+    ___SCMOBJ (*___FUNCTION_to_SCMOBJ)
+       ___P((___processor_state ___ps,
+             void *x,
+             ___SCMOBJ *obj,
+             int arg_num),
+            ());
+    ___SCMOBJ (*___NONNULLFUNCTION_to_SCMOBJ)
+       ___P((___processor_state ___ps,
+             void *x,
+             ___SCMOBJ *obj,
+             int arg_num),
+            ());
+    ___SCMOBJ (*___BOOL_to_SCMOBJ)
+       ___P((___processor_state ___ps,
+             ___BOOL x,
+             ___SCMOBJ *obj,
+             int arg_num),
+            ());
+    ___SCMOBJ (*___STRING_to_SCMOBJ)
+       ___P((___processor_state ___ps,
+             void *x,
+             ___SCMOBJ *obj,
+             int arg_num,
+             int char_encoding),
+            ());
+    ___SCMOBJ (*___NONNULLSTRING_to_SCMOBJ)
+       ___P((___processor_state ___ps,
+             void *x,
+             ___SCMOBJ *obj,
+             int arg_num,
+             int char_encoding),
+            ());
+    ___SCMOBJ (*___NONNULLSTRINGLIST_to_SCMOBJ)
+       ___P((___processor_state ___ps,
+             void *x,
+             ___SCMOBJ *obj,
+             int arg_num,
+             int char_encoding),
+            ());
+    ___SCMOBJ (*___CHARSTRING_to_SCMOBJ)
+       ___P((___processor_state ___ps,
+             char *x,
+             ___SCMOBJ *obj,
+             int arg_num),
+            ());
+    ___SCMOBJ (*___NONNULLCHARSTRING_to_SCMOBJ)
+       ___P((___processor_state ___ps,
+             char *x,
+             ___SCMOBJ *obj,
+             int arg_num),
+            ());
+    ___SCMOBJ (*___NONNULLCHARSTRINGLIST_to_SCMOBJ)
+       ___P((___processor_state ___ps,
+             char **x,
+             ___SCMOBJ *obj,
+             int arg_num),
+            ());
+    ___SCMOBJ (*___ISO_8859_1STRING_to_SCMOBJ)
+       ___P((___processor_state ___ps,
+             ___ISO_8859_1STRING x,
+             ___SCMOBJ *obj,
+             int arg_num),
+            ());
+    ___SCMOBJ (*___NONNULLISO_8859_1STRING_to_SCMOBJ)
+       ___P((___processor_state ___ps,
+             ___ISO_8859_1STRING x,
+             ___SCMOBJ *obj,
+             int arg_num),
+            ());
+    ___SCMOBJ (*___NONNULLISO_8859_1STRINGLIST_to_SCMOBJ)
+       ___P((___processor_state ___ps,
+             ___ISO_8859_1STRING *x,
+             ___SCMOBJ *obj,
+             int arg_num),
+            ());
+    ___SCMOBJ (*___UTF_8STRING_to_SCMOBJ)
+       ___P((___processor_state ___ps,
+             ___UTF_8STRING x,
+             ___SCMOBJ *obj,
+             int arg_num),
+            ());
+    ___SCMOBJ (*___NONNULLUTF_8STRING_to_SCMOBJ)
+       ___P((___processor_state ___ps,
+             ___UTF_8STRING x,
+             ___SCMOBJ *obj,
+             int arg_num),
+            ());
+    ___SCMOBJ (*___NONNULLUTF_8STRINGLIST_to_SCMOBJ)
+       ___P((___processor_state ___ps,
+             ___UTF_8STRING *x,
+             ___SCMOBJ *obj,
+             int arg_num),
+            ());
+    ___SCMOBJ (*___UTF_16STRING_to_SCMOBJ)
+       ___P((___processor_state ___ps,
+             ___UTF_16STRING x,
+             ___SCMOBJ *obj,
+             int arg_num),
+            ());
+    ___SCMOBJ (*___NONNULLUTF_16STRING_to_SCMOBJ)
+       ___P((___processor_state ___ps,
+             ___UTF_16STRING x,
+             ___SCMOBJ *obj,
+             int arg_num),
+            ());
+    ___SCMOBJ (*___NONNULLUTF_16STRINGLIST_to_SCMOBJ)
+       ___P((___processor_state ___ps,
+             ___UTF_16STRING *x,
+             ___SCMOBJ *obj,
+             int arg_num),
+            ());
+    ___SCMOBJ (*___UCS_2STRING_to_SCMOBJ)
+       ___P((___processor_state ___ps,
+             ___UCS_2STRING x,
+             ___SCMOBJ *obj,
+             int arg_num),
+            ());
+    ___SCMOBJ (*___NONNULLUCS_2STRING_to_SCMOBJ)
+       ___P((___processor_state ___ps,
+             ___UCS_2STRING x,
+             ___SCMOBJ *obj,
+             int arg_num),
+            ());
+    ___SCMOBJ (*___NONNULLUCS_2STRINGLIST_to_SCMOBJ)
+       ___P((___processor_state ___ps,
+             ___UCS_2STRING *x,
+             ___SCMOBJ *obj,
+             int arg_num),
+            ());
+    ___SCMOBJ (*___UCS_4STRING_to_SCMOBJ)
+       ___P((___processor_state ___ps,
+             ___UCS_4STRING x,
+             ___SCMOBJ *obj,
+             int arg_num),
+            ());
+    ___SCMOBJ (*___NONNULLUCS_4STRING_to_SCMOBJ)
+       ___P((___processor_state ___ps,
+             ___UCS_4STRING x,
+             ___SCMOBJ *obj,
+             int arg_num),
+            ());
+    ___SCMOBJ (*___NONNULLUCS_4STRINGLIST_to_SCMOBJ)
+       ___P((___processor_state ___ps,
+             ___UCS_4STRING *x,
+             ___SCMOBJ *obj,
+             int arg_num),
+            ());
+    ___SCMOBJ (*___WCHARSTRING_to_SCMOBJ)
+       ___P((___processor_state ___ps,
+             ___WCHARSTRING x,
+             ___SCMOBJ *obj,
+             int arg_num),
+            ());
+    ___SCMOBJ (*___NONNULLWCHARSTRING_to_SCMOBJ)
+       ___P((___processor_state ___ps,
+             ___WCHARSTRING x,
+             ___SCMOBJ *obj,
+             int arg_num),
+            ());
+    ___SCMOBJ (*___NONNULLWCHARSTRINGLIST_to_SCMOBJ)
+       ___P((___processor_state ___ps,
+             ___WCHARSTRING *x,
+             ___SCMOBJ *obj,
+             int arg_num),
+            ());
+    ___SCMOBJ (*___VARIANT_to_SCMOBJ)
+       ___P((___processor_state ___ps,
+             ___VARIANT x,
+             ___SCMOBJ *obj,
+             int arg_num),
+            ());
+    ___SCMOBJ (*___STRING_to_UCS_2STRING)
+       ___P((char *str_char,
+             ___UCS_2STRING *str_UCS_2,
+             int char_encoding),
+            ());
+    void (*___free_UCS_2STRING)
+       ___P((___UCS_2STRING str_UCS_2),
+            ());
+    ___SCMOBJ (*___NONNULLSTRINGLIST_to_NONNULLUCS_2STRINGLIST)
+       ___P((char **str_list_char,
+             ___UCS_2STRING **str_list_UCS_2,
+             int char_encoding),
+            ());
+    void (*___free_NONNULLUCS_2STRINGLIST)
+       ___P((___UCS_2STRING *str_list_UCS_2),
+            ());
+    ___SCMOBJ (*___make_sfun_stack_marker)
+       ___P((___processor_state ___ps,
+             ___SCMOBJ *marker,
+             ___SCMOBJ proc_or_false),
+            ());
+    void (*___kill_sfun_stack_marker)
+       ___P((___SCMOBJ marker),
+            ());

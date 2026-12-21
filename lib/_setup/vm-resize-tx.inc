@@ -14,7 +14,8 @@ enum ___resize_cut
     ___RESIZE_CUT_PREPARED = 4,
     ___RESIZE_CUT_RETIREABLE = 5,
     ___RESIZE_CUT_READERS_CLOSED = 6,
-    ___RESIZE_CUT_JOIN_CUSTODY = 7
+    ___RESIZE_CUT_JOIN_CUSTODY = 7,
+    ___RESIZE_CUT_QUIESCE_MAJOR = 8
   };
 
 /*
@@ -144,6 +145,9 @@ int additional;)
 
   avail = vm->mem.the_msections_->nb_sections - vm->mem.nb_msections_assigned_;
   needed = ___MIN_NB_MSECTIONS_PER_PROCESSOR * additional;
+
+  if (___GC_ATOMIC_LOAD_ACQUIRE(&vm->mem.major_phase_) != ___GC_MAJOR_IDLE)
+    return ___FIX(1);
 
   return ___FIX(avail < needed ? 1 : 0);
 }
@@ -443,6 +447,18 @@ ___WORD target_processor_count;)
         ___vms->mem.target_processor_count_ = initial;
       return err;
     }
+
+  /* Quiesce any active concurrent Major/Sweep cycle to ___GC_MAJOR_IDLE before
+   * retiring processors so shrinking to 1 core never leaves SATB armed or
+   * stale major_sweep_still_limit_ > processor_count. */
+  err = resize_decision (___ps,
+                         id == 0
+                           ? (___GC_ATOMIC_LOAD_ACQUIRE(&___vms->mem.major_phase_) != ___GC_MAJOR_IDLE
+                                ? ___FIX(1) : ___FIX(0))
+                           : ___FIX(0),
+                         ___RESIZE_CUT_QUIESCE_MAJOR);
+  if (err == ___FIX(1))
+    (void)___garbage_collect_pstate (___ps, 0);
 
   if (id == 0)
     life->resize_result = vm_members_close (___vms)

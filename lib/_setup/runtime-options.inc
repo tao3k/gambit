@@ -223,6 +223,9 @@ ___HIDDEN void setup_dynamic_linking ___PVOID
 #ifndef ___DEFINE_POW
   ___GSTATE->pow   = pow;
 #endif
+#ifdef ___HAVE_GOOD_HYPOT
+  ___GSTATE->hypot = hypot;
+#endif
   ___GSTATE->sqrt  = sqrt;
 
 #endif
@@ -444,6 +447,18 @@ ___HIDDEN void setup_dynamic_linking ___PVOID
   ___GSTATE->___gc_write_barrier_slow_val
     = ___gc_write_barrier_slow_val;
 
+  ___GSTATE->___gc_store_barrier_trap
+    = ___gc_store_barrier_trap;
+
+  ___GSTATE->___gc_always_barrier_trap
+    = ___gc_always_barrier_trap;
+
+  ___GSTATE->___gc_satb_imm_trap
+    = ___gc_satb_imm_trap;
+
+  ___GSTATE->___gc_store_same3_trap
+    = ___gc_store_same3_trap;
+
   ___GSTATE->___gc_write_barrier_slow
     = ___gc_write_barrier_slow;
 
@@ -503,6 +518,12 @@ ___HIDDEN void setup_dynamic_linking ___PVOID
 
   ___GSTATE->___call_in_zero_gc_region
     = ___call_in_zero_gc_region;
+
+  ___GSTATE->___zero_gc_shm_slab_borrow_span
+    = ___zero_gc_shm_slab_borrow_span;
+
+  ___GSTATE->___zero_gc_shm_slab_unborrow_span
+    = ___zero_gc_shm_slab_unborrow_span;
 
   ___GSTATE->___setup_vmstate
     = ___setup_vmstate;

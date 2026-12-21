@@ -257,6 +257,7 @@ static inline ___BOOL ___subtype_has_scmobj_ptrs(int subtype)
 
 #define compute_parallel_gc_reserve() \
 ((___VMSTATE_FROM_PSTATE(___ps)->processor_count > 1 && \
+  ___GSTATE->setup_params.max_heap == 0 && \
   the_msections->nb_sections > \
     nb_msections_mature + nb_msections_survivor + \
     compute_nb_msections_min(___VMSTATE_FROM_PSTATE(___ps)->processor_count) + \
@@ -264,9 +265,35 @@ static inline ___BOOL ___subtype_has_scmobj_ptrs(int subtype)
  ? compute_msection_size(gc_smp_nursery_headroom(___VMSTATE_FROM_PSTATE(___ps)->processor_count) >> 1) \
  : 0)
 
+#define compute_full_eden_copy_reserve() \
+(((___GSTATE->mem.min_heap_explicit != 0 || \
+   ___WORD_LOAD_RELAXED(&___VMSTATE_FROM_PSTATE(___ps)->mem.nb_msections_full_eden_) >= 64) && \
+  ___WORD_LOAD_RELAXED(&___VMSTATE_FROM_PSTATE(___ps)->mem.nb_msections_full_eden_) > 0) \
+ ? compute_msection_size(___WORD_LOAD_RELAXED(&___VMSTATE_FROM_PSTATE(___ps)->mem.nb_msections_full_eden_) >> 2) \
+ : 0)
+
+static inline int gc_int_load_relaxed (___VOLATILE int *p)
+{
+#if defined(__GNUC__) || defined(__clang__)
+  return __atomic_load_n (p, __ATOMIC_RELAXED);
+#else
+  return *p;
+#endif
+}
+
+static inline void gc_int_store_relaxed (___VOLATILE int *p, int v)
+{
+#if defined(__GNUC__) || defined(__clang__)
+  __atomic_store_n (p, v, __ATOMIC_RELAXED);
+#else
+  *p = v;
+#endif
+}
+
 #define compute_free_heap_space_approximately() \
-(heap_size - compute_msection_size(nb_msections_assigned) \
- - occupied_words_still - overflow_reserve - compute_parallel_gc_reserve())
+(heap_size - compute_msection_size(gc_int_load_relaxed(&nb_msections_assigned)) \
+ - occupied_words_still - overflow_reserve - compute_parallel_gc_reserve() \
+ - compute_full_eden_copy_reserve())
 
 #define compute_free_heap_space_in_msections(nb_sections) \
 (compute_msection_space(nb_sections - nb_msections_stacks) \

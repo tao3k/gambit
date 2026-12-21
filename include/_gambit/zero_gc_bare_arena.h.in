@@ -72,6 +72,481 @@ zgc_bare_arena_alloc (zgc_bare_arena_t *a, size_t nbytes)
   return p;
 }
 
+#ifdef ZGC_BARE_NO_MATH_H
+
+static inline ZGC_BARE_MAYBE_UNUSED double
+zgc_fabs (double x)
+{
+  union { double d; uint64_t u; } v;
+  v.d = x;
+  v.u &= UINT64_C(0x7FFFFFFFFFFFFFFF);
+  return v.d;
+}
+
+static inline ZGC_BARE_MAYBE_UNUSED float
+zgc_fabsf (float x)
+{
+  union { float f; uint32_t u; } v;
+  v.f = x;
+  v.u &= UINT32_C(0x7FFFFFFF);
+  return v.f;
+}
+
+static inline ZGC_BARE_MAYBE_UNUSED double
+zgc_copysign (double x, double y)
+{
+  union { double d; uint64_t u; } vx, vy;
+  vx.d = x;
+  vy.d = y;
+  vx.u = (vx.u & UINT64_C(0x7FFFFFFFFFFFFFFF)) |
+         (vy.u & UINT64_C(0x8000000000000000));
+  return vx.d;
+}
+
+static inline ZGC_BARE_MAYBE_UNUSED float
+zgc_copysignf (float x, float y)
+{
+  union { float f; uint32_t u; } vx, vy;
+  vx.f = x;
+  vy.f = y;
+  vx.u = (vx.u & UINT32_C(0x7FFFFFFF)) |
+         (vy.u & UINT32_C(0x80000000));
+  return vx.f;
+}
+
+static inline ZGC_BARE_MAYBE_UNUSED double
+zgc_fma (double a, double b, double c)
+{
+  return (a * b) + c;
+}
+
+static inline ZGC_BARE_MAYBE_UNUSED float
+zgc_fmaf (float a, float b, float c)
+{
+  return (a * b) + c;
+}
+
+static inline ZGC_BARE_MAYBE_UNUSED double
+zgc_sqrt (double x)
+{
+  union { double d; uint64_t u; } v;
+  double g;
+  int i;
+  if (!(x > 0.0))
+    return 0.0;
+  v.d = x;
+  v.u = (v.u >> 1) + UINT64_C(0x1FF8000000000000);
+  g = v.d;
+  for (i = 0; i < 6; i++)
+    g = 0.5 * (g + x / g);
+  return g;
+}
+
+static inline ZGC_BARE_MAYBE_UNUSED float
+zgc_sqrtf (float x)
+{
+  union { float f; uint32_t u; } v;
+  float g;
+  int i;
+  if (!(x > 0.0f))
+    return 0.0f;
+  v.f = x;
+  v.u = (v.u >> 1) + UINT32_C(0x1FC00000);
+  g = v.f;
+  for (i = 0; i < 5; i++)
+    g = 0.5f * (g + x / g);
+  return g;
+}
+
+static inline ZGC_BARE_MAYBE_UNUSED double
+zgc_trunc (double x)
+{
+  if (zgc_fabs (x) >= 4503599627370496.0)
+    return x;
+  return (double)((int64_t)x);
+}
+
+static inline ZGC_BARE_MAYBE_UNUSED float
+zgc_truncf (float x)
+{
+  if (zgc_fabsf (x) >= 8388608.0f)
+    return x;
+  return (float)((int32_t)x);
+}
+
+static inline ZGC_BARE_MAYBE_UNUSED double
+zgc_floor (double x)
+{
+  double t = zgc_trunc (x);
+  return (x < t) ? (t - 1.0) : t;
+}
+
+static inline ZGC_BARE_MAYBE_UNUSED float
+zgc_floorf (float x)
+{
+  float t = zgc_truncf (x);
+  return (x < t) ? (t - 1.0f) : t;
+}
+
+static inline ZGC_BARE_MAYBE_UNUSED double
+zgc_ceil (double x)
+{
+  double t = zgc_trunc (x);
+  return (x > t) ? (t + 1.0) : t;
+}
+
+static inline ZGC_BARE_MAYBE_UNUSED float
+zgc_ceilf (float x)
+{
+  float t = zgc_truncf (x);
+  return (x > t) ? (t + 1.0f) : t;
+}
+
+static inline ZGC_BARE_MAYBE_UNUSED double
+zgc_round (double x)
+{
+  return (x >= 0.0) ? zgc_floor (x + 0.5) : zgc_ceil (x - 0.5);
+}
+
+static inline ZGC_BARE_MAYBE_UNUSED float
+zgc_roundf (float x)
+{
+  return (x >= 0.0f) ? zgc_floorf (x + 0.5f) : zgc_ceilf (x - 0.5f);
+}
+
+static inline ZGC_BARE_MAYBE_UNUSED double
+zgc_sincos_core (double x, int is_cos)
+{
+  /* Cody-Waite 2-part range reduction mod pi/2 into [-pi/4, pi/4], followed
+   * by full IEEE-754 double-precision Horner polynomials (error < 1e-15). */
+  int64_t k = (int64_t)zgc_floor (x * 0.63661977236758134308 + 0.5);
+  double kd = (double)k;
+  double r = (x - kd * 1.57079632673412561417) - kd * 6.07710050650619224932e-11;
+  double r2 = r * r;
+  double s = r * (1.0 + r2 * (-1.66666666666666657415e-1
+             + r2 * (8.33333333333333321769e-3
+             + r2 * (-1.98412698412698412529e-4
+             + r2 * (2.75573192239858925126e-6
+             + r2 * (-2.50521083854417202247e-8
+             + r2 * (1.60590438368216133407e-10
+             + r2 * (-7.64716373181981641510e-13))))))));
+  double c = 1.0 + r2 * (-0.5
+             + r2 * (4.16666666666666643537e-2
+             + r2 * (-1.38888888888888894189e-3
+             + r2 * (2.48015873015873015662e-5
+             + r2 * (-2.75573192239858882765e-7
+             + r2 * (2.08767569878681001872e-9
+             + r2 * (-1.14707455977297245291e-11
+             + r2 * (4.77947733238738529744e-14))))))));
+  unsigned q = ((unsigned)(k & 3) + (unsigned)(is_cos ? 1 : 0)) & 3u;
+  return (q == 0u) ? s : ((q == 1u) ? c : ((q == 2u) ? -s : -c));
+}
+
+static inline ZGC_BARE_MAYBE_UNUSED double
+zgc_sin (double x)
+{
+  return zgc_sincos_core (x, 0);
+}
+
+static inline ZGC_BARE_MAYBE_UNUSED float
+zgc_sinf (float x)
+{
+  return (float)zgc_sincos_core ((double)x, 0);
+}
+
+static inline ZGC_BARE_MAYBE_UNUSED double
+zgc_cos (double x)
+{
+  return zgc_sincos_core (x, 1);
+}
+
+static inline ZGC_BARE_MAYBE_UNUSED float
+zgc_cosf (float x)
+{
+  return (float)zgc_sincos_core ((double)x, 1);
+}
+
+static inline ZGC_BARE_MAYBE_UNUSED double
+zgc_tan (double x)
+{
+  return zgc_sincos_core (x, 0) / zgc_sincos_core (x, 1);
+}
+
+static inline ZGC_BARE_MAYBE_UNUSED float
+zgc_tanf (float x)
+{
+  return (float)(zgc_sincos_core ((double)x, 0) / zgc_sincos_core ((double)x, 1));
+}
+
+static inline ZGC_BARE_MAYBE_UNUSED double
+zgc_atan (double x)
+{
+  /* Two-stage range reduction into [-0.2, 0.2], then odd Horner polynomial. */
+  double a = zgc_fabs (x);
+  double r;
+  double off;
+  double r2;
+  double p;
+  if (a > 2.41421356237309504880)
+    {
+      r = -1.0 / a;
+      off = 1.57079632679489661923;
+    }
+  else if (a > 0.41421356237309504880)
+    {
+      r = (a - 1.0) / (a + 1.0);
+      off = 0.78539816339744830962;
+    }
+  else
+    {
+      r = a;
+      off = 0.0;
+    }
+  if (r > 0.2)
+    {
+      r = (r - 0.25) / (1.0 + 0.25 * r);
+      off += 0.24497866312686415417;
+    }
+  else if (r < -0.2)
+    {
+      r = (r + 0.25) / (1.0 - 0.25 * r);
+      off -= 0.24497866312686415417;
+    }
+  r2 = r * r;
+  p = r * (1.0 + r2 * (-3.33333333333333314830e-1
+      + r2 * (2.00000000000000011102e-1
+      + r2 * (-1.42857142857142849213e-1
+      + r2 * (1.11111111111111104943e-1
+      + r2 * (-9.09090909090909116141e-2
+      + r2 * (7.69230769230769273470e-2
+      + r2 * (-6.66666666666666657415e-2
+      + r2 * (5.88235294117647050648e-2
+      + r2 * (-5.26315789473684181270e-2
+      + r2 * (4.76190476190476164042e-2)))))))))));
+  return (x < 0.0) ? -(off + p) : (off + p);
+}
+
+static inline ZGC_BARE_MAYBE_UNUSED float
+zgc_atanf (float x)
+{
+  return (float)zgc_atan ((double)x);
+}
+
+static inline ZGC_BARE_MAYBE_UNUSED double
+zgc_atan2 (double y, double x)
+{
+  if (x > 0.0)
+    return zgc_atan (y / x);
+  if (x < 0.0)
+    return (y >= 0.0) ? (zgc_atan (y / x) + 3.14159265358979323846)
+                      : (zgc_atan (y / x) - 3.14159265358979323846);
+  if (y > 0.0)
+    return 1.57079632679489661923;
+  if (y < 0.0)
+    return -1.57079632679489661923;
+  return 0.0;
+}
+
+static inline ZGC_BARE_MAYBE_UNUSED float
+zgc_atan2f (float y, float x)
+{
+  return (float)zgc_atan2 ((double)y, (double)x);
+}
+
+static inline ZGC_BARE_MAYBE_UNUSED double
+zgc_f64_from_bits (uint64_t u)
+{
+  union { uint64_t u; double d; } b;
+  b.u = u;
+  return b.d;
+}
+
+static inline ZGC_BARE_MAYBE_UNUSED uint64_t
+zgc_f64_to_bits (double d)
+{
+  union { double d; uint64_t u; } b;
+  b.d = d;
+  return b.u;
+}
+
+static inline ZGC_BARE_MAYBE_UNUSED double
+zgc_exp (double x)
+{
+  int64_t k;
+  double kd;
+  double r;
+  double p;
+  if (x > 709.78271289338397)
+    return zgc_f64_from_bits (0x7ff0000000000000ULL);
+  if (x < -708.39641853226408)
+    return 0.0;
+  k = (int64_t)zgc_floor (x * 1.44269504088896340736 + 0.5);
+  kd = (double)k;
+  r = (x - kd * 0.69314718036912381649) - kd * 1.90821492927058770002e-10;
+  p = 1.0 + r * (1.0 + r * (0.5
+      + r * (1.66666666666666657415e-1
+      + r * (4.16666666666666643537e-2
+      + r * (8.33333333333333321769e-3
+      + r * (1.38888888888888894189e-3
+      + r * (1.98412698412698412529e-4
+      + r * (2.48015873015873015662e-5
+      + r * (2.75573192239858925126e-6
+      + r * (2.75573192239858882765e-7
+      + r * (2.50521083854417202247e-8
+      + r * (2.08767569878681001872e-9
+      + r * (1.60590438368216133407e-10)))))))))))));
+  return p * zgc_f64_from_bits (((uint64_t)(k + 1023)) << 52);
+}
+
+static inline ZGC_BARE_MAYBE_UNUSED float
+zgc_expf (float x)
+{
+  return (float)zgc_exp ((double)x);
+}
+
+static inline ZGC_BARE_MAYBE_UNUSED double
+zgc_log (double x)
+{
+  uint64_t u;
+  int64_t e;
+  double m;
+  double t;
+  double t2;
+  double p;
+  if (x <= 0.0)
+    return zgc_f64_from_bits ((x == 0.0) ? 0xfff0000000000000ULL : 0x7ff8000000000000ULL);
+  u = zgc_f64_to_bits (x);
+  e = (int64_t)((u >> 52) & 0x7ffULL) - 1023;
+  m = zgc_f64_from_bits ((u & 0x000fffffffffffffULL) | 0x3ff0000000000000ULL);
+  if (m > 1.41421356237309504880)
+    {
+      m *= 0.5;
+      e += 1;
+    }
+  t = (m - 1.0) / (m + 1.0);
+  t2 = t * t;
+  p = 2.0 * t * (1.0 + t2 * (3.33333333333333314830e-1
+      + t2 * (2.00000000000000011102e-1
+      + t2 * (1.42857142857142849213e-1
+      + t2 * (1.11111111111111104943e-1
+      + t2 * (9.09090909090909116141e-2
+      + t2 * (7.69230769230769273470e-2
+      + t2 * (6.66666666666666657415e-2
+      + t2 * (5.88235294117647050648e-2)))))))));
+  return p + (double)e * 0.69314718055994530942;
+}
+
+static inline ZGC_BARE_MAYBE_UNUSED float
+zgc_logf (float x)
+{
+  return (float)zgc_log ((double)x);
+}
+
+static inline ZGC_BARE_MAYBE_UNUSED double
+zgc_asin (double x)
+{
+  if (x != x || x < -1.0 || x > 1.0)
+    return 0.0 / 0.0;
+  if (x == 1.0)
+    return 1.57079632679489661923132169163975144;
+  if (x == -1.0)
+    return -1.57079632679489661923132169163975144;
+  return zgc_atan2 (x, zgc_sqrt (1.0 - x * x));
+}
+
+static inline ZGC_BARE_MAYBE_UNUSED float
+zgc_asinf (float x)
+{
+  return (float)zgc_asin ((double)x);
+}
+
+static inline ZGC_BARE_MAYBE_UNUSED double
+zgc_acos (double x)
+{
+  if (x != x || x < -1.0 || x > 1.0)
+    return 0.0 / 0.0;
+  if (x == 1.0)
+    return 0.0;
+  if (x == -1.0)
+    return 3.14159265358979323846264338327950288;
+  return zgc_atan2 (zgc_sqrt (1.0 - x * x), x);
+}
+
+static inline ZGC_BARE_MAYBE_UNUSED float
+zgc_acosf (float x)
+{
+  return (float)zgc_acos ((double)x);
+}
+
+static inline ZGC_BARE_MAYBE_UNUSED double
+zgc_hypot (double x, double y)
+{
+  double ax = zgc_fabs (x);
+  double ay = zgc_fabs (y);
+  if (ax != ax || ay != ay)
+    return 0.0 / 0.0;
+  if (ax < ay)
+    {
+      double t = ax;
+      ax = ay;
+      ay = t;
+    }
+  if (ax == 0.0)
+    return 0.0;
+  {
+    double r = ay / ax;
+    return ax * zgc_sqrt (1.0 + r * r);
+  }
+}
+
+static inline ZGC_BARE_MAYBE_UNUSED float
+zgc_hypotf (float x, float y)
+{
+  return (float)zgc_hypot ((double)x, (double)y);
+}
+
+#else
+
+#define zgc_fabs      fabs
+#define zgc_fabsf     fabsf
+#define zgc_copysign  copysign
+#define zgc_copysignf copysignf
+#define zgc_fma       fma
+#define zgc_fmaf      fmaf
+#define zgc_sqrt      sqrt
+#define zgc_sqrtf     sqrtf
+#define zgc_trunc     trunc
+#define zgc_truncf    truncf
+#define zgc_floor     floor
+#define zgc_floorf    floorf
+#define zgc_ceil      ceil
+#define zgc_ceilf     ceilf
+#define zgc_round     round
+#define zgc_roundf    roundf
+#define zgc_sin       sin
+#define zgc_sinf      sinf
+#define zgc_cos       cos
+#define zgc_cosf      cosf
+#define zgc_tan       tan
+#define zgc_tanf      tanf
+#define zgc_atan      atan
+#define zgc_atanf     atanf
+#define zgc_atan2     atan2
+#define zgc_atan2f    atan2f
+#define zgc_exp       exp
+#define zgc_expf      expf
+#define zgc_log       log
+#define zgc_logf      logf
+#define zgc_asin      asin
+#define zgc_asinf     asinf
+#define zgc_acos      acos
+#define zgc_acosf     acosf
+#define zgc_hypot     hypot
+#define zgc_hypotf    hypotf
+
+#endif /* ZGC_BARE_NO_MATH_H */
+
+
 #endif /* ZGC_BARE_ARENA_DEFINED */
 
 /* ZGC_BARE_HOST_BRIDGE_SECTION */
@@ -83,7 +558,7 @@ zgc_bare_arena_alloc (zgc_bare_arena_t *a, size_t nbytes)
       if ((ps)->zero_gc_region_active_                                        \
           && ___HD_TYP (___SUBTYPED_HEADER (v)) != ___STILL                   \
           && ___HD_TYP (___SUBTYPED_HEADER (v)) != ___PERM)                   \
-        ___zero_gc_region_trap ((ps), 2);                                     \
+        ___EXT(___zero_gc_region_trap) ((ps), 2);                             \
     }                                                                         \
   while (0)
 
@@ -91,5 +566,41 @@ zgc_bare_arena_alloc (zgc_bare_arena_t *a, size_t nbytes)
 
 #define ___ZGC_SLICE_LEN(v, T)                                                \
   ___CAST (size_t, ___HD_BYTES (___SUBTYPED_HEADER (v)) / sizeof (T))
+
+#define ___ZGC_RESOLVE_SLICE(ps, arg, T, ptr_v, len_v, tok_v, fail_lbl)       \
+  do                                                                          \
+    {                                                                         \
+      if (___EXPECT_FALSE (___MEM_ALLOCATED (arg) && ___SUBTYPEDP (arg)       \
+                           && ___HD_SUBTYPE (___SUBTYPED_HEADER (arg))        \
+                                == ___sU16VECTOR))                            \
+        {                                                                     \
+          ___SIZE_TS ___zgc_blen = 0;                                         \
+          void *___zgc_bptr = ___EXT (___zero_gc_shm_slab_borrow_span) (      \
+            (arg), sizeof (T), &___zgc_blen, &(tok_v));                       \
+          if (___zgc_bptr == NULL)                                            \
+            goto fail_lbl;                                                    \
+          (ptr_v) = ___CAST (T *, ___zgc_bptr);                               \
+          (len_v) = ___CAST (size_t, ___zgc_blen);                            \
+        }                                                                     \
+      else                                                                    \
+        {                                                                     \
+          ___ZGC_ENCLAVE_CHECK_SLICE ((ps), (arg));                           \
+          (ptr_v) = ___ZGC_SLICE_PTR ((arg), T);                              \
+          (len_v) = ___ZGC_SLICE_LEN ((arg), T);                              \
+          (tok_v) = NULL;                                                     \
+        }                                                                     \
+    }                                                                         \
+  while (0)
+
+#define ___ZGC_UNBORROW_SLICE(tok_v)                                          \
+  do                                                                          \
+    {                                                                         \
+      if (___EXPECT_FALSE ((tok_v) != NULL))                                  \
+        {                                                                     \
+          ___EXT (___zero_gc_shm_slab_unborrow_span) (tok_v);                 \
+          (tok_v) = NULL;                                                     \
+        }                                                                     \
+    }                                                                         \
+  while (0)
 
 #endif /* ___VERSION */

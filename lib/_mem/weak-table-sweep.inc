@@ -211,7 +211,8 @@ ___PSDKR)
         flags &= ~___GCHASHTABLE_FLAG_KEY_MOVED;
 
       body[___GCHASHTABLE_FLAGS] = ___FIX(flags);
-      if (___VMSTATE_FROM_PSTATE(___ps)->mem.minor_surv_enabled_ != 0 &&
+      if ((___VMSTATE_FROM_PSTATE(___ps)->mem.minor_surv_enabled_ != 0 ||
+           ___VMSTATE_FROM_PSTATE(___ps)->mem.nb_msections_survivor_ != 0) &&
           (___HD_TYP(body[-1]) == ___MOVABLE1 || ___HD_TYP(body[-1]) == ___STILL))
         {
           int wi;
@@ -231,10 +232,13 @@ ___PSDKR)
             {
               if (___HD_TYP(body[-1]) == ___MOVABLE1)
                 {
+                  ___virtual_machine_state wvms = ___VMSTATE_FROM_PSTATE(___ps);
                   ___msection *wsec =
-                    gc_radix_lookup_msection (___VMSTATE_FROM_PSTATE(___ps), body - 1);
+                    (wvms->mem.custom_msection_alloc_ == 0)
+                    ? ___CAST(___msection*, ___CAST(___UWORD, body - 1) & ~___GC_MSECTION_ALIGN_MASK)
+                    : gc_radix_lookup_msection (wvms, body - 1);
                   if (wsec != 0 && (wsec->gc_gen == 1 || wsec->gc_role == 1 || wsec->gc_role == 3))
-                    gc_dirty_mature_range (wsec, body - 1, body + words);
+                    gc_dirty_mature_range (wvms, wsec, body - 1, body + words);
                 }
               else
                 {

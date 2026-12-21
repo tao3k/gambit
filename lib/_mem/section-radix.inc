@@ -212,6 +212,7 @@ void *ptr;)
   ___gc_radix_l2 **l1;
 
   if (!___WORD_LOAD_ACQUIRE(&___vms->mem.section_radix_overflow_) &&
+      ___vms->mem.full_compact_radix_dirty_ == 0 &&
       (l1 = ___CAST(___gc_radix_l2**, ___PTR_LOAD_ACQUIRE(&___vms->mem.section_radix_l1_))) != 0)
     {
       ___UWORD bucket = gc_radix_bucket_of (addr);
@@ -242,22 +243,31 @@ void *ptr;)
         return 0;
     }
 
-  /* Fallback: binary search over sorted sections[] */
+  /* Fallback: binary search over sorted sections[] protected by ALLOC_MEM_LOCK()
+   * so parallel STW on-demand splicing never races with sections[] shifts. */
   {
-    ___msections *ms = ___vms->mem.the_msections_;
-    if (ms != 0 && ms->nb_sections > 0)
-      {
-        int i = find_msection (ms, ptr);
-        if (i >= 0 && i < ms->nb_sections)
-          {
-            ___msection *s = ms->sections[i];
-            if (addr - ___CAST(___UWORD, s->base) < span_bytes)
-              return s;
-          }
-      }
+#undef ___VMSTATE_MEM
+#define ___VMSTATE_MEM(var) ___vms->mem.var
+    ___msection *res = 0;
+    ALLOC_MEM_LOCK();
+    {
+      ___msections *ms = ___vms->mem.the_msections_;
+      if (ms != 0 && ms->nb_sections > 0)
+        {
+          int i = find_msection (ms, ptr);
+          if (i >= 0 && i < ms->nb_sections)
+            {
+              ___msection *s = ms->sections[i];
+              if (addr - ___CAST(___UWORD, s->base) < span_bytes)
+                res = s;
+            }
+        }
+    }
+    ALLOC_MEM_UNLOCK();
+#undef ___VMSTATE_MEM
+#define ___VMSTATE_MEM(var) ___VMSTATE_FROM_PSTATE(___ps)->mem.var
+    return res;
   }
-
-  return 0;
 }
 
 /*---------------------------------------------------------------------------*/

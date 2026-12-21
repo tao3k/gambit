@@ -29,11 +29,10 @@ ___processor_state ___ps;)
   ___virtual_machine_state ___vms = ___VMSTATE_FROM_PSTATE(___ps);
   ___msection *cand = 0;
 
-  if (___ps->mem.plab_acquired_this_round_ != 0 ||
+  if (___ps->mem.plab_acquired_this_round_ >= ___GC_MAX_LOCAL_PLABS_PER_ROUND ||
       ___GSTATE->setup_params.max_heap != 0 ||
       ___vms->mem.custom_msection_alloc_ != 0 ||
-      ___vms->mem.the_msections_ == 0 ||
-      ___WORD_LOAD_ACQUIRE(&___vms->mem.major_phase_) == ___GC_MAJOR_CONCURRENT_SWEEP)
+      ___vms->mem.the_msections_ == 0)
     return 0;
 
   ALLOC_MEM_LOCK();
@@ -68,23 +67,28 @@ ___processor_state ___ps;)
       ___SHARED_MEMORY_BARRIER();
       prev_plab->mature_words =
         ___CAST(___SIZE_TS, ___ps->mem.plab_ptr_ - prev_plab->base);
+      if (___ps->mem.plab_retired_count_ < ___GC_MAX_LOCAL_PLABS_PER_ROUND)
+        ___ps->mem.plab_retired_[___ps->mem.plab_retired_count_++] = prev_plab;
+      else
+        ___WORD_STORE_RELEASE(&___vms->mem.major_hs_saw_prev_young_, 1);
     }
 
+  gc_msection_reset_ephemeral_metadata (cand);
   cand->active_offset = 0;
   cand->gc_gen = 1;
   cand->gc_role = 9;
   cand->gc_full_span = 1;
-  cand->gc_flags &= ~(___GC_SEC_VIRGIN_EMPTY | ___GC_SEC_HAS_WEAK);
+  cand->gc_flags =
+    (cand->gc_flags & ~(___GC_SEC_VIRGIN_EMPTY | ___GC_SEC_HAS_WEAK)) |
+    ___GC_SEC_HAS_PTRS;
   cand->major_mark_epoch = 0;
-  cand->major_snapshot_words = 0;
-  cand->mature_words = 0;
   gc_section_reset_cards (cand);
   gc_section_reset_card_starts (cand);
 
   ___ps->mem.plab_msection_ = cand;
   ___ps->mem.plab_ptr_ = cand->base;
   ___ps->mem.plab_limit_ = cand->base + ___MSECTION_SIZE;
-  ___ps->mem.plab_acquired_this_round_ = 1;
+  ___ps->mem.plab_acquired_this_round_++;
   return 1;
 }
 
@@ -390,8 +394,7 @@ ___SIZE_TS surv_words;)
   if (surv_words == 0 ||
       ___WORD_LOAD_RELAXED(&___ps->mem.local_young_escaped_) != 0 ||
       ___GSTATE->setup_params.max_heap != 0 ||
-      ___VMSTATE_FROM_PSTATE(___ps)->mem.custom_msection_alloc_ != 0 ||
-      ___WORD_LOAD_ACQUIRE(&___VMSTATE_FROM_PSTATE(___ps)->mem.major_phase_) == ___GC_MAJOR_CONCURRENT_SWEEP)
+      ___VMSTATE_FROM_PSTATE(___ps)->mem.custom_msection_alloc_ != 0)
     return 0;
 
   if (plab_sec == 0 ||
@@ -460,6 +463,7 @@ ___virtual_machine_state ___vms;)
           ps->mem.plab_limit_ = 0;
         }
       ps->mem.plab_acquired_this_round_ = 0;
+      ps->mem.plab_retired_count_ = 0;
       ps->mem.local_high_surv_streak_ = 0;
     }
 

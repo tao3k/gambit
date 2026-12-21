@@ -180,13 +180,16 @@ ___WORD expected_epoch;)
     return 0;
 
   /* Park cooperatively BEFORE sleeping in the idle futex so active mutators
-   * run Minor/Major GC without waking sleeping idle processors. */
+   * run Minor/Major GC without waking sleeping idle processors, and mark
+   * idle_parked_ strictly when ffi_park_depth == 1 && zero_gc_region_depth_ == 0
+   * so parallel STW enlistment never touches FFI or Zero-GC Enclave cores. */
   ___enter_blocking_ffi (___ps);
 
   word = ___CAST(___CONC_VOLATILE uint32_t*, ___AU32_PTR (&___vms->work_parker_word_));
   snap = ___conc_work_park_prepare (word);
 
-  ___AW_STORE_RELEASE (&___ps->idle_parked_, 1);
+  if (___ps->ffi_park_depth == 1 && ___ps->zero_gc_region_depth_ == 0)
+    ___AW_STORE_RELEASE (&___ps->idle_parked_, 1);
 
   if ((snap >> 16) != (___CAST(uint32_t, expected_epoch) & 0xffffu) ||
       ___AW_LOAD_ACQUIRE (&___ps->runq_bit_active_) != 0 ||

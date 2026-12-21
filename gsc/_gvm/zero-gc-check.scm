@@ -184,6 +184,36 @@
     "##zero-gc-shm-ring-required-bytes"
     "##zero-gc-shm-ring-try-push-u8!"
     "##zero-gc-shm-ring-try-pop-u8!"
+    "##zero-gc-shm-broadcast-required-bytes"
+    "##zero-gc-shm-broadcast-publish-u8!"
+    "##zero-gc-shm-broadcast-try-read-u8!"
+    "##zero-gc-shm-broadcast-publish-f64!"
+    "##zero-gc-shm-broadcast-try-read-f64!"
+    "##zero-gc-shm-broadcast-publish-f32!"
+    "##zero-gc-shm-broadcast-try-read-f32!"
+    "##zero-gc-shm-broadcast-publish-s64!"
+    "##zero-gc-shm-broadcast-try-read-s64!"
+    "##zero-gc-shm-broadcast-publish-u64!"
+    "##zero-gc-shm-broadcast-try-read-u64!"
+    "##zero-gc-shm-slab-required-bytes"
+    "##zero-gc-shm-slab-alloc!"
+    "##zero-gc-shm-slab-retain!"
+    "##zero-gc-shm-slab-release!"
+    "##zero-gc-shm-slab-write-u8!"
+    "##zero-gc-shm-slab-read-u8!"
+    "##zero-gc-shm-slab-write-f64!"
+    "##zero-gc-shm-slab-read-f64!"
+    "##zero-gc-shm-slab-write-f32!"
+    "##zero-gc-shm-slab-read-f32!"
+    "##zero-gc-shm-slab-write-s64!"
+    "##zero-gc-shm-slab-read-s64!"
+    "##zero-gc-shm-slab-write-u64!"
+    "##zero-gc-shm-slab-read-u64!"
+    "##zero-gc-shm-slab-span-bind!"
+    "##zero-gc-shm-ring-reserve-span!"
+    "##zero-gc-shm-ring-commit-span!"
+    "##zero-gc-shm-ring-peek-span!"
+    "##zero-gc-shm-ring-release-span!"
     "##zero-gc-shm-view-detach!"
     "##zero-gc-shm-view-active-pins"
     "##zero-gc-shm-view-detached?"
@@ -263,7 +293,24 @@
   (let ((node (comment-get (gvm-instr-comment instr) 'node)))
     (and node (node-env node))))
 
-(define (zero-gc-check-instr proc-name proc-env local-zgc-names instr)
+(define (zero-gc-sig-boxed-bridge-return? sig)
+  (and (pair? sig)
+       (or (memq (cdr sig) '(f64 f32 s64 u64))
+           (and (pair? (cdr sig))
+                (memq (car (cdr sig)) '(values struct)))
+           (let loop ((ps (car sig)))
+             (and (pair? ps)
+                  (or (and (pair? (car ps))
+                           (memq (car (car ps)) '(struct struct-ref struct-slice)))
+                      (loop (cdr ps))))))))
+
+(define (zero-gc-lookup-local-sig name local-zgc-sigs)
+  (let loop ((lst local-zgc-sigs))
+    (cond ((null? lst) #f)
+          ((string=? name (caar lst)) (cdar lst))
+          (else (loop (cdr lst))))))
+
+(define (zero-gc-check-instr proc-name proc-env local-zgc-names local-zgc-sigs instr)
   (case (gvm-instr-type instr)
 
     ((label)
@@ -298,7 +345,8 @@
            (cond ((lbl? opnd)
                   #f) ;; internal local label jump (loop / local tail call)
                  ((and (obj? opnd) (proc-obj? (obj-val opnd)))
-                  (let ((callee (obj-val opnd)))
+                  (let* ((callee (obj-val opnd))
+                         (csig (proc-obj-zero-gc-sig callee)))
                     (if (not (or (proc-obj-zero-gc? callee)
                                  (zero-gc-safe-callee-name? (proc-obj-name callee))))
                         (compiler-user-error
@@ -306,11 +354,32 @@
                           "zero-gc procedure cannot call non-zero-gc procedure:"
                           (proc-obj-name callee)
                           "from"
+                          proc-name))
+                    (if (zero-gc-sig-boxed-bridge-return? csig)
+                        (compiler-user-error
+                          (zero-gc-instr-loc instr)
+                          "zero-gc procedure cannot call zero-gc-sig across Scheme-C bridge with heap-boxed return type:"
+                          (cdr csig)
+                          "calling"
+                          (proc-obj-name callee)
+                          "from"
                           proc-name))))
                  ((glo? opnd)
                   (let* ((gsym (glo-name opnd))
                          (gname (symbol->string gsym))
-                         (ienv (zero-gc-instr-env instr)))
+                         (ienv (zero-gc-instr-env instr))
+                         (csig (or (zero-gc-lookup-local-sig gname local-zgc-sigs)
+                                   (and ienv (zero-gc-sig ienv gsym))
+                                   (and proc-env (zero-gc-sig proc-env gsym)))))
+                    (if (zero-gc-sig-boxed-bridge-return? csig)
+                        (compiler-user-error
+                          (zero-gc-instr-loc instr)
+                          "zero-gc procedure cannot call zero-gc-sig across Scheme-C bridge with heap-boxed return type:"
+                          (cdr csig)
+                          "calling"
+                          gname
+                          "from"
+                          proc-name))
                     (cond ((zero-gc-safe-callee-name? gname)
                            #f)
                           ((zero-gc-str-member? gname local-zgc-names)
@@ -340,7 +409,7 @@
        "zero-gc procedure contains unsupported GVM instruction in:"
        proc-name))))
 
-(define (zero-gc-verify-proc! proc local-zgc-names)
+(define (zero-gc-verify-proc! proc local-zgc-names local-zgc-sigs)
   (let ((code (proc-obj-code proc))
         (proc-name (proc-obj-name proc)))
     (cond ((proc-obj-zero-gc-sig proc)
@@ -372,13 +441,13 @@
                      (lambda (bb)
                        (if (bb-zero-gc? bb)
                            (begin
-                             (zero-gc-check-instr proc-name proc-env local-zgc-names (bb-label-instr bb))
+                             (zero-gc-check-instr proc-name proc-env local-zgc-names local-zgc-sigs (bb-label-instr bb))
                              (for-each
                                (lambda (ins)
-                                 (zero-gc-check-instr proc-name proc-env local-zgc-names ins))
+                                 (zero-gc-check-instr proc-name proc-env local-zgc-names local-zgc-sigs ins))
                                (bb-non-branch-instrs bb))
                              (if (not (null? (bb-branch-instr bb)))
-                                 (zero-gc-check-instr proc-name proc-env local-zgc-names (bb-branch-instr bb))))))
+                                 (zero-gc-check-instr proc-name proc-env local-zgc-names local-zgc-sigs (bb-branch-instr bb))))))
                      code)))))
           ((proc-obj-zero-gc? proc)
            (compiler-user-error
@@ -388,14 +457,18 @@
 
 (define (zero-gc-verify-procs! procs)
   (zero-gc-reset-module-witnesses!)
-  (let ((local-zgc-names '()))
+  (let ((local-zgc-names '())
+        (local-zgc-sigs '()))
     (for-each
       (lambda (p)
         (if (proc-obj-zero-gc? p)
-            (set! local-zgc-names (cons (proc-obj-name p) local-zgc-names))))
+            (set! local-zgc-names (cons (proc-obj-name p) local-zgc-names)))
+        (let ((s (proc-obj-zero-gc-sig p)))
+          (if s
+              (set! local-zgc-sigs (cons (cons (proc-obj-name p) s) local-zgc-sigs)))))
       procs)
     (for-each
       (lambda (p)
-        (zero-gc-verify-proc! p local-zgc-names))
+        (zero-gc-verify-proc! p local-zgc-names local-zgc-sigs))
       procs))
   procs)

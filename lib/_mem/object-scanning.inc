@@ -106,13 +106,19 @@ ___WORD *start;)
   ___WORD head;
   ___virtual_machine_state ___vms = ___VMSTATE_FROM_PSTATE(___ps);
   ___msection *mat_sec = 0;
+  ___msection *new_surv_sec = 0;
 
-  if (___vms->mem.minor_surv_enabled_ != 0 && ___vms->mem.custom_msection_alloc_ == 0)
+  if ((___vms->mem.minor_surv_enabled_ != 0 || ___vms->mem.nb_msections_survivor_ != 0) &&
+      ___vms->mem.custom_msection_alloc_ == 0)
     {
       ___msection *csec =
         ___CAST(___msection*, ___CAST(___UWORD, start) & ~___GC_MSECTION_ALIGN_MASK);
-      if (csec != 0 && (csec->gc_gen == 1 || csec->gc_role == 1 || csec->gc_role == 3))
+      unsigned char crole = (csec != 0) ? ___U8_LOAD_ACQUIRE(&csec->gc_role) : 0;
+      if (csec != 0 && (csec->gc_gen == 1 || crole == 1 || crole == 3))
         mat_sec = csec;
+      else if (csec != 0 && csec->gc_gen == 0 && crole == 7 &&
+               ___vms->mem.nb_msections_survivor_ > 0)
+        new_surv_sec = csec;
     }
 
 #ifdef ENABLE_GC_ACTLOG_SCAN_COMPLETE_HEAP_CHUNK
@@ -121,18 +127,29 @@ ___WORD *start;)
 
   if (mat_sec != 0)
     {
-      while (!___TESTTYPE(head = *ptr, ___FORW))
+      while (!___TESTTYPE(head = ___WORD_LOAD_ACQUIRE(___CAST(___VOLATILE ___WORD*, ptr)), ___FORW))
         {
           ___WORD *obj_lo = ptr;
           ___ps->mem.gc_saw_surv_ = 0;
           scan_and_advance(ptr, head);
           if (___EXPECT_FALSE(___ps->mem.gc_saw_surv_ != 0))
-            gc_dirty_mature_range (mat_sec, obj_lo, ptr);
+            gc_dirty_mature_range (___VMSTATE_FROM_PSTATE(___ps), mat_sec, obj_lo, ptr);
+        }
+    }
+  else if (new_surv_sec != 0)
+    {
+      while (!___TESTTYPE(head = ___WORD_LOAD_ACQUIRE(___CAST(___VOLATILE ___WORD*, ptr)), ___FORW))
+        {
+          ___WORD *obj_lo = ptr;
+          ___ps->mem.gc_saw_old_surv_ = 0;
+          scan_and_advance(ptr, head);
+          if (___EXPECT_FALSE(___ps->mem.gc_saw_old_surv_ != 0))
+            gc_dirty_mature_range (___VMSTATE_FROM_PSTATE(___ps), new_surv_sec, obj_lo, ptr);
         }
     }
   else
     {
-      while (!___TESTTYPE(head = *ptr, ___FORW)) /* not end of complete chunk? */
+      while (!___TESTTYPE(head = ___WORD_LOAD_ACQUIRE(___CAST(___VOLATILE ___WORD*, ptr)), ___FORW)) /* not end of complete chunk? */
         {
           scan_and_advance(ptr, head); /* note: this advances ptr */
         }
@@ -158,7 +175,8 @@ ___PSDKR)
       ___WORD head;
       {
         ___BOOL track_mat =
-          (___VMSTATE_FROM_PSTATE(___ps)->mem.minor_surv_enabled_ != 0 &&
+          ((___VMSTATE_FROM_PSTATE(___ps)->mem.minor_surv_enabled_ != 0 ||
+            ___VMSTATE_FROM_PSTATE(___ps)->mem.nb_msections_survivor_ != 0) &&
            heap_msection != 0 &&
            heap_msection != stack_msection);
         while (ptr != alloc_heap_ptr)
@@ -177,7 +195,7 @@ ___PSDKR)
                       (___VMSTATE_FROM_PSTATE(___ps)->mem.custom_msection_alloc_ == 0)
                       ? ___CAST(___msection*, ___CAST(___UWORD, obj_lo) & ~___GC_MSECTION_ALIGN_MASK)
                       : cur_mat;
-                    gc_dirty_mature_range (osec, obj_lo, ptr);
+                    gc_dirty_mature_range (___VMSTATE_FROM_PSTATE(___ps), osec, obj_lo, ptr);
                   }
               }
             else
@@ -204,18 +222,20 @@ ___PSDKR)
         }
 
       if (ptr == alloc_heap_ptr &&
-          heap_chunks_to_scan_head == heap_chunks_to_scan_tail)
+          ___PTR_LOAD_ACQUIRE(&heap_chunks_to_scan_head) ==
+          ___PTR_LOAD_ACQUIRE(&heap_chunks_to_scan_tail))
         return;
 
 #ifndef ___SINGLE_THREADED_VMS
       ___SPINLOCK_LOCK(heap_chunks_to_scan_lock);
 #endif
 
-      while ((hcsh=heap_chunks_to_scan_head) != heap_chunks_to_scan_tail)
+      while ((hcsh=___CAST(___VOLATILE ___WORD*, ___PTR_LOAD_ACQUIRE(&heap_chunks_to_scan_head))) !=
+             ___CAST(___VOLATILE ___WORD*, ___PTR_LOAD_ACQUIRE(&heap_chunks_to_scan_tail)))
         {
-          ___WORD *cptr = ___UNTAG_AS(*hcsh, ___FORW);
+          ___WORD *cptr = ___UNTAG_AS(___WORD_LOAD_ACQUIRE(hcsh), ___FORW);
 
-          heap_chunks_to_scan_head = cptr;
+          ___PTR_STORE_RELEASE(&heap_chunks_to_scan_head, cptr);
 
           ___SHARED_MEMORY_BARRIER(); /* share heap_chunks_to_scan_head */
 
@@ -258,6 +278,7 @@ ___PSDKR)
       ___SIZE_TS freed_words_still = 0;
 
       young_still_objs = 0;
+      ___ps->mem.young_still_has_ptrs_ = 0;
 
       while (base != 0)
         {
@@ -274,15 +295,27 @@ ___PSDKR)
           else
             {
               ___WORD promoted_mark = ___STILL_MATURE_CLEAN;
-              if (___VMSTATE_FROM_PSTATE(___ps)->mem.minor_surv_enabled_ != 0 &&
-                  ___subtype_has_scmobj_ptrs(___HD_SUBTYPE(base[___STILL_HEADER])))
+              int psub = ___HD_SUBTYPE(base[___STILL_HEADER]);
+              if (___subtype_has_scmobj_ptrs(psub))
                 {
-                  promoted_mark = ___STILL_MATURE_DIRTY;
-                  ___ps->mem.still_surv_retained_ = 1;
+                  ___ps->mem.still_ptr_count_++;
+                  if (psub == ___sWEAK)
+                    ___ps->mem.still_weak_count_++;
+                  if (___EXPECT_FALSE(___GC_ATOMIC_LOAD_RELAXED(&___VMSTATE_FROM_PSTATE(___ps)->mem.evac_tracked_state_) != 0))
+                    ___WORD_STORE_RELEASE(&___VMSTATE_FROM_PSTATE(___ps)->mem.evac_inbound_still_dirty_, 1);
+                  if (___VMSTATE_FROM_PSTATE(___ps)->mem.minor_surv_enabled_ != 0 ||
+                      ___VMSTATE_FROM_PSTATE(___ps)->mem.nb_msections_survivor_ != 0)
+                    {
+                      promoted_mark = ___STILL_MATURE_DIRTY;
+                      ___ps->mem.still_surv_retained_ = 1;
+                    }
                 }
-              if (___WORD_LOAD_ACQUIRE(&___VMSTATE_FROM_PSTATE(___ps)->mem.major_phase_)
+              if (___GC_ATOMIC_LOAD_ACQUIRE(&___VMSTATE_FROM_PSTATE(___ps)->mem.major_phase_)
                   != ___GC_MAJOR_IDLE)
-                promoted_mark |= ___STILL_MAJOR_MARK_BIT; /* black-allocate post-snapshot */
+                {
+                  promoted_mark |= ___STILL_MAJOR_MARK_BIT; /* black-allocate post-snapshot */
+                  ___ps->mem.still_major_bits_clean_ = 0;
+                }
               base[___STILL_MARK] = promoted_mark;
               base[___STILL_LINK] = still_objs;
               still_objs = ___CAST(___WORD, base);
@@ -303,6 +336,8 @@ ___PSDKR)
     ___WORD *last = &still_objs;
     ___WORD *base = ___CAST(___WORD*, *last);
     ___SIZE_TS live_words_still = 0;
+    ___WORD ptr_cnt = 0;
+    ___WORD weak_cnt = 0;
 
     while (base != 0)
       {
@@ -317,6 +352,13 @@ ___PSDKR)
           }
         else
           {
+            int ssub = ___HD_SUBTYPE(base[___STILL_HEADER]);
+            if (___subtype_has_scmobj_ptrs(ssub))
+              {
+                ptr_cnt++;
+                if (ssub == ___sWEAK)
+                  weak_cnt++;
+              }
             base[___STILL_MARK] = ___STILL_MATURE_CLEAN;
             live_words_still += base[___STILL_LENGTH];
             *last = ___CAST(___WORD, base);
@@ -327,6 +369,7 @@ ___PSDKR)
 
     base = ___CAST(___WORD*, young_still_objs);
     young_still_objs = 0;
+      ___ps->mem.young_still_has_ptrs_ = 0;
 
     while (base != 0)
       {
@@ -341,6 +384,13 @@ ___PSDKR)
           }
         else
           {
+            int ssub = ___HD_SUBTYPE(base[___STILL_HEADER]);
+            if (___subtype_has_scmobj_ptrs(ssub))
+              {
+                ptr_cnt++;
+                if (ssub == ___sWEAK)
+                  weak_cnt++;
+              }
             base[___STILL_MARK] = ___STILL_MATURE_CLEAN;
             live_words_still += base[___STILL_LENGTH];
             *last = ___CAST(___WORD, base);
@@ -353,6 +403,9 @@ ___PSDKR)
 
     words_still_objs = live_words_still;
     words_still_objs_deferred = 0;
+    ___ps->mem.still_ptr_count_ = ptr_cnt;
+    ___ps->mem.still_weak_count_ = weak_cnt;
+    ___ps->mem.still_major_bits_clean_ = 1;
   }
 }
 
@@ -387,6 +440,9 @@ ___processor_state ___ps;)
 
   still_objs = 0;
   young_still_objs = 0;
+      ___ps->mem.young_still_has_ptrs_ = 0;
+  ___ps->mem.still_ptr_count_ = 0;
+  ___ps->mem.still_weak_count_ = 0;
 
   free_still_list (young);
   free_still_list (mature);

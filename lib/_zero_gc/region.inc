@@ -488,8 +488,8 @@ int *violation_out;)
   /* Arm write-barrier trap on external pointer stores (zero cost on normal mutators). */
   hot_ps->mem.satb_active_ = 1;
   hot_ps->mem.smp_active_ = 0;
-  hot_ps->mem.wb_flags_ = 1u;
-  hot_ps->mem.alloc_msection_base_ = 0;
+  ___GC_SET_ALLOC_MSECTION_BASE (hot_ps, 0);
+  ___GC_SYNC_WB_FLAGS (hot_ps);
 
   hot_ps->zero_gc_region_active_ = 1;
   hot_ps->zero_gc_violation_ = ___ZERO_GC_VIOLATION_NONE;

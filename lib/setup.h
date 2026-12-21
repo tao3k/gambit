@@ -135,6 +135,11 @@ extern int ___sync_active_count
         ());
 
 
+extern int ___sync_active_mutator_count
+   ___P((___virtual_machine_state ___vms),
+        ());
+
+
 extern int ___sync_active_rank
    ___P((___virtual_machine_state ___vms,
          int id),

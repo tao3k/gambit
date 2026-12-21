@@ -274,6 +274,54 @@
 (define targ-proc-cur-bb-lbl        #f)
 (define targ-proc-zero-gc-allocated? #f)
 (define targ-proc-zgc-f64-analysis  #f)
+(define targ-bb-fresh-young-locs    '())
+
+;; Basic-block fresh-young allocation tracking for initializing-store
+;; write-barrier elision (sound: cleared on every BB start, safepoint,
+;; closure capture, global/non-fresh escape, and terminator).
+
+(define (targ-fresh-young-clear!)
+  (set! targ-bb-fresh-young-locs '()))
+
+(define (targ-fresh-young-loc? loc)
+  (and (or (reg? loc) (stk? loc))
+       (let loop ((l targ-bb-fresh-young-locs))
+         (and (pair? l)
+              (or (equal? (car l) loc)
+                  (loop (cdr l)))))))
+
+(define (targ-fresh-young-kill! loc)
+  (if (pair? targ-bb-fresh-young-locs)
+      (set! targ-bb-fresh-young-locs
+        (let loop ((l targ-bb-fresh-young-locs) (acc '()))
+          (cond ((null? l) (reverse acc))
+                ((equal? (car l) loc) (loop (cdr l) acc))
+                (else (loop (cdr l) (cons (car l) acc))))))))
+
+(define (targ-fresh-young-add! loc)
+  (if (and (or (reg? loc) (stk? loc))
+           (not (targ-fresh-young-loc? loc)))
+      (set! targ-bb-fresh-young-locs (cons loc targ-bb-fresh-young-locs))))
+
+(define (targ-fresh-young-ctor-prim? pname)
+  (and (member pname
+               '("##cons" "##xcons" "##quasi-cons"
+                 "##list" "##quasi-list"
+                 "##box"
+                 "##vector" "##quasi-vector" "##make-vector-small"
+                 "##structure"))
+       #t))
+
+(define (targ-fresh-young-mutator-macro? name)
+  (and (member name
+               '("SETCAR" "SETCDR" "SETBOX" "VECTORSET" "UNCHECKEDSTRUCTURESET"))
+       #t))
+
+(define (targ-fresh-young-mutator-prim? pname)
+  (and (member pname
+               '("##set-car!" "##set-cdr!" "##set-box!"
+                 "##vector-set!" "##unchecked-structure-set!"))
+       #t))
 
 ;; Emit a piece of code
 
@@ -396,6 +444,7 @@
 (define (targ-check-conditions heap flo ssb poll sn)
   (if (or heap ssb poll)
       (let ((lbl (targ-new-lbl)))
+        (targ-fresh-young-clear!)
 
         (if heap (targ-need-heap))
         (if ssb (targ-need-ssb))
@@ -433,7 +482,8 @@
   (set! targ-proc-heap-reserved 0)
   (set! targ-proc-flo-reserved 0)
   (set! targ-proc-ssb-reserved 0)
-  (set! targ-proc-fp fs))
+  (set! targ-proc-fp fs)
+  (targ-fresh-young-clear!))
 
 (define (targ-begin-fr) ; start of a floating point region
   (targ-fp-cache-init))

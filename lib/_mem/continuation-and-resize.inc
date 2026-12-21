@@ -15,7 +15,7 @@ ___PSDKR)
   if (___ps->mem.gc_wm_cut_fp_ != 0)
     {
       /*
-       * Phase 2 of stack watermark promotion (strictly after all marking):
+       * Second pass of stack watermark promotion (strictly after all marking):
        * copy only the hot slice [fp, gc_wm_cut_fp_) into the fresh stack
        * section and install a break frame linked to the mature ___sFRAME chain.
        */
@@ -136,6 +136,7 @@ ___BOOL force_contract;)
    */
 
   determine_occupied_words (___vms);
+  ___WORD_STORE_RELAXED(&___vms->mem.nb_msections_full_eden_, 0);
 
   /*
    * Determine the strict minimum number of msections required after
@@ -154,15 +155,27 @@ ___BOOL force_contract;)
            nb_msections_stacks));
 
   /*
-   * Collapse-aware history decay: explicit GC collapses burst history in 1 GC;
-   * automatic GC decays stale history by 25% once live demand drops below half.
+   * Collapse-aware history decay: explicit GC or post-sweep mature collapse
+   * (>=50% dead mature sections unlinked) collapses burst history in 1 GC;
+   * normal automatic GC decays stale history by 25% once demand drops <50%.
    */
+
+  ___BOOL sweep_collapsed = (___vms->mem.major_sweep_collapsed_ != 0);
+  ___vms->mem.major_sweep_collapsed_ = 0;
 
   {
     ___SIZE_TS current_target =
       adjust_heap (occupied_words_movable + occupied_words_still + requested_words_still) +
       normal_overflow_reserve;
-    decay_target_heap_space_history (___vms, current_target, force_contract);
+    ___SIZE_TS pre_hist = max_target_heap_space_in_recent_history (___vms);
+    ___BOOL immediate_history_collapse =
+      gc_policy_should_collapse_history (force_contract,
+                                         sweep_collapsed,
+                                         ___GSTATE->setup_params.max_heap,
+                                         current_target,
+                                         pre_hist,
+                                         ___vms->mem.low_water_streak_);
+    decay_target_heap_space_history (___vms, current_target, immediate_history_collapse);
   }
 
   recent_history = max_target_heap_space_in_recent_history (___vms);
@@ -211,7 +224,10 @@ ___BOOL force_contract;)
        *     (capped at ___GC_HIGH_SURVIVAL_STRIDE_CAP_SECS) for O(log L) builds.
        */
       if (force_contract)
-        ___vms->mem.high_survival_streak_ = 0;
+        {
+          ___vms->mem.high_survival_streak_ = 0;
+          ___vms->mem.minor_surv_rate_ema_ = 0u;
+        }
 
       if (!force_contract &&
           (nb_msections_mature + nb_msections_survivor) > 0 &&
@@ -219,52 +235,24 @@ ___BOOL force_contract;)
           !___GSTATE->mem.live_percent_explicit)
         {
           int retained_secs = nb_msections_mature + nb_msections_survivor;
-          int nursery_cap =
-            gc_high_survival_nursery_cap_sections (retained_secs,
-                                                   ___vms->mem.high_survival_streak_);
-          int gen_cap_sections =
-            retained_secs +
-            nb_msections_stacks +
-            nursery_cap +
-            compute_nb_msections_needed(occupied_words_still + normal_overflow_reserve);
-          int floor_sections = lower_bound_nb_sections;
+          int smp_floor = 0;
           if (___GSTATE->setup_params.max_heap == 0 && target_processor_count > 1)
-            {
-              int smp_floor =
-                retained_secs +
-                compute_nb_msections_min(target_processor_count) +
-                compute_nb_msections_needed(occupied_words_still + normal_overflow_reserve) +
-                gc_smp_nursery_headroom(target_processor_count);
-              SET_MAX(floor_sections, smp_floor);
-            }
-          SET_MAX(gen_cap_sections, floor_sections);
-          {
-            ___SIZE_TS gen_cap_words =
-              ___CAST(___SIZE_TS, gen_cap_sections) * ___MSECTION_SIZE +
-              occupied_words_still;
-            SET_MIN(target_heap_space, gen_cap_words);
-          }
-          if ((___vms->mem.high_survival_streak_ >= 2 && retained_secs >= 2) ||
-              (___vms->mem.high_survival_streak_ >= 1 && retained_secs >= 1 && retained_secs <= 48))
-            {
-              int ramp_cap = (retained_secs > 64) ? 96 : 128;
-              int ramp_nursery = retained_secs * 2;
-              if (ramp_nursery > ___GC_HIGH_SURVIVAL_STRIDE_CAP_SECS)
-                ramp_nursery = ___GC_HIGH_SURVIVAL_STRIDE_CAP_SECS;
-              if (ramp_nursery > ramp_cap)
-                ramp_nursery = ramp_cap;
-              {
-                int ramp_target =
-                  retained_secs +
-                  nb_msections_stacks +
-                  ramp_nursery +
-                  compute_nb_msections_needed(occupied_words_still + normal_overflow_reserve);
-                ___SIZE_TS ramp_words =
-                  ___CAST(___SIZE_TS, ramp_target) * ___MSECTION_SIZE +
-                  occupied_words_still;
-                SET_MAX(target_heap_space, ramp_words);
-              }
-            }
+            smp_floor =
+              retained_secs +
+              compute_nb_msections_min(target_processor_count) +
+              compute_nb_msections_needed(occupied_words_still + normal_overflow_reserve) +
+              gc_smp_nursery_headroom(target_processor_count);
+          target_heap_space = gc_policy_bound_target_heap_words
+            (target_heap_space,
+             retained_secs,
+             nb_msections_stacks,
+             occupied_words_still,
+             normal_overflow_reserve,
+             lower_bound_nb_sections,
+             target_processor_count,
+             ___GSTATE->setup_params.max_heap,
+             ___vms->mem.high_survival_streak_,
+             smp_floor);
         }
 
       ths = target_heap_space; /* remember target_heap_space for history */
@@ -277,8 +265,9 @@ ___BOOL force_contract;)
        * Compute the number of msections required after the GC.
        */
 
-      target_nb_sections = compute_nb_msections_needed(target_movable_space) +
-                           nb_msections_stacks;
+      target_nb_sections =
+        compute_nb_msections_needed(target_movable_space) +
+        nb_msections_stacks;
 
       SET_MAX(target_nb_sections, lower_bound_nb_sections);
 
@@ -364,15 +353,18 @@ ___BOOL force_contract;)
     }
 
   /* Never contract below mature + per-processor stack/heap sections + overflow
-   * reserve sections (+ small young runway when unbounded and not explicitly
-   * contracting, preventing 190 KiB nursery starvation once mature >= 2). */
+   * reserve sections (+ scaled young runway when unbounded and not explicitly
+   * contracting, avoiding both nursery starvation on large mature heaps and
+   * page-fault bloat on tiny p1 heaps). */
   {
+    int retained_ms = nb_msections_mature + nb_msections_survivor;
     int min_young_runway =
-      (!force_contract && (nb_msections_mature + nb_msections_survivor) > 0 && ___GSTATE->setup_params.max_heap == 0)
+      (!force_contract && !___GSTATE->mem.min_heap_explicit &&
+       retained_ms > 0 && ___GSTATE->setup_params.max_heap == 0)
       ? 4
       : 0;
     int min_post_gc =
-      nb_msections_mature + nb_msections_survivor +
+      retained_ms +
       compute_nb_msections_min(target_processor_count) +
       compute_nb_msections_needed(normal_overflow_reserve) +
       min_young_runway;
@@ -382,23 +374,38 @@ ___BOOL force_contract;)
 
   {
     int prev_nb_sections = (the_msections != 0) ? the_msections->nb_sections : 0;
-    /* Hysteresis deadband on automatic contraction prevents 1-section
-     * mmap/munmap page-fault thrashing while still contracting promptly
-     * on explicit (##gc) (force_contract) or >25% live-set drops. */
-    if (!force_contract &&
-        ___GSTATE->setup_params.max_heap == 0 &&
-        prev_nb_sections > 0 &&
-        target_nb_sections < prev_nb_sections)
-      {
-        int deadband = (prev_nb_sections >> 2) + 2;
-        if (prev_nb_sections - target_nb_sections < deadband)
-          target_nb_sections = prev_nb_sections;
-      }
-    adjust_msections (&the_msections, target_nb_sections);
-    if (force_contract || target_nb_sections <= 4)
-      flush_warm_msection_pool ();
+    int pre_gc_nb_sections = ___vms->mem.pre_gc_nb_sections_;
+    int retained_ms_now = nb_msections_mature + nb_msections_survivor;
+    ___vms->mem.pre_gc_nb_sections_ = 0;
+    target_nb_sections = gc_policy_apply_contraction_deadband
+      (target_nb_sections,
+       prev_nb_sections,
+       pre_gc_nb_sections,
+       retained_ms_now,
+       ___vms->mem.high_survival_streak_,
+       force_contract,
+       sweep_collapsed,
+       ___GSTATE->setup_params.max_heap,
+       &___vms->mem.low_water_streak_);
+    /* Unconditional STW Hint-Table Coherence Barrier (Pillar 1): evict any
+     * dead mature sections unlinked during sweep/evac even when the heap holds
+     * steady under hysteresis or expands during OP_VM_RESIZE. */
+    gc_compact_all_mature_hint_tables_vmstate (___vms);
+    if (target_nb_sections < prev_nb_sections)
+      ___vms->mem.young_tail_needs_virgin_sweep_ = 1;
+    adjust_msections (___vms, &the_msections, target_nb_sections);
+    if (force_contract)
+      flush_warm_msection_pool (___vms);
+    else if (sweep_collapsed && target_nb_sections < prev_nb_sections)
+      trim_warm_msection_pool (___vms, 8);
     if (the_msections != 0 && the_msections->nb_sections != prev_nb_sections)
       {
+        if (the_msections->nb_sections < prev_nb_sections)
+          {
+            ___WORD_STORE_RELEASE(&___vms->mem.dirty_sec_hint_overflow_, 1);
+            ___WORD_STORE_RELEASE(&___vms->mem.post_snap_sec_hint_overflow_, 1);
+            ___WORD_STORE_RELEASE(&___vms->mem.weak_sec_hint_overflow_, 1);
+          }
         gc_refresh_young_head (___vms);
         gc_radix_rebuild (___vms);
       }
@@ -669,21 +676,21 @@ ___PSDKR)
           ___processor_state ps = ___PSTATE_FROM_PROCESSOR_ID((i + i%(np-1) + 1) % np,___vms);
           ___VOLATILE ___WORD *hcsh;
 
-          if (ps->mem.heap_chunks_to_scan_head_ !=
-              ps->mem.heap_chunks_to_scan_tail_)
+          if (___PTR_LOAD_ACQUIRE(&ps->mem.heap_chunks_to_scan_head_) !=
+              ___PTR_LOAD_ACQUIRE(&ps->mem.heap_chunks_to_scan_tail_))
             {
               /* only try stealing when chunk FIFO is non-empty */
 
               ___SPINLOCK_LOCK(ps->mem.heap_chunks_to_scan_lock_);
 
-              if ((hcsh=ps->mem.heap_chunks_to_scan_head_) !=
-                  ps->mem.heap_chunks_to_scan_tail_)
+              if ((hcsh=___CAST(___VOLATILE ___WORD*, ___PTR_LOAD_ACQUIRE(&ps->mem.heap_chunks_to_scan_head_))) !=
+                  ___CAST(___VOLATILE ___WORD*, ___PTR_LOAD_ACQUIRE(&ps->mem.heap_chunks_to_scan_tail_)))
                 {
                   /* chunk FIFO is really non-empty */
 
-                  ___WORD *ptr = ___UNTAG_AS(*hcsh, ___FORW);
+                  ___WORD *ptr = ___UNTAG_AS(___WORD_LOAD_ACQUIRE(hcsh), ___FORW);
 
-                  ps->mem.heap_chunks_to_scan_head_ = ptr;
+                  ___PTR_STORE_RELEASE(&ps->mem.heap_chunks_to_scan_head_, ptr);
 
                   ___SHARED_MEMORY_BARRIER(); /* share heap_chunks_to_scan_head */
 
@@ -773,6 +780,12 @@ ___BOOL force_contract;)
 
   if (is_coord)
     {
+#ifndef ___SINGLE_THREADED_VMS
+      ___vms->mem.gc_is_single_worker_ = (___sync_active_count(___vms) <= 1) ? 1u : 0u;
+#else
+      ___vms->mem.gc_is_single_worker_ = 1u;
+#endif
+      ___vms->mem.full_compact_radix_dirty_ = 0u;
       gc_commit_plab_sections_stw (___vms);
       ___vms->mem.gc_is_minor_ =
         gc_select_minor_or_full (___vms, requested_words_still, force_contract);

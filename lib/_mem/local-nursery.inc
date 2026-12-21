@@ -327,7 +327,7 @@ ___processor_state ___ps;)
   ___WORD phase;
 
   ___gc_poll_async_major_handshake (___ps, 1);
-  phase = ___WORD_LOAD_ACQUIRE(&___vms->mem.major_phase_);
+  phase = ___GC_ATOMIC_LOAD_ACQUIRE(&___vms->mem.major_phase_);
 
   if (phase == ___GC_MAJOR_IM_SYNC1 ||
       phase == ___GC_MAJOR_IM_SYNC2 ||
@@ -339,7 +339,7 @@ ___processor_state ___ps;)
 
   if (phase == ___GC_MAJOR_CONCURRENT_MARK)
     {
-      major_mark_step (___ps, ___GC_MAJOR_CONCURRENT_BUDGET);
+      major_mark_step (___ps, major_mutator_mark_budget (___vms));
       if (___WORD_LOAD_ACQUIRE(&___vms->mem.major_mark_quiescence_) == 0)
         (void)major_async_try_initiate_rm (___ps, 1);
       return 0;
@@ -348,21 +348,82 @@ ___processor_state ___ps;)
   if (phase == ___GC_MAJOR_CONCURRENT_SWEEP)
     {
       major_sweep_step (___ps, 2);
-      {
-        ___WORD lim = ___WORD_LOAD_ACQUIRE(&___vms->mem.major_sweep_limit_);
-        if (lim > 0 &&
-            ___WORD_LOAD_ACQUIRE(&___vms->mem.major_phase_) == ___GC_MAJOR_CONCURRENT_SWEEP &&
-            ___WORD_LOAD_ACQUIRE(&___vms->mem.major_sweep_done_) >= lim &&
-            !major_async_try_finalize_sweep (___ps))
-          return 1;
-      }
+      if (___GC_ATOMIC_LOAD_ACQUIRE(&___vms->mem.major_phase_) == ___GC_MAJOR_CONCURRENT_SWEEP &&
+          major_sweep_is_complete (___vms) &&
+          !major_async_try_finalize_sweep (___ps))
+        return 1;
       return 0;
     }
+
+  if (phase == ___GC_MAJOR_IDLE && ___vms->mem.major_deferred_compact_pending_ != 0)
+    return 1;
 
   if (phase == ___GC_MAJOR_IDLE && major_async_should_start_im (___vms))
     {
       (void)major_async_try_initiate_im (___ps, 1);
       return 0;
+    }
+
+  /* Single-active SMP anti-starvation: when A1 withholds concurrent SATB
+   * (active_mutators == 1 on -pN), zero-STW local nursery recycling must still
+   * honor the 4x mature allocation pacing budget by yielding once to trigger
+   * deferred FULL_COMPACT so dropped mature bursts are reclaimed automatically. */
+  if (phase == ___GC_MAJOR_IDLE &&
+      ___vms->mem.nb_msections_mature_ >= 8 &&
+      ___vms->mem.occupied_words_mature_movable_ > 0 &&
+      !gc_policy_allow_concurrent_satb (___vms->processor_count,
+                                        ___sync_active_mutator_count (___vms)))
+    {
+      ___SIZE_TS total_mature =
+        ___vms->mem.occupied_words_mature_movable_ + ___vms->mem.occupied_words_still_;
+      ___SIZE_TS pacing_thresh = total_mature << 2;
+      ___SIZE_TS min_pacing = ___CAST(___SIZE_TS, 16) * ___MSECTION_SIZE;
+      ___SIZE_TS total_churn =
+        ___CAST(___SIZE_TS, ___WORD_LOAD_ACQUIRE(&___vms->mem.minor_young_words_since_major_)) +
+        ___ps->mem.local_young_reclaimed_words_;
+      if (pacing_thresh < min_pacing)
+        pacing_thresh = min_pacing;
+      if (total_churn >= pacing_thresh)
+        {
+          ___vms->mem.major_deferred_compact_pending_ = 1;
+          return 1;
+        }
+    }
+
+  /* Idle-heap contraction anti-starvation: after >= 2 MiB of zero-STW local
+   * churn, if a post-burst sweep collapsed or idle sections far exceed an
+   * empty/tiny non-ramping mature heap (> 4x active + 32), yield once so
+   * resize_heap can contract idle burst memory back to the OS without
+   * interrupting active high-survival ramp nurseries (e.g. perm9). */
+  if (phase == ___GC_MAJOR_IDLE &&
+      ___GSTATE->setup_params.max_heap == 0 &&
+      !___GSTATE->mem.min_heap_explicit &&
+      ___vms->mem.the_msections_ != 0 &&
+      ___ps->mem.local_young_reclaimed_words_ >= (___CAST(___SIZE_TS, ___MSECTION_SIZE) << 1))
+    {
+      int active_secs =
+        ___vms->mem.nb_msections_mature_ +
+        ___vms->mem.nb_msections_survivor_ +
+        ___vms->mem.nb_msections_assigned_ +
+        gc_smp_nursery_headroom (___vms->processor_count) + 8;
+      ___BOOL post_burst_idle =
+        (___vms->mem.major_sweep_collapsed_ != 0 ||
+         (___vms->mem.nb_msections_mature_ < 8 &&
+          ___vms->mem.high_survival_streak_ == 0 &&
+          ___vms->mem.the_msections_->nb_sections > (active_secs << 1) + 16));
+      if (post_burst_idle &&
+          ___vms->mem.the_msections_->nb_sections > (active_secs << 1) + 16)
+        {
+          ___SIZE_TS flush_w = ___ps->mem.local_young_reclaimed_words_;
+          ___ps->mem.local_young_reclaimed_words_ = 0;
+#ifndef ___SINGLE_THREADED_VMS
+          ___WORD_FETCH_ADD_RELEASE(&___vms->mem.minor_young_words_since_major_,
+                                    ___CAST(___WORD, flush_w));
+#else
+          ___vms->mem.minor_young_words_since_major_ += ___CAST(___WORD, flush_w);
+#endif
+          return 1;
+        }
     }
 
   return 0;
@@ -399,7 +460,8 @@ ___processor_state ___ps;)
 
   if (___WORD_LOAD_RELAXED(&___ps->mem.local_young_escaped_) != 0 ||
       words_prev_msections != 0 ||
-      young_still_objs != 0 ||
+      ___ps->mem.young_still_has_ptrs_ != 0 ||
+      words_still_objs_deferred > (___MSECTION_SIZE >> 1) ||
       sec == 0 ||
       sec == stack_msection ||
       sec->gc_gen != 0 ||

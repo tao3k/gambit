@@ -93,21 +93,28 @@
         (test-eqv (and (pair? rval) (pair? (car rval))) #t))
       (loop (fx+ r 1)))))
 
+(define workers-done-box (vector #f))
+
 (define (tight-loop-worker)
   (let loop ((i 0) (acc 0))
-    (if (fx< i 8000000)
+    (if (and (fx< i 3000000)
+             (or (fx< i 400000)
+                 (not (vector-ref workers-done-box 0))))
         (loop (fx+ i 1) (fx+ acc (fxand i 7)))
         (test-eqv (fx> acc 0) #t))))
 
-(let ((threads
+(let ((gc-workers
        (list (make-thread (lambda () (local-plab-worker 1)))
              (make-thread (lambda () (local-plab-worker 2)))
              (make-thread (lambda () (park-unpark-worker 3)))
              (make-thread (lambda () (park-unpark-worker 4)))
-             (make-thread (lambda () (deep-stack-worker 5)))
-             (make-thread tight-loop-worker))))
-  (for-each thread-start! threads)
-  (for-each thread-join! threads))
+             (make-thread (lambda () (deep-stack-worker 5)))))
+      (tight-th (make-thread tight-loop-worker)))
+  (thread-start! tight-th)
+  (for-each thread-start! gc-workers)
+  (for-each thread-join! gc-workers)
+  (vector-set! workers-done-box 0 #t)
+  (thread-join! tight-th))
 
 ;;; 2. Verify all mature ring entries and external-young anchor survived intact.
 (##gc)

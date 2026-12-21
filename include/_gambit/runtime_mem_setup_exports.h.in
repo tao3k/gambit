@@ -83,6 +83,35 @@ ___IMP_FUNC(void,___gc_write_barrier_slow_val)
          ___WORD *slot_ptr,
          ___SCMOBJ val),
         ());
+#if defined(__GNUC__) || defined(__clang__)
+#define ___GC_TRAP_COLD_ATTR __attribute__((cold))
+#else
+#define ___GC_TRAP_COLD_ATTR
+#endif
+___IMP_FUNC(void,___gc_store_barrier_trap)
+   ___P((___processor_state ___ps,
+         ___SCMOBJ obj,
+         ___WORD *slot_ptr,
+         ___SCMOBJ val),
+        ()) ___GC_TRAP_COLD_ATTR;
+___IMP_FUNC(void,___gc_always_barrier_trap)
+   ___P((___processor_state ___ps,
+         ___SCMOBJ obj,
+         ___WORD *slot_ptr,
+         ___SCMOBJ val),
+        ()) ___GC_TRAP_COLD_ATTR;
+___IMP_FUNC(void,___gc_satb_imm_trap)
+   ___P((___processor_state ___ps,
+         ___WORD *slot_ptr),
+        ()) ___GC_TRAP_COLD_ATTR;
+___IMP_FUNC(void,___gc_store_same3_trap)
+   ___P((___processor_state ___ps,
+         ___SCMOBJ obj,
+         ___WORD *s1,
+         ___WORD *s2,
+         ___WORD *s3,
+         ___SCMOBJ val),
+        ()) ___GC_TRAP_COLD_ATTR;
 ___IMP_FUNC(void,___gc_write_barrier_slow)
    ___P((___processor_state ___ps,
          ___SCMOBJ obj,
@@ -464,6 +493,39 @@ ___IMP_FUNC(void,___enable_interrupts_pstate)
         ());
 #endif
 
+/* Atomically mark a mature section dirty (card_dirty_any: 0 -> 1) and record it
+ * once in the VM-level dirty_sec_hints_[] table for O(dirty) Minor GC scanning. */
+static inline void ___gc_mark_section_dirty_pstate
+   ___P((___processor_state ps,
+         ___msection *sec),
+        (ps,
+         sec)
+___processor_state ps;
+___msection *sec;)
+{
+  if (___EXPECT_FALSE(___WORD_LOAD_RELAXED(&sec->card_dirty_any) == 0))
+    {
+      ___BOOL won;
+#ifndef ___SINGLE_THREADED_VMS
+      won = (___COMPARE_AND_SWAP_WORD(&sec->card_dirty_any, 0, 1) == 0);
+#else
+      sec->card_dirty_any = 1;
+      won = 1;
+#endif
+      if (won)
+        {
+          ___virtual_machine_state vms = ___VMSTATE_FROM_PSTATE(ps);
+          ___WORD idx = ___WORD_FETCH_ADD_ACQ_REL(&vms->mem.dirty_sec_hint_count_, 1);
+          if (idx < ___GC_DIRTY_SEC_HINT_CAP)
+            ___WORD_STORE_RELEASE(
+              ___CAST(___VOLATILE ___WORD*, &vms->mem.dirty_sec_hints_[idx]),
+              ___CAST(___WORD, sec));
+          else
+            ___WORD_STORE_RELEASE(&vms->mem.dirty_sec_hint_overflow_, 1);
+        }
+    }
+}
+
 /* Unified pre-CAS write barrier + SATB shade for vector/structure CAS. */
 static inline ___SCMOBJ ___gc_slot_cas_barrier
    ___P((___processor_state ps,
@@ -510,14 +572,15 @@ void (*satb_val)(___processor_state, ___SCMOBJ);)
                   ___msection *sec = ___CAST(___msection*, a & ~___GC_MSECTION_ALIGN_MASK);
                   ___UWORD cidx = (a & ___GC_MSECTION_ALIGN_MASK) >> (___GC_CARD_SHIFT_WORDS + ___LWS);
                   ___VOLATILE ___U8 *cp = &sec->card_bytes[cidx];
-                  if (___EXPECT_FALSE(___U8_LOAD_RELAXED(cp) == 0))
+                  if (___EXPECT_FALSE(___U8_LOAD_RELAXED(cp) == 0 ||
+                                      ___WORD_LOAD_RELAXED(&sec->card_dirty_any) == 0))
                     {
                       int vt = ___HD_TYP(___WORD_LOAD_RELAXED(___CAST(___VOLATILE ___WORD*, ___BODY0(val) - 1)));
                       if (___EXPECT_TRUE(vt == ___MOVABLE0 || vt == ___STILL))
                         {
-                          ___U8_STORE_RELEASE(cp, 1);
-                          if (___EXPECT_FALSE(___WORD_LOAD_RELAXED(&sec->card_dirty_any) == 0))
-                            ___WORD_STORE_RELEASE(&sec->card_dirty_any, 1);
+                          if (___U8_LOAD_RELAXED(cp) == 0)
+                            ___U8_STORE_RELEASE(cp, 1);
+                          ___gc_mark_section_dirty_pstate (ps, sec);
                         }
                     }
                 }
@@ -525,6 +588,26 @@ void (*satb_val)(___processor_state, ___SCMOBJ);)
                 {
                   if (___EXPECT_FALSE((___WORD_LOAD_RELAXED(___CAST(___VOLATILE ___WORD*, &ob[___GC_STILL_MARK_BODY_OFFSET])) & 3) == ___STILL_MATURE_CLEAN))
                     wb_slow_val (ps, obj, slot_ptr, val);
+                }
+              else if (ot == ___MOVABLE0 && ps->mem.alloc_msection_base_ != 0)
+                {
+                  ___msection *sec = ___CAST(___msection*, a & ~___GC_MSECTION_ALIGN_MASK);
+                  if (___EXPECT_FALSE(sec->gc_gen == 2))
+                    {
+                      ___UWORD cidx = (a & ___GC_MSECTION_ALIGN_MASK) >> (___GC_CARD_SHIFT_WORDS + ___LWS);
+                      ___VOLATILE ___U8 *cp = &sec->card_bytes[cidx];
+                      if (___EXPECT_FALSE(___U8_LOAD_RELAXED(cp) == 0 ||
+                                          ___WORD_LOAD_RELAXED(&sec->card_dirty_any) == 0))
+                        {
+                          int vt = ___HD_TYP(___WORD_LOAD_RELAXED(___CAST(___VOLATILE ___WORD*, ___BODY0(val) - 1)));
+                          if (___EXPECT_TRUE(vt == ___MOVABLE0 || vt == ___STILL))
+                            {
+                              if (___U8_LOAD_RELAXED(cp) == 0)
+                                ___U8_STORE_RELEASE(cp, 1);
+                              ___gc_mark_section_dirty_pstate (ps, sec);
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -567,7 +650,9 @@ void (*satb_val)(___processor_state, ___SCMOBJ);)
       return;
     }
   {
-  ___SCMOBJ old_val = ___WORD_LOAD_RELAXED(___CAST(___VOLATILE ___WORD*, slot_ptr));
+  /* Acquire-pair with ___GC_STORE_SLOT release publication so SATB header
+   * inspection in satb_val() has a happens-before edge from bump-alloc init. */
+  ___SCMOBJ old_val = ___WORD_LOAD_ACQUIRE(___CAST(___VOLATILE ___WORD*, slot_ptr));
   if (___MEM_ALLOCATED(old_val))
     {
       ___UWORD ov_base = ___CAST(___UWORD, old_val) & ~___GC_MSECTION_ALIGN_MASK;
@@ -618,11 +703,8 @@ void (*wb_slow_val)(___processor_state, ___SCMOBJ, ___WORD*, ___SCMOBJ);)
               ___UWORD cidx = (a & ___GC_MSECTION_ALIGN_MASK) >> (___GC_CARD_SHIFT_WORDS + ___LWS);
               ___VOLATILE ___U8 *cp = &sec->card_bytes[cidx];
               if (___EXPECT_FALSE(___U8_LOAD_RELAXED(cp) == 0))
-                {
-                  ___U8_STORE_RELEASE(cp, 1);
-                  if (___EXPECT_FALSE(___WORD_LOAD_RELAXED(&sec->card_dirty_any) == 0))
-                    ___WORD_STORE_RELEASE(&sec->card_dirty_any, 1);
-                }
+                ___U8_STORE_RELEASE(cp, 1);
+              ___gc_mark_section_dirty_pstate (ps, sec);
               if (___WORD_LOAD_RELAXED(&ps->mem.local_young_escaped_) != 0)
                 ps->mem.wb_card_cache_[(a >> (___GC_CARD_SHIFT_WORDS + ___LWS)) & (___GC_WB_CARD_CACHE_SIZE - 1)] =
                   a & ~___CAST(___UWORD, (___GC_CARD_WORDS * ___WS) - 1);
@@ -631,20 +713,37 @@ void (*wb_slow_val)(___processor_state, ___SCMOBJ, ___WORD*, ___SCMOBJ);)
             {
               if (___EXPECT_FALSE((___WORD_LOAD_RELAXED(___CAST(___VOLATILE ___WORD*, &ob[___GC_STILL_MARK_BODY_OFFSET])) & 3) == ___STILL_MATURE_CLEAN))
                 wb_slow_val (ps, obj, slot_ptr, val);
+              if (ps->mem.satb_active_ == 0 &&
+                  ___WORD_LOAD_RELAXED(&ps->mem.local_young_escaped_) != 0 &&
+                  ___GC_ATOMIC_LOAD_RELAXED(&___VMSTATE_FROM_PSTATE(ps)->mem.evac_tracked_state_) == 0)
+                ps->mem.wb_hot_still_obj_ = obj;
             }
           else if (ot == ___MOVABLE0)
             {
-              if (___WORD_LOAD_RELAXED(&ps->mem.local_young_escaped_) != 0)
+              ___UWORD a = ___CAST(___UWORD, slot_ptr);
+              ___msection *sec =
+                (ps->mem.alloc_msection_base_ != 0)
+                ? ___CAST(___msection*, a & ~___GC_MSECTION_ALIGN_MASK)
+                : 0;
+              if (___EXPECT_FALSE(sec != 0 && sec->gc_gen == 2))
                 {
-                  ___UWORD a = ___CAST(___UWORD, slot_ptr);
-                  if (ps->mem.alloc_msection_base_ != 0)
-                    {
-                      ___UWORD sec = a & ~___GC_MSECTION_ALIGN_MASK;
-                      ps->mem.wb_young_sec_cache_[(sec >> (___LWS + 17)) & (___GC_WB_YOUNG_SEC_CACHE_SIZE - 1)] = sec;
-                    }
-                  else
+                  ___UWORD cidx = (a & ___GC_MSECTION_ALIGN_MASK) >> (___GC_CARD_SHIFT_WORDS + ___LWS);
+                  ___VOLATILE ___U8 *cp = &sec->card_bytes[cidx];
+                  if (___EXPECT_FALSE(___U8_LOAD_RELAXED(cp) == 0))
+                    ___U8_STORE_RELEASE(cp, 1);
+                  ___gc_mark_section_dirty_pstate (ps, sec);
+                  if (___WORD_LOAD_RELAXED(&ps->mem.local_young_escaped_) != 0)
                     ps->mem.wb_card_cache_[(a >> (___GC_CARD_SHIFT_WORDS + ___LWS)) & (___GC_WB_CARD_CACHE_SIZE - 1)] =
                       a & ~___CAST(___UWORD, (___GC_CARD_WORDS * ___WS) - 1);
+                }
+              else if (___EXPECT_FALSE(sec == 0))
+                {
+                  wb_slow_val (ps, obj, slot_ptr, val);
+                }
+              else if (___WORD_LOAD_RELAXED(&ps->mem.local_young_escaped_) != 0)
+                {
+                  ___UWORD sec_u = a & ~___GC_MSECTION_ALIGN_MASK;
+                  ps->mem.wb_young_sec_cache_[(sec_u >> (___LWS + 17)) & (___GC_WB_YOUNG_SEC_CACHE_SIZE - 1)] = sec_u;
                 }
             }
           else if (ot == ___PERM && obj == ___PROCESSOR_SCMOBJ(ps))
@@ -658,38 +757,69 @@ void (*wb_slow_val)(___processor_state, ___SCMOBJ, ___WORD*, ___SCMOBJ);)
             }
         }
     }
-  else if (___WORD_LOAD_RELAXED(&ps->mem.local_young_escaped_) != 0 &&
-           ___EXPECT_TRUE(___MEM_ALLOCATED(obj)))
+  else
     {
-      ___WORD *ob = ___BODY0(obj);
-      int ot = ___HD_TYP(___WORD_LOAD_RELAXED(___CAST(___VOLATILE ___WORD*, &ob[-1])));
-      if (ot == ___MOVABLE0)
+      if (vt == ___MOVABLE1)
         {
-          ___UWORD a = ___CAST(___UWORD, slot_ptr);
-          if (ps->mem.alloc_msection_base_ != 0)
+          ___virtual_machine_state vms = ___VMSTATE_FROM_PSTATE(ps);
+          if (___EXPECT_FALSE(___GC_ATOMIC_LOAD_RELAXED(&vms->mem.evac_tracked_state_) != 0 &&
+                              vms->mem.custom_msection_alloc_ == 0))
             {
-              ___UWORD sec = a & ~___GC_MSECTION_ALIGN_MASK;
-              ps->mem.wb_young_sec_cache_[(sec >> (___LWS + 17)) & (___GC_WB_YOUNG_SEC_CACHE_SIZE - 1)] = sec;
+              ___msection *dsec = ___CAST(___msection*,
+                ___CAST(___UWORD, vb) & ~___GC_MSECTION_ALIGN_MASK);
+              if (___EXPECT_FALSE(___U8_LOAD_ACQUIRE(&dsec->evac_tracked) != 0))
+                wb_slow_val (ps, obj, slot_ptr, val);
             }
-          else
-            ps->mem.wb_card_cache_[(a >> (___GC_CARD_SHIFT_WORDS + ___LWS)) & (___GC_WB_CARD_CACHE_SIZE - 1)] =
-              a & ~___CAST(___UWORD, (___GC_CARD_WORDS * ___WS) - 1);
         }
-      else if (ot == ___PERM && obj == ___PROCESSOR_SCMOBJ(ps))
+      if (___WORD_LOAD_RELAXED(&ps->mem.local_young_escaped_) != 0 &&
+          ___EXPECT_TRUE(___MEM_ALLOCATED(obj)))
         {
-          ___UWORD a = ___CAST(___UWORD, slot_ptr);
-          ps->mem.wb_card_cache_[(a >> (___GC_CARD_SHIFT_WORDS + ___LWS)) & (___GC_WB_CARD_CACHE_SIZE - 1)] =
-            a & ~___CAST(___UWORD, (___GC_CARD_WORDS * ___WS) - 1);
-        }
-      else if (ot == ___MOVABLE1)
-        {
-          ___UWORD a = ___CAST(___UWORD, slot_ptr);
-          ___msection *sec = ___CAST(___msection*, a & ~___GC_MSECTION_ALIGN_MASK);
-          ___UWORD cidx = (a & ___GC_MSECTION_ALIGN_MASK) >> (___GC_CARD_SHIFT_WORDS + ___LWS);
-          if (___U8_LOAD_RELAXED(&sec->card_bytes[cidx]) != 0 &&
-              ___WORD_LOAD_RELAXED(&sec->card_dirty_any) != 0)
-            ps->mem.wb_card_cache_[(a >> (___GC_CARD_SHIFT_WORDS + ___LWS)) & (___GC_WB_CARD_CACHE_SIZE - 1)] =
-              a & ~___CAST(___UWORD, (___GC_CARD_WORDS * ___WS) - 1);
+          ___WORD *ob = ___BODY0(obj);
+          int ot = ___HD_TYP(___WORD_LOAD_RELAXED(___CAST(___VOLATILE ___WORD*, &ob[-1])));
+          if (ot == ___MOVABLE0)
+            {
+              ___UWORD a = ___CAST(___UWORD, slot_ptr);
+              if (ps->mem.alloc_msection_base_ != 0)
+                {
+                  ___msection *sec = ___CAST(___msection*, a & ~___GC_MSECTION_ALIGN_MASK);
+                  if (___EXPECT_FALSE(sec->gc_gen == 2))
+                    {
+                      ___UWORD cidx = (a & ___GC_MSECTION_ALIGN_MASK) >> (___GC_CARD_SHIFT_WORDS + ___LWS);
+                      if (___U8_LOAD_RELAXED(&sec->card_bytes[cidx]) != 0 &&
+                          ___WORD_LOAD_RELAXED(&sec->card_dirty_any) != 0)
+                        ps->mem.wb_card_cache_[(a >> (___GC_CARD_SHIFT_WORDS + ___LWS)) & (___GC_WB_CARD_CACHE_SIZE - 1)] =
+                          a & ~___CAST(___UWORD, (___GC_CARD_WORDS * ___WS) - 1);
+                    }
+                  else
+                    {
+                      ___UWORD sec_u = a & ~___GC_MSECTION_ALIGN_MASK;
+                      ps->mem.wb_young_sec_cache_[(sec_u >> (___LWS + 17)) & (___GC_WB_YOUNG_SEC_CACHE_SIZE - 1)] = sec_u;
+                    }
+                }
+            }
+          else if (ot == ___PERM && obj == ___PROCESSOR_SCMOBJ(ps))
+            {
+              ___UWORD a = ___CAST(___UWORD, slot_ptr);
+              ps->mem.wb_card_cache_[(a >> (___GC_CARD_SHIFT_WORDS + ___LWS)) & (___GC_WB_CARD_CACHE_SIZE - 1)] =
+                a & ~___CAST(___UWORD, (___GC_CARD_WORDS * ___WS) - 1);
+            }
+          else if (ot == ___MOVABLE1)
+            {
+              ___UWORD a = ___CAST(___UWORD, slot_ptr);
+              ___msection *sec = ___CAST(___msection*, a & ~___GC_MSECTION_ALIGN_MASK);
+              ___UWORD cidx = (a & ___GC_MSECTION_ALIGN_MASK) >> (___GC_CARD_SHIFT_WORDS + ___LWS);
+              if (___U8_LOAD_RELAXED(&sec->card_bytes[cidx]) != 0 &&
+                  ___WORD_LOAD_RELAXED(&sec->card_dirty_any) != 0)
+                ps->mem.wb_card_cache_[(a >> (___GC_CARD_SHIFT_WORDS + ___LWS)) & (___GC_WB_CARD_CACHE_SIZE - 1)] =
+                  a & ~___CAST(___UWORD, (___GC_CARD_WORDS * ___WS) - 1);
+            }
+          else if (ot == ___STILL)
+            {
+              if ((___WORD_LOAD_RELAXED(___CAST(___VOLATILE ___WORD*, &ob[___GC_STILL_MARK_BODY_OFFSET])) & 3) != ___STILL_MATURE_CLEAN &&
+                  ps->mem.satb_active_ == 0 &&
+                  ___GC_ATOMIC_LOAD_RELAXED(&___VMSTATE_FROM_PSTATE(ps)->mem.evac_tracked_state_) == 0)
+                ps->mem.wb_hot_still_obj_ = obj;
+            }
         }
     }
 }
@@ -718,11 +848,8 @@ void (*wb_slow)(___processor_state, ___SCMOBJ, ___WORD*);)
           ___UWORD cidx = (a & ___GC_MSECTION_ALIGN_MASK) >> (___GC_CARD_SHIFT_WORDS + ___LWS);
           ___VOLATILE ___U8 *cp = &sec->card_bytes[cidx];
           if (___EXPECT_FALSE(___U8_LOAD_RELAXED(cp) == 0))
-            {
-              ___U8_STORE_RELEASE(cp, 1);
-              if (___EXPECT_FALSE(___WORD_LOAD_RELAXED(&sec->card_dirty_any) == 0))
-                ___WORD_STORE_RELEASE(&sec->card_dirty_any, 1);
-            }
+            ___U8_STORE_RELEASE(cp, 1);
+          ___gc_mark_section_dirty_pstate (ps, sec);
           ps->mem.wb_card_cache_[(a >> (___GC_CARD_SHIFT_WORDS + ___LWS)) & (___GC_WB_CARD_CACHE_SIZE - 1)] =
             a & ~___CAST(___UWORD, (___GC_CARD_WORDS * ___WS) - 1);
         }
@@ -736,12 +863,25 @@ void (*wb_slow)(___processor_state, ___SCMOBJ, ___WORD*);)
           ___UWORD a = ___CAST(___UWORD, slot_ptr);
           if (ps->mem.alloc_msection_base_ != 0)
             {
-              ___UWORD sec = a & ~___GC_MSECTION_ALIGN_MASK;
-              ps->mem.wb_young_sec_cache_[(sec >> (___LWS + 17)) & (___GC_WB_YOUNG_SEC_CACHE_SIZE - 1)] = sec;
+              ___msection *sec = ___CAST(___msection*, a & ~___GC_MSECTION_ALIGN_MASK);
+              if (___EXPECT_FALSE(sec->gc_gen == 2))
+                {
+                  ___UWORD cidx = (a & ___GC_MSECTION_ALIGN_MASK) >> (___GC_CARD_SHIFT_WORDS + ___LWS);
+                  ___VOLATILE ___U8 *cp = &sec->card_bytes[cidx];
+                  if (___EXPECT_FALSE(___U8_LOAD_RELAXED(cp) == 0))
+                    ___U8_STORE_RELEASE(cp, 1);
+                  ___gc_mark_section_dirty_pstate (ps, sec);
+                  ps->mem.wb_card_cache_[(a >> (___GC_CARD_SHIFT_WORDS + ___LWS)) & (___GC_WB_CARD_CACHE_SIZE - 1)] =
+                    a & ~___CAST(___UWORD, (___GC_CARD_WORDS * ___WS) - 1);
+                }
+              else
+                {
+                  ___UWORD sec_u = a & ~___GC_MSECTION_ALIGN_MASK;
+                  ps->mem.wb_young_sec_cache_[(sec_u >> (___LWS + 17)) & (___GC_WB_YOUNG_SEC_CACHE_SIZE - 1)] = sec_u;
+                }
             }
           else
-            ps->mem.wb_card_cache_[(a >> (___GC_CARD_SHIFT_WORDS + ___LWS)) & (___GC_WB_CARD_CACHE_SIZE - 1)] =
-              a & ~___CAST(___UWORD, (___GC_CARD_WORDS * ___WS) - 1);
+            wb_slow (ps, obj, slot_ptr);
         }
       else if (ot == ___PERM && obj == ___PROCESSOR_SCMOBJ(ps))
         {
@@ -753,4 +893,10 @@ void (*wb_slow)(___processor_state, ___SCMOBJ, ___WORD*);)
   else
     wb_slow (ps, obj, slot_ptr);
 }
+
+/* Runtime single-frame barrier traps (___gc_store_barrier_trap,
+ * ___gc_always_barrier_trap, ___gc_satb_imm_trap, ___gc_store_same3_trap)
+ * are exported directly from lib/_mem/write-barrier.inc via ___EXT(...)
+ * to eliminate per-TU code duplication, extra function-pointer arguments,
+ * and nested noinline calls on hot mature/btq stores. */
 

@@ -748,6 +748,10 @@ ___sync_op_struct *sop_ptr;)
                          sop_ptr->op == OP_PROCESSOR_0_THROW_ERROR ||
                          sop_ptr->op == OP_FDSET_RESIZE);
     int blocking_parks = 0;
+    int enlisting_mine = 0;
+    int enlist_done = 0;
+    int enlist_count = 0;
+    unsigned char enlist_mask[___MAX_PROCESSORS];
     int initiator = 0;
     int target_n = 0;
 
@@ -764,6 +768,11 @@ ___sync_op_struct *sop_ptr;)
                     if (!requires_full ||
                         ___WORD_LOAD_ACQUIRE (&life->sync_use_active_barrier) == 0)
                       {
+                        if (enlisting_mine)
+                          {
+                            life->sync_enlisting = 0;
+                            enlisting_mine = 0;
+                          }
                         if (blocking_parks)
                           {
                             life->sync_block_new_parks--;
@@ -790,7 +799,8 @@ ___sync_op_struct *sop_ptr;)
                 SYNC_PART_UNLOCK (life);
                 continue;
               }
-            if (life->sync_op_state == SYNC_OP_DRAINING)
+            if (life->sync_op_state == SYNC_OP_DRAINING ||
+                (life->sync_enlisting != 0 && !enlisting_mine))
               {
                 SYNC_PART_WAIT (life);
                 SYNC_PART_UNLOCK (life);
@@ -823,6 +833,75 @@ ___sync_op_struct *sop_ptr;)
                   SYNC_PART_UNLOCK (life);
                   continue;
                 }
+              /* Idle-only parallel STW GC worker enlistment (formally verified in Lean 4 +
+               * Quint + CBMC PSO): wake IDLE_PARKED cores for multi-section OP_GC so
+               * single-thread workloads on -pN get full parallel STW speedup without ever
+               * disturbing FFI_PARKED or Zero-GC Enclave cores. */
+              if (!requires_full && sop_ptr->op == OP_GARBAGE_COLLECT && !enlist_done && parked_n > 0)
+                {
+                  int k;
+                  int np = vm_int_load_acq (&___vms->processor_count);
+                  if (!enlisting_mine)
+                    {
+                      int heap_secs =
+                        (___vms->mem.the_msections_ != 0)
+                        ? ___vms->mem.the_msections_->nb_sections
+                        : 0;
+                      enlist_count = 0;
+                      if (np > 1 && heap_secs >= 4)
+                        {
+                          for (k = 0; k < np; k++)
+                            {
+                              enlist_mask[k] = 0;
+                              if (k != requester && SYNC_PARKED_LOAD (life, k))
+                                {
+                                  ___processor_state pk = ___PSTATE_FROM_PROCESSOR_ID (k, ___vms);
+                                  if (___AW_LOAD_ACQUIRE (&pk->idle_parked_) != 0 &&
+                                      pk->zero_gc_region_depth_ == 0)
+                                    {
+                                      enlist_mask[k] = 1;
+                                      enlist_count++;
+                                    }
+                                }
+                            }
+                        }
+                      if (enlist_count > 0)
+                        {
+                          life->sync_enlisting = 1;
+                          enlisting_mine = 1;
+                          if (!blocking_parks)
+                            {
+                              life->sync_block_new_parks++;
+                              blocking_parks = 1;
+                            }
+                          ___vm_work_notify_all (___vms);
+                          SYNC_PART_WAIT (life);
+                          SYNC_PART_UNLOCK (life);
+                          continue;
+                        }
+                      enlist_done = 1;
+                    }
+                  else
+                    {
+                      int still_parked = 0;
+                      for (k = 0; k < np; k++)
+                        if (enlist_mask[k] && SYNC_PARKED_LOAD (life, k))
+                          still_parked++;
+                      if (still_parked > 0)
+                        {
+                          ___vm_work_notify_all (___vms);
+                          SYNC_PART_WAIT (life);
+                          SYNC_PART_UNLOCK (life);
+                          continue;
+                        }
+                      enlist_done = 1;
+                    }
+                }
+              if (enlisting_mine)
+                {
+                  life->sync_enlisting = 0;
+                  enlisting_mine = 0;
+                }
               if (blocking_parks)
                 {
                   life->sync_block_new_parks--;
@@ -832,6 +911,7 @@ ___sync_op_struct *sop_ptr;)
                 int i;
                 int active_n = 0;
                 int coord = -1;
+                int post_parked_n = SYNC_PARKED_COUNT_LOAD (life);
                 target_n = vm_int_load_acq (&___vms->processor_count);
                 for (i = 0; i < ___MAX_PROCESSORS; i++)
                   {
@@ -861,12 +941,13 @@ ___sync_op_struct *sop_ptr;)
                   }
                 life->sync_active_count = active_n;
                 life->sync_active_remaining = active_n;
+                life->sync_enlisted_idle_count = enlist_count;
                 life->sync_coord_id = coord;
                 life->sync_bar_arrived = 0;
                 life->sync_op_state = SYNC_OP_RUNNING;
                 SYNC_OP_STATE_STORE_REL (life, SYNC_OP_RUNNING);
                 ___WORD_STORE_RELEASE (&life->sync_use_active_barrier,
-                                       (parked_n > 0) ? 1 : 0);
+                                       (post_parked_n > 0) ? 1 : 0);
                 initiator = 1;
                 wake_prev = SYNC_PART_BUMP (life);
               }

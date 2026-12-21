@@ -14,12 +14,19 @@
   '("##fl+" "##fl-" "##fl*" "##fl/"
     "##flabs" "##flmin" "##flmax"
     "##flfloor" "##flceiling" "##fltruncate" "##flround"
-    "##flsqrt" "##flsquare"
+    "##flsqrt" "##flsquare" "##flhypot" "##flfma"
     "##flsin" "##flcos" "##fltan"
-    "##flasin" "##flacos" "##flatan"
+    "##flasin" "##flacos" "##flatan" "##flatan2"
     "##flexp" "##fllog" "##flexpt"
-    "##fixnum->flonum" "##flcopy-sign"
+    "##fixnum->flonum" "##flcopy-sign" "##flcopysign"
     "##f64vector-ref" "##f32vector-ref"))
+
+;; Unboxed 64-bit integer primitive metadata aligned with zero-gc-c99.scm.
+(define zero-gc-s64-result-prims
+  '("##fx+" "##fx-" "##fx*"
+    "##fxand" "##fxior" "##fxxor" "##fxnot"
+    "##fxarithmetic-shift" "##fxarithmetic-shift-left" "##fxarithmetic-shift-right"
+    "##s64vector-ref-fixnum" "##u64vector-ref-fixnum"))
 
 (define (zero-gc-f64-result-prim? prim-name)
   (zero-gc-str-member? prim-name zero-gc-f64-result-prims))

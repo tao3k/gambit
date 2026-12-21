@@ -172,15 +172,23 @@ void *ptr;)
 #define GLOBAL_MEM_UNLOCK()
 #endif
 
+#ifndef ___SINGLE_THREADED_VMS
+#define WARM_POOL_LOCK(vms)   ___MUTEX_LOCK((vms)->mem.warm_pool_lock_)
+#define WARM_POOL_UNLOCK(vms) ___MUTEX_UNLOCK((vms)->mem.warm_pool_lock_)
+#else
+#define WARM_POOL_LOCK(vms)   do { (void)(vms); } while (0)
+#define WARM_POOL_UNLOCK(vms) do { (void)(vms); } while (0)
+#endif
+
 #if (defined(__APPLE__) || defined(__linux__)) && defined(HAVE_SYS_MMAN_H)
 #include <sys/mman.h>
 #endif
 
 #define ___GC_WARM_MSECTION_CAP 64
+#define ___GC_WARM_HOT_KEEP 32
+#define ___GC_WARM_COLD_CAP (___GC_WARM_MSECTION_CAP - ___GC_WARM_HOT_KEEP)
 
-___HIDDEN ___msection *gc_warm_msection_head = 0;
-___HIDDEN int gc_warm_msection_count = 0;
-___HIDDEN int gc_mmap_1x_aligned_hint = 1;
+___HIDDEN ___VOLATILE ___WORD gc_mmap_1x_aligned_hint = 1;
 
 /*
  * Allocate and free self-aligned power-of-2 ___msection blocks
@@ -208,7 +216,7 @@ ___BOOL *is_fresh_os_zero_out;)
 #endif
   void *raw;
 
-  if (gc_mmap_1x_aligned_hint)
+  if (___WORD_LOAD_RELAXED(&gc_mmap_1x_aligned_hint) != 0)
     {
       raw = mmap (0, align, PROT_READ | PROT_WRITE, anon_flags, -1, 0);
       if (raw == MAP_FAILED)
@@ -220,7 +228,7 @@ ___BOOL *is_fresh_os_zero_out;)
           return ___CAST(___msection*, raw);
         }
       munmap (raw, align);
-      gc_mmap_1x_aligned_hint = 0;
+      ___WORD_STORE_RELAXED(&gc_mmap_1x_aligned_hint, 0);
     }
 
   raw = mmap (0, align * 2, PROT_READ | PROT_WRITE, anon_flags, -1, 0);
@@ -278,19 +286,31 @@ ___msection *sec;)
 
 
 ___HIDDEN ___msection *alloc_msection_aligned_ex
-   ___P((___BOOL *is_fresh_os_zero_out),
-        (is_fresh_os_zero_out)
+   ___P((___virtual_machine_state ___vms,
+         ___BOOL *is_fresh_os_zero_out),
+        (___vms,
+         is_fresh_os_zero_out)
+___virtual_machine_state ___vms;
 ___BOOL *is_fresh_os_zero_out;)
 {
   ___msection *sec = 0;
-  GLOBAL_MEM_LOCK();
-  if (gc_warm_msection_head != 0)
+  if (___vms != 0)
     {
-      sec = gc_warm_msection_head;
-      gc_warm_msection_head = sec->next;
-      gc_warm_msection_count--;
+      WARM_POOL_LOCK(___vms);
+      if (___vms->mem.warm_hot_head_ != 0)
+        {
+          sec = ___vms->mem.warm_hot_head_;
+          ___vms->mem.warm_hot_head_ = sec->next;
+          ___vms->mem.warm_hot_count_--;
+        }
+      else if (___vms->mem.warm_cold_head_ != 0)
+        {
+          sec = ___vms->mem.warm_cold_head_;
+          ___vms->mem.warm_cold_head_ = sec->next;
+          ___vms->mem.warm_cold_count_--;
+        }
+      WARM_POOL_UNLOCK(___vms);
     }
-  GLOBAL_MEM_UNLOCK();
   if (sec != 0)
     {
       if (is_fresh_os_zero_out != 0)
@@ -301,48 +321,152 @@ ___BOOL *is_fresh_os_zero_out;)
 }
 
 
+/* Keep a hot resident tier (___GC_WARM_HOT_KEEP = 24 MiB) for zero-fault
+ * nursery reuse, and lazily decommit physical OS pages of excess cold-tier
+ * warm-pool msections while retaining their 1 MiB self-aligned virtual address
+ * mapping (keeping page 0 resident for the intrusive sec->next freelist). */
+___HIDDEN void decommit_msection_aligned_os
+   ___P((___msection *sec),
+        (sec)
+___msection *sec;)
+{
+#if (defined(__APPLE__) || defined(__linux__)) && defined(HAVE_SYS_MMAN_H)
+  if (sec != 0)
+    {
+      size_t skip = 16384u; /* >= 16 KiB Apple Silicon / 4 KiB x86-64 page */
+      if (___CAST(size_t, ___GC_MSECTION_ALIGN_BYTES) > skip)
+        {
+          void *body = ___CAST(void*, ___CAST(char*, sec) + skip);
+          size_t len = ___CAST(size_t, ___GC_MSECTION_ALIGN_BYTES) - skip;
+#if defined(__linux__) && defined(MADV_DONTNEED)
+          (void)madvise (body, len, MADV_DONTNEED);
+#elif defined(__APPLE__) && defined(MADV_FREE_REUSABLE)
+          (void)madvise (body, len, MADV_FREE_REUSABLE);
+#elif defined(MADV_FREE)
+          (void)madvise (body, len, MADV_FREE);
+#endif
+        }
+    }
+#else
+  (void)sec;
+#endif
+}
+
+
 ___HIDDEN void free_msection_aligned_pool
-   ___P((___msection *sec,
+   ___P((___virtual_machine_state ___vms,
+         ___msection *sec,
          ___BOOL allow_cache),
-        (sec,
+        (___vms,
+         sec,
          allow_cache)
+___virtual_machine_state ___vms;
 ___msection *sec;
 ___BOOL allow_cache;)
 {
   if (sec == 0)
     return;
-  if (allow_cache)
+  if (allow_cache && ___vms != 0)
     {
       ___BOOL cached = 0;
-      GLOBAL_MEM_LOCK();
-      if (gc_warm_msection_count < ___GC_WARM_MSECTION_CAP)
+      ___BOOL try_cold = 0;
+      WARM_POOL_LOCK(___vms);
+      if (___vms->mem.warm_hot_count_ < ___GC_WARM_HOT_KEEP)
         {
-          sec->next = gc_warm_msection_head;
-          gc_warm_msection_head = sec;
-          gc_warm_msection_count++;
+          sec->next = ___vms->mem.warm_hot_head_;
+          ___vms->mem.warm_hot_head_ = sec;
+          ___vms->mem.warm_hot_count_++;
           cached = 1;
         }
-      GLOBAL_MEM_UNLOCK();
+      else if (___vms->mem.warm_cold_count_ < ___GC_WARM_COLD_CAP)
+        {
+          try_cold = 1;
+        }
+      WARM_POOL_UNLOCK(___vms);
       if (cached)
         return;
+      if (try_cold)
+        {
+          /* Decommit physical pages strictly while sec is thread-private
+           * BEFORE exposing it on warm_cold_head_ so no popper can race. */
+          decommit_msection_aligned_os (sec);
+          WARM_POOL_LOCK(___vms);
+          if (___vms->mem.warm_cold_count_ < ___GC_WARM_COLD_CAP)
+            {
+              sec->next = ___vms->mem.warm_cold_head_;
+              ___vms->mem.warm_cold_head_ = sec;
+              ___vms->mem.warm_cold_count_++;
+              cached = 1;
+            }
+          WARM_POOL_UNLOCK(___vms);
+          if (cached)
+            return;
+        }
     }
   free_msection_aligned_os (sec);
 }
 
 
-___HIDDEN void flush_warm_msection_pool ___PVOID
+___HIDDEN void flush_warm_msection_pool
+   ___P((___virtual_machine_state ___vms),
+        (___vms)
+___virtual_machine_state ___vms;)
 {
-  ___msection *list;
-  GLOBAL_MEM_LOCK();
-  list = gc_warm_msection_head;
-  gc_warm_msection_head = 0;
-  gc_warm_msection_count = 0;
-  GLOBAL_MEM_UNLOCK();
-  while (list != 0)
+  ___msection *hot_list;
+  ___msection *cold_list;
+  if (___vms == 0)
+    return;
+  WARM_POOL_LOCK(___vms);
+  hot_list = ___vms->mem.warm_hot_head_;
+  ___vms->mem.warm_hot_head_ = 0;
+  ___vms->mem.warm_hot_count_ = 0;
+  cold_list = ___vms->mem.warm_cold_head_;
+  ___vms->mem.warm_cold_head_ = 0;
+  ___vms->mem.warm_cold_count_ = 0;
+  WARM_POOL_UNLOCK(___vms);
+  while (hot_list != 0)
     {
-      ___msection *next = list->next;
-      free_msection_aligned_os (list);
-      list = next;
+      ___msection *next = hot_list->next;
+      free_msection_aligned_os (hot_list);
+      hot_list = next;
+    }
+  while (cold_list != 0)
+    {
+      ___msection *next = cold_list->next;
+      free_msection_aligned_os (cold_list);
+      cold_list = next;
+    }
+}
+
+
+___HIDDEN void trim_warm_msection_pool
+   ___P((___virtual_machine_state ___vms,
+         int max_hot),
+        (___vms,
+         max_hot)
+___virtual_machine_state ___vms;
+int max_hot;)
+{
+  ___msection *trim_list = 0;
+  if (___vms == 0)
+    return;
+  if (max_hot < 0)
+    max_hot = 0;
+  WARM_POOL_LOCK(___vms);
+  while (___vms->mem.warm_hot_count_ > max_hot && ___vms->mem.warm_hot_head_ != 0)
+    {
+      ___msection *sec = ___vms->mem.warm_hot_head_;
+      ___vms->mem.warm_hot_head_ = sec->next;
+      ___vms->mem.warm_hot_count_--;
+      sec->next = trim_list;
+      trim_list = sec;
+    }
+  WARM_POOL_UNLOCK(___vms);
+  while (trim_list != 0)
+    {
+      ___msection *next = trim_list->next;
+      free_msection_aligned_os (trim_list);
+      trim_list = next;
     }
 }
 

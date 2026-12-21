@@ -587,6 +587,83 @@
                                 (map parse-zero-gc-sig-entry
                                      (cdr x))))))
 
+                  ((eq? id zero-gc-struct-sym)
+                   (cond ((not pos)
+                          (pt-syntax-error
+                           id-source
+                           "Declaration can't be negated"))
+                         ((null? (cdr x))
+                          (pt-syntax-error
+                           source
+                           "zero-gc-struct requires at least one struct definition"))
+                         (else
+                          (cons zero-gc-struct-sym
+                                (map parse-zero-gc-struct-entry
+                                     (cdr x))))))
+
+                  ((eq? id zero-gc-bare-import-sym)
+                   (cond ((not pos)
+                          (pt-syntax-error
+                           id-source
+                           "Declaration can't be negated"))
+                         ((null? (cdr x))
+                          (pt-syntax-error
+                           source
+                           "zero-gc-bare-import requires at least one header path"))
+                         (else
+                          (cons zero-gc-bare-import-sym
+                                (map (lambda (h-src)
+                                       (let ((h (source-code h-src)))
+                                         (if (string? h)
+                                             h
+                                             (pt-syntax-error h-src "String header path expected"))))
+                                     (cdr x))))))
+
+                  ((eq? id zero-gc-const-sym)
+                   (cond ((not pos)
+                          (pt-syntax-error
+                           id-source
+                           "Declaration can't be negated"))
+                         ((null? (cdr x))
+                          (pt-syntax-error
+                           source
+                           "zero-gc-const requires at least one (name type) entry"))
+                         (else
+                          (cons zero-gc-const-sym
+                                (map parse-zero-gc-const-entry
+                                     (cdr x))))))
+
+                  ((eq? id zero-gc-disjoint-sym)
+                   (cond ((not pos)
+                          (pt-syntax-error
+                           id-source
+                           "Declaration can't be negated"))
+                         ((null? (cdr x))
+                          (pt-syntax-error
+                           source
+                           "zero-gc-disjoint requires at least one (fn p1 p2 ...) entry"))
+                         (else
+                          (cons zero-gc-disjoint-sym
+                                (map parse-zero-gc-disjoint-entry
+                                     (cdr x))))))
+
+                  ((eq? id zero-gc-max-stack-sym)
+                   (cond ((not pos)
+                          (pt-syntax-error
+                           id-source
+                           "Declaration can't be negated"))
+                         ((or (null? (cdr x)) (pair? (cddr x)))
+                          (pt-syntax-error
+                           source
+                           "zero-gc-max-stack requires exactly one positive byte limit"))
+                         (else
+                          (let ((lim (source-code (cadr x))))
+                            (if (and (integer? lim) (exact? lim) (> lim 0))
+                                (cons zero-gc-max-stack-sym lim)
+                                (pt-syntax-error
+                                 (cadr x)
+                                 "Positive exact integer byte limit expected"))))))
+
                   (else
                    (pt-syntax-error id-source "Unknown declaration")))))))))
 
