@@ -184,9 +184,44 @@ void *ptr;)
 #include <sys/mman.h>
 #endif
 
-#define ___GC_WARM_MSECTION_CAP 64
-#define ___GC_WARM_HOT_KEEP 32
-#define ___GC_WARM_COLD_CAP (___GC_WARM_MSECTION_CAP - ___GC_WARM_HOT_KEEP)
+/* Hardware-derived two-tier warm-pool capacities:
+ *   - Hot resident tier: clamp(active_sections / 2, 2, min(soft_cap / 4, 8 * l2_secs))
+ *   - Cold decommitted VA tier: min(soft_cap / 4, 8 * l2_secs)
+ * Eliminates hardcoded static warm-pool caps across tiny embedded and large
+ * server heaps while keeping zero-fault hot reuse proportional to live demand. */
+static inline int gc_warm_pool_max_tier_cap
+   ___P((___virtual_machine_state ___vms),
+        (___vms)
+___virtual_machine_state ___vms;)
+{
+  int l2 = (___vms != 0 && ___vms->mem.l2_sections_ > 0)
+           ? ___vms->mem.l2_sections_ : 1;
+  int soft = (___vms != 0 && ___vms->mem.soft_cap_sections_ > 0)
+             ? ___vms->mem.soft_cap_sections_ : (l2 << 2);
+  int cap = l2 << 3;
+  int soft_quarter = soft >> 2;
+  if (soft_quarter > 0 && cap > soft_quarter)
+    cap = soft_quarter;
+  if (cap < 2)
+    cap = 2;
+  return cap;
+}
+
+static inline int gc_warm_pool_hot_cap
+   ___P((___virtual_machine_state ___vms),
+        (___vms)
+___virtual_machine_state ___vms;)
+{
+  int active = (___vms != 0 && ___vms->mem.the_msections_ != 0)
+               ? ___vms->mem.the_msections_->nb_sections : 0;
+  int max_hot = gc_warm_pool_max_tier_cap (___vms);
+  int cap = active >> 1;
+  if (cap < 2)
+    cap = 2;
+  if (cap > max_hot)
+    cap = max_hot;
+  return cap;
+}
 
 ___HIDDEN ___VOLATILE ___WORD gc_mmap_1x_aligned_hint = 1;
 
@@ -321,10 +356,10 @@ ___BOOL *is_fresh_os_zero_out;)
 }
 
 
-/* Keep a hot resident tier (___GC_WARM_HOT_KEEP = 24 MiB) for zero-fault
- * nursery reuse, and lazily decommit physical OS pages of excess cold-tier
- * warm-pool msections while retaining their 1 MiB self-aligned virtual address
- * mapping (keeping page 0 resident for the intrusive sec->next freelist). */
+/* Keep a heap-proportional hot resident tier for zero-fault nursery reuse,
+ * and lazily decommit physical OS pages of excess cold-tier warm-pool
+ * msections while retaining their 1 MiB self-aligned virtual address mapping
+ * (keeping page 0 resident for the intrusive sec->next freelist). */
 ___HIDDEN void decommit_msection_aligned_os
    ___P((___msection *sec),
         (sec)
@@ -370,15 +405,17 @@ ___BOOL allow_cache;)
     {
       ___BOOL cached = 0;
       ___BOOL try_cold = 0;
+      int hot_cap = gc_warm_pool_hot_cap (___vms);
+      int cold_cap = gc_warm_pool_max_tier_cap (___vms);
       WARM_POOL_LOCK(___vms);
-      if (___vms->mem.warm_hot_count_ < ___GC_WARM_HOT_KEEP)
+      if (___vms->mem.warm_hot_count_ < hot_cap)
         {
           sec->next = ___vms->mem.warm_hot_head_;
           ___vms->mem.warm_hot_head_ = sec;
           ___vms->mem.warm_hot_count_++;
           cached = 1;
         }
-      else if (___vms->mem.warm_cold_count_ < ___GC_WARM_COLD_CAP)
+      else if (___vms->mem.warm_cold_count_ < cold_cap)
         {
           try_cold = 1;
         }
@@ -391,7 +428,7 @@ ___BOOL allow_cache;)
            * BEFORE exposing it on warm_cold_head_ so no popper can race. */
           decommit_msection_aligned_os (sec);
           WARM_POOL_LOCK(___vms);
-          if (___vms->mem.warm_cold_count_ < ___GC_WARM_COLD_CAP)
+          if (___vms->mem.warm_cold_count_ < cold_cap)
             {
               sec->next = ___vms->mem.warm_cold_head_;
               ___vms->mem.warm_cold_head_ = sec;

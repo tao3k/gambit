@@ -453,7 +453,7 @@ ___SIZE_TS min_words;)
              (post_snapshot || ___U8_LOAD_ACQUIRE(&s->major_sweep_state) == 2));
           if (phase_ok &&
               !is_evac &&
-              s->minor_scan_dirty == 0 &&
+              (___vms->processor_count == 1 || s->minor_scan_dirty == 0) &&
               s->gc_gen == 1 &&
               s->gc_role == 1 &&
               s->major_hole_count > 0)

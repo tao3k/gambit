@@ -481,7 +481,18 @@ ___virtual_machine_state ___vms;)
   ___vms->mem.major_epoch_ = 0;
   ___vms->mem.major_mark_stack_len_atomic_ = 0;
   ___vms->mem.major_mark_quiescence_ = 0;
-  ___vms->mem.major_trigger_mature_sections_ = 8;
+  ___vms->mem.l2_sections_ =
+    gc_compute_l2_sections (___cpu_cache_size (0, 2));
+  ___vms->mem.soft_cap_sections_ =
+    gc_compute_soft_cap_sections (gc_os_phys_memory_bytes (),
+                                  gc_os_cpu_count (),
+                                  ___GSTATE->setup_params.max_heap,
+                                  ___vms->mem.l2_sections_);
+  ___vms->mem.major_trigger_mature_sections_ =
+    gc_policy_satb_min_mature_sections (___vms->mem.l2_sections_);
+  ___vms->mem.major_confirmed_live_words_ = 0;
+  ___vms->mem.major_confirmed_still_words_ = 0;
+  ___vms->mem.major_idle_backoff_ = 0u;
   ___vms->mem.minor_young_words_since_major_ = 0;
   ___vms->mem.major_mark_work_head_ = ___CAST(___WORD, ___GC_MARK_SEG_NONE);
   ___vms->mem.major_mark_free_head_ = ___CAST(___WORD, ___GC_MARK_SEG_NONE);
@@ -524,12 +535,6 @@ ___virtual_machine_state ___vms;)
   SET_MAX(init_nb_sections,
           compute_nb_msections_min(___vms->processor_count) +
           compute_nb_msections_needed(normal_overflow_reserve));
-
-  if (___GSTATE->setup_params.max_heap == 0 && ___vms->processor_count > 1)
-    SET_MAX(init_nb_sections,
-            compute_nb_msections_min(___vms->processor_count) +
-            compute_nb_msections_needed(normal_overflow_reserve) +
-            gc_smp_nursery_headroom(___vms->processor_count));
 
   adjust_msections (___vms, &the_msections, init_nb_sections);
 

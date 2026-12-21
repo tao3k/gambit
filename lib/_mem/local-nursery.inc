@@ -368,63 +368,70 @@ ___processor_state ___ps;)
    * (active_mutators == 1 on -pN), zero-STW local nursery recycling must still
    * honor the 4x mature allocation pacing budget by yielding once to trigger
    * deferred FULL_COMPACT so dropped mature bursts are reclaimed automatically. */
-  if (phase == ___GC_MAJOR_IDLE &&
-      ___vms->mem.nb_msections_mature_ >= 8 &&
-      ___vms->mem.occupied_words_mature_movable_ > 0 &&
-      !gc_policy_allow_concurrent_satb (___vms->processor_count,
-                                        ___sync_active_mutator_count (___vms)))
-    {
-      ___SIZE_TS total_mature =
-        ___vms->mem.occupied_words_mature_movable_ + ___vms->mem.occupied_words_still_;
-      ___SIZE_TS pacing_thresh = total_mature << 2;
-      ___SIZE_TS min_pacing = ___CAST(___SIZE_TS, 16) * ___MSECTION_SIZE;
-      ___SIZE_TS total_churn =
-        ___CAST(___SIZE_TS, ___WORD_LOAD_ACQUIRE(&___vms->mem.minor_young_words_since_major_)) +
-        ___ps->mem.local_young_reclaimed_words_;
-      if (pacing_thresh < min_pacing)
-        pacing_thresh = min_pacing;
-      if (total_churn >= pacing_thresh)
-        {
-          ___vms->mem.major_deferred_compact_pending_ = 1;
-          return 1;
-        }
-    }
+  {
+    int l2_secs = (___vms->mem.l2_sections_ > 0) ? ___vms->mem.l2_sections_ : 1;
+    int satb_floor = gc_policy_satb_min_mature_sections (l2_secs);
+    if (phase == ___GC_MAJOR_IDLE &&
+        ___vms->mem.nb_msections_mature_ >= satb_floor &&
+        ___vms->mem.occupied_words_mature_movable_ > 0 &&
+        !gc_policy_allow_concurrent_satb (___vms->processor_count,
+                                          ___sync_active_mutator_count (___vms)))
+      {
+        ___SIZE_TS total_mature =
+          ___vms->mem.occupied_words_mature_movable_ + ___vms->mem.occupied_words_still_;
+        ___SIZE_TS pacing_thresh = total_mature << 2;
+        ___SIZE_TS min_pacing = gc_policy_major_min_pacing_words (l2_secs, 0);
+        ___SIZE_TS total_churn =
+          ___CAST(___SIZE_TS, ___WORD_LOAD_ACQUIRE(&___vms->mem.minor_young_words_since_major_)) +
+          ___ps->mem.local_young_reclaimed_words_;
+        if (pacing_thresh < min_pacing)
+          pacing_thresh = min_pacing;
+        if (total_churn >= pacing_thresh)
+          {
+            ___vms->mem.major_deferred_compact_pending_ = 1;
+            return 1;
+          }
+      }
 
-  /* Idle-heap contraction anti-starvation: after >= 2 MiB of zero-STW local
-   * churn, if a post-burst sweep collapsed or idle sections far exceed an
-   * empty/tiny non-ramping mature heap (> 4x active + 32), yield once so
-   * resize_heap can contract idle burst memory back to the OS without
-   * interrupting active high-survival ramp nurseries (e.g. perm9). */
-  if (phase == ___GC_MAJOR_IDLE &&
-      ___GSTATE->setup_params.max_heap == 0 &&
-      !___GSTATE->mem.min_heap_explicit &&
-      ___vms->mem.the_msections_ != 0 &&
-      ___ps->mem.local_young_reclaimed_words_ >= (___CAST(___SIZE_TS, ___MSECTION_SIZE) << 1))
-    {
-      int active_secs =
-        ___vms->mem.nb_msections_mature_ +
-        ___vms->mem.nb_msections_survivor_ +
-        ___vms->mem.nb_msections_assigned_ +
-        gc_smp_nursery_headroom (___vms->processor_count) + 8;
-      ___BOOL post_burst_idle =
-        (___vms->mem.major_sweep_collapsed_ != 0 ||
-         (___vms->mem.nb_msections_mature_ < 8 &&
-          ___vms->mem.high_survival_streak_ == 0 &&
-          ___vms->mem.the_msections_->nb_sections > (active_secs << 1) + 16));
-      if (post_burst_idle &&
-          ___vms->mem.the_msections_->nb_sections > (active_secs << 1) + 16)
-        {
-          ___SIZE_TS flush_w = ___ps->mem.local_young_reclaimed_words_;
-          ___ps->mem.local_young_reclaimed_words_ = 0;
+    /* Idle-heap contraction anti-starvation: after >= 2 MiB of zero-STW local
+     * churn, if a post-burst sweep collapsed or idle sections exceed the
+     * hardware-derived bloat bound (`2 * active + 2 * satb_floor`), yield once
+     * so resize_heap contracts idle burst memory back to the OS. */
+    if (phase == ___GC_MAJOR_IDLE &&
+        ___GSTATE->setup_params.max_heap == 0 &&
+        !___GSTATE->mem.min_heap_explicit &&
+        ___vms->mem.the_msections_ != 0 &&
+        ___ps->mem.local_young_reclaimed_words_ >= (___CAST(___SIZE_TS, ___MSECTION_SIZE) << 1))
+      {
+        int active_secs =
+          ___vms->mem.nb_msections_mature_ +
+          ___vms->mem.nb_msections_survivor_ +
+          ___vms->mem.nb_msections_assigned_ +
+          gc_smp_nursery_headroom (___vms->processor_count) +
+          satb_floor;
+        ___BOOL bloated =
+          gc_policy_is_idle_heap_bloated (___vms->mem.the_msections_->nb_sections,
+                                          active_secs,
+                                          l2_secs);
+        ___BOOL post_burst_idle =
+          (___vms->mem.major_sweep_collapsed_ != 0 ||
+           (___vms->mem.nb_msections_mature_ < satb_floor &&
+            ___vms->mem.high_survival_streak_ == 0 &&
+            bloated));
+        if (post_burst_idle && bloated)
+          {
+            ___SIZE_TS flush_w = ___ps->mem.local_young_reclaimed_words_;
+            ___ps->mem.local_young_reclaimed_words_ = 0;
 #ifndef ___SINGLE_THREADED_VMS
-          ___WORD_FETCH_ADD_RELEASE(&___vms->mem.minor_young_words_since_major_,
-                                    ___CAST(___WORD, flush_w));
+            ___WORD_FETCH_ADD_RELEASE(&___vms->mem.minor_young_words_since_major_,
+                                      ___CAST(___WORD, flush_w));
 #else
-          ___vms->mem.minor_young_words_since_major_ += ___CAST(___WORD, flush_w);
+            ___vms->mem.minor_young_words_since_major_ += ___CAST(___WORD, flush_w);
 #endif
-          return 1;
-        }
-    }
+            return 1;
+          }
+      }
+  }
 
   return 0;
 }

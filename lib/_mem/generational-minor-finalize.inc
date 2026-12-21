@@ -289,7 +289,7 @@ ___virtual_machine_state ___vms;)
 
       if (alloc != 0)
         {
-          alloc->active_offset = (___MSECTION_SIZE >> 1);
+          alloc->active_offset = 0;
           alloc->gc_gen = 0;
           alloc->gc_role = 0;
           alloc->gc_full_span = 0;

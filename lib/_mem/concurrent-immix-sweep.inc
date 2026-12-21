@@ -298,7 +298,9 @@ ___processor_state ___ps;)
        * Minor GC promotions during CONCURRENT_SWEEP; major_sweep_queued_reclaim_
        * holds exact reclaimable words across gc_role == 2 sections. */
       ___SIZE_TS min_reclaim;
-      ___SIZE_TS max_min_reclaim = ___CAST(___SIZE_TS, 32) * ___MSECTION_SIZE;
+      int satb_floor = gc_policy_satb_min_mature_sections (___vms->mem.l2_sections_);
+      ___SIZE_TS max_min_reclaim =
+        ___CAST(___SIZE_TS, satb_floor << 2) * ___MSECTION_SIZE;
       total_live_mature = ___CAST(___SIZE_TS,
         ___WORD_LOAD_ACQUIRE(&___vms->mem.major_sweep_live_words_));
       queued_reclaim = ___CAST(___SIZE_TS,
@@ -342,6 +344,13 @@ ___processor_state ___ps;)
   ___WORD_STORE_RELEASE(&___vms->mem.major_mark_quiescence_, 0);
   ___vms->mem.major_remark_bounces_ = 0;
   ___GC_ATOMIC_STORE_RELEASE(&___vms->mem.major_still_bloom_ready_, 0);
+  gc_policy_record_major_confirmed_live
+    (___vms->mem.occupied_words_mature_movable_,
+     ___vms->mem.occupied_words_still_,
+     0,
+     &___vms->mem.major_confirmed_live_words_,
+     &___vms->mem.major_confirmed_still_words_,
+     &___vms->mem.major_idle_backoff_);
   gc_update_major_trigger_vmstate (___vms);
   ___GC_ATOMIC_STORE_RELEASE(&___vms->mem.major_phase_, ___GC_MAJOR_IDLE);
   ___SHARED_MEMORY_BARRIER();
@@ -707,10 +716,14 @@ ___virtual_machine_state ___vms;)
   ___vms->mem.occupied_words_mature_movable_ = total_live_mature;
   if (dead_unlinked > 0)
     gc_compact_weak_sec_hints_vmstate (___vms);
-  if (dead_unlinked >= 32 &&
-      (___vms->mem.nb_msections_mature_ <= 4 ||
-       dead_unlinked >= ___vms->mem.nb_msections_mature_ * 3))
-    ___vms->mem.major_sweep_collapsed_ = 1;
+  {
+    int l2_secs = (___vms->mem.l2_sections_ > 0) ? ___vms->mem.l2_sections_ : 1;
+    int satb_floor = gc_policy_satb_min_mature_sections (l2_secs);
+    if (dead_unlinked >= (satb_floor << 2) &&
+        (___vms->mem.nb_msections_mature_ <= l2_secs ||
+         dead_unlinked >= ___vms->mem.nb_msections_mature_ * 3))
+      ___vms->mem.major_sweep_collapsed_ = 1;
+  }
   /* Promote tracked EVAC cohort from TRACKING(1) -> READY(2) once sweep completes
    * cleanly and at least one tracked section remains sparse (gc_role == 2). */
   if (___GC_ATOMIC_LOAD_ACQUIRE(&___vms->mem.evac_tracked_state_) == 1)
@@ -760,6 +773,13 @@ ___virtual_machine_state ___vms;)
   ___vms->mem.major_remark_bounces_ = 0;
   ___GC_ATOMIC_STORE_RELEASE(&___vms->mem.major_still_bloom_ready_, 0);
   ___GC_ATOMIC_STORE_RELEASE(&___vms->mem.major_phase_, ___GC_MAJOR_IDLE);
+  gc_policy_record_major_confirmed_live
+    (___vms->mem.occupied_words_mature_movable_,
+     ___vms->mem.occupied_words_still_,
+     0,
+     &___vms->mem.major_confirmed_live_words_,
+     &___vms->mem.major_confirmed_still_words_,
+     &___vms->mem.major_idle_backoff_);
   gc_update_major_trigger_vmstate (___vms);
 }
 

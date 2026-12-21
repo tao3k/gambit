@@ -363,6 +363,14 @@ ___SIZE_TS requested_words_still;)
   if (is_coord)
     {
       gc_seal_and_promote_sections_vmstate (___vms);
+      if (gc_is_minor == ___GC_MODE_FULL)
+        gc_policy_record_major_confirmed_live
+          (___vms->mem.occupied_words_mature_movable_,
+           ___vms->mem.occupied_words_still_,
+           force_contract,
+           &___vms->mem.major_confirmed_live_words_,
+           &___vms->mem.major_confirmed_still_words_,
+           &___vms->mem.major_idle_backoff_);
       gc_verify_heap_seal_post (___vms);
     }
 

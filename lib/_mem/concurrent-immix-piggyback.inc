@@ -63,13 +63,15 @@ ___PSDKR)
                     }
                 }
               {
+                int l2_secs = (___vms->mem.l2_sections_ > 0) ? ___vms->mem.l2_sections_ : 1;
+                int satb_floor = gc_policy_satb_min_mature_sections (l2_secs);
                 ___BOOL has_still_pressure =
                   (___vms->mem.occupied_words_still_ >= (___MSECTION_SIZE >> 1));
                 ___BOOL has_mature_pacing =
                   has_still_pressure ||
-                  (___vms->mem.nb_msections_mature_ >= 4 &&
-                   ___vms->mem.occupied_words_mature_movable_ >= (___CAST(___SIZE_TS, 4) * ___MSECTION_SIZE)) ||
-                  (___vms->mem.nb_msections_mature_ >= 8);
+                  (___vms->mem.nb_msections_mature_ >= l2_secs &&
+                   ___vms->mem.occupied_words_mature_movable_ >= (___CAST(___SIZE_TS, l2_secs) * ___MSECTION_SIZE)) ||
+                  (___vms->mem.nb_msections_mature_ >= satb_floor);
                 ___BOOL has_pacing_work = has_wills || has_mature_pacing;
                 if (has_wills && wills_sig != ___vms->mem.major_wills_last_sig_)
                   {
@@ -81,13 +83,20 @@ ___PSDKR)
                     ___SIZE_TS total_mature_words =
                       ___vms->mem.occupied_words_mature_movable_ +
                       ___vms->mem.occupied_words_still_;
-                    ___SIZE_TS pacing_thresh = total_mature_words << 2;
+                    unsigned int idle_backoff = gc_policy_effective_major_backoff
+                      (___vms->mem.occupied_words_mature_movable_,
+                       ___vms->mem.occupied_words_still_,
+                       ___vms->mem.major_confirmed_live_words_,
+                       ___vms->mem.major_confirmed_still_words_,
+                       ___vms->mem.major_idle_backoff_,
+                       has_wills);
+                    ___SIZE_TS pacing_thresh = (total_mature_words << 2) << idle_backoff;
                     ___SIZE_TS min_pacing =
                       has_still_pressure
-                      ? (___CAST(___SIZE_TS, 8) * ___MSECTION_SIZE)
+                      ? (gc_policy_major_min_pacing_words (l2_secs, 1) << idle_backoff)
                       : (has_wills && !has_mature_pacing)
-                        ? ((___CAST(___SIZE_TS, 8) * ___MSECTION_SIZE) << ___vms->mem.major_wills_idle_streak_)
-                        : (___CAST(___SIZE_TS, 16) * ___MSECTION_SIZE);
+                        ? (gc_policy_major_min_pacing_words (l2_secs, 1) << ___vms->mem.major_wills_idle_streak_)
+                        : (gc_policy_major_min_pacing_words (l2_secs, 0) << idle_backoff);
                     if (pacing_thresh < min_pacing)
                       pacing_thresh = min_pacing;
                     if (___CAST(___SIZE_TS, ___WORD_LOAD_RELAXED(&___vms->mem.minor_young_words_since_major_))
@@ -120,7 +129,8 @@ ___PSDKR)
                    * execute identical BARRIER()s in lockstep. */
                   if (___GSTATE->setup_params.max_heap != 0 ||
                       ___vms->mem.custom_msection_alloc_ != 0 ||
-                      ___vms->mem.nb_msections_mature_ <= 8)
+                      ___vms->mem.nb_msections_mature_ <=
+                        gc_policy_satb_min_mature_sections (___vms->mem.l2_sections_))
                     ___vms->mem.major_sync_immix_pending_ = 1;
                   else
                     ___vms->mem.major_deferred_compact_pending_ = 1;

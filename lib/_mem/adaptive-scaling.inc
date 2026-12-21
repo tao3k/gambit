@@ -183,6 +183,70 @@ ___SIZE_T max_heap_bytes;)
 
 
 /*
+ * Hardware-derived per-core L2 cache anchor in msection units (>= 1):
+ * Replaces hardcoded small/medium heap section thresholds with the actual
+ * host L2 data cache size divided by ___GC_MSECTION_ALIGN_BYTES.
+ */
+___HIDDEN int gc_compute_l2_sections
+   ___P((int per_core_l2_bytes),
+        (per_core_l2_bytes)
+int per_core_l2_bytes;)
+{
+  uint64_t sec_bytes = (uint64_t)___GC_MSECTION_ALIGN_BYTES;
+  uint64_t secs;
+  if (per_core_l2_bytes <= 0 || sec_bytes == 0u)
+    return 1;
+  secs = (uint64_t)per_core_l2_bytes / sec_bytes;
+  if (secs < 1u)
+    secs = 1u;
+  if (secs > 16u)
+    secs = 16u;
+  return (int)secs;
+}
+
+
+/*
+ * Hardware-derived per-core soft memory ceiling in msection units:
+ * Derived strictly from min(phys_mem / max(2, cpus) / 16, max_heap / 2)
+ * divided by ___GC_MSECTION_ALIGN_BYTES (floored at 4 * l2_sections),
+ * replacing all hardcoded nursery/ramp/warm-pool section caps.
+ */
+___HIDDEN int gc_compute_soft_cap_sections
+   ___P((uint64_t phys_mem_bytes,
+         uint64_t cpu_count,
+         ___SIZE_T max_heap_bytes,
+         int l2_sections),
+        (phys_mem_bytes,
+         cpu_count,
+         max_heap_bytes,
+         l2_sections)
+uint64_t phys_mem_bytes;
+uint64_t cpu_count;
+___SIZE_T max_heap_bytes;
+int l2_sections;)
+{
+  uint64_t sec_bytes = (uint64_t)___GC_MSECTION_ALIGN_BYTES;
+  uint64_t eff_cpus = (cpu_count >= 2u) ? cpu_count : 2u;
+  uint64_t min_floor = (uint64_t)((l2_sections > 0) ? l2_sections : 1) << 2;
+  uint64_t cap = min_floor;
+
+  if (phys_mem_bytes > 0u && sec_bytes > 0u)
+    cap = ((phys_mem_bytes / eff_cpus) >> 4) / sec_bytes;
+  if (max_heap_bytes > 0 && sec_bytes > 0u)
+    {
+      uint64_t mh_cap = ((uint64_t)max_heap_bytes >> 1) / sec_bytes;
+      if (mh_cap < cap)
+        cap = mh_cap;
+    }
+  if (cap < min_floor)
+    cap = min_floor;
+  if (cap > 4096u)
+    cap = 4096u;
+  return (int)cap;
+}
+
+
+/*
  * Hardware-adaptive live_percent in [50, 80]:
  *   - Explicit -:l<N> or ___set_live_percent() is always honored verbatim.
  *   - Smoothly tightens from 50% to 80% as live bytes rise from 1/8 to 1/2

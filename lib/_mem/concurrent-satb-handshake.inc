@@ -119,25 +119,33 @@ ___virtual_machine_state ___vms;)
       ___vms->mem.nb_msections_mature_ >= ___vms->mem.major_trigger_mature_sections_)
     return 1;
 
-  if (___vms->mem.nb_msections_mature_ < 4 &&
-      ___vms->mem.occupied_words_still_ < (___MSECTION_SIZE >> 1))
-    return 0;
-
   {
-    ___SIZE_TS total_mature =
-      ___vms->mem.occupied_words_mature_movable_ + ___vms->mem.occupied_words_still_;
-    ___SIZE_TS pacing_thresh = total_mature << 2;
-    ___BOOL has_still_pressure =
-      (___vms->mem.occupied_words_still_ >= (___MSECTION_SIZE >> 1));
-    ___SIZE_TS min_pacing =
-      has_still_pressure
-      ? (___CAST(___SIZE_TS, 8) * ___MSECTION_SIZE)
-      : (___CAST(___SIZE_TS, 16) * ___MSECTION_SIZE);
-    if (pacing_thresh < min_pacing)
-      pacing_thresh = min_pacing;
-    if (___CAST(___SIZE_TS, ___WORD_LOAD_ACQUIRE(&___vms->mem.minor_young_words_since_major_))
-        >= pacing_thresh)
-      return 1;
+    int l2_secs = (___vms->mem.l2_sections_ > 0) ? ___vms->mem.l2_sections_ : 1;
+    if (___vms->mem.nb_msections_mature_ < l2_secs &&
+        ___vms->mem.occupied_words_still_ < (___MSECTION_SIZE >> 1))
+      return 0;
+
+    {
+      ___SIZE_TS total_mature =
+        ___vms->mem.occupied_words_mature_movable_ + ___vms->mem.occupied_words_still_;
+      unsigned int idle_backoff = gc_policy_effective_major_backoff
+        (___vms->mem.occupied_words_mature_movable_,
+         ___vms->mem.occupied_words_still_,
+         ___vms->mem.major_confirmed_live_words_,
+         ___vms->mem.major_confirmed_still_words_,
+         ___vms->mem.major_idle_backoff_,
+         0);
+      ___SIZE_TS pacing_thresh = (total_mature << 2) << idle_backoff;
+      ___BOOL has_still_pressure =
+        (___vms->mem.occupied_words_still_ >= (___MSECTION_SIZE >> 1));
+      ___SIZE_TS min_pacing =
+        gc_policy_major_min_pacing_words (l2_secs, has_still_pressure) << idle_backoff;
+      if (pacing_thresh < min_pacing)
+        pacing_thresh = min_pacing;
+      if (___CAST(___SIZE_TS, ___WORD_LOAD_ACQUIRE(&___vms->mem.minor_young_words_since_major_))
+          >= pacing_thresh)
+        return 1;
+    }
   }
 
   return 0;

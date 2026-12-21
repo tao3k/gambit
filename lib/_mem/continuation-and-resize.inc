@@ -219,9 +219,9 @@ ___BOOL force_contract;)
        *     mature + O(sqrt(mature)) while letting recent_history smoothly
        *     absorb transient working-set drops (preventing mmap/munmap yo-yo
        *     and premature mature promotion on cyclic workloads).
-       *   - Under sustained >=50% survival ramps (high_survival_streak_ >= 2
-       *     and nb_msections_mature >= 4), widen nursery stride up to 1x mature
-       *     (capped at ___GC_HIGH_SURVIVAL_STRIDE_CAP_SECS) for O(log L) builds.
+       *   - Under sustained >=50% survival ramps (high_survival_streak_ >= 1
+       *     and retained >= l2_sections_), widen nursery stride up to 1x retained
+       *     (capped at hardware soft_cap_sections_) for O(log L) builds.
        */
       if (force_contract)
         {
@@ -241,7 +241,11 @@ ___BOOL force_contract;)
               retained_secs +
               compute_nb_msections_min(target_processor_count) +
               compute_nb_msections_needed(occupied_words_still + normal_overflow_reserve) +
-              gc_smp_nursery_headroom(target_processor_count);
+              gc_policy_lazy_smp_nursery_headroom
+                (target_processor_count,
+                 retained_secs,
+                 ___vms->mem.l2_sections_,
+                 gc_smp_nursery_headroom(target_processor_count));
           target_heap_space = gc_policy_bound_target_heap_words
             (target_heap_space,
              retained_secs,
@@ -252,7 +256,9 @@ ___BOOL force_contract;)
              target_processor_count,
              ___GSTATE->setup_params.max_heap,
              ___vms->mem.high_survival_streak_,
-             smp_floor);
+             smp_floor,
+             ___vms->mem.l2_sections_,
+             ___vms->mem.soft_cap_sections_);
         }
 
       ths = target_heap_space; /* remember target_heap_space for history */
@@ -359,10 +365,11 @@ ___BOOL force_contract;)
   {
     int retained_ms = nb_msections_mature + nb_msections_survivor;
     int min_young_runway =
-      (!force_contract && !___GSTATE->mem.min_heap_explicit &&
-       retained_ms > 0 && ___GSTATE->setup_params.max_heap == 0)
-      ? 4
-      : 0;
+      gc_policy_min_young_runway (retained_ms,
+                                  ___vms->mem.l2_sections_,
+                                  force_contract,
+                                  ___GSTATE->mem.min_heap_explicit,
+                                  ___GSTATE->setup_params.max_heap);
     int min_post_gc =
       retained_ms +
       compute_nb_msections_min(target_processor_count) +
@@ -376,12 +383,14 @@ ___BOOL force_contract;)
     int prev_nb_sections = (the_msections != 0) ? the_msections->nb_sections : 0;
     int pre_gc_nb_sections = ___vms->mem.pre_gc_nb_sections_;
     int retained_ms_now = nb_msections_mature + nb_msections_survivor;
+    int satb_floor = gc_policy_satb_min_mature_sections (___vms->mem.l2_sections_);
     ___vms->mem.pre_gc_nb_sections_ = 0;
     target_nb_sections = gc_policy_apply_contraction_deadband
       (target_nb_sections,
        prev_nb_sections,
        pre_gc_nb_sections,
        retained_ms_now,
+       ___vms->mem.l2_sections_,
        ___vms->mem.high_survival_streak_,
        force_contract,
        sweep_collapsed,
@@ -396,8 +405,15 @@ ___BOOL force_contract;)
     adjust_msections (___vms, &the_msections, target_nb_sections);
     if (force_contract)
       flush_warm_msection_pool (___vms);
-    else if (sweep_collapsed && target_nb_sections < prev_nb_sections)
-      trim_warm_msection_pool (___vms, 8);
+    else if (target_nb_sections < prev_nb_sections)
+      {
+        int hot_cap = gc_policy_warm_hot_cap (target_nb_sections,
+                                              ___vms->mem.l2_sections_,
+                                              ___vms->mem.soft_cap_sections_);
+        if (sweep_collapsed && hot_cap > satb_floor)
+          hot_cap = satb_floor;
+        trim_warm_msection_pool (___vms, hot_cap);
+      }
     if (the_msections != 0 && the_msections->nb_sections != prev_nb_sections)
       {
         if (the_msections->nb_sections < prev_nb_sections)

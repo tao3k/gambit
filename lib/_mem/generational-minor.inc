@@ -92,6 +92,7 @@ ___BOOL force_contract;)
                                              ___vms->mem.nb_msections_survivor_,
                                              ___vms->mem.major_trigger_mature_sections_,
                                              0,
+                                             ___vms->mem.high_survival_streak_,
                                              ___GSTATE->setup_params.max_heap,
                                              ___vms->mem.custom_msection_alloc_ != 0,
                                              force_contract,
@@ -171,30 +172,35 @@ ___BOOL force_contract;)
     }
 
   /* Word-budgeted incremental evacuation: bound copied live words per STW Minor
-   * GC (2 MiB non-sparse / 4 MiB severe-sparse, always >= 1 section) so dense
-   * mature heaps keep sub-millisecond pauses while sparse heaps collapse fast. */
+   * GC proportionally to per-core L2 capacity (L2/2 non-sparse, L2 severe-sparse,
+   * always >= 1 section) so dense mature heaps keep sub-ms pauses while sparse
+   * heaps collapse rapidly. */
   {
+    int l2_secs = (___vms->mem.l2_sections_ > 0) ? ___vms->mem.l2_sections_ : 1;
+    int satb_floor = gc_policy_satb_min_mature_sections (l2_secs);
     int evac_limit = ___GC_MAX_EVAC_SECS_PER_MINOR;
+    int evac_normal_secs = (l2_secs > 1) ? (l2_secs >> 1) : 1;
     ___BOOL severe_sparse =
-      (mature_sec >= 8 &&
+      (mature_sec >= satb_floor &&
        ___GC_ATOMIC_LOAD_ACQUIRE(&___vms->mem.major_phase_) == ___GC_MAJOR_IDLE &&
        ___vms->mem.occupied_words_mature_movable_ * 16 <
          ___CAST(___SIZE_TS, mature_sec) * ___MSECTION_SIZE);
     ___SIZE_TS evac_word_budget =
       severe_sparse
-      ? (___CAST(___SIZE_TS, 4) * ___MSECTION_SIZE)
-      : (___CAST(___SIZE_TS, 2) * ___MSECTION_SIZE);
+      ? (___CAST(___SIZE_TS, l2_secs) * ___MSECTION_SIZE)
+      : (___CAST(___SIZE_TS, evac_normal_secs) * ___MSECTION_SIZE);
     if (severe_sparse)
       {
         evac_limit = mature_sec;
       }
-    else if (mature_sec > 32)
+    else if (mature_sec > (satb_floor << 2))
       {
         int scaled = mature_sec >> 3;
+        int max_evac = satb_floor << 1;
         if (scaled > evac_limit)
           evac_limit = scaled;
-        if (evac_limit > 16)
-          evac_limit = 16;
+        if (evac_limit > max_evac)
+          evac_limit = max_evac;
       }
 
     ___SIZE_TS total_queued_reclaim = 0;
@@ -343,7 +349,8 @@ ___BOOL force_contract;)
         ___GSTATE->setup_params.max_heap == 0)
       {
         ___SIZE_TS min_reclaim = ___vms->mem.occupied_words_mature_movable_ >> 3;
-        ___SIZE_TS max_min_reclaim = ___CAST(___SIZE_TS, 32) * ___MSECTION_SIZE;
+        ___SIZE_TS max_min_reclaim =
+          ___CAST(___SIZE_TS, satb_floor << 2) * ___MSECTION_SIZE;
         if (min_reclaim > max_min_reclaim)
           min_reclaim = max_min_reclaim;
         if (total_queued_reclaim < min_reclaim)
@@ -399,10 +406,23 @@ ___BOOL force_contract;)
                                              ___vms->mem.nb_msections_survivor_,
                                              ___vms->mem.major_trigger_mature_sections_,
                                              predicted_post_minor,
+                                             ___vms->mem.high_survival_streak_,
                                              ___GSTATE->setup_params.max_heap,
                                              ___vms->mem.custom_msection_alloc_ != 0,
                                              0,
                                              mature_backstop))
+        goto admit_full_compact;
+      if (evac_count == 0 &&
+          ___GC_ATOMIC_LOAD_ACQUIRE(&___vms->mem.major_phase_) == ___GC_MAJOR_IDLE &&
+          gc_policy_small_heap_nepotism_compact (
+            mature_sec,
+            ___vms->mem.occupied_words_mature_movable_,
+            ___vms->mem.major_confirmed_live_words_,
+            ___vms->mem.major_trigger_mature_sections_,
+            ___vms->mem.high_survival_streak_,
+            ___CAST(___SIZE_TS, ___WORD_LOAD_ACQUIRE(&___vms->mem.minor_young_words_since_major_)),
+            ___GSTATE->setup_params.max_heap,
+            ___vms->mem.custom_msection_alloc_ != 0))
         goto admit_full_compact;
       if (mature_backstop)
         goto admit_full_immix;
@@ -418,8 +438,10 @@ ___BOOL force_contract;)
 
     {
       ___BOOL want_surv =
-        (___vms->mem.surv_demand_active_ != 0) &&
-        (___vms->mem.perm_build_streak_ < 2u);
+        gc_policy_allow_survivor_ring (mature_sec + ___vms->mem.nb_msections_survivor_,
+                                       ___vms->mem.l2_sections_,
+                                       ___vms->mem.surv_demand_active_ != 0,
+                                       ___vms->mem.perm_build_streak_);
       ___BOOL full_dest =
         (___GSTATE->setup_params.max_heap == 0 && ___vms->mem.custom_msection_alloc_ == 0);
       ___SIZE_TS dest_cap = full_dest ? (___MSECTION_SIZE - 64) : ((___MSECTION_SIZE >> 1) - 64);
@@ -697,7 +719,6 @@ ___virtual_machine_state ___vms;)
           }
         else
           {
-            s->active_offset = (___MSECTION_SIZE >> 1) - s->active_offset;
             s->gc_gen = 0;
             s->gc_role = 0;
             s->gc_full_span = 0;
@@ -707,9 +728,15 @@ ___virtual_machine_state ___vms;)
             s->major_hole_count = 0;
             s->major_sweep_state = 0;
             if (past_old_alloc)
-              s->gc_flags = ___GC_SEC_VIRGIN_EMPTY;
+              {
+                s->active_offset = 0;
+                s->gc_flags = ___GC_SEC_VIRGIN_EMPTY;
+              }
             else
-              s->gc_flags &= ~(___GC_SEC_VIRGIN_EMPTY | ___GC_SEC_HAS_WEAK);
+              {
+                s->active_offset = (___MSECTION_SIZE >> 1) - s->active_offset;
+                s->gc_flags &= ~(___GC_SEC_VIRGIN_EMPTY | ___GC_SEC_HAS_WEAK);
+              }
           }
         if (old_alloc_valid && s == old_alloc)
           past_old_alloc = 1;

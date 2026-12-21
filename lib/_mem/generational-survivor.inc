@@ -534,6 +534,7 @@ ___msection *s;)
           s->major_hole_start = 0;
           s->major_hole_end = 0;
           gc_immix_push_hole (s, aligned_next, ___MSECTION_SIZE);
+          gc_record_hole_sec_vmstate (___vms, s);
         }
     }
 }
@@ -861,6 +862,9 @@ ___SIZE_TS evac_removed_words;)
         (___vms->mem.occupied_words_survivor_ > ___vms->mem.minor_inplace_surv_words_)
         ? (___vms->mem.occupied_words_survivor_ - ___vms->mem.minor_inplace_surv_words_)
         : 0;
+      int l2_secs = (___vms->mem.l2_sections_ > 0) ? ___vms->mem.l2_sections_ : 1;
+      int satb_floor = gc_policy_satb_min_mature_sections (l2_secs);
+      int l2_half = (l2_secs > 1) ? (l2_secs >> 1) : 1;
       ___SIZE_TS eden_surv_w =
         ___vms->mem.minor_surv_enabled_ ? surv_added_w : mature_added_w;
       ___SIZE_TS prev_surv_w = ___vms->mem.minor_prev_surv_words_;
@@ -873,7 +877,7 @@ ___SIZE_TS evac_removed_words;)
          yalloc_w >= (___MSECTION_SIZE >> 1) &&
          eden_surv_w >= ___MSECTION_SIZE &&
          (eden_surv_w * 4 >= yalloc_w ||
-          eden_surv_w >= (___CAST(___SIZE_TS, 8) * ___MSECTION_SIZE)));
+          eden_surv_w >= (___CAST(___SIZE_TS, satb_floor) * ___MSECTION_SIZE)));
       ___BOOL low_eden_surv =
         (eden_surv_w < ___MSECTION_SIZE &&
          (yalloc_w == 0 || eden_surv_w * 7 < yalloc_w));
@@ -917,7 +921,7 @@ ___SIZE_TS evac_removed_words;)
         }
       else if (___vms->mem.minor_surv_enabled_)
         {
-          if (prev_surv_w >= (___CAST(___SIZE_TS, 2) * ___MSECTION_SIZE) &&
+          if (prev_surv_w >= (___CAST(___SIZE_TS, l2_half) * ___MSECTION_SIZE) &&
               mature_added_w * 4 >= prev_surv_w * 3 &&
               yalloc_w >= (___MSECTION_SIZE >> 1) &&
               surv_added_w * 2 >= yalloc_w)
@@ -954,14 +958,14 @@ ___SIZE_TS evac_removed_words;)
     }
   else
     {
-      /* Closed-loop feedback across FULL_COMPACT: if a large mature heap
-       * (>=16 MiB) barely shrank (<12.5% reclaimed), Mature is persistent live
-       * data rather than dead cyclic garbage; decay minor_surv_rate_ema_ so
-       * Crossover Law never traps an infant-mortality churn phase in Full GCs. */
+      /* Anti-Lock-In Lyapunov EMA Feedback (proved in Lean 4 + Quint):
+       * whenever FULL_COMPACT finishes with mature sections strictly below
+       * major_trigger (either dead garbage shrank or predictive crossover was
+       * a false positive), unconditionally halve minor_surv_rate_ema_ so
+       * stale survival estimates can never lock out generational Minor GC. */
       if (___vms->mem.gc_is_minor_ == ___GC_MODE_FULL &&
-          ___vms->mem.minor_pre_mature_words_ >= (___CAST(___SIZE_TS, 16) * ___MSECTION_SIZE) &&
-          ___vms->mem.occupied_words_mature_movable_ * 8 >=
-            ___vms->mem.minor_pre_mature_words_ * 7)
+          (___vms->mem.major_trigger_mature_sections_ <= 0 ||
+           ___vms->mem.nb_msections_mature_ < ___vms->mem.major_trigger_mature_sections_))
         ___vms->mem.minor_surv_rate_ema_ >>= 1;
       ___vms->mem.minor_promoted_words_ = 0;
       ___vms->mem.high_survival_streak_ = 0u;

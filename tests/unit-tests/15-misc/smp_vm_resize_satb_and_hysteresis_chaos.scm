@@ -110,11 +110,12 @@
     (##gc)
     (test-assert (fl> (heap-mb) 40.0))
     (set! spike #f))
-  ;; Allocate steady infant-mortality churn (~520 MiB) so deferred Major + K=4
-  ;; contracts, using 64-slot vectors to avoid 24M interpreted eval iterations
-  ;; under -O0 ASan+UBSan while applying identical young-heap allocation pressure.
+  ;; Allocate steady infant-mortality churn (~800 MiB) so deferred Major + K=4
+  ;; contracts deterministically across both SMP and Non-SMP / Windows (~96 MiB
+  ;; post-spike heap needs >= 160 MiB major pacing + 4 * 96 MiB cooldown),
+  ;; using 64-slot vectors to stay fast under -O0 ASan+UBSan.
   (let burst ((r 0))
-    (when (fx< r 40)
+    (when (fx< r 64)
       (let inner ((k 0) (acc '()))
         (if (fx< k 24000)
             (inner (fx+ k 1)

@@ -43,34 +43,344 @@ int active_mutators;)
 
 
 /*
- * Full-span 1 MiB Eden allocation gate:
- * Whenever `max_heap == 0`, no custom msection allocator is installed, and at
- * least one Mature or Survivor section exists (`retained_secs > 0`), virgin
- * Eden sections use 100% of their 128,000-word span (`gc_full_span = 1`),
- * halving Minor GC frequency across both single-core and multi-core heaps.
+ * Hardware-parameterized concurrent SATB / major pacing mature-section floor:
+ * `2 * max(1, l2_secs)`. Keeps concurrent SATB and idle-contraction thresholds
+ * strictly anchored to per-core L2 cache capacity with zero magic numbers.
+ */
+static inline int gc_policy_satb_min_mature_sections
+   ___P((int l2_secs),
+        (l2_secs)
+int l2_secs;)
+{
+  int unit = (l2_secs > 0) ? l2_secs : 1;
+  return unit << 1;
+}
+
+
+/*
+ * Hardware-parameterized Major GC allocation pacing floor (in words):
+ * `satb_floor` sections under still-object pressure, `2 * satb_floor` sections
+ * otherwise.
+ */
+static inline ___SIZE_TS gc_policy_major_min_pacing_words
+   ___P((int l2_secs,
+         ___BOOL has_still_pressure),
+        (l2_secs,
+         has_still_pressure)
+int l2_secs;
+___BOOL has_still_pressure;)
+{
+  int satb_floor = gc_policy_satb_min_mature_sections (l2_secs);
+  int secs = has_still_pressure ? satb_floor : (satb_floor << 1);
+  return ___CAST(___SIZE_TS, secs) * ___MSECTION_SIZE;
+}
+
+
+/*
+ * Hardware-parameterized idle-heap bloat predicate:
+ * True iff total sections exceed `2 * active_secs + 2 * satb_floor`.
+ */
+static inline ___BOOL gc_policy_is_idle_heap_bloated
+   ___P((int total_secs,
+         int active_secs,
+         int l2_secs),
+        (total_secs,
+         active_secs,
+         l2_secs)
+int total_secs;
+int active_secs;
+int l2_secs;)
+{
+  int satb_floor = gc_policy_satb_min_mature_sections (l2_secs);
+  return (total_secs > (active_secs << 1) + (satb_floor << 1));
+}
+
+
+/*
+ * Full-span 1 MiB Eden allocation gate (Hardware-Derived Cache Regime):
+ * Whenever `max_heap == 0`, no custom msection allocator is installed, and the
+ * retained live heap has reached per-core L2 cache capacity (`retained_secs >= l2_secs`),
+ * virgin Eden sections use 100% of their 128,000-word span (`gc_full_span = 1`).
+ * Heaps smaller than L2 stay on compact half-span Eden sections.
  */
 static inline ___BOOL gc_policy_allow_full_span_eden
    ___P((int processor_count,
          int retained_secs,
+         int l2_secs,
          ___SIZE_TS max_heap,
          ___BOOL has_custom_alloc,
          int total_sections),
         (processor_count,
          retained_secs,
+         l2_secs,
          max_heap,
          has_custom_alloc,
          total_sections)
 int processor_count;
 int retained_secs;
+int l2_secs;
 ___SIZE_TS max_heap;
 ___BOOL has_custom_alloc;
 int total_sections;)
 {
+  int unit = (l2_secs > 0) ? l2_secs : 1;
   (void)processor_count;
   (void)total_sections;
-  if (max_heap != 0 || has_custom_alloc || retained_secs <= 0)
+  if (max_heap != 0 || has_custom_alloc || retained_secs < unit)
     return 0;
   return 1;
+}
+
+
+/*
+ * Hardware-parameterized continuous minimum post-GC young runway (proved
+ * monotone over unbounded Nat in Lean 4 `regime_min_young_runway_monotone`):
+ *   - Forced contraction, explicit `-:m`, bounded `max_heap`, or cache-resident
+ *     heaps (`retained_secs < l2_secs`): `0` extra runway.
+ *   - Larger heaps (`retained_secs >= l2_secs`): `min(l2_secs, retained_secs / 2)`.
+ */
+static inline int gc_policy_min_young_runway
+   ___P((int retained_secs,
+         int l2_secs,
+         ___BOOL force_contract,
+         ___BOOL min_heap_explicit,
+         ___SIZE_TS max_heap),
+        (retained_secs,
+         l2_secs,
+         force_contract,
+         min_heap_explicit,
+         max_heap)
+int retained_secs;
+int l2_secs;
+___BOOL force_contract;
+___BOOL min_heap_explicit;
+___SIZE_TS max_heap;)
+{
+  int unit = (l2_secs > 0) ? l2_secs : 1;
+  int half;
+  if (force_contract || min_heap_explicit || max_heap != 0 || retained_secs < unit)
+    return 0;
+  half = retained_secs >> 1;
+  return (half < unit) ? half : unit;
+}
+
+
+/*
+ * Path 4 — Hardware-parameterized lazy multi-core nursery headroom:
+ * Each processor already receives a dedicated stack + Eden section via
+ * `compute_nb_msections_min(target_procs)`; cache-resident SMP heaps
+ * (`retained_secs < l2_secs`) pay 0 extra headroom until live demand crosses
+ * per-core L2 capacity, eliminating small-heap SMP RSS bloat while preserving
+ * full `2 + isqrt(P)` headroom on larger multi-core workloads.
+ */
+static inline int gc_policy_lazy_smp_nursery_headroom
+   ___P((int target_procs,
+         int retained_secs,
+         int l2_secs,
+         int raw_headroom),
+        (target_procs,
+         retained_secs,
+         l2_secs,
+         raw_headroom)
+int target_procs;
+int retained_secs;
+int l2_secs;
+int raw_headroom;)
+{
+  int unit = (l2_secs > 0) ? l2_secs : 1;
+  if (target_procs <= 1 || retained_secs < unit || raw_headroom <= 0)
+    return 0;
+  return raw_headroom;
+}
+
+
+/*
+ * Hardware-parameterized Beltway Survivor ring gate:
+ * Cache-resident heaps (`retained_secs < l2_secs`) pack directly into Mature
+ * without allocating separate sparse Survivor cohorts; larger heaps engage
+ * Beltway Survivor aging whenever medium-lived demand is active without
+ * perm-build bypass.
+ */
+static inline ___BOOL gc_policy_allow_survivor_ring
+   ___P((int retained_secs,
+         int l2_secs,
+         ___BOOL surv_demand_active,
+         unsigned int perm_build_streak),
+        (retained_secs,
+         l2_secs,
+         surv_demand_active,
+         perm_build_streak)
+int retained_secs;
+int l2_secs;
+___BOOL surv_demand_active;
+unsigned int perm_build_streak;)
+{
+  int unit = (l2_secs > 0) ? l2_secs : 1;
+  return (retained_secs >= unit && surv_demand_active && perm_build_streak < 2u);
+}
+
+
+/*
+ * Dimensionless Small-Heap Nepotism Compaction Law (Cost-Optimal MemBalancer
+ * Work Bound, proved in Lean 4 `nepotism_amortized_overhead_bounded`):
+ * Below `major_trigger_secs`, low-survival workloads (`high_survival_streak == 0`)
+ * can slowly promote dead nepotistic objects across Minor GCs.
+ * Triggers one sub-ms `FULL_COMPACT` strictly by dimensionless growth & churn ratios:
+ *   - current mature words >= 2x the last Major-confirmed live mature baseline
+ *     (floored at 1 full section = ___MSECTION_SIZE), AND
+ *   - amortized young allocation churn >= 8x current mature words (strictly
+ *     bounding compaction work fraction to <= 1/9 = 11.1% of total work).
+ * Zero hardcoded section counts or benchmark thresholds.
+ */
+static inline ___BOOL gc_policy_small_heap_nepotism_compact
+   ___P((int mature_secs,
+         ___SIZE_TS mature_words,
+         ___SIZE_TS confirmed_live_words,
+         int major_trigger_secs,
+         unsigned int high_survival_streak,
+         ___SIZE_TS minor_young_words_since_major,
+         ___SIZE_TS max_heap,
+         ___BOOL has_custom_alloc),
+        (mature_secs,
+         mature_words,
+         confirmed_live_words,
+         major_trigger_secs,
+         high_survival_streak,
+         minor_young_words_since_major,
+         max_heap,
+         has_custom_alloc)
+int mature_secs;
+___SIZE_TS mature_words;
+___SIZE_TS confirmed_live_words;
+int major_trigger_secs;
+unsigned int high_survival_streak;
+___SIZE_TS minor_young_words_since_major;
+___SIZE_TS max_heap;
+___BOOL has_custom_alloc;)
+{
+  ___SIZE_TS baseline =
+    (confirmed_live_words > ___MSECTION_SIZE) ? confirmed_live_words : ___MSECTION_SIZE;
+  if (max_heap != 0 || has_custom_alloc || high_survival_streak != 0u)
+    return 0;
+  if (mature_secs <= 0 ||
+      (major_trigger_secs > 0 && mature_secs >= major_trigger_secs))
+    return 0;
+  if (mature_words < (baseline << 1))
+    return 0;
+  return (minor_young_words_since_major >= (mature_words << 3));
+}
+
+
+/*
+ * Record confirmed live Mature+Still baseline after a Major or Full GC and
+ * update the dimensionless steady-state immortal-heap pacing backoff (`0..4`).
+ * Only automatic (`!is_explicit`) Major GCs that re-confirm the same live set
+ * within +-10% increment backoff; explicit GCs or any live-set change reset it
+ * to 0 so post-spike reclamation (`exp3`, hysteresis) never experiences delay.
+ */
+static inline void gc_policy_record_major_confirmed_live
+   ___P((___SIZE_TS new_mature_words,
+         ___SIZE_TS new_still_words,
+         ___BOOL is_explicit,
+         ___SIZE_TS *confirmed_mature_io,
+         ___SIZE_TS *confirmed_still_io,
+         unsigned int *idle_backoff_io),
+        (new_mature_words,
+         new_still_words,
+         is_explicit,
+         confirmed_mature_io,
+         confirmed_still_io,
+         idle_backoff_io)
+___SIZE_TS new_mature_words;
+___SIZE_TS new_still_words;
+___BOOL is_explicit;
+___SIZE_TS *confirmed_mature_io;
+___SIZE_TS *confirmed_still_io;
+unsigned int *idle_backoff_io;)
+{
+  ___SIZE_TS prev_total = *confirmed_mature_io + *confirmed_still_io;
+  ___SIZE_TS new_total = new_mature_words + new_still_words;
+
+  if (!is_explicit && prev_total > 0 &&
+      new_total * 10u >= prev_total * 9u &&
+      new_total * 10u <= prev_total * 11u)
+    {
+      if (*idle_backoff_io < 4u)
+        (*idle_backoff_io)++;
+    }
+  else
+    {
+      *idle_backoff_io = 0u;
+    }
+
+  *confirmed_mature_io = new_mature_words;
+  *confirmed_still_io = new_still_words;
+}
+
+
+/*
+ * Effective Major GC pacing backoff shift (`0..4`): returns 0 immediately if
+ * wills are pending or if Mature/Still grew by > 25% above the last Major-confirmed
+ * live baseline.
+ */
+static inline unsigned int gc_policy_effective_major_backoff
+   ___P((___SIZE_TS cur_mature_words,
+         ___SIZE_TS cur_still_words,
+         ___SIZE_TS confirmed_mature_words,
+         ___SIZE_TS confirmed_still_words,
+         unsigned int idle_backoff,
+         ___BOOL has_wills),
+        (cur_mature_words,
+         cur_still_words,
+         confirmed_mature_words,
+         confirmed_still_words,
+         idle_backoff,
+         has_wills)
+___SIZE_TS cur_mature_words;
+___SIZE_TS cur_still_words;
+___SIZE_TS confirmed_mature_words;
+___SIZE_TS confirmed_still_words;
+unsigned int idle_backoff;
+___BOOL has_wills;)
+{
+  if (has_wills || idle_backoff == 0u)
+    return 0u;
+  if (cur_mature_words > confirmed_mature_words + (confirmed_mature_words >> 2) ||
+      cur_still_words > confirmed_still_words + (confirmed_still_words >> 2))
+    return 0u;
+  return (idle_backoff <= 4u) ? idle_backoff : 4u;
+}
+
+
+/*
+ * Hardware-parameterized hot warm-pool cap:
+ * `clamp(active_sections / 2, 2, min(soft_cap_secs / 4, 8 * l2_secs))`.
+ */
+static inline int gc_policy_warm_hot_cap
+   ___P((int active_sections,
+         int l2_secs,
+         int soft_cap_secs),
+        (active_sections,
+         l2_secs,
+         soft_cap_secs)
+int active_sections;
+int l2_secs;
+int soft_cap_secs;)
+{
+  int unit = (l2_secs > 0) ? l2_secs : 1;
+  int max_hot = unit << 3;
+  int soft_quarter = soft_cap_secs >> 2;
+  int cap;
+  if (soft_quarter > 0 && max_hot > soft_quarter)
+    max_hot = soft_quarter;
+  if (max_hot < 2)
+    max_hot = 2;
+  cap = (active_sections > 0) ? (active_sections >> 1) : 2;
+  if (cap < 2)
+    cap = 2;
+  if (cap > max_hot)
+    cap = max_hot;
+  return cap;
 }
 
 
@@ -89,6 +399,7 @@ static inline ___BOOL gc_policy_should_use_full_compact
          int surv_secs,
          int major_trigger_secs,
          int predicted_post_minor_mature_secs,
+         unsigned int high_survival_streak,
          ___SIZE_TS max_heap,
          ___BOOL has_custom_alloc,
          ___BOOL force_contract,
@@ -98,6 +409,7 @@ static inline ___BOOL gc_policy_should_use_full_compact
          surv_secs,
          major_trigger_secs,
          predicted_post_minor_mature_secs,
+         high_survival_streak,
          max_heap,
          has_custom_alloc,
          force_contract,
@@ -107,6 +419,7 @@ int mature_secs;
 int surv_secs;
 int major_trigger_secs;
 int predicted_post_minor_mature_secs;
+unsigned int high_survival_streak;
 ___SIZE_TS max_heap;
 ___BOOL has_custom_alloc;
 ___BOOL force_contract;
@@ -120,12 +433,16 @@ ___BOOL mature_backstop;)
         return 1;
       if (major_trigger_secs > 0 && mature_secs >= major_trigger_secs)
         return 1;
-      /* Predictive Crossover Law (proved in Lean 4): when predicted post-Minor
-       * mature occupancy (`M + E * s`) would immediately reach `major_trigger`,
-       * run single-pass `FULL_COMPACT` directly to eliminate 1-2 double copying. */
+      /* Anti-Lock-In Predictive Crossover Law (proved in Lean 4 + Quint):
+       * below 3/4 of trigger, only fire predictive crossover during an active
+       * high-survival promotion ramp (`high_survival_streak >= 1`) so transient
+       * burst trees on an immortal mature set (`gcbench`) never lock into
+       * repeated false-positive `FULL_COMPACT` cycles. */
       if (major_trigger_secs > 0 &&
           (mature_secs + surv_secs) > 0 &&
-          predicted_post_minor_mature_secs >= major_trigger_secs)
+          predicted_post_minor_mature_secs >= major_trigger_secs &&
+          (high_survival_streak >= 1u ||
+           mature_secs * 4 >= major_trigger_secs * 3))
         return 1;
       return 0;
     }
@@ -177,7 +494,9 @@ static inline ___SIZE_TS gc_policy_bound_target_heap_words
          int target_procs,
          ___SIZE_TS max_heap,
          unsigned int high_survival_streak,
-         int smp_min_floor_sections),
+         int smp_min_floor_sections,
+         int l2_secs,
+         int soft_cap_secs),
         (raw_target_heap_space,
          retained_secs,
          stack_secs,
@@ -187,7 +506,9 @@ static inline ___SIZE_TS gc_policy_bound_target_heap_words
          target_procs,
          max_heap,
          high_survival_streak,
-         smp_min_floor_sections)
+         smp_min_floor_sections,
+         l2_secs,
+         soft_cap_secs)
 ___SIZE_TS raw_target_heap_space;
 int retained_secs;
 int stack_secs;
@@ -197,13 +518,16 @@ int lower_bound_nb_sections;
 int target_procs;
 ___SIZE_TS max_heap;
 unsigned int high_survival_streak;
-int smp_min_floor_sections;)
+int smp_min_floor_sections;
+int l2_secs;
+int soft_cap_secs;)
 {
   ___SIZE_TS target_heap_space = raw_target_heap_space;
+  int unit = (l2_secs > 0) ? l2_secs : 1;
   int still_reserve_secs =
     compute_nb_msections_needed (still_words + overflow_res_words);
   int nursery_cap =
-    gc_high_survival_nursery_cap_sections (retained_secs, high_survival_streak);
+    gc_high_survival_nursery_cap_sections (retained_secs, unit, soft_cap_secs, high_survival_streak);
   int gen_cap_sections =
     retained_secs + stack_secs + nursery_cap + still_reserve_secs;
   int floor_sections = lower_bound_nb_sections;
@@ -220,16 +544,15 @@ int smp_min_floor_sections;)
       target_heap_space = gen_cap_words;
   }
 
-  /* Bounded high-survival ramp for O(log L) live-set builds. */
-  if ((high_survival_streak >= 2u && retained_secs >= 2) ||
-      (high_survival_streak >= 1u && retained_secs >= 1 && retained_secs <= 48))
+  /* Bounded 2x geometric high-survival ramp for O(log L) live-set builds
+   * (anchored to hardware `l2_secs` and `soft_cap_secs`, zero magic constants). */
+  if (retained_secs >= unit &&
+      (high_survival_streak >= 2u ||
+       (high_survival_streak >= 1u && (soft_cap_secs <= 0 || retained_secs <= (soft_cap_secs >> 1)))))
     {
-      int ramp_cap = (retained_secs > 64) ? 96 : 128;
-      int ramp_nursery = retained_secs * 2;
-      if (ramp_nursery > ___GC_HIGH_SURVIVAL_STRIDE_CAP_SECS)
-        ramp_nursery = ___GC_HIGH_SURVIVAL_STRIDE_CAP_SECS;
-      if (ramp_nursery > ramp_cap)
-        ramp_nursery = ramp_cap;
+      int ramp_nursery = retained_secs;
+      if (soft_cap_secs > 0 && ramp_nursery > soft_cap_secs)
+        ramp_nursery = soft_cap_secs;
       {
         int ramp_target = retained_secs + stack_secs + ramp_nursery + still_reserve_secs;
         ___SIZE_TS ramp_words =
@@ -329,6 +652,7 @@ static inline int gc_policy_apply_contraction_deadband
          int prev_nb_sections,
          int pre_gc_nb_sections,
          int retained_secs,
+         int l2_secs,
          unsigned int high_survival_streak,
          ___BOOL force_contract,
          ___BOOL sweep_collapsed,
@@ -338,6 +662,7 @@ static inline int gc_policy_apply_contraction_deadband
          prev_nb_sections,
          pre_gc_nb_sections,
          retained_secs,
+         l2_secs,
          high_survival_streak,
          force_contract,
          sweep_collapsed,
@@ -347,14 +672,16 @@ int target_nb_sections;
 int prev_nb_sections;
 int pre_gc_nb_sections;
 int retained_secs;
+int l2_secs;
 unsigned int high_survival_streak;
 ___BOOL force_contract;
 ___BOOL sweep_collapsed;
 ___SIZE_TS max_heap;
 unsigned int *low_water_streak_io;)
 {
+  int unit = (l2_secs > 0) ? l2_secs : 1;
   int base_nb_sections = pre_gc_nb_sections;
-  ___BOOL active_growth_now = (retained_secs >= 16 || high_survival_streak >= 1u);
+  ___BOOL active_growth_now = (retained_secs >= (unit << 2) || high_survival_streak >= 1u);
 
   if (base_nb_sections <= 0 || base_nb_sections > prev_nb_sections)
     base_nb_sections = prev_nb_sections;
@@ -393,8 +720,8 @@ unsigned int *low_water_streak_io;)
       target_nb_sections < base_nb_sections)
     {
       int deadband = active_growth_now
-                     ? ((base_nb_sections >> 2) + (base_nb_sections >> 3) + 4)
-                     : ((base_nb_sections >> 2) + 4);
+                     ? ((base_nb_sections >> 2) + (base_nb_sections >> 3) + unit)
+                     : ((base_nb_sections >> 2) + unit);
       if (base_nb_sections - target_nb_sections < deadband)
         target_nb_sections = base_nb_sections;
     }

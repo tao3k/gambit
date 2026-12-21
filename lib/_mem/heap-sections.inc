@@ -406,6 +406,7 @@ ___msection *ms;)
       (ms->gc_flags & ___GC_SEC_VIRGIN_EMPTY) != 0 &&
       gc_policy_allow_full_span_eden (___vms->processor_count,
                                       ___vms->mem.nb_msections_mature_ + ___vms->mem.nb_msections_survivor_,
+                                      ___vms->mem.l2_sections_,
                                       ___GSTATE->setup_params.max_heap,
                                       ___vms->mem.custom_msection_alloc_ != 0,
                                       total_secs))
@@ -618,7 +619,7 @@ ___virtual_machine_state ___vms;)
         }
       else if (was_virgin)
         {
-          s->active_offset = (___MSECTION_SIZE >> 1);
+          s->active_offset = 0;
           s->gc_gen = 0;
           s->gc_role = 0;
           s->gc_full_span = 0;

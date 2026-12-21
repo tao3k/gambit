@@ -133,12 +133,11 @@ typedef struct ___gc_mark_seg_struct
     ___SCMOBJ items[___GC_MARK_SEG_CAP];
   } ___gc_mark_seg;
 
-/* Stack watermark promotion & high-survival stride */
+/* Stack watermark promotion & high-survival streak saturation */
 #define ___GC_STACK_WATERMARK_MIN_WORDS      1024
 #define ___GC_STACK_WATERMARK_HOT_WORDS      256
 #define ___GC_STACK_WATERMARK_COLD_MIN_WORDS 512
 #define ___GC_HIGH_SURVIVAL_MAX_STREAK       4u
-#define ___GC_HIGH_SURVIVAL_STRIDE_CAP_SECS  256
 #define ___GC_FOREIGN_PHANTOM_WORDS          256
 
 #define ___msection_card_count(n) (___GC_MSECTION_CARDS)
@@ -796,6 +795,13 @@ ___UWORD major_hs_epoch_;
 ___VOLATILE ___WORD major_hs_saw_prev_young_;
 ___VOLATILE ___WORD major_hs_rm1_ready_;
 ___VOLATILE ___WORD major_saw_stack_cont_;
+/* Hardware-derived GC policy anchors (computed once from OS cache/RAM probes). */
+int l2_sections_;
+int soft_cap_sections_;
+/* Last Major-GC confirmed live baseline and steady-state immortal-heap backoff. */
+___SIZE_TS major_confirmed_live_words_;
+___SIZE_TS major_confirmed_still_words_;
+unsigned int major_idle_backoff_;
 #ifndef ___SINGLE_THREADED_VMS
 ___SPINLOCK_DECL(major_mark_lock_)
 #endif

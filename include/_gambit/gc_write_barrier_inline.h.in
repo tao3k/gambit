@@ -89,6 +89,21 @@
     ___WORD_STORE_RELAXED(___CAST(___VOLATILE ___WORD*, (slot_ptr)), (val)); \
   } while (0)
 
+/*
+ * Immediate-value slot store (proved in Lean 4 `imm_store_needs_only_satb`):
+ * Storing a compile-time immediate (e.g. ___END_OF_CONT_MARKER) never creates
+ * an old-to-young edge and never requires release publication; it only runs
+ * the SATB pre-overwrite deletion check when SATB is armed (`wb_fast_base_ <= 1u`).
+ */
+#define ___GC_STORE_IMM_SLOT(ps, slot_ptr, imm_val) \
+  do { \
+    ___WORD *___gsi_s = (slot_ptr); \
+    ___processor_state ___gsi_p = (ps); \
+    if (___EXPECT_FALSE(___gsi_p->mem.wb_fast_base_ <= 1u)) \
+      ___EXT(___gc_satb_imm_trap)(___gsi_p, ___gsi_s); \
+    ___WORD_STORE_RELAXED(___CAST(___VOLATILE ___WORD*, ___gsi_s), (imm_val)); \
+  } while (0)
+
 #ifdef ___SINGLE_THREADED_VMS
 #define ___GC_STORE_SLOT(ps, obj, slot_ptr, val) \
   do { \

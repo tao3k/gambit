@@ -121,7 +121,7 @@ ___BOOL reset_cards_now;)
   ___U8_STORE_RELEASE(&s->gc_role, 0);
   ___U8_STORE_RELEASE(&s->gc_full_span, 0);
   s->gc_flags = ___GC_SEC_VIRGIN_EMPTY;
-  s->active_offset = (___MSECTION_SIZE >> 1);
+  s->active_offset = 0;
   if (s->major_mark_bits_clean == 0)
     {
       gc_major_mark_bits_clear (s);
@@ -136,93 +136,118 @@ ___BOOL reset_cards_now;)
 
 
 /*
- * Sub-linear generational nursery cap: max(32, 4 * isqrt(mature_sections)).
- * Prevents 1:1 nursery bloat at large mature heap sizes while preserving a
- * 32-section floor for small heaps.
+ * Hardware-parameterized sub-linear generational nursery cap (MemBalancer):
+ *   - Cache-resident heaps (`mature_sections < l2_secs`): `l2_secs`.
+ *   - Larger heaps (`mature_sections >= l2_secs`): `2 * l2_secs * isqrt(mature_sections)`,
+ *     bounded by `soft_cap_secs`. Keeps medium heaps (`M ~ 10..20`) above 1x
+ *     live-ratio nursery width while preserving sub-linear `O(sqrt(M))` bounds
+ *     on large server heaps with zero hardcoded section floors or caps.
  */
 ___HIDDEN int gc_gen_nursery_cap_sections
-   ___P((int mature_sections),
-        (mature_sections)
-int mature_sections;)
+   ___P((int mature_sections,
+         int l2_secs,
+         int soft_cap_secs),
+        (mature_sections,
+         l2_secs,
+         soft_cap_secs)
+int mature_sections;
+int l2_secs;
+int soft_cap_secs;)
 {
+  int unit = (l2_secs > 0) ? l2_secs : 1;
   int cap;
-  if (mature_sections <= 0)
-    return 32;
-  cap = 4 * ___CAST(int, gc_isqrt_u32 (___CAST(uint32_t, mature_sections)));
-  return (cap > 32) ? cap : 32;
+  if (mature_sections < unit)
+    cap = unit;
+  else
+    {
+      cap = (unit << 1) * ___CAST(int, gc_isqrt_u32 (___CAST(uint32_t, mature_sections)));
+      if (cap < unit)
+        cap = unit;
+    }
+  if (soft_cap_secs > 0 && cap > soft_cap_secs)
+    cap = soft_cap_secs;
+  return cap;
 }
 
 
 /*
  * Closed-loop high-survival nursery cap (White ISMM'13 / MemBalancer OOPSLA'22):
- *   - streak == 0 (infant mortality): returns exact MemBalancer O(sqrt) cap.
- *   - streak >= 1 (>=50% promotion ramp): widens the nursery upper cap up to
- *     2x mature sections (capped at ___GC_HIGH_SURVIVAL_STRIDE_CAP_SECS = 256)
- *     so 100%-survival heap builds complete in O(log L) Minor GCs without
- *     forcing 32 MiB overshoots on small heaps.
+ *   - streak == 0 (infant mortality): returns exact sub-linear MemBalancer cap.
+ *   - streak >= 1 (>=50% promotion ramp) with mature >= l2_secs: widens the
+ *     nursery upper cap strictly to 1x mature (2x total heap matching 50% live
+ *     ratio) bounded by hardware `soft_cap_secs`, eliminating 3x overshoot cliffs.
  */
 ___HIDDEN int gc_high_survival_nursery_cap_sections
    ___P((int mature_sections,
+         int l2_secs,
+         int soft_cap_secs,
          unsigned int high_survival_streak),
         (mature_sections,
+         l2_secs,
+         soft_cap_secs,
          high_survival_streak)
 int mature_sections;
+int l2_secs;
+int soft_cap_secs;
 unsigned int high_survival_streak;)
 {
-  int base = gc_gen_nursery_cap_sections (mature_sections);
+  int unit = (l2_secs > 0) ? l2_secs : 1;
+  int base = gc_gen_nursery_cap_sections (mature_sections, unit, soft_cap_secs);
   int stride;
 
-  if (high_survival_streak == 0u || mature_sections <= 0)
+  if (high_survival_streak == 0u || mature_sections < unit)
     return base;
 
-  stride = (high_survival_streak >= 2u)
-           ? (mature_sections * 2)
-           : mature_sections;
+  stride = mature_sections;
   if (stride < base)
     stride = base;
-  if (stride > ___GC_HIGH_SURVIVAL_STRIDE_CAP_SECS)
-    stride = ___GC_HIGH_SURVIVAL_STRIDE_CAP_SECS;
+  if (soft_cap_secs > 0 && stride > soft_cap_secs)
+    stride = soft_cap_secs;
   return stride;
 }
 
 
 /*
- * Adaptive major GC trigger threshold (in mature sections):
- *   - Small heaps preserve 2x growth (floor 8 sections).
- *   - Large heaps tighten smoothly with eff_pct in [50, 80].
- *   - Under max_heap, preempts the cap by `runway` sections before hitting OOM.
+ * Hardware-parameterized adaptive major GC trigger threshold (in mature sections):
+ *   - Uses the exact live-ratio formula `(mature_sections * 100) / eff_pct`
+ *     with `eff_pct in [50, 80]`.
+ *   - Floors at `satb_floor = 2 * l2_secs` so concurrent SATB is never armed
+ *     on tiny cache-resident heaps.
+ *   - Under `max_heap > 0`, preempts the cap by `runway` sections before OOM.
  */
 ___HIDDEN int gc_adaptive_major_trigger_sections
    ___P((int mature_sections,
+         int l2_secs,
          int eff_pct,
          int cap_sections,
          int runway),
         (mature_sections,
+         l2_secs,
          eff_pct,
          cap_sections,
          runway)
 int mature_sections;
+int l2_secs;
 int eff_pct;
 int cap_sections;
 int runway;)
 {
+  int unit = (l2_secs > 0) ? l2_secs : 1;
+  int satb_floor = unit << 1;
   int trigger;
   if (eff_pct < 50) eff_pct = 50;
   if (eff_pct > 80) eff_pct = 80;
 
-  if (mature_sections < 16)
-    trigger = mature_sections * 2;
-  else
-    trigger = (mature_sections * 100) / eff_pct;
-
-  if (trigger < 8)
-    trigger = 8;
+  trigger = (mature_sections * 100) / eff_pct;
+  if (trigger < satb_floor)
+    trigger = satb_floor;
 
   if (cap_sections > 0)
     {
-      int capped = (cap_sections > runway) ? (cap_sections - runway) : 8;
-      if (capped < 8)
-        capped = 8;
+      int min_cap = 2;
+      int capped = (cap_sections > runway) ? (cap_sections - runway) : min_cap;
+      if (capped < min_cap)
+        capped = min_cap;
       if (trigger > capped)
         trigger = capped;
     }
@@ -249,7 +274,8 @@ ___virtual_machine_state ___vms;)
      gc_os_cpu_count (),
      ___GSTATE->setup_params.max_heap);
   int cap_sec = 0;
-  int runway = ___vms->processor_count + 4;
+  int l2_secs = (___vms->mem.l2_sections_ > 0) ? ___vms->mem.l2_sections_ : 1;
+  int runway = ___vms->processor_count + l2_secs;
 
   if (___GSTATE->setup_params.max_heap > 0)
     {
@@ -279,6 +305,7 @@ ___virtual_machine_state ___vms;)
 
     ___vms->mem.major_trigger_mature_sections_ =
       gc_adaptive_major_trigger_sections (live_mature_sec,
+                                          l2_secs,
                                           eff_pct,
                                           cap_sec,
                                           runway);
