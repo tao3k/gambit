@@ -212,12 +212,64 @@ LINK_LIBS = $(LIBRARY) $(rootfromhere)/lib/$(LIB_PREFIX)$(GAMBITLIB)$(LIB_EXTENS
 LINK_FOR_INSTALL_LIBS = @LINK_FOR_INSTALL_GSC_LIBS@
 
 MODULES_SCM = $(LIBRARY_MODULES_SCM) $(EXECUTABLE_MODULES_SCM)
+PRIMS_SOURCES = _prims/prim-procs.scm _prims/prim-specializers.scm \
+  _prims/prim-expanders.scm _prims/prim-simplifiers.scm
+T_UNIV_2_SOURCES = _t-univ-2/rtlib-features.scm \
+  _t-univ-2/rtlib-features-legacy.scm _t-univ-2/rtlib-helpers.scm
+T_UNIV_3_SOURCES = _t-univ-3/emit-core.scm _t-univ-3/emit-fn-decl.scm \
+  _t-univ-3/emit-control-flow.scm _t-univ-3/emit-dicts-and-tables.scm \
+  _t-univ-3/emit-numeric.scm _t-univ-3/emit-vectors.scm \
+  _t-univ-3/emit-strings.scm _t-univ-3/emit-calls.scm
+T_UNIV_1_SOURCES = _t-univ-1/target-setup.scm _t-univ-1/emit-types-and-ops.scm \
+  _t-univ-1/emit-bitwise-and-arith.scm _t-univ-1/emit-arrays-and-structs.scm \
+  _t-univ-1/objs-and-resources.scm _t-univ-1/labels-and-closures.scm \
+  _t-univ-1/object-coercion.scm
+FRONT_SOURCES = _front/driver-and-options.scm _front/module-compilation.scm \
+  _front/polling-and-context.scm _front/expr-generation.scm \
+  _front/control-flow-join.scm _front/call-and-apply-gen.scm \
+  _front/return-labels.scm _front/debug-and-hooks.scm
+T_C_2_SOURCES = _t-c-2/gvm-proc-header.scm _t-c-2/gvm-instr-gen.scm \
+  _t-c-2/switch-and-jumps.scm _t-c-2/operand-access.scm \
+  _t-c-2/apply-inliners.scm _t-c-2/jump-inliners.scm
+T_UNIV_4_SOURCES = _t-univ-4/prim-core-and-fixnum.scm \
+  _t-univ-4/prim-fixnum-and-flonum.scm _t-univ-4/prim-flonum-and-vectors.scm \
+  _t-univ-4/prim-typed-vectors.scm _t-univ-4/prim-control-and-threads.scm \
+  _t-univ-4/prim-bignum-and-misc.scm
+PTREE2_SOURCES = _ptree2/analysis-core.scm _ptree2/mutable-and-beta.scm \
+  _ptree2/beta-substitution.scm _ptree2/c-interface-parse.scm \
+  _ptree2/c-type-resolution.scm _ptree2/c-function-stubs.scm
+GVM_SOURCES = _gvm/bb-and-cfg.scm _gvm/liveness-and-refs.scm \
+  _gvm/virtual-registers.scm _gvm/dependency-graph.scm _gvm/debug-info.scm
+PTREE1_SOURCES = _ptree1/parse-tree-core.scm _ptree1/global-defs-and-env.scm \
+  _ptree1/sequence-and-forms.scm _ptree1/define-and-special-forms.scm
+T_C_1_SOURCES = _t-c-1/target-params.scm _t-c-1/module-dump-core.scm \
+  _t-c-1/link-file-gen.scm _t-c-1/sym-key-glo-dump.scm \
+  _t-c-1/primitive-extraction.scm
+ARM_SOURCES = _arm/encoding-core.scm _arm/branch-and-data-ops.scm \
+  _arm/arith-and-shift-ops.scm _arm/load-store-ops.scm \
+  _arm/mov-and-vfp-ops.scm
+X86_SOURCES = _x86/encoding-core.scm _x86/pseudo-and-arith-ops.scm \
+  _x86/control-and-mem-ops.scm _x86/unary-and-shift-ops.scm \
+  _x86/cmov-and-sse-ops.scm
+T_CPU_BACKEND_X86_SOURCES = _t-cpu-backend-x86/backend-setup.scm \
+  _t-cpu-backend-x86/prim-fixnum-and-preds.scm \
+  _t-cpu-backend-x86/prim-shifts-and-mem.scm
+T_CPU_ABSTRACT_MACHINE_SOURCES = _t-cpu-abstract-machine/machine-core.scm \
+  _t-cpu-abstract-machine/instruction-encoding.scm \
+  _t-cpu-abstract-machine/ifjump-and-calls.scm
+SOURCE_SOURCES = _source/source-objects.scm _source/reader.scm \
+  _source/readtable-and-tokens.scm
+MODULES_SLICE_SCM = $(PRIMS_SOURCES) $(T_UNIV_2_SOURCES) $(T_UNIV_3_SOURCES) \
+  $(T_UNIV_1_SOURCES) $(FRONT_SOURCES) $(T_C_2_SOURCES) $(T_UNIV_4_SOURCES) \
+  $(PTREE2_SOURCES) $(GVM_SOURCES) $(PTREE1_SOURCES) $(T_C_1_SOURCES) \
+  $(ARM_SOURCES) $(X86_SOURCES) $(T_CPU_BACKEND_X86_SOURCES) \
+  $(T_CPU_ABSTRACT_MACHINE_SOURCES) $(SOURCE_SOURCES)
 MODULES_C = $(LIBRARY_MODULES_C) $(EXECUTABLE_MODULES_C)
 OBJECTS = $(LIBRARY_OBJECTS) $(EXECUTABLE_OBJECTS)
 
 RCFILES = makefile.in fixnum.scm generic.scm igsc.scm $(MODULES_SCM) \
-$(LIBRARIES_SCM) _envadt.scm _gvmadt.scm _ptreeadt.scm _sourceadt.scm \
-_univadt.scm _cpuadt.scm runtests.scm _t-x86.scm _gscdebug.scm
+$(MODULES_SLICE_SCM) $(LIBRARIES_SCM) _envadt.scm _gvmadt.scm _ptreeadt.scm \
+_sourceadt.scm _univadt.scm _cpuadt.scm runtests.scm _t-x86.scm _gscdebug.scm
 
 GENDISTFILES = $(MODULES_C) $(GAMBIT_GSC_LIB_C) $(LINKFILE_C)
 
@@ -308,6 +360,22 @@ _gsc@obj@: _gsc.c
 	@SETDLPATHBOOT@ $(rootfromhere)/gsc-boot -:~~bin=$(srcdirpfx)$(rootfromhere)/bin,~~lib=$(srcdirpfx)$(rootfromhere)/lib,~~include=$(srcdirpfx)$(rootfromhere)/include -f @COMPILATION_OPTIONS@ $(PRELUDE_OPT) -warnings -c $(srcdirpfx)$*.scm
 
 _gsc.c: $(srcdirpfx)$(rootfromhere)/gsi/main.scm
+_prims.c: $(PRIMS_SOURCES)
+_t-univ-2.c: $(T_UNIV_2_SOURCES)
+_t-univ-3.c: $(T_UNIV_3_SOURCES)
+_t-univ-1.c: $(T_UNIV_1_SOURCES)
+_front.c: $(FRONT_SOURCES)
+_t-c-2.c: $(T_C_2_SOURCES)
+_t-univ-4.c: $(T_UNIV_4_SOURCES)
+_ptree2.c: $(PTREE2_SOURCES)
+_gvm.c: $(GVM_SOURCES)
+_ptree1.c: $(PTREE1_SOURCES)
+_t-c-1.c: $(T_C_1_SOURCES)
+_arm.c: $(ARM_SOURCES)
+_x86.c: $(X86_SOURCES)
+_t-cpu-backend-x86.c: $(T_CPU_BACKEND_X86_SOURCES)
+_t-cpu-abstract-machine.c: $(T_CPU_ABSTRACT_MACHINE_SOURCES)
+_source.c: $(SOURCE_SOURCES)
 
 $(MODULES_C): \
 $(srcdirpfx)$(rootfromhere)/lib/header.scm \
@@ -484,8 +552,9 @@ dist-pre dist-devel-pre:
 	@echo "  Copying distribution files:"
 	@for file in $(DISTFILES); do \
 	  echo "    $(herefromroot)/$$file"; \
-	  ln $(srcdirpfx)$$file $(rootfromhere)/$(PACKAGE_TARNAME)/$(herefromroot) 2> /dev/null \
-	    || cp -p $(srcdirpfx)$$file $(rootfromhere)/$(PACKAGE_TARNAME)/$(herefromroot); \
+	  case "$$file" in */*) d=`dirname "$$file"`; mkdir -p "$(rootfromhere)/$(PACKAGE_TARNAME)/$(herefromroot)/$$d";; esac; \
+	  ln $(srcdirpfx)$$file $(rootfromhere)/$(PACKAGE_TARNAME)/$(herefromroot)/$$file 2> /dev/null \
+	    || cp -p $(srcdirpfx)$$file $(rootfromhere)/$(PACKAGE_TARNAME)/$(herefromroot)/$$file; \
 	done
 	@echo "    $(herefromroot)/tests"
 	(cd $(srcdir) ; COPYFILE_DISABLE=1 tar cf - `$(RC) ls-tree -r HEAD --name-only tests`) | (cd $(rootfromhere)/$(PACKAGE_TARNAME)/$(herefromroot) ; tar xf -)

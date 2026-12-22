@@ -1,0 +1,129 @@
+#ifndef ___INCLUDED_FROM_OS_SETUP
+___IMP_FUNC(void,___mask_all_interrupts_begin)
+   ___P((___mask_all_interrupts_state *state),
+        ());
+___IMP_FUNC(void,___mask_all_interrupts_end)
+   ___P((___mask_all_interrupts_state *state),
+        ());
+#endif
+
+#ifndef ___INCLUDED_FROM_OS_TTY
+___IMP_FUNC(void,___mask_user_interrupts_begin)
+   ___P((___mask_user_interrupts_state *state),
+        ());
+___IMP_FUNC(void,___mask_user_interrupts_end)
+   ___P((___mask_user_interrupts_state *state),
+        ());
+#endif
+
+#ifndef ___INCLUDED_FROM_OS_TIME
+___IMP_FUNC(void,___mask_heartbeat_interrupts_begin)
+   ___P((___mask_heartbeat_interrupts_state *state),
+        ());
+___IMP_FUNC(void,___mask_heartbeat_interrupts_end)
+   ___P((___mask_heartbeat_interrupts_state *state),
+        ());
+#endif
+
+#ifndef ___INCLUDED_FROM_OS_IO
+___IMP_FUNC(void,___mask_child_interrupts_begin)
+   ___P((___mask_child_interrupts_state *state),
+        ());
+___IMP_FUNC(void,___mask_child_interrupts_end)
+   ___P((___mask_child_interrupts_state *state),
+        ());
+#endif
+
+#ifndef ___DEBUG_ALLOC_MEM
+#define ___ALLOC_MEM(bytes)___EXT(___alloc_mem) (bytes)
+#define ___FREE_MEM(ptr)___EXT(___free_mem) (ptr)
+#define ___ALLOC_MEM_HEAP(bytes)___EXT(___alloc_mem_heap) (bytes)
+#define ___FREE_MEM_HEAP(ptr)___EXT(___free_mem_heap) (ptr)
+#else
+#define ___ALLOC_MEM(bytes)___EXT(___alloc_mem) (bytes,__LINE__,__FILE__)
+#define ___FREE_MEM(ptr)___EXT(___free_mem) (ptr,__LINE__,__FILE__)
+#define ___ALLOC_MEM_HEAP(bytes)___EXT(___alloc_mem_heap) (bytes,__LINE__,__FILE__)
+#define ___FREE_MEM_HEAP(ptr)___EXT(___free_mem_heap) (ptr,__LINE__,__FILE__)
+#endif
+
+#ifndef ___INCLUDED_FROM_OS_BASE
+#ifndef ___DEBUG_ALLOC_MEM
+___IMP_FUNC(void *,___alloc_mem)
+   ___P((___SIZE_T bytes),
+        ());
+___IMP_FUNC(void,___free_mem)
+   ___P((void *ptr),
+        ());
+___IMP_FUNC(void *,___alloc_mem_heap)
+   ___P((___SIZE_T bytes),
+        ());
+___IMP_FUNC(void,___free_mem_heap)
+   ___P((void *ptr),
+        ());
+#else
+___IMP_FUNC(void *,___alloc_mem)
+   ___P((___SIZE_T bytes,
+         int lineno,
+         char *file),
+        ());
+___IMP_FUNC(void,___free_mem)
+   ___P((void *ptr,
+         int lineno,
+         char *file),
+        ());
+___IMP_FUNC(void *,___alloc_mem_heap)
+   ___P((___SIZE_T bytes,
+         int lineno,
+         char *file),
+        ());
+___IMP_FUNC(void,___free_mem_heap)
+   ___P((void *ptr,
+         int lineno,
+         char *file),
+        ());
+#endif
+___IMP_FUNC(void *,___alloc_mem_code)
+   ___P((___SIZE_T bytes),
+        ());
+___IMP_FUNC(void,___free_mem_code)
+   ___P((void *ptr),
+        ());
+___IMP_FUNC(void,___make_executable_mem_code)
+   ___P((void *ptr),
+        ());
+#endif
+
+#ifndef ___INCLUDED_FROM_OS_THREAD
+___IMP_FUNC(___SCMOBJ,___thread_init_from_self)
+   ___P((___thread *thread),
+        ());
+___IMP_FUNC(___SCMOBJ,___thread_create)
+   ___P((___thread *thread),
+        ());
+___IMP_FUNC(___SCMOBJ,___thread_join)
+   ___P((___thread *thread),
+        ());
+___IMP_FUNC(void,___thread_exit) ___PVOID;
+#ifdef ___USE_emulated_sync
+___IMP_FUNC(___WORD,___emulated_compare_and_swap_word)
+   ___P((___VOLATILE ___WORD *ptr,
+         ___WORD oldval,
+         ___WORD newval),
+        ());
+___IMP_FUNC(___WORD,___emulated_fetch_and_add_word)
+   ___P((___VOLATILE ___WORD *ptr,
+         ___WORD val),
+        ());
+___IMP_FUNC(___WORD,___emulated_fetch_and_clear_word)
+   ___P((___VOLATILE ___WORD *ptr),
+        ());
+___IMP_FUNC(void,___emulated_shared_memory_barrier) ___PVOID;
+#endif
+#ifdef ___DEFINE_THREAD_LOCAL_STORAGE_GETTER_SETTER
+___IMP_FUNC(void *,___get_tls_ptr) ___PVOID;
+___IMP_FUNC(void,___set_tls_ptr)
+   ___P((void *ptr),
+        ());
+#endif
+#endif
+
