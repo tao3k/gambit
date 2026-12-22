@@ -212,12 +212,29 @@ LINK_LIBS = $(LIBRARY) $(rootfromhere)/lib/$(LIB_PREFIX)$(GAMBITLIB)$(LIB_EXTENS
 LINK_FOR_INSTALL_LIBS = @LINK_FOR_INSTALL_GSC_LIBS@
 
 MODULES_SCM = $(LIBRARY_MODULES_SCM) $(EXECUTABLE_MODULES_SCM)
+T_C_2_SOURCES = _t-c-2/gvm-proc-header.scm _t-c-2/gvm-instr-gen.scm \
+  _t-c-2/switch-and-jumps.scm _t-c-2/operand-access.scm \
+  _t-c-2/apply-inliners.scm _t-c-2/jump-inliners.scm
+PTREE1_SOURCES = _ptree1/parse-tree-core.scm _ptree1/global-defs-and-env.scm \
+  _ptree1/sequence-and-forms.scm _ptree1/define-and-special-forms.scm \
+  _ptree1/macros-and-syntax.scm
+GVM_SOURCES = _gvm/virtual-registers.scm _gvm/bb-and-cfg.scm \
+  _gvm/liveness-and-refs.scm _gvm/dependency-graph.scm \
+  _gvm/debug-info.scm
+T_C_1_SOURCES = _t-c-1/target-params.scm _t-c-1/module-dump-core.scm \
+  _t-c-1/sym-key-glo-dump.scm _t-c-1/link-file-gen.scm
+PRIMS_SOURCES = _prims/prim-table.scm _prims/specializers.scm \
+  _prims/expanders-core-and-lists.scm _prims/expanders-numeric-helpers.scm \
+  _prims/expanders-numeric-cases.scm _prims/expanders-numeric-defs.scm \
+  _prims/expanders-chars-and-vectors.scm _prims/expanders-struct-io-misc.scm \
+  _prims/simplifiers.scm
+MODULES_SLICE_SCM = $(T_C_2_SOURCES) $(PTREE1_SOURCES) $(GVM_SOURCES) $(T_C_1_SOURCES) $(PRIMS_SOURCES)
 MODULES_C = $(LIBRARY_MODULES_C) $(EXECUTABLE_MODULES_C)
 OBJECTS = $(LIBRARY_OBJECTS) $(EXECUTABLE_OBJECTS)
 
 RCFILES = makefile.in fixnum.scm generic.scm igsc.scm $(MODULES_SCM) \
-$(LIBRARIES_SCM) _envadt.scm _gvmadt.scm _ptreeadt.scm _sourceadt.scm \
-_univadt.scm _cpuadt.scm runtests.scm _t-x86.scm _gscdebug.scm
+$(MODULES_SLICE_SCM) $(LIBRARIES_SCM) _envadt.scm _gvmadt.scm _ptreeadt.scm \
+_sourceadt.scm _univadt.scm _cpuadt.scm runtests.scm _t-x86.scm _gscdebug.scm
 
 GENDISTFILES = $(MODULES_C) $(GAMBIT_GSC_LIB_C) $(LINKFILE_C)
 
@@ -308,6 +325,11 @@ _gsc@obj@: _gsc.c
 	@SETDLPATHBOOT@ $(rootfromhere)/gsc-boot -:~~bin=$(srcdirpfx)$(rootfromhere)/bin,~~lib=$(srcdirpfx)$(rootfromhere)/lib,~~include=$(srcdirpfx)$(rootfromhere)/include -f @COMPILATION_OPTIONS@ $(PRELUDE_OPT) -warnings -c $(srcdirpfx)$*.scm
 
 _gsc.c: $(srcdirpfx)$(rootfromhere)/gsi/main.scm
+_t-c-2.c: $(T_C_2_SOURCES)
+_ptree1.c: $(PTREE1_SOURCES)
+_gvm.c: $(GVM_SOURCES)
+_t-c-1.c: $(T_C_1_SOURCES)
+_prims.c: $(PRIMS_SOURCES)
 
 $(MODULES_C): \
 $(srcdirpfx)$(rootfromhere)/lib/header.scm \
@@ -484,8 +506,9 @@ dist-pre dist-devel-pre:
 	@echo "  Copying distribution files:"
 	@for file in $(DISTFILES); do \
 	  echo "    $(herefromroot)/$$file"; \
-	  ln $(srcdirpfx)$$file $(rootfromhere)/$(PACKAGE_TARNAME)/$(herefromroot) 2> /dev/null \
-	    || cp -p $(srcdirpfx)$$file $(rootfromhere)/$(PACKAGE_TARNAME)/$(herefromroot); \
+	  case "$$file" in */*) d=`dirname "$$file"`; mkdir -p "$(rootfromhere)/$(PACKAGE_TARNAME)/$(herefromroot)/$$d";; esac; \
+	  ln $(srcdirpfx)$$file $(rootfromhere)/$(PACKAGE_TARNAME)/$(herefromroot)/$$file 2> /dev/null \
+	    || cp -p $(srcdirpfx)$$file $(rootfromhere)/$(PACKAGE_TARNAME)/$(herefromroot)/$$file; \
 	done
 	@echo "    $(herefromroot)/tests"
 	(cd $(srcdir) ; COPYFILE_DISABLE=1 tar cf - `$(RC) ls-tree -r HEAD --name-only tests`) | (cd $(rootfromhere)/$(PACKAGE_TARNAME)/$(herefromroot) ; tar xf -)

@@ -1,0 +1,29 @@
+/*---------------------------------------------------------------------------*/
+
+#define ___GC_SAVE1(ps,a) \
+((ps)->saved[0] = (a))
+
+#define ___GC_RESTORE1(ps,a) \
+(a = (ps)->saved[0], \
+ ___GC_SAVE1(ps,___VOID))
+
+#define ___GC_SAVE2(ps,a,b) \
+((ps)->saved[0] = (a), \
+ (ps)->saved[1] = (b))
+
+#define ___GC_RESTORE2(ps,a,b) \
+(a = (ps)->saved[0], \
+ b = (ps)->saved[1], \
+ ___GC_SAVE2(ps,___VOID,___VOID))
+
+#define ___GC_SAVE3(ps,a,b,c) \
+((ps)->saved[0] = (a), \
+ (ps)->saved[1] = (b), \
+ (ps)->saved[2] = (c))
+
+#define ___GC_RESTORE3(ps,a,b,c) \
+(a = (ps)->saved[0], \
+ b = (ps)->saved[1], \
+ c = (ps)->saved[2], \
+ ___GC_SAVE3(ps,___VOID,___VOID,___VOID))
+

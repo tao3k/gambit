@@ -1,0 +1,727 @@
+/*---------------------------------------------------------------------------*/
+
+#define ___PRC(i)___start+((i-___HOST_LBL0)*___LABEL_SIZE*___WS)
+
+#define ___SET_NARGS(n)___ps->na=n;
+
+#define ___IF_NARGS_EQ(n,code)if (___EXPECT_TRUE(___ps->na==n)) {code} else
+
+#define ___WRONG_NARGS(lbl,nb_req,nb_opt,nb_key) \
+{___ps->temp1=___LBL(lbl); \
+___JUMPEXTPRM(___NOTHING,___ps->handler_wrong_nargs)}
+
+#define ___GET_REST(lbl,nb_req,nb_opt,nb_key) \
+if (___ps->na>=0){___ps->temp1=___LBL(lbl); \
+___JUMPEXTPRM(___NOTHING,___ps->handler_get_rest)}
+
+#define ___GET_KEY(lbl,nb_req,nb_opt,nb_key,key_descr) \
+if (___ps->na>=0){___ps->temp1=___LBL(lbl);___ps->temp2=nb_req+nb_opt; \
+___ps->temp3=key_descr;___JUMPEXTPRM(___NOTHING,___ps->handler_get_key)}
+
+#define ___GET_REST_KEY(lbl,nb_req,nb_opt,nb_key,key_descr) \
+if (___ps->na>=0){___ps->temp1=___LBL(lbl);___ps->temp2=nb_req+nb_opt; \
+___ps->temp3=key_descr;___ps->temp4=1; \
+___JUMPEXTPRM(___NOTHING,___ps->handler_get_key_rest)}
+
+#define ___GET_KEY_REST(lbl,nb_req,nb_opt,nb_key,key_descr) \
+if (___ps->na>=0){___ps->temp1=___LBL(lbl);___ps->temp2=nb_req+nb_opt; \
+___ps->temp3=key_descr;___ps->temp4=0; \
+___JUMPEXTPRM(___NOTHING,___ps->handler_get_key_rest)}
+
+#define ___BOOLEAN(x)(x)?___TRU:___FAL
+#define ___EXPR(x)x;
+
+#ifdef ___SUPPORT_LOWLEVEL_EXEC
+
+#ifdef ___CPU_x86
+
+/* Useful to have constant bit pattern in low 16 bits of pstate */
+#define ___PSTATE_ALIGN_MULTIPLIER (1<<16)
+#define ___PSTATE_ALIGN_MODULUS    0x8888
+
+#ifdef ___CPU_x86_32
+
+#define ___CLO_LOWLEVEL_TRAMPOLINE_SIZE 2
+#define ___CLO_LOWLEVEL_TRAMPOLINE_SETUP(ptr,lbl) \
+do { \
+     /* generate x86-32 instruction: call lbl */ \
+     ___WORD dist = ___CAST_WORD( \
+                      ___CAST_UWORD(lbl) - \
+                      (___CAST_UWORD(ptr) + ___WS + ___tSUBTYPED + 5)); \
+     (ptr)[___LABEL_LOWLEVEL_CODE] = (0xe8L << (8*___tSUBTYPED)) \
+                                     + (dist << (8*(___tSUBTYPED+1))); \
+     (ptr)[___LABEL_LOWLEVEL_CODE+1] = (dist >> (8*(___WS-(___tSUBTYPED+1)))); \
+   } while (0)
+
+#define ___LABEL_LOWLEVEL_TRAMPOLINE_SIZE 1
+#define ___LABEL_LOWLEVEL_TRAMPOLINE_SETUP(ptr) \
+do { \
+     /* generate x86-32 instruction: call *-4(%ecx) */ \
+     (ptr)[___LABEL_LOWLEVEL_CODE] = 0xfc51ff << (8*___tSUBTYPED); \
+   } while (0)
+
+#endif
+
+#ifdef ___CPU_x86_64
+
+#define ___CLO_LOWLEVEL_TRAMPOLINE_SIZE 1
+#define ___CLO_LOWLEVEL_TRAMPOLINE_SETUP(ptr,lbl) \
+do { \
+     /* generate x86-64 instruction: call *-15(%rip) */ \
+     (ptr)[___LABEL_LOWLEVEL_CODE] = 0xfffffff115ffL << (8*___tSUBTYPED); \
+   } while (0)
+
+#define ___LABEL_LOWLEVEL_TRAMPOLINE_SIZE 1
+#define ___LABEL_LOWLEVEL_TRAMPOLINE_SETUP(ptr) \
+do { \
+     /* generate x86-64 instruction: call *-8(%rcx) */ \
+     (ptr)[___LABEL_LOWLEVEL_CODE] = 0xf851ff << (8*___tSUBTYPED); \
+   } while (0)
+
+#endif
+
+#endif
+
+#ifdef ___CPU_arm
+
+#define ___CLO_LOWLEVEL_TRAMPOLINE_SIZE 2
+#define ___CLO_LOWLEVEL_TRAMPOLINE_SETUP(ptr,lbl) \
+do { \
+     /* generate ARM THUMB2 instructions: mov r4,pc ; ldr pc,[r4,#-8] */ \
+     (ptr)[___LABEL_LOWLEVEL_CODE] = 0xf854467cL; \
+     (ptr)[___LABEL_LOWLEVEL_CODE+1] = 0x0000fc08L; \
+   } while (0)
+
+#define ___LABEL_LOWLEVEL_TRAMPOLINE_SIZE 1
+#define ___LABEL_LOWLEVEL_TRAMPOLINE_SETUP(ptr) \
+do { \
+     /* generate ARM THUMB2 instructions: ldr r7,[r5] ; blx r7 */ \
+     (ptr)[___LABEL_LOWLEVEL_CODE] = 0x47b8682fL; \
+   } while (0)
+
+#endif
+
+#ifdef ___CPU_riscv
+
+#if __riscv_xlen == 64
+
+#define ___CLO_LOWLEVEL_TRAMPOLINE_SIZE 2
+#define ___CLO_LOWLEVEL_TRAMPOLINE_SETUP(ptr,lbl) \
+do { \
+     /* XXX generate RISC-V instructions: auipc s6, 0x0; ld s6, -16(s6); jr s6 */ \
+     (ptr)[___LABEL_LOWLEVEL_CODE] = 0xff0b3b0300000b17L; \
+     (ptr)[___LABEL_LOWLEVEL_CODE+1] = 0x000b0067; \
+   } while (0)
+
+#define ___LABEL_LOWLEVEL_TRAMPOLINE_SIZE 1
+#define ___LABEL_LOWLEVEL_TRAMPOLINE_SETUP(ptr) \
+do { \
+     /* generate RISC-V instructions: ld s7, 0(s10); jalr s7 */ \
+     (ptr)[___LABEL_LOWLEVEL_CODE] = 0x000b80e7000d3b83L; \
+   } while (0)
+
+#else
+
+#define ___CLO_LOWLEVEL_TRAMPOLINE_SIZE 3
+#define ___CLO_LOWLEVEL_TRAMPOLINE_SETUP(ptr,lbl) \
+do { \
+     /* generate RISC-V instructions: auipc s6, 0x0; lw s6, -8(s6); jr s6 */ \
+     (ptr)[___LABEL_LOWLEVEL_CODE] = 0x00000b17; \
+     (ptr)[___LABEL_LOWLEVEL_CODE+1] = 0xff8b2b03; \
+     (ptr)[___LABEL_LOWLEVEL_CODE+2] = 0x000b0067; \
+   } while (0)
+
+#define ___LABEL_LOWLEVEL_TRAMPOLINE_SIZE 2
+#define ___LABEL_LOWLEVEL_TRAMPOLINE_SETUP(ptr) \
+do { \
+     /* generate RISC-V instructions: lw s7, 0(s10); jalr s7 */ \
+     (ptr)[___LABEL_LOWLEVEL_CODE] = 0x000d2b83; \
+     (ptr)[___LABEL_LOWLEVEL_CODE+1] = 0x000b80e7; \
+   } while (0)
+
+#endif
+
+#endif
+
+#endif
+
+#ifdef ___CLO_LOWLEVEL_TRAMPOLINE_SIZE
+#ifdef ___SUPPORT_LABEL_VALUES
+#define ___UNALIGNED_LABEL_SIZE (4+___LABEL_LOWLEVEL_TRAMPOLINE_SIZE)
+#else
+#define ___UNALIGNED_LABEL_SIZE (3+___LABEL_LOWLEVEL_TRAMPOLINE_SIZE)
+#endif
+#else
+#define ___UNALIGNED_LABEL_SIZE 4
+#define ___CLO_LOWLEVEL_TRAMPOLINE_SIZE 0
+#define ___CLO_LOWLEVEL_TRAMPOLINE_SETUP(ptr,lbl)
+#endif
+
+#ifdef ___USE_ALIGNED_LABEL_SIZE
+#if ___UNALIGNED_LABEL_SIZE <= 4
+#define ___LABEL_SIZE 4
+#else
+#define ___LABEL_SIZE 8
+#endif
+#else
+#define ___LABEL_SIZE ___UNALIGNED_LABEL_SIZE
+#endif
+
+#define ___CLO_FREEVARS (1+___CLO_LOWLEVEL_TRAMPOLINE_SIZE)
+
+#define ___ALLOC_CLO(n)(___BEGIN_ALLOC_SUBTYPED(___MAKE_HD_WORDS(n+___CLO_FREEVARS,___sPROCEDURE)),___END_ALLOC_SUBTYPED(n+___CLO_FREEVARS),___GET_SUBTYPED(n+___CLO_FREEVARS))
+#define ___BEGIN_SETUP_CLO(n,clo,lbl) \
+{___WORD *___ptr=___BODY0_AS(clo,___tSUBTYPED); \
+___ptr[___LABEL_ENTRY_OR_DESCR]=___LBL(lbl); \
+___CLO_LOWLEVEL_TRAMPOLINE_SETUP(___ptr,___LBL(lbl));
+#define ___ADD_CLO_ELEM(i,val)___ptr[i+___CLO_FREEVARS]=(val);
+#define ___END_SETUP_CLO(n) }
+#define ___CLO(x,y)___BODY_AS(x,___tSUBTYPED)[y+(___CLO_FREEVARS-1)]
+#define ___SET_CLO(x,y,z)___BODY_AS(x,___tSUBTYPED)[y+(___CLO_FREEVARS-1)]=z;
+
+#define ___CLOSURESIZE(x)___HD_FIELDS(___SUBTYPED_HEADER(x))-___CLO_LOWLEVEL_TRAMPOLINE_SIZE
+#define ___CLOSURELENGTH(x)___FIX(___CLOSURESIZE(x))
+#define ___CLOSURECODE(x)___CLO(x,-___CLO_LOWLEVEL_TRAMPOLINE_SIZE)
+#define ___CLOSUREREF(x,y)___CLO(x,___INT(y))
+#define ___CLOSURESET(x,y,z)___SET_CLO(x,___INT(y),z)
+
+#define ___BEGIN_ALLOC_LIST(n,last)___ALLOC_PAIR(last,___NUL)
+#define ___ADD_LIST_ELEM(i,val)___ALLOC_PAIR(val,___GET_PAIR())
+#define ___END_ALLOC_LIST(n)
+#define ___GET_LIST(n)___GET_PAIR()
+
+#define ___BEGIN_ALLOC_STRING(n) \
+___BEGIN_ALLOC_SUBTYPED(___MAKE_HD_BYTES(n<<___LCS,___sSTRING));
+#define ___ADD_STRING_ELEM_RAW(i,val)___STORE_C(___BODY0_FROM_HP(),i,val);
+#define ___ADD_STRING_ELEM(i,val)___ADD_STRING_ELEM_RAW(i,___ORD(val))
+#define ___END_ALLOC_STRING(n)___ALLOC(___WORDS(n<<___LCS)+1);
+#define ___GET_STRING(n)___GET_SUBTYPED(___WORDS(n<<___LCS))
+
+#define ___BEGIN_ALLOC_S8VECTOR(n) \
+___BEGIN_ALLOC_SUBTYPED(___MAKE_HD_BYTES(n,___sS8VECTOR));
+#define ___ADD_S8VECTOR_ELEM_RAW(i,val)___STORE_S8(___BODY0_FROM_HP(),i,val);
+#define ___ADD_S8VECTOR_ELEM(i,val)___ADD_S8VECTOR_ELEM_RAW(i,___INT(val))
+#define ___END_ALLOC_S8VECTOR(n)___ALLOC(___WORDS(n)+1);
+#define ___GET_S8VECTOR(n)___GET_SUBTYPED(___WORDS(n))
+
+#define ___BEGIN_ALLOC_U8VECTOR(n) \
+___BEGIN_ALLOC_SUBTYPED(___MAKE_HD_BYTES(n,___sU8VECTOR));
+#define ___ADD_U8VECTOR_ELEM_RAW(i,val)___STORE_U8(___BODY0_FROM_HP(),i,val);
+#define ___ADD_U8VECTOR_ELEM(i,val)___ADD_U8VECTOR_ELEM_RAW(i,___INT(val))
+#define ___END_ALLOC_U8VECTOR(n)___ALLOC(___WORDS(n)+1);
+#define ___GET_U8VECTOR(n)___GET_SUBTYPED(___WORDS(n))
+
+#define ___BEGIN_ALLOC_S16VECTOR(n) \
+___BEGIN_ALLOC_SUBTYPED(___MAKE_HD_BYTES(n<<1,___sS16VECTOR));
+#define ___ADD_S16VECTOR_ELEM_RAW(i,val)___STORE_S16(___BODY0_FROM_HP(),i,val);
+#define ___ADD_S16VECTOR_ELEM(i,val)___ADD_S16VECTOR_ELEM_RAW(i,___INT(val))
+#define ___END_ALLOC_S16VECTOR(n)___ALLOC(___WORDS(n<<1)+1);
+#define ___GET_S16VECTOR(n)___GET_SUBTYPED(___WORDS(n<<1))
+
+#define ___BEGIN_ALLOC_U16VECTOR(n) \
+___BEGIN_ALLOC_SUBTYPED(___MAKE_HD_BYTES(n<<1,___sU16VECTOR));
+#define ___ADD_U16VECTOR_ELEM_RAW(i,val)___STORE_U16(___BODY0_FROM_HP(),i,val);
+#define ___ADD_U16VECTOR_ELEM(i,val)___ADD_U16VECTOR_ELEM_RAW(i,___INT(val))
+#define ___END_ALLOC_U16VECTOR(n)___ALLOC(___WORDS(n<<1)+1);
+#define ___GET_U16VECTOR(n)___GET_SUBTYPED(___WORDS(n<<1))
+
+#define ___BEGIN_ALLOC_S32VECTOR(n) \
+___BEGIN_ALLOC_SUBTYPED(___MAKE_HD_BYTES(n<<2,___sS32VECTOR));
+#define ___ADD_S32VECTOR_ELEM_RAW(i,val)___STORE_S32(___BODY0_FROM_HP(),i,val);
+#define ___ADD_S32VECTOR_ELEM(i,val)___ADD_S32VECTOR_ELEM_RAW(i,___S32UNBOX(val))
+#define ___END_ALLOC_S32VECTOR(n)___ALLOC(___WORDS(n<<2)+1);
+#define ___GET_S32VECTOR(n)___GET_SUBTYPED(___WORDS(n<<2))
+
+#define ___BEGIN_ALLOC_U32VECTOR(n) \
+___BEGIN_ALLOC_SUBTYPED(___MAKE_HD_BYTES(n<<2,___sU32VECTOR));
+#define ___ADD_U32VECTOR_ELEM_RAW(i,val)___STORE_U32(___BODY0_FROM_HP(),i,val);
+#define ___ADD_U32VECTOR_ELEM(i,val)___ADD_U32VECTOR_ELEM_RAW(i,___U32UNBOX(val))
+#define ___END_ALLOC_U32VECTOR(n)___ALLOC(___WORDS(n<<2)+1);
+#define ___GET_U32VECTOR(n)___GET_SUBTYPED(___WORDS(n<<2))
+
+#if ___WORD_WIDTH == 32
+
+#define ___BEGIN_ALLOC_S64VECTOR(n) \
+{___WORD *___ptr = ___CAST_WORDPTR(___CAST_WORD(___hp+2)&~7); \
+___ptr[-1]=___MAKE_HD_BYTES(n<<3,___sS64VECTOR);
+#define ___ADD_S64VECTOR_ELEM_RAW(i,val)___STORE_S64(___ptr,i,val);
+#define ___ADD_S64VECTOR_ELEM(i,val)___ADD_S64VECTOR_ELEM_RAW(i,___S64UNBOX(val))
+#define ___END_ALLOC_S64VECTOR(n)___ALLOC(___WORDS(n<<3)+2);}
+#define ___GET_S64VECTOR(n)___TAG(((___CAST_WORDPTR(___CAST_WORD(___hp-___WORDS(n<<3))&~7))-___REFERENCE_TO_BODY),___tSUBTYPED)
+
+#define ___BEGIN_ALLOC_U64VECTOR(n) \
+{___WORD *___ptr = ___CAST_WORDPTR(___CAST_WORD(___hp+2)&~7); \
+___ptr[-1]=___MAKE_HD_BYTES(n<<3,___sU64VECTOR);
+#define ___ADD_U64VECTOR_ELEM_RAW(i,val)___STORE_U64(___ptr,i,val);
+#define ___ADD_U64VECTOR_ELEM(i,val)___ADD_U64VECTOR_ELEM_RAW(i,___U64UNBOX(val))
+#define ___END_ALLOC_U64VECTOR(n)___ALLOC(___WORDS(n<<3)+2);}
+#define ___GET_U64VECTOR(n)___TAG(((___CAST_WORDPTR(___CAST_WORD(___hp-___WORDS(n<<3))&~7))-___REFERENCE_TO_BODY),___tSUBTYPED)
+
+#else
+
+#define ___BEGIN_ALLOC_S64VECTOR(n) \
+___BEGIN_ALLOC_SUBTYPED(___MAKE_HD_BYTES(n<<3,___sS64VECTOR));
+#define ___ADD_S64VECTOR_ELEM_RAW(i,val)___STORE_S64(___BODY0_FROM_HP(),i,val);
+#define ___ADD_S64VECTOR_ELEM(i,val)___ADD_S64VECTOR_ELEM_RAW(i,___S64UNBOX(val))
+#define ___END_ALLOC_S64VECTOR(n)___ALLOC(___WORDS(n<<3)+1);
+#define ___GET_S64VECTOR(n)___GET_SUBTYPED(___WORDS(n<<3))
+
+#define ___BEGIN_ALLOC_U64VECTOR(n) \
+___BEGIN_ALLOC_SUBTYPED(___MAKE_HD_BYTES(n<<3,___sU64VECTOR));
+#define ___ADD_U64VECTOR_ELEM_RAW(i,val)___STORE_U64(___BODY0_FROM_HP(),i,val);
+#define ___ADD_U64VECTOR_ELEM(i,val)___ADD_U64VECTOR_ELEM_RAW(i,___U64UNBOX(val))
+#define ___END_ALLOC_U64VECTOR(n)___ALLOC(___WORDS(n<<3)+1);
+#define ___GET_U64VECTOR(n)___GET_SUBTYPED(___WORDS(n<<3))
+
+#endif
+
+#define ___BEGIN_ALLOC_F32VECTOR(n) \
+___BEGIN_ALLOC_SUBTYPED(___MAKE_HD_BYTES(n<<2,___sF32VECTOR));
+#ifdef ___F32
+#define ___ADD_F32VECTOR_ELEM(i,val)((___F32*)___BODY0_FROM_HP())[i]=(val);
+#else
+#define ___ADD_F32VECTOR_ELEM(i,val);
+#endif
+#define ___END_ALLOC_F32VECTOR(n)___ALLOC(___WORDS(n<<2)+1);
+#define ___GET_F32VECTOR(n)___GET_SUBTYPED(___WORDS(n<<2))
+
+#if ___WORD_WIDTH == 32
+
+#define ___BEGIN_ALLOC_F64VECTOR(n) \
+{___WORD *___ptr = ___CAST_WORDPTR(___CAST_WORD(___hp+2)&~7); \
+___ptr[-1]=___MAKE_HD_BYTES(n<<3,___sF64VECTOR);
+#define ___ADD_F64VECTOR_ELEM(i,val)((___F64*)___ptr)[i]=(val);
+#define ___END_ALLOC_F64VECTOR(n)___ALLOC(___WORDS(n<<3)+2);}
+#define ___GET_F64VECTOR(n)___TAG(((___CAST_WORDPTR(___CAST_WORD(___hp-___WORDS(n<<3))&~7))-___REFERENCE_TO_BODY),___tSUBTYPED)
+
+#else
+
+#define ___BEGIN_ALLOC_F64VECTOR(n) \
+___BEGIN_ALLOC_SUBTYPED(___MAKE_HD_BYTES(n<<3,___sF64VECTOR));
+#define ___ADD_F64VECTOR_ELEM(i,val)((___F64*)___BODY0_FROM_HP())[i]=(val);
+#define ___END_ALLOC_F64VECTOR(n)___ALLOC(___WORDS(n<<3)+1);
+#define ___GET_F64VECTOR(n)___GET_SUBTYPED(___WORDS(n<<3))
+
+#endif
+
+#define ___BEGIN_ALLOC_STRUCTURE(n) \
+___BEGIN_ALLOC_SUBTYPED(___MAKE_HD_WORDS(n,___sSTRUCTURE));
+#define ___ADD_STRUCTURE_ELEM(i,val)___ADD_SUBTYPED_ELEM(i,val);
+#define ___END_ALLOC_STRUCTURE(n)___END_ALLOC_SUBTYPED(n);
+#define ___GET_STRUCTURE(n)___STRUCTURE_FROM_END(___hp,n)
+
+#define ___BEGIN_ALLOC_VALUES(n) \
+___BEGIN_ALLOC_SUBTYPED(___MAKE_HD_WORDS(n,___sBOXVALUES));
+#define ___ADD_VALUES_ELEM(i,val)___ADD_SUBTYPED_ELEM(i,val);
+#define ___END_ALLOC_VALUES(n)___END_ALLOC_SUBTYPED(n);
+#define ___GET_VALUES(n)___GET_SUBTYPED(n)
+
+#define ___NB_INTRS 6
+#define ___INTR_SYNC_OP    0
+#define ___INTR_TERMINATE  1
+#define ___INTR_HEARTBEAT  2
+#define ___INTR_USER       3
+#define ___INTR_GC         4
+#define ___INTR_OTHER      5
+
+#define ___INTERRUPT_FLAGS() (___ps->intr_flag[0]|___ps->intr_flag[1]|___ps->intr_flag[2]|___ps->intr_flag[3]|___ps->intr_flag[4]|___ps->intr_flag[5])
+
+#define ___INTERRUPT_AFTER_MASKING(flags) \
+((flags) & ___ps->intr_enabled & ~___ps->intr_mask)
+
+#define ___INTERRUPT_REQ(flags) \
+(___INTERRUPT_AFTER_MASKING(flags) != ___FIX(0))
+
+#define ___STACK_TRIP_ON_IF_INTERRUPT_REQ() \
+if (___INTERRUPT_REQ(___INTERRUPT_FLAGS())) \
+  ___STACK_TRIP_ON()
+
+#define ___INTERRUPT_MASK_SET(mask) \
+do { \
+  ___ps->intr_mask = (mask); \
+  ___STACK_TRIP_ON_IF_INTERRUPT_REQ(); \
+} while (0)
+
+#define ___STACK_TRIP_ON()___ps->stack_trip = ___ps->stack_start
+#define ___STACK_TRIP_OFF()___ps->stack_trip = ___ps->stack_limit
+#define ___STACK_TRIPPED (___fp < ___ps->stack_trip)
+
+#ifdef ___HEARTBEAT_USING_POLL_COUNTDOWN
+#define ___HEARTBEAT_INTERVAL_ENDED (___ps->heartbeat_countdown-- <= 0)
+#define ___POLL_TRIGGER ___HEARTBEAT_INTERVAL_ENDED || ___STACK_TRIPPED
+#else
+#define ___POLL_TRIGGER ___STACK_TRIPPED
+#endif
+
+#ifdef ___DEBUG_STACK_LIMIT
+
+#define ___POLL(n)                    \
+if (___EXPECT_FALSE(___POLL_TRIGGER)) \
+{___ps->temp1=___LBL(n); \
+___ps->poll_location.file=__FILE__; \
+___ps->poll_location.line=__LINE__; \
+___JUMPEXTPRM(___NOTHING,___ps->handler_stack_limit) \
+}
+
+#else
+
+#define ___POLL(n)                    \
+if (___EXPECT_FALSE(___POLL_TRIGGER)) \
+{___ps->temp1=___LBL(n); \
+___JUMPEXTPRM(___NOTHING,___ps->handler_stack_limit) \
+}
+
+#endif
+
+#define ___TASK_PUSH(i)
+#define ___TASK_POP(n)
+
+#ifdef ___DEBUG_HEAP_LIMIT
+
+#define ___CHECK_HEAP(n,m)                    \
+if (___EXPECT_FALSE(___hp>___ps->heap_limit)) \
+{___ps->temp1=___LBL(n); \
+___ps->check_heap_location.file=__FILE__; \
+___ps->check_heap_location.line=__LINE__; \
+___JUMPEXTPRM(___NOTHING,___ps->handler_heap_limit) \
+}
+
+#else
+
+#define ___CHECK_HEAP(n,m)                    \
+if (___EXPECT_FALSE(___hp>___ps->heap_limit)) \
+{___ps->temp1=___LBL(n); \
+___JUMPEXTPRM(___NOTHING,___ps->handler_heap_limit) \
+}
+
+#endif
+
+#ifdef ___NAN_BOXING
+#define ___CHECK_HEAP_FLO(n,m)
+#else
+#define ___CHECK_HEAP_FLO(n,m)___CHECK_HEAP(n,m)
+#endif
+
+#define ___FORCE1(n,src) \
+if (___TESTTYPE(___temp=(src),___tSUBTYPED)&&___SUBTYPE(___temp)==___FIX(___sPROMISE)){___ps->temp2=___temp;___pc=___PROMISE_STATE_FIELD(___temp);___temp=___VECTORELEM(___pc,0); if (___temp==___pc){___ps->temp1=___LBL(n);___JUMPEXTPRM(___NOTHING,___ps->handler_force);
+#define ___FORCE2 ___temp=___ps->temp2;}}
+#define ___FORCE3 ___temp
+
+#define ___MODULE_KIND 0
+#define ___LINKFILE_KIND 1
+
+#define ___CLIBEXT(f)f
+#define ___EXT(f)f
+
+#ifdef ___BIND_LATE
+
+#ifndef ___CAN_IMPORT_CLIB_DYNAMICALLY
+#undef ___CLIBEXT
+#define ___CLIBEXT(f)(___GSTATE->f)
+#undef ___LOCAL_GSTATE
+#define ___LOCAL_GSTATE
+#endif
+
+#ifndef ___CAN_IMPORT_SETJMP_DYNAMICALLY
+#undef ___SETJMP
+#define ___SETJMP(x)(___GSTATE->setjmp) (x)
+#endif
+
+#ifndef ___CAN_IMPORT_DYNAMICALLY
+#undef ___EXT
+#define ___EXT(f)(___GSTATE->f)
+#undef ___LOCAL_GSTATE
+#define ___LOCAL_GSTATE
+#endif
+
+#endif
+
+#ifdef ___LOCAL_GSTATE
+
+#define ___GSTATE ___local_gstate
+
+#define ___GSTATEDECL ___LOCAL ___global_state ___local_gstate;
+#define ___SET_LOCAL_GSTATE(gs) ___local_gstate = gs;
+
+#else
+
+#ifdef ___PSTATE_ALIGN_MULTIPLIER
+#define ___GSTATE ___CAST(___global_state,___ALIGNUP(&___gstate0,___PSTATE_ALIGN_MULTIPLIER))
+#else
+#define ___GSTATE (&___gstate0)
+#endif
+
+#define ___GSTATEDECL ___IMP_DATA(___global_state_struct,___gstate0);
+#define ___SET_LOCAL_GSTATE(gs)
+
+#endif
+
+#ifdef ___SINGLE_THREADED_VMS
+
+/* Use direct access to the only pstate */
+
+#define ___GET_REAL_PSTATE() (&___GSTATE->vmstate0.aligned_pstate[0].pstate)
+#define ___SET_REAL_PSTATE(ps)
+
+#else
+
+/*
+ * Some target platforms have linkers that don't allow referencing a
+ * thread local storage variable from another dynamically linked file.
+ * This happens on OS X when using clang (but not when using FSF gcc).
+ * This issue can be avoided by having the dynamically linked file
+ * call the ___get_tls_ptr in the Gambit runtime system which accesses
+ * the thread local storage.  However, doing this slows down access to
+ * the processor state, which needs to be as fast as possible.
+ *
+ * The presence of this issue for the C compiler being used could be
+ * determined by ifdefs or the configure script.  However, this would
+ * prevent dynamically loading code compiled by a different C
+ * compiler.  For example, the Gambit runtime system and interpreter
+ * could have been compiled by FSF gcc and a file dynamically loaded by
+ * the interpreter could have been compiled by clang.  This situation
+ * is common when Gambit is installed using a prebuilt installer
+ * (typically built with FSF gcc) and the user's platform is
+ * configured with a different C compiler (for example Xcode's clang
+ * on OS X).
+ *
+ * The current solution is to assume that thread local storage
+ * variables cannot be referenced from another dynamically linked
+ * file.  If it is known that the C compilers being used don't have
+ * this issue, then the --enable-dynamic-tls option should be passed
+ * to the configure script, i.e.:
+ *
+ *   ./configure --enable-dynamic-tls
+ */
+
+#ifdef ___THREAD_LOCAL_STORAGE_CLASS
+
+extern ___THREAD_LOCAL_STORAGE_CLASS void *___tls_ptr;
+
+#ifndef ___DYNAMIC_TLS
+
+#undef ___DEFINE_THREAD_LOCAL_STORAGE_GETTER_SETTER
+#define ___DEFINE_THREAD_LOCAL_STORAGE_GETTER_SETTER
+
+#ifdef ___SHARED
+#ifndef ___PRIMAL
+#undef ___USE_THREAD_LOCAL_STORAGE_GETTER_SETTER
+#define ___USE_THREAD_LOCAL_STORAGE_GETTER_SETTER
+#endif
+#endif
+
+#endif
+
+#else
+
+#undef ___DEFINE_THREAD_LOCAL_STORAGE_GETTER_SETTER
+#define ___DEFINE_THREAD_LOCAL_STORAGE_GETTER_SETTER
+
+#undef ___USE_THREAD_LOCAL_STORAGE_GETTER_SETTER
+#define ___USE_THREAD_LOCAL_STORAGE_GETTER_SETTER
+
+#endif
+
+#ifdef ___USE_THREAD_LOCAL_STORAGE_GETTER_SETTER
+
+/* Use thread local storage getter/setter */
+
+#define ___GET_REAL_PSTATE() ___CAST(___processor_state,___EXT(___get_tls_ptr) ())
+#define ___SET_REAL_PSTATE(ps) ___set_tls_ptr(___CAST_VOIDPTR(ps))
+
+#else
+
+/* Use thread local storage class */
+
+#define ___GET_REAL_PSTATE() ___CAST(___processor_state,___tls_ptr)
+#define ___SET_REAL_PSTATE(ps) ___tls_ptr = ___CAST_VOIDPTR(ps)
+
+#endif
+
+#endif
+
+#ifndef ___SUPPORT_PSTATE_BIND
+
+#define ___GET_PSTATE() ___GET_REAL_PSTATE()
+
+#else
+
+#define ___GET_PSTATE() ___GET_REAL_PSTATE()->pstate_binding
+#define ___BEGIN_PSTATE_BIND(ps) \
+do { \
+  ___processor_state ___old_pstate = ___GET_REAL_PSTATE()->pstate_binding; \
+  ___GET_REAL_PSTATE()->pstate_binding = ps
+#define ___END_PSTATE_BIND() \
+  ___GET_REAL_PSTATE()->pstate_binding = ___old_pstate; \
+} while (0)
+
+#endif
+
+#ifndef ___DEFINE_THREAD_LOCAL_STORAGE_GETTER_SETTER
+
+/*
+ * ___GET_PSTATE is probably fast, so it is acceptable to get the processor
+ * state pointer at the top of every function that needs to access the
+ * processor state.
+ */
+
+#define ___PSGET ___processor_state ___ps = ___PSTATE;
+
+#define ___PSDNC
+#define ___PSVNC
+
+#define ___PSD
+#define ___PSV
+#define ___PSDKR
+
+#define ___PSANC(ps)
+#define ___PSA(ps)
+
+#else
+
+/*
+ * ___GET_PSTATE is probably slow, so the processor state pointer will be
+ * propagated from one function to its callees when possible.
+ */
+
+#define ___PSGET
+
+#define ___PSDNC ___processor_state ___ps
+#define ___PSVNC ___ps
+
+#define ___PSD ___PSDNC,
+#define ___PSV ___PSVNC,
+#define ___PSDKR ___PSDNC;
+
+#define ___PSANC(ps) ps
+#define ___PSA(ps) ps,
+
+#endif
+
+#define ___PSPNC ___PSANC(___PSVNC)
+#define ___PSP ___PSA(___PSVNC)
+
+#ifdef ___SINGLE_THREADED_VMS
+#ifdef ___SUPPORT_LOWLEVEL_EXEC
+#define ___VMSTATE_FROM_PSTATE(ps) \
+  ___CAST(___virtual_machine_state,___CAST(___aligned_lowlevel_processor_state_struct*,ps)-1)
+#else
+#define ___VMSTATE_FROM_PSTATE(ps) \
+___CAST(___virtual_machine_state,ps)
+#endif
+#else
+#define ___VMSTATE_FROM_PSTATE(ps) ps->vmstate
+#endif
+
+#define ___PSTATE ___GET_PSTATE()
+
+#ifdef ___SINGLE_VM
+#define ___VMSTATE (&___GSTATE->vmstate0)
+#else
+#define ___VMSTATE ___VMSTATE_FROM_PSTATE(___PSTATE)
+#endif
+
+#ifdef ___BIND_LATE
+
+#define ___NEED_SYM(sym)
+#define ___NEED_KEY(key)
+#define ___NEED_GLO(glo)
+
+#define ___BEGIN_SYM ___LOCAL ___UTF_8STRING ___sym_names[]={
+#define ___DEF_SYM(i,sym,str)str,
+#define ___END_SYM 0};
+
+#define ___DEF_MOD_SYM(i,sym,str)
+
+#define ___BEGIN_KEY ___LOCAL ___UTF_8STRING ___key_names[]={
+#define ___DEF_KEY(i,key,str)str,
+#define ___END_KEY 0};
+
+#define ___DEF_MOD_KEY(i,key,str)
+
+#define ___BEGIN_GLO ___LOCAL ___UTF_8STRING ___glo_names[]={
+#define ___DEF_GLO(i,str)str,
+#define ___END_GLO 0};
+
+#define ___BEGIN_OLD_KEY
+#define ___DEF_OLD_KEY(key)
+#define ___END_OLD_KEY
+
+#define ___BEGIN_OLD_SYM_GLO
+#define ___DEF_OLD_SYM_GLO(sym,glo)
+#define ___END_OLD_SYM_GLO
+
+#define ___BEGIN_NEW_KEY
+#define ___DEF_NEW_KEY(prevkey,key,str,hash)
+#define ___END_NEW_KEY
+
+#define ___BEGIN_NEW_SYM_GLO
+#define ___DEF_NEW_SYM_GLO_SUP(prevsym,sym,str,hash,glo)
+#define ___DEF_NEW_SYM_GLO(prevsym,sym,str,hash,glo)
+#define ___END_NEW_SYM_GLO(prevsym,prevkey)___LINKFILE_DESCR(0,0)
+
+#define ___DEF_SUB_NSTR(id,n)
+#define ___NSTR0
+#define ___NSTR1(a)
+#define ___NSTR2(a,b)
+#define ___NSTR3(a,b,c)
+#define ___NSTR4(a,b,c,d)
+#define ___NSTR5(a,b,c,d,e)
+#define ___NSTR6(a,b,c,d,e,f)
+#define ___NSTR7(a,b,c,d,e,f,g)
+#define ___NSTR8(a,b,c,d,e,f,g,h)
+
+#else
+
+#define ___NEED_SYM(sym)___IMP_DATA(___symkey_struct,sym);
+#define ___NEED_KEY(key)___IMP_DATA(___symkey_struct,key);
+#define ___NEED_GLO(glo)___IMP_DATA(___glo_struct,glo);
+
+#ifndef ___IMPORTED_ADR_IS_CONST
+
+#define ___BEGIN_SYM ___LOCAL ___FAKEWORD ___symtbl[___SYMCOUNT];
+#define ___DEF_SYM(i,sym,str)
+#define ___END_SYM
+
+#define ___DEF_MOD_SYM(i,sym,str)___symtbl[i]=(___FAKEWORD)(sym);
+
+#define ___BEGIN_KEY ___LOCAL ___FAKEWORD ___keytbl[___KEYCOUNT];
+#define ___DEF_KEY(i,key,str)
+#define ___END_KEY
+
+#define ___DEF_MOD_KEY(i,key,str)___keytbl[i]=(___FAKEWORD)(key);
+
+#else
+
+#define ___BEGIN_SYM ___LOCAL ___FAKEWORD ___symtbl[]={
+#define ___DEF_SYM(i,sym,str)(___FAKEWORD)(sym),
+#define ___END_SYM 0};
+
+#define ___DEF_MOD_SYM(i,sym,str)
+
+#define ___BEGIN_KEY ___LOCAL ___FAKEWORD ___keytbl[]={
+#define ___DEF_KEY(i,key,str)(___FAKEWORD)(key),
+#define ___END_KEY 0};
+
+#define ___DEF_MOD_KEY(i,key,str)
+
+#endif
+
+#define ___BEGIN_GLO
+#define ___DEF_GLO(i,str)
+#define ___END_GLO
+
+#define ___BEGIN_OLD_KEY
+#define ___DEF_OLD_KEY(key)
+#define ___END_OLD_KEY
+
+#define ___BEGIN_OLD_SYM_GLO
+#define ___DEF_OLD_SYM_GLO(sym,glo)
+#define ___END_OLD_SYM_GLO
+
+#define ___BEGIN_NEW_KEY
+#define ___DEF_NEW_KEY(prevkey,key,str,hash) \
+___EXP_DATA(___symkey_struct,key)={(___FAKEWORD)prevkey,(___FAKEWORD)str,0,0,0 ___PADDING};
+#define ___END_NEW_KEY
+
+#define ___BEGIN_NEW_SYM_GLO
