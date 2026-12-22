@@ -27,6 +27,7 @@ Gambit and the changes we maintain in this fork.
 | [`58d3bf7d`](https://git.cons.io/mighty-gerbils/gambit/commit/58d3bf7d635a742143a0342ee76e74c446d806ac) | Add the `#!missing-argument` special object | Gerbil fork only |
 | [`35d81919`](https://git.cons.io/mighty-gerbils/gambit/commit/35d81919d3e17f54e302c2c6707301b501c2817a) | [js] Read more JavaScript in SIX: objects, arrow functions, `??`, `?.`, spread, regular expressions and template literals; with [`04e456e4`](https://git.cons.io/mighty-gerbils/gambit/commit/20c242fb), `a?.5:b` is `a ? .5 : b` | [#1082](https://github.com/gambit/gambit/pull/1082) |
 | [`545a84c1`](https://git.cons.io/mighty-gerbils/gambit/commit/545a84c1aeb2e7f8c5c8fd25fd4217a7590323f4) | [js] SIX: a lone `\` escapes to Scheme and a backquote opens a template literal; `##six-escape-to-scheme` set to `` #\` `` gives the old syntax | [#1082](https://github.com/gambit/gambit/pull/1082), as asked in its review |
+| [`9ae782f6`](https://git.cons.io/mighty-gerbils/gambit/commit/9ae782f66fc7eeee95364f846448153042edb288) | Preserve inherited CPU affinity in single-threaded VMs and their child processes | Gerbil fork only |
 
 When you add a fix, commit it with its tests, and then add it to this table. When Gambit merges one,
 write that here too: the next merge of upstream may conflict with our version, and then upstream's
@@ -44,3 +45,10 @@ Use separate clean builds for the comparison. The runtime, executables
 and dynamically loaded modules must agree on the calling convention.
 After building, run `./gambit-patches/test-host-abi.sh` from the Gambit
 source root to exercise calls between single and multiple hosts.
+
+## Testing CPU affinity
+
+On Linux, run `./gambit-patches/test-thread-affinity.sh` from the root of
+a single-threaded Gambit build. It checks that both `gsi` and a command
+launched with `shell-command` inherit the launcher's CPU mask. It repeats
+the check with `taskset` restricting execution to one allowed CPU.
