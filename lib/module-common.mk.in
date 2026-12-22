@@ -168,7 +168,7 @@ test-modules-all-pre:
 	if test -e "$(libfromhere)/$$modref.sld" -o -e "$(libfromhere)/$$modref.scm" -o -e "$(libfromhere)/$$modref/$${modref##*/}.sld" -o -e "$(libfromhere)/$$modref/$${modref##*/}.scm"; then \
 	  if test -d "test"; then \
 	    echo "*** testing $$modref"; \
-	    @SETDLPATH@ $(rootfromhere)/gsi/gsi@exe@ -:~~bin=$(srcdirpfx)$(rootfromhere)/bin,~~lib=$(srcdirpfx)$(rootfromhere)/lib,~~include=$(srcdirpfx)$(rootfromhere)/include \
+	    @SETDLPATH@ $(rootfromhere)/gsi/gsi@exe@ -:h262144,~~bin=$(srcdirpfx)$(rootfromhere)/bin,~~lib=$(srcdirpfx)$(rootfromhere)/lib,~~include=$(srcdirpfx)$(rootfromhere)/include \
 	        -f -e '(current-directory "$(rootfromhere)")' $$modref/test || \
 	        echo "*** ignoring error"; \
 	  else \
@@ -179,7 +179,7 @@ test-modules-all-pre:
 test-modules: test-modules-pre
 	@for subdir in $(SUBDIRS); do \
 	  if ! (cd $$subdir && $(MAKE) test-modules); then \
-	    break; \
+	    exit 1; \
 	  fi; \
 	done
 
@@ -190,7 +190,7 @@ test-modules-pre:
 	if test -e "$(libfromhere)/$$modref.sld" -o -e "$(libfromhere)/$$modref.scm" -o -e "$(libfromhere)/$$modref/$${modref##*/}.sld" -o -e "$(libfromhere)/$$modref/$${modref##*/}.scm"; then \
 	  if test -d "test"; then \
 	    echo "*** testing $$modref"; \
-	    if ! @SETDLPATH@ $(rootfromhere)/gsi/gsi@exe@ -:~~bin=$(srcdirpfx)$(rootfromhere)/bin,~~lib=$(srcdirpfx)$(rootfromhere)/lib,~~include=$(srcdirpfx)$(rootfromhere)/include \
+	    if ! @SETDLPATH@ $(rootfromhere)/gsi/gsi@exe@ -:h262144,~~bin=$(srcdirpfx)$(rootfromhere)/bin,~~lib=$(srcdirpfx)$(rootfromhere)/lib,~~include=$(srcdirpfx)$(rootfromhere)/include \
 	        -f -e '(current-directory "$(rootfromhere)")' $$modref/test ; then \
 	        echo "*** test of $$modref FAILED"; \
 	        exit 1; \
@@ -229,7 +229,7 @@ modules-pre:
 	    fi; \
 	    if test "$$need_to_build_module" = "yes"; then \
 	      echo ">>>> building module $$modref for $$target"; \
-	      @SETDLPATH@ $(rootfromhere)/gsc/gsc@exe@ -:~~bin=$(srcdirpfx)$(rootfromhere)/bin,~~lib=$(srcdirpfx)$(rootfromhere)/lib,~~include=$(srcdirpfx)$(rootfromhere)/include -f -e "(let ((x (##build-module \"$$mod_dir$$main_mod\" (quote $$target) (quote ((module-ref $$modref)(warnings)))))) (if (not x) (begin (println \"*** module failed to build\") (exit 1))))"; \
+	      @SETDLPATH@ $(rootfromhere)/gsc/gsc@exe@ -:h524288,~~bin=$(srcdirpfx)$(rootfromhere)/bin,~~lib=$(srcdirpfx)$(rootfromhere)/lib,~~include=$(srcdirpfx)$(rootfromhere)/include -f -e "(let ((x (##build-module \"$$mod_dir$$main_mod\" (quote $$target) (quote ((module-ref $$modref)(warnings)))))) (if (not x) (begin (println \"*** module failed to build\") (exit 1))))" || exit 1; \
 	    else \
 	      echo ">>>> no need to build module $$modref for $$target"; \
 	    fi; \
@@ -335,7 +335,7 @@ rc-setup-pre:
 rc-setup-post:
 
 dist-pre dist-devel-pre:
-	mkdir $(rootfromhere)/$(PACKAGE_TARNAME)/$(herefromroot)
+	mkdir -p $(rootfromhere)/$(PACKAGE_TARNAME)/$(herefromroot)
 	chmod 777 $(rootfromhere)/$(PACKAGE_TARNAME)/$(herefromroot)
 	@echo "  Copying distribution files:"
 	@for file in $(DISTFILES); do \
@@ -344,7 +344,7 @@ dist-pre dist-devel-pre:
 	  while [ "$${file#*/}" != "$${file}" ]; do \
 	    temp="$${file#*/}"; \
 	    dir="$$dir$${file%$$temp}"; \
-	    mkdir $(rootfromhere)/$(PACKAGE_TARNAME)/$(herefromroot)/$$dir; \
+	    mkdir -p $(rootfromhere)/$(PACKAGE_TARNAME)/$(herefromroot)/$$dir; \
 	    file="$$temp"; \
 	  done; \
 	  ln $(srcdirpfx)$$dir$$file $(rootfromhere)/$(PACKAGE_TARNAME)/$(herefromroot)/$$dir 2> /dev/null \

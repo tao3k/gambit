@@ -1,0 +1,981 @@
+/* APPLY-able operations */
+
+#define ___FIX_0 ___FIX(0)
+#define ___FIX_1 ___FIX(1)
+
+#define ___FIXPOS(x)___W(x)
+#define ___FIXMAX(x,y)(((x)<(y))?(y):(x))
+#define ___FIXMIN(x,y)(((x)<(y))?(x):(y))
+
+
+#define ___FIXWRAPADD(x,y)___W(___FW(___UFW(x)+___UFW(y)))
+#define ___FIXADD(x,y)___W(___FW(x)+___FW(y))
+
+#ifndef ___USE_builtin_op_overflow
+
+#define ___FIXADDP(x,y) \
+(___temp=___FIXWRAPADD(x,y), \
+ ___EXPECT_FALSE(___FW((___temp^(x))&(___temp^(y)))<0) ? ___FAL : ___temp)
+
+#define ___FIXADDP_NOTFALSEP(var,x,y) \
+(___temp=___FIXWRAPADD(x,y), \
+ ___EXPECT_FALSE(___FW((___temp^(x))&(___temp^(y)))<0) ? 0 : (var=___temp,1))
+
+#else
+
+#define ___FIXADDP_OVERFLOWS(var,x,y) \
+___EXPECT_FALSE(__builtin_add_overflow(___FW(x),___FW(y),&var))
+
+#if ___FIXWORD_WIDTH == ___WORD_WIDTH
+#define ___FIXADDP(x,y)(___FIXADDP_NOTFALSEP(___temp,x,y)?___temp:___FAL)
+#define ___FIXADDP_NOTFALSEP(var,x,y)!___FIXADDP_OVERFLOWS(var,x,y)
+#else
+#define ___FIXADDP(x,y) \
+(___FIXADDP_OVERFLOWS(___FIXTEMP,x,y) ? ___FAL : ___W(___FIXTEMP))
+#define ___FIXADDP_NOTFALSEP(var,x,y) \
+(___FIXADDP_OVERFLOWS(___FIXTEMP,x,y) ? 0 : (var=___W(___FIXTEMP),1))
+#endif
+
+#endif
+
+#define ___FIXADDPCONSTY(x,y) \
+((y)==___FIX(0) \
+ ? (x) \
+ : (y)>___FIX(0) \
+   ? (___EXPECT_TRUE(___FIXLE(x,___FIXSUB(___FIX(___MAX_FIX),y))) \
+     ? ___FIXWRAPADD(x,y) \
+     : ___FAL) \
+   : ___EXPECT_TRUE(___FIXGE(x,___FIXSUB(___FIX(___MIN_FIX),y))) \
+     ? ___FIXWRAPADD(x,y) \
+     : ___FAL)
+
+#define ___FIXADDPCONSTY_NOTFALSEP(var,x,y) \
+((y)==___FIX(0) \
+ ? (var=(x),1) \
+ : (y)>___FIX(0) \
+   ? (___EXPECT_TRUE(___FIXLE(x,___FIXSUB(___FIX(___MAX_FIX),y))) \
+     ? (var=___FIXWRAPADD(x,y),1) \
+     : 0) \
+   : ___EXPECT_TRUE(___FIXGE(x,___FIXSUB(___FIX(___MIN_FIX),y))) \
+     ? (var=___FIXWRAPADD(x,y),1) \
+     : 0)
+
+#define ___FIXADDPCONSTX(x,y) ___FIXADDPCONSTY(y,x)
+#define ___FIXADDPCONSTX_NOTFALSEP(var,x,y) ___FIXADDPCONSTY_NOTFALSEP(var,y,x)
+
+
+#define ___FIXWRAPMUL(x,y)___W(___FW(___UFW(x)*___UFW(___INT(y))))
+#define ___FIXMUL(x,y)___W(___FW(x)*___FW(___INT(y)))
+
+#ifndef ___USE_builtin_op_overflow
+
+#define ___FIXMULP(x,y) \
+(___EXPECT_FALSE(___FIX_BETWEEN(y,___FIX(-1),___FIX(0))) \
+ ? ((y)==___FIX(0) ? ___FIX(0) : ___FIXNEGP(x)) \
+ : (___temp=___FIXWRAPMUL(x,y), \
+    ___EXPECT_FALSE(___FIXQUO(___temp,y)!=(x)) ? ___FAL : ___temp))
+
+#define ___FIXMULP_NOTFALSEP(var,x,y) \
+(___EXPECT_FALSE(___FIX_BETWEEN(y,___FIX(-1),___FIX(0))) \
+ ? ((y)==___FIX(0) ? (var=___FIX(0),1) : ___FIXNEGP_NOTFALSEP(var,x)) \
+ : (___temp=___FIXWRAPMUL(x,y), \
+    ___EXPECT_FALSE(___FIXQUO(___temp,y)!=(x)) ? 0 : (var=___temp,1)))
+
+#else
+
+#define ___FIXMULP_OVERFLOWS(var,x,y) \
+___EXPECT_FALSE(__builtin_mul_overflow(___FW(x),___FW(___INT(y)),&var))
+
+#if ___FIXWORD_WIDTH == ___WORD_WIDTH
+#define ___FIXMULP(x,y)(___FIXMULP_NOTFALSEP(___temp,x,y)?___temp:___FAL)
+#define ___FIXMULP_NOTFALSEP(var,x,y)!___FIXMULP_OVERFLOWS(var,x,y)
+#else
+#define ___FIXMULP(x,y) \
+(___FIXMULP_OVERFLOWS(___FIXTEMP,x,y) ? ___FAL : ___W(___FIXTEMP))
+#define ___FIXMULP_NOTFALSEP(var,x,y) \
+(___FIXMULP_OVERFLOWS(___FIXTEMP,x,y) ? 0 : (var=___W(___FIXTEMP),1))
+#endif
+
+#endif
+
+#define ___FIXMULPCONSTY(x,y) \
+((y)==___FIX(0) \
+ ? ___FIX(0) \
+ : (y)>___FIX(0) \
+   ? ((y)==___FIX(1) \
+      ? (x) \
+      : ___EXPECT_TRUE(___FIX_BETWEEN(x,___FIX(___MIN_FIX/___INT(y)),___FIX(___MAX_FIX/___INT(y)))) \
+        ? ___FIXWRAPMUL(x,y) \
+        : ___FAL) \
+   : (y)==___FIX(-1) \
+     ? ___FIXNEGP(x) \
+     : ___EXPECT_TRUE(___FIX_BETWEEN(x,___FIX(___MAX_FIX/___INT(y)),___FIX(___MIN_FIX/___INT(y)))) \
+       ? ___FIXWRAPMUL(x,y) \
+       : ___FAL)
+
+#define ___FIXMULPCONSTY_NOTFALSEP(var,x,y) \
+((y)==___FIX(0) \
+ ? (var=___FIX(0),1) \
+ : (y)>___FIX(0) \
+   ? ((y)==___FIX(1) \
+      ? (var=(x),1) \
+      : ___EXPECT_TRUE(___FIX_BETWEEN(x,___FIX(___MIN_FIX/___INT(y)),___FIX(___MAX_FIX/___INT(y)))) \
+        ? (var=___FIXWRAPMUL(x,y),1) \
+        : 0) \
+   : (y)==___FIX(-1) \
+     ? ___FIXNEGP_NOTFALSEP(var,x) \
+     : ___EXPECT_TRUE(___FIX_BETWEEN(x,___FIX(___MAX_FIX/___INT(y)),___FIX(___MIN_FIX/___INT(y)))) \
+       ? (var=___FIXWRAPMUL(x,y),1) \
+       : 0)
+
+#define ___FIXMULPCONSTX(x,y) ___FIXMULPCONSTY(y,x)
+#define ___FIXMULPCONSTX_NOTFALSEP(var,x,y) ___FIXMULPCONSTY_NOTFALSEP(var,y,x)
+
+
+#define ___FIXWRAPSQUARE(x)___FIXWRAPMUL(x,x)
+#define ___FIXSQUARE(x)___FIXMUL(x,x)
+
+#define ___FIXSQUAREP_NOTFALSEP(var,x) \
+(___EXPECT_FALSE(___UFW(x)+___UFW(___FIX(___SQRT_MAX_FIX))>(___UFW(___FIX(___SQRT_MAX_FIX))<<1)) ? 0 : (var=___FIXWRAPSQUARE(x),1))
+
+#define ___FIXSQUAREP(x)(___FIXSQUAREP_NOTFALSEP(___temp,x)?___temp:___FAL)
+
+
+#define ___FIXWRAPNEG(x)___W(___FW(-___UFW(x)))
+#define ___FIXNEG(x)___W(-___FW(x))
+
+#define ___FIXNEGP_NOTFALSEP(var,x) \
+(___EXPECT_FALSE((x)==___FIX(___MIN_FIX)) ? 0 : (var=___FIXWRAPNEG(x),1))
+
+#define ___FIXNEGP(x) \
+(___EXPECT_FALSE((x)==___FIX(___MIN_FIX)) ? ___FAL : ___FIXWRAPNEG(x))
+
+
+#define ___FIXWRAPSUB(x,y)___W(___FW(___UFW(x)-___UFW(y)))
+#define ___FIXSUB(x,y)___W(___FW(x)-___FW(y))
+
+#ifndef ___USE_builtin_op_overflow
+
+#define ___FIXSUBP(x,y) \
+(___temp=___FIXWRAPSUB(x,y), \
+ ___EXPECT_FALSE(___FW((___temp^(x))&((y)^(x)))<0) ? ___FAL : ___temp)
+
+#define ___FIXSUBP_NOTFALSEP(var,x,y) \
+(___temp=___FIXWRAPSUB(x,y), \
+ ___EXPECT_FALSE(___FW((___temp^(x))&((y)^(x)))<0) ? 0 : (var=___temp,1))
+
+#else
+
+#define ___FIXSUBP_OVERFLOWS(var,x,y) \
+___EXPECT_FALSE(__builtin_sub_overflow(___FW(x),___FW(y),&var))
+
+#if ___FIXWORD_WIDTH == ___WORD_WIDTH
+#define ___FIXSUBP(x,y)(___FIXSUBP_NOTFALSEP(___temp,x,y)?___temp:___FAL)
+#define ___FIXSUBP_NOTFALSEP(var,x,y)!___FIXSUBP_OVERFLOWS(var,x,y)
+#else
+#define ___FIXSUBP(x,y) \
+(___FIXSUBP_OVERFLOWS(___FIXTEMP,x,y) ? ___FAL : ___W(___FIXTEMP))
+#define ___FIXSUBP_NOTFALSEP(var,x,y) \
+(___FIXSUBP_OVERFLOWS(___FIXTEMP,x,y) ? 0 : (var=___W(___FIXTEMP),1))
+#endif
+
+#endif
+
+#define ___FIXSUBPCONSTY(x,y) \
+((y)==___FIX(0) \
+ ? (x) \
+ : (y)>___FIX(0) \
+   ? (___EXPECT_TRUE(___FIXGE(x,___FIXADD(___FIX(___MIN_FIX),y))) \
+     ? ___FIXWRAPSUB(x,y) \
+     : ___FAL) \
+   : ___EXPECT_TRUE(___FIXLE(x,___FIXADD(___FIX(___MAX_FIX),y))) \
+     ? ___FIXWRAPSUB(x,y) \
+     : ___FAL)
+
+#define ___FIXSUBPCONSTY_NOTFALSEP(var,x,y) \
+((y)==___FIX(0) \
+ ? (var=(x),1) \
+ : (y)>___FIX(0) \
+   ? (___EXPECT_TRUE(___FIXGE(x,___FIXADD(___FIX(___MIN_FIX),y))) \
+     ? (var=___FIXWRAPSUB(x,y),1) \
+     : 0) \
+   : ___EXPECT_TRUE(___FIXLE(x,___FIXADD(___FIX(___MAX_FIX),y))) \
+     ? (var=___FIXWRAPSUB(x,y),1) \
+     : 0)
+
+
+#define ___FIXWRAPQUO(x,y)((y)==___FIX(-1)?___FIXWRAPNEG(x):___FIXQUO(x,y))
+#define ___FIXWRAPQUOCONSTY(x,y)((y)==___FIX(-1)?___FIXWRAPNEG(x):___FIXQUOCONSTY(x,y))
+
+#if ___WORD_WIDTH == 32 || defined(___HAVE_FAST_DIV64)
+
+#define ___FIXQUO(x,y)___FIX(((x)/(y)))
+#define ___FIXQUOCONSTY(x,y)___FIXQUO(x,y)
+
+#define ___FIXREM(x,y)___CAST_WORD((x)%(y))
+#define ___FIXREMCONSTY(x,y)___FIXREM(x,y)
+
+#else
+
+/*
+ * Typical processors have a 32 by 32 integer division instruction
+ * that is considerably faster than the 64 by 64 integer division
+ * instruction.  The following macros will dynamically check the
+ * arguments of the division to determine if a 32 by 32 division will
+ * work and use that when possible.  To always use the 64 by 64 bit
+ * division, define ___HAVE_FAST_DIV64 when compiling the C code.
+ */
+
+#define ___S64_FITS_IN_S32(x)(___CAST_UWORD(((x)>>31)+1)<2)
+
+#define ___FIXQUO(x,y) \
+(___S64_FITS_IN_S32(x) && ___S64_FITS_IN_S32(y) \
+ ?___FIX(___CAST_WORD(___CAST(___S32,x)/___CAST(___S32,y))) \
+ :___FIX((x)/(y)))
+#define ___FIXQUOCONSTY(x,y) ___FIX((x)/(y))
+
+#define ___FIXREM(x,y) \
+(___S64_FITS_IN_S32(x) && ___S64_FITS_IN_S32(y) \
+ ?___CAST_WORD(___CAST(___S32,x)%___CAST(___S32,y))  \
+ :___CAST_WORD((x)%(y)))
+#define ___FIXREMCONSTY(x,y) ___CAST_WORD((x)%(y))
+
+#endif
+
+#define ___FIXMOD(x,y) \
+((___temp=___FIXREM(x,y)) != ___FIX(0) && \
+  ((x)>>(___WORD_WIDTH-1)) != ((y)>>(___WORD_WIDTH-1)) \
+ ?___FIXADD(___temp,y) \
+ :___temp)
+#define ___FIXMODCONSTY(x,y) \
+((___temp=___FIXREMCONSTY(x,y)) != ___FIX(0) && \
+  ((x)>>(___WORD_WIDTH-1)) != ((y)>>(___WORD_WIDTH-1)) \
+ ?___FIXADD(___temp,y) \
+ :___temp)
+
+
+#define ___FIXAND(x,y)___CAST_WORD((x)&(y))
+#define ___FIXANDC1(x,y)___CAST_WORD(~(x)&(y))
+#define ___FIXANDC2(x,y)___CAST_WORD((x)&~(y))
+#define ___FIXEQV(x,y)___CAST_WORD(((x)^(y))^~___FMASK)
+#define ___FIXIOR(x,y)___CAST_WORD((x)|(y))
+#define ___FIXNAND(x,y)___CAST_WORD(((x)&(y))^~___FMASK)
+#define ___FIXNOR(x,y)___CAST_WORD(((x)|(y))^~___FMASK)
+#define ___FIXNOT(x)___CAST_WORD((x)^~___FMASK)
+#define ___FIXORC1(x,y)___CAST_WORD(((x)^~___FMASK)|(y))
+#define ___FIXORC2(x,y)___CAST_WORD((x)|((y)^~___FMASK))
+#define ___FIXXOR(x,y)___CAST_WORD((x)^(y))
+#define ___FIXIF(x,y,z)___CAST_WORD(((x)&(y))|(~(x)&(z)))
+
+#define ___FIXWRAPABS(x)((x)<0?___FIXWRAPNEG(x):(x))
+#define ___FIXABS(x)((x)<0?___FIXNEG(x):(x))
+#define ___FIXABSP_NOTFALSEP(var,x)((x)<0?(___EXPECT_FALSE((x)==___FIX(___MIN_FIX))?0:(var=___FIXNEG(x),1)):(var=(x),1))
+#define ___FIXABSP(x)((x)<0?(___EXPECT_FALSE((x)==___FIX(___MIN_FIX))?___FAL:___FIXNEG(x)):(x))
+
+#ifdef ___USE_builtin_popcount
+
+#if ___WORD_WIDTH == ___INT_WIDTH
+#define ___POPCOUNT_WORD_TEMP() __builtin_popcount(___CAST_UWORD(___temp))
+#else
+#if ___WORD_WIDTH == ___LONG_WIDTH
+#define ___POPCOUNT_WORD_TEMP() __builtin_popcountl(___CAST_UWORD(___temp))
+#else
+#define ___POPCOUNT_WORD_TEMP() __builtin_popcountll(___CAST_UWORD(___temp))
+#endif
+#endif
+
+#else
+
+#define ___MASK_WORD_BYTEWISE(m) (~___CAST_UWORD(0)/0xff*m)
+
+#define ___POPCOUNT_WORD_TEMP() \
+(___temp-=(___temp>>1)&___MASK_WORD_BYTEWISE(0x55),  \
+ ___temp=(___temp&___MASK_WORD_BYTEWISE(0x33))+ \
+         ((___temp>>2)&___MASK_WORD_BYTEWISE(0x33)), \
+ (___MASK_WORD_BYTEWISE(0x01)* \
+  (___MASK_WORD_BYTEWISE(0x0f)&(___temp+(___temp>>4)))) >> (___WORD_WIDTH-8))
+
+#endif
+
+#ifdef ___USE_builtin_ffs
+
+#if ___WORD_WIDTH == ___INT_WIDTH
+#define ___FFS_WORD_TEMP() __builtin_ffs(___temp)
+#else
+#if ___WORD_WIDTH == ___LONG_WIDTH
+#define ___FFS_WORD_TEMP() __builtin_ffsl(___temp)
+#else
+#define ___FFS_WORD_TEMP() __builtin_ffsll(___temp)
+#endif
+#endif
+
+#else
+
+#define ___FFS_WORD_TEMP() \
+(___temp==0 ? 0 : (___temp=((___temp-1)&~___temp),___POPCOUNT_WORD_TEMP()+1))
+
+#endif
+
+#ifdef ___USE_builtin_clrsb
+
+#define ___LOG2_WORD_TEMP() ((___WORD_WIDTH-1) - ___CLRSB_WORD_TEMP())
+
+#if ___WORD_WIDTH == ___INT_WIDTH
+#define ___CLRSB_WORD_TEMP() __builtin_clrsb(___temp)
+#else
+#if ___WORD_WIDTH == ___LONG_WIDTH
+#define ___CLRSB_WORD_TEMP() __builtin_clrsbl(___temp)
+#else
+#define ___CLRSB_WORD_TEMP() __builtin_clrsbll(___temp)
+#endif
+#endif
+
+#else
+
+#define ___SET_ALL_LOWER_BITS_WORD_TEMP_32() \
+(___temp|=(___temp>>1), \
+ ___temp|=(___temp>>2), \
+ ___temp|=(___temp>>4), \
+ ___temp|=(___temp>>8), \
+ ___temp|=(___temp>>16))
+
+#if ___WORD_WIDTH == 32
+#define ___LOG2_WORD_TEMP() \
+(___SET_ALL_LOWER_BITS_WORD_TEMP_32(), \
+ ___POPCOUNT_WORD_TEMP())
+#else
+#define ___LOG2_WORD_TEMP() \
+(___SET_ALL_LOWER_BITS_WORD_TEMP_32(), \
+ ___temp|=(___temp>>32), \
+ ___POPCOUNT_WORD_TEMP())
+#endif
+
+#endif
+
+#define ___FIXLENGTH(x) \
+(((___temp=___INT(x))<0)&&(___temp=~___temp),___FIX(___LOG2_WORD_TEMP()))
+
+#define ___FIXBITCOUNT(x) \
+(((___temp=___INT(x))<0)&&(___temp=~___temp),___FIX(___POPCOUNT_WORD_TEMP()))
+
+#define ___FIXFIRSTSETBIT(x) \
+(___temp=___INT(x),___FIX(___FFS_WORD_TEMP()-1))
+
+#define ___FIXBITSETP(x,y)((y)&(___CAST(___SCMOBJ,1)<<(___INT(x)+___TB_FIXNUM)))
+
+
+#define ___FIXWRAPASH(x,y)___FIXASH(x,y)
+#define ___FIXWRAPASHP(x,y)((y)<___FIX(0)?((y)>=___FIX(-___FIX_WIDTH)?___FIXASHR(x,-(y)):___FAL):((y)<=___FIX(___FIX_WIDTH)?___FIXWRAPASHL(x,y):___FAL))
+
+#define ___FIXASH(x,y)((y)<___FIX(0)?___FIXASHR(x,(y)>=___FIX(-___FIX_WIDTH)?-(y):___FIX(___FIX_WIDTH)):___FIXASHL(x,(y)<=___FIX(___FIX_WIDTH)?(y):___FIX(___FIX_WIDTH)))
+#define ___FIXASHP(x,y)((y)<___FIX(0)?((y)>=___FIX(-___FIX_WIDTH)?___FIXASHR(x,-(y)):___FAL):((y)<=___FIX(___FIX_WIDTH)?___FIXASHLP2(x,y):___FAL))
+
+#define ___FIXWRAPASHL(x,y)___W(___FW(___UFW(x)<<___INT(y)))
+#define ___FIXWRAPASHLP(x,y)((y)>=___FIX(0)&&(y)<=___FIX(___FIX_WIDTH)?___FIXWRAPASHL(x,y):___FAL)
+
+#define ___FIXASHL(x,y)___W(___FW(x)<<___INT(y))
+#define ___FIXASHLP(x,y)((y)>=___FIX(0)&&(y)<=___FIX(___FIX_WIDTH)?___FIXASHLP2(x,y):___FAL)
+#define ___FIXASHLP2(x,y)((x)==(___FW(___temp=___FIXASHL(x,y))>>___INT(y))?___temp:___FAL)
+
+#define ___FIXWRAPASHR(x,y)___FIXASHR(x,y)
+
+#define ___FIXASHR(x,y)___W((___FW(x)>>___INT(y))&~___FMASK)
+#define ___FIXASHRP(x,y)((y)>=___FIX(0)?___FIXASHR(x,(y)<=___FIX(___FIX_WIDTH)?(y):___FIX(___FIX_WIDTH)):___FAL)
+
+#define ___FIXWRAPLSHR(x,y)___W(___FW((___UFW(x)>>___INT(y))&~___FMASK))
+#define ___FIXWRAPLSHRP(x,y)((y)>=___FIX(0)?___FIXWRAPLSHR(x,(y)<=___FIX(___FIX_WIDTH)?(y):___FIX(___FIX_WIDTH)):___FAL)
+
+
+#define ___FIXTOCHR(x)(((x)<<(___TB-___TB_FIXNUM))+___tSPECIAL)
+#define ___FIXFROMCHR(x)(((x)&~___TMASK)>>(___TB-___TB_FIXNUM))
+
+#define ___MAXCHARCODE ___FIX(___MAX_CHR)
+
+
+#ifndef ___GET_CPUCYCLECOUNT
+#ifdef ___USE___builtin_ia32_rdtscp
+#ifdef __GNUC__
+
+#if ___WORD_WIDTH == 64
+
+#define ___GET_CPUCYCLECOUNT ___FIX(___s64_temp)
+#define ___CPUCYCLECOUNTSTART \
+__asm__ __volatile__ ("cpuid\n\trdtsc\n\tshl $32,%%rdx\n\tor %%rdx,%%rax\n\tmov %%rax,%0\n":"=r"(___s64_temp)::"%rax","%rbx","%rcx","%rdx");
+#define ___CPUCYCLECOUNTEND \
+__asm__ __volatile__ ("rdtscp\n\tshl $32,%%rdx\n\tor %%rdx,%%rax\n\tmov %%rax,%0\n\tcpuid\n":"=r"(___s64_temp)::"%rax","%rbx","%rcx","%rdx");
+
+#else
+
+#define ___GET_CPUCYCLECOUNT ___FIX(___s32_temp)
+#define ___CPUCYCLECOUNTSTART \
+__asm__ __volatile__ ("cpuid\n\trdtsc\n\tmov %%eax,%0\n":"=r"(___s32_temp)::"%eax","%ebx","%ecx","%edx");
+#define ___CPUCYCLECOUNTEND \
+__asm__ __volatile__ ("rdtscp\n\tmov %%eax,%0\n\tcpuid\n":"=r"(___s32_temp)::"%eax","%ebx","%ecx","%edx");
+
+#endif
+
+#endif
+#endif
+#endif
+
+#ifndef ___GET_CPUCYCLECOUNT
+#ifdef ___USE___builtin_readcyclecounter
+
+#if ___WORD_WIDTH == 64
+
+#define ___GET_CPUCYCLECOUNT ___FIX(___s64_temp)
+#define ___CPUCYCLECOUNTSTART ___s64_temp = __builtin_readcyclecounter ();
+#define ___CPUCYCLECOUNTEND ___s64_temp = __builtin_readcyclecounter ();
+
+#else
+
+#define ___GET_CPUCYCLECOUNT ___FIX(___s32_temp)
+#define ___CPUCYCLECOUNTSTART ___s32_temp = __builtin_readcyclecounter ();
+#define ___CPUCYCLECOUNTEND ___s32_temp = __builtin_readcyclecounter ();
+
+#endif
+
+#endif
+
+#endif
+
+#ifndef ___GET_CPUCYCLECOUNT
+
+#define ___GET_CPUCYCLECOUNT ___FIX(0)
+#define ___CPUCYCLECOUNTSTART
+#define ___CPUCYCLECOUNTEND
+
+#endif
+
+/*
+ * The following definitions must match the structure of ports defined
+ * in _io#.scm .
+ */
+
+#define ___PORT_MUTEX                1
+#define ___PORT_RKIND                2
+#define ___PORT_WKIND                3
+#define ___PORT_NAME                 4
+#define ___PORT_WAIT                 5
+#define ___PORT_CLOSE                6
+#define ___PORT_ROPTIONS             7
+#define ___PORT_RTIMEOUT             8
+#define ___PORT_RTIMEOUT_THUNK       9
+#define ___PORT_SET_RTIMEOUT         10
+#define ___PORT_WOPTIONS             11
+#define ___PORT_WTIMEOUT             12
+#define ___PORT_WTIMEOUT_THUNK       13
+#define ___PORT_SET_WTIMEOUT         14
+#define ___PORT_IO_EXCEPTION_HANDLER 15
+
+#define ___PORT_OBJECT_READ_DATUM    16
+#define ___PORT_OBJECT_WRITE_DATUM   17
+#define ___PORT_OBJECT_NEWLINE       18
+#define ___PORT_OBJECT_FORCE_OUTPUT  19
+
+#define ___PORT_CHAR_RBUF            20
+#define ___PORT_CHAR_RLO             21
+#define ___PORT_CHAR_RHI             22
+#define ___PORT_CHAR_RCHARS          23
+#define ___PORT_CHAR_RLINES          24
+#define ___PORT_CHAR_RCURLINE        25
+#define ___PORT_CHAR_RBUF_FILL       26
+#define ___PORT_CHAR_PEEK_EOFP       27
+
+#define ___PORT_CHAR_WBUF            28
+#define ___PORT_CHAR_WLO             29
+#define ___PORT_CHAR_WHI             30
+#define ___PORT_CHAR_WCHARS          31
+#define ___PORT_CHAR_WLINES          32
+#define ___PORT_CHAR_WCURLINE        33
+#define ___PORT_CHAR_WBUF_DRAIN      34
+
+#define ___PORT_INPUT_READTABLE      35
+#define ___PORT_OUTPUT_READTABLE     36
+#define ___PORT_OUTPUT_WIDTH         37
+
+#define ___PORT_BYTE_RBUF            38
+#define ___PORT_BYTE_RLO             39
+#define ___PORT_BYTE_RHI             40
+#define ___PORT_BYTE_RBUF_FILL       41
+
+#define ___PORT_BYTE_WBUF            42
+#define ___PORT_BYTE_WLO             43
+#define ___PORT_BYTE_WHI             44
+#define ___PORT_BYTE_WBUF_DRAIN      45
+
+#define ___PORT_RDEVICE_CONDVAR      46
+#define ___PORT_WDEVICE_CONDVAR      47
+#define ___PORT_EVENT_CONDVAR        48
+
+#define ___PORT_MUTEX_FIELD(port) \
+___FIELD(STRUCTURE,port,___PORT_MUTEX)
+
+#define ___PORT_RKIND_FIELD(port) \
+___FIELD(STRUCTURE,port,___PORT_RKIND)
+
+#define ___PORT_WKIND_FIELD(port) \
+___FIELD(STRUCTURE,port,___PORT_WKIND)
+
+#define ___PORT_NAME_FIELD(port) \
+___FIELD(STRUCTURE,port,___PORT_NAME)
+
+#define ___PORT_WAIT_FIELD(port) \
+___FIELD(STRUCTURE,port,___PORT_WAIT)
+
+#define ___PORT_CLOSE_FIELD(port) \
+___FIELD(STRUCTURE,port,___PORT_CLOSE)
+
+#define ___PORT_ROPTIONS_FIELD(port) \
+___FIELD(STRUCTURE,port,___PORT_ROPTIONS)
+
+#define ___PORT_RTIMEOUT_FIELD(port) \
+___FIELD(STRUCTURE,port,___PORT_RTIMEOUT)
+
+#define ___PORT_RTIMEOUT_THUNK_FIELD(port) \
+___FIELD(STRUCTURE,port,___PORT_RTIMEOUT_THUNK)
+
+#define ___PORT_SET_RTIMEOUT_FIELD(port) \
+___FIELD(STRUCTURE,port,___PORT_SET_RTIMEOUT)
+
+#define ___PORT_WOPTIONS_FIELD(port) \
+___FIELD(STRUCTURE,port,___PORT_WOPTIONS)
+
+#define ___PORT_WTIMEOUT_FIELD(port) \
+___FIELD(STRUCTURE,port,___PORT_WTIMEOUT)
+
+#define ___PORT_WTIMEOUT_THUNK_FIELD(port) \
+___FIELD(STRUCTURE,port,___PORT_WTIMEOUT_THUNK)
+
+#define ___PORT_SET_WTIMEOUT_FIELD(port) \
+___FIELD(STRUCTURE,port,___PORT_SET_WTIMEOUT)
+
+#define ___PORT_IO_EXCEPTION_HANDLER_FIELD(port) \
+___FIELD(STRUCTURE,port,___PORT_IO_EXCEPTION_HANDLER)
+
+
+#define ___PORT_OBJECT_READ_DATUM_FIELD(port) \
+___FIELD(STRUCTURE,port,___PORT_OBJECT_READ_DATUM)
+
+#define ___PORT_OBJECT_WRITE_DATUM_FIELD(port) \
+___FIELD(STRUCTURE,port,___PORT_OBJECT_WRITE_DATUM)
+
+#define ___PORT_OBJECT_NEWLINE_FIELD(port) \
+___FIELD(STRUCTURE,port,___PORT_OBJECT_NEWLINE)
+
+#define ___PORT_OBJECT_FORCE_OUTPUT_FIELD(port) \
+___FIELD(STRUCTURE,port,___PORT_OBJECT_FORCE_OUTPUT)
+
+
+#define ___PORT_CHAR_RBUF_FIELD(port) \
+___FIELD(STRUCTURE,port,___PORT_CHAR_RBUF)
+
+#define ___PORT_CHAR_RLO_FIELD(port) \
+___FIELD(STRUCTURE,port,___PORT_CHAR_RLO)
+
+#define ___PORT_CHAR_RHI_FIELD(port) \
+___FIELD(STRUCTURE,port,___PORT_CHAR_RHI)
+
+#define ___PORT_CHAR_RCHARS_FIELD(port) \
+___FIELD(STRUCTURE,port,___PORT_CHAR_RCHARS)
+
+#define ___PORT_CHAR_RLINES_FIELD(port) \
+___FIELD(STRUCTURE,port,___PORT_CHAR_RLINES)
+
+#define ___PORT_CHAR_RCURLINE_FIELD(port) \
+___FIELD(STRUCTURE,port,___PORT_CHAR_RCURLINE)
+
+#define ___PORT_CHAR_RBUF_FILL_FIELD(port) \
+___FIELD(STRUCTURE,port,___PORT_CHAR_RBUF_FILL)
+
+#define ___PORT_CHAR_PEEK_EOFP_FIELD(port) \
+___FIELD(STRUCTURE,port,___PORT_CHAR_PEEK_EOFP)
+
+
+#define ___PORT_CHAR_WBUF_FIELD(port) \
+___FIELD(STRUCTURE,port,___PORT_CHAR_WBUF)
+
+#define ___PORT_CHAR_WLO_FIELD(port) \
+___FIELD(STRUCTURE,port,___PORT_CHAR_WLO)
+
+#define ___PORT_CHAR_WHI_FIELD(port) \
+___FIELD(STRUCTURE,port,___PORT_CHAR_WHI)
+
+#define ___PORT_CHAR_WCHARS_FIELD(port) \
+___FIELD(STRUCTURE,port,___PORT_CHAR_WCHARS)
+
+#define ___PORT_CHAR_WLINES_FIELD(port) \
+___FIELD(STRUCTURE,port,___PORT_CHAR_WLINES)
+
+#define ___PORT_CHAR_WCURLINE_FIELD(port) \
+___FIELD(STRUCTURE,port,___PORT_CHAR_WCURLINE)
+
+#define ___PORT_CHAR_WBUF_DRAIN_FIELD(port) \
+___FIELD(STRUCTURE,port,___PORT_CHAR_WBUF_DRAIN)
+
+
+#define ___PORT_INPUT_READTABLE_FIELD(port) \
+___FIELD(STRUCTURE,port,___PORT_INPUT_READTABLE)
+
+#define ___PORT_OUTPUT_READTABLE_FIELD(port) \
+___FIELD(STRUCTURE,port,___PORT_OUTPUT_READTABLE)
+
+#define ___PORT_OUTPUT_WIDTH_FIELD(port) \
+___FIELD(STRUCTURE,port,___PORT_OUTPUT_WIDTH)
+
+
+#define ___PORT_BYTE_RBUF_FIELD(port) \
+___FIELD(STRUCTURE,port,___PORT_BYTE_RBUF)
+
+#define ___PORT_BYTE_RLO_FIELD(port) \
+___FIELD(STRUCTURE,port,___PORT_BYTE_RLO)
+
+#define ___PORT_BYTE_RHI_FIELD(port) \
+___FIELD(STRUCTURE,port,___PORT_BYTE_RHI)
+
+#define ___PORT_BYTE_RBUF_FILL_FIELD(port) \
+___FIELD(STRUCTURE,port,___PORT_BYTE_RBUF_FILL)
+
+
+#define ___PORT_BYTE_WBUF_FIELD(port) \
+___FIELD(STRUCTURE,port,___PORT_BYTE_WBUF)
+
+#define ___PORT_BYTE_WLO_FIELD(port) \
+___FIELD(STRUCTURE,port,___PORT_BYTE_WLO)
+
+#define ___PORT_BYTE_WHI_FIELD(port) \
+___FIELD(STRUCTURE,port,___PORT_BYTE_WHI)
+
+#define ___PORT_BYTE_WBUF_DRAIN_FIELD(port) \
+___FIELD(STRUCTURE,port,___PORT_BYTE_WBUF_DRAIN)
+
+
+#define ___PORT_RDEVICE_CONDVAR_FIELD(port) \
+___FIELD(STRUCTURE,port,___PORT_RDEVICE_CONDVAR)
+
+#define ___PORT_WDEVICE_CONDVAR_FIELD(port) \
+___FIELD(STRUCTURE,port,___PORT_WDEVICE_CONDVAR)
+
+#define ___PORT_EVENT_CONDVAR_FIELD(port) \
+___FIELD(STRUCTURE,port,___PORT_EVENT_CONDVAR)
+
+
+#define ___PEEKCHAR0P \
+{ ___SCMOBJ port = ___CDR(___DENV_INPUT_PORT_FIELD(___THREAD_DENV_FIELD(___CURRENTTHREAD))); \
+  ___PEEKCHAR1P(port) \
+}
+
+#define ___PEEKCHAR1P(port) \
+{ ___SCMOBJ rlo; \
+  ___SCMOBJ rhi; \
+  ___SCMOBJ mutex = ___PORT_MUTEX_FIELD(port); \
+  if (___PRIMITIVETRYLOCK(mutex,___FIX(___OBJ_LOCK1),___FIX(___OBJ_LOCK2))) \
+    { \
+      rlo = ___PORT_CHAR_RLO_FIELD(port); \
+      rhi = ___PORT_CHAR_RHI_FIELD(port); \
+      if (___FIXGE(rlo,rhi) || ___CHAREQP((___temp = ___STRINGREF(___PORT_CHAR_RBUF_FIELD(port),rlo)),___CHR(10))) \
+        ___temp = ___FAL; \
+      ___PRIMITIVEUNLOCK(mutex,___FIX(___OBJ_LOCK1),___FIX(___OBJ_LOCK2)) \
+    } \
+  else \
+    ___temp = ___FAL; \
+}
+
+#define ___READCHAR0P \
+{ ___SCMOBJ port = ___CDR(___DENV_INPUT_PORT_FIELD(___THREAD_DENV_FIELD(___CURRENTTHREAD))); \
+  ___READCHAR1P(port) \
+}
+
+#define ___READCHAR1P(port) \
+{ ___SCMOBJ rlo; \
+  ___SCMOBJ rhi; \
+  ___SCMOBJ mutex = ___PORT_MUTEX_FIELD(port); \
+  if (___PRIMITIVETRYLOCK(mutex,___FIX(___OBJ_LOCK1),___FIX(___OBJ_LOCK2))) \
+    { \
+      rlo = ___PORT_CHAR_RLO_FIELD(port); \
+      rhi = ___PORT_CHAR_RHI_FIELD(port); \
+      if (___FIXGE(rlo,rhi)) \
+        ___temp = ___FAL; \
+      else \
+       { \
+         ___temp = ___STRINGREF(___PORT_CHAR_RBUF_FIELD(port),rlo); \
+         ___PORT_CHAR_RLO_FIELD(port) = rlo = ___FIXADD(rlo,___FIX(1L)); \
+         if (___CHAREQP(___temp,___CHR(10))) \
+           { \
+             ___PORT_CHAR_RCURLINE_FIELD(port) = \
+               ___FIXADD(___PORT_CHAR_RCHARS_FIELD(port),rlo); \
+             ___PORT_CHAR_RLINES_FIELD(port) = \
+               ___FIXADD(___PORT_CHAR_RLINES_FIELD(port),___FIX(1L)); \
+           } \
+       } \
+      ___PRIMITIVEUNLOCK(mutex,___FIX(___OBJ_LOCK1),___FIX(___OBJ_LOCK2)) \
+    } \
+  else \
+    ___temp = ___FAL; \
+}
+
+#define ___WRITECHAR1P(c) \
+{ ___SCMOBJ port = ___CDR(___DENV_OUTPUT_PORT_FIELD(___THREAD_DENV_FIELD(___CURRENTTHREAD))); \
+  ___WRITECHAR2P(c,port) \
+}
+
+#define ___WRITECHAR2P(c,port) \
+if (___FIXLT(___FIXAND(___PORT_WOPTIONS_FIELD(port),___FIX(2047L)),___FIX(1536L)) && (___FIXLT(___FIXAND(___PORT_WOPTIONS_FIELD(port),___FIX(2047L)),___FIX(1024L)) || ___CHAREQP(c,___CHR(10)))) \
+  ___temp = ___FAL; \
+else \
+  { \
+    ___SCMOBJ wbuf; \
+    ___SCMOBJ whi; \
+    ___SCMOBJ mutex = ___PORT_MUTEX_FIELD(port); \
+    if (___PRIMITIVETRYLOCK(mutex,___FIX(___OBJ_LOCK1),___FIX(___OBJ_LOCK2))) \
+      { \
+        wbuf = ___PORT_CHAR_WBUF_FIELD(port); \
+        whi = ___FIXADD(___PORT_CHAR_WHI_FIELD(port),___FIX(1L)); \
+        if (___FIXGE(whi,___STRINGLENGTH(wbuf))) \
+          ___temp = ___FAL; \
+        else \
+          { \
+            ___STRINGSET(wbuf,___FIXSUB(whi,___FIX(1L)),c) \
+            ___PORT_CHAR_WHI_FIELD(port) = whi; \
+            if (___CHAREQP(c,___CHR(10))) \
+              { \
+                ___PORT_CHAR_WCURLINE_FIELD(port) = \
+                  ___FIXADD(___PORT_CHAR_WCHARS_FIELD(port),whi); \
+                ___PORT_CHAR_WLINES_FIELD(port) = \
+                  ___FIXADD(___PORT_CHAR_WLINES_FIELD(port),___FIX(1L)); \
+              } \
+            ___temp = ___VOID; \
+          } \
+        ___PRIMITIVEUNLOCK(mutex,___FIX(___OBJ_LOCK1),___FIX(___OBJ_LOCK2)) \
+      } \
+    else \
+      ___temp = ___FAL; \
+  }
+
+#define ___CHARINPUTPORTPCACHED(x)(___STRUCTUREP(x)&&___STRUCTURETYPE(x)==___ps->type_cache[___CHAR_INPUT_PORT_TYPE_CACHE])
+#define ___CHAROUTPUTPORTPCACHED(x)(___STRUCTUREP(x)&&___STRUCTURETYPE(x)==___ps->type_cache[___CHAR_OUTPUT_PORT_TYPE_CACHE])
+
+/* IFJUMP-able operations */
+
+#define ___FIXZEROP(x)((x)==0)
+#define ___FIXPOSITIVEP(x)((x)>0)
+#define ___FIXNEGATIVEP(x)((x)<0)
+#define ___FIXODDP(x)((x)&___FIX(1))
+#define ___FIXEVENP(x)!((x)&___FIX(1))
+#define ___FIXEQ(x,y)((x)==(y))
+#define ___FIXLT(x,y)((x)<(y))
+#define ___FIXGT(x,y)((x)>(y))
+#define ___FIXLE(x,y)((x)<=(y))
+#define ___FIXGE(x,y)((x)>=(y))
+
+/* APPLY-able operations */
+
+#define ___F64TOFIX(x)___FIX(___FW(x))
+#define ___F64FROMFIX(x)___INT(x)
+#define ___F64_0 0.0
+#define ___F64POS(x)x
+#define ___F64MAX(x,y)(___F64NANP(x)?x:(((x)>(y))?(x):(y)))
+#define ___F64MIN(x,y)(___F64NANP(x)?x:(((x)<(y))?(x):(y)))
+#define ___F64ADD(x,y)((x)+(y))
+#define ___F64_1 1.0
+#define ___F64MUL(x,y)((x)*(y))
+#define ___F64SQUARE(x)((x)*(x))
+#define ___F64NEG(x)(-(x))
+#define ___F64SUB(x,y)((x)-(y))
+#define ___F64INV(x)(1.0/(x))
+#define ___F64DIV(x,y)((x)/(y))
+#define ___F64ABS(x)___CLIBEXT(fabs)(x)
+#define ___F64FLOOR(x)___CLIBEXT(floor)(x)
+#define ___F64CEILING(x)___CLIBEXT(ceil)(x)
+#define ___F64TRUNCATE(x)___EXT(___trunc)(x)
+#define ___F64ROUND(x)___EXT(___round)(x)
+#ifdef ___HAVE_GOOD_SCALBN
+#define ___F64SCALBN(x,n)___CLIBEXT(scalbn)(x,___INT(n))
+#else
+#define ___F64SCALBN(x,n)___EXT(___scalbn)(x,___INT(n))
+#endif
+#ifdef ___HAVE_GOOD_ILOGB
+#define ___F64ILOGB(x)___FIX(___CLIBEXT(ilogb)(x))
+#else
+#define ___F64ILOGB(x)___FIX(___EXT(___ilogb)(x))
+#endif
+#define ___F64EXP(x)___CLIBEXT(exp)(x)
+#ifdef ___HAVE_GOOD_EXPM1
+#define ___F64EXPM1(x)___CLIBEXT(expm1)(x)
+#else
+#define ___F64EXPM1(x)___EXT(___expm1)(x)
+#endif
+#define ___F64LOG(x)___CLIBEXT(log)(x)
+#define ___F64LOG2(x,y)(___CLIBEXT(log)(x)/___CLIBEXT(log)(y))
+#ifdef ___HAVE_GOOD_LOG1P
+#define ___F64LOG1P(x)___CLIBEXT(log1p)(x)
+#else
+#define ___F64LOG1P(x)___EXT(___log1p)(x)
+#endif
+#define ___F64SIN(x)___CLIBEXT(sin)(x)
+#define ___F64COS(x)___CLIBEXT(cos)(x)
+#define ___F64TAN(x)___CLIBEXT(tan)(x)
+#define ___F64ASIN(x)___CLIBEXT(asin)(x)
+#define ___F64ACOS(x)___CLIBEXT(acos)(x)
+#define ___F64ATAN(x)___CLIBEXT(atan)(x)
+#ifdef ___HAVE_GOOD_SINH
+#define ___F64SINH(x)___CLIBEXT(sinh)(x)
+#else
+#define ___F64SINH(x)___EXT(___sinh)(x)
+#endif
+#ifdef ___HAVE_GOOD_COSH
+#define ___F64COSH(x)___CLIBEXT(cosh)(x)
+#else
+#define ___F64COSH(x)___EXT(___cosh)(x)
+#endif
+#ifdef ___HAVE_GOOD_TANH
+#define ___F64TANH(x)___CLIBEXT(tanh)(x)
+#else
+#define ___F64TANH(x)___EXT(___tanh)(x)
+#endif
+#ifdef ___HAVE_GOOD_ASINH
+#define ___F64ASINH(x)___CLIBEXT(asinh)(x)
+#else
+#define ___F64ASINH(x)___EXT(___asinh)(x)
+#endif
+#ifdef ___HAVE_GOOD_ACOSH
+#define ___F64ACOSH(x)___CLIBEXT(acosh)(x)
+#else
+#define ___F64ACOSH(x)___EXT(___acosh)(x)
+#endif
+#ifdef ___HAVE_GOOD_ATANH
+#define ___F64ATANH(x)___CLIBEXT(atanh)(x)
+#else
+#define ___F64ATANH(x)___EXT(___atanh)(x)
+#endif
+#ifdef ___HAVE_GOOD_ATAN2
+#define ___F64ATAN2(y,x)___CLIBEXT(atan2)(y,x)
+#else
+#define ___F64ATAN2(y,x)___EXT(___atan2)(y,x)
+#endif
+#ifdef ___HAVE_GOOD_POW
+#define ___F64EXPT(x,y)___CLIBEXT(pow)(x,y)
+#else
+#define ___F64EXPT(x,y)___EXT(___pow)(x,y)
+#endif
+#ifdef ___HAVE_GOOD_HYPOT
+#define ___F64HYPOT(x,y)___CLIBEXT(hypot)(x,y)
+#else
+#define ___F64HYPOT(x,y)___EXT(___hypot)(x,y)
+#endif
+#define ___F64SQRT(x)___CLIBEXT(sqrt)(x)
+#define ___F64COPYSIGN(x,y)___EXT(___copysign)(x,y)
+
+#define ___F64TOSTRING(x) \
+(___W_HEAP_EXPR, \
+ ___temp=___EXT(___F64_to_STRING) (___PSP x), \
+ ___R_HEAP_EXPR, \
+ ___temp)
+
+/* IFJUMP-able operations */
+
+#define ___F64INTEGERP(x)(!___F64INFINITEP(x) && (x)==___F64FLOOR(x))
+#define ___F64ZEROP(x)((x)==0.0)
+#define ___F64POSITIVEP(x)((x)>0.0)
+#define ___F64NEGATIVEP(x)((x)<0.0)
+#define ___F64ODDP(x)(___F64INTEGERP(x) && (x)!=2.0*___F64FLOOR((x)*0.5))
+#define ___F64EVENP(x)(___F64INTEGERP(x) && (x)==2.0*___F64FLOOR((x)*0.5))
+#define ___F64FINITEP(x)___EXT(___isfinite)(x)
+#ifdef ___USE_ISINF
+#define ___F64INFINITEP(x)___EXT(___isinf)(x)
+#else
+#define ___F64INFINITEP(x)((x)!=0.0 && (x)==2.0*(x))
+#endif
+#ifdef ___USE_ISNAN
+#define ___F64NANP(x)___EXT(___isnan)(x)
+#else
+#define ___F64NANP(x)((x)!=(x))
+#endif
+#if ___FIX_WIDTH == 30
+#define ___F64FROMFIXEXACTP(x)(1)
+#else
+#define ___F64FROMFIXEXACTP(x)(___INT(x)==___FW(___CAST(___F64,___INT(x))))
+#endif
+#define ___F64EQ(x,y)((x)==(y))
+#define ___F64LT(x,y)((x)<(y))
+#define ___F64GT(x,y)((x)>(y))
+#define ___F64LE(x,y)((x)<=(y))
+#define ___F64GE(x,y)((x)>=(y))
+#ifdef ___BUILTIN_64BIT_INT_TYPE
+#define ___F64EQV(x,y)(___ps->f64_temp1=(x),___ps->f64_temp2=(y),*___CAST(___U64*,&___ps->f64_temp1)==*___CAST(___U64*,&___ps->f64_temp2))
+#else
+#define ___F64EQV(x,y)(___ps->f64_temp1=(x),___ps->f64_temp2=(y),___U64_hi32((*___CAST(___U64*,&___ps->f64_temp1)))==___U64_hi32((*___CAST(___U64*,&___ps->f64_temp2)))&&___U64_lo32((*___CAST(___U64*,&___ps->f64_temp1)))==___U64_lo32((*___CAST(___U64*,&___ps->f64_temp2))))
+#endif
+
+/* IFJUMP-able operations */
+
+#define ___CHAREQP(x,y)((x)==(y))
+#define ___CHARLTP(x,y)((x)<(y))
+#define ___CHARGTP(x,y)((x)>(y))
+#define ___CHARLEP(x,y)((x)<=(y))
+#define ___CHARGEP(x,y)((x)>=(y))
+
+#ifdef ___USE_C_RTS_CHAR_OPERATIONS
+#define ___CHARALPHABETICP(x)___EXT(___iswalpha)(___ORD(x))
+#define ___CHARNUMERICP(x)___EXT(___iswdigit)(___ORD(x))
+#define ___CHARWHITESPACEP(x)___EXT(___iswspace)(___ORD(x))
+#define ___CHARUPPERCASEP(x)___EXT(___iswupper)(___ORD(x))
+#define ___CHARLOWERCASEP(x)___EXT(___iswlower)(___ORD(x))
+#define ___CHARUPCASE(x)___CHR(___EXT(___towupper)(___ORD(x)))
+#define ___CHARDOWNCASE(x)___CHR(___EXT(___towlower)(___ORD(x)))
+#endif
+
+/* APPLY-able operations */
+
+#define ___PAIR_SIZE 2
+#define ___PAIR_CDR 0
+#define ___PAIR_CAR 1
+
+#define ___CAR_FIELD(obj)___PAIR_TO_BODY(obj)[___PAIR_CAR]
+#define ___CDR_FIELD(obj)___PAIR_TO_BODY(obj)[___PAIR_CDR]
+
+#define ___ALLOC_PAIR_EXPR(x,y)(___BEGIN_ALLOC_PAIR(), \
+___ADD_PAIR_ELEM(___PAIR_CAR,x), \
+___ADD_PAIR_ELEM(___PAIR_CDR,y), \
+___END_ALLOC_PAIR())
+#define ___ALLOC_PAIR(x,y){___BEGIN_ALLOC_PAIR(); \
+___ADD_PAIR_ELEM(___PAIR_CAR,x); \
+___ADD_PAIR_ELEM(___PAIR_CDR,y); \
+___END_ALLOC_PAIR();}
+
+#define ___CONS(x,y)(___ALLOC_PAIR_EXPR(x,y),___GET_PAIR())
+#define ___XCONS(x,y)(___ALLOC_PAIR_EXPR(y,x),___GET_PAIR())
+
+#define ___SETCAR(obj,car)___CAR_FIELD(obj)=car;
+#define ___SETCDR(obj,cdr)___CDR_FIELD(obj)=cdr;
+#define ___CAR(obj)___CAR_FIELD(obj)
+#define ___CDR(obj)___CDR_FIELD(obj)
+#define ___CAAR(obj)___CAR(___CAR(obj))
+#define ___CADR(obj)___CAR(___CDR(obj))
+#define ___CDAR(obj)___CDR(___CAR(obj))
+#define ___CDDR(obj)___CDR(___CDR(obj))
+#define ___CAAAR(obj)___CAR(___CAR(___CAR(obj)))
+#define ___CAADR(obj)___CAR(___CAR(___CDR(obj)))
+#define ___CADAR(obj)___CAR(___CDR(___CAR(obj)))
+#define ___CADDR(obj)___CAR(___CDR(___CDR(obj)))
+#define ___CDAAR(obj)___CDR(___CAR(___CAR(obj)))
+#define ___CDADR(obj)___CDR(___CAR(___CDR(obj)))
+#define ___CDDAR(obj)___CDR(___CDR(___CAR(obj)))
+#define ___CDDDR(obj)___CDR(___CDR(___CDR(obj)))
+#define ___CAAAAR(obj)___CAR(___CAR(___CAR(___CAR(obj))))
+#define ___CAAADR(obj)___CAR(___CAR(___CAR(___CDR(obj))))
+#define ___CAADAR(obj)___CAR(___CAR(___CDR(___CAR(obj))))
+#define ___CAADDR(obj)___CAR(___CAR(___CDR(___CDR(obj))))
+#define ___CADAAR(obj)___CAR(___CDR(___CAR(___CAR(obj))))
+#define ___CADADR(obj)___CAR(___CDR(___CAR(___CDR(obj))))
+#define ___CADDAR(obj)___CAR(___CDR(___CDR(___CAR(obj))))
+#define ___CADDDR(obj)___CAR(___CDR(___CDR(___CDR(obj))))
+#define ___CDAAAR(obj)___CDR(___CAR(___CAR(___CAR(obj))))
+#define ___CDAADR(obj)___CDR(___CAR(___CAR(___CDR(obj))))
+#define ___CDADAR(obj)___CDR(___CAR(___CDR(___CAR(obj))))
+#define ___CDADDR(obj)___CDR(___CAR(___CDR(___CDR(obj))))
+#define ___CDDAAR(obj)___CDR(___CDR(___CAR(___CAR(obj))))
+#define ___CDDADR(obj)___CDR(___CDR(___CAR(___CDR(obj))))
+#define ___CDDDAR(obj)___CDR(___CDR(___CDR(___CAR(obj))))
+#define ___CDDDDR(obj)___CDR(___CDR(___CDR(___CDR(obj))))
+

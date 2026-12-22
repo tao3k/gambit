@@ -1,0 +1,248 @@
+/*---------------------------------------------------------------------------*/
+
+/* A compiler built for the bootstrap ABI or without musttail must
+   continue to emit ordinary hosts, even if the final build opts in. */
+#if defined(___MULTIPLE_HOSTS) && defined(___USE_PROPER_TAIL_CALL_EXCLUSIVELY_TO_EXIT_HOST) && __has_attribute(musttail) && ___HOST_PROC_PARAMS_IN_REGS >= ___HOST_PROC_PARAMS_THRESHOLD_PC
+#define ___SUPPORTS_C_ENTRIES
+#endif
+
+#if defined(___SUPPORTS_C_ENTRIES) && @CONF_C_ENTRY_LIMIT@ >= 0
+#define ___DEFAULT_C_ENTRY_LIMIT ___FIX(@CONF_C_ENTRY_LIMIT@)
+#else
+#define ___DEFAULT_C_ENTRY_LIMIT ___FAL
+#endif
+
+/* Per-entry C functions.  The body is a template for all the external
+   entry points of one GVM procedure.  Each caller supplies a constant
+   index in the PC register, so the switch disappears after inlining.
+   Local branches stay in the same function.  The runtime sees ordinary
+   host pointers and needs no computed-goto initialization. */
+#if defined(___C_ENTRIES) && defined(___SINGLE_HOST)
+
+/* Honor module-local grouping after applying ___SINGLE_HOST_LIMIT.
+   The label descriptors already select ___MH_PROC in this case. */
+#undef ___C_ENTRIES
+#define ___DECL_C_FIXED(name)
+#define ___DEF_C_ENTRY(name,n)
+#define ___DEF_C_FIXED(name,arity)
+#define ___DEF_C_GROUP(name)
+#define ___DEF_C_GROUP_FIXED(name)
+
+#elif defined(___C_ENTRIES)
+
+#ifndef ___SUPPORTS_C_ENTRIES
+#error "-c-entries requires multiple hosts, musttail and a PC argument"
+#endif
+
+#undef ___MODULE_FLAGS
+#define ___MODULE_FLAGS 0
+#define ___C_BODY_(name) ___body##name
+#define ___C_BODY(name) ___C_BODY_(name)
+#define ___C_FIXED_(name) ___fixed##name
+#define ___C_FIXED(name) ___C_FIXED_(name)
+#define ___DECL_C_FIXED(name) ___DECL_P_HOST(___C_FIXED(name))
+
+#undef ___BEGIN_P_COD
+#define ___BEGIN_P_COD \
+static inline __attribute__((always_inline)) void ___HOST_ABI \
+___C_BODY(___PH_PROC)(___HOST_PROC_PARAMS_ANSI) { \
+___WORD ___start, ___temp; \
+___S32 ___s32_temp; ___U32 ___u32_temp; \
+___S64 ___s64_temp; ___U64 ___u64_temp; \
+___HOST_PROC_DECL_PC_ALL \
+___HOST_PROC_GET_PC_ALL ___start = ___MLBL(___PH_LBL0);
+
+#undef ___BEGIN_P_HLBL
+#undef ___DEF_P_HLBL_INTRO
+#undef ___DEF_P_HLBL
+#undef ___END_P_HLBL
+#define ___BEGIN_P_HLBL
+#define ___DEF_P_HLBL_INTRO
+#define ___DEF_P_HLBL(id)
+#define ___END_P_HLBL
+#undef ___BEGIN_P_SW
+#undef ___DEF_SW
+#undef ___END_P_SW
+#define ___BEGIN_P_SW ___REGISTER_HOST_ENTRY switch (___pc) {
+#define ___DEF_SW(n) case n:
+#define ___END_P_SW default: __builtin_unreachable(); } ___jumpext:;
+
+#undef ___JUMP
+#undef ___JUMPFAST
+#define ___JUMP(dest) { ___pc = dest; ___EXIT_HOST(); }
+#define ___JUMPFAST(dest) ___JUMP(dest)
+
+/* GCC can lose the body's musttail transfers when it inlines the body
+   into a non-tail call. Mark the call in both wrappers as well. */
+#define ___DEF_C_ENTRY(name,n) \
+static void ___GNUC_HOST_FUNCTION_ATTRIBUTES ___HOST_ABI name(___HOST_PROC_PARAMS_ANSI) { \
+  ___pc = n; \
+  ___TAIL_CALL_VOID(___C_BODY(___PH_PROC)(___HOST_PROC_PARAMS_ID)); \
+}
+
+/* Grouped entries subtract the address of the first procedure label.
+   INTRO immediately precedes it and selects the fixed case. */
+#define ___DEF_C_GROUP(name) \
+static void ___GNUC_HOST_FUNCTION_ATTRIBUTES ___HOST_ABI name(___HOST_PROC_PARAMS_ANSI) { \
+  ___WORD first = ___MLBL(___PH_LBL0); \
+  ___pc = ___pc == ___FIXED_ENTRY_PC(first) ? (___WORD)-1 \
+          : (___pc - first) / (___LABEL_SIZE * ___WS); \
+  ___TAIL_CALL_VOID(___C_BODY(___PH_PROC)(___HOST_PROC_PARAMS_ID)); \
+}
+#define ___DEF_C_GROUP_FIXED(name) \
+static void ___HOST_ABI ___C_FIXED(name)(___HOST_PROC_PARAMS_ANSI) { \
+  ___pc = ___FIXED_ENTRY_PC(___MLBL(___PH_LBL0)); \
+  ___TAIL_CALL_VOID(name(___HOST_PROC_PARAMS_ID)); \
+}
+
+/* Foreign callers and other compiled modules still use the old PC
+   convention.  The INTRO record selects the fixed entry. */
+#define ___DEF_C_FIXED(name,arity) \
+___DEF_C_ENTRY(___C_FIXED(name), (___WORD)-1) \
+static void ___GNUC_HOST_FUNCTION_ATTRIBUTES ___HOST_ABI name(___HOST_PROC_PARAMS_ANSI) { \
+  if (___pc != ___FIXED_ENTRY_PC(___MLBL(___PH_LBL0)) && ___ps->na != arity) { \
+    ___ps->temp1 = ___MLBL(___PH_LBL0); \
+    ___pc = ___ps->handler_wrong_nargs; \
+    ___TAIL_CALL_VOID(___LABEL_HOST_GET(___pc)(___HOST_PROC_PARAMS_ID)); \
+  } \
+  ___TAIL_CALL_VOID(___C_FIXED(name)(___HOST_PROC_PARAMS_ID)); \
+}
+
+#endif
+
+/* Labels and switches */
+
+#define ___NOT(x)!x
+#define ___AND(x,y)(x&&y)
+
+#define ___MLBL(n)___lp+((n)*___LABEL_SIZE*___WS)
+#define ___LBL(n)___start+((___PH_LBL0-___HOST_LBL0+n)*___LABEL_SIZE*___WS)
+#define ___DEF_SLBL(n,lbl)___DEF_SW(n)___DEF_GLBL(lbl)
+#define ___DEF_GLBL(lbl)lbl:___AM_HERE_PS
+#define ___GOTO(lbl)goto lbl;
+#define ___IF_GOTO(test,lbl)if (test) ___GOTO(lbl)
+#define ___JUMPINT(nargs,prc,lbl)___SM(___GOTO(lbl),{nargs ___JUMP(prc)})
+
+#if defined(___MULTIPLE_HOSTS) && defined(___USE_PROPER_TAIL_CALL_EXCLUSIVELY_TO_EXIT_HOST)
+
+/* For a known procedure in this module the host is known too. */
+#define ___DECL_P_HOST(host) ___HIDDEN void ___HOST_ABI host(___HOST_PROC_PARAMS_ANSI);
+#define ___JUMPINTHOST(nargs,prc,lbl,host) \
+{ nargs ___pc = prc; \
+  ___HOST_PROC_UPDATE_PC_ALL \
+  ___TAIL_CALL_VOID(host(___HOST_PROC_PARAMS_ID)); }
+
+#else
+
+#define ___DECL_P_HOST(host)
+#define ___JUMPINTHOST(nargs,prc,lbl,host)___JUMPINT(nargs,prc,lbl)
+
+#endif
+
+/* Fixed calls pass the INTRO record immediately before the procedure.
+   A per-procedure host recognizes its own INTRO and branches directly.
+   A shared host dispatches through the unchecked label stored there. */
+#define ___FIXED_ENTRY_PC(prc) ((prc) - ___LABEL_SIZE * ___WS)
+
+#if defined(___MULTIPLE_HOSTS) && defined(___USE_PROPER_TAIL_CALL_EXCLUSIVELY_TO_EXIT_HOST) && ___HOST_PROC_PARAMS_IN_REGS >= ___HOST_PROC_PARAMS_THRESHOLD_PC
+
+#define ___FIXED_ENTRY(lbl) if (___pc == ___FIXED_ENTRY_PC(___start)) goto lbl;
+#define ___JUMPINTFIXED(nargs,prc,lbl,host) \
+___JUMPINTHOST(___NOTHING,___FIXED_ENTRY_PC(prc),lbl,host)
+
+#else
+
+#define ___FIXED_ENTRY(lbl)
+#define ___JUMPINTFIXED(nargs,prc,lbl,host)___JUMPINTHOST(nargs,prc,lbl,host)
+
+#endif
+
+#ifdef ___C_ENTRIES
+#undef ___FIXED_ENTRY
+#undef ___JUMPINTFIXED
+#define ___FIXED_ENTRY(lbl) if (___pc == (___WORD)-1) goto lbl;
+#define ___JUMPINTFIXED(nargs,prc,lbl,host) \
+{ ___HOST_PROC_UPDATE_PC_ALL \
+  ___TAIL_CALL_VOID(___C_FIXED(host)(___HOST_PROC_PARAMS_ID)); }
+#endif
+
+/* Known fixed-arity primitives and explicit ##fast-call globals. */
+#if defined(___USE_PROPER_TAIL_CALL_EXCLUSIVELY_TO_EXIT_HOST) && ___HOST_PROC_PARAMS_IN_REGS >= ___HOST_PROC_PARAMS_THRESHOLD_PC && \
+    defined(___USE_LABEL_VALUES) && !defined(___SAFE_CALLS) && defined(___INLINE_JUMPS)
+#define ___JUMPPRMFIXED(nargs,val) \
+{ ___temp = (val); \
+  ___pc = ___FIXED_ENTRY_PC(___temp); \
+  ___HOST_PROC_UPDATE_PC_ALL \
+  ___TAIL_CALL_VOID(___LABEL_HOST_GET(___temp)(___HOST_PROC_PARAMS_ID)); }
+#define ___JUMPGLOFIXED(nargs,i,glo) \
+{ ___SELF=___GLO(i,glo); \
+  ___JUMPPRMFIXED(nargs,___LABEL_ENTRY_GET(___SELF)) }
+#else
+#define ___JUMPPRMFIXED(nargs,val)___JUMPPRM(nargs,val)
+#define ___JUMPGLOFIXED(nargs,i,glo)___JUMPGLOSAFE(nargs,i,glo)
+#endif
+
+#define ___JUMPEXTPRM(nargs,val){nargs ___JUMPEXT(val)}
+#define ___JUMPEXTNOTSAFE(nargs,val) \
+{nargs ___SELF=val; \
+___JUMPEXT(___LABEL_ENTRY_GET(___SELF))}
+#define ___JUMPPRM(nargs,val){nargs ___JUMP(val)}
+#ifdef ___INLINE_JUMPS
+#define ___JUMPRET(val)___JUMPFAST(val)
+#else
+#define ___JUMPRET(val)___JUMP(val)
+#endif
+
+#define ___JUMPNOTSAFE(nargs,val) \
+{nargs ___SELF=val; \
+___JUMP(___LABEL_ENTRY_GET(___SELF))}
+
+#define ___JUMPSAFE(nargs,val) ___JUMPNOTSAFE(nargs,val) /***************/
+
+#define ___JUMPGENNOTSAFE(nargs,val)___JUMPNOTSAFE(nargs,val)
+#define ___JUMPGLONOTSAFE(nargs,i,glo)___JUMPNOTSAFE(nargs,___GLO(i,glo))
+#define ___JUMPGENSAFE(nargs,val) \
+{nargs ___SELF=val; \
+if (___EXPECT_TRUE(___PROCEDUREP(___SELF))) \
+  ___JUMP(___LABEL_ENTRY_GET(___SELF)) \
+___ps->temp1=___SELF;___JUMPEXTPRM(___NOTHING,___ps->handler_not_proc)}
+#define ___JUMPGLOSAFE(nargs,i,glo) \
+{nargs ___SELF=___GLO(i,glo); \
+if (___EXPECT_TRUE(___PROCEDUREP(___SELF))) \
+  ___JUMP(___LABEL_ENTRY_GET(___SELF)) \
+___ps->temp4=___CAST_WORD(&___GLOSTRUCT(i,glo));___JUMPEXTPRM(___NOTHING,___ps->handler_not_proc_glo)}
+
+#ifdef ___NOT_SAFE_CALLS
+#undef ___JUMPGENSAFE
+#undef ___JUMPGLOSAFE
+#define ___JUMPGENSAFE(nargs,val)___JUMPGENNOTSAFE(nargs,val)
+#define ___JUMPGLOSAFE(nargs,i,glo)___JUMPGLONOTSAFE(nargs,i,glo)
+#endif
+
+#ifdef ___SAFE_CALLS
+#undef ___JUMPGENNOTSAFE
+#undef ___JUMPGLONOTSAFE
+#define ___JUMPGENNOTSAFE(nargs,val)___JUMPGENSAFE(nargs,val)
+#define ___JUMPGLONOTSAFE(nargs,i,glo)___JUMPGLOSAFE(nargs,i,glo)
+#endif
+
+#define ___BEGIN_SWITCH(x) switch (x) {
+#define ___SWITCH_CASE_GOTO(obj,lbl) case (obj): ___GOTO(lbl)
+#define ___END_SWITCH }
+
+#define ___BEGIN_SWITCH_FIXNUM(x) { ___SCMOBJ ___sw = (x); \
+if (___EXPECT_TRUE(___FIXNUMP(___sw))) switch(___INT(___sw)) {
+#define ___SWITCH_FIXNUM_CASE_GOTO(obj,lbl) case (___INT(obj)): ___GOTO(lbl)
+#define ___END_SWITCH_FIXNUM }}
+
+#define ___BEGIN_SWITCH_CHAR(x) { ___SCMOBJ ___sw = (x); \
+if (___EXPECT_TRUE(___CHARP(___sw))) switch(___ORD(___sw)) {
+#define ___SWITCH_CHAR_CASE_GOTO(obj,lbl) case (___ORD(obj)): ___GOTO(lbl)
+#define ___END_SWITCH_CHAR }}
+
+#define ___BEGIN_SWITCH_SYMKEY(x,mod,guard) { ___SCMOBJ ___sw = (x); \
+if (___EXPECT_TRUE(guard(___sw))) switch(___INT(___SYMKEY_HASH_FIELD(___sw)) & ((mod)-1)) {
+#define ___SWITCH_SYMKEY_CASE(hash) case (hash):
+#define ___SWITCH_SYMKEY_CASE_GOTO(obj,lbl) ___IF_GOTO(___EQP(___sw,obj),lbl)
+#define ___END_SWITCH_SYMKEY }}
+

@@ -1,0 +1,71 @@
+/* For implementation of on_all_processors */
+
+typedef struct ___sync_op_struct
+  {
+    ___VOLATILE unsigned char op; /* operation requested */
+    ___VOLATILE ___WORD arg[2];   /* arguments of the operation */
+  } ___sync_op_struct;
+
+/* Processor structure */
+
+typedef struct ___processor_state_struct
+  {
+    ___WORD * ___VOLATILE stack_trip; /* place first for fast access */
+    ___WORD *stack_limit;
+    ___WORD *fp;
+    ___WORD *stack_start;
+    ___WORD *stack_break;
+
+    ___WORD *heap_limit;
+    ___WORD *hp;
+
+    ___WORD r[___NB_GVM_REGS]; /* GVM registers */
+
+    ___WORD pc;
+    ___WORD na;
+
+    ___WORD saved[3]; /* Scheme objects protected from GC */
+
+    ___WORD type_cache[2];
+#define ___CHAR_INPUT_PORT_TYPE_CACHE  0
+#define ___CHAR_OUTPUT_PORT_TYPE_CACHE 1
+
+    /* these handlers are duplicated from the global state for quick access */
+
+    ___WORD handler_sfun_conv_error;
+    ___WORD handler_cfun_conv_error;
+    ___WORD handler_stack_limit;
+    ___WORD handler_heap_limit;
+    ___WORD handler_not_proc;
+    ___WORD handler_not_proc_glo;
+    ___WORD handler_wrong_nargs;
+    ___WORD handler_get_rest;
+    ___WORD handler_get_key;
+    ___WORD handler_get_key_rest;
+    ___WORD handler_force;
+    ___WORD handler_return_to_c;
+    ___WORD handler_break;
+    ___WORD internal_return;
+    ___WORD dynamic_env_bind_return;
+
+    ___WORD temp1;
+    ___WORD temp2;
+    ___WORD temp3;
+    ___WORD temp4;
+
+    ___F64 f64_temp1;
+    ___F64 f64_temp2;
+
+    ___WORD intr_enabled; /* global interrupt enable */
+    ___WORD intr_mask; /* 1 bit means interrupt disabled */
+    ___VOLATILE ___WORD intr_flag[___NB_INTRS];
+
+    /* queue of procedural interrupts */
+    ___procedural_interrupt_header * ___VOLATILE procedural_interrupts_head;
+    ___procedural_interrupt_header * ___VOLATILE procedural_interrupts_tail;
+    ___MUTEX_DECL(procedural_interrupts_mut)
+
+    ___WORD processor_scmobj[___SUBTYPED_BODY+___PROCESSOR_SIZE+___PADDING_SIZE]; /* Scheme processor object */
+
+#ifdef ___USE_UNWIND_C_STACK_TO_TRAMPOLINE
+    ___WORD *c_stack_trip;

@@ -1,0 +1,554 @@
+/*---------------------------------------------------------------------------*/
+
+/*
+ * Setup program and execute it.
+ */
+
+
+___HIDDEN void cleanup_os_and_mem_pstate
+   ___P((___processor_state ___ps),
+        (___ps)
+___processor_state ___ps;)
+{
+  ___cleanup_mem_pstate (___ps);
+  ___cleanup_os_pstate (___ps);
+}
+
+
+___HIDDEN ___SCMOBJ setup_os_and_mem_pstate
+   ___P((___processor_state ___ps),
+        (___ps)
+___processor_state ___ps;)
+{
+  ___SCMOBJ err;
+
+  if ((err = ___setup_os_pstate (___ps)) == ___FIX(___NO_ERR))
+    {
+      if ((err = ___setup_mem_pstate (___ps)) != ___FIX(___NO_ERR))
+        ___cleanup_os_pstate (___ps);
+    }
+
+  return err;
+}
+
+
+___HIDDEN void cleanup_os_and_mem_vmstate
+   ___P((___virtual_machine_state ___vms),
+        (___vms)
+___virtual_machine_state ___vms;)
+{
+  ___cleanup_mem_vmstate (___vms);
+  ___cleanup_os_vmstate (___vms);
+}
+
+
+___HIDDEN ___SCMOBJ setup_os_and_mem_vmstate
+   ___P((___virtual_machine_state ___vms),
+        (___vms)
+___virtual_machine_state ___vms;)
+{
+  ___SCMOBJ err;
+
+  if ((err = ___setup_os_vmstate (___vms)) == ___FIX(___NO_ERR))
+    {
+      if ((err = ___setup_mem_vmstate (___vms)) != ___FIX(___NO_ERR))
+        ___cleanup_os_vmstate (___vms);
+    }
+
+  return err;
+}
+
+
+___HIDDEN void cleanup_os_and_mem ___PVOID
+{
+  ___cleanup_mem ();
+  ___cleanup_os ();
+}
+
+
+___HIDDEN ___SCMOBJ setup_os_and_mem ___PVOID
+{
+  ___SCMOBJ err;
+
+  if ((err = ___setup_os ()) == ___FIX(___NO_ERR))
+    {
+      if ((err = ___setup_mem ()) != ___FIX(___NO_ERR))
+        ___cleanup_os ();
+    }
+
+  return err;
+}
+
+
+#ifndef ___SINGLE_THREADED_VMS
+
+___HIDDEN void setup_sync_op_pstate
+   ___P((___processor_state ___ps),
+        (___ps)
+___processor_state ___ps;)
+{
+  SYNC_INIT_MSG(___ps->sync_id0);
+  SYNC_INIT_MSG(___ps->sync_id1);
+  SYNC_INIT_MSG(___ps->sync_id2);
+
+  ___MUTEX_INIT(___ps->sync_mut);
+  ___CONDVAR_INIT(___ps->sync_cv);
+}
+
+#endif
+
+
+___EXP_FUNC(void,___cleanup_pstate)
+   ___P((___processor_state ___ps),
+        (___ps)
+___processor_state ___ps;)
+{
+  cleanup_interrupts_pstate (___ps);
+  cleanup_os_and_mem_pstate (___ps);
+}
+
+
+___EXP_FUNC(___SCMOBJ,___setup_pstate)
+   ___P((___processor_state ___ps,
+         ___virtual_machine_state ___vms),
+        (___ps,
+         ___vms)
+___processor_state ___ps;
+___virtual_machine_state ___vms;)
+{
+  ___SCMOBJ err;
+  int i;
+
+  /*
+   * Processors need to know in which VM they are.
+   */
+
+#ifndef ___SINGLE_THREADED_VMS
+  ___ps->vmstate = ___vms;
+#endif
+
+  /*
+   * Setup interrupt system of this processor.
+   */
+
+  if (!(___vms == &___GSTATE->vmstate0 && ___PROCESSOR_ID(___ps, ___vms) == 0))
+    setup_interrupts_pstate (___ps);  /* processor 0 of vm 0 has early init */
+
+  /*
+   * Setup processor's OS specific structures and memory management.
+   */
+
+  if ((err = setup_os_and_mem_pstate (___ps)) != ___FIX(___NO_ERR))
+    return err;
+
+  ___ACTLOG_PS(run,green);
+
+  /*
+   * Setup Scheme processor object of this processor.
+   */
+
+  setup_processor_scmobj_pstate (___ps);
+
+  /*
+   * Setup registers.
+   */
+
+  for (i=0; i<sizeof(___ps->r)/sizeof(*___ps->r); i++)
+    ___ps->r[i] = ___VOID;
+
+  for (i=0; i<sizeof(___ps->saved)/sizeof(*___ps->saved); i++)
+    ___ps->saved[i] = ___VOID;
+
+  for (i=0; i<sizeof(___ps->type_cache)/sizeof(*___ps->type_cache); i++)
+    ___ps->type_cache[i] = ___VOID;
+
+  /*
+   * Copy handlers from global state to processor state.
+   */
+
+  ___ps->handler_sfun_conv_error = ___GSTATE->handler_sfun_conv_error;
+  ___ps->handler_cfun_conv_error = ___GSTATE->handler_cfun_conv_error;
+  ___ps->handler_stack_limit     = ___GSTATE->handler_stack_limit;
+  ___ps->handler_heap_limit      = ___GSTATE->handler_heap_limit;
+  ___ps->handler_not_proc        = ___GSTATE->handler_not_proc;
+  ___ps->handler_not_proc_glo    = ___GSTATE->handler_not_proc_glo;
+  ___ps->handler_wrong_nargs     = ___GSTATE->handler_wrong_nargs;
+  ___ps->handler_get_rest        = ___GSTATE->handler_get_rest;
+  ___ps->handler_get_key         = ___GSTATE->handler_get_key;
+  ___ps->handler_get_key_rest    = ___GSTATE->handler_get_key_rest;
+  ___ps->handler_force           = ___GSTATE->handler_force;
+  ___ps->handler_return_to_c     = ___GSTATE->handler_return_to_c;
+  ___ps->handler_break           = ___GSTATE->handler_break;
+  ___ps->internal_return         = ___GSTATE->internal_return;
+  ___ps->dynamic_env_bind_return = ___GSTATE->dynamic_env_bind_return;
+
+  /*
+   * Setup exception handling.
+   */
+
+#ifdef ___USE_SETJMP
+
+  ___ps->catcher = 0;
+
+#endif
+
+  /*
+   * Setup synchronous operation system.
+   */
+
+#ifndef ___SINGLE_THREADED_VMS
+
+  setup_sync_op_pstate (___ps);
+
+#endif
+
+  return ___FIX(___NO_ERR);
+}
+
+
+___EXP_FUNC(void,___cleanup_vmstate)
+   ___P((___virtual_machine_state ___vms),
+        (___vms)
+___virtual_machine_state ___vms;)
+{
+  cleanup_os_and_mem_vmstate (___vms);
+  ___cleanup_actlog_vmstate (___vms);
+}
+
+
+___EXP_FUNC(___SCMOBJ,___setup_vmstate)
+   ___P((___virtual_machine_state ___vms),
+        (___vms)
+___virtual_machine_state ___vms;)
+{
+  ___SCMOBJ err;
+
+  /*
+   * Virtual machine starts off with a single processor.
+   */
+
+  ___vms->processor_count = 1;
+  ___vms->mem.target_processor_count_ = 1;
+
+  /*
+   * Setup ticket lock debugging.
+   */
+
+#ifdef ___DEBUG_TICKETLOCK
+
+  ___vms->ticketlock_history_index = 0;
+
+#endif
+
+  /*
+   * Setup Scheme VM object.
+   */
+
+  setup_vm_scmobj_vmstate (___vms);
+
+  /*
+   * Setup virtual machine's activity log.
+   */
+
+  if ((err = ___setup_actlog_vmstate (___vms)) != ___FIX(___NO_ERR))
+    return err;
+
+  /*
+   * Setup virtual machine's OS specific structures and memory management.
+   */
+
+  setup_os_and_mem_vmstate (___vms);
+
+  /*
+   * Setup the main processor of the virtual machine.
+   */
+
+  return ___setup_pstate (___PSTATE_FROM_PROCESSOR_ID(0,___vms), ___vms);
+}
+
+
+___EXP_FUNC(void,___cleanup) ___PVOID
+{
+  ___processor_state ___ps = ___PSTATE;
+  ___virtual_machine_state ___vms = &___GSTATE->vmstate0;
+
+  /*
+   * Only do cleanup once after successful setup.
+   */
+
+  if (___GSTATE->setup_state != 1)
+    return;
+
+  ___GSTATE->setup_state = 2;
+
+  ___cleanup_all_interrupt_handling ();
+
+  if (___vms->processor_count == 0)
+    return;
+
+#ifndef ___SINGLE_THREADED_VMS
+
+  /*
+   * Shutdown processors of this VM except for processor 0.
+   */
+
+  ___current_vm_resize (___PSP ___FAL, 1);
+
+#endif
+
+  ___cleanup_pstate (___ps);
+
+#ifdef ___SINGLE_VM
+
+  ___cleanup_vmstate (&___GSTATE->vmstate0);
+
+#else
+
+  ___MUTEX_LOCK(___GSTATE->vm_list_mut);
+
+  do
+    {
+      ___vms = ___vms->prev;
+      ___cleanup_vmstate (___vms);
+    }
+  while (___vms != &___GSTATE->vmstate0);
+
+  ___MUTEX_DESTROY(___GSTATE->vm_list_mut);
+
+#endif
+
+  cleanup_os_and_mem ();
+}
+
+
+___EXP_FUNC(void,___cleanup_and_exit_process)
+   ___P((int status),
+        (status)
+int status;)
+{
+  ___cleanup ();
+  ___exit_process (status);
+}
+
+
+___EXP_FUNC(void,___setup_params_reset)
+   ___P((___setup_params_struct *setup_params),
+        (setup_params)
+___setup_params_struct *setup_params;)
+{
+  int index;
+  setup_params->version             = 0;
+  setup_params->argv                = setup_params->reset_argv;
+  setup_params->min_heap            = 0;
+  setup_params->max_heap            = 0;
+  setup_params->live_percent        = 0;
+#ifdef ___SINGLE_THREADED_VMS
+  setup_params->parallelism_level   = 1;
+#else
+  setup_params->parallelism_level   = 0;
+#endif
+  setup_params->adjust_heap_hook    = 0;
+  setup_params->display_error       = 0;
+  setup_params->fatal_error         = 0;
+  setup_params->standard_level      = 0;
+  setup_params->debug_settings      = 0;
+  for (index=0; index<=___IO_SETTINGS_LAST; index++)
+    setup_params->io_settings[index] = 0;
+  setup_params->gambitdir           = 0;
+  setup_params->gambitdir_map       = 0;
+  setup_params->module_search_order = 0;
+  setup_params->module_whitelist    = 0;
+  setup_params->repl_client_addr    = 0;
+  setup_params->repl_server_addr    = 0;
+  setup_params->linker              = 0;
+  setup_params->reset_argv0[0]      = '\0'; /* empty string */
+  setup_params->reset_argv[0]       = setup_params->reset_argv0;
+  setup_params->reset_argv[1]       = 0;
+}
+
+
+___EXP_FUNC(___SIZE_T,___get_min_heap) ___PVOID
+{
+  return ___GSTATE->setup_params.min_heap;
+}
+
+
+___EXP_FUNC(void,___set_min_heap)
+   ___P((___SIZE_T bytes),
+        (bytes)
+___SIZE_T bytes;)
+{
+  ___GSTATE->setup_params.min_heap = bytes;
+}
+
+
+___EXP_FUNC(___SIZE_T,___get_max_heap) ___PVOID
+{
+  return ___GSTATE->setup_params.max_heap;
+}
+
+
+___EXP_FUNC(void,___set_max_heap)
+   ___P((___SIZE_T bytes),
+        (bytes)
+___SIZE_T bytes;)
+{
+  ___GSTATE->setup_params.max_heap = bytes;
+}
+
+
+___EXP_FUNC(int,___get_live_percent) ___PVOID
+{
+  return ___GSTATE->setup_params.live_percent;
+}
+
+
+___EXP_FUNC(void,___set_live_percent)
+   ___P((int percent),
+        (percent)
+int percent;)
+{
+  ___GSTATE->setup_params.live_percent = percent;
+}
+
+
+___EXP_FUNC(int,___get_parallelism_level) ___PVOID
+{
+  return ___GSTATE->setup_params.parallelism_level;
+}
+
+
+___EXP_FUNC(void,___set_parallelism_level)
+   ___P((int level),
+        (level)
+int level;)
+{
+  ___GSTATE->setup_params.parallelism_level = level;
+}
+
+
+___EXP_FUNC(int,___get_standard_level) ___PVOID
+{
+  return ___GSTATE->setup_params.standard_level;
+}
+
+
+___EXP_FUNC(void,___set_standard_level)
+   ___P((int level),
+        (level)
+int level;)
+{
+  ___GSTATE->setup_params.standard_level = level;
+}
+
+
+___EXP_FUNC(int,___get_debug_settings) ___PVOID
+{
+  return ___GSTATE->setup_params.debug_settings;
+}
+
+
+___EXP_FUNC(int,___set_debug_settings)
+   ___P((int mask,
+         int new_settings),
+        (mask,
+         new_settings)
+int mask;
+int new_settings;)
+{
+  int old_settings = ___GSTATE->setup_params.debug_settings;
+
+  ___GSTATE->setup_params.debug_settings =
+    (old_settings & ~mask) | (new_settings & mask);
+
+  return old_settings;
+}
+
+
+___EXP_FUNC(int,___get_io_settings)
+   ___P((int index),
+        (index)
+int index;)
+{
+  return ___GSTATE->setup_params.io_settings[index];
+}
+
+
+___EXP_FUNC(void,___set_io_settings)
+   ___P((int index,
+         int settings),
+        (index,
+         settings)
+int index;
+int settings;)
+{
+  ___GSTATE->setup_params.io_settings[index] = settings;
+}
+
+
+___EXP_FUNC(___UCS_2STRING,___get_gambitdir) ___PVOID
+{
+  return ___GSTATE->setup_params.gambitdir;
+}
+
+
+___EXP_FUNC(void,___set_gambitdir)
+   ___P((___UCS_2STRING gambitdir),
+        (gambitdir)
+___UCS_2STRING gambitdir;)
+{
+  ___addref_string (gambitdir);
+#if 0
+  /* can't release old setting because it is initially not an RC object */
+  ___release_string (___GSTATE->setup_params.gambitdir);
+#endif
+  ___GSTATE->setup_params.gambitdir = gambitdir;
+}
+
+
+___EXP_FUNC(___UCS_2STRING*,___get_gambitdir_map) ___PVOID
+{
+  return ___GSTATE->setup_params.gambitdir_map;
+}
+
+
+___EXP_FUNC(void,___set_gambitdir_map)
+   ___P((___UCS_2STRING *gambitdir_map),
+        (gambitdir_map)
+___UCS_2STRING *gambitdir_map;)
+{
+  ___addref_string_list (gambitdir_map);
+#if 0
+  /* can't release old setting because it is initially not an RC object */
+  ___release_string_list (___GSTATE->setup_params.gambitdir_map);
+#endif
+  ___GSTATE->setup_params.gambitdir_map = gambitdir_map;
+}
+
+
+___EXP_FUNC(___UCS_2STRING*,___get_module_search_order) ___PVOID
+{
+  return ___GSTATE->setup_params.module_search_order;
+}
+
+
+___EXP_FUNC(void,___set_module_search_order)
+   ___P((___UCS_2STRING *module_search_order),
+        (module_search_order)
+___UCS_2STRING *module_search_order;)
+{
+  ___addref_string_list (module_search_order);
+#if 0
+  /* can't release old setting because it is initially not an RC object */
+  ___release_string_list (___GSTATE->setup_params.module_search_order);
+#endif
+  ___GSTATE->setup_params.module_search_order = module_search_order;
+}
+
+
+___EXP_FUNC(___UCS_2STRING*,___get_module_whitelist) ___PVOID
+{
+  return ___GSTATE->setup_params.module_whitelist;
+}
+
+
