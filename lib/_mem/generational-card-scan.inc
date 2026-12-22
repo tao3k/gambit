@@ -75,7 +75,10 @@ ___msection *sec;)
           cidx++;
           continue;
         }
-      if (sec->gc_role == 3)
+      /* On SMP (np > 1), dirty sections only ever allow strictly card-aligned
+       * disjoint tail holes (>= align64(minor_scan_words)), so [cidx_base..cidx_end)
+       * never overlaps any claimed hole and avoids reading gc_role/major_hole_*. */
+      if (___vms->processor_count == 1 && sec->gc_role == 3)
         {
           ___WORD *c_lo = ___CAST(___WORD*,
                                   ___CAST(___UWORD, sec)

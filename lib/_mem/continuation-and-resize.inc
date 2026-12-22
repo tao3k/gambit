@@ -283,11 +283,13 @@ ___BOOL force_contract;)
                  target_processor_count);
               if (sla_nursery > 0)
                 {
-                  int sla_total_secs =
-                    retained_secs + nb_msections_stacks + sla_nursery +
+                  int sla_non_stack_secs =
+                    retained_secs + sla_nursery +
                     compute_nb_msections_needed (occupied_words_still + normal_overflow_reserve);
                   ___SIZE_TS sla_words =
-                    ___CAST(___SIZE_TS, sla_total_secs) * ___MSECTION_SIZE + occupied_words_still;
+                    ___CAST(___SIZE_TS, sla_non_stack_secs) *
+                      (___MSECTION_SIZE - 2 * ___MSECTION_FUDGE) +
+                    occupied_words_still;
                   if (sla_words < target_heap_space)
                     target_heap_space = sla_words;
                 }
@@ -329,7 +331,11 @@ ___BOOL force_contract;)
           smp_min_sections =
             smp_base_sections +
             compute_nb_msections_needed(occupied_words_still + normal_overflow_reserve) +
-            gc_smp_nursery_headroom(target_processor_count);
+            gc_policy_lazy_smp_nursery_headroom
+              (target_processor_count,
+               nb_msections_mature + nb_msections_survivor,
+               ___vms->mem.l2_sections_,
+               gc_smp_nursery_headroom (target_processor_count));
 
           SET_MAX(target_nb_sections, smp_min_sections);
         }
@@ -437,7 +443,11 @@ ___BOOL force_contract;)
           smp_min_sections =
             smp_base_sections +
             compute_nb_msections_needed (occupied_words_still + normal_overflow_reserve) +
-            gc_smp_nursery_headroom (target_processor_count);
+            gc_policy_lazy_smp_nursery_headroom
+              (target_processor_count,
+               nb_msections_mature + nb_msections_survivor,
+               ___vms->mem.l2_sections_,
+               gc_smp_nursery_headroom (target_processor_count));
           SET_MAX(live_target_nb_sections, smp_min_sections);
         }
       if (___GSTATE->setup_params.max_heap > 0 &&

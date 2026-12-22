@@ -696,16 +696,16 @@ ___BOOL mature_backstop;)
         return 1;
       if (major_trigger_secs > 0 && mature_secs >= major_trigger_secs)
         return 1;
-      /* Anti-Lock-In Predictive Crossover Law (proved in Lean 4 + Quint):
-       * below 3/4 of trigger, only fire predictive crossover during an active
-       * high-survival promotion ramp (`high_survival_streak >= 1`) so transient
-       * burst trees on an immortal mature set (`gcbench`) never lock into
-       * repeated false-positive `FULL_COMPACT` cycles. */
+      /* Copy-Work-Dominated Predictive Crossover Law (Lean 4 + Quint):
+       * below 3/4 of trigger, fire predictive crossover only during a high-survival
+       * ramp OR when predicted Eden promotion alone >= mature_secs (E*s >= M), so
+       * FULL_COMPACT strictly dominates Minor+Full without gcbench false positives. */
       if (major_trigger_secs > 0 &&
           (mature_secs + surv_secs) > 0 &&
           predicted_post_minor_mature_secs >= major_trigger_secs &&
           (high_survival_streak >= 1u ||
-           mature_secs * 4 >= major_trigger_secs * 3))
+           mature_secs * 4 >= major_trigger_secs * 3 ||
+           predicted_post_minor_mature_secs >= (mature_secs << 1) + surv_secs))
         return 1;
       return 0;
     }
@@ -801,25 +801,26 @@ int soft_cap_secs;)
     gen_cap_sections = floor_sections;
 
   {
+    ___SIZE_TS usable = ___MSECTION_SIZE - (2 * ___MSECTION_FUDGE);
+    int non_stack_cap = (gen_cap_sections > stack_secs) ? (gen_cap_sections - stack_secs) : 0;
     ___SIZE_TS gen_cap_words =
-      ___CAST(___SIZE_TS, gen_cap_sections) * ___MSECTION_SIZE + still_words;
+      ___CAST(___SIZE_TS, non_stack_cap) * usable + still_words;
     if (target_heap_space > gen_cap_words)
       target_heap_space = gen_cap_words;
   }
 
-  /* Bounded 2x geometric high-survival ramp for O(log L) live-set builds
-   * (anchored to hardware `l2_secs` and `soft_cap_secs`, zero magic constants). */
-  if (retained_secs >= unit &&
-      (high_survival_streak >= 2u ||
-       (high_survival_streak >= 1u && (soft_cap_secs <= 0 || retained_secs <= (soft_cap_secs >> 1)))))
+  /* Bounded 2x geometric ramp for sustained O(log L) live-set builds (`hs >= 2`),
+   * encoded in exact non-stack usable words (zero fudge/stack double-counting). */
+  if (retained_secs >= unit && high_survival_streak >= 2u)
     {
       int ramp_nursery = retained_secs;
       if (soft_cap_secs > 0 && ramp_nursery > soft_cap_secs)
         ramp_nursery = soft_cap_secs;
       {
-        int ramp_target = retained_secs + stack_secs + ramp_nursery + still_reserve_secs;
+        ___SIZE_TS usable = ___MSECTION_SIZE - (2 * ___MSECTION_FUDGE);
+        int non_stack_ramp = retained_secs + ramp_nursery + still_reserve_secs;
         ___SIZE_TS ramp_words =
-          ___CAST(___SIZE_TS, ramp_target) * ___MSECTION_SIZE + still_words;
+          ___CAST(___SIZE_TS, non_stack_ramp) * usable + still_words;
         if (target_heap_space < ramp_words)
           target_heap_space = ramp_words;
       }
@@ -949,9 +950,6 @@ unsigned int *low_water_streak_io;)
   if (base_nb_sections <= 0 || base_nb_sections > prev_nb_sections)
     base_nb_sections = prev_nb_sections;
 
-  if (active_growth_now && !sweep_collapsed)
-    base_nb_sections = prev_nb_sections;
-
   if (force_contract || max_heap != 0 || prev_nb_sections <= 0 ||
       target_nb_sections >= prev_nb_sections)
     {
@@ -974,7 +972,7 @@ unsigned int *low_water_streak_io;)
     {
       (*low_water_streak_io)++;
       if (*low_water_streak_io < ___GC_HYSTERESIS_COOLDOWN_K)
-        return prev_nb_sections;
+        return (base_nb_sections > target_nb_sections) ? base_nb_sections : target_nb_sections;
       *low_water_streak_io = 0u;
     }
 

@@ -51,6 +51,7 @@ ___virtual_machine_state ___vms;)
                 {
                   hm->mature_words = used_off;
                 }
+              hm->gc_flags |= ___GC_SEC_HAS_PTRS;
               hm->gc_role = 1;
             }
           else

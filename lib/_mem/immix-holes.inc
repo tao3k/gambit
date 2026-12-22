@@ -453,21 +453,28 @@ ___SIZE_TS min_words;)
              (post_snapshot || ___U8_LOAD_ACQUIRE(&s->major_sweep_state) == 2));
           if (phase_ok &&
               !is_evac &&
-              (___vms->processor_count == 1 || s->minor_scan_dirty == 0) &&
               s->gc_gen == 1 &&
               s->gc_role == 1 &&
               s->major_hole_count > 0)
             {
+              ___SIZE_TS dirty_tail_lo =
+                (s->minor_scan_words + (___GC_CARD_WORDS - 1)) &
+                ~___CAST(___SIZE_TS, ___GC_CARD_WORDS - 1);
+              ___BOOL require_disjoint_tail =
+                (s->minor_scan_dirty != 0 && ___vms->processor_count > 1);
               int hit = -1;
               int j;
               for (j = ___CAST(int, s->major_hole_count) - 1; j >= 0; j--)
                 {
-                  /* During MINOR_EVAC or on any pre-GC dirty mature section, only
-                   * claim disjoint card-aligned tail holes (>= minor_scan_words)
-                   * so parallel card/evac scanning of [0..minor_scan_words) never
-                   * races with concurrent hole-bump promotion or card_starts reset. */
-                  if ((is_evac || s->minor_scan_dirty != 0) &&
-                      s->major_hole_starts[j] < s->minor_scan_words)
+                  /* On any pre-GC dirty mature section, only claim strictly
+                   * card-aligned tail holes (>= align64(minor_scan_words)) so
+                   * parallel dirty-card scanning of [0..minor_scan_words) is
+                   * 100% word- and card-disjoint from hole-bump promotion. */
+                  if (s->minor_scan_dirty != 0 &&
+                      s->major_hole_starts[j] < dirty_tail_lo)
+                    continue;
+                  if (require_disjoint_tail &&
+                      s->major_hole_ends[j] <= s->mature_words)
                     continue;
                   if (s->major_hole_ends[j] > s->major_hole_starts[j] &&
                       (s->major_hole_ends[j] - s->major_hole_starts[j]) >= need)
@@ -498,7 +505,8 @@ ___SIZE_TS min_words;)
                   s->major_hole_start = h_lo;
                   s->major_hole_end = h_hi;
                   ___U8_STORE_RELEASE(&s->gc_role, 3);
-                  s->gc_flags |= ___GC_SEC_HAS_PTRS;
+                  if ((s->gc_flags & ___GC_SEC_HAS_PTRS) == 0)
+                    s->gc_flags |= ___GC_SEC_HAS_PTRS;
                   ALLOC_MEM_UNLOCK();
 
                   if (card_count > 0 && card_lo + card_count <= ___GC_MSECTION_CARDS)
@@ -626,6 +634,8 @@ ___WORD *used_end;)
 #endif
         }
     }
+  ___SIZE_TS hole_start_off = sec->major_hole_start;
+  ___SIZE_TS hole_end_off = sec->major_hole_end;
   sec->major_hole_start = 0;
   sec->major_hole_end = 0;
   if (rem_hi > rem_lo)
@@ -634,8 +644,21 @@ ___WORD *used_end;)
     gc_record_hole_sec_vmstate (___vms, sec);
   if (___vms->mem.minor_surv_enabled_ != 0 || ___vms->mem.nb_msections_survivor_ != 0)
     {
+      unsigned int c_lo = 0;
+      unsigned int c_hi = ___GC_MSECTION_CARDS;
       unsigned int c;
-      for (c = 0; c < ___GC_MSECTION_CARDS; c++)
+      if (is_tail_hole && sec->minor_scan_dirty != 0 && ___vms->processor_count > 1)
+        {
+          c_lo = ___CAST(unsigned int,
+                         (___CAST(___UWORD, half_base + hole_start_off) & ___GC_MSECTION_ALIGN_MASK)
+                         >> (___GC_CARD_SHIFT_WORDS + ___LWS));
+          c_hi = ___CAST(unsigned int,
+                         ((___CAST(___UWORD, half_base + hole_end_off - 1) & ___GC_MSECTION_ALIGN_MASK)
+                          >> (___GC_CARD_SHIFT_WORDS + ___LWS)) + 1u);
+          if (c_hi > ___GC_MSECTION_CARDS)
+            c_hi = ___GC_MSECTION_CARDS;
+        }
+      for (c = c_lo; c < c_hi; c++)
         if (___U8_LOAD_RELAXED(&sec->card_bytes[c]) != 0)
           {
             gc_mark_section_dirty_vmstate (___vms, sec);
