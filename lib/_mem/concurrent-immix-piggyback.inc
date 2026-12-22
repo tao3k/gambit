@@ -31,15 +31,21 @@ ___PSDKR)
           ___BOOL start_major = 0;
           if (___vms->mem.nb_msections_mature_ > 0 && ___vms->mem.the_msections_ != 0)
             {
-              int young_secs = ___vms->mem.the_msections_->nb_sections
-                - ___vms->mem.nb_msections_mature_
-                - ___vms->mem.nb_msections_survivor_
-                - ___vms->mem.nb_msections_stacks_;
-              if (young_secs > 0)
+              ___SIZE_TS young_alloc = ___vms->mem.minor_young_allocated_words_;
+              if (young_alloc == 0)
+                {
+                  int young_secs = ___vms->mem.the_msections_->nb_sections
+                    - ___vms->mem.nb_msections_mature_
+                    - ___vms->mem.nb_msections_survivor_
+                    - ___vms->mem.nb_msections_stacks_;
+                  if (young_secs > 0)
+                    young_alloc = ___CAST(___SIZE_TS, young_secs) * (___MSECTION_SIZE >> 1);
+                }
+              if (young_alloc > 0)
                 ___WORD_STORE_RELEASE(
                   &___vms->mem.minor_young_words_since_major_,
                   ___WORD_LOAD_RELAXED(&___vms->mem.minor_young_words_since_major_) +
-                  ___CAST(___WORD, ___CAST(___SIZE_TS, young_secs) * (___MSECTION_SIZE >> 1)));
+                  ___CAST(___WORD, young_alloc));
             }
           if (___vms->mem.major_trigger_mature_sections_ > 0 &&
               ___vms->mem.nb_msections_mature_ >= ___vms->mem.major_trigger_mature_sections_)

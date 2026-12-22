@@ -113,6 +113,14 @@
              ___SIZE_TS scratch_words,
              int *violation_out),
             ());
+    ___SCMOBJ (*___call_in_zero_gc_request_arena)
+       ___P((___processor_state ___ps,
+             ___SCMOBJ proc,
+             int nargs,
+             const ___SCMOBJ *args,
+             ___SIZE_TS scratch_words,
+             int *violation_out),
+            ());
     void *(*___zero_gc_shm_slab_borrow_span)
        ___P((___SCMOBJ span_obj,
              ___SIZE_TS elem_bytes,

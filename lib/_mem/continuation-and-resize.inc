@@ -78,10 +78,20 @@ ___virtual_machine_state ___vms;)
   ___SIZE_TS movable = occupied_words_mature_movable + occupied_words_survivor;
   ___SIZE_TS still = 0;
   ___F64 bytes_allocated = 0.0;
+  ___BOOL is_flat_copy =
+    (___vms->mem.gc_tier_ == ___GC_TIER_FLAT_COPY &&
+     nb_msections_mature == 0 &&
+     nb_msections_survivor == 0);
 
   for (p=0; p<np; p++)
     {
       ___processor_state ps = ___PSTATE_FROM_PROCESSOR_ID(p,___vms);
+
+      if (is_flat_copy && ps->mem.alloc_heap_ptr_ > ps->mem.alloc_heap_start_)
+        movable += 2 * (ps->mem.words_prev_msections_ +
+                        ___CAST(___SIZE_TS, ps->mem.alloc_heap_ptr_ - ps->mem.alloc_heap_start_));
+      else if (is_flat_copy)
+        movable += 2 * ps->mem.words_prev_msections_;
 
       if (ps->mem.alloc_stack_start_ > ps->mem.alloc_stack_ptr_)
         movable += 2 * ___CAST(___SIZE_TS, ps->mem.alloc_stack_start_ - ps->mem.alloc_stack_ptr_);
@@ -259,6 +269,29 @@ ___BOOL force_contract;)
              smp_floor,
              ___vms->mem.l2_sections_,
              ___vms->mem.soft_cap_sections_);
+
+          /* Closed-loop Pause-SLA nursery cap (Path P3): when GAMBIT_GC_PAUSE_US > 0,
+           * cap Tier 2 nursery sections using measured copy bandwidth & survival EWMA. */
+          if (___vms->mem.gc_pause_budget_us_ > 0 &&
+              ___vms->mem.gc_copy_rate_wpus_ewma_ > 0)
+            {
+              int sla_nursery = gc_policy_pause_sla_nursery_cap_secs
+                (___vms->mem.gc_pause_budget_us_,
+                 ___vms->mem.gc_root_overhead_us_ewma_,
+                 ___vms->mem.gc_copy_rate_wpus_ewma_,
+                 ___vms->mem.minor_surv_rate_ema_,
+                 target_processor_count);
+              if (sla_nursery > 0)
+                {
+                  int sla_total_secs =
+                    retained_secs + nb_msections_stacks + sla_nursery +
+                    compute_nb_msections_needed (occupied_words_still + normal_overflow_reserve);
+                  ___SIZE_TS sla_words =
+                    ___CAST(___SIZE_TS, sla_total_secs) * ___MSECTION_SIZE + occupied_words_still;
+                  if (sla_words < target_heap_space)
+                    target_heap_space = sla_words;
+                }
+            }
         }
 
       ths = target_heap_space; /* remember target_heap_space for history */
@@ -375,56 +408,103 @@ ___BOOL force_contract;)
       compute_nb_msections_min(target_processor_count) +
       compute_nb_msections_needed(normal_overflow_reserve) +
       min_young_runway;
-    SET_MAX(target_nb_sections, nb_msections_assigned + compute_nb_msections_needed(normal_overflow_reserve));
+    int min_assigned =
+      nb_msections_assigned + compute_nb_msections_needed(normal_overflow_reserve);
+    int live_target_nb_sections;
+    SET_MAX(target_nb_sections, min_assigned);
     SET_MAX(target_nb_sections, min_post_gc);
-  }
 
-  {
-    int prev_nb_sections = (the_msections != 0) ? the_msections->nb_sections : 0;
-    int pre_gc_nb_sections = ___vms->mem.pre_gc_nb_sections_;
-    int retained_ms_now = nb_msections_mature + nb_msections_survivor;
-    int satb_floor = gc_policy_satb_min_mature_sections (___vms->mem.l2_sections_);
-    ___vms->mem.pre_gc_nb_sections_ = 0;
-    target_nb_sections = gc_policy_apply_contraction_deadband
-      (target_nb_sections,
-       prev_nb_sections,
-       pre_gc_nb_sections,
-       retained_ms_now,
-       ___vms->mem.l2_sections_,
-       ___vms->mem.high_survival_streak_,
-       force_contract,
-       sweep_collapsed,
-       ___GSTATE->setup_params.max_heap,
-       &___vms->mem.low_water_streak_);
-    /* Unconditional STW Hint-Table Coherence Barrier (Pillar 1): evict any
-     * dead mature sections unlinked during sweep/evac even when the heap holds
-     * steady under hysteresis or expands during OP_VM_RESIZE. */
-    gc_compact_all_mature_hint_tables_vmstate (___vms);
-    if (target_nb_sections < prev_nb_sections)
-      ___vms->mem.young_tail_needs_virgin_sweep_ = 1;
-    adjust_msections (___vms, &the_msections, target_nb_sections);
-    if (force_contract)
-      flush_warm_msection_pool (___vms);
-    else if (target_nb_sections < prev_nb_sections)
-      {
-        int hot_cap = gc_policy_warm_hot_cap (target_nb_sections,
-                                              ___vms->mem.l2_sections_,
-                                              ___vms->mem.soft_cap_sections_);
-        if (sweep_collapsed && hot_cap > satb_floor)
-          hot_cap = satb_floor;
-        trim_warm_msection_pool (___vms, hot_cap);
-      }
-    if (the_msections != 0 && the_msections->nb_sections != prev_nb_sections)
-      {
-        if (the_msections->nb_sections < prev_nb_sections)
-          {
-            ___WORD_STORE_RELEASE(&___vms->mem.dirty_sec_hint_overflow_, 1);
-            ___WORD_STORE_RELEASE(&___vms->mem.post_snap_sec_hint_overflow_, 1);
-            ___WORD_STORE_RELEASE(&___vms->mem.weak_sec_hint_overflow_, 1);
-          }
-        gc_refresh_young_head (___vms);
-        gc_radix_rebuild (___vms);
-      }
+    /* Compute current-GC live-demand section count WITHOUT stale recent_history
+     * inflation so `gc_policy_apply_contraction_deadband` detects true low-water
+     * (`live_target * 2 < prev`) on GC 1 instead of stacking history-decay GCs
+     * on top of the K = 4 cooldown (which otherwise stalls `low_water_streak_`
+     * at 0 behind local nursery recycling on large-L2 CPUs). */
+    {
+      ___SIZE_TS live_movable =
+        (target_heap_space > occupied_words_still)
+        ? (target_heap_space - occupied_words_still)
+        : 0;
+      live_target_nb_sections =
+        compute_nb_msections_needed (live_movable) + nb_msections_stacks;
+      SET_MAX(live_target_nb_sections, lower_bound_nb_sections);
+      if (___GSTATE->setup_params.max_heap == 0 && target_processor_count > 1)
+        {
+          int smp_base_sections =
+            nb_msections_mature + nb_msections_survivor +
+            compute_nb_msections_min (target_processor_count);
+          int smp_min_sections;
+          SET_MAX(smp_base_sections, nb_msections_assigned);
+          smp_min_sections =
+            smp_base_sections +
+            compute_nb_msections_needed (occupied_words_still + normal_overflow_reserve) +
+            gc_smp_nursery_headroom (target_processor_count);
+          SET_MAX(live_target_nb_sections, smp_min_sections);
+        }
+      if (___GSTATE->setup_params.max_heap > 0 &&
+          live_target_nb_sections > upper_bound_nb_sections)
+        live_target_nb_sections = upper_bound_nb_sections;
+      SET_MAX(live_target_nb_sections, min_assigned);
+      SET_MAX(live_target_nb_sections, min_post_gc);
+      if (live_target_nb_sections > target_nb_sections)
+        live_target_nb_sections = target_nb_sections;
+    }
+
+    {
+      int prev_nb_sections = (the_msections != 0) ? the_msections->nb_sections : 0;
+      int pre_gc_nb_sections = ___vms->mem.pre_gc_nb_sections_;
+      int retained_ms_now = nb_msections_mature + nb_msections_survivor;
+      int satb_floor = gc_policy_satb_min_mature_sections (___vms->mem.l2_sections_);
+      int policy_target_secs = target_nb_sections;
+      ___vms->mem.pre_gc_nb_sections_ = 0;
+      if (!force_contract &&
+          ___GSTATE->setup_params.max_heap == 0 &&
+          prev_nb_sections > 0 &&
+          live_target_nb_sections < target_nb_sections &&
+          live_target_nb_sections * 2 < prev_nb_sections)
+        policy_target_secs = live_target_nb_sections;
+      target_nb_sections = gc_policy_apply_contraction_deadband
+        (policy_target_secs,
+         prev_nb_sections,
+         pre_gc_nb_sections,
+         retained_ms_now,
+         ___vms->mem.l2_sections_,
+         ___vms->mem.high_survival_streak_,
+         force_contract,
+         sweep_collapsed,
+         ___GSTATE->setup_params.max_heap,
+         &___vms->mem.low_water_streak_);
+      if (target_nb_sections < prev_nb_sections)
+        decay_target_heap_space_history (___vms, target_heap_space, 1);
+      /* Unconditional STW Hint-Table Coherence Barrier (Pillar 1): evict any
+       * dead mature sections unlinked during sweep/evac even when the heap holds
+       * steady under hysteresis or expands during OP_VM_RESIZE. */
+      gc_compact_all_mature_hint_tables_vmstate (___vms);
+      if (target_nb_sections < prev_nb_sections)
+        ___vms->mem.young_tail_needs_virgin_sweep_ = 1;
+      adjust_msections (___vms, &the_msections, target_nb_sections);
+      if (force_contract)
+        flush_warm_msection_pool (___vms);
+      else if (target_nb_sections < prev_nb_sections)
+        {
+          int hot_cap = gc_policy_warm_hot_cap (target_nb_sections,
+                                                ___vms->mem.l2_sections_,
+                                                ___vms->mem.soft_cap_sections_);
+          if (sweep_collapsed && hot_cap > satb_floor)
+            hot_cap = satb_floor;
+          trim_warm_msection_pool (___vms, hot_cap);
+        }
+      if (the_msections != 0 && the_msections->nb_sections != prev_nb_sections)
+        {
+          if (the_msections->nb_sections < prev_nb_sections)
+            {
+              ___WORD_STORE_RELEASE(&___vms->mem.dirty_sec_hint_overflow_, 1);
+              ___WORD_STORE_RELEASE(&___vms->mem.post_snap_sec_hint_overflow_, 1);
+              ___WORD_STORE_RELEASE(&___vms->mem.weak_sec_hint_overflow_, 1);
+            }
+          gc_refresh_young_head (___vms);
+          gc_radix_rebuild (___vms);
+        }
+    }
   }
 
   /*

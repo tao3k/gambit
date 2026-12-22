@@ -358,19 +358,33 @@ ___SIZE_TS requested_words_still;)
   BARRIER();
 
 
-  /* Seal promoted mature sections */
+  /* Seal promoted mature sections (Tier 2) or finalize Flat-Copy (Tier 1) */
 
   if (is_coord)
     {
-      gc_seal_and_promote_sections_vmstate (___vms);
-      if (gc_is_minor == ___GC_MODE_FULL)
-        gc_policy_record_major_confirmed_live
-          (___vms->mem.occupied_words_mature_movable_,
-           ___vms->mem.occupied_words_still_,
-           force_contract,
-           &___vms->mem.major_confirmed_live_words_,
-           &___vms->mem.major_confirmed_still_words_,
-           &___vms->mem.major_idle_backoff_);
+      if (___vms->mem.gc_tier_ == ___GC_TIER_FLAT_COPY &&
+          gc_is_minor == ___GC_MODE_FULL)
+        {
+          gc_finalize_flat_copy_pre_resize_vmstate (___vms);
+        }
+      else
+        {
+          gc_seal_and_promote_sections_vmstate (___vms);
+          if (gc_is_minor == ___GC_MODE_FULL)
+            {
+              if (___vms->mem.minor_pre_mature_words_ > 0 &&
+                  ___vms->mem.occupied_words_mature_movable_ * 2 <=
+                    ___vms->mem.minor_pre_mature_words_)
+                ___vms->mem.major_sweep_collapsed_ = 1;
+              gc_policy_record_major_confirmed_live
+                (___vms->mem.occupied_words_mature_movable_,
+                 ___vms->mem.occupied_words_still_,
+                 force_contract,
+                 &___vms->mem.major_confirmed_live_words_,
+                 &___vms->mem.major_confirmed_still_words_,
+                 &___vms->mem.major_idle_backoff_);
+            }
+        }
       gc_verify_heap_seal_post (___vms);
     }
 
@@ -381,7 +395,7 @@ ___SIZE_TS requested_words_still;)
   if (gc_is_minor)
     major_gc_piggyback_at_minor_end (___PSPNC);
 
-  /* Resize heap and assign fresh young nurseries */
+  /* Resize heap and assign fresh young nurseries (Tier 2) or resume Flat-Copy (Tier 1) */
 
   if (is_coord)
     {
@@ -393,6 +407,12 @@ ___SIZE_TS requested_words_still;)
           overflow = 0;
           overflow_reserve = normal_overflow_reserve;
           gc_is_minor = ___GC_MODE_ESCALATE_FULL;
+        }
+      else if (___vms->mem.gc_tier_ == ___GC_TIER_FLAT_COPY &&
+               gc_is_minor == ___GC_MODE_FULL)
+        {
+          gc_finalize_flat_copy_post_resize_vmstate (___vms);
+          gc_verify_heap_post_gc (___vms);
         }
       else
         {
@@ -481,6 +501,39 @@ ___SIZE_TS requested_words_still;)
       latest_gc_user_time = user_time;
       latest_gc_sys_time = sys_time;
       latest_gc_real_time = real_time;
+
+      {
+        ___SIZE_TS pause_us =
+          (real_time > 0.0) ? ___CAST(___SIZE_TS, real_time * 1000000.0) : 1;
+        ___SIZE_TS live_mov = occupied_words_movable >> 1;
+        if (___vms->mem.gc_pause_budget_us_ > 0)
+          {
+            ___SIZE_TS copied_w =
+              (___vms->mem.gc_tier_ == ___GC_TIER_FLAT_COPY)
+              ? live_mov
+              : ((___vms->mem.occupied_words_mature_movable_ > ___vms->mem.minor_pre_mature_words_)
+                 ? (___vms->mem.occupied_words_mature_movable_ - ___vms->mem.minor_pre_mature_words_)
+                 : 0);
+            gc_policy_update_pause_telemetry
+              (copied_w,
+               pause_us,
+               &___vms->mem.gc_copy_rate_wpus_ewma_,
+               &___vms->mem.gc_root_overhead_us_ewma_);
+          }
+        if (___vms->mem.gc_tier_ == ___GC_TIER_FLAT_COPY &&
+            ___vms->mem.custom_msection_alloc_ == 0 &&
+            gc_policy_tier1_should_escalate (live_mov,
+                                             ___vms->mem.l2_sections_,
+                                             ___vms->mem.gc_pause_budget_us_,
+                                             pause_us,
+                                             &___vms->mem.gc_tier_high_pause_streak_))
+          {
+            /* Path T-B: escalate to Tier 2 on next GC so FULL promotion cleanly
+             * builds card_starts[], separates stack/mature, and arms wb_fast_mask_. */
+            ___vms->mem.gc_tier_ = ___GC_TIER_GEN_CONCURRENT;
+            ___vms->mem.gc_tier_down_streak_ = 0u;
+          }
+      }
 
       {
         /* Deliver ___INTR_GC to an actively executing mutator processor (never
@@ -780,13 +833,20 @@ ___PSDKR)
                * ___stack_overflow_undo_if_possible is called.
                */
 
-              ___FP_SET_STK(alloc_stack_ptr,
-                            -___FIRST_BREAK_FRAME_STACK_MSECTION,
-                            ___CAST_WORD(prev_stack_msection))
+              if ((prev_stack_msection->gc_flags & ___GC_SEC_SHARED_STACK_HEAP) != 0)
+                {
+                  ___FORBID_STACK_OVERFLOW_UNDO(alloc_stack_ptr)
+                }
+              else
+                {
+                  ___FP_SET_STK(alloc_stack_ptr,
+                                -___FIRST_BREAK_FRAME_STACK_MSECTION,
+                                ___CAST_WORD(prev_stack_msection))
 
-              ___FP_SET_STK(alloc_stack_ptr,
-                            -___FIRST_BREAK_FRAME_STACK_BREAK,
-                            ___CAST_WORD(prev_stack_break))
+                  ___FP_SET_STK(alloc_stack_ptr,
+                                -___FIRST_BREAK_FRAME_STACK_BREAK,
+                                ___CAST_WORD(prev_stack_break))
+                }
 
               ___FP_SET_STK(alloc_stack_ptr,
                             -___BREAK_FRAME_NEXT,
@@ -829,9 +889,11 @@ ___PSDKR)
   ___msection *ms;
 
   if (stack_msection != heap_msection &&
+      (stack_msection->gc_flags & ___GC_SEC_SHARED_STACK_HEAP) == 0 &&
       ___ps->stack_start == &___STK(-___FIRST_BREAK_FRAME_SPACE) &&
       (ms = ___CAST(___msection*,___STK(-___FIRST_BREAK_FRAME_STACK_MSECTION)))
-      != NULL)
+      != NULL &&
+      (ms->gc_flags & ___GC_SEC_SHARED_STACK_HEAP) == 0)
     {
       /*
        * The current stack msection is not shared with the heap and

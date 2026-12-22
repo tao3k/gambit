@@ -144,6 +144,7 @@ ___msection *ms;)
 
       alloc_heap_limit = alloc_heap_ptr + (space + ___MSECTION_FUDGE);
       alloc_stack_limit = alloc_stack_ptr - (3*space + ___MSECTION_FUDGE);
+      ms->gc_flags |= ___GC_SEC_SHARED_STACK_HEAP;
     }
 
 #ifdef ENABLE_CONSISTENCY_CHECKS
@@ -343,6 +344,7 @@ ___msection *ms;)
 
       alloc_stack_limit = alloc_stack_ptr - (space + ___MSECTION_FUDGE);
       alloc_heap_limit = alloc_heap_ptr + (3*space + ___MSECTION_FUDGE);
+      ms->gc_flags |= ___GC_SEC_SHARED_STACK_HEAP;
     }
 
 #ifdef ENABLE_CONSISTENCY_CHECKS
@@ -361,6 +363,17 @@ ___processor_state ___ps;
 ___msection *ms;)
 {
   ___virtual_machine_state ___vms = ___VMSTATE_FROM_PSTATE(___ps);
+  if (___vms->mem.gc_tier_ == ___GC_TIER_FLAT_COPY &&
+      ___vms->mem.gc_is_minor_ == ___GC_MODE_FULL)
+    {
+      ___U8_STORE_RELEASE(&ms->gc_full_span, 0);
+      ___U8_STORE_RELEASE(&ms->gc_role, 0);
+      ms->gc_gen = 0;
+      ms->mature_words = 0;
+      set_heap_msection_possibly_sharing_with_stack (___ps, ms);
+      ___SHARED_MEMORY_BARRIER();
+      return;
+    }
   ms->minor_scan_words = 0;
   ms->minor_scan_dirty = 0;
   gc_section_reset_cards (ms);
@@ -489,6 +502,13 @@ ___SIZE_TS min_words;)
         gc_immix_seal_hole_section (___VMSTATE_FROM_PSTATE(___ps),
                                     heap_msection,
                                     alloc_heap_ptr);
+      else if (___VMSTATE_FROM_PSTATE(___ps)->mem.gc_tier_ == ___GC_TIER_FLAT_COPY &&
+               gc_is_minor == ___GC_MODE_FULL)
+        {
+          heap_msection->mature_words = 0;
+          heap_msection->gc_gen = 0;
+          ___U8_STORE_RELEASE(&heap_msection->gc_role, 0);
+        }
       else
         {
           heap_msection->mature_words =
@@ -559,6 +579,33 @@ ___processor_state ___ps;)
   *alloc_heap_ptr++ = NULL_CHUNK_LINK; /* link of msection's first chunk */
 
   start_heap_chunk (___ps);
+}
+
+
+/*
+ * Return true iff a processor's contiguous active stack fits strictly inside
+ * the 1/4 stack partition of a dual-end shared stack+heap msection with at
+ * least 2*___MSECTION_FUDGE headroom so move_continuation can never overrun
+ * the shared heap partition.
+ */
+static inline ___BOOL gc_tier1_stack_fits_shared
+   ___P((___processor_state ___ps),
+        (___ps)
+___processor_state ___ps;)
+{
+  ___SIZE_TS half = ___MSECTION_SIZE >> 1;
+  ___SIZE_TS shared_cap;
+  ___SIZE_TS stack_len = 0;
+
+  if (half <= 2 * ___MSECTION_FUDGE)
+    return 0;
+  shared_cap = ((half - 2 * ___MSECTION_FUDGE) >> 2) + ___MSECTION_FUDGE;
+  if (___ps->stack_break != 0 &&
+      ___ps->fp != 0 &&
+      ___ps->stack_break >= ___ps->fp)
+    stack_len = ___CAST(___SIZE_TS,
+                        (___ps->stack_break + ___FIRST_BREAK_FRAME_SPACE) - ___ps->fp);
+  return (stack_len + 2 * ___MSECTION_FUDGE <= shared_cap);
 }
 
 
@@ -723,23 +770,36 @@ ___virtual_machine_state ___vms;)
   nb_msections_assigned = np;
   nb_msections_stacks   = np;
 
-  /* Assign initial promotion heap sections immediately after the stacks. */
+  /* Assign initial promotion heap sections immediately after the stacks.
+   * In Tier 1 Flat-Copy on single-core VMs, share stack & heap dual-ended
+   * inside one cache-resident msection (zero split-section RSS tax). */
   for (i = 0; i < np; i++)
     {
       ___processor_state ___ps = ___PSTATE_FROM_PROCESSOR_ID(i, ___vms);
 
-      if (alloc != 0 && alloc->gc_role != 8 && alloc->gc_role != 9)
+      if (___vms->mem.gc_tier_ == ___GC_TIER_FLAT_COPY &&
+          ((np == 1 && gc_tier1_stack_fits_shared (___ps)) ||
+           alloc == 0 || alloc->gc_role == 8 || alloc->gc_role == 9))
+        {
+          stack_msection->gc_role = 0;
+          stack_msection->gc_full_span = 0;
+          set_heap_msection_possibly_sharing_with_stack (___ps, stack_msection);
+        }
+      else if (alloc != 0 && alloc->gc_role != 8 && alloc->gc_role != 9)
         {
           alloc_msection = alloc;
-          alloc->gc_role = 1;
+          alloc->gc_role = (___vms->mem.gc_tier_ == ___GC_TIER_FLAT_COPY) ? 0 : 1;
           set_promo_heap_msection (___ps, alloc);
           alloc = alloc->next;
           nb_msections_assigned++;
         }
       else
         {
-          gc_section_reset_cards (stack_msection);
-          gc_section_reset_card_starts (stack_msection);
+          if (___vms->mem.gc_tier_ != ___GC_TIER_FLAT_COPY)
+            {
+              gc_section_reset_cards (stack_msection);
+              gc_section_reset_card_starts (stack_msection);
+            }
           set_heap_msection_possibly_sharing_with_stack (___ps, stack_msection);
         }
 

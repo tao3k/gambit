@@ -471,6 +471,12 @@ ___processor_state ___ps;)
       ___ps->ffi_park_depth = 0;
       mph = ___GC_ATOMIC_LOAD_ACQUIRE(&___vms->mem.major_phase_);
       ___ps->mem.satb_active_ = ___GC_MAJOR_PHASE_SATB_MODE (mph);
+      ___ps->mem.wb_tier_silent_ =
+        (___vms->mem.gc_tier_ == ___GC_TIER_FLAT_COPY &&
+         ___vms->processor_count <= 1 &&
+         ___vms->mem.nb_msections_mature_ == 0 &&
+         ___vms->mem.nb_msections_survivor_ == 0 &&
+         ___ps->mem.satb_active_ == 0) ? 1 : 0;
       ___GC_SYNC_WB_FLAGS (___ps);
       sync_ffi_gate_leave (life);
       if (___EXPECT_FALSE(mph >= ___GC_MAJOR_IM_SYNC1))
@@ -499,6 +505,12 @@ ___processor_state ___ps;)
       ___ps->ffi_park_depth = 0;
       mph = ___GC_ATOMIC_LOAD_ACQUIRE(&___vms->mem.major_phase_);
       ___ps->mem.satb_active_ = ___GC_MAJOR_PHASE_SATB_MODE (mph);
+      ___ps->mem.wb_tier_silent_ =
+        (___vms->mem.gc_tier_ == ___GC_TIER_FLAT_COPY &&
+         ___vms->processor_count <= 1 &&
+         ___vms->mem.nb_msections_mature_ == 0 &&
+         ___vms->mem.nb_msections_survivor_ == 0 &&
+         ___ps->mem.satb_active_ == 0) ? 1 : 0;
       ___GC_SYNC_WB_FLAGS (___ps);
       sync_ffi_gate_leave (life);
       if (___EXPECT_FALSE(mph >= ___GC_MAJOR_IM_SYNC1))
@@ -520,6 +532,12 @@ ___processor_state ___ps;)
   {
     ___WORD mph = ___GC_ATOMIC_LOAD_ACQUIRE(&___vms->mem.major_phase_);
     ___ps->mem.satb_active_ = ___GC_MAJOR_PHASE_SATB_MODE (mph);
+    ___ps->mem.wb_tier_silent_ =
+      (___vms->mem.gc_tier_ == ___GC_TIER_FLAT_COPY &&
+       ___vms->processor_count <= 1 &&
+       ___vms->mem.nb_msections_mature_ == 0 &&
+       ___vms->mem.nb_msections_survivor_ == 0 &&
+       ___ps->mem.satb_active_ == 0) ? 1 : 0;
     ___GC_SYNC_WB_FLAGS (___ps);
     if (life->sync_block_new_parks > 0)
       wake_prev = SYNC_PART_BUMP (life);

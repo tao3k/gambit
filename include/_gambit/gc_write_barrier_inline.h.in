@@ -61,7 +61,7 @@
     if (___MEM_ALLOCATED(___gwb_v0)) \
       { \
         ___UWORD ___gwb_a0 = ___CAST(___UWORD, ___gwb_s0); \
-        if (___EXPECT_FALSE(((___gwb_a0 ^ ___gwb_p0->mem.wb_fast_base_) >> (___LWS + 17)) != 0 && \
+        if (___EXPECT_FALSE(((___gwb_a0 ^ ___gwb_p0->mem.wb_fast_base_) & ___gwb_p0->mem.wb_fast_mask_) != 0 && \
                             ((___gwb_a0 ^ ___gwb_p0->mem.wb_hot_cards_[___GC_WB_HOT_CARD_IDX(___gwb_a0)]) >> (___GC_CARD_SHIFT_WORDS + ___LWS)) != 0)) \
           ___EXT(___gc_store_barrier_trap)(___gwb_p0, (obj), ___gwb_s0, ___gwb_v0); \
       } \
@@ -113,7 +113,7 @@
     if (___MEM_ALLOCATED(___gss_v)) \
       { \
         ___UWORD ___gss_a = ___CAST(___UWORD, ___gss_s); \
-        if (___EXPECT_FALSE(((___gss_a ^ ___gss_p->mem.wb_fast_base_) >> (___LWS + 17)) != 0 && \
+        if (___EXPECT_FALSE(((___gss_a ^ ___gss_p->mem.wb_fast_base_) & ___gss_p->mem.wb_fast_mask_) != 0 && \
                             ((___gss_a ^ ___gss_p->mem.wb_hot_cards_[___GC_WB_HOT_CARD_IDX(___gss_a)]) >> (___GC_CARD_SHIFT_WORDS + ___LWS)) != 0 && \
                             (obj) != ___gss_p->mem.wb_hot_still_obj_)) \
           ___EXT(___gc_store_barrier_trap)(___gss_p, (obj), ___gss_s, ___gss_v); \
@@ -128,7 +128,7 @@
     ___WORD *___gss_s = (slot_ptr); \
     ___processor_state ___gss_p = (ps); \
     ___UWORD ___gss_a = ___CAST(___UWORD, ___gss_s); \
-    if (___EXPECT_FALSE(((___gss_a ^ ___gss_p->mem.wb_fast_base_) >> (___LWS + 17)) != 0 && \
+    if (___EXPECT_FALSE(((___gss_a ^ ___gss_p->mem.wb_fast_base_) & ___gss_p->mem.wb_fast_mask_) != 0 && \
                         ((___gss_a ^ ___gss_p->mem.wb_hot_cards_[___GC_WB_HOT_CARD_IDX(___gss_a)]) >> (___GC_CARD_SHIFT_WORDS + ___LWS)) != 0)) \
       ___EXT(___gc_always_barrier_trap)(___gss_p, (obj), ___gss_s, ___gss_v); \
     ___WORD_STORE_RELAXED(___CAST(___VOLATILE ___WORD*, ___gss_s), ___gss_v); \
@@ -146,7 +146,7 @@
         ___UWORD ___gs3_a1 = ___CAST(___UWORD, ___gs3_1); \
         ___UWORD ___gs3_a3 = ___CAST(___UWORD, ___gs3_3); \
         if (___EXPECT_FALSE((((___gs3_a1 ^ ___gs3_fb) | \
-                             (___gs3_a3 ^ ___gs3_fb)) >> (___LWS + 17)) != 0)) \
+                             (___gs3_a3 ^ ___gs3_fb)) & ___gs3_p->mem.wb_fast_mask_) != 0)) \
           { \
             ___UWORD ___gs3_hc = ___gs3_p->mem.wb_hot_cards_[___GC_WB_HOT_CARD_IDX(___gs3_a1)]; \
             if (___EXPECT_FALSE((((___gs3_a1 ^ ___gs3_hc) | \
@@ -171,7 +171,7 @@
       { \
         ___UWORD ___gss_a = ___CAST(___UWORD, ___gss_s); \
         ___UWORD ___gss_fb = ___gss_p->mem.wb_fast_base_; \
-        if (___EXPECT_FALSE(((___gss_a ^ ___gss_fb) >> (___LWS + 17)) != 0)) \
+        if (___EXPECT_FALSE(((___gss_a ^ ___gss_fb) & ___gss_p->mem.wb_fast_mask_) != 0)) \
           { \
             if (___EXPECT_FALSE(((___gss_a ^ ___gss_p->mem.wb_hot_cards_[___GC_WB_HOT_CARD_IDX(___gss_a)]) >> (___GC_CARD_SHIFT_WORDS + ___LWS)) != 0 && \
                                 (obj) != ___gss_p->mem.wb_hot_still_obj_)) \
@@ -199,7 +199,7 @@
     ___processor_state ___gss_p = (ps); \
     ___UWORD ___gss_a = ___CAST(___UWORD, ___gss_s); \
     ___UWORD ___gss_fb = ___gss_p->mem.wb_fast_base_; \
-    if (___EXPECT_FALSE(((___gss_a ^ ___gss_fb) >> (___LWS + 17)) != 0)) \
+    if (___EXPECT_FALSE(((___gss_a ^ ___gss_fb) & ___gss_p->mem.wb_fast_mask_) != 0)) \
       { \
         if (___EXPECT_FALSE(((___gss_a ^ ___gss_p->mem.wb_hot_cards_[___GC_WB_HOT_CARD_IDX(___gss_a)]) >> (___GC_CARD_SHIFT_WORDS + ___LWS)) != 0)) \
           { \
@@ -225,7 +225,7 @@
         ___UWORD ___gs3_a1 = ___CAST(___UWORD, ___gs3_1); \
         ___UWORD ___gs3_a3 = ___CAST(___UWORD, ___gs3_3); \
         if (___EXPECT_FALSE((((___gs3_a1 ^ ___gs3_fb) | \
-                             (___gs3_a3 ^ ___gs3_fb)) >> (___LWS + 17)) != 0)) \
+                             (___gs3_a3 ^ ___gs3_fb)) & ___gs3_p->mem.wb_fast_mask_) != 0)) \
           { \
             ___UWORD ___gs3_hc = ___gs3_p->mem.wb_hot_cards_[___GC_WB_HOT_CARD_IDX(___gs3_a1)]; \
             if (___EXPECT_FALSE((((___gs3_a1 ^ ___gs3_hc) | \
@@ -265,7 +265,7 @@
     ___WORD *___gwb_s = (slot_ptr); \
     ___processor_state ___gwb_p = (ps); \
     ___UWORD ___gwb_a = ___CAST(___UWORD, ___gwb_s); \
-    if (___EXPECT_FALSE(((___gwb_a ^ ___gwb_p->mem.wb_fast_base_) >> (___LWS + 17)) != 0 && \
+    if (___EXPECT_FALSE(((___gwb_a ^ ___gwb_p->mem.wb_fast_base_) & ___gwb_p->mem.wb_fast_mask_) != 0 && \
                         ((___gwb_a ^ ___gwb_p->mem.wb_hot_cards_[___GC_WB_HOT_CARD_IDX(___gwb_a)]) >> (___GC_CARD_SHIFT_WORDS + ___LWS)) != 0)) \
       ___EXT(___gc_always_barrier_trap)(___gwb_p, (obj), ___gwb_s, ___FIX(0)); \
   } while (0)
@@ -277,14 +277,17 @@
       { \
         ___WORD *___gwb_s = (start_ptr); \
         ___processor_state ___gwb_p = (ps); \
-        if (___EXPECT_FALSE(___gwb_p->mem.satb_active_ != 0)) \
-          ___EXT(___gc_satb_barrier_range)(___gwb_p, ___gwb_s, ___gwb_n); \
-        { \
-          ___UWORD ___gwb_lo = ___CAST(___UWORD, ___gwb_p->mem.alloc_heap_start_); \
-          ___UWORD ___gwb_hi = ___CAST(___UWORD, ___gwb_p->mem.alloc_heap_limit_); \
-          if (___EXPECT_FALSE(___CAST(___UWORD, ___gwb_s) - ___gwb_lo >= ___gwb_hi - ___gwb_lo)) \
-            ___EXT(___gc_write_barrier_range)(___gwb_p, (obj), ___gwb_s, ___gwb_n); \
-        } \
+        if (___EXPECT_TRUE(___gwb_p->mem.wb_fast_mask_ != 0)) \
+          { \
+            if (___EXPECT_FALSE(___gwb_p->mem.satb_active_ != 0)) \
+              ___EXT(___gc_satb_barrier_range)(___gwb_p, ___gwb_s, ___gwb_n); \
+            { \
+              ___UWORD ___gwb_lo = ___CAST(___UWORD, ___gwb_p->mem.alloc_heap_start_); \
+              ___UWORD ___gwb_hi = ___CAST(___UWORD, ___gwb_p->mem.alloc_heap_limit_); \
+              if (___EXPECT_FALSE(___CAST(___UWORD, ___gwb_s) - ___gwb_lo >= ___gwb_hi - ___gwb_lo)) \
+                ___EXT(___gc_write_barrier_range)(___gwb_p, (obj), ___gwb_s, ___gwb_n); \
+            } \
+          } \
       } \
   } while (0)
 

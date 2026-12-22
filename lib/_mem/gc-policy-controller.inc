@@ -97,6 +97,45 @@ int l2_secs;)
 
 
 /*
+ * Local-nursery contraction anti-starvation predicate (proved in Lean 4
+ * `local_nursery_cooldown_anti_starvation`): yield unconditionally when an
+ * active K-step contraction cooldown (`low_water_streak > 0`) or freshly
+ * collapsed Major sweep is waiting on `resize_heap`, or when the idle heap
+ * exceeds the non-double-counted bloat bound `2 * active + 2 * satb_floor`.
+ */
+static inline ___BOOL gc_policy_local_nursery_must_yield_contraction
+   ___P((int total_secs,
+         int active_secs,
+         int l2_secs,
+         int mature_secs,
+         unsigned int low_water_streak,
+         unsigned int high_survival_streak,
+         ___BOOL sweep_collapsed),
+        (total_secs,
+         active_secs,
+         l2_secs,
+         mature_secs,
+         low_water_streak,
+         high_survival_streak,
+         sweep_collapsed)
+int total_secs;
+int active_secs;
+int l2_secs;
+int mature_secs;
+unsigned int low_water_streak;
+unsigned int high_survival_streak;
+___BOOL sweep_collapsed;)
+{
+  int satb_floor = gc_policy_satb_min_mature_sections (l2_secs);
+  if (low_water_streak > 0u || sweep_collapsed)
+    return 1;
+  return (mature_secs < satb_floor &&
+          high_survival_streak == 0u &&
+          gc_policy_is_idle_heap_bloated (total_secs, active_secs, l2_secs));
+}
+
+
+/*
  * Full-span 1 MiB Eden allocation gate (Hardware-Derived Cache Regime):
  * Whenever `max_heap == 0`, no custom msection allocator is installed, and the
  * retained live heap has reached per-core L2 cache capacity (`retained_secs >= l2_secs`),
@@ -219,6 +258,230 @@ unsigned int perm_build_streak;)
   return (retained_secs >= unit && surv_demand_active && perm_build_streak < 2u);
 }
 
+
+/*
+ * Tier 1 -> Tier 2 Copy-Work Crossover Escalation Law (proved in Lean 4
+ * `TwoTierAdaptiveGcRefinement.copy_work_crossover_dominance`):
+ * Escalates barrier-free Flat-Copy to Generational-Concurrent when live movable
+ * words reach T_up = ___MSECTION_SIZE / 2 (100% of a half-section nursery, where
+ * Flat-Copy copying work equals allocation volume), OR when an explicit Pause-SLA
+ * budget is exceeded for >= 2 consecutive GCs above T_down.
+ */
+static inline ___BOOL gc_policy_tier1_should_escalate
+   ___P((___SIZE_TS live_movable_words,
+         int l2_secs,
+         ___SIZE_TS pause_budget_us,
+         ___SIZE_TS last_pause_us,
+         unsigned char *high_pause_streak),
+        (live_movable_words,
+         l2_secs,
+         pause_budget_us,
+         last_pause_us,
+         high_pause_streak)
+___SIZE_TS live_movable_words;
+int l2_secs;
+___SIZE_TS pause_budget_us;
+___SIZE_TS last_pause_us;
+unsigned char *high_pause_streak;)
+{
+  ___SIZE_TS half_sec = ___MSECTION_SIZE >> 1;
+  ___SIZE_TS t_up = half_sec;
+  ___SIZE_TS t_down = half_sec >> 1;
+  ___SIZE_TS live_w = live_movable_words;
+  (void)l2_secs;
+
+  if (live_w >= t_up)
+    return 1;
+  if (pause_budget_us > 0 && live_w >= t_down && last_pause_us > pause_budget_us)
+    {
+      if (high_pause_streak != 0)
+        {
+          if (*high_pause_streak < 255u)
+            (*high_pause_streak)++;
+          if (*high_pause_streak >= 2u)
+            return 1;
+        }
+    }
+  else if (high_pause_streak != 0)
+    {
+      *high_pause_streak = 0u;
+    }
+  return 0;
+}
+
+
+/*
+ * Tier 2 -> Tier 1 Quiescent Hysteresis De-escalation Law (proved in Lean 4
+ * `TwoTierAdaptiveGcRefinement.hysteresis_deadband_zero_oscillation`):
+ * Collapses Generational-Concurrent back to barrier-free Flat-Copy ONLY when
+ * Major SATB and incremental Evac are strictly idle AND live movable words stay
+ * at or below T_down = T_up / 2 = ___MSECTION_SIZE / 4 for >= 2 consecutive
+ * cycles (or explicit force_contract).
+ */
+static inline ___BOOL gc_policy_tier2_should_deescalate
+   ___P((___SIZE_TS live_movable_words,
+         int l2_secs,
+         ___BOOL major_idle,
+         ___BOOL evac_idle,
+         ___BOOL force_contract,
+         unsigned char *down_streak),
+        (live_movable_words,
+         l2_secs,
+         major_idle,
+         evac_idle,
+         force_contract,
+         down_streak)
+___SIZE_TS live_movable_words;
+int l2_secs;
+___BOOL major_idle;
+___BOOL evac_idle;
+___BOOL force_contract;
+unsigned char *down_streak;)
+{
+  ___SIZE_TS t_up = ___MSECTION_SIZE >> 1;
+  ___SIZE_TS t_down = t_up >> 1;
+  (void)l2_secs;
+
+  if (!major_idle || !evac_idle)
+    {
+      if (down_streak != 0)
+        *down_streak = 0u;
+      return 0;
+    }
+  if (live_movable_words <= t_down)
+    {
+      if (force_contract)
+        {
+          if (down_streak != 0)
+            *down_streak = 0u;
+          return 1;
+        }
+      if (down_streak != 0)
+        {
+          if (*down_streak < 255u)
+            (*down_streak)++;
+          if (*down_streak >= 2u)
+            {
+              *down_streak = 0u;
+              return 1;
+            }
+        }
+    }
+  else if (down_streak != 0)
+    {
+      *down_streak = 0u;
+    }
+  return 0;
+}
+
+
+/*
+ * Closed-Loop Pause-SLA Controller (Path P3, proved in Lean 4
+ * `pause_sla_copy_bounded_and_live` & `pause_sla_forbids_monolithic_compact_spike`):
+ * Computes max allowable copied words and survival-adjusted nursery section cap
+ * strictly from runtime-measured copy bandwidth and root overhead (0 magic speeds).
+ */
+static inline ___SIZE_TS gc_policy_pause_sla_max_copy_words
+   ___P((___SIZE_TS pause_budget_us,
+         ___SIZE_TS root_overhead_us,
+         ___SIZE_TS copy_rate_wpus),
+        (pause_budget_us,
+         root_overhead_us,
+         copy_rate_wpus)
+___SIZE_TS pause_budget_us;
+___SIZE_TS root_overhead_us;
+___SIZE_TS copy_rate_wpus;)
+{
+  if (pause_budget_us == 0 || pause_budget_us <= root_overhead_us || copy_rate_wpus == 0)
+    return 0;
+  return (pause_budget_us - root_overhead_us) * copy_rate_wpus;
+}
+
+
+static inline int gc_policy_pause_sla_nursery_cap_secs
+   ___P((___SIZE_TS pause_budget_us,
+         ___SIZE_TS root_overhead_us,
+         ___SIZE_TS copy_rate_wpus,
+         unsigned int surv_permille,
+         int procs),
+        (pause_budget_us,
+         root_overhead_us,
+         copy_rate_wpus,
+         surv_permille,
+         procs)
+___SIZE_TS pause_budget_us;
+___SIZE_TS root_overhead_us;
+___SIZE_TS copy_rate_wpus;
+unsigned int surv_permille;
+int procs;)
+{
+  int floor_secs = (procs > 0) ? procs : 1;
+  ___SIZE_TS max_copy;
+  unsigned int eff_surv;
+  ___SIZE_TS raw_words;
+  int raw_secs;
+
+  if (pause_budget_us == 0 || copy_rate_wpus == 0)
+    return 0;
+  max_copy = gc_policy_pause_sla_max_copy_words (pause_budget_us, root_overhead_us, copy_rate_wpus);
+  eff_surv = (surv_permille >= 100u) ? surv_permille : 100u;
+  raw_words = (max_copy <= (~___CAST(___SIZE_TS, 0) / 1000u))
+              ? ((max_copy * 1000u) / eff_surv)
+              : ((max_copy / eff_surv) * 1000u);
+  raw_secs = ___CAST(int, raw_words / ___MSECTION_SIZE);
+  return (raw_secs > floor_secs) ? raw_secs : floor_secs;
+}
+
+
+static inline ___BOOL gc_policy_pause_sla_allow_full_compact
+   ___P((___SIZE_TS pause_budget_us,
+         ___SIZE_TS mature_words,
+         ___SIZE_TS max_copy_words),
+        (pause_budget_us,
+         mature_words,
+         max_copy_words)
+___SIZE_TS pause_budget_us;
+___SIZE_TS mature_words;
+___SIZE_TS max_copy_words;)
+{
+  return (pause_budget_us == 0 || mature_words <= max_copy_words);
+}
+
+
+static inline void gc_policy_update_pause_telemetry
+   ___P((___SIZE_TS copied_words,
+         ___SIZE_TS pause_us,
+         ___SIZE_TS *copy_rate_wpus_ewma,
+         ___SIZE_TS *root_overhead_us_ewma),
+        (copied_words,
+         pause_us,
+         copy_rate_wpus_ewma,
+         root_overhead_us_ewma)
+___SIZE_TS copied_words;
+___SIZE_TS pause_us;
+___SIZE_TS *copy_rate_wpus_ewma;
+___SIZE_TS *root_overhead_us_ewma;)
+{
+  if (pause_us == 0 || copy_rate_wpus_ewma == 0 || root_overhead_us_ewma == 0)
+    return;
+  if (copied_words >= ___MSECTION_FUDGE)
+    {
+      ___SIZE_TS inst_rate = copied_words / pause_us;
+      if (inst_rate < 1)
+        inst_rate = 1;
+      if (*copy_rate_wpus_ewma == 0)
+        *copy_rate_wpus_ewma = inst_rate;
+      else
+        *copy_rate_wpus_ewma = (*copy_rate_wpus_ewma * 3 + inst_rate) >> 2;
+    }
+  else
+    {
+      if (*root_overhead_us_ewma == 0)
+        *root_overhead_us_ewma = pause_us;
+      else
+        *root_overhead_us_ewma = (*root_overhead_us_ewma * 3 + pause_us) >> 2;
+    }
+}
 
 /*
  * Dimensionless Small-Heap Nepotism Compaction Law (Cost-Optimal MemBalancer

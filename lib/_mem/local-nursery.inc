@@ -371,9 +371,14 @@ ___processor_state ___ps;)
   {
     int l2_secs = (___vms->mem.l2_sections_ > 0) ? ___vms->mem.l2_sections_ : 1;
     int satb_floor = gc_policy_satb_min_mature_sections (l2_secs);
+    ___BOOL has_mature_pacing =
+      (___vms->mem.nb_msections_mature_ >= l2_secs &&
+       ___vms->mem.occupied_words_mature_movable_ >=
+         (___CAST(___SIZE_TS, l2_secs) * ___MSECTION_SIZE)) ||
+      (___vms->mem.nb_msections_mature_ >= satb_floor &&
+       ___vms->mem.occupied_words_mature_movable_ > 0);
     if (phase == ___GC_MAJOR_IDLE &&
-        ___vms->mem.nb_msections_mature_ >= satb_floor &&
-        ___vms->mem.occupied_words_mature_movable_ > 0 &&
+        has_mature_pacing &&
         !gc_policy_allow_concurrent_satb (___vms->processor_count,
                                           ___sync_active_mutator_count (___vms)))
       {
@@ -388,15 +393,17 @@ ___processor_state ___ps;)
           pacing_thresh = min_pacing;
         if (total_churn >= pacing_thresh)
           {
+            ___ps->mem.local_young_reclaimed_words_ = 0;
             ___vms->mem.major_deferred_compact_pending_ = 1;
             return 1;
           }
       }
 
-    /* Idle-heap contraction anti-starvation: after >= 2 MiB of zero-STW local
-     * churn, if a post-burst sweep collapsed or idle sections exceed the
-     * hardware-derived bloat bound (`2 * active + 2 * satb_floor`), yield once
-     * so resize_heap contracts idle burst memory back to the OS. */
+    /* Idle-heap contraction & cooldown anti-starvation: after >= 2 MiB of
+     * zero-STW local churn, yield once whenever an active K-step contraction
+     * cooldown (`low_water_streak_ > 0`), a freshly collapsed sweep, or idle
+     * bloat (`total > 2 * active + 2 * satb_floor`, without double-counting
+     * `satb_floor`) requires `resize_heap` to make progress. */
     if (phase == ___GC_MAJOR_IDLE &&
         ___GSTATE->setup_params.max_heap == 0 &&
         !___GSTATE->mem.min_heap_explicit &&
@@ -407,18 +414,15 @@ ___processor_state ___ps;)
           ___vms->mem.nb_msections_mature_ +
           ___vms->mem.nb_msections_survivor_ +
           ___vms->mem.nb_msections_assigned_ +
-          gc_smp_nursery_headroom (___vms->processor_count) +
-          satb_floor;
-        ___BOOL bloated =
-          gc_policy_is_idle_heap_bloated (___vms->mem.the_msections_->nb_sections,
-                                          active_secs,
-                                          l2_secs);
-        ___BOOL post_burst_idle =
-          (___vms->mem.major_sweep_collapsed_ != 0 ||
-           (___vms->mem.nb_msections_mature_ < satb_floor &&
-            ___vms->mem.high_survival_streak_ == 0 &&
-            bloated));
-        if (post_burst_idle && bloated)
+          gc_smp_nursery_headroom (___vms->processor_count);
+        if (gc_policy_local_nursery_must_yield_contraction
+              (___vms->mem.the_msections_->nb_sections,
+               active_secs,
+               l2_secs,
+               ___vms->mem.nb_msections_mature_,
+               ___vms->mem.low_water_streak_,
+               ___vms->mem.high_survival_streak_,
+               ___vms->mem.major_sweep_collapsed_ != 0))
           {
             ___SIZE_TS flush_w = ___ps->mem.local_young_reclaimed_words_;
             ___ps->mem.local_young_reclaimed_words_ = 0;

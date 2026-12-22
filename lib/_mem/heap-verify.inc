@@ -326,6 +326,15 @@ ___virtual_machine_state ___vms;)
           ps->mem.alloc_heap_ptr_ > ps->mem.alloc_heap_limit_)
         gc_verify_fail ("post_gc", "alloc_heap_cursors_corrupt", i, 0);
 
+      if (ps->mem.alloc_stack_ptr_ < ps->mem.alloc_stack_limit_ ||
+          ps->mem.alloc_stack_ptr_ > ps->mem.alloc_stack_start_)
+        gc_verify_fail ("post_gc", "alloc_stack_cursors_corrupt", i, 0);
+
+      if (sm == hm &&
+          ((sm->gc_flags & ___GC_SEC_SHARED_STACK_HEAP) == 0 ||
+           ps->mem.alloc_heap_limit_ > ps->mem.alloc_stack_limit_))
+        gc_verify_fail ("post_gc", "shared_stack_heap_partition_corrupt", i, 0);
+
       /* Check still_objs_ list acyclicity (bounded Floyd cycle detector). */
       {
         ___WORD slow = ps->mem.still_objs_;
@@ -350,19 +359,41 @@ ___virtual_machine_state ___vms;)
       ___msections *ms = ___vms->mem.the_msections_;
       int k;
 
-      /* 1. Verify bit-0 wb_fast_base_ synchronization across all processors. */
+      /* 1. Verify Two-Tier wb_fast_base_ / wb_fast_mask_ synchronization across all processors. */
       for (i = 0; i < np; i++)
         {
           ___processor_state ps = ___PSTATE_FROM_PROCESSOR_ID(i, ___vms);
           ___UWORD exp_smp = (ps->mem.smp_active_ != 0) ? 1u : 0u;
-          ___UWORD exp_fb =
-            ((ps->mem.satb_active_ == 0)
-               ? ps->mem.alloc_msection_base_
-               : ___CAST(___UWORD, 0)) | exp_smp;
+          ___UWORD exp_fb;
+          ___UWORD exp_mask;
+          if (ps->mem.satb_active_ != 0)
+            {
+              exp_fb = exp_smp;
+              exp_mask = ~___CAST(___UWORD, 0u);
+            }
+          else if (ps->mem.wb_tier_silent_ != 0)
+            {
+              exp_fb = (~___CAST(___UWORD, 1u)) | exp_smp;
+              exp_mask = ___CAST(___UWORD, 0u);
+            }
+          else
+            {
+              exp_fb = ps->mem.alloc_msection_base_ | exp_smp;
+              exp_mask = ~___GC_MSECTION_ALIGN_MASK;
+            }
+          if (ps->mem.wb_tier_silent_ != 0 &&
+              (___vms->mem.nb_msections_mature_ != 0 ||
+               ___vms->mem.nb_msections_survivor_ != 0 ||
+               ps->mem.satb_active_ != 0))
+            gc_verify_fail ("post_gc_deep", "wb_tier_silent_with_mature_or_satb",
+                            i, ___vms->mem.nb_msections_mature_);
           if (ps->mem.wb_fast_base_ != exp_fb)
             gc_verify_fail ("post_gc_deep", "wb_fast_base_bit0_desync",
                             i, ___CAST(___WORD, ps->mem.wb_fast_base_));
-          if (ps->mem.satb_active_ != 0 && ps->mem.wb_fast_base_ > 1u)
+          if (ps->mem.wb_fast_mask_ != exp_mask)
+            gc_verify_fail ("post_gc_deep", "wb_fast_mask_desync",
+                            i, ___CAST(___WORD, ps->mem.wb_fast_mask_));
+          if (ps->mem.satb_active_ != 0 && (ps->mem.wb_fast_base_ > 1u || ps->mem.wb_fast_mask_ != ~___CAST(___UWORD, 0u)))
             gc_verify_fail ("post_gc_deep", "wb_fast_base_satb_not_trapped",
                             i, ___CAST(___WORD, ps->mem.wb_fast_base_));
           {

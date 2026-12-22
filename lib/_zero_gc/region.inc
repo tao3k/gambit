@@ -346,7 +346,7 @@ const ___SCMOBJ *args;)
 
 #ifdef ___USE_PROPER_TAIL_CALL_EXCLUSIVELY_TO_EXIT_HOST
   ___BEGIN_TRY
-  ___CALL_LABEL_HOST(___ps->pc, ___ps);
+  ___LABEL_HOST_GET(___ps->pc)(___HOST_PROC_PARAMS_PS);
   ___END_TRY
 #else
 #ifdef ___USE_UNWIND_C_STACK_TO_TRAMPOLINE
@@ -369,25 +369,42 @@ const ___SCMOBJ *args;)
 }
 
 
-___EXP_FUNC(___SCMOBJ,___call_in_zero_gc_region)
+static ___BOOL zero_gc_is_exportable_leaf_subtype
+   ___P((int st),
+        (st)
+int st;)
+{
+  return (st == ___sS8VECTOR || st == ___sU8VECTOR ||
+          st == ___sS16VECTOR || st == ___sU16VECTOR ||
+          st == ___sS32VECTOR || st == ___sU32VECTOR ||
+          st == ___sS64VECTOR || st == ___sU64VECTOR ||
+          st == ___sF32VECTOR || st == ___sF64VECTOR ||
+          st == ___sSTRING);
+}
+
+
+static ___SCMOBJ zero_gc_call_core
    ___P((___processor_state outer_ps,
          ___SCMOBJ proc,
          int nargs,
          const ___SCMOBJ *args,
          ___SIZE_TS scratch_words,
-         int *violation_out),
+         int *violation_out,
+         ___BOOL allow_leaf_export),
         (outer_ps,
          proc,
          nargs,
          args,
          scratch_words,
-         violation_out)
+         violation_out,
+         allow_leaf_export)
 ___processor_state outer_ps;
 ___SCMOBJ proc;
 int nargs;
 const ___SCMOBJ *args;
 ___SIZE_TS scratch_words;
-int *violation_out;)
+int *violation_out;
+___BOOL allow_leaf_export;)
 {
   ___zero_gc_enclave_struct *enc;
   ___processor_state hot_ps;
@@ -397,6 +414,11 @@ int *violation_out;)
   int violation = ___ZERO_GC_VIOLATION_NONE;
   ___SCMOBJ result = ___VOID;
   ___SIZE_TS used_words = 0;
+  ___BOOL staged_export = 0;
+  int staged_subtype = 0;
+  ___SIZE_TS staged_bytes = 0;
+  unsigned char stage_inline[512];
+  unsigned char *stage_buf = 0;
 
   if (violation_out != NULL)
     *violation_out = ___ZERO_GC_VIOLATION_NONE;
@@ -488,6 +510,7 @@ int *violation_out;)
   /* Arm write-barrier trap on external pointer stores (zero cost on normal mutators). */
   hot_ps->mem.satb_active_ = 1;
   hot_ps->mem.smp_active_ = 0;
+  hot_ps->mem.wb_tier_silent_ = 0;
   ___GC_SET_ALLOC_MSECTION_BASE (hot_ps, 0);
   ___GC_SYNC_WB_FLAGS (hot_ps);
 
@@ -517,13 +540,58 @@ int *violation_out;)
     {
       result = hot_ps->r[1];
       if (!zero_gc_is_valid_boundary_value (result,
-                                          enc->hot_arena,
-                                          enc->hot_arena + ___ZERO_GC_SCRATCH_CAP + ___ZERO_GC_TRAP_FUDGE_WORDS,
-                                          enc->hot_stack,
-                                          enc->hot_stack + ___ZERO_GC_HOT_STACK_WORDS))
+                                            enc->hot_arena,
+                                            enc->hot_arena + ___ZERO_GC_SCRATCH_CAP + ___ZERO_GC_TRAP_FUDGE_WORDS,
+                                            enc->hot_stack,
+                                            enc->hot_stack + ___ZERO_GC_HOT_STACK_WORDS))
         {
-          violation = ___ZERO_GC_VIOLATION_ESCAPE;
-          result = ___VOID;
+          /* Path R3 Two-Phase Safe Boundary Export (proved in Lean 4
+           * `TwoTierAdaptiveGcRefinement.two_tier_adaptive_gc_unbounded_safe`):
+           * Phase 1 (while parked): validate flat leaf subtype strictly within
+           * hot_arena and stage raw payload off-heap (0 managed allocations while parked). */
+          ___BOOL staged_ok = 0;
+          if (allow_leaf_export && ___MEM_ALLOCATED(result) && ___SUBTYPEDP(result))
+            {
+              ___WORD *body = ___BODY(result);
+              ___WORD *arena_lo = enc->hot_arena;
+              ___WORD *arena_cap = enc->hot_arena + scratch_words;
+              ___WORD *alloc_end =
+                (hot_ps->hp >= arena_lo && hot_ps->hp <= arena_cap)
+                ? hot_ps->hp
+                : arena_lo;
+              if (body > arena_lo && body <= alloc_end)
+                {
+                  ___WORD hdr = body[-1];
+                  int st = ___HD_SUBTYPE(hdr);
+                  ___SIZE_TS nbytes = ___HD_BYTES(hdr);
+                  ___SIZE_TS nwords = ___WORDS(nbytes);
+                  if (___HD_TYP(hdr) == ___MOVABLE0 &&
+                      zero_gc_is_exportable_leaf_subtype (st) &&
+                      ___CAST(___SIZE_TS, alloc_end - body) >= nwords)
+                    {
+                      unsigned char *dst =
+                        (nbytes <= sizeof (stage_inline))
+                        ? stage_inline
+                        : ___CAST(unsigned char*, malloc (nbytes));
+                      if (dst != 0 || nbytes == 0)
+                        {
+                          if (nbytes > 0)
+                            memcpy (dst, ___CAST(const void*, body), nbytes);
+                          staged_export = 1;
+                          staged_subtype = st;
+                          staged_bytes = nbytes;
+                          stage_buf = (dst == stage_inline) ? 0 : dst;
+                          staged_ok = 1;
+                          result = ___VOID;
+                        }
+                    }
+                }
+            }
+          if (!staged_ok)
+            {
+              violation = ___ZERO_GC_VIOLATION_ESCAPE;
+              result = ___VOID;
+            }
         }
     }
   else
@@ -546,6 +614,53 @@ int *violation_out;)
   for (i = pinned_count - 1; i >= 0; i--)
     ___still_obj_refcount_dec (pinned[i]);
 
+  /* 12. Phase 2 (strictly AFTER unpark in normal managed mutator state):
+   * materialize staged flat leaf result in outer_ps's managed heap.
+   * Small flat payloads on 64-bit bump-allocate directly in outer_ps->hp
+   * (zero malloc, zero still_objs_ growth, preserves SMP local nursery);
+   * larger payloads or tight nursery fall back to ___alloc_scmobj (___STILL). */
+  if (staged_export)
+    {
+      ___SIZE_TS nwords = ___WORDS(staged_bytes);
+      ___BOOL materialized_young = 0;
+#if ___WS == 8
+      if (staged_bytes <= sizeof (stage_inline) &&
+          outer_ps->hp != 0 &&
+          outer_ps->heap_limit > outer_ps->hp &&
+          ___CAST(___SIZE_TS, outer_ps->heap_limit - outer_ps->hp) >= (1 + nwords))
+        {
+          ___WORD *hdr_ptr = outer_ps->hp;
+          ___WORD *body = hdr_ptr + 1;
+          *hdr_ptr = ___MAKE_HD(staged_bytes, staged_subtype, ___MOVABLE0);
+          if (staged_bytes > 0)
+            memcpy (___CAST(void*, body), stage_inline, staged_bytes);
+          outer_ps->hp = body + nwords;
+          result = ___SUBTYPED_FROM_BODY(body);
+          materialized_young = 1;
+        }
+#endif
+      if (!materialized_young)
+        {
+          ___SCMOBJ mat = ___alloc_scmobj (outer_ps, staged_subtype, staged_bytes);
+          if (!___FIXNUMP(mat))
+            {
+              if (staged_bytes > 0)
+                memcpy (___CAST(void*, ___BODY(mat)),
+                        (stage_buf != 0) ? stage_buf : stage_inline,
+                        staged_bytes);
+              ___still_obj_refcount_dec (mat);
+              result = mat;
+            }
+          else
+            {
+              violation = ___ZERO_GC_VIOLATION_TRAP;
+              result = ___VOID;
+            }
+        }
+      if (stage_buf != 0)
+        free (stage_buf);
+    }
+
   if (used_words > outer_ps->zero_gc_scratch_peak_words_)
     outer_ps->zero_gc_scratch_peak_words_ = used_words;
 
@@ -558,4 +673,52 @@ int *violation_out;)
     *violation_out = violation;
 
   return result;
+}
+
+
+___EXP_FUNC(___SCMOBJ,___call_in_zero_gc_region)
+   ___P((___processor_state outer_ps,
+         ___SCMOBJ proc,
+         int nargs,
+         const ___SCMOBJ *args,
+         ___SIZE_TS scratch_words,
+         int *violation_out),
+        (outer_ps,
+         proc,
+         nargs,
+         args,
+         scratch_words,
+         violation_out)
+___processor_state outer_ps;
+___SCMOBJ proc;
+int nargs;
+const ___SCMOBJ *args;
+___SIZE_TS scratch_words;
+int *violation_out;)
+{
+  return zero_gc_call_core (outer_ps, proc, nargs, args, scratch_words, violation_out, 0);
+}
+
+
+___EXP_FUNC(___SCMOBJ,___call_in_zero_gc_request_arena)
+   ___P((___processor_state outer_ps,
+         ___SCMOBJ proc,
+         int nargs,
+         const ___SCMOBJ *args,
+         ___SIZE_TS scratch_words,
+         int *violation_out),
+        (outer_ps,
+         proc,
+         nargs,
+         args,
+         scratch_words,
+         violation_out)
+___processor_state outer_ps;
+___SCMOBJ proc;
+int nargs;
+const ___SCMOBJ *args;
+___SIZE_TS scratch_words;
+int *violation_out;)
+{
+  return zero_gc_call_core (outer_ps, proc, nargs, args, scratch_words, violation_out, 1);
 }

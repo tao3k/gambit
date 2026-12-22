@@ -718,22 +718,43 @@ end-of-code
 (define-prim (##zero-gc-pre-enter-hook-set! proc)
   (set! ##zero-gc-pre-enter-hook proc))
 
+(define-prim (##call-in-zero-gc-request-arena-staged scratch-words proc nargs)
+  (##declare (not interrupts-enabled))
+  (##c-code #<<end-of-code
+
+___SCMOBJ local_args[8];
+___SCMOBJ res;
+int viol = 0;
+int i;
+___SIZE_TS sw = (___FIXNUMP(___ARG1) && ___INT(___ARG1) > 0)
+                  ? ___CAST(___SIZE_TS, ___INT(___ARG1))
+                  : 0;
+int na = ___FIXNUMP(___ARG3) ? ___CAST(int, ___INT(___ARG3)) : -1;
+for (i = 0; i < 8; i++)
+  {
+    local_args[i] = ___ps->zero_gc_stage_[i];
+    ___ps->zero_gc_stage_[i] = ___FIX(0);
+  }
+___FRAME_STORE_RA(___R0)
+___W_ALL
+res = ___EXT(___call_in_zero_gc_request_arena) (___ps, ___ARG2, na, local_args, sw, &viol);
+___R_ALL
+___SET_R0(___FRAME_FETCH_RA)
+___ps->zero_gc_violation_ = viol;
+___RESULT = (viol != 0) ? ___ABSENT : res;
+
+end-of-code
+            scratch-words proc nargs))
+
 (define-prim (##zero-gc-region-last-violation)
   (##declare (not interrupts-enabled))
   (##c-code "___RESULT = ___FIX(___ps->zero_gc_violation_);"))
 
-(define-prim (##with-zero-gc-scratch-region
+(define-prim (##with-zero-gc-enclave-core
+              allow-export?
               scratch-words
               proc
-              #!optional
-              (a0 (macro-absent-obj))
-              (a1 (macro-absent-obj))
-              (a2 (macro-absent-obj))
-              (a3 (macro-absent-obj))
-              (a4 (macro-absent-obj))
-              (a5 (macro-absent-obj))
-              (a6 (macro-absent-obj))
-              (a7 (macro-absent-obj)))
+              a0 a1 a2 a3 a4 a5 a6 a7)
   (##declare (not interrupts-enabled))
   (let ((hook ##zero-gc-pre-enter-hook))
     (if (and hook
@@ -753,7 +774,9 @@ end-of-code
                 (if (##fx> na 0) (##zero-gc-stage-012! a0 a1 a2))
                 (if (##fx> na 3) (##zero-gc-stage-345! a3 a4 a5))
                 (if (##fx> na 6) (##zero-gc-stage-67! a6 a7))
-                (##call-in-zero-gc-region-staged scratch-words proc na))))
+                (if allow-export?
+                    (##call-in-zero-gc-request-arena-staged scratch-words proc na)
+                    (##call-in-zero-gc-region-staged scratch-words proc na)))))
     (##c-code
      "if (___ps->zero_gc_region_active_ == 0 && ___ps->zero_gc_region_depth_ == 0)
         ___AW_STORE_RELEASE(&___ps->zero_gc_blocking_wait_, 0);
@@ -762,18 +785,29 @@ end-of-code
         (##raise (##vector 'zero-gc-region-violation (##zero-gc-region-last-violation) proc))
         res)))
 
+(define-prim (##with-zero-gc-scratch-region
+              scratch-words proc
+              #!optional (a0 (macro-absent-obj)) (a1 (macro-absent-obj))
+              (a2 (macro-absent-obj)) (a3 (macro-absent-obj))
+              (a4 (macro-absent-obj)) (a5 (macro-absent-obj))
+              (a6 (macro-absent-obj)) (a7 (macro-absent-obj)))
+  (##with-zero-gc-enclave-core #f scratch-words proc a0 a1 a2 a3 a4 a5 a6 a7))
+
 (define-prim (##with-zero-gc-region
               proc
-              #!optional
-              (a0 (macro-absent-obj))
-              (a1 (macro-absent-obj))
-              (a2 (macro-absent-obj))
-              (a3 (macro-absent-obj))
-              (a4 (macro-absent-obj))
-              (a5 (macro-absent-obj))
-              (a6 (macro-absent-obj))
-              (a7 (macro-absent-obj)))
-  (##with-zero-gc-scratch-region 0 proc a0 a1 a2 a3 a4 a5 a6 a7))
+              #!optional (a0 (macro-absent-obj)) (a1 (macro-absent-obj))
+              (a2 (macro-absent-obj)) (a3 (macro-absent-obj))
+              (a4 (macro-absent-obj)) (a5 (macro-absent-obj))
+              (a6 (macro-absent-obj)) (a7 (macro-absent-obj)))
+  (##with-zero-gc-enclave-core #f 0 proc a0 a1 a2 a3 a4 a5 a6 a7))
+
+(define-prim (##with-zero-gc-request-arena-export
+              scratch-words proc
+              #!optional (a0 (macro-absent-obj)) (a1 (macro-absent-obj))
+              (a2 (macro-absent-obj)) (a3 (macro-absent-obj))
+              (a4 (macro-absent-obj)) (a5 (macro-absent-obj))
+              (a6 (macro-absent-obj)) (a7 (macro-absent-obj)))
+  (##with-zero-gc-enclave-core #t scratch-words proc a0 a1 a2 a3 a4 a5 a6 a7))
 
 (define-prim (##zero-gc-region-stats)
   (let ((v (##make-vector 4 0)))

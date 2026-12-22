@@ -18,6 +18,14 @@ ___IMP_FUNC(___SCMOBJ,___call_in_zero_gc_region)
          ___SIZE_TS scratch_words,
          int *violation_out),
         ());
+___IMP_FUNC(___SCMOBJ,___call_in_zero_gc_request_arena)
+   ___P((___processor_state ___ps,
+         ___SCMOBJ proc,
+         int nargs,
+         const ___SCMOBJ *args,
+         ___SIZE_TS scratch_words,
+         int *violation_out),
+        ());
 ___IMP_FUNC(___SCMOBJ,___make_zero_gc_ring)
    ___P((___processor_state ___ps,
          ___SCMOBJ slot_count_obj,

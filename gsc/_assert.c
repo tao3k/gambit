@@ -79,15 +79,22 @@ ___END_SUB
 
 
 
+___DECL_P_HOST(___H___assert_23_)
 #undef ___MD_ALL
 #define ___MD_ALL ___D_R0 ___D_R1
 #undef ___MR_ALL
 #define ___MR_ALL ___R_R0 ___R_R1
 #undef ___MW_ALL
 #define ___MW_ALL ___W_R1
+#undef ___MV_ALL
+#define ___MV_ALL ___V_R0 ___V_R1
+#undef ___MF_ALL
+#define ___MF_ALL ___F_R0 ___F_R1
+#undef ___MS_ALL
+#define ___MS_ALL ___S_R1
 ___BEGIN_M_COD
 ___BEGIN_M_HLBL
-___DEF_M_HLBL_INTRO
+___DEF_M_HLBL(___L___assert_23_)
 ___DEF_M_HLBL(___L0___assert_23_)
 ___END_M_HLBL
 
@@ -103,11 +110,18 @@ ___BEGIN_M_SW
 #define ___PR_ALL ___R_R0 ___R_R1
 #undef ___PW_ALL
 #define ___PW_ALL ___W_R1
+#undef ___PV_ALL
+#define ___PV_ALL ___V_R0 ___V_R1
+#undef ___PF_ALL
+#define ___PF_ALL ___F_R0 ___F_R1
+#undef ___PS_ALL
+#define ___PS_ALL ___S_R1
 ___BEGIN_P_COD
 ___BEGIN_P_HLBL
-___DEF_P_HLBL_INTRO
+___DEF_P_HLBL(___L___assert_23_)
 ___DEF_P_HLBL(___L0___assert_23_)
 ___END_P_HLBL
+___FIXED_ENTRY(___L___assert_23_)
 ___BEGIN_P_SW
 ___DEF_SLBL(0,___L0___assert_23_)
    ___IF_NARGS_EQ(0,___NOTHING)

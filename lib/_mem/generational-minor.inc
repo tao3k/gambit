@@ -13,6 +13,106 @@
  * msection allocators, or high mature occupancy run Full GC; steady-state
  * allocation-triggered collections run O(Y + dirty) Minor GC.
  */
+static inline int gc_admit_full_immix
+   ___P((___virtual_machine_state ___vms,
+         int np,
+         int total_sec,
+         int mature_sec,
+         int young_sec,
+         int used_full_eden),
+        (___vms,
+         np,
+         total_sec,
+         mature_sec,
+         young_sec,
+         used_full_eden)
+___virtual_machine_state ___vms;
+int np;
+int total_sec;
+int mature_sec;
+int young_sec;
+int used_full_eden;)
+{
+  /* Full non-moving Immix GC promotes all live Eden + Survivor into Mature
+   * before sweeping Mature in-place. Under unbounded heaps, unified
+   * on-demand To-Space splicing supplies additional promo sections strictly
+   * for surviving objects; only ensure 2*np clean young sections upfront. */
+  if (___GSTATE->setup_params.max_heap == 0 &&
+      ___vms->mem.custom_msection_alloc_ == 0)
+    {
+      int fc_need_young = 2 * np;
+      if (young_sec - used_full_eden < fc_need_young)
+        {
+          int add_secs = fc_need_young - (young_sec - used_full_eden);
+          int needed_total = total_sec + add_secs;
+          adjust_msections (___vms, &___vms->mem.the_msections_, needed_total);
+          gc_refresh_young_head (___vms);
+          gc_radix_rebuild (___vms);
+          young_sec = ___vms->mem.the_msections_->nb_sections - mature_sec - ___vms->mem.nb_msections_survivor_;
+        }
+      if (young_sec - used_full_eden < 2 * np)
+        return ___GC_MODE_FULL;
+      return ___GC_MODE_FULL_IMMIX;
+    }
+  if (young_sec - used_full_eden < 2 * np)
+    return ___GC_MODE_FULL;
+  return ___GC_MODE_FULL_IMMIX;
+}
+
+
+static inline int gc_admit_full_compact
+   ___P((___virtual_machine_state ___vms,
+         int np,
+         int total_sec,
+         int mature_sec,
+         int young_sec,
+         int used_full_eden),
+        (___vms,
+         np,
+         total_sec,
+         mature_sec,
+         young_sec,
+         used_full_eden)
+___virtual_machine_state ___vms;
+int np;
+int total_sec;
+int mature_sec;
+int young_sec;
+int used_full_eden;)
+{
+  /* Full-span-safe Cheney compaction (___GC_MODE_FULL):
+   * Quarantine all full-span sections (gc_full_span != 0) as read-only
+   * from-space. Under unbounded heaps without custom allocators, ensure
+   * only `2 * np` clean sections upfront (np stacks + np initial promo
+   * destinations); any additional To-Space required by actual surviving
+   * live bytes is spliced on demand from the warm pool inside
+   * `next_promo_heap_msection`, eliminating worst-case L + E mmap bloat. */
+  ___msection *cs;
+  int clean_secs = 0;
+
+  ___vms->mem.major_deferred_compact_pending_ = 0;
+  ___vms->mem.minor_pre_mature_words_ = ___vms->mem.occupied_words_mature_movable_;
+  if (___GSTATE->setup_params.max_heap != 0)
+    return gc_admit_full_immix (___vms, np, total_sec, mature_sec, young_sec, used_full_eden);
+  for (cs = ___vms->mem.the_msections_->head; cs != 0; cs = cs->next)
+    {
+      if (cs->gc_full_span == 0)
+        clean_secs++;
+    }
+  if (clean_secs < 2 * np)
+    {
+      int add_secs = 2 * np - clean_secs;
+      int needed_total = total_sec + add_secs;
+      adjust_msections (___vms, &___vms->mem.the_msections_, needed_total);
+      if (___vms->mem.the_msections_->nb_sections < needed_total)
+        return gc_admit_full_immix (___vms, np, total_sec, mature_sec, young_sec, used_full_eden);
+      gc_refresh_young_head (___vms);
+      gc_radix_rebuild (___vms);
+    }
+  return ___GC_MODE_FULL;
+}
+
+
 ___HIDDEN int gc_select_minor_or_full
    ___P((___virtual_machine_state ___vms,
          ___SIZE_TS requested_words_still,
@@ -46,9 +146,78 @@ ___BOOL force_contract;)
   mature_sec = ___vms->mem.nb_msections_mature_;
   young_sec = total_sec - mature_sec - ___vms->mem.nb_msections_survivor_;
 
+  if (___vms->mem.gc_tier_ == ___GC_TIER_GEN_CONCURRENT &&
+      np <= 1 &&
+      ___GSTATE->setup_params.max_heap == 0 &&
+      requested_words_still == 0 &&
+      ___vms->mem.target_processor_count_ == np &&
+      (mature_sec > 0 || ___vms->mem.nb_msections_survivor_ > 0) &&
+      ___GC_ATOMIC_LOAD_ACQUIRE(&___vms->mem.major_phase_) == ___GC_MAJOR_IDLE &&
+      ___GC_ATOMIC_LOAD_ACQUIRE(&___vms->mem.evac_tracked_state_) == 0 &&
+      ___vms->mem.major_evac_pending_ == 0 &&
+      gc_policy_tier2_should_deescalate (
+        ___vms->mem.occupied_words_mature_movable_ + ___vms->mem.occupied_words_survivor_,
+        ___vms->mem.l2_sections_,
+        1,
+        1,
+        force_contract,
+        &___vms->mem.gc_tier_down_streak_))
+    {
+      /* Quiescent STW collapse from Tier 2 back to barrier-free Tier 1 Flat-Copy:
+       * quarantine all mature/survivor sections and copy survivors into a compact
+       * young section via FULL_COMPACT, releasing excess sections and zeroing wb_fast_mask_. */
+      int mode;
+      ___vms->mem.gc_tier_ = ___GC_TIER_FLAT_COPY;
+      mode = gc_admit_full_compact (___vms, np, total_sec, mature_sec, young_sec, 0);
+      if (mode != ___GC_MODE_FULL)
+        ___vms->mem.gc_tier_ = ___GC_TIER_GEN_CONCURRENT;
+      return mode;
+    }
+
+  if (___vms->mem.gc_tier_ == ___GC_TIER_FLAT_COPY && np > 1)
+    {
+      /* Multi-core VM resize (1 -> P > 1): switch immediately to Tier 2 so
+       * Zero-STW Core-Private Local Nursery GC and write-barrier escape tracking stay active. */
+      ___vms->mem.gc_tier_ = ___GC_TIER_GEN_CONCURRENT;
+    }
+
+  if (___vms->mem.gc_tier_ == ___GC_TIER_FLAT_COPY)
+    {
+      if (___GSTATE->setup_params.max_heap == 0 &&
+          ___vms->mem.custom_msection_alloc_ == 0)
+        {
+          ___BOOL all_fit = 1;
+          int need_clean;
+          int clean_secs = 0;
+          ___msection *cs;
+          for (p = 0; p < np; p++)
+            {
+              if (!gc_tier1_stack_fits_shared (___PSTATE_FROM_PROCESSOR_ID(p, ___vms)))
+                {
+                  all_fit = 0;
+                  break;
+                }
+            }
+          need_clean = (np == 1 && all_fit) ? np : (2 * np);
+          for (cs = ___vms->mem.the_msections_->head; cs != 0; cs = cs->next)
+            {
+              if (cs->gc_full_span == 0)
+                clean_secs++;
+            }
+          if (clean_secs < need_clean)
+            {
+              int needed_total = total_sec + (need_clean - clean_secs);
+              adjust_msections (___vms, &___vms->mem.the_msections_, needed_total);
+              gc_refresh_young_head (___vms);
+              gc_radix_rebuild (___vms);
+            }
+        }
+      return ___GC_MODE_FULL;
+    }
+
   if (mature_sec == 0 && ___vms->mem.nb_msections_survivor_ == 0)
     {
-      /* Even on initial GC #1, ensure at least 2*np clean sections under
+      /* Even on initial Tier 2 GC #1, ensure at least 2*np clean sections under
        * unbounded heaps so setup_stack_heap_vmstate never shares stack & heap. */
       if (___GSTATE->setup_params.max_heap == 0 && total_sec < 2 * np)
         {
@@ -97,66 +266,8 @@ ___BOOL force_contract;)
                                              ___vms->mem.custom_msection_alloc_ != 0,
                                              force_contract,
                                              0))
-        goto admit_full_compact;
-    admit_full_immix:
-      {
-      /* Full non-moving Immix GC promotes all live Eden + Survivor into Mature
-       * before sweeping Mature in-place. Under unbounded heaps, unified
-       * on-demand To-Space splicing supplies additional promo sections strictly
-       * for surviving objects; only ensure 2*np clean young sections upfront. */
-      if (___GSTATE->setup_params.max_heap == 0 &&
-          ___vms->mem.custom_msection_alloc_ == 0)
-        {
-          int fc_need_young = 2 * np;
-          if (young_sec - used_full_eden < fc_need_young)
-            {
-              int add_secs = fc_need_young - (young_sec - used_full_eden);
-              int needed_total = total_sec + add_secs;
-              adjust_msections (___vms, &___vms->mem.the_msections_, needed_total);
-              gc_refresh_young_head (___vms);
-              gc_radix_rebuild (___vms);
-              young_sec = ___vms->mem.the_msections_->nb_sections - mature_sec - ___vms->mem.nb_msections_survivor_;
-            }
-          if (young_sec - used_full_eden < 2 * np)
-            return ___GC_MODE_FULL;
-          return ___GC_MODE_FULL_IMMIX;
-        }
-      if (young_sec - used_full_eden < 2 * np)
-        return ___GC_MODE_FULL;
-      return ___GC_MODE_FULL_IMMIX;
-      }
-    admit_full_compact:
-      {
-        /* Full-span-safe Cheney compaction (___GC_MODE_FULL):
-         * Quarantine all full-span sections (gc_full_span != 0) as read-only
-         * from-space. Under unbounded heaps without custom allocators, ensure
-         * only `2 * np` clean sections upfront (np stacks + np initial promo
-         * destinations); any additional To-Space required by actual surviving
-         * live bytes is spliced on demand from the warm pool inside
-         * `next_promo_heap_msection`, eliminating worst-case L + E mmap bloat. */
-        ___msection *cs;
-        int clean_secs = 0;
-        ___vms->mem.major_deferred_compact_pending_ = 0;
-        ___vms->mem.minor_pre_mature_words_ = ___vms->mem.occupied_words_mature_movable_;
-        if (___GSTATE->setup_params.max_heap != 0)
-          goto admit_full_immix;
-        for (cs = ___vms->mem.the_msections_->head; cs != 0; cs = cs->next)
-          {
-            if (cs->gc_full_span == 0)
-              clean_secs++;
-          }
-        if (clean_secs < 2 * np)
-          {
-            int add_secs = 2 * np - clean_secs;
-            int needed_total = total_sec + add_secs;
-            adjust_msections (___vms, &___vms->mem.the_msections_, needed_total);
-            if (___vms->mem.the_msections_->nb_sections < needed_total)
-              goto admit_full_immix;
-            gc_refresh_young_head (___vms);
-            gc_radix_rebuild (___vms);
-          }
-        return ___GC_MODE_FULL;
-      }
+        return gc_admit_full_compact (___vms, np, total_sec, mature_sec, young_sec, used_full_eden);
+      return gc_admit_full_immix (___vms, np, total_sec, mature_sec, young_sec, used_full_eden);
     }
 
   /* Under max_heap, proactively run Full Immix GC before mature space crowds the cap. */
@@ -189,6 +300,18 @@ ___BOOL force_contract;)
       severe_sparse
       ? (___CAST(___SIZE_TS, l2_secs) * ___MSECTION_SIZE)
       : (___CAST(___SIZE_TS, evac_normal_secs) * ___MSECTION_SIZE);
+    if (___vms->mem.gc_pause_budget_us_ > 0 &&
+        ___vms->mem.gc_copy_rate_wpus_ewma_ > 0)
+      {
+        ___SIZE_TS sla_max_copy = gc_policy_pause_sla_max_copy_words
+          (___vms->mem.gc_pause_budget_us_,
+           ___vms->mem.gc_root_overhead_us_ewma_,
+           ___vms->mem.gc_copy_rate_wpus_ewma_);
+        if (sla_max_copy < ___MSECTION_SIZE)
+          sla_max_copy = ___MSECTION_SIZE;
+        if (evac_word_budget > sla_max_copy)
+          evac_word_budget = sla_max_copy;
+      }
     if (severe_sparse)
       {
         evac_limit = mature_sec;
@@ -395,12 +518,27 @@ ___BOOL force_contract;)
          ___GC_ATOMIC_LOAD_ACQUIRE(&___vms->mem.major_phase_) != ___GC_MAJOR_CONCURRENT_SWEEP &&
          ___vms->mem.major_trigger_mature_sections_ > 0 &&
          mature_sec >= ___vms->mem.major_trigger_mature_sections_ * 2);
+      ___BOOL allow_sla_compact = 1;
+      if (___vms->mem.gc_pause_budget_us_ > 0 &&
+          ___vms->mem.gc_copy_rate_wpus_ewma_ > 0)
+        {
+          ___SIZE_TS sla_max_copy = gc_policy_pause_sla_max_copy_words
+            (___vms->mem.gc_pause_budget_us_,
+             ___vms->mem.gc_root_overhead_us_ewma_,
+             ___vms->mem.gc_copy_rate_wpus_ewma_);
+          allow_sla_compact = gc_policy_pause_sla_allow_full_compact
+            (___vms->mem.gc_pause_budget_us_,
+             ___vms->mem.occupied_words_mature_movable_,
+             sla_max_copy);
+        }
       if (evac_count == 0 &&
+          allow_sla_compact &&
           ___vms->mem.major_deferred_compact_pending_ != 0 &&
           ___GSTATE->setup_params.max_heap == 0 &&
           ___vms->mem.custom_msection_alloc_ == 0)
-        goto admit_full_compact;
+        return gc_admit_full_compact (___vms, np, total_sec, mature_sec, young_sec, used_full_eden);
       if (evac_count == 0 &&
+          allow_sla_compact &&
           gc_policy_should_use_full_compact (active_muts,
                                              mature_sec,
                                              ___vms->mem.nb_msections_survivor_,
@@ -411,8 +549,9 @@ ___BOOL force_contract;)
                                              ___vms->mem.custom_msection_alloc_ != 0,
                                              0,
                                              mature_backstop))
-        goto admit_full_compact;
+        return gc_admit_full_compact (___vms, np, total_sec, mature_sec, young_sec, used_full_eden);
       if (evac_count == 0 &&
+          allow_sla_compact &&
           ___GC_ATOMIC_LOAD_ACQUIRE(&___vms->mem.major_phase_) == ___GC_MAJOR_IDLE &&
           gc_policy_small_heap_nepotism_compact (
             mature_sec,
@@ -423,14 +562,14 @@ ___BOOL force_contract;)
             ___CAST(___SIZE_TS, ___WORD_LOAD_ACQUIRE(&___vms->mem.minor_young_words_since_major_)),
             ___GSTATE->setup_params.max_heap,
             ___vms->mem.custom_msection_alloc_ != 0))
-        goto admit_full_compact;
+        return gc_admit_full_compact (___vms, np, total_sec, mature_sec, young_sec, used_full_eden);
       if (mature_backstop)
-        goto admit_full_immix;
+        return gc_admit_full_immix (___vms, np, total_sec, mature_sec, young_sec, used_full_eden);
     }
 
     if (___GSTATE->setup_params.max_heap != 0 &&
         young_sec - used_full_eden < 2 * np + 1)
-      goto admit_full_immix;
+      return gc_admit_full_immix (___vms, np, total_sec, mature_sec, young_sec, used_full_eden);
 
     ___vms->mem.minor_young_allocated_words_ = total_young_words;
     ___vms->mem.minor_pre_mature_words_ = ___vms->mem.occupied_words_mature_movable_;
@@ -735,7 +874,7 @@ ___virtual_machine_state ___vms;)
             else
               {
                 s->active_offset = (___MSECTION_SIZE >> 1) - s->active_offset;
-                s->gc_flags &= ~(___GC_SEC_VIRGIN_EMPTY | ___GC_SEC_HAS_WEAK);
+                s->gc_flags &= ~(___GC_SEC_VIRGIN_EMPTY | ___GC_SEC_HAS_WEAK | ___GC_SEC_SHARED_STACK_HEAP);
               }
           }
         if (old_alloc_valid && s == old_alloc)

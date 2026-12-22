@@ -246,7 +246,12 @@ ___processor_state ___ps;)
   alloc_heap_ptr = 0;
 
   next_stack_msection (___ps); /* allocate one msection for stack */
-  next_heap_msection (___ps);  /* allocate one msection for local heap */
+  if (___VMSTATE_FROM_PSTATE(___ps)->processor_count == 1 &&
+      ___VMSTATE_FROM_PSTATE(___ps)->mem.gc_tier_ == ___GC_TIER_FLAT_COPY &&
+      ___VMSTATE_FROM_PSTATE(___ps)->mem.custom_msection_alloc_ == 0)
+    set_heap_msection_possibly_sharing_with_stack (___ps, stack_msection);
+  else
+    next_heap_msection (___ps);  /* allocate one msection for local heap */
 
   /* Setup still lists, write-barrier caches, and SATB buffers. */
 
@@ -277,6 +282,11 @@ ___processor_state ___ps;)
       ___GC_ATOMIC_LOAD_ACQUIRE(&___VMSTATE_FROM_PSTATE(___ps)->mem.major_phase_));
   ___ps->mem.smp_active_ =
     (___VMSTATE_FROM_PSTATE(___ps)->processor_count > 1) ? 1 : 0;
+  ___ps->mem.wb_tier_silent_ =
+    (___VMSTATE_FROM_PSTATE(___ps)->mem.gc_tier_ == ___GC_TIER_FLAT_COPY &&
+     ___VMSTATE_FROM_PSTATE(___ps)->mem.nb_msections_mature_ == 0 &&
+     ___VMSTATE_FROM_PSTATE(___ps)->mem.nb_msections_survivor_ == 0 &&
+     ___ps->mem.satb_active_ == 0) ? 1 : 0;
   ___GC_SYNC_WB_FLAGS (___ps);
   ___WORD_STORE_RELEASE(&___ps->mem.satb_idx_, 0);
   ___ps->mem.satb_overflow_ = 0;
@@ -475,6 +485,24 @@ ___virtual_machine_state ___vms;)
   ___vms->mem.gc_is_single_worker_ = 0;
   ___vms->mem.full_compact_radix_dirty_ = 0;
   ___vms->mem.major_deferred_compact_pending_ = 0;
+  ___vms->mem.gc_tier_ =
+    (___vms->mem.custom_msection_alloc_ == 0 && ___vms->processor_count <= 1)
+    ? ___GC_TIER_FLAT_COPY
+    : ___GC_TIER_GEN_CONCURRENT;
+  ___vms->mem.gc_tier_down_streak_ = 0u;
+  ___vms->mem.gc_tier_high_pause_streak_ = 0u;
+  ___vms->mem.gc_pause_budget_us_ = 0;
+  {
+    const char *pause_env = getenv ("GAMBIT_GC_PAUSE_US");
+    if (pause_env != 0 && pause_env[0] != '\0')
+      {
+        unsigned long pv = strtoul (pause_env, 0, 10);
+        if (pv > 0ul)
+          ___vms->mem.gc_pause_budget_us_ = ___CAST(___SIZE_TS, pv);
+      }
+  }
+  ___vms->mem.gc_copy_rate_wpus_ewma_ = 0;
+  ___vms->mem.gc_root_overhead_us_ewma_ = 0;
   ___WORD_STORE_RELAXED(&___vms->mem.nb_msections_full_eden_, 0);
   ___vms->mem.young_quar_head_ = 0;
   ___vms->mem.deferred_old_msections_count_ = 0;

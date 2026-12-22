@@ -317,6 +317,8 @@ ___virtual_machine_state ___vms;)
       ps->mem.gc_local_eligible_ = 0;
       ps->mem.satb_seen_epoch_ = 0;
       ps->mem.young_weak_alloc_ = 0;
+      ps->mem.wb_tier_silent_ = 0;
+      ___GC_SYNC_WB_FLAGS (ps);
     }
 
   /* Every remaining unassigned young tail section is now guaranteed 100% virgin-empty. */
@@ -324,6 +326,109 @@ ___virtual_machine_state ___vms;)
     {
       gc_msection_reset_to_virgin_young (alloc, 0);
       alloc = alloc->next;
+    }
+}
+
+
+/*
+ * Finalize a Tier 1 Flat-Copy STW round before resize_heap:
+ *   - Undo prepare_heap_msection's `-2` end-of-chunk reservation so mutators
+ *     resume allocating directly from `alloc_heap_ptr_` (zero split-Eden bloat).
+ *   - Reset any quarantined full-span tail sections (e.g. from a Tier 2 -> Tier 1
+ *     collapse) back to clean young sections so resize_heap can unmap them.
+ */
+___HIDDEN void gc_finalize_flat_copy_pre_resize_vmstate
+   ___P((___virtual_machine_state ___vms),
+        (___vms)
+___virtual_machine_state ___vms;)
+{
+  int np = ___vms->processor_count;
+  int p;
+  ___msection *qs;
+
+  for (p = 0; p < np; p++)
+    {
+      ___processor_state ps = ___PSTATE_FROM_PROCESSOR_ID(p, ___vms);
+      if (ps->mem.heap_msection_ != 0)
+        {
+          ps->mem.alloc_heap_limit_ += 2;
+          ps->mem.heap_msection_->gc_gen = 0;
+          ps->mem.heap_msection_->gc_role = 0;
+          ps->mem.heap_msection_->gc_full_span = 0;
+          ps->mem.heap_msection_->mature_words = 0;
+        }
+    }
+
+  qs = ___vms->mem.young_quar_head_;
+  while (qs != 0)
+    {
+      ___msection *next = qs->next;
+      gc_msection_reset_to_virgin_young (qs, 0);
+      qs = next;
+    }
+  ___vms->mem.young_quar_head_ = 0;
+
+  ___vms->mem.nb_msections_mature_ = 0;
+  ___vms->mem.nb_msections_survivor_ = 0;
+  ___vms->mem.survivor_head_ = 0;
+  ___vms->mem.occupied_words_mature_movable_ = 0;
+  ___vms->mem.occupied_words_survivor_ = 0;
+  if (___vms->mem.minor_pre_mature_words_ > 0)
+    {
+      ___vms->mem.major_sweep_collapsed_ = 1;
+      ___vms->mem.major_confirmed_live_words_ = 0;
+      ___vms->mem.major_idle_backoff_ = 0;
+      ___vms->mem.minor_pre_mature_words_ = 0;
+    }
+  ___WORD_STORE_RELEASE(&___vms->mem.dirty_sec_hint_count_, 0);
+  ___WORD_STORE_RELEASE(&___vms->mem.dirty_sec_hint_overflow_, 0);
+  ___WORD_STORE_RELEASE(&___vms->mem.post_snap_sec_hint_count_, 0);
+  ___WORD_STORE_RELEASE(&___vms->mem.post_snap_sec_hint_overflow_, 0);
+  ___vms->mem.minor_young_words_since_major_ = 0;
+  gc_compact_all_mature_hint_tables_vmstate (___vms);
+  free_deferred_old_msections_vmstate (___vms);
+}
+
+
+/*
+ * Post-resize preparation for Tier 1 Flat-Copy:
+ *   - Keeps mutators allocating directly in their copied young/dual-end section.
+ *   - Arms wb_tier_silent_ = 1 (wb_fast_mask_ = 0) across all processors since
+ *     nb_msections_mature_ == 0 && nb_msections_survivor_ == 0 && satb_active_ == 0.
+ *   - Resets trailing unassigned sections to virgin-empty.
+ */
+___HIDDEN void gc_finalize_flat_copy_post_resize_vmstate
+   ___P((___virtual_machine_state ___vms),
+        (___vms)
+___virtual_machine_state ___vms;)
+{
+  int np = ___vms->processor_count;
+  int i;
+  ___msection *tail;
+
+  for (i = 0; i < np; i++)
+    {
+      ___processor_state ps = ___PSTATE_FROM_PROCESSOR_ID(i, ___vms);
+      ps->mem.words_prev_msections_ = 0;
+      if (ps->mem.wb_tier_silent_ == 0)
+        {
+          memset (ps->mem.wb_young_sec_cache_, 0, sizeof (ps->mem.wb_young_sec_cache_));
+          memset (ps->mem.wb_card_cache_, 0, sizeof (ps->mem.wb_card_cache_));
+          ___GC_CLEAR_WB_HOT_CARDS (ps);
+        }
+      ___WORD_STORE_RELAXED(&ps->mem.local_young_escaped_, 1);
+      ps->mem.gc_local_eligible_ = 0;
+      ps->mem.satb_seen_epoch_ = 0;
+      ps->mem.young_weak_alloc_ = 0;
+      ps->mem.wb_tier_silent_ = (ps->mem.satb_active_ == 0) ? 1 : 0;
+      ___GC_SYNC_WB_FLAGS (ps);
+    }
+
+  tail = (___vms->mem.alloc_msection_ != 0) ? ___vms->mem.alloc_msection_->next : 0;
+  while (tail != 0)
+    {
+      gc_msection_reset_to_virgin_young (tail, 0);
+      tail = tail->next;
     }
 }
 

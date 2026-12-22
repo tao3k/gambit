@@ -54,6 +54,7 @@ ___PSDKR)
    * with zero sibling pause benefit.
    */
   if (___VMSTATE_FROM_PSTATE(___ps)->processor_count > 1 &&
+      ___VMSTATE_FROM_PSTATE(___ps)->mem.gc_tier_ != ___GC_TIER_FLAT_COPY &&
       ___WORD_LOAD_RELAXED(&___ps->mem.local_young_escaped_) == 0 &&
       words_prev_msections == 0 &&
       ___ps->mem.young_still_has_ptrs_ == 0 &&

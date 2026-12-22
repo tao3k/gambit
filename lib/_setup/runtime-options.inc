@@ -519,6 +519,9 @@ ___HIDDEN void setup_dynamic_linking ___PVOID
   ___GSTATE->___call_in_zero_gc_region
     = ___call_in_zero_gc_region;
 
+  ___GSTATE->___call_in_zero_gc_request_arena
+    = ___call_in_zero_gc_request_arena;
+
   ___GSTATE->___zero_gc_shm_slab_borrow_span
     = ___zero_gc_shm_slab_borrow_span;
 

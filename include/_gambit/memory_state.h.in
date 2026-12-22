@@ -113,6 +113,7 @@ ___SIZE_TS count;)
 #define ___GC_SEC_HAS_WEAK           2u
 #define ___GC_SEC_VIRGIN_EMPTY       4u
 #define ___GC_SEC_HAS_PTRS           8u
+#define ___GC_SEC_SHARED_STACK_HEAP  16u
 #define ___GC_MAX_LOCAL_PLABS_PER_ROUND      4u
 #define ___GC_MAX_INPLACE_RECYCLED_DEAD_SECS 4
 #define ___GC_CARD_HINT_CAPACITY     64
@@ -148,6 +149,12 @@ typedef struct ___gc_mark_seg_struct
 #define ___STILL_MATURE_CLEAN        1
 #define ___STILL_MATURE_DIRTY        2
 #define ___GC_STILL_MARK_BODY_OFFSET (-3)
+
+/* Two-Tier Adaptive Managed GC regimes:
+ *   0 = Flat-Copy (L2-resident barrier-free single-tier Cheney copy, wb_fast_mask_ == 0)
+ *   1 = Generational-Concurrent (Minor + Beltway Survivor + Concurrent SATB/Immix + Pause-SLA) */
+#define ___GC_TIER_FLAT_COPY         0u
+#define ___GC_TIER_GEN_CONCURRENT    1u
 
 /* Concurrent Major GC phase constants */
 #define ___GC_MAJOR_IDLE             0
@@ -320,12 +327,22 @@ typedef struct ___pstate_os_struct {
     ___UWORD ___gsw_smp = (___gsw_p->mem.smp_active_ != 0) ? 1u : 0u; \
     ___gsw_p->mem.wb_flags_ = \
       ((___gsw_p->mem.satb_active_ != 0) ? 1u : 0u) | (___gsw_smp << 1); \
-    ___gsw_p->mem.wb_fast_base_ = \
-      ((___gsw_p->mem.satb_active_ == 0) \
-         ? ___gsw_p->mem.alloc_msection_base_ \
-         : ___CAST(___UWORD, 0)) | ___gsw_smp; \
     if (___gsw_p->mem.satb_active_ != 0) \
-      ___GC_CLEAR_WB_HOT_CARDS (___gsw_p); \
+      { \
+        ___gsw_p->mem.wb_fast_base_ = ___gsw_smp; \
+        ___gsw_p->mem.wb_fast_mask_ = ~___CAST(___UWORD, 0u); \
+        ___GC_CLEAR_WB_HOT_CARDS (___gsw_p); \
+      } \
+    else if (___gsw_p->mem.wb_tier_silent_ != 0) \
+      { \
+        ___gsw_p->mem.wb_fast_base_ = (~___CAST(___UWORD, 1u)) | ___gsw_smp; \
+        ___gsw_p->mem.wb_fast_mask_ = ___CAST(___UWORD, 0u); \
+      } \
+    else \
+      { \
+        ___gsw_p->mem.wb_fast_base_ = ___gsw_p->mem.alloc_msection_base_ | ___gsw_smp; \
+        ___gsw_p->mem.wb_fast_mask_ = ~___GC_MSECTION_ALIGN_MASK; \
+      } \
   } while (0)
 #define ___GC_SET_ALLOC_MSECTION_BASE(ps, base) \
   do { \
@@ -333,8 +350,21 @@ typedef struct ___pstate_os_struct {
     ___UWORD ___gsb_b = (base); \
     ___UWORD ___gsb_smp = (___gsb_p->mem.smp_active_ != 0) ? 1u : 0u; \
     ___gsb_p->mem.alloc_msection_base_ = ___gsb_b; \
-    ___gsb_p->mem.wb_fast_base_ = \
-      ((___gsb_p->mem.satb_active_ == 0) ? ___gsb_b : ___CAST(___UWORD, 0)) | ___gsb_smp; \
+    if (___gsb_p->mem.satb_active_ != 0) \
+      { \
+        ___gsb_p->mem.wb_fast_base_ = ___gsb_smp; \
+        ___gsb_p->mem.wb_fast_mask_ = ~___CAST(___UWORD, 0u); \
+      } \
+    else if (___gsb_p->mem.wb_tier_silent_ != 0) \
+      { \
+        ___gsb_p->mem.wb_fast_base_ = (~___CAST(___UWORD, 1u)) | ___gsb_smp; \
+        ___gsb_p->mem.wb_fast_mask_ = ___CAST(___UWORD, 0u); \
+      } \
+    else \
+      { \
+        ___gsb_p->mem.wb_fast_base_ = ___gsb_b | ___gsb_smp; \
+        ___gsb_p->mem.wb_fast_mask_ = ~___GC_MSECTION_ALIGN_MASK; \
+      } \
   } while (0)
 
 typedef struct ___pstate_mem_struct {
@@ -372,12 +402,14 @@ ___WORD *alloc_heap_limit_;
 /* Self-aligned base address of active young heap_msection (0 if custom alloc or non-young). */
 ___UWORD alloc_msection_base_;
 
-/* Unified single-sentinel write-barrier fast-path base:
- *   wb_fast_base_ == alloc_msection_base_ when satb_active_ == 0
- *   wb_fast_base_ == 0                    when satb_active_ != 0
- * Allows ___GC_STORE_SLOT / ___GC_WRITE_BARRIER to test BOTH SATB-idle and
- * active-young-section residency in a single XOR+shift branch. */
+/* Unified mask-based write-barrier fast-path pair (proved in Lean 4
+ * `TwoTierAdaptiveGcRefinement.wb_mask_tier1_silent` / `wb_mask_tier2_bit_exact`):
+ *   Tier 1 Flat-Copy (wb_tier_silent_ == 1): wb_fast_mask_ == 0, wb_fast_base_ == ~1u | smp
+ *   Tier 2 SATB-idle (satb_active_ == 0):    wb_fast_mask_ == ~ALIGN_MASK, wb_fast_base_ == base | smp
+ *   SATB/Evac armed  (satb_active_ != 0):    wb_fast_mask_ == ~0u, wb_fast_base_ == smp (<= 1u) */
 ___UWORD wb_fast_base_;
+___UWORD wb_fast_mask_;
+unsigned char wb_tier_silent_;
 
 /* 8-slot (1 L1 cache line) direct-mapped cache of settled dirty 64-word cards
  * for this GC epoch. All 8 slots are strictly 0 whenever satb_active_ != 0,
@@ -749,6 +781,13 @@ unsigned char major_wills_idle_streak_;
 unsigned char gc_is_single_worker_;
 unsigned char full_compact_radix_dirty_;
 unsigned char major_deferred_compact_pending_;
+/* Two-Tier Adaptive Managed GC & Pause-SLA closed-loop telemetry */
+unsigned char gc_tier_;
+unsigned char gc_tier_down_streak_;
+unsigned char gc_tier_high_pause_streak_;
+___SIZE_TS gc_pause_budget_us_;
+___SIZE_TS gc_copy_rate_wpus_ewma_;
+___SIZE_TS gc_root_overhead_us_ewma_;
 ___VOLATILE ___WORD nb_msections_full_eden_;
 ___msection *young_quar_head_;
 ___msections *deferred_old_msections_[16];

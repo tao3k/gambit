@@ -141,8 +141,11 @@ static inline void record_mature_obj_start
 ___msection *sec;
 ___WORD *hdr_ptr;)
 {
-  ___WORD *half_base = sec->base + sec->active_offset;
-  ___SIZE_TS word_off = ___CAST(___SIZE_TS, hdr_ptr - half_base);
+  ___WORD *half_base;
+  ___SIZE_TS word_off;
+  if (sec->gc_role == 0) return;
+  half_base = sec->base + sec->active_offset;
+  word_off = ___CAST(___SIZE_TS, hdr_ptr - half_base);
 
   if (___EXPECT_TRUE(word_off < gc_section_cap_words (sec)))
     {
@@ -168,6 +171,8 @@ ___HIDDEN void gc_reset_wb_caches
         (___ps)
 ___processor_state ___ps;)
 {
+  if (___ps->mem.wb_tier_silent_ != 0)
+    return;
   memset (___ps->mem.wb_young_sec_cache_, 0, sizeof (___ps->mem.wb_young_sec_cache_));
   memset (___ps->mem.wb_card_cache_, 0, sizeof (___ps->mem.wb_card_cache_));
   ___GC_CLEAR_WB_HOT_CARDS (___ps);

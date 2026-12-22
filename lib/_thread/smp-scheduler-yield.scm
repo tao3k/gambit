@@ -356,14 +356,14 @@
         base-priority
         2
         (thread-base-priority-set! thread base-priority)
-        (begin
+        (let ((p (macro-real->inexact base-priority)))
           (macro-lock-thread! thread)
           (macro-check-initialized-thread
             thread
             (thread-base-priority-set! thread base-priority)
             (##thread-base-priority-set-locked!
              thread
-             (macro-real->inexact base-priority))))))))
+             p)))))))
 
 (define-prim (##thread-base-priority-set! thread base-priority)
 
@@ -525,10 +525,13 @@
         (let ((need-toq? (and toq (##not (##eq? toq btq)))))
           (if (or (##not btq) (macro-trylock-btq! btq))
               (if (or (##not need-toq?) (macro-trylock-toq! toq))
-                  (let ((new-eff (macro-boosted-priority floats)))
-                    (if (##not (##fl= (macro-effective-priority floats) new-eff))
+                  (begin
+                    (if (##not (##fl= (macro-effective-priority floats)
+                                      (macro-boosted-priority floats)))
                         (begin
-                          (macro-effective-priority-set! floats new-eff)
+                          (macro-effective-priority-set!
+                           floats
+                           (macro-boosted-priority floats))
                           (if (and btq (macro-btq-parent thread))
                               (##btq-reposition! thread))
                           (if (and toq (macro-toq-parent thread))
