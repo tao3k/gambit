@@ -291,8 +291,11 @@ ___virtual_machine_state ___vms;)
     if (live_mature_sec > 0)
       {
         ___SIZE_TS sec_w =
-          (___GSTATE->setup_params.max_heap == 0 &&
-           ___vms->mem.custom_msection_alloc_ == 0)
+          gc_policy_allow_full_span_mature (
+            ___GSTATE->setup_params.max_heap,
+            ___vms->mem.custom_msection_alloc_ != 0,
+            cap_sec,
+            ___vms->processor_count)
           ? ___MSECTION_SIZE
           : (___MSECTION_SIZE >> 1);
         ___SIZE_TS est =

@@ -133,13 +133,62 @@ ___PSDKR)
                   /* Never return early on is_coord before the lockstep entry BARRIER:
                    * publish major_sync_immix_pending_ so all enlisted STW workers
                    * execute identical BARRIER()s in lockstep. */
-                  if (___GSTATE->setup_params.max_heap != 0 ||
-                      ___vms->mem.custom_msection_alloc_ != 0 ||
-                      ___vms->mem.nb_msections_mature_ <=
-                        gc_policy_satb_min_mature_sections (___vms->mem.l2_sections_))
-                    ___vms->mem.major_sync_immix_pending_ = 1;
-                  else
-                    ___vms->mem.major_deferred_compact_pending_ = 1;
+                  {
+                    int np = ___vms->processor_count;
+                    int cap_sec = gc_policy_heap_cap_sections (
+                      ___GSTATE->setup_params.max_heap,
+                      ___vms->mem.occupied_words_still_);
+                    int mat_s = ___vms->mem.nb_msections_mature_;
+                    int total_s = (___vms->mem.the_msections_ != 0)
+                                  ? ___vms->mem.the_msections_->nb_sections
+                                  : mat_s;
+                    int h_secs = 0;
+                    int v_secs = 0;
+                    ___BOOL full_dest = gc_policy_allow_full_span_mature (
+                      ___GSTATE->setup_params.max_heap,
+                      ___vms->mem.custom_msection_alloc_ != 0,
+                      cap_sec,
+                      np);
+                    ___SIZE_TS half_cap = (___MSECTION_SIZE >> 1) - 64;
+                    ___SIZE_TS full_cap = ___MSECTION_SIZE - 64;
+                    ___SIZE_TS dest_cap = full_dest ? full_cap : half_cap;
+                    ___SIZE_TS live_w =
+                      ___vms->mem.occupied_words_mature_movable_ +
+                      ___vms->mem.occupied_words_survivor_;
+                    ___SIZE_TS req_w =
+                      live_w + (live_w >> 3) +
+                      ___CAST(___SIZE_TS, np) * dest_cap;
+                    if (___GSTATE->setup_params.max_heap > 0 &&
+                        ___vms->mem.the_msections_ != 0)
+                      {
+                        ___msection *qs;
+                        for (qs = ___vms->mem.the_msections_->head; qs != 0; qs = qs->next)
+                          if (qs->gc_full_span == 0)
+                            {
+                              if (qs->gc_gen == 0 && (qs->gc_flags & ___GC_SEC_VIRGIN_EMPTY) != 0)
+                                v_secs++;
+                              else
+                                h_secs++;
+                            }
+                      }
+                    ___BOOL can_defer_fc = gc_policy_bounded_full_compact_safe (
+                      ___GSTATE->setup_params.max_heap,
+                      ___vms->mem.custom_msection_alloc_ != 0,
+                      cap_sec,
+                      total_s,
+                      h_secs,
+                      v_secs,
+                      full_dest,
+                      half_cap,
+                      full_cap,
+                      req_w,
+                      np);
+                    if (!can_defer_fc ||
+                        mat_s <= gc_policy_satb_min_mature_sections (___vms->mem.l2_sections_))
+                      ___vms->mem.major_sync_immix_pending_ = 1;
+                    else
+                      ___vms->mem.major_deferred_compact_pending_ = 1;
+                  }
                 }
               else
                 {

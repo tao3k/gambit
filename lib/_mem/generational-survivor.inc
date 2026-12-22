@@ -195,8 +195,12 @@ ___msection *ms;)
   gc_section_reset_card_starts (ms);
   if (ms != stack_msection &&
       (ms->gc_flags & ___GC_SEC_VIRGIN_EMPTY) != 0 &&
-      ___GSTATE->setup_params.max_heap == 0 &&
-      ___VMSTATE_FROM_PSTATE(___ps)->mem.custom_msection_alloc_ == 0)
+      gc_policy_allow_full_span_mature (
+        ___GSTATE->setup_params.max_heap,
+        ___VMSTATE_FROM_PSTATE(___ps)->mem.custom_msection_alloc_ != 0,
+        gc_policy_heap_cap_sections (___GSTATE->setup_params.max_heap,
+                                     ___VMSTATE_FROM_PSTATE(___ps)->mem.occupied_words_still_),
+        ___VMSTATE_FROM_PSTATE(___ps)->processor_count))
     {
       ms->active_offset = 0;
       ___U8_STORE_RELEASE(&ms->gc_full_span, 1);
@@ -264,36 +268,79 @@ ___processor_state ___ps;)
     }
 
   ALLOC_MEM_LOCK();
-  if (the_msections == 0 ||
-      alloc_msection == 0 ||
-      (nb_msections_assigned != nb_msections_mature + nb_msections_survivor &&
-       (alloc_msection->next == 0 ||
-        alloc_msection->next->gc_role == 8 ||
-        alloc_msection->next->gc_role == 9)))
-    {
-      if (the_msections != 0 &&
-          alloc_msection != 0 &&
-          gc_policy_allow_ondemand_copy_tospace (___GSTATE->setup_params.max_heap,
-                                                 custom_msection_alloc != 0,
-                                                 gc_is_minor))
-        {
-          ___msection *fresh =
-            splice_fresh_msection_after_without_locking (___VMSTATE_FROM_PSTATE(___ps), &the_msections, alloc_msection);
-          if (fresh != 0)
-            {
-              alloc_msection = fresh;
-              gc_int_store_relaxed (&nb_msections_assigned, nb_msections_assigned + 1);
-              ___VMSTATE_FROM_PSTATE(___ps)->mem.full_compact_radix_dirty_ = 1u;
-              ms = fresh;
-            }
-          else
-            ms = 0;
-        }
-      else
-        ms = 0;
-    }
-  else
-    ms = next_msection_without_locking (___ps, stack_msection);
+  {
+    ___BOOL surv_budget_ok = 1;
+    if (___GSTATE->setup_params.max_heap > 0 && the_msections != 0)
+      {
+        ___virtual_machine_state vms_s = ___VMSTATE_FROM_PSTATE(___ps);
+        int cap_s = gc_policy_heap_cap_sections (___GSTATE->setup_params.max_heap,
+                                                 occupied_words_still);
+        ___BOOL full_d = gc_policy_allow_full_span_mature (___GSTATE->setup_params.max_heap,
+                                                           custom_msection_alloc != 0,
+                                                           cap_s,
+                                                           vms_s->processor_count);
+        int max_s = gc_policy_max_survivor_sections (___GSTATE->setup_params.max_heap,
+                                                     custom_msection_alloc != 0,
+                                                     cap_s,
+                                                     nb_msections_mature,
+                                                     full_d,
+                                                     vms_s->processor_count);
+        int cur_s = 0;
+        ___msection *cs;
+        if (nb_msections_survivor > 0 && survivor_head != 0)
+          {
+            int rem_s = nb_msections_survivor;
+            for (cs = survivor_head; rem_s > 0 && cs != 0; cs = cs->next, rem_s--)
+              if (cs->gc_role == 7)
+                cur_s++;
+          }
+        for (cs = young_head; cs != 0; cs = cs->next)
+          {
+            if (cs->gc_role == 7)
+              cur_s++;
+            if (cs == alloc_msection)
+              break;
+          }
+        if (cur_s >= max_s)
+          surv_budget_ok = 0;
+      }
+    if (!surv_budget_ok)
+      ms = 0;
+    else if (the_msections == 0 ||
+        alloc_msection == 0 ||
+        (nb_msections_assigned != nb_msections_mature + nb_msections_survivor &&
+         (alloc_msection->next == 0 ||
+          alloc_msection->next->gc_role == 8 ||
+          alloc_msection->next->gc_role == 9)))
+      {
+        if (the_msections != 0 &&
+            alloc_msection != 0 &&
+            gc_policy_allow_ondemand_copy_tospace (
+              ___GSTATE->setup_params.max_heap,
+              custom_msection_alloc != 0,
+              gc_is_minor,
+              (the_msections != 0) ? the_msections->nb_sections : 0,
+              gc_policy_heap_cap_sections (___GSTATE->setup_params.max_heap,
+                                           occupied_words_still)))
+          {
+            ___msection *fresh =
+              splice_fresh_msection_after_without_locking (___VMSTATE_FROM_PSTATE(___ps), &the_msections, alloc_msection);
+            if (fresh != 0)
+              {
+                alloc_msection = fresh;
+                gc_int_store_relaxed (&nb_msections_assigned, nb_msections_assigned + 1);
+                ___VMSTATE_FROM_PSTATE(___ps)->mem.full_compact_radix_dirty_ = 1u;
+                ms = fresh;
+              }
+            else
+              ms = 0;
+          }
+        else
+          ms = 0;
+      }
+    else
+      ms = next_msection_without_locking (___ps, stack_msection);
+  }
   ALLOC_MEM_UNLOCK();
 
   if (ms == 0 || ms == stack_msection)
@@ -366,6 +413,9 @@ ___WORD **next_cell_out;)
 
   (void)is_single;
 
+  if (___EXPECT_FALSE(salloc == 0 && surv_heap_start != 0))
+    return 0;
+
 #if ___WS == 4
   while (___EXPECT_FALSE(salloc == 0 ||
                          salloc + words + (subtype >= ___sS64VECTOR ? 2 : 1) > slimit))
@@ -380,6 +430,9 @@ ___WORD **next_cell_out;)
         }
       if (!next_surv_heap_msection (___ps))
         {
+          /* Latch O(1) exhaustion for the remainder of this GC (surv_msection == 0
+           * so seal_surv_msection_pstate ignores it; reset to 0 at next GC setup). */
+          surv_heap_start = ___CAST(___WORD*, 1);
           *salloc_io = 0;
           *slimit_io = 0;
           return 0;
@@ -498,45 +551,6 @@ ___WORD **next_cell_out;)
   *salloc_io = salloc;
   *slimit_io = slimit;
   return 1;
-}
-
-
-/*
- * Post-Minor upgrade of a freshly promoted lower-half (active_offset == 0)
- * mature section to full 1 MiB span (gc_full_span = 1): once copying from the
- * dead upper half has completed, expose [aligned_next .. ___MSECTION_SIZE) as
- * a card-aligned Immix hole so mature sections achieve 100% space utilization.
- */
-___HIDDEN void gc_upgrade_promoted_full_span
-   ___P((___virtual_machine_state ___vms,
-         ___msection *s),
-        (___vms,
-         s)
-___virtual_machine_state ___vms;
-___msection *s;)
-{
-  if (s->gc_full_span == 0 &&
-      s->active_offset == 0 &&
-      ___GSTATE->setup_params.max_heap == 0 &&
-      ___vms->mem.custom_msection_alloc_ == 0)
-    {
-      ___SIZE_TS aligned_next =
-        (s->mature_words + (___GC_CARD_WORDS - 1)) &
-        ~___CAST(___SIZE_TS, ___GC_CARD_WORDS - 1);
-      if (aligned_next < ___MSECTION_SIZE &&
-          (___MSECTION_SIZE - aligned_next) >= ___GC_IMMIX_MIN_HOLE_WORDS)
-        {
-          if (aligned_next > s->mature_words)
-            gc_immix_emit_filler (s, s->base, s->mature_words, aligned_next);
-          s->mature_words = aligned_next;
-          s->gc_full_span = 1;
-          s->major_hole_count = 0;
-          s->major_hole_start = 0;
-          s->major_hole_end = 0;
-          gc_immix_push_hole (s, aligned_next, ___MSECTION_SIZE);
-          gc_record_hole_sec_vmstate (___vms, s);
-        }
-    }
 }
 
 

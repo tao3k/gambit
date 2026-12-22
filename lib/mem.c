@@ -30,6 +30,7 @@
 #include "_mem/section-radix.inc"
 #include "_mem/hint-tables.inc"
 #include "_mem/write-barrier.inc"
+#include "_mem/gc-bounded-budget.inc"
 #include "_mem/immix-pacing.inc"
 #include "_mem/gc-policy-controller.inc"
 #include "_mem/immix-holes.inc"

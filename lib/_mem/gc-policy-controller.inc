@@ -10,6 +10,8 @@
 #ifndef ___GC_POLICY_CONTROLLER_INC
 #define ___GC_POLICY_CONTROLLER_INC
 
+#include "gc-bounded-budget.inc"
+
 
 /* Invariant 1: concurrent SATB only overlaps when >1 mutators are active. */
 static inline ___BOOL gc_policy_allow_concurrent_satb
@@ -117,73 +119,9 @@ ___BOOL sweep_collapsed;)
 }
 
 
-/*
- * Full-span 1 MiB Eden allocation gate (Hardware-Derived Cache Regime):
- * Whenever `max_heap == 0`, no custom msection allocator is installed, and the
- * retained live heap has reached per-core L2 cache capacity (`retained_secs >= l2_secs`),
- * virgin Eden sections use 100% of their 128,000-word span (`gc_full_span = 1`).
- * Heaps smaller than L2 stay on compact half-span Eden sections.
- */
-static inline ___BOOL gc_policy_allow_full_span_eden
-   ___P((int processor_count,
-         int retained_secs,
-         int l2_secs,
-         ___SIZE_TS max_heap,
-         ___BOOL has_custom_alloc,
-         int total_sections),
-        (processor_count,
-         retained_secs,
-         l2_secs,
-         max_heap,
-         has_custom_alloc,
-         total_sections)
-int processor_count;
-int retained_secs;
-int l2_secs;
-___SIZE_TS max_heap;
-___BOOL has_custom_alloc;
-int total_sections;)
-{
-  int unit = (l2_secs > 0) ? l2_secs : 1;
-  (void)processor_count;
-  (void)total_sections;
-  if (max_heap != 0 || has_custom_alloc || retained_secs < unit)
-    return 0;
-  return 1;
-}
-
-
-/*
- * Hardware-parameterized continuous minimum post-GC young runway (proved
- * monotone over unbounded Nat in Lean 4 `regime_min_young_runway_monotone`):
- *   - Forced contraction, explicit `-:m`, bounded `max_heap`, or cache-resident
- *     heaps (`retained_secs < l2_secs`): `0` extra runway.
- *   - Larger heaps (`retained_secs >= l2_secs`): `min(l2_secs, retained_secs / 2)`.
- */
-static inline int gc_policy_min_young_runway
-   ___P((int retained_secs,
-         int l2_secs,
-         ___BOOL force_contract,
-         ___BOOL min_heap_explicit,
-         ___SIZE_TS max_heap),
-        (retained_secs,
-         l2_secs,
-         force_contract,
-         min_heap_explicit,
-         max_heap)
-int retained_secs;
-int l2_secs;
-___BOOL force_contract;
-___BOOL min_heap_explicit;
-___SIZE_TS max_heap;)
-{
-  int unit = (l2_secs > 0) ? l2_secs : 1;
-  int half;
-  if (force_contract || min_heap_explicit || max_heap != 0 || retained_secs < unit)
-    return 0;
-  half = retained_secs >> 1;
-  return (half < unit) ? half : unit;
-}
+/* Full-span Eden & minimum young runway predicates are defined in
+ * `gc-bounded-budget.inc` (included above) via the unified bounded-heap
+ * continuity & conservation algebra. */
 
 
 /*
@@ -485,7 +423,7 @@ static inline ___BOOL gc_policy_small_heap_nepotism_compact
          int major_trigger_secs,
          unsigned int high_survival_streak,
          ___SIZE_TS minor_young_words_since_major,
-         ___SIZE_TS max_heap,
+         ___BOOL bounded_fc_safe,
          ___BOOL has_custom_alloc),
         (mature_secs,
          mature_words,
@@ -493,7 +431,7 @@ static inline ___BOOL gc_policy_small_heap_nepotism_compact
          major_trigger_secs,
          high_survival_streak,
          minor_young_words_since_major,
-         max_heap,
+         bounded_fc_safe,
          has_custom_alloc)
 int mature_secs;
 ___SIZE_TS mature_words;
@@ -501,12 +439,12 @@ ___SIZE_TS confirmed_live_words;
 int major_trigger_secs;
 unsigned int high_survival_streak;
 ___SIZE_TS minor_young_words_since_major;
-___SIZE_TS max_heap;
+___BOOL bounded_fc_safe;
 ___BOOL has_custom_alloc;)
 {
   ___SIZE_TS baseline =
     (confirmed_live_words > ___MSECTION_SIZE) ? confirmed_live_words : ___MSECTION_SIZE;
-  if (max_heap != 0 || has_custom_alloc || high_survival_streak != 0u)
+  if (!bounded_fc_safe || has_custom_alloc || high_survival_streak != 0u)
     return 0;
   if (mature_secs <= 0 ||
       (major_trigger_secs > 0 && mature_secs >= major_trigger_secs))
@@ -632,12 +570,14 @@ int soft_cap_secs;)
 
 /*
  * Invariant 2 (First-Class Full-Span-Safe Cheney Compaction + Predictive
- * Generational Crossover Law):
+ * Generational Crossover Law + Bounded Continuity):
  * Returns 1 when a synchronous Major collection should run single-pass
  * full-span-aware Cheney compaction (`___GC_MODE_FULL`) instead of in-place
  * mark-sweep (`___GC_MODE_FULL_IMMIX`) or a wasted Minor GC that immediately
  * overflows into `FULL_COMPACT` (Appel/Beltway Crossover: `M + E * s >= T`).
- * Under explicit `max_heap > 0`, always prefer in-place `___GC_MODE_FULL_IMMIX`.
+ * Under `max_heap > 0`, admits `FULL_COMPACT` iff `bounded_fc_safe != 0`
+ * (conservation law `Q + live_copy + 2*np <= cap_secs`), smoothly yielding to
+ * in-place `___GC_MODE_FULL_IMMIX` only under tight memory pressure.
  */
 static inline ___BOOL gc_policy_should_use_full_compact
    ___P((int active_mutators,
@@ -646,7 +586,7 @@ static inline ___BOOL gc_policy_should_use_full_compact
          int major_trigger_secs,
          int predicted_post_minor_mature_secs,
          unsigned int high_survival_streak,
-         ___SIZE_TS max_heap,
+         ___BOOL bounded_fc_safe,
          ___BOOL has_custom_alloc,
          ___BOOL force_contract,
          ___BOOL mature_backstop),
@@ -656,7 +596,7 @@ static inline ___BOOL gc_policy_should_use_full_compact
          major_trigger_secs,
          predicted_post_minor_mature_secs,
          high_survival_streak,
-         max_heap,
+         bounded_fc_safe,
          has_custom_alloc,
          force_contract,
          mature_backstop)
@@ -666,12 +606,12 @@ int surv_secs;
 int major_trigger_secs;
 int predicted_post_minor_mature_secs;
 unsigned int high_survival_streak;
-___SIZE_TS max_heap;
+___BOOL bounded_fc_safe;
 ___BOOL has_custom_alloc;
 ___BOOL force_contract;
 ___BOOL mature_backstop;)
 {
-  if (has_custom_alloc || max_heap != 0)
+  if (has_custom_alloc || !bounded_fc_safe)
     return 0;
   if (active_mutators <= 1)
     {
@@ -786,8 +726,9 @@ int soft_cap_secs;)
   int non_stack_cap;
   int min_no_overflow_non_stack;
 
-  if (max_heap == 0 && target_procs > 1 && smp_min_floor_sections > floor_sections)
+  if (target_procs > 1 && smp_min_floor_sections > floor_sections)
     floor_sections = smp_min_floor_sections;
+  (void)max_heap;
   if (gen_cap_sections < floor_sections)
     gen_cap_sections = floor_sections;
 
@@ -821,34 +762,7 @@ int soft_cap_secs;)
 }
 
 
-/*
- * Unified On-Demand Copy To-Space Gate (Zero-Dead-Eden-Overprovision Theorem):
- * During any unbounded copying STW collection (`FULL_COMPACT`, `MINOR`,
- * `MINOR_EVAC`, or `FULL_IMMIX` young promotion) with `max_heap == 0` and no
- * custom allocator, `admit_*` ensures only `2 * np` clean sections upfront and
- * `next_promo_heap_msection` / `next_surv_heap_msection` splice fresh 1 MiB
- * full-span virgin sections on demand strictly for actually surviving objects
- * (pulling O(1) from the warm pool first). Strictly disabled under `max_heap`
- * or custom allocators.
- */
-static inline ___BOOL gc_policy_allow_ondemand_copy_tospace
-   ___P((___SIZE_TS max_heap,
-         ___BOOL has_custom_alloc,
-         int gc_mode),
-        (max_heap,
-         has_custom_alloc,
-         gc_mode)
-___SIZE_TS max_heap;
-___BOOL has_custom_alloc;
-int gc_mode;)
-{
-  if (max_heap != 0 || has_custom_alloc)
-    return 0;
-  return (gc_mode == ___GC_MODE_FULL ||
-          gc_mode == ___GC_MODE_MINOR ||
-          gc_mode == ___GC_MODE_MINOR_EVAC ||
-          gc_mode == ___GC_MODE_FULL_IMMIX);
-}
+/* `gc_policy_allow_ondemand_copy_tospace` is defined in `gc-bounded-budget.inc`. */
 
 
 /*
@@ -881,9 +795,9 @@ unsigned int low_water_streak;)
 {
   if (force_contract)
     return 1;
-  if (sweep_collapsed &&
-      (max_heap != 0 || low_water_streak + 1u >= 4u))
+  if (sweep_collapsed && low_water_streak + 1u >= 4u)
     return 1;
+  (void)max_heap;
   if (low_water_streak + 1u >= 4u &&
       current_target * 2 < recent_history)
     return 1;
@@ -912,6 +826,7 @@ static inline int gc_policy_apply_contraction_deadband
          ___BOOL force_contract,
          ___BOOL sweep_collapsed,
          ___SIZE_TS max_heap,
+         int cap_secs,
          unsigned int *low_water_streak_io),
         (target_nb_sections,
          prev_nb_sections,
@@ -922,6 +837,7 @@ static inline int gc_policy_apply_contraction_deadband
          force_contract,
          sweep_collapsed,
          max_heap,
+         cap_secs,
          low_water_streak_io)
 int target_nb_sections;
 int prev_nb_sections;
@@ -932,6 +848,7 @@ unsigned int high_survival_streak;
 ___BOOL force_contract;
 ___BOOL sweep_collapsed;
 ___SIZE_TS max_heap;
+int cap_secs;
 unsigned int *low_water_streak_io;)
 {
   int unit = (l2_secs > 0) ? l2_secs : 1;
@@ -940,8 +857,10 @@ unsigned int *low_water_streak_io;)
 
   if (base_nb_sections <= 0 || base_nb_sections > prev_nb_sections)
     base_nb_sections = prev_nb_sections;
+  if (max_heap != 0 && cap_secs > 0 && base_nb_sections > cap_secs)
+    base_nb_sections = cap_secs;
 
-  if (force_contract || max_heap != 0 || prev_nb_sections <= 0 ||
+  if (force_contract || (max_heap != 0 && cap_secs <= 0) || prev_nb_sections <= 0 ||
       target_nb_sections >= prev_nb_sections)
     {
       if (low_water_streak_io != 0)
@@ -951,7 +870,8 @@ unsigned int *low_water_streak_io;)
 
   /* Active working band (>= 50% of prev): keep warm base without charging
    * low_water_streak_ so temporary on-demand To-Space headroom never triggers
-   * a premature collapse on cyclic peaks, never returning below target. */
+   * a premature collapse on cyclic peaks, never returning below target
+   * and strictly respecting cap_secs when max_heap > 0. */
   if (target_nb_sections * 2 >= prev_nb_sections)
     {
       if (low_water_streak_io != 0)

@@ -246,7 +246,7 @@ ___BOOL force_contract;)
         {
           int retained_secs = nb_msections_mature + nb_msections_survivor;
           int smp_floor = 0;
-          if (___GSTATE->setup_params.max_heap == 0 && target_processor_count > 1)
+          if (target_processor_count > 1)
             smp_floor =
               retained_secs +
               compute_nb_msections_min(target_processor_count) +
@@ -318,15 +318,14 @@ ___BOOL force_contract;)
 
       SET_MAX(target_nb_sections, lower_bound_nb_sections);
 
-      if (___GSTATE->setup_params.max_heap == 0 && target_processor_count > 1)
+      if (target_processor_count > 1)
         {
           /*
            * Parallel copying GC spreads live objects across per-processor
            * assigned msections, and each processor may acquire a fresh heap
-           * msection immediately after resize_heap. Keep unbounded SMP heaps
-           * above nb_msections_assigned plus per-processor headroom and
-           * still/reserve footprint so active msections are never freed and
-           * post-GC allocation budgets stay positive.
+           * msection immediately after resize_heap. Keep SMP heaps above
+           * nb_msections_assigned plus per-processor headroom (smoothly
+           * clamped by upper_bound_nb_sections below when max_heap > 0).
            */
           int smp_base_sections =
             nb_msections_mature + nb_msections_survivor + compute_nb_msections_min(target_processor_count);
@@ -351,19 +350,20 @@ ___BOOL force_contract;)
 
       if (___GSTATE->setup_params.max_heap > 0)
         {
-          ___SIZE_TS max_heap_words =
-            ___CAST(___SIZE_TS, ___GSTATE->setup_params.max_heap >> ___LWS);
-          if (occupied_words_still >= max_heap_words)
-            upper_bound_nb_sections = 0;
-          else
-            {
-              ___SIZE_TS avail_sections =
-                (max_heap_words - occupied_words_still) / ___MSECTION_SIZE;
-              upper_bound_nb_sections =
-                (avail_sections < target_nb_sections)
-                ? ___CAST(int, avail_sections)
-                : target_nb_sections;
-            }
+          int raw_cap = gc_policy_heap_cap_sections (___GSTATE->setup_params.max_heap,
+                                                     occupied_words_still);
+          ___BOOL full_d = gc_policy_allow_full_span_mature (___GSTATE->setup_params.max_heap,
+                                                             custom_msection_alloc != 0,
+                                                             raw_cap,
+                                                             target_processor_count);
+          int mut_cap = gc_policy_mutator_section_cap (___GSTATE->setup_params.max_heap,
+                                                       raw_cap,
+                                                       nb_msections_mature,
+                                                       nb_msections_survivor,
+                                                       full_d,
+                                                       target_processor_count);
+          upper_bound_nb_sections =
+            (mut_cap < target_nb_sections) ? mut_cap : target_nb_sections;
 
           SET_MIN(target_nb_sections, upper_bound_nb_sections);
         }
@@ -410,19 +410,33 @@ ___BOOL force_contract;)
    * page-fault bloat on tiny p1 heaps). */
   {
     int retained_ms = nb_msections_mature + nb_msections_survivor;
+    int min_proc_secs = compute_nb_msections_min (target_processor_count);
+    int reserve_secs = compute_nb_msections_needed (normal_overflow_reserve);
+    int raw_cap_sec = gc_policy_heap_cap_sections (___GSTATE->setup_params.max_heap,
+                                                   occupied_words_still);
+    ___BOOL full_d_post = gc_policy_allow_full_span_mature (___GSTATE->setup_params.max_heap,
+                                                            custom_msection_alloc != 0,
+                                                            raw_cap_sec,
+                                                            target_processor_count);
+    int cap_sec = gc_policy_mutator_section_cap (___GSTATE->setup_params.max_heap,
+                                                 raw_cap_sec,
+                                                 nb_msections_mature,
+                                                 nb_msections_survivor,
+                                                 full_d_post,
+                                                 target_processor_count);
     int min_young_runway =
       gc_policy_min_young_runway (retained_ms,
                                   ___vms->mem.l2_sections_,
                                   force_contract,
                                   ___GSTATE->mem.min_heap_explicit,
-                                  ___GSTATE->setup_params.max_heap);
+                                  ___GSTATE->setup_params.max_heap,
+                                  cap_sec,
+                                  min_proc_secs,
+                                  reserve_secs);
     int min_post_gc =
-      retained_ms +
-      compute_nb_msections_min(target_processor_count) +
-      compute_nb_msections_needed(normal_overflow_reserve) +
-      min_young_runway;
+      retained_ms + min_proc_secs + reserve_secs + min_young_runway;
     int min_assigned =
-      nb_msections_assigned + compute_nb_msections_needed(normal_overflow_reserve);
+      nb_msections_assigned + reserve_secs;
     int live_target_nb_sections;
     SET_MAX(target_nb_sections, min_assigned);
     SET_MAX(target_nb_sections, min_post_gc);
@@ -440,7 +454,7 @@ ___BOOL force_contract;)
       live_target_nb_sections =
         compute_nb_msections_needed (live_movable) + nb_msections_stacks;
       SET_MAX(live_target_nb_sections, lower_bound_nb_sections);
-      if (___GSTATE->setup_params.max_heap == 0 && target_processor_count > 1)
+      if (target_processor_count > 1)
         {
           int smp_base_sections =
             nb_msections_mature + nb_msections_survivor +
@@ -475,7 +489,6 @@ ___BOOL force_contract;)
       int policy_target_secs = target_nb_sections;
       ___vms->mem.pre_gc_nb_sections_ = 0;
       if (!force_contract &&
-          ___GSTATE->setup_params.max_heap == 0 &&
           prev_nb_sections > 0 &&
           live_target_nb_sections < target_nb_sections &&
           live_target_nb_sections * 2 < prev_nb_sections)
@@ -490,7 +503,10 @@ ___BOOL force_contract;)
          force_contract,
          sweep_collapsed,
          ___GSTATE->setup_params.max_heap,
+         cap_sec,
          &___vms->mem.low_water_streak_);
+      if (___GSTATE->setup_params.max_heap > 0 && target_nb_sections > cap_sec)
+        target_nb_sections = cap_sec;
       if (target_nb_sections < prev_nb_sections)
         decay_target_heap_space_history (___vms, target_heap_space, 1);
       /* Unconditional STW Hint-Table Coherence Barrier (Pillar 1): evict any

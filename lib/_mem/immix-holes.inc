@@ -337,7 +337,13 @@ ___BOOL allow_inplace_recycle;)
     }
   else if ((live_words * 4 < sec->mature_words) ||
            (live_words * 2 < sec->mature_words && sec->major_hole_count == 0) ||
-           (live_words * 3 < sec_cap && (live_words + hole_words) * 4 < sec_cap * 3))
+           (live_words * 3 < sec_cap && (live_words + hole_words) * 4 < sec_cap * 3) ||
+           (___GSTATE->setup_params.max_heap > 0 &&
+            live_words * 4 < sec_cap * 3 &&
+            (___vms->mem.nb_msections_mature_ + ___vms->mem.nb_msections_survivor_ +
+             (___vms->processor_count << 2)) >=
+              gc_policy_heap_cap_sections (___GSTATE->setup_params.max_heap,
+                                           ___vms->mem.occupied_words_still_)))
     {
       /* Fragmented or sparse mature section: mark for STW evacuation. */
       sec->gc_role = 2;
@@ -715,6 +721,49 @@ ___msection *s;)
 
   if (___vms->mem.young_head_ == 0)
     ___vms->mem.young_head_ = s;
+}
+
+
+/*
+ * Post-Minor upgrade of a freshly promoted lower-half (active_offset == 0)
+ * mature section to full 1 MiB span (gc_full_span = 1): once copying from the
+ * dead upper half has completed, expose [aligned_next .. ___MSECTION_SIZE) as
+ * a card-aligned Immix hole so mature sections achieve 100% space utilization.
+ */
+___HIDDEN void gc_upgrade_promoted_full_span
+   ___P((___virtual_machine_state ___vms,
+         ___msection *s),
+        (___vms,
+         s)
+___virtual_machine_state ___vms;
+___msection *s;)
+{
+  if (s->gc_full_span == 0 &&
+      s->active_offset == 0 &&
+      gc_policy_allow_full_span_mature (
+        ___GSTATE->setup_params.max_heap,
+        ___vms->mem.custom_msection_alloc_ != 0,
+        gc_policy_heap_cap_sections (___GSTATE->setup_params.max_heap,
+                                     ___vms->mem.occupied_words_still_),
+        ___vms->processor_count))
+    {
+      ___SIZE_TS aligned_next =
+        (s->mature_words + (___GC_CARD_WORDS - 1)) &
+        ~___CAST(___SIZE_TS, ___GC_CARD_WORDS - 1);
+      if (aligned_next < ___MSECTION_SIZE &&
+          (___MSECTION_SIZE - aligned_next) >= ___GC_IMMIX_MIN_HOLE_WORDS)
+        {
+          if (aligned_next > s->mature_words)
+            gc_immix_emit_filler (s, s->base, s->mature_words, aligned_next);
+          s->mature_words = aligned_next;
+          s->gc_full_span = 1;
+          s->major_hole_count = 0;
+          s->major_hole_start = 0;
+          s->major_hole_end = 0;
+          gc_immix_push_hole (s, aligned_next, ___MSECTION_SIZE);
+          gc_record_hole_sec_vmstate (___vms, s);
+        }
+    }
 }
 
 /*---------------------------------------------------------------------------*/

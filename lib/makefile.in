@@ -106,7 +106,7 @@ OS_TTY_SOURCES = _os_tty/extensible-string.inc _os_tty/tty-mode-settings.inc \
 MEMORY_SOURCES = _mem/configuration.inc _mem/heap-parameters.inc \
   _mem/adaptive-scaling.inc _mem/aligned-and-rc-allocation.inc \
   _mem/movable-sections.inc _mem/section-radix.inc \
-  _mem/hint-tables.inc _mem/write-barrier.inc _mem/gc-policy-controller.inc _mem/immix-pacing.inc _mem/immix-holes.inc _mem/native-scope-gate.inc \
+  _mem/hint-tables.inc _mem/write-barrier.inc _mem/gc-bounded-budget.inc _mem/gc-policy-controller.inc _mem/immix-pacing.inc _mem/immix-holes.inc _mem/native-scope-gate.inc \
   _mem/permanent-allocation.inc \
   _mem/still-and-object-allocation.inc _mem/symbols-and-keywords.inc \
   _mem/diagnostics.inc _mem/heap-sections.inc _mem/generational-survivor.inc \

@@ -405,7 +405,6 @@ ___processor_state ___ps;)
      * bloat (`total > 2 * active + 2 * satb_floor`, without double-counting
      * `satb_floor`) requires `resize_heap` to make progress. */
     if (phase == ___GC_MAJOR_IDLE &&
-        ___GSTATE->setup_params.max_heap == 0 &&
         !___GSTATE->mem.min_heap_explicit &&
         ___vms->mem.the_msections_ != 0 &&
         ___ps->mem.local_young_reclaimed_words_ >= (___CAST(___SIZE_TS, ___MSECTION_SIZE) << 1))

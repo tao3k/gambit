@@ -262,6 +262,19 @@ ___virtual_machine_state ___vms;)
         }
     }
 
+  if (___vms->mem.gc_tier_ != ___GC_TIER_FLAT_COPY)
+    {
+      int np = ___vms->processor_count;
+      int pi;
+      for (pi = 0; pi < np; pi++)
+        {
+          ___processor_state pps = ___PSTATE_FROM_PROCESSOR_ID(pi, ___vms);
+          if (pps->mem.heap_msection_ != 0 &&
+              pps->mem.heap_msection_ == pps->mem.stack_msection_)
+            gc_verify_fail ("seal_post", "tier2_promo_shared_stack_msection", pi, 0);
+        }
+    }
+
   if (___vms->mem.evac_tracked_count_ < 0 ||
       ___vms->mem.evac_tracked_count_ > ___GC_EVAC_TRACKED_CAP)
     gc_verify_fail ("seal_post", "evac_tracked_count_out_of_range",
@@ -680,9 +693,11 @@ ___virtual_machine_state ___vms;)
                                       unsigned int dcidx = ___CAST(unsigned int,
                                         (___CAST(___UWORD, &p[1 + j]) & ___GC_MSECTION_ALIGN_MASK)
                                         >> (___GC_CARD_SHIFT_WORDS + ___LWS));
-                                      if (cbytes[dcidx] != 0)
+                                      if (cbytes[dcidx] != 0 ||
+                                          ___vms->mem.gc_is_minor_ == ___GC_MODE_FULL ||
+                                          ___GC_ATOMIC_LOAD_ACQUIRE(&___vms->mem.major_phase_) == ___GC_MAJOR_IDLE)
                                         gc_verify_fail ("post_gc_deep",
-                                                        "dirty_card_dangling_ptr_to_young_sec",
+                                                        "dangling_ptr_to_young_sec",
                                                         cur->pos, dst->pos);
                                     }
                                   if (dst != 0 && dst->gc_gen == 2 &&

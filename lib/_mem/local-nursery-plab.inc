@@ -30,9 +30,15 @@ ___processor_state ___ps;)
   ___msection *cand = 0;
 
   if (___ps->mem.plab_acquired_this_round_ >= ___GC_MAX_LOCAL_PLABS_PER_ROUND ||
-      ___GSTATE->setup_params.max_heap != 0 ||
-      ___vms->mem.custom_msection_alloc_ != 0 ||
-      ___vms->mem.the_msections_ == 0)
+      ___vms->mem.the_msections_ == 0 ||
+      !gc_policy_allow_local_nursery_plab (
+        ___GSTATE->setup_params.max_heap,
+        ___vms->mem.custom_msection_alloc_ != 0,
+        ___vms->mem.nb_msections_mature_ + ___vms->mem.nb_msections_survivor_,
+        ___vms->mem.the_msections_->nb_sections,
+        gc_policy_heap_cap_sections (___GSTATE->setup_params.max_heap,
+                                     ___vms->mem.occupied_words_still_),
+        ___vms->processor_count))
     return 0;
 
   ALLOC_MEM_LOCK();
@@ -391,11 +397,21 @@ ___SIZE_TS surv_words;)
   ___SIZE_TS need = surv_words + 64;
   ___BOOL satb_on = (___ps->mem.satb_active_ != 0);
 
-  if (surv_words == 0 ||
-      ___WORD_LOAD_RELAXED(&___ps->mem.local_young_escaped_) != 0 ||
-      ___GSTATE->setup_params.max_heap != 0 ||
-      ___VMSTATE_FROM_PSTATE(___ps)->mem.custom_msection_alloc_ != 0)
-    return 0;
+  {
+    ___virtual_machine_state plab_vms = ___VMSTATE_FROM_PSTATE(___ps);
+    int plab_total = (plab_vms->mem.the_msections_ != 0) ? plab_vms->mem.the_msections_->nb_sections : 0;
+    if (surv_words == 0 ||
+        ___WORD_LOAD_RELAXED(&___ps->mem.local_young_escaped_) != 0 ||
+        !gc_policy_allow_local_nursery_plab (
+          ___GSTATE->setup_params.max_heap,
+          plab_vms->mem.custom_msection_alloc_ != 0,
+          plab_vms->mem.nb_msections_mature_ + plab_vms->mem.nb_msections_survivor_,
+          plab_total,
+          gc_policy_heap_cap_sections (___GSTATE->setup_params.max_heap,
+                                       plab_vms->mem.occupied_words_still_),
+          plab_vms->processor_count))
+      return 0;
+  }
 
   if (plab_sec == 0 ||
       ___CAST(___SIZE_TS, ___ps->mem.plab_limit_ - ___ps->mem.plab_ptr_) < need)

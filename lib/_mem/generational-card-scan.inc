@@ -256,13 +256,25 @@ ___msection *sec;)
   ___WORD *half_base;
   ___WORD *half_end;
   ___WORD *p;
-  if (sec == 0 || sec->gc_gen != 1)
+  if (sec == 0)
     return;
-  if (sec->gc_role != 1 && sec->gc_role != 2 && sec->gc_role != 3)
-    return;
-  /* O(1) leaf-section skip: sections proven pointer-free at sweep
-   * (and never hole-reopened since) cannot point into evacuated blocks. */
-  if ((sec->gc_flags & ___GC_SEC_HAS_PTRS) == 0)
+  if (sec->gc_gen == 1)
+    {
+      if (sec->gc_role != 1 && sec->gc_role != 2 && sec->gc_role != 3)
+        return;
+      /* O(1) leaf-section skip: mature sections proven pointer-free at sweep
+       * (and never hole-reopened since) cannot point into evacuated blocks. */
+      if ((sec->gc_flags & ___GC_SEC_HAS_PTRS) == 0)
+        return;
+    }
+  else if (sec->gc_gen == 2)
+    {
+      /* In-place Beltway Survivor cohorts survive MINOR_EVAC in place and must
+       * also rewrite any pointers targeting evacuated mature sections. */
+      if (sec->gc_role != 7)
+        return;
+    }
+  else
     return;
 
   half_base = sec->base + sec->active_offset;
@@ -349,15 +361,21 @@ ___PSDKR)
           if (dsec != 0 && ___WORD_LOAD_ACQUIRE(&dsec->evac_inbound_hinted) == 0)
             scan_one_evac_mature_section (___PSP ___vms, dsec);
         }
+      if (___vms->mem.nb_msections_survivor_ > 0 && ___vms->mem.survivor_head_ != 0)
+        {
+          ___msection *ss = ___vms->mem.survivor_head_;
+          int sidx;
+          for (sidx = 0; sidx < ___vms->mem.nb_msections_survivor_ && ss != 0; sidx++, ss = ss->next)
+            if ((sidx % active_n) == active_rank && ss->gc_gen == 2 && ss->gc_role == 7)
+              scan_one_evac_mature_section (___PSP ___vms, ss);
+        }
       return;
     }
 
   sec = ___vms->mem.the_msections_->head;
 
   {
-    int scan_n = (gc_is_minor == ___GC_MODE_MINOR_EVAC)
-                 ? mature_n
-                 : (mature_n + ___vms->mem.nb_msections_survivor_);
+    int scan_n = mature_n + ___vms->mem.nb_msections_survivor_;
     for (sec_idx = 0; sec_idx < scan_n && sec != 0; sec_idx++, sec = sec->next)
       {
         if ((sec_idx % active_n) != active_rank)

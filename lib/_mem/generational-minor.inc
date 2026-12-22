@@ -13,104 +13,8 @@
  * msection allocators, or high mature occupancy run Full GC; steady-state
  * allocation-triggered collections run O(Y + dirty) Minor GC.
  */
-static inline int gc_admit_full_immix
-   ___P((___virtual_machine_state ___vms,
-         int np,
-         int total_sec,
-         int mature_sec,
-         int young_sec,
-         int used_full_eden),
-        (___vms,
-         np,
-         total_sec,
-         mature_sec,
-         young_sec,
-         used_full_eden)
-___virtual_machine_state ___vms;
-int np;
-int total_sec;
-int mature_sec;
-int young_sec;
-int used_full_eden;)
-{
-  /* Full non-moving Immix GC promotes all live Eden + Survivor into Mature
-   * before sweeping Mature in-place. Under unbounded heaps, unified
-   * on-demand To-Space splicing supplies additional promo sections strictly
-   * for surviving objects; only ensure 2*np clean young sections upfront. */
-  if (___GSTATE->setup_params.max_heap == 0 &&
-      ___vms->mem.custom_msection_alloc_ == 0)
-    {
-      int fc_need_young = 2 * np;
-      if (young_sec - used_full_eden < fc_need_young)
-        {
-          int add_secs = fc_need_young - (young_sec - used_full_eden);
-          int needed_total = total_sec + add_secs;
-          adjust_msections (___vms, &___vms->mem.the_msections_, needed_total);
-          gc_refresh_young_head (___vms);
-          gc_radix_rebuild (___vms);
-          young_sec = ___vms->mem.the_msections_->nb_sections - mature_sec - ___vms->mem.nb_msections_survivor_;
-        }
-      if (young_sec - used_full_eden < 2 * np)
-        return ___GC_MODE_FULL;
-      return ___GC_MODE_FULL_IMMIX;
-    }
-  if (young_sec - used_full_eden < 2 * np)
-    return ___GC_MODE_FULL;
-  return ___GC_MODE_FULL_IMMIX;
-}
-
-
-static inline int gc_admit_full_compact
-   ___P((___virtual_machine_state ___vms,
-         int np,
-         int total_sec,
-         int mature_sec,
-         int young_sec,
-         int used_full_eden),
-        (___vms,
-         np,
-         total_sec,
-         mature_sec,
-         young_sec,
-         used_full_eden)
-___virtual_machine_state ___vms;
-int np;
-int total_sec;
-int mature_sec;
-int young_sec;
-int used_full_eden;)
-{
-  /* Full-span-safe Cheney compaction (___GC_MODE_FULL):
-   * Quarantine all full-span sections (gc_full_span != 0) as read-only
-   * from-space. Under unbounded heaps without custom allocators, ensure
-   * only `2 * np` clean sections upfront (np stacks + np initial promo
-   * destinations); any additional To-Space required by actual surviving
-   * live bytes is spliced on demand from the warm pool inside
-   * `next_promo_heap_msection`, eliminating worst-case L + E mmap bloat. */
-  ___msection *cs;
-  int clean_secs = 0;
-
-  ___vms->mem.major_deferred_compact_pending_ = 0;
-  ___vms->mem.minor_pre_mature_words_ = ___vms->mem.occupied_words_mature_movable_;
-  if (___GSTATE->setup_params.max_heap != 0)
-    return gc_admit_full_immix (___vms, np, total_sec, mature_sec, young_sec, used_full_eden);
-  for (cs = ___vms->mem.the_msections_->head; cs != 0; cs = cs->next)
-    {
-      if (cs->gc_full_span == 0)
-        clean_secs++;
-    }
-  if (clean_secs < 2 * np)
-    {
-      int add_secs = 2 * np - clean_secs;
-      int needed_total = total_sec + add_secs;
-      adjust_msections (___vms, &___vms->mem.the_msections_, needed_total);
-      if (___vms->mem.the_msections_->nb_sections < needed_total)
-        return gc_admit_full_immix (___vms, np, total_sec, mature_sec, young_sec, used_full_eden);
-      gc_refresh_young_head (___vms);
-      gc_radix_rebuild (___vms);
-    }
-  return ___GC_MODE_FULL;
-}
+/* `gc_admit_full_immix` and `gc_admit_full_compact` are defined in
+ * `generational-minor-order.inc` (included immediately above). */
 
 
 ___HIDDEN int gc_select_minor_or_full
@@ -146,9 +50,71 @@ ___BOOL force_contract;)
   mature_sec = ___vms->mem.nb_msections_mature_;
   young_sec = total_sec - mature_sec - ___vms->mem.nb_msections_survivor_;
 
+  int cap_sec = gc_policy_heap_cap_sections (___GSTATE->setup_params.max_heap,
+                                             ___vms->mem.occupied_words_still_);
+  ___BOOL full_dest = gc_policy_allow_full_span_mature (
+    ___GSTATE->setup_params.max_heap,
+    ___vms->mem.custom_msection_alloc_ != 0,
+    cap_sec,
+    np);
+  ___SIZE_TS half_cap = (___MSECTION_SIZE >> 1) - 64;
+  ___SIZE_TS full_cap = ___MSECTION_SIZE - 64;
+  ___SIZE_TS dest_cap = full_dest ? full_cap : half_cap;
+  int half_secs = 0;
+  int virgin_secs = 0;
+  ___BOOL bounded_fc_safe = 1;
+
+  for (p = 0; p < np; p++)
+    {
+      ___processor_state ps = ___PSTATE_FROM_PROCESSOR_ID(p, ___vms);
+      ___SIZE_TS heap_w =
+        (ps->mem.alloc_heap_ptr_ > ps->mem.alloc_heap_start_)
+        ? ___CAST(___SIZE_TS, ps->mem.alloc_heap_ptr_ - ps->mem.alloc_heap_start_)
+        : 0;
+      ___SIZE_TS stack_w =
+        (ps->mem.alloc_stack_start_ > ps->mem.alloc_stack_ptr_)
+        ? ___CAST(___SIZE_TS, ps->mem.alloc_stack_start_ - ps->mem.alloc_stack_ptr_)
+        : 0;
+      total_young_words += ps->mem.words_prev_msections_ + heap_w + stack_w;
+    }
+
+  if (___GSTATE->setup_params.max_heap > 0)
+    {
+      ___msection *qs;
+      ___SIZE_TS all_live_w =
+        ___vms->mem.occupied_words_mature_movable_ +
+        ___vms->mem.occupied_words_survivor_ +
+        total_young_words;
+      ___SIZE_TS required_w =
+        all_live_w + (all_live_w >> 3) + ___CAST(___SIZE_TS, 16 * np) +
+        ___CAST(___SIZE_TS, np) * dest_cap;
+      for (qs = ___vms->mem.the_msections_->head; qs != 0; qs = qs->next)
+        {
+          if (qs->gc_full_span == 0)
+            {
+              if (qs->gc_gen == 0 && (qs->gc_flags & ___GC_SEC_VIRGIN_EMPTY) != 0)
+                virgin_secs++;
+              else
+                half_secs++;
+            }
+        }
+      bounded_fc_safe = gc_policy_bounded_full_compact_safe (
+        ___GSTATE->setup_params.max_heap,
+        ___vms->mem.custom_msection_alloc_ != 0,
+        cap_sec,
+        total_sec,
+        half_secs,
+        virgin_secs,
+        full_dest,
+        half_cap,
+        full_cap,
+        required_w,
+        np);
+    }
+
   if (___vms->mem.gc_tier_ == ___GC_TIER_GEN_CONCURRENT &&
       np <= 1 &&
-      ___GSTATE->setup_params.max_heap == 0 &&
+      bounded_fc_safe &&
       requested_words_still == 0 &&
       ___vms->mem.target_processor_count_ == np &&
       (mature_sec > 0 || ___vms->mem.nb_msections_survivor_ > 0) &&
@@ -163,12 +129,9 @@ ___BOOL force_contract;)
         force_contract,
         &___vms->mem.gc_tier_down_streak_))
     {
-      /* Quiescent STW collapse from Tier 2 back to barrier-free Tier 1 Flat-Copy:
-       * quarantine all mature/survivor sections and copy survivors into a compact
-       * young section via FULL_COMPACT, releasing excess sections and zeroing wb_fast_mask_. */
       int mode;
       ___vms->mem.gc_tier_ = ___GC_TIER_FLAT_COPY;
-      mode = gc_admit_full_compact (___vms, np, total_sec, mature_sec, young_sec, 0);
+      mode = gc_admit_full_compact (___vms, np, total_sec, mature_sec, young_sec, 0, cap_sec, bounded_fc_safe);
       if (mode != ___GC_MODE_FULL)
         ___vms->mem.gc_tier_ = ___GC_TIER_GEN_CONCURRENT;
       return mode;
@@ -262,24 +225,32 @@ ___BOOL force_contract;)
                                              ___vms->mem.major_trigger_mature_sections_,
                                              0,
                                              ___vms->mem.high_survival_streak_,
-                                             ___GSTATE->setup_params.max_heap,
+                                             bounded_fc_safe,
                                              ___vms->mem.custom_msection_alloc_ != 0,
                                              force_contract,
                                              0))
-        return gc_admit_full_compact (___vms, np, total_sec, mature_sec, young_sec, used_full_eden);
-      return gc_admit_full_immix (___vms, np, total_sec, mature_sec, young_sec, used_full_eden);
+        return gc_admit_full_compact (___vms, np, total_sec, mature_sec, young_sec, used_full_eden, cap_sec, bounded_fc_safe);
+      return gc_admit_full_immix (___vms, np, total_sec, mature_sec, young_sec, used_full_eden, cap_sec, bounded_fc_safe);
     }
 
-  /* Under max_heap, proactively run Full Immix GC before mature space crowds the cap. */
-  if (___GSTATE->setup_params.max_heap > 0)
+  /* Under max_heap, proactively reclaim only when mature+survivor sections
+   * physically crowd the cap (leaving < 2*np young sections) or when live
+   * mature words genuinely exceed half the cap — avoiding repeated FULL_IMMIX
+   * storms while swept mature Immix holes still have free space for Minor GC. */
+  if (___GSTATE->setup_params.max_heap > 0 &&
+      (cap_sec <= np + 2 ||
+       (mature_sec + ___vms->mem.nb_msections_survivor_ + (np << 1) >= cap_sec &&
+        ___vms->mem.major_evac_pending_ == 0) ||
+       (___vms->mem.major_evac_pending_ == 0 &&
+        ___WORD_LOAD_RELAXED(&___vms->mem.minor_young_words_since_major_) >= ___CAST(___WORD, ___MSECTION_SIZE) &&
+        compute_nb_msections_needed (___vms->mem.occupied_words_mature_movable_ +
+                                     ___vms->mem.occupied_words_survivor_) * 2 >= (cap_sec - np) &&
+        ___vms->mem.major_trigger_mature_sections_ > 0 &&
+        mature_sec >= ___vms->mem.major_trigger_mature_sections_)))
     {
-      ___SIZE_TS max_w = ___GSTATE->setup_params.max_heap >> ___LWS;
-      ___SIZE_TS still_w = ___vms->mem.occupied_words_still_;
-      int cap_sec = (max_w > still_w)
-                    ? ___CAST(int, (max_w - still_w) / ___MSECTION_SIZE)
-                    : 0;
-      if (cap_sec <= np + 2 || (mature_sec + ___vms->mem.nb_msections_survivor_) * 2 >= (cap_sec - np))
-        return (young_sec - used_full_eden < 2 * np) ? ___GC_MODE_FULL : ___GC_MODE_FULL_IMMIX;
+      if (bounded_fc_safe && ___sync_active_mutator_count (___vms) <= 1)
+        return gc_admit_full_compact (___vms, np, total_sec, mature_sec, young_sec, used_full_eden, cap_sec, bounded_fc_safe);
+      return gc_admit_full_immix (___vms, np, total_sec, mature_sec, young_sec, used_full_eden, cap_sec, bounded_fc_safe);
     }
 
   /* Word-budgeted incremental evacuation: bound copied live words per STW Minor
@@ -486,25 +457,9 @@ ___BOOL force_contract;)
     if (evac_count == 0 || evac_count >= total_cand_count)
       ___vms->mem.major_evac_pending_ = 0;
 
-    /* Compute total Eden allocation words before Minor vs FULL_COMPACT admission
-     * so the Appel/Beltway Crossover Law (`M + E * s >= T`) can skip wasted
-     * Minor promotions that would immediately trigger FULL_COMPACT on the next GC. */
-    for (p = 0; p < np; p++)
-      {
-        ___processor_state ps = ___PSTATE_FROM_PROCESSOR_ID(p, ___vms);
-        ___SIZE_TS heap_w =
-          (ps->mem.alloc_heap_ptr_ > ps->mem.alloc_heap_start_)
-          ? ___CAST(___SIZE_TS, ps->mem.alloc_heap_ptr_ - ps->mem.alloc_heap_start_)
-          : 0;
-        ___SIZE_TS stack_w =
-          (ps->mem.alloc_stack_start_ > ps->mem.alloc_stack_ptr_)
-          ? ___CAST(___SIZE_TS, ps->mem.alloc_stack_start_ - ps->mem.alloc_stack_ptr_)
-          : 0;
-        total_young_words += ps->mem.words_prev_msections_ + heap_w + stack_w;
-      }
-
-    /* Single-active-mutator unbounded Major/Crossover trigger or multi-active
-     * 2x mature backstop: route through the unified GC policy controller. */
+    /* Single-active-mutator Major/Crossover trigger or multi-active 2x mature
+     * backstop: route through the unified GC policy controller (`bounded_fc_safe`
+     * enforces smooth continuity under `max_heap > 0`). */
     {
       int active_muts = ___sync_active_mutator_count (___vms);
       ___SIZE_TS pred_eden_surv_w =
@@ -534,9 +489,9 @@ ___BOOL force_contract;)
       if (evac_count == 0 &&
           allow_sla_compact &&
           ___vms->mem.major_deferred_compact_pending_ != 0 &&
-          ___GSTATE->setup_params.max_heap == 0 &&
+          bounded_fc_safe &&
           ___vms->mem.custom_msection_alloc_ == 0)
-        return gc_admit_full_compact (___vms, np, total_sec, mature_sec, young_sec, used_full_eden);
+        return gc_admit_full_compact (___vms, np, total_sec, mature_sec, young_sec, used_full_eden, cap_sec, bounded_fc_safe);
       if (evac_count == 0 &&
           allow_sla_compact &&
           gc_policy_should_use_full_compact (active_muts,
@@ -545,11 +500,11 @@ ___BOOL force_contract;)
                                              ___vms->mem.major_trigger_mature_sections_,
                                              predicted_post_minor,
                                              ___vms->mem.high_survival_streak_,
-                                             ___GSTATE->setup_params.max_heap,
+                                             bounded_fc_safe,
                                              ___vms->mem.custom_msection_alloc_ != 0,
                                              0,
                                              mature_backstop))
-        return gc_admit_full_compact (___vms, np, total_sec, mature_sec, young_sec, used_full_eden);
+        return gc_admit_full_compact (___vms, np, total_sec, mature_sec, young_sec, used_full_eden, cap_sec, bounded_fc_safe);
       if (evac_count == 0 &&
           allow_sla_compact &&
           ___GC_ATOMIC_LOAD_ACQUIRE(&___vms->mem.major_phase_) == ___GC_MAJOR_IDLE &&
@@ -560,16 +515,12 @@ ___BOOL force_contract;)
             ___vms->mem.major_trigger_mature_sections_,
             ___vms->mem.high_survival_streak_,
             ___CAST(___SIZE_TS, ___WORD_LOAD_ACQUIRE(&___vms->mem.minor_young_words_since_major_)),
-            ___GSTATE->setup_params.max_heap,
+            bounded_fc_safe,
             ___vms->mem.custom_msection_alloc_ != 0))
-        return gc_admit_full_compact (___vms, np, total_sec, mature_sec, young_sec, used_full_eden);
+        return gc_admit_full_compact (___vms, np, total_sec, mature_sec, young_sec, used_full_eden, cap_sec, bounded_fc_safe);
       if (mature_backstop)
-        return gc_admit_full_immix (___vms, np, total_sec, mature_sec, young_sec, used_full_eden);
+        return gc_admit_full_immix (___vms, np, total_sec, mature_sec, young_sec, used_full_eden, cap_sec, bounded_fc_safe);
     }
-
-    if (___GSTATE->setup_params.max_heap != 0 &&
-        young_sec - used_full_eden < 2 * np + 1)
-      return gc_admit_full_immix (___vms, np, total_sec, mature_sec, young_sec, used_full_eden);
 
     ___vms->mem.minor_young_allocated_words_ = total_young_words;
     ___vms->mem.minor_pre_mature_words_ = ___vms->mem.occupied_words_mature_movable_;
@@ -581,9 +532,9 @@ ___BOOL force_contract;)
                                        ___vms->mem.l2_sections_,
                                        ___vms->mem.surv_demand_active_ != 0,
                                        ___vms->mem.perm_build_streak_);
-      ___BOOL full_dest =
-        (___GSTATE->setup_params.max_heap == 0 && ___vms->mem.custom_msection_alloc_ == 0);
-      ___SIZE_TS dest_cap = full_dest ? (___MSECTION_SIZE - 64) : ((___MSECTION_SIZE >> 1) - 64);
+      int bounded_avail_clean =
+        (young_sec - used_full_eden) +
+        ((___GSTATE->setup_params.max_heap > 0 && cap_sec > total_sec) ? (cap_sec - total_sec) : 0);
       unsigned char beltway_age =
         gc_policy_beltway_promote_age (want_surv,
                                        (evac_count > 0) ? ___GC_MODE_MINOR_EVAC : ___GC_MODE_MINOR);
@@ -609,10 +560,8 @@ ___BOOL force_contract;)
           (want_surv ? (2 * np + 2) : (np + 1));
 
         if (___GSTATE->setup_params.max_heap != 0 && want_surv &&
-            young_sec - used_full_eden - np < max_promo_sections)
+            bounded_avail_clean - np < max_promo_sections)
           {
-            /* Under tight max_heap, disable Survivor band before forfeiting Minor GC
-             * to Full Immix GC, keeping worst-case promotion headroom strictly sound. */
             want_surv = 0;
             total_copy_words =
               total_young_words + ___vms->mem.occupied_words_survivor_ + evac_words;
@@ -621,20 +570,29 @@ ___BOOL force_contract;)
           }
       }
 
-      if (___GSTATE->setup_params.max_heap == 0 &&
-          ___vms->mem.custom_msection_alloc_ == 0)
+      if (___GSTATE->setup_params.max_heap != 0 &&
+          bounded_avail_clean - np < max_promo_sections)
         {
-          /* Unified On-Demand To-Space for unbounded Minor/Minor-Evac: ensure
-           * only initial stack + promo/survivor destination slots upfront so
-           * 0%-survival infant-mortality heaps never pre-expand by +E. */
+          if (bounded_fc_safe && ___sync_active_mutator_count (___vms) <= 1)
+            return gc_admit_full_compact (___vms, np, total_sec, mature_sec, young_sec, used_full_eden, cap_sec, bounded_fc_safe);
+          return gc_admit_full_immix (___vms, np, total_sec, mature_sec, young_sec, used_full_eden, cap_sec, bounded_fc_safe);
+        }
+
+      if (___vms->mem.custom_msection_alloc_ == 0)
+        {
+          /* Unified On-Demand To-Space for both unbounded and bounded Minor/Minor-Evac:
+           * ensure initial stack + promo/survivor destination slots upfront (capped at
+           * `cap_sec` when bounded); additional promo sections splice on demand up to `cap_sec`. */
           int min_clean = want_surv ? (3 * np) : (2 * np);
           if (young_sec - used_full_eden < min_clean)
             {
               int add_secs = min_clean - (young_sec - used_full_eden);
               int needed_total = total_sec + add_secs;
+              if (___GSTATE->setup_params.max_heap > 0 && needed_total > cap_sec)
+                return gc_admit_full_immix (___vms, np, total_sec, mature_sec, young_sec, used_full_eden, cap_sec, bounded_fc_safe);
               adjust_msections (___vms, &___vms->mem.the_msections_, needed_total);
               if (___vms->mem.the_msections_->nb_sections < needed_total)
-                return (young_sec - used_full_eden < 2 * np) ? ___GC_MODE_FULL : ___GC_MODE_FULL_IMMIX;
+                return gc_admit_full_immix (___vms, np, total_sec, mature_sec, young_sec, used_full_eden, cap_sec, bounded_fc_safe);
               gc_refresh_young_head (___vms);
               gc_radix_rebuild (___vms);
             }
@@ -642,8 +600,7 @@ ___BOOL force_contract;)
       else if (young_sec - used_full_eden - np < max_promo_sections ||
                (full_dest && virgin_secs < max_promo_sections))
         {
-          /* Bounded max_heap: never expand beyond cap; fall back cleanly. */
-          return (young_sec - used_full_eden < 2 * np) ? ___GC_MODE_FULL : ___GC_MODE_FULL_IMMIX;
+          return gc_admit_full_immix (___vms, np, total_sec, mature_sec, young_sec, used_full_eden, cap_sec, bounded_fc_safe);
         }
       ___vms->mem.minor_surv_enabled_ = want_surv ? 1 : 0;
     }
@@ -806,7 +763,9 @@ ___virtual_machine_state ___vms;)
                   if (s->minor_scan_dirty != 0)
                     s->card_bytes_clean = 0;
                   ___WORD_STORE_RELEASE(&s->card_dirty_any, 0);
-                  if (is_evac && s->gc_gen == 1 && (s->gc_role == 1 || s->gc_role == 2))
+                  if (is_evac &&
+                      ((s->gc_gen == 1 && (s->gc_role == 1 || s->gc_role == 2)) ||
+                       (s->gc_gen == 2 && s->gc_role == 7)))
                     {
                       if (s->card_bytes_clean == 0)
                         {
@@ -952,9 +911,22 @@ ___virtual_machine_state ___vms;)
             }
           else
             {
-              gc_section_reset_cards (stack_msection);
-              gc_section_reset_card_starts (stack_msection);
-              set_heap_msection_possibly_sharing_with_stack (___ps, stack_msection);
+              ___msection *fresh = 0;
+              if (gc_policy_allow_ondemand_copy_tospace (
+                    ___GSTATE->setup_params.max_heap,
+                    ___vms->mem.custom_msection_alloc_ != 0,
+                    ___vms->mem.gc_is_minor_,
+                    (the_msections != 0) ? the_msections->nb_sections : 0,
+                    gc_policy_heap_cap_sections (___GSTATE->setup_params.max_heap,
+                                                 ___vms->mem.occupied_words_still_)))
+                fresh = splice_fresh_msection_after_without_locking (___vms, &the_msections, alloc_msection);
+              if (fresh == 0)
+                fatal_heap_overflow ();
+              alloc_msection = fresh;
+              fresh->gc_role = 1;
+              set_promo_heap_msection (___ps, fresh);
+              nb_msections_assigned++;
+              ___vms->mem.full_compact_radix_dirty_ = 1u;
             }
         }
 
