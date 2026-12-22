@@ -1,35 +1,17 @@
 /*---------------------------------------------------------------------------*/
 
 /*
- * Unified GC Policy Controller (formally verified in Lean 4 + Quint:
- * `GcPolicyAndCompactionRefinement.lean` & `gc_policy_and_compaction.qnt`).
- *
- * Centralizes all heap-mode selection, concurrency gating, Beltway FIFO
- * Survivor aging, and MemBalancer/Lyapunov nursery sizing into pure decision
- * functions with explicit invariants:
- *   1. Zero-waste single-core concurrency contract: `processor_count == 1`
- *      never arms concurrent SATB marking (`satb_active_ = 1`).
- *   2. Full-span-safe Cheney compaction (`___GC_MODE_FULL`): preferred for
- *      single-core Major collections and unbounded backstop / explicit
- *      contraction so dead mature cohorts reclaim in one linear pass.
- *   3. Beltway FIFO Survivor age-ring: age-1 cohorts remain in-place with
- *      dirty-card tracking (zero re-copy); age >= promote_age promotes
- *      oldest-first to Mature or frees dead in O(1).
- *   4. Bounded MemBalancer nursery sizing and non-ratcheting deadband.
+ * Unified GC Policy Controller (`GcPolicyAndCompactionRefinement.lean`,
+ * `HeapSizingTailHoleAndCrossoverRefinement.lean`, `gc_policy_and_compaction.qnt`).
+ * Centralizes heap-mode selection, SATB gating, Beltway Survivor aging, and
+ * MemBalancer/Lyapunov nursery sizing into pure formally-verified predicates.
  */
 
 #ifndef ___GC_POLICY_CONTROLLER_INC
 #define ___GC_POLICY_CONTROLLER_INC
 
 
-/*
- * Invariant 1 (Active-Mutator-Aware Zero-Waste Concurrency Contract):
- * Concurrent SATB marking (`IM_SYNC1..RM_SYNC2`, `satb_active_ = 1`) overlaps
- * marking across active sibling mutators (`processor_count > 1 && active_mutators > 1`).
- * When only one active mutator core is running (either `-:p1` or `-:pN` with
- * sibling cores idle/parked), arming SATB wastes write-barrier tax and synchronous
- * mark slices on the lone mutator; use parallel STW `FULL_COMPACT` instead.
- */
+/* Invariant 1: concurrent SATB only overlaps when >1 mutators are active. */
 static inline ___BOOL gc_policy_allow_concurrent_satb
    ___P((int processor_count,
          int active_mutators),
@@ -206,28 +188,29 @@ ___SIZE_TS max_heap;)
 
 /*
  * Path 4 — Hardware-parameterized lazy multi-core nursery headroom:
- * Each processor already receives a dedicated stack + Eden section via
- * `compute_nb_msections_min(target_procs)`; cache-resident SMP heaps
- * (`retained_secs < l2_secs`) pay 0 extra headroom until live demand crosses
- * per-core L2 capacity, eliminating small-heap SMP RSS bloat while preserving
- * full `2 + isqrt(P)` headroom on larger multi-core workloads.
+ * Cache-resident SMP heaps (`retained_secs < l2_secs`) and explicit contraction
+ * (`force_contract != 0`) pay 0 extra headroom; larger automatic workloads retain
+ * full `2 + isqrt(P)` headroom.
  */
 static inline int gc_policy_lazy_smp_nursery_headroom
    ___P((int target_procs,
          int retained_secs,
          int l2_secs,
+         ___BOOL force_contract,
          int raw_headroom),
         (target_procs,
          retained_secs,
          l2_secs,
+         force_contract,
          raw_headroom)
 int target_procs;
 int retained_secs;
 int l2_secs;
+___BOOL force_contract;
 int raw_headroom;)
 {
   int unit = (l2_secs > 0) ? l2_secs : 1;
-  if (target_procs <= 1 || retained_secs < unit || raw_headroom <= 0)
+  if (force_contract || target_procs <= 1 || retained_secs < unit || raw_headroom <= 0)
     return 0;
   return raw_headroom;
 }
@@ -751,6 +734,7 @@ static inline ___SIZE_TS gc_policy_bound_target_heap_words
    ___P((___SIZE_TS raw_target_heap_space,
          int retained_secs,
          int stack_secs,
+         ___SIZE_TS movable_words,
          ___SIZE_TS still_words,
          ___SIZE_TS overflow_res_words,
          int lower_bound_nb_sections,
@@ -763,6 +747,7 @@ static inline ___SIZE_TS gc_policy_bound_target_heap_words
         (raw_target_heap_space,
          retained_secs,
          stack_secs,
+         movable_words,
          still_words,
          overflow_res_words,
          lower_bound_nb_sections,
@@ -775,6 +760,7 @@ static inline ___SIZE_TS gc_policy_bound_target_heap_words
 ___SIZE_TS raw_target_heap_space;
 int retained_secs;
 int stack_secs;
+___SIZE_TS movable_words;
 ___SIZE_TS still_words;
 ___SIZE_TS overflow_res_words;
 int lower_bound_nb_sections;
@@ -786,39 +772,44 @@ int l2_secs;
 int soft_cap_secs;)
 {
   ___SIZE_TS target_heap_space = raw_target_heap_space;
+  ___SIZE_TS usable = ___MSECTION_SIZE - (2 * ___MSECTION_FUDGE);
   int unit = (l2_secs > 0) ? l2_secs : 1;
+  int movable_secs = compute_nb_msections_needed (movable_words);
+  int live_base_secs = (retained_secs > movable_secs) ? retained_secs : movable_secs;
   int still_reserve_secs =
     compute_nb_msections_needed (still_words + overflow_res_words);
   int nursery_cap =
-    gc_high_survival_nursery_cap_sections (retained_secs, unit, soft_cap_secs, high_survival_streak);
+    gc_high_survival_nursery_cap_sections (live_base_secs, unit, soft_cap_secs, high_survival_streak);
   int gen_cap_sections =
-    retained_secs + stack_secs + nursery_cap + still_reserve_secs;
+    live_base_secs + stack_secs + nursery_cap + still_reserve_secs;
   int floor_sections = lower_bound_nb_sections;
+  int non_stack_cap;
+  int min_no_overflow_non_stack;
 
   if (max_heap == 0 && target_procs > 1 && smp_min_floor_sections > floor_sections)
     floor_sections = smp_min_floor_sections;
   if (gen_cap_sections < floor_sections)
     gen_cap_sections = floor_sections;
 
+  non_stack_cap = (gen_cap_sections > stack_secs) ? (gen_cap_sections - stack_secs) : 0;
+  min_no_overflow_non_stack = compute_nb_msections_needed (movable_words + overflow_res_words);
+  if (non_stack_cap < min_no_overflow_non_stack)
+    non_stack_cap = min_no_overflow_non_stack;
   {
-    ___SIZE_TS usable = ___MSECTION_SIZE - (2 * ___MSECTION_FUDGE);
-    int non_stack_cap = (gen_cap_sections > stack_secs) ? (gen_cap_sections - stack_secs) : 0;
     ___SIZE_TS gen_cap_words =
       ___CAST(___SIZE_TS, non_stack_cap) * usable + still_words;
     if (target_heap_space > gen_cap_words)
       target_heap_space = gen_cap_words;
   }
 
-  /* Bounded 2x geometric ramp for sustained O(log L) live-set builds (`hs >= 2`),
-   * encoded in exact non-stack usable words (zero fudge/stack double-counting). */
-  if (retained_secs >= unit && high_survival_streak >= 2u)
+  /* Bounded 2x geometric ramp for sustained O(log L) live-set builds (`hs >= 2`). */
+  if (live_base_secs >= unit && high_survival_streak >= 2u)
     {
-      int ramp_nursery = retained_secs;
+      int ramp_nursery = live_base_secs;
       if (soft_cap_secs > 0 && ramp_nursery > soft_cap_secs)
         ramp_nursery = soft_cap_secs;
       {
-        ___SIZE_TS usable = ___MSECTION_SIZE - (2 * ___MSECTION_FUDGE);
-        int non_stack_ramp = retained_secs + ramp_nursery + still_reserve_secs;
+        int non_stack_ramp = live_base_secs + ramp_nursery + still_reserve_secs;
         ___SIZE_TS ramp_words =
           ___CAST(___SIZE_TS, non_stack_ramp) * usable + still_words;
         if (target_heap_space < ramp_words)

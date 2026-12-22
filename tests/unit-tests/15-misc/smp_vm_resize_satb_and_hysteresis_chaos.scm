@@ -47,7 +47,14 @@
         (thread-sleep! 0.01)
         (seq-loop (cdr seq))))
     (set-box! stop-flag #t)
-    (for-each thread-join! workers))
+    (for-each thread-join! workers)
+    ;; Concurrent shrink calls above may legitimately fail while workers run;
+    ;; deterministically restore 4 processors once all workers have joined.
+    (let restore ((tries 0))
+      (when (and (not (fx= (##current-vm-processor-count) 4)) (fx< tries 20))
+        (##cvmr 4)
+        (thread-sleep! 0.005)
+        (restore (fx+ tries 1)))))
   (test-equal #f (unbox err))
   (##gc)
   (let check ((i 0))

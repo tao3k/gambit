@@ -255,11 +255,13 @@ ___BOOL force_contract;)
                 (target_processor_count,
                  retained_secs,
                  ___vms->mem.l2_sections_,
+                 0,
                  gc_smp_nursery_headroom(target_processor_count));
           target_heap_space = gc_policy_bound_target_heap_words
             (target_heap_space,
              retained_secs,
              nb_msections_stacks,
+             occupied_words_movable,
              occupied_words_still,
              normal_overflow_reserve,
              lower_bound_nb_sections,
@@ -283,8 +285,12 @@ ___BOOL force_contract;)
                  target_processor_count);
               if (sla_nursery > 0)
                 {
-                  int sla_non_stack_secs =
-                    retained_secs + sla_nursery +
+                  int sla_base = compute_nb_msections_needed (occupied_words_movable);
+                  int sla_non_stack_secs;
+                  if (retained_secs > sla_base)
+                    sla_base = retained_secs;
+                  sla_non_stack_secs =
+                    sla_base + sla_nursery +
                     compute_nb_msections_needed (occupied_words_still + normal_overflow_reserve);
                   ___SIZE_TS sla_words =
                     ___CAST(___SIZE_TS, sla_non_stack_secs) *
@@ -335,6 +341,7 @@ ___BOOL force_contract;)
               (target_processor_count,
                nb_msections_mature + nb_msections_survivor,
                ___vms->mem.l2_sections_,
+               force_contract,
                gc_smp_nursery_headroom (target_processor_count));
 
           SET_MAX(target_nb_sections, smp_min_sections);
@@ -447,6 +454,7 @@ ___BOOL force_contract;)
               (target_processor_count,
                nb_msections_mature + nb_msections_survivor,
                ___vms->mem.l2_sections_,
+               force_contract,
                gc_smp_nursery_headroom (target_processor_count));
           SET_MAX(live_target_nb_sections, smp_min_sections);
         }
