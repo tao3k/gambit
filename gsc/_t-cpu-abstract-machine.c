@@ -437,7 +437,6 @@
 "##apply"
 "##arithmetic-shift"
 "##iota"
-"##length"
 "##list-ref"
 "##list?"
 "##make-vector"
@@ -592,12 +591,12 @@
 #define ___SCRIPT_LINE 0
 #define ___SYMCOUNT 238
 #define ___KEYCOUNT 1
-#define ___GLOCOUNT 325
+#define ___GLOCOUNT 324
 #define ___SUPCOUNT 170
 #define ___CNSCOUNT 21
 #define ___SUBCOUNT 40
-#define ___LBLCOUNT 1739
-#define ___OFDCOUNT 93
+#define ___LBLCOUNT 1757
+#define ___OFDCOUNT 97
 #define ___MODDESCR ___REF_SUB(37)
 #include "gambit.h"
 
@@ -854,7 +853,6 @@ ___NEED_GLO(___G__23__23_append)
 ___NEED_GLO(___G__23__23_apply)
 ___NEED_GLO(___G__23__23_arithmetic_2d_shift)
 ___NEED_GLO(___G__23__23_iota)
-___NEED_GLO(___G__23__23_length)
 ___NEED_GLO(___G__23__23_list_2d_ref)
 ___NEED_GLO(___G__23__23_list_3f_)
 ___NEED_GLO(___G__23__23_make_2d_vector)
@@ -1842,165 +1840,164 @@ ___DEF_GLO(178,"##append")
 ___DEF_GLO(179,"##apply")
 ___DEF_GLO(180,"##arithmetic-shift")
 ___DEF_GLO(181,"##iota")
-___DEF_GLO(182,"##length")
-___DEF_GLO(183,"##list-ref")
-___DEF_GLO(184,"##list?")
-___DEF_GLO(185,"##make-vector")
-___DEF_GLO(186,"##max")
-___DEF_GLO(187,"##member")
-___DEF_GLO(188,"##number->string")
-___DEF_GLO(189,"##quotient")
-___DEF_GLO(190,"##reverse")
-___DEF_GLO(191,"##string->symbol")
-___DEF_GLO(192,"##string-append")
-___DEF_GLO(193,"##vector->list")
-___DEF_GLO(194,"+")
-___DEF_GLO(195,"_asm#asm-align")
-___DEF_GLO(196,"_asm#asm-label-name")
-___DEF_GLO(197,"_asm#asm-make-label")
-___DEF_GLO(198,"_asm#asm-signed-lo")
-___DEF_GLO(199,"_codegen#codegen-context-current-code")
+___DEF_GLO(182,"##list-ref")
+___DEF_GLO(183,"##list?")
+___DEF_GLO(184,"##make-vector")
+___DEF_GLO(185,"##max")
+___DEF_GLO(186,"##member")
+___DEF_GLO(187,"##number->string")
+___DEF_GLO(188,"##quotient")
+___DEF_GLO(189,"##reverse")
+___DEF_GLO(190,"##string->symbol")
+___DEF_GLO(191,"##string-append")
+___DEF_GLO(192,"##vector->list")
+___DEF_GLO(193,"+")
+___DEF_GLO(194,"_asm#asm-align")
+___DEF_GLO(195,"_asm#asm-label-name")
+___DEF_GLO(196,"_asm#asm-make-label")
+___DEF_GLO(197,"_asm#asm-signed-lo")
+___DEF_GLO(198,"_codegen#codegen-context-current-code")
 
-___DEF_GLO(200,"_codegen#codegen-context-current-code-set!")
+___DEF_GLO(199,"_codegen#codegen-context-current-code-set!")
 
-___DEF_GLO(201,"_codegen#codegen-context-current-proc")
+___DEF_GLO(200,"_codegen#codegen-context-current-proc")
 
-___DEF_GLO(202,"_codegen#codegen-context-current-proc-set!")
+___DEF_GLO(201,"_codegen#codegen-context-current-proc-set!")
 
-___DEF_GLO(203,"_codegen#codegen-context-delayed-actions")
+___DEF_GLO(202,"_codegen#codegen-context-delayed-actions")
 
-___DEF_GLO(204,"_codegen#codegen-context-delayed-actions-set!")
+___DEF_GLO(203,"_codegen#codegen-context-delayed-actions-set!")
 
-___DEF_GLO(205,"_codegen#codegen-context-frame")
-___DEF_GLO(206,"_codegen#codegen-context-frame-set!")
+___DEF_GLO(204,"_codegen#codegen-context-frame")
+___DEF_GLO(205,"_codegen#codegen-context-frame-set!")
 
-___DEF_GLO(207,"_codegen#codegen-context-label-struct-position")
+___DEF_GLO(206,"_codegen#codegen-context-label-struct-position")
 
-___DEF_GLO(208,"_codegen#codegen-context-label-struct-position-set!")
+___DEF_GLO(207,"_codegen#codegen-context-label-struct-position-set!")
 
-___DEF_GLO(209,"_codegen#codegen-context-memory-allocated")
+___DEF_GLO(208,"_codegen#codegen-context-memory-allocated")
 
-___DEF_GLO(210,"_codegen#codegen-context-memory-allocated-set!")
+___DEF_GLO(209,"_codegen#codegen-context-memory-allocated-set!")
 
-___DEF_GLO(211,"_codegen#codegen-context-other-labels-table")
+___DEF_GLO(210,"_codegen#codegen-context-other-labels-table")
 
-___DEF_GLO(212,"_codegen#codegen-context-primitive-labels-table")
+___DEF_GLO(211,"_codegen#codegen-context-primitive-labels-table")
 
-___DEF_GLO(213,"_codegen#codegen-context-proc-labels-table")
+___DEF_GLO(212,"_codegen#codegen-context-proc-labels-table")
 
-___DEF_GLO(214,"_codegen#codegen-context-registers-status")
+___DEF_GLO(213,"_codegen#codegen-context-registers-status")
 
-___DEF_GLO(215,"_codegen#codegen-context-registers-status-set!")
+___DEF_GLO(214,"_codegen#codegen-context-registers-status-set!")
 
-___DEF_GLO(216,"_codegen#codegen-context-target")
-___DEF_GLO(217,"_codegen#codegen-fixup-handler!")
-___DEF_GLO(218,"_codegen#codegen-fixup-lbl!")
-___DEF_GLO(219,"_codegen#codegen-fixup-lbl-late!")
-___DEF_GLO(220,"_codegen#codegen-fixup-obj!")
-___DEF_GLO(221,"_x86#x86-pop")
-___DEF_GLO(222,"c#apply-loc")
-___DEF_GLO(223,"c#apply-opnds")
-___DEF_GLO(224,"c#apply-prim")
-___DEF_GLO(225,"c#bb-entry-frame-size")
-___DEF_GLO(226,"c#bb-exit-frame-size")
-___DEF_GLO(227,"c#bb-label-instr")
-___DEF_GLO(228,"c#bb-label-type")
-___DEF_GLO(229,"c#bb-lbl-num")
-___DEF_GLO(230,"c#bb-slots-gained")
-___DEF_GLO(231,"c#bbs->code-list")
-___DEF_GLO(232,"c#bbs-basic-blocks")
-___DEF_GLO(233,"c#bbs?")
-___DEF_GLO(234,"c#clo-index")
-___DEF_GLO(235,"c#clo?")
-___DEF_GLO(236,"c#close-parms")
-___DEF_GLO(237,"c#closure-env-var")
-___DEF_GLO(238,"c#closure-parms-lbl")
-___DEF_GLO(239,"c#closure-parms-loc")
-___DEF_GLO(240,"c#closure-parms-opnds")
-___DEF_GLO(241,"c#code-bb")
-___DEF_GLO(242,"c#code-gvm-instr")
-___DEF_GLO(243,"c#compiler-error")
-___DEF_GLO(244,"c#compiler-internal-error")
-___DEF_GLO(245,"c#copy-loc")
-___DEF_GLO(246,"c#copy-opnd")
-___DEF_GLO(247,"c#cpu-frame-alignment")
-___DEF_GLO(248,"c#cpu-frame-reserve")
-___DEF_GLO(249,"c#empty-var")
-___DEF_GLO(250,"c#filter")
-___DEF_GLO(251,"c#frame-closed")
-___DEF_GLO(252,"c#frame-live")
-___DEF_GLO(253,"c#frame-live?")
-___DEF_GLO(254,"c#frame-regs")
-___DEF_GLO(255,"c#frame-size")
-___DEF_GLO(256,"c#frame-slots")
-___DEF_GLO(257,"c#get-primitive-arity")
-___DEF_GLO(258,"c#get-primitive-function")
-___DEF_GLO(259,"c#get-primitive-jump-inlinable?")
-___DEF_GLO(260,"c#glo-name")
-___DEF_GLO(261,"c#glo?")
-___DEF_GLO(262,"c#gvm-instr-frame")
-___DEF_GLO(263,"c#gvm-instr-type")
-___DEF_GLO(264,"c#head-type-tag-bits")
-___DEF_GLO(265,"c#header-offset")
-___DEF_GLO(266,"c#ifjump-false")
-___DEF_GLO(267,"c#ifjump-opnds")
-___DEF_GLO(268,"c#ifjump-test")
-___DEF_GLO(269,"c#ifjump-true")
-___DEF_GLO(270,"c#imm-encode")
-___DEF_GLO(271,"c#imm-object?")
-___DEF_GLO(272,"c#jump-nb-args")
-___DEF_GLO(273,"c#jump-opnd")
-___DEF_GLO(274,"c#jump-poll?")
-___DEF_GLO(275,"c#jump-ret")
-___DEF_GLO(276,"c#label-entry-closed?")
-___DEF_GLO(277,"c#label-entry-keys")
-___DEF_GLO(278,"c#label-entry-nb-parms")
-___DEF_GLO(279,"c#label-entry-opts")
-___DEF_GLO(280,"c#label-entry-rest?")
-___DEF_GLO(281,"c#label-lbl-num")
-___DEF_GLO(282,"c#label-type")
-___DEF_GLO(283,"c#lbl-num")
-___DEF_GLO(284,"c#lbl-num->bb")
-___DEF_GLO(285,"c#lbl?")
-___DEF_GLO(286,"c#list->varset")
-___DEF_GLO(287,"c#make-temp-var")
-___DEF_GLO(288,"c#obj-val")
-___DEF_GLO(289,"c#obj?")
-___DEF_GLO(290,"c#pos-in-list")
-___DEF_GLO(291,"c#proc-obj-code")
-___DEF_GLO(292,"c#proc-obj-name")
-___DEF_GLO(293,"c#proc-obj?")
-___DEF_GLO(294,"c#reachable-procs")
-___DEF_GLO(295,"c#ref-object?")
-___DEF_GLO(296,"c#reg-num")
-___DEF_GLO(297,"c#reg?")
-___DEF_GLO(298,"c#safe-car")
-___DEF_GLO(299,"c#safe-cdr")
-___DEF_GLO(300,"c#sort-list")
-___DEF_GLO(301,"c#stk-num")
-___DEF_GLO(302,"c#stk?")
-___DEF_GLO(303,"c#stretchable-vector-length")
-___DEF_GLO(304,"c#target-extra")
-___DEF_GLO(305,"c#target-nb-arg-regs")
-___DEF_GLO(306,"c#then-jump")
-___DEF_GLO(307,"c#then-move")
-___DEF_GLO(308,"c#then-nothing")
-___DEF_GLO(309,"c#then-return")
-___DEF_GLO(310,"c#type-tag")
-___DEF_GLO(311,"c#var-name")
-___DEF_GLO(312,"c#varset-intersects?")
-___DEF_GLO(313,"c#varset-member?")
-___DEF_GLO(314,"caddr")
-___DEF_GLO(315,"cadr")
-___DEF_GLO(316,"car")
-___DEF_GLO(317,"equal?")
-___DEF_GLO(318,"eqv?")
-___DEF_GLO(319,"fixnum?")
-___DEF_GLO(320,"make-table")
-___DEF_GLO(321,"table->list")
-___DEF_GLO(322,"table-for-each")
-___DEF_GLO(323,"table-ref")
-___DEF_GLO(324,"table-set!")
+___DEF_GLO(215,"_codegen#codegen-context-target")
+___DEF_GLO(216,"_codegen#codegen-fixup-handler!")
+___DEF_GLO(217,"_codegen#codegen-fixup-lbl!")
+___DEF_GLO(218,"_codegen#codegen-fixup-lbl-late!")
+___DEF_GLO(219,"_codegen#codegen-fixup-obj!")
+___DEF_GLO(220,"_x86#x86-pop")
+___DEF_GLO(221,"c#apply-loc")
+___DEF_GLO(222,"c#apply-opnds")
+___DEF_GLO(223,"c#apply-prim")
+___DEF_GLO(224,"c#bb-entry-frame-size")
+___DEF_GLO(225,"c#bb-exit-frame-size")
+___DEF_GLO(226,"c#bb-label-instr")
+___DEF_GLO(227,"c#bb-label-type")
+___DEF_GLO(228,"c#bb-lbl-num")
+___DEF_GLO(229,"c#bb-slots-gained")
+___DEF_GLO(230,"c#bbs->code-list")
+___DEF_GLO(231,"c#bbs-basic-blocks")
+___DEF_GLO(232,"c#bbs?")
+___DEF_GLO(233,"c#clo-index")
+___DEF_GLO(234,"c#clo?")
+___DEF_GLO(235,"c#close-parms")
+___DEF_GLO(236,"c#closure-env-var")
+___DEF_GLO(237,"c#closure-parms-lbl")
+___DEF_GLO(238,"c#closure-parms-loc")
+___DEF_GLO(239,"c#closure-parms-opnds")
+___DEF_GLO(240,"c#code-bb")
+___DEF_GLO(241,"c#code-gvm-instr")
+___DEF_GLO(242,"c#compiler-error")
+___DEF_GLO(243,"c#compiler-internal-error")
+___DEF_GLO(244,"c#copy-loc")
+___DEF_GLO(245,"c#copy-opnd")
+___DEF_GLO(246,"c#cpu-frame-alignment")
+___DEF_GLO(247,"c#cpu-frame-reserve")
+___DEF_GLO(248,"c#empty-var")
+___DEF_GLO(249,"c#filter")
+___DEF_GLO(250,"c#frame-closed")
+___DEF_GLO(251,"c#frame-live")
+___DEF_GLO(252,"c#frame-live?")
+___DEF_GLO(253,"c#frame-regs")
+___DEF_GLO(254,"c#frame-size")
+___DEF_GLO(255,"c#frame-slots")
+___DEF_GLO(256,"c#get-primitive-arity")
+___DEF_GLO(257,"c#get-primitive-function")
+___DEF_GLO(258,"c#get-primitive-jump-inlinable?")
+___DEF_GLO(259,"c#glo-name")
+___DEF_GLO(260,"c#glo?")
+___DEF_GLO(261,"c#gvm-instr-frame")
+___DEF_GLO(262,"c#gvm-instr-type")
+___DEF_GLO(263,"c#head-type-tag-bits")
+___DEF_GLO(264,"c#header-offset")
+___DEF_GLO(265,"c#ifjump-false")
+___DEF_GLO(266,"c#ifjump-opnds")
+___DEF_GLO(267,"c#ifjump-test")
+___DEF_GLO(268,"c#ifjump-true")
+___DEF_GLO(269,"c#imm-encode")
+___DEF_GLO(270,"c#imm-object?")
+___DEF_GLO(271,"c#jump-nb-args")
+___DEF_GLO(272,"c#jump-opnd")
+___DEF_GLO(273,"c#jump-poll?")
+___DEF_GLO(274,"c#jump-ret")
+___DEF_GLO(275,"c#label-entry-closed?")
+___DEF_GLO(276,"c#label-entry-keys")
+___DEF_GLO(277,"c#label-entry-nb-parms")
+___DEF_GLO(278,"c#label-entry-opts")
+___DEF_GLO(279,"c#label-entry-rest?")
+___DEF_GLO(280,"c#label-lbl-num")
+___DEF_GLO(281,"c#label-type")
+___DEF_GLO(282,"c#lbl-num")
+___DEF_GLO(283,"c#lbl-num->bb")
+___DEF_GLO(284,"c#lbl?")
+___DEF_GLO(285,"c#list->varset")
+___DEF_GLO(286,"c#make-temp-var")
+___DEF_GLO(287,"c#obj-val")
+___DEF_GLO(288,"c#obj?")
+___DEF_GLO(289,"c#pos-in-list")
+___DEF_GLO(290,"c#proc-obj-code")
+___DEF_GLO(291,"c#proc-obj-name")
+___DEF_GLO(292,"c#proc-obj?")
+___DEF_GLO(293,"c#reachable-procs")
+___DEF_GLO(294,"c#ref-object?")
+___DEF_GLO(295,"c#reg-num")
+___DEF_GLO(296,"c#reg?")
+___DEF_GLO(297,"c#safe-car")
+___DEF_GLO(298,"c#safe-cdr")
+___DEF_GLO(299,"c#sort-list")
+___DEF_GLO(300,"c#stk-num")
+___DEF_GLO(301,"c#stk?")
+___DEF_GLO(302,"c#stretchable-vector-length")
+___DEF_GLO(303,"c#target-extra")
+___DEF_GLO(304,"c#target-nb-arg-regs")
+___DEF_GLO(305,"c#then-jump")
+___DEF_GLO(306,"c#then-move")
+___DEF_GLO(307,"c#then-nothing")
+___DEF_GLO(308,"c#then-return")
+___DEF_GLO(309,"c#type-tag")
+___DEF_GLO(310,"c#var-name")
+___DEF_GLO(311,"c#varset-intersects?")
+___DEF_GLO(312,"c#varset-member?")
+___DEF_GLO(313,"caddr")
+___DEF_GLO(314,"cadr")
+___DEF_GLO(315,"car")
+___DEF_GLO(316,"equal?")
+___DEF_GLO(317,"eqv?")
+___DEF_GLO(318,"fixnum?")
+___DEF_GLO(319,"make-table")
+___DEF_GLO(320,"table->list")
+___DEF_GLO(321,"table-for-each")
+___DEF_GLO(322,"table-ref")
+___DEF_GLO(323,"table-set!")
 ___END_GLO
 
 #define ___GLO___t_2d_cpu_2d_abstract_2d_machine_23_ ___GLO(0,___G___t_2d_cpu_2d_abstract_2d_machine_23_)
@@ -2367,292 +2364,290 @@ ___END_GLO
 #define ___PRM__23__23_arithmetic_2d_shift ___PRM(180,___G__23__23_arithmetic_2d_shift)
 #define ___GLO__23__23_iota ___GLO(181,___G__23__23_iota)
 #define ___PRM__23__23_iota ___PRM(181,___G__23__23_iota)
-#define ___GLO__23__23_length ___GLO(182,___G__23__23_length)
-#define ___PRM__23__23_length ___PRM(182,___G__23__23_length)
-#define ___GLO__23__23_list_2d_ref ___GLO(183,___G__23__23_list_2d_ref)
-#define ___PRM__23__23_list_2d_ref ___PRM(183,___G__23__23_list_2d_ref)
-#define ___GLO__23__23_list_3f_ ___GLO(184,___G__23__23_list_3f_)
-#define ___PRM__23__23_list_3f_ ___PRM(184,___G__23__23_list_3f_)
-#define ___GLO__23__23_make_2d_vector ___GLO(185,___G__23__23_make_2d_vector)
-#define ___PRM__23__23_make_2d_vector ___PRM(185,___G__23__23_make_2d_vector)
-#define ___GLO__23__23_max ___GLO(186,___G__23__23_max)
-#define ___PRM__23__23_max ___PRM(186,___G__23__23_max)
-#define ___GLO__23__23_member ___GLO(187,___G__23__23_member)
-#define ___PRM__23__23_member ___PRM(187,___G__23__23_member)
-#define ___GLO__23__23_number_2d__3e_string ___GLO(188,___G__23__23_number_2d__3e_string)
-#define ___PRM__23__23_number_2d__3e_string ___PRM(188,___G__23__23_number_2d__3e_string)
-#define ___GLO__23__23_quotient ___GLO(189,___G__23__23_quotient)
-#define ___PRM__23__23_quotient ___PRM(189,___G__23__23_quotient)
-#define ___GLO__23__23_reverse ___GLO(190,___G__23__23_reverse)
-#define ___PRM__23__23_reverse ___PRM(190,___G__23__23_reverse)
-#define ___GLO__23__23_string_2d__3e_symbol ___GLO(191,___G__23__23_string_2d__3e_symbol)
-#define ___PRM__23__23_string_2d__3e_symbol ___PRM(191,___G__23__23_string_2d__3e_symbol)
-#define ___GLO__23__23_string_2d_append ___GLO(192,___G__23__23_string_2d_append)
-#define ___PRM__23__23_string_2d_append ___PRM(192,___G__23__23_string_2d_append)
-#define ___GLO__23__23_vector_2d__3e_list ___GLO(193,___G__23__23_vector_2d__3e_list)
-#define ___PRM__23__23_vector_2d__3e_list ___PRM(193,___G__23__23_vector_2d__3e_list)
-#define ___GLO__2b_ ___GLO(194,___G__2b_)
-#define ___PRM__2b_ ___PRM(194,___G__2b_)
-#define ___GLO___asm_23_asm_2d_align ___GLO(195,___G___asm_23_asm_2d_align)
-#define ___PRM___asm_23_asm_2d_align ___PRM(195,___G___asm_23_asm_2d_align)
-#define ___GLO___asm_23_asm_2d_label_2d_name ___GLO(196,___G___asm_23_asm_2d_label_2d_name)
-#define ___PRM___asm_23_asm_2d_label_2d_name ___PRM(196,___G___asm_23_asm_2d_label_2d_name)
-#define ___GLO___asm_23_asm_2d_make_2d_label ___GLO(197,___G___asm_23_asm_2d_make_2d_label)
-#define ___PRM___asm_23_asm_2d_make_2d_label ___PRM(197,___G___asm_23_asm_2d_make_2d_label)
-#define ___GLO___asm_23_asm_2d_signed_2d_lo ___GLO(198,___G___asm_23_asm_2d_signed_2d_lo)
-#define ___PRM___asm_23_asm_2d_signed_2d_lo ___PRM(198,___G___asm_23_asm_2d_signed_2d_lo)
-#define ___GLO___codegen_23_codegen_2d_context_2d_current_2d_code ___GLO(199,___G___codegen_23_codegen_2d_context_2d_current_2d_code)
-#define ___PRM___codegen_23_codegen_2d_context_2d_current_2d_code ___PRM(199,___G___codegen_23_codegen_2d_context_2d_current_2d_code)
-#define ___GLO___codegen_23_codegen_2d_context_2d_current_2d_code_2d_set_21_ ___GLO(200,___G___codegen_23_codegen_2d_context_2d_current_2d_code_2d_set_21_)
-#define ___PRM___codegen_23_codegen_2d_context_2d_current_2d_code_2d_set_21_ ___PRM(200,___G___codegen_23_codegen_2d_context_2d_current_2d_code_2d_set_21_)
-#define ___GLO___codegen_23_codegen_2d_context_2d_current_2d_proc ___GLO(201,___G___codegen_23_codegen_2d_context_2d_current_2d_proc)
-#define ___PRM___codegen_23_codegen_2d_context_2d_current_2d_proc ___PRM(201,___G___codegen_23_codegen_2d_context_2d_current_2d_proc)
-#define ___GLO___codegen_23_codegen_2d_context_2d_current_2d_proc_2d_set_21_ ___GLO(202,___G___codegen_23_codegen_2d_context_2d_current_2d_proc_2d_set_21_)
-#define ___PRM___codegen_23_codegen_2d_context_2d_current_2d_proc_2d_set_21_ ___PRM(202,___G___codegen_23_codegen_2d_context_2d_current_2d_proc_2d_set_21_)
-#define ___GLO___codegen_23_codegen_2d_context_2d_delayed_2d_actions ___GLO(203,___G___codegen_23_codegen_2d_context_2d_delayed_2d_actions)
-#define ___PRM___codegen_23_codegen_2d_context_2d_delayed_2d_actions ___PRM(203,___G___codegen_23_codegen_2d_context_2d_delayed_2d_actions)
-#define ___GLO___codegen_23_codegen_2d_context_2d_delayed_2d_actions_2d_set_21_ ___GLO(204,___G___codegen_23_codegen_2d_context_2d_delayed_2d_actions_2d_set_21_)
-#define ___PRM___codegen_23_codegen_2d_context_2d_delayed_2d_actions_2d_set_21_ ___PRM(204,___G___codegen_23_codegen_2d_context_2d_delayed_2d_actions_2d_set_21_)
-#define ___GLO___codegen_23_codegen_2d_context_2d_frame ___GLO(205,___G___codegen_23_codegen_2d_context_2d_frame)
-#define ___PRM___codegen_23_codegen_2d_context_2d_frame ___PRM(205,___G___codegen_23_codegen_2d_context_2d_frame)
-#define ___GLO___codegen_23_codegen_2d_context_2d_frame_2d_set_21_ ___GLO(206,___G___codegen_23_codegen_2d_context_2d_frame_2d_set_21_)
-#define ___PRM___codegen_23_codegen_2d_context_2d_frame_2d_set_21_ ___PRM(206,___G___codegen_23_codegen_2d_context_2d_frame_2d_set_21_)
-#define ___GLO___codegen_23_codegen_2d_context_2d_label_2d_struct_2d_position ___GLO(207,___G___codegen_23_codegen_2d_context_2d_label_2d_struct_2d_position)
-#define ___PRM___codegen_23_codegen_2d_context_2d_label_2d_struct_2d_position ___PRM(207,___G___codegen_23_codegen_2d_context_2d_label_2d_struct_2d_position)
-#define ___GLO___codegen_23_codegen_2d_context_2d_label_2d_struct_2d_position_2d_set_21_ ___GLO(208,___G___codegen_23_codegen_2d_context_2d_label_2d_struct_2d_position_2d_set_21_)
-#define ___PRM___codegen_23_codegen_2d_context_2d_label_2d_struct_2d_position_2d_set_21_ ___PRM(208,___G___codegen_23_codegen_2d_context_2d_label_2d_struct_2d_position_2d_set_21_)
-#define ___GLO___codegen_23_codegen_2d_context_2d_memory_2d_allocated ___GLO(209,___G___codegen_23_codegen_2d_context_2d_memory_2d_allocated)
-#define ___PRM___codegen_23_codegen_2d_context_2d_memory_2d_allocated ___PRM(209,___G___codegen_23_codegen_2d_context_2d_memory_2d_allocated)
-#define ___GLO___codegen_23_codegen_2d_context_2d_memory_2d_allocated_2d_set_21_ ___GLO(210,___G___codegen_23_codegen_2d_context_2d_memory_2d_allocated_2d_set_21_)
-#define ___PRM___codegen_23_codegen_2d_context_2d_memory_2d_allocated_2d_set_21_ ___PRM(210,___G___codegen_23_codegen_2d_context_2d_memory_2d_allocated_2d_set_21_)
-#define ___GLO___codegen_23_codegen_2d_context_2d_other_2d_labels_2d_table ___GLO(211,___G___codegen_23_codegen_2d_context_2d_other_2d_labels_2d_table)
-#define ___PRM___codegen_23_codegen_2d_context_2d_other_2d_labels_2d_table ___PRM(211,___G___codegen_23_codegen_2d_context_2d_other_2d_labels_2d_table)
-#define ___GLO___codegen_23_codegen_2d_context_2d_primitive_2d_labels_2d_table ___GLO(212,___G___codegen_23_codegen_2d_context_2d_primitive_2d_labels_2d_table)
-#define ___PRM___codegen_23_codegen_2d_context_2d_primitive_2d_labels_2d_table ___PRM(212,___G___codegen_23_codegen_2d_context_2d_primitive_2d_labels_2d_table)
-#define ___GLO___codegen_23_codegen_2d_context_2d_proc_2d_labels_2d_table ___GLO(213,___G___codegen_23_codegen_2d_context_2d_proc_2d_labels_2d_table)
-#define ___PRM___codegen_23_codegen_2d_context_2d_proc_2d_labels_2d_table ___PRM(213,___G___codegen_23_codegen_2d_context_2d_proc_2d_labels_2d_table)
-#define ___GLO___codegen_23_codegen_2d_context_2d_registers_2d_status ___GLO(214,___G___codegen_23_codegen_2d_context_2d_registers_2d_status)
-#define ___PRM___codegen_23_codegen_2d_context_2d_registers_2d_status ___PRM(214,___G___codegen_23_codegen_2d_context_2d_registers_2d_status)
-#define ___GLO___codegen_23_codegen_2d_context_2d_registers_2d_status_2d_set_21_ ___GLO(215,___G___codegen_23_codegen_2d_context_2d_registers_2d_status_2d_set_21_)
-#define ___PRM___codegen_23_codegen_2d_context_2d_registers_2d_status_2d_set_21_ ___PRM(215,___G___codegen_23_codegen_2d_context_2d_registers_2d_status_2d_set_21_)
-#define ___GLO___codegen_23_codegen_2d_context_2d_target ___GLO(216,___G___codegen_23_codegen_2d_context_2d_target)
-#define ___PRM___codegen_23_codegen_2d_context_2d_target ___PRM(216,___G___codegen_23_codegen_2d_context_2d_target)
-#define ___GLO___codegen_23_codegen_2d_fixup_2d_handler_21_ ___GLO(217,___G___codegen_23_codegen_2d_fixup_2d_handler_21_)
-#define ___PRM___codegen_23_codegen_2d_fixup_2d_handler_21_ ___PRM(217,___G___codegen_23_codegen_2d_fixup_2d_handler_21_)
-#define ___GLO___codegen_23_codegen_2d_fixup_2d_lbl_21_ ___GLO(218,___G___codegen_23_codegen_2d_fixup_2d_lbl_21_)
-#define ___PRM___codegen_23_codegen_2d_fixup_2d_lbl_21_ ___PRM(218,___G___codegen_23_codegen_2d_fixup_2d_lbl_21_)
-#define ___GLO___codegen_23_codegen_2d_fixup_2d_lbl_2d_late_21_ ___GLO(219,___G___codegen_23_codegen_2d_fixup_2d_lbl_2d_late_21_)
-#define ___PRM___codegen_23_codegen_2d_fixup_2d_lbl_2d_late_21_ ___PRM(219,___G___codegen_23_codegen_2d_fixup_2d_lbl_2d_late_21_)
-#define ___GLO___codegen_23_codegen_2d_fixup_2d_obj_21_ ___GLO(220,___G___codegen_23_codegen_2d_fixup_2d_obj_21_)
-#define ___PRM___codegen_23_codegen_2d_fixup_2d_obj_21_ ___PRM(220,___G___codegen_23_codegen_2d_fixup_2d_obj_21_)
-#define ___GLO___x86_23_x86_2d_pop ___GLO(221,___G___x86_23_x86_2d_pop)
-#define ___PRM___x86_23_x86_2d_pop ___PRM(221,___G___x86_23_x86_2d_pop)
-#define ___GLO_c_23_apply_2d_loc ___GLO(222,___G_c_23_apply_2d_loc)
-#define ___PRM_c_23_apply_2d_loc ___PRM(222,___G_c_23_apply_2d_loc)
-#define ___GLO_c_23_apply_2d_opnds ___GLO(223,___G_c_23_apply_2d_opnds)
-#define ___PRM_c_23_apply_2d_opnds ___PRM(223,___G_c_23_apply_2d_opnds)
-#define ___GLO_c_23_apply_2d_prim ___GLO(224,___G_c_23_apply_2d_prim)
-#define ___PRM_c_23_apply_2d_prim ___PRM(224,___G_c_23_apply_2d_prim)
-#define ___GLO_c_23_bb_2d_entry_2d_frame_2d_size ___GLO(225,___G_c_23_bb_2d_entry_2d_frame_2d_size)
-#define ___PRM_c_23_bb_2d_entry_2d_frame_2d_size ___PRM(225,___G_c_23_bb_2d_entry_2d_frame_2d_size)
-#define ___GLO_c_23_bb_2d_exit_2d_frame_2d_size ___GLO(226,___G_c_23_bb_2d_exit_2d_frame_2d_size)
-#define ___PRM_c_23_bb_2d_exit_2d_frame_2d_size ___PRM(226,___G_c_23_bb_2d_exit_2d_frame_2d_size)
-#define ___GLO_c_23_bb_2d_label_2d_instr ___GLO(227,___G_c_23_bb_2d_label_2d_instr)
-#define ___PRM_c_23_bb_2d_label_2d_instr ___PRM(227,___G_c_23_bb_2d_label_2d_instr)
-#define ___GLO_c_23_bb_2d_label_2d_type ___GLO(228,___G_c_23_bb_2d_label_2d_type)
-#define ___PRM_c_23_bb_2d_label_2d_type ___PRM(228,___G_c_23_bb_2d_label_2d_type)
-#define ___GLO_c_23_bb_2d_lbl_2d_num ___GLO(229,___G_c_23_bb_2d_lbl_2d_num)
-#define ___PRM_c_23_bb_2d_lbl_2d_num ___PRM(229,___G_c_23_bb_2d_lbl_2d_num)
-#define ___GLO_c_23_bb_2d_slots_2d_gained ___GLO(230,___G_c_23_bb_2d_slots_2d_gained)
-#define ___PRM_c_23_bb_2d_slots_2d_gained ___PRM(230,___G_c_23_bb_2d_slots_2d_gained)
-#define ___GLO_c_23_bbs_2d__3e_code_2d_list ___GLO(231,___G_c_23_bbs_2d__3e_code_2d_list)
-#define ___PRM_c_23_bbs_2d__3e_code_2d_list ___PRM(231,___G_c_23_bbs_2d__3e_code_2d_list)
-#define ___GLO_c_23_bbs_2d_basic_2d_blocks ___GLO(232,___G_c_23_bbs_2d_basic_2d_blocks)
-#define ___PRM_c_23_bbs_2d_basic_2d_blocks ___PRM(232,___G_c_23_bbs_2d_basic_2d_blocks)
-#define ___GLO_c_23_bbs_3f_ ___GLO(233,___G_c_23_bbs_3f_)
-#define ___PRM_c_23_bbs_3f_ ___PRM(233,___G_c_23_bbs_3f_)
-#define ___GLO_c_23_clo_2d_index ___GLO(234,___G_c_23_clo_2d_index)
-#define ___PRM_c_23_clo_2d_index ___PRM(234,___G_c_23_clo_2d_index)
-#define ___GLO_c_23_clo_3f_ ___GLO(235,___G_c_23_clo_3f_)
-#define ___PRM_c_23_clo_3f_ ___PRM(235,___G_c_23_clo_3f_)
-#define ___GLO_c_23_close_2d_parms ___GLO(236,___G_c_23_close_2d_parms)
-#define ___PRM_c_23_close_2d_parms ___PRM(236,___G_c_23_close_2d_parms)
-#define ___GLO_c_23_closure_2d_env_2d_var ___GLO(237,___G_c_23_closure_2d_env_2d_var)
-#define ___PRM_c_23_closure_2d_env_2d_var ___PRM(237,___G_c_23_closure_2d_env_2d_var)
-#define ___GLO_c_23_closure_2d_parms_2d_lbl ___GLO(238,___G_c_23_closure_2d_parms_2d_lbl)
-#define ___PRM_c_23_closure_2d_parms_2d_lbl ___PRM(238,___G_c_23_closure_2d_parms_2d_lbl)
-#define ___GLO_c_23_closure_2d_parms_2d_loc ___GLO(239,___G_c_23_closure_2d_parms_2d_loc)
-#define ___PRM_c_23_closure_2d_parms_2d_loc ___PRM(239,___G_c_23_closure_2d_parms_2d_loc)
-#define ___GLO_c_23_closure_2d_parms_2d_opnds ___GLO(240,___G_c_23_closure_2d_parms_2d_opnds)
-#define ___PRM_c_23_closure_2d_parms_2d_opnds ___PRM(240,___G_c_23_closure_2d_parms_2d_opnds)
-#define ___GLO_c_23_code_2d_bb ___GLO(241,___G_c_23_code_2d_bb)
-#define ___PRM_c_23_code_2d_bb ___PRM(241,___G_c_23_code_2d_bb)
-#define ___GLO_c_23_code_2d_gvm_2d_instr ___GLO(242,___G_c_23_code_2d_gvm_2d_instr)
-#define ___PRM_c_23_code_2d_gvm_2d_instr ___PRM(242,___G_c_23_code_2d_gvm_2d_instr)
-#define ___GLO_c_23_compiler_2d_error ___GLO(243,___G_c_23_compiler_2d_error)
-#define ___PRM_c_23_compiler_2d_error ___PRM(243,___G_c_23_compiler_2d_error)
-#define ___GLO_c_23_compiler_2d_internal_2d_error ___GLO(244,___G_c_23_compiler_2d_internal_2d_error)
-#define ___PRM_c_23_compiler_2d_internal_2d_error ___PRM(244,___G_c_23_compiler_2d_internal_2d_error)
-#define ___GLO_c_23_copy_2d_loc ___GLO(245,___G_c_23_copy_2d_loc)
-#define ___PRM_c_23_copy_2d_loc ___PRM(245,___G_c_23_copy_2d_loc)
-#define ___GLO_c_23_copy_2d_opnd ___GLO(246,___G_c_23_copy_2d_opnd)
-#define ___PRM_c_23_copy_2d_opnd ___PRM(246,___G_c_23_copy_2d_opnd)
-#define ___GLO_c_23_cpu_2d_frame_2d_alignment ___GLO(247,___G_c_23_cpu_2d_frame_2d_alignment)
-#define ___PRM_c_23_cpu_2d_frame_2d_alignment ___PRM(247,___G_c_23_cpu_2d_frame_2d_alignment)
-#define ___GLO_c_23_cpu_2d_frame_2d_reserve ___GLO(248,___G_c_23_cpu_2d_frame_2d_reserve)
-#define ___PRM_c_23_cpu_2d_frame_2d_reserve ___PRM(248,___G_c_23_cpu_2d_frame_2d_reserve)
-#define ___GLO_c_23_empty_2d_var ___GLO(249,___G_c_23_empty_2d_var)
-#define ___PRM_c_23_empty_2d_var ___PRM(249,___G_c_23_empty_2d_var)
-#define ___GLO_c_23_filter ___GLO(250,___G_c_23_filter)
-#define ___PRM_c_23_filter ___PRM(250,___G_c_23_filter)
-#define ___GLO_c_23_frame_2d_closed ___GLO(251,___G_c_23_frame_2d_closed)
-#define ___PRM_c_23_frame_2d_closed ___PRM(251,___G_c_23_frame_2d_closed)
-#define ___GLO_c_23_frame_2d_live ___GLO(252,___G_c_23_frame_2d_live)
-#define ___PRM_c_23_frame_2d_live ___PRM(252,___G_c_23_frame_2d_live)
-#define ___GLO_c_23_frame_2d_live_3f_ ___GLO(253,___G_c_23_frame_2d_live_3f_)
-#define ___PRM_c_23_frame_2d_live_3f_ ___PRM(253,___G_c_23_frame_2d_live_3f_)
-#define ___GLO_c_23_frame_2d_regs ___GLO(254,___G_c_23_frame_2d_regs)
-#define ___PRM_c_23_frame_2d_regs ___PRM(254,___G_c_23_frame_2d_regs)
-#define ___GLO_c_23_frame_2d_size ___GLO(255,___G_c_23_frame_2d_size)
-#define ___PRM_c_23_frame_2d_size ___PRM(255,___G_c_23_frame_2d_size)
-#define ___GLO_c_23_frame_2d_slots ___GLO(256,___G_c_23_frame_2d_slots)
-#define ___PRM_c_23_frame_2d_slots ___PRM(256,___G_c_23_frame_2d_slots)
-#define ___GLO_c_23_get_2d_primitive_2d_arity ___GLO(257,___G_c_23_get_2d_primitive_2d_arity)
-#define ___PRM_c_23_get_2d_primitive_2d_arity ___PRM(257,___G_c_23_get_2d_primitive_2d_arity)
-#define ___GLO_c_23_get_2d_primitive_2d_function ___GLO(258,___G_c_23_get_2d_primitive_2d_function)
-#define ___PRM_c_23_get_2d_primitive_2d_function ___PRM(258,___G_c_23_get_2d_primitive_2d_function)
-#define ___GLO_c_23_get_2d_primitive_2d_jump_2d_inlinable_3f_ ___GLO(259,___G_c_23_get_2d_primitive_2d_jump_2d_inlinable_3f_)
-#define ___PRM_c_23_get_2d_primitive_2d_jump_2d_inlinable_3f_ ___PRM(259,___G_c_23_get_2d_primitive_2d_jump_2d_inlinable_3f_)
-#define ___GLO_c_23_glo_2d_name ___GLO(260,___G_c_23_glo_2d_name)
-#define ___PRM_c_23_glo_2d_name ___PRM(260,___G_c_23_glo_2d_name)
-#define ___GLO_c_23_glo_3f_ ___GLO(261,___G_c_23_glo_3f_)
-#define ___PRM_c_23_glo_3f_ ___PRM(261,___G_c_23_glo_3f_)
-#define ___GLO_c_23_gvm_2d_instr_2d_frame ___GLO(262,___G_c_23_gvm_2d_instr_2d_frame)
-#define ___PRM_c_23_gvm_2d_instr_2d_frame ___PRM(262,___G_c_23_gvm_2d_instr_2d_frame)
-#define ___GLO_c_23_gvm_2d_instr_2d_type ___GLO(263,___G_c_23_gvm_2d_instr_2d_type)
-#define ___PRM_c_23_gvm_2d_instr_2d_type ___PRM(263,___G_c_23_gvm_2d_instr_2d_type)
-#define ___GLO_c_23_head_2d_type_2d_tag_2d_bits ___GLO(264,___G_c_23_head_2d_type_2d_tag_2d_bits)
-#define ___PRM_c_23_head_2d_type_2d_tag_2d_bits ___PRM(264,___G_c_23_head_2d_type_2d_tag_2d_bits)
-#define ___GLO_c_23_header_2d_offset ___GLO(265,___G_c_23_header_2d_offset)
-#define ___PRM_c_23_header_2d_offset ___PRM(265,___G_c_23_header_2d_offset)
-#define ___GLO_c_23_ifjump_2d_false ___GLO(266,___G_c_23_ifjump_2d_false)
-#define ___PRM_c_23_ifjump_2d_false ___PRM(266,___G_c_23_ifjump_2d_false)
-#define ___GLO_c_23_ifjump_2d_opnds ___GLO(267,___G_c_23_ifjump_2d_opnds)
-#define ___PRM_c_23_ifjump_2d_opnds ___PRM(267,___G_c_23_ifjump_2d_opnds)
-#define ___GLO_c_23_ifjump_2d_test ___GLO(268,___G_c_23_ifjump_2d_test)
-#define ___PRM_c_23_ifjump_2d_test ___PRM(268,___G_c_23_ifjump_2d_test)
-#define ___GLO_c_23_ifjump_2d_true ___GLO(269,___G_c_23_ifjump_2d_true)
-#define ___PRM_c_23_ifjump_2d_true ___PRM(269,___G_c_23_ifjump_2d_true)
-#define ___GLO_c_23_imm_2d_encode ___GLO(270,___G_c_23_imm_2d_encode)
-#define ___PRM_c_23_imm_2d_encode ___PRM(270,___G_c_23_imm_2d_encode)
-#define ___GLO_c_23_imm_2d_object_3f_ ___GLO(271,___G_c_23_imm_2d_object_3f_)
-#define ___PRM_c_23_imm_2d_object_3f_ ___PRM(271,___G_c_23_imm_2d_object_3f_)
-#define ___GLO_c_23_jump_2d_nb_2d_args ___GLO(272,___G_c_23_jump_2d_nb_2d_args)
-#define ___PRM_c_23_jump_2d_nb_2d_args ___PRM(272,___G_c_23_jump_2d_nb_2d_args)
-#define ___GLO_c_23_jump_2d_opnd ___GLO(273,___G_c_23_jump_2d_opnd)
-#define ___PRM_c_23_jump_2d_opnd ___PRM(273,___G_c_23_jump_2d_opnd)
-#define ___GLO_c_23_jump_2d_poll_3f_ ___GLO(274,___G_c_23_jump_2d_poll_3f_)
-#define ___PRM_c_23_jump_2d_poll_3f_ ___PRM(274,___G_c_23_jump_2d_poll_3f_)
-#define ___GLO_c_23_jump_2d_ret ___GLO(275,___G_c_23_jump_2d_ret)
-#define ___PRM_c_23_jump_2d_ret ___PRM(275,___G_c_23_jump_2d_ret)
-#define ___GLO_c_23_label_2d_entry_2d_closed_3f_ ___GLO(276,___G_c_23_label_2d_entry_2d_closed_3f_)
-#define ___PRM_c_23_label_2d_entry_2d_closed_3f_ ___PRM(276,___G_c_23_label_2d_entry_2d_closed_3f_)
-#define ___GLO_c_23_label_2d_entry_2d_keys ___GLO(277,___G_c_23_label_2d_entry_2d_keys)
-#define ___PRM_c_23_label_2d_entry_2d_keys ___PRM(277,___G_c_23_label_2d_entry_2d_keys)
-#define ___GLO_c_23_label_2d_entry_2d_nb_2d_parms ___GLO(278,___G_c_23_label_2d_entry_2d_nb_2d_parms)
-#define ___PRM_c_23_label_2d_entry_2d_nb_2d_parms ___PRM(278,___G_c_23_label_2d_entry_2d_nb_2d_parms)
-#define ___GLO_c_23_label_2d_entry_2d_opts ___GLO(279,___G_c_23_label_2d_entry_2d_opts)
-#define ___PRM_c_23_label_2d_entry_2d_opts ___PRM(279,___G_c_23_label_2d_entry_2d_opts)
-#define ___GLO_c_23_label_2d_entry_2d_rest_3f_ ___GLO(280,___G_c_23_label_2d_entry_2d_rest_3f_)
-#define ___PRM_c_23_label_2d_entry_2d_rest_3f_ ___PRM(280,___G_c_23_label_2d_entry_2d_rest_3f_)
-#define ___GLO_c_23_label_2d_lbl_2d_num ___GLO(281,___G_c_23_label_2d_lbl_2d_num)
-#define ___PRM_c_23_label_2d_lbl_2d_num ___PRM(281,___G_c_23_label_2d_lbl_2d_num)
-#define ___GLO_c_23_label_2d_type ___GLO(282,___G_c_23_label_2d_type)
-#define ___PRM_c_23_label_2d_type ___PRM(282,___G_c_23_label_2d_type)
-#define ___GLO_c_23_lbl_2d_num ___GLO(283,___G_c_23_lbl_2d_num)
-#define ___PRM_c_23_lbl_2d_num ___PRM(283,___G_c_23_lbl_2d_num)
-#define ___GLO_c_23_lbl_2d_num_2d__3e_bb ___GLO(284,___G_c_23_lbl_2d_num_2d__3e_bb)
-#define ___PRM_c_23_lbl_2d_num_2d__3e_bb ___PRM(284,___G_c_23_lbl_2d_num_2d__3e_bb)
-#define ___GLO_c_23_lbl_3f_ ___GLO(285,___G_c_23_lbl_3f_)
-#define ___PRM_c_23_lbl_3f_ ___PRM(285,___G_c_23_lbl_3f_)
-#define ___GLO_c_23_list_2d__3e_varset ___GLO(286,___G_c_23_list_2d__3e_varset)
-#define ___PRM_c_23_list_2d__3e_varset ___PRM(286,___G_c_23_list_2d__3e_varset)
-#define ___GLO_c_23_make_2d_temp_2d_var ___GLO(287,___G_c_23_make_2d_temp_2d_var)
-#define ___PRM_c_23_make_2d_temp_2d_var ___PRM(287,___G_c_23_make_2d_temp_2d_var)
-#define ___GLO_c_23_obj_2d_val ___GLO(288,___G_c_23_obj_2d_val)
-#define ___PRM_c_23_obj_2d_val ___PRM(288,___G_c_23_obj_2d_val)
-#define ___GLO_c_23_obj_3f_ ___GLO(289,___G_c_23_obj_3f_)
-#define ___PRM_c_23_obj_3f_ ___PRM(289,___G_c_23_obj_3f_)
-#define ___GLO_c_23_pos_2d_in_2d_list ___GLO(290,___G_c_23_pos_2d_in_2d_list)
-#define ___PRM_c_23_pos_2d_in_2d_list ___PRM(290,___G_c_23_pos_2d_in_2d_list)
-#define ___GLO_c_23_proc_2d_obj_2d_code ___GLO(291,___G_c_23_proc_2d_obj_2d_code)
-#define ___PRM_c_23_proc_2d_obj_2d_code ___PRM(291,___G_c_23_proc_2d_obj_2d_code)
-#define ___GLO_c_23_proc_2d_obj_2d_name ___GLO(292,___G_c_23_proc_2d_obj_2d_name)
-#define ___PRM_c_23_proc_2d_obj_2d_name ___PRM(292,___G_c_23_proc_2d_obj_2d_name)
-#define ___GLO_c_23_proc_2d_obj_3f_ ___GLO(293,___G_c_23_proc_2d_obj_3f_)
-#define ___PRM_c_23_proc_2d_obj_3f_ ___PRM(293,___G_c_23_proc_2d_obj_3f_)
-#define ___GLO_c_23_reachable_2d_procs ___GLO(294,___G_c_23_reachable_2d_procs)
-#define ___PRM_c_23_reachable_2d_procs ___PRM(294,___G_c_23_reachable_2d_procs)
-#define ___GLO_c_23_ref_2d_object_3f_ ___GLO(295,___G_c_23_ref_2d_object_3f_)
-#define ___PRM_c_23_ref_2d_object_3f_ ___PRM(295,___G_c_23_ref_2d_object_3f_)
-#define ___GLO_c_23_reg_2d_num ___GLO(296,___G_c_23_reg_2d_num)
-#define ___PRM_c_23_reg_2d_num ___PRM(296,___G_c_23_reg_2d_num)
-#define ___GLO_c_23_reg_3f_ ___GLO(297,___G_c_23_reg_3f_)
-#define ___PRM_c_23_reg_3f_ ___PRM(297,___G_c_23_reg_3f_)
-#define ___GLO_c_23_safe_2d_car ___GLO(298,___G_c_23_safe_2d_car)
-#define ___PRM_c_23_safe_2d_car ___PRM(298,___G_c_23_safe_2d_car)
-#define ___GLO_c_23_safe_2d_cdr ___GLO(299,___G_c_23_safe_2d_cdr)
-#define ___PRM_c_23_safe_2d_cdr ___PRM(299,___G_c_23_safe_2d_cdr)
-#define ___GLO_c_23_sort_2d_list ___GLO(300,___G_c_23_sort_2d_list)
-#define ___PRM_c_23_sort_2d_list ___PRM(300,___G_c_23_sort_2d_list)
-#define ___GLO_c_23_stk_2d_num ___GLO(301,___G_c_23_stk_2d_num)
-#define ___PRM_c_23_stk_2d_num ___PRM(301,___G_c_23_stk_2d_num)
-#define ___GLO_c_23_stk_3f_ ___GLO(302,___G_c_23_stk_3f_)
-#define ___PRM_c_23_stk_3f_ ___PRM(302,___G_c_23_stk_3f_)
-#define ___GLO_c_23_stretchable_2d_vector_2d_length ___GLO(303,___G_c_23_stretchable_2d_vector_2d_length)
-#define ___PRM_c_23_stretchable_2d_vector_2d_length ___PRM(303,___G_c_23_stretchable_2d_vector_2d_length)
-#define ___GLO_c_23_target_2d_extra ___GLO(304,___G_c_23_target_2d_extra)
-#define ___PRM_c_23_target_2d_extra ___PRM(304,___G_c_23_target_2d_extra)
-#define ___GLO_c_23_target_2d_nb_2d_arg_2d_regs ___GLO(305,___G_c_23_target_2d_nb_2d_arg_2d_regs)
-#define ___PRM_c_23_target_2d_nb_2d_arg_2d_regs ___PRM(305,___G_c_23_target_2d_nb_2d_arg_2d_regs)
-#define ___GLO_c_23_then_2d_jump ___GLO(306,___G_c_23_then_2d_jump)
-#define ___PRM_c_23_then_2d_jump ___PRM(306,___G_c_23_then_2d_jump)
-#define ___GLO_c_23_then_2d_move ___GLO(307,___G_c_23_then_2d_move)
-#define ___PRM_c_23_then_2d_move ___PRM(307,___G_c_23_then_2d_move)
-#define ___GLO_c_23_then_2d_nothing ___GLO(308,___G_c_23_then_2d_nothing)
-#define ___PRM_c_23_then_2d_nothing ___PRM(308,___G_c_23_then_2d_nothing)
-#define ___GLO_c_23_then_2d_return ___GLO(309,___G_c_23_then_2d_return)
-#define ___PRM_c_23_then_2d_return ___PRM(309,___G_c_23_then_2d_return)
-#define ___GLO_c_23_type_2d_tag ___GLO(310,___G_c_23_type_2d_tag)
-#define ___PRM_c_23_type_2d_tag ___PRM(310,___G_c_23_type_2d_tag)
-#define ___GLO_c_23_var_2d_name ___GLO(311,___G_c_23_var_2d_name)
-#define ___PRM_c_23_var_2d_name ___PRM(311,___G_c_23_var_2d_name)
-#define ___GLO_c_23_varset_2d_intersects_3f_ ___GLO(312,___G_c_23_varset_2d_intersects_3f_)
-#define ___PRM_c_23_varset_2d_intersects_3f_ ___PRM(312,___G_c_23_varset_2d_intersects_3f_)
-#define ___GLO_c_23_varset_2d_member_3f_ ___GLO(313,___G_c_23_varset_2d_member_3f_)
-#define ___PRM_c_23_varset_2d_member_3f_ ___PRM(313,___G_c_23_varset_2d_member_3f_)
-#define ___GLO_caddr ___GLO(314,___G_caddr)
-#define ___PRM_caddr ___PRM(314,___G_caddr)
-#define ___GLO_cadr ___GLO(315,___G_cadr)
-#define ___PRM_cadr ___PRM(315,___G_cadr)
-#define ___GLO_car ___GLO(316,___G_car)
-#define ___PRM_car ___PRM(316,___G_car)
-#define ___GLO_equal_3f_ ___GLO(317,___G_equal_3f_)
-#define ___PRM_equal_3f_ ___PRM(317,___G_equal_3f_)
-#define ___GLO_eqv_3f_ ___GLO(318,___G_eqv_3f_)
-#define ___PRM_eqv_3f_ ___PRM(318,___G_eqv_3f_)
-#define ___GLO_fixnum_3f_ ___GLO(319,___G_fixnum_3f_)
-#define ___PRM_fixnum_3f_ ___PRM(319,___G_fixnum_3f_)
-#define ___GLO_make_2d_table ___GLO(320,___G_make_2d_table)
-#define ___PRM_make_2d_table ___PRM(320,___G_make_2d_table)
-#define ___GLO_table_2d__3e_list ___GLO(321,___G_table_2d__3e_list)
-#define ___PRM_table_2d__3e_list ___PRM(321,___G_table_2d__3e_list)
-#define ___GLO_table_2d_for_2d_each ___GLO(322,___G_table_2d_for_2d_each)
-#define ___PRM_table_2d_for_2d_each ___PRM(322,___G_table_2d_for_2d_each)
-#define ___GLO_table_2d_ref ___GLO(323,___G_table_2d_ref)
-#define ___PRM_table_2d_ref ___PRM(323,___G_table_2d_ref)
-#define ___GLO_table_2d_set_21_ ___GLO(324,___G_table_2d_set_21_)
-#define ___PRM_table_2d_set_21_ ___PRM(324,___G_table_2d_set_21_)
+#define ___GLO__23__23_list_2d_ref ___GLO(182,___G__23__23_list_2d_ref)
+#define ___PRM__23__23_list_2d_ref ___PRM(182,___G__23__23_list_2d_ref)
+#define ___GLO__23__23_list_3f_ ___GLO(183,___G__23__23_list_3f_)
+#define ___PRM__23__23_list_3f_ ___PRM(183,___G__23__23_list_3f_)
+#define ___GLO__23__23_make_2d_vector ___GLO(184,___G__23__23_make_2d_vector)
+#define ___PRM__23__23_make_2d_vector ___PRM(184,___G__23__23_make_2d_vector)
+#define ___GLO__23__23_max ___GLO(185,___G__23__23_max)
+#define ___PRM__23__23_max ___PRM(185,___G__23__23_max)
+#define ___GLO__23__23_member ___GLO(186,___G__23__23_member)
+#define ___PRM__23__23_member ___PRM(186,___G__23__23_member)
+#define ___GLO__23__23_number_2d__3e_string ___GLO(187,___G__23__23_number_2d__3e_string)
+#define ___PRM__23__23_number_2d__3e_string ___PRM(187,___G__23__23_number_2d__3e_string)
+#define ___GLO__23__23_quotient ___GLO(188,___G__23__23_quotient)
+#define ___PRM__23__23_quotient ___PRM(188,___G__23__23_quotient)
+#define ___GLO__23__23_reverse ___GLO(189,___G__23__23_reverse)
+#define ___PRM__23__23_reverse ___PRM(189,___G__23__23_reverse)
+#define ___GLO__23__23_string_2d__3e_symbol ___GLO(190,___G__23__23_string_2d__3e_symbol)
+#define ___PRM__23__23_string_2d__3e_symbol ___PRM(190,___G__23__23_string_2d__3e_symbol)
+#define ___GLO__23__23_string_2d_append ___GLO(191,___G__23__23_string_2d_append)
+#define ___PRM__23__23_string_2d_append ___PRM(191,___G__23__23_string_2d_append)
+#define ___GLO__23__23_vector_2d__3e_list ___GLO(192,___G__23__23_vector_2d__3e_list)
+#define ___PRM__23__23_vector_2d__3e_list ___PRM(192,___G__23__23_vector_2d__3e_list)
+#define ___GLO__2b_ ___GLO(193,___G__2b_)
+#define ___PRM__2b_ ___PRM(193,___G__2b_)
+#define ___GLO___asm_23_asm_2d_align ___GLO(194,___G___asm_23_asm_2d_align)
+#define ___PRM___asm_23_asm_2d_align ___PRM(194,___G___asm_23_asm_2d_align)
+#define ___GLO___asm_23_asm_2d_label_2d_name ___GLO(195,___G___asm_23_asm_2d_label_2d_name)
+#define ___PRM___asm_23_asm_2d_label_2d_name ___PRM(195,___G___asm_23_asm_2d_label_2d_name)
+#define ___GLO___asm_23_asm_2d_make_2d_label ___GLO(196,___G___asm_23_asm_2d_make_2d_label)
+#define ___PRM___asm_23_asm_2d_make_2d_label ___PRM(196,___G___asm_23_asm_2d_make_2d_label)
+#define ___GLO___asm_23_asm_2d_signed_2d_lo ___GLO(197,___G___asm_23_asm_2d_signed_2d_lo)
+#define ___PRM___asm_23_asm_2d_signed_2d_lo ___PRM(197,___G___asm_23_asm_2d_signed_2d_lo)
+#define ___GLO___codegen_23_codegen_2d_context_2d_current_2d_code ___GLO(198,___G___codegen_23_codegen_2d_context_2d_current_2d_code)
+#define ___PRM___codegen_23_codegen_2d_context_2d_current_2d_code ___PRM(198,___G___codegen_23_codegen_2d_context_2d_current_2d_code)
+#define ___GLO___codegen_23_codegen_2d_context_2d_current_2d_code_2d_set_21_ ___GLO(199,___G___codegen_23_codegen_2d_context_2d_current_2d_code_2d_set_21_)
+#define ___PRM___codegen_23_codegen_2d_context_2d_current_2d_code_2d_set_21_ ___PRM(199,___G___codegen_23_codegen_2d_context_2d_current_2d_code_2d_set_21_)
+#define ___GLO___codegen_23_codegen_2d_context_2d_current_2d_proc ___GLO(200,___G___codegen_23_codegen_2d_context_2d_current_2d_proc)
+#define ___PRM___codegen_23_codegen_2d_context_2d_current_2d_proc ___PRM(200,___G___codegen_23_codegen_2d_context_2d_current_2d_proc)
+#define ___GLO___codegen_23_codegen_2d_context_2d_current_2d_proc_2d_set_21_ ___GLO(201,___G___codegen_23_codegen_2d_context_2d_current_2d_proc_2d_set_21_)
+#define ___PRM___codegen_23_codegen_2d_context_2d_current_2d_proc_2d_set_21_ ___PRM(201,___G___codegen_23_codegen_2d_context_2d_current_2d_proc_2d_set_21_)
+#define ___GLO___codegen_23_codegen_2d_context_2d_delayed_2d_actions ___GLO(202,___G___codegen_23_codegen_2d_context_2d_delayed_2d_actions)
+#define ___PRM___codegen_23_codegen_2d_context_2d_delayed_2d_actions ___PRM(202,___G___codegen_23_codegen_2d_context_2d_delayed_2d_actions)
+#define ___GLO___codegen_23_codegen_2d_context_2d_delayed_2d_actions_2d_set_21_ ___GLO(203,___G___codegen_23_codegen_2d_context_2d_delayed_2d_actions_2d_set_21_)
+#define ___PRM___codegen_23_codegen_2d_context_2d_delayed_2d_actions_2d_set_21_ ___PRM(203,___G___codegen_23_codegen_2d_context_2d_delayed_2d_actions_2d_set_21_)
+#define ___GLO___codegen_23_codegen_2d_context_2d_frame ___GLO(204,___G___codegen_23_codegen_2d_context_2d_frame)
+#define ___PRM___codegen_23_codegen_2d_context_2d_frame ___PRM(204,___G___codegen_23_codegen_2d_context_2d_frame)
+#define ___GLO___codegen_23_codegen_2d_context_2d_frame_2d_set_21_ ___GLO(205,___G___codegen_23_codegen_2d_context_2d_frame_2d_set_21_)
+#define ___PRM___codegen_23_codegen_2d_context_2d_frame_2d_set_21_ ___PRM(205,___G___codegen_23_codegen_2d_context_2d_frame_2d_set_21_)
+#define ___GLO___codegen_23_codegen_2d_context_2d_label_2d_struct_2d_position ___GLO(206,___G___codegen_23_codegen_2d_context_2d_label_2d_struct_2d_position)
+#define ___PRM___codegen_23_codegen_2d_context_2d_label_2d_struct_2d_position ___PRM(206,___G___codegen_23_codegen_2d_context_2d_label_2d_struct_2d_position)
+#define ___GLO___codegen_23_codegen_2d_context_2d_label_2d_struct_2d_position_2d_set_21_ ___GLO(207,___G___codegen_23_codegen_2d_context_2d_label_2d_struct_2d_position_2d_set_21_)
+#define ___PRM___codegen_23_codegen_2d_context_2d_label_2d_struct_2d_position_2d_set_21_ ___PRM(207,___G___codegen_23_codegen_2d_context_2d_label_2d_struct_2d_position_2d_set_21_)
+#define ___GLO___codegen_23_codegen_2d_context_2d_memory_2d_allocated ___GLO(208,___G___codegen_23_codegen_2d_context_2d_memory_2d_allocated)
+#define ___PRM___codegen_23_codegen_2d_context_2d_memory_2d_allocated ___PRM(208,___G___codegen_23_codegen_2d_context_2d_memory_2d_allocated)
+#define ___GLO___codegen_23_codegen_2d_context_2d_memory_2d_allocated_2d_set_21_ ___GLO(209,___G___codegen_23_codegen_2d_context_2d_memory_2d_allocated_2d_set_21_)
+#define ___PRM___codegen_23_codegen_2d_context_2d_memory_2d_allocated_2d_set_21_ ___PRM(209,___G___codegen_23_codegen_2d_context_2d_memory_2d_allocated_2d_set_21_)
+#define ___GLO___codegen_23_codegen_2d_context_2d_other_2d_labels_2d_table ___GLO(210,___G___codegen_23_codegen_2d_context_2d_other_2d_labels_2d_table)
+#define ___PRM___codegen_23_codegen_2d_context_2d_other_2d_labels_2d_table ___PRM(210,___G___codegen_23_codegen_2d_context_2d_other_2d_labels_2d_table)
+#define ___GLO___codegen_23_codegen_2d_context_2d_primitive_2d_labels_2d_table ___GLO(211,___G___codegen_23_codegen_2d_context_2d_primitive_2d_labels_2d_table)
+#define ___PRM___codegen_23_codegen_2d_context_2d_primitive_2d_labels_2d_table ___PRM(211,___G___codegen_23_codegen_2d_context_2d_primitive_2d_labels_2d_table)
+#define ___GLO___codegen_23_codegen_2d_context_2d_proc_2d_labels_2d_table ___GLO(212,___G___codegen_23_codegen_2d_context_2d_proc_2d_labels_2d_table)
+#define ___PRM___codegen_23_codegen_2d_context_2d_proc_2d_labels_2d_table ___PRM(212,___G___codegen_23_codegen_2d_context_2d_proc_2d_labels_2d_table)
+#define ___GLO___codegen_23_codegen_2d_context_2d_registers_2d_status ___GLO(213,___G___codegen_23_codegen_2d_context_2d_registers_2d_status)
+#define ___PRM___codegen_23_codegen_2d_context_2d_registers_2d_status ___PRM(213,___G___codegen_23_codegen_2d_context_2d_registers_2d_status)
+#define ___GLO___codegen_23_codegen_2d_context_2d_registers_2d_status_2d_set_21_ ___GLO(214,___G___codegen_23_codegen_2d_context_2d_registers_2d_status_2d_set_21_)
+#define ___PRM___codegen_23_codegen_2d_context_2d_registers_2d_status_2d_set_21_ ___PRM(214,___G___codegen_23_codegen_2d_context_2d_registers_2d_status_2d_set_21_)
+#define ___GLO___codegen_23_codegen_2d_context_2d_target ___GLO(215,___G___codegen_23_codegen_2d_context_2d_target)
+#define ___PRM___codegen_23_codegen_2d_context_2d_target ___PRM(215,___G___codegen_23_codegen_2d_context_2d_target)
+#define ___GLO___codegen_23_codegen_2d_fixup_2d_handler_21_ ___GLO(216,___G___codegen_23_codegen_2d_fixup_2d_handler_21_)
+#define ___PRM___codegen_23_codegen_2d_fixup_2d_handler_21_ ___PRM(216,___G___codegen_23_codegen_2d_fixup_2d_handler_21_)
+#define ___GLO___codegen_23_codegen_2d_fixup_2d_lbl_21_ ___GLO(217,___G___codegen_23_codegen_2d_fixup_2d_lbl_21_)
+#define ___PRM___codegen_23_codegen_2d_fixup_2d_lbl_21_ ___PRM(217,___G___codegen_23_codegen_2d_fixup_2d_lbl_21_)
+#define ___GLO___codegen_23_codegen_2d_fixup_2d_lbl_2d_late_21_ ___GLO(218,___G___codegen_23_codegen_2d_fixup_2d_lbl_2d_late_21_)
+#define ___PRM___codegen_23_codegen_2d_fixup_2d_lbl_2d_late_21_ ___PRM(218,___G___codegen_23_codegen_2d_fixup_2d_lbl_2d_late_21_)
+#define ___GLO___codegen_23_codegen_2d_fixup_2d_obj_21_ ___GLO(219,___G___codegen_23_codegen_2d_fixup_2d_obj_21_)
+#define ___PRM___codegen_23_codegen_2d_fixup_2d_obj_21_ ___PRM(219,___G___codegen_23_codegen_2d_fixup_2d_obj_21_)
+#define ___GLO___x86_23_x86_2d_pop ___GLO(220,___G___x86_23_x86_2d_pop)
+#define ___PRM___x86_23_x86_2d_pop ___PRM(220,___G___x86_23_x86_2d_pop)
+#define ___GLO_c_23_apply_2d_loc ___GLO(221,___G_c_23_apply_2d_loc)
+#define ___PRM_c_23_apply_2d_loc ___PRM(221,___G_c_23_apply_2d_loc)
+#define ___GLO_c_23_apply_2d_opnds ___GLO(222,___G_c_23_apply_2d_opnds)
+#define ___PRM_c_23_apply_2d_opnds ___PRM(222,___G_c_23_apply_2d_opnds)
+#define ___GLO_c_23_apply_2d_prim ___GLO(223,___G_c_23_apply_2d_prim)
+#define ___PRM_c_23_apply_2d_prim ___PRM(223,___G_c_23_apply_2d_prim)
+#define ___GLO_c_23_bb_2d_entry_2d_frame_2d_size ___GLO(224,___G_c_23_bb_2d_entry_2d_frame_2d_size)
+#define ___PRM_c_23_bb_2d_entry_2d_frame_2d_size ___PRM(224,___G_c_23_bb_2d_entry_2d_frame_2d_size)
+#define ___GLO_c_23_bb_2d_exit_2d_frame_2d_size ___GLO(225,___G_c_23_bb_2d_exit_2d_frame_2d_size)
+#define ___PRM_c_23_bb_2d_exit_2d_frame_2d_size ___PRM(225,___G_c_23_bb_2d_exit_2d_frame_2d_size)
+#define ___GLO_c_23_bb_2d_label_2d_instr ___GLO(226,___G_c_23_bb_2d_label_2d_instr)
+#define ___PRM_c_23_bb_2d_label_2d_instr ___PRM(226,___G_c_23_bb_2d_label_2d_instr)
+#define ___GLO_c_23_bb_2d_label_2d_type ___GLO(227,___G_c_23_bb_2d_label_2d_type)
+#define ___PRM_c_23_bb_2d_label_2d_type ___PRM(227,___G_c_23_bb_2d_label_2d_type)
+#define ___GLO_c_23_bb_2d_lbl_2d_num ___GLO(228,___G_c_23_bb_2d_lbl_2d_num)
+#define ___PRM_c_23_bb_2d_lbl_2d_num ___PRM(228,___G_c_23_bb_2d_lbl_2d_num)
+#define ___GLO_c_23_bb_2d_slots_2d_gained ___GLO(229,___G_c_23_bb_2d_slots_2d_gained)
+#define ___PRM_c_23_bb_2d_slots_2d_gained ___PRM(229,___G_c_23_bb_2d_slots_2d_gained)
+#define ___GLO_c_23_bbs_2d__3e_code_2d_list ___GLO(230,___G_c_23_bbs_2d__3e_code_2d_list)
+#define ___PRM_c_23_bbs_2d__3e_code_2d_list ___PRM(230,___G_c_23_bbs_2d__3e_code_2d_list)
+#define ___GLO_c_23_bbs_2d_basic_2d_blocks ___GLO(231,___G_c_23_bbs_2d_basic_2d_blocks)
+#define ___PRM_c_23_bbs_2d_basic_2d_blocks ___PRM(231,___G_c_23_bbs_2d_basic_2d_blocks)
+#define ___GLO_c_23_bbs_3f_ ___GLO(232,___G_c_23_bbs_3f_)
+#define ___PRM_c_23_bbs_3f_ ___PRM(232,___G_c_23_bbs_3f_)
+#define ___GLO_c_23_clo_2d_index ___GLO(233,___G_c_23_clo_2d_index)
+#define ___PRM_c_23_clo_2d_index ___PRM(233,___G_c_23_clo_2d_index)
+#define ___GLO_c_23_clo_3f_ ___GLO(234,___G_c_23_clo_3f_)
+#define ___PRM_c_23_clo_3f_ ___PRM(234,___G_c_23_clo_3f_)
+#define ___GLO_c_23_close_2d_parms ___GLO(235,___G_c_23_close_2d_parms)
+#define ___PRM_c_23_close_2d_parms ___PRM(235,___G_c_23_close_2d_parms)
+#define ___GLO_c_23_closure_2d_env_2d_var ___GLO(236,___G_c_23_closure_2d_env_2d_var)
+#define ___PRM_c_23_closure_2d_env_2d_var ___PRM(236,___G_c_23_closure_2d_env_2d_var)
+#define ___GLO_c_23_closure_2d_parms_2d_lbl ___GLO(237,___G_c_23_closure_2d_parms_2d_lbl)
+#define ___PRM_c_23_closure_2d_parms_2d_lbl ___PRM(237,___G_c_23_closure_2d_parms_2d_lbl)
+#define ___GLO_c_23_closure_2d_parms_2d_loc ___GLO(238,___G_c_23_closure_2d_parms_2d_loc)
+#define ___PRM_c_23_closure_2d_parms_2d_loc ___PRM(238,___G_c_23_closure_2d_parms_2d_loc)
+#define ___GLO_c_23_closure_2d_parms_2d_opnds ___GLO(239,___G_c_23_closure_2d_parms_2d_opnds)
+#define ___PRM_c_23_closure_2d_parms_2d_opnds ___PRM(239,___G_c_23_closure_2d_parms_2d_opnds)
+#define ___GLO_c_23_code_2d_bb ___GLO(240,___G_c_23_code_2d_bb)
+#define ___PRM_c_23_code_2d_bb ___PRM(240,___G_c_23_code_2d_bb)
+#define ___GLO_c_23_code_2d_gvm_2d_instr ___GLO(241,___G_c_23_code_2d_gvm_2d_instr)
+#define ___PRM_c_23_code_2d_gvm_2d_instr ___PRM(241,___G_c_23_code_2d_gvm_2d_instr)
+#define ___GLO_c_23_compiler_2d_error ___GLO(242,___G_c_23_compiler_2d_error)
+#define ___PRM_c_23_compiler_2d_error ___PRM(242,___G_c_23_compiler_2d_error)
+#define ___GLO_c_23_compiler_2d_internal_2d_error ___GLO(243,___G_c_23_compiler_2d_internal_2d_error)
+#define ___PRM_c_23_compiler_2d_internal_2d_error ___PRM(243,___G_c_23_compiler_2d_internal_2d_error)
+#define ___GLO_c_23_copy_2d_loc ___GLO(244,___G_c_23_copy_2d_loc)
+#define ___PRM_c_23_copy_2d_loc ___PRM(244,___G_c_23_copy_2d_loc)
+#define ___GLO_c_23_copy_2d_opnd ___GLO(245,___G_c_23_copy_2d_opnd)
+#define ___PRM_c_23_copy_2d_opnd ___PRM(245,___G_c_23_copy_2d_opnd)
+#define ___GLO_c_23_cpu_2d_frame_2d_alignment ___GLO(246,___G_c_23_cpu_2d_frame_2d_alignment)
+#define ___PRM_c_23_cpu_2d_frame_2d_alignment ___PRM(246,___G_c_23_cpu_2d_frame_2d_alignment)
+#define ___GLO_c_23_cpu_2d_frame_2d_reserve ___GLO(247,___G_c_23_cpu_2d_frame_2d_reserve)
+#define ___PRM_c_23_cpu_2d_frame_2d_reserve ___PRM(247,___G_c_23_cpu_2d_frame_2d_reserve)
+#define ___GLO_c_23_empty_2d_var ___GLO(248,___G_c_23_empty_2d_var)
+#define ___PRM_c_23_empty_2d_var ___PRM(248,___G_c_23_empty_2d_var)
+#define ___GLO_c_23_filter ___GLO(249,___G_c_23_filter)
+#define ___PRM_c_23_filter ___PRM(249,___G_c_23_filter)
+#define ___GLO_c_23_frame_2d_closed ___GLO(250,___G_c_23_frame_2d_closed)
+#define ___PRM_c_23_frame_2d_closed ___PRM(250,___G_c_23_frame_2d_closed)
+#define ___GLO_c_23_frame_2d_live ___GLO(251,___G_c_23_frame_2d_live)
+#define ___PRM_c_23_frame_2d_live ___PRM(251,___G_c_23_frame_2d_live)
+#define ___GLO_c_23_frame_2d_live_3f_ ___GLO(252,___G_c_23_frame_2d_live_3f_)
+#define ___PRM_c_23_frame_2d_live_3f_ ___PRM(252,___G_c_23_frame_2d_live_3f_)
+#define ___GLO_c_23_frame_2d_regs ___GLO(253,___G_c_23_frame_2d_regs)
+#define ___PRM_c_23_frame_2d_regs ___PRM(253,___G_c_23_frame_2d_regs)
+#define ___GLO_c_23_frame_2d_size ___GLO(254,___G_c_23_frame_2d_size)
+#define ___PRM_c_23_frame_2d_size ___PRM(254,___G_c_23_frame_2d_size)
+#define ___GLO_c_23_frame_2d_slots ___GLO(255,___G_c_23_frame_2d_slots)
+#define ___PRM_c_23_frame_2d_slots ___PRM(255,___G_c_23_frame_2d_slots)
+#define ___GLO_c_23_get_2d_primitive_2d_arity ___GLO(256,___G_c_23_get_2d_primitive_2d_arity)
+#define ___PRM_c_23_get_2d_primitive_2d_arity ___PRM(256,___G_c_23_get_2d_primitive_2d_arity)
+#define ___GLO_c_23_get_2d_primitive_2d_function ___GLO(257,___G_c_23_get_2d_primitive_2d_function)
+#define ___PRM_c_23_get_2d_primitive_2d_function ___PRM(257,___G_c_23_get_2d_primitive_2d_function)
+#define ___GLO_c_23_get_2d_primitive_2d_jump_2d_inlinable_3f_ ___GLO(258,___G_c_23_get_2d_primitive_2d_jump_2d_inlinable_3f_)
+#define ___PRM_c_23_get_2d_primitive_2d_jump_2d_inlinable_3f_ ___PRM(258,___G_c_23_get_2d_primitive_2d_jump_2d_inlinable_3f_)
+#define ___GLO_c_23_glo_2d_name ___GLO(259,___G_c_23_glo_2d_name)
+#define ___PRM_c_23_glo_2d_name ___PRM(259,___G_c_23_glo_2d_name)
+#define ___GLO_c_23_glo_3f_ ___GLO(260,___G_c_23_glo_3f_)
+#define ___PRM_c_23_glo_3f_ ___PRM(260,___G_c_23_glo_3f_)
+#define ___GLO_c_23_gvm_2d_instr_2d_frame ___GLO(261,___G_c_23_gvm_2d_instr_2d_frame)
+#define ___PRM_c_23_gvm_2d_instr_2d_frame ___PRM(261,___G_c_23_gvm_2d_instr_2d_frame)
+#define ___GLO_c_23_gvm_2d_instr_2d_type ___GLO(262,___G_c_23_gvm_2d_instr_2d_type)
+#define ___PRM_c_23_gvm_2d_instr_2d_type ___PRM(262,___G_c_23_gvm_2d_instr_2d_type)
+#define ___GLO_c_23_head_2d_type_2d_tag_2d_bits ___GLO(263,___G_c_23_head_2d_type_2d_tag_2d_bits)
+#define ___PRM_c_23_head_2d_type_2d_tag_2d_bits ___PRM(263,___G_c_23_head_2d_type_2d_tag_2d_bits)
+#define ___GLO_c_23_header_2d_offset ___GLO(264,___G_c_23_header_2d_offset)
+#define ___PRM_c_23_header_2d_offset ___PRM(264,___G_c_23_header_2d_offset)
+#define ___GLO_c_23_ifjump_2d_false ___GLO(265,___G_c_23_ifjump_2d_false)
+#define ___PRM_c_23_ifjump_2d_false ___PRM(265,___G_c_23_ifjump_2d_false)
+#define ___GLO_c_23_ifjump_2d_opnds ___GLO(266,___G_c_23_ifjump_2d_opnds)
+#define ___PRM_c_23_ifjump_2d_opnds ___PRM(266,___G_c_23_ifjump_2d_opnds)
+#define ___GLO_c_23_ifjump_2d_test ___GLO(267,___G_c_23_ifjump_2d_test)
+#define ___PRM_c_23_ifjump_2d_test ___PRM(267,___G_c_23_ifjump_2d_test)
+#define ___GLO_c_23_ifjump_2d_true ___GLO(268,___G_c_23_ifjump_2d_true)
+#define ___PRM_c_23_ifjump_2d_true ___PRM(268,___G_c_23_ifjump_2d_true)
+#define ___GLO_c_23_imm_2d_encode ___GLO(269,___G_c_23_imm_2d_encode)
+#define ___PRM_c_23_imm_2d_encode ___PRM(269,___G_c_23_imm_2d_encode)
+#define ___GLO_c_23_imm_2d_object_3f_ ___GLO(270,___G_c_23_imm_2d_object_3f_)
+#define ___PRM_c_23_imm_2d_object_3f_ ___PRM(270,___G_c_23_imm_2d_object_3f_)
+#define ___GLO_c_23_jump_2d_nb_2d_args ___GLO(271,___G_c_23_jump_2d_nb_2d_args)
+#define ___PRM_c_23_jump_2d_nb_2d_args ___PRM(271,___G_c_23_jump_2d_nb_2d_args)
+#define ___GLO_c_23_jump_2d_opnd ___GLO(272,___G_c_23_jump_2d_opnd)
+#define ___PRM_c_23_jump_2d_opnd ___PRM(272,___G_c_23_jump_2d_opnd)
+#define ___GLO_c_23_jump_2d_poll_3f_ ___GLO(273,___G_c_23_jump_2d_poll_3f_)
+#define ___PRM_c_23_jump_2d_poll_3f_ ___PRM(273,___G_c_23_jump_2d_poll_3f_)
+#define ___GLO_c_23_jump_2d_ret ___GLO(274,___G_c_23_jump_2d_ret)
+#define ___PRM_c_23_jump_2d_ret ___PRM(274,___G_c_23_jump_2d_ret)
+#define ___GLO_c_23_label_2d_entry_2d_closed_3f_ ___GLO(275,___G_c_23_label_2d_entry_2d_closed_3f_)
+#define ___PRM_c_23_label_2d_entry_2d_closed_3f_ ___PRM(275,___G_c_23_label_2d_entry_2d_closed_3f_)
+#define ___GLO_c_23_label_2d_entry_2d_keys ___GLO(276,___G_c_23_label_2d_entry_2d_keys)
+#define ___PRM_c_23_label_2d_entry_2d_keys ___PRM(276,___G_c_23_label_2d_entry_2d_keys)
+#define ___GLO_c_23_label_2d_entry_2d_nb_2d_parms ___GLO(277,___G_c_23_label_2d_entry_2d_nb_2d_parms)
+#define ___PRM_c_23_label_2d_entry_2d_nb_2d_parms ___PRM(277,___G_c_23_label_2d_entry_2d_nb_2d_parms)
+#define ___GLO_c_23_label_2d_entry_2d_opts ___GLO(278,___G_c_23_label_2d_entry_2d_opts)
+#define ___PRM_c_23_label_2d_entry_2d_opts ___PRM(278,___G_c_23_label_2d_entry_2d_opts)
+#define ___GLO_c_23_label_2d_entry_2d_rest_3f_ ___GLO(279,___G_c_23_label_2d_entry_2d_rest_3f_)
+#define ___PRM_c_23_label_2d_entry_2d_rest_3f_ ___PRM(279,___G_c_23_label_2d_entry_2d_rest_3f_)
+#define ___GLO_c_23_label_2d_lbl_2d_num ___GLO(280,___G_c_23_label_2d_lbl_2d_num)
+#define ___PRM_c_23_label_2d_lbl_2d_num ___PRM(280,___G_c_23_label_2d_lbl_2d_num)
+#define ___GLO_c_23_label_2d_type ___GLO(281,___G_c_23_label_2d_type)
+#define ___PRM_c_23_label_2d_type ___PRM(281,___G_c_23_label_2d_type)
+#define ___GLO_c_23_lbl_2d_num ___GLO(282,___G_c_23_lbl_2d_num)
+#define ___PRM_c_23_lbl_2d_num ___PRM(282,___G_c_23_lbl_2d_num)
+#define ___GLO_c_23_lbl_2d_num_2d__3e_bb ___GLO(283,___G_c_23_lbl_2d_num_2d__3e_bb)
+#define ___PRM_c_23_lbl_2d_num_2d__3e_bb ___PRM(283,___G_c_23_lbl_2d_num_2d__3e_bb)
+#define ___GLO_c_23_lbl_3f_ ___GLO(284,___G_c_23_lbl_3f_)
+#define ___PRM_c_23_lbl_3f_ ___PRM(284,___G_c_23_lbl_3f_)
+#define ___GLO_c_23_list_2d__3e_varset ___GLO(285,___G_c_23_list_2d__3e_varset)
+#define ___PRM_c_23_list_2d__3e_varset ___PRM(285,___G_c_23_list_2d__3e_varset)
+#define ___GLO_c_23_make_2d_temp_2d_var ___GLO(286,___G_c_23_make_2d_temp_2d_var)
+#define ___PRM_c_23_make_2d_temp_2d_var ___PRM(286,___G_c_23_make_2d_temp_2d_var)
+#define ___GLO_c_23_obj_2d_val ___GLO(287,___G_c_23_obj_2d_val)
+#define ___PRM_c_23_obj_2d_val ___PRM(287,___G_c_23_obj_2d_val)
+#define ___GLO_c_23_obj_3f_ ___GLO(288,___G_c_23_obj_3f_)
+#define ___PRM_c_23_obj_3f_ ___PRM(288,___G_c_23_obj_3f_)
+#define ___GLO_c_23_pos_2d_in_2d_list ___GLO(289,___G_c_23_pos_2d_in_2d_list)
+#define ___PRM_c_23_pos_2d_in_2d_list ___PRM(289,___G_c_23_pos_2d_in_2d_list)
+#define ___GLO_c_23_proc_2d_obj_2d_code ___GLO(290,___G_c_23_proc_2d_obj_2d_code)
+#define ___PRM_c_23_proc_2d_obj_2d_code ___PRM(290,___G_c_23_proc_2d_obj_2d_code)
+#define ___GLO_c_23_proc_2d_obj_2d_name ___GLO(291,___G_c_23_proc_2d_obj_2d_name)
+#define ___PRM_c_23_proc_2d_obj_2d_name ___PRM(291,___G_c_23_proc_2d_obj_2d_name)
+#define ___GLO_c_23_proc_2d_obj_3f_ ___GLO(292,___G_c_23_proc_2d_obj_3f_)
+#define ___PRM_c_23_proc_2d_obj_3f_ ___PRM(292,___G_c_23_proc_2d_obj_3f_)
+#define ___GLO_c_23_reachable_2d_procs ___GLO(293,___G_c_23_reachable_2d_procs)
+#define ___PRM_c_23_reachable_2d_procs ___PRM(293,___G_c_23_reachable_2d_procs)
+#define ___GLO_c_23_ref_2d_object_3f_ ___GLO(294,___G_c_23_ref_2d_object_3f_)
+#define ___PRM_c_23_ref_2d_object_3f_ ___PRM(294,___G_c_23_ref_2d_object_3f_)
+#define ___GLO_c_23_reg_2d_num ___GLO(295,___G_c_23_reg_2d_num)
+#define ___PRM_c_23_reg_2d_num ___PRM(295,___G_c_23_reg_2d_num)
+#define ___GLO_c_23_reg_3f_ ___GLO(296,___G_c_23_reg_3f_)
+#define ___PRM_c_23_reg_3f_ ___PRM(296,___G_c_23_reg_3f_)
+#define ___GLO_c_23_safe_2d_car ___GLO(297,___G_c_23_safe_2d_car)
+#define ___PRM_c_23_safe_2d_car ___PRM(297,___G_c_23_safe_2d_car)
+#define ___GLO_c_23_safe_2d_cdr ___GLO(298,___G_c_23_safe_2d_cdr)
+#define ___PRM_c_23_safe_2d_cdr ___PRM(298,___G_c_23_safe_2d_cdr)
+#define ___GLO_c_23_sort_2d_list ___GLO(299,___G_c_23_sort_2d_list)
+#define ___PRM_c_23_sort_2d_list ___PRM(299,___G_c_23_sort_2d_list)
+#define ___GLO_c_23_stk_2d_num ___GLO(300,___G_c_23_stk_2d_num)
+#define ___PRM_c_23_stk_2d_num ___PRM(300,___G_c_23_stk_2d_num)
+#define ___GLO_c_23_stk_3f_ ___GLO(301,___G_c_23_stk_3f_)
+#define ___PRM_c_23_stk_3f_ ___PRM(301,___G_c_23_stk_3f_)
+#define ___GLO_c_23_stretchable_2d_vector_2d_length ___GLO(302,___G_c_23_stretchable_2d_vector_2d_length)
+#define ___PRM_c_23_stretchable_2d_vector_2d_length ___PRM(302,___G_c_23_stretchable_2d_vector_2d_length)
+#define ___GLO_c_23_target_2d_extra ___GLO(303,___G_c_23_target_2d_extra)
+#define ___PRM_c_23_target_2d_extra ___PRM(303,___G_c_23_target_2d_extra)
+#define ___GLO_c_23_target_2d_nb_2d_arg_2d_regs ___GLO(304,___G_c_23_target_2d_nb_2d_arg_2d_regs)
+#define ___PRM_c_23_target_2d_nb_2d_arg_2d_regs ___PRM(304,___G_c_23_target_2d_nb_2d_arg_2d_regs)
+#define ___GLO_c_23_then_2d_jump ___GLO(305,___G_c_23_then_2d_jump)
+#define ___PRM_c_23_then_2d_jump ___PRM(305,___G_c_23_then_2d_jump)
+#define ___GLO_c_23_then_2d_move ___GLO(306,___G_c_23_then_2d_move)
+#define ___PRM_c_23_then_2d_move ___PRM(306,___G_c_23_then_2d_move)
+#define ___GLO_c_23_then_2d_nothing ___GLO(307,___G_c_23_then_2d_nothing)
+#define ___PRM_c_23_then_2d_nothing ___PRM(307,___G_c_23_then_2d_nothing)
+#define ___GLO_c_23_then_2d_return ___GLO(308,___G_c_23_then_2d_return)
+#define ___PRM_c_23_then_2d_return ___PRM(308,___G_c_23_then_2d_return)
+#define ___GLO_c_23_type_2d_tag ___GLO(309,___G_c_23_type_2d_tag)
+#define ___PRM_c_23_type_2d_tag ___PRM(309,___G_c_23_type_2d_tag)
+#define ___GLO_c_23_var_2d_name ___GLO(310,___G_c_23_var_2d_name)
+#define ___PRM_c_23_var_2d_name ___PRM(310,___G_c_23_var_2d_name)
+#define ___GLO_c_23_varset_2d_intersects_3f_ ___GLO(311,___G_c_23_varset_2d_intersects_3f_)
+#define ___PRM_c_23_varset_2d_intersects_3f_ ___PRM(311,___G_c_23_varset_2d_intersects_3f_)
+#define ___GLO_c_23_varset_2d_member_3f_ ___GLO(312,___G_c_23_varset_2d_member_3f_)
+#define ___PRM_c_23_varset_2d_member_3f_ ___PRM(312,___G_c_23_varset_2d_member_3f_)
+#define ___GLO_caddr ___GLO(313,___G_caddr)
+#define ___PRM_caddr ___PRM(313,___G_caddr)
+#define ___GLO_cadr ___GLO(314,___G_cadr)
+#define ___PRM_cadr ___PRM(314,___G_cadr)
+#define ___GLO_car ___GLO(315,___G_car)
+#define ___PRM_car ___PRM(315,___G_car)
+#define ___GLO_equal_3f_ ___GLO(316,___G_equal_3f_)
+#define ___PRM_equal_3f_ ___PRM(316,___G_equal_3f_)
+#define ___GLO_eqv_3f_ ___GLO(317,___G_eqv_3f_)
+#define ___PRM_eqv_3f_ ___PRM(317,___G_eqv_3f_)
+#define ___GLO_fixnum_3f_ ___GLO(318,___G_fixnum_3f_)
+#define ___PRM_fixnum_3f_ ___PRM(318,___G_fixnum_3f_)
+#define ___GLO_make_2d_table ___GLO(319,___G_make_2d_table)
+#define ___PRM_make_2d_table ___PRM(319,___G_make_2d_table)
+#define ___GLO_table_2d__3e_list ___GLO(320,___G_table_2d__3e_list)
+#define ___PRM_table_2d__3e_list ___PRM(320,___G_table_2d__3e_list)
+#define ___GLO_table_2d_for_2d_each ___GLO(321,___G_table_2d_for_2d_each)
+#define ___PRM_table_2d_for_2d_each ___PRM(321,___G_table_2d_for_2d_each)
+#define ___GLO_table_2d_ref ___GLO(322,___G_table_2d_ref)
+#define ___PRM_table_2d_ref ___PRM(322,___G_table_2d_ref)
+#define ___GLO_table_2d_set_21_ ___GLO(323,___G_table_2d_set_21_)
+#define ___PRM_table_2d_set_21_ ___PRM(323,___G_table_2d_set_21_)
 
 ___BEGIN_CNS
  ___DEF_CNS(___REF_SYM(214,___S_reg),___REF_CNS(1))
@@ -2905,6 +2900,155 @@ ___END_SUB
 
 
 
+___DECL_P_HOST(___H___t_2d_cpu_2d_abstract_2d_machine_23_)
+___DECL_P_HOST(___H_c_23_make_2d_backend)
+___DECL_P_HOST(___H_c_23_cpu_2d_make_2d_info)
+___DECL_P_HOST(___H_c_23_make_2d_instruction_2d_dictionnary)
+___DECL_P_HOST(___H_c_23_make_2d_routine_2d_dictionnary)
+___DECL_P_HOST(___H_c_23_get_2d_in_2d_target)
+___DECL_P_HOST(___H_c_23_get_2d_in_2d_cgc)
+___DECL_P_HOST(___H_c_23_exec_2d_in_2d_cgc)
+___DECL_P_HOST(___H_c_23_get_2d_make_2d_cgc_2d_fun)
+___DECL_P_HOST(___H_c_23_get_2d_arch_2d_name)
+___DECL_P_HOST(___H_c_23_get_2d_word_2d_width)
+___DECL_P_HOST(___H_c_23_get_2d_word_2d_width_2d_bits)
+___DECL_P_HOST(___H_c_23_get_2d_endianness)
+___DECL_P_HOST(___H_c_23_is_2d_load_2d_store_3f_)
+___DECL_P_HOST(___H_c_23_get_2d_frame_2d_offset)
+___DECL_P_HOST(___H_c_23_get_2d_clo_2d_trampoline_2d_size)
+___DECL_P_HOST(___H_c_23_get_2d_primitives)
+___DECL_P_HOST(___H_c_23_get_2d_gvm_2d_reg_2d_count)
+___DECL_P_HOST(___H_c_23_get_2d_gvm_2d_arg_2d_reg_2d_count)
+___DECL_P_HOST(___H_c_23_get_2d_registers)
+___DECL_P_HOST(___H_c_23_get_2d_pstate_2d_pointer)
+___DECL_P_HOST(___H_c_23_get_2d_frame_2d_pointer)
+___DECL_P_HOST(___H_c_23_get_2d_heap_2d_pointer)
+___DECL_P_HOST(___H_c_23_get_2d_primitive_2d_table)
+___DECL_P_HOST(___H_c_23_get_2d_primitive_2d_object)
+___DECL_P_HOST(___H_c_23_apply_2d_instruction)
+___DECL_P_HOST(___H_c_23_am_2d_lbl)
+___DECL_P_HOST(___H_c_23_am_2d_data)
+___DECL_P_HOST(___H_c_23_am_2d_mov)
+___DECL_P_HOST(___H_c_23_am_2d_add)
+___DECL_P_HOST(___H_c_23_am_2d_sub)
+___DECL_P_HOST(___H_c_23_am_2d_mul)
+___DECL_P_HOST(___H_c_23_am_2d_div)
+___DECL_P_HOST(___H_c_23_am_2d_jmp)
+___DECL_P_HOST(___H_c_23_am_2d_compare_2d_jump)
+___DECL_P_HOST(___H_c_23_am_2d_compare_2d_move)
+___DECL_P_HOST(___H_c_23_apply_2d_routine)
+___DECL_P_HOST(___H_c_23_am_2d_poll)
+___DECL_P_HOST(___H_c_23_am_2d_set_2d_narg)
+___DECL_P_HOST(___H_c_23_am_2d_check_2d_nargs)
+___DECL_P_HOST(___H_c_23_am_2d_allocate_2d_memory)
+___DECL_P_HOST(___H_c_23_am_2d_place_2d_extra_2d_data)
+___DECL_P_HOST(___H_c_23_table_2d_get_2d_or_2d_set)
+___DECL_P_HOST(___H_c_23_get_2d_proc_2d_label)
+___DECL_P_HOST(___H_c_23_set_2d_proc_2d_label_2d_index)
+___DECL_P_HOST(___H_c_23_get_2d_label)
+___DECL_P_HOST(___H_c_23_make_2d_unique_2d_label)
+___DECL_P_HOST(___H_c_23_get_2d_unique_2d_id)
+___DECL_P_HOST(___H_c_23_tagged_2d_object_3f_)
+___DECL_P_HOST(___H_c_23_int_2d_opnd)
+___DECL_P_HOST(___H_c_23_int_2d_opnd_3f_)
+___DECL_P_HOST(___H_c_23_int_2d_opnd_2d_value)
+___DECL_P_HOST(___H_c_23_int_2d_opnd_2d_negative)
+___DECL_P_HOST(___H_c_23_obj_2d_opnd)
+___DECL_P_HOST(___H_c_23_obj_2d_opnd_3f_)
+___DECL_P_HOST(___H_c_23_obj_2d_opnd_2d_value)
+___DECL_P_HOST(___H_c_23_mem_2d_opnd)
+___DECL_P_HOST(___H_c_23_mem_2d_opnd_3f_)
+___DECL_P_HOST(___H_c_23_mem_2d_opnd_2d_base)
+___DECL_P_HOST(___H_c_23_mem_2d_opnd_2d_offset)
+___DECL_P_HOST(___H_c_23_mem_2d_opnd_2d_reg_2d_offset)
+___DECL_P_HOST(___H_c_23_mem_2d_opnd_2d_scale)
+___DECL_P_HOST(___H_c_23_lbl_2d_opnd)
+___DECL_P_HOST(___H_c_23_lbl_2d_opnd_3f_)
+___DECL_P_HOST(___H_c_23_lbl_2d_opnd_2d_label)
+___DECL_P_HOST(___H_c_23_lbl_2d_opnd_2d_offset)
+___DECL_P_HOST(___H_c_23_glo_2d_opnd)
+___DECL_P_HOST(___H_c_23_glo_2d_opnd_3f_)
+___DECL_P_HOST(___H_c_23_glo_2d_opnd_2d_name)
+___DECL_P_HOST(___H_c_23_opnd_2d_with_2d_offset)
+___DECL_P_HOST(___H_c_23_make_2d_opnd)
+___DECL_P_HOST(___H_c_23_make_2d_obj_2d_opnd)
+___DECL_P_HOST(___H_c_23_opnd_2d_type)
+___DECL_P_HOST(___H_c_23_frame)
+___DECL_P_HOST(___H_c_23_alloc_2d_frame)
+___DECL_P_HOST(___H_c_23_mk_2d_test)
+___DECL_P_HOST(___H_c_23_test_2d_condition)
+___DECL_P_HOST(___H_c_23_test_2d_operand1)
+___DECL_P_HOST(___H_c_23_test_2d_operand2)
+___DECL_P_HOST(___H_c_23_condition_2d_greater)
+___DECL_P_HOST(___H_c_23_condition_2d_lesser)
+___DECL_P_HOST(___H_c_23_get_2d_condition)
+___DECL_P_HOST(___H_c_23_cond_2d_is_2d_equal)
+___DECL_P_HOST(___H_c_23_cond_2d_is_2d_signed)
+___DECL_P_HOST(___H_c_23_invert_2d_condition)
+___DECL_P_HOST(___H_c_23_get_2d_register)
+___DECL_P_HOST(___H_c_23_get_2d_self_2d_register)
+___DECL_P_HOST(___H_c_23_get_2d_register_2d_index)
+___DECL_P_HOST(___H_c_23_get_2d_free_2d_register)
+___DECL_P_HOST(___H_c_23_load_2d_if_2d_necessary)
+___DECL_P_HOST(___H_c_23_load_2d_multiple_2d_if_2d_necessary)
+___DECL_P_HOST(___H_c_23_mov_2d_into)
+___DECL_P_HOST(___H_c_23_dead_2d_register_3f_)
+___DECL_P_HOST(___H_c_23_live_2d_register_3f_)
+___DECL_P_HOST(___H_c_23_filled_2d_register)
+___DECL_P_HOST(___H_c_23_filled_2d_register_3f_)
+___DECL_P_HOST(___H_c_23_filled_2d_register_2d_opnd)
+___DECL_P_HOST(___H_c_23_filled_2d_register_2d_time)
+___DECL_P_HOST(___H_c_23_live_2d_saved_2d_register)
+___DECL_P_HOST(___H_c_23_live_2d_saved_2d_register_3f_)
+___DECL_P_HOST(___H_c_23_live_2d_saved_2d_register_2d_opnd)
+___DECL_P_HOST(___H_c_23_reset_2d_registers_2d_status)
+___DECL_P_HOST(___H_c_23_get_2d_time_2d_id)
+___DECL_P_HOST(___H_c_23_update_2d_registers_2d_status_2d_from_2d_frame)
+___DECL_P_HOST(___H_c_23_get_2d_multiple_2d_free_2d_registers)
+___DECL_P_HOST(___H_c_23_choose_2d_register)
+___DECL_P_HOST(___H_c_23_am_2d_default_2d_poll)
+___DECL_P_HOST(___H_c_23_am_2d_default_2d_set_2d_nargs)
+___DECL_P_HOST(___H_c_23_am_2d_default_2d_check_2d_nargs)
+___DECL_P_HOST(___H_c_23_am_2d_default_2d_allocate_2d_memory)
+___DECL_P_HOST(___H_c_23_am_2d_default_2d_place_2d_extra_2d_data)
+___DECL_P_HOST(___H_c_23_jump_2d_with_2d_return_2d_point)
+___DECL_P_HOST(___H_c_23_call_2d_handler)
+___DECL_P_HOST(___H_c_23_get_2d_nth_2d_arg)
+___DECL_P_HOST(___H_c_23_get_2d_args_2d_opnds)
+___DECL_P_HOST(___H_c_23_make_2d_am_2d_data)
+___DECL_P_HOST(___H_c_23_delayed_2d_action)
+___DECL_P_HOST(___H_c_23_add_2d_delayed_2d_action)
+___DECL_P_HOST(___H_c_23_add_2d_delayed_2d_action_2d_unique)
+___DECL_P_HOST(___H_c_23_remove_2d_delayed_2d_action)
+___DECL_P_HOST(___H_c_23_delayed_2d_action_2d_exist_3f_)
+___DECL_P_HOST(___H_c_23_get_2d_delayed_2d_actions)
+___DECL_P_HOST(___H_c_23_get_2d_other_2d_delayed_2d_actions)
+___DECL_P_HOST(___H_c_23_execute_2d_delayed_2d_actions)
+___DECL_P_HOST(___H_c_23_encode_2d_procs)
+___DECL_P_HOST(___H_c_23_put_2d_primitive_2d_if_2d_needed)
+___DECL_P_HOST(___H_c_23_encode_2d_gvm_2d_instr)
+___DECL_P_HOST(___H_c_23_table_2d_find_2d_label)
+___DECL_P_HOST(___H_c_23_get_2d_next_2d_label)
+___DECL_P_HOST(___H_c_23_get_2d_fun_2d_fs)
+___DECL_P_HOST(___H_c_23_put_2d_entry_2d_point_2d_label)
+___DECL_P_HOST(___H_c_23_put_2d_return_2d_point_2d_label)
+___DECL_P_HOST(___H_c_23_encode_2d_label_2d_instr)
+___DECL_P_HOST(___H_c_23_get_2d_next_2d_label_2d_type)
+___DECL_P_HOST(___H_c_23_encode_2d_jump_2d_instr)
+___DECL_P_HOST(___H_c_23_encode_2d_ifjump_2d_instr)
+___DECL_P_HOST(___H_c_23_encode_2d_apply_2d_instr)
+___DECL_P_HOST(___H_c_23_apply_2d_ifjump_2d_optimization_3f_)
+___DECL_P_HOST(___H_c_23_encode_2d_copy_2d_instr)
+___DECL_P_HOST(___H_c_23_encode_2d_close_2d_instr)
+___DECL_P_HOST(___H_c_23_encode_2d_switch_2d_instr)
+___DECL_P_HOST(___H_c_23_get_2d_code_2d_list)
+___DECL_P_HOST(___H_c_23_get_2d_bb)
+___DECL_P_HOST(___H_c_23_get_2d_parent_2d_proc_2d_label)
+___DECL_P_HOST(___H_c_23_proc_2d_lbl_2d_frame_2d_size)
+___DECL_P_HOST(___H_c_23_proc_2d_jmp_2d_frame_2d_size)
+___DECL_P_HOST(___H_c_23_proc_2d_frame_2d_slots_2d_gained)
+___DECL_P_HOST(___H_c_23_label_2d_instr_2d_label)
+___DECL_P_HOST(___H_c_23_get_2d_processor_2d_state_2d_field)
 #undef ___MD_ALL
 #define ___MD_ALL ___D_HEAP ___D_FP ___D_R0 ___D_R1 ___D_R2 ___D_R3 ___D_R4 ___D_F64(___F64V1) ___D_F64( \
 ___F64V2) ___D_F64(___F64V3) ___D_F64(___F64V4) ___D_F64(___F64V5)
@@ -2912,95 +3056,102 @@ ___F64V2) ___D_F64(___F64V3) ___D_F64(___F64V4) ___D_F64(___F64V5)
 #define ___MR_ALL ___R_HEAP ___R_FP ___R_R0 ___R_R1 ___R_R2 ___R_R3 ___R_R4
 #undef ___MW_ALL
 #define ___MW_ALL ___W_HEAP ___W_FP ___W_R0 ___W_R1 ___W_R2 ___W_R3 ___W_R4
+#undef ___MV_ALL
+#define ___MV_ALL ___V_HEAP ___V_FP ___V_R0 ___V_R1 ___V_R2 ___V_R3 ___V_R4 ___D_F64(___F64V1) ___D_F64( \
+___F64V2) ___D_F64(___F64V3) ___D_F64(___F64V4) ___D_F64(___F64V5)
+#undef ___MF_ALL
+#define ___MF_ALL ___F_HEAP ___F_FP ___F_R0 ___F_R1 ___F_R2 ___F_R3 ___F_R4
+#undef ___MS_ALL
+#define ___MS_ALL ___S_HEAP ___S_FP ___S_R0 ___S_R1 ___S_R2 ___S_R3 ___S_R4
 ___BEGIN_M_COD
 ___BEGIN_M_HLBL
-___DEF_M_HLBL_INTRO
+___DEF_M_HLBL(___L___t_2d_cpu_2d_abstract_2d_machine_23_)
 ___DEF_M_HLBL(___L0___t_2d_cpu_2d_abstract_2d_machine_23_)
 ___DEF_M_HLBL(___L1___t_2d_cpu_2d_abstract_2d_machine_23_)
-___DEF_M_HLBL_INTRO
+___DEF_M_HLBL(___L_c_23_make_2d_backend)
 ___DEF_M_HLBL(___L0_c_23_make_2d_backend)
 ___DEF_M_HLBL(___L1_c_23_make_2d_backend)
-___DEF_M_HLBL_INTRO
+___DEF_M_HLBL(___L_c_23_cpu_2d_make_2d_info)
 ___DEF_M_HLBL(___L0_c_23_cpu_2d_make_2d_info)
 ___DEF_M_HLBL(___L1_c_23_cpu_2d_make_2d_info)
-___DEF_M_HLBL_INTRO
+___DEF_M_HLBL(___L_c_23_make_2d_instruction_2d_dictionnary)
 ___DEF_M_HLBL(___L0_c_23_make_2d_instruction_2d_dictionnary)
 ___DEF_M_HLBL(___L1_c_23_make_2d_instruction_2d_dictionnary)
-___DEF_M_HLBL_INTRO
+___DEF_M_HLBL(___L_c_23_make_2d_routine_2d_dictionnary)
 ___DEF_M_HLBL(___L0_c_23_make_2d_routine_2d_dictionnary)
 ___DEF_M_HLBL(___L1_c_23_make_2d_routine_2d_dictionnary)
-___DEF_M_HLBL_INTRO
+___DEF_M_HLBL(___L_c_23_get_2d_in_2d_target)
 ___DEF_M_HLBL(___L0_c_23_get_2d_in_2d_target)
 ___DEF_M_HLBL(___L1_c_23_get_2d_in_2d_target)
 ___DEF_M_HLBL(___L2_c_23_get_2d_in_2d_target)
-___DEF_M_HLBL_INTRO
+___DEF_M_HLBL(___L_c_23_get_2d_in_2d_cgc)
 ___DEF_M_HLBL(___L0_c_23_get_2d_in_2d_cgc)
 ___DEF_M_HLBL(___L1_c_23_get_2d_in_2d_cgc)
 ___DEF_M_HLBL(___L2_c_23_get_2d_in_2d_cgc)
 ___DEF_M_HLBL(___L3_c_23_get_2d_in_2d_cgc)
-___DEF_M_HLBL_INTRO
+___DEF_M_HLBL(___L_c_23_exec_2d_in_2d_cgc)
 ___DEF_M_HLBL(___L0_c_23_exec_2d_in_2d_cgc)
 ___DEF_M_HLBL(___L1_c_23_exec_2d_in_2d_cgc)
 ___DEF_M_HLBL(___L2_c_23_exec_2d_in_2d_cgc)
 ___DEF_M_HLBL(___L3_c_23_exec_2d_in_2d_cgc)
-___DEF_M_HLBL_INTRO
+___DEF_M_HLBL(___L_c_23_get_2d_make_2d_cgc_2d_fun)
 ___DEF_M_HLBL(___L0_c_23_get_2d_make_2d_cgc_2d_fun)
 ___DEF_M_HLBL(___L1_c_23_get_2d_make_2d_cgc_2d_fun)
 ___DEF_M_HLBL(___L2_c_23_get_2d_make_2d_cgc_2d_fun)
-___DEF_M_HLBL_INTRO
+___DEF_M_HLBL(___L_c_23_get_2d_arch_2d_name)
 ___DEF_M_HLBL(___L0_c_23_get_2d_arch_2d_name)
 ___DEF_M_HLBL(___L1_c_23_get_2d_arch_2d_name)
-___DEF_M_HLBL_INTRO
+___DEF_M_HLBL(___L_c_23_get_2d_word_2d_width)
 ___DEF_M_HLBL(___L0_c_23_get_2d_word_2d_width)
 ___DEF_M_HLBL(___L1_c_23_get_2d_word_2d_width)
-___DEF_M_HLBL_INTRO
+___DEF_M_HLBL(___L_c_23_get_2d_word_2d_width_2d_bits)
 ___DEF_M_HLBL(___L0_c_23_get_2d_word_2d_width_2d_bits)
 ___DEF_M_HLBL(___L1_c_23_get_2d_word_2d_width_2d_bits)
 ___DEF_M_HLBL(___L2_c_23_get_2d_word_2d_width_2d_bits)
 ___DEF_M_HLBL(___L3_c_23_get_2d_word_2d_width_2d_bits)
-___DEF_M_HLBL_INTRO
+___DEF_M_HLBL(___L_c_23_get_2d_endianness)
 ___DEF_M_HLBL(___L0_c_23_get_2d_endianness)
 ___DEF_M_HLBL(___L1_c_23_get_2d_endianness)
-___DEF_M_HLBL_INTRO
+___DEF_M_HLBL(___L_c_23_is_2d_load_2d_store_3f_)
 ___DEF_M_HLBL(___L0_c_23_is_2d_load_2d_store_3f_)
 ___DEF_M_HLBL(___L1_c_23_is_2d_load_2d_store_3f_)
-___DEF_M_HLBL_INTRO
+___DEF_M_HLBL(___L_c_23_get_2d_frame_2d_offset)
 ___DEF_M_HLBL(___L0_c_23_get_2d_frame_2d_offset)
 ___DEF_M_HLBL(___L1_c_23_get_2d_frame_2d_offset)
-___DEF_M_HLBL_INTRO
+___DEF_M_HLBL(___L_c_23_get_2d_clo_2d_trampoline_2d_size)
 ___DEF_M_HLBL(___L0_c_23_get_2d_clo_2d_trampoline_2d_size)
 ___DEF_M_HLBL(___L1_c_23_get_2d_clo_2d_trampoline_2d_size)
-___DEF_M_HLBL_INTRO
+___DEF_M_HLBL(___L_c_23_get_2d_primitives)
 ___DEF_M_HLBL(___L0_c_23_get_2d_primitives)
 ___DEF_M_HLBL(___L1_c_23_get_2d_primitives)
-___DEF_M_HLBL_INTRO
+___DEF_M_HLBL(___L_c_23_get_2d_gvm_2d_reg_2d_count)
 ___DEF_M_HLBL(___L0_c_23_get_2d_gvm_2d_reg_2d_count)
 ___DEF_M_HLBL(___L1_c_23_get_2d_gvm_2d_reg_2d_count)
-___DEF_M_HLBL_INTRO
+___DEF_M_HLBL(___L_c_23_get_2d_gvm_2d_arg_2d_reg_2d_count)
 ___DEF_M_HLBL(___L0_c_23_get_2d_gvm_2d_arg_2d_reg_2d_count)
 ___DEF_M_HLBL(___L1_c_23_get_2d_gvm_2d_arg_2d_reg_2d_count)
-___DEF_M_HLBL_INTRO
+___DEF_M_HLBL(___L_c_23_get_2d_registers)
 ___DEF_M_HLBL(___L0_c_23_get_2d_registers)
 ___DEF_M_HLBL(___L1_c_23_get_2d_registers)
-___DEF_M_HLBL_INTRO
+___DEF_M_HLBL(___L_c_23_get_2d_pstate_2d_pointer)
 ___DEF_M_HLBL(___L0_c_23_get_2d_pstate_2d_pointer)
 ___DEF_M_HLBL(___L1_c_23_get_2d_pstate_2d_pointer)
-___DEF_M_HLBL_INTRO
+___DEF_M_HLBL(___L_c_23_get_2d_frame_2d_pointer)
 ___DEF_M_HLBL(___L0_c_23_get_2d_frame_2d_pointer)
 ___DEF_M_HLBL(___L1_c_23_get_2d_frame_2d_pointer)
-___DEF_M_HLBL_INTRO
+___DEF_M_HLBL(___L_c_23_get_2d_heap_2d_pointer)
 ___DEF_M_HLBL(___L0_c_23_get_2d_heap_2d_pointer)
 ___DEF_M_HLBL(___L1_c_23_get_2d_heap_2d_pointer)
-___DEF_M_HLBL_INTRO
+___DEF_M_HLBL(___L_c_23_get_2d_primitive_2d_table)
 ___DEF_M_HLBL(___L0_c_23_get_2d_primitive_2d_table)
 ___DEF_M_HLBL(___L1_c_23_get_2d_primitive_2d_table)
-___DEF_M_HLBL_INTRO
+___DEF_M_HLBL(___L_c_23_get_2d_primitive_2d_object)
 ___DEF_M_HLBL(___L0_c_23_get_2d_primitive_2d_object)
 ___DEF_M_HLBL(___L1_c_23_get_2d_primitive_2d_object)
 ___DEF_M_HLBL(___L2_c_23_get_2d_primitive_2d_object)
 ___DEF_M_HLBL(___L3_c_23_get_2d_primitive_2d_object)
 ___DEF_M_HLBL(___L4_c_23_get_2d_primitive_2d_object)
-___DEF_M_HLBL_INTRO
+___DEF_M_HLBL(___L_c_23_apply_2d_instruction)
 ___DEF_M_HLBL(___L0_c_23_apply_2d_instruction)
 ___DEF_M_HLBL(___L1_c_23_apply_2d_instruction)
 ___DEF_M_HLBL(___L2_c_23_apply_2d_instruction)
@@ -3036,7 +3187,7 @@ ___DEF_M_HLBL(___L1_c_23_am_2d_compare_2d_jump)
 ___DEF_M_HLBL_INTRO
 ___DEF_M_HLBL(___L0_c_23_am_2d_compare_2d_move)
 ___DEF_M_HLBL(___L1_c_23_am_2d_compare_2d_move)
-___DEF_M_HLBL_INTRO
+___DEF_M_HLBL(___L_c_23_apply_2d_routine)
 ___DEF_M_HLBL(___L0_c_23_apply_2d_routine)
 ___DEF_M_HLBL(___L1_c_23_apply_2d_routine)
 ___DEF_M_HLBL(___L2_c_23_apply_2d_routine)
@@ -3057,12 +3208,12 @@ ___DEF_M_HLBL(___L1_c_23_am_2d_allocate_2d_memory)
 ___DEF_M_HLBL_INTRO
 ___DEF_M_HLBL(___L0_c_23_am_2d_place_2d_extra_2d_data)
 ___DEF_M_HLBL(___L1_c_23_am_2d_place_2d_extra_2d_data)
-___DEF_M_HLBL_INTRO
+___DEF_M_HLBL(___L_c_23_table_2d_get_2d_or_2d_set)
 ___DEF_M_HLBL(___L0_c_23_table_2d_get_2d_or_2d_set)
 ___DEF_M_HLBL(___L1_c_23_table_2d_get_2d_or_2d_set)
 ___DEF_M_HLBL(___L2_c_23_table_2d_get_2d_or_2d_set)
 ___DEF_M_HLBL(___L3_c_23_table_2d_get_2d_or_2d_set)
-___DEF_M_HLBL_INTRO
+___DEF_M_HLBL(___L_c_23_get_2d_proc_2d_label)
 ___DEF_M_HLBL(___L0_c_23_get_2d_proc_2d_label)
 ___DEF_M_HLBL(___L1_c_23_get_2d_proc_2d_label)
 ___DEF_M_HLBL(___L2_c_23_get_2d_proc_2d_label)
@@ -3081,7 +3232,7 @@ ___DEF_M_HLBL(___L14_c_23_get_2d_proc_2d_label)
 ___DEF_M_HLBL(___L15_c_23_get_2d_proc_2d_label)
 ___DEF_M_HLBL(___L16_c_23_get_2d_proc_2d_label)
 ___DEF_M_HLBL(___L17_c_23_get_2d_proc_2d_label)
-___DEF_M_HLBL_INTRO
+___DEF_M_HLBL(___L_c_23_set_2d_proc_2d_label_2d_index)
 ___DEF_M_HLBL(___L0_c_23_set_2d_proc_2d_label_2d_index)
 ___DEF_M_HLBL(___L1_c_23_set_2d_proc_2d_label_2d_index)
 ___DEF_M_HLBL(___L2_c_23_set_2d_proc_2d_label_2d_index)
@@ -3091,7 +3242,7 @@ ___DEF_M_HLBL(___L5_c_23_set_2d_proc_2d_label_2d_index)
 ___DEF_M_HLBL(___L6_c_23_set_2d_proc_2d_label_2d_index)
 ___DEF_M_HLBL(___L7_c_23_set_2d_proc_2d_label_2d_index)
 ___DEF_M_HLBL(___L8_c_23_set_2d_proc_2d_label_2d_index)
-___DEF_M_HLBL_INTRO
+___DEF_M_HLBL(___L_c_23_get_2d_label)
 ___DEF_M_HLBL(___L0_c_23_get_2d_label)
 ___DEF_M_HLBL(___L1_c_23_get_2d_label)
 ___DEF_M_HLBL(___L2_c_23_get_2d_label)
@@ -3111,71 +3262,71 @@ ___DEF_M_HLBL(___L6_c_23_make_2d_unique_2d_label)
 ___DEF_M_HLBL(___L7_c_23_make_2d_unique_2d_label)
 ___DEF_M_HLBL(___L8_c_23_make_2d_unique_2d_label)
 ___DEF_M_HLBL(___L9_c_23_make_2d_unique_2d_label)
-___DEF_M_HLBL_INTRO
+___DEF_M_HLBL(___L_c_23_get_2d_unique_2d_id)
 ___DEF_M_HLBL(___L0_c_23_get_2d_unique_2d_id)
 ___DEF_M_HLBL(___L1_c_23_get_2d_unique_2d_id)
-___DEF_M_HLBL_INTRO
+___DEF_M_HLBL(___L_c_23_tagged_2d_object_3f_)
 ___DEF_M_HLBL(___L0_c_23_tagged_2d_object_3f_)
 ___DEF_M_HLBL(___L1_c_23_tagged_2d_object_3f_)
-___DEF_M_HLBL_INTRO
+___DEF_M_HLBL(___L_c_23_int_2d_opnd)
 ___DEF_M_HLBL(___L0_c_23_int_2d_opnd)
 ___DEF_M_HLBL(___L1_c_23_int_2d_opnd)
-___DEF_M_HLBL_INTRO
+___DEF_M_HLBL(___L_c_23_int_2d_opnd_3f_)
 ___DEF_M_HLBL(___L0_c_23_int_2d_opnd_3f_)
 ___DEF_M_HLBL(___L1_c_23_int_2d_opnd_3f_)
-___DEF_M_HLBL_INTRO
+___DEF_M_HLBL(___L_c_23_int_2d_opnd_2d_value)
 ___DEF_M_HLBL(___L0_c_23_int_2d_opnd_2d_value)
-___DEF_M_HLBL_INTRO
+___DEF_M_HLBL(___L_c_23_int_2d_opnd_2d_negative)
 ___DEF_M_HLBL(___L0_c_23_int_2d_opnd_2d_negative)
 ___DEF_M_HLBL(___L1_c_23_int_2d_opnd_2d_negative)
 ___DEF_M_HLBL(___L2_c_23_int_2d_opnd_2d_negative)
 ___DEF_M_HLBL(___L3_c_23_int_2d_opnd_2d_negative)
 ___DEF_M_HLBL(___L4_c_23_int_2d_opnd_2d_negative)
-___DEF_M_HLBL_INTRO
+___DEF_M_HLBL(___L_c_23_obj_2d_opnd)
 ___DEF_M_HLBL(___L0_c_23_obj_2d_opnd)
 ___DEF_M_HLBL(___L1_c_23_obj_2d_opnd)
-___DEF_M_HLBL_INTRO
+___DEF_M_HLBL(___L_c_23_obj_2d_opnd_3f_)
 ___DEF_M_HLBL(___L0_c_23_obj_2d_opnd_3f_)
 ___DEF_M_HLBL(___L1_c_23_obj_2d_opnd_3f_)
-___DEF_M_HLBL_INTRO
+___DEF_M_HLBL(___L_c_23_obj_2d_opnd_2d_value)
 ___DEF_M_HLBL(___L0_c_23_obj_2d_opnd_2d_value)
 ___DEF_M_HLBL_INTRO
 ___DEF_M_HLBL(___L0_c_23_mem_2d_opnd)
 ___DEF_M_HLBL(___L1_c_23_mem_2d_opnd)
-___DEF_M_HLBL_INTRO
+___DEF_M_HLBL(___L_c_23_mem_2d_opnd_3f_)
 ___DEF_M_HLBL(___L0_c_23_mem_2d_opnd_3f_)
 ___DEF_M_HLBL(___L1_c_23_mem_2d_opnd_3f_)
-___DEF_M_HLBL_INTRO
+___DEF_M_HLBL(___L_c_23_mem_2d_opnd_2d_base)
 ___DEF_M_HLBL(___L0_c_23_mem_2d_opnd_2d_base)
 ___DEF_M_HLBL(___L1_c_23_mem_2d_opnd_2d_base)
-___DEF_M_HLBL_INTRO
+___DEF_M_HLBL(___L_c_23_mem_2d_opnd_2d_offset)
 ___DEF_M_HLBL(___L0_c_23_mem_2d_opnd_2d_offset)
 ___DEF_M_HLBL(___L1_c_23_mem_2d_opnd_2d_offset)
-___DEF_M_HLBL_INTRO
+___DEF_M_HLBL(___L_c_23_mem_2d_opnd_2d_reg_2d_offset)
 ___DEF_M_HLBL(___L0_c_23_mem_2d_opnd_2d_reg_2d_offset)
 ___DEF_M_HLBL(___L1_c_23_mem_2d_opnd_2d_reg_2d_offset)
-___DEF_M_HLBL_INTRO
+___DEF_M_HLBL(___L_c_23_mem_2d_opnd_2d_scale)
 ___DEF_M_HLBL(___L0_c_23_mem_2d_opnd_2d_scale)
 ___DEF_M_HLBL(___L1_c_23_mem_2d_opnd_2d_scale)
 ___DEF_M_HLBL_INTRO
 ___DEF_M_HLBL(___L0_c_23_lbl_2d_opnd)
 ___DEF_M_HLBL(___L1_c_23_lbl_2d_opnd)
-___DEF_M_HLBL_INTRO
+___DEF_M_HLBL(___L_c_23_lbl_2d_opnd_3f_)
 ___DEF_M_HLBL(___L0_c_23_lbl_2d_opnd_3f_)
 ___DEF_M_HLBL(___L1_c_23_lbl_2d_opnd_3f_)
-___DEF_M_HLBL_INTRO
+___DEF_M_HLBL(___L_c_23_lbl_2d_opnd_2d_label)
 ___DEF_M_HLBL(___L0_c_23_lbl_2d_opnd_2d_label)
-___DEF_M_HLBL_INTRO
+___DEF_M_HLBL(___L_c_23_lbl_2d_opnd_2d_offset)
 ___DEF_M_HLBL(___L0_c_23_lbl_2d_opnd_2d_offset)
-___DEF_M_HLBL_INTRO
+___DEF_M_HLBL(___L_c_23_glo_2d_opnd)
 ___DEF_M_HLBL(___L0_c_23_glo_2d_opnd)
 ___DEF_M_HLBL(___L1_c_23_glo_2d_opnd)
-___DEF_M_HLBL_INTRO
+___DEF_M_HLBL(___L_c_23_glo_2d_opnd_3f_)
 ___DEF_M_HLBL(___L0_c_23_glo_2d_opnd_3f_)
 ___DEF_M_HLBL(___L1_c_23_glo_2d_opnd_3f_)
-___DEF_M_HLBL_INTRO
+___DEF_M_HLBL(___L_c_23_glo_2d_opnd_2d_name)
 ___DEF_M_HLBL(___L0_c_23_glo_2d_opnd_2d_name)
-___DEF_M_HLBL_INTRO
+___DEF_M_HLBL(___L_c_23_opnd_2d_with_2d_offset)
 ___DEF_M_HLBL(___L0_c_23_opnd_2d_with_2d_offset)
 ___DEF_M_HLBL(___L1_c_23_opnd_2d_with_2d_offset)
 ___DEF_M_HLBL(___L2_c_23_opnd_2d_with_2d_offset)
@@ -3194,7 +3345,7 @@ ___DEF_M_HLBL(___L14_c_23_opnd_2d_with_2d_offset)
 ___DEF_M_HLBL(___L15_c_23_opnd_2d_with_2d_offset)
 ___DEF_M_HLBL(___L16_c_23_opnd_2d_with_2d_offset)
 ___DEF_M_HLBL(___L17_c_23_opnd_2d_with_2d_offset)
-___DEF_M_HLBL_INTRO
+___DEF_M_HLBL(___L_c_23_make_2d_opnd)
 ___DEF_M_HLBL(___L0_c_23_make_2d_opnd)
 ___DEF_M_HLBL(___L1_c_23_make_2d_opnd)
 ___DEF_M_HLBL(___L2_c_23_make_2d_opnd)
@@ -3232,7 +3383,7 @@ ___DEF_M_HLBL(___L33_c_23_make_2d_opnd)
 ___DEF_M_HLBL(___L34_c_23_make_2d_opnd)
 ___DEF_M_HLBL(___L35_c_23_make_2d_opnd)
 ___DEF_M_HLBL(___L36_c_23_make_2d_opnd)
-___DEF_M_HLBL_INTRO
+___DEF_M_HLBL(___L_c_23_make_2d_obj_2d_opnd)
 ___DEF_M_HLBL(___L0_c_23_make_2d_obj_2d_opnd)
 ___DEF_M_HLBL(___L1_c_23_make_2d_obj_2d_opnd)
 ___DEF_M_HLBL(___L2_c_23_make_2d_obj_2d_opnd)
@@ -3241,7 +3392,7 @@ ___DEF_M_HLBL(___L4_c_23_make_2d_obj_2d_opnd)
 ___DEF_M_HLBL(___L5_c_23_make_2d_obj_2d_opnd)
 ___DEF_M_HLBL(___L6_c_23_make_2d_obj_2d_opnd)
 ___DEF_M_HLBL(___L7_c_23_make_2d_obj_2d_opnd)
-___DEF_M_HLBL_INTRO
+___DEF_M_HLBL(___L_c_23_opnd_2d_type)
 ___DEF_M_HLBL(___L0_c_23_opnd_2d_type)
 ___DEF_M_HLBL(___L1_c_23_opnd_2d_type)
 ___DEF_M_HLBL(___L2_c_23_opnd_2d_type)
@@ -3250,7 +3401,7 @@ ___DEF_M_HLBL(___L4_c_23_opnd_2d_type)
 ___DEF_M_HLBL(___L5_c_23_opnd_2d_type)
 ___DEF_M_HLBL(___L6_c_23_opnd_2d_type)
 ___DEF_M_HLBL(___L7_c_23_opnd_2d_type)
-___DEF_M_HLBL_INTRO
+___DEF_M_HLBL(___L_c_23_frame)
 ___DEF_M_HLBL(___L0_c_23_frame)
 ___DEF_M_HLBL(___L1_c_23_frame)
 ___DEF_M_HLBL(___L2_c_23_frame)
@@ -3270,7 +3421,7 @@ ___DEF_M_HLBL(___L15_c_23_frame)
 ___DEF_M_HLBL(___L16_c_23_frame)
 ___DEF_M_HLBL(___L17_c_23_frame)
 ___DEF_M_HLBL(___L18_c_23_frame)
-___DEF_M_HLBL_INTRO
+___DEF_M_HLBL(___L_c_23_alloc_2d_frame)
 ___DEF_M_HLBL(___L0_c_23_alloc_2d_frame)
 ___DEF_M_HLBL(___L1_c_23_alloc_2d_frame)
 ___DEF_M_HLBL(___L2_c_23_alloc_2d_frame)
@@ -3292,28 +3443,28 @@ ___DEF_M_HLBL(___L17_c_23_alloc_2d_frame)
 ___DEF_M_HLBL(___L18_c_23_alloc_2d_frame)
 ___DEF_M_HLBL(___L19_c_23_alloc_2d_frame)
 ___DEF_M_HLBL(___L20_c_23_alloc_2d_frame)
-___DEF_M_HLBL_INTRO
+___DEF_M_HLBL(___L_c_23_mk_2d_test)
 ___DEF_M_HLBL(___L0_c_23_mk_2d_test)
 ___DEF_M_HLBL(___L1_c_23_mk_2d_test)
-___DEF_M_HLBL_INTRO
+___DEF_M_HLBL(___L_c_23_test_2d_condition)
 ___DEF_M_HLBL(___L0_c_23_test_2d_condition)
-___DEF_M_HLBL_INTRO
+___DEF_M_HLBL(___L_c_23_test_2d_operand1)
 ___DEF_M_HLBL(___L0_c_23_test_2d_operand1)
-___DEF_M_HLBL_INTRO
+___DEF_M_HLBL(___L_c_23_test_2d_operand2)
 ___DEF_M_HLBL(___L0_c_23_test_2d_operand2)
-___DEF_M_HLBL_INTRO
+___DEF_M_HLBL(___L_c_23_condition_2d_greater)
 ___DEF_M_HLBL(___L0_c_23_condition_2d_greater)
 ___DEF_M_HLBL(___L1_c_23_condition_2d_greater)
-___DEF_M_HLBL_INTRO
+___DEF_M_HLBL(___L_c_23_condition_2d_lesser)
 ___DEF_M_HLBL(___L0_c_23_condition_2d_lesser)
 ___DEF_M_HLBL(___L1_c_23_condition_2d_lesser)
-___DEF_M_HLBL_INTRO
+___DEF_M_HLBL(___L_c_23_get_2d_condition)
 ___DEF_M_HLBL(___L0_c_23_get_2d_condition)
-___DEF_M_HLBL_INTRO
+___DEF_M_HLBL(___L_c_23_cond_2d_is_2d_equal)
 ___DEF_M_HLBL(___L0_c_23_cond_2d_is_2d_equal)
-___DEF_M_HLBL_INTRO
+___DEF_M_HLBL(___L_c_23_cond_2d_is_2d_signed)
 ___DEF_M_HLBL(___L0_c_23_cond_2d_is_2d_signed)
-___DEF_M_HLBL_INTRO
+___DEF_M_HLBL(___L_c_23_invert_2d_condition)
 ___DEF_M_HLBL(___L0_c_23_invert_2d_condition)
 ___DEF_M_HLBL(___L1_c_23_invert_2d_condition)
 ___DEF_M_HLBL(___L2_c_23_invert_2d_condition)
@@ -3323,11 +3474,11 @@ ___DEF_M_HLBL(___L5_c_23_invert_2d_condition)
 ___DEF_M_HLBL(___L6_c_23_invert_2d_condition)
 ___DEF_M_HLBL(___L7_c_23_invert_2d_condition)
 ___DEF_M_HLBL(___L8_c_23_invert_2d_condition)
-___DEF_M_HLBL_INTRO
+___DEF_M_HLBL(___L_c_23_get_2d_register)
 ___DEF_M_HLBL(___L0_c_23_get_2d_register)
 ___DEF_M_HLBL(___L1_c_23_get_2d_register)
 ___DEF_M_HLBL(___L2_c_23_get_2d_register)
-___DEF_M_HLBL_INTRO
+___DEF_M_HLBL(___L_c_23_get_2d_self_2d_register)
 ___DEF_M_HLBL(___L0_c_23_get_2d_self_2d_register)
 ___DEF_M_HLBL(___L1_c_23_get_2d_self_2d_register)
 ___DEF_M_HLBL(___L2_c_23_get_2d_self_2d_register)
@@ -3335,7 +3486,7 @@ ___DEF_M_HLBL(___L3_c_23_get_2d_self_2d_register)
 ___DEF_M_HLBL(___L4_c_23_get_2d_self_2d_register)
 ___DEF_M_HLBL(___L5_c_23_get_2d_self_2d_register)
 ___DEF_M_HLBL(___L6_c_23_get_2d_self_2d_register)
-___DEF_M_HLBL_INTRO
+___DEF_M_HLBL(___L_c_23_get_2d_register_2d_index)
 ___DEF_M_HLBL(___L0_c_23_get_2d_register_2d_index)
 ___DEF_M_HLBL(___L1_c_23_get_2d_register_2d_index)
 ___DEF_M_HLBL(___L2_c_23_get_2d_register_2d_index)
@@ -3344,10 +3495,10 @@ ___DEF_M_HLBL(___L4_c_23_get_2d_register_2d_index)
 ___DEF_M_HLBL(___L5_c_23_get_2d_register_2d_index)
 ___DEF_M_HLBL(___L6_c_23_get_2d_register_2d_index)
 ___DEF_M_HLBL(___L7_c_23_get_2d_register_2d_index)
-___DEF_M_HLBL_INTRO
+___DEF_M_HLBL(___L_c_23_get_2d_free_2d_register)
 ___DEF_M_HLBL(___L0_c_23_get_2d_free_2d_register)
 ___DEF_M_HLBL(___L1_c_23_get_2d_free_2d_register)
-___DEF_M_HLBL_INTRO
+___DEF_M_HLBL(___L_c_23_load_2d_if_2d_necessary)
 ___DEF_M_HLBL(___L0_c_23_load_2d_if_2d_necessary)
 ___DEF_M_HLBL(___L1_c_23_load_2d_if_2d_necessary)
 ___DEF_M_HLBL(___L2_c_23_load_2d_if_2d_necessary)
@@ -3362,7 +3513,7 @@ ___DEF_M_HLBL(___L10_c_23_load_2d_if_2d_necessary)
 ___DEF_M_HLBL(___L11_c_23_load_2d_if_2d_necessary)
 ___DEF_M_HLBL(___L12_c_23_load_2d_if_2d_necessary)
 ___DEF_M_HLBL(___L13_c_23_load_2d_if_2d_necessary)
-___DEF_M_HLBL_INTRO
+___DEF_M_HLBL(___L_c_23_load_2d_multiple_2d_if_2d_necessary)
 ___DEF_M_HLBL(___L0_c_23_load_2d_multiple_2d_if_2d_necessary)
 ___DEF_M_HLBL(___L1_c_23_load_2d_multiple_2d_if_2d_necessary)
 ___DEF_M_HLBL(___L2_c_23_load_2d_multiple_2d_if_2d_necessary)
@@ -3372,7 +3523,7 @@ ___DEF_M_HLBL(___L5_c_23_load_2d_multiple_2d_if_2d_necessary)
 ___DEF_M_HLBL(___L6_c_23_load_2d_multiple_2d_if_2d_necessary)
 ___DEF_M_HLBL(___L7_c_23_load_2d_multiple_2d_if_2d_necessary)
 ___DEF_M_HLBL(___L8_c_23_load_2d_multiple_2d_if_2d_necessary)
-___DEF_M_HLBL_INTRO
+___DEF_M_HLBL(___L_c_23_mov_2d_into)
 ___DEF_M_HLBL(___L0_c_23_mov_2d_into)
 ___DEF_M_HLBL(___L1_c_23_mov_2d_into)
 ___DEF_M_HLBL(___L2_c_23_mov_2d_into)
@@ -3386,37 +3537,37 @@ ___DEF_M_HLBL(___L9_c_23_mov_2d_into)
 ___DEF_M_HLBL(___L10_c_23_mov_2d_into)
 ___DEF_M_HLBL(___L11_c_23_mov_2d_into)
 ___DEF_M_HLBL(___L12_c_23_mov_2d_into)
-___DEF_M_HLBL_INTRO
+___DEF_M_HLBL(___L_c_23_dead_2d_register_3f_)
 ___DEF_M_HLBL(___L0_c_23_dead_2d_register_3f_)
-___DEF_M_HLBL_INTRO
+___DEF_M_HLBL(___L_c_23_live_2d_register_3f_)
 ___DEF_M_HLBL(___L0_c_23_live_2d_register_3f_)
 ___DEF_M_HLBL_INTRO
 ___DEF_M_HLBL(___L0_c_23_filled_2d_register)
 ___DEF_M_HLBL(___L1_c_23_filled_2d_register)
-___DEF_M_HLBL_INTRO
+___DEF_M_HLBL(___L_c_23_filled_2d_register_3f_)
 ___DEF_M_HLBL(___L0_c_23_filled_2d_register_3f_)
-___DEF_M_HLBL_INTRO
+___DEF_M_HLBL(___L_c_23_filled_2d_register_2d_opnd)
 ___DEF_M_HLBL(___L0_c_23_filled_2d_register_2d_opnd)
-___DEF_M_HLBL_INTRO
+___DEF_M_HLBL(___L_c_23_filled_2d_register_2d_time)
 ___DEF_M_HLBL(___L0_c_23_filled_2d_register_2d_time)
-___DEF_M_HLBL_INTRO
+___DEF_M_HLBL(___L_c_23_live_2d_saved_2d_register)
 ___DEF_M_HLBL(___L0_c_23_live_2d_saved_2d_register)
 ___DEF_M_HLBL(___L1_c_23_live_2d_saved_2d_register)
-___DEF_M_HLBL_INTRO
+___DEF_M_HLBL(___L_c_23_live_2d_saved_2d_register_3f_)
 ___DEF_M_HLBL(___L0_c_23_live_2d_saved_2d_register_3f_)
-___DEF_M_HLBL_INTRO
+___DEF_M_HLBL(___L_c_23_live_2d_saved_2d_register_2d_opnd)
 ___DEF_M_HLBL(___L0_c_23_live_2d_saved_2d_register_2d_opnd)
-___DEF_M_HLBL_INTRO
+___DEF_M_HLBL(___L_c_23_reset_2d_registers_2d_status)
 ___DEF_M_HLBL(___L0_c_23_reset_2d_registers_2d_status)
 ___DEF_M_HLBL(___L1_c_23_reset_2d_registers_2d_status)
 ___DEF_M_HLBL(___L2_c_23_reset_2d_registers_2d_status)
 ___DEF_M_HLBL(___L3_c_23_reset_2d_registers_2d_status)
 ___DEF_M_HLBL(___L4_c_23_reset_2d_registers_2d_status)
 ___DEF_M_HLBL(___L5_c_23_reset_2d_registers_2d_status)
-___DEF_M_HLBL_INTRO
+___DEF_M_HLBL(___L_c_23_get_2d_time_2d_id)
 ___DEF_M_HLBL(___L0_c_23_get_2d_time_2d_id)
 ___DEF_M_HLBL(___L1_c_23_get_2d_time_2d_id)
-___DEF_M_HLBL_INTRO
+___DEF_M_HLBL(___L_c_23_update_2d_registers_2d_status_2d_from_2d_frame)
 ___DEF_M_HLBL(___L0_c_23_update_2d_registers_2d_status_2d_from_2d_frame)
 ___DEF_M_HLBL(___L1_c_23_update_2d_registers_2d_status_2d_from_2d_frame)
 ___DEF_M_HLBL(___L2_c_23_update_2d_registers_2d_status_2d_from_2d_frame)
@@ -3446,7 +3597,7 @@ ___DEF_M_HLBL(___L25_c_23_update_2d_registers_2d_status_2d_from_2d_frame)
 ___DEF_M_HLBL(___L26_c_23_update_2d_registers_2d_status_2d_from_2d_frame)
 ___DEF_M_HLBL(___L27_c_23_update_2d_registers_2d_status_2d_from_2d_frame)
 ___DEF_M_HLBL(___L28_c_23_update_2d_registers_2d_status_2d_from_2d_frame)
-___DEF_M_HLBL_INTRO
+___DEF_M_HLBL(___L_c_23_get_2d_multiple_2d_free_2d_registers)
 ___DEF_M_HLBL(___L0_c_23_get_2d_multiple_2d_free_2d_registers)
 ___DEF_M_HLBL(___L1_c_23_get_2d_multiple_2d_free_2d_registers)
 ___DEF_M_HLBL(___L2_c_23_get_2d_multiple_2d_free_2d_registers)
@@ -3460,7 +3611,7 @@ ___DEF_M_HLBL(___L9_c_23_get_2d_multiple_2d_free_2d_registers)
 ___DEF_M_HLBL(___L10_c_23_get_2d_multiple_2d_free_2d_registers)
 ___DEF_M_HLBL(___L11_c_23_get_2d_multiple_2d_free_2d_registers)
 ___DEF_M_HLBL(___L12_c_23_get_2d_multiple_2d_free_2d_registers)
-___DEF_M_HLBL_INTRO
+___DEF_M_HLBL(___L_c_23_choose_2d_register)
 ___DEF_M_HLBL(___L0_c_23_choose_2d_register)
 ___DEF_M_HLBL(___L1_c_23_choose_2d_register)
 ___DEF_M_HLBL(___L2_c_23_choose_2d_register)
@@ -3519,7 +3670,8 @@ ___DEF_M_HLBL(___L54_c_23_choose_2d_register)
 ___DEF_M_HLBL(___L55_c_23_choose_2d_register)
 ___DEF_M_HLBL(___L56_c_23_choose_2d_register)
 ___DEF_M_HLBL(___L57_c_23_choose_2d_register)
-___DEF_M_HLBL_INTRO
+___DEF_M_HLBL(___L58_c_23_choose_2d_register)
+___DEF_M_HLBL(___L_c_23_am_2d_default_2d_poll)
 ___DEF_M_HLBL(___L0_c_23_am_2d_default_2d_poll)
 ___DEF_M_HLBL(___L1_c_23_am_2d_default_2d_poll)
 ___DEF_M_HLBL(___L2_c_23_am_2d_default_2d_poll)
@@ -3556,7 +3708,7 @@ ___DEF_M_HLBL(___L32_c_23_am_2d_default_2d_poll)
 ___DEF_M_HLBL(___L33_c_23_am_2d_default_2d_poll)
 ___DEF_M_HLBL(___L34_c_23_am_2d_default_2d_poll)
 ___DEF_M_HLBL(___L35_c_23_am_2d_default_2d_poll)
-___DEF_M_HLBL_INTRO
+___DEF_M_HLBL(___L_c_23_am_2d_default_2d_set_2d_nargs)
 ___DEF_M_HLBL(___L0_c_23_am_2d_default_2d_set_2d_nargs)
 ___DEF_M_HLBL(___L1_c_23_am_2d_default_2d_set_2d_nargs)
 ___DEF_M_HLBL(___L2_c_23_am_2d_default_2d_set_2d_nargs)
@@ -3564,7 +3716,7 @@ ___DEF_M_HLBL(___L3_c_23_am_2d_default_2d_set_2d_nargs)
 ___DEF_M_HLBL(___L4_c_23_am_2d_default_2d_set_2d_nargs)
 ___DEF_M_HLBL(___L5_c_23_am_2d_default_2d_set_2d_nargs)
 ___DEF_M_HLBL(___L6_c_23_am_2d_default_2d_set_2d_nargs)
-___DEF_M_HLBL_INTRO
+___DEF_M_HLBL(___L_c_23_am_2d_default_2d_check_2d_nargs)
 ___DEF_M_HLBL(___L0_c_23_am_2d_default_2d_check_2d_nargs)
 ___DEF_M_HLBL(___L1_c_23_am_2d_default_2d_check_2d_nargs)
 ___DEF_M_HLBL(___L2_c_23_am_2d_default_2d_check_2d_nargs)
@@ -3624,7 +3776,7 @@ ___DEF_M_HLBL(___L55_c_23_am_2d_default_2d_check_2d_nargs)
 ___DEF_M_HLBL(___L56_c_23_am_2d_default_2d_check_2d_nargs)
 ___DEF_M_HLBL(___L57_c_23_am_2d_default_2d_check_2d_nargs)
 ___DEF_M_HLBL(___L58_c_23_am_2d_default_2d_check_2d_nargs)
-___DEF_M_HLBL_INTRO
+___DEF_M_HLBL(___L_c_23_am_2d_default_2d_allocate_2d_memory)
 ___DEF_M_HLBL(___L0_c_23_am_2d_default_2d_allocate_2d_memory)
 ___DEF_M_HLBL(___L1_c_23_am_2d_default_2d_allocate_2d_memory)
 ___DEF_M_HLBL(___L2_c_23_am_2d_default_2d_allocate_2d_memory)
@@ -3689,9 +3841,9 @@ ___DEF_M_HLBL(___L60_c_23_am_2d_default_2d_allocate_2d_memory)
 ___DEF_M_HLBL(___L61_c_23_am_2d_default_2d_allocate_2d_memory)
 ___DEF_M_HLBL(___L62_c_23_am_2d_default_2d_allocate_2d_memory)
 ___DEF_M_HLBL(___L63_c_23_am_2d_default_2d_allocate_2d_memory)
-___DEF_M_HLBL_INTRO
+___DEF_M_HLBL(___L_c_23_am_2d_default_2d_place_2d_extra_2d_data)
 ___DEF_M_HLBL(___L0_c_23_am_2d_default_2d_place_2d_extra_2d_data)
-___DEF_M_HLBL_INTRO
+___DEF_M_HLBL(___L_c_23_jump_2d_with_2d_return_2d_point)
 ___DEF_M_HLBL(___L0_c_23_jump_2d_with_2d_return_2d_point)
 ___DEF_M_HLBL(___L1_c_23_jump_2d_with_2d_return_2d_point)
 ___DEF_M_HLBL(___L2_c_23_jump_2d_with_2d_return_2d_point)
@@ -3701,12 +3853,12 @@ ___DEF_M_HLBL(___L5_c_23_jump_2d_with_2d_return_2d_point)
 ___DEF_M_HLBL(___L6_c_23_jump_2d_with_2d_return_2d_point)
 ___DEF_M_HLBL(___L7_c_23_jump_2d_with_2d_return_2d_point)
 ___DEF_M_HLBL(___L8_c_23_jump_2d_with_2d_return_2d_point)
-___DEF_M_HLBL_INTRO
+___DEF_M_HLBL(___L_c_23_call_2d_handler)
 ___DEF_M_HLBL(___L0_c_23_call_2d_handler)
 ___DEF_M_HLBL(___L1_c_23_call_2d_handler)
 ___DEF_M_HLBL(___L2_c_23_call_2d_handler)
 ___DEF_M_HLBL(___L3_c_23_call_2d_handler)
-___DEF_M_HLBL_INTRO
+___DEF_M_HLBL(___L_c_23_get_2d_nth_2d_arg)
 ___DEF_M_HLBL(___L0_c_23_get_2d_nth_2d_arg)
 ___DEF_M_HLBL(___L1_c_23_get_2d_nth_2d_arg)
 ___DEF_M_HLBL(___L2_c_23_get_2d_nth_2d_arg)
@@ -3728,7 +3880,10 @@ ___DEF_M_HLBL(___L17_c_23_get_2d_nth_2d_arg)
 ___DEF_M_HLBL(___L18_c_23_get_2d_nth_2d_arg)
 ___DEF_M_HLBL(___L19_c_23_get_2d_nth_2d_arg)
 ___DEF_M_HLBL(___L20_c_23_get_2d_nth_2d_arg)
-___DEF_M_HLBL_INTRO
+___DEF_M_HLBL(___L21_c_23_get_2d_nth_2d_arg)
+___DEF_M_HLBL(___L22_c_23_get_2d_nth_2d_arg)
+___DEF_M_HLBL(___L23_c_23_get_2d_nth_2d_arg)
+___DEF_M_HLBL(___L_c_23_get_2d_args_2d_opnds)
 ___DEF_M_HLBL(___L0_c_23_get_2d_args_2d_opnds)
 ___DEF_M_HLBL(___L1_c_23_get_2d_args_2d_opnds)
 ___DEF_M_HLBL(___L2_c_23_get_2d_args_2d_opnds)
@@ -3736,7 +3891,7 @@ ___DEF_M_HLBL(___L3_c_23_get_2d_args_2d_opnds)
 ___DEF_M_HLBL(___L4_c_23_get_2d_args_2d_opnds)
 ___DEF_M_HLBL(___L5_c_23_get_2d_args_2d_opnds)
 ___DEF_M_HLBL(___L6_c_23_get_2d_args_2d_opnds)
-___DEF_M_HLBL_INTRO
+___DEF_M_HLBL(___L_c_23_make_2d_am_2d_data)
 ___DEF_M_HLBL(___L0_c_23_make_2d_am_2d_data)
 ___DEF_M_HLBL(___L1_c_23_make_2d_am_2d_data)
 ___DEF_M_HLBL(___L2_c_23_make_2d_am_2d_data)
@@ -3748,16 +3903,16 @@ ___DEF_M_HLBL(___L7_c_23_make_2d_am_2d_data)
 ___DEF_M_HLBL(___L8_c_23_make_2d_am_2d_data)
 ___DEF_M_HLBL(___L9_c_23_make_2d_am_2d_data)
 ___DEF_M_HLBL(___L10_c_23_make_2d_am_2d_data)
-___DEF_M_HLBL_INTRO
+___DEF_M_HLBL(___L_c_23_delayed_2d_action)
 ___DEF_M_HLBL(___L0_c_23_delayed_2d_action)
 ___DEF_M_HLBL(___L1_c_23_delayed_2d_action)
-___DEF_M_HLBL_INTRO
+___DEF_M_HLBL(___L_c_23_add_2d_delayed_2d_action)
 ___DEF_M_HLBL(___L0_c_23_add_2d_delayed_2d_action)
 ___DEF_M_HLBL(___L1_c_23_add_2d_delayed_2d_action)
 ___DEF_M_HLBL(___L2_c_23_add_2d_delayed_2d_action)
 ___DEF_M_HLBL(___L3_c_23_add_2d_delayed_2d_action)
 ___DEF_M_HLBL(___L4_c_23_add_2d_delayed_2d_action)
-___DEF_M_HLBL_INTRO
+___DEF_M_HLBL(___L_c_23_add_2d_delayed_2d_action_2d_unique)
 ___DEF_M_HLBL(___L0_c_23_add_2d_delayed_2d_action_2d_unique)
 ___DEF_M_HLBL(___L1_c_23_add_2d_delayed_2d_action_2d_unique)
 ___DEF_M_HLBL(___L2_c_23_add_2d_delayed_2d_action_2d_unique)
@@ -3765,7 +3920,7 @@ ___DEF_M_HLBL(___L3_c_23_add_2d_delayed_2d_action_2d_unique)
 ___DEF_M_HLBL(___L4_c_23_add_2d_delayed_2d_action_2d_unique)
 ___DEF_M_HLBL(___L5_c_23_add_2d_delayed_2d_action_2d_unique)
 ___DEF_M_HLBL(___L6_c_23_add_2d_delayed_2d_action_2d_unique)
-___DEF_M_HLBL_INTRO
+___DEF_M_HLBL(___L_c_23_remove_2d_delayed_2d_action)
 ___DEF_M_HLBL(___L0_c_23_remove_2d_delayed_2d_action)
 ___DEF_M_HLBL(___L1_c_23_remove_2d_delayed_2d_action)
 ___DEF_M_HLBL(___L2_c_23_remove_2d_delayed_2d_action)
@@ -3775,7 +3930,7 @@ ___DEF_M_HLBL(___L5_c_23_remove_2d_delayed_2d_action)
 ___DEF_M_HLBL(___L6_c_23_remove_2d_delayed_2d_action)
 ___DEF_M_HLBL(___L7_c_23_remove_2d_delayed_2d_action)
 ___DEF_M_HLBL(___L8_c_23_remove_2d_delayed_2d_action)
-___DEF_M_HLBL_INTRO
+___DEF_M_HLBL(___L_c_23_delayed_2d_action_2d_exist_3f_)
 ___DEF_M_HLBL(___L0_c_23_delayed_2d_action_2d_exist_3f_)
 ___DEF_M_HLBL(___L1_c_23_delayed_2d_action_2d_exist_3f_)
 ___DEF_M_HLBL(___L2_c_23_delayed_2d_action_2d_exist_3f_)
@@ -3784,7 +3939,7 @@ ___DEF_M_HLBL(___L4_c_23_delayed_2d_action_2d_exist_3f_)
 ___DEF_M_HLBL(___L5_c_23_delayed_2d_action_2d_exist_3f_)
 ___DEF_M_HLBL(___L6_c_23_delayed_2d_action_2d_exist_3f_)
 ___DEF_M_HLBL(___L7_c_23_delayed_2d_action_2d_exist_3f_)
-___DEF_M_HLBL_INTRO
+___DEF_M_HLBL(___L_c_23_get_2d_delayed_2d_actions)
 ___DEF_M_HLBL(___L0_c_23_get_2d_delayed_2d_actions)
 ___DEF_M_HLBL(___L1_c_23_get_2d_delayed_2d_actions)
 ___DEF_M_HLBL(___L2_c_23_get_2d_delayed_2d_actions)
@@ -3792,7 +3947,7 @@ ___DEF_M_HLBL(___L3_c_23_get_2d_delayed_2d_actions)
 ___DEF_M_HLBL(___L4_c_23_get_2d_delayed_2d_actions)
 ___DEF_M_HLBL(___L5_c_23_get_2d_delayed_2d_actions)
 ___DEF_M_HLBL(___L6_c_23_get_2d_delayed_2d_actions)
-___DEF_M_HLBL_INTRO
+___DEF_M_HLBL(___L_c_23_get_2d_other_2d_delayed_2d_actions)
 ___DEF_M_HLBL(___L0_c_23_get_2d_other_2d_delayed_2d_actions)
 ___DEF_M_HLBL(___L1_c_23_get_2d_other_2d_delayed_2d_actions)
 ___DEF_M_HLBL(___L2_c_23_get_2d_other_2d_delayed_2d_actions)
@@ -3800,7 +3955,7 @@ ___DEF_M_HLBL(___L3_c_23_get_2d_other_2d_delayed_2d_actions)
 ___DEF_M_HLBL(___L4_c_23_get_2d_other_2d_delayed_2d_actions)
 ___DEF_M_HLBL(___L5_c_23_get_2d_other_2d_delayed_2d_actions)
 ___DEF_M_HLBL(___L6_c_23_get_2d_other_2d_delayed_2d_actions)
-___DEF_M_HLBL_INTRO
+___DEF_M_HLBL(___L_c_23_execute_2d_delayed_2d_actions)
 ___DEF_M_HLBL(___L0_c_23_execute_2d_delayed_2d_actions)
 ___DEF_M_HLBL(___L1_c_23_execute_2d_delayed_2d_actions)
 ___DEF_M_HLBL(___L2_c_23_execute_2d_delayed_2d_actions)
@@ -3812,7 +3967,7 @@ ___DEF_M_HLBL(___L7_c_23_execute_2d_delayed_2d_actions)
 ___DEF_M_HLBL(___L8_c_23_execute_2d_delayed_2d_actions)
 ___DEF_M_HLBL(___L9_c_23_execute_2d_delayed_2d_actions)
 ___DEF_M_HLBL(___L10_c_23_execute_2d_delayed_2d_actions)
-___DEF_M_HLBL_INTRO
+___DEF_M_HLBL(___L_c_23_encode_2d_procs)
 ___DEF_M_HLBL(___L0_c_23_encode_2d_procs)
 ___DEF_M_HLBL(___L1_c_23_encode_2d_procs)
 ___DEF_M_HLBL(___L2_c_23_encode_2d_procs)
@@ -3850,7 +4005,7 @@ ___DEF_M_HLBL(___L33_c_23_encode_2d_procs)
 ___DEF_M_HLBL(___L34_c_23_encode_2d_procs)
 ___DEF_M_HLBL(___L35_c_23_encode_2d_procs)
 ___DEF_M_HLBL(___L36_c_23_encode_2d_procs)
-___DEF_M_HLBL_INTRO
+___DEF_M_HLBL(___L_c_23_put_2d_primitive_2d_if_2d_needed)
 ___DEF_M_HLBL(___L0_c_23_put_2d_primitive_2d_if_2d_needed)
 ___DEF_M_HLBL(___L1_c_23_put_2d_primitive_2d_if_2d_needed)
 ___DEF_M_HLBL(___L2_c_23_put_2d_primitive_2d_if_2d_needed)
@@ -3900,7 +4055,7 @@ ___DEF_M_HLBL(___L45_c_23_put_2d_primitive_2d_if_2d_needed)
 ___DEF_M_HLBL(___L46_c_23_put_2d_primitive_2d_if_2d_needed)
 ___DEF_M_HLBL(___L47_c_23_put_2d_primitive_2d_if_2d_needed)
 ___DEF_M_HLBL(___L48_c_23_put_2d_primitive_2d_if_2d_needed)
-___DEF_M_HLBL_INTRO
+___DEF_M_HLBL(___L_c_23_encode_2d_gvm_2d_instr)
 ___DEF_M_HLBL(___L0_c_23_encode_2d_gvm_2d_instr)
 ___DEF_M_HLBL(___L1_c_23_encode_2d_gvm_2d_instr)
 ___DEF_M_HLBL(___L2_c_23_encode_2d_gvm_2d_instr)
@@ -3913,20 +4068,20 @@ ___DEF_M_HLBL(___L8_c_23_encode_2d_gvm_2d_instr)
 ___DEF_M_HLBL(___L9_c_23_encode_2d_gvm_2d_instr)
 ___DEF_M_HLBL(___L10_c_23_encode_2d_gvm_2d_instr)
 ___DEF_M_HLBL(___L11_c_23_encode_2d_gvm_2d_instr)
-___DEF_M_HLBL_INTRO
+___DEF_M_HLBL(___L_c_23_table_2d_find_2d_label)
 ___DEF_M_HLBL(___L0_c_23_table_2d_find_2d_label)
 ___DEF_M_HLBL(___L1_c_23_table_2d_find_2d_label)
 ___DEF_M_HLBL(___L2_c_23_table_2d_find_2d_label)
 ___DEF_M_HLBL(___L3_c_23_table_2d_find_2d_label)
 ___DEF_M_HLBL(___L4_c_23_table_2d_find_2d_label)
-___DEF_M_HLBL_INTRO
+___DEF_M_HLBL(___L_c_23_get_2d_next_2d_label)
 ___DEF_M_HLBL(___L0_c_23_get_2d_next_2d_label)
 ___DEF_M_HLBL(___L1_c_23_get_2d_next_2d_label)
 ___DEF_M_HLBL(___L2_c_23_get_2d_next_2d_label)
 ___DEF_M_HLBL(___L3_c_23_get_2d_next_2d_label)
 ___DEF_M_HLBL(___L4_c_23_get_2d_next_2d_label)
 ___DEF_M_HLBL(___L5_c_23_get_2d_next_2d_label)
-___DEF_M_HLBL_INTRO
+___DEF_M_HLBL(___L_c_23_get_2d_fun_2d_fs)
 ___DEF_M_HLBL(___L0_c_23_get_2d_fun_2d_fs)
 ___DEF_M_HLBL(___L1_c_23_get_2d_fun_2d_fs)
 ___DEF_M_HLBL(___L2_c_23_get_2d_fun_2d_fs)
@@ -3935,7 +4090,7 @@ ___DEF_M_HLBL(___L4_c_23_get_2d_fun_2d_fs)
 ___DEF_M_HLBL(___L5_c_23_get_2d_fun_2d_fs)
 ___DEF_M_HLBL(___L6_c_23_get_2d_fun_2d_fs)
 ___DEF_M_HLBL(___L7_c_23_get_2d_fun_2d_fs)
-___DEF_M_HLBL_INTRO
+___DEF_M_HLBL(___L_c_23_put_2d_entry_2d_point_2d_label)
 ___DEF_M_HLBL(___L0_c_23_put_2d_entry_2d_point_2d_label)
 ___DEF_M_HLBL(___L1_c_23_put_2d_entry_2d_point_2d_label)
 ___DEF_M_HLBL(___L2_c_23_put_2d_entry_2d_point_2d_label)
@@ -3991,7 +4146,7 @@ ___DEF_M_HLBL(___L51_c_23_put_2d_entry_2d_point_2d_label)
 ___DEF_M_HLBL(___L52_c_23_put_2d_entry_2d_point_2d_label)
 ___DEF_M_HLBL(___L53_c_23_put_2d_entry_2d_point_2d_label)
 ___DEF_M_HLBL(___L54_c_23_put_2d_entry_2d_point_2d_label)
-___DEF_M_HLBL_INTRO
+___DEF_M_HLBL(___L_c_23_put_2d_return_2d_point_2d_label)
 ___DEF_M_HLBL(___L0_c_23_put_2d_return_2d_point_2d_label)
 ___DEF_M_HLBL(___L1_c_23_put_2d_return_2d_point_2d_label)
 ___DEF_M_HLBL(___L2_c_23_put_2d_return_2d_point_2d_label)
@@ -4174,7 +4329,16 @@ ___DEF_M_HLBL(___L178_c_23_put_2d_return_2d_point_2d_label)
 ___DEF_M_HLBL(___L179_c_23_put_2d_return_2d_point_2d_label)
 ___DEF_M_HLBL(___L180_c_23_put_2d_return_2d_point_2d_label)
 ___DEF_M_HLBL(___L181_c_23_put_2d_return_2d_point_2d_label)
-___DEF_M_HLBL_INTRO
+___DEF_M_HLBL(___L182_c_23_put_2d_return_2d_point_2d_label)
+___DEF_M_HLBL(___L183_c_23_put_2d_return_2d_point_2d_label)
+___DEF_M_HLBL(___L184_c_23_put_2d_return_2d_point_2d_label)
+___DEF_M_HLBL(___L185_c_23_put_2d_return_2d_point_2d_label)
+___DEF_M_HLBL(___L186_c_23_put_2d_return_2d_point_2d_label)
+___DEF_M_HLBL(___L187_c_23_put_2d_return_2d_point_2d_label)
+___DEF_M_HLBL(___L188_c_23_put_2d_return_2d_point_2d_label)
+___DEF_M_HLBL(___L189_c_23_put_2d_return_2d_point_2d_label)
+___DEF_M_HLBL(___L190_c_23_put_2d_return_2d_point_2d_label)
+___DEF_M_HLBL(___L_c_23_encode_2d_label_2d_instr)
 ___DEF_M_HLBL(___L0_c_23_encode_2d_label_2d_instr)
 ___DEF_M_HLBL(___L1_c_23_encode_2d_label_2d_instr)
 ___DEF_M_HLBL(___L2_c_23_encode_2d_label_2d_instr)
@@ -4217,7 +4381,7 @@ ___DEF_M_HLBL(___L38_c_23_encode_2d_label_2d_instr)
 ___DEF_M_HLBL(___L39_c_23_encode_2d_label_2d_instr)
 ___DEF_M_HLBL(___L40_c_23_encode_2d_label_2d_instr)
 ___DEF_M_HLBL(___L41_c_23_encode_2d_label_2d_instr)
-___DEF_M_HLBL_INTRO
+___DEF_M_HLBL(___L_c_23_get_2d_next_2d_label_2d_type)
 ___DEF_M_HLBL(___L0_c_23_get_2d_next_2d_label_2d_type)
 ___DEF_M_HLBL(___L1_c_23_get_2d_next_2d_label_2d_type)
 ___DEF_M_HLBL(___L2_c_23_get_2d_next_2d_label_2d_type)
@@ -4230,7 +4394,7 @@ ___DEF_M_HLBL(___L8_c_23_get_2d_next_2d_label_2d_type)
 ___DEF_M_HLBL(___L9_c_23_get_2d_next_2d_label_2d_type)
 ___DEF_M_HLBL(___L10_c_23_get_2d_next_2d_label_2d_type)
 ___DEF_M_HLBL(___L11_c_23_get_2d_next_2d_label_2d_type)
-___DEF_M_HLBL_INTRO
+___DEF_M_HLBL(___L_c_23_encode_2d_jump_2d_instr)
 ___DEF_M_HLBL(___L0_c_23_encode_2d_jump_2d_instr)
 ___DEF_M_HLBL(___L1_c_23_encode_2d_jump_2d_instr)
 ___DEF_M_HLBL(___L2_c_23_encode_2d_jump_2d_instr)
@@ -4281,7 +4445,7 @@ ___DEF_M_HLBL(___L46_c_23_encode_2d_jump_2d_instr)
 ___DEF_M_HLBL(___L47_c_23_encode_2d_jump_2d_instr)
 ___DEF_M_HLBL(___L48_c_23_encode_2d_jump_2d_instr)
 ___DEF_M_HLBL(___L49_c_23_encode_2d_jump_2d_instr)
-___DEF_M_HLBL_INTRO
+___DEF_M_HLBL(___L_c_23_encode_2d_ifjump_2d_instr)
 ___DEF_M_HLBL(___L0_c_23_encode_2d_ifjump_2d_instr)
 ___DEF_M_HLBL(___L1_c_23_encode_2d_ifjump_2d_instr)
 ___DEF_M_HLBL(___L2_c_23_encode_2d_ifjump_2d_instr)
@@ -4328,7 +4492,7 @@ ___DEF_M_HLBL(___L42_c_23_encode_2d_ifjump_2d_instr)
 ___DEF_M_HLBL(___L43_c_23_encode_2d_ifjump_2d_instr)
 ___DEF_M_HLBL(___L44_c_23_encode_2d_ifjump_2d_instr)
 ___DEF_M_HLBL(___L45_c_23_encode_2d_ifjump_2d_instr)
-___DEF_M_HLBL_INTRO
+___DEF_M_HLBL(___L_c_23_encode_2d_apply_2d_instr)
 ___DEF_M_HLBL(___L0_c_23_encode_2d_apply_2d_instr)
 ___DEF_M_HLBL(___L1_c_23_encode_2d_apply_2d_instr)
 ___DEF_M_HLBL(___L2_c_23_encode_2d_apply_2d_instr)
@@ -4347,7 +4511,7 @@ ___DEF_M_HLBL(___L14_c_23_encode_2d_apply_2d_instr)
 ___DEF_M_HLBL(___L15_c_23_encode_2d_apply_2d_instr)
 ___DEF_M_HLBL(___L16_c_23_encode_2d_apply_2d_instr)
 ___DEF_M_HLBL(___L17_c_23_encode_2d_apply_2d_instr)
-___DEF_M_HLBL_INTRO
+___DEF_M_HLBL(___L_c_23_apply_2d_ifjump_2d_optimization_3f_)
 ___DEF_M_HLBL(___L0_c_23_apply_2d_ifjump_2d_optimization_3f_)
 ___DEF_M_HLBL(___L1_c_23_apply_2d_ifjump_2d_optimization_3f_)
 ___DEF_M_HLBL(___L2_c_23_apply_2d_ifjump_2d_optimization_3f_)
@@ -4361,7 +4525,7 @@ ___DEF_M_HLBL(___L9_c_23_apply_2d_ifjump_2d_optimization_3f_)
 ___DEF_M_HLBL(___L10_c_23_apply_2d_ifjump_2d_optimization_3f_)
 ___DEF_M_HLBL(___L11_c_23_apply_2d_ifjump_2d_optimization_3f_)
 ___DEF_M_HLBL(___L12_c_23_apply_2d_ifjump_2d_optimization_3f_)
-___DEF_M_HLBL_INTRO
+___DEF_M_HLBL(___L_c_23_encode_2d_copy_2d_instr)
 ___DEF_M_HLBL(___L0_c_23_encode_2d_copy_2d_instr)
 ___DEF_M_HLBL(___L1_c_23_encode_2d_copy_2d_instr)
 ___DEF_M_HLBL(___L2_c_23_encode_2d_copy_2d_instr)
@@ -4373,7 +4537,7 @@ ___DEF_M_HLBL(___L7_c_23_encode_2d_copy_2d_instr)
 ___DEF_M_HLBL(___L8_c_23_encode_2d_copy_2d_instr)
 ___DEF_M_HLBL(___L9_c_23_encode_2d_copy_2d_instr)
 ___DEF_M_HLBL(___L10_c_23_encode_2d_copy_2d_instr)
-___DEF_M_HLBL_INTRO
+___DEF_M_HLBL(___L_c_23_encode_2d_close_2d_instr)
 ___DEF_M_HLBL(___L0_c_23_encode_2d_close_2d_instr)
 ___DEF_M_HLBL(___L1_c_23_encode_2d_close_2d_instr)
 ___DEF_M_HLBL(___L2_c_23_encode_2d_close_2d_instr)
@@ -4582,16 +4746,18 @@ ___DEF_M_HLBL(___L204_c_23_encode_2d_close_2d_instr)
 ___DEF_M_HLBL(___L205_c_23_encode_2d_close_2d_instr)
 ___DEF_M_HLBL(___L206_c_23_encode_2d_close_2d_instr)
 ___DEF_M_HLBL(___L207_c_23_encode_2d_close_2d_instr)
-___DEF_M_HLBL_INTRO
+___DEF_M_HLBL(___L208_c_23_encode_2d_close_2d_instr)
+___DEF_M_HLBL(___L209_c_23_encode_2d_close_2d_instr)
+___DEF_M_HLBL(___L_c_23_encode_2d_switch_2d_instr)
 ___DEF_M_HLBL(___L0_c_23_encode_2d_switch_2d_instr)
 ___DEF_M_HLBL(___L1_c_23_encode_2d_switch_2d_instr)
-___DEF_M_HLBL_INTRO
+___DEF_M_HLBL(___L_c_23_get_2d_code_2d_list)
 ___DEF_M_HLBL(___L0_c_23_get_2d_code_2d_list)
 ___DEF_M_HLBL(___L1_c_23_get_2d_code_2d_list)
 ___DEF_M_HLBL(___L2_c_23_get_2d_code_2d_list)
 ___DEF_M_HLBL(___L3_c_23_get_2d_code_2d_list)
 ___DEF_M_HLBL(___L4_c_23_get_2d_code_2d_list)
-___DEF_M_HLBL_INTRO
+___DEF_M_HLBL(___L_c_23_get_2d_bb)
 ___DEF_M_HLBL(___L0_c_23_get_2d_bb)
 ___DEF_M_HLBL(___L1_c_23_get_2d_bb)
 ___DEF_M_HLBL(___L2_c_23_get_2d_bb)
@@ -4600,28 +4766,28 @@ ___DEF_M_HLBL(___L4_c_23_get_2d_bb)
 ___DEF_M_HLBL(___L5_c_23_get_2d_bb)
 ___DEF_M_HLBL(___L6_c_23_get_2d_bb)
 ___DEF_M_HLBL(___L7_c_23_get_2d_bb)
-___DEF_M_HLBL_INTRO
+___DEF_M_HLBL(___L_c_23_get_2d_parent_2d_proc_2d_label)
 ___DEF_M_HLBL(___L0_c_23_get_2d_parent_2d_proc_2d_label)
 ___DEF_M_HLBL(___L1_c_23_get_2d_parent_2d_proc_2d_label)
-___DEF_M_HLBL_INTRO
+___DEF_M_HLBL(___L_c_23_proc_2d_lbl_2d_frame_2d_size)
 ___DEF_M_HLBL(___L0_c_23_proc_2d_lbl_2d_frame_2d_size)
 ___DEF_M_HLBL(___L1_c_23_proc_2d_lbl_2d_frame_2d_size)
 ___DEF_M_HLBL(___L2_c_23_proc_2d_lbl_2d_frame_2d_size)
 ___DEF_M_HLBL(___L3_c_23_proc_2d_lbl_2d_frame_2d_size)
-___DEF_M_HLBL_INTRO
+___DEF_M_HLBL(___L_c_23_proc_2d_jmp_2d_frame_2d_size)
 ___DEF_M_HLBL(___L0_c_23_proc_2d_jmp_2d_frame_2d_size)
 ___DEF_M_HLBL(___L1_c_23_proc_2d_jmp_2d_frame_2d_size)
 ___DEF_M_HLBL(___L2_c_23_proc_2d_jmp_2d_frame_2d_size)
 ___DEF_M_HLBL(___L3_c_23_proc_2d_jmp_2d_frame_2d_size)
-___DEF_M_HLBL_INTRO
+___DEF_M_HLBL(___L_c_23_proc_2d_frame_2d_slots_2d_gained)
 ___DEF_M_HLBL(___L0_c_23_proc_2d_frame_2d_slots_2d_gained)
 ___DEF_M_HLBL(___L1_c_23_proc_2d_frame_2d_slots_2d_gained)
 ___DEF_M_HLBL(___L2_c_23_proc_2d_frame_2d_slots_2d_gained)
 ___DEF_M_HLBL(___L3_c_23_proc_2d_frame_2d_slots_2d_gained)
-___DEF_M_HLBL_INTRO
+___DEF_M_HLBL(___L_c_23_label_2d_instr_2d_label)
 ___DEF_M_HLBL(___L0_c_23_label_2d_instr_2d_label)
 ___DEF_M_HLBL(___L1_c_23_label_2d_instr_2d_label)
-___DEF_M_HLBL_INTRO
+___DEF_M_HLBL(___L_c_23_get_2d_processor_2d_state_2d_field)
 ___DEF_M_HLBL(___L0_c_23_get_2d_processor_2d_state_2d_field)
 ___DEF_M_HLBL(___L1_c_23_get_2d_processor_2d_state_2d_field)
 ___DEF_M_HLBL(___L2_c_23_get_2d_processor_2d_state_2d_field)
@@ -4653,6 +4819,9 @@ ___DEF_M_HLBL(___L27_c_23_get_2d_processor_2d_state_2d_field)
 ___DEF_M_HLBL(___L28_c_23_get_2d_processor_2d_state_2d_field)
 ___DEF_M_HLBL(___L29_c_23_get_2d_processor_2d_state_2d_field)
 ___DEF_M_HLBL(___L30_c_23_get_2d_processor_2d_state_2d_field)
+___DEF_M_HLBL(___L31_c_23_get_2d_processor_2d_state_2d_field)
+___DEF_M_HLBL(___L32_c_23_get_2d_processor_2d_state_2d_field)
+___DEF_M_HLBL(___L33_c_23_get_2d_processor_2d_state_2d_field)
 ___END_M_HLBL
 
 ___BEGIN_M_SW
@@ -4667,12 +4836,19 @@ ___BEGIN_M_SW
 #define ___PR_ALL ___R_HEAP ___R_R0 ___R_R1
 #undef ___PW_ALL
 #define ___PW_ALL ___W_HEAP ___W_R1
+#undef ___PV_ALL
+#define ___PV_ALL ___V_HEAP ___V_R0 ___V_R1
+#undef ___PF_ALL
+#define ___PF_ALL ___F_HEAP ___F_R0 ___F_R1
+#undef ___PS_ALL
+#define ___PS_ALL ___S_HEAP ___S_R1
 ___BEGIN_P_COD
 ___BEGIN_P_HLBL
-___DEF_P_HLBL_INTRO
+___DEF_P_HLBL(___L___t_2d_cpu_2d_abstract_2d_machine_23_)
 ___DEF_P_HLBL(___L0___t_2d_cpu_2d_abstract_2d_machine_23_)
 ___DEF_P_HLBL(___L1___t_2d_cpu_2d_abstract_2d_machine_23_)
 ___END_P_HLBL
+___FIXED_ENTRY(___L___t_2d_cpu_2d_abstract_2d_machine_23_)
 ___BEGIN_P_SW
 ___DEF_SLBL(0,___L0___t_2d_cpu_2d_abstract_2d_machine_23_)
    ___IF_NARGS_EQ(0,___NOTHING)
@@ -4718,12 +4894,19 @@ ___END_P_COD
 #define ___PR_ALL ___R_HEAP ___R_FP ___R_R0 ___R_R1 ___R_R2 ___R_R3
 #undef ___PW_ALL
 #define ___PW_ALL ___W_HEAP ___W_FP ___W_R1
+#undef ___PV_ALL
+#define ___PV_ALL ___V_HEAP ___V_FP ___V_R0 ___V_R1 ___V_R2 ___V_R3
+#undef ___PF_ALL
+#define ___PF_ALL ___F_HEAP ___F_FP ___F_R0 ___F_R1 ___F_R2 ___F_R3
+#undef ___PS_ALL
+#define ___PS_ALL ___S_HEAP ___S_FP ___S_R1
 ___BEGIN_P_COD
 ___BEGIN_P_HLBL
-___DEF_P_HLBL_INTRO
+___DEF_P_HLBL(___L_c_23_make_2d_backend)
 ___DEF_P_HLBL(___L0_c_23_make_2d_backend)
 ___DEF_P_HLBL(___L1_c_23_make_2d_backend)
 ___END_P_HLBL
+___FIXED_ENTRY(___L_c_23_make_2d_backend)
 ___BEGIN_P_SW
 ___DEF_SLBL(0,___L0_c_23_make_2d_backend)
    ___IF_NARGS_EQ(4,___NOTHING)
@@ -4753,12 +4936,19 @@ ___END_P_COD
 #define ___PR_ALL ___R_HEAP ___R_FP ___R_R0 ___R_R1 ___R_R2 ___R_R3
 #undef ___PW_ALL
 #define ___PW_ALL ___W_HEAP ___W_FP ___W_R1
+#undef ___PV_ALL
+#define ___PV_ALL ___V_HEAP ___V_FP ___V_R0 ___V_R1 ___V_R2 ___V_R3
+#undef ___PF_ALL
+#define ___PF_ALL ___F_HEAP ___F_FP ___F_R0 ___F_R1 ___F_R2 ___F_R3
+#undef ___PS_ALL
+#define ___PS_ALL ___S_HEAP ___S_FP ___S_R1
 ___BEGIN_P_COD
 ___BEGIN_P_HLBL
-___DEF_P_HLBL_INTRO
+___DEF_P_HLBL(___L_c_23_cpu_2d_make_2d_info)
 ___DEF_P_HLBL(___L0_c_23_cpu_2d_make_2d_info)
 ___DEF_P_HLBL(___L1_c_23_cpu_2d_make_2d_info)
 ___END_P_HLBL
+___FIXED_ENTRY(___L_c_23_cpu_2d_make_2d_info)
 ___BEGIN_P_SW
 ___DEF_SLBL(0,___L0_c_23_cpu_2d_make_2d_info)
    ___IF_NARGS_EQ(13,___NOTHING)
@@ -4797,12 +4987,19 @@ ___END_P_COD
 #define ___PR_ALL ___R_HEAP ___R_FP ___R_R0 ___R_R1 ___R_R2 ___R_R3
 #undef ___PW_ALL
 #define ___PW_ALL ___W_HEAP ___W_FP ___W_R1
+#undef ___PV_ALL
+#define ___PV_ALL ___V_HEAP ___V_FP ___V_R0 ___V_R1 ___V_R2 ___V_R3
+#undef ___PF_ALL
+#define ___PF_ALL ___F_HEAP ___F_FP ___F_R0 ___F_R1 ___F_R2 ___F_R3
+#undef ___PS_ALL
+#define ___PS_ALL ___S_HEAP ___S_FP ___S_R1
 ___BEGIN_P_COD
 ___BEGIN_P_HLBL
-___DEF_P_HLBL_INTRO
+___DEF_P_HLBL(___L_c_23_make_2d_instruction_2d_dictionnary)
 ___DEF_P_HLBL(___L0_c_23_make_2d_instruction_2d_dictionnary)
 ___DEF_P_HLBL(___L1_c_23_make_2d_instruction_2d_dictionnary)
 ___END_P_HLBL
+___FIXED_ENTRY(___L_c_23_make_2d_instruction_2d_dictionnary)
 ___BEGIN_P_SW
 ___DEF_SLBL(0,___L0_c_23_make_2d_instruction_2d_dictionnary)
    ___IF_NARGS_EQ(10,___NOTHING)
@@ -4838,12 +5035,19 @@ ___END_P_COD
 #define ___PR_ALL ___R_HEAP ___R_FP ___R_R0 ___R_R1 ___R_R2 ___R_R3
 #undef ___PW_ALL
 #define ___PW_ALL ___W_HEAP ___W_FP ___W_R1
+#undef ___PV_ALL
+#define ___PV_ALL ___V_HEAP ___V_FP ___V_R0 ___V_R1 ___V_R2 ___V_R3
+#undef ___PF_ALL
+#define ___PF_ALL ___F_HEAP ___F_FP ___F_R0 ___F_R1 ___F_R2 ___F_R3
+#undef ___PS_ALL
+#define ___PS_ALL ___S_HEAP ___S_FP ___S_R1
 ___BEGIN_P_COD
 ___BEGIN_P_HLBL
-___DEF_P_HLBL_INTRO
+___DEF_P_HLBL(___L_c_23_make_2d_routine_2d_dictionnary)
 ___DEF_P_HLBL(___L0_c_23_make_2d_routine_2d_dictionnary)
 ___DEF_P_HLBL(___L1_c_23_make_2d_routine_2d_dictionnary)
 ___END_P_HLBL
+___FIXED_ENTRY(___L_c_23_make_2d_routine_2d_dictionnary)
 ___BEGIN_P_SW
 ___DEF_SLBL(0,___L0_c_23_make_2d_routine_2d_dictionnary)
    ___IF_NARGS_EQ(5,___NOTHING)
@@ -4874,13 +5078,20 @@ ___END_P_COD
 #define ___PR_ALL ___R_FP ___R_R0 ___R_R1 ___R_R2 ___R_R3 ___R_R4
 #undef ___PW_ALL
 #define ___PW_ALL ___W_FP ___W_R0 ___W_R1 ___W_R2 ___W_R4
+#undef ___PV_ALL
+#define ___PV_ALL ___V_FP ___V_R0 ___V_R1 ___V_R2 ___V_R3 ___V_R4
+#undef ___PF_ALL
+#define ___PF_ALL ___F_FP ___F_R0 ___F_R1 ___F_R2 ___F_R3 ___F_R4
+#undef ___PS_ALL
+#define ___PS_ALL ___S_FP ___S_R0 ___S_R1 ___S_R2 ___S_R4
 ___BEGIN_P_COD
 ___BEGIN_P_HLBL
-___DEF_P_HLBL_INTRO
+___DEF_P_HLBL(___L_c_23_get_2d_in_2d_target)
 ___DEF_P_HLBL(___L0_c_23_get_2d_in_2d_target)
 ___DEF_P_HLBL(___L1_c_23_get_2d_in_2d_target)
 ___DEF_P_HLBL(___L2_c_23_get_2d_in_2d_target)
 ___END_P_HLBL
+___FIXED_ENTRY(___L_c_23_get_2d_in_2d_target)
 ___BEGIN_P_SW
 ___DEF_SLBL(0,___L0_c_23_get_2d_in_2d_target)
    ___IF_NARGS_EQ(3,___NOTHING)
@@ -4894,7 +5105,7 @@ ___DEF_GLBL(___L_c_23_get_2d_in_2d_target)
    ___POLL(1)
 ___DEF_SLBL(1,___L1_c_23_get_2d_in_2d_target)
    ___SET_R0(___LBL(2))
-   ___JUMPGLONOTSAFE(___SET_NARGS(2),304,___G_c_23_target_2d_extra)
+   ___JUMPGLONOTSAFE(___SET_NARGS(2),303,___G_c_23_target_2d_extra)
 ___DEF_SLBL(2,___L2_c_23_get_2d_in_2d_target)
    ___SET_R1(___VECTORREF(___R1,___STK(-6)))
    ___SET_R1(___VECTORREF(___R1,___STK(-5)))
@@ -4913,14 +5124,21 @@ ___END_P_COD
 #define ___PR_ALL ___R_FP ___R_R0 ___R_R1 ___R_R2 ___R_R3 ___R_R4
 #undef ___PW_ALL
 #define ___PW_ALL ___W_FP ___W_R0 ___W_R1 ___W_R2 ___W_R4
+#undef ___PV_ALL
+#define ___PV_ALL ___V_FP ___V_R0 ___V_R1 ___V_R2 ___V_R3 ___V_R4
+#undef ___PF_ALL
+#define ___PF_ALL ___F_FP ___F_R0 ___F_R1 ___F_R2 ___F_R3 ___F_R4
+#undef ___PS_ALL
+#define ___PS_ALL ___S_FP ___S_R0 ___S_R1 ___S_R2 ___S_R4
 ___BEGIN_P_COD
 ___BEGIN_P_HLBL
-___DEF_P_HLBL_INTRO
+___DEF_P_HLBL(___L_c_23_get_2d_in_2d_cgc)
 ___DEF_P_HLBL(___L0_c_23_get_2d_in_2d_cgc)
 ___DEF_P_HLBL(___L1_c_23_get_2d_in_2d_cgc)
 ___DEF_P_HLBL(___L2_c_23_get_2d_in_2d_cgc)
 ___DEF_P_HLBL(___L3_c_23_get_2d_in_2d_cgc)
 ___END_P_HLBL
+___FIXED_ENTRY(___L_c_23_get_2d_in_2d_cgc)
 ___BEGIN_P_SW
 ___DEF_SLBL(0,___L0_c_23_get_2d_in_2d_cgc)
    ___IF_NARGS_EQ(3,___NOTHING)
@@ -4933,11 +5151,11 @@ ___DEF_GLBL(___L_c_23_get_2d_in_2d_cgc)
    ___POLL(1)
 ___DEF_SLBL(1,___L1_c_23_get_2d_in_2d_cgc)
    ___SET_R0(___LBL(2))
-   ___JUMPGLONOTSAFE(___SET_NARGS(1),216,___G___codegen_23_codegen_2d_context_2d_target)
+   ___JUMPGLONOTSAFE(___SET_NARGS(1),215,___G___codegen_23_codegen_2d_context_2d_target)
 ___DEF_SLBL(2,___L2_c_23_get_2d_in_2d_cgc)
    ___SET_R2(___FIX(0L))
    ___SET_R0(___LBL(3))
-   ___JUMPGLONOTSAFE(___SET_NARGS(2),304,___G_c_23_target_2d_extra)
+   ___JUMPGLONOTSAFE(___SET_NARGS(2),303,___G_c_23_target_2d_extra)
 ___DEF_SLBL(3,___L3_c_23_get_2d_in_2d_cgc)
    ___SET_R1(___VECTORREF(___R1,___STK(-6)))
    ___SET_R1(___VECTORREF(___R1,___STK(-5)))
@@ -4956,14 +5174,21 @@ ___END_P_COD
 #define ___PR_ALL ___R_FP ___R_R0 ___R_R1 ___R_R2 ___R_R3
 #undef ___PW_ALL
 #define ___PW_ALL ___W_FP ___W_R0 ___W_R1 ___W_R2 ___W_R3
+#undef ___PV_ALL
+#define ___PV_ALL ___V_FP ___V_R0 ___V_R1 ___V_R2 ___V_R3
+#undef ___PF_ALL
+#define ___PF_ALL ___F_FP ___F_R0 ___F_R1 ___F_R2 ___F_R3
+#undef ___PS_ALL
+#define ___PS_ALL ___S_FP ___S_R0 ___S_R1 ___S_R2 ___S_R3
 ___BEGIN_P_COD
 ___BEGIN_P_HLBL
-___DEF_P_HLBL_INTRO
+___DEF_P_HLBL(___L_c_23_exec_2d_in_2d_cgc)
 ___DEF_P_HLBL(___L0_c_23_exec_2d_in_2d_cgc)
 ___DEF_P_HLBL(___L1_c_23_exec_2d_in_2d_cgc)
 ___DEF_P_HLBL(___L2_c_23_exec_2d_in_2d_cgc)
 ___DEF_P_HLBL(___L3_c_23_exec_2d_in_2d_cgc)
 ___END_P_HLBL
+___FIXED_ENTRY(___L_c_23_exec_2d_in_2d_cgc)
 ___BEGIN_P_SW
 ___DEF_SLBL(0,___L0_c_23_exec_2d_in_2d_cgc)
    ___IF_NARGS_EQ(4,___NOTHING)
@@ -4978,7 +5203,7 @@ ___DEF_GLBL(___L_c_23_exec_2d_in_2d_cgc)
    ___POLL(1)
 ___DEF_SLBL(1,___L1_c_23_exec_2d_in_2d_cgc)
    ___SET_R0(___LBL(2))
-   ___JUMPINT(___SET_NARGS(3),___PRC(20),___L_c_23_get_2d_in_2d_cgc)
+   ___JUMPINTFIXED(___SET_NARGS(3),___PRC(20),___L_c_23_get_2d_in_2d_cgc,___H_c_23_get_2d_in_2d_cgc)
 ___DEF_SLBL(2,___L2_c_23_exec_2d_in_2d_cgc)
    ___SET_R2(___STK(-5))
    ___SET_R0(___STK(-6))
@@ -4999,13 +5224,20 @@ ___END_P_COD
 #define ___PR_ALL ___R_FP ___R_R0 ___R_R1 ___R_R2 ___R_R4
 #undef ___PW_ALL
 #define ___PW_ALL ___W_FP ___W_R0 ___W_R1 ___W_R2 ___W_R4
+#undef ___PV_ALL
+#define ___PV_ALL ___V_FP ___V_R0 ___V_R1 ___V_R2 ___V_R4
+#undef ___PF_ALL
+#define ___PF_ALL ___F_FP ___F_R0 ___F_R1 ___F_R2 ___F_R4
+#undef ___PS_ALL
+#define ___PS_ALL ___S_FP ___S_R0 ___S_R1 ___S_R2 ___S_R4
 ___BEGIN_P_COD
 ___BEGIN_P_HLBL
-___DEF_P_HLBL_INTRO
+___DEF_P_HLBL(___L_c_23_get_2d_make_2d_cgc_2d_fun)
 ___DEF_P_HLBL(___L0_c_23_get_2d_make_2d_cgc_2d_fun)
 ___DEF_P_HLBL(___L1_c_23_get_2d_make_2d_cgc_2d_fun)
 ___DEF_P_HLBL(___L2_c_23_get_2d_make_2d_cgc_2d_fun)
 ___END_P_HLBL
+___FIXED_ENTRY(___L_c_23_get_2d_make_2d_cgc_2d_fun)
 ___BEGIN_P_SW
 ___DEF_SLBL(0,___L0_c_23_get_2d_make_2d_cgc_2d_fun)
    ___IF_NARGS_EQ(1,___NOTHING)
@@ -5017,7 +5249,7 @@ ___DEF_GLBL(___L_c_23_get_2d_make_2d_cgc_2d_fun)
    ___POLL(1)
 ___DEF_SLBL(1,___L1_c_23_get_2d_make_2d_cgc_2d_fun)
    ___SET_R0(___LBL(2))
-   ___JUMPGLONOTSAFE(___SET_NARGS(2),304,___G_c_23_target_2d_extra)
+   ___JUMPGLONOTSAFE(___SET_NARGS(2),303,___G_c_23_target_2d_extra)
 ___DEF_SLBL(2,___L2_c_23_get_2d_make_2d_cgc_2d_fun)
    ___SET_R1(___VECTORREF(___R1,___FIX(0L)))
    ___ADJFP(-4)
@@ -5035,12 +5267,19 @@ ___END_P_COD
 #define ___PR_ALL ___R_FP ___R_R2 ___R_R3
 #undef ___PW_ALL
 #define ___PW_ALL ___W_R2 ___W_R3
+#undef ___PV_ALL
+#define ___PV_ALL ___V_FP ___V_R2 ___V_R3
+#undef ___PF_ALL
+#define ___PF_ALL ___F_FP ___F_R2 ___F_R3
+#undef ___PS_ALL
+#define ___PS_ALL ___S_R2 ___S_R3
 ___BEGIN_P_COD
 ___BEGIN_P_HLBL
-___DEF_P_HLBL_INTRO
+___DEF_P_HLBL(___L_c_23_get_2d_arch_2d_name)
 ___DEF_P_HLBL(___L0_c_23_get_2d_arch_2d_name)
 ___DEF_P_HLBL(___L1_c_23_get_2d_arch_2d_name)
 ___END_P_HLBL
+___FIXED_ENTRY(___L_c_23_get_2d_arch_2d_name)
 ___BEGIN_P_SW
 ___DEF_SLBL(0,___L0_c_23_get_2d_arch_2d_name)
    ___IF_NARGS_EQ(1,___NOTHING)
@@ -5050,7 +5289,7 @@ ___DEF_GLBL(___L_c_23_get_2d_arch_2d_name)
    ___SET_R2(___FIX(1L))
    ___POLL(1)
 ___DEF_SLBL(1,___L1_c_23_get_2d_arch_2d_name)
-   ___JUMPINT(___SET_NARGS(3),___PRC(20),___L_c_23_get_2d_in_2d_cgc)
+   ___JUMPINTFIXED(___SET_NARGS(3),___PRC(20),___L_c_23_get_2d_in_2d_cgc,___H_c_23_get_2d_in_2d_cgc)
 ___END_P_SW
 ___END_P_COD
 
@@ -5064,12 +5303,19 @@ ___END_P_COD
 #define ___PR_ALL ___R_FP ___R_R2 ___R_R3
 #undef ___PW_ALL
 #define ___PW_ALL ___W_R2 ___W_R3
+#undef ___PV_ALL
+#define ___PV_ALL ___V_FP ___V_R2 ___V_R3
+#undef ___PF_ALL
+#define ___PF_ALL ___F_FP ___F_R2 ___F_R3
+#undef ___PS_ALL
+#define ___PS_ALL ___S_R2 ___S_R3
 ___BEGIN_P_COD
 ___BEGIN_P_HLBL
-___DEF_P_HLBL_INTRO
+___DEF_P_HLBL(___L_c_23_get_2d_word_2d_width)
 ___DEF_P_HLBL(___L0_c_23_get_2d_word_2d_width)
 ___DEF_P_HLBL(___L1_c_23_get_2d_word_2d_width)
 ___END_P_HLBL
+___FIXED_ENTRY(___L_c_23_get_2d_word_2d_width)
 ___BEGIN_P_SW
 ___DEF_SLBL(0,___L0_c_23_get_2d_word_2d_width)
    ___IF_NARGS_EQ(1,___NOTHING)
@@ -5079,7 +5325,7 @@ ___DEF_GLBL(___L_c_23_get_2d_word_2d_width)
    ___SET_R2(___FIX(1L))
    ___POLL(1)
 ___DEF_SLBL(1,___L1_c_23_get_2d_word_2d_width)
-   ___JUMPINT(___SET_NARGS(3),___PRC(20),___L_c_23_get_2d_in_2d_cgc)
+   ___JUMPINTFIXED(___SET_NARGS(3),___PRC(20),___L_c_23_get_2d_in_2d_cgc,___H_c_23_get_2d_in_2d_cgc)
 ___END_P_SW
 ___END_P_COD
 
@@ -5093,14 +5339,21 @@ ___END_P_COD
 #define ___PR_ALL ___R_FP ___R_R0 ___R_R1 ___R_R2
 #undef ___PW_ALL
 #define ___PW_ALL ___W_FP ___W_R0 ___W_R1 ___W_R2
+#undef ___PV_ALL
+#define ___PV_ALL ___V_FP ___V_R0 ___V_R1 ___V_R2
+#undef ___PF_ALL
+#define ___PF_ALL ___F_FP ___F_R0 ___F_R1 ___F_R2
+#undef ___PS_ALL
+#define ___PS_ALL ___S_FP ___S_R0 ___S_R1 ___S_R2
 ___BEGIN_P_COD
 ___BEGIN_P_HLBL
-___DEF_P_HLBL_INTRO
+___DEF_P_HLBL(___L_c_23_get_2d_word_2d_width_2d_bits)
 ___DEF_P_HLBL(___L0_c_23_get_2d_word_2d_width_2d_bits)
 ___DEF_P_HLBL(___L1_c_23_get_2d_word_2d_width_2d_bits)
 ___DEF_P_HLBL(___L2_c_23_get_2d_word_2d_width_2d_bits)
 ___DEF_P_HLBL(___L3_c_23_get_2d_word_2d_width_2d_bits)
 ___END_P_HLBL
+___FIXED_ENTRY(___L_c_23_get_2d_word_2d_width_2d_bits)
 ___BEGIN_P_SW
 ___DEF_SLBL(0,___L0_c_23_get_2d_word_2d_width_2d_bits)
    ___IF_NARGS_EQ(1,___NOTHING)
@@ -5111,7 +5364,7 @@ ___DEF_GLBL(___L_c_23_get_2d_word_2d_width_2d_bits)
    ___POLL(1)
 ___DEF_SLBL(1,___L1_c_23_get_2d_word_2d_width_2d_bits)
    ___SET_R0(___LBL(2))
-   ___JUMPINT(___SET_NARGS(1),___PRC(37),___L_c_23_get_2d_word_2d_width)
+   ___JUMPINTFIXED(___SET_NARGS(1),___PRC(37),___L_c_23_get_2d_word_2d_width,___H_c_23_get_2d_word_2d_width)
 ___DEF_SLBL(2,___L2_c_23_get_2d_word_2d_width_2d_bits)
    ___IF(___NOT(___FIXNUMP(___R1)))
    ___GOTO(___L4_c_23_get_2d_word_2d_width_2d_bits)
@@ -5145,12 +5398,19 @@ ___END_P_COD
 #define ___PR_ALL ___R_FP ___R_R2 ___R_R3
 #undef ___PW_ALL
 #define ___PW_ALL ___W_R2 ___W_R3
+#undef ___PV_ALL
+#define ___PV_ALL ___V_FP ___V_R2 ___V_R3
+#undef ___PF_ALL
+#define ___PF_ALL ___F_FP ___F_R2 ___F_R3
+#undef ___PS_ALL
+#define ___PS_ALL ___S_R2 ___S_R3
 ___BEGIN_P_COD
 ___BEGIN_P_HLBL
-___DEF_P_HLBL_INTRO
+___DEF_P_HLBL(___L_c_23_get_2d_endianness)
 ___DEF_P_HLBL(___L0_c_23_get_2d_endianness)
 ___DEF_P_HLBL(___L1_c_23_get_2d_endianness)
 ___END_P_HLBL
+___FIXED_ENTRY(___L_c_23_get_2d_endianness)
 ___BEGIN_P_SW
 ___DEF_SLBL(0,___L0_c_23_get_2d_endianness)
    ___IF_NARGS_EQ(1,___NOTHING)
@@ -5160,7 +5420,7 @@ ___DEF_GLBL(___L_c_23_get_2d_endianness)
    ___SET_R2(___FIX(1L))
    ___POLL(1)
 ___DEF_SLBL(1,___L1_c_23_get_2d_endianness)
-   ___JUMPINT(___SET_NARGS(3),___PRC(20),___L_c_23_get_2d_in_2d_cgc)
+   ___JUMPINTFIXED(___SET_NARGS(3),___PRC(20),___L_c_23_get_2d_in_2d_cgc,___H_c_23_get_2d_in_2d_cgc)
 ___END_P_SW
 ___END_P_COD
 
@@ -5174,12 +5434,19 @@ ___END_P_COD
 #define ___PR_ALL ___R_FP ___R_R2 ___R_R3
 #undef ___PW_ALL
 #define ___PW_ALL ___W_R2 ___W_R3
+#undef ___PV_ALL
+#define ___PV_ALL ___V_FP ___V_R2 ___V_R3
+#undef ___PF_ALL
+#define ___PF_ALL ___F_FP ___F_R2 ___F_R3
+#undef ___PS_ALL
+#define ___PS_ALL ___S_R2 ___S_R3
 ___BEGIN_P_COD
 ___BEGIN_P_HLBL
-___DEF_P_HLBL_INTRO
+___DEF_P_HLBL(___L_c_23_is_2d_load_2d_store_3f_)
 ___DEF_P_HLBL(___L0_c_23_is_2d_load_2d_store_3f_)
 ___DEF_P_HLBL(___L1_c_23_is_2d_load_2d_store_3f_)
 ___END_P_HLBL
+___FIXED_ENTRY(___L_c_23_is_2d_load_2d_store_3f_)
 ___BEGIN_P_SW
 ___DEF_SLBL(0,___L0_c_23_is_2d_load_2d_store_3f_)
    ___IF_NARGS_EQ(1,___NOTHING)
@@ -5189,7 +5456,7 @@ ___DEF_GLBL(___L_c_23_is_2d_load_2d_store_3f_)
    ___SET_R2(___FIX(1L))
    ___POLL(1)
 ___DEF_SLBL(1,___L1_c_23_is_2d_load_2d_store_3f_)
-   ___JUMPINT(___SET_NARGS(3),___PRC(20),___L_c_23_get_2d_in_2d_cgc)
+   ___JUMPINTFIXED(___SET_NARGS(3),___PRC(20),___L_c_23_get_2d_in_2d_cgc,___H_c_23_get_2d_in_2d_cgc)
 ___END_P_SW
 ___END_P_COD
 
@@ -5203,12 +5470,19 @@ ___END_P_COD
 #define ___PR_ALL ___R_FP ___R_R2 ___R_R3
 #undef ___PW_ALL
 #define ___PW_ALL ___W_R2 ___W_R3
+#undef ___PV_ALL
+#define ___PV_ALL ___V_FP ___V_R2 ___V_R3
+#undef ___PF_ALL
+#define ___PF_ALL ___F_FP ___F_R2 ___F_R3
+#undef ___PS_ALL
+#define ___PS_ALL ___S_R2 ___S_R3
 ___BEGIN_P_COD
 ___BEGIN_P_HLBL
-___DEF_P_HLBL_INTRO
+___DEF_P_HLBL(___L_c_23_get_2d_frame_2d_offset)
 ___DEF_P_HLBL(___L0_c_23_get_2d_frame_2d_offset)
 ___DEF_P_HLBL(___L1_c_23_get_2d_frame_2d_offset)
 ___END_P_HLBL
+___FIXED_ENTRY(___L_c_23_get_2d_frame_2d_offset)
 ___BEGIN_P_SW
 ___DEF_SLBL(0,___L0_c_23_get_2d_frame_2d_offset)
    ___IF_NARGS_EQ(1,___NOTHING)
@@ -5218,7 +5492,7 @@ ___DEF_GLBL(___L_c_23_get_2d_frame_2d_offset)
    ___SET_R2(___FIX(1L))
    ___POLL(1)
 ___DEF_SLBL(1,___L1_c_23_get_2d_frame_2d_offset)
-   ___JUMPINT(___SET_NARGS(3),___PRC(20),___L_c_23_get_2d_in_2d_cgc)
+   ___JUMPINTFIXED(___SET_NARGS(3),___PRC(20),___L_c_23_get_2d_in_2d_cgc,___H_c_23_get_2d_in_2d_cgc)
 ___END_P_SW
 ___END_P_COD
 
@@ -5232,12 +5506,19 @@ ___END_P_COD
 #define ___PR_ALL ___R_FP ___R_R2 ___R_R3
 #undef ___PW_ALL
 #define ___PW_ALL ___W_R2 ___W_R3
+#undef ___PV_ALL
+#define ___PV_ALL ___V_FP ___V_R2 ___V_R3
+#undef ___PF_ALL
+#define ___PF_ALL ___F_FP ___F_R2 ___F_R3
+#undef ___PS_ALL
+#define ___PS_ALL ___S_R2 ___S_R3
 ___BEGIN_P_COD
 ___BEGIN_P_HLBL
-___DEF_P_HLBL_INTRO
+___DEF_P_HLBL(___L_c_23_get_2d_clo_2d_trampoline_2d_size)
 ___DEF_P_HLBL(___L0_c_23_get_2d_clo_2d_trampoline_2d_size)
 ___DEF_P_HLBL(___L1_c_23_get_2d_clo_2d_trampoline_2d_size)
 ___END_P_HLBL
+___FIXED_ENTRY(___L_c_23_get_2d_clo_2d_trampoline_2d_size)
 ___BEGIN_P_SW
 ___DEF_SLBL(0,___L0_c_23_get_2d_clo_2d_trampoline_2d_size)
    ___IF_NARGS_EQ(1,___NOTHING)
@@ -5247,7 +5528,7 @@ ___DEF_GLBL(___L_c_23_get_2d_clo_2d_trampoline_2d_size)
    ___SET_R2(___FIX(1L))
    ___POLL(1)
 ___DEF_SLBL(1,___L1_c_23_get_2d_clo_2d_trampoline_2d_size)
-   ___JUMPINT(___SET_NARGS(3),___PRC(20),___L_c_23_get_2d_in_2d_cgc)
+   ___JUMPINTFIXED(___SET_NARGS(3),___PRC(20),___L_c_23_get_2d_in_2d_cgc,___H_c_23_get_2d_in_2d_cgc)
 ___END_P_SW
 ___END_P_COD
 
@@ -5261,12 +5542,19 @@ ___END_P_COD
 #define ___PR_ALL ___R_FP ___R_R2 ___R_R3
 #undef ___PW_ALL
 #define ___PW_ALL ___W_R2 ___W_R3
+#undef ___PV_ALL
+#define ___PV_ALL ___V_FP ___V_R2 ___V_R3
+#undef ___PF_ALL
+#define ___PF_ALL ___F_FP ___F_R2 ___F_R3
+#undef ___PS_ALL
+#define ___PS_ALL ___S_R2 ___S_R3
 ___BEGIN_P_COD
 ___BEGIN_P_HLBL
-___DEF_P_HLBL_INTRO
+___DEF_P_HLBL(___L_c_23_get_2d_primitives)
 ___DEF_P_HLBL(___L0_c_23_get_2d_primitives)
 ___DEF_P_HLBL(___L1_c_23_get_2d_primitives)
 ___END_P_HLBL
+___FIXED_ENTRY(___L_c_23_get_2d_primitives)
 ___BEGIN_P_SW
 ___DEF_SLBL(0,___L0_c_23_get_2d_primitives)
    ___IF_NARGS_EQ(1,___NOTHING)
@@ -5276,7 +5564,7 @@ ___DEF_GLBL(___L_c_23_get_2d_primitives)
    ___SET_R2(___FIX(1L))
    ___POLL(1)
 ___DEF_SLBL(1,___L1_c_23_get_2d_primitives)
-   ___JUMPINT(___SET_NARGS(3),___PRC(20),___L_c_23_get_2d_in_2d_cgc)
+   ___JUMPINTFIXED(___SET_NARGS(3),___PRC(20),___L_c_23_get_2d_in_2d_cgc,___H_c_23_get_2d_in_2d_cgc)
 ___END_P_SW
 ___END_P_COD
 
@@ -5290,12 +5578,19 @@ ___END_P_COD
 #define ___PR_ALL ___R_FP ___R_R2 ___R_R3
 #undef ___PW_ALL
 #define ___PW_ALL ___W_R2 ___W_R3
+#undef ___PV_ALL
+#define ___PV_ALL ___V_FP ___V_R2 ___V_R3
+#undef ___PF_ALL
+#define ___PF_ALL ___F_FP ___F_R2 ___F_R3
+#undef ___PS_ALL
+#define ___PS_ALL ___S_R2 ___S_R3
 ___BEGIN_P_COD
 ___BEGIN_P_HLBL
-___DEF_P_HLBL_INTRO
+___DEF_P_HLBL(___L_c_23_get_2d_gvm_2d_reg_2d_count)
 ___DEF_P_HLBL(___L0_c_23_get_2d_gvm_2d_reg_2d_count)
 ___DEF_P_HLBL(___L1_c_23_get_2d_gvm_2d_reg_2d_count)
 ___END_P_HLBL
+___FIXED_ENTRY(___L_c_23_get_2d_gvm_2d_reg_2d_count)
 ___BEGIN_P_SW
 ___DEF_SLBL(0,___L0_c_23_get_2d_gvm_2d_reg_2d_count)
    ___IF_NARGS_EQ(1,___NOTHING)
@@ -5305,7 +5600,7 @@ ___DEF_GLBL(___L_c_23_get_2d_gvm_2d_reg_2d_count)
    ___SET_R2(___FIX(1L))
    ___POLL(1)
 ___DEF_SLBL(1,___L1_c_23_get_2d_gvm_2d_reg_2d_count)
-   ___JUMPINT(___SET_NARGS(3),___PRC(20),___L_c_23_get_2d_in_2d_cgc)
+   ___JUMPINTFIXED(___SET_NARGS(3),___PRC(20),___L_c_23_get_2d_in_2d_cgc,___H_c_23_get_2d_in_2d_cgc)
 ___END_P_SW
 ___END_P_COD
 
@@ -5319,12 +5614,19 @@ ___END_P_COD
 #define ___PR_ALL ___R_FP ___R_R2 ___R_R3
 #undef ___PW_ALL
 #define ___PW_ALL ___W_R2 ___W_R3
+#undef ___PV_ALL
+#define ___PV_ALL ___V_FP ___V_R2 ___V_R3
+#undef ___PF_ALL
+#define ___PF_ALL ___F_FP ___F_R2 ___F_R3
+#undef ___PS_ALL
+#define ___PS_ALL ___S_R2 ___S_R3
 ___BEGIN_P_COD
 ___BEGIN_P_HLBL
-___DEF_P_HLBL_INTRO
+___DEF_P_HLBL(___L_c_23_get_2d_gvm_2d_arg_2d_reg_2d_count)
 ___DEF_P_HLBL(___L0_c_23_get_2d_gvm_2d_arg_2d_reg_2d_count)
 ___DEF_P_HLBL(___L1_c_23_get_2d_gvm_2d_arg_2d_reg_2d_count)
 ___END_P_HLBL
+___FIXED_ENTRY(___L_c_23_get_2d_gvm_2d_arg_2d_reg_2d_count)
 ___BEGIN_P_SW
 ___DEF_SLBL(0,___L0_c_23_get_2d_gvm_2d_arg_2d_reg_2d_count)
    ___IF_NARGS_EQ(1,___NOTHING)
@@ -5334,7 +5636,7 @@ ___DEF_GLBL(___L_c_23_get_2d_gvm_2d_arg_2d_reg_2d_count)
    ___SET_R2(___FIX(1L))
    ___POLL(1)
 ___DEF_SLBL(1,___L1_c_23_get_2d_gvm_2d_arg_2d_reg_2d_count)
-   ___JUMPINT(___SET_NARGS(3),___PRC(20),___L_c_23_get_2d_in_2d_cgc)
+   ___JUMPINTFIXED(___SET_NARGS(3),___PRC(20),___L_c_23_get_2d_in_2d_cgc,___H_c_23_get_2d_in_2d_cgc)
 ___END_P_SW
 ___END_P_COD
 
@@ -5348,12 +5650,19 @@ ___END_P_COD
 #define ___PR_ALL ___R_FP ___R_R2 ___R_R3
 #undef ___PW_ALL
 #define ___PW_ALL ___W_R2 ___W_R3
+#undef ___PV_ALL
+#define ___PV_ALL ___V_FP ___V_R2 ___V_R3
+#undef ___PF_ALL
+#define ___PF_ALL ___F_FP ___F_R2 ___F_R3
+#undef ___PS_ALL
+#define ___PS_ALL ___S_R2 ___S_R3
 ___BEGIN_P_COD
 ___BEGIN_P_HLBL
-___DEF_P_HLBL_INTRO
+___DEF_P_HLBL(___L_c_23_get_2d_registers)
 ___DEF_P_HLBL(___L0_c_23_get_2d_registers)
 ___DEF_P_HLBL(___L1_c_23_get_2d_registers)
 ___END_P_HLBL
+___FIXED_ENTRY(___L_c_23_get_2d_registers)
 ___BEGIN_P_SW
 ___DEF_SLBL(0,___L0_c_23_get_2d_registers)
    ___IF_NARGS_EQ(1,___NOTHING)
@@ -5363,7 +5672,7 @@ ___DEF_GLBL(___L_c_23_get_2d_registers)
    ___SET_R2(___FIX(1L))
    ___POLL(1)
 ___DEF_SLBL(1,___L1_c_23_get_2d_registers)
-   ___JUMPINT(___SET_NARGS(3),___PRC(20),___L_c_23_get_2d_in_2d_cgc)
+   ___JUMPINTFIXED(___SET_NARGS(3),___PRC(20),___L_c_23_get_2d_in_2d_cgc,___H_c_23_get_2d_in_2d_cgc)
 ___END_P_SW
 ___END_P_COD
 
@@ -5377,12 +5686,19 @@ ___END_P_COD
 #define ___PR_ALL ___R_FP ___R_R2 ___R_R3
 #undef ___PW_ALL
 #define ___PW_ALL ___W_R2 ___W_R3
+#undef ___PV_ALL
+#define ___PV_ALL ___V_FP ___V_R2 ___V_R3
+#undef ___PF_ALL
+#define ___PF_ALL ___F_FP ___F_R2 ___F_R3
+#undef ___PS_ALL
+#define ___PS_ALL ___S_R2 ___S_R3
 ___BEGIN_P_COD
 ___BEGIN_P_HLBL
-___DEF_P_HLBL_INTRO
+___DEF_P_HLBL(___L_c_23_get_2d_pstate_2d_pointer)
 ___DEF_P_HLBL(___L0_c_23_get_2d_pstate_2d_pointer)
 ___DEF_P_HLBL(___L1_c_23_get_2d_pstate_2d_pointer)
 ___END_P_HLBL
+___FIXED_ENTRY(___L_c_23_get_2d_pstate_2d_pointer)
 ___BEGIN_P_SW
 ___DEF_SLBL(0,___L0_c_23_get_2d_pstate_2d_pointer)
    ___IF_NARGS_EQ(1,___NOTHING)
@@ -5392,7 +5708,7 @@ ___DEF_GLBL(___L_c_23_get_2d_pstate_2d_pointer)
    ___SET_R2(___FIX(1L))
    ___POLL(1)
 ___DEF_SLBL(1,___L1_c_23_get_2d_pstate_2d_pointer)
-   ___JUMPINT(___SET_NARGS(3),___PRC(20),___L_c_23_get_2d_in_2d_cgc)
+   ___JUMPINTFIXED(___SET_NARGS(3),___PRC(20),___L_c_23_get_2d_in_2d_cgc,___H_c_23_get_2d_in_2d_cgc)
 ___END_P_SW
 ___END_P_COD
 
@@ -5406,12 +5722,19 @@ ___END_P_COD
 #define ___PR_ALL ___R_FP ___R_R2 ___R_R3
 #undef ___PW_ALL
 #define ___PW_ALL ___W_R2 ___W_R3
+#undef ___PV_ALL
+#define ___PV_ALL ___V_FP ___V_R2 ___V_R3
+#undef ___PF_ALL
+#define ___PF_ALL ___F_FP ___F_R2 ___F_R3
+#undef ___PS_ALL
+#define ___PS_ALL ___S_R2 ___S_R3
 ___BEGIN_P_COD
 ___BEGIN_P_HLBL
-___DEF_P_HLBL_INTRO
+___DEF_P_HLBL(___L_c_23_get_2d_frame_2d_pointer)
 ___DEF_P_HLBL(___L0_c_23_get_2d_frame_2d_pointer)
 ___DEF_P_HLBL(___L1_c_23_get_2d_frame_2d_pointer)
 ___END_P_HLBL
+___FIXED_ENTRY(___L_c_23_get_2d_frame_2d_pointer)
 ___BEGIN_P_SW
 ___DEF_SLBL(0,___L0_c_23_get_2d_frame_2d_pointer)
    ___IF_NARGS_EQ(1,___NOTHING)
@@ -5421,7 +5744,7 @@ ___DEF_GLBL(___L_c_23_get_2d_frame_2d_pointer)
    ___SET_R2(___FIX(1L))
    ___POLL(1)
 ___DEF_SLBL(1,___L1_c_23_get_2d_frame_2d_pointer)
-   ___JUMPINT(___SET_NARGS(3),___PRC(20),___L_c_23_get_2d_in_2d_cgc)
+   ___JUMPINTFIXED(___SET_NARGS(3),___PRC(20),___L_c_23_get_2d_in_2d_cgc,___H_c_23_get_2d_in_2d_cgc)
 ___END_P_SW
 ___END_P_COD
 
@@ -5435,12 +5758,19 @@ ___END_P_COD
 #define ___PR_ALL ___R_FP ___R_R2 ___R_R3
 #undef ___PW_ALL
 #define ___PW_ALL ___W_R2 ___W_R3
+#undef ___PV_ALL
+#define ___PV_ALL ___V_FP ___V_R2 ___V_R3
+#undef ___PF_ALL
+#define ___PF_ALL ___F_FP ___F_R2 ___F_R3
+#undef ___PS_ALL
+#define ___PS_ALL ___S_R2 ___S_R3
 ___BEGIN_P_COD
 ___BEGIN_P_HLBL
-___DEF_P_HLBL_INTRO
+___DEF_P_HLBL(___L_c_23_get_2d_heap_2d_pointer)
 ___DEF_P_HLBL(___L0_c_23_get_2d_heap_2d_pointer)
 ___DEF_P_HLBL(___L1_c_23_get_2d_heap_2d_pointer)
 ___END_P_HLBL
+___FIXED_ENTRY(___L_c_23_get_2d_heap_2d_pointer)
 ___BEGIN_P_SW
 ___DEF_SLBL(0,___L0_c_23_get_2d_heap_2d_pointer)
    ___IF_NARGS_EQ(1,___NOTHING)
@@ -5450,7 +5780,7 @@ ___DEF_GLBL(___L_c_23_get_2d_heap_2d_pointer)
    ___SET_R2(___FIX(1L))
    ___POLL(1)
 ___DEF_SLBL(1,___L1_c_23_get_2d_heap_2d_pointer)
-   ___JUMPINT(___SET_NARGS(3),___PRC(20),___L_c_23_get_2d_in_2d_cgc)
+   ___JUMPINTFIXED(___SET_NARGS(3),___PRC(20),___L_c_23_get_2d_in_2d_cgc,___H_c_23_get_2d_in_2d_cgc)
 ___END_P_SW
 ___END_P_COD
 
@@ -5464,12 +5794,19 @@ ___END_P_COD
 #define ___PR_ALL ___R_FP ___R_R2 ___R_R3
 #undef ___PW_ALL
 #define ___PW_ALL ___W_R2 ___W_R3
+#undef ___PV_ALL
+#define ___PV_ALL ___V_FP ___V_R2 ___V_R3
+#undef ___PF_ALL
+#define ___PF_ALL ___F_FP ___F_R2 ___F_R3
+#undef ___PS_ALL
+#define ___PS_ALL ___S_R2 ___S_R3
 ___BEGIN_P_COD
 ___BEGIN_P_HLBL
-___DEF_P_HLBL_INTRO
+___DEF_P_HLBL(___L_c_23_get_2d_primitive_2d_table)
 ___DEF_P_HLBL(___L0_c_23_get_2d_primitive_2d_table)
 ___DEF_P_HLBL(___L1_c_23_get_2d_primitive_2d_table)
 ___END_P_HLBL
+___FIXED_ENTRY(___L_c_23_get_2d_primitive_2d_table)
 ___BEGIN_P_SW
 ___DEF_SLBL(0,___L0_c_23_get_2d_primitive_2d_table)
    ___IF_NARGS_EQ(1,___NOTHING)
@@ -5479,7 +5816,7 @@ ___DEF_GLBL(___L_c_23_get_2d_primitive_2d_table)
    ___SET_R2(___FIX(1L))
    ___POLL(1)
 ___DEF_SLBL(1,___L1_c_23_get_2d_primitive_2d_table)
-   ___JUMPINT(___SET_NARGS(3),___PRC(16),___L_c_23_get_2d_in_2d_target)
+   ___JUMPINTFIXED(___SET_NARGS(3),___PRC(16),___L_c_23_get_2d_in_2d_target,___H_c_23_get_2d_in_2d_target)
 ___END_P_SW
 ___END_P_COD
 
@@ -5493,15 +5830,22 @@ ___END_P_COD
 #define ___PR_ALL ___R_FP ___R_R0 ___R_R1 ___R_R2 ___R_R3 ___R_R4
 #undef ___PW_ALL
 #define ___PW_ALL ___W_FP ___W_R0 ___W_R1 ___W_R2 ___W_R3 ___W_R4
+#undef ___PV_ALL
+#define ___PV_ALL ___V_FP ___V_R0 ___V_R1 ___V_R2 ___V_R3 ___V_R4
+#undef ___PF_ALL
+#define ___PF_ALL ___F_FP ___F_R0 ___F_R1 ___F_R2 ___F_R3 ___F_R4
+#undef ___PS_ALL
+#define ___PS_ALL ___S_FP ___S_R0 ___S_R1 ___S_R2 ___S_R3 ___S_R4
 ___BEGIN_P_COD
 ___BEGIN_P_HLBL
-___DEF_P_HLBL_INTRO
+___DEF_P_HLBL(___L_c_23_get_2d_primitive_2d_object)
 ___DEF_P_HLBL(___L0_c_23_get_2d_primitive_2d_object)
 ___DEF_P_HLBL(___L1_c_23_get_2d_primitive_2d_object)
 ___DEF_P_HLBL(___L2_c_23_get_2d_primitive_2d_object)
 ___DEF_P_HLBL(___L3_c_23_get_2d_primitive_2d_object)
 ___DEF_P_HLBL(___L4_c_23_get_2d_primitive_2d_object)
 ___END_P_HLBL
+___FIXED_ENTRY(___L_c_23_get_2d_primitive_2d_object)
 ___BEGIN_P_SW
 ___DEF_SLBL(0,___L0_c_23_get_2d_primitive_2d_object)
    ___IF_NARGS_EQ(2,___NOTHING)
@@ -5513,12 +5857,12 @@ ___DEF_GLBL(___L_c_23_get_2d_primitive_2d_object)
    ___POLL(1)
 ___DEF_SLBL(1,___L1_c_23_get_2d_primitive_2d_object)
    ___SET_R0(___LBL(2))
-   ___JUMPINT(___SET_NARGS(1),___PRC(57),___L_c_23_get_2d_primitives)
+   ___JUMPINTFIXED(___SET_NARGS(1),___PRC(57),___L_c_23_get_2d_primitives,___H_c_23_get_2d_primitives)
 ___DEF_SLBL(2,___L2_c_23_get_2d_primitive_2d_object)
    ___SET_STK(-5,___R1)
    ___SET_R1(___STK(-6))
    ___SET_R0(___LBL(3))
-   ___JUMPPRM(___SET_NARGS(1),___PRM__23__23_string_2d__3e_symbol)
+   ___JUMPPRMFIXED(___SET_NARGS(1),___PRM__23__23_string_2d__3e_symbol)
 ___DEF_SLBL(3,___L3_c_23_get_2d_primitive_2d_object)
    ___SET_R2(___R1)
    ___SET_R1(___STK(-5))
@@ -5527,7 +5871,7 @@ ___DEF_SLBL(3,___L3_c_23_get_2d_primitive_2d_object)
    ___POLL(4)
 ___DEF_SLBL(4,___L4_c_23_get_2d_primitive_2d_object)
    ___ADJFP(-8)
-   ___JUMPGLONOTSAFE(___SET_NARGS(3),323,___G_table_2d_ref)
+   ___JUMPGLONOTSAFE(___SET_NARGS(3),322,___G_table_2d_ref)
 ___END_P_SW
 ___END_P_COD
 
@@ -5541,15 +5885,22 @@ ___END_P_COD
 #define ___PR_ALL ___R_HEAP ___R_FP ___R_R0 ___R_R1 ___R_R2 ___R_R3
 #undef ___PW_ALL
 #define ___PW_ALL ___W_HEAP ___W_FP ___W_R0 ___W_R2 ___W_R3
+#undef ___PV_ALL
+#define ___PV_ALL ___V_HEAP ___V_FP ___V_R0 ___V_R1 ___V_R2 ___V_R3
+#undef ___PF_ALL
+#define ___PF_ALL ___F_HEAP ___F_FP ___F_R0 ___F_R1 ___F_R2 ___F_R3
+#undef ___PS_ALL
+#define ___PS_ALL ___S_HEAP ___S_FP ___S_R0 ___S_R2 ___S_R3
 ___BEGIN_P_COD
 ___BEGIN_P_HLBL
-___DEF_P_HLBL_INTRO
+___DEF_P_HLBL(___L_c_23_apply_2d_instruction)
 ___DEF_P_HLBL(___L0_c_23_apply_2d_instruction)
 ___DEF_P_HLBL(___L1_c_23_apply_2d_instruction)
 ___DEF_P_HLBL(___L2_c_23_apply_2d_instruction)
 ___DEF_P_HLBL(___L3_c_23_apply_2d_instruction)
 ___DEF_P_HLBL(___L4_c_23_apply_2d_instruction)
 ___END_P_HLBL
+___FIXED_ENTRY(___L_c_23_apply_2d_instruction)
 ___BEGIN_P_SW
 ___DEF_SLBL(0,___L0_c_23_apply_2d_instruction)
    ___IF_NARGS_EQ(3,___NOTHING)
@@ -5566,7 +5917,7 @@ ___DEF_SLBL(1,___L1_c_23_apply_2d_instruction)
    ___POLL(2)
 ___DEF_SLBL(2,___L2_c_23_apply_2d_instruction)
    ___SET_R0(___LBL(3))
-   ___JUMPINT(___SET_NARGS(3),___PRC(20),___L_c_23_get_2d_in_2d_cgc)
+   ___JUMPINTFIXED(___SET_NARGS(3),___PRC(20),___L_c_23_get_2d_in_2d_cgc,___H_c_23_get_2d_in_2d_cgc)
 ___DEF_SLBL(3,___L3_c_23_apply_2d_instruction)
    ___SET_R2(___STK(-6))
    ___SET_R0(___STK(-7))
@@ -5587,6 +5938,12 @@ ___END_P_COD
 #define ___PR_ALL ___R_FP ___R_R2 ___R_R3
 #undef ___PW_ALL
 #define ___PW_ALL ___W_R2 ___W_R3
+#undef ___PV_ALL
+#define ___PV_ALL ___V_FP ___V_R2 ___V_R3
+#undef ___PF_ALL
+#define ___PF_ALL ___F_FP ___F_R2 ___F_R3
+#undef ___PS_ALL
+#define ___PS_ALL ___S_R2 ___S_R3
 ___BEGIN_P_COD
 ___BEGIN_P_HLBL
 ___DEF_P_HLBL_INTRO
@@ -5602,7 +5959,7 @@ ___DEF_GLBL(___L_c_23_am_2d_lbl)
    ___SET_R2(___FIX(0L))
    ___POLL(1)
 ___DEF_SLBL(1,___L1_c_23_am_2d_lbl)
-   ___JUMPINT(___SET_NARGS(3),___PRC(87),___L_c_23_apply_2d_instruction)
+   ___JUMPINTFIXED(___SET_NARGS(3),___PRC(87),___L_c_23_apply_2d_instruction,___H_c_23_apply_2d_instruction)
 ___END_P_SW
 ___END_P_COD
 
@@ -5616,6 +5973,12 @@ ___END_P_COD
 #define ___PR_ALL ___R_FP ___R_R2 ___R_R3
 #undef ___PW_ALL
 #define ___PW_ALL ___W_R2 ___W_R3
+#undef ___PV_ALL
+#define ___PV_ALL ___V_FP ___V_R2 ___V_R3
+#undef ___PF_ALL
+#define ___PF_ALL ___F_FP ___F_R2 ___F_R3
+#undef ___PS_ALL
+#define ___PS_ALL ___S_R2 ___S_R3
 ___BEGIN_P_COD
 ___BEGIN_P_HLBL
 ___DEF_P_HLBL_INTRO
@@ -5631,7 +5994,7 @@ ___DEF_GLBL(___L_c_23_am_2d_data)
    ___SET_R2(___FIX(1L))
    ___POLL(1)
 ___DEF_SLBL(1,___L1_c_23_am_2d_data)
-   ___JUMPINT(___SET_NARGS(3),___PRC(87),___L_c_23_apply_2d_instruction)
+   ___JUMPINTFIXED(___SET_NARGS(3),___PRC(87),___L_c_23_apply_2d_instruction,___H_c_23_apply_2d_instruction)
 ___END_P_SW
 ___END_P_COD
 
@@ -5645,6 +6008,12 @@ ___END_P_COD
 #define ___PR_ALL ___R_FP ___R_R2 ___R_R3
 #undef ___PW_ALL
 #define ___PW_ALL ___W_R2 ___W_R3
+#undef ___PV_ALL
+#define ___PV_ALL ___V_FP ___V_R2 ___V_R3
+#undef ___PF_ALL
+#define ___PF_ALL ___F_FP ___F_R2 ___F_R3
+#undef ___PS_ALL
+#define ___PS_ALL ___S_R2 ___S_R3
 ___BEGIN_P_COD
 ___BEGIN_P_HLBL
 ___DEF_P_HLBL_INTRO
@@ -5660,7 +6029,7 @@ ___DEF_GLBL(___L_c_23_am_2d_mov)
    ___SET_R2(___FIX(2L))
    ___POLL(1)
 ___DEF_SLBL(1,___L1_c_23_am_2d_mov)
-   ___JUMPINT(___SET_NARGS(3),___PRC(87),___L_c_23_apply_2d_instruction)
+   ___JUMPINTFIXED(___SET_NARGS(3),___PRC(87),___L_c_23_apply_2d_instruction,___H_c_23_apply_2d_instruction)
 ___END_P_SW
 ___END_P_COD
 
@@ -5674,6 +6043,12 @@ ___END_P_COD
 #define ___PR_ALL ___R_FP ___R_R2 ___R_R3
 #undef ___PW_ALL
 #define ___PW_ALL ___W_R2 ___W_R3
+#undef ___PV_ALL
+#define ___PV_ALL ___V_FP ___V_R2 ___V_R3
+#undef ___PF_ALL
+#define ___PF_ALL ___F_FP ___F_R2 ___F_R3
+#undef ___PS_ALL
+#define ___PS_ALL ___S_R2 ___S_R3
 ___BEGIN_P_COD
 ___BEGIN_P_HLBL
 ___DEF_P_HLBL_INTRO
@@ -5689,7 +6064,7 @@ ___DEF_GLBL(___L_c_23_am_2d_add)
    ___SET_R2(___FIX(3L))
    ___POLL(1)
 ___DEF_SLBL(1,___L1_c_23_am_2d_add)
-   ___JUMPINT(___SET_NARGS(3),___PRC(87),___L_c_23_apply_2d_instruction)
+   ___JUMPINTFIXED(___SET_NARGS(3),___PRC(87),___L_c_23_apply_2d_instruction,___H_c_23_apply_2d_instruction)
 ___END_P_SW
 ___END_P_COD
 
@@ -5703,6 +6078,12 @@ ___END_P_COD
 #define ___PR_ALL ___R_FP ___R_R2 ___R_R3
 #undef ___PW_ALL
 #define ___PW_ALL ___W_R2 ___W_R3
+#undef ___PV_ALL
+#define ___PV_ALL ___V_FP ___V_R2 ___V_R3
+#undef ___PF_ALL
+#define ___PF_ALL ___F_FP ___F_R2 ___F_R3
+#undef ___PS_ALL
+#define ___PS_ALL ___S_R2 ___S_R3
 ___BEGIN_P_COD
 ___BEGIN_P_HLBL
 ___DEF_P_HLBL_INTRO
@@ -5718,7 +6099,7 @@ ___DEF_GLBL(___L_c_23_am_2d_sub)
    ___SET_R2(___FIX(4L))
    ___POLL(1)
 ___DEF_SLBL(1,___L1_c_23_am_2d_sub)
-   ___JUMPINT(___SET_NARGS(3),___PRC(87),___L_c_23_apply_2d_instruction)
+   ___JUMPINTFIXED(___SET_NARGS(3),___PRC(87),___L_c_23_apply_2d_instruction,___H_c_23_apply_2d_instruction)
 ___END_P_SW
 ___END_P_COD
 
@@ -5732,6 +6113,12 @@ ___END_P_COD
 #define ___PR_ALL ___R_FP ___R_R2 ___R_R3
 #undef ___PW_ALL
 #define ___PW_ALL ___W_R2 ___W_R3
+#undef ___PV_ALL
+#define ___PV_ALL ___V_FP ___V_R2 ___V_R3
+#undef ___PF_ALL
+#define ___PF_ALL ___F_FP ___F_R2 ___F_R3
+#undef ___PS_ALL
+#define ___PS_ALL ___S_R2 ___S_R3
 ___BEGIN_P_COD
 ___BEGIN_P_HLBL
 ___DEF_P_HLBL_INTRO
@@ -5747,7 +6134,7 @@ ___DEF_GLBL(___L_c_23_am_2d_mul)
    ___SET_R2(___FIX(5L))
    ___POLL(1)
 ___DEF_SLBL(1,___L1_c_23_am_2d_mul)
-   ___JUMPINT(___SET_NARGS(3),___PRC(87),___L_c_23_apply_2d_instruction)
+   ___JUMPINTFIXED(___SET_NARGS(3),___PRC(87),___L_c_23_apply_2d_instruction,___H_c_23_apply_2d_instruction)
 ___END_P_SW
 ___END_P_COD
 
@@ -5761,6 +6148,12 @@ ___END_P_COD
 #define ___PR_ALL ___R_FP ___R_R2 ___R_R3
 #undef ___PW_ALL
 #define ___PW_ALL ___W_R2 ___W_R3
+#undef ___PV_ALL
+#define ___PV_ALL ___V_FP ___V_R2 ___V_R3
+#undef ___PF_ALL
+#define ___PF_ALL ___F_FP ___F_R2 ___F_R3
+#undef ___PS_ALL
+#define ___PS_ALL ___S_R2 ___S_R3
 ___BEGIN_P_COD
 ___BEGIN_P_HLBL
 ___DEF_P_HLBL_INTRO
@@ -5776,7 +6169,7 @@ ___DEF_GLBL(___L_c_23_am_2d_div)
    ___SET_R2(___FIX(6L))
    ___POLL(1)
 ___DEF_SLBL(1,___L1_c_23_am_2d_div)
-   ___JUMPINT(___SET_NARGS(3),___PRC(87),___L_c_23_apply_2d_instruction)
+   ___JUMPINTFIXED(___SET_NARGS(3),___PRC(87),___L_c_23_apply_2d_instruction,___H_c_23_apply_2d_instruction)
 ___END_P_SW
 ___END_P_COD
 
@@ -5790,6 +6183,12 @@ ___END_P_COD
 #define ___PR_ALL ___R_FP ___R_R2 ___R_R3
 #undef ___PW_ALL
 #define ___PW_ALL ___W_R2 ___W_R3
+#undef ___PV_ALL
+#define ___PV_ALL ___V_FP ___V_R2 ___V_R3
+#undef ___PF_ALL
+#define ___PF_ALL ___F_FP ___F_R2 ___F_R3
+#undef ___PS_ALL
+#define ___PS_ALL ___S_R2 ___S_R3
 ___BEGIN_P_COD
 ___BEGIN_P_HLBL
 ___DEF_P_HLBL_INTRO
@@ -5805,7 +6204,7 @@ ___DEF_GLBL(___L_c_23_am_2d_jmp)
    ___SET_R2(___FIX(7L))
    ___POLL(1)
 ___DEF_SLBL(1,___L1_c_23_am_2d_jmp)
-   ___JUMPINT(___SET_NARGS(3),___PRC(87),___L_c_23_apply_2d_instruction)
+   ___JUMPINTFIXED(___SET_NARGS(3),___PRC(87),___L_c_23_apply_2d_instruction,___H_c_23_apply_2d_instruction)
 ___END_P_SW
 ___END_P_COD
 
@@ -5819,6 +6218,12 @@ ___END_P_COD
 #define ___PR_ALL ___R_FP ___R_R2 ___R_R3
 #undef ___PW_ALL
 #define ___PW_ALL ___W_R2 ___W_R3
+#undef ___PV_ALL
+#define ___PV_ALL ___V_FP ___V_R2 ___V_R3
+#undef ___PF_ALL
+#define ___PF_ALL ___F_FP ___F_R2 ___F_R3
+#undef ___PS_ALL
+#define ___PS_ALL ___S_R2 ___S_R3
 ___BEGIN_P_COD
 ___BEGIN_P_HLBL
 ___DEF_P_HLBL_INTRO
@@ -5834,7 +6239,7 @@ ___DEF_GLBL(___L_c_23_am_2d_compare_2d_jump)
    ___SET_R2(___FIX(8L))
    ___POLL(1)
 ___DEF_SLBL(1,___L1_c_23_am_2d_compare_2d_jump)
-   ___JUMPINT(___SET_NARGS(3),___PRC(87),___L_c_23_apply_2d_instruction)
+   ___JUMPINTFIXED(___SET_NARGS(3),___PRC(87),___L_c_23_apply_2d_instruction,___H_c_23_apply_2d_instruction)
 ___END_P_SW
 ___END_P_COD
 
@@ -5848,6 +6253,12 @@ ___END_P_COD
 #define ___PR_ALL ___R_FP ___R_R2 ___R_R3
 #undef ___PW_ALL
 #define ___PW_ALL ___W_R2 ___W_R3
+#undef ___PV_ALL
+#define ___PV_ALL ___V_FP ___V_R2 ___V_R3
+#undef ___PF_ALL
+#define ___PF_ALL ___F_FP ___F_R2 ___F_R3
+#undef ___PS_ALL
+#define ___PS_ALL ___S_R2 ___S_R3
 ___BEGIN_P_COD
 ___BEGIN_P_HLBL
 ___DEF_P_HLBL_INTRO
@@ -5863,7 +6274,7 @@ ___DEF_GLBL(___L_c_23_am_2d_compare_2d_move)
    ___SET_R2(___FIX(9L))
    ___POLL(1)
 ___DEF_SLBL(1,___L1_c_23_am_2d_compare_2d_move)
-   ___JUMPINT(___SET_NARGS(3),___PRC(87),___L_c_23_apply_2d_instruction)
+   ___JUMPINTFIXED(___SET_NARGS(3),___PRC(87),___L_c_23_apply_2d_instruction,___H_c_23_apply_2d_instruction)
 ___END_P_SW
 ___END_P_COD
 
@@ -5877,15 +6288,22 @@ ___END_P_COD
 #define ___PR_ALL ___R_HEAP ___R_FP ___R_R0 ___R_R1 ___R_R2 ___R_R3
 #undef ___PW_ALL
 #define ___PW_ALL ___W_HEAP ___W_FP ___W_R0 ___W_R2 ___W_R3
+#undef ___PV_ALL
+#define ___PV_ALL ___V_HEAP ___V_FP ___V_R0 ___V_R1 ___V_R2 ___V_R3
+#undef ___PF_ALL
+#define ___PF_ALL ___F_HEAP ___F_FP ___F_R0 ___F_R1 ___F_R2 ___F_R3
+#undef ___PS_ALL
+#define ___PS_ALL ___S_HEAP ___S_FP ___S_R0 ___S_R2 ___S_R3
 ___BEGIN_P_COD
 ___BEGIN_P_HLBL
-___DEF_P_HLBL_INTRO
+___DEF_P_HLBL(___L_c_23_apply_2d_routine)
 ___DEF_P_HLBL(___L0_c_23_apply_2d_routine)
 ___DEF_P_HLBL(___L1_c_23_apply_2d_routine)
 ___DEF_P_HLBL(___L2_c_23_apply_2d_routine)
 ___DEF_P_HLBL(___L3_c_23_apply_2d_routine)
 ___DEF_P_HLBL(___L4_c_23_apply_2d_routine)
 ___END_P_HLBL
+___FIXED_ENTRY(___L_c_23_apply_2d_routine)
 ___BEGIN_P_SW
 ___DEF_SLBL(0,___L0_c_23_apply_2d_routine)
    ___IF_NARGS_EQ(3,___NOTHING)
@@ -5902,7 +6320,7 @@ ___DEF_SLBL(1,___L1_c_23_apply_2d_routine)
    ___POLL(2)
 ___DEF_SLBL(2,___L2_c_23_apply_2d_routine)
    ___SET_R0(___LBL(3))
-   ___JUMPINT(___SET_NARGS(3),___PRC(20),___L_c_23_get_2d_in_2d_cgc)
+   ___JUMPINTFIXED(___SET_NARGS(3),___PRC(20),___L_c_23_get_2d_in_2d_cgc,___H_c_23_get_2d_in_2d_cgc)
 ___DEF_SLBL(3,___L3_c_23_apply_2d_routine)
    ___SET_R2(___STK(-6))
    ___SET_R0(___STK(-7))
@@ -5923,6 +6341,12 @@ ___END_P_COD
 #define ___PR_ALL ___R_FP ___R_R2 ___R_R3
 #undef ___PW_ALL
 #define ___PW_ALL ___W_R2 ___W_R3
+#undef ___PV_ALL
+#define ___PV_ALL ___V_FP ___V_R2 ___V_R3
+#undef ___PF_ALL
+#define ___PF_ALL ___F_FP ___F_R2 ___F_R3
+#undef ___PS_ALL
+#define ___PS_ALL ___S_R2 ___S_R3
 ___BEGIN_P_COD
 ___BEGIN_P_HLBL
 ___DEF_P_HLBL_INTRO
@@ -5938,7 +6362,7 @@ ___DEF_GLBL(___L_c_23_am_2d_poll)
    ___SET_R2(___FIX(0L))
    ___POLL(1)
 ___DEF_SLBL(1,___L1_c_23_am_2d_poll)
-   ___JUMPINT(___SET_NARGS(3),___PRC(123),___L_c_23_apply_2d_routine)
+   ___JUMPINTFIXED(___SET_NARGS(3),___PRC(123),___L_c_23_apply_2d_routine,___H_c_23_apply_2d_routine)
 ___END_P_SW
 ___END_P_COD
 
@@ -5952,6 +6376,12 @@ ___END_P_COD
 #define ___PR_ALL ___R_FP ___R_R2 ___R_R3
 #undef ___PW_ALL
 #define ___PW_ALL ___W_R2 ___W_R3
+#undef ___PV_ALL
+#define ___PV_ALL ___V_FP ___V_R2 ___V_R3
+#undef ___PF_ALL
+#define ___PF_ALL ___F_FP ___F_R2 ___F_R3
+#undef ___PS_ALL
+#define ___PS_ALL ___S_R2 ___S_R3
 ___BEGIN_P_COD
 ___BEGIN_P_HLBL
 ___DEF_P_HLBL_INTRO
@@ -5967,7 +6397,7 @@ ___DEF_GLBL(___L_c_23_am_2d_set_2d_narg)
    ___SET_R2(___FIX(1L))
    ___POLL(1)
 ___DEF_SLBL(1,___L1_c_23_am_2d_set_2d_narg)
-   ___JUMPINT(___SET_NARGS(3),___PRC(123),___L_c_23_apply_2d_routine)
+   ___JUMPINTFIXED(___SET_NARGS(3),___PRC(123),___L_c_23_apply_2d_routine,___H_c_23_apply_2d_routine)
 ___END_P_SW
 ___END_P_COD
 
@@ -5981,6 +6411,12 @@ ___END_P_COD
 #define ___PR_ALL ___R_FP ___R_R2 ___R_R3
 #undef ___PW_ALL
 #define ___PW_ALL ___W_R2 ___W_R3
+#undef ___PV_ALL
+#define ___PV_ALL ___V_FP ___V_R2 ___V_R3
+#undef ___PF_ALL
+#define ___PF_ALL ___F_FP ___F_R2 ___F_R3
+#undef ___PS_ALL
+#define ___PS_ALL ___S_R2 ___S_R3
 ___BEGIN_P_COD
 ___BEGIN_P_HLBL
 ___DEF_P_HLBL_INTRO
@@ -5996,7 +6432,7 @@ ___DEF_GLBL(___L_c_23_am_2d_check_2d_nargs)
    ___SET_R2(___FIX(2L))
    ___POLL(1)
 ___DEF_SLBL(1,___L1_c_23_am_2d_check_2d_nargs)
-   ___JUMPINT(___SET_NARGS(3),___PRC(123),___L_c_23_apply_2d_routine)
+   ___JUMPINTFIXED(___SET_NARGS(3),___PRC(123),___L_c_23_apply_2d_routine,___H_c_23_apply_2d_routine)
 ___END_P_SW
 ___END_P_COD
 
@@ -6010,6 +6446,12 @@ ___END_P_COD
 #define ___PR_ALL ___R_FP ___R_R2 ___R_R3
 #undef ___PW_ALL
 #define ___PW_ALL ___W_R2 ___W_R3
+#undef ___PV_ALL
+#define ___PV_ALL ___V_FP ___V_R2 ___V_R3
+#undef ___PF_ALL
+#define ___PF_ALL ___F_FP ___F_R2 ___F_R3
+#undef ___PS_ALL
+#define ___PS_ALL ___S_R2 ___S_R3
 ___BEGIN_P_COD
 ___BEGIN_P_HLBL
 ___DEF_P_HLBL_INTRO
@@ -6025,7 +6467,7 @@ ___DEF_GLBL(___L_c_23_am_2d_allocate_2d_memory)
    ___SET_R2(___FIX(3L))
    ___POLL(1)
 ___DEF_SLBL(1,___L1_c_23_am_2d_allocate_2d_memory)
-   ___JUMPINT(___SET_NARGS(3),___PRC(123),___L_c_23_apply_2d_routine)
+   ___JUMPINTFIXED(___SET_NARGS(3),___PRC(123),___L_c_23_apply_2d_routine,___H_c_23_apply_2d_routine)
 ___END_P_SW
 ___END_P_COD
 
@@ -6039,6 +6481,12 @@ ___END_P_COD
 #define ___PR_ALL ___R_FP ___R_R2 ___R_R3
 #undef ___PW_ALL
 #define ___PW_ALL ___W_R2 ___W_R3
+#undef ___PV_ALL
+#define ___PV_ALL ___V_FP ___V_R2 ___V_R3
+#undef ___PF_ALL
+#define ___PF_ALL ___F_FP ___F_R2 ___F_R3
+#undef ___PS_ALL
+#define ___PS_ALL ___S_R2 ___S_R3
 ___BEGIN_P_COD
 ___BEGIN_P_HLBL
 ___DEF_P_HLBL_INTRO
@@ -6054,7 +6502,7 @@ ___DEF_GLBL(___L_c_23_am_2d_place_2d_extra_2d_data)
    ___SET_R2(___FIX(4L))
    ___POLL(1)
 ___DEF_SLBL(1,___L1_c_23_am_2d_place_2d_extra_2d_data)
-   ___JUMPINT(___SET_NARGS(3),___PRC(123),___L_c_23_apply_2d_routine)
+   ___JUMPINTFIXED(___SET_NARGS(3),___PRC(123),___L_c_23_apply_2d_routine,___H_c_23_apply_2d_routine)
 ___END_P_SW
 ___END_P_COD
 
@@ -6068,14 +6516,21 @@ ___END_P_COD
 #define ___PR_ALL ___R_FP ___R_R0 ___R_R1 ___R_R2 ___R_R3 ___R_R4
 #undef ___PW_ALL
 #define ___PW_ALL ___W_FP ___W_R0 ___W_R1 ___W_R2 ___W_R3 ___W_R4
+#undef ___PV_ALL
+#define ___PV_ALL ___V_FP ___V_R0 ___V_R1 ___V_R2 ___V_R3 ___V_R4
+#undef ___PF_ALL
+#define ___PF_ALL ___F_FP ___F_R0 ___F_R1 ___F_R2 ___F_R3 ___F_R4
+#undef ___PS_ALL
+#define ___PS_ALL ___S_FP ___S_R0 ___S_R1 ___S_R2 ___S_R3 ___S_R4
 ___BEGIN_P_COD
 ___BEGIN_P_HLBL
-___DEF_P_HLBL_INTRO
+___DEF_P_HLBL(___L_c_23_table_2d_get_2d_or_2d_set)
 ___DEF_P_HLBL(___L0_c_23_table_2d_get_2d_or_2d_set)
 ___DEF_P_HLBL(___L1_c_23_table_2d_get_2d_or_2d_set)
 ___DEF_P_HLBL(___L2_c_23_table_2d_get_2d_or_2d_set)
 ___DEF_P_HLBL(___L3_c_23_table_2d_get_2d_or_2d_set)
 ___END_P_HLBL
+___FIXED_ENTRY(___L_c_23_table_2d_get_2d_or_2d_set)
 ___BEGIN_P_SW
 ___DEF_SLBL(0,___L0_c_23_table_2d_get_2d_or_2d_set)
    ___IF_NARGS_EQ(3,___NOTHING)
@@ -6090,7 +6545,7 @@ ___DEF_GLBL(___L_c_23_table_2d_get_2d_or_2d_set)
    ___POLL(1)
 ___DEF_SLBL(1,___L1_c_23_table_2d_get_2d_or_2d_set)
    ___SET_R0(___LBL(2))
-   ___JUMPGLONOTSAFE(___SET_NARGS(3),323,___G_table_2d_ref)
+   ___JUMPGLONOTSAFE(___SET_NARGS(3),322,___G_table_2d_ref)
 ___DEF_SLBL(2,___L2_c_23_table_2d_get_2d_or_2d_set)
    ___IF(___NOTFALSEP(___R1))
    ___GOTO(___L4_c_23_table_2d_get_2d_or_2d_set)
@@ -6099,7 +6554,7 @@ ___DEF_SLBL(2,___L2_c_23_table_2d_get_2d_or_2d_set)
    ___SET_R2(___STK(-5))
    ___SET_R1(___STK(-6))
    ___SET_R0(___LBL(3))
-   ___JUMPGLONOTSAFE(___SET_NARGS(3),324,___G_table_2d_set_21_)
+   ___JUMPGLONOTSAFE(___SET_NARGS(3),323,___G_table_2d_set_21_)
 ___DEF_SLBL(3,___L3_c_23_table_2d_get_2d_or_2d_set)
    ___SET_R1(___STK(-4))
    ___ADJFP(-8)
@@ -6120,9 +6575,15 @@ ___END_P_COD
 #define ___PR_ALL ___R_HEAP ___R_FP ___R_R0 ___R_R1 ___R_R2 ___R_R3 ___R_R4
 #undef ___PW_ALL
 #define ___PW_ALL ___W_HEAP ___W_FP ___W_R0 ___W_R1 ___W_R2 ___W_R3 ___W_R4
+#undef ___PV_ALL
+#define ___PV_ALL ___V_HEAP ___V_FP ___V_R0 ___V_R1 ___V_R2 ___V_R3 ___V_R4
+#undef ___PF_ALL
+#define ___PF_ALL ___F_HEAP ___F_FP ___F_R0 ___F_R1 ___F_R2 ___F_R3 ___F_R4
+#undef ___PS_ALL
+#define ___PS_ALL ___S_HEAP ___S_FP ___S_R0 ___S_R1 ___S_R2 ___S_R3 ___S_R4
 ___BEGIN_P_COD
 ___BEGIN_P_HLBL
-___DEF_P_HLBL_INTRO
+___DEF_P_HLBL(___L_c_23_get_2d_proc_2d_label)
 ___DEF_P_HLBL(___L0_c_23_get_2d_proc_2d_label)
 ___DEF_P_HLBL(___L1_c_23_get_2d_proc_2d_label)
 ___DEF_P_HLBL(___L2_c_23_get_2d_proc_2d_label)
@@ -6142,6 +6603,7 @@ ___DEF_P_HLBL(___L15_c_23_get_2d_proc_2d_label)
 ___DEF_P_HLBL(___L16_c_23_get_2d_proc_2d_label)
 ___DEF_P_HLBL(___L17_c_23_get_2d_proc_2d_label)
 ___END_P_HLBL
+___FIXED_ENTRY(___L_c_23_get_2d_proc_2d_label)
 ___BEGIN_P_SW
 ___DEF_SLBL(0,___L0_c_23_get_2d_proc_2d_label)
    ___IF_NARGS_EQ(3,___NOTHING)
@@ -6156,7 +6618,7 @@ ___DEF_GLBL(___L_c_23_get_2d_proc_2d_label)
    ___POLL(1)
 ___DEF_SLBL(1,___L1_c_23_get_2d_proc_2d_label)
    ___SET_R0(___LBL(2))
-   ___JUMPGLONOTSAFE(___SET_NARGS(1),292,___G_c_23_proc_2d_obj_2d_name)
+   ___JUMPGLONOTSAFE(___SET_NARGS(1),291,___G_c_23_proc_2d_obj_2d_name)
 ___DEF_SLBL(2,___L2_c_23_get_2d_proc_2d_label)
    ___IF(___NUMBERP(___STK(-4)))
    ___GOTO(___L20_c_23_get_2d_proc_2d_label)
@@ -6171,7 +6633,7 @@ ___DEF_GLBL(___L18_c_23_get_2d_proc_2d_label)
    ___SET_R1(___STK(-6))
    ___SET_R0(___LBL(4))
    ___ADJFP(4)
-   ___JUMPGLONOTSAFE(___SET_NARGS(2),197,___G___asm_23_asm_2d_make_2d_label)
+   ___JUMPGLONOTSAFE(___SET_NARGS(2),196,___G___asm_23_asm_2d_make_2d_label)
 ___DEF_SLBL(4,___L4_c_23_get_2d_proc_2d_label)
    ___SET_R0(___LBL(7))
    ___SET_NARGS(1) ___GOTO(___L5_c_23_get_2d_proc_2d_label)
@@ -6191,24 +6653,24 @@ ___DEF_SLBL(7,___L7_c_23_get_2d_proc_2d_label)
    ___SET_STK(-5,___R1)
    ___SET_R1(___STK(-10))
    ___SET_R0(___LBL(8))
-   ___JUMPGLONOTSAFE(___SET_NARGS(1),212,___G___codegen_23_codegen_2d_context_2d_primitive_2d_labels_2d_table)
+   ___JUMPGLONOTSAFE(___SET_NARGS(1),211,___G___codegen_23_codegen_2d_context_2d_primitive_2d_labels_2d_table)
 ___DEF_SLBL(8,___L8_c_23_get_2d_proc_2d_label)
    ___SET_STK(-4,___R1)
    ___SET_R1(___STK(-10))
    ___SET_R0(___LBL(9))
-   ___JUMPGLONOTSAFE(___SET_NARGS(1),213,___G___codegen_23_codegen_2d_context_2d_proc_2d_labels_2d_table)
+   ___JUMPGLONOTSAFE(___SET_NARGS(1),212,___G___codegen_23_codegen_2d_context_2d_proc_2d_labels_2d_table)
 ___DEF_SLBL(9,___L9_c_23_get_2d_proc_2d_label)
    ___SET_STK(-10,___R1)
    ___SET_R2(___PRM_equal_3f_)
    ___SET_R1(___KEY_test)
    ___SET_R0(___LBL(10))
-   ___JUMPGLONOTSAFE(___SET_NARGS(2),320,___G_make_2d_table)
+   ___JUMPGLONOTSAFE(___SET_NARGS(2),319,___G_make_2d_table)
 ___DEF_SLBL(10,___L10_c_23_get_2d_proc_2d_label)
    ___SET_R3(___R1)
    ___SET_R2(___STK(-7))
    ___SET_R1(___STK(-10))
    ___SET_R0(___LBL(11))
-   ___JUMPINT(___SET_NARGS(3),___PRC(144),___L_c_23_table_2d_get_2d_or_2d_set)
+   ___JUMPINTFIXED(___SET_NARGS(3),___PRC(144),___L_c_23_table_2d_get_2d_or_2d_set,___H_c_23_table_2d_get_2d_or_2d_set)
 ___DEF_SLBL(11,___L11_c_23_get_2d_proc_2d_label)
    ___IF(___NOT(___EQP(___FIX(1L),___STK(-8))))
    ___GOTO(___L19_c_23_get_2d_proc_2d_label)
@@ -6220,7 +6682,7 @@ ___DEF_SLBL(11,___L11_c_23_get_2d_proc_2d_label)
    ___SET_R0(___LBL(13))
    ___CHECK_HEAP(12,4096)
 ___DEF_SLBL(12,___L12_c_23_get_2d_proc_2d_label)
-   ___JUMPINT(___SET_NARGS(3),___PRC(144),___L_c_23_table_2d_get_2d_or_2d_set)
+   ___JUMPINTFIXED(___SET_NARGS(3),___PRC(144),___L_c_23_table_2d_get_2d_or_2d_set,___H_c_23_table_2d_get_2d_or_2d_set)
 ___DEF_SLBL(13,___L13_c_23_get_2d_proc_2d_label)
    ___SET_R1(___STK(-10))
 ___DEF_GLBL(___L19_c_23_get_2d_proc_2d_label)
@@ -6230,7 +6692,7 @@ ___DEF_GLBL(___L19_c_23_get_2d_proc_2d_label)
    ___ADJFP(-8)
    ___CHECK_HEAP(14,4096)
 ___DEF_SLBL(14,___L14_c_23_get_2d_proc_2d_label)
-   ___JUMPINT(___SET_NARGS(3),___PRC(144),___L_c_23_table_2d_get_2d_or_2d_set)
+   ___JUMPINTFIXED(___SET_NARGS(3),___PRC(144),___L_c_23_table_2d_get_2d_or_2d_set,___H_c_23_table_2d_get_2d_or_2d_set)
 ___DEF_SLBL(15,___L15_c_23_get_2d_proc_2d_label)
    ___SET_R1(___CAR(___R1))
    ___ADJFP(-4)
@@ -6251,7 +6713,7 @@ ___DEF_SLBL(16,___L16_c_23_get_2d_proc_2d_label)
    ___JUMPPRM(___SET_NARGS(4),___PRM__23__23_string_2d_append)
 ___DEF_SLBL(17,___L17_c_23_get_2d_proc_2d_label)
    ___SET_R0(___LBL(3))
-   ___JUMPPRM(___SET_NARGS(1),___PRM__23__23_string_2d__3e_symbol)
+   ___JUMPPRMFIXED(___SET_NARGS(1),___PRM__23__23_string_2d__3e_symbol)
 ___END_P_SW
 ___END_P_COD
 
@@ -6265,9 +6727,15 @@ ___END_P_COD
 #define ___PR_ALL ___R_HEAP ___R_FP ___R_R0 ___R_R1 ___R_R2 ___R_R3 ___R_R4
 #undef ___PW_ALL
 #define ___PW_ALL ___W_HEAP ___W_FP ___W_R0 ___W_R1 ___W_R2 ___W_R3 ___W_R4
+#undef ___PV_ALL
+#define ___PV_ALL ___V_HEAP ___V_FP ___V_R0 ___V_R1 ___V_R2 ___V_R3 ___V_R4
+#undef ___PF_ALL
+#define ___PF_ALL ___F_HEAP ___F_FP ___F_R0 ___F_R1 ___F_R2 ___F_R3 ___F_R4
+#undef ___PS_ALL
+#define ___PS_ALL ___S_HEAP ___S_FP ___S_R0 ___S_R1 ___S_R2 ___S_R3 ___S_R4
 ___BEGIN_P_COD
 ___BEGIN_P_HLBL
-___DEF_P_HLBL_INTRO
+___DEF_P_HLBL(___L_c_23_set_2d_proc_2d_label_2d_index)
 ___DEF_P_HLBL(___L0_c_23_set_2d_proc_2d_label_2d_index)
 ___DEF_P_HLBL(___L1_c_23_set_2d_proc_2d_label_2d_index)
 ___DEF_P_HLBL(___L2_c_23_set_2d_proc_2d_label_2d_index)
@@ -6278,6 +6746,7 @@ ___DEF_P_HLBL(___L6_c_23_set_2d_proc_2d_label_2d_index)
 ___DEF_P_HLBL(___L7_c_23_set_2d_proc_2d_label_2d_index)
 ___DEF_P_HLBL(___L8_c_23_set_2d_proc_2d_label_2d_index)
 ___END_P_HLBL
+___FIXED_ENTRY(___L_c_23_set_2d_proc_2d_label_2d_index)
 ___BEGIN_P_SW
 ___DEF_SLBL(0,___L0_c_23_set_2d_proc_2d_label_2d_index)
    ___IF_NARGS_EQ(4,___NOTHING)
@@ -6290,30 +6759,30 @@ ___DEF_GLBL(___L_c_23_set_2d_proc_2d_label_2d_index)
    ___POLL(1)
 ___DEF_SLBL(1,___L1_c_23_set_2d_proc_2d_label_2d_index)
    ___SET_R0(___LBL(2))
-   ___JUMPGLONOTSAFE(___SET_NARGS(1),292,___G_c_23_proc_2d_obj_2d_name)
+   ___JUMPGLONOTSAFE(___SET_NARGS(1),291,___G_c_23_proc_2d_obj_2d_name)
 ___DEF_SLBL(2,___L2_c_23_set_2d_proc_2d_label_2d_index)
    ___SET_STK(-3,___R1)
    ___SET_R1(___CADR(___STK(-5)))
    ___SET_R0(___LBL(3))
-   ___JUMPGLONOTSAFE(___SET_NARGS(1),196,___G___asm_23_asm_2d_label_2d_name)
+   ___JUMPGLONOTSAFE(___SET_NARGS(1),195,___G___asm_23_asm_2d_label_2d_name)
 ___DEF_SLBL(3,___L3_c_23_set_2d_proc_2d_label_2d_index)
    ___SET_STK(-2,___R1)
    ___SET_R1(___STK(-7))
    ___SET_R0(___LBL(4))
    ___ADJFP(4)
-   ___JUMPGLONOTSAFE(___SET_NARGS(1),213,___G___codegen_23_codegen_2d_context_2d_proc_2d_labels_2d_table)
+   ___JUMPGLONOTSAFE(___SET_NARGS(1),212,___G___codegen_23_codegen_2d_context_2d_proc_2d_labels_2d_table)
 ___DEF_SLBL(4,___L4_c_23_set_2d_proc_2d_label_2d_index)
    ___SET_STK(-11,___R1)
    ___SET_R2(___PRM_equal_3f_)
    ___SET_R1(___KEY_test)
    ___SET_R0(___LBL(5))
-   ___JUMPGLONOTSAFE(___SET_NARGS(2),320,___G_make_2d_table)
+   ___JUMPGLONOTSAFE(___SET_NARGS(2),319,___G_make_2d_table)
 ___DEF_SLBL(5,___L5_c_23_set_2d_proc_2d_label_2d_index)
    ___SET_R3(___R1)
    ___SET_R2(___STK(-7))
    ___SET_R1(___STK(-11))
    ___SET_R0(___LBL(6))
-   ___JUMPINT(___SET_NARGS(3),___PRC(144),___L_c_23_table_2d_get_2d_or_2d_set)
+   ___JUMPINTFIXED(___SET_NARGS(3),___PRC(144),___L_c_23_table_2d_get_2d_or_2d_set,___H_c_23_table_2d_get_2d_or_2d_set)
 ___DEF_SLBL(6,___L6_c_23_set_2d_proc_2d_label_2d_index)
    ___SET_R3(___CONS(___STK(-9),___STK(-8)))
    ___SET_R2(___STK(-6))
@@ -6321,7 +6790,7 @@ ___DEF_SLBL(6,___L6_c_23_set_2d_proc_2d_label_2d_index)
    ___ADJFP(-4)
    ___CHECK_HEAP(7,4096)
 ___DEF_SLBL(7,___L7_c_23_set_2d_proc_2d_label_2d_index)
-   ___JUMPINT(___SET_NARGS(3),___PRC(144),___L_c_23_table_2d_get_2d_or_2d_set)
+   ___JUMPINTFIXED(___SET_NARGS(3),___PRC(144),___L_c_23_table_2d_get_2d_or_2d_set,___H_c_23_table_2d_get_2d_or_2d_set)
 ___DEF_SLBL(8,___L8_c_23_set_2d_proc_2d_label_2d_index)
    ___SETCDR(___R1,___STK(-4))
    ___ADJFP(-8)
@@ -6339,9 +6808,15 @@ ___END_P_COD
 #define ___PR_ALL ___R_HEAP ___R_FP ___R_R0 ___R_R1 ___R_R2 ___R_R3 ___R_R4
 #undef ___PW_ALL
 #define ___PW_ALL ___W_HEAP ___W_FP ___W_R0 ___W_R1 ___W_R2 ___W_R3 ___W_R4
+#undef ___PV_ALL
+#define ___PV_ALL ___V_HEAP ___V_FP ___V_R0 ___V_R1 ___V_R2 ___V_R3 ___V_R4
+#undef ___PF_ALL
+#define ___PF_ALL ___F_HEAP ___F_FP ___F_R0 ___F_R1 ___F_R2 ___F_R3 ___F_R4
+#undef ___PS_ALL
+#define ___PS_ALL ___S_HEAP ___S_FP ___S_R0 ___S_R1 ___S_R2 ___S_R3 ___S_R4
 ___BEGIN_P_COD
 ___BEGIN_P_HLBL
-___DEF_P_HLBL_INTRO
+___DEF_P_HLBL(___L_c_23_get_2d_label)
 ___DEF_P_HLBL(___L0_c_23_get_2d_label)
 ___DEF_P_HLBL(___L1_c_23_get_2d_label)
 ___DEF_P_HLBL(___L2_c_23_get_2d_label)
@@ -6351,6 +6826,7 @@ ___DEF_P_HLBL(___L5_c_23_get_2d_label)
 ___DEF_P_HLBL(___L6_c_23_get_2d_label)
 ___DEF_P_HLBL(___L7_c_23_get_2d_label)
 ___END_P_HLBL
+___FIXED_ENTRY(___L_c_23_get_2d_label)
 ___BEGIN_P_SW
 ___DEF_SLBL(0,___L0_c_23_get_2d_label)
    ___IF_NARGS_EQ(2,___NOTHING)
@@ -6363,13 +6839,13 @@ ___DEF_GLBL(___L_c_23_get_2d_label)
    ___POLL(1)
 ___DEF_SLBL(1,___L1_c_23_get_2d_label)
    ___SET_R0(___LBL(2))
-   ___JUMPGLONOTSAFE(___SET_NARGS(1),211,___G___codegen_23_codegen_2d_context_2d_other_2d_labels_2d_table)
+   ___JUMPGLONOTSAFE(___SET_NARGS(1),210,___G___codegen_23_codegen_2d_context_2d_other_2d_labels_2d_table)
 ___DEF_SLBL(2,___L2_c_23_get_2d_label)
    ___SET_STK(-4,___R1)
    ___SET_R2(___STK(-5))
    ___SET_R1(___STK(-6))
    ___SET_R0(___LBL(3))
-   ___JUMPGLONOTSAFE(___SET_NARGS(2),197,___G___asm_23_asm_2d_make_2d_label)
+   ___JUMPGLONOTSAFE(___SET_NARGS(2),196,___G___asm_23_asm_2d_make_2d_label)
 ___DEF_SLBL(3,___L3_c_23_get_2d_label)
    ___SET_R0(___LBL(6))
    ___SET_NARGS(1) ___GOTO(___L4_c_23_get_2d_label)
@@ -6393,7 +6869,7 @@ ___DEF_SLBL(6,___L6_c_23_get_2d_label)
    ___POLL(7)
 ___DEF_SLBL(7,___L7_c_23_get_2d_label)
    ___ADJFP(-8)
-   ___JUMPINT(___SET_NARGS(3),___PRC(144),___L_c_23_table_2d_get_2d_or_2d_set)
+   ___JUMPINTFIXED(___SET_NARGS(3),___PRC(144),___L_c_23_table_2d_get_2d_or_2d_set,___H_c_23_table_2d_get_2d_or_2d_set)
 ___END_P_SW
 ___END_P_COD
 
@@ -6407,6 +6883,12 @@ ___END_P_COD
 #define ___PR_ALL ___R_HEAP ___R_FP ___R_R0 ___R_R1 ___R_R2 ___R_R3 ___R_R4
 #undef ___PW_ALL
 #define ___PW_ALL ___W_HEAP ___W_FP ___W_R0 ___W_R1 ___W_R2 ___W_R3 ___W_R4
+#undef ___PV_ALL
+#define ___PV_ALL ___V_HEAP ___V_FP ___V_R0 ___V_R1 ___V_R2 ___V_R3 ___V_R4
+#undef ___PF_ALL
+#define ___PF_ALL ___F_HEAP ___F_FP ___F_R0 ___F_R1 ___F_R2 ___F_R3 ___F_R4
+#undef ___PS_ALL
+#define ___PS_ALL ___S_HEAP ___S_FP ___S_R0 ___S_R1 ___S_R2 ___S_R3 ___S_R4
 ___BEGIN_P_COD
 ___BEGIN_P_HLBL
 ___DEF_P_HLBL_INTRO
@@ -6435,7 +6917,7 @@ ___DEF_GLBL(___L_c_23_make_2d_unique_2d_label)
    ___POLL(1)
 ___DEF_SLBL(1,___L1_c_23_make_2d_unique_2d_label)
    ___SET_R0(___LBL(2))
-   ___JUMPINT(___SET_NARGS(0),___PRC(198),___L_c_23_get_2d_unique_2d_id)
+   ___JUMPINTFIXED(___SET_NARGS(0),___PRC(198),___L_c_23_get_2d_unique_2d_id,___H_c_23_get_2d_unique_2d_id)
 ___DEF_SLBL(2,___L2_c_23_make_2d_unique_2d_label)
    ___IF(___NOT(___NOTFALSEP(___STK(-5))))
    ___GOTO(___L10_c_23_make_2d_unique_2d_label)
@@ -6460,13 +6942,13 @@ ___DEF_GLBL(___L12_c_23_make_2d_unique_2d_label)
    ___JUMPPRM(___SET_NARGS(2),___PRM__23__23_string_2d_append)
 ___DEF_SLBL(3,___L3_c_23_make_2d_unique_2d_label)
    ___SET_R0(___LBL(4))
-   ___JUMPPRM(___SET_NARGS(1),___PRM__23__23_string_2d__3e_symbol)
+   ___JUMPPRMFIXED(___SET_NARGS(1),___PRM__23__23_string_2d__3e_symbol)
 ___DEF_SLBL(4,___L4_c_23_make_2d_unique_2d_label)
    ___SET_R2(___R1)
    ___SET_R1(___STK(-6))
    ___SET_R0(___LBL(5))
    ___ADJFP(-4)
-   ___JUMPGLONOTSAFE(___SET_NARGS(2),197,___G___asm_23_asm_2d_make_2d_label)
+   ___JUMPGLONOTSAFE(___SET_NARGS(2),196,___G___asm_23_asm_2d_make_2d_label)
 ___DEF_SLBL(5,___L5_c_23_make_2d_unique_2d_label)
    ___SET_R0(___STK(-3))
    ___POLL(6)
@@ -6504,12 +6986,19 @@ ___END_P_COD
 #define ___PR_ALL ___R_FP ___R_R0 ___R_R1 ___R_R2
 #undef ___PW_ALL
 #define ___PW_ALL ___W_FP ___W_R0 ___W_R1 ___W_R2
+#undef ___PV_ALL
+#define ___PV_ALL ___V_FP ___V_R0 ___V_R1 ___V_R2
+#undef ___PF_ALL
+#define ___PF_ALL ___F_FP ___F_R0 ___F_R1 ___F_R2
+#undef ___PS_ALL
+#define ___PS_ALL ___S_FP ___S_R0 ___S_R1 ___S_R2
 ___BEGIN_P_COD
 ___BEGIN_P_HLBL
-___DEF_P_HLBL_INTRO
+___DEF_P_HLBL(___L_c_23_get_2d_unique_2d_id)
 ___DEF_P_HLBL(___L0_c_23_get_2d_unique_2d_id)
 ___DEF_P_HLBL(___L1_c_23_get_2d_unique_2d_id)
 ___END_P_HLBL
+___FIXED_ENTRY(___L_c_23_get_2d_unique_2d_id)
 ___BEGIN_P_SW
 ___DEF_SLBL(0,___L0_c_23_get_2d_unique_2d_id)
    ___IF_NARGS_EQ(0,___NOTHING)
@@ -6552,12 +7041,19 @@ ___END_P_COD
 #define ___PR_ALL ___R_FP ___R_R0 ___R_R1 ___R_R2
 #undef ___PW_ALL
 #define ___PW_ALL ___W_R1 ___W_R2
+#undef ___PV_ALL
+#define ___PV_ALL ___V_FP ___V_R0 ___V_R1 ___V_R2
+#undef ___PF_ALL
+#define ___PF_ALL ___F_FP ___F_R0 ___F_R1 ___F_R2
+#undef ___PS_ALL
+#define ___PS_ALL ___S_R1 ___S_R2
 ___BEGIN_P_COD
 ___BEGIN_P_HLBL
-___DEF_P_HLBL_INTRO
+___DEF_P_HLBL(___L_c_23_tagged_2d_object_3f_)
 ___DEF_P_HLBL(___L0_c_23_tagged_2d_object_3f_)
 ___DEF_P_HLBL(___L1_c_23_tagged_2d_object_3f_)
 ___END_P_HLBL
+___FIXED_ENTRY(___L_c_23_tagged_2d_object_3f_)
 ___BEGIN_P_SW
 ___DEF_SLBL(0,___L0_c_23_tagged_2d_object_3f_)
    ___IF_NARGS_EQ(2,___NOTHING)
@@ -6575,7 +7071,7 @@ ___DEF_GLBL(___L_c_23_tagged_2d_object_3f_)
    ___END_IF
    ___POLL(1)
 ___DEF_SLBL(1,___L1_c_23_tagged_2d_object_3f_)
-   ___JUMPPRM(___SET_NARGS(2),___PRM_equal_3f_)
+   ___JUMPPRMFIXED(___SET_NARGS(2),___PRM_equal_3f_)
 ___DEF_GLBL(___L2_c_23_tagged_2d_object_3f_)
    ___SET_R1(___FAL)
    ___JUMPRET(___R0)
@@ -6595,12 +7091,19 @@ ___END_P_COD
 #define ___PR_ALL ___R_HEAP ___R_R0 ___R_R1
 #undef ___PW_ALL
 #define ___PW_ALL ___W_HEAP ___W_R1
+#undef ___PV_ALL
+#define ___PV_ALL ___V_HEAP ___V_R0 ___V_R1
+#undef ___PF_ALL
+#define ___PF_ALL ___F_HEAP ___F_R0 ___F_R1
+#undef ___PS_ALL
+#define ___PS_ALL ___S_HEAP ___S_R1
 ___BEGIN_P_COD
 ___BEGIN_P_HLBL
-___DEF_P_HLBL_INTRO
+___DEF_P_HLBL(___L_c_23_int_2d_opnd)
 ___DEF_P_HLBL(___L0_c_23_int_2d_opnd)
 ___DEF_P_HLBL(___L1_c_23_int_2d_opnd)
 ___END_P_HLBL
+___FIXED_ENTRY(___L_c_23_int_2d_opnd)
 ___BEGIN_P_SW
 ___DEF_SLBL(0,___L0_c_23_int_2d_opnd)
    ___IF_NARGS_EQ(1,___NOTHING)
@@ -6626,12 +7129,19 @@ ___END_P_COD
 #define ___PR_ALL ___R_FP ___R_R1 ___R_R2
 #undef ___PW_ALL
 #define ___PW_ALL ___W_R1 ___W_R2
+#undef ___PV_ALL
+#define ___PV_ALL ___V_FP ___V_R1 ___V_R2
+#undef ___PF_ALL
+#define ___PF_ALL ___F_FP ___F_R1 ___F_R2
+#undef ___PS_ALL
+#define ___PS_ALL ___S_R1 ___S_R2
 ___BEGIN_P_COD
 ___BEGIN_P_HLBL
-___DEF_P_HLBL_INTRO
+___DEF_P_HLBL(___L_c_23_int_2d_opnd_3f_)
 ___DEF_P_HLBL(___L0_c_23_int_2d_opnd_3f_)
 ___DEF_P_HLBL(___L1_c_23_int_2d_opnd_3f_)
 ___END_P_HLBL
+___FIXED_ENTRY(___L_c_23_int_2d_opnd_3f_)
 ___BEGIN_P_SW
 ___DEF_SLBL(0,___L0_c_23_int_2d_opnd_3f_)
    ___IF_NARGS_EQ(1,___NOTHING)
@@ -6641,7 +7151,7 @@ ___DEF_GLBL(___L_c_23_int_2d_opnd_3f_)
    ___SET_R1(___SYM_int_2d_opnd)
    ___POLL(1)
 ___DEF_SLBL(1,___L1_c_23_int_2d_opnd_3f_)
-   ___JUMPINT(___SET_NARGS(2),___PRC(201),___L_c_23_tagged_2d_object_3f_)
+   ___JUMPINTFIXED(___SET_NARGS(2),___PRC(201),___L_c_23_tagged_2d_object_3f_,___H_c_23_tagged_2d_object_3f_)
 ___END_P_SW
 ___END_P_COD
 
@@ -6655,11 +7165,18 @@ ___END_P_COD
 #define ___PR_ALL ___R_R0 ___R_R1
 #undef ___PW_ALL
 #define ___PW_ALL ___W_R1
+#undef ___PV_ALL
+#define ___PV_ALL ___V_R0 ___V_R1
+#undef ___PF_ALL
+#define ___PF_ALL ___F_R0 ___F_R1
+#undef ___PS_ALL
+#define ___PS_ALL ___S_R1
 ___BEGIN_P_COD
 ___BEGIN_P_HLBL
-___DEF_P_HLBL_INTRO
+___DEF_P_HLBL(___L_c_23_int_2d_opnd_2d_value)
 ___DEF_P_HLBL(___L0_c_23_int_2d_opnd_2d_value)
 ___END_P_HLBL
+___FIXED_ENTRY(___L_c_23_int_2d_opnd_2d_value)
 ___BEGIN_P_SW
 ___DEF_SLBL(0,___L0_c_23_int_2d_opnd_2d_value)
    ___IF_NARGS_EQ(1,___NOTHING)
@@ -6680,15 +7197,22 @@ ___END_P_COD
 #define ___PR_ALL ___R_HEAP ___R_FP ___R_R0 ___R_R1 ___R_R2
 #undef ___PW_ALL
 #define ___PW_ALL ___W_HEAP ___W_FP ___W_R0 ___W_R1 ___W_R2
+#undef ___PV_ALL
+#define ___PV_ALL ___V_HEAP ___V_FP ___V_R0 ___V_R1 ___V_R2 ___D_F64(___F64V1) ___D_F64(___F64V2)
+#undef ___PF_ALL
+#define ___PF_ALL ___F_HEAP ___F_FP ___F_R0 ___F_R1 ___F_R2
+#undef ___PS_ALL
+#define ___PS_ALL ___S_HEAP ___S_FP ___S_R0 ___S_R1 ___S_R2
 ___BEGIN_P_COD
 ___BEGIN_P_HLBL
-___DEF_P_HLBL_INTRO
+___DEF_P_HLBL(___L_c_23_int_2d_opnd_2d_negative)
 ___DEF_P_HLBL(___L0_c_23_int_2d_opnd_2d_negative)
 ___DEF_P_HLBL(___L1_c_23_int_2d_opnd_2d_negative)
 ___DEF_P_HLBL(___L2_c_23_int_2d_opnd_2d_negative)
 ___DEF_P_HLBL(___L3_c_23_int_2d_opnd_2d_negative)
 ___DEF_P_HLBL(___L4_c_23_int_2d_opnd_2d_negative)
 ___END_P_HLBL
+___FIXED_ENTRY(___L_c_23_int_2d_opnd_2d_negative)
 ___BEGIN_P_SW
 ___DEF_SLBL(0,___L0_c_23_int_2d_opnd_2d_negative)
    ___IF_NARGS_EQ(1,___NOTHING)
@@ -6752,12 +7276,19 @@ ___END_P_COD
 #define ___PR_ALL ___R_HEAP ___R_R0 ___R_R1
 #undef ___PW_ALL
 #define ___PW_ALL ___W_HEAP ___W_R1
+#undef ___PV_ALL
+#define ___PV_ALL ___V_HEAP ___V_R0 ___V_R1
+#undef ___PF_ALL
+#define ___PF_ALL ___F_HEAP ___F_R0 ___F_R1
+#undef ___PS_ALL
+#define ___PS_ALL ___S_HEAP ___S_R1
 ___BEGIN_P_COD
 ___BEGIN_P_HLBL
-___DEF_P_HLBL_INTRO
+___DEF_P_HLBL(___L_c_23_obj_2d_opnd)
 ___DEF_P_HLBL(___L0_c_23_obj_2d_opnd)
 ___DEF_P_HLBL(___L1_c_23_obj_2d_opnd)
 ___END_P_HLBL
+___FIXED_ENTRY(___L_c_23_obj_2d_opnd)
 ___BEGIN_P_SW
 ___DEF_SLBL(0,___L0_c_23_obj_2d_opnd)
    ___IF_NARGS_EQ(1,___NOTHING)
@@ -6783,12 +7314,19 @@ ___END_P_COD
 #define ___PR_ALL ___R_FP ___R_R1 ___R_R2
 #undef ___PW_ALL
 #define ___PW_ALL ___W_R1 ___W_R2
+#undef ___PV_ALL
+#define ___PV_ALL ___V_FP ___V_R1 ___V_R2
+#undef ___PF_ALL
+#define ___PF_ALL ___F_FP ___F_R1 ___F_R2
+#undef ___PS_ALL
+#define ___PS_ALL ___S_R1 ___S_R2
 ___BEGIN_P_COD
 ___BEGIN_P_HLBL
-___DEF_P_HLBL_INTRO
+___DEF_P_HLBL(___L_c_23_obj_2d_opnd_3f_)
 ___DEF_P_HLBL(___L0_c_23_obj_2d_opnd_3f_)
 ___DEF_P_HLBL(___L1_c_23_obj_2d_opnd_3f_)
 ___END_P_HLBL
+___FIXED_ENTRY(___L_c_23_obj_2d_opnd_3f_)
 ___BEGIN_P_SW
 ___DEF_SLBL(0,___L0_c_23_obj_2d_opnd_3f_)
    ___IF_NARGS_EQ(1,___NOTHING)
@@ -6798,7 +7336,7 @@ ___DEF_GLBL(___L_c_23_obj_2d_opnd_3f_)
    ___SET_R1(___SYM_obj_2d_opnd)
    ___POLL(1)
 ___DEF_SLBL(1,___L1_c_23_obj_2d_opnd_3f_)
-   ___JUMPINT(___SET_NARGS(2),___PRC(201),___L_c_23_tagged_2d_object_3f_)
+   ___JUMPINTFIXED(___SET_NARGS(2),___PRC(201),___L_c_23_tagged_2d_object_3f_,___H_c_23_tagged_2d_object_3f_)
 ___END_P_SW
 ___END_P_COD
 
@@ -6812,11 +7350,18 @@ ___END_P_COD
 #define ___PR_ALL ___R_R0 ___R_R1
 #undef ___PW_ALL
 #define ___PW_ALL ___W_R1
+#undef ___PV_ALL
+#define ___PV_ALL ___V_R0 ___V_R1
+#undef ___PF_ALL
+#define ___PF_ALL ___F_R0 ___F_R1
+#undef ___PS_ALL
+#define ___PS_ALL ___S_R1
 ___BEGIN_P_COD
 ___BEGIN_P_HLBL
-___DEF_P_HLBL_INTRO
+___DEF_P_HLBL(___L_c_23_obj_2d_opnd_2d_value)
 ___DEF_P_HLBL(___L0_c_23_obj_2d_opnd_2d_value)
 ___END_P_HLBL
+___FIXED_ENTRY(___L_c_23_obj_2d_opnd_2d_value)
 ___BEGIN_P_SW
 ___DEF_SLBL(0,___L0_c_23_obj_2d_opnd_2d_value)
    ___IF_NARGS_EQ(1,___NOTHING)
@@ -6837,6 +7382,12 @@ ___END_P_COD
 #define ___PR_ALL ___R_HEAP ___R_FP ___R_R0 ___R_R1 ___R_R2 ___R_R3
 #undef ___PW_ALL
 #define ___PW_ALL ___W_HEAP ___W_FP ___W_R1 ___W_R2 ___W_R3
+#undef ___PV_ALL
+#define ___PV_ALL ___V_HEAP ___V_FP ___V_R0 ___V_R1 ___V_R2 ___V_R3
+#undef ___PF_ALL
+#define ___PF_ALL ___F_HEAP ___F_FP ___F_R0 ___F_R1 ___F_R2 ___F_R3
+#undef ___PS_ALL
+#define ___PS_ALL ___S_HEAP ___S_FP ___S_R1 ___S_R2 ___S_R3
 ___BEGIN_P_COD
 ___BEGIN_P_HLBL
 ___DEF_P_HLBL_INTRO
@@ -6876,12 +7427,19 @@ ___END_P_COD
 #define ___PR_ALL ___R_FP ___R_R1 ___R_R2
 #undef ___PW_ALL
 #define ___PW_ALL ___W_R1 ___W_R2
+#undef ___PV_ALL
+#define ___PV_ALL ___V_FP ___V_R1 ___V_R2
+#undef ___PF_ALL
+#define ___PF_ALL ___F_FP ___F_R1 ___F_R2
+#undef ___PS_ALL
+#define ___PS_ALL ___S_R1 ___S_R2
 ___BEGIN_P_COD
 ___BEGIN_P_HLBL
-___DEF_P_HLBL_INTRO
+___DEF_P_HLBL(___L_c_23_mem_2d_opnd_3f_)
 ___DEF_P_HLBL(___L0_c_23_mem_2d_opnd_3f_)
 ___DEF_P_HLBL(___L1_c_23_mem_2d_opnd_3f_)
 ___END_P_HLBL
+___FIXED_ENTRY(___L_c_23_mem_2d_opnd_3f_)
 ___BEGIN_P_SW
 ___DEF_SLBL(0,___L0_c_23_mem_2d_opnd_3f_)
    ___IF_NARGS_EQ(1,___NOTHING)
@@ -6891,7 +7449,7 @@ ___DEF_GLBL(___L_c_23_mem_2d_opnd_3f_)
    ___SET_R1(___SYM_mem_2d_opnd)
    ___POLL(1)
 ___DEF_SLBL(1,___L1_c_23_mem_2d_opnd_3f_)
-   ___JUMPINT(___SET_NARGS(2),___PRC(201),___L_c_23_tagged_2d_object_3f_)
+   ___JUMPINTFIXED(___SET_NARGS(2),___PRC(201),___L_c_23_tagged_2d_object_3f_,___H_c_23_tagged_2d_object_3f_)
 ___END_P_SW
 ___END_P_COD
 
@@ -6905,12 +7463,19 @@ ___END_P_COD
 #define ___PR_ALL ___R_FP ___R_R2
 #undef ___PW_ALL
 #define ___PW_ALL ___W_R2
+#undef ___PV_ALL
+#define ___PV_ALL ___V_FP ___V_R2
+#undef ___PF_ALL
+#define ___PF_ALL ___F_FP ___F_R2
+#undef ___PS_ALL
+#define ___PS_ALL ___S_R2
 ___BEGIN_P_COD
 ___BEGIN_P_HLBL
-___DEF_P_HLBL_INTRO
+___DEF_P_HLBL(___L_c_23_mem_2d_opnd_2d_base)
 ___DEF_P_HLBL(___L0_c_23_mem_2d_opnd_2d_base)
 ___DEF_P_HLBL(___L1_c_23_mem_2d_opnd_2d_base)
 ___END_P_HLBL
+___FIXED_ENTRY(___L_c_23_mem_2d_opnd_2d_base)
 ___BEGIN_P_SW
 ___DEF_SLBL(0,___L0_c_23_mem_2d_opnd_2d_base)
    ___IF_NARGS_EQ(1,___NOTHING)
@@ -6919,7 +7484,7 @@ ___DEF_GLBL(___L_c_23_mem_2d_opnd_2d_base)
    ___SET_R2(___FIX(1L))
    ___POLL(1)
 ___DEF_SLBL(1,___L1_c_23_mem_2d_opnd_2d_base)
-   ___JUMPPRM(___SET_NARGS(2),___PRM__23__23_list_2d_ref)
+   ___JUMPPRMFIXED(___SET_NARGS(2),___PRM__23__23_list_2d_ref)
 ___END_P_SW
 ___END_P_COD
 
@@ -6933,12 +7498,19 @@ ___END_P_COD
 #define ___PR_ALL ___R_FP ___R_R2
 #undef ___PW_ALL
 #define ___PW_ALL ___W_R2
+#undef ___PV_ALL
+#define ___PV_ALL ___V_FP ___V_R2
+#undef ___PF_ALL
+#define ___PF_ALL ___F_FP ___F_R2
+#undef ___PS_ALL
+#define ___PS_ALL ___S_R2
 ___BEGIN_P_COD
 ___BEGIN_P_HLBL
-___DEF_P_HLBL_INTRO
+___DEF_P_HLBL(___L_c_23_mem_2d_opnd_2d_offset)
 ___DEF_P_HLBL(___L0_c_23_mem_2d_opnd_2d_offset)
 ___DEF_P_HLBL(___L1_c_23_mem_2d_opnd_2d_offset)
 ___END_P_HLBL
+___FIXED_ENTRY(___L_c_23_mem_2d_opnd_2d_offset)
 ___BEGIN_P_SW
 ___DEF_SLBL(0,___L0_c_23_mem_2d_opnd_2d_offset)
    ___IF_NARGS_EQ(1,___NOTHING)
@@ -6947,7 +7519,7 @@ ___DEF_GLBL(___L_c_23_mem_2d_opnd_2d_offset)
    ___SET_R2(___FIX(2L))
    ___POLL(1)
 ___DEF_SLBL(1,___L1_c_23_mem_2d_opnd_2d_offset)
-   ___JUMPPRM(___SET_NARGS(2),___PRM__23__23_list_2d_ref)
+   ___JUMPPRMFIXED(___SET_NARGS(2),___PRM__23__23_list_2d_ref)
 ___END_P_SW
 ___END_P_COD
 
@@ -6961,12 +7533,19 @@ ___END_P_COD
 #define ___PR_ALL ___R_FP ___R_R2
 #undef ___PW_ALL
 #define ___PW_ALL ___W_R2
+#undef ___PV_ALL
+#define ___PV_ALL ___V_FP ___V_R2
+#undef ___PF_ALL
+#define ___PF_ALL ___F_FP ___F_R2
+#undef ___PS_ALL
+#define ___PS_ALL ___S_R2
 ___BEGIN_P_COD
 ___BEGIN_P_HLBL
-___DEF_P_HLBL_INTRO
+___DEF_P_HLBL(___L_c_23_mem_2d_opnd_2d_reg_2d_offset)
 ___DEF_P_HLBL(___L0_c_23_mem_2d_opnd_2d_reg_2d_offset)
 ___DEF_P_HLBL(___L1_c_23_mem_2d_opnd_2d_reg_2d_offset)
 ___END_P_HLBL
+___FIXED_ENTRY(___L_c_23_mem_2d_opnd_2d_reg_2d_offset)
 ___BEGIN_P_SW
 ___DEF_SLBL(0,___L0_c_23_mem_2d_opnd_2d_reg_2d_offset)
    ___IF_NARGS_EQ(1,___NOTHING)
@@ -6975,7 +7554,7 @@ ___DEF_GLBL(___L_c_23_mem_2d_opnd_2d_reg_2d_offset)
    ___SET_R2(___FIX(3L))
    ___POLL(1)
 ___DEF_SLBL(1,___L1_c_23_mem_2d_opnd_2d_reg_2d_offset)
-   ___JUMPPRM(___SET_NARGS(2),___PRM__23__23_list_2d_ref)
+   ___JUMPPRMFIXED(___SET_NARGS(2),___PRM__23__23_list_2d_ref)
 ___END_P_SW
 ___END_P_COD
 
@@ -6989,12 +7568,19 @@ ___END_P_COD
 #define ___PR_ALL ___R_FP ___R_R2
 #undef ___PW_ALL
 #define ___PW_ALL ___W_R2
+#undef ___PV_ALL
+#define ___PV_ALL ___V_FP ___V_R2
+#undef ___PF_ALL
+#define ___PF_ALL ___F_FP ___F_R2
+#undef ___PS_ALL
+#define ___PS_ALL ___S_R2
 ___BEGIN_P_COD
 ___BEGIN_P_HLBL
-___DEF_P_HLBL_INTRO
+___DEF_P_HLBL(___L_c_23_mem_2d_opnd_2d_scale)
 ___DEF_P_HLBL(___L0_c_23_mem_2d_opnd_2d_scale)
 ___DEF_P_HLBL(___L1_c_23_mem_2d_opnd_2d_scale)
 ___END_P_HLBL
+___FIXED_ENTRY(___L_c_23_mem_2d_opnd_2d_scale)
 ___BEGIN_P_SW
 ___DEF_SLBL(0,___L0_c_23_mem_2d_opnd_2d_scale)
    ___IF_NARGS_EQ(1,___NOTHING)
@@ -7003,7 +7589,7 @@ ___DEF_GLBL(___L_c_23_mem_2d_opnd_2d_scale)
    ___SET_R2(___FIX(4L))
    ___POLL(1)
 ___DEF_SLBL(1,___L1_c_23_mem_2d_opnd_2d_scale)
-   ___JUMPPRM(___SET_NARGS(2),___PRM__23__23_list_2d_ref)
+   ___JUMPPRMFIXED(___SET_NARGS(2),___PRM__23__23_list_2d_ref)
 ___END_P_SW
 ___END_P_COD
 
@@ -7017,6 +7603,12 @@ ___END_P_COD
 #define ___PR_ALL ___R_HEAP ___R_R0 ___R_R1 ___R_R2
 #undef ___PW_ALL
 #define ___PW_ALL ___W_HEAP ___W_R1 ___W_R2
+#undef ___PV_ALL
+#define ___PV_ALL ___V_HEAP ___V_R0 ___V_R1 ___V_R2
+#undef ___PF_ALL
+#define ___PF_ALL ___F_HEAP ___F_R0 ___F_R1 ___F_R2
+#undef ___PS_ALL
+#define ___PS_ALL ___S_HEAP ___S_R1 ___S_R2
 ___BEGIN_P_COD
 ___BEGIN_P_HLBL
 ___DEF_P_HLBL_INTRO
@@ -7050,12 +7642,19 @@ ___END_P_COD
 #define ___PR_ALL ___R_FP ___R_R1 ___R_R2
 #undef ___PW_ALL
 #define ___PW_ALL ___W_R1 ___W_R2
+#undef ___PV_ALL
+#define ___PV_ALL ___V_FP ___V_R1 ___V_R2
+#undef ___PF_ALL
+#define ___PF_ALL ___F_FP ___F_R1 ___F_R2
+#undef ___PS_ALL
+#define ___PS_ALL ___S_R1 ___S_R2
 ___BEGIN_P_COD
 ___BEGIN_P_HLBL
-___DEF_P_HLBL_INTRO
+___DEF_P_HLBL(___L_c_23_lbl_2d_opnd_3f_)
 ___DEF_P_HLBL(___L0_c_23_lbl_2d_opnd_3f_)
 ___DEF_P_HLBL(___L1_c_23_lbl_2d_opnd_3f_)
 ___END_P_HLBL
+___FIXED_ENTRY(___L_c_23_lbl_2d_opnd_3f_)
 ___BEGIN_P_SW
 ___DEF_SLBL(0,___L0_c_23_lbl_2d_opnd_3f_)
    ___IF_NARGS_EQ(1,___NOTHING)
@@ -7065,7 +7664,7 @@ ___DEF_GLBL(___L_c_23_lbl_2d_opnd_3f_)
    ___SET_R1(___SYM_lbl_2d_opnd)
    ___POLL(1)
 ___DEF_SLBL(1,___L1_c_23_lbl_2d_opnd_3f_)
-   ___JUMPINT(___SET_NARGS(2),___PRC(201),___L_c_23_tagged_2d_object_3f_)
+   ___JUMPINTFIXED(___SET_NARGS(2),___PRC(201),___L_c_23_tagged_2d_object_3f_,___H_c_23_tagged_2d_object_3f_)
 ___END_P_SW
 ___END_P_COD
 
@@ -7079,11 +7678,18 @@ ___END_P_COD
 #define ___PR_ALL ___R_R0 ___R_R1
 #undef ___PW_ALL
 #define ___PW_ALL ___W_R1
+#undef ___PV_ALL
+#define ___PV_ALL ___V_R0 ___V_R1
+#undef ___PF_ALL
+#define ___PF_ALL ___F_R0 ___F_R1
+#undef ___PS_ALL
+#define ___PS_ALL ___S_R1
 ___BEGIN_P_COD
 ___BEGIN_P_HLBL
-___DEF_P_HLBL_INTRO
+___DEF_P_HLBL(___L_c_23_lbl_2d_opnd_2d_label)
 ___DEF_P_HLBL(___L0_c_23_lbl_2d_opnd_2d_label)
 ___END_P_HLBL
+___FIXED_ENTRY(___L_c_23_lbl_2d_opnd_2d_label)
 ___BEGIN_P_SW
 ___DEF_SLBL(0,___L0_c_23_lbl_2d_opnd_2d_label)
    ___IF_NARGS_EQ(1,___NOTHING)
@@ -7104,11 +7710,18 @@ ___END_P_COD
 #define ___PR_ALL ___R_R0 ___R_R1
 #undef ___PW_ALL
 #define ___PW_ALL ___W_R1
+#undef ___PV_ALL
+#define ___PV_ALL ___V_R0 ___V_R1
+#undef ___PF_ALL
+#define ___PF_ALL ___F_R0 ___F_R1
+#undef ___PS_ALL
+#define ___PS_ALL ___S_R1
 ___BEGIN_P_COD
 ___BEGIN_P_HLBL
-___DEF_P_HLBL_INTRO
+___DEF_P_HLBL(___L_c_23_lbl_2d_opnd_2d_offset)
 ___DEF_P_HLBL(___L0_c_23_lbl_2d_opnd_2d_offset)
 ___END_P_HLBL
+___FIXED_ENTRY(___L_c_23_lbl_2d_opnd_2d_offset)
 ___BEGIN_P_SW
 ___DEF_SLBL(0,___L0_c_23_lbl_2d_opnd_2d_offset)
    ___IF_NARGS_EQ(1,___NOTHING)
@@ -7129,12 +7742,19 @@ ___END_P_COD
 #define ___PR_ALL ___R_HEAP ___R_R0 ___R_R1
 #undef ___PW_ALL
 #define ___PW_ALL ___W_HEAP ___W_R1
+#undef ___PV_ALL
+#define ___PV_ALL ___V_HEAP ___V_R0 ___V_R1
+#undef ___PF_ALL
+#define ___PF_ALL ___F_HEAP ___F_R0 ___F_R1
+#undef ___PS_ALL
+#define ___PS_ALL ___S_HEAP ___S_R1
 ___BEGIN_P_COD
 ___BEGIN_P_HLBL
-___DEF_P_HLBL_INTRO
+___DEF_P_HLBL(___L_c_23_glo_2d_opnd)
 ___DEF_P_HLBL(___L0_c_23_glo_2d_opnd)
 ___DEF_P_HLBL(___L1_c_23_glo_2d_opnd)
 ___END_P_HLBL
+___FIXED_ENTRY(___L_c_23_glo_2d_opnd)
 ___BEGIN_P_SW
 ___DEF_SLBL(0,___L0_c_23_glo_2d_opnd)
    ___IF_NARGS_EQ(1,___NOTHING)
@@ -7160,12 +7780,19 @@ ___END_P_COD
 #define ___PR_ALL ___R_FP ___R_R1 ___R_R2
 #undef ___PW_ALL
 #define ___PW_ALL ___W_R1 ___W_R2
+#undef ___PV_ALL
+#define ___PV_ALL ___V_FP ___V_R1 ___V_R2
+#undef ___PF_ALL
+#define ___PF_ALL ___F_FP ___F_R1 ___F_R2
+#undef ___PS_ALL
+#define ___PS_ALL ___S_R1 ___S_R2
 ___BEGIN_P_COD
 ___BEGIN_P_HLBL
-___DEF_P_HLBL_INTRO
+___DEF_P_HLBL(___L_c_23_glo_2d_opnd_3f_)
 ___DEF_P_HLBL(___L0_c_23_glo_2d_opnd_3f_)
 ___DEF_P_HLBL(___L1_c_23_glo_2d_opnd_3f_)
 ___END_P_HLBL
+___FIXED_ENTRY(___L_c_23_glo_2d_opnd_3f_)
 ___BEGIN_P_SW
 ___DEF_SLBL(0,___L0_c_23_glo_2d_opnd_3f_)
    ___IF_NARGS_EQ(1,___NOTHING)
@@ -7175,7 +7802,7 @@ ___DEF_GLBL(___L_c_23_glo_2d_opnd_3f_)
    ___SET_R1(___SYM_glo_2d_opnd)
    ___POLL(1)
 ___DEF_SLBL(1,___L1_c_23_glo_2d_opnd_3f_)
-   ___JUMPINT(___SET_NARGS(2),___PRC(201),___L_c_23_tagged_2d_object_3f_)
+   ___JUMPINTFIXED(___SET_NARGS(2),___PRC(201),___L_c_23_tagged_2d_object_3f_,___H_c_23_tagged_2d_object_3f_)
 ___END_P_SW
 ___END_P_COD
 
@@ -7189,11 +7816,18 @@ ___END_P_COD
 #define ___PR_ALL ___R_R0 ___R_R1
 #undef ___PW_ALL
 #define ___PW_ALL ___W_R1
+#undef ___PV_ALL
+#define ___PV_ALL ___V_R0 ___V_R1
+#undef ___PF_ALL
+#define ___PF_ALL ___F_R0 ___F_R1
+#undef ___PS_ALL
+#define ___PS_ALL ___S_R1
 ___BEGIN_P_COD
 ___BEGIN_P_HLBL
-___DEF_P_HLBL_INTRO
+___DEF_P_HLBL(___L_c_23_glo_2d_opnd_2d_name)
 ___DEF_P_HLBL(___L0_c_23_glo_2d_opnd_2d_name)
 ___END_P_HLBL
+___FIXED_ENTRY(___L_c_23_glo_2d_opnd_2d_name)
 ___BEGIN_P_SW
 ___DEF_SLBL(0,___L0_c_23_glo_2d_opnd_2d_name)
    ___IF_NARGS_EQ(1,___NOTHING)
@@ -7215,9 +7849,16 @@ ___F64V2) ___D_F64(___F64V3)
 #define ___PR_ALL ___R_HEAP ___R_FP ___R_R0 ___R_R1 ___R_R2 ___R_R3 ___R_R4
 #undef ___PW_ALL
 #define ___PW_ALL ___W_HEAP ___W_FP ___W_R0 ___W_R1 ___W_R2 ___W_R3 ___W_R4
+#undef ___PV_ALL
+#define ___PV_ALL ___V_HEAP ___V_FP ___V_R0 ___V_R1 ___V_R2 ___V_R3 ___V_R4 ___D_F64(___F64V1) ___D_F64( \
+___F64V2) ___D_F64(___F64V3)
+#undef ___PF_ALL
+#define ___PF_ALL ___F_HEAP ___F_FP ___F_R0 ___F_R1 ___F_R2 ___F_R3 ___F_R4
+#undef ___PS_ALL
+#define ___PS_ALL ___S_HEAP ___S_FP ___S_R0 ___S_R1 ___S_R2 ___S_R3 ___S_R4
 ___BEGIN_P_COD
 ___BEGIN_P_HLBL
-___DEF_P_HLBL_INTRO
+___DEF_P_HLBL(___L_c_23_opnd_2d_with_2d_offset)
 ___DEF_P_HLBL(___L0_c_23_opnd_2d_with_2d_offset)
 ___DEF_P_HLBL(___L1_c_23_opnd_2d_with_2d_offset)
 ___DEF_P_HLBL(___L2_c_23_opnd_2d_with_2d_offset)
@@ -7237,6 +7878,7 @@ ___DEF_P_HLBL(___L15_c_23_opnd_2d_with_2d_offset)
 ___DEF_P_HLBL(___L16_c_23_opnd_2d_with_2d_offset)
 ___DEF_P_HLBL(___L17_c_23_opnd_2d_with_2d_offset)
 ___END_P_HLBL
+___FIXED_ENTRY(___L_c_23_opnd_2d_with_2d_offset)
 ___BEGIN_P_SW
 ___DEF_SLBL(0,___L0_c_23_opnd_2d_with_2d_offset)
    ___IF_NARGS_EQ(2,___NOTHING)
@@ -7247,7 +7889,7 @@ ___DEF_GLBL(___L_c_23_opnd_2d_with_2d_offset)
    ___END_IF
    ___POLL(1)
 ___DEF_SLBL(1,___L1_c_23_opnd_2d_with_2d_offset)
-   ___SET_NARGS(2) ___JUMPINT(___NOTHING,___PRC(226),___L0_c_23_mem_2d_opnd)
+   ___SET_NARGS(2) ___JUMPINTHOST(___NOTHING,___PRC(226),___L0_c_23_mem_2d_opnd,___H_c_23_mem_2d_opnd)
 ___DEF_GLBL(___L18_c_23_opnd_2d_with_2d_offset)
    ___SET_STK(1,___R0)
    ___SET_STK(2,___R1)
@@ -7258,7 +7900,7 @@ ___DEF_GLBL(___L18_c_23_opnd_2d_with_2d_offset)
    ___POLL(2)
 ___DEF_SLBL(2,___L2_c_23_opnd_2d_with_2d_offset)
    ___SET_R0(___LBL(3))
-   ___JUMPINT(___SET_NARGS(2),___PRC(201),___L_c_23_tagged_2d_object_3f_)
+   ___JUMPINTFIXED(___SET_NARGS(2),___PRC(201),___L_c_23_tagged_2d_object_3f_,___H_c_23_tagged_2d_object_3f_)
 ___DEF_SLBL(3,___L3_c_23_opnd_2d_with_2d_offset)
    ___IF(___NOT(___NOTFALSEP(___R1)))
    ___GOTO(___L24_c_23_opnd_2d_with_2d_offset)
@@ -7266,13 +7908,13 @@ ___DEF_SLBL(3,___L3_c_23_opnd_2d_with_2d_offset)
    ___SET_R1(___STK(-6))
    ___SET_R2(___FIX(1L))
    ___SET_R0(___LBL(4))
-   ___JUMPPRM(___SET_NARGS(2),___PRM__23__23_list_2d_ref)
+   ___JUMPPRMFIXED(___SET_NARGS(2),___PRM__23__23_list_2d_ref)
 ___DEF_SLBL(4,___L4_c_23_opnd_2d_with_2d_offset)
    ___SET_STK(-4,___R1)
    ___SET_R1(___STK(-6))
    ___SET_R2(___FIX(2L))
    ___SET_R0(___LBL(5))
-   ___JUMPPRM(___SET_NARGS(2),___PRM__23__23_list_2d_ref)
+   ___JUMPPRMFIXED(___SET_NARGS(2),___PRM__23__23_list_2d_ref)
 ___DEF_SLBL(5,___L5_c_23_opnd_2d_with_2d_offset)
    ___IF(___NOT(___FIXNUMSP(___FIXNUMSP2(___FIXNUMSP1(___STK(-5)),___R1))))
    ___GOTO(___L22_c_23_opnd_2d_with_2d_offset)
@@ -7338,7 +7980,7 @@ ___DEF_GLBL(___L24_c_23_opnd_2d_with_2d_offset)
    ___SET_R2(___STK(-6))
    ___SET_R1(___SYM_lbl_2d_opnd)
    ___SET_R0(___LBL(12))
-   ___JUMPINT(___SET_NARGS(2),___PRC(201),___L_c_23_tagged_2d_object_3f_)
+   ___JUMPINTFIXED(___SET_NARGS(2),___PRC(201),___L_c_23_tagged_2d_object_3f_,___H_c_23_tagged_2d_object_3f_)
 ___DEF_SLBL(12,___L12_c_23_opnd_2d_with_2d_offset)
    ___IF(___NOT(___NOTFALSEP(___R1)))
    ___GOTO(___L29_c_23_opnd_2d_with_2d_offset)
@@ -7399,7 +8041,7 @@ ___DEF_GLBL(___L29_c_23_opnd_2d_with_2d_offset)
    ___POLL(17)
 ___DEF_SLBL(17,___L17_c_23_opnd_2d_with_2d_offset)
    ___ADJFP(-8)
-   ___JUMPGLONOTSAFE(___SET_NARGS(2),244,___G_c_23_compiler_2d_internal_2d_error)
+   ___JUMPGLONOTSAFE(___SET_NARGS(2),243,___G_c_23_compiler_2d_internal_2d_error)
 ___END_P_SW
 ___END_P_COD
 
@@ -7414,9 +8056,16 @@ ___F64V2) ___D_F64(___F64V3)
 #define ___PR_ALL ___R_HEAP ___R_FP ___R_R0 ___R_R1 ___R_R2 ___R_R3 ___R_R4
 #undef ___PW_ALL
 #define ___PW_ALL ___W_HEAP ___W_FP ___W_R0 ___W_R1 ___W_R2 ___W_R3 ___W_R4
+#undef ___PV_ALL
+#define ___PV_ALL ___V_HEAP ___V_FP ___V_R0 ___V_R1 ___V_R2 ___V_R3 ___V_R4 ___D_F64(___F64V1) ___D_F64( \
+___F64V2) ___D_F64(___F64V3)
+#undef ___PF_ALL
+#define ___PF_ALL ___F_HEAP ___F_FP ___F_R0 ___F_R1 ___F_R2 ___F_R3 ___F_R4
+#undef ___PS_ALL
+#define ___PS_ALL ___S_HEAP ___S_FP ___S_R0 ___S_R1 ___S_R2 ___S_R3 ___S_R4
 ___BEGIN_P_COD
 ___BEGIN_P_HLBL
-___DEF_P_HLBL_INTRO
+___DEF_P_HLBL(___L_c_23_make_2d_opnd)
 ___DEF_P_HLBL(___L0_c_23_make_2d_opnd)
 ___DEF_P_HLBL(___L1_c_23_make_2d_opnd)
 ___DEF_P_HLBL(___L2_c_23_make_2d_opnd)
@@ -7455,6 +8104,7 @@ ___DEF_P_HLBL(___L34_c_23_make_2d_opnd)
 ___DEF_P_HLBL(___L35_c_23_make_2d_opnd)
 ___DEF_P_HLBL(___L36_c_23_make_2d_opnd)
 ___END_P_HLBL
+___FIXED_ENTRY(___L_c_23_make_2d_opnd)
 ___BEGIN_P_SW
 ___DEF_SLBL(0,___L0_c_23_make_2d_opnd)
    ___IF_NARGS_EQ(2,___NOTHING)
@@ -7467,29 +8117,29 @@ ___DEF_GLBL(___L_c_23_make_2d_opnd)
    ___POLL(1)
 ___DEF_SLBL(1,___L1_c_23_make_2d_opnd)
    ___SET_R0(___LBL(2))
-   ___JUMPGLONOTSAFE(___SET_NARGS(1),201,___G___codegen_23_codegen_2d_context_2d_current_2d_proc)
+   ___JUMPGLONOTSAFE(___SET_NARGS(1),200,___G___codegen_23_codegen_2d_context_2d_current_2d_proc)
 ___DEF_SLBL(2,___L2_c_23_make_2d_opnd)
    ___SET_STK(-4,___R1)
    ___SET_R1(___STK(-6))
    ___SET_R0(___LBL(3))
-   ___JUMPGLONOTSAFE(___SET_NARGS(1),199,___G___codegen_23_codegen_2d_context_2d_current_2d_code)
+   ___JUMPGLONOTSAFE(___SET_NARGS(1),198,___G___codegen_23_codegen_2d_context_2d_current_2d_code)
 ___DEF_SLBL(3,___L3_c_23_make_2d_opnd)
    ___SET_STK(-3,___R1)
    ___SET_R1(___STK(-5))
    ___SET_R0(___LBL(4))
-   ___JUMPGLONOTSAFE(___SET_NARGS(1),297,___G_c_23_reg_3f_)
+   ___JUMPGLONOTSAFE(___SET_NARGS(1),296,___G_c_23_reg_3f_)
 ___DEF_SLBL(4,___L4_c_23_make_2d_opnd)
    ___IF(___NOT(___NOTFALSEP(___R1)))
    ___GOTO(___L37_c_23_make_2d_opnd)
    ___END_IF
    ___SET_R1(___STK(-5))
    ___SET_R0(___LBL(5))
-   ___JUMPGLONOTSAFE(___SET_NARGS(1),296,___G_c_23_reg_2d_num)
+   ___JUMPGLONOTSAFE(___SET_NARGS(1),295,___G_c_23_reg_2d_num)
 ___DEF_SLBL(5,___L5_c_23_make_2d_opnd)
    ___SET_STK(-5,___R1)
    ___SET_R1(___STK(-6))
    ___SET_R0(___LBL(6))
-   ___JUMPINT(___SET_NARGS(1),___PRC(66),___L_c_23_get_2d_registers)
+   ___JUMPINTFIXED(___SET_NARGS(1),___PRC(66),___L_c_23_get_2d_registers,___H_c_23_get_2d_registers)
 ___DEF_SLBL(6,___L6_c_23_make_2d_opnd)
    ___SET_R1(___VECTORREF(___R1,___STK(-5)))
    ___ADJFP(-8)
@@ -7497,19 +8147,19 @@ ___DEF_SLBL(6,___L6_c_23_make_2d_opnd)
 ___DEF_GLBL(___L37_c_23_make_2d_opnd)
    ___SET_R1(___STK(-5))
    ___SET_R0(___LBL(7))
-   ___JUMPGLONOTSAFE(___SET_NARGS(1),302,___G_c_23_stk_3f_)
+   ___JUMPGLONOTSAFE(___SET_NARGS(1),301,___G_c_23_stk_3f_)
 ___DEF_SLBL(7,___L7_c_23_make_2d_opnd)
    ___IF(___NOT(___NOTFALSEP(___R1)))
    ___GOTO(___L38_c_23_make_2d_opnd)
    ___END_IF
    ___SET_R1(___STK(-3))
    ___SET_R0(___LBL(8))
-   ___JUMPINT(___SET_NARGS(1),___PRC(1690),___L_c_23_proc_2d_lbl_2d_frame_2d_size)
+   ___JUMPINTFIXED(___SET_NARGS(1),___PRC(1705),___L_c_23_proc_2d_lbl_2d_frame_2d_size,___H_c_23_proc_2d_lbl_2d_frame_2d_size)
 ___DEF_SLBL(8,___L8_c_23_make_2d_opnd)
    ___SET_STK(-4,___R1)
    ___SET_R1(___STK(-5))
    ___SET_R0(___LBL(9))
-   ___JUMPGLONOTSAFE(___SET_NARGS(1),301,___G_c_23_stk_2d_num)
+   ___JUMPGLONOTSAFE(___SET_NARGS(1),300,___G_c_23_stk_2d_num)
 ___DEF_SLBL(9,___L9_c_23_make_2d_opnd)
    ___SET_R3(___R1)
    ___SET_R1(___STK(-6))
@@ -7518,18 +8168,18 @@ ___DEF_SLBL(9,___L9_c_23_make_2d_opnd)
    ___POLL(10)
 ___DEF_SLBL(10,___L10_c_23_make_2d_opnd)
    ___ADJFP(-8)
-   ___JUMPINT(___SET_NARGS(3),___PRC(337),___L_c_23_frame)
+   ___JUMPINTFIXED(___SET_NARGS(3),___PRC(337),___L_c_23_frame,___H_c_23_frame)
 ___DEF_GLBL(___L38_c_23_make_2d_opnd)
    ___SET_R1(___STK(-5))
    ___SET_R0(___LBL(11))
-   ___JUMPGLONOTSAFE(___SET_NARGS(1),285,___G_c_23_lbl_3f_)
+   ___JUMPGLONOTSAFE(___SET_NARGS(1),284,___G_c_23_lbl_3f_)
 ___DEF_SLBL(11,___L11_c_23_make_2d_opnd)
    ___IF(___NOT(___NOTFALSEP(___R1)))
    ___GOTO(___L45_c_23_make_2d_opnd)
    ___END_IF
    ___SET_R1(___STK(-5))
    ___SET_R0(___LBL(12))
-   ___JUMPGLONOTSAFE(___SET_NARGS(1),283,___G_c_23_lbl_2d_num)
+   ___JUMPGLONOTSAFE(___SET_NARGS(1),282,___G_c_23_lbl_2d_num)
 ___DEF_SLBL(12,___L12_c_23_make_2d_opnd)
    ___SET_R3(___R1)
    ___SET_R2(___STK(-4))
@@ -7550,18 +8200,18 @@ ___DEF_SLBL(14,___L14_c_23_make_2d_opnd)
 ___DEF_SLBL(15,___L15_c_23_make_2d_opnd)
 ___DEF_GLBL(___L39_c_23_make_2d_opnd)
    ___ADJFP(-8)
-   ___JUMPINT(___SET_NARGS(3),___PRC(149),___L_c_23_get_2d_proc_2d_label)
+   ___JUMPINTFIXED(___SET_NARGS(3),___PRC(149),___L_c_23_get_2d_proc_2d_label,___H_c_23_get_2d_proc_2d_label)
 ___DEF_GLBL(___L40_c_23_make_2d_opnd)
    ___SET_R1(___STK(-5))
    ___SET_R0(___LBL(16))
-   ___JUMPGLONOTSAFE(___SET_NARGS(1),271,___G_c_23_imm_2d_object_3f_)
+   ___JUMPGLONOTSAFE(___SET_NARGS(1),270,___G_c_23_imm_2d_object_3f_)
 ___DEF_SLBL(16,___L16_c_23_make_2d_opnd)
    ___IF(___NOTFALSEP(___R1))
    ___GOTO(___L44_c_23_make_2d_opnd)
    ___END_IF
    ___SET_R1(___STK(-5))
    ___SET_R0(___LBL(17))
-   ___JUMPGLONOTSAFE(___SET_NARGS(1),295,___G_c_23_ref_2d_object_3f_)
+   ___JUMPGLONOTSAFE(___SET_NARGS(1),294,___G_c_23_ref_2d_object_3f_)
 ___DEF_SLBL(17,___L17_c_23_make_2d_opnd)
    ___IF(___NOTFALSEP(___R1))
    ___GOTO(___L43_c_23_make_2d_opnd)
@@ -7583,15 +8233,15 @@ ___DEF_SLBL(19,___L19_c_23_make_2d_opnd)
 ___DEF_SLBL(20,___L20_c_23_make_2d_opnd)
 ___DEF_GLBL(___L41_c_23_make_2d_opnd)
    ___ADJFP(-8)
-   ___JUMPGLONOTSAFE(___SET_NARGS(2),244,___G_c_23_compiler_2d_internal_2d_error)
+   ___JUMPGLONOTSAFE(___SET_NARGS(2),243,___G_c_23_compiler_2d_internal_2d_error)
 ___DEF_GLBL(___L42_c_23_make_2d_opnd)
    ___SET_R1(___STK(-5))
    ___SET_R0(___LBL(21))
-   ___JUMPGLONOTSAFE(___SET_NARGS(1),288,___G_c_23_obj_2d_val)
+   ___JUMPGLONOTSAFE(___SET_NARGS(1),287,___G_c_23_obj_2d_val)
 ___DEF_SLBL(21,___L21_c_23_make_2d_opnd)
    ___SET_STK(-5,___R1)
    ___SET_R0(___LBL(14))
-   ___JUMPGLONOTSAFE(___SET_NARGS(1),293,___G_c_23_proc_2d_obj_3f_)
+   ___JUMPGLONOTSAFE(___SET_NARGS(1),292,___G_c_23_proc_2d_obj_3f_)
 ___DEF_GLBL(___L43_c_23_make_2d_opnd)
    ___BEGIN_ALLOC_LIST(2UL,___STK(-5))
    ___ADD_LIST_ELEM(1,___SYM_obj_2d_opnd)
@@ -7606,7 +8256,7 @@ ___DEF_GLBL(___L44_c_23_make_2d_opnd)
    ___SET_R1(___STK(-5))
    ___SET_R0(___LBL(23))
    ___ADJFP(-4)
-   ___JUMPGLONOTSAFE(___SET_NARGS(1),270,___G_c_23_imm_2d_encode)
+   ___JUMPGLONOTSAFE(___SET_NARGS(1),269,___G_c_23_imm_2d_encode)
 ___DEF_SLBL(23,___L23_c_23_make_2d_opnd)
    ___BEGIN_ALLOC_LIST(2UL,___R1)
    ___ADD_LIST_ELEM(1,___SYM_int_2d_opnd)
@@ -7620,24 +8270,24 @@ ___DEF_SLBL(24,___L24_c_23_make_2d_opnd)
 ___DEF_GLBL(___L45_c_23_make_2d_opnd)
    ___SET_R1(___STK(-5))
    ___SET_R0(___LBL(25))
-   ___JUMPGLONOTSAFE(___SET_NARGS(1),235,___G_c_23_clo_3f_)
+   ___JUMPGLONOTSAFE(___SET_NARGS(1),234,___G_c_23_clo_3f_)
 ___DEF_SLBL(25,___L25_c_23_make_2d_opnd)
    ___IF(___NOT(___NOTFALSEP(___R1)))
    ___GOTO(___L53_c_23_make_2d_opnd)
    ___END_IF
    ___SET_R1(___STK(-6))
    ___SET_R0(___LBL(26))
-   ___JUMPINT(___SET_NARGS(1),___PRC(414),___L_c_23_get_2d_self_2d_register)
+   ___JUMPINTFIXED(___SET_NARGS(1),___PRC(414),___L_c_23_get_2d_self_2d_register,___H_c_23_get_2d_self_2d_register)
 ___DEF_SLBL(26,___L26_c_23_make_2d_opnd)
    ___SET_STK(-4,___R1)
    ___SET_R1(___STK(-6))
    ___SET_R0(___LBL(27))
-   ___JUMPINT(___SET_NARGS(1),___PRC(37),___L_c_23_get_2d_word_2d_width)
+   ___JUMPINTFIXED(___SET_NARGS(1),___PRC(37),___L_c_23_get_2d_word_2d_width,___H_c_23_get_2d_word_2d_width)
 ___DEF_SLBL(27,___L27_c_23_make_2d_opnd)
    ___SET_STK(-6,___R1)
    ___SET_R1(___STK(-5))
    ___SET_R0(___LBL(28))
-   ___JUMPGLONOTSAFE(___SET_NARGS(1),234,___G_c_23_clo_2d_index)
+   ___JUMPGLONOTSAFE(___SET_NARGS(1),233,___G_c_23_clo_2d_index)
 ___DEF_SLBL(28,___L28_c_23_make_2d_opnd)
    ___IF(___NOT(___FIXNUMSP(___FIXNUMSP2(___FIXNUMSP1(___STK(-6)),___R1))))
    ___GOTO(___L51_c_23_make_2d_opnd)
@@ -7668,7 +8318,7 @@ ___DEF_GLBL(___L48_c_23_make_2d_opnd)
    ___POLL(30)
 ___DEF_SLBL(30,___L30_c_23_make_2d_opnd)
    ___ADJFP(-8)
-   ___SET_NARGS(2) ___JUMPINT(___NOTHING,___PRC(226),___L0_c_23_mem_2d_opnd)
+   ___SET_NARGS(2) ___JUMPINTHOST(___NOTHING,___PRC(226),___L0_c_23_mem_2d_opnd,___H_c_23_mem_2d_opnd)
 ___DEF_SLBL(31,___L31_c_23_make_2d_opnd)
    ___SET_R2(___R1)
    ___IF(___FIXNUMP(___R2))
@@ -7705,19 +8355,19 @@ ___DEF_GLBL(___L52_c_23_make_2d_opnd)
 ___DEF_GLBL(___L53_c_23_make_2d_opnd)
    ___SET_R1(___STK(-5))
    ___SET_R0(___LBL(34))
-   ___JUMPGLONOTSAFE(___SET_NARGS(1),261,___G_c_23_glo_3f_)
+   ___JUMPGLONOTSAFE(___SET_NARGS(1),260,___G_c_23_glo_3f_)
 ___DEF_SLBL(34,___L34_c_23_make_2d_opnd)
    ___IF(___NOTFALSEP(___R1))
    ___GOTO(___L54_c_23_make_2d_opnd)
    ___END_IF
    ___SET_R1(___STK(-5))
    ___SET_R0(___LBL(19))
-   ___JUMPGLONOTSAFE(___SET_NARGS(1),289,___G_c_23_obj_3f_)
+   ___JUMPGLONOTSAFE(___SET_NARGS(1),288,___G_c_23_obj_3f_)
 ___DEF_GLBL(___L54_c_23_make_2d_opnd)
    ___SET_R1(___STK(-5))
    ___SET_R0(___LBL(35))
    ___ADJFP(-4)
-   ___JUMPGLONOTSAFE(___SET_NARGS(1),260,___G_c_23_glo_2d_name)
+   ___JUMPGLONOTSAFE(___SET_NARGS(1),259,___G_c_23_glo_2d_name)
 ___DEF_SLBL(35,___L35_c_23_make_2d_opnd)
    ___BEGIN_ALLOC_LIST(2UL,___R1)
    ___ADD_LIST_ELEM(1,___SYM_glo_2d_opnd)
@@ -7741,9 +8391,15 @@ ___END_P_COD
 #define ___PR_ALL ___R_HEAP ___R_FP ___R_R0 ___R_R1 ___R_R2 ___R_R4
 #undef ___PW_ALL
 #define ___PW_ALL ___W_HEAP ___W_FP ___W_R0 ___W_R1 ___W_R2 ___W_R4
+#undef ___PV_ALL
+#define ___PV_ALL ___V_HEAP ___V_FP ___V_R0 ___V_R1 ___V_R2 ___V_R4
+#undef ___PF_ALL
+#define ___PF_ALL ___F_HEAP ___F_FP ___F_R0 ___F_R1 ___F_R2 ___F_R4
+#undef ___PS_ALL
+#define ___PS_ALL ___S_HEAP ___S_FP ___S_R0 ___S_R1 ___S_R2 ___S_R4
 ___BEGIN_P_COD
 ___BEGIN_P_HLBL
-___DEF_P_HLBL_INTRO
+___DEF_P_HLBL(___L_c_23_make_2d_obj_2d_opnd)
 ___DEF_P_HLBL(___L0_c_23_make_2d_obj_2d_opnd)
 ___DEF_P_HLBL(___L1_c_23_make_2d_obj_2d_opnd)
 ___DEF_P_HLBL(___L2_c_23_make_2d_obj_2d_opnd)
@@ -7753,6 +8409,7 @@ ___DEF_P_HLBL(___L5_c_23_make_2d_obj_2d_opnd)
 ___DEF_P_HLBL(___L6_c_23_make_2d_obj_2d_opnd)
 ___DEF_P_HLBL(___L7_c_23_make_2d_obj_2d_opnd)
 ___END_P_HLBL
+___FIXED_ENTRY(___L_c_23_make_2d_obj_2d_opnd)
 ___BEGIN_P_SW
 ___DEF_SLBL(0,___L0_c_23_make_2d_obj_2d_opnd)
    ___IF_NARGS_EQ(1,___NOTHING)
@@ -7764,14 +8421,14 @@ ___DEF_GLBL(___L_c_23_make_2d_obj_2d_opnd)
    ___POLL(1)
 ___DEF_SLBL(1,___L1_c_23_make_2d_obj_2d_opnd)
    ___SET_R0(___LBL(2))
-   ___JUMPGLONOTSAFE(___SET_NARGS(1),271,___G_c_23_imm_2d_object_3f_)
+   ___JUMPGLONOTSAFE(___SET_NARGS(1),270,___G_c_23_imm_2d_object_3f_)
 ___DEF_SLBL(2,___L2_c_23_make_2d_obj_2d_opnd)
    ___IF(___NOTFALSEP(___R1))
    ___GOTO(___L9_c_23_make_2d_obj_2d_opnd)
    ___END_IF
    ___SET_R1(___STK(-6))
    ___SET_R0(___LBL(3))
-   ___JUMPGLONOTSAFE(___SET_NARGS(1),295,___G_c_23_ref_2d_object_3f_)
+   ___JUMPGLONOTSAFE(___SET_NARGS(1),294,___G_c_23_ref_2d_object_3f_)
 ___DEF_SLBL(3,___L3_c_23_make_2d_obj_2d_opnd)
    ___IF(___NOTFALSEP(___R1))
    ___GOTO(___L8_c_23_make_2d_obj_2d_opnd)
@@ -7782,7 +8439,7 @@ ___DEF_SLBL(3,___L3_c_23_make_2d_obj_2d_opnd)
    ___POLL(4)
 ___DEF_SLBL(4,___L4_c_23_make_2d_obj_2d_opnd)
    ___ADJFP(-8)
-   ___JUMPGLONOTSAFE(___SET_NARGS(2),244,___G_c_23_compiler_2d_internal_2d_error)
+   ___JUMPGLONOTSAFE(___SET_NARGS(2),243,___G_c_23_compiler_2d_internal_2d_error)
 ___DEF_GLBL(___L8_c_23_make_2d_obj_2d_opnd)
    ___BEGIN_ALLOC_LIST(2UL,___STK(-6))
    ___ADD_LIST_ELEM(1,___SYM_obj_2d_opnd)
@@ -7797,7 +8454,7 @@ ___DEF_GLBL(___L9_c_23_make_2d_obj_2d_opnd)
    ___SET_R1(___STK(-6))
    ___SET_R0(___LBL(6))
    ___ADJFP(-4)
-   ___JUMPGLONOTSAFE(___SET_NARGS(1),270,___G_c_23_imm_2d_encode)
+   ___JUMPGLONOTSAFE(___SET_NARGS(1),269,___G_c_23_imm_2d_encode)
 ___DEF_SLBL(6,___L6_c_23_make_2d_obj_2d_opnd)
    ___BEGIN_ALLOC_LIST(2UL,___R1)
    ___ADD_LIST_ELEM(1,___SYM_int_2d_opnd)
@@ -7821,9 +8478,15 @@ ___END_P_COD
 #define ___PR_ALL ___R_FP ___R_R0 ___R_R1 ___R_R2 ___R_R4
 #undef ___PW_ALL
 #define ___PW_ALL ___W_FP ___W_R0 ___W_R1 ___W_R2 ___W_R4
+#undef ___PV_ALL
+#define ___PV_ALL ___V_FP ___V_R0 ___V_R1 ___V_R2 ___V_R4
+#undef ___PF_ALL
+#define ___PF_ALL ___F_FP ___F_R0 ___F_R1 ___F_R2 ___F_R4
+#undef ___PS_ALL
+#define ___PS_ALL ___S_FP ___S_R0 ___S_R1 ___S_R2 ___S_R4
 ___BEGIN_P_COD
 ___BEGIN_P_HLBL
-___DEF_P_HLBL_INTRO
+___DEF_P_HLBL(___L_c_23_opnd_2d_type)
 ___DEF_P_HLBL(___L0_c_23_opnd_2d_type)
 ___DEF_P_HLBL(___L1_c_23_opnd_2d_type)
 ___DEF_P_HLBL(___L2_c_23_opnd_2d_type)
@@ -7833,6 +8496,7 @@ ___DEF_P_HLBL(___L5_c_23_opnd_2d_type)
 ___DEF_P_HLBL(___L6_c_23_opnd_2d_type)
 ___DEF_P_HLBL(___L7_c_23_opnd_2d_type)
 ___END_P_HLBL
+___FIXED_ENTRY(___L_c_23_opnd_2d_type)
 ___BEGIN_P_SW
 ___DEF_SLBL(0,___L0_c_23_opnd_2d_type)
    ___IF_NARGS_EQ(1,___NOTHING)
@@ -7849,7 +8513,7 @@ ___DEF_GLBL(___L_c_23_opnd_2d_type)
    ___POLL(1)
 ___DEF_SLBL(1,___L1_c_23_opnd_2d_type)
    ___SET_R0(___LBL(2))
-   ___JUMPINT(___SET_NARGS(2),___PRC(201),___L_c_23_tagged_2d_object_3f_)
+   ___JUMPINTFIXED(___SET_NARGS(2),___PRC(201),___L_c_23_tagged_2d_object_3f_,___H_c_23_tagged_2d_object_3f_)
 ___DEF_SLBL(2,___L2_c_23_opnd_2d_type)
    ___IF(___NOTFALSEP(___R1))
    ___GOTO(___L11_c_23_opnd_2d_type)
@@ -7857,7 +8521,7 @@ ___DEF_SLBL(2,___L2_c_23_opnd_2d_type)
    ___SET_R2(___STK(-6))
    ___SET_R1(___SYM_mem_2d_opnd)
    ___SET_R0(___LBL(3))
-   ___JUMPINT(___SET_NARGS(2),___PRC(201),___L_c_23_tagged_2d_object_3f_)
+   ___JUMPINTFIXED(___SET_NARGS(2),___PRC(201),___L_c_23_tagged_2d_object_3f_,___H_c_23_tagged_2d_object_3f_)
 ___DEF_SLBL(3,___L3_c_23_opnd_2d_type)
    ___IF(___NOTFALSEP(___R1))
    ___GOTO(___L10_c_23_opnd_2d_type)
@@ -7865,7 +8529,7 @@ ___DEF_SLBL(3,___L3_c_23_opnd_2d_type)
    ___SET_R2(___STK(-6))
    ___SET_R1(___SYM_lbl_2d_opnd)
    ___SET_R0(___LBL(4))
-   ___JUMPINT(___SET_NARGS(2),___PRC(201),___L_c_23_tagged_2d_object_3f_)
+   ___JUMPINTFIXED(___SET_NARGS(2),___PRC(201),___L_c_23_tagged_2d_object_3f_,___H_c_23_tagged_2d_object_3f_)
 ___DEF_SLBL(4,___L4_c_23_opnd_2d_type)
    ___IF(___NOTFALSEP(___R1))
    ___GOTO(___L9_c_23_opnd_2d_type)
@@ -7873,7 +8537,7 @@ ___DEF_SLBL(4,___L4_c_23_opnd_2d_type)
    ___SET_R2(___STK(-6))
    ___SET_R1(___SYM_obj_2d_opnd)
    ___SET_R0(___LBL(5))
-   ___JUMPINT(___SET_NARGS(2),___PRC(201),___L_c_23_tagged_2d_object_3f_)
+   ___JUMPINTFIXED(___SET_NARGS(2),___PRC(201),___L_c_23_tagged_2d_object_3f_,___H_c_23_tagged_2d_object_3f_)
 ___DEF_SLBL(5,___L5_c_23_opnd_2d_type)
    ___IF(___NOTFALSEP(___R1))
    ___GOTO(___L9_c_23_opnd_2d_type)
@@ -7881,7 +8545,7 @@ ___DEF_SLBL(5,___L5_c_23_opnd_2d_type)
    ___SET_R2(___STK(-6))
    ___SET_R1(___SYM_glo_2d_opnd)
    ___SET_R0(___LBL(6))
-   ___JUMPINT(___SET_NARGS(2),___PRC(201),___L_c_23_tagged_2d_object_3f_)
+   ___JUMPINTFIXED(___SET_NARGS(2),___PRC(201),___L_c_23_tagged_2d_object_3f_,___H_c_23_tagged_2d_object_3f_)
 ___DEF_SLBL(6,___L6_c_23_opnd_2d_type)
    ___IF(___NOTFALSEP(___R1))
    ___GOTO(___L8_c_23_opnd_2d_type)
@@ -7892,7 +8556,7 @@ ___DEF_SLBL(6,___L6_c_23_opnd_2d_type)
    ___POLL(7)
 ___DEF_SLBL(7,___L7_c_23_opnd_2d_type)
    ___ADJFP(-8)
-   ___JUMPGLONOTSAFE(___SET_NARGS(2),244,___G_c_23_compiler_2d_internal_2d_error)
+   ___JUMPGLONOTSAFE(___SET_NARGS(2),243,___G_c_23_compiler_2d_internal_2d_error)
 ___DEF_GLBL(___L8_c_23_opnd_2d_type)
    ___SET_R1(___SYM_ind)
    ___ADJFP(-8)
@@ -7926,9 +8590,16 @@ ___F64V2) ___D_F64(___F64V3) ___D_F64(___F64V4) ___D_F64(___F64V5)
 #define ___PR_ALL ___R_HEAP ___R_FP ___R_R0 ___R_R1 ___R_R2 ___R_R3 ___R_R4
 #undef ___PW_ALL
 #define ___PW_ALL ___W_HEAP ___W_FP ___W_R0 ___W_R1 ___W_R2 ___W_R3 ___W_R4
+#undef ___PV_ALL
+#define ___PV_ALL ___V_HEAP ___V_FP ___V_R0 ___V_R1 ___V_R2 ___V_R3 ___V_R4 ___D_F64(___F64V1) ___D_F64( \
+___F64V2) ___D_F64(___F64V3) ___D_F64(___F64V4) ___D_F64(___F64V5)
+#undef ___PF_ALL
+#define ___PF_ALL ___F_HEAP ___F_FP ___F_R0 ___F_R1 ___F_R2 ___F_R3 ___F_R4
+#undef ___PS_ALL
+#define ___PS_ALL ___S_HEAP ___S_FP ___S_R0 ___S_R1 ___S_R2 ___S_R3 ___S_R4
 ___BEGIN_P_COD
 ___BEGIN_P_HLBL
-___DEF_P_HLBL_INTRO
+___DEF_P_HLBL(___L_c_23_frame)
 ___DEF_P_HLBL(___L0_c_23_frame)
 ___DEF_P_HLBL(___L1_c_23_frame)
 ___DEF_P_HLBL(___L2_c_23_frame)
@@ -7949,6 +8620,7 @@ ___DEF_P_HLBL(___L16_c_23_frame)
 ___DEF_P_HLBL(___L17_c_23_frame)
 ___DEF_P_HLBL(___L18_c_23_frame)
 ___END_P_HLBL
+___FIXED_ENTRY(___L_c_23_frame)
 ___BEGIN_P_SW
 ___DEF_SLBL(0,___L0_c_23_frame)
    ___IF_NARGS_EQ(3,___NOTHING)
@@ -7962,11 +8634,11 @@ ___DEF_GLBL(___L_c_23_frame)
    ___POLL(1)
 ___DEF_SLBL(1,___L1_c_23_frame)
    ___SET_R0(___LBL(2))
-   ___JUMPGLONOTSAFE(___SET_NARGS(1),216,___G___codegen_23_codegen_2d_context_2d_target)
+   ___JUMPGLONOTSAFE(___SET_NARGS(1),215,___G___codegen_23_codegen_2d_context_2d_target)
 ___DEF_SLBL(2,___L2_c_23_frame)
    ___SET_R2(___FIX(0L))
    ___SET_R0(___LBL(3))
-   ___JUMPGLONOTSAFE(___SET_NARGS(2),304,___G_c_23_target_2d_extra)
+   ___JUMPGLONOTSAFE(___SET_NARGS(2),303,___G_c_23_target_2d_extra)
 ___DEF_SLBL(3,___L3_c_23_frame)
    ___SET_R1(___VECTORREF(___R1,___FIX(1L)))
    ___SET_R1(___VECTORREF(___R1,___FIX(11L)))
@@ -7984,11 +8656,11 @@ ___DEF_GLBL(___L19_c_23_frame)
    ___SET_STK(-4,___R1)
    ___SET_R1(___STK(-6))
    ___SET_R0(___LBL(5))
-   ___JUMPGLONOTSAFE(___SET_NARGS(1),216,___G___codegen_23_codegen_2d_context_2d_target)
+   ___JUMPGLONOTSAFE(___SET_NARGS(1),215,___G___codegen_23_codegen_2d_context_2d_target)
 ___DEF_SLBL(5,___L5_c_23_frame)
    ___SET_R2(___FIX(0L))
    ___SET_R0(___LBL(6))
-   ___JUMPGLONOTSAFE(___SET_NARGS(2),304,___G_c_23_target_2d_extra)
+   ___JUMPGLONOTSAFE(___SET_NARGS(2),303,___G_c_23_target_2d_extra)
 ___DEF_SLBL(6,___L6_c_23_frame)
    ___SET_R1(___VECTORREF(___R1,___FIX(1L)))
    ___SET_R1(___VECTORREF(___R1,___FIX(4L)))
@@ -8014,11 +8686,11 @@ ___DEF_GLBL(___L21_c_23_frame)
    ___SET_STK(-5,___R2)
    ___SET_R1(___STK(-6))
    ___SET_R0(___LBL(8))
-   ___JUMPGLONOTSAFE(___SET_NARGS(1),216,___G___codegen_23_codegen_2d_context_2d_target)
+   ___JUMPGLONOTSAFE(___SET_NARGS(1),215,___G___codegen_23_codegen_2d_context_2d_target)
 ___DEF_SLBL(8,___L8_c_23_frame)
    ___SET_R2(___FIX(0L))
    ___SET_R0(___LBL(9))
-   ___JUMPGLONOTSAFE(___SET_NARGS(2),304,___G_c_23_target_2d_extra)
+   ___JUMPGLONOTSAFE(___SET_NARGS(2),303,___G_c_23_target_2d_extra)
 ___DEF_SLBL(9,___L9_c_23_frame)
    ___SET_R1(___VECTORREF(___R1,___FIX(1L)))
    ___SET_R1(___VECTORREF(___R1,___FIX(1L)))
@@ -8142,9 +8814,16 @@ ___F64V2) ___D_F64(___F64V3)
 #define ___PR_ALL ___R_HEAP ___R_FP ___R_R0 ___R_R1 ___R_R2 ___R_R3 ___R_R4
 #undef ___PW_ALL
 #define ___PW_ALL ___W_HEAP ___W_FP ___W_R0 ___W_R1 ___W_R2 ___W_R3 ___W_R4
+#undef ___PV_ALL
+#define ___PV_ALL ___V_HEAP ___V_FP ___V_R0 ___V_R1 ___V_R2 ___V_R3 ___V_R4 ___D_F64(___F64V1) ___D_F64( \
+___F64V2) ___D_F64(___F64V3)
+#undef ___PF_ALL
+#define ___PF_ALL ___F_HEAP ___F_FP ___F_R0 ___F_R1 ___F_R2 ___F_R3 ___F_R4
+#undef ___PS_ALL
+#define ___PS_ALL ___S_HEAP ___S_FP ___S_R0 ___S_R1 ___S_R2 ___S_R3 ___S_R4
 ___BEGIN_P_COD
 ___BEGIN_P_HLBL
-___DEF_P_HLBL_INTRO
+___DEF_P_HLBL(___L_c_23_alloc_2d_frame)
 ___DEF_P_HLBL(___L0_c_23_alloc_2d_frame)
 ___DEF_P_HLBL(___L1_c_23_alloc_2d_frame)
 ___DEF_P_HLBL(___L2_c_23_alloc_2d_frame)
@@ -8167,6 +8846,7 @@ ___DEF_P_HLBL(___L18_c_23_alloc_2d_frame)
 ___DEF_P_HLBL(___L19_c_23_alloc_2d_frame)
 ___DEF_P_HLBL(___L20_c_23_alloc_2d_frame)
 ___END_P_HLBL
+___FIXED_ENTRY(___L_c_23_alloc_2d_frame)
 ___BEGIN_P_SW
 ___DEF_SLBL(0,___L0_c_23_alloc_2d_frame)
    ___IF_NARGS_EQ(2,___NOTHING)
@@ -8196,22 +8876,22 @@ ___DEF_GLBL(___L21_c_23_alloc_2d_frame)
    ___POLL(2)
 ___DEF_SLBL(2,___L2_c_23_alloc_2d_frame)
    ___SET_R0(___LBL(3))
-   ___JUMPGLONOTSAFE(___SET_NARGS(1),216,___G___codegen_23_codegen_2d_context_2d_target)
+   ___JUMPGLONOTSAFE(___SET_NARGS(1),215,___G___codegen_23_codegen_2d_context_2d_target)
 ___DEF_SLBL(3,___L3_c_23_alloc_2d_frame)
    ___SET_R2(___FIX(0L))
    ___SET_R0(___LBL(4))
-   ___JUMPGLONOTSAFE(___SET_NARGS(2),304,___G_c_23_target_2d_extra)
+   ___JUMPGLONOTSAFE(___SET_NARGS(2),303,___G_c_23_target_2d_extra)
 ___DEF_SLBL(4,___L4_c_23_alloc_2d_frame)
    ___SET_R1(___VECTORREF(___R1,___FIX(1L)))
    ___SET_R1(___VECTORREF(___R1,___FIX(11L)))
    ___SET_STK(-3,___R1)
    ___SET_R1(___STK(-5))
    ___SET_R0(___LBL(5))
-   ___JUMPGLONOTSAFE(___SET_NARGS(1),216,___G___codegen_23_codegen_2d_context_2d_target)
+   ___JUMPGLONOTSAFE(___SET_NARGS(1),215,___G___codegen_23_codegen_2d_context_2d_target)
 ___DEF_SLBL(5,___L5_c_23_alloc_2d_frame)
    ___SET_R2(___FIX(0L))
    ___SET_R0(___LBL(6))
-   ___JUMPGLONOTSAFE(___SET_NARGS(2),304,___G_c_23_target_2d_extra)
+   ___JUMPGLONOTSAFE(___SET_NARGS(2),303,___G_c_23_target_2d_extra)
 ___DEF_SLBL(6,___L6_c_23_alloc_2d_frame)
    ___SET_R1(___VECTORREF(___R1,___FIX(1L)))
    ___SET_R1(___VECTORREF(___R1,___FIX(11L)))
@@ -8221,7 +8901,7 @@ ___DEF_SLBL(6,___L6_c_23_alloc_2d_frame)
    ___SET_R2(___FIX(1L))
    ___SET_R0(___LBL(7))
    ___ADJFP(4)
-   ___JUMPINT(___SET_NARGS(3),___PRC(20),___L_c_23_get_2d_in_2d_cgc)
+   ___JUMPINTFIXED(___SET_NARGS(3),___PRC(20),___L_c_23_get_2d_in_2d_cgc,___H_c_23_get_2d_in_2d_cgc)
 ___DEF_SLBL(7,___L7_c_23_alloc_2d_frame)
    ___IF(___NOT(___FIXNUMSP(___FIXNUMSP2(___FIXNUMSP1(___STK(-8)),___R1))))
    ___GOTO(___L29_c_23_alloc_2d_frame)
@@ -8271,11 +8951,11 @@ ___DEF_SLBL(12,___L12_c_23_alloc_2d_frame)
    ___POLL(13)
 ___DEF_SLBL(13,___L13_c_23_alloc_2d_frame)
    ___SET_R0(___LBL(14))
-   ___JUMPGLONOTSAFE(___SET_NARGS(1),216,___G___codegen_23_codegen_2d_context_2d_target)
+   ___JUMPGLONOTSAFE(___SET_NARGS(1),215,___G___codegen_23_codegen_2d_context_2d_target)
 ___DEF_SLBL(14,___L14_c_23_alloc_2d_frame)
    ___SET_R2(___FIX(0L))
    ___SET_R0(___LBL(15))
-   ___JUMPGLONOTSAFE(___SET_NARGS(2),304,___G_c_23_target_2d_extra)
+   ___JUMPGLONOTSAFE(___SET_NARGS(2),303,___G_c_23_target_2d_extra)
 ___DEF_SLBL(15,___L15_c_23_alloc_2d_frame)
    ___SET_R1(___VECTORREF(___R1,___FIX(2L)))
    ___SET_R1(___VECTORREF(___R1,___FIX(3L)))
@@ -8355,12 +9035,19 @@ ___END_P_COD
 #define ___PR_ALL ___R_HEAP ___R_R0 ___R_R1 ___R_R2 ___R_R3
 #undef ___PW_ALL
 #define ___PW_ALL ___W_HEAP ___W_R1
+#undef ___PV_ALL
+#define ___PV_ALL ___V_HEAP ___V_R0 ___V_R1 ___V_R2 ___V_R3
+#undef ___PF_ALL
+#define ___PF_ALL ___F_HEAP ___F_R0 ___F_R1 ___F_R2 ___F_R3
+#undef ___PS_ALL
+#define ___PS_ALL ___S_HEAP ___S_R1
 ___BEGIN_P_COD
 ___BEGIN_P_HLBL
-___DEF_P_HLBL_INTRO
+___DEF_P_HLBL(___L_c_23_mk_2d_test)
 ___DEF_P_HLBL(___L0_c_23_mk_2d_test)
 ___DEF_P_HLBL(___L1_c_23_mk_2d_test)
 ___END_P_HLBL
+___FIXED_ENTRY(___L_c_23_mk_2d_test)
 ___BEGIN_P_SW
 ___DEF_SLBL(0,___L0_c_23_mk_2d_test)
    ___IF_NARGS_EQ(3,___NOTHING)
@@ -8387,11 +9074,18 @@ ___END_P_COD
 #define ___PR_ALL ___R_R0 ___R_R1
 #undef ___PW_ALL
 #define ___PW_ALL ___W_R1
+#undef ___PV_ALL
+#define ___PV_ALL ___V_R0 ___V_R1
+#undef ___PF_ALL
+#define ___PF_ALL ___F_R0 ___F_R1
+#undef ___PS_ALL
+#define ___PS_ALL ___S_R1
 ___BEGIN_P_COD
 ___BEGIN_P_HLBL
-___DEF_P_HLBL_INTRO
+___DEF_P_HLBL(___L_c_23_test_2d_condition)
 ___DEF_P_HLBL(___L0_c_23_test_2d_condition)
 ___END_P_HLBL
+___FIXED_ENTRY(___L_c_23_test_2d_condition)
 ___BEGIN_P_SW
 ___DEF_SLBL(0,___L0_c_23_test_2d_condition)
    ___IF_NARGS_EQ(1,___NOTHING)
@@ -8412,11 +9106,18 @@ ___END_P_COD
 #define ___PR_ALL ___R_R0 ___R_R1
 #undef ___PW_ALL
 #define ___PW_ALL ___W_R1
+#undef ___PV_ALL
+#define ___PV_ALL ___V_R0 ___V_R1
+#undef ___PF_ALL
+#define ___PF_ALL ___F_R0 ___F_R1
+#undef ___PS_ALL
+#define ___PS_ALL ___S_R1
 ___BEGIN_P_COD
 ___BEGIN_P_HLBL
-___DEF_P_HLBL_INTRO
+___DEF_P_HLBL(___L_c_23_test_2d_operand1)
 ___DEF_P_HLBL(___L0_c_23_test_2d_operand1)
 ___END_P_HLBL
+___FIXED_ENTRY(___L_c_23_test_2d_operand1)
 ___BEGIN_P_SW
 ___DEF_SLBL(0,___L0_c_23_test_2d_operand1)
    ___IF_NARGS_EQ(1,___NOTHING)
@@ -8437,11 +9138,18 @@ ___END_P_COD
 #define ___PR_ALL ___R_R0 ___R_R1
 #undef ___PW_ALL
 #define ___PW_ALL ___W_R1
+#undef ___PV_ALL
+#define ___PV_ALL ___V_R0 ___V_R1
+#undef ___PF_ALL
+#define ___PF_ALL ___F_R0 ___F_R1
+#undef ___PS_ALL
+#define ___PS_ALL ___S_R1
 ___BEGIN_P_COD
 ___BEGIN_P_HLBL
-___DEF_P_HLBL_INTRO
+___DEF_P_HLBL(___L_c_23_test_2d_operand2)
 ___DEF_P_HLBL(___L0_c_23_test_2d_operand2)
 ___END_P_HLBL
+___FIXED_ENTRY(___L_c_23_test_2d_operand2)
 ___BEGIN_P_SW
 ___DEF_SLBL(0,___L0_c_23_test_2d_operand2)
    ___IF_NARGS_EQ(1,___NOTHING)
@@ -8462,12 +9170,19 @@ ___END_P_COD
 #define ___PR_ALL ___R_HEAP ___R_R0 ___R_R1 ___R_R2
 #undef ___PW_ALL
 #define ___PW_ALL ___W_HEAP ___W_R1
+#undef ___PV_ALL
+#define ___PV_ALL ___V_HEAP ___V_R0 ___V_R1 ___V_R2
+#undef ___PF_ALL
+#define ___PF_ALL ___F_HEAP ___F_R0 ___F_R1 ___F_R2
+#undef ___PS_ALL
+#define ___PS_ALL ___S_HEAP ___S_R1
 ___BEGIN_P_COD
 ___BEGIN_P_HLBL
-___DEF_P_HLBL_INTRO
+___DEF_P_HLBL(___L_c_23_condition_2d_greater)
 ___DEF_P_HLBL(___L0_c_23_condition_2d_greater)
 ___DEF_P_HLBL(___L1_c_23_condition_2d_greater)
 ___END_P_HLBL
+___FIXED_ENTRY(___L_c_23_condition_2d_greater)
 ___BEGIN_P_SW
 ___DEF_SLBL(0,___L0_c_23_condition_2d_greater)
    ___IF_NARGS_EQ(2,___NOTHING)
@@ -8494,12 +9209,19 @@ ___END_P_COD
 #define ___PR_ALL ___R_HEAP ___R_R0 ___R_R1 ___R_R2
 #undef ___PW_ALL
 #define ___PW_ALL ___W_HEAP ___W_R1
+#undef ___PV_ALL
+#define ___PV_ALL ___V_HEAP ___V_R0 ___V_R1 ___V_R2
+#undef ___PF_ALL
+#define ___PF_ALL ___F_HEAP ___F_R0 ___F_R1 ___F_R2
+#undef ___PS_ALL
+#define ___PS_ALL ___S_HEAP ___S_R1
 ___BEGIN_P_COD
 ___BEGIN_P_HLBL
-___DEF_P_HLBL_INTRO
+___DEF_P_HLBL(___L_c_23_condition_2d_lesser)
 ___DEF_P_HLBL(___L0_c_23_condition_2d_lesser)
 ___DEF_P_HLBL(___L1_c_23_condition_2d_lesser)
 ___END_P_HLBL
+___FIXED_ENTRY(___L_c_23_condition_2d_lesser)
 ___BEGIN_P_SW
 ___DEF_SLBL(0,___L0_c_23_condition_2d_lesser)
    ___IF_NARGS_EQ(2,___NOTHING)
@@ -8526,11 +9248,18 @@ ___END_P_COD
 #define ___PR_ALL ___R_R0 ___R_R1
 #undef ___PW_ALL
 #define ___PW_ALL ___W_R1
+#undef ___PV_ALL
+#define ___PV_ALL ___V_R0 ___V_R1
+#undef ___PF_ALL
+#define ___PF_ALL ___F_R0 ___F_R1
+#undef ___PS_ALL
+#define ___PS_ALL ___S_R1
 ___BEGIN_P_COD
 ___BEGIN_P_HLBL
-___DEF_P_HLBL_INTRO
+___DEF_P_HLBL(___L_c_23_get_2d_condition)
 ___DEF_P_HLBL(___L0_c_23_get_2d_condition)
 ___END_P_HLBL
+___FIXED_ENTRY(___L_c_23_get_2d_condition)
 ___BEGIN_P_SW
 ___DEF_SLBL(0,___L0_c_23_get_2d_condition)
    ___IF_NARGS_EQ(1,___NOTHING)
@@ -8551,11 +9280,18 @@ ___END_P_COD
 #define ___PR_ALL ___R_R0 ___R_R1 ___R_R2
 #undef ___PW_ALL
 #define ___PW_ALL ___W_R1 ___W_R2
+#undef ___PV_ALL
+#define ___PV_ALL ___V_R0 ___V_R1 ___V_R2
+#undef ___PF_ALL
+#define ___PF_ALL ___F_R0 ___F_R1 ___F_R2
+#undef ___PS_ALL
+#define ___PS_ALL ___S_R1 ___S_R2
 ___BEGIN_P_COD
 ___BEGIN_P_HLBL
-___DEF_P_HLBL_INTRO
+___DEF_P_HLBL(___L_c_23_cond_2d_is_2d_equal)
 ___DEF_P_HLBL(___L0_c_23_cond_2d_is_2d_equal)
 ___END_P_HLBL
+___FIXED_ENTRY(___L_c_23_cond_2d_is_2d_equal)
 ___BEGIN_P_SW
 ___DEF_SLBL(0,___L0_c_23_cond_2d_is_2d_equal)
    ___IF_NARGS_EQ(1,___NOTHING)
@@ -8590,11 +9326,18 @@ ___END_P_COD
 #define ___PR_ALL ___R_R0 ___R_R1 ___R_R2
 #undef ___PW_ALL
 #define ___PW_ALL ___W_R1 ___W_R2
+#undef ___PV_ALL
+#define ___PV_ALL ___V_R0 ___V_R1 ___V_R2
+#undef ___PF_ALL
+#define ___PF_ALL ___F_R0 ___F_R1 ___F_R2
+#undef ___PS_ALL
+#define ___PS_ALL ___S_R1 ___S_R2
 ___BEGIN_P_COD
 ___BEGIN_P_HLBL
-___DEF_P_HLBL_INTRO
+___DEF_P_HLBL(___L_c_23_cond_2d_is_2d_signed)
 ___DEF_P_HLBL(___L0_c_23_cond_2d_is_2d_signed)
 ___END_P_HLBL
+___FIXED_ENTRY(___L_c_23_cond_2d_is_2d_signed)
 ___BEGIN_P_SW
 ___DEF_SLBL(0,___L0_c_23_cond_2d_is_2d_signed)
    ___IF_NARGS_EQ(1,___NOTHING)
@@ -8626,9 +9369,15 @@ ___END_P_COD
 #define ___PR_ALL ___R_HEAP ___R_FP ___R_R0 ___R_R1 ___R_R2
 #undef ___PW_ALL
 #define ___PW_ALL ___W_HEAP ___W_FP ___W_R0 ___W_R1 ___W_R2
+#undef ___PV_ALL
+#define ___PV_ALL ___V_HEAP ___V_FP ___V_R0 ___V_R1 ___V_R2
+#undef ___PF_ALL
+#define ___PF_ALL ___F_HEAP ___F_FP ___F_R0 ___F_R1 ___F_R2
+#undef ___PS_ALL
+#define ___PS_ALL ___S_HEAP ___S_FP ___S_R0 ___S_R1 ___S_R2
 ___BEGIN_P_COD
 ___BEGIN_P_HLBL
-___DEF_P_HLBL_INTRO
+___DEF_P_HLBL(___L_c_23_invert_2d_condition)
 ___DEF_P_HLBL(___L0_c_23_invert_2d_condition)
 ___DEF_P_HLBL(___L1_c_23_invert_2d_condition)
 ___DEF_P_HLBL(___L2_c_23_invert_2d_condition)
@@ -8639,6 +9388,7 @@ ___DEF_P_HLBL(___L6_c_23_invert_2d_condition)
 ___DEF_P_HLBL(___L7_c_23_invert_2d_condition)
 ___DEF_P_HLBL(___L8_c_23_invert_2d_condition)
 ___END_P_HLBL
+___FIXED_ENTRY(___L_c_23_invert_2d_condition)
 ___BEGIN_P_SW
 ___DEF_SLBL(0,___L0_c_23_invert_2d_condition)
    ___IF_NARGS_EQ(1,___NOTHING)
@@ -8658,13 +9408,13 @@ ___DEF_GLBL(___L9_c_23_invert_2d_condition)
    ___POLL(1)
 ___DEF_SLBL(1,___L1_c_23_invert_2d_condition)
    ___SET_R0(___LBL(2))
-   ___JUMPINT(___SET_NARGS(1),___PRC(396),___L_c_23_cond_2d_is_2d_equal)
+   ___JUMPINTFIXED(___SET_NARGS(1),___PRC(396),___L_c_23_cond_2d_is_2d_equal,___H_c_23_cond_2d_is_2d_equal)
 ___DEF_SLBL(2,___L2_c_23_invert_2d_condition)
    ___SET_R1(___BOOLEAN(___FALSEP(___R1)))
    ___SET_STK(-5,___R1)
    ___SET_R1(___STK(-6))
    ___SET_R0(___LBL(3))
-   ___JUMPINT(___SET_NARGS(1),___PRC(398),___L_c_23_cond_2d_is_2d_signed)
+   ___JUMPINTFIXED(___SET_NARGS(1),___PRC(398),___L_c_23_cond_2d_is_2d_signed,___H_c_23_cond_2d_is_2d_signed)
 ___DEF_SLBL(3,___L3_c_23_invert_2d_condition)
    ___BEGIN_ALLOC_LIST(3UL,___R1)
    ___ADD_LIST_ELEM(1,___STK(-5))
@@ -8683,13 +9433,13 @@ ___DEF_GLBL(___L10_c_23_invert_2d_condition)
    ___POLL(5)
 ___DEF_SLBL(5,___L5_c_23_invert_2d_condition)
    ___SET_R0(___LBL(6))
-   ___JUMPINT(___SET_NARGS(1),___PRC(396),___L_c_23_cond_2d_is_2d_equal)
+   ___JUMPINTFIXED(___SET_NARGS(1),___PRC(396),___L_c_23_cond_2d_is_2d_equal,___H_c_23_cond_2d_is_2d_equal)
 ___DEF_SLBL(6,___L6_c_23_invert_2d_condition)
    ___SET_R1(___BOOLEAN(___FALSEP(___R1)))
    ___SET_STK(-5,___R1)
    ___SET_R1(___STK(-6))
    ___SET_R0(___LBL(7))
-   ___JUMPINT(___SET_NARGS(1),___PRC(398),___L_c_23_cond_2d_is_2d_signed)
+   ___JUMPINTFIXED(___SET_NARGS(1),___PRC(398),___L_c_23_cond_2d_is_2d_signed,___H_c_23_cond_2d_is_2d_signed)
 ___DEF_SLBL(7,___L7_c_23_invert_2d_condition)
    ___BEGIN_ALLOC_LIST(3UL,___R1)
    ___ADD_LIST_ELEM(1,___STK(-5))
@@ -8720,13 +9470,20 @@ ___END_P_COD
 #define ___PR_ALL ___R_FP ___R_R0 ___R_R1 ___R_R2
 #undef ___PW_ALL
 #define ___PW_ALL ___W_FP ___W_R0 ___W_R1
+#undef ___PV_ALL
+#define ___PV_ALL ___V_FP ___V_R0 ___V_R1 ___V_R2
+#undef ___PF_ALL
+#define ___PF_ALL ___F_FP ___F_R0 ___F_R1 ___F_R2
+#undef ___PS_ALL
+#define ___PS_ALL ___S_FP ___S_R0 ___S_R1
 ___BEGIN_P_COD
 ___BEGIN_P_HLBL
-___DEF_P_HLBL_INTRO
+___DEF_P_HLBL(___L_c_23_get_2d_register)
 ___DEF_P_HLBL(___L0_c_23_get_2d_register)
 ___DEF_P_HLBL(___L1_c_23_get_2d_register)
 ___DEF_P_HLBL(___L2_c_23_get_2d_register)
 ___END_P_HLBL
+___FIXED_ENTRY(___L_c_23_get_2d_register)
 ___BEGIN_P_SW
 ___DEF_SLBL(0,___L0_c_23_get_2d_register)
    ___IF_NARGS_EQ(2,___NOTHING)
@@ -8738,7 +9495,7 @@ ___DEF_GLBL(___L_c_23_get_2d_register)
    ___POLL(1)
 ___DEF_SLBL(1,___L1_c_23_get_2d_register)
    ___SET_R0(___LBL(2))
-   ___JUMPINT(___SET_NARGS(1),___PRC(66),___L_c_23_get_2d_registers)
+   ___JUMPINTFIXED(___SET_NARGS(1),___PRC(66),___L_c_23_get_2d_registers,___H_c_23_get_2d_registers)
 ___DEF_SLBL(2,___L2_c_23_get_2d_register)
    ___SET_R1(___VECTORREF(___R1,___STK(-6)))
    ___ADJFP(-8)
@@ -8756,9 +9513,15 @@ ___END_P_COD
 #define ___PR_ALL ___R_FP ___R_R0 ___R_R1 ___R_R2 ___R_R4
 #undef ___PW_ALL
 #define ___PW_ALL ___W_FP ___W_R0 ___W_R1 ___W_R2 ___W_R4
+#undef ___PV_ALL
+#define ___PV_ALL ___V_FP ___V_R0 ___V_R1 ___V_R2 ___V_R4
+#undef ___PF_ALL
+#define ___PF_ALL ___F_FP ___F_R0 ___F_R1 ___F_R2 ___F_R4
+#undef ___PS_ALL
+#define ___PS_ALL ___S_FP ___S_R0 ___S_R1 ___S_R2 ___S_R4
 ___BEGIN_P_COD
 ___BEGIN_P_HLBL
-___DEF_P_HLBL_INTRO
+___DEF_P_HLBL(___L_c_23_get_2d_self_2d_register)
 ___DEF_P_HLBL(___L0_c_23_get_2d_self_2d_register)
 ___DEF_P_HLBL(___L1_c_23_get_2d_self_2d_register)
 ___DEF_P_HLBL(___L2_c_23_get_2d_self_2d_register)
@@ -8767,6 +9530,7 @@ ___DEF_P_HLBL(___L4_c_23_get_2d_self_2d_register)
 ___DEF_P_HLBL(___L5_c_23_get_2d_self_2d_register)
 ___DEF_P_HLBL(___L6_c_23_get_2d_self_2d_register)
 ___END_P_HLBL
+___FIXED_ENTRY(___L_c_23_get_2d_self_2d_register)
 ___BEGIN_P_SW
 ___DEF_SLBL(0,___L0_c_23_get_2d_self_2d_register)
    ___IF_NARGS_EQ(1,___NOTHING)
@@ -8778,11 +9542,11 @@ ___DEF_GLBL(___L_c_23_get_2d_self_2d_register)
    ___POLL(1)
 ___DEF_SLBL(1,___L1_c_23_get_2d_self_2d_register)
    ___SET_R0(___LBL(2))
-   ___JUMPGLONOTSAFE(___SET_NARGS(1),216,___G___codegen_23_codegen_2d_context_2d_target)
+   ___JUMPGLONOTSAFE(___SET_NARGS(1),215,___G___codegen_23_codegen_2d_context_2d_target)
 ___DEF_SLBL(2,___L2_c_23_get_2d_self_2d_register)
    ___SET_R2(___FIX(0L))
    ___SET_R0(___LBL(3))
-   ___JUMPGLONOTSAFE(___SET_NARGS(2),304,___G_c_23_target_2d_extra)
+   ___JUMPGLONOTSAFE(___SET_NARGS(2),303,___G_c_23_target_2d_extra)
 ___DEF_SLBL(3,___L3_c_23_get_2d_self_2d_register)
    ___SET_R1(___VECTORREF(___R1,___FIX(1L)))
    ___SET_R1(___VECTORREF(___R1,___FIX(7L)))
@@ -8800,11 +9564,11 @@ ___DEF_GLBL(___L7_c_23_get_2d_self_2d_register)
    ___SET_STK(-5,___R2)
    ___SET_R1(___STK(-6))
    ___SET_R0(___LBL(5))
-   ___JUMPGLONOTSAFE(___SET_NARGS(1),216,___G___codegen_23_codegen_2d_context_2d_target)
+   ___JUMPGLONOTSAFE(___SET_NARGS(1),215,___G___codegen_23_codegen_2d_context_2d_target)
 ___DEF_SLBL(5,___L5_c_23_get_2d_self_2d_register)
    ___SET_R2(___FIX(0L))
    ___SET_R0(___LBL(6))
-   ___JUMPGLONOTSAFE(___SET_NARGS(2),304,___G_c_23_target_2d_extra)
+   ___JUMPGLONOTSAFE(___SET_NARGS(2),303,___G_c_23_target_2d_extra)
 ___DEF_SLBL(6,___L6_c_23_get_2d_self_2d_register)
    ___SET_R1(___VECTORREF(___R1,___FIX(1L)))
    ___SET_R1(___VECTORREF(___R1,___FIX(9L)))
@@ -8829,9 +9593,16 @@ ___END_P_COD
 #define ___PR_ALL ___R_FP ___R_R0 ___R_R1 ___R_R2 ___R_R3 ___R_R4
 #undef ___PW_ALL
 #define ___PW_ALL ___W_FP ___W_R0 ___W_R1 ___W_R2 ___W_R3 ___W_R4
+#undef ___PV_ALL
+#define ___PV_ALL ___V_FP ___V_R0 ___V_R1 ___V_R2 ___V_R3 ___V_R4 ___D_F64(___F64V1) ___D_F64(___F64V2) \
+
+#undef ___PF_ALL
+#define ___PF_ALL ___F_FP ___F_R0 ___F_R1 ___F_R2 ___F_R3 ___F_R4
+#undef ___PS_ALL
+#define ___PS_ALL ___S_FP ___S_R0 ___S_R1 ___S_R2 ___S_R3 ___S_R4
 ___BEGIN_P_COD
 ___BEGIN_P_HLBL
-___DEF_P_HLBL_INTRO
+___DEF_P_HLBL(___L_c_23_get_2d_register_2d_index)
 ___DEF_P_HLBL(___L0_c_23_get_2d_register_2d_index)
 ___DEF_P_HLBL(___L1_c_23_get_2d_register_2d_index)
 ___DEF_P_HLBL(___L2_c_23_get_2d_register_2d_index)
@@ -8841,6 +9612,7 @@ ___DEF_P_HLBL(___L5_c_23_get_2d_register_2d_index)
 ___DEF_P_HLBL(___L6_c_23_get_2d_register_2d_index)
 ___DEF_P_HLBL(___L7_c_23_get_2d_register_2d_index)
 ___END_P_HLBL
+___FIXED_ENTRY(___L_c_23_get_2d_register_2d_index)
 ___BEGIN_P_SW
 ___DEF_SLBL(0,___L0_c_23_get_2d_register_2d_index)
    ___IF_NARGS_EQ(2,___NOTHING)
@@ -8852,7 +9624,7 @@ ___DEF_GLBL(___L_c_23_get_2d_register_2d_index)
    ___POLL(1)
 ___DEF_SLBL(1,___L1_c_23_get_2d_register_2d_index)
    ___SET_R0(___LBL(2))
-   ___JUMPINT(___SET_NARGS(1),___PRC(66),___L_c_23_get_2d_registers)
+   ___JUMPINTFIXED(___SET_NARGS(1),___PRC(66),___L_c_23_get_2d_registers,___H_c_23_get_2d_registers)
 ___DEF_SLBL(2,___L2_c_23_get_2d_register_2d_index)
    ___SET_R2(___R1)
    ___SET_R1(___STK(-6))
@@ -8913,7 +9685,7 @@ ___DEF_GLBL(___L13_c_23_get_2d_register_2d_index)
    ___SET_R2(___R4)
    ___SET_R0(___LBL(6))
    ___ADJFP(8)
-   ___JUMPPRM(___SET_NARGS(2),___PRM_equal_3f_)
+   ___JUMPPRMFIXED(___SET_NARGS(2),___PRM_equal_3f_)
 ___DEF_SLBL(6,___L6_c_23_get_2d_register_2d_index)
    ___IF(___NOT(___NOTFALSEP(___R1)))
    ___GOTO(___L15_c_23_get_2d_register_2d_index)
@@ -8983,12 +9755,19 @@ ___END_P_COD
 #define ___PR_ALL ___R_FP ___R_R1
 #undef ___PW_ALL
 #define ___PW_ALL ___W_FP ___W_R1
+#undef ___PV_ALL
+#define ___PV_ALL ___V_FP ___V_R1
+#undef ___PF_ALL
+#define ___PF_ALL ___F_FP ___F_R1
+#undef ___PS_ALL
+#define ___PS_ALL ___S_FP ___S_R1
 ___BEGIN_P_COD
 ___BEGIN_P_HLBL
-___DEF_P_HLBL_INTRO
+___DEF_P_HLBL(___L_c_23_get_2d_free_2d_register)
 ___DEF_P_HLBL(___L0_c_23_get_2d_free_2d_register)
 ___DEF_P_HLBL(___L1_c_23_get_2d_free_2d_register)
 ___END_P_HLBL
+___FIXED_ENTRY(___L_c_23_get_2d_free_2d_register)
 ___BEGIN_P_SW
 ___DEF_SLBL(0,___L0_c_23_get_2d_free_2d_register)
    ___IF_NARGS_EQ(3,___NOTHING)
@@ -8999,7 +9778,7 @@ ___DEF_GLBL(___L_c_23_get_2d_free_2d_register)
    ___ADJFP(1)
    ___POLL(1)
 ___DEF_SLBL(1,___L1_c_23_get_2d_free_2d_register)
-   ___JUMPINT(___SET_NARGS(4),___PRC(533),___L_c_23_get_2d_multiple_2d_free_2d_registers)
+   ___JUMPINTFIXED(___SET_NARGS(4),___PRC(533),___L_c_23_get_2d_multiple_2d_free_2d_registers,___H_c_23_get_2d_multiple_2d_free_2d_registers)
 ___END_P_SW
 ___END_P_COD
 
@@ -9013,9 +9792,15 @@ ___END_P_COD
 #define ___PR_ALL ___R_HEAP ___R_FP ___R_R0 ___R_R1 ___R_R2 ___R_R3 ___R_R4
 #undef ___PW_ALL
 #define ___PW_ALL ___W_HEAP ___W_FP ___W_R0 ___W_R1 ___W_R2 ___W_R3 ___W_R4
+#undef ___PV_ALL
+#define ___PV_ALL ___V_HEAP ___V_FP ___V_R0 ___V_R1 ___V_R2 ___V_R3 ___V_R4
+#undef ___PF_ALL
+#define ___PF_ALL ___F_HEAP ___F_FP ___F_R0 ___F_R1 ___F_R2 ___F_R3 ___F_R4
+#undef ___PS_ALL
+#define ___PS_ALL ___S_HEAP ___S_FP ___S_R0 ___S_R1 ___S_R2 ___S_R3 ___S_R4
 ___BEGIN_P_COD
 ___BEGIN_P_HLBL
-___DEF_P_HLBL_INTRO
+___DEF_P_HLBL(___L_c_23_load_2d_if_2d_necessary)
 ___DEF_P_HLBL(___L0_c_23_load_2d_if_2d_necessary)
 ___DEF_P_HLBL(___L1_c_23_load_2d_if_2d_necessary)
 ___DEF_P_HLBL(___L2_c_23_load_2d_if_2d_necessary)
@@ -9031,6 +9816,7 @@ ___DEF_P_HLBL(___L11_c_23_load_2d_if_2d_necessary)
 ___DEF_P_HLBL(___L12_c_23_load_2d_if_2d_necessary)
 ___DEF_P_HLBL(___L13_c_23_load_2d_if_2d_necessary)
 ___END_P_HLBL
+___FIXED_ENTRY(___L_c_23_load_2d_if_2d_necessary)
 ___BEGIN_P_SW
 ___DEF_SLBL(0,___L0_c_23_load_2d_if_2d_necessary)
    ___IF_NARGS_EQ(4,___NOTHING)
@@ -9077,7 +9863,7 @@ ___DEF_SLBL(4,___L4_c_23_load_2d_if_2d_necessary)
    ___POLL(5)
 ___DEF_SLBL(5,___L5_c_23_load_2d_if_2d_necessary)
    ___ADJFP(-4)
-   ___JUMPINT(___SET_NARGS(4),___PRC(533),___L_c_23_get_2d_multiple_2d_free_2d_registers)
+   ___JUMPINTFIXED(___SET_NARGS(4),___PRC(533),___L_c_23_get_2d_multiple_2d_free_2d_registers,___H_c_23_get_2d_multiple_2d_free_2d_registers)
 ___DEF_SLBL(6,___L6_c_23_load_2d_if_2d_necessary)
    ___IF_NARGS_EQ(1,___NOTHING)
    ___WRONG_NARGS(6,1,0,0)
@@ -9099,7 +9885,7 @@ ___DEF_SLBL(8,___L8_c_23_load_2d_if_2d_necessary)
    ___SET_R2(___FIX(2L))
    ___POLL(9)
 ___DEF_SLBL(9,___L9_c_23_load_2d_if_2d_necessary)
-   ___JUMPINT(___SET_NARGS(3),___PRC(87),___L_c_23_apply_2d_instruction)
+   ___JUMPINTFIXED(___SET_NARGS(3),___PRC(87),___L_c_23_apply_2d_instruction,___H_c_23_apply_2d_instruction)
 ___DEF_SLBL(10,___L10_c_23_load_2d_if_2d_necessary)
    ___SET_R1(___STK(-6))
    ___SET_R0(___STK(-7))
@@ -9117,7 +9903,7 @@ ___DEF_GLBL(___L15_c_23_load_2d_if_2d_necessary)
    ___POLL(12)
 ___DEF_SLBL(12,___L12_c_23_load_2d_if_2d_necessary)
    ___SET_R0(___LBL(13))
-   ___JUMPINT(___SET_NARGS(1),___PRC(328),___L_c_23_opnd_2d_type)
+   ___JUMPINTFIXED(___SET_NARGS(1),___PRC(328),___L_c_23_opnd_2d_type,___H_c_23_opnd_2d_type)
 ___DEF_SLBL(13,___L13_c_23_load_2d_if_2d_necessary)
    ___SET_R2(___STK(-3))
    ___SET_R0(___LBL(2))
@@ -9135,9 +9921,15 @@ ___END_P_COD
 #define ___PR_ALL ___R_HEAP ___R_FP ___R_R0 ___R_R1 ___R_R2 ___R_R3 ___R_R4
 #undef ___PW_ALL
 #define ___PW_ALL ___W_HEAP ___W_FP ___W_R0 ___W_R1 ___W_R2 ___W_R3 ___W_R4
+#undef ___PV_ALL
+#define ___PV_ALL ___V_HEAP ___V_FP ___V_R0 ___V_R1 ___V_R2 ___V_R3 ___V_R4
+#undef ___PF_ALL
+#define ___PF_ALL ___F_HEAP ___F_FP ___F_R0 ___F_R1 ___F_R2 ___F_R3 ___F_R4
+#undef ___PS_ALL
+#define ___PS_ALL ___S_HEAP ___S_FP ___S_R0 ___S_R1 ___S_R2 ___S_R3 ___S_R4
 ___BEGIN_P_COD
 ___BEGIN_P_HLBL
-___DEF_P_HLBL_INTRO
+___DEF_P_HLBL(___L_c_23_load_2d_multiple_2d_if_2d_necessary)
 ___DEF_P_HLBL(___L0_c_23_load_2d_multiple_2d_if_2d_necessary)
 ___DEF_P_HLBL(___L1_c_23_load_2d_multiple_2d_if_2d_necessary)
 ___DEF_P_HLBL(___L2_c_23_load_2d_multiple_2d_if_2d_necessary)
@@ -9148,6 +9940,7 @@ ___DEF_P_HLBL(___L6_c_23_load_2d_multiple_2d_if_2d_necessary)
 ___DEF_P_HLBL(___L7_c_23_load_2d_multiple_2d_if_2d_necessary)
 ___DEF_P_HLBL(___L8_c_23_load_2d_multiple_2d_if_2d_necessary)
 ___END_P_HLBL
+___FIXED_ENTRY(___L_c_23_load_2d_multiple_2d_if_2d_necessary)
 ___BEGIN_P_SW
 ___DEF_SLBL(0,___L0_c_23_load_2d_multiple_2d_if_2d_necessary)
    ___IF_NARGS_EQ(4,___NOTHING)
@@ -9207,13 +10000,13 @@ ___DEF_SLBL(5,___L5_c_23_load_2d_multiple_2d_if_2d_necessary)
    ___POLL(6)
 ___DEF_SLBL(6,___L6_c_23_load_2d_multiple_2d_if_2d_necessary)
    ___ADJFP(-2)
-   ___JUMPINT(___SET_NARGS(4),___PRC(434),___L_c_23_load_2d_if_2d_necessary)
+   ___JUMPINTFIXED(___SET_NARGS(4),___PRC(434),___L_c_23_load_2d_if_2d_necessary,___H_c_23_load_2d_if_2d_necessary)
 ___DEF_GLBL(___L11_c_23_load_2d_multiple_2d_if_2d_necessary)
    ___SET_STK(-1,___R0)
    ___SET_R1(___R3)
    ___SET_R0(___LBL(7))
    ___ADJFP(6)
-   ___JUMPPRM(___SET_NARGS(1),___PRM__23__23_reverse)
+   ___JUMPPRMFIXED(___SET_NARGS(1),___PRM__23__23_reverse)
 ___DEF_SLBL(7,___L7_c_23_load_2d_multiple_2d_if_2d_necessary)
    ___SET_R2(___R1)
    ___SET_R1(___STK(-6))
@@ -9238,9 +10031,15 @@ ___END_P_COD
 #define ___PR_ALL ___R_HEAP ___R_FP ___R_R0 ___R_R1 ___R_R2 ___R_R3 ___R_R4
 #undef ___PW_ALL
 #define ___PW_ALL ___W_HEAP ___W_FP ___W_R0 ___W_R1 ___W_R2 ___W_R3 ___W_R4
+#undef ___PV_ALL
+#define ___PV_ALL ___V_HEAP ___V_FP ___V_R0 ___V_R1 ___V_R2 ___V_R3 ___V_R4
+#undef ___PF_ALL
+#define ___PF_ALL ___F_HEAP ___F_FP ___F_R0 ___F_R1 ___F_R2 ___F_R3 ___F_R4
+#undef ___PS_ALL
+#define ___PS_ALL ___S_HEAP ___S_FP ___S_R0 ___S_R1 ___S_R2 ___S_R3 ___S_R4
 ___BEGIN_P_COD
 ___BEGIN_P_HLBL
-___DEF_P_HLBL_INTRO
+___DEF_P_HLBL(___L_c_23_mov_2d_into)
 ___DEF_P_HLBL(___L0_c_23_mov_2d_into)
 ___DEF_P_HLBL(___L1_c_23_mov_2d_into)
 ___DEF_P_HLBL(___L2_c_23_mov_2d_into)
@@ -9255,6 +10054,7 @@ ___DEF_P_HLBL(___L10_c_23_mov_2d_into)
 ___DEF_P_HLBL(___L11_c_23_mov_2d_into)
 ___DEF_P_HLBL(___L12_c_23_mov_2d_into)
 ___END_P_HLBL
+___FIXED_ENTRY(___L_c_23_mov_2d_into)
 ___BEGIN_P_SW
 ___DEF_SLBL(0,___L0_c_23_mov_2d_into)
    ___IF_NARGS_EQ(5,___NOTHING)
@@ -9269,7 +10069,7 @@ ___DEF_GLBL(___L_c_23_mov_2d_into)
    ___POLL(1)
 ___DEF_SLBL(1,___L1_c_23_mov_2d_into)
    ___SET_R0(___LBL(2))
-   ___JUMPINT(___SET_NARGS(1),___PRC(328),___L_c_23_opnd_2d_type)
+   ___JUMPINTFIXED(___SET_NARGS(1),___PRC(328),___L_c_23_opnd_2d_type,___H_c_23_opnd_2d_type)
 ___DEF_SLBL(2,___L2_c_23_mov_2d_into)
    ___SET_R2(___STK(-6))
    ___SET_R0(___LBL(3))
@@ -9302,7 +10102,7 @@ ___DEF_SLBL(5,___L5_c_23_mov_2d_into)
    ___POLL(6)
 ___DEF_SLBL(6,___L6_c_23_mov_2d_into)
    ___ADJFP(-5)
-   ___JUMPINT(___SET_NARGS(4),___PRC(533),___L_c_23_get_2d_multiple_2d_free_2d_registers)
+   ___JUMPINTFIXED(___SET_NARGS(4),___PRC(533),___L_c_23_get_2d_multiple_2d_free_2d_registers,___H_c_23_get_2d_multiple_2d_free_2d_registers)
 ___DEF_SLBL(7,___L7_c_23_mov_2d_into)
    ___IF_NARGS_EQ(1,___NOTHING)
    ___WRONG_NARGS(7,1,0,0)
@@ -9330,7 +10130,7 @@ ___DEF_SLBL(11,___L11_c_23_mov_2d_into)
    ___SET_R2(___FIX(2L))
    ___POLL(12)
 ___DEF_SLBL(12,___L12_c_23_mov_2d_into)
-   ___JUMPINT(___SET_NARGS(3),___PRC(87),___L_c_23_apply_2d_instruction)
+   ___JUMPINTFIXED(___SET_NARGS(3),___PRC(87),___L_c_23_apply_2d_instruction,___H_c_23_apply_2d_instruction)
 ___END_P_SW
 ___END_P_COD
 
@@ -9344,11 +10144,18 @@ ___END_P_COD
 #define ___PR_ALL ___R_R0 ___R_R1
 #undef ___PW_ALL
 #define ___PW_ALL ___W_R1
+#undef ___PV_ALL
+#define ___PV_ALL ___V_R0 ___V_R1
+#undef ___PF_ALL
+#define ___PF_ALL ___F_R0 ___F_R1
+#undef ___PS_ALL
+#define ___PS_ALL ___S_R1
 ___BEGIN_P_COD
 ___BEGIN_P_HLBL
-___DEF_P_HLBL_INTRO
+___DEF_P_HLBL(___L_c_23_dead_2d_register_3f_)
 ___DEF_P_HLBL(___L0_c_23_dead_2d_register_3f_)
 ___END_P_HLBL
+___FIXED_ENTRY(___L_c_23_dead_2d_register_3f_)
 ___BEGIN_P_SW
 ___DEF_SLBL(0,___L0_c_23_dead_2d_register_3f_)
    ___IF_NARGS_EQ(1,___NOTHING)
@@ -9369,11 +10176,18 @@ ___END_P_COD
 #define ___PR_ALL ___R_R0 ___R_R1
 #undef ___PW_ALL
 #define ___PW_ALL ___W_R1
+#undef ___PV_ALL
+#define ___PV_ALL ___V_R0 ___V_R1
+#undef ___PF_ALL
+#define ___PF_ALL ___F_R0 ___F_R1
+#undef ___PS_ALL
+#define ___PS_ALL ___S_R1
 ___BEGIN_P_COD
 ___BEGIN_P_HLBL
-___DEF_P_HLBL_INTRO
+___DEF_P_HLBL(___L_c_23_live_2d_register_3f_)
 ___DEF_P_HLBL(___L0_c_23_live_2d_register_3f_)
 ___END_P_HLBL
+___FIXED_ENTRY(___L_c_23_live_2d_register_3f_)
 ___BEGIN_P_SW
 ___DEF_SLBL(0,___L0_c_23_live_2d_register_3f_)
    ___IF_NARGS_EQ(1,___NOTHING)
@@ -9394,6 +10208,12 @@ ___END_P_COD
 #define ___PR_ALL ___R_HEAP ___R_R0 ___R_R1 ___R_R2
 #undef ___PW_ALL
 #define ___PW_ALL ___W_HEAP ___W_R1 ___W_R2
+#undef ___PV_ALL
+#define ___PV_ALL ___V_HEAP ___V_R0 ___V_R1 ___V_R2
+#undef ___PF_ALL
+#define ___PF_ALL ___F_HEAP ___F_R0 ___F_R1 ___F_R2
+#undef ___PS_ALL
+#define ___PS_ALL ___S_HEAP ___S_R1 ___S_R2
 ___BEGIN_P_COD
 ___BEGIN_P_HLBL
 ___DEF_P_HLBL_INTRO
@@ -9427,11 +10247,18 @@ ___END_P_COD
 #define ___PR_ALL ___R_R0 ___R_R1
 #undef ___PW_ALL
 #define ___PW_ALL ___W_R1
+#undef ___PV_ALL
+#define ___PV_ALL ___V_R0 ___V_R1
+#undef ___PF_ALL
+#define ___PF_ALL ___F_R0 ___F_R1
+#undef ___PS_ALL
+#define ___PS_ALL ___S_R1
 ___BEGIN_P_COD
 ___BEGIN_P_HLBL
-___DEF_P_HLBL_INTRO
+___DEF_P_HLBL(___L_c_23_filled_2d_register_3f_)
 ___DEF_P_HLBL(___L0_c_23_filled_2d_register_3f_)
 ___END_P_HLBL
+___FIXED_ENTRY(___L_c_23_filled_2d_register_3f_)
 ___BEGIN_P_SW
 ___DEF_SLBL(0,___L0_c_23_filled_2d_register_3f_)
    ___IF_NARGS_EQ(1,___NOTHING)
@@ -9459,11 +10286,18 @@ ___END_P_COD
 #define ___PR_ALL ___R_R0 ___R_R1
 #undef ___PW_ALL
 #define ___PW_ALL ___W_R1
+#undef ___PV_ALL
+#define ___PV_ALL ___V_R0 ___V_R1
+#undef ___PF_ALL
+#define ___PF_ALL ___F_R0 ___F_R1
+#undef ___PS_ALL
+#define ___PS_ALL ___S_R1
 ___BEGIN_P_COD
 ___BEGIN_P_HLBL
-___DEF_P_HLBL_INTRO
+___DEF_P_HLBL(___L_c_23_filled_2d_register_2d_opnd)
 ___DEF_P_HLBL(___L0_c_23_filled_2d_register_2d_opnd)
 ___END_P_HLBL
+___FIXED_ENTRY(___L_c_23_filled_2d_register_2d_opnd)
 ___BEGIN_P_SW
 ___DEF_SLBL(0,___L0_c_23_filled_2d_register_2d_opnd)
    ___IF_NARGS_EQ(1,___NOTHING)
@@ -9484,11 +10318,18 @@ ___END_P_COD
 #define ___PR_ALL ___R_R0 ___R_R1
 #undef ___PW_ALL
 #define ___PW_ALL ___W_R1
+#undef ___PV_ALL
+#define ___PV_ALL ___V_R0 ___V_R1
+#undef ___PF_ALL
+#define ___PF_ALL ___F_R0 ___F_R1
+#undef ___PS_ALL
+#define ___PS_ALL ___S_R1
 ___BEGIN_P_COD
 ___BEGIN_P_HLBL
-___DEF_P_HLBL_INTRO
+___DEF_P_HLBL(___L_c_23_filled_2d_register_2d_time)
 ___DEF_P_HLBL(___L0_c_23_filled_2d_register_2d_time)
 ___END_P_HLBL
+___FIXED_ENTRY(___L_c_23_filled_2d_register_2d_time)
 ___BEGIN_P_SW
 ___DEF_SLBL(0,___L0_c_23_filled_2d_register_2d_time)
    ___IF_NARGS_EQ(1,___NOTHING)
@@ -9509,12 +10350,19 @@ ___END_P_COD
 #define ___PR_ALL ___R_HEAP ___R_R0 ___R_R1
 #undef ___PW_ALL
 #define ___PW_ALL ___W_HEAP ___W_R1
+#undef ___PV_ALL
+#define ___PV_ALL ___V_HEAP ___V_R0 ___V_R1
+#undef ___PF_ALL
+#define ___PF_ALL ___F_HEAP ___F_R0 ___F_R1
+#undef ___PS_ALL
+#define ___PS_ALL ___S_HEAP ___S_R1
 ___BEGIN_P_COD
 ___BEGIN_P_HLBL
-___DEF_P_HLBL_INTRO
+___DEF_P_HLBL(___L_c_23_live_2d_saved_2d_register)
 ___DEF_P_HLBL(___L0_c_23_live_2d_saved_2d_register)
 ___DEF_P_HLBL(___L1_c_23_live_2d_saved_2d_register)
 ___END_P_HLBL
+___FIXED_ENTRY(___L_c_23_live_2d_saved_2d_register)
 ___BEGIN_P_SW
 ___DEF_SLBL(0,___L0_c_23_live_2d_saved_2d_register)
    ___IF_NARGS_EQ(1,___NOTHING)
@@ -9537,11 +10385,18 @@ ___END_P_COD
 #define ___PR_ALL ___R_R0 ___R_R1
 #undef ___PW_ALL
 #define ___PW_ALL ___W_R1
+#undef ___PV_ALL
+#define ___PV_ALL ___V_R0 ___V_R1
+#undef ___PF_ALL
+#define ___PF_ALL ___F_R0 ___F_R1
+#undef ___PS_ALL
+#define ___PS_ALL ___S_R1
 ___BEGIN_P_COD
 ___BEGIN_P_HLBL
-___DEF_P_HLBL_INTRO
+___DEF_P_HLBL(___L_c_23_live_2d_saved_2d_register_3f_)
 ___DEF_P_HLBL(___L0_c_23_live_2d_saved_2d_register_3f_)
 ___END_P_HLBL
+___FIXED_ENTRY(___L_c_23_live_2d_saved_2d_register_3f_)
 ___BEGIN_P_SW
 ___DEF_SLBL(0,___L0_c_23_live_2d_saved_2d_register_3f_)
    ___IF_NARGS_EQ(1,___NOTHING)
@@ -9569,11 +10424,18 @@ ___END_P_COD
 #define ___PR_ALL ___R_R0 ___R_R1
 #undef ___PW_ALL
 #define ___PW_ALL ___W_R1
+#undef ___PV_ALL
+#define ___PV_ALL ___V_R0 ___V_R1
+#undef ___PF_ALL
+#define ___PF_ALL ___F_R0 ___F_R1
+#undef ___PS_ALL
+#define ___PS_ALL ___S_R1
 ___BEGIN_P_COD
 ___BEGIN_P_HLBL
-___DEF_P_HLBL_INTRO
+___DEF_P_HLBL(___L_c_23_live_2d_saved_2d_register_2d_opnd)
 ___DEF_P_HLBL(___L0_c_23_live_2d_saved_2d_register_2d_opnd)
 ___END_P_HLBL
+___FIXED_ENTRY(___L_c_23_live_2d_saved_2d_register_2d_opnd)
 ___BEGIN_P_SW
 ___DEF_SLBL(0,___L0_c_23_live_2d_saved_2d_register_2d_opnd)
    ___IF_NARGS_EQ(1,___NOTHING)
@@ -9594,9 +10456,15 @@ ___END_P_COD
 #define ___PR_ALL ___R_HEAP ___R_FP ___R_R0 ___R_R1 ___R_R2 ___R_R4
 #undef ___PW_ALL
 #define ___PW_ALL ___W_HEAP ___W_FP ___W_R0 ___W_R1 ___W_R2 ___W_R4
+#undef ___PV_ALL
+#define ___PV_ALL ___V_HEAP ___V_FP ___V_R0 ___V_R1 ___V_R2 ___V_R4
+#undef ___PF_ALL
+#define ___PF_ALL ___F_HEAP ___F_FP ___F_R0 ___F_R1 ___F_R2 ___F_R4
+#undef ___PS_ALL
+#define ___PS_ALL ___S_HEAP ___S_FP ___S_R0 ___S_R1 ___S_R2 ___S_R4
 ___BEGIN_P_COD
 ___BEGIN_P_HLBL
-___DEF_P_HLBL_INTRO
+___DEF_P_HLBL(___L_c_23_reset_2d_registers_2d_status)
 ___DEF_P_HLBL(___L0_c_23_reset_2d_registers_2d_status)
 ___DEF_P_HLBL(___L1_c_23_reset_2d_registers_2d_status)
 ___DEF_P_HLBL(___L2_c_23_reset_2d_registers_2d_status)
@@ -9604,6 +10472,7 @@ ___DEF_P_HLBL(___L3_c_23_reset_2d_registers_2d_status)
 ___DEF_P_HLBL(___L4_c_23_reset_2d_registers_2d_status)
 ___DEF_P_HLBL(___L5_c_23_reset_2d_registers_2d_status)
 ___END_P_HLBL
+___FIXED_ENTRY(___L_c_23_reset_2d_registers_2d_status)
 ___BEGIN_P_SW
 ___DEF_SLBL(0,___L0_c_23_reset_2d_registers_2d_status)
    ___IF_NARGS_EQ(1,___NOTHING)
@@ -9615,7 +10484,7 @@ ___DEF_GLBL(___L_c_23_reset_2d_registers_2d_status)
    ___POLL(1)
 ___DEF_SLBL(1,___L1_c_23_reset_2d_registers_2d_status)
    ___SET_R0(___LBL(2))
-   ___JUMPINT(___SET_NARGS(1),___PRC(66),___L_c_23_get_2d_registers)
+   ___JUMPINTFIXED(___SET_NARGS(1),___PRC(66),___L_c_23_get_2d_registers,___H_c_23_get_2d_registers)
 ___DEF_SLBL(2,___L2_c_23_reset_2d_registers_2d_status)
    ___SET_R1(___VECTORLENGTH(___R1))
    ___IF(___NOT(___FIXLE(___R1,___FIX(253L))))
@@ -9634,7 +10503,7 @@ ___DEF_GLBL(___L6_c_23_reset_2d_registers_2d_status)
    ___POLL(5)
 ___DEF_SLBL(5,___L5_c_23_reset_2d_registers_2d_status)
    ___ADJFP(-8)
-   ___JUMPGLONOTSAFE(___SET_NARGS(2),215,___G___codegen_23_codegen_2d_context_2d_registers_2d_status_2d_set_21_)
+   ___JUMPGLONOTSAFE(___SET_NARGS(2),214,___G___codegen_23_codegen_2d_context_2d_registers_2d_status_2d_set_21_)
 ___DEF_GLBL(___L7_c_23_reset_2d_registers_2d_status)
    ___SET_R2(___SYM_dead)
    ___SET_R0(___LBL(4))
@@ -9652,12 +10521,19 @@ ___END_P_COD
 #define ___PR_ALL ___R_FP ___R_R0 ___R_R1 ___R_R2
 #undef ___PW_ALL
 #define ___PW_ALL ___W_FP ___W_R0 ___W_R1 ___W_R2
+#undef ___PV_ALL
+#define ___PV_ALL ___V_FP ___V_R0 ___V_R1 ___V_R2
+#undef ___PF_ALL
+#define ___PF_ALL ___F_FP ___F_R0 ___F_R1 ___F_R2
+#undef ___PS_ALL
+#define ___PS_ALL ___S_FP ___S_R0 ___S_R1 ___S_R2
 ___BEGIN_P_COD
 ___BEGIN_P_HLBL
-___DEF_P_HLBL_INTRO
+___DEF_P_HLBL(___L_c_23_get_2d_time_2d_id)
 ___DEF_P_HLBL(___L0_c_23_get_2d_time_2d_id)
 ___DEF_P_HLBL(___L1_c_23_get_2d_time_2d_id)
 ___END_P_HLBL
+___FIXED_ENTRY(___L_c_23_get_2d_time_2d_id)
 ___BEGIN_P_SW
 ___DEF_SLBL(0,___L0_c_23_get_2d_time_2d_id)
    ___IF_NARGS_EQ(0,___NOTHING)
@@ -9700,9 +10576,15 @@ ___END_P_COD
 #define ___PR_ALL ___R_FP ___R_R0 ___R_R1 ___R_R2 ___R_R3 ___R_R4
 #undef ___PW_ALL
 #define ___PW_ALL ___W_FP ___W_R0 ___W_R1 ___W_R2 ___W_R3 ___W_R4
+#undef ___PV_ALL
+#define ___PV_ALL ___V_FP ___V_R0 ___V_R1 ___V_R2 ___V_R3 ___V_R4
+#undef ___PF_ALL
+#define ___PF_ALL ___F_FP ___F_R0 ___F_R1 ___F_R2 ___F_R3 ___F_R4
+#undef ___PS_ALL
+#define ___PS_ALL ___S_FP ___S_R0 ___S_R1 ___S_R2 ___S_R3 ___S_R4
 ___BEGIN_P_COD
 ___BEGIN_P_HLBL
-___DEF_P_HLBL_INTRO
+___DEF_P_HLBL(___L_c_23_update_2d_registers_2d_status_2d_from_2d_frame)
 ___DEF_P_HLBL(___L0_c_23_update_2d_registers_2d_status_2d_from_2d_frame)
 ___DEF_P_HLBL(___L1_c_23_update_2d_registers_2d_status_2d_from_2d_frame)
 ___DEF_P_HLBL(___L2_c_23_update_2d_registers_2d_status_2d_from_2d_frame)
@@ -9733,6 +10615,7 @@ ___DEF_P_HLBL(___L26_c_23_update_2d_registers_2d_status_2d_from_2d_frame)
 ___DEF_P_HLBL(___L27_c_23_update_2d_registers_2d_status_2d_from_2d_frame)
 ___DEF_P_HLBL(___L28_c_23_update_2d_registers_2d_status_2d_from_2d_frame)
 ___END_P_HLBL
+___FIXED_ENTRY(___L_c_23_update_2d_registers_2d_status_2d_from_2d_frame)
 ___BEGIN_P_SW
 ___DEF_SLBL(0,___L0_c_23_update_2d_registers_2d_status_2d_from_2d_frame)
    ___IF_NARGS_EQ(3,___NOTHING)
@@ -9745,12 +10628,12 @@ ___DEF_GLBL(___L_c_23_update_2d_registers_2d_status_2d_from_2d_frame)
    ___POLL(1)
 ___DEF_SLBL(1,___L1_c_23_update_2d_registers_2d_status_2d_from_2d_frame)
    ___SET_R0(___LBL(2))
-   ___JUMPGLONOTSAFE(___SET_NARGS(1),214,___G___codegen_23_codegen_2d_context_2d_registers_2d_status)
+   ___JUMPGLONOTSAFE(___SET_NARGS(1),213,___G___codegen_23_codegen_2d_context_2d_registers_2d_status)
 ___DEF_SLBL(2,___L2_c_23_update_2d_registers_2d_status_2d_from_2d_frame)
    ___SET_STK(-4,___R1)
    ___SET_R1(___STK(-6))
    ___SET_R0(___LBL(3))
-   ___JUMPGLONOTSAFE(___SET_NARGS(1),252,___G_c_23_frame_2d_live)
+   ___JUMPGLONOTSAFE(___SET_NARGS(1),251,___G_c_23_frame_2d_live)
 ___DEF_SLBL(3,___L3_c_23_update_2d_registers_2d_status_2d_from_2d_frame)
    ___SET_STK(-3,___STK(-7))
    ___SET_STK(-7,___STK(-6))
@@ -9760,7 +10643,7 @@ ___DEF_SLBL(3,___L3_c_23_update_2d_registers_2d_status_2d_from_2d_frame)
    ___SET_STK(-5,___R1)
    ___SET_R1(___STK(-2))
    ___SET_R0(___LBL(4))
-   ___JUMPGLONOTSAFE(___SET_NARGS(1),254,___G_c_23_frame_2d_regs)
+   ___JUMPGLONOTSAFE(___SET_NARGS(1),253,___G_c_23_frame_2d_regs)
 ___DEF_SLBL(4,___L4_c_23_update_2d_registers_2d_status_2d_from_2d_frame)
    ___SET_STK(-2,___R1)
    ___IF(___NOTFALSEP(___STK(-4)))
@@ -9792,7 +10675,7 @@ ___DEF_GLBL(___L31_c_23_update_2d_registers_2d_status_2d_from_2d_frame)
    ___POLL(7)
 ___DEF_SLBL(7,___L7_c_23_update_2d_registers_2d_status_2d_from_2d_frame)
    ___SET_R0(___LBL(8))
-   ___JUMPGLONOTSAFE(___SET_NARGS(1),298,___G_c_23_safe_2d_car)
+   ___JUMPGLONOTSAFE(___SET_NARGS(1),297,___G_c_23_safe_2d_car)
 ___DEF_SLBL(8,___L8_c_23_update_2d_registers_2d_status_2d_from_2d_frame)
    ___SET_R3(___R1)
    ___SET_R2(___STK(-9))
@@ -9819,7 +10702,7 @@ ___DEF_GLBL(___L32_c_23_update_2d_registers_2d_status_2d_from_2d_frame)
    ___POLL(10)
 ___DEF_SLBL(10,___L10_c_23_update_2d_registers_2d_status_2d_from_2d_frame)
    ___SET_R0(___LBL(11))
-   ___JUMPGLONOTSAFE(___SET_NARGS(2),313,___G_c_23_varset_2d_member_3f_)
+   ___JUMPGLONOTSAFE(___SET_NARGS(2),312,___G_c_23_varset_2d_member_3f_)
 ___DEF_SLBL(11,___L11_c_23_update_2d_registers_2d_status_2d_from_2d_frame)
    ___IF(___NOTFALSEP(___R1))
    ___GOTO(___L34_c_23_update_2d_registers_2d_status_2d_from_2d_frame)
@@ -9829,10 +10712,10 @@ ___DEF_SLBL(11,___L11_c_23_update_2d_registers_2d_status_2d_from_2d_frame)
    ___END_IF
    ___SET_R1(___STK(-7))
    ___SET_R0(___LBL(12))
-   ___JUMPGLONOTSAFE(___SET_NARGS(1),251,___G_c_23_frame_2d_closed)
+   ___JUMPGLONOTSAFE(___SET_NARGS(1),250,___G_c_23_frame_2d_closed)
 ___DEF_SLBL(12,___L12_c_23_update_2d_registers_2d_status_2d_from_2d_frame)
    ___SET_R0(___LBL(13))
-   ___JUMPGLONOTSAFE(___SET_NARGS(1),286,___G_c_23_list_2d__3e_varset)
+   ___JUMPGLONOTSAFE(___SET_NARGS(1),285,___G_c_23_list_2d__3e_varset)
 ___DEF_SLBL(13,___L13_c_23_update_2d_registers_2d_status_2d_from_2d_frame)
    ___SET_R2(___R1)
    ___SET_R1(___STK(-5))
@@ -9840,7 +10723,7 @@ ___DEF_SLBL(13,___L13_c_23_update_2d_registers_2d_status_2d_from_2d_frame)
    ___POLL(14)
 ___DEF_SLBL(14,___L14_c_23_update_2d_registers_2d_status_2d_from_2d_frame)
    ___ADJFP(-8)
-   ___JUMPGLONOTSAFE(___SET_NARGS(2),312,___G_c_23_varset_2d_intersects_3f_)
+   ___JUMPGLONOTSAFE(___SET_NARGS(2),311,___G_c_23_varset_2d_intersects_3f_)
 ___DEF_GLBL(___L33_c_23_update_2d_registers_2d_status_2d_from_2d_frame)
    ___SET_R1(___FAL)
    ___ADJFP(-8)
@@ -9877,12 +10760,12 @@ ___DEF_GLBL(___L37_c_23_update_2d_registers_2d_status_2d_from_2d_frame)
    ___SET_STK(-7,___R1)
    ___SET_R1(___STK(-6))
    ___SET_R0(___LBL(17))
-   ___JUMPGLONOTSAFE(___SET_NARGS(1),299,___G_c_23_safe_2d_cdr)
+   ___JUMPGLONOTSAFE(___SET_NARGS(1),298,___G_c_23_safe_2d_cdr)
 ___DEF_SLBL(17,___L17_c_23_update_2d_registers_2d_status_2d_from_2d_frame)
    ___SET_STK(-6,___R1)
    ___SET_R1(___STK(-5))
    ___SET_R0(___LBL(18))
-   ___JUMPGLONOTSAFE(___SET_NARGS(1),299,___G_c_23_safe_2d_cdr)
+   ___JUMPGLONOTSAFE(___SET_NARGS(1),298,___G_c_23_safe_2d_cdr)
 ___DEF_SLBL(18,___L18_c_23_update_2d_registers_2d_status_2d_from_2d_frame)
    ___SET_R3(___R1)
    ___SET_R0(___STK(-8))
@@ -9910,7 +10793,7 @@ ___DEF_SLBL(21,___L21_c_23_update_2d_registers_2d_status_2d_from_2d_frame)
 ___DEF_GLBL(___L40_c_23_update_2d_registers_2d_status_2d_from_2d_frame)
    ___SET_R1(___STK(-5))
    ___SET_R0(___LBL(9))
-   ___JUMPGLONOTSAFE(___SET_NARGS(1),298,___G_c_23_safe_2d_car)
+   ___JUMPGLONOTSAFE(___SET_NARGS(1),297,___G_c_23_safe_2d_car)
 ___DEF_SLBL(22,___L22_c_23_update_2d_registers_2d_status_2d_from_2d_frame)
    ___IF(___NOTFALSEP(___R1))
    ___GOTO(___L42_c_23_update_2d_registers_2d_status_2d_from_2d_frame)
@@ -9918,7 +10801,7 @@ ___DEF_SLBL(22,___L22_c_23_update_2d_registers_2d_status_2d_from_2d_frame)
 ___DEF_GLBL(___L41_c_23_update_2d_registers_2d_status_2d_from_2d_frame)
    ___SET_R1(___STK(-6))
    ___SET_R0(___LBL(23))
-   ___JUMPGLONOTSAFE(___SET_NARGS(1),298,___G_c_23_safe_2d_car)
+   ___JUMPGLONOTSAFE(___SET_NARGS(1),297,___G_c_23_safe_2d_car)
 ___DEF_SLBL(23,___L23_c_23_update_2d_registers_2d_status_2d_from_2d_frame)
    ___SET_R3(___R1)
    ___SET_R2(___STK(-9))
@@ -9928,7 +10811,7 @@ ___DEF_SLBL(23,___L23_c_23_update_2d_registers_2d_status_2d_from_2d_frame)
 ___DEF_GLBL(___L42_c_23_update_2d_registers_2d_status_2d_from_2d_frame)
    ___SET_R1(___STK(-5))
    ___SET_R0(___LBL(24))
-   ___JUMPGLONOTSAFE(___SET_NARGS(1),298,___G_c_23_safe_2d_car)
+   ___JUMPGLONOTSAFE(___SET_NARGS(1),297,___G_c_23_safe_2d_car)
 ___DEF_SLBL(24,___L24_c_23_update_2d_registers_2d_status_2d_from_2d_frame)
    ___SET_R3(___R1)
    ___SET_R2(___STK(-9))
@@ -9939,7 +10822,7 @@ ___DEF_SLBL(25,___L25_c_23_update_2d_registers_2d_status_2d_from_2d_frame)
    ___SET_STK(-4,___R1)
    ___SET_R1(___STK(-5))
    ___SET_R0(___LBL(26))
-   ___JUMPGLONOTSAFE(___SET_NARGS(1),298,___G_c_23_safe_2d_car)
+   ___JUMPGLONOTSAFE(___SET_NARGS(1),297,___G_c_23_safe_2d_car)
 ___DEF_SLBL(26,___L26_c_23_update_2d_registers_2d_status_2d_from_2d_frame)
    ___SET_R3(___R1)
    ___SET_R2(___STK(-9))
@@ -9952,7 +10835,7 @@ ___DEF_SLBL(27,___L27_c_23_update_2d_registers_2d_status_2d_from_2d_frame)
    ___END_IF
    ___SET_R1(___STK(-6))
    ___SET_R0(___LBL(28))
-   ___JUMPGLONOTSAFE(___SET_NARGS(1),298,___G_c_23_safe_2d_car)
+   ___JUMPGLONOTSAFE(___SET_NARGS(1),297,___G_c_23_safe_2d_car)
 ___DEF_SLBL(28,___L28_c_23_update_2d_registers_2d_status_2d_from_2d_frame)
    ___SET_R3(___R1)
    ___SET_R2(___STK(-9))
@@ -9970,7 +10853,7 @@ ___DEF_GLBL(___L44_c_23_update_2d_registers_2d_status_2d_from_2d_frame)
    ___SET_R1(___STK(-4))
    ___SET_R0(___LBL(5))
    ___ADJFP(4)
-   ___JUMPGLONOTSAFE(___SET_NARGS(1),254,___G_c_23_frame_2d_regs)
+   ___JUMPGLONOTSAFE(___SET_NARGS(1),253,___G_c_23_frame_2d_regs)
 ___END_P_SW
 ___END_P_COD
 
@@ -9984,9 +10867,15 @@ ___END_P_COD
 #define ___PR_ALL ___R_HEAP ___R_FP ___R_R0 ___R_R1 ___R_R2 ___R_R3 ___R_R4
 #undef ___PW_ALL
 #define ___PW_ALL ___W_HEAP ___W_FP ___W_R0 ___W_R1 ___W_R2 ___W_R3 ___W_R4
+#undef ___PV_ALL
+#define ___PV_ALL ___V_HEAP ___V_FP ___V_R0 ___V_R1 ___V_R2 ___V_R3 ___V_R4
+#undef ___PF_ALL
+#define ___PF_ALL ___F_HEAP ___F_FP ___F_R0 ___F_R1 ___F_R2 ___F_R3 ___F_R4
+#undef ___PS_ALL
+#define ___PS_ALL ___S_HEAP ___S_FP ___S_R0 ___S_R1 ___S_R2 ___S_R3 ___S_R4
 ___BEGIN_P_COD
 ___BEGIN_P_HLBL
-___DEF_P_HLBL_INTRO
+___DEF_P_HLBL(___L_c_23_get_2d_multiple_2d_free_2d_registers)
 ___DEF_P_HLBL(___L0_c_23_get_2d_multiple_2d_free_2d_registers)
 ___DEF_P_HLBL(___L1_c_23_get_2d_multiple_2d_free_2d_registers)
 ___DEF_P_HLBL(___L2_c_23_get_2d_multiple_2d_free_2d_registers)
@@ -10001,6 +10890,7 @@ ___DEF_P_HLBL(___L10_c_23_get_2d_multiple_2d_free_2d_registers)
 ___DEF_P_HLBL(___L11_c_23_get_2d_multiple_2d_free_2d_registers)
 ___DEF_P_HLBL(___L12_c_23_get_2d_multiple_2d_free_2d_registers)
 ___END_P_HLBL
+___FIXED_ENTRY(___L_c_23_get_2d_multiple_2d_free_2d_registers)
 ___BEGIN_P_SW
 ___DEF_SLBL(0,___L0_c_23_get_2d_multiple_2d_free_2d_registers)
    ___IF_NARGS_EQ(4,___NOTHING)
@@ -10045,7 +10935,7 @@ ___DEF_SLBL(5,___L5_c_23_get_2d_multiple_2d_free_2d_registers)
    ___POLL(6)
 ___DEF_SLBL(6,___L6_c_23_get_2d_multiple_2d_free_2d_registers)
    ___SET_R0(___LBL(7))
-   ___JUMPINT(___SET_NARGS(1),___PRC(66),___L_c_23_get_2d_registers)
+   ___JUMPINTFIXED(___SET_NARGS(1),___PRC(66),___L_c_23_get_2d_registers,___H_c_23_get_2d_registers)
 ___DEF_SLBL(7,___L7_c_23_get_2d_multiple_2d_free_2d_registers)
    ___SET_R2(___R1)
    ___SET_R3(___STK(-6))
@@ -10054,7 +10944,7 @@ ___DEF_SLBL(7,___L7_c_23_get_2d_multiple_2d_free_2d_registers)
    ___POLL(8)
 ___DEF_SLBL(8,___L8_c_23_get_2d_multiple_2d_free_2d_registers)
    ___ADJFP(-7)
-   ___JUMPINT(___SET_NARGS(4),___PRC(547),___L_c_23_choose_2d_register)
+   ___JUMPINTFIXED(___SET_NARGS(4),___PRC(547),___L_c_23_choose_2d_register,___H_c_23_choose_2d_register)
 ___DEF_SLBL(9,___L9_c_23_get_2d_multiple_2d_free_2d_registers)
    ___IF_NARGS_EQ(1,___NOTHING)
    ___WRONG_NARGS(9,1,0,0)
@@ -10137,9 +11027,16 @@ ___F64V2)
 #define ___PR_ALL ___R_HEAP ___R_FP ___R_R0 ___R_R1 ___R_R2 ___R_R3 ___R_R4
 #undef ___PW_ALL
 #define ___PW_ALL ___W_HEAP ___W_FP ___W_R0 ___W_R1 ___W_R2 ___W_R3 ___W_R4
+#undef ___PV_ALL
+#define ___PV_ALL ___V_HEAP ___V_FP ___V_R0 ___V_R1 ___V_R2 ___V_R3 ___V_R4 ___D_F64(___F64V1) ___D_F64( \
+___F64V2)
+#undef ___PF_ALL
+#define ___PF_ALL ___F_HEAP ___F_FP ___F_R0 ___F_R1 ___F_R2 ___F_R3 ___F_R4
+#undef ___PS_ALL
+#define ___PS_ALL ___S_HEAP ___S_FP ___S_R0 ___S_R1 ___S_R2 ___S_R3 ___S_R4
 ___BEGIN_P_COD
 ___BEGIN_P_HLBL
-___DEF_P_HLBL_INTRO
+___DEF_P_HLBL(___L_c_23_choose_2d_register)
 ___DEF_P_HLBL(___L0_c_23_choose_2d_register)
 ___DEF_P_HLBL(___L1_c_23_choose_2d_register)
 ___DEF_P_HLBL(___L2_c_23_choose_2d_register)
@@ -10198,7 +11095,9 @@ ___DEF_P_HLBL(___L54_c_23_choose_2d_register)
 ___DEF_P_HLBL(___L55_c_23_choose_2d_register)
 ___DEF_P_HLBL(___L56_c_23_choose_2d_register)
 ___DEF_P_HLBL(___L57_c_23_choose_2d_register)
+___DEF_P_HLBL(___L58_c_23_choose_2d_register)
 ___END_P_HLBL
+___FIXED_ENTRY(___L_c_23_choose_2d_register)
 ___BEGIN_P_SW
 ___DEF_SLBL(0,___L0_c_23_choose_2d_register)
    ___IF_NARGS_EQ(4,___NOTHING)
@@ -10213,7 +11112,7 @@ ___DEF_GLBL(___L_c_23_choose_2d_register)
    ___POLL(1)
 ___DEF_SLBL(1,___L1_c_23_choose_2d_register)
    ___SET_R0(___LBL(2))
-   ___JUMPGLONOTSAFE(___SET_NARGS(1),214,___G___codegen_23_codegen_2d_context_2d_registers_2d_status)
+   ___JUMPGLONOTSAFE(___SET_NARGS(1),213,___G___codegen_23_codegen_2d_context_2d_registers_2d_status)
 ___DEF_SLBL(2,___L2_c_23_choose_2d_register)
    ___SET_STK(-2,___R1)
    ___SET_R1(___STK(-4))
@@ -10223,10 +11122,10 @@ ___DEF_SLBL(2,___L2_c_23_choose_2d_register)
 ___DEF_SLBL(3,___L3_c_23_choose_2d_register)
    ___SET_STK(-5,___ALLOC_CLO(1UL))
    ___SET_STK(-4,___ALLOC_CLO(1UL))
-   ___BEGIN_SETUP_CLO(1,___STK(-5),57)
+   ___BEGIN_SETUP_CLO(1,___STK(-5),58)
    ___ADD_CLO_ELEM(0,___STK(-7))
    ___END_SETUP_CLO(1)
-   ___BEGIN_SETUP_CLO(1,___STK(-4),52)
+   ___BEGIN_SETUP_CLO(1,___STK(-4),53)
    ___ADD_CLO_ELEM(0,___STK(-7))
    ___END_SETUP_CLO(1)
    ___SET_STK(-8,___R1)
@@ -10238,23 +11137,40 @@ ___DEF_SLBL(4,___L4_c_23_choose_2d_register)
 ___DEF_SLBL(5,___L5_c_23_choose_2d_register)
    ___SET_STK(-3,___R1)
    ___SET_R1(___STK(-8))
-   ___SET_R0(___LBL(6))
-   ___JUMPPRM(___SET_NARGS(1),___PRM__23__23_length)
-___DEF_SLBL(6,___L6_c_23_choose_2d_register)
+   ___SET_R2(___FIX(0L))
    ___SET_R0(___LBL(7))
-   ___JUMPPRM(___SET_NARGS(1),___PRM__23__23_iota)
+   ___IF(___PAIRP(___R1))
+   ___GOTO(___L60_c_23_choose_2d_register)
+   ___END_IF
+   ___GOTO(___L61_c_23_choose_2d_register)
+___DEF_GLBL(___L59_c_23_choose_2d_register)
+   ___IF(___NOT(___PAIRP(___R1)))
+   ___GOTO(___L61_c_23_choose_2d_register)
+   ___END_IF
+___DEF_GLBL(___L60_c_23_choose_2d_register)
+   ___SET_R2(___FIXADD(___R2,___FIX(1L)))
+   ___SET_R1(___CDR(___R1))
+   ___POLL(6)
+___DEF_SLBL(6,___L6_c_23_choose_2d_register)
+   ___GOTO(___L59_c_23_choose_2d_register)
+___DEF_GLBL(___L61_c_23_choose_2d_register)
+   ___SET_R1(___R2)
+   ___JUMPRET(___R0)
 ___DEF_SLBL(7,___L7_c_23_choose_2d_register)
+   ___SET_R0(___LBL(8))
+   ___JUMPPRM(___SET_NARGS(1),___PRM__23__23_iota)
+___DEF_SLBL(8,___L8_c_23_choose_2d_register)
    ___SET_R3(___R1)
    ___SET_R2(___STK(-3))
    ___SET_R1(___STK(-8))
-   ___SET_R0(___LBL(12))
+   ___SET_R0(___LBL(13))
    ___IF(___PAIRP(___R1))
-   ___GOTO(___L59_c_23_choose_2d_register)
+   ___GOTO(___L63_c_23_choose_2d_register)
    ___END_IF
-   ___GOTO(___L60_c_23_choose_2d_register)
-___DEF_GLBL(___L58_c_23_choose_2d_register)
+   ___GOTO(___L64_c_23_choose_2d_register)
+___DEF_GLBL(___L62_c_23_choose_2d_register)
    ___IF(___NOT(___PAIRP(___R3)))
-   ___GOTO(___L60_c_23_choose_2d_register)
+   ___GOTO(___L64_c_23_choose_2d_register)
    ___END_IF
    ___SET_R4(___CAR(___R3))
    ___SET_STK(1,___CAR(___R2))
@@ -10269,59 +11185,59 @@ ___DEF_GLBL(___L58_c_23_choose_2d_register)
    ___SET_R3(___CDR(___R3))
    ___SET_R2(___CDR(___R2))
    ___SET_R1(___CDR(___R1))
-   ___SET_R0(___LBL(10))
+   ___SET_R0(___LBL(11))
    ___ADJFP(8)
-   ___CHECK_HEAP(8,4096)
-___DEF_SLBL(8,___L8_c_23_choose_2d_register)
-   ___POLL(9)
+   ___CHECK_HEAP(9,4096)
 ___DEF_SLBL(9,___L9_c_23_choose_2d_register)
+   ___POLL(10)
+___DEF_SLBL(10,___L10_c_23_choose_2d_register)
    ___IF(___NOT(___PAIRP(___R1)))
-   ___GOTO(___L60_c_23_choose_2d_register)
+   ___GOTO(___L64_c_23_choose_2d_register)
    ___END_IF
-___DEF_GLBL(___L59_c_23_choose_2d_register)
+___DEF_GLBL(___L63_c_23_choose_2d_register)
    ___IF(___PAIRP(___R2))
-   ___GOTO(___L58_c_23_choose_2d_register)
+   ___GOTO(___L62_c_23_choose_2d_register)
    ___END_IF
-___DEF_GLBL(___L60_c_23_choose_2d_register)
+___DEF_GLBL(___L64_c_23_choose_2d_register)
    ___SET_R1(___NUL)
    ___JUMPRET(___R0)
-___DEF_SLBL(10,___L10_c_23_choose_2d_register)
+___DEF_SLBL(11,___L11_c_23_choose_2d_register)
    ___SET_R1(___CONS(___STK(-6),___R1))
    ___ADJFP(-7)
-   ___CHECK_HEAP(11,4096)
-___DEF_SLBL(11,___L11_c_23_choose_2d_register)
+   ___CHECK_HEAP(12,4096)
+___DEF_SLBL(12,___L12_c_23_choose_2d_register)
    ___ADJFP(-1)
    ___JUMPRET(___STK(1))
-___DEF_SLBL(12,___L12_c_23_choose_2d_register)
+___DEF_SLBL(13,___L13_c_23_choose_2d_register)
    ___SET_STK(-8,___R1)
    ___SET_R2(___R1)
    ___SET_R1(___STK(-4))
-   ___SET_R0(___LBL(13))
-   ___JUMPGLONOTSAFE(___SET_NARGS(2),250,___G_c_23_filter)
-___DEF_SLBL(13,___L13_c_23_choose_2d_register)
+   ___SET_R0(___LBL(14))
+   ___JUMPGLONOTSAFE(___SET_NARGS(2),249,___G_c_23_filter)
+___DEF_SLBL(14,___L14_c_23_choose_2d_register)
    ___SET_STK(-4,___R1)
    ___SET_R2(___STK(-8))
    ___SET_R1(___STK(-5))
-   ___SET_R0(___LBL(14))
-   ___JUMPGLONOTSAFE(___SET_NARGS(2),250,___G_c_23_filter)
-___DEF_SLBL(14,___L14_c_23_choose_2d_register)
-   ___SET_R2(___LBL(40))
    ___SET_R0(___LBL(15))
-   ___JUMPGLONOTSAFE(___SET_NARGS(2),300,___G_c_23_sort_2d_list)
+   ___JUMPGLONOTSAFE(___SET_NARGS(2),249,___G_c_23_filter)
 ___DEF_SLBL(15,___L15_c_23_choose_2d_register)
+   ___SET_R2(___LBL(41))
+   ___SET_R0(___LBL(16))
+   ___JUMPGLONOTSAFE(___SET_NARGS(2),299,___G_c_23_sort_2d_list)
+___DEF_SLBL(16,___L16_c_23_choose_2d_register)
    ___IF(___NOT(___NULLP(___R1)))
-   ___GOTO(___L62_c_23_choose_2d_register)
+   ___GOTO(___L66_c_23_choose_2d_register)
    ___END_IF
    ___IF(___NOT(___NULLP(___STK(-4))))
-   ___GOTO(___L61_c_23_choose_2d_register)
+   ___GOTO(___L65_c_23_choose_2d_register)
    ___END_IF
    ___SET_R1(___SUB(9))
    ___SET_R0(___STK(-10))
-   ___POLL(16)
-___DEF_SLBL(16,___L16_c_23_choose_2d_register)
+   ___POLL(17)
+___DEF_SLBL(17,___L17_c_23_choose_2d_register)
    ___ADJFP(-12)
-   ___JUMPGLONOTSAFE(___SET_NARGS(1),244,___G_c_23_compiler_2d_internal_2d_error)
-___DEF_GLBL(___L61_c_23_choose_2d_register)
+   ___JUMPGLONOTSAFE(___SET_NARGS(1),243,___G_c_23_compiler_2d_internal_2d_error)
+___DEF_GLBL(___L65_c_23_choose_2d_register)
    ___SET_STK(-8,___STK(-10))
    ___SET_STK(-10,___STK(-9))
    ___SET_R3(___CAR(___STK(-4)))
@@ -10329,10 +11245,10 @@ ___DEF_GLBL(___L61_c_23_choose_2d_register)
    ___SET_R1(___STK(-7))
    ___SET_R0(___STK(-8))
    ___ADJFP(-10)
-   ___POLL(17)
-___DEF_SLBL(17,___L17_c_23_choose_2d_register)
-   ___GOTO(___L63_c_23_choose_2d_register)
-___DEF_GLBL(___L62_c_23_choose_2d_register)
+   ___POLL(18)
+___DEF_SLBL(18,___L18_c_23_choose_2d_register)
+   ___GOTO(___L67_c_23_choose_2d_register)
+___DEF_GLBL(___L66_c_23_choose_2d_register)
    ___SET_STK(-8,___STK(-10))
    ___SET_STK(-10,___STK(-9))
    ___SET_R3(___CAR(___R1))
@@ -10340,9 +11256,9 @@ ___DEF_GLBL(___L62_c_23_choose_2d_register)
    ___SET_R1(___STK(-7))
    ___SET_R0(___STK(-8))
    ___ADJFP(-10)
-   ___POLL(18)
-___DEF_SLBL(18,___L18_c_23_choose_2d_register)
-___DEF_GLBL(___L63_c_23_choose_2d_register)
+   ___POLL(19)
+___DEF_SLBL(19,___L19_c_23_choose_2d_register)
+___DEF_GLBL(___L67_c_23_choose_2d_register)
    ___SET_R4(___CAR(___R3))
    ___SET_R3(___CADDR(___R3))
    ___SET_STK(1,___BOOLEAN(___EQP(___SYM_live,___R4)))
@@ -10353,242 +11269,242 @@ ___DEF_GLBL(___L63_c_23_choose_2d_register)
    ___SET_STK(6,___R4)
    ___SET_R1(___STK(-1))
    ___ADJFP(10)
-   ___POLL(19)
-___DEF_SLBL(19,___L19_c_23_choose_2d_register)
-   ___SET_R0(___LBL(20))
-   ___JUMPGLONOTSAFE(___SET_NARGS(1),205,___G___codegen_23_codegen_2d_context_2d_frame)
+   ___POLL(20)
 ___DEF_SLBL(20,___L20_c_23_choose_2d_register)
    ___SET_R0(___LBL(21))
-   ___JUMPGLONOTSAFE(___SET_NARGS(1),255,___G_c_23_frame_2d_size)
+   ___JUMPGLONOTSAFE(___SET_NARGS(1),204,___G___codegen_23_codegen_2d_context_2d_frame)
 ___DEF_SLBL(21,___L21_c_23_choose_2d_register)
+   ___SET_R0(___LBL(22))
+   ___JUMPGLONOTSAFE(___SET_NARGS(1),254,___G_c_23_frame_2d_size)
+___DEF_SLBL(22,___L22_c_23_choose_2d_register)
    ___SET_STK(1,___STK(-11))
    ___SET_R2(___R1)
    ___SET_R1(___STK(-7))
    ___SET_R3(___FIX(2L))
-   ___SET_R0(___LBL(30))
+   ___SET_R0(___LBL(31))
    ___ADJFP(1)
-   ___GOTO(___L65_c_23_choose_2d_register)
-___DEF_SLBL(22,___L22_c_23_choose_2d_register)
-___DEF_GLBL(___L64_c_23_choose_2d_register)
+   ___GOTO(___L69_c_23_choose_2d_register)
+___DEF_SLBL(23,___L23_c_23_choose_2d_register)
+___DEF_GLBL(___L68_c_23_choose_2d_register)
    ___SET_R3(___R1)
    ___SET_R2(___STK(-4))
    ___SET_R1(___STK(-5))
    ___SET_R0(___STK(-6))
    ___ADJFP(-7)
-   ___POLL(23)
-___DEF_SLBL(23,___L23_c_23_choose_2d_register)
-___DEF_GLBL(___L65_c_23_choose_2d_register)
+   ___POLL(24)
+___DEF_SLBL(24,___L24_c_23_choose_2d_register)
+___DEF_GLBL(___L69_c_23_choose_2d_register)
    ___SET_STK(1,___R0)
    ___SET_STK(2,___R1)
    ___SET_STK(3,___R2)
    ___SET_STK(4,___R3)
    ___ADJFP(4)
    ___IF(___NOT(___FIXNUMSP(___FIXNUMSP2(___FIXNUMSP1(___R2),___R3))))
-   ___GOTO(___L72_c_23_choose_2d_register)
+   ___GOTO(___L76_c_23_choose_2d_register)
    ___END_IF
    ___IF(___NOT(___FIXADDPCONSTY_NOTFALSEP(___R1,___R2,___FIX(1L))))
    ___SET_R1(___FAL)
-   ___GOTO(___L71_c_23_choose_2d_register)
+   ___GOTO(___L75_c_23_choose_2d_register)
    ___END_IF
    ___IF(___NOT(___FIXADDP_NOTFALSEP(___R1,___R1,___R3)))
    ___SET_R1(___FAL)
-   ___GOTO(___L71_c_23_choose_2d_register)
+   ___GOTO(___L75_c_23_choose_2d_register)
    ___END_IF
    ___SET_STK(0,___R3)
    ___SET_STK(-1,___R2)
-___DEF_GLBL(___L66_c_23_choose_2d_register)
+___DEF_GLBL(___L70_c_23_choose_2d_register)
    ___SET_R3(___R1)
    ___SET_R2(___STK(-1))
    ___SET_R1(___STK(-4))
    ___ADJFP(3)
-   ___POLL(24)
-___DEF_SLBL(24,___L24_c_23_choose_2d_register)
-   ___SET_R0(___LBL(25))
-   ___JUMPINT(___SET_NARGS(3),___PRC(337),___L_c_23_frame)
+   ___POLL(25)
 ___DEF_SLBL(25,___L25_c_23_choose_2d_register)
-   ___SET_R2(___STK(-5))
    ___SET_R0(___LBL(26))
-   ___JUMPPRM(___SET_NARGS(2),___PRM__23__23_member)
+   ___JUMPINTFIXED(___SET_NARGS(3),___PRC(337),___L_c_23_frame,___H_c_23_frame)
 ___DEF_SLBL(26,___L26_c_23_choose_2d_register)
+   ___SET_R2(___STK(-5))
+   ___SET_R0(___LBL(27))
+   ___JUMPPRM(___SET_NARGS(2),___PRM__23__23_member)
+___DEF_SLBL(27,___L27_c_23_choose_2d_register)
    ___IF(___NOT(___NOTFALSEP(___R1)))
-   ___GOTO(___L68_c_23_choose_2d_register)
+   ___GOTO(___L72_c_23_choose_2d_register)
    ___END_IF
    ___IF(___NOT(___FIXNUMP(___STK(-3))))
-   ___GOTO(___L67_c_23_choose_2d_register)
+   ___GOTO(___L71_c_23_choose_2d_register)
    ___END_IF
    ___IF(___FIXADDPCONSTY_NOTFALSEP(___R1,___STK(-3),___FIX(1L)))
-   ___GOTO(___L64_c_23_choose_2d_register)
+   ___GOTO(___L68_c_23_choose_2d_register)
    ___END_IF
    ___SET_R1(___FAL)
-___DEF_GLBL(___L67_c_23_choose_2d_register)
+___DEF_GLBL(___L71_c_23_choose_2d_register)
    ___SET_R1(___STK(-3))
    ___SET_R2(___FIX(1L))
-   ___SET_R0(___LBL(22))
+   ___SET_R0(___LBL(23))
    ___JUMPPRM(___SET_NARGS(2),___PRM__23__23__2b_)
-___DEF_GLBL(___L68_c_23_choose_2d_register)
+___DEF_GLBL(___L72_c_23_choose_2d_register)
    ___IF(___NOT(___FIXNUMSP(___FIXNUMSP2(___FIXNUMSP1(___STK(-4)),___STK(-3)))))
-   ___GOTO(___L70_c_23_choose_2d_register)
+   ___GOTO(___L74_c_23_choose_2d_register)
    ___END_IF
    ___IF(___NOT(___FIXADDPCONSTY_NOTFALSEP(___R1,___STK(-4),___FIX(1L))))
    ___SET_R1(___FAL)
-   ___GOTO(___L70_c_23_choose_2d_register)
+   ___GOTO(___L74_c_23_choose_2d_register)
    ___END_IF
    ___IF(___FIXADDP_NOTFALSEP(___R1,___R1,___STK(-3)))
-   ___GOTO(___L69_c_23_choose_2d_register)
+   ___GOTO(___L73_c_23_choose_2d_register)
    ___END_IF
    ___SET_R1(___FAL)
-   ___GOTO(___L70_c_23_choose_2d_register)
-___DEF_SLBL(27,___L27_c_23_choose_2d_register)
-___DEF_GLBL(___L69_c_23_choose_2d_register)
+   ___GOTO(___L74_c_23_choose_2d_register)
+___DEF_SLBL(28,___L28_c_23_choose_2d_register)
+___DEF_GLBL(___L73_c_23_choose_2d_register)
    ___SET_R3(___R1)
    ___SET_R2(___STK(-4))
    ___SET_R1(___STK(-7))
    ___SET_R0(___STK(-6))
-   ___POLL(28)
-___DEF_SLBL(28,___L28_c_23_choose_2d_register)
+   ___POLL(29)
+___DEF_SLBL(29,___L29_c_23_choose_2d_register)
    ___ADJFP(-8)
-   ___JUMPINT(___SET_NARGS(3),___PRC(337),___L_c_23_frame)
-___DEF_GLBL(___L70_c_23_choose_2d_register)
+   ___JUMPINTFIXED(___SET_NARGS(3),___PRC(337),___L_c_23_frame,___H_c_23_frame)
+___DEF_GLBL(___L74_c_23_choose_2d_register)
    ___SET_R3(___STK(-3))
    ___SET_R1(___STK(-4))
    ___SET_R2(___FIX(1L))
-   ___SET_R0(___LBL(27))
+   ___SET_R0(___LBL(28))
    ___JUMPPRM(___SET_NARGS(3),___PRM__23__23__2b_)
-___DEF_GLBL(___L71_c_23_choose_2d_register)
+___DEF_GLBL(___L75_c_23_choose_2d_register)
    ___SET_R1(___R2)
    ___SET_R2(___FIX(1L))
-   ___SET_R0(___LBL(29))
-   ___ADJFP(3)
-   ___JUMPPRM(___SET_NARGS(3),___PRM__23__23__2b_)
-___DEF_SLBL(29,___L29_c_23_choose_2d_register)
-   ___ADJFP(-3)
-   ___GOTO(___L66_c_23_choose_2d_register)
-___DEF_GLBL(___L72_c_23_choose_2d_register)
-   ___SET_R1(___R2)
-   ___SET_R2(___FIX(1L))
-   ___SET_R0(___LBL(29))
+   ___SET_R0(___LBL(30))
    ___ADJFP(3)
    ___JUMPPRM(___SET_NARGS(3),___PRM__23__23__2b_)
 ___DEF_SLBL(30,___L30_c_23_choose_2d_register)
+   ___ADJFP(-3)
+   ___GOTO(___L70_c_23_choose_2d_register)
+___DEF_GLBL(___L76_c_23_choose_2d_register)
+   ___SET_R1(___R2)
+   ___SET_R2(___FIX(1L))
+   ___SET_R0(___LBL(30))
+   ___ADJFP(3)
+   ___JUMPPRM(___SET_NARGS(3),___PRM__23__23__2b_)
+___DEF_SLBL(31,___L31_c_23_choose_2d_register)
    ___IF(___NOT(___NOTFALSEP(___STK(-9))))
-   ___GOTO(___L82_c_23_choose_2d_register)
+   ___GOTO(___L86_c_23_choose_2d_register)
    ___END_IF
    ___SET_STK(-7,___R1)
    ___SET_R3(___STK(-4))
    ___SET_R2(___R1)
    ___SET_R1(___STK(-11))
-   ___SET_R0(___LBL(38))
-   ___SET_NARGS(3) ___GOTO(___L33_c_23_choose_2d_register)
-___DEF_SLBL(31,___L31_c_23_choose_2d_register)
+   ___SET_R0(___LBL(39))
+   ___SET_NARGS(3) ___GOTO(___L34_c_23_choose_2d_register)
+___DEF_SLBL(32,___L32_c_23_choose_2d_register)
    ___IF(___NOT(___NOTFALSEP(___R1)))
-   ___GOTO(___L76_c_23_choose_2d_register)
+   ___GOTO(___L80_c_23_choose_2d_register)
    ___END_IF
-___DEF_GLBL(___L73_c_23_choose_2d_register)
+___DEF_GLBL(___L77_c_23_choose_2d_register)
    ___SET_R1(___STK(-10))
-___DEF_GLBL(___L74_c_23_choose_2d_register)
+___DEF_GLBL(___L78_c_23_choose_2d_register)
    ___VECTORSET(___STK(-6),___STK(-5),___R1)
    ___IF(___NOT(___NOTFALSEP(___STK(-9))))
-   ___GOTO(___L77_c_23_choose_2d_register)
+   ___GOTO(___L81_c_23_choose_2d_register)
    ___END_IF
-___DEF_GLBL(___L75_c_23_choose_2d_register)
+___DEF_GLBL(___L79_c_23_choose_2d_register)
    ___SET_R3(___STK(-7))
    ___SET_R2(___STK(-4))
    ___SET_R1(___STK(-11))
    ___SET_R0(___STK(-8))
-   ___POLL(32)
-___DEF_SLBL(32,___L32_c_23_choose_2d_register)
-   ___ADJFP(-12)
-   ___SET_NARGS(3) ___GOTO(___L33_c_23_choose_2d_register)
+   ___POLL(33)
 ___DEF_SLBL(33,___L33_c_23_choose_2d_register)
+   ___ADJFP(-12)
+   ___SET_NARGS(3) ___GOTO(___L34_c_23_choose_2d_register)
+___DEF_SLBL(34,___L34_c_23_choose_2d_register)
    ___IF_NARGS_EQ(1,___SET_R2(___NUL))
-   ___GET_REST(33,1,0,0)
+   ___GET_REST(34,1,0,0)
    ___SET_R3(___R2)
    ___SET_R2(___FIX(2L))
-   ___POLL(34)
-___DEF_SLBL(34,___L34_c_23_choose_2d_register)
-   ___JUMPINT(___SET_NARGS(3),___PRC(87),___L_c_23_apply_2d_instruction)
+   ___POLL(35)
 ___DEF_SLBL(35,___L35_c_23_choose_2d_register)
+   ___JUMPINTFIXED(___SET_NARGS(3),___PRC(87),___L_c_23_apply_2d_instruction,___H_c_23_apply_2d_instruction)
+___DEF_SLBL(36,___L36_c_23_choose_2d_register)
    ___IF(___NOTFALSEP(___R1))
-   ___GOTO(___L78_c_23_choose_2d_register)
+   ___GOTO(___L82_c_23_choose_2d_register)
    ___END_IF
    ___SET_R1(___STK(-10))
    ___IF(___NOT(___NOTFALSEP(___STK(-9))))
+   ___GOTO(___L83_c_23_choose_2d_register)
+   ___END_IF
+___DEF_GLBL(___L80_c_23_choose_2d_register)
+   ___IF(___NOTFALSEP(___STK(-9)))
    ___GOTO(___L79_c_23_choose_2d_register)
    ___END_IF
-___DEF_GLBL(___L76_c_23_choose_2d_register)
-   ___IF(___NOTFALSEP(___STK(-9)))
-   ___GOTO(___L75_c_23_choose_2d_register)
-   ___END_IF
-___DEF_GLBL(___L77_c_23_choose_2d_register)
+___DEF_GLBL(___L81_c_23_choose_2d_register)
    ___SET_R1(___VOID)
    ___ADJFP(-12)
    ___JUMPRET(___STK(4))
-___DEF_SLBL(36,___L36_c_23_choose_2d_register)
+___DEF_SLBL(37,___L37_c_23_choose_2d_register)
    ___IF(___NOT(___EQP(___VOID,___R1)))
-   ___GOTO(___L80_c_23_choose_2d_register)
+   ___GOTO(___L84_c_23_choose_2d_register)
    ___END_IF
-___DEF_GLBL(___L78_c_23_choose_2d_register)
+___DEF_GLBL(___L82_c_23_choose_2d_register)
    ___SET_R1(___SYM_dead)
    ___IF(___NOTFALSEP(___STK(-9)))
-   ___GOTO(___L76_c_23_choose_2d_register)
+   ___GOTO(___L80_c_23_choose_2d_register)
    ___END_IF
-___DEF_GLBL(___L79_c_23_choose_2d_register)
+___DEF_GLBL(___L83_c_23_choose_2d_register)
    ___IF(___EQP(___SYM_dead,___R1))
-   ___GOTO(___L74_c_23_choose_2d_register)
+   ___GOTO(___L78_c_23_choose_2d_register)
    ___END_IF
    ___IF(___EQP(___SYM_live,___R1))
-   ___GOTO(___L74_c_23_choose_2d_register)
+   ___GOTO(___L78_c_23_choose_2d_register)
    ___END_IF
    ___SET_STK(-10,___R1)
-   ___SET_R0(___LBL(37))
-   ___JUMPINT(___SET_NARGS(1),___PRC(489),___L_c_23_live_2d_saved_2d_register_3f_)
-___DEF_SLBL(37,___L37_c_23_choose_2d_register)
+   ___SET_R0(___LBL(38))
+   ___JUMPINTFIXED(___SET_NARGS(1),___PRC(489),___L_c_23_live_2d_saved_2d_register_3f_,___H_c_23_live_2d_saved_2d_register_3f_)
+___DEF_SLBL(38,___L38_c_23_choose_2d_register)
    ___IF(___NOTFALSEP(___R1))
-   ___GOTO(___L73_c_23_choose_2d_register)
+   ___GOTO(___L77_c_23_choose_2d_register)
    ___END_IF
    ___SET_R1(___STK(-10))
-   ___SET_R0(___LBL(31))
-   ___JUMPINT(___SET_NARGS(1),___PRC(480),___L_c_23_filled_2d_register_3f_)
-___DEF_GLBL(___L80_c_23_choose_2d_register)
+   ___SET_R0(___LBL(32))
+   ___JUMPINTFIXED(___SET_NARGS(1),___PRC(480),___L_c_23_filled_2d_register_3f_,___H_c_23_filled_2d_register_3f_)
+___DEF_GLBL(___L84_c_23_choose_2d_register)
    ___IF(___POSSIBLYEQUALP(___VOID,___R1))
-   ___GOTO(___L81_c_23_choose_2d_register)
+   ___GOTO(___L85_c_23_choose_2d_register)
    ___END_IF
    ___IF(___NOTFALSEP(___STK(-9)))
-   ___GOTO(___L76_c_23_choose_2d_register)
+   ___GOTO(___L80_c_23_choose_2d_register)
    ___END_IF
-   ___GOTO(___L79_c_23_choose_2d_register)
-___DEF_GLBL(___L81_c_23_choose_2d_register)
+   ___GOTO(___L83_c_23_choose_2d_register)
+___DEF_GLBL(___L85_c_23_choose_2d_register)
    ___SET_STK(-10,___R1)
    ___SET_R2(___R1)
    ___SET_R1(___VOID)
-   ___SET_R0(___LBL(35))
-   ___JUMPPRM(___SET_NARGS(2),___PRM_equal_3f_)
-___DEF_SLBL(38,___L38_c_23_choose_2d_register)
+   ___SET_R0(___LBL(36))
+   ___JUMPPRMFIXED(___SET_NARGS(2),___PRM_equal_3f_)
+___DEF_SLBL(39,___L39_c_23_choose_2d_register)
    ___SET_R1(___STK(-7))
    ___IF(___NOTFALSEP(___STK(-9)))
-   ___GOTO(___L83_c_23_choose_2d_register)
+   ___GOTO(___L87_c_23_choose_2d_register)
    ___END_IF
-   ___GOTO(___L85_c_23_choose_2d_register)
-___DEF_GLBL(___L82_c_23_choose_2d_register)
+   ___GOTO(___L89_c_23_choose_2d_register)
+___DEF_GLBL(___L86_c_23_choose_2d_register)
    ___IF(___NOT(___NOTFALSEP(___STK(-9))))
-   ___GOTO(___L85_c_23_choose_2d_register)
+   ___GOTO(___L89_c_23_choose_2d_register)
    ___END_IF
-___DEF_GLBL(___L83_c_23_choose_2d_register)
+___DEF_GLBL(___L87_c_23_choose_2d_register)
    ___SET_R2(___CONS(___SYM_live_2d_saved,___R1))
-   ___CHECK_HEAP(39,4096)
-___DEF_SLBL(39,___L39_c_23_choose_2d_register)
-___DEF_GLBL(___L84_c_23_choose_2d_register)
+   ___CHECK_HEAP(40,4096)
+___DEF_SLBL(40,___L40_c_23_choose_2d_register)
+___DEF_GLBL(___L88_c_23_choose_2d_register)
    ___VECTORSET(___STK(-6),___STK(-5),___R2)
    ___SET_STK(-7,___R1)
    ___SET_R1(___STK(-4))
-   ___SET_R0(___LBL(36))
+   ___SET_R0(___LBL(37))
    ___JUMPGENNOTSAFE(___SET_NARGS(1),___STK(-10))
-___DEF_GLBL(___L85_c_23_choose_2d_register)
+___DEF_GLBL(___L89_c_23_choose_2d_register)
    ___SET_R2(___SYM_live)
-   ___GOTO(___L84_c_23_choose_2d_register)
-___DEF_SLBL(40,___L40_c_23_choose_2d_register)
+   ___GOTO(___L88_c_23_choose_2d_register)
+___DEF_SLBL(41,___L41_c_23_choose_2d_register)
    ___IF_NARGS_EQ(2,___NOTHING)
-   ___WRONG_NARGS(40,2,0,0)
+   ___WRONG_NARGS(41,2,0,0)
    ___SET_R3(___CADR(___R1))
    ___SET_R4(___CADR(___R2))
    ___SET_R1(___CADDR(___R1))
@@ -10599,196 +11515,196 @@ ___DEF_SLBL(40,___L40_c_23_choose_2d_register)
    ___SET_STK(4,___R3)
    ___SET_STK(5,___R4)
    ___SET_R1(___R3)
-   ___SET_R0(___LBL(51))
+   ___SET_R0(___LBL(52))
    ___ADJFP(8)
-   ___POLL(41)
-___DEF_SLBL(41,___L41_c_23_choose_2d_register)
-   ___IF(___EQP(___SYM_dead,___R1))
-   ___GOTO(___L91_c_23_choose_2d_register)
-   ___END_IF
-   ___GOTO(___L86_c_23_choose_2d_register)
+   ___POLL(42)
 ___DEF_SLBL(42,___L42_c_23_choose_2d_register)
+   ___IF(___EQP(___SYM_dead,___R1))
+   ___GOTO(___L95_c_23_choose_2d_register)
+   ___END_IF
+   ___GOTO(___L90_c_23_choose_2d_register)
+___DEF_SLBL(43,___L43_c_23_choose_2d_register)
    ___SET_STK(-6,___R1)
    ___SET_R1(___STK(-3))
-   ___SET_R0(___LBL(46))
+   ___SET_R0(___LBL(47))
    ___IF(___EQP(___SYM_dead,___R1))
-   ___GOTO(___L91_c_23_choose_2d_register)
+   ___GOTO(___L95_c_23_choose_2d_register)
    ___END_IF
-___DEF_GLBL(___L86_c_23_choose_2d_register)
+___DEF_GLBL(___L90_c_23_choose_2d_register)
    ___SET_STK(1,___R0)
    ___SET_STK(2,___R1)
    ___ADJFP(8)
-   ___POLL(43)
-___DEF_SLBL(43,___L43_c_23_choose_2d_register)
-   ___SET_R0(___LBL(44))
-   ___JUMPINT(___SET_NARGS(1),___PRC(480),___L_c_23_filled_2d_register_3f_)
+   ___POLL(44)
 ___DEF_SLBL(44,___L44_c_23_choose_2d_register)
+   ___SET_R0(___LBL(45))
+   ___JUMPINTFIXED(___SET_NARGS(1),___PRC(480),___L_c_23_filled_2d_register_3f_,___H_c_23_filled_2d_register_3f_)
+___DEF_SLBL(45,___L45_c_23_choose_2d_register)
    ___IF(___NOTFALSEP(___R1))
-   ___GOTO(___L87_c_23_choose_2d_register)
+   ___GOTO(___L91_c_23_choose_2d_register)
    ___END_IF
    ___SET_R1(___SUB(10))
    ___SET_R0(___STK(-7))
-   ___POLL(45)
-___DEF_SLBL(45,___L45_c_23_choose_2d_register)
+   ___POLL(46)
+___DEF_SLBL(46,___L46_c_23_choose_2d_register)
    ___ADJFP(-8)
-   ___JUMPGLONOTSAFE(___SET_NARGS(1),244,___G_c_23_compiler_2d_internal_2d_error)
-___DEF_GLBL(___L87_c_23_choose_2d_register)
+   ___JUMPGLONOTSAFE(___SET_NARGS(1),243,___G_c_23_compiler_2d_internal_2d_error)
+___DEF_GLBL(___L91_c_23_choose_2d_register)
    ___SET_R1(___CADDR(___STK(-6)))
    ___ADJFP(-8)
    ___JUMPRET(___STK(1))
-___DEF_SLBL(46,___L46_c_23_choose_2d_register)
+___DEF_SLBL(47,___L47_c_23_choose_2d_register)
    ___IF(___FIXNUMSP(___FIXNUMSP2(___FIXNUMSP1(___STK(-6)),___R1)))
-   ___GOTO(___L89_c_23_choose_2d_register)
+   ___GOTO(___L93_c_23_choose_2d_register)
    ___END_IF
    ___IF(___IFLONUMSP(___IFLONUMSP2(___IFLONUMSP1(___STK(-6)),___R1)))
-   ___GOTO(___L88_c_23_choose_2d_register)
+   ___GOTO(___L92_c_23_choose_2d_register)
    ___END_IF
    ___SET_R2(___R1)
    ___SET_R1(___STK(-6))
    ___SET_R0(___STK(-7))
-   ___POLL(47)
-___DEF_SLBL(47,___L47_c_23_choose_2d_register)
+   ___POLL(48)
+___DEF_SLBL(48,___L48_c_23_choose_2d_register)
    ___ADJFP(-8)
    ___JUMPPRM(___SET_NARGS(2),___PRM__23__23__3c_)
-___DEF_GLBL(___L88_c_23_choose_2d_register)
+___DEF_GLBL(___L92_c_23_choose_2d_register)
    ___SET_F64(___F64V1,___F64UNBOXI(___STK(-6)))
    ___SET_F64(___F64V2,___F64UNBOXI(___R1))
    ___SET_R1(___BOOLEAN(___F64LT(___F64V1,___F64V2)))
    ___ADJFP(-8)
    ___JUMPRET(___STK(1))
-___DEF_GLBL(___L89_c_23_choose_2d_register)
+___DEF_GLBL(___L93_c_23_choose_2d_register)
    ___SET_R1(___BOOLEAN(___FIXLT(___STK(-6),___R1)))
    ___ADJFP(-8)
    ___JUMPRET(___STK(1))
-___DEF_SLBL(48,___L48_c_23_choose_2d_register)
-   ___IF(___NOTFALSEP(___R1))
-   ___GOTO(___L92_c_23_choose_2d_register)
-   ___END_IF
-___DEF_GLBL(___L90_c_23_choose_2d_register)
-   ___SET_R1(___STK(-4))
-   ___SET_R0(___LBL(42))
-   ___IF(___NOT(___EQP(___SYM_dead,___R1)))
-   ___GOTO(___L86_c_23_choose_2d_register)
-   ___END_IF
-___DEF_GLBL(___L91_c_23_choose_2d_register)
-   ___SET_R1(___FIX(-1000L))
-   ___JUMPRET(___R0)
-___DEF_GLBL(___L92_c_23_choose_2d_register)
-   ___IF(___FIXNUMSP(___FIXNUMSP2(___FIXNUMSP1(___STK(-6)),___STK(-5))))
-   ___GOTO(___L99_c_23_choose_2d_register)
-   ___END_IF
-   ___GOTO(___L94_c_23_choose_2d_register)
 ___DEF_SLBL(49,___L49_c_23_choose_2d_register)
-   ___IF(___FIXNUMSP(___FIXNUMSP2(___FIXNUMSP1(___STK(-6)),___R1)))
+   ___IF(___NOTFALSEP(___R1))
    ___GOTO(___L96_c_23_choose_2d_register)
    ___END_IF
-   ___IF(___NOT(___IFLONUMSP(___IFLONUMSP2(___IFLONUMSP1(___STK(-6)),___R1))))
+___DEF_GLBL(___L94_c_23_choose_2d_register)
+   ___SET_R1(___STK(-4))
+   ___SET_R0(___LBL(43))
+   ___IF(___NOT(___EQP(___SYM_dead,___R1)))
+   ___GOTO(___L90_c_23_choose_2d_register)
+   ___END_IF
+___DEF_GLBL(___L95_c_23_choose_2d_register)
+   ___SET_R1(___FIX(-1000L))
+   ___JUMPRET(___R0)
+___DEF_GLBL(___L96_c_23_choose_2d_register)
+   ___IF(___FIXNUMSP(___FIXNUMSP2(___FIXNUMSP1(___STK(-6)),___STK(-5))))
+   ___GOTO(___L103_c_23_choose_2d_register)
+   ___END_IF
    ___GOTO(___L98_c_23_choose_2d_register)
+___DEF_SLBL(50,___L50_c_23_choose_2d_register)
+   ___IF(___FIXNUMSP(___FIXNUMSP2(___FIXNUMSP1(___STK(-6)),___R1)))
+   ___GOTO(___L100_c_23_choose_2d_register)
+   ___END_IF
+   ___IF(___NOT(___IFLONUMSP(___IFLONUMSP2(___IFLONUMSP1(___STK(-6)),___R1))))
+   ___GOTO(___L102_c_23_choose_2d_register)
    ___END_IF
    ___SET_F64(___F64V1,___F64UNBOXI(___STK(-6)))
    ___SET_F64(___F64V2,___F64UNBOXI(___R1))
    ___IF(___NOT(___F64EQ(___F64V1,___F64V2)))
-   ___GOTO(___L97_c_23_choose_2d_register)
+   ___GOTO(___L101_c_23_choose_2d_register)
    ___END_IF
-___DEF_GLBL(___L93_c_23_choose_2d_register)
+___DEF_GLBL(___L97_c_23_choose_2d_register)
    ___ADJFP(-4)
    ___IF(___FIXNUMSP(___FIXNUMSP2(___FIXNUMSP1(___STK(-6)),___STK(-5))))
-   ___GOTO(___L99_c_23_choose_2d_register)
+   ___GOTO(___L103_c_23_choose_2d_register)
    ___END_IF
-___DEF_GLBL(___L94_c_23_choose_2d_register)
+___DEF_GLBL(___L98_c_23_choose_2d_register)
    ___IF(___IFLONUMSP(___IFLONUMSP2(___IFLONUMSP1(___STK(-6)),___STK(-5))))
-   ___GOTO(___L95_c_23_choose_2d_register)
+   ___GOTO(___L99_c_23_choose_2d_register)
    ___END_IF
    ___SET_R2(___STK(-5))
    ___SET_R1(___STK(-6))
    ___SET_R0(___STK(-7))
-   ___POLL(50)
-___DEF_SLBL(50,___L50_c_23_choose_2d_register)
+   ___POLL(51)
+___DEF_SLBL(51,___L51_c_23_choose_2d_register)
    ___ADJFP(-8)
    ___JUMPPRM(___SET_NARGS(2),___PRM__23__23__3e_)
-___DEF_GLBL(___L95_c_23_choose_2d_register)
+___DEF_GLBL(___L99_c_23_choose_2d_register)
    ___SET_F64(___F64V1,___F64UNBOXI(___STK(-6)))
    ___SET_F64(___F64V2,___F64UNBOXI(___STK(-5)))
    ___SET_R1(___BOOLEAN(___F64GT(___F64V1,___F64V2)))
    ___ADJFP(-8)
    ___JUMPRET(___STK(1))
-___DEF_GLBL(___L96_c_23_choose_2d_register)
+___DEF_GLBL(___L100_c_23_choose_2d_register)
    ___IF(___FIXEQ(___STK(-6),___R1))
-   ___GOTO(___L93_c_23_choose_2d_register)
+   ___GOTO(___L97_c_23_choose_2d_register)
    ___END_IF
-___DEF_GLBL(___L97_c_23_choose_2d_register)
+___DEF_GLBL(___L101_c_23_choose_2d_register)
    ___ADJFP(-4)
-   ___GOTO(___L90_c_23_choose_2d_register)
-___DEF_GLBL(___L98_c_23_choose_2d_register)
+   ___GOTO(___L94_c_23_choose_2d_register)
+___DEF_GLBL(___L102_c_23_choose_2d_register)
    ___SET_R2(___R1)
    ___SET_R1(___STK(-6))
-   ___SET_R0(___LBL(48))
+   ___SET_R0(___LBL(49))
    ___ADJFP(-4)
    ___JUMPPRM(___SET_NARGS(2),___PRM__23__23__3d_)
-___DEF_GLBL(___L99_c_23_choose_2d_register)
+___DEF_GLBL(___L103_c_23_choose_2d_register)
    ___SET_R1(___BOOLEAN(___FIXGT(___STK(-6),___STK(-5))))
    ___ADJFP(-8)
    ___JUMPRET(___STK(1))
-___DEF_SLBL(51,___L51_c_23_choose_2d_register)
+___DEF_SLBL(52,___L52_c_23_choose_2d_register)
    ___SET_STK(-2,___R1)
    ___SET_R1(___STK(-3))
-   ___SET_R0(___LBL(49))
+   ___SET_R0(___LBL(50))
    ___ADJFP(4)
    ___IF(___EQP(___SYM_dead,___R1))
-   ___GOTO(___L91_c_23_choose_2d_register)
+   ___GOTO(___L95_c_23_choose_2d_register)
    ___END_IF
-   ___GOTO(___L86_c_23_choose_2d_register)
-___DEF_SLBL(52,___L52_c_23_choose_2d_register)
-   ___IF_NARGS_EQ(1,___NOTHING)
-   ___WRONG_NARGS(52,1,0,0)
-   ___SET_STK(1,___R0)
-   ___SET_STK(2,___R1)
-   ___SET_R2(___CLO(___R4,1))
-   ___SET_R1(___CAR(___R1))
-   ___SET_R0(___LBL(53))
-   ___ADJFP(8)
-   ___JUMPPRM(___SET_NARGS(2),___PRM__23__23_member)
+   ___GOTO(___L90_c_23_choose_2d_register)
 ___DEF_SLBL(53,___L53_c_23_choose_2d_register)
-   ___IF(___NOTFALSEP(___R1))
-   ___GOTO(___L100_c_23_choose_2d_register)
-   ___END_IF
-   ___GOTO(___L102_c_23_choose_2d_register)
-___DEF_SLBL(54,___L54_c_23_choose_2d_register)
-   ___IF(___NOTFALSEP(___R1))
-   ___GOTO(___L100_c_23_choose_2d_register)
-   ___END_IF
-   ___SET_R1(___CADR(___STK(-6)))
-   ___IF(___NOT(___EQP(___SYM_live,___R1)))
-   ___GOTO(___L101_c_23_choose_2d_register)
-   ___END_IF
-___DEF_GLBL(___L100_c_23_choose_2d_register)
-   ___SET_R1(___FAL)
-   ___ADJFP(-8)
-   ___JUMPRET(___STK(1))
-___DEF_GLBL(___L101_c_23_choose_2d_register)
-   ___SET_R1(___CADR(___STK(-6)))
-   ___POLL(55)
-___DEF_SLBL(55,___L55_c_23_choose_2d_register)
-   ___SET_R0(___LBL(56))
-   ___ADJFP(-4)
-   ___JUMPINT(___SET_NARGS(1),___PRC(489),___L_c_23_live_2d_saved_2d_register_3f_)
-___DEF_SLBL(56,___L56_c_23_choose_2d_register)
-   ___SET_R1(___BOOLEAN(___FALSEP(___R1)))
-   ___ADJFP(-4)
-   ___JUMPRET(___STK(1))
-___DEF_GLBL(___L102_c_23_choose_2d_register)
-   ___SET_R1(___CADR(___STK(-6)))
-   ___SET_R1(___BOOLEAN(___EQP(___SYM_live,___R1)))
-   ___ADJFP(-8)
-   ___JUMPRET(___STK(1))
-___DEF_SLBL(57,___L57_c_23_choose_2d_register)
    ___IF_NARGS_EQ(1,___NOTHING)
-   ___WRONG_NARGS(57,1,0,0)
+   ___WRONG_NARGS(53,1,0,0)
    ___SET_STK(1,___R0)
    ___SET_STK(2,___R1)
    ___SET_R2(___CLO(___R4,1))
    ___SET_R1(___CAR(___R1))
    ___SET_R0(___LBL(54))
+   ___ADJFP(8)
+   ___JUMPPRM(___SET_NARGS(2),___PRM__23__23_member)
+___DEF_SLBL(54,___L54_c_23_choose_2d_register)
+   ___IF(___NOTFALSEP(___R1))
+   ___GOTO(___L104_c_23_choose_2d_register)
+   ___END_IF
+   ___GOTO(___L106_c_23_choose_2d_register)
+___DEF_SLBL(55,___L55_c_23_choose_2d_register)
+   ___IF(___NOTFALSEP(___R1))
+   ___GOTO(___L104_c_23_choose_2d_register)
+   ___END_IF
+   ___SET_R1(___CADR(___STK(-6)))
+   ___IF(___NOT(___EQP(___SYM_live,___R1)))
+   ___GOTO(___L105_c_23_choose_2d_register)
+   ___END_IF
+___DEF_GLBL(___L104_c_23_choose_2d_register)
+   ___SET_R1(___FAL)
+   ___ADJFP(-8)
+   ___JUMPRET(___STK(1))
+___DEF_GLBL(___L105_c_23_choose_2d_register)
+   ___SET_R1(___CADR(___STK(-6)))
+   ___POLL(56)
+___DEF_SLBL(56,___L56_c_23_choose_2d_register)
+   ___SET_R0(___LBL(57))
+   ___ADJFP(-4)
+   ___JUMPINTFIXED(___SET_NARGS(1),___PRC(489),___L_c_23_live_2d_saved_2d_register_3f_,___H_c_23_live_2d_saved_2d_register_3f_)
+___DEF_SLBL(57,___L57_c_23_choose_2d_register)
+   ___SET_R1(___BOOLEAN(___FALSEP(___R1)))
+   ___ADJFP(-4)
+   ___JUMPRET(___STK(1))
+___DEF_GLBL(___L106_c_23_choose_2d_register)
+   ___SET_R1(___CADR(___STK(-6)))
+   ___SET_R1(___BOOLEAN(___EQP(___SYM_live,___R1)))
+   ___ADJFP(-8)
+   ___JUMPRET(___STK(1))
+___DEF_SLBL(58,___L58_c_23_choose_2d_register)
+   ___IF_NARGS_EQ(1,___NOTHING)
+   ___WRONG_NARGS(58,1,0,0)
+   ___SET_STK(1,___R0)
+   ___SET_STK(2,___R1)
+   ___SET_R2(___CLO(___R4,1))
+   ___SET_R1(___CAR(___R1))
+   ___SET_R0(___LBL(55))
    ___ADJFP(8)
    ___JUMPPRM(___SET_NARGS(2),___PRM__23__23_member)
 ___END_P_SW
@@ -10797,16 +11713,22 @@ ___END_P_COD
 #undef ___PH_PROC
 #define ___PH_PROC ___H_c_23_am_2d_default_2d_poll
 #undef ___PH_LBL0
-#define ___PH_LBL0 606
+#define ___PH_LBL0 607
 #undef ___PD_ALL
 #define ___PD_ALL ___D_HEAP ___D_FP ___D_R0 ___D_R1 ___D_R2 ___D_R3 ___D_R4
 #undef ___PR_ALL
 #define ___PR_ALL ___R_HEAP ___R_FP ___R_R0 ___R_R1 ___R_R2 ___R_R3 ___R_R4
 #undef ___PW_ALL
 #define ___PW_ALL ___W_HEAP ___W_FP ___W_R0 ___W_R1 ___W_R2 ___W_R3 ___W_R4
+#undef ___PV_ALL
+#define ___PV_ALL ___V_HEAP ___V_FP ___V_R0 ___V_R1 ___V_R2 ___V_R3 ___V_R4
+#undef ___PF_ALL
+#define ___PF_ALL ___F_HEAP ___F_FP ___F_R0 ___F_R1 ___F_R2 ___F_R3 ___F_R4
+#undef ___PS_ALL
+#define ___PS_ALL ___S_HEAP ___S_FP ___S_R0 ___S_R1 ___S_R2 ___S_R3 ___S_R4
 ___BEGIN_P_COD
 ___BEGIN_P_HLBL
-___DEF_P_HLBL_INTRO
+___DEF_P_HLBL(___L_c_23_am_2d_default_2d_poll)
 ___DEF_P_HLBL(___L0_c_23_am_2d_default_2d_poll)
 ___DEF_P_HLBL(___L1_c_23_am_2d_default_2d_poll)
 ___DEF_P_HLBL(___L2_c_23_am_2d_default_2d_poll)
@@ -10844,6 +11766,7 @@ ___DEF_P_HLBL(___L33_c_23_am_2d_default_2d_poll)
 ___DEF_P_HLBL(___L34_c_23_am_2d_default_2d_poll)
 ___DEF_P_HLBL(___L35_c_23_am_2d_default_2d_poll)
 ___END_P_HLBL
+___FIXED_ENTRY(___L_c_23_am_2d_default_2d_poll)
 ___BEGIN_P_SW
 ___DEF_SLBL(0,___L0_c_23_am_2d_default_2d_poll)
    ___IF_NARGS_EQ(2,___NOTHING)
@@ -10857,33 +11780,33 @@ ___DEF_GLBL(___L_c_23_am_2d_default_2d_poll)
    ___POLL(1)
 ___DEF_SLBL(1,___L1_c_23_am_2d_default_2d_poll)
    ___SET_R0(___LBL(2))
-   ___JUMPINT(___SET_NARGS(2),___PRC(1708),___L_c_23_get_2d_processor_2d_state_2d_field)
+   ___JUMPINTFIXED(___SET_NARGS(2),___PRC(1723),___L_c_23_get_2d_processor_2d_state_2d_field,___H_c_23_get_2d_processor_2d_state_2d_field)
 ___DEF_SLBL(2,___L2_c_23_am_2d_default_2d_poll)
    ___SET_R1(___CAR(___R1))
    ___SET_STK(-4,___R1)
    ___SET_R1(___STK(-6))
    ___SET_R2(___SYM_temp1)
    ___SET_R0(___LBL(3))
-   ___JUMPINT(___SET_NARGS(2),___PRC(1708),___L_c_23_get_2d_processor_2d_state_2d_field)
+   ___JUMPINTFIXED(___SET_NARGS(2),___PRC(1723),___L_c_23_get_2d_processor_2d_state_2d_field,___H_c_23_get_2d_processor_2d_state_2d_field)
 ___DEF_SLBL(3,___L3_c_23_am_2d_default_2d_poll)
    ___SET_STK(-3,___R1)
    ___SET_R1(___STK(-6))
    ___SET_R2(___SUB(11))
    ___SET_R0(___LBL(4))
-   ___SET_NARGS(2) ___JUMPINT(___NOTHING,___PRC(187),___L0_c_23_make_2d_unique_2d_label)
+   ___SET_NARGS(2) ___JUMPINTHOST(___NOTHING,___PRC(187),___L0_c_23_make_2d_unique_2d_label,___H_c_23_make_2d_unique_2d_label)
 ___DEF_SLBL(4,___L4_c_23_am_2d_default_2d_poll)
    ___SET_STK(-2,___R1)
    ___SET_R1(___STK(-6))
    ___SET_R2(___SUB(12))
    ___SET_R0(___LBL(5))
    ___ADJFP(4)
-   ___SET_NARGS(2) ___JUMPINT(___NOTHING,___PRC(187),___L0_c_23_make_2d_unique_2d_label)
+   ___SET_NARGS(2) ___JUMPINTHOST(___NOTHING,___PRC(187),___L0_c_23_make_2d_unique_2d_label,___H_c_23_make_2d_unique_2d_label)
 ___DEF_SLBL(5,___L5_c_23_am_2d_default_2d_poll)
    ___SET_STK(-5,___R1)
    ___SET_R1(___STK(-10))
    ___SET_R2(___SUB(13))
    ___SET_R0(___LBL(6))
-   ___SET_NARGS(2) ___JUMPINT(___NOTHING,___PRC(187),___L0_c_23_make_2d_unique_2d_label)
+   ___SET_NARGS(2) ___JUMPINTHOST(___NOTHING,___PRC(187),___L0_c_23_make_2d_unique_2d_label,___H_c_23_make_2d_unique_2d_label)
 ___DEF_SLBL(6,___L6_c_23_am_2d_default_2d_poll)
    ___SET_STK(-4,___R1)
    ___SET_STK(1,___STK(-10))
@@ -10891,18 +11814,18 @@ ___DEF_SLBL(6,___L6_c_23_am_2d_default_2d_poll)
    ___SET_R1(___FAL)
    ___SET_R0(___LBL(7))
    ___ADJFP(4)
-   ___JUMPINT(___SET_NARGS(2),___PRC(391),___L_c_23_condition_2d_lesser)
+   ___JUMPINTFIXED(___SET_NARGS(2),___PRC(391),___L_c_23_condition_2d_lesser,___H_c_23_condition_2d_lesser)
 ___DEF_SLBL(7,___L7_c_23_am_2d_default_2d_poll)
    ___SET_STK(-7,___R1)
    ___SET_R1(___STK(-14))
    ___SET_R0(___LBL(8))
-   ___JUMPINT(___SET_NARGS(1),___PRC(72),___L_c_23_get_2d_frame_2d_pointer)
+   ___JUMPINTFIXED(___SET_NARGS(1),___PRC(72),___L_c_23_get_2d_frame_2d_pointer,___H_c_23_get_2d_frame_2d_pointer)
 ___DEF_SLBL(8,___L8_c_23_am_2d_default_2d_poll)
    ___SET_R2(___R1)
    ___SET_R3(___STK(-12))
    ___SET_R1(___STK(-7))
    ___SET_R0(___LBL(9))
-   ___JUMPINT(___SET_NARGS(3),___PRC(379),___L_c_23_mk_2d_test)
+   ___JUMPINTFIXED(___SET_NARGS(3),___PRC(379),___L_c_23_mk_2d_test,___H_c_23_mk_2d_test)
 ___DEF_SLBL(9,___L9_c_23_am_2d_default_2d_poll)
    ___SET_R2(___STK(-10))
    ___SET_R3(___FAL)
@@ -10950,7 +11873,7 @@ ___DEF_SLBL(16,___L16_c_23_am_2d_default_2d_poll)
 ___DEF_SLBL(17,___L17_c_23_am_2d_default_2d_poll)
 ___DEF_GLBL(___L36_c_23_am_2d_default_2d_poll)
    ___SET_R0(___LBL(18))
-   ___JUMPINT(___SET_NARGS(3),___PRC(20),___L_c_23_get_2d_in_2d_cgc)
+   ___JUMPINTFIXED(___SET_NARGS(3),___PRC(20),___L_c_23_get_2d_in_2d_cgc,___H_c_23_get_2d_in_2d_cgc)
 ___DEF_SLBL(18,___L18_c_23_am_2d_default_2d_poll)
    ___SET_R2(___STK(-6))
    ___SET_R0(___STK(-7))
@@ -10992,7 +11915,7 @@ ___DEF_SLBL(25,___L25_c_23_am_2d_default_2d_poll)
    ___POLL(26)
 ___DEF_SLBL(26,___L26_c_23_am_2d_default_2d_poll)
 ___DEF_GLBL(___L37_c_23_am_2d_default_2d_poll)
-   ___JUMPINT(___SET_NARGS(3),___PRC(87),___L_c_23_apply_2d_instruction)
+   ___JUMPINTFIXED(___SET_NARGS(3),___PRC(87),___L_c_23_apply_2d_instruction,___H_c_23_apply_2d_instruction)
 ___DEF_SLBL(27,___L27_c_23_am_2d_default_2d_poll)
    ___SET_STK(1,___CLO(___STK(-6),1))
    ___SET_R3(___CLO(___STK(-6),4))
@@ -11000,7 +11923,7 @@ ___DEF_SLBL(27,___L27_c_23_am_2d_default_2d_poll)
    ___SET_R1(___SYM_handler__stack__limit)
    ___SET_R0(___LBL(23))
    ___ADJFP(1)
-   ___JUMPINT(___SET_NARGS(4),___PRC(788),___L_c_23_call_2d_handler)
+   ___JUMPINTFIXED(___SET_NARGS(4),___PRC(789),___L_c_23_call_2d_handler,___H_c_23_call_2d_handler)
 ___DEF_SLBL(28,___L28_c_23_am_2d_default_2d_poll)
    ___SET_R2(___STK(-4))
    ___SET_R1(___STK(-10))
@@ -11028,7 +11951,7 @@ ___DEF_SLBL(31,___L31_c_23_am_2d_default_2d_poll)
    ___SET_R0(___LBL(33))
    ___CHECK_HEAP(32,4096)
 ___DEF_SLBL(32,___L32_c_23_am_2d_default_2d_poll)
-   ___JUMPGLONOTSAFE(___SET_NARGS(1),203,___G___codegen_23_codegen_2d_context_2d_delayed_2d_actions)
+   ___JUMPGLONOTSAFE(___SET_NARGS(1),202,___G___codegen_23_codegen_2d_context_2d_delayed_2d_actions)
 ___DEF_SLBL(33,___L33_c_23_am_2d_default_2d_poll)
    ___BEGIN_ALLOC_LIST(3UL,___STK(-3))
    ___ADD_LIST_ELEM(1,___SYM_local_2d_never)
@@ -11043,23 +11966,29 @@ ___DEF_SLBL(34,___L34_c_23_am_2d_default_2d_poll)
    ___POLL(35)
 ___DEF_SLBL(35,___L35_c_23_am_2d_default_2d_poll)
    ___ADJFP(-12)
-   ___JUMPGLONOTSAFE(___SET_NARGS(2),204,___G___codegen_23_codegen_2d_context_2d_delayed_2d_actions_2d_set_21_)
+   ___JUMPGLONOTSAFE(___SET_NARGS(2),203,___G___codegen_23_codegen_2d_context_2d_delayed_2d_actions_2d_set_21_)
 ___END_P_SW
 ___END_P_COD
 
 #undef ___PH_PROC
 #define ___PH_PROC ___H_c_23_am_2d_default_2d_set_2d_nargs
 #undef ___PH_LBL0
-#define ___PH_LBL0 643
+#define ___PH_LBL0 644
 #undef ___PD_ALL
 #define ___PD_ALL ___D_HEAP ___D_FP ___D_R0 ___D_R1 ___D_R2 ___D_R3
 #undef ___PR_ALL
 #define ___PR_ALL ___R_HEAP ___R_FP ___R_R0 ___R_R1 ___R_R2 ___R_R3
 #undef ___PW_ALL
 #define ___PW_ALL ___W_HEAP ___W_FP ___W_R0 ___W_R1 ___W_R2 ___W_R3
+#undef ___PV_ALL
+#define ___PV_ALL ___V_HEAP ___V_FP ___V_R0 ___V_R1 ___V_R2 ___V_R3
+#undef ___PF_ALL
+#define ___PF_ALL ___F_HEAP ___F_FP ___F_R0 ___F_R1 ___F_R2 ___F_R3
+#undef ___PS_ALL
+#define ___PS_ALL ___S_HEAP ___S_FP ___S_R0 ___S_R1 ___S_R2 ___S_R3
 ___BEGIN_P_COD
 ___BEGIN_P_HLBL
-___DEF_P_HLBL_INTRO
+___DEF_P_HLBL(___L_c_23_am_2d_default_2d_set_2d_nargs)
 ___DEF_P_HLBL(___L0_c_23_am_2d_default_2d_set_2d_nargs)
 ___DEF_P_HLBL(___L1_c_23_am_2d_default_2d_set_2d_nargs)
 ___DEF_P_HLBL(___L2_c_23_am_2d_default_2d_set_2d_nargs)
@@ -11068,6 +11997,7 @@ ___DEF_P_HLBL(___L4_c_23_am_2d_default_2d_set_2d_nargs)
 ___DEF_P_HLBL(___L5_c_23_am_2d_default_2d_set_2d_nargs)
 ___DEF_P_HLBL(___L6_c_23_am_2d_default_2d_set_2d_nargs)
 ___END_P_HLBL
+___FIXED_ENTRY(___L_c_23_am_2d_default_2d_set_2d_nargs)
 ___BEGIN_P_SW
 ___DEF_SLBL(0,___L0_c_23_am_2d_default_2d_set_2d_nargs)
    ___IF_NARGS_EQ(2,___NOTHING)
@@ -11081,7 +12011,7 @@ ___DEF_GLBL(___L_c_23_am_2d_default_2d_set_2d_nargs)
    ___POLL(1)
 ___DEF_SLBL(1,___L1_c_23_am_2d_default_2d_set_2d_nargs)
    ___SET_R0(___LBL(2))
-   ___JUMPINT(___SET_NARGS(2),___PRC(1708),___L_c_23_get_2d_processor_2d_state_2d_field)
+   ___JUMPINTFIXED(___SET_NARGS(2),___PRC(1723),___L_c_23_get_2d_processor_2d_state_2d_field,___H_c_23_get_2d_processor_2d_state_2d_field)
 ___DEF_SLBL(2,___L2_c_23_am_2d_default_2d_set_2d_nargs)
    ___SET_STK(-4,___STK(-7))
    ___SET_STK(-7,___STK(-6))
@@ -11105,23 +12035,29 @@ ___DEF_SLBL(5,___L5_c_23_am_2d_default_2d_set_2d_nargs)
    ___SET_R2(___FIX(2L))
    ___POLL(6)
 ___DEF_SLBL(6,___L6_c_23_am_2d_default_2d_set_2d_nargs)
-   ___JUMPINT(___SET_NARGS(3),___PRC(87),___L_c_23_apply_2d_instruction)
+   ___JUMPINTFIXED(___SET_NARGS(3),___PRC(87),___L_c_23_apply_2d_instruction,___H_c_23_apply_2d_instruction)
 ___END_P_SW
 ___END_P_COD
 
 #undef ___PH_PROC
 #define ___PH_PROC ___H_c_23_am_2d_default_2d_check_2d_nargs
 #undef ___PH_LBL0
-#define ___PH_LBL0 651
+#define ___PH_LBL0 652
 #undef ___PD_ALL
 #define ___PD_ALL ___D_HEAP ___D_FP ___D_R0 ___D_R1 ___D_R2 ___D_R3 ___D_R4
 #undef ___PR_ALL
 #define ___PR_ALL ___R_HEAP ___R_FP ___R_R0 ___R_R1 ___R_R2 ___R_R3 ___R_R4
 #undef ___PW_ALL
 #define ___PW_ALL ___W_HEAP ___W_FP ___W_R0 ___W_R1 ___W_R2 ___W_R3 ___W_R4
+#undef ___PV_ALL
+#define ___PV_ALL ___V_HEAP ___V_FP ___V_R0 ___V_R1 ___V_R2 ___V_R3 ___V_R4
+#undef ___PF_ALL
+#define ___PF_ALL ___F_HEAP ___F_FP ___F_R0 ___F_R1 ___F_R2 ___F_R3 ___F_R4
+#undef ___PS_ALL
+#define ___PS_ALL ___S_HEAP ___S_FP ___S_R0 ___S_R1 ___S_R2 ___S_R3 ___S_R4
 ___BEGIN_P_COD
 ___BEGIN_P_HLBL
-___DEF_P_HLBL_INTRO
+___DEF_P_HLBL(___L_c_23_am_2d_default_2d_check_2d_nargs)
 ___DEF_P_HLBL(___L0_c_23_am_2d_default_2d_check_2d_nargs)
 ___DEF_P_HLBL(___L1_c_23_am_2d_default_2d_check_2d_nargs)
 ___DEF_P_HLBL(___L2_c_23_am_2d_default_2d_check_2d_nargs)
@@ -11182,6 +12118,7 @@ ___DEF_P_HLBL(___L56_c_23_am_2d_default_2d_check_2d_nargs)
 ___DEF_P_HLBL(___L57_c_23_am_2d_default_2d_check_2d_nargs)
 ___DEF_P_HLBL(___L58_c_23_am_2d_default_2d_check_2d_nargs)
 ___END_P_HLBL
+___FIXED_ENTRY(___L_c_23_am_2d_default_2d_check_2d_nargs)
 ___BEGIN_P_SW
 ___DEF_SLBL(0,___L0_c_23_am_2d_default_2d_check_2d_nargs)
    ___IF_NARGS_EQ(7,___NOTHING)
@@ -11197,32 +12134,32 @@ ___DEF_GLBL(___L_c_23_am_2d_default_2d_check_2d_nargs)
    ___POLL(1)
 ___DEF_SLBL(1,___L1_c_23_am_2d_default_2d_check_2d_nargs)
    ___SET_R0(___LBL(2))
-   ___SET_NARGS(3) ___JUMPINT(___NOTHING,___PRC(187),___L0_c_23_make_2d_unique_2d_label)
+   ___SET_NARGS(3) ___JUMPINTHOST(___NOTHING,___PRC(187),___L0_c_23_make_2d_unique_2d_label,___H_c_23_make_2d_unique_2d_label)
 ___DEF_SLBL(2,___L2_c_23_am_2d_default_2d_check_2d_nargs)
    ___SET_STK(-4,___R1)
    ___SET_R1(___STK(-11))
    ___SET_R2(___SYM_temp1)
    ___SET_R0(___LBL(3))
-   ___JUMPINT(___SET_NARGS(2),___PRC(1708),___L_c_23_get_2d_processor_2d_state_2d_field)
+   ___JUMPINTFIXED(___SET_NARGS(2),___PRC(1723),___L_c_23_get_2d_processor_2d_state_2d_field,___H_c_23_get_2d_processor_2d_state_2d_field)
 ___DEF_SLBL(3,___L3_c_23_am_2d_default_2d_check_2d_nargs)
    ___SET_STK(-3,___R1)
    ___SET_R1(___STK(-11))
    ___SET_R2(___SYM_nargs)
    ___SET_R0(___LBL(4))
-   ___JUMPINT(___SET_NARGS(2),___PRC(1708),___L_c_23_get_2d_processor_2d_state_2d_field)
+   ___JUMPINTFIXED(___SET_NARGS(2),___PRC(1723),___L_c_23_get_2d_processor_2d_state_2d_field,___H_c_23_get_2d_processor_2d_state_2d_field)
 ___DEF_SLBL(4,___L4_c_23_am_2d_default_2d_check_2d_nargs)
    ___SET_STK(-2,___R1)
    ___SET_R1(___STK(-11))
    ___SET_R2(___SYM_handler__wrong__nargs)
    ___SET_R0(___LBL(5))
    ___ADJFP(4)
-   ___JUMPINT(___SET_NARGS(2),___PRC(1708),___L_c_23_get_2d_processor_2d_state_2d_field)
+   ___JUMPINTFIXED(___SET_NARGS(2),___PRC(1723),___L_c_23_get_2d_processor_2d_state_2d_field,___H_c_23_get_2d_processor_2d_state_2d_field)
 ___DEF_SLBL(5,___L5_c_23_am_2d_default_2d_check_2d_nargs)
    ___SET_STK(-5,___R1)
    ___SET_R1(___STK(-15))
    ___SET_R2(___SYM_handler__get__rest)
    ___SET_R0(___LBL(6))
-   ___JUMPINT(___SET_NARGS(2),___PRC(1708),___L_c_23_get_2d_processor_2d_state_2d_field)
+   ___JUMPINTFIXED(___SET_NARGS(2),___PRC(1723),___L_c_23_get_2d_processor_2d_state_2d_field,___H_c_23_get_2d_processor_2d_state_2d_field)
 ___DEF_SLBL(6,___L6_c_23_am_2d_default_2d_check_2d_nargs)
    ___SET_STK(-4,___R1)
    ___SET_R2(___STK(-8))
@@ -11245,7 +12182,7 @@ ___DEF_SLBL(9,___L9_c_23_am_2d_default_2d_check_2d_nargs)
    ___POLL(10)
 ___DEF_SLBL(10,___L10_c_23_am_2d_default_2d_check_2d_nargs)
 ___DEF_GLBL(___L59_c_23_am_2d_default_2d_check_2d_nargs)
-   ___JUMPINT(___SET_NARGS(3),___PRC(87),___L_c_23_apply_2d_instruction)
+   ___JUMPINTFIXED(___SET_NARGS(3),___PRC(87),___L_c_23_apply_2d_instruction,___H_c_23_apply_2d_instruction)
 ___DEF_SLBL(11,___L11_c_23_am_2d_default_2d_check_2d_nargs)
    ___SET_STK(1,___STK(-15))
    ___SET_R2(___STK(-14))
@@ -11310,21 +12247,21 @@ ___DEF_SLBL(22,___L22_c_23_am_2d_default_2d_check_2d_nargs)
    ___SET_R3(___FAL)
    ___SET_R2(___SUB(15))
    ___SET_R0(___LBL(23))
-   ___SET_NARGS(3) ___JUMPINT(___NOTHING,___PRC(187),___L0_c_23_make_2d_unique_2d_label)
+   ___SET_NARGS(3) ___JUMPINTHOST(___NOTHING,___PRC(187),___L0_c_23_make_2d_unique_2d_label,___H_c_23_make_2d_unique_2d_label)
 ___DEF_SLBL(23,___L23_c_23_am_2d_default_2d_check_2d_nargs)
    ___SET_STK(-10,___R1)
    ___SET_R1(___STK(-15))
    ___SET_R3(___FAL)
    ___SET_R2(___SUB(16))
    ___SET_R0(___LBL(24))
-   ___SET_NARGS(3) ___JUMPINT(___NOTHING,___PRC(187),___L0_c_23_make_2d_unique_2d_label)
+   ___SET_NARGS(3) ___JUMPINTHOST(___NOTHING,___PRC(187),___L0_c_23_make_2d_unique_2d_label,___H_c_23_make_2d_unique_2d_label)
 ___DEF_SLBL(24,___L24_c_23_am_2d_default_2d_check_2d_nargs)
    ___SET_STK(-9,___R1)
    ___SET_R1(___STK(-15))
    ___SET_R3(___FAL)
    ___SET_R2(___SUB(17))
    ___SET_R0(___LBL(25))
-   ___SET_NARGS(3) ___JUMPINT(___NOTHING,___PRC(187),___L0_c_23_make_2d_unique_2d_label)
+   ___SET_NARGS(3) ___JUMPINTHOST(___NOTHING,___PRC(187),___L0_c_23_make_2d_unique_2d_label,___H_c_23_make_2d_unique_2d_label)
 ___DEF_SLBL(25,___L25_c_23_am_2d_default_2d_check_2d_nargs)
    ___SET_STK(-8,___R1)
    ___SET_STK(1,___STK(-15))
@@ -11333,17 +12270,17 @@ ___DEF_SLBL(25,___L25_c_23_am_2d_default_2d_check_2d_nargs)
    ___SET_R2(___STK(-12))
    ___SET_R0(___LBL(26))
    ___ADJFP(1)
-   ___JUMPINT(___SET_NARGS(4),___PRC(793),___L_c_23_get_2d_nth_2d_arg)
+   ___JUMPINTFIXED(___SET_NARGS(4),___PRC(794),___L_c_23_get_2d_nth_2d_arg,___H_c_23_get_2d_nth_2d_arg)
 ___DEF_SLBL(26,___L26_c_23_am_2d_default_2d_check_2d_nargs)
    ___SET_STK(-13,___R1)
    ___SET_R1(___STK(-15))
    ___SET_R0(___LBL(27))
-   ___JUMPINT(___SET_NARGS(1),___PRC(37),___L_c_23_get_2d_word_2d_width)
+   ___JUMPINTFIXED(___SET_NARGS(1),___PRC(37),___L_c_23_get_2d_word_2d_width,___H_c_23_get_2d_word_2d_width)
 ___DEF_SLBL(27,___L27_c_23_am_2d_default_2d_check_2d_nargs)
    ___SET_STK(-5,___R1)
    ___SET_R1(___STK(-15))
    ___SET_R0(___LBL(28))
-   ___JUMPINT(___SET_NARGS(1),___PRC(72),___L_c_23_get_2d_frame_2d_pointer)
+   ___JUMPINTFIXED(___SET_NARGS(1),___PRC(72),___L_c_23_get_2d_frame_2d_pointer,___H_c_23_get_2d_frame_2d_pointer)
 ___DEF_SLBL(28,___L28_c_23_am_2d_default_2d_check_2d_nargs)
    ___SET_STK(-3,___R1)
    ___SET_STK(1,___STK(-15))
@@ -11391,11 +12328,11 @@ ___DEF_SLBL(32,___L32_c_23_am_2d_default_2d_check_2d_nargs)
    ___POLL(33)
 ___DEF_SLBL(33,___L33_c_23_am_2d_default_2d_check_2d_nargs)
    ___SET_R0(___LBL(34))
-   ___JUMPGLONOTSAFE(___SET_NARGS(1),216,___G___codegen_23_codegen_2d_context_2d_target)
+   ___JUMPGLONOTSAFE(___SET_NARGS(1),215,___G___codegen_23_codegen_2d_context_2d_target)
 ___DEF_SLBL(34,___L34_c_23_am_2d_default_2d_check_2d_nargs)
    ___SET_R2(___FIX(0L))
    ___SET_R0(___LBL(35))
-   ___JUMPGLONOTSAFE(___SET_NARGS(2),304,___G_c_23_target_2d_extra)
+   ___JUMPGLONOTSAFE(___SET_NARGS(2),303,___G_c_23_target_2d_extra)
 ___DEF_SLBL(35,___L35_c_23_am_2d_default_2d_check_2d_nargs)
    ___SET_R1(___VECTORREF(___R1,___FIX(2L)))
    ___SET_R1(___VECTORREF(___R1,___FIX(8L)))
@@ -11417,7 +12354,7 @@ ___DEF_SLBL(39,___L39_c_23_am_2d_default_2d_check_2d_nargs)
    ___SET_R1(___STK(-15))
    ___SET_R0(___LBL(40))
    ___ADJFP(4)
-   ___JUMPINT(___SET_NARGS(1),___PRC(40),___L_c_23_get_2d_word_2d_width_2d_bits)
+   ___JUMPINTFIXED(___SET_NARGS(1),___PRC(40),___L_c_23_get_2d_word_2d_width_2d_bits,___H_c_23_get_2d_word_2d_width_2d_bits)
 ___DEF_SLBL(40,___L40_c_23_am_2d_default_2d_check_2d_nargs)
    ___SET_R3(___R1)
    ___SET_R1(___STK(-17))
@@ -11467,14 +12404,14 @@ ___DEF_SLBL(48,___L48_c_23_am_2d_default_2d_check_2d_nargs)
    ___SET_R1(___FAL)
    ___SET_R0(___LBL(49))
    ___ADJFP(4)
-   ___JUMPINT(___SET_NARGS(2),___PRC(391),___L_c_23_condition_2d_lesser)
+   ___JUMPINTFIXED(___SET_NARGS(2),___PRC(391),___L_c_23_condition_2d_lesser,___H_c_23_condition_2d_lesser)
 ___DEF_SLBL(49,___L49_c_23_am_2d_default_2d_check_2d_nargs)
    ___SET_R2(___CAR(___STK(-10)))
    ___SET_STK(-17,___R1)
    ___SET_STK(-16,___R2)
    ___SET_R1(___FIX(0L))
    ___SET_R0(___LBL(50))
-   ___JUMPINT(___SET_NARGS(1),___PRC(204),___L_c_23_int_2d_opnd)
+   ___JUMPINTFIXED(___SET_NARGS(1),___PRC(204),___L_c_23_int_2d_opnd,___H_c_23_int_2d_opnd)
 ___DEF_SLBL(50,___L50_c_23_am_2d_default_2d_check_2d_nargs)
    ___BEGIN_ALLOC_LIST(3UL,___R1)
    ___ADD_LIST_ELEM(1,___STK(-16))
@@ -11513,7 +12450,7 @@ ___DEF_SLBL(55,___L55_c_23_am_2d_default_2d_check_2d_nargs)
    ___POLL(56)
 ___DEF_SLBL(56,___L56_c_23_am_2d_default_2d_check_2d_nargs)
    ___SET_R0(___LBL(37))
-   ___JUMPINT(___SET_NARGS(3),___PRC(20),___L_c_23_get_2d_in_2d_cgc)
+   ___JUMPINTFIXED(___SET_NARGS(3),___PRC(20),___L_c_23_get_2d_in_2d_cgc,___H_c_23_get_2d_in_2d_cgc)
 ___DEF_SLBL(57,___L57_c_23_am_2d_default_2d_check_2d_nargs)
    ___SET_STK(1,___STK(-15))
    ___SET_R2(___STK(-14))
@@ -11532,20 +12469,20 @@ ___DEF_GLBL(___L62_c_23_am_2d_default_2d_check_2d_nargs)
 ___DEF_GLBL(___L63_c_23_am_2d_default_2d_check_2d_nargs)
    ___SET_R1(___STK(-12))
    ___SET_R0(___LBL(58))
-   ___JUMPINT(___SET_NARGS(1),___PRC(204),___L_c_23_int_2d_opnd)
+   ___JUMPINTFIXED(___SET_NARGS(1),___PRC(204),___L_c_23_int_2d_opnd,___H_c_23_int_2d_opnd)
 ___DEF_SLBL(58,___L58_c_23_am_2d_default_2d_check_2d_nargs)
    ___SET_R3(___R1)
    ___SET_R2(___CAR(___STK(-6)))
    ___SET_R1(___GLO_c_23_condition_2d_not_2d_equal)
    ___SET_R0(___LBL(52))
-   ___JUMPINT(___SET_NARGS(3),___PRC(379),___L_c_23_mk_2d_test)
+   ___JUMPINTFIXED(___SET_NARGS(3),___PRC(379),___L_c_23_mk_2d_test,___H_c_23_mk_2d_test)
 ___END_P_SW
 ___END_P_COD
 
 #undef ___PH_PROC
 #define ___PH_PROC ___H_c_23_am_2d_default_2d_allocate_2d_memory
 #undef ___PH_LBL0
-#define ___PH_LBL0 711
+#define ___PH_LBL0 712
 #undef ___PD_ALL
 #define ___PD_ALL ___D_HEAP ___D_FP ___D_R0 ___D_R1 ___D_R2 ___D_R3 ___D_R4 ___D_F64(___F64V1) ___D_F64( \
 ___F64V2) ___D_F64(___F64V3)
@@ -11553,9 +12490,16 @@ ___F64V2) ___D_F64(___F64V3)
 #define ___PR_ALL ___R_HEAP ___R_FP ___R_R0 ___R_R1 ___R_R2 ___R_R3 ___R_R4
 #undef ___PW_ALL
 #define ___PW_ALL ___W_HEAP ___W_FP ___W_R0 ___W_R1 ___W_R2 ___W_R3 ___W_R4
+#undef ___PV_ALL
+#define ___PV_ALL ___V_HEAP ___V_FP ___V_R0 ___V_R1 ___V_R2 ___V_R3 ___V_R4 ___D_F64(___F64V1) ___D_F64( \
+___F64V2) ___D_F64(___F64V3)
+#undef ___PF_ALL
+#define ___PF_ALL ___F_HEAP ___F_FP ___F_R0 ___F_R1 ___F_R2 ___F_R3 ___F_R4
+#undef ___PS_ALL
+#define ___PS_ALL ___S_HEAP ___S_FP ___S_R0 ___S_R1 ___S_R2 ___S_R3 ___S_R4
 ___BEGIN_P_COD
 ___BEGIN_P_HLBL
-___DEF_P_HLBL_INTRO
+___DEF_P_HLBL(___L_c_23_am_2d_default_2d_allocate_2d_memory)
 ___DEF_P_HLBL(___L0_c_23_am_2d_default_2d_allocate_2d_memory)
 ___DEF_P_HLBL(___L1_c_23_am_2d_default_2d_allocate_2d_memory)
 ___DEF_P_HLBL(___L2_c_23_am_2d_default_2d_allocate_2d_memory)
@@ -11621,6 +12565,7 @@ ___DEF_P_HLBL(___L61_c_23_am_2d_default_2d_allocate_2d_memory)
 ___DEF_P_HLBL(___L62_c_23_am_2d_default_2d_allocate_2d_memory)
 ___DEF_P_HLBL(___L63_c_23_am_2d_default_2d_allocate_2d_memory)
 ___END_P_HLBL
+___FIXED_ENTRY(___L_c_23_am_2d_default_2d_allocate_2d_memory)
 ___BEGIN_P_SW
 ___DEF_SLBL(0,___L0_c_23_am_2d_default_2d_allocate_2d_memory)
    ___IF_NARGS_EQ(1,___NOTHING)
@@ -11647,7 +12592,7 @@ ___DEF_SLBL(2,___L2_c_23_am_2d_default_2d_allocate_2d_memory)
    ___POLL(3)
 ___DEF_SLBL(3,___L3_c_23_am_2d_default_2d_allocate_2d_memory)
    ___SET_R0(___LBL(4))
-   ___JUMPGLONOTSAFE(___SET_NARGS(1),209,___G___codegen_23_codegen_2d_context_2d_memory_2d_allocated)
+   ___JUMPGLONOTSAFE(___SET_NARGS(1),208,___G___codegen_23_codegen_2d_context_2d_memory_2d_allocated)
 ___DEF_SLBL(4,___L4_c_23_am_2d_default_2d_allocate_2d_memory)
    ___IF(___NOT(___FIXNUMSP(___FIXNUMSP2(___FIXNUMSP1(___R1),___STK(-8)))))
    ___GOTO(___L77_c_23_am_2d_default_2d_allocate_2d_memory)
@@ -11664,13 +12609,13 @@ ___DEF_GLBL(___L65_c_23_am_2d_default_2d_allocate_2d_memory)
    ___SET_STK(-4,___R2)
    ___SET_R1(___STK(-11))
    ___SET_R0(___LBL(6))
-   ___JUMPINT(___SET_NARGS(1),___PRC(75),___L_c_23_get_2d_heap_2d_pointer)
+   ___JUMPINTFIXED(___SET_NARGS(1),___PRC(75),___L_c_23_get_2d_heap_2d_pointer,___H_c_23_get_2d_heap_2d_pointer)
 ___DEF_SLBL(6,___L6_c_23_am_2d_default_2d_allocate_2d_memory)
    ___SET_STK(-3,___R1)
    ___SET_R2(___STK(-4))
    ___SET_R1(___STK(-11))
    ___SET_R0(___LBL(7))
-   ___JUMPGLONOTSAFE(___SET_NARGS(2),210,___G___codegen_23_codegen_2d_context_2d_memory_2d_allocated_2d_set_21_)
+   ___JUMPGLONOTSAFE(___SET_NARGS(2),209,___G___codegen_23_codegen_2d_context_2d_memory_2d_allocated_2d_set_21_)
 ___DEF_SLBL(7,___L7_c_23_am_2d_default_2d_allocate_2d_memory)
    ___SET_STK(1,___STK(-11))
    ___SET_R3(___STK(-7))
@@ -11716,7 +12661,7 @@ ___DEF_SLBL(14,___L14_c_23_am_2d_default_2d_allocate_2d_memory)
    ___POLL(15)
 ___DEF_SLBL(15,___L15_c_23_am_2d_default_2d_allocate_2d_memory)
 ___DEF_GLBL(___L66_c_23_am_2d_default_2d_allocate_2d_memory)
-   ___JUMPINT(___SET_NARGS(3),___PRC(87),___L_c_23_apply_2d_instruction)
+   ___JUMPINTFIXED(___SET_NARGS(3),___PRC(87),___L_c_23_apply_2d_instruction,___H_c_23_apply_2d_instruction)
 ___DEF_SLBL(16,___L16_c_23_am_2d_default_2d_allocate_2d_memory)
    ___IF(___NOT(___FIXNUMP(___STK(-4))))
    ___GOTO(___L75_c_23_am_2d_default_2d_allocate_2d_memory)
@@ -11745,57 +12690,57 @@ ___DEF_GLBL(___L68_c_23_am_2d_default_2d_allocate_2d_memory)
    ___POLL(19)
 ___DEF_SLBL(19,___L19_c_23_am_2d_default_2d_allocate_2d_memory)
    ___SET_R0(___LBL(20))
-   ___JUMPINT(___SET_NARGS(2),___PRC(1708),___L_c_23_get_2d_processor_2d_state_2d_field)
+   ___JUMPINTFIXED(___SET_NARGS(2),___PRC(1723),___L_c_23_get_2d_processor_2d_state_2d_field,___H_c_23_get_2d_processor_2d_state_2d_field)
 ___DEF_SLBL(20,___L20_c_23_am_2d_default_2d_allocate_2d_memory)
    ___SET_R1(___CAR(___R1))
    ___SET_STK(-4,___R1)
    ___SET_R1(___STK(-6))
    ___SET_R2(___SYM_temp1)
    ___SET_R0(___LBL(21))
-   ___JUMPINT(___SET_NARGS(2),___PRC(1708),___L_c_23_get_2d_processor_2d_state_2d_field)
+   ___JUMPINTFIXED(___SET_NARGS(2),___PRC(1723),___L_c_23_get_2d_processor_2d_state_2d_field,___H_c_23_get_2d_processor_2d_state_2d_field)
 ___DEF_SLBL(21,___L21_c_23_am_2d_default_2d_allocate_2d_memory)
    ___SET_STK(-3,___R1)
    ___SET_R1(___STK(-6))
    ___SET_R2(___SUB(18))
    ___SET_R0(___LBL(22))
-   ___SET_NARGS(2) ___JUMPINT(___NOTHING,___PRC(187),___L0_c_23_make_2d_unique_2d_label)
+   ___SET_NARGS(2) ___JUMPINTHOST(___NOTHING,___PRC(187),___L0_c_23_make_2d_unique_2d_label,___H_c_23_make_2d_unique_2d_label)
 ___DEF_SLBL(22,___L22_c_23_am_2d_default_2d_allocate_2d_memory)
    ___SET_STK(-2,___R1)
    ___SET_R1(___STK(-6))
    ___SET_R2(___SUB(19))
    ___SET_R0(___LBL(23))
    ___ADJFP(4)
-   ___SET_NARGS(2) ___JUMPINT(___NOTHING,___PRC(187),___L0_c_23_make_2d_unique_2d_label)
+   ___SET_NARGS(2) ___JUMPINTHOST(___NOTHING,___PRC(187),___L0_c_23_make_2d_unique_2d_label,___H_c_23_make_2d_unique_2d_label)
 ___DEF_SLBL(23,___L23_c_23_am_2d_default_2d_allocate_2d_memory)
    ___SET_STK(-5,___R1)
    ___SET_R1(___STK(-10))
    ___SET_R2(___SUB(20))
    ___SET_R0(___LBL(24))
-   ___SET_NARGS(2) ___JUMPINT(___NOTHING,___PRC(187),___L0_c_23_make_2d_unique_2d_label)
+   ___SET_NARGS(2) ___JUMPINTHOST(___NOTHING,___PRC(187),___L0_c_23_make_2d_unique_2d_label,___H_c_23_make_2d_unique_2d_label)
 ___DEF_SLBL(24,___L24_c_23_am_2d_default_2d_allocate_2d_memory)
    ___SET_STK(-4,___R1)
    ___SET_R1(___STK(-10))
    ___SET_R2(___FIX(0L))
    ___SET_R0(___LBL(25))
-   ___JUMPGLONOTSAFE(___SET_NARGS(2),210,___G___codegen_23_codegen_2d_context_2d_memory_2d_allocated_2d_set_21_)
+   ___JUMPGLONOTSAFE(___SET_NARGS(2),209,___G___codegen_23_codegen_2d_context_2d_memory_2d_allocated_2d_set_21_)
 ___DEF_SLBL(25,___L25_c_23_am_2d_default_2d_allocate_2d_memory)
    ___SET_STK(1,___STK(-10))
    ___SET_R2(___FAL)
    ___SET_R1(___FAL)
    ___SET_R0(___LBL(26))
    ___ADJFP(4)
-   ___JUMPINT(___SET_NARGS(2),___PRC(388),___L_c_23_condition_2d_greater)
+   ___JUMPINTFIXED(___SET_NARGS(2),___PRC(388),___L_c_23_condition_2d_greater,___H_c_23_condition_2d_greater)
 ___DEF_SLBL(26,___L26_c_23_am_2d_default_2d_allocate_2d_memory)
    ___SET_STK(-7,___R1)
    ___SET_R1(___STK(-14))
    ___SET_R0(___LBL(27))
-   ___JUMPINT(___SET_NARGS(1),___PRC(75),___L_c_23_get_2d_heap_2d_pointer)
+   ___JUMPINTFIXED(___SET_NARGS(1),___PRC(75),___L_c_23_get_2d_heap_2d_pointer,___H_c_23_get_2d_heap_2d_pointer)
 ___DEF_SLBL(27,___L27_c_23_am_2d_default_2d_allocate_2d_memory)
    ___SET_R2(___R1)
    ___SET_R3(___STK(-12))
    ___SET_R1(___STK(-7))
    ___SET_R0(___LBL(28))
-   ___JUMPINT(___SET_NARGS(3),___PRC(379),___L_c_23_mk_2d_test)
+   ___JUMPINTFIXED(___SET_NARGS(3),___PRC(379),___L_c_23_mk_2d_test,___H_c_23_mk_2d_test)
 ___DEF_SLBL(28,___L28_c_23_am_2d_default_2d_allocate_2d_memory)
    ___SET_R2(___STK(-10))
    ___SET_R3(___FAL)
@@ -11843,7 +12788,7 @@ ___DEF_SLBL(35,___L35_c_23_am_2d_default_2d_allocate_2d_memory)
 ___DEF_SLBL(36,___L36_c_23_am_2d_default_2d_allocate_2d_memory)
 ___DEF_GLBL(___L69_c_23_am_2d_default_2d_allocate_2d_memory)
    ___SET_R0(___LBL(37))
-   ___JUMPINT(___SET_NARGS(3),___PRC(20),___L_c_23_get_2d_in_2d_cgc)
+   ___JUMPINTFIXED(___SET_NARGS(3),___PRC(20),___L_c_23_get_2d_in_2d_cgc,___H_c_23_get_2d_in_2d_cgc)
 ___DEF_SLBL(37,___L37_c_23_am_2d_default_2d_allocate_2d_memory)
    ___SET_R2(___STK(-6))
    ___SET_R0(___STK(-7))
@@ -11876,7 +12821,7 @@ ___DEF_SLBL(42,___L42_c_23_am_2d_default_2d_allocate_2d_memory)
    ___SET_R1(___SYM_handler__heap__limit)
    ___SET_R0(___LBL(12))
    ___ADJFP(1)
-   ___JUMPINT(___SET_NARGS(4),___PRC(788),___L_c_23_call_2d_handler)
+   ___JUMPINTFIXED(___SET_NARGS(4),___PRC(789),___L_c_23_call_2d_handler,___H_c_23_call_2d_handler)
 ___DEF_SLBL(43,___L43_c_23_am_2d_default_2d_allocate_2d_memory)
    ___SET_R2(___STK(-4))
    ___SET_R1(___STK(-10))
@@ -11904,7 +12849,7 @@ ___DEF_SLBL(46,___L46_c_23_am_2d_default_2d_allocate_2d_memory)
    ___SET_R0(___LBL(48))
    ___CHECK_HEAP(47,4096)
 ___DEF_SLBL(47,___L47_c_23_am_2d_default_2d_allocate_2d_memory)
-   ___JUMPGLONOTSAFE(___SET_NARGS(1),203,___G___codegen_23_codegen_2d_context_2d_delayed_2d_actions)
+   ___JUMPGLONOTSAFE(___SET_NARGS(1),202,___G___codegen_23_codegen_2d_context_2d_delayed_2d_actions)
 ___DEF_SLBL(48,___L48_c_23_am_2d_default_2d_allocate_2d_memory)
    ___BEGIN_ALLOC_LIST(3UL,___STK(-3))
    ___ADD_LIST_ELEM(1,___SYM_local_2d_never)
@@ -11919,7 +12864,7 @@ ___DEF_SLBL(49,___L49_c_23_am_2d_default_2d_allocate_2d_memory)
    ___POLL(50)
 ___DEF_SLBL(50,___L50_c_23_am_2d_default_2d_allocate_2d_memory)
    ___ADJFP(-12)
-   ___JUMPGLONOTSAFE(___SET_NARGS(2),204,___G___codegen_23_codegen_2d_context_2d_delayed_2d_actions_2d_set_21_)
+   ___JUMPGLONOTSAFE(___SET_NARGS(2),203,___G___codegen_23_codegen_2d_context_2d_delayed_2d_actions_2d_set_21_)
 ___DEF_GLBL(___L70_c_23_am_2d_default_2d_allocate_2d_memory)
    ___SET_STK(-5,___ALLOC_CLO(2UL))
    ___BEGIN_SETUP_CLO(2,___STK(-5),57)
@@ -11930,7 +12875,7 @@ ___DEF_GLBL(___L70_c_23_am_2d_default_2d_allocate_2d_memory)
    ___SET_R0(___LBL(52))
    ___CHECK_HEAP(51,4096)
 ___DEF_SLBL(51,___L51_c_23_am_2d_default_2d_allocate_2d_memory)
-   ___JUMPGLONOTSAFE(___SET_NARGS(1),203,___G___codegen_23_codegen_2d_context_2d_delayed_2d_actions)
+   ___JUMPGLONOTSAFE(___SET_NARGS(1),202,___G___codegen_23_codegen_2d_context_2d_delayed_2d_actions)
 ___DEF_SLBL(52,___L52_c_23_am_2d_default_2d_allocate_2d_memory)
    ___BEGIN_ALLOC_LIST(3UL,___STK(-5))
    ___ADD_LIST_ELEM(1,___SYM_local_2d_always)
@@ -11945,7 +12890,7 @@ ___DEF_SLBL(52,___L52_c_23_am_2d_default_2d_allocate_2d_memory)
    ___ADJFP(-4)
    ___CHECK_HEAP(53,4096)
 ___DEF_SLBL(53,___L53_c_23_am_2d_default_2d_allocate_2d_memory)
-   ___JUMPINT(___SET_NARGS(2),___PRC(862),___L_c_23_delayed_2d_action_2d_exist_3f_)
+   ___JUMPINTFIXED(___SET_NARGS(2),___PRC(866),___L_c_23_delayed_2d_action_2d_exist_3f_,___H_c_23_delayed_2d_action_2d_exist_3f_)
 ___DEF_SLBL(54,___L54_c_23_am_2d_default_2d_allocate_2d_memory)
    ___IF(___NOTFALSEP(___R1))
    ___GOTO(___L71_c_23_am_2d_default_2d_allocate_2d_memory)
@@ -11958,7 +12903,7 @@ ___DEF_SLBL(55,___L55_c_23_am_2d_default_2d_allocate_2d_memory)
    ___POLL(56)
 ___DEF_SLBL(56,___L56_c_23_am_2d_default_2d_allocate_2d_memory)
    ___ADJFP(-8)
-   ___JUMPGLONOTSAFE(___SET_NARGS(2),204,___G___codegen_23_codegen_2d_context_2d_delayed_2d_actions_2d_set_21_)
+   ___JUMPGLONOTSAFE(___SET_NARGS(2),203,___G___codegen_23_codegen_2d_context_2d_delayed_2d_actions_2d_set_21_)
 ___DEF_GLBL(___L71_c_23_am_2d_default_2d_allocate_2d_memory)
    ___SET_R1(___VOID)
    ___ADJFP(-8)
@@ -11973,7 +12918,7 @@ ___DEF_SLBL(57,___L57_c_23_am_2d_default_2d_allocate_2d_memory)
    ___POLL(58)
 ___DEF_SLBL(58,___L58_c_23_am_2d_default_2d_allocate_2d_memory)
    ___SET_R0(___LBL(59))
-   ___JUMPGLONOTSAFE(___SET_NARGS(1),209,___G___codegen_23_codegen_2d_context_2d_memory_2d_allocated)
+   ___JUMPGLONOTSAFE(___SET_NARGS(1),208,___G___codegen_23_codegen_2d_context_2d_memory_2d_allocated)
 ___DEF_SLBL(59,___L59_c_23_am_2d_default_2d_allocate_2d_memory)
    ___IF(___NOT(___FIXNUMP(___R1)))
    ___GOTO(___L74_c_23_am_2d_default_2d_allocate_2d_memory)
@@ -12035,18 +12980,25 @@ ___END_P_COD
 #undef ___PH_PROC
 #define ___PH_PROC ___H_c_23_am_2d_default_2d_place_2d_extra_2d_data
 #undef ___PH_LBL0
-#define ___PH_LBL0 776
+#define ___PH_LBL0 777
 #undef ___PD_ALL
 #define ___PD_ALL ___D_R0 ___D_R1
 #undef ___PR_ALL
 #define ___PR_ALL ___R_R0 ___R_R1
 #undef ___PW_ALL
 #define ___PW_ALL ___W_R1
+#undef ___PV_ALL
+#define ___PV_ALL ___V_R0 ___V_R1
+#undef ___PF_ALL
+#define ___PF_ALL ___F_R0 ___F_R1
+#undef ___PS_ALL
+#define ___PS_ALL ___S_R1
 ___BEGIN_P_COD
 ___BEGIN_P_HLBL
-___DEF_P_HLBL_INTRO
+___DEF_P_HLBL(___L_c_23_am_2d_default_2d_place_2d_extra_2d_data)
 ___DEF_P_HLBL(___L0_c_23_am_2d_default_2d_place_2d_extra_2d_data)
 ___END_P_HLBL
+___FIXED_ENTRY(___L_c_23_am_2d_default_2d_place_2d_extra_2d_data)
 ___BEGIN_P_SW
 ___DEF_SLBL(0,___L0_c_23_am_2d_default_2d_place_2d_extra_2d_data)
    ___IF_NARGS_EQ(1,___NOTHING)
@@ -12060,16 +13012,22 @@ ___END_P_COD
 #undef ___PH_PROC
 #define ___PH_PROC ___H_c_23_jump_2d_with_2d_return_2d_point
 #undef ___PH_LBL0
-#define ___PH_LBL0 778
+#define ___PH_LBL0 779
 #undef ___PD_ALL
 #define ___PD_ALL ___D_FP ___D_R0 ___D_R1 ___D_R2 ___D_R3 ___D_R4
 #undef ___PR_ALL
 #define ___PR_ALL ___R_FP ___R_R0 ___R_R1 ___R_R2 ___R_R3 ___R_R4
 #undef ___PW_ALL
 #define ___PW_ALL ___W_FP ___W_R0 ___W_R1 ___W_R2 ___W_R3 ___W_R4
+#undef ___PV_ALL
+#define ___PV_ALL ___V_FP ___V_R0 ___V_R1 ___V_R2 ___V_R3 ___V_R4
+#undef ___PF_ALL
+#define ___PF_ALL ___F_FP ___F_R0 ___F_R1 ___F_R2 ___F_R3 ___F_R4
+#undef ___PS_ALL
+#define ___PS_ALL ___S_FP ___S_R0 ___S_R1 ___S_R2 ___S_R3 ___S_R4
 ___BEGIN_P_COD
 ___BEGIN_P_HLBL
-___DEF_P_HLBL_INTRO
+___DEF_P_HLBL(___L_c_23_jump_2d_with_2d_return_2d_point)
 ___DEF_P_HLBL(___L0_c_23_jump_2d_with_2d_return_2d_point)
 ___DEF_P_HLBL(___L1_c_23_jump_2d_with_2d_return_2d_point)
 ___DEF_P_HLBL(___L2_c_23_jump_2d_with_2d_return_2d_point)
@@ -12080,6 +13038,7 @@ ___DEF_P_HLBL(___L6_c_23_jump_2d_with_2d_return_2d_point)
 ___DEF_P_HLBL(___L7_c_23_jump_2d_with_2d_return_2d_point)
 ___DEF_P_HLBL(___L8_c_23_jump_2d_with_2d_return_2d_point)
 ___END_P_HLBL
+___FIXED_ENTRY(___L_c_23_jump_2d_with_2d_return_2d_point)
 ___BEGIN_P_SW
 ___DEF_SLBL(0,___L0_c_23_jump_2d_with_2d_return_2d_point)
    ___IF_NARGS_EQ(5,___NOTHING)
@@ -12094,12 +13053,12 @@ ___DEF_GLBL(___L_c_23_jump_2d_with_2d_return_2d_point)
    ___POLL(1)
 ___DEF_SLBL(1,___L1_c_23_jump_2d_with_2d_return_2d_point)
    ___SET_R0(___LBL(2))
-   ___JUMPGLONOTSAFE(___SET_NARGS(1),201,___G___codegen_23_codegen_2d_context_2d_current_2d_proc)
+   ___JUMPGLONOTSAFE(___SET_NARGS(1),200,___G___codegen_23_codegen_2d_context_2d_current_2d_proc)
 ___DEF_SLBL(2,___L2_c_23_jump_2d_with_2d_return_2d_point)
    ___SET_STK(-5,___R1)
    ___SET_R1(___STK(-11))
    ___SET_R0(___LBL(3))
-   ___JUMPGLONOTSAFE(___SET_NARGS(1),207,___G___codegen_23_codegen_2d_context_2d_label_2d_struct_2d_position)
+   ___JUMPGLONOTSAFE(___SET_NARGS(1),206,___G___codegen_23_codegen_2d_context_2d_label_2d_struct_2d_position)
 ___DEF_SLBL(3,___L3_c_23_jump_2d_with_2d_return_2d_point)
    ___SET_STK(-4,___R1)
    ___SET_R2(___STK(-10))
@@ -12113,7 +13072,7 @@ ___DEF_SLBL(4,___L4_c_23_jump_2d_with_2d_return_2d_point)
    ___SET_R2(___FIX(7L))
    ___POLL(5)
 ___DEF_SLBL(5,___L5_c_23_jump_2d_with_2d_return_2d_point)
-   ___JUMPINT(___SET_NARGS(3),___PRC(87),___L_c_23_apply_2d_instruction)
+   ___JUMPINTFIXED(___SET_NARGS(3),___PRC(87),___L_c_23_apply_2d_instruction,___H_c_23_apply_2d_instruction)
 ___DEF_SLBL(6,___L6_c_23_jump_2d_with_2d_return_2d_point)
    ___SET_STK(1,___STK(-11))
    ___SET_R3(___STK(-4))
@@ -12121,7 +13080,7 @@ ___DEF_SLBL(6,___L6_c_23_jump_2d_with_2d_return_2d_point)
    ___SET_R1(___STK(-5))
    ___SET_R0(___LBL(7))
    ___ADJFP(1)
-   ___JUMPINT(___SET_NARGS(4),___PRC(168),___L_c_23_set_2d_proc_2d_label_2d_index)
+   ___JUMPINTFIXED(___SET_NARGS(4),___PRC(168),___L_c_23_set_2d_proc_2d_label_2d_index,___H_c_23_set_2d_proc_2d_label_2d_index)
 ___DEF_SLBL(7,___L7_c_23_jump_2d_with_2d_return_2d_point)
    ___SET_R3(___STK(-6))
    ___SET_R2(___STK(-7))
@@ -12130,28 +13089,35 @@ ___DEF_SLBL(7,___L7_c_23_jump_2d_with_2d_return_2d_point)
    ___POLL(8)
 ___DEF_SLBL(8,___L8_c_23_jump_2d_with_2d_return_2d_point)
    ___ADJFP(-11)
-   ___JUMPINT(___SET_NARGS(4),___PRC(1078),___L_c_23_put_2d_return_2d_point_2d_label)
+   ___JUMPINTFIXED(___SET_NARGS(4),___PRC(1082),___L_c_23_put_2d_return_2d_point_2d_label,___H_c_23_put_2d_return_2d_point_2d_label)
 ___END_P_SW
 ___END_P_COD
 
 #undef ___PH_PROC
 #define ___PH_PROC ___H_c_23_call_2d_handler
 #undef ___PH_LBL0
-#define ___PH_LBL0 788
+#define ___PH_LBL0 789
 #undef ___PD_ALL
 #define ___PD_ALL ___D_FP ___D_R0 ___D_R1 ___D_R2 ___D_R3
 #undef ___PR_ALL
 #define ___PR_ALL ___R_FP ___R_R0 ___R_R1 ___R_R2 ___R_R3
 #undef ___PW_ALL
 #define ___PW_ALL ___W_FP ___W_R0 ___W_R1 ___W_R2 ___W_R3
+#undef ___PV_ALL
+#define ___PV_ALL ___V_FP ___V_R0 ___V_R1 ___V_R2 ___V_R3
+#undef ___PF_ALL
+#define ___PF_ALL ___F_FP ___F_R0 ___F_R1 ___F_R2 ___F_R3
+#undef ___PS_ALL
+#define ___PS_ALL ___S_FP ___S_R0 ___S_R1 ___S_R2 ___S_R3
 ___BEGIN_P_COD
 ___BEGIN_P_HLBL
-___DEF_P_HLBL_INTRO
+___DEF_P_HLBL(___L_c_23_call_2d_handler)
 ___DEF_P_HLBL(___L0_c_23_call_2d_handler)
 ___DEF_P_HLBL(___L1_c_23_call_2d_handler)
 ___DEF_P_HLBL(___L2_c_23_call_2d_handler)
 ___DEF_P_HLBL(___L3_c_23_call_2d_handler)
 ___END_P_HLBL
+___FIXED_ENTRY(___L_c_23_call_2d_handler)
 ___BEGIN_P_SW
 ___DEF_SLBL(0,___L0_c_23_call_2d_handler)
    ___IF_NARGS_EQ(4,___NOTHING)
@@ -12166,7 +13132,7 @@ ___DEF_GLBL(___L_c_23_call_2d_handler)
    ___POLL(1)
 ___DEF_SLBL(1,___L1_c_23_call_2d_handler)
    ___SET_R0(___LBL(2))
-   ___JUMPINT(___SET_NARGS(2),___PRC(1708),___L_c_23_get_2d_processor_2d_state_2d_field)
+   ___JUMPINTFIXED(___SET_NARGS(2),___PRC(1723),___L_c_23_get_2d_processor_2d_state_2d_field,___H_c_23_get_2d_processor_2d_state_2d_field)
 ___DEF_SLBL(2,___L2_c_23_call_2d_handler)
    ___SET_R1(___CAR(___R1))
    ___SET_STK(-3,___STK(-6))
@@ -12178,14 +13144,14 @@ ___DEF_SLBL(2,___L2_c_23_call_2d_handler)
    ___POLL(3)
 ___DEF_SLBL(3,___L3_c_23_call_2d_handler)
    ___ADJFP(-6)
-   ___JUMPINT(___SET_NARGS(5),___PRC(778),___L_c_23_jump_2d_with_2d_return_2d_point)
+   ___JUMPINTFIXED(___SET_NARGS(5),___PRC(779),___L_c_23_jump_2d_with_2d_return_2d_point,___H_c_23_jump_2d_with_2d_return_2d_point)
 ___END_P_SW
 ___END_P_COD
 
 #undef ___PH_PROC
 #define ___PH_PROC ___H_c_23_get_2d_nth_2d_arg
 #undef ___PH_LBL0
-#define ___PH_LBL0 793
+#define ___PH_LBL0 794
 #undef ___PD_ALL
 #define ___PD_ALL ___D_HEAP ___D_FP ___D_R0 ___D_R1 ___D_R2 ___D_R3 ___D_R4 ___D_F64(___F64V1) ___D_F64( \
 ___F64V2) ___D_F64(___F64V3)
@@ -12193,9 +13159,16 @@ ___F64V2) ___D_F64(___F64V3)
 #define ___PR_ALL ___R_HEAP ___R_FP ___R_R0 ___R_R1 ___R_R2 ___R_R3 ___R_R4
 #undef ___PW_ALL
 #define ___PW_ALL ___W_HEAP ___W_FP ___W_R0 ___W_R1 ___W_R2 ___W_R3 ___W_R4
+#undef ___PV_ALL
+#define ___PV_ALL ___V_HEAP ___V_FP ___V_R0 ___V_R1 ___V_R2 ___V_R3 ___V_R4 ___D_F64(___F64V1) ___D_F64( \
+___F64V2) ___D_F64(___F64V3)
+#undef ___PF_ALL
+#define ___PF_ALL ___F_HEAP ___F_FP ___F_R0 ___F_R1 ___F_R2 ___F_R3 ___F_R4
+#undef ___PS_ALL
+#define ___PS_ALL ___S_HEAP ___S_FP ___S_R0 ___S_R1 ___S_R2 ___S_R3 ___S_R4
 ___BEGIN_P_COD
 ___BEGIN_P_HLBL
-___DEF_P_HLBL_INTRO
+___DEF_P_HLBL(___L_c_23_get_2d_nth_2d_arg)
 ___DEF_P_HLBL(___L0_c_23_get_2d_nth_2d_arg)
 ___DEF_P_HLBL(___L1_c_23_get_2d_nth_2d_arg)
 ___DEF_P_HLBL(___L2_c_23_get_2d_nth_2d_arg)
@@ -12217,7 +13190,11 @@ ___DEF_P_HLBL(___L17_c_23_get_2d_nth_2d_arg)
 ___DEF_P_HLBL(___L18_c_23_get_2d_nth_2d_arg)
 ___DEF_P_HLBL(___L19_c_23_get_2d_nth_2d_arg)
 ___DEF_P_HLBL(___L20_c_23_get_2d_nth_2d_arg)
+___DEF_P_HLBL(___L21_c_23_get_2d_nth_2d_arg)
+___DEF_P_HLBL(___L22_c_23_get_2d_nth_2d_arg)
+___DEF_P_HLBL(___L23_c_23_get_2d_nth_2d_arg)
 ___END_P_HLBL
+___FIXED_ENTRY(___L_c_23_get_2d_nth_2d_arg)
 ___BEGIN_P_SW
 ___DEF_SLBL(0,___L0_c_23_get_2d_nth_2d_arg)
    ___IF_NARGS_EQ(4,___NOTHING)
@@ -12232,24 +13209,24 @@ ___DEF_GLBL(___L_c_23_get_2d_nth_2d_arg)
    ___POLL(1)
 ___DEF_SLBL(1,___L1_c_23_get_2d_nth_2d_arg)
    ___SET_R0(___LBL(2))
-   ___JUMPGLONOTSAFE(___SET_NARGS(1),216,___G___codegen_23_codegen_2d_context_2d_target)
+   ___JUMPGLONOTSAFE(___SET_NARGS(1),215,___G___codegen_23_codegen_2d_context_2d_target)
 ___DEF_SLBL(2,___L2_c_23_get_2d_nth_2d_arg)
    ___SET_R0(___LBL(3))
-   ___JUMPGLONOTSAFE(___SET_NARGS(1),305,___G_c_23_target_2d_nb_2d_arg_2d_regs)
+   ___JUMPGLONOTSAFE(___SET_NARGS(1),304,___G_c_23_target_2d_nb_2d_arg_2d_regs)
 ___DEF_SLBL(3,___L3_c_23_get_2d_nth_2d_arg)
    ___IF(___NOT(___FIXNUMSP(___FIXNUMSP2(___FIXNUMSP1(___STK(-4)),___R1))))
-   ___GOTO(___L21_c_23_get_2d_nth_2d_arg)
-   ___END_IF
-   ___IF(___FIXSUBP_NOTFALSEP(___R2,___STK(-4),___R1))
    ___GOTO(___L24_c_23_get_2d_nth_2d_arg)
    ___END_IF
-   ___SET_R2(___FAL)
-   ___GOTO(___L22_c_23_get_2d_nth_2d_arg)
-___DEF_GLBL(___L21_c_23_get_2d_nth_2d_arg)
-   ___IF(___IFLONUMSP(___IFLONUMSP2(___IFLONUMSP1(___STK(-4)),___R1)))
-   ___GOTO(___L23_c_23_get_2d_nth_2d_arg)
+   ___IF(___FIXSUBP_NOTFALSEP(___R2,___STK(-4),___R1))
+   ___GOTO(___L27_c_23_get_2d_nth_2d_arg)
    ___END_IF
-___DEF_GLBL(___L22_c_23_get_2d_nth_2d_arg)
+   ___SET_R2(___FAL)
+   ___GOTO(___L25_c_23_get_2d_nth_2d_arg)
+___DEF_GLBL(___L24_c_23_get_2d_nth_2d_arg)
+   ___IF(___IFLONUMSP(___IFLONUMSP2(___IFLONUMSP1(___STK(-4)),___R1)))
+   ___GOTO(___L26_c_23_get_2d_nth_2d_arg)
+   ___END_IF
+___DEF_GLBL(___L25_c_23_get_2d_nth_2d_arg)
    ___SET_STK(-2,___R1)
    ___SET_R2(___R1)
    ___SET_R1(___STK(-4))
@@ -12260,15 +13237,15 @@ ___DEF_SLBL(4,___L4_c_23_get_2d_nth_2d_arg)
    ___SET_R2(___R1)
    ___SET_R1(___STK(-6))
    ___ADJFP(-4)
-   ___GOTO(___L24_c_23_get_2d_nth_2d_arg)
-___DEF_GLBL(___L23_c_23_get_2d_nth_2d_arg)
+   ___GOTO(___L27_c_23_get_2d_nth_2d_arg)
+___DEF_GLBL(___L26_c_23_get_2d_nth_2d_arg)
    ___SET_F64(___F64V1,___F64UNBOXI(___STK(-4)))
    ___SET_F64(___F64V2,___F64UNBOXI(___R1))
    ___SET_F64(___F64V3,___F64SUB(___F64V1,___F64V2))
    ___SET_R2(___F64BOX(___F64V3))
    ___CHECK_HEAP_FLO(5,4096)
 ___DEF_SLBL(5,___L5_c_23_get_2d_nth_2d_arg)
-___DEF_GLBL(___L24_c_23_get_2d_nth_2d_arg)
+___DEF_GLBL(___L27_c_23_get_2d_nth_2d_arg)
    ___SET_STK(-4,___R1)
    ___SET_R1(___R2)
    ___SET_R2(___FIX(1L))
@@ -12278,11 +13255,11 @@ ___DEF_SLBL(6,___L6_c_23_get_2d_nth_2d_arg)
    ___SET_R3(___R1)
    ___SET_R2(___STK(-5))
    ___SET_R1(___STK(-7))
-   ___SET_R0(___LBL(20))
+   ___SET_R0(___LBL(23))
    ___IF(___PAIRP(___R3))
-   ___GOTO(___L25_c_23_get_2d_nth_2d_arg)
+   ___GOTO(___L28_c_23_get_2d_nth_2d_arg)
    ___END_IF
-   ___GOTO(___L26_c_23_get_2d_nth_2d_arg)
+   ___GOTO(___L29_c_23_get_2d_nth_2d_arg)
 ___DEF_SLBL(7,___L7_c_23_get_2d_nth_2d_arg)
    ___SET_STK(-3,___R1)
    ___SET_R3(___CDR(___STK(-4)))
@@ -12290,9 +13267,9 @@ ___DEF_SLBL(7,___L7_c_23_get_2d_nth_2d_arg)
    ___SET_R1(___STK(-6))
    ___SET_R0(___LBL(9))
    ___IF(___NOT(___PAIRP(___R3)))
-   ___GOTO(___L26_c_23_get_2d_nth_2d_arg)
+   ___GOTO(___L29_c_23_get_2d_nth_2d_arg)
    ___END_IF
-___DEF_GLBL(___L25_c_23_get_2d_nth_2d_arg)
+___DEF_GLBL(___L28_c_23_get_2d_nth_2d_arg)
    ___SET_R4(___CAR(___R3))
    ___SET_STK(1,___R0)
    ___SET_STK(2,___R1)
@@ -12303,7 +13280,7 @@ ___DEF_GLBL(___L25_c_23_get_2d_nth_2d_arg)
    ___POLL(8)
 ___DEF_SLBL(8,___L8_c_23_get_2d_nth_2d_arg)
    ___SET_R0(___LBL(7))
-   ___JUMPINT(___SET_NARGS(3),___PRC(337),___L_c_23_frame)
+   ___JUMPINTFIXED(___SET_NARGS(3),___PRC(337),___L_c_23_frame,___H_c_23_frame)
 ___DEF_SLBL(9,___L9_c_23_get_2d_nth_2d_arg)
    ___SET_R1(___CONS(___STK(-3),___R1))
    ___ADJFP(-7)
@@ -12317,9 +13294,9 @@ ___DEF_SLBL(11,___L11_c_23_get_2d_nth_2d_arg)
    ___SET_R1(___STK(-6))
    ___SET_R0(___LBL(12))
    ___IF(___PAIRP(___R2))
-   ___GOTO(___L27_c_23_get_2d_nth_2d_arg)
+   ___GOTO(___L30_c_23_get_2d_nth_2d_arg)
    ___END_IF
-___DEF_GLBL(___L26_c_23_get_2d_nth_2d_arg)
+___DEF_GLBL(___L29_c_23_get_2d_nth_2d_arg)
    ___SET_R1(___NUL)
    ___JUMPRET(___R0)
 ___DEF_SLBL(12,___L12_c_23_get_2d_nth_2d_arg)
@@ -12334,9 +13311,9 @@ ___DEF_SLBL(14,___L14_c_23_get_2d_nth_2d_arg)
    ___SET_R1(___STK(-7))
    ___SET_R0(___LBL(16))
    ___IF(___NOT(___PAIRP(___R2)))
-   ___GOTO(___L26_c_23_get_2d_nth_2d_arg)
+   ___GOTO(___L29_c_23_get_2d_nth_2d_arg)
    ___END_IF
-___DEF_GLBL(___L27_c_23_get_2d_nth_2d_arg)
+___DEF_GLBL(___L30_c_23_get_2d_nth_2d_arg)
    ___SET_R3(___CAR(___R2))
    ___SET_STK(1,___R0)
    ___SET_STK(2,___R1)
@@ -12346,37 +13323,75 @@ ___DEF_GLBL(___L27_c_23_get_2d_nth_2d_arg)
    ___POLL(15)
 ___DEF_SLBL(15,___L15_c_23_get_2d_nth_2d_arg)
    ___SET_R0(___LBL(11))
-   ___JUMPINT(___SET_NARGS(2),___PRC(410),___L_c_23_get_2d_register)
+   ___JUMPINTFIXED(___SET_NARGS(2),___PRC(410),___L_c_23_get_2d_register,___H_c_23_get_2d_register)
 ___DEF_SLBL(16,___L16_c_23_get_2d_nth_2d_arg)
-   ___SET_R2(___R1)
-   ___SET_R1(___STK(-5))
-   ___SET_R0(___LBL(17))
-   ___JUMPPRM(___SET_NARGS(2),___PRM__23__23_append)
-___DEF_SLBL(17,___L17_c_23_get_2d_nth_2d_arg)
-   ___IF(___NOT(___FIXNUMP(___STK(-3))))
-   ___GOTO(___L29_c_23_get_2d_nth_2d_arg)
+   ___IF(___NOT(___PAIRP(___STK(-5))))
+   ___GOTO(___L34_c_23_get_2d_nth_2d_arg)
    ___END_IF
-   ___IF(___FIXSUBPCONSTY_NOTFALSEP(___R2,___STK(-3),___FIX(1L)))
-   ___GOTO(___L28_c_23_get_2d_nth_2d_arg)
-   ___END_IF
-   ___SET_R2(___FAL)
-   ___GOTO(___L29_c_23_get_2d_nth_2d_arg)
-___DEF_SLBL(18,___L18_c_23_get_2d_nth_2d_arg)
-   ___SET_R2(___R1)
+   ___SET_R2(___CAR(___STK(-5)))
+   ___SET_R2(___CONS(___R2,___NUL))
+   ___SET_STK(1,___R1)
+   ___SET_R3(___CDR(___STK(-5)))
+   ___SET_STK(-7,___R2)
    ___SET_R1(___STK(-7))
-___DEF_GLBL(___L28_c_23_get_2d_nth_2d_arg)
-   ___SET_R0(___STK(-6))
+   ___SET_R0(___LBL(20))
+   ___ADJFP(1)
+   ___CHECK_HEAP(17,4096)
+___DEF_SLBL(17,___L17_c_23_get_2d_nth_2d_arg)
+   ___IF(___PAIRP(___R3))
+   ___GOTO(___L32_c_23_get_2d_nth_2d_arg)
+   ___END_IF
+   ___GOTO(___L33_c_23_get_2d_nth_2d_arg)
+___DEF_GLBL(___L31_c_23_get_2d_nth_2d_arg)
+   ___IF(___NOT(___PAIRP(___R3)))
+   ___GOTO(___L33_c_23_get_2d_nth_2d_arg)
+   ___END_IF
+___DEF_GLBL(___L32_c_23_get_2d_nth_2d_arg)
+   ___SET_R4(___CAR(___R3))
+   ___SET_R4(___CONS(___R4,___NUL))
+   ___SETCDR(___R2,___R4)
+   ___SET_R3(___CDR(___R3))
+   ___SET_R2(___R4)
+   ___CHECK_HEAP(18,4096)
+___DEF_SLBL(18,___L18_c_23_get_2d_nth_2d_arg)
    ___POLL(19)
 ___DEF_SLBL(19,___L19_c_23_get_2d_nth_2d_arg)
+   ___GOTO(___L31_c_23_get_2d_nth_2d_arg)
+___DEF_GLBL(___L33_c_23_get_2d_nth_2d_arg)
+   ___SETCDR(___R2,___STK(0))
+   ___ADJFP(-1)
+   ___JUMPRET(___R0)
+___DEF_SLBL(20,___L20_c_23_get_2d_nth_2d_arg)
+   ___IF(___FIXNUMP(___STK(-3)))
+   ___GOTO(___L35_c_23_get_2d_nth_2d_arg)
+   ___END_IF
+   ___GOTO(___L37_c_23_get_2d_nth_2d_arg)
+___DEF_GLBL(___L34_c_23_get_2d_nth_2d_arg)
+   ___IF(___NOT(___FIXNUMP(___STK(-3))))
+   ___GOTO(___L37_c_23_get_2d_nth_2d_arg)
+   ___END_IF
+___DEF_GLBL(___L35_c_23_get_2d_nth_2d_arg)
+   ___IF(___NOT(___FIXSUBPCONSTY_NOTFALSEP(___R2,___STK(-3),___FIX(1L))))
+   ___SET_R2(___FAL)
+   ___GOTO(___L37_c_23_get_2d_nth_2d_arg)
+   ___END_IF
+___DEF_GLBL(___L36_c_23_get_2d_nth_2d_arg)
+   ___SET_R0(___STK(-6))
+   ___POLL(21)
+___DEF_SLBL(21,___L21_c_23_get_2d_nth_2d_arg)
    ___ADJFP(-8)
-   ___JUMPPRM(___SET_NARGS(2),___PRM__23__23_list_2d_ref)
-___DEF_GLBL(___L29_c_23_get_2d_nth_2d_arg)
+   ___JUMPPRMFIXED(___SET_NARGS(2),___PRM__23__23_list_2d_ref)
+___DEF_GLBL(___L37_c_23_get_2d_nth_2d_arg)
    ___SET_STK(-7,___R1)
    ___SET_R1(___STK(-3))
    ___SET_R2(___FIX(1L))
-   ___SET_R0(___LBL(18))
+   ___SET_R0(___LBL(22))
    ___JUMPPRM(___SET_NARGS(2),___PRM__23__23__2d_)
-___DEF_SLBL(20,___L20_c_23_get_2d_nth_2d_arg)
+___DEF_SLBL(22,___L22_c_23_get_2d_nth_2d_arg)
+   ___SET_R2(___R1)
+   ___SET_R1(___STK(-7))
+   ___GOTO(___L36_c_23_get_2d_nth_2d_arg)
+___DEF_SLBL(23,___L23_c_23_get_2d_nth_2d_arg)
    ___SET_STK(-5,___R1)
    ___SET_R1(___STK(-4))
    ___SET_R2(___FIX(1L))
@@ -12388,16 +13403,22 @@ ___END_P_COD
 #undef ___PH_PROC
 #define ___PH_PROC ___H_c_23_get_2d_args_2d_opnds
 #undef ___PH_LBL0
-#define ___PH_LBL0 815
+#define ___PH_LBL0 819
 #undef ___PD_ALL
 #define ___PD_ALL ___D_HEAP ___D_FP ___D_R0 ___D_R1 ___D_R2 ___D_R3 ___D_R4
 #undef ___PR_ALL
 #define ___PR_ALL ___R_HEAP ___R_FP ___R_R0 ___R_R1 ___R_R2 ___R_R3 ___R_R4
 #undef ___PW_ALL
 #define ___PW_ALL ___W_HEAP ___W_FP ___W_R0 ___W_R1 ___W_R2 ___W_R3 ___W_R4
+#undef ___PV_ALL
+#define ___PV_ALL ___V_HEAP ___V_FP ___V_R0 ___V_R1 ___V_R2 ___V_R3 ___V_R4
+#undef ___PF_ALL
+#define ___PF_ALL ___F_HEAP ___F_FP ___F_R0 ___F_R1 ___F_R2 ___F_R3 ___F_R4
+#undef ___PS_ALL
+#define ___PS_ALL ___S_HEAP ___S_FP ___S_R0 ___S_R1 ___S_R2 ___S_R3 ___S_R4
 ___BEGIN_P_COD
 ___BEGIN_P_HLBL
-___DEF_P_HLBL_INTRO
+___DEF_P_HLBL(___L_c_23_get_2d_args_2d_opnds)
 ___DEF_P_HLBL(___L0_c_23_get_2d_args_2d_opnds)
 ___DEF_P_HLBL(___L1_c_23_get_2d_args_2d_opnds)
 ___DEF_P_HLBL(___L2_c_23_get_2d_args_2d_opnds)
@@ -12406,6 +13427,7 @@ ___DEF_P_HLBL(___L4_c_23_get_2d_args_2d_opnds)
 ___DEF_P_HLBL(___L5_c_23_get_2d_args_2d_opnds)
 ___DEF_P_HLBL(___L6_c_23_get_2d_args_2d_opnds)
 ___END_P_HLBL
+___FIXED_ENTRY(___L_c_23_get_2d_args_2d_opnds)
 ___BEGIN_P_SW
 ___DEF_SLBL(0,___L0_c_23_get_2d_args_2d_opnds)
    ___IF_NARGS_EQ(3,___NOTHING)
@@ -12457,7 +13479,7 @@ ___DEF_GLBL(___L7_c_23_get_2d_args_2d_opnds)
    ___POLL(4)
 ___DEF_SLBL(4,___L4_c_23_get_2d_args_2d_opnds)
    ___SET_R0(___LBL(3))
-   ___JUMPINT(___SET_NARGS(4),___PRC(793),___L_c_23_get_2d_nth_2d_arg)
+   ___JUMPINTFIXED(___SET_NARGS(4),___PRC(794),___L_c_23_get_2d_nth_2d_arg,___H_c_23_get_2d_nth_2d_arg)
 ___DEF_SLBL(5,___L5_c_23_get_2d_args_2d_opnds)
    ___SET_R1(___CONS(___STK(-6),___R1))
    ___ADJFP(-10)
@@ -12475,16 +13497,22 @@ ___END_P_COD
 #undef ___PH_PROC
 #define ___PH_PROC ___H_c_23_make_2d_am_2d_data
 #undef ___PH_LBL0
-#define ___PH_LBL0 823
+#define ___PH_LBL0 827
 #undef ___PD_ALL
 #define ___PD_ALL ___D_HEAP ___D_FP ___D_R0 ___D_R1 ___D_R2 ___D_R3 ___D_R4
 #undef ___PR_ALL
 #define ___PR_ALL ___R_HEAP ___R_FP ___R_R0 ___R_R1 ___R_R2 ___R_R3 ___R_R4
 #undef ___PW_ALL
 #define ___PW_ALL ___W_HEAP ___W_FP ___W_R0 ___W_R1 ___W_R2 ___W_R3 ___W_R4
+#undef ___PV_ALL
+#define ___PV_ALL ___V_HEAP ___V_FP ___V_R0 ___V_R1 ___V_R2 ___V_R3 ___V_R4
+#undef ___PF_ALL
+#define ___PF_ALL ___F_HEAP ___F_FP ___F_R0 ___F_R1 ___F_R2 ___F_R3 ___F_R4
+#undef ___PS_ALL
+#define ___PS_ALL ___S_HEAP ___S_FP ___S_R0 ___S_R1 ___S_R2 ___S_R3 ___S_R4
 ___BEGIN_P_COD
 ___BEGIN_P_HLBL
-___DEF_P_HLBL_INTRO
+___DEF_P_HLBL(___L_c_23_make_2d_am_2d_data)
 ___DEF_P_HLBL(___L0_c_23_make_2d_am_2d_data)
 ___DEF_P_HLBL(___L1_c_23_make_2d_am_2d_data)
 ___DEF_P_HLBL(___L2_c_23_make_2d_am_2d_data)
@@ -12497,6 +13525,7 @@ ___DEF_P_HLBL(___L8_c_23_make_2d_am_2d_data)
 ___DEF_P_HLBL(___L9_c_23_make_2d_am_2d_data)
 ___DEF_P_HLBL(___L10_c_23_make_2d_am_2d_data)
 ___END_P_HLBL
+___FIXED_ENTRY(___L_c_23_make_2d_am_2d_data)
 ___BEGIN_P_SW
 ___DEF_SLBL(0,___L0_c_23_make_2d_am_2d_data)
    ___IF_NARGS_EQ(4,___NOTHING)
@@ -12536,7 +13565,7 @@ ___DEF_GLBL(___L11_c_23_make_2d_am_2d_data)
    ___SET_R1(___R3)
    ___SET_R0(___LBL(4))
    ___ADJFP(8)
-   ___JUMPPRM(___SET_NARGS(1),___PRM__23__23_list_3f_)
+   ___JUMPPRMFIXED(___SET_NARGS(1),___PRM__23__23_list_3f_)
 ___DEF_SLBL(4,___L4_c_23_make_2d_am_2d_data)
    ___IF(___NOT(___NOTFALSEP(___R1)))
    ___GOTO(___L14_c_23_make_2d_am_2d_data)
@@ -12610,26 +13639,33 @@ ___DEF_GLBL(___L18_c_23_make_2d_am_2d_data)
    ___POLL(10)
 ___DEF_SLBL(10,___L10_c_23_make_2d_am_2d_data)
    ___SET_R0(___LBL(3))
-   ___JUMPGLONOTSAFE(___SET_NARGS(2),244,___G_c_23_compiler_2d_internal_2d_error)
+   ___JUMPGLONOTSAFE(___SET_NARGS(2),243,___G_c_23_compiler_2d_internal_2d_error)
 ___END_P_SW
 ___END_P_COD
 
 #undef ___PH_PROC
 #define ___PH_PROC ___H_c_23_delayed_2d_action
 #undef ___PH_LBL0
-#define ___PH_LBL0 835
+#define ___PH_LBL0 839
 #undef ___PD_ALL
 #define ___PD_ALL ___D_HEAP ___D_R0 ___D_R1 ___D_R2 ___D_R3
 #undef ___PR_ALL
 #define ___PR_ALL ___R_HEAP ___R_R0 ___R_R1 ___R_R2 ___R_R3
 #undef ___PW_ALL
 #define ___PW_ALL ___W_HEAP ___W_R1
+#undef ___PV_ALL
+#define ___PV_ALL ___V_HEAP ___V_R0 ___V_R1 ___V_R2 ___V_R3
+#undef ___PF_ALL
+#define ___PF_ALL ___F_HEAP ___F_R0 ___F_R1 ___F_R2 ___F_R3
+#undef ___PS_ALL
+#define ___PS_ALL ___S_HEAP ___S_R1
 ___BEGIN_P_COD
 ___BEGIN_P_HLBL
-___DEF_P_HLBL_INTRO
+___DEF_P_HLBL(___L_c_23_delayed_2d_action)
 ___DEF_P_HLBL(___L0_c_23_delayed_2d_action)
 ___DEF_P_HLBL(___L1_c_23_delayed_2d_action)
 ___END_P_HLBL
+___FIXED_ENTRY(___L_c_23_delayed_2d_action)
 ___BEGIN_P_SW
 ___DEF_SLBL(0,___L0_c_23_delayed_2d_action)
    ___IF_NARGS_EQ(3,___NOTHING)
@@ -12649,22 +13685,29 @@ ___END_P_COD
 #undef ___PH_PROC
 #define ___PH_PROC ___H_c_23_add_2d_delayed_2d_action
 #undef ___PH_LBL0
-#define ___PH_LBL0 838
+#define ___PH_LBL0 842
 #undef ___PD_ALL
 #define ___PD_ALL ___D_HEAP ___D_FP ___D_R0 ___D_R1 ___D_R2 ___D_R3 ___D_R4
 #undef ___PR_ALL
 #define ___PR_ALL ___R_HEAP ___R_FP ___R_R0 ___R_R1 ___R_R2 ___R_R3 ___R_R4
 #undef ___PW_ALL
 #define ___PW_ALL ___W_HEAP ___W_FP ___W_R0 ___W_R1 ___W_R2 ___W_R4
+#undef ___PV_ALL
+#define ___PV_ALL ___V_HEAP ___V_FP ___V_R0 ___V_R1 ___V_R2 ___V_R3 ___V_R4
+#undef ___PF_ALL
+#define ___PF_ALL ___F_HEAP ___F_FP ___F_R0 ___F_R1 ___F_R2 ___F_R3 ___F_R4
+#undef ___PS_ALL
+#define ___PS_ALL ___S_HEAP ___S_FP ___S_R0 ___S_R1 ___S_R2 ___S_R4
 ___BEGIN_P_COD
 ___BEGIN_P_HLBL
-___DEF_P_HLBL_INTRO
+___DEF_P_HLBL(___L_c_23_add_2d_delayed_2d_action)
 ___DEF_P_HLBL(___L0_c_23_add_2d_delayed_2d_action)
 ___DEF_P_HLBL(___L1_c_23_add_2d_delayed_2d_action)
 ___DEF_P_HLBL(___L2_c_23_add_2d_delayed_2d_action)
 ___DEF_P_HLBL(___L3_c_23_add_2d_delayed_2d_action)
 ___DEF_P_HLBL(___L4_c_23_add_2d_delayed_2d_action)
 ___END_P_HLBL
+___FIXED_ENTRY(___L_c_23_add_2d_delayed_2d_action)
 ___BEGIN_P_SW
 ___DEF_SLBL(0,___L0_c_23_add_2d_delayed_2d_action)
    ___IF_NARGS_EQ(4,___NOTHING)
@@ -12679,7 +13722,7 @@ ___DEF_GLBL(___L_c_23_add_2d_delayed_2d_action)
    ___POLL(1)
 ___DEF_SLBL(1,___L1_c_23_add_2d_delayed_2d_action)
    ___SET_R0(___LBL(2))
-   ___JUMPGLONOTSAFE(___SET_NARGS(1),203,___G___codegen_23_codegen_2d_context_2d_delayed_2d_actions)
+   ___JUMPGLONOTSAFE(___SET_NARGS(1),202,___G___codegen_23_codegen_2d_context_2d_delayed_2d_actions)
 ___DEF_SLBL(2,___L2_c_23_add_2d_delayed_2d_action)
    ___BEGIN_ALLOC_LIST(3UL,___STK(-3))
    ___ADD_LIST_ELEM(1,___STK(-4))
@@ -12694,23 +13737,29 @@ ___DEF_SLBL(3,___L3_c_23_add_2d_delayed_2d_action)
    ___POLL(4)
 ___DEF_SLBL(4,___L4_c_23_add_2d_delayed_2d_action)
    ___ADJFP(-8)
-   ___JUMPGLONOTSAFE(___SET_NARGS(2),204,___G___codegen_23_codegen_2d_context_2d_delayed_2d_actions_2d_set_21_)
+   ___JUMPGLONOTSAFE(___SET_NARGS(2),203,___G___codegen_23_codegen_2d_context_2d_delayed_2d_actions_2d_set_21_)
 ___END_P_SW
 ___END_P_COD
 
 #undef ___PH_PROC
 #define ___PH_PROC ___H_c_23_add_2d_delayed_2d_action_2d_unique
 #undef ___PH_LBL0
-#define ___PH_LBL0 844
+#define ___PH_LBL0 848
 #undef ___PD_ALL
 #define ___PD_ALL ___D_HEAP ___D_FP ___D_R0 ___D_R1 ___D_R2 ___D_R3 ___D_R4
 #undef ___PR_ALL
 #define ___PR_ALL ___R_HEAP ___R_FP ___R_R0 ___R_R1 ___R_R2 ___R_R3 ___R_R4
 #undef ___PW_ALL
 #define ___PW_ALL ___W_HEAP ___W_FP ___W_R0 ___W_R1 ___W_R2 ___W_R4
+#undef ___PV_ALL
+#define ___PV_ALL ___V_HEAP ___V_FP ___V_R0 ___V_R1 ___V_R2 ___V_R3 ___V_R4
+#undef ___PF_ALL
+#define ___PF_ALL ___F_HEAP ___F_FP ___F_R0 ___F_R1 ___F_R2 ___F_R3 ___F_R4
+#undef ___PS_ALL
+#define ___PS_ALL ___S_HEAP ___S_FP ___S_R0 ___S_R1 ___S_R2 ___S_R4
 ___BEGIN_P_COD
 ___BEGIN_P_HLBL
-___DEF_P_HLBL_INTRO
+___DEF_P_HLBL(___L_c_23_add_2d_delayed_2d_action_2d_unique)
 ___DEF_P_HLBL(___L0_c_23_add_2d_delayed_2d_action_2d_unique)
 ___DEF_P_HLBL(___L1_c_23_add_2d_delayed_2d_action_2d_unique)
 ___DEF_P_HLBL(___L2_c_23_add_2d_delayed_2d_action_2d_unique)
@@ -12719,6 +13768,7 @@ ___DEF_P_HLBL(___L4_c_23_add_2d_delayed_2d_action_2d_unique)
 ___DEF_P_HLBL(___L5_c_23_add_2d_delayed_2d_action_2d_unique)
 ___DEF_P_HLBL(___L6_c_23_add_2d_delayed_2d_action_2d_unique)
 ___END_P_HLBL
+___FIXED_ENTRY(___L_c_23_add_2d_delayed_2d_action_2d_unique)
 ___BEGIN_P_SW
 ___DEF_SLBL(0,___L0_c_23_add_2d_delayed_2d_action_2d_unique)
    ___IF_NARGS_EQ(4,___NOTHING)
@@ -12733,7 +13783,7 @@ ___DEF_GLBL(___L_c_23_add_2d_delayed_2d_action_2d_unique)
    ___POLL(1)
 ___DEF_SLBL(1,___L1_c_23_add_2d_delayed_2d_action_2d_unique)
    ___SET_R0(___LBL(2))
-   ___JUMPGLONOTSAFE(___SET_NARGS(1),203,___G___codegen_23_codegen_2d_context_2d_delayed_2d_actions)
+   ___JUMPGLONOTSAFE(___SET_NARGS(1),202,___G___codegen_23_codegen_2d_context_2d_delayed_2d_actions)
 ___DEF_SLBL(2,___L2_c_23_add_2d_delayed_2d_action_2d_unique)
    ___BEGIN_ALLOC_LIST(3UL,___STK(-3))
    ___ADD_LIST_ELEM(1,___STK(-4))
@@ -12747,7 +13797,7 @@ ___DEF_SLBL(2,___L2_c_23_add_2d_delayed_2d_action_2d_unique)
    ___SET_R0(___LBL(4))
    ___CHECK_HEAP(3,4096)
 ___DEF_SLBL(3,___L3_c_23_add_2d_delayed_2d_action_2d_unique)
-   ___JUMPINT(___SET_NARGS(2),___PRC(862),___L_c_23_delayed_2d_action_2d_exist_3f_)
+   ___JUMPINTFIXED(___SET_NARGS(2),___PRC(866),___L_c_23_delayed_2d_action_2d_exist_3f_,___H_c_23_delayed_2d_action_2d_exist_3f_)
 ___DEF_SLBL(4,___L4_c_23_add_2d_delayed_2d_action_2d_unique)
    ___IF(___NOTFALSEP(___R1))
    ___GOTO(___L7_c_23_add_2d_delayed_2d_action_2d_unique)
@@ -12760,7 +13810,7 @@ ___DEF_SLBL(5,___L5_c_23_add_2d_delayed_2d_action_2d_unique)
    ___POLL(6)
 ___DEF_SLBL(6,___L6_c_23_add_2d_delayed_2d_action_2d_unique)
    ___ADJFP(-8)
-   ___JUMPGLONOTSAFE(___SET_NARGS(2),204,___G___codegen_23_codegen_2d_context_2d_delayed_2d_actions_2d_set_21_)
+   ___JUMPGLONOTSAFE(___SET_NARGS(2),203,___G___codegen_23_codegen_2d_context_2d_delayed_2d_actions_2d_set_21_)
 ___DEF_GLBL(___L7_c_23_add_2d_delayed_2d_action_2d_unique)
    ___SET_R1(___VOID)
    ___ADJFP(-8)
@@ -12771,16 +13821,22 @@ ___END_P_COD
 #undef ___PH_PROC
 #define ___PH_PROC ___H_c_23_remove_2d_delayed_2d_action
 #undef ___PH_LBL0
-#define ___PH_LBL0 852
+#define ___PH_LBL0 856
 #undef ___PD_ALL
 #define ___PD_ALL ___D_HEAP ___D_FP ___D_R0 ___D_R1 ___D_R2 ___D_R3 ___D_R4
 #undef ___PR_ALL
 #define ___PR_ALL ___R_HEAP ___R_FP ___R_R0 ___R_R1 ___R_R2 ___R_R3 ___R_R4
 #undef ___PW_ALL
 #define ___PW_ALL ___W_HEAP ___W_FP ___W_R0 ___W_R1 ___W_R2 ___W_R3 ___W_R4
+#undef ___PV_ALL
+#define ___PV_ALL ___V_HEAP ___V_FP ___V_R0 ___V_R1 ___V_R2 ___V_R3 ___V_R4
+#undef ___PF_ALL
+#define ___PF_ALL ___F_HEAP ___F_FP ___F_R0 ___F_R1 ___F_R2 ___F_R3 ___F_R4
+#undef ___PS_ALL
+#define ___PS_ALL ___S_HEAP ___S_FP ___S_R0 ___S_R1 ___S_R2 ___S_R3 ___S_R4
 ___BEGIN_P_COD
 ___BEGIN_P_HLBL
-___DEF_P_HLBL_INTRO
+___DEF_P_HLBL(___L_c_23_remove_2d_delayed_2d_action)
 ___DEF_P_HLBL(___L0_c_23_remove_2d_delayed_2d_action)
 ___DEF_P_HLBL(___L1_c_23_remove_2d_delayed_2d_action)
 ___DEF_P_HLBL(___L2_c_23_remove_2d_delayed_2d_action)
@@ -12791,6 +13847,7 @@ ___DEF_P_HLBL(___L6_c_23_remove_2d_delayed_2d_action)
 ___DEF_P_HLBL(___L7_c_23_remove_2d_delayed_2d_action)
 ___DEF_P_HLBL(___L8_c_23_remove_2d_delayed_2d_action)
 ___END_P_HLBL
+___FIXED_ENTRY(___L_c_23_remove_2d_delayed_2d_action)
 ___BEGIN_P_SW
 ___DEF_SLBL(0,___L0_c_23_remove_2d_delayed_2d_action)
    ___IF_NARGS_EQ(2,___NOTHING)
@@ -12803,13 +13860,13 @@ ___DEF_GLBL(___L_c_23_remove_2d_delayed_2d_action)
    ___POLL(1)
 ___DEF_SLBL(1,___L1_c_23_remove_2d_delayed_2d_action)
    ___SET_R0(___LBL(2))
-   ___JUMPGLONOTSAFE(___SET_NARGS(1),203,___G___codegen_23_codegen_2d_context_2d_delayed_2d_actions)
+   ___JUMPGLONOTSAFE(___SET_NARGS(1),202,___G___codegen_23_codegen_2d_context_2d_delayed_2d_actions)
 ___DEF_SLBL(2,___L2_c_23_remove_2d_delayed_2d_action)
    ___SET_STK(-4,___R1)
    ___SET_R2(___STK(-5))
    ___SET_R1(___STK(-6))
    ___SET_R0(___LBL(3))
-   ___JUMPINT(___SET_NARGS(2),___PRC(862),___L_c_23_delayed_2d_action_2d_exist_3f_)
+   ___JUMPINTFIXED(___SET_NARGS(2),___PRC(866),___L_c_23_delayed_2d_action_2d_exist_3f_,___H_c_23_delayed_2d_action_2d_exist_3f_)
 ___DEF_SLBL(3,___L3_c_23_remove_2d_delayed_2d_action)
    ___SET_STK(-3,___R1)
    ___SET_STK(-2,___ALLOC_CLO(1UL))
@@ -12821,12 +13878,12 @@ ___DEF_SLBL(3,___L3_c_23_remove_2d_delayed_2d_action)
    ___SET_R0(___LBL(5))
    ___CHECK_HEAP(4,4096)
 ___DEF_SLBL(4,___L4_c_23_remove_2d_delayed_2d_action)
-   ___JUMPGLONOTSAFE(___SET_NARGS(2),250,___G_c_23_filter)
+   ___JUMPGLONOTSAFE(___SET_NARGS(2),249,___G_c_23_filter)
 ___DEF_SLBL(5,___L5_c_23_remove_2d_delayed_2d_action)
    ___SET_R2(___R1)
    ___SET_R1(___STK(-6))
    ___SET_R0(___LBL(6))
-   ___JUMPGLONOTSAFE(___SET_NARGS(2),204,___G___codegen_23_codegen_2d_context_2d_delayed_2d_actions_2d_set_21_)
+   ___JUMPGLONOTSAFE(___SET_NARGS(2),203,___G___codegen_23_codegen_2d_context_2d_delayed_2d_actions_2d_set_21_)
 ___DEF_SLBL(6,___L6_c_23_remove_2d_delayed_2d_action)
    ___SET_R1(___STK(-3))
    ___ADJFP(-8)
@@ -12847,7 +13904,7 @@ ___DEF_SLBL(7,___L7_c_23_remove_2d_delayed_2d_action)
    ___SET_R1(___CLO(___R4,1))
    ___POLL(8)
 ___DEF_SLBL(8,___L8_c_23_remove_2d_delayed_2d_action)
-   ___JUMPPRM(___SET_NARGS(2),___PRM_equal_3f_)
+   ___JUMPPRMFIXED(___SET_NARGS(2),___PRM_equal_3f_)
 ___DEF_GLBL(___L9_c_23_remove_2d_delayed_2d_action)
    ___SET_R1(___FAL)
    ___JUMPRET(___R0)
@@ -12860,16 +13917,22 @@ ___END_P_COD
 #undef ___PH_PROC
 #define ___PH_PROC ___H_c_23_delayed_2d_action_2d_exist_3f_
 #undef ___PH_LBL0
-#define ___PH_LBL0 862
+#define ___PH_LBL0 866
 #undef ___PD_ALL
 #define ___PD_ALL ___D_HEAP ___D_FP ___D_R0 ___D_R1 ___D_R2 ___D_R4
 #undef ___PR_ALL
 #define ___PR_ALL ___R_HEAP ___R_FP ___R_R0 ___R_R1 ___R_R2 ___R_R4
 #undef ___PW_ALL
 #define ___PW_ALL ___W_HEAP ___W_FP ___W_R0 ___W_R1 ___W_R2 ___W_R4
+#undef ___PV_ALL
+#define ___PV_ALL ___V_HEAP ___V_FP ___V_R0 ___V_R1 ___V_R2 ___V_R4
+#undef ___PF_ALL
+#define ___PF_ALL ___F_HEAP ___F_FP ___F_R0 ___F_R1 ___F_R2 ___F_R4
+#undef ___PS_ALL
+#define ___PS_ALL ___S_HEAP ___S_FP ___S_R0 ___S_R1 ___S_R2 ___S_R4
 ___BEGIN_P_COD
 ___BEGIN_P_HLBL
-___DEF_P_HLBL_INTRO
+___DEF_P_HLBL(___L_c_23_delayed_2d_action_2d_exist_3f_)
 ___DEF_P_HLBL(___L0_c_23_delayed_2d_action_2d_exist_3f_)
 ___DEF_P_HLBL(___L1_c_23_delayed_2d_action_2d_exist_3f_)
 ___DEF_P_HLBL(___L2_c_23_delayed_2d_action_2d_exist_3f_)
@@ -12879,6 +13942,7 @@ ___DEF_P_HLBL(___L5_c_23_delayed_2d_action_2d_exist_3f_)
 ___DEF_P_HLBL(___L6_c_23_delayed_2d_action_2d_exist_3f_)
 ___DEF_P_HLBL(___L7_c_23_delayed_2d_action_2d_exist_3f_)
 ___END_P_HLBL
+___FIXED_ENTRY(___L_c_23_delayed_2d_action_2d_exist_3f_)
 ___BEGIN_P_SW
 ___DEF_SLBL(0,___L0_c_23_delayed_2d_action_2d_exist_3f_)
    ___IF_NARGS_EQ(2,___NOTHING)
@@ -12890,7 +13954,7 @@ ___DEF_GLBL(___L_c_23_delayed_2d_action_2d_exist_3f_)
    ___POLL(1)
 ___DEF_SLBL(1,___L1_c_23_delayed_2d_action_2d_exist_3f_)
    ___SET_R0(___LBL(2))
-   ___JUMPGLONOTSAFE(___SET_NARGS(1),203,___G___codegen_23_codegen_2d_context_2d_delayed_2d_actions)
+   ___JUMPGLONOTSAFE(___SET_NARGS(1),202,___G___codegen_23_codegen_2d_context_2d_delayed_2d_actions)
 ___DEF_SLBL(2,___L2_c_23_delayed_2d_action_2d_exist_3f_)
    ___SET_R0(___LBL(6))
    ___IF(___PAIRP(___R1))
@@ -12936,16 +14000,22 @@ ___END_P_COD
 #undef ___PH_PROC
 #define ___PH_PROC ___H_c_23_get_2d_delayed_2d_actions
 #undef ___PH_LBL0
-#define ___PH_LBL0 871
+#define ___PH_LBL0 875
 #undef ___PD_ALL
 #define ___PD_ALL ___D_HEAP ___D_FP ___D_R0 ___D_R1 ___D_R2 ___D_R3 ___D_R4
 #undef ___PR_ALL
 #define ___PR_ALL ___R_HEAP ___R_FP ___R_R0 ___R_R1 ___R_R2 ___R_R3 ___R_R4
 #undef ___PW_ALL
 #define ___PW_ALL ___W_HEAP ___W_FP ___W_R0 ___W_R1 ___W_R2 ___W_R3 ___W_R4
+#undef ___PV_ALL
+#define ___PV_ALL ___V_HEAP ___V_FP ___V_R0 ___V_R1 ___V_R2 ___V_R3 ___V_R4
+#undef ___PF_ALL
+#define ___PF_ALL ___F_HEAP ___F_FP ___F_R0 ___F_R1 ___F_R2 ___F_R3 ___F_R4
+#undef ___PS_ALL
+#define ___PS_ALL ___S_HEAP ___S_FP ___S_R0 ___S_R1 ___S_R2 ___S_R3 ___S_R4
 ___BEGIN_P_COD
 ___BEGIN_P_HLBL
-___DEF_P_HLBL_INTRO
+___DEF_P_HLBL(___L_c_23_get_2d_delayed_2d_actions)
 ___DEF_P_HLBL(___L0_c_23_get_2d_delayed_2d_actions)
 ___DEF_P_HLBL(___L1_c_23_get_2d_delayed_2d_actions)
 ___DEF_P_HLBL(___L2_c_23_get_2d_delayed_2d_actions)
@@ -12954,6 +14024,7 @@ ___DEF_P_HLBL(___L4_c_23_get_2d_delayed_2d_actions)
 ___DEF_P_HLBL(___L5_c_23_get_2d_delayed_2d_actions)
 ___DEF_P_HLBL(___L6_c_23_get_2d_delayed_2d_actions)
 ___END_P_HLBL
+___FIXED_ENTRY(___L_c_23_get_2d_delayed_2d_actions)
 ___BEGIN_P_SW
 ___DEF_SLBL(0,___L0_c_23_get_2d_delayed_2d_actions)
    ___IF_NARGS_EQ(2,___NOTHING)
@@ -12970,7 +14041,7 @@ ___DEF_SLBL(1,___L1_c_23_get_2d_delayed_2d_actions)
    ___POLL(2)
 ___DEF_SLBL(2,___L2_c_23_get_2d_delayed_2d_actions)
    ___SET_R0(___LBL(3))
-   ___JUMPGLONOTSAFE(___SET_NARGS(1),203,___G___codegen_23_codegen_2d_context_2d_delayed_2d_actions)
+   ___JUMPGLONOTSAFE(___SET_NARGS(1),202,___G___codegen_23_codegen_2d_context_2d_delayed_2d_actions)
 ___DEF_SLBL(3,___L3_c_23_get_2d_delayed_2d_actions)
    ___SET_R2(___R1)
    ___SET_R0(___STK(-6))
@@ -12978,7 +14049,7 @@ ___DEF_SLBL(3,___L3_c_23_get_2d_delayed_2d_actions)
    ___POLL(4)
 ___DEF_SLBL(4,___L4_c_23_get_2d_delayed_2d_actions)
    ___ADJFP(-8)
-   ___JUMPGLONOTSAFE(___SET_NARGS(2),250,___G_c_23_filter)
+   ___JUMPGLONOTSAFE(___SET_NARGS(2),249,___G_c_23_filter)
 ___DEF_SLBL(5,___L5_c_23_get_2d_delayed_2d_actions)
    ___IF_NARGS_EQ(1,___NOTHING)
    ___WRONG_NARGS(5,1,0,0)
@@ -12995,7 +14066,7 @@ ___DEF_SLBL(5,___L5_c_23_get_2d_delayed_2d_actions)
    ___SET_R1(___CLO(___R4,1))
    ___POLL(6)
 ___DEF_SLBL(6,___L6_c_23_get_2d_delayed_2d_actions)
-   ___JUMPPRM(___SET_NARGS(2),___PRM_equal_3f_)
+   ___JUMPPRMFIXED(___SET_NARGS(2),___PRM_equal_3f_)
 ___DEF_GLBL(___L7_c_23_get_2d_delayed_2d_actions)
    ___SET_R1(___FAL)
    ___JUMPRET(___R0)
@@ -13008,16 +14079,22 @@ ___END_P_COD
 #undef ___PH_PROC
 #define ___PH_PROC ___H_c_23_get_2d_other_2d_delayed_2d_actions
 #undef ___PH_LBL0
-#define ___PH_LBL0 879
+#define ___PH_LBL0 883
 #undef ___PD_ALL
 #define ___PD_ALL ___D_HEAP ___D_FP ___D_R0 ___D_R1 ___D_R2 ___D_R3 ___D_R4
 #undef ___PR_ALL
 #define ___PR_ALL ___R_HEAP ___R_FP ___R_R0 ___R_R1 ___R_R2 ___R_R3 ___R_R4
 #undef ___PW_ALL
 #define ___PW_ALL ___W_HEAP ___W_FP ___W_R0 ___W_R1 ___W_R2 ___W_R3 ___W_R4
+#undef ___PV_ALL
+#define ___PV_ALL ___V_HEAP ___V_FP ___V_R0 ___V_R1 ___V_R2 ___V_R3 ___V_R4
+#undef ___PF_ALL
+#define ___PF_ALL ___F_HEAP ___F_FP ___F_R0 ___F_R1 ___F_R2 ___F_R3 ___F_R4
+#undef ___PS_ALL
+#define ___PS_ALL ___S_HEAP ___S_FP ___S_R0 ___S_R1 ___S_R2 ___S_R3 ___S_R4
 ___BEGIN_P_COD
 ___BEGIN_P_HLBL
-___DEF_P_HLBL_INTRO
+___DEF_P_HLBL(___L_c_23_get_2d_other_2d_delayed_2d_actions)
 ___DEF_P_HLBL(___L0_c_23_get_2d_other_2d_delayed_2d_actions)
 ___DEF_P_HLBL(___L1_c_23_get_2d_other_2d_delayed_2d_actions)
 ___DEF_P_HLBL(___L2_c_23_get_2d_other_2d_delayed_2d_actions)
@@ -13026,6 +14103,7 @@ ___DEF_P_HLBL(___L4_c_23_get_2d_other_2d_delayed_2d_actions)
 ___DEF_P_HLBL(___L5_c_23_get_2d_other_2d_delayed_2d_actions)
 ___DEF_P_HLBL(___L6_c_23_get_2d_other_2d_delayed_2d_actions)
 ___END_P_HLBL
+___FIXED_ENTRY(___L_c_23_get_2d_other_2d_delayed_2d_actions)
 ___BEGIN_P_SW
 ___DEF_SLBL(0,___L0_c_23_get_2d_other_2d_delayed_2d_actions)
    ___IF_NARGS_EQ(2,___NOTHING)
@@ -13042,7 +14120,7 @@ ___DEF_SLBL(1,___L1_c_23_get_2d_other_2d_delayed_2d_actions)
    ___POLL(2)
 ___DEF_SLBL(2,___L2_c_23_get_2d_other_2d_delayed_2d_actions)
    ___SET_R0(___LBL(3))
-   ___JUMPGLONOTSAFE(___SET_NARGS(1),203,___G___codegen_23_codegen_2d_context_2d_delayed_2d_actions)
+   ___JUMPGLONOTSAFE(___SET_NARGS(1),202,___G___codegen_23_codegen_2d_context_2d_delayed_2d_actions)
 ___DEF_SLBL(3,___L3_c_23_get_2d_other_2d_delayed_2d_actions)
    ___SET_R2(___R1)
    ___SET_R0(___STK(-6))
@@ -13050,7 +14128,7 @@ ___DEF_SLBL(3,___L3_c_23_get_2d_other_2d_delayed_2d_actions)
    ___POLL(4)
 ___DEF_SLBL(4,___L4_c_23_get_2d_other_2d_delayed_2d_actions)
    ___ADJFP(-8)
-   ___JUMPGLONOTSAFE(___SET_NARGS(2),250,___G_c_23_filter)
+   ___JUMPGLONOTSAFE(___SET_NARGS(2),249,___G_c_23_filter)
 ___DEF_SLBL(5,___L5_c_23_get_2d_other_2d_delayed_2d_actions)
    ___IF_NARGS_EQ(1,___NOTHING)
    ___WRONG_NARGS(5,1,0,0)
@@ -13080,23 +14158,29 @@ ___DEF_GLBL(___L9_c_23_get_2d_other_2d_delayed_2d_actions)
    ___SET_R1(___CLO(___R4,1))
    ___SET_R0(___LBL(6))
    ___ADJFP(4)
-   ___JUMPPRM(___SET_NARGS(2),___PRM_equal_3f_)
+   ___JUMPPRMFIXED(___SET_NARGS(2),___PRM_equal_3f_)
 ___END_P_SW
 ___END_P_COD
 
 #undef ___PH_PROC
 #define ___PH_PROC ___H_c_23_execute_2d_delayed_2d_actions
 #undef ___PH_LBL0
-#define ___PH_LBL0 887
+#define ___PH_LBL0 891
 #undef ___PD_ALL
 #define ___PD_ALL ___D_FP ___D_R0 ___D_R1 ___D_R2 ___D_R4
 #undef ___PR_ALL
 #define ___PR_ALL ___R_FP ___R_R0 ___R_R1 ___R_R2 ___R_R4
 #undef ___PW_ALL
 #define ___PW_ALL ___W_FP ___W_R0 ___W_R1 ___W_R2 ___W_R4
+#undef ___PV_ALL
+#define ___PV_ALL ___V_FP ___V_R0 ___V_R1 ___V_R2 ___V_R4
+#undef ___PF_ALL
+#define ___PF_ALL ___F_FP ___F_R0 ___F_R1 ___F_R2 ___F_R4
+#undef ___PS_ALL
+#define ___PS_ALL ___S_FP ___S_R0 ___S_R1 ___S_R2 ___S_R4
 ___BEGIN_P_COD
 ___BEGIN_P_HLBL
-___DEF_P_HLBL_INTRO
+___DEF_P_HLBL(___L_c_23_execute_2d_delayed_2d_actions)
 ___DEF_P_HLBL(___L0_c_23_execute_2d_delayed_2d_actions)
 ___DEF_P_HLBL(___L1_c_23_execute_2d_delayed_2d_actions)
 ___DEF_P_HLBL(___L2_c_23_execute_2d_delayed_2d_actions)
@@ -13109,6 +14193,7 @@ ___DEF_P_HLBL(___L8_c_23_execute_2d_delayed_2d_actions)
 ___DEF_P_HLBL(___L9_c_23_execute_2d_delayed_2d_actions)
 ___DEF_P_HLBL(___L10_c_23_execute_2d_delayed_2d_actions)
 ___END_P_HLBL
+___FIXED_ENTRY(___L_c_23_execute_2d_delayed_2d_actions)
 ___BEGIN_P_SW
 ___DEF_SLBL(0,___L0_c_23_execute_2d_delayed_2d_actions)
    ___IF_NARGS_EQ(2,___NOTHING)
@@ -13133,21 +14218,21 @@ ___DEF_GLBL(___L11_c_23_execute_2d_delayed_2d_actions)
    ___POLL(3)
 ___DEF_SLBL(3,___L3_c_23_execute_2d_delayed_2d_actions)
    ___SET_R0(___LBL(4))
-   ___JUMPINT(___SET_NARGS(2),___PRC(871),___L_c_23_get_2d_delayed_2d_actions)
+   ___JUMPINTFIXED(___SET_NARGS(2),___PRC(875),___L_c_23_get_2d_delayed_2d_actions,___H_c_23_get_2d_delayed_2d_actions)
 ___DEF_SLBL(4,___L4_c_23_execute_2d_delayed_2d_actions)
    ___SET_R0(___LBL(5))
-   ___JUMPPRM(___SET_NARGS(1),___PRM__23__23_reverse)
+   ___JUMPPRMFIXED(___SET_NARGS(1),___PRM__23__23_reverse)
 ___DEF_SLBL(5,___L5_c_23_execute_2d_delayed_2d_actions)
    ___SET_STK(-4,___R1)
    ___SET_R2(___STK(-5))
    ___SET_R1(___STK(-6))
    ___SET_R0(___LBL(6))
-   ___JUMPINT(___SET_NARGS(2),___PRC(879),___L_c_23_get_2d_other_2d_delayed_2d_actions)
+   ___JUMPINTFIXED(___SET_NARGS(2),___PRC(883),___L_c_23_get_2d_other_2d_delayed_2d_actions,___H_c_23_get_2d_other_2d_delayed_2d_actions)
 ___DEF_SLBL(6,___L6_c_23_execute_2d_delayed_2d_actions)
    ___SET_R2(___R1)
    ___SET_R1(___STK(-6))
    ___SET_R0(___LBL(7))
-   ___JUMPGLONOTSAFE(___SET_NARGS(2),204,___G___codegen_23_codegen_2d_context_2d_delayed_2d_actions_2d_set_21_)
+   ___JUMPGLONOTSAFE(___SET_NARGS(2),203,___G___codegen_23_codegen_2d_context_2d_delayed_2d_actions_2d_set_21_)
 ___DEF_SLBL(7,___L7_c_23_execute_2d_delayed_2d_actions)
    ___SET_R1(___STK(-4))
    ___SET_R0(___LBL(1))
@@ -13187,16 +14272,22 @@ ___END_P_COD
 #undef ___PH_PROC
 #define ___PH_PROC ___H_c_23_encode_2d_procs
 #undef ___PH_LBL0
-#define ___PH_LBL0 899
+#define ___PH_LBL0 903
 #undef ___PD_ALL
 #define ___PD_ALL ___D_HEAP ___D_FP ___D_R0 ___D_R1 ___D_R2 ___D_R3 ___D_R4
 #undef ___PR_ALL
 #define ___PR_ALL ___R_HEAP ___R_FP ___R_R0 ___R_R1 ___R_R2 ___R_R3 ___R_R4
 #undef ___PW_ALL
 #define ___PW_ALL ___W_HEAP ___W_FP ___W_R0 ___W_R1 ___W_R2 ___W_R3 ___W_R4
+#undef ___PV_ALL
+#define ___PV_ALL ___V_HEAP ___V_FP ___V_R0 ___V_R1 ___V_R2 ___V_R3 ___V_R4
+#undef ___PF_ALL
+#define ___PF_ALL ___F_HEAP ___F_FP ___F_R0 ___F_R1 ___F_R2 ___F_R3 ___F_R4
+#undef ___PS_ALL
+#define ___PS_ALL ___S_HEAP ___S_FP ___S_R0 ___S_R1 ___S_R2 ___S_R3 ___S_R4
 ___BEGIN_P_COD
 ___BEGIN_P_HLBL
-___DEF_P_HLBL_INTRO
+___DEF_P_HLBL(___L_c_23_encode_2d_procs)
 ___DEF_P_HLBL(___L0_c_23_encode_2d_procs)
 ___DEF_P_HLBL(___L1_c_23_encode_2d_procs)
 ___DEF_P_HLBL(___L2_c_23_encode_2d_procs)
@@ -13235,6 +14326,7 @@ ___DEF_P_HLBL(___L34_c_23_encode_2d_procs)
 ___DEF_P_HLBL(___L35_c_23_encode_2d_procs)
 ___DEF_P_HLBL(___L36_c_23_encode_2d_procs)
 ___END_P_HLBL
+___FIXED_ENTRY(___L_c_23_encode_2d_procs)
 ___BEGIN_P_SW
 ___DEF_SLBL(0,___L0_c_23_encode_2d_procs)
    ___IF_NARGS_EQ(2,___NOTHING)
@@ -13247,7 +14339,7 @@ ___DEF_GLBL(___L_c_23_encode_2d_procs)
    ___POLL(1)
 ___DEF_SLBL(1,___L1_c_23_encode_2d_procs)
    ___SET_R0(___LBL(2))
-   ___JUMPGLONOTSAFE(___SET_NARGS(1),294,___G_c_23_reachable_2d_procs)
+   ___JUMPGLONOTSAFE(___SET_NARGS(1),293,___G_c_23_reachable_2d_procs)
 ___DEF_SLBL(2,___L2_c_23_encode_2d_procs)
    ___SET_STK(-5,___R1)
    ___SET_R2(___R1)
@@ -13281,16 +14373,16 @@ ___DEF_SLBL(4,___L4_c_23_encode_2d_procs)
    ___POLL(5)
 ___DEF_SLBL(5,___L5_c_23_encode_2d_procs)
    ___SET_R0(___LBL(6))
-   ___JUMPGLONOTSAFE(___SET_NARGS(2),202,___G___codegen_23_codegen_2d_context_2d_current_2d_proc_2d_set_21_)
+   ___JUMPGLONOTSAFE(___SET_NARGS(2),201,___G___codegen_23_codegen_2d_context_2d_current_2d_proc_2d_set_21_)
 ___DEF_SLBL(6,___L6_c_23_encode_2d_procs)
    ___SET_R1(___STK(-6))
    ___SET_R2(___FIX(1L))
    ___SET_R0(___LBL(7))
-   ___JUMPGLONOTSAFE(___SET_NARGS(2),208,___G___codegen_23_codegen_2d_context_2d_label_2d_struct_2d_position_2d_set_21_)
+   ___JUMPGLONOTSAFE(___SET_NARGS(2),207,___G___codegen_23_codegen_2d_context_2d_label_2d_struct_2d_position_2d_set_21_)
 ___DEF_SLBL(7,___L7_c_23_encode_2d_procs)
    ___SET_R1(___STK(-5))
    ___SET_R0(___LBL(8))
-   ___JUMPINT(___SET_NARGS(1),___PRC(1672),___L_c_23_get_2d_code_2d_list)
+   ___JUMPINTFIXED(___SET_NARGS(1),___PRC(1687),___L_c_23_get_2d_code_2d_list,___H_c_23_get_2d_code_2d_list)
 ___DEF_SLBL(8,___L8_c_23_encode_2d_procs)
    ___SET_R2(___R1)
    ___SET_R1(___STK(-6))
@@ -13323,10 +14415,10 @@ ___DEF_GLBL(___L38_c_23_encode_2d_procs)
    ___POLL(12)
 ___DEF_SLBL(12,___L12_c_23_encode_2d_procs)
    ___SET_R0(___LBL(13))
-   ___JUMPGLONOTSAFE(___SET_NARGS(1),299,___G_c_23_safe_2d_cdr)
+   ___JUMPGLONOTSAFE(___SET_NARGS(1),298,___G_c_23_safe_2d_cdr)
 ___DEF_SLBL(13,___L13_c_23_encode_2d_procs)
    ___SET_R0(___LBL(14))
-   ___JUMPGLONOTSAFE(___SET_NARGS(1),298,___G_c_23_safe_2d_car)
+   ___JUMPGLONOTSAFE(___SET_NARGS(1),297,___G_c_23_safe_2d_car)
 ___DEF_SLBL(14,___L14_c_23_encode_2d_procs)
    ___SET_STK(1,___STK(-6))
    ___SET_R3(___R1)
@@ -13334,7 +14426,7 @@ ___DEF_SLBL(14,___L14_c_23_encode_2d_procs)
    ___SET_R1(___STK(-4))
    ___SET_R0(___LBL(10))
    ___ADJFP(1)
-   ___JUMPINT(___SET_NARGS(4),___PRC(987),___L_c_23_encode_2d_gvm_2d_instr)
+   ___JUMPINTFIXED(___SET_NARGS(4),___PRC(991),___L_c_23_encode_2d_gvm_2d_instr,___H_c_23_encode_2d_gvm_2d_instr)
 ___DEF_GLBL(___L39_c_23_encode_2d_procs)
    ___SET_R1(___VOID)
    ___JUMPRET(___R0)
@@ -13351,7 +14443,7 @@ ___DEF_GLBL(___L40_c_23_encode_2d_procs)
 ___DEF_SLBL(17,___L17_c_23_encode_2d_procs)
    ___SET_R1(___STK(-6))
    ___SET_R0(___LBL(18))
-   ___SET_NARGS(1) ___JUMPINT(___NOTHING,___PRC(141),___L0_c_23_am_2d_place_2d_extra_2d_data)
+   ___SET_NARGS(1) ___JUMPINTHOST(___NOTHING,___PRC(141),___L0_c_23_am_2d_place_2d_extra_2d_data,___H_c_23_am_2d_place_2d_extra_2d_data)
 ___DEF_SLBL(18,___L18_c_23_encode_2d_procs)
    ___SET_STK(-4,___ALLOC_CLO(1UL))
    ___BEGIN_SETUP_CLO(1,___STK(-4),35)
@@ -13361,17 +14453,17 @@ ___DEF_SLBL(18,___L18_c_23_encode_2d_procs)
    ___SET_R0(___LBL(20))
    ___CHECK_HEAP(19,4096)
 ___DEF_SLBL(19,___L19_c_23_encode_2d_procs)
-   ___JUMPGLONOTSAFE(___SET_NARGS(1),212,___G___codegen_23_codegen_2d_context_2d_primitive_2d_labels_2d_table)
+   ___JUMPGLONOTSAFE(___SET_NARGS(1),211,___G___codegen_23_codegen_2d_context_2d_primitive_2d_labels_2d_table)
 ___DEF_SLBL(20,___L20_c_23_encode_2d_procs)
    ___SET_R2(___R1)
    ___SET_R1(___STK(-4))
    ___SET_R0(___LBL(21))
-   ___JUMPGLONOTSAFE(___SET_NARGS(2),322,___G_table_2d_for_2d_each)
+   ___JUMPGLONOTSAFE(___SET_NARGS(2),321,___G_table_2d_for_2d_each)
 ___DEF_SLBL(21,___L21_c_23_encode_2d_procs)
    ___SET_R1(___STK(-6))
    ___SET_R2(___SYM_local_2d_always)
    ___SET_R0(___LBL(22))
-   ___JUMPINT(___SET_NARGS(2),___PRC(871),___L_c_23_get_2d_delayed_2d_actions)
+   ___JUMPINTFIXED(___SET_NARGS(2),___PRC(875),___L_c_23_get_2d_delayed_2d_actions,___H_c_23_get_2d_delayed_2d_actions)
 ___DEF_SLBL(22,___L22_c_23_encode_2d_procs)
    ___IF(___NULLP(___R1))
    ___GOTO(___L41_c_23_encode_2d_procs)
@@ -13382,36 +14474,36 @@ ___DEF_GLBL(___L41_c_23_encode_2d_procs)
    ___SET_R1(___STK(-6))
    ___SET_R2(___SYM_local_2d_never)
    ___SET_R0(___LBL(24))
-   ___JUMPINT(___SET_NARGS(2),___PRC(887),___L_c_23_execute_2d_delayed_2d_actions)
+   ___JUMPINTFIXED(___SET_NARGS(2),___PRC(891),___L_c_23_execute_2d_delayed_2d_actions,___H_c_23_execute_2d_delayed_2d_actions)
 ___DEF_SLBL(24,___L24_c_23_encode_2d_procs)
    ___SET_R1(___STK(-6))
    ___SET_R2(___SYM_global_2d_never)
    ___SET_R0(___LBL(25))
-   ___JUMPINT(___SET_NARGS(2),___PRC(887),___L_c_23_execute_2d_delayed_2d_actions)
+   ___JUMPINTFIXED(___SET_NARGS(2),___PRC(891),___L_c_23_execute_2d_delayed_2d_actions,___H_c_23_execute_2d_delayed_2d_actions)
 ___DEF_SLBL(25,___L25_c_23_encode_2d_procs)
    ___SET_R1(___CAR(___STK(-5)))
    ___SET_STK(-5,___R1)
    ___SET_R0(___LBL(26))
-   ___JUMPINT(___SET_NARGS(1),___PRC(1672),___L_c_23_get_2d_code_2d_list)
+   ___JUMPINTFIXED(___SET_NARGS(1),___PRC(1687),___L_c_23_get_2d_code_2d_list,___H_c_23_get_2d_code_2d_list)
 ___DEF_SLBL(26,___L26_c_23_encode_2d_procs)
    ___SET_R1(___CAR(___R1))
    ___SET_R0(___LBL(27))
-   ___JUMPGLONOTSAFE(___SET_NARGS(1),242,___G_c_23_code_2d_gvm_2d_instr)
+   ___JUMPGLONOTSAFE(___SET_NARGS(1),241,___G_c_23_code_2d_gvm_2d_instr)
 ___DEF_SLBL(27,___L27_c_23_encode_2d_procs)
    ___SET_R0(___LBL(28))
-   ___JUMPGLONOTSAFE(___SET_NARGS(1),281,___G_c_23_label_2d_lbl_2d_num)
+   ___JUMPGLONOTSAFE(___SET_NARGS(1),280,___G_c_23_label_2d_lbl_2d_num)
 ___DEF_SLBL(28,___L28_c_23_encode_2d_procs)
    ___SET_R3(___R1)
    ___SET_R2(___STK(-5))
    ___SET_R1(___STK(-6))
    ___SET_R0(___LBL(29))
-   ___JUMPINT(___SET_NARGS(3),___PRC(149),___L_c_23_get_2d_proc_2d_label)
+   ___JUMPINTFIXED(___SET_NARGS(3),___PRC(149),___L_c_23_get_2d_proc_2d_label,___H_c_23_get_2d_proc_2d_label)
 ___DEF_SLBL(29,___L29_c_23_encode_2d_procs)
    ___SET_R1(___CADR(___R1))
    ___SET_STK(-5,___R1)
    ___SET_R1(___STK(-6))
    ___SET_R0(___LBL(30))
-   ___JUMPINT(___SET_NARGS(1),___PRC(34),___L_c_23_get_2d_arch_2d_name)
+   ___JUMPINTFIXED(___SET_NARGS(1),___PRC(34),___L_c_23_get_2d_arch_2d_name,___H_c_23_get_2d_arch_2d_name)
 ___DEF_SLBL(30,___L30_c_23_encode_2d_procs)
    ___SET_R2(___CNS(11))
    ___SET_R0(___LBL(31))
@@ -13434,7 +14526,7 @@ ___DEF_GLBL(___L42_c_23_encode_2d_procs)
    ___SET_R1(___STK(-3))
    ___SET_R0(___LBL(33))
    ___ADJFP(4)
-   ___JUMPINT(___SET_NARGS(1),___PRC(40),___L_c_23_get_2d_word_2d_width_2d_bits)
+   ___JUMPINTFIXED(___SET_NARGS(1),___PRC(40),___L_c_23_get_2d_word_2d_width_2d_bits,___H_c_23_get_2d_word_2d_width_2d_bits)
 ___DEF_SLBL(33,___L33_c_23_encode_2d_procs)
    ___SET_R3(___SYM_main_2d_lbl)
    ___SET_R2(___FIX(0L))
@@ -13442,15 +14534,15 @@ ___DEF_SLBL(33,___L33_c_23_encode_2d_procs)
    ___POLL(34)
 ___DEF_SLBL(34,___L34_c_23_encode_2d_procs)
    ___ADJFP(-8)
-   ___JUMPGLONOTSAFE(___SET_NARGS(7),218,___G___codegen_23_codegen_2d_fixup_2d_lbl_21_)
+   ___JUMPGLONOTSAFE(___SET_NARGS(7),217,___G___codegen_23_codegen_2d_fixup_2d_lbl_21_)
 ___DEF_GLBL(___L43_c_23_encode_2d_procs)
    ___SET_R1(___SYM_subtyped)
    ___SET_R0(___LBL(32))
-   ___JUMPGLONOTSAFE(___SET_NARGS(1),310,___G_c_23_type_2d_tag)
+   ___JUMPGLONOTSAFE(___SET_NARGS(1),309,___G_c_23_type_2d_tag)
 ___DEF_GLBL(___L44_c_23_encode_2d_procs)
    ___SET_R1(___SUB(22))
    ___SET_R0(___LBL(23))
-   ___JUMPGLONOTSAFE(___SET_NARGS(1),244,___G_c_23_compiler_2d_internal_2d_error)
+   ___JUMPGLONOTSAFE(___SET_NARGS(1),243,___G_c_23_compiler_2d_internal_2d_error)
 ___DEF_SLBL(35,___L35_c_23_encode_2d_procs)
    ___IF_NARGS_EQ(2,___NOTHING)
    ___WRONG_NARGS(35,2,0,0)
@@ -13459,23 +14551,29 @@ ___DEF_SLBL(35,___L35_c_23_encode_2d_procs)
    ___SET_R1(___CLO(___R4,1))
    ___POLL(36)
 ___DEF_SLBL(36,___L36_c_23_encode_2d_procs)
-   ___JUMPINT(___SET_NARGS(3),___PRC(937),___L_c_23_put_2d_primitive_2d_if_2d_needed)
+   ___JUMPINTFIXED(___SET_NARGS(3),___PRC(941),___L_c_23_put_2d_primitive_2d_if_2d_needed,___H_c_23_put_2d_primitive_2d_if_2d_needed)
 ___END_P_SW
 ___END_P_COD
 
 #undef ___PH_PROC
 #define ___PH_PROC ___H_c_23_put_2d_primitive_2d_if_2d_needed
 #undef ___PH_LBL0
-#define ___PH_LBL0 937
+#define ___PH_LBL0 941
 #undef ___PD_ALL
 #define ___PD_ALL ___D_HEAP ___D_FP ___D_R0 ___D_R1 ___D_R2 ___D_R3 ___D_R4
 #undef ___PR_ALL
 #define ___PR_ALL ___R_HEAP ___R_FP ___R_R0 ___R_R1 ___R_R2 ___R_R3 ___R_R4
 #undef ___PW_ALL
 #define ___PW_ALL ___W_HEAP ___W_FP ___W_R0 ___W_R1 ___W_R2 ___W_R3 ___W_R4
+#undef ___PV_ALL
+#define ___PV_ALL ___V_HEAP ___V_FP ___V_R0 ___V_R1 ___V_R2 ___V_R3 ___V_R4
+#undef ___PF_ALL
+#define ___PF_ALL ___F_HEAP ___F_FP ___F_R0 ___F_R1 ___F_R2 ___F_R3 ___F_R4
+#undef ___PS_ALL
+#define ___PS_ALL ___S_HEAP ___S_FP ___S_R0 ___S_R1 ___S_R2 ___S_R3 ___S_R4
 ___BEGIN_P_COD
 ___BEGIN_P_HLBL
-___DEF_P_HLBL_INTRO
+___DEF_P_HLBL(___L_c_23_put_2d_primitive_2d_if_2d_needed)
 ___DEF_P_HLBL(___L0_c_23_put_2d_primitive_2d_if_2d_needed)
 ___DEF_P_HLBL(___L1_c_23_put_2d_primitive_2d_if_2d_needed)
 ___DEF_P_HLBL(___L2_c_23_put_2d_primitive_2d_if_2d_needed)
@@ -13526,6 +14624,7 @@ ___DEF_P_HLBL(___L46_c_23_put_2d_primitive_2d_if_2d_needed)
 ___DEF_P_HLBL(___L47_c_23_put_2d_primitive_2d_if_2d_needed)
 ___DEF_P_HLBL(___L48_c_23_put_2d_primitive_2d_if_2d_needed)
 ___END_P_HLBL
+___FIXED_ENTRY(___L_c_23_put_2d_primitive_2d_if_2d_needed)
 ___BEGIN_P_SW
 ___DEF_SLBL(0,___L0_c_23_put_2d_primitive_2d_if_2d_needed)
    ___IF_NARGS_EQ(3,___NOTHING)
@@ -13542,17 +14641,17 @@ ___DEF_GLBL(___L_c_23_put_2d_primitive_2d_if_2d_needed)
    ___POLL(1)
 ___DEF_SLBL(1,___L1_c_23_put_2d_primitive_2d_if_2d_needed)
    ___SET_R0(___LBL(2))
-   ___JUMPGLONOTSAFE(___SET_NARGS(1),292,___G_c_23_proc_2d_obj_2d_name)
+   ___JUMPGLONOTSAFE(___SET_NARGS(1),291,___G_c_23_proc_2d_obj_2d_name)
 ___DEF_SLBL(2,___L2_c_23_put_2d_primitive_2d_if_2d_needed)
    ___SET_STK(-3,___R1)
    ___SET_R1(___STK(-4))
    ___SET_R0(___LBL(3))
-   ___JUMPGLONOTSAFE(___SET_NARGS(1),292,___G_c_23_proc_2d_obj_2d_name)
+   ___JUMPGLONOTSAFE(___SET_NARGS(1),291,___G_c_23_proc_2d_obj_2d_name)
 ___DEF_SLBL(3,___L3_c_23_put_2d_primitive_2d_if_2d_needed)
    ___SET_R2(___R1)
    ___SET_R1(___STK(-6))
    ___SET_R0(___LBL(4))
-   ___JUMPINT(___SET_NARGS(2),___PRC(81),___L_c_23_get_2d_primitive_2d_object)
+   ___JUMPINTFIXED(___SET_NARGS(2),___PRC(81),___L_c_23_get_2d_primitive_2d_object,___H_c_23_get_2d_primitive_2d_object)
 ___DEF_SLBL(4,___L4_c_23_put_2d_primitive_2d_if_2d_needed)
    ___SET_R2(___CADR(___STK(-5)))
    ___SET_R2(___VECTORREF(___R2,___FIX(1L)))
@@ -13610,7 +14709,7 @@ ___DEF_SLBL(7,___L7_c_23_put_2d_primitive_2d_if_2d_needed)
    ___POLL(8)
 ___DEF_SLBL(8,___L8_c_23_put_2d_primitive_2d_if_2d_needed)
    ___SET_R0(___LBL(9))
-   ___JUMPINT(___SET_NARGS(3),___PRC(20),___L_c_23_get_2d_in_2d_cgc)
+   ___JUMPINTFIXED(___SET_NARGS(3),___PRC(20),___L_c_23_get_2d_in_2d_cgc,___H_c_23_get_2d_in_2d_cgc)
 ___DEF_SLBL(9,___L9_c_23_put_2d_primitive_2d_if_2d_needed)
    ___SET_R2(___R1)
    ___SET_R3(___NUL)
@@ -13630,7 +14729,7 @@ ___DEF_SLBL(11,___L11_c_23_put_2d_primitive_2d_if_2d_needed)
 ___DEF_SLBL(12,___L12_c_23_put_2d_primitive_2d_if_2d_needed)
 ___DEF_GLBL(___L52_c_23_put_2d_primitive_2d_if_2d_needed)
    ___ADJFP(-7)
-   ___JUMPINT(___SET_NARGS(4),___PRC(547),___L_c_23_choose_2d_register)
+   ___JUMPINTFIXED(___SET_NARGS(4),___PRC(547),___L_c_23_choose_2d_register,___H_c_23_choose_2d_register)
 ___DEF_SLBL(13,___L13_c_23_put_2d_primitive_2d_if_2d_needed)
    ___IF_NARGS_EQ(1,___NOTHING)
    ___WRONG_NARGS(13,1,0,0)
@@ -13685,11 +14784,11 @@ ___DEF_SLBL(16,___L16_c_23_put_2d_primitive_2d_if_2d_needed)
    ___POLL(17)
 ___DEF_SLBL(17,___L17_c_23_put_2d_primitive_2d_if_2d_needed)
    ___SET_R0(___LBL(18))
-   ___JUMPGLONOTSAFE(___SET_NARGS(1),216,___G___codegen_23_codegen_2d_context_2d_target)
+   ___JUMPGLONOTSAFE(___SET_NARGS(1),215,___G___codegen_23_codegen_2d_context_2d_target)
 ___DEF_SLBL(18,___L18_c_23_put_2d_primitive_2d_if_2d_needed)
    ___SET_R2(___FIX(0L))
    ___SET_R0(___LBL(11))
-   ___JUMPGLONOTSAFE(___SET_NARGS(2),304,___G_c_23_target_2d_extra)
+   ___JUMPGLONOTSAFE(___SET_NARGS(2),303,___G_c_23_target_2d_extra)
 ___DEF_SLBL(19,___L19_c_23_put_2d_primitive_2d_if_2d_needed)
    ___IF_NARGS_EQ(1,___NOTHING)
    ___WRONG_NARGS(19,1,0,0)
@@ -13807,11 +14906,11 @@ ___DEF_SLBL(26,___L26_c_23_put_2d_primitive_2d_if_2d_needed)
    ___POLL(27)
 ___DEF_SLBL(27,___L27_c_23_put_2d_primitive_2d_if_2d_needed)
    ___SET_R0(___LBL(28))
-   ___JUMPINT(___SET_NARGS(6),___PRC(1022),___L_c_23_put_2d_entry_2d_point_2d_label)
+   ___JUMPINTFIXED(___SET_NARGS(6),___PRC(1026),___L_c_23_put_2d_entry_2d_point_2d_label,___H_c_23_put_2d_entry_2d_point_2d_label)
 ___DEF_SLBL(28,___L28_c_23_put_2d_primitive_2d_if_2d_needed)
    ___SET_R1(___CLO(___STK(-5),3))
    ___SET_R0(___LBL(29))
-   ___JUMPPRM(___SET_NARGS(1),___PRM__23__23_string_2d__3e_symbol)
+   ___JUMPPRMFIXED(___SET_NARGS(1),___PRM__23__23_string_2d__3e_symbol)
 ___DEF_SLBL(29,___L29_c_23_put_2d_primitive_2d_if_2d_needed)
    ___BEGIN_ALLOC_LIST(2UL,___R1)
    ___ADD_LIST_ELEM(1,___SYM_obj_2d_opnd)
@@ -13836,23 +14935,23 @@ ___DEF_SLBL(32,___L32_c_23_put_2d_primitive_2d_if_2d_needed)
    ___SET_R2(___FIX(2L))
    ___POLL(33)
 ___DEF_SLBL(33,___L33_c_23_put_2d_primitive_2d_if_2d_needed)
-   ___JUMPINT(___SET_NARGS(3),___PRC(87),___L_c_23_apply_2d_instruction)
+   ___JUMPINTFIXED(___SET_NARGS(3),___PRC(87),___L_c_23_apply_2d_instruction,___H_c_23_apply_2d_instruction)
 ___DEF_SLBL(34,___L34_c_23_put_2d_primitive_2d_if_2d_needed)
    ___SET_R1(___STK(-6))
    ___SET_R2(___FIX(0L))
    ___SET_R0(___LBL(35))
-   ___SET_NARGS(2) ___JUMPINT(___NOTHING,___PRC(226),___L0_c_23_mem_2d_opnd)
+   ___SET_NARGS(2) ___JUMPINTHOST(___NOTHING,___PRC(226),___L0_c_23_mem_2d_opnd,___H_c_23_mem_2d_opnd)
 ___DEF_SLBL(35,___L35_c_23_put_2d_primitive_2d_if_2d_needed)
    ___SET_R3(___R1)
    ___SET_R2(___STK(-6))
    ___SET_R1(___CLO(___STK(-5),1))
    ___SET_R0(___LBL(36))
-   ___SET_NARGS(3) ___JUMPINT(___NOTHING,___PRC(99),___L0_c_23_am_2d_mov)
+   ___SET_NARGS(3) ___JUMPINTHOST(___NOTHING,___PRC(99),___L0_c_23_am_2d_mov,___H_c_23_am_2d_mov)
 ___DEF_SLBL(36,___L36_c_23_put_2d_primitive_2d_if_2d_needed)
    ___SET_R2(___STK(-6))
    ___SET_R1(___CLO(___STK(-5),1))
    ___SET_R0(___LBL(37))
-   ___SET_NARGS(2) ___JUMPINT(___NOTHING,___PRC(114),___L0_c_23_am_2d_jmp)
+   ___SET_NARGS(2) ___JUMPINTHOST(___NOTHING,___PRC(114),___L0_c_23_am_2d_jmp,___H_c_23_am_2d_jmp)
 ___DEF_SLBL(37,___L37_c_23_put_2d_primitive_2d_if_2d_needed)
    ___SET_R1(___CLO(___STK(-5),1))
    ___SET_R2(___SYM_local_2d_never)
@@ -13860,11 +14959,11 @@ ___DEF_SLBL(37,___L37_c_23_put_2d_primitive_2d_if_2d_needed)
    ___POLL(38)
 ___DEF_SLBL(38,___L38_c_23_put_2d_primitive_2d_if_2d_needed)
    ___ADJFP(-8)
-   ___JUMPINT(___SET_NARGS(2),___PRC(887),___L_c_23_execute_2d_delayed_2d_actions)
+   ___JUMPINTFIXED(___SET_NARGS(2),___PRC(891),___L_c_23_execute_2d_delayed_2d_actions,___H_c_23_execute_2d_delayed_2d_actions)
 ___DEF_SLBL(39,___L39_c_23_put_2d_primitive_2d_if_2d_needed)
    ___SET_R1(___CLO(___STK(-5),1))
    ___SET_R0(___LBL(40))
-   ___JUMPINT(___SET_NARGS(1),___PRC(37),___L_c_23_get_2d_word_2d_width)
+   ___JUMPINTFIXED(___SET_NARGS(1),___PRC(37),___L_c_23_get_2d_word_2d_width,___H_c_23_get_2d_word_2d_width)
 ___DEF_SLBL(40,___L40_c_23_put_2d_primitive_2d_if_2d_needed)
    ___IF(___NOT(___FIXNUMP(___R1)))
    ___GOTO(___L66_c_23_put_2d_primitive_2d_if_2d_needed)
@@ -13891,7 +14990,7 @@ ___DEF_GLBL(___L64_c_23_put_2d_primitive_2d_if_2d_needed)
    ___SET_R2(___R1)
    ___SET_R1(___STK(-6))
    ___SET_R0(___LBL(31))
-   ___SET_NARGS(2) ___JUMPINT(___NOTHING,___PRC(226),___L0_c_23_mem_2d_opnd)
+   ___SET_NARGS(2) ___JUMPINTHOST(___NOTHING,___PRC(226),___L0_c_23_mem_2d_opnd,___H_c_23_mem_2d_opnd)
 ___DEF_GLBL(___L65_c_23_put_2d_primitive_2d_if_2d_needed)
    ___SET_R1(___R2)
    ___SET_R2(___FIX(-1L))
@@ -13907,34 +15006,34 @@ ___DEF_GLBL(___L67_c_23_put_2d_primitive_2d_if_2d_needed)
    ___SET_R1(___STK(-2))
    ___SET_R0(___LBL(43))
    ___ADJFP(4)
-   ___JUMPGLONOTSAFE(___SET_NARGS(1),258,___G_c_23_get_2d_primitive_2d_function)
+   ___JUMPGLONOTSAFE(___SET_NARGS(1),257,___G_c_23_get_2d_primitive_2d_function)
 ___DEF_SLBL(43,___L43_c_23_put_2d_primitive_2d_if_2d_needed)
    ___SET_STK(-8,___R1)
    ___SET_R1(___STK(-6))
    ___SET_R0(___LBL(44))
    ___ADJFP(-4)
-   ___JUMPGLONOTSAFE(___SET_NARGS(1),257,___G_c_23_get_2d_primitive_2d_arity)
+   ___JUMPGLONOTSAFE(___SET_NARGS(1),256,___G_c_23_get_2d_primitive_2d_arity)
 ___DEF_SLBL(44,___L44_c_23_put_2d_primitive_2d_if_2d_needed)
    ___SET_STK(-2,___R1)
    ___SET_R2(___R1)
    ___SET_R1(___STK(-6))
    ___SET_R0(___LBL(45))
    ___ADJFP(4)
-   ___JUMPINT(___SET_NARGS(2),___PRC(1013),___L_c_23_get_2d_fun_2d_fs)
+   ___JUMPINTFIXED(___SET_NARGS(2),___PRC(1017),___L_c_23_get_2d_fun_2d_fs,___H_c_23_get_2d_fun_2d_fs)
 ___DEF_SLBL(45,___L45_c_23_put_2d_primitive_2d_if_2d_needed)
    ___SET_R2(___R1)
    ___SET_R3(___STK(-6))
    ___SET_R1(___STK(-10))
    ___SET_R0(___LBL(46))
    ___ADJFP(-4)
-   ___JUMPINT(___SET_NARGS(3),___PRC(815),___L_c_23_get_2d_args_2d_opnds)
+   ___JUMPINTFIXED(___SET_NARGS(3),___PRC(819),___L_c_23_get_2d_args_2d_opnds,___H_c_23_get_2d_args_2d_opnds)
 ___DEF_SLBL(46,___L46_c_23_put_2d_primitive_2d_if_2d_needed)
    ___SET_STK(-2,___R1)
    ___SET_R2(___STK(-3))
    ___SET_R1(___STK(-5))
    ___SET_R0(___LBL(47))
    ___ADJFP(4)
-   ___JUMPGLONOTSAFE(___SET_NARGS(2),309,___G_c_23_then_2d_return)
+   ___JUMPGLONOTSAFE(___SET_NARGS(2),308,___G_c_23_then_2d_return)
 ___DEF_SLBL(47,___L47_c_23_put_2d_primitive_2d_if_2d_needed)
    ___SET_R2(___R1)
    ___SET_R3(___STK(-6))
@@ -13954,16 +15053,22 @@ ___END_P_COD
 #undef ___PH_PROC
 #define ___PH_PROC ___H_c_23_encode_2d_gvm_2d_instr
 #undef ___PH_LBL0
-#define ___PH_LBL0 987
+#define ___PH_LBL0 991
 #undef ___PD_ALL
 #define ___PD_ALL ___D_FP ___D_R0 ___D_R1 ___D_R2 ___D_R3 ___D_R4
 #undef ___PR_ALL
 #define ___PR_ALL ___R_FP ___R_R0 ___R_R1 ___R_R2 ___R_R3 ___R_R4
 #undef ___PW_ALL
 #define ___PW_ALL ___W_FP ___W_R0 ___W_R1 ___W_R2 ___W_R3 ___W_R4
+#undef ___PV_ALL
+#define ___PV_ALL ___V_FP ___V_R0 ___V_R1 ___V_R2 ___V_R3 ___V_R4
+#undef ___PF_ALL
+#define ___PF_ALL ___F_FP ___F_R0 ___F_R1 ___F_R2 ___F_R3 ___F_R4
+#undef ___PS_ALL
+#define ___PS_ALL ___S_FP ___S_R0 ___S_R1 ___S_R2 ___S_R3 ___S_R4
 ___BEGIN_P_COD
 ___BEGIN_P_HLBL
-___DEF_P_HLBL_INTRO
+___DEF_P_HLBL(___L_c_23_encode_2d_gvm_2d_instr)
 ___DEF_P_HLBL(___L0_c_23_encode_2d_gvm_2d_instr)
 ___DEF_P_HLBL(___L1_c_23_encode_2d_gvm_2d_instr)
 ___DEF_P_HLBL(___L2_c_23_encode_2d_gvm_2d_instr)
@@ -13977,6 +15082,7 @@ ___DEF_P_HLBL(___L9_c_23_encode_2d_gvm_2d_instr)
 ___DEF_P_HLBL(___L10_c_23_encode_2d_gvm_2d_instr)
 ___DEF_P_HLBL(___L11_c_23_encode_2d_gvm_2d_instr)
 ___END_P_HLBL
+___FIXED_ENTRY(___L_c_23_encode_2d_gvm_2d_instr)
 ___BEGIN_P_SW
 ___DEF_SLBL(0,___L0_c_23_encode_2d_gvm_2d_instr)
    ___IF_NARGS_EQ(4,___NOTHING)
@@ -13991,33 +15097,33 @@ ___DEF_GLBL(___L_c_23_encode_2d_gvm_2d_instr)
    ___POLL(1)
 ___DEF_SLBL(1,___L1_c_23_encode_2d_gvm_2d_instr)
    ___SET_R0(___LBL(2))
-   ___JUMPGLONOTSAFE(___SET_NARGS(1),242,___G_c_23_code_2d_gvm_2d_instr)
+   ___JUMPGLONOTSAFE(___SET_NARGS(1),241,___G_c_23_code_2d_gvm_2d_instr)
 ___DEF_SLBL(2,___L2_c_23_encode_2d_gvm_2d_instr)
    ___SET_STK(-2,___R1)
    ___SET_R0(___LBL(3))
    ___ADJFP(4)
-   ___JUMPGLONOTSAFE(___SET_NARGS(1),263,___G_c_23_gvm_2d_instr_2d_type)
+   ___JUMPGLONOTSAFE(___SET_NARGS(1),262,___G_c_23_gvm_2d_instr_2d_type)
 ___DEF_SLBL(3,___L3_c_23_encode_2d_gvm_2d_instr)
    ___SET_STK(-5,___R1)
    ___SET_R1(___STK(-6))
    ___SET_R0(___LBL(4))
-   ___JUMPGLONOTSAFE(___SET_NARGS(1),262,___G_c_23_gvm_2d_instr_2d_frame)
+   ___JUMPGLONOTSAFE(___SET_NARGS(1),261,___G_c_23_gvm_2d_instr_2d_frame)
 ___DEF_SLBL(4,___L4_c_23_encode_2d_gvm_2d_instr)
    ___SET_STK(-6,___R1)
    ___SET_R1(___STK(-11))
    ___SET_R0(___LBL(5))
-   ___JUMPGLONOTSAFE(___SET_NARGS(1),205,___G___codegen_23_codegen_2d_context_2d_frame)
+   ___JUMPGLONOTSAFE(___SET_NARGS(1),204,___G___codegen_23_codegen_2d_context_2d_frame)
 ___DEF_SLBL(5,___L5_c_23_encode_2d_gvm_2d_instr)
    ___SET_STK(-4,___R1)
    ___SET_R2(___STK(-8))
    ___SET_R1(___STK(-11))
    ___SET_R0(___LBL(6))
-   ___JUMPGLONOTSAFE(___SET_NARGS(2),200,___G___codegen_23_codegen_2d_context_2d_current_2d_code_2d_set_21_)
+   ___JUMPGLONOTSAFE(___SET_NARGS(2),199,___G___codegen_23_codegen_2d_context_2d_current_2d_code_2d_set_21_)
 ___DEF_SLBL(6,___L6_c_23_encode_2d_gvm_2d_instr)
    ___SET_R2(___STK(-6))
    ___SET_R1(___STK(-11))
    ___SET_R0(___LBL(7))
-   ___JUMPGLONOTSAFE(___SET_NARGS(2),206,___G___codegen_23_codegen_2d_context_2d_frame_2d_set_21_)
+   ___JUMPGLONOTSAFE(___SET_NARGS(2),205,___G___codegen_23_codegen_2d_context_2d_frame_2d_set_21_)
 ___DEF_SLBL(7,___L7_c_23_encode_2d_gvm_2d_instr)
    ___IF(___EQP(___SYM_label,___STK(-5)))
    ___GOTO(___L20_c_23_encode_2d_gvm_2d_instr)
@@ -14051,7 +15157,7 @@ ___DEF_GLBL(___L12_c_23_encode_2d_gvm_2d_instr)
    ___END_IF
    ___SET_R1(___SUB(23))
    ___SET_R0(___LBL(9))
-   ___JUMPGLONOTSAFE(___SET_NARGS(1),244,___G_c_23_compiler_2d_internal_2d_error)
+   ___JUMPGLONOTSAFE(___SET_NARGS(1),243,___G_c_23_compiler_2d_internal_2d_error)
 ___DEF_SLBL(9,___L9_c_23_encode_2d_gvm_2d_instr)
    ___SET_R3(___STK(-4))
    ___SET_R2(___STK(-6))
@@ -14060,12 +15166,12 @@ ___DEF_SLBL(9,___L9_c_23_encode_2d_gvm_2d_instr)
    ___POLL(10)
 ___DEF_SLBL(10,___L10_c_23_encode_2d_gvm_2d_instr)
    ___ADJFP(-12)
-   ___JUMPINT(___SET_NARGS(3),___PRC(503),___L_c_23_update_2d_registers_2d_status_2d_from_2d_frame)
+   ___JUMPINTFIXED(___SET_NARGS(3),___PRC(503),___L_c_23_update_2d_registers_2d_status_2d_from_2d_frame,___H_c_23_update_2d_registers_2d_status_2d_from_2d_frame)
 ___DEF_GLBL(___L13_c_23_encode_2d_gvm_2d_instr)
    ___SET_R2(___STK(-5))
    ___SET_R1(___SUB(24))
    ___SET_R0(___LBL(9))
-   ___JUMPGLONOTSAFE(___SET_NARGS(2),243,___G_c_23_compiler_2d_error)
+   ___JUMPGLONOTSAFE(___SET_NARGS(2),242,___G_c_23_compiler_2d_error)
 ___DEF_GLBL(___L14_c_23_encode_2d_gvm_2d_instr)
    ___SET_STK(1,___STK(-11))
    ___SET_R3(___STK(-7))
@@ -14073,7 +15179,7 @@ ___DEF_GLBL(___L14_c_23_encode_2d_gvm_2d_instr)
    ___SET_R1(___STK(-9))
    ___SET_R0(___LBL(9))
    ___ADJFP(1)
-   ___JUMPINT(___SET_NARGS(4),___PRC(1460),___L_c_23_encode_2d_close_2d_instr)
+   ___JUMPINTFIXED(___SET_NARGS(4),___PRC(1473),___L_c_23_encode_2d_close_2d_instr,___H_c_23_encode_2d_close_2d_instr)
 ___DEF_GLBL(___L15_c_23_encode_2d_gvm_2d_instr)
    ___SET_STK(1,___STK(-11))
    ___SET_R3(___STK(-7))
@@ -14081,7 +15187,7 @@ ___DEF_GLBL(___L15_c_23_encode_2d_gvm_2d_instr)
    ___SET_R1(___STK(-9))
    ___SET_R0(___LBL(9))
    ___ADJFP(1)
-   ___JUMPINT(___SET_NARGS(4),___PRC(1448),___L_c_23_encode_2d_copy_2d_instr)
+   ___JUMPINTFIXED(___SET_NARGS(4),___PRC(1461),___L_c_23_encode_2d_copy_2d_instr,___H_c_23_encode_2d_copy_2d_instr)
 ___DEF_GLBL(___L16_c_23_encode_2d_gvm_2d_instr)
    ___SET_STK(1,___STK(-11))
    ___SET_R3(___STK(-7))
@@ -14089,7 +15195,7 @@ ___DEF_GLBL(___L16_c_23_encode_2d_gvm_2d_instr)
    ___SET_R1(___STK(-9))
    ___SET_R0(___LBL(9))
    ___ADJFP(1)
-   ___JUMPINT(___SET_NARGS(4),___PRC(1415),___L_c_23_encode_2d_apply_2d_instr)
+   ___JUMPINTFIXED(___SET_NARGS(4),___PRC(1428),___L_c_23_encode_2d_apply_2d_instr,___H_c_23_encode_2d_apply_2d_instr)
 ___DEF_GLBL(___L17_c_23_encode_2d_gvm_2d_instr)
    ___SET_STK(1,___STK(-11))
    ___SET_R3(___STK(-7))
@@ -14097,7 +15203,7 @@ ___DEF_GLBL(___L17_c_23_encode_2d_gvm_2d_instr)
    ___SET_R1(___STK(-9))
    ___SET_R0(___LBL(9))
    ___ADJFP(1)
-   ___JUMPINT(___SET_NARGS(4),___PRC(1368),___L_c_23_encode_2d_ifjump_2d_instr)
+   ___JUMPINTFIXED(___SET_NARGS(4),___PRC(1381),___L_c_23_encode_2d_ifjump_2d_instr,___H_c_23_encode_2d_ifjump_2d_instr)
 ___DEF_GLBL(___L18_c_23_encode_2d_gvm_2d_instr)
    ___SET_STK(1,___STK(-11))
    ___SET_R3(___STK(-7))
@@ -14105,7 +15211,7 @@ ___DEF_GLBL(___L18_c_23_encode_2d_gvm_2d_instr)
    ___SET_R1(___STK(-9))
    ___SET_R0(___LBL(9))
    ___ADJFP(1)
-   ___JUMPINT(___SET_NARGS(4),___PRC(1317),___L_c_23_encode_2d_jump_2d_instr)
+   ___JUMPINTFIXED(___SET_NARGS(4),___PRC(1330),___L_c_23_encode_2d_jump_2d_instr,___H_c_23_encode_2d_jump_2d_instr)
 ___DEF_GLBL(___L19_c_23_encode_2d_gvm_2d_instr)
    ___SET_STK(1,___STK(-11))
    ___SET_R3(___STK(-7))
@@ -14113,39 +15219,46 @@ ___DEF_GLBL(___L19_c_23_encode_2d_gvm_2d_instr)
    ___SET_R1(___STK(-9))
    ___SET_R0(___LBL(9))
    ___ADJFP(1)
-   ___JUMPINT(___SET_NARGS(4),___PRC(1261),___L_c_23_encode_2d_label_2d_instr)
+   ___JUMPINTFIXED(___SET_NARGS(4),___PRC(1274),___L_c_23_encode_2d_label_2d_instr,___H_c_23_encode_2d_label_2d_instr)
 ___DEF_GLBL(___L20_c_23_encode_2d_gvm_2d_instr)
    ___SET_R1(___STK(-11))
    ___SET_R0(___LBL(11))
-   ___JUMPINT(___SET_NARGS(1),___PRC(493),___L_c_23_reset_2d_registers_2d_status)
+   ___JUMPINTFIXED(___SET_NARGS(1),___PRC(493),___L_c_23_reset_2d_registers_2d_status,___H_c_23_reset_2d_registers_2d_status)
 ___DEF_SLBL(11,___L11_c_23_encode_2d_gvm_2d_instr)
    ___SET_R2(___STK(-6))
    ___SET_R1(___STK(-11))
    ___SET_R3(___FAL)
    ___SET_R0(___LBL(8))
-   ___JUMPINT(___SET_NARGS(3),___PRC(503),___L_c_23_update_2d_registers_2d_status_2d_from_2d_frame)
+   ___JUMPINTFIXED(___SET_NARGS(3),___PRC(503),___L_c_23_update_2d_registers_2d_status_2d_from_2d_frame,___H_c_23_update_2d_registers_2d_status_2d_from_2d_frame)
 ___END_P_SW
 ___END_P_COD
 
 #undef ___PH_PROC
 #define ___PH_PROC ___H_c_23_table_2d_find_2d_label
 #undef ___PH_LBL0
-#define ___PH_LBL0 1000
+#define ___PH_LBL0 1004
 #undef ___PD_ALL
 #define ___PD_ALL ___D_FP ___D_R0 ___D_R1 ___D_R2 ___D_R3 ___D_R4
 #undef ___PR_ALL
 #define ___PR_ALL ___R_FP ___R_R0 ___R_R1 ___R_R2 ___R_R3 ___R_R4
 #undef ___PW_ALL
 #define ___PW_ALL ___W_FP ___W_R0 ___W_R1 ___W_R2 ___W_R3 ___W_R4
+#undef ___PV_ALL
+#define ___PV_ALL ___V_FP ___V_R0 ___V_R1 ___V_R2 ___V_R3 ___V_R4
+#undef ___PF_ALL
+#define ___PF_ALL ___F_FP ___F_R0 ___F_R1 ___F_R2 ___F_R3 ___F_R4
+#undef ___PS_ALL
+#define ___PS_ALL ___S_FP ___S_R0 ___S_R1 ___S_R2 ___S_R3 ___S_R4
 ___BEGIN_P_COD
 ___BEGIN_P_HLBL
-___DEF_P_HLBL_INTRO
+___DEF_P_HLBL(___L_c_23_table_2d_find_2d_label)
 ___DEF_P_HLBL(___L0_c_23_table_2d_find_2d_label)
 ___DEF_P_HLBL(___L1_c_23_table_2d_find_2d_label)
 ___DEF_P_HLBL(___L2_c_23_table_2d_find_2d_label)
 ___DEF_P_HLBL(___L3_c_23_table_2d_find_2d_label)
 ___DEF_P_HLBL(___L4_c_23_table_2d_find_2d_label)
 ___END_P_HLBL
+___FIXED_ENTRY(___L_c_23_table_2d_find_2d_label)
 ___BEGIN_P_SW
 ___DEF_SLBL(0,___L0_c_23_table_2d_find_2d_label)
    ___IF_NARGS_EQ(2,___NOTHING)
@@ -14157,7 +15270,7 @@ ___DEF_GLBL(___L_c_23_table_2d_find_2d_label)
    ___POLL(1)
 ___DEF_SLBL(1,___L1_c_23_table_2d_find_2d_label)
    ___SET_R0(___LBL(2))
-   ___JUMPGLONOTSAFE(___SET_NARGS(1),321,___G_table_2d__3e_list)
+   ___JUMPGLONOTSAFE(___SET_NARGS(1),320,___G_table_2d__3e_list)
 ___DEF_SLBL(2,___L2_c_23_table_2d_find_2d_label)
    ___SET_R2(___R1)
    ___SET_R1(___STK(-6))
@@ -14192,16 +15305,22 @@ ___END_P_COD
 #undef ___PH_PROC
 #define ___PH_PROC ___H_c_23_get_2d_next_2d_label
 #undef ___PH_LBL0
-#define ___PH_LBL0 1006
+#define ___PH_LBL0 1010
 #undef ___PD_ALL
 #define ___PD_ALL ___D_FP ___D_R0 ___D_R1 ___D_R2 ___D_R3 ___D_R4
 #undef ___PR_ALL
 #define ___PR_ALL ___R_FP ___R_R0 ___R_R1 ___R_R2 ___R_R3 ___R_R4
 #undef ___PW_ALL
 #define ___PW_ALL ___W_FP ___W_R0 ___W_R1 ___W_R2 ___W_R3 ___W_R4
+#undef ___PV_ALL
+#define ___PV_ALL ___V_FP ___V_R0 ___V_R1 ___V_R2 ___V_R3 ___V_R4
+#undef ___PF_ALL
+#define ___PF_ALL ___F_FP ___F_R0 ___F_R1 ___F_R2 ___F_R3 ___F_R4
+#undef ___PS_ALL
+#define ___PS_ALL ___S_FP ___S_R0 ___S_R1 ___S_R2 ___S_R3 ___S_R4
 ___BEGIN_P_COD
 ___BEGIN_P_HLBL
-___DEF_P_HLBL_INTRO
+___DEF_P_HLBL(___L_c_23_get_2d_next_2d_label)
 ___DEF_P_HLBL(___L0_c_23_get_2d_next_2d_label)
 ___DEF_P_HLBL(___L1_c_23_get_2d_next_2d_label)
 ___DEF_P_HLBL(___L2_c_23_get_2d_next_2d_label)
@@ -14209,6 +15328,7 @@ ___DEF_P_HLBL(___L3_c_23_get_2d_next_2d_label)
 ___DEF_P_HLBL(___L4_c_23_get_2d_next_2d_label)
 ___DEF_P_HLBL(___L5_c_23_get_2d_next_2d_label)
 ___END_P_HLBL
+___FIXED_ENTRY(___L_c_23_get_2d_next_2d_label)
 ___BEGIN_P_SW
 ___DEF_SLBL(0,___L0_c_23_get_2d_next_2d_label)
    ___IF_NARGS_EQ(4,___NOTHING)
@@ -14222,12 +15342,12 @@ ___DEF_GLBL(___L_c_23_get_2d_next_2d_label)
    ___POLL(1)
 ___DEF_SLBL(1,___L1_c_23_get_2d_next_2d_label)
    ___SET_R0(___LBL(2))
-   ___JUMPGLONOTSAFE(___SET_NARGS(1),213,___G___codegen_23_codegen_2d_context_2d_proc_2d_labels_2d_table)
+   ___JUMPGLONOTSAFE(___SET_NARGS(1),212,___G___codegen_23_codegen_2d_context_2d_proc_2d_labels_2d_table)
 ___DEF_SLBL(2,___L2_c_23_get_2d_next_2d_label)
    ___SET_R2(___STK(-5))
    ___SET_R3(___FAL)
    ___SET_R0(___LBL(3))
-   ___JUMPGLONOTSAFE(___SET_NARGS(3),323,___G_table_2d_ref)
+   ___JUMPGLONOTSAFE(___SET_NARGS(3),322,___G_table_2d_ref)
 ___DEF_SLBL(3,___L3_c_23_get_2d_next_2d_label)
    ___IF(___NOTFALSEP(___R1))
    ___GOTO(___L6_c_23_get_2d_next_2d_label)
@@ -14239,11 +15359,11 @@ ___DEF_SLBL(3,___L3_c_23_get_2d_next_2d_label)
    ___POLL(4)
 ___DEF_SLBL(4,___L4_c_23_get_2d_next_2d_label)
    ___ADJFP(-8)
-   ___JUMPGLONOTSAFE(___SET_NARGS(3),244,___G_c_23_compiler_2d_internal_2d_error)
+   ___JUMPGLONOTSAFE(___SET_NARGS(3),243,___G_c_23_compiler_2d_internal_2d_error)
 ___DEF_GLBL(___L6_c_23_get_2d_next_2d_label)
    ___SET_R2(___STK(-4))
    ___SET_R0(___LBL(5))
-   ___JUMPINT(___SET_NARGS(2),___PRC(1000),___L_c_23_table_2d_find_2d_label)
+   ___JUMPINTFIXED(___SET_NARGS(2),___PRC(1004),___L_c_23_table_2d_find_2d_label,___H_c_23_table_2d_find_2d_label)
 ___DEF_SLBL(5,___L5_c_23_get_2d_next_2d_label)
    ___IF(___NOT(___NOTFALSEP(___R1)))
    ___GOTO(___L7_c_23_get_2d_next_2d_label)
@@ -14261,7 +15381,7 @@ ___END_P_COD
 #undef ___PH_PROC
 #define ___PH_PROC ___H_c_23_get_2d_fun_2d_fs
 #undef ___PH_LBL0
-#define ___PH_LBL0 1013
+#define ___PH_LBL0 1017
 #undef ___PD_ALL
 #define ___PD_ALL ___D_HEAP ___D_FP ___D_R0 ___D_R1 ___D_R2 ___D_R4 ___D_F64(___F64V1) ___D_F64(___F64V2) \
  ___D_F64(___F64V3)
@@ -14269,9 +15389,16 @@ ___END_P_COD
 #define ___PR_ALL ___R_HEAP ___R_FP ___R_R0 ___R_R1 ___R_R2 ___R_R4
 #undef ___PW_ALL
 #define ___PW_ALL ___W_HEAP ___W_FP ___W_R0 ___W_R1 ___W_R2 ___W_R4
+#undef ___PV_ALL
+#define ___PV_ALL ___V_HEAP ___V_FP ___V_R0 ___V_R1 ___V_R2 ___V_R4 ___D_F64(___F64V1) ___D_F64(___F64V2) \
+ ___D_F64(___F64V3)
+#undef ___PF_ALL
+#define ___PF_ALL ___F_HEAP ___F_FP ___F_R0 ___F_R1 ___F_R2 ___F_R4
+#undef ___PS_ALL
+#define ___PS_ALL ___S_HEAP ___S_FP ___S_R0 ___S_R1 ___S_R2 ___S_R4
 ___BEGIN_P_COD
 ___BEGIN_P_HLBL
-___DEF_P_HLBL_INTRO
+___DEF_P_HLBL(___L_c_23_get_2d_fun_2d_fs)
 ___DEF_P_HLBL(___L0_c_23_get_2d_fun_2d_fs)
 ___DEF_P_HLBL(___L1_c_23_get_2d_fun_2d_fs)
 ___DEF_P_HLBL(___L2_c_23_get_2d_fun_2d_fs)
@@ -14281,6 +15408,7 @@ ___DEF_P_HLBL(___L5_c_23_get_2d_fun_2d_fs)
 ___DEF_P_HLBL(___L6_c_23_get_2d_fun_2d_fs)
 ___DEF_P_HLBL(___L7_c_23_get_2d_fun_2d_fs)
 ___END_P_HLBL
+___FIXED_ENTRY(___L_c_23_get_2d_fun_2d_fs)
 ___BEGIN_P_SW
 ___DEF_SLBL(0,___L0_c_23_get_2d_fun_2d_fs)
    ___IF_NARGS_EQ(2,___NOTHING)
@@ -14292,10 +15420,10 @@ ___DEF_GLBL(___L_c_23_get_2d_fun_2d_fs)
    ___POLL(1)
 ___DEF_SLBL(1,___L1_c_23_get_2d_fun_2d_fs)
    ___SET_R0(___LBL(2))
-   ___JUMPGLONOTSAFE(___SET_NARGS(1),216,___G___codegen_23_codegen_2d_context_2d_target)
+   ___JUMPGLONOTSAFE(___SET_NARGS(1),215,___G___codegen_23_codegen_2d_context_2d_target)
 ___DEF_SLBL(2,___L2_c_23_get_2d_fun_2d_fs)
    ___SET_R0(___LBL(3))
-   ___JUMPGLONOTSAFE(___SET_NARGS(1),305,___G_c_23_target_2d_nb_2d_arg_2d_regs)
+   ___JUMPGLONOTSAFE(___SET_NARGS(1),304,___G_c_23_target_2d_nb_2d_arg_2d_regs)
 ___DEF_SLBL(3,___L3_c_23_get_2d_fun_2d_fs)
    ___IF(___NOT(___FIXNUMSP(___FIXNUMSP2(___FIXNUMSP1(___STK(-6)),___R1))))
    ___GOTO(___L12_c_23_get_2d_fun_2d_fs)
@@ -14361,7 +15489,7 @@ ___END_P_COD
 #undef ___PH_PROC
 #define ___PH_PROC ___H_c_23_put_2d_entry_2d_point_2d_label
 #undef ___PH_LBL0
-#define ___PH_LBL0 1022
+#define ___PH_LBL0 1026
 #undef ___PD_ALL
 #define ___PD_ALL ___D_HEAP ___D_FP ___D_R0 ___D_R1 ___D_R2 ___D_R3 ___D_R4 ___D_F64(___F64V1) ___D_F64( \
 ___F64V2) ___D_F64(___F64V3)
@@ -14369,9 +15497,16 @@ ___F64V2) ___D_F64(___F64V3)
 #define ___PR_ALL ___R_HEAP ___R_FP ___R_R0 ___R_R1 ___R_R2 ___R_R3 ___R_R4
 #undef ___PW_ALL
 #define ___PW_ALL ___W_HEAP ___W_FP ___W_R0 ___W_R1 ___W_R2 ___W_R3 ___W_R4
+#undef ___PV_ALL
+#define ___PV_ALL ___V_HEAP ___V_FP ___V_R0 ___V_R1 ___V_R2 ___V_R3 ___V_R4 ___D_F64(___F64V1) ___D_F64( \
+___F64V2) ___D_F64(___F64V3)
+#undef ___PF_ALL
+#define ___PF_ALL ___F_HEAP ___F_FP ___F_R0 ___F_R1 ___F_R2 ___F_R3 ___F_R4
+#undef ___PS_ALL
+#define ___PS_ALL ___S_HEAP ___S_FP ___S_R0 ___S_R1 ___S_R2 ___S_R3 ___S_R4
 ___BEGIN_P_COD
 ___BEGIN_P_HLBL
-___DEF_P_HLBL_INTRO
+___DEF_P_HLBL(___L_c_23_put_2d_entry_2d_point_2d_label)
 ___DEF_P_HLBL(___L0_c_23_put_2d_entry_2d_point_2d_label)
 ___DEF_P_HLBL(___L1_c_23_put_2d_entry_2d_point_2d_label)
 ___DEF_P_HLBL(___L2_c_23_put_2d_entry_2d_point_2d_label)
@@ -14428,6 +15563,7 @@ ___DEF_P_HLBL(___L52_c_23_put_2d_entry_2d_point_2d_label)
 ___DEF_P_HLBL(___L53_c_23_put_2d_entry_2d_point_2d_label)
 ___DEF_P_HLBL(___L54_c_23_put_2d_entry_2d_point_2d_label)
 ___END_P_HLBL
+___FIXED_ENTRY(___L_c_23_put_2d_entry_2d_point_2d_label)
 ___BEGIN_P_SW
 ___DEF_SLBL(0,___L0_c_23_put_2d_entry_2d_point_2d_label)
    ___IF_NARGS_EQ(6,___NOTHING)
@@ -14442,23 +15578,23 @@ ___DEF_GLBL(___L_c_23_put_2d_entry_2d_point_2d_label)
    ___POLL(1)
 ___DEF_SLBL(1,___L1_c_23_put_2d_entry_2d_point_2d_label)
    ___SET_R0(___LBL(2))
-   ___JUMPGLONOTSAFE(___SET_NARGS(1),207,___G___codegen_23_codegen_2d_context_2d_label_2d_struct_2d_position)
+   ___JUMPGLONOTSAFE(___SET_NARGS(1),206,___G___codegen_23_codegen_2d_context_2d_label_2d_struct_2d_position)
 ___DEF_SLBL(2,___L2_c_23_put_2d_entry_2d_point_2d_label)
    ___SET_STK(-4,___R1)
    ___SET_R1(___STK(-11))
    ___SET_R0(___LBL(3))
-   ___JUMPGLONOTSAFE(___SET_NARGS(1),201,___G___codegen_23_codegen_2d_context_2d_current_2d_proc)
+   ___JUMPGLONOTSAFE(___SET_NARGS(1),200,___G___codegen_23_codegen_2d_context_2d_current_2d_proc)
 ___DEF_SLBL(3,___L3_c_23_put_2d_entry_2d_point_2d_label)
    ___SET_R2(___R1)
    ___SET_R1(___STK(-11))
    ___SET_R3(___FIX(1L))
    ___SET_R0(___LBL(4))
-   ___JUMPINT(___SET_NARGS(3),___PRC(149),___L_c_23_get_2d_proc_2d_label)
+   ___JUMPINTFIXED(___SET_NARGS(3),___PRC(149),___L_c_23_get_2d_proc_2d_label,___H_c_23_get_2d_proc_2d_label)
 ___DEF_SLBL(4,___L4_c_23_put_2d_entry_2d_point_2d_label)
    ___SET_STK(-3,___R1)
    ___SET_R1(___STK(-11))
    ___SET_R0(___LBL(5))
-   ___JUMPINT(___SET_NARGS(1),___PRC(40),___L_c_23_get_2d_word_2d_width_2d_bits)
+   ___JUMPINTFIXED(___SET_NARGS(1),___PRC(40),___L_c_23_get_2d_word_2d_width_2d_bits,___H_c_23_get_2d_word_2d_width_2d_bits)
 ___DEF_SLBL(5,___L5_c_23_put_2d_entry_2d_point_2d_label)
    ___SET_STK(-2,___R1)
    ___IF(___NOT(___FIXNUMP(___STK(-4))))
@@ -14476,22 +15612,22 @@ ___DEF_GLBL(___L55_c_23_put_2d_entry_2d_point_2d_label)
    ___SET_R1(___STK(-11))
    ___SET_R0(___LBL(7))
    ___ADJFP(4)
-   ___JUMPGLONOTSAFE(___SET_NARGS(2),208,___G___codegen_23_codegen_2d_context_2d_label_2d_struct_2d_position_2d_set_21_)
+   ___JUMPGLONOTSAFE(___SET_NARGS(2),207,___G___codegen_23_codegen_2d_context_2d_label_2d_struct_2d_position_2d_set_21_)
 ___DEF_SLBL(7,___L7_c_23_put_2d_entry_2d_point_2d_label)
    ___SET_R1(___STK(-15))
    ___SET_R0(___LBL(8))
-   ___JUMPINT(___SET_NARGS(1),___PRC(37),___L_c_23_get_2d_word_2d_width)
+   ___JUMPINTFIXED(___SET_NARGS(1),___PRC(37),___L_c_23_get_2d_word_2d_width,___H_c_23_get_2d_word_2d_width)
 ___DEF_SLBL(8,___L8_c_23_put_2d_entry_2d_point_2d_label)
    ___SET_R2(___R1)
    ___SET_R1(___STK(-15))
    ___SET_R0(___LBL(9))
-   ___JUMPGLONOTSAFE(___SET_NARGS(2),195,___G___asm_23_asm_2d_align)
+   ___JUMPGLONOTSAFE(___SET_NARGS(2),194,___G___asm_23_asm_2d_align)
 ___DEF_SLBL(9,___L9_c_23_put_2d_entry_2d_point_2d_label)
    ___SET_STK(1,___STK(-15))
    ___SET_R1(___STK(-13))
    ___SET_R0(___LBL(10))
    ___ADJFP(4)
-   ___JUMPPRM(___SET_NARGS(1),___PRM__23__23_string_2d__3e_symbol)
+   ___JUMPPRMFIXED(___SET_NARGS(1),___PRM__23__23_string_2d__3e_symbol)
 ___DEF_SLBL(10,___L10_c_23_put_2d_entry_2d_point_2d_label)
    ___SET_STK(-2,___R1)
    ___SET_R1(___STK(-10))
@@ -14499,7 +15635,7 @@ ___DEF_SLBL(10,___L10_c_23_put_2d_entry_2d_point_2d_label)
    ___SET_R2(___FIX(0L))
    ___SET_R0(___LBL(11))
    ___ADJFP(-2)
-   ___JUMPGLONOTSAFE(___SET_NARGS(5),220,___G___codegen_23_codegen_2d_fixup_2d_obj_21_)
+   ___JUMPGLONOTSAFE(___SET_NARGS(5),219,___G___codegen_23_codegen_2d_fixup_2d_obj_21_)
 ___DEF_SLBL(11,___L11_c_23_put_2d_entry_2d_point_2d_label)
    ___SET_STK(1,___STK(-15))
    ___SET_STK(2,___STK(-11))
@@ -14508,7 +15644,7 @@ ___DEF_SLBL(11,___L11_c_23_put_2d_entry_2d_point_2d_label)
    ___SET_R2(___FIX(0L))
    ___SET_R0(___LBL(12))
    ___ADJFP(2)
-   ___JUMPGLONOTSAFE(___SET_NARGS(5),220,___G___codegen_23_codegen_2d_fixup_2d_obj_21_)
+   ___JUMPGLONOTSAFE(___SET_NARGS(5),219,___G___codegen_23_codegen_2d_fixup_2d_obj_21_)
 ___DEF_SLBL(12,___L12_c_23_put_2d_entry_2d_point_2d_label)
    ___SET_STK(1,___STK(-15))
    ___SET_STK(2,___FAL)
@@ -14517,7 +15653,7 @@ ___DEF_SLBL(12,___L12_c_23_put_2d_entry_2d_point_2d_label)
    ___SET_R2(___FIX(0L))
    ___SET_R0(___LBL(13))
    ___ADJFP(2)
-   ___JUMPGLONOTSAFE(___SET_NARGS(5),220,___G___codegen_23_codegen_2d_fixup_2d_obj_21_)
+   ___JUMPGLONOTSAFE(___SET_NARGS(5),219,___G___codegen_23_codegen_2d_fixup_2d_obj_21_)
 ___DEF_SLBL(13,___L13_c_23_put_2d_entry_2d_point_2d_label)
    ___SET_STK(1,___STK(-15))
    ___SET_STK(2,___ALLOC_CLO(3UL))
@@ -14534,7 +15670,7 @@ ___DEF_SLBL(13,___L13_c_23_put_2d_entry_2d_point_2d_label)
    ___ADJFP(3)
    ___CHECK_HEAP(14,4096)
 ___DEF_SLBL(14,___L14_c_23_put_2d_entry_2d_point_2d_label)
-   ___JUMPGLONOTSAFE(___SET_NARGS(6),219,___G___codegen_23_codegen_2d_fixup_2d_lbl_2d_late_21_)
+   ___JUMPGLONOTSAFE(___SET_NARGS(6),218,___G___codegen_23_codegen_2d_fixup_2d_lbl_2d_late_21_)
 ___DEF_SLBL(15,___L15_c_23_put_2d_entry_2d_point_2d_label)
    ___IF(___NOTFALSEP(___STK(-7)))
    ___GOTO(___L75_c_23_put_2d_entry_2d_point_2d_label)
@@ -14573,7 +15709,7 @@ ___DEF_SLBL(19,___L19_c_23_put_2d_entry_2d_point_2d_label)
    ___POLL(20)
 ___DEF_SLBL(20,___L20_c_23_put_2d_entry_2d_point_2d_label)
 ___DEF_GLBL(___L57_c_23_put_2d_entry_2d_point_2d_label)
-   ___JUMPINT(___SET_NARGS(3),___PRC(87),___L_c_23_apply_2d_instruction)
+   ___JUMPINTFIXED(___SET_NARGS(3),___PRC(87),___L_c_23_apply_2d_instruction,___H_c_23_apply_2d_instruction)
 ___DEF_SLBL(21,___L21_c_23_put_2d_entry_2d_point_2d_label)
    ___SET_R2(___R1)
    ___SET_R1(___STK(-7))
@@ -14609,7 +15745,7 @@ ___DEF_SLBL(26,___L26_c_23_put_2d_entry_2d_point_2d_label)
 ___DEF_GLBL(___L60_c_23_put_2d_entry_2d_point_2d_label)
    ___SET_R1(___SYM_subtyped)
    ___SET_R0(___LBL(27))
-   ___JUMPGLONOTSAFE(___SET_NARGS(1),310,___G_c_23_type_2d_tag)
+   ___JUMPGLONOTSAFE(___SET_NARGS(1),309,___G_c_23_type_2d_tag)
 ___DEF_SLBL(27,___L27_c_23_put_2d_entry_2d_point_2d_label)
    ___SET_R2(___FIX(1L))
    ___SET_R0(___LBL(21))
@@ -14621,12 +15757,12 @@ ___DEF_SLBL(28,___L28_c_23_put_2d_entry_2d_point_2d_label)
    ___SET_R1(___SYM_______lowlevel__exec)
    ___SET_R0(___LBL(29))
    ___ADJFP(1)
-   ___JUMPGLONOTSAFE(___SET_NARGS(4),217,___G___codegen_23_codegen_2d_fixup_2d_handler_21_)
+   ___JUMPGLONOTSAFE(___SET_NARGS(4),216,___G___codegen_23_codegen_2d_fixup_2d_handler_21_)
 ___DEF_SLBL(29,___L29_c_23_put_2d_entry_2d_point_2d_label)
    ___SET_R2(___GLO_c_23_head_2d_type_2d_tag_2d_bits)
    ___SET_R1(___FIX(14L))
    ___SET_R0(___LBL(30))
-   ___JUMPPRM(___SET_NARGS(2),___PRM__23__23_arithmetic_2d_shift)
+   ___JUMPPRMFIXED(___SET_NARGS(2),___PRM__23__23_arithmetic_2d_shift)
 ___DEF_SLBL(30,___L30_c_23_put_2d_entry_2d_point_2d_label)
    ___IF(___NOT(___NOTFALSEP(___STK(-9))))
    ___GOTO(___L61_c_23_put_2d_entry_2d_point_2d_label)
@@ -14692,11 +15828,11 @@ ___DEF_SLBL(32,___L32_c_23_put_2d_entry_2d_point_2d_label)
    ___POLL(33)
 ___DEF_SLBL(33,___L33_c_23_put_2d_entry_2d_point_2d_label)
    ___SET_R0(___LBL(34))
-   ___JUMPGLONOTSAFE(___SET_NARGS(1),216,___G___codegen_23_codegen_2d_context_2d_target)
+   ___JUMPGLONOTSAFE(___SET_NARGS(1),215,___G___codegen_23_codegen_2d_context_2d_target)
 ___DEF_SLBL(34,___L34_c_23_put_2d_entry_2d_point_2d_label)
    ___SET_R2(___FIX(0L))
    ___SET_R0(___LBL(35))
-   ___JUMPGLONOTSAFE(___SET_NARGS(2),304,___G_c_23_target_2d_extra)
+   ___JUMPGLONOTSAFE(___SET_NARGS(2),303,___G_c_23_target_2d_extra)
 ___DEF_SLBL(35,___L35_c_23_put_2d_entry_2d_point_2d_label)
    ___SET_R1(___VECTORREF(___R1,___FIX(2L)))
    ___SET_R1(___VECTORREF(___R1,___FIX(1L)))
@@ -14713,7 +15849,7 @@ ___DEF_SLBL(37,___L37_c_23_put_2d_entry_2d_point_2d_label)
    ___SET_STK(-6,___R1)
    ___SET_R1(___STK(-15))
    ___SET_R0(___LBL(38))
-   ___JUMPINT(___SET_NARGS(1),___PRC(34),___L_c_23_get_2d_arch_2d_name)
+   ___JUMPINTFIXED(___SET_NARGS(1),___PRC(34),___L_c_23_get_2d_arch_2d_name,___H_c_23_get_2d_arch_2d_name)
 ___DEF_SLBL(38,___L38_c_23_put_2d_entry_2d_point_2d_label)
    ___SET_R2(___CNS(13))
    ___SET_R0(___LBL(39))
@@ -14733,11 +15869,11 @@ ___DEF_GLBL(___L67_c_23_put_2d_entry_2d_point_2d_label)
    ___SET_R2(___FIX(0L))
    ___SET_R0(___LBL(41))
    ___ADJFP(-4)
-   ___JUMPGLONOTSAFE(___SET_NARGS(7),218,___G___codegen_23_codegen_2d_fixup_2d_lbl_21_)
+   ___JUMPGLONOTSAFE(___SET_NARGS(7),217,___G___codegen_23_codegen_2d_fixup_2d_lbl_21_)
 ___DEF_SLBL(41,___L41_c_23_put_2d_entry_2d_point_2d_label)
    ___SET_R1(___STK(-7))
    ___SET_R0(___LBL(42))
-   ___JUMPINT(___SET_NARGS(1),___PRC(34),___L_c_23_get_2d_arch_2d_name)
+   ___JUMPINTFIXED(___SET_NARGS(1),___PRC(34),___L_c_23_get_2d_arch_2d_name,___H_c_23_get_2d_arch_2d_name)
 ___DEF_SLBL(42,___L42_c_23_put_2d_entry_2d_point_2d_label)
    ___SET_R2(___CNS(15))
    ___SET_R0(___LBL(23))
@@ -14745,7 +15881,7 @@ ___DEF_SLBL(42,___L42_c_23_put_2d_entry_2d_point_2d_label)
 ___DEF_GLBL(___L68_c_23_put_2d_entry_2d_point_2d_label)
    ___SET_R1(___SYM_subtyped)
    ___SET_R0(___LBL(40))
-   ___JUMPGLONOTSAFE(___SET_NARGS(1),310,___G_c_23_type_2d_tag)
+   ___JUMPGLONOTSAFE(___SET_NARGS(1),309,___G_c_23_type_2d_tag)
 ___DEF_SLBL(43,___L43_c_23_put_2d_entry_2d_point_2d_label)
    ___SET_R3(___R1)
    ___SET_R1(___STK(-13))
@@ -14810,7 +15946,7 @@ ___DEF_GLBL(___L75_c_23_put_2d_entry_2d_point_2d_label)
    ___SET_R2(___FIX(0L))
    ___SET_R0(___LBL(28))
    ___ADJFP(4)
-   ___JUMPGLONOTSAFE(___SET_NARGS(7),218,___G___codegen_23_codegen_2d_fixup_2d_lbl_21_)
+   ___JUMPGLONOTSAFE(___SET_NARGS(7),217,___G___codegen_23_codegen_2d_fixup_2d_lbl_21_)
 ___DEF_SLBL(48,___L48_c_23_put_2d_entry_2d_point_2d_label)
    ___IF_NARGS_EQ(0,___NOTHING)
    ___WRONG_NARGS(48,0,0,0)
@@ -14837,12 +15973,12 @@ ___DEF_GLBL(___L76_c_23_put_2d_entry_2d_point_2d_label)
    ___POLL(50)
 ___DEF_SLBL(50,___L50_c_23_put_2d_entry_2d_point_2d_label)
    ___SET_R0(___LBL(51))
-   ___JUMPGLONOTSAFE(___SET_NARGS(1),213,___G___codegen_23_codegen_2d_context_2d_proc_2d_labels_2d_table)
+   ___JUMPGLONOTSAFE(___SET_NARGS(1),212,___G___codegen_23_codegen_2d_context_2d_proc_2d_labels_2d_table)
 ___DEF_SLBL(51,___L51_c_23_put_2d_entry_2d_point_2d_label)
    ___SET_R2(___CLO(___STK(-5),3))
    ___SET_R3(___FAL)
    ___SET_R0(___LBL(52))
-   ___JUMPGLONOTSAFE(___SET_NARGS(3),323,___G_table_2d_ref)
+   ___JUMPGLONOTSAFE(___SET_NARGS(3),322,___G_table_2d_ref)
 ___DEF_SLBL(52,___L52_c_23_put_2d_entry_2d_point_2d_label)
    ___IF(___NOTFALSEP(___R1))
    ___GOTO(___L77_c_23_put_2d_entry_2d_point_2d_label)
@@ -14854,12 +15990,12 @@ ___DEF_SLBL(52,___L52_c_23_put_2d_entry_2d_point_2d_label)
    ___POLL(53)
 ___DEF_SLBL(53,___L53_c_23_put_2d_entry_2d_point_2d_label)
    ___ADJFP(-8)
-   ___JUMPGLONOTSAFE(___SET_NARGS(3),244,___G_c_23_compiler_2d_internal_2d_error)
+   ___JUMPGLONOTSAFE(___SET_NARGS(3),243,___G_c_23_compiler_2d_internal_2d_error)
 ___DEF_GLBL(___L77_c_23_put_2d_entry_2d_point_2d_label)
    ___SET_R2(___STK(-6))
    ___SET_R0(___LBL(54))
    ___ADJFP(-4)
-   ___JUMPINT(___SET_NARGS(2),___PRC(1000),___L_c_23_table_2d_find_2d_label)
+   ___JUMPINTFIXED(___SET_NARGS(2),___PRC(1004),___L_c_23_table_2d_find_2d_label,___H_c_23_table_2d_find_2d_label)
 ___DEF_SLBL(54,___L54_c_23_put_2d_entry_2d_point_2d_label)
    ___IF(___NOT(___NOTFALSEP(___R1)))
    ___GOTO(___L78_c_23_put_2d_entry_2d_point_2d_label)
@@ -14897,7 +16033,7 @@ ___END_P_COD
 #undef ___PH_PROC
 #define ___PH_PROC ___H_c_23_put_2d_return_2d_point_2d_label
 #undef ___PH_LBL0
-#define ___PH_LBL0 1078
+#define ___PH_LBL0 1082
 #undef ___PD_ALL
 #define ___PD_ALL ___D_HEAP ___D_FP ___D_R0 ___D_R1 ___D_R2 ___D_R3 ___D_R4 ___D_F64(___F64V1) ___D_F64( \
 ___F64V2) ___D_F64(___F64V3)
@@ -14905,9 +16041,16 @@ ___F64V2) ___D_F64(___F64V3)
 #define ___PR_ALL ___R_HEAP ___R_FP ___R_R0 ___R_R1 ___R_R2 ___R_R3 ___R_R4
 #undef ___PW_ALL
 #define ___PW_ALL ___W_HEAP ___W_FP ___W_R0 ___W_R1 ___W_R2 ___W_R3 ___W_R4
+#undef ___PV_ALL
+#define ___PV_ALL ___V_HEAP ___V_FP ___V_R0 ___V_R1 ___V_R2 ___V_R3 ___V_R4 ___D_F64(___F64V1) ___D_F64( \
+___F64V2) ___D_F64(___F64V3)
+#undef ___PF_ALL
+#define ___PF_ALL ___F_HEAP ___F_FP ___F_R0 ___F_R1 ___F_R2 ___F_R3 ___F_R4
+#undef ___PS_ALL
+#define ___PS_ALL ___S_HEAP ___S_FP ___S_R0 ___S_R1 ___S_R2 ___S_R3 ___S_R4
 ___BEGIN_P_COD
 ___BEGIN_P_HLBL
-___DEF_P_HLBL_INTRO
+___DEF_P_HLBL(___L_c_23_put_2d_return_2d_point_2d_label)
 ___DEF_P_HLBL(___L0_c_23_put_2d_return_2d_point_2d_label)
 ___DEF_P_HLBL(___L1_c_23_put_2d_return_2d_point_2d_label)
 ___DEF_P_HLBL(___L2_c_23_put_2d_return_2d_point_2d_label)
@@ -15090,7 +16233,17 @@ ___DEF_P_HLBL(___L178_c_23_put_2d_return_2d_point_2d_label)
 ___DEF_P_HLBL(___L179_c_23_put_2d_return_2d_point_2d_label)
 ___DEF_P_HLBL(___L180_c_23_put_2d_return_2d_point_2d_label)
 ___DEF_P_HLBL(___L181_c_23_put_2d_return_2d_point_2d_label)
+___DEF_P_HLBL(___L182_c_23_put_2d_return_2d_point_2d_label)
+___DEF_P_HLBL(___L183_c_23_put_2d_return_2d_point_2d_label)
+___DEF_P_HLBL(___L184_c_23_put_2d_return_2d_point_2d_label)
+___DEF_P_HLBL(___L185_c_23_put_2d_return_2d_point_2d_label)
+___DEF_P_HLBL(___L186_c_23_put_2d_return_2d_point_2d_label)
+___DEF_P_HLBL(___L187_c_23_put_2d_return_2d_point_2d_label)
+___DEF_P_HLBL(___L188_c_23_put_2d_return_2d_point_2d_label)
+___DEF_P_HLBL(___L189_c_23_put_2d_return_2d_point_2d_label)
+___DEF_P_HLBL(___L190_c_23_put_2d_return_2d_point_2d_label)
 ___END_P_HLBL
+___FIXED_ENTRY(___L_c_23_put_2d_return_2d_point_2d_label)
 ___BEGIN_P_SW
 ___DEF_SLBL(0,___L0_c_23_put_2d_return_2d_point_2d_label)
    ___IF_NARGS_EQ(4,___NOTHING)
@@ -15105,58 +16258,58 @@ ___DEF_GLBL(___L_c_23_put_2d_return_2d_point_2d_label)
    ___POLL(1)
 ___DEF_SLBL(1,___L1_c_23_put_2d_return_2d_point_2d_label)
    ___SET_R0(___LBL(2))
-   ___JUMPGLONOTSAFE(___SET_NARGS(1),207,___G___codegen_23_codegen_2d_context_2d_label_2d_struct_2d_position)
+   ___JUMPGLONOTSAFE(___SET_NARGS(1),206,___G___codegen_23_codegen_2d_context_2d_label_2d_struct_2d_position)
 ___DEF_SLBL(2,___L2_c_23_put_2d_return_2d_point_2d_label)
    ___SET_STK(-2,___R1)
    ___SET_R1(___STK(-7))
    ___SET_R0(___LBL(3))
    ___ADJFP(4)
-   ___JUMPGLONOTSAFE(___SET_NARGS(1),201,___G___codegen_23_codegen_2d_context_2d_current_2d_proc)
+   ___JUMPGLONOTSAFE(___SET_NARGS(1),200,___G___codegen_23_codegen_2d_context_2d_current_2d_proc)
 ___DEF_SLBL(3,___L3_c_23_put_2d_return_2d_point_2d_label)
    ___SET_STK(-5,___R1)
    ___SET_R0(___LBL(4))
-   ___JUMPGLONOTSAFE(___SET_NARGS(1),292,___G_c_23_proc_2d_obj_2d_name)
+   ___JUMPGLONOTSAFE(___SET_NARGS(1),291,___G_c_23_proc_2d_obj_2d_name)
 ___DEF_SLBL(4,___L4_c_23_put_2d_return_2d_point_2d_label)
    ___SET_STK(-4,___R1)
    ___SET_R2(___STK(-5))
    ___SET_R1(___STK(-11))
    ___SET_R3(___FIX(1L))
    ___SET_R0(___LBL(5))
-   ___JUMPINT(___SET_NARGS(3),___PRC(149),___L_c_23_get_2d_proc_2d_label)
+   ___JUMPINTFIXED(___SET_NARGS(3),___PRC(149),___L_c_23_get_2d_proc_2d_label,___H_c_23_get_2d_proc_2d_label)
 ___DEF_SLBL(5,___L5_c_23_put_2d_return_2d_point_2d_label)
    ___SET_STK(-5,___R1)
    ___SET_R1(___STK(-11))
    ___SET_R0(___LBL(6))
-   ___JUMPINT(___SET_NARGS(1),___PRC(40),___L_c_23_get_2d_word_2d_width_2d_bits)
+   ___JUMPINTFIXED(___SET_NARGS(1),___PRC(40),___L_c_23_get_2d_word_2d_width_2d_bits,___H_c_23_get_2d_word_2d_width_2d_bits)
 ___DEF_SLBL(6,___L6_c_23_put_2d_return_2d_point_2d_label)
    ___SET_STK(-3,___R1)
    ___IF(___NOT(___FIXNUMP(___STK(-6))))
-   ___GOTO(___L345_c_23_put_2d_return_2d_point_2d_label)
+   ___GOTO(___L371_c_23_put_2d_return_2d_point_2d_label)
    ___END_IF
    ___IF(___FIXADDPCONSTX_NOTFALSEP(___R1,___FIX(1L),___STK(-6)))
-   ___GOTO(___L182_c_23_put_2d_return_2d_point_2d_label)
+   ___GOTO(___L191_c_23_put_2d_return_2d_point_2d_label)
    ___END_IF
    ___SET_R1(___FAL)
-   ___GOTO(___L344_c_23_put_2d_return_2d_point_2d_label)
+   ___GOTO(___L370_c_23_put_2d_return_2d_point_2d_label)
 ___DEF_SLBL(7,___L7_c_23_put_2d_return_2d_point_2d_label)
-___DEF_GLBL(___L182_c_23_put_2d_return_2d_point_2d_label)
+___DEF_GLBL(___L191_c_23_put_2d_return_2d_point_2d_label)
    ___SET_R2(___R1)
    ___SET_R1(___STK(-11))
    ___SET_R0(___LBL(8))
-   ___JUMPGLONOTSAFE(___SET_NARGS(2),208,___G___codegen_23_codegen_2d_context_2d_label_2d_struct_2d_position_2d_set_21_)
+   ___JUMPGLONOTSAFE(___SET_NARGS(2),207,___G___codegen_23_codegen_2d_context_2d_label_2d_struct_2d_position_2d_set_21_)
 ___DEF_SLBL(8,___L8_c_23_put_2d_return_2d_point_2d_label)
    ___SET_R1(___STK(-11))
    ___SET_R0(___LBL(9))
-   ___JUMPINT(___SET_NARGS(1),___PRC(37),___L_c_23_get_2d_word_2d_width)
+   ___JUMPINTFIXED(___SET_NARGS(1),___PRC(37),___L_c_23_get_2d_word_2d_width,___H_c_23_get_2d_word_2d_width)
 ___DEF_SLBL(9,___L9_c_23_put_2d_return_2d_point_2d_label)
    ___SET_R2(___R1)
    ___SET_R1(___STK(-11))
    ___SET_R0(___LBL(10))
-   ___JUMPGLONOTSAFE(___SET_NARGS(2),195,___G___asm_23_asm_2d_align)
+   ___JUMPGLONOTSAFE(___SET_NARGS(2),194,___G___asm_23_asm_2d_align)
 ___DEF_SLBL(10,___L10_c_23_put_2d_return_2d_point_2d_label)
    ___SET_STK(1,___STK(-11))
    ___SET_STK(2,___ALLOC_CLO(3UL))
-   ___BEGIN_SETUP_CLO(3,___STK(2),173)
+   ___BEGIN_SETUP_CLO(3,___STK(2),182)
    ___ADD_CLO_ELEM(0,___STK(-11))
    ___ADD_CLO_ELEM(1,___STK(-6))
    ___ADD_CLO_ELEM(2,___STK(-4))
@@ -15169,10 +16322,10 @@ ___DEF_SLBL(10,___L10_c_23_put_2d_return_2d_point_2d_label)
    ___ADJFP(3)
    ___CHECK_HEAP(11,4096)
 ___DEF_SLBL(11,___L11_c_23_put_2d_return_2d_point_2d_label)
-   ___JUMPGLONOTSAFE(___SET_NARGS(6),219,___G___codegen_23_codegen_2d_fixup_2d_lbl_2d_late_21_)
+   ___JUMPGLONOTSAFE(___SET_NARGS(6),218,___G___codegen_23_codegen_2d_fixup_2d_lbl_2d_late_21_)
 ___DEF_SLBL(12,___L12_c_23_put_2d_return_2d_point_2d_label)
    ___IF(___NOTFALSEP(___STK(-5)))
-   ___GOTO(___L338_c_23_put_2d_return_2d_point_2d_label)
+   ___GOTO(___L364_c_23_put_2d_return_2d_point_2d_label)
    ___END_IF
    ___SET_R2(___STK(-3))
    ___SET_R1(___STK(-11))
@@ -15186,35 +16339,35 @@ ___DEF_SLBL(13,___L13_c_23_put_2d_return_2d_point_2d_label)
    ___SET_R2(___FIX(1L))
    ___POLL(14)
 ___DEF_SLBL(14,___L14_c_23_put_2d_return_2d_point_2d_label)
-   ___JUMPINT(___SET_NARGS(3),___PRC(87),___L_c_23_apply_2d_instruction)
+   ___JUMPINTFIXED(___SET_NARGS(3),___PRC(87),___L_c_23_apply_2d_instruction,___H_c_23_apply_2d_instruction)
 ___DEF_SLBL(15,___L15_c_23_put_2d_return_2d_point_2d_label)
-   ___GOTO(___L183_c_23_put_2d_return_2d_point_2d_label)
+   ___GOTO(___L192_c_23_put_2d_return_2d_point_2d_label)
 ___DEF_SLBL(16,___L16_c_23_put_2d_return_2d_point_2d_label)
-___DEF_GLBL(___L183_c_23_put_2d_return_2d_point_2d_label)
+___DEF_GLBL(___L192_c_23_put_2d_return_2d_point_2d_label)
    ___SET_STK(1,___STK(-11))
    ___SET_R2(___STK(-3))
    ___SET_R3(___FIX(0L))
    ___SET_R1(___SYM_______lowlevel__exec)
    ___SET_R0(___LBL(17))
    ___ADJFP(1)
-   ___JUMPGLONOTSAFE(___SET_NARGS(4),217,___G___codegen_23_codegen_2d_fixup_2d_handler_21_)
+   ___JUMPGLONOTSAFE(___SET_NARGS(4),216,___G___codegen_23_codegen_2d_fixup_2d_handler_21_)
 ___DEF_SLBL(17,___L17_c_23_put_2d_return_2d_point_2d_label)
    ___SET_R2(___GLO_c_23_head_2d_type_2d_tag_2d_bits)
    ___SET_R1(___FIX(15L))
    ___SET_R0(___LBL(18))
-   ___JUMPPRM(___SET_NARGS(2),___PRM__23__23_arithmetic_2d_shift)
+   ___JUMPPRMFIXED(___SET_NARGS(2),___PRM__23__23_arithmetic_2d_shift)
 ___DEF_SLBL(18,___L18_c_23_put_2d_return_2d_point_2d_label)
    ___IF(___NOT(___FIXNUMP(___R1)))
-   ___GOTO(___L337_c_23_put_2d_return_2d_point_2d_label)
+   ___GOTO(___L363_c_23_put_2d_return_2d_point_2d_label)
    ___END_IF
    ___IF(___FIXADDPCONSTX_NOTFALSEP(___R2,___FIX(6L),___R1))
-   ___GOTO(___L184_c_23_put_2d_return_2d_point_2d_label)
+   ___GOTO(___L193_c_23_put_2d_return_2d_point_2d_label)
    ___END_IF
    ___SET_R2(___FAL)
-   ___GOTO(___L336_c_23_put_2d_return_2d_point_2d_label)
+   ___GOTO(___L362_c_23_put_2d_return_2d_point_2d_label)
 ___DEF_SLBL(19,___L19_c_23_put_2d_return_2d_point_2d_label)
    ___SET_R2(___R1)
-___DEF_GLBL(___L184_c_23_put_2d_return_2d_point_2d_label)
+___DEF_GLBL(___L193_c_23_put_2d_return_2d_point_2d_label)
    ___SET_R3(___R2)
    ___SET_R2(___STK(-3))
    ___SET_R1(___STK(-11))
@@ -15232,11 +16385,11 @@ ___DEF_SLBL(21,___L21_c_23_put_2d_return_2d_point_2d_label)
    ___POLL(22)
 ___DEF_SLBL(22,___L22_c_23_put_2d_return_2d_point_2d_label)
    ___SET_R0(___LBL(23))
-   ___JUMPGLONOTSAFE(___SET_NARGS(1),216,___G___codegen_23_codegen_2d_context_2d_target)
+   ___JUMPGLONOTSAFE(___SET_NARGS(1),215,___G___codegen_23_codegen_2d_context_2d_target)
 ___DEF_SLBL(23,___L23_c_23_put_2d_return_2d_point_2d_label)
    ___SET_R2(___FIX(0L))
    ___SET_R0(___LBL(24))
-   ___JUMPGLONOTSAFE(___SET_NARGS(2),304,___G_c_23_target_2d_extra)
+   ___JUMPGLONOTSAFE(___SET_NARGS(2),303,___G_c_23_target_2d_extra)
 ___DEF_SLBL(24,___L24_c_23_put_2d_return_2d_point_2d_label)
    ___SET_R1(___VECTORREF(___R1,___FIX(2L)))
    ___SET_R1(___VECTORREF(___R1,___FIX(1L)))
@@ -15248,67 +16401,67 @@ ___DEF_SLBL(25,___L25_c_23_put_2d_return_2d_point_2d_label)
    ___JUMPPRM(___SET_NARGS(2),___PRM__23__23_apply)
 ___DEF_SLBL(26,___L26_c_23_put_2d_return_2d_point_2d_label)
    ___IF(___NOT(___NOTFALSEP(___STK(-7))))
-   ___GOTO(___L335_c_23_put_2d_return_2d_point_2d_label)
+   ___GOTO(___L361_c_23_put_2d_return_2d_point_2d_label)
    ___END_IF
    ___SET_R1(___STK(-11))
    ___SET_R3(___FIX(7L))
    ___SET_R2(___FIX(1L))
    ___SET_R0(___LBL(27))
-   ___JUMPINT(___SET_NARGS(3),___PRC(20),___L_c_23_get_2d_in_2d_cgc)
+   ___JUMPINTFIXED(___SET_NARGS(3),___PRC(20),___L_c_23_get_2d_in_2d_cgc,___H_c_23_get_2d_in_2d_cgc)
 ___DEF_SLBL(27,___L27_c_23_put_2d_return_2d_point_2d_label)
    ___SET_STK(-7,___R1)
    ___SET_R1(___STK(-8))
    ___SET_R0(___LBL(28))
-   ___JUMPGLONOTSAFE(___SET_NARGS(1),255,___G_c_23_frame_2d_size)
+   ___JUMPGLONOTSAFE(___SET_NARGS(1),254,___G_c_23_frame_2d_size)
 ___DEF_SLBL(28,___L28_c_23_put_2d_return_2d_point_2d_label)
    ___SET_STK(-6,___R1)
    ___SET_R0(___LBL(150))
-   ___GOTO(___L185_c_23_put_2d_return_2d_point_2d_label)
+   ___GOTO(___L194_c_23_put_2d_return_2d_point_2d_label)
 ___DEF_SLBL(29,___L29_c_23_put_2d_return_2d_point_2d_label)
    ___SET_R0(___LBL(40))
-___DEF_GLBL(___L185_c_23_put_2d_return_2d_point_2d_label)
+___DEF_GLBL(___L194_c_23_put_2d_return_2d_point_2d_label)
    ___SET_STK(1,___GLO_c_23_cpu_2d_frame_2d_alignment)
    ___ADJFP(1)
    ___IF(___NOT(___FIXNUMP(___STK(0))))
-   ___GOTO(___L200_c_23_put_2d_return_2d_point_2d_label)
+   ___GOTO(___L209_c_23_put_2d_return_2d_point_2d_label)
    ___END_IF
    ___IF(___NOT(___FIXSUBPCONSTY_NOTFALSEP(___R2,___STK(0),___FIX(1L))))
    ___SET_R2(___FAL)
-   ___GOTO(___L199_c_23_put_2d_return_2d_point_2d_label)
+   ___GOTO(___L208_c_23_put_2d_return_2d_point_2d_label)
    ___END_IF
    ___IF(___NOT(___FIXNUMSP(___FIXNUMSP2(___FIXNUMSP1(___R1),___R2))))
-   ___GOTO(___L196_c_23_put_2d_return_2d_point_2d_label)
+   ___GOTO(___L205_c_23_put_2d_return_2d_point_2d_label)
    ___END_IF
-___DEF_GLBL(___L186_c_23_put_2d_return_2d_point_2d_label)
+___DEF_GLBL(___L195_c_23_put_2d_return_2d_point_2d_label)
    ___IF(___NOT(___FIXADDP_NOTFALSEP(___R3,___R1,___R2)))
    ___SET_R3(___FAL)
-   ___GOTO(___L195_c_23_put_2d_return_2d_point_2d_label)
+   ___GOTO(___L204_c_23_put_2d_return_2d_point_2d_label)
    ___END_IF
-___DEF_GLBL(___L187_c_23_put_2d_return_2d_point_2d_label)
+___DEF_GLBL(___L196_c_23_put_2d_return_2d_point_2d_label)
    ___SET_STK(0,___GLO_c_23_cpu_2d_frame_2d_alignment)
    ___IF(___NOT(___FIXNUMP(___R3)))
-   ___GOTO(___L194_c_23_put_2d_return_2d_point_2d_label)
+   ___GOTO(___L203_c_23_put_2d_return_2d_point_2d_label)
    ___END_IF
    ___IF(___NOT(___FIXNUMP(___STK(0))))
-   ___GOTO(___L194_c_23_put_2d_return_2d_point_2d_label)
+   ___GOTO(___L203_c_23_put_2d_return_2d_point_2d_label)
    ___END_IF
    ___IF(___EQP(___STK(0),___FIX(0L)))
-   ___GOTO(___L194_c_23_put_2d_return_2d_point_2d_label)
+   ___GOTO(___L203_c_23_put_2d_return_2d_point_2d_label)
    ___END_IF
    ___IF(___NOT(___EQP(___STK(0),___FIX(-1L))))
-   ___GOTO(___L193_c_23_put_2d_return_2d_point_2d_label)
+   ___GOTO(___L202_c_23_put_2d_return_2d_point_2d_label)
    ___END_IF
    ___IF(___NOT(___FIXNEGP_NOTFALSEP(___R1,___R3)))
    ___SET_R1(___FAL)
-   ___GOTO(___L192_c_23_put_2d_return_2d_point_2d_label)
+   ___GOTO(___L201_c_23_put_2d_return_2d_point_2d_label)
    ___END_IF
-___DEF_GLBL(___L188_c_23_put_2d_return_2d_point_2d_label)
+___DEF_GLBL(___L197_c_23_put_2d_return_2d_point_2d_label)
    ___SET_STK(0,___GLO_c_23_cpu_2d_frame_2d_alignment)
    ___IF(___NOT(___FIXNUMSP(___FIXNUMSP2(___FIXNUMSP1(___R1),___STK(0)))))
-   ___GOTO(___L190_c_23_put_2d_return_2d_point_2d_label)
+   ___GOTO(___L199_c_23_put_2d_return_2d_point_2d_label)
    ___END_IF
    ___IF(___FIXMULP_NOTFALSEP(___R2,___R1,___STK(0)))
-   ___GOTO(___L189_c_23_put_2d_return_2d_point_2d_label)
+   ___GOTO(___L198_c_23_put_2d_return_2d_point_2d_label)
    ___END_IF
    ___SET_R2(___FAL)
    ___SET_R2(___STK(0))
@@ -15316,20 +16469,20 @@ ___DEF_GLBL(___L188_c_23_put_2d_return_2d_point_2d_label)
 ___DEF_SLBL(30,___L30_c_23_put_2d_return_2d_point_2d_label)
    ___ADJFP(-1)
    ___JUMPPRM(___SET_NARGS(2),___PRM__23__23__2a_)
-___DEF_GLBL(___L189_c_23_put_2d_return_2d_point_2d_label)
+___DEF_GLBL(___L198_c_23_put_2d_return_2d_point_2d_label)
    ___SET_R1(___R2)
    ___ADJFP(-1)
    ___JUMPRET(___R0)
-___DEF_GLBL(___L190_c_23_put_2d_return_2d_point_2d_label)
+___DEF_GLBL(___L199_c_23_put_2d_return_2d_point_2d_label)
    ___IF(___IFLONUMSP(___IFLONUMSP2(___IFLONUMSP1(___R1),___STK(0))))
-   ___GOTO(___L191_c_23_put_2d_return_2d_point_2d_label)
+   ___GOTO(___L200_c_23_put_2d_return_2d_point_2d_label)
    ___END_IF
    ___SET_R2(___STK(0))
    ___POLL(31)
 ___DEF_SLBL(31,___L31_c_23_put_2d_return_2d_point_2d_label)
    ___ADJFP(-1)
    ___JUMPPRM(___SET_NARGS(2),___PRM__23__23__2a_)
-___DEF_GLBL(___L191_c_23_put_2d_return_2d_point_2d_label)
+___DEF_GLBL(___L200_c_23_put_2d_return_2d_point_2d_label)
    ___SET_F64(___F64V1,___F64UNBOXI(___R1))
    ___SET_F64(___F64V2,___F64UNBOXI(___STK(0)))
    ___SET_F64(___F64V3,___F64MUL(___F64V1,___F64V2))
@@ -15338,32 +16491,32 @@ ___DEF_GLBL(___L191_c_23_put_2d_return_2d_point_2d_label)
    ___CHECK_HEAP_FLO(32,4096)
 ___DEF_SLBL(32,___L32_c_23_put_2d_return_2d_point_2d_label)
    ___JUMPRET(___R0)
-___DEF_GLBL(___L192_c_23_put_2d_return_2d_point_2d_label)
+___DEF_GLBL(___L201_c_23_put_2d_return_2d_point_2d_label)
    ___SET_STK(1,___R0)
    ___SET_R2(___STK(0))
    ___SET_R1(___R3)
    ___SET_R0(___LBL(33))
    ___ADJFP(7)
-   ___JUMPPRM(___SET_NARGS(2),___PRM__23__23_quotient)
+   ___JUMPPRMFIXED(___SET_NARGS(2),___PRM__23__23_quotient)
 ___DEF_SLBL(33,___L33_c_23_put_2d_return_2d_point_2d_label)
    ___SET_R0(___STK(-6))
    ___ADJFP(-7)
-   ___GOTO(___L188_c_23_put_2d_return_2d_point_2d_label)
-___DEF_GLBL(___L193_c_23_put_2d_return_2d_point_2d_label)
+   ___GOTO(___L197_c_23_put_2d_return_2d_point_2d_label)
+___DEF_GLBL(___L202_c_23_put_2d_return_2d_point_2d_label)
    ___SET_R1(___FIXQUO(___R3,___STK(0)))
-   ___GOTO(___L188_c_23_put_2d_return_2d_point_2d_label)
-___DEF_GLBL(___L194_c_23_put_2d_return_2d_point_2d_label)
+   ___GOTO(___L197_c_23_put_2d_return_2d_point_2d_label)
+___DEF_GLBL(___L203_c_23_put_2d_return_2d_point_2d_label)
    ___SET_STK(1,___R0)
    ___SET_R2(___STK(0))
    ___SET_R1(___R3)
    ___SET_R0(___LBL(34))
    ___ADJFP(7)
-   ___JUMPPRM(___SET_NARGS(2),___PRM__23__23_quotient)
+   ___JUMPPRMFIXED(___SET_NARGS(2),___PRM__23__23_quotient)
 ___DEF_SLBL(34,___L34_c_23_put_2d_return_2d_point_2d_label)
    ___SET_R0(___STK(-6))
    ___ADJFP(-7)
-   ___GOTO(___L188_c_23_put_2d_return_2d_point_2d_label)
-___DEF_GLBL(___L195_c_23_put_2d_return_2d_point_2d_label)
+   ___GOTO(___L197_c_23_put_2d_return_2d_point_2d_label)
+___DEF_GLBL(___L204_c_23_put_2d_return_2d_point_2d_label)
    ___SET_STK(0,___R0)
    ___SET_R0(___LBL(35))
    ___ADJFP(3)
@@ -15372,18 +16525,18 @@ ___DEF_SLBL(35,___L35_c_23_put_2d_return_2d_point_2d_label)
    ___SET_R3(___R1)
    ___SET_R0(___STK(-3))
    ___ADJFP(-3)
-   ___GOTO(___L187_c_23_put_2d_return_2d_point_2d_label)
+   ___GOTO(___L196_c_23_put_2d_return_2d_point_2d_label)
 ___DEF_SLBL(36,___L36_c_23_put_2d_return_2d_point_2d_label)
    ___SET_R2(___R1)
    ___SET_R1(___STK(-5))
    ___SET_R0(___STK(-6))
    ___ADJFP(-7)
    ___IF(___FIXNUMSP(___FIXNUMSP2(___FIXNUMSP1(___R1),___R2)))
-   ___GOTO(___L186_c_23_put_2d_return_2d_point_2d_label)
+   ___GOTO(___L195_c_23_put_2d_return_2d_point_2d_label)
    ___END_IF
-___DEF_GLBL(___L196_c_23_put_2d_return_2d_point_2d_label)
+___DEF_GLBL(___L205_c_23_put_2d_return_2d_point_2d_label)
    ___IF(___NOT(___IFLONUMSP(___IFLONUMSP2(___IFLONUMSP1(___R1),___R2))))
-   ___GOTO(___L198_c_23_put_2d_return_2d_point_2d_label)
+   ___GOTO(___L207_c_23_put_2d_return_2d_point_2d_label)
    ___END_IF
    ___SET_F64(___F64V1,___F64UNBOXI(___R1))
    ___SET_F64(___F64V2,___F64UNBOXI(___R2))
@@ -15391,10 +16544,10 @@ ___DEF_GLBL(___L196_c_23_put_2d_return_2d_point_2d_label)
    ___SET_R1(___F64BOX(___F64V3))
    ___CHECK_HEAP_FLO(37,4096)
 ___DEF_SLBL(37,___L37_c_23_put_2d_return_2d_point_2d_label)
-___DEF_GLBL(___L197_c_23_put_2d_return_2d_point_2d_label)
+___DEF_GLBL(___L206_c_23_put_2d_return_2d_point_2d_label)
    ___SET_R3(___R1)
-   ___GOTO(___L187_c_23_put_2d_return_2d_point_2d_label)
-___DEF_GLBL(___L198_c_23_put_2d_return_2d_point_2d_label)
+   ___GOTO(___L196_c_23_put_2d_return_2d_point_2d_label)
+___DEF_GLBL(___L207_c_23_put_2d_return_2d_point_2d_label)
    ___SET_STK(0,___R0)
    ___SET_R0(___LBL(38))
    ___ADJFP(3)
@@ -15402,8 +16555,8 @@ ___DEF_GLBL(___L198_c_23_put_2d_return_2d_point_2d_label)
 ___DEF_SLBL(38,___L38_c_23_put_2d_return_2d_point_2d_label)
    ___SET_R0(___STK(-3))
    ___ADJFP(-3)
-   ___GOTO(___L197_c_23_put_2d_return_2d_point_2d_label)
-___DEF_GLBL(___L199_c_23_put_2d_return_2d_point_2d_label)
+   ___GOTO(___L206_c_23_put_2d_return_2d_point_2d_label)
+___DEF_GLBL(___L208_c_23_put_2d_return_2d_point_2d_label)
    ___SET_STK(1,___R0)
    ___SET_STK(2,___R1)
    ___SET_R1(___STK(0))
@@ -15411,7 +16564,7 @@ ___DEF_GLBL(___L199_c_23_put_2d_return_2d_point_2d_label)
    ___SET_R0(___LBL(36))
    ___ADJFP(7)
    ___JUMPPRM(___SET_NARGS(2),___PRM__23__23__2d_)
-___DEF_GLBL(___L200_c_23_put_2d_return_2d_point_2d_label)
+___DEF_GLBL(___L209_c_23_put_2d_return_2d_point_2d_label)
    ___SET_STK(1,___R0)
    ___SET_STK(2,___R1)
    ___SET_R1(___STK(0))
@@ -15425,43 +16578,43 @@ ___DEF_SLBL(39,___L39_c_23_put_2d_return_2d_point_2d_label)
    ___SET_R0(___STK(-6))
    ___ADJFP(-7)
    ___IF(___FIXNUMSP(___FIXNUMSP2(___FIXNUMSP1(___R1),___R2)))
-   ___GOTO(___L186_c_23_put_2d_return_2d_point_2d_label)
+   ___GOTO(___L195_c_23_put_2d_return_2d_point_2d_label)
    ___END_IF
-   ___GOTO(___L196_c_23_put_2d_return_2d_point_2d_label)
+   ___GOTO(___L205_c_23_put_2d_return_2d_point_2d_label)
 ___DEF_SLBL(40,___L40_c_23_put_2d_return_2d_point_2d_label)
    ___SET_STK(-4,___GLO_c_23_cpu_2d_frame_2d_reserve)
    ___IF(___NOT(___FIXNUMSP(___FIXNUMSP2(___FIXNUMSP1(___R1),___STK(-4)))))
-   ___GOTO(___L317_c_23_put_2d_return_2d_point_2d_label)
+   ___GOTO(___L326_c_23_put_2d_return_2d_point_2d_label)
    ___END_IF
    ___IF(___NOT(___FIXSUBP_NOTFALSEP(___R2,___R1,___STK(-4))))
    ___SET_R2(___FAL)
-   ___GOTO(___L316_c_23_put_2d_return_2d_point_2d_label)
+   ___GOTO(___L325_c_23_put_2d_return_2d_point_2d_label)
    ___END_IF
    ___IF(___FIXNUMSP(___FIXNUMSP2(___FIXNUMSP1(___R2),___STK(-5))))
-   ___GOTO(___L202_c_23_put_2d_return_2d_point_2d_label)
+   ___GOTO(___L211_c_23_put_2d_return_2d_point_2d_label)
    ___END_IF
-   ___GOTO(___L314_c_23_put_2d_return_2d_point_2d_label)
+   ___GOTO(___L323_c_23_put_2d_return_2d_point_2d_label)
 ___DEF_SLBL(41,___L41_c_23_put_2d_return_2d_point_2d_label)
-___DEF_GLBL(___L201_c_23_put_2d_return_2d_point_2d_label)
+___DEF_GLBL(___L210_c_23_put_2d_return_2d_point_2d_label)
    ___SET_R2(___R1)
    ___IF(___NOT(___FIXNUMSP(___FIXNUMSP2(___FIXNUMSP1(___R2),___STK(-5)))))
-   ___GOTO(___L314_c_23_put_2d_return_2d_point_2d_label)
+   ___GOTO(___L323_c_23_put_2d_return_2d_point_2d_label)
    ___END_IF
-___DEF_GLBL(___L202_c_23_put_2d_return_2d_point_2d_label)
+___DEF_GLBL(___L211_c_23_put_2d_return_2d_point_2d_label)
    ___IF(___NOT(___FIXSUBP_NOTFALSEP(___R1,___R2,___STK(-5))))
    ___SET_R1(___FAL)
-   ___GOTO(___L313_c_23_put_2d_return_2d_point_2d_label)
+   ___GOTO(___L322_c_23_put_2d_return_2d_point_2d_label)
    ___END_IF
    ___IF(___NOT(___FIXNUMP(___R1)))
-   ___GOTO(___L312_c_23_put_2d_return_2d_point_2d_label)
+   ___GOTO(___L321_c_23_put_2d_return_2d_point_2d_label)
    ___END_IF
-___DEF_GLBL(___L203_c_23_put_2d_return_2d_point_2d_label)
+___DEF_GLBL(___L212_c_23_put_2d_return_2d_point_2d_label)
    ___IF(___NOT(___FIXEQ(___R1,___FIX(0L))))
-   ___GOTO(___L281_c_23_put_2d_return_2d_point_2d_label)
+   ___GOTO(___L290_c_23_put_2d_return_2d_point_2d_label)
    ___END_IF
-___DEF_GLBL(___L204_c_23_put_2d_return_2d_point_2d_label)
+___DEF_GLBL(___L213_c_23_put_2d_return_2d_point_2d_label)
    ___SET_R3(___NUL)
-___DEF_GLBL(___L205_c_23_put_2d_return_2d_point_2d_label)
+___DEF_GLBL(___L214_c_23_put_2d_return_2d_point_2d_label)
    ___SET_R2(___CONS(___STK(-6),___NUL))
    ___SET_R1(___STK(-8))
    ___SET_R0(___LBL(43))
@@ -15481,7 +16634,7 @@ ___DEF_SLBL(43,___L43_c_23_put_2d_return_2d_point_2d_label)
    ___SET_R0(___LBL(107))
    ___CHECK_HEAP(44,4096)
 ___DEF_SLBL(44,___L44_c_23_put_2d_return_2d_point_2d_label)
-   ___GOTO(___L206_c_23_put_2d_return_2d_point_2d_label)
+   ___GOTO(___L215_c_23_put_2d_return_2d_point_2d_label)
 ___DEF_SLBL(45,___L45_c_23_put_2d_return_2d_point_2d_label)
    ___SET_STK(-7,___R1)
    ___SET_STK(-2,___ALLOC_CLO(1UL))
@@ -15492,7 +16645,7 @@ ___DEF_SLBL(45,___L45_c_23_put_2d_return_2d_point_2d_label)
    ___SET_R0(___LBL(66))
    ___CHECK_HEAP(46,4096)
 ___DEF_SLBL(46,___L46_c_23_put_2d_return_2d_point_2d_label)
-___DEF_GLBL(___L206_c_23_put_2d_return_2d_point_2d_label)
+___DEF_GLBL(___L215_c_23_put_2d_return_2d_point_2d_label)
    ___SET_STK(1,___R2)
    ___SET_STK(2,___FIX(0L))
    ___SET_R2(___R1)
@@ -15501,34 +16654,34 @@ ___DEF_GLBL(___L206_c_23_put_2d_return_2d_point_2d_label)
    ___ADJFP(2)
    ___POLL(47)
 ___DEF_SLBL(47,___L47_c_23_put_2d_return_2d_point_2d_label)
-___DEF_GLBL(___L207_c_23_put_2d_return_2d_point_2d_label)
+___DEF_GLBL(___L216_c_23_put_2d_return_2d_point_2d_label)
    ___IF(___NOT(___PAIRP(___R2)))
-   ___GOTO(___L231_c_23_put_2d_return_2d_point_2d_label)
+   ___GOTO(___L240_c_23_put_2d_return_2d_point_2d_label)
    ___END_IF
    ___SET_R4(___CAR(___R2))
    ___IF(___NOT(___FIXNUMP(___STK(0))))
-   ___GOTO(___L230_c_23_put_2d_return_2d_point_2d_label)
+   ___GOTO(___L239_c_23_put_2d_return_2d_point_2d_label)
    ___END_IF
    ___ADJFP(1)
    ___IF(___NOT(___FIXADDPCONSTY_NOTFALSEP(___STK(0),___STK(-1),___FIX(1L))))
    ___SET_STK(0,___FAL)
-   ___GOTO(___L229_c_23_put_2d_return_2d_point_2d_label)
+   ___GOTO(___L238_c_23_put_2d_return_2d_point_2d_label)
    ___END_IF
    ___SET_STK(1,___R1)
    ___SET_R1(___STK(0))
    ___ADJFP(1)
    ___IF(___NOT(___FIXNUMP(___STK(0))))
-   ___GOTO(___L228_c_23_put_2d_return_2d_point_2d_label)
+   ___GOTO(___L237_c_23_put_2d_return_2d_point_2d_label)
    ___END_IF
-___DEF_GLBL(___L208_c_23_put_2d_return_2d_point_2d_label)
+___DEF_GLBL(___L217_c_23_put_2d_return_2d_point_2d_label)
    ___IF(___NOT(___FIXMULPCONSTY_NOTFALSEP(___STK(-1),___STK(0),___FIX(2L))))
    ___SET_STK(-1,___FAL)
-   ___GOTO(___L227_c_23_put_2d_return_2d_point_2d_label)
+   ___GOTO(___L236_c_23_put_2d_return_2d_point_2d_label)
    ___END_IF
    ___SET_STK(1,___R1)
    ___SET_R1(___STK(-1))
    ___ADJFP(1)
-___DEF_GLBL(___L209_c_23_put_2d_return_2d_point_2d_label)
+___DEF_GLBL(___L218_c_23_put_2d_return_2d_point_2d_label)
    ___SET_R2(___CDR(___R2))
    ___SET_STK(-2,___R0)
    ___SET_STK(1,___R1)
@@ -15543,42 +16696,42 @@ ___DEF_SLBL(48,___L48_c_23_put_2d_return_2d_point_2d_label)
    ___JUMPGENNOTSAFE(___SET_NARGS(2),___STK(-11))
 ___DEF_SLBL(49,___L49_c_23_put_2d_return_2d_point_2d_label)
    ___IF(___NOT(___NOTFALSEP(___R1)))
-   ___GOTO(___L226_c_23_put_2d_return_2d_point_2d_label)
+   ___GOTO(___L235_c_23_put_2d_return_2d_point_2d_label)
    ___END_IF
    ___IF(___NOT(___FIXNUMSP(___FIXNUMSP2(___FIXNUMSP1(___STK(-4)),___STK(-8)))))
-   ___GOTO(___L224_c_23_put_2d_return_2d_point_2d_label)
+   ___GOTO(___L233_c_23_put_2d_return_2d_point_2d_label)
    ___END_IF
    ___IF(___NOT(___FIXADDP_NOTFALSEP(___R1,___STK(-4),___STK(-8))))
    ___SET_R1(___FAL)
-   ___GOTO(___L223_c_23_put_2d_return_2d_point_2d_label)
+   ___GOTO(___L232_c_23_put_2d_return_2d_point_2d_label)
    ___END_IF
    ___IF(___PAIRP(___STK(-5)))
-   ___GOTO(___L210_c_23_put_2d_return_2d_point_2d_label)
+   ___GOTO(___L219_c_23_put_2d_return_2d_point_2d_label)
    ___END_IF
-   ___GOTO(___L222_c_23_put_2d_return_2d_point_2d_label)
+   ___GOTO(___L231_c_23_put_2d_return_2d_point_2d_label)
 ___DEF_SLBL(50,___L50_c_23_put_2d_return_2d_point_2d_label)
    ___IF(___NOT(___PAIRP(___STK(-5))))
-   ___GOTO(___L222_c_23_put_2d_return_2d_point_2d_label)
+   ___GOTO(___L231_c_23_put_2d_return_2d_point_2d_label)
    ___END_IF
-___DEF_GLBL(___L210_c_23_put_2d_return_2d_point_2d_label)
+___DEF_GLBL(___L219_c_23_put_2d_return_2d_point_2d_label)
    ___SET_R2(___CAR(___STK(-5)))
    ___IF(___NOT(___FIXNUMP(___STK(-7))))
-   ___GOTO(___L221_c_23_put_2d_return_2d_point_2d_label)
+   ___GOTO(___L230_c_23_put_2d_return_2d_point_2d_label)
    ___END_IF
    ___IF(___NOT(___FIXADDPCONSTY_NOTFALSEP(___R3,___STK(-7),___FIX(1L))))
    ___SET_R3(___FAL)
-   ___GOTO(___L220_c_23_put_2d_return_2d_point_2d_label)
+   ___GOTO(___L229_c_23_put_2d_return_2d_point_2d_label)
    ___END_IF
-___DEF_GLBL(___L211_c_23_put_2d_return_2d_point_2d_label)
+___DEF_GLBL(___L220_c_23_put_2d_return_2d_point_2d_label)
    ___SET_STK(-10,___R3)
    ___IF(___NOT(___FIXNUMP(___STK(-6))))
-   ___GOTO(___L219_c_23_put_2d_return_2d_point_2d_label)
+   ___GOTO(___L228_c_23_put_2d_return_2d_point_2d_label)
    ___END_IF
    ___IF(___NOT(___FIXMULPCONSTY_NOTFALSEP(___R3,___STK(-6),___FIX(2L))))
    ___SET_R3(___FAL)
-   ___GOTO(___L218_c_23_put_2d_return_2d_point_2d_label)
+   ___GOTO(___L227_c_23_put_2d_return_2d_point_2d_label)
    ___END_IF
-___DEF_GLBL(___L212_c_23_put_2d_return_2d_point_2d_label)
+___DEF_GLBL(___L221_c_23_put_2d_return_2d_point_2d_label)
    ___SET_STK(-8,___R3)
    ___SET_STK(-4,___R1)
    ___SET_R1(___STK(-7))
@@ -15586,18 +16739,18 @@ ___DEF_GLBL(___L212_c_23_put_2d_return_2d_point_2d_label)
    ___JUMPGENNOTSAFE(___SET_NARGS(2),___STK(-11))
 ___DEF_SLBL(51,___L51_c_23_put_2d_return_2d_point_2d_label)
    ___IF(___NOT(___NOTFALSEP(___R1)))
-   ___GOTO(___L217_c_23_put_2d_return_2d_point_2d_label)
+   ___GOTO(___L226_c_23_put_2d_return_2d_point_2d_label)
    ___END_IF
    ___IF(___NOT(___FIXNUMSP(___FIXNUMSP2(___FIXNUMSP1(___STK(-4)),___STK(-6)))))
-   ___GOTO(___L215_c_23_put_2d_return_2d_point_2d_label)
+   ___GOTO(___L224_c_23_put_2d_return_2d_point_2d_label)
    ___END_IF
    ___IF(___FIXADDP_NOTFALSEP(___R1,___STK(-4),___STK(-6)))
-   ___GOTO(___L213_c_23_put_2d_return_2d_point_2d_label)
+   ___GOTO(___L222_c_23_put_2d_return_2d_point_2d_label)
    ___END_IF
    ___SET_R1(___FAL)
-   ___GOTO(___L214_c_23_put_2d_return_2d_point_2d_label)
+   ___GOTO(___L223_c_23_put_2d_return_2d_point_2d_label)
 ___DEF_SLBL(52,___L52_c_23_put_2d_return_2d_point_2d_label)
-___DEF_GLBL(___L213_c_23_put_2d_return_2d_point_2d_label)
+___DEF_GLBL(___L222_c_23_put_2d_return_2d_point_2d_label)
    ___SET_R3(___R1)
    ___SET_R2(___CDR(___STK(-5)))
    ___SET_R0(___STK(-9))
@@ -15605,17 +16758,17 @@ ___DEF_GLBL(___L213_c_23_put_2d_return_2d_point_2d_label)
    ___ADJFP(-10)
    ___POLL(53)
 ___DEF_SLBL(53,___L53_c_23_put_2d_return_2d_point_2d_label)
-   ___GOTO(___L207_c_23_put_2d_return_2d_point_2d_label)
-___DEF_GLBL(___L214_c_23_put_2d_return_2d_point_2d_label)
+   ___GOTO(___L216_c_23_put_2d_return_2d_point_2d_label)
+___DEF_GLBL(___L223_c_23_put_2d_return_2d_point_2d_label)
    ___SET_R2(___STK(-6))
    ___SET_R1(___STK(-4))
    ___SET_R0(___LBL(54))
    ___JUMPPRM(___SET_NARGS(2),___PRM__23__23__2b_)
 ___DEF_SLBL(54,___L54_c_23_put_2d_return_2d_point_2d_label)
-   ___GOTO(___L213_c_23_put_2d_return_2d_point_2d_label)
-___DEF_GLBL(___L215_c_23_put_2d_return_2d_point_2d_label)
+   ___GOTO(___L222_c_23_put_2d_return_2d_point_2d_label)
+___DEF_GLBL(___L224_c_23_put_2d_return_2d_point_2d_label)
    ___IF(___NOT(___IFLONUMSP(___IFLONUMSP2(___IFLONUMSP1(___STK(-4)),___STK(-6)))))
-   ___GOTO(___L216_c_23_put_2d_return_2d_point_2d_label)
+   ___GOTO(___L225_c_23_put_2d_return_2d_point_2d_label)
    ___END_IF
    ___SET_F64(___F64V1,___F64UNBOXI(___STK(-4)))
    ___SET_F64(___F64V2,___F64UNBOXI(___STK(-6)))
@@ -15623,16 +16776,16 @@ ___DEF_GLBL(___L215_c_23_put_2d_return_2d_point_2d_label)
    ___SET_R1(___F64BOX(___F64V3))
    ___CHECK_HEAP_FLO(55,4096)
 ___DEF_SLBL(55,___L55_c_23_put_2d_return_2d_point_2d_label)
-   ___GOTO(___L213_c_23_put_2d_return_2d_point_2d_label)
-___DEF_GLBL(___L216_c_23_put_2d_return_2d_point_2d_label)
+   ___GOTO(___L222_c_23_put_2d_return_2d_point_2d_label)
+___DEF_GLBL(___L225_c_23_put_2d_return_2d_point_2d_label)
    ___SET_R2(___STK(-6))
    ___SET_R1(___STK(-4))
    ___SET_R0(___LBL(52))
    ___JUMPPRM(___SET_NARGS(2),___PRM__23__23__2b_)
-___DEF_GLBL(___L217_c_23_put_2d_return_2d_point_2d_label)
+___DEF_GLBL(___L226_c_23_put_2d_return_2d_point_2d_label)
    ___SET_R1(___STK(-4))
-   ___GOTO(___L213_c_23_put_2d_return_2d_point_2d_label)
-___DEF_GLBL(___L218_c_23_put_2d_return_2d_point_2d_label)
+   ___GOTO(___L222_c_23_put_2d_return_2d_point_2d_label)
+___DEF_GLBL(___L227_c_23_put_2d_return_2d_point_2d_label)
    ___SET_STK(-8,___R1)
    ___SET_STK(-4,___R2)
    ___SET_R1(___STK(-6))
@@ -15643,8 +16796,8 @@ ___DEF_SLBL(56,___L56_c_23_put_2d_return_2d_point_2d_label)
    ___SET_R3(___R1)
    ___SET_R2(___STK(-4))
    ___SET_R1(___STK(-8))
-   ___GOTO(___L212_c_23_put_2d_return_2d_point_2d_label)
-___DEF_GLBL(___L219_c_23_put_2d_return_2d_point_2d_label)
+   ___GOTO(___L221_c_23_put_2d_return_2d_point_2d_label)
+___DEF_GLBL(___L228_c_23_put_2d_return_2d_point_2d_label)
    ___SET_STK(-8,___R1)
    ___SET_STK(-4,___R2)
    ___SET_R1(___STK(-6))
@@ -15655,8 +16808,8 @@ ___DEF_SLBL(57,___L57_c_23_put_2d_return_2d_point_2d_label)
    ___SET_R3(___R1)
    ___SET_R2(___STK(-4))
    ___SET_R1(___STK(-8))
-   ___GOTO(___L212_c_23_put_2d_return_2d_point_2d_label)
-___DEF_GLBL(___L220_c_23_put_2d_return_2d_point_2d_label)
+   ___GOTO(___L221_c_23_put_2d_return_2d_point_2d_label)
+___DEF_GLBL(___L229_c_23_put_2d_return_2d_point_2d_label)
    ___SET_STK(-10,___R1)
    ___SET_STK(-8,___R2)
    ___SET_R1(___STK(-7))
@@ -15667,8 +16820,8 @@ ___DEF_SLBL(58,___L58_c_23_put_2d_return_2d_point_2d_label)
    ___SET_R3(___R1)
    ___SET_R2(___STK(-8))
    ___SET_R1(___STK(-10))
-   ___GOTO(___L211_c_23_put_2d_return_2d_point_2d_label)
-___DEF_GLBL(___L221_c_23_put_2d_return_2d_point_2d_label)
+   ___GOTO(___L220_c_23_put_2d_return_2d_point_2d_label)
+___DEF_GLBL(___L230_c_23_put_2d_return_2d_point_2d_label)
    ___SET_STK(-10,___R1)
    ___SET_STK(-8,___R2)
    ___SET_R1(___STK(-7))
@@ -15679,22 +16832,22 @@ ___DEF_SLBL(59,___L59_c_23_put_2d_return_2d_point_2d_label)
    ___SET_R3(___R1)
    ___SET_R2(___STK(-8))
    ___SET_R1(___STK(-10))
-   ___GOTO(___L211_c_23_put_2d_return_2d_point_2d_label)
+   ___GOTO(___L220_c_23_put_2d_return_2d_point_2d_label)
 ___DEF_SLBL(60,___L60_c_23_put_2d_return_2d_point_2d_label)
    ___IF(___PAIRP(___STK(-5)))
-   ___GOTO(___L210_c_23_put_2d_return_2d_point_2d_label)
+   ___GOTO(___L219_c_23_put_2d_return_2d_point_2d_label)
    ___END_IF
-___DEF_GLBL(___L222_c_23_put_2d_return_2d_point_2d_label)
+___DEF_GLBL(___L231_c_23_put_2d_return_2d_point_2d_label)
    ___ADJFP(-12)
    ___JUMPRET(___STK(3))
-___DEF_GLBL(___L223_c_23_put_2d_return_2d_point_2d_label)
+___DEF_GLBL(___L232_c_23_put_2d_return_2d_point_2d_label)
    ___SET_R2(___STK(-8))
    ___SET_R1(___STK(-4))
    ___SET_R0(___LBL(60))
    ___JUMPPRM(___SET_NARGS(2),___PRM__23__23__2b_)
-___DEF_GLBL(___L224_c_23_put_2d_return_2d_point_2d_label)
+___DEF_GLBL(___L233_c_23_put_2d_return_2d_point_2d_label)
    ___IF(___NOT(___IFLONUMSP(___IFLONUMSP2(___IFLONUMSP1(___STK(-4)),___STK(-8)))))
-   ___GOTO(___L225_c_23_put_2d_return_2d_point_2d_label)
+   ___GOTO(___L234_c_23_put_2d_return_2d_point_2d_label)
    ___END_IF
    ___SET_F64(___F64V1,___F64UNBOXI(___STK(-4)))
    ___SET_F64(___F64V2,___F64UNBOXI(___STK(-8)))
@@ -15703,21 +16856,21 @@ ___DEF_GLBL(___L224_c_23_put_2d_return_2d_point_2d_label)
    ___CHECK_HEAP_FLO(61,4096)
 ___DEF_SLBL(61,___L61_c_23_put_2d_return_2d_point_2d_label)
    ___IF(___PAIRP(___STK(-5)))
-   ___GOTO(___L210_c_23_put_2d_return_2d_point_2d_label)
+   ___GOTO(___L219_c_23_put_2d_return_2d_point_2d_label)
    ___END_IF
-   ___GOTO(___L222_c_23_put_2d_return_2d_point_2d_label)
-___DEF_GLBL(___L225_c_23_put_2d_return_2d_point_2d_label)
+   ___GOTO(___L231_c_23_put_2d_return_2d_point_2d_label)
+___DEF_GLBL(___L234_c_23_put_2d_return_2d_point_2d_label)
    ___SET_R2(___STK(-8))
    ___SET_R1(___STK(-4))
    ___SET_R0(___LBL(50))
    ___JUMPPRM(___SET_NARGS(2),___PRM__23__23__2b_)
-___DEF_GLBL(___L226_c_23_put_2d_return_2d_point_2d_label)
+___DEF_GLBL(___L235_c_23_put_2d_return_2d_point_2d_label)
    ___SET_R1(___STK(-4))
    ___IF(___PAIRP(___STK(-5)))
-   ___GOTO(___L210_c_23_put_2d_return_2d_point_2d_label)
+   ___GOTO(___L219_c_23_put_2d_return_2d_point_2d_label)
    ___END_IF
-   ___GOTO(___L222_c_23_put_2d_return_2d_point_2d_label)
-___DEF_GLBL(___L227_c_23_put_2d_return_2d_point_2d_label)
+   ___GOTO(___L231_c_23_put_2d_return_2d_point_2d_label)
+___DEF_GLBL(___L236_c_23_put_2d_return_2d_point_2d_label)
    ___SET_STK(-1,___R0)
    ___SET_STK(1,___R1)
    ___SET_STK(2,___R2)
@@ -15734,7 +16887,7 @@ ___DEF_SLBL(62,___L62_c_23_put_2d_return_2d_point_2d_label)
    ___SET_R2(___STK(-6))
    ___SET_R0(___STK(-9))
    ___ADJFP(-7)
-   ___GOTO(___L209_c_23_put_2d_return_2d_point_2d_label)
+   ___GOTO(___L218_c_23_put_2d_return_2d_point_2d_label)
 ___DEF_SLBL(63,___L63_c_23_put_2d_return_2d_point_2d_label)
    ___SET_R4(___STK(-5))
    ___SET_R3(___STK(-6))
@@ -15742,9 +16895,9 @@ ___DEF_SLBL(63,___L63_c_23_put_2d_return_2d_point_2d_label)
    ___SET_R0(___STK(-9))
    ___ADJFP(-8)
    ___IF(___FIXNUMP(___STK(0)))
-   ___GOTO(___L208_c_23_put_2d_return_2d_point_2d_label)
+   ___GOTO(___L217_c_23_put_2d_return_2d_point_2d_label)
    ___END_IF
-___DEF_GLBL(___L228_c_23_put_2d_return_2d_point_2d_label)
+___DEF_GLBL(___L237_c_23_put_2d_return_2d_point_2d_label)
    ___SET_STK(-1,___R0)
    ___SET_STK(1,___R1)
    ___SET_STK(2,___R2)
@@ -15761,8 +16914,8 @@ ___DEF_SLBL(64,___L64_c_23_put_2d_return_2d_point_2d_label)
    ___SET_R2(___STK(-6))
    ___SET_R0(___STK(-9))
    ___ADJFP(-7)
-   ___GOTO(___L209_c_23_put_2d_return_2d_point_2d_label)
-___DEF_GLBL(___L229_c_23_put_2d_return_2d_point_2d_label)
+   ___GOTO(___L218_c_23_put_2d_return_2d_point_2d_label)
+___DEF_GLBL(___L238_c_23_put_2d_return_2d_point_2d_label)
    ___SET_STK(0,___R0)
    ___SET_STK(1,___R1)
    ___SET_STK(2,___R2)
@@ -15773,7 +16926,7 @@ ___DEF_GLBL(___L229_c_23_put_2d_return_2d_point_2d_label)
    ___SET_R0(___LBL(63))
    ___ADJFP(9)
    ___JUMPPRM(___SET_NARGS(2),___PRM__23__23__2b_)
-___DEF_GLBL(___L230_c_23_put_2d_return_2d_point_2d_label)
+___DEF_GLBL(___L239_c_23_put_2d_return_2d_point_2d_label)
    ___SET_STK(1,___R0)
    ___SET_STK(2,___R1)
    ___SET_STK(3,___R2)
@@ -15791,10 +16944,10 @@ ___DEF_SLBL(65,___L65_c_23_put_2d_return_2d_point_2d_label)
    ___SET_R0(___STK(-9))
    ___ADJFP(-8)
    ___IF(___FIXNUMP(___STK(0)))
-   ___GOTO(___L208_c_23_put_2d_return_2d_point_2d_label)
+   ___GOTO(___L217_c_23_put_2d_return_2d_point_2d_label)
    ___END_IF
-   ___GOTO(___L228_c_23_put_2d_return_2d_point_2d_label)
-___DEF_GLBL(___L231_c_23_put_2d_return_2d_point_2d_label)
+   ___GOTO(___L237_c_23_put_2d_return_2d_point_2d_label)
+___DEF_GLBL(___L240_c_23_put_2d_return_2d_point_2d_label)
    ___SET_R1(___R3)
    ___ADJFP(-2)
    ___JUMPRET(___R0)
@@ -15802,36 +16955,36 @@ ___DEF_SLBL(66,___L66_c_23_put_2d_return_2d_point_2d_label)
    ___SET_STK(-6,___R1)
    ___SET_R1(___STK(-8))
    ___SET_R0(___LBL(67))
-   ___JUMPGLONOTSAFE(___SET_NARGS(1),255,___G_c_23_frame_2d_size)
+   ___JUMPGLONOTSAFE(___SET_NARGS(1),254,___G_c_23_frame_2d_size)
 ___DEF_SLBL(67,___L67_c_23_put_2d_return_2d_point_2d_label)
    ___SET_STK(-8,___GLO_c_23_cpu_2d_frame_2d_reserve)
    ___IF(___NOT(___FIXNUMSP(___FIXNUMSP2(___FIXNUMSP1(___R1),___STK(-8)))))
-   ___GOTO(___L257_c_23_put_2d_return_2d_point_2d_label)
+   ___GOTO(___L266_c_23_put_2d_return_2d_point_2d_label)
    ___END_IF
    ___IF(___NOT(___FIXSUBP_NOTFALSEP(___R2,___R1,___STK(-8))))
    ___SET_R2(___FAL)
-   ___GOTO(___L256_c_23_put_2d_return_2d_point_2d_label)
+   ___GOTO(___L265_c_23_put_2d_return_2d_point_2d_label)
    ___END_IF
    ___IF(___FIXNUMP(___R2))
-   ___GOTO(___L233_c_23_put_2d_return_2d_point_2d_label)
+   ___GOTO(___L242_c_23_put_2d_return_2d_point_2d_label)
    ___END_IF
-   ___GOTO(___L255_c_23_put_2d_return_2d_point_2d_label)
+   ___GOTO(___L264_c_23_put_2d_return_2d_point_2d_label)
 ___DEF_SLBL(68,___L68_c_23_put_2d_return_2d_point_2d_label)
-___DEF_GLBL(___L232_c_23_put_2d_return_2d_point_2d_label)
+___DEF_GLBL(___L241_c_23_put_2d_return_2d_point_2d_label)
    ___SET_R2(___R1)
    ___IF(___NOT(___FIXNUMP(___R2)))
-   ___GOTO(___L255_c_23_put_2d_return_2d_point_2d_label)
+   ___GOTO(___L264_c_23_put_2d_return_2d_point_2d_label)
    ___END_IF
-___DEF_GLBL(___L233_c_23_put_2d_return_2d_point_2d_label)
+___DEF_GLBL(___L242_c_23_put_2d_return_2d_point_2d_label)
    ___IF(___NOT(___FIXMULPCONSTX_NOTFALSEP(___R1,___FIX(4L),___R2)))
    ___SET_R1(___FAL)
-   ___GOTO(___L254_c_23_put_2d_return_2d_point_2d_label)
+   ___GOTO(___L263_c_23_put_2d_return_2d_point_2d_label)
    ___END_IF
-___DEF_GLBL(___L234_c_23_put_2d_return_2d_point_2d_label)
+___DEF_GLBL(___L243_c_23_put_2d_return_2d_point_2d_label)
    ___SET_STK(-8,___R1)
    ___SET_R1(___STK(-7))
    ___SET_R0(___LBL(76))
-___DEF_GLBL(___L235_c_23_put_2d_return_2d_point_2d_label)
+___DEF_GLBL(___L244_c_23_put_2d_return_2d_point_2d_label)
    ___SET_STK(1,___GLO_c_23_var_2d_name)
    ___SET_STK(2,___R0)
    ___SET_R2(___R1)
@@ -15841,9 +16994,9 @@ ___DEF_GLBL(___L235_c_23_put_2d_return_2d_point_2d_label)
    ___POLL(69)
 ___DEF_SLBL(69,___L69_c_23_put_2d_return_2d_point_2d_label)
    ___IF(___NOT(___PAIRP(___R2)))
-   ___GOTO(___L237_c_23_put_2d_return_2d_point_2d_label)
+   ___GOTO(___L246_c_23_put_2d_return_2d_point_2d_label)
    ___END_IF
-___DEF_GLBL(___L236_c_23_put_2d_return_2d_point_2d_label)
+___DEF_GLBL(___L245_c_23_put_2d_return_2d_point_2d_label)
    ___SET_STK(1,___R0)
    ___SET_STK(2,___R1)
    ___SET_STK(3,___R2)
@@ -15859,9 +17012,9 @@ ___DEF_SLBL(71,___L71_c_23_put_2d_return_2d_point_2d_label)
    ___SET_R1(___STK(-6))
    ___SET_R0(___LBL(72))
    ___IF(___PAIRP(___R2))
-   ___GOTO(___L236_c_23_put_2d_return_2d_point_2d_label)
+   ___GOTO(___L245_c_23_put_2d_return_2d_point_2d_label)
    ___END_IF
-___DEF_GLBL(___L237_c_23_put_2d_return_2d_point_2d_label)
+___DEF_GLBL(___L246_c_23_put_2d_return_2d_point_2d_label)
    ___SET_R1(___NUL)
    ___JUMPRET(___R0)
 ___DEF_SLBL(72,___L72_c_23_put_2d_return_2d_point_2d_label)
@@ -15878,49 +17031,49 @@ ___DEF_SLBL(74,___L74_c_23_put_2d_return_2d_point_2d_label)
    ___POLL(75)
 ___DEF_SLBL(75,___L75_c_23_put_2d_return_2d_point_2d_label)
    ___ADJFP(-8)
-   ___JUMPGLONOTSAFE(___SET_NARGS(2),290,___G_c_23_pos_2d_in_2d_list)
+   ___JUMPGLONOTSAFE(___SET_NARGS(2),289,___G_c_23_pos_2d_in_2d_list)
 ___DEF_SLBL(76,___L76_c_23_put_2d_return_2d_point_2d_label)
    ___IF(___NOT(___FIXNUMP(___STK(-6))))
-   ___GOTO(___L253_c_23_put_2d_return_2d_point_2d_label)
+   ___GOTO(___L262_c_23_put_2d_return_2d_point_2d_label)
    ___END_IF
    ___IF(___NOT(___FIXMULPCONSTX_NOTFALSEP(___R2,___FIX(4096L),___STK(-6))))
    ___SET_R2(___FAL)
-   ___GOTO(___L252_c_23_put_2d_return_2d_point_2d_label)
+   ___GOTO(___L261_c_23_put_2d_return_2d_point_2d_label)
    ___END_IF
    ___IF(___FIXNUMSP(___FIXNUMSP2(___FIXNUMSP1(___R1),___R2)))
-   ___GOTO(___L238_c_23_put_2d_return_2d_point_2d_label)
+   ___GOTO(___L247_c_23_put_2d_return_2d_point_2d_label)
    ___END_IF
-   ___GOTO(___L251_c_23_put_2d_return_2d_point_2d_label)
+   ___GOTO(___L260_c_23_put_2d_return_2d_point_2d_label)
 ___DEF_SLBL(77,___L77_c_23_put_2d_return_2d_point_2d_label)
    ___SET_R2(___R1)
    ___SET_R1(___STK(-7))
    ___IF(___NOT(___FIXNUMSP(___FIXNUMSP2(___FIXNUMSP1(___R1),___R2))))
-   ___GOTO(___L251_c_23_put_2d_return_2d_point_2d_label)
+   ___GOTO(___L260_c_23_put_2d_return_2d_point_2d_label)
    ___END_IF
-___DEF_GLBL(___L238_c_23_put_2d_return_2d_point_2d_label)
+___DEF_GLBL(___L247_c_23_put_2d_return_2d_point_2d_label)
    ___IF(___NOT(___FIXMULPCONSTX_NOTFALSEP(___R3,___FIX(128L),___R1)))
    ___SET_R3(___FAL)
-   ___GOTO(___L250_c_23_put_2d_return_2d_point_2d_label)
+   ___GOTO(___L259_c_23_put_2d_return_2d_point_2d_label)
    ___END_IF
    ___IF(___NOT(___FIXMULP_NOTFALSEP(___R3,___R3,___R2)))
    ___SET_R3(___FAL)
-   ___GOTO(___L249_c_23_put_2d_return_2d_point_2d_label)
+   ___GOTO(___L258_c_23_put_2d_return_2d_point_2d_label)
    ___END_IF
    ___IF(___NOT(___FIXNUMSP(___FIXNUMSP2(___FIXNUMSP1(___STK(-8)),___R3))))
-   ___GOTO(___L248_c_23_put_2d_return_2d_point_2d_label)
+   ___GOTO(___L257_c_23_put_2d_return_2d_point_2d_label)
    ___END_IF
-___DEF_GLBL(___L239_c_23_put_2d_return_2d_point_2d_label)
+___DEF_GLBL(___L248_c_23_put_2d_return_2d_point_2d_label)
    ___IF(___NOT(___FIXADDPCONSTX_NOTFALSEP(___R1,___FIX(1L),___STK(-8))))
    ___SET_R1(___FAL)
-   ___GOTO(___L247_c_23_put_2d_return_2d_point_2d_label)
+   ___GOTO(___L256_c_23_put_2d_return_2d_point_2d_label)
    ___END_IF
    ___IF(___NOT(___FIXADDP_NOTFALSEP(___R1,___R1,___R3)))
    ___SET_R1(___FAL)
-   ___GOTO(___L246_c_23_put_2d_return_2d_point_2d_label)
+   ___GOTO(___L255_c_23_put_2d_return_2d_point_2d_label)
    ___END_IF
-___DEF_GLBL(___L240_c_23_put_2d_return_2d_point_2d_label)
+___DEF_GLBL(___L249_c_23_put_2d_return_2d_point_2d_label)
    ___SET_R3(___R1)
-___DEF_GLBL(___L241_c_23_put_2d_return_2d_point_2d_label)
+___DEF_GLBL(___L250_c_23_put_2d_return_2d_point_2d_label)
    ___SET_R2(___STK(-3))
    ___SET_R1(___STK(-11))
    ___SET_R0(___LBL(80))
@@ -15933,22 +17086,22 @@ ___DEF_SLBL(78,___L78_c_23_put_2d_return_2d_point_2d_label)
    ___SET_R2(___FIX(1L))
    ___POLL(79)
 ___DEF_SLBL(79,___L79_c_23_put_2d_return_2d_point_2d_label)
-   ___JUMPINT(___SET_NARGS(3),___PRC(87),___L_c_23_apply_2d_instruction)
+   ___JUMPINTFIXED(___SET_NARGS(3),___PRC(87),___L_c_23_apply_2d_instruction,___H_c_23_apply_2d_instruction)
 ___DEF_SLBL(80,___L80_c_23_put_2d_return_2d_point_2d_label)
    ___SET_R1(___STK(-7))
    ___SET_R0(___LBL(81))
-   ___JUMPINT(___SET_NARGS(1),___PRC(34),___L_c_23_get_2d_arch_2d_name)
+   ___JUMPINTFIXED(___SET_NARGS(1),___PRC(34),___L_c_23_get_2d_arch_2d_name,___H_c_23_get_2d_arch_2d_name)
 ___DEF_SLBL(81,___L81_c_23_put_2d_return_2d_point_2d_label)
    ___SET_R2(___CNS(17))
    ___SET_R0(___LBL(82))
    ___JUMPPRM(___SET_NARGS(2),___PRM__23__23_member)
 ___DEF_SLBL(82,___L82_c_23_put_2d_return_2d_point_2d_label)
    ___IF(___NOTFALSEP(___R1))
-   ___GOTO(___L243_c_23_put_2d_return_2d_point_2d_label)
+   ___GOTO(___L252_c_23_put_2d_return_2d_point_2d_label)
    ___END_IF
-   ___GOTO(___L242_c_23_put_2d_return_2d_point_2d_label)
+   ___GOTO(___L251_c_23_put_2d_return_2d_point_2d_label)
 ___DEF_SLBL(83,___L83_c_23_put_2d_return_2d_point_2d_label)
-___DEF_GLBL(___L242_c_23_put_2d_return_2d_point_2d_label)
+___DEF_GLBL(___L251_c_23_put_2d_return_2d_point_2d_label)
    ___SET_R2(___STK(-5))
    ___SET_R1(___STK(-7))
    ___SET_R0(___STK(-6))
@@ -15963,11 +17116,11 @@ ___DEF_SLBL(85,___L85_c_23_put_2d_return_2d_point_2d_label)
    ___SET_R2(___FIX(0L))
    ___POLL(86)
 ___DEF_SLBL(86,___L86_c_23_put_2d_return_2d_point_2d_label)
-   ___JUMPINT(___SET_NARGS(3),___PRC(87),___L_c_23_apply_2d_instruction)
-___DEF_GLBL(___L243_c_23_put_2d_return_2d_point_2d_label)
+   ___JUMPINTFIXED(___SET_NARGS(3),___PRC(87),___L_c_23_apply_2d_instruction,___H_c_23_apply_2d_instruction)
+___DEF_GLBL(___L252_c_23_put_2d_return_2d_point_2d_label)
    ___SET_R1(___SYM_subtyped)
    ___SET_R0(___LBL(87))
-   ___JUMPGLONOTSAFE(___SET_NARGS(1),310,___G_c_23_type_2d_tag)
+   ___JUMPGLONOTSAFE(___SET_NARGS(1),309,___G_c_23_type_2d_tag)
 ___DEF_SLBL(87,___L87_c_23_put_2d_return_2d_point_2d_label)
    ___SET_R2(___FIX(1L))
    ___SET_R0(___LBL(88))
@@ -15977,9 +17130,9 @@ ___DEF_SLBL(88,___L88_c_23_put_2d_return_2d_point_2d_label)
    ___SET_R1(___STK(-7))
    ___SET_R0(___LBL(83))
    ___IF(___PAIRP(___R2))
-   ___GOTO(___L244_c_23_put_2d_return_2d_point_2d_label)
+   ___GOTO(___L253_c_23_put_2d_return_2d_point_2d_label)
    ___END_IF
-   ___GOTO(___L245_c_23_put_2d_return_2d_point_2d_label)
+   ___GOTO(___L254_c_23_put_2d_return_2d_point_2d_label)
 ___DEF_SLBL(89,___L89_c_23_put_2d_return_2d_point_2d_label)
    ___SET_R2(___CDR(___STK(-5)))
    ___SET_R1(___STK(-6))
@@ -15988,9 +17141,9 @@ ___DEF_SLBL(89,___L89_c_23_put_2d_return_2d_point_2d_label)
    ___POLL(90)
 ___DEF_SLBL(90,___L90_c_23_put_2d_return_2d_point_2d_label)
    ___IF(___NOT(___PAIRP(___R2)))
-   ___GOTO(___L245_c_23_put_2d_return_2d_point_2d_label)
+   ___GOTO(___L254_c_23_put_2d_return_2d_point_2d_label)
    ___END_IF
-___DEF_GLBL(___L244_c_23_put_2d_return_2d_point_2d_label)
+___DEF_GLBL(___L253_c_23_put_2d_return_2d_point_2d_label)
    ___SET_STK(1,___R0)
    ___SET_STK(2,___R1)
    ___SET_STK(3,___R2)
@@ -16008,43 +17161,43 @@ ___DEF_SLBL(92,___L92_c_23_put_2d_return_2d_point_2d_label)
    ___SET_R2(___FIX(1L))
    ___POLL(93)
 ___DEF_SLBL(93,___L93_c_23_put_2d_return_2d_point_2d_label)
-   ___JUMPINT(___SET_NARGS(3),___PRC(87),___L_c_23_apply_2d_instruction)
-___DEF_GLBL(___L245_c_23_put_2d_return_2d_point_2d_label)
+   ___JUMPINTFIXED(___SET_NARGS(3),___PRC(87),___L_c_23_apply_2d_instruction,___H_c_23_apply_2d_instruction)
+___DEF_GLBL(___L254_c_23_put_2d_return_2d_point_2d_label)
    ___SET_R1(___VOID)
    ___JUMPRET(___R0)
-___DEF_GLBL(___L246_c_23_put_2d_return_2d_point_2d_label)
+___DEF_GLBL(___L255_c_23_put_2d_return_2d_point_2d_label)
    ___SET_R2(___STK(-8))
    ___SET_R1(___FIX(1L))
    ___SET_R0(___LBL(94))
    ___JUMPPRM(___SET_NARGS(3),___PRM__23__23__2b_)
 ___DEF_SLBL(94,___L94_c_23_put_2d_return_2d_point_2d_label)
-   ___GOTO(___L240_c_23_put_2d_return_2d_point_2d_label)
-___DEF_GLBL(___L247_c_23_put_2d_return_2d_point_2d_label)
+   ___GOTO(___L249_c_23_put_2d_return_2d_point_2d_label)
+___DEF_GLBL(___L256_c_23_put_2d_return_2d_point_2d_label)
    ___SET_R2(___STK(-8))
    ___SET_R1(___FIX(1L))
    ___SET_R0(___LBL(95))
    ___JUMPPRM(___SET_NARGS(3),___PRM__23__23__2b_)
 ___DEF_SLBL(95,___L95_c_23_put_2d_return_2d_point_2d_label)
-   ___GOTO(___L240_c_23_put_2d_return_2d_point_2d_label)
+   ___GOTO(___L249_c_23_put_2d_return_2d_point_2d_label)
 ___DEF_SLBL(96,___L96_c_23_put_2d_return_2d_point_2d_label)
    ___SET_R3(___R1)
    ___IF(___FIXNUMSP(___FIXNUMSP2(___FIXNUMSP1(___STK(-8)),___R3)))
-   ___GOTO(___L239_c_23_put_2d_return_2d_point_2d_label)
+   ___GOTO(___L248_c_23_put_2d_return_2d_point_2d_label)
    ___END_IF
-___DEF_GLBL(___L248_c_23_put_2d_return_2d_point_2d_label)
+___DEF_GLBL(___L257_c_23_put_2d_return_2d_point_2d_label)
    ___SET_R2(___STK(-8))
    ___SET_R1(___FIX(1L))
    ___SET_R0(___LBL(97))
    ___JUMPPRM(___SET_NARGS(3),___PRM__23__23__2b_)
 ___DEF_SLBL(97,___L97_c_23_put_2d_return_2d_point_2d_label)
-   ___GOTO(___L240_c_23_put_2d_return_2d_point_2d_label)
-___DEF_GLBL(___L249_c_23_put_2d_return_2d_point_2d_label)
+   ___GOTO(___L249_c_23_put_2d_return_2d_point_2d_label)
+___DEF_GLBL(___L258_c_23_put_2d_return_2d_point_2d_label)
    ___SET_R3(___R2)
    ___SET_R2(___R1)
    ___SET_R1(___FIX(128L))
    ___SET_R0(___LBL(96))
    ___JUMPPRM(___SET_NARGS(3),___PRM__23__23__2a_)
-___DEF_GLBL(___L250_c_23_put_2d_return_2d_point_2d_label)
+___DEF_GLBL(___L259_c_23_put_2d_return_2d_point_2d_label)
    ___SET_R3(___R2)
    ___SET_R2(___R1)
    ___SET_R1(___FIX(128L))
@@ -16053,16 +17206,16 @@ ___DEF_GLBL(___L250_c_23_put_2d_return_2d_point_2d_label)
 ___DEF_SLBL(98,___L98_c_23_put_2d_return_2d_point_2d_label)
    ___SET_R3(___R1)
    ___IF(___FIXNUMSP(___FIXNUMSP2(___FIXNUMSP1(___STK(-8)),___R3)))
-   ___GOTO(___L239_c_23_put_2d_return_2d_point_2d_label)
-   ___END_IF
    ___GOTO(___L248_c_23_put_2d_return_2d_point_2d_label)
+   ___END_IF
+   ___GOTO(___L257_c_23_put_2d_return_2d_point_2d_label)
 ___DEF_SLBL(99,___L99_c_23_put_2d_return_2d_point_2d_label)
    ___SET_R2(___R1)
    ___SET_R1(___STK(-7))
    ___IF(___FIXNUMSP(___FIXNUMSP2(___FIXNUMSP1(___R1),___R2)))
-   ___GOTO(___L238_c_23_put_2d_return_2d_point_2d_label)
+   ___GOTO(___L247_c_23_put_2d_return_2d_point_2d_label)
    ___END_IF
-___DEF_GLBL(___L251_c_23_put_2d_return_2d_point_2d_label)
+___DEF_GLBL(___L260_c_23_put_2d_return_2d_point_2d_label)
    ___SET_R3(___R2)
    ___SET_R2(___R1)
    ___SET_R1(___FIX(128L))
@@ -16071,45 +17224,45 @@ ___DEF_GLBL(___L251_c_23_put_2d_return_2d_point_2d_label)
 ___DEF_SLBL(100,___L100_c_23_put_2d_return_2d_point_2d_label)
    ___SET_R3(___R1)
    ___IF(___FIXNUMSP(___FIXNUMSP2(___FIXNUMSP1(___STK(-8)),___R3)))
-   ___GOTO(___L239_c_23_put_2d_return_2d_point_2d_label)
-   ___END_IF
    ___GOTO(___L248_c_23_put_2d_return_2d_point_2d_label)
-___DEF_GLBL(___L252_c_23_put_2d_return_2d_point_2d_label)
+   ___END_IF
+   ___GOTO(___L257_c_23_put_2d_return_2d_point_2d_label)
+___DEF_GLBL(___L261_c_23_put_2d_return_2d_point_2d_label)
    ___SET_STK(-7,___R1)
    ___SET_R2(___STK(-6))
    ___SET_R1(___FIX(4096L))
    ___SET_R0(___LBL(77))
    ___JUMPPRM(___SET_NARGS(2),___PRM__23__23__2a_)
-___DEF_GLBL(___L253_c_23_put_2d_return_2d_point_2d_label)
+___DEF_GLBL(___L262_c_23_put_2d_return_2d_point_2d_label)
    ___SET_STK(-7,___R1)
    ___SET_R2(___STK(-6))
    ___SET_R1(___FIX(4096L))
    ___SET_R0(___LBL(99))
    ___JUMPPRM(___SET_NARGS(2),___PRM__23__23__2a_)
-___DEF_GLBL(___L254_c_23_put_2d_return_2d_point_2d_label)
+___DEF_GLBL(___L263_c_23_put_2d_return_2d_point_2d_label)
    ___SET_R1(___FIX(4L))
    ___SET_R0(___LBL(101))
    ___JUMPPRM(___SET_NARGS(2),___PRM__23__23__2a_)
 ___DEF_SLBL(101,___L101_c_23_put_2d_return_2d_point_2d_label)
-   ___GOTO(___L234_c_23_put_2d_return_2d_point_2d_label)
+   ___GOTO(___L243_c_23_put_2d_return_2d_point_2d_label)
 ___DEF_SLBL(102,___L102_c_23_put_2d_return_2d_point_2d_label)
    ___SET_R2(___R1)
    ___IF(___FIXNUMP(___R2))
-   ___GOTO(___L233_c_23_put_2d_return_2d_point_2d_label)
+   ___GOTO(___L242_c_23_put_2d_return_2d_point_2d_label)
    ___END_IF
-___DEF_GLBL(___L255_c_23_put_2d_return_2d_point_2d_label)
+___DEF_GLBL(___L264_c_23_put_2d_return_2d_point_2d_label)
    ___SET_R1(___FIX(4L))
    ___SET_R0(___LBL(103))
    ___JUMPPRM(___SET_NARGS(2),___PRM__23__23__2a_)
 ___DEF_SLBL(103,___L103_c_23_put_2d_return_2d_point_2d_label)
-   ___GOTO(___L234_c_23_put_2d_return_2d_point_2d_label)
-___DEF_GLBL(___L256_c_23_put_2d_return_2d_point_2d_label)
+   ___GOTO(___L243_c_23_put_2d_return_2d_point_2d_label)
+___DEF_GLBL(___L265_c_23_put_2d_return_2d_point_2d_label)
    ___SET_R2(___STK(-8))
    ___SET_R0(___LBL(102))
    ___JUMPPRM(___SET_NARGS(2),___PRM__23__23__2d_)
-___DEF_GLBL(___L257_c_23_put_2d_return_2d_point_2d_label)
+___DEF_GLBL(___L266_c_23_put_2d_return_2d_point_2d_label)
    ___IF(___NOT(___IFLONUMSP(___IFLONUMSP2(___IFLONUMSP1(___R1),___STK(-8)))))
-   ___GOTO(___L258_c_23_put_2d_return_2d_point_2d_label)
+   ___GOTO(___L267_c_23_put_2d_return_2d_point_2d_label)
    ___END_IF
    ___SET_F64(___F64V1,___F64UNBOXI(___R1))
    ___SET_F64(___F64V2,___F64UNBOXI(___STK(-8)))
@@ -16117,8 +17270,8 @@ ___DEF_GLBL(___L257_c_23_put_2d_return_2d_point_2d_label)
    ___SET_R1(___F64BOX(___F64V3))
    ___CHECK_HEAP_FLO(104,4096)
 ___DEF_SLBL(104,___L104_c_23_put_2d_return_2d_point_2d_label)
-   ___GOTO(___L232_c_23_put_2d_return_2d_point_2d_label)
-___DEF_GLBL(___L258_c_23_put_2d_return_2d_point_2d_label)
+   ___GOTO(___L241_c_23_put_2d_return_2d_point_2d_label)
+___DEF_GLBL(___L267_c_23_put_2d_return_2d_point_2d_label)
    ___SET_R2(___STK(-8))
    ___SET_R0(___LBL(68))
    ___JUMPPRM(___SET_NARGS(2),___PRM__23__23__2d_)
@@ -16132,64 +17285,64 @@ ___DEF_SLBL(105,___L105_c_23_put_2d_return_2d_point_2d_label)
    ___POLL(106)
 ___DEF_SLBL(106,___L106_c_23_put_2d_return_2d_point_2d_label)
    ___ADJFP(-1)
-   ___JUMPGLONOTSAFE(___SET_NARGS(2),253,___G_c_23_frame_2d_live_3f_)
+   ___JUMPGLONOTSAFE(___SET_NARGS(2),252,___G_c_23_frame_2d_live_3f_)
 ___DEF_SLBL(107,___L107_c_23_put_2d_return_2d_point_2d_label)
    ___IF(___NOT(___FIXNUMP(___STK(-6))))
-   ___GOTO(___L270_c_23_put_2d_return_2d_point_2d_label)
+   ___GOTO(___L279_c_23_put_2d_return_2d_point_2d_label)
    ___END_IF
    ___IF(___FIXMULPCONSTX_NOTFALSEP(___R2,___FIX(4L),___STK(-6)))
-   ___GOTO(___L259_c_23_put_2d_return_2d_point_2d_label)
+   ___GOTO(___L268_c_23_put_2d_return_2d_point_2d_label)
    ___END_IF
    ___SET_R2(___FAL)
-   ___GOTO(___L269_c_23_put_2d_return_2d_point_2d_label)
+   ___GOTO(___L278_c_23_put_2d_return_2d_point_2d_label)
 ___DEF_SLBL(108,___L108_c_23_put_2d_return_2d_point_2d_label)
    ___SET_R2(___R1)
    ___SET_R1(___STK(-8))
-___DEF_GLBL(___L259_c_23_put_2d_return_2d_point_2d_label)
+___DEF_GLBL(___L268_c_23_put_2d_return_2d_point_2d_label)
    ___SET_STK(-8,___R1)
    ___SET_STK(-7,___R2)
    ___SET_R1(___STK(-4))
    ___SET_R0(___LBL(109))
-   ___GOTO(___L235_c_23_put_2d_return_2d_point_2d_label)
+   ___GOTO(___L244_c_23_put_2d_return_2d_point_2d_label)
 ___DEF_SLBL(109,___L109_c_23_put_2d_return_2d_point_2d_label)
    ___IF(___NOT(___FIXNUMP(___R1)))
-   ___GOTO(___L268_c_23_put_2d_return_2d_point_2d_label)
+   ___GOTO(___L277_c_23_put_2d_return_2d_point_2d_label)
    ___END_IF
    ___IF(___NOT(___FIXMULPCONSTX_NOTFALSEP(___R2,___FIX(128L),___R1)))
    ___SET_R2(___FAL)
-   ___GOTO(___L267_c_23_put_2d_return_2d_point_2d_label)
+   ___GOTO(___L276_c_23_put_2d_return_2d_point_2d_label)
    ___END_IF
    ___IF(___FIXNUMP(___STK(-8)))
-   ___GOTO(___L260_c_23_put_2d_return_2d_point_2d_label)
+   ___GOTO(___L269_c_23_put_2d_return_2d_point_2d_label)
    ___END_IF
-   ___GOTO(___L266_c_23_put_2d_return_2d_point_2d_label)
+   ___GOTO(___L275_c_23_put_2d_return_2d_point_2d_label)
 ___DEF_SLBL(110,___L110_c_23_put_2d_return_2d_point_2d_label)
    ___SET_R2(___R1)
    ___IF(___NOT(___FIXNUMP(___STK(-8))))
-   ___GOTO(___L266_c_23_put_2d_return_2d_point_2d_label)
+   ___GOTO(___L275_c_23_put_2d_return_2d_point_2d_label)
    ___END_IF
-___DEF_GLBL(___L260_c_23_put_2d_return_2d_point_2d_label)
+___DEF_GLBL(___L269_c_23_put_2d_return_2d_point_2d_label)
    ___IF(___NOT(___FIXMULPCONSTX_NOTFALSEP(___R1,___FIX(4096L),___STK(-8))))
    ___SET_R1(___FAL)
-   ___GOTO(___L265_c_23_put_2d_return_2d_point_2d_label)
+   ___GOTO(___L274_c_23_put_2d_return_2d_point_2d_label)
    ___END_IF
    ___IF(___NOT(___FIXNUMP(___STK(-7))))
-   ___GOTO(___L264_c_23_put_2d_return_2d_point_2d_label)
+   ___GOTO(___L273_c_23_put_2d_return_2d_point_2d_label)
    ___END_IF
-___DEF_GLBL(___L261_c_23_put_2d_return_2d_point_2d_label)
+___DEF_GLBL(___L270_c_23_put_2d_return_2d_point_2d_label)
    ___IF(___NOT(___FIXNUMSP(___FIXNUMSP2(___FIXNUMSP1(___R2),___R1))))
-   ___GOTO(___L264_c_23_put_2d_return_2d_point_2d_label)
+   ___GOTO(___L273_c_23_put_2d_return_2d_point_2d_label)
    ___END_IF
    ___IF(___NOT(___FIXADDPCONSTX_NOTFALSEP(___R3,___FIX(2L),___STK(-7))))
    ___SET_R3(___FAL)
-   ___GOTO(___L263_c_23_put_2d_return_2d_point_2d_label)
+   ___GOTO(___L272_c_23_put_2d_return_2d_point_2d_label)
    ___END_IF
    ___IF(___NOT(___FIXADDP_NOTFALSEP(___R3,___R3,___R2)))
    ___SET_R3(___FAL)
-   ___GOTO(___L262_c_23_put_2d_return_2d_point_2d_label)
+   ___GOTO(___L271_c_23_put_2d_return_2d_point_2d_label)
    ___END_IF
    ___IF(___FIXADDP_NOTFALSEP(___R3,___R3,___R1))
-   ___GOTO(___L241_c_23_put_2d_return_2d_point_2d_label)
+   ___GOTO(___L250_c_23_put_2d_return_2d_point_2d_label)
    ___END_IF
    ___SET_R3(___FAL)
    ___SET_STK(1,___FIX(2L))
@@ -16200,8 +17353,8 @@ ___DEF_GLBL(___L261_c_23_put_2d_return_2d_point_2d_label)
    ___JUMPPRM(___SET_NARGS(4),___PRM__23__23__2b_)
 ___DEF_SLBL(111,___L111_c_23_put_2d_return_2d_point_2d_label)
    ___SET_R3(___R1)
-   ___GOTO(___L241_c_23_put_2d_return_2d_point_2d_label)
-___DEF_GLBL(___L262_c_23_put_2d_return_2d_point_2d_label)
+   ___GOTO(___L250_c_23_put_2d_return_2d_point_2d_label)
+___DEF_GLBL(___L271_c_23_put_2d_return_2d_point_2d_label)
    ___SET_STK(1,___FIX(2L))
    ___SET_R3(___R1)
    ___SET_R1(___STK(-7))
@@ -16210,8 +17363,8 @@ ___DEF_GLBL(___L262_c_23_put_2d_return_2d_point_2d_label)
    ___JUMPPRM(___SET_NARGS(4),___PRM__23__23__2b_)
 ___DEF_SLBL(112,___L112_c_23_put_2d_return_2d_point_2d_label)
    ___SET_R3(___R1)
-   ___GOTO(___L241_c_23_put_2d_return_2d_point_2d_label)
-___DEF_GLBL(___L263_c_23_put_2d_return_2d_point_2d_label)
+   ___GOTO(___L250_c_23_put_2d_return_2d_point_2d_label)
+___DEF_GLBL(___L272_c_23_put_2d_return_2d_point_2d_label)
    ___SET_STK(1,___FIX(2L))
    ___SET_R3(___R1)
    ___SET_R1(___STK(-7))
@@ -16220,13 +17373,13 @@ ___DEF_GLBL(___L263_c_23_put_2d_return_2d_point_2d_label)
    ___JUMPPRM(___SET_NARGS(4),___PRM__23__23__2b_)
 ___DEF_SLBL(113,___L113_c_23_put_2d_return_2d_point_2d_label)
    ___SET_R3(___R1)
-   ___GOTO(___L241_c_23_put_2d_return_2d_point_2d_label)
+   ___GOTO(___L250_c_23_put_2d_return_2d_point_2d_label)
 ___DEF_SLBL(114,___L114_c_23_put_2d_return_2d_point_2d_label)
    ___SET_R2(___STK(-6))
    ___IF(___FIXNUMP(___STK(-7)))
-   ___GOTO(___L261_c_23_put_2d_return_2d_point_2d_label)
+   ___GOTO(___L270_c_23_put_2d_return_2d_point_2d_label)
    ___END_IF
-___DEF_GLBL(___L264_c_23_put_2d_return_2d_point_2d_label)
+___DEF_GLBL(___L273_c_23_put_2d_return_2d_point_2d_label)
    ___SET_STK(1,___FIX(2L))
    ___SET_R3(___R1)
    ___SET_R1(___STK(-7))
@@ -16235,8 +17388,8 @@ ___DEF_GLBL(___L264_c_23_put_2d_return_2d_point_2d_label)
    ___JUMPPRM(___SET_NARGS(4),___PRM__23__23__2b_)
 ___DEF_SLBL(115,___L115_c_23_put_2d_return_2d_point_2d_label)
    ___SET_R3(___R1)
-   ___GOTO(___L241_c_23_put_2d_return_2d_point_2d_label)
-___DEF_GLBL(___L265_c_23_put_2d_return_2d_point_2d_label)
+   ___GOTO(___L250_c_23_put_2d_return_2d_point_2d_label)
+___DEF_GLBL(___L274_c_23_put_2d_return_2d_point_2d_label)
    ___SET_STK(-6,___R2)
    ___SET_R2(___STK(-8))
    ___SET_R1(___FIX(4096L))
@@ -16245,9 +17398,9 @@ ___DEF_GLBL(___L265_c_23_put_2d_return_2d_point_2d_label)
 ___DEF_SLBL(116,___L116_c_23_put_2d_return_2d_point_2d_label)
    ___SET_R2(___R1)
    ___IF(___FIXNUMP(___STK(-8)))
-   ___GOTO(___L260_c_23_put_2d_return_2d_point_2d_label)
+   ___GOTO(___L269_c_23_put_2d_return_2d_point_2d_label)
    ___END_IF
-___DEF_GLBL(___L266_c_23_put_2d_return_2d_point_2d_label)
+___DEF_GLBL(___L275_c_23_put_2d_return_2d_point_2d_label)
    ___SET_STK(-6,___R2)
    ___SET_R2(___STK(-8))
    ___SET_R1(___FIX(4096L))
@@ -16256,26 +17409,26 @@ ___DEF_GLBL(___L266_c_23_put_2d_return_2d_point_2d_label)
 ___DEF_SLBL(117,___L117_c_23_put_2d_return_2d_point_2d_label)
    ___SET_R2(___STK(-6))
    ___IF(___FIXNUMP(___STK(-7)))
-   ___GOTO(___L261_c_23_put_2d_return_2d_point_2d_label)
+   ___GOTO(___L270_c_23_put_2d_return_2d_point_2d_label)
    ___END_IF
-   ___GOTO(___L264_c_23_put_2d_return_2d_point_2d_label)
-___DEF_GLBL(___L267_c_23_put_2d_return_2d_point_2d_label)
+   ___GOTO(___L273_c_23_put_2d_return_2d_point_2d_label)
+___DEF_GLBL(___L276_c_23_put_2d_return_2d_point_2d_label)
    ___SET_R2(___R1)
    ___SET_R1(___FIX(128L))
    ___SET_R0(___LBL(110))
    ___JUMPPRM(___SET_NARGS(2),___PRM__23__23__2a_)
-___DEF_GLBL(___L268_c_23_put_2d_return_2d_point_2d_label)
+___DEF_GLBL(___L277_c_23_put_2d_return_2d_point_2d_label)
    ___SET_R2(___R1)
    ___SET_R1(___FIX(128L))
    ___SET_R0(___LBL(116))
    ___JUMPPRM(___SET_NARGS(2),___PRM__23__23__2a_)
-___DEF_GLBL(___L269_c_23_put_2d_return_2d_point_2d_label)
+___DEF_GLBL(___L278_c_23_put_2d_return_2d_point_2d_label)
    ___SET_STK(-8,___R1)
    ___SET_R2(___STK(-6))
    ___SET_R1(___FIX(4L))
    ___SET_R0(___LBL(108))
    ___JUMPPRM(___SET_NARGS(2),___PRM__23__23__2a_)
-___DEF_GLBL(___L270_c_23_put_2d_return_2d_point_2d_label)
+___DEF_GLBL(___L279_c_23_put_2d_return_2d_point_2d_label)
    ___SET_STK(-8,___R1)
    ___SET_R2(___STK(-6))
    ___SET_R1(___FIX(4L))
@@ -16284,7 +17437,7 @@ ___DEF_GLBL(___L270_c_23_put_2d_return_2d_point_2d_label)
 ___DEF_SLBL(118,___L118_c_23_put_2d_return_2d_point_2d_label)
    ___SET_R2(___R1)
    ___SET_R1(___STK(-8))
-   ___GOTO(___L259_c_23_put_2d_return_2d_point_2d_label)
+   ___GOTO(___L268_c_23_put_2d_return_2d_point_2d_label)
 ___DEF_SLBL(119,___L119_c_23_put_2d_return_2d_point_2d_label)
    ___IF_NARGS_EQ(2,___NOTHING)
    ___WRONG_NARGS(119,2,0,0)
@@ -16298,43 +17451,43 @@ ___DEF_SLBL(119,___L119_c_23_put_2d_return_2d_point_2d_label)
    ___POLL(120)
 ___DEF_SLBL(120,___L120_c_23_put_2d_return_2d_point_2d_label)
    ___SET_R0(___LBL(121))
-   ___JUMPGLONOTSAFE(___SET_NARGS(2),253,___G_c_23_frame_2d_live_3f_)
+   ___JUMPGLONOTSAFE(___SET_NARGS(2),252,___G_c_23_frame_2d_live_3f_)
 ___DEF_SLBL(121,___L121_c_23_put_2d_return_2d_point_2d_label)
    ___IF(___NOTFALSEP(___R1))
-   ___GOTO(___L280_c_23_put_2d_return_2d_point_2d_label)
+   ___GOTO(___L289_c_23_put_2d_return_2d_point_2d_label)
    ___END_IF
    ___SET_R0(___CLO(___STK(-5),1))
    ___IF(___NOT(___FIXNUMSP(___FIXNUMSP2(___FIXNUMSP1(___STK(-6)),___R0))))
-   ___GOTO(___L278_c_23_put_2d_return_2d_point_2d_label)
+   ___GOTO(___L287_c_23_put_2d_return_2d_point_2d_label)
    ___END_IF
    ___SET_R0(___CLO(___STK(-5),1))
    ___IF(___NOT(___FIXSUBP_NOTFALSEP(___R1,___STK(-6),___R0)))
    ___SET_R1(___FAL)
-   ___GOTO(___L277_c_23_put_2d_return_2d_point_2d_label)
+   ___GOTO(___L286_c_23_put_2d_return_2d_point_2d_label)
    ___END_IF
    ___IF(___FIXNUMP(___R1))
-   ___GOTO(___L271_c_23_put_2d_return_2d_point_2d_label)
+   ___GOTO(___L280_c_23_put_2d_return_2d_point_2d_label)
    ___END_IF
-   ___GOTO(___L276_c_23_put_2d_return_2d_point_2d_label)
+   ___GOTO(___L285_c_23_put_2d_return_2d_point_2d_label)
 ___DEF_SLBL(122,___L122_c_23_put_2d_return_2d_point_2d_label)
    ___IF(___NOT(___FIXNUMP(___R1)))
-   ___GOTO(___L276_c_23_put_2d_return_2d_point_2d_label)
+   ___GOTO(___L285_c_23_put_2d_return_2d_point_2d_label)
    ___END_IF
-___DEF_GLBL(___L271_c_23_put_2d_return_2d_point_2d_label)
+___DEF_GLBL(___L280_c_23_put_2d_return_2d_point_2d_label)
    ___SET_R2(___BOOLEAN(___FIXGE(___R1,___FIX(0L))))
-___DEF_GLBL(___L272_c_23_put_2d_return_2d_point_2d_label)
+___DEF_GLBL(___L281_c_23_put_2d_return_2d_point_2d_label)
    ___SET_STK(-6,___R1)
    ___SET_R1(___R2)
    ___IF(___NOT(___NOTFALSEP(___R1)))
-   ___GOTO(___L275_c_23_put_2d_return_2d_point_2d_label)
+   ___GOTO(___L284_c_23_put_2d_return_2d_point_2d_label)
    ___END_IF
    ___SET_R0(___CLO(___STK(-5),3))
    ___IF(___FIXNUMSP(___FIXNUMSP2(___FIXNUMSP1(___STK(-6)),___R0)))
-   ___GOTO(___L274_c_23_put_2d_return_2d_point_2d_label)
+   ___GOTO(___L283_c_23_put_2d_return_2d_point_2d_label)
    ___END_IF
    ___SET_R0(___CLO(___STK(-5),3))
    ___IF(___IFLONUMSP(___IFLONUMSP2(___IFLONUMSP1(___STK(-6)),___R0)))
-   ___GOTO(___L273_c_23_put_2d_return_2d_point_2d_label)
+   ___GOTO(___L282_c_23_put_2d_return_2d_point_2d_label)
    ___END_IF
    ___SET_R2(___CLO(___STK(-5),3))
    ___SET_R1(___STK(-6))
@@ -16343,26 +17496,26 @@ ___DEF_GLBL(___L272_c_23_put_2d_return_2d_point_2d_label)
 ___DEF_SLBL(123,___L123_c_23_put_2d_return_2d_point_2d_label)
    ___ADJFP(-8)
    ___JUMPPRM(___SET_NARGS(2),___PRM__23__23__3c__3d_)
-___DEF_GLBL(___L273_c_23_put_2d_return_2d_point_2d_label)
+___DEF_GLBL(___L282_c_23_put_2d_return_2d_point_2d_label)
    ___SET_R0(___CLO(___STK(-5),3))
    ___SET_F64(___F64V1,___F64UNBOXI(___STK(-6)))
    ___SET_F64(___F64V2,___F64UNBOXI(___R0))
    ___SET_R1(___BOOLEAN(___F64LE(___F64V1,___F64V2)))
    ___ADJFP(-8)
    ___JUMPRET(___STK(1))
-___DEF_GLBL(___L274_c_23_put_2d_return_2d_point_2d_label)
+___DEF_GLBL(___L283_c_23_put_2d_return_2d_point_2d_label)
    ___SET_R0(___CLO(___STK(-5),3))
    ___SET_R1(___BOOLEAN(___FIXLE(___STK(-6),___R0)))
    ___ADJFP(-8)
    ___JUMPRET(___STK(1))
-___DEF_GLBL(___L275_c_23_put_2d_return_2d_point_2d_label)
+___DEF_GLBL(___L284_c_23_put_2d_return_2d_point_2d_label)
    ___ADJFP(-8)
    ___JUMPRET(___STK(1))
 ___DEF_SLBL(124,___L124_c_23_put_2d_return_2d_point_2d_label)
    ___IF(___FIXNUMP(___R1))
-   ___GOTO(___L271_c_23_put_2d_return_2d_point_2d_label)
+   ___GOTO(___L280_c_23_put_2d_return_2d_point_2d_label)
    ___END_IF
-___DEF_GLBL(___L276_c_23_put_2d_return_2d_point_2d_label)
+___DEF_GLBL(___L285_c_23_put_2d_return_2d_point_2d_label)
    ___SET_STK(-6,___R1)
    ___SET_R2(___FIX(0L))
    ___SET_R0(___LBL(125))
@@ -16370,16 +17523,16 @@ ___DEF_GLBL(___L276_c_23_put_2d_return_2d_point_2d_label)
 ___DEF_SLBL(125,___L125_c_23_put_2d_return_2d_point_2d_label)
    ___SET_R2(___R1)
    ___SET_R1(___STK(-6))
-   ___GOTO(___L272_c_23_put_2d_return_2d_point_2d_label)
-___DEF_GLBL(___L277_c_23_put_2d_return_2d_point_2d_label)
+   ___GOTO(___L281_c_23_put_2d_return_2d_point_2d_label)
+___DEF_GLBL(___L286_c_23_put_2d_return_2d_point_2d_label)
    ___SET_R2(___CLO(___STK(-5),1))
    ___SET_R1(___STK(-6))
    ___SET_R0(___LBL(124))
    ___JUMPPRM(___SET_NARGS(2),___PRM__23__23__2d_)
-___DEF_GLBL(___L278_c_23_put_2d_return_2d_point_2d_label)
+___DEF_GLBL(___L287_c_23_put_2d_return_2d_point_2d_label)
    ___SET_R0(___CLO(___STK(-5),1))
    ___IF(___NOT(___IFLONUMSP(___IFLONUMSP2(___IFLONUMSP1(___STK(-6)),___R0))))
-   ___GOTO(___L279_c_23_put_2d_return_2d_point_2d_label)
+   ___GOTO(___L288_c_23_put_2d_return_2d_point_2d_label)
    ___END_IF
    ___SET_R0(___CLO(___STK(-5),1))
    ___SET_F64(___F64V1,___F64UNBOXI(___STK(-6)))
@@ -16388,75 +17541,75 @@ ___DEF_GLBL(___L278_c_23_put_2d_return_2d_point_2d_label)
    ___SET_R1(___F64BOX(___F64V3))
    ___CHECK_HEAP_FLO(126,4096)
 ___DEF_SLBL(126,___L126_c_23_put_2d_return_2d_point_2d_label)
-   ___GOTO(___L276_c_23_put_2d_return_2d_point_2d_label)
-___DEF_GLBL(___L279_c_23_put_2d_return_2d_point_2d_label)
+   ___GOTO(___L285_c_23_put_2d_return_2d_point_2d_label)
+___DEF_GLBL(___L288_c_23_put_2d_return_2d_point_2d_label)
    ___SET_R2(___CLO(___STK(-5),1))
    ___SET_R1(___STK(-6))
    ___SET_R0(___LBL(122))
    ___JUMPPRM(___SET_NARGS(2),___PRM__23__23__2d_)
-___DEF_GLBL(___L280_c_23_put_2d_return_2d_point_2d_label)
+___DEF_GLBL(___L289_c_23_put_2d_return_2d_point_2d_label)
    ___ADJFP(-8)
    ___JUMPRET(___STK(1))
-___DEF_GLBL(___L281_c_23_put_2d_return_2d_point_2d_label)
+___DEF_GLBL(___L290_c_23_put_2d_return_2d_point_2d_label)
    ___IF(___FIXNUMP(___R1))
-   ___GOTO(___L282_c_23_put_2d_return_2d_point_2d_label)
+   ___GOTO(___L291_c_23_put_2d_return_2d_point_2d_label)
    ___END_IF
-   ___GOTO(___L311_c_23_put_2d_return_2d_point_2d_label)
+   ___GOTO(___L320_c_23_put_2d_return_2d_point_2d_label)
 ___DEF_SLBL(127,___L127_c_23_put_2d_return_2d_point_2d_label)
    ___IF(___NOTFALSEP(___R1))
-   ___GOTO(___L204_c_23_put_2d_return_2d_point_2d_label)
+   ___GOTO(___L213_c_23_put_2d_return_2d_point_2d_label)
    ___END_IF
    ___SET_R1(___STK(-5))
    ___IF(___NOT(___FIXNUMP(___R1)))
-   ___GOTO(___L311_c_23_put_2d_return_2d_point_2d_label)
+   ___GOTO(___L320_c_23_put_2d_return_2d_point_2d_label)
    ___END_IF
-___DEF_GLBL(___L282_c_23_put_2d_return_2d_point_2d_label)
+___DEF_GLBL(___L291_c_23_put_2d_return_2d_point_2d_label)
    ___IF(___NOT(___FIXLT(___R1,___FIX(0L))))
-   ___GOTO(___L306_c_23_put_2d_return_2d_point_2d_label)
+   ___GOTO(___L315_c_23_put_2d_return_2d_point_2d_label)
    ___END_IF
    ___IF(___NOT(___FIXNUMP(___R1)))
-   ___GOTO(___L304_c_23_put_2d_return_2d_point_2d_label)
+   ___GOTO(___L313_c_23_put_2d_return_2d_point_2d_label)
    ___END_IF
-___DEF_GLBL(___L283_c_23_put_2d_return_2d_point_2d_label)
+___DEF_GLBL(___L292_c_23_put_2d_return_2d_point_2d_label)
    ___IF(___NOT(___FIXADDPCONSTY_NOTFALSEP(___R2,___R1,___FIX(1L))))
    ___SET_R2(___FAL)
-   ___GOTO(___L303_c_23_put_2d_return_2d_point_2d_label)
+   ___GOTO(___L312_c_23_put_2d_return_2d_point_2d_label)
    ___END_IF
-___DEF_GLBL(___L284_c_23_put_2d_return_2d_point_2d_label)
+___DEF_GLBL(___L293_c_23_put_2d_return_2d_point_2d_label)
    ___SET_R1(___CDR(___NUL))
    ___SET_R0(___LBL(137))
    ___IF(___NOT(___FIXNUMP(___R2)))
-   ___GOTO(___L290_c_23_put_2d_return_2d_point_2d_label)
+   ___GOTO(___L299_c_23_put_2d_return_2d_point_2d_label)
    ___END_IF
-___DEF_GLBL(___L285_c_23_put_2d_return_2d_point_2d_label)
+___DEF_GLBL(___L294_c_23_put_2d_return_2d_point_2d_label)
    ___IF(___FIXEQ(___R2,___FIX(0L)))
-   ___GOTO(___L301_c_23_put_2d_return_2d_point_2d_label)
+   ___GOTO(___L310_c_23_put_2d_return_2d_point_2d_label)
    ___END_IF
    ___IF(___NOT(___FIXNUMP(___R2)))
-   ___GOTO(___L291_c_23_put_2d_return_2d_point_2d_label)
-   ___END_IF
-___DEF_GLBL(___L286_c_23_put_2d_return_2d_point_2d_label)
-   ___IF(___NOT(___FIXLT(___R2,___FIX(0L))))
-   ___GOTO(___L294_c_23_put_2d_return_2d_point_2d_label)
-   ___END_IF
-   ___IF(___NOT(___FIXNUMP(___R2)))
-   ___GOTO(___L292_c_23_put_2d_return_2d_point_2d_label)
-   ___END_IF
-___DEF_GLBL(___L287_c_23_put_2d_return_2d_point_2d_label)
-   ___IF(___NOT(___FIXADDPCONSTY_NOTFALSEP(___R3,___R2,___FIX(1L))))
-   ___SET_R3(___FAL)
    ___GOTO(___L300_c_23_put_2d_return_2d_point_2d_label)
    ___END_IF
-___DEF_GLBL(___L288_c_23_put_2d_return_2d_point_2d_label)
+___DEF_GLBL(___L295_c_23_put_2d_return_2d_point_2d_label)
+   ___IF(___NOT(___FIXLT(___R2,___FIX(0L))))
+   ___GOTO(___L303_c_23_put_2d_return_2d_point_2d_label)
+   ___END_IF
+   ___IF(___NOT(___FIXNUMP(___R2)))
+   ___GOTO(___L301_c_23_put_2d_return_2d_point_2d_label)
+   ___END_IF
+___DEF_GLBL(___L296_c_23_put_2d_return_2d_point_2d_label)
+   ___IF(___NOT(___FIXADDPCONSTY_NOTFALSEP(___R3,___R2,___FIX(1L))))
+   ___SET_R3(___FAL)
+   ___GOTO(___L309_c_23_put_2d_return_2d_point_2d_label)
+   ___END_IF
+___DEF_GLBL(___L297_c_23_put_2d_return_2d_point_2d_label)
    ___SET_R2(___R3)
    ___SET_R1(___CDR(___R1))
    ___POLL(128)
 ___DEF_SLBL(128,___L128_c_23_put_2d_return_2d_point_2d_label)
-___DEF_GLBL(___L289_c_23_put_2d_return_2d_point_2d_label)
+___DEF_GLBL(___L298_c_23_put_2d_return_2d_point_2d_label)
    ___IF(___FIXNUMP(___R2))
-   ___GOTO(___L285_c_23_put_2d_return_2d_point_2d_label)
+   ___GOTO(___L294_c_23_put_2d_return_2d_point_2d_label)
    ___END_IF
-___DEF_GLBL(___L290_c_23_put_2d_return_2d_point_2d_label)
+___DEF_GLBL(___L299_c_23_put_2d_return_2d_point_2d_label)
    ___SET_STK(1,___R0)
    ___SET_STK(2,___R1)
    ___SET_STK(3,___R2)
@@ -16467,16 +17620,16 @@ ___DEF_GLBL(___L290_c_23_put_2d_return_2d_point_2d_label)
    ___JUMPPRM(___SET_NARGS(2),___PRM__23__23__3d_)
 ___DEF_SLBL(129,___L129_c_23_put_2d_return_2d_point_2d_label)
    ___IF(___NOTFALSEP(___R1))
-   ___GOTO(___L299_c_23_put_2d_return_2d_point_2d_label)
+   ___GOTO(___L308_c_23_put_2d_return_2d_point_2d_label)
    ___END_IF
    ___SET_R2(___STK(-5))
    ___SET_R1(___STK(-6))
    ___SET_R0(___STK(-7))
    ___ADJFP(-8)
    ___IF(___FIXNUMP(___R2))
-   ___GOTO(___L286_c_23_put_2d_return_2d_point_2d_label)
+   ___GOTO(___L295_c_23_put_2d_return_2d_point_2d_label)
    ___END_IF
-___DEF_GLBL(___L291_c_23_put_2d_return_2d_point_2d_label)
+___DEF_GLBL(___L300_c_23_put_2d_return_2d_point_2d_label)
    ___SET_STK(1,___R0)
    ___SET_STK(2,___R1)
    ___SET_STK(3,___R2)
@@ -16487,16 +17640,16 @@ ___DEF_GLBL(___L291_c_23_put_2d_return_2d_point_2d_label)
    ___JUMPPRM(___SET_NARGS(2),___PRM__23__23__3c_)
 ___DEF_SLBL(130,___L130_c_23_put_2d_return_2d_point_2d_label)
    ___IF(___NOT(___NOTFALSEP(___R1)))
-   ___GOTO(___L293_c_23_put_2d_return_2d_point_2d_label)
+   ___GOTO(___L302_c_23_put_2d_return_2d_point_2d_label)
    ___END_IF
    ___SET_R2(___STK(-5))
    ___SET_R1(___STK(-6))
    ___SET_R0(___STK(-7))
    ___ADJFP(-8)
    ___IF(___FIXNUMP(___R2))
-   ___GOTO(___L287_c_23_put_2d_return_2d_point_2d_label)
+   ___GOTO(___L296_c_23_put_2d_return_2d_point_2d_label)
    ___END_IF
-___DEF_GLBL(___L292_c_23_put_2d_return_2d_point_2d_label)
+___DEF_GLBL(___L301_c_23_put_2d_return_2d_point_2d_label)
    ___SET_STK(1,___R0)
    ___SET_STK(2,___R1)
    ___SET_R1(___R2)
@@ -16509,34 +17662,34 @@ ___DEF_SLBL(131,___L131_c_23_put_2d_return_2d_point_2d_label)
    ___SET_R1(___STK(-6))
    ___SET_R0(___STK(-7))
    ___ADJFP(-8)
-   ___GOTO(___L288_c_23_put_2d_return_2d_point_2d_label)
-___DEF_GLBL(___L293_c_23_put_2d_return_2d_point_2d_label)
+   ___GOTO(___L297_c_23_put_2d_return_2d_point_2d_label)
+___DEF_GLBL(___L302_c_23_put_2d_return_2d_point_2d_label)
    ___SET_R2(___STK(-5))
    ___SET_R1(___STK(-6))
    ___SET_R0(___STK(-7))
    ___ADJFP(-8)
    ___IF(___FIXNUMP(___R2))
-   ___GOTO(___L295_c_23_put_2d_return_2d_point_2d_label)
+   ___GOTO(___L304_c_23_put_2d_return_2d_point_2d_label)
    ___END_IF
-   ___GOTO(___L298_c_23_put_2d_return_2d_point_2d_label)
-___DEF_GLBL(___L294_c_23_put_2d_return_2d_point_2d_label)
+   ___GOTO(___L307_c_23_put_2d_return_2d_point_2d_label)
+___DEF_GLBL(___L303_c_23_put_2d_return_2d_point_2d_label)
    ___IF(___NOT(___FIXNUMP(___R2)))
-   ___GOTO(___L298_c_23_put_2d_return_2d_point_2d_label)
+   ___GOTO(___L307_c_23_put_2d_return_2d_point_2d_label)
    ___END_IF
-___DEF_GLBL(___L295_c_23_put_2d_return_2d_point_2d_label)
+___DEF_GLBL(___L304_c_23_put_2d_return_2d_point_2d_label)
    ___IF(___NOT(___FIXSUBPCONSTY_NOTFALSEP(___R3,___R2,___FIX(1L))))
    ___SET_R3(___FAL)
-   ___GOTO(___L297_c_23_put_2d_return_2d_point_2d_label)
+   ___GOTO(___L306_c_23_put_2d_return_2d_point_2d_label)
    ___END_IF
-___DEF_GLBL(___L296_c_23_put_2d_return_2d_point_2d_label)
+___DEF_GLBL(___L305_c_23_put_2d_return_2d_point_2d_label)
    ___SET_R2(___R3)
    ___SET_R1(___CONS(___GLO_c_23_empty_2d_var,___R1))
    ___CHECK_HEAP(132,4096)
 ___DEF_SLBL(132,___L132_c_23_put_2d_return_2d_point_2d_label)
    ___POLL(133)
 ___DEF_SLBL(133,___L133_c_23_put_2d_return_2d_point_2d_label)
-   ___GOTO(___L289_c_23_put_2d_return_2d_point_2d_label)
-___DEF_GLBL(___L297_c_23_put_2d_return_2d_point_2d_label)
+   ___GOTO(___L298_c_23_put_2d_return_2d_point_2d_label)
+___DEF_GLBL(___L306_c_23_put_2d_return_2d_point_2d_label)
    ___SET_STK(1,___R0)
    ___SET_STK(2,___R1)
    ___SET_R1(___R2)
@@ -16549,8 +17702,8 @@ ___DEF_SLBL(134,___L134_c_23_put_2d_return_2d_point_2d_label)
    ___SET_R1(___STK(-6))
    ___SET_R0(___STK(-7))
    ___ADJFP(-8)
-   ___GOTO(___L296_c_23_put_2d_return_2d_point_2d_label)
-___DEF_GLBL(___L298_c_23_put_2d_return_2d_point_2d_label)
+   ___GOTO(___L305_c_23_put_2d_return_2d_point_2d_label)
+___DEF_GLBL(___L307_c_23_put_2d_return_2d_point_2d_label)
    ___SET_STK(1,___R0)
    ___SET_STK(2,___R1)
    ___SET_R1(___R2)
@@ -16563,13 +17716,13 @@ ___DEF_SLBL(135,___L135_c_23_put_2d_return_2d_point_2d_label)
    ___SET_R1(___STK(-6))
    ___SET_R0(___STK(-7))
    ___ADJFP(-8)
-   ___GOTO(___L296_c_23_put_2d_return_2d_point_2d_label)
-___DEF_GLBL(___L299_c_23_put_2d_return_2d_point_2d_label)
+   ___GOTO(___L305_c_23_put_2d_return_2d_point_2d_label)
+___DEF_GLBL(___L308_c_23_put_2d_return_2d_point_2d_label)
    ___SET_R1(___STK(-6))
    ___SET_R0(___STK(-7))
    ___ADJFP(-8)
    ___JUMPRET(___R0)
-___DEF_GLBL(___L300_c_23_put_2d_return_2d_point_2d_label)
+___DEF_GLBL(___L309_c_23_put_2d_return_2d_point_2d_label)
    ___SET_STK(1,___R0)
    ___SET_STK(2,___R1)
    ___SET_R1(___R2)
@@ -16582,90 +17735,90 @@ ___DEF_SLBL(136,___L136_c_23_put_2d_return_2d_point_2d_label)
    ___SET_R1(___STK(-6))
    ___SET_R0(___STK(-7))
    ___ADJFP(-8)
-   ___GOTO(___L288_c_23_put_2d_return_2d_point_2d_label)
-___DEF_GLBL(___L301_c_23_put_2d_return_2d_point_2d_label)
+   ___GOTO(___L297_c_23_put_2d_return_2d_point_2d_label)
+___DEF_GLBL(___L310_c_23_put_2d_return_2d_point_2d_label)
    ___JUMPRET(___R0)
 ___DEF_SLBL(137,___L137_c_23_put_2d_return_2d_point_2d_label)
-   ___GOTO(___L302_c_23_put_2d_return_2d_point_2d_label)
+   ___GOTO(___L311_c_23_put_2d_return_2d_point_2d_label)
 ___DEF_SLBL(138,___L138_c_23_put_2d_return_2d_point_2d_label)
-___DEF_GLBL(___L302_c_23_put_2d_return_2d_point_2d_label)
+___DEF_GLBL(___L311_c_23_put_2d_return_2d_point_2d_label)
    ___SET_R3(___R1)
-   ___GOTO(___L205_c_23_put_2d_return_2d_point_2d_label)
-___DEF_GLBL(___L303_c_23_put_2d_return_2d_point_2d_label)
+   ___GOTO(___L214_c_23_put_2d_return_2d_point_2d_label)
+___DEF_GLBL(___L312_c_23_put_2d_return_2d_point_2d_label)
    ___SET_R2(___FIX(1L))
    ___SET_R0(___LBL(139))
    ___JUMPPRM(___SET_NARGS(2),___PRM__23__23__2b_)
 ___DEF_SLBL(139,___L139_c_23_put_2d_return_2d_point_2d_label)
    ___SET_R2(___R1)
-   ___GOTO(___L284_c_23_put_2d_return_2d_point_2d_label)
+   ___GOTO(___L293_c_23_put_2d_return_2d_point_2d_label)
 ___DEF_SLBL(140,___L140_c_23_put_2d_return_2d_point_2d_label)
    ___IF(___NOT(___NOTFALSEP(___R1)))
-   ___GOTO(___L305_c_23_put_2d_return_2d_point_2d_label)
+   ___GOTO(___L314_c_23_put_2d_return_2d_point_2d_label)
    ___END_IF
    ___SET_R1(___STK(-5))
    ___IF(___FIXNUMP(___R1))
-   ___GOTO(___L283_c_23_put_2d_return_2d_point_2d_label)
+   ___GOTO(___L292_c_23_put_2d_return_2d_point_2d_label)
    ___END_IF
-___DEF_GLBL(___L304_c_23_put_2d_return_2d_point_2d_label)
+___DEF_GLBL(___L313_c_23_put_2d_return_2d_point_2d_label)
    ___SET_R2(___FIX(1L))
    ___SET_R0(___LBL(141))
    ___JUMPPRM(___SET_NARGS(2),___PRM__23__23__2b_)
 ___DEF_SLBL(141,___L141_c_23_put_2d_return_2d_point_2d_label)
    ___SET_R2(___R1)
-   ___GOTO(___L284_c_23_put_2d_return_2d_point_2d_label)
-___DEF_GLBL(___L305_c_23_put_2d_return_2d_point_2d_label)
+   ___GOTO(___L293_c_23_put_2d_return_2d_point_2d_label)
+___DEF_GLBL(___L314_c_23_put_2d_return_2d_point_2d_label)
    ___SET_R1(___STK(-5))
    ___IF(___FIXNUMP(___R1))
-   ___GOTO(___L307_c_23_put_2d_return_2d_point_2d_label)
+   ___GOTO(___L316_c_23_put_2d_return_2d_point_2d_label)
    ___END_IF
-   ___GOTO(___L310_c_23_put_2d_return_2d_point_2d_label)
-___DEF_GLBL(___L306_c_23_put_2d_return_2d_point_2d_label)
+   ___GOTO(___L319_c_23_put_2d_return_2d_point_2d_label)
+___DEF_GLBL(___L315_c_23_put_2d_return_2d_point_2d_label)
    ___IF(___NOT(___FIXNUMP(___R1)))
-   ___GOTO(___L310_c_23_put_2d_return_2d_point_2d_label)
+   ___GOTO(___L319_c_23_put_2d_return_2d_point_2d_label)
    ___END_IF
-___DEF_GLBL(___L307_c_23_put_2d_return_2d_point_2d_label)
+___DEF_GLBL(___L316_c_23_put_2d_return_2d_point_2d_label)
    ___IF(___NOT(___FIXSUBPCONSTY_NOTFALSEP(___R2,___R1,___FIX(1L))))
    ___SET_R2(___FAL)
-   ___GOTO(___L309_c_23_put_2d_return_2d_point_2d_label)
+   ___GOTO(___L318_c_23_put_2d_return_2d_point_2d_label)
    ___END_IF
-___DEF_GLBL(___L308_c_23_put_2d_return_2d_point_2d_label)
+___DEF_GLBL(___L317_c_23_put_2d_return_2d_point_2d_label)
    ___SET_R1(___CONS(___GLO_c_23_empty_2d_var,___NUL))
    ___SET_R0(___LBL(138))
    ___CHECK_HEAP(142,4096)
 ___DEF_SLBL(142,___L142_c_23_put_2d_return_2d_point_2d_label)
    ___IF(___FIXNUMP(___R2))
-   ___GOTO(___L285_c_23_put_2d_return_2d_point_2d_label)
+   ___GOTO(___L294_c_23_put_2d_return_2d_point_2d_label)
    ___END_IF
-   ___GOTO(___L290_c_23_put_2d_return_2d_point_2d_label)
-___DEF_GLBL(___L309_c_23_put_2d_return_2d_point_2d_label)
+   ___GOTO(___L299_c_23_put_2d_return_2d_point_2d_label)
+___DEF_GLBL(___L318_c_23_put_2d_return_2d_point_2d_label)
    ___SET_R2(___FIX(1L))
    ___SET_R0(___LBL(143))
    ___JUMPPRM(___SET_NARGS(2),___PRM__23__23__2d_)
 ___DEF_SLBL(143,___L143_c_23_put_2d_return_2d_point_2d_label)
    ___SET_R2(___R1)
-   ___GOTO(___L308_c_23_put_2d_return_2d_point_2d_label)
-___DEF_GLBL(___L310_c_23_put_2d_return_2d_point_2d_label)
+   ___GOTO(___L317_c_23_put_2d_return_2d_point_2d_label)
+___DEF_GLBL(___L319_c_23_put_2d_return_2d_point_2d_label)
    ___SET_R2(___FIX(1L))
    ___SET_R0(___LBL(144))
    ___JUMPPRM(___SET_NARGS(2),___PRM__23__23__2d_)
 ___DEF_SLBL(144,___L144_c_23_put_2d_return_2d_point_2d_label)
    ___SET_R2(___R1)
-   ___GOTO(___L308_c_23_put_2d_return_2d_point_2d_label)
-___DEF_GLBL(___L311_c_23_put_2d_return_2d_point_2d_label)
+   ___GOTO(___L317_c_23_put_2d_return_2d_point_2d_label)
+___DEF_GLBL(___L320_c_23_put_2d_return_2d_point_2d_label)
    ___SET_STK(-5,___R1)
    ___SET_R2(___FIX(0L))
    ___SET_R0(___LBL(140))
    ___JUMPPRM(___SET_NARGS(2),___PRM__23__23__3c_)
 ___DEF_SLBL(145,___L145_c_23_put_2d_return_2d_point_2d_label)
    ___IF(___FIXNUMP(___R1))
-   ___GOTO(___L203_c_23_put_2d_return_2d_point_2d_label)
+   ___GOTO(___L212_c_23_put_2d_return_2d_point_2d_label)
    ___END_IF
-___DEF_GLBL(___L312_c_23_put_2d_return_2d_point_2d_label)
+___DEF_GLBL(___L321_c_23_put_2d_return_2d_point_2d_label)
    ___SET_STK(-5,___R1)
    ___SET_R2(___FIX(0L))
    ___SET_R0(___LBL(127))
    ___JUMPPRM(___SET_NARGS(2),___PRM__23__23__3d_)
-___DEF_GLBL(___L313_c_23_put_2d_return_2d_point_2d_label)
+___DEF_GLBL(___L322_c_23_put_2d_return_2d_point_2d_label)
    ___SET_STK(-4,___R2)
    ___SET_R2(___STK(-5))
    ___SET_R1(___STK(-4))
@@ -16673,17 +17826,17 @@ ___DEF_GLBL(___L313_c_23_put_2d_return_2d_point_2d_label)
    ___JUMPPRM(___SET_NARGS(2),___PRM__23__23__2d_)
 ___DEF_SLBL(146,___L146_c_23_put_2d_return_2d_point_2d_label)
    ___IF(___FIXNUMP(___R1))
-   ___GOTO(___L203_c_23_put_2d_return_2d_point_2d_label)
+   ___GOTO(___L212_c_23_put_2d_return_2d_point_2d_label)
    ___END_IF
-   ___GOTO(___L312_c_23_put_2d_return_2d_point_2d_label)
+   ___GOTO(___L321_c_23_put_2d_return_2d_point_2d_label)
 ___DEF_SLBL(147,___L147_c_23_put_2d_return_2d_point_2d_label)
    ___SET_R2(___R1)
    ___IF(___FIXNUMSP(___FIXNUMSP2(___FIXNUMSP1(___R2),___STK(-5))))
-   ___GOTO(___L202_c_23_put_2d_return_2d_point_2d_label)
+   ___GOTO(___L211_c_23_put_2d_return_2d_point_2d_label)
    ___END_IF
-___DEF_GLBL(___L314_c_23_put_2d_return_2d_point_2d_label)
+___DEF_GLBL(___L323_c_23_put_2d_return_2d_point_2d_label)
    ___IF(___NOT(___IFLONUMSP(___IFLONUMSP2(___IFLONUMSP1(___R2),___STK(-5)))))
-   ___GOTO(___L315_c_23_put_2d_return_2d_point_2d_label)
+   ___GOTO(___L324_c_23_put_2d_return_2d_point_2d_label)
    ___END_IF
    ___SET_F64(___F64V1,___F64UNBOXI(___R2))
    ___SET_F64(___F64V2,___F64UNBOXI(___STK(-5)))
@@ -16691,20 +17844,20 @@ ___DEF_GLBL(___L314_c_23_put_2d_return_2d_point_2d_label)
    ___SET_R1(___F64BOX(___F64V3))
    ___CHECK_HEAP_FLO(148,4096)
 ___DEF_SLBL(148,___L148_c_23_put_2d_return_2d_point_2d_label)
-   ___GOTO(___L312_c_23_put_2d_return_2d_point_2d_label)
-___DEF_GLBL(___L315_c_23_put_2d_return_2d_point_2d_label)
+   ___GOTO(___L321_c_23_put_2d_return_2d_point_2d_label)
+___DEF_GLBL(___L324_c_23_put_2d_return_2d_point_2d_label)
    ___SET_STK(-4,___R2)
    ___SET_R2(___STK(-5))
    ___SET_R1(___STK(-4))
    ___SET_R0(___LBL(145))
    ___JUMPPRM(___SET_NARGS(2),___PRM__23__23__2d_)
-___DEF_GLBL(___L316_c_23_put_2d_return_2d_point_2d_label)
+___DEF_GLBL(___L325_c_23_put_2d_return_2d_point_2d_label)
    ___SET_R2(___STK(-4))
    ___SET_R0(___LBL(147))
    ___JUMPPRM(___SET_NARGS(2),___PRM__23__23__2d_)
-___DEF_GLBL(___L317_c_23_put_2d_return_2d_point_2d_label)
+___DEF_GLBL(___L326_c_23_put_2d_return_2d_point_2d_label)
    ___IF(___NOT(___IFLONUMSP(___IFLONUMSP2(___IFLONUMSP1(___R1),___STK(-4)))))
-   ___GOTO(___L318_c_23_put_2d_return_2d_point_2d_label)
+   ___GOTO(___L327_c_23_put_2d_return_2d_point_2d_label)
    ___END_IF
    ___SET_F64(___F64V1,___F64UNBOXI(___R1))
    ___SET_F64(___F64V2,___F64UNBOXI(___STK(-4)))
@@ -16712,8 +17865,8 @@ ___DEF_GLBL(___L317_c_23_put_2d_return_2d_point_2d_label)
    ___SET_R1(___F64BOX(___F64V3))
    ___CHECK_HEAP_FLO(149,4096)
 ___DEF_SLBL(149,___L149_c_23_put_2d_return_2d_point_2d_label)
-   ___GOTO(___L201_c_23_put_2d_return_2d_point_2d_label)
-___DEF_GLBL(___L318_c_23_put_2d_return_2d_point_2d_label)
+   ___GOTO(___L210_c_23_put_2d_return_2d_point_2d_label)
+___DEF_GLBL(___L327_c_23_put_2d_return_2d_point_2d_label)
    ___SET_R2(___STK(-4))
    ___SET_R0(___LBL(41))
    ___JUMPPRM(___SET_NARGS(2),___PRM__23__23__2d_)
@@ -16721,205 +17874,338 @@ ___DEF_SLBL(150,___L150_c_23_put_2d_return_2d_point_2d_label)
    ___SET_STK(-5,___R1)
    ___SET_R1(___STK(-8))
    ___SET_R0(___LBL(151))
-   ___JUMPGLONOTSAFE(___SET_NARGS(1),254,___G_c_23_frame_2d_regs)
+   ___JUMPGLONOTSAFE(___SET_NARGS(1),253,___G_c_23_frame_2d_regs)
 ___DEF_SLBL(151,___L151_c_23_put_2d_return_2d_point_2d_label)
    ___SET_STK(-4,___R1)
    ___SET_R1(___SYM_return)
    ___SET_R0(___LBL(152))
-   ___JUMPGLONOTSAFE(___SET_NARGS(1),287,___G_c_23_make_2d_temp_2d_var)
+   ___JUMPGLONOTSAFE(___SET_NARGS(1),286,___G_c_23_make_2d_temp_2d_var)
 ___DEF_SLBL(152,___L152_c_23_put_2d_return_2d_point_2d_label)
    ___SET_STK(-2,___R1)
    ___SET_R1(___STK(-8))
    ___SET_R0(___LBL(153))
    ___ADJFP(4)
-   ___JUMPGLONOTSAFE(___SET_NARGS(1),256,___G_c_23_frame_2d_slots)
+   ___JUMPGLONOTSAFE(___SET_NARGS(1),255,___G_c_23_frame_2d_slots)
 ___DEF_SLBL(153,___L153_c_23_put_2d_return_2d_point_2d_label)
    ___SET_STK(-5,___R1)
    ___SET_R1(___STK(-12))
    ___SET_R0(___LBL(154))
-   ___JUMPGLONOTSAFE(___SET_NARGS(1),255,___G_c_23_frame_2d_size)
+   ___JUMPGLONOTSAFE(___SET_NARGS(1),254,___G_c_23_frame_2d_size)
 ___DEF_SLBL(154,___L154_c_23_put_2d_return_2d_point_2d_label)
    ___IF(___NOT(___FIXNUMSP(___FIXNUMSP2(___FIXNUMSP1(___STK(-9)),___R1))))
-   ___GOTO(___L333_c_23_put_2d_return_2d_point_2d_label)
+   ___GOTO(___L359_c_23_put_2d_return_2d_point_2d_label)
    ___END_IF
    ___IF(___FIXSUBP_NOTFALSEP(___R2,___STK(-9),___R1))
-   ___GOTO(___L320_c_23_put_2d_return_2d_point_2d_label)
+   ___GOTO(___L329_c_23_put_2d_return_2d_point_2d_label)
    ___END_IF
    ___SET_R2(___FAL)
-   ___GOTO(___L332_c_23_put_2d_return_2d_point_2d_label)
+   ___GOTO(___L358_c_23_put_2d_return_2d_point_2d_label)
 ___DEF_SLBL(155,___L155_c_23_put_2d_return_2d_point_2d_label)
-___DEF_GLBL(___L319_c_23_put_2d_return_2d_point_2d_label)
+___DEF_GLBL(___L328_c_23_put_2d_return_2d_point_2d_label)
    ___SET_R2(___R1)
-___DEF_GLBL(___L320_c_23_put_2d_return_2d_point_2d_label)
+___DEF_GLBL(___L329_c_23_put_2d_return_2d_point_2d_label)
    ___SET_R1(___STK(-5))
    ___SET_R0(___LBL(156))
    ___IF(___FIXNUMP(___R2))
-   ___GOTO(___L285_c_23_put_2d_return_2d_point_2d_label)
+   ___GOTO(___L294_c_23_put_2d_return_2d_point_2d_label)
    ___END_IF
-   ___GOTO(___L290_c_23_put_2d_return_2d_point_2d_label)
+   ___GOTO(___L299_c_23_put_2d_return_2d_point_2d_label)
 ___DEF_SLBL(156,___L156_c_23_put_2d_return_2d_point_2d_label)
    ___SET_R0(___LBL(157))
-   ___JUMPPRM(___SET_NARGS(1),___PRM__23__23_reverse)
+   ___JUMPPRMFIXED(___SET_NARGS(1),___PRM__23__23_reverse)
 ___DEF_SLBL(157,___L157_c_23_put_2d_return_2d_point_2d_label)
    ___SET_STK(-3,___R1)
    ___SET_R1(___STK(-8))
    ___SET_R0(___LBL(158))
-   ___JUMPPRM(___SET_NARGS(1),___PRM__23__23_reverse)
+   ___JUMPPRMFIXED(___SET_NARGS(1),___PRM__23__23_reverse)
 ___DEF_SLBL(158,___L158_c_23_put_2d_return_2d_point_2d_label)
    ___SET_STK(-5,___R1)
    ___SET_R1(___STK(-8))
-   ___SET_R0(___LBL(159))
-   ___JUMPPRM(___SET_NARGS(1),___PRM__23__23_length)
+   ___SET_R2(___FIX(0L))
+   ___SET_R0(___LBL(160))
+   ___IF(___PAIRP(___R1))
+   ___GOTO(___L331_c_23_put_2d_return_2d_point_2d_label)
+   ___END_IF
+   ___GOTO(___L332_c_23_put_2d_return_2d_point_2d_label)
+___DEF_GLBL(___L330_c_23_put_2d_return_2d_point_2d_label)
+   ___IF(___NOT(___PAIRP(___R1)))
+   ___GOTO(___L332_c_23_put_2d_return_2d_point_2d_label)
+   ___END_IF
+___DEF_GLBL(___L331_c_23_put_2d_return_2d_point_2d_label)
+   ___SET_R2(___FIXADD(___R2,___FIX(1L)))
+   ___SET_R1(___CDR(___R1))
+   ___POLL(159)
 ___DEF_SLBL(159,___L159_c_23_put_2d_return_2d_point_2d_label)
-   ___IF(___NOT(___FIXNUMSP(___FIXNUMSP2(___FIXNUMSP1(___STK(-11)),___R1))))
    ___GOTO(___L330_c_23_put_2d_return_2d_point_2d_label)
-   ___END_IF
-   ___IF(___FIXSUBP_NOTFALSEP(___R2,___STK(-11),___R1))
-   ___GOTO(___L322_c_23_put_2d_return_2d_point_2d_label)
-   ___END_IF
-   ___SET_R2(___FAL)
-   ___GOTO(___L329_c_23_put_2d_return_2d_point_2d_label)
+___DEF_GLBL(___L332_c_23_put_2d_return_2d_point_2d_label)
+   ___SET_R1(___R2)
+   ___JUMPRET(___R0)
 ___DEF_SLBL(160,___L160_c_23_put_2d_return_2d_point_2d_label)
-___DEF_GLBL(___L321_c_23_put_2d_return_2d_point_2d_label)
-   ___SET_R2(___R1)
-___DEF_GLBL(___L322_c_23_put_2d_return_2d_point_2d_label)
-   ___SET_R1(___STK(-5))
-   ___SET_R0(___LBL(161))
-   ___IF(___FIXNUMP(___R2))
-   ___GOTO(___L285_c_23_put_2d_return_2d_point_2d_label)
+   ___IF(___NOT(___FIXNUMSP(___FIXNUMSP2(___FIXNUMSP1(___STK(-11)),___R1))))
+   ___GOTO(___L356_c_23_put_2d_return_2d_point_2d_label)
    ___END_IF
-   ___GOTO(___L290_c_23_put_2d_return_2d_point_2d_label)
+   ___IF(___NOT(___FIXSUBP_NOTFALSEP(___R2,___STK(-11),___R1)))
+   ___SET_R2(___FAL)
+   ___GOTO(___L355_c_23_put_2d_return_2d_point_2d_label)
+   ___END_IF
+   ___IF(___FIXNUMP(___R2))
+   ___GOTO(___L334_c_23_put_2d_return_2d_point_2d_label)
+   ___END_IF
+   ___GOTO(___L354_c_23_put_2d_return_2d_point_2d_label)
 ___DEF_SLBL(161,___L161_c_23_put_2d_return_2d_point_2d_label)
+___DEF_GLBL(___L333_c_23_put_2d_return_2d_point_2d_label)
+   ___SET_R2(___R1)
+   ___IF(___NOT(___FIXNUMP(___R2)))
+   ___GOTO(___L354_c_23_put_2d_return_2d_point_2d_label)
+   ___END_IF
+___DEF_GLBL(___L334_c_23_put_2d_return_2d_point_2d_label)
+   ___IF(___FIXEQ(___R2,___FIX(0L)))
+   ___GOTO(___L353_c_23_put_2d_return_2d_point_2d_label)
+   ___END_IF
+   ___IF(___NOT(___FIXNUMP(___R2)))
+   ___GOTO(___L352_c_23_put_2d_return_2d_point_2d_label)
+   ___END_IF
+___DEF_GLBL(___L335_c_23_put_2d_return_2d_point_2d_label)
+   ___IF(___NOT(___FIXLT(___R2,___FIX(0L))))
+   ___GOTO(___L347_c_23_put_2d_return_2d_point_2d_label)
+   ___END_IF
+   ___IF(___NOT(___FIXNUMP(___R2)))
+   ___GOTO(___L345_c_23_put_2d_return_2d_point_2d_label)
+   ___END_IF
+___DEF_GLBL(___L336_c_23_put_2d_return_2d_point_2d_label)
+   ___IF(___NOT(___FIXADDPCONSTY_NOTFALSEP(___R1,___R2,___FIX(1L))))
+   ___SET_R1(___FAL)
+   ___GOTO(___L344_c_23_put_2d_return_2d_point_2d_label)
+   ___END_IF
+___DEF_GLBL(___L337_c_23_put_2d_return_2d_point_2d_label)
+   ___SET_R2(___R1)
+   ___SET_R1(___CDR(___STK(-5)))
    ___SET_R0(___LBL(162))
-   ___JUMPPRM(___SET_NARGS(1),___PRM__23__23_reverse)
+   ___IF(___FIXNUMP(___R2))
+   ___GOTO(___L294_c_23_put_2d_return_2d_point_2d_label)
+   ___END_IF
+   ___GOTO(___L299_c_23_put_2d_return_2d_point_2d_label)
 ___DEF_SLBL(162,___L162_c_23_put_2d_return_2d_point_2d_label)
+   ___SET_R0(___LBL(163))
+   ___JUMPPRMFIXED(___SET_NARGS(1),___PRM__23__23_reverse)
+___DEF_SLBL(163,___L163_c_23_put_2d_return_2d_point_2d_label)
    ___SET_STK(-8,___R1)
    ___IF(___NOT(___FIXNUMP(___STK(-11))))
-   ___GOTO(___L328_c_23_put_2d_return_2d_point_2d_label)
+   ___GOTO(___L343_c_23_put_2d_return_2d_point_2d_label)
    ___END_IF
    ___IF(___FIXADDPCONSTY_NOTFALSEP(___R1,___STK(-11),___FIX(1L)))
-   ___GOTO(___L323_c_23_put_2d_return_2d_point_2d_label)
+   ___GOTO(___L338_c_23_put_2d_return_2d_point_2d_label)
    ___END_IF
    ___SET_R1(___FAL)
-   ___GOTO(___L327_c_23_put_2d_return_2d_point_2d_label)
-___DEF_SLBL(163,___L163_c_23_put_2d_return_2d_point_2d_label)
-___DEF_GLBL(___L323_c_23_put_2d_return_2d_point_2d_label)
+   ___GOTO(___L342_c_23_put_2d_return_2d_point_2d_label)
+___DEF_SLBL(164,___L164_c_23_put_2d_return_2d_point_2d_label)
+___DEF_GLBL(___L338_c_23_put_2d_return_2d_point_2d_label)
    ___SET_STK(-5,___R1)
    ___SET_STK(-4,___GLO_c_23_cpu_2d_frame_2d_reserve)
    ___IF(___NOT(___FIXNUMSP(___FIXNUMSP2(___FIXNUMSP1(___R1),___STK(-4)))))
-   ___GOTO(___L325_c_23_put_2d_return_2d_point_2d_label)
+   ___GOTO(___L340_c_23_put_2d_return_2d_point_2d_label)
    ___END_IF
    ___IF(___NOT(___FIXADDP_NOTFALSEP(___R1,___R1,___STK(-4))))
    ___SET_R1(___FAL)
-   ___GOTO(___L324_c_23_put_2d_return_2d_point_2d_label)
+   ___GOTO(___L339_c_23_put_2d_return_2d_point_2d_label)
    ___END_IF
    ___SET_R0(___LBL(40))
-   ___GOTO(___L185_c_23_put_2d_return_2d_point_2d_label)
-___DEF_GLBL(___L324_c_23_put_2d_return_2d_point_2d_label)
+   ___GOTO(___L194_c_23_put_2d_return_2d_point_2d_label)
+___DEF_GLBL(___L339_c_23_put_2d_return_2d_point_2d_label)
    ___SET_R2(___STK(-4))
    ___SET_R1(___STK(-5))
-   ___SET_R0(___LBL(164))
+   ___SET_R0(___LBL(165))
    ___JUMPPRM(___SET_NARGS(2),___PRM__23__23__2b_)
-___DEF_SLBL(164,___L164_c_23_put_2d_return_2d_point_2d_label)
+___DEF_SLBL(165,___L165_c_23_put_2d_return_2d_point_2d_label)
    ___SET_R0(___LBL(40))
-   ___GOTO(___L185_c_23_put_2d_return_2d_point_2d_label)
-___DEF_GLBL(___L325_c_23_put_2d_return_2d_point_2d_label)
+   ___GOTO(___L194_c_23_put_2d_return_2d_point_2d_label)
+___DEF_GLBL(___L340_c_23_put_2d_return_2d_point_2d_label)
    ___IF(___NOT(___IFLONUMSP(___IFLONUMSP2(___IFLONUMSP1(___R1),___STK(-4)))))
-   ___GOTO(___L326_c_23_put_2d_return_2d_point_2d_label)
+   ___GOTO(___L341_c_23_put_2d_return_2d_point_2d_label)
    ___END_IF
    ___SET_F64(___F64V1,___F64UNBOXI(___R1))
    ___SET_F64(___F64V2,___F64UNBOXI(___STK(-4)))
    ___SET_F64(___F64V3,___F64ADD(___F64V1,___F64V2))
    ___SET_R0(___LBL(40))
    ___SET_R1(___F64BOX(___F64V3))
-   ___CHECK_HEAP_FLO(165,4096)
-___DEF_SLBL(165,___L165_c_23_put_2d_return_2d_point_2d_label)
-   ___GOTO(___L185_c_23_put_2d_return_2d_point_2d_label)
-___DEF_GLBL(___L326_c_23_put_2d_return_2d_point_2d_label)
+   ___CHECK_HEAP_FLO(166,4096)
+___DEF_SLBL(166,___L166_c_23_put_2d_return_2d_point_2d_label)
+   ___GOTO(___L194_c_23_put_2d_return_2d_point_2d_label)
+___DEF_GLBL(___L341_c_23_put_2d_return_2d_point_2d_label)
    ___SET_R2(___STK(-4))
    ___SET_R0(___LBL(29))
    ___JUMPPRM(___SET_NARGS(2),___PRM__23__23__2b_)
-___DEF_GLBL(___L327_c_23_put_2d_return_2d_point_2d_label)
+___DEF_GLBL(___L342_c_23_put_2d_return_2d_point_2d_label)
    ___SET_R1(___STK(-11))
    ___SET_R2(___FIX(1L))
-   ___SET_R0(___LBL(163))
+   ___SET_R0(___LBL(164))
    ___JUMPPRM(___SET_NARGS(2),___PRM__23__23__2b_)
-___DEF_GLBL(___L328_c_23_put_2d_return_2d_point_2d_label)
+___DEF_GLBL(___L343_c_23_put_2d_return_2d_point_2d_label)
    ___SET_R1(___STK(-11))
    ___SET_R2(___FIX(1L))
-   ___SET_R0(___LBL(166))
-   ___JUMPPRM(___SET_NARGS(2),___PRM__23__23__2b_)
-___DEF_SLBL(166,___L166_c_23_put_2d_return_2d_point_2d_label)
-   ___GOTO(___L323_c_23_put_2d_return_2d_point_2d_label)
-___DEF_GLBL(___L329_c_23_put_2d_return_2d_point_2d_label)
-   ___SET_R2(___R1)
-   ___SET_R1(___STK(-11))
    ___SET_R0(___LBL(167))
-   ___JUMPPRM(___SET_NARGS(2),___PRM__23__23__2d_)
+   ___JUMPPRM(___SET_NARGS(2),___PRM__23__23__2b_)
 ___DEF_SLBL(167,___L167_c_23_put_2d_return_2d_point_2d_label)
+   ___GOTO(___L338_c_23_put_2d_return_2d_point_2d_label)
+___DEF_GLBL(___L344_c_23_put_2d_return_2d_point_2d_label)
+   ___SET_R1(___R2)
+   ___SET_R2(___FIX(1L))
+   ___SET_R0(___LBL(168))
+   ___JUMPPRM(___SET_NARGS(2),___PRM__23__23__2b_)
+___DEF_SLBL(168,___L168_c_23_put_2d_return_2d_point_2d_label)
+   ___GOTO(___L337_c_23_put_2d_return_2d_point_2d_label)
+___DEF_SLBL(169,___L169_c_23_put_2d_return_2d_point_2d_label)
+   ___IF(___NOT(___NOTFALSEP(___R1)))
+   ___GOTO(___L346_c_23_put_2d_return_2d_point_2d_label)
+   ___END_IF
+   ___SET_R2(___STK(-8))
+   ___IF(___FIXNUMP(___R2))
+   ___GOTO(___L336_c_23_put_2d_return_2d_point_2d_label)
+   ___END_IF
+___DEF_GLBL(___L345_c_23_put_2d_return_2d_point_2d_label)
+   ___SET_R1(___R2)
+   ___SET_R2(___FIX(1L))
+   ___SET_R0(___LBL(170))
+   ___JUMPPRM(___SET_NARGS(2),___PRM__23__23__2b_)
+___DEF_SLBL(170,___L170_c_23_put_2d_return_2d_point_2d_label)
+   ___GOTO(___L337_c_23_put_2d_return_2d_point_2d_label)
+___DEF_GLBL(___L346_c_23_put_2d_return_2d_point_2d_label)
+   ___SET_R2(___STK(-8))
+   ___IF(___FIXNUMP(___R2))
+   ___GOTO(___L348_c_23_put_2d_return_2d_point_2d_label)
+   ___END_IF
+   ___GOTO(___L351_c_23_put_2d_return_2d_point_2d_label)
+___DEF_GLBL(___L347_c_23_put_2d_return_2d_point_2d_label)
+   ___IF(___NOT(___FIXNUMP(___R2)))
+   ___GOTO(___L351_c_23_put_2d_return_2d_point_2d_label)
+   ___END_IF
+___DEF_GLBL(___L348_c_23_put_2d_return_2d_point_2d_label)
+   ___IF(___NOT(___FIXSUBPCONSTY_NOTFALSEP(___R1,___R2,___FIX(1L))))
+   ___SET_R1(___FAL)
+   ___GOTO(___L350_c_23_put_2d_return_2d_point_2d_label)
+   ___END_IF
+___DEF_GLBL(___L349_c_23_put_2d_return_2d_point_2d_label)
    ___SET_R2(___R1)
-   ___GOTO(___L322_c_23_put_2d_return_2d_point_2d_label)
-___DEF_GLBL(___L330_c_23_put_2d_return_2d_point_2d_label)
+   ___SET_R1(___CONS(___GLO_c_23_empty_2d_var,___STK(-5)))
+   ___SET_R0(___LBL(172))
+   ___CHECK_HEAP(171,4096)
+___DEF_SLBL(171,___L171_c_23_put_2d_return_2d_point_2d_label)
+   ___IF(___FIXNUMP(___R2))
+   ___GOTO(___L294_c_23_put_2d_return_2d_point_2d_label)
+   ___END_IF
+   ___GOTO(___L299_c_23_put_2d_return_2d_point_2d_label)
+___DEF_SLBL(172,___L172_c_23_put_2d_return_2d_point_2d_label)
+   ___SET_R0(___LBL(163))
+   ___JUMPPRMFIXED(___SET_NARGS(1),___PRM__23__23_reverse)
+___DEF_GLBL(___L350_c_23_put_2d_return_2d_point_2d_label)
+   ___SET_R1(___R2)
+   ___SET_R2(___FIX(1L))
+   ___SET_R0(___LBL(173))
+   ___JUMPPRM(___SET_NARGS(2),___PRM__23__23__2d_)
+___DEF_SLBL(173,___L173_c_23_put_2d_return_2d_point_2d_label)
+   ___GOTO(___L349_c_23_put_2d_return_2d_point_2d_label)
+___DEF_GLBL(___L351_c_23_put_2d_return_2d_point_2d_label)
+   ___SET_R1(___R2)
+   ___SET_R2(___FIX(1L))
+   ___SET_R0(___LBL(174))
+   ___JUMPPRM(___SET_NARGS(2),___PRM__23__23__2d_)
+___DEF_SLBL(174,___L174_c_23_put_2d_return_2d_point_2d_label)
+   ___GOTO(___L349_c_23_put_2d_return_2d_point_2d_label)
+___DEF_SLBL(175,___L175_c_23_put_2d_return_2d_point_2d_label)
+   ___IF(___NOTFALSEP(___R1))
+   ___GOTO(___L353_c_23_put_2d_return_2d_point_2d_label)
+   ___END_IF
+   ___SET_R2(___STK(-8))
+   ___IF(___FIXNUMP(___R2))
+   ___GOTO(___L335_c_23_put_2d_return_2d_point_2d_label)
+   ___END_IF
+___DEF_GLBL(___L352_c_23_put_2d_return_2d_point_2d_label)
+   ___SET_STK(-8,___R2)
+   ___SET_R1(___R2)
+   ___SET_R2(___FIX(0L))
+   ___SET_R0(___LBL(169))
+   ___JUMPPRM(___SET_NARGS(2),___PRM__23__23__3c_)
+___DEF_GLBL(___L353_c_23_put_2d_return_2d_point_2d_label)
+   ___SET_R1(___STK(-5))
+   ___SET_R0(___LBL(163))
+   ___JUMPPRMFIXED(___SET_NARGS(1),___PRM__23__23_reverse)
+___DEF_SLBL(176,___L176_c_23_put_2d_return_2d_point_2d_label)
+   ___SET_R2(___R1)
+   ___IF(___FIXNUMP(___R2))
+   ___GOTO(___L334_c_23_put_2d_return_2d_point_2d_label)
+   ___END_IF
+___DEF_GLBL(___L354_c_23_put_2d_return_2d_point_2d_label)
+   ___SET_STK(-8,___R2)
+   ___SET_R1(___R2)
+   ___SET_R2(___FIX(0L))
+   ___SET_R0(___LBL(175))
+   ___JUMPPRM(___SET_NARGS(2),___PRM__23__23__3d_)
+___DEF_GLBL(___L355_c_23_put_2d_return_2d_point_2d_label)
+   ___SET_R2(___R1)
+   ___SET_R1(___STK(-11))
+   ___SET_R0(___LBL(176))
+   ___JUMPPRM(___SET_NARGS(2),___PRM__23__23__2d_)
+___DEF_GLBL(___L356_c_23_put_2d_return_2d_point_2d_label)
    ___IF(___NOT(___IFLONUMSP(___IFLONUMSP2(___IFLONUMSP1(___STK(-11)),___R1))))
-   ___GOTO(___L331_c_23_put_2d_return_2d_point_2d_label)
+   ___GOTO(___L357_c_23_put_2d_return_2d_point_2d_label)
    ___END_IF
    ___SET_F64(___F64V1,___F64UNBOXI(___STK(-11)))
    ___SET_F64(___F64V2,___F64UNBOXI(___R1))
    ___SET_F64(___F64V3,___F64SUB(___F64V1,___F64V2))
    ___SET_R1(___F64BOX(___F64V3))
-   ___CHECK_HEAP_FLO(168,4096)
-___DEF_SLBL(168,___L168_c_23_put_2d_return_2d_point_2d_label)
-   ___GOTO(___L321_c_23_put_2d_return_2d_point_2d_label)
-___DEF_GLBL(___L331_c_23_put_2d_return_2d_point_2d_label)
+   ___CHECK_HEAP_FLO(177,4096)
+___DEF_SLBL(177,___L177_c_23_put_2d_return_2d_point_2d_label)
+   ___GOTO(___L333_c_23_put_2d_return_2d_point_2d_label)
+___DEF_GLBL(___L357_c_23_put_2d_return_2d_point_2d_label)
    ___SET_R2(___R1)
    ___SET_R1(___STK(-11))
-   ___SET_R0(___LBL(160))
+   ___SET_R0(___LBL(161))
    ___JUMPPRM(___SET_NARGS(2),___PRM__23__23__2d_)
-___DEF_GLBL(___L332_c_23_put_2d_return_2d_point_2d_label)
+___DEF_GLBL(___L358_c_23_put_2d_return_2d_point_2d_label)
    ___SET_R2(___R1)
    ___SET_R1(___STK(-9))
-   ___SET_R0(___LBL(169))
+   ___SET_R0(___LBL(178))
    ___JUMPPRM(___SET_NARGS(2),___PRM__23__23__2d_)
-___DEF_SLBL(169,___L169_c_23_put_2d_return_2d_point_2d_label)
+___DEF_SLBL(178,___L178_c_23_put_2d_return_2d_point_2d_label)
    ___SET_R2(___R1)
-   ___GOTO(___L320_c_23_put_2d_return_2d_point_2d_label)
-___DEF_GLBL(___L333_c_23_put_2d_return_2d_point_2d_label)
+   ___GOTO(___L329_c_23_put_2d_return_2d_point_2d_label)
+___DEF_GLBL(___L359_c_23_put_2d_return_2d_point_2d_label)
    ___IF(___NOT(___IFLONUMSP(___IFLONUMSP2(___IFLONUMSP1(___STK(-9)),___R1))))
-   ___GOTO(___L334_c_23_put_2d_return_2d_point_2d_label)
+   ___GOTO(___L360_c_23_put_2d_return_2d_point_2d_label)
    ___END_IF
    ___SET_F64(___F64V1,___F64UNBOXI(___STK(-9)))
    ___SET_F64(___F64V2,___F64UNBOXI(___R1))
    ___SET_F64(___F64V3,___F64SUB(___F64V1,___F64V2))
    ___SET_R1(___F64BOX(___F64V3))
-   ___CHECK_HEAP_FLO(170,4096)
-___DEF_SLBL(170,___L170_c_23_put_2d_return_2d_point_2d_label)
-   ___GOTO(___L319_c_23_put_2d_return_2d_point_2d_label)
-___DEF_GLBL(___L334_c_23_put_2d_return_2d_point_2d_label)
+   ___CHECK_HEAP_FLO(179,4096)
+___DEF_SLBL(179,___L179_c_23_put_2d_return_2d_point_2d_label)
+   ___GOTO(___L328_c_23_put_2d_return_2d_point_2d_label)
+___DEF_GLBL(___L360_c_23_put_2d_return_2d_point_2d_label)
    ___SET_R2(___R1)
    ___SET_R1(___STK(-9))
    ___SET_R0(___LBL(155))
    ___JUMPPRM(___SET_NARGS(2),___PRM__23__23__2d_)
-___DEF_GLBL(___L335_c_23_put_2d_return_2d_point_2d_label)
+___DEF_GLBL(___L361_c_23_put_2d_return_2d_point_2d_label)
    ___SET_R1(___STK(-8))
-   ___SET_R0(___LBL(171))
-   ___JUMPGLONOTSAFE(___SET_NARGS(1),256,___G_c_23_frame_2d_slots)
-___DEF_SLBL(171,___L171_c_23_put_2d_return_2d_point_2d_label)
+   ___SET_R0(___LBL(180))
+   ___JUMPGLONOTSAFE(___SET_NARGS(1),255,___G_c_23_frame_2d_slots)
+___DEF_SLBL(180,___L180_c_23_put_2d_return_2d_point_2d_label)
    ___SET_R0(___LBL(45))
-   ___JUMPPRM(___SET_NARGS(1),___PRM__23__23_reverse)
-___DEF_GLBL(___L336_c_23_put_2d_return_2d_point_2d_label)
+   ___JUMPPRMFIXED(___SET_NARGS(1),___PRM__23__23_reverse)
+___DEF_GLBL(___L362_c_23_put_2d_return_2d_point_2d_label)
    ___SET_R2(___R1)
    ___SET_R1(___FIX(6L))
    ___SET_R0(___LBL(19))
    ___JUMPPRM(___SET_NARGS(2),___PRM__23__23__2b_)
-___DEF_GLBL(___L337_c_23_put_2d_return_2d_point_2d_label)
+___DEF_GLBL(___L363_c_23_put_2d_return_2d_point_2d_label)
    ___SET_R2(___R1)
    ___SET_R1(___FIX(6L))
-   ___SET_R0(___LBL(172))
+   ___SET_R0(___LBL(181))
    ___JUMPPRM(___SET_NARGS(2),___PRM__23__23__2b_)
-___DEF_SLBL(172,___L172_c_23_put_2d_return_2d_point_2d_label)
+___DEF_SLBL(181,___L181_c_23_put_2d_return_2d_point_2d_label)
    ___SET_R2(___R1)
-   ___GOTO(___L184_c_23_put_2d_return_2d_point_2d_label)
-___DEF_GLBL(___L338_c_23_put_2d_return_2d_point_2d_label)
+   ___GOTO(___L193_c_23_put_2d_return_2d_point_2d_label)
+___DEF_GLBL(___L364_c_23_put_2d_return_2d_point_2d_label)
    ___SET_STK(1,___STK(-11))
    ___SET_STK(2,___CADR(___STK(-5)))
    ___SET_STK(3,___FIX(0L))
@@ -16929,116 +18215,122 @@ ___DEF_GLBL(___L338_c_23_put_2d_return_2d_point_2d_label)
    ___SET_R2(___FIX(0L))
    ___SET_R0(___LBL(16))
    ___ADJFP(4)
-   ___JUMPGLONOTSAFE(___SET_NARGS(7),218,___G___codegen_23_codegen_2d_fixup_2d_lbl_21_)
-___DEF_SLBL(173,___L173_c_23_put_2d_return_2d_point_2d_label)
+   ___JUMPGLONOTSAFE(___SET_NARGS(7),217,___G___codegen_23_codegen_2d_fixup_2d_lbl_21_)
+___DEF_SLBL(182,___L182_c_23_put_2d_return_2d_point_2d_label)
    ___IF_NARGS_EQ(0,___NOTHING)
-   ___WRONG_NARGS(173,0,0,0)
+   ___WRONG_NARGS(182,0,0,0)
    ___SET_R3(___CLO(___R4,2))
    ___IF(___NOT(___FIXNUMP(___R3)))
-   ___GOTO(___L343_c_23_put_2d_return_2d_point_2d_label)
+   ___GOTO(___L369_c_23_put_2d_return_2d_point_2d_label)
    ___END_IF
    ___SET_R3(___CLO(___R4,2))
    ___IF(___FIXADDPCONSTX_NOTFALSEP(___R1,___FIX(1L),___R3))
-   ___GOTO(___L339_c_23_put_2d_return_2d_point_2d_label)
+   ___GOTO(___L365_c_23_put_2d_return_2d_point_2d_label)
    ___END_IF
    ___SET_R1(___FAL)
-   ___GOTO(___L342_c_23_put_2d_return_2d_point_2d_label)
-___DEF_SLBL(174,___L174_c_23_put_2d_return_2d_point_2d_label)
+   ___GOTO(___L368_c_23_put_2d_return_2d_point_2d_label)
+___DEF_SLBL(183,___L183_c_23_put_2d_return_2d_point_2d_label)
    ___SET_R4(___STK(-6))
    ___SET_R0(___STK(-7))
    ___ADJFP(-8)
-___DEF_GLBL(___L339_c_23_put_2d_return_2d_point_2d_label)
+___DEF_GLBL(___L365_c_23_put_2d_return_2d_point_2d_label)
    ___SET_STK(1,___R0)
    ___SET_STK(2,___R1)
    ___SET_STK(3,___R4)
    ___SET_R1(___CLO(___R4,1))
    ___ADJFP(8)
-   ___POLL(175)
-___DEF_SLBL(175,___L175_c_23_put_2d_return_2d_point_2d_label)
-   ___SET_R0(___LBL(176))
-   ___JUMPGLONOTSAFE(___SET_NARGS(1),213,___G___codegen_23_codegen_2d_context_2d_proc_2d_labels_2d_table)
-___DEF_SLBL(176,___L176_c_23_put_2d_return_2d_point_2d_label)
+   ___POLL(184)
+___DEF_SLBL(184,___L184_c_23_put_2d_return_2d_point_2d_label)
+   ___SET_R0(___LBL(185))
+   ___JUMPGLONOTSAFE(___SET_NARGS(1),212,___G___codegen_23_codegen_2d_context_2d_proc_2d_labels_2d_table)
+___DEF_SLBL(185,___L185_c_23_put_2d_return_2d_point_2d_label)
    ___SET_R2(___CLO(___STK(-5),3))
    ___SET_R3(___FAL)
-   ___SET_R0(___LBL(177))
-   ___JUMPGLONOTSAFE(___SET_NARGS(3),323,___G_table_2d_ref)
-___DEF_SLBL(177,___L177_c_23_put_2d_return_2d_point_2d_label)
+   ___SET_R0(___LBL(186))
+   ___JUMPGLONOTSAFE(___SET_NARGS(3),322,___G_table_2d_ref)
+___DEF_SLBL(186,___L186_c_23_put_2d_return_2d_point_2d_label)
    ___IF(___NOTFALSEP(___R1))
-   ___GOTO(___L340_c_23_put_2d_return_2d_point_2d_label)
+   ___GOTO(___L366_c_23_put_2d_return_2d_point_2d_label)
    ___END_IF
    ___SET_R2(___CLO(___STK(-5),3))
    ___SET_R3(___SUB(25))
    ___SET_R1(___SUB(26))
    ___SET_R0(___STK(-7))
-   ___POLL(178)
-___DEF_SLBL(178,___L178_c_23_put_2d_return_2d_point_2d_label)
+   ___POLL(187)
+___DEF_SLBL(187,___L187_c_23_put_2d_return_2d_point_2d_label)
    ___ADJFP(-8)
-   ___JUMPGLONOTSAFE(___SET_NARGS(3),244,___G_c_23_compiler_2d_internal_2d_error)
-___DEF_GLBL(___L340_c_23_put_2d_return_2d_point_2d_label)
+   ___JUMPGLONOTSAFE(___SET_NARGS(3),243,___G_c_23_compiler_2d_internal_2d_error)
+___DEF_GLBL(___L366_c_23_put_2d_return_2d_point_2d_label)
    ___SET_R2(___STK(-6))
-   ___SET_R0(___LBL(179))
+   ___SET_R0(___LBL(188))
    ___ADJFP(-4)
-   ___JUMPINT(___SET_NARGS(2),___PRC(1000),___L_c_23_table_2d_find_2d_label)
-___DEF_SLBL(179,___L179_c_23_put_2d_return_2d_point_2d_label)
+   ___JUMPINTFIXED(___SET_NARGS(2),___PRC(1004),___L_c_23_table_2d_find_2d_label,___H_c_23_table_2d_find_2d_label)
+___DEF_SLBL(188,___L188_c_23_put_2d_return_2d_point_2d_label)
    ___IF(___NOT(___NOTFALSEP(___R1)))
-   ___GOTO(___L341_c_23_put_2d_return_2d_point_2d_label)
+   ___GOTO(___L367_c_23_put_2d_return_2d_point_2d_label)
    ___END_IF
    ___SET_R1(___CADR(___R1))
    ___ADJFP(-4)
    ___JUMPRET(___STK(1))
-___DEF_GLBL(___L341_c_23_put_2d_return_2d_point_2d_label)
+___DEF_GLBL(___L367_c_23_put_2d_return_2d_point_2d_label)
    ___SET_R1(___FAL)
    ___ADJFP(-4)
    ___JUMPRET(___STK(1))
-___DEF_GLBL(___L342_c_23_put_2d_return_2d_point_2d_label)
+___DEF_GLBL(___L368_c_23_put_2d_return_2d_point_2d_label)
    ___SET_STK(1,___R0)
    ___SET_STK(2,___R4)
    ___SET_R2(___CLO(___R4,2))
    ___SET_R1(___FIX(1L))
-   ___SET_R0(___LBL(174))
+   ___SET_R0(___LBL(183))
    ___ADJFP(8)
    ___JUMPPRM(___SET_NARGS(2),___PRM__23__23__2b_)
-___DEF_GLBL(___L343_c_23_put_2d_return_2d_point_2d_label)
+___DEF_GLBL(___L369_c_23_put_2d_return_2d_point_2d_label)
    ___SET_STK(1,___R0)
    ___SET_STK(2,___R4)
    ___SET_R2(___CLO(___R4,2))
    ___SET_R1(___FIX(1L))
-   ___SET_R0(___LBL(180))
+   ___SET_R0(___LBL(189))
    ___ADJFP(8)
    ___JUMPPRM(___SET_NARGS(2),___PRM__23__23__2b_)
-___DEF_SLBL(180,___L180_c_23_put_2d_return_2d_point_2d_label)
+___DEF_SLBL(189,___L189_c_23_put_2d_return_2d_point_2d_label)
    ___SET_R4(___STK(-6))
    ___SET_R0(___STK(-7))
    ___ADJFP(-8)
-   ___GOTO(___L339_c_23_put_2d_return_2d_point_2d_label)
-___DEF_GLBL(___L344_c_23_put_2d_return_2d_point_2d_label)
+   ___GOTO(___L365_c_23_put_2d_return_2d_point_2d_label)
+___DEF_GLBL(___L370_c_23_put_2d_return_2d_point_2d_label)
    ___SET_R2(___STK(-6))
    ___SET_R1(___FIX(1L))
    ___SET_R0(___LBL(7))
    ___JUMPPRM(___SET_NARGS(2),___PRM__23__23__2b_)
-___DEF_GLBL(___L345_c_23_put_2d_return_2d_point_2d_label)
+___DEF_GLBL(___L371_c_23_put_2d_return_2d_point_2d_label)
    ___SET_R2(___STK(-6))
    ___SET_R1(___FIX(1L))
-   ___SET_R0(___LBL(181))
+   ___SET_R0(___LBL(190))
    ___JUMPPRM(___SET_NARGS(2),___PRM__23__23__2b_)
-___DEF_SLBL(181,___L181_c_23_put_2d_return_2d_point_2d_label)
-   ___GOTO(___L182_c_23_put_2d_return_2d_point_2d_label)
+___DEF_SLBL(190,___L190_c_23_put_2d_return_2d_point_2d_label)
+   ___GOTO(___L191_c_23_put_2d_return_2d_point_2d_label)
 ___END_P_SW
 ___END_P_COD
 
 #undef ___PH_PROC
 #define ___PH_PROC ___H_c_23_encode_2d_label_2d_instr
 #undef ___PH_LBL0
-#define ___PH_LBL0 1261
+#define ___PH_LBL0 1274
 #undef ___PD_ALL
 #define ___PD_ALL ___D_HEAP ___D_FP ___D_R0 ___D_R1 ___D_R2 ___D_R3 ___D_R4
 #undef ___PR_ALL
 #define ___PR_ALL ___R_HEAP ___R_FP ___R_R0 ___R_R1 ___R_R2 ___R_R3 ___R_R4
 #undef ___PW_ALL
 #define ___PW_ALL ___W_HEAP ___W_FP ___W_R0 ___W_R1 ___W_R2 ___W_R3 ___W_R4
+#undef ___PV_ALL
+#define ___PV_ALL ___V_HEAP ___V_FP ___V_R0 ___V_R1 ___V_R2 ___V_R3 ___V_R4
+#undef ___PF_ALL
+#define ___PF_ALL ___F_HEAP ___F_FP ___F_R0 ___F_R1 ___F_R2 ___F_R3 ___F_R4
+#undef ___PS_ALL
+#define ___PS_ALL ___S_HEAP ___S_FP ___S_R0 ___S_R1 ___S_R2 ___S_R3 ___S_R4
 ___BEGIN_P_COD
 ___BEGIN_P_HLBL
-___DEF_P_HLBL_INTRO
+___DEF_P_HLBL(___L_c_23_encode_2d_label_2d_instr)
 ___DEF_P_HLBL(___L0_c_23_encode_2d_label_2d_instr)
 ___DEF_P_HLBL(___L1_c_23_encode_2d_label_2d_instr)
 ___DEF_P_HLBL(___L2_c_23_encode_2d_label_2d_instr)
@@ -17082,6 +18374,7 @@ ___DEF_P_HLBL(___L39_c_23_encode_2d_label_2d_instr)
 ___DEF_P_HLBL(___L40_c_23_encode_2d_label_2d_instr)
 ___DEF_P_HLBL(___L41_c_23_encode_2d_label_2d_instr)
 ___END_P_HLBL
+___FIXED_ENTRY(___L_c_23_encode_2d_label_2d_instr)
 ___BEGIN_P_SW
 ___DEF_SLBL(0,___L0_c_23_encode_2d_label_2d_instr)
    ___IF_NARGS_EQ(4,___NOTHING)
@@ -17093,45 +18386,45 @@ ___DEF_GLBL(___L_c_23_encode_2d_label_2d_instr)
    ___POLL(1)
 ___DEF_SLBL(1,___L1_c_23_encode_2d_label_2d_instr)
    ___SET_R0(___LBL(2))
-   ___JUMPGLONOTSAFE(___SET_NARGS(1),242,___G_c_23_code_2d_gvm_2d_instr)
+   ___JUMPGLONOTSAFE(___SET_NARGS(1),241,___G_c_23_code_2d_gvm_2d_instr)
 ___DEF_SLBL(2,___L2_c_23_encode_2d_label_2d_instr)
    ___SET_STK(-5,___R1)
    ___SET_R0(___LBL(3))
-   ___JUMPGLONOTSAFE(___SET_NARGS(1),262,___G_c_23_gvm_2d_instr_2d_frame)
+   ___JUMPGLONOTSAFE(___SET_NARGS(1),261,___G_c_23_gvm_2d_instr_2d_frame)
 ___DEF_SLBL(3,___L3_c_23_encode_2d_label_2d_instr)
    ___SET_STK(-4,___R1)
    ___SET_R0(___LBL(4))
-   ___JUMPGLONOTSAFE(___SET_NARGS(1),255,___G_c_23_frame_2d_size)
+   ___JUMPGLONOTSAFE(___SET_NARGS(1),254,___G_c_23_frame_2d_size)
 ___DEF_SLBL(4,___L4_c_23_encode_2d_label_2d_instr)
    ___SET_R1(___STK(-7))
    ___SET_R0(___LBL(5))
-   ___JUMPGLONOTSAFE(___SET_NARGS(1),207,___G___codegen_23_codegen_2d_context_2d_label_2d_struct_2d_position)
+   ___JUMPGLONOTSAFE(___SET_NARGS(1),206,___G___codegen_23_codegen_2d_context_2d_label_2d_struct_2d_position)
 ___DEF_SLBL(5,___L5_c_23_encode_2d_label_2d_instr)
    ___SET_STK(-3,___R1)
    ___SET_R1(___STK(-7))
    ___SET_R0(___LBL(6))
-   ___JUMPGLONOTSAFE(___SET_NARGS(1),201,___G___codegen_23_codegen_2d_context_2d_current_2d_proc)
+   ___JUMPGLONOTSAFE(___SET_NARGS(1),200,___G___codegen_23_codegen_2d_context_2d_current_2d_proc)
 ___DEF_SLBL(6,___L6_c_23_encode_2d_label_2d_instr)
    ___SET_STK(-2,___R1)
    ___SET_R0(___LBL(7))
    ___ADJFP(4)
-   ___JUMPGLONOTSAFE(___SET_NARGS(1),292,___G_c_23_proc_2d_obj_2d_name)
+   ___JUMPGLONOTSAFE(___SET_NARGS(1),291,___G_c_23_proc_2d_obj_2d_name)
 ___DEF_SLBL(7,___L7_c_23_encode_2d_label_2d_instr)
    ___SET_STK(-5,___R1)
    ___SET_R1(___STK(-9))
    ___SET_R0(___LBL(8))
-   ___JUMPGLONOTSAFE(___SET_NARGS(1),281,___G_c_23_label_2d_lbl_2d_num)
+   ___JUMPGLONOTSAFE(___SET_NARGS(1),280,___G_c_23_label_2d_lbl_2d_num)
 ___DEF_SLBL(8,___L8_c_23_encode_2d_label_2d_instr)
    ___SET_R3(___R1)
    ___SET_R2(___STK(-6))
    ___SET_R1(___STK(-11))
    ___SET_R0(___LBL(9))
-   ___JUMPINT(___SET_NARGS(3),___PRC(149),___L_c_23_get_2d_proc_2d_label)
+   ___JUMPINTFIXED(___SET_NARGS(3),___PRC(149),___L_c_23_get_2d_proc_2d_label,___H_c_23_get_2d_proc_2d_label)
 ___DEF_SLBL(9,___L9_c_23_encode_2d_label_2d_instr)
    ___SET_STK(-4,___R1)
    ___SET_R1(___STK(-9))
    ___SET_R0(___LBL(10))
-   ___JUMPGLONOTSAFE(___SET_NARGS(1),282,___G_c_23_label_2d_type)
+   ___JUMPGLONOTSAFE(___SET_NARGS(1),281,___G_c_23_label_2d_type)
 ___DEF_SLBL(10,___L10_c_23_encode_2d_label_2d_instr)
    ___IF(___EQP(___R1,___SYM_entry))
    ___GOTO(___L44_c_23_encode_2d_label_2d_instr)
@@ -17176,7 +18469,7 @@ ___DEF_SLBL(17,___L17_c_23_encode_2d_label_2d_instr)
    ___POLL(18)
 ___DEF_SLBL(18,___L18_c_23_encode_2d_label_2d_instr)
 ___DEF_GLBL(___L42_c_23_encode_2d_label_2d_instr)
-   ___JUMPINT(___SET_NARGS(3),___PRC(87),___L_c_23_apply_2d_instruction)
+   ___JUMPINTFIXED(___SET_NARGS(3),___PRC(87),___L_c_23_apply_2d_instruction,___H_c_23_apply_2d_instruction)
 ___DEF_GLBL(___L43_c_23_encode_2d_label_2d_instr)
    ___SET_STK(1,___STK(-11))
    ___SET_R3(___STK(-7))
@@ -17184,7 +18477,7 @@ ___DEF_GLBL(___L43_c_23_encode_2d_label_2d_instr)
    ___SET_R1(___STK(-6))
    ___SET_R0(___LBL(19))
    ___ADJFP(1)
-   ___JUMPINT(___SET_NARGS(4),___PRC(168),___L_c_23_set_2d_proc_2d_label_2d_index)
+   ___JUMPINTFIXED(___SET_NARGS(4),___PRC(168),___L_c_23_set_2d_proc_2d_label_2d_index,___H_c_23_set_2d_proc_2d_label_2d_index)
 ___DEF_SLBL(19,___L19_c_23_encode_2d_label_2d_instr)
    ___SET_R2(___STK(-8))
    ___SET_R1(___STK(-4))
@@ -17193,31 +18486,31 @@ ___DEF_SLBL(19,___L19_c_23_encode_2d_label_2d_instr)
    ___POLL(20)
 ___DEF_SLBL(20,___L20_c_23_encode_2d_label_2d_instr)
    ___ADJFP(-11)
-   ___JUMPINT(___SET_NARGS(4),___PRC(1078),___L_c_23_put_2d_return_2d_point_2d_label)
+   ___JUMPINTFIXED(___SET_NARGS(4),___PRC(1082),___L_c_23_put_2d_return_2d_point_2d_label,___H_c_23_put_2d_return_2d_point_2d_label)
 ___DEF_GLBL(___L44_c_23_encode_2d_label_2d_instr)
    ___SET_R1(___STK(-9))
    ___SET_R0(___LBL(21))
-   ___JUMPGLONOTSAFE(___SET_NARGS(1),278,___G_c_23_label_2d_entry_2d_nb_2d_parms)
+   ___JUMPGLONOTSAFE(___SET_NARGS(1),277,___G_c_23_label_2d_entry_2d_nb_2d_parms)
 ___DEF_SLBL(21,___L21_c_23_encode_2d_label_2d_instr)
    ___SET_STK(-3,___R1)
    ___SET_R1(___STK(-9))
    ___SET_R0(___LBL(22))
-   ___JUMPGLONOTSAFE(___SET_NARGS(1),279,___G_c_23_label_2d_entry_2d_opts)
+   ___JUMPGLONOTSAFE(___SET_NARGS(1),278,___G_c_23_label_2d_entry_2d_opts)
 ___DEF_SLBL(22,___L22_c_23_encode_2d_label_2d_instr)
    ___SET_STK(-2,___R1)
    ___SET_R1(___STK(-9))
    ___SET_R0(___LBL(23))
    ___ADJFP(4)
-   ___JUMPGLONOTSAFE(___SET_NARGS(1),280,___G_c_23_label_2d_entry_2d_rest_3f_)
+   ___JUMPGLONOTSAFE(___SET_NARGS(1),279,___G_c_23_label_2d_entry_2d_rest_3f_)
 ___DEF_SLBL(23,___L23_c_23_encode_2d_label_2d_instr)
    ___SET_STK(-5,___R1)
    ___SET_R1(___STK(-13))
    ___SET_R0(___LBL(24))
-   ___JUMPGLONOTSAFE(___SET_NARGS(1),277,___G_c_23_label_2d_entry_2d_keys)
+   ___JUMPGLONOTSAFE(___SET_NARGS(1),276,___G_c_23_label_2d_entry_2d_keys)
 ___DEF_SLBL(24,___L24_c_23_encode_2d_label_2d_instr)
    ___SET_R1(___STK(-13))
    ___SET_R0(___LBL(25))
-   ___JUMPGLONOTSAFE(___SET_NARGS(1),276,___G_c_23_label_2d_entry_2d_closed_3f_)
+   ___JUMPGLONOTSAFE(___SET_NARGS(1),275,___G_c_23_label_2d_entry_2d_closed_3f_)
 ___DEF_SLBL(25,___L25_c_23_encode_2d_label_2d_instr)
    ___SET_STK(-13,___R1)
    ___SET_STK(-4,___STK(-7))
@@ -17226,7 +18519,7 @@ ___DEF_SLBL(25,___L25_c_23_encode_2d_label_2d_instr)
    ___SET_STK(-6,___STK(-8))
    ___SET_R1(___STK(-12))
    ___SET_R0(___LBL(26))
-   ___JUMPGLONOTSAFE(___SET_NARGS(1),255,___G_c_23_frame_2d_size)
+   ___JUMPGLONOTSAFE(___SET_NARGS(1),254,___G_c_23_frame_2d_size)
 ___DEF_SLBL(26,___L26_c_23_encode_2d_label_2d_instr)
    ___SET_STK(-12,___STK(-5))
    ___SET_STK(-5,___R1)
@@ -17262,7 +18555,7 @@ ___DEF_SLBL(29,___L29_c_23_encode_2d_label_2d_instr)
    ___POLL(30)
 ___DEF_SLBL(30,___L30_c_23_encode_2d_label_2d_instr)
    ___SET_R0(___LBL(31))
-   ___JUMPINT(___SET_NARGS(3),___PRC(20),___L_c_23_get_2d_in_2d_cgc)
+   ___JUMPINTFIXED(___SET_NARGS(3),___PRC(20),___L_c_23_get_2d_in_2d_cgc,___H_c_23_get_2d_in_2d_cgc)
 ___DEF_SLBL(31,___L31_c_23_encode_2d_label_2d_instr)
    ___SET_R2(___STK(-6))
    ___SET_R0(___STK(-7))
@@ -17276,12 +18569,12 @@ ___DEF_SLBL(33,___L33_c_23_encode_2d_label_2d_instr)
    ___END_IF
    ___SET_R1(___STK(-7))
    ___SET_R0(___LBL(34))
-   ___JUMPINT(___SET_NARGS(1),___PRC(414),___L_c_23_get_2d_self_2d_register)
+   ___JUMPINTFIXED(___SET_NARGS(1),___PRC(414),___L_c_23_get_2d_self_2d_register,___H_c_23_get_2d_self_2d_register)
 ___DEF_SLBL(34,___L34_c_23_encode_2d_label_2d_instr)
    ___SET_STK(-5,___R1)
    ___SET_R1(___STK(-7))
    ___SET_R0(___LBL(35))
-   ___JUMPINT(___SET_NARGS(1),___PRC(34),___L_c_23_get_2d_arch_2d_name)
+   ___JUMPINTFIXED(___SET_NARGS(1),___PRC(34),___L_c_23_get_2d_arch_2d_name,___H_c_23_get_2d_arch_2d_name)
 ___DEF_SLBL(35,___L35_c_23_encode_2d_label_2d_instr)
    ___IF(___EQP(___R1,___SYM_x86_2d_32))
    ___GOTO(___L47_c_23_encode_2d_label_2d_instr)
@@ -17297,19 +18590,19 @@ ___DEF_SLBL(35,___L35_c_23_encode_2d_label_2d_instr)
    ___POLL(36)
 ___DEF_SLBL(36,___L36_c_23_encode_2d_label_2d_instr)
    ___ADJFP(-8)
-   ___JUMPGLONOTSAFE(___SET_NARGS(1),244,___G_c_23_compiler_2d_internal_2d_error)
+   ___JUMPGLONOTSAFE(___SET_NARGS(1),243,___G_c_23_compiler_2d_internal_2d_error)
 ___DEF_GLBL(___L45_c_23_encode_2d_label_2d_instr)
    ___SET_R1(___SUB(28))
    ___SET_R0(___STK(-6))
    ___POLL(37)
 ___DEF_SLBL(37,___L37_c_23_encode_2d_label_2d_instr)
    ___ADJFP(-8)
-   ___JUMPGLONOTSAFE(___SET_NARGS(1),243,___G_c_23_compiler_2d_error)
+   ___JUMPGLONOTSAFE(___SET_NARGS(1),242,___G_c_23_compiler_2d_error)
 ___DEF_GLBL(___L46_c_23_encode_2d_label_2d_instr)
    ___SET_R2(___STK(-5))
    ___SET_R1(___STK(-7))
    ___SET_R0(___LBL(14))
-   ___JUMPGLONOTSAFE(___SET_NARGS(2),221,___G___x86_23_x86_2d_pop)
+   ___JUMPGLONOTSAFE(___SET_NARGS(2),220,___G___x86_23_x86_2d_pop)
 ___DEF_GLBL(___L47_c_23_encode_2d_label_2d_instr)
    ___SET_R1(___FAL)
    ___ADJFP(-8)
@@ -17331,7 +18624,7 @@ ___DEF_SLBL(38,___L38_c_23_encode_2d_label_2d_instr)
    ___POLL(39)
 ___DEF_SLBL(39,___L39_c_23_encode_2d_label_2d_instr)
    ___SET_R0(___LBL(40))
-   ___JUMPINT(___SET_NARGS(4),___PRC(168),___L_c_23_set_2d_proc_2d_label_2d_index)
+   ___JUMPINTFIXED(___SET_NARGS(4),___PRC(168),___L_c_23_set_2d_proc_2d_label_2d_index,___H_c_23_set_2d_proc_2d_label_2d_index)
 ___DEF_SLBL(40,___L40_c_23_encode_2d_label_2d_instr)
    ___SET_STK(-5,___STK(-7))
    ___SET_STK(-7,___CLO(___STK(-6),1))
@@ -17346,23 +18639,29 @@ ___DEF_SLBL(40,___L40_c_23_encode_2d_label_2d_instr)
    ___POLL(41)
 ___DEF_SLBL(41,___L41_c_23_encode_2d_label_2d_instr)
    ___ADJFP(-5)
-   ___JUMPINT(___SET_NARGS(6),___PRC(1022),___L_c_23_put_2d_entry_2d_point_2d_label)
+   ___JUMPINTFIXED(___SET_NARGS(6),___PRC(1026),___L_c_23_put_2d_entry_2d_point_2d_label,___H_c_23_put_2d_entry_2d_point_2d_label)
 ___END_P_SW
 ___END_P_COD
 
 #undef ___PH_PROC
 #define ___PH_PROC ___H_c_23_get_2d_next_2d_label_2d_type
 #undef ___PH_LBL0
-#define ___PH_LBL0 1304
+#define ___PH_LBL0 1317
 #undef ___PD_ALL
 #define ___PD_ALL ___D_FP ___D_R0 ___D_R1 ___D_R2 ___D_R4 ___D_F64(___F64V1) ___D_F64(___F64V2)
 #undef ___PR_ALL
 #define ___PR_ALL ___R_FP ___R_R0 ___R_R1 ___R_R2 ___R_R4
 #undef ___PW_ALL
 #define ___PW_ALL ___W_FP ___W_R0 ___W_R1 ___W_R2 ___W_R4
+#undef ___PV_ALL
+#define ___PV_ALL ___V_FP ___V_R0 ___V_R1 ___V_R2 ___V_R4 ___D_F64(___F64V1) ___D_F64(___F64V2)
+#undef ___PF_ALL
+#define ___PF_ALL ___F_FP ___F_R0 ___F_R1 ___F_R2 ___F_R4
+#undef ___PS_ALL
+#define ___PS_ALL ___S_FP ___S_R0 ___S_R1 ___S_R2 ___S_R4
 ___BEGIN_P_COD
 ___BEGIN_P_HLBL
-___DEF_P_HLBL_INTRO
+___DEF_P_HLBL(___L_c_23_get_2d_next_2d_label_2d_type)
 ___DEF_P_HLBL(___L0_c_23_get_2d_next_2d_label_2d_type)
 ___DEF_P_HLBL(___L1_c_23_get_2d_next_2d_label_2d_type)
 ___DEF_P_HLBL(___L2_c_23_get_2d_next_2d_label_2d_type)
@@ -17376,6 +18675,7 @@ ___DEF_P_HLBL(___L9_c_23_get_2d_next_2d_label_2d_type)
 ___DEF_P_HLBL(___L10_c_23_get_2d_next_2d_label_2d_type)
 ___DEF_P_HLBL(___L11_c_23_get_2d_next_2d_label_2d_type)
 ___END_P_HLBL
+___FIXED_ENTRY(___L_c_23_get_2d_next_2d_label_2d_type)
 ___BEGIN_P_SW
 ___DEF_SLBL(0,___L0_c_23_get_2d_next_2d_label_2d_type)
    ___IF_NARGS_EQ(2,___NOTHING)
@@ -17388,10 +18688,10 @@ ___DEF_GLBL(___L_c_23_get_2d_next_2d_label_2d_type)
    ___POLL(1)
 ___DEF_SLBL(1,___L1_c_23_get_2d_next_2d_label_2d_type)
    ___SET_R0(___LBL(2))
-   ___JUMPGLONOTSAFE(___SET_NARGS(1),241,___G_c_23_code_2d_bb)
+   ___JUMPGLONOTSAFE(___SET_NARGS(1),240,___G_c_23_code_2d_bb)
 ___DEF_SLBL(2,___L2_c_23_get_2d_next_2d_label_2d_type)
    ___SET_R0(___LBL(3))
-   ___JUMPGLONOTSAFE(___SET_NARGS(1),229,___G_c_23_bb_2d_lbl_2d_num)
+   ___JUMPGLONOTSAFE(___SET_NARGS(1),228,___G_c_23_bb_2d_lbl_2d_num)
 ___DEF_SLBL(3,___L3_c_23_get_2d_next_2d_label_2d_type)
    ___IF(___NOT(___FIXNUMP(___R1)))
    ___GOTO(___L20_c_23_get_2d_next_2d_label_2d_type)
@@ -17407,11 +18707,11 @@ ___DEF_GLBL(___L12_c_23_get_2d_next_2d_label_2d_type)
    ___SET_STK(-5,___R2)
    ___SET_R1(___STK(-6))
    ___SET_R0(___LBL(5))
-   ___JUMPGLONOTSAFE(___SET_NARGS(1),291,___G_c_23_proc_2d_obj_2d_code)
+   ___JUMPGLONOTSAFE(___SET_NARGS(1),290,___G_c_23_proc_2d_obj_2d_code)
 ___DEF_SLBL(5,___L5_c_23_get_2d_next_2d_label_2d_type)
    ___SET_STK(-6,___R1)
    ___SET_R0(___LBL(6))
-   ___JUMPGLONOTSAFE(___SET_NARGS(1),233,___G_c_23_bbs_3f_)
+   ___JUMPGLONOTSAFE(___SET_NARGS(1),232,___G_c_23_bbs_3f_)
 ___DEF_SLBL(6,___L6_c_23_get_2d_next_2d_label_2d_type)
    ___IF(___NOTFALSEP(___R1))
    ___GOTO(___L19_c_23_get_2d_next_2d_label_2d_type)
@@ -17432,7 +18732,7 @@ ___DEF_GLBL(___L14_c_23_get_2d_next_2d_label_2d_type)
    ___POLL(8)
 ___DEF_SLBL(8,___L8_c_23_get_2d_next_2d_label_2d_type)
    ___ADJFP(-4)
-   ___JUMPGLONOTSAFE(___SET_NARGS(1),228,___G_c_23_bb_2d_label_2d_type)
+   ___JUMPGLONOTSAFE(___SET_NARGS(1),227,___G_c_23_bb_2d_label_2d_type)
 ___DEF_SLBL(9,___L9_c_23_get_2d_next_2d_label_2d_type)
    ___IF(___NOTFALSEP(___R1))
    ___GOTO(___L14_c_23_get_2d_next_2d_label_2d_type)
@@ -17457,7 +18757,7 @@ ___DEF_GLBL(___L16_c_23_get_2d_next_2d_label_2d_type)
    ___SET_R1(___STK(-5))
    ___SET_R0(___LBL(9))
    ___ADJFP(-4)
-   ___JUMPGLONOTSAFE(___SET_NARGS(2),284,___G_c_23_lbl_2d_num_2d__3e_bb)
+   ___JUMPGLONOTSAFE(___SET_NARGS(2),283,___G_c_23_lbl_2d_num_2d__3e_bb)
 ___DEF_GLBL(___L17_c_23_get_2d_next_2d_label_2d_type)
    ___IF(___FIXLT(___STK(-5),___R1))
    ___GOTO(___L16_c_23_get_2d_next_2d_label_2d_type)
@@ -17471,10 +18771,10 @@ ___DEF_GLBL(___L18_c_23_get_2d_next_2d_label_2d_type)
 ___DEF_GLBL(___L19_c_23_get_2d_next_2d_label_2d_type)
    ___SET_R1(___STK(-6))
    ___SET_R0(___LBL(11))
-   ___JUMPGLONOTSAFE(___SET_NARGS(1),232,___G_c_23_bbs_2d_basic_2d_blocks)
+   ___JUMPGLONOTSAFE(___SET_NARGS(1),231,___G_c_23_bbs_2d_basic_2d_blocks)
 ___DEF_SLBL(11,___L11_c_23_get_2d_next_2d_label_2d_type)
    ___SET_R0(___LBL(10))
-   ___JUMPGLONOTSAFE(___SET_NARGS(1),303,___G_c_23_stretchable_2d_vector_2d_length)
+   ___JUMPGLONOTSAFE(___SET_NARGS(1),302,___G_c_23_stretchable_2d_vector_2d_length)
 ___DEF_GLBL(___L20_c_23_get_2d_next_2d_label_2d_type)
    ___SET_R2(___R1)
    ___SET_R1(___FIX(1L))
@@ -17486,7 +18786,7 @@ ___END_P_COD
 #undef ___PH_PROC
 #define ___PH_PROC ___H_c_23_encode_2d_jump_2d_instr
 #undef ___PH_LBL0
-#define ___PH_LBL0 1317
+#define ___PH_LBL0 1330
 #undef ___PD_ALL
 #define ___PD_ALL ___D_FP ___D_R0 ___D_R1 ___D_R2 ___D_R3 ___D_R4 ___D_F64(___F64V1) ___D_F64(___F64V2) \
 
@@ -17494,9 +18794,16 @@ ___END_P_COD
 #define ___PR_ALL ___R_FP ___R_R0 ___R_R1 ___R_R2 ___R_R3 ___R_R4
 #undef ___PW_ALL
 #define ___PW_ALL ___W_FP ___W_R0 ___W_R1 ___W_R2 ___W_R3 ___W_R4
+#undef ___PV_ALL
+#define ___PV_ALL ___V_FP ___V_R0 ___V_R1 ___V_R2 ___V_R3 ___V_R4 ___D_F64(___F64V1) ___D_F64(___F64V2) \
+
+#undef ___PF_ALL
+#define ___PF_ALL ___F_FP ___F_R0 ___F_R1 ___F_R2 ___F_R3 ___F_R4
+#undef ___PS_ALL
+#define ___PS_ALL ___S_FP ___S_R0 ___S_R1 ___S_R2 ___S_R3 ___S_R4
 ___BEGIN_P_COD
 ___BEGIN_P_HLBL
-___DEF_P_HLBL_INTRO
+___DEF_P_HLBL(___L_c_23_encode_2d_jump_2d_instr)
 ___DEF_P_HLBL(___L0_c_23_encode_2d_jump_2d_instr)
 ___DEF_P_HLBL(___L1_c_23_encode_2d_jump_2d_instr)
 ___DEF_P_HLBL(___L2_c_23_encode_2d_jump_2d_instr)
@@ -17548,6 +18855,7 @@ ___DEF_P_HLBL(___L47_c_23_encode_2d_jump_2d_instr)
 ___DEF_P_HLBL(___L48_c_23_encode_2d_jump_2d_instr)
 ___DEF_P_HLBL(___L49_c_23_encode_2d_jump_2d_instr)
 ___END_P_HLBL
+___FIXED_ENTRY(___L_c_23_encode_2d_jump_2d_instr)
 ___BEGIN_P_SW
 ___DEF_SLBL(0,___L0_c_23_encode_2d_jump_2d_instr)
    ___IF_NARGS_EQ(4,___NOTHING)
@@ -17560,72 +18868,72 @@ ___DEF_GLBL(___L_c_23_encode_2d_jump_2d_instr)
    ___POLL(1)
 ___DEF_SLBL(1,___L1_c_23_encode_2d_jump_2d_instr)
    ___SET_R0(___LBL(2))
-   ___JUMPGLONOTSAFE(___SET_NARGS(1),242,___G_c_23_code_2d_gvm_2d_instr)
+   ___JUMPGLONOTSAFE(___SET_NARGS(1),241,___G_c_23_code_2d_gvm_2d_instr)
 ___DEF_SLBL(2,___L2_c_23_encode_2d_jump_2d_instr)
    ___SET_STK(-4,___R1)
    ___SET_R1(___STK(-7))
    ___SET_R0(___LBL(3))
-   ___JUMPGLONOTSAFE(___SET_NARGS(1),201,___G___codegen_23_codegen_2d_context_2d_current_2d_proc)
+   ___JUMPGLONOTSAFE(___SET_NARGS(1),200,___G___codegen_23_codegen_2d_context_2d_current_2d_proc)
 ___DEF_SLBL(3,___L3_c_23_encode_2d_jump_2d_instr)
    ___SET_STK(-3,___R1)
    ___SET_R1(___STK(-4))
    ___SET_R0(___LBL(4))
-   ___JUMPGLONOTSAFE(___SET_NARGS(1),273,___G_c_23_jump_2d_opnd)
+   ___JUMPGLONOTSAFE(___SET_NARGS(1),272,___G_c_23_jump_2d_opnd)
 ___DEF_SLBL(4,___L4_c_23_encode_2d_jump_2d_instr)
    ___SET_STK(-2,___R1)
    ___SET_R0(___LBL(5))
    ___ADJFP(4)
-   ___JUMPGLONOTSAFE(___SET_NARGS(1),302,___G_c_23_stk_3f_)
+   ___JUMPGLONOTSAFE(___SET_NARGS(1),301,___G_c_23_stk_3f_)
 ___DEF_SLBL(5,___L5_c_23_encode_2d_jump_2d_instr)
    ___IF(___NOT(___NOTFALSEP(___R1)))
    ___GOTO(___L69_c_23_encode_2d_jump_2d_instr)
    ___END_IF
    ___SET_R1(___STK(-9))
    ___SET_R0(___LBL(6))
-   ___JUMPINT(___SET_NARGS(1),___PRC(1695),___L_c_23_proc_2d_jmp_2d_frame_2d_size)
+   ___JUMPINTFIXED(___SET_NARGS(1),___PRC(1710),___L_c_23_proc_2d_jmp_2d_frame_2d_size,___H_c_23_proc_2d_jmp_2d_frame_2d_size)
 ___DEF_SLBL(6,___L6_c_23_encode_2d_jump_2d_instr)
    ___SET_STK(-5,___R1)
    ___SET_R1(___STK(-6))
    ___SET_R0(___LBL(7))
-   ___JUMPGLONOTSAFE(___SET_NARGS(1),301,___G_c_23_stk_2d_num)
+   ___JUMPGLONOTSAFE(___SET_NARGS(1),300,___G_c_23_stk_2d_num)
 ___DEF_SLBL(7,___L7_c_23_encode_2d_jump_2d_instr)
    ___SET_R3(___R1)
    ___SET_R1(___STK(-11))
    ___SET_R2(___STK(-5))
    ___SET_R0(___LBL(8))
-   ___JUMPINT(___SET_NARGS(3),___PRC(337),___L_c_23_frame)
+   ___JUMPINTFIXED(___SET_NARGS(3),___PRC(337),___L_c_23_frame,___H_c_23_frame)
 ___DEF_SLBL(8,___L8_c_23_encode_2d_jump_2d_instr)
    ___SET_STK(-5,___R1)
    ___SET_R1(___STK(-9))
    ___SET_R0(___LBL(9))
-   ___JUMPGLONOTSAFE(___SET_NARGS(1),241,___G_c_23_code_2d_bb)
+   ___JUMPGLONOTSAFE(___SET_NARGS(1),240,___G_c_23_code_2d_bb)
 ___DEF_SLBL(9,___L9_c_23_encode_2d_jump_2d_instr)
    ___SET_R0(___LBL(10))
-   ___JUMPGLONOTSAFE(___SET_NARGS(1),227,___G_c_23_bb_2d_label_2d_instr)
+   ___JUMPGLONOTSAFE(___SET_NARGS(1),226,___G_c_23_bb_2d_label_2d_instr)
 ___DEF_SLBL(10,___L10_c_23_encode_2d_jump_2d_instr)
    ___SET_R0(___LBL(11))
-   ___JUMPGLONOTSAFE(___SET_NARGS(1),281,___G_c_23_label_2d_lbl_2d_num)
+   ___JUMPGLONOTSAFE(___SET_NARGS(1),280,___G_c_23_label_2d_lbl_2d_num)
 ___DEF_SLBL(11,___L11_c_23_encode_2d_jump_2d_instr)
    ___SET_STK(-4,___R1)
    ___SET_R1(___STK(-9))
    ___SET_R0(___LBL(12))
-   ___JUMPINT(___SET_NARGS(1),___PRC(1700),___L_c_23_proc_2d_frame_2d_slots_2d_gained)
+   ___JUMPINTFIXED(___SET_NARGS(1),___PRC(1715),___L_c_23_proc_2d_frame_2d_slots_2d_gained,___H_c_23_proc_2d_frame_2d_slots_2d_gained)
 ___DEF_SLBL(12,___L12_c_23_encode_2d_jump_2d_instr)
    ___SET_R2(___R1)
    ___SET_R1(___STK(-11))
    ___SET_R0(___LBL(13))
-   ___JUMPINT(___SET_NARGS(2),___PRC(357),___L_c_23_alloc_2d_frame)
+   ___JUMPINTFIXED(___SET_NARGS(2),___PRC(357),___L_c_23_alloc_2d_frame,___H_c_23_alloc_2d_frame)
 ___DEF_SLBL(13,___L13_c_23_encode_2d_jump_2d_instr)
    ___SET_R1(___STK(-8))
    ___SET_R0(___LBL(14))
-   ___JUMPGLONOTSAFE(___SET_NARGS(1),274,___G_c_23_jump_2d_poll_3f_)
+   ___JUMPGLONOTSAFE(___SET_NARGS(1),273,___G_c_23_jump_2d_poll_3f_)
 ___DEF_SLBL(14,___L14_c_23_encode_2d_jump_2d_instr)
    ___IF(___NOT(___NOTFALSEP(___R1)))
    ___GOTO(___L68_c_23_encode_2d_jump_2d_instr)
    ___END_IF
    ___SET_R1(___STK(-8))
    ___SET_R0(___LBL(15))
-   ___JUMPGLONOTSAFE(___SET_NARGS(1),262,___G_c_23_gvm_2d_instr_2d_frame)
+   ___JUMPGLONOTSAFE(___SET_NARGS(1),261,___G_c_23_gvm_2d_instr_2d_frame)
 ___DEF_SLBL(15,___L15_c_23_encode_2d_jump_2d_instr)
    ___SET_R2(___R1)
    ___SET_R1(___STK(-11))
@@ -17652,7 +18960,7 @@ ___DEF_SLBL(19,___L19_c_23_encode_2d_jump_2d_instr)
    ___POLL(20)
 ___DEF_SLBL(20,___L20_c_23_encode_2d_jump_2d_instr)
 ___DEF_GLBL(___L50_c_23_encode_2d_jump_2d_instr)
-   ___JUMPINT(___SET_NARGS(3),___PRC(123),___L_c_23_apply_2d_routine)
+   ___JUMPINTFIXED(___SET_NARGS(3),___PRC(123),___L_c_23_apply_2d_routine,___H_c_23_apply_2d_routine)
 ___DEF_SLBL(21,___L21_c_23_encode_2d_jump_2d_instr)
    ___GOTO(___L51_c_23_encode_2d_jump_2d_instr)
 ___DEF_SLBL(22,___L22_c_23_encode_2d_jump_2d_instr)
@@ -17662,21 +18970,21 @@ ___DEF_SLBL(22,___L22_c_23_encode_2d_jump_2d_instr)
 ___DEF_GLBL(___L51_c_23_encode_2d_jump_2d_instr)
    ___SET_R1(___STK(-8))
    ___SET_R0(___LBL(23))
-   ___JUMPGLONOTSAFE(___SET_NARGS(1),272,___G_c_23_jump_2d_nb_2d_args)
+   ___JUMPGLONOTSAFE(___SET_NARGS(1),271,___G_c_23_jump_2d_nb_2d_args)
 ___DEF_SLBL(23,___L23_c_23_encode_2d_jump_2d_instr)
    ___IF(___NOT(___NOTFALSEP(___R1)))
    ___GOTO(___L52_c_23_encode_2d_jump_2d_instr)
    ___END_IF
    ___SET_R1(___STK(-11))
    ___SET_R0(___LBL(24))
-   ___JUMPINT(___SET_NARGS(1),___PRC(34),___L_c_23_get_2d_arch_2d_name)
+   ___JUMPINTFIXED(___SET_NARGS(1),___PRC(34),___L_c_23_get_2d_arch_2d_name,___H_c_23_get_2d_arch_2d_name)
 ___DEF_SLBL(24,___L24_c_23_encode_2d_jump_2d_instr)
    ___IF(___NOT(___EQP(___SYM_x86_2d_32,___R1)))
    ___GOTO(___L52_c_23_encode_2d_jump_2d_instr)
    ___END_IF
    ___SET_R1(___STK(-6))
    ___SET_R0(___LBL(25))
-   ___JUMPGLONOTSAFE(___SET_NARGS(1),285,___G_c_23_lbl_3f_)
+   ___JUMPGLONOTSAFE(___SET_NARGS(1),284,___G_c_23_lbl_3f_)
 ___DEF_SLBL(25,___L25_c_23_encode_2d_jump_2d_instr)
    ___IF(___NOTFALSEP(___R1))
    ___GOTO(___L52_c_23_encode_2d_jump_2d_instr)
@@ -17686,14 +18994,14 @@ ___DEF_SLBL(26,___L26_c_23_encode_2d_jump_2d_instr)
 ___DEF_GLBL(___L52_c_23_encode_2d_jump_2d_instr)
    ___SET_R1(___STK(-6))
    ___SET_R0(___LBL(27))
-   ___JUMPGLONOTSAFE(___SET_NARGS(1),285,___G_c_23_lbl_3f_)
+   ___JUMPGLONOTSAFE(___SET_NARGS(1),284,___G_c_23_lbl_3f_)
 ___DEF_SLBL(27,___L27_c_23_encode_2d_jump_2d_instr)
    ___IF(___NOT(___NOTFALSEP(___R1)))
    ___GOTO(___L55_c_23_encode_2d_jump_2d_instr)
    ___END_IF
    ___SET_R1(___STK(-6))
    ___SET_R0(___LBL(28))
-   ___JUMPGLONOTSAFE(___SET_NARGS(1),283,___G_c_23_lbl_2d_num)
+   ___JUMPGLONOTSAFE(___SET_NARGS(1),282,___G_c_23_lbl_2d_num)
 ___DEF_SLBL(28,___L28_c_23_encode_2d_jump_2d_instr)
    ___IF(___NOT(___FIXNUMP(___STK(-4))))
    ___GOTO(___L63_c_23_encode_2d_jump_2d_instr)
@@ -17720,7 +19028,7 @@ ___DEF_GLBL(___L54_c_23_encode_2d_jump_2d_instr)
    ___SET_R2(___STK(-9))
    ___SET_R1(___STK(-7))
    ___SET_R0(___LBL(30))
-   ___JUMPINT(___SET_NARGS(2),___PRC(1304),___L_c_23_get_2d_next_2d_label_2d_type)
+   ___JUMPINTFIXED(___SET_NARGS(2),___PRC(1317),___L_c_23_get_2d_next_2d_label_2d_type,___H_c_23_get_2d_next_2d_label_2d_type)
 ___DEF_SLBL(30,___L30_c_23_encode_2d_jump_2d_instr)
    ___IF(___EQP(___SYM_simple,___R1))
    ___GOTO(___L60_c_23_encode_2d_jump_2d_instr)
@@ -17734,11 +19042,11 @@ ___DEF_GLBL(___L55_c_23_encode_2d_jump_2d_instr)
    ___SET_R1(___STK(-11))
    ___SET_R2(___SYM_local_2d_always)
    ___SET_R0(___LBL(32))
-   ___JUMPINT(___SET_NARGS(2),___PRC(887),___L_c_23_execute_2d_delayed_2d_actions)
+   ___JUMPINTFIXED(___SET_NARGS(2),___PRC(891),___L_c_23_execute_2d_delayed_2d_actions,___H_c_23_execute_2d_delayed_2d_actions)
 ___DEF_SLBL(32,___L32_c_23_encode_2d_jump_2d_instr)
    ___SET_R1(___STK(-8))
    ___SET_R0(___LBL(33))
-   ___JUMPGLONOTSAFE(___SET_NARGS(1),272,___G_c_23_jump_2d_nb_2d_args)
+   ___JUMPGLONOTSAFE(___SET_NARGS(1),271,___G_c_23_jump_2d_nb_2d_args)
 ___DEF_SLBL(33,___L33_c_23_encode_2d_jump_2d_instr)
    ___IF(___NOTFALSEP(___R1))
    ___GOTO(___L59_c_23_encode_2d_jump_2d_instr)
@@ -17762,7 +19070,7 @@ ___DEF_SLBL(35,___L35_c_23_encode_2d_jump_2d_instr)
    ___POLL(36)
 ___DEF_SLBL(36,___L36_c_23_encode_2d_jump_2d_instr)
 ___DEF_GLBL(___L57_c_23_encode_2d_jump_2d_instr)
-   ___JUMPINT(___SET_NARGS(3),___PRC(87),___L_c_23_apply_2d_instruction)
+   ___JUMPINTFIXED(___SET_NARGS(3),___PRC(87),___L_c_23_apply_2d_instruction,___H_c_23_apply_2d_instruction)
 ___DEF_SLBL(37,___L37_c_23_encode_2d_jump_2d_instr)
    ___SET_R1(___STK(-7))
    ___SET_R2(___SYM_local_2d_never)
@@ -17770,12 +19078,12 @@ ___DEF_SLBL(37,___L37_c_23_encode_2d_jump_2d_instr)
    ___POLL(38)
 ___DEF_SLBL(38,___L38_c_23_encode_2d_jump_2d_instr)
    ___ADJFP(-8)
-   ___JUMPINT(___SET_NARGS(2),___PRC(887),___L_c_23_execute_2d_delayed_2d_actions)
+   ___JUMPINTFIXED(___SET_NARGS(2),___PRC(891),___L_c_23_execute_2d_delayed_2d_actions,___H_c_23_execute_2d_delayed_2d_actions)
 ___DEF_GLBL(___L58_c_23_encode_2d_jump_2d_instr)
    ___SET_R1(___STK(-11))
    ___SET_R0(___LBL(39))
    ___ADJFP(-4)
-   ___JUMPINT(___SET_NARGS(1),___PRC(414),___L_c_23_get_2d_self_2d_register)
+   ___JUMPINTFIXED(___SET_NARGS(1),___PRC(414),___L_c_23_get_2d_self_2d_register,___H_c_23_get_2d_self_2d_register)
 ___DEF_SLBL(39,___L39_c_23_encode_2d_jump_2d_instr)
    ___SET_R2(___R1)
    ___SET_R1(___STK(-7))
@@ -17784,14 +19092,14 @@ ___DEF_SLBL(39,___L39_c_23_encode_2d_jump_2d_instr)
 ___DEF_GLBL(___L59_c_23_encode_2d_jump_2d_instr)
    ___SET_R1(___STK(-11))
    ___SET_R0(___LBL(40))
-   ___JUMPINT(___SET_NARGS(1),___PRC(34),___L_c_23_get_2d_arch_2d_name)
+   ___JUMPINTFIXED(___SET_NARGS(1),___PRC(34),___L_c_23_get_2d_arch_2d_name,___H_c_23_get_2d_arch_2d_name)
 ___DEF_SLBL(40,___L40_c_23_encode_2d_jump_2d_instr)
    ___IF(___NOT(___EQP(___SYM_x86_2d_32,___R1)))
    ___GOTO(___L56_c_23_encode_2d_jump_2d_instr)
    ___END_IF
    ___SET_R1(___STK(-6))
    ___SET_R0(___LBL(34))
-   ___JUMPGLONOTSAFE(___SET_NARGS(1),285,___G_c_23_lbl_3f_)
+   ___JUMPGLONOTSAFE(___SET_NARGS(1),284,___G_c_23_lbl_3f_)
 ___DEF_GLBL(___L60_c_23_encode_2d_jump_2d_instr)
    ___SET_R1(___FAL)
    ___ADJFP(-12)
@@ -17818,7 +19126,7 @@ ___DEF_GLBL(___L63_c_23_encode_2d_jump_2d_instr)
 ___DEF_GLBL(___L64_c_23_encode_2d_jump_2d_instr)
    ___SET_R1(___STK(-11))
    ___SET_R0(___LBL(41))
-   ___JUMPINT(___SET_NARGS(1),___PRC(414),___L_c_23_get_2d_self_2d_register)
+   ___JUMPINTFIXED(___SET_NARGS(1),___PRC(414),___L_c_23_get_2d_self_2d_register,___H_c_23_get_2d_self_2d_register)
 ___DEF_SLBL(41,___L41_c_23_encode_2d_jump_2d_instr)
    ___SET_R2(___R1)
    ___SET_R3(___STK(-5))
@@ -17848,44 +19156,44 @@ ___DEF_SLBL(46,___L46_c_23_encode_2d_jump_2d_instr)
 ___DEF_GLBL(___L65_c_23_encode_2d_jump_2d_instr)
    ___SET_R1(___STK(-8))
    ___SET_R0(___LBL(22))
-   ___JUMPGLONOTSAFE(___SET_NARGS(1),272,___G_c_23_jump_2d_nb_2d_args)
+   ___JUMPGLONOTSAFE(___SET_NARGS(1),271,___G_c_23_jump_2d_nb_2d_args)
 ___DEF_GLBL(___L66_c_23_encode_2d_jump_2d_instr)
    ___SET_R1(___STK(-8))
    ___SET_R0(___LBL(47))
-   ___JUMPGLONOTSAFE(___SET_NARGS(1),275,___G_c_23_jump_2d_ret)
+   ___JUMPGLONOTSAFE(___SET_NARGS(1),274,___G_c_23_jump_2d_ret)
 ___DEF_SLBL(47,___L47_c_23_encode_2d_jump_2d_instr)
    ___SET_R3(___R1)
    ___SET_R2(___STK(-7))
    ___SET_R1(___STK(-11))
    ___SET_R0(___LBL(48))
-   ___JUMPINT(___SET_NARGS(3),___PRC(149),___L_c_23_get_2d_proc_2d_label)
+   ___JUMPINTFIXED(___SET_NARGS(3),___PRC(149),___L_c_23_get_2d_proc_2d_label,___H_c_23_get_2d_proc_2d_label)
 ___DEF_SLBL(48,___L48_c_23_encode_2d_jump_2d_instr)
    ___SET_STK(-3,___R1)
    ___SET_R1(___STK(-11))
    ___SET_R2(___FIX(0L))
    ___SET_R0(___LBL(42))
-   ___JUMPINT(___SET_NARGS(2),___PRC(410),___L_c_23_get_2d_register)
+   ___JUMPINTFIXED(___SET_NARGS(2),___PRC(410),___L_c_23_get_2d_register,___H_c_23_get_2d_register)
 ___DEF_GLBL(___L67_c_23_encode_2d_jump_2d_instr)
    ___SET_R1(___STK(-8))
    ___SET_R0(___LBL(18))
-   ___JUMPGLONOTSAFE(___SET_NARGS(1),272,___G_c_23_jump_2d_nb_2d_args)
+   ___JUMPGLONOTSAFE(___SET_NARGS(1),271,___G_c_23_jump_2d_nb_2d_args)
 ___DEF_SLBL(49,___L49_c_23_encode_2d_jump_2d_instr)
 ___DEF_GLBL(___L68_c_23_encode_2d_jump_2d_instr)
    ___SET_R1(___STK(-8))
    ___SET_R0(___LBL(46))
-   ___JUMPGLONOTSAFE(___SET_NARGS(1),275,___G_c_23_jump_2d_ret)
+   ___JUMPGLONOTSAFE(___SET_NARGS(1),274,___G_c_23_jump_2d_ret)
 ___DEF_GLBL(___L69_c_23_encode_2d_jump_2d_instr)
    ___SET_R2(___STK(-6))
    ___SET_R1(___STK(-11))
    ___SET_R0(___LBL(8))
-   ___JUMPINT(___SET_NARGS(2),___PRC(281),___L_c_23_make_2d_opnd)
+   ___JUMPINTFIXED(___SET_NARGS(2),___PRC(281),___L_c_23_make_2d_opnd,___H_c_23_make_2d_opnd)
 ___END_P_SW
 ___END_P_COD
 
 #undef ___PH_PROC
 #define ___PH_PROC ___H_c_23_encode_2d_ifjump_2d_instr
 #undef ___PH_LBL0
-#define ___PH_LBL0 1368
+#define ___PH_LBL0 1381
 #undef ___PD_ALL
 #define ___PD_ALL ___D_HEAP ___D_FP ___D_R0 ___D_R1 ___D_R2 ___D_R3 ___D_R4 ___D_F64(___F64V1) ___D_F64( \
 ___F64V2)
@@ -17893,9 +19201,16 @@ ___F64V2)
 #define ___PR_ALL ___R_HEAP ___R_FP ___R_R0 ___R_R1 ___R_R2 ___R_R3 ___R_R4
 #undef ___PW_ALL
 #define ___PW_ALL ___W_HEAP ___W_FP ___W_R0 ___W_R1 ___W_R2 ___W_R3 ___W_R4
+#undef ___PV_ALL
+#define ___PV_ALL ___V_HEAP ___V_FP ___V_R0 ___V_R1 ___V_R2 ___V_R3 ___V_R4 ___D_F64(___F64V1) ___D_F64( \
+___F64V2)
+#undef ___PF_ALL
+#define ___PF_ALL ___F_HEAP ___F_FP ___F_R0 ___F_R1 ___F_R2 ___F_R3 ___F_R4
+#undef ___PS_ALL
+#define ___PS_ALL ___S_HEAP ___S_FP ___S_R0 ___S_R1 ___S_R2 ___S_R3 ___S_R4
 ___BEGIN_P_COD
 ___BEGIN_P_HLBL
-___DEF_P_HLBL_INTRO
+___DEF_P_HLBL(___L_c_23_encode_2d_ifjump_2d_instr)
 ___DEF_P_HLBL(___L0_c_23_encode_2d_ifjump_2d_instr)
 ___DEF_P_HLBL(___L1_c_23_encode_2d_ifjump_2d_instr)
 ___DEF_P_HLBL(___L2_c_23_encode_2d_ifjump_2d_instr)
@@ -17943,6 +19258,7 @@ ___DEF_P_HLBL(___L43_c_23_encode_2d_ifjump_2d_instr)
 ___DEF_P_HLBL(___L44_c_23_encode_2d_ifjump_2d_instr)
 ___DEF_P_HLBL(___L45_c_23_encode_2d_ifjump_2d_instr)
 ___END_P_HLBL
+___FIXED_ENTRY(___L_c_23_encode_2d_ifjump_2d_instr)
 ___BEGIN_P_SW
 ___DEF_SLBL(0,___L0_c_23_encode_2d_ifjump_2d_instr)
    ___IF_NARGS_EQ(4,___NOTHING)
@@ -17956,24 +19272,24 @@ ___DEF_GLBL(___L_c_23_encode_2d_ifjump_2d_instr)
    ___POLL(1)
 ___DEF_SLBL(1,___L1_c_23_encode_2d_ifjump_2d_instr)
    ___SET_R0(___LBL(2))
-   ___JUMPGLONOTSAFE(___SET_NARGS(1),242,___G_c_23_code_2d_gvm_2d_instr)
+   ___JUMPGLONOTSAFE(___SET_NARGS(1),241,___G_c_23_code_2d_gvm_2d_instr)
 ___DEF_SLBL(2,___L2_c_23_encode_2d_ifjump_2d_instr)
    ___SET_STK(-3,___R1)
    ___SET_R1(___STK(-7))
    ___SET_R0(___LBL(3))
-   ___JUMPGLONOTSAFE(___SET_NARGS(1),201,___G___codegen_23_codegen_2d_context_2d_current_2d_proc)
+   ___JUMPGLONOTSAFE(___SET_NARGS(1),200,___G___codegen_23_codegen_2d_context_2d_current_2d_proc)
 ___DEF_SLBL(3,___L3_c_23_encode_2d_ifjump_2d_instr)
    ___SET_STK(-2,___R1)
    ___SET_R1(___STK(-4))
    ___SET_R0(___LBL(4))
    ___ADJFP(4)
-   ___JUMPGLONOTSAFE(___SET_NARGS(1),241,___G_c_23_code_2d_bb)
+   ___JUMPGLONOTSAFE(___SET_NARGS(1),240,___G_c_23_code_2d_bb)
 ___DEF_SLBL(4,___L4_c_23_encode_2d_ifjump_2d_instr)
    ___SET_R0(___LBL(5))
-   ___JUMPGLONOTSAFE(___SET_NARGS(1),227,___G_c_23_bb_2d_label_2d_instr)
+   ___JUMPGLONOTSAFE(___SET_NARGS(1),226,___G_c_23_bb_2d_label_2d_instr)
 ___DEF_SLBL(5,___L5_c_23_encode_2d_ifjump_2d_instr)
    ___SET_R0(___LBL(6))
-   ___JUMPGLONOTSAFE(___SET_NARGS(1),281,___G_c_23_label_2d_lbl_2d_num)
+   ___JUMPGLONOTSAFE(___SET_NARGS(1),280,___G_c_23_label_2d_lbl_2d_num)
 ___DEF_SLBL(6,___L6_c_23_encode_2d_ifjump_2d_instr)
    ___IF(___NOT(___FIXNUMP(___R1)))
    ___GOTO(___L73_c_23_encode_2d_ifjump_2d_instr)
@@ -17989,19 +19305,19 @@ ___DEF_GLBL(___L46_c_23_encode_2d_ifjump_2d_instr)
    ___SET_STK(-5,___R2)
    ___SET_R1(___STK(-7))
    ___SET_R0(___LBL(8))
-   ___JUMPGLONOTSAFE(___SET_NARGS(1),269,___G_c_23_ifjump_2d_true)
+   ___JUMPGLONOTSAFE(___SET_NARGS(1),268,___G_c_23_ifjump_2d_true)
 ___DEF_SLBL(8,___L8_c_23_encode_2d_ifjump_2d_instr)
    ___SET_STK(-4,___R1)
    ___SET_R1(___STK(-7))
    ___SET_R0(___LBL(9))
-   ___JUMPGLONOTSAFE(___SET_NARGS(1),266,___G_c_23_ifjump_2d_false)
+   ___JUMPGLONOTSAFE(___SET_NARGS(1),265,___G_c_23_ifjump_2d_false)
 ___DEF_SLBL(9,___L9_c_23_encode_2d_ifjump_2d_instr)
    ___SET_STK(-3,___R1)
    ___SET_R3(___STK(-4))
    ___SET_R2(___STK(-6))
    ___SET_R1(___STK(-11))
    ___SET_R0(___LBL(10))
-   ___JUMPINT(___SET_NARGS(3),___PRC(149),___L_c_23_get_2d_proc_2d_label)
+   ___JUMPINTFIXED(___SET_NARGS(3),___PRC(149),___L_c_23_get_2d_proc_2d_label,___H_c_23_get_2d_proc_2d_label)
 ___DEF_SLBL(10,___L10_c_23_encode_2d_ifjump_2d_instr)
    ___SET_STK(-2,___R1)
    ___SET_R3(___STK(-3))
@@ -18009,13 +19325,13 @@ ___DEF_SLBL(10,___L10_c_23_encode_2d_ifjump_2d_instr)
    ___SET_R1(___STK(-11))
    ___SET_R0(___LBL(11))
    ___ADJFP(4)
-   ___JUMPINT(___SET_NARGS(3),___PRC(149),___L_c_23_get_2d_proc_2d_label)
+   ___JUMPINTFIXED(___SET_NARGS(3),___PRC(149),___L_c_23_get_2d_proc_2d_label,___H_c_23_get_2d_proc_2d_label)
 ___DEF_SLBL(11,___L11_c_23_encode_2d_ifjump_2d_instr)
    ___SET_STK(-5,___R1)
    ___SET_R2(___STK(-12))
    ___SET_R1(___STK(-10))
    ___SET_R0(___LBL(12))
-   ___JUMPINT(___SET_NARGS(2),___PRC(1304),___L_c_23_get_2d_next_2d_label_2d_type)
+   ___JUMPINTFIXED(___SET_NARGS(2),___PRC(1317),___L_c_23_get_2d_next_2d_label_2d_type,___H_c_23_get_2d_next_2d_label_2d_type)
 ___DEF_SLBL(12,___L12_c_23_encode_2d_ifjump_2d_instr)
    ___SET_R1(___BOOLEAN(___EQP(___R1,___SYM_simple)))
    ___IF(___NOT(___NOTFALSEP(___R1)))
@@ -18053,31 +19369,31 @@ ___DEF_GLBL(___L50_c_23_encode_2d_ifjump_2d_instr)
    ___SET_R1(___STK(-11))
    ___SET_R0(___LBL(14))
    ___ADJFP(-4)
-   ___JUMPGLONOTSAFE(___SET_NARGS(1),268,___G_c_23_ifjump_2d_test)
+   ___JUMPGLONOTSAFE(___SET_NARGS(1),267,___G_c_23_ifjump_2d_test)
 ___DEF_SLBL(14,___L14_c_23_encode_2d_ifjump_2d_instr)
    ___SET_R0(___LBL(15))
-   ___JUMPGLONOTSAFE(___SET_NARGS(1),292,___G_c_23_proc_2d_obj_2d_name)
+   ___JUMPGLONOTSAFE(___SET_NARGS(1),291,___G_c_23_proc_2d_obj_2d_name)
 ___DEF_SLBL(15,___L15_c_23_encode_2d_ifjump_2d_instr)
    ___SET_STK(-4,___R1)
    ___SET_R1(___STK(-8))
    ___SET_R0(___LBL(16))
-   ___JUMPINT(___SET_NARGS(1),___PRC(1700),___L_c_23_proc_2d_frame_2d_slots_2d_gained)
+   ___JUMPINTFIXED(___SET_NARGS(1),___PRC(1715),___L_c_23_proc_2d_frame_2d_slots_2d_gained,___H_c_23_proc_2d_frame_2d_slots_2d_gained)
 ___DEF_SLBL(16,___L16_c_23_encode_2d_ifjump_2d_instr)
    ___SET_R2(___R1)
    ___SET_R1(___STK(-11))
    ___SET_R0(___LBL(17))
-   ___JUMPINT(___SET_NARGS(2),___PRC(357),___L_c_23_alloc_2d_frame)
+   ___JUMPINTFIXED(___SET_NARGS(2),___PRC(357),___L_c_23_alloc_2d_frame,___H_c_23_alloc_2d_frame)
 ___DEF_SLBL(17,___L17_c_23_encode_2d_ifjump_2d_instr)
    ___SET_R1(___STK(-11))
    ___SET_R2(___SYM_local_2d_always)
    ___SET_R0(___LBL(18))
-   ___JUMPINT(___SET_NARGS(2),___PRC(887),___L_c_23_execute_2d_delayed_2d_actions)
+   ___JUMPINTFIXED(___SET_NARGS(2),___PRC(891),___L_c_23_execute_2d_delayed_2d_actions,___H_c_23_execute_2d_delayed_2d_actions)
 ___DEF_SLBL(18,___L18_c_23_encode_2d_ifjump_2d_instr)
    ___SET_R3(___STK(-8))
    ___SET_R2(___STK(-9))
    ___SET_R1(___STK(-11))
    ___SET_R0(___LBL(19))
-   ___JUMPINT(___SET_NARGS(3),___PRC(1434),___L_c_23_apply_2d_ifjump_2d_optimization_3f_)
+   ___JUMPINTFIXED(___SET_NARGS(3),___PRC(1447),___L_c_23_apply_2d_ifjump_2d_optimization_3f_,___H_c_23_apply_2d_ifjump_2d_optimization_3f_)
 ___DEF_SLBL(19,___L19_c_23_encode_2d_ifjump_2d_instr)
    ___IF(___NOT(___NOTFALSEP(___R1)))
    ___GOTO(___L64_c_23_encode_2d_ifjump_2d_instr)
@@ -18092,34 +19408,34 @@ ___DEF_GLBL(___L51_c_23_encode_2d_ifjump_2d_instr)
    ___SET_STK(-8,___R1)
    ___SET_R1(___STK(-9))
    ___SET_R0(___LBL(21))
-   ___JUMPGLONOTSAFE(___SET_NARGS(1),242,___G_c_23_code_2d_gvm_2d_instr)
+   ___JUMPGLONOTSAFE(___SET_NARGS(1),241,___G_c_23_code_2d_gvm_2d_instr)
 ___DEF_SLBL(21,___L21_c_23_encode_2d_ifjump_2d_instr)
    ___SET_STK(-9,___R1)
    ___SET_R0(___LBL(22))
-   ___JUMPGLONOTSAFE(___SET_NARGS(1),222,___G_c_23_apply_2d_loc)
+   ___JUMPGLONOTSAFE(___SET_NARGS(1),221,___G_c_23_apply_2d_loc)
 ___DEF_SLBL(22,___L22_c_23_encode_2d_ifjump_2d_instr)
    ___SET_R2(___R1)
    ___SET_R1(___STK(-11))
    ___SET_R0(___LBL(23))
-   ___JUMPINT(___SET_NARGS(2),___PRC(281),___L_c_23_make_2d_opnd)
+   ___JUMPINTFIXED(___SET_NARGS(2),___PRC(281),___L_c_23_make_2d_opnd,___H_c_23_make_2d_opnd)
 ___DEF_SLBL(23,___L23_c_23_encode_2d_ifjump_2d_instr)
    ___SET_STK(-7,___R1)
    ___SET_R1(___STK(-9))
    ___SET_R0(___LBL(24))
-   ___JUMPGLONOTSAFE(___SET_NARGS(1),224,___G_c_23_apply_2d_prim)
+   ___JUMPGLONOTSAFE(___SET_NARGS(1),223,___G_c_23_apply_2d_prim)
 ___DEF_SLBL(24,___L24_c_23_encode_2d_ifjump_2d_instr)
    ___SET_R0(___LBL(25))
-   ___JUMPGLONOTSAFE(___SET_NARGS(1),292,___G_c_23_proc_2d_obj_2d_name)
+   ___JUMPGLONOTSAFE(___SET_NARGS(1),291,___G_c_23_proc_2d_obj_2d_name)
 ___DEF_SLBL(25,___L25_c_23_encode_2d_ifjump_2d_instr)
    ___SET_R2(___R1)
    ___SET_R1(___STK(-11))
    ___SET_R0(___LBL(26))
-   ___JUMPINT(___SET_NARGS(2),___PRC(81),___L_c_23_get_2d_primitive_2d_object)
+   ___JUMPINTFIXED(___SET_NARGS(2),___PRC(81),___L_c_23_get_2d_primitive_2d_object,___H_c_23_get_2d_primitive_2d_object)
 ___DEF_SLBL(26,___L26_c_23_encode_2d_ifjump_2d_instr)
    ___SET_STK(-4,___R1)
    ___SET_R1(___STK(-9))
    ___SET_R0(___LBL(27))
-   ___JUMPGLONOTSAFE(___SET_NARGS(1),223,___G_c_23_apply_2d_opnds)
+   ___JUMPGLONOTSAFE(___SET_NARGS(1),222,___G_c_23_apply_2d_opnds)
 ___DEF_SLBL(27,___L27_c_23_encode_2d_ifjump_2d_instr)
    ___SET_R2(___R1)
    ___SET_R1(___STK(-11))
@@ -18146,7 +19462,7 @@ ___DEF_GLBL(___L52_c_23_encode_2d_ifjump_2d_instr)
    ___POLL(29)
 ___DEF_SLBL(29,___L29_c_23_encode_2d_ifjump_2d_instr)
    ___SET_R0(___LBL(28))
-   ___JUMPINT(___SET_NARGS(2),___PRC(281),___L_c_23_make_2d_opnd)
+   ___JUMPINTFIXED(___SET_NARGS(2),___PRC(281),___L_c_23_make_2d_opnd,___H_c_23_make_2d_opnd)
 ___DEF_SLBL(30,___L30_c_23_encode_2d_ifjump_2d_instr)
    ___SET_R1(___CONS(___STK(-4),___R1))
    ___ADJFP(-7)
@@ -18182,7 +19498,7 @@ ___DEF_GLBL(___L54_c_23_encode_2d_ifjump_2d_instr)
    ___POLL(34)
 ___DEF_SLBL(34,___L34_c_23_encode_2d_ifjump_2d_instr)
    ___SET_R0(___LBL(32))
-   ___JUMPINT(___SET_NARGS(2),___PRC(281),___L_c_23_make_2d_opnd)
+   ___JUMPINTFIXED(___SET_NARGS(2),___PRC(281),___L_c_23_make_2d_opnd,___H_c_23_make_2d_opnd)
 ___DEF_SLBL(35,___L35_c_23_encode_2d_ifjump_2d_instr)
    ___IF(___NOTFALSEP(___STK(-9)))
    ___GOTO(___L55_c_23_encode_2d_ifjump_2d_instr)
@@ -18195,7 +19511,7 @@ ___DEF_GLBL(___L55_c_23_encode_2d_ifjump_2d_instr)
    ___SET_R2(___STK(-6))
    ___SET_R1(___STK(-5))
    ___SET_R0(___LBL(37))
-   ___JUMPGLONOTSAFE(___SET_NARGS(2),306,___G_c_23_then_2d_jump)
+   ___JUMPGLONOTSAFE(___SET_NARGS(2),305,___G_c_23_then_2d_jump)
 ___DEF_SLBL(37,___L37_c_23_encode_2d_ifjump_2d_instr)
    ___SET_R2(___R1)
    ___SET_R3(___STK(-9))
@@ -18215,7 +19531,7 @@ ___DEF_SLBL(38,___L38_c_23_encode_2d_ifjump_2d_instr)
    ___POLL(39)
 ___DEF_SLBL(39,___L39_c_23_encode_2d_ifjump_2d_instr)
    ___ADJFP(-12)
-   ___JUMPINT(___SET_NARGS(2),___PRC(887),___L_c_23_execute_2d_delayed_2d_actions)
+   ___JUMPINTFIXED(___SET_NARGS(2),___PRC(891),___L_c_23_execute_2d_delayed_2d_actions,___H_c_23_execute_2d_delayed_2d_actions)
 ___DEF_GLBL(___L56_c_23_encode_2d_ifjump_2d_instr)
    ___SET_R1(___VOID)
    ___ADJFP(-12)
@@ -18225,12 +19541,12 @@ ___DEF_GLBL(___L57_c_23_encode_2d_ifjump_2d_instr)
    ___SET_R2(___STK(-4))
    ___SET_R1(___SUB(30))
    ___SET_R0(___LBL(36))
-   ___JUMPGLONOTSAFE(___SET_NARGS(2),244,___G_c_23_compiler_2d_internal_2d_error)
+   ___JUMPGLONOTSAFE(___SET_NARGS(2),243,___G_c_23_compiler_2d_internal_2d_error)
 ___DEF_SLBL(40,___L40_c_23_encode_2d_ifjump_2d_instr)
    ___SET_STK(-9,___R1)
    ___SET_R1(___STK(-4))
    ___SET_R0(___LBL(41))
-   ___JUMPGLONOTSAFE(___SET_NARGS(1),258,___G_c_23_get_2d_primitive_2d_function)
+   ___JUMPGLONOTSAFE(___SET_NARGS(1),257,___G_c_23_get_2d_primitive_2d_function)
 ___DEF_SLBL(41,___L41_c_23_encode_2d_ifjump_2d_instr)
    ___SET_STK(-4,___R1)
    ___IF(___NOT(___NOTFALSEP(___STK(-8))))
@@ -18250,7 +19566,7 @@ ___DEF_GLBL(___L60_c_23_encode_2d_ifjump_2d_instr)
    ___SET_R3(___STK(-7))
    ___SET_R1(___STK(-3))
    ___SET_R0(___LBL(42))
-   ___JUMPGLONOTSAFE(___SET_NARGS(3),306,___G_c_23_then_2d_jump)
+   ___JUMPGLONOTSAFE(___SET_NARGS(3),305,___G_c_23_then_2d_jump)
 ___DEF_SLBL(42,___L42_c_23_encode_2d_ifjump_2d_instr)
    ___SET_R2(___R1)
    ___SET_R3(___STK(-9))
@@ -18270,21 +19586,21 @@ ___DEF_GLBL(___L63_c_23_encode_2d_ifjump_2d_instr)
    ___SET_R2(___STK(-4))
    ___SET_R1(___SUB(29))
    ___SET_R0(___LBL(20))
-   ___JUMPPRM(___SET_NARGS(2),___PRM_equal_3f_)
+   ___JUMPPRMFIXED(___SET_NARGS(2),___PRM_equal_3f_)
 ___DEF_GLBL(___L64_c_23_encode_2d_ifjump_2d_instr)
    ___SET_R2(___STK(-4))
    ___SET_R1(___STK(-11))
    ___SET_R0(___LBL(43))
-   ___JUMPINT(___SET_NARGS(2),___PRC(81),___L_c_23_get_2d_primitive_2d_object)
+   ___JUMPINTFIXED(___SET_NARGS(2),___PRC(81),___L_c_23_get_2d_primitive_2d_object,___H_c_23_get_2d_primitive_2d_object)
 ___DEF_SLBL(43,___L43_c_23_encode_2d_ifjump_2d_instr)
    ___SET_STK(-9,___R1)
    ___SET_R0(___LBL(44))
-   ___JUMPGLONOTSAFE(___SET_NARGS(1),258,___G_c_23_get_2d_primitive_2d_function)
+   ___JUMPGLONOTSAFE(___SET_NARGS(1),257,___G_c_23_get_2d_primitive_2d_function)
 ___DEF_SLBL(44,___L44_c_23_encode_2d_ifjump_2d_instr)
    ___SET_STK(-8,___R1)
    ___SET_R1(___STK(-7))
    ___SET_R0(___LBL(33))
-   ___JUMPGLONOTSAFE(___SET_NARGS(1),267,___G_c_23_ifjump_2d_opnds)
+   ___JUMPGLONOTSAFE(___SET_NARGS(1),266,___G_c_23_ifjump_2d_opnds)
 ___DEF_SLBL(45,___L45_c_23_encode_2d_ifjump_2d_instr)
    ___IF(___NOTFALSEP(___R1))
    ___GOTO(___L66_c_23_encode_2d_ifjump_2d_instr)
@@ -18347,16 +19663,22 @@ ___END_P_COD
 #undef ___PH_PROC
 #define ___PH_PROC ___H_c_23_encode_2d_apply_2d_instr
 #undef ___PH_LBL0
-#define ___PH_LBL0 1415
+#define ___PH_LBL0 1428
 #undef ___PD_ALL
 #define ___PD_ALL ___D_HEAP ___D_FP ___D_R0 ___D_R1 ___D_R2 ___D_R3 ___D_R4
 #undef ___PR_ALL
 #define ___PR_ALL ___R_HEAP ___R_FP ___R_R0 ___R_R1 ___R_R2 ___R_R3 ___R_R4
 #undef ___PW_ALL
 #define ___PW_ALL ___W_HEAP ___W_FP ___W_R0 ___W_R1 ___W_R2 ___W_R3 ___W_R4
+#undef ___PV_ALL
+#define ___PV_ALL ___V_HEAP ___V_FP ___V_R0 ___V_R1 ___V_R2 ___V_R3 ___V_R4
+#undef ___PF_ALL
+#define ___PF_ALL ___F_HEAP ___F_FP ___F_R0 ___F_R1 ___F_R2 ___F_R3 ___F_R4
+#undef ___PS_ALL
+#define ___PS_ALL ___S_HEAP ___S_FP ___S_R0 ___S_R1 ___S_R2 ___S_R3 ___S_R4
 ___BEGIN_P_COD
 ___BEGIN_P_HLBL
-___DEF_P_HLBL_INTRO
+___DEF_P_HLBL(___L_c_23_encode_2d_apply_2d_instr)
 ___DEF_P_HLBL(___L0_c_23_encode_2d_apply_2d_instr)
 ___DEF_P_HLBL(___L1_c_23_encode_2d_apply_2d_instr)
 ___DEF_P_HLBL(___L2_c_23_encode_2d_apply_2d_instr)
@@ -18376,6 +19698,7 @@ ___DEF_P_HLBL(___L15_c_23_encode_2d_apply_2d_instr)
 ___DEF_P_HLBL(___L16_c_23_encode_2d_apply_2d_instr)
 ___DEF_P_HLBL(___L17_c_23_encode_2d_apply_2d_instr)
 ___END_P_HLBL
+___FIXED_ENTRY(___L_c_23_encode_2d_apply_2d_instr)
 ___BEGIN_P_SW
 ___DEF_SLBL(0,___L0_c_23_encode_2d_apply_2d_instr)
    ___IF_NARGS_EQ(4,___NOTHING)
@@ -18389,28 +19712,28 @@ ___DEF_GLBL(___L_c_23_encode_2d_apply_2d_instr)
    ___POLL(1)
 ___DEF_SLBL(1,___L1_c_23_encode_2d_apply_2d_instr)
    ___SET_R0(___LBL(2))
-   ___JUMPGLONOTSAFE(___SET_NARGS(1),242,___G_c_23_code_2d_gvm_2d_instr)
+   ___JUMPGLONOTSAFE(___SET_NARGS(1),241,___G_c_23_code_2d_gvm_2d_instr)
 ___DEF_SLBL(2,___L2_c_23_encode_2d_apply_2d_instr)
    ___SET_STK(-3,___R1)
    ___SET_R0(___LBL(3))
-   ___JUMPGLONOTSAFE(___SET_NARGS(1),224,___G_c_23_apply_2d_prim)
+   ___JUMPGLONOTSAFE(___SET_NARGS(1),223,___G_c_23_apply_2d_prim)
 ___DEF_SLBL(3,___L3_c_23_encode_2d_apply_2d_instr)
    ___SET_R0(___LBL(4))
-   ___JUMPGLONOTSAFE(___SET_NARGS(1),292,___G_c_23_proc_2d_obj_2d_name)
+   ___JUMPGLONOTSAFE(___SET_NARGS(1),291,___G_c_23_proc_2d_obj_2d_name)
 ___DEF_SLBL(4,___L4_c_23_encode_2d_apply_2d_instr)
    ___SET_R2(___R1)
    ___SET_R1(___STK(-7))
    ___SET_R0(___LBL(5))
-   ___JUMPINT(___SET_NARGS(2),___PRC(81),___L_c_23_get_2d_primitive_2d_object)
+   ___JUMPINTFIXED(___SET_NARGS(2),___PRC(81),___L_c_23_get_2d_primitive_2d_object,___H_c_23_get_2d_primitive_2d_object)
 ___DEF_SLBL(5,___L5_c_23_encode_2d_apply_2d_instr)
    ___SET_R0(___LBL(6))
-   ___JUMPGLONOTSAFE(___SET_NARGS(1),258,___G_c_23_get_2d_primitive_2d_function)
+   ___JUMPGLONOTSAFE(___SET_NARGS(1),257,___G_c_23_get_2d_primitive_2d_function)
 ___DEF_SLBL(6,___L6_c_23_encode_2d_apply_2d_instr)
    ___SET_STK(-2,___R1)
    ___SET_R1(___STK(-3))
    ___SET_R0(___LBL(7))
    ___ADJFP(4)
-   ___JUMPGLONOTSAFE(___SET_NARGS(1),222,___G_c_23_apply_2d_loc)
+   ___JUMPGLONOTSAFE(___SET_NARGS(1),221,___G_c_23_apply_2d_loc)
 ___DEF_SLBL(7,___L7_c_23_encode_2d_apply_2d_instr)
    ___IF(___NOTFALSEP(___R1))
    ___GOTO(___L22_c_23_encode_2d_apply_2d_instr)
@@ -18422,7 +19745,7 @@ ___DEF_GLBL(___L18_c_23_encode_2d_apply_2d_instr)
    ___SET_STK(-5,___R1)
    ___SET_R1(___STK(-7))
    ___SET_R0(___LBL(9))
-   ___JUMPGLONOTSAFE(___SET_NARGS(1),223,___G_c_23_apply_2d_opnds)
+   ___JUMPGLONOTSAFE(___SET_NARGS(1),222,___G_c_23_apply_2d_opnds)
 ___DEF_SLBL(9,___L9_c_23_encode_2d_apply_2d_instr)
    ___SET_R2(___R1)
    ___SET_R1(___STK(-11))
@@ -18449,7 +19772,7 @@ ___DEF_GLBL(___L19_c_23_encode_2d_apply_2d_instr)
    ___POLL(11)
 ___DEF_SLBL(11,___L11_c_23_encode_2d_apply_2d_instr)
    ___SET_R0(___LBL(10))
-   ___JUMPINT(___SET_NARGS(2),___PRC(281),___L_c_23_make_2d_opnd)
+   ___JUMPINTFIXED(___SET_NARGS(2),___PRC(281),___L_c_23_make_2d_opnd,___H_c_23_make_2d_opnd)
 ___DEF_SLBL(12,___L12_c_23_encode_2d_apply_2d_instr)
    ___SET_R1(___CONS(___STK(-4),___R1))
    ___ADJFP(-7)
@@ -18466,7 +19789,7 @@ ___DEF_SLBL(14,___L14_c_23_encode_2d_apply_2d_instr)
    ___SET_R2(___STK(-9))
    ___SET_R1(___STK(-11))
    ___SET_R0(___LBL(15))
-   ___JUMPINT(___SET_NARGS(3),___PRC(1434),___L_c_23_apply_2d_ifjump_2d_optimization_3f_)
+   ___JUMPINTFIXED(___SET_NARGS(3),___PRC(1447),___L_c_23_apply_2d_ifjump_2d_optimization_3f_,___H_c_23_apply_2d_ifjump_2d_optimization_3f_)
 ___DEF_SLBL(15,___L15_c_23_encode_2d_apply_2d_instr)
    ___IF(___NOTFALSEP(___R1))
    ___GOTO(___L21_c_23_encode_2d_apply_2d_instr)
@@ -18487,26 +19810,32 @@ ___DEF_GLBL(___L22_c_23_encode_2d_apply_2d_instr)
    ___SET_R2(___R1)
    ___SET_R1(___STK(-11))
    ___SET_R0(___LBL(17))
-   ___JUMPINT(___SET_NARGS(2),___PRC(281),___L_c_23_make_2d_opnd)
+   ___JUMPINTFIXED(___SET_NARGS(2),___PRC(281),___L_c_23_make_2d_opnd,___H_c_23_make_2d_opnd)
 ___DEF_SLBL(17,___L17_c_23_encode_2d_apply_2d_instr)
    ___SET_R0(___LBL(8))
-   ___JUMPGLONOTSAFE(___SET_NARGS(1),307,___G_c_23_then_2d_move)
+   ___JUMPGLONOTSAFE(___SET_NARGS(1),306,___G_c_23_then_2d_move)
 ___END_P_SW
 ___END_P_COD
 
 #undef ___PH_PROC
 #define ___PH_PROC ___H_c_23_apply_2d_ifjump_2d_optimization_3f_
 #undef ___PH_LBL0
-#define ___PH_LBL0 1434
+#define ___PH_LBL0 1447
 #undef ___PD_ALL
 #define ___PD_ALL ___D_FP ___D_R0 ___D_R1 ___D_R2 ___D_R3 ___D_R4
 #undef ___PR_ALL
 #define ___PR_ALL ___R_FP ___R_R0 ___R_R1 ___R_R2 ___R_R3 ___R_R4
 #undef ___PW_ALL
 #define ___PW_ALL ___W_FP ___W_R0 ___W_R1 ___W_R2 ___W_R4
+#undef ___PV_ALL
+#define ___PV_ALL ___V_FP ___V_R0 ___V_R1 ___V_R2 ___V_R3 ___V_R4
+#undef ___PF_ALL
+#define ___PF_ALL ___F_FP ___F_R0 ___F_R1 ___F_R2 ___F_R3 ___F_R4
+#undef ___PS_ALL
+#define ___PS_ALL ___S_FP ___S_R0 ___S_R1 ___S_R2 ___S_R4
 ___BEGIN_P_COD
 ___BEGIN_P_HLBL
-___DEF_P_HLBL_INTRO
+___DEF_P_HLBL(___L_c_23_apply_2d_ifjump_2d_optimization_3f_)
 ___DEF_P_HLBL(___L0_c_23_apply_2d_ifjump_2d_optimization_3f_)
 ___DEF_P_HLBL(___L1_c_23_apply_2d_ifjump_2d_optimization_3f_)
 ___DEF_P_HLBL(___L2_c_23_apply_2d_ifjump_2d_optimization_3f_)
@@ -18521,6 +19850,7 @@ ___DEF_P_HLBL(___L10_c_23_apply_2d_ifjump_2d_optimization_3f_)
 ___DEF_P_HLBL(___L11_c_23_apply_2d_ifjump_2d_optimization_3f_)
 ___DEF_P_HLBL(___L12_c_23_apply_2d_ifjump_2d_optimization_3f_)
 ___END_P_HLBL
+___FIXED_ENTRY(___L_c_23_apply_2d_ifjump_2d_optimization_3f_)
 ___BEGIN_P_SW
 ___DEF_SLBL(0,___L0_c_23_apply_2d_ifjump_2d_optimization_3f_)
    ___IF_NARGS_EQ(3,___NOTHING)
@@ -18540,39 +19870,39 @@ ___DEF_GLBL(___L_c_23_apply_2d_ifjump_2d_optimization_3f_)
    ___POLL(1)
 ___DEF_SLBL(1,___L1_c_23_apply_2d_ifjump_2d_optimization_3f_)
    ___SET_R0(___LBL(2))
-   ___JUMPGLONOTSAFE(___SET_NARGS(1),242,___G_c_23_code_2d_gvm_2d_instr)
+   ___JUMPGLONOTSAFE(___SET_NARGS(1),241,___G_c_23_code_2d_gvm_2d_instr)
 ___DEF_SLBL(2,___L2_c_23_apply_2d_ifjump_2d_optimization_3f_)
    ___SET_STK(-4,___R1)
    ___SET_R1(___STK(-5))
    ___SET_R0(___LBL(3))
-   ___JUMPGLONOTSAFE(___SET_NARGS(1),242,___G_c_23_code_2d_gvm_2d_instr)
+   ___JUMPGLONOTSAFE(___SET_NARGS(1),241,___G_c_23_code_2d_gvm_2d_instr)
 ___DEF_SLBL(3,___L3_c_23_apply_2d_ifjump_2d_optimization_3f_)
    ___SET_STK(-5,___R1)
    ___SET_R1(___STK(-4))
    ___SET_R0(___LBL(4))
-   ___JUMPGLONOTSAFE(___SET_NARGS(1),263,___G_c_23_gvm_2d_instr_2d_type)
+   ___JUMPGLONOTSAFE(___SET_NARGS(1),262,___G_c_23_gvm_2d_instr_2d_type)
 ___DEF_SLBL(4,___L4_c_23_apply_2d_ifjump_2d_optimization_3f_)
    ___IF(___NOT(___EQP(___R1,___SYM_apply)))
    ___GOTO(___L14_c_23_apply_2d_ifjump_2d_optimization_3f_)
    ___END_IF
    ___SET_R1(___STK(-5))
    ___SET_R0(___LBL(5))
-   ___JUMPGLONOTSAFE(___SET_NARGS(1),263,___G_c_23_gvm_2d_instr_2d_type)
+   ___JUMPGLONOTSAFE(___SET_NARGS(1),262,___G_c_23_gvm_2d_instr_2d_type)
 ___DEF_SLBL(5,___L5_c_23_apply_2d_ifjump_2d_optimization_3f_)
    ___IF(___NOT(___EQP(___R1,___SYM_ifjump)))
    ___GOTO(___L14_c_23_apply_2d_ifjump_2d_optimization_3f_)
    ___END_IF
    ___SET_R1(___STK(-4))
    ___SET_R0(___LBL(6))
-   ___JUMPGLONOTSAFE(___SET_NARGS(1),224,___G_c_23_apply_2d_prim)
+   ___JUMPGLONOTSAFE(___SET_NARGS(1),223,___G_c_23_apply_2d_prim)
 ___DEF_SLBL(6,___L6_c_23_apply_2d_ifjump_2d_optimization_3f_)
    ___SET_R0(___LBL(7))
-   ___JUMPGLONOTSAFE(___SET_NARGS(1),292,___G_c_23_proc_2d_obj_2d_name)
+   ___JUMPGLONOTSAFE(___SET_NARGS(1),291,___G_c_23_proc_2d_obj_2d_name)
 ___DEF_SLBL(7,___L7_c_23_apply_2d_ifjump_2d_optimization_3f_)
    ___SET_R2(___R1)
    ___SET_R1(___STK(-6))
    ___SET_R0(___LBL(8))
-   ___JUMPINT(___SET_NARGS(2),___PRC(81),___L_c_23_get_2d_primitive_2d_object)
+   ___JUMPINTFIXED(___SET_NARGS(2),___PRC(81),___L_c_23_get_2d_primitive_2d_object,___H_c_23_get_2d_primitive_2d_object)
 ___DEF_SLBL(8,___L8_c_23_apply_2d_ifjump_2d_optimization_3f_)
    ___SET_STK(-6,___R1)
    ___IF(___NOTFALSEP(___R1))
@@ -18589,7 +19919,7 @@ ___DEF_SLBL(9,___L9_c_23_apply_2d_ifjump_2d_optimization_3f_)
 ___DEF_GLBL(___L13_c_23_apply_2d_ifjump_2d_optimization_3f_)
    ___SET_R1(___STK(-5))
    ___SET_R0(___LBL(10))
-   ___JUMPGLONOTSAFE(___SET_NARGS(1),267,___G_c_23_ifjump_2d_opnds)
+   ___JUMPGLONOTSAFE(___SET_NARGS(1),266,___G_c_23_ifjump_2d_opnds)
 ___DEF_SLBL(10,___L10_c_23_apply_2d_ifjump_2d_optimization_3f_)
    ___IF(___NOT(___PAIRP(___R1)))
    ___GOTO(___L14_c_23_apply_2d_ifjump_2d_optimization_3f_)
@@ -18601,7 +19931,7 @@ ___DEF_SLBL(10,___L10_c_23_apply_2d_ifjump_2d_optimization_3f_)
    ___SET_STK(-6,___R1)
    ___SET_R1(___STK(-4))
    ___SET_R0(___LBL(11))
-   ___JUMPGLONOTSAFE(___SET_NARGS(1),222,___G_c_23_apply_2d_loc)
+   ___JUMPGLONOTSAFE(___SET_NARGS(1),221,___G_c_23_apply_2d_loc)
 ___DEF_SLBL(11,___L11_c_23_apply_2d_ifjump_2d_optimization_3f_)
    ___SET_R2(___CAR(___STK(-6)))
    ___IF(___EQP(___R1,___R2))
@@ -18614,7 +19944,7 @@ ___DEF_SLBL(11,___L11_c_23_apply_2d_ifjump_2d_optimization_3f_)
    ___POLL(12)
 ___DEF_SLBL(12,___L12_c_23_apply_2d_ifjump_2d_optimization_3f_)
    ___ADJFP(-8)
-   ___JUMPPRM(___SET_NARGS(2),___PRM_eqv_3f_)
+   ___JUMPPRMFIXED(___SET_NARGS(2),___PRM_eqv_3f_)
 ___DEF_GLBL(___L14_c_23_apply_2d_ifjump_2d_optimization_3f_)
    ___SET_R1(___FAL)
    ___ADJFP(-8)
@@ -18629,7 +19959,7 @@ ___DEF_GLBL(___L16_c_23_apply_2d_ifjump_2d_optimization_3f_)
 ___DEF_GLBL(___L17_c_23_apply_2d_ifjump_2d_optimization_3f_)
    ___SET_R1(___STK(-6))
    ___SET_R0(___LBL(9))
-   ___JUMPGLONOTSAFE(___SET_NARGS(1),259,___G_c_23_get_2d_primitive_2d_jump_2d_inlinable_3f_)
+   ___JUMPGLONOTSAFE(___SET_NARGS(1),258,___G_c_23_get_2d_primitive_2d_jump_2d_inlinable_3f_)
 ___DEF_GLBL(___L18_c_23_apply_2d_ifjump_2d_optimization_3f_)
    ___SET_R1(___FAL)
    ___JUMPRET(___R0)
@@ -18639,16 +19969,22 @@ ___END_P_COD
 #undef ___PH_PROC
 #define ___PH_PROC ___H_c_23_encode_2d_copy_2d_instr
 #undef ___PH_LBL0
-#define ___PH_LBL0 1448
+#define ___PH_LBL0 1461
 #undef ___PD_ALL
 #define ___PD_ALL ___D_FP ___D_R0 ___D_R1 ___D_R2 ___D_R3 ___D_R4
 #undef ___PR_ALL
 #define ___PR_ALL ___R_FP ___R_R0 ___R_R1 ___R_R2 ___R_R3 ___R_R4
 #undef ___PW_ALL
 #define ___PW_ALL ___W_FP ___W_R0 ___W_R1 ___W_R2 ___W_R3 ___W_R4
+#undef ___PV_ALL
+#define ___PV_ALL ___V_FP ___V_R0 ___V_R1 ___V_R2 ___V_R3 ___V_R4
+#undef ___PF_ALL
+#define ___PF_ALL ___F_FP ___F_R0 ___F_R1 ___F_R2 ___F_R3 ___F_R4
+#undef ___PS_ALL
+#define ___PS_ALL ___S_FP ___S_R0 ___S_R1 ___S_R2 ___S_R3 ___S_R4
 ___BEGIN_P_COD
 ___BEGIN_P_HLBL
-___DEF_P_HLBL_INTRO
+___DEF_P_HLBL(___L_c_23_encode_2d_copy_2d_instr)
 ___DEF_P_HLBL(___L0_c_23_encode_2d_copy_2d_instr)
 ___DEF_P_HLBL(___L1_c_23_encode_2d_copy_2d_instr)
 ___DEF_P_HLBL(___L2_c_23_encode_2d_copy_2d_instr)
@@ -18661,6 +19997,7 @@ ___DEF_P_HLBL(___L8_c_23_encode_2d_copy_2d_instr)
 ___DEF_P_HLBL(___L9_c_23_encode_2d_copy_2d_instr)
 ___DEF_P_HLBL(___L10_c_23_encode_2d_copy_2d_instr)
 ___END_P_HLBL
+___FIXED_ENTRY(___L_c_23_encode_2d_copy_2d_instr)
 ___BEGIN_P_SW
 ___DEF_SLBL(0,___L0_c_23_encode_2d_copy_2d_instr)
    ___IF_NARGS_EQ(4,___NOTHING)
@@ -18672,16 +20009,16 @@ ___DEF_GLBL(___L_c_23_encode_2d_copy_2d_instr)
    ___POLL(1)
 ___DEF_SLBL(1,___L1_c_23_encode_2d_copy_2d_instr)
    ___SET_R0(___LBL(2))
-   ___JUMPGLONOTSAFE(___SET_NARGS(1),242,___G_c_23_code_2d_gvm_2d_instr)
+   ___JUMPGLONOTSAFE(___SET_NARGS(1),241,___G_c_23_code_2d_gvm_2d_instr)
 ___DEF_SLBL(2,___L2_c_23_encode_2d_copy_2d_instr)
    ___SET_STK(-5,___R1)
    ___SET_R0(___LBL(3))
-   ___JUMPGLONOTSAFE(___SET_NARGS(1),246,___G_c_23_copy_2d_opnd)
+   ___JUMPGLONOTSAFE(___SET_NARGS(1),245,___G_c_23_copy_2d_opnd)
 ___DEF_SLBL(3,___L3_c_23_encode_2d_copy_2d_instr)
    ___SET_STK(-4,___R1)
    ___SET_R1(___STK(-5))
    ___SET_R0(___LBL(4))
-   ___JUMPGLONOTSAFE(___SET_NARGS(1),245,___G_c_23_copy_2d_loc)
+   ___JUMPGLONOTSAFE(___SET_NARGS(1),244,___G_c_23_copy_2d_loc)
 ___DEF_SLBL(4,___L4_c_23_encode_2d_copy_2d_instr)
    ___IF(___NOTFALSEP(___STK(-4)))
    ___GOTO(___L13_c_23_encode_2d_copy_2d_instr)
@@ -18695,7 +20032,7 @@ ___DEF_GLBL(___L11_c_23_encode_2d_copy_2d_instr)
    ___SET_R2(___STK(-5))
    ___SET_R1(___STK(-7))
    ___SET_R0(___LBL(6))
-   ___JUMPINT(___SET_NARGS(2),___PRC(281),___L_c_23_make_2d_opnd)
+   ___JUMPINTFIXED(___SET_NARGS(2),___PRC(281),___L_c_23_make_2d_opnd,___H_c_23_make_2d_opnd)
 ___DEF_SLBL(6,___L6_c_23_encode_2d_copy_2d_instr)
    ___IF(___NOT(___NOTFALSEP(___STK(-4))))
    ___GOTO(___L12_c_23_encode_2d_copy_2d_instr)
@@ -18703,7 +20040,7 @@ ___DEF_SLBL(6,___L6_c_23_encode_2d_copy_2d_instr)
    ___SET_STK(-5,___R1)
    ___SET_R1(___STK(-7))
    ___SET_R0(___LBL(7))
-   ___JUMPINT(___SET_NARGS(1),___PRC(40),___L_c_23_get_2d_word_2d_width_2d_bits)
+   ___JUMPINTFIXED(___SET_NARGS(1),___PRC(40),___L_c_23_get_2d_word_2d_width_2d_bits,___H_c_23_get_2d_word_2d_width_2d_bits)
 ___DEF_SLBL(7,___L7_c_23_encode_2d_copy_2d_instr)
    ___SET_R3(___R1)
    ___SET_R2(___STK(-4))
@@ -18720,7 +20057,7 @@ ___DEF_SLBL(9,___L9_c_23_encode_2d_copy_2d_instr)
    ___SET_R2(___FIX(2L))
    ___POLL(10)
 ___DEF_SLBL(10,___L10_c_23_encode_2d_copy_2d_instr)
-   ___JUMPINT(___SET_NARGS(3),___PRC(87),___L_c_23_apply_2d_instruction)
+   ___JUMPINTFIXED(___SET_NARGS(3),___PRC(87),___L_c_23_apply_2d_instruction,___H_c_23_apply_2d_instruction)
 ___DEF_GLBL(___L12_c_23_encode_2d_copy_2d_instr)
    ___SET_R1(___VOID)
    ___ADJFP(-8)
@@ -18730,14 +20067,14 @@ ___DEF_GLBL(___L13_c_23_encode_2d_copy_2d_instr)
    ___SET_R2(___STK(-4))
    ___SET_R1(___STK(-7))
    ___SET_R0(___LBL(5))
-   ___JUMPINT(___SET_NARGS(2),___PRC(281),___L_c_23_make_2d_opnd)
+   ___JUMPINTFIXED(___SET_NARGS(2),___PRC(281),___L_c_23_make_2d_opnd,___H_c_23_make_2d_opnd)
 ___END_P_SW
 ___END_P_COD
 
 #undef ___PH_PROC
 #define ___PH_PROC ___H_c_23_encode_2d_close_2d_instr
 #undef ___PH_LBL0
-#define ___PH_LBL0 1460
+#define ___PH_LBL0 1473
 #undef ___PD_ALL
 #define ___PD_ALL ___D_HEAP ___D_FP ___D_R0 ___D_R1 ___D_R2 ___D_R3 ___D_R4 ___D_F64(___F64V1) ___D_F64( \
 ___F64V2) ___D_F64(___F64V3)
@@ -18745,9 +20082,16 @@ ___F64V2) ___D_F64(___F64V3)
 #define ___PR_ALL ___R_HEAP ___R_FP ___R_R0 ___R_R1 ___R_R2 ___R_R3 ___R_R4
 #undef ___PW_ALL
 #define ___PW_ALL ___W_HEAP ___W_FP ___W_R0 ___W_R1 ___W_R2 ___W_R3 ___W_R4
+#undef ___PV_ALL
+#define ___PV_ALL ___V_HEAP ___V_FP ___V_R0 ___V_R1 ___V_R2 ___V_R3 ___V_R4 ___D_F64(___F64V1) ___D_F64( \
+___F64V2) ___D_F64(___F64V3)
+#undef ___PF_ALL
+#define ___PF_ALL ___F_HEAP ___F_FP ___F_R0 ___F_R1 ___F_R2 ___F_R3 ___F_R4
+#undef ___PS_ALL
+#define ___PS_ALL ___S_HEAP ___S_FP ___S_R0 ___S_R1 ___S_R2 ___S_R3 ___S_R4
 ___BEGIN_P_COD
 ___BEGIN_P_HLBL
-___DEF_P_HLBL_INTRO
+___DEF_P_HLBL(___L_c_23_encode_2d_close_2d_instr)
 ___DEF_P_HLBL(___L0_c_23_encode_2d_close_2d_instr)
 ___DEF_P_HLBL(___L1_c_23_encode_2d_close_2d_instr)
 ___DEF_P_HLBL(___L2_c_23_encode_2d_close_2d_instr)
@@ -18956,7 +20300,10 @@ ___DEF_P_HLBL(___L204_c_23_encode_2d_close_2d_instr)
 ___DEF_P_HLBL(___L205_c_23_encode_2d_close_2d_instr)
 ___DEF_P_HLBL(___L206_c_23_encode_2d_close_2d_instr)
 ___DEF_P_HLBL(___L207_c_23_encode_2d_close_2d_instr)
+___DEF_P_HLBL(___L208_c_23_encode_2d_close_2d_instr)
+___DEF_P_HLBL(___L209_c_23_encode_2d_close_2d_instr)
 ___END_P_HLBL
+___FIXED_ENTRY(___L_c_23_encode_2d_close_2d_instr)
 ___BEGIN_P_SW
 ___DEF_SLBL(0,___L0_c_23_encode_2d_close_2d_instr)
    ___IF_NARGS_EQ(4,___NOTHING)
@@ -18969,7 +20316,7 @@ ___DEF_GLBL(___L_c_23_encode_2d_close_2d_instr)
    ___POLL(1)
 ___DEF_SLBL(1,___L1_c_23_encode_2d_close_2d_instr)
    ___SET_R0(___LBL(2))
-   ___JUMPGLONOTSAFE(___SET_NARGS(1),201,___G___codegen_23_codegen_2d_context_2d_current_2d_proc)
+   ___JUMPGLONOTSAFE(___SET_NARGS(1),200,___G___codegen_23_codegen_2d_context_2d_current_2d_proc)
 ___DEF_SLBL(2,___L2_c_23_encode_2d_close_2d_instr)
    ___SET_R2(___BOX(___NUL))
    ___SET_STK(-4,___R1)
@@ -18978,62 +20325,76 @@ ___DEF_SLBL(2,___L2_c_23_encode_2d_close_2d_instr)
    ___SET_R0(___LBL(4))
    ___CHECK_HEAP(3,4096)
 ___DEF_SLBL(3,___L3_c_23_encode_2d_close_2d_instr)
-   ___JUMPGLONOTSAFE(___SET_NARGS(1),242,___G_c_23_code_2d_gvm_2d_instr)
+   ___JUMPGLONOTSAFE(___SET_NARGS(1),241,___G_c_23_code_2d_gvm_2d_instr)
 ___DEF_SLBL(4,___L4_c_23_encode_2d_close_2d_instr)
    ___SET_STK(-5,___R1)
    ___SET_R0(___LBL(5))
-   ___JUMPGLONOTSAFE(___SET_NARGS(1),262,___G_c_23_gvm_2d_instr_2d_frame)
+   ___JUMPGLONOTSAFE(___SET_NARGS(1),261,___G_c_23_gvm_2d_instr_2d_frame)
 ___DEF_SLBL(5,___L5_c_23_encode_2d_close_2d_instr)
    ___SET_STK(-2,___R1)
    ___SET_R1(___STK(-7))
    ___SET_R0(___LBL(6))
    ___ADJFP(4)
-   ___JUMPINT(___SET_NARGS(1),___PRC(37),___L_c_23_get_2d_word_2d_width)
+   ___JUMPINTFIXED(___SET_NARGS(1),___PRC(37),___L_c_23_get_2d_word_2d_width,___H_c_23_get_2d_word_2d_width)
 ___DEF_SLBL(6,___L6_c_23_encode_2d_close_2d_instr)
    ___SET_R2(___R1)
    ___SET_R1(___SYM_subtyped)
    ___SET_R0(___LBL(7))
-   ___JUMPGLONOTSAFE(___SET_NARGS(2),265,___G_c_23_header_2d_offset)
+   ___JUMPGLONOTSAFE(___SET_NARGS(2),264,___G_c_23_header_2d_offset)
 ___DEF_SLBL(7,___L7_c_23_encode_2d_close_2d_instr)
    ___SET_STK(-5,___R1)
    ___SET_R1(___STK(-11))
    ___SET_R0(___LBL(8))
-   ___JUMPINT(___SET_NARGS(1),___PRC(37),___L_c_23_get_2d_word_2d_width)
+   ___JUMPINTFIXED(___SET_NARGS(1),___PRC(37),___L_c_23_get_2d_word_2d_width,___H_c_23_get_2d_word_2d_width)
 ___DEF_SLBL(8,___L8_c_23_encode_2d_close_2d_instr)
    ___SET_STK(-4,___R1)
    ___SET_R1(___STK(-11))
    ___SET_R0(___LBL(9))
-   ___JUMPINT(___SET_NARGS(1),___PRC(40),___L_c_23_get_2d_word_2d_width_2d_bits)
+   ___JUMPINTFIXED(___SET_NARGS(1),___PRC(40),___L_c_23_get_2d_word_2d_width_2d_bits,___H_c_23_get_2d_word_2d_width_2d_bits)
 ___DEF_SLBL(9,___L9_c_23_encode_2d_close_2d_instr)
    ___SET_STK(-3,___R1)
    ___SET_R1(___STK(-11))
    ___SET_R0(___LBL(10))
-   ___JUMPINT(___SET_NARGS(1),___PRC(34),___L_c_23_get_2d_arch_2d_name)
+   ___JUMPINTFIXED(___SET_NARGS(1),___PRC(34),___L_c_23_get_2d_arch_2d_name,___H_c_23_get_2d_arch_2d_name)
 ___DEF_SLBL(10,___L10_c_23_encode_2d_close_2d_instr)
    ___IF(___NOT(___EQP(___R1,___SYM_x86_2d_32)))
-   ___GOTO(___L342_c_23_encode_2d_close_2d_instr)
+   ___GOTO(___L349_c_23_encode_2d_close_2d_instr)
    ___END_IF
    ___IF(___FIXMULPCONSTY_NOTFALSEP(___R1,___FIX(256L),___FIX(16475903L)))
-   ___GOTO(___L208_c_23_encode_2d_close_2d_instr)
+   ___GOTO(___L210_c_23_encode_2d_close_2d_instr)
    ___END_IF
    ___SET_R1(___FAL)
    ___SET_R1(___BIGFIX(31,4217831168LL))
-___DEF_GLBL(___L208_c_23_encode_2d_close_2d_instr)
+___DEF_GLBL(___L210_c_23_encode_2d_close_2d_instr)
    ___SET_R2(___FIX(32L))
    ___SET_R0(___LBL(11))
-   ___JUMPGLONOTSAFE(___SET_NARGS(2),198,___G___asm_23_asm_2d_signed_2d_lo)
+   ___JUMPGLONOTSAFE(___SET_NARGS(2),197,___G___asm_23_asm_2d_signed_2d_lo)
 ___DEF_SLBL(11,___L11_c_23_encode_2d_close_2d_instr)
    ___SET_R1(___CONS(___R1,___NUL))
    ___CHECK_HEAP(12,4096)
 ___DEF_SLBL(12,___L12_c_23_encode_2d_close_2d_instr)
-   ___GOTO(___L209_c_23_encode_2d_close_2d_instr)
+   ___GOTO(___L211_c_23_encode_2d_close_2d_instr)
 ___DEF_SLBL(13,___L13_c_23_encode_2d_close_2d_instr)
-___DEF_GLBL(___L209_c_23_encode_2d_close_2d_instr)
+___DEF_GLBL(___L211_c_23_encode_2d_close_2d_instr)
    ___SET_STK(-2,___R1)
-   ___SET_R0(___LBL(14))
+   ___SET_R2(___FIX(0L))
+   ___SET_R0(___LBL(15))
    ___ADJFP(4)
-   ___JUMPPRM(___SET_NARGS(1),___PRM__23__23_length)
+   ___IF(___NOT(___PAIRP(___R1)))
+   ___GOTO(___L213_c_23_encode_2d_close_2d_instr)
+   ___END_IF
+___DEF_GLBL(___L212_c_23_encode_2d_close_2d_instr)
+   ___SET_R2(___FIXADD(___R2,___FIX(1L)))
+   ___SET_R1(___CDR(___R1))
+   ___POLL(14)
 ___DEF_SLBL(14,___L14_c_23_encode_2d_close_2d_instr)
+   ___IF(___PAIRP(___R1))
+   ___GOTO(___L212_c_23_encode_2d_close_2d_instr)
+   ___END_IF
+___DEF_GLBL(___L213_c_23_encode_2d_close_2d_instr)
+   ___SET_R1(___R2)
+   ___JUMPRET(___R0)
+___DEF_SLBL(15,___L15_c_23_encode_2d_close_2d_instr)
    ___SET_STK(-3,___STK(-15))
    ___SET_STK(-2,___STK(-12))
    ___SET_STK(-1,___STK(-11))
@@ -19044,133 +20405,150 @@ ___DEF_SLBL(14,___L14_c_23_encode_2d_close_2d_instr)
    ___SET_STK(4,___STK(-6))
    ___SET_STK(-12,___R1)
    ___SET_R1(___STK(-13))
-   ___SET_R0(___LBL(15))
+   ___SET_R0(___LBL(16))
    ___ADJFP(8)
-   ___JUMPGLONOTSAFE(___SET_NARGS(1),236,___G_c_23_close_2d_parms)
-___DEF_SLBL(15,___L15_c_23_encode_2d_close_2d_instr)
+   ___JUMPGLONOTSAFE(___SET_NARGS(1),235,___G_c_23_close_2d_parms)
+___DEF_SLBL(16,___L16_c_23_encode_2d_close_2d_instr)
    ___SET_STK(-18,___R1)
    ___SET_R1(___STK(-21))
-   ___SET_R0(___LBL(16))
-   ___JUMPGLONOTSAFE(___SET_NARGS(1),236,___G_c_23_close_2d_parms)
-___DEF_SLBL(16,___L16_c_23_encode_2d_close_2d_instr)
+   ___SET_R0(___LBL(17))
+   ___JUMPGLONOTSAFE(___SET_NARGS(1),235,___G_c_23_close_2d_parms)
+___DEF_SLBL(17,___L17_c_23_encode_2d_close_2d_instr)
    ___SET_R2(___R1)
    ___SET_R1(___STK(-23))
-   ___SET_R0(___LBL(129))
+   ___SET_R0(___LBL(131))
    ___IF(___PAIRP(___R2))
-   ___GOTO(___L210_c_23_encode_2d_close_2d_instr)
+   ___GOTO(___L214_c_23_encode_2d_close_2d_instr)
    ___END_IF
-   ___GOTO(___L341_c_23_encode_2d_close_2d_instr)
-___DEF_SLBL(17,___L17_c_23_encode_2d_close_2d_instr)
+   ___GOTO(___L348_c_23_encode_2d_close_2d_instr)
+___DEF_SLBL(18,___L18_c_23_encode_2d_close_2d_instr)
    ___SET_STK(-4,___R1)
    ___SET_R2(___CDR(___STK(-5)))
    ___SET_R1(___STK(-6))
-   ___SET_R0(___LBL(204))
+   ___SET_R0(___LBL(206))
    ___IF(___NOT(___PAIRP(___R2)))
-   ___GOTO(___L341_c_23_encode_2d_close_2d_instr)
+   ___GOTO(___L348_c_23_encode_2d_close_2d_instr)
    ___END_IF
-___DEF_GLBL(___L210_c_23_encode_2d_close_2d_instr)
+___DEF_GLBL(___L214_c_23_encode_2d_close_2d_instr)
    ___SET_R3(___CAR(___R2))
    ___SET_STK(1,___R0)
    ___SET_STK(2,___R1)
    ___SET_STK(3,___R2)
    ___SET_R1(___R3)
    ___ADJFP(8)
-   ___POLL(18)
-___DEF_SLBL(18,___L18_c_23_encode_2d_close_2d_instr)
-   ___SET_R0(___LBL(19))
-   ___JUMPGLONOTSAFE(___SET_NARGS(1),239,___G_c_23_closure_2d_parms_2d_loc)
+   ___POLL(19)
 ___DEF_SLBL(19,___L19_c_23_encode_2d_close_2d_instr)
+   ___SET_R0(___LBL(20))
+   ___JUMPGLONOTSAFE(___SET_NARGS(1),238,___G_c_23_closure_2d_parms_2d_loc)
+___DEF_SLBL(20,___L20_c_23_encode_2d_close_2d_instr)
    ___SET_R2(___R1)
    ___SET_R1(___STK(-6))
-   ___SET_R0(___LBL(17))
-   ___POLL(20)
-___DEF_SLBL(20,___L20_c_23_encode_2d_close_2d_instr)
-   ___GOTO(___L212_c_23_encode_2d_close_2d_instr)
+   ___SET_R0(___LBL(18))
+   ___POLL(21)
 ___DEF_SLBL(21,___L21_c_23_encode_2d_close_2d_instr)
+   ___GOTO(___L216_c_23_encode_2d_close_2d_instr)
+___DEF_SLBL(22,___L22_c_23_encode_2d_close_2d_instr)
    ___SET_STK(-4,___R1)
    ___SET_R2(___CDR(___STK(-5)))
    ___SET_R1(___STK(-6))
-   ___SET_R0(___LBL(23))
+   ___SET_R0(___LBL(24))
    ___IF(___NOT(___PAIRP(___R2)))
-   ___GOTO(___L213_c_23_encode_2d_close_2d_instr)
+   ___GOTO(___L217_c_23_encode_2d_close_2d_instr)
    ___END_IF
-___DEF_GLBL(___L211_c_23_encode_2d_close_2d_instr)
+___DEF_GLBL(___L215_c_23_encode_2d_close_2d_instr)
    ___SET_STK(1,___R0)
    ___SET_STK(2,___R1)
    ___SET_STK(3,___R2)
    ___SET_R2(___CAR(___R2))
-   ___SET_R0(___LBL(21))
+   ___SET_R0(___LBL(22))
    ___ADJFP(8)
-   ___POLL(22)
-___DEF_SLBL(22,___L22_c_23_encode_2d_close_2d_instr)
-___DEF_GLBL(___L212_c_23_encode_2d_close_2d_instr)
-   ___JUMPINT(___SET_NARGS(2),___PRC(281),___L_c_23_make_2d_opnd)
+   ___POLL(23)
 ___DEF_SLBL(23,___L23_c_23_encode_2d_close_2d_instr)
+___DEF_GLBL(___L216_c_23_encode_2d_close_2d_instr)
+   ___JUMPINTFIXED(___SET_NARGS(2),___PRC(281),___L_c_23_make_2d_opnd,___H_c_23_make_2d_opnd)
+___DEF_SLBL(24,___L24_c_23_encode_2d_close_2d_instr)
    ___SET_R1(___CONS(___STK(-4),___R1))
    ___ADJFP(-7)
-   ___CHECK_HEAP(24,4096)
-___DEF_SLBL(24,___L24_c_23_encode_2d_close_2d_instr)
+   ___CHECK_HEAP(25,4096)
+___DEF_SLBL(25,___L25_c_23_encode_2d_close_2d_instr)
    ___ADJFP(-1)
    ___JUMPRET(___STK(1))
-___DEF_SLBL(25,___L25_c_23_encode_2d_close_2d_instr)
+___DEF_SLBL(26,___L26_c_23_encode_2d_close_2d_instr)
    ___SET_R2(___R1)
    ___SET_R1(___STK(-19))
-   ___SET_R0(___LBL(26))
+   ___SET_R0(___LBL(27))
    ___IF(___PAIRP(___R2))
-   ___GOTO(___L211_c_23_encode_2d_close_2d_instr)
+   ___GOTO(___L215_c_23_encode_2d_close_2d_instr)
    ___END_IF
-___DEF_GLBL(___L213_c_23_encode_2d_close_2d_instr)
+___DEF_GLBL(___L217_c_23_encode_2d_close_2d_instr)
    ___SET_R1(___NUL)
    ___JUMPRET(___R0)
-___DEF_SLBL(26,___L26_c_23_encode_2d_close_2d_instr)
+___DEF_SLBL(27,___L27_c_23_encode_2d_close_2d_instr)
    ___SET_STK(-6,___R1)
    ___SET_R1(___STK(-19))
-   ___SET_R0(___LBL(27))
-   ___JUMPINT(___SET_NARGS(1),___PRC(37),___L_c_23_get_2d_word_2d_width)
-___DEF_SLBL(27,___L27_c_23_encode_2d_close_2d_instr)
+   ___SET_R0(___LBL(28))
+   ___JUMPINTFIXED(___SET_NARGS(1),___PRC(37),___L_c_23_get_2d_word_2d_width,___H_c_23_get_2d_word_2d_width)
+___DEF_SLBL(28,___L28_c_23_encode_2d_close_2d_instr)
    ___SET_STK(-3,___R1)
    ___SET_R1(___STK(-6))
-   ___SET_R0(___LBL(28))
-   ___JUMPPRM(___SET_NARGS(1),___PRM__23__23_length)
-___DEF_SLBL(28,___L28_c_23_encode_2d_close_2d_instr)
+   ___SET_R2(___FIX(0L))
+   ___SET_R0(___LBL(30))
+   ___IF(___PAIRP(___R1))
+   ___GOTO(___L219_c_23_encode_2d_close_2d_instr)
+   ___END_IF
+   ___GOTO(___L220_c_23_encode_2d_close_2d_instr)
+___DEF_GLBL(___L218_c_23_encode_2d_close_2d_instr)
+   ___IF(___NOT(___PAIRP(___R1)))
+   ___GOTO(___L220_c_23_encode_2d_close_2d_instr)
+   ___END_IF
+___DEF_GLBL(___L219_c_23_encode_2d_close_2d_instr)
+   ___SET_R2(___FIXADD(___R2,___FIX(1L)))
+   ___SET_R1(___CDR(___R1))
+   ___POLL(29)
+___DEF_SLBL(29,___L29_c_23_encode_2d_close_2d_instr)
+   ___GOTO(___L218_c_23_encode_2d_close_2d_instr)
+___DEF_GLBL(___L220_c_23_encode_2d_close_2d_instr)
+   ___SET_R1(___R2)
+   ___JUMPRET(___R0)
+___DEF_SLBL(30,___L30_c_23_encode_2d_close_2d_instr)
    ___IF(___NOT(___FIXNUMSP(___FIXNUMSP2(___FIXNUMSP1(___STK(-9)),___R1))))
-   ___GOTO(___L340_c_23_encode_2d_close_2d_instr)
+   ___GOTO(___L347_c_23_encode_2d_close_2d_instr)
    ___END_IF
    ___IF(___NOT(___FIXADDPCONSTX_NOTFALSEP(___R2,___FIX(2L),___STK(-9))))
    ___SET_R2(___FAL)
-   ___GOTO(___L339_c_23_encode_2d_close_2d_instr)
+   ___GOTO(___L346_c_23_encode_2d_close_2d_instr)
    ___END_IF
    ___IF(___NOT(___FIXADDP_NOTFALSEP(___R2,___R2,___R1)))
    ___SET_R2(___FAL)
-   ___GOTO(___L338_c_23_encode_2d_close_2d_instr)
+   ___GOTO(___L345_c_23_encode_2d_close_2d_instr)
    ___END_IF
    ___IF(___FIXNUMSP(___FIXNUMSP2(___FIXNUMSP1(___STK(-3)),___R2)))
-   ___GOTO(___L214_c_23_encode_2d_close_2d_instr)
+   ___GOTO(___L221_c_23_encode_2d_close_2d_instr)
    ___END_IF
-   ___GOTO(___L336_c_23_encode_2d_close_2d_instr)
-___DEF_SLBL(29,___L29_c_23_encode_2d_close_2d_instr)
+   ___GOTO(___L343_c_23_encode_2d_close_2d_instr)
+___DEF_SLBL(31,___L31_c_23_encode_2d_close_2d_instr)
    ___SET_R2(___R1)
    ___IF(___NOT(___FIXNUMSP(___FIXNUMSP2(___FIXNUMSP1(___STK(-3)),___R2))))
-   ___GOTO(___L336_c_23_encode_2d_close_2d_instr)
+   ___GOTO(___L343_c_23_encode_2d_close_2d_instr)
    ___END_IF
-___DEF_GLBL(___L214_c_23_encode_2d_close_2d_instr)
+___DEF_GLBL(___L221_c_23_encode_2d_close_2d_instr)
    ___IF(___NOT(___FIXMULP_NOTFALSEP(___R1,___STK(-3),___R2)))
    ___SET_R1(___FAL)
-   ___GOTO(___L335_c_23_encode_2d_close_2d_instr)
+   ___GOTO(___L342_c_23_encode_2d_close_2d_instr)
    ___END_IF
-___DEF_GLBL(___L215_c_23_encode_2d_close_2d_instr)
+___DEF_GLBL(___L222_c_23_encode_2d_close_2d_instr)
    ___SET_STK(-3,___R1)
    ___IF(___NOT(___FIXNUMP(___STK(-5))))
-   ___GOTO(___L321_c_23_encode_2d_close_2d_instr)
+   ___GOTO(___L328_c_23_encode_2d_close_2d_instr)
    ___END_IF
    ___SET_R1(___SYM_reg)
-___DEF_GLBL(___L216_c_23_encode_2d_close_2d_instr)
+___DEF_GLBL(___L223_c_23_encode_2d_close_2d_instr)
    ___SET_R2(___CNS(19))
-   ___SET_R0(___LBL(30))
+   ___SET_R0(___LBL(32))
    ___JUMPPRM(___SET_NARGS(2),___PRM__23__23_member)
-___DEF_SLBL(30,___L30_c_23_encode_2d_close_2d_instr)
+___DEF_SLBL(32,___L32_c_23_encode_2d_close_2d_instr)
    ___IF(___NOT(___NOTFALSEP(___R1)))
-   ___GOTO(___L278_c_23_encode_2d_close_2d_instr)
+   ___GOTO(___L285_c_23_encode_2d_close_2d_instr)
    ___END_IF
    ___SET_STK(-2,___STK(-3))
    ___SET_STK(-3,___STK(-19))
@@ -19196,12 +20574,12 @@ ___DEF_SLBL(30,___L30_c_23_encode_2d_close_2d_instr)
    ___SET_R3(___STK(-5))
    ___SET_R2(___STK(-11))
    ___SET_R1(___STK(-6))
-   ___SET_R0(___LBL(120))
+   ___SET_R0(___LBL(122))
    ___ADJFP(7)
-   ___GOTO(___L217_c_23_encode_2d_close_2d_instr)
-___DEF_SLBL(31,___L31_c_23_encode_2d_close_2d_instr)
+   ___GOTO(___L224_c_23_encode_2d_close_2d_instr)
+___DEF_SLBL(33,___L33_c_23_encode_2d_close_2d_instr)
    ___IF_NARGS_EQ(1,___NOTHING)
-   ___WRONG_NARGS(31,1,0,0)
+   ___WRONG_NARGS(33,1,0,0)
    ___SET_STK(1,___R0)
    ___SET_STK(2,___R1)
    ___SET_STK(3,___R4)
@@ -19219,11 +20597,11 @@ ___DEF_SLBL(31,___L31_c_23_encode_2d_close_2d_instr)
    ___SET_R3(___R1)
    ___SET_R2(___CLO(___R4,10))
    ___SET_R1(___CLO(___R4,3))
-   ___SET_R0(___LBL(112))
+   ___SET_R0(___LBL(114))
    ___ADJFP(19)
-   ___POLL(32)
-___DEF_SLBL(32,___L32_c_23_encode_2d_close_2d_instr)
-___DEF_GLBL(___L217_c_23_encode_2d_close_2d_instr)
+   ___POLL(34)
+___DEF_SLBL(34,___L34_c_23_encode_2d_close_2d_instr)
+___DEF_GLBL(___L224_c_23_encode_2d_close_2d_instr)
    ___SET_STK(1,___R0)
    ___SET_STK(2,___R1)
    ___SET_STK(3,___R2)
@@ -19232,85 +20610,85 @@ ___DEF_GLBL(___L217_c_23_encode_2d_close_2d_instr)
    ___SET_STK(11,___R3)
    ___ADJFP(11)
    ___IF(___NOT(___FIXNUMP(___STK(-18))))
-   ___GOTO(___L271_c_23_encode_2d_close_2d_instr)
+   ___GOTO(___L278_c_23_encode_2d_close_2d_instr)
    ___END_IF
    ___IF(___NOT(___FIXNEGP_NOTFALSEP(___R1,___STK(-18))))
    ___SET_R1(___FAL)
-   ___GOTO(___L270_c_23_encode_2d_close_2d_instr)
+   ___GOTO(___L277_c_23_encode_2d_close_2d_instr)
    ___END_IF
    ___SET_STK(-7,___R3)
    ___SET_STK(-8,___R2)
-___DEF_GLBL(___L218_c_23_encode_2d_close_2d_instr)
+___DEF_GLBL(___L225_c_23_encode_2d_close_2d_instr)
    ___SET_R2(___R1)
    ___SET_R3(___STK(-19))
    ___SET_R1(___STK(-8))
-   ___POLL(33)
-___DEF_SLBL(33,___L33_c_23_encode_2d_close_2d_instr)
-   ___SET_R0(___LBL(40))
-   ___SET_NARGS(5) ___GOTO(___L34_c_23_encode_2d_close_2d_instr)
-___DEF_SLBL(34,___L34_c_23_encode_2d_close_2d_instr)
+   ___POLL(35)
+___DEF_SLBL(35,___L35_c_23_encode_2d_close_2d_instr)
+   ___SET_R0(___LBL(42))
+   ___SET_NARGS(5) ___GOTO(___L36_c_23_encode_2d_close_2d_instr)
+___DEF_SLBL(36,___L36_c_23_encode_2d_close_2d_instr)
    ___IF_NARGS_EQ(1,___SET_R2(___NUL))
-   ___GET_REST(34,1,0,0)
+   ___GET_REST(36,1,0,0)
    ___SET_R2(___CONS(___R1,___R2))
    ___SET_STK(1,___R0)
    ___SET_STK(2,___R2)
    ___ADJFP(8)
-   ___CHECK_HEAP(35,4096)
-___DEF_SLBL(35,___L35_c_23_encode_2d_close_2d_instr)
-   ___POLL(36)
-___DEF_SLBL(36,___L36_c_23_encode_2d_close_2d_instr)
-   ___SET_R0(___LBL(37))
-   ___JUMPGLONOTSAFE(___SET_NARGS(1),216,___G___codegen_23_codegen_2d_context_2d_target)
+   ___CHECK_HEAP(37,4096)
 ___DEF_SLBL(37,___L37_c_23_encode_2d_close_2d_instr)
-   ___SET_R2(___FIX(0L))
-   ___SET_R0(___LBL(38))
-   ___JUMPGLONOTSAFE(___SET_NARGS(2),304,___G_c_23_target_2d_extra)
+   ___POLL(38)
 ___DEF_SLBL(38,___L38_c_23_encode_2d_close_2d_instr)
+   ___SET_R0(___LBL(39))
+   ___JUMPGLONOTSAFE(___SET_NARGS(1),215,___G___codegen_23_codegen_2d_context_2d_target)
+___DEF_SLBL(39,___L39_c_23_encode_2d_close_2d_instr)
+   ___SET_R2(___FIX(0L))
+   ___SET_R0(___LBL(40))
+   ___JUMPGLONOTSAFE(___SET_NARGS(2),303,___G_c_23_target_2d_extra)
+___DEF_SLBL(40,___L40_c_23_encode_2d_close_2d_instr)
    ___SET_R1(___VECTORREF(___R1,___FIX(3L)))
    ___SET_R1(___VECTORREF(___R1,___FIX(3L)))
    ___SET_R2(___STK(-6))
    ___SET_R0(___STK(-7))
-   ___POLL(39)
-___DEF_SLBL(39,___L39_c_23_encode_2d_close_2d_instr)
+   ___POLL(41)
+___DEF_SLBL(41,___L41_c_23_encode_2d_close_2d_instr)
    ___ADJFP(-8)
    ___JUMPPRM(___SET_NARGS(2),___PRM__23__23_apply)
-___DEF_SLBL(40,___L40_c_23_encode_2d_close_2d_instr)
+___DEF_SLBL(42,___L42_c_23_encode_2d_close_2d_instr)
    ___SET_R2(___GLO_c_23_head_2d_type_2d_tag_2d_bits)
    ___SET_R1(___FIX(14L))
-   ___SET_R0(___LBL(41))
-   ___JUMPPRM(___SET_NARGS(2),___PRM__23__23_arithmetic_2d_shift)
-___DEF_SLBL(41,___L41_c_23_encode_2d_close_2d_instr)
+   ___SET_R0(___LBL(43))
+   ___JUMPPRMFIXED(___SET_NARGS(2),___PRM__23__23_arithmetic_2d_shift)
+___DEF_SLBL(43,___L43_c_23_encode_2d_close_2d_instr)
    ___IF(___NOT(___FIXNUMSP(___FIXNUMSP2(___FIXNUMSP1(___STK(-6)),___STK(-15)))))
-   ___GOTO(___L268_c_23_encode_2d_close_2d_instr)
+   ___GOTO(___L275_c_23_encode_2d_close_2d_instr)
    ___END_IF
    ___IF(___NOT(___FIXSUBP_NOTFALSEP(___R2,___STK(-6),___STK(-15))))
    ___SET_R2(___FAL)
-   ___GOTO(___L267_c_23_encode_2d_close_2d_instr)
+   ___GOTO(___L274_c_23_encode_2d_close_2d_instr)
    ___END_IF
    ___IF(___FIXNUMP(___R2))
-   ___GOTO(___L219_c_23_encode_2d_close_2d_instr)
+   ___GOTO(___L226_c_23_encode_2d_close_2d_instr)
    ___END_IF
-   ___GOTO(___L266_c_23_encode_2d_close_2d_instr)
-___DEF_SLBL(42,___L42_c_23_encode_2d_close_2d_instr)
+   ___GOTO(___L273_c_23_encode_2d_close_2d_instr)
+___DEF_SLBL(44,___L44_c_23_encode_2d_close_2d_instr)
    ___SET_R2(___R1)
    ___SET_R1(___STK(-17))
    ___IF(___NOT(___FIXNUMP(___R2)))
-   ___GOTO(___L266_c_23_encode_2d_close_2d_instr)
+   ___GOTO(___L273_c_23_encode_2d_close_2d_instr)
    ___END_IF
-___DEF_GLBL(___L219_c_23_encode_2d_close_2d_instr)
+___DEF_GLBL(___L226_c_23_encode_2d_close_2d_instr)
    ___IF(___NOT(___FIXMULPCONSTX_NOTFALSEP(___R3,___FIX(256L),___R2)))
    ___SET_R3(___FAL)
-   ___GOTO(___L265_c_23_encode_2d_close_2d_instr)
+   ___GOTO(___L272_c_23_encode_2d_close_2d_instr)
    ___END_IF
    ___IF(___NOT(___FIXNUMSP(___FIXNUMSP2(___FIXNUMSP1(___R1),___R3))))
-   ___GOTO(___L262_c_23_encode_2d_close_2d_instr)
+   ___GOTO(___L269_c_23_encode_2d_close_2d_instr)
    ___END_IF
-___DEF_GLBL(___L220_c_23_encode_2d_close_2d_instr)
+___DEF_GLBL(___L227_c_23_encode_2d_close_2d_instr)
    ___IF(___NOT(___FIXADDP_NOTFALSEP(___R2,___R1,___R3)))
    ___SET_R2(___FAL)
-   ___GOTO(___L261_c_23_encode_2d_close_2d_instr)
+   ___GOTO(___L268_c_23_encode_2d_close_2d_instr)
    ___END_IF
-___DEF_GLBL(___L221_c_23_encode_2d_close_2d_instr)
+___DEF_GLBL(___L228_c_23_encode_2d_close_2d_instr)
    ___BEGIN_ALLOC_LIST(2UL,___R2)
    ___ADD_LIST_ELEM(1,___SYM_int_2d_opnd)
    ___END_ALLOC_LIST(2)
@@ -19318,35 +20696,35 @@ ___DEF_GLBL(___L221_c_23_encode_2d_close_2d_instr)
    ___SET_STK(1,___STK(-19))
    ___SET_STK(-17,___R1)
    ___ADJFP(1)
-   ___CHECK_HEAP(43,4096)
-___DEF_SLBL(43,___L43_c_23_encode_2d_close_2d_instr)
+   ___CHECK_HEAP(45,4096)
+___DEF_SLBL(45,___L45_c_23_encode_2d_close_2d_instr)
    ___IF(___NOT(___FIXNUMSP(___FIXNUMSP1(___STK(-16)))))
-   ___GOTO(___L259_c_23_encode_2d_close_2d_instr)
+   ___GOTO(___L266_c_23_encode_2d_close_2d_instr)
    ___END_IF
    ___IF(___NOT(___FIXMULPCONSTY_NOTFALSEP(___R1,___STK(-16),___FIX(0L))))
    ___SET_R1(___FAL)
-   ___GOTO(___L258_c_23_encode_2d_close_2d_instr)
+   ___GOTO(___L265_c_23_encode_2d_close_2d_instr)
    ___END_IF
    ___IF(___NOT(___FIXNUMSP(___FIXNUMSP2(___FIXNUMSP1(___R1),___STK(-17)))))
-   ___GOTO(___L255_c_23_encode_2d_close_2d_instr)
+   ___GOTO(___L262_c_23_encode_2d_close_2d_instr)
    ___END_IF
-___DEF_GLBL(___L222_c_23_encode_2d_close_2d_instr)
+___DEF_GLBL(___L229_c_23_encode_2d_close_2d_instr)
    ___IF(___NOT(___FIXADDP_NOTFALSEP(___R2,___R1,___STK(-17))))
    ___SET_R2(___FAL)
-   ___GOTO(___L254_c_23_encode_2d_close_2d_instr)
+   ___GOTO(___L261_c_23_encode_2d_close_2d_instr)
    ___END_IF
-___DEF_GLBL(___L223_c_23_encode_2d_close_2d_instr)
+___DEF_GLBL(___L230_c_23_encode_2d_close_2d_instr)
    ___SET_R1(___STK(-6))
-   ___SET_R0(___LBL(46))
+   ___SET_R0(___LBL(48))
    ___ADJFP(3)
-   ___SET_NARGS(2) ___GOTO(___L44_c_23_encode_2d_close_2d_instr)
-___DEF_SLBL(44,___L44_c_23_encode_2d_close_2d_instr)
+   ___SET_NARGS(2) ___GOTO(___L46_c_23_encode_2d_close_2d_instr)
+___DEF_SLBL(46,___L46_c_23_encode_2d_close_2d_instr)
    ___IF_NARGS_EQ(2,___PUSH(___R1) ___SET_R1(___R2) ___SET_R2(___FAL) ___SET_R3(___FIX(0L)
 ))
    ___IF_NARGS_EQ(3,___PUSH(___R1) ___SET_R1(___R2) ___SET_R2(___R3) ___SET_R3(___FIX(0L)
 ))
    ___IF_NARGS_EQ(4,___NOTHING)
-   ___WRONG_NARGS(44,2,2,0)
+   ___WRONG_NARGS(46,2,2,0)
    ___BEGIN_ALLOC_LIST(5UL,___R3)
    ___ADD_LIST_ELEM(1,___R2)
    ___ADD_LIST_ELEM(2,___R1)
@@ -19355,42 +20733,42 @@ ___DEF_SLBL(44,___L44_c_23_encode_2d_close_2d_instr)
    ___END_ALLOC_LIST(5)
    ___SET_R1(___GET_LIST(5))
    ___ADJFP(-1)
-   ___CHECK_HEAP(45,4096)
-___DEF_SLBL(45,___L45_c_23_encode_2d_close_2d_instr)
+   ___CHECK_HEAP(47,4096)
+___DEF_SLBL(47,___L47_c_23_encode_2d_close_2d_instr)
    ___JUMPRET(___R0)
-___DEF_SLBL(46,___L46_c_23_encode_2d_close_2d_instr)
+___DEF_SLBL(48,___L48_c_23_encode_2d_close_2d_instr)
    ___SET_R3(___STK(-18))
    ___SET_R2(___STK(-21))
-   ___SET_R0(___LBL(53))
+   ___SET_R0(___LBL(55))
    ___ADJFP(-3)
-   ___SET_NARGS(4) ___GOTO(___L47_c_23_encode_2d_close_2d_instr)
-___DEF_SLBL(47,___L47_c_23_encode_2d_close_2d_instr)
+   ___SET_NARGS(4) ___GOTO(___L49_c_23_encode_2d_close_2d_instr)
+___DEF_SLBL(49,___L49_c_23_encode_2d_close_2d_instr)
    ___IF_NARGS_EQ(1,___SET_R2(___NUL))
-   ___GET_REST(47,1,0,0)
+   ___GET_REST(49,1,0,0)
    ___SET_R2(___CONS(___R1,___R2))
    ___SET_STK(1,___R0)
    ___SET_STK(2,___R2)
    ___ADJFP(8)
-   ___CHECK_HEAP(48,4096)
-___DEF_SLBL(48,___L48_c_23_encode_2d_close_2d_instr)
-   ___POLL(49)
-___DEF_SLBL(49,___L49_c_23_encode_2d_close_2d_instr)
-   ___SET_R0(___LBL(50))
-   ___JUMPGLONOTSAFE(___SET_NARGS(1),216,___G___codegen_23_codegen_2d_context_2d_target)
+   ___CHECK_HEAP(50,4096)
 ___DEF_SLBL(50,___L50_c_23_encode_2d_close_2d_instr)
-   ___SET_R2(___FIX(0L))
-   ___SET_R0(___LBL(51))
-   ___JUMPGLONOTSAFE(___SET_NARGS(2),304,___G_c_23_target_2d_extra)
+   ___POLL(51)
 ___DEF_SLBL(51,___L51_c_23_encode_2d_close_2d_instr)
+   ___SET_R0(___LBL(52))
+   ___JUMPGLONOTSAFE(___SET_NARGS(1),215,___G___codegen_23_codegen_2d_context_2d_target)
+___DEF_SLBL(52,___L52_c_23_encode_2d_close_2d_instr)
+   ___SET_R2(___FIX(0L))
+   ___SET_R0(___LBL(53))
+   ___JUMPGLONOTSAFE(___SET_NARGS(2),303,___G_c_23_target_2d_extra)
+___DEF_SLBL(53,___L53_c_23_encode_2d_close_2d_instr)
    ___SET_R1(___VECTORREF(___R1,___FIX(2L)))
    ___SET_R1(___VECTORREF(___R1,___FIX(2L)))
    ___SET_R2(___STK(-6))
    ___SET_R0(___STK(-7))
-   ___POLL(52)
-___DEF_SLBL(52,___L52_c_23_encode_2d_close_2d_instr)
+   ___POLL(54)
+___DEF_SLBL(54,___L54_c_23_encode_2d_close_2d_instr)
    ___ADJFP(-8)
    ___JUMPPRM(___SET_NARGS(2),___PRM__23__23_apply)
-___DEF_SLBL(53,___L53_c_23_encode_2d_close_2d_instr)
+___DEF_SLBL(55,___L55_c_23_encode_2d_close_2d_instr)
    ___SET_STK(1,___STK(-19))
    ___SET_STK(2,___STK(-16))
    ___SET_STK(3,___STK(-15))
@@ -19398,12 +20776,12 @@ ___DEF_SLBL(53,___L53_c_23_encode_2d_close_2d_instr)
    ___SET_R3(___STK(-9))
    ___SET_R2(___STK(-5))
    ___SET_R1(___FIX(1L))
-   ___SET_R0(___LBL(73))
+   ___SET_R0(___LBL(75))
    ___ADJFP(4)
-   ___GOTO(___L224_c_23_encode_2d_close_2d_instr)
-___DEF_SLBL(54,___L54_c_23_encode_2d_close_2d_instr)
+   ___GOTO(___L231_c_23_encode_2d_close_2d_instr)
+___DEF_SLBL(56,___L56_c_23_encode_2d_close_2d_instr)
    ___IF_NARGS_EQ(1,___NOTHING)
-   ___WRONG_NARGS(54,1,0,0)
+   ___WRONG_NARGS(56,1,0,0)
    ___SET_STK(1,___CLO(___R4,1))
    ___SET_STK(2,___CLO(___R4,3))
    ___SET_STK(3,___CLO(___R4,5))
@@ -19412,43 +20790,43 @@ ___DEF_SLBL(54,___L54_c_23_encode_2d_close_2d_instr)
    ___SET_R2(___R1)
    ___SET_R1(___CLO(___R4,2))
    ___ADJFP(4)
-   ___POLL(55)
-___DEF_SLBL(55,___L55_c_23_encode_2d_close_2d_instr)
-___DEF_GLBL(___L224_c_23_encode_2d_close_2d_instr)
+   ___POLL(57)
+___DEF_SLBL(57,___L57_c_23_encode_2d_close_2d_instr)
+___DEF_GLBL(___L231_c_23_encode_2d_close_2d_instr)
    ___SET_STK(1,___R0)
    ___SET_STK(2,___R3)
    ___ADJFP(2)
    ___IF(___NOT(___FIXNUMSP(___FIXNUMSP2(___FIXNUMSP1(___STK(-3)),___R1))))
-   ___GOTO(___L232_c_23_encode_2d_close_2d_instr)
+   ___GOTO(___L239_c_23_encode_2d_close_2d_instr)
    ___END_IF
    ___IF(___NOT(___FIXMULP_NOTFALSEP(___R3,___STK(-3),___R1)))
    ___SET_R3(___FAL)
-   ___GOTO(___L231_c_23_encode_2d_close_2d_instr)
+   ___GOTO(___L238_c_23_encode_2d_close_2d_instr)
    ___END_IF
    ___IF(___NOT(___FIXNUMSP(___FIXNUMSP2(___FIXNUMSP1(___R3),___STK(-4)))))
-   ___GOTO(___L229_c_23_encode_2d_close_2d_instr)
+   ___GOTO(___L236_c_23_encode_2d_close_2d_instr)
    ___END_IF
-___DEF_GLBL(___L225_c_23_encode_2d_close_2d_instr)
+___DEF_GLBL(___L232_c_23_encode_2d_close_2d_instr)
    ___IF(___NOT(___FIXADDP_NOTFALSEP(___R1,___R3,___STK(-4))))
    ___SET_R1(___FAL)
-   ___GOTO(___L227_c_23_encode_2d_close_2d_instr)
+   ___GOTO(___L234_c_23_encode_2d_close_2d_instr)
    ___END_IF
-___DEF_GLBL(___L226_c_23_encode_2d_close_2d_instr)
+___DEF_GLBL(___L233_c_23_encode_2d_close_2d_instr)
    ___SET_STK(-4,___R2)
    ___SET_R2(___R1)
    ___SET_R1(___STK(-4))
    ___ADJFP(6)
-   ___POLL(56)
-___DEF_SLBL(56,___L56_c_23_encode_2d_close_2d_instr)
-   ___SET_R0(___LBL(59))
-   ___SET_NARGS(2) ___GOTO(___L57_c_23_encode_2d_close_2d_instr)
-___DEF_SLBL(57,___L57_c_23_encode_2d_close_2d_instr)
+   ___POLL(58)
+___DEF_SLBL(58,___L58_c_23_encode_2d_close_2d_instr)
+   ___SET_R0(___LBL(61))
+   ___SET_NARGS(2) ___GOTO(___L59_c_23_encode_2d_close_2d_instr)
+___DEF_SLBL(59,___L59_c_23_encode_2d_close_2d_instr)
    ___IF_NARGS_EQ(2,___PUSH(___R1) ___SET_R1(___R2) ___SET_R2(___FAL) ___SET_R3(___FIX(0L)
 ))
    ___IF_NARGS_EQ(3,___PUSH(___R1) ___SET_R1(___R2) ___SET_R2(___R3) ___SET_R3(___FIX(0L)
 ))
    ___IF_NARGS_EQ(4,___NOTHING)
-   ___WRONG_NARGS(57,2,2,0)
+   ___WRONG_NARGS(59,2,2,0)
    ___BEGIN_ALLOC_LIST(5UL,___R3)
    ___ADD_LIST_ELEM(1,___R2)
    ___ADD_LIST_ELEM(2,___R1)
@@ -19457,124 +20835,124 @@ ___DEF_SLBL(57,___L57_c_23_encode_2d_close_2d_instr)
    ___END_ALLOC_LIST(5)
    ___SET_R1(___GET_LIST(5))
    ___ADJFP(-1)
-   ___CHECK_HEAP(58,4096)
-___DEF_SLBL(58,___L58_c_23_encode_2d_close_2d_instr)
+   ___CHECK_HEAP(60,4096)
+___DEF_SLBL(60,___L60_c_23_encode_2d_close_2d_instr)
    ___JUMPRET(___R0)
-___DEF_SLBL(59,___L59_c_23_encode_2d_close_2d_instr)
+___DEF_SLBL(61,___L61_c_23_encode_2d_close_2d_instr)
    ___SET_R3(___STK(-8))
    ___SET_R2(___STK(-6))
    ___SET_R0(___STK(-7))
-   ___POLL(60)
-___DEF_SLBL(60,___L60_c_23_encode_2d_close_2d_instr)
+   ___POLL(62)
+___DEF_SLBL(62,___L62_c_23_encode_2d_close_2d_instr)
    ___ADJFP(-11)
-   ___SET_NARGS(4) ___GOTO(___L61_c_23_encode_2d_close_2d_instr)
-___DEF_SLBL(61,___L61_c_23_encode_2d_close_2d_instr)
+   ___SET_NARGS(4) ___GOTO(___L63_c_23_encode_2d_close_2d_instr)
+___DEF_SLBL(63,___L63_c_23_encode_2d_close_2d_instr)
    ___IF_NARGS_EQ(1,___SET_R2(___NUL))
-   ___GET_REST(61,1,0,0)
+   ___GET_REST(63,1,0,0)
    ___SET_R2(___CONS(___R1,___R2))
    ___SET_STK(1,___R0)
    ___SET_STK(2,___R2)
    ___ADJFP(8)
-   ___CHECK_HEAP(62,4096)
-___DEF_SLBL(62,___L62_c_23_encode_2d_close_2d_instr)
-   ___POLL(63)
-___DEF_SLBL(63,___L63_c_23_encode_2d_close_2d_instr)
-   ___SET_R0(___LBL(64))
-   ___JUMPGLONOTSAFE(___SET_NARGS(1),216,___G___codegen_23_codegen_2d_context_2d_target)
+   ___CHECK_HEAP(64,4096)
 ___DEF_SLBL(64,___L64_c_23_encode_2d_close_2d_instr)
-   ___SET_R2(___FIX(0L))
-   ___SET_R0(___LBL(65))
-   ___JUMPGLONOTSAFE(___SET_NARGS(2),304,___G_c_23_target_2d_extra)
+   ___POLL(65)
 ___DEF_SLBL(65,___L65_c_23_encode_2d_close_2d_instr)
+   ___SET_R0(___LBL(66))
+   ___JUMPGLONOTSAFE(___SET_NARGS(1),215,___G___codegen_23_codegen_2d_context_2d_target)
+___DEF_SLBL(66,___L66_c_23_encode_2d_close_2d_instr)
+   ___SET_R2(___FIX(0L))
+   ___SET_R0(___LBL(67))
+   ___JUMPGLONOTSAFE(___SET_NARGS(2),303,___G_c_23_target_2d_extra)
+___DEF_SLBL(67,___L67_c_23_encode_2d_close_2d_instr)
    ___SET_R1(___VECTORREF(___R1,___FIX(2L)))
    ___SET_R1(___VECTORREF(___R1,___FIX(2L)))
    ___SET_R2(___STK(-6))
    ___SET_R0(___STK(-7))
-   ___POLL(66)
-___DEF_SLBL(66,___L66_c_23_encode_2d_close_2d_instr)
+   ___POLL(68)
+___DEF_SLBL(68,___L68_c_23_encode_2d_close_2d_instr)
    ___ADJFP(-8)
    ___JUMPPRM(___SET_NARGS(2),___PRM__23__23_apply)
-___DEF_GLBL(___L227_c_23_encode_2d_close_2d_instr)
+___DEF_GLBL(___L234_c_23_encode_2d_close_2d_instr)
    ___SET_STK(-3,___R2)
    ___SET_R2(___STK(-4))
    ___SET_R1(___R3)
-   ___SET_R0(___LBL(67))
+   ___SET_R0(___LBL(69))
    ___ADJFP(6)
    ___JUMPPRM(___SET_NARGS(2),___PRM__23__23__2b_)
-___DEF_SLBL(67,___L67_c_23_encode_2d_close_2d_instr)
+___DEF_SLBL(69,___L69_c_23_encode_2d_close_2d_instr)
    ___SET_R2(___STK(-9))
    ___ADJFP(-6)
-   ___GOTO(___L226_c_23_encode_2d_close_2d_instr)
-___DEF_SLBL(68,___L68_c_23_encode_2d_close_2d_instr)
+   ___GOTO(___L233_c_23_encode_2d_close_2d_instr)
+___DEF_SLBL(70,___L70_c_23_encode_2d_close_2d_instr)
    ___SET_R2(___STK(-5))
    ___ADJFP(-6)
-___DEF_GLBL(___L228_c_23_encode_2d_close_2d_instr)
+___DEF_GLBL(___L235_c_23_encode_2d_close_2d_instr)
    ___SET_R3(___R1)
    ___IF(___FIXNUMSP(___FIXNUMSP2(___FIXNUMSP1(___R3),___STK(-4))))
-   ___GOTO(___L225_c_23_encode_2d_close_2d_instr)
+   ___GOTO(___L232_c_23_encode_2d_close_2d_instr)
    ___END_IF
-___DEF_GLBL(___L229_c_23_encode_2d_close_2d_instr)
+___DEF_GLBL(___L236_c_23_encode_2d_close_2d_instr)
    ___IF(___NOT(___IFLONUMSP(___IFLONUMSP2(___IFLONUMSP1(___R3),___STK(-4)))))
-   ___GOTO(___L230_c_23_encode_2d_close_2d_instr)
+   ___GOTO(___L237_c_23_encode_2d_close_2d_instr)
    ___END_IF
    ___SET_F64(___F64V1,___F64UNBOXI(___R3))
    ___SET_F64(___F64V2,___F64UNBOXI(___STK(-4)))
    ___SET_F64(___F64V3,___F64ADD(___F64V1,___F64V2))
    ___SET_R1(___F64BOX(___F64V3))
-   ___CHECK_HEAP_FLO(69,4096)
-___DEF_SLBL(69,___L69_c_23_encode_2d_close_2d_instr)
-   ___GOTO(___L226_c_23_encode_2d_close_2d_instr)
-___DEF_GLBL(___L230_c_23_encode_2d_close_2d_instr)
+   ___CHECK_HEAP_FLO(71,4096)
+___DEF_SLBL(71,___L71_c_23_encode_2d_close_2d_instr)
+   ___GOTO(___L233_c_23_encode_2d_close_2d_instr)
+___DEF_GLBL(___L237_c_23_encode_2d_close_2d_instr)
    ___SET_STK(-3,___R2)
    ___SET_R2(___STK(-4))
    ___SET_R1(___R3)
-   ___SET_R0(___LBL(70))
+   ___SET_R0(___LBL(72))
    ___ADJFP(6)
    ___JUMPPRM(___SET_NARGS(2),___PRM__23__23__2b_)
-___DEF_SLBL(70,___L70_c_23_encode_2d_close_2d_instr)
+___DEF_SLBL(72,___L72_c_23_encode_2d_close_2d_instr)
    ___SET_R2(___STK(-9))
    ___ADJFP(-6)
-   ___GOTO(___L226_c_23_encode_2d_close_2d_instr)
-___DEF_GLBL(___L231_c_23_encode_2d_close_2d_instr)
+   ___GOTO(___L233_c_23_encode_2d_close_2d_instr)
+___DEF_GLBL(___L238_c_23_encode_2d_close_2d_instr)
    ___SET_STK(1,___R2)
    ___SET_R2(___R1)
    ___SET_R1(___STK(-3))
-   ___SET_R0(___LBL(71))
+   ___SET_R0(___LBL(73))
    ___ADJFP(6)
    ___JUMPPRM(___SET_NARGS(2),___PRM__23__23__2a_)
-___DEF_SLBL(71,___L71_c_23_encode_2d_close_2d_instr)
+___DEF_SLBL(73,___L73_c_23_encode_2d_close_2d_instr)
    ___SET_R3(___R1)
    ___SET_R2(___STK(-5))
    ___ADJFP(-6)
    ___IF(___FIXNUMSP(___FIXNUMSP2(___FIXNUMSP1(___R3),___STK(-4))))
-   ___GOTO(___L225_c_23_encode_2d_close_2d_instr)
+   ___GOTO(___L232_c_23_encode_2d_close_2d_instr)
    ___END_IF
-   ___GOTO(___L229_c_23_encode_2d_close_2d_instr)
-___DEF_GLBL(___L232_c_23_encode_2d_close_2d_instr)
+   ___GOTO(___L236_c_23_encode_2d_close_2d_instr)
+___DEF_GLBL(___L239_c_23_encode_2d_close_2d_instr)
    ___IF(___NOT(___IFLONUMSP(___IFLONUMSP2(___IFLONUMSP1(___STK(-3)),___R1))))
-   ___GOTO(___L233_c_23_encode_2d_close_2d_instr)
+   ___GOTO(___L240_c_23_encode_2d_close_2d_instr)
    ___END_IF
    ___SET_F64(___F64V1,___F64UNBOXI(___STK(-3)))
    ___SET_F64(___F64V2,___F64UNBOXI(___R1))
    ___SET_F64(___F64V3,___F64MUL(___F64V1,___F64V2))
    ___SET_STK(0,___R3)
    ___SET_R1(___F64BOX(___F64V3))
-   ___CHECK_HEAP_FLO(72,4096)
-___DEF_SLBL(72,___L72_c_23_encode_2d_close_2d_instr)
-   ___GOTO(___L228_c_23_encode_2d_close_2d_instr)
-___DEF_GLBL(___L233_c_23_encode_2d_close_2d_instr)
+   ___CHECK_HEAP_FLO(74,4096)
+___DEF_SLBL(74,___L74_c_23_encode_2d_close_2d_instr)
+   ___GOTO(___L235_c_23_encode_2d_close_2d_instr)
+___DEF_GLBL(___L240_c_23_encode_2d_close_2d_instr)
    ___SET_STK(1,___R2)
    ___SET_R2(___R1)
    ___SET_R1(___STK(-3))
-   ___SET_R0(___LBL(68))
+   ___SET_R0(___LBL(70))
    ___ADJFP(6)
    ___JUMPPRM(___SET_NARGS(2),___PRM__23__23__2a_)
-___DEF_SLBL(73,___L73_c_23_encode_2d_close_2d_instr)
+___DEF_SLBL(75,___L75_c_23_encode_2d_close_2d_instr)
    ___SET_R1(___STK(-12))
    ___SET_R2(___FIX(1L))
-   ___SET_R0(___LBL(74))
+   ___SET_R0(___LBL(76))
    ___JUMPPRM(___SET_NARGS(2),___PRM__23__23_iota)
-___DEF_SLBL(74,___L74_c_23_encode_2d_close_2d_instr)
+___DEF_SLBL(76,___L76_c_23_encode_2d_close_2d_instr)
    ___SET_STK(1,___STK(-19))
    ___SET_STK(2,___STK(-16))
    ___SET_STK(3,___STK(-15))
@@ -19582,26 +20960,26 @@ ___DEF_SLBL(74,___L74_c_23_encode_2d_close_2d_instr)
    ___SET_R3(___R1)
    ___SET_R2(___STK(-13))
    ___SET_R1(___STK(-5))
-   ___SET_R0(___LBL(81))
+   ___SET_R0(___LBL(83))
    ___ADJFP(4)
    ___IF(___PAIRP(___R2))
-   ___GOTO(___L234_c_23_encode_2d_close_2d_instr)
+   ___GOTO(___L241_c_23_encode_2d_close_2d_instr)
    ___END_IF
-   ___GOTO(___L238_c_23_encode_2d_close_2d_instr)
-___DEF_SLBL(75,___L75_c_23_encode_2d_close_2d_instr)
+   ___GOTO(___L245_c_23_encode_2d_close_2d_instr)
+___DEF_SLBL(77,___L77_c_23_encode_2d_close_2d_instr)
    ___SET_R3(___CDR(___STK(-3)))
    ___SET_R2(___CDR(___STK(-4)))
    ___SET_R1(___STK(-5))
    ___SET_R0(___STK(-6))
    ___ADJFP(-8)
-   ___POLL(76)
-___DEF_SLBL(76,___L76_c_23_encode_2d_close_2d_instr)
+   ___POLL(78)
+___DEF_SLBL(78,___L78_c_23_encode_2d_close_2d_instr)
    ___IF(___NOT(___PAIRP(___R2)))
-   ___GOTO(___L238_c_23_encode_2d_close_2d_instr)
+   ___GOTO(___L245_c_23_encode_2d_close_2d_instr)
    ___END_IF
-___DEF_GLBL(___L234_c_23_encode_2d_close_2d_instr)
+___DEF_GLBL(___L241_c_23_encode_2d_close_2d_instr)
    ___IF(___NOT(___PAIRP(___R3)))
-   ___GOTO(___L238_c_23_encode_2d_close_2d_instr)
+   ___GOTO(___L245_c_23_encode_2d_close_2d_instr)
    ___END_IF
    ___SET_R4(___CAR(___R2))
    ___SET_STK(1,___CAR(___R3))
@@ -19615,82 +20993,82 @@ ___DEF_GLBL(___L234_c_23_encode_2d_close_2d_instr)
    ___SET_STK(12,___STK(0))
    ___ADJFP(12)
    ___IF(___NOT(___FIXNUMP(___STK(-11))))
-   ___GOTO(___L237_c_23_encode_2d_close_2d_instr)
+   ___GOTO(___L244_c_23_encode_2d_close_2d_instr)
    ___END_IF
    ___IF(___NOT(___FIXADDPCONSTX_NOTFALSEP(___R1,___FIX(1L),___STK(-11))))
    ___SET_R1(___FAL)
-   ___GOTO(___L236_c_23_encode_2d_close_2d_instr)
+   ___GOTO(___L243_c_23_encode_2d_close_2d_instr)
    ___END_IF
    ___SET_STK(-7,___R3)
    ___SET_STK(-8,___R2)
-___DEF_GLBL(___L235_c_23_encode_2d_close_2d_instr)
+___DEF_GLBL(___L242_c_23_encode_2d_close_2d_instr)
    ___BEGIN_ALLOC_LIST(2UL,___R4)
    ___ADD_LIST_ELEM(1,___SYM_int_2d_opnd)
    ___END_ALLOC_LIST(2)
    ___SET_R3(___GET_LIST(2))
    ___SET_R2(___STK(-9))
-   ___SET_R0(___LBL(75))
-   ___CHECK_HEAP(77,4096)
-___DEF_SLBL(77,___L77_c_23_encode_2d_close_2d_instr)
-   ___POLL(78)
-___DEF_SLBL(78,___L78_c_23_encode_2d_close_2d_instr)
-   ___GOTO(___L224_c_23_encode_2d_close_2d_instr)
-___DEF_GLBL(___L236_c_23_encode_2d_close_2d_instr)
-   ___SET_STK(-6,___R4)
-   ___SET_R2(___STK(-11))
-   ___SET_R1(___FIX(1L))
-   ___SET_R0(___LBL(79))
-   ___ADJFP(4)
-   ___JUMPPRM(___SET_NARGS(2),___PRM__23__23__2b_)
+   ___SET_R0(___LBL(77))
+   ___CHECK_HEAP(79,4096)
 ___DEF_SLBL(79,___L79_c_23_encode_2d_close_2d_instr)
-   ___SET_R4(___STK(-10))
-   ___ADJFP(-4)
-   ___GOTO(___L235_c_23_encode_2d_close_2d_instr)
-___DEF_GLBL(___L237_c_23_encode_2d_close_2d_instr)
+   ___POLL(80)
+___DEF_SLBL(80,___L80_c_23_encode_2d_close_2d_instr)
+   ___GOTO(___L231_c_23_encode_2d_close_2d_instr)
+___DEF_GLBL(___L243_c_23_encode_2d_close_2d_instr)
    ___SET_STK(-6,___R4)
    ___SET_R2(___STK(-11))
    ___SET_R1(___FIX(1L))
-   ___SET_R0(___LBL(80))
+   ___SET_R0(___LBL(81))
    ___ADJFP(4)
    ___JUMPPRM(___SET_NARGS(2),___PRM__23__23__2b_)
-___DEF_SLBL(80,___L80_c_23_encode_2d_close_2d_instr)
+___DEF_SLBL(81,___L81_c_23_encode_2d_close_2d_instr)
    ___SET_R4(___STK(-10))
    ___ADJFP(-4)
-   ___GOTO(___L235_c_23_encode_2d_close_2d_instr)
-___DEF_GLBL(___L238_c_23_encode_2d_close_2d_instr)
+   ___GOTO(___L242_c_23_encode_2d_close_2d_instr)
+___DEF_GLBL(___L244_c_23_encode_2d_close_2d_instr)
+   ___SET_STK(-6,___R4)
+   ___SET_R2(___STK(-11))
+   ___SET_R1(___FIX(1L))
+   ___SET_R0(___LBL(82))
+   ___ADJFP(4)
+   ___JUMPPRM(___SET_NARGS(2),___PRM__23__23__2b_)
+___DEF_SLBL(82,___L82_c_23_encode_2d_close_2d_instr)
+   ___SET_R4(___STK(-10))
+   ___ADJFP(-4)
+   ___GOTO(___L242_c_23_encode_2d_close_2d_instr)
+___DEF_GLBL(___L245_c_23_encode_2d_close_2d_instr)
    ___SET_R1(___VOID)
    ___ADJFP(-4)
    ___JUMPRET(___R0)
-___DEF_SLBL(81,___L81_c_23_encode_2d_close_2d_instr)
+___DEF_SLBL(83,___L83_c_23_encode_2d_close_2d_instr)
    ___SET_STK(-17,___STK(-16))
    ___SET_STK(-16,___STK(-15))
    ___SET_STK(-15,___STK(-14))
    ___SET_STK(-14,___STK(-11))
    ___SET_STK(-13,___STK(-10))
    ___IF(___NOT(___FIXNUMP(___STK(-12))))
-   ___GOTO(___L253_c_23_encode_2d_close_2d_instr)
+   ___GOTO(___L260_c_23_encode_2d_close_2d_instr)
    ___END_IF
    ___IF(___NOT(___FIXADDPCONSTX_NOTFALSEP(___R1,___FIX(1L),___STK(-12))))
    ___SET_R1(___FAL)
-   ___GOTO(___L252_c_23_encode_2d_close_2d_instr)
+   ___GOTO(___L259_c_23_encode_2d_close_2d_instr)
    ___END_IF
    ___IF(___FIXADDPCONSTY_NOTFALSEP(___R1,___R1,___FIX(1L)))
-   ___GOTO(___L239_c_23_encode_2d_close_2d_instr)
+   ___GOTO(___L246_c_23_encode_2d_close_2d_instr)
    ___END_IF
    ___SET_R1(___FAL)
-   ___GOTO(___L251_c_23_encode_2d_close_2d_instr)
-___DEF_SLBL(82,___L82_c_23_encode_2d_close_2d_instr)
-___DEF_GLBL(___L239_c_23_encode_2d_close_2d_instr)
+   ___GOTO(___L258_c_23_encode_2d_close_2d_instr)
+___DEF_SLBL(84,___L84_c_23_encode_2d_close_2d_instr)
+___DEF_GLBL(___L246_c_23_encode_2d_close_2d_instr)
    ___SET_R3(___R1)
    ___SET_R2(___STK(-7))
    ___SET_R1(___STK(-5))
    ___SET_R0(___STK(-8))
    ___ADJFP(-13)
-   ___POLL(83)
-___DEF_SLBL(83,___L83_c_23_encode_2d_close_2d_instr)
-___DEF_GLBL(___L240_c_23_encode_2d_close_2d_instr)
+   ___POLL(85)
+___DEF_SLBL(85,___L85_c_23_encode_2d_close_2d_instr)
+___DEF_GLBL(___L247_c_23_encode_2d_close_2d_instr)
    ___IF(___NULLP(___R2))
-   ___GOTO(___L250_c_23_encode_2d_close_2d_instr)
+   ___GOTO(___L257_c_23_encode_2d_close_2d_instr)
    ___END_IF
    ___SET_R4(___CAR(___R2))
    ___SET_STK(1,___R0)
@@ -19700,12 +21078,12 @@ ___DEF_GLBL(___L240_c_23_encode_2d_close_2d_instr)
    ___SET_STK(5,___R4)
    ___SET_R2(___STK(-1))
    ___SET_R1(___R4)
-   ___SET_R0(___LBL(84))
+   ___SET_R0(___LBL(86))
    ___ADJFP(9)
    ___JUMPPRM(___SET_NARGS(2),___PRM__23__23_member)
-___DEF_SLBL(84,___L84_c_23_encode_2d_close_2d_instr)
+___DEF_SLBL(86,___L86_c_23_encode_2d_close_2d_instr)
    ___IF(___NOT(___NOTFALSEP(___R1)))
-   ___GOTO(___L245_c_23_encode_2d_close_2d_instr)
+   ___GOTO(___L252_c_23_encode_2d_close_2d_instr)
    ___END_IF
    ___BEGIN_ALLOC_LIST(3UL,___STK(-4))
    ___ADD_LIST_ELEM(1,___STK(-5))
@@ -19715,58 +21093,58 @@ ___DEF_SLBL(84,___L84_c_23_encode_2d_close_2d_instr)
    ___SET_R2(___UNBOX(___STK(-14)))
    ___SET_R1(___CONS(___R1,___R2))
    ___SETBOX(___STK(-14),___R1)
-   ___CHECK_HEAP(85,4096)
-___DEF_SLBL(85,___L85_c_23_encode_2d_close_2d_instr)
+   ___CHECK_HEAP(87,4096)
+___DEF_SLBL(87,___L87_c_23_encode_2d_close_2d_instr)
    ___IF(___FIXNUMP(___STK(-5)))
-   ___GOTO(___L241_c_23_encode_2d_close_2d_instr)
+   ___GOTO(___L248_c_23_encode_2d_close_2d_instr)
    ___END_IF
-   ___GOTO(___L244_c_23_encode_2d_close_2d_instr)
-___DEF_SLBL(86,___L86_c_23_encode_2d_close_2d_instr)
+   ___GOTO(___L251_c_23_encode_2d_close_2d_instr)
+___DEF_SLBL(88,___L88_c_23_encode_2d_close_2d_instr)
    ___IF(___NOT(___FIXNUMP(___STK(-5))))
-   ___GOTO(___L244_c_23_encode_2d_close_2d_instr)
+   ___GOTO(___L251_c_23_encode_2d_close_2d_instr)
    ___END_IF
-___DEF_GLBL(___L241_c_23_encode_2d_close_2d_instr)
+___DEF_GLBL(___L248_c_23_encode_2d_close_2d_instr)
    ___IF(___NOT(___FIXADDPCONSTY_NOTFALSEP(___R1,___STK(-5),___FIX(1L))))
    ___SET_R1(___FAL)
-   ___GOTO(___L243_c_23_encode_2d_close_2d_instr)
+   ___GOTO(___L250_c_23_encode_2d_close_2d_instr)
    ___END_IF
-___DEF_GLBL(___L242_c_23_encode_2d_close_2d_instr)
+___DEF_GLBL(___L249_c_23_encode_2d_close_2d_instr)
    ___SET_R3(___R1)
    ___SET_R2(___CDR(___STK(-6)))
    ___SET_R1(___STK(-7))
    ___SET_R0(___STK(-8))
    ___ADJFP(-9)
-   ___POLL(87)
-___DEF_SLBL(87,___L87_c_23_encode_2d_close_2d_instr)
-   ___GOTO(___L240_c_23_encode_2d_close_2d_instr)
-___DEF_GLBL(___L243_c_23_encode_2d_close_2d_instr)
-   ___SET_R1(___STK(-5))
-   ___SET_R2(___FIX(1L))
-   ___SET_R0(___LBL(88))
-   ___JUMPPRM(___SET_NARGS(2),___PRM__23__23__2b_)
-___DEF_SLBL(88,___L88_c_23_encode_2d_close_2d_instr)
-   ___GOTO(___L242_c_23_encode_2d_close_2d_instr)
+   ___POLL(89)
 ___DEF_SLBL(89,___L89_c_23_encode_2d_close_2d_instr)
-   ___IF(___FIXNUMP(___STK(-5)))
-   ___GOTO(___L241_c_23_encode_2d_close_2d_instr)
-   ___END_IF
-___DEF_GLBL(___L244_c_23_encode_2d_close_2d_instr)
+   ___GOTO(___L247_c_23_encode_2d_close_2d_instr)
+___DEF_GLBL(___L250_c_23_encode_2d_close_2d_instr)
    ___SET_R1(___STK(-5))
    ___SET_R2(___FIX(1L))
    ___SET_R0(___LBL(90))
    ___JUMPPRM(___SET_NARGS(2),___PRM__23__23__2b_)
 ___DEF_SLBL(90,___L90_c_23_encode_2d_close_2d_instr)
-   ___GOTO(___L242_c_23_encode_2d_close_2d_instr)
-___DEF_GLBL(___L245_c_23_encode_2d_close_2d_instr)
-   ___IF(___EQP(___STK(-4),___STK(-9)))
-   ___GOTO(___L246_c_23_encode_2d_close_2d_instr)
-   ___END_IF
-   ___GOTO(___L247_c_23_encode_2d_close_2d_instr)
+   ___GOTO(___L249_c_23_encode_2d_close_2d_instr)
 ___DEF_SLBL(91,___L91_c_23_encode_2d_close_2d_instr)
-   ___IF(___NOT(___NOTFALSEP(___R1)))
+   ___IF(___FIXNUMP(___STK(-5)))
    ___GOTO(___L248_c_23_encode_2d_close_2d_instr)
    ___END_IF
-___DEF_GLBL(___L246_c_23_encode_2d_close_2d_instr)
+___DEF_GLBL(___L251_c_23_encode_2d_close_2d_instr)
+   ___SET_R1(___STK(-5))
+   ___SET_R2(___FIX(1L))
+   ___SET_R0(___LBL(92))
+   ___JUMPPRM(___SET_NARGS(2),___PRM__23__23__2b_)
+___DEF_SLBL(92,___L92_c_23_encode_2d_close_2d_instr)
+   ___GOTO(___L249_c_23_encode_2d_close_2d_instr)
+___DEF_GLBL(___L252_c_23_encode_2d_close_2d_instr)
+   ___IF(___EQP(___STK(-4),___STK(-9)))
+   ___GOTO(___L253_c_23_encode_2d_close_2d_instr)
+   ___END_IF
+   ___GOTO(___L254_c_23_encode_2d_close_2d_instr)
+___DEF_SLBL(93,___L93_c_23_encode_2d_close_2d_instr)
+   ___IF(___NOT(___NOTFALSEP(___R1)))
+   ___GOTO(___L255_c_23_encode_2d_close_2d_instr)
+   ___END_IF
+___DEF_GLBL(___L253_c_23_encode_2d_close_2d_instr)
    ___SET_STK(1,___STK(-15))
    ___SET_STK(2,___STK(-13))
    ___SET_STK(3,___STK(-12))
@@ -19774,16 +21152,16 @@ ___DEF_GLBL(___L246_c_23_encode_2d_close_2d_instr)
    ___SET_R1(___STK(-5))
    ___SET_R3(___STK(-7))
    ___SET_R2(___STK(-7))
-   ___SET_R0(___LBL(89))
+   ___SET_R0(___LBL(91))
    ___ADJFP(4)
-   ___POLL(92)
-___DEF_SLBL(92,___L92_c_23_encode_2d_close_2d_instr)
-   ___GOTO(___L224_c_23_encode_2d_close_2d_instr)
-___DEF_GLBL(___L247_c_23_encode_2d_close_2d_instr)
+   ___POLL(94)
+___DEF_SLBL(94,___L94_c_23_encode_2d_close_2d_instr)
+   ___GOTO(___L231_c_23_encode_2d_close_2d_instr)
+___DEF_GLBL(___L254_c_23_encode_2d_close_2d_instr)
    ___IF(___POSSIBLYEQUALP(___STK(-4),___STK(-9)))
-   ___GOTO(___L249_c_23_encode_2d_close_2d_instr)
+   ___GOTO(___L256_c_23_encode_2d_close_2d_instr)
    ___END_IF
-___DEF_GLBL(___L248_c_23_encode_2d_close_2d_instr)
+___DEF_GLBL(___L255_c_23_encode_2d_close_2d_instr)
    ___SET_STK(1,___STK(-15))
    ___SET_STK(2,___STK(-13))
    ___SET_STK(3,___STK(-12))
@@ -19791,261 +21169,261 @@ ___DEF_GLBL(___L248_c_23_encode_2d_close_2d_instr)
    ___SET_R3(___STK(-4))
    ___SET_R2(___STK(-7))
    ___SET_R1(___STK(-5))
-   ___SET_R0(___LBL(86))
+   ___SET_R0(___LBL(88))
    ___ADJFP(4)
-   ___POLL(93)
-___DEF_SLBL(93,___L93_c_23_encode_2d_close_2d_instr)
-   ___GOTO(___L224_c_23_encode_2d_close_2d_instr)
-___DEF_GLBL(___L249_c_23_encode_2d_close_2d_instr)
+   ___POLL(95)
+___DEF_SLBL(95,___L95_c_23_encode_2d_close_2d_instr)
+   ___GOTO(___L231_c_23_encode_2d_close_2d_instr)
+___DEF_GLBL(___L256_c_23_encode_2d_close_2d_instr)
    ___SET_R2(___STK(-9))
    ___SET_R1(___STK(-4))
-   ___SET_R0(___LBL(91))
-   ___JUMPPRM(___SET_NARGS(2),___PRM_equal_3f_)
-___DEF_GLBL(___L250_c_23_encode_2d_close_2d_instr)
+   ___SET_R0(___LBL(93))
+   ___JUMPPRMFIXED(___SET_NARGS(2),___PRM_equal_3f_)
+___DEF_GLBL(___L257_c_23_encode_2d_close_2d_instr)
    ___SET_R1(___VOID)
    ___ADJFP(-7)
    ___JUMPRET(___R0)
-___DEF_GLBL(___L251_c_23_encode_2d_close_2d_instr)
+___DEF_GLBL(___L258_c_23_encode_2d_close_2d_instr)
    ___SET_R2(___STK(-12))
    ___SET_R3(___FIX(1L))
    ___SET_R1(___FIX(1L))
-   ___SET_R0(___LBL(82))
+   ___SET_R0(___LBL(84))
    ___JUMPPRM(___SET_NARGS(3),___PRM__23__23__2b_)
-___DEF_GLBL(___L252_c_23_encode_2d_close_2d_instr)
+___DEF_GLBL(___L259_c_23_encode_2d_close_2d_instr)
    ___SET_R2(___STK(-12))
    ___SET_R3(___FIX(1L))
    ___SET_R1(___FIX(1L))
-   ___SET_R0(___LBL(94))
-   ___JUMPPRM(___SET_NARGS(3),___PRM__23__23__2b_)
-___DEF_SLBL(94,___L94_c_23_encode_2d_close_2d_instr)
-   ___GOTO(___L239_c_23_encode_2d_close_2d_instr)
-___DEF_GLBL(___L253_c_23_encode_2d_close_2d_instr)
-   ___SET_R2(___STK(-12))
-   ___SET_R3(___FIX(1L))
-   ___SET_R1(___FIX(1L))
-   ___SET_R0(___LBL(95))
-   ___JUMPPRM(___SET_NARGS(3),___PRM__23__23__2b_)
-___DEF_SLBL(95,___L95_c_23_encode_2d_close_2d_instr)
-   ___GOTO(___L239_c_23_encode_2d_close_2d_instr)
-___DEF_GLBL(___L254_c_23_encode_2d_close_2d_instr)
-   ___SET_R2(___STK(-17))
    ___SET_R0(___LBL(96))
+   ___JUMPPRM(___SET_NARGS(3),___PRM__23__23__2b_)
+___DEF_SLBL(96,___L96_c_23_encode_2d_close_2d_instr)
+   ___GOTO(___L246_c_23_encode_2d_close_2d_instr)
+___DEF_GLBL(___L260_c_23_encode_2d_close_2d_instr)
+   ___SET_R2(___STK(-12))
+   ___SET_R3(___FIX(1L))
+   ___SET_R1(___FIX(1L))
+   ___SET_R0(___LBL(97))
+   ___JUMPPRM(___SET_NARGS(3),___PRM__23__23__2b_)
+___DEF_SLBL(97,___L97_c_23_encode_2d_close_2d_instr)
+   ___GOTO(___L246_c_23_encode_2d_close_2d_instr)
+___DEF_GLBL(___L261_c_23_encode_2d_close_2d_instr)
+   ___SET_R2(___STK(-17))
+   ___SET_R0(___LBL(98))
    ___ADJFP(3)
    ___JUMPPRM(___SET_NARGS(2),___PRM__23__23__2b_)
-___DEF_SLBL(96,___L96_c_23_encode_2d_close_2d_instr)
+___DEF_SLBL(98,___L98_c_23_encode_2d_close_2d_instr)
    ___SET_R2(___R1)
    ___ADJFP(-3)
-   ___GOTO(___L223_c_23_encode_2d_close_2d_instr)
-___DEF_SLBL(97,___L97_c_23_encode_2d_close_2d_instr)
+   ___GOTO(___L230_c_23_encode_2d_close_2d_instr)
+___DEF_SLBL(99,___L99_c_23_encode_2d_close_2d_instr)
    ___ADJFP(-3)
    ___IF(___FIXNUMSP(___FIXNUMSP2(___FIXNUMSP1(___R1),___STK(-17))))
-   ___GOTO(___L222_c_23_encode_2d_close_2d_instr)
+   ___GOTO(___L229_c_23_encode_2d_close_2d_instr)
    ___END_IF
-___DEF_GLBL(___L255_c_23_encode_2d_close_2d_instr)
+___DEF_GLBL(___L262_c_23_encode_2d_close_2d_instr)
    ___IF(___NOT(___IFLONUMSP(___IFLONUMSP2(___IFLONUMSP1(___R1),___STK(-17)))))
-   ___GOTO(___L257_c_23_encode_2d_close_2d_instr)
+   ___GOTO(___L264_c_23_encode_2d_close_2d_instr)
    ___END_IF
    ___SET_F64(___F64V1,___F64UNBOXI(___R1))
    ___SET_F64(___F64V2,___F64UNBOXI(___STK(-17)))
    ___SET_F64(___F64V3,___F64ADD(___F64V1,___F64V2))
    ___SET_R1(___F64BOX(___F64V3))
-   ___CHECK_HEAP_FLO(98,4096)
-___DEF_SLBL(98,___L98_c_23_encode_2d_close_2d_instr)
-___DEF_GLBL(___L256_c_23_encode_2d_close_2d_instr)
+   ___CHECK_HEAP_FLO(100,4096)
+___DEF_SLBL(100,___L100_c_23_encode_2d_close_2d_instr)
+___DEF_GLBL(___L263_c_23_encode_2d_close_2d_instr)
    ___SET_R2(___R1)
-   ___GOTO(___L223_c_23_encode_2d_close_2d_instr)
-___DEF_GLBL(___L257_c_23_encode_2d_close_2d_instr)
+   ___GOTO(___L230_c_23_encode_2d_close_2d_instr)
+___DEF_GLBL(___L264_c_23_encode_2d_close_2d_instr)
    ___SET_R2(___STK(-17))
-   ___SET_R0(___LBL(99))
+   ___SET_R0(___LBL(101))
    ___ADJFP(3)
    ___JUMPPRM(___SET_NARGS(2),___PRM__23__23__2b_)
-___DEF_SLBL(99,___L99_c_23_encode_2d_close_2d_instr)
+___DEF_SLBL(101,___L101_c_23_encode_2d_close_2d_instr)
    ___ADJFP(-3)
-   ___GOTO(___L256_c_23_encode_2d_close_2d_instr)
-___DEF_GLBL(___L258_c_23_encode_2d_close_2d_instr)
+   ___GOTO(___L263_c_23_encode_2d_close_2d_instr)
+___DEF_GLBL(___L265_c_23_encode_2d_close_2d_instr)
    ___SET_R1(___STK(-16))
    ___SET_R2(___FIX(0L))
-   ___SET_R0(___LBL(100))
+   ___SET_R0(___LBL(102))
    ___ADJFP(3)
    ___JUMPPRM(___SET_NARGS(2),___PRM__23__23__2a_)
-___DEF_SLBL(100,___L100_c_23_encode_2d_close_2d_instr)
+___DEF_SLBL(102,___L102_c_23_encode_2d_close_2d_instr)
    ___ADJFP(-3)
    ___IF(___FIXNUMSP(___FIXNUMSP2(___FIXNUMSP1(___R1),___STK(-17))))
-   ___GOTO(___L222_c_23_encode_2d_close_2d_instr)
+   ___GOTO(___L229_c_23_encode_2d_close_2d_instr)
    ___END_IF
-   ___GOTO(___L255_c_23_encode_2d_close_2d_instr)
-___DEF_GLBL(___L259_c_23_encode_2d_close_2d_instr)
+   ___GOTO(___L262_c_23_encode_2d_close_2d_instr)
+___DEF_GLBL(___L266_c_23_encode_2d_close_2d_instr)
    ___IF(___NOT(___IFLONUMSP(___IFLONUMSP2(___IFLONUMSP1(___STK(-16)),___FIX(0L)))))
-   ___GOTO(___L260_c_23_encode_2d_close_2d_instr)
+   ___GOTO(___L267_c_23_encode_2d_close_2d_instr)
    ___END_IF
    ___SET_F64(___F64V1,___F64UNBOXI(___STK(-16)))
    ___SET_F64(___F64V2,___F64MUL(___F64V1,___F64UNBOXI(___FIX(0L))))
    ___SET_R1(___F64BOX(___F64V2))
-   ___CHECK_HEAP_FLO(101,4096)
-___DEF_SLBL(101,___L101_c_23_encode_2d_close_2d_instr)
-   ___GOTO(___L255_c_23_encode_2d_close_2d_instr)
-___DEF_GLBL(___L260_c_23_encode_2d_close_2d_instr)
+   ___CHECK_HEAP_FLO(103,4096)
+___DEF_SLBL(103,___L103_c_23_encode_2d_close_2d_instr)
+   ___GOTO(___L262_c_23_encode_2d_close_2d_instr)
+___DEF_GLBL(___L267_c_23_encode_2d_close_2d_instr)
    ___SET_R1(___STK(-16))
    ___SET_R2(___FIX(0L))
-   ___SET_R0(___LBL(97))
+   ___SET_R0(___LBL(99))
    ___ADJFP(3)
    ___JUMPPRM(___SET_NARGS(2),___PRM__23__23__2a_)
-___DEF_GLBL(___L261_c_23_encode_2d_close_2d_instr)
+___DEF_GLBL(___L268_c_23_encode_2d_close_2d_instr)
    ___SET_R2(___R3)
-   ___SET_R0(___LBL(102))
+   ___SET_R0(___LBL(104))
    ___JUMPPRM(___SET_NARGS(2),___PRM__23__23__2b_)
-___DEF_SLBL(102,___L102_c_23_encode_2d_close_2d_instr)
+___DEF_SLBL(104,___L104_c_23_encode_2d_close_2d_instr)
    ___SET_R2(___R1)
-   ___GOTO(___L221_c_23_encode_2d_close_2d_instr)
-___DEF_SLBL(103,___L103_c_23_encode_2d_close_2d_instr)
+   ___GOTO(___L228_c_23_encode_2d_close_2d_instr)
+___DEF_SLBL(105,___L105_c_23_encode_2d_close_2d_instr)
    ___SET_R3(___R1)
    ___SET_R1(___STK(-17))
    ___IF(___FIXNUMSP(___FIXNUMSP2(___FIXNUMSP1(___R1),___R3)))
-   ___GOTO(___L220_c_23_encode_2d_close_2d_instr)
+   ___GOTO(___L227_c_23_encode_2d_close_2d_instr)
    ___END_IF
-___DEF_GLBL(___L262_c_23_encode_2d_close_2d_instr)
+___DEF_GLBL(___L269_c_23_encode_2d_close_2d_instr)
    ___IF(___NOT(___IFLONUMSP(___IFLONUMSP2(___IFLONUMSP1(___R1),___R3))))
-   ___GOTO(___L264_c_23_encode_2d_close_2d_instr)
+   ___GOTO(___L271_c_23_encode_2d_close_2d_instr)
    ___END_IF
    ___SET_F64(___F64V1,___F64UNBOXI(___R1))
    ___SET_F64(___F64V2,___F64UNBOXI(___R3))
    ___SET_F64(___F64V3,___F64ADD(___F64V1,___F64V2))
    ___SET_R1(___F64BOX(___F64V3))
-   ___CHECK_HEAP_FLO(104,4096)
-___DEF_SLBL(104,___L104_c_23_encode_2d_close_2d_instr)
-___DEF_GLBL(___L263_c_23_encode_2d_close_2d_instr)
+   ___CHECK_HEAP_FLO(106,4096)
+___DEF_SLBL(106,___L106_c_23_encode_2d_close_2d_instr)
+___DEF_GLBL(___L270_c_23_encode_2d_close_2d_instr)
    ___SET_R2(___R1)
-   ___GOTO(___L221_c_23_encode_2d_close_2d_instr)
-___DEF_GLBL(___L264_c_23_encode_2d_close_2d_instr)
+   ___GOTO(___L228_c_23_encode_2d_close_2d_instr)
+___DEF_GLBL(___L271_c_23_encode_2d_close_2d_instr)
    ___SET_R2(___R3)
-   ___SET_R0(___LBL(105))
+   ___SET_R0(___LBL(107))
    ___JUMPPRM(___SET_NARGS(2),___PRM__23__23__2b_)
-___DEF_SLBL(105,___L105_c_23_encode_2d_close_2d_instr)
-   ___GOTO(___L263_c_23_encode_2d_close_2d_instr)
-___DEF_GLBL(___L265_c_23_encode_2d_close_2d_instr)
+___DEF_SLBL(107,___L107_c_23_encode_2d_close_2d_instr)
+   ___GOTO(___L270_c_23_encode_2d_close_2d_instr)
+___DEF_GLBL(___L272_c_23_encode_2d_close_2d_instr)
    ___SET_STK(-17,___R1)
    ___SET_R1(___FIX(256L))
-   ___SET_R0(___LBL(103))
+   ___SET_R0(___LBL(105))
    ___JUMPPRM(___SET_NARGS(2),___PRM__23__23__2a_)
-___DEF_SLBL(106,___L106_c_23_encode_2d_close_2d_instr)
+___DEF_SLBL(108,___L108_c_23_encode_2d_close_2d_instr)
    ___SET_R2(___R1)
    ___SET_R1(___STK(-17))
    ___IF(___FIXNUMP(___R2))
-   ___GOTO(___L219_c_23_encode_2d_close_2d_instr)
+   ___GOTO(___L226_c_23_encode_2d_close_2d_instr)
    ___END_IF
-___DEF_GLBL(___L266_c_23_encode_2d_close_2d_instr)
+___DEF_GLBL(___L273_c_23_encode_2d_close_2d_instr)
    ___SET_STK(-17,___R1)
    ___SET_R1(___FIX(256L))
-   ___SET_R0(___LBL(107))
+   ___SET_R0(___LBL(109))
    ___JUMPPRM(___SET_NARGS(2),___PRM__23__23__2a_)
-___DEF_SLBL(107,___L107_c_23_encode_2d_close_2d_instr)
+___DEF_SLBL(109,___L109_c_23_encode_2d_close_2d_instr)
    ___SET_R3(___R1)
    ___SET_R1(___STK(-17))
    ___IF(___FIXNUMSP(___FIXNUMSP2(___FIXNUMSP1(___R1),___R3)))
-   ___GOTO(___L220_c_23_encode_2d_close_2d_instr)
+   ___GOTO(___L227_c_23_encode_2d_close_2d_instr)
    ___END_IF
-   ___GOTO(___L262_c_23_encode_2d_close_2d_instr)
-___DEF_GLBL(___L267_c_23_encode_2d_close_2d_instr)
+   ___GOTO(___L269_c_23_encode_2d_close_2d_instr)
+___DEF_GLBL(___L274_c_23_encode_2d_close_2d_instr)
    ___SET_STK(-17,___R1)
    ___SET_R2(___STK(-15))
    ___SET_R1(___STK(-6))
-   ___SET_R0(___LBL(106))
+   ___SET_R0(___LBL(108))
    ___JUMPPRM(___SET_NARGS(2),___PRM__23__23__2d_)
-___DEF_GLBL(___L268_c_23_encode_2d_close_2d_instr)
+___DEF_GLBL(___L275_c_23_encode_2d_close_2d_instr)
    ___IF(___NOT(___IFLONUMSP(___IFLONUMSP2(___IFLONUMSP1(___STK(-6)),___STK(-15)))))
-   ___GOTO(___L269_c_23_encode_2d_close_2d_instr)
+   ___GOTO(___L276_c_23_encode_2d_close_2d_instr)
    ___END_IF
    ___SET_F64(___F64V1,___F64UNBOXI(___STK(-6)))
    ___SET_F64(___F64V2,___F64UNBOXI(___STK(-15)))
    ___SET_F64(___F64V3,___F64SUB(___F64V1,___F64V2))
    ___SET_R2(___F64BOX(___F64V3))
-   ___CHECK_HEAP_FLO(108,4096)
-___DEF_SLBL(108,___L108_c_23_encode_2d_close_2d_instr)
-   ___GOTO(___L266_c_23_encode_2d_close_2d_instr)
-___DEF_GLBL(___L269_c_23_encode_2d_close_2d_instr)
+   ___CHECK_HEAP_FLO(110,4096)
+___DEF_SLBL(110,___L110_c_23_encode_2d_close_2d_instr)
+   ___GOTO(___L273_c_23_encode_2d_close_2d_instr)
+___DEF_GLBL(___L276_c_23_encode_2d_close_2d_instr)
    ___SET_STK(-17,___R1)
    ___SET_R2(___STK(-15))
    ___SET_R1(___STK(-6))
-   ___SET_R0(___LBL(42))
+   ___SET_R0(___LBL(44))
    ___JUMPPRM(___SET_NARGS(2),___PRM__23__23__2d_)
-___DEF_GLBL(___L270_c_23_encode_2d_close_2d_instr)
-   ___SET_R1(___STK(-18))
-   ___SET_R0(___LBL(109))
-   ___ADJFP(6)
-   ___JUMPPRM(___SET_NARGS(1),___PRM__23__23__2d_)
-___DEF_SLBL(109,___L109_c_23_encode_2d_close_2d_instr)
-   ___ADJFP(-6)
-   ___GOTO(___L218_c_23_encode_2d_close_2d_instr)
-___DEF_GLBL(___L271_c_23_encode_2d_close_2d_instr)
-   ___IF(___NOT(___IFLONUMP(___STK(-18))))
-   ___GOTO(___L272_c_23_encode_2d_close_2d_instr)
-   ___END_IF
-   ___SET_F64(___F64V1,___F64UNBOXI(___STK(-18)))
-   ___SET_F64(___F64V2,___F64NEG(___F64V1))
-   ___SET_STK(-7,___R3)
-   ___SET_STK(-8,___R2)
-   ___SET_R1(___F64BOX(___F64V2))
-   ___CHECK_HEAP_FLO(110,4096)
-___DEF_SLBL(110,___L110_c_23_encode_2d_close_2d_instr)
-   ___GOTO(___L218_c_23_encode_2d_close_2d_instr)
-___DEF_GLBL(___L272_c_23_encode_2d_close_2d_instr)
+___DEF_GLBL(___L277_c_23_encode_2d_close_2d_instr)
    ___SET_R1(___STK(-18))
    ___SET_R0(___LBL(111))
    ___ADJFP(6)
    ___JUMPPRM(___SET_NARGS(1),___PRM__23__23__2d_)
 ___DEF_SLBL(111,___L111_c_23_encode_2d_close_2d_instr)
    ___ADJFP(-6)
-   ___GOTO(___L218_c_23_encode_2d_close_2d_instr)
+   ___GOTO(___L225_c_23_encode_2d_close_2d_instr)
+___DEF_GLBL(___L278_c_23_encode_2d_close_2d_instr)
+   ___IF(___NOT(___IFLONUMP(___STK(-18))))
+   ___GOTO(___L279_c_23_encode_2d_close_2d_instr)
+   ___END_IF
+   ___SET_F64(___F64V1,___F64UNBOXI(___STK(-18)))
+   ___SET_F64(___F64V2,___F64NEG(___F64V1))
+   ___SET_STK(-7,___R3)
+   ___SET_STK(-8,___R2)
+   ___SET_R1(___F64BOX(___F64V2))
+   ___CHECK_HEAP_FLO(112,4096)
 ___DEF_SLBL(112,___L112_c_23_encode_2d_close_2d_instr)
+   ___GOTO(___L225_c_23_encode_2d_close_2d_instr)
+___DEF_GLBL(___L279_c_23_encode_2d_close_2d_instr)
+   ___SET_R1(___STK(-18))
+   ___SET_R0(___LBL(113))
+   ___ADJFP(6)
+   ___JUMPPRM(___SET_NARGS(1),___PRM__23__23__2d_)
+___DEF_SLBL(113,___L113_c_23_encode_2d_close_2d_instr)
+   ___ADJFP(-6)
+   ___GOTO(___L225_c_23_encode_2d_close_2d_instr)
+___DEF_SLBL(114,___L114_c_23_encode_2d_close_2d_instr)
    ___SET_R3(___STK(-6))
    ___SET_R2(___CLO(___STK(-5),8))
    ___SET_R1(___CLO(___STK(-5),1))
    ___SET_R0(___STK(-7))
-   ___POLL(113)
-___DEF_SLBL(113,___L113_c_23_encode_2d_close_2d_instr)
+   ___POLL(115)
+___DEF_SLBL(115,___L115_c_23_encode_2d_close_2d_instr)
    ___ADJFP(-8)
-   ___SET_NARGS(3) ___GOTO(___L114_c_23_encode_2d_close_2d_instr)
-___DEF_SLBL(114,___L114_c_23_encode_2d_close_2d_instr)
+   ___SET_NARGS(3) ___GOTO(___L116_c_23_encode_2d_close_2d_instr)
+___DEF_SLBL(116,___L116_c_23_encode_2d_close_2d_instr)
    ___IF_NARGS_EQ(1,___SET_R2(___NUL))
-   ___GET_REST(114,1,0,0)
+   ___GET_REST(116,1,0,0)
    ___SET_R2(___CONS(___R1,___R2))
    ___SET_STK(1,___R0)
    ___SET_STK(2,___R2)
    ___ADJFP(8)
-   ___CHECK_HEAP(115,4096)
-___DEF_SLBL(115,___L115_c_23_encode_2d_close_2d_instr)
-   ___POLL(116)
-___DEF_SLBL(116,___L116_c_23_encode_2d_close_2d_instr)
-   ___SET_R0(___LBL(117))
-   ___JUMPGLONOTSAFE(___SET_NARGS(1),216,___G___codegen_23_codegen_2d_context_2d_target)
+   ___CHECK_HEAP(117,4096)
 ___DEF_SLBL(117,___L117_c_23_encode_2d_close_2d_instr)
-   ___SET_R2(___FIX(0L))
-   ___SET_R0(___LBL(118))
-   ___JUMPGLONOTSAFE(___SET_NARGS(2),304,___G_c_23_target_2d_extra)
+   ___POLL(118)
 ___DEF_SLBL(118,___L118_c_23_encode_2d_close_2d_instr)
+   ___SET_R0(___LBL(119))
+   ___JUMPGLONOTSAFE(___SET_NARGS(1),215,___G___codegen_23_codegen_2d_context_2d_target)
+___DEF_SLBL(119,___L119_c_23_encode_2d_close_2d_instr)
+   ___SET_R2(___FIX(0L))
+   ___SET_R0(___LBL(120))
+   ___JUMPGLONOTSAFE(___SET_NARGS(2),303,___G_c_23_target_2d_extra)
+___DEF_SLBL(120,___L120_c_23_encode_2d_close_2d_instr)
    ___SET_R1(___VECTORREF(___R1,___FIX(2L)))
    ___SET_R1(___VECTORREF(___R1,___FIX(2L)))
    ___SET_R2(___STK(-6))
    ___SET_R0(___STK(-7))
-   ___POLL(119)
-___DEF_SLBL(119,___L119_c_23_encode_2d_close_2d_instr)
+   ___POLL(121)
+___DEF_SLBL(121,___L121_c_23_encode_2d_close_2d_instr)
    ___ADJFP(-8)
    ___JUMPPRM(___SET_NARGS(2),___PRM__23__23_apply)
-___DEF_SLBL(120,___L120_c_23_encode_2d_close_2d_instr)
-   ___GOTO(___L273_c_23_encode_2d_close_2d_instr)
-___DEF_SLBL(121,___L121_c_23_encode_2d_close_2d_instr)
-___DEF_GLBL(___L273_c_23_encode_2d_close_2d_instr)
+___DEF_SLBL(122,___L122_c_23_encode_2d_close_2d_instr)
+   ___GOTO(___L280_c_23_encode_2d_close_2d_instr)
+___DEF_SLBL(123,___L123_c_23_encode_2d_close_2d_instr)
+___DEF_GLBL(___L280_c_23_encode_2d_close_2d_instr)
    ___SET_R3(___CDR(___STK(-3)))
    ___SET_R2(___CDR(___STK(-4)))
    ___SET_R1(___STK(-5))
    ___SET_R0(___STK(-6))
    ___ADJFP(-8)
-   ___POLL(122)
-___DEF_SLBL(122,___L122_c_23_encode_2d_close_2d_instr)
+   ___POLL(124)
+___DEF_SLBL(124,___L124_c_23_encode_2d_close_2d_instr)
    ___IF(___NULLP(___R2))
-   ___GOTO(___L275_c_23_encode_2d_close_2d_instr)
+   ___GOTO(___L282_c_23_encode_2d_close_2d_instr)
    ___END_IF
-___DEF_GLBL(___L274_c_23_encode_2d_close_2d_instr)
+___DEF_GLBL(___L281_c_23_encode_2d_close_2d_instr)
    ___SET_R4(___CAR(___R2))
    ___SET_STK(1,___CDR(___R3))
    ___SET_STK(2,___R0)
@@ -20055,47 +21433,47 @@ ___DEF_GLBL(___L274_c_23_encode_2d_close_2d_instr)
    ___SET_STK(6,___R4)
    ___SET_R1(___R4)
    ___ADJFP(12)
-   ___POLL(123)
-___DEF_SLBL(123,___L123_c_23_encode_2d_close_2d_instr)
-   ___SET_R0(___LBL(124))
-   ___JUMPGLONOTSAFE(___SET_NARGS(1),239,___G_c_23_closure_2d_parms_2d_loc)
-___DEF_SLBL(124,___L124_c_23_encode_2d_close_2d_instr)
-   ___SET_R2(___R1)
-   ___SET_R1(___STK(-19))
-   ___SET_R0(___LBL(126))
    ___POLL(125)
 ___DEF_SLBL(125,___L125_c_23_encode_2d_close_2d_instr)
-   ___GOTO(___L212_c_23_encode_2d_close_2d_instr)
+   ___SET_R0(___LBL(126))
+   ___JUMPGLONOTSAFE(___SET_NARGS(1),238,___G_c_23_closure_2d_parms_2d_loc)
 ___DEF_SLBL(126,___L126_c_23_encode_2d_close_2d_instr)
+   ___SET_R2(___R1)
+   ___SET_R1(___STK(-19))
+   ___SET_R0(___LBL(128))
+   ___POLL(127)
+___DEF_SLBL(127,___L127_c_23_encode_2d_close_2d_instr)
+   ___GOTO(___L216_c_23_encode_2d_close_2d_instr)
+___DEF_SLBL(128,___L128_c_23_encode_2d_close_2d_instr)
    ___SET_STK(-5,___R1)
    ___SET_R1(___STK(-6))
-   ___SET_R0(___LBL(127))
-   ___JUMPGLONOTSAFE(___SET_NARGS(1),238,___G_c_23_closure_2d_parms_2d_lbl)
-___DEF_SLBL(127,___L127_c_23_encode_2d_close_2d_instr)
+   ___SET_R0(___LBL(129))
+   ___JUMPGLONOTSAFE(___SET_NARGS(1),237,___G_c_23_closure_2d_parms_2d_lbl)
+___DEF_SLBL(129,___L129_c_23_encode_2d_close_2d_instr)
    ___SET_R3(___R1)
    ___SET_R2(___STK(-18))
    ___SET_R1(___STK(-19))
-   ___SET_R0(___LBL(128))
-   ___JUMPINT(___SET_NARGS(3),___PRC(149),___L_c_23_get_2d_proc_2d_label)
-___DEF_SLBL(128,___L128_c_23_encode_2d_close_2d_instr)
+   ___SET_R0(___LBL(130))
+   ___JUMPINTFIXED(___SET_NARGS(3),___PRC(149),___L_c_23_get_2d_proc_2d_label,___H_c_23_get_2d_proc_2d_label)
+___DEF_SLBL(130,___L130_c_23_encode_2d_close_2d_instr)
    ___SET_STK(-4,___R1)
    ___SET_R1(___STK(-6))
-   ___SET_R0(___LBL(25))
-   ___JUMPGLONOTSAFE(___SET_NARGS(1),240,___G_c_23_closure_2d_parms_2d_opnds)
-___DEF_SLBL(129,___L129_c_23_encode_2d_close_2d_instr)
+   ___SET_R0(___LBL(26))
+   ___JUMPGLONOTSAFE(___SET_NARGS(1),239,___G_c_23_closure_2d_parms_2d_opnds)
+___DEF_SLBL(131,___L131_c_23_encode_2d_close_2d_instr)
    ___SET_R3(___R1)
    ___SET_R1(___STK(-20))
    ___SET_R2(___STK(-18))
-   ___SET_R0(___LBL(130))
+   ___SET_R0(___LBL(132))
    ___ADJFP(-4)
    ___IF(___NOT(___NULLP(___R2)))
-   ___GOTO(___L274_c_23_encode_2d_close_2d_instr)
+   ___GOTO(___L281_c_23_encode_2d_close_2d_instr)
    ___END_IF
-___DEF_GLBL(___L275_c_23_encode_2d_close_2d_instr)
+___DEF_GLBL(___L282_c_23_encode_2d_close_2d_instr)
    ___SET_R1(___VOID)
    ___ADJFP(-8)
    ___JUMPRET(___R0)
-___DEF_SLBL(130,___L130_c_23_encode_2d_close_2d_instr)
+___DEF_SLBL(132,___L132_c_23_encode_2d_close_2d_instr)
    ___SET_R1(___UNBOX(___STK(-7)))
    ___SET_STK(-9,___STK(-10))
    ___SET_STK(-10,___STK(-5))
@@ -20104,20 +21482,20 @@ ___DEF_SLBL(130,___L130_c_23_encode_2d_close_2d_instr)
    ___SET_R1(___STK(-4))
    ___SET_R0(___STK(-9))
    ___ADJFP(-10)
-   ___POLL(131)
-___DEF_SLBL(131,___L131_c_23_encode_2d_close_2d_instr)
-   ___GOTO(___L276_c_23_encode_2d_close_2d_instr)
-___DEF_SLBL(132,___L132_c_23_encode_2d_close_2d_instr)
+   ___POLL(133)
+___DEF_SLBL(133,___L133_c_23_encode_2d_close_2d_instr)
+   ___GOTO(___L283_c_23_encode_2d_close_2d_instr)
+___DEF_SLBL(134,___L134_c_23_encode_2d_close_2d_instr)
    ___SET_R3(___CDR(___STK(-4)))
    ___SET_R2(___STK(-5))
    ___SET_R1(___STK(-6))
    ___SET_R0(___STK(-7))
    ___ADJFP(-10)
-   ___POLL(133)
-___DEF_SLBL(133,___L133_c_23_encode_2d_close_2d_instr)
-___DEF_GLBL(___L276_c_23_encode_2d_close_2d_instr)
+   ___POLL(135)
+___DEF_SLBL(135,___L135_c_23_encode_2d_close_2d_instr)
+___DEF_GLBL(___L283_c_23_encode_2d_close_2d_instr)
    ___IF(___NOT(___PAIRP(___R3)))
-   ___GOTO(___L277_c_23_encode_2d_close_2d_instr)
+   ___GOTO(___L284_c_23_encode_2d_close_2d_instr)
    ___END_IF
    ___SET_R4(___CAR(___R3))
    ___SET_STK(1,___CAR(___R4))
@@ -20129,7 +21507,7 @@ ___DEF_GLBL(___L276_c_23_encode_2d_close_2d_instr)
    ___SET_STK(6,___R3)
    ___SET_STK(11,___STK(-1))
    ___SET_STK(12,___ALLOC_CLO(6UL))
-   ___BEGIN_SETUP_CLO(6,___STK(12),54)
+   ___BEGIN_SETUP_CLO(6,___STK(12),56)
    ___ADD_CLO_ELEM(0,___STK(-1))
    ___ADD_CLO_ELEM(1,___STK(2))
    ___ADD_CLO_ELEM(2,___STK(0))
@@ -20141,20 +21519,20 @@ ___DEF_GLBL(___L276_c_23_encode_2d_close_2d_instr)
    ___SET_R2(___STK(1))
    ___SET_R1(___CNS(20))
    ___ADJFP(12)
-   ___CHECK_HEAP(134,4096)
-___DEF_SLBL(134,___L134_c_23_encode_2d_close_2d_instr)
-   ___POLL(135)
-___DEF_SLBL(135,___L135_c_23_encode_2d_close_2d_instr)
-   ___SET_R0(___LBL(132))
+   ___CHECK_HEAP(136,4096)
+___DEF_SLBL(136,___L136_c_23_encode_2d_close_2d_instr)
+   ___POLL(137)
+___DEF_SLBL(137,___L137_c_23_encode_2d_close_2d_instr)
+   ___SET_R0(___LBL(134))
    ___ADJFP(-1)
-   ___JUMPINT(___SET_NARGS(4),___PRC(434),___L_c_23_load_2d_if_2d_necessary)
-___DEF_GLBL(___L277_c_23_encode_2d_close_2d_instr)
+   ___JUMPINTFIXED(___SET_NARGS(4),___PRC(434),___L_c_23_load_2d_if_2d_necessary,___H_c_23_load_2d_if_2d_necessary)
+___DEF_GLBL(___L284_c_23_encode_2d_close_2d_instr)
    ___SET_R1(___VOID)
    ___ADJFP(-2)
    ___JUMPRET(___R0)
-___DEF_GLBL(___L278_c_23_encode_2d_close_2d_instr)
+___DEF_GLBL(___L285_c_23_encode_2d_close_2d_instr)
    ___SET_STK(-2,___ALLOC_CLO(13UL))
-   ___BEGIN_SETUP_CLO(13,___STK(-2),31)
+   ___BEGIN_SETUP_CLO(13,___STK(-2),33)
    ___ADD_CLO_ELEM(0,___STK(-19))
    ___ADD_CLO_ELEM(1,___STK(-4))
    ___ADD_CLO_ELEM(2,___STK(-6))
@@ -20176,24 +21554,24 @@ ___DEF_GLBL(___L278_c_23_encode_2d_close_2d_instr)
    ___SET_R2(___R1)
    ___SET_R1(___STK(-11))
    ___SET_R3(___FIX(1L))
-   ___SET_R0(___LBL(121))
+   ___SET_R0(___LBL(123))
    ___ADJFP(-2)
-   ___CHECK_HEAP(136,4096)
-___DEF_SLBL(136,___L136_c_23_encode_2d_close_2d_instr)
-   ___GOTO(___L280_c_23_encode_2d_close_2d_instr)
-___DEF_SLBL(137,___L137_c_23_encode_2d_close_2d_instr)
+   ___CHECK_HEAP(138,4096)
+___DEF_SLBL(138,___L138_c_23_encode_2d_close_2d_instr)
+   ___GOTO(___L287_c_23_encode_2d_close_2d_instr)
+___DEF_SLBL(139,___L139_c_23_encode_2d_close_2d_instr)
    ___SET_R4(___STK(-4))
    ___SET_R0(___STK(-5))
    ___ADJFP(-6)
-___DEF_GLBL(___L279_c_23_encode_2d_close_2d_instr)
+___DEF_GLBL(___L286_c_23_encode_2d_close_2d_instr)
    ___SET_R3(___R1)
    ___SET_R2(___CLO(___R4,5))
    ___SET_R1(___CLO(___R4,1))
-   ___POLL(138)
-___DEF_SLBL(138,___L138_c_23_encode_2d_close_2d_instr)
-___DEF_GLBL(___L280_c_23_encode_2d_close_2d_instr)
+   ___POLL(140)
+___DEF_SLBL(140,___L140_c_23_encode_2d_close_2d_instr)
+___DEF_GLBL(___L287_c_23_encode_2d_close_2d_instr)
    ___SET_STK(1,___ALLOC_CLO(5UL))
-   ___BEGIN_SETUP_CLO(5,___STK(1),143)
+   ___BEGIN_SETUP_CLO(5,___STK(1),145)
    ___ADD_CLO_ELEM(0,___R1)
    ___ADD_CLO_ELEM(1,___STK(-1))
    ___ADD_CLO_ELEM(2,___STK(0))
@@ -20203,62 +21581,194 @@ ___DEF_GLBL(___L280_c_23_encode_2d_close_2d_instr)
    ___SET_STK(2,___R0)
    ___SET_R1(___STK(-1))
    ___ADJFP(6)
-   ___CHECK_HEAP(139,4096)
-___DEF_SLBL(139,___L139_c_23_encode_2d_close_2d_instr)
-   ___POLL(140)
-___DEF_SLBL(140,___L140_c_23_encode_2d_close_2d_instr)
-   ___SET_R0(___LBL(141))
-   ___JUMPINT(___SET_NARGS(1),___PRC(66),___L_c_23_get_2d_registers)
+   ___CHECK_HEAP(141,4096)
 ___DEF_SLBL(141,___L141_c_23_encode_2d_close_2d_instr)
+   ___POLL(142)
+___DEF_SLBL(142,___L142_c_23_encode_2d_close_2d_instr)
+   ___SET_R0(___LBL(143))
+   ___JUMPINTFIXED(___SET_NARGS(1),___PRC(66),___L_c_23_get_2d_registers,___H_c_23_get_2d_registers)
+___DEF_SLBL(143,___L143_c_23_encode_2d_close_2d_instr)
    ___SET_R2(___R1)
    ___SET_R3(___STK(-6))
    ___SET_R0(___STK(-4))
    ___SET_R1(___STK(-5))
-   ___POLL(142)
-___DEF_SLBL(142,___L142_c_23_encode_2d_close_2d_instr)
+   ___POLL(144)
+___DEF_SLBL(144,___L144_c_23_encode_2d_close_2d_instr)
    ___ADJFP(-7)
-   ___JUMPINT(___SET_NARGS(4),___PRC(547),___L_c_23_choose_2d_register)
-___DEF_SLBL(143,___L143_c_23_encode_2d_close_2d_instr)
+   ___JUMPINTFIXED(___SET_NARGS(4),___PRC(547),___L_c_23_choose_2d_register,___H_c_23_choose_2d_register)
+___DEF_SLBL(145,___L145_c_23_encode_2d_close_2d_instr)
    ___IF_NARGS_EQ(1,___NOTHING)
-   ___WRONG_NARGS(143,1,0,0)
+   ___WRONG_NARGS(145,1,0,0)
    ___SET_R3(___CLO(___R4,4))
    ___IF(___NOT(___FIXNUMP(___R3)))
-   ___GOTO(___L320_c_23_encode_2d_close_2d_instr)
+   ___GOTO(___L327_c_23_encode_2d_close_2d_instr)
    ___END_IF
    ___SET_R3(___CLO(___R4,4))
    ___IF(___FIXGE(___R3,___FIX(1L)))
-   ___GOTO(___L281_c_23_encode_2d_close_2d_instr)
+   ___GOTO(___L288_c_23_encode_2d_close_2d_instr)
    ___END_IF
-   ___GOTO(___L319_c_23_encode_2d_close_2d_instr)
-___DEF_SLBL(144,___L144_c_23_encode_2d_close_2d_instr)
+   ___GOTO(___L326_c_23_encode_2d_close_2d_instr)
+___DEF_SLBL(146,___L146_c_23_encode_2d_close_2d_instr)
    ___IF(___NOT(___NOTFALSEP(___R1)))
-   ___GOTO(___L318_c_23_encode_2d_close_2d_instr)
+   ___GOTO(___L325_c_23_encode_2d_close_2d_instr)
    ___END_IF
    ___SET_R4(___STK(-5))
    ___SET_R1(___STK(-6))
    ___SET_R0(___STK(-7))
    ___ADJFP(-8)
-___DEF_GLBL(___L281_c_23_encode_2d_close_2d_instr)
+___DEF_GLBL(___L288_c_23_encode_2d_close_2d_instr)
    ___SET_R3(___CLO(___R4,5))
    ___SET_R2(___UNBOX(___R3))
    ___SET_R1(___CONS(___R1,___R2))
    ___SET_R3(___CLO(___R4,5))
    ___SETBOX(___R3,___R1)
    ___SET_R3(___CLO(___R4,4))
-   ___CHECK_HEAP(145,4096)
-___DEF_SLBL(145,___L145_c_23_encode_2d_close_2d_instr)
+   ___CHECK_HEAP(147,4096)
+___DEF_SLBL(147,___L147_c_23_encode_2d_close_2d_instr)
+   ___IF(___NOT(___FIXNUMP(___R3)))
+   ___GOTO(___L324_c_23_encode_2d_close_2d_instr)
+   ___END_IF
+   ___SET_R3(___CLO(___R4,4))
+   ___IF(___NOT(___FIXSUBPCONSTY_NOTFALSEP(___R1,___R3,___FIX(1L))))
+   ___SET_R1(___FAL)
+   ___GOTO(___L323_c_23_encode_2d_close_2d_instr)
+   ___END_IF
+___DEF_GLBL(___L289_c_23_encode_2d_close_2d_instr)
+   ___SET_STK(1,___CLO(___R4,2))
+   ___SET_STK(2,___ALLOC_CLO(5UL))
+   ___BEGIN_SETUP_CLO(5,___STK(2),152)
+   ___ADD_CLO_ELEM(0,___CLO(___R4,1))
+   ___ADD_CLO_ELEM(1,___CLO(___R4,2))
+   ___ADD_CLO_ELEM(2,___CLO(___R4,3))
+   ___ADD_CLO_ELEM(3,___R1)
+   ___ADD_CLO_ELEM(4,___CLO(___R4,5))
+   ___END_SETUP_CLO(5)
+   ___SET_STK(3,___R0)
+   ___SET_STK(4,___R4)
+   ___SET_R1(___CLO(___R4,2))
+   ___ADJFP(8)
+   ___CHECK_HEAP(148,4096)
+___DEF_SLBL(148,___L148_c_23_encode_2d_close_2d_instr)
+   ___POLL(149)
+___DEF_SLBL(149,___L149_c_23_encode_2d_close_2d_instr)
+   ___SET_R0(___LBL(150))
+   ___JUMPINTFIXED(___SET_NARGS(1),___PRC(66),___L_c_23_get_2d_registers,___H_c_23_get_2d_registers)
+___DEF_SLBL(150,___L150_c_23_encode_2d_close_2d_instr)
+   ___SET_R2(___R1)
+   ___SET_R3(___CLO(___STK(-4),3))
+   ___SET_R0(___STK(-5))
+   ___SET_R1(___STK(-6))
+   ___POLL(151)
+___DEF_SLBL(151,___L151_c_23_encode_2d_close_2d_instr)
+   ___ADJFP(-7)
+   ___JUMPINTFIXED(___SET_NARGS(4),___PRC(547),___L_c_23_choose_2d_register,___H_c_23_choose_2d_register)
+___DEF_SLBL(152,___L152_c_23_encode_2d_close_2d_instr)
+   ___IF_NARGS_EQ(1,___NOTHING)
+   ___WRONG_NARGS(152,1,0,0)
+   ___SET_R3(___CLO(___R4,4))
+   ___IF(___NOT(___FIXNUMP(___R3)))
+   ___GOTO(___L322_c_23_encode_2d_close_2d_instr)
+   ___END_IF
+   ___SET_R3(___CLO(___R4,4))
+   ___IF(___FIXGE(___R3,___FIX(1L)))
+   ___GOTO(___L290_c_23_encode_2d_close_2d_instr)
+   ___END_IF
+   ___GOTO(___L321_c_23_encode_2d_close_2d_instr)
+___DEF_SLBL(153,___L153_c_23_encode_2d_close_2d_instr)
+   ___IF(___NOT(___NOTFALSEP(___R1)))
+   ___GOTO(___L320_c_23_encode_2d_close_2d_instr)
+   ___END_IF
+   ___SET_R4(___STK(-5))
+   ___SET_R1(___STK(-6))
+   ___SET_R0(___STK(-7))
+   ___ADJFP(-8)
+___DEF_GLBL(___L290_c_23_encode_2d_close_2d_instr)
+   ___SET_R3(___CLO(___R4,5))
+   ___SET_R2(___UNBOX(___R3))
+   ___SET_R1(___CONS(___R1,___R2))
+   ___SET_R3(___CLO(___R4,5))
+   ___SETBOX(___R3,___R1)
+   ___SET_R3(___CLO(___R4,4))
+   ___CHECK_HEAP(154,4096)
+___DEF_SLBL(154,___L154_c_23_encode_2d_close_2d_instr)
+   ___IF(___NOT(___FIXNUMP(___R3)))
+   ___GOTO(___L319_c_23_encode_2d_close_2d_instr)
+   ___END_IF
+   ___SET_R3(___CLO(___R4,4))
+   ___IF(___NOT(___FIXSUBPCONSTY_NOTFALSEP(___R1,___R3,___FIX(1L))))
+   ___SET_R1(___FAL)
+   ___GOTO(___L318_c_23_encode_2d_close_2d_instr)
+   ___END_IF
+___DEF_GLBL(___L291_c_23_encode_2d_close_2d_instr)
+   ___SET_STK(1,___CLO(___R4,2))
+   ___SET_STK(2,___ALLOC_CLO(5UL))
+   ___BEGIN_SETUP_CLO(5,___STK(2),159)
+   ___ADD_CLO_ELEM(0,___CLO(___R4,1))
+   ___ADD_CLO_ELEM(1,___CLO(___R4,2))
+   ___ADD_CLO_ELEM(2,___CLO(___R4,3))
+   ___ADD_CLO_ELEM(3,___R1)
+   ___ADD_CLO_ELEM(4,___CLO(___R4,5))
+   ___END_SETUP_CLO(5)
+   ___SET_STK(3,___R0)
+   ___SET_STK(4,___R4)
+   ___SET_R1(___CLO(___R4,2))
+   ___ADJFP(8)
+   ___CHECK_HEAP(155,4096)
+___DEF_SLBL(155,___L155_c_23_encode_2d_close_2d_instr)
+   ___POLL(156)
+___DEF_SLBL(156,___L156_c_23_encode_2d_close_2d_instr)
+   ___SET_R0(___LBL(157))
+   ___JUMPINTFIXED(___SET_NARGS(1),___PRC(66),___L_c_23_get_2d_registers,___H_c_23_get_2d_registers)
+___DEF_SLBL(157,___L157_c_23_encode_2d_close_2d_instr)
+   ___SET_R2(___R1)
+   ___SET_R3(___CLO(___STK(-4),3))
+   ___SET_R0(___STK(-5))
+   ___SET_R1(___STK(-6))
+   ___POLL(158)
+___DEF_SLBL(158,___L158_c_23_encode_2d_close_2d_instr)
+   ___ADJFP(-7)
+   ___JUMPINTFIXED(___SET_NARGS(4),___PRC(547),___L_c_23_choose_2d_register,___H_c_23_choose_2d_register)
+___DEF_SLBL(159,___L159_c_23_encode_2d_close_2d_instr)
+   ___IF_NARGS_EQ(1,___NOTHING)
+   ___WRONG_NARGS(159,1,0,0)
+   ___SET_R3(___CLO(___R4,4))
    ___IF(___NOT(___FIXNUMP(___R3)))
    ___GOTO(___L317_c_23_encode_2d_close_2d_instr)
    ___END_IF
    ___SET_R3(___CLO(___R4,4))
+   ___IF(___FIXGE(___R3,___FIX(1L)))
+   ___GOTO(___L292_c_23_encode_2d_close_2d_instr)
+   ___END_IF
+   ___GOTO(___L316_c_23_encode_2d_close_2d_instr)
+___DEF_SLBL(160,___L160_c_23_encode_2d_close_2d_instr)
+   ___IF(___NOT(___NOTFALSEP(___R1)))
+   ___GOTO(___L315_c_23_encode_2d_close_2d_instr)
+   ___END_IF
+   ___SET_R4(___STK(-5))
+   ___SET_R1(___STK(-6))
+   ___SET_R0(___STK(-7))
+   ___ADJFP(-8)
+___DEF_GLBL(___L292_c_23_encode_2d_close_2d_instr)
+   ___SET_R3(___CLO(___R4,5))
+   ___SET_R2(___UNBOX(___R3))
+   ___SET_R1(___CONS(___R1,___R2))
+   ___SET_R3(___CLO(___R4,5))
+   ___SETBOX(___R3,___R1)
+   ___SET_R3(___CLO(___R4,4))
+   ___CHECK_HEAP(161,4096)
+___DEF_SLBL(161,___L161_c_23_encode_2d_close_2d_instr)
+   ___IF(___NOT(___FIXNUMP(___R3)))
+   ___GOTO(___L314_c_23_encode_2d_close_2d_instr)
+   ___END_IF
+   ___SET_R3(___CLO(___R4,4))
    ___IF(___NOT(___FIXSUBPCONSTY_NOTFALSEP(___R1,___R3,___FIX(1L))))
    ___SET_R1(___FAL)
-   ___GOTO(___L316_c_23_encode_2d_close_2d_instr)
+   ___GOTO(___L313_c_23_encode_2d_close_2d_instr)
    ___END_IF
-___DEF_GLBL(___L282_c_23_encode_2d_close_2d_instr)
+___DEF_GLBL(___L293_c_23_encode_2d_close_2d_instr)
    ___SET_STK(1,___CLO(___R4,2))
    ___SET_STK(2,___ALLOC_CLO(5UL))
-   ___BEGIN_SETUP_CLO(5,___STK(2),150)
+   ___BEGIN_SETUP_CLO(5,___STK(2),166)
    ___ADD_CLO_ELEM(0,___CLO(___R4,1))
    ___ADD_CLO_ELEM(1,___CLO(___R4,2))
    ___ADD_CLO_ELEM(2,___CLO(___R4,3))
@@ -20269,62 +21779,62 @@ ___DEF_GLBL(___L282_c_23_encode_2d_close_2d_instr)
    ___SET_STK(4,___R4)
    ___SET_R1(___CLO(___R4,2))
    ___ADJFP(8)
-   ___CHECK_HEAP(146,4096)
-___DEF_SLBL(146,___L146_c_23_encode_2d_close_2d_instr)
-   ___POLL(147)
-___DEF_SLBL(147,___L147_c_23_encode_2d_close_2d_instr)
-   ___SET_R0(___LBL(148))
-   ___JUMPINT(___SET_NARGS(1),___PRC(66),___L_c_23_get_2d_registers)
-___DEF_SLBL(148,___L148_c_23_encode_2d_close_2d_instr)
+   ___CHECK_HEAP(162,4096)
+___DEF_SLBL(162,___L162_c_23_encode_2d_close_2d_instr)
+   ___POLL(163)
+___DEF_SLBL(163,___L163_c_23_encode_2d_close_2d_instr)
+   ___SET_R0(___LBL(164))
+   ___JUMPINTFIXED(___SET_NARGS(1),___PRC(66),___L_c_23_get_2d_registers,___H_c_23_get_2d_registers)
+___DEF_SLBL(164,___L164_c_23_encode_2d_close_2d_instr)
    ___SET_R2(___R1)
    ___SET_R3(___CLO(___STK(-4),3))
    ___SET_R0(___STK(-5))
    ___SET_R1(___STK(-6))
-   ___POLL(149)
-___DEF_SLBL(149,___L149_c_23_encode_2d_close_2d_instr)
+   ___POLL(165)
+___DEF_SLBL(165,___L165_c_23_encode_2d_close_2d_instr)
    ___ADJFP(-7)
-   ___JUMPINT(___SET_NARGS(4),___PRC(547),___L_c_23_choose_2d_register)
-___DEF_SLBL(150,___L150_c_23_encode_2d_close_2d_instr)
+   ___JUMPINTFIXED(___SET_NARGS(4),___PRC(547),___L_c_23_choose_2d_register,___H_c_23_choose_2d_register)
+___DEF_SLBL(166,___L166_c_23_encode_2d_close_2d_instr)
    ___IF_NARGS_EQ(1,___NOTHING)
-   ___WRONG_NARGS(150,1,0,0)
+   ___WRONG_NARGS(166,1,0,0)
    ___SET_R3(___CLO(___R4,4))
-   ___IF(___NOT(___FIXNUMP(___R3)))
-   ___GOTO(___L315_c_23_encode_2d_close_2d_instr)
-   ___END_IF
-   ___SET_R3(___CLO(___R4,4))
-   ___IF(___FIXGE(___R3,___FIX(1L)))
-   ___GOTO(___L283_c_23_encode_2d_close_2d_instr)
-   ___END_IF
-   ___GOTO(___L314_c_23_encode_2d_close_2d_instr)
-___DEF_SLBL(151,___L151_c_23_encode_2d_close_2d_instr)
-   ___IF(___NOT(___NOTFALSEP(___R1)))
-   ___GOTO(___L313_c_23_encode_2d_close_2d_instr)
-   ___END_IF
-   ___SET_R4(___STK(-5))
-   ___SET_R1(___STK(-6))
-   ___SET_R0(___STK(-7))
-   ___ADJFP(-8)
-___DEF_GLBL(___L283_c_23_encode_2d_close_2d_instr)
-   ___SET_R3(___CLO(___R4,5))
-   ___SET_R2(___UNBOX(___R3))
-   ___SET_R1(___CONS(___R1,___R2))
-   ___SET_R3(___CLO(___R4,5))
-   ___SETBOX(___R3,___R1)
-   ___SET_R3(___CLO(___R4,4))
-   ___CHECK_HEAP(152,4096)
-___DEF_SLBL(152,___L152_c_23_encode_2d_close_2d_instr)
    ___IF(___NOT(___FIXNUMP(___R3)))
    ___GOTO(___L312_c_23_encode_2d_close_2d_instr)
    ___END_IF
    ___SET_R3(___CLO(___R4,4))
+   ___IF(___FIXGE(___R3,___FIX(1L)))
+   ___GOTO(___L294_c_23_encode_2d_close_2d_instr)
+   ___END_IF
+   ___GOTO(___L311_c_23_encode_2d_close_2d_instr)
+___DEF_SLBL(167,___L167_c_23_encode_2d_close_2d_instr)
+   ___IF(___NOT(___NOTFALSEP(___R1)))
+   ___GOTO(___L310_c_23_encode_2d_close_2d_instr)
+   ___END_IF
+   ___SET_R4(___STK(-5))
+   ___SET_R1(___STK(-6))
+   ___SET_R0(___STK(-7))
+   ___ADJFP(-8)
+___DEF_GLBL(___L294_c_23_encode_2d_close_2d_instr)
+   ___SET_R3(___CLO(___R4,5))
+   ___SET_R2(___UNBOX(___R3))
+   ___SET_R1(___CONS(___R1,___R2))
+   ___SET_R3(___CLO(___R4,5))
+   ___SETBOX(___R3,___R1)
+   ___SET_R3(___CLO(___R4,4))
+   ___CHECK_HEAP(168,4096)
+___DEF_SLBL(168,___L168_c_23_encode_2d_close_2d_instr)
+   ___IF(___NOT(___FIXNUMP(___R3)))
+   ___GOTO(___L309_c_23_encode_2d_close_2d_instr)
+   ___END_IF
+   ___SET_R3(___CLO(___R4,4))
    ___IF(___NOT(___FIXSUBPCONSTY_NOTFALSEP(___R1,___R3,___FIX(1L))))
    ___SET_R1(___FAL)
-   ___GOTO(___L311_c_23_encode_2d_close_2d_instr)
+   ___GOTO(___L308_c_23_encode_2d_close_2d_instr)
    ___END_IF
-___DEF_GLBL(___L284_c_23_encode_2d_close_2d_instr)
+___DEF_GLBL(___L295_c_23_encode_2d_close_2d_instr)
    ___SET_STK(1,___CLO(___R4,2))
    ___SET_STK(2,___ALLOC_CLO(5UL))
-   ___BEGIN_SETUP_CLO(5,___STK(2),157)
+   ___BEGIN_SETUP_CLO(5,___STK(2),173)
    ___ADD_CLO_ELEM(0,___CLO(___R4,1))
    ___ADD_CLO_ELEM(1,___CLO(___R4,2))
    ___ADD_CLO_ELEM(2,___CLO(___R4,3))
@@ -20335,194 +21845,62 @@ ___DEF_GLBL(___L284_c_23_encode_2d_close_2d_instr)
    ___SET_STK(4,___R4)
    ___SET_R1(___CLO(___R4,2))
    ___ADJFP(8)
-   ___CHECK_HEAP(153,4096)
-___DEF_SLBL(153,___L153_c_23_encode_2d_close_2d_instr)
-   ___POLL(154)
-___DEF_SLBL(154,___L154_c_23_encode_2d_close_2d_instr)
-   ___SET_R0(___LBL(155))
-   ___JUMPINT(___SET_NARGS(1),___PRC(66),___L_c_23_get_2d_registers)
-___DEF_SLBL(155,___L155_c_23_encode_2d_close_2d_instr)
+   ___CHECK_HEAP(169,4096)
+___DEF_SLBL(169,___L169_c_23_encode_2d_close_2d_instr)
+   ___POLL(170)
+___DEF_SLBL(170,___L170_c_23_encode_2d_close_2d_instr)
+   ___SET_R0(___LBL(171))
+   ___JUMPINTFIXED(___SET_NARGS(1),___PRC(66),___L_c_23_get_2d_registers,___H_c_23_get_2d_registers)
+___DEF_SLBL(171,___L171_c_23_encode_2d_close_2d_instr)
    ___SET_R2(___R1)
    ___SET_R3(___CLO(___STK(-4),3))
    ___SET_R0(___STK(-5))
    ___SET_R1(___STK(-6))
-   ___POLL(156)
-___DEF_SLBL(156,___L156_c_23_encode_2d_close_2d_instr)
+   ___POLL(172)
+___DEF_SLBL(172,___L172_c_23_encode_2d_close_2d_instr)
    ___ADJFP(-7)
-   ___JUMPINT(___SET_NARGS(4),___PRC(547),___L_c_23_choose_2d_register)
-___DEF_SLBL(157,___L157_c_23_encode_2d_close_2d_instr)
+   ___JUMPINTFIXED(___SET_NARGS(4),___PRC(547),___L_c_23_choose_2d_register,___H_c_23_choose_2d_register)
+___DEF_SLBL(173,___L173_c_23_encode_2d_close_2d_instr)
    ___IF_NARGS_EQ(1,___NOTHING)
-   ___WRONG_NARGS(157,1,0,0)
+   ___WRONG_NARGS(173,1,0,0)
    ___SET_R3(___CLO(___R4,4))
-   ___IF(___NOT(___FIXNUMP(___R3)))
-   ___GOTO(___L310_c_23_encode_2d_close_2d_instr)
-   ___END_IF
-   ___SET_R3(___CLO(___R4,4))
-   ___IF(___FIXGE(___R3,___FIX(1L)))
-   ___GOTO(___L285_c_23_encode_2d_close_2d_instr)
-   ___END_IF
-   ___GOTO(___L309_c_23_encode_2d_close_2d_instr)
-___DEF_SLBL(158,___L158_c_23_encode_2d_close_2d_instr)
-   ___IF(___NOT(___NOTFALSEP(___R1)))
-   ___GOTO(___L308_c_23_encode_2d_close_2d_instr)
-   ___END_IF
-   ___SET_R4(___STK(-5))
-   ___SET_R1(___STK(-6))
-   ___SET_R0(___STK(-7))
-   ___ADJFP(-8)
-___DEF_GLBL(___L285_c_23_encode_2d_close_2d_instr)
-   ___SET_R3(___CLO(___R4,5))
-   ___SET_R2(___UNBOX(___R3))
-   ___SET_R1(___CONS(___R1,___R2))
-   ___SET_R3(___CLO(___R4,5))
-   ___SETBOX(___R3,___R1)
-   ___SET_R3(___CLO(___R4,4))
-   ___CHECK_HEAP(159,4096)
-___DEF_SLBL(159,___L159_c_23_encode_2d_close_2d_instr)
    ___IF(___NOT(___FIXNUMP(___R3)))
    ___GOTO(___L307_c_23_encode_2d_close_2d_instr)
    ___END_IF
    ___SET_R3(___CLO(___R4,4))
-   ___IF(___NOT(___FIXSUBPCONSTY_NOTFALSEP(___R1,___R3,___FIX(1L))))
-   ___SET_R1(___FAL)
-   ___GOTO(___L306_c_23_encode_2d_close_2d_instr)
-   ___END_IF
-___DEF_GLBL(___L286_c_23_encode_2d_close_2d_instr)
-   ___SET_STK(1,___CLO(___R4,2))
-   ___SET_STK(2,___ALLOC_CLO(5UL))
-   ___BEGIN_SETUP_CLO(5,___STK(2),164)
-   ___ADD_CLO_ELEM(0,___CLO(___R4,1))
-   ___ADD_CLO_ELEM(1,___CLO(___R4,2))
-   ___ADD_CLO_ELEM(2,___CLO(___R4,3))
-   ___ADD_CLO_ELEM(3,___R1)
-   ___ADD_CLO_ELEM(4,___CLO(___R4,5))
-   ___END_SETUP_CLO(5)
-   ___SET_STK(3,___R0)
-   ___SET_STK(4,___R4)
-   ___SET_R1(___CLO(___R4,2))
-   ___ADJFP(8)
-   ___CHECK_HEAP(160,4096)
-___DEF_SLBL(160,___L160_c_23_encode_2d_close_2d_instr)
-   ___POLL(161)
-___DEF_SLBL(161,___L161_c_23_encode_2d_close_2d_instr)
-   ___SET_R0(___LBL(162))
-   ___JUMPINT(___SET_NARGS(1),___PRC(66),___L_c_23_get_2d_registers)
-___DEF_SLBL(162,___L162_c_23_encode_2d_close_2d_instr)
-   ___SET_R2(___R1)
-   ___SET_R3(___CLO(___STK(-4),3))
-   ___SET_R0(___STK(-5))
-   ___SET_R1(___STK(-6))
-   ___POLL(163)
-___DEF_SLBL(163,___L163_c_23_encode_2d_close_2d_instr)
-   ___ADJFP(-7)
-   ___JUMPINT(___SET_NARGS(4),___PRC(547),___L_c_23_choose_2d_register)
-___DEF_SLBL(164,___L164_c_23_encode_2d_close_2d_instr)
-   ___IF_NARGS_EQ(1,___NOTHING)
-   ___WRONG_NARGS(164,1,0,0)
-   ___SET_R3(___CLO(___R4,4))
-   ___IF(___NOT(___FIXNUMP(___R3)))
-   ___GOTO(___L305_c_23_encode_2d_close_2d_instr)
-   ___END_IF
-   ___SET_R3(___CLO(___R4,4))
    ___IF(___FIXGE(___R3,___FIX(1L)))
-   ___GOTO(___L287_c_23_encode_2d_close_2d_instr)
-   ___END_IF
-   ___GOTO(___L304_c_23_encode_2d_close_2d_instr)
-___DEF_SLBL(165,___L165_c_23_encode_2d_close_2d_instr)
-   ___IF(___NOT(___NOTFALSEP(___R1)))
-   ___GOTO(___L303_c_23_encode_2d_close_2d_instr)
-   ___END_IF
-   ___SET_R4(___STK(-5))
-   ___SET_R1(___STK(-6))
-   ___SET_R0(___STK(-7))
-   ___ADJFP(-8)
-___DEF_GLBL(___L287_c_23_encode_2d_close_2d_instr)
-   ___SET_R3(___CLO(___R4,5))
-   ___SET_R2(___UNBOX(___R3))
-   ___SET_R1(___CONS(___R1,___R2))
-   ___SET_R3(___CLO(___R4,5))
-   ___SETBOX(___R3,___R1)
-   ___SET_R3(___CLO(___R4,4))
-   ___CHECK_HEAP(166,4096)
-___DEF_SLBL(166,___L166_c_23_encode_2d_close_2d_instr)
-   ___IF(___NOT(___FIXNUMP(___R3)))
-   ___GOTO(___L302_c_23_encode_2d_close_2d_instr)
-   ___END_IF
-   ___SET_R3(___CLO(___R4,4))
-   ___IF(___NOT(___FIXSUBPCONSTY_NOTFALSEP(___R1,___R3,___FIX(1L))))
-   ___SET_R1(___FAL)
-   ___GOTO(___L301_c_23_encode_2d_close_2d_instr)
-   ___END_IF
-___DEF_GLBL(___L288_c_23_encode_2d_close_2d_instr)
-   ___SET_STK(1,___CLO(___R4,2))
-   ___SET_STK(2,___ALLOC_CLO(5UL))
-   ___BEGIN_SETUP_CLO(5,___STK(2),171)
-   ___ADD_CLO_ELEM(0,___CLO(___R4,1))
-   ___ADD_CLO_ELEM(1,___CLO(___R4,2))
-   ___ADD_CLO_ELEM(2,___CLO(___R4,3))
-   ___ADD_CLO_ELEM(3,___R1)
-   ___ADD_CLO_ELEM(4,___CLO(___R4,5))
-   ___END_SETUP_CLO(5)
-   ___SET_STK(3,___R0)
-   ___SET_STK(4,___R4)
-   ___SET_R1(___CLO(___R4,2))
-   ___ADJFP(8)
-   ___CHECK_HEAP(167,4096)
-___DEF_SLBL(167,___L167_c_23_encode_2d_close_2d_instr)
-   ___POLL(168)
-___DEF_SLBL(168,___L168_c_23_encode_2d_close_2d_instr)
-   ___SET_R0(___LBL(169))
-   ___JUMPINT(___SET_NARGS(1),___PRC(66),___L_c_23_get_2d_registers)
-___DEF_SLBL(169,___L169_c_23_encode_2d_close_2d_instr)
-   ___SET_R2(___R1)
-   ___SET_R3(___CLO(___STK(-4),3))
-   ___SET_R0(___STK(-5))
-   ___SET_R1(___STK(-6))
-   ___POLL(170)
-___DEF_SLBL(170,___L170_c_23_encode_2d_close_2d_instr)
-   ___ADJFP(-7)
-   ___JUMPINT(___SET_NARGS(4),___PRC(547),___L_c_23_choose_2d_register)
-___DEF_SLBL(171,___L171_c_23_encode_2d_close_2d_instr)
-   ___IF_NARGS_EQ(1,___NOTHING)
-   ___WRONG_NARGS(171,1,0,0)
-   ___SET_R3(___CLO(___R4,4))
-   ___IF(___NOT(___FIXNUMP(___R3)))
-   ___GOTO(___L300_c_23_encode_2d_close_2d_instr)
-   ___END_IF
-   ___SET_R3(___CLO(___R4,4))
-   ___IF(___FIXGE(___R3,___FIX(1L)))
-   ___GOTO(___L289_c_23_encode_2d_close_2d_instr)
-   ___END_IF
-   ___GOTO(___L299_c_23_encode_2d_close_2d_instr)
-___DEF_SLBL(172,___L172_c_23_encode_2d_close_2d_instr)
-   ___IF(___NOT(___NOTFALSEP(___R1)))
-   ___GOTO(___L298_c_23_encode_2d_close_2d_instr)
-   ___END_IF
-   ___SET_R4(___STK(-5))
-   ___SET_R1(___STK(-6))
-   ___SET_R0(___STK(-7))
-   ___ADJFP(-8)
-___DEF_GLBL(___L289_c_23_encode_2d_close_2d_instr)
-   ___SET_R3(___CLO(___R4,5))
-   ___SET_R2(___UNBOX(___R3))
-   ___SET_R1(___CONS(___R1,___R2))
-   ___SET_R3(___CLO(___R4,5))
-   ___SETBOX(___R3,___R1)
-   ___SET_R3(___CLO(___R4,4))
-   ___CHECK_HEAP(173,4096)
-___DEF_SLBL(173,___L173_c_23_encode_2d_close_2d_instr)
-   ___IF(___NOT(___FIXNUMP(___R3)))
-   ___GOTO(___L297_c_23_encode_2d_close_2d_instr)
-   ___END_IF
-   ___SET_R3(___CLO(___R4,4))
-   ___IF(___NOT(___FIXSUBPCONSTY_NOTFALSEP(___R1,___R3,___FIX(1L))))
-   ___SET_R1(___FAL)
    ___GOTO(___L296_c_23_encode_2d_close_2d_instr)
    ___END_IF
-___DEF_GLBL(___L290_c_23_encode_2d_close_2d_instr)
+   ___GOTO(___L306_c_23_encode_2d_close_2d_instr)
+___DEF_SLBL(174,___L174_c_23_encode_2d_close_2d_instr)
+   ___IF(___NOT(___NOTFALSEP(___R1)))
+   ___GOTO(___L305_c_23_encode_2d_close_2d_instr)
+   ___END_IF
+   ___SET_R4(___STK(-5))
+   ___SET_R1(___STK(-6))
+   ___SET_R0(___STK(-7))
+   ___ADJFP(-8)
+___DEF_GLBL(___L296_c_23_encode_2d_close_2d_instr)
+   ___SET_R3(___CLO(___R4,5))
+   ___SET_R2(___UNBOX(___R3))
+   ___SET_R1(___CONS(___R1,___R2))
+   ___SET_R3(___CLO(___R4,5))
+   ___SETBOX(___R3,___R1)
+   ___SET_R3(___CLO(___R4,4))
+   ___CHECK_HEAP(175,4096)
+___DEF_SLBL(175,___L175_c_23_encode_2d_close_2d_instr)
+   ___IF(___NOT(___FIXNUMP(___R3)))
+   ___GOTO(___L304_c_23_encode_2d_close_2d_instr)
+   ___END_IF
+   ___SET_R3(___CLO(___R4,4))
+   ___IF(___NOT(___FIXSUBPCONSTY_NOTFALSEP(___R1,___R3,___FIX(1L))))
+   ___SET_R1(___FAL)
+   ___GOTO(___L303_c_23_encode_2d_close_2d_instr)
+   ___END_IF
+___DEF_GLBL(___L297_c_23_encode_2d_close_2d_instr)
    ___SET_STK(1,___CLO(___R4,2))
    ___SET_STK(2,___ALLOC_CLO(5UL))
-   ___BEGIN_SETUP_CLO(5,___STK(2),178)
+   ___BEGIN_SETUP_CLO(5,___STK(2),180)
    ___ADD_CLO_ELEM(0,___CLO(___R4,1))
    ___ADD_CLO_ELEM(1,___CLO(___R4,2))
    ___ADD_CLO_ELEM(2,___CLO(___R4,3))
@@ -20535,42 +21913,42 @@ ___DEF_GLBL(___L290_c_23_encode_2d_close_2d_instr)
    ___SET_R3(___FIX(9L))
    ___SET_R2(___FIX(1L))
    ___ADJFP(8)
-   ___CHECK_HEAP(174,4096)
-___DEF_SLBL(174,___L174_c_23_encode_2d_close_2d_instr)
-   ___POLL(175)
-___DEF_SLBL(175,___L175_c_23_encode_2d_close_2d_instr)
-   ___SET_R0(___LBL(176))
-   ___JUMPINT(___SET_NARGS(3),___PRC(20),___L_c_23_get_2d_in_2d_cgc)
+   ___CHECK_HEAP(176,4096)
 ___DEF_SLBL(176,___L176_c_23_encode_2d_close_2d_instr)
+   ___POLL(177)
+___DEF_SLBL(177,___L177_c_23_encode_2d_close_2d_instr)
+   ___SET_R0(___LBL(178))
+   ___JUMPINTFIXED(___SET_NARGS(3),___PRC(20),___L_c_23_get_2d_in_2d_cgc,___H_c_23_get_2d_in_2d_cgc)
+___DEF_SLBL(178,___L178_c_23_encode_2d_close_2d_instr)
    ___SET_R2(___R1)
    ___SET_R3(___CLO(___STK(-4),3))
    ___SET_R0(___STK(-5))
    ___SET_R1(___STK(-6))
-   ___POLL(177)
-___DEF_SLBL(177,___L177_c_23_encode_2d_close_2d_instr)
+   ___POLL(179)
+___DEF_SLBL(179,___L179_c_23_encode_2d_close_2d_instr)
    ___ADJFP(-7)
-   ___JUMPINT(___SET_NARGS(4),___PRC(547),___L_c_23_choose_2d_register)
-___DEF_SLBL(178,___L178_c_23_encode_2d_close_2d_instr)
+   ___JUMPINTFIXED(___SET_NARGS(4),___PRC(547),___L_c_23_choose_2d_register,___H_c_23_choose_2d_register)
+___DEF_SLBL(180,___L180_c_23_encode_2d_close_2d_instr)
    ___IF_NARGS_EQ(1,___NOTHING)
-   ___WRONG_NARGS(178,1,0,0)
+   ___WRONG_NARGS(180,1,0,0)
    ___SET_R3(___CLO(___R4,4))
    ___IF(___NOT(___FIXNUMP(___R3)))
-   ___GOTO(___L295_c_23_encode_2d_close_2d_instr)
+   ___GOTO(___L302_c_23_encode_2d_close_2d_instr)
    ___END_IF
    ___SET_R3(___CLO(___R4,4))
    ___IF(___FIXGE(___R3,___FIX(1L)))
-   ___GOTO(___L291_c_23_encode_2d_close_2d_instr)
+   ___GOTO(___L298_c_23_encode_2d_close_2d_instr)
    ___END_IF
-   ___GOTO(___L294_c_23_encode_2d_close_2d_instr)
-___DEF_SLBL(179,___L179_c_23_encode_2d_close_2d_instr)
+   ___GOTO(___L301_c_23_encode_2d_close_2d_instr)
+___DEF_SLBL(181,___L181_c_23_encode_2d_close_2d_instr)
    ___IF(___NOT(___NOTFALSEP(___R1)))
-   ___GOTO(___L293_c_23_encode_2d_close_2d_instr)
+   ___GOTO(___L300_c_23_encode_2d_close_2d_instr)
    ___END_IF
    ___SET_R4(___STK(-5))
    ___SET_R1(___STK(-6))
    ___SET_R0(___STK(-7))
    ___ADJFP(-8)
-___DEF_GLBL(___L291_c_23_encode_2d_close_2d_instr)
+___DEF_GLBL(___L298_c_23_encode_2d_close_2d_instr)
    ___SET_R3(___CLO(___R4,5))
    ___SET_R2(___UNBOX(___R3))
    ___SET_R1(___CONS(___R1,___R2))
@@ -20580,103 +21958,70 @@ ___DEF_GLBL(___L291_c_23_encode_2d_close_2d_instr)
    ___SET_STK(2,___CLO(___R4,3))
    ___SET_R3(___CLO(___R4,4))
    ___ADJFP(2)
-   ___CHECK_HEAP(180,4096)
-___DEF_SLBL(180,___L180_c_23_encode_2d_close_2d_instr)
+   ___CHECK_HEAP(182,4096)
+___DEF_SLBL(182,___L182_c_23_encode_2d_close_2d_instr)
    ___IF(___NOT(___FIXNUMP(___R3)))
-   ___GOTO(___L292_c_23_encode_2d_close_2d_instr)
+   ___GOTO(___L299_c_23_encode_2d_close_2d_instr)
    ___END_IF
    ___SET_R3(___CLO(___R4,4))
    ___IF(___FIXSUBPCONSTY_NOTFALSEP(___R1,___R3,___FIX(1L)))
-   ___GOTO(___L279_c_23_encode_2d_close_2d_instr)
+   ___GOTO(___L286_c_23_encode_2d_close_2d_instr)
    ___END_IF
    ___SET_R1(___FAL)
    ___SET_STK(1,___R0)
    ___SET_STK(2,___R4)
    ___SET_R1(___CLO(___R4,4))
    ___SET_R2(___FIX(1L))
-   ___SET_R0(___LBL(137))
+   ___SET_R0(___LBL(139))
    ___ADJFP(6)
    ___JUMPPRM(___SET_NARGS(2),___PRM__23__23__2d_)
-___DEF_GLBL(___L292_c_23_encode_2d_close_2d_instr)
-   ___SET_STK(1,___R0)
-   ___SET_STK(2,___R4)
-   ___SET_R1(___CLO(___R4,4))
-   ___SET_R2(___FIX(1L))
-   ___SET_R0(___LBL(181))
-   ___ADJFP(6)
-   ___JUMPPRM(___SET_NARGS(2),___PRM__23__23__2d_)
-___DEF_SLBL(181,___L181_c_23_encode_2d_close_2d_instr)
-   ___SET_R4(___STK(-4))
-   ___SET_R0(___STK(-5))
-   ___ADJFP(-6)
-   ___GOTO(___L279_c_23_encode_2d_close_2d_instr)
-___DEF_GLBL(___L293_c_23_encode_2d_close_2d_instr)
-   ___SET_R4(___STK(-5))
-   ___SET_R0(___STK(-7))
-   ___ADJFP(-8)
-___DEF_GLBL(___L294_c_23_encode_2d_close_2d_instr)
-   ___SET_R3(___CLO(___R4,5))
-   ___SET_R2(___UNBOX(___R3))
-   ___SET_R1(___CLO(___R4,1))
-   ___POLL(182)
-___DEF_SLBL(182,___L182_c_23_encode_2d_close_2d_instr)
-   ___JUMPPRM(___SET_NARGS(2),___PRM__23__23_apply)
-___DEF_GLBL(___L295_c_23_encode_2d_close_2d_instr)
-   ___SET_STK(1,___R0)
-   ___SET_STK(2,___R1)
-   ___SET_STK(3,___R4)
-   ___SET_R1(___CLO(___R4,4))
-   ___SET_R2(___FIX(1L))
-   ___SET_R0(___LBL(179))
-   ___ADJFP(8)
-   ___JUMPPRM(___SET_NARGS(2),___PRM__23__23__3e__3d_)
-___DEF_GLBL(___L296_c_23_encode_2d_close_2d_instr)
+___DEF_GLBL(___L299_c_23_encode_2d_close_2d_instr)
    ___SET_STK(1,___R0)
    ___SET_STK(2,___R4)
    ___SET_R1(___CLO(___R4,4))
    ___SET_R2(___FIX(1L))
    ___SET_R0(___LBL(183))
-   ___ADJFP(8)
+   ___ADJFP(6)
    ___JUMPPRM(___SET_NARGS(2),___PRM__23__23__2d_)
 ___DEF_SLBL(183,___L183_c_23_encode_2d_close_2d_instr)
-   ___SET_R4(___STK(-6))
-   ___SET_R0(___STK(-7))
-   ___ADJFP(-8)
-   ___GOTO(___L290_c_23_encode_2d_close_2d_instr)
-___DEF_GLBL(___L297_c_23_encode_2d_close_2d_instr)
-   ___SET_STK(1,___R0)
-   ___SET_STK(2,___R4)
-   ___SET_R1(___CLO(___R4,4))
-   ___SET_R2(___FIX(1L))
-   ___SET_R0(___LBL(184))
-   ___ADJFP(8)
-   ___JUMPPRM(___SET_NARGS(2),___PRM__23__23__2d_)
-___DEF_SLBL(184,___L184_c_23_encode_2d_close_2d_instr)
-   ___SET_R4(___STK(-6))
-   ___SET_R0(___STK(-7))
-   ___ADJFP(-8)
-   ___GOTO(___L290_c_23_encode_2d_close_2d_instr)
-___DEF_GLBL(___L298_c_23_encode_2d_close_2d_instr)
+   ___SET_R4(___STK(-4))
+   ___SET_R0(___STK(-5))
+   ___ADJFP(-6)
+   ___GOTO(___L286_c_23_encode_2d_close_2d_instr)
+___DEF_GLBL(___L300_c_23_encode_2d_close_2d_instr)
    ___SET_R4(___STK(-5))
    ___SET_R0(___STK(-7))
    ___ADJFP(-8)
-___DEF_GLBL(___L299_c_23_encode_2d_close_2d_instr)
+___DEF_GLBL(___L301_c_23_encode_2d_close_2d_instr)
    ___SET_R3(___CLO(___R4,5))
    ___SET_R2(___UNBOX(___R3))
    ___SET_R1(___CLO(___R4,1))
-   ___POLL(185)
-___DEF_SLBL(185,___L185_c_23_encode_2d_close_2d_instr)
+   ___POLL(184)
+___DEF_SLBL(184,___L184_c_23_encode_2d_close_2d_instr)
    ___JUMPPRM(___SET_NARGS(2),___PRM__23__23_apply)
-___DEF_GLBL(___L300_c_23_encode_2d_close_2d_instr)
+___DEF_GLBL(___L302_c_23_encode_2d_close_2d_instr)
    ___SET_STK(1,___R0)
    ___SET_STK(2,___R1)
    ___SET_STK(3,___R4)
    ___SET_R1(___CLO(___R4,4))
    ___SET_R2(___FIX(1L))
-   ___SET_R0(___LBL(172))
+   ___SET_R0(___LBL(181))
    ___ADJFP(8)
    ___JUMPPRM(___SET_NARGS(2),___PRM__23__23__3e__3d_)
-___DEF_GLBL(___L301_c_23_encode_2d_close_2d_instr)
+___DEF_GLBL(___L303_c_23_encode_2d_close_2d_instr)
+   ___SET_STK(1,___R0)
+   ___SET_STK(2,___R4)
+   ___SET_R1(___CLO(___R4,4))
+   ___SET_R2(___FIX(1L))
+   ___SET_R0(___LBL(185))
+   ___ADJFP(8)
+   ___JUMPPRM(___SET_NARGS(2),___PRM__23__23__2d_)
+___DEF_SLBL(185,___L185_c_23_encode_2d_close_2d_instr)
+   ___SET_R4(___STK(-6))
+   ___SET_R0(___STK(-7))
+   ___ADJFP(-8)
+   ___GOTO(___L297_c_23_encode_2d_close_2d_instr)
+___DEF_GLBL(___L304_c_23_encode_2d_close_2d_instr)
    ___SET_STK(1,___R0)
    ___SET_STK(2,___R4)
    ___SET_R1(___CLO(___R4,4))
@@ -20688,41 +22033,41 @@ ___DEF_SLBL(186,___L186_c_23_encode_2d_close_2d_instr)
    ___SET_R4(___STK(-6))
    ___SET_R0(___STK(-7))
    ___ADJFP(-8)
-   ___GOTO(___L288_c_23_encode_2d_close_2d_instr)
-___DEF_GLBL(___L302_c_23_encode_2d_close_2d_instr)
-   ___SET_STK(1,___R0)
-   ___SET_STK(2,___R4)
-   ___SET_R1(___CLO(___R4,4))
-   ___SET_R2(___FIX(1L))
-   ___SET_R0(___LBL(187))
-   ___ADJFP(8)
-   ___JUMPPRM(___SET_NARGS(2),___PRM__23__23__2d_)
-___DEF_SLBL(187,___L187_c_23_encode_2d_close_2d_instr)
-   ___SET_R4(___STK(-6))
-   ___SET_R0(___STK(-7))
-   ___ADJFP(-8)
-   ___GOTO(___L288_c_23_encode_2d_close_2d_instr)
-___DEF_GLBL(___L303_c_23_encode_2d_close_2d_instr)
+   ___GOTO(___L297_c_23_encode_2d_close_2d_instr)
+___DEF_GLBL(___L305_c_23_encode_2d_close_2d_instr)
    ___SET_R4(___STK(-5))
    ___SET_R0(___STK(-7))
    ___ADJFP(-8)
-___DEF_GLBL(___L304_c_23_encode_2d_close_2d_instr)
+___DEF_GLBL(___L306_c_23_encode_2d_close_2d_instr)
    ___SET_R3(___CLO(___R4,5))
    ___SET_R2(___UNBOX(___R3))
    ___SET_R1(___CLO(___R4,1))
-   ___POLL(188)
-___DEF_SLBL(188,___L188_c_23_encode_2d_close_2d_instr)
+   ___POLL(187)
+___DEF_SLBL(187,___L187_c_23_encode_2d_close_2d_instr)
    ___JUMPPRM(___SET_NARGS(2),___PRM__23__23_apply)
-___DEF_GLBL(___L305_c_23_encode_2d_close_2d_instr)
+___DEF_GLBL(___L307_c_23_encode_2d_close_2d_instr)
    ___SET_STK(1,___R0)
    ___SET_STK(2,___R1)
    ___SET_STK(3,___R4)
    ___SET_R1(___CLO(___R4,4))
    ___SET_R2(___FIX(1L))
-   ___SET_R0(___LBL(165))
+   ___SET_R0(___LBL(174))
    ___ADJFP(8)
    ___JUMPPRM(___SET_NARGS(2),___PRM__23__23__3e__3d_)
-___DEF_GLBL(___L306_c_23_encode_2d_close_2d_instr)
+___DEF_GLBL(___L308_c_23_encode_2d_close_2d_instr)
+   ___SET_STK(1,___R0)
+   ___SET_STK(2,___R4)
+   ___SET_R1(___CLO(___R4,4))
+   ___SET_R2(___FIX(1L))
+   ___SET_R0(___LBL(188))
+   ___ADJFP(8)
+   ___JUMPPRM(___SET_NARGS(2),___PRM__23__23__2d_)
+___DEF_SLBL(188,___L188_c_23_encode_2d_close_2d_instr)
+   ___SET_R4(___STK(-6))
+   ___SET_R0(___STK(-7))
+   ___ADJFP(-8)
+   ___GOTO(___L295_c_23_encode_2d_close_2d_instr)
+___DEF_GLBL(___L309_c_23_encode_2d_close_2d_instr)
    ___SET_STK(1,___R0)
    ___SET_STK(2,___R4)
    ___SET_R1(___CLO(___R4,4))
@@ -20734,41 +22079,41 @@ ___DEF_SLBL(189,___L189_c_23_encode_2d_close_2d_instr)
    ___SET_R4(___STK(-6))
    ___SET_R0(___STK(-7))
    ___ADJFP(-8)
-   ___GOTO(___L286_c_23_encode_2d_close_2d_instr)
-___DEF_GLBL(___L307_c_23_encode_2d_close_2d_instr)
-   ___SET_STK(1,___R0)
-   ___SET_STK(2,___R4)
-   ___SET_R1(___CLO(___R4,4))
-   ___SET_R2(___FIX(1L))
-   ___SET_R0(___LBL(190))
-   ___ADJFP(8)
-   ___JUMPPRM(___SET_NARGS(2),___PRM__23__23__2d_)
-___DEF_SLBL(190,___L190_c_23_encode_2d_close_2d_instr)
-   ___SET_R4(___STK(-6))
-   ___SET_R0(___STK(-7))
-   ___ADJFP(-8)
-   ___GOTO(___L286_c_23_encode_2d_close_2d_instr)
-___DEF_GLBL(___L308_c_23_encode_2d_close_2d_instr)
+   ___GOTO(___L295_c_23_encode_2d_close_2d_instr)
+___DEF_GLBL(___L310_c_23_encode_2d_close_2d_instr)
    ___SET_R4(___STK(-5))
    ___SET_R0(___STK(-7))
    ___ADJFP(-8)
-___DEF_GLBL(___L309_c_23_encode_2d_close_2d_instr)
+___DEF_GLBL(___L311_c_23_encode_2d_close_2d_instr)
    ___SET_R3(___CLO(___R4,5))
    ___SET_R2(___UNBOX(___R3))
    ___SET_R1(___CLO(___R4,1))
-   ___POLL(191)
-___DEF_SLBL(191,___L191_c_23_encode_2d_close_2d_instr)
+   ___POLL(190)
+___DEF_SLBL(190,___L190_c_23_encode_2d_close_2d_instr)
    ___JUMPPRM(___SET_NARGS(2),___PRM__23__23_apply)
-___DEF_GLBL(___L310_c_23_encode_2d_close_2d_instr)
+___DEF_GLBL(___L312_c_23_encode_2d_close_2d_instr)
    ___SET_STK(1,___R0)
    ___SET_STK(2,___R1)
    ___SET_STK(3,___R4)
    ___SET_R1(___CLO(___R4,4))
    ___SET_R2(___FIX(1L))
-   ___SET_R0(___LBL(158))
+   ___SET_R0(___LBL(167))
    ___ADJFP(8)
    ___JUMPPRM(___SET_NARGS(2),___PRM__23__23__3e__3d_)
-___DEF_GLBL(___L311_c_23_encode_2d_close_2d_instr)
+___DEF_GLBL(___L313_c_23_encode_2d_close_2d_instr)
+   ___SET_STK(1,___R0)
+   ___SET_STK(2,___R4)
+   ___SET_R1(___CLO(___R4,4))
+   ___SET_R2(___FIX(1L))
+   ___SET_R0(___LBL(191))
+   ___ADJFP(8)
+   ___JUMPPRM(___SET_NARGS(2),___PRM__23__23__2d_)
+___DEF_SLBL(191,___L191_c_23_encode_2d_close_2d_instr)
+   ___SET_R4(___STK(-6))
+   ___SET_R0(___STK(-7))
+   ___ADJFP(-8)
+   ___GOTO(___L293_c_23_encode_2d_close_2d_instr)
+___DEF_GLBL(___L314_c_23_encode_2d_close_2d_instr)
    ___SET_STK(1,___R0)
    ___SET_STK(2,___R4)
    ___SET_R1(___CLO(___R4,4))
@@ -20780,41 +22125,41 @@ ___DEF_SLBL(192,___L192_c_23_encode_2d_close_2d_instr)
    ___SET_R4(___STK(-6))
    ___SET_R0(___STK(-7))
    ___ADJFP(-8)
-   ___GOTO(___L284_c_23_encode_2d_close_2d_instr)
-___DEF_GLBL(___L312_c_23_encode_2d_close_2d_instr)
-   ___SET_STK(1,___R0)
-   ___SET_STK(2,___R4)
-   ___SET_R1(___CLO(___R4,4))
-   ___SET_R2(___FIX(1L))
-   ___SET_R0(___LBL(193))
-   ___ADJFP(8)
-   ___JUMPPRM(___SET_NARGS(2),___PRM__23__23__2d_)
-___DEF_SLBL(193,___L193_c_23_encode_2d_close_2d_instr)
-   ___SET_R4(___STK(-6))
-   ___SET_R0(___STK(-7))
-   ___ADJFP(-8)
-   ___GOTO(___L284_c_23_encode_2d_close_2d_instr)
-___DEF_GLBL(___L313_c_23_encode_2d_close_2d_instr)
+   ___GOTO(___L293_c_23_encode_2d_close_2d_instr)
+___DEF_GLBL(___L315_c_23_encode_2d_close_2d_instr)
    ___SET_R4(___STK(-5))
    ___SET_R0(___STK(-7))
    ___ADJFP(-8)
-___DEF_GLBL(___L314_c_23_encode_2d_close_2d_instr)
+___DEF_GLBL(___L316_c_23_encode_2d_close_2d_instr)
    ___SET_R3(___CLO(___R4,5))
    ___SET_R2(___UNBOX(___R3))
    ___SET_R1(___CLO(___R4,1))
-   ___POLL(194)
-___DEF_SLBL(194,___L194_c_23_encode_2d_close_2d_instr)
+   ___POLL(193)
+___DEF_SLBL(193,___L193_c_23_encode_2d_close_2d_instr)
    ___JUMPPRM(___SET_NARGS(2),___PRM__23__23_apply)
-___DEF_GLBL(___L315_c_23_encode_2d_close_2d_instr)
+___DEF_GLBL(___L317_c_23_encode_2d_close_2d_instr)
    ___SET_STK(1,___R0)
    ___SET_STK(2,___R1)
    ___SET_STK(3,___R4)
    ___SET_R1(___CLO(___R4,4))
    ___SET_R2(___FIX(1L))
-   ___SET_R0(___LBL(151))
+   ___SET_R0(___LBL(160))
    ___ADJFP(8)
    ___JUMPPRM(___SET_NARGS(2),___PRM__23__23__3e__3d_)
-___DEF_GLBL(___L316_c_23_encode_2d_close_2d_instr)
+___DEF_GLBL(___L318_c_23_encode_2d_close_2d_instr)
+   ___SET_STK(1,___R0)
+   ___SET_STK(2,___R4)
+   ___SET_R1(___CLO(___R4,4))
+   ___SET_R2(___FIX(1L))
+   ___SET_R0(___LBL(194))
+   ___ADJFP(8)
+   ___JUMPPRM(___SET_NARGS(2),___PRM__23__23__2d_)
+___DEF_SLBL(194,___L194_c_23_encode_2d_close_2d_instr)
+   ___SET_R4(___STK(-6))
+   ___SET_R0(___STK(-7))
+   ___ADJFP(-8)
+   ___GOTO(___L291_c_23_encode_2d_close_2d_instr)
+___DEF_GLBL(___L319_c_23_encode_2d_close_2d_instr)
    ___SET_STK(1,___R0)
    ___SET_STK(2,___R4)
    ___SET_R1(___CLO(___R4,4))
@@ -20826,254 +22171,294 @@ ___DEF_SLBL(195,___L195_c_23_encode_2d_close_2d_instr)
    ___SET_R4(___STK(-6))
    ___SET_R0(___STK(-7))
    ___ADJFP(-8)
-   ___GOTO(___L282_c_23_encode_2d_close_2d_instr)
-___DEF_GLBL(___L317_c_23_encode_2d_close_2d_instr)
-   ___SET_STK(1,___R0)
-   ___SET_STK(2,___R4)
-   ___SET_R1(___CLO(___R4,4))
-   ___SET_R2(___FIX(1L))
-   ___SET_R0(___LBL(196))
-   ___ADJFP(8)
-   ___JUMPPRM(___SET_NARGS(2),___PRM__23__23__2d_)
-___DEF_SLBL(196,___L196_c_23_encode_2d_close_2d_instr)
-   ___SET_R4(___STK(-6))
-   ___SET_R0(___STK(-7))
-   ___ADJFP(-8)
-   ___GOTO(___L282_c_23_encode_2d_close_2d_instr)
-___DEF_GLBL(___L318_c_23_encode_2d_close_2d_instr)
+   ___GOTO(___L291_c_23_encode_2d_close_2d_instr)
+___DEF_GLBL(___L320_c_23_encode_2d_close_2d_instr)
    ___SET_R4(___STK(-5))
    ___SET_R0(___STK(-7))
    ___ADJFP(-8)
-___DEF_GLBL(___L319_c_23_encode_2d_close_2d_instr)
+___DEF_GLBL(___L321_c_23_encode_2d_close_2d_instr)
    ___SET_R3(___CLO(___R4,5))
    ___SET_R2(___UNBOX(___R3))
    ___SET_R1(___CLO(___R4,1))
-   ___POLL(197)
-___DEF_SLBL(197,___L197_c_23_encode_2d_close_2d_instr)
+   ___POLL(196)
+___DEF_SLBL(196,___L196_c_23_encode_2d_close_2d_instr)
    ___JUMPPRM(___SET_NARGS(2),___PRM__23__23_apply)
-___DEF_GLBL(___L320_c_23_encode_2d_close_2d_instr)
+___DEF_GLBL(___L322_c_23_encode_2d_close_2d_instr)
    ___SET_STK(1,___R0)
    ___SET_STK(2,___R1)
    ___SET_STK(3,___R4)
    ___SET_R1(___CLO(___R4,4))
    ___SET_R2(___FIX(1L))
-   ___SET_R0(___LBL(144))
+   ___SET_R0(___LBL(153))
    ___ADJFP(8)
    ___JUMPPRM(___SET_NARGS(2),___PRM__23__23__3e__3d_)
-___DEF_GLBL(___L321_c_23_encode_2d_close_2d_instr)
+___DEF_GLBL(___L323_c_23_encode_2d_close_2d_instr)
+   ___SET_STK(1,___R0)
+   ___SET_STK(2,___R4)
+   ___SET_R1(___CLO(___R4,4))
+   ___SET_R2(___FIX(1L))
+   ___SET_R0(___LBL(197))
+   ___ADJFP(8)
+   ___JUMPPRM(___SET_NARGS(2),___PRM__23__23__2d_)
+___DEF_SLBL(197,___L197_c_23_encode_2d_close_2d_instr)
+   ___SET_R4(___STK(-6))
+   ___SET_R0(___STK(-7))
+   ___ADJFP(-8)
+   ___GOTO(___L289_c_23_encode_2d_close_2d_instr)
+___DEF_GLBL(___L324_c_23_encode_2d_close_2d_instr)
+   ___SET_STK(1,___R0)
+   ___SET_STK(2,___R4)
+   ___SET_R1(___CLO(___R4,4))
+   ___SET_R2(___FIX(1L))
+   ___SET_R0(___LBL(198))
+   ___ADJFP(8)
+   ___JUMPPRM(___SET_NARGS(2),___PRM__23__23__2d_)
+___DEF_SLBL(198,___L198_c_23_encode_2d_close_2d_instr)
+   ___SET_R4(___STK(-6))
+   ___SET_R0(___STK(-7))
+   ___ADJFP(-8)
+   ___GOTO(___L289_c_23_encode_2d_close_2d_instr)
+___DEF_GLBL(___L325_c_23_encode_2d_close_2d_instr)
+   ___SET_R4(___STK(-5))
+   ___SET_R0(___STK(-7))
+   ___ADJFP(-8)
+___DEF_GLBL(___L326_c_23_encode_2d_close_2d_instr)
+   ___SET_R3(___CLO(___R4,5))
+   ___SET_R2(___UNBOX(___R3))
+   ___SET_R1(___CLO(___R4,1))
+   ___POLL(199)
+___DEF_SLBL(199,___L199_c_23_encode_2d_close_2d_instr)
+   ___JUMPPRM(___SET_NARGS(2),___PRM__23__23_apply)
+___DEF_GLBL(___L327_c_23_encode_2d_close_2d_instr)
+   ___SET_STK(1,___R0)
+   ___SET_STK(2,___R1)
+   ___SET_STK(3,___R4)
+   ___SET_R1(___CLO(___R4,4))
+   ___SET_R2(___FIX(1L))
+   ___SET_R0(___LBL(146))
+   ___ADJFP(8)
+   ___JUMPPRM(___SET_NARGS(2),___PRM__23__23__3e__3d_)
+___DEF_GLBL(___L328_c_23_encode_2d_close_2d_instr)
    ___IF(___NOT(___PAIRP(___STK(-5))))
-   ___GOTO(___L324_c_23_encode_2d_close_2d_instr)
+   ___GOTO(___L331_c_23_encode_2d_close_2d_instr)
    ___END_IF
    ___SET_R1(___CAR(___STK(-5)))
    ___IF(___EQP(___SYM_int_2d_opnd,___R1))
-   ___GOTO(___L322_c_23_encode_2d_close_2d_instr)
-   ___END_IF
-   ___IF(___NOT(___POSSIBLYEQUALP(___SYM_int_2d_opnd,___R1)))
-   ___GOTO(___L323_c_23_encode_2d_close_2d_instr)
-   ___END_IF
-   ___IF(___NOT(___EQP(___SYM_int_2d_opnd,___R1)))
-   ___GOTO(___L323_c_23_encode_2d_close_2d_instr)
-   ___END_IF
-___DEF_GLBL(___L322_c_23_encode_2d_close_2d_instr)
-   ___SET_R1(___SYM_int)
-   ___GOTO(___L216_c_23_encode_2d_close_2d_instr)
-___DEF_GLBL(___L323_c_23_encode_2d_close_2d_instr)
-   ___IF(___PAIRP(___STK(-5)))
-   ___GOTO(___L325_c_23_encode_2d_close_2d_instr)
-   ___END_IF
-   ___GOTO(___L328_c_23_encode_2d_close_2d_instr)
-___DEF_GLBL(___L324_c_23_encode_2d_close_2d_instr)
-   ___SET_STK(-3,___R1)
-   ___IF(___NOT(___PAIRP(___STK(-5))))
-   ___GOTO(___L328_c_23_encode_2d_close_2d_instr)
-   ___END_IF
-___DEF_GLBL(___L325_c_23_encode_2d_close_2d_instr)
-   ___SET_R1(___CAR(___STK(-5)))
-   ___IF(___NOT(___EQP(___SYM_mem_2d_opnd,___R1)))
-   ___GOTO(___L327_c_23_encode_2d_close_2d_instr)
-   ___END_IF
-___DEF_GLBL(___L326_c_23_encode_2d_close_2d_instr)
-   ___SET_R1(___SYM_mem)
-   ___GOTO(___L216_c_23_encode_2d_close_2d_instr)
-___DEF_GLBL(___L327_c_23_encode_2d_close_2d_instr)
-   ___IF(___NOT(___POSSIBLYEQUALP(___SYM_mem_2d_opnd,___R1)))
-   ___GOTO(___L328_c_23_encode_2d_close_2d_instr)
-   ___END_IF
-   ___IF(___EQP(___SYM_mem_2d_opnd,___R1))
-   ___GOTO(___L326_c_23_encode_2d_close_2d_instr)
-   ___END_IF
-___DEF_GLBL(___L328_c_23_encode_2d_close_2d_instr)
-   ___IF(___NOT(___PAIRP(___STK(-5))))
-   ___GOTO(___L330_c_23_encode_2d_close_2d_instr)
-   ___END_IF
-   ___SET_R1(___CAR(___STK(-5)))
-   ___IF(___EQP(___SYM_lbl_2d_opnd,___R1))
    ___GOTO(___L329_c_23_encode_2d_close_2d_instr)
    ___END_IF
-   ___IF(___NOT(___POSSIBLYEQUALP(___SYM_lbl_2d_opnd,___R1)))
+   ___IF(___NOT(___POSSIBLYEQUALP(___SYM_int_2d_opnd,___R1)))
    ___GOTO(___L330_c_23_encode_2d_close_2d_instr)
    ___END_IF
-   ___IF(___NOT(___EQP(___SYM_lbl_2d_opnd,___R1)))
+   ___IF(___NOT(___EQP(___SYM_int_2d_opnd,___R1)))
    ___GOTO(___L330_c_23_encode_2d_close_2d_instr)
    ___END_IF
 ___DEF_GLBL(___L329_c_23_encode_2d_close_2d_instr)
-   ___SET_R1(___SYM_lbl)
-   ___GOTO(___L216_c_23_encode_2d_close_2d_instr)
+   ___SET_R1(___SYM_int)
+   ___GOTO(___L223_c_23_encode_2d_close_2d_instr)
 ___DEF_GLBL(___L330_c_23_encode_2d_close_2d_instr)
-   ___IF(___NOT(___PAIRP(___STK(-5))))
+   ___IF(___PAIRP(___STK(-5)))
    ___GOTO(___L332_c_23_encode_2d_close_2d_instr)
    ___END_IF
-   ___SET_R1(___CAR(___STK(-5)))
-   ___IF(___EQP(___SYM_obj_2d_opnd,___R1))
-   ___GOTO(___L331_c_23_encode_2d_close_2d_instr)
-   ___END_IF
-   ___IF(___NOT(___POSSIBLYEQUALP(___SYM_obj_2d_opnd,___R1)))
-   ___GOTO(___L332_c_23_encode_2d_close_2d_instr)
-   ___END_IF
-   ___IF(___NOT(___EQP(___SYM_obj_2d_opnd,___R1)))
-   ___GOTO(___L332_c_23_encode_2d_close_2d_instr)
-   ___END_IF
+   ___GOTO(___L335_c_23_encode_2d_close_2d_instr)
 ___DEF_GLBL(___L331_c_23_encode_2d_close_2d_instr)
-   ___SET_R1(___SYM_lbl)
-   ___GOTO(___L216_c_23_encode_2d_close_2d_instr)
-___DEF_GLBL(___L332_c_23_encode_2d_close_2d_instr)
+   ___SET_STK(-3,___R1)
    ___IF(___NOT(___PAIRP(___STK(-5))))
-   ___GOTO(___L334_c_23_encode_2d_close_2d_instr)
+   ___GOTO(___L335_c_23_encode_2d_close_2d_instr)
    ___END_IF
+___DEF_GLBL(___L332_c_23_encode_2d_close_2d_instr)
    ___SET_R1(___CAR(___STK(-5)))
-   ___IF(___EQP(___SYM_glo_2d_opnd,___R1))
-   ___GOTO(___L333_c_23_encode_2d_close_2d_instr)
-   ___END_IF
-   ___IF(___NOT(___POSSIBLYEQUALP(___SYM_glo_2d_opnd,___R1)))
-   ___GOTO(___L334_c_23_encode_2d_close_2d_instr)
-   ___END_IF
-   ___IF(___NOT(___EQP(___SYM_glo_2d_opnd,___R1)))
+   ___IF(___NOT(___EQP(___SYM_mem_2d_opnd,___R1)))
    ___GOTO(___L334_c_23_encode_2d_close_2d_instr)
    ___END_IF
 ___DEF_GLBL(___L333_c_23_encode_2d_close_2d_instr)
-   ___SET_R1(___SYM_ind)
-   ___GOTO(___L216_c_23_encode_2d_close_2d_instr)
+   ___SET_R1(___SYM_mem)
+   ___GOTO(___L223_c_23_encode_2d_close_2d_instr)
 ___DEF_GLBL(___L334_c_23_encode_2d_close_2d_instr)
-   ___SET_R2(___STK(-5))
-   ___SET_R1(___SUB(8))
-   ___SET_R0(___LBL(198))
-   ___JUMPGLONOTSAFE(___SET_NARGS(2),244,___G_c_23_compiler_2d_internal_2d_error)
-___DEF_SLBL(198,___L198_c_23_encode_2d_close_2d_instr)
-   ___GOTO(___L216_c_23_encode_2d_close_2d_instr)
+   ___IF(___NOT(___POSSIBLYEQUALP(___SYM_mem_2d_opnd,___R1)))
+   ___GOTO(___L335_c_23_encode_2d_close_2d_instr)
+   ___END_IF
+   ___IF(___EQP(___SYM_mem_2d_opnd,___R1))
+   ___GOTO(___L333_c_23_encode_2d_close_2d_instr)
+   ___END_IF
 ___DEF_GLBL(___L335_c_23_encode_2d_close_2d_instr)
-   ___SET_R1(___STK(-3))
-   ___SET_R0(___LBL(199))
-   ___JUMPPRM(___SET_NARGS(2),___PRM__23__23__2a_)
-___DEF_SLBL(199,___L199_c_23_encode_2d_close_2d_instr)
-   ___GOTO(___L215_c_23_encode_2d_close_2d_instr)
-___DEF_SLBL(200,___L200_c_23_encode_2d_close_2d_instr)
-   ___SET_R2(___R1)
-   ___IF(___FIXNUMSP(___FIXNUMSP2(___FIXNUMSP1(___STK(-3)),___R2)))
-   ___GOTO(___L214_c_23_encode_2d_close_2d_instr)
+   ___IF(___NOT(___PAIRP(___STK(-5))))
+   ___GOTO(___L337_c_23_encode_2d_close_2d_instr)
+   ___END_IF
+   ___SET_R1(___CAR(___STK(-5)))
+   ___IF(___EQP(___SYM_lbl_2d_opnd,___R1))
+   ___GOTO(___L336_c_23_encode_2d_close_2d_instr)
+   ___END_IF
+   ___IF(___NOT(___POSSIBLYEQUALP(___SYM_lbl_2d_opnd,___R1)))
+   ___GOTO(___L337_c_23_encode_2d_close_2d_instr)
+   ___END_IF
+   ___IF(___NOT(___EQP(___SYM_lbl_2d_opnd,___R1)))
+   ___GOTO(___L337_c_23_encode_2d_close_2d_instr)
    ___END_IF
 ___DEF_GLBL(___L336_c_23_encode_2d_close_2d_instr)
+   ___SET_R1(___SYM_lbl)
+   ___GOTO(___L223_c_23_encode_2d_close_2d_instr)
+___DEF_GLBL(___L337_c_23_encode_2d_close_2d_instr)
+   ___IF(___NOT(___PAIRP(___STK(-5))))
+   ___GOTO(___L339_c_23_encode_2d_close_2d_instr)
+   ___END_IF
+   ___SET_R1(___CAR(___STK(-5)))
+   ___IF(___EQP(___SYM_obj_2d_opnd,___R1))
+   ___GOTO(___L338_c_23_encode_2d_close_2d_instr)
+   ___END_IF
+   ___IF(___NOT(___POSSIBLYEQUALP(___SYM_obj_2d_opnd,___R1)))
+   ___GOTO(___L339_c_23_encode_2d_close_2d_instr)
+   ___END_IF
+   ___IF(___NOT(___EQP(___SYM_obj_2d_opnd,___R1)))
+   ___GOTO(___L339_c_23_encode_2d_close_2d_instr)
+   ___END_IF
+___DEF_GLBL(___L338_c_23_encode_2d_close_2d_instr)
+   ___SET_R1(___SYM_lbl)
+   ___GOTO(___L223_c_23_encode_2d_close_2d_instr)
+___DEF_GLBL(___L339_c_23_encode_2d_close_2d_instr)
+   ___IF(___NOT(___PAIRP(___STK(-5))))
+   ___GOTO(___L341_c_23_encode_2d_close_2d_instr)
+   ___END_IF
+   ___SET_R1(___CAR(___STK(-5)))
+   ___IF(___EQP(___SYM_glo_2d_opnd,___R1))
+   ___GOTO(___L340_c_23_encode_2d_close_2d_instr)
+   ___END_IF
+   ___IF(___NOT(___POSSIBLYEQUALP(___SYM_glo_2d_opnd,___R1)))
+   ___GOTO(___L341_c_23_encode_2d_close_2d_instr)
+   ___END_IF
+   ___IF(___NOT(___EQP(___SYM_glo_2d_opnd,___R1)))
+   ___GOTO(___L341_c_23_encode_2d_close_2d_instr)
+   ___END_IF
+___DEF_GLBL(___L340_c_23_encode_2d_close_2d_instr)
+   ___SET_R1(___SYM_ind)
+   ___GOTO(___L223_c_23_encode_2d_close_2d_instr)
+___DEF_GLBL(___L341_c_23_encode_2d_close_2d_instr)
+   ___SET_R2(___STK(-5))
+   ___SET_R1(___SUB(8))
+   ___SET_R0(___LBL(200))
+   ___JUMPGLONOTSAFE(___SET_NARGS(2),243,___G_c_23_compiler_2d_internal_2d_error)
+___DEF_SLBL(200,___L200_c_23_encode_2d_close_2d_instr)
+   ___GOTO(___L223_c_23_encode_2d_close_2d_instr)
+___DEF_GLBL(___L342_c_23_encode_2d_close_2d_instr)
+   ___SET_R1(___STK(-3))
+   ___SET_R0(___LBL(201))
+   ___JUMPPRM(___SET_NARGS(2),___PRM__23__23__2a_)
+___DEF_SLBL(201,___L201_c_23_encode_2d_close_2d_instr)
+   ___GOTO(___L222_c_23_encode_2d_close_2d_instr)
+___DEF_SLBL(202,___L202_c_23_encode_2d_close_2d_instr)
+   ___SET_R2(___R1)
+   ___IF(___FIXNUMSP(___FIXNUMSP2(___FIXNUMSP1(___STK(-3)),___R2)))
+   ___GOTO(___L221_c_23_encode_2d_close_2d_instr)
+   ___END_IF
+___DEF_GLBL(___L343_c_23_encode_2d_close_2d_instr)
    ___IF(___NOT(___IFLONUMSP(___IFLONUMSP2(___IFLONUMSP1(___STK(-3)),___R2))))
-   ___GOTO(___L337_c_23_encode_2d_close_2d_instr)
+   ___GOTO(___L344_c_23_encode_2d_close_2d_instr)
    ___END_IF
    ___SET_F64(___F64V1,___F64UNBOXI(___STK(-3)))
    ___SET_F64(___F64V2,___F64UNBOXI(___R2))
    ___SET_F64(___F64V3,___F64MUL(___F64V1,___F64V2))
    ___SET_R1(___F64BOX(___F64V3))
-   ___CHECK_HEAP_FLO(201,4096)
-___DEF_SLBL(201,___L201_c_23_encode_2d_close_2d_instr)
-   ___GOTO(___L215_c_23_encode_2d_close_2d_instr)
-___DEF_GLBL(___L337_c_23_encode_2d_close_2d_instr)
-   ___SET_R1(___STK(-3))
-   ___SET_R0(___LBL(202))
-   ___JUMPPRM(___SET_NARGS(2),___PRM__23__23__2a_)
-___DEF_SLBL(202,___L202_c_23_encode_2d_close_2d_instr)
-   ___GOTO(___L215_c_23_encode_2d_close_2d_instr)
-___DEF_GLBL(___L338_c_23_encode_2d_close_2d_instr)
-   ___SET_R3(___R1)
-   ___SET_R2(___STK(-9))
-   ___SET_R1(___FIX(2L))
-   ___SET_R0(___LBL(29))
-   ___JUMPPRM(___SET_NARGS(3),___PRM__23__23__2b_)
-___DEF_GLBL(___L339_c_23_encode_2d_close_2d_instr)
-   ___SET_R3(___R1)
-   ___SET_R2(___STK(-9))
-   ___SET_R1(___FIX(2L))
-   ___SET_R0(___LBL(200))
-   ___JUMPPRM(___SET_NARGS(3),___PRM__23__23__2b_)
-___DEF_GLBL(___L340_c_23_encode_2d_close_2d_instr)
-   ___SET_R3(___R1)
-   ___SET_R2(___STK(-9))
-   ___SET_R1(___FIX(2L))
-   ___SET_R0(___LBL(203))
-   ___JUMPPRM(___SET_NARGS(3),___PRM__23__23__2b_)
+   ___CHECK_HEAP_FLO(203,4096)
 ___DEF_SLBL(203,___L203_c_23_encode_2d_close_2d_instr)
+   ___GOTO(___L222_c_23_encode_2d_close_2d_instr)
+___DEF_GLBL(___L344_c_23_encode_2d_close_2d_instr)
+   ___SET_R1(___STK(-3))
+   ___SET_R0(___LBL(204))
+   ___JUMPPRM(___SET_NARGS(2),___PRM__23__23__2a_)
+___DEF_SLBL(204,___L204_c_23_encode_2d_close_2d_instr)
+   ___GOTO(___L222_c_23_encode_2d_close_2d_instr)
+___DEF_GLBL(___L345_c_23_encode_2d_close_2d_instr)
+   ___SET_R3(___R1)
+   ___SET_R2(___STK(-9))
+   ___SET_R1(___FIX(2L))
+   ___SET_R0(___LBL(31))
+   ___JUMPPRM(___SET_NARGS(3),___PRM__23__23__2b_)
+___DEF_GLBL(___L346_c_23_encode_2d_close_2d_instr)
+   ___SET_R3(___R1)
+   ___SET_R2(___STK(-9))
+   ___SET_R1(___FIX(2L))
+   ___SET_R0(___LBL(202))
+   ___JUMPPRM(___SET_NARGS(3),___PRM__23__23__2b_)
+___DEF_GLBL(___L347_c_23_encode_2d_close_2d_instr)
+   ___SET_R3(___R1)
+   ___SET_R2(___STK(-9))
+   ___SET_R1(___FIX(2L))
+   ___SET_R0(___LBL(205))
+   ___JUMPPRM(___SET_NARGS(3),___PRM__23__23__2b_)
+___DEF_SLBL(205,___L205_c_23_encode_2d_close_2d_instr)
    ___SET_R2(___R1)
    ___IF(___FIXNUMSP(___FIXNUMSP2(___FIXNUMSP1(___STK(-3)),___R2)))
-   ___GOTO(___L214_c_23_encode_2d_close_2d_instr)
+   ___GOTO(___L221_c_23_encode_2d_close_2d_instr)
    ___END_IF
-   ___GOTO(___L336_c_23_encode_2d_close_2d_instr)
-___DEF_SLBL(204,___L204_c_23_encode_2d_close_2d_instr)
+   ___GOTO(___L343_c_23_encode_2d_close_2d_instr)
+___DEF_SLBL(206,___L206_c_23_encode_2d_close_2d_instr)
    ___SET_R1(___CONS(___STK(-4),___R1))
    ___ADJFP(-7)
-   ___CHECK_HEAP(205,4096)
-___DEF_SLBL(205,___L205_c_23_encode_2d_close_2d_instr)
+   ___CHECK_HEAP(207,4096)
+___DEF_SLBL(207,___L207_c_23_encode_2d_close_2d_instr)
    ___ADJFP(-1)
    ___JUMPRET(___STK(1))
-___DEF_GLBL(___L341_c_23_encode_2d_close_2d_instr)
+___DEF_GLBL(___L348_c_23_encode_2d_close_2d_instr)
    ___SET_R1(___NUL)
    ___JUMPRET(___R0)
-___DEF_GLBL(___L342_c_23_encode_2d_close_2d_instr)
+___DEF_GLBL(___L349_c_23_encode_2d_close_2d_instr)
    ___IF(___NOT(___EQP(___R1,___SYM_x86_2d_64)))
-   ___GOTO(___L345_c_23_encode_2d_close_2d_instr)
+   ___GOTO(___L352_c_23_encode_2d_close_2d_instr)
    ___END_IF
    ___IF(___NOT(___FIXNUMP(___BIGFIX(32,281474975733247LL))))
-   ___GOTO(___L344_c_23_encode_2d_close_2d_instr)
+   ___GOTO(___L351_c_23_encode_2d_close_2d_instr)
    ___END_IF
    ___IF(___FIXMULPCONSTX_NOTFALSEP(___R1,___FIX(256L),___BIGFIX(32,281474975733247LL)))
-   ___GOTO(___L343_c_23_encode_2d_close_2d_instr)
+   ___GOTO(___L350_c_23_encode_2d_close_2d_instr)
    ___END_IF
    ___SET_R1(___FAL)
    ___SET_R1(___BIGFIX(33,72057593787711232LL))
-___DEF_GLBL(___L343_c_23_encode_2d_close_2d_instr)
+___DEF_GLBL(___L350_c_23_encode_2d_close_2d_instr)
    ___SET_R1(___CONS(___R1,___NUL))
-   ___CHECK_HEAP(206,4096)
-___DEF_SLBL(206,___L206_c_23_encode_2d_close_2d_instr)
-   ___GOTO(___L209_c_23_encode_2d_close_2d_instr)
-___DEF_GLBL(___L344_c_23_encode_2d_close_2d_instr)
+   ___CHECK_HEAP(208,4096)
+___DEF_SLBL(208,___L208_c_23_encode_2d_close_2d_instr)
+   ___GOTO(___L211_c_23_encode_2d_close_2d_instr)
+___DEF_GLBL(___L351_c_23_encode_2d_close_2d_instr)
    ___SET_R1(___BIGFIX(33,72057593787711232LL))
-   ___GOTO(___L343_c_23_encode_2d_close_2d_instr)
-___DEF_GLBL(___L345_c_23_encode_2d_close_2d_instr)
+   ___GOTO(___L350_c_23_encode_2d_close_2d_instr)
+___DEF_GLBL(___L352_c_23_encode_2d_close_2d_instr)
    ___IF(___NOT(___EQP(___R1,___SYM_arm)))
-   ___GOTO(___L346_c_23_encode_2d_close_2d_instr)
+   ___GOTO(___L353_c_23_encode_2d_close_2d_instr)
    ___END_IF
    ___SET_R1(___SUB(34))
-   ___SET_R0(___LBL(207))
-   ___JUMPGLONOTSAFE(___SET_NARGS(1),244,___G_c_23_compiler_2d_internal_2d_error)
-___DEF_SLBL(207,___L207_c_23_encode_2d_close_2d_instr)
-   ___GOTO(___L209_c_23_encode_2d_close_2d_instr)
-___DEF_GLBL(___L346_c_23_encode_2d_close_2d_instr)
+   ___SET_R0(___LBL(209))
+   ___JUMPGLONOTSAFE(___SET_NARGS(1),243,___G_c_23_compiler_2d_internal_2d_error)
+___DEF_SLBL(209,___L209_c_23_encode_2d_close_2d_instr)
+   ___GOTO(___L211_c_23_encode_2d_close_2d_instr)
+___DEF_GLBL(___L353_c_23_encode_2d_close_2d_instr)
    ___SET_R1(___SUB(35))
    ___SET_R0(___LBL(13))
-   ___JUMPGLONOTSAFE(___SET_NARGS(1),243,___G_c_23_compiler_2d_error)
+   ___JUMPGLONOTSAFE(___SET_NARGS(1),242,___G_c_23_compiler_2d_error)
 ___END_P_SW
 ___END_P_COD
 
 #undef ___PH_PROC
 #define ___PH_PROC ___H_c_23_encode_2d_switch_2d_instr
 #undef ___PH_LBL0
-#define ___PH_LBL0 1669
+#define ___PH_LBL0 1684
 #undef ___PD_ALL
 #define ___PD_ALL ___D_FP ___D_R1 ___D_R4
 #undef ___PR_ALL
 #define ___PR_ALL ___R_FP ___R_R1 ___R_R4
 #undef ___PW_ALL
 #define ___PW_ALL ___W_FP ___W_R1 ___W_R4
+#undef ___PV_ALL
+#define ___PV_ALL ___V_FP ___V_R1 ___V_R4
+#undef ___PF_ALL
+#define ___PF_ALL ___F_FP ___F_R1 ___F_R4
+#undef ___PS_ALL
+#define ___PS_ALL ___S_FP ___S_R1 ___S_R4
 ___BEGIN_P_COD
 ___BEGIN_P_HLBL
-___DEF_P_HLBL_INTRO
+___DEF_P_HLBL(___L_c_23_encode_2d_switch_2d_instr)
 ___DEF_P_HLBL(___L0_c_23_encode_2d_switch_2d_instr)
 ___DEF_P_HLBL(___L1_c_23_encode_2d_switch_2d_instr)
 ___END_P_HLBL
+___FIXED_ENTRY(___L_c_23_encode_2d_switch_2d_instr)
 ___BEGIN_P_SW
 ___DEF_SLBL(0,___L0_c_23_encode_2d_switch_2d_instr)
    ___IF_NARGS_EQ(4,___NOTHING)
@@ -21083,29 +22468,36 @@ ___DEF_GLBL(___L_c_23_encode_2d_switch_2d_instr)
    ___POLL(1)
 ___DEF_SLBL(1,___L1_c_23_encode_2d_switch_2d_instr)
    ___ADJFP(-1)
-   ___JUMPGLONOTSAFE(___SET_NARGS(1),244,___G_c_23_compiler_2d_internal_2d_error)
+   ___JUMPGLONOTSAFE(___SET_NARGS(1),243,___G_c_23_compiler_2d_internal_2d_error)
 ___END_P_SW
 ___END_P_COD
 
 #undef ___PH_PROC
 #define ___PH_PROC ___H_c_23_get_2d_code_2d_list
 #undef ___PH_LBL0
-#define ___PH_LBL0 1672
+#define ___PH_LBL0 1687
 #undef ___PD_ALL
 #define ___PD_ALL ___D_FP ___D_R0 ___D_R1 ___D_R4
 #undef ___PR_ALL
 #define ___PR_ALL ___R_FP ___R_R0 ___R_R1 ___R_R4
 #undef ___PW_ALL
 #define ___PW_ALL ___W_FP ___W_R0 ___W_R1 ___W_R4
+#undef ___PV_ALL
+#define ___PV_ALL ___V_FP ___V_R0 ___V_R1 ___V_R4
+#undef ___PF_ALL
+#define ___PF_ALL ___F_FP ___F_R0 ___F_R1 ___F_R4
+#undef ___PS_ALL
+#define ___PS_ALL ___S_FP ___S_R0 ___S_R1 ___S_R4
 ___BEGIN_P_COD
 ___BEGIN_P_HLBL
-___DEF_P_HLBL_INTRO
+___DEF_P_HLBL(___L_c_23_get_2d_code_2d_list)
 ___DEF_P_HLBL(___L0_c_23_get_2d_code_2d_list)
 ___DEF_P_HLBL(___L1_c_23_get_2d_code_2d_list)
 ___DEF_P_HLBL(___L2_c_23_get_2d_code_2d_list)
 ___DEF_P_HLBL(___L3_c_23_get_2d_code_2d_list)
 ___DEF_P_HLBL(___L4_c_23_get_2d_code_2d_list)
 ___END_P_HLBL
+___FIXED_ENTRY(___L_c_23_get_2d_code_2d_list)
 ___BEGIN_P_SW
 ___DEF_SLBL(0,___L0_c_23_get_2d_code_2d_list)
    ___IF_NARGS_EQ(1,___NOTHING)
@@ -21116,12 +22508,12 @@ ___DEF_GLBL(___L_c_23_get_2d_code_2d_list)
    ___POLL(1)
 ___DEF_SLBL(1,___L1_c_23_get_2d_code_2d_list)
    ___SET_R0(___LBL(2))
-   ___JUMPGLONOTSAFE(___SET_NARGS(1),291,___G_c_23_proc_2d_obj_2d_code)
+   ___JUMPGLONOTSAFE(___SET_NARGS(1),290,___G_c_23_proc_2d_obj_2d_code)
 ___DEF_SLBL(2,___L2_c_23_get_2d_code_2d_list)
    ___SET_STK(-2,___R1)
    ___SET_R0(___LBL(3))
    ___ADJFP(4)
-   ___JUMPGLONOTSAFE(___SET_NARGS(1),233,___G_c_23_bbs_3f_)
+   ___JUMPGLONOTSAFE(___SET_NARGS(1),232,___G_c_23_bbs_3f_)
 ___DEF_SLBL(3,___L3_c_23_get_2d_code_2d_list)
    ___IF(___NOT(___NOTFALSEP(___R1)))
    ___GOTO(___L5_c_23_get_2d_code_2d_list)
@@ -21131,7 +22523,7 @@ ___DEF_SLBL(3,___L3_c_23_get_2d_code_2d_list)
    ___POLL(4)
 ___DEF_SLBL(4,___L4_c_23_get_2d_code_2d_list)
    ___ADJFP(-8)
-   ___JUMPGLONOTSAFE(___SET_NARGS(1),231,___G_c_23_bbs_2d__3e_code_2d_list)
+   ___JUMPGLONOTSAFE(___SET_NARGS(1),230,___G_c_23_bbs_2d__3e_code_2d_list)
 ___DEF_GLBL(___L5_c_23_get_2d_code_2d_list)
    ___SET_R1(___FAL)
    ___ADJFP(-8)
@@ -21142,16 +22534,22 @@ ___END_P_COD
 #undef ___PH_PROC
 #define ___PH_PROC ___H_c_23_get_2d_bb
 #undef ___PH_LBL0
-#define ___PH_LBL0 1678
+#define ___PH_LBL0 1693
 #undef ___PD_ALL
 #define ___PD_ALL ___D_FP ___D_R0 ___D_R1 ___D_R2 ___D_R4 ___D_F64(___F64V1) ___D_F64(___F64V2)
 #undef ___PR_ALL
 #define ___PR_ALL ___R_FP ___R_R0 ___R_R1 ___R_R2 ___R_R4
 #undef ___PW_ALL
 #define ___PW_ALL ___W_FP ___W_R0 ___W_R1 ___W_R2 ___W_R4
+#undef ___PV_ALL
+#define ___PV_ALL ___V_FP ___V_R0 ___V_R1 ___V_R2 ___V_R4 ___D_F64(___F64V1) ___D_F64(___F64V2)
+#undef ___PF_ALL
+#define ___PF_ALL ___F_FP ___F_R0 ___F_R1 ___F_R2 ___F_R4
+#undef ___PS_ALL
+#define ___PS_ALL ___S_FP ___S_R0 ___S_R1 ___S_R2 ___S_R4
 ___BEGIN_P_COD
 ___BEGIN_P_HLBL
-___DEF_P_HLBL_INTRO
+___DEF_P_HLBL(___L_c_23_get_2d_bb)
 ___DEF_P_HLBL(___L0_c_23_get_2d_bb)
 ___DEF_P_HLBL(___L1_c_23_get_2d_bb)
 ___DEF_P_HLBL(___L2_c_23_get_2d_bb)
@@ -21161,6 +22559,7 @@ ___DEF_P_HLBL(___L5_c_23_get_2d_bb)
 ___DEF_P_HLBL(___L6_c_23_get_2d_bb)
 ___DEF_P_HLBL(___L7_c_23_get_2d_bb)
 ___END_P_HLBL
+___FIXED_ENTRY(___L_c_23_get_2d_bb)
 ___BEGIN_P_SW
 ___DEF_SLBL(0,___L0_c_23_get_2d_bb)
    ___IF_NARGS_EQ(2,___NOTHING)
@@ -21172,21 +22571,21 @@ ___DEF_GLBL(___L_c_23_get_2d_bb)
    ___POLL(1)
 ___DEF_SLBL(1,___L1_c_23_get_2d_bb)
    ___SET_R0(___LBL(2))
-   ___JUMPGLONOTSAFE(___SET_NARGS(1),291,___G_c_23_proc_2d_obj_2d_code)
+   ___JUMPGLONOTSAFE(___SET_NARGS(1),290,___G_c_23_proc_2d_obj_2d_code)
 ___DEF_SLBL(2,___L2_c_23_get_2d_bb)
    ___SET_STK(-5,___R1)
    ___SET_R0(___LBL(3))
-   ___JUMPGLONOTSAFE(___SET_NARGS(1),233,___G_c_23_bbs_3f_)
+   ___JUMPGLONOTSAFE(___SET_NARGS(1),232,___G_c_23_bbs_3f_)
 ___DEF_SLBL(3,___L3_c_23_get_2d_bb)
    ___IF(___NOT(___NOTFALSEP(___R1)))
    ___GOTO(___L10_c_23_get_2d_bb)
    ___END_IF
    ___SET_R1(___STK(-5))
    ___SET_R0(___LBL(4))
-   ___JUMPGLONOTSAFE(___SET_NARGS(1),232,___G_c_23_bbs_2d_basic_2d_blocks)
+   ___JUMPGLONOTSAFE(___SET_NARGS(1),231,___G_c_23_bbs_2d_basic_2d_blocks)
 ___DEF_SLBL(4,___L4_c_23_get_2d_bb)
    ___SET_R0(___LBL(5))
-   ___JUMPGLONOTSAFE(___SET_NARGS(1),303,___G_c_23_stretchable_2d_vector_2d_length)
+   ___JUMPGLONOTSAFE(___SET_NARGS(1),302,___G_c_23_stretchable_2d_vector_2d_length)
 ___DEF_SLBL(5,___L5_c_23_get_2d_bb)
    ___IF(___NOT(___FIXNUMSP(___FIXNUMSP2(___FIXNUMSP1(___STK(-6)),___R1))))
    ___GOTO(___L9_c_23_get_2d_bb)
@@ -21206,7 +22605,7 @@ ___DEF_GLBL(___L8_c_23_get_2d_bb)
    ___POLL(7)
 ___DEF_SLBL(7,___L7_c_23_get_2d_bb)
    ___ADJFP(-8)
-   ___JUMPGLONOTSAFE(___SET_NARGS(2),284,___G_c_23_lbl_2d_num_2d__3e_bb)
+   ___JUMPGLONOTSAFE(___SET_NARGS(2),283,___G_c_23_lbl_2d_num_2d__3e_bb)
 ___DEF_GLBL(___L9_c_23_get_2d_bb)
    ___IF(___NOT(___IFLONUMSP(___IFLONUMSP2(___IFLONUMSP1(___STK(-6)),___R1))))
    ___GOTO(___L11_c_23_get_2d_bb)
@@ -21231,19 +22630,26 @@ ___END_P_COD
 #undef ___PH_PROC
 #define ___PH_PROC ___H_c_23_get_2d_parent_2d_proc_2d_label
 #undef ___PH_LBL0
-#define ___PH_LBL0 1687
+#define ___PH_LBL0 1702
 #undef ___PD_ALL
 #define ___PD_ALL ___D_FP ___D_R3
 #undef ___PR_ALL
 #define ___PR_ALL ___R_FP ___R_R3
 #undef ___PW_ALL
 #define ___PW_ALL ___W_R3
+#undef ___PV_ALL
+#define ___PV_ALL ___V_FP ___V_R3
+#undef ___PF_ALL
+#define ___PF_ALL ___F_FP ___F_R3
+#undef ___PS_ALL
+#define ___PS_ALL ___S_R3
 ___BEGIN_P_COD
 ___BEGIN_P_HLBL
-___DEF_P_HLBL_INTRO
+___DEF_P_HLBL(___L_c_23_get_2d_parent_2d_proc_2d_label)
 ___DEF_P_HLBL(___L0_c_23_get_2d_parent_2d_proc_2d_label)
 ___DEF_P_HLBL(___L1_c_23_get_2d_parent_2d_proc_2d_label)
 ___END_P_HLBL
+___FIXED_ENTRY(___L_c_23_get_2d_parent_2d_proc_2d_label)
 ___BEGIN_P_SW
 ___DEF_SLBL(0,___L0_c_23_get_2d_parent_2d_proc_2d_label)
    ___IF_NARGS_EQ(2,___NOTHING)
@@ -21252,28 +22658,35 @@ ___DEF_GLBL(___L_c_23_get_2d_parent_2d_proc_2d_label)
    ___SET_R3(___FIX(1L))
    ___POLL(1)
 ___DEF_SLBL(1,___L1_c_23_get_2d_parent_2d_proc_2d_label)
-   ___JUMPINT(___SET_NARGS(3),___PRC(149),___L_c_23_get_2d_proc_2d_label)
+   ___JUMPINTFIXED(___SET_NARGS(3),___PRC(149),___L_c_23_get_2d_proc_2d_label,___H_c_23_get_2d_proc_2d_label)
 ___END_P_SW
 ___END_P_COD
 
 #undef ___PH_PROC
 #define ___PH_PROC ___H_c_23_proc_2d_lbl_2d_frame_2d_size
 #undef ___PH_LBL0
-#define ___PH_LBL0 1690
+#define ___PH_LBL0 1705
 #undef ___PD_ALL
 #define ___PD_ALL ___D_FP ___D_R0 ___D_R4
 #undef ___PR_ALL
 #define ___PR_ALL ___R_FP ___R_R0 ___R_R4
 #undef ___PW_ALL
 #define ___PW_ALL ___W_FP ___W_R0 ___W_R4
+#undef ___PV_ALL
+#define ___PV_ALL ___V_FP ___V_R0 ___V_R4
+#undef ___PF_ALL
+#define ___PF_ALL ___F_FP ___F_R0 ___F_R4
+#undef ___PS_ALL
+#define ___PS_ALL ___S_FP ___S_R0 ___S_R4
 ___BEGIN_P_COD
 ___BEGIN_P_HLBL
-___DEF_P_HLBL_INTRO
+___DEF_P_HLBL(___L_c_23_proc_2d_lbl_2d_frame_2d_size)
 ___DEF_P_HLBL(___L0_c_23_proc_2d_lbl_2d_frame_2d_size)
 ___DEF_P_HLBL(___L1_c_23_proc_2d_lbl_2d_frame_2d_size)
 ___DEF_P_HLBL(___L2_c_23_proc_2d_lbl_2d_frame_2d_size)
 ___DEF_P_HLBL(___L3_c_23_proc_2d_lbl_2d_frame_2d_size)
 ___END_P_HLBL
+___FIXED_ENTRY(___L_c_23_proc_2d_lbl_2d_frame_2d_size)
 ___BEGIN_P_SW
 ___DEF_SLBL(0,___L0_c_23_proc_2d_lbl_2d_frame_2d_size)
    ___IF_NARGS_EQ(1,___NOTHING)
@@ -21284,34 +22697,41 @@ ___DEF_GLBL(___L_c_23_proc_2d_lbl_2d_frame_2d_size)
    ___POLL(1)
 ___DEF_SLBL(1,___L1_c_23_proc_2d_lbl_2d_frame_2d_size)
    ___SET_R0(___LBL(2))
-   ___JUMPGLONOTSAFE(___SET_NARGS(1),241,___G_c_23_code_2d_bb)
+   ___JUMPGLONOTSAFE(___SET_NARGS(1),240,___G_c_23_code_2d_bb)
 ___DEF_SLBL(2,___L2_c_23_proc_2d_lbl_2d_frame_2d_size)
    ___SET_R0(___STK(-3))
    ___POLL(3)
 ___DEF_SLBL(3,___L3_c_23_proc_2d_lbl_2d_frame_2d_size)
    ___ADJFP(-4)
-   ___JUMPGLONOTSAFE(___SET_NARGS(1),225,___G_c_23_bb_2d_entry_2d_frame_2d_size)
+   ___JUMPGLONOTSAFE(___SET_NARGS(1),224,___G_c_23_bb_2d_entry_2d_frame_2d_size)
 ___END_P_SW
 ___END_P_COD
 
 #undef ___PH_PROC
 #define ___PH_PROC ___H_c_23_proc_2d_jmp_2d_frame_2d_size
 #undef ___PH_LBL0
-#define ___PH_LBL0 1695
+#define ___PH_LBL0 1710
 #undef ___PD_ALL
 #define ___PD_ALL ___D_FP ___D_R0 ___D_R4
 #undef ___PR_ALL
 #define ___PR_ALL ___R_FP ___R_R0 ___R_R4
 #undef ___PW_ALL
 #define ___PW_ALL ___W_FP ___W_R0 ___W_R4
+#undef ___PV_ALL
+#define ___PV_ALL ___V_FP ___V_R0 ___V_R4
+#undef ___PF_ALL
+#define ___PF_ALL ___F_FP ___F_R0 ___F_R4
+#undef ___PS_ALL
+#define ___PS_ALL ___S_FP ___S_R0 ___S_R4
 ___BEGIN_P_COD
 ___BEGIN_P_HLBL
-___DEF_P_HLBL_INTRO
+___DEF_P_HLBL(___L_c_23_proc_2d_jmp_2d_frame_2d_size)
 ___DEF_P_HLBL(___L0_c_23_proc_2d_jmp_2d_frame_2d_size)
 ___DEF_P_HLBL(___L1_c_23_proc_2d_jmp_2d_frame_2d_size)
 ___DEF_P_HLBL(___L2_c_23_proc_2d_jmp_2d_frame_2d_size)
 ___DEF_P_HLBL(___L3_c_23_proc_2d_jmp_2d_frame_2d_size)
 ___END_P_HLBL
+___FIXED_ENTRY(___L_c_23_proc_2d_jmp_2d_frame_2d_size)
 ___BEGIN_P_SW
 ___DEF_SLBL(0,___L0_c_23_proc_2d_jmp_2d_frame_2d_size)
    ___IF_NARGS_EQ(1,___NOTHING)
@@ -21322,34 +22742,41 @@ ___DEF_GLBL(___L_c_23_proc_2d_jmp_2d_frame_2d_size)
    ___POLL(1)
 ___DEF_SLBL(1,___L1_c_23_proc_2d_jmp_2d_frame_2d_size)
    ___SET_R0(___LBL(2))
-   ___JUMPGLONOTSAFE(___SET_NARGS(1),241,___G_c_23_code_2d_bb)
+   ___JUMPGLONOTSAFE(___SET_NARGS(1),240,___G_c_23_code_2d_bb)
 ___DEF_SLBL(2,___L2_c_23_proc_2d_jmp_2d_frame_2d_size)
    ___SET_R0(___STK(-3))
    ___POLL(3)
 ___DEF_SLBL(3,___L3_c_23_proc_2d_jmp_2d_frame_2d_size)
    ___ADJFP(-4)
-   ___JUMPGLONOTSAFE(___SET_NARGS(1),226,___G_c_23_bb_2d_exit_2d_frame_2d_size)
+   ___JUMPGLONOTSAFE(___SET_NARGS(1),225,___G_c_23_bb_2d_exit_2d_frame_2d_size)
 ___END_P_SW
 ___END_P_COD
 
 #undef ___PH_PROC
 #define ___PH_PROC ___H_c_23_proc_2d_frame_2d_slots_2d_gained
 #undef ___PH_LBL0
-#define ___PH_LBL0 1700
+#define ___PH_LBL0 1715
 #undef ___PD_ALL
 #define ___PD_ALL ___D_FP ___D_R0 ___D_R4
 #undef ___PR_ALL
 #define ___PR_ALL ___R_FP ___R_R0 ___R_R4
 #undef ___PW_ALL
 #define ___PW_ALL ___W_FP ___W_R0 ___W_R4
+#undef ___PV_ALL
+#define ___PV_ALL ___V_FP ___V_R0 ___V_R4
+#undef ___PF_ALL
+#define ___PF_ALL ___F_FP ___F_R0 ___F_R4
+#undef ___PS_ALL
+#define ___PS_ALL ___S_FP ___S_R0 ___S_R4
 ___BEGIN_P_COD
 ___BEGIN_P_HLBL
-___DEF_P_HLBL_INTRO
+___DEF_P_HLBL(___L_c_23_proc_2d_frame_2d_slots_2d_gained)
 ___DEF_P_HLBL(___L0_c_23_proc_2d_frame_2d_slots_2d_gained)
 ___DEF_P_HLBL(___L1_c_23_proc_2d_frame_2d_slots_2d_gained)
 ___DEF_P_HLBL(___L2_c_23_proc_2d_frame_2d_slots_2d_gained)
 ___DEF_P_HLBL(___L3_c_23_proc_2d_frame_2d_slots_2d_gained)
 ___END_P_HLBL
+___FIXED_ENTRY(___L_c_23_proc_2d_frame_2d_slots_2d_gained)
 ___BEGIN_P_SW
 ___DEF_SLBL(0,___L0_c_23_proc_2d_frame_2d_slots_2d_gained)
    ___IF_NARGS_EQ(1,___NOTHING)
@@ -21360,32 +22787,39 @@ ___DEF_GLBL(___L_c_23_proc_2d_frame_2d_slots_2d_gained)
    ___POLL(1)
 ___DEF_SLBL(1,___L1_c_23_proc_2d_frame_2d_slots_2d_gained)
    ___SET_R0(___LBL(2))
-   ___JUMPGLONOTSAFE(___SET_NARGS(1),241,___G_c_23_code_2d_bb)
+   ___JUMPGLONOTSAFE(___SET_NARGS(1),240,___G_c_23_code_2d_bb)
 ___DEF_SLBL(2,___L2_c_23_proc_2d_frame_2d_slots_2d_gained)
    ___SET_R0(___STK(-3))
    ___POLL(3)
 ___DEF_SLBL(3,___L3_c_23_proc_2d_frame_2d_slots_2d_gained)
    ___ADJFP(-4)
-   ___JUMPGLONOTSAFE(___SET_NARGS(1),230,___G_c_23_bb_2d_slots_2d_gained)
+   ___JUMPGLONOTSAFE(___SET_NARGS(1),229,___G_c_23_bb_2d_slots_2d_gained)
 ___END_P_SW
 ___END_P_COD
 
 #undef ___PH_PROC
 #define ___PH_PROC ___H_c_23_label_2d_instr_2d_label
 #undef ___PH_LBL0
-#define ___PH_LBL0 1705
+#define ___PH_LBL0 1720
 #undef ___PD_ALL
 #define ___PD_ALL ___D_FP
 #undef ___PR_ALL
 #define ___PR_ALL ___R_FP
 #undef ___PW_ALL
 #define ___PW_ALL
+#undef ___PV_ALL
+#define ___PV_ALL ___V_FP
+#undef ___PF_ALL
+#define ___PF_ALL ___F_FP
+#undef ___PS_ALL
+#define ___PS_ALL
 ___BEGIN_P_COD
 ___BEGIN_P_HLBL
-___DEF_P_HLBL_INTRO
+___DEF_P_HLBL(___L_c_23_label_2d_instr_2d_label)
 ___DEF_P_HLBL(___L0_c_23_label_2d_instr_2d_label)
 ___DEF_P_HLBL(___L1_c_23_label_2d_instr_2d_label)
 ___END_P_HLBL
+___FIXED_ENTRY(___L_c_23_label_2d_instr_2d_label)
 ___BEGIN_P_SW
 ___DEF_SLBL(0,___L0_c_23_label_2d_instr_2d_label)
    ___IF_NARGS_EQ(3,___NOTHING)
@@ -21393,14 +22827,14 @@ ___DEF_SLBL(0,___L0_c_23_label_2d_instr_2d_label)
 ___DEF_GLBL(___L_c_23_label_2d_instr_2d_label)
    ___POLL(1)
 ___DEF_SLBL(1,___L1_c_23_label_2d_instr_2d_label)
-   ___JUMPINT(___SET_NARGS(3),___PRC(149),___L_c_23_get_2d_proc_2d_label)
+   ___JUMPINTFIXED(___SET_NARGS(3),___PRC(149),___L_c_23_get_2d_proc_2d_label,___H_c_23_get_2d_proc_2d_label)
 ___END_P_SW
 ___END_P_COD
 
 #undef ___PH_PROC
 #define ___PH_PROC ___H_c_23_get_2d_processor_2d_state_2d_field
 #undef ___PH_LBL0
-#define ___PH_LBL0 1708
+#define ___PH_LBL0 1723
 #undef ___PD_ALL
 #define ___PD_ALL ___D_HEAP ___D_FP ___D_R0 ___D_R1 ___D_R2 ___D_R3 ___D_R4 ___D_F64(___F64V1) ___D_F64( \
 ___F64V2) ___D_F64(___F64V3) ___D_F64(___F64V4) ___D_F64(___F64V5)
@@ -21408,9 +22842,16 @@ ___F64V2) ___D_F64(___F64V3) ___D_F64(___F64V4) ___D_F64(___F64V5)
 #define ___PR_ALL ___R_HEAP ___R_FP ___R_R0 ___R_R1 ___R_R2 ___R_R3 ___R_R4
 #undef ___PW_ALL
 #define ___PW_ALL ___W_HEAP ___W_FP ___W_R0 ___W_R1 ___W_R2 ___W_R3 ___W_R4
+#undef ___PV_ALL
+#define ___PV_ALL ___V_HEAP ___V_FP ___V_R0 ___V_R1 ___V_R2 ___V_R3 ___V_R4 ___D_F64(___F64V1) ___D_F64( \
+___F64V2) ___D_F64(___F64V3) ___D_F64(___F64V4) ___D_F64(___F64V5)
+#undef ___PF_ALL
+#define ___PF_ALL ___F_HEAP ___F_FP ___F_R0 ___F_R1 ___F_R2 ___F_R3 ___F_R4
+#undef ___PS_ALL
+#define ___PS_ALL ___S_HEAP ___S_FP ___S_R0 ___S_R1 ___S_R2 ___S_R3 ___S_R4
 ___BEGIN_P_COD
 ___BEGIN_P_HLBL
-___DEF_P_HLBL_INTRO
+___DEF_P_HLBL(___L_c_23_get_2d_processor_2d_state_2d_field)
 ___DEF_P_HLBL(___L0_c_23_get_2d_processor_2d_state_2d_field)
 ___DEF_P_HLBL(___L1_c_23_get_2d_processor_2d_state_2d_field)
 ___DEF_P_HLBL(___L2_c_23_get_2d_processor_2d_state_2d_field)
@@ -21442,7 +22883,11 @@ ___DEF_P_HLBL(___L27_c_23_get_2d_processor_2d_state_2d_field)
 ___DEF_P_HLBL(___L28_c_23_get_2d_processor_2d_state_2d_field)
 ___DEF_P_HLBL(___L29_c_23_get_2d_processor_2d_state_2d_field)
 ___DEF_P_HLBL(___L30_c_23_get_2d_processor_2d_state_2d_field)
+___DEF_P_HLBL(___L31_c_23_get_2d_processor_2d_state_2d_field)
+___DEF_P_HLBL(___L32_c_23_get_2d_processor_2d_state_2d_field)
+___DEF_P_HLBL(___L33_c_23_get_2d_processor_2d_state_2d_field)
 ___END_P_HLBL
+___FIXED_ENTRY(___L_c_23_get_2d_processor_2d_state_2d_field)
 ___BEGIN_P_SW
 ___DEF_SLBL(0,___L0_c_23_get_2d_processor_2d_state_2d_field)
    ___IF_NARGS_EQ(2,___NOTHING)
@@ -21455,28 +22900,28 @@ ___DEF_GLBL(___L_c_23_get_2d_processor_2d_state_2d_field)
    ___POLL(1)
 ___DEF_SLBL(1,___L1_c_23_get_2d_processor_2d_state_2d_field)
    ___SET_R0(___LBL(2))
-   ___JUMPINT(___SET_NARGS(1),___PRC(37),___L_c_23_get_2d_word_2d_width)
+   ___JUMPINTFIXED(___SET_NARGS(1),___PRC(37),___L_c_23_get_2d_word_2d_width,___H_c_23_get_2d_word_2d_width)
 ___DEF_SLBL(2,___L2_c_23_get_2d_processor_2d_state_2d_field)
    ___SET_STK(-4,___R1)
    ___SET_R0(___LBL(28))
-   ___GOTO(___L32_c_23_get_2d_processor_2d_state_2d_field)
+   ___GOTO(___L35_c_23_get_2d_processor_2d_state_2d_field)
 ___DEF_SLBL(3,___L3_c_23_get_2d_processor_2d_state_2d_field)
    ___IF(___EQP(___R1,___SYM_RV32I))
-   ___GOTO(___L33_c_23_get_2d_processor_2d_state_2d_field)
+   ___GOTO(___L36_c_23_get_2d_processor_2d_state_2d_field)
    ___END_IF
    ___IF(___EQP(___R1,___SYM_arm))
-   ___GOTO(___L33_c_23_get_2d_processor_2d_state_2d_field)
+   ___GOTO(___L36_c_23_get_2d_processor_2d_state_2d_field)
    ___END_IF
    ___IF(___EQP(___R1,___SYM_RV64I))
-   ___GOTO(___L34_c_23_get_2d_processor_2d_state_2d_field)
+   ___GOTO(___L37_c_23_get_2d_processor_2d_state_2d_field)
    ___END_IF
    ___SET_R1(___FIX(0L))
-___DEF_GLBL(___L31_c_23_get_2d_processor_2d_state_2d_field)
+___DEF_GLBL(___L34_c_23_get_2d_processor_2d_state_2d_field)
    ___SET_STK(-2,___R1)
    ___SET_R1(___STK(-4))
    ___SET_R0(___LBL(5))
    ___ADJFP(4)
-___DEF_GLBL(___L32_c_23_get_2d_processor_2d_state_2d_field)
+___DEF_GLBL(___L35_c_23_get_2d_processor_2d_state_2d_field)
    ___BEGIN_ALLOC_LIST(2UL,___R1)
    ___ADD_LIST_ELEM(1,___SYM_return_2d_handler)
    ___END_ALLOC_LIST(2)
@@ -21492,23 +22937,23 @@ ___DEF_GLBL(___L32_c_23_get_2d_processor_2d_state_2d_field)
    ___CHECK_HEAP(4,4096)
 ___DEF_SLBL(4,___L4_c_23_get_2d_processor_2d_state_2d_field)
    ___JUMPRET(___R0)
-___DEF_GLBL(___L33_c_23_get_2d_processor_2d_state_2d_field)
+___DEF_GLBL(___L36_c_23_get_2d_processor_2d_state_2d_field)
    ___SET_R1(___FIX(-4L))
-   ___GOTO(___L31_c_23_get_2d_processor_2d_state_2d_field)
-___DEF_GLBL(___L34_c_23_get_2d_processor_2d_state_2d_field)
+   ___GOTO(___L34_c_23_get_2d_processor_2d_state_2d_field)
+___DEF_GLBL(___L37_c_23_get_2d_processor_2d_state_2d_field)
    ___SET_R1(___FIX(-8L))
-   ___GOTO(___L31_c_23_get_2d_processor_2d_state_2d_field)
+   ___GOTO(___L34_c_23_get_2d_processor_2d_state_2d_field)
 ___DEF_SLBL(5,___L5_c_23_get_2d_processor_2d_state_2d_field)
    ___SET_R0(___LBL(9))
    ___IF(___PAIRP(___R1))
-   ___GOTO(___L36_c_23_get_2d_processor_2d_state_2d_field)
+   ___GOTO(___L39_c_23_get_2d_processor_2d_state_2d_field)
    ___END_IF
-   ___GOTO(___L37_c_23_get_2d_processor_2d_state_2d_field)
-___DEF_GLBL(___L35_c_23_get_2d_processor_2d_state_2d_field)
+   ___GOTO(___L40_c_23_get_2d_processor_2d_state_2d_field)
+___DEF_GLBL(___L38_c_23_get_2d_processor_2d_state_2d_field)
    ___IF(___NOT(___PAIRP(___R1)))
-   ___GOTO(___L37_c_23_get_2d_processor_2d_state_2d_field)
+   ___GOTO(___L40_c_23_get_2d_processor_2d_state_2d_field)
    ___END_IF
-___DEF_GLBL(___L36_c_23_get_2d_processor_2d_state_2d_field)
+___DEF_GLBL(___L39_c_23_get_2d_processor_2d_state_2d_field)
    ___SET_R2(___CAR(___R1))
    ___SET_R2(___CADR(___R2))
    ___SET_STK(1,___R0)
@@ -21518,7 +22963,7 @@ ___DEF_GLBL(___L36_c_23_get_2d_processor_2d_state_2d_field)
    ___ADJFP(8)
    ___POLL(6)
 ___DEF_SLBL(6,___L6_c_23_get_2d_processor_2d_state_2d_field)
-   ___GOTO(___L35_c_23_get_2d_processor_2d_state_2d_field)
+   ___GOTO(___L38_c_23_get_2d_processor_2d_state_2d_field)
 ___DEF_SLBL(7,___L7_c_23_get_2d_processor_2d_state_2d_field)
    ___SET_R1(___CONS(___STK(-6),___R1))
    ___ADJFP(-7)
@@ -21526,7 +22971,7 @@ ___DEF_SLBL(7,___L7_c_23_get_2d_processor_2d_state_2d_field)
 ___DEF_SLBL(8,___L8_c_23_get_2d_processor_2d_state_2d_field)
    ___ADJFP(-1)
    ___JUMPRET(___STK(1))
-___DEF_GLBL(___L37_c_23_get_2d_processor_2d_state_2d_field)
+___DEF_GLBL(___L40_c_23_get_2d_processor_2d_state_2d_field)
    ___SET_R1(___NUL)
    ___JUMPRET(___R0)
 ___DEF_SLBL(9,___L9_c_23_get_2d_processor_2d_state_2d_field)
@@ -21541,40 +22986,40 @@ ___DEF_SLBL(10,___L10_c_23_get_2d_processor_2d_state_2d_field)
    ___SET_R3(___FIX(0L))
    ___SET_R0(___LBL(17))
    ___IF(___NULLP(___R2))
-   ___GOTO(___L50_c_23_get_2d_processor_2d_state_2d_field)
+   ___GOTO(___L53_c_23_get_2d_processor_2d_state_2d_field)
    ___END_IF
-   ___GOTO(___L39_c_23_get_2d_processor_2d_state_2d_field)
+   ___GOTO(___L42_c_23_get_2d_processor_2d_state_2d_field)
 ___DEF_SLBL(11,___L11_c_23_get_2d_processor_2d_state_2d_field)
    ___SET_R3(___R1)
    ___SET_R2(___STK(-5))
    ___SET_R1(___STK(-6))
    ___SET_R0(___STK(-7))
    ___ADJFP(-7)
-___DEF_GLBL(___L38_c_23_get_2d_processor_2d_state_2d_field)
+___DEF_GLBL(___L41_c_23_get_2d_processor_2d_state_2d_field)
    ___SET_R2(___CDR(___R2))
    ___ADJFP(-1)
    ___POLL(12)
 ___DEF_SLBL(12,___L12_c_23_get_2d_processor_2d_state_2d_field)
    ___IF(___NULLP(___R2))
-   ___GOTO(___L50_c_23_get_2d_processor_2d_state_2d_field)
+   ___GOTO(___L53_c_23_get_2d_processor_2d_state_2d_field)
    ___END_IF
-___DEF_GLBL(___L39_c_23_get_2d_processor_2d_state_2d_field)
+___DEF_GLBL(___L42_c_23_get_2d_processor_2d_state_2d_field)
    ___SET_R4(___CAR(___R2))
    ___SET_STK(1,___CAR(___R4))
    ___SET_R4(___CADR(___R4))
    ___ADJFP(1)
    ___IF(___NOT(___EQP(___R1,___STK(0))))
-   ___GOTO(___L43_c_23_get_2d_processor_2d_state_2d_field)
+   ___GOTO(___L46_c_23_get_2d_processor_2d_state_2d_field)
    ___END_IF
    ___IF(___NOT(___FIXNUMP(___R4)))
-   ___GOTO(___L41_c_23_get_2d_processor_2d_state_2d_field)
+   ___GOTO(___L44_c_23_get_2d_processor_2d_state_2d_field)
    ___END_IF
-___DEF_GLBL(___L40_c_23_get_2d_processor_2d_state_2d_field)
+___DEF_GLBL(___L43_c_23_get_2d_processor_2d_state_2d_field)
    ___IF(___FIXMULPCONSTX_NOTFALSEP(___R1,___FIX(8L),___R4))
-   ___GOTO(___L42_c_23_get_2d_processor_2d_state_2d_field)
+   ___GOTO(___L45_c_23_get_2d_processor_2d_state_2d_field)
    ___END_IF
    ___SET_R1(___FAL)
-___DEF_GLBL(___L41_c_23_get_2d_processor_2d_state_2d_field)
+___DEF_GLBL(___L44_c_23_get_2d_processor_2d_state_2d_field)
    ___SET_STK(0,___R0)
    ___SET_STK(1,___R3)
    ___SET_R2(___R4)
@@ -21586,23 +23031,23 @@ ___DEF_SLBL(13,___L13_c_23_get_2d_processor_2d_state_2d_field)
    ___SET_R3(___STK(-6))
    ___SET_R0(___STK(-7))
    ___ADJFP(-7)
-___DEF_GLBL(___L42_c_23_get_2d_processor_2d_state_2d_field)
+___DEF_GLBL(___L45_c_23_get_2d_processor_2d_state_2d_field)
    ___SET_R1(___CONS(___R3,___R1))
    ___ADJFP(-1)
    ___CHECK_HEAP(14,4096)
 ___DEF_SLBL(14,___L14_c_23_get_2d_processor_2d_state_2d_field)
    ___JUMPRET(___R0)
-___DEF_GLBL(___L43_c_23_get_2d_processor_2d_state_2d_field)
+___DEF_GLBL(___L46_c_23_get_2d_processor_2d_state_2d_field)
    ___IF(___POSSIBLYEQUALP(___R1,___STK(0)))
-   ___GOTO(___L49_c_23_get_2d_processor_2d_state_2d_field)
+   ___GOTO(___L52_c_23_get_2d_processor_2d_state_2d_field)
    ___END_IF
    ___IF(___FIXNUMSP(___FIXNUMSP2(___FIXNUMSP1(___R4),___R3)))
-   ___GOTO(___L44_c_23_get_2d_processor_2d_state_2d_field)
+   ___GOTO(___L47_c_23_get_2d_processor_2d_state_2d_field)
    ___END_IF
-   ___GOTO(___L45_c_23_get_2d_processor_2d_state_2d_field)
+   ___GOTO(___L48_c_23_get_2d_processor_2d_state_2d_field)
 ___DEF_SLBL(15,___L15_c_23_get_2d_processor_2d_state_2d_field)
    ___IF(___NOTFALSEP(___R1))
-   ___GOTO(___L48_c_23_get_2d_processor_2d_state_2d_field)
+   ___GOTO(___L51_c_23_get_2d_processor_2d_state_2d_field)
    ___END_IF
    ___SET_R4(___STK(-6))
    ___SET_R3(___STK(-7))
@@ -21611,20 +23056,20 @@ ___DEF_SLBL(15,___L15_c_23_get_2d_processor_2d_state_2d_field)
    ___SET_R0(___STK(-10))
    ___ADJFP(-11)
    ___IF(___NOT(___FIXNUMSP(___FIXNUMSP2(___FIXNUMSP1(___R4),___R3))))
-   ___GOTO(___L45_c_23_get_2d_processor_2d_state_2d_field)
+   ___GOTO(___L48_c_23_get_2d_processor_2d_state_2d_field)
    ___END_IF
-___DEF_GLBL(___L44_c_23_get_2d_processor_2d_state_2d_field)
+___DEF_GLBL(___L47_c_23_get_2d_processor_2d_state_2d_field)
    ___IF(___NOT(___FIXADDP_NOTFALSEP(___STK(0),___R4,___R3)))
    ___SET_STK(0,___FAL)
-   ___GOTO(___L46_c_23_get_2d_processor_2d_state_2d_field)
+   ___GOTO(___L49_c_23_get_2d_processor_2d_state_2d_field)
    ___END_IF
    ___SET_R3(___STK(0))
-   ___GOTO(___L38_c_23_get_2d_processor_2d_state_2d_field)
-___DEF_GLBL(___L45_c_23_get_2d_processor_2d_state_2d_field)
+   ___GOTO(___L41_c_23_get_2d_processor_2d_state_2d_field)
+___DEF_GLBL(___L48_c_23_get_2d_processor_2d_state_2d_field)
    ___IF(___IFLONUMSP(___IFLONUMSP2(___IFLONUMSP1(___R4),___R3)))
-   ___GOTO(___L47_c_23_get_2d_processor_2d_state_2d_field)
+   ___GOTO(___L50_c_23_get_2d_processor_2d_state_2d_field)
    ___END_IF
-___DEF_GLBL(___L46_c_23_get_2d_processor_2d_state_2d_field)
+___DEF_GLBL(___L49_c_23_get_2d_processor_2d_state_2d_field)
    ___SET_STK(0,___R0)
    ___SET_STK(1,___R1)
    ___SET_STK(2,___R2)
@@ -21633,24 +23078,24 @@ ___DEF_GLBL(___L46_c_23_get_2d_processor_2d_state_2d_field)
    ___SET_R0(___LBL(11))
    ___ADJFP(7)
    ___JUMPPRM(___SET_NARGS(2),___PRM__23__23__2b_)
-___DEF_GLBL(___L47_c_23_get_2d_processor_2d_state_2d_field)
+___DEF_GLBL(___L50_c_23_get_2d_processor_2d_state_2d_field)
    ___SET_F64(___F64V1,___F64UNBOXI(___R4))
    ___SET_F64(___F64V2,___F64UNBOXI(___R3))
    ___SET_F64(___F64V3,___F64ADD(___F64V1,___F64V2))
    ___SET_R3(___F64BOX(___F64V3))
    ___CHECK_HEAP_FLO(16,4096)
 ___DEF_SLBL(16,___L16_c_23_get_2d_processor_2d_state_2d_field)
-   ___GOTO(___L38_c_23_get_2d_processor_2d_state_2d_field)
-___DEF_GLBL(___L48_c_23_get_2d_processor_2d_state_2d_field)
+   ___GOTO(___L41_c_23_get_2d_processor_2d_state_2d_field)
+___DEF_GLBL(___L51_c_23_get_2d_processor_2d_state_2d_field)
    ___SET_R4(___STK(-6))
    ___SET_R3(___STK(-7))
    ___SET_R0(___STK(-10))
    ___ADJFP(-11)
    ___IF(___FIXNUMP(___R4))
-   ___GOTO(___L40_c_23_get_2d_processor_2d_state_2d_field)
+   ___GOTO(___L43_c_23_get_2d_processor_2d_state_2d_field)
    ___END_IF
-   ___GOTO(___L41_c_23_get_2d_processor_2d_state_2d_field)
-___DEF_GLBL(___L49_c_23_get_2d_processor_2d_state_2d_field)
+   ___GOTO(___L44_c_23_get_2d_processor_2d_state_2d_field)
+___DEF_GLBL(___L52_c_23_get_2d_processor_2d_state_2d_field)
    ___SET_STK(1,___R0)
    ___SET_STK(2,___R1)
    ___SET_STK(3,___R2)
@@ -21659,55 +23104,55 @@ ___DEF_GLBL(___L49_c_23_get_2d_processor_2d_state_2d_field)
    ___SET_R2(___STK(0))
    ___SET_R0(___LBL(15))
    ___ADJFP(11)
-   ___JUMPPRM(___SET_NARGS(2),___PRM_equal_3f_)
-___DEF_GLBL(___L50_c_23_get_2d_processor_2d_state_2d_field)
+   ___JUMPPRMFIXED(___SET_NARGS(2),___PRM_equal_3f_)
+___DEF_GLBL(___L53_c_23_get_2d_processor_2d_state_2d_field)
    ___SET_R1(___FIX(-1L))
    ___JUMPRET(___R0)
 ___DEF_SLBL(17,___L17_c_23_get_2d_processor_2d_state_2d_field)
    ___IF(___NOT(___EQP(___FIX(-1L),___R1)))
-   ___GOTO(___L51_c_23_get_2d_processor_2d_state_2d_field)
+   ___GOTO(___L54_c_23_get_2d_processor_2d_state_2d_field)
    ___END_IF
    ___SET_STK(-7,___R1)
    ___SET_R2(___STK(-9))
    ___SET_R1(___SUB(36))
    ___SET_R0(___LBL(18))
-   ___JUMPGLONOTSAFE(___SET_NARGS(2),244,___G_c_23_compiler_2d_internal_2d_error)
+   ___JUMPGLONOTSAFE(___SET_NARGS(2),243,___G_c_23_compiler_2d_internal_2d_error)
 ___DEF_SLBL(18,___L18_c_23_get_2d_processor_2d_state_2d_field)
    ___SET_R1(___STK(-7))
-___DEF_GLBL(___L51_c_23_get_2d_processor_2d_state_2d_field)
+___DEF_GLBL(___L54_c_23_get_2d_processor_2d_state_2d_field)
    ___SET_STK(-9,___R1)
    ___SET_R1(___STK(-10))
    ___SET_R0(___LBL(19))
-   ___JUMPGLONOTSAFE(___SET_NARGS(1),216,___G___codegen_23_codegen_2d_context_2d_target)
+   ___JUMPGLONOTSAFE(___SET_NARGS(1),215,___G___codegen_23_codegen_2d_context_2d_target)
 ___DEF_SLBL(19,___L19_c_23_get_2d_processor_2d_state_2d_field)
    ___SET_R2(___FIX(0L))
    ___SET_R0(___LBL(20))
-   ___JUMPGLONOTSAFE(___SET_NARGS(2),304,___G_c_23_target_2d_extra)
+   ___JUMPGLONOTSAFE(___SET_NARGS(2),303,___G_c_23_target_2d_extra)
 ___DEF_SLBL(20,___L20_c_23_get_2d_processor_2d_state_2d_field)
    ___SET_R1(___VECTORREF(___R1,___FIX(1L)))
    ___SET_R1(___VECTORREF(___R1,___FIX(10L)))
    ___SET_STK(-10,___R1)
    ___SET_R1(___CAR(___STK(-9)))
    ___IF(___NOT(___FIXNUMP(___R1)))
-   ___GOTO(___L55_c_23_get_2d_processor_2d_state_2d_field)
+   ___GOTO(___L58_c_23_get_2d_processor_2d_state_2d_field)
    ___END_IF
    ___IF(___NOT(___FIXNUMSP(___FIXNUMSP2(___FIXNUMSP1(___STK(-8)),___STK(-6)))))
-   ___GOTO(___L55_c_23_get_2d_processor_2d_state_2d_field)
+   ___GOTO(___L58_c_23_get_2d_processor_2d_state_2d_field)
    ___END_IF
    ___IF(___NOT(___FIXSUBP_NOTFALSEP(___R2,___R1,___STK(-8))))
    ___SET_R2(___FAL)
-   ___GOTO(___L54_c_23_get_2d_processor_2d_state_2d_field)
+   ___GOTO(___L57_c_23_get_2d_processor_2d_state_2d_field)
    ___END_IF
    ___IF(___NOT(___FIXSUBP_NOTFALSEP(___R2,___R2,___STK(-6))))
    ___SET_R2(___FAL)
-   ___GOTO(___L54_c_23_get_2d_processor_2d_state_2d_field)
+   ___GOTO(___L57_c_23_get_2d_processor_2d_state_2d_field)
    ___END_IF
    ___ADJFP(-4)
-   ___GOTO(___L53_c_23_get_2d_processor_2d_state_2d_field)
+   ___GOTO(___L56_c_23_get_2d_processor_2d_state_2d_field)
 ___DEF_SLBL(21,___L21_c_23_get_2d_processor_2d_state_2d_field)
-___DEF_GLBL(___L52_c_23_get_2d_processor_2d_state_2d_field)
+___DEF_GLBL(___L55_c_23_get_2d_processor_2d_state_2d_field)
    ___SET_R2(___R1)
-___DEF_GLBL(___L53_c_23_get_2d_processor_2d_state_2d_field)
+___DEF_GLBL(___L56_c_23_get_2d_processor_2d_state_2d_field)
    ___SET_R1(___STK(-6))
    ___SET_R0(___LBL(24))
    ___SET_NARGS(2) ___GOTO(___L22_c_23_get_2d_processor_2d_state_2d_field)
@@ -21737,7 +23182,7 @@ ___DEF_SLBL(24,___L24_c_23_get_2d_processor_2d_state_2d_field)
 ___DEF_SLBL(25,___L25_c_23_get_2d_processor_2d_state_2d_field)
    ___ADJFP(-1)
    ___JUMPRET(___STK(1))
-___DEF_GLBL(___L54_c_23_get_2d_processor_2d_state_2d_field)
+___DEF_GLBL(___L57_c_23_get_2d_processor_2d_state_2d_field)
    ___SET_R3(___STK(-6))
    ___SET_R2(___STK(-8))
    ___SET_R0(___LBL(26))
@@ -21745,13 +23190,13 @@ ___DEF_GLBL(___L54_c_23_get_2d_processor_2d_state_2d_field)
    ___JUMPPRM(___SET_NARGS(3),___PRM__23__23__2d_)
 ___DEF_SLBL(26,___L26_c_23_get_2d_processor_2d_state_2d_field)
    ___SET_R2(___R1)
-   ___GOTO(___L53_c_23_get_2d_processor_2d_state_2d_field)
-___DEF_GLBL(___L55_c_23_get_2d_processor_2d_state_2d_field)
-   ___IF(___NOT(___IFLONUMP(___R1)))
    ___GOTO(___L56_c_23_get_2d_processor_2d_state_2d_field)
+___DEF_GLBL(___L58_c_23_get_2d_processor_2d_state_2d_field)
+   ___IF(___NOT(___IFLONUMP(___R1)))
+   ___GOTO(___L59_c_23_get_2d_processor_2d_state_2d_field)
    ___END_IF
    ___IF(___NOT(___IFLONUMSP(___IFLONUMSP2(___IFLONUMSP1(___STK(-8)),___STK(-6)))))
-   ___GOTO(___L56_c_23_get_2d_processor_2d_state_2d_field)
+   ___GOTO(___L59_c_23_get_2d_processor_2d_state_2d_field)
    ___END_IF
    ___SET_F64(___F64V1,___F64UNBOXI(___R1))
    ___SET_F64(___F64V2,___F64UNBOXI(___STK(-8)))
@@ -21762,8 +23207,8 @@ ___DEF_GLBL(___L55_c_23_get_2d_processor_2d_state_2d_field)
    ___ADJFP(-4)
    ___CHECK_HEAP_FLO(27,4096)
 ___DEF_SLBL(27,___L27_c_23_get_2d_processor_2d_state_2d_field)
-   ___GOTO(___L52_c_23_get_2d_processor_2d_state_2d_field)
-___DEF_GLBL(___L56_c_23_get_2d_processor_2d_state_2d_field)
+   ___GOTO(___L55_c_23_get_2d_processor_2d_state_2d_field)
+___DEF_GLBL(___L59_c_23_get_2d_processor_2d_state_2d_field)
    ___SET_R3(___STK(-6))
    ___SET_R2(___STK(-8))
    ___SET_R0(___LBL(21))
@@ -21962,15 +23407,57 @@ ___DEF_SLBL(28,___L28_c_23_get_2d_processor_2d_state_2d_field)
    ___ADD_LIST_ELEM(37,___STK(30))
    ___END_ALLOC_LIST(38)
    ___SET_R2(___GET_LIST(38))
-   ___SET_R0(___LBL(30))
+   ___ADJFP(30)
    ___CHECK_HEAP(29,4096)
 ___DEF_SLBL(29,___L29_c_23_get_2d_processor_2d_state_2d_field)
-   ___JUMPPRM(___SET_NARGS(2),___PRM__23__23_append)
+   ___IF(___NOT(___PAIRP(___R1)))
+   ___GOTO(___L63_c_23_get_2d_processor_2d_state_2d_field)
+   ___END_IF
+   ___SET_R3(___CAR(___R1))
+   ___SET_R3(___CONS(___R3,___NUL))
+   ___SET_STK(-29,___R2)
+   ___SET_R1(___CDR(___R1))
+   ___SET_STK(-33,___R3)
+   ___SET_R3(___R1)
+   ___SET_R2(___STK(-33))
+   ___SET_R1(___STK(-33))
+   ___SET_R0(___LBL(33))
+   ___ADJFP(-29)
+   ___CHECK_HEAP(30,4096)
 ___DEF_SLBL(30,___L30_c_23_get_2d_processor_2d_state_2d_field)
+   ___IF(___PAIRP(___R3))
+   ___GOTO(___L61_c_23_get_2d_processor_2d_state_2d_field)
+   ___END_IF
+   ___GOTO(___L62_c_23_get_2d_processor_2d_state_2d_field)
+___DEF_GLBL(___L60_c_23_get_2d_processor_2d_state_2d_field)
+   ___IF(___NOT(___PAIRP(___R3)))
+   ___GOTO(___L62_c_23_get_2d_processor_2d_state_2d_field)
+   ___END_IF
+___DEF_GLBL(___L61_c_23_get_2d_processor_2d_state_2d_field)
+   ___SET_R4(___CAR(___R3))
+   ___SET_R4(___CONS(___R4,___NUL))
+   ___SETCDR(___R2,___R4)
+   ___SET_R3(___CDR(___R3))
+   ___SET_R2(___R4)
+   ___CHECK_HEAP(31,4096)
+___DEF_SLBL(31,___L31_c_23_get_2d_processor_2d_state_2d_field)
+   ___POLL(32)
+___DEF_SLBL(32,___L32_c_23_get_2d_processor_2d_state_2d_field)
+   ___GOTO(___L60_c_23_get_2d_processor_2d_state_2d_field)
+___DEF_GLBL(___L62_c_23_get_2d_processor_2d_state_2d_field)
+   ___SETCDR(___R2,___STK(0))
+   ___ADJFP(-1)
+   ___JUMPRET(___R0)
+___DEF_SLBL(33,___L33_c_23_get_2d_processor_2d_state_2d_field)
+   ___GOTO(___L64_c_23_get_2d_processor_2d_state_2d_field)
+___DEF_GLBL(___L63_c_23_get_2d_processor_2d_state_2d_field)
+   ___SET_R1(___R2)
+   ___ADJFP(-30)
+___DEF_GLBL(___L64_c_23_get_2d_processor_2d_state_2d_field)
    ___SET_STK(-3,___R1)
    ___SET_R1(___STK(-6))
    ___SET_R0(___LBL(3))
-   ___JUMPINT(___SET_NARGS(1),___PRC(34),___L_c_23_get_2d_arch_2d_name)
+   ___JUMPINTFIXED(___SET_NARGS(1),___PRC(34),___L_c_23_get_2d_arch_2d_name,___H_c_23_get_2d_arch_2d_name)
 ___END_P_SW
 ___END_P_COD
 
@@ -22524,13 +24011,14 @@ ___BEGIN_LBL
 ,___DEF_LBL_RET(___H_c_23_get_2d_multiple_2d_free_2d_registers,___IFD(___RETN,5,0,0x7L))
 ,___DEF_LBL_RET(___H_c_23_get_2d_multiple_2d_free_2d_registers,___IFD(___RETI,2,4,0x3f3L))
 ,___DEF_LBL_RET(___H_c_23_get_2d_multiple_2d_free_2d_registers,___IFD(___RETI,0,0,0x3fL))
-,___DEF_LBL_INTRO(___H_c_23_choose_2d_register,___REF_SYM(34,___S_c_23_choose_2d_register),___REF_FAL,58,0)
+,___DEF_LBL_INTRO(___H_c_23_choose_2d_register,___REF_SYM(34,___S_c_23_choose_2d_register),___REF_FAL,59,0)
 ,___DEF_LBL_PROC(___H_c_23_choose_2d_register,4,-1)
 ,___DEF_LBL_RET(___H_c_23_choose_2d_register,___IFD(___RETI,8,1,0x3f1fL))
 ,___DEF_LBL_RET(___H_c_23_choose_2d_register,___IFD(___RETN,5,1,0x1fL))
 ,___DEF_LBL_RET(___H_c_23_choose_2d_register,___IFD(___RETN,9,1,0x37L))
 ,___DEF_LBL_RET(___H_c_23_choose_2d_register,___OFD(___RETI,12,1,0x3f0ffL))
 ,___DEF_LBL_RET(___H_c_23_choose_2d_register,___IFD(___RETN,9,1,0xffL))
+,___DEF_LBL_RET(___H_c_23_choose_2d_register,___IFD(___RETI,0,0,0x3fL))
 ,___DEF_LBL_RET(___H_c_23_choose_2d_register,___IFD(___RETN,9,1,0x1ffL))
 ,___DEF_LBL_RET(___H_c_23_choose_2d_register,___IFD(___RETN,9,1,0x1ffL))
 ,___DEF_LBL_RET(___H_c_23_choose_2d_register,___IFD(___RETI,8,0,0x3f03L))
@@ -22770,7 +24258,7 @@ ___BEGIN_LBL
 ,___DEF_LBL_RET(___H_c_23_call_2d_handler,___IFD(___RETI,8,1,0x3f0fL))
 ,___DEF_LBL_RET(___H_c_23_call_2d_handler,___IFD(___RETN,5,1,0xfL))
 ,___DEF_LBL_RET(___H_c_23_call_2d_handler,___IFD(___RETI,8,8,0x3f03L))
-,___DEF_LBL_INTRO(___H_c_23_get_2d_nth_2d_arg,___REF_SYM(81,___S_c_23_get_2d_nth_2d_arg),___REF_FAL,21,0)
+,___DEF_LBL_INTRO(___H_c_23_get_2d_nth_2d_arg,___REF_SYM(81,___S_c_23_get_2d_nth_2d_arg),___REF_FAL,24,0)
 ,___DEF_LBL_PROC(___H_c_23_get_2d_nth_2d_arg,4,-1)
 ,___DEF_LBL_RET(___H_c_23_get_2d_nth_2d_arg,___IFD(___RETI,8,1,0x3f1fL))
 ,___DEF_LBL_RET(___H_c_23_get_2d_nth_2d_arg,___IFD(___RETN,5,1,0x1fL))
@@ -22788,9 +24276,12 @@ ___BEGIN_LBL
 ,___DEF_LBL_RET(___H_c_23_get_2d_nth_2d_arg,___IFD(___RETN,5,1,0x17L))
 ,___DEF_LBL_RET(___H_c_23_get_2d_nth_2d_arg,___IFD(___RETI,8,0,0x3f07L))
 ,___DEF_LBL_RET(___H_c_23_get_2d_nth_2d_arg,___IFD(___RETN,5,1,0x16L))
+,___DEF_LBL_RET(___H_c_23_get_2d_nth_2d_arg,___OFD(___RETI,9,1,0x3f112L))
+,___DEF_LBL_RET(___H_c_23_get_2d_nth_2d_arg,___IFD(___RETI,1,4,0x3f1L))
+,___DEF_LBL_RET(___H_c_23_get_2d_nth_2d_arg,___IFD(___RETI,1,4,0x3f1L))
 ,___DEF_LBL_RET(___H_c_23_get_2d_nth_2d_arg,___IFD(___RETN,5,1,0x12L))
-,___DEF_LBL_RET(___H_c_23_get_2d_nth_2d_arg,___IFD(___RETN,5,1,0x3L))
 ,___DEF_LBL_RET(___H_c_23_get_2d_nth_2d_arg,___IFD(___RETI,8,8,0x3f00L))
+,___DEF_LBL_RET(___H_c_23_get_2d_nth_2d_arg,___IFD(___RETN,5,1,0x3L))
 ,___DEF_LBL_RET(___H_c_23_get_2d_nth_2d_arg,___IFD(___RETN,5,1,0x1bL))
 ,___DEF_LBL_INTRO(___H_c_23_get_2d_args_2d_opnds,___REF_SYM(60,___S_c_23_get_2d_args_2d_opnds),___REF_FAL,7,0)
 ,___DEF_LBL_PROC(___H_c_23_get_2d_args_2d_opnds,3,-1)
@@ -23055,7 +24546,7 @@ ___BEGIN_LBL
 ,___DEF_LBL_RET(___H_c_23_put_2d_entry_2d_point_2d_label,___IFD(___RETN,5,0,0x7L))
 ,___DEF_LBL_RET(___H_c_23_put_2d_entry_2d_point_2d_label,___IFD(___RETI,8,8,0x3f00L))
 ,___DEF_LBL_RET(___H_c_23_put_2d_entry_2d_point_2d_label,___IFD(___RETN,1,0,0x1L))
-,___DEF_LBL_INTRO(___H_c_23_put_2d_return_2d_point_2d_label,___REF_SYM(144,___S_c_23_put_2d_return_2d_point_2d_label),___REF_FAL,182,0)
+,___DEF_LBL_INTRO(___H_c_23_put_2d_return_2d_point_2d_label,___REF_SYM(144,___S_c_23_put_2d_return_2d_point_2d_label),___REF_FAL,191,0)
 ,___DEF_LBL_PROC(___H_c_23_put_2d_return_2d_point_2d_label,4,-1)
 ,___DEF_LBL_RET(___H_c_23_put_2d_return_2d_point_2d_label,___IFD(___RETI,8,1,0x3f1fL))
 ,___DEF_LBL_RET(___H_c_23_put_2d_return_2d_point_2d_label,___IFD(___RETN,5,1,0x1fL))
@@ -23215,6 +24706,7 @@ ___BEGIN_LBL
 ,___DEF_LBL_RET(___H_c_23_put_2d_return_2d_point_2d_label,___IFD(___RETN,13,1,0x3ffL))
 ,___DEF_LBL_RET(___H_c_23_put_2d_return_2d_point_2d_label,___IFD(___RETN,13,1,0x3ffL))
 ,___DEF_LBL_RET(___H_c_23_put_2d_return_2d_point_2d_label,___IFD(___RETN,13,1,0x13ffL))
+,___DEF_LBL_RET(___H_c_23_put_2d_return_2d_point_2d_label,___IFD(___RETI,0,0,0x3fL))
 ,___DEF_LBL_RET(___H_c_23_put_2d_return_2d_point_2d_label,___IFD(___RETN,13,1,0x177fL))
 ,___DEF_LBL_RET(___H_c_23_put_2d_return_2d_point_2d_label,___IFD(___RETN,13,1,0x177fL))
 ,___DEF_LBL_RET(___H_c_23_put_2d_return_2d_point_2d_label,___IFD(___RETN,13,1,0x137fL))
@@ -23223,6 +24715,14 @@ ___BEGIN_LBL
 ,___DEF_LBL_RET(___H_c_23_put_2d_return_2d_point_2d_label,___IFD(___RETN,13,1,0x17ffL))
 ,___DEF_LBL_RET(___H_c_23_put_2d_return_2d_point_2d_label,___OFD(___RETI,16,1,0x3f17ffL))
 ,___DEF_LBL_RET(___H_c_23_put_2d_return_2d_point_2d_label,___IFD(___RETN,13,1,0x13ffL))
+,___DEF_LBL_RET(___H_c_23_put_2d_return_2d_point_2d_label,___IFD(___RETN,13,1,0x177fL))
+,___DEF_LBL_RET(___H_c_23_put_2d_return_2d_point_2d_label,___IFD(___RETN,13,1,0x17ffL))
+,___DEF_LBL_RET(___H_c_23_put_2d_return_2d_point_2d_label,___IFD(___RETN,13,1,0x177fL))
+,___DEF_LBL_RET(___H_c_23_put_2d_return_2d_point_2d_label,___OFD(___RETI,16,1,0x3f137fL))
+,___DEF_LBL_RET(___H_c_23_put_2d_return_2d_point_2d_label,___IFD(___RETN,13,1,0x137fL))
+,___DEF_LBL_RET(___H_c_23_put_2d_return_2d_point_2d_label,___IFD(___RETN,13,1,0x177fL))
+,___DEF_LBL_RET(___H_c_23_put_2d_return_2d_point_2d_label,___IFD(___RETN,13,1,0x177fL))
+,___DEF_LBL_RET(___H_c_23_put_2d_return_2d_point_2d_label,___IFD(___RETN,13,1,0x17ffL))
 ,___DEF_LBL_RET(___H_c_23_put_2d_return_2d_point_2d_label,___IFD(___RETN,13,1,0x177fL))
 ,___DEF_LBL_RET(___H_c_23_put_2d_return_2d_point_2d_label,___OFD(___RETI,16,1,0x3f177fL))
 ,___DEF_LBL_RET(___H_c_23_put_2d_return_2d_point_2d_label,___IFD(___RETN,13,1,0x7ffL))
@@ -23437,7 +24937,7 @@ ___BEGIN_LBL
 ,___DEF_LBL_RET(___H_c_23_encode_2d_copy_2d_instr,___IFD(___RETI,8,8,0x3f01L))
 ,___DEF_LBL_PROC(___H_c_23_encode_2d_copy_2d_instr,2,-1)
 ,___DEF_LBL_RET(___H_c_23_encode_2d_copy_2d_instr,___IFD(___RETI,0,0,0x3fL))
-,___DEF_LBL_INTRO(___H_c_23_encode_2d_close_2d_instr,___REF_SYM(44,___S_c_23_encode_2d_close_2d_instr),___REF_FAL,208,0)
+,___DEF_LBL_INTRO(___H_c_23_encode_2d_close_2d_instr,___REF_SYM(44,___S_c_23_encode_2d_close_2d_instr),___REF_FAL,210,0)
 ,___DEF_LBL_PROC(___H_c_23_encode_2d_close_2d_instr,4,-1)
 ,___DEF_LBL_RET(___H_c_23_encode_2d_close_2d_instr,___IFD(___RETI,8,1,0x3f07L))
 ,___DEF_LBL_RET(___H_c_23_encode_2d_close_2d_instr,___IFD(___RETN,5,1,0x7L))
@@ -23452,6 +24952,7 @@ ___BEGIN_LBL
 ,___DEF_LBL_RET(___H_c_23_encode_2d_close_2d_instr,___IFD(___RETN,9,1,0x1ffL))
 ,___DEF_LBL_RET(___H_c_23_encode_2d_close_2d_instr,___OFD(___RETI,12,1,0x3f1ffL))
 ,___DEF_LBL_RET(___H_c_23_encode_2d_close_2d_instr,___IFD(___RETN,9,1,0x1ffL))
+,___DEF_LBL_RET(___H_c_23_encode_2d_close_2d_instr,___IFD(___RETI,0,0,0x3fL))
 ,___DEF_LBL_RET(___H_c_23_encode_2d_close_2d_instr,___IFD(___RETN,13,1,0x3ffL))
 ,___DEF_LBL_RET(___H_c_23_encode_2d_close_2d_instr,___OFD(___RETN,21,1,0xff1dfL))
 ,___DEF_LBL_RET(___H_c_23_encode_2d_close_2d_instr,___OFD(___RETN,21,1,0xff1fbL))
@@ -23466,6 +24967,7 @@ ___BEGIN_LBL
 ,___DEF_LBL_RET(___H_c_23_encode_2d_close_2d_instr,___IFD(___RETN,17,9,0xdfffL))
 ,___DEF_LBL_RET(___H_c_23_encode_2d_close_2d_instr,___IFD(___RETN,17,9,0xdfffL))
 ,___DEF_LBL_RET(___H_c_23_encode_2d_close_2d_instr,___IFD(___RETN,17,9,0xffffL))
+,___DEF_LBL_RET(___H_c_23_encode_2d_close_2d_instr,___IFD(___RETI,0,0,0x3fL))
 ,___DEF_LBL_RET(___H_c_23_encode_2d_close_2d_instr,___IFD(___RETN,17,9,0x1ffffL))
 ,___DEF_LBL_RET(___H_c_23_encode_2d_close_2d_instr,___IFD(___RETN,17,9,0x1ffffL))
 ,___DEF_LBL_RET(___H_c_23_encode_2d_close_2d_instr,___IFD(___RETN,17,9,0x1ffffL))
@@ -23685,7 +25187,7 @@ ___BEGIN_LBL
 ,___DEF_LBL_INTRO(___H_c_23_label_2d_instr_2d_label,___REF_SYM(108,___S_c_23_label_2d_instr_2d_label),___REF_FAL,2,0)
 ,___DEF_LBL_PROC(___H_c_23_label_2d_instr_2d_label,3,-1)
 ,___DEF_LBL_RET(___H_c_23_label_2d_instr_2d_label,___IFD(___RETI,0,0,0x3fL))
-,___DEF_LBL_INTRO(___H_c_23_get_2d_processor_2d_state_2d_field,___REF_SYM(88,___S_c_23_get_2d_processor_2d_state_2d_field),___REF_FAL,31,0)
+,___DEF_LBL_INTRO(___H_c_23_get_2d_processor_2d_state_2d_field,___REF_SYM(88,___S_c_23_get_2d_processor_2d_state_2d_field),___REF_FAL,34,0)
 ,___DEF_LBL_PROC(___H_c_23_get_2d_processor_2d_state_2d_field,2,-1)
 ,___DEF_LBL_RET(___H_c_23_get_2d_processor_2d_state_2d_field,___IFD(___RETI,8,0,0x3f07L))
 ,___DEF_LBL_RET(___H_c_23_get_2d_processor_2d_state_2d_field,___IFD(___RETN,5,0,0x7L))
@@ -23715,7 +25217,10 @@ ___BEGIN_LBL
 ,___DEF_LBL_RET(___H_c_23_get_2d_processor_2d_state_2d_field,___IFD(___RETN,5,0,0x7L))
 ,___DEF_LBL_RET(___H_c_23_get_2d_processor_2d_state_2d_field,___IFD(___RETI,8,0,0x3f07L))
 ,___DEF_LBL_RET(___H_c_23_get_2d_processor_2d_state_2d_field,___IFD(___RETN,5,0,0xfL))
-,___DEF_LBL_RET(___H_c_23_get_2d_processor_2d_state_2d_field,___IFD(___RETI,8,0,0x3f0fL))
+,___DEF_LBL_RET(___H_c_23_get_2d_processor_2d_state_2d_field,___OFD(___RETI,38,0,0x3f000000000fL))
+,___DEF_LBL_RET(___H_c_23_get_2d_processor_2d_state_2d_field,___OFD(___RETI,9,0,0x3f10fL))
+,___DEF_LBL_RET(___H_c_23_get_2d_processor_2d_state_2d_field,___IFD(___RETI,1,4,0x3f1L))
+,___DEF_LBL_RET(___H_c_23_get_2d_processor_2d_state_2d_field,___IFD(___RETI,1,4,0x3f1L))
 ,___DEF_LBL_RET(___H_c_23_get_2d_processor_2d_state_2d_field,___IFD(___RETN,5,0,0xfL))
 ___END_LBL
 
@@ -23785,6 +25290,8 @@ ___BEGIN_OFD
 ,___DEF_OFD(___RETI,12,12)
                ___GCMAP1(0x3f001L)
 ,___DEF_OFD(___RETI,9,1)
+               ___GCMAP1(0x3f112L)
+,___DEF_OFD(___RETI,9,1)
                ___GCMAP1(0x3f11fL)
 ,___DEF_OFD(___RETI,12,12)
                ___GCMAP1(0x3f00fL)
@@ -23824,6 +25331,8 @@ ___BEGIN_OFD
                ___GCMAP1(0x3f17ffL)
 ,___DEF_OFD(___RETI,16,1)
                ___GCMAP1(0x3f17ffL)
+,___DEF_OFD(___RETI,16,1)
+               ___GCMAP1(0x3f137fL)
 ,___DEF_OFD(___RETI,16,1)
                ___GCMAP1(0x3f177fL)
 ,___DEF_OFD(___RETI,16,1)
@@ -23911,6 +25420,11 @@ ___BEGIN_OFD
                ___GCMAP1(0x3f0ffffL)
 ,___DEF_OFD(___RETI,12,1)
                ___GCMAP1(0x3f1ffL)
+,___DEF_OFD(___RETI,38,0)
+               ___GCMAP2(0xfL,0x3f00L)
+               ___GCMAP0
+,___DEF_OFD(___RETI,9,0)
+               ___GCMAP1(0x3f10fL)
 ___END_OFD
 
 ___BEGIN_MOD_PRM
@@ -24020,49 +25534,49 @@ ___DEF_MOD_PRM(102,___G_c_23_get_2d_time_2d_id,500)
 ___DEF_MOD_PRM(169,___G_c_23_update_2d_registers_2d_status_2d_from_2d_frame,503)
 ___DEF_MOD_PRM(86,___G_c_23_get_2d_multiple_2d_free_2d_registers,533)
 ___DEF_MOD_PRM(33,___G_c_23_choose_2d_register,547)
-___DEF_MOD_PRM(14,___G_c_23_am_2d_default_2d_poll,606)
-___DEF_MOD_PRM(15,___G_c_23_am_2d_default_2d_set_2d_nargs,643)
-___DEF_MOD_PRM(12,___G_c_23_am_2d_default_2d_check_2d_nargs,651)
-___DEF_MOD_PRM(11,___G_c_23_am_2d_default_2d_allocate_2d_memory,711)
-___DEF_MOD_PRM(13,___G_c_23_am_2d_default_2d_place_2d_extra_2d_data,776)
-___DEF_MOD_PRM(117,___G_c_23_jump_2d_with_2d_return_2d_point,778)
-___DEF_MOD_PRM(31,___G_c_23_call_2d_handler,788)
-___DEF_MOD_PRM(89,___G_c_23_get_2d_nth_2d_arg,793)
-___DEF_MOD_PRM(68,___G_c_23_get_2d_args_2d_opnds,815)
-___DEF_MOD_PRM(130,___G_c_23_make_2d_am_2d_data,823)
-___DEF_MOD_PRM(43,___G_c_23_delayed_2d_action,835)
-___DEF_MOD_PRM(2,___G_c_23_add_2d_delayed_2d_action,838)
-___DEF_MOD_PRM(3,___G_c_23_add_2d_delayed_2d_action_2d_unique,844)
-___DEF_MOD_PRM(157,___G_c_23_remove_2d_delayed_2d_action,852)
-___DEF_MOD_PRM(45,___G_c_23_delayed_2d_action_2d_exist_3f_,862)
-___DEF_MOD_PRM(73,___G_c_23_get_2d_delayed_2d_actions,871)
-___DEF_MOD_PRM(90,___G_c_23_get_2d_other_2d_delayed_2d_actions,879)
-___DEF_MOD_PRM(61,___G_c_23_execute_2d_delayed_2d_actions,887)
-___DEF_MOD_PRM(58,___G_c_23_encode_2d_procs,899)
-___DEF_MOD_PRM(154,___G_c_23_put_2d_primitive_2d_if_2d_needed,937)
-___DEF_MOD_PRM(54,___G_c_23_encode_2d_gvm_2d_instr,987)
-___DEF_MOD_PRM(162,___G_c_23_table_2d_find_2d_label,1000)
-___DEF_MOD_PRM(87,___G_c_23_get_2d_next_2d_label,1006)
-___DEF_MOD_PRM(78,___G_c_23_get_2d_fun_2d_fs,1013)
-___DEF_MOD_PRM(153,___G_c_23_put_2d_entry_2d_point_2d_label,1022)
-___DEF_MOD_PRM(155,___G_c_23_put_2d_return_2d_point_2d_label,1078)
-___DEF_MOD_PRM(57,___G_c_23_encode_2d_label_2d_instr,1261)
-___DEF_MOD_PRM(88,___G_c_23_get_2d_next_2d_label_2d_type,1304)
-___DEF_MOD_PRM(56,___G_c_23_encode_2d_jump_2d_instr,1317)
-___DEF_MOD_PRM(55,___G_c_23_encode_2d_ifjump_2d_instr,1368)
-___DEF_MOD_PRM(51,___G_c_23_encode_2d_apply_2d_instr,1415)
-___DEF_MOD_PRM(27,___G_c_23_apply_2d_ifjump_2d_optimization_3f_,1434)
-___DEF_MOD_PRM(53,___G_c_23_encode_2d_copy_2d_instr,1448)
-___DEF_MOD_PRM(52,___G_c_23_encode_2d_close_2d_instr,1460)
-___DEF_MOD_PRM(59,___G_c_23_encode_2d_switch_2d_instr,1669)
-___DEF_MOD_PRM(71,___G_c_23_get_2d_code_2d_list,1672)
-___DEF_MOD_PRM(69,___G_c_23_get_2d_bb,1678)
-___DEF_MOD_PRM(91,___G_c_23_get_2d_parent_2d_proc_2d_label,1687)
-___DEF_MOD_PRM(152,___G_c_23_proc_2d_lbl_2d_frame_2d_size,1690)
-___DEF_MOD_PRM(151,___G_c_23_proc_2d_jmp_2d_frame_2d_size,1695)
-___DEF_MOD_PRM(150,___G_c_23_proc_2d_frame_2d_slots_2d_gained,1700)
-___DEF_MOD_PRM(118,___G_c_23_label_2d_instr_2d_label,1705)
-___DEF_MOD_PRM(96,___G_c_23_get_2d_processor_2d_state_2d_field,1708)
+___DEF_MOD_PRM(14,___G_c_23_am_2d_default_2d_poll,607)
+___DEF_MOD_PRM(15,___G_c_23_am_2d_default_2d_set_2d_nargs,644)
+___DEF_MOD_PRM(12,___G_c_23_am_2d_default_2d_check_2d_nargs,652)
+___DEF_MOD_PRM(11,___G_c_23_am_2d_default_2d_allocate_2d_memory,712)
+___DEF_MOD_PRM(13,___G_c_23_am_2d_default_2d_place_2d_extra_2d_data,777)
+___DEF_MOD_PRM(117,___G_c_23_jump_2d_with_2d_return_2d_point,779)
+___DEF_MOD_PRM(31,___G_c_23_call_2d_handler,789)
+___DEF_MOD_PRM(89,___G_c_23_get_2d_nth_2d_arg,794)
+___DEF_MOD_PRM(68,___G_c_23_get_2d_args_2d_opnds,819)
+___DEF_MOD_PRM(130,___G_c_23_make_2d_am_2d_data,827)
+___DEF_MOD_PRM(43,___G_c_23_delayed_2d_action,839)
+___DEF_MOD_PRM(2,___G_c_23_add_2d_delayed_2d_action,842)
+___DEF_MOD_PRM(3,___G_c_23_add_2d_delayed_2d_action_2d_unique,848)
+___DEF_MOD_PRM(157,___G_c_23_remove_2d_delayed_2d_action,856)
+___DEF_MOD_PRM(45,___G_c_23_delayed_2d_action_2d_exist_3f_,866)
+___DEF_MOD_PRM(73,___G_c_23_get_2d_delayed_2d_actions,875)
+___DEF_MOD_PRM(90,___G_c_23_get_2d_other_2d_delayed_2d_actions,883)
+___DEF_MOD_PRM(61,___G_c_23_execute_2d_delayed_2d_actions,891)
+___DEF_MOD_PRM(58,___G_c_23_encode_2d_procs,903)
+___DEF_MOD_PRM(154,___G_c_23_put_2d_primitive_2d_if_2d_needed,941)
+___DEF_MOD_PRM(54,___G_c_23_encode_2d_gvm_2d_instr,991)
+___DEF_MOD_PRM(162,___G_c_23_table_2d_find_2d_label,1004)
+___DEF_MOD_PRM(87,___G_c_23_get_2d_next_2d_label,1010)
+___DEF_MOD_PRM(78,___G_c_23_get_2d_fun_2d_fs,1017)
+___DEF_MOD_PRM(153,___G_c_23_put_2d_entry_2d_point_2d_label,1026)
+___DEF_MOD_PRM(155,___G_c_23_put_2d_return_2d_point_2d_label,1082)
+___DEF_MOD_PRM(57,___G_c_23_encode_2d_label_2d_instr,1274)
+___DEF_MOD_PRM(88,___G_c_23_get_2d_next_2d_label_2d_type,1317)
+___DEF_MOD_PRM(56,___G_c_23_encode_2d_jump_2d_instr,1330)
+___DEF_MOD_PRM(55,___G_c_23_encode_2d_ifjump_2d_instr,1381)
+___DEF_MOD_PRM(51,___G_c_23_encode_2d_apply_2d_instr,1428)
+___DEF_MOD_PRM(27,___G_c_23_apply_2d_ifjump_2d_optimization_3f_,1447)
+___DEF_MOD_PRM(53,___G_c_23_encode_2d_copy_2d_instr,1461)
+___DEF_MOD_PRM(52,___G_c_23_encode_2d_close_2d_instr,1473)
+___DEF_MOD_PRM(59,___G_c_23_encode_2d_switch_2d_instr,1684)
+___DEF_MOD_PRM(71,___G_c_23_get_2d_code_2d_list,1687)
+___DEF_MOD_PRM(69,___G_c_23_get_2d_bb,1693)
+___DEF_MOD_PRM(91,___G_c_23_get_2d_parent_2d_proc_2d_label,1702)
+___DEF_MOD_PRM(152,___G_c_23_proc_2d_lbl_2d_frame_2d_size,1705)
+___DEF_MOD_PRM(151,___G_c_23_proc_2d_jmp_2d_frame_2d_size,1710)
+___DEF_MOD_PRM(150,___G_c_23_proc_2d_frame_2d_slots_2d_gained,1715)
+___DEF_MOD_PRM(118,___G_c_23_label_2d_instr_2d_label,1720)
+___DEF_MOD_PRM(96,___G_c_23_get_2d_processor_2d_state_2d_field,1723)
 ___END_MOD_PRM
 
 ___BEGIN_MOD_C_INIT
@@ -24175,49 +25689,49 @@ ___DEF_MOD_GLO(102,___G_c_23_get_2d_time_2d_id,500)
 ___DEF_MOD_GLO(169,___G_c_23_update_2d_registers_2d_status_2d_from_2d_frame,503)
 ___DEF_MOD_GLO(86,___G_c_23_get_2d_multiple_2d_free_2d_registers,533)
 ___DEF_MOD_GLO(33,___G_c_23_choose_2d_register,547)
-___DEF_MOD_GLO(14,___G_c_23_am_2d_default_2d_poll,606)
-___DEF_MOD_GLO(15,___G_c_23_am_2d_default_2d_set_2d_nargs,643)
-___DEF_MOD_GLO(12,___G_c_23_am_2d_default_2d_check_2d_nargs,651)
-___DEF_MOD_GLO(11,___G_c_23_am_2d_default_2d_allocate_2d_memory,711)
-___DEF_MOD_GLO(13,___G_c_23_am_2d_default_2d_place_2d_extra_2d_data,776)
-___DEF_MOD_GLO(117,___G_c_23_jump_2d_with_2d_return_2d_point,778)
-___DEF_MOD_GLO(31,___G_c_23_call_2d_handler,788)
-___DEF_MOD_GLO(89,___G_c_23_get_2d_nth_2d_arg,793)
-___DEF_MOD_GLO(68,___G_c_23_get_2d_args_2d_opnds,815)
-___DEF_MOD_GLO(130,___G_c_23_make_2d_am_2d_data,823)
-___DEF_MOD_GLO(43,___G_c_23_delayed_2d_action,835)
-___DEF_MOD_GLO(2,___G_c_23_add_2d_delayed_2d_action,838)
-___DEF_MOD_GLO(3,___G_c_23_add_2d_delayed_2d_action_2d_unique,844)
-___DEF_MOD_GLO(157,___G_c_23_remove_2d_delayed_2d_action,852)
-___DEF_MOD_GLO(45,___G_c_23_delayed_2d_action_2d_exist_3f_,862)
-___DEF_MOD_GLO(73,___G_c_23_get_2d_delayed_2d_actions,871)
-___DEF_MOD_GLO(90,___G_c_23_get_2d_other_2d_delayed_2d_actions,879)
-___DEF_MOD_GLO(61,___G_c_23_execute_2d_delayed_2d_actions,887)
-___DEF_MOD_GLO(58,___G_c_23_encode_2d_procs,899)
-___DEF_MOD_GLO(154,___G_c_23_put_2d_primitive_2d_if_2d_needed,937)
-___DEF_MOD_GLO(54,___G_c_23_encode_2d_gvm_2d_instr,987)
-___DEF_MOD_GLO(162,___G_c_23_table_2d_find_2d_label,1000)
-___DEF_MOD_GLO(87,___G_c_23_get_2d_next_2d_label,1006)
-___DEF_MOD_GLO(78,___G_c_23_get_2d_fun_2d_fs,1013)
-___DEF_MOD_GLO(153,___G_c_23_put_2d_entry_2d_point_2d_label,1022)
-___DEF_MOD_GLO(155,___G_c_23_put_2d_return_2d_point_2d_label,1078)
-___DEF_MOD_GLO(57,___G_c_23_encode_2d_label_2d_instr,1261)
-___DEF_MOD_GLO(88,___G_c_23_get_2d_next_2d_label_2d_type,1304)
-___DEF_MOD_GLO(56,___G_c_23_encode_2d_jump_2d_instr,1317)
-___DEF_MOD_GLO(55,___G_c_23_encode_2d_ifjump_2d_instr,1368)
-___DEF_MOD_GLO(51,___G_c_23_encode_2d_apply_2d_instr,1415)
-___DEF_MOD_GLO(27,___G_c_23_apply_2d_ifjump_2d_optimization_3f_,1434)
-___DEF_MOD_GLO(53,___G_c_23_encode_2d_copy_2d_instr,1448)
-___DEF_MOD_GLO(52,___G_c_23_encode_2d_close_2d_instr,1460)
-___DEF_MOD_GLO(59,___G_c_23_encode_2d_switch_2d_instr,1669)
-___DEF_MOD_GLO(71,___G_c_23_get_2d_code_2d_list,1672)
-___DEF_MOD_GLO(69,___G_c_23_get_2d_bb,1678)
-___DEF_MOD_GLO(91,___G_c_23_get_2d_parent_2d_proc_2d_label,1687)
-___DEF_MOD_GLO(152,___G_c_23_proc_2d_lbl_2d_frame_2d_size,1690)
-___DEF_MOD_GLO(151,___G_c_23_proc_2d_jmp_2d_frame_2d_size,1695)
-___DEF_MOD_GLO(150,___G_c_23_proc_2d_frame_2d_slots_2d_gained,1700)
-___DEF_MOD_GLO(118,___G_c_23_label_2d_instr_2d_label,1705)
-___DEF_MOD_GLO(96,___G_c_23_get_2d_processor_2d_state_2d_field,1708)
+___DEF_MOD_GLO(14,___G_c_23_am_2d_default_2d_poll,607)
+___DEF_MOD_GLO(15,___G_c_23_am_2d_default_2d_set_2d_nargs,644)
+___DEF_MOD_GLO(12,___G_c_23_am_2d_default_2d_check_2d_nargs,652)
+___DEF_MOD_GLO(11,___G_c_23_am_2d_default_2d_allocate_2d_memory,712)
+___DEF_MOD_GLO(13,___G_c_23_am_2d_default_2d_place_2d_extra_2d_data,777)
+___DEF_MOD_GLO(117,___G_c_23_jump_2d_with_2d_return_2d_point,779)
+___DEF_MOD_GLO(31,___G_c_23_call_2d_handler,789)
+___DEF_MOD_GLO(89,___G_c_23_get_2d_nth_2d_arg,794)
+___DEF_MOD_GLO(68,___G_c_23_get_2d_args_2d_opnds,819)
+___DEF_MOD_GLO(130,___G_c_23_make_2d_am_2d_data,827)
+___DEF_MOD_GLO(43,___G_c_23_delayed_2d_action,839)
+___DEF_MOD_GLO(2,___G_c_23_add_2d_delayed_2d_action,842)
+___DEF_MOD_GLO(3,___G_c_23_add_2d_delayed_2d_action_2d_unique,848)
+___DEF_MOD_GLO(157,___G_c_23_remove_2d_delayed_2d_action,856)
+___DEF_MOD_GLO(45,___G_c_23_delayed_2d_action_2d_exist_3f_,866)
+___DEF_MOD_GLO(73,___G_c_23_get_2d_delayed_2d_actions,875)
+___DEF_MOD_GLO(90,___G_c_23_get_2d_other_2d_delayed_2d_actions,883)
+___DEF_MOD_GLO(61,___G_c_23_execute_2d_delayed_2d_actions,891)
+___DEF_MOD_GLO(58,___G_c_23_encode_2d_procs,903)
+___DEF_MOD_GLO(154,___G_c_23_put_2d_primitive_2d_if_2d_needed,941)
+___DEF_MOD_GLO(54,___G_c_23_encode_2d_gvm_2d_instr,991)
+___DEF_MOD_GLO(162,___G_c_23_table_2d_find_2d_label,1004)
+___DEF_MOD_GLO(87,___G_c_23_get_2d_next_2d_label,1010)
+___DEF_MOD_GLO(78,___G_c_23_get_2d_fun_2d_fs,1017)
+___DEF_MOD_GLO(153,___G_c_23_put_2d_entry_2d_point_2d_label,1026)
+___DEF_MOD_GLO(155,___G_c_23_put_2d_return_2d_point_2d_label,1082)
+___DEF_MOD_GLO(57,___G_c_23_encode_2d_label_2d_instr,1274)
+___DEF_MOD_GLO(88,___G_c_23_get_2d_next_2d_label_2d_type,1317)
+___DEF_MOD_GLO(56,___G_c_23_encode_2d_jump_2d_instr,1330)
+___DEF_MOD_GLO(55,___G_c_23_encode_2d_ifjump_2d_instr,1381)
+___DEF_MOD_GLO(51,___G_c_23_encode_2d_apply_2d_instr,1428)
+___DEF_MOD_GLO(27,___G_c_23_apply_2d_ifjump_2d_optimization_3f_,1447)
+___DEF_MOD_GLO(53,___G_c_23_encode_2d_copy_2d_instr,1461)
+___DEF_MOD_GLO(52,___G_c_23_encode_2d_close_2d_instr,1473)
+___DEF_MOD_GLO(59,___G_c_23_encode_2d_switch_2d_instr,1684)
+___DEF_MOD_GLO(71,___G_c_23_get_2d_code_2d_list,1687)
+___DEF_MOD_GLO(69,___G_c_23_get_2d_bb,1693)
+___DEF_MOD_GLO(91,___G_c_23_get_2d_parent_2d_proc_2d_label,1702)
+___DEF_MOD_GLO(152,___G_c_23_proc_2d_lbl_2d_frame_2d_size,1705)
+___DEF_MOD_GLO(151,___G_c_23_proc_2d_jmp_2d_frame_2d_size,1710)
+___DEF_MOD_GLO(150,___G_c_23_proc_2d_frame_2d_slots_2d_gained,1715)
+___DEF_MOD_GLO(118,___G_c_23_label_2d_instr_2d_label,1720)
+___DEF_MOD_GLO(96,___G_c_23_get_2d_processor_2d_state_2d_field,1723)
 ___END_MOD_GLO
 
 ___BEGIN_MOD_SYM_KEY

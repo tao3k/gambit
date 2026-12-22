@@ -1,0 +1,326 @@
+/*---------------------------------------------------------------------------*/
+
+/*
+ * Return-watermark / continuation-switch SATB deletion barrier (ZGC JEP 376 /
+ * Yuasa '90): shades both the overwritten and newly linked mature ___sFRAME
+ * chain whenever concurrent SATB marking is active (zero cost when idle).
+ */
+#define ___GC_SATB_STACK_BREAK_BARRIER(ps,old_cf,new_cf) \
+  do { \
+    if (___EXPECT_FALSE((ps)->mem.satb_active_ != 0)) \
+      { \
+        ___SCMOBJ ___gsb_old = (old_cf); \
+        ___SCMOBJ ___gsb_new = (new_cf); \
+        if (___MEM_ALLOCATED(___gsb_old)) \
+          ___EXT(___gc_satb_barrier_val)((ps), ___gsb_old); \
+        if (___MEM_ALLOCATED(___gsb_new)) \
+          ___EXT(___gc_satb_barrier_val)((ps), ___gsb_new); \
+      } \
+  } while (0)
+
+/*
+ * Unified pre-store write barrier and mature in-place shrink macros.
+ * Inline fast path keeps hot single-host functions compact: elides immediate
+ * RHS values (1 tag check) and active young nursery stores (1 unsigned range
+ * check), delegating cold SATB deletion, self-aligned 1 MiB byte-card marking,
+ * and ___STILL_MARK dirty-bit elision to out-of-line ___GC_COLD_ATTR helpers.
+ */
+#if defined(__GNUC__) || defined(__clang__)
+#define ___GC_COLD_ATTR __attribute__((noinline, cold, unused))
+#elif defined(_MSC_VER)
+#define ___GC_COLD_ATTR __declspec(noinline)
+#else
+#define ___GC_COLD_ATTR
+#endif
+
+#define ___GC_GEN_BARRIER_ALLOC(ps,obj,slot_ptr,val) \
+  do { \
+    ___SCMOBJ ___gwb_v = (val); \
+    ___WORD *___gwb_s = (slot_ptr); \
+    ___processor_state ___gwb_p = (ps); \
+    ___UWORD ___gwb_a = ___CAST(___UWORD, ___gwb_s); \
+    ___UWORD ___gwb_sec = ___gwb_a & ~___GC_MSECTION_ALIGN_MASK; \
+    if (___EXPECT_FALSE(___gwb_sec != ___gwb_p->mem.alloc_msection_base_)) \
+      { \
+        ___UWORD ___gwb_sidx = (___gwb_sec >> (___LWS + 17)) & (___GC_WB_YOUNG_SEC_CACHE_SIZE - 1); \
+        if (___EXPECT_FALSE(___gwb_p->mem.wb_young_sec_cache_[___gwb_sidx] != ___gwb_sec)) \
+          { \
+            ___UWORD ___gwb_card = ___gwb_a & ~___CAST(___UWORD, (___GC_CARD_WORDS * ___WS) - 1); \
+            ___UWORD ___gwb_cidx = (___gwb_a >> (___GC_CARD_SHIFT_WORDS + ___LWS)) & (___GC_WB_CARD_CACHE_SIZE - 1); \
+            if (___EXPECT_FALSE(___gwb_p->mem.wb_card_cache_[___gwb_cidx] != ___gwb_card)) \
+              ___gc_gen_barrier_cold(___gwb_p, (obj), ___gwb_s, ___gwb_v, ___EXT(___gc_write_barrier_slow_val)); \
+          } \
+      } \
+  } while (0)
+
+#define ___GC_WRITE_BARRIER(ps,obj,slot_ptr,val) \
+  do { \
+    ___SCMOBJ ___gwb_v0 = (val); \
+    ___WORD *___gwb_s0 = (slot_ptr); \
+    ___processor_state ___gwb_p0 = (ps); \
+    if (___MEM_ALLOCATED(___gwb_v0)) \
+      { \
+        ___UWORD ___gwb_a0 = ___CAST(___UWORD, ___gwb_s0); \
+        if (___EXPECT_FALSE(((___gwb_a0 ^ ___gwb_p0->mem.wb_fast_base_) & ___gwb_p0->mem.wb_fast_mask_) != 0 && \
+                            ((___gwb_a0 ^ ___gwb_p0->mem.wb_hot_cards_[___GC_WB_HOT_CARD_IDX(___gwb_a0)]) >> (___GC_CARD_SHIFT_WORDS + ___LWS)) != 0)) \
+          ___EXT(___gc_store_barrier_trap)(___gwb_p0, (obj), ___gwb_s0, ___gwb_v0); \
+      } \
+    else if (___EXPECT_FALSE(___gwb_p0->mem.wb_fast_base_ <= 1u)) \
+      ___EXT(___gc_satb_imm_trap)(___gwb_p0, ___gwb_s0); \
+  } while (0)
+
+/*
+ * Safe heap-slot publication store: uses unified single-sentinel fast path
+ * (`wb_fast_base_`) plus 8-slot direct-mapped `wb_hot_cards_[8]` elision so
+ * active-young and multi-card hot-dirty mutations pass without out-of-line
+ * traps while SATB and evac-tracking are idle (`wb_fast_base_ <= 1u` and all
+ * `wb_hot_cards_[] == 0` when SATB is active). On SMP/weak-memory CPUs,
+ * publishing a heap-allocated pointer uses release ordering (stlr) directly
+ * without keeping `wb_fast_base_` live across the cold trap call.
+ */
+/*
+ * Compiler-proven initializing store into a freshly allocated, thread-private
+ * young object (allocated in the current processor's active nursery with zero
+ * intervening safepoints or escapes): elides generational card check, SATB
+ * deletion barrier, and SMP release ordering safely.
+ */
+#define ___GC_STORE_SLOT_INIT(slot_ptr, val) \
+  do { \
+    ___WORD_STORE_RELAXED(___CAST(___VOLATILE ___WORD*, (slot_ptr)), (val)); \
+  } while (0)
+
+/*
+ * Immediate-value slot store (proved in Lean 4 `imm_store_needs_only_satb`):
+ * Storing a compile-time immediate (e.g. ___END_OF_CONT_MARKER) never creates
+ * an old-to-young edge and never requires release publication; it only runs
+ * the SATB pre-overwrite deletion check when SATB is armed (`wb_fast_base_ <= 1u`).
+ */
+#define ___GC_STORE_IMM_SLOT(ps, slot_ptr, imm_val) \
+  do { \
+    ___WORD *___gsi_s = (slot_ptr); \
+    ___processor_state ___gsi_p = (ps); \
+    if (___EXPECT_FALSE(___gsi_p->mem.wb_fast_base_ <= 1u)) \
+      ___EXT(___gc_satb_imm_trap)(___gsi_p, ___gsi_s); \
+    ___WORD_STORE_RELAXED(___CAST(___VOLATILE ___WORD*, ___gsi_s), (imm_val)); \
+  } while (0)
+
+#ifdef ___SINGLE_THREADED_VMS
+#define ___GC_STORE_SLOT(ps, obj, slot_ptr, val) \
+  do { \
+    ___SCMOBJ ___gss_v = (val); \
+    ___WORD *___gss_s = (slot_ptr); \
+    ___processor_state ___gss_p = (ps); \
+    if (___MEM_ALLOCATED(___gss_v)) \
+      { \
+        ___UWORD ___gss_a = ___CAST(___UWORD, ___gss_s); \
+        if (___EXPECT_FALSE(((___gss_a ^ ___gss_p->mem.wb_fast_base_) & ___gss_p->mem.wb_fast_mask_) != 0 && \
+                            ((___gss_a ^ ___gss_p->mem.wb_hot_cards_[___GC_WB_HOT_CARD_IDX(___gss_a)]) >> (___GC_CARD_SHIFT_WORDS + ___LWS)) != 0 && \
+                            (obj) != ___gss_p->mem.wb_hot_still_obj_)) \
+          ___EXT(___gc_store_barrier_trap)(___gss_p, (obj), ___gss_s, ___gss_v); \
+      } \
+    else if (___EXPECT_FALSE(___gss_p->mem.wb_fast_base_ <= 1u)) \
+      ___EXT(___gc_satb_imm_trap)(___gss_p, ___gss_s); \
+    ___WORD_STORE_RELAXED(___gss_s, ___gss_v); \
+  } while (0)
+#define ___GC_STORE_SLOT_ALWAYS(ps, obj, slot_ptr, val) \
+  do { \
+    ___SCMOBJ ___gss_v = (val); \
+    ___WORD *___gss_s = (slot_ptr); \
+    ___processor_state ___gss_p = (ps); \
+    ___UWORD ___gss_a = ___CAST(___UWORD, ___gss_s); \
+    if (___EXPECT_FALSE(((___gss_a ^ ___gss_p->mem.wb_fast_base_) & ___gss_p->mem.wb_fast_mask_) != 0 && \
+                        ((___gss_a ^ ___gss_p->mem.wb_hot_cards_[___GC_WB_HOT_CARD_IDX(___gss_a)]) >> (___GC_CARD_SHIFT_WORDS + ___LWS)) != 0)) \
+      ___EXT(___gc_always_barrier_trap)(___gss_p, (obj), ___gss_s, ___gss_v); \
+    ___WORD_STORE_RELAXED(___CAST(___VOLATILE ___WORD*, ___gss_s), ___gss_v); \
+  } while (0)
+#define ___GC_STORE_SLOT_SAME3(ps, obj, s1, s2, s3, val) \
+  do { \
+    ___SCMOBJ ___gs3_v = (val); \
+    ___WORD *___gs3_1 = (s1); \
+    ___WORD *___gs3_2 = (s2); \
+    ___WORD *___gs3_3 = (s3); \
+    ___processor_state ___gs3_p = (ps); \
+    ___UWORD ___gs3_fb = ___gs3_p->mem.wb_fast_base_; \
+    if (___MEM_ALLOCATED(___gs3_v)) \
+      { \
+        ___UWORD ___gs3_a1 = ___CAST(___UWORD, ___gs3_1); \
+        ___UWORD ___gs3_a3 = ___CAST(___UWORD, ___gs3_3); \
+        if (___EXPECT_FALSE((((___gs3_a1 ^ ___gs3_fb) | \
+                             (___gs3_a3 ^ ___gs3_fb)) & ___gs3_p->mem.wb_fast_mask_) != 0)) \
+          { \
+            ___UWORD ___gs3_hc = ___gs3_p->mem.wb_hot_cards_[___GC_WB_HOT_CARD_IDX(___gs3_a1)]; \
+            if (___EXPECT_FALSE((((___gs3_a1 ^ ___gs3_hc) | \
+                                 (___gs3_a3 ^ ___gs3_hc)) >> (___GC_CARD_SHIFT_WORDS + ___LWS)) != 0 && \
+                                (obj) != ___gs3_p->mem.wb_hot_still_obj_)) \
+              ___EXT(___gc_store_same3_trap)(___gs3_p, (obj), ___gs3_1, ___gs3_2, ___gs3_3, ___gs3_v); \
+          } \
+      } \
+    else if (___EXPECT_FALSE(___gs3_fb <= 1u)) \
+      ___EXT(___gc_store_same3_trap)(___gs3_p, (obj), ___gs3_1, ___gs3_2, ___gs3_3, ___gs3_v); \
+    ___WORD_STORE_RELAXED(___CAST(___VOLATILE ___WORD*, ___gs3_1), ___gs3_v); \
+    ___WORD_STORE_RELAXED(___CAST(___VOLATILE ___WORD*, ___gs3_2), ___gs3_v); \
+    ___WORD_STORE_RELAXED(___CAST(___VOLATILE ___WORD*, ___gs3_3), ___gs3_v); \
+  } while (0)
+#else
+#define ___GC_STORE_SLOT(ps, obj, slot_ptr, val) \
+  do { \
+    ___SCMOBJ ___gss_v = (val); \
+    ___WORD *___gss_s = (slot_ptr); \
+    ___processor_state ___gss_p = (ps); \
+    if (___MEM_ALLOCATED(___gss_v)) \
+      { \
+        ___UWORD ___gss_a = ___CAST(___UWORD, ___gss_s); \
+        ___UWORD ___gss_fb = ___gss_p->mem.wb_fast_base_; \
+        if (___EXPECT_FALSE(((___gss_a ^ ___gss_fb) & ___gss_p->mem.wb_fast_mask_) != 0)) \
+          { \
+            if (___EXPECT_FALSE(((___gss_a ^ ___gss_p->mem.wb_hot_cards_[___GC_WB_HOT_CARD_IDX(___gss_a)]) >> (___GC_CARD_SHIFT_WORDS + ___LWS)) != 0 && \
+                                (obj) != ___gss_p->mem.wb_hot_still_obj_)) \
+              { \
+                ___EXT(___gc_store_barrier_trap)(___gss_p, (obj), ___gss_s, ___gss_v); \
+                ___gss_fb = ___gss_p->mem.wb_fast_base_; \
+              } \
+          } \
+        if (___EXPECT_FALSE((___gss_fb & 1u) != 0)) \
+          ___WORD_STORE_RELEASE(___CAST(___VOLATILE ___WORD*, ___gss_s), ___gss_v); \
+        else \
+          ___WORD_STORE_RELAXED(___CAST(___VOLATILE ___WORD*, ___gss_s), ___gss_v); \
+      } \
+    else \
+      { \
+        if (___EXPECT_FALSE(___gss_p->mem.wb_fast_base_ <= 1u)) \
+          { \
+            ___SCMOBJ ___gss_ov = ___WORD_LOAD_RELAXED(___CAST(___VOLATILE ___WORD*, ___gss_s)); \
+            if (___MEM_ALLOCATED(___gss_ov) || ___EXPECT_FALSE(___gss_p->zero_gc_region_active_ != 0)) \
+              ___EXT(___gc_satb_imm_trap)(___gss_p, ___gss_s); \
+          } \
+        ___WORD_STORE_RELAXED(___CAST(___VOLATILE ___WORD*, ___gss_s), ___gss_v); \
+      } \
+  } while (0)
+#define ___GC_STORE_SLOT_ALWAYS(ps, obj, slot_ptr, val) \
+  do { \
+    ___SCMOBJ ___gss_v = (val); \
+    ___WORD *___gss_s = (slot_ptr); \
+    ___processor_state ___gss_p = (ps); \
+    ___UWORD ___gss_a = ___CAST(___UWORD, ___gss_s); \
+    ___UWORD ___gss_fb = ___gss_p->mem.wb_fast_base_; \
+    if (___EXPECT_FALSE(((___gss_a ^ ___gss_fb) & ___gss_p->mem.wb_fast_mask_) != 0)) \
+      { \
+        if (___EXPECT_FALSE(((___gss_a ^ ___gss_p->mem.wb_hot_cards_[___GC_WB_HOT_CARD_IDX(___gss_a)]) >> (___GC_CARD_SHIFT_WORDS + ___LWS)) != 0)) \
+          { \
+            ___EXT(___gc_always_barrier_trap)(___gss_p, (obj), ___gss_s, ___gss_v); \
+            ___gss_fb = ___gss_p->mem.wb_fast_base_; \
+          } \
+      } \
+    if (___MEM_ALLOCATED(___gss_v) && ___EXPECT_FALSE((___gss_fb & 1u) != 0)) \
+      ___WORD_STORE_RELEASE(___CAST(___VOLATILE ___WORD*, ___gss_s), ___gss_v); \
+    else \
+      ___WORD_STORE_RELAXED(___CAST(___VOLATILE ___WORD*, ___gss_s), ___gss_v); \
+  } while (0)
+#define ___GC_STORE_SLOT_SAME3(ps, obj, s1, s2, s3, val) \
+  do { \
+    ___SCMOBJ ___gs3_v = (val); \
+    ___WORD *___gs3_1 = (s1); \
+    ___WORD *___gs3_2 = (s2); \
+    ___WORD *___gs3_3 = (s3); \
+    ___processor_state ___gs3_p = (ps); \
+    ___UWORD ___gs3_fb = ___gs3_p->mem.wb_fast_base_; \
+    if (___MEM_ALLOCATED(___gs3_v)) \
+      { \
+        ___UWORD ___gs3_a1 = ___CAST(___UWORD, ___gs3_1); \
+        ___UWORD ___gs3_a3 = ___CAST(___UWORD, ___gs3_3); \
+        if (___EXPECT_FALSE((((___gs3_a1 ^ ___gs3_fb) | \
+                             (___gs3_a3 ^ ___gs3_fb)) & ___gs3_p->mem.wb_fast_mask_) != 0)) \
+          { \
+            ___UWORD ___gs3_hc = ___gs3_p->mem.wb_hot_cards_[___GC_WB_HOT_CARD_IDX(___gs3_a1)]; \
+            if (___EXPECT_FALSE((((___gs3_a1 ^ ___gs3_hc) | \
+                                 (___gs3_a3 ^ ___gs3_hc)) >> (___GC_CARD_SHIFT_WORDS + ___LWS)) != 0 && \
+                                (obj) != ___gs3_p->mem.wb_hot_still_obj_)) \
+              { \
+                ___EXT(___gc_store_same3_trap)(___gs3_p, (obj), ___gs3_1, ___gs3_2, ___gs3_3, ___gs3_v); \
+                ___gs3_fb = ___gs3_p->mem.wb_fast_base_; \
+              } \
+          } \
+        if (___EXPECT_FALSE((___gs3_fb & 1u) != 0)) \
+          { \
+            ___WORD_STORE_RELEASE(___CAST(___VOLATILE ___WORD*, ___gs3_1), ___gs3_v); \
+            ___WORD_STORE_RELEASE(___CAST(___VOLATILE ___WORD*, ___gs3_2), ___gs3_v); \
+            ___WORD_STORE_RELEASE(___CAST(___VOLATILE ___WORD*, ___gs3_3), ___gs3_v); \
+          } \
+        else \
+          { \
+            ___WORD_STORE_RELAXED(___CAST(___VOLATILE ___WORD*, ___gs3_1), ___gs3_v); \
+            ___WORD_STORE_RELAXED(___CAST(___VOLATILE ___WORD*, ___gs3_2), ___gs3_v); \
+            ___WORD_STORE_RELAXED(___CAST(___VOLATILE ___WORD*, ___gs3_3), ___gs3_v); \
+          } \
+      } \
+    else \
+      { \
+        if (___EXPECT_FALSE(___gs3_fb <= 1u)) \
+          ___EXT(___gc_store_same3_trap)(___gs3_p, (obj), ___gs3_1, ___gs3_2, ___gs3_3, ___gs3_v); \
+        ___WORD_STORE_RELAXED(___CAST(___VOLATILE ___WORD*, ___gs3_1), ___gs3_v); \
+        ___WORD_STORE_RELAXED(___CAST(___VOLATILE ___WORD*, ___gs3_2), ___gs3_v); \
+        ___WORD_STORE_RELAXED(___CAST(___VOLATILE ___WORD*, ___gs3_3), ___gs3_v); \
+      } \
+  } while (0)
+#endif
+
+#define ___GC_WRITE_BARRIER_ALWAYS(ps,obj,slot_ptr) \
+  do { \
+    ___WORD *___gwb_s = (slot_ptr); \
+    ___processor_state ___gwb_p = (ps); \
+    ___UWORD ___gwb_a = ___CAST(___UWORD, ___gwb_s); \
+    if (___EXPECT_FALSE(((___gwb_a ^ ___gwb_p->mem.wb_fast_base_) & ___gwb_p->mem.wb_fast_mask_) != 0 && \
+                        ((___gwb_a ^ ___gwb_p->mem.wb_hot_cards_[___GC_WB_HOT_CARD_IDX(___gwb_a)]) >> (___GC_CARD_SHIFT_WORDS + ___LWS)) != 0)) \
+      ___EXT(___gc_always_barrier_trap)(___gwb_p, (obj), ___gwb_s, ___FIX(0)); \
+  } while (0)
+
+#define ___GC_WRITE_BARRIER_RANGE(ps,obj,start_ptr,words) \
+  do { \
+    ___SIZE_TS ___gwb_n = (words); \
+    if (___gwb_n > 0) \
+      { \
+        ___WORD *___gwb_s = (start_ptr); \
+        ___processor_state ___gwb_p = (ps); \
+        if (___EXPECT_TRUE(___gwb_p->mem.wb_fast_mask_ != 0)) \
+          { \
+            if (___EXPECT_FALSE(___gwb_p->mem.satb_active_ != 0)) \
+              ___EXT(___gc_satb_barrier_range)(___gwb_p, ___gwb_s, ___gwb_n); \
+            { \
+              ___UWORD ___gwb_lo = ___CAST(___UWORD, ___gwb_p->mem.alloc_heap_start_); \
+              ___UWORD ___gwb_hi = ___CAST(___UWORD, ___gwb_p->mem.alloc_heap_limit_); \
+              if (___EXPECT_FALSE(___CAST(___UWORD, ___gwb_s) - ___gwb_lo >= ___gwb_hi - ___gwb_lo)) \
+                ___EXT(___gc_write_barrier_range)(___gwb_p, (obj), ___gwb_s, ___gwb_n); \
+            } \
+          } \
+      } \
+  } while (0)
+
+#define ___GC_SHRINK_HEADER(ps,obj,hdr_ptr,new_head) \
+  do { \
+    ___SCMOBJ ___gsh_o = (obj); \
+    ___WORD *___gsh_h = (hdr_ptr); \
+    ___WORD ___gsh_nh = (new_head); \
+    ___processor_state ___gsh_p = (ps); \
+    ___WORD ___gsh_oh = ___WORD_LOAD_RELAXED(___CAST(___VOLATILE ___WORD*, ___gsh_h)); \
+    ___SIZE_TS ___gsh_ow = ___HD_WORDS(___gsh_oh); \
+    ___SIZE_TS ___gsh_nw = ___HD_WORDS(___gsh_nh); \
+    if (___EXPECT_FALSE(___gsh_nw < ___gsh_ow)) \
+      { \
+        ___UWORD ___gsh_a = ___CAST(___UWORD, ___gsh_h); \
+        ___UWORD ___gsh_lo = ___CAST(___UWORD, ___gsh_p->mem.alloc_heap_start_); \
+        ___UWORD ___gsh_hi = ___CAST(___UWORD, ___gsh_p->mem.alloc_heap_limit_); \
+        if (___gsh_a - ___gsh_lo >= ___gsh_hi - ___gsh_lo || \
+            ___gsh_p->mem.satb_active_ != 0) \
+          ___EXT(___gc_shrink_object_slow)(___gsh_p, ___gsh_o, ___gsh_h, ___gsh_nh); \
+        else \
+          { \
+            ___SIZE_TS ___gsh_tw = ___gsh_ow - ___gsh_nw; \
+            ___WORD_STORE_RELEASE(___CAST(___VOLATILE ___WORD*, ___gsh_h), ___gsh_nh); \
+            ___WORD_STORE_RELEASE( \
+              ___CAST(___VOLATILE ___WORD*, ___gsh_h + 1 + ___gsh_nw), \
+              ___MAKE_HD((___gsh_tw - 1) << ___LWS, ___sU8VECTOR, ___MOVABLE0)); \
+          } \
+      } \
+    else \
+      ___WORD_STORE_RELAXED(___CAST(___VOLATILE ___WORD*, ___gsh_h), ___gsh_nh); \
+  } while (0)

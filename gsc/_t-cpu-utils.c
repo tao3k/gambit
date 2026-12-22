@@ -138,24 +138,37 @@ ___END_SUB
 
 
 
+___DECL_P_HOST(___H___t_2d_cpu_2d_utils_23_)
+___DECL_P_HOST(___H_c_23_safe_2d_car)
+___DECL_P_HOST(___H_c_23_safe_2d_cdr)
+___DECL_P_HOST(___H_c_23_flip)
+___DECL_P_HOST(___H_c_23_in_2d_range_3f_)
+___DECL_P_HOST(___H_c_23_count)
+___DECL_P_HOST(___H_c_23_filter)
 #undef ___MD_ALL
 #define ___MD_ALL ___D_HEAP ___D_FP ___D_R0 ___D_R1 ___D_R2 ___D_R3 ___D_R4
 #undef ___MR_ALL
 #define ___MR_ALL ___R_HEAP ___R_FP ___R_R0 ___R_R1 ___R_R2 ___R_R3 ___R_R4
 #undef ___MW_ALL
 #define ___MW_ALL ___W_HEAP ___W_FP ___W_R0 ___W_R1 ___W_R2 ___W_R3 ___W_R4
+#undef ___MV_ALL
+#define ___MV_ALL ___V_HEAP ___V_FP ___V_R0 ___V_R1 ___V_R2 ___V_R3 ___V_R4
+#undef ___MF_ALL
+#define ___MF_ALL ___F_HEAP ___F_FP ___F_R0 ___F_R1 ___F_R2 ___F_R3 ___F_R4
+#undef ___MS_ALL
+#define ___MS_ALL ___S_HEAP ___S_FP ___S_R0 ___S_R1 ___S_R2 ___S_R3 ___S_R4
 ___BEGIN_M_COD
 ___BEGIN_M_HLBL
-___DEF_M_HLBL_INTRO
+___DEF_M_HLBL(___L___t_2d_cpu_2d_utils_23_)
 ___DEF_M_HLBL(___L0___t_2d_cpu_2d_utils_23_)
-___DEF_M_HLBL_INTRO
+___DEF_M_HLBL(___L_c_23_safe_2d_car)
 ___DEF_M_HLBL(___L0_c_23_safe_2d_car)
-___DEF_M_HLBL_INTRO
+___DEF_M_HLBL(___L_c_23_safe_2d_cdr)
 ___DEF_M_HLBL(___L0_c_23_safe_2d_cdr)
-___DEF_M_HLBL_INTRO
+___DEF_M_HLBL(___L_c_23_flip)
 ___DEF_M_HLBL(___L0_c_23_flip)
 ___DEF_M_HLBL(___L1_c_23_flip)
-___DEF_M_HLBL_INTRO
+___DEF_M_HLBL(___L_c_23_in_2d_range_3f_)
 ___DEF_M_HLBL(___L0_c_23_in_2d_range_3f_)
 ___DEF_M_HLBL_INTRO
 ___DEF_M_HLBL(___L0_c_23_count)
@@ -163,7 +176,7 @@ ___DEF_M_HLBL(___L1_c_23_count)
 ___DEF_M_HLBL(___L2_c_23_count)
 ___DEF_M_HLBL(___L3_c_23_count)
 ___DEF_M_HLBL(___L4_c_23_count)
-___DEF_M_HLBL_INTRO
+___DEF_M_HLBL(___L_c_23_filter)
 ___DEF_M_HLBL(___L0_c_23_filter)
 ___DEF_M_HLBL(___L1_c_23_filter)
 ___DEF_M_HLBL(___L2_c_23_filter)
@@ -184,11 +197,18 @@ ___BEGIN_M_SW
 #define ___PR_ALL ___R_R0 ___R_R1
 #undef ___PW_ALL
 #define ___PW_ALL ___W_R1
+#undef ___PV_ALL
+#define ___PV_ALL ___V_R0 ___V_R1
+#undef ___PF_ALL
+#define ___PF_ALL ___F_R0 ___F_R1
+#undef ___PS_ALL
+#define ___PS_ALL ___S_R1
 ___BEGIN_P_COD
 ___BEGIN_P_HLBL
-___DEF_P_HLBL_INTRO
+___DEF_P_HLBL(___L___t_2d_cpu_2d_utils_23_)
 ___DEF_P_HLBL(___L0___t_2d_cpu_2d_utils_23_)
 ___END_P_HLBL
+___FIXED_ENTRY(___L___t_2d_cpu_2d_utils_23_)
 ___BEGIN_P_SW
 ___DEF_SLBL(0,___L0___t_2d_cpu_2d_utils_23_)
    ___IF_NARGS_EQ(0,___NOTHING)
@@ -209,11 +229,18 @@ ___END_P_COD
 #define ___PR_ALL ___R_R0 ___R_R1
 #undef ___PW_ALL
 #define ___PW_ALL ___W_R1
+#undef ___PV_ALL
+#define ___PV_ALL ___V_R0 ___V_R1
+#undef ___PF_ALL
+#define ___PF_ALL ___F_R0 ___F_R1
+#undef ___PS_ALL
+#define ___PS_ALL ___S_R1
 ___BEGIN_P_COD
 ___BEGIN_P_HLBL
-___DEF_P_HLBL_INTRO
+___DEF_P_HLBL(___L_c_23_safe_2d_car)
 ___DEF_P_HLBL(___L0_c_23_safe_2d_car)
 ___END_P_HLBL
+___FIXED_ENTRY(___L_c_23_safe_2d_car)
 ___BEGIN_P_SW
 ___DEF_SLBL(0,___L0_c_23_safe_2d_car)
    ___IF_NARGS_EQ(1,___NOTHING)
@@ -240,11 +267,18 @@ ___END_P_COD
 #define ___PR_ALL ___R_R0 ___R_R1
 #undef ___PW_ALL
 #define ___PW_ALL ___W_R1
+#undef ___PV_ALL
+#define ___PV_ALL ___V_R0 ___V_R1
+#undef ___PF_ALL
+#define ___PF_ALL ___F_R0 ___F_R1
+#undef ___PS_ALL
+#define ___PS_ALL ___S_R1
 ___BEGIN_P_COD
 ___BEGIN_P_HLBL
-___DEF_P_HLBL_INTRO
+___DEF_P_HLBL(___L_c_23_safe_2d_cdr)
 ___DEF_P_HLBL(___L0_c_23_safe_2d_cdr)
 ___END_P_HLBL
+___FIXED_ENTRY(___L_c_23_safe_2d_cdr)
 ___BEGIN_P_SW
 ___DEF_SLBL(0,___L0_c_23_safe_2d_cdr)
    ___IF_NARGS_EQ(1,___NOTHING)
@@ -271,12 +305,19 @@ ___END_P_COD
 #define ___PR_ALL ___R_HEAP ___R_R0 ___R_R1 ___R_R2
 #undef ___PW_ALL
 #define ___PW_ALL ___W_HEAP ___W_R1 ___W_R2
+#undef ___PV_ALL
+#define ___PV_ALL ___V_HEAP ___V_R0 ___V_R1 ___V_R2
+#undef ___PF_ALL
+#define ___PF_ALL ___F_HEAP ___F_R0 ___F_R1 ___F_R2
+#undef ___PS_ALL
+#define ___PS_ALL ___S_HEAP ___S_R1 ___S_R2
 ___BEGIN_P_COD
 ___BEGIN_P_HLBL
-___DEF_P_HLBL_INTRO
+___DEF_P_HLBL(___L_c_23_flip)
 ___DEF_P_HLBL(___L0_c_23_flip)
 ___DEF_P_HLBL(___L1_c_23_flip)
 ___END_P_HLBL
+___FIXED_ENTRY(___L_c_23_flip)
 ___BEGIN_P_SW
 ___DEF_SLBL(0,___L0_c_23_flip)
    ___IF_NARGS_EQ(1,___NOTHING)
@@ -301,11 +342,18 @@ ___END_P_COD
 #define ___PR_ALL ___R_R0 ___R_R1 ___R_R2 ___R_R3
 #undef ___PW_ALL
 #define ___PW_ALL ___W_R1
+#undef ___PV_ALL
+#define ___PV_ALL ___V_R0 ___V_R1 ___V_R2 ___V_R3
+#undef ___PF_ALL
+#define ___PF_ALL ___F_R0 ___F_R1 ___F_R2 ___F_R3
+#undef ___PS_ALL
+#define ___PS_ALL ___S_R1
 ___BEGIN_P_COD
 ___BEGIN_P_HLBL
-___DEF_P_HLBL_INTRO
+___DEF_P_HLBL(___L_c_23_in_2d_range_3f_)
 ___DEF_P_HLBL(___L0_c_23_in_2d_range_3f_)
 ___END_P_HLBL
+___FIXED_ENTRY(___L_c_23_in_2d_range_3f_)
 ___BEGIN_P_SW
 ___DEF_SLBL(0,___L0_c_23_in_2d_range_3f_)
    ___IF_NARGS_EQ(3,___NOTHING)
@@ -332,6 +380,12 @@ ___END_P_COD
 #define ___PR_ALL ___R_FP ___R_R0 ___R_R1 ___R_R2 ___R_R3 ___R_R4
 #undef ___PW_ALL
 #define ___PW_ALL ___W_FP ___W_R0 ___W_R1 ___W_R2 ___W_R3 ___W_R4
+#undef ___PV_ALL
+#define ___PV_ALL ___V_FP ___V_R0 ___V_R1 ___V_R2 ___V_R3 ___V_R4
+#undef ___PF_ALL
+#define ___PF_ALL ___F_FP ___F_R0 ___F_R1 ___F_R2 ___F_R3 ___F_R4
+#undef ___PS_ALL
+#define ___PS_ALL ___S_FP ___S_R0 ___S_R1 ___S_R2 ___S_R3 ___S_R4
 ___BEGIN_P_COD
 ___BEGIN_P_HLBL
 ___DEF_P_HLBL_INTRO
@@ -414,9 +468,15 @@ ___END_P_COD
 #define ___PR_ALL ___R_HEAP ___R_FP ___R_R0 ___R_R1 ___R_R2 ___R_R4
 #undef ___PW_ALL
 #define ___PW_ALL ___W_HEAP ___W_FP ___W_R0 ___W_R1 ___W_R2 ___W_R4
+#undef ___PV_ALL
+#define ___PV_ALL ___V_HEAP ___V_FP ___V_R0 ___V_R1 ___V_R2 ___V_R4
+#undef ___PF_ALL
+#define ___PF_ALL ___F_HEAP ___F_FP ___F_R0 ___F_R1 ___F_R2 ___F_R4
+#undef ___PS_ALL
+#define ___PS_ALL ___S_HEAP ___S_FP ___S_R0 ___S_R1 ___S_R2 ___S_R4
 ___BEGIN_P_COD
 ___BEGIN_P_HLBL
-___DEF_P_HLBL_INTRO
+___DEF_P_HLBL(___L_c_23_filter)
 ___DEF_P_HLBL(___L0_c_23_filter)
 ___DEF_P_HLBL(___L1_c_23_filter)
 ___DEF_P_HLBL(___L2_c_23_filter)
@@ -424,6 +484,7 @@ ___DEF_P_HLBL(___L3_c_23_filter)
 ___DEF_P_HLBL(___L4_c_23_filter)
 ___DEF_P_HLBL(___L5_c_23_filter)
 ___END_P_HLBL
+___FIXED_ENTRY(___L_c_23_filter)
 ___BEGIN_P_SW
 ___DEF_SLBL(0,___L0_c_23_filter)
    ___IF_NARGS_EQ(2,___NOTHING)

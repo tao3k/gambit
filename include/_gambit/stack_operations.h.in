@@ -1,0 +1,675 @@
+/*---------------------------------------------------------------------------*/
+
+/* Stack manipulation */
+
+#define ___SET_FP(fp)___fp=(fp);
+
+#define ___FP_AFTER(fp1,fp2)((fp1) < (fp2))
+#define ___FP_PUSH(fp,val)*--fp=(val);
+#define ___FP_POP(fp)*fp++
+#define ___FP_STK(fp,fpo)fp[-___CAST(___SSIZE_T,fpo)]
+#define ___FP_SET_STK(fp,fpo,val)fp[-___CAST(___SSIZE_T,fpo)]=(val);
+#define ___FP_ADJFP(fp,fpa)fp-=___CAST(___SSIZE_T,fpa);
+
+#define ___PUSH(val)___FP_PUSH(___fp,val)
+#define ___POP ___FP_POP(___fp)
+#define ___STK(fpo)___FP_STK(___fp,fpo)
+#define ___SET_STK(fpo,val)___FP_SET_STK(___fp,fpo,val)
+#define ___ADJFP(fpa)___FP_ADJFP(___fp,fpa)
+#define ___PSSTK(fpo)___FP_STK(___PSFP,fpo)
+#define ___PSADJFP(fpa)___FP_ADJFP(___PSFP,fpa)
+
+#ifdef ___SINGLE_VM
+#define ___GLOCELL_IN_VM(vm,x)x
+#define ___GLOCELL(x)x
+#else
+#define ___GLOCELL_IN_VM(vm,x)vm->glos[x]
+#define ___GLOCELL(x)___GLOCELL_IN_VM(___VMSTATE_FROM_PSTATE(___ps),x)
+#endif
+
+#define ___PRMCELL(x)x
+
+#define ___PRM(i,glo)___PRMCELL(___GLOSTRUCT(i,glo).prm)
+#define ___GLO(i,glo)___GLOCELL(___GLOSTRUCT(i,glo).val)
+#ifndef ___SINGLE_THREADED_VMS
+#define ___SET_GLO(i,glo,x) \
+do { \
+  ___SCMOBJ ___sg_x = (x); \
+  ___WORD *___sg_slot = &___GLO(i,glo); \
+  if (___EXPECT_FALSE(___ps->mem.satb_active_ != 0)) \
+    ___gc_satb_slot_cold(___ps, ___sg_slot, ___sg_x, ___EXT(___gc_satb_barrier_val)); \
+  if (___EXPECT_FALSE(___MEM_ALLOCATED(___sg_x))) \
+    { \
+      ___WORD_STORE_RELAXED(&___ps->mem.local_young_escaped_, 1); \
+      if (___EXPECT_FALSE(___ps->mem.smp_active_ != 0)) \
+        ___WORD_STORE_RELEASE(___CAST(___VOLATILE ___WORD*, ___sg_slot), ___sg_x); \
+      else \
+        ___WORD_STORE_RELAXED(___CAST(___VOLATILE ___WORD*, ___sg_slot), ___sg_x); \
+    } \
+  else \
+    ___WORD_STORE_RELAXED(___CAST(___VOLATILE ___WORD*, ___sg_slot), ___sg_x); \
+} while (0);
+#else
+#define ___SET_GLO(i,glo,x) \
+do { \
+  ___SCMOBJ ___sg_x = (x); \
+  if (___EXPECT_FALSE(___ps->mem.satb_active_ != 0)) \
+    { \
+      ___SCMOBJ ___sg_old = ___GLO(i,glo); \
+      if (___EXPECT_FALSE(___ps->zero_gc_region_active_ != 0)) \
+        ___EXT(___gc_satb_barrier_val)(___ps, ___FIX(0)); \
+      if (___MEM_ALLOCATED(___sg_old)) \
+        ___EXT(___gc_satb_barrier_val)(___ps, ___sg_old); \
+      if (___EXPECT_FALSE(___ps->mem.satb_active_ > 1) && ___MEM_ALLOCATED(___sg_x)) \
+        ___EXT(___gc_satb_barrier_val)(___ps, ___sg_x); \
+    } \
+  if (___MEM_ALLOCATED(___sg_x)) \
+    ___WORD_STORE_RELAXED(&___ps->mem.local_young_escaped_, 1); \
+  ___GLO(i,glo) = ___sg_x; \
+} while (0);
+#endif
+#ifdef ___BIND_LATE
+#define ___GLOSTRUCT(i,glo)(*___CAST(___glo_struct*,___glotbl[i]))
+#else
+#define ___GLOSTRUCT(i,glo)glo
+#endif
+
+/* Separately compiled modules must use the runtime's host ABI. */
+#if @CONF_PRESERVE_NONE@
+#if !__has_attribute(preserve_none) || defined(__clang__) || ___GNUC_VERSION < 1600000
+#error "This Gambit installation requires GCC with preserve_none support"
+#endif
+#define ___HOST_ABI __attribute__((preserve_none))
+#else
+#define ___HOST_ABI
+#endif
+
+#define ___HOST_PROC ___SM(___MH_PROC,___PH_PROC)
+#define ___HOST_LBL0 ___SM(1,___PH_LBL0)
+
+#define ___BEGIN_M_COD ___SM(___BEGIN_COD,___NOTHING)
+#define ___END_M_COD ___SM(___END_COD,___NOTHING)
+
+#define ___BEGIN_M_HLBL ___SM(___BEGIN_HLBL,___NOTHING)
+#define ___DEF_M_HLBL_INTRO ___SM(___DEF_HLBL_INTRO,___NOTHING)
+#define ___DEF_M_HLBL(id)___SM(___DEF_HLBL(id),___NOTHING)
+#define ___END_M_HLBL ___SM(___END_HLBL,___NOTHING)
+
+#define ___BEGIN_M_SW ___SM(___BEGIN_SW,___NOTHING)
+#define ___END_M_SW ___SM(___END_SW,___NOTHING)
+
+#define ___BEGIN_P_COD ___SM(___NOTHING,___BEGIN_COD)
+#define ___END_P_COD ___SM(___NOTHING,___END_COD)
+
+#define ___BEGIN_P_HLBL ___SM(___NOTHING,___BEGIN_HLBL)
+#define ___DEF_P_HLBL_INTRO ___SM(___NOTHING,___DEF_HLBL_INTRO)
+#define ___DEF_P_HLBL(id)___SM(___NOTHING,___DEF_HLBL(id))
+#define ___END_P_HLBL ___SM(___NOTHING,___END_HLBL)
+
+#define ___BEGIN_P_SW ___SM(___NOTHING,___BEGIN_SW)
+#define ___END_P_SW ___SM(___NOTHING,___END_SW)
+
+#define ___D_ALL ___SM(___MD_ALL,___PD_ALL)
+#define ___R_ALL ___SM(___MR_ALL,___PR_ALL)
+#define ___W_ALL ___SM(___MW_ALL,___PW_ALL)
+#define ___V_ALL ___SM(___MV_ALL,___PV_ALL)
+#define ___F_ALL ___SM(___MF_ALL,___PF_ALL)
+#define ___S_ALL ___SM(___MS_ALL,___PS_ALL)
+
+#define ___HOST_PROC_PARAMS_THRESHOLD_PC   2
+#define ___HOST_PROC_PARAMS_THRESHOLD_FP   3
+#define ___HOST_PROC_PARAMS_THRESHOLD_R0   4
+#define ___HOST_PROC_PARAMS_THRESHOLD_R1   5
+#define ___HOST_PROC_PARAMS_THRESHOLD_HEAP 6
+#define ___HOST_PROC_PARAMS_THRESHOLD_R2   7
+#define ___HOST_PROC_PARAMS_THRESHOLD_R3   8
+#define ___HOST_PROC_PARAMS_THRESHOLD_R4   9
+#define ___HOST_PROC_PARAMS_THRESHOLD_R5   10
+#define ___HOST_PROC_PARAMS_THRESHOLD_R6   11
+#define ___HOST_PROC_PARAMS_THRESHOLD_R7   12
+#define ___HOST_PROC_PARAMS_THRESHOLD_R8   13
+#define ___HOST_PROC_PARAMS_THRESHOLD_R9   14
+#define ___HOST_PROC_PARAMS_THRESHOLD_R10  15
+#define ___HOST_PROC_PARAMS_THRESHOLD_R11  16
+#define ___HOST_PROC_PARAMS_THRESHOLD_R12  17
+#define ___HOST_PROC_PARAMS_THRESHOLD_R13  18
+#define ___HOST_PROC_PARAMS_THRESHOLD_R14  19
+#define ___HOST_PROC_PARAMS_THRESHOLD_R15  20
+#define ___HOST_PROC_PARAMS_THRESHOLD_R16  21
+#define ___HOST_PROC_PARAMS_THRESHOLD_R17  22
+#define ___HOST_PROC_PARAMS_THRESHOLD_R18  23
+#define ___HOST_PROC_PARAMS_THRESHOLD_R19  24
+#define ___HOST_PROC_PARAMS_THRESHOLD_R20  25
+#define ___HOST_PROC_PARAMS_THRESHOLD_R21  26
+#define ___HOST_PROC_PARAMS_THRESHOLD_R22  27
+#define ___HOST_PROC_PARAMS_THRESHOLD_R23  28
+#define ___HOST_PROC_PARAMS_THRESHOLD_R24  29
+
+#ifndef ___HOST_PROC_PARAMS_IN_REGS
+
+/* make an educated guess of the number of parameters passed in registers */
+
+#ifdef ___CPU_x86_64
+#ifdef ___OS_WIN32
+#define ___HOST_PROC_PARAMS_IN_REGS 4
+#else
+#define ___HOST_PROC_PARAMS_IN_REGS 6
+#endif
+#endif
+
+#ifdef ___CPU_ppc_32
+#define ___HOST_PROC_PARAMS_IN_REGS 8
+#endif
+
+#ifdef ___CPU_ppc_64
+#define ___HOST_PROC_PARAMS_IN_REGS 8
+#endif
+
+#ifdef ___CPU_sparc
+#define ___HOST_PROC_PARAMS_IN_REGS 6
+#endif
+
+#ifdef ___CPU_alpha
+#define ___HOST_PROC_PARAMS_IN_REGS 6
+#endif
+
+#ifdef ___CPU_mips
+#if defined(_ABIN32) || defined(_ABI64)
+#define ___HOST_PROC_PARAMS_IN_REGS 8
+#else
+#define ___HOST_PROC_PARAMS_IN_REGS 4
+#endif
+#endif
+
+#ifdef ___CPU_arm
+#define ___HOST_PROC_PARAMS_IN_REGS 4
+#endif
+
+#ifdef ___CPU_riscv
+#define ___HOST_PROC_PARAMS_IN_REGS 8
+#endif
+
+#ifdef ___CPU_loongarch
+#define ___HOST_PROC_PARAMS_IN_REGS 8
+#endif
+
+#ifdef ___CPU_ia64
+#define ___HOST_PROC_PARAMS_IN_REGS 8
+#endif
+
+#ifdef ___CPU_aarch64
+#define ___HOST_PROC_PARAMS_IN_REGS 8
+#endif
+
+#endif
+
+#if !defined(___HOST_PROC_PARAMS_IN_REGS) || !defined(___PASS_HOT_PS_IN_HOST_PROC_PARAMS) || !defined(___USE_TAIL_CALL_TO_EXIT_HOST)
+#undef ___HOST_PROC_PARAMS_IN_REGS
+#define ___HOST_PROC_PARAMS_IN_REGS 1
+#endif
+
+#if ___HOST_PROC_PARAMS_IN_REGS <= 1
+
+#define ___HOST_PROC_PARAMS_ANSI ___processor_state ___ps
+#define ___HOST_PROC_PARAMS_ID ___ps
+#define ___HOST_PROC_PARAMS_KR ___processor_state ___ps;
+#define ___HOST_PROC_PARAMS_PS ___ps
+#define ___HOST_PROC_PARAMS_CB
+#define ___HOST_PROC_DECL_PC_ALL ___D_PC ___D_ALL
+#define ___HOST_PROC_GET_PC_ALL ___R_PC ___R_ALL
+#define ___HOST_PROC_UPDATE_PC_ALL ___W_PC ___W_ALL
+
+#else
+
+#define ___HOST_PROC_PARAMS_ANSI ___processor_state ___ps ___ANSI_PC ___ANSI_FP \
+___ANSI_R0 ___ANSI_R1 ___ANSI_R2 ___ANSI_R3 ___ANSI_R4 ___ANSI_R5 ___ANSI_R6 \
+___ANSI_R7 ___ANSI_R8 ___ANSI_R9 ___ANSI_R10 ___ANSI_R11 ___ANSI_R12 ___ANSI_R13 \
+___ANSI_R14 ___ANSI_R15 ___ANSI_R16 ___ANSI_R17 ___ANSI_R18 ___ANSI_R19 \
+___ANSI_R20 ___ANSI_R21 ___ANSI_R22 ___ANSI_R23 ___ANSI_R24 ___ANSI_HEAP
+#define ___HOST_PROC_PARAMS_ID ___ps ___ID_PC ___ID_FP \
+___ID_R0 ___ID_R1 ___ID_R2 ___ID_R3 ___ID_R4 ___ID_R5 ___ID_R6 \
+___ID_R7 ___ID_R8 ___ID_R9 ___ID_R10 ___ID_R11 ___ID_R12 ___ID_R13 \
+___ID_R14 ___ID_R15 ___ID_R16 ___ID_R17 ___ID_R18 ___ID_R19 \
+___ID_R20 ___ID_R21 ___ID_R22 ___ID_R23 ___ID_R24 ___ID_HEAP
+#define ___HOST_PROC_PARAMS_KR ___processor_state ___ps; ___KR_PC ___KR_FP \
+___KR_R0 ___KR_R1 ___KR_R2 ___KR_R3 ___KR_R4 ___KR_R5 ___KR_R6 \
+___KR_R7 ___KR_R8 ___KR_R9 ___KR_R10 ___KR_R11 ___KR_R12 ___KR_R13 \
+___KR_R14 ___KR_R15 ___KR_R16 ___KR_R17 ___KR_R18 ___KR_R19 \
+___KR_R20 ___KR_R21 ___KR_R22 ___KR_R23 ___KR_R24 ___KR_HEAP
+#define ___HOST_PROC_PARAMS_PS ___ps ___PS_PC ___PS_FP \
+___PS_R0 ___PS_R1 ___PS_R2 ___PS_R3 ___PS_R4 ___PS_R5 ___PS_R6 \
+___PS_R7 ___PS_R8 ___PS_R9 ___PS_R10 ___PS_R11 ___PS_R12 ___PS_R13 \
+___PS_R14 ___PS_R15 ___PS_R16 ___PS_R17 ___PS_R18 ___PS_R19 \
+___PS_R20 ___PS_R21 ___PS_R22 ___PS_R23 ___PS_R24 ___PS_HEAP
+#define ___HOST_PROC_PARAMS_CB ___CB_PC ___CB_FP \
+___CB_R0 ___CB_R1 ___CB_R2 ___CB_R3 ___CB_R4 ___CB_R5 ___CB_R6 \
+___CB_R7 ___CB_R8 ___CB_R9 ___CB_R10 ___CB_R11 ___CB_R12 ___CB_R13 \
+___CB_R14 ___CB_R15 ___CB_R16 ___CB_R17 ___CB_R18 ___CB_R19 \
+___CB_R20 ___CB_R21 ___CB_R22 ___CB_R23 ___CB_R24 ___CB_HEAP
+#define ___HOST_PROC_DECL_PC_ALL ___V_PC ___V_ALL
+#define ___HOST_PROC_GET_PC_ALL ___F_PC ___F_ALL
+#define ___HOST_PROC_UPDATE_PC_ALL ___S_PC ___S_ALL
+
+#endif
+
+#define ___BEGIN_COD \
+___HIDDEN void ___GNUC_HOST_FUNCTION_ATTRIBUTES ___HOST_ABI ___HOST_PROC ___P((___HOST_PROC_PARAMS_ANSI),(___HOST_PROC_PARAMS_ID) \
+___HOST_PROC_PARAMS_KR) { \
+___WORD ___start, ___temp; \
+___S32 ___s32_temp; /*******************/ \
+___U32 ___u32_temp; /*******************/ \
+___S64 ___s64_temp; /*******************/ \
+___U64 ___u64_temp; /*******************/ \
+___HOST_PROC_DECL_PC_ALL
+
+#define ___END_COD \
+___EXIT_HOST(); \
+}
+
+#ifndef ___USE_TAIL_CALL_TO_EXIT_HOST
+
+#define ___EXIT_HOST() \
+___HOST_PROC_UPDATE_PC_ALL /* fallthrough to end of host */
+
+#else
+
+#ifdef ___USE_PROPER_TAIL_CALL_EXCLUSIVELY_TO_EXIT_HOST
+
+#define ___EXIT_HOST() \
+___HOST_PROC_UPDATE_PC_ALL \
+___TAIL_CALL_VOID(___LABEL_HOST_GET(___pc)(___HOST_PROC_PARAMS_ID))
+
+#else
+
+#define ___USE_UNWIND_C_STACK_TO_TRAMPOLINE
+
+#define ___EXIT_HOST() \
+do { \
+  ___HOST_PROC_UPDATE_PC_ALL \
+  ___IF_C_STACK_TRIPPED(___c_stack_ptr) \
+    ___TAIL_CALL_VOID(___EXT(___unwind_c_stack_to_trampoline) (___HOST_PROC_PARAMS_ID)); \
+  ___TAIL_CALL_VOID(___LABEL_HOST_GET(___pc)(___HOST_PROC_PARAMS_ID)); \
+} while (0)
+
+#define ___C_STACK_PTR_DECL(id) \
+___WORD ___c_stack_ptr_temp; \
+___WORD *id = &___c_stack_ptr_temp;
+
+#define ___SETUP_C_STACK_TRIP(id) \
+___C_STACK_PTR_DECL(id) \
+___ps->c_stack_trip = id
+
+#define ___IF_C_STACK_TRIPPED(id) \
+___C_STACK_PTR_DECL(id) \
+if (___CAST(___U32,id-___ps->c_stack_trip+___C_STACK_TRIP_DIST) >= 2*___C_STACK_TRIP_DIST)
+
+#ifndef ___C_STACK_TRIP_DIST
+#define ___C_STACK_TRIP_DIST 2048
+#endif
+
+#endif
+
+#endif
+
+#ifdef ___DEBUG_CTRL_FLOW_HISTORY
+
+#define ___CTRL_FLOW_HISTORY_LENGTH 1024
+
+#define ___AM_HERE \
+do { ___processor_state ___ps = ___PSTATE; ___AM_HERE_PS } while (0)
+
+#define ___AM_HERE_PS \
+{ int ___i = ___ps->ctrl_flow_history_index; \
+  ___source_location *___ptr = ___ps->ctrl_flow_history+___i; \
+  ___ptr->file = __FILE__; \
+  ___ptr->line = __LINE__; \
+  ___ps->ctrl_flow_history_index = (___i+1) % ___CTRL_FLOW_HISTORY_LENGTH; \
+}
+
+#else
+
+#define ___AM_HERE
+#define ___AM_HERE_PS
+
+#endif
+
+#ifdef ___DEBUG_HOST_CHANGES
+
+#define ___REGISTER_HOST_ENTRY \
+___EXT(___register_host_entry) (___PSP ___start, ___MODULE_NAME, __FILE__, __LINE__);
+
+#else
+
+#define ___REGISTER_HOST_ENTRY
+
+#endif
+
+#define ___USES_INDIRECT_GOTO 1
+#define ___SETUP_FIXUP_DONE   2
+
+#ifdef ___USE_LABEL_VALUES
+
+#define ___MODULE_FLAGS ___USES_INDIRECT_GOTO
+
+#define ___BEGIN_HLBL static void *___hlbltbl[]={
+#define ___DEF_HLBL_INTRO 0,
+#define ___DEF_HLBL(id)&&id,
+#define ___END_HLBL \
+0}; \
+___HOST_PROC_GET_PC_ALL ___start=___MLBL(___HOST_LBL0); \
+if (___EXPECT_FALSE(___pc == ___FIX(0))) { \
+  ___ps->pc = ___CAST_WORD(___hlbltbl); \
+  return; \
+}
+
+#define ___INDIRECT_GOTO_JUMP \
+goto *___LABEL_HOST_LABEL_GET(___pc);
+
+#define ___INDIRECT_GOTO_JUMP_IF_LOCAL \
+if (___EXPECT_TRUE(___LABEL_HOST_GET(___pc) == ___HOST_PROC)) \
+  ___INDIRECT_GOTO_JUMP
+
+#define ___BEGIN_SW \
+___REGISTER_HOST_ENTRY ___INDIRECT_GOTO_JUMP
+
+#define ___DEF_SW(n)
+
+#ifdef ___INLINE_JUMPS
+#define ___END_SW ___jumpext:;
+#define ___JUMP(dest)___JUMPFAST(dest)
+#else
+#ifdef ___JUMP_WITH_EXIT_HOST
+#define ___END_SW ___jump:; ___jumpext:;
+#else
+#define ___END_SW ___jump: ___INDIRECT_GOTO_JUMP_IF_LOCAL ___jumpext:;
+#endif
+#define ___JUMP(dest){___pc=dest;goto ___jump;}
+#endif
+
+#define ___JUMPEXT(dest){___pc=dest;goto ___jumpext;}
+
+#ifdef ___JUMP_WITH_EXIT_HOST
+#define ___JUMPFAST(dest) \
+{___pc=dest; ___EXIT_HOST();}
+#else
+#define ___JUMPFAST(dest) \
+{___pc=dest; ___INDIRECT_GOTO_JUMP_IF_LOCAL goto ___jumpext;}
+#endif
+
+#else
+
+#define ___MODULE_FLAGS 0
+
+#define ___BEGIN_HLBL
+#define ___DEF_HLBL_INTRO
+#define ___DEF_HLBL(id)
+#define ___END_HLBL ___HOST_PROC_GET_PC_ALL ___start=___MLBL(___HOST_LBL0);
+
+#define ___BEGIN_SW \
+___REGISTER_HOST_ENTRY \
+___jump: \
+switch((___pc-=___start)/(___LABEL_SIZE*___WS)) \
+{
+
+#define ___DEF_SW(n)case ___PH_LBL0-___HOST_LBL0+n:
+
+#define ___END_SW \
+}___pc+=___start;___jumpext:;
+
+#define ___JUMP(dest){___pc=dest;goto ___jump;}
+#define ___JUMPEXT(dest){___pc=dest;goto ___jumpext;}
+#define ___JUMPFAST(dest)___JUMP(dest)
+
+#endif
+
+#define ___BEGIN_P_SLBL ___SM(___NOTHING,___BEGIN_SLBL)
+#define ___DEF_P_SLBL(id)
+#define ___END_P_SLBL ___SM(___NOTHING,___END_SLBL)
+
+#define ___REGISTER
+
+#define ___ANSI_HEAP
+#define ___ID_HEAP
+#define ___KR_HEAP
+#define ___PS_HEAP
+#define ___CB_HEAP
+
+#define ___ANSI_PC
+#define ___ID_PC
+#define ___KR_PC
+#define ___PS_PC
+#define ___CB_PC
+
+#define ___ANSI_FP
+#define ___ID_FP
+#define ___KR_FP
+#define ___PS_FP
+#define ___CB_FP
+
+#define ___ANSI_R0
+#define ___ID_R0
+#define ___KR_R0
+#define ___PS_R0
+#define ___CB_R0
+
+#define ___ANSI_R1
+#define ___ID_R1
+#define ___KR_R1
+#define ___PS_R1
+#define ___CB_R1
+
+#define ___ANSI_R2
+#define ___ID_R2
+#define ___KR_R2
+#define ___PS_R2
+#define ___CB_R2
+
+#define ___ANSI_R3
+#define ___ID_R3
+#define ___KR_R3
+#define ___PS_R3
+#define ___CB_R3
+
+#define ___ANSI_R4
+#define ___ID_R4
+#define ___KR_R4
+#define ___PS_R4
+#define ___CB_R4
+
+#define ___ANSI_R5
+#define ___ID_R5
+#define ___KR_R5
+#define ___PS_R5
+#define ___CB_R5
+
+#define ___ANSI_R6
+#define ___ID_R6
+#define ___KR_R6
+#define ___PS_R6
+#define ___CB_R6
+
+#define ___ANSI_R7
+#define ___ID_R7
+#define ___KR_R7
+#define ___PS_R7
+#define ___CB_R7
+
+#define ___ANSI_R8
+#define ___ID_R8
+#define ___KR_R8
+#define ___PS_R8
+#define ___CB_R8
+
+#define ___ANSI_R9
+#define ___ID_R9
+#define ___KR_R9
+#define ___PS_R9
+#define ___CB_R9
+
+#define ___ANSI_R10
+#define ___ID_R10
+#define ___KR_R10
+#define ___PS_R10
+#define ___CB_R10
+
+#define ___ANSI_R11
+#define ___ID_R11
+#define ___KR_R11
+#define ___PS_R11
+#define ___CB_R11
+
+#define ___ANSI_R12
+#define ___ID_R12
+#define ___KR_R12
+#define ___PS_R12
+#define ___CB_R12
+
+#define ___ANSI_R13
+#define ___ID_R13
+#define ___KR_R13
+#define ___PS_R13
+#define ___CB_R13
+
+#define ___ANSI_R14
+#define ___ID_R14
+#define ___KR_R14
+#define ___PS_R14
+#define ___CB_R14
+
+#define ___ANSI_R15
+#define ___ID_R15
+#define ___KR_R15
+#define ___PS_R15
+#define ___CB_R15
+
+#define ___ANSI_R16
+#define ___ID_R16
+#define ___KR_R16
+#define ___PS_R16
+#define ___CB_R16
+
+#define ___ANSI_R17
+#define ___ID_R17
+#define ___KR_R17
+#define ___PS_R17
+#define ___CB_R17
+
+#define ___ANSI_R18
+#define ___ID_R18
+#define ___KR_R18
+#define ___PS_R18
+#define ___CB_R18
+
+#define ___ANSI_R19
+#define ___ID_R19
+#define ___KR_R19
+#define ___PS_R19
+#define ___CB_R19
+
+#define ___ANSI_R20
+#define ___ID_R20
+#define ___KR_R20
+#define ___PS_R20
+#define ___CB_R20
+
+#define ___ANSI_R21
+#define ___ID_R21
+#define ___KR_R21
+#define ___PS_R21
+#define ___CB_R21
+
+#define ___ANSI_R22
+#define ___ID_R22
+#define ___KR_R22
+#define ___PS_R22
+#define ___CB_R22
+
+#define ___ANSI_R23
+#define ___ID_R23
+#define ___KR_R23
+#define ___PS_R23
+#define ___CB_R23
+
+#define ___ANSI_R24
+#define ___ID_R24
+#define ___KR_R24
+#define ___PS_R24
+#define ___CB_R24
+
+#define ___PSHEAP ___ps->hp
+#define ___D_HEAP ___REGISTER ___WORD *___hp;
+#define ___R_HEAP ___R_HEAP_EXPR;
+#define ___W_HEAP ___W_HEAP_EXPR;
+#define ___R_HEAP_EXPR ___hp=___PSHEAP
+#define ___W_HEAP_EXPR ___PSHEAP=___hp
+
+#if ___HOST_PROC_PARAMS_IN_REGS < ___HOST_PROC_PARAMS_THRESHOLD_HEAP
+#define ___V_HEAP ___D_HEAP
+#define ___F_HEAP ___R_HEAP
+#define ___S_HEAP ___W_HEAP
+#else
+#undef ___ANSI_HEAP
+#define ___ANSI_HEAP , ___WORD *___hp
+#undef ___ID_HEAP
+#define ___ID_HEAP , ___hp
+#undef ___KR_HEAP
+#define ___KR_HEAP ___WORD *___hp;
+#undef ___PS_HEAP
+#define ___PS_HEAP , ___PSHEAP
+#undef ___CB_HEAP
+#define ___CB_HEAP ___W_HEAP
+#define ___V_HEAP
+#define ___F_HEAP
+#define ___S_HEAP
+#endif
+
+#define ___PSPC ___ps->pc
+#define ___D_PC ___REGISTER ___WORD ___pc;
+#define ___R_PC ___pc=___PSPC;
+#define ___W_PC ___PSPC=___pc;
+
+#if ___HOST_PROC_PARAMS_IN_REGS < ___HOST_PROC_PARAMS_THRESHOLD_PC
+#define ___V_PC ___D_PC
+#define ___F_PC ___R_PC
+#define ___S_PC ___W_PC
+#else
+#undef ___ANSI_PC
+#define ___ANSI_PC , ___WORD ___pc
+#undef ___ID_PC
+#define ___ID_PC , ___pc
+#undef ___KR_PC
+#define ___KR_PC ___WORD ___pc;
+#undef ___PS_PC
+#define ___PS_PC , ___PSPC
+#undef ___CB_PC
+#define ___CB_PC ___W_PC
+#define ___V_PC
+#define ___F_PC
+#define ___S_PC
+#endif
+
+#define ___PSFP ___ps->fp
+#define ___D_FP ___REGISTER ___WORD *___fp;
+#define ___R_FP ___SET_FP(___PSFP)
+#define ___W_FP ___PSFP=___fp;
+
+#if ___HOST_PROC_PARAMS_IN_REGS < ___HOST_PROC_PARAMS_THRESHOLD_FP
+#define ___V_FP ___D_FP
+#define ___F_FP ___R_FP
+#define ___S_FP ___W_FP
+#else
+#undef ___ANSI_FP
+#define ___ANSI_FP , ___WORD *___fp
+#undef ___ID_FP
+#define ___ID_FP , ___fp
+#undef ___KR_FP
+#define ___KR_FP ___WORD *___fp;
+#undef ___PS_FP
+#define ___PS_FP , ___PSFP
+#undef ___CB_FP
+#define ___CB_FP ___W_FP
+#define ___V_FP
+#define ___F_FP
+#define ___S_FP
+#endif
+

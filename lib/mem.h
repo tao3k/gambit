@@ -63,7 +63,7 @@
 #define ___MAX_NB_PARMS         1024
 #define ___MAX_NB_ARGS          8192
 #define ___MAX_NB_FRAME_SLOTS   8192
-#define ___MSECTION_SIZE        131072
+#define ___MSECTION_SIZE        (___GC_MSECTION_ALIGN_WORDS - ___GC_MSECTION_META_WORDS)
 #define ___MSECTION_FUDGE       (___MAX_NB_FRAME_SLOTS+1+___SUBTYPED_BODY)
 #define ___MSECTION_WASTE       (___MSECTION_FUDGE/16)
 #define ___MSECTION_BIGGEST     255
@@ -97,6 +97,11 @@ extern ___SCMOBJ ___setup_mem_vmstate
 
 extern ___SCMOBJ ___setup_mem ___PVOID;
 
+extern void ___transfer_mem_pstate_on_shrink
+   ___P((___processor_state dst_ps,
+         ___processor_state src_ps),
+        ());
+
 extern void ___cleanup_mem_pstate
    ___P((___processor_state ___ps),
         ());
@@ -111,6 +116,19 @@ extern void ___cleanup_mem ___PVOID;
 extern ___BOOL ___garbage_collect_pstate
    ___P((___processor_state ___ps,
          ___SIZE_TS requested_words_still),
+        ());
+
+extern ___BOOL ___gc_try_local_nursery_collect
+   ___P((___processor_state ___ps),
+        ());
+
+extern ___BOOL ___gc_idle_cooperative_step
+   ___P((___processor_state ___ps),
+        ());
+
+extern void ___gc_poll_async_major_handshake
+   ___P((___processor_state ___ps,
+         int regs_flushed),
         ());
 
 
@@ -167,6 +185,11 @@ extern ___SCMOBJ ___hash_scheme_string
 
 extern void ___intern_symkey
    ___P((___SCMOBJ symkey),
+        ());
+
+extern ___SCMOBJ ___symkey_table_snapshot
+   ___P((___processor_state ___ps,
+         unsigned int subtype),
         ());
 
 extern ___SCMOBJ ___new_symkey
@@ -244,6 +267,14 @@ extern ___SCMOBJ ___make_global_var
 
 extern ___F64 ___bytes_allocated
    ___P((___PSDNC),
+        ());
+
+extern int ___release_rc_dec
+   ___P((void *ptr),
+        ());
+
+extern void ___release_rc_free
+   ___P((void *ptr),
         ());
 
 

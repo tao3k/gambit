@@ -1,0 +1,506 @@
+    void *(*___alloc_rc_no_register)
+       ___P((___SIZE_T bytes),
+            ());
+    void *(*___register_rc)
+       ___P((___PSD
+             void *ptr),
+            ());
+    void *(*___alloc_rc)
+       ___P((___PSD
+             ___SIZE_T bytes),
+            ());
+    void (*___release_rc)
+       ___P((void *ptr),
+            ());
+    void (*___addref_rc)
+       ___P((void *ptr),
+            ());
+    ___WORD (*___refcount_rc)
+       ___P((void *ptr),
+            ());
+    ___SCMOBJ (*___data_rc)
+       ___P((void *ptr),
+            ());
+    void (*___set_data_rc)
+       ___P((void *ptr,
+             ___SCMOBJ val),
+            ());
+    ___SCMOBJ (*___alloc_scmobj)
+       ___P((___processor_state ___ps,
+             int subtype,
+             ___SIZE_TS bytes),
+            ());
+    ___SCMOBJ (*___release_scmobj)
+       ___P((___SCMOBJ obj),
+            ());
+    ___SCMOBJ (*___make_pair)
+       ___P((___processor_state ___ps,
+             ___SCMOBJ car,
+             ___SCMOBJ cdr),
+            ());
+    ___SCMOBJ (*___make_vector)
+       ___P((___processor_state ___ps,
+             ___SIZE_TS length,
+             ___SCMOBJ init),
+            ());
+    void (*___still_obj_refcount_inc)
+       ___P((___SCMOBJ obj),
+            ());
+    void (*___still_obj_refcount_dec)
+       ___P((___SCMOBJ obj),
+            ());
+    ___WORD (*___still_obj_refcount)
+       ___P((___SCMOBJ obj),
+            ());
+    ___SCMOBJ (*___gc_hash_table_ref)
+       ___P((___SCMOBJ ht,
+             ___SCMOBJ key),
+            ());
+    ___SCMOBJ (*___gc_hash_table_ref_ps)
+       ___P((___processor_state ___ps,
+             ___SCMOBJ ht,
+             ___SCMOBJ key),
+            ());
+    ___SCMOBJ (*___gc_hash_table_set)
+       ___P((___SCMOBJ ht,
+             ___SCMOBJ key,
+             ___SCMOBJ val),
+            ());
+    ___SCMOBJ (*___gc_hash_table_union_find)
+       ___P((___SCMOBJ ht,
+             ___SCMOBJ key1,
+             ___SCMOBJ key2,
+             ___BOOL find),
+            ());
+    ___SCMOBJ (*___gc_hash_table_rehash)
+       ___P((___SCMOBJ ht_src,
+             ___SCMOBJ ht_dst),
+            ());
+    void (*___cleanup) ___PVOID;
+    void (*___cleanup_and_exit_process)
+       ___P((int status),
+            ());
+    ___SCMOBJ (*___current_vm_resize)
+       ___P((___PSD
+            ___SCMOBJ thunk,
+            int target_processor_count),
+           ());
+    ___BOOL (*___garbage_collect)
+       ___P((___PSD
+             ___SIZE_TS requested_words_still),
+            ());
+    void (*___enter_blocking_ffi)
+       ___P((___processor_state ___ps),
+            ());
+    void (*___leave_blocking_ffi)
+       ___P((___processor_state ___ps),
+            ());
+    void (*___enter_zero_gc_region)
+       ___P((___processor_state ___ps),
+            ());
+    void (*___leave_zero_gc_region)
+       ___P((___processor_state ___ps),
+            ());
+    void (*___zero_gc_region_trap)
+       ___P((___processor_state ___ps,
+             int violation_code),
+            ());
+    ___SCMOBJ (*___call_in_zero_gc_region)
+       ___P((___processor_state ___ps,
+             ___SCMOBJ proc,
+             int nargs,
+             const ___SCMOBJ *args,
+             ___SIZE_TS scratch_words,
+             int *violation_out),
+            ());
+    ___SCMOBJ (*___call_in_zero_gc_request_arena)
+       ___P((___processor_state ___ps,
+             ___SCMOBJ proc,
+             int nargs,
+             const ___SCMOBJ *args,
+             ___SIZE_TS scratch_words,
+             int *violation_out),
+            ());
+    void *(*___zero_gc_shm_slab_borrow_span)
+       ___P((___SCMOBJ span_obj,
+             ___SIZE_TS elem_bytes,
+             ___SIZE_TS *out_len,
+             void **out_token),
+            ());
+    void (*___zero_gc_shm_slab_unborrow_span)
+       ___P((void *token),
+            ());
+    void (*___gc_write_barrier_slow_val)
+       ___P((___processor_state ___ps,
+             ___SCMOBJ obj,
+             ___WORD *slot_ptr,
+             ___SCMOBJ val),
+            ());
+    void (*___gc_store_barrier_trap)
+       ___P((___processor_state ___ps,
+             ___SCMOBJ obj,
+             ___WORD *slot_ptr,
+             ___SCMOBJ val),
+            ());
+    void (*___gc_always_barrier_trap)
+       ___P((___processor_state ___ps,
+             ___SCMOBJ obj,
+             ___WORD *slot_ptr,
+             ___SCMOBJ val),
+            ());
+    void (*___gc_satb_imm_trap)
+       ___P((___processor_state ___ps,
+             ___WORD *slot_ptr),
+            ());
+    void (*___gc_store_same3_trap)
+       ___P((___processor_state ___ps,
+             ___SCMOBJ obj,
+             ___WORD *s1,
+             ___WORD *s2,
+             ___WORD *s3,
+             ___SCMOBJ val),
+            ());
+    void (*___gc_write_barrier_slow)
+       ___P((___processor_state ___ps,
+             ___SCMOBJ obj,
+             ___WORD *slot_ptr),
+            ());
+    void (*___gc_write_barrier_range)
+       ___P((___processor_state ___ps,
+             ___SCMOBJ obj,
+             ___WORD *start_ptr,
+             ___SIZE_TS words),
+            ());
+    void (*___gc_satb_barrier_val)
+       ___P((___processor_state ___ps,
+             ___SCMOBJ old_val),
+            ());
+    void (*___gc_satb_barrier_range)
+       ___P((___processor_state ___ps,
+             ___WORD *start_ptr,
+             ___SIZE_TS words),
+            ());
+    void (*___gc_shrink_object_slow)
+       ___P((___processor_state ___ps,
+             ___SCMOBJ obj,
+             ___WORD *hdr_ptr,
+             ___WORD new_head),
+            ());
+    ___SCMOBJ (*___gc_hash_table_set_ps)
+       ___P((___processor_state ___ps,
+             ___SCMOBJ ht,
+             ___SCMOBJ key,
+             ___SCMOBJ val),
+            ());
+    ___SCMOBJ (*___gc_hash_table_rehash_ps)
+       ___P((___processor_state ___ps,
+             ___SCMOBJ ht_src,
+             ___SCMOBJ ht_dst),
+            ());
+    ___SCMOBJ (*___gc_hash_table_union_find_ps)
+       ___P((___processor_state ___ps,
+             ___SCMOBJ ht,
+             ___SCMOBJ key1,
+             ___SCMOBJ key2,
+             ___BOOL find),
+            ());
+    ___SCMOBJ (*___setup_vmstate)
+       ___P((___virtual_machine_state ___vms),
+            ());
+    void (*___cleanup_vmstate)
+       ___P((___virtual_machine_state ___vms),
+            ());
+    ___SCMOBJ (*___setup_pstate)
+       ___P((___processor_state ___ps,
+             ___virtual_machine_state ___vms),
+            ());
+    void (*___cleanup_pstate)
+       ___P((___processor_state ___ps),
+            ());
+    ___SIZE_T (*___get_min_heap) ___PVOID;
+    void (*___set_min_heap)
+       ___P((___SIZE_T bytes),
+            ());
+    ___SIZE_T (*___get_max_heap) ___PVOID;
+    void (*___set_max_heap)
+       ___P((___SIZE_T bytes),
+            ());
+    int (*___get_live_percent) ___PVOID;
+    void (*___set_live_percent)
+       ___P((int percent),
+            ());
+    int (*___get_parallelism_level) ___PVOID;
+    void (*___set_parallelism_level)
+       ___P((int level),
+            ());
+    int (*___get_standard_level) ___PVOID;
+    void (*___set_standard_level)
+       ___P((int level),
+            ());
+    int (*___get_debug_settings) ___PVOID;
+    int (*___set_debug_settings)
+       ___P((int mask,
+             int new_settings),
+            ());
+    int (*___get_io_settings)
+       ___P((int index),
+            ());
+    void (*___set_io_settings)
+       ___P((int index,
+             int settings),
+            ());
+    ___UCS_2STRING (*___get_gambitdir) ___PVOID;
+    void (*___set_gambitdir)
+       ___P((___UCS_2STRING gambitdir),
+            ());
+    ___UCS_2STRING* (*___get_gambitdir_map) ___PVOID;
+    void (*___set_gambitdir_map)
+       ___P((___UCS_2STRING *gambitdir_map),
+            ());
+    ___UCS_2STRING* (*___get_module_search_order) ___PVOID;
+    void (*___set_module_search_order)
+       ___P((___UCS_2STRING *module_search_order),
+            ());
+    ___UCS_2STRING* (*___get_module_whitelist) ___PVOID;
+    void (*___set_module_whitelist)
+       ___P((___UCS_2STRING *module_whitelist),
+            ());
+    int (*___get_module_install_mode) ___PVOID;
+    void (*___set_module_install_mode)
+       ___P((int module_install_mode),
+            ());
+    ___UCS_2STRING (*___get_repl_client_addr) ___PVOID;
+    void (*___set_repl_client_addr)
+       ___P((___UCS_2STRING repl_client_addr),
+            ());
+    ___UCS_2STRING (*___get_repl_server_addr) ___PVOID;
+    void (*___set_repl_server_addr)
+       ___P((___UCS_2STRING repl_server_addr),
+            ());
+    ___program_startup_info_struct *(*___get_program_startup_info) ___PVOID;
+    ___SCMOBJ (*___call)
+       ___P((___PSD
+             ___WORD nargs,
+             ___SCMOBJ proc,
+             ___SCMOBJ marker),
+            ());
+    ___SCMOBJ (*___run)
+       ___P((___PSD
+             ___SCMOBJ thunk),
+            ());
+#ifdef ___USE_UNWIND_C_STACK_TO_TRAMPOLINE
+    void (*___unwind_c_stack_to_trampoline)
+       ___P((___HOST_PROC_PARAMS_ANSI),
+            ());
+#endif
+#ifdef ___SUPPORT_LOWLEVEL_EXEC
+    void (*___lowlevel_exec)
+       ___P((___processor_state ___ps),
+            ());
+#endif
+    ___SCMOBJ (*___machine_code_block_fixup)
+       ___P((___processor_state ___ps,
+             void *mcb,
+             ___SCMOBJ fixup_locs,
+             ___SCMOBJ fixup_objs),
+            ());
+    void (*___throw_error)
+       ___P((___PSD
+             ___SCMOBJ err),
+            ());
+    void (*___propagate_error)
+       ___P((___PSD
+             ___SCMOBJ err),
+            ());
+#ifdef ___DEBUG_HOST_CHANGES
+    void (*___register_host_entry)
+       ___P((___PSD
+             ___WORD start,
+             char *module_name,
+             char *file,
+             int line),
+            ());
+#endif
+#ifdef ___ACTIVITY_LOG
+    void (*___actlog_add_pstate)
+       ___P((___processor_state ___ps,
+             ___U16 *type,
+             char *name,
+             ___U32 color),
+            ());
+    void (*___actlog_begin_pstate)
+       ___P((___processor_state ___ps,
+             ___U16 *type,
+             char *name,
+             ___U32 color),
+            ());
+    void (*___actlog_end_pstate)
+       ___P((___processor_state ___ps),
+            ());
+    void (*___actlog_start)
+       ___P((___processor_state ___ps),
+            ());
+    void (*___actlog_stop)
+       ___P((___processor_state ___ps),
+            ());
+    void (*___actlog_dump)
+       ___P((___virtual_machine_state ___vms,
+             char *filename),
+           ());
+#endif
+    void (*___raise_high_level_interrupt_pstate)
+       ___P((___processor_state ___ps,
+             ___SCMOBJ intr),
+            ());
+    ___SCMOBJ (*___get_next_high_level_interrupt_pstate)
+       ___P((___processor_state ___ps),
+            ());
+    void (*___init_procedural_interrupt)
+       ___P((void *intr,
+             ___SCMOBJ (*execute_fn) ___P((void *self, ___SCMOBJ op),())),
+            ());
+    void (*___raise_procedural_interrupt_pstate)
+       ___P((___processor_state ___ps,
+             void *intr),
+            ());
+    void (*___raise_interrupt_pstate)
+       ___P((___processor_state ___ps,
+             int code),
+            ());
+    void (*___raise_interrupt_vmstate)
+       ___P((___virtual_machine_state ___vms,
+             int code),
+            ());
+    void (*___raise_interrupt)
+       ___P((int code),
+            ());
+    ___SCMOBJ (*___service_interrupts_pstate)
+       ___P((___processor_state ___ps),
+            ());
+    void (*___refresh_interrupts_pstate)
+       ___P((___processor_state ___ps),
+            ());
+    void (*___disable_interrupts_pstate)
+       ___P((___processor_state ___ps),
+            ());
+    void (*___enable_interrupts_pstate)
+       ___P((___processor_state ___ps),
+            ());
+    void (*___mask_all_interrupts_begin)
+       ___P((___mask_all_interrupts_state *state),
+            ());
+    void (*___mask_all_interrupts_end)
+       ___P((___mask_all_interrupts_state *state),
+            ());
+    void (*___mask_user_interrupts_begin)
+       ___P((___mask_user_interrupts_state *state),
+            ());
+    void (*___mask_user_interrupts_end)
+       ___P((___mask_user_interrupts_state *state),
+            ());
+    void (*___mask_heartbeat_interrupts_begin)
+       ___P((___mask_heartbeat_interrupts_state *state),
+            ());
+    void (*___mask_heartbeat_interrupts_end)
+       ___P((___mask_heartbeat_interrupts_state *state),
+            ());
+    void (*___mask_child_interrupts_begin)
+       ___P((___mask_child_interrupts_state *state),
+            ());
+    void (*___mask_child_interrupts_end)
+       ___P((___mask_child_interrupts_state *state),
+            ());
+#ifndef ___DEBUG_ALLOC_MEM
+    void *(*___alloc_mem)
+       ___P((___SIZE_T bytes),
+            ());
+    void (*___free_mem)
+       ___P((void *ptr),
+            ());
+    void *(*___alloc_mem_heap)
+       ___P((___SIZE_T bytes),
+            ());
+    void (*___free_mem_heap)
+       ___P((void *ptr),
+            ());
+#else
+    void *(*___alloc_mem)
+       ___P((___SIZE_T bytes,
+             int lineno,
+             char *file),
+            ());
+    void (*___free_mem)
+       ___P((void *ptr,
+             int lineno,
+             char *file),
+            ());
+    void *(*___alloc_mem_heap)
+       ___P((___SIZE_T bytes,
+             int lineno,
+             char *file),
+            ());
+    void (*___free_mem_heap)
+       ___P((void *ptr,
+             int lineno,
+             char *file),
+            ());
+#endif
+    void *(*___alloc_mem_code)
+       ___P((___SIZE_T bytes),
+            ());
+    void (*___free_mem_code)
+       ___P((void *ptr),
+            ());
+    void (*___make_executable_mem_code)
+       ___P((void *ptr),
+            ());
+    ___SCMOBJ (*___thread_init_from_self)
+       ___P((___thread *thread),
+            ());
+    ___SCMOBJ (*___thread_create)
+       ___P((___thread *thread),
+            ());
+    ___SCMOBJ (*___thread_join)
+       ___P((___thread *thread),
+            ());
+    void (*___thread_exit) ___PVOID;
+#ifdef ___USE_emulated_sync
+    ___WORD (*___emulated_compare_and_swap_word)
+       ___P((___VOLATILE ___WORD *ptr,
+             ___WORD oldval,
+             ___WORD newval),
+            ());
+    ___WORD (*___emulated_fetch_and_add_word)
+       ___P((___VOLATILE ___WORD *ptr,
+             ___WORD val),
+            ());
+    ___WORD (*___emulated_fetch_and_clear_word)
+       ___P((___VOLATILE ___WORD *ptr),
+            ());
+    void (*___emulated_shared_memory_barrier) ___PVOID;
+#endif
+#ifdef ___DEFINE_THREAD_LOCAL_STORAGE_GETTER_SETTER
+    void *(*___get_tls_ptr) ___PVOID;
+    void (*___set_tls_ptr)
+       ___P((void *ptr),
+            ());
+#endif
+#endif
+
+#ifdef ___USE_SETJMP
+#ifndef ___CAN_IMPORT_SETJMP_DYNAMICALLY
+    int (*setjmp)
+       ___P((jmp_buf env),
+            ());
+#endif
+#endif
+
+#ifdef ___PSTATE_ALIGN_MULTIPLIER
+    /*
+     * pad the global state so that it can be aligned to a multiple
+     * of ___PSTATE_ALIGN_MULTIPLIER
+     */
+    char padding[___PSTATE_ALIGN_MULTIPLIER];
+#endif
+  } ___global_state_struct;
+

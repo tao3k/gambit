@@ -394,6 +394,7 @@
     (define prim-vect->list        (sym "##" name '->list))
     (define prim-list->vect        (sym '##list-> name))
     (define prim-vect-copy         (sym "##" name '-copy))
+    (define prim-vect-copy-small   (sym "##" name '-copy-small))
     (define prim-vect-copy!        (sym "##" name '-copy!))
     (define prim-vect-delete       (sym "##" name '-delete))
     (define prim-vect-delete-small (sym "##" name '-delete-small))
@@ -403,6 +404,7 @@
     (define prim-vect-insert-small (sym "##" name '-insert-small))
     (define prim-vect-fill!        (sym "##" name '-fill!))
     (define prim-subvect           (sym '##sub name))
+    (define prim-subvect-small     (sym '##sub name '-small))
     (define prim-vect-append       (sym "##" name '-append))
     (define prim-vect-concatenate  (sym "##" name '-concatenate))
     (define prim-subvect-move!     (sym '##sub name '-move!))
@@ -422,7 +424,7 @@
     (define vect-set!-fixnum       (sym name '-set!-fixnum))
     (define vect-set               (sym name '-set))
     (define vect-set-small         (sym name '-set-small))
-    (define vect-sort!             (sym name '-sort!))
+    (define vect-sort!              (sym name '-sort!))
     (define vect-sort              (sym name '-sort))
     (define vect-swap!             (sym name '-swap!))
     (define vect->list             (sym name '->list))
@@ -430,6 +432,7 @@
     (define vect->string           (sym name '->string))
     (define string->vect           (sym 'string-> name))
     (define vect-copy              (sym name '-copy))
+    (define vect-copy-small        (sym name '-copy-small))
     (define vect-copy!             (sym name '-copy!))
     (define vect-delete            (sym name '-delete))
     (define vect-delete-small      (sym name '-delete-small))
@@ -437,6 +440,7 @@
     (define vect-insert-small      (sym name '-insert-small))
     (define vect-fill!             (sym name '-fill!))
     (define subvect                (sym 'sub name))
+    (define subvect-small          (sym 'sub name '-small))
     (define vect-append            (sym name '-append))
     (define vect-concatenate       (sym name '-concatenate))
     (define subvect-move!          (sym 'sub name '-move!))
@@ -850,6 +854,9 @@
                   (,prim-make-vect (fxmax (fx- end start) 0))
                   0))
 
+               (define-primitive (,subvect-small ,name start end)
+                 (,prim-subvect ,name start end))
+
                (define-procedure (,subvect
                                   (,name ,name)
                                   (start (index-range-incl
@@ -981,145 +988,149 @@ end-of-code
               (case name
                 ((vector)
 #<<end-of-code
-  void *src = ___CAST_VOIDPTR(&___VECTORELEM(___ARG1,___INT(___ARG2)));
-  void *dst = ___CAST_VOIDPTR(&___VECTORELEM(___ARG4,___INT(___ARG5)));
-  ___SIZE_TS len = ___INT(___FIXSUB(___ARG3,___ARG2)) * ___WS;
+  ___WORD *src = &___VECTORELEM(___ARG1,___INT(___ARG2));
+  ___WORD *dst = &___VECTORELEM(___ARG4,___INT(___ARG5));
+  ___SIZE_TS count = ___INT(___FIXSUB(___ARG3,___ARG2));
+  ___SIZE_TS i;
+  ___GC_WRITE_BARRIER_RANGE(___ps, ___ARG4, dst, count);
+  if (dst < src || dst >= src + count)
+    {
+      for (i = 0; i < count; i++)
+        ___WORD_STORE_RELAXED(___CAST(___VOLATILE ___WORD*, dst + i),
+                              ___WORD_LOAD_RELAXED(___CAST(___VOLATILE ___WORD*, src + i)));
+    }
+  else if (dst > src)
+    {
+      for (i = count; i > 0; i--)
+        ___WORD_STORE_RELAXED(___CAST(___VOLATILE ___WORD*, dst + i - 1),
+                              ___WORD_LOAD_RELAXED(___CAST(___VOLATILE ___WORD*, src + i - 1)));
+    }
 end-of-code
 )
                 ((string)
 #<<end-of-code
   void *src =
-        ___CAST_VOIDPTR(
-          ___CS_SELECT(&___FETCH_U8(___BODY(___ARG1),___INT(___ARG2)),
-                       &___FETCH_U16(___BODY(___ARG1),___INT(___ARG2)),
-                       &___FETCH_U32(___BODY(___ARG1),___INT(___ARG2))));
+        ___CAST(void*,
+                ___CS_SELECT(&___FETCH_U8(___BODY(___ARG1),___INT(___ARG2)),
+                             &___FETCH_U16(___BODY(___ARG1),___INT(___ARG2)),
+                             &___FETCH_U32(___BODY(___ARG1),___INT(___ARG2))));
   void *dst =
-        ___CAST_VOIDPTR(
-          ___CS_SELECT(&___FETCH_U8(___BODY(___ARG4),___INT(___ARG5)),
-                       &___FETCH_U16(___BODY(___ARG4),___INT(___ARG5)),
-                       &___FETCH_U32(___BODY(___ARG4),___INT(___ARG5))));
+        ___CAST(void*,
+                ___CS_SELECT(&___FETCH_U8(___BODY(___ARG4),___INT(___ARG5)),
+                             &___FETCH_U16(___BODY(___ARG4),___INT(___ARG5)),
+                             &___FETCH_U32(___BODY(___ARG4),___INT(___ARG5))));
   ___SIZE_TS len = ___INT(___FIXSUB(___ARG3,___ARG2)) * ___CS;
 end-of-code
 )
                 ((s8vector)
 #<<end-of-code
-  void *src = ___CAST_VOIDPTR(&___FETCH_S8(___BODY(___ARG1),___INT(___ARG2)));
-  void *dst = ___CAST_VOIDPTR(&___FETCH_S8(___BODY(___ARG4),___INT(___ARG5)));
+  void *src = ___CAST(void*,&___FETCH_S8(___BODY(___ARG1),___INT(___ARG2)));
+  void *dst = ___CAST(void*,&___FETCH_S8(___BODY(___ARG4),___INT(___ARG5)));
   ___SIZE_TS len = ___INT(___FIXSUB(___ARG3,___ARG2)) * sizeof (___S8);
 end-of-code
 )
                 ((u8vector)
 #<<end-of-code
-  void *src = ___CAST_VOIDPTR(&___FETCH_U8(___BODY(___ARG1),___INT(___ARG2)));
-  void *dst = ___CAST_VOIDPTR(&___FETCH_U8(___BODY(___ARG4),___INT(___ARG5)));
+  void *src = ___CAST(void*,&___FETCH_U8(___BODY(___ARG1),___INT(___ARG2)));
+  void *dst = ___CAST(void*,&___FETCH_U8(___BODY(___ARG4),___INT(___ARG5)));
   ___SIZE_TS len = ___INT(___FIXSUB(___ARG3,___ARG2)) * sizeof (___U8);
 end-of-code
 )
                 ((s16vector)
 #<<end-of-code
-  void *src = ___CAST_VOIDPTR(&___FETCH_S16(___BODY(___ARG1),___INT(___ARG2)));
-  void *dst = ___CAST_VOIDPTR(&___FETCH_S16(___BODY(___ARG4),___INT(___ARG5)));
+  void *src = ___CAST(void*,&___FETCH_S16(___BODY(___ARG1),___INT(___ARG2)));
+  void *dst = ___CAST(void*,&___FETCH_S16(___BODY(___ARG4),___INT(___ARG5)));
   ___SIZE_TS len = ___INT(___FIXSUB(___ARG3,___ARG2)) * sizeof (___S16);
 end-of-code
 )
                 ((u16vector)
 #<<end-of-code
-  void *src = ___CAST_VOIDPTR(&___FETCH_U16(___BODY(___ARG1),___INT(___ARG2)));
-  void *dst = ___CAST_VOIDPTR(&___FETCH_U16(___BODY(___ARG4),___INT(___ARG5)));
+  void *src = ___CAST(void*,&___FETCH_U16(___BODY(___ARG1),___INT(___ARG2)));
+  void *dst = ___CAST(void*,&___FETCH_U16(___BODY(___ARG4),___INT(___ARG5)));
   ___SIZE_TS len = ___INT(___FIXSUB(___ARG3,___ARG2)) * sizeof (___U16);
 end-of-code
 )
                 ((s32vector)
 #<<end-of-code
-  void *src = ___CAST_VOIDPTR(&___FETCH_S32(___BODY(___ARG1),___INT(___ARG2)));
-  void *dst = ___CAST_VOIDPTR(&___FETCH_S32(___BODY(___ARG4),___INT(___ARG5)));
+  void *src = ___CAST(void*,&___FETCH_S32(___BODY(___ARG1),___INT(___ARG2)));
+  void *dst = ___CAST(void*,&___FETCH_S32(___BODY(___ARG4),___INT(___ARG5)));
   ___SIZE_TS len = ___INT(___FIXSUB(___ARG3,___ARG2)) * sizeof (___S32);
 end-of-code
 )
                 ((u32vector)
 #<<end-of-code
-  void *src = ___CAST_VOIDPTR(&___FETCH_U32(___BODY(___ARG1),___INT(___ARG2)));
-  void *dst = ___CAST_VOIDPTR(&___FETCH_U32(___BODY(___ARG4),___INT(___ARG5)));
+  void *src = ___CAST(void*,&___FETCH_U32(___BODY(___ARG1),___INT(___ARG2)));
+  void *dst = ___CAST(void*,&___FETCH_U32(___BODY(___ARG4),___INT(___ARG5)));
   ___SIZE_TS len = ___INT(___FIXSUB(___ARG3,___ARG2)) * sizeof (___U32);
 end-of-code
 )
                 ((s64vector)
 #<<end-of-code
-  void *src = ___CAST_VOIDPTR(&___FETCH_S64(___BODY(___ARG1),___INT(___ARG2)));
-  void *dst = ___CAST_VOIDPTR(&___FETCH_S64(___BODY(___ARG4),___INT(___ARG5)));
+  void *src = ___CAST(void*,&___FETCH_S64(___BODY(___ARG1),___INT(___ARG2)));
+  void *dst = ___CAST(void*,&___FETCH_S64(___BODY(___ARG4),___INT(___ARG5)));
   ___SIZE_TS len = ___INT(___FIXSUB(___ARG3,___ARG2)) * sizeof (___S64);
 end-of-code
 )
                 ((u64vector)
 #<<end-of-code
-  void *src = ___CAST_VOIDPTR(&___FETCH_U64(___BODY(___ARG1),___INT(___ARG2)));
-  void *dst = ___CAST_VOIDPTR(&___FETCH_U64(___BODY(___ARG4),___INT(___ARG5)));
+  void *src = ___CAST(void*,&___FETCH_U64(___BODY(___ARG1),___INT(___ARG2)));
+  void *dst = ___CAST(void*,&___FETCH_U64(___BODY(___ARG4),___INT(___ARG5)));
   ___SIZE_TS len = ___INT(___FIXSUB(___ARG3,___ARG2)) * sizeof (___U64);
 end-of-code
 )
                 ((f32vector)
 #<<end-of-code
-  void *src = ___CAST_VOIDPTR(___CAST(___F32*,___BODY(___ARG1))+___INT(___ARG2));
-  void *dst = ___CAST_VOIDPTR(___CAST(___F32*,___BODY(___ARG4))+___INT(___ARG5));
+  void *src = ___CAST(void*,___CAST(___F32*,___BODY(___ARG1))+___INT(___ARG2));
+  void *dst = ___CAST(void*,___CAST(___F32*,___BODY(___ARG4))+___INT(___ARG5));
   ___SIZE_TS len = ___INT(___FIXSUB(___ARG3,___ARG2)) * sizeof (___F32);
 end-of-code
 )
                 ((f64vector)
 #<<end-of-code
-  void *src = ___CAST_VOIDPTR(___CAST(___F64*,___BODY(___ARG1))+___INT(___ARG2));
-  void *dst = ___CAST_VOIDPTR(___CAST(___F64*,___BODY(___ARG4))+___INT(___ARG5));
+  void *src = ___CAST(void*,___CAST(___F64*,___BODY(___ARG1))+___INT(___ARG2));
+  void *dst = ___CAST(void*,___CAST(___F64*,___BODY(___ARG4))+___INT(___ARG5));
   ___SIZE_TS len = ___INT(___FIXSUB(___ARG3,___ARG2)) * sizeof (___F64);
 end-of-code
 )
                 ((values)
 #<<end-of-code
-  void *src = ___CAST_VOIDPTR(&___FIELD(BOXVALUES,___ARG1,___INT(___ARG2)));
-  void *dst = ___CAST_VOIDPTR(&___FIELD(BOXVALUES,___ARG4,___INT(___ARG5)));
-  ___SIZE_TS len = ___INT(___FIXSUB(___ARG3,___ARG2)) * ___WS;
+  ___WORD *src = &___FIELD(BOXVALUES,___ARG1,___INT(___ARG2));
+  ___WORD *dst = &___FIELD(BOXVALUES,___ARG4,___INT(___ARG5));
+  ___SIZE_TS count = ___INT(___FIXSUB(___ARG3,___ARG2));
+  ___SIZE_TS i;
+  ___GC_WRITE_BARRIER_RANGE(___ps, ___ARG4, dst, count);
+  if (dst < src || dst >= src + count)
+    {
+      for (i = 0; i < count; i++)
+        ___WORD_STORE_RELAXED(___CAST(___VOLATILE ___WORD*, dst + i),
+                              ___WORD_LOAD_RELAXED(___CAST(___VOLATILE ___WORD*, src + i)));
+    }
+  else if (dst > src)
+    {
+      for (i = count; i > 0; i--)
+        ___WORD_STORE_RELAXED(___CAST(___VOLATILE ___WORD*, dst + i - 1),
+                              ___WORD_LOAD_RELAXED(___CAST(___VOLATILE ___WORD*, src + i - 1)));
+    }
 end-of-code
 ))
 
+              (if (memq name '(vector values))
+#<<end-of-code
+  ___RESULT = ___ARG4;
+}
+end-of-code
 #<<end-of-code
   memmove (dst, src, len);
   ___RESULT = ___ARG4;
 }
 end-of-code
-)
+))
 
             src-vect
             src-start
             src-end
             dst-vect
             dst-start)))
-
-        ((js)
-         (define-prim (,prim-subvect-move! src-vect src-start src-end dst-vect dst-start)
-           (##inline-host-statement
-            ,(let ((field (case name
-                            ((string) "@codes@")
-                            ((values) "@vals@")
-                            (else     "@elems@"))))
-              (string-append
-              "
-var src = @1@." field " || @1@; // it can be a host array
-var dst = @4@." field " || @4@;
-var lo = @2@;
-var hi = @3@;
-var to = @5@;
-if (src !== dst && src.subarray && dst.set) {
-  dst.set(src.subarray(lo, hi), to);
-} else if (lo < to) { // src and dst may be the same
-  for (var i = hi-1, j = to+hi-lo-1; i >= lo; i--, j--) dst[j] = src[i];
-} else {
-  for (var i = lo, j = to; i < hi; i++, j++) dst[j] = src[i];
-}
-"))
-            src-vect
-            src-start
-            src-end
-            dst-vect
-            dst-start)
-           dst-vect))
 
         (else
          (define-prim (,prim-subvect-move! src-vect src-start src-end dst-vect dst-start)
@@ -1246,9 +1257,7 @@ if (src !== dst && src.subarray && dst.set) {
                                        (loop (##fx- i 1)))))))))
 
                (define-prim (,prim-vect-in-bounds? vect k)
-                 (and (##fixnum? k)
-                      (##fx<= 0 k)
-                      (##fx< k (,prim-vect-length vect))))))
+                 (and (##fx<= 0 k) (##fx< k (,prim-vect-length vect))))))
 
        ,@(if define-map-and-for-each
 
@@ -1291,12 +1300,7 @@ if (src !== dst && src.subarray && dst.set) {
                                              vect)))
                                        (,prim-make-vect i))))
 
-                           (if (or (##eq? proc (standard values))
-                                   (##eq? proc (primitive values))
-                                   (##eq? proc (standard identity))
-                                   (##eq? proc (primitive identity)))
-                               (,prim-vect-copy x)
-                               (vect-map-1 0)))
+                           (vect-map-1 0))
 
                          (define (vect-map-n len rev-x-y)
 

@@ -60,6 +60,114 @@ extern void service_sync_op
         ());
 
 
+extern void ___raise_interrupt_from_signal_pstate
+   ___P((___processor_state ___ps,
+         int code),
+        ());
+
+
+extern void ___raise_interrupt_from_signal_vmstate
+   ___P((___virtual_machine_state ___vms,
+         int code),
+        ());
+
+
+extern void ___raise_interrupt_from_signal
+   ___P((int code),
+        ());
+
+
+extern ___WORD ___vm_work_park_epoch
+   ___P((___virtual_machine_state ___vms),
+        ());
+
+
+extern void ___vm_work_notify_one
+   ___P((___virtual_machine_state ___vms),
+        ());
+
+
+extern void ___vm_work_notify_all
+   ___P((___virtual_machine_state ___vms),
+        ());
+
+
+extern int ___vm_work_park_wait_if_unchanged
+   ___P((___processor_state ___ps,
+         ___WORD expected_epoch),
+        ());
+
+
+extern void ___enter_blocking_ffi
+   ___P((___processor_state ___ps),
+        ());
+
+
+extern void ___leave_blocking_ffi
+   ___P((___processor_state ___ps),
+        ());
+
+
+extern void ___enter_blocking_ffi_depth
+   ___P((___processor_state ___ps,
+         int depth),
+        ());
+
+
+extern int ___leave_blocking_ffi_all
+   ___P((___processor_state ___ps),
+        ());
+
+
+extern int ___sync_processor_active
+   ___P((___virtual_machine_state ___vms,
+         int id),
+        ());
+
+
+extern int ___sync_coordinator_id
+   ___P((___virtual_machine_state ___vms),
+        ());
+
+
+extern int ___sync_active_count
+   ___P((___virtual_machine_state ___vms),
+        ());
+
+
+extern int ___sync_active_mutator_count
+   ___P((___virtual_machine_state ___vms),
+        ());
+
+
+extern int ___sync_active_rank
+   ___P((___virtual_machine_state ___vms,
+         int id),
+        ());
+
+extern int ___sync_processor_parked
+   ___P((___virtual_machine_state ___vms,
+         int id),
+        ());
+
+extern int ___sync_try_lock_parked_proxy
+   ___P((___virtual_machine_state ___vms),
+        ());
+
+extern void ___cleanup_zero_gc_enclave
+   ___P((___processor_state ___ps),
+        ());
+
+extern void ___zero_gc_region_trap
+   ___P((___processor_state ___ps,
+         int violation_code),
+        ());
+
+extern void ___sync_unlock_parked_proxy
+   ___P((___virtual_machine_state ___vms),
+        ());
+
+
 #ifdef ___SINGLE_THREADED_VMS
 #define BARRIER()
 #else

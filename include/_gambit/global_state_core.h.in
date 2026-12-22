@@ -1,0 +1,246 @@
+/* Global state structure */
+
+typedef struct ___global_state_struct
+  {
+    ___virtual_machine_state_struct vmstate0; /* first VM */
+
+#ifndef ___SINGLE_THREADED_VMS
+#define ___FOREIGN_PTR_LOCK_STRIPES 64
+#define ___FOREIGN_PTR_MUT_STRIPE(obj) \
+  ((___CAST(___SIZE_T,(obj)) >> 4) & (___FOREIGN_PTR_LOCK_STRIPES - 1))
+    ___MUTEX foreign_ptr_mut[___FOREIGN_PTR_LOCK_STRIPES]; /* striped leaf mutexes synchronizing foreign ptr clear with device borrow */
+#endif
+
+    int setup_state; /* 0=pre-setup, 1=post-setup, 2=post-cleanup */
+
+    ___setup_params_struct setup_params; /* params received by ___setup */
+
+    /* these handlers are duplicated in the processor state for quick access */
+
+    ___WORD handler_sfun_conv_error;
+    ___WORD handler_cfun_conv_error;
+    ___WORD handler_stack_limit;
+    ___WORD handler_heap_limit;
+    ___WORD handler_not_proc;
+    ___WORD handler_not_proc_glo;
+    ___WORD handler_wrong_nargs;
+    ___WORD handler_get_rest;
+    ___WORD handler_get_key;
+    ___WORD handler_get_key_rest;
+    ___WORD handler_force;
+    ___WORD handler_return_to_c;
+    ___WORD handler_break;
+    ___WORD internal_return;
+    ___WORD dynamic_env_bind_return;
+
+    ___SCMOBJ symbol_table;   /* Hash table of all interned symbols.  */
+    ___SCMOBJ keyword_table;  /* Hash table of all interned keywords. */
+    ___SCMOBJ command_line;   /* List of command line arguments.      */
+    ___SCMOBJ program_descr;  /* Program descriptor.                  */
+
+    ___gstate_mem mem; /* memory management state */
+
+#ifndef ___CAN_IMPORT_CLIB_DYNAMICALLY
+    double (*fabs)
+       ___P((double x),
+            ());
+    double (*floor)
+       ___P((double x),
+            ());
+    double (*ceil)
+       ___P((double x),
+            ());
+    double (*scalbn)
+       ___P((double x,
+             int n),
+            ());
+    int (*ilogb)
+       ___P((double x),
+            ());
+    double (*exp)
+       ___P((double x),
+            ());
+    double (*expm1)
+       ___P((double x),
+            ());
+    double (*log)
+       ___P((double x),
+            ());
+    double (*log1p)
+       ___P((double x),
+            ());
+    double (*sin)
+       ___P((double x),
+            ());
+    double (*cos)
+       ___P((double x),
+            ());
+    double (*tan)
+       ___P((double x),
+            ());
+    double (*asin)
+       ___P((double x),
+            ());
+    double (*acos)
+       ___P((double x),
+            ());
+    double (*atan)
+       ___P((double x),
+            ());
+    double (*sinh)
+       ___P((double x),
+            ());
+    double (*cosh)
+       ___P((double x),
+            ());
+    double (*tanh)
+       ___P((double x),
+            ());
+    double (*asinh)
+       ___P((double x),
+            ());
+    double (*acosh)
+       ___P((double x),
+            ());
+    double (*atanh)
+       ___P((double x),
+            ());
+    double (*atan2)
+       ___P((double y,
+             double x),
+            ());
+    double (*pow)
+       ___P((double x,
+             double y),
+            ());
+    double (*sqrt)
+       ___P((double x),
+            ());
+#ifdef ___HAVE_GOOD_HYPOT
+    double (*hypot)
+       ___P((double x,
+             double y),
+            ());
+#endif
+#endif
+
+#ifndef ___CAN_IMPORT_DYNAMICALLY
+#ifdef ___USE_C_RTS_CHAR_OPERATIONS
+    ___BOOL (*___iswalpha)
+       ___P((___UCS_4 x),
+            ());
+    ___BOOL (*___iswdigit)
+       ___P((___UCS_4 x),
+            ());
+    ___BOOL (*___iswspace)
+       ___P((___UCS_4 x),
+            ());
+    ___BOOL (*___iswupper)
+       ___P((___UCS_4 x),
+            ());
+    ___BOOL (*___iswlower)
+       ___P((___UCS_4 x),
+            ());
+    ___UCS_4 (*___towupper)
+       ___P((___UCS_4 x),
+            ());
+    ___UCS_4 (*___towlower)
+       ___P((___UCS_4 x),
+            ());
+    ___SCMOBJ (*___string_collate)
+       ___P((___SCMOBJ s1,
+             ___SCMOBJ s2),
+            ());
+    ___SCMOBJ (*___string_collate_ci)
+       ___P((___SCMOBJ s1,
+             ___SCMOBJ s2),
+            ());
+#endif
+    double (*___copysign)
+       ___P((double x,
+             double y),
+            ());
+    ___BOOL (*___isfinite)
+       ___P((double x),
+            ());
+    ___BOOL (*___isinf)
+       ___P((double x),
+            ());
+    ___BOOL (*___isnan)
+       ___P((double x),
+            ());
+    double (*___trunc)
+       ___P((double x),
+            ());
+    double (*___round)
+       ___P((double x),
+            ());
+#ifdef ___DEFINE_SCALBN
+    double (*___scalbn)
+       ___P((double x,
+             int n),
+            ());
+#endif
+#ifdef ___DEFINE_ILOGB
+    int (*___ilogb)
+       ___P((double x),
+            ());
+#endif
+#ifdef ___DEFINE_EXPM1
+    double (*___expm1)
+       ___P((double x),
+            ());
+#endif
+#ifdef ___DEFINE_LOG1P
+    double (*___log1p)
+       ___P((double x),
+            ());
+#endif
+#ifdef ___DEFINE_SINH
+    double (*___sinh)
+       ___P((double x),
+            ());
+#endif
+#ifdef ___DEFINE_COSH
+    double (*___cosh)
+       ___P((double x),
+            ());
+#endif
+#ifdef ___DEFINE_TANH
+    double (*___tanh)
+       ___P((double x),
+            ());
+#endif
+#ifdef ___DEFINE_ASINH
+    double (*___asinh)
+       ___P((double x),
+            ());
+#endif
+#ifdef ___DEFINE_ACOSH
+    double (*___acosh)
+       ___P((double x),
+            ());
+#endif
+#ifdef ___DEFINE_ATANH
+    double (*___atanh)
+       ___P((double x),
+            ());
+#endif
+#ifdef ___DEFINE_ATAN2
+    double (*___atan2)
+       ___P((double y,
+             double x),
+            ());
+#endif
+#ifdef ___DEFINE_POW
+    double (*___pow)
+       ___P((double x,
+             double y),
+            ());
+#endif
+#ifdef ___DEFINE_HYPOT
+    double (*___hypot)
+       ___P((double x,
+             double y),
+            ());
+#endif
