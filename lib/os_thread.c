@@ -705,7 +705,10 @@ ___processor_state ___ps;)
 
   ___SET_REAL_PSTATE(___ps);
 
+#ifndef ___SINGLE_THREADED_VMS
+  /* A single processor VM should keep the launcher's CPU affinity. */
   ___thread_affinity_set (___ps);
+#endif
 }
 
 

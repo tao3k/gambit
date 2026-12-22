@@ -9176,7 +9176,10 @@ int options;)
 
           ___cleanup_all_interrupt_handling ();
 
+#ifndef ___SINGLE_THREADED_VMS
+          /* Only undo affinity set by ___thread_set_pstate. */
           ___thread_affinity_reset (___PSTATE);
+#endif
 
           if (has_redir)
             {
