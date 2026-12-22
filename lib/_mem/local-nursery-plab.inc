@@ -45,7 +45,7 @@ ___processor_state ___ps;)
   if (compute_free_heap_space_approximately() >= (___CAST(___SIZE_TS, ___MSECTION_SIZE) << 1))
     {
       ___msection *next_s =
-        (nb_msections_assigned == nb_msections_mature + nb_msections_survivor)
+        (gc_int_load_relaxed (&nb_msections_assigned) == nb_msections_mature + nb_msections_survivor)
         ? young_head
         : (alloc_msection != 0 ? alloc_msection->next : 0);
 
@@ -57,7 +57,8 @@ ___processor_state ___ps;)
           (next_s->gc_flags & ___GC_SEC_VIRGIN_EMPTY) != 0)
         {
           alloc_msection = next_s;
-          nb_msections_assigned++;
+          gc_int_store_relaxed (&nb_msections_assigned,
+                                gc_int_load_relaxed (&nb_msections_assigned) + 1);
           cand = next_s;
         }
     }

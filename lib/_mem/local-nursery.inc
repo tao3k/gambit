@@ -412,7 +412,7 @@ ___processor_state ___ps;)
         int active_secs =
           ___vms->mem.nb_msections_mature_ +
           ___vms->mem.nb_msections_survivor_ +
-          ___vms->mem.nb_msections_assigned_ +
+          gc_int_load_relaxed (&___vms->mem.nb_msections_assigned_) +
           gc_smp_nursery_headroom (___vms->processor_count);
         if (gc_policy_local_nursery_must_yield_contraction
               (___vms->mem.the_msections_->nb_sections,
