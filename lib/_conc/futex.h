@@ -129,6 +129,17 @@ static inline int ___conc_work_notify_one(___CONC_VOLATILE uint32_t *word)
   return 0;
 }
 
+/* Dekker wakeup-elision producer fast path: caller has already release-published
+ * work (e.g. runq_nonempty_bits_); after a full fence, skip atomic RMW and
+ * futex wake when zero consumers are parked or preparing to park. */
+static inline int ___conc_work_notify_one_if_waiting(___CONC_VOLATILE uint32_t *word)
+{
+  ___conc_full_fence();
+  if (___CONC_UNLIKELY((___CONC_U32_LOAD_ACQUIRE(word) & 0xffffu) != 0u))
+    return ___conc_work_notify_one(word);
+  return 0;
+}
+
 static inline int ___conc_work_notify_all(___CONC_VOLATILE uint32_t *word)
 {
   uint32_t old = ___CONC_U32_FETCH_ADD_SEQ_CST(word, 0x10000u);

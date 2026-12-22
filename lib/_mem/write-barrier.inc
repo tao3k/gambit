@@ -833,32 +833,57 @@ ___UWORD card;)
 }
 
 
-___EXP_FUNC(void,___gc_satb_imm_trap)
-   ___P((___processor_state ___ps,
-         ___WORD *slot_ptr),
-        (___ps,
-         slot_ptr)
-___processor_state ___ps;
-___WORD *slot_ptr;)
+static inline void gc_satb_slot_direct
+   ___P((___processor_state ___ps, ___WORD *slot_ptr, ___SCMOBJ new_val),
+        (___ps, slot_ptr, new_val)
+___processor_state ___ps; ___WORD *slot_ptr; ___SCMOBJ new_val;)
 {
-  if (___EXPECT_FALSE(___ps->mem.satb_active_ != 0))
-    ___gc_satb_slot_cold (___ps, slot_ptr, ___FIX(0), ___gc_satb_barrier_val);
+  if (___EXPECT_FALSE(___ps->zero_gc_region_active_ != 0))
+    {
+      if (slot_ptr < ___ps->zero_gc_arena_base_ || slot_ptr >= ___ps->zero_gc_arena_end_)
+        ___gc_satb_barrier_val (___ps, new_val);
+      return;
+    }
+  {
+    ___SCMOBJ old_val = ___WORD_LOAD_ACQUIRE(___CAST(___VOLATILE ___WORD*, slot_ptr));
+    int mode = ___ps->mem.satb_active_;
+    if (mode == 1 && old_val == new_val)
+      return;
+    if (___MEM_ALLOCATED(old_val))
+      {
+        ___UWORD ov_base = ___CAST(___UWORD, old_val) & ~___GC_MSECTION_ALIGN_MASK;
+        if (___EXPECT_FALSE(ov_base != ___ps->mem.alloc_msection_base_))
+          {
+            ___UWORD sidx = (ov_base >> (___LWS + 17)) & (___GC_WB_YOUNG_SEC_CACHE_SIZE - 1);
+            if (___EXPECT_FALSE(ov_base == 0 || ___ps->mem.wb_young_sec_cache_[sidx] != ov_base))
+              ___gc_satb_barrier_val (___ps, old_val);
+          }
+      }
+    if (___EXPECT_FALSE(mode > 1) && ___MEM_ALLOCATED(new_val))
+      {
+        ___UWORD nv_base = ___CAST(___UWORD, new_val) & ~___GC_MSECTION_ALIGN_MASK;
+        if (___EXPECT_FALSE(nv_base != ___ps->mem.alloc_msection_base_))
+          {
+            ___UWORD sidx = (nv_base >> (___LWS + 17)) & (___GC_WB_YOUNG_SEC_CACHE_SIZE - 1);
+            if (___EXPECT_FALSE(nv_base == 0 || ___ps->mem.wb_young_sec_cache_[sidx] != nv_base))
+              ___gc_satb_barrier_val (___ps, new_val);
+          }
+      }
+  }
 }
 
+___EXP_FUNC(void,___gc_satb_imm_trap)
+   ___P((___processor_state ___ps, ___WORD *slot_ptr), (___ps, slot_ptr)
+___processor_state ___ps; ___WORD *slot_ptr;)
+{
+  if (___EXPECT_FALSE(___ps->mem.satb_active_ != 0))
+    gc_satb_slot_direct (___ps, slot_ptr, ___FIX(0));
+}
 
 static inline void gc_wb_gen_cached_inline
-   ___P((___processor_state ___ps,
-         ___SCMOBJ obj,
-         ___WORD *slot_ptr,
-         ___SCMOBJ val),
-        (___ps,
-         obj,
-         slot_ptr,
-         val)
-___processor_state ___ps;
-___SCMOBJ obj;
-___WORD *slot_ptr;
-___SCMOBJ val;)
+   ___P((___processor_state ___ps, ___SCMOBJ obj, ___WORD *slot_ptr, ___SCMOBJ val),
+        (___ps, obj, slot_ptr, val)
+___processor_state ___ps; ___SCMOBJ obj; ___WORD *slot_ptr; ___SCMOBJ val;)
 {
   ___UWORD a = ___CAST(___UWORD, slot_ptr);
   ___UWORD sec = a & ~___GC_MSECTION_ALIGN_MASK;
@@ -870,61 +895,35 @@ ___SCMOBJ val;)
   {
     ___UWORD sidx = (sec >> (___LWS + 17)) & (___GC_WB_YOUNG_SEC_CACHE_SIZE - 1);
     if (___EXPECT_TRUE(___ps->mem.wb_young_sec_cache_[sidx] == sec))
-      {
-        gc_wb_maybe_cache_hot_card (___ps, card);
-        return;
-      }
+      { gc_wb_maybe_cache_hot_card (___ps, card); return; }
   }
   if (___EXPECT_TRUE(___ps->mem.wb_card_cache_[cidx] == card))
-    {
-      gc_wb_maybe_cache_hot_card (___ps, card);
-      return;
-    }
+    { gc_wb_maybe_cache_hot_card (___ps, card); return; }
   ___gc_gen_barrier_cold (___ps, obj, slot_ptr, val, ___gc_write_barrier_slow_val);
   if (___ps->mem.wb_card_cache_[cidx] == card)
     gc_wb_maybe_cache_hot_card (___ps, card);
 }
 
-
 ___EXP_FUNC(void,___gc_store_barrier_trap)
-   ___P((___processor_state ___ps,
-         ___SCMOBJ obj,
-         ___WORD *slot_ptr,
-         ___SCMOBJ val),
-        (___ps,
-         obj,
-         slot_ptr,
-         val)
-___processor_state ___ps;
-___SCMOBJ obj;
-___WORD *slot_ptr;
-___SCMOBJ val;)
+   ___P((___processor_state ___ps, ___SCMOBJ obj, ___WORD *slot_ptr, ___SCMOBJ val),
+        (___ps, obj, slot_ptr, val)
+___processor_state ___ps; ___SCMOBJ obj; ___WORD *slot_ptr; ___SCMOBJ val;)
 {
   if (___EXPECT_FALSE(___ps->mem.satb_active_ != 0))
     {
       if (___EXPECT_FALSE(___MEM_ALLOCATED(obj) && ___HD_SUBTYPE(___HEADER(obj)) == ___sWEAK))
         ___ps->mem.young_weak_alloc_ = 1;
-      ___gc_satb_slot_cold (___ps, slot_ptr, val, ___gc_satb_barrier_val);
+      gc_satb_slot_direct (___ps, slot_ptr, val);
       if (___EXPECT_FALSE(___ps->zero_gc_region_active_ != 0))
         return;
     }
   gc_wb_gen_cached_inline (___ps, obj, slot_ptr, val);
 }
 
-
 ___EXP_FUNC(void,___gc_always_barrier_trap)
-   ___P((___processor_state ___ps,
-         ___SCMOBJ obj,
-         ___WORD *slot_ptr,
-         ___SCMOBJ val),
-        (___ps,
-         obj,
-         slot_ptr,
-         val)
-___processor_state ___ps;
-___SCMOBJ obj;
-___WORD *slot_ptr;
-___SCMOBJ val;)
+   ___P((___processor_state ___ps, ___SCMOBJ obj, ___WORD *slot_ptr, ___SCMOBJ val),
+        (___ps, obj, slot_ptr, val)
+___processor_state ___ps; ___SCMOBJ obj; ___WORD *slot_ptr; ___SCMOBJ val;)
 {
   ___UWORD a = ___CAST(___UWORD, slot_ptr);
   ___UWORD sec = a & ~___GC_MSECTION_ALIGN_MASK;
@@ -935,7 +934,7 @@ ___SCMOBJ val;)
     {
       if (___EXPECT_FALSE(___MEM_ALLOCATED(obj) && ___HD_SUBTYPE(___HEADER(obj)) == ___sWEAK))
         ___ps->mem.young_weak_alloc_ = 1;
-      ___gc_satb_slot_cold (___ps, slot_ptr, val, ___gc_satb_barrier_val);
+      gc_satb_slot_direct (___ps, slot_ptr, val);
       if (___EXPECT_FALSE(___ps->zero_gc_region_active_ != 0))
         return;
     }
@@ -944,47 +943,25 @@ ___SCMOBJ val;)
   {
     ___UWORD sidx = (sec >> (___LWS + 17)) & (___GC_WB_YOUNG_SEC_CACHE_SIZE - 1);
     if (___EXPECT_TRUE(___ps->mem.wb_young_sec_cache_[sidx] == sec))
-      {
-        gc_wb_maybe_cache_hot_card (___ps, card);
-        return;
-      }
+      { gc_wb_maybe_cache_hot_card (___ps, card); return; }
   }
   if (___EXPECT_TRUE(___ps->mem.wb_card_cache_[cidx] == card))
-    {
-      gc_wb_maybe_cache_hot_card (___ps, card);
-      return;
-    }
+    { gc_wb_maybe_cache_hot_card (___ps, card); return; }
   ___gc_always_barrier_cold (___ps, obj, slot_ptr, ___gc_write_barrier_slow);
   if (___ps->mem.wb_card_cache_[cidx] == card)
     gc_wb_maybe_cache_hot_card (___ps, card);
 }
 
-
 ___EXP_FUNC(void,___gc_store_same3_trap)
-   ___P((___processor_state ___ps,
-         ___SCMOBJ obj,
-         ___WORD *s1,
-         ___WORD *s2,
-         ___WORD *s3,
-         ___SCMOBJ val),
-        (___ps,
-         obj,
-         s1,
-         s2,
-         s3,
-         val)
-___processor_state ___ps;
-___SCMOBJ obj;
-___WORD *s1;
-___WORD *s2;
-___WORD *s3;
-___SCMOBJ val;)
+   ___P((___processor_state ___ps, ___SCMOBJ obj, ___WORD *s1, ___WORD *s2, ___WORD *s3, ___SCMOBJ val),
+        (___ps, obj, s1, s2, s3, val)
+___processor_state ___ps; ___SCMOBJ obj; ___WORD *s1; ___WORD *s2; ___WORD *s3; ___SCMOBJ val;)
 {
   if (___EXPECT_FALSE(___ps->mem.satb_active_ != 0))
     {
-      ___gc_satb_slot_cold (___ps, s1, val, ___gc_satb_barrier_val);
-      ___gc_satb_slot_cold (___ps, s2, val, ___gc_satb_barrier_val);
-      ___gc_satb_slot_cold (___ps, s3, val, ___gc_satb_barrier_val);
+      gc_satb_slot_direct (___ps, s1, val);
+      gc_satb_slot_direct (___ps, s2, val);
+      gc_satb_slot_direct (___ps, s3, val);
       if (___EXPECT_FALSE(___ps->zero_gc_region_active_ != 0))
         return;
     }

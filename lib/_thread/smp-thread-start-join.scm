@@ -201,13 +201,15 @@
            ;; Because the thread is currently executing, it can't be in
            ;; a blocked thread queue or a timeout queue.
 
-           ;; Remove thread from its thread group.
+           ;; Remove thread from its recorded thread-group shard (home shard
+           ;; where macro-thread-init! inserted it, regardless of migration).
 
-           (let ((tgroup (macro-thread-tgroup thread)))
-             (macro-lock-tgroup! tgroup)
+           (let ((shard (or (macro-thread-tgroup-shard thread)
+                            (macro-thread-tgroup thread))))
+             (macro-lock-tgroup! shard)
              (macro-tgroup-threads-deq-remove! thread)
              (macro-tgroup-threads-deq-init! thread)
-             (macro-unlock-tgroup! tgroup))
+             (macro-unlock-tgroup! shard))
 
            ;; Stage 2: abandon all owned blocked thread queues (mutexes,
            ;; condvars, etc). Release thread's lock before locking each btq to

@@ -653,17 +653,28 @@ void (*satb_val)(___processor_state, ___SCMOBJ);)
   /* Acquire-pair with ___GC_STORE_SLOT release publication so SATB header
    * inspection in satb_val() has a happens-before edge from bump-alloc init. */
   ___SCMOBJ old_val = ___WORD_LOAD_ACQUIRE(___CAST(___VOLATILE ___WORD*, slot_ptr));
+  int mode = ps->mem.satb_active_;
+  if (mode == 1 && old_val == new_val)
+    return;
   if (___MEM_ALLOCATED(old_val))
     {
       ___UWORD ov_base = ___CAST(___UWORD, old_val) & ~___GC_MSECTION_ALIGN_MASK;
       if (___EXPECT_FALSE(ov_base != ps->mem.alloc_msection_base_))
-        satb_val (ps, old_val);
+        {
+          ___UWORD sidx = (ov_base >> (___LWS + 17)) & (___GC_WB_YOUNG_SEC_CACHE_SIZE - 1);
+          if (___EXPECT_FALSE(ov_base == 0 || ps->mem.wb_young_sec_cache_[sidx] != ov_base))
+            satb_val (ps, old_val);
+        }
     }
-  if (___EXPECT_FALSE(ps->mem.satb_active_ > 1) && ___MEM_ALLOCATED(new_val))
+  if (___EXPECT_FALSE(mode > 1) && ___MEM_ALLOCATED(new_val))
     {
       ___UWORD nv_base = ___CAST(___UWORD, new_val) & ~___GC_MSECTION_ALIGN_MASK;
       if (___EXPECT_FALSE(nv_base != ps->mem.alloc_msection_base_))
-        satb_val (ps, new_val);
+        {
+          ___UWORD sidx = (nv_base >> (___LWS + 17)) & (___GC_WB_YOUNG_SEC_CACHE_SIZE - 1);
+          if (___EXPECT_FALSE(nv_base == 0 || ps->mem.wb_young_sec_cache_[sidx] != nv_base))
+            satb_val (ps, new_val);
+        }
     }
   }
 }

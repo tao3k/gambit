@@ -243,6 +243,9 @@ __atomic_load_n((p), __ATOMIC_RELAXED)
 #define ___U8_LOAD_ACQUIRE(p) \
 __atomic_load_n((p), __ATOMIC_ACQUIRE)
 
+#define ___U32_LOAD_ACQUIRE(p) \
+__atomic_load_n((p), __ATOMIC_ACQUIRE)
+
 #define ___U8_STORE_RELEASE(p,v) \
 __atomic_store_n((p), (v), __ATOMIC_RELEASE)
 
@@ -300,6 +303,9 @@ do { ___SHARED_MEMORY_BARRIER(); *(p) = (v); } while (0)
 (*(p))
 
 #define ___U8_LOAD_ACQUIRE(p) \
+(*(p))
+
+#define ___U32_LOAD_ACQUIRE(p) \
 (*(p))
 
 #define ___U8_STORE_RELEASE(p,v) \
@@ -475,6 +481,7 @@ typedef struct { ___VOLATILE ___U32  raw_; } ___atomic_u32_box;
 #define ___AU32_INIT(v)                     { (v) }
 #define ___AU32_INIT_SET(boxp, v)           ((boxp)->raw_ = (v))
 #define ___AU32_PTR(boxp)                   (&(boxp)->raw_)
+#define ___AU32_LOAD_ACQUIRE(boxp)          ___U32_LOAD_ACQUIRE(&(boxp)->raw_)
 
 
 #ifdef ___CPU_x86

@@ -84,6 +84,15 @@
        (##fl< (macro-effective-priority floats2) ;; high priority first
               (macro-effective-priority floats1)))))
 
+;; LIFO tie-breaking within equal priority (prio(t1) >= prio(t2) goes left)
+;; while strictly preserving priority order across distinct priorities.
+(##define-macro (macro-thread-higher-or-equal-prio? t1 t2)
+  `(let ((t1 ,t1) (t2 ,t2))
+     (let ((floats1 (macro-thread-floats t1))
+           (floats2 (macro-thread-floats t2)))
+       (##not (##fl< (macro-effective-priority floats1)
+                     (macro-effective-priority floats2))))))
+
 (##define-macro (macro-thread-sooner? t1 t2)
   `(let ((t1 ,t1) (t2 ,t2))
      (let ((floats1 (macro-thread-floats t1))
@@ -492,6 +501,44 @@
    macro-tgroups-tgroups-deq-prev-set!)
 )
 
+(define-type tgroup-shard
+  id: 8c6d2c1e-4b3a-4f19-9a72-5e3f1b8d4c0a
+  type-exhibitor: macro-type-tgroup-shard
+  constructor: macro-construct-tgroup-shard
+  implementer: implement-type-tgroup-shard
+  predicate: macro-tgroup-shard?
+  opaque:
+  macros:
+  prefix: macro-
+
+  unprintable:
+
+  ;; Slot positions match thread-group and thread:
+  ;; lock1 = 1, lock2 = 9, threads-deq-next = 14, threads-deq-prev = 15.
+  ;; 1 header + 15 fields = 16 words (128 bytes) prevents false sharing
+  ;; across 64-byte and 128-byte cache lines.
+  (lock1            init: 0)
+  (pad2             init: #f)
+  (pad3             init: #f)
+  (pad4             init: #f)
+  (pad5             init: #f)
+  (pad6             init: #f)
+  (pad7             init: #f)
+  (pad8             init: #f)
+  (lock2            init: 0)
+  (pad10            init: #f)
+  (pad11            init: #f)
+  (pad12            init: #f)
+  (pad13            init: #f)
+  (threads-deq-next init: #f)
+  (threads-deq-prev init: #f)
+)
+
+(##define-macro (macro-make-tgroup-shard)
+  `(let ((shard (macro-construct-tgroup-shard)))
+     (macro-tgroup-threads-deq-init! shard)
+     shard))
+
 (define-type thread-group
   id: 713f0ba8-1d76-4a68-8dfa-eaebd4aef1e3
   type-exhibitor: macro-type-tgroup
@@ -530,7 +577,9 @@
   (lock2
    macro-tgroup-lock2)
 
-  unused-field10
+  (shards
+   macro-tgroup-shards
+   macro-tgroup-shards-set!)
   unused-field11
   unused-field12
   unused-field13
@@ -575,6 +624,12 @@
             tgroup)
            (macro-unlock-tgroup! parent)))
        tgroup)))
+
+(##define-macro (macro-tgroup-shards-acquire tgroup)
+  `(macro-struct-slot-acquire ,tgroup 10))
+
+(##define-macro (macro-tgroup-shards-release-set! tgroup val)
+  `(macro-struct-slot-release-set! ,tgroup 10 ,val))
 
 (define-deq
  macro-tgroup-tgroups-deq-init!

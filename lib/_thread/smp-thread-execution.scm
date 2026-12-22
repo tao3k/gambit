@@ -272,7 +272,11 @@
   (if (and (##fx> n 0)
            (##fx>= (##current-processor-id) n))
       (##thread-migrate-to! 0))
-  (##current-vm-resize ##startup-processor! n))
+  (let ((res (##current-vm-resize ##startup-processor! n)))
+    (if (and (##fx> (##current-vm-processor-count) 1)
+             ##primordial-thread)
+        (##tgroup-ensure-shards! (macro-thread-tgroup ##primordial-thread)))
+    res))
 
 (define (##startup-parallelism!)
   (let* ((level

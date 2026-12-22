@@ -188,7 +188,11 @@
     else \
       { \
         if (___EXPECT_FALSE(___gss_p->mem.wb_fast_base_ <= 1u)) \
-          ___EXT(___gc_satb_imm_trap)(___gss_p, ___gss_s); \
+          { \
+            ___SCMOBJ ___gss_ov = ___WORD_LOAD_RELAXED(___CAST(___VOLATILE ___WORD*, ___gss_s)); \
+            if (___MEM_ALLOCATED(___gss_ov) || ___EXPECT_FALSE(___gss_p->zero_gc_region_active_ != 0)) \
+              ___EXT(___gc_satb_imm_trap)(___gss_p, ___gss_s); \
+          } \
         ___WORD_STORE_RELAXED(___CAST(___VOLATILE ___WORD*, ___gss_s), ___gss_v); \
       } \
   } while (0)

@@ -371,6 +371,23 @@
  macro-thread-btq-container-set!
 )
 
+(define-rbtree-insert-variant
+ implement-btq-lifo
+ ##btq-insert-lifo!
+ macro-btq-color
+ macro-btq-color-set!
+ macro-btq-parent
+ macro-btq-parent-set!
+ macro-btq-left
+ macro-btq-left-set!
+ macro-btq-right
+ macro-btq-right-set!
+ macro-thread-higher-or-equal-prio?
+ macro-btq-leftmost
+ macro-btq-leftmost-set!
+ macro-thread-btq-container-set!
+)
+
 (macro-define-syntax macro-if-btq-next
   (lambda (stx)
     (syntax-case stx ()
@@ -579,6 +596,7 @@
   (last-processor   init: #f)
   (pinned           init: #f)
   (intr-defer       init: 0)
+  (tgroup-shard     init: #f)
 )
 
 ;;; Access to floating point fields.
@@ -704,9 +722,18 @@
        (macro-thread-denv-cache2-set! thread (macro-make-thread-denv-cache2 p))
        (macro-thread-denv-cache3-set! thread (macro-make-thread-denv-cache3 p))
        (macro-btq-deq-init! thread)
-       (macro-lock-tgroup! tgroup)
-       (macro-tgroup-threads-deq-insert-at-tail! tgroup thread)
-       (macro-unlock-tgroup! tgroup)
+       (let* ((shards (macro-tgroup-shards-acquire tgroup))
+              (shard
+               (if shards
+                   (##vector-ref
+                    shards
+                    (##fxmodulo (##current-processor-id)
+                                (##vector-length shards)))
+                   tgroup)))
+         (macro-thread-tgroup-shard-set! thread shard)
+         (macro-lock-tgroup! shard)
+         (macro-tgroup-threads-deq-insert-at-tail! shard thread)
+         (macro-unlock-tgroup! shard))
        (macro-thread-last-processor-set! thread (macro-current-processor))
        thread)))
 
@@ -715,6 +742,9 @@
 
      (##declare (not interrupts-enabled))
 
+     (if (and (##not (macro-tgroup-shards-acquire tgroup))
+              (##fx> (##current-vm-processor-count) 1))
+         (##tgroup-ensure-shards! tgroup))
      (macro-thread-init! (macro-construct-thread) thunk name tgroup)))
 
 (##define-macro (macro-thread-btq-remove-if-in-btq! thread)

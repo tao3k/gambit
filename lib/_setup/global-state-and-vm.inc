@@ -160,6 +160,41 @@ ___virtual_machine_state ___vms;)
 }
 
 
+#if defined(___CONC_HAVE_U32_ATOMICS) && defined(___CONC_HAVE_NATIVE_FUTEX) && \
+    !defined(___USE_emulated_sync) && !defined(___USE_sequential_sync)
+static ___BOOL vm_any_other_runq_nonempty
+   ___P((___virtual_machine_state ___vms,
+         ___WORD self_id),
+        (___vms,
+         self_id)
+___virtual_machine_state ___vms;
+___WORD self_id;)
+{
+  ___WORD np = ___vms->processor_count;
+  ___WORD nwords;
+  ___WORD w;
+  if (np <= 1)
+    return 0;
+  nwords = (np + ___WORD_WIDTH - 1) / ___WORD_WIDTH;
+  if (nwords > ___RUNQ_BITMAP_WORDS)
+    nwords = ___RUNQ_BITMAP_WORDS;
+  for (w = 0; w < nwords; w++)
+    {
+      ___UWORD bits = ___CAST(___UWORD, ___AW_LOAD_ACQUIRE (&___vms->runq_nonempty_bits_[w]));
+      ___WORD base = w * ___WORD_WIDTH;
+      ___WORD rem = np - base;
+      if (rem < ___WORD_WIDTH)
+        bits &= (___CAST(___UWORD, 1) << rem) - ___CAST(___UWORD, 1);
+      if (self_id >= base && self_id < base + ___WORD_WIDTH)
+        bits &= ~(___CAST(___UWORD, 1) << (self_id - base));
+      if (bits != 0)
+        return 1;
+    }
+  return 0;
+}
+#endif
+
+
 int ___vm_work_park_wait_if_unchanged
    ___P((___processor_state ___ps,
          ___WORD expected_epoch),
@@ -173,33 +208,54 @@ ___WORD expected_epoch;)
   ___virtual_machine_state ___vms = ___VMSTATE_FROM_PSTATE(___ps);
   ___CONC_VOLATILE uint32_t *word;
   uint32_t snap;
+  unsigned int spins;
   ___mask_heartbeat_interrupts_state heartbeat_interrupts;
 
   /* Cooperative concurrent Major GC mark/sweep slice before parking an idle core. */
   if (___gc_idle_cooperative_step (___ps))
     return 0;
 
-  /* Park cooperatively BEFORE sleeping in the idle futex so active mutators
-   * run Minor/Major GC without waking sleeping idle processors, and mark
-   * idle_parked_ strictly when ffi_park_depth == 1 && zero_gc_region_depth_ == 0
-   * so parallel STW enlistment never touches FFI or Zero-GC Enclave cores. */
-  ___enter_blocking_ffi (___ps);
-
   word = ___CAST(___CONC_VOLATILE uint32_t*, ___AU32_PTR (&___vms->work_parker_word_));
-  snap = ___conc_work_park_prepare (word);
 
-  if (___ps->ffi_park_depth == 1 && ___ps->zero_gc_region_depth_ == 0)
-    ___AW_STORE_RELEASE (&___ps->idle_parked_, 1);
+  /* Brief bounded user-space spin before kernel futex wait absorbs sub-microsecond
+   * fork-join spawn/join handoffs while exiting immediately on work or STW interrupt. */
+  {
+    ___WORD self_id = ___PROCESSOR_ID(___ps, ___vms);
+    for (spins = 0u; spins < ___CONC_COND_SPIN_LIMIT; spins++)
+      {
+        if (vm_any_other_runq_nonempty (___vms, self_id) ||
+            ___AW_LOAD_ACQUIRE (&___ps->runq_bit_active_) != 0 ||
+            (___CONC_U32_LOAD_ACQUIRE (word) >> 16) != (___CAST(uint32_t, expected_epoch) & 0xffffu) ||
+            ___INTERRUPT_REQ(___INTERRUPT_FLAGS()))
+          return 0;
+        ___CONC_CPU_RELAX ();
+      }
 
-  if ((snap >> 16) != (___CAST(uint32_t, expected_epoch) & 0xffffu) ||
-      ___AW_LOAD_ACQUIRE (&___ps->runq_bit_active_) != 0 ||
-      ___INTERRUPT_REQ(___INTERRUPT_FLAGS()))
-    {
-      ___AW_STORE_RELEASE (&___ps->idle_parked_, 0);
-      ___conc_work_park_cancel (word);
-      ___leave_blocking_ffi (___ps);
-      return 0;
-    }
+    /* Park cooperatively BEFORE sleeping in the idle futex so active mutators
+     * run Minor/Major GC without waking sleeping idle processors, and mark
+     * idle_parked_ strictly when ffi_park_depth == 1 && zero_gc_region_depth_ == 0
+     * so parallel STW enlistment never touches FFI or Zero-GC Enclave cores. */
+    ___enter_blocking_ffi (___ps);
+
+    snap = ___conc_work_park_prepare (word);
+
+    if (___ps->ffi_park_depth == 1 && ___ps->zero_gc_region_depth_ == 0)
+      ___AW_STORE_RELEASE (&___ps->idle_parked_, 1);
+
+    /* Complete Dekker re-check after SeqCst park_prepare (waiters += 1):
+     * pairs with producer's full fence + waiters load so wakeup elision can
+     * never strand a published peer runqueue thread. */
+    if ((snap >> 16) != (___CAST(uint32_t, expected_epoch) & 0xffffu) ||
+        vm_any_other_runq_nonempty (___vms, self_id) ||
+        ___AW_LOAD_ACQUIRE (&___ps->runq_bit_active_) != 0 ||
+        ___INTERRUPT_REQ(___INTERRUPT_FLAGS()))
+      {
+        ___AW_STORE_RELEASE (&___ps->idle_parked_, 0);
+        ___conc_work_park_cancel (word);
+        ___leave_blocking_ffi (___ps);
+        return 0;
+      }
+  }
 
   ___mask_heartbeat_interrupts_begin (&heartbeat_interrupts);
   (void)___conc_work_park_commit (word, snap);

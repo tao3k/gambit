@@ -197,6 +197,7 @@
 "##btq-abandon!"
 "##btq-abandon-owned!"
 "##btq-insert!"
+"##btq-insert-lifo!"
 "##btq-owner-acquire"
 "##btq-remove!"
 "##btq-reposition!"
@@ -2847,6 +2848,8 @@
 "##tgroup->tgroup-vector"
 "##tgroup->thread-list"
 "##tgroup->thread-vector"
+"##tgroup-deq->thread-vector"
+"##tgroup-ensure-shards!"
 "##tgroup-resume!"
 "##tgroup-suspend!"
 "##tgroup-terminate!"
@@ -2891,6 +2894,8 @@
 "##thread-poll-devices!"
 "##thread-priority-boost-set!"
 "##thread-priority-boost-set-locked!"
+"##thread-priority-oldest-highest"
+"##thread-priority-predecessor"
 "##thread-priority-successor"
 "##thread-quantum-set!"
 "##thread-quantum-set-locked!"
@@ -2969,6 +2974,7 @@
 "##type-11-f5cfcf78-bba4-4140-9aa0-1a136c50d36b"
 "##type-13-41abc50f-928b-48b9-8d2b-77f53b260e71"
 "##type-15-713f0ba8-1d76-4a68-8dfa-eaebd4aef1e3"
+"##type-15-8c6d2c1e-4b3a-4f19-9a72-5e3f1b8d4c0a"
 "##type-15-fe3e988a-c59d-47ce-8592-93b02ce12af1"
 "##type-16-F351CF0B-9C1B-4352-8CA2-032C14F7DE99"
 "##type-17-D7D5784C-16DC-4453-8832-CC05A6FE9353"
@@ -3024,8 +3030,8 @@
 "##type-3-ffc668b5-2146-42b7-ab11-7d91641f2124"
 "##type-30-C4293CA5-B269-494A-B24F-63730C347018"
 "##type-32-bf2fa024-cc0a-419a-bcbf-cff3c2385050"
-"##type-36-d05e0aa7-e235-441d-aa41-c1ac02065460"
 "##type-37-a7e0fe95-65e9-4b00-b080-b7e6b12d9c6f"
+"##type-37-d05e0aa7-e235-441d-aa41-c1ac02065460"
 "##type-4-177749b2-beb0-4670-9ab2-4b9c01b54c1d"
 "##type-4-54dfbc02-718d-4a34-91ab-d1861da7500a"
 "##type-4-9700b02a-724f-4888-8da8-9b0501836d8e"
@@ -9046,6 +9052,17 @@
 "owner-mutex"
 "p"
 "package"
+"pad10"
+"pad11"
+"pad12"
+"pad13"
+"pad2"
+"pad3"
+"pad4"
+"pad5"
+"pad6"
+"pad7"
+"pad8"
 "pair"
 "pair-list"
 "pair?"
@@ -9590,6 +9607,7 @@
 "sfun-conversion-exception-message"
 "sfun-conversion-exception-procedure"
 "sfun-conversion-exception?"
+"shards"
 "sharing-allowed?"
 "sharp-bang-table"
 "sharp-num-keyword"
@@ -10041,6 +10059,7 @@
 "text"
 "textual-port?"
 "tgroup"
+"tgroup-shard"
 "tgroups"
 "tgroups-deq-next"
 "tgroups-deq-prev"
@@ -10802,6 +10821,7 @@
 "##break-list"
 "##btq-abandon-owned!"
 "##btq-insert!"
+"##btq-insert-lifo!"
 "##btq-owner-acquire"
 "##btq-remove!"
 "##btq-reposition!"
@@ -12870,6 +12890,8 @@
 "##tgroup->tgroup-vector"
 "##tgroup->thread-list"
 "##tgroup->thread-vector"
+"##tgroup-deq->thread-vector"
+"##tgroup-ensure-shards!"
 "##tgroup-resume!"
 "##tgroup-suspend!"
 "##tgroup-terminate!"
@@ -12907,6 +12929,8 @@
 "##thread-migrate-to!"
 "##thread-poll-devices!"
 "##thread-priority-boost-set-locked!"
+"##thread-priority-oldest-highest"
+"##thread-priority-predecessor"
 "##thread-priority-successor"
 "##thread-quantum-set-locked!"
 "##thread-repl-channel-get!"
@@ -20440,6 +20464,7 @@ ___DEF_OLD_SYM_GLO(___S__23__23_bs,___G__23__23_bs)
 ___DEF_OLD_SYM_GLO(___S__23__23_btq_2d_abandon_21_,___G__23__23_btq_2d_abandon_21_)
 ___DEF_OLD_SYM_GLO(___S__23__23_btq_2d_abandon_2d_owned_21_,___G__23__23_btq_2d_abandon_2d_owned_21_)
 ___DEF_OLD_SYM_GLO(___S__23__23_btq_2d_insert_21_,___G__23__23_btq_2d_insert_21_)
+___DEF_OLD_SYM_GLO(___S__23__23_btq_2d_insert_2d_lifo_21_,___G__23__23_btq_2d_insert_2d_lifo_21_)
 ___DEF_OLD_SYM_GLO(___S__23__23_btq_2d_owner_2d_acquire,___G__23__23_btq_2d_owner_2d_acquire)
 ___DEF_OLD_SYM_GLO(___S__23__23_btq_2d_remove_21_,___G__23__23_btq_2d_remove_21_)
 ___DEF_OLD_SYM_GLO(___S__23__23_btq_2d_reposition_21_,___G__23__23_btq_2d_reposition_21_)
@@ -23330,6 +23355,8 @@ ___DEF_OLD_SYM_GLO(___S__23__23_tgroup_2d__3e_tgroup_2d_list,___G__23__23_tgroup
 ___DEF_OLD_SYM_GLO(___S__23__23_tgroup_2d__3e_tgroup_2d_vector,___G__23__23_tgroup_2d__3e_tgroup_2d_vector)
 ___DEF_OLD_SYM_GLO(___S__23__23_tgroup_2d__3e_thread_2d_list,___G__23__23_tgroup_2d__3e_thread_2d_list)
 ___DEF_OLD_SYM_GLO(___S__23__23_tgroup_2d__3e_thread_2d_vector,___G__23__23_tgroup_2d__3e_thread_2d_vector)
+___DEF_OLD_SYM_GLO(___S__23__23_tgroup_2d_deq_2d__3e_thread_2d_vector,___G__23__23_tgroup_2d_deq_2d__3e_thread_2d_vector)
+___DEF_OLD_SYM_GLO(___S__23__23_tgroup_2d_ensure_2d_shards_21_,___G__23__23_tgroup_2d_ensure_2d_shards_21_)
 ___DEF_OLD_SYM_GLO(___S__23__23_tgroup_2d_resume_21_,___G__23__23_tgroup_2d_resume_21_)
 ___DEF_OLD_SYM_GLO(___S__23__23_tgroup_2d_suspend_21_,___G__23__23_tgroup_2d_suspend_21_)
 ___DEF_OLD_SYM_GLO(___S__23__23_tgroup_2d_terminate_21_,___G__23__23_tgroup_2d_terminate_21_)
@@ -23375,6 +23402,8 @@ ___DEF_OLD_SYM_GLO(___S__23__23_thread_2d_pin_21_,___G__23__23_thread_2d_pin_21_
 ___DEF_OLD_SYM_GLO(___S__23__23_thread_2d_poll_2d_devices_21_,___G__23__23_thread_2d_poll_2d_devices_21_)
 ___DEF_OLD_SYM_GLO(___S__23__23_thread_2d_priority_2d_boost_2d_set_21_,___G__23__23_thread_2d_priority_2d_boost_2d_set_21_)
 ___DEF_OLD_SYM_GLO(___S__23__23_thread_2d_priority_2d_boost_2d_set_2d_locked_21_,___G__23__23_thread_2d_priority_2d_boost_2d_set_2d_locked_21_)
+___DEF_OLD_SYM_GLO(___S__23__23_thread_2d_priority_2d_oldest_2d_highest,___G__23__23_thread_2d_priority_2d_oldest_2d_highest)
+___DEF_OLD_SYM_GLO(___S__23__23_thread_2d_priority_2d_predecessor,___G__23__23_thread_2d_priority_2d_predecessor)
 ___DEF_OLD_SYM_GLO(___S__23__23_thread_2d_priority_2d_successor,___G__23__23_thread_2d_priority_2d_successor)
 ___DEF_OLD_SYM_GLO(___S__23__23_thread_2d_quantum_2d_set_21_,___G__23__23_thread_2d_quantum_2d_set_21_)
 ___DEF_OLD_SYM_GLO(___S__23__23_thread_2d_quantum_2d_set_2d_locked_21_,___G__23__23_thread_2d_quantum_2d_set_2d_locked_21_)
@@ -23459,6 +23488,7 @@ ___DEF_OLD_SYM_GLO(___S__23__23_type_2d_11_2d_6bd864f0_2d_27ec_2d_4639_2d_8044_2
 ___DEF_OLD_SYM_GLO(___S__23__23_type_2d_11_2d_f5cfcf78_2d_bba4_2d_4140_2d_9aa0_2d_1a136c50d36b,___G__23__23_type_2d_11_2d_f5cfcf78_2d_bba4_2d_4140_2d_9aa0_2d_1a136c50d36b)
 ___DEF_OLD_SYM_GLO(___S__23__23_type_2d_13_2d_41abc50f_2d_928b_2d_48b9_2d_8d2b_2d_77f53b260e71,___G__23__23_type_2d_13_2d_41abc50f_2d_928b_2d_48b9_2d_8d2b_2d_77f53b260e71)
 ___DEF_OLD_SYM_GLO(___S__23__23_type_2d_15_2d_713f0ba8_2d_1d76_2d_4a68_2d_8dfa_2d_eaebd4aef1e3,___G__23__23_type_2d_15_2d_713f0ba8_2d_1d76_2d_4a68_2d_8dfa_2d_eaebd4aef1e3)
+___DEF_OLD_SYM_GLO(___S__23__23_type_2d_15_2d_8c6d2c1e_2d_4b3a_2d_4f19_2d_9a72_2d_5e3f1b8d4c0a,___G__23__23_type_2d_15_2d_8c6d2c1e_2d_4b3a_2d_4f19_2d_9a72_2d_5e3f1b8d4c0a)
 ___DEF_OLD_SYM_GLO(___S__23__23_type_2d_15_2d_fe3e988a_2d_c59d_2d_47ce_2d_8592_2d_93b02ce12af1,___G__23__23_type_2d_15_2d_fe3e988a_2d_c59d_2d_47ce_2d_8592_2d_93b02ce12af1)
 ___DEF_OLD_SYM_GLO(___S__23__23_type_2d_16_2d_F351CF0B_2d_9C1B_2d_4352_2d_8CA2_2d_032C14F7DE99,___G__23__23_type_2d_16_2d_F351CF0B_2d_9C1B_2d_4352_2d_8CA2_2d_032C14F7DE99)
 ___DEF_OLD_SYM_GLO(___S__23__23_type_2d_17_2d_D7D5784C_2d_16DC_2d_4453_2d_8832_2d_CC05A6FE9353,___G__23__23_type_2d_17_2d_D7D5784C_2d_16DC_2d_4453_2d_8832_2d_CC05A6FE9353)
@@ -23514,8 +23544,8 @@ ___DEF_OLD_SYM_GLO(___S__23__23_type_2d_3_2d_e3dc833e_2d_a176_2d_42c1_2d_bdc0_2d
 ___DEF_OLD_SYM_GLO(___S__23__23_type_2d_3_2d_ffc668b5_2d_2146_2d_42b7_2d_ab11_2d_7d91641f2124,___G__23__23_type_2d_3_2d_ffc668b5_2d_2146_2d_42b7_2d_ab11_2d_7d91641f2124)
 ___DEF_OLD_SYM_GLO(___S__23__23_type_2d_30_2d_C4293CA5_2d_B269_2d_494A_2d_B24F_2d_63730C347018,___G__23__23_type_2d_30_2d_C4293CA5_2d_B269_2d_494A_2d_B24F_2d_63730C347018)
 ___DEF_OLD_SYM_GLO(___S__23__23_type_2d_32_2d_bf2fa024_2d_cc0a_2d_419a_2d_bcbf_2d_cff3c2385050,___G__23__23_type_2d_32_2d_bf2fa024_2d_cc0a_2d_419a_2d_bcbf_2d_cff3c2385050)
-___DEF_OLD_SYM_GLO(___S__23__23_type_2d_36_2d_d05e0aa7_2d_e235_2d_441d_2d_aa41_2d_c1ac02065460,___G__23__23_type_2d_36_2d_d05e0aa7_2d_e235_2d_441d_2d_aa41_2d_c1ac02065460)
 ___DEF_OLD_SYM_GLO(___S__23__23_type_2d_37_2d_a7e0fe95_2d_65e9_2d_4b00_2d_b080_2d_b7e6b12d9c6f,___G__23__23_type_2d_37_2d_a7e0fe95_2d_65e9_2d_4b00_2d_b080_2d_b7e6b12d9c6f)
+___DEF_OLD_SYM_GLO(___S__23__23_type_2d_37_2d_d05e0aa7_2d_e235_2d_441d_2d_aa41_2d_c1ac02065460,___G__23__23_type_2d_37_2d_d05e0aa7_2d_e235_2d_441d_2d_aa41_2d_c1ac02065460)
 ___DEF_OLD_SYM_GLO(___S__23__23_type_2d_4_2d_177749b2_2d_beb0_2d_4670_2d_9ab2_2d_4b9c01b54c1d,___G__23__23_type_2d_4_2d_177749b2_2d_beb0_2d_4670_2d_9ab2_2d_4b9c01b54c1d)
 ___DEF_OLD_SYM_GLO(___S__23__23_type_2d_4_2d_54dfbc02_2d_718d_2d_4a34_2d_91ab_2d_d1861da7500a,___G__23__23_type_2d_4_2d_54dfbc02_2d_718d_2d_4a34_2d_91ab_2d_d1861da7500a)
 ___DEF_OLD_SYM_GLO(___S__23__23_type_2d_4_2d_9700b02a_2d_724f_2d_4888_2d_8da8_2d_9b0501836d8e,___G__23__23_type_2d_4_2d_9700b02a_2d_724f_2d_4888_2d_8da8_2d_9b0501836d8e)
@@ -25552,6 +25582,17 @@ ___DEF_OLD_SYM_GLO(___S_over,___G_over)
 ___DEF_OLD_SYM_GLO(___S_owner,___G_owner)
 ___DEF_OLD_SYM_GLO(___S_owner_2d_mutex,___G_owner_2d_mutex)
 ___DEF_OLD_SYM_GLO(___S_p,___G_p)
+___DEF_OLD_SYM_GLO(___S_pad10,___G_pad10)
+___DEF_OLD_SYM_GLO(___S_pad11,___G_pad11)
+___DEF_OLD_SYM_GLO(___S_pad12,___G_pad12)
+___DEF_OLD_SYM_GLO(___S_pad13,___G_pad13)
+___DEF_OLD_SYM_GLO(___S_pad2,___G_pad2)
+___DEF_OLD_SYM_GLO(___S_pad3,___G_pad3)
+___DEF_OLD_SYM_GLO(___S_pad4,___G_pad4)
+___DEF_OLD_SYM_GLO(___S_pad5,___G_pad5)
+___DEF_OLD_SYM_GLO(___S_pad6,___G_pad6)
+___DEF_OLD_SYM_GLO(___S_pad7,___G_pad7)
+___DEF_OLD_SYM_GLO(___S_pad8,___G_pad8)
 ___DEF_OLD_SYM_GLO(___S_pair,___G_pair)
 ___DEF_OLD_SYM_GLO(___S_pair_2d_list,___G_pair_2d_list)
 ___DEF_OLD_SYM_GLO(___S_pair_3f_,___G_pair_3f_)
@@ -25907,6 +25948,7 @@ ___DEF_OLD_SYM_GLO(___S_sfun_2d_conversion_2d_exception_2d_code,___G_sfun_2d_con
 ___DEF_OLD_SYM_GLO(___S_sfun_2d_conversion_2d_exception_2d_message,___G_sfun_2d_conversion_2d_exception_2d_message)
 ___DEF_OLD_SYM_GLO(___S_sfun_2d_conversion_2d_exception_2d_procedure,___G_sfun_2d_conversion_2d_exception_2d_procedure)
 ___DEF_OLD_SYM_GLO(___S_sfun_2d_conversion_2d_exception_3f_,___G_sfun_2d_conversion_2d_exception_3f_)
+___DEF_OLD_SYM_GLO(___S_shards,___G_shards)
 ___DEF_OLD_SYM_GLO(___S_sharing_2d_allowed_3f_,___G_sharing_2d_allowed_3f_)
 ___DEF_OLD_SYM_GLO(___S_sharp_2d_bang_2d_table,___G_sharp_2d_bang_2d_table)
 ___DEF_OLD_SYM_GLO(___S_sharp_2d_num_2d_keyword,___G_sharp_2d_num_2d_keyword)
@@ -26285,6 +26327,7 @@ ___DEF_OLD_SYM_GLO(___S_test_2d_bit_2d_field_3f_,___G_test_2d_bit_2d_field_3f_)
 ___DEF_OLD_SYM_GLO(___S_test_2d_bits,___G_test_2d_bits)
 ___DEF_OLD_SYM_GLO(___S_textual_2d_port_3f_,___G_textual_2d_port_3f_)
 ___DEF_OLD_SYM_GLO(___S_tgroup,___G_tgroup)
+___DEF_OLD_SYM_GLO(___S_tgroup_2d_shard,___G_tgroup_2d_shard)
 ___DEF_OLD_SYM_GLO(___S_tgroups,___G_tgroups)
 ___DEF_OLD_SYM_GLO(___S_tgroups_2d_deq_2d_next,___G_tgroups_2d_deq_2d_next)
 ___DEF_OLD_SYM_GLO(___S_tgroups_2d_deq_2d_prev,___G_tgroups_2d_deq_2d_prev)

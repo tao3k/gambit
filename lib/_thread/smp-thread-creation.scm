@@ -199,6 +199,9 @@
         (macro-check-procedure thunk 2 (thread-init! thread thunk n tg)
           (macro-check-tgroup tgroup 4 (thread-init! thread thunk n tg)
             (begin
+              (if (and (##not (macro-tgroup-shards-acquire tgroup))
+                       (##fx> (##current-vm-processor-count) 1))
+                  (##tgroup-ensure-shards! tgroup))
               (macro-lock-thread! thread)
               (macro-check-not-initialized-thread
                 thread

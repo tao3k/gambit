@@ -643,50 +643,77 @@
 
                          (loop (##fx+ k 1) #t)
 
-                         ;; Walk up to 4 in-order candidates to bypass pinned
-                         ;; head-of-line threads or momentarily locked threads.
-                         (let scan ((cand (macro-btq-leftmost victim-processor))
-                                    (hops 0)
-                                    (local-contended? saw-contended?))
-                           (cond ((or (##eq? cand victim-processor)
-                                      (##fx>= hops 4))
-                                  (macro-processor-runq-clear-if-empty! victim-processor)
-                                  (macro-unlock-processor! victim-processor)
-                                  (loop (##fx+ k 1) local-contended?))
+                         ;; Steal oldest thread in the highest-priority band first
+                         ;; (coarse-grained subtree stealing paired with LIFO local
+                         ;; spawn), walking predecessor within the top priority band
+                         ;; and falling back to successor if top-band threads are
+                         ;; pinned or transiently locked.
+                         (let ((oldest-top (##thread-priority-oldest-highest victim-processor)))
+                           (let scan ((cand oldest-top)
+                                      (dir-pred? #t)
+                                      (hops 0)
+                                      (local-contended? saw-contended?))
+                             (cond ((##fx>= hops 4)
+                                    (macro-processor-runq-clear-if-empty! victim-processor)
+                                    (macro-unlock-processor! victim-processor)
+                                    (loop (##fx+ k 1) local-contended?))
 
-                                 ((macro-thread-pinned cand)
-                                  (scan (##thread-priority-successor
-                                         cand
-                                         victim-processor)
-                                        (##fx+ hops 1)
-                                        local-contended?))
+                                   ((##eq? cand victim-processor)
+                                    (if (and dir-pred? (##not (##eq? oldest-top victim-processor)))
+                                        (scan (##thread-priority-successor
+                                               oldest-top
+                                               victim-processor)
+                                              #f
+                                              hops
+                                              local-contended?)
+                                        (begin
+                                          (macro-processor-runq-clear-if-empty! victim-processor)
+                                          (macro-unlock-processor! victim-processor)
+                                          (loop (##fx+ k 1) local-contended?))))
 
-                                 ((##not (macro-trylock-thread! cand))
-                                  (scan (##thread-priority-successor
-                                         cand
-                                         victim-processor)
-                                        (##fx+ hops 1)
-                                        #t))
+                                   ((macro-thread-pinned cand)
+                                    (scan (if dir-pred?
+                                              (##thread-priority-predecessor
+                                               cand
+                                               victim-processor)
+                                              (##thread-priority-successor
+                                               cand
+                                               victim-processor))
+                                          dir-pred?
+                                          (##fx+ hops 1)
+                                          local-contended?))
 
-                                 (else
-                                  ;; remove the thread from the victim run queue
-                                  (macro-processor-runq-remove! victim-processor cand)
+                                   ((##not (macro-trylock-thread! cand))
+                                    (scan (if dir-pred?
+                                              (##thread-priority-predecessor
+                                               cand
+                                               victim-processor)
+                                              (##thread-priority-successor
+                                               cand
+                                               victim-processor))
+                                          dir-pred?
+                                          (##fx+ hops 1)
+                                          #t))
 
-                                  ;; release low-level lock of victim processor
-                                  (macro-unlock-processor! victim-processor)
+                                   (else
+                                    ;; remove the thread from the victim run queue
+                                    (macro-processor-runq-remove! victim-processor cand)
 
-                                  ;; resume execution of the stolen thread
-                                  (macro-thread-restore!
-                                   cand
-                                   (lambda ()
+                                    ;; release low-level lock of victim processor
+                                    (macro-unlock-processor! victim-processor)
 
-                                     ;; release low-level lock of stolen thread
-                                     (macro-unlock-current-thread!)
+                                    ;; resume execution of the stolen thread
+                                    (macro-thread-restore!
+                                     cand
+                                     (lambda ()
 
-                                     ;; release low-level lock of processor
-                                     (macro-unlock-current-processor!)
+                                       ;; release low-level lock of stolen thread
+                                       (macro-unlock-current-thread!)
 
-                                     (##thread-resume-execution!))))))))))
+                                       ;; release low-level lock of processor
+                                       (macro-unlock-current-processor!)
+
+                                       (##thread-resume-execution!)))))))))))
 
              ;; No thread stolen on this pass.
              (if (and saw-contended? (##fx< steal-retry 3))
