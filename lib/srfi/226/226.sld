@@ -1,0 +1,145 @@
+;;;============================================================================
+
+;;; File: "226.sld"
+
+;;; SRFI 226: Control Features (Composite Official Library)
+
+;;;============================================================================
+
+(define-library (srfi 226)
+  (import (only (scheme base) set! => else))
+  (export
+    &continuation
+    make-continuation-violation
+    continuation-violation?
+    continuation-violation-prompt-tag
+    make-continuation-prompt-tag
+    default-continuation-prompt-tag
+    continuation-prompt-tag?
+    call-with-continuation-prompt
+    abort-current-continuation
+    call-with-non-composable-continuation
+    call-with-current-continuation
+    call/cc
+    call-with-composable-continuation
+    call-in-continuation
+    call-in
+    return-to
+    call-with-continuation-barrier
+    continuation-prompt-available?
+    dynamic-wind
+    unwind-protect
+    reset-at
+    shift-at
+    reset
+    shift
+    continuation?
+    non-composable-continuation?
+    with-continuation-mark
+    with-continuation-marks
+    call-with-immediate-continuation-mark
+    continuation-marks
+    current-continuation-marks
+    continuation-mark-set?
+    continuation-mark-set->list
+    continuation-mark-set->list*
+    continuation-mark-set->iterator
+    continuation-mark-set-first
+    make-continuation-mark-key
+    continuation-mark-key?
+    make-parameter
+    make-thread-parameter
+    parameter?
+    parameterize
+    current-parameterization
+    parameterization?
+    call-with-parameterization
+    temporarily
+    set!
+    define-fluid
+    define-thread-fluid
+    define-fluidified
+    fluid-let
+    fluid-let*
+    fluid-parameter
+    &uncaught-exception
+    make-uncaught-exception-condition
+    uncaught-exception-condition?
+    uncaught-exception-condition-reason
+    call-in-initial-continuation
+    delay
+    make-promise
+    promise?
+    force
+    with-exception-handler
+    exception-handler-stack
+    current-exception-handler
+    raise
+    raise-continuable
+    guard
+    =>
+    else
+    &parameterization
+    make-parameterization-condition
+    parameterization-condition?
+    condition-parameterization
+    &continuation-marks
+    make-continuation-marks-condition
+    continuation-marks-condition?
+    condition-continuation-marks
+    &exception-handler-stack
+    make-exception-handler-stack-condition
+    exception-handler-stack-condition?
+    condition-exception-handler-stack
+    time?
+    current-time
+    seconds+
+    &thread
+    make-thread-condition
+    thread-condition?
+    &thread-already-terminated
+    make-thread-already-terminated-condition
+    thread-already-terminated-condition?
+    &thread-timeout
+    make-thread-timeout-condition
+    thread-timeout-condition?
+    &thread-abandoned-mutex
+    make-thread-abandoned-mutex-condition
+    thread-abandoned-mutex-condition?
+    &concurrent-modification
+    make-concurrent-modification-violation
+    concurrent-modification-violation?
+    thread
+    make-thread
+    thread?
+    current-thread
+    thread-start!
+    thread-yield!
+    thread-sleep!
+    thread-terminate!
+    thread-schedule-terminate!
+    thread-join!
+    make-mutex
+    mutex?
+    mutex-state
+    mutex-lock!
+    mutex-unlock!
+    make-condition-variable
+    condition-variable?
+    condition-variable-signal!
+    condition-variable-broadcast!
+    make-thread-local
+    thread-local?
+    tlref
+    tlset!
+    current-interrupt-level
+    disable-interrupts!
+    enable-interrupts!
+    with-interrupts-disabled
+    with-interrupts-enabled
+    thread-interrupt!
+  )
+  (include "226#.scm")
+  (include "226.scm"))
+
+;;;============================================================================

@@ -257,9 +257,16 @@
 
   (define (make-descr size)
     (let ((expander (##eval-top src ##interaction-cte)))
-      (if (##not (##procedure? expander))
-          (err)
-          (##make-macro-descr def-syntax? size expander src))))
+      (cond ((##procedure? expander)
+             (##make-macro-descr def-syntax? size expander src))
+            ((and def-syntax?
+                  (##vector? expander)
+                  (##fx= (##vector-length expander) 2)
+                  (##eq? (##vector-ref expander 0) '##variable-transformer)
+                  (##procedure? (##vector-ref expander 1)))
+             (##make-macro-descr 'identifier size (##vector-ref expander 1) src))
+            (else
+             (err)))))
 
   (if def-syntax?
       (make-descr -1)

@@ -1,0 +1,105 @@
+name: CI SRFI 226
+
+on:
+  push:
+    branches:
+      - srfi-226
+  pull_request:
+    branches:
+      - smp-runtime
+      - srfi-226
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  linux-gcc-smp-srfi226:
+    name: Linux GCC SMP (SRFI 226 + GC_VERIFY=2)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Configure and build SMP + SRFI 226 module
+        run: |
+          touch configure
+          ./configure --enable-single-host --enable-smp --enable-multiple-vms --enable-c-opt=-O1 --enable-c-opt-rts=-O1
+          make -j$(nproc) core
+          make -C lib/srfi/226 modules
+      - name: Run SRFI 226 library & SMP conformance tests under GAMBIT_GC_VERIFY=2 and heap cap
+        env:
+          GAMBIT_GC_VERIFY: "2"
+        run: |
+          ./gsi/gsi -:p4,h262144,~~bin=bin,~~lib=lib,~~include=include lib/srfi/226/test/test.scm
+          ./gsi/gsi -:p4,h262144,~~bin=bin,~~lib=lib,~~include=include tests/unit-tests/15-misc/smp_srfi226_conformance.scm
+          ./gsc/gsc -:h393216,~~bin=bin,~~lib=lib,~~include=include -o /tmp/srfi226_test.o1 lib/srfi/226/test/test.scm
+          ./gsi/gsi -:p4,h262144,~~bin=bin,~~lib=lib,~~include=include /tmp/srfi226_test.o1
+          ./gsi/gsi -:p4,h262144,~~bin=bin,~~lib=lib,~~include=include lib/srfi/230/test/test.scm
+          ./gsi/gsi -:p4,h262144,~~bin=bin,~~lib=lib,~~include=include tests/unit-tests/15-misc/smp_gc_stateful_chaos_pbt.scm
+      - name: Run full upstream unit tests (SMP p4 + hard heap protection)
+        run: |
+          GAMBOPT=p4,h262144 make -C tests unit-tests
+
+  linux-tsan-smp-srfi226:
+    name: Linux GCC TSan SMP (SRFI 226)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Configure and build SMP + SRFI 226 with ThreadSanitizer
+        run: |
+          touch configure
+          ./configure \
+            CFLAGS="-O1 -g -fno-omit-frame-pointer -fsanitize=thread" \
+            LDFLAGS="-fsanitize=thread" \
+            --enable-smp --enable-multiple-vms --enable-c-opt=-O0 --enable-c-opt-rts=-O1
+          make -j$(nproc) core
+          make -C lib/srfi/226 modules
+      - name: Run SRFI 226 concurrency suite under TSan with heap cap
+        env:
+          TSAN_OPTIONS: "suppressions=${{ github.workspace }}/tests/tsan-smp.supp:halt_on_error=1:second_deadlock_stack=1"
+        run: |
+          ./gsi/gsi -:p4,h262144,~~bin=bin,~~lib=lib,~~include=include lib/srfi/226/test/test.scm
+          ./gsi/gsi -:p4,h262144,~~bin=bin,~~lib=lib,~~include=include tests/unit-tests/15-misc/smp_srfi226_conformance.scm
+
+  linux-asan-ubsan-smp-srfi226:
+    name: Linux Clang ASan+UBSan SMP (SRFI 226)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Configure and build SMP + SRFI 226 with ASan+UBSan
+        run: |
+          touch configure
+          ./configure CC=clang \
+            CFLAGS="-g -fno-omit-frame-pointer -fsanitize=address,undefined -fno-sanitize-recover=undefined" \
+            LDFLAGS="-fsanitize=address,undefined" \
+            --enable-smp --enable-multiple-vms --enable-c-opt=-O0 --enable-c-opt-rts=-O1
+          make -j$(nproc) core
+          make -C lib/srfi/226 modules
+      - name: Run SRFI 226 suite under ASan+UBSan with heap cap
+        env:
+          ASAN_OPTIONS: detect_leaks=0:halt_on_error=1:abort_on_error=1
+          UBSAN_OPTIONS: print_stacktrace=1:halt_on_error=1
+        run: |
+          ./gsi/gsi -:p4,h262144,~~bin=bin,~~lib=lib,~~include=include lib/srfi/226/test/test.scm
+          ./gsi/gsi -:p4,h262144,~~bin=bin,~~lib=lib,~~include=include tests/unit-tests/15-misc/smp_srfi226_conformance.scm
+
+  linux-gcc-up-srfi226:
+    name: Linux GCC UP (UP Mode + SRFI 226)
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - name: Configure and build UP + SRFI 226
+        run: |
+          touch configure
+          ./configure --enable-single-host --disable-smp --disable-multiple-threaded-vms --enable-c-opt=-O1 --enable-c-opt-rts=-O1
+          make -j$(nproc) core
+          make -C lib/srfi/226 modules
+      - name: Run SRFI 226 in UP mode with heap cap
+        env:
+          GAMBIT_GC_VERIFY: "2"
+        run: |
+          ./gsi/gsi -:h262144,~~bin=bin,~~lib=lib,~~include=include lib/srfi/226/test/test.scm
+          ./gsi/gsi -:h262144,~~bin=bin,~~lib=lib,~~include=include tests/unit-tests/15-misc/smp_srfi226_conformance.scm

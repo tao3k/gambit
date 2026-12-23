@@ -2806,6 +2806,7 @@
 "##table-search"
 "##table-set!"
 "##table?"
+"##tail-call-with-r0"
 "##tail-call?"
 "##take"
 "##take!"
@@ -2845,6 +2846,8 @@
 "##thread-check-interrupts!"
 "##thread-check-timeouts!"
 "##thread-continuation-capture"
+"##thread-control-state"
+"##thread-control-state-set!"
 "##thread-deadlock-action!"
 "##thread-drain-interrupts!"
 "##thread-effective-priority-changed!"
@@ -3009,7 +3012,7 @@
 "##type-30-C4293CA5-B269-494A-B24F-63730C347018"
 "##type-32-bf2fa024-cc0a-419a-bcbf-cff3c2385050"
 "##type-37-a7e0fe95-65e9-4b00-b080-b7e6b12d9c6f"
-"##type-37-d05e0aa7-e235-441d-aa41-c1ac02065460"
+"##type-38-d05e0aa7-e235-441d-aa41-c1ac02065460"
 "##type-4-177749b2-beb0-4670-9ab2-4b9c01b54c1d"
 "##type-4-54dfbc02-718d-4a34-91ab-d1861da7500a"
 "##type-4-9700b02a-724f-4888-8da8-9b0501836d8e"
@@ -3199,6 +3202,7 @@
 "##var-i?"
 "##var-lookup"
 "##variable"
+"##variable-transformer"
 "##vect-port-options"
 "##vector"
 "##vector->list"
@@ -4071,6 +4075,7 @@
 "continuation-return"
 "continuation?"
 "continue"
+"control-state"
 "convar"
 "copy-bit"
 "copy-bit-field"
@@ -4554,6 +4559,7 @@
 "i"
 "id"
 "id-expected"
+"identifier"
 "identity"
 "idle-processor-count"
 "ieee-float"
@@ -8199,6 +8205,7 @@
 "##sourcify"
 "##sourcify-aux1"
 "##sourcify-aux2"
+"##sourcify-deep"
 "##split-at!"
 "##sqrt"
 "##square"
@@ -10188,7 +10195,6 @@
 "##source-code-set!"
 "##source1-marker"
 "##source2-marker"
-"##sourcify-deep"
 "##special?"
 "##split-at"
 "##standard-escaped-char-table"
@@ -10252,8 +10258,11 @@
 "##system-type"
 "##system-type-string"
 "##table?"
+"##tail-call-with-r0"
 "##take"
 "##thread-base-priority-set!"
+"##thread-control-state"
+"##thread-control-state-set!"
 "##thread-deadlock-action!"
 "##thread-effective-priority-changed!"
 "##thread-effective-priority-downgrade!"
@@ -14654,6 +14663,7 @@ ___DEF_OLD_SYM_GLO(___S__23__23_table_2d_resize_21_,___G__23__23_table_2d_resize
 ___DEF_OLD_SYM_GLO(___S__23__23_table_2d_search,___G__23__23_table_2d_search)
 ___DEF_OLD_SYM_GLO(___S__23__23_table_2d_set_21_,___G__23__23_table_2d_set_21_)
 ___DEF_OLD_SYM_GLO(___S__23__23_table_3f_,___G__23__23_table_3f_)
+___DEF_OLD_SYM_GLO(___S__23__23_tail_2d_call_2d_with_2d_r0,___G__23__23_tail_2d_call_2d_with_2d_r0)
 ___DEF_OLD_SYM_GLO(___S__23__23_tail_2d_call_3f_,___G__23__23_tail_2d_call_3f_)
 ___DEF_OLD_SYM_GLO(___S__23__23_take,___G__23__23_take)
 ___DEF_OLD_SYM_GLO(___S__23__23_take_21_,___G__23__23_take_21_)
@@ -14696,6 +14706,8 @@ ___DEF_OLD_SYM_GLO(___S__23__23_thread_2d_check_2d_devices_21_,___G__23__23_thre
 ___DEF_OLD_SYM_GLO(___S__23__23_thread_2d_check_2d_interrupts_21_,___G__23__23_thread_2d_check_2d_interrupts_21_)
 ___DEF_OLD_SYM_GLO(___S__23__23_thread_2d_check_2d_timeouts_21_,___G__23__23_thread_2d_check_2d_timeouts_21_)
 ___DEF_OLD_SYM_GLO(___S__23__23_thread_2d_continuation_2d_capture,___G__23__23_thread_2d_continuation_2d_capture)
+___DEF_OLD_SYM_GLO(___S__23__23_thread_2d_control_2d_state,___G__23__23_thread_2d_control_2d_state)
+___DEF_OLD_SYM_GLO(___S__23__23_thread_2d_control_2d_state_2d_set_21_,___G__23__23_thread_2d_control_2d_state_2d_set_21_)
 ___DEF_OLD_SYM_GLO(___S__23__23_thread_2d_deadlock_2d_action_21_,___G__23__23_thread_2d_deadlock_2d_action_21_)
 ___DEF_OLD_SYM_GLO(___S__23__23_thread_2d_drain_2d_interrupts_21_,___G__23__23_thread_2d_drain_2d_interrupts_21_)
 ___DEF_OLD_SYM_GLO(___S__23__23_thread_2d_effective_2d_priority_2d_changed_21_,___G__23__23_thread_2d_effective_2d_priority_2d_changed_21_)
@@ -14867,7 +14879,7 @@ ___DEF_OLD_SYM_GLO(___S__23__23_type_2d_3_2d_ffc668b5_2d_2146_2d_42b7_2d_ab11_2d
 ___DEF_OLD_SYM_GLO(___S__23__23_type_2d_30_2d_C4293CA5_2d_B269_2d_494A_2d_B24F_2d_63730C347018,___G__23__23_type_2d_30_2d_C4293CA5_2d_B269_2d_494A_2d_B24F_2d_63730C347018)
 ___DEF_OLD_SYM_GLO(___S__23__23_type_2d_32_2d_bf2fa024_2d_cc0a_2d_419a_2d_bcbf_2d_cff3c2385050,___G__23__23_type_2d_32_2d_bf2fa024_2d_cc0a_2d_419a_2d_bcbf_2d_cff3c2385050)
 ___DEF_OLD_SYM_GLO(___S__23__23_type_2d_37_2d_a7e0fe95_2d_65e9_2d_4b00_2d_b080_2d_b7e6b12d9c6f,___G__23__23_type_2d_37_2d_a7e0fe95_2d_65e9_2d_4b00_2d_b080_2d_b7e6b12d9c6f)
-___DEF_OLD_SYM_GLO(___S__23__23_type_2d_37_2d_d05e0aa7_2d_e235_2d_441d_2d_aa41_2d_c1ac02065460,___G__23__23_type_2d_37_2d_d05e0aa7_2d_e235_2d_441d_2d_aa41_2d_c1ac02065460)
+___DEF_OLD_SYM_GLO(___S__23__23_type_2d_38_2d_d05e0aa7_2d_e235_2d_441d_2d_aa41_2d_c1ac02065460,___G__23__23_type_2d_38_2d_d05e0aa7_2d_e235_2d_441d_2d_aa41_2d_c1ac02065460)
 ___DEF_OLD_SYM_GLO(___S__23__23_type_2d_4_2d_177749b2_2d_beb0_2d_4670_2d_9ab2_2d_4b9c01b54c1d,___G__23__23_type_2d_4_2d_177749b2_2d_beb0_2d_4670_2d_9ab2_2d_4b9c01b54c1d)
 ___DEF_OLD_SYM_GLO(___S__23__23_type_2d_4_2d_54dfbc02_2d_718d_2d_4a34_2d_91ab_2d_d1861da7500a,___G__23__23_type_2d_4_2d_54dfbc02_2d_718d_2d_4a34_2d_91ab_2d_d1861da7500a)
 ___DEF_OLD_SYM_GLO(___S__23__23_type_2d_4_2d_9700b02a_2d_724f_2d_4888_2d_8da8_2d_9b0501836d8e,___G__23__23_type_2d_4_2d_9700b02a_2d_724f_2d_4888_2d_8da8_2d_9b0501836d8e)
@@ -15074,6 +15086,7 @@ ___DEF_OLD_SYM_GLO(___S__23__23_var_2d_i_2d_name,___G__23__23_var_2d_i_2d_name)
 ___DEF_OLD_SYM_GLO(___S__23__23_var_2d_i_3f_,___G__23__23_var_2d_i_3f_)
 ___DEF_OLD_SYM_GLO(___S__23__23_var_2d_lookup,___G__23__23_var_2d_lookup)
 ___DEF_OLD_SYM_GLO(___S__23__23_variable,___G__23__23_variable)
+___DEF_OLD_SYM_GLO(___S__23__23_variable_2d_transformer,___G__23__23_variable_2d_transformer)
 ___DEF_OLD_SYM_GLO(___S__23__23_vect_2d_port_2d_options,___G__23__23_vect_2d_port_2d_options)
 ___DEF_OLD_SYM_GLO(___S__23__23_vector,___G__23__23_vector)
 ___DEF_OLD_SYM_GLO(___S__23__23_vector_2d__3e_list,___G__23__23_vector_2d__3e_list)
@@ -15971,6 +15984,7 @@ ___DEF_OLD_SYM_GLO(___S_continuation_2d_graft,___G_continuation_2d_graft)
 ___DEF_OLD_SYM_GLO(___S_continuation_2d_return,___G_continuation_2d_return)
 ___DEF_OLD_SYM_GLO(___S_continuation_3f_,___G_continuation_3f_)
 ___DEF_OLD_SYM_GLO(___S_continue,___G_continue)
+___DEF_OLD_SYM_GLO(___S_control_2d_state,___G_control_2d_state)
 ___DEF_OLD_SYM_GLO(___S_convar,___G_convar)
 ___DEF_OLD_SYM_GLO(___S_copy_2d_bit,___G_copy_2d_bit)
 ___DEF_OLD_SYM_GLO(___S_copy_2d_bit_2d_field,___G_copy_2d_bit_2d_field)
@@ -16465,6 +16479,7 @@ ___DEF_OLD_SYM_GLO(___S_hostent,___G_hostent)
 ___DEF_OLD_SYM_GLO(___S_i,___G_i)
 ___DEF_OLD_SYM_GLO(___S_id,___G_id)
 ___DEF_OLD_SYM_GLO(___S_id_2d_expected,___G_id_2d_expected)
+___DEF_OLD_SYM_GLO(___S_identifier,___G_identifier)
 ___DEF_OLD_SYM_GLO(___S_identity,___G_identity)
 ___DEF_OLD_SYM_GLO(___S_idle_2d_processor_2d_count,___G_idle_2d_processor_2d_count)
 ___DEF_OLD_SYM_GLO(___S_ieee_2d_float,___G_ieee_2d_float)

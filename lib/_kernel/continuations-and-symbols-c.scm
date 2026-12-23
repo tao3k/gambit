@@ -634,3 +634,7 @@ end-of-code
    floats
    i))
 
+(define-prim (##tail-call-with-r0 proc a1 a2)
+  (##declare (not interrupts-enabled))
+  (proc (##c-code "___RESULT = ___R0;") a1 a2))
+
