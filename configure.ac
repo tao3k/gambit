@@ -2483,7 +2483,13 @@ if test "$C_COMP_GNUC" = yes; then
     fi
     AC_CHECK_C_COMPILER_OPT(-mieee,DASH_mieee)
     AC_CHECK_C_COMPILER_OPT(-mieee-with-inexact,DASH_mieee_with_inexact)
-    AC_CHECK_C_COMPILER_OPT(-mpc64,DASH_mpc64)
+    # -mpc64 makes the x87 round to double precision. That matters only
+    # where doubles are computed on the x87 (32-bit x86). On other CPUs it
+    # only breaks long double, which musl's strtod and printf use.
+    case "$target_cpu" in
+      i?86) AC_CHECK_C_COMPILER_OPT(-mpc64,DASH_mpc64) ;;
+         *) DASH_mpc64="" ;;
+    esac
 
   fi
 

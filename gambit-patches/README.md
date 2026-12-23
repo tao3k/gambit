@@ -29,6 +29,7 @@ Gambit and the changes we maintain in this fork.
 | [`545a84c1`](https://git.cons.io/mighty-gerbils/gambit/commit/545a84c1aeb2e7f8c5c8fd25fd4217a7590323f4) | [js] SIX: a lone `\` escapes to Scheme and a backquote opens a template literal; `##six-escape-to-scheme` set to `` #\` `` gives the old syntax | [#1082](https://github.com/gambit/gambit/pull/1082), as asked in its review |
 | [`9ae782f6`](https://git.cons.io/mighty-gerbils/gambit/commit/9ae782f66fc7eeee95364f846448153042edb288) | Preserve inherited CPU affinity in single-threaded VMs and their child processes | Gerbil fork only |
 | [#15](https://git.cons.io/mighty-gerbils/gambit/pulls/15) | Synchronize the heap pointer around C calls that can trigger GC when passing hot state in registers | Gerbil fork only |
+| [`2503463f`](https://git.cons.io/mighty-gerbils/gambit/commit/2503463f0860ec5c9206ba0a021edf0b693421f9) | Use `-mpc64` only on 32-bit x86, so the x87 stays in extended precision on x86-64 (musl's `strtod` and `printf` need it) | no PR yet |
 
 When you add a fix, commit it with its tests, and then add it to this table. When Gambit merges one,
 write that here too: the next merge of upstream may conflict with our version, and then upstream's
@@ -58,3 +59,10 @@ On Linux, run `./gambit-patches/test-thread-affinity.sh` from the root of
 a single-threaded Gambit build. It checks that both `gsi` and a command
 launched with `shell-command` inherit the launcher's CPU mask. It repeats
 the check with `taskset` restricting execution to one allowed CPU.
+
+## Testing x87 precision
+
+On x86-64, run `./gambit-patches/test-x87-precision.sh` from the root of a
+Gambit build. It compiles a program that reads the x87 control word and
+calls the C library's `strtod`. With `-mpc64` the program starts in double
+precision, and musl's `strtod("0.1")` returns 0.099999999999994316.
