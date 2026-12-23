@@ -8,6 +8,21 @@
 
     ___pstate_mem mem; /* memory management state */
 
+    int zero_gc_region_depth_;
+    int zero_gc_region_active_;
+    ___UWORD zero_gc_home_proc_id_;
+    ___atomic_word_box zero_gc_blocking_wait_;
+    int zero_gc_violation_;
+    ___WORD *zero_gc_arena_base_;
+    ___WORD *zero_gc_arena_end_;
+    ___WORD *zero_gc_stack_base_;
+    ___WORD *zero_gc_stack_end_;
+    void *zero_gc_enclave_;
+    ___U64 zero_gc_entries_;
+    ___U64 zero_gc_violations_;
+    ___SIZE_TS zero_gc_scratch_peak_words_;
+    ___SCMOBJ zero_gc_stage_[8];
+
 #ifdef ___DEBUG_CTRL_FLOW_HISTORY
     unsigned int ctrl_flow_history_index;
     ___source_location ctrl_flow_history[___CTRL_FLOW_HISTORY_LENGTH];

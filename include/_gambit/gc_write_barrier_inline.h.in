@@ -44,8 +44,9 @@
  */
 #define ___GC_STORE_IMM_SLOT(ps, slot_ptr, imm_val) \
   do { \
-    (void)(ps); \
-    *(slot_ptr) = (imm_val); \
+    ___WORD *___gsi_s = (slot_ptr); \
+    ___ZERO_GC_CHECK_EXT_WRITE((ps), ___gsi_s); \
+    *___gsi_s = (imm_val); \
   } while (0)
 
 #define ___GC_STORE_SLOT(ps, obj, slot_ptr, val) \
@@ -53,6 +54,7 @@
     ___SCMOBJ ___gss_v = (val); \
     ___WORD *___gss_s = (slot_ptr); \
     ___processor_state ___gss_p = (ps); \
+    ___ZERO_GC_CHECK_EXT_WRITE(___gss_p, ___gss_s); \
     if (___MEM_ALLOCATED(___gss_v)) \
       { \
         ___UWORD ___gss_a = ___CAST(___UWORD, ___gss_s); \
@@ -70,6 +72,7 @@
     ___WORD *___gss_s = (slot_ptr); \
     ___processor_state ___gss_p = (ps); \
     ___UWORD ___gss_a = ___CAST(___UWORD, ___gss_s); \
+    ___ZERO_GC_CHECK_EXT_WRITE(___gss_p, ___gss_s); \
     if (___EXPECT_FALSE(((___gss_a ^ ___gss_p->mem.wb_fast_base_) & ___gss_p->mem.wb_fast_mask_) != 0 && \
                         ((___gss_a ^ ___gss_p->mem.wb_hot_cards_[___GC_WB_HOT_CARD_IDX(___gss_a)]) >> (___GC_CARD_SHIFT_WORDS + ___LWS)) != 0)) \
       ___EXT(___gc_always_barrier_trap)(___gss_p, (obj), ___gss_s, ___gss_v); \
@@ -83,6 +86,7 @@
     ___WORD *___gs3_2 = (s2); \
     ___WORD *___gs3_3 = (s3); \
     ___processor_state ___gs3_p = (ps); \
+    ___ZERO_GC_CHECK_EXT_WRITE(___gs3_p, ___gs3_1); \
     if (___MEM_ALLOCATED(___gs3_v)) \
       { \
         ___UWORD ___gs3_fb = ___gs3_p->mem.wb_fast_base_; \

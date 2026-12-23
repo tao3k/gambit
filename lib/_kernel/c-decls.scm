@@ -12,6 +12,7 @@
 #include "setup.h"
 #include "mem.h"
 #include "c_intf.h"
+#include "conc_primitives.h"
 
 #include "stamp-release.h"
 #include "stamp.h"

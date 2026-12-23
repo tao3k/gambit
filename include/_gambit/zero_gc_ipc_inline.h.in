@@ -1,0 +1,723 @@
+/* Header-Only DRF-0 Inline Direct-IPC & Monotonic Clock Primitives for Zero-GC C99.
+ *
+ * Allows `(declare (zero-gc-sig ...))` C99 functions to execute complete
+ * deterministic control loops and streaming pipelines (SPSC Ring -> Math/Control
+ * -> SPMC Broadcast -> Shared Slab) strictly inside native C99 with ZERO
+ * Scheme/GVM bridge crossings, ZERO heap allocation, and ZERO GC safepoints.
+ *
+ * Binary layout is byte-for-byte identical to:
+ *   - `lib/_zero_gc/ring.inc`      (128B-aligned SPSC ring, magic 0x474D4254524E4731)
+ *   - `lib/_zero_gc/broadcast.inc` (128B-aligned SPMC seqlock, magic 0x474D425442435331)
+ *   - `lib/_zero_gc/slab.inc`      (128B-aligned sharded slab, magic 0x474D4254534C4142)
+ */
+
+#ifndef ZGC_IPC_INLINE_H_DEFINED
+#define ZGC_IPC_INLINE_H_DEFINED 1
+
+#include <stdint.h>
+#include <stddef.h>
+
+#if !defined(ZGC_BARE_FREESTANDING)
+#  if defined(_WIN32)
+#    ifndef WIN32_LEAN_AND_MEAN
+#      define WIN32_LEAN_AND_MEAN
+#    endif
+#    include <windows.h>
+#  else
+#    include <time.h>
+#  endif
+#endif
+
+#if defined(ZGC_IPC_INLINE_CUSTOM_ATOMICS)
+#  define ZGC_IPC_MAYBE_UNUSED
+#  define zgc_ipc_load_relaxed(p)     cbmc_ipc_load_relaxed((p))
+#  define zgc_ipc_load_acquire(p)     cbmc_ipc_load_acquire((p))
+#  define zgc_ipc_store_relaxed(p, v) cbmc_ipc_store_relaxed((p), (v))
+#  define zgc_ipc_store_release(p, v) cbmc_ipc_store_release((p), (v))
+#  define zgc_ipc_fence_acquire()     cbmc_ipc_fence_acquire()
+#  define zgc_ipc_fence_release()     cbmc_ipc_fence_release()
+#elif defined(__GNUC__) || defined(__clang__)
+#  define ZGC_IPC_MAYBE_UNUSED __attribute__((unused))
+#  define zgc_ipc_load_relaxed(p)     __atomic_load_n((p), __ATOMIC_RELAXED)
+#  define zgc_ipc_load_acquire(p)     __atomic_load_n((p), __ATOMIC_ACQUIRE)
+#  define zgc_ipc_store_relaxed(p, v) __atomic_store_n((p), (v), __ATOMIC_RELAXED)
+#  define zgc_ipc_store_release(p, v) __atomic_store_n((p), (v), __ATOMIC_RELEASE)
+#  define zgc_ipc_fence_acquire()     __atomic_thread_fence(__ATOMIC_ACQUIRE)
+#  define zgc_ipc_fence_release()     __atomic_thread_fence(__ATOMIC_RELEASE)
+#elif defined(_MSC_VER)
+#  include <intrin.h>
+#  define ZGC_IPC_MAYBE_UNUSED
+static inline uintptr_t zgc_ipc_load_relaxed (const volatile uintptr_t *p)
+{
+  return *p;
+}
+static inline uintptr_t zgc_ipc_load_acquire (const volatile uintptr_t *p)
+{
+  uintptr_t v = *p;
+  _ReadWriteBarrier ();
+  return v;
+}
+static inline void zgc_ipc_store_relaxed (volatile uintptr_t *p, uintptr_t v)
+{
+  *p = v;
+}
+static inline void zgc_ipc_store_release (volatile uintptr_t *p, uintptr_t v)
+{
+  _ReadWriteBarrier ();
+  *p = v;
+}
+static inline void zgc_ipc_fence_acquire (void) { _ReadWriteBarrier (); }
+static inline void zgc_ipc_fence_release (void) { _ReadWriteBarrier (); }
+#else
+#  define ZGC_IPC_MAYBE_UNUSED
+#  define zgc_ipc_load_relaxed(p)     (*(const volatile uintptr_t *)(p))
+#  define zgc_ipc_load_acquire(p)     (*(const volatile uintptr_t *)(p))
+#  define zgc_ipc_store_relaxed(p, v) (*(volatile uintptr_t *)(p) = (v))
+#  define zgc_ipc_store_release(p, v) (*(volatile uintptr_t *)(p) = (v))
+#  define zgc_ipc_fence_acquire()     ((void)0)
+#  define zgc_ipc_fence_release()     ((void)0)
+#endif
+
+static inline ZGC_IPC_MAYBE_UNUSED void
+zgc_cpu_relax (void)
+{
+#if (defined(__GNUC__) || defined(__clang__)) && (defined(__aarch64__) || defined(__arm__))
+  __asm__ __volatile__ ("yield" ::: "memory");
+#elif (defined(__GNUC__) || defined(__clang__)) && (defined(__x86_64__) || defined(__i386__))
+  __asm__ __volatile__ ("pause" ::: "memory");
+#elif defined(_MSC_VER) && (defined(_M_X64) || defined(_M_IX86))
+  _mm_pause ();
+#elif defined(__GNUC__) || defined(__clang__)
+  __asm__ __volatile__ ("" ::: "memory");
+#endif
+}
+
+static inline ZGC_IPC_MAYBE_UNUSED uint64_t
+zgc_monotonic_ns (void)
+{
+#if defined(ZGC_BARE_FREESTANDING)
+#  if defined(ZGC_BARE_CLOCK_FN)
+  return ZGC_BARE_CLOCK_FN ();
+#  else
+  return 0ULL;
+#  endif
+#elif defined(_WIN32)
+  LARGE_INTEGER freq, ctr;
+  if (QueryPerformanceFrequency (&freq) && QueryPerformanceCounter (&ctr) && freq.QuadPart > 0)
+    return (uint64_t)(((double)ctr.QuadPart * 1000000000.0) / (double)freq.QuadPart);
+  return 0ULL;
+#else
+  struct timespec ts;
+  if (clock_gettime (CLOCK_MONOTONIC, &ts) == 0)
+    return ((uint64_t)ts.tv_sec * 1000000000ULL) + (uint64_t)ts.tv_nsec;
+  return 0ULL;
+#endif
+}
+
+/*---------------------------------------------------------------------------*/
+/* 1. Direct-IPC SPSC Ring (`ring.inc` layout, 128B aligned). */
+
+#define ZGC_IPC_RING_MAGIC       0x474D4254524E4731ULL
+#define ZGC_IPC_RING_CACHELINE   128u
+#define ZGC_IPC_RING_HDR_BYTES   512u
+
+static inline ZGC_IPC_MAYBE_UNUSED uint8_t *
+zgc_ipc_ring_resolve (uint8_t *raw, size_t raw_len,
+                      uintptr_t *sc_out, uintptr_t *mask_out,
+                      uintptr_t *sb_out, uint8_t **payload_out)
+{
+  uintptr_t au;
+  uint8_t *base;
+  size_t off;
+  uint64_t magic;
+  uintptr_t sc, mask, sb;
+
+  if (raw == NULL || raw_len < ZGC_IPC_RING_HDR_BYTES)
+    return NULL;
+  au = (((uintptr_t)raw) + (ZGC_IPC_RING_CACHELINE - 1u)) & ~(uintptr_t)(ZGC_IPC_RING_CACHELINE - 1u);
+  base = (uint8_t *)au;
+  off = (size_t)(base - raw);
+  if (raw_len < off + ZGC_IPC_RING_HDR_BYTES)
+    return NULL;
+
+  magic = *(const uint64_t *)(base);
+  if (magic != ZGC_IPC_RING_MAGIC)
+    return NULL;
+  sc = *(const uintptr_t *)(base + sizeof(uint64_t));
+  mask = *(const uintptr_t *)(base + sizeof(uint64_t) + sizeof(uintptr_t));
+  sb = *(const uintptr_t *)(base + sizeof(uint64_t) + 2u * sizeof(uintptr_t));
+  if (sc < 2u || (sc & (sc - 1u)) != 0u || mask != (sc - 1u) || sb < 8u || (sb & 7u) != 0u)
+    return NULL;
+  if (sc > (raw_len - off - ZGC_IPC_RING_HDR_BYTES) / sb)
+    return NULL;
+
+  *sc_out = sc;
+  *mask_out = mask;
+  *sb_out = sb;
+  *payload_out = base + ZGC_IPC_RING_HDR_BYTES;
+  return base;
+}
+
+static inline ZGC_IPC_MAYBE_UNUSED int
+zgc_ipc_ring_try_push_u64_words (uint8_t *ring_raw, size_t ring_len,
+                                 const uint64_t *src, size_t src_words,
+                                 int64_t src_idx)
+{
+  uintptr_t sc, mask, sb;
+  uint8_t *payload;
+  uint8_t *base = zgc_ipc_ring_resolve (ring_raw, ring_len, &sc, &mask, &sb, &payload);
+  uintptr_t slot_words;
+  volatile uintptr_t *tail_p;
+  uintptr_t *cached_head_p;
+  volatile uintptr_t *head_p;
+  uintptr_t tail, head;
+  uint64_t *dst_slot;
+  uintptr_t i;
+
+  if (base == NULL || src == NULL || src_idx < 0)
+    return 0;
+  slot_words = sb >> 3u;
+  if ((uint64_t)src_idx > (uint64_t)src_words ||
+      (size_t)slot_words > src_words - (size_t)src_idx)
+    return 0;
+
+  tail_p = (volatile uintptr_t *)(base + 128u);
+  cached_head_p = (uintptr_t *)(base + 128u + sizeof(uintptr_t));
+  head_p = (volatile uintptr_t *)(base + 256u);
+
+  tail = zgc_ipc_load_relaxed (tail_p);
+  head = *cached_head_p;
+  if ((tail - head) >= sc)
+    {
+      head = zgc_ipc_load_acquire (head_p);
+      *cached_head_p = head;
+      if ((tail - head) >= sc)
+        return 0;
+    }
+
+  dst_slot = (uint64_t *)(payload + ((tail & mask) * sb));
+  for (i = 0; i < slot_words; ++i)
+    dst_slot[i] = src[(size_t)src_idx + (size_t)i];
+
+  zgc_ipc_store_release (tail_p, tail + 1u);
+  return 1;
+}
+
+static inline ZGC_IPC_MAYBE_UNUSED int
+zgc_ipc_ring_try_pop_u64_words (uint8_t *ring_raw, size_t ring_len,
+                                uint64_t *dst, size_t dst_words,
+                                int64_t dst_idx)
+{
+  uintptr_t sc, mask, sb;
+  uint8_t *payload;
+  uint8_t *base = zgc_ipc_ring_resolve (ring_raw, ring_len, &sc, &mask, &sb, &payload);
+  uintptr_t slot_words;
+  volatile uintptr_t *tail_p;
+  volatile uintptr_t *head_p;
+  uintptr_t *cached_tail_p;
+  uintptr_t head, tail;
+  const uint64_t *src_slot;
+  uintptr_t i;
+
+  if (base == NULL || dst == NULL || dst_idx < 0)
+    return 0;
+  slot_words = sb >> 3u;
+  if ((uint64_t)dst_idx > (uint64_t)dst_words ||
+      (size_t)slot_words > dst_words - (size_t)dst_idx)
+    return 0;
+
+  tail_p = (volatile uintptr_t *)(base + 128u);
+  head_p = (volatile uintptr_t *)(base + 256u);
+  cached_tail_p = (uintptr_t *)(base + 256u + sizeof(uintptr_t));
+
+  head = zgc_ipc_load_relaxed (head_p);
+  tail = *cached_tail_p;
+  if (head == tail)
+    {
+      tail = zgc_ipc_load_acquire (tail_p);
+      *cached_tail_p = tail;
+      if (head == tail)
+        return 0;
+    }
+
+  src_slot = (const uint64_t *)(payload + ((head & mask) * sb));
+  for (i = 0; i < slot_words; ++i)
+    dst[(size_t)dst_idx + (size_t)i] = src_slot[i];
+
+  zgc_ipc_store_release (head_p, head + 1u);
+  return 1;
+}
+
+static inline ZGC_IPC_MAYBE_UNUSED int
+zgc_ipc_ring_try_push_f64 (uint8_t *ring_raw, size_t ring_len,
+                           const double *src, size_t src_len, int64_t src_idx)
+{
+  return zgc_ipc_ring_try_push_u64_words (ring_raw, ring_len,
+                                          (const uint64_t *)(const void *)src,
+                                          src_len, src_idx);
+}
+
+static inline ZGC_IPC_MAYBE_UNUSED int
+zgc_ipc_ring_try_pop_f64 (uint8_t *ring_raw, size_t ring_len,
+                          double *dst, size_t dst_len, int64_t dst_idx)
+{
+  return zgc_ipc_ring_try_pop_u64_words (ring_raw, ring_len,
+                                         (uint64_t *)(void *)dst,
+                                         dst_len, dst_idx);
+}
+
+static inline ZGC_IPC_MAYBE_UNUSED int
+zgc_ipc_ring_try_push_s64 (uint8_t *ring_raw, size_t ring_len,
+                           const int64_t *src, size_t src_len, int64_t src_idx)
+{
+  return zgc_ipc_ring_try_push_u64_words (ring_raw, ring_len,
+                                          (const uint64_t *)(const void *)src,
+                                          src_len, src_idx);
+}
+
+static inline ZGC_IPC_MAYBE_UNUSED int
+zgc_ipc_ring_try_pop_s64 (uint8_t *ring_raw, size_t ring_len,
+                          int64_t *dst, size_t dst_len, int64_t dst_idx)
+{
+  return zgc_ipc_ring_try_pop_u64_words (ring_raw, ring_len,
+                                         (uint64_t *)(void *)dst,
+                                         dst_len, dst_idx);
+}
+
+/* Zero-copy DRF-0 typed struct push/pop over SPSC Ring (fails closed if sizeof(T) > slot_bytes). */
+static inline ZGC_IPC_MAYBE_UNUSED int
+zgc_ipc_ring_try_push_bytes (uint8_t *ring_raw, size_t ring_len,
+                             const void *src_ptr, size_t elem_bytes)
+{
+  uintptr_t sc, mask, sb;
+  uint8_t *payload;
+  uint8_t *base = zgc_ipc_ring_resolve (ring_raw, ring_len, &sc, &mask, &sb, &payload);
+  volatile uintptr_t *tail_p;
+  uintptr_t *cached_head_p;
+  volatile uintptr_t *head_p;
+  uintptr_t tail, head;
+  uint8_t *dst_slot;
+  const uint8_t *src = (const uint8_t *)src_ptr;
+  size_t i;
+
+  if (base == NULL || src == NULL || elem_bytes == 0u || elem_bytes > (size_t)sb)
+    return 0;
+
+  tail_p = (volatile uintptr_t *)(base + 128u);
+  cached_head_p = (uintptr_t *)(base + 128u + sizeof(uintptr_t));
+  head_p = (volatile uintptr_t *)(base + 256u);
+
+  tail = zgc_ipc_load_relaxed (tail_p);
+  head = *cached_head_p;
+  if ((tail - head) >= sc)
+    {
+      head = zgc_ipc_load_acquire (head_p);
+      *cached_head_p = head;
+      if ((tail - head) >= sc)
+        return 0;
+    }
+
+  dst_slot = payload + ((tail & mask) * sb);
+  for (i = 0u; i < elem_bytes; ++i)
+    dst_slot[i] = src[i];
+  for (; i < (size_t)sb; ++i)
+    dst_slot[i] = 0u;
+
+  zgc_ipc_store_release (tail_p, tail + 1u);
+  return 1;
+}
+
+static inline ZGC_IPC_MAYBE_UNUSED int
+zgc_ipc_ring_try_pop_bytes (uint8_t *ring_raw, size_t ring_len,
+                            void *dst_ptr, size_t elem_bytes)
+{
+  uintptr_t sc, mask, sb;
+  uint8_t *payload;
+  uint8_t *base = zgc_ipc_ring_resolve (ring_raw, ring_len, &sc, &mask, &sb, &payload);
+  volatile uintptr_t *tail_p;
+  volatile uintptr_t *head_p;
+  uintptr_t *cached_tail_p;
+  uintptr_t head, tail;
+  const uint8_t *src_slot;
+  uint8_t *dst = (uint8_t *)dst_ptr;
+  size_t i;
+
+  if (base == NULL || dst == NULL || elem_bytes == 0u || elem_bytes > (size_t)sb)
+    return 0;
+
+  tail_p = (volatile uintptr_t *)(base + 128u);
+  head_p = (volatile uintptr_t *)(base + 256u);
+  cached_tail_p = (uintptr_t *)(base + 256u + sizeof(uintptr_t));
+
+  head = zgc_ipc_load_relaxed (head_p);
+  tail = *cached_tail_p;
+  if (head == tail)
+    {
+      tail = zgc_ipc_load_acquire (tail_p);
+      *cached_tail_p = tail;
+      if (head == tail)
+        return 0;
+    }
+
+  src_slot = payload + ((head & mask) * sb);
+  for (i = 0u; i < elem_bytes; ++i)
+    dst[i] = src_slot[i];
+
+  zgc_ipc_store_release (head_p, head + 1u);
+  return 1;
+}
+
+/*---------------------------------------------------------------------------*/
+/* 2. Direct-IPC SPMC Broadcast (`broadcast.inc` layout, 128B aligned). */
+
+#define ZGC_IPC_BCAST_MAGIC      0x474D425442435331ULL
+#define ZGC_IPC_BCAST_HDR_BYTES  384u
+
+static inline ZGC_IPC_MAYBE_UNUSED uint8_t *
+zgc_ipc_bcast_resolve (uint8_t *raw, size_t raw_len,
+                       uintptr_t *sc_out, uintptr_t *mask_out,
+                       uintptr_t *sb_out, uintptr_t *stride_out,
+                       uint8_t **slots_out)
+{
+  uintptr_t au;
+  uint8_t *base;
+  size_t off;
+  uint64_t magic;
+  uintptr_t sc, mask, sb, stride;
+
+  if (raw == NULL || raw_len < ZGC_IPC_BCAST_HDR_BYTES)
+    return NULL;
+  au = (((uintptr_t)raw) + 127u) & ~(uintptr_t)127u;
+  base = (uint8_t *)au;
+  off = (size_t)(base - raw);
+  if (raw_len < off + ZGC_IPC_BCAST_HDR_BYTES)
+    return NULL;
+
+  magic = *(const uint64_t *)(base);
+  if (magic != ZGC_IPC_BCAST_MAGIC)
+    return NULL;
+  sc = *(const uintptr_t *)(base + sizeof(uint64_t));
+  mask = *(const uintptr_t *)(base + sizeof(uint64_t) + sizeof(uintptr_t));
+  sb = *(const uintptr_t *)(base + sizeof(uint64_t) + 2u * sizeof(uintptr_t));
+  stride = *(const uintptr_t *)(base + sizeof(uint64_t) + 3u * sizeof(uintptr_t));
+  if (sc < 2u || (sc & (sc - 1u)) != 0u || mask != (sc - 1u) ||
+      sb < 8u || (sb & 7u) != 0u || stride < (2u * sizeof(uintptr_t) + sb))
+    return NULL;
+  if (sc > (raw_len - off - ZGC_IPC_BCAST_HDR_BYTES) / stride)
+    return NULL;
+
+  *sc_out = sc;
+  *mask_out = mask;
+  *sb_out = sb;
+  *stride_out = stride;
+  *slots_out = base + ZGC_IPC_BCAST_HDR_BYTES;
+  return base;
+}
+
+static inline ZGC_IPC_MAYBE_UNUSED int
+zgc_ipc_bcast_publish_f64 (uint8_t *bcast_raw, size_t bcast_len,
+                           const double *src, size_t src_len, int64_t src_idx)
+{
+  uintptr_t sc, mask, sb, stride;
+  uint8_t *slots;
+  uint8_t *base = zgc_ipc_bcast_resolve (bcast_raw, bcast_len, &sc, &mask, &sb, &stride, &slots);
+  uintptr_t n_words;
+  volatile uintptr_t *wseq_p;
+  uintptr_t pos;
+  volatile uintptr_t *slot_w;
+  const uintptr_t *src_w;
+  uintptr_t i;
+
+  if (base == NULL || src == NULL || src_idx < 0)
+    return 0;
+  if ((uint64_t)src_idx > (uint64_t)src_len ||
+      (size_t)(sb >> 3u) > src_len - (size_t)src_idx)
+    return 0;
+
+  wseq_p = (volatile uintptr_t *)(base + 128u);
+  pos = zgc_ipc_load_relaxed (wseq_p);
+  slot_w = (volatile uintptr_t *)(slots + ((pos & mask) * stride));
+  n_words = sb / sizeof(uintptr_t);
+  src_w = (const uintptr_t *)(const void *)(src + (size_t)src_idx);
+
+  zgc_ipc_store_relaxed (slot_w, (2u * pos) + 1u);
+  zgc_ipc_fence_release ();
+  zgc_ipc_store_relaxed (slot_w + 1u, sb);
+  for (i = 0; i < n_words; ++i)
+    zgc_ipc_store_relaxed (slot_w + 2u + i, src_w[i]);
+  zgc_ipc_store_release (slot_w, 2u * (pos + 1u));
+  zgc_ipc_store_release (wseq_p, pos + 1u);
+  return 1;
+}
+
+static inline ZGC_IPC_MAYBE_UNUSED int
+zgc_ipc_bcast_try_read_f64 (uint8_t *bcast_raw, size_t bcast_len,
+                            int64_t *cursor, size_t cursor_len,
+                            double *dst, size_t dst_len, int64_t dst_idx)
+{
+  uintptr_t sc, mask, sb, stride;
+  uint8_t *slots;
+  uint8_t *base = zgc_ipc_bcast_resolve (bcast_raw, bcast_len, &sc, &mask, &sb, &stride, &slots);
+  volatile uintptr_t *wseq_p;
+  uintptr_t wseq, cur, expected_ver, v1, v2, n_words, i;
+  volatile uintptr_t *slot_w;
+  uintptr_t *dst_w;
+
+  if (base == NULL || cursor == NULL || cursor_len < 2u || dst == NULL || dst_idx < 0)
+    return 0;
+  if ((uint64_t)dst_idx > (uint64_t)dst_len ||
+      (size_t)(sb >> 3u) > dst_len - (size_t)dst_idx)
+    return 0;
+
+  wseq_p = (volatile uintptr_t *)(base + 128u);
+  wseq = zgc_ipc_load_acquire (wseq_p);
+  cur = (cursor[0] < 0) ? 0u : (uintptr_t)cursor[0];
+  if (cur >= wseq)
+    return 0;
+
+  if ((wseq - cur) > sc)
+    {
+      uintptr_t floor_pos = wseq - sc;
+      cursor[1] += (int64_t)(floor_pos - cur);
+      cursor[0] = (int64_t)floor_pos;
+      cur = floor_pos;
+    }
+
+  slot_w = (volatile uintptr_t *)(slots + ((cur & mask) * stride));
+  expected_ver = 2u * (cur + 1u);
+  v1 = zgc_ipc_load_acquire (slot_w);
+  if (v1 != expected_ver)
+    {
+      uintptr_t wseq2 = zgc_ipc_load_acquire (wseq_p);
+      uintptr_t floor2 = (wseq2 > sc) ? (wseq2 - sc) : 0u;
+      uintptr_t target = (floor2 > cur) ? floor2 : (cur + 1u);
+      if (target > wseq2) target = wseq2;
+      if (target > cur)
+        {
+          cursor[1] += (int64_t)(target - cur);
+          cursor[0] = (int64_t)target;
+        }
+      return 0;
+    }
+
+  n_words = sb / sizeof(uintptr_t);
+  dst_w = (uintptr_t *)(void *)(dst + (size_t)dst_idx);
+  for (i = 0; i < n_words; ++i)
+    dst_w[i] = zgc_ipc_load_relaxed (slot_w + 2u + i);
+  zgc_ipc_fence_acquire ();
+  v2 = zgc_ipc_load_relaxed (slot_w);
+  if (v2 != v1)
+    {
+      uintptr_t wseq2 = zgc_ipc_load_acquire (wseq_p);
+      uintptr_t floor2 = (wseq2 > sc) ? (wseq2 - sc) : 0u;
+      uintptr_t target = (floor2 > cur) ? floor2 : (cur + 1u);
+      if (target > wseq2) target = wseq2;
+      if (target > cur)
+        {
+          cursor[1] += (int64_t)(target - cur);
+          cursor[0] = (int64_t)target;
+        }
+      return 0;
+    }
+
+  cursor[0] = (int64_t)(cur + 1u);
+  return 1;
+}
+
+/* Zero-copy DRF-0 typed struct publish/read over SPMC Seqlock Broadcast.
+ * Packs/unpacks strictly via relaxed word atomics so concurrent overwrites
+ * remain 100% DRF-0 under TSan and weak memory models. */
+static inline ZGC_IPC_MAYBE_UNUSED int
+zgc_ipc_bcast_publish_bytes (uint8_t *bcast_raw, size_t bcast_len,
+                             const void *src_ptr, size_t elem_bytes)
+{
+  uintptr_t sc, mask, sb, stride;
+  uint8_t *slots;
+  uint8_t *base = zgc_ipc_bcast_resolve (bcast_raw, bcast_len, &sc, &mask, &sb, &stride, &slots);
+  volatile uintptr_t *wseq_p;
+  uintptr_t pos, n_words, i;
+  volatile uintptr_t *slot_w;
+  const uint8_t *src = (const uint8_t *)src_ptr;
+  size_t ws = sizeof(uintptr_t);
+
+  if (base == NULL || src == NULL || elem_bytes == 0u || elem_bytes > (size_t)sb)
+    return 0;
+
+  wseq_p = (volatile uintptr_t *)(base + 128u);
+  pos = zgc_ipc_load_relaxed (wseq_p);
+  slot_w = (volatile uintptr_t *)(slots + ((pos & mask) * stride));
+  n_words = sb / ws;
+
+  zgc_ipc_store_relaxed (slot_w, (2u * pos) + 1u);
+  zgc_ipc_fence_release ();
+  zgc_ipc_store_relaxed (slot_w + 1u, (uintptr_t)elem_bytes);
+  for (i = 0u; i < n_words; ++i)
+    {
+      uintptr_t w = 0u;
+      size_t boff = (size_t)i * ws;
+      if (boff < elem_bytes)
+        {
+          size_t rem = elem_bytes - boff;
+          size_t k, lim = (rem < ws) ? rem : ws;
+          uint8_t *wb = (uint8_t *)(void *)&w;
+          for (k = 0u; k < lim; ++k)
+            wb[k] = src[boff + k];
+        }
+      zgc_ipc_store_relaxed (slot_w + 2u + i, w);
+    }
+  zgc_ipc_store_release (slot_w, 2u * (pos + 1u));
+  zgc_ipc_store_release (wseq_p, pos + 1u);
+  return 1;
+}
+
+static inline ZGC_IPC_MAYBE_UNUSED int
+zgc_ipc_bcast_try_read_bytes (uint8_t *bcast_raw, size_t bcast_len,
+                              int64_t *cursor, size_t cursor_len,
+                              void *dst_ptr, size_t elem_bytes)
+{
+  uintptr_t sc, mask, sb, stride;
+  uint8_t *slots;
+  uint8_t *base = zgc_ipc_bcast_resolve (bcast_raw, bcast_len, &sc, &mask, &sb, &stride, &slots);
+  volatile uintptr_t *wseq_p;
+  uintptr_t wseq, cur, expected_ver, v1, v2, n_words, i;
+  volatile uintptr_t *slot_w;
+  uint8_t *dst = (uint8_t *)dst_ptr;
+  size_t ws = sizeof(uintptr_t);
+
+  if (base == NULL || cursor == NULL || cursor_len < 2u ||
+      dst == NULL || elem_bytes == 0u || elem_bytes > (size_t)sb)
+    return 0;
+
+  wseq_p = (volatile uintptr_t *)(base + 128u);
+  wseq = zgc_ipc_load_acquire (wseq_p);
+  cur = (cursor[0] < 0) ? 0u : (uintptr_t)cursor[0];
+  if (cur >= wseq)
+    return 0;
+
+  if ((wseq - cur) > sc)
+    {
+      uintptr_t floor_pos = wseq - sc;
+      cursor[1] += (int64_t)(floor_pos - cur);
+      cursor[0] = (int64_t)floor_pos;
+      cur = floor_pos;
+    }
+
+  slot_w = (volatile uintptr_t *)(slots + ((cur & mask) * stride));
+  expected_ver = 2u * (cur + 1u);
+  v1 = zgc_ipc_load_acquire (slot_w);
+  if (v1 != expected_ver)
+    {
+      uintptr_t wseq2 = zgc_ipc_load_acquire (wseq_p);
+      uintptr_t floor2 = (wseq2 > sc) ? (wseq2 - sc) : 0u;
+      uintptr_t target = (floor2 > cur) ? floor2 : (cur + 1u);
+      if (target > wseq2) target = wseq2;
+      if (target > cur)
+        {
+          cursor[1] += (int64_t)(target - cur);
+          cursor[0] = (int64_t)target;
+        }
+      return 0;
+    }
+
+  n_words = (elem_bytes + ws - 1u) / ws;
+  for (i = 0u; i < n_words; ++i)
+    {
+      uintptr_t w = zgc_ipc_load_relaxed (slot_w + 2u + i);
+      size_t boff = (size_t)i * ws;
+      size_t rem = elem_bytes - boff;
+      size_t k, lim = (rem < ws) ? rem : ws;
+      const uint8_t *wb = (const uint8_t *)(const void *)&w;
+      for (k = 0u; k < lim; ++k)
+        dst[boff + k] = wb[k];
+    }
+  zgc_ipc_fence_acquire ();
+  v2 = zgc_ipc_load_relaxed (slot_w);
+  if (v2 != v1)
+    {
+      uintptr_t wseq2 = zgc_ipc_load_acquire (wseq_p);
+      uintptr_t floor2 = (wseq2 > sc) ? (wseq2 - sc) : 0u;
+      uintptr_t target = (floor2 > cur) ? floor2 : (cur + 1u);
+      if (target > wseq2) target = wseq2;
+      if (target > cur)
+        {
+          cursor[1] += (int64_t)(target - cur);
+          cursor[0] = (int64_t)target;
+        }
+      return 0;
+    }
+
+  cursor[0] = (int64_t)(cur + 1u);
+  return 1;
+}
+
+/*---------------------------------------------------------------------------*/
+/* 3. Direct-IPC Shared Slab (`slab.inc` layout, 128B aligned). */
+
+#define ZGC_IPC_SLAB_MAGIC          0x474D4254534C4142ULL
+#define ZGC_IPC_SLAB_SLOT_HDR_BYTES 64u
+
+static inline ZGC_IPC_MAYBE_UNUSED uint8_t *
+zgc_ipc_slab_resolve_slot (uint8_t *raw, size_t raw_len, int64_t handle,
+                           uintptr_t *sb_out)
+{
+  uint8_t *base;
+  uintptr_t sc, sb, stride, hdr_bytes;
+  uintptr_t idx, gen, st, refcnt_bits, refcnt_mask;
+  uint8_t *slot_ptr;
+
+  if (raw == NULL || raw_len < 128u || handle < 0)
+    return NULL;
+  /* Matches `lib/_zero_gc/slab.inc`: header starts directly at u8vector body offset 0. */
+  base = raw;
+  if (*(const uint64_t *)base != ZGC_IPC_SLAB_MAGIC)
+    return NULL;
+
+  sc = *(const uintptr_t *)(base + sizeof(uint64_t));
+  sb = *(const uintptr_t *)(base + sizeof(uint64_t) + sizeof(uintptr_t));
+  stride = *(const uintptr_t *)(base + sizeof(uint64_t) + 2u * sizeof(uintptr_t));
+  hdr_bytes = *(const uintptr_t *)(base + sizeof(uint64_t) + 5u * sizeof(uintptr_t));
+  if (sc == 0u || stride < (ZGC_IPC_SLAB_SLOT_HDR_BYTES + sb) ||
+      hdr_bytes < 128u || raw_len < hdr_bytes ||
+      sc > (raw_len - hdr_bytes) / stride)
+    return NULL;
+
+  idx = ((uintptr_t)handle) & 0xFFFFu;
+  gen = ((uintptr_t)handle) >> 16u;
+  if (idx >= sc || gen == 0u)
+    return NULL;
+
+  slot_ptr = base + hdr_bytes + (idx * stride);
+  refcnt_bits = (sizeof(uintptr_t) >= 8u) ? 24u : 20u;
+  refcnt_mask = ((uintptr_t)1u << refcnt_bits) - 1u;
+  st = zgc_ipc_load_acquire ((const volatile uintptr_t *)slot_ptr);
+  if ((st & refcnt_mask) == 0u || (st >> refcnt_bits) != gen)
+    return NULL;
+
+  *sb_out = sb;
+  return slot_ptr + ZGC_IPC_SLAB_SLOT_HDR_BYTES;
+}
+
+static inline ZGC_IPC_MAYBE_UNUSED double
+zgc_ipc_slab_read_f64 (uint8_t *slab_raw, size_t slab_len,
+                       int64_t handle, int64_t elem_idx)
+{
+  uintptr_t sb = 0u;
+  uint8_t *payload = zgc_ipc_slab_resolve_slot (slab_raw, slab_len, handle, &sb);
+  if (payload == NULL || elem_idx < 0 || (uint64_t)elem_idx >= (uint64_t)(sb >> 3u))
+    return 0.0;
+  return ((const double *)(const void *)payload)[(size_t)elem_idx];
+}
+
+static inline ZGC_IPC_MAYBE_UNUSED int
+zgc_ipc_slab_write_f64 (uint8_t *slab_raw, size_t slab_len,
+                        int64_t handle, int64_t elem_idx, double val)
+{
+  uintptr_t sb = 0u;
+  uint8_t *payload = zgc_ipc_slab_resolve_slot (slab_raw, slab_len, handle, &sb);
+  if (payload == NULL || elem_idx < 0 || (uint64_t)elem_idx >= (uint64_t)(sb >> 3u))
+    return 0;
+  ((double *)(void *)payload)[(size_t)elem_idx] = val;
+  return 1;
+}
+
+#endif /* ZGC_IPC_INLINE_H_DEFINED */

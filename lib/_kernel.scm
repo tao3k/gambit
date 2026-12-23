@@ -38,6 +38,11 @@
 (##include "_kernel/code-and-closures-c.scm")
 (##include "_kernel/continuations-and-symbols-c.scm")
 (##include "_kernel/os-primitives-c.scm")
+(##include "_kernel/zero-gc-ring.scm")
+(##include "_kernel/zero-gc-broadcast.scm")
+(##include "_kernel/zero-gc-slab.scm")
+(##include "_kernel/zero-gc-poller.scm")
+(##include "_kernel/zero-gc-shm.scm")
 
 ))
 

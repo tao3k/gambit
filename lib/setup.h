@@ -166,6 +166,15 @@ extern void ___print_ctrl_flow_last_seen ___PVOID;
 #define ___COVER_SCAN_FRAME_RETI                             ___COVER(56)
 #define ___COVER_SCAN_FRAME_RETN                             ___COVER(57)
 
+extern void ___cleanup_zero_gc_enclave
+   ___P((___processor_state ___ps),
+        ());
+
+extern void ___zero_gc_region_trap
+   ___P((___processor_state ___ps,
+         int violation_code),
+        ());
+
 /*---------------------------------------------------------------------------*/
 
 

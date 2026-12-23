@@ -138,6 +138,18 @@
 (define run-time-bindings-sym  (string->canonical-symbol "run-time-bindings"))
 
 (define safe-sym               (string->canonical-symbol "safe"))
+(define zero-gc-sym            (string->canonical-symbol "zero-gc"))
+(define zero-gc-extern-sym     (string->canonical-symbol "zero-gc-extern"))
+(define zero-gc-export-sym     (string->canonical-symbol "zero-gc-export"))
+(define zero-gc-sig-sym        (string->canonical-symbol "zero-gc-sig"))
+(define zero-gc-struct-sym     (string->canonical-symbol "zero-gc-struct"))
+(define zero-gc-bare-sym       (string->canonical-symbol "zero-gc-bare"))
+(define zero-gc-bare-f32-sym   (string->canonical-symbol "zero-gc-bare-f32"))
+(define zero-gc-bare-reentrant-sym (string->canonical-symbol "zero-gc-bare-reentrant"))
+(define zero-gc-bare-import-sym (string->canonical-symbol "zero-gc-bare-import"))
+(define zero-gc-const-sym      (string->canonical-symbol "zero-gc-const"))
+(define zero-gc-disjoint-sym   (string->canonical-symbol "zero-gc-disjoint"))
+(define zero-gc-max-stack-sym  (string->canonical-symbol "zero-gc-max-stack"))
 
 (define warnings-sym           (string->canonical-symbol "warnings"))
 

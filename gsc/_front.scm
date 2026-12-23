@@ -797,6 +797,8 @@
     (restore-context
      (make-context 0 '() (list ret-var) '() (entry-poll) #f))
 
+    (zero-gc-c99-compile-program! program)
+
     (for-each
      (lambda (ptree)
        (if (def? ptree)
@@ -805,9 +807,21 @@
              (table-set! definition-table ptree (make-definition))
 
              (let* ((var (def-var ptree))
+                    (def-rhs (def-val ptree))
+                    (exp-req? (or (zero-gc-export? (node-env ptree) (var-name var))
+                                  (and (prc? def-rhs)
+                                       (zero-gc-export? (node-env def-rhs) (var-name var)))))
                     (val (global-single-def var)))
+               (if (and exp-req?
+                        (not (zero-gc-c99-const-lookup (var-name var)))
+                        (not (and (prc? def-rhs) (zero-gc? (node-env def-rhs)))))
+                   (compiler-user-error
+                     (node-source ptree)
+                     "zero-gc-export requires procedure to be declared (zero-gc):"
+                     (symbol->string (var-name var))))
                (if (and val (prc? val))
-                   (let ((proc (prc-proc-obj-get val)))
+                   (let ((proc (prc-proc-obj-get val))
+                         (zgc? (zero-gc? (node-env val))))
                      (proc-obj-name-set!
                       proc
                       (symbol->string (var-name var)))
@@ -820,6 +834,17 @@
                      (proc-obj-call-pat-set!
                       proc
                       (call-pattern val))
+                     (proc-obj-zero-gc?-set!
+                      proc
+                      zgc?)
+                     (proc-obj-zero-gc-export?-set!
+                      proc
+                      (and zgc? exp-req?))
+                     (proc-obj-zero-gc-sig-set!
+                      proc
+                      (and zgc?
+                           (or (zero-gc-sig (node-env ptree) (var-name var))
+                               (zero-gc-sig (node-env val) (var-name var)))))
                      (add-constant-var var (make-obj proc))
                      (set! all-procs (cons proc all-procs))
                      (set! const-procs (cons proc const-procs))))))))
@@ -948,7 +973,8 @@
 
         (clear-context)
 
-        (purify-procs procs-to-purify)))))
+        (zero-gc-verify-procs!
+         (purify-procs procs-to-purify))))))
 
 (define *bb* '())
 (define *bbs* '())
@@ -1113,7 +1139,8 @@
                  (proc
                   (if var-is-const
                       (obj-val var-is-const)
-                      (let ((proc (prc-proc-obj-get val)))
+                      (let ((proc (prc-proc-obj-get val))
+                            (zgc? (zero-gc? (node-env val))))
                         (proc-obj-name-set!
                          proc
                          (symbol->string (var-name var)))
@@ -1126,39 +1153,67 @@
                         (proc-obj-call-pat-set!
                          proc
                          (call-pattern val))
+                        (proc-obj-zero-gc?-set!
+                         proc
+                         zgc?)
+                        (proc-obj-zero-gc-export?-set!
+                         proc
+                         zgc?)
+                        (proc-obj-zero-gc-sig-set!
+                         proc
+                         (and zgc?
+                              (or (zero-gc-sig (node-env ptree) (var-name var))
+                                  (zero-gc-sig (node-env val) (var-name var)))))
                         (set! all-procs (cons proc all-procs))
                         proc)))
                  (bbs
                   (make-bbs)))
 
-            (set! *proc* proc)
-            (set! *bbs* bbs)
-            (set! proc-queue '())
-            (set! known-procs '())
+            (let ((zgc-sig (proc-obj-zero-gc-sig proc)))
+              (if (and zgc-sig
+                       (not *zero-gc-c99-bare-mode*)
+                       (not (and (pair? (cdr zgc-sig))
+                                 (memq (car (cdr zgc-sig)) '(values struct))))
+                       (not (let loop ((ps (car zgc-sig)))
+                              (and (pair? ps)
+                                   (or (and (pair? (car ps))
+                                            (memq (car (car ps)) '(struct struct-ref struct-slice)))
+                                       (loop (cdr ps)))))))
+                  (proc-obj-code-set!
+                   proc
+                   (zero-gc-c99-make-c-proc
+                    (proc-obj-name proc)
+                    (zero-gc-c99-fn-name (proc-obj-name proc) zgc-sig)
+                    zgc-sig))
+                  (begin
+                    (set! *proc* proc)
+                    (set! *bbs* bbs)
+                    (set! proc-queue '())
+                    (set! known-procs '())
 
-            (let* ((proc-info (schedule-gen-proc val #f))
-                   (entry-lbl-num (proc-info-lbl1 proc-info)))
+                    (let* ((proc-info (schedule-gen-proc val #f))
+                           (entry-lbl-num (proc-info-lbl1 proc-info)))
 
-              (define (do-body)
-                (let loop ()
-                  (if (pair? proc-queue)
-                      (let ((proc-info (car proc-queue)))
-                        (set! proc-queue (cdr proc-queue))
-                        (gen-proc proc-info info-port)
-                        (trace-unindent info-port)
-                        (loop))))
-                (trace-unindent info-port))
+                      (define (do-body)
+                        (let loop ()
+                          (if (pair? proc-queue)
+                              (let ((proc-info (car proc-queue)))
+                                (set! proc-queue (cdr proc-queue))
+                                (gen-proc proc-info info-port)
+                                (trace-unindent info-port)
+                                (loop))))
+                        (trace-unindent info-port))
 
-              (bbs-entry-lbl-num-set! *bbs* entry-lbl-num)
+                      (bbs-entry-lbl-num-set! *bbs* entry-lbl-num)
 
-              (if (constant-var? var)
-                  (let-constant-var var (make-lbl entry-lbl-num)
-                                    (lambda ()
-                                      (add-known-proc proc-info)
-                                      (do-body)))
-                  (do-body))
+                      (if (constant-var? var)
+                          (let-constant-var var (make-lbl entry-lbl-num)
+                                            (lambda ()
+                                              (add-known-proc proc-info)
+                                              (do-body)))
+                          (do-body))
 
-              (proc-obj-code-set! proc *bbs*)
+                      (proc-obj-code-set! proc *bbs*)))))
 
               (set! proc-queue p-proc-queue)
               (set! known-procs p-known-procs)
@@ -1176,7 +1231,7 @@
                               ret-var-set
                               (node->comment val))
 
-                    (update))))))))
+                    (update)))))))
 
   (define (delayed-gen def)
     (let* ((p-proc
@@ -1230,9 +1285,12 @@
     (definition-generate-set! def generate)))
 
   (let ((def (table-ref definition-table ptree)))
-    (if (optimize-dead-definitions?
-         (var-name (def-var ptree))
-         (node-env ptree))
+    (if (and (optimize-dead-definitions?
+              (var-name (def-var ptree))
+              (node-env ptree))
+             (not (let ((val (def-val ptree)))
+                    (and (prc? val)
+                         (zero-gc? (node-env val))))))
 
         (delayed-gen def) ;; delay generation of this definition
 

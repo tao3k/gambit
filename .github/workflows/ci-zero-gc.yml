@@ -1,0 +1,142 @@
+name: CI Zero-GC
+
+on:
+  push:
+    branches: [ zero-gc ]
+  pull_request:
+    branches: [ generational-gc, zero-gc ]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  linux-gcc-up:
+    name: Linux GCC UP (Zero-GC Full Suite + 10kHz p99)
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - name: Configure and build UP
+        run: |
+          touch configure
+          ./configure --enable-single-host --enable-c-opt=-O1 --enable-c-opt-rts=-O1
+          make -j$(nproc) core
+      - name: Run interpreted Zero-GC suite under hard heap protection
+        run: |
+          for t in \
+            tests/unit-tests/15-misc/smp_zero_gc_laws.scm \
+            tests/unit-tests/15-misc/smp_zero_gc_region_isolation.scm \
+            tests/unit-tests/15-misc/smp_zero_gc_request_arena_export.scm \
+            tests/unit-tests/15-misc/zero_gc_memory_leak_guard.scm \
+            tests/unit-tests/15-misc/smp_zero_gc_spsc_ring.scm \
+            tests/unit-tests/15-misc/smp_zero_gc_mpsc_ring.scm \
+            tests/unit-tests/15-misc/smp_zero_gc_mpsc_batch_and_wait.scm \
+            tests/unit-tests/15-misc/smp_zero_gc_spmc_broadcast.scm \
+            tests/unit-tests/15-misc/smp_zero_gc_slab_pool.scm \
+            tests/unit-tests/15-misc/smp_zero_gc_slab_fd_io.scm \
+            tests/unit-tests/15-misc/smp_zero_gc_slab_fd_iov.scm \
+            tests/unit-tests/15-misc/smp_zero_gc_poller.scm \
+            tests/unit-tests/15-misc/smp_zero_gc_shm_attach.scm \
+            tests/unit-tests/15-misc/smp_zero_gc_unboxed_and_bare.scm \
+            tests/unit-tests/15-misc/smp_zero_gc_c99_diff_pbt.scm; do
+            echo "=== GSI $t ==="
+            ./gsi/gsi -:h262144,~~bin=bin,~~lib=lib,~~include=include -f "$t"
+          done
+      - name: Run compiled Zero-GC Enclave, Request Arena 10kHz p99, and C99 Unboxed suites
+        run: |
+          for t in \
+            tests/unit-tests/15-misc/smp_zero_gc_region_isolation.scm \
+            tests/unit-tests/15-misc/smp_zero_gc_request_arena_export.scm \
+            tests/unit-tests/15-misc/zero_gc_memory_leak_guard.scm \
+            tests/unit-tests/15-misc/zero_gc_10khz_p99_latency.scm \
+            tests/unit-tests/15-misc/smp_zero_gc_unboxed_and_bare.scm \
+            tests/unit-tests/15-misc/smp_zero_gc_c99_diff_pbt.scm; do
+            echo "=== GSC -exe $t ==="
+            out="/tmp/$(basename "$t" .scm)"
+            ./gsc/gsc -:h393216,~~bin=bin,~~lib=lib,~~include=include -exe -o "$out" "$t"
+            "$out" -:h262144
+            rm -f "$out"
+          done
+
+  linux-clang-asan-ubsan:
+    name: Linux Clang ASan+UBSan UP (Zero-GC)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Clang
+        run: sudo apt-get update && sudo apt-get install -y clang
+      - name: Configure and build with ASan+UBSan
+        run: |
+          touch configure
+          ./configure CC=clang \
+            CFLAGS="-g -fno-omit-frame-pointer -fsanitize=address,undefined -fno-sanitize-recover=undefined" \
+            LDFLAGS="-fsanitize=address,undefined" \
+            --enable-c-opt=-O0 --enable-c-opt-rts=-O1
+          make -j$(nproc) core
+      - name: Run Zero-GC Request Arena, IPC, and Bare-Metal tests under ASan+UBSan
+        env:
+          ASAN_OPTIONS: detect_leaks=0:halt_on_error=1
+          UBSAN_OPTIONS: print_stacktrace=1:halt_on_error=1
+        run: |
+          for t in \
+            tests/unit-tests/15-misc/smp_zero_gc_region_isolation.scm \
+            tests/unit-tests/15-misc/smp_zero_gc_request_arena_export.scm \
+            tests/unit-tests/15-misc/zero_gc_memory_leak_guard.scm \
+            tests/unit-tests/15-misc/zero_gc_10khz_p99_latency.scm \
+            tests/unit-tests/15-misc/smp_zero_gc_spsc_ring.scm \
+            tests/unit-tests/15-misc/smp_zero_gc_slab_pool.scm; do
+            out="/tmp/$(basename "$t" .scm)"
+            ./gsc/gsc -:h393216,~~bin=bin,~~lib=lib,~~include=include -exe -o "$out" "$t"
+            "$out" -:h262144
+            rm -f "$out"
+          done
+
+  linux-gxx-cpp11:
+    name: Linux G++ C++11 UP (Zero-GC)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Configure and build under G++ C++11 with bounded compile memory
+        run: |
+          touch configure
+          ./configure CC="g++ -std=c++11" --enable-cplusplus --enable-c-opt=-O1 --enable-c-opt-rts=-O1
+          make -j2 core
+      - name: Run Zero-GC Request Arena, 10kHz p99 & C++11 memory-leak guard
+        run: |
+          ./gsi/gsi -:h131072,~~bin=bin,~~lib=lib,~~include=include -f tests/unit-tests/15-misc/zero_gc_memory_leak_guard.scm
+          ./gsc/gsc -:h393216,~~bin=bin,~~lib=lib,~~include=include -exe -o /tmp/zgc_p99 tests/unit-tests/15-misc/zero_gc_10khz_p99_latency.scm
+          /tmp/zgc_p99 -:h262144
+
+  windows-mingw64:
+    name: Windows MINGW64 GCC UP (Zero-GC)
+    runs-on: windows-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: msys2 {0}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: msys2/setup-msys2@v2
+        with:
+          msystem: MINGW64
+          update: false
+          install: >-
+            mingw-w64-x86_64-gcc
+            make
+            git
+      - name: Configure and build UP on Windows MINGW64
+        run: |
+          touch configure
+          ./configure --enable-single-host --enable-c-opt=-O1 --enable-c-opt-rts=-O1
+          make -j4 core
+      - name: Run Zero-GC Request Arena, Leak Guard & SPSC Ring on Windows
+        run: |
+          ./gsi/gsi.exe -:h262144,~~bin=bin,~~lib=lib,~~include=include -f tests/unit-tests/15-misc/smp_zero_gc_request_arena_export.scm
+          ./gsi/gsi.exe -:h131072,~~bin=bin,~~lib=lib,~~include=include -f tests/unit-tests/15-misc/zero_gc_memory_leak_guard.scm
+          ./gsi/gsi.exe -:h262144,~~bin=bin,~~lib=lib,~~include=include -f tests/unit-tests/15-misc/smp_zero_gc_spsc_ring.scm

@@ -809,3 +809,34 @@ ___END_CFUN_CTX \
 #define ___BEGIN_CFUN_VARIANT_TO_SCMOBJ(c,s)___IF_CTOS3(___VARIANT_to_SCMOBJ,c,&s,___RETURN_POS){
 #define ___END_CFUN_VARIANT_TO_SCMOBJ(c,s)___EXT(___release_scmobj)(s);}
 
+#define ___ZERO_GC_VIOLATION_NONE          0
+#define ___ZERO_GC_VIOLATION_INVALID_PROC  1
+#define ___ZERO_GC_VIOLATION_INVALID_ARG   2
+#define ___ZERO_GC_VIOLATION_ALLOC         3
+#define ___ZERO_GC_VIOLATION_STACK         4
+#define ___ZERO_GC_VIOLATION_WRITE_BARRIER 5
+#define ___ZERO_GC_VIOLATION_ESCAPE        6
+#define ___ZERO_GC_VIOLATION_TRAP          7
+
+#define ___BEGIN_ZERO_GC_REGION_PS(ps) ___EXT(___enter_zero_gc_region)(ps)
+#define ___END_ZERO_GC_REGION_PS(ps)   ___EXT(___leave_zero_gc_region)(ps)
+#define ___BEGIN_ZERO_GC_REGION        ___BEGIN_ZERO_GC_REGION_PS(___PSTATE)
+#define ___END_ZERO_GC_REGION          ___END_ZERO_GC_REGION_PS(___PSTATE)
+
+#ifndef ___GC_STORE_SLOT
+#define ___ZERO_GC_CHECK_EXT_WRITE(ps, slot_ptr) \
+do { \
+  if (___EXPECT_FALSE((ps)->zero_gc_region_active_ != 0)) \
+    { \
+      ___WORD *___zsp = (slot_ptr); \
+      if (___zsp < (ps)->zero_gc_arena_base_ || ___zsp >= (ps)->zero_gc_arena_end_) \
+        ___EXT(___zero_gc_region_trap) ((ps), ___ZERO_GC_VIOLATION_WRITE_BARRIER); \
+    } \
+} while (0)
+#define ___ZERO_GC_CHECK_GLOBAL_WRITE(ps) \
+do { \
+  if (___EXPECT_FALSE((ps)->zero_gc_region_active_ != 0)) \
+    ___EXT(___zero_gc_region_trap) ((ps), ___ZERO_GC_VIOLATION_WRITE_BARRIER); \
+} while (0)
+#endif
+
