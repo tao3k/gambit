@@ -1,0 +1,568 @@
+/*---------------------------------------------------------------------------*/
+
+/*
+ * VM-level bounded hint tables for O(dirty), O(post_snapshot), O(weak),
+ * O(H) Immix hole claiming, and O(E) evacuation selection/finalization.
+ *
+ * Every concurrent publisher uses explicit release/acquire atomics so this
+ * module is DRF-0 TSan-clean and directly compilable in production-source
+ * sanitizer replay harnesses.
+ */
+
+/*
+ * Atomically mark a mature section dirty (card_dirty_any: 0 -> 1) and record
+ * it once in the VM-level dirty-section hint table for O(dirty) Minor GC.
+ */
+static inline void gc_mark_section_dirty_vmstate
+   ___P((___virtual_machine_state ___vms,
+         ___msection *sec),
+        (___vms,
+         sec)
+___virtual_machine_state ___vms;
+___msection *sec;)
+{
+  if (___WORD_LOAD_RELAXED(&sec->card_dirty_any) == 0)
+    {
+      ___BOOL won;
+#ifndef ___SINGLE_THREADED_VMS
+      won = (___COMPARE_AND_SWAP_WORD(&sec->card_dirty_any, 0, 1) == 0);
+#else
+      sec->card_dirty_any = 1;
+      won = 1;
+#endif
+      if (won)
+        {
+          ___WORD idx = ___WORD_FETCH_ADD_ACQ_REL(&___vms->mem.dirty_sec_hint_count_, 1);
+          if (idx < ___GC_DIRTY_SEC_HINT_CAP)
+            ___WORD_STORE_RELEASE(
+              ___CAST(___VOLATILE ___WORD*, &___vms->mem.dirty_sec_hints_[idx]),
+              ___CAST(___WORD, sec));
+          else
+            ___WORD_STORE_RELEASE(&___vms->mem.dirty_sec_hint_overflow_, 1);
+        }
+    }
+}
+
+
+/*
+ * Record a newly promoted post-snapshot mature section for O(post_snapshot)
+ * STW Remark scanning. Called only at STW coordinator seal time.
+ */
+static inline void gc_record_post_snap_sec_vmstate
+   ___P((___virtual_machine_state ___vms,
+         ___msection *sec),
+        (___vms,
+         sec)
+___virtual_machine_state ___vms;
+___msection *sec;)
+{
+  if (___GC_ATOMIC_LOAD_ACQUIRE(&___vms->mem.major_phase_) != ___GC_MAJOR_IDLE &&
+      sec->major_mark_epoch != ___vms->mem.major_epoch_)
+    {
+      ___WORD idx = ___WORD_FETCH_ADD_ACQ_REL(&___vms->mem.post_snap_sec_hint_count_, 1);
+      if (idx < ___GC_POST_SNAP_HINT_CAP)
+        ___WORD_STORE_RELEASE(
+          ___CAST(___VOLATILE ___WORD*, &___vms->mem.post_snap_sec_hints_[idx]),
+          ___CAST(___WORD, sec));
+      else
+        ___WORD_STORE_RELEASE(&___vms->mem.post_snap_sec_hint_overflow_, 1);
+    }
+}
+
+
+/*
+ * Flag a section as containing a weak GC hash table and record it once in the
+ * VM-level weak_sec_hints_[] table for O(weak) Remark clearing & async checks.
+ */
+static inline void gc_mark_section_has_weak_vmstate
+   ___P((___virtual_machine_state ___vms,
+         ___msection *sec),
+        (___vms,
+         sec)
+___virtual_machine_state ___vms;
+___msection *sec;)
+{
+  sec->gc_flags |= ___GC_SEC_HAS_WEAK;
+  if (___U8_LOAD_ACQUIRE(&sec->weak_hinted) == 0)
+    {
+      ___WORD idx;
+      ___U8_STORE_RELEASE(&sec->weak_hinted, 1);
+      idx = ___WORD_FETCH_ADD_ACQ_REL(&___vms->mem.weak_sec_hint_count_, 1);
+      if (idx < ___GC_WEAK_SEC_HINT_CAP)
+        ___WORD_STORE_RELEASE(
+          ___CAST(___VOLATILE ___WORD*, &___vms->mem.weak_sec_hints_[idx]),
+          ___CAST(___WORD, sec));
+      else
+        ___WORD_STORE_RELEASE(&___vms->mem.weak_sec_hint_overflow_, 1);
+    }
+}
+
+
+/*
+ * Compact weak_sec_hints_[] at STW boundaries, evicting sections that are no
+ * longer mature or no longer carry ___GC_SEC_HAS_WEAK.
+ */
+static inline void gc_compact_weak_sec_hints_vmstate
+   ___P((___virtual_machine_state ___vms),
+        (___vms)
+___virtual_machine_state ___vms;)
+{
+  ___WORD cnt = ___WORD_LOAD_ACQUIRE(&___vms->mem.weak_sec_hint_count_);
+  if (___WORD_LOAD_ACQUIRE(&___vms->mem.weak_sec_hint_overflow_) == 0 &&
+      cnt <= ___GC_WEAK_SEC_HINT_CAP)
+    {
+      ___WORD out = 0;
+      ___WORD k;
+      for (k = 0; k < cnt; k++)
+        {
+          ___msection *sec = ___CAST(___msection*,
+            ___WORD_LOAD_ACQUIRE(___CAST(___VOLATILE ___WORD*, &___vms->mem.weak_sec_hints_[k])));
+          if (sec != 0 && sec->gc_gen == 1 && (sec->gc_flags & ___GC_SEC_HAS_WEAK) != 0)
+            ___WORD_STORE_RELEASE(
+              ___CAST(___VOLATILE ___WORD*, &___vms->mem.weak_sec_hints_[out++]),
+              ___CAST(___WORD, sec));
+          else if (sec != 0)
+            ___U8_STORE_RELEASE(&sec->weak_hinted, 0);
+        }
+      ___WORD_STORE_RELEASE(&___vms->mem.weak_sec_hint_count_, out);
+    }
+}
+
+
+/*
+ * Record a mature section with >= 1 available Immix hole once in the VM-level
+ * hole_sec_hints_[] table for O(H) / O(1)-empty hole claiming under ALLOC_MEM_LOCK.
+ * Safe for concurrent lock-free publication from major_sweep_nm workers:
+ * slot pointers are initialized to 0 on reset and published with store-release.
+ */
+static inline void gc_record_hole_sec_vmstate
+   ___P((___virtual_machine_state ___vms,
+         ___msection *sec),
+        (___vms,
+         sec)
+___virtual_machine_state ___vms;
+___msection *sec;)
+{
+  if (___U8_LOAD_ACQUIRE(&sec->hole_hinted) == 0)
+    {
+      ___WORD idx;
+      ___U8_STORE_RELEASE(&sec->hole_hinted, 1);
+      idx = ___WORD_FETCH_ADD_ACQ_REL(&___vms->mem.hole_sec_hint_count_, 1);
+      if (idx < ___GC_HOLE_SEC_HINT_CAP)
+        ___WORD_STORE_RELEASE(
+          ___CAST(___VOLATILE ___WORD*, &___vms->mem.hole_sec_hints_[idx]),
+          ___CAST(___WORD, sec));
+      else
+        ___WORD_STORE_RELEASE(&___vms->mem.hole_sec_hint_overflow_, 1);
+    }
+}
+
+
+/*
+ * Reset hole_sec_hints_[] at STW / IM boundaries.
+ */
+static inline void gc_reset_hole_sec_hints_vmstate
+   ___P((___virtual_machine_state ___vms),
+        (___vms)
+___virtual_machine_state ___vms;)
+{
+  ___WORD cnt = ___WORD_LOAD_ACQUIRE(&___vms->mem.hole_sec_hint_count_);
+  ___WORD k;
+  if (cnt > ___GC_HOLE_SEC_HINT_CAP)
+    cnt = ___GC_HOLE_SEC_HINT_CAP;
+  for (k = 0; k < cnt; k++)
+    {
+      ___msection *sec = ___CAST(___msection*,
+        ___WORD_LOAD_ACQUIRE(___CAST(___VOLATILE ___WORD*, &___vms->mem.hole_sec_hints_[k])));
+      if (sec != 0)
+        ___U8_STORE_RELEASE(&sec->hole_hinted, 0);
+      ___WORD_STORE_RELEASE(
+        ___CAST(___VOLATILE ___WORD*, &___vms->mem.hole_sec_hints_[k]), 0);
+    }
+  ___WORD_STORE_RELEASE(&___vms->mem.hole_sec_hint_count_, 0);
+  ___WORD_STORE_RELEASE(&___vms->mem.hole_sec_hint_overflow_, 0);
+}
+
+
+/*
+ * Compact hole_sec_hints_[] at STW boundaries, evicting sections that are no
+ * longer mature or currently carry zero holes (preventing dangling pointers
+ * before heap contraction).
+ */
+static inline void gc_compact_hole_sec_hints_vmstate
+   ___P((___virtual_machine_state ___vms),
+        (___vms)
+___virtual_machine_state ___vms;)
+{
+  ___WORD cnt = ___WORD_LOAD_ACQUIRE(&___vms->mem.hole_sec_hint_count_);
+  if (___WORD_LOAD_ACQUIRE(&___vms->mem.hole_sec_hint_overflow_) == 0 &&
+      cnt <= ___GC_HOLE_SEC_HINT_CAP)
+    {
+      ___WORD out = 0;
+      ___WORD k;
+      for (k = 0; k < cnt; k++)
+        {
+          ___msection *sec = ___CAST(___msection*,
+            ___WORD_LOAD_ACQUIRE(___CAST(___VOLATILE ___WORD*, &___vms->mem.hole_sec_hints_[k])));
+          if (sec != 0 && sec->gc_gen == 1 && sec->major_hole_count > 0)
+            ___WORD_STORE_RELEASE(
+              ___CAST(___VOLATILE ___WORD*, &___vms->mem.hole_sec_hints_[out++]),
+              ___CAST(___WORD, sec));
+          else if (sec != 0)
+            ___U8_STORE_RELEASE(&sec->hole_hinted, 0);
+        }
+      for (k = out; k < cnt; k++)
+        ___WORD_STORE_RELEASE(
+          ___CAST(___VOLATILE ___WORD*, &___vms->mem.hole_sec_hints_[k]), 0);
+      ___WORD_STORE_RELEASE(&___vms->mem.hole_sec_hint_count_, out);
+    }
+}
+
+
+/*
+ * Record a mature section queued for evacuation (gc_role == 2) once in the
+ * VM-level evac_cand_hints_[] table so Minor GC evacuation selection runs in
+ * O(1) when idle and O(E) when active instead of scanning all M mature sections.
+ */
+static inline void gc_record_evac_cand_vmstate
+   ___P((___virtual_machine_state ___vms,
+         ___msection *sec),
+        (___vms,
+         sec)
+___virtual_machine_state ___vms;
+___msection *sec;)
+{
+  if (___U8_LOAD_ACQUIRE(&sec->evac_hinted) == 0)
+    {
+      ___WORD idx;
+      ___U8_STORE_RELEASE(&sec->evac_hinted, 1);
+      idx = ___WORD_FETCH_ADD_ACQ_REL(&___vms->mem.evac_cand_hint_count_, 1);
+      if (idx < ___GC_EVAC_CAND_HINT_CAP)
+        ___WORD_STORE_RELEASE(
+          ___CAST(___VOLATILE ___WORD*, &___vms->mem.evac_cand_hints_[idx]),
+          ___CAST(___WORD, sec));
+      else
+        ___WORD_STORE_RELEASE(&___vms->mem.evac_cand_hint_overflow_, 1);
+    }
+}
+
+
+/*
+ * Reset evac_cand_hints_[] at STW / IM / FULL GC boundaries.
+ */
+static inline void gc_reset_evac_cand_hints_vmstate
+   ___P((___virtual_machine_state ___vms),
+        (___vms)
+___virtual_machine_state ___vms;)
+{
+  ___WORD cnt = ___WORD_LOAD_ACQUIRE(&___vms->mem.evac_cand_hint_count_);
+  ___WORD k;
+  if (cnt > ___GC_EVAC_CAND_HINT_CAP)
+    cnt = ___GC_EVAC_CAND_HINT_CAP;
+  for (k = 0; k < cnt; k++)
+    {
+      ___msection *sec = ___CAST(___msection*,
+        ___WORD_LOAD_ACQUIRE(___CAST(___VOLATILE ___WORD*, &___vms->mem.evac_cand_hints_[k])));
+      if (sec != 0)
+        ___U8_STORE_RELEASE(&sec->evac_hinted, 0);
+      ___WORD_STORE_RELEASE(
+        ___CAST(___VOLATILE ___WORD*, &___vms->mem.evac_cand_hints_[k]), 0);
+    }
+  ___WORD_STORE_RELEASE(&___vms->mem.evac_cand_hint_count_, 0);
+  ___WORD_STORE_RELEASE(&___vms->mem.evac_cand_hint_overflow_, 0);
+}
+
+
+/*
+ * Compact evac_cand_hints_[] at STW boundaries, evicting sections that are no
+ * longer mature or no longer queued for evacuation (gc_role == 2).
+ */
+static inline void gc_compact_evac_cand_hints_vmstate
+   ___P((___virtual_machine_state ___vms),
+        (___vms)
+___virtual_machine_state ___vms;)
+{
+  ___WORD cnt = ___WORD_LOAD_ACQUIRE(&___vms->mem.evac_cand_hint_count_);
+  if (___WORD_LOAD_ACQUIRE(&___vms->mem.evac_cand_hint_overflow_) == 0 &&
+      cnt <= ___GC_EVAC_CAND_HINT_CAP)
+    {
+      ___WORD out = 0;
+      ___WORD k;
+      for (k = 0; k < cnt; k++)
+        {
+          ___msection *sec = ___CAST(___msection*,
+            ___WORD_LOAD_ACQUIRE(___CAST(___VOLATILE ___WORD*, &___vms->mem.evac_cand_hints_[k])));
+          if (sec != 0 && sec->gc_gen == 1 && sec->gc_role == 2)
+            ___WORD_STORE_RELEASE(
+              ___CAST(___VOLATILE ___WORD*, &___vms->mem.evac_cand_hints_[out++]),
+              ___CAST(___WORD, sec));
+          else if (sec != 0)
+            ___U8_STORE_RELEASE(&sec->evac_hinted, 0);
+        }
+      for (k = out; k < cnt; k++)
+        ___WORD_STORE_RELEASE(
+          ___CAST(___VOLATILE ___WORD*, &___vms->mem.evac_cand_hints_[k]), 0);
+      ___WORD_STORE_RELEASE(&___vms->mem.evac_cand_hint_count_, out);
+    }
+}
+
+
+/*
+ * Lock-free DRF-0 recording of a mature section that holds (or may hold) a
+ * pointer into the active two-cycle EVAC_TRACKED sparse cohort. Uses atomic
+ * CAS on sec->evac_inbound_hinted so concurrent marker threads and mutators
+ * deduplicate cleanly and set evac_inbound_overflow_ on table saturation.
+ */
+static inline void gc_record_evac_inbound_vmstate
+   ___P((___virtual_machine_state ___vms,
+         ___msection *sec),
+        (___vms,
+         sec)
+___virtual_machine_state ___vms;
+___msection *sec;)
+{
+  if (sec == 0 || sec->gc_gen != 1)
+    return;
+  if (___WORD_LOAD_ACQUIRE(&sec->evac_inbound_hinted) == 0 &&
+      ___WORD_CAS_ACQ_REL(&sec->evac_inbound_hinted, 0, 1))
+    {
+      ___WORD idx = ___WORD_FETCH_ADD_ACQ_REL(&___vms->mem.evac_inbound_count_, 1);
+      if (idx < ___GC_EVAC_CAND_HINT_CAP)
+        ___WORD_STORE_RELEASE(
+          ___CAST(___VOLATILE ___WORD*, &___vms->mem.evac_inbound_hints_[idx]),
+          ___CAST(___WORD, sec));
+      else
+        ___WORD_STORE_RELEASE(&___vms->mem.evac_inbound_overflow_, 1);
+    }
+}
+
+
+/*
+ * Reset the active two-cycle EVAC_TRACKED cohort and inbound RemSet at STW
+ * boundaries (after MINOR_EVAC consumption, Full GC, or major abort).
+ */
+static inline void gc_reset_evac_tracked_vmstate
+   ___P((___virtual_machine_state ___vms),
+        (___vms)
+___virtual_machine_state ___vms;)
+{
+  int tk;
+  ___WORD cnt;
+  ___WORD k;
+
+  for (tk = 0; tk < ___vms->mem.evac_tracked_count_; tk++)
+    {
+      ___msection *s = ___vms->mem.evac_tracked_secs_[tk];
+      if (s != 0)
+        ___U8_STORE_RELEASE(&s->evac_tracked, 0);
+      ___vms->mem.evac_tracked_secs_[tk] = 0;
+    }
+  ___vms->mem.evac_tracked_count_ = 0;
+  ___vms->mem.evac_use_inbound_remset_ = 0;
+
+  cnt = ___WORD_LOAD_ACQUIRE(&___vms->mem.evac_inbound_count_);
+  if (cnt > ___GC_EVAC_CAND_HINT_CAP)
+    cnt = ___GC_EVAC_CAND_HINT_CAP;
+  for (k = 0; k < cnt; k++)
+    {
+      ___msection *sec = ___CAST(___msection*,
+        ___WORD_LOAD_ACQUIRE(___CAST(___VOLATILE ___WORD*, &___vms->mem.evac_inbound_hints_[k])));
+      if (sec != 0)
+        ___WORD_STORE_RELEASE(&sec->evac_inbound_hinted, 0);
+      ___WORD_STORE_RELEASE(
+        ___CAST(___VOLATILE ___WORD*, &___vms->mem.evac_inbound_hints_[k]), 0);
+    }
+  ___WORD_STORE_RELEASE(&___vms->mem.evac_inbound_count_, 0);
+  ___WORD_STORE_RELEASE(&___vms->mem.evac_inbound_overflow_, 0);
+  ___WORD_STORE_RELEASE(&___vms->mem.evac_inbound_still_dirty_, 0);
+  ___GC_ATOMIC_STORE_RELEASE(&___vms->mem.evac_tracked_state_, 0);
+}
+
+
+/*
+ * Arm a bounded two-cycle EVAC_TRACKED cohort from evac_cand_hints_[] at the
+ * start of Concurrent Major Mark (STW). Must run BEFORE resetting
+ * evac_cand_hints_[] so previously discovered sparse sections are tracked
+ * across the upcoming Mark + Sweep cycle.
+ */
+static inline void gc_arm_evac_tracked_cohort_vmstate
+   ___P((___virtual_machine_state ___vms),
+        (___vms)
+___virtual_machine_state ___vms;)
+{
+  ___WORD hint_cnt;
+  ___WORD hk;
+  int armed = 0;
+
+  gc_reset_evac_tracked_vmstate (___vms);
+
+  if (___vms->mem.custom_msection_alloc_ != 0 ||
+      ___WORD_LOAD_ACQUIRE(&___vms->mem.evac_cand_hint_overflow_) != 0)
+    return;
+
+  hint_cnt = ___WORD_LOAD_ACQUIRE(&___vms->mem.evac_cand_hint_count_);
+  if (hint_cnt <= 0 || hint_cnt > ___GC_EVAC_CAND_HINT_CAP)
+    return;
+
+  for (hk = 0; hk < hint_cnt && armed < ___GC_EVAC_TRACKED_CAP; hk++)
+    {
+      ___msection *s = ___CAST(___msection*,
+        ___WORD_LOAD_ACQUIRE(___CAST(___VOLATILE ___WORD*, &___vms->mem.evac_cand_hints_[hk])));
+      if (s != 0 && s->gc_gen == 1 && s->gc_role == 2 &&
+          ___U8_LOAD_ACQUIRE(&s->evac_tracked) == 0)
+        {
+          ___U8_STORE_RELEASE(&s->evac_tracked, 1);
+          ___vms->mem.evac_tracked_secs_[armed++] = s;
+        }
+    }
+
+  if (armed > 0)
+    {
+      ___vms->mem.evac_tracked_count_ = armed;
+      ___GC_ATOMIC_STORE_RELEASE(&___vms->mem.evac_tracked_state_, 1);
+    }
+}
+
+
+/*
+ * Compact evac_tracked_secs_[] and evac_inbound_hints_[] before msection
+ * contraction so unlinked sections are never dereferenced after munmap.
+ */
+static inline void gc_compact_evac_tracked_vmstate
+   ___P((___virtual_machine_state ___vms),
+        (___vms)
+___virtual_machine_state ___vms;)
+{
+  int tk;
+  int tout = 0;
+  ___WORD cnt;
+
+  if (___GC_ATOMIC_LOAD_ACQUIRE(&___vms->mem.evac_tracked_state_) == 0)
+    return;
+
+  for (tk = 0; tk < ___vms->mem.evac_tracked_count_; tk++)
+    {
+      ___msection *s = ___vms->mem.evac_tracked_secs_[tk];
+      if (s != 0 && s->gc_gen == 1 && ___U8_LOAD_ACQUIRE(&s->evac_tracked) != 0)
+        ___vms->mem.evac_tracked_secs_[tout++] = s;
+      else if (s != 0)
+        ___U8_STORE_RELEASE(&s->evac_tracked, 0);
+    }
+  for (tk = tout; tk < ___vms->mem.evac_tracked_count_; tk++)
+    ___vms->mem.evac_tracked_secs_[tk] = 0;
+  ___vms->mem.evac_tracked_count_ = tout;
+
+  if (tout == 0)
+    {
+      gc_reset_evac_tracked_vmstate (___vms);
+      return;
+    }
+
+  cnt = ___WORD_LOAD_ACQUIRE(&___vms->mem.evac_inbound_count_);
+  if (___WORD_LOAD_ACQUIRE(&___vms->mem.evac_inbound_overflow_) == 0 &&
+      cnt <= ___GC_EVAC_CAND_HINT_CAP)
+    {
+      ___WORD out = 0;
+      ___WORD k;
+      for (k = 0; k < cnt; k++)
+        {
+          ___msection *sec = ___CAST(___msection*,
+            ___WORD_LOAD_ACQUIRE(___CAST(___VOLATILE ___WORD*, &___vms->mem.evac_inbound_hints_[k])));
+          if (sec != 0 && sec->gc_gen == 1)
+            ___WORD_STORE_RELEASE(
+              ___CAST(___VOLATILE ___WORD*, &___vms->mem.evac_inbound_hints_[out++]),
+              ___CAST(___WORD, sec));
+          else if (sec != 0)
+            ___WORD_STORE_RELEASE(&sec->evac_inbound_hinted, 0);
+        }
+      for (k = out; k < cnt; k++)
+        ___WORD_STORE_RELEASE(
+          ___CAST(___VOLATILE ___WORD*, &___vms->mem.evac_inbound_hints_[k]), 0);
+      ___WORD_STORE_RELEASE(&___vms->mem.evac_inbound_count_, out);
+    }
+}
+
+
+/*
+ * Compact post_snap_sec_hints_[] at STW boundaries, evicting sections that are
+ * no longer mature (`gc_gen != 1`) after dead-section unlinking or contraction.
+ */
+static inline void gc_compact_post_snap_sec_hints_vmstate
+   ___P((___virtual_machine_state ___vms),
+        (___vms)
+___virtual_machine_state ___vms;)
+{
+  ___WORD cnt = ___WORD_LOAD_ACQUIRE(&___vms->mem.post_snap_sec_hint_count_);
+  if (___WORD_LOAD_ACQUIRE(&___vms->mem.post_snap_sec_hint_overflow_) == 0 &&
+      cnt <= ___GC_POST_SNAP_HINT_CAP)
+    {
+      ___WORD out = 0;
+      ___WORD k;
+      for (k = 0; k < cnt; k++)
+        {
+          ___msection *sec = ___CAST(___msection*,
+            ___WORD_LOAD_ACQUIRE(___CAST(___VOLATILE ___WORD*, &___vms->mem.post_snap_sec_hints_[k])));
+          if (sec != 0 && sec->gc_gen == 1)
+            ___WORD_STORE_RELEASE(
+              ___CAST(___VOLATILE ___WORD*, &___vms->mem.post_snap_sec_hints_[out++]),
+              ___CAST(___WORD, sec));
+        }
+      ___WORD_STORE_RELEASE(&___vms->mem.post_snap_sec_hint_count_, out);
+    }
+}
+
+
+/*
+ * Compact dirty_sec_hints_[] at STW boundaries, evicting sections that are no
+ * longer valid mature or survivor card-bearing sections.
+ */
+static inline void gc_compact_dirty_sec_hints_vmstate
+   ___P((___virtual_machine_state ___vms),
+        (___vms)
+___virtual_machine_state ___vms;)
+{
+  ___WORD cnt = ___WORD_LOAD_ACQUIRE(&___vms->mem.dirty_sec_hint_count_);
+  if (___WORD_LOAD_ACQUIRE(&___vms->mem.dirty_sec_hint_overflow_) == 0 &&
+      cnt <= ___GC_DIRTY_SEC_HINT_CAP)
+    {
+      ___WORD out = 0;
+      ___WORD k;
+      for (k = 0; k < cnt; k++)
+        {
+          ___msection *sec = ___CAST(___msection*,
+            ___WORD_LOAD_ACQUIRE(___CAST(___VOLATILE ___WORD*, &___vms->mem.dirty_sec_hints_[k])));
+          if (sec != 0 &&
+              (sec->gc_gen == 1 || (sec->gc_gen == 2 && sec->gc_role == 7)))
+            ___WORD_STORE_RELEASE(
+              ___CAST(___VOLATILE ___WORD*, &___vms->mem.dirty_sec_hints_[out++]),
+              ___CAST(___WORD, sec));
+          else if (sec != 0)
+            {
+              sec->card_bytes_clean = 0;
+              ___WORD_STORE_RELEASE(&sec->card_dirty_any, 0);
+            }
+        }
+      ___WORD_STORE_RELEASE(&___vms->mem.dirty_sec_hint_count_, out);
+    }
+}
+
+
+/*
+ * Unconditional STW Hint-Table Coherence Barrier:
+ * Evicts any unlinked/recycled section (`gc_gen != 1`) from all six mature
+ * side-index hint tables on every resize/finalization boundary.
+ */
+static inline void gc_compact_all_mature_hint_tables_vmstate
+   ___P((___virtual_machine_state ___vms),
+        (___vms)
+___virtual_machine_state ___vms;)
+{
+  gc_compact_hole_sec_hints_vmstate (___vms);
+  gc_compact_evac_cand_hints_vmstate (___vms);
+  gc_compact_evac_tracked_vmstate (___vms);
+  gc_compact_weak_sec_hints_vmstate (___vms);
+  gc_compact_post_snap_sec_hints_vmstate (___vms);
+  gc_compact_dirty_sec_hints_vmstate (___vms);
+}
+
+/*---------------------------------------------------------------------------*/

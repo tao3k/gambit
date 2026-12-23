@@ -21,7 +21,10 @@
        else
          ___RETN_GET_FS_LINK(ra,fs,link)
 
-       ___BODY_AS(frame,___tFRAME)[fs-i+1] = val;  /* what if i==link and frame is first in section???? */
+       {
+         ___WORD *___fslot = &___BODY_AS(frame,___tFRAME)[fs-i+1];
+         ___GC_STORE_SLOT(___ps, frame, ___fslot, val);
+       }
      }
    else
      {
@@ -161,8 +164,8 @@ end-of-code
          ___RESULT = ___FAL;
        else
          {
-           ___CONTINUATION_FRAME_FIELD(cont) = next_frame;
-           ___CONTINUATION_DENV_FIELD(cont) = denv;
+           ___GC_STORE_SLOT_ALWAYS(___ps, cont, &___CONTINUATION_FRAME_FIELD(cont), next_frame);
+           ___GC_STORE_SLOT(___ps, cont, &___CONTINUATION_DENV_FIELD(cont), denv);
            ___RESULT = cont;
          }
      }
@@ -201,8 +204,8 @@ end-of-code
          ___RESULT = ___FAL;
        else
          {
-           ___CONTINUATION_FRAME_FIELD(cont) = next_frame;
-           ___CONTINUATION_DENV_FIELD(cont) = denv;
+           ___GC_STORE_SLOT_ALWAYS(___ps, cont, &___CONTINUATION_FRAME_FIELD(cont), next_frame);
+           ___GC_STORE_SLOT(___ps, cont, &___CONTINUATION_DENV_FIELD(cont), denv);
            ___RESULT = cont;
          }
      }

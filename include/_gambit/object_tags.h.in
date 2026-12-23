@@ -142,7 +142,7 @@
 #endif
 #endif
 
-#if defined(___FLONUM_SELF_TAGGING_TAGS) && !(__clang__ || ___GNUC_VERSION)
+#if defined(___FLONUM_SELF_TAGGING_TAGS) && !(defined(__clang__) || ___GNUC_VERSION)
 /* can't use float self-tagging because ({...}) syntax is not supported */
 #undef ___FLONUM_SELF_TAGGING_TAGS
 #define ___FLONUM_SELF_TAGGING_TAGS 0
@@ -595,7 +595,7 @@ ___TESTMASK(obj,___MASK(___WORD,tb),tag)
 #define ___REF_UNUSED   ___UNUSED
 #define ___REF_DELETED  ___DELETED
 #define ___REF_FIX(x)___FIX(x)
-#if ___FIX_WIDTH == 30
+#if defined(___FIX_WIDTH) && ___FIX_WIDTH == 30
 #define ___REF_BIGFIX(i,x)___REF_SUB(i)
 #else
 #define ___REF_BIGFIX(i,x) ((x)>=___MIN_FIX&&(x)<=___MAX_FIX) ? ___REF_FIX(x) : ___REF_SUB(i)

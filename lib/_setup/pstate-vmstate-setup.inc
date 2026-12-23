@@ -379,6 +379,7 @@ ___EXP_FUNC(void,___set_min_heap)
 ___SIZE_T bytes;)
 {
   ___GSTATE->setup_params.min_heap = bytes;
+  ___GSTATE->mem.min_heap_explicit = (bytes != 0);
 }
 
 
@@ -409,6 +410,7 @@ ___EXP_FUNC(void,___set_live_percent)
 int percent;)
 {
   ___GSTATE->setup_params.live_percent = percent;
+  ___GSTATE->mem.live_percent_explicit = (percent > 0 && percent <= 100);
 }
 
 

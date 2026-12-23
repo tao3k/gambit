@@ -15,6 +15,12 @@
 #define alloc_heap_limit        ___PSTATE_MEM(alloc_heap_limit_)
 #define alloc_heap_chunk_start  ___PSTATE_MEM(alloc_heap_chunk_start_)
 #define alloc_heap_chunk_limit  ___PSTATE_MEM(alloc_heap_chunk_limit_)
+#define surv_msection           ___PSTATE_MEM(surv_msection_)
+#define surv_heap_start         ___PSTATE_MEM(surv_heap_start_)
+#define surv_heap_ptr           ___PSTATE_MEM(surv_heap_ptr_)
+#define surv_heap_limit         ___PSTATE_MEM(surv_heap_limit_)
+#define surv_heap_chunk_start   ___PSTATE_MEM(surv_heap_chunk_start_)
+#define surv_heap_chunk_limit   ___PSTATE_MEM(surv_heap_chunk_limit_)
 
 #ifndef ___SINGLE_THREADED_VMS
 #define heap_chunks_to_scan_lock ___PSTATE_MEM(heap_chunks_to_scan_lock_)
@@ -26,6 +32,8 @@
 #define scan_ptr                ___PSTATE_MEM(scan_ptr_)
 #define still_objs_to_scan      ___PSTATE_MEM(still_objs_to_scan_)
 #define still_objs              ___PSTATE_MEM(still_objs_)
+#define young_still_objs        ___PSTATE_MEM(young_still_objs_)
+#define gc_triggered_by_limit   ___PSTATE_MEM(gc_triggered_by_limit_)
 #define words_still_objs        ___PSTATE_MEM(words_still_objs_)
 #define words_still_objs_deferred ___PSTATE_MEM(words_still_objs_deferred_)
 #define bytes_allocated_minus_occupied ___PSTATE_MEM(bytes_allocated_minus_occupied_)
@@ -34,6 +42,12 @@
 #define nonexecutable_wills     ___PSTATE_MEM(nonexecutable_wills_)
 #define executable_wills        ___PSTATE_MEM(executable_wills_)
 #define reached_gc_hash_tables  ___PSTATE_MEM(reached_gc_hash_tables_)
+/* Special-tagged end sentinel disjoint from idle ___FIX(0) and aligned body*. */
+#define ___GCHASHTABLE_LIST_END ___FAL
+#if defined(__STDC_VERSION__) && __STDC_VERSION__ >= 201112L
+_Static_assert(___GCHASHTABLE_LIST_END != ___FIX(0),
+               "___GCHASHTABLE_LIST_END must be disjoint from idle ___FIX(0)");
+#endif
 #define words_prev_msections    ___PSTATE_MEM(words_prev_msections_)
 #define stack_fudge_used        ___PSTATE_MEM(stack_fudge_used_)
 #define heap_fudge_used         ___PSTATE_MEM(heap_fudge_used_)
@@ -81,6 +95,30 @@
 
 #define custom_msection_alloc   ___VMSTATE_MEM(custom_msection_alloc_)
 
+#define nb_msections_mature     ___VMSTATE_MEM(nb_msections_mature_)
+#define nb_msections_survivor   ___VMSTATE_MEM(nb_msections_survivor_)
+#define survivor_head           ___VMSTATE_MEM(survivor_head_)
+#define young_head              ___VMSTATE_MEM(young_head_)
+#define occupied_words_mature_movable ___VMSTATE_MEM(occupied_words_mature_movable_)
+#define occupied_words_survivor ___VMSTATE_MEM(occupied_words_survivor_)
+#define gc_is_minor             ___VMSTATE_MEM(gc_is_minor_)
+
+/* Collection modes stored in gc_is_minor_. */
+#define ___GC_MODE_FULL            0
+#define ___GC_MODE_MINOR           1
+#define ___GC_MODE_ESCALATE_FULL   2
+#define ___GC_MODE_MINOR_EVAC      3
+#define ___GC_MODE_FULL_IMMIX      4
+
+/* Orthogonal major-mark bit in base[___STILL_MARK] (bits 0..1 hold gen/dirty). */
+#define ___STILL_MAJOR_MARK_BIT    4
+
+/* Leaf subtypes (___sFOREIGN..___sBIGNUM) hold zero Scheme object pointers. */
+static inline ___BOOL ___subtype_has_scmobj_ptrs(int subtype)
+{
+  return subtype < ___sFOREIGN;
+}
+
 /* words occupied by this processor by movable objects */
 
 #define words_movable_objs(ps) \
@@ -91,9 +129,9 @@
 /* bytes occupied by this processor */
 
 #define bytes_occupied(ps) \
-(___CAST(___F64,ps->mem.words_still_objs_ \
-                + ps->mem.words_still_objs_deferred_ \
-                + words_movable_objs(___ps)) * ___WS)
+(___CAST(___F64,(ps)->mem.words_still_objs_ \
+                + (ps)->mem.words_still_objs_deferred_ \
+                + words_movable_objs(ps)) * ___WS)
 
 /*---------------------------------------------------------------------------*/
 
@@ -217,9 +255,45 @@
 #define compute_msection_size(nb_sections) \
 (___CAST(___SIZE_TS,nb_sections) * ___MSECTION_SIZE)
 
+#define compute_parallel_gc_reserve() \
+((___VMSTATE_FROM_PSTATE(___ps)->processor_count > 1 && \
+  ___GSTATE->setup_params.max_heap == 0 && \
+  the_msections->nb_sections > \
+    nb_msections_mature + nb_msections_survivor + \
+    compute_nb_msections_min(___VMSTATE_FROM_PSTATE(___ps)->processor_count) + \
+    gc_smp_nursery_headroom(___VMSTATE_FROM_PSTATE(___ps)->processor_count)) \
+ ? compute_msection_size(gc_smp_nursery_headroom(___VMSTATE_FROM_PSTATE(___ps)->processor_count) >> 1) \
+ : 0)
+
+#define compute_full_eden_copy_reserve() \
+(((___GSTATE->mem.min_heap_explicit != 0 || \
+   ___WORD_LOAD_RELAXED(&___VMSTATE_FROM_PSTATE(___ps)->mem.nb_msections_full_eden_) >= 64) && \
+  ___WORD_LOAD_RELAXED(&___VMSTATE_FROM_PSTATE(___ps)->mem.nb_msections_full_eden_) > 0) \
+ ? compute_msection_size(___WORD_LOAD_RELAXED(&___VMSTATE_FROM_PSTATE(___ps)->mem.nb_msections_full_eden_) >> 2) \
+ : 0)
+
+static inline int gc_int_load_relaxed (___VOLATILE int *p)
+{
+#if defined(__GNUC__) || defined(__clang__)
+  return __atomic_load_n (p, __ATOMIC_RELAXED);
+#else
+  return *p;
+#endif
+}
+
+static inline void gc_int_store_relaxed (___VOLATILE int *p, int v)
+{
+#if defined(__GNUC__) || defined(__clang__)
+  __atomic_store_n (p, v, __ATOMIC_RELAXED);
+#else
+  *p = v;
+#endif
+}
+
 #define compute_free_heap_space_approximately() \
-(heap_size - compute_msection_size(nb_msections_assigned) \
- - occupied_words_still - overflow_reserve)
+(heap_size - compute_msection_size(gc_int_load_relaxed(&nb_msections_assigned)) \
+ - occupied_words_still - overflow_reserve - compute_parallel_gc_reserve() \
+ - compute_full_eden_copy_reserve())
 
 #define compute_free_heap_space_in_msections(nb_sections) \
 (compute_msection_space(nb_sections - nb_msections_stacks) \

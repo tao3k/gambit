@@ -1,0 +1,654 @@
+/*---------------------------------------------------------------------------*/
+
+/*
+ * Barriered GC hash table operations (ref, set, union-find, rehash) plus
+ * legacy ABI wrappers preserving binary compatibility.
+ */
+
+#define GCHT_SET_SLOT_PS(ps, ht, idx, val) \
+  do { \
+    ___SCMOBJ ___ht_v = (val); \
+    ___WORD *___ht_s = &___FIELD(WEAK, (ht), (idx)); \
+    if ((ps) != 0) \
+      ___GC_STORE_SLOT((ps), (ht), ___ht_s, ___ht_v); \
+    else if (___MEM_ALLOCATED(___ht_v)) \
+      ___WORD_STORE_RELEASE(___CAST(___VOLATILE ___WORD*, ___ht_s), ___ht_v); \
+    else \
+      ___WORD_STORE_RELAXED(___CAST(___VOLATILE ___WORD*, ___ht_s), ___ht_v); \
+  } while (0)
+
+
+___HIDDEN void gc_hash_table_rehash_barriered_ps
+   ___P((___processor_state ___ps,
+         ___SCMOBJ ht),
+        (___ps,
+         ht)
+___processor_state ___ps;
+___SCMOBJ ht;)
+{
+  ___SIZE_TS size2 = ___INT(___GCHASHTABLELENGTH(ht)) - ___GCHASHTABLE_KEY0;
+  ___WORD *keys_start = &___FIELD(WEAK, ht, ___GCHASHTABLE_KEY0);
+
+  gc_hash_table_rehash_in_situ (ht);
+
+  /* Dirty all cards covered by the rehashed table AFTER entries move so any
+   * young key/value relocated onto a previously clean card is traced on Minor GC. */
+  if (___ps != 0 && size2 > 0)
+    ___gc_write_barrier_range (___ps, ht, keys_start, size2);
+}
+
+
+___HIDDEN void gc_hash_table_rehash_exclusive_ps
+   ___P((___processor_state ___ps,
+         ___SCMOBJ ht),
+        (___ps,
+         ht)
+___processor_state ___ps;
+___SCMOBJ ht;)
+{
+  ___VOLATILE ___WORD *flags_ptr =
+    ___CAST(___VOLATILE ___WORD*, &___GCHASHTABLE_FLAGS_FIELD(ht));
+
+  for (;;)
+    {
+      ___WORD flags = ___WORD_LOAD_ACQUIRE(flags_ptr);
+      if (___FIXZEROP(___FIXAND(flags,
+                                ___FIX(___GCHASHTABLE_FLAG_KEY_MOVED |
+                                       ___GCHASHTABLE_FLAG_REHASHING))))
+        return;
+      if (!___FIXZEROP(___FIXAND(flags,
+                                 ___FIX(___GCHASHTABLE_FLAG_REHASHING))))
+        {
+          ___CPU_RELAX();
+          continue;
+        }
+      if (___WORD_CAS_ACQUIRE(flags_ptr,
+                              flags,
+                              ___FIXIOR(flags, ___FIX(___GCHASHTABLE_FLAG_REHASHING))))
+        {
+          gc_hash_table_rehash_barriered_ps (___ps, ht);
+          return;
+        }
+    }
+}
+
+
+___EXP_FUNC(___SCMOBJ,___gc_hash_table_ref_ps)
+   ___P((___processor_state ___ps,
+         ___SCMOBJ ht,
+         ___SCMOBJ key),
+        (___ps,
+         ht,
+         key)
+___processor_state ___ps;
+___SCMOBJ ht;
+___SCMOBJ key;)
+{
+  int size2;
+  int probe2;
+  int step2;
+  ___SCMOBJ obj;
+  ___SCMOBJ result = ___UNUSED;
+  ___BOOL pinned = 0;
+  ___VOLATILE ___WORD *flags_ptr =
+    ___CAST(___VOLATILE ___WORD*, &___GCHASHTABLE_FLAGS_FIELD(ht));
+  ___WORD flags = ___WORD_LOAD_ACQUIRE(flags_ptr);
+
+  if (!___FIXZEROP(___FIXAND(flags,
+                             ___FIX(___GCHASHTABLE_FLAG_KEY_MOVED |
+                                    ___GCHASHTABLE_FLAG_REHASHING))))
+    {
+      for (;;)
+        {
+          flags = ___WORD_LOAD_ACQUIRE(flags_ptr);
+          if (___FIXZEROP(___FIXAND(flags,
+                                    ___FIX(___GCHASHTABLE_FLAG_KEY_MOVED |
+                                           ___GCHASHTABLE_FLAG_REHASHING))))
+            break;
+          if (!___FIXZEROP(___FIXAND(flags,
+                                     ___FIX(___GCHASHTABLE_FLAG_REHASHING))))
+            {
+              ___CPU_RELAX();
+              continue;
+            }
+          if ((___INT(flags) >> ___GCHASHTABLE_CURSOR_SHIFT) == 0)
+            {
+              ___WORD want =
+                ___FIXIOR(flags, ___FIX(___GCHASHTABLE_FLAG_REHASHING));
+              if (___WORD_CAS_ACQUIRE(flags_ptr, flags, want))
+                {
+                  gc_hash_table_rehash_barriered_ps (___ps, ht);
+                  break;
+                }
+            }
+          else
+            {
+              ___WORD want =
+                ___FIXADD(flags, ___FIX(___GCHASHTABLE_CURSOR_UNIT));
+              if (___WORD_CAS_ACQUIRE(flags_ptr, flags, want))
+                {
+                  pinned = 1;
+                  break;
+                }
+            }
+        }
+    }
+
+  size2 = ___INT(___GCHASHTABLELENGTH(ht)) - ___GCHASHTABLE_KEY0;
+  ___GCHASHTABLE_HASH_STEP(probe2, step2, key, size2>>1);
+  probe2 <<= 1;
+  step2 <<= 1;
+  obj = ___FIELD(WEAK,ht, probe2+___GCHASHTABLE_KEY0);
+
+  if (___EQP(obj,key))
+    result = ___FIELD(WEAK, ht, probe2+___GCHASHTABLE_VAL0);
+  else if (!___EQP(obj,___UNUSED))
+    {
+      for (;;)
+        {
+          probe2 -= step2;
+          if (probe2 < 0)
+            probe2 += size2;
+          obj = ___FIELD(WEAK, ht, probe2+___GCHASHTABLE_KEY0);
+
+          if (___EQP(obj,key))
+            {
+              result = ___FIELD(WEAK, ht, probe2+___GCHASHTABLE_VAL0);
+              break;
+            }
+          else if (___EQP(obj,___UNUSED))
+            break;
+        }
+    }
+
+  if (pinned)
+    {
+      if (___EQP(result, ___UNUSED))
+        {
+          int i;
+          for (i=0; i<size2; i+=2)
+            if (___EQP(___FIELD(WEAK, ht, i+___GCHASHTABLE_KEY0), key))
+              {
+                result = ___FIELD(WEAK, ht, i+___GCHASHTABLE_VAL0);
+                break;
+              }
+        }
+      ___WORD_FETCH_ADD_RELEASE(flags_ptr,
+                                -___FIX(___GCHASHTABLE_CURSOR_UNIT));
+    }
+
+  return result;
+}
+
+
+___SCMOBJ ___gc_hash_table_ref
+   ___P((___SCMOBJ ht,
+         ___SCMOBJ key),
+        (ht,
+         key)
+___SCMOBJ ht;
+___SCMOBJ key;)
+{
+  return ___gc_hash_table_ref_ps (0, ht, key);
+}
+
+
+___EXP_FUNC(___SCMOBJ,___gc_hash_table_set_ps)
+   ___P((___processor_state ___ps,
+         ___SCMOBJ ht,
+         ___SCMOBJ key,
+         ___SCMOBJ val),
+        (___ps,
+         ht,
+         key,
+         val)
+___processor_state ___ps;
+___SCMOBJ ht;
+___SCMOBJ key;
+___SCMOBJ val;)
+{
+  int size2;
+  int probe2;
+  int step2;
+  ___SCMOBJ obj;
+
+  gc_hash_table_rehash_exclusive_ps (___ps, ht);
+  if (___ps != 0)
+    ___ps->mem.young_weak_alloc_ = 1;
+
+  size2 = ___INT(___GCHASHTABLELENGTH(ht)) - ___GCHASHTABLE_KEY0;
+  ___GCHASHTABLE_HASH_STEP(probe2, step2, key, size2>>1);
+  probe2 <<= 1;
+  step2 <<= 1;
+  obj = ___FIELD(WEAK, ht, probe2+___GCHASHTABLE_KEY0);
+
+  if (!___EQP(val,___ABSENT))
+    {
+      if (___EQP(obj,key))
+        {
+        replace_entry:
+          GCHT_SET_SLOT_PS(___ps, ht, probe2+___GCHASHTABLE_VAL0, val);
+        }
+      else if (___EQP(obj,___UNUSED))
+        {
+        add_entry:
+          GCHT_SET_SLOT_PS(___ps, ht, probe2+___GCHASHTABLE_KEY0, key);
+          GCHT_SET_SLOT_PS(___ps, ht, probe2+___GCHASHTABLE_VAL0, val);
+          ___WORD_STORE_RELAXED(
+            ___CAST(___VOLATILE ___WORD*, &___GCHASHTABLE_COUNT_FIELD(ht)),
+            ___FIXADD(___GCHASHTABLE_COUNT_FIELD(ht), ___FIX(1)));
+          {
+            ___SCMOBJ ___ht_free =
+              ___FIXSUB(___GCHASHTABLE_FREE_FIELD(ht), ___FIX(1));
+            ___WORD_STORE_RELAXED(
+              ___CAST(___VOLATILE ___WORD*, &___GCHASHTABLE_FREE_FIELD(ht)),
+              ___ht_free);
+            if (___FIXNEGATIVEP(___ht_free))
+              return ___TRU;
+          }
+        }
+      else
+        {
+          int deleted2 = -1;
+
+          for (;;)
+            {
+              if (deleted2 < 0 && ___EQP(obj,___DELETED))
+                deleted2 = probe2;
+
+              probe2 -= step2;
+              if (probe2 < 0)
+                probe2 += size2;
+              obj = ___FIELD(WEAK, ht, probe2+___GCHASHTABLE_KEY0);
+
+              if (___EQP(obj,key))
+                goto replace_entry;
+
+              if (___EQP(obj,___UNUSED))
+                {
+                  if (deleted2 < 0)
+                    goto add_entry;
+
+                  GCHT_SET_SLOT_PS(___ps, ht, deleted2+___GCHASHTABLE_KEY0, key);
+                  GCHT_SET_SLOT_PS(___ps, ht, deleted2+___GCHASHTABLE_VAL0, val);
+                  ___WORD_STORE_RELAXED(
+                    ___CAST(___VOLATILE ___WORD*, &___GCHASHTABLE_COUNT_FIELD(ht)),
+                    ___FIXADD(___GCHASHTABLE_COUNT_FIELD(ht), ___FIX(1)));
+
+                  break;
+                }
+            }
+        }
+    }
+  else
+    {
+      if (___EQP(obj,key))
+        {
+        delete_entry:
+          GCHT_SET_SLOT_PS(___ps, ht, probe2+___GCHASHTABLE_KEY0, ___DELETED);
+          GCHT_SET_SLOT_PS(___ps, ht, probe2+___GCHASHTABLE_VAL0, ___UNUSED);
+          {
+            ___SCMOBJ ___ht_cnt =
+              ___FIXSUB(___GCHASHTABLE_COUNT_FIELD(ht), ___FIX(1));
+            ___WORD_STORE_RELAXED(
+              ___CAST(___VOLATILE ___WORD*, &___GCHASHTABLE_COUNT_FIELD(ht)),
+              ___ht_cnt);
+            if (___FIXLT(___ht_cnt, ___GCHASHTABLE_MIN_COUNT_FIELD(ht)))
+              return ___TRU;
+          }
+        }
+      else if (!___EQP(obj,___UNUSED))
+        {
+          for (;;)
+            {
+              probe2 -= step2;
+              if (probe2 < 0)
+                probe2 += size2;
+              obj = ___FIELD(WEAK, ht, probe2+___GCHASHTABLE_KEY0);
+
+              if (___EQP(obj,key))
+                goto delete_entry;
+
+              if (___EQP(obj,___UNUSED))
+                break;
+            }
+        }
+    }
+
+  return ___FAL;
+}
+
+
+___SCMOBJ ___gc_hash_table_set
+   ___P((___SCMOBJ ht,
+         ___SCMOBJ key,
+         ___SCMOBJ val),
+        (ht,
+         key,
+         val)
+___SCMOBJ ht;
+___SCMOBJ key;
+___SCMOBJ val;)
+{
+  return ___gc_hash_table_set_ps (0, ht, key, val);
+}
+
+
+#define FIND_COMPRESS_KEY(ps,key,key_probe2,key_step2,obj,k,k_probe2,k_prev2,k_step2,o,k_p2) \
+do {                                                                          \
+  ___GCHASHTABLE_HASH_STEP(key_probe2,key_step2,key,size2>>1);                \
+  key_probe2 <<= 1;                                                           \
+  key_step2 <<= 1;                                                            \
+  obj = ___FIELD(WEAK, ht, key_probe2+___GCHASHTABLE_KEY0);                   \
+                                                                              \
+  while (!(___EQP(obj,key) || ___EQP(obj,___UNUSED)))                         \
+    {                                                                         \
+      key_probe2 -= key_step2;                                                \
+      if (key_probe2 < 0)                                                     \
+        key_probe2 += size2;                                                  \
+      obj = ___FIELD(WEAK, ht, key_probe2+___GCHASHTABLE_KEY0);               \
+    }                                                                         \
+                                                                              \
+  if (___EQP(obj,key))                                                        \
+    {                                                                         \
+      k = ___FIELD(WEAK, ht, key_probe2+___GCHASHTABLE_VAL0);                 \
+                                                                              \
+      if (___SPECIALP(k))                                                     \
+        {                                                                     \
+          k_probe2 = key_probe2;                                              \
+        }                                                                     \
+      else                                                                    \
+        {                                                                     \
+          ___SCMOBJ k_prev2 = key_probe2;                                     \
+                                                                              \
+          for (;;)                                                            \
+            {                                                                 \
+              if (___FIXNUMP(k))                                              \
+                {                                                             \
+                  k_probe2 = ___INT(k);                                       \
+                }                                                             \
+              else                                                            \
+                {                                                             \
+                  ___SCMOBJ o;                                                \
+                  ___SCMOBJ k_step2;                                          \
+                  ___GCHASHTABLE_HASH_STEP(k_probe2,k_step2,k,size2>>1);      \
+                  k_probe2 <<= 1;                                             \
+                  k_step2 <<= 1;                                              \
+                  o = ___FIELD(WEAK, ht, k_probe2+___GCHASHTABLE_KEY0);       \
+                                                                              \
+                  while (!___EQP(o,k))                                        \
+                    {                                                         \
+                      k_probe2 -= k_step2;                                    \
+                      if (k_probe2 < 0)                                       \
+                        k_probe2 += size2;                                    \
+                      o = ___FIELD(WEAK, ht, k_probe2+___GCHASHTABLE_KEY0);   \
+                    }                                                         \
+                }                                                             \
+                                                                              \
+              k = ___FIELD(WEAK, ht, k_probe2+___GCHASHTABLE_VAL0);           \
+                                                                              \
+              if (___SPECIALP(k))                                             \
+                break;                                                        \
+                                                                              \
+              GCHT_SET_SLOT_PS((ps), ht, k_probe2+___GCHASHTABLE_VAL0, ___FIX(k_prev2)); \
+              k_prev2 = k_probe2;                                             \
+            }                                                                 \
+                                                                              \
+          for (;;)                                                            \
+            {                                                                 \
+              ___SCMOBJ k_p2 = ___INT(___FIELD(WEAK, ht, k_prev2+___GCHASHTABLE_VAL0)); \
+              GCHT_SET_SLOT_PS((ps), ht, k_prev2+___GCHASHTABLE_VAL0, ___FIX(k_probe2)); \
+              if (k_prev2 == key_probe2)                                      \
+                break;                                                        \
+              k_prev2 = k_p2;                                                 \
+            }                                                                 \
+        }                                                                     \
+    }                                                                         \
+ } while (0)
+
+
+___EXP_FUNC(___SCMOBJ,___gc_hash_table_union_find_ps)
+   ___P((___processor_state ___ps,
+         ___SCMOBJ ht,
+         ___SCMOBJ key1,
+         ___SCMOBJ key2,
+         ___BOOL find),
+        (___ps,
+         ht,
+         key1,
+         key2,
+         find)
+___processor_state ___ps;
+___SCMOBJ ht;
+___SCMOBJ key1;
+___SCMOBJ key2;
+___BOOL find;)
+{
+  int size2;
+  ___SCMOBJ key1_probe2;
+  ___SCMOBJ key1_step2;
+  ___SCMOBJ key2_probe2;
+  ___SCMOBJ key2_step2;
+  ___SCMOBJ allocated;
+  ___SCMOBJ obj1;
+  ___SCMOBJ obj2;
+  ___SCMOBJ k1 = ___FIX(0);
+  ___SCMOBJ k1_probe2 = ___FIX(0);
+  ___SCMOBJ k2 = ___FIX(0);
+  ___SCMOBJ k2_probe2 = ___FIX(0);
+
+  gc_hash_table_rehash_exclusive_ps (___ps, ht);
+  if (___ps != 0)
+    ___ps->mem.young_weak_alloc_ = 1;
+
+  size2 = ___INT(___GCHASHTABLELENGTH(ht)) - ___GCHASHTABLE_KEY0;
+
+  FIND_COMPRESS_KEY(___ps,
+                    key1,
+                    key1_probe2,
+                    key1_step2,
+                    obj1,
+                    k1,
+                    k1_probe2,
+                    k1_prev2,
+                    k1_step2,
+                    o1,
+                    k1_p2);
+
+  FIND_COMPRESS_KEY(___ps,
+                    key2,
+                    key2_probe2,
+                    key2_step2,
+                    obj2,
+                    k2,
+                    k2_probe2,
+                    k2_prev2,
+                    k2_step2,
+                    o2,
+                    k2_p2);
+
+  if (___EQP(obj1,key1))
+    {
+      if (___EQP(obj2,key2))
+        {
+          if (k1_probe2 == k2_probe2)
+            return ___FIX(0);
+
+          if (find)
+            return ___FIX(1);
+
+          k1 = ___INT(k1);
+          k2 = ___INT(k2);
+
+          if (k1 > k2)
+            {
+              GCHT_SET_SLOT_PS(___ps, ht, k1_probe2+___GCHASHTABLE_VAL0, ___SPECIAL(k1+k2));
+              GCHT_SET_SLOT_PS(___ps, ht, k2_probe2+___GCHASHTABLE_VAL0, ___FIX(k1_probe2));
+            }
+          else
+            {
+              GCHT_SET_SLOT_PS(___ps, ht, k2_probe2+___GCHASHTABLE_VAL0, ___SPECIAL(k1+k2));
+              GCHT_SET_SLOT_PS(___ps, ht, k1_probe2+___GCHASHTABLE_VAL0, ___FIX(k2_probe2));
+            }
+
+          return ___FIX(1);
+        }
+      else
+        {
+          if (find)
+            return ___FIX(3);
+
+          k1 = ___INT(k1);
+
+          GCHT_SET_SLOT_PS(___ps, ht, k1_probe2+___GCHASHTABLE_VAL0, ___SPECIAL(k1+1));
+          GCHT_SET_SLOT_PS(___ps, ht, key2_probe2+___GCHASHTABLE_KEY0, key2);
+          GCHT_SET_SLOT_PS(___ps, ht, key2_probe2+___GCHASHTABLE_VAL0, ___FIX(k1_probe2));
+          allocated = 1;
+        }
+    }
+  else
+    {
+      if (___EQP(obj2,key2))
+        {
+          if (find)
+            return ___FIX(3);
+
+          k2 = ___INT(k2);
+
+          GCHT_SET_SLOT_PS(___ps, ht, k2_probe2+___GCHASHTABLE_VAL0, ___SPECIAL(k2+1));
+          GCHT_SET_SLOT_PS(___ps, ht, key1_probe2+___GCHASHTABLE_KEY0, key1);
+          GCHT_SET_SLOT_PS(___ps, ht, key1_probe2+___GCHASHTABLE_VAL0, ___FIX(k2_probe2));
+          allocated = 1;
+        }
+      else
+        {
+          if (find)
+            return ___FIX(5);
+
+          GCHT_SET_SLOT_PS(___ps, ht, key1_probe2+___GCHASHTABLE_KEY0, key1);
+          GCHT_SET_SLOT_PS(___ps, ht, key1_probe2+___GCHASHTABLE_VAL0, ___SPECIAL(2));
+
+          if (key1_probe2 == key2_probe2)
+            {
+              do
+                {
+                  key2_probe2 -= key2_step2;
+                  if (key2_probe2 < 0)
+                    key2_probe2 += size2;
+                } while (!___EQP(___FIELD(WEAK, ht, key2_probe2+___GCHASHTABLE_KEY0),
+                                 ___UNUSED));
+            }
+
+          GCHT_SET_SLOT_PS(___ps, ht, key2_probe2+___GCHASHTABLE_KEY0, key2);
+          GCHT_SET_SLOT_PS(___ps, ht, key2_probe2+___GCHASHTABLE_VAL0, ___FIX(key1_probe2));
+          allocated = 2;
+        }
+    }
+
+  ___WORD_STORE_RELAXED(
+    ___CAST(___VOLATILE ___WORD*, &___GCHASHTABLE_COUNT_FIELD(ht)),
+    ___FIXADD(___GCHASHTABLE_COUNT_FIELD(ht), ___FIX(allocated)));
+
+  {
+    ___SCMOBJ ___ht_free =
+      ___FIXSUB(___GCHASHTABLE_FREE_FIELD(ht), ___FIX(allocated));
+    ___WORD_STORE_RELAXED(
+      ___CAST(___VOLATILE ___WORD*, &___GCHASHTABLE_FREE_FIELD(ht)),
+      ___ht_free);
+    if (___FIXNEGATIVEP(___ht_free))
+      return ___FIX(allocated*2);
+    else
+      return ___FIX(allocated*2+1);
+  }
+}
+
+
+___SCMOBJ ___gc_hash_table_union_find
+   ___P((___SCMOBJ ht,
+         ___SCMOBJ key1,
+         ___SCMOBJ key2,
+         ___BOOL find),
+        (ht,
+         key1,
+         key2,
+         find)
+___SCMOBJ ht;
+___SCMOBJ key1;
+___SCMOBJ key2;
+___BOOL find;)
+{
+  return ___gc_hash_table_union_find_ps (0, ht, key1, key2, find);
+}
+
+
+___EXP_FUNC(___SCMOBJ,___gc_hash_table_rehash_ps)
+   ___P((___processor_state ___ps,
+         ___SCMOBJ ht_src,
+         ___SCMOBJ ht_dst),
+        (___ps,
+         ht_src,
+         ht_dst)
+___processor_state ___ps;
+___SCMOBJ ht_src;
+___SCMOBJ ht_dst;)
+{
+  ___SCMOBJ* body_src = ___BODY_AS(ht_src,___tSUBTYPED);
+  ___SIZE_TS words = ___HD_WORDS(body_src[-1]);
+  int size2 = words - ___GCHASHTABLE_KEY0;
+  ___WORD src_flags =
+#ifndef ___SINGLE_THREADED_VMS
+    ___WORD_LOAD_ACQUIRE(___CAST(___VOLATILE ___WORD*, &body_src[___GCHASHTABLE_FLAGS]));
+#else
+    body_src[___GCHASHTABLE_FLAGS];
+#endif
+  int i;
+
+  if (___FIXZEROP(___FIXAND(src_flags,
+                            ___FIX(___GCHASHTABLE_FLAG_UNION_FIND))))
+    {
+      for (i=size2-2; i>=0; i-=2)
+        {
+          ___SCMOBJ key = body_src[i+___GCHASHTABLE_KEY0];
+
+          if (key != ___UNUSED &&
+              key != ___DELETED)
+            {
+              ___SCMOBJ val = body_src[i+___GCHASHTABLE_VAL0];
+              ___gc_hash_table_set_ps (___ps, ht_dst, key, val);
+            }
+        }
+    }
+  else
+    {
+      for (i=size2-2; i>=0; i-=2)
+        {
+          ___SCMOBJ key = body_src[i+___GCHASHTABLE_KEY0];
+
+          if (key != ___UNUSED)
+            {
+              ___SCMOBJ val = body_src[i+___GCHASHTABLE_VAL0];
+              if (___FIXNUMP(val))
+                val = body_src[___INT(val)+___GCHASHTABLE_KEY0];
+              ___gc_hash_table_set_ps (___ps, ht_dst, key, val);
+            }
+        }
+    }
+
+  return ht_dst;
+}
+
+
+___SCMOBJ ___gc_hash_table_rehash
+   ___P((___SCMOBJ ht_src,
+         ___SCMOBJ ht_dst),
+        (ht_src,
+         ht_dst)
+___SCMOBJ ht_src;
+___SCMOBJ ht_dst;)
+{
+  return ___gc_hash_table_rehash_ps (0, ht_src, ht_dst);
+}
+
+#undef GCHT_SET_SLOT_PS
+
+/*---------------------------------------------------------------------------*/

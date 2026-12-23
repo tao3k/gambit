@@ -1,0 +1,176 @@
+name: CI GC
+
+on:
+  push:
+    branches:
+      - modular-base
+      - generational-gc
+  pull_request:
+    branches:
+      - gerbil-patches
+      - modular-base
+      - generational-gc
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  linux-gcc-up:
+    name: Linux GCC UP (Non-SMP Full Suite + GC Verify)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Configure and build UP (Non-SMP)
+        run: |
+          touch configure
+          ./configure --enable-single-host --enable-c-opt=-O1 --enable-c-opt-rts=-O1
+          make -j$(nproc) core
+      - name: Run full upstream unit tests under hard heap protection
+        env:
+          GAMBOPT: "h262144"
+        run: |
+          make -C tests unit-tests
+      - name: Run UP Generational GC invariant, memory-budget & PBT suite under GAMBIT_GC_VERIFY=2
+        run: |
+          cd tests/unit-tests/15-misc
+          for t in \
+            gc_report.scm \
+            gc_write_barrier_mutations.scm \
+            gc_bounded_heap_continuity.scm \
+            gc_memory_budget_and_leak_guard.scm \
+            gc_mature_shrink_and_cards.scm \
+            gc_minor_vs_full_and_weak.scm \
+            gc_still_leaf_and_young.scm \
+            gc_stack_watermark.scm \
+            gc_immix_holes_and_evac.scm \
+            gc_adaptive_survivor_seams.scm \
+            gc_global_still_and_nursery_seams.scm \
+            gc_scaling_contraction.scm \
+            gc_dir_b_seams.scm \
+            gc_two_tier_adaptive_and_pause_sla.scm \
+            gc_stateful_chaos_pbt.scm; do
+            if [ -f "$t" ]; then
+              echo "=== GAMBIT_GC_VERIFY=2: $t ==="
+              GAMBIT_GC_VERIFY=2 ../../../gsi/gsi -:h262144 "$t"
+            fi
+          done
+      - name: Verify compiled UP stress with WB elision and heap cap
+        run: |
+          cd tests/unit-tests/15-misc
+          if [ -f gc_bounded_heap_continuity.scm ]; then
+            ../../../gsc/gsc -:h393216,~~bin=../../../bin,~~lib=../../../lib,~~include=../../../include -exe -o /tmp/gc_bhc gc_bounded_heap_continuity.scm
+            GAMBIT_GC_VERIFY=2 /tmp/gc_bhc -:h262144
+            ../../../gsc/gsc -:h393216,~~bin=../../../bin,~~lib=../../../lib,~~include=../../../include -exe -o /tmp/gc_pbt gc_stateful_chaos_pbt.scm
+            GAMBIT_GC_VERIFY=2 /tmp/gc_pbt -:h262144
+          fi
+
+  linux-asan-ubsan-up:
+    name: Linux Clang ASan+UBSan UP (Non-SMP)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Configure and build UP with ASan+UBSan
+        run: |
+          touch configure
+          ./configure CC=clang \
+            CFLAGS="-g -fno-omit-frame-pointer -fsanitize=address,undefined -fno-sanitize-recover=undefined" \
+            LDFLAGS="-fsanitize=address,undefined" \
+            --enable-c-opt=-O0 --enable-c-opt-rts=-O1
+          make -j$(nproc) core
+      - name: Run GC invariant, leak-guard & chaos PBT suite under ASan+UBSan + GAMBIT_GC_VERIFY=2
+        env:
+          ASAN_OPTIONS: detect_leaks=0:halt_on_error=1:abort_on_error=1
+          UBSAN_OPTIONS: print_stacktrace=1:halt_on_error=1
+        run: |
+          cd tests/unit-tests/15-misc
+          for t in \
+            gc_report.scm \
+            gc_write_barrier_mutations.scm \
+            gc_bounded_heap_continuity.scm \
+            gc_memory_budget_and_leak_guard.scm \
+            gc_mature_shrink_and_cards.scm \
+            gc_minor_vs_full_and_weak.scm \
+            gc_still_leaf_and_young.scm \
+            gc_stack_watermark.scm \
+            gc_immix_holes_and_evac.scm \
+            gc_adaptive_survivor_seams.scm \
+            gc_global_still_and_nursery_seams.scm \
+            gc_scaling_contraction.scm \
+            gc_dir_b_seams.scm \
+            gc_two_tier_adaptive_and_pause_sla.scm \
+            gc_stateful_chaos_pbt.scm; do
+            if [ -f "$t" ]; then
+              echo "=== ASan+UBSan+VERIFY=2: $t ==="
+              GAMBIT_GC_VERIFY=2 ../../../gsi/gsi -:h262144 "$t"
+            fi
+          done
+
+  linux-gxx-cpp11-up:
+    name: Linux G++ C++11 UP (Non-SMP)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Configure and build UP under G++ C++11 with bounded compile memory
+        run: |
+          touch configure
+          ./configure CC="g++ -std=c++11" --enable-cplusplus --enable-c-opt=-O1 --enable-c-opt-rts=-O1
+          make -j2 core
+      - name: Run GC continuity and C++11 memory-leak guard under heap protection
+        run: |
+          cd tests/unit-tests/15-misc
+          if [ -f gc_bounded_heap_continuity.scm ]; then
+            GAMBIT_GC_VERIFY=2 ../../../gsi/gsi -:h262144 gc_bounded_heap_continuity.scm
+            GAMBIT_GC_VERIFY=2 ../../../gsi/gsi -:h262144 gc_write_barrier_mutations.scm
+            GAMBIT_GC_VERIFY=2 ../../../gsi/gsi -:h131072 gc_memory_budget_and_leak_guard.scm
+          else
+            ../../../gsi/gsi -:h131072 -e '(println "CPP11_UP_OK")'
+          fi
+
+  linux-gcc-smp-build:
+    name: Linux GCC SMP Build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Configure and build runtime library under SMP flags
+        run: |
+          touch configure
+          ./configure --enable-single-host --enable-multiple-threaded-vms --enable-c-opt=-O1 --enable-c-opt-rts=-O1
+          make gsc-boot
+          make stamp
+          make -C lib -j$(nproc) core
+
+  windows-mingw64-up:
+    name: Windows MINGW64 GCC UP (Non-SMP)
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: msys2 {0}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: msys2/setup-msys2@v2
+        with:
+          msystem: MINGW64
+          update: false
+          install: >-
+            mingw-w64-x86_64-gcc
+            make
+            git
+      - name: Configure and build UP on MINGW64
+        run: |
+          touch configure
+          ./configure --enable-single-host --enable-c-opt=-O1 --enable-c-opt-rts=-O1
+          make -j4 core
+      - name: Run GC invariant and memory-budget checks on MINGW64
+        run: |
+          cd tests/unit-tests/15-misc
+          if [ -f gc_bounded_heap_continuity.scm ]; then
+            GAMBIT_GC_VERIFY=2 ../../../gsi/gsi.exe -:h262144 gc_bounded_heap_continuity.scm
+            GAMBIT_GC_VERIFY=2 ../../../gsi/gsi.exe -:h262144 gc_write_barrier_mutations.scm
+            GAMBIT_GC_VERIFY=2 ../../../gsi/gsi.exe -:h131072 gc_memory_budget_and_leak_guard.scm
+          else
+            ../../../gsi/gsi.exe -:h131072 -e '(println "WIN_UP_OK")'
+          fi

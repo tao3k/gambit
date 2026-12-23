@@ -981,9 +981,11 @@ end-of-code
               (case name
                 ((vector)
 #<<end-of-code
-  void *src = ___CAST_VOIDPTR(&___VECTORELEM(___ARG1,___INT(___ARG2)));
-  void *dst = ___CAST_VOIDPTR(&___VECTORELEM(___ARG4,___INT(___ARG5)));
-  ___SIZE_TS len = ___INT(___FIXSUB(___ARG3,___ARG2)) * ___WS;
+  ___WORD *src = &___VECTORELEM(___ARG1,___INT(___ARG2));
+  ___WORD *dst = &___VECTORELEM(___ARG4,___INT(___ARG5));
+  ___SIZE_TS count = ___INT(___FIXSUB(___ARG3,___ARG2));
+  ___SIZE_TS len = count * ___WS;
+  ___GC_WRITE_BARRIER_RANGE(___ps, ___ARG4, dst, count);
 end-of-code
 )
                 ((string)
@@ -1073,9 +1075,11 @@ end-of-code
 )
                 ((values)
 #<<end-of-code
-  void *src = ___CAST_VOIDPTR(&___FIELD(BOXVALUES,___ARG1,___INT(___ARG2)));
-  void *dst = ___CAST_VOIDPTR(&___FIELD(BOXVALUES,___ARG4,___INT(___ARG5)));
-  ___SIZE_TS len = ___INT(___FIXSUB(___ARG3,___ARG2)) * ___WS;
+  ___WORD *src = &___FIELD(BOXVALUES,___ARG1,___INT(___ARG2));
+  ___WORD *dst = &___FIELD(BOXVALUES,___ARG4,___INT(___ARG5));
+  ___SIZE_TS count = ___INT(___FIXSUB(___ARG3,___ARG2));
+  ___SIZE_TS len = count * ___WS;
+  ___GC_WRITE_BARRIER_RANGE(___ps, ___ARG4, dst, count);
 end-of-code
 ))
 
