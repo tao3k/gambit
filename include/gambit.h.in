@@ -11249,16 +11249,28 @@ void *___x;) \
 #define ___CFUN_ASSIGN_FUNCTION(r,val)r = val;
 #define ___CFUN_ASSIGN_NONNULLFUNCTION(r,val)r = val;
 
-#define ___BEGIN_CFUN_CTX ___SET_STK(-___FRAME_STACK_RA,___R0) ___W_ALL {
-#define ___END_CFUN_CTX } ___R_ALL
+/* A C procedure can trigger GC even when its Scheme wrapper does not
+   allocate.  In that case the generated register lists can omit the heap
+   pointer.  Synchronize it explicitly when it travels as a host argument. */
+
+#if ___HOST_PROC_PARAMS_IN_REGS >= ___HOST_PROC_PARAMS_THRESHOLD_HEAP
+#define ___W_CFUN ___W_ALL ___W_HEAP
+#define ___R_CFUN ___R_ALL ___R_HEAP
+#else
+#define ___W_CFUN ___W_ALL
+#define ___R_CFUN ___R_ALL
+#endif
+
+#define ___BEGIN_CFUN_CTX ___SET_STK(-___FRAME_STACK_RA,___R0) ___W_CFUN {
+#define ___END_CFUN_CTX } ___R_CFUN
 
 #define ___BEGIN_CFUN_DEF(cproc) \
 ___HIDDEN void cproc ___P((___processor_state ___ps), () \
 ___processor_state ___ps;) {
 #define ___END_CFUN_DEF ___ps->temp1 = ___FIX(___NO_ERR); }
 
-#define ___R_ALL_INL ___CFUN_SELECT(___R_ALL,)
-#define ___W_ALL_INL ___CFUN_SELECT(___W_ALL,)
+#define ___R_ALL_INL ___CFUN_SELECT(___R_CFUN,)
+#define ___W_ALL_INL ___CFUN_SELECT(___W_CFUN,)
 
 #define ___BEGIN_CFUN_VOID(cproc) ___BEGIN_CFUN(cproc,)
 #define ___END_CFUN_VOID ___END_CFUN
