@@ -231,11 +231,11 @@ end-of-code
 
 (define-prim (##symbol-table)
   (##declare (not interrupts-enabled))
-  (##c-code "___RESULT = ___GSTATE->symbol_table;"))
+  (##c-code "___RESULT = ___WORD_LOAD_ACQUIRE(___CAST(___VOLATILE ___WORD*, &___GSTATE->symbol_table));"))
 
 (define-prim (##keyword-table)
   (##declare (not interrupts-enabled))
-  (##c-code "___RESULT = ___GSTATE->keyword_table;"))
+  (##c-code "___RESULT = ___WORD_LOAD_ACQUIRE(___CAST(___VOLATILE ___WORD*, &___GSTATE->keyword_table));"))
 
 (define-prim (##make-interned-symbol name)
   (##make-interned-symkey name #t))
@@ -283,21 +283,64 @@ end-of-code
    name
    symbol?))
 
+(define-prim (##symkey-table-snapshot symbol?)
+  (##declare (not interrupts-enabled))
+  (let ((v (##c-code #<<end-of-code
+
+   unsigned int subtype = ___FALSEP(___ARG1) ? ___sKEYWORD : ___sSYMBOL;
+   ___SCMOBJ result;
+
+   ___FRAME_STORE_RA(___R0)
+   ___W_ALL
+   result = ___symkey_table_snapshot (___ps, subtype);
+   ___R_ALL
+   ___SET_R0(___FRAME_FETCH_RA)
+
+   if (!___FIXNUMP(result))
+     ___still_obj_refcount_dec (result);
+
+   ___RESULT = result;
+
+end-of-code
+
+            symbol?)))
+    (if (##fixnum? v)
+        (begin
+          (##raise-heap-overflow-exception)
+          (##symkey-table-snapshot symbol?))
+        v)))
+
+(define-prim (##symkey-table-snapshot-foldl f base snap)
+  (let ((len (##vector-length snap)))
+    (let loop ((i 0) (result base))
+      (if (##fx< i len)
+          (let ((symkey (##vector-ref snap i)))
+            (loop (##fx+ i 1)
+                  (if symkey
+                      (f result symkey)
+                      result)))
+          result))))
+
 (define-prim (##symkey-table-foldl f base symkey-table)
-  (let loop1 ((i (##fx- (##vector-length symkey-table) 1)) ;; skip element 0 = count
-              (result base))
-    (if (##fx> i 0)
-        (let loop2 ((symkey (##vector-ref symkey-table i))
-                    (result result))
-          (if (##mem-allocated? symkey)
-              (loop2 (##c-code "___RESULT = ___SYMKEY_NEXT_FIELD(___ARG1);" symkey) ;; next in bucket
-                     (f result symkey))
-              (loop1 (##fx- i 1)
-                     result)))
-        result)))
+  (cond ((##eq? symkey-table (##symbol-table))
+         (##symkey-table-snapshot-foldl f base (##symkey-table-snapshot #t)))
+        ((##eq? symkey-table (##keyword-table))
+         (##symkey-table-snapshot-foldl f base (##symkey-table-snapshot #f)))
+        (else
+         (let loop1 ((i (##fx- (##vector-length symkey-table) 1)) ;; skip element 0 = count
+                     (result base))
+           (if (##fx> i 0)
+               (let loop2 ((symkey (##vector-ref symkey-table i))
+                           (result result))
+                 (if (##mem-allocated? symkey)
+                     (loop2 (##c-code "___RESULT = ___SYMKEY_NEXT_FIELD(___ARG1);" symkey) ;; next in bucket
+                            (f result symkey))
+                     (loop1 (##fx- i 1)
+                            result)))
+               result)))))
 
 (define-prim (##symbol-table-foldl f base)
-  (##symkey-table-foldl f base (##symbol-table)))
+  (##symkey-table-snapshot-foldl f base (##symkey-table-snapshot #t)))
 
 ;;;----------------------------------------------------------------------------
 
@@ -314,7 +357,13 @@ end-of-code
 
 (define-prim (##global-var? id)
   (##declare (not interrupts-enabled))
-  (##c-code "___RESULT = ___BOOLEAN(___GLOBALVARSTRUCT(___ARG1) != 0);" id))
+  (##c-code "
+#ifndef ___SINGLE_THREADED_VMS
+   ___RESULT = ___BOOLEAN(___WORD_LOAD_ACQUIRE(___CAST(___VOLATILE ___WORD*, &___SYMBOL_GLOBAL_FIELD(___ARG1))) != 0);
+#else
+   ___RESULT = ___BOOLEAN(___GLOBALVARSTRUCT(___ARG1) != 0);
+#endif
+" id))
 
 (define-prim (##global-var-ref gv))
 (define-prim (##global-var-primitive-ref gv))
@@ -362,7 +411,7 @@ end-of-code
   (##declare (not interrupts-enabled))
   (##c-code #<<end-of-code
 
-   ___RESULT = ___BOOLEAN(___CAST_VOIDPTR(___FOREIGN_PTR_FIELD(___ARG1)) == 0);
+   ___RESULT = ___BOOLEAN(___CAST_VOIDPTR(___WORD_LOAD_ACQUIRE(___CAST(___VOLATILE ___WORD*,&___FOREIGN_PTR_FIELD(___ARG1)))) == 0);
 
 end-of-code
 
@@ -390,7 +439,7 @@ end-of-code
              size_t
     "
     ___return(___CAST(___SIZE_T,
-                      ___CAST_VOIDPTR(___FOREIGN_PTR_FIELD(___arg1))));
+                      ___CAST_VOIDPTR(___WORD_LOAD_ACQUIRE(___CAST(___VOLATILE ___WORD*,&___FOREIGN_PTR_FIELD(___arg1))))));
     ")
    f))
 

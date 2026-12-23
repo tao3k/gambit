@@ -123,7 +123,8 @@
 
      (##primitive-lock! mutex 1 9)
      (let ((owner (macro-btq-owner mutex)))
-       (if (##eq? owner (macro-mutex-state-not-abandoned))
+       (if (and (##eq? owner (macro-mutex-state-not-abandoned))
+                (macro-thread-end-condvar new-owner))
            (begin
              (macro-btq-link! mutex new-owner)
              (##primitive-unlock! mutex 1 9)

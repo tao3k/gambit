@@ -416,14 +416,9 @@
                   (and type-check?
                        (gen-index-check source env arg1 arg2)))
                  (value-check
-                  (if (eq? kind 'inc!)
-                      (and (pair? (cddr vars))
-                           (gen-call-prim-vars-notsafe source env
-                              **fixnum?-sym
-                              (list (caddr vars))))
-                      (and value-checker
-                           (not (eq? kind 'ref))
-                           (value-checker source env (caddr vars)))))
+                  (and value-checker
+                       (not (eq? kind 'ref))
+                       (value-checker source env (caddr vars))))
                  (index-value-check
                   (if (and index-check value-check)
                       (new-conj source env
@@ -506,10 +501,13 @@
             vect-cas!-str
             (make-ref-set!-cas!-inc!-expander #t 'cas!)))
 
-      (if vect-inc!-str
-          (def-exp
-            vect-inc!-str
-            (make-ref-set!-cas!-inc!-expander #t 'inc!)))))
+      ;; Do not expand safe vector-inc! into ##vector-inc! (atomic fetch-add):
+      ;; a general vector slot may hold a non-fixnum or be concurrently mutated
+      ;; to a heap object between a prior fixnum? check and fetch-add (TOCTOU).
+      ;; Safe calls must go through the library's CAS loop in vector.scm that
+      ;; re-validates the fixnum tag atomically on every attempt.
+      ;; Unsafe (not safe) calls still specialize via (spec-u "##vector-inc!").
+      ))
 
   (make-vector-expanders
    'vector

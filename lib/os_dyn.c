@@ -12,6 +12,7 @@
 #include "gambit.h"
 
 #include "os_base.h"
+#include "os_thread.h"
 #include "os_shell.h"
 #include "os_files.h"
 #include "os_dyn.h"
@@ -43,6 +44,58 @@ ___HIDDEN void setup_dynamic_load ___PVOID
 
 #endif
 }
+
+#ifdef ___DL_DESCR
+
+___HIDDEN void dyn_dl_list_push
+   ___P((___dl_entry *p),
+        (p)
+___dl_entry *p;)
+{
+#ifndef ___SINGLE_THREADED_VMS
+  ___dl_entry *head;
+  do
+    {
+      head = ___CAST(___dl_entry*,
+                     ___WORD_LOAD_ACQUIRE(
+                       ___CAST(___VOLATILE ___WORD*, &___dyn_mod.dl_list)));
+      p->next = head;
+    }
+  while (___COMPARE_AND_SWAP_WORD(
+           ___CAST(___VOLATILE ___WORD*, &___dyn_mod.dl_list),
+           ___CAST(___WORD, head),
+           ___CAST(___WORD, p))
+         != ___CAST(___WORD, head));
+#else
+  p->next = ___dyn_mod.dl_list;
+  ___dyn_mod.dl_list = p;
+#endif
+}
+
+___HIDDEN ___dl_entry *dyn_dl_list_take_all ___PVOID
+{
+#ifndef ___SINGLE_THREADED_VMS
+  ___dl_entry *head;
+  do
+    {
+      head = ___CAST(___dl_entry*,
+                     ___WORD_LOAD_ACQUIRE(
+                       ___CAST(___VOLATILE ___WORD*, &___dyn_mod.dl_list)));
+    }
+  while (___COMPARE_AND_SWAP_WORD(
+           ___CAST(___VOLATILE ___WORD*, &___dyn_mod.dl_list),
+           ___CAST(___WORD, head),
+           0)
+         != ___CAST(___WORD, head));
+  return head;
+#else
+  ___dl_entry *head = ___dyn_mod.dl_list;
+  ___dyn_mod.dl_list = 0;
+  return head;
+#endif
+}
+
+#endif
 
 
 ___HIDDEN ___SCMOBJ dynamic_load_module
@@ -265,12 +318,16 @@ void **linker;)
     result = ___FIX(___NO_ERR);
   else
     {
-      if ((e = ___NONNULLCHARSTRING_to_SCMOBJ
-                 (___PSTATE,
-                  ___CAST(char*,dlerror ()),
-                  &result,
-                  ___RETURN_POS))
-          != ___FIX(___NO_ERR))
+      char *err = ___CAST(char*,dlerror ());
+
+      if (err == NULL)
+        result = ___FIX(___DYNAMIC_LOADING_LOOKUP_ERR);
+      else if ((e = ___NONNULLCHARSTRING_to_SCMOBJ
+                      (___PSTATE,
+                       err,
+                       &result,
+                       ___RETURN_POS))
+               != ___FIX(___NO_ERR))
         result = e;
 
       if (p->descr != 0)
@@ -367,10 +424,7 @@ void **linker;)
   if (result != ___FIX(___NO_ERR))
     ___FREE_MEM(p);
   else
-    {
-      p->next = ___dyn_mod.dl_list;
-      ___dyn_mod.dl_list = p;
-    }
+    dyn_dl_list_push (p);
 
 #endif
 
@@ -392,8 +446,9 @@ void **linker;)
             ___release_scmobj (r);
           else
             {
-              ___VECTORELEM(r, 0) = result;
-              ___VECTORELEM(r, 1) = linkername;
+              ___processor_state ___ps = ___PSTATE;
+              ___VECTORSET(r,___FIX(0),result)
+              ___VECTORSET(r,___FIX(1),linkername)
               ___release_scmobj (result);
               ___release_scmobj (linkername);
               result = r;
@@ -417,7 +472,7 @@ ___HIDDEN void cleanup_dynamic_load ___PVOID
 
 #ifdef ___DL_DESCR
 
-  ___dl_entry *p = ___dyn_mod.dl_list;
+  ___dl_entry *p = dyn_dl_list_take_all ();
   while (p != 0)
     {
       ___dl_entry *next = p->next;
@@ -452,8 +507,6 @@ ___HIDDEN void cleanup_dynamic_load ___PVOID
       ___FREE_MEM(p);
       p = next;
     }
-
-  ___dyn_mod.dl_list = 0;
 
 #endif
 

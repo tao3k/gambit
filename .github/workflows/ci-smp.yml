@@ -1,0 +1,150 @@
+name: CI SMP
+
+on:
+  push:
+    branches:
+      - smp-runtime
+  pull_request:
+    branches:
+      - gerbil-patches
+      - zero-gc
+      - smp-runtime
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  linux-gcc-smp:
+    name: Linux GCC SMP (Full Suite + SRFI 230)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Configure and build SMP
+        run: |
+          touch configure
+          ./configure --enable-single-host --enable-smp --enable-multiple-vms --enable-c-opt=-O1 --enable-c-opt-rts=-O1
+          make -j$(nproc) core
+      - name: Run full upstream unit tests (SMP p4 + hard heap protection)
+        run: |
+          GAMBOPT=p4,h262144 make -C tests unit-tests
+      - name: Run SRFI 230, lock-free symkey & SMP memory-leak guards
+        run: |
+          ./gsi/gsi -:p4,h262144,~~lib=lib lib/srfi/230/test/test.scm
+          ./gsi/gsi -:p4,h262144,~~lib=lib tests/unit-tests/15-misc/smp_srfi230_atomics.scm
+          GAMBIT_GC_VERIFY=2 ./gsi/gsi -:p4,h262144 tests/unit-tests/15-misc/smp_symkey_lockfree_stress.scm
+          GAMBIT_GC_VERIFY=2 ./gsi/gsi -:p4,h262144 -f tests/unit-tests/15-misc/smp_gc_concurrent_satb_major.scm
+          GAMBIT_GC_VERIFY=2 ./gsi/gsi -:p4,h131072 -f tests/unit-tests/15-misc/gc_memory_budget_and_leak_guard.scm
+          GAMBIT_GC_VERIFY=2 ./gsi/gsi -:p4,h131072 -f tests/unit-tests/15-misc/zero_gc_memory_leak_guard.scm
+          ./gsc/gsc -:h393216,~~bin=bin,~~lib=lib,~~include=include -c -module-ref srfi/230 -o /tmp/srfi230_mod.c lib/srfi/230/230.scm
+          ./gsc/gsc -:h393216,~~bin=bin,~~lib=lib,~~include=include -exe -o /tmp/srfi230_stress /tmp/srfi230_mod.c tests/unit-tests/15-misc/smp_srfi230_atomics.scm
+          /tmp/srfi230_stress -:p4,h262144
+
+  linux-tsan-smp:
+    name: Linux GCC TSan SMP (DRF-0 + SRFI 230)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Configure and build SMP with ThreadSanitizer
+        run: |
+          touch configure
+          ./configure \
+            CFLAGS="-O1 -g -fno-omit-frame-pointer -fsanitize=thread" \
+            LDFLAGS="-fsanitize=thread" \
+            --enable-single-host --enable-smp --enable-multiple-vms --enable-c-opt=-O0 --enable-c-opt-rts=-O1
+          make -j$(nproc) core
+      - name: Run SMP & SRFI 230 concurrency suite under TSan with heap cap
+        env:
+          TSAN_OPTIONS: "suppressions=${{ github.workspace }}/tests/tsan-smp.supp:halt_on_error=1:second_deadlock_stack=1"
+        run: |
+          ./gsi/gsi -:p4,h262144,~~lib=lib lib/srfi/230/test/test.scm
+          ./gsi/gsi -:p4,h262144,~~lib=lib tests/unit-tests/15-misc/smp_srfi230_atomics.scm
+          GAMBIT_GC_VERIFY=2 ./gsi/gsi -:p4,h262144 tests/unit-tests/15-misc/smp_symkey_lockfree_stress.scm
+          ./gsi/gsi -:p4,h262144 -f tests/unit-tests/15-misc/smp_gc_concurrent_satb_major.scm
+          for t in \
+            tests/unit-tests/06-thread/smp_concurrency_stress.scm \
+            tests/unit-tests/06-thread/smp_worksteal_parker_stress.scm \
+            tests/unit-tests/06-thread/smp_mailbox_promise.scm \
+            tests/unit-tests/06-thread/smp_interrupt_delivery.scm \
+            tests/unit-tests/06-thread/smp_vm_resize_and_barrier.scm \
+            tests/unit-tests/09-io/smp_pipes_and_select.scm \
+            tests/unit-tests/10-tables/smp_gcht_concurrent_rehash.scm \
+            tests/unit-tests/15-misc/smp_symkey_lockfree_stress.scm; do
+            echo "=== TSan: $t ==="
+            ./gsi/gsi -:p4,h262144 "$t"
+          done
+
+  linux-asan-ubsan-smp:
+    name: Linux Clang ASan+UBSan SMP
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Configure and build SMP with ASan+UBSan
+        run: |
+          touch configure
+          ./configure CC=clang \
+            CFLAGS="-g -fno-omit-frame-pointer -fsanitize=address,undefined -fno-sanitize-recover=undefined" \
+            LDFLAGS="-fsanitize=address,undefined" \
+            --enable-smp --enable-multiple-vms --enable-c-opt=-O0 --enable-c-opt-rts=-O1
+          make -j$(nproc) core
+      - name: Run SMP, SRFI 230 & leak-guard suite under ASan+UBSan with heap cap
+        env:
+          ASAN_OPTIONS: detect_leaks=0:halt_on_error=1:abort_on_error=1
+          UBSAN_OPTIONS: print_stacktrace=1:halt_on_error=1
+        run: |
+          ./gsi/gsi -:p4,h262144,~~lib=lib lib/srfi/230/test/test.scm
+          ./gsi/gsi -:p4,h262144,~~lib=lib tests/unit-tests/15-misc/smp_srfi230_atomics.scm
+          GAMBIT_GC_VERIFY=2 ./gsi/gsi -:p4,h262144 tests/unit-tests/15-misc/smp_symkey_lockfree_stress.scm
+          GAMBIT_GC_VERIFY=2 ./gsi/gsi -:p4,h262144 -f tests/unit-tests/15-misc/smp_gc_concurrent_satb_major.scm
+          GAMBIT_GC_VERIFY=2 ./gsi/gsi -:p4,h131072 -f tests/unit-tests/15-misc/gc_memory_budget_and_leak_guard.scm
+          GAMBIT_GC_VERIFY=2 ./gsi/gsi -:p4,h131072 -f tests/unit-tests/15-misc/zero_gc_memory_leak_guard.scm
+          ./gsi/gsi -:p4,h262144 tests/unit-tests/06-thread/smp_concurrency_stress.scm
+          ./gsi/gsi -:p4,h262144 tests/unit-tests/06-thread/smp_worksteal_parker_stress.scm
+
+  linux-gcc-up-srfi230:
+    name: Linux GCC UP (UP Mode + SRFI 230)
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - name: Configure and build UP (Non-SMP)
+        run: |
+          touch configure
+          ./configure --enable-single-host --disable-smp --disable-multiple-threaded-vms --enable-c-opt=-O1 --enable-c-opt-rts=-O1
+          make -j$(nproc) core
+      - name: Run SRFI 230 in UP mode under heap cap
+        run: |
+          ./gsi/gsi -:h262144,~~lib=lib lib/srfi/230/test/test.scm
+          ./gsi/gsi -:h262144,~~lib=lib tests/unit-tests/15-misc/smp_srfi230_atomics.scm
+          ./gsi/gsi -:h262144 tests/unit-tests/15-misc/smp_symkey_lockfree_stress.scm
+
+  windows-mingw64-smp:
+    name: Windows MINGW64 GCC SMP
+    runs-on: windows-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: msys2 {0}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: msys2/setup-msys2@v2
+        with:
+          msystem: MINGW64
+          update: false
+          install: >-
+            mingw-w64-x86_64-gcc
+            make
+            git
+      - name: Configure and build SMP on MINGW64
+        run: |
+          touch configure
+          ./configure --enable-single-host --enable-smp --enable-multiple-vms --enable-c-opt=-O1 --enable-c-opt-rts=-O1
+          make -j4 core
+      - name: Run SRFI 230 & SMP leak guard on MINGW64
+        run: |
+          ./gsi/gsi.exe -:p4,h262144,~~lib=lib lib/srfi/230/test/test.scm
+          ./gsi/gsi.exe -:p4,h262144,~~lib=lib tests/unit-tests/15-misc/smp_srfi230_atomics.scm
+          ./gsi/gsi.exe -:p4,h131072,~~lib=lib -f tests/unit-tests/15-misc/gc_memory_budget_and_leak_guard.scm

@@ -394,6 +394,54 @@ ___PSDKR)
 }
 
 
+static inline ___BOOL gc_still_try_claim_dirty
+   ___P((___WORD *base),
+        (base)
+___WORD *base;)
+{
+#ifndef ___SINGLE_THREADED_VMS
+  ___VOLATILE ___WORD *mp = ___CAST(___VOLATILE ___WORD*, &base[___STILL_MARK]);
+  for (;;)
+    {
+      ___WORD cur = ___WORD_LOAD_ACQUIRE(mp);
+      ___WORD next;
+      if ((cur & 3) != ___STILL_MATURE_DIRTY)
+        return 0;
+      next = (cur & ~___CAST(___WORD, 3)) | ___STILL_MATURE_CLEAN;
+      if (___WORD_CAS_ACQ_REL(mp, cur, next))
+        return 1;
+    }
+#else
+  if ((base[___STILL_MARK] & 3) != ___STILL_MATURE_DIRTY)
+    return 0;
+  base[___STILL_MARK] =
+    (base[___STILL_MARK] & ~___CAST(___WORD, 3)) | ___STILL_MATURE_CLEAN;
+  return 1;
+#endif
+}
+
+
+static inline void gc_still_mark_mature_dirty_atomic
+   ___P((___WORD *base),
+        (base)
+___WORD *base;)
+{
+#ifndef ___SINGLE_THREADED_VMS
+  ___VOLATILE ___WORD *mp = ___CAST(___VOLATILE ___WORD*, &base[___STILL_MARK]);
+  for (;;)
+    {
+      ___WORD cur = ___WORD_LOAD_RELAXED(mp);
+      ___WORD next = (cur & ~___CAST(___WORD, 3)) | ___STILL_MATURE_DIRTY;
+      if (cur == next || ___WORD_CAS_ACQ_REL(mp, cur, next))
+        return;
+    }
+#else
+  base[___STILL_MARK] =
+    (base[___STILL_MARK] & ~___CAST(___WORD, 3)) | ___STILL_MATURE_DIRTY;
+#endif
+}
+
+
 /*
  * Scan all dirty mature still objects during Minor GC.
  * When no processor overflowed its still hint log, each processor drains its
@@ -426,17 +474,14 @@ ___PSDKR)
       base = ___CAST(___WORD*, still_objs);
       while (base != 0)
         {
-          if ((base[___STILL_MARK] & 3) == ___STILL_MATURE_DIRTY)
-            base[___STILL_MARK] =
-              (base[___STILL_MARK] & ~___CAST(___WORD, 3)) | ___STILL_MATURE_CLEAN;
+          (void)gc_still_try_claim_dirty (base);
           if (___subtype_has_scmobj_ptrs(___HD_SUBTYPE(base[___STILL_HEADER])))
             {
               ___ps->mem.gc_saw_surv_ = 0;
               scan (___PSP base + ___STILL_BODY, base[___STILL_HEADER], 0);
               if ((___vms->mem.minor_surv_enabled_ != 0 || ___vms->mem.nb_msections_survivor_ != 0) && ___ps->mem.gc_saw_surv_ != 0)
                 {
-                  base[___STILL_MARK] =
-                    (base[___STILL_MARK] & ~___CAST(___WORD, 3)) | ___STILL_MATURE_DIRTY;
+                  gc_still_mark_mature_dirty_atomic (base);
                   ___ps->mem.still_surv_retained_ = 1;
                 }
             }
@@ -453,7 +498,8 @@ ___PSDKR)
 
   for (p = 0; p < np; p++)
     {
-      if (___PSTATE_FROM_PROCESSOR_ID(p, ___vms)->mem.gc_still_hints_.overflow != 0)
+      if (___gc_u32_load_acquire (
+            &___PSTATE_FROM_PROCESSOR_ID(p, ___vms)->mem.gc_still_hints_.overflow) != 0)
         {
           any_overflow = 1;
           break;
@@ -467,16 +513,13 @@ ___PSDKR)
       for (i = 0; i < n; i++)
         {
           ___WORD *base = ___ps->mem.gc_still_hints_.entries[i];
-          if (base != 0 && (base[___STILL_MARK] & 3) == ___STILL_MATURE_DIRTY)
+          if (base != 0 && gc_still_try_claim_dirty (base))
             {
-              base[___STILL_MARK] =
-                (base[___STILL_MARK] & ~___CAST(___WORD, 3)) | ___STILL_MATURE_CLEAN;
               ___ps->mem.gc_saw_surv_ = 0;
               scan (___PSP base + ___STILL_BODY, base[___STILL_HEADER], 0);
               if ((___vms->mem.minor_surv_enabled_ != 0 || ___vms->mem.nb_msections_survivor_ != 0) && ___ps->mem.gc_saw_surv_ != 0)
                 {
-                  base[___STILL_MARK] =
-                    (base[___STILL_MARK] & ~___CAST(___WORD, 3)) | ___STILL_MATURE_DIRTY;
+                  gc_still_mark_mature_dirty_atomic (base);
                   ___ps->mem.still_surv_retained_ = 1;
                 }
             }
@@ -487,16 +530,13 @@ ___PSDKR)
       ___WORD *base = ___CAST(___WORD*, still_objs);
       while (base != 0)
         {
-          if ((base[___STILL_MARK] & 3) == ___STILL_MATURE_DIRTY)
+          if (gc_still_try_claim_dirty (base))
             {
-              base[___STILL_MARK] =
-                (base[___STILL_MARK] & ~___CAST(___WORD, 3)) | ___STILL_MATURE_CLEAN;
               ___ps->mem.gc_saw_surv_ = 0;
               scan (___PSP base + ___STILL_BODY, base[___STILL_HEADER], 0);
               if ((___vms->mem.minor_surv_enabled_ != 0 || ___vms->mem.nb_msections_survivor_ != 0) && ___ps->mem.gc_saw_surv_ != 0)
                 {
-                  base[___STILL_MARK] =
-                    (base[___STILL_MARK] & ~___CAST(___WORD, 3)) | ___STILL_MATURE_DIRTY;
+                  gc_still_mark_mature_dirty_atomic (base);
                   ___ps->mem.still_surv_retained_ = 1;
                 }
             }

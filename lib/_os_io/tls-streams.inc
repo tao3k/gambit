@@ -6,7 +6,7 @@
 
 #ifdef USE_OPENSSL
 
-___HIDDEN int openssl_initialized = 0;
+___HIDDEN ___VOLATILE ___WORD openssl_initialized = 0;
 
 
 /* TLS context */
@@ -189,36 +189,50 @@ ___SCMOBJ client_ca_path;)
       }                                 \
   } while (0)
 
-  /* TLS library Initialization */
+  /* TLS library Initialization (lock-free 3-state CAS: 0=uninit, 1=initing, 2=ready) */
   /* Reference for TLS initialization:
      https://github.com/lighttpd/lighttpd1.4/blob/master/src/network.c */
-  if (openssl_initialized == 0)
+  while (___WORD_LOAD_ACQUIRE(&openssl_initialized) != 2)
     {
+      if (___COMPARE_AND_SWAP_WORD(&openssl_initialized, 0, 1) == 0)
+        {
 #if OPENSSL_VERSION_NUMBER >= 0x10100000L
-      if (!OPENSSL_init_ssl(0, NULL))
-        return ___FIX(___TLS_LIBRARY_INIT_ERR);
+          if (!OPENSSL_init_ssl(0, NULL))
+            {
+              ___WORD_STORE_RELEASE(&openssl_initialized, 0);
+              return ___FIX(___TLS_LIBRARY_INIT_ERR);
+            }
 #else
-      if (!SSL_library_init())
-        return ___FIX(___TLS_LIBRARY_INIT_ERR);
+          if (!SSL_library_init())
+            {
+              ___WORD_STORE_RELEASE(&openssl_initialized, 0);
+              return ___FIX(___TLS_LIBRARY_INIT_ERR);
+            }
 
-      SSL_load_error_strings();
-      OpenSSL_add_all_algorithms();
+          SSL_load_error_strings();
+          OpenSSL_add_all_algorithms();
 #endif
 
+          /* OpenSSL version format after 0.9.3:
+             MMNNFFPPS: major minor fix patch status
+             The status nibble has one of the values 0 for development, 1 to e for
+             betas; 1 to 14, and f for release.
+             The loaded OpenSSL library must be equal or newer than the one used
+             during compilation. Also, it needs to have the same Major, Minor and
+             Fix parts. */
+          openssl_version = SSLeay();
+          if (openssl_version < OPENSSL_VERSION_NUMBER ||
+              (openssl_version>>12) != (OPENSSL_VERSION_NUMBER>>12) )
+            {
+              ___WORD_STORE_RELEASE(&openssl_initialized, 0);
+              return ___FIX(___TLS_LIBRARY_VERSION_ERR);
+            }
 
-      /* OpenSSL version format after 0.9.3:
-         MMNNFFPPS: major minor fix patch status
-         The status nibble has one of the values 0 for development, 1 to e for
-         betas; 1 to 14, and f for release.
-         The loaded OpenSSL library must be equal or newer than the one used
-         during compilation. Also, it needs to have the same Major, Minor and
-         Fix parts. */
-      openssl_version = SSLeay();
-      if (openssl_version < OPENSSL_VERSION_NUMBER ||
-          (openssl_version>>12) != (OPENSSL_VERSION_NUMBER>>12) )
-        return ___FIX(___TLS_LIBRARY_VERSION_ERR);
-
-      openssl_initialized = 1;
+          ___WORD_STORE_RELEASE(&openssl_initialized, 2);
+          break;
+        }
+      /* Another core is initializing OpenSSL; wait until state leaves 1. */
+      ___CPU_RELAX();
     }
   /* Check Entropy */
   if (RAND_status() == 0)

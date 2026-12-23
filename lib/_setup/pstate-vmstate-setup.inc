@@ -88,12 +88,35 @@ ___HIDDEN void setup_sync_op_pstate
         (___ps)
 ___processor_state ___ps;)
 {
+  ___STATIC_ASSERT(sizeof(___ps->sync_futex_seq) == sizeof(uint32_t),
+                   "sync_futex_u32_size");
+
+  ___ps->sync_futex_seq = 0;
+  ___ps->sync_futex_waiters = 0;
+
   SYNC_INIT_MSG(___ps->sync_id0);
   SYNC_INIT_MSG(___ps->sync_id1);
   SYNC_INIT_MSG(___ps->sync_id2);
 
   ___MUTEX_INIT(___ps->sync_mut);
   ___CONDVAR_INIT(___ps->sync_cv);
+}
+
+
+___HIDDEN void cleanup_sync_op_pstate
+   ___P((___processor_state ___ps),
+        (___ps)
+___processor_state ___ps;)
+{
+  /*
+   * Synchronize with any parent still executing ___CONDVAR_SIGNAL inside
+   * SYNC_SEND_MSG on this processor's sync_cv before destroying sync_cv
+   * and sync_mut.
+   */
+  ___MUTEX_LOCK(___ps->sync_mut);
+  ___MUTEX_UNLOCK(___ps->sync_mut);
+  ___CONDVAR_DESTROY(___ps->sync_cv);
+  ___MUTEX_DESTROY(___ps->sync_mut);
 }
 
 #endif
@@ -104,6 +127,9 @@ ___EXP_FUNC(void,___cleanup_pstate)
         (___ps)
 ___processor_state ___ps;)
 {
+#ifndef ___SINGLE_THREADED_VMS
+  cleanup_sync_op_pstate (___ps);
+#endif
   cleanup_interrupts_pstate (___ps);
   cleanup_os_and_mem_pstate (___ps);
 }
@@ -127,6 +153,8 @@ ___virtual_machine_state ___vms;)
 #ifndef ___SINGLE_THREADED_VMS
   ___ps->vmstate = ___vms;
 #endif
+  ___AW_INIT_SET (&___ps->runq_bit_active_, 0);
+  ___AW_INIT_SET (&___ps->idle_parked_, 0);
 
   /*
    * Setup interrupt system of this processor.
@@ -140,7 +168,11 @@ ___virtual_machine_state ___vms;)
    */
 
   if ((err = setup_os_and_mem_pstate (___ps)) != ___FIX(___NO_ERR))
-    return err;
+    {
+      if (!(___vms == &___GSTATE->vmstate0 && ___PROCESSOR_ID(___ps, ___vms) == 0))
+        cleanup_interrupts_pstate (___ps);
+      return err;
+    }
 
   ___ACTLOG_PS(run,green);
 
@@ -154,13 +186,13 @@ ___virtual_machine_state ___vms;)
    * Setup registers.
    */
 
-  for (i=0; i<sizeof(___ps->r)/sizeof(*___ps->r); i++)
+  for (i=0; i<___CAST(int, sizeof(___ps->r)/sizeof(*___ps->r)); i++)
     ___ps->r[i] = ___VOID;
 
-  for (i=0; i<sizeof(___ps->saved)/sizeof(*___ps->saved); i++)
+  for (i=0; i<___CAST(int, sizeof(___ps->saved)/sizeof(*___ps->saved)); i++)
     ___ps->saved[i] = ___VOID;
 
-  for (i=0; i<sizeof(___ps->type_cache)/sizeof(*___ps->type_cache); i++)
+  for (i=0; i<___CAST(int, sizeof(___ps->type_cache)/sizeof(*___ps->type_cache)); i++)
     ___ps->type_cache[i] = ___VOID;
 
   /*
@@ -193,16 +225,7 @@ ___virtual_machine_state ___vms;)
 
 #endif
 
-  /*
-   * Setup synchronous operation system.
-   */
-
-#ifndef ___SINGLE_THREADED_VMS
-
-  setup_sync_op_pstate (___ps);
-
-#endif
-
+  ___ps->ffi_park_depth = 0;
   ___ps->zero_gc_region_depth_ = 0;
   ___ps->zero_gc_region_active_ = 0;
 #ifndef ___SINGLE_THREADED_VMS
@@ -220,10 +243,71 @@ ___virtual_machine_state ___vms;)
   ___ps->zero_gc_entries_ = 0;
   ___ps->zero_gc_violations_ = 0;
   ___ps->zero_gc_scratch_peak_words_ = 0;
-  for (i = 0; i < 8; i++)
-    ___ps->zero_gc_stage_[i] = ___FIX(0);
+
+  /*
+   * Setup synchronous operation system.
+   */
+
+#ifndef ___SINGLE_THREADED_VMS
+
+  setup_sync_op_pstate (___ps);
+
+#endif
 
   return ___FIX(___NO_ERR);
+}
+
+
+___HIDDEN void cleanup_vmstate_stages
+   ___P((___virtual_machine_state ___vms,
+         int cleanup_pstate0),
+        (___vms,
+         cleanup_pstate0)
+___virtual_machine_state ___vms;
+int cleanup_pstate0;)
+{
+  ___vm_lifecycle *life = ___CAST(___vm_lifecycle*, ___vms->lifecycle);
+
+  if (life == NULL)
+    {
+      cleanup_os_and_mem_vmstate (___vms);
+      ___cleanup_actlog_vmstate (___vms);
+      return;
+    }
+
+  if (cleanup_pstate0 && (life->setup_stages & ___VM_SETUP_PROCESSOR))
+    {
+      ___cleanup_pstate (___PSTATE_FROM_PROCESSOR_ID(0, ___vms));
+      life->setup_stages &= ~___VM_SETUP_PROCESSOR;
+    }
+
+  if (!(life->setup_stages & ___VM_SETUP_PROCESSOR))
+    vm_int_store_rel (&___vms->processor_count, 0);
+
+  if (life->setup_stages & ___VM_SETUP_OS_MEM)
+    {
+      cleanup_os_and_mem_vmstate (___vms);
+      life->setup_stages &= ~___VM_SETUP_OS_MEM;
+    }
+
+  if (life->setup_stages & ___VM_SETUP_ACTLOG)
+    {
+      ___cleanup_actlog_vmstate (___vms);
+      life->setup_stages &= ~___VM_SETUP_ACTLOG;
+    }
+
+  vm_word_store_rel (&life->phase, ___VM_PHASE_DRAINED);
+  vm_lifecycle_destroy (___vms);
+}
+
+
+___HIDDEN void abort_vm_setup
+   ___P((___virtual_machine_state ___vms),
+        (___vms)
+___virtual_machine_state ___vms;)
+{
+  cleanup_vmstate_stages (___vms, 1);
+  vm_int_store_rel (&___vms->processor_count, 0);
 }
 
 
@@ -232,8 +316,29 @@ ___EXP_FUNC(void,___cleanup_vmstate)
         (___vms)
 ___virtual_machine_state ___vms;)
 {
-  cleanup_os_and_mem_vmstate (___vms);
-  ___cleanup_actlog_vmstate (___vms);
+  ___vm_lifecycle *life;
+  ___BOOL need_unlink = 0;
+
+  if (___vms == NULL)
+    return;
+
+  life = ___CAST(___vm_lifecycle*, ___vms->lifecycle);
+  if (life != NULL)
+    {
+      vm_word_store_rel (&life->phase, ___VM_PHASE_CLOSING);
+      (void)vm_members_close (___vms);
+      need_unlink = (life->setup_stages & ___VM_SETUP_PUBLISHED) != 0 &&
+                    ___vms != &___GSTATE->vmstate0;
+    }
+
+  if (need_unlink && vm_registry_writer_acquire_from_open ())
+    {
+      vm_registry_remove (___vms);
+      life->setup_stages &= ~___VM_SETUP_PUBLISHED;
+      vm_registry_writer_open ();
+    }
+
+  cleanup_vmstate_stages (___vms, ___vms != &___GSTATE->vmstate0);
 }
 
 
@@ -243,13 +348,57 @@ ___EXP_FUNC(___SCMOBJ,___setup_vmstate)
 ___virtual_machine_state ___vms;)
 {
   ___SCMOBJ err;
+  ___vm_lifecycle *life;
+  ___BOOL is_root;
+
+  if (___vms == NULL)
+    return ___FIX(___UNKNOWN_ERR);
+
+  is_root = (___vms == &___GSTATE->vmstate0);
+
+  if (is_root)
+    {
+      if (!vm_registry_writer_acquire_from_closed ())
+        return ___FIX(___UNKNOWN_ERR);
+    }
+  else
+    {
+#ifdef ___SINGLE_VM
+      return ___FIX(___UNKNOWN_ERR);
+#else
+      if (!vm_registry_writer_acquire_from_open ())
+        return ___FIX(___UNKNOWN_ERR);
+      if (vm_registry_contains (___vms))
+        {
+          vm_registry_writer_open ();
+          return ___FIX(___UNKNOWN_ERR);
+        }
+#endif
+    }
+
+  life = vm_lifecycle_create (___vms);
+  if (life == NULL)
+    {
+      if (is_root)
+        vm_registry_writer_close ();
+      else
+        vm_registry_writer_open ();
+      return ___FIX(___HEAP_OVERFLOW_ERR);
+    }
 
   /*
    * Virtual machine starts off with a single processor.
    */
 
-  ___vms->processor_count = 1;
+  vm_int_store_rel (&___vms->processor_count, 1);
   ___vms->mem.target_processor_count_ = 1;
+  {
+    int bidx;
+    for (bidx = 0; bidx < ___RUNQ_BITMAP_WORDS; bidx++)
+      ___AW_INIT_SET (&___vms->runq_nonempty_bits_[bidx], 0);
+  }
+  ___AU32_INIT_SET (&___vms->work_parker_word_, 0);
+  ___AW_INIT_SET (&___vms->work_parker_fallback_epoch_, 0);
 
   /*
    * Setup ticket lock debugging.
@@ -272,19 +421,45 @@ ___virtual_machine_state ___vms;)
    */
 
   if ((err = ___setup_actlog_vmstate (___vms)) != ___FIX(___NO_ERR))
-    return err;
+    goto fail;
+  life->setup_stages |= ___VM_SETUP_ACTLOG;
 
   /*
    * Setup virtual machine's OS specific structures and memory management.
    */
 
-  setup_os_and_mem_vmstate (___vms);
+  if ((err = setup_os_and_mem_vmstate (___vms)) != ___FIX(___NO_ERR))
+    goto fail;
+  life->setup_stages |= ___VM_SETUP_OS_MEM;
 
   /*
    * Setup the main processor of the virtual machine.
    */
 
-  return ___setup_pstate (___PSTATE_FROM_PROCESSOR_ID(0,___vms), ___vms);
+  if ((err = ___setup_pstate (___PSTATE_FROM_PROCESSOR_ID(0,___vms), ___vms))
+      != ___FIX(___NO_ERR))
+    goto fail;
+  life->setup_stages |= ___VM_SETUP_PROCESSOR;
+
+  /*
+   * Publish VM into the global lock-free registry only after every stage
+   * has succeeded.
+   */
+
+  vm_word_store_rel (&life->phase, ___VM_PHASE_LIVE);
+  vm_registry_publish (___vms);
+  life->setup_stages |= ___VM_SETUP_PUBLISHED;
+  vm_registry_writer_open ();
+
+  return ___FIX(___NO_ERR);
+
+fail:
+  abort_vm_setup (___vms);
+  if (is_root)
+    vm_registry_writer_close ();
+  else
+    vm_registry_writer_open ();
+  return err;
 }
 
 
@@ -304,8 +479,12 @@ ___EXP_FUNC(void,___cleanup) ___PVOID
 
   ___cleanup_all_interrupt_handling ();
 
-  if (___vms->processor_count == 0)
-    return;
+  if (vm_int_load_acq (&___vms->processor_count) == 0)
+    {
+      if (vm_registry_writer_acquire_from_open ())
+        vm_registry_writer_close ();
+      return;
+    }
 
 #ifndef ___SINGLE_THREADED_VMS
 
@@ -317,28 +496,56 @@ ___EXP_FUNC(void,___cleanup) ___PVOID
 
 #endif
 
-  ___cleanup_pstate (___ps);
-
-#ifdef ___SINGLE_VM
-
-  ___cleanup_vmstate (&___GSTATE->vmstate0);
-
-#else
-
-  ___MUTEX_LOCK(___GSTATE->vm_list_mut);
-
-  do
+  if (vm_registry_writer_acquire_from_open ())
     {
-      ___vms = ___vms->prev;
-      ___cleanup_vmstate (___vms);
-    }
-  while (___vms != &___GSTATE->vmstate0);
-
-  ___MUTEX_DESTROY(___GSTATE->vm_list_mut);
-
+#ifndef ___SINGLE_VM
+      while (___vms->prev != NULL && ___vms->prev != ___vms)
+        {
+          ___virtual_machine_state extra = ___vms->prev;
+          ___vm_lifecycle *extra_life = ___CAST(___vm_lifecycle*, extra->lifecycle);
+          vm_registry_remove (extra);
+          if (extra_life != NULL)
+            {
+              extra_life->setup_stages &= ~___VM_SETUP_PUBLISHED;
+              vm_word_store_rel (&extra_life->phase, ___VM_PHASE_CLOSING);
+              (void)vm_members_close (extra);
+            }
+          cleanup_vmstate_stages (extra, 1);
+        }
 #endif
 
+      if (___vms->lifecycle != NULL)
+        {
+          ___vm_lifecycle *root_life = ___CAST(___vm_lifecycle*, ___vms->lifecycle);
+          root_life->setup_stages &= ~___VM_SETUP_PUBLISHED;
+          vm_word_store_rel (&root_life->phase, ___VM_PHASE_CLOSING);
+          (void)vm_members_close (___vms);
+          ___cleanup_pstate (___ps);
+          root_life->setup_stages &= ~___VM_SETUP_PROCESSOR;
+        }
+      else
+        {
+          ___cleanup_pstate (___ps);
+        }
+
+      cleanup_vmstate_stages (___vms, 0);
+      vm_registry_writer_close ();
+    }
+  else
+    {
+      ___cleanup_pstate (___ps);
+      cleanup_vmstate_stages (___vms, 0);
+    }
+
   cleanup_os_and_mem ();
+
+#ifndef ___SINGLE_THREADED_VMS
+  {
+    int i;
+    for (i = 0; i < ___FOREIGN_PTR_LOCK_STRIPES; i++)
+      ___MUTEX_DESTROY(___GSTATE->foreign_ptr_mut[i]);
+  }
+#endif
 }
 
 
@@ -467,7 +674,12 @@ int level;)
 
 ___EXP_FUNC(int,___get_debug_settings) ___PVOID
 {
+#if defined(__ATOMIC_RELAXED)
+  return __atomic_load_n (&___GSTATE->setup_params.debug_settings,
+                          __ATOMIC_RELAXED);
+#else
   return ___GSTATE->setup_params.debug_settings;
+#endif
 }
 
 
@@ -479,12 +691,45 @@ ___EXP_FUNC(int,___set_debug_settings)
 int mask;
 int new_settings;)
 {
+#if defined(__ATOMIC_RELAXED)
+  int old_settings =
+    __atomic_load_n (&___GSTATE->setup_params.debug_settings,
+                     __ATOMIC_RELAXED);
+  for (;;)
+    {
+      int updated = (old_settings & ~mask) | (new_settings & mask);
+      if (updated == old_settings)
+        return old_settings;
+      if (__atomic_compare_exchange_n
+            (&___GSTATE->setup_params.debug_settings,
+             &old_settings,
+             updated,
+             0,
+             __ATOMIC_ACQ_REL,
+             __ATOMIC_RELAXED))
+        return old_settings;
+    }
+#elif defined(___USE_WIN32_sync)
+  for (;;)
+    {
+      long old_settings = ___GSTATE->setup_params.debug_settings;
+      long updated = (old_settings & ~mask) | (new_settings & mask);
+      if (updated == old_settings)
+        return ___CAST(int,old_settings);
+      if (InterlockedCompareExchange
+            (___CAST(volatile LONG*,&___GSTATE->setup_params.debug_settings),
+             updated,
+             old_settings) == old_settings)
+        return ___CAST(int,old_settings);
+    }
+#else
   int old_settings = ___GSTATE->setup_params.debug_settings;
 
   ___GSTATE->setup_params.debug_settings =
     (old_settings & ~mask) | (new_settings & mask);
 
   return old_settings;
+#endif
 }
 
 
@@ -511,7 +756,14 @@ int settings;)
 
 ___EXP_FUNC(___UCS_2STRING,___get_gambitdir) ___PVOID
 {
+#ifndef ___SINGLE_THREADED_VMS
+  return ___CAST(___UCS_2STRING,
+                 ___WORD_LOAD_ACQUIRE(
+                   ___CAST(___VOLATILE ___WORD*,
+                           &___GSTATE->setup_params.gambitdir)));
+#else
   return ___GSTATE->setup_params.gambitdir;
+#endif
 }
 
 
@@ -525,13 +777,26 @@ ___UCS_2STRING gambitdir;)
   /* can't release old setting because it is initially not an RC object */
   ___release_string (___GSTATE->setup_params.gambitdir);
 #endif
+#ifndef ___SINGLE_THREADED_VMS
+  ___WORD_STORE_RELEASE(
+    ___CAST(___VOLATILE ___WORD*, &___GSTATE->setup_params.gambitdir),
+    ___CAST(___WORD, gambitdir));
+#else
   ___GSTATE->setup_params.gambitdir = gambitdir;
+#endif
 }
 
 
 ___EXP_FUNC(___UCS_2STRING*,___get_gambitdir_map) ___PVOID
 {
+#ifndef ___SINGLE_THREADED_VMS
+  return ___CAST(___UCS_2STRING*,
+                 ___WORD_LOAD_ACQUIRE(
+                   ___CAST(___VOLATILE ___WORD*,
+                           &___GSTATE->setup_params.gambitdir_map)));
+#else
   return ___GSTATE->setup_params.gambitdir_map;
+#endif
 }
 
 
@@ -545,13 +810,26 @@ ___UCS_2STRING *gambitdir_map;)
   /* can't release old setting because it is initially not an RC object */
   ___release_string_list (___GSTATE->setup_params.gambitdir_map);
 #endif
+#ifndef ___SINGLE_THREADED_VMS
+  ___WORD_STORE_RELEASE(
+    ___CAST(___VOLATILE ___WORD*, &___GSTATE->setup_params.gambitdir_map),
+    ___CAST(___WORD, gambitdir_map));
+#else
   ___GSTATE->setup_params.gambitdir_map = gambitdir_map;
+#endif
 }
 
 
 ___EXP_FUNC(___UCS_2STRING*,___get_module_search_order) ___PVOID
 {
+#ifndef ___SINGLE_THREADED_VMS
+  return ___CAST(___UCS_2STRING*,
+                 ___WORD_LOAD_ACQUIRE(
+                   ___CAST(___VOLATILE ___WORD*,
+                           &___GSTATE->setup_params.module_search_order)));
+#else
   return ___GSTATE->setup_params.module_search_order;
+#endif
 }
 
 
@@ -565,13 +843,26 @@ ___UCS_2STRING *module_search_order;)
   /* can't release old setting because it is initially not an RC object */
   ___release_string_list (___GSTATE->setup_params.module_search_order);
 #endif
+#ifndef ___SINGLE_THREADED_VMS
+  ___WORD_STORE_RELEASE(
+    ___CAST(___VOLATILE ___WORD*, &___GSTATE->setup_params.module_search_order),
+    ___CAST(___WORD, module_search_order));
+#else
   ___GSTATE->setup_params.module_search_order = module_search_order;
+#endif
 }
 
 
 ___EXP_FUNC(___UCS_2STRING*,___get_module_whitelist) ___PVOID
 {
+#ifndef ___SINGLE_THREADED_VMS
+  return ___CAST(___UCS_2STRING*,
+                 ___WORD_LOAD_ACQUIRE(
+                   ___CAST(___VOLATILE ___WORD*,
+                           &___GSTATE->setup_params.module_whitelist)));
+#else
   return ___GSTATE->setup_params.module_whitelist;
+#endif
 }
 
 

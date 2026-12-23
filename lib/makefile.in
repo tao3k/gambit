@@ -84,49 +84,44 @@ GAMBIT_LIB_O = _$(GAMBITLIB)@obj@
 
 NORMAL_C = main.c setup.c mem.c os_setup.c os_base.c os_thread.c os_time.c os_shell.c os_files.c os_dyn.c os_tty.c os_io.c c_intf.c actlog.c
 NORMAL_CPP =
-OS_IO_SOURCES = _os_io/device-groups.inc _os_io/nonblocking-pumps.inc \
-  _os_io/generic-devices.inc _os_io/device-close-and-select.inc \
-  _os_io/timer-and-byte-streams.inc _os_io/serial-streams.inc \
-  _os_io/pipe-streams.inc _os_io/process-streams.inc \
-  _os_io/tls-streams.inc _os_io/tcp-streams.inc \
-  _os_io/tcp-server-and-udp.inc _os_io/directory-and-evqueue.inc \
-  _os_io/file-streams.inc _os_io/file-options-and-platform.inc \
-  _os_io/process-spawn.inc _os_io/process-exec-helpers.inc \
-  _os_io/device-open-core.inc _os_io/device-open-net-dir.inc \
-  _os_io/device-select-loop.inc _os_io/module-setup.inc
-MEMORY_SOURCES = _mem/configuration.inc _mem/heap-parameters.inc \
-  _mem/adaptive-scaling.inc _mem/aligned-and-rc-allocation.inc \
-  _mem/movable-sections.inc _mem/section-radix.inc _mem/hint-tables.inc \
-  _mem/write-barrier.inc _mem/gc-bounded-budget.inc _mem/immix-pacing.inc \
-  _mem/gc-policy-controller.inc _mem/immix-holes.inc \
-  _mem/permanent-allocation.inc _mem/still-and-object-allocation.inc \
-  _mem/symbols-and-keywords.inc _mem/diagnostics.inc \
-  _mem/heap-sections.inc _mem/generational-survivor.inc \
-  _mem/gc-roots-and-marking.inc _mem/gc-stack-and-obj-scan.inc \
-  _mem/object-scanning.inc _mem/generational-minor-order.inc \
-  _mem/generational-minor.inc _mem/generational-minor-finalize.inc \
-  _mem/generational-card-scan.inc _mem/major-immix-stack.inc \
-  _mem/major-immix-mark.inc _mem/major-immix-stills.inc \
-  _mem/major-immix-remark.inc _mem/major-immix-sweep.inc \
-  _mem/major-immix-trigger.inc _mem/mem-setup-cleanup.inc \
-  _mem/wills-and-weak-tables.inc _mem/weak-table-sweep.inc \
-  _mem/hash-table-ops.inc _mem/continuation-and-resize.inc \
-  _mem/heap-verify.inc _mem/collection-round.inc \
-  _mem/heap-limits-and-stats.inc
-SETUP_SOURCES = _setup/global-state-and-vm.inc _setup/interrupts-and-sync.inc \
-  _setup/vm-resize-and-processors.inc _setup/module-setup.inc \
-  _setup/char-ops.inc _setup/num-ops.inc \
-  _setup/math-fallbacks.inc _setup/c-call-handler.inc \
-  _setup/subprocedure-intro.inc _setup/pstate-vmstate-setup.inc \
-  _setup/gstate-runtime-exports.inc _setup/runtime-options.inc _setup/program-setup.inc
-ZERO_GC_SOURCES = _zero_gc/region.inc _zero_gc/ring.inc _zero_gc/mpsc.inc \
-  _zero_gc/wait.inc _zero_gc/broadcast.inc _zero_gc/broadcast-wait.inc \
-  _zero_gc/slab.inc _zero_gc/slab-io.inc _zero_gc/slab-fd-io.inc \
-  _zero_gc/slab-fd-iov.inc _zero_gc/poller.inc _zero_gc/shm-attach.inc \
-  _zero_gc/shm-broadcast-slab.inc _zero_gc/shm-slab-typed.inc \
-  _zero_gc/shm-broadcast-typed.inc
-NORMAL_INC = $(OS_IO_SOURCES) $(MEMORY_SOURCES) $(SETUP_SOURCES) $(ZERO_GC_SOURCES)
-NORMAL_H = setup.h mem.h os.h os_setup.h os_base.h os_thread.h os_time.h os_shell.h os_files.h os_dyn.h os_tty.h os_io.h c_intf.h actlog.h dead.h conc_primitives.h _conc/prologue.h _conc/os_futex.h _conc/futex.h
+OS_IO_SOURCES = _os_io/device-close-and-select.inc _os_io/device-groups.inc _os_io/device-open-core.inc \
+  _os_io/device-open-net-dir.inc _os_io/device-select-epoll.inc _os_io/device-select-kqueue.inc \
+  _os_io/device-select-loop.inc _os_io/device-select-posix.inc _os_io/directory-and-evqueue.inc \
+  _os_io/file-options-and-platform.inc _os_io/file-streams.inc _os_io/generic-devices.inc \
+  _os_io/module-setup.inc _os_io/nonblocking-pumps.inc _os_io/pipe-streams.inc \
+  _os_io/process-exec-helpers.inc _os_io/process-spawn.inc _os_io/process-streams.inc \
+  _os_io/select-reactor.inc _os_io/serial-streams.inc _os_io/tcp-server-and-udp.inc \
+  _os_io/tcp-streams.inc _os_io/timer-and-byte-streams.inc _os_io/tls-streams.inc
+MEMORY_SOURCES = _mem/adaptive-scaling.inc _mem/aligned-and-rc-allocation.inc _mem/collection-round.inc \
+  _mem/concurrent-immix-piggyback.inc _mem/concurrent-immix-sweep.inc _mem/concurrent-satb-handshake.inc \
+  _mem/concurrent-satb-mark.inc _mem/concurrent-satb-remark.inc _mem/concurrent-satb-roots.inc \
+  _mem/concurrent-satb-stack.inc _mem/concurrent-satb-stills.inc _mem/configuration.inc \
+  _mem/continuation-and-resize.inc _mem/diagnostics.inc _mem/gc-bounded-budget.inc \
+  _mem/gc-policy-controller.inc _mem/gc-roots-and-marking.inc _mem/gc-stack-and-obj-scan.inc \
+  _mem/generational-card-scan.inc _mem/generational-minor-finalize.inc _mem/generational-minor-order.inc \
+  _mem/generational-minor.inc _mem/generational-survivor.inc _mem/hash-table-ops.inc \
+  _mem/heap-limits-and-stats.inc _mem/heap-parameters.inc _mem/heap-sections.inc \
+  _mem/heap-verify.inc _mem/hint-tables.inc _mem/immix-holes.inc \
+  _mem/immix-pacing.inc _mem/local-nursery-plab.inc _mem/local-nursery.inc \
+  _mem/mem-setup-cleanup.inc _mem/movable-sections.inc _mem/native-scope-gate.inc \
+  _mem/object-scanning.inc _mem/permanent-allocation.inc _mem/section-radix.inc \
+  _mem/still-and-object-allocation.inc _mem/symbols-and-keywords.inc _mem/weak-table-sweep.inc \
+  _mem/wills-and-weak-tables.inc _mem/write-barrier.inc
+SETUP_SOURCES = _setup/c-call-handler.inc _setup/char-ops.inc _setup/ffi-park.inc \
+  _setup/global-state-and-vm.inc _setup/gstate-c-intf-exports.inc _setup/interrupts-and-sync.inc \
+  _setup/lowlevel-exec.inc _setup/math-fallbacks.inc _setup/module-setup.inc \
+  _setup/num-ops.inc _setup/program-setup.inc _setup/pstate-vmstate-setup.inc \
+  _setup/runtime-options.inc _setup/subprocedure-intro.inc _setup/vm-registry.inc \
+  _setup/vm-resize-and-processors.inc _setup/vm-resize-tx.inc
+OS_THREAD_SOURCES = _os_thread/affinity-pstate.inc _os_thread/cpu-topology.inc _os_thread/module-lifecycle.inc \
+  _os_thread/thread-lifecycle.inc
+ZERO_GC_SOURCES = _zero_gc/broadcast-wait.inc _zero_gc/broadcast.inc _zero_gc/mpsc.inc \
+  _zero_gc/poller.inc _zero_gc/region.inc _zero_gc/ring.inc \
+  _zero_gc/shm-attach.inc _zero_gc/shm-broadcast-slab.inc _zero_gc/shm-broadcast-typed.inc \
+  _zero_gc/shm-slab-typed.inc _zero_gc/slab-fd-io.inc _zero_gc/slab-fd-iov.inc \
+  _zero_gc/slab-io.inc _zero_gc/slab.inc _zero_gc/wait.inc
+NORMAL_INC = $(OS_IO_SOURCES) $(MEMORY_SOURCES) $(SETUP_SOURCES) $(OS_THREAD_SOURCES) $(ZERO_GC_SOURCES)
+NORMAL_H = setup.h mem.h os.h os_setup.h os_base.h os_thread.h os_time.h os_shell.h os_files.h os_dyn.h os_tty.h os_io.h c_intf.h actlog.h dead.h conc_primitives.h _conc/prologue.h _conc/os_futex.h _conc/futex.h _conc/srfi230.h
 NORMAL_O = main@obj@ setup@obj@ mem@obj@ c_intf@obj@ actlog@obj@ os_setup@obj@ os_base@obj@ os_thread@obj@ os_time@obj@ os_shell@obj@ os_files@obj@ os_dyn@obj@ os_tty@obj@ os_io@obj@
 NORMAL_O_PLUS = +main@obj@ +setup@obj@ +mem@obj@ +c_intf@obj@ +actlog@obj@ +os_setup@obj@ +os_base@obj@ +os_thread@obj@ +os_time@obj@ +os_shell@obj@ +os_files@obj@ +os_dyn@obj@ +os_tty@obj@ +os_io@obj@
 NORMAL_O_COMMA = main@obj@,setup@obj@,mem@obj@,c_intf@obj@,actlog@obj@,os_setup@obj@,os_base@obj@,os_thread@obj@,os_time@obj@,os_shell@obj@,os_files@obj@,os_dyn@obj@,os_tty@obj@,os_io@obj@
@@ -145,28 +140,26 @@ MODULES = _kernel _system _num _std \
 _eval _module _io _nonstd _thread _repl
 MODULES_SCM = _kernel.scm _system.scm _num.scm _std.scm \
 _eval.scm _module.scm _io.scm _nonstd.scm _thread.scm _repl.scm
-THREAD_SOURCES = _thread/smp-exceptions.scm _thread/smp-time-and-queues.scm \
-  _thread/smp-thread-creation.scm _thread/smp-thread-start-join.scm \
-  _thread/smp-scheduler-yield.scm _thread/smp-btq-and-toq.scm \
-  _thread/smp-thread-execution.scm _thread/smp-mutex.scm \
-  _thread/smp-condvar-and-tgroup.scm _thread/smp-continuations.scm \
-  _thread/smp-apply-and-tcp.scm _thread/nonsmp-exceptions-and-queues.scm \
-  _thread/nonsmp-time-and-scheduler.scm _thread/nonsmp-thread-lifecycle.scm \
-  _thread/nonsmp-mutex-and-condvar.scm _thread/nonsmp-user-api.scm \
-  _thread/nonsmp-exception-handlers.scm _thread/nonsmp-apply-and-tcp.scm
+THREAD_SOURCES = _thread/hdr-nonsmp-exceptions-and-types.scm _thread/hdr-nonsmp-processor-vm.scm _thread/hdr-nonsmp-queues.scm \
+  _thread/hdr-nonsmp-thread-ops.scm _thread/hdr-smp-exceptions-and-types.scm _thread/hdr-smp-processor-vm.scm \
+  _thread/hdr-smp-queues.scm _thread/hdr-smp-thread-ops.scm _thread/nonsmp-apply-and-tcp.scm \
+  _thread/nonsmp-exception-handlers.scm _thread/nonsmp-exceptions-and-queues.scm _thread/nonsmp-mutex-and-condvar.scm \
+  _thread/nonsmp-thread-lifecycle.scm _thread/nonsmp-time-and-scheduler.scm _thread/nonsmp-user-api.scm \
+  _thread/smp-apply-and-tcp.scm _thread/smp-btq-and-toq.scm _thread/smp-condvar-and-tgroup.scm \
+  _thread/smp-continuations.scm _thread/smp-exceptions.scm _thread/smp-mutex.scm \
+  _thread/smp-scheduler-yield.scm _thread/smp-thread-creation.scm _thread/smp-thread-execution.scm \
+  _thread/smp-thread-start-join.scm _thread/smp-time-and-queues.scm
 THREAD_HEADERS_SCM = _thread/hdr-smp-exceptions-and-types.scm \
   _thread/hdr-smp-queues.scm _thread/hdr-smp-thread-ops.scm \
   _thread/hdr-smp-processor-vm.scm _thread/hdr-nonsmp-exceptions-and-types.scm \
   _thread/hdr-nonsmp-queues.scm _thread/hdr-nonsmp-thread-ops.scm \
   _thread/hdr-nonsmp-processor-vm.scm
-KERNEL_SOURCES = _kernel/c-decls.scm _kernel/handlers.scm \
-  _kernel/interrupts-and-dynamic-env.scm _kernel/gc-and-vm-c.scm \
-  _kernel/alloc-c.scm _kernel/alloc-univ.scm \
-  _kernel/code-and-closures-c.scm _kernel/continuations-and-symbols-c.scm \
-  _kernel/os-primitives-c.scm _kernel/zero-gc-ring.scm \
-  _kernel/zero-gc-broadcast.scm _kernel/zero-gc-slab.scm \
-  _kernel/zero-gc-poller.scm _kernel/zero-gc-shm.scm \
-  _kernel/startup-and-modules.scm
+KERNEL_SOURCES = _kernel/alloc-c.scm _kernel/alloc-univ.scm _kernel/c-decls.scm \
+  _kernel/code-and-closures-c.scm _kernel/continuations-and-symbols-c.scm _kernel/gc-and-vm-c.scm \
+  _kernel/handlers.scm _kernel/interrupts-and-dynamic-env.scm _kernel/os-primitives-c.scm \
+  _kernel/srfi230-atomics.scm _kernel/startup-and-modules.scm _kernel/zero-gc-broadcast.scm \
+  _kernel/zero-gc-poller.scm _kernel/zero-gc-ring.scm _kernel/zero-gc-shm.scm \
+  _kernel/zero-gc-slab.scm
 EVAL_SOURCES = _eval/source-and-cte.scm _eval/macros-and-lookup.scm \
   _eval/comp-top-and-core.scm _eval/comp-forms.scm \
   _eval/comp-body-and-defs.scm _eval/gen-and-cprc-core.scm \
@@ -404,7 +397,7 @@ main@obj@: main.c os.h os_setup.h os_base.h os_shell.h setup.h
 setup@obj@: setup.c $(SETUP_SOURCES) $(ZERO_GC_SOURCES) os.h os_setup.h os_base.h os_files.h os_dyn.h os_thread.h setup.h mem.h c_intf.h conc_primitives.h
 	@BUILD_OBJ_RTS@ -D___LIBRARY
 
-mem@obj@: mem.c $(MEMORY_SOURCES) os.h os_setup.h os_base.h os_time.h setup.h mem.h c_intf.h actlog.h
+mem@obj@: mem.c $(MEMORY_SOURCES) os.h os_setup.h os_base.h os_time.h setup.h mem.h c_intf.h actlog.h conc_primitives.h
 	@BUILD_OBJ_RTS@ -D___LIBRARY
 
 c_intf@obj@: c_intf.c os.h os_base.h os_dyn.h setup.h mem.h c_intf.h
@@ -419,7 +412,7 @@ os_setup@obj@: os_setup.c os.h os_setup.h os_thread.h os_base.h os_time.h os_she
 os_base@obj@: os_base.c os.h os_base.h setup.h
 	@BUILD_OBJ_RTS@ -D___LIBRARY
 
-os_thread@obj@: os_thread.c os.h os_base.h os_thread.h
+os_thread@obj@: os_thread.c $(OS_THREAD_SOURCES) os.h os_base.h os_thread.h conc_primitives.h
 	@BUILD_OBJ_RTS@ -D___LIBRARY
 
 os_time@obj@: os_time.c os.h os_thread.h os_base.h os_time.h

@@ -243,8 +243,7 @@ ___PSDKR)
               else
                 {
                   ___WORD *sbase = body - ___STILL_BODY;
-                  sbase[___STILL_MARK] =
-                    (sbase[___STILL_MARK] & ~___CAST(___WORD, 3)) | ___STILL_MATURE_DIRTY;
+                  gc_still_mark_mature_dirty_atomic (sbase);
                   ___ps->mem.still_surv_retained_ = 1;
                 }
             }

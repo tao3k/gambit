@@ -519,7 +519,7 @@ ___processor_state ___ps;)
 {
   rc_head.prev = &rc_head;
   rc_head.next = &rc_head;
-  ___WORD_STORE_RELAXED(&rc_head.refcount, 1);
+  ___AW_INIT_SET (&rc_head.refcount, 1);
   rc_head.data = ___FAL;
 }
 
@@ -558,7 +558,7 @@ ___SIZE_T bytes;)
 
   if (h != 0)
     {
-      ___WORD_STORE_RELAXED(&h->refcount, 1);
+      ___AW_INIT_SET (&h->refcount, 1);
       h->owner_ps = 0;
       h->data = ___FAL;
 
@@ -581,6 +581,7 @@ void *ptr;)
   ___rc_header *h = ___CAST(___rc_header*, ptr) - 1;
   ___rc_header *head = &rc_head;
 
+  ___WORD_STORE_RELAXED(&___ps->mem.local_young_escaped_, 1);
   h->owner_ps = ___ps;
 
   GLOBAL_MEM_LOCK();
@@ -624,10 +625,10 @@ void *ptr;)
   {
     ___rc_header *h = ___CAST(___rc_header*,ptr) - 1;
 #ifndef ___SINGLE_THREADED_VMS
-    return (___WORD_FETCH_SUB_ACQ_REL(&h->refcount, 1) == 1);
+    return (___AW_FETCH_SUB_ACQ_REL (&h->refcount, 1) == 1);
 #else
-    ___WORD next = ___WORD_LOAD_RELAXED(&h->refcount) - 1;
-    ___WORD_STORE_RELAXED(&h->refcount, next);
+    ___WORD next = ___AW_LOAD_RELAXED (&h->refcount) - 1;
+    ___AW_STORE_RELAXED (&h->refcount, next);
     return (next == 0);
 #endif
   }
@@ -674,9 +675,9 @@ void *ptr;)
     {
       ___rc_header *h = ___CAST(___rc_header*,ptr) - 1;
 #ifndef ___SINGLE_THREADED_VMS
-      (void)___WORD_FETCH_ADD_ACQ_REL(&h->refcount, 1);
+      ___AW_FETCH_ADD_ACQ_REL (&h->refcount, 1);
 #else
-      ___WORD_STORE_RELAXED(&h->refcount, ___WORD_LOAD_RELAXED(&h->refcount) + 1);
+      ___AW_STORE_RELAXED (&h->refcount, ___AW_LOAD_RELAXED (&h->refcount) + 1);
 #endif
     }
 }
@@ -688,7 +689,7 @@ ___EXP_FUNC(int,___refcount_rc)
 void *ptr;)
 {
   ___rc_header *h = ___CAST(___rc_header*,ptr) - 1;
-  return ___CAST(int, ___WORD_LOAD_ACQUIRE(&h->refcount));
+  return ___CAST(int, ___AW_LOAD_ACQUIRE (&h->refcount));
 }
 
 
@@ -702,6 +703,11 @@ void *ptr;)
 }
 
 
+___EXP_FUNC(void,___gc_satb_barrier_val)
+   ___P((___processor_state ___ps,
+         ___SCMOBJ old_val),
+        ());
+
 ___EXP_FUNC(void,___set_data_rc)
    ___P((void *ptr,
          ___SCMOBJ val),
@@ -711,6 +717,24 @@ void *ptr;
 ___SCMOBJ val;)
 {
   ___rc_header *h = ___CAST(___rc_header*,ptr) - 1;
+  ___processor_state owner_ps = h->owner_ps;
+  ___processor_state caller_ps = ___PSTATE;
+  ___processor_state barrier_ps = (caller_ps != 0) ? caller_ps : owner_ps;
+  ___SCMOBJ old_val = ___WORD_LOAD_ACQUIRE(___CAST(___VOLATILE ___WORD*, &h->data));
+
+  if (barrier_ps != 0 &&
+      ___EXPECT_FALSE(barrier_ps->mem.satb_active_ != 0) &&
+      ___MEM_ALLOCATED(old_val))
+    ___gc_satb_barrier_val (barrier_ps, old_val);
+
+  if (___MEM_ALLOCATED(val))
+    {
+      if (owner_ps != 0)
+        ___WORD_STORE_RELAXED(&owner_ps->mem.local_young_escaped_, 1);
+      if (caller_ps != 0 && caller_ps != owner_ps)
+        ___WORD_STORE_RELAXED(&caller_ps->mem.local_young_escaped_, 1);
+    }
+
   ___WORD_STORE_RELEASE(___CAST(___VOLATILE ___WORD*, &h->data), val);
 }
 

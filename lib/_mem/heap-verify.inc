@@ -376,29 +376,39 @@ ___virtual_machine_state ___vms;)
       for (i = 0; i < np; i++)
         {
           ___processor_state ps = ___PSTATE_FROM_PROCESSOR_ID(i, ___vms);
+          ___UWORD exp_smp = (ps->mem.smp_active_ != 0) ? 1u : 0u;
           ___UWORD exp_fb;
           ___UWORD exp_mask;
-          if (ps->mem.wb_tier_silent_ != 0)
+          if (ps->mem.satb_active_ != 0)
             {
-              exp_fb = ~___CAST(___UWORD, 1u);
+              exp_fb = exp_smp;
+              exp_mask = ~___CAST(___UWORD, 0u);
+            }
+          else if (ps->mem.wb_tier_silent_ != 0)
+            {
+              exp_fb = (~___CAST(___UWORD, 1u)) | exp_smp;
               exp_mask = ___CAST(___UWORD, 0u);
             }
           else
             {
-              exp_fb = ps->mem.alloc_msection_base_;
+              exp_fb = ps->mem.alloc_msection_base_ | exp_smp;
               exp_mask = ~___GC_MSECTION_ALIGN_MASK;
             }
           if (ps->mem.wb_tier_silent_ != 0 &&
               (___vms->mem.nb_msections_mature_ != 0 ||
-               ___vms->mem.nb_msections_survivor_ != 0))
-            gc_verify_fail ("post_gc_deep", "wb_tier_silent_with_mature",
+               ___vms->mem.nb_msections_survivor_ != 0 ||
+               ps->mem.satb_active_ != 0))
+            gc_verify_fail ("post_gc_deep", "wb_tier_silent_with_mature_or_satb",
                             i, ___vms->mem.nb_msections_mature_);
           if (ps->mem.wb_fast_base_ != exp_fb)
-            gc_verify_fail ("post_gc_deep", "wb_fast_base_desync",
+            gc_verify_fail ("post_gc_deep", "wb_fast_base_bit0_desync",
                             i, ___CAST(___WORD, ps->mem.wb_fast_base_));
           if (ps->mem.wb_fast_mask_ != exp_mask)
             gc_verify_fail ("post_gc_deep", "wb_fast_mask_desync",
                             i, ___CAST(___WORD, ps->mem.wb_fast_mask_));
+          if (ps->mem.satb_active_ != 0 && (ps->mem.wb_fast_base_ > 1u || ps->mem.wb_fast_mask_ != ~___CAST(___UWORD, 0u)))
+            gc_verify_fail ("post_gc_deep", "wb_fast_base_satb_not_trapped",
+                            i, ___CAST(___WORD, ps->mem.wb_fast_base_));
           {
             int h;
             for (h = 0; h < ___GC_WB_HOT_CARDS_SIZE; h++)
@@ -575,8 +585,10 @@ ___virtual_machine_state ___vms;)
       /* 6. Verify cross-generation Mature -> Survivor (gc_gen == 2) AND
        * Beltway cross-cohort Survivor(age A) -> Survivor(age B != A) dirty-card
        * invariants, plus the zero-waste single-core SATB contract. */
-      if (___GC_ATOMIC_LOAD_ACQUIRE(&___vms->mem.major_phase_) != ___GC_MAJOR_IDLE)
-        gc_verify_fail ("post_gc_deep", "major_phase_not_idle",
+      if (___vms->processor_count <= 1 &&
+          (___GC_ATOMIC_LOAD_ACQUIRE(&___vms->mem.major_phase_) != ___GC_MAJOR_IDLE ||
+           ___PSTATE_FROM_PROCESSOR_ID(0, ___vms)->mem.satb_active_ != 0))
+        gc_verify_fail ("post_gc_deep", "p1_satb_armed",
                         ___vms->processor_count,
                         ___GC_ATOMIC_LOAD_ACQUIRE(&___vms->mem.major_phase_));
       if (___vms->mem.deferred_old_msections_count_ != 0)

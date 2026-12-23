@@ -631,3 +631,103 @@
           ,',(def-remove!)
           ,',(def-reposition!)))))
 
+;; Generate a secondary insert procedure for an existing rbtree (e.g., LIFO
+;; tie-breaking within equal priority) that shares remove/reposition/rotations.
+(##define-macro (define-rbtree-insert-variant
+                 implementer
+                 insert!
+                 color
+                 color-set!
+                 parent
+                 parent-set!
+                 left
+                 left-set!
+                 right
+                 right-set!
+                 before?
+                 leftmost
+                 leftmost-set!
+                 container-set!)
+  (define (black rbtree) rbtree)
+  (define (blacken! rbtree) `(lambda (node) (,color-set! node ,(black rbtree))))
+  (define (red) #f)
+  (define (red?) `(lambda (node) (##not (,color node))))
+  (define (reden!) `(lambda (node) (,color-set! node ,(red))))
+  (define (update-parent!)
+    `(lambda (parent-node old-node new-node)
+       (if (##eq? old-node (,left parent-node))
+         (,left-set! parent-node new-node)
+         (,right-set! parent-node new-node))))
+  (define (rotate! side1 side1-set! side2 side2-set!)
+    `(lambda (node)
+       (let ((side2-node (,side2 node)))
+         (let ((side1-side2-node (,side1 side2-node)))
+           (,side2-set! node side1-side2-node)
+           (,parent-set! side1-side2-node node))
+         (let ((parent-node (,parent node)))
+           (,side1-set! side2-node node)
+           (,parent-set! node side2-node)
+           (,parent-set! side2-node parent-node)
+           (,(update-parent!) parent-node node side2-node)))))
+  (define (def-insert!)
+    `(define-prim (,insert! rbtree node)
+       (##declare (not interrupts-enabled))
+       (define (fixup!)
+         (let loop ((x node))
+           (let ((parent-x (,parent x)))
+             (if (,(red?) parent-x)
+               (let ((parent-parent-x (,parent parent-x)))
+                 (##define-macro (body side1 rotate-side1! side2 rotate-side2!)
+                   `(let ((side2-parent-parent-x (,side2 parent-parent-x)))
+                      (if (,',(red?) side2-parent-parent-x)
+                        (begin
+                          (,',(blacken! 'rbtree) parent-x)
+                          (,',(blacken! 'rbtree) side2-parent-parent-x)
+                          (,',(reden!) parent-parent-x)
+                          (loop parent-parent-x))
+                        (let ((y (if (##eq? x (,side2 parent-x))
+                                   (begin (,rotate-side1! parent-x) (,',parent parent-x))
+                                   (,',parent x))))
+                          (,',(blacken! 'rbtree) y)
+                          (let ((parent-y (,',parent y)))
+                            (,',(reden!) parent-y)
+                            (,rotate-side2! parent-y))))))
+                 (if (##eq? parent-x (,left parent-parent-x))
+                   (body ,left ,(rotate! left left-set! right right-set!)
+                         ,right ,(rotate! right right-set! left left-set!))
+                   (body ,right ,(rotate! right right-set! left left-set!)
+                         ,left ,(rotate! left left-set! right right-set!)))))))
+         (,(blacken! 'rbtree) (,left rbtree))
+         (##void))
+       (##define-macro (insert-below! x)
+         `(let ((x ,x))
+            (if (,',before? node x)
+              (insert-left! (,',left x) x)
+              (insert-right! (,',right x) x))))
+       (define (insert-left! left-x x)
+         (if (##eq? left-x rbtree)
+           (begin
+             (,left-set! x node)
+             (,parent-set! node x)
+             ,@(if leftmost
+                 `((if (##eq? x (,leftmost rbtree))
+                     (,leftmost-set! rbtree node)))
+                 `())
+             (fixup!))
+           (insert-below! left-x)))
+       (define (insert-right! right-x x)
+         (if (##eq? right-x rbtree)
+           (begin
+             (,right-set! x node)
+             (,parent-set! node x)
+             (fixup!))
+           (insert-below! right-x)))
+       ,@(if container-set! `((,container-set! node rbtree)) `())
+       (,(reden!) node)
+       (,left-set! node rbtree)
+       (,right-set! node rbtree)
+       (insert-left! (,left rbtree) rbtree)
+       (,parent-set! rbtree rbtree)))
+  `(##define-macro (,implementer)
+     `,',(def-insert!)))
+

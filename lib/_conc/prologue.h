@@ -362,7 +362,6 @@ static inline unsigned int ___conc_clz_u64(uint64_t bits)
 #define ___CONC_BLOOM_WORDS        64u
 #define ___CONC_MATURE_BLOOM_SHIFT 18u
 
-#ifndef ___GC_BLOOM_HELPERS_DEFINED
 ___CONC_ALWAYS_INLINE uint64_t ___conc_still_bloom_hash(uint64_t addr)
 {
   return (addr >> 3) * UINT64_C(0x9E3779B97F4A7C15);
@@ -394,6 +393,5 @@ ___CONC_ALWAYS_INLINE int ___conc_bloom_may_contain(uint64_t word, uint64_t mask
 {
   return ((word & mask) == mask) ? 1 : 0;
 }
-#endif /* !___GC_BLOOM_HELPERS_DEFINED */
 
 #endif /* ___CONC_PROLOGUE_H */

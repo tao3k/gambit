@@ -33,11 +33,6 @@
 #define ___ZERO_GC_TRAP_FUDGE_WORDS (___MSECTION_FUDGE)
 #define ___ZERO_GC_MAX_ARGS         8
 
-#ifndef ___GC_FFI_PARK
-#define ___enter_blocking_ffi(ps) ((void)(ps))
-#define ___leave_blocking_ffi(ps) ((void)(ps))
-#endif
-
 typedef struct ___zero_gc_enclave_struct
   {
     ___processor_state_struct shadow_ps;
@@ -516,13 +511,11 @@ ___BOOL allow_leaf_export;)
   hot_ps->zero_gc_arena_end_ = enc->hot_arena + scratch_words;
 
   /* Arm write-barrier trap on external pointer stores (zero cost on normal mutators). */
-#ifdef ___GC_GENERATIONAL
   hot_ps->mem.satb_active_ = 1;
   hot_ps->mem.smp_active_ = 0;
   hot_ps->mem.wb_tier_silent_ = 0;
   ___GC_SET_ALLOC_MSECTION_BASE (hot_ps, 0);
   ___GC_SYNC_WB_FLAGS (hot_ps);
-#endif
 
   hot_ps->zero_gc_region_active_ = 1;
   hot_ps->zero_gc_violation_ = ___ZERO_GC_VIOLATION_NONE;
@@ -530,8 +523,8 @@ ___BOOL allow_leaf_export;)
   hot_ps->heartbeat_interval = 0x7fffffff;
   hot_ps->heartbeat_countdown = 0x7fffffff;
 #endif
-  ___WORD_STORE_RELEASE(&hot_ps->intr_enabled, 0);
-  ___WORD_STORE_RELEASE(&hot_ps->intr_mask, ~___CAST(___WORD, 0));
+  ___AW_STORE_RELEASE(&hot_ps->intr_enabled, 0);
+  ___AW_STORE_RELEASE(&hot_ps->intr_mask, ~___CAST(___WORD, 0));
 
   for (i = 0; i < ___NB_GVM_REGS; i++)
     hot_ps->r[i] = ___FIX(0);

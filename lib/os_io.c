@@ -7,6 +7,12 @@
  * related to I/O.
  */
 
+#ifdef __APPLE__
+#ifndef _DARWIN_UNLIMITED_SELECT
+#define _DARWIN_UNLIMITED_SELECT 1
+#endif
+#endif
+
 #define ___INCLUDED_FROM_OS_IO
 #define ___VERSION 409008
 #include "gambit.h"
@@ -22,6 +28,7 @@
 #include "c_intf.h"
 
 #include "_os_io/device-groups.inc"
+#include "_os_io/select-reactor.inc"
 #include "_os_io/nonblocking-pumps.inc"
 #include "_os_io/generic-devices.inc"
 #include "_os_io/device-close-and-select.inc"

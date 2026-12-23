@@ -220,21 +220,26 @@ ___HIDDEN int gc_adaptive_major_trigger_sections
          int l2_secs,
          int eff_pct,
          int cap_sections,
-         int runway),
+         int runway,
+         int min_floor),
         (mature_sections,
          l2_secs,
          eff_pct,
          cap_sections,
-         runway)
+         runway,
+         min_floor)
 int mature_sections;
 int l2_secs;
 int eff_pct;
 int cap_sections;
-int runway;)
+int runway;
+int min_floor;)
 {
   int unit = (l2_secs > 0) ? l2_secs : 1;
   int satb_floor = unit << 1;
   int trigger;
+  if (min_floor > satb_floor)
+    satb_floor = min_floor;
   if (eff_pct < 50) eff_pct = 50;
   if (eff_pct > 80) eff_pct = 80;
 
@@ -306,12 +311,21 @@ ___virtual_machine_state ___vms;)
           live_mature_sec = ___CAST(int, est);
       }
 
-    ___vms->mem.major_trigger_mature_sections_ =
-      gc_adaptive_major_trigger_sections (live_mature_sec,
-                                          l2_secs,
-                                          eff_pct,
-                                          cap_sec,
-                                          runway);
+    /* On np > 1 SMP VMs, each parallel promotion worker holds a private mature
+     * promotion section (up to 2*np across active + recycled buffers). Account
+     * for those per-core promotion buffers so parallel Minor GC never trips a
+     * back-to-back Major SATB storm when live mature occupancy is small. */
+    {
+      int np = ___vms->processor_count;
+      int par_promo_floor = (np > 1) ? ((np << 1) + l2_secs) : 0;
+      ___vms->mem.major_trigger_mature_sections_ =
+        gc_adaptive_major_trigger_sections (live_mature_sec,
+                                            l2_secs,
+                                            eff_pct,
+                                            cap_sec,
+                                            runway,
+                                            par_promo_floor);
+    }
   }
 }
 

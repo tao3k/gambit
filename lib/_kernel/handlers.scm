@@ -94,6 +94,10 @@ end-of-code
    int fs;
    ___SCMOBJ ra;
 
+   /* Establish release/acquire synchronization with remote ___STACK_TRIP_ON()
+    * on the cold taken poll path so ___STACK_TRIPPED stays relaxed on hot loops. */
+   (void)___PTR_LOAD_ACQUIRE(&___ps->stack_trip);
+
 #ifdef ___HEARTBEAT_USING_POLL_COUNTDOWN
 
   if (___ps->heartbeat_countdown <= 0)
@@ -893,11 +897,13 @@ end-of-code
      if (!___FIXEQ(___VECTORELEM(unwind_destination, 1),
                    ___FIX(___PROCESSOR_ID(___ps,___VMSTATE_FROM_PSTATE(___ps)))))
        {
-         /* not the same processor that created frame */
+         /* not the same processor that created frame; preserve return value in R1 */
+         ___SCMOBJ ret_val = ___R1;
+         ___SCMOBJ target_id = ___VECTORELEM(unwind_destination, 1);
          ___COVER_RETURN_TO_C_HANDLER_WRONG_PROCESSOR;
          ___SET_R0(___ps->handler_return_to_c)
-         ___SET_R1(___VECTORELEM(unwind_destination, 1))
-         ___JUMPPRM(___SET_NARGS(1),
+         ___PUSH_ARGS2(ret_val, target_id)
+         ___JUMPPRM(___SET_NARGS(2),
                     ___PRMCELL(___G__23__23_c_2d_return_2d_on_2d_other_2d_processor.prm))
        }
      else
@@ -1121,6 +1127,7 @@ end-of-code
        for (i=fs; i>0; i--)
          ___SET_STK(i,___FP_STK(fp,i))
 
+       ___GC_SATB_STACK_BREAK_BARRIER(___ps,cf,___STK(link+1));
        ___SET_STK(-___BREAK_FRAME_NEXT,___STK(link+1))
        ___SET_STK(link+1,___ps->handler_break)
 

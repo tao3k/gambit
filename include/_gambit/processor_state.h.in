@@ -8,6 +8,9 @@
 
     ___pstate_mem mem; /* memory management state */
 
+    ___atomic_word_box runq_bit_active_;
+    ___atomic_word_box idle_parked_;
+    int ffi_park_depth;
     int zero_gc_region_depth_;
     int zero_gc_region_active_;
     ___UWORD zero_gc_home_proc_id_;
@@ -57,12 +60,14 @@
     ___thread os_thread;
 
     /* for implementation of on_all_processors */
-    ___VOLATILE int sync_id0;
+    ___VOLATILE ___WORD sync_id0;
     ___sync_op_struct sync_op0;
-    ___VOLATILE int sync_id1;
+    ___VOLATILE ___WORD sync_id1;
     ___sync_op_struct sync_op1;
-    ___VOLATILE int sync_id2;
+    ___VOLATILE ___WORD sync_id2;
     ___sync_op_struct sync_op2;
+    ___VOLATILE ___U32 sync_futex_seq;
+    ___VOLATILE ___U32 sync_futex_waiters;
     ___MUTEX_DECL(sync_mut)
     ___CONDVAR_DECL(sync_cv)
 

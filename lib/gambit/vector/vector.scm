@@ -210,12 +210,75 @@
               val
               3
               (vector-inc! vect k v)
-              (let ((elem (##vector-ref vect k)))
-                (macro-check-fixnum
-                  elem
-                  1
-                  (vector-inc! vect k v)
-                  (##vector-inc! vect k val))))))))))
+              (macro-case-target
+               ((c C)
+                (let ((res
+                       (##c-code #<<end-of-code
+___SCMOBJ vect = ___ARG1;
+___SCMOBJ k = ___ARG2;
+___SCMOBJ val = ___ARG3;
+___VOLATILE ___WORD *p =
+  ___CAST(___VOLATILE ___WORD*,
+          ___FXINDX_WORD(___BODY_AS(vect, ___tVECTOR), k));
+if (___EXPECT_FALSE(___ps->zero_gc_region_active_ != 0))
+  {
+    ___WORD *sp = ___CAST(___WORD*, ___FXINDX_WORD(___BODY_AS(vect, ___tVECTOR), k));
+    if (sp < ___ps->zero_gc_arena_base_ || sp >= ___ps->zero_gc_arena_end_)
+      ___EXT(___zero_gc_region_trap) (___ps, ___ZERO_GC_VIOLATION_WRITE_BARRIER);
+  }
+#ifndef ___SINGLE_THREADED_VMS
+___WORD old = ___WORD_LOAD_RELAXED(p);
+for (;;)
+  {
+    if (!___FIXNUMP(old))
+      {
+        ___RESULT = ___FAL;
+        break;
+      }
+    {
+      ___WORD next = ___CAST(___WORD,
+                             ___CAST(___UWORD, old) + ___CAST(___UWORD, val));
+      ___WORD prev = ___COMPARE_AND_SWAP_WORD(p, old, next);
+      if (prev == old)
+        {
+          ___RESULT = old;
+          break;
+        }
+      old = prev;
+    }
+  }
+#else
+___WORD old = *p;
+if (!___FIXNUMP(old))
+  ___RESULT = ___FAL;
+else
+  {
+    *p = ___CAST(___WORD, ___CAST(___UWORD, old) + ___CAST(___UWORD, val));
+    ___RESULT = old;
+  }
+#endif
+end-of-code
+                                 vect k val)))
+                  (if (##fixnum? res)
+                      res
+                      (macro-check-fixnum
+                        #f
+                        1
+                        (vector-inc! vect k v)
+                        res))))
+               (else
+                (let loop ((old (##vector-ref vect k)))
+                  (if (##fixnum? old)
+                      (let* ((next (##fxwrap+ old val))
+                             (prev (##vector-cas! vect k next old)))
+                        (if (##eq? prev old)
+                            old
+                            (loop prev)))
+                      (macro-check-fixnum
+                        old
+                        1
+                        (vector-inc! vect k v)
+                        old))))))))))))
 
 (define-procedure (vector-every (pred procedure)
 				(x vector)

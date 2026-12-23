@@ -343,7 +343,7 @@ ___BOOL allow_inplace_recycle;)
             (___vms->mem.nb_msections_mature_ + ___vms->mem.nb_msections_survivor_ +
              (___vms->processor_count << 2)) >=
               gc_policy_heap_cap_sections (___GSTATE->setup_params.max_heap,
-                                           ___vms->mem.occupied_words_still_)))
+                                           gc_occupied_words_still_load (___vms))))
     {
       /* Fragmented or sparse mature section: mark for STW evacuation. */
       sec->gc_role = 2;
@@ -744,7 +744,7 @@ ___msection *s;)
         ___GSTATE->setup_params.max_heap,
         ___vms->mem.custom_msection_alloc_ != 0,
         gc_policy_heap_cap_sections (___GSTATE->setup_params.max_heap,
-                                     ___vms->mem.occupied_words_still_),
+                                     gc_occupied_words_still_load (___vms)),
         ___vms->processor_count))
     {
       ___SIZE_TS aligned_next =

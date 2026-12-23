@@ -16,52 +16,13 @@ int sig;)
 #endif
 
   /*
-   * A SIGCHLD signal indicates that at least one child has changed
-   * status.  There may be more than one because signals are not
-   * queued.  For example during a period when the SIGCHLD signal is
-   * blocked several child processes can terminate and only one call
-   * to the SIGCHLD handler will occur when the SIGCHLD signal is
-   * unblocked.  For this reason we must call waitpid in a loop, until
-   * the last call indicates that no other child process is available.
+   * Async-signal-safe notification only: never call waitpid(-1) or acquire
+   * locks/atomics inside SIGCHLD. Reaping runs per-PID in ordinary execution
+   * context (___device_process_status_poll and orphan sweep), so concurrent
+   * fork() registration across processors cannot lose child exit statuses
+   * and emulated-atomic builds cannot deadlock in signal context.
    */
-
-  for (;;)
-    {
-      int status;
-      ___device *head;
-      pid_t pid = ___waitpid_no_EINTR (-1, &status, WNOHANG);
-
-      if (pid <= 0 ||
-          !(WIFEXITED(status) || WIFSIGNALED(status)))
-        break;
-
-      /*
-       * Find the process device structure for the process which
-       * terminated, and save the exit status with the process device.
-       */
-
-      head = ___global_device_group ()->list;
-
-      if (head != NULL)
-        {
-          ___device *d = head->prev;
-
-          do
-            {
-              if (___device_kind (d) == ___PROCESS_DEVICE_KIND)
-                {
-                  ___device_process *dev = ___CAST(___device_process*,d);
-
-                  if (dev->pid == pid)
-                    {
-                      ___device_process_status_set (dev, status); /* ignore error */
-                      break;
-                    }
-                }
-              d = d->prev;
-            } while  (d != head);
-        }
-    }
+  ___AW_SIGNAL_STORE_RELEASE (&sigchld_pending, 1);
   errno = save_errno;
 #endif
 }
@@ -678,9 +639,9 @@ int options;)
         {
           /* child process */
 
-          ___cleanup_all_interrupt_handling ();
+          ___reset_all_interrupt_handling_after_fork ();
 
-          ___thread_affinity_reset (___PSTATE);
+          ___thread_affinity_reset (NULL);
 
           if (has_redir)
             {
@@ -835,11 +796,21 @@ int options;)
         }
 
       if (e != ___FIX(___NO_ERR))
-        if (has_redir)
-          {
-            ___close_half_duplex_pipe (&fdp.input, 1);
-            ___close_half_duplex_pipe (&fdp.output, 0);
-          }
+        {
+          if (pid > 0)
+            {
+              int reap_status;
+              if (n == sizeof (execvp_errno))
+                ___waitpid_no_EINTR (pid, &reap_status, 0);
+              else if (___waitpid_no_EINTR (pid, &reap_status, WNOHANG) == 0)
+                device_process_add_orphan (dgroup, pid);
+            }
+          if (has_redir)
+            {
+              ___close_half_duplex_pipe (&fdp.input, 1);
+              ___close_half_duplex_pipe (&fdp.output, 0);
+            }
+        }
 
       ___close_half_duplex_pipe (&hdp_errno, 0);
     }

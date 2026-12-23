@@ -1,3 +1,15 @@
+    ___SCMOBJ (*___S8_to_SCMOBJ)
+       ___P((___processor_state ___ps,
+             ___S8 x,
+             ___SCMOBJ *obj,
+             int arg_num),
+            ());
+    ___SCMOBJ (*___U8_to_SCMOBJ)
+       ___P((___processor_state ___ps,
+             ___U8 x,
+             ___SCMOBJ *obj,
+             int arg_num),
+            ());
     ___SCMOBJ (*___S16_to_SCMOBJ)
        ___P((___processor_state ___ps,
              ___S16 x,
@@ -400,21 +412,4 @@
             ());
     void (*___kill_sfun_stack_marker)
        ___P((___SCMOBJ marker),
-            ());
-    void *(*___alloc_rc_no_register)
-       ___P((___SIZE_T bytes),
-            ());
-    void *(*___register_rc)
-       ___P((___PSD
-             void *ptr),
-            ());
-    void *(*___alloc_rc)
-       ___P((___PSD
-             ___SIZE_T bytes),
-            ());
-    void (*___release_rc)
-       ___P((void *ptr),
-            ());
-    void (*___addref_rc)
-       ___P((void *ptr),
             ());

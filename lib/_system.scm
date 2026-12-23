@@ -687,14 +687,14 @@ c-declare-end
 
  ((C)
 
-(define ##equal-hint 0)
+(define ##equal-hint (vector 0))
 
 (##define-macro (macro-equal-hint-get)
-  `##equal-hint)
+  `(##vector-ref-acquire ##equal-hint 0))
 
 (##define-macro (macro-equal-hint-set! hint)
   `(let ((h ,hint))
-     (set! ##equal-hint h)))
+     (##vector-cas! ##equal-hint 0 h (##vector-ref-acquire ##equal-hint 0))))
 
 (define-prim (##equal? obj1 obj2)
 
@@ -1606,32 +1606,53 @@ end-of-code
 
 (define-prim (##explode-gc-hash-table gcht)
   (##declare (not interrupts-enabled))
-  (let ((len (##gc-hash-table-length gcht)))
-    (let loop ((i (macro-gc-hash-table-key0))
-               (key-vals '()))
-      (if (##fx< i len)
-          (let ((key (##gc-hash-table-field-ref gcht i)))
-            (if (and (##not (##eq? key (macro-unused-obj)))
-                     (##not (##eq? key (macro-deleted-obj))))
-                (let ((val (##gc-hash-table-field-ref gcht (##fx+ i 1))))
-                  (let ((new-key-vals (##cons (##cons key val) key-vals)))
-                    (##declare (interrupts-enabled))
-                    (loop (##fx+ i 2) new-key-vals)))
-                (let ()
-                  (##declare (interrupts-enabled))
-                  (loop (##fx+ i 2) key-vals))))
-          (let ((size
-                 (macro-gc-hash-table-size gcht))
-                (flags
-                 (macro-gc-hash-table-flags gcht))
-                (count
-                 (macro-gc-hash-table-count gcht))
-                (min-count
-                 (macro-gc-hash-table-min-count gcht))
-                (free
-                 (macro-gc-hash-table-free gcht)))
-            (##declare (interrupts-enabled))
-            (##vector size flags count min-count free key-vals))))))
+  (##dynamic-wind
+   (lambda () (##gc-hash-table-cursor-pin! gcht))
+   (lambda ()
+     (##declare (not interrupts-enabled))
+     (let ((len (##gc-hash-table-length gcht)))
+       (let loop ((i (macro-gc-hash-table-key0))
+                  (key-vals '()))
+         (if (##fx< i len)
+             (let ((key (##gc-hash-table-field-ref gcht i)))
+               (if (and (##not (##eq? key (macro-unused-obj)))
+                        (##not (##eq? key (macro-deleted-obj))))
+                   (let ((val (##gc-hash-table-field-ref gcht (##fx+ i 1))))
+                     (let ((new-key-vals (##cons (##cons key val) key-vals)))
+                       (##declare (interrupts-enabled))
+                       (loop (##fx+ i 2) new-key-vals)))
+                   (let ()
+                     (##declare (interrupts-enabled))
+                     (loop (##fx+ i 2) key-vals))))
+             (let ((size
+                    (macro-gc-hash-table-size gcht))
+                   (flags
+                    (##fxand (macro-gc-hash-table-flags gcht) 255))
+                   (count
+                    (macro-gc-hash-table-count gcht))
+                   (min-count
+                    (macro-gc-hash-table-min-count gcht))
+                   (free
+                    (macro-gc-hash-table-free gcht)))
+               (##declare (interrupts-enabled))
+               (##vector size flags count min-count free key-vals))))))
+   (lambda () (##gc-hash-table-cursor-unpin! gcht))))
+
+(define-prim (##gc-hash-table-reconstruction-begin count min-count free size)
+  ;; Own strong references to installed keys/values across allocation safepoints
+  ;; until payload construction completes and final flags are published.
+  (##gc-hash-table-make
+   (macro-gc-hash-table-flag-mem-alloc-keys)
+   count min-count free size))
+
+(define-prim (##gc-hash-table-reconstruction-commit! gcht flags)
+  (##declare (not interrupts-enabled))
+  (macro-gc-hash-table-flags-set!
+   gcht
+   (##fxior (##fxand flags 255)
+            (##fx+ (macro-gc-hash-table-flag-key-moved)
+                   (macro-gc-hash-table-flag-need-rehash))))
+  gcht)
 
 (define-prim (##implode-gc-hash-table re fields)
   (let ((size (##vector-ref fields 0))
@@ -1640,7 +1661,7 @@ end-of-code
         (min-count (##vector-ref fields 3))
         (free (##vector-ref fields 4))
         (key-vals (##vector-ref fields 5)))
-    (let ((gcht (##gc-hash-table-make 0 count min-count free size)))
+    (let ((gcht (##gc-hash-table-reconstruction-begin count min-count free size)))
       (let loop ((i (macro-gc-hash-table-key0))
                  (key-vals key-vals))
         (if (##pair? key-vals)
@@ -1650,14 +1671,7 @@ end-of-code
                 (##gc-hash-table-field-set! gcht i key)
                 (##gc-hash-table-field-set! gcht (##fx+ i 1) val)
                 (loop (##fx+ i 2) (##cdr key-vals))))
-            (begin
-              (macro-gc-hash-table-flags-set!
-               gcht
-               (fxior ;; force rehash at next access!
-                flags
-                (##fx+ (macro-gc-hash-table-flag-key-moved)
-                       (macro-gc-hash-table-flag-need-rehash))))
-              gcht))))))
+            (##gc-hash-table-reconstruction-commit! gcht flags))))))
 
 (define-prim (##smallest-prime-no-less-than n) ;; n >= 3
   (let loop1 ((n (if (##fxeven? n) (##fx+ n 1) n)))
@@ -1734,12 +1748,14 @@ end-of-code
      n
      (##fxand
       (macro-gc-hash-table-flags gcht)
-      (##fxnot ;; remove the following flags
-       (##fxior
-        (macro-gc-hash-table-flag-key-moved)
+      (##fxand
+       255 ;; never propagate transient Bit-8+ cursor-pin counts
+       (##fxnot ;; remove the following flags
         (##fxior
-         (macro-gc-hash-table-flag-entry-deleted)
-         (macro-gc-hash-table-flag-need-rehash)))))
+         (macro-gc-hash-table-flag-key-moved)
+         (##fxior
+          (macro-gc-hash-table-flag-entry-deleted)
+          (macro-gc-hash-table-flag-need-rehash))))))
      loads)))
 
 (define-prim (##gc-hash-table-allocate n flags loads)
@@ -1790,53 +1806,118 @@ end-of-code
        flags
        0)))
 
+;; Bit 8 (256) of the gc-hash-table flags fixnum is the exclusive in-situ
+;; rehash lock; bits 9+ (unit 512) count active physical cursors/readers.
+;; Updates use atomic CAS on slot 1 (___GCHASHTABLE_FLAGS) paired with
+;; ##dynamic-wind so exceptions, continuations, and concurrent readers cannot
+;; leak, underflow, or race with in-situ rehash.
+
+(macro-case-target
+ ((c C)
+  (cond-expand
+   (enable-smp
+    (define-prim (##gc-hash-table-flags-acquire gcht)
+      (##declare (not interrupts-enabled))
+      (##c-code
+       "___RESULT = ___WORD_LOAD_ACQUIRE(___CAST(___VOLATILE ___WORD*, &___FIELD(SUBTYPED, ___ARG1, ___GCHASHTABLE_FLAGS)));"
+       gcht)))
+   (else
+    (define-prim (##gc-hash-table-flags-acquire gcht)
+      (macro-gc-hash-table-flags gcht)))))
+ (else
+  (define-prim (##gc-hash-table-flags-acquire gcht)
+    (macro-gc-hash-table-flags gcht))))
+
+(define-prim (##gc-hash-table-cursor-pin! gcht)
+  (##declare (not interrupts-enabled))
+  (let loop ((flags (##gc-hash-table-flags-acquire gcht)))
+    (let* ((expected (##fxand flags (##fxnot 256)))
+           (prev (##unchecked-structure-cas!
+                  gcht
+                  (##fx+ expected 512)
+                  expected
+                  1
+                  #f
+                  #f)))
+      (if (##not (##eq? prev expected))
+          (loop prev)))))
+
+(define-prim (##gc-hash-table-cursor-unpin! gcht)
+  (##declare (not interrupts-enabled))
+  (let loop ((flags (##gc-hash-table-flags-acquire gcht)))
+    (if (##fx>= flags 512)
+        (let ((prev (##unchecked-structure-cas!
+                     gcht
+                     (##fx- flags 512)
+                     flags
+                     1
+                     #f
+                     #f)))
+          (if (##not (##eq? prev flags))
+              (loop prev))))))
+
 (define-prim (##gc-hash-table-for-each proc gcht)
   (##declare (not interrupts-enabled))
   (if (##gc-hash-table? gcht)
-    (let loop ((i (macro-gc-hash-table-key0)))
-      (if (##fx< i (##gc-hash-table-length gcht))
-        (let ((key (##gc-hash-table-field-ref gcht i)))
-          (if (and (##not (##eq? key (macro-unused-obj)))
-                   (##not (##eq? key (macro-deleted-obj))))
-            (proc key (##gc-hash-table-field-ref gcht (##fx+ i 1))))
-          (let ()
-            (##declare (interrupts-enabled))
-            (loop (##fx+ i 2))))
-        (##void)))
-    (##void)))
+      (##dynamic-wind
+       (lambda () (##gc-hash-table-cursor-pin! gcht))
+       (lambda ()
+         (##declare (not interrupts-enabled))
+         (let loop ((i (macro-gc-hash-table-key0)))
+           (if (##fx< i (##gc-hash-table-length gcht))
+               (let ((key (##gc-hash-table-field-ref gcht i)))
+                 (if (and (##not (##eq? key (macro-unused-obj)))
+                          (##not (##eq? key (macro-deleted-obj))))
+                     (proc key (##gc-hash-table-field-ref gcht (##fx+ i 1))))
+                 (let ()
+                   (##declare (interrupts-enabled))
+                   (loop (##fx+ i 2))))
+               (##void))))
+       (lambda () (##gc-hash-table-cursor-unpin! gcht)))
+      (##void)))
 
 (define-prim (##gc-hash-table-search proc gcht)
   (##declare (not interrupts-enabled))
   (if (##gc-hash-table? gcht)
-    (let loop ((i (macro-gc-hash-table-key0)))
-      (if (##fx< i (##gc-hash-table-length gcht))
-        (let ((key (##gc-hash-table-field-ref gcht i)))
-          (or (and (##not (##eq? key (macro-unused-obj)))
-                   (##not (##eq? key (macro-deleted-obj)))
-                   (proc key (##gc-hash-table-field-ref gcht (##fx+ i 1))))
-              (let ()
-                (##declare (interrupts-enabled))
-                (loop (##fx+ i 2)))))
-        #f))
-    #f))
+      (##dynamic-wind
+       (lambda () (##gc-hash-table-cursor-pin! gcht))
+       (lambda ()
+         (##declare (not interrupts-enabled))
+         (let loop ((i (macro-gc-hash-table-key0)))
+           (if (##fx< i (##gc-hash-table-length gcht))
+               (let ((key (##gc-hash-table-field-ref gcht i)))
+                 (or (and (##not (##eq? key (macro-unused-obj)))
+                          (##not (##eq? key (macro-deleted-obj)))
+                          (proc key (##gc-hash-table-field-ref gcht (##fx+ i 1))))
+                     (let ()
+                       (##declare (interrupts-enabled))
+                       (loop (##fx+ i 2)))))
+               #f)))
+       (lambda () (##gc-hash-table-cursor-unpin! gcht)))
+      #f))
 
 (define-prim (##gc-hash-table-foldl f base proc gcht)
   (##declare (not interrupts-enabled))
   (if (##gc-hash-table? gcht)
-    (let loop ((i (macro-gc-hash-table-key0)) (base base))
-      (if (##fx< i (##gc-hash-table-length gcht))
-        (let ((key (##gc-hash-table-field-ref gcht i)))
-          (if (and (##not (##eq? key (macro-unused-obj)))
-                   (##not (##eq? key (macro-deleted-obj))))
-            (let ((new-base
-                   (f base (proc key (##gc-hash-table-field-ref gcht (##fx+ i 1))))))
-              (##declare (interrupts-enabled))
-              (loop (##fx+ i 2) new-base))
-            (let ()
-              (##declare (interrupts-enabled))
-              (loop (##fx+ i 2) base))))
-        base))
-    base))
+      (##dynamic-wind
+       (lambda () (##gc-hash-table-cursor-pin! gcht))
+       (lambda ()
+         (##declare (not interrupts-enabled))
+         (let loop ((i (macro-gc-hash-table-key0)) (base base))
+           (if (##fx< i (##gc-hash-table-length gcht))
+               (let ((key (##gc-hash-table-field-ref gcht i)))
+                 (if (and (##not (##eq? key (macro-unused-obj)))
+                          (##not (##eq? key (macro-deleted-obj))))
+                     (let ((new-base
+                            (f base (proc key (##gc-hash-table-field-ref gcht (##fx+ i 1))))))
+                       (##declare (interrupts-enabled))
+                       (loop (##fx+ i 2) new-base))
+                     (let ()
+                       (##declare (interrupts-enabled))
+                       (loop (##fx+ i 2) base))))
+               base)))
+       (lambda () (##gc-hash-table-cursor-unpin! gcht)))
+      base))
 
 (define-prim (##make-table-aux
               #!optional
@@ -2089,12 +2170,9 @@ end-of-code
                  arg-num))
 
   (define (checks-done siz flags test-fn hash-fn loads arg-num)
-    (macro-make-table (if (and #f ;; don't make a special case for eq? tables
-                               (##not test-fn)
-                               (##eq? weak-keys (macro-absent-obj)))
-                          (##fxior
-                           flags
-                           (macro-gc-hash-table-flag-weak-keys))
+    ;; A true test-fn selects Scheme table hashing, not C address hashing.
+    (macro-make-table (if test-fn
+                          (##fxior flags (macro-gc-hash-table-flag-scheme-index))
                           flags)
                       test-fn
                       hash-fn
@@ -3025,19 +3103,57 @@ end-of-code
 (define ##object-to-serial-number-table (##make-table-aux 0 #f #t #f ##eq?))
 (define ##serial-number-to-object-table (##make-table-aux 0 #f #f #t ##eq?))
 
-(define-prim (##object->serial-number obj)
-  (let loop ()
+;; Blocking lazy mutex protecting ##last-serial-number and both weak
+;; serial-number tables (exception-safe and immune to -:p1 priority livelock).
+(define ##serial-number-mutex (##make-lazy-mutex 'serial-number))
+
+(macro-case-target
+ ((C)
+  (define-prim (##serial-number-raw-delete! table key)
     (##declare (not interrupts-enabled))
-    (or (##table-ref ##object-to-serial-number-table obj #f)
-        (let* ((n ##last-serial-number)
-               (n+1 (or (##fx+? n 1) 0)))
-          (set! ##last-serial-number n+1)
-          (if (##table-ref ##serial-number-to-object-table n+1 #f)
-              (loop)
+    (let ((gcht (if (##mem-allocated? key)
+                    (macro-table-gcht table)
+                    (macro-table-hash table))))
+      (if (and gcht (##not (##fixnum? gcht)))
+          (##gc-hash-table-set! gcht key (macro-absent-obj)))
+      (##void))))
+ (else
+  (define-prim (##serial-number-raw-delete! table key)
+    (##table-set! table key)
+    (##void))))
+
+(define-prim (##object->serial-number obj)
+  (##with-lazy-mutex
+   ##serial-number-mutex
+   (lambda ()
+     (let ((pending-sn #f))
+       (##dynamic-wind
+        (lambda () (##void))
+        (lambda ()
+          (let loop ()
+            (or (##table-ref ##object-to-serial-number-table obj #f)
+                (let* ((n ##last-serial-number)
+                       (n+1 (or (##fx+? n 1) 0)))
+                  (set! ##last-serial-number n+1)
+                  (if (##not (##eq? (##table-ref ##serial-number-to-object-table
+                                                 n+1
+                                                 (macro-unused-obj))
+                                    (macro-unused-obj)))
+                      (loop)
+                      (begin
+                        ;; Publish reverse mapping (sn -> obj) before forward
+                        ;; mapping (obj -> sn) with non-allocating OOM rollback.
+                        (##table-set! ##serial-number-to-object-table n+1 obj)
+                        (set! pending-sn n+1)
+                        (##table-set! ##object-to-serial-number-table obj n+1)
+                        (set! pending-sn #f)
+                        n+1))))))
+        (lambda ()
+          (##declare (not interrupts-enabled))
+          (if pending-sn
               (begin
-                (##table-set! ##object-to-serial-number-table obj n+1)
-                (##table-set! ##serial-number-to-object-table n+1 obj)
-                n+1))))))
+                (##serial-number-raw-delete! ##serial-number-to-object-table pending-sn)
+                (set! pending-sn #f)))))))))
 
 (define-prim (object->serial-number obj)
   (##object->serial-number obj))
@@ -3047,7 +3163,12 @@ end-of-code
               #!optional
               (default-value (macro-absent-obj)))
   (let ((result
-         (##table-ref ##serial-number-to-object-table sn (macro-unused-obj))))
+         (##with-lazy-mutex
+          ##serial-number-mutex
+          (lambda ()
+            (##table-ref ##serial-number-to-object-table
+                         sn
+                         (macro-unused-obj))))))
     (cond ((##not (##eq? result (macro-unused-obj)))
            result)
           ((##eq? default-value (macro-absent-obj))
@@ -3559,7 +3680,12 @@ end-of-code
 
   (define (serialize! obj)
     (let* ((transform (vector-ref state 4))
-           (obj (transform obj)))
+           (obj (if (or (eq? obj (macro-absent-obj))
+                        (and (macro-case-target ((c C) #t) (else #f))
+                             (or (eq? obj (macro-unused-obj))
+                                 (eq? obj (macro-deleted-obj)))))
+                    obj
+                    (transform obj))))
       (cond ((fixnum? obj)
              (cond ((and (fx>= obj #x00)
                          (fx< obj #x0b))
@@ -3881,35 +4007,38 @@ end-of-code
                         (begin
                           (alloc! obj)
                           (write-u8 (gchashtable-tag))
-                          (let ()
-                            (##declare (not interrupts-enabled))
-                            (let ((size
-                                   (macro-gc-hash-table-size obj))
-                                  (flags
-                                   (macro-gc-hash-table-flags obj))
-                                  (count
-                                   (macro-gc-hash-table-count obj))
-                                  (min-count
-                                   (macro-gc-hash-table-min-count obj))
-                                  (free
-                                   (macro-gc-hash-table-free obj)))
-                              (serialize-nonneg-fixnum! size)
-                              (serialize-nonneg-fixnum! flags)
-                              (serialize-nonneg-fixnum! count)
-                              (serialize-nonneg-fixnum! min-count)
-                              (serialize-nonneg-fixnum! free))
-                            (let loop ((i (macro-gc-hash-table-key0)))
-                              (if (fx< i (##gc-hash-table-length obj))
-                                  (let ((key (##gc-hash-table-field-ref obj i)))
-                                    (if (and (not (eq? key (macro-unused-obj)))
-                                             (not (eq? key (macro-deleted-obj))))
-                                        (let ((val (##gc-hash-table-field-ref obj (fx+ i 1))))
-                                          (serialize! key)
-                                          (serialize! val)))
-                                    (let ()
-                                      (##declare (interrupts-enabled))
-                                      (loop (fx+ i 2))))
-                                  (serialize! (macro-unused-obj))))))))
+                          (##dynamic-wind
+                           (lambda () (##gc-hash-table-cursor-pin! obj))
+                           (lambda ()
+                             (##declare (not interrupts-enabled))
+                             (let ((size
+                                    (macro-gc-hash-table-size obj))
+                                   (flags
+                                    (##fxand (macro-gc-hash-table-flags obj) 255))
+                                   (count
+                                    (macro-gc-hash-table-count obj))
+                                   (min-count
+                                    (macro-gc-hash-table-min-count obj))
+                                   (free
+                                    (macro-gc-hash-table-free obj)))
+                               (serialize-nonneg-fixnum! size)
+                               (serialize-nonneg-fixnum! flags)
+                               (serialize-nonneg-fixnum! count)
+                               (serialize-nonneg-fixnum! min-count)
+                               (serialize-nonneg-fixnum! free))
+                             (let loop ((i (macro-gc-hash-table-key0)))
+                               (if (fx< i (##gc-hash-table-length obj))
+                                   (let ((key (##gc-hash-table-field-ref obj i)))
+                                     (if (and (not (eq? key (macro-unused-obj)))
+                                              (not (eq? key (macro-deleted-obj))))
+                                         (let ((val (##gc-hash-table-field-ref obj (fx+ i 1))))
+                                           (serialize! key)
+                                           (serialize! val)))
+                                     (let ()
+                                       (##declare (interrupts-enabled))
+                                       (loop (fx+ i 2))))
+                                   (write-u8 (unused-tag)))))
+                           (lambda () (##gc-hash-table-cursor-unpin! obj))))))
 
                    (else
                     (cannot-serialize obj))))
@@ -4169,66 +4298,78 @@ end-of-code
 
   (define (deserialize!)
     (let ((x (read-u8)))
-      (if (fx>= x (shared-tag))
+      (cond ((fx>= x (shared-tag))
 
-          (shared-ref
-           (deserialize-nonneg-fixnum! (fxand x #x7f) 7))
+             (shared-ref
+              (deserialize-nonneg-fixnum! (fxand x #x7f) 7)))
 
-          ((vector-ref state 4) ;; transform
-           (cond ((fx>= x (false-tag))
-                  (cond ((fx= x (false-tag))
-                         #f)
+            ((fx= x (absent-tag))
+             (macro-absent-obj))
 
-                        ((fx= x (true-tag))
-                         #t)
+            ((and (macro-case-target ((c C) #t) (else #f))
+                  (fx= x (unused-tag)))
+             (macro-unused-obj))
 
-                        ((fx= x (nil-tag))
-                         '())
+            ((and (macro-case-target ((c C) #t) (else #f))
+                  (fx= x (deleted-tag)))
+             (macro-deleted-obj))
 
-                        ((fx= x (eof-tag))
-                         #!eof)
+            (else
 
-                        ((fx= x (void-tag))
-                         #!void)
+             ((vector-ref state 4) ;; transform
+              (cond ((fx>= x (false-tag))
+                     (cond ((fx= x (false-tag))
+                            #f)
 
-                        ((fx= x (absent-tag))
-                         (macro-absent-obj))
+                           ((fx= x (true-tag))
+                            #t)
 
-                        ((fx= x (unbound-tag))
-                         #!unbound)
+                           ((fx= x (nil-tag))
+                            '())
 
-                        ((fx= x (unbound2-tag))
-                         #!unbound2)
+                           ((fx= x (eof-tag))
+                            #!eof)
 
-                        ((fx= x (optional-tag))
-                         #!optional)
+                           ((fx= x (void-tag))
+                            #!void)
 
-                        ((fx= x (key-tag))
-                         #!key)
+                           ((fx= x (absent-tag))
+                            (macro-absent-obj))
 
-                        ((fx= x (rest-tag))
-                         #!rest)
+                           ((fx= x (unbound-tag))
+                            #!unbound)
 
-                        ((fx= x (missing-argument-tag))
-                         (macro-missing-argument-obj))
+                           ((fx= x (missing-argument-tag))
+                            (macro-missing-argument-obj))
 
-                        ((fx= x (promise-tag))
-                         (let ((obj (make-delay-promise #f)))
-                           (alloc! obj)
-                           (let ((state (deserialize!)))
-                             (promise-state-set! obj state)
-                             obj)))
+                           ((fx= x (promise-tag))
+                            (let ((obj (make-delay-promise #f)))
+                              (alloc! obj)
+                              (let ((state (deserialize!)))
+                                (promise-state-set! obj state)
+                                obj)))
 
-                        ((macro-case-target ((c C) #t) (else #f))
-                         (cond ((fx= x (unused-tag))
-                                (macro-unused-obj))
-                               ((fx= x (deleted-tag))
-                                (macro-deleted-obj))
-                               (else
-                                (err))))
+                           ((fx= x (unbound2-tag))
+                            #!unbound2)
 
-                        (else
-                         (err))))
+                           ((fx= x (optional-tag))
+                            #!optional)
+
+                           ((fx= x (key-tag))
+                            #!key)
+
+                           ((fx= x (rest-tag))
+                            #!rest)
+
+                           ((fx= x (promise-tag))
+                            (let ((obj (make-delay-promise #f)))
+                              (alloc! obj)
+                              (let ((state (deserialize!)))
+                                (promise-state-set! obj state)
+                                obj)))
+
+                           (else
+                            (err))))
 
                  ((fx>= x (character-tag))
                   (cond ((fx= x (character-tag))
@@ -4372,7 +4513,7 @@ end-of-code
                            (if #f ;;;;;;;;parameters OK?
                                (err)
                                ;;TODO: update to new gcht primitives
-                               (let ((obj (##gc-hash-table-make 0 count min-count free size)))
+                               (let ((obj (##gc-hash-table-reconstruction-begin count min-count free size)))
                                  (alloc! obj)
                                  (let loop ((i (macro-gc-hash-table-key0)))
                                    (if (fx< i (##gc-hash-table-length obj))
@@ -4388,14 +4529,7 @@ end-of-code
                                                 (fx+ i 1)
                                                 val)
                                                (loop (fx+ i 2)))
-                                             (begin
-                                               (macro-gc-hash-table-flags-set!
-                                                obj
-                                                (fxior ;; force rehash at next access!
-                                                 flags
-                                                 (fx+ (macro-gc-hash-table-flag-key-moved)
-                                                      (macro-gc-hash-table-flag-need-rehash))))
-                                               obj)))
+                                             (##gc-hash-table-reconstruction-commit! obj flags)))
                                        (err)))))))
 
                         ((fx= x (homvector-tag))
@@ -4531,7 +4665,7 @@ end-of-code
                          (obj (string->symbol name)))
                     (create-global-var-if-needed obj)
                     (alloc! obj)
-                    obj)))))))
+                    obj))))))))
 
   (let ((obj (deserialize!)))
     (if (eof?)

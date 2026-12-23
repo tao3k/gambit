@@ -411,12 +411,22 @@ end-of-code
   (##declare (not interrupts-enabled))
   (##c-code #<<end-of-code
 
+   ___SCMOBJ devs_arg = ___ARG1;
+   ___SCMOBJ to_arg = ___ARG2;
    ___SCMOBJ result;
+   int ___ri;
 
    ___FRAME_STORE_RA(___R0)
    ___W_ALL
+   /* Scrub dead caller-clobbered GVM registers so an I/O-parked processor
+    * never pins dead objects. Stale stack_break detachment happens strictly at
+    * non-returning ##thread-schedule-with-acquired-processor! entry because
+    * this primitive returns to its caller (which may sit below a stack-overflow
+    * break frame). */
+   for (___ri = 1; ___ri < ___NB_GVM_REGS; ___ri++)
+     ___ps->r[___ri] = ___FAL;
 
-   result = ___os_condvar_select (___ARG1, ___ARG2);
+   result = ___os_condvar_select (devs_arg, to_arg);
 
    ___R_ALL
    ___SET_R0(___FRAME_FETCH_RA)
@@ -433,6 +443,47 @@ end-of-code
   (##c-code
    "___device_select_abort (___PSTATE_FROM_PROCESSOR_ID(___INT(___ARG1),___VMSTATE_FROM_PSTATE(___ps))); ___RESULT = ___VOID;"
    processor))
+
+(define-prim (##vm-work-park-epoch)
+  (##declare (not interrupts-enabled))
+  (##c-code
+   "___RESULT = ___FIX(___vm_work_park_epoch (___VMSTATE_FROM_PSTATE(___ps)));"))
+
+(define-prim (##vm-work-notify-one!)
+  (##declare (not interrupts-enabled))
+  (##c-code
+   "___vm_work_notify_one (___VMSTATE_FROM_PSTATE(___ps)); ___RESULT = ___VOID;"))
+
+(define-prim (##vm-work-notify-all!)
+  (##declare (not interrupts-enabled))
+  (##c-code
+   "___vm_work_notify_all (___VMSTATE_FROM_PSTATE(___ps)); ___RESULT = ___VOID;"))
+
+(define-prim (##vm-work-park-wait-if-unchanged! expected-epoch)
+  (##declare (not interrupts-enabled))
+  (##c-code #<<end-of-code
+
+   ___WORD epoch = ___INT(___ARG1);
+   int res;
+   int ___ri;
+
+   ___FRAME_STORE_RA(___R0)
+   ___W_ALL
+   /* Scrub dead caller-clobbered GVM registers while parked; never clobber
+    * stack_break here because this primitive returns to its scheduler caller. */
+   for (___ri = 1; ___ri < ___NB_GVM_REGS; ___ri++)
+     ___ps->r[___ri] = ___FAL;
+
+   res = ___vm_work_park_wait_if_unchanged (___ps, epoch);
+
+   ___R_ALL
+   ___SET_R0(___FRAME_FETCH_RA)
+
+   ___RESULT = ___FIX(res);
+
+end-of-code
+
+   expected-epoch))
 
 (define-prim ##os-port-decode-chars!
   (c-lambda (scheme-object

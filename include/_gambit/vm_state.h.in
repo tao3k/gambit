@@ -23,6 +23,15 @@ typedef struct ___virtual_machine_state_struct
 
     ___SCMOBJ main_module_ref; /* symbol identifying the VM's main module */
 
+    void *lifecycle; /* private VM lifecycle and resize transaction state */
+
+#define ___RUNQ_BITMAP_WORDS \
+  (((___MAX_PROCESSORS) + (___WORD_WIDTH) - 1) / (___WORD_WIDTH))
+
+    ___atomic_word_box runq_nonempty_bits_[___RUNQ_BITMAP_WORDS]; /* uniform multi-word peer runq bitmap */
+    ___atomic_u32_box work_parker_word_;            /* bits 0..15: parked idle waiters; bits 16..31: wake epoch */
+    ___atomic_word_box work_parker_fallback_epoch_; /* fallback epoch on platforms without native futex */
+
 #ifndef ___SINGLE_VM
 
     ___VOLATILE ___virtual_machine_state prev; /* circular list links */

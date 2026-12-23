@@ -63,6 +63,35 @@ _Static_assert(___GCHASHTABLE_LIST_END != ___FIX(0),
 #define overflow_reserve        ___VMSTATE_MEM(overflow_reserve_)
 #define occupied_words_movable  ___VMSTATE_MEM(occupied_words_movable_)
 #define occupied_words_still    ___VMSTATE_MEM(occupied_words_still_)
+
+static inline ___SIZE_TS gc_occupied_words_still_load
+   ___P((___virtual_machine_state ___vms),
+        (___vms)
+___virtual_machine_state ___vms;)
+{
+#if !defined(___SINGLE_THREADED_VMS) && !defined(___USE_sequential_sync) && \
+    !defined(___USE_emulated_sync) && defined(__ATOMIC_RELAXED)
+  return __atomic_load_n(&___vms->mem.occupied_words_still_, __ATOMIC_RELAXED);
+#else
+  return ___vms->mem.occupied_words_still_;
+#endif
+}
+
+static inline void gc_occupied_words_still_store
+   ___P((___virtual_machine_state ___vms,
+         ___SIZE_TS val),
+        (___vms,
+         val)
+___virtual_machine_state ___vms;
+___SIZE_TS val;)
+{
+#if !defined(___SINGLE_THREADED_VMS) && !defined(___USE_sequential_sync) && \
+    !defined(___USE_emulated_sync) && defined(__ATOMIC_RELAXED)
+  __atomic_store_n(&___vms->mem.occupied_words_still_, val, __ATOMIC_RELAXED);
+#else
+  ___vms->mem.occupied_words_still_ = val;
+#endif
+}
 #define the_msections           ___VMSTATE_MEM(the_msections_)
 #define alloc_msection          ___VMSTATE_MEM(alloc_msection_)
 #define nb_msections_assigned   ___VMSTATE_MEM(nb_msections_assigned_)
@@ -292,7 +321,7 @@ static inline void gc_int_store_relaxed (___VOLATILE int *p, int v)
 
 #define compute_free_heap_space_approximately() \
 (heap_size - compute_msection_size(gc_int_load_relaxed(&nb_msections_assigned)) \
- - occupied_words_still - overflow_reserve - compute_parallel_gc_reserve() \
+ - gc_occupied_words_still_load(___VMSTATE_FROM_PSTATE(___ps)) - overflow_reserve - compute_parallel_gc_reserve() \
  - compute_full_eden_copy_reserve())
 
 #define compute_free_heap_space_in_msections(nb_sections) \

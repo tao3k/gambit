@@ -8,8 +8,11 @@ typedef struct ___global_state_struct
     ___processor_state zero_gc_up_pstate_; /* active UP Zero-GC shadow enclave pstate */
 #endif
 
-#ifndef ___SINGLE_VM
-    ___MUTEX_DECL(vm_list_mut) /* mutex for accessing VM list */
+#ifndef ___SINGLE_THREADED_VMS
+#define ___FOREIGN_PTR_LOCK_STRIPES 64
+#define ___FOREIGN_PTR_MUT_STRIPE(obj) \
+  ((___CAST(___SIZE_T,(obj)) >> 4) & (___FOREIGN_PTR_LOCK_STRIPES - 1))
+    ___MUTEX foreign_ptr_mut[___FOREIGN_PTR_LOCK_STRIPES]; /* striped leaf mutexes synchronizing foreign ptr clear with device borrow */
 #endif
 
     int setup_state; /* 0=pre-setup, 1=post-setup, 2=post-cleanup */
@@ -117,6 +120,12 @@ typedef struct ___global_state_struct
     double (*sqrt)
        ___P((double x),
             ());
+#ifdef ___HAVE_GOOD_HYPOT
+    double (*hypot)
+       ___P((double x,
+             double y),
+            ());
+#endif
 #endif
 
 #ifndef ___CAN_IMPORT_DYNAMICALLY
@@ -239,14 +248,3 @@ typedef struct ___global_state_struct
              double y),
             ());
 #endif
-    ___SCMOBJ (*___F64_to_STRING)
-       ___P((___PSD
-             double x),
-            ());
-    ___S64 (*___S64_from_SM32_fn)
-       ___P((___SM32 val),
-            ());
-    ___S64 (*___S64_from_SM32_UM32_fn)
-       ___P((___SM32 hi32,
-             ___UM32 lo32),
-            ());

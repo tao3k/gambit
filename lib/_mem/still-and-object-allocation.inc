@@ -221,7 +221,9 @@ ___SIZE_TS bytes;)
            * There is sufficient free heap space, so no need to call GC.
            */
 
-          occupied_words_still += words_including_deferred;
+          gc_occupied_words_still_store
+            (___VMSTATE_FROM_PSTATE(___ps),
+             gc_occupied_words_still_load (___VMSTATE_FROM_PSTATE(___ps)) + words_including_deferred);
 
           ALLOC_MEM_UNLOCK();
 
@@ -265,7 +267,9 @@ ___SIZE_TS bytes;)
 
           ALLOC_MEM_LOCK();
 
-          occupied_words_still -= words;
+          gc_occupied_words_still_store
+            (___VMSTATE_FROM_PSTATE(___ps),
+             gc_occupied_words_still_load (___VMSTATE_FROM_PSTATE(___ps)) - words);
 
           ALLOC_MEM_UNLOCK();
 
@@ -298,7 +302,10 @@ ___SIZE_TS bytes;)
    * keep local_young_escaped_ clean so per-core zero-STW local nursery
    * collection continues unblocked. */
   if (___subtype_has_scmobj_ptrs(subtype))
-    ___ps->mem.young_still_has_ptrs_ = 1;
+    {
+      ___ps->mem.young_still_has_ptrs_ = 1;
+      ___WORD_STORE_RELAXED(&___ps->mem.local_young_escaped_, 1);
+    }
   base[___STILL_REFCOUNT] = 1;
   base[___STILL_LENGTH] = words;
   ___WORD_STORE_RELEASE(___CAST(___VOLATILE ___WORD*, &base[___STILL_MARK]),

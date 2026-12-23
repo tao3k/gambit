@@ -8,7 +8,13 @@ ___UCS_2STRING *module_whitelist;)
   /* can't release old setting because it is initially not an RC object */
   ___release_string_list (___GSTATE->setup_params.module_whitelist);
 #endif
+#ifndef ___SINGLE_THREADED_VMS
+  ___WORD_STORE_RELEASE(
+    ___CAST(___VOLATILE ___WORD*, &___GSTATE->setup_params.module_whitelist),
+    ___CAST(___WORD, module_whitelist));
+#else
   ___GSTATE->setup_params.module_whitelist = module_whitelist;
+#endif
 }
 
 
@@ -29,7 +35,14 @@ int module_install_mode;)
 
 ___EXP_FUNC(___UCS_2STRING,___get_repl_client_addr) ___PVOID
 {
+#ifndef ___SINGLE_THREADED_VMS
+  return ___CAST(___UCS_2STRING,
+                 ___WORD_LOAD_ACQUIRE(
+                   ___CAST(___VOLATILE ___WORD*,
+                           &___GSTATE->setup_params.repl_client_addr)));
+#else
   return ___GSTATE->setup_params.repl_client_addr;
+#endif
 }
 
 
@@ -43,13 +56,26 @@ ___UCS_2STRING repl_client_addr;)
   /* can't release old setting because it is initially not an RC object */
   ___release_string (___GSTATE->setup_params.repl_client_addr);
 #endif
+#ifndef ___SINGLE_THREADED_VMS
+  ___WORD_STORE_RELEASE(
+    ___CAST(___VOLATILE ___WORD*, &___GSTATE->setup_params.repl_client_addr),
+    ___CAST(___WORD, repl_client_addr));
+#else
   ___GSTATE->setup_params.repl_client_addr = repl_client_addr;
+#endif
 }
 
 
 ___EXP_FUNC(___UCS_2STRING,___get_repl_server_addr) ___PVOID
 {
+#ifndef ___SINGLE_THREADED_VMS
+  return ___CAST(___UCS_2STRING,
+                 ___WORD_LOAD_ACQUIRE(
+                   ___CAST(___VOLATILE ___WORD*,
+                           &___GSTATE->setup_params.repl_server_addr)));
+#else
   return ___GSTATE->setup_params.repl_server_addr;
+#endif
 }
 
 
@@ -63,7 +89,13 @@ ___UCS_2STRING repl_server_addr;)
   /* can't release old setting because it is initially not an RC object */
   ___release_string (___GSTATE->setup_params.repl_server_addr);
 #endif
+#ifndef ___SINGLE_THREADED_VMS
+  ___WORD_STORE_RELEASE(
+    ___CAST(___VOLATILE ___WORD*, &___GSTATE->setup_params.repl_server_addr),
+    ___CAST(___WORD, repl_server_addr));
+#else
   ___GSTATE->setup_params.repl_server_addr = repl_server_addr;
+#endif
 }
 
 
@@ -135,8 +167,6 @@ ___HIDDEN void setup_kernel_handlers ___PVOID
 }
 
 
-___HIDDEN void setup_dynamic_linking_runtime ___PVOID;
-
 ___HIDDEN void setup_dynamic_linking ___PVOID
 {
   /*
@@ -192,6 +222,9 @@ ___HIDDEN void setup_dynamic_linking ___PVOID
 #endif
 #ifndef ___DEFINE_POW
   ___GSTATE->pow   = pow;
+#endif
+#ifdef ___HAVE_GOOD_HYPOT
+  ___GSTATE->hypot = hypot;
 #endif
   ___GSTATE->sqrt  = sqrt;
 
@@ -355,431 +388,7 @@ ___HIDDEN void setup_dynamic_linking ___PVOID
   ___GSTATE->___U64_add_U64_U64_fn
     = ___U64_add_U64_U64_fn;
 
-  ___GSTATE->___SCMOBJ_to_S8
-    = ___SCMOBJ_to_S8;
-
-  ___GSTATE->___SCMOBJ_to_U8
-    = ___SCMOBJ_to_U8;
-
-  ___GSTATE->___SCMOBJ_to_S16
-    = ___SCMOBJ_to_S16;
-
-  ___GSTATE->___SCMOBJ_to_U16
-    = ___SCMOBJ_to_U16;
-
-  ___GSTATE->___SCMOBJ_to_S32
-    = ___SCMOBJ_to_S32;
-
-  ___GSTATE->___SCMOBJ_to_U32
-    = ___SCMOBJ_to_U32;
-
-  ___GSTATE->___SCMOBJ_to_S64
-    = ___SCMOBJ_to_S64;
-
-  ___GSTATE->___SCMOBJ_to_U64
-    = ___SCMOBJ_to_U64;
-
-  ___GSTATE->___SCMOBJ_to_F32
-    = ___SCMOBJ_to_F32;
-
-  ___GSTATE->___SCMOBJ_to_F64
-    = ___SCMOBJ_to_F64;
-
-  ___GSTATE->___SCMOBJ_to_CHAR
-    = ___SCMOBJ_to_CHAR;
-
-  ___GSTATE->___SCMOBJ_to_SCHAR
-    = ___SCMOBJ_to_SCHAR;
-
-  ___GSTATE->___SCMOBJ_to_UCHAR
-    = ___SCMOBJ_to_UCHAR;
-
-  ___GSTATE->___SCMOBJ_to_ISO_8859_1
-    = ___SCMOBJ_to_ISO_8859_1;
-
-  ___GSTATE->___SCMOBJ_to_UCS_2
-    = ___SCMOBJ_to_UCS_2;
-
-  ___GSTATE->___SCMOBJ_to_UCS_4
-    = ___SCMOBJ_to_UCS_4;
-
-  ___GSTATE->___SCMOBJ_to_WCHAR
-    = ___SCMOBJ_to_WCHAR;
-
-  ___GSTATE->___SCMOBJ_to_SIZE_T
-    = ___SCMOBJ_to_SIZE_T;
-
-  ___GSTATE->___SCMOBJ_to_SSIZE_T
-    = ___SCMOBJ_to_SSIZE_T;
-
-  ___GSTATE->___SCMOBJ_to_PTRDIFF_T
-    = ___SCMOBJ_to_PTRDIFF_T;
-
-  ___GSTATE->___SCMOBJ_to_SHORT
-    = ___SCMOBJ_to_SHORT;
-
-  ___GSTATE->___SCMOBJ_to_USHORT
-    = ___SCMOBJ_to_USHORT;
-
-  ___GSTATE->___SCMOBJ_to_INT
-    = ___SCMOBJ_to_INT;
-
-  ___GSTATE->___SCMOBJ_to_UINT
-    = ___SCMOBJ_to_UINT;
-
-  ___GSTATE->___SCMOBJ_to_LONG
-    = ___SCMOBJ_to_LONG;
-
-  ___GSTATE->___SCMOBJ_to_ULONG
-    = ___SCMOBJ_to_ULONG;
-
-  ___GSTATE->___SCMOBJ_to_LONGLONG
-    = ___SCMOBJ_to_LONGLONG;
-
-  ___GSTATE->___SCMOBJ_to_ULONGLONG
-    = ___SCMOBJ_to_ULONGLONG;
-
-  ___GSTATE->___SCMOBJ_to_FLOAT
-    = ___SCMOBJ_to_FLOAT;
-
-  ___GSTATE->___SCMOBJ_to_DOUBLE
-    = ___SCMOBJ_to_DOUBLE;
-
-  ___GSTATE->___SCMOBJ_to_STRUCT
-    = ___SCMOBJ_to_STRUCT;
-
-  ___GSTATE->___SCMOBJ_to_UNION
-    = ___SCMOBJ_to_UNION;
-
-  ___GSTATE->___SCMOBJ_to_TYPE
-    = ___SCMOBJ_to_TYPE;
-
-  ___GSTATE->___SCMOBJ_to_POINTER
-    = ___SCMOBJ_to_POINTER;
-
-  ___GSTATE->___SCMOBJ_to_NONNULLPOINTER
-    = ___SCMOBJ_to_NONNULLPOINTER;
-
-  ___GSTATE->___SCMOBJ_to_FUNCTION
-    = ___SCMOBJ_to_FUNCTION;
-
-  ___GSTATE->___SCMOBJ_to_NONNULLFUNCTION
-    = ___SCMOBJ_to_NONNULLFUNCTION;
-
-  ___GSTATE->___SCMOBJ_to_BOOL
-    = ___SCMOBJ_to_BOOL;
-
-  ___GSTATE->___SCMOBJ_to_STRING
-    = ___SCMOBJ_to_STRING;
-
-  ___GSTATE->___SCMOBJ_to_NONNULLSTRING
-    = ___SCMOBJ_to_NONNULLSTRING;
-
-  ___GSTATE->___SCMOBJ_to_NONNULLSTRINGLIST
-    = ___SCMOBJ_to_NONNULLSTRINGLIST;
-
-  ___GSTATE->___SCMOBJ_to_CHARSTRING
-    = ___SCMOBJ_to_CHARSTRING;
-
-  ___GSTATE->___SCMOBJ_to_NONNULLCHARSTRING
-    = ___SCMOBJ_to_NONNULLCHARSTRING;
-
-  ___GSTATE->___SCMOBJ_to_NONNULLCHARSTRINGLIST
-    = ___SCMOBJ_to_NONNULLCHARSTRINGLIST;
-
-  ___GSTATE->___SCMOBJ_to_ISO_8859_1STRING
-    = ___SCMOBJ_to_ISO_8859_1STRING;
-
-  ___GSTATE->___SCMOBJ_to_NONNULLISO_8859_1STRING
-    = ___SCMOBJ_to_NONNULLISO_8859_1STRING;
-
-  ___GSTATE->___SCMOBJ_to_NONNULLISO_8859_1STRINGLIST
-    = ___SCMOBJ_to_NONNULLISO_8859_1STRINGLIST;
-
-  ___GSTATE->___SCMOBJ_to_UTF_8STRING
-    = ___SCMOBJ_to_UTF_8STRING;
-
-  ___GSTATE->___SCMOBJ_to_NONNULLUTF_8STRING
-    = ___SCMOBJ_to_NONNULLUTF_8STRING;
-
-  ___GSTATE->___SCMOBJ_to_NONNULLUTF_8STRINGLIST
-    = ___SCMOBJ_to_NONNULLUTF_8STRINGLIST;
-
-  ___GSTATE->___SCMOBJ_to_UTF_16STRING
-    = ___SCMOBJ_to_UTF_16STRING;
-
-  ___GSTATE->___SCMOBJ_to_NONNULLUTF_16STRING
-    = ___SCMOBJ_to_NONNULLUTF_16STRING;
-
-  ___GSTATE->___SCMOBJ_to_NONNULLUTF_16STRINGLIST
-    = ___SCMOBJ_to_NONNULLUTF_16STRINGLIST;
-
-  ___GSTATE->___SCMOBJ_to_UCS_2STRING
-    = ___SCMOBJ_to_UCS_2STRING;
-
-  ___GSTATE->___SCMOBJ_to_NONNULLUCS_2STRING
-    = ___SCMOBJ_to_NONNULLUCS_2STRING;
-
-  ___GSTATE->___SCMOBJ_to_NONNULLUCS_2STRINGLIST
-    = ___SCMOBJ_to_NONNULLUCS_2STRINGLIST;
-
-  ___GSTATE->___SCMOBJ_to_UCS_4STRING
-    = ___SCMOBJ_to_UCS_4STRING;
-
-  ___GSTATE->___SCMOBJ_to_NONNULLUCS_4STRING
-    = ___SCMOBJ_to_NONNULLUCS_4STRING;
-
-  ___GSTATE->___SCMOBJ_to_NONNULLUCS_4STRINGLIST
-    = ___SCMOBJ_to_NONNULLUCS_4STRINGLIST;
-
-  ___GSTATE->___SCMOBJ_to_WCHARSTRING
-    = ___SCMOBJ_to_WCHARSTRING;
-
-  ___GSTATE->___SCMOBJ_to_NONNULLWCHARSTRING
-    = ___SCMOBJ_to_NONNULLWCHARSTRING;
-
-  ___GSTATE->___SCMOBJ_to_NONNULLWCHARSTRINGLIST
-    = ___SCMOBJ_to_NONNULLWCHARSTRINGLIST;
-
-  ___GSTATE->___SCMOBJ_to_VARIANT
-    = ___SCMOBJ_to_VARIANT;
-
-  ___GSTATE->___release_foreign
-    = ___release_foreign;
-
-  ___GSTATE->___release_pointer
-    = ___release_pointer;
-
-  ___GSTATE->___release_function
-    = ___release_function;
-
-  ___GSTATE->___addref_function
-    = ___addref_function;
-
-  ___GSTATE->___release_string
-    = ___release_string;
-
-  ___GSTATE->___addref_string
-    = ___addref_string;
-
-  ___GSTATE->___release_string_list
-    = ___release_string_list;
-
-  ___GSTATE->___addref_string_list
-    = ___addref_string_list;
-
-  ___GSTATE->___release_variant
-    = ___release_variant;
-
-  ___GSTATE->___addref_variant
-    = ___addref_variant;
-
-  ___GSTATE->___S8_to_SCMOBJ
-    = ___S8_to_SCMOBJ;
-
-  ___GSTATE->___U8_to_SCMOBJ
-    = ___U8_to_SCMOBJ;
-
-  ___GSTATE->___S16_to_SCMOBJ
-    = ___S16_to_SCMOBJ;
-
-  ___GSTATE->___U16_to_SCMOBJ
-    = ___U16_to_SCMOBJ;
-
-  ___GSTATE->___S32_to_SCMOBJ
-    = ___S32_to_SCMOBJ;
-
-  ___GSTATE->___U32_to_SCMOBJ
-    = ___U32_to_SCMOBJ;
-
-  ___GSTATE->___S64_to_SCMOBJ
-    = ___S64_to_SCMOBJ;
-
-  ___GSTATE->___U64_to_SCMOBJ
-    = ___U64_to_SCMOBJ;
-
-  ___GSTATE->___F32_to_SCMOBJ
-    = ___F32_to_SCMOBJ;
-
-  ___GSTATE->___F64_to_SCMOBJ
-    = ___F64_to_SCMOBJ;
-
-  ___GSTATE->___CHAR_to_SCMOBJ
-    = ___CHAR_to_SCMOBJ;
-
-  ___GSTATE->___SCHAR_to_SCMOBJ
-    = ___SCHAR_to_SCMOBJ;
-
-  ___GSTATE->___UCHAR_to_SCMOBJ
-    = ___UCHAR_to_SCMOBJ;
-
-  ___GSTATE->___ISO_8859_1_to_SCMOBJ
-    = ___ISO_8859_1_to_SCMOBJ;
-
-  ___GSTATE->___UCS_2_to_SCMOBJ
-    = ___UCS_2_to_SCMOBJ;
-
-  ___GSTATE->___UCS_4_to_SCMOBJ
-    = ___UCS_4_to_SCMOBJ;
-
-  ___GSTATE->___WCHAR_to_SCMOBJ
-    = ___WCHAR_to_SCMOBJ;
-
-  ___GSTATE->___SIZE_T_to_SCMOBJ
-    = ___SIZE_T_to_SCMOBJ;
-
-  ___GSTATE->___SSIZE_T_to_SCMOBJ
-    = ___SSIZE_T_to_SCMOBJ;
-
-  ___GSTATE->___PTRDIFF_T_to_SCMOBJ
-    = ___PTRDIFF_T_to_SCMOBJ;
-
-  ___GSTATE->___SHORT_to_SCMOBJ
-    = ___SHORT_to_SCMOBJ;
-
-  ___GSTATE->___USHORT_to_SCMOBJ
-    = ___USHORT_to_SCMOBJ;
-
-  ___GSTATE->___INT_to_SCMOBJ
-    = ___INT_to_SCMOBJ;
-
-  ___GSTATE->___UINT_to_SCMOBJ
-    = ___UINT_to_SCMOBJ;
-
-  ___GSTATE->___LONG_to_SCMOBJ
-    = ___LONG_to_SCMOBJ;
-
-  ___GSTATE->___ULONG_to_SCMOBJ
-    = ___ULONG_to_SCMOBJ;
-
-  ___GSTATE->___LONGLONG_to_SCMOBJ
-    = ___LONGLONG_to_SCMOBJ;
-
-  ___GSTATE->___ULONGLONG_to_SCMOBJ
-    = ___ULONGLONG_to_SCMOBJ;
-
-  ___GSTATE->___FLOAT_to_SCMOBJ
-    = ___FLOAT_to_SCMOBJ;
-
-  ___GSTATE->___DOUBLE_to_SCMOBJ
-    = ___DOUBLE_to_SCMOBJ;
-
-  ___GSTATE->___STRUCT_to_SCMOBJ
-    = ___STRUCT_to_SCMOBJ;
-
-  ___GSTATE->___UNION_to_SCMOBJ
-    = ___UNION_to_SCMOBJ;
-
-  ___GSTATE->___TYPE_to_SCMOBJ
-    = ___TYPE_to_SCMOBJ;
-
-  ___GSTATE->___POINTER_to_SCMOBJ
-    = ___POINTER_to_SCMOBJ;
-
-  ___GSTATE->___NONNULLPOINTER_to_SCMOBJ
-    = ___NONNULLPOINTER_to_SCMOBJ;
-
-  ___GSTATE->___FUNCTION_to_SCMOBJ
-    = ___FUNCTION_to_SCMOBJ;
-
-  ___GSTATE->___NONNULLFUNCTION_to_SCMOBJ
-    = ___NONNULLFUNCTION_to_SCMOBJ;
-
-  ___GSTATE->___BOOL_to_SCMOBJ
-    = ___BOOL_to_SCMOBJ;
-
-  ___GSTATE->___STRING_to_SCMOBJ
-    = ___STRING_to_SCMOBJ;
-
-  ___GSTATE->___NONNULLSTRING_to_SCMOBJ
-    = ___NONNULLSTRING_to_SCMOBJ;
-
-  ___GSTATE->___NONNULLSTRINGLIST_to_SCMOBJ
-    = ___NONNULLSTRINGLIST_to_SCMOBJ;
-
-  ___GSTATE->___CHARSTRING_to_SCMOBJ
-    = ___CHARSTRING_to_SCMOBJ;
-
-  ___GSTATE->___NONNULLCHARSTRING_to_SCMOBJ
-    = ___NONNULLCHARSTRING_to_SCMOBJ;
-
-  ___GSTATE->___NONNULLCHARSTRINGLIST_to_SCMOBJ
-    = ___NONNULLCHARSTRINGLIST_to_SCMOBJ;
-
-  ___GSTATE->___ISO_8859_1STRING_to_SCMOBJ
-    = ___ISO_8859_1STRING_to_SCMOBJ;
-
-  ___GSTATE->___NONNULLISO_8859_1STRING_to_SCMOBJ
-    = ___NONNULLISO_8859_1STRING_to_SCMOBJ;
-
-  ___GSTATE->___NONNULLISO_8859_1STRINGLIST_to_SCMOBJ
-    = ___NONNULLISO_8859_1STRINGLIST_to_SCMOBJ;
-
-  ___GSTATE->___UTF_8STRING_to_SCMOBJ
-    = ___UTF_8STRING_to_SCMOBJ;
-
-  ___GSTATE->___NONNULLUTF_8STRING_to_SCMOBJ
-    = ___NONNULLUTF_8STRING_to_SCMOBJ;
-
-  ___GSTATE->___NONNULLUTF_8STRINGLIST_to_SCMOBJ
-    = ___NONNULLUTF_8STRINGLIST_to_SCMOBJ;
-
-  ___GSTATE->___UTF_16STRING_to_SCMOBJ
-    = ___UTF_16STRING_to_SCMOBJ;
-
-  ___GSTATE->___NONNULLUTF_16STRING_to_SCMOBJ
-    = ___NONNULLUTF_16STRING_to_SCMOBJ;
-
-  ___GSTATE->___NONNULLUTF_16STRINGLIST_to_SCMOBJ
-    = ___NONNULLUTF_16STRINGLIST_to_SCMOBJ;
-
-  ___GSTATE->___UCS_2STRING_to_SCMOBJ
-    = ___UCS_2STRING_to_SCMOBJ;
-
-  ___GSTATE->___NONNULLUCS_2STRING_to_SCMOBJ
-    = ___NONNULLUCS_2STRING_to_SCMOBJ;
-
-  ___GSTATE->___NONNULLUCS_2STRINGLIST_to_SCMOBJ
-    = ___NONNULLUCS_2STRINGLIST_to_SCMOBJ;
-
-  ___GSTATE->___UCS_4STRING_to_SCMOBJ
-    = ___UCS_4STRING_to_SCMOBJ;
-
-  ___GSTATE->___NONNULLUCS_4STRING_to_SCMOBJ
-    = ___NONNULLUCS_4STRING_to_SCMOBJ;
-
-  ___GSTATE->___NONNULLUCS_4STRINGLIST_to_SCMOBJ
-    = ___NONNULLUCS_4STRINGLIST_to_SCMOBJ;
-
-  ___GSTATE->___WCHARSTRING_to_SCMOBJ
-    = ___WCHARSTRING_to_SCMOBJ;
-
-  ___GSTATE->___NONNULLWCHARSTRING_to_SCMOBJ
-    = ___NONNULLWCHARSTRING_to_SCMOBJ;
-
-  ___GSTATE->___NONNULLWCHARSTRINGLIST_to_SCMOBJ
-    = ___NONNULLWCHARSTRINGLIST_to_SCMOBJ;
-
-  ___GSTATE->___VARIANT_to_SCMOBJ
-    = ___VARIANT_to_SCMOBJ;
-
-  ___GSTATE->___STRING_to_UCS_2STRING
-    = ___STRING_to_UCS_2STRING;
-
-  ___GSTATE->___free_UCS_2STRING
-    = ___free_UCS_2STRING;
-
-  ___GSTATE->___NONNULLSTRINGLIST_to_NONNULLUCS_2STRINGLIST
-    = ___NONNULLSTRINGLIST_to_NONNULLUCS_2STRINGLIST;
-
-  ___GSTATE->___free_NONNULLUCS_2STRINGLIST
-    = ___free_NONNULLUCS_2STRINGLIST;
-
-  ___GSTATE->___make_sfun_stack_marker
-    = ___make_sfun_stack_marker;
-
-  ___GSTATE->___kill_sfun_stack_marker
-    = ___kill_sfun_stack_marker;
+  setup_gstate_c_intf_exports ();
 
   ___GSTATE->___alloc_rc_no_register
     = ___alloc_rc_no_register;
@@ -805,7 +414,388 @@ ___HIDDEN void setup_dynamic_linking ___PVOID
   ___GSTATE->___set_data_rc
     = ___set_data_rc;
 
-  setup_dynamic_linking_runtime ();
+  ___GSTATE->___alloc_scmobj
+    = ___alloc_scmobj;
+
+  ___GSTATE->___release_scmobj
+    = ___release_scmobj;
+
+  ___GSTATE->___make_pair
+    = ___make_pair;
+
+  ___GSTATE->___make_vector
+    = ___make_vector;
+
+  ___GSTATE->___still_obj_refcount_inc
+    = ___still_obj_refcount_inc;
+
+  ___GSTATE->___still_obj_refcount_dec
+    = ___still_obj_refcount_dec;
+
+  ___GSTATE->___still_obj_refcount
+    = ___still_obj_refcount;
+
+  ___GSTATE->___gc_hash_table_ref
+    = ___gc_hash_table_ref;
+
+  ___GSTATE->___gc_hash_table_ref_ps
+    = ___gc_hash_table_ref_ps;
+
+  ___GSTATE->___gc_hash_table_set
+    = ___gc_hash_table_set;
+
+  ___GSTATE->___gc_write_barrier_slow_val
+    = ___gc_write_barrier_slow_val;
+
+  ___GSTATE->___gc_store_barrier_trap
+    = ___gc_store_barrier_trap;
+
+  ___GSTATE->___gc_always_barrier_trap
+    = ___gc_always_barrier_trap;
+
+  ___GSTATE->___gc_satb_imm_trap
+    = ___gc_satb_imm_trap;
+
+  ___GSTATE->___gc_store_same3_trap
+    = ___gc_store_same3_trap;
+
+  ___GSTATE->___gc_write_barrier_slow
+    = ___gc_write_barrier_slow;
+
+  ___GSTATE->___gc_write_barrier_range
+    = ___gc_write_barrier_range;
+
+  ___GSTATE->___gc_satb_barrier_val
+    = ___gc_satb_barrier_val;
+
+  ___GSTATE->___gc_satb_barrier_range
+    = ___gc_satb_barrier_range;
+
+  ___GSTATE->___gc_shrink_object_slow
+    = ___gc_shrink_object_slow;
+
+  ___GSTATE->___gc_hash_table_set_ps
+    = ___gc_hash_table_set_ps;
+
+  ___GSTATE->___gc_hash_table_rehash_ps
+    = ___gc_hash_table_rehash_ps;
+
+  ___GSTATE->___gc_hash_table_union_find_ps
+    = ___gc_hash_table_union_find_ps;
+
+  ___GSTATE->___gc_hash_table_union_find
+    = ___gc_hash_table_union_find;
+
+  ___GSTATE->___gc_hash_table_rehash
+    = ___gc_hash_table_rehash;
+
+  ___GSTATE->___cleanup
+    = ___cleanup;
+
+  ___GSTATE->___cleanup_and_exit_process
+    = ___cleanup_and_exit_process;
+
+  ___GSTATE->___current_vm_resize
+    = ___current_vm_resize;
+
+  ___GSTATE->___garbage_collect
+    = ___garbage_collect;
+
+  ___GSTATE->___enter_blocking_ffi
+    = ___enter_blocking_ffi;
+
+  ___GSTATE->___leave_blocking_ffi
+    = ___leave_blocking_ffi;
+
+  ___GSTATE->___enter_zero_gc_region
+    = ___enter_zero_gc_region;
+
+  ___GSTATE->___leave_zero_gc_region
+    = ___leave_zero_gc_region;
+
+  ___GSTATE->___zero_gc_region_trap
+    = ___zero_gc_region_trap;
+
+  ___GSTATE->___call_in_zero_gc_region
+    = ___call_in_zero_gc_region;
+
+  ___GSTATE->___call_in_zero_gc_request_arena
+    = ___call_in_zero_gc_request_arena;
+
+  ___GSTATE->___zero_gc_shm_slab_borrow_span
+    = ___zero_gc_shm_slab_borrow_span;
+
+  ___GSTATE->___zero_gc_shm_slab_unborrow_span
+    = ___zero_gc_shm_slab_unborrow_span;
+
+  ___GSTATE->___setup_vmstate
+    = ___setup_vmstate;
+
+  ___GSTATE->___cleanup_vmstate
+    = ___cleanup_vmstate;
+
+  ___GSTATE->___setup_pstate
+    = ___setup_pstate;
+
+  ___GSTATE->___cleanup_pstate
+    = ___cleanup_pstate;
+
+  ___GSTATE->___get_min_heap
+    = ___get_min_heap;
+
+  ___GSTATE->___set_min_heap
+    = ___set_min_heap;
+
+  ___GSTATE->___get_min_heap
+    = ___get_min_heap;
+
+  ___GSTATE->___set_min_heap
+    = ___set_min_heap;
+
+  ___GSTATE->___get_max_heap
+    = ___get_max_heap;
+
+  ___GSTATE->___set_max_heap
+    = ___set_max_heap;
+
+  ___GSTATE->___get_live_percent
+    = ___get_live_percent;
+
+  ___GSTATE->___set_live_percent
+    = ___set_live_percent;
+
+  ___GSTATE->___get_parallelism_level
+    = ___get_parallelism_level;
+
+  ___GSTATE->___set_parallelism_level
+    = ___set_parallelism_level;
+
+  ___GSTATE->___get_standard_level
+    = ___get_standard_level;
+
+  ___GSTATE->___set_standard_level
+    = ___set_standard_level;
+
+  ___GSTATE->___get_debug_settings
+    = ___get_debug_settings;
+
+  ___GSTATE->___set_debug_settings
+    = ___set_debug_settings;
+
+  ___GSTATE->___get_io_settings
+    = ___get_io_settings;
+
+  ___GSTATE->___set_io_settings
+    = ___set_io_settings;
+
+  ___GSTATE->___get_gambitdir
+    = ___get_gambitdir;
+
+  ___GSTATE->___set_gambitdir
+    = ___set_gambitdir;
+
+  ___GSTATE->___get_gambitdir_map
+    = ___get_gambitdir_map;
+
+  ___GSTATE->___set_gambitdir_map
+    = ___set_gambitdir_map;
+
+  ___GSTATE->___get_module_search_order
+    = ___get_module_search_order;
+
+  ___GSTATE->___set_module_search_order
+    = ___set_module_search_order;
+
+  ___GSTATE->___get_module_whitelist
+    = ___get_module_whitelist;
+
+  ___GSTATE->___set_module_whitelist
+    = ___set_module_whitelist;
+
+  ___GSTATE->___get_module_install_mode
+    = ___get_module_install_mode;
+
+  ___GSTATE->___set_module_install_mode
+    = ___set_module_install_mode;
+
+  ___GSTATE->___get_repl_client_addr
+    = ___get_repl_client_addr;
+
+  ___GSTATE->___set_repl_client_addr
+    = ___set_repl_client_addr;
+
+  ___GSTATE->___get_repl_server_addr
+    = ___get_repl_server_addr;
+
+  ___GSTATE->___set_repl_server_addr
+    = ___set_repl_server_addr;
+
+  ___GSTATE->___get_program_startup_info
+    = ___get_program_startup_info;
+
+  ___GSTATE->___call
+    = ___call;
+
+  ___GSTATE->___run
+    = ___run;
+
+#ifdef ___USE_UNWIND_C_STACK_TO_TRAMPOLINE
+
+  ___GSTATE->___unwind_c_stack_to_trampoline
+    = ___unwind_c_stack_to_trampoline;
+
+#endif
+
+#ifdef ___SUPPORT_LOWLEVEL_EXEC
+
+  ___GSTATE->___lowlevel_exec
+    = ___lowlevel_exec;
+
+#endif
+
+  ___GSTATE->___machine_code_block_fixup
+    = ___machine_code_block_fixup;
+
+  ___GSTATE->___throw_error
+    = ___throw_error;
+
+  ___GSTATE->___propagate_error
+    = ___propagate_error;
+
+#ifdef ___DEBUG_HOST_CHANGES
+
+  ___GSTATE->___register_host_entry
+    = ___register_host_entry;
+
+#endif
+
+#ifdef ___ACTIVITY_LOG
+
+  ___GSTATE->___actlog_add_pstate
+    = ___actlog_add_pstate;
+
+  ___GSTATE->___actlog_begin_pstate
+    = ___actlog_begin_pstate;
+
+  ___GSTATE->___actlog_end_pstate
+    = ___actlog_end_pstate;
+
+  ___GSTATE->___actlog_start
+    = ___actlog_start;
+
+  ___GSTATE->___actlog_stop
+    = ___actlog_stop;
+
+  ___GSTATE->___actlog_dump
+    = ___actlog_dump;
+
+#endif
+
+  ___GSTATE->___raise_high_level_interrupt_pstate
+    = ___raise_high_level_interrupt_pstate;
+
+  ___GSTATE->___get_next_high_level_interrupt_pstate
+    = ___get_next_high_level_interrupt_pstate;
+
+  ___GSTATE->___init_procedural_interrupt
+    = ___init_procedural_interrupt;
+
+  ___GSTATE->___raise_procedural_interrupt_pstate
+    = ___raise_procedural_interrupt_pstate;
+
+  ___GSTATE->___raise_interrupt_vmstate
+    = ___raise_interrupt_vmstate;
+
+  ___GSTATE->___raise_interrupt
+    = ___raise_interrupt;
+
+  ___GSTATE->___service_interrupts_pstate
+    = ___service_interrupts_pstate;
+
+  ___GSTATE->___refresh_interrupts_pstate
+    = ___refresh_interrupts_pstate;
+
+  ___GSTATE->___disable_interrupts_pstate
+    = ___disable_interrupts_pstate;
+
+  ___GSTATE->___enable_interrupts_pstate
+    = ___enable_interrupts_pstate;
+
+  ___GSTATE->___mask_all_interrupts_begin
+    = ___mask_all_interrupts_begin;
+
+  ___GSTATE->___mask_all_interrupts_end
+    = ___mask_all_interrupts_end;
+
+  ___GSTATE->___mask_user_interrupts_begin
+    = ___mask_user_interrupts_begin;
+
+  ___GSTATE->___mask_user_interrupts_end
+    = ___mask_user_interrupts_end;
+
+  ___GSTATE->___mask_heartbeat_interrupts_begin
+    = ___mask_heartbeat_interrupts_begin;
+
+  ___GSTATE->___mask_heartbeat_interrupts_end
+    = ___mask_heartbeat_interrupts_end;
+
+  ___GSTATE->___mask_child_interrupts_begin
+    = ___mask_child_interrupts_begin;
+
+  ___GSTATE->___mask_child_interrupts_end
+    = ___mask_child_interrupts_end;
+
+  ___GSTATE->___alloc_mem
+    = ___alloc_mem;
+
+  ___GSTATE->___free_mem
+    = ___free_mem;
+
+  ___GSTATE->___alloc_mem_code
+    = ___alloc_mem_code;
+
+  ___GSTATE->___free_mem_code
+    = ___free_mem_code;
+
+  ___GSTATE->___make_executable_mem_code
+    = ___make_executable_mem_code;
+
+  ___GSTATE->___thread_init_from_self
+    = ___thread_init_from_self;
+
+  ___GSTATE->___thread_create
+    = ___thread_create;
+
+  ___GSTATE->___thread_join
+    = ___thread_join;
+
+  ___GSTATE->___thread_exit
+    = ___thread_exit;
+
+#ifdef ___USE_emulated_sync
+
+  ___GSTATE->___emulated_compare_and_swap_word
+    = ___emulated_compare_and_swap_word;
+
+  ___GSTATE->___emulated_fetch_and_add_word
+    = ___emulated_fetch_and_add_word;
+
+  ___GSTATE->___emulated_fetch_and_clear_word
+    = ___emulated_fetch_and_clear_word;
+
+#endif
+
+#ifdef ___DEFINE_THREAD_LOCAL_STORAGE_GETTER_SETTER
+
+  ___GSTATE->___get_tls_ptr
+    = ___get_tls_ptr;
+
+  ___GSTATE->___set_tls_ptr
+    = ___set_tls_ptr;
+
+#endif
 
 #endif
 }
+
+
