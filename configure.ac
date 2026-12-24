@@ -510,6 +510,21 @@ fi
 
 AC_SUBST(CONF_SINGLE_HOST_LIMIT)
 
+# Choose the default in the compiler.  The C header checks the host ABI,
+# including the deliberately reduced ABI used to bootstrap the compiler.
+AC_ARG_ENABLE(c-entries,
+              AS_HELP_STRING([--enable-c-entries@<:@=N@:>@],
+                             [default to split C entries for procedures with at most N value labels on supported hosts (default is NO, yes uses 16, 0 is unlimited)]),
+              [case "$enableval" in
+                 no)  CONF_C_ENTRY_LIMIT=-1 ;;
+                 yes) CONF_C_ENTRY_LIMIT=16 ;;
+                 ""|*[[!0-9]]*|0?*|??????????*)
+                   AC_MSG_ERROR([--enable-c-entries expects yes, no or a nonnegative decimal integer]) ;;
+                 *) CONF_C_ENTRY_LIMIT=$enableval ;;
+               esac],
+              [CONF_C_ENTRY_LIMIT=-1])
+AC_SUBST(CONF_C_ENTRY_LIMIT)
+
 AC_ARG_ENABLE(structure-tag,
               AS_HELP_STRING([--enable-structure-tag],
                              [use the vector tag for structures on compatible 64-bit targets (default is NO)]),

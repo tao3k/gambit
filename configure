@@ -947,6 +947,7 @@ CONF_GNUC_HOST_FUNCTION_ATTRIBUTES_OPTIMIZED_MODULE
 CONF_GNUC_HOST_FUNCTION_ATTRIBUTES_UNOPTIMIZED_MODULE
 CONF_OPTIMIZED_MODULE_LIMIT
 CONF_STRUCTURE_TAG
+CONF_C_ENTRY_LIMIT
 CONF_SINGLE_HOST_LIMIT
 CONF_ACTIVITY_LOG
 ENABLE_GUIDE
@@ -1050,6 +1051,7 @@ enable_coverage
 enable_feedback1
 enable_feedback2
 enable_single_host
+enable_c_entries
 enable_structure_tag
 enable_branch_alignment
 enable_optimized_module_limit
@@ -1787,6 +1789,9 @@ Optional Features:
                           the maximum number of control points in the module
                           to use single host mode and the special case N=0
                           avoids a limit)
+  --enable-c-entries[=N]  default to split C entries for procedures with at
+                          most N value labels on supported hosts (default is
+                          NO, yes uses 16, 0 is unlimited)
   --enable-structure-tag  use the vector tag for structures on compatible
                           64-bit targets (default is NO)
   --enable-branch-alignment
@@ -5132,6 +5137,23 @@ $as_echo "#define ___SINGLE_HOST /**/" >>confdefs.h
     CONF_SINGLE_HOST_LIMIT="$ENABLE_SINGLE_HOST"
     ENABLE_SINGLE_HOST=yes
   fi
+fi
+
+
+
+# Choose the default in the compiler.  The C header checks the host ABI,
+# including the deliberately reduced ABI used to bootstrap the compiler.
+# Check whether --enable-c-entries was given.
+if test "${enable_c_entries+set}" = set; then :
+  enableval=$enable_c_entries; case "$enableval" in
+                 no)  CONF_C_ENTRY_LIMIT=-1 ;;
+                 yes) CONF_C_ENTRY_LIMIT=16 ;;
+                 ""|*[!0-9]*|0?*|??????????*)
+                   as_fn_error $? "--enable-c-entries expects yes, no or a nonnegative decimal integer" "$LINENO" 5 ;;
+                 *) CONF_C_ENTRY_LIMIT=$enableval ;;
+               esac
+else
+  CONF_C_ENTRY_LIMIT=-1
 fi
 
 

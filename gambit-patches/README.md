@@ -30,10 +30,53 @@ Gambit and the changes we maintain in this fork.
 | [`9ae782f6`](https://git.cons.io/mighty-gerbils/gambit/commit/9ae782f66fc7eeee95364f846448153042edb288) | Preserve inherited CPU affinity in single-threaded VMs and their child processes | Gerbil fork only |
 | [#15](https://git.cons.io/mighty-gerbils/gambit/pulls/15) | Synchronize the heap pointer around C calls that can trigger GC when passing hot state in registers | Gerbil fork only |
 | [`2503463f`](https://git.cons.io/mighty-gerbils/gambit/commit/2503463f0860ec5c9206ba0a021edf0b693421f9) | Use `-mpc64` only on 32-bit x86, so the x87 stays in extended precision on x86-64 (musl's `strtod` and `printf` need it) | no PR yet |
+| [Split C entries](#split-c-entries) | Give externally reachable GVM labels their own C entry points with `gsc -c-entries` | Gerbil fork only |
 
 When you add a fix, commit it with its tests, and then add it to this table. When Gambit merges one,
 write that here too: the next merge of upstream may conflict with our version, and then upstream's
 is the one to keep.
+
+## Split C entries
+
+With multiple hosts, several Scheme entry points can share a C function.
+A call or return then has to dispatch on the Scheme program counter inside
+that function. With `gsc -c-entries`, each externally reachable label of a
+small procedure gets a C function that supplies a constant entry index.
+Inlining lets the C compiler eliminate the dispatch. Local branches stay
+inside the function.
+
+The ordinary entry still checks arity. Known fixed-arity calls within the
+module can jump straight to the fixed entry. Separately compiled callers
+continue to use the original host symbol and the INTRO record for fixed
+calls. Closures retain their environments and saved continuations retain
+their frame and GC information. Modules compiled with and without this
+option can call each other in the same build.
+
+The option requires multiple hosts, `--enable-trust-c-tco`, a host
+convention that passes the PC as an argument and a C compiler with the
+`musttail` statement attribute. Single-host modules keep their usual
+layout. If a module exceeds `___SINGLE_HOST_LIMIT` and falls back to
+multiple hosts, the entry option applies.
+
+Configure Gambit with `--enable-c-entries=32` to make this the default
+for the installed compiler. A plain `--enable-c-entries` chooses 16.
+Standalone Gambit leaves the option off unless requested. A bootstrap
+compiler with a reduced register convention, or a compiler built without
+the necessary tail call support, keeps the ordinary dispatch.
+
+Use `gsc -c-entries` to opt in for a compilation and `gsc -no-c-entries`
+to opt out. On an enabled compilation, `-c-entry-limit N` overrides the
+configured limit. The limit counts externally reachable labels per outer
+GVM procedure, including the main entry, nested lambdas, continuations
+and poll returns. Ordinary local branch targets do not count. Procedures
+above the limit share one body and dispatch on the entry index. Zero
+removes the limit. A shared loop can end up in many copies of the body,
+increasing code size and C compilation time.
+
+From a configured build directory, run `./gambit-patches/test-c-entries.sh`
+to check mixed calls, forced splitting, grouping and the single-host limit.
+Pass the expected default as an argument (`off` or a number) to check
+the configuration and command-line overrides too.
 
 ## Testing the Scheme host calling convention
 

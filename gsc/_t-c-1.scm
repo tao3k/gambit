@@ -237,7 +237,7 @@
                         (".M"    . Objective-C++)
                         (".mm"   . Objective-C++))
                       '()
-                      '()
+                      '((c-entries) (no-c-entries) (c-entry-limit fixnum))
                       0)))
 
     (define (begin! sem-changing-opts
@@ -245,6 +245,14 @@
                     info-port)
 
       (set! targ-info-port info-port)
+      (let ((limit (**default-c-entry-limit)))
+        (set! targ-c-entries?
+              (and (not (assq 'no-c-entries sem-preserving-opts))
+                   (or limit (assq 'c-entries sem-preserving-opts))))
+        (set! targ-c-entry-limit
+              (get-option sem-preserving-opts 'c-entry-limit (or limit 16))))
+      (if (< targ-c-entry-limit 0)
+          (compiler-error "-c-entry-limit must be nonnegative"))
 
       (target-dump-set!              targ targ-dump)
       (target-link-info-set!         targ targ-link-info)
@@ -277,6 +285,15 @@
 (target-add targ-target)
 
 (define targ-info-port #f)
+(define targ-c-entries? #f)
+(define targ-c-entry-limit 16)
+
+;; Keep a lid on code growth when a large nest of closures, calls and
+;; internal returns all reach the same local loop. Zero removes the cap.
+(define (targ-split-entries? labels)
+  (and targ-c-entries?
+       (or (zero? targ-c-entry-limit)
+           (<= (length labels) targ-c-entry-limit))))
 
 ;;;----------------------------------------------------------------------------
 
@@ -1199,6 +1216,7 @@
     (targ-define-count "LBLCOUNT" targ-lbl-alloc)
     (targ-define-count "OFDCOUNT" ofd-count)
     (targ-macro-definition '("MODDESCR") (targ-heap-ref-obj module-descr))
+    (if targ-c-entries? (targ-define-count "C_ENTRIES" 1))
     (targ-display "#include \"gambit.h\"")
     (targ-line)
 
@@ -1892,8 +1910,11 @@
   ;; A local jump may target a host defined later in this module.
   (for-each
    (lambda (obj)
-     (targ-code* (list "DECL_P_HOST"
-                       (targ-c-id-host (targ-unique-name (car obj))))))
+     (let* ((proc (car obj))
+            (host (targ-c-id-host (targ-unique-name proc))))
+       (targ-code* (list "DECL_P_HOST" host))
+       (if (and targ-c-entries? (targ-fixed-arity proc))
+           (targ-code* (list "DECL_C_FIXED" host)))))
    objs)
 
   (targ-begin-cod targ-module-rd-res targ-module-wr-res
@@ -1928,6 +1949,7 @@
               (p (cdr obj))
               (info (car p))
               (val-lbls (vector-ref info 1))
+              (split? (targ-split-entries? val-lbls))
               (proc-info (vector-ref info 4)))
          (if (= i 0)
            (targ-display " ")
@@ -1944,7 +1966,10 @@
          (for-each
           (lambda (lbl)
             (let ((class (vector-ref lbl 2))
-                  (info (vector-ref lbl 3)))
+                  (info (vector-ref lbl 3))
+                  (host (if (and split? (not (eq? lbl (car val-lbls))))
+                            (targ-make-glbl (targ-lbl-num lbl) unique-name)
+                            host)))
               (targ-display ",")
               (targ-code*
                (case class
@@ -2140,6 +2165,27 @@
     (targ-track-source #f #f)
 
     (targ-end-cod "END_P_COD")
+
+    ;; Keep the original symbol for calls from other modules. A group
+    ;; uses the PC to enter a shared body. Otherwise every descriptor,
+    ;; including each nested lambda and continuation, has its own entry.
+    (if targ-c-entries?
+        (let ((labels (vector-ref info 1))
+              (arity (targ-fixed-arity proc)))
+          (if (targ-split-entries? labels)
+              (begin
+                (if arity
+                    (targ-code* (list "DEF_C_FIXED" host arity))
+                    (targ-code* (list "DEF_C_ENTRY" host 0)))
+                (for-each
+                 (lambda (lbl)
+                   (let ((n (targ-lbl-num lbl)))
+                     (targ-code*
+                      (list "DEF_C_ENTRY" (targ-make-glbl n unique-name) n))))
+                 (cdr labels)))
+              (begin
+                (targ-code* (list "DEF_C_GROUP" host))
+                (if arity (targ-code* (list "DEF_C_GROUP_FIXED" host)))))))
 
     (targ-line)))
 

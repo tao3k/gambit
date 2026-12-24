@@ -1196,6 +1196,12 @@
 (define (**compilation-module-ref-set! module-ref)
   (##compilation-module-ref-set! module-ref))
 
+(define (**default-c-entry-limit)
+  (cond-expand
+    ((compilation-target C)
+     (##c-code "___RESULT = ___DEFAULT_C_ENTRY_LIMIT;"))
+    (else #f)))
+
 (define (**compilation-target)
   (##compilation-target))
 
