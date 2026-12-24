@@ -120,6 +120,17 @@ for mode in stock caller callee default split grouped; do
     result=$(ulimit -s 512 && ./check -:dq)
     test "$result" = ok
     echo "$mode $result"
+
+    # Both kinds of entry wrapper must preserve tail calls after inlining,
+    # even with the C compiler's sibling-call optimization disabled.
+    case $mode in
+        split|grouped)
+            compile -exe -cc-options "-O0" -o check left.c right.c
+            result=$(ulimit -s 512 && ./check -:dq)
+            test "$result" = ok
+            echo "$mode -O0 $result"
+            ;;
+    esac
 done
 
 # Apply the module's grouping request, including the host-size fallback.

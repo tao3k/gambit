@@ -31,6 +31,7 @@ Gambit and the changes we maintain in this fork.
 | [#15](https://git.cons.io/mighty-gerbils/gambit/pulls/15) | Synchronize the heap pointer around C calls that can trigger GC when passing hot state in registers | Gerbil fork only |
 | [`2503463f`](https://git.cons.io/mighty-gerbils/gambit/commit/2503463f0860ec5c9206ba0a021edf0b693421f9) | Use `-mpc64` only on 32-bit x86, so the x87 stays in extended precision on x86-64 (musl's `strtod` and `printf` need it) | no PR yet |
 | [Split C entries](#split-c-entries) | Give externally reachable GVM labels their own C entry points with `gsc -c-entries` | Gerbil fork only |
+| [Entry wrappers](#split-c-entries) | Preserve proper tail calls through split and grouped C entries at `-O0` | Gerbil fork only |
 
 When you add a fix, commit it with its tests, and then add it to this table. When Gambit merges one,
 write that here too: the next merge of upstream may conflict with our version, and then upstream's
@@ -72,6 +73,11 @@ and poll returns. Ordinary local branch targets do not count. Procedures
 above the limit share one body and dispatch on the entry index. Zero
 removes the limit. A shared loop can end up in many copies of the body,
 increasing code size and C compilation time.
+
+Both split and grouped entries call the inline body through
+`___TAIL_CALL_VOID`. GCC 16.2 can lose the body's `musttail` guarantee
+when it inlines the body into an ordinary call. At `-O0`, a long chain
+of Scheme tail calls can then exhaust the C stack.
 
 From a configured build directory, run `./gambit-patches/test-c-entries.sh`
 to check mixed calls, forced splitting, grouping and the single-host limit.

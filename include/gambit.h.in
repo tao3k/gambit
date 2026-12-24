@@ -9033,10 +9033,12 @@ ___HOST_PROC_GET_PC_ALL ___start = ___MLBL(___PH_LBL0);
 #define ___JUMP(dest) { ___pc = dest; ___EXIT_HOST(); }
 #define ___JUMPFAST(dest) ___JUMP(dest)
 
+/* GCC can lose the body's musttail transfers when it inlines the body
+   into a non-tail call. Mark the call in both wrappers as well. */
 #define ___DEF_C_ENTRY(name,n) \
 static void ___GNUC_HOST_FUNCTION_ATTRIBUTES ___HOST_ABI name(___HOST_PROC_PARAMS_ANSI) { \
   ___pc = n; \
-  ___C_BODY(___PH_PROC)(___HOST_PROC_PARAMS_ID); \
+  ___TAIL_CALL_VOID(___C_BODY(___PH_PROC)(___HOST_PROC_PARAMS_ID)); \
 }
 
 /* Grouped entries subtract the address of the first procedure label.
@@ -9046,7 +9048,7 @@ static void ___GNUC_HOST_FUNCTION_ATTRIBUTES ___HOST_ABI name(___HOST_PROC_PARAM
   ___WORD first = ___MLBL(___PH_LBL0); \
   ___pc = ___pc == ___FIXED_ENTRY_PC(first) ? (___WORD)-1 \
           : (___pc - first) / (___LABEL_SIZE * ___WS); \
-  ___C_BODY(___PH_PROC)(___HOST_PROC_PARAMS_ID); \
+  ___TAIL_CALL_VOID(___C_BODY(___PH_PROC)(___HOST_PROC_PARAMS_ID)); \
 }
 #define ___DEF_C_GROUP_FIXED(name) \
 static void ___HOST_ABI ___C_FIXED(name)(___HOST_PROC_PARAMS_ANSI) { \
