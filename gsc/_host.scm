@@ -1199,7 +1199,14 @@
 (define (**default-c-entry-limit)
   (cond-expand
     ((compilation-target C)
-     (##c-code "___RESULT = ___DEFAULT_C_ENTRY_LIMIT;"))
+     ;; The bootstrap compiler is built against the previous release header.
+     (##c-code "
+#ifdef ___DEFAULT_C_ENTRY_LIMIT
+___RESULT = ___DEFAULT_C_ENTRY_LIMIT;
+#else
+___RESULT = ___FAL;
+#endif
+"))
     (else #f)))
 
 (define (**compilation-target)
