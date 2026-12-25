@@ -32,6 +32,7 @@ Gambit and the changes we maintain in this fork.
 | [`2503463f`](https://git.cons.io/mighty-gerbils/gambit/commit/2503463f0860ec5c9206ba0a021edf0b693421f9) | Use `-mpc64` only on 32-bit x86, so the x87 stays in extended precision on x86-64 (musl's `strtod` and `printf` need it) | no PR yet |
 | [Split C entries](#split-c-entries) | Give externally reachable GVM labels their own C entry points with `gsc -c-entries` | Gerbil fork only |
 | [Entry wrappers](#split-c-entries) | Preserve proper tail calls through split and grouped C entries at `-O0` | Gerbil fork only |
+| [#20](https://git.cons.io/mighty-gerbils/gambit/pulls/20) | Run the host code of an `##inline-host-expression` whose value is not used, on the universal targets | no PR yet |
 
 When you add a fix, commit it with its tests, and then add it to this table. When Gambit merges one,
 write that here too: the next merge of upstream may conflict with our version, and then upstream's
@@ -108,6 +109,24 @@ On Linux, run `./gambit-patches/test-thread-affinity.sh` from the root of
 a single-threaded Gambit build. It checks that both `gsi` and a command
 launched with `shell-command` inherit the launcher's CPU mask. It repeats
 the check with `taskset` restricting execution to one allowed CPU.
+
+## Testing an unused ##inline-host-expression
+
+`##inline-host-expression` has side effects, but the universal backend
+dropped its host code when the value was not used, so
+`(begin (##inline-host-expression "globalThis.x = 1") (void))` did nothing.
+The primitive now tells the backend to emit its code as a statement. The
+other primitives with side effects already emit their effect as statements
+and return a value, which stays dropped when unused.
+
+JavaScript wraps the discarded expression in parentheses so an anonymous
+function or an object literal still parses as an expression.
+
+From the root of a Gambit build, run `make _gambit.js` to prepare the
+runtime for Node, then run `./gambit-patches/test-inline-host-expression.sh`. It compiles with
+`-target js`, checks that the host code is emitted and that an unused
+`##fx+` is not, and runs the program with node if it is installed.
+`make ut-js` runs `tests/unit-tests/15-misc/inline_host_expression.scm`.
 
 ## Testing x87 precision
 

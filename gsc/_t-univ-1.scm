@@ -2747,12 +2747,19 @@
 
                        (proc
                         ctx
-                        (lambda (result)
+                        (lambda (result #!optional (effect? #f))
                           (cond (loc ;; result is needed?
                                  (^setloc loc (or result (^void-obj))))
-                                ;; if result is not needed, don't generate expression
-                                ;;(result
-                                ;; (^expr-statement result))
+                                ;; if result is not needed, don't generate
+                                ;; expression unless evaluating it has an
+                                ;; effect (as for ##inline-host-expression)
+                                ((and result effect?)
+                                 ;; At the start of a JS statement, a function
+                                 ;; or object literal needs expression context.
+                                 (^expr-statement
+                                  (if (eq? (target-name (ctx-target ctx)) 'js)
+                                      (^parens result)
+                                      result)))
                                 (else
                                  (^))))
                         opnds)))))

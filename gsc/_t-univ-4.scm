@@ -3680,7 +3680,8 @@
              (obj? (car opnds))
              (string? (obj-val (car opnds))))
         (return
-         (univ-expand-inline-host-code ctx (obj-val (car opnds)) (cdr opnds)))
+         (univ-expand-inline-host-code ctx (obj-val (car opnds)) (cdr opnds))
+         #t) ;; the host code must run even if its value is not needed
         (compiler-internal-error "##inline-host-expression requires a constant string argument"))))
 
 (univ-define-prim "##inline-host-declaration" #t
